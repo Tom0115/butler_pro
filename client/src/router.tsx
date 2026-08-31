@@ -22,6 +22,11 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return children;
 }
 
+/** M2 起逐个替换为真实页面 */
+function P({ title }: { title: string }) {
+  return <PlaceholderPage title={title} />;
+}
+
 export default function Router() {
   return (
     <Suspense fallback={<Loading />}>
@@ -36,14 +41,55 @@ export default function Router() {
         >
           <Route path="/" element={<DashboardPage />} />
           <Route path="/change-password" element={<ChangePasswordPage />} />
-          {/* 模块占位：M2 起逐个替换 */}
-          <Route path="/product" element={<PlaceholderPage title="基础资料（M2）" />} />
-          <Route path="/purchase" element={<PlaceholderPage title="采购管理（M3）" />} />
-          <Route path="/sale" element={<PlaceholderPage title="销售管理（M4）" />} />
-          <Route path="/inventory" element={<PlaceholderPage title="库存管理（M5）" />} />
-          <Route path="/fund" element={<PlaceholderPage title="资金管理（M5）" />} />
-          <Route path="/report" element={<PlaceholderPage title="报表统计（M6）" />} />
-          <Route path="/system" element={<PlaceholderPage title="系统管理（M1 后半）" />} />
+
+          {/* 基础资料（M2） */}
+          <Route path="/product" element={<Navigate to="/product/list" replace />} />
+          <Route path="/product/list" element={<P title="商品管理（M2）" />} />
+          <Route path="/product/create" element={<P title="新增商品（M2）" />} />
+          <Route path="/product/category" element={<P title="商品分类（M2）" />} />
+          <Route path="/product/brand" element={<P title="品牌管理（M2）" />} />
+          <Route path="/product/unit" element={<P title="单位管理（M2）" />} />
+          <Route path="/product/supplier" element={<P title="供应商管理（M2）" />} />
+          <Route path="/product/supplier/create" element={<P title="新增供应商（M2）" />} />
+          <Route path="/product/customer" element={<P title="客户管理（M2）" />} />
+          <Route path="/product/customer/create" element={<P title="新增客户（M2）" />} />
+
+          {/* 采购（M3） */}
+          <Route path="/purchase" element={<Navigate to="/purchase/list" replace />} />
+          <Route path="/purchase/list" element={<P title="采购单列表（M3）" />} />
+          <Route path="/purchase/create" element={<P title="新增采购单（M3）" />} />
+          <Route path="/purchase/return" element={<P title="采购退货（M3）" />} />
+
+          {/* 销售（M4） */}
+          <Route path="/sale" element={<Navigate to="/sale/pos" replace />} />
+          <Route path="/sale/pos" element={<P title="销售开单（M4）" />} />
+          <Route path="/sale/list" element={<P title="销售单列表（M4）" />} />
+          <Route path="/sale/return" element={<P title="销售退换货（M4）" />} />
+
+          {/* 库存（M5） */}
+          <Route path="/inventory" element={<Navigate to="/inventory/stock" replace />} />
+          <Route path="/inventory/stock" element={<P title="实时库存（M5）" />} />
+          <Route path="/inventory/records" element={<P title="出入库流水（M5）" />} />
+          <Route path="/inventory/stocktake" element={<P title="库存盘点（M5）" />} />
+          <Route path="/inventory/warning" element={<P title="库存预警（M5）" />} />
+          <Route path="/inventory/adjust" element={<P title="报损报溢（M5）" />} />
+
+          {/* 资金（M5） */}
+          <Route path="/fund" element={<Navigate to="/fund/receivable" replace />} />
+          <Route path="/fund/receivable" element={<P title="应收账款（M5）" />} />
+          <Route path="/fund/payable" element={<P title="应付账款（M5）" />} />
+          <Route path="/fund/records" element={<P title="收付款记录（M5）" />} />
+
+          {/* 报表（M6） */}
+          <Route path="/report" element={<Navigate to="/report/inventory-summary" replace />} />
+          <Route path="/report/inventory-summary" element={<P title="进销存汇总（M6）" />} />
+          <Route path="/report/sales" element={<P title="销售报表（M6）" />} />
+          <Route path="/report/purchase" element={<P title="采购报表（M6）" />} />
+
+          {/* 系统（M1 后半） */}
+          <Route path="/system" element={<Navigate to="/system/user" replace />} />
+          <Route path="/system/user" element={<P title="用户管理（M1 后半）" />} />
+          <Route path="/system/log" element={<P title="操作日志（M1 后半）" />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

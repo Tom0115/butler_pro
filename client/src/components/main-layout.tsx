@@ -1,58 +1,75 @@
-import { useMemo, useState } from 'react';
-import { Dropdown, Layout, Menu } from 'antd';
+import { useMemo, useRef, useState } from 'react';
+import { Dropdown, Layout } from 'antd';
 import type { MenuProps } from 'antd';
 import {
-  BarChartOutlined,
-  DatabaseOutlined,
-  DollarOutlined,
   DownOutlined,
-  HomeOutlined,
   KeyOutlined,
   LogoutOutlined,
-  ShopOutlined,
-  ShoppingCartOutlined,
-  TeamOutlined,
+  PlusCircleOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuthStore } from '../store/auth';
+import { MENU } from '../config/menu';
 
-interface MenuItemDef {
-  key: string;
-  label: string;
-  icon: React.ReactNode;
-  permission: string;
-}
-
-/** 顶层菜单（页面随里程碑挂入，permission 见 5.7 权限矩阵） */
-const MENU_DEFS: MenuItemDef[] = [
-  { key: '/', label: '首页', icon: <HomeOutlined />, permission: 'dashboard' },
-  { key: '/product', label: '基础资料', icon: <DatabaseOutlined />, permission: 'product.view' },
-  { key: '/purchase', label: '采购', icon: <ShoppingCartOutlined />, permission: 'purchase.view' },
-  { key: '/sale', label: '销售', icon: <ShopOutlined />, permission: 'sale.pos' },
-  { key: '/inventory', label: '库存', icon: <DatabaseOutlined />, permission: 'inventory.view' },
-  { key: '/fund', label: '资金', icon: <DollarOutlined />, permission: 'fund.view' },
-  { key: '/report', label: '报表', icon: <BarChartOutlined />, permission: 'report.view' },
-  { key: '/system', label: '系统', icon: <TeamOutlined />, permission: 'system.user' },
-];
+/** 悬浮卡片在鼠标离开 item/卡片后延迟关闭的毫秒数（给"跨过缝隙"留时间） */
+const CLOSE_DELAY_MS = 120;
 
 export default function MainLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const clear = useAuthStore((s) => s.clear);
-  const [collapsed, setCollapsed] = useState(false);
 
-  const visibleMenus = useMemo(
-    () => MENU_DEFS.filter((m) => user?.permissions.includes(m.permission)),
-    [user],
+  const permissions = useMemo(() => user?.permissions ?? [], [user]);
+  const menus = useMemo(
+    () => MENU.filter((m) => permissions.includes(m.permission)),
+    [permissions],
   );
 
-  const menuItems: MenuProps['items'] = visibleMenus.map((m) => ({
-    key: m.key,
-    icon: m.icon,
-    label: m.label,
-  }));
+  /** 当前展开悬浮卡片的菜单 key + 卡片垂直位置（随触发 item 对齐） */
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [cardTop, setCardTop] = useState(0);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const cancelClose = () => clearTimeout(closeTimer.current);
+  const scheduleClose = () => {
+    cancelClose();
+    closeTimer.current = setTimeout(() => setOpenKey(null), CLOSE_DELAY_MS);
+  };
+
+  function openCard(key: string, el: HTMLElement) {
+    cancelClose();
+    setOpenKey(key);
+    const rect = el.getBoundingClientRect();
+    const maxTop = window.innerHeight - 420 > 12 ? window.innerHeight - 420 : 12;
+    setCardTop(Math.min(Math.max(rect.top - 16, 12), maxTop));
+  }
+
+  function go(path: string) {
+    setOpenKey(null);
+    navigate(path);
+  }
+
+  function defaultPath(key: string): string | null {
+    const def = menus.find((m) => m.key === key);
+    if (!def) return null;
+    for (const mod of def.modules) {
+      for (const action of mod.actions) {
+        if (!action.permission || permissions.includes(action.permission)) {
+          return action.path;
+        }
+      }
+    }
+    return null;
+  }
+
+  function isItemActive(key: string): boolean {
+    if (key === '/') return location.pathname === '/';
+    return location.pathname.startsWith(key);
+  }
+
+  const openMenu = menus.find((m) => m.key === openKey) ?? null;
 
   const userMenu: MenuProps['items'] = [
     { key: 'change-password', icon: <KeyOutlined />, label: '修改密码' },
@@ -66,33 +83,85 @@ export default function MainLayout() {
       navigate('/login', { replace: true });
       return;
     }
-    if (key === 'change-password') {
-      navigate('/change-password');
-    }
+    if (key === 'change-password') navigate('/change-password');
   }
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Layout.Sider collapsible collapsed={collapsed} onCollapse={setCollapsed}>
-        <div
-          style={{
-            color: '#fff',
-            textAlign: 'center',
-            padding: '16px 0',
-            fontWeight: 600,
-            fontSize: collapsed ? 14 : 16,
-          }}
-        >
-          {collapsed ? 'BP' : 'butler-pro'}
+    <Layout style={{ minHeight: '100vh', flexDirection: 'row' }}>
+      {/* 侧边栏：宽 100、白底、图标在上文字在下 */}
+      <aside className="side">
+        <div className="side-logo" title="butler-pro">
+          BP
         </div>
-        <Menu
-          theme="dark"
-          mode="inline"
-          selectedKeys={[location.pathname]}
-          items={menuItems}
-          onClick={({ key }) => navigate(key)}
-        />
-      </Layout.Sider>
+        <nav className="side-nav">
+          {menus.map((m) => (
+            <div
+              key={m.key}
+              role="menuitem"
+              title={m.label}
+              className={`side-item${isItemActive(m.key) ? ' active' : ''}`}
+              onMouseEnter={(e) => openCard(m.key, e.currentTarget)}
+              onMouseLeave={scheduleClose}
+              onClick={() => {
+                const path = defaultPath(m.key);
+                if (path) go(path);
+              }}
+            >
+              <span className="side-icon">{m.icon}</span>
+              <span className="side-label">{m.label}</span>
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      {/* 悬浮导航卡片：鼠标在 item 或卡片本体上时保持显示 */}
+      {openMenu && (
+        <div
+          className="hover-card"
+          style={{ top: cardTop }}
+          onMouseEnter={cancelClose}
+          onMouseLeave={scheduleClose}
+        >
+          <div className="hc-header">{openMenu.label}</div>
+          {openMenu.modules.map((mod) => {
+            const visible = mod.actions.filter(
+              (a) => !a.permission || permissions.includes(a.permission),
+            );
+            if (!visible.length) return null;
+            return (
+              <div key={mod.title} className="hc-module">
+                <div className="hc-module-title">{mod.title}</div>
+                {visible.map((action) => (
+                  <div
+                    key={action.path}
+                    className="hc-row"
+                    onClick={() => go(action.path)}
+                  >
+                    <span className="hc-row-label">{action.label}</span>
+                    {action.plus &&
+                      (!action.plus.permission ||
+                        permissions.includes(action.plus.permission)) && (
+                        <span
+                          role="button"
+                          title={action.plus.label}
+                          aria-label={action.plus.label}
+                          className="hc-plus"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            go(action.plus!.path);
+                          }}
+                        >
+                          <PlusCircleOutlined />
+                        </span>
+                      )}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <Layout>
         <Layout.Header
           style={{
@@ -101,6 +170,7 @@ export default function MainLayout() {
             justifyContent: 'flex-end',
             alignItems: 'center',
             paddingInline: 24,
+            borderBottom: '1px solid #f0f0f0',
           }}
         >
           <Dropdown menu={{ items: userMenu, onClick: onUserMenuClick }}>
