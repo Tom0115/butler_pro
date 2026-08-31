@@ -1,0 +1,65 @@
+// ---------------------------------------------------------------------------
+// 跨端常量与枚举（9.3 常量规范：一切跨端字符串常量的唯一事实源）
+// 规则：封闭小集合（如用户状态）在 DB 层用 Prisma enum 加约束；
+//       开放增长集合（如日志模块/动作）DB 层用 varchar，本文件是取值与中文名的唯一来源。
+// 禁止在前后端业务代码里散写字符串字面量。
+// ---------------------------------------------------------------------------
+
+/** 用户状态（对应 Prisma enum UserStatus） */
+export const USER_STATUS = {
+  ENABLED: 'enabled',
+  DISABLED: 'disabled',
+} as const;
+
+export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
+
+/** 操作日志模块（开放集合：随里程碑扩充） */
+export const LOG_MODULES = {
+  AUTH: 'auth',
+  SYSTEM: 'system',
+  PRODUCT: 'product',
+  PURCHASE: 'purchase',
+  SALE: 'sale',
+  INVENTORY: 'inventory',
+  FUND: 'fund',
+} as const;
+
+export type LogModule = (typeof LOG_MODULES)[keyof typeof LOG_MODULES];
+
+export const LOG_MODULE_NAMES: Record<LogModule, string> = {
+  auth: '认证',
+  system: '系统',
+  product: '基础资料',
+  purchase: '采购',
+  sale: '销售',
+  inventory: '库存',
+  fund: '资金',
+};
+
+/** 日志模块下拉选项（前端筛选直接用） */
+export const LOG_MODULE_OPTIONS = Object.entries(LOG_MODULE_NAMES).map(
+  ([value, label]) => ({ value, label }),
+);
+
+/** 操作日志动作（开放集合：随里程碑扩充） */
+export const LOG_ACTIONS = {
+  LOGIN: 'login',
+  LOGIN_FAILED: 'login_failed',
+  CHANGE_PASSWORD: 'change_password',
+  USER_CREATE: 'user_create',
+  USER_UPDATE: 'user_update',
+  USER_RESET_PASSWORD: 'user_reset_password',
+  USER_TOGGLE_STATUS: 'user_toggle_status',
+} as const;
+
+export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
+
+export const LOG_ACTION_NAMES: Record<LogAction, string> = {
+  login: '登录',
+  login_failed: '登录失败',
+  change_password: '修改密码',
+  user_create: '新增用户',
+  user_update: '编辑用户',
+  user_reset_password: '重置用户密码',
+  user_toggle_status: '启用/停用用户',
+};

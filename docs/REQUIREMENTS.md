@@ -703,6 +703,7 @@ butler-pro/
 - pnpm monorepo，包 scope 统一 `@butler/*`，包间依赖用 `workspace:*` 协议
 - **api-contracts 是标准预构建包**（`tsc` 输出 dist，main/module/types 三入口指向 dist）——server 的 NestJS 构建只认编译产物，不预构建会导致类型解析失败；开发时用 `pnpm -r --parallel dev`（contracts watch + server + client 并行）
 - 所有 API 的 zod schema **只**存在于 `@butler/api-contracts`，server 模块与 client 一律从该包 import，禁止复制粘贴 schema
+- **契约包内部禁止循环导入**（已踩坑：子模块从 index 导入公共件形成循环，CJS 打包产物求值顺序错乱导致 server 启动即崩）：公共构件下沉到独立文件（endpoint.ts / constants.ts），子模块之间、子模块与 index 之间一律从**具体文件**导入
 - `GET /api/health` 健康检查端点（compose healthcheck 用）
 - M1 起即 `git init`（当前目录尚非 git 仓库）；.gitignore 覆盖 node_modules / dist / .env
 - TypeScript strict 全局开启；ESLint + Prettier 统一风格；dev 模式下 client 的 Vite 将 `/api` 代理到本地 server
@@ -716,6 +717,7 @@ butler-pro/
   - **401 / 403 / 500 保留真实状态码**（系统层错误不混入业务层）：401 未登录/token 过期 → 拦截器统一清登录态跳登录；403 无权限 → 统一提示；500 系统异常 → `{ code: 'SYSTEM_ERROR', message: '系统繁忙，请稍后重试' }`
   - **code 为常量字符串，按模块嵌套组织**：`ERR.AUTH.UNAUTHORIZED`、`ERR.PRODUCT.IN_USE` 这样的访问路径（IDE 按域补全），**叶子值保持扁平大写下划线**（`'AUTH_UNAUTHORIZED'`、`'PRODUCT_IN_USE'`——wire format / 日志 / grep 友好）；成功为 `'OK'`；定义于 api-contracts 并导出 `ErrorCode` 联合类型（递归压平叶子值），前端分支处理有完整类型提示（多数业务错误统一 message.error 即可，少数场景如库存不足、名称重复按 code 分支）
 - **请求追踪**：后端全局中间件生成 requestId（短随机串），贯穿该请求全部日志并写入响应头 `X-Request-Id`；**响应体不加 requestId/path/timestamp**（响应体字段必须有前端消费方）；HTTP 500 的 toast 附带 requestId 后 8 位（如"系统繁忙，请稍后重试（编号 a1b2c3d4）"），报障时按编号检索日志
+- **常量与枚举规范（防字面量漂移）**：一切跨端字符串常量（状态、模块名、动作名、错误码等）的**唯一事实源 = api-contracts**（constants.ts 等），前后端业务代码禁止散写字符串字面量；**封闭小集合**（如用户状态）在 DB 层用 Prisma enum 加约束，**开放增长集合**（如日志模块/动作，随里程碑扩充）DB 层用 varchar + 契约常量做类型层锁死；DB 存量数据映射回契约类型时用显式收窄（as LogModule 等）并给中文映射留 `?? 原值` 兜底
 - **端到端类型安全（契约模式）**：`packages/api-contracts` 定义每个端点的 `{ path, body/query 的 zod schema, response 类型, 可能的业务错误码 }`，为前后端唯一事实源——后端 controller 消费同 schema 校验并按契约约束返回类型，前端类型化 apiClient 按契约推导入参/出参类型并对接 TanStack Query；schema 变更时前后端不一致处直接编译报错。**不用 tRPC**（需换/适配 NestJS，得不偿失）、**不用 OpenAPI codegen**（与 zod 双份定义）；dev 模式下 apiClient 对响应做 zod 运行时校验（后端违约即暴露），生产关闭
 - **时间字段序列化**：API 时间字段由后端直接输出格式化字符串——datetime `YYYY-MM-DD HH:mm:ss`、date `YYYY-MM-DD`，前端纯展示、不解析不转换（彻底规避 Prisma ISO 序列化的时区错位）；输入同步接受 `YYYY-MM-DD` 字符串；契约 schema 中时间字段为 string + 格式校验
 - **导出**：列表/报表导出由前端生成（xlsx 库，取当前筛选条件全量数据），单次导出上限 10000 条，超出提示缩窄条件
@@ -793,3 +795,31 @@ butler-pro/
 | B 结构 | B3 | requestId 贯穿日志（统一 Logger） |
 | B 结构 | B5 | git 基线提交 |
 | C 卫生 | C1~C5 | 关 CORS / 优雅停机 / 登录限流 / ESLint+Prettier 落地 / ErrorBoundary |
+
+### 9.9 开发环境已知问题与处置（踩坑记录）
+
+**① Vite dev server watch 状态损坏（已发生 2 次）**
+
+- 症状：页面行为/内容与磁盘代码不一致（白屏、旧模块、旧文案）；HMR 日志声称已更新但 curl 模块 URL 返回旧转换产物；或进程直接崩溃（require MODULE_NOT_FOUND）
+- 根因：Windows + 频繁批量文件变更（尤其是编辑风暴 + 契约包 dist 重建）后，Vite 的文件监听/模块图失效
+- 处置：**发现"改了没生效"先重启对应 dev server**，再用 `curl http://localhost:5173/src/<文件>` 校验服务内容与磁盘一致后继续排查其他问题，避免误判为代码 bug 白耗时间
+- 预防：契约包重建（dist 变更）后顺手重启 server（它 require 的是编译产物）；同规则适用于 client
+
+**② Prisma 生成客户端后编辑器类型不识别**
+
+- 症状：`prisma generate` 后 VSCode 仍报旧类型/找不到新模型字段
+- 处置：重启 TS 语言服务（VSCode 命令面板 "Restart TS Server"）；编译层 `tsc --noEmit` 是准的，以它为准
+
+**③ 契约包循环依赖（已发生 1 次，规则已写入 9.2）**
+
+- 症状：server 启动即崩 `PageQuerySchema is not defined`（CJS 产物求值顺序错乱），ESM 下可能静默正常更具迷惑性
+- 处置：公共构件下沉独立文件，子模块从具体文件导入；见 9.2 工程规则
+
+**④ pnpm 安装脚本默认被拦**
+
+- 症状：装依赖后 Prisma 引擎/esbuild 二进制缺失，构建或 generate 报错
+- 处置：pnpm-workspace.yaml 的 `allowBuilds` 已白名单 `@prisma/engines / esbuild / prisma`；新增含安装脚本的依赖时同步补白名单
+
+**⑤ git CRLF 警告**
+
+- 提交时大量 "LF will be replaced by CRLF" 警告为 Windows 换行符提示，无害可忽略；如需消除可加 .gitattributes 统一 `* text=auto eol=lf`

@@ -80,6 +80,7 @@ export * from './endpoint.js';
 export * from './permissions.js';
 export * from './auth.js';
 export * from './system.js';
+export * from './constants.js';
 
 // ---------------------------------------------------------------------------
 // 首批契约：健康检查

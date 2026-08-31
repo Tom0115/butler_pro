@@ -4,6 +4,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import type dayjs from 'dayjs';
+import { LOG_MODULE_OPTIONS } from '@butler/api-contracts';
 import type { LogDto } from '@butler/api-contracts';
 import { systemApi } from '../../api/system';
 
@@ -14,16 +15,6 @@ interface ListParams {
   startDate?: string;
   endDate?: string;
 }
-
-const MODULE_OPTIONS = [
-  { value: 'auth', label: '认证' },
-  { value: 'system', label: '系统' },
-  { value: 'product', label: '基础资料' },
-  { value: 'purchase', label: '采购' },
-  { value: 'sale', label: '销售' },
-  { value: 'inventory', label: '库存' },
-  { value: 'fund', label: '资金' },
-];
 
 export default function OperationLogPage() {
   const [params, setParams] = useState<ListParams>({ page: 1, pageSize: 20 });
@@ -69,7 +60,7 @@ export default function OperationLogPage() {
           placeholder="模块"
           style={{ width: 140 }}
           allowClear
-          options={MODULE_OPTIONS}
+          options={LOG_MODULE_OPTIONS}
           value={module}
           onChange={setModule}
         />

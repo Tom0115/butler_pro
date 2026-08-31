@@ -15,6 +15,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { USER_STATUS } from '@butler/api-contracts';
 import type { UserCreateDto, UserDto, UserUpdateDto } from '@butler/api-contracts';
 import { systemApi } from '../../api/system';
 import { useAuthStore } from '../../store/auth';
@@ -110,7 +111,11 @@ export default function UserManagePage() {
       dataIndex: 'status',
       width: 90,
       render: (s: UserDto['status']) =>
-        s === 'enabled' ? <Tag color="green">启用</Tag> : <Tag color="red">停用</Tag>,
+        s === USER_STATUS.ENABLED ? (
+          <Tag color="green">启用</Tag>
+        ) : (
+          <Tag color="red">停用</Tag>
+        ),
     },
     {
       title: '最近登录',
@@ -144,7 +149,7 @@ export default function UserManagePage() {
             重置密码
           </Button>
           {record.id !== me?.id &&
-            (record.status === 'enabled' ? (
+            (record.status === USER_STATUS.ENABLED ? (
               <Popconfirm
                 title="停用后该账号将无法登录，确认停用？"
                 onConfirm={() => toggleMut.mutate(record.id)}
@@ -186,8 +191,8 @@ export default function UserManagePage() {
           style={{ width: 120 }}
           allowClear
           options={[
-            { value: 'enabled', label: '启用' },
-            { value: 'disabled', label: '停用' },
+            { value: USER_STATUS.ENABLED, label: '启用' },
+            { value: USER_STATUS.DISABLED, label: '停用' },
           ]}
           onChange={(v) => setSearch((s) => ({ ...s, status: v }))}
         />

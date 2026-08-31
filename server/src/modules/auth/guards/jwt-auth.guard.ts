@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
+import { USER_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { IS_PUBLIC_KEY, type JwtUserPayload } from '../auth.decorators.js';
 
@@ -39,7 +40,7 @@ export class JwtAuthGuard implements CanActivate {
       where: { id: BigInt(payload.sub) },
       select: { status: true },
     });
-    if (!user || user.status !== 'enabled') {
+    if (!user || user.status !== USER_STATUS.ENABLED) {
       throw new UnauthorizedException();
     }
 

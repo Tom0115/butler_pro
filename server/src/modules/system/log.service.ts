@@ -1,11 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma-client/client.js';
-import type { LogDto, LogListQuery } from '@butler/api-contracts';
+import { LOG_ACTION_NAMES, LOG_MODULE_NAMES } from '@butler/api-contracts';
+import type { LogAction, LogDto, LogListQuery, LogModule } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  LOG_ACTION_NAMES,
-  LOG_MODULE_NAMES,
-} from './operation-log.service.js';
 import { formatDateTime } from '../../common/utils/date.js';
 
 @Injectable()
@@ -33,8 +30,8 @@ export class LogService {
     const list: LogDto[] = rows.map((r) => ({
       id: Number(r.id),
       username: r.username,
-      moduleName: LOG_MODULE_NAMES[r.module] ?? r.module,
-      actionName: LOG_ACTION_NAMES[r.action] ?? r.action,
+      moduleName: LOG_MODULE_NAMES[r.module as LogModule] ?? r.module,
+      actionName: LOG_ACTION_NAMES[r.action as LogAction] ?? r.action,
       targetDesc: r.targetDesc,
       detail: r.detail ? JSON.stringify(r.detail, null, 2) : null,
       ip: r.ip,

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ERR } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, USER_STATUS } from '@butler/api-contracts';
 import type { UserInfo } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -32,7 +32,7 @@ export class AuthService {
       include: { role: true },
     });
     const valid =
-      user && user.status === 'enabled'
+      user && user.status === USER_STATUS.ENABLED
         ? await passwordCrypto.compare(password, user.passwordHash)
         : false;
     if (!user || !valid) {
@@ -40,8 +40,8 @@ export class AuthService {
       await this.opLog.log({
         userId: user?.id ?? null,
         username,
-        module: 'auth',
-        action: 'login_failed',
+        module: LOG_MODULES.AUTH,
+        action: LOG_ACTIONS.LOGIN_FAILED,
         detail: { reason: !user ? '用户不存在' : '密码错误或账号停用' },
         ip,
       });
@@ -56,8 +56,8 @@ export class AuthService {
     await this.opLog.log({
       userId: user.id,
       username: user.username,
-      module: 'auth',
-      action: 'login',
+      module: LOG_MODULES.AUTH,
+      action: LOG_ACTIONS.LOGIN,
       ip,
     });
 
@@ -102,8 +102,8 @@ export class AuthService {
     await this.opLog.log({
       userId: user.id,
       username: user.username,
-      module: 'auth',
-      action: 'change_password',
+      module: LOG_MODULES.AUTH,
+      action: LOG_ACTIONS.CHANGE_PASSWORD,
       targetId: user.id,
       targetDesc: `用户 ${user.username}`,
       ip,

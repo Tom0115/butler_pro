@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import {
   ERR,
-  type UserCreateDto,
-  type UserDto,
-  type UserListQuery,
-  type UserUpdateDto,
+  LOG_ACTIONS,
+  LOG_MODULES,
+  USER_STATUS,
 } from '@butler/api-contracts';
+import type { UserCreateDto, UserDto, UserListQuery, UserUpdateDto, UserStatus } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { passwordCrypto } from '../../common/utils/crypto.js';
@@ -72,8 +72,8 @@ export class UserService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: 'system',
-      action: 'user_create',
+      module: LOG_MODULES.SYSTEM,
+      action: LOG_ACTIONS.USER_CREATE,
       targetId: user.id,
       targetDesc: `用户 ${user.username}（${user.name}）`,
       detail: { username: user.username, name: user.name, role: role.name },
@@ -102,8 +102,8 @@ export class UserService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: 'system',
-      action: 'user_update',
+      module: LOG_MODULES.SYSTEM,
+      action: LOG_ACTIONS.USER_UPDATE,
       targetId: user.id,
       targetDesc: `用户 ${user.username}`,
       detail: {
@@ -130,8 +130,8 @@ export class UserService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: 'system',
-      action: 'user_reset_password',
+      module: LOG_MODULES.SYSTEM,
+      action: LOG_ACTIONS.USER_RESET_PASSWORD,
       targetId: user.id,
       targetDesc: `用户 ${user.username}（${user.name}）`,
       ip,
@@ -147,7 +147,8 @@ export class UserService {
     if (!user) {
       throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在');
     }
-    const next = user.status === 'enabled' ? 'disabled' : 'enabled';
+    const next =
+      user.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
     const updated = await this.prisma.user.update({
       where: { id: user.id },
       data: { status: next },
@@ -156,8 +157,8 @@ export class UserService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: 'system',
-      action: 'user_toggle_status',
+      module: LOG_MODULES.SYSTEM,
+      action: LOG_ACTIONS.USER_TOGGLE_STATUS,
       targetId: user.id,
       targetDesc: `用户 ${user.username}（${user.name}）`,
       detail: { before: user.status, after: next },
@@ -172,7 +173,7 @@ export class UserService {
     name: string;
     roleId: bigint;
     role: { name: string };
-    status: string;
+    status: UserStatus;
     mustChangePassword: boolean;
     lastLoginAt: Date | null;
     remark: string | null;
@@ -184,7 +185,7 @@ export class UserService {
       name: user.name,
       roleId: Number(user.roleId),
       roleName: user.role.name,
-      status: user.status === 'disabled' ? 'disabled' : 'enabled',
+      status: user.status,
       mustChangePassword: user.mustChangePassword,
       lastLoginAt: user.lastLoginAt ? formatDateTime(user.lastLoginAt) : null,
       remark: user.remark,

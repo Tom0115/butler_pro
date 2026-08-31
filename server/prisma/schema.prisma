@@ -11,6 +11,12 @@ datasource db {
   provider = "postgresql"
 }
 
+// 封闭小集合用 Prisma enum 在 DB 层锁死取值（9.3 常量规范）
+enum UserStatus {
+  enabled
+  disabled
+}
+
 model Role {
   id          BigInt   @id @default(autoincrement())
   name        String   @unique @db.VarChar(50)
@@ -29,7 +35,7 @@ model User {
   passwordHash       String    @map("password_hash") @db.VarChar(100)
   name               String    @db.VarChar(50)
   roleId             BigInt    @map("role_id")
-  status             String    @default("enabled") @db.VarChar(20)
+  status             UserStatus @default(enabled)
   mustChangePassword Boolean   @default(false) @map("must_change_password")
   lastLoginAt        DateTime? @map("last_login_at")
   remark             String?   @db.VarChar(200)
@@ -41,7 +47,8 @@ model User {
   @@map("users")
 }
 
-// 只增不改不删（应用层禁改 + 规则 B4）；detail 存变更前后快照
+// 只增不改不删（应用层禁改 + 规则 B4）；detail 存变更前后快照。
+// module/action 为开放增长集合：DB 层 varchar，取值与中文名的唯一来源 = 契约包 constants.ts
 model OperationLog {
   id         BigInt   @id @default(autoincrement())
   userId     BigInt?  @map("user_id")
