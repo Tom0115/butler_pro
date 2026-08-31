@@ -1,0 +1,235 @@
+# butler-pro AI 协作开发手册
+
+> 本文件由 ZCode **每次会话自动加载**，是 AI 的工作手册与约束来源。
+> 内容分两部分：**第一部分 = 工作流与铁律**（日常每次都要遵守）；**第二部分 = 开发约定全文**（自 REQUIREMENTS.md 第 9 节完整迁入，编码时严格遵守）。
+> 产品需求（功能、页面、表结构、业务规则公式、里程碑）见 `docs/REQUIREMENTS.md`，按下方文档地图按需加载。
+
+---
+
+## 第一部分：工作流与铁律
+
+### 工作流（每个工作单元固定执行）
+
+```
+1. 开工：读本文件（自动加载）→ 按文档地图加载本里程碑相关章节
+2. 编码：严格遵守铁律与开发约定
+3. 完成：pnpm lint && pnpm typecheck 全绿 → 按 docs/acceptance/M*.md 清单 GUI 自检 → git commit（pre-commit 钩子自动复检）
+4. 沉淀：踩到新坑 → 回写「已知坑」；新决策 → 回写对应文档；两者都不许只留在对话里
+```
+
+### 铁律速查（违反 = bug；详细依据见第二部分与 REQUIREMENTS.md 第 6 节）
+
+1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health`，不设其他例外
+2. **响应协议四字段**：`{ code, message, data, details? }`；401/403/500 保留真实状态码
+3. **错误码用 `ERR.*` 常量**（嵌套组织、叶子值扁平），禁止散写字符串
+4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量
+5. **契约包内部禁止循环导入**：公共件下沉独立文件，一律从具体文件导入，不从 index 导入
+6. **schema 只在 api-contracts**：前后端 import，禁止复制粘贴
+7. **库存唯一入口**：改动库存必须走 inventory 服务（事务 + 行锁 + 流水），禁止直写 inventories 表
+8. **只增不改表**：inventory_records / operation_logs 仅 INSERT/SELECT
+9. **计算收口**：库存/金额/余额/付款状态由服务层计算，前端不传不存计算结果
+10. **作废仅管理员**；未作废单据随时可编辑（系统自动冲正修正）
+11. **时间序列化**：后端输出格式化字符串（`YYYY-MM-DD HH:mm:ss`），前端纯展示不转换
+12. **权限**：接口层 Guard 按权限码校验，不信任前端；成本/毛利字段按角色过滤输出
+
+### 命令速查
+
+```bash
+pnpm dev              # 三包并行（contracts watch + server:3000 + client:5173）
+pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
+pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
+pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）
+cd server && pnpm exec prisma migrate dev --name xxx   # 建表/改表（非交互环境用 --create-only + deploy）
+cd server && pnpm exec prisma db seed                   # 系统初始化数据（角色/admin）
+```
+
+### 已知坑速查（详见第二部分 9.9，踩新坑回写此处与 9.9）
+
+1. **改了没生效** → 先重启对应 dev server，`curl http://localhost:5173/src/<文件>` 校验内容与磁盘一致，再排查代码
+2. **prisma generate 后编辑器报旧类型** → 重启 TS 语言服务；以 `tsc --noEmit` 为准
+3. **契约包 dist 重建后 server 崩** → 重启 server（它 require 编译产物）
+4. **pnpm 装依赖后构建报错** → 检查 pnpm-workspace.yaml `allowBuilds` 白名单
+5. **git CRLF 警告** → 无害可忽略
+
+### 文档地图
+
+| 要做什么 | 读哪里 |
+|---|---|
+| 产品功能范围 / 页面交互细节 | docs/REQUIREMENTS.md 第 3、4 节 |
+| 表结构 / 字段设计 | docs/REQUIREMENTS.md 第 5 节 |
+| 业务规则与公式（库存/成本/资金/并发） | docs/REQUIREMENTS.md 第 6 节（A~F 六组） |
+| 里程碑与验收标准 | docs/REQUIREMENTS.md 第 7 节 |
+| 里程碑 GUI 验收清单（自检用） | docs/acceptance/M2.md、M3.md、M4.md |
+| 技术栈/工程结构/API 协议/前后端约定/测试/部署 | 本文件第二部分（9.1~9.9） |
+| 环境踩坑处置 | 本文件 9.9 |
+
+---
+
+## 第二部分：开发约定全文（编码时严格遵守）
+
+### 9.1 技术栈
+
+- **前端**：React 19 + TypeScript（strict）+ Ant Design 6 + Vite（当前稳定大版本）；服务端状态用 **TanStack Query v5**，全局轻状态（token/用户/权限）用 **zustand**，路由 **React Router v7（library 模式）**（按页面懒加载），HTTP 用 **Axios** 统一封装
+- **后端**：NestJS 11 + Prisma 7 + PostgreSQL 17（**Node 24 LTS，本机已装 24.20.0**，monorepo 各包 `engines` 字段锁定 `>=24`）；参数校验 **zod**（schema 为 DTO 类型与校验规则的唯一事实源，自写全局 ZodValidationPipe 接入）
+- **认证**：JWT（有效期 7 天，payload 含 userId/roleId/name）+ bcrypt 密码哈希
+- **版本策略**：开工时锁定以上大版本（pnpm 依赖写死），v1 开发期间不主动升级大版本；选型原则 = 框架跟当前主流稳定版（API 模式不落伍），基础设施（数据库/ORM）取上一个大版本（生产验证最充分）；具体小版本以 `npm view <pkg> version` 实查为准
+- **NestJS 12 评估备忘**：v12（2026 Q3 发布，全包 ESM 迁移 + Standard Schema + CLI 重构）刚出、生产验证不足，v1 不采用；待 12.x 沉淀约半年（≥12.3 且生态兼容报告稳定）或需要其特性时再评估升级
+
+### 9.2 工程结构
+
+```
+butler-pro/
+├── pnpm-workspace.yaml      # packages: [client, server, packages/*]
+├── tsconfig.base.json       # 共享 TS 配置（strict 等），各包 extends
+├── .gitignore / .env.example
+├── docs/                    # 需求文档
+├── packages/
+│   └── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点定义 + 错误码联合类型）
+│       └── src/             #  纯 zod/TS，无任何框架依赖；tsc 预构建输出 dist（main/types 指向 dist）
+├── client/                  # @butler/client：React 前端
+│   └── src/
+│       ├── api/             # 类型化 apiClient 封装 + TanStack Query hooks（按模块一文件）
+│       ├── components/      # 全局复用组件（搜索表格、金额展示、打印视图等）
+│       ├── hooks/           # 通用 hooks（usePermission 等）
+│       ├── pages/           # 页面，按菜单模块分目录；页面私有组件留在页面目录内，跨页复用才提升到 components/
+│       ├── store/           # zustand（auth）
+│       ├── utils/           # 纯函数工具（金额格式化、大写金额转换等）
+│       └── router.tsx       # 路由表 + 守卫
+│   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；不建前端单测目录（质量靠 Playwright）
+└── server/                  # @butler/server：NestJS 后端
+    ├── prisma/              # schema.prisma + migrations + seed.ts（Prisma CLI 标准位置，勿放 src/）
+    └── src/
+        ├── common/          # guards / filters / interceptors / decorators / zod-pipe
+        ├── config/          # @nestjs/config 类型化配置（env 解析集中于此）
+        └── modules/         # auth / product / purchase / sale / inventory / fund / report / system
+            └── <module>/    # controller + service（schema 全在 @butler/api-contracts，模块内不重复定义；模块私有内聚类型就近放模块内）
+```
+
+**工程规则：**
+
+- **monorepo 工具：纯 pnpm workspace，不用 Turborepo/nx**——3 个包、全量构建秒级、单人开发，编排工具的缓存与任务图无收益；`pnpm -r build` 原生拓扑序自动保证 contracts 先构建。升级触发条件（任一满足再引入 Turborepo，迁移仅需加 turbo.json、零结构改动）：包数 > 5、全量构建 > 1 分钟、多人协作
+- 根 `package.json` 聚合脚本：`dev`（`pnpm -r --parallel dev`，contracts tsc --watch + server + client 并行）/ `build` / `lint` / `typecheck` / `test`
+- **watch 边界**：contracts 变更后 client（Vite）热更自动生效；server 需手动重启（约 3 秒，schema 变更低频，接受此成本）
+- pnpm monorepo，包 scope 统一 `@butler/*`，包间依赖用 `workspace:*` 协议
+- **api-contracts 是标准预构建包**（`tsc` 输出 dist，main/module/types 三入口指向 dist）——server 的 NestJS 构建只认编译产物，不预构建会导致类型解析失败；开发时用 `pnpm -r --parallel dev`（contracts watch + server + client 并行）
+- 所有 API 的 zod schema **只**存在于 `@butler/api-contracts`，server 模块与 client 一律从该包 import，禁止复制粘贴 schema
+- **契约包内部禁止循环导入**（已踩坑：子模块从 index 导入公共件形成循环，CJS 打包产物求值顺序错乱导致 server 启动即崩）：公共构件下沉到独立文件（endpoint.ts / constants.ts），子模块之间、子模块与 index 之间一律从**具体文件**导入
+- `GET /api/health` 健康检查端点（compose healthcheck 用）
+- M1 起即 `git init`（当前目录尚非 git 仓库）；.gitignore 覆盖 node_modules / dist / .env
+- TypeScript strict 全局开启；ESLint + Prettier 统一风格；dev 模式下 client 的 Vite 将 `/api` 代理到本地 server
+
+### 9.3 API 与端到端类型安全
+
+- **全 POST + RPC 风格路径**：所有请求统一 `POST /api/<模块>/<动作>`（如 `/api/product/list`、`/api/sale/execute-delivery`），参数一律放 body——内部系统无缓存/第三方对接需求，统一格式换取最低出错率；**防重复提交**：提交类按钮点击后立即 loading 置灰，关键单据由单号唯一约束兜底。**GET 例外清单（协议端点，非业务端点）：仅 `GET /api/health`**（探活需被 compose healthcheck/浏览器直开/运维 curl 天然消费）；任何新增业务端点（含只读查询）一律 POST，不设其他例外
+- **响应协议**：
+  - 成功：`HTTP 200 { code: 'OK', message: '', data }`
+  - 业务失败：`HTTP 200 { code: '错误码常量', message: '可直接展示的中文', data: null, details? }`——**message 给人看（默认 toast），details 给程序用（分支/定位字段）**：`details` 可选，仅在需程序化处理时返回；`VALIDATION_FAILED`（zod 校验失败）统一 `details: [{ field, message }]`（与 zod issues 一一对应，前端映射进 AntD 表单定位字段）；其他错误码按需自定义 details 结构，需分支处理的在 api-contracts 可选声明 details schema（TS 类型默认宽泛，声明即收窄）
+  - **401 / 403 / 500 保留真实状态码**（系统层错误不混入业务层）：401 未登录/token 过期 → 拦截器统一清登录态跳登录；403 无权限 → 统一提示；500 系统异常 → `{ code: 'SYSTEM_ERROR', message: '系统繁忙，请稍后重试' }`
+  - **code 为常量字符串，按模块嵌套组织**：`ERR.AUTH.UNAUTHORIZED`、`ERR.PRODUCT.IN_USE` 这样的访问路径（IDE 按域补全），**叶子值保持扁平大写下划线**（`'AUTH_UNAUTHORIZED'`、`'PRODUCT_IN_USE'`——wire format / 日志 / grep 友好）；成功为 `'OK'`；定义于 api-contracts 并导出 `ErrorCode` 联合类型（递归压平叶子值），前端分支处理有完整类型提示（多数业务错误统一 message.error 即可，少数场景如库存不足、名称重复按 code 分支）
+- **请求追踪**：后端全局中间件生成 requestId（短随机串），贯穿该请求全部日志并写入响应头 `X-Request-Id`；**响应体不加 requestId/path/timestamp**（响应体字段必须有前端消费方）；HTTP 500 的 toast 附带 requestId 后 8 位（如"系统繁忙，请稍后重试（编号 a1b2c3d4）"），报障时按编号检索日志
+- **常量与枚举规范（防字面量漂移）**：一切跨端字符串常量（状态、模块名、动作名、错误码等）的**唯一事实源 = api-contracts**（constants.ts 等），前后端业务代码禁止散写字符串字面量；**封闭小集合**（如用户状态）在 DB 层用 Prisma enum 加约束，**开放增长集合**（如日志模块/动作，随里程碑扩充）DB 层用 varchar + 契约常量做类型层锁死；DB 存量数据映射回契约类型时用显式收窄（as LogModule 等）并给中文映射留 `?? 原值` 兜底
+- **端到端类型安全（契约模式）**：`packages/api-contracts` 定义每个端点的 `{ path, body/query 的 zod schema, response 类型, 可能的业务错误码 }`，为前后端唯一事实源——后端 controller 消费同 schema 校验并按契约约束返回类型，前端类型化 apiClient 按契约推导入参/出参类型并对接 TanStack Query；schema 变更时前后端不一致处直接编译报错。**不用 tRPC**（需换/适配 NestJS，得不偿失）、**不用 OpenAPI codegen**（与 zod 双份定义）；dev 模式下 apiClient 对响应做 zod 运行时校验（后端违约即暴露），生产关闭
+- **时间字段序列化**：API 时间字段由后端直接输出格式化字符串——datetime `YYYY-MM-DD HH:mm:ss`、date `YYYY-MM-DD`，前端纯展示、不解析不转换（彻底规避 Prisma ISO 序列化的时区错位）；输入同步接受 `YYYY-MM-DD` 字符串；契约 schema 中时间字段为 string + 格式校验
+- **导出**：列表/报表导出由前端生成（xlsx 库，取当前筛选条件全量数据），单次导出上限 10000 条，超出提示缩窄条件
+- **文件流接口**：Excel 导入走 multipart/form-data、下载/导出返回二进制流（`responseType: 'blob'`），均不走 JSON 契约；文件流接口的业务错误仍是 JSON 响应体（code/message），前端按 content-type 区分处理
+- **时区**：本项目仅服务东八区——数据库存本地时间（timestamp 无时区），全链路不做时区换算；业务日期（单据日期）与创建时间分离，允许补录
+- **Prisma 约定**：schema 为表结构唯一事实源（与第 5 节一致）；开发用 `prisma migrate dev`，部署用 `prisma migrate deploy`；**外键一律 RESTRICT 不级联删除**（删除保护由应用层按规则 F2 校验）；复杂业务操作（出入库、冲正、退换货）必须包在 `$transaction` 中
+
+### 9.4 前端约定
+
+- **请求封装**：Axios 实例统一注入 `Authorization: Bearer <token>`（token 存 localStorage）、全部 POST + JSON body、timeout 统一 30s；响应拦截器按序处理——HTTP 401 → 清登录态跳登录页；403 → 提示无权限；500 → 提示系统繁忙；超时 → 提示"请求超时，请重试"；`code !== 'OK'` → 默认 `message.error(message)`（特殊错误码按契约联合类型分支处理）；成功返回 `data`
+- **重试策略**：mutation（开单/改库存等写操作）**绝不自动重试**（防重复开单，防重靠按钮 loading + 单号唯一兜底）；query 自动重试 1 次
+- **TanStack Query 约定**：queryKey 首位 = 模块名（如 `['product', 'list', params]`）；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）；**错误 toast 由拦截器唯一弹出**，业务代码 catch 内不重复弹（自定义提示的错误码先关默认弹窗）；列表 loading 统一由 isFetching 驱动 Table
+- **路由守卫**：未登录访问任何页面跳 `/login`；按权限码（见 5.7 矩阵）控制菜单显隐与页面可达，前端隐藏仅为体验，后端才是真校验
+- **权限消费**：`usePermission(code)` hook + 权限码常量（api-contracts 导出 `PERMISSION_CODES` 与两角色权限集合）——按钮级（作废、库存调整入口）与列级（成本价、毛利列）显隐统一走它，不散写 `role === 'admin'` 判断
+- **路由与 auth store**：路由树 = `/login` + 主布局嵌套路由（各模块页面懒加载）；zustand persist 持久化 token/用户/权限；路由守卫：无 token 跳登录、`mustChangePassword` 引导改密
+- **错误提示桥**：AntD 6 的 message 必须在 `App` 上下文内取实例——`App.useApp()` 取得的 message 注册给 axios 拦截器（桥接模块），拦截器"唯一弹点"由此落地；HTTP 401 由桥接逻辑清 auth store 并跳登录
+- **ErrorBoundary**：路由树顶层包裹，组件异常显示兜底错误页而非白屏
+- **金额与日期展示**：金额统一组件（两位小数 + 千分位，如 ¥12,345.60）；**大写金额转换工具函数**（送货单打印用）；日期统一 dayjs（AntD 内置），仅用于选择器与展示格式化、不做时区转换
+- **图表**：ECharts（echarts-for-react 封装），仅用于仪表盘趋势图与销售报表——按"最成熟生态"原则选定
+- **开单页键盘流**：搜索框回车 = 选中首个结果加入购物车 → 焦点跳数量框可直改 → 回车确认，全程可不碰鼠标（高频页面键盘优先）
+- **表单**：AntD Form 自带校验，规则与后端 zod schema 保持一致（人肉对照，后端为准）；金额输入用数字输入框并统一两位小数展示
+- **组件复用**：列表页（搜索区 + 表格 + 分页）抽成通用组件；所有打印/导出视图独立组件，不复用页面布局
+
+### 9.5 后端约定
+
+- 所有入参经 zod schema 校验（全局 ZodValidationPipe）：schema 同时是 DTO 的 TS 类型来源（z.infer）；校验失败返回 `code: 'VALIDATION_FAILED'` + `details: [{ field, message }]`（字段级，供前端表单定位）；**不用 class-validator**（维护长期停滞、嵌套校验依赖装饰器易静默失效）；前端 AntD rules 与后端 schema 规则保持一致（双重校验）
+- **库存扣减**：统一走库存服务，事务 + `SELECT ... FOR UPDATE` 行锁，杜绝并发负库存；所有库存变动必须产生 inventory_records 流水；**其他代码禁止直接写 inventories 表**（规则 B1）
+- **成本计算**：移动加权平均，仅入库时重算（公式见规则 A3）；出库/退换按当时均价快照写入明细 cost_price（A4）
+- **权限**：接口层角色 Guard 按权限码校验（不信任前端）；敏感字段（成本价、毛利、最近进价）按角色过滤输出
+- **日志**：登录、作废、删除、修改已生效单据、库存调整、盘点确认、角色变更等关键操作写 operation_logs
+- **模块依赖方向**：`sale / purchase / inventory → product → prisma`，跨模块只通过对方 service 调用、禁止循环依赖；common 不反向依赖任何 module（inventory 服务是库存唯一入口，规则 B1）
+- **数据库入口（PrismaService）**：Prisma 7 经 driver adapter 连接（`@prisma/adapter-pg` + `pg`，连接串取自 ConfigService）；`PrismaModule` 为 `@Global()` 全局模块，PrismaService 是全系统唯一数据库入口，随优雅停机断连
+- **认证体系**：`@nestjs/jwt` + `bcryptjs`（Windows 无原生编译风险）；JwtModule 有效期 7 天，payload 含 userId/username/name/roleId/permissions；**手写 Guard 不用 passport**——`JwtAuthGuard`（全局，校验 Bearer token，`@Public()` 装饰器豁免 login/health）+ `PermissionsGuard`（全局，消费 `@RequirePermissions('product.view')` 装饰器元数据）；`@CurrentUser()` 取请求用户
+- **登录限流**：内存限流（单实例够用），同 IP 15 分钟内最多 10 次失败尝试
+- **CORS 关闭**：dev 走 Vite 代理、prod 走 nginx 反代均为同源，不开 CORS
+- **优雅停机**：`enableShutdownHooks()`，PrismaService `onModuleDestroy` 断开连接
+- **日志**：统一 Logger 封装（继承 NestJS ConsoleLogger）注入 requestId context（AsyncLocalStorage 贯穿请求），禁止业务代码散用 console；关键操作照旧写 operation_logs
+- **配置读取**：@nestjs/config 全局 ConfigModule 统一注入，业务代码禁止散读 process.env
+- **索引约定**：所有外键列建索引；大表组合索引——`inventory_records(product_id, created_at)`、`sales_orders(customer_id, sale_date)`、`purchase_orders(supplier_id, order_date)`、`payment_records(customer_id, biz_date)`、`payment_records(supplier_id, biz_date)`；products 的 search_text 不建索引（千级 LIKE 全表扫毫秒级）
+- **系统初始化**（首次部署自动执行）：管理员账号 admin（首登强制改密）、管理员/店员两角色及权限矩阵、预置常用单位 14 个
+
+### 9.6 测试约定
+
+- **测试分层**：纯逻辑（均价公式、FIFO 分摊、单号生成、运费摊销、search_text 生成）= 不连库的单测；事务类（库存扣减并发、负库存拦截、冲正重入）= Docker 起 PostgreSQL 测试库的真实集成测试（`$transaction` 与行锁行为必须真库验证）
+- **单元测试（Jest）**：必须覆盖四个核心服务——库存扣减（含并发与负库存拦截）、移动加权均价（含边界：结存为 0、退货）、FIFO 核销、冲正重入；改这些服务必须带测试
+- **测试数据**：`prisma seed` 提供基础数据（预置单位、角色、示例商品/客户），测试库独立 seed，不污染开发库
+- **全流程测试（M7）**：**Playwright** 浏览器自动化走真实业务闭环：建商品 → 采购入库 → 销售出库 → 退货换货 → 盘点 → 收付款 → 核对报表数字
+
+### 9.7 部署约定
+
+- **Docker Compose** 三服务：`postgres`（数据卷持久化）+ `server`（NestJS，`prisma migrate deploy` 后启动）+ `nginx`（托管 client 静态文件，`/api` 反代到 server）；对外仅暴露 80/443
+- **环境变量**（.env，不进仓库）：`DATABASE_URL`、`JWT_SECRET`、`PORT`；dev/prod 各一份
+- **备份**：宿主机 cron 每日 02:00 `pg_dump` 到备份目录，保留 30 天；恢复流程写进部署文档
+- **首次上线 checklist（按序）**：`compose up`（含 PostgreSQL）→ `prisma migrate deploy` → 系统初始化（admin/角色/单位自动创建）→ Excel 导入商品与期初库存 → 修改 admin 密码 → 手动触发一次备份验证 cron 生效
+- **开发库**：根目录 `docker-compose.dev.yml` —— postgres:17 容器（数据卷持久化、TZ=Asia/Shanghai、账号与 server/.env 的 DATABASE_URL 一致），`pnpm db:up` / `pnpm db:down` 管理
+- **代码规范落地**：ESLint 9（flat config，typescript-eslint）+ Prettier 配置于根目录，各包 `lint` script 真实生效
+- **网络形态**：公网部署 = 域名 + HTTPS（Let's Encrypt 或云商免费证书）；**纯店内局域网使用 = 内网 IP + 80 端口即可**（免域名免证书），但两种形态下 PostgreSQL 端口绝不对外暴露（仅容器内网互通）
+- **打印部署**：打印电脑安装针打驱动 + 自定义纸张"送货单 241×140"；v1 仅销售单接针式打印机——浏览器打印实现（`@page` 自定义纸张 241mm×140mm、页边距 0），二联压感纸由打印机一次击打两层，软件无需感知联数；支持上下/左右偏移微调校准（设置存本地）；采购单导出 PDF/长图；其余单据打印 v1 不做
+
+### 9.8 实施基线与顺序
+
+**已完成的骨架基线**：三包 monorepo（契约预构建 / NestJS 11.2.3 / Vite 8 + React 19.2.8 + AntD 6.6.2）、统一响应协议与错误码嵌套常量、zod 校验管道、requestId 响应头、health 端到端验证通过、Prisma schema（users/roles）生成通过、NodeNext 模块解析。
+
+**已批准的补充清单（按序执行）**：
+
+| 档 | 项 | 内容 |
+|---|---|---|
+| A 阻塞 | A1 | 开发库：docker-compose.dev.yml + migrate 首跑 |
+| A 阻塞 | A2 | PrismaService（driver adapter）全局模块 |
+| A 阻塞 | A3 | seed.ts + tsx（角色矩阵 + admin 账号） |
+| A 阻塞 | A4 | Auth 体系（登录/JWT/Guard/权限装饰器） |
+| B 结构 | B4 | 权限码常量入契约 + usePermission hook |
+| B 结构 | B1 | 路由树 + auth store + 登录页 + 主布局（菜单按权限过滤） |
+| B 结构 | B2 | 错误提示桥（App message ↔ 拦截器） |
+| B 结构 | B3 | requestId 贯穿日志（统一 Logger） |
+| B 结构 | B5 | git 基线提交 |
+| C 卫生 | C1~C5 | 关 CORS / 优雅停机 / 登录限流 / ESLint+Prettier 落地 / ErrorBoundary |
+
+### 9.9 开发环境已知问题与处置（踩坑记录）
+
+**① Vite dev server watch 状态损坏（已发生 2 次）**
+
+- 症状：页面行为/内容与磁盘代码不一致（白屏、旧模块、旧文案）；HMR 日志声称已更新但 curl 模块 URL 返回旧转换产物；或进程直接崩溃（require MODULE_NOT_FOUND）
+- 根因：Windows + 频繁批量文件变更（尤其是编辑风暴 + 契约包 dist 重建）后，Vite 的文件监听/模块图失效
+- 处置：**发现"改了没生效"先重启对应 dev server**，再用 `curl http://localhost:5173/src/<文件>` 校验服务内容与磁盘一致后继续排查其他问题，避免误判为代码 bug 白耗时间
+- 预防：契约包重建（dist 变更）后顺手重启 server（它 require 的是编译产物）；同规则适用于 client
+
+**② Prisma 生成客户端后编辑器类型不识别**
+
+- 症状：`prisma generate` 后 VSCode 仍报旧类型/找不到新模型字段
+- 处置：重启 TS 语言服务（VSCode 命令面板 "Restart TS Server"）；编译层 `tsc --noEmit` 是准的，以它为准
+
+**③ 契约包循环依赖（已发生 1 次，规则已写入 9.2）**
+
+- 症状：server 启动即崩 `PageQuerySchema is not defined`（CJS 产物求值顺序错乱），ESM 下可能静默正常更具迷惑性
+- 处置：公共构件下沉独立文件，子模块从具体文件导入；见 9.2 工程规则
+
+**④ pnpm 安装脚本默认被拦**
+
+- 症状：装依赖后 Prisma 引擎/esbuild 二进制缺失，构建或 generate 报错
+- 处置：pnpm-workspace.yaml 的 `allowBuilds` 已白名单 `@prisma/engines / esbuild / prisma`；新增含安装脚本的依赖时同步补白名单
+
+**⑤ git CRLF 警告**
+
+- 提交时大量 "LF will be replaced by CRLF" 警告为 Windows 换行符提示，无害可忽略；如需消除可加 .gitattributes 统一 `* text=auto eol=lf`
