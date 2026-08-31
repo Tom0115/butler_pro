@@ -1,0 +1,113 @@
+import { z } from 'zod';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+
+// ---------------------------------------------------------------------------
+// 系统管理契约：用户管理 + 操作日志（权限码 system.user）
+// ---------------------------------------------------------------------------
+
+export const UserListQuerySchema = PageQuerySchema.extend({
+  username: z.string().optional(),
+  name: z.string().optional(),
+  status: z.enum(['enabled', 'disabled']).optional(),
+});
+
+export type UserListQuery = z.infer<typeof UserListQuerySchema>;
+
+export const UserDtoSchema = z.object({
+  id: z.number(),
+  username: z.string(),
+  name: z.string(),
+  roleId: z.number(),
+  roleName: z.string(),
+  status: z.enum(['enabled', 'disabled']),
+  mustChangePassword: z.boolean(),
+  lastLoginAt: z.string().nullable(), // 'YYYY-MM-DD HH:mm:ss'
+  remark: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export type UserDto = z.infer<typeof UserDtoSchema>;
+
+export const RoleOptionSchema = z.object({ id: z.number(), name: z.string() });
+export type RoleOption = z.infer<typeof RoleOptionSchema>;
+
+export const UserCreateSchema = z.object({
+  username: z.string().min(2, '用户名至少 2 位').max(50),
+  name: z.string().min(1, '请输入姓名').max(50),
+  password: z.string().min(6, '初始密码至少 6 位'),
+  roleId: z.number().int(),
+  remark: z.string().max(200).optional(),
+});
+
+export type UserCreateDto = z.infer<typeof UserCreateSchema>;
+
+export const UserUpdateSchema = z.object({
+  id: z.number().int(),
+  name: z.string().min(1, '请输入姓名').max(50),
+  roleId: z.number().int(),
+  remark: z.string().max(200).optional(),
+});
+
+export type UserUpdateDto = z.infer<typeof UserUpdateSchema>;
+
+export const UserResetPasswordSchema = z.object({
+  id: z.number().int(),
+  newPassword: z.string().min(6, '新密码至少 6 位'),
+});
+
+export type UserResetPasswordDto = z.infer<typeof UserResetPasswordSchema>;
+
+export const UserIdSchema = z.object({ id: z.number().int() });
+export type UserIdDto = z.infer<typeof UserIdSchema>;
+
+export const LogListQuerySchema = PageQuerySchema.extend({
+  module: z.string().optional(),
+  userId: z.number().int().optional(),
+  startDate: z.string().optional(), // 'YYYY-MM-DD'
+  endDate: z.string().optional(),
+});
+
+export type LogListQuery = z.infer<typeof LogListQuerySchema>;
+
+export const LogDtoSchema = z.object({
+  id: z.number(),
+  username: z.string(), // 操作人（快照，用户删除后仍可读）
+  moduleName: z.string(), // 中文模块名
+  actionName: z.string(), // 中文动作名
+  targetDesc: z.string().nullable(),
+  detail: z.string().nullable(), // 变更快照（格式化 JSON 字符串）
+  ip: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export type LogDto = z.infer<typeof LogDtoSchema>;
+
+export const systemContracts = {
+  userList: defineEndpoint('POST', '/system/user/list', {
+    body: UserListQuerySchema,
+    response: PageResultSchema(UserDtoSchema),
+  }),
+  roleOptions: defineEndpoint('POST', '/system/user/role-options', {
+    response: z.object({ list: z.array(RoleOptionSchema) }),
+  }),
+  userCreate: defineEndpoint('POST', '/system/user/create', {
+    body: UserCreateSchema,
+    response: UserDtoSchema,
+  }),
+  userUpdate: defineEndpoint('POST', '/system/user/update', {
+    body: UserUpdateSchema,
+    response: UserDtoSchema,
+  }),
+  userResetPassword: defineEndpoint('POST', '/system/user/reset-password', {
+    body: UserResetPasswordSchema,
+    response: z.object({ success: z.literal(true) }),
+  }),
+  userToggleStatus: defineEndpoint('POST', '/system/user/toggle-status', {
+    body: UserIdSchema,
+    response: UserDtoSchema,
+  }),
+  logList: defineEndpoint('POST', '/system/log/list', {
+    body: LogListQuerySchema,
+    response: PageResultSchema(LogDtoSchema),
+  }),
+};

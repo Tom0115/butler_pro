@@ -38,7 +38,8 @@ export class AuthController {
   changePassword(
     @CurrentUser() user: JwtUserPayload,
     @Body(new ZodValidationPipe(ChangePasswordSchema)) dto: ChangePasswordDto,
+    @Req() req: Request,
   ) {
-    return this.auth.changePassword(user.sub, dto.oldPassword, dto.newPassword);
+    return this.auth.changePassword(user.sub, dto.oldPassword, dto.newPassword, req.ip ?? '');
   }
 }

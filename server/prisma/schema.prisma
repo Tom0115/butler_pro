@@ -40,3 +40,21 @@ model User {
   @@index([roleId])
   @@map("users")
 }
+
+// 只增不改不删（应用层禁改 + 规则 B4）；detail 存变更前后快照
+model OperationLog {
+  id         BigInt   @id @default(autoincrement())
+  userId     BigInt?  @map("user_id")
+  username   String   @db.VarChar(50) // 操作人快照
+  module     String   @db.VarChar(30) // auth / system / product / purchase / sale / inventory / fund
+  action     String   @db.VarChar(50) // login / login_failed / create / update / reset_password / toggle_status ...
+  targetId   BigInt?  @map("target_id")
+  targetDesc String?  @map("target_desc") @db.VarChar(200)
+  detail     Json?
+  ip         String?  @db.VarChar(50)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([module, createdAt])
+  @@map("operation_logs")
+}

@@ -5,6 +5,7 @@ import type { UserInfo } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { passwordCrypto } from '../../common/utils/crypto.js';
+import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from './auth.decorators.js';
 
 const JWT_EXPIRES = '7d';
@@ -20,6 +21,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly opLog: OperationLogService,
   ) {}
 
   async login(username: string, password: string, ip: string) {
@@ -35,6 +37,14 @@ export class AuthService {
         : false;
     if (!user || !valid) {
       this.recordFail(ip);
+      await this.opLog.log({
+        userId: user?.id ?? null,
+        username,
+        module: 'auth',
+        action: 'login_failed',
+        detail: { reason: !user ? '用户不存在' : '密码错误或账号停用' },
+        ip,
+      });
       throw new BizException(ERR.AUTH.BAD_CREDENTIALS, '用户名或密码错误');
     }
 
@@ -42,6 +52,13 @@ export class AuthService {
     await this.prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
+    });
+    await this.opLog.log({
+      userId: user.id,
+      username: user.username,
+      module: 'auth',
+      action: 'login',
+      ip,
     });
 
     const payload: JwtUserPayload = {
@@ -62,7 +79,12 @@ export class AuthService {
     return this.toUserInfo(user, user.role.permissions as string[]);
   }
 
-  async changePassword(userId: string, oldPassword: string, newPassword: string) {
+  async changePassword(
+    userId: string,
+    oldPassword: string,
+    newPassword: string,
+    ip: string,
+  ) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: BigInt(userId) },
     });
@@ -76,6 +98,15 @@ export class AuthService {
         passwordHash: await passwordCrypto.hash(newPassword),
         mustChangePassword: false,
       },
+    });
+    await this.opLog.log({
+      userId: user.id,
+      username: user.username,
+      module: 'auth',
+      action: 'change_password',
+      targetId: user.id,
+      targetDesc: `用户 ${user.username}`,
+      ip,
     });
     return { success: true as const };
   }

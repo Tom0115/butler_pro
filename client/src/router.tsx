@@ -8,6 +8,8 @@ const LoginPage = lazy(() => import('./pages/login'));
 const ChangePasswordPage = lazy(() => import('./pages/change-password'));
 const DashboardPage = lazy(() => import('./pages/dashboard'));
 const PlaceholderPage = lazy(() => import('./components/placeholder'));
+const UserManagePage = lazy(() => import('./pages/system/user'));
+const OperationLogPage = lazy(() => import('./pages/system/log'));
 
 const Loading = () => (
   <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
@@ -86,10 +88,10 @@ export default function Router() {
           <Route path="/report/sales" element={<P title="销售报表（M6）" />} />
           <Route path="/report/purchase" element={<P title="采购报表（M6）" />} />
 
-          {/* 系统（M1 后半） */}
+          {/* 系统（M1 收尾：真实页面） */}
           <Route path="/system" element={<Navigate to="/system/user" replace />} />
-          <Route path="/system/user" element={<P title="用户管理（M1 后半）" />} />
-          <Route path="/system/log" element={<P title="操作日志（M1 后半）" />} />
+          <Route path="/system/user" element={<UserManagePage />} />
+          <Route path="/system/log" element={<OperationLogPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

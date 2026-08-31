@@ -1,4 +1,19 @@
-import type { z } from 'zod';
+import { z } from 'zod';
+
+// ---------------------------------------------------------------------------
+// 公共分页 schema（page/pageSize → { list, total }）——放独立文件避免与 index 循环依赖
+// ---------------------------------------------------------------------------
+
+export const PageQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type PageQuery = z.infer<typeof PageQuerySchema>;
+
+export function PageResultSchema<T extends z.ZodType>(item: T) {
+  return z.object({ list: z.array(item), total: z.number() });
+}
 
 export interface Endpoint<
   B extends z.ZodType | undefined = undefined,
@@ -18,8 +33,15 @@ export function defineEndpoint<
   return { method, path, bodySchema: cfg.body, responseSchema: cfg.response };
 }
 
-export type InferBody<E> =
-  E extends { bodySchema: z.ZodType<infer T> } ? T : undefined;
+// 从 Endpoint 推导入参/出参（bodySchema/responseSchema 为可选属性，需先 Exclude undefined）
+export type InferBody<E> = E extends { bodySchema?: infer B }
+  ? Exclude<B, undefined> extends z.ZodType<infer T>
+    ? T
+    : undefined
+  : undefined;
 
-export type InferResponse<E> =
-  E extends { responseSchema: z.ZodType<infer T> } ? T : unknown;
+export type InferResponse<E> = E extends { responseSchema?: infer R }
+  ? Exclude<R, undefined> extends z.ZodType<infer T>
+    ? T
+    : unknown
+  : unknown;

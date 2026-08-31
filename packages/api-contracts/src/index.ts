@@ -29,6 +29,9 @@ export const ERR = {
   OK: 'OK',
   SYSTEM: {
     ERROR: 'SYSTEM_ERROR',
+    USER_NOT_FOUND: 'SYSTEM_USER_NOT_FOUND',
+    ROLE_NOT_FOUND: 'SYSTEM_ROLE_NOT_FOUND',
+    CANNOT_DISABLE_SELF: 'SYSTEM_CANNOT_DISABLE_SELF',
   },
   VALIDATION: {
     FAILED: 'VALIDATION_FAILED',
@@ -60,19 +63,14 @@ type LeafValue<T> = T extends object ? LeafValue<T[keyof T]> : T;
 export type ErrorCode = LeafValue<typeof ERR>;
 
 // ---------------------------------------------------------------------------
-// 公共分页 schema（page/pageSize → { list, total }）
+// 公共分页约定已移至 endpoint.ts（此处转发导出保持 API 兼容）
 // ---------------------------------------------------------------------------
 
-export const PageQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-});
-
-export type PageQuery = z.infer<typeof PageQuerySchema>;
-
-export function PageResultSchema<T extends z.ZodType>(item: T) {
-  return z.object({ list: z.array(item), total: z.number() });
-}
+export {
+  PageQuerySchema,
+  PageResultSchema,
+  type PageQuery,
+} from './endpoint.js';
 
 // ---------------------------------------------------------------------------
 // 端点定义器（契约模式：method + path + body/response 的 zod schema）
@@ -81,6 +79,7 @@ export function PageResultSchema<T extends z.ZodType>(item: T) {
 export * from './endpoint.js';
 export * from './permissions.js';
 export * from './auth.js';
+export * from './system.js';
 
 // ---------------------------------------------------------------------------
 // 首批契约：健康检查
