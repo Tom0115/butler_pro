@@ -17,7 +17,7 @@ export const authApi = {
   },
   async me(): Promise<UserInfo> {
     const { path, responseSchema } = authContracts.me;
-    const data = await http.get<never, unknown>(path);
+    const data = await http.post<never, unknown>(path);
     return responseSchema!.parse(data) as UserInfo;
   },
   async changePassword(dto: ChangePasswordDto): Promise<void> {

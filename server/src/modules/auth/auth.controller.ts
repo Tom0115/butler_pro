@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req } from '@nestjs/common';
+import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   ChangePasswordSchema,
@@ -29,7 +29,7 @@ export class AuthController {
     return this.auth.login(dto.username, dto.password, ip);
   }
 
-  @Get('me')
+  @Post('me')
   me(@CurrentUser() user: JwtUserPayload): Promise<UserInfo> {
     return this.auth.me(user.sub);
   }

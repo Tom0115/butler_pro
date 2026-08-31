@@ -42,7 +42,7 @@ export const authContracts = {
     body: LoginSchema,
     response: LoginResultSchema,
   }),
-  me: defineEndpoint('GET', '/auth/me', { response: UserInfoSchema }),
+  me: defineEndpoint('POST', '/auth/me', { response: UserInfoSchema }),
   changePassword: defineEndpoint('POST', '/auth/change-password', {
     body: ChangePasswordSchema,
     response: z.object({ success: z.literal(true) }),
