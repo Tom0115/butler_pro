@@ -1,0 +1,10 @@
+packages:
+  - client
+  - server
+  - packages/*
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+minimumReleaseAgeExclude:
+  - zod@4.5.4

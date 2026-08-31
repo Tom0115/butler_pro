@@ -1,0 +1,42 @@
+// Prisma 7：generator 为 prisma-client（不再有 prisma-client-js），output 必须显式指定。
+// 连接 URL 不再写在 schema 里（P1012）：迁移配置在 prisma.config.ts，运行时经 driver adapter 传入。
+// 首批仅 users/roles（M1 登录权限用），其余表随里程碑逐步加入。
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma-client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Role {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @unique @db.VarChar(50)
+  permissions Json
+  remark      String?  @db.VarChar(200)
+  users       User[]
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("roles")
+}
+
+model User {
+  id                 BigInt    @id @default(autoincrement())
+  username           String    @unique @db.VarChar(50)
+  passwordHash       String    @map("password_hash") @db.VarChar(100)
+  name               String    @db.VarChar(50)
+  roleId             BigInt    @map("role_id")
+  status             String    @default("enabled") @db.VarChar(20)
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  lastLoginAt        DateTime? @map("last_login_at")
+  remark             String?   @db.VarChar(200)
+  role               Role      @relation(fields: [roleId], references: [id])
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@index([roleId])
+  @@map("users")
+}

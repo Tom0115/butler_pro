@@ -1,0 +1,22 @@
+# 开发库：PostgreSQL 17（生产部署见 9.7 部署约定的完整 compose）
+services:
+  postgres:
+    image: postgres:17
+    container_name: butler-postgres
+    environment:
+      POSTGRES_USER: butler
+      POSTGRES_PASSWORD: butler_dev_pwd
+      POSTGRES_DB: butler
+      TZ: Asia/Shanghai
+    ports:
+      - '5432:5432'
+    volumes:
+      - butler_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U butler -d butler']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  butler_pgdata:

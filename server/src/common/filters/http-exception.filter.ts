@@ -1,0 +1,84 @@
+import {
+  Catch,
+  HttpException,
+  HttpStatus,
+  type ArgumentsHost,
+  type ExceptionFilter,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { ERR } from '@butler/api-contracts';
+import { BizException } from '../exceptions/biz.exception.js';
+import { logger } from '../logger/index.js';
+
+/**
+ * 全局异常过滤器（9.3 响应协议）：
+ * - BizException → HTTP 200 + 业务错误码
+ * - 401/403 → 保留真实状态码（跳登录/无权限的语义依赖它）
+ * - 其余 → HTTP 500 + SYSTEM_ERROR，message 附 requestId 短码便于报障检索
+ */
+@Catch()
+export class GlobalExceptionFilter implements ExceptionFilter {
+  catch(exception: unknown, host: ArgumentsHost) {
+    const res = host.switchToHttp().getResponse<Response>();
+    const requestId =
+      (res.getHeader('X-Request-Id') as string | undefined) ?? '';
+
+    if (exception instanceof BizException) {
+      res.status(HttpStatus.OK).json({
+        code: exception.bizCode,
+        message: exception.bizMessage,
+        data: null,
+        ...(exception.bizDetails !== undefined
+          ? { details: exception.bizDetails }
+          : {}),
+      });
+      return;
+    }
+
+    if (exception instanceof HttpException) {
+      const status = exception.getStatus();
+      if (status === HttpStatus.UNAUTHORIZED) {
+        res.status(status).json({
+          code: ERR.AUTH.UNAUTHORIZED,
+          message: '登录已过期，请重新登录',
+          data: null,
+        });
+        return;
+      }
+      if (status === HttpStatus.FORBIDDEN) {
+        res.status(status).json({
+          code: ERR.AUTH.FORBIDDEN,
+          message: '没有执行此操作的权限',
+          data: null,
+        });
+        return;
+      }
+      if (status !== HttpStatus.INTERNAL_SERVER_ERROR) {
+        // 404 等框架层 HttpException：保留状态码，透出可读信息
+        const payload = exception.getResponse();
+        const message =
+          typeof payload === 'string'
+            ? payload
+            : ((payload as { message?: string }).message ?? '请求无效');
+        res.status(status).json({
+          code: status === HttpStatus.NOT_FOUND ? 'NOT_FOUND' : 'REQUEST_INVALID',
+          message: status === HttpStatus.NOT_FOUND ? '接口不存在' : message,
+          data: null,
+        });
+        return;
+      }
+    }
+
+    logger.error(
+      `Unhandled exception: ${exception instanceof Error ? exception.stack : String(exception)}`,
+    );
+    const shortId = requestId.slice(-8);
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
+      code: ERR.SYSTEM.ERROR,
+      message: shortId
+        ? `系统繁忙，请稍后重试（编号 ${shortId}）`
+        : '系统繁忙，请稍后重试',
+      data: null,
+    });
+  }
+}
