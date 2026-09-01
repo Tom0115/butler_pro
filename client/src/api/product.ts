@@ -23,4 +23,8 @@ export const catalogApi = {
   unitCreate: defineApi(catalogContracts.unitCreate),
   unitUpdate: defineApi(catalogContracts.unitUpdate),
   unitDelete: defineApi(catalogContracts.unitDelete),
+  categoryTree: defineApi(catalogContracts.categoryTree),
+  categoryCreate: defineApi(catalogContracts.categoryCreate),
+  categoryUpdate: defineApi(catalogContracts.categoryUpdate),
+  categoryDelete: defineApi(catalogContracts.categoryDelete),
 };

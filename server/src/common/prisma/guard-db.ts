@@ -5,6 +5,7 @@ import { logger } from '../logger/index.js';
 
 const P2002_UNIQUE = 'P2002';
 const P2025_NOT_FOUND = 'P2025';
+const P2003_FK = 'P2003';
 
 function isKnownError(e: unknown, code: string): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
@@ -15,6 +16,8 @@ export interface DbGuardMap {
   unique?: { code: ErrorCode; message: string };
   /** 记录不存在/被并发删除（P2025）→ 映射为业务错误 */
   notFound?: { code: ErrorCode; message: string };
+  /** 外键约束冲突（P2003，如"有子分类/被商品引用仍要删除"）→ 映射为业务错误 */
+  fk?: { code: ErrorCode; message: string };
 }
 
 /**
@@ -40,6 +43,10 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
     if (on.notFound && isKnownError(e, P2025_NOT_FOUND)) {
       logger.warn(`记录不存在: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(on.notFound.code, on.notFound.message);
+    }
+    if (on.fk && isKnownError(e, P2003_FK)) {
+      logger.warn(`外键约束: ${e instanceof Error ? e.message : String(e)}`);
+      throw new BizException(on.fk.code, on.fk.message);
     }
     throw e;
   }

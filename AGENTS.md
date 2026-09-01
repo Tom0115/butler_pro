@@ -241,3 +241,10 @@ butler-pro/
 - 症状：dev server 启动即 `listen EACCES`（address ::1），netstat 却查不到占用；重启后换端口也连续撞墙
 - 根因：Hyper-V/WSL 的动态端口保留段每次重启漂移，会随机吞掉一段端口（本次吞掉 5173~5400 段）
 - 处置：`netsh interface ipv6 show excludedportrange protocol=tcp` 查保留段 → 选用段外端口（现固定 5600）；临时跑一次用 `pnpm exec vite --port <段外端口> --strictPort`
+
+**⑦ Vite 预构建缓存陈旧导致契约新端点 undefined（已发生 1 次）**
+
+- 症状：契约包新增端点后，前端页面调用报 TypeError（xxx is not defined / reading 'length'），页面崩溃或 mutation 静默失败；curl http://localhost:5600/src/... 服务内容与磁盘一致（易误判为组件 bug）
+- 根因：workspace 包 @butler/api-contracts 走 Vite 预构建缓存（node_modules/.vite/deps），dist 重建后缓存不自动失效，浏览器拿到的还是旧版契约
+- 处置：vite.config.ts 已设 optimizeDeps.exclude: ['@butler/api-contracts'] 根治；若仍遇，删除 client/node_modules/.vite 后重启 dev server
+- 教训：排查"新端点 undefined"先在页面内验证契约对象（import('/src/api/product.ts') 后打印 keys），而非怀疑组件代码

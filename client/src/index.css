@@ -163,3 +163,13 @@ body {
   background: #e6f4ff;
   color: #1677ff;
 }
+
+/* 分类树：操作按钮默认隐藏，悬停行时浮现 */
+.cat-actions {
+  display: none;
+  gap: 0;
+}
+
+.ant-tree-treenode:hover .cat-actions {
+  display: inline-flex;
+}

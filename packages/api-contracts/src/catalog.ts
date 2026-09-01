@@ -55,6 +55,59 @@ export type UnitSaveDto = z.infer<typeof UnitSaveSchema>;
 export const UnitIdSchema = z.object({ id: z.number().int() });
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
+// ---------------------------------------------------------------------------
+// 商品分类：两级封顶（大类→小类），同父级下名称唯一；表结构见 REQUIREMENTS 5.6
+// ---------------------------------------------------------------------------
+
+/** 树节点：children 仅一层（前端据此渲染级联/树形） */
+export const CategoryNodeSchema: z.ZodType<{
+  id: number;
+  name: string;
+  sortOrder: number;
+  children: Array<{
+    id: number;
+    name: string;
+    sortOrder: number;
+  }>;
+}> = z.lazy(() =>
+  z.object({
+    id: z.number(),
+    name: z.string(),
+    sortOrder: z.number(),
+    children: z.array(
+      z.object({
+        id: z.number(),
+        name: z.string(),
+        sortOrder: z.number(),
+      }),
+    ),
+  }),
+);
+
+export type CategoryNode = {
+  id: number;
+  name: string;
+  sortOrder: number;
+  children: Array<{ id: number; name: string; sortOrder: number }>;
+};
+
+export const CategoryTreeQuerySchema = z.object({
+  keyword: z.string().optional(),
+});
+
+export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
+
+export const CategorySaveSchema = z.object({
+  name: z.string().min(1, '请输入分类名称').max(50),
+  parentId: z.number().int().nullable(), // null = 一级大类
+  sortOrder: z.number().int().optional(),
+});
+
+export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
+
+export const CategoryIdSchema = z.object({ id: z.number().int() });
+export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
+
 export const catalogContracts = {
   brandList: defineEndpoint('POST', '/product/brand/list', {
     body: BrandListQuerySchema,
@@ -87,6 +140,23 @@ export const catalogContracts = {
   }),
   unitDelete: defineEndpoint('POST', '/product/unit/delete', {
     body: UnitIdSchema,
+    response: z.object({ success: z.literal(true) }),
+  }),
+
+  categoryTree: defineEndpoint('POST', '/product/category/tree', {
+    body: CategoryTreeQuerySchema,
+    response: z.object({ list: z.array(CategoryNodeSchema) }),
+  }),
+  categoryCreate: defineEndpoint('POST', '/product/category/create', {
+    body: CategorySaveSchema,
+    response: CategoryNodeSchema,
+  }),
+  categoryUpdate: defineEndpoint('POST', '/product/category/update', {
+    body: CategorySaveSchema.extend({ id: z.number().int() }),
+    response: CategoryNodeSchema,
+  }),
+  categoryDelete: defineEndpoint('POST', '/product/category/delete', {
+    body: CategoryIdSchema,
     response: z.object({ success: z.literal(true) }),
   }),
 };

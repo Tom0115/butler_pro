@@ -56,6 +56,9 @@ export const LOG_ACTIONS = {
   UNIT_CREATE: 'unit_create',
   UNIT_UPDATE: 'unit_update',
   UNIT_DELETE: 'unit_delete',
+  CATEGORY_CREATE: 'category_create',
+  CATEGORY_UPDATE: 'category_update',
+  CATEGORY_DELETE: 'category_delete',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -74,4 +77,7 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   unit_create: '新增单位',
   unit_update: '编辑单位',
   unit_delete: '删除单位',
+  category_create: '新增分类',
+  category_update: '编辑分类',
+  category_delete: '删除分类',
 };
