@@ -29,6 +29,30 @@ model Role {
   @@map("roles")
 }
 
+// 品牌/单位不设 status（9.3 常量规范：无"过时仍需保留"生命周期）
+model Brand {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @unique @db.VarChar(50)
+  remark    String?  @db.VarChar(200)
+  creatorId BigInt?  @map("creator_id")
+  creator   User?    @relation(fields: [creatorId], references: [id])
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([creatorId])
+  @@map("brands")
+}
+
+model Unit {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @unique @db.VarChar(20)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("units")
+}
+
 model User {
   id                 BigInt    @id @default(autoincrement())
   username           String    @unique @db.VarChar(50)
@@ -40,6 +64,7 @@ model User {
   lastLoginAt        DateTime? @map("last_login_at")
   remark             String?   @db.VarChar(200)
   role               Role      @relation(fields: [roleId], references: [id])
+  brands             Brand[]
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 

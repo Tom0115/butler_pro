@@ -7,6 +7,7 @@ import { GlobalExceptionFilter } from './common/filters/http-exception.filter.js
 import { PrismaModule } from './modules/prisma/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { SystemModule } from './modules/system/system.module.js';
+import { ProductModule } from './modules/product/product.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
@@ -17,6 +18,7 @@ import { HealthController } from './modules/health/health.controller.js';
     PrismaModule,
     AuthModule,
     SystemModule,
+    ProductModule,
   ],
   controllers: [HealthController],
   providers: [

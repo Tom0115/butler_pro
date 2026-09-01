@@ -50,6 +50,12 @@ export const LOG_ACTIONS = {
   USER_UPDATE: 'user_update',
   USER_RESET_PASSWORD: 'user_reset_password',
   USER_TOGGLE_STATUS: 'user_toggle_status',
+  BRAND_CREATE: 'brand_create',
+  BRAND_UPDATE: 'brand_update',
+  BRAND_DELETE: 'brand_delete',
+  UNIT_CREATE: 'unit_create',
+  UNIT_UPDATE: 'unit_update',
+  UNIT_DELETE: 'unit_delete',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -62,4 +68,10 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   user_update: '编辑用户',
   user_reset_password: '重置用户密码',
   user_toggle_status: '启用/停用用户',
+  brand_create: '新增品牌',
+  brand_update: '编辑品牌',
+  brand_delete: '删除品牌',
+  unit_create: '新增单位',
+  unit_update: '编辑单位',
+  unit_delete: '删除单位',
 };

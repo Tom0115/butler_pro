@@ -35,7 +35,7 @@
 ### 命令速查
 
 ```bash
-pnpm dev              # 三包并行（contracts watch + server:3000 + client:5173）
+pnpm dev              # 三包并行（contracts watch + server:3000 + client:5600）
 pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
 pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）
@@ -45,7 +45,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 
 ### 已知坑速查（详见第二部分 9.9，踩新坑回写此处与 9.9）
 
-1. **改了没生效** → 先重启对应 dev server，`curl http://localhost:5173/src/<文件>` 校验内容与磁盘一致，再排查代码
+1. **改了没生效** → 先重启对应 dev server，`curl http://localhost:5600/src/<文件>` 校验内容与磁盘一致，再排查代码
 2. **prisma generate 后编辑器报旧类型** → 重启 TS 语言服务；以 `tsc --noEmit` 为准
 3. **契约包 dist 重建后 server 崩** → 重启 server（它 require 编译产物）
 4. **pnpm 装依赖后构建报错** → 检查 pnpm-workspace.yaml `allowBuilds` 白名单
@@ -212,7 +212,7 @@ butler-pro/
 
 - 症状：页面行为/内容与磁盘代码不一致（白屏、旧模块、旧文案）；HMR 日志声称已更新但 curl 模块 URL 返回旧转换产物；或进程直接崩溃（require MODULE_NOT_FOUND）
 - 根因：Windows + 频繁批量文件变更（尤其是编辑风暴 + 契约包 dist 重建）后，Vite 的文件监听/模块图失效
-- 处置：**发现"改了没生效"先重启对应 dev server**，再用 `curl http://localhost:5173/src/<文件>` 校验服务内容与磁盘一致后继续排查其他问题，避免误判为代码 bug 白耗时间
+- 处置：**发现"改了没生效"先重启对应 dev server**，再用 `curl http://localhost:5600/src/<文件>` 校验服务内容与磁盘一致后继续排查其他问题，避免误判为代码 bug 白耗时间
 - 预防：契约包重建（dist 变更）后顺手重启 server（它 require 的是编译产物）；同规则适用于 client
 
 **② Prisma 生成客户端后编辑器类型不识别**
@@ -233,3 +233,9 @@ butler-pro/
 **⑤ git CRLF 警告**
 
 - 提交时大量 "LF will be replaced by CRLF" 警告为 Windows 换行符提示，无害可忽略；如需消除可加 .gitattributes 统一 `* text=auto eol=lf`
+
+**⑥ Windows 动态保留端口段导致端口 EACCES**
+
+- 症状：dev server 启动即 `listen EACCES`（address ::1），netstat 却查不到占用；重启后换端口也连续撞墙
+- 根因：Hyper-V/WSL 的动态端口保留段每次重启漂移，会随机吞掉一段端口（本次吞掉 5173~5400 段）
+- 处置：`netsh interface ipv6 show excludedportrange protocol=tcp` 查保留段 → 选用段外端口（现固定 5600）；临时跑一次用 `pnpm exec vite --port <段外端口> --strictPort`
