@@ -65,6 +65,10 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | 环境踩坑处置 | 本文件 9.9 |
 | AntD 组件 API/示例/6.x 版本差异存疑 | 官方 MCP（`npx -y @ant-design/cli mcp`，antd_info/changelog/semantic 等工具）或 ant.design/llms-full.txt；训练数据是 AntD 5 偏差的主要来源，写不熟的组件先查再写 |
 
+### 用户直接约束（每次会话必守）
+
+- **admin 账号密码归用户管理，AI 禁止修改**（2026-09-01 起当前密码为 `123456`，用户自设）。GUI 自检需要登录时直接用已知密码；若任何场景必须改密，测完立即改回原密码并明确告知用户。seed 里的初始密码 `admin123456` 仅在全新建库 seed 时生效，seed 后不要重设。
+
 ---
 
 ## 第二部分：开发约定全文（编码时严格遵守）
