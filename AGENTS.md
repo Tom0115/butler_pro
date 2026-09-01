@@ -163,6 +163,7 @@ butler-pro/
 - **数据库入口（PrismaService）**：Prisma 7 经 driver adapter 连接（`@prisma/adapter-pg` + `pg`，连接串取自 ConfigService）；`PrismaModule` 为 `@Global()` 全局模块，PrismaService 是全系统唯一数据库入口，随优雅停机断连
 - **认证体系**：`@nestjs/jwt` + `bcryptjs`（Windows 无原生编译风险）；JwtModule 有效期 7 天，payload 含 userId/username/name/roleId/permissions；**手写 Guard 不用 passport**——`JwtAuthGuard`（全局，校验 Bearer token，`@Public()` 装饰器豁免 login/health）+ `PermissionsGuard`（全局，消费 `@RequirePermissions('product.view')` 装饰器元数据）；`@CurrentUser()` 取请求用户
 - **登录限流**：内存限流（单实例够用），同 IP 15 分钟内最多 10 次失败尝试
+- **竞态兜底（guardDb）**：Prisma 写操作一律包 `guardDb()`（见规则 B7）。当前各表均只有一个唯一索引，调用点传单一 unique message 即可；**升级触发点：当某表出现第二个唯一索引（首个将是商品表 barcode 唯一）时，须按 `e.meta.target` 解析冲突字段并细分 message**（guardDb.ts 注释已记此限制）
 - **CORS 关闭**：dev 走 Vite 代理、prod 走 nginx 反代均为同源，不开 CORS
 - **优雅停机**：`enableShutdownHooks()`，PrismaService `onModuleDestroy` 断开连接
 - **日志**：统一 Logger 封装（继承 NestJS ConsoleLogger）注入 requestId context（AsyncLocalStorage 贯穿请求），禁止业务代码散用 console；关键操作照旧写 operation_logs
