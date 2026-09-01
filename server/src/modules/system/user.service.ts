@@ -8,11 +8,20 @@ import {
 import type { UserCreateDto, UserDto, UserListQuery, UserUpdateDto, UserStatus } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../common/prisma/guard-db.js';
 import { passwordCrypto } from '../../common/utils/crypto.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from './operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
+const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在' };
+const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
+
+/**
+ * 用户管理（9.5）。
+ * 唯一性由 DB unique 索引兜底（规则 B7）：前置查重仅是快路径提示，
+ * 并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
+ */
 @Injectable()
 export class UserService {
   constructor(
@@ -48,27 +57,20 @@ export class UserService {
   }
 
   async create(dto: UserCreateDto, operator: JwtUserPayload, ip: string) {
-    const exists = await this.prisma.user.findUnique({
-      where: { username: dto.username },
-      select: { id: true },
-    });
-    if (exists) {
-      throw new BizException(ERR.AUTH.USERNAME_EXISTS, '用户名已存在');
-    }
-    const role = await this.prisma.role.findUnique({ where: { id: BigInt(dto.roleId) } });
-    if (!role) {
-      throw new BizException(ERR.SYSTEM.ROLE_NOT_FOUND, '角色不存在');
-    }
-    const user = await this.prisma.user.create({
-      data: {
-        username: dto.username,
-        passwordHash: await passwordCrypto.hash(dto.password),
-        name: dto.name,
-        roleId: BigInt(dto.roleId),
-        remark: dto.remark,
-      },
-      include: { role: true },
-    });
+    const user = await guardDb(
+      async () =>
+        this.prisma.user.create({
+          data: {
+            username: dto.username,
+            passwordHash: await passwordCrypto.hash(dto.password),
+            name: dto.name,
+            roleId: BigInt(dto.roleId),
+            remark: dto.remark,
+          },
+          include: { role: true },
+        }),
+      { unique: USER_UNIQUE },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -76,29 +78,27 @@ export class UserService {
       action: LOG_ACTIONS.USER_CREATE,
       targetId: user.id,
       targetDesc: `用户 ${user.username}（${user.name}）`,
-      detail: { username: user.username, name: user.name, role: role.name },
+      detail: { username: user.username, name: user.name, role: user.role.name },
       ip,
     });
     return this.toDto(user);
   }
 
   async update(dto: UserUpdateDto, operator: JwtUserPayload, ip: string) {
+    // before 仅用于日志快照（并发删除时为 null，由 guardDb 的 P2025 兜底保证正确性）
     const before = await this.prisma.user.findUnique({
       where: { id: BigInt(dto.id) },
       include: { role: true },
     });
-    if (!before) {
-      throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在');
-    }
-    const role = await this.prisma.role.findUnique({ where: { id: BigInt(dto.roleId) } });
-    if (!role) {
-      throw new BizException(ERR.SYSTEM.ROLE_NOT_FOUND, '角色不存在');
-    }
-    const user = await this.prisma.user.update({
-      where: { id: before.id },
-      data: { name: dto.name, roleId: BigInt(dto.roleId), remark: dto.remark },
-      include: { role: true },
-    });
+    const user = await guardDb(
+      () =>
+        this.prisma.user.update({
+          where: { id: BigInt(dto.id) },
+          data: { name: dto.name, roleId: BigInt(dto.roleId), remark: dto.remark },
+          include: { role: true },
+        }),
+      { notFound: USER_GONE },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -107,8 +107,8 @@ export class UserService {
       targetId: user.id,
       targetDesc: `用户 ${user.username}`,
       detail: {
-        before: { name: before.name, role: before.role.name, remark: before.remark },
-        after: { name: user.name, role: role.name, remark: user.remark },
+        before: { name: before?.name ?? null, role: before?.role.name ?? null, remark: before?.remark ?? null },
+        after: { name: user.name, role: user.role.name, remark: user.remark },
       },
       ip,
     });
@@ -116,17 +116,17 @@ export class UserService {
   }
 
   async resetPassword(dto: { id: number; newPassword: string }, operator: JwtUserPayload, ip: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: BigInt(dto.id) } });
-    if (!user) {
-      throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在');
-    }
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash: await passwordCrypto.hash(dto.newPassword),
-        mustChangePassword: true,
-      },
-    });
+    const user = await guardDb(
+      async () =>
+        this.prisma.user.update({
+          where: { id: BigInt(dto.id) },
+          data: {
+            passwordHash: await passwordCrypto.hash(dto.newPassword),
+            mustChangePassword: true,
+          },
+        }),
+      { notFound: USER_GONE },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -143,15 +143,26 @@ export class UserService {
     if (BigInt(operator.sub) === BigInt(id)) {
       throw new BizException(ERR.SYSTEM.CANNOT_DISABLE_SELF, '不能停用自己的账号');
     }
-    const user = await this.prisma.user.findUnique({ where: { id: BigInt(id) } });
-    if (!user) {
-      throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在');
+    // 条件更新（B7）：以读到的当前 status 作为 where 条件。
+    // 并发翻转的双方读到同一初值会写入同一结果，幂等安全，无需锁。
+    const current = await this.prisma.user.findUnique({
+      where: { id: BigInt(id) },
+      select: { status: true, username: true, name: true },
+    });
+    if (!current) {
+      throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在或已被删除');
     }
-    const next =
-      user.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
-    const updated = await this.prisma.user.update({
-      where: { id: user.id },
-      data: { status: next },
+    const nextStatus =
+      current.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
+    const res = await this.prisma.user.updateMany({
+      where: { id: BigInt(id), status: current.status },
+      data: { status: nextStatus },
+    });
+    if (res.count === 0) {
+      throw new BizException(ERR.SYSTEM.USER_NOT_FOUND, '用户不存在或已被删除');
+    }
+    const updated = await this.prisma.user.findUniqueOrThrow({
+      where: { id: BigInt(id) },
       include: { role: true },
     });
     await this.opLog.log({
@@ -159,9 +170,9 @@ export class UserService {
       username: operator.username,
       module: LOG_MODULES.SYSTEM,
       action: LOG_ACTIONS.USER_TOGGLE_STATUS,
-      targetId: user.id,
-      targetDesc: `用户 ${user.username}（${user.name}）`,
-      detail: { before: user.status, after: next },
+      targetId: updated.id,
+      targetDesc: `用户 ${updated.username}（${updated.name}）`,
+      detail: { before: current.status, after: nextStatus },
       ip,
     });
     return this.toDto(updated);

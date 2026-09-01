@@ -1,0 +1,35 @@
+import { Prisma } from '../../generated/prisma-client/client.js';
+import { BizException } from '../exceptions/biz.exception.js';
+
+const P2002_UNIQUE = 'P2002';
+const P2025_NOT_FOUND = 'P2025';
+
+function isKnownError(e: unknown, code: string): boolean {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
+}
+
+export interface DbGuardMap {
+  /** 唯一索引冲突（P2002）→ 映射为业务错误 */
+  unique?: { code: string; message: string };
+  /** 记录不存在/被并发删除（P2025）→ 映射为业务错误 */
+  notFound?: { code: string; message: string };
+}
+
+/**
+ * Prisma 写操作竞态兜底（REQUIREMENTS 规则 B7）。
+ *
+ * 唯一性由 DB 唯一索引兜底、存在性由 P2025 兜底；check-then-act 前置检查
+ * 仅作快路径提示，禁止作为正确性保证——并发窗口内的 P2002/P2025 在此
+ * 统一翻译为友好的 BizException，而不是漏到全局过滤器变成 500。
+ */
+export function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<T> {
+  return op().catch((e: unknown) => {
+    if (on.unique && isKnownError(e, P2002_UNIQUE)) {
+      throw new BizException(on.unique.code, on.unique.message);
+    }
+    if (on.notFound && isKnownError(e, P2025_NOT_FOUND)) {
+      throw new BizException(on.notFound.code, on.notFound.message);
+    }
+    throw e;
+  });
+}

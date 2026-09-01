@@ -9,6 +9,7 @@ import type { Response } from 'express';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger/index.js';
+import { Prisma } from '../../generated/prisma-client/client.js';
 
 /**
  * 全局异常过滤器（9.3 响应协议）：
@@ -67,6 +68,30 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
         return;
       }
+    }
+
+    // Prisma 已知错误最后防线（规则 B7）：guardDb 漏接的竞态错误在此兜底为友好提示
+    if (
+      exception instanceof Prisma.PrismaClientKnownRequestError &&
+      exception.code === 'P2002'
+    ) {
+      res.status(HttpStatus.OK).json({
+        code: ERR.SYSTEM.DATA_CONFLICT,
+        message: '数据已存在或与现有数据冲突，请刷新后重试',
+        data: null,
+      });
+      return;
+    }
+    if (
+      exception instanceof Prisma.PrismaClientKnownRequestError &&
+      exception.code === 'P2025'
+    ) {
+      res.status(HttpStatus.OK).json({
+        code: ERR.SYSTEM.DATA_NOT_FOUND,
+        message: '数据不存在或已被删除，请刷新后重试',
+        data: null,
+      });
+      return;
     }
 
     logger.error(

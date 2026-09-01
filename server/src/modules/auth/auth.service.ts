@@ -4,6 +4,7 @@ import { ERR, LOG_ACTIONS, LOG_MODULES, USER_STATUS } from '@butler/api-contract
 import type { UserInfo } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../common/prisma/guard-db.js';
 import { passwordCrypto } from '../../common/utils/crypto.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from './auth.decorators.js';
@@ -49,10 +50,10 @@ export class AuthService {
     }
 
     this.failCounts.delete(ip);
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    });
+    // 收尾记账容忍竞态：用户恰好此刻被停用/删除时跳过记账（不抛错影响登录结果）
+    await this.prisma.user
+      .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
+      .catch(() => undefined);
     await this.opLog.log({
       userId: user.id,
       username: user.username,
@@ -72,10 +73,14 @@ export class AuthService {
   }
 
   async me(userId: string): Promise<UserInfo> {
-    const user = await this.prisma.user.findUniqueOrThrow({
+    const user = await this.prisma.user.findUnique({
       where: { id: BigInt(userId) },
       include: { role: true },
     });
+    // token 有效但用户已被并发删除/停用 → 统一按未登录处理（401 由过滤器映射）
+    if (!user) {
+      throw new BizException(ERR.AUTH.UNAUTHORIZED, '登录已过期，请重新登录');
+    }
     return this.toUserInfo(user, user.role.permissions as string[]);
   }
 
@@ -85,20 +90,27 @@ export class AuthService {
     newPassword: string,
     ip: string,
   ) {
-    const user = await this.prisma.user.findUniqueOrThrow({
+    const user = await this.prisma.user.findUnique({
       where: { id: BigInt(userId) },
     });
+    if (!user) {
+      throw new BizException(ERR.AUTH.UNAUTHORIZED, '登录已过期，请重新登录');
+    }
     const oldOk = await passwordCrypto.compare(oldPassword, user.passwordHash);
     if (!oldOk) {
       throw new BizException(ERR.AUTH.OLD_PASSWORD_WRONG, '原密码不正确');
     }
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash: await passwordCrypto.hash(newPassword),
-        mustChangePassword: false,
-      },
-    });
+    await guardDb(
+      async () =>
+        this.prisma.user.update({
+          where: { id: user.id },
+          data: {
+            passwordHash: await passwordCrypto.hash(newPassword),
+            mustChangePassword: false,
+          },
+        }),
+      { notFound: { code: ERR.AUTH.UNAUTHORIZED, message: '登录已过期，请重新登录' } },
+    );
     await this.opLog.log({
       userId: user.id,
       username: user.username,

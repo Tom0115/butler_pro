@@ -13,14 +13,15 @@ import type {
   UnitSaveDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 品牌/单位 CRUD（REQUIREMENTS 5.5）：
- * 名称唯一；被商品引用的删除拦截将在商品表落地后由商品存在性检查实现（规则 F2 预留）。
+ * 品牌/单位 CRUD（REQUIREMENTS 5.5）。
+ * 唯一性由 DB unique 索引兜底（规则 B7）：前置查重仅是快路径提示，
+ * 并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
  */
 @Injectable()
 export class CatalogService {
@@ -40,14 +41,17 @@ export class CatalogService {
   }
 
   async brandCreate(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
-    await this.assertBrandNameFree(dto.name);
-    const row = await this.prisma.brand.create({
-      data: {
-        name: dto.name,
-        remark: dto.remark,
-        creatorId: BigInt(operator.sub),
-      },
-    });
+    const row = await guardDb(
+      () =>
+        this.prisma.brand.create({
+          data: {
+            name: dto.name,
+            remark: dto.remark,
+            creatorId: BigInt(operator.sub),
+          },
+        }),
+      { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' } },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -62,12 +66,17 @@ export class CatalogService {
 
   async brandUpdate(id: number, dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
     const before = await this.prisma.brand.findUnique({ where: { id: BigInt(id) } });
-    if (!before) throw new BizException(ERR.SYSTEM.ERROR, '品牌不存在');
-    if (before.name !== dto.name) await this.assertBrandNameFree(dto.name);
-    const row = await this.prisma.brand.update({
-      where: { id: before.id },
-      data: { name: dto.name, remark: dto.remark },
-    });
+    const row = await guardDb(
+      () =>
+        this.prisma.brand.update({
+          where: { id: BigInt(id) },
+          data: { name: dto.name, remark: dto.remark },
+        }),
+      {
+        unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' },
+        notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
+      },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -75,17 +84,20 @@ export class CatalogService {
       action: LOG_ACTIONS.BRAND_UPDATE,
       targetId: row.id,
       targetDesc: `品牌 ${row.name}`,
-      detail: { before: before.name, after: row.name },
+      detail: { before: before?.name ?? null, after: row.name },
       ip,
     });
     return this.toBrandDto(row);
   }
 
   async brandDelete(id: number, operator: JwtUserPayload, ip: string) {
-    const row = await this.prisma.brand.findUnique({ where: { id: BigInt(id) } });
-    if (!row) throw new BizException(ERR.SYSTEM.ERROR, '品牌不存在');
-    // 规则 F2：被商品引用不可删（M2 商品表落地后接商品存在性检查）
-    await this.prisma.brand.delete({ where: { id: row.id } });
+    // 规则 F2：被商品引用不可删——M2 商品表落地后加引用检查
+    const row = await guardDb(
+      () => this.prisma.brand.delete({ where: { id: BigInt(id) } }),
+      {
+        notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
+      },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -109,11 +121,14 @@ export class CatalogService {
   }
 
   async unitCreate(dto: UnitSaveDto, operator: JwtUserPayload, ip: string) {
-    await this.assertUnitNameFree(dto.name);
     const maxSort = await this.prisma.unit.aggregate({ _max: { sortOrder: true } });
-    const row = await this.prisma.unit.create({
-      data: { name: dto.name, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 },
-    });
+    const row = await guardDb(
+      () =>
+        this.prisma.unit.create({
+          data: { name: dto.name, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 },
+        }),
+      { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '单位名称已存在' } },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -128,12 +143,17 @@ export class CatalogService {
 
   async unitUpdate(id: number, dto: UnitSaveDto, operator: JwtUserPayload, ip: string) {
     const before = await this.prisma.unit.findUnique({ where: { id: BigInt(id) } });
-    if (!before) throw new BizException(ERR.SYSTEM.ERROR, '单位不存在');
-    if (before.name !== dto.name) await this.assertUnitNameFree(dto.name);
-    const row = await this.prisma.unit.update({
-      where: { id: before.id },
-      data: { name: dto.name },
-    });
+    const row = await guardDb(
+      () =>
+        this.prisma.unit.update({
+          where: { id: BigInt(id) },
+          data: { name: dto.name },
+        }),
+      {
+        unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '单位名称已存在' },
+        notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
+      },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -141,17 +161,20 @@ export class CatalogService {
       action: LOG_ACTIONS.UNIT_UPDATE,
       targetId: row.id,
       targetDesc: `单位 ${row.name}`,
-      detail: { before: before.name, after: row.name },
+      detail: { before: before?.name ?? null, after: row.name },
       ip,
     });
     return this.toUnitDto(row);
   }
 
   async unitDelete(id: number, operator: JwtUserPayload, ip: string) {
-    const row = await this.prisma.unit.findUnique({ where: { id: BigInt(id) } });
-    if (!row) throw new BizException(ERR.SYSTEM.ERROR, '单位不存在');
-    // 规则 F2：被商品引用不可删（M2 商品表落地后接商品存在性检查）
-    await this.prisma.unit.delete({ where: { id: row.id } });
+    // 规则 F2：被商品引用不可删——M2 商品表落地后加引用检查
+    const row = await guardDb(
+      () => this.prisma.unit.delete({ where: { id: BigInt(id) } }),
+      {
+        notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
+      },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -165,16 +188,6 @@ export class CatalogService {
   }
 
   // ---------------- 私有 ----------------
-
-  private async assertBrandNameFree(name: string) {
-    const exists = await this.prisma.brand.findUnique({ where: { name }, select: { id: true } });
-    if (exists) throw new BizException(ERR.PRODUCT.CODE_EXISTS, '品牌名称已存在');
-  }
-
-  private async assertUnitNameFree(name: string) {
-    const exists = await this.prisma.unit.findUnique({ where: { name }, select: { id: true } });
-    if (exists) throw new BizException(ERR.PRODUCT.CODE_EXISTS, '单位名称已存在');
-  }
 
   private toBrandDto(r: { id: bigint; name: string; remark: string | null; createdAt: Date }): BrandDto {
     return {
