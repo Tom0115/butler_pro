@@ -63,6 +63,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | 里程碑 GUI 验收清单（自检用） | docs/acceptance/M2.md、M3.md、M4.md |
 | 技术栈/工程结构/API 协议/前后端约定/测试/部署 | 本文件第二部分（9.1~9.9） |
 | 环境踩坑处置 | 本文件 9.9 |
+| AntD 组件 API/示例/6.x 版本差异存疑 | 官方 MCP（`npx -y @ant-design/cli mcp`，antd_info/changelog/semantic 等工具）或 ant.design/llms-full.txt；训练数据是 AntD 5 偏差的主要来源，写不熟的组件先查再写 |
 
 ---
 
