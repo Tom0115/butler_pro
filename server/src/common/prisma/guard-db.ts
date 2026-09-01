@@ -1,5 +1,7 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
+import type { ErrorCode } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
+import { logger } from '../logger/index.js';
 
 const P2002_UNIQUE = 'P2002';
 const P2025_NOT_FOUND = 'P2025';
@@ -10,9 +12,9 @@ function isKnownError(e: unknown, code: string): boolean {
 
 export interface DbGuardMap {
   /** 唯一索引冲突（P2002）→ 映射为业务错误 */
-  unique?: { code: string; message: string };
+  unique?: { code: ErrorCode; message: string };
   /** 记录不存在/被并发删除（P2025）→ 映射为业务错误 */
-  notFound?: { code: string; message: string };
+  notFound?: { code: ErrorCode; message: string };
 }
 
 /**
@@ -21,15 +23,25 @@ export interface DbGuardMap {
  * 唯一性由 DB 唯一索引兜底、存在性由 P2025 兜底；check-then-act 前置检查
  * 仅作快路径提示，禁止作为正确性保证——并发窗口内的 P2002/P2025 在此
  * 统一翻译为友好的 BizException，而不是漏到全局过滤器变成 500。
+ *
+ * 已知限制：调用点只声明一种 unique message，若表的唯一索引将来多于一个，
+ * 不同字段撞索引会拿到笼统文案；届时按 e.meta.target 细分。
  */
-export function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<T> {
-  return op().catch((e: unknown) => {
+export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<T> {
+  let result: T;
+  try {
+    result = await op();
+  } catch (e) {
     if (on.unique && isKnownError(e, P2002_UNIQUE)) {
+      // 真实并发冲突或用户撞重名——warn 带原始错误便于排查
+      logger.warn(`唯一性冲突: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(on.unique.code, on.unique.message);
     }
     if (on.notFound && isKnownError(e, P2025_NOT_FOUND)) {
+      logger.warn(`记录不存在: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(on.notFound.code, on.notFound.message);
     }
     throw e;
-  });
+  }
+  return result;
 }
