@@ -30,6 +30,16 @@ export const LoginResultSchema = z.object({
 
 export type LoginResult = z.infer<typeof LoginResultSchema>;
 
+/** JWT payload 声明（tokenVersion 用于改密/重置后使旧 token 立即失效） */
+export const JwtPayloadSchema = z.object({
+  sub: z.string(),
+  username: z.string(),
+  name: z.string(),
+  tokenVersion: z.number().int(),
+});
+
+export type JwtPayload = z.infer<typeof JwtPayloadSchema>;
+
 export const ChangePasswordSchema = z.object({
   oldPassword: z.string().min(1, '请输入原密码'),
   newPassword: z.string().min(6, '新密码至少 6 位'),
@@ -43,8 +53,13 @@ export const authContracts = {
     response: LoginResultSchema,
   }),
   me: defineEndpoint('POST', '/auth/me', { response: UserInfoSchema }),
+  // 改密后旧 token 立即失效：响应携带新 token 与最新用户信息，前端直接替换登录态
   changePassword: defineEndpoint('POST', '/auth/change-password', {
     body: ChangePasswordSchema,
-    response: z.object({ success: z.literal(true) }),
+    response: z.object({
+      success: z.literal(true),
+      token: z.string(),
+      user: UserInfoSchema,
+    }),
   }),
 };

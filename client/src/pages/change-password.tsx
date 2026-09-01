@@ -9,7 +9,7 @@ export default function ChangePasswordPage() {
   const { message } = App.useApp();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const setUser = useAuthStore((s) => s.setUser);
+  const setAuth = useAuthStore((s) => s.setAuth);
   const [loading, setLoading] = useState(false);
 
   async function onFinish(values: ChangePasswordDto) {
@@ -20,9 +20,10 @@ export default function ChangePasswordPage() {
     }
     setLoading(true);
     try {
-      await authApi.changePassword(parsed.data);
+      const result = await authApi.changePassword(parsed.data);
+      // 改密后旧 token 已失效（tokenVersion 递增），用返回的新 token 续期登录态
+      setAuth(result.token, result.user);
       message.success('密码修改成功');
-      if (user) setUser({ ...user, mustChangePassword: false });
       navigate('/', { replace: true });
     } catch {
       // 错误已由拦截器统一提示（原密码错误等）

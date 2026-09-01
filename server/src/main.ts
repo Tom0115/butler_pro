@@ -18,6 +18,10 @@ async function bootstrap() {
   httpAdapter.use(requestIdMiddleware);
 
   const config = app.get(ConfigService);
+  // nginx 反代时信任一跳代理头，req.ip 还原为真实客户端（dev 直连不受影响）
+  if (config.get<boolean>('trustProxy')) {
+    httpAdapter.set('trust proxy', 1);
+  }
   const port = config.get<number>('port') ?? 3000;
   await app.listen(port);
   logger.info(`server started at http://localhost:${port}/api`);

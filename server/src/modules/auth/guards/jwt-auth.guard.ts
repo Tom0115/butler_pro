@@ -6,8 +6,10 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { IS_PUBLIC_KEY, type JwtUserPayload } from '../auth.decorators.js';
 
 /**
- * 全局 JWT 守卫：校验 Bearer token + 用户启用状态（停用即时生效）。
- * @Public() 装饰的端点豁免。
+ * 全局 JWT 守卫：校验 Bearer token + DB 实时状态（9.5 认证体系）。
+ * - 用户停用/删除即时生效
+ * - tokenVersion 比对：改密/重置密码后旧 token 立即失效（B3）
+ * - 权限从 DB 实时读取注入 req.user（角色调整即时生效，B4；DB 是权限唯一真相源）
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -38,13 +40,21 @@ export class JwtAuthGuard implements CanActivate {
 
     const user = await this.prisma.user.findUnique({
       where: { id: BigInt(payload.sub) },
-      select: { status: true },
+      select: {
+        status: true,
+        tokenVersion: true,
+        role: { select: { permissions: true } },
+      },
     });
     if (!user || user.status !== USER_STATUS.ENABLED) {
       throw new UnauthorizedException();
     }
+    if (user.tokenVersion !== payload.tokenVersion) {
+      // 密码已改/被重置：旧 token 一律拒绝
+      throw new UnauthorizedException();
+    }
 
-    req.user = payload;
+    req.user = { ...payload, permissions: user.role.permissions as string[] };
     return true;
   }
 }

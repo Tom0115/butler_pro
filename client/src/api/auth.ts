@@ -20,9 +20,10 @@ export const authApi = {
     const data = await http.post<never, unknown>(path);
     return responseSchema!.parse(data) as UserInfo;
   },
-  async changePassword(dto: ChangePasswordDto): Promise<void> {
-    const { bodySchema, path } = authContracts.changePassword;
+  async changePassword(dto: ChangePasswordDto): Promise<{ success: true; token: string; user: UserInfo }> {
+    const { bodySchema, path, responseSchema } = authContracts.changePassword;
     const body = bodySchema!.parse(dto);
-    await http.post(path, body);
+    const data = await http.post<never, unknown>(path, body);
+    return responseSchema!.parse(data) as { success: true; token: string; user: UserInfo };
   },
 };

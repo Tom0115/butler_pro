@@ -17,7 +17,8 @@ export class PermissionsGuard implements CanActivate {
     );
     if (!required?.length) return true;
 
-    const user = ctx.switchToHttp().getRequest().user as JwtUserPayload;
+    // JwtAuthGuard 已注入 DB 实时权限（本 Guard 排在其后执行）
+    const user = ctx.switchToHttp().getRequest().user as Required<JwtUserPayload>;
     const ok = required.every((code) => user.permissions.includes(code));
     if (!ok) throw new ForbiddenException();
     return true;

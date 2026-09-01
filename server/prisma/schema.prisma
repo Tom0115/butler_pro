@@ -61,6 +61,7 @@ model User {
   roleId             BigInt    @map("role_id")
   status             UserStatus @default(enabled)
   mustChangePassword Boolean   @default(false) @map("must_change_password")
+  tokenVersion       Int       @default(0) @map("token_version")
   lastLoginAt        DateTime? @map("last_login_at")
   remark             String?   @db.VarChar(200)
   role               Role      @relation(fields: [roleId], references: [id])
