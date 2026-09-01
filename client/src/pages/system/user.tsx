@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   App,
   Button,
@@ -47,6 +47,20 @@ export default function UserManagePage() {
   const [search, setSearch] = useState<{ username?: string; name?: string; status?: 'enabled' | 'disabled' }>({});
   const [editing, setEditing] = useState<EditShape | null>(null); // null=关闭, id=0 表示新增
   const [resetTarget, setResetTarget] = useState<UserDto | null>(null);
+
+  // 弹窗表单回显不能靠 initialValues：form store 在页面存活期间不随弹窗销毁清空，
+  // 重开弹窗时旧值会覆盖新 initialValues，导致编辑任何行都回显上一次打开的那条。
+  // 打开时 resetFields 清残留，再 setFieldsValue 灌入当前行。
+  useEffect(() => {
+    if (!editing) return;
+    form.resetFields();
+    form.setFieldsValue({ name: editing.name, roleId: editing.roleId, remark: editing.remark });
+  }, [editing, form]);
+  // 重置密码弹窗同理：不清理会残留上一次输入的密码
+  useEffect(() => {
+    if (!resetTarget) return;
+    resetForm.resetFields();
+  }, [resetTarget, resetForm]);
 
   const listQuery = useQuery({
     queryKey: ['system', 'users', params],
@@ -229,7 +243,7 @@ export default function UserManagePage() {
         open={!!editing}
         onCancel={() => setEditing(null)}
         confirmLoading={createMut.isPending || updateMut.isPending}
-        destroyOnHidden
+        forceRender
         onOk={() => form.submit()}
       >
         <Form
@@ -253,7 +267,6 @@ export default function UserManagePage() {
               });
             }
           }}
-          initialValues={editing ?? undefined}
         >
           {editing?.id ? (
             <Form.Item label="用户名">
@@ -301,7 +314,7 @@ export default function UserManagePage() {
         open={!!resetTarget}
         onCancel={() => setResetTarget(null)}
         confirmLoading={resetMut.isPending}
-        destroyOnHidden
+        forceRender
         onOk={() => resetForm.submit()}
       >
         <Typography.Paragraph type="warning" style={{ marginBottom: 12 }}>

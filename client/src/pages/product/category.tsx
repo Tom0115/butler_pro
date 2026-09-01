@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   App,
   Button,
@@ -146,6 +146,19 @@ export default function CategoryPage() {
     setEditing({ id: 0, parentId: null, name: '' });
   }
 
+  // 表单回显不能靠 initialValues：form store 在页面存活期间不随弹窗销毁清空，
+  // 重开弹窗时旧值会覆盖新 initialValues（merge(initialValues, store) 中 store 优先），
+  // 导致编辑任何分类都回显上一次打开的那条（如“休闲零食”）。
+  // 官方推荐做法：打开时 resetFields 清残留，再 setFieldsValue 灌入当前行。
+  useEffect(() => {
+    if (!editing) return;
+    form.resetFields();
+    form.setFieldsValue({
+      name: editing.name,
+      sortOrder: editing.sortOrder,
+    });
+  }, [editing, form]);
+
   return (
     <div>
       <Typography.Title level={4}>商品分类</Typography.Title>
@@ -186,13 +199,12 @@ export default function CategoryPage() {
         open={!!editing}
         onCancel={() => setEditing(null)}
         confirmLoading={saveMut.isPending}
-        destroyOnHidden
+        forceRender
         onOk={() => form.submit()}
       >
         <Form
           form={form}
           layout="vertical"
-          initialValues={editing ?? undefined}
           onFinish={(values) =>
             saveMut.mutate({
               id: editing?.id ?? 0,

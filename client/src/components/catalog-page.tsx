@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { App, Button, Form, Input, Modal, Popconfirm, Table, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
@@ -35,6 +35,15 @@ export function CatalogPage<T extends { id: number; name: string }>({
   const [form] = Form.useForm();
 
   const { data, isFetching } = useList(keyword);
+
+  // 表单回显不能靠 initialValues：form store 在页面存活期间不随弹窗销毁清空，
+  // 重开弹窗时旧值会覆盖新 initialValues，导致编辑任何行都回显上一次打开的那条。
+  // 官方推荐做法：打开时 resetFields 清残留，再 setFieldsValue 灌入当前行。
+  useEffect(() => {
+    if (!editing) return;
+    form.resetFields();
+    form.setFieldsValue({ name: editing.name, remark: editing.remark });
+  }, [editing, form]);
 
   const saveMut = useMutation({
     mutationFn: async (values: { id: number; name: string; remark?: string }) => {
@@ -124,13 +133,12 @@ export function CatalogPage<T extends { id: number; name: string }>({
         open={!!editing}
         onCancel={() => setEditing(null)}
         confirmLoading={saveMut.isPending}
-        destroyOnHidden
+        forceRender
         onOk={() => form.submit()}
       >
         <Form
           form={form}
           layout="vertical"
-          initialValues={editing ?? undefined}
           onFinish={(values) => saveMut.mutate({ id: editing?.id ?? 0, ...values })}
         >
           <Form.Item
