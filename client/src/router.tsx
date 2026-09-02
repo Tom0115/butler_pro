@@ -13,6 +13,7 @@ const OperationLogPage = lazy(() => import('./pages/system/log'));
 const BrandPage = lazy(() => import('./pages/product/brand'));
 const UnitPage = lazy(() => import('./pages/product/unit'));
 const CategoryPage = lazy(() => import('./pages/product/category'));
+const ProductListPage = lazy(() => import('./pages/product/list'));
 
 const Loading = () => (
   <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
@@ -49,8 +50,12 @@ export default function Router() {
 
           {/* 基础资料（M2） */}
           <Route path="/product" element={<Navigate to="/product/list" replace />} />
-          <Route path="/product/list" element={<P title="商品管理（M2）" />} />
-          <Route path="/product/create" element={<P title="新增商品（M2）" />} />
+          <Route path="/product/list" element={<ProductListPage />} />
+          {/* 菜单"新增商品"快捷入口：进列表页并自动打开新建抽屉 */}
+          <Route
+            path="/product/create"
+            element={<Navigate to="/product/list?create=1" replace />}
+          />
           <Route path="/product/category" element={<CategoryPage />} />
           <Route path="/product/brand" element={<BrandPage />} />
           <Route path="/product/unit" element={<UnitPage />} />

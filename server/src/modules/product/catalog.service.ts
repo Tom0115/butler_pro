@@ -13,6 +13,7 @@ import type {
   UnitSaveDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -91,11 +92,20 @@ export class CatalogService {
   }
 
   async brandDelete(id: number, operator: JwtUserPayload, ip: string) {
-    // 规则 F2：被商品引用不可删——M2 商品表落地后加引用检查
+    // 规则 F2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）
+    const refCount = await this.prisma.product.count({ where: { brandId: BigInt(id) } });
+    if (refCount > 0) {
+      throw new BizException(
+        ERR.PRODUCT.IN_USE,
+        `该品牌已被 ${refCount} 个商品引用，无法删除`,
+      );
+    }
     const row = await guardDb(
       () => this.prisma.brand.delete({ where: { id: BigInt(id) } }),
       {
         notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
+        // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict）
+        fk: { code: ERR.PRODUCT.IN_USE, message: '该品牌正在被使用，无法删除' },
       },
     );
     await this.opLog.log({
@@ -168,11 +178,20 @@ export class CatalogService {
   }
 
   async unitDelete(id: number, operator: JwtUserPayload, ip: string) {
-    // 规则 F2：被商品引用不可删——M2 商品表落地后加引用检查
+    // 规则 F2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）
+    const refCount = await this.prisma.product.count({ where: { unitId: BigInt(id) } });
+    if (refCount > 0) {
+      throw new BizException(
+        ERR.PRODUCT.IN_USE,
+        `该单位已被 ${refCount} 个商品引用，无法删除`,
+      );
+    }
     const row = await guardDb(
       () => this.prisma.unit.delete({ where: { id: BigInt(id) } }),
       {
         notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
+        // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict）
+        fk: { code: ERR.PRODUCT.IN_USE, message: '该单位正在被使用，无法删除' },
       },
     );
     await this.opLog.log({

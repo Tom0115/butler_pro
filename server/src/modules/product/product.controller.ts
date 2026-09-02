@@ -1,0 +1,119 @@
+import { Body, Controller, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import {
+  ProductListQuerySchema,
+  ProductIdSchema,
+  ProductDuplicateCheckSchema,
+  ProductCreateSchema,
+  ProductUpdateSchema,
+  BrandEnsureSchema,
+  type BrandEnsureDto,
+  type BrandEnsureResult,
+  type ProductCreateDto,
+  type ProductDuplicateCheckDto,
+  type ProductDuplicateCheckResult,
+  type ProductDto,
+  type ProductIdDto,
+  type ProductListQuery,
+  type ProductNextCodeDto,
+  type ProductUpdateDto,
+} from '@butler/api-contracts';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
+import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { ProductService } from './product.service.js';
+
+/**
+ * 商品管理端点（契约见 api-contracts/product.ts）：
+ * 查看/搜索 = product.view；建档/编辑/删除/品牌随手建 = product.manage；
+ * 删除保护与防重拦截在 service 层落地。
+ */
+@Controller('product')
+export class ProductController {
+  constructor(private readonly product: ProductService) {}
+
+  @Post('list')
+  @RequirePermissions('product.view')
+  list(
+    @Body(new ZodValidationPipe(ProductListQuerySchema)) query: ProductListQuery,
+    @CurrentUser() operator: JwtUserPayload,
+  ): Promise<{ list: ProductDto[]; total: number }> {
+    return this.product.list(query, operator);
+  }
+
+  @Post('next-code')
+  @RequirePermissions('product.view')
+  nextCode(): Promise<ProductNextCodeDto> {
+    return this.product.nextCode();
+  }
+
+  @Post('duplicate-check')
+  @RequirePermissions('product.view')
+  duplicateCheck(
+    @Body(new ZodValidationPipe(ProductDuplicateCheckSchema))
+    dto: ProductDuplicateCheckDto,
+  ): Promise<ProductDuplicateCheckResult> {
+    return this.product.duplicateCheck(dto);
+  }
+
+  @Post('detail')
+  @RequirePermissions('product.view')
+  detail(
+    @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
+    @CurrentUser() operator: JwtUserPayload,
+  ): Promise<ProductDto> {
+    return this.product.detail(dto.id, operator);
+  }
+
+  @Post('create')
+  @RequirePermissions('product.manage')
+  create(
+    @Body(new ZodValidationPipe(ProductCreateSchema)) dto: ProductCreateDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<ProductDto> {
+    return this.product.create(dto, operator, req.ip ?? '');
+  }
+
+  @Post('update')
+  @RequirePermissions('product.manage')
+  update(
+    @Body(new ZodValidationPipe(ProductUpdateSchema)) dto: ProductUpdateDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<ProductDto> {
+    return this.product.update(dto.id, dto, operator, req.ip ?? '');
+  }
+
+  @Post('delete')
+  @RequirePermissions('product.manage')
+  delete(
+    @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<{ success: true }> {
+    return this.product.delete(dto.id, operator, req.ip ?? '');
+  }
+
+  @Post('brand/options')
+  @RequirePermissions('product.view')
+  brandOptions(@Body() body: { keyword?: string } | undefined) {
+    return this.product.brandOptions(body?.keyword);
+  }
+
+  @Post('brand/ensure')
+  @RequirePermissions('product.manage')
+  brandEnsure(
+    @Body(new ZodValidationPipe(BrandEnsureSchema)) dto: BrandEnsureDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<BrandEnsureResult> {
+    return this.product.brandEnsure(dto, operator, req.ip ?? '');
+  }
+
+  @Post('unit/options')
+  @RequirePermissions('product.view')
+  unitOptions() {
+    return this.product.unitOptions();
+  }
+}

@@ -59,6 +59,11 @@ export const LOG_ACTIONS = {
   CATEGORY_CREATE: 'category_create',
   CATEGORY_UPDATE: 'category_update',
   CATEGORY_DELETE: 'category_delete',
+  PRODUCT_CREATE: 'product_create',
+  PRODUCT_UPDATE: 'product_update',
+  PRODUCT_DELETE: 'product_delete',
+  PRODUCT_IMPORT: 'product_import',
+  BRAND_ENSURE: 'brand_ensure',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -80,4 +85,9 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   category_create: '新增分类',
   category_update: '编辑分类',
   category_delete: '删除分类',
+  product_create: '新增商品',
+  product_update: '编辑商品',
+  product_delete: '删除商品',
+  product_import: '商品批量导入',
+  brand_ensure: '品牌随手建',
 };

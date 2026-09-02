@@ -1,0 +1,101 @@
+import { Injectable } from '@nestjs/common';
+import { INVENTORY_BIZ_TYPES, ERR } from '@butler/api-contracts';
+import type { InventoryBizType } from '@butler/api-contracts';
+import { Prisma } from '../../generated/prisma-client/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { BizException } from '../../common/exceptions/biz.exception.js';
+
+/**
+ * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：
+ * 事务内 SELECT ... FOR UPDATE 锁 inventories 行 → 校验充足 → 更新库存 →
+ * 写 inventory_records 流水 → 提交，任一步失败整体回滚。
+ * 其他模块（采购/销售/盘点/冲正）一律通过本服务变更库存，禁止直写 inventories。
+ */
+
+/** 交互式事务客户端：调用方在自己的 $transaction 内传入 */
+type Tx = Prisma.TransactionClient;
+
+export interface StockChangeInput {
+  productId: number;
+  /** 变动数量：＋入库 / －出库（支持小数，DECIMAL(12,2)） */
+  changeQty: number;
+  bizType: InventoryBizType;
+  /** 来源单据 id（期初可空） */
+  bizId?: number | null;
+  operatorId?: number | null;
+  remark?: string | null;
+  /** v1 固定禁止超卖（规则 D2）；盘点调增等合法场景由调用方确认后放行 */
+  allowNegative?: boolean;
+}
+
+/** DECIMAL(12,2) 入参统一两位小数字符串，杜绝浮点尾差 */
+const QTY = (n: number) => n.toFixed(2);
+
+@Injectable()
+export class InventoryService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * 库存变更（唯一入口）。调用方负责把本方法放进自己的业务事务：
+   *   await this.prisma.$transaction(async (tx) => { ...; await this.inventory.changeStock(tx, {...}); })
+   * 行锁保证同一商品的并发变动串行化，after_qty 由锁内读数推导（规则 A1 恒等式）。
+   */
+  async changeStock(tx: Tx, input: StockChangeInput): Promise<{ afterQty: number }> {
+    const productId = BigInt(input.productId);
+
+    // 行锁读取当前库存；行不存在（期初首入）则补建一行 qty=0 再继续
+    const rows = await tx.$queryRaw<Array<{ id: bigint; qty: string }>>`
+      SELECT id, qty::text AS qty FROM inventories WHERE product_id = ${productId} FOR UPDATE
+    `;
+    let inventoryId: bigint;
+    let currentQty: number;
+    if (rows.length === 0) {
+      const created = await tx.inventory.create({
+        data: { productId, qty: 0 },
+        select: { id: true, qty: true },
+      });
+      inventoryId = created.id;
+      currentQty = 0;
+    } else {
+      inventoryId = rows[0].id;
+      currentQty = Number(rows[0].qty);
+    }
+
+    const afterQty = currentQty + input.changeQty;
+    if (afterQty < 0 && !input.allowNegative) {
+      throw new BizException(ERR.STOCK.INSUFFICIENT, '库存不足，禁止出库');
+    }
+
+    await tx.inventory.update({
+      where: { id: inventoryId },
+      data: { qty: QTY(afterQty) },
+    });
+    await tx.inventoryRecord.create({
+      data: {
+        productId,
+        changeQty: QTY(input.changeQty),
+        afterQty: QTY(afterQty),
+        bizType: input.bizType,
+        bizId: input.bizId != null ? BigInt(input.bizId) : null,
+        operatorId: input.operatorId != null ? BigInt(input.operatorId) : null,
+        remark: input.remark ?? null,
+      },
+    });
+    return { afterQty };
+  }
+
+  /** 期初入库：商品建档时随建档事务一次性写入（avg_cost 初值由商品服务处理） */
+  async initStock(
+    tx: Tx,
+    args: { productId: number; qty: number; operatorId?: number | null },
+  ): Promise<void> {
+    if (args.qty === 0) return;
+    await this.changeStock(tx, {
+      productId: args.productId,
+      changeQty: args.qty,
+      bizType: INVENTORY_BIZ_TYPES.INIT,
+      operatorId: args.operatorId ?? null,
+      remark: '期初',
+    });
+  }
+}

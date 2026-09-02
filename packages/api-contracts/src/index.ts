@@ -51,6 +51,9 @@ export const ERR = {
     CODE_EXISTS: 'PRODUCT_CODE_EXISTS',
     NAME_DUPLICATED: 'PRODUCT_NAME_DUPLICATED',
     IN_USE: 'PRODUCT_IN_USE',
+    NOT_FOUND: 'PRODUCT_NOT_FOUND',
+    DUPLICATE_SUSPECT: 'PRODUCT_DUPLICATE_SUSPECT',
+    HAS_STOCK: 'PRODUCT_HAS_STOCK',
     BRAND_NOT_FOUND: 'PRODUCT_BRAND_NOT_FOUND',
     UNIT_NOT_FOUND: 'PRODUCT_UNIT_NOT_FOUND',
     CATEGORY_NOT_FOUND: 'PRODUCT_CATEGORY_NOT_FOUND',
@@ -89,6 +92,7 @@ export * from './auth.js';
 export * from './system.js';
 export * from './constants.js';
 export * from './catalog.js';
+export * from './product.js';
 
 // ---------------------------------------------------------------------------
 // 首批契约：健康检查
