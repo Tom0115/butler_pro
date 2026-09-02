@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   App,
+  AutoComplete,
   Button,
   Cascader,
   Drawer,
@@ -307,16 +308,16 @@ export default function ProductListPage() {
   // ---------------- 表格列 ----------------
   const costColumns: ColumnsType<ProductDto> = canSeeCost
     ? [
-        { title: '移动均价', dataIndex: 'avgCost', width: 100, render: money },
-        { title: '最近进价', dataIndex: 'lastCostPrice', width: 100, render: money },
-        { title: '最近入库', dataIndex: 'lastPurchaseDate', width: 110, render: (v) => v ?? '—' },
-        {
-          title: '默认供应商',
-          dataIndex: 'defaultSupplierName',
-          width: 110,
-          render: (v) => v ?? '—',
-        },
-      ]
+      { title: '移动均价', dataIndex: 'avgCost', width: 100, render: money },
+      { title: '最近进价', dataIndex: 'lastCostPrice', width: 100, render: money },
+      { title: '最近入库', dataIndex: 'lastPurchaseDate', width: 110, render: (v) => v ?? '—' },
+      {
+        title: '默认供应商',
+        dataIndex: 'defaultSupplierName',
+        width: 110,
+        render: (v) => v ?? '—',
+      },
+    ]
     : [];
 
   const columns: ColumnsType<ProductDto> = [
@@ -347,31 +348,31 @@ export default function ProductListPage() {
     },
     ...(canManage
       ? [
-          {
-            title: '操作',
-            key: 'actions',
-            width: 170,
-            fixed: 'right' as const,
-            render: (_: unknown, record: ProductDto) => (
-              <>
-                <Button type="link" size="small" onClick={() => setEditor({ id: record.id, code: '' })}>
-                  编辑
+        {
+          title: '操作',
+          key: 'actions',
+          width: 170,
+          fixed: 'right' as const,
+          render: (_: unknown, record: ProductDto) => (
+            <>
+              <Button type="link" size="small" onClick={() => setEditor({ id: record.id, code: '' })}>
+                编辑
+              </Button>
+              <Button type="link" size="small" onClick={() => openCopy(record)}>
+                复制
+              </Button>
+              <Popconfirm
+                title="删除后不可恢复，确认删除该商品？"
+                onConfirm={() => deleteMut.mutate(record.id)}
+              >
+                <Button type="link" size="small" danger>
+                  删除
                 </Button>
-                <Button type="link" size="small" onClick={() => openCopy(record)}>
-                  复制
-                </Button>
-                <Popconfirm
-                  title="删除后不可恢复，确认删除该商品？"
-                  onConfirm={() => deleteMut.mutate(record.id)}
-                >
-                  <Button type="link" size="small" danger>
-                    删除
-                  </Button>
-                </Popconfirm>
-              </>
-            ),
-          },
-        ]
+              </Popconfirm>
+            </>
+          ),
+        },
+      ]
       : []),
   ];
 
@@ -396,7 +397,7 @@ export default function ProductListPage() {
           changeOnSelect
           value={categoryId != null ? [categoryId] : undefined}
           onChange={(v) => {
-            setCategoryId(v.length ? (v[v.length - 1] as number) : undefined);
+            setCategoryId(v?.length ? (v[v.length - 1] as number) : undefined);
             setPage(1);
           }}
           allowClear
@@ -520,7 +521,15 @@ export default function ProductListPage() {
               <Cascader options={cascaderOptions} placeholder="大类 / 小类" changeOnSelect />
             </Form.Item>
             <Form.Item name="brandName" label="品牌" style={{ width: 220 }}>
-              <Input placeholder="输入可选，回车可新建" allowClear />
+              <AutoComplete
+                // 联想输入（3.1）：输关键词出已录品牌可直接选；未录的保留原文，保存时 brandEnsure 随手建
+                options={(brandOptions.data?.list ?? []).map((b) => ({ value: b.name }))}
+                filterOption={(input, option) =>
+                  String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+                }
+                placeholder="输入可选，选已有或回车新建"
+                allowClear
+              />
             </Form.Item>
           </Space>
 
