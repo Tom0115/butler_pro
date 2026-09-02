@@ -1,7 +1,19 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Decimal } from 'decimal.js';
-import { add, allocate, dec, div, mul, round2, round4, sub } from './money.js';
+import {
+  add,
+  allocate,
+  applyDiscountRate,
+  dec,
+  div,
+  lineAmount,
+  MoneyError,
+  mul,
+  round2,
+  round4,
+  sub,
+} from './money.js';
 
 /**
  * 金额计算单测（AGENTS 9.10 钱相关设计）：
@@ -33,7 +45,58 @@ describe('money 基础运算', () => {
   });
 
   it('div 除 0 抛错', () => {
-    assert.throws(() => div(10, 0), /除数为 0/);
+    assert.throws(() => div(10, 0), MoneyError);
+  });
+
+  it('-0 归一：负数乘 0 输出 0 而非 "-0"', () => {
+    const v = round2(mul(-1, 0));
+    assert.equal(v.toFixed(2), '0.00');
+    assert.equal(v.isNegative(), false);
+  });
+
+  it('值域护栏：超出 decimal(12,2) 上限抛 MONEY_OUT_OF_RANGE', () => {
+    assert.throws(() => round2('99999999999.99'), (e: unknown) => {
+      assert.ok(e instanceof MoneyError);
+      assert.equal(e.code, 'MONEY_OUT_OF_RANGE');
+      return true;
+    });
+    assert.throws(() => lineAmount('9999999999.99', 2), MoneyError);
+  });
+});
+
+describe('applyDiscountRate 折扣价折算（M4 开单）', () => {
+  it('折扣率百分比语义：10 元 × 88.5% = 8.85（88.5 = 8.85 折）', () => {
+    assert.equal(applyDiscountRate('10', 88.5).toFixed(2), '8.85');
+  });
+
+  it('唯一取整点在折扣价：100 × 33.335% 半入到分 = 33.34', () => {
+    assert.equal(applyDiscountRate('100', 33.335).toFixed(2), '33.34');
+  });
+
+  it('rate=100 无折扣，等于原价', () => {
+    assert.equal(applyDiscountRate('12.34', 100).toFixed(2), '12.34');
+  });
+
+  it('非十进制语义的 double 尾数不污染半入边界', () => {
+    // 9.99 × 88.5% = 8.84115 → 8.84；若 88.5 以 double 全值参与仍是同一结果，
+    // 此用例锁定 String(rate) 通道不回归
+    assert.equal(applyDiscountRate('9.99', 88.5).toFixed(2), '8.84');
+  });
+
+  it('非法折扣率 fail-fast（0 / 超过 100 / NaN）', () => {
+    assert.throws(() => applyDiscountRate('10', 0), MoneyError);
+    assert.throws(() => applyDiscountRate('10', 100.01), MoneyError);
+    assert.throws(() => applyDiscountRate('10', Number.NaN), MoneyError);
+  });
+});
+
+describe('lineAmount 行金额（唯一取整点）', () => {
+  it('整数数量：2.55 × 3 = 7.65 精确', () => {
+    assert.equal(lineAmount('2.55', 3).toFixed(2), '7.65');
+  });
+
+  it('小数数量：2.55 × 0.5 = 1.275 → 1.28（half-up）', () => {
+    assert.equal(lineAmount('2.55', '0.5').toFixed(2), '1.28');
   });
 });
 

@@ -276,15 +276,29 @@ butler-pro/
 
 ### 五条底线
 
-1. **十进制运算，全程无浮点**——钱的算术只发生在服务端 decimal.js（Prisma 的 Decimal 即其封装，经 common/utils/money.ts 使用），JS number 只允许出现在两处：API 传输终点（DB 位宽 ≤12,2，两位小数在 number 安全整数内无损失）与前端展示。
-2. **计算收口**——所有金额算术只存在于 server/src/common/utils/money.ts（add/sub/mul/div/round/allocate），业务代码禁止散写 qty * price；业务侧传入 string/Decimal，**禁止** Number(decimal) 后再算术。
+1. **十进制运算，全程无浮点**——钱的算术只发生在服务端 decimal.js（Prisma 的 Decimal 即其封装，经 `common/utils/money.ts` 使用），JS number 只允许出现在两处：API 传输终点（DB 位宽 ≤12,2，两位小数在 number 安全整数内无损失）与前端展示。
+2. **计算收口**——所有金额算术只存在于 `server/src/common/utils/money.ts`（add/sub/mul/div/round/allocate/applyDiscountRate/lineAmount），业务代码禁止散写 `qty * price`；业务侧传入 string/Decimal，**禁止** `Number(decimal)` 后再算术。
 3. **舍入策略显式且唯一**——四舍五入（half-up）；行金额 = 数量 × 单价后**立即 round2**，单据总额 = 各行金额相加；同一链路绝不混用"先舍入再求和"与"先求和再舍入"。成本/均价中间值保留 4 位（round4），落库前舍入到字段位宽。
 4. **余额零存储，流水即真相**——应付/应收余额、单据付款状态一律实时推导（规则 E1/E5）；冗余字段（payment_status、paid_amount）只是推导结果缓存，永远可用流水重算校验。
 5. **每笔钱可对账**——恒等式随时可验，不一致即 bug 停手排查（见"对账防线"）。
 
+### money.ts 防御契约（2026-09-02 二次评审补强）
+
+- **MoneyError 领域错误**：所有函数对非法输入 fail-fast 抛 `MoneyError`（带建议错误码 `MONEY_INVALID`/`MONEY_OUT_OF_RANGE`），绝不产出 NaN/Infinity/超位宽值；服务层捕获后转 `BizException(ERR.MONEY.*)`，避免泛化 500。
+- **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`，不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
+- **-0 归一**：所有输出出口统一归一，杜绝 `"-0"` 落库/外显。
+- **值域护栏**：`round2` 出口按 DB 位宽封顶（decimal(12,2) 上限 9999999999.99）、`round4` 按 decimal(12,4) 上限 999999.9999，超限抛 `MONEY_OUT_OF_RANGE`；护栏同时保证 decimal.js toString 永不输出指数形式（decimal.js 对 ≥1e21 输出 `1e+21`）。
+- **number 输入经 toString 进 Decimal**：`(27.7).toString() = "27.7"` 按用户输入的十进制语义精确计算，杜绝 `new Decimal(27.7) = 27.7000...0284` 的双精度尾数污染半入边界。
+
+### 折扣率与行金额（M4 开单口径，2026-09-02 确认需求）
+
+- **折扣率为百分比语义**：`80 = 8 折`、`100 = 无折扣`，合法范围 0.01–100（免费与负折扣不合法）；rate 是 number，money.ts 内部经 `String(rate)` 精确计算。
+- **唯一取整点在折扣价**：`折扣价 = round2(单价 × 折扣率 / 100)`（`applyDiscountRate`）；**行金额 = round2(折扣价 × 数量)**（`lineAmount`，数量支持两位小数如 0.5kg）。
+- **最低售价拦截在业务层**：比较折扣价 ≥ 商品 min_sale_price（未设不限），属开单校验而非 money.ts 职责；money.ts 只保证算得对，不管业务规则。
+
 ### 分摊算法（最大余数法）
 
-运费摊销（A6）、FIFO 核销（E5）、后续优惠分摊统一走 money.ts 的 llocate：按比例取理论值（高位小数）→ 全部向下取到分 → 尾差按小数部分降序逐份 +1 分。**保证 Σ分摊 ≡ 被分摊总额，一分不差**；仅接受非负总额，负数场景显式报错。典型守恒用例：100 元分 3 份 = 33.34/33.33/33.33。
+运费摊销（A6）、FIFO 核销（E5）、后续优惠分摊统一走 money.ts 的 `allocate`：按比例取理论值（高位小数）→ 全部向下取到分 → 尾差按小数部分降序逐份 +1 分。**保证 Σ分摊 ≡ 被分摊总额，一分不差**；仅接受非负总额，负数场景显式报错。典型守恒用例：100 元分 3 份 = 33.34/33.33/33.33。
 
 ### 余额与核销（推导层，零存储）
 
@@ -310,11 +324,12 @@ butler-pro/
 
 ### 契约与前端边界
 
-- 契约包所有金额字段（两位小数位宽）统一走两位小数校验（拒绝 3 位以上小数输入）；数量字段同理。
+- 契约包所有金额字段（两位小数位宽）统一走 `multipleOf(0.01)` 校验（拒绝 3 位以上小数输入；已实测 zod v4 内置浮点容差可靠）；数量字段同理。
 - 前端唯一允许接触金额的代码是展示格式化（utils/format.ts 的 money）；前端不计算任何金额，表单预览以服务端落库返回值为准。
 - 大写金额转换（送货单打印，M4）收口 client/src/utils，与展示共用同一舍入口径。
 
 ### 落地节奏与测试
 
-- M3 开工前：money.ts + 契约两位小数校验 + 单测（本节即已落地）。
+- M3 开工前：money.ts + 契约两位小数校验 + 单测（**已落地**，2026-09-02）。
 - 单测必含尾差用例：摊销除不尽、核销额小于首张单、多付转预付、冲正重入后重推导；money.ts 与 FIFO 推导属"改必须带测试"核心服务。
+

@@ -4,55 +4,124 @@ import Decimal from 'decimal.js';
  * 金额计算唯一入口（AGENTS 9.10 钱相关设计）：
  * 一切钱的算术只出现在本模块，业务代码禁止散写 qty * price。
  *
- * - 全局 half-up（四舍五入，商业口径）
- * - 输入收口 dec()：接受 Decimal/string/number；number 先转 string 再进 Decimal，
- *   避免浮点字面量尾差进入运算（(1.005).toString() === '1.005'，语义安全）
- * - 调用方负责舍入时机：行金额 mul 后 round2，成本/均价 round4
- * - 分摊 allocate 用最大余数法，保证 Σ分摊 ≡ 总额（一分不差）
+ * - Decimal.clone 隔离配置：precision 50 保证中间乘除不被静默舍入，
+ *   不污染进程内其他 decimal.js 使用方；half-up（四舍五入，商业口径）
+ * - 输入收口 dec()：接受 Decimal/string/number；number 先转 string 再进 Decimal
+ *   （(27.7).toString() = "27.7" 按用户输入的十进制语义精确计算，杜绝
+ *   new Decimal(27.7) = 27.7000...0284 的双精度尾数污染半入边界）
+ * - 舍入时机由调用方决定：行金额 round2（唯一取整点），成本/均价 round4
+ * - 所有出口：-0 归一为 0、值域护栏校验，非法输入 fail-fast 抛 MoneyError
+ *   （服务层捕获后转 BizException(ERR.MONEY.*)，绝不漏成 500，也不产出 NaN/Infinity）
  */
 
-Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP });
+export class MoneyError extends Error {
+  constructor(
+    message: string,
+    /** 建议映射的业务错误码（ERR.MONEY.*），服务层转 BizException 时使用 */
+    public readonly code: 'MONEY_INVALID' | 'MONEY_OUT_OF_RANGE' = 'MONEY_INVALID',
+  ) {
+    super(message);
+    this.name = 'MoneyError';
+  }
+}
+
+// 值域护栏 = DB 位宽上限：decimal(12,2) 最大 9999999999.99；decimal(12,4) 最大 999999.9999。
+// decimal.js 对 ≥1e21 的 toString 会输出指数形式，位宽护栏同时保证输出永为普通十进制文本
+export const MAX_MONEY_2 = new Decimal('9999999999.99');
+export const MAX_MONEY_4 = new Decimal('999999.9999');
+
+const MoneyDecimal = Decimal.clone({ precision: 50, rounding: Decimal.ROUND_HALF_UP });
 
 export type DecInput = Decimal | number | string;
 
-/** 任意输入收口为 Decimal；number 经 toString 语义转换，非法值抛错 */
+/** 任意输入收口为 Decimal；number 经 toString 语义转换，非法值抛 MoneyError */
 export function dec(v: DecInput): Decimal {
   if (v instanceof Decimal) return v;
   if (typeof v === 'number') {
-    if (!Number.isFinite(v)) throw new Error(`非法金额: ${v}`);
-    return new Decimal(v.toString());
+    if (!Number.isFinite(v)) throw new MoneyError(`非法金额: ${v}`);
+    return new MoneyDecimal(v.toString());
   }
-  return new Decimal(v);
+  try {
+    return new MoneyDecimal(v);
+  } catch {
+    throw new MoneyError(`非法金额: ${v}`);
+  }
+}
+
+/** -0 归一：所有出口统一过此函数，杜绝 "-0" 落库/外显 */
+function norm(d: Decimal): Decimal {
+  return d.isZero() ? new MoneyDecimal(0) : d;
+}
+
+/** 值域护栏（decimal(12,2)）：超限抛 MoneyError */
+function guard2(d: Decimal): Decimal {
+  const v = norm(d);
+  if (v.abs().gt(MAX_MONEY_2)) throw new MoneyError(`金额超出允许范围: ${v.toFixed()}`, 'MONEY_OUT_OF_RANGE');
+  return v;
+}
+
+/** 值域护栏（decimal(12,4)）：均价/成本用 */
+function guard4(d: Decimal): Decimal {
+  const v = norm(d);
+  if (v.abs().gt(MAX_MONEY_4)) throw new MoneyError(`成本超出允许范围: ${v.toFixed()}`, 'MONEY_OUT_OF_RANGE');
+  return v;
 }
 
 export function add(...vals: DecInput[]): Decimal {
-  return vals.reduce<Decimal>((acc, v) => acc.plus(dec(v)), new Decimal(0));
+  return guard2(vals.reduce<Decimal>((acc, v) => acc.plus(dec(v)), new MoneyDecimal(0)));
 }
 
 export function sub(a: DecInput, b: DecInput): Decimal {
-  return dec(a).minus(dec(b));
+  return guard2(dec(a).minus(dec(b)));
 }
 
-/** 乘法：不自动舍入，调用方按字段位宽 round2（金额）/round4（成本） */
+/** 乘法：不自动舍入，调用方按字段位宽 round2（金额）/round4（成本）；guard2 供落库前校验 */
 export function mul(a: DecInput, b: DecInput): Decimal {
   return dec(a).times(dec(b));
 }
 
-/** 除法：不自动舍入；除 0 显式抛错 */
+/** 除法：不自动舍入；除 0 显式抛 MoneyError */
 export function div(a: DecInput, b: DecInput): Decimal {
   const d = dec(b);
-  if (d.isZero()) throw new Error('除数为 0');
+  if (d.isZero()) throw new MoneyError('除数为 0');
   return dec(a).div(d);
 }
 
-/** 金额舍入：half-up 到 2 位（DB decimal(12,2)） */
+/** 金额舍入：half-up 到 2 位（DB decimal(12,2)），含值域护栏与 -0 归一 */
 export function round2(v: DecInput): Decimal {
-  return dec(v).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  return guard2(dec(v).toDecimalPlaces(2, Decimal.ROUND_HALF_UP));
 }
 
 /** 成本/均价舍入：half-up 到 4 位（DB decimal(12,4)） */
 export function round4(v: DecInput): Decimal {
-  return dec(v).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+  return guard4(dec(v).toDecimalPlaces(4, Decimal.ROUND_HALF_UP));
+}
+
+/** 折扣率合法范围：百分比语义（100 = 无折扣），0.01–100；免费（0）与负折扣不合法 */
+export const MIN_DISCOUNT_RATE = 0.01;
+export const MAX_DISCOUNT_RATE = 100;
+
+/**
+ * 折扣价折算（M4 开单）：折扣价 = round2(单价 × 折扣率 / 100)，此为本链路唯一取整点。
+ * 折扣率为百分比语义（80 = 8 折，100 = 无折扣）；rate 是 number，内部经 String(rate)
+ * 按十进制语义精确计算。结果超值域（如护栏边缘再打高价折扣）抛 MoneyError。
+ */
+export function applyDiscountRate(unitPrice: DecInput, ratePercent: number): Decimal {
+  if (typeof ratePercent !== 'number' || !Number.isFinite(ratePercent)) {
+    throw new MoneyError(`非法折扣率: ${String(ratePercent)}`);
+  }
+  if (ratePercent < MIN_DISCOUNT_RATE || ratePercent > MAX_DISCOUNT_RATE) {
+    throw new MoneyError(`折扣率须在 ${MIN_DISCOUNT_RATE}–${MAX_DISCOUNT_RATE} 之间: ${ratePercent}`);
+  }
+  return round2(mul(dec(unitPrice), String(ratePercent)).div(100));
+}
+
+/**
+ * 行金额：round2(单价 × 数量)，唯一取整点（9.10 底线 3）。
+ * 数量支持两位小数（0.5kg）；结果含值域护栏与 -0 归一。
+ */
+export function lineAmount(unitPrice: DecInput, qty: DecInput): Decimal {
+  return round2(mul(dec(unitPrice), dec(qty)));
 }
 
 /**
@@ -62,10 +131,10 @@ export function round4(v: DecInput): Decimal {
  */
 export function allocate(total: DecInput, weights: number[]): Decimal[] {
   const t = round2(dec(total));
-  if (t.isNegative()) throw new Error(`分摊总额不能为负: ${t.toFixed(2)}`);
-  if (weights.length === 0) throw new Error('分摊权重不能为空');
+  if (t.isNegative()) throw new MoneyError(`分摊总额不能为负: ${t.toFixed(2)}`);
+  if (weights.length === 0) throw new MoneyError('分摊权重不能为空');
   const wSum = weights.reduce((acc, w) => acc + w, 0);
-  if (!(wSum > 0)) throw new Error(`分摊权重之和须为正: ${wSum}`);
+  if (!(wSum > 0)) throw new MoneyError(`分摊权重之和须为正: ${wSum}`);
 
   // 以"分"为整数单位运算；12,2 位宽的 cents 最大约 1e12，在 number 安全整数内
   const totalCents = Number(t.times(100));
@@ -76,7 +145,7 @@ export function allocate(total: DecInput, weights: number[]): Decimal[] {
   weights.forEach((weight, i) => {
     const exact =
       weight === 0 || totalCents === 0
-        ? new Decimal(0)
+        ? new MoneyDecimal(0)
         : dec(weight).div(wDec).times(totalCents);
     const f = exact.toDecimalPlaces(0, Decimal.ROUND_FLOOR);
     const fNum = Number(f);
@@ -90,5 +159,5 @@ export function allocate(total: DecInput, weights: number[]): Decimal[] {
   for (let k = 0; remainder > 0; k++, remainder--) {
     floors[fracs[k % fracs.length]!.i] += 1;
   }
-  return floors.map((c) => new Decimal(c).div(100).toDecimalPlaces(2));
+  return floors.map((c) => norm(new MoneyDecimal(c).div(100).toDecimalPlaces(2)));
 }
