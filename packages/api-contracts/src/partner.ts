@@ -32,7 +32,7 @@ export const SupplierSaveSchema = z.object({
   contact: z.string().max(50).nullable().default(null),
   phone: z.string().max(20).nullable().default(null),
   address: z.string().max(200).nullable().default(null),
-  openingBalance: z.number().default(0),
+  openingBalance: z.number().multipleOf(0.01, '最多两位小数').default(0), // 9.10：金额两位小数
   remark: z.string().max(200).nullable().default(null),
 });
 
@@ -64,7 +64,7 @@ export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
 export const CustomerSaveSchema = z.object({
   name: z.string().min(1, '请输入客户名称').max(100),
   phone: z.string().max(20).nullable().default(null),
-  openingBalance: z.number().default(0),
+  openingBalance: z.number().multipleOf(0.01, '最多两位小数').default(0), // 9.10：金额两位小数
   remark: z.string().max(200).nullable().default(null),
 });
 
