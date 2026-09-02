@@ -26,6 +26,7 @@ import {
 } from '@butler/api-contracts';
 import { productApi, catalogApi } from '../../api/product';
 import { usePermission } from '../../hooks/usePermission';
+import { ProductImportModal } from './import-modal';
 
 /** 金额统一两位小数 + 千分位（后续抽到 utils/components，M2 先就地实现） */
 function money(v: number | null | undefined): string {
@@ -86,6 +87,7 @@ export default function ProductListPage() {
   const [keywords, setKeywords] = useState('');
   const [categoryId, setCategoryId] = useState<number | undefined>();
   const [status, setStatus] = useState<'enabled' | 'disabled' | undefined>();
+  const [importOpen, setImportOpen] = useState(false);
   const debouncedKeywords = useDebounced(keywords);
 
   const listQuery = useQuery({
@@ -426,9 +428,12 @@ export default function ProductListPage() {
         />
         <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()} />
         {canManage && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            新增商品
-          </Button>
+          <>
+            <Button onClick={() => setImportOpen(true)}>批量导入</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              新增商品
+            </Button>
+          </>
         )}
       </Space>
 
@@ -448,6 +453,14 @@ export default function ProductListPage() {
             setPage(p);
             setPageSize(ps);
           },
+        }}
+      />
+
+      <ProductImportModal
+        open={importOpen}
+        onClose={() => {
+          setImportOpen(false);
+          queryClient.invalidateQueries({ queryKey: ['product'] });
         }}
       />
 

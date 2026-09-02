@@ -137,7 +137,7 @@ butler-pro/
 - **端到端类型安全（契约模式）**：`packages/api-contracts` 定义每个端点的 `{ path, body/query 的 zod schema, response 类型, 可能的业务错误码 }`，为前后端唯一事实源——后端 controller 消费同 schema 校验并按契约约束返回类型，前端类型化 apiClient 按契约推导入参/出参类型并对接 TanStack Query；schema 变更时前后端不一致处直接编译报错。**不用 tRPC**（需换/适配 NestJS，得不偿失）、**不用 OpenAPI codegen**（与 zod 双份定义）；dev 模式下 apiClient 对响应做 zod 运行时校验（后端违约即暴露），生产关闭
 - **时间字段序列化**：API 时间字段由后端直接输出格式化字符串——datetime `YYYY-MM-DD HH:mm:ss`、date `YYYY-MM-DD`，前端纯展示、不解析不转换（彻底规避 Prisma ISO 序列化的时区错位）；输入同步接受 `YYYY-MM-DD` 字符串；契约 schema 中时间字段为 string + 格式校验
 - **导出**：列表/报表导出由前端生成（xlsx 库，取当前筛选条件全量数据），单次导出上限 10000 条，超出提示缩窄条件
-- **文件流接口**：Excel 导入走 multipart/form-data、下载/导出返回二进制流（`responseType: 'blob'`），均不走 JSON 契约；文件流接口的业务错误仍是 JSON 响应体（code/message），前端按 content-type 区分处理
+- **文件流接口**：Excel 导入的前端交互 = xlsx 库在浏览器端解析为 JSON rows 后走 JSON 契约上传（`POST /product/import`，前端预览行 + 后端逐行反馈成功/失败原因；模板下载同为前端 xlsx 生成）——**不走 multipart**（multipart 仅在需要服务端解析原始文件时才启用，v1 未用到）；下载/导出返回二进制流（`responseType: 'blob'`）不走 JSON 契约；文件流接口的业务错误仍是 JSON 响应体（code/message），前端按 content-type 区分处理
 - **时区**：本项目仅服务东八区——数据库存本地时间（timestamp 无时区），全链路不做时区换算；业务日期（单据日期）与创建时间分离，允许补录
 - **Prisma 约定**：schema 为表结构唯一事实源（与第 5 节一致）；开发用 `prisma migrate dev`，部署用 `prisma migrate deploy`；**外键一律 RESTRICT 不级联删除**（删除保护由应用层按规则 F2 校验）；复杂业务操作（出入库、冲正、退换货）必须包在 `$transaction` 中
 

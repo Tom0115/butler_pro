@@ -1,0 +1,112 @@
+import { z } from 'zod';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+
+// ---------------------------------------------------------------------------
+// 供应商 / 客户（REQUIREMENTS 3.1 / 5.7）：
+// 名称唯一防重；期初应付/应收随建档录入；当前余额不落表（M5 流水推导）。
+// 删除保护：被商品设为默认供应商 → SetNull 不拦删；被采购/销售单引用 → M3/M4 落地后 FK 兜底。
+// ---------------------------------------------------------------------------
+
+export const SupplierDtoSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  contact: z.string().nullable(),
+  phone: z.string().nullable(),
+  address: z.string().nullable(),
+  /** 期初应付（>0 = 我欠他，<0 = 已预付） */
+  openingBalance: z.number(),
+  remark: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export type SupplierDto = z.infer<typeof SupplierDtoSchema>;
+
+export const SupplierListQuerySchema = PageQuerySchema.extend({
+  keyword: z.string().optional(),
+});
+
+export type SupplierListQuery = z.infer<typeof SupplierListQuerySchema>;
+
+export const SupplierSaveSchema = z.object({
+  name: z.string().min(1, '请输入供应商名称').max(100),
+  contact: z.string().max(50).nullable().default(null),
+  phone: z.string().max(20).nullable().default(null),
+  address: z.string().max(200).nullable().default(null),
+  openingBalance: z.number().default(0),
+  remark: z.string().max(200).nullable().default(null),
+});
+
+export type SupplierSaveDto = z.infer<typeof SupplierSaveSchema>;
+
+export const SupplierIdSchema = z.object({ id: z.number().int() });
+export type SupplierIdDto = z.infer<typeof SupplierIdSchema>;
+
+// ---------------- 客户 ----------------
+
+export const CustomerDtoSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  phone: z.string().nullable(),
+  /** 期初应收 */
+  openingBalance: z.number(),
+  remark: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
+
+export const CustomerListQuerySchema = PageQuerySchema.extend({
+  keyword: z.string().optional(),
+});
+
+export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
+
+export const CustomerSaveSchema = z.object({
+  name: z.string().min(1, '请输入客户名称').max(100),
+  phone: z.string().max(20).nullable().default(null),
+  openingBalance: z.number().default(0),
+  remark: z.string().max(200).nullable().default(null),
+});
+
+export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
+
+export const CustomerIdSchema = z.object({ id: z.number().int() });
+export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
+
+// ---------------- 端点 ----------------
+
+export const partnerContracts = {
+  supplierList: defineEndpoint('POST', '/product/supplier/list', {
+    body: SupplierListQuerySchema,
+    response: PageResultSchema(SupplierDtoSchema),
+  }),
+  supplierCreate: defineEndpoint('POST', '/product/supplier/create', {
+    body: SupplierSaveSchema,
+    response: SupplierDtoSchema,
+  }),
+  supplierUpdate: defineEndpoint('POST', '/product/supplier/update', {
+    body: SupplierSaveSchema.extend({ id: z.number().int() }),
+    response: SupplierDtoSchema,
+  }),
+  supplierDelete: defineEndpoint('POST', '/product/supplier/delete', {
+    body: SupplierIdSchema,
+    response: z.object({ success: z.literal(true) }),
+  }),
+
+  customerList: defineEndpoint('POST', '/product/customer/list', {
+    body: CustomerListQuerySchema,
+    response: PageResultSchema(CustomerDtoSchema),
+  }),
+  customerCreate: defineEndpoint('POST', '/product/customer/create', {
+    body: CustomerSaveSchema,
+    response: CustomerDtoSchema,
+  }),
+  customerUpdate: defineEndpoint('POST', '/product/customer/update', {
+    body: CustomerSaveSchema.extend({ id: z.number().int() }),
+    response: CustomerDtoSchema,
+  }),
+  customerDelete: defineEndpoint('POST', '/product/customer/delete', {
+    body: CustomerIdSchema,
+    response: z.object({ success: z.literal(true) }),
+  }),
+};

@@ -14,6 +14,8 @@ const BrandPage = lazy(() => import('./pages/product/brand'));
 const UnitPage = lazy(() => import('./pages/product/unit'));
 const CategoryPage = lazy(() => import('./pages/product/category'));
 const ProductListPage = lazy(() => import('./pages/product/list'));
+const SupplierPage = lazy(() => import('./pages/product/supplier'));
+const CustomerPage = lazy(() => import('./pages/product/customer'));
 
 const Loading = () => (
   <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
@@ -59,10 +61,17 @@ export default function Router() {
           <Route path="/product/category" element={<CategoryPage />} />
           <Route path="/product/brand" element={<BrandPage />} />
           <Route path="/product/unit" element={<UnitPage />} />
-          <Route path="/product/supplier" element={<P title="供应商管理（M2）" />} />
-          <Route path="/product/supplier/create" element={<P title="新增供应商（M2）" />} />
-          <Route path="/product/customer" element={<P title="客户管理（M2）" />} />
-          <Route path="/product/customer/create" element={<P title="新增客户（M2）" />} />
+          <Route path="/product/supplier" element={<SupplierPage />} />
+          {/* 菜单"新增供应商"快捷入口：进列表页并自动打开新建弹窗 */}
+          <Route
+            path="/product/supplier/create"
+            element={<Navigate to="/product/supplier?create=1" replace />}
+          />
+          <Route path="/product/customer" element={<CustomerPage />} />
+          <Route
+            path="/product/customer/create"
+            element={<Navigate to="/product/customer?create=1" replace />}
+          />
 
           {/* 采购（M3） */}
           <Route path="/purchase" element={<Navigate to="/purchase/list" replace />} />

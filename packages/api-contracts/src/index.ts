@@ -63,6 +63,12 @@ export const ERR = {
   STOCK: {
     INSUFFICIENT: 'STOCK_INSUFFICIENT',
   },
+  PARTNER: {
+    SUPPLIER_NOT_FOUND: 'PARTNER_SUPPLIER_NOT_FOUND',
+    SUPPLIER_IN_USE: 'PARTNER_SUPPLIER_IN_USE',
+    CUSTOMER_NOT_FOUND: 'PARTNER_CUSTOMER_NOT_FOUND',
+    CUSTOMER_IN_USE: 'PARTNER_CUSTOMER_IN_USE',
+  },
   ORDER: {
     NOT_EDITABLE: 'ORDER_NOT_EDITABLE',
     NOT_CANCELLABLE: 'ORDER_NOT_CANCELLABLE',
@@ -93,6 +99,7 @@ export * from './system.js';
 export * from './constants.js';
 export * from './catalog.js';
 export * from './product.js';
+export * from './partner.js';
 
 // ---------------------------------------------------------------------------
 // 首批契约：健康检查

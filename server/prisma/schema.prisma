@@ -116,7 +116,8 @@ model Product {
   unit              Unit          @relation(fields: [unitId], references: [id])
   avgCost           Decimal?      @map("avg_cost") @db.Decimal(12, 4) // 移动加权均价：仅入库时重算（A3），期初成本为其初始值
   minSalePrice      Decimal?      @map("min_sale_price") @db.Decimal(12, 2)
-  defaultSupplierId BigInt?       @map("default_supplier_id") // M3 供应商表落地后补关系与联动维护
+  defaultSupplierId BigInt?       @map("default_supplier_id")
+  defaultSupplier   Supplier?     @relation(fields: [defaultSupplierId], references: [id], onDelete: SetNull) // M3 入库时联动维护；删供应商置空不拦删
   lastCostPrice     Decimal?      @map("last_cost_price") @db.Decimal(12, 2) // 最近进价（M3 入库时维护）
   lastPurchaseDate  DateTime?     @map("last_purchase_date") @db.Date // 最近入库日期
   salePrice         Decimal       @map("sale_price") @db.Decimal(12, 2)
@@ -165,6 +166,36 @@ model InventoryRecord {
 
   @@index([productId, createdAt])
   @@map("inventory_records")
+}
+
+// 供应商（5.7）：名称唯一防重；无 status。
+// 当前应付余额不落表——期初应付 + 入库/付款/退货流水实时推导（余额制，规则 C1）
+model Supplier {
+  id              BigInt   @id @default(autoincrement())
+  name            String   @unique @db.VarChar(100)
+  contact         String?  @db.VarChar(50)
+  phone           String?  @db.VarChar(20)
+  address         String?  @db.VarChar(200)
+  openingBalance  Decimal  @default(0) @map("opening_balance") @db.Decimal(12, 2) // 期初应付（>0 = 我欠他，<0 = 已预付）
+  remark          String?  @db.VarChar(200)
+  products        Product[]
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("suppliers")
+}
+
+// 客户（5.7）：名称唯一（保存时重名直接拦截）；散客不建档（销售单 customer_id 空 = 散客）
+model Customer {
+  id             BigInt   @id @default(autoincrement())
+  name           String   @unique @db.VarChar(100)
+  phone          String?  @db.VarChar(20)
+  openingBalance Decimal  @default(0) @map("opening_balance") @db.Decimal(12, 2) // 期初应收
+  remark         String?  @db.VarChar(200)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("customers")
 }
 
 // 只增不改不删（应用层禁改 + 规则 B4）；detail 存变更前后快照。

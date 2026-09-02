@@ -1,5 +1,5 @@
 import { http } from './client';
-import { catalogContracts, productContracts } from '@butler/api-contracts';
+import { catalogContracts, partnerContracts, productContracts, productImportContract } from '@butler/api-contracts';
 import type { z } from 'zod';
 import type { Endpoint, InferBody, InferResponse } from '@butler/api-contracts';
 
@@ -41,4 +41,17 @@ export const productApi = {
   brandOptions: defineApi(productContracts.brandOptions),
   brandEnsure: defineApi(productContracts.brandEnsure),
   unitOptions: defineApi(productContracts.unitOptions),
+  productImport: defineApi(productImportContract),
+};
+
+/** 供应商/客户 API（契约见 @butler/api-contracts partner.ts） */
+export const partnerApi = {
+  supplierList: defineApi(partnerContracts.supplierList),
+  supplierCreate: defineApi(partnerContracts.supplierCreate),
+  supplierUpdate: defineApi(partnerContracts.supplierUpdate),
+  supplierDelete: defineApi(partnerContracts.supplierDelete),
+  customerList: defineApi(partnerContracts.customerList),
+  customerCreate: defineApi(partnerContracts.customerCreate),
+  customerUpdate: defineApi(partnerContracts.customerUpdate),
+  customerDelete: defineApi(partnerContracts.customerDelete),
 };

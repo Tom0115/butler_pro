@@ -64,6 +64,12 @@ export const LOG_ACTIONS = {
   PRODUCT_DELETE: 'product_delete',
   PRODUCT_IMPORT: 'product_import',
   BRAND_ENSURE: 'brand_ensure',
+  SUPPLIER_CREATE: 'supplier_create',
+  SUPPLIER_UPDATE: 'supplier_update',
+  SUPPLIER_DELETE: 'supplier_delete',
+  CUSTOMER_CREATE: 'customer_create',
+  CUSTOMER_UPDATE: 'customer_update',
+  CUSTOMER_DELETE: 'customer_delete',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -90,4 +96,10 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   product_delete: '删除商品',
   product_import: '商品批量导入',
   brand_ensure: '品牌随手建',
+  supplier_create: '新增供应商',
+  supplier_update: '编辑供应商',
+  supplier_delete: '删除供应商',
+  customer_create: '新增客户',
+  customer_update: '编辑客户',
+  customer_delete: '删除客户',
 };
