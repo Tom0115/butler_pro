@@ -58,14 +58,14 @@ model Unit {
 // 两级分类（REQUIREMENTS 5.6）。唯一约束为部分唯一索引（大类名全局唯一 +
 // 小类名同父唯一），Prisma 无法表达，在迁移 SQL 中手工创建
 model Category {
-  id        BigInt    @id @default(autoincrement())
-  name      String    @db.VarChar(50)
-  parentId  BigInt?   @map("parent_id")
+  id        BigInt     @id @default(autoincrement())
+  name      String     @db.VarChar(50)
+  parentId  BigInt?    @map("parent_id")
   parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   children  Category[] @relation("CategoryTree")
-  sortOrder Int       @default(0) @map("sort_order")
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  sortOrder Int        @default(0) @map("sort_order")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
   products  Product[]
 
   @@index([parentId])
@@ -73,21 +73,23 @@ model Category {
 }
 
 model User {
-  id                 BigInt    @id @default(autoincrement())
-  username           String    @unique @db.VarChar(50)
-  passwordHash       String    @map("password_hash") @db.VarChar(100)
-  name               String    @db.VarChar(50)
-  roleId             BigInt    @map("role_id")
-  status             UserStatus @default(enabled)
-  mustChangePassword Boolean   @default(false) @map("must_change_password")
-  tokenVersion       Int       @default(0) @map("token_version")
-  lastLoginAt        DateTime? @map("last_login_at")
-  remark             String?   @db.VarChar(200)
-  role               Role      @relation(fields: [roleId], references: [id])
+  id                 BigInt            @id @default(autoincrement())
+  username           String            @unique @db.VarChar(50)
+  passwordHash       String            @map("password_hash") @db.VarChar(100)
+  name               String            @db.VarChar(50)
+  roleId             BigInt            @map("role_id")
+  status             UserStatus        @default(enabled)
+  mustChangePassword Boolean           @default(false) @map("must_change_password")
+  tokenVersion       Int               @default(0) @map("token_version")
+  lastLoginAt        DateTime?         @map("last_login_at")
+  remark             String?           @db.VarChar(200)
+  role               Role              @relation(fields: [roleId], references: [id])
   brands             Brand[]
   products           Product[]
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
+  purchaseOrders     PurchaseOrder[]   @relation("PurchaseOrderCreator")
+  purchaseReceipts   PurchaseReceipt[] @relation("PurchaseReceiptOperator")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
 
   @@index([roleId])
   @@map("users")
@@ -102,35 +104,37 @@ enum ProductStatus {
 // 商品（5.4）。search_text 为聚合搜索字段：名称/编码/规格/品牌/别名 + 各自拼音与拼音首字母
 // （pinyin-pro 生成），统一小写、空格分隔；多关键词 AND 全命中。千级 LIKE 全表扫毫秒级，不建索引
 model Product {
-  id                BigInt        @id @default(autoincrement())
-  code              String        @unique @db.VarChar(32) // 纯数字流水，起始 1001，可手改自定义
-  name              String        @db.VarChar(100)
-  aliases           String?       @db.VarChar(500) // 逗号分隔别名（单项不含逗号，契约层校验）
-  searchText        String        @map("search_text")
-  categoryId        BigInt        @map("category_id")
-  category          Category      @relation(fields: [categoryId], references: [id])
-  brandId           BigInt?       @map("brand_id")
-  brand             Brand?        @relation(fields: [brandId], references: [id], onDelete: Restrict)
-  spec              String?       @db.VarChar(50)
-  unitId            BigInt        @map("unit_id")
-  unit              Unit          @relation(fields: [unitId], references: [id])
-  avgCost           Decimal?      @map("avg_cost") @db.Decimal(12, 4) // 移动加权均价：仅入库时重算（A3），期初成本为其初始值
-  minSalePrice      Decimal?      @map("min_sale_price") @db.Decimal(12, 2)
-  defaultSupplierId BigInt?       @map("default_supplier_id")
-  defaultSupplier   Supplier?     @relation(fields: [defaultSupplierId], references: [id], onDelete: SetNull) // M3 入库时联动维护；删供应商置空不拦删
-  lastCostPrice     Decimal?      @map("last_cost_price") @db.Decimal(12, 2) // 最近进价（M3 入库时维护）
-  lastPurchaseDate  DateTime?     @map("last_purchase_date") @db.Date // 最近入库日期
-  salePrice         Decimal       @map("sale_price") @db.Decimal(12, 2)
-  minStock          Decimal?      @map("min_stock") @db.Decimal(12, 2)
-  maxStock          Decimal?      @map("max_stock") @db.Decimal(12, 2)
-  status            ProductStatus @default(enabled)
-  remark            String?       @db.VarChar(500)
-  creatorId         BigInt?       @map("creator_id")
-  creator           User?         @relation(fields: [creatorId], references: [id], onDelete: Restrict)
-  inventory         Inventory?
-  inventoryRecords  InventoryRecord[]
-  createdAt         DateTime      @default(now()) @map("created_at")
-  updatedAt         DateTime      @updatedAt @map("updated_at")
+  id                   BigInt                @id @default(autoincrement())
+  code                 String                @unique @db.VarChar(32) // 纯数字流水，起始 1001，可手改自定义
+  name                 String                @db.VarChar(100)
+  aliases              String?               @db.VarChar(500) // 逗号分隔别名（单项不含逗号，契约层校验）
+  searchText           String                @map("search_text")
+  categoryId           BigInt                @map("category_id")
+  category             Category              @relation(fields: [categoryId], references: [id])
+  brandId              BigInt?               @map("brand_id")
+  brand                Brand?                @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  spec                 String?               @db.VarChar(50)
+  unitId               BigInt                @map("unit_id")
+  unit                 Unit                  @relation(fields: [unitId], references: [id])
+  avgCost              Decimal?              @map("avg_cost") @db.Decimal(12, 4) // 移动加权均价：仅入库时重算（A3），期初成本为其初始值
+  minSalePrice         Decimal?              @map("min_sale_price") @db.Decimal(12, 2)
+  defaultSupplierId    BigInt?               @map("default_supplier_id")
+  defaultSupplier      Supplier?             @relation(fields: [defaultSupplierId], references: [id], onDelete: SetNull) // M3 入库时联动维护；删供应商置空不拦删
+  lastCostPrice        Decimal?              @map("last_cost_price") @db.Decimal(12, 2) // 最近进价（M3 入库时维护）
+  lastPurchaseDate     DateTime?             @map("last_purchase_date") @db.Date // 最近入库日期
+  salePrice            Decimal               @map("sale_price") @db.Decimal(12, 2)
+  minStock             Decimal?              @map("min_stock") @db.Decimal(12, 2)
+  maxStock             Decimal?              @map("max_stock") @db.Decimal(12, 2)
+  status               ProductStatus         @default(enabled)
+  remark               String?               @db.VarChar(500)
+  creatorId            BigInt?               @map("creator_id")
+  creator              User?                 @relation(fields: [creatorId], references: [id])
+  inventory            Inventory?
+  inventoryRecords     InventoryRecord[]
+  purchaseOrderItems   PurchaseOrderItem[]
+  purchaseReceiptItems PurchaseReceiptItem[]
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
 
   @@index([categoryId])
   @@index([brandId])
@@ -172,16 +176,18 @@ model InventoryRecord {
 // 供应商（5.7）：名称唯一防重；无 status。
 // 当前应付余额不落表——期初应付 + 入库/付款/退货流水实时推导（余额制，规则 C1）
 model Supplier {
-  id              BigInt   @id @default(autoincrement())
-  name            String   @unique @db.VarChar(100)
-  contact         String?  @db.VarChar(50)
-  phone           String?  @db.VarChar(20)
-  address         String?  @db.VarChar(200)
-  openingBalance  Decimal  @default(0) @map("opening_balance") @db.Decimal(12, 2) // 期初应付（>0 = 我欠他，<0 = 已预付）
-  remark          String?  @db.VarChar(200)
-  products        Product[]
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  id               BigInt            @id @default(autoincrement())
+  name             String            @unique @db.VarChar(100)
+  contact          String?           @db.VarChar(50)
+  phone            String?           @db.VarChar(20)
+  address          String?           @db.VarChar(200)
+  openingBalance   Decimal           @default(0) @map("opening_balance") @db.Decimal(12, 2) // 期初应付（>0 = 我欠他，<0 = 已预付）
+  remark           String?           @db.VarChar(200)
+  products         Product[]
+  purchaseOrders   PurchaseOrder[]
+  purchaseReceipts PurchaseReceipt[]
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
 
   @@map("suppliers")
 }
@@ -199,8 +205,108 @@ model Customer {
   @@map("customers")
 }
 
-// 只增不改不删（应用层禁改 + 规则 B4）；detail 存变更前后快照。
-// module/action 为开放增长集合：DB 层 varchar，取值与中文名的唯一来源 = 契约包 constants.ts
+// ---------------------------------------------------------------------------
+// 采购（REQUIREMENTS 5.1）：
+// 开单在途不动库存（C1）；货到确认生成入库批次 → 加库存 + 重算均价 + 生成应付；
+// paid_amount/payment_status 字段本期预留（M5 收付款落地后启用）。
+// ---------------------------------------------------------------------------
+
+enum PurchaseOrderStatus {
+  in_transit
+  partial
+  completed
+  cancelled
+}
+
+enum PurchaseReceiptStatus {
+  normal
+  reversed // 改已入库单冲正重入时原批次标冲正（B6，后续里程碑）
+}
+
+model PurchaseOrder {
+  id                  BigInt              @id @default(autoincrement())
+  orderNo             String              @unique @map("order_no") @db.VarChar(32) // CG20260902-0001（B2）
+  supplierId          BigInt              @map("supplier_id")
+  supplier            Supplier            @relation(fields: [supplierId], references: [id])
+  status              PurchaseOrderStatus @default(in_transit)
+  totalAmount         Decimal             @map("total_amount") @db.Decimal(12, 2) // 订购总金额 = Σ行金额（明细自动汇总）
+  freight             Decimal             @default(0) @map("freight") @db.Decimal(12, 2)
+  paidAmount          Decimal             @default(0) @map("paid_amount") @db.Decimal(12, 2) // M5 启用
+  paymentStatus       String              @default("unpaid") @map("payment_status") @db.VarChar(20) // unpaid/partial/paid，M5 启用
+  orderDate           DateTime            @map("order_date") @db.Date
+  expectedArrivalDate DateTime?           @map("expected_arrival_date") @db.Date
+  logisticsNo         String?             @map("logistics_no") @db.VarChar(64)
+  cancelReason        String?             @map("cancel_reason") @db.VarChar(200)
+  cancelledBy         BigInt?             @map("cancelled_by")
+  cancelledAt         DateTime?           @map("cancelled_at")
+  remark              String?             @db.VarChar(500)
+  creatorId           BigInt              @map("creator_id")
+  creator             User                @relation("PurchaseOrderCreator", fields: [creatorId], references: [id])
+  items               PurchaseOrderItem[]
+  receipts            PurchaseReceipt[]
+  createdAt           DateTime            @default(now()) @map("created_at")
+  updatedAt           DateTime            @updatedAt @map("updated_at")
+
+  @@index([supplierId])
+  @@index([creatorId])
+  @@index([status, orderDate])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id              BigInt        @id @default(autoincrement())
+  purchaseOrderId BigInt        @map("purchase_order_id")
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  productId       BigInt        @map("product_id")
+  product         Product       @relation(fields: [productId], references: [id])
+  orderedQty      Decimal       @map("ordered_qty") @db.Decimal(12, 2)
+  unitPrice       Decimal       @map("unit_price") @db.Decimal(12, 2)
+  amount          Decimal       @db.Decimal(12, 2) // 行金额 = round2(orderedQty × unitPrice)
+  receivedQty     Decimal       @default(0) @map("received_qty") @db.Decimal(12, 2) // 分批累计（允许超收赠品）
+  remark          String?       @db.VarChar(200)
+
+  @@index([purchaseOrderId])
+  @@index([productId])
+  @@map("purchase_order_items")
+}
+
+model PurchaseReceipt {
+  id              BigInt                @id @default(autoincrement())
+  receiptNo       String                @unique @map("receipt_no") @db.VarChar(32) // RK20260902-0001
+  purchaseOrderId BigInt?               @map("purchase_order_id") // 空 = 免单直入
+  purchaseOrder   PurchaseOrder?        @relation(fields: [purchaseOrderId], references: [id])
+  supplierId      BigInt                @map("supplier_id")
+  supplier        Supplier              @relation(fields: [supplierId], references: [id])
+  totalAmount     Decimal               @map("total_amount") @db.Decimal(12, 2) // 本批实收金额（含运费）
+  freight         Decimal               @default(0) @map("freight") @db.Decimal(12, 2)
+  status          PurchaseReceiptStatus @default(normal)
+  operatorId      BigInt                @map("operator_id")
+  operator        User                  @relation("PurchaseReceiptOperator", fields: [operatorId], references: [id])
+  remark          String?               @db.VarChar(500)
+  items           PurchaseReceiptItem[]
+  createdAt       DateTime              @default(now()) @map("created_at")
+
+  @@index([purchaseOrderId])
+  @@index([supplierId])
+  @@map("purchase_receipts")
+}
+
+model PurchaseReceiptItem {
+  id        BigInt          @id @default(autoincrement())
+  receiptId BigInt          @map("receipt_id")
+  receipt   PurchaseReceipt @relation(fields: [receiptId], references: [id])
+  productId BigInt          @map("product_id")
+  product   Product         @relation(fields: [productId], references: [id])
+  qty       Decimal         @db.Decimal(12, 2) // 实收数量
+  unitPrice Decimal         @map("unit_price") @db.Decimal(12, 2) // 实收单价（到货议价后）
+  amount    Decimal         @db.Decimal(12, 2) // = round2(qty × unitPrice)，运费另按 A6 摊入成本
+
+  @@index([receiptId])
+  @@index([productId])
+  @@map("purchase_receipt_items")
+}
+
+// 只增不改不删（应用层禁改 + 规则 B4）；detail 存变更前后快照。// module/action 为开放增长集合：DB 层 varchar，取值与中文名的唯一来源 = 契约包 constants.ts
 model OperationLog {
   id         BigInt   @id @default(autoincrement())
   userId     BigInt?  @map("user_id")

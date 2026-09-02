@@ -16,6 +16,9 @@ const CategoryPage = lazy(() => import('./pages/product/category'));
 const ProductListPage = lazy(() => import('./pages/product/list'));
 const SupplierPage = lazy(() => import('./pages/product/supplier'));
 const CustomerPage = lazy(() => import('./pages/product/customer'));
+const PurchaseListPage = lazy(() => import('./pages/purchase/list'));
+const PurchaseFormPage = lazy(() => import('./pages/purchase/form'));
+const PurchaseConfirmPage = lazy(() => import('./pages/purchase/confirm'));
 
 const Loading = () => (
   <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
@@ -75,9 +78,11 @@ export default function Router() {
 
           {/* 采购（M3） */}
           <Route path="/purchase" element={<Navigate to="/purchase/list" replace />} />
-          <Route path="/purchase/list" element={<P title="采购单列表（M3）" />} />
-          <Route path="/purchase/create" element={<P title="新增采购单（M3）" />} />
-          <Route path="/purchase/return" element={<P title="采购退货（M3）" />} />
+          <Route path="/purchase/list" element={<PurchaseListPage />} />
+          <Route path="/purchase/create" element={<PurchaseFormPage />} />
+          <Route path="/purchase/edit/:id" element={<PurchaseFormPage />} />
+          <Route path="/purchase/:id/confirm" element={<PurchaseConfirmPage />} />
+          <Route path="/purchase/return" element={<P title="采购退货（M3·下轮）" />} />
 
           {/* 销售（M4） */}
           <Route path="/sale" element={<Navigate to="/sale/pos" replace />} />

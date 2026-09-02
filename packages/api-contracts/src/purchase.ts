@@ -1,0 +1,220 @@
+import { z } from 'zod';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+
+// ---------------------------------------------------------------------------
+// 采购模块契约（REQUIREMENTS 3.2 / 5.1 / 规则 C 组）
+// 开单在途不动库存不记账（C1）；货到确认生成入库批次 → 加库存 + 重算均价（A3/A6）
+// 更新最近进价/最近入库/默认供应商（C6）；日期输入输出均为 YYYY-MM-DD / YYYY-MM-DD HH:mm:ss
+// ---------------------------------------------------------------------------
+
+export const PURCHASE_ORDER_STATUS = {
+  IN_TRANSIT: 'in_transit',
+  PARTIAL: 'partial',
+  COMPLETED: 'completed',
+  CANCELLED: 'cancelled',
+} as const;
+
+export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUS)[keyof typeof PURCHASE_ORDER_STATUS];
+
+export const PURCHASE_ORDER_STATUS_NAMES: Record<PurchaseOrderStatus, string> = {
+  in_transit: '在途',
+  partial: '部分入库',
+  completed: '已入库',
+  cancelled: '已取消',
+};
+
+export const PURCHASE_RECEIPT_STATUS = {
+  NORMAL: 'normal',
+  REVERSED: 'reversed',
+} as const;
+
+export type PurchaseReceiptStatus = (typeof PURCHASE_RECEIPT_STATUS)[keyof typeof PURCHASE_RECEIPT_STATUS];
+
+/** 日期字符串（YYYY-MM-DD） */
+const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD');
+
+/** 金额/数量（两位小数） */
+const amount = (msg: string) => z.number({ message: msg }).min(0, '不能为负').multipleOf(0.01, '最多两位小数');
+
+// ---------------- DTO ----------------
+
+export const PurchaseOrderItemDtoSchema = z.object({
+  id: z.number(),
+  productId: z.number(),
+  productName: z.string(),
+  productCode: z.string(),
+  spec: z.string().nullable(),
+  unitName: z.string().nullable(),
+  orderedQty: z.number(),
+  unitPrice: z.number(),
+  amount: z.number(),
+  receivedQty: z.number(),
+  remark: z.string().nullable(),
+});
+
+export type PurchaseOrderItemDto = z.infer<typeof PurchaseOrderItemDtoSchema>;
+
+export const PurchaseReceiptItemDtoSchema = z.object({
+  productId: z.number(),
+  productName: z.string(),
+  qty: z.number(),
+  unitPrice: z.number(),
+  amount: z.number(),
+});
+
+export type PurchaseReceiptItemDto = z.infer<typeof PurchaseReceiptItemDtoSchema>;
+
+export const PurchaseReceiptDtoSchema = z.object({
+  id: z.number(),
+  receiptNo: z.string(),
+  totalAmount: z.number(),
+  freight: z.number(),
+  status: z.enum(['normal', 'reversed']),
+  operatorName: z.string(),
+  remark: z.string().nullable(),
+  createdAt: z.string(),
+  items: z.array(PurchaseReceiptItemDtoSchema),
+});
+
+export type PurchaseReceiptDto = z.infer<typeof PurchaseReceiptDtoSchema>;
+
+export const PurchaseOrderDtoSchema = z.object({
+  id: z.number(),
+  orderNo: z.string(),
+  supplierId: z.number(),
+  supplierName: z.string(),
+  status: z.enum(['in_transit', 'partial', 'completed', 'cancelled']),
+  totalAmount: z.number(),
+  freight: z.number(),
+  orderDate: z.string(),
+  expectedArrivalDate: z.string().nullable(),
+  logisticsNo: z.string().nullable(),
+  cancelReason: z.string().nullable(),
+  remark: z.string().nullable(),
+  creatorName: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  /** 服务端算好的操作位（前端据此显隐按钮） */
+  canEdit: z.boolean(),
+  canConfirm: z.boolean(),
+  canCancel: z.boolean(),
+  items: z.array(PurchaseOrderItemDtoSchema),
+  /** 入库批次历史（仅 detail 返回） */
+  receipts: z.array(PurchaseReceiptDtoSchema).default([]),
+});
+
+export type PurchaseOrderDto = z.infer<typeof PurchaseOrderDtoSchema>;
+
+// ---------------- 输入 ----------------
+
+export const PurchaseListQuerySchema = PageQuerySchema.extend({
+  status: z.enum(['in_transit', 'partial', 'completed', 'cancelled']).optional(),
+  keyword: z.string().optional(), // 单号 / 供应商名
+});
+
+export type PurchaseListQuery = z.infer<typeof PurchaseListQuerySchema>;
+
+/** 明细行输入（创建/编辑共用；行金额由服务端计算，前端不传） */
+export const PurchaseItemInputSchema = z.object({
+  productId: z.number().int({ message: '请选择商品' }),
+  orderedQty: amount('订购数量必须是数字').refine((v) => v > 0, '订购数量须大于 0'),
+  unitPrice: amount('订购单价必须是数字'),
+  remark: z.string().max(200).nullable().default(null),
+});
+
+export type PurchaseItemInput = z.infer<typeof PurchaseItemInputSchema>;
+
+const PurchaseSaveBase = z.object({
+  supplierId: z.number().int({ message: '请选择供应商' }),
+  orderDate: dateString,
+  expectedArrivalDate: dateString.nullable().default(null),
+  logisticsNo: z.string().max(64).nullable().default(null),
+  remark: z.string().max(500).nullable().default(null),
+  items: z.array(PurchaseItemInputSchema).min(1, '至少一条采购明细'),
+});
+
+export const PurchaseCreateSchema = PurchaseSaveBase;
+export type PurchaseCreateDto = z.infer<typeof PurchaseCreateSchema>;
+
+/** 编辑：乐观锁（B3）——expectedUpdatedAt 与服务端 updated_at 不一致即拒绝 */
+export const PurchaseUpdateSchema = PurchaseSaveBase.extend({
+  id: z.number().int(),
+  expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+});
+export type PurchaseUpdateDto = z.infer<typeof PurchaseUpdateSchema>;
+
+export const PurchaseCancelSchema = z.object({
+  id: z.number().int(),
+  cancelReason: z.string().min(1, '请填写取消原因').max(200),
+});
+export type PurchaseCancelDto = z.infer<typeof PurchaseCancelSchema>;
+
+/** 货到入库确认行：本次实收数量 + 实收单价（可改，赠品可 0 元） */
+export const ConfirmReceiptItemSchema = z.object({
+  itemId: z.number().int(),
+  receivedQty: amount('实收数量必须是数字').refine((v) => v > 0, '实收数量须大于 0'),
+  unitPrice: amount('实收单价必须是数字'),
+});
+
+export const ConfirmReceiptSchema = z.object({
+  purchaseOrderId: z.number().int(),
+  freight: amount('运费必须是数字').default(0),
+  remark: z.string().max(500).nullable().default(null),
+  items: z.array(ConfirmReceiptItemSchema).min(1, '至少一条实收明细'),
+});
+export type ConfirmReceiptDto = z.infer<typeof ConfirmReceiptSchema>;
+
+/** 免单直入（急用货，管理员）：无采购单直接入库，其余口径与按单入库一致（C5） */
+export const DirectInboundSchema = z.object({
+  supplierId: z.number().int({ message: '请选择供应商' }),
+  freight: amount('运费必须是数字').default(0),
+  remark: z.string().max(500).nullable().default(null),
+  items: z
+    .array(
+      z.object({
+        productId: z.number().int({ message: '请选择商品' }),
+        qty: amount('入库数量必须是数字').refine((v) => v > 0, '入库数量须大于 0'),
+        unitPrice: amount('实收单价必须是数字'),
+      }),
+    )
+    .min(1, '至少一条入库明细'),
+});
+export type DirectInboundDto = z.infer<typeof DirectInboundSchema>;
+
+// ---------------- 端点 ----------------
+
+export const PurchaseIdSchema = z.object({ id: z.number().int() });
+export type PurchaseIdDto = z.infer<typeof PurchaseIdSchema>;
+
+export const purchaseContracts = {
+  purchaseList: defineEndpoint('POST', '/purchase/list', {
+    body: PurchaseListQuerySchema,
+    response: PageResultSchema(PurchaseOrderDtoSchema.omit({ receipts: true })),
+  }),
+  purchaseDetail: defineEndpoint('POST', '/purchase/detail', {
+    body: PurchaseIdSchema,
+    response: PurchaseOrderDtoSchema,
+  }),
+  purchaseCreate: defineEndpoint('POST', '/purchase/create', {
+    body: PurchaseCreateSchema,
+    response: PurchaseOrderDtoSchema,
+  }),
+  purchaseUpdate: defineEndpoint('POST', '/purchase/update', {
+    body: PurchaseUpdateSchema,
+    response: PurchaseOrderDtoSchema,
+  }),
+  purchaseCancel: defineEndpoint('POST', '/purchase/cancel', {
+    body: PurchaseCancelSchema,
+    response: z.object({ success: z.literal(true) }),
+  }),
+  /** 货到入库确认：生成入库批次 + 加库存 + 重算均价 + 最近进价联动 */
+  confirmReceipt: defineEndpoint('POST', '/purchase/confirm-receipt', {
+    body: ConfirmReceiptSchema,
+    response: z.object({ receiptNo: z.string() }),
+  }),
+  /** 免单直入（管理员）：无采购单直接入库 */
+  directInbound: defineEndpoint('POST', '/purchase/direct-inbound', {
+    body: DirectInboundSchema,
+    response: z.object({ receiptNo: z.string() }),
+  }),
+};

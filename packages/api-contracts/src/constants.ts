@@ -70,6 +70,11 @@ export const LOG_ACTIONS = {
   CUSTOMER_CREATE: 'customer_create',
   CUSTOMER_UPDATE: 'customer_update',
   CUSTOMER_DELETE: 'customer_delete',
+  PURCHASE_CREATE: 'purchase_create',
+  PURCHASE_UPDATE: 'purchase_update',
+  PURCHASE_CANCEL: 'purchase_cancel',
+  PURCHASE_RECEIPT: 'purchase_receipt',
+  PURCHASE_DIRECT_INBOUND: 'purchase_direct_inbound',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -102,4 +107,9 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   customer_create: '新增客户',
   customer_update: '编辑客户',
   customer_delete: '删除客户',
+  purchase_create: '新增采购单',
+  purchase_update: '编辑采购单',
+  purchase_cancel: '取消采购单',
+  purchase_receipt: '货到入库',
+  purchase_direct_inbound: '免单直入',
 };

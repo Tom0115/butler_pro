@@ -104,6 +104,7 @@ export * from './constants.js';
 export * from './catalog.js';
 export * from './product.js';
 export * from './partner.js';
+export * from './purchase.js';
 
 // ---------------------------------------------------------------------------
 // 首批契约：健康检查
