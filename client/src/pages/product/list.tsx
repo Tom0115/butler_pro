@@ -26,23 +26,12 @@ import {
 } from '@butler/api-contracts';
 import { productApi, catalogApi } from '../../api/product';
 import { usePermission } from '../../hooks/usePermission';
+import { useDebounced } from '../../hooks/use-debounced';
+import { money } from '../../utils/format';
 import { ProductImportModal } from './import-modal';
 
-/** 金额统一两位小数 + 千分位（后续抽到 utils/components，M2 先就地实现） */
-function money(v: number | null | undefined): string {
-  if (v == null) return '—';
-  return `¥${v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-/** 搜索输入 300ms 防抖（M2 通用验收项） */
-function useDebounced<T>(value: T, delay = 300): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(t);
-  }, [value, delay]);
-  return debounced;
-}
+/** 搜索输入无命中时的引导提示（5.4 空结果提示） */
+const EMPTY_SEARCH_HINT = '未找到匹配商品，试试用空格分开关键词';
 
 interface BrandOption {
   id: number;
@@ -443,6 +432,12 @@ export default function ProductListPage() {
         dataSource={listQuery.data?.list ?? []}
         loading={listQuery.isFetching}
         scroll={{ x: 1200 }}
+        locale={{
+          emptyText:
+            debouncedKeywords && !listQuery.isFetching
+              ? EMPTY_SEARCH_HINT
+              : undefined,
+        }}
         pagination={{
           current: page,
           pageSize,

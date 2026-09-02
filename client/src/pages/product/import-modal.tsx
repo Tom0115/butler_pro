@@ -46,6 +46,14 @@ const FIELD_BY_COLUMN: Record<string, string> = {
 /** 解析出的单行（未定字段类型，交契约 zod 校验收口） */
 type ParsedRow = Record<string, string | number | undefined> & { __row: number };
 
+/** 模板单元格 → 数字字段：空/非数字为 undefined（必填字段的缺失由后端逐行反馈原因） */
+function toNum(v: string | number | undefined): number | undefined {
+  if (typeof v === 'number') return v;
+  if (v == null || v.trim() === '') return undefined;
+  const n = Number(v);
+  return Number.isNaN(n) ? undefined : n;
+}
+
 function downloadTemplate() {
   const ws = XLSX.utils.aoa_to_sheet(TEMPLATE_COLUMNS);
   ws['!cols'] = TEMPLATE_COLUMNS[0].map(() => ({ wch: 14 }));
@@ -133,11 +141,11 @@ export function ProductImportModal({ open, onClose }: { open: boolean; onClose: 
           brandName: String(r.brandName ?? ''),
           spec: String(r.spec ?? ''),
           unitName: String(r.unitName ?? ''),
-          costPrice: typeof r.costPrice === 'number' ? r.costPrice : undefined,
-          salePrice: typeof r.salePrice === 'number' ? r.salePrice : Number(r.salePrice ?? NaN),
-          initialQty: typeof r.initialQty === 'number' ? r.initialQty : undefined,
-          minStock: typeof r.minStock === 'number' ? r.minStock : undefined,
-          maxStock: typeof r.maxStock === 'number' ? r.maxStock : undefined,
+          costPrice: toNum(r.costPrice),
+          salePrice: toNum(r.salePrice) ?? NaN,
+          initialQty: toNum(r.initialQty),
+          minStock: toNum(r.minStock),
+          maxStock: toNum(r.maxStock),
         })),
       }),
     onSuccess: (data) => {

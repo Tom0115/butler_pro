@@ -262,11 +262,11 @@ export const ProductImportRowSchema = z.object({
   spec: z.string().trim().max(50).optional().default(''),
   unitName: z.string().trim().min(1, '单位不能为空').max(20),
   /** 期初成本（作为移动加权均价初值） */
-  costPrice: z.number().min(0).optional(),
-  salePrice: z.number().min(0),
-  initialQty: z.number().min(0).optional(),
-  minStock: z.number().min(0).optional(),
-  maxStock: z.number().min(0).optional(),
+  costPrice: z.number({ message: '成本价须为数字' }).min(0, '成本价不能为负').optional(),
+  salePrice: z.number({ message: '销售价不能为空且须为数字' }).min(0, '销售价不能为负'),
+  initialQty: z.number({ message: '期初库存须为数字' }).min(0, '期初库存不能为负').optional(),
+  minStock: z.number({ message: '库存下限须为数字' }).min(0, '库存下限不能为负').optional(),
+  maxStock: z.number({ message: '库存上限须为数字' }).min(0, '库存上限不能为负').optional(),
 });
 
 export type ProductImportRowDto = z.infer<typeof ProductImportRowSchema>;

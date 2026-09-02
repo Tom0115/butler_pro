@@ -7,21 +7,8 @@ import { useSearchParams } from 'react-router';
 import type { CustomerDto } from '@butler/api-contracts';
 import { partnerApi } from '../../api/product';
 import { usePermission } from '../../hooks/usePermission';
-
-/** 金额统一两位小数 + 千分位（与商品列表页同款） */
-function money(v: number | null | undefined): string {
-  if (v == null) return '—';
-  return `¥${v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function useDebounced<T>(value: T, delay = 300): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(t);
-  }, [value, delay]);
-  return debounced;
-}
+import { useDebounced } from '../../hooks/use-debounced';
+import { money } from '../../utils/format';
 
 interface FormValues {
   name: string;

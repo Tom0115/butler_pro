@@ -22,6 +22,13 @@ export default function UnitPage() {
       title="单位"
       useList={useUnitList}
       columns={unitColumns}
+      nameMaxLength={20}
+      save={(v) =>
+        v.id
+          ? catalogApi.unitUpdate({ id: v.id, name: v.name })
+          : catalogApi.unitCreate({ name: v.name })
+      }
+      remove={(id) => catalogApi.unitDelete({ id })}
     />
   );
 }

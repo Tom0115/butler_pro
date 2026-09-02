@@ -136,6 +136,7 @@ model Product {
   @@index([brandId])
   @@index([unitId])
   @@index([creatorId])
+  @@index([defaultSupplierId]) // 9.5 索引约定：所有外键列建索引
   @@map("products")
 }
 

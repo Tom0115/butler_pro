@@ -3,8 +3,8 @@ import { App, Button, Form, Input, Modal, Popconfirm, Table, Typography } from '
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { catalogApi } from '../api/product';
 import { usePermission } from '../hooks/usePermission';
+import { useDebounced } from '../hooks/use-debounced';
 
 interface EditShape {
   id: number;
@@ -12,18 +12,36 @@ interface EditShape {
   remark?: string;
 }
 
+/** 保存入参：id = 0 表示新建 */
+export interface CatalogSavePayload {
+  id: number;
+  name: string;
+  remark?: string;
+}
+
 /**
- * 小集合维护页（品牌/单位同构）。泛型行类型 + 统一最小行接口（id/name），
- * 分支差异（备注列/排序列/保存入参）收敛到泛型内，避免联合类型污染推断。
+ * 小集合维护页（品牌/单位同构）。泛型行类型 + 统一最小行接口（id/name）；
+ * 保存/删除行为由调用方注入（save/remove），组件不感知具体接口——
+ * 避免 `title === '品牌'` 式字符串分支决定行为。
  */
 export function CatalogPage<T extends { id: number; name: string }>({
   title,
   useList,
   columns,
+  nameMaxLength,
+  supportsRemark = false,
+  save,
+  remove,
 }: {
   title: string;
   useList: (keyword: string) => { data?: { list: T[] }; isFetching: boolean };
   columns: ColumnsType<T>;
+  /** 名称输入上限（品牌 50 / 单位 20，与契约一致） */
+  nameMaxLength: number;
+  /** 是否带备注编辑（品牌有 / 单位无） */
+  supportsRemark?: boolean;
+  save: (values: CatalogSavePayload) => Promise<unknown>;
+  remove: (id: number) => Promise<unknown>;
 }) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
@@ -31,10 +49,11 @@ export function CatalogPage<T extends { id: number; name: string }>({
   const canManage = has('product.manage');
 
   const [keyword, setKeyword] = useState('');
+  const debouncedKeyword = useDebounced(keyword);
   const [editing, setEditing] = useState<EditShape | null>(null);
   const [form] = Form.useForm();
 
-  const { data, isFetching } = useList(keyword);
+  const { data, isFetching } = useList(debouncedKeyword);
 
   // 表单回显不能靠 initialValues：form store 在页面存活期间不随弹窗销毁清空，
   // 重开弹窗时旧值会覆盖新 initialValues，导致编辑任何行都回显上一次打开的那条。
@@ -46,18 +65,7 @@ export function CatalogPage<T extends { id: number; name: string }>({
   }, [editing, form]);
 
   const saveMut = useMutation({
-    mutationFn: async (values: { id: number; name: string; remark?: string }) => {
-      if (values.id) {
-        if (title === '品牌') {
-          return catalogApi.brandUpdate({ id: values.id, name: values.name, remark: values.remark });
-        }
-        return catalogApi.unitUpdate({ id: values.id, name: values.name });
-      }
-      if (title === '品牌') {
-        return catalogApi.brandCreate({ name: values.name, remark: values.remark });
-      }
-      return catalogApi.unitCreate({ name: values.name });
-    },
+    mutationFn: (values: CatalogSavePayload) => save(values),
     onSuccess: () => {
       message.success('保存成功');
       setEditing(null);
@@ -65,8 +73,7 @@ export function CatalogPage<T extends { id: number; name: string }>({
     },
   });
   const deleteMut = useMutation({
-    mutationFn: (id: number) =>
-      title === '品牌' ? catalogApi.brandDelete({ id }) : catalogApi.unitDelete({ id }),
+    mutationFn: (id: number) => remove(id),
     onSuccess: () => {
       message.success('删除成功');
       queryClient.invalidateQueries({ queryKey: ['catalog'] });
@@ -146,9 +153,9 @@ export function CatalogPage<T extends { id: number; name: string }>({
             label="名称"
             rules={[{ required: true, message: `请输入${title}名称` }]}
           >
-            <Input maxLength={title === '品牌' ? 50 : 20} />
+            <Input maxLength={nameMaxLength} />
           </Form.Item>
-          {title === '品牌' && (
+          {supportsRemark && (
             <Form.Item name="remark" label="备注">
               <Input.TextArea rows={2} maxLength={200} />
             </Form.Item>

@@ -22,6 +22,14 @@ export default function BrandPage() {
       title="品牌"
       useList={useBrandList}
       columns={brandColumns}
+      nameMaxLength={50}
+      supportsRemark
+      save={(v) =>
+        v.id
+          ? catalogApi.brandUpdate({ id: v.id, name: v.name, remark: v.remark })
+          : catalogApi.brandCreate({ name: v.name, remark: v.remark })
+      }
+      remove={(id) => catalogApi.brandDelete({ id })}
     />
   );
 }
