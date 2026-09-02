@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../common/utils/date.js';
+import { buildSearchText } from './search-text.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -78,6 +79,34 @@ export class CatalogService {
         notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
       },
     );
+
+    // 品牌名是商品 search_text 的成分（5.4）：改名后同步重算引用商品，
+    // 保证新名/新拼音立即可搜、旧名不再残留；批量事务保证原子。
+    let rescored = 0;
+    if (before && before.name !== row.name) {
+      const products = await this.prisma.product.findMany({
+        where: { brandId: BigInt(id) },
+        select: { id: true, code: true, name: true, spec: true, aliases: true },
+      });
+      await this.prisma.$transaction(
+        products.map((p) =>
+          this.prisma.product.update({
+            where: { id: p.id },
+            data: {
+              searchText: buildSearchText({
+                name: p.name,
+                code: p.code,
+                spec: p.spec,
+                brandName: row.name,
+                aliases: p.aliases ? p.aliases.split(',').filter(Boolean) : [],
+              }),
+            },
+          }),
+        ),
+      );
+      rescored = products.length;
+    }
+
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -85,7 +114,7 @@ export class CatalogService {
       action: LOG_ACTIONS.BRAND_UPDATE,
       targetId: row.id,
       targetDesc: `品牌 ${row.name}`,
-      detail: { before: before?.name ?? null, after: row.name },
+      detail: { before: before?.name ?? null, after: row.name, rescoredProducts: rescored },
       ip,
     });
     return this.toBrandDto(row);
