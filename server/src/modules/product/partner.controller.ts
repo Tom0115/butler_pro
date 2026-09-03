@@ -22,6 +22,7 @@ import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PartnerService } from './partner.service.js';
 import { ProductService } from './product.service.js';
+import { ProductImportService } from './product-import.service.js';
 
 /** 供应商/客户（基础资料·往来单位）+ 商品 Excel 导入端点 */
 @Controller('product')
@@ -29,6 +30,7 @@ export class PartnerController {
   constructor(
     private readonly partner: PartnerService,
     private readonly product: ProductService,
+    private readonly productImport: ProductImportService,
   ) {}
 
   // ---------------- 供应商 ----------------
@@ -122,6 +124,6 @@ export class PartnerController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<ProductImportResult> {
-    return this.product.import(dto.rows, operator, req.ip ?? '');
+    return this.productImport.import(dto.rows, operator, req.ip ?? '');
   }
 }

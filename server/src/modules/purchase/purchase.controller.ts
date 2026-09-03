@@ -7,9 +7,6 @@ import {
   PurchaseCreateSchema,
   PurchaseIdSchema,
   PurchaseListQuerySchema,
-  PurchaseReturnCancelSchema,
-  PurchaseReturnCreateSchema,
-  PurchaseReturnListQuerySchema,
   PurchaseUpdateSchema,
   type ConfirmReceiptDto,
   type DirectInboundDto,
@@ -17,16 +14,13 @@ import {
   type PurchaseCreateDto,
   type PurchaseIdDto,
   type PurchaseListQuery,
-  type PurchaseReturnCancelDto,
-  type PurchaseReturnCreateDto,
-  type PurchaseReturnListQuery,
   type PurchaseUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PurchaseService } from './purchase.service.js';
-import { PurchaseReturnService } from './purchase-return.service.js';
+import { PurchaseInboundService } from './purchase-inbound.service.js';
 
 /**
  * 采购端点（3.2）：
@@ -37,7 +31,7 @@ import { PurchaseReturnService } from './purchase-return.service.js';
 export class PurchaseController {
   constructor(
     private readonly purchase: PurchaseService,
-    private readonly purchaseReturn: PurchaseReturnService,
+    private readonly inbound: PurchaseInboundService,
   ) {}
 
   @Post('list')
@@ -89,7 +83,7 @@ export class PurchaseController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.purchase.confirmReceipt(dto, operator, req.ip ?? '');
+    return this.inbound.confirmReceipt(dto, operator, req.ip ?? '');
   }
 
   @Post('direct-inbound')
@@ -99,42 +93,7 @@ export class PurchaseController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.purchase.directInbound(dto, operator, req.ip ?? '');
+    return this.inbound.directInbound(dto, operator, req.ip ?? '');
   }
 
-  // ---------------- 采购退货 ----------------
-
-  @Post('return/list')
-  @RequirePermissions('purchase.view')
-  purchaseReturnList(
-    @Body(new ZodValidationPipe(PurchaseReturnListQuerySchema)) query: PurchaseReturnListQuery,
-  ) {
-    return this.purchaseReturn.list(query);
-  }
-
-  @Post('return/detail')
-  @RequirePermissions('purchase.view')
-  purchaseReturnDetail(@Body(new ZodValidationPipe(PurchaseIdSchema)) dto: PurchaseIdDto) {
-    return this.purchaseReturn.detail(dto.id);
-  }
-
-  @Post('return/create')
-  @RequirePermissions('purchase.manage')
-  purchaseReturnCreate(
-    @Body(new ZodValidationPipe(PurchaseReturnCreateSchema)) dto: PurchaseReturnCreateDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ) {
-    return this.purchaseReturn.create(dto, operator, req.ip ?? '');
-  }
-
-  @Post('return/cancel')
-  @RequirePermissions('sale.void')
-  purchaseReturnCancel(
-    @Body(new ZodValidationPipe(PurchaseReturnCancelSchema)) dto: PurchaseReturnCancelDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ) {
-    return this.purchaseReturn.cancel(dto, operator, req.ip ?? '');
-  }
 }

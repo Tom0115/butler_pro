@@ -1,10 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
-  SALES_ORDER_STATUS,
 } from '@butler/api-contracts';
 import type {
   PaymentCreateDto,
@@ -17,7 +15,12 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
+
+function round2(v: number): number {
+  return Math.round(v * 100) / 100;
+}
 import { OperationLogService } from '../system/operation-log.service.js';
+import { FundLedgerService } from './fund-ledger.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
@@ -28,29 +31,16 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * - 余额零存储（E1）：应收 = 期初 + Σ销售(含换出) − Σ退回 − Σ收款；应付同构
  */
 
-type Tx = Prisma.TransactionClient;
-
 const Q = (n: number) => n.toFixed(2);
 
 /** 单据现结流水 remark 前缀（销售服务写入，按 orderNo 直冲本单） */
 export const SETTLE_MARK = '销售单现结:';
 
-/** FIFO 计算纯数据形态 */
-interface FifoPayment {
-  id: bigint;
-  amount: number;
-  orderNoRef: string | null; // 现结流水绑定的单号（remark 解析）
-  bizDate: Date;
-}
-
-function deriveStatus(paid: number, total: number): 'unpaid' | 'partial' | 'paid' {
-  return paid >= total - 1e-9 ? 'paid' : paid > 1e-9 ? 'partial' : 'unpaid';
-}
-
 @Injectable()
 export class FundService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly ledger: FundLedgerService,
     private readonly opLog: OperationLogService,
   ) {}
 
@@ -130,10 +120,10 @@ export class FundService {
           );
           // 重算该往来方全部单据付款状态（E5，同事务）
           if (dto.type === 'receipt' && dto.customerId != null) {
-            await this.recalcCustomerOrders(tx, dto.customerId);
+            await this.ledger.recalcCustomerOrders(tx, dto.customerId);
           }
           if (dto.type === 'payment' && dto.supplierId != null) {
-            await this.recalcSupplierOrders(tx, dto.supplierId);
+            await this.ledger.recalcSupplierOrders(tx, dto.supplierId);
           }
           return { paymentNo, rowId: row.id };
         });
@@ -180,10 +170,10 @@ export class FundService {
         },
       });
       // 新旧往来方都要重算（可能换了对象）
-      if (old.customer_id != null) await this.recalcCustomerOrders(tx, Number(old.customer_id));
-      if (old.supplier_id != null) await this.recalcSupplierOrders(tx, Number(old.supplier_id));
-      if (customerId != null) await this.recalcCustomerOrders(tx, Number(customerId));
-      if (supplierId != null) await this.recalcSupplierOrders(tx, Number(supplierId));
+      if (old.customer_id != null) await this.ledger.recalcCustomerOrders(tx, Number(old.customer_id));
+      if (old.supplier_id != null) await this.ledger.recalcSupplierOrders(tx, Number(old.supplier_id));
+      if (customerId != null) await this.ledger.recalcCustomerOrders(tx, Number(customerId));
+      if (supplierId != null) await this.ledger.recalcSupplierOrders(tx, Number(supplierId));
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -207,8 +197,8 @@ export class FundService {
       if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '收付款记录不存在或已被删除');
       await tx.paymentRecord.delete({ where: { id: BigInt(dto.id) } });
       const old = rows[0];
-      if (old.customer_id != null) await this.recalcCustomerOrders(tx, Number(old.customer_id));
-      if (old.supplier_id != null) await this.recalcSupplierOrders(tx, Number(old.supplier_id));
+      if (old.customer_id != null) await this.ledger.recalcCustomerOrders(tx, Number(old.customer_id));
+      if (old.supplier_id != null) await this.ledger.recalcSupplierOrders(tx, Number(old.supplier_id));
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -389,107 +379,4 @@ export class FundService {
     return { openingBalance: opening, flows, closingBalance: round2(balance) };
   }
 
-  // ---------------- FIFO 重算（E5，调用方在事务内） ----------------
-
-  /**
-   * 重算某客户全部已出库销售单的收款状态（FIFO）：
-   * 现结流水（remark `销售单现结:<orderNo>`）直冲本单；其余流水按 biz_date+id 升序冲抵。
-   */
-  async recalcCustomerOrders(tx: Tx, customerId: number): Promise<void> {
-    const orders = await tx.salesOrder.findMany({
-      where: { customerId: BigInt(customerId), status: SALES_ORDER_STATUS.COMPLETED },
-      select: { id: true, orderNo: true, totalAmount: true, saleDate: true },
-      orderBy: [{ saleDate: 'asc' }, { id: 'asc' }],
-    });
-    if (orders.length === 0) return;
-
-    const payments = await tx.paymentRecord.findMany({
-      where: { customerId: BigInt(customerId), type: 'receipt' },
-      select: { id: true, amount: true, bizDate: true, remark: true },
-      orderBy: [{ bizDate: 'asc' }, { id: 'asc' }],
-    });
-    const fifo: FifoPayment[] = payments.map((p) => ({
-      id: p.id,
-      amount: Number(p.amount),
-      orderNoRef: p.remark?.startsWith(SETTLE_MARK) ? p.remark.slice(SETTLE_MARK.length) : null,
-      bizDate: p.bizDate,
-    }));
-
-    // 现结直冲
-    const directByOrder = new Map<string, number>();
-    const general: FifoPayment[] = [];
-    for (const p of fifo) {
-      if (p.orderNoRef) {
-        directByOrder.set(p.orderNoRef, (directByOrder.get(p.orderNoRef) ?? 0) + p.amount);
-      } else {
-        general.push(p);
-      }
-    }
-
-    // FIFO 分摊
-    let poolIdx = 0;
-    let poolRemain = general.length > 0 ? general[0].amount : 0;
-    for (const o of orders) {
-      const total = Number(o.totalAmount);
-      let paid = directByOrder.get(o.orderNo) ?? 0;
-      while (paid < total - 1e-9 && poolIdx < general.length) {
-        const use = Math.min(poolRemain, total - paid);
-        paid += use;
-        poolRemain -= use;
-        if (poolRemain <= 1e-9) {
-          poolIdx += 1;
-          if (poolIdx < general.length) poolRemain = general[poolIdx].amount;
-        }
-      }
-      // 超付（预付）不回吐：FIFO 冲抵以单据金额为上限，多付留在余额（E1 负余额）
-      const status = deriveStatus(paid, total);
-      await tx.salesOrder.update({
-        where: { id: o.id },
-        data: { paidAmount: Q(Math.min(paid, total)), paymentStatus: status },
-      });
-    }
-  }
-
-  /** 重算某供应商全部采购单的付款状态（采购单应付 = Σ normal 批次金额，C4） */
-  async recalcSupplierOrders(tx: Tx, supplierId: number): Promise<void> {
-    const orders = await tx.purchaseOrder.findMany({
-      where: { supplierId: BigInt(supplierId), status: { in: ['partial', 'completed'] } },
-      select: { id: true, orderNo: true, orderDate: true },
-      orderBy: [{ orderDate: 'asc' }, { id: 'asc' }],
-    });
-    if (orders.length === 0) return;
-    const payments = await tx.paymentRecord.findMany({
-      where: { supplierId: BigInt(supplierId), type: 'payment' },
-      select: { id: true, amount: true, bizDate: true },
-      orderBy: [{ bizDate: 'asc' }, { id: 'asc' }],
-    });
-    let poolIdx = 0;
-    let poolRemain = payments.length > 0 ? Number(payments[0].amount) : 0;
-    for (const o of orders) {
-      const agg = await tx.purchaseReceipt.aggregate({
-        where: { purchaseOrderId: o.id, status: 'normal' },
-        _sum: { totalAmount: true },
-      });
-      const payable = Number(agg._sum.totalAmount ?? 0);
-      let paid = 0;
-      while (paid < payable - 1e-9 && poolIdx < payments.length) {
-        const use = Math.min(poolRemain, payable - paid);
-        paid += use;
-        poolRemain -= use;
-        if (poolRemain <= 1e-9) {
-          poolIdx += 1;
-          if (poolIdx < payments.length) poolRemain = Number(payments[poolIdx].amount);
-        }
-      }
-      const status = deriveStatus(paid, payable);
-      await tx.purchaseOrder.update({
-        where: { id: o.id },
-        data: { paidAmount: Q(Math.min(paid, payable)), paymentStatus: status },
-      });
-    }
-  }
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }

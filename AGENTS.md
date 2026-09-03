@@ -157,6 +157,20 @@ butler-pro/
 - **表单**：AntD Form 自带校验，规则与后端 zod schema 保持一致（人肉对照，后端为准）；金额输入用数字输入框并统一两位小数展示
 - **组件复用**：列表页（搜索区 + 表格 + 分页）抽成通用组件；所有打印/导出视图独立组件，不复用页面布局
 
+### 9.45 模块内代码组织（2026-09-03 定稿）
+
+- **controller 永远薄**：只做路由/权限/管道解析与调用 service，零业务逻辑（现状已达标）
+- **一个用例 service = 一个用例聚合**，软上限约 300 行；超限按子域拆独立 service
+  （实例：purchase-inbound=入库管道、product-import=Excel 导入、sale-return=退换货）
+- **纯函数下沉**：不碰 DB 的计算/规范化/规则一律独立 `<domain>-<name>.ts`
+  （实例：money、fund-fifo、sale-payment.rules、product-duplicate、purchase-calc、search-text），必须可独立单测
+- **领域写操作收口对称**：库存唯一入口 changeStock（B1）；资金流水唯一入口
+  FundLedgerService（recordSettlement/deleteSettlements + FIFO 重算一体）——销售/采购等
+  业务模块禁止散写 payment_records（与 B1 同构，2026-09-03 补齐）
+- **依赖方向（模块内）**：controller → 用例 service → 领域服务/纯函数 → prisma；
+  用例 service 之间禁止互引，共享逻辑下沉为纯函数或领域服务
+- **跨模块引用常量**：放对方模块独立常量文件或契约包，禁止从对方 service 文件 import
+
 ### 9.5 后端约定
 
 - 所有入参经 zod schema 校验（全局 ZodValidationPipe）：schema 同时是 DTO 的 TS 类型来源（z.infer）；校验失败返回 `code: 'VALIDATION_FAILED'` + `details: [{ field, message }]`（字段级，供前端表单定位）；**不用 class-validator**（维护长期停滞、嵌套校验依赖装饰器易静默失效）；前端 AntD rules 与后端 schema 规则保持一致（双重校验）

@@ -1,0 +1,62 @@
+import { Injectable } from '@nestjs/common';
+import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
+import { Prisma } from '../../generated/prisma-client/client.js';
+import { InventoryService } from '../inventory/inventory.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+/**
+ * 销售出库管道（REQUIREMENTS D1/B1/A4）：
+ * 逐商品（id 序）锁商品行读均价 → 扣库存（sale_out，不足拦截 D2）→ 回写该行成本快照（A4）。
+ * 调用方处于自己的事务内；快照回写依赖"单据行已存在"（行 id 由调用方保证先建行）。
+ * 即时出库与待出库执行出库共用本管道。
+ */
+
+type Tx = Prisma.TransactionClient;
+
+/** 出库行（金额已按 9.10 口径折算） */
+export interface SaleOutboundLine {
+  productId: number;
+  qty: number;
+  unitPrice: number;
+  discountRate: number;
+  amount: number;
+  remark: string | null;
+}
+
+@Injectable()
+export class SaleOutboundService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly inventory: InventoryService,
+  ) {}
+
+  async outbound(tx: Tx, orderId: number, lines: SaleOutboundLine[], operatorId: number): Promise<void> {
+    const rows = await tx.salesOrderItem.findMany({
+      where: { salesOrderId: BigInt(orderId) },
+      select: { id: true, productId: true },
+    });
+    const rowIdByProduct = new Map<number, bigint>();
+    for (const r of rows) rowIdByProduct.set(Number(r.productId), r.id);
+
+    for (const l of lines) {
+      const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
+        SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${BigInt(l.productId)} FOR UPDATE
+      `;
+      const avgCost = pRows[0]?.avg_cost == null ? null : Number(pRows[0].avg_cost);
+      await this.inventory.changeStock(tx, {
+        productId: l.productId,
+        changeQty: -l.qty,
+        bizType: INVENTORY_BIZ_TYPES.SALE_OUT,
+        bizId: orderId,
+        operatorId,
+      });
+      const rowId = rowIdByProduct.get(l.productId);
+      if (rowId != null) {
+        await tx.salesOrderItem.update({
+          where: { id: rowId },
+          data: { costPrice: avgCost == null ? null : avgCost.toFixed(4) },
+        });
+      }
+    }
+  }
+}

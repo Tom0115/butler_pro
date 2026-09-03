@@ -5,7 +5,6 @@ import {
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
-  PAYMENT_METHODS,
 } from '@butler/api-contracts';
 import type {
   SalesCancelDto,
@@ -21,7 +20,10 @@ import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount } from '../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import { FundService, SETTLE_MARK } from '../fund/fund.service.js';
+import { FundService } from '../fund/fund.service.js';
+import { FundLedgerService } from '../fund/fund-ledger.service.js';
+import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
+import { settlePayment } from './sale-payment.rules.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
@@ -40,15 +42,6 @@ type Tx = Prisma.TransactionClient;
 const Q = (n: number) => n.toFixed(2);
 const D = (s: string) => new Date(s);
 
-/** 出库/冲正用行（金额已按 9.10 口径折算） */
-interface OutboundLine {
-  productId: number;
-  qty: number;
-  unitPrice: number;
-  discountRate: number;
-  amount: number;
-  remark: string | null;
-}
 
 @Injectable()
 export class SaleService {
@@ -57,6 +50,8 @@ export class SaleService {
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
     private readonly fund: FundService,
+    private readonly ledger: FundLedgerService,
+    private readonly outboundSvc: SaleOutboundService,
   ) {}
 
   // ---------------- 查询 ----------------
@@ -141,7 +136,12 @@ export class SaleService {
   async create(dto: SalesCreateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildLines(dto.items);
     const totalAmount = this.computeTotal(lines);
-    const { paidAmount, paymentStatus } = this.settlePayment(dto.paymentMethod, dto.paidAmount, totalAmount, dto.customerId);
+    const { paidAmount, paymentStatus } = settlePayment({
+      method: dto.paymentMethod,
+      paidInput: dto.paidAmount,
+      total: Number(totalAmount),
+      hasCustomer: dto.customerId != null,
+    });
 
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -174,18 +174,17 @@ export class SaleService {
             },
           });
           if (dto.targetStatus === 'completed') {
-            await this.outbound(tx, Number(created.id), lines, Number(operator.sub));
-            // 现结收款写入流水（3.5），FIFO 重算该客户全部单据状态（E5）
+            await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
+            // 现结收款经资金记账唯一入口写入流水并 FIFO 重算（3.5/E5）
             if (dto.customerId != null && paidAmount > 0) {
-              await this.createSettlePayment(tx, {
+              await this.ledger.recordSettlement(tx, {
                 orderNo,
                 customerId: dto.customerId,
                 amount: paidAmount,
                 method: dto.paymentMethod,
-                saleDate: dto.saleDate,
+                bizDate: dto.saleDate,
                 operatorId: Number(operator.sub),
               });
-              await this.fund.recalcCustomerOrders(tx, dto.customerId);
             }
           }
           return created;
@@ -221,7 +220,7 @@ export class SaleService {
         where: { salesOrderId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
       });
-      const lines: OutboundLine[] = items.map((i) => ({
+      const lines: SaleOutboundLine[] = items.map((i) => ({
         productId: Number(i.productId),
         qty: Number(i.qty),
         unitPrice: Number(i.unitPrice),
@@ -229,24 +228,22 @@ export class SaleService {
         amount: Number(i.amount),
         remark: i.remark,
       }));
-      await this.outbound(tx, dto.id, lines, Number(operator.sub));
+      await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
       await tx.salesOrder.update({
         where: { id: BigInt(dto.id) },
         data: { status: 'completed', completedAt: new Date() },
       });
-      // 执行出库产生应收与现结收款（3.5）
-      if (order.customerId != null && Number(order.paidAmount) > 0) {
-        await this.createSettlePayment(tx, {
+      // 执行出库产生应收与现结收款（3.5/E5）
+      if (order.customerId != null) {
+        await this.ledger.recordSettlement(tx, {
           orderNo: order.orderNo,
           customerId: Number(order.customerId),
           amount: Number(order.paidAmount),
           method: order.paymentMethod,
-          saleDate: formatDate(order.saleDate),
+          bizDate: formatDate(order.saleDate),
           operatorId: Number(operator.sub),
         });
-      }
-      if (order.customerId != null) {
-        await this.fund.recalcCustomerOrders(tx, Number(order.customerId));
+        await this.ledger.recalcCustomerOrders(tx, Number(order.customerId));
       }
     });
     await this.opLog.log({
@@ -266,12 +263,12 @@ export class SaleService {
   async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildLines(dto.items);
     const totalAmount = this.computeTotal(lines);
-    const { paidAmount, paymentStatus } = this.settlePayment(
-      dto.paymentMethod,
-      dto.paidAmount,
-      totalAmount,
-      dto.customerId,
-    );
+    const { paidAmount, paymentStatus } = settlePayment({
+      method: dto.paymentMethod,
+      paidInput: dto.paidAmount,
+      total: Number(totalAmount),
+      hasCustomer: dto.customerId != null,
+    });
 
     let reversedCount = 0;
     await this.prisma.$transaction(async (tx) => {
@@ -291,7 +288,7 @@ export class SaleService {
       const wasCompleted = locked.status === 'completed';
       if (wasCompleted) {
         // 旧现结流水随冲正删除，按新实收重建
-        await this.deleteSettlePayments(tx, locked.orderNo);
+        await this.ledger.deleteSettlements(tx, locked.orderNo);
         const items = await tx.salesOrderItem.findMany({
           where: { salesOrderId: BigInt(dto.id) },
           orderBy: { productId: 'asc' },
@@ -335,20 +332,20 @@ export class SaleService {
 
       // 已出库单冲正重出：按新明细立即重新出库（写新成本快照，A4）
       if (wasCompleted) {
-        await this.outbound(tx, dto.id, lines, Number(operator.sub));
+        await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
         if (dto.customerId != null && paidAmount > 0) {
-          await this.createSettlePayment(tx, {
+          await this.ledger.recordSettlement(tx, {
             orderNo: locked.orderNo,
             customerId: dto.customerId,
             amount: paidAmount,
             method: dto.paymentMethod,
-            saleDate: dto.saleDate,
+            bizDate: dto.saleDate,
             operatorId: Number(operator.sub),
           });
         }
       }
       if (dto.customerId != null) {
-        await this.fund.recalcCustomerOrders(tx, dto.customerId);
+        await this.ledger.recalcCustomerOrders(tx, dto.customerId);
       }
     });
     await this.opLog.log({
@@ -398,9 +395,9 @@ export class SaleService {
         },
       });
       // 作废冲掉该单现结收款并重算客户其余单据（应收回滚）
-      await this.deleteSettlePayments(tx, locked.orderNo);
+      await this.ledger.deleteSettlements(tx, locked.orderNo);
       if (locked.customerId != null) {
-        await this.fund.recalcCustomerOrders(tx, Number(locked.customerId));
+        await this.ledger.recalcCustomerOrders(tx, Number(locked.customerId));
       }
     });
     await this.opLog.log({
@@ -418,35 +415,6 @@ export class SaleService {
 
   // ---------------- 私有 ----------------
 
-  /**
-   * 开单现结收款写入收付款流水（3.5"开单顺手登记付款"）：remark 规范
-   * `销售单现结:<orderNo>`，FIFO 推导时直冲本单。仅已出库单且有客户时产生。
-   */
-  private async createSettlePayment(
-    tx: Tx,
-    args: { orderNo: string; customerId: number; amount: number; method: string; saleDate: string; operatorId: number },
-  ): Promise<void> {
-    if (args.amount <= 0) return;
-    await tx.paymentRecord.create({
-      data: {
-        paymentNo: await nextOrderNo(tx, 'payment_records', 'SK'),
-        type: 'receipt',
-        customerId: BigInt(args.customerId),
-        amount: Q(args.amount),
-        paymentMethod: args.method as 'cash' | 'wechat' | 'alipay' | 'bank',
-        bizDate: new Date(args.saleDate),
-        remark: `${SETTLE_MARK}${args.orderNo}`,
-        creatorId: BigInt(args.operatorId),
-      },
-    });
-  }
-
-  /** 删除指定单号的现结流水（编辑冲正重出/作废时同步） */
-  private async deleteSettlePayments(tx: Tx, orderNo: string): Promise<void> {
-    await tx.paymentRecord.deleteMany({
-      where: { remark: { startsWith: `${SETTLE_MARK}${orderNo}` } },
-    });
-  }
 
 
   private canSeeCost(operator: JwtUserPayload): boolean {
@@ -479,7 +447,7 @@ export class SaleService {
   /** 折算行金额（9.10：行金额唯一取整点）；折后价低于最低售价拦截（D4） */
   private async buildLines(
     items: Array<{ productId: number; qty: number; unitPrice: number; discountRate: number; remark: string | null }>,
-  ): Promise<OutboundLine[]> {
+  ): Promise<SaleOutboundLine[]> {
     if (new Set(items.map((i) => i.productId)).size !== items.length) {
       throw new BizException(ERR.VALIDATION.FAILED, '明细中存在重复商品，请合并同商品行');
     }
@@ -511,7 +479,7 @@ export class SaleService {
     });
   }
 
-  private computeTotal(lines: OutboundLine[]): string {
+  private computeTotal(lines: SaleOutboundLine[]): string {
     return add(...lines.map((l) => l.amount)).toFixed(2);
   }
 
@@ -520,58 +488,6 @@ export class SaleService {
    * 实收 0 且非赊账 → 视为现结收清；实收不足合计 → 部分收款（需选客户，差额挂应收）；
    * 实收超合计按收清处理（让利走改价，不收超出金额）。
    */
-  private settlePayment(
-    method: SalesCreateDto['paymentMethod'],
-    paidInput: number,
-    totalAmount: string,
-    customerId: number | null,
-  ): { paidAmount: number; paymentStatus: 'unpaid' | 'partial' | 'paid' } {
-    const total = Number(totalAmount);
-    let paid = method === PAYMENT_METHODS.CREDIT ? 0 : paidInput;
-    if (paidInput === 0 && method !== PAYMENT_METHODS.CREDIT) {
-      paid = total;
-    }
-    if (paid > total) paid = total;
-    if ((method === PAYMENT_METHODS.CREDIT || paid < total) && customerId == null) {
-      throw new BizException(ERR.VALIDATION.FAILED, '赊账或部分收款必须先选择客户');
-    }
-    const paymentStatus = paid >= total ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
-    return { paidAmount: paid, paymentStatus };
-  }
-
-  /**
-   * 出库管道（B1）：调用方处于事务内。逐商品（id 序）锁商品行读均价 → 扣库存（不足拦截）
-   * → 回写该行成本快照（A4）。快照写入依赖行 id，故仅用于"单据行已存在"的场景。
-   */
-  private async outbound(tx: Tx, orderId: number, lines: OutboundLine[], operatorId: number): Promise<void> {
-    const rows = await tx.salesOrderItem.findMany({
-      where: { salesOrderId: BigInt(orderId) },
-      select: { id: true, productId: true },
-    });
-    const rowIdByProduct = new Map<number, bigint>();
-    for (const r of rows) rowIdByProduct.set(Number(r.productId), r.id);
-
-    for (const l of lines) {
-      const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
-        SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${BigInt(l.productId)} FOR UPDATE
-      `;
-      const avgCost = pRows[0]?.avg_cost == null ? null : Number(pRows[0].avg_cost);
-      await this.inventory.changeStock(tx, {
-        productId: l.productId,
-        changeQty: -l.qty,
-        bizType: INVENTORY_BIZ_TYPES.SALE_OUT,
-        bizId: orderId,
-        operatorId,
-      });
-      const rowId = rowIdByProduct.get(l.productId);
-      if (rowId != null) {
-        await tx.salesOrderItem.update({
-          where: { id: rowId },
-          data: { costPrice: avgCost == null ? null : avgCost.toFixed(4) },
-        });
-      }
-    }
-  }
 
   private toDto(
     row: Prisma.SalesOrderGetPayload<{
