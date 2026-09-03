@@ -102,6 +102,7 @@ export class SaleService {
         canEdit: r.status !== 'cancelled',
         canExecute: r.status === 'pending',
         canCancel: r.status !== 'cancelled',
+        returnedQty: 0, // 列表行不含已退聚合（仅详情返回）；契约字段需占位
         items: [],
       })),
       total,
