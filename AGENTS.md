@@ -267,6 +267,13 @@ butler-pro/
 - 根因：本机环境的 node 删除保护 shim（经 NODE_OPTIONS 注入）对一次删除超过阈值的目录要求确认，非交互环境下直接失败；dev 工具清自己的构建产物是正常行为，被误拦
 - 处置：后台/脚本启动 dev server 时清空 NODE_OPTIONS（`NODE_OPTIONS= pnpm dev`）绕过 shim；**仅限启动 dev server 这类目标明确为构建产物的场景，任何面向用户数据的删除不得绕过**
 
+**⑩ 共用响应 DTO 增删字段导致其他端点前端校验拒绝（已发生 1 次，2026-09-03）**
+
+- 症状：销售单列表页空白无数据，接口直调（curl/PowerShell）返回正常
+- 根因：给 `SalesOrderDtoSchema`（列表/详情共用）加了 `returnedQty` 字段后只补了详情端点，列表端点返回缺字段——dev 模式前端 zod 运行时校验对字段缺失直接拒绝整个响应
+- 处置：其他端点返回补占位值；**教训：改动共用响应 Schema 的字段后，必须 grep 该 Schema 的全部引用端点逐一核对返回体**（`grep -rn "SalesOrderDtoSchema" packages/api-contracts/src`），不能只改一个
+- 预防：共用 DTO 的可选聚合字段一律声明为 `.optional()` 或 `.default(占位)`，让缺失天然合法
+
 
 ---
 
