@@ -43,13 +43,15 @@ export const StocktakeDtoSchema = z.object({
   diffAmount: z.number().nullable(),
   remark: z.string().nullable(),
   operatorName: z.string(),
-  confirmedByName: z.string().nullable(),
-  confirmedAt: z.string().nullable(),
+  confirmedByName: z.string().nullable().optional(), // 仅详情返回
+  confirmedAt: z.string().nullable().optional(),
   createdAt: z.string(),
   canSave: z.boolean(),
   canConfirm: z.boolean(),
   canCancel: z.boolean(),
-  items: z.array(StocktakeItemDtoSchema),
+  /** 列表专用：盘点商品行数（详情走 items 数组） */
+  itemCount: z.number().int().optional(),
+  items: z.array(StocktakeItemDtoSchema).optional(), // 仅详情返回（已知坑⑩：共用 DTO 的重字段 optional 化）
 });
 
 export type StocktakeDto = z.infer<typeof StocktakeDtoSchema>;

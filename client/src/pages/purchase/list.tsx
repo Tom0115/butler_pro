@@ -21,6 +21,7 @@ import { MinusCircleOutlined, PlusOutlined, ReloadOutlined, ThunderboltOutlined 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
+  type PurchaseOrderItemDto,
   PURCHASE_ORDER_STATUS_NAMES,
   type PurchaseOrderDto,
   type PurchaseOrderStatus,
@@ -451,11 +452,11 @@ export default function PurchaseListPage() {
             <Typography.Title level={5} style={{ marginTop: 16 }}>
               明细
             </Typography.Title>
-            <Table<PurchaseOrderDto['items'][number]>
+            <Table<PurchaseOrderItemDto>
               rowKey="id"
               size="small"
               pagination={false}
-              dataSource={detailQuery.data.items}
+              dataSource={detailQuery.data.items ?? []}
               columns={[
                 { title: '商品', dataIndex: 'productName', ellipsis: true },
                 { title: '编码', dataIndex: 'productCode', width: 70 },
@@ -469,12 +470,12 @@ export default function PurchaseListPage() {
                 { title: '金额', dataIndex: 'amount', width: 100, render: money },
               ]}
             />
-            {detailQuery.data.receipts.length > 0 && (
+            {(detailQuery.data.receipts ?? []).length > 0 && (
               <>
                 <Typography.Title level={5} style={{ marginTop: 16 }}>
                   入库批次
                 </Typography.Title>
-                {detailQuery.data.receipts.map((rc) => (
+                {(detailQuery.data.receipts ?? []).map((rc) => (
                   <div key={rc.id} style={{ marginBottom: 12 }}>
                     <Typography.Text strong>
                       {rc.receiptNo}

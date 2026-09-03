@@ -309,7 +309,7 @@ export default function SalesListPage() {
             <Typography.Title level={5} style={{ marginTop: 16 }}>
               明细
             </Typography.Title>
-            <Table<SalesOrderDto['items'][number]>
+            <Table<NonNullable<SalesOrderDto['items']>[number]>
               rowKey="id"
               size="small"
               pagination={false}

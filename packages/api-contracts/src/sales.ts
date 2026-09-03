@@ -88,9 +88,9 @@ export const SalesOrderDtoSchema = z.object({
   canEdit: z.boolean(),
   canExecute: z.boolean(),
   canCancel: z.boolean(),
-  /** 已退数量（退换货单聚合，direction=in，D7："已退 X 件"） */
-  returnedQty: z.number(),
-  items: z.array(SalesOrderItemDtoSchema),
+  /** 已退数量（退换货单聚合，direction=in，D7："已退 X 件"；仅详情返回） */
+  returnedQty: z.number().optional(),
+  items: z.array(SalesOrderItemDtoSchema).optional(), // 仅详情返回（已知坑⑩）
 });
 
 export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;

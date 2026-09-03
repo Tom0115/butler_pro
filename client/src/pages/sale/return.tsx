@@ -92,7 +92,7 @@ export default function SaleReturnPage() {
         form.setFieldsValue({
           salesOrderId: poId,
           customerId: d.customerId,
-          items: d.items.map((it) => ({ direction: 'in' as const, productId: it.productId, qty: it.qty, unitPrice: it.unitPrice })),
+          items: (d.items ?? []).map((it) => ({ direction: 'in' as const, productId: it.productId, qty: it.qty, unitPrice: it.unitPrice })),
         });
         message.info(`已带入原单 ${d.orderNo} 的明细，请核对退回数量`);
       })

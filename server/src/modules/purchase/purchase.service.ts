@@ -112,7 +112,7 @@ export class PurchaseService {
         canEdit: r.status !== PURCHASE_ORDER_STATUS.CANCELLED,
         canConfirm: r.status === PURCHASE_ORDER_STATUS.IN_TRANSIT || r.status === PURCHASE_ORDER_STATUS.PARTIAL,
         canCancel: r.status === PURCHASE_ORDER_STATUS.IN_TRANSIT,
-        items: [],
+        items: undefined,
       })),
       total,
     };

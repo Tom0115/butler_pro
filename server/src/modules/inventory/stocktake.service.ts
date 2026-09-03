@@ -39,7 +39,7 @@ export class StocktakeService {
   async list(query: { page: number; pageSize: number }) {
     const [rows, total] = await Promise.all([
       this.prisma.stocktaking.findMany({
-        include: { operator: { select: { name: true } }, items: { select: { id: true } } },
+        include: { operator: { select: { name: true } }, _count: { select: { items: true } } },
         orderBy: { id: 'desc' },
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
@@ -55,13 +55,10 @@ export class StocktakeService {
         remark: r.remark,
         operatorName: r.operator.name,
         createdAt: formatDateTime(r.createdAt),
-        itemCount: r.items.length,
-        confirmedByName: null,
-        confirmedAt: null,
+        itemCount: r._count.items,
         canSave: r.status === 'draft',
         canConfirm: r.status === 'draft',
         canCancel: r.status === 'draft',
-        items: [],
       })),
       total,
     };

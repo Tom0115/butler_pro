@@ -96,9 +96,9 @@ export const PurchaseOrderDtoSchema = z.object({
   canEdit: z.boolean(),
   canConfirm: z.boolean(),
   canCancel: z.boolean(),
-  items: z.array(PurchaseOrderItemDtoSchema),
+  items: z.array(PurchaseOrderItemDtoSchema).optional(), // 仅详情返回（已知坑⑩）
   /** 入库批次历史（仅 detail 返回） */
-  receipts: z.array(PurchaseReceiptDtoSchema).default([]),
+  receipts: z.array(PurchaseReceiptDtoSchema).optional(),
 });
 
 export type PurchaseOrderDto = z.infer<typeof PurchaseOrderDtoSchema>;

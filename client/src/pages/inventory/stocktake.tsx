@@ -311,7 +311,7 @@ function StocktakeItemsTable({
   editRows: Record<number, number>;
   setEditRows: (v: Record<number, number>) => void;
 }) {
-  const columns: ColumnsType<StocktakeDto['items'][number]> = [
+  const columns: ColumnsType<NonNullable<StocktakeDto['items']>[number]> = [
     { title: '商品', dataIndex: 'productName', ellipsis: true },
     { title: '编码', dataIndex: 'productCode', width: 70 },
     { title: '单位', dataIndex: 'unitName', width: 55, render: (v) => v ?? '—' },
@@ -348,7 +348,7 @@ function StocktakeItemsTable({
       },
     },
   ];
-  return <Table rowKey="id" size="small" columns={columns} dataSource={detail.items} pagination={false} />;
+  return <Table rowKey="id" size="small" columns={columns} dataSource={detail.items ?? []} pagination={false} />;
 }
 
 function round2(v: number): number {

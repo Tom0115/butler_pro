@@ -44,7 +44,7 @@ export default function PurchaseConfirmPage() {
     const d = detailQuery.data;
     if (!d) return;
     setRows(
-      d.items.map((it) => ({
+      (d.items ?? []).map((it) => ({
         itemId: it.id,
         productId: it.productId,
         productName: it.productName,

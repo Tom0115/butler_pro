@@ -103,7 +103,7 @@ export default function PurchaseReturnPage() {
       .purchaseDetail({ id: poId })
       .then((d) => {
         form.setFieldsValue({
-          items: d.items.map((it) => ({ productId: it.productId, unitPrice: it.unitPrice })),
+          items: (d.items ?? []).map((it) => ({ productId: it.productId, unitPrice: it.unitPrice })),
         });
       })
       .catch(() => undefined);

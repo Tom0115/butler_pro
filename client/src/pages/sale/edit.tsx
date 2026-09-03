@@ -54,7 +54,7 @@ export default function SaleEditPage() {
     const d = detailQuery.data;
     if (!d) return;
     setLines(
-      d.items.map((it) => ({
+      (d.items ?? []).map((it) => ({
         key: seq++,
         productId: it.productId,
         name: it.productName,

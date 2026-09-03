@@ -112,7 +112,7 @@ export default function SalePrintPage() {
               </tr>
             </thead>
             <tbody>
-              {d!.items.map((it, idx) => (
+              {(d!.items ?? []).map((it, idx) => (
                 <tr key={it.id}>
                   <td style={{ textAlign: 'center' }}>{idx + 1}</td>
                   <td>{it.productName}</td>

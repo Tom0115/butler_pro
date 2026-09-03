@@ -105,7 +105,7 @@ export default function PurchaseFormPage() {
       expectedArrivalDate: d.expectedArrivalDate ? dayjs(d.expectedArrivalDate) : null,
       logisticsNo: d.logisticsNo,
       remark: d.remark,
-      items: d.items.map((it) => ({
+      items: (d.items ?? []).map((it) => ({
         productId: it.productId,
         orderedQty: it.orderedQty,
         unitPrice: it.unitPrice,
