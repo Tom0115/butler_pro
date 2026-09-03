@@ -6,3 +6,6 @@ generated/
 .env.local
 *.log
 .DS_Store
+
+# VSCode 插件本地统计
+.VSCodeCounter/
