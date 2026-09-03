@@ -26,6 +26,9 @@ const SaleEditPage = lazy(() => import('./pages/sale/edit'));
 const SaleReturnPage = lazy(() => import('./pages/sale/return'));
 const SalePrintPage = lazy(() => import('./pages/sale/print'));
 const SaleReturnPrintPage = lazy(() => import('./pages/sale/print-return'));
+const ReceivablePage = lazy(() => import('./pages/fund/receivable'));
+const PayablePage = lazy(() => import('./pages/fund/payable'));
+const FundRecordsPage = lazy(() => import('./pages/fund/records'));
 
 const Loading = () => (
   <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
@@ -125,9 +128,9 @@ export default function Router() {
 
           {/* 资金（M5） */}
           <Route path="/fund" element={<Navigate to="/fund/receivable" replace />} />
-          <Route path="/fund/receivable" element={<P title="应收账款（M5）" />} />
-          <Route path="/fund/payable" element={<P title="应付账款（M5）" />} />
-          <Route path="/fund/records" element={<P title="收付款记录（M5）" />} />
+          <Route path="/fund/receivable" element={<ReceivablePage />} />
+          <Route path="/fund/payable" element={<PayablePage />} />
+          <Route path="/fund/records" element={<FundRecordsPage />} />
 
           {/* 报表（M6） */}
           <Route path="/report" element={<Navigate to="/report/inventory-summary" replace />} />

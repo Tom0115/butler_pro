@@ -93,6 +93,8 @@ model User {
   saleReturnOrders   SaleReturnOrder[]
   createdAt          DateTime              @default(now()) @map("created_at")
   updatedAt          DateTime              @updatedAt @map("updated_at")
+  paymentRecords     PaymentRecord[]
+  stocktakings       Stocktaking[]
 
   @@index([roleId])
   @@map("users")
@@ -141,6 +143,7 @@ model Product {
   saleReturnItems      SaleReturnItem[]
   createdAt            DateTime              @default(now()) @map("created_at")
   updatedAt            DateTime              @updatedAt @map("updated_at")
+  stocktakingItems     StocktakingItem[]
 
   @@index([categoryId])
   @@index([brandId])
@@ -195,6 +198,7 @@ model Supplier {
   purchaseReturnOrders PurchaseReturnOrder[]
   createdAt            DateTime              @default(now()) @map("created_at")
   updatedAt            DateTime              @updatedAt @map("updated_at")
+  paymentRecords       PaymentRecord[]
 
   @@map("suppliers")
 }
@@ -210,6 +214,7 @@ model Customer {
   updatedAt        DateTime          @updatedAt @map("updated_at")
   salesOrders      SalesOrder[]
   saleReturnOrders SaleReturnOrder[]
+  paymentRecords   PaymentRecord[]
 
   @@map("customers")
 }
@@ -509,4 +514,78 @@ model OperationLog {
   @@index([userId, createdAt])
   @@index([module, createdAt])
   @@map("operation_logs")
+}
+
+// ---------------------------------------------------------------------------
+// 资金/盘点（REQUIREMENTS 5.2 末 / 5.3，M5）：
+// 收付款流水（3.5）：不存核销明细、无关联单据字段——单据付款状态按 FIFO 实时推导（E5）。
+// 单据现结收款由销售服务自动写入，remark 规范 `销售单现结:<orderNo>`；其余为人工登记。
+// 可改可删（录错纠正，删除仅管理员）；任何变更记日志并重算该往来方全部单据付款状态。
+// ---------------------------------------------------------------------------
+
+enum PaymentType {
+  receipt
+  payment
+}
+
+model PaymentRecord {
+  id            BigInt        @id @default(autoincrement())
+  paymentNo     String        @unique @map("payment_no") @db.VarChar(32) // SK20260903-0001 收款 / FK 付款
+  type          PaymentType
+  customerId    BigInt?       @map("customer_id") // type = receipt 时必填
+  customer      Customer?     @relation(fields: [customerId], references: [id])
+  supplierId    BigInt?       @map("supplier_id") // type = payment 时必填
+  supplier      Supplier?     @relation(fields: [supplierId], references: [id])
+  amount        Decimal       @db.Decimal(12, 2) // 恒为正，方向由 type 表达
+  paymentMethod PaymentMethod @map("payment_method")
+  bizDate       DateTime      @map("biz_date") @db.Date
+  remark        String?       @db.VarChar(500)
+  creatorId     BigInt        @map("creator_id")
+  creator       User          @relation(fields: [creatorId], references: [id])
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([bizDate])
+  @@map("payment_records")
+}
+
+// 盘点（3.4）：生成时快照账面数；确认时按最新账面重算并调库存（stocktake 流水，走 B1）
+enum StocktakeStatus {
+  draft
+  confirmed
+  cancelled
+}
+
+model Stocktaking {
+  id          BigInt            @id @default(autoincrement())
+  stocktakeNo String            @unique @map("stocktake_no") @db.VarChar(32) // PD20260903-0001
+  status      StocktakeStatus   @default(draft)
+  diffAmount  Decimal?          @map("diff_amount") @db.Decimal(12, 2) // 盈亏金额合计（确认时写入，按当时均价）
+  confirmedBy BigInt?           @map("confirmed_by")
+  confirmedAt DateTime?         @map("confirmed_at")
+  remark      String?           @db.VarChar(500)
+  operatorId  BigInt            @map("operator_id")
+  operator    User              @relation(fields: [operatorId], references: [id])
+  items       StocktakingItem[]
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  @@map("stocktakings")
+}
+
+model StocktakingItem {
+  id          BigInt      @id @default(autoincrement())
+  stocktakeId BigInt      @map("stocktake_id")
+  stocktaking Stocktaking @relation(fields: [stocktakeId], references: [id])
+  productId   BigInt      @map("product_id")
+  product     Product     @relation(fields: [productId], references: [id])
+  bookQty     Decimal     @map("book_qty") @db.Decimal(12, 2) // 生成时账面快照
+  actualQty   Decimal?    @map("actual_qty") @db.Decimal(12, 2) // 实盘数（未盘为空）
+  diffQty     Decimal?    @map("diff_qty") @db.Decimal(12, 2) // 确认时按最新账面重算
+
+  @@index([stocktakeId])
+  @@index([productId])
+  @@map("stocktaking_items")
 }

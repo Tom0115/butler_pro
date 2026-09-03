@@ -45,3 +45,5 @@ export type InferResponse<E> = E extends { responseSchema?: infer R }
     ? T
     : unknown
   : unknown;
+
+export const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD');

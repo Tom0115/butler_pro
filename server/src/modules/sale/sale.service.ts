@@ -21,6 +21,7 @@ import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount } from '../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
+import { FundService, SETTLE_MARK } from '../fund/fund.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
@@ -55,6 +56,7 @@ export class SaleService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
+    private readonly fund: FundService,
   ) {}
 
   // ---------------- 查询 ----------------
@@ -174,6 +176,18 @@ export class SaleService {
           });
           if (dto.targetStatus === 'completed') {
             await this.outbound(tx, Number(created.id), lines, Number(operator.sub));
+            // 现结收款写入流水（3.5），FIFO 重算该客户全部单据状态（E5）
+            if (dto.customerId != null && paidAmount > 0) {
+              await this.createSettlePayment(tx, {
+                orderNo,
+                customerId: dto.customerId,
+                amount: paidAmount,
+                method: dto.paymentMethod,
+                saleDate: dto.saleDate,
+                operatorId: Number(operator.sub),
+              });
+              await this.fund.recalcCustomerOrders(tx, dto.customerId);
+            }
           }
           return created;
         });
@@ -221,6 +235,20 @@ export class SaleService {
         where: { id: BigInt(dto.id) },
         data: { status: 'completed', completedAt: new Date() },
       });
+      // 执行出库产生应收与现结收款（3.5）
+      if (order.customerId != null && Number(order.paidAmount) > 0) {
+        await this.createSettlePayment(tx, {
+          orderNo: order.orderNo,
+          customerId: Number(order.customerId),
+          amount: Number(order.paidAmount),
+          method: order.paymentMethod,
+          saleDate: formatDate(order.saleDate),
+          operatorId: Number(operator.sub),
+        });
+      }
+      if (order.customerId != null) {
+        await this.fund.recalcCustomerOrders(tx, Number(order.customerId));
+      }
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -261,7 +289,10 @@ export class SaleService {
       }
 
       // 已出库单：冲正重出（成本向前演进，reverse 回加库存后立即按新明细重出并取新成本快照）
-      if (locked.status === 'completed') {
+      const wasCompleted = locked.status === 'completed';
+      if (wasCompleted) {
+        // 旧现结流水随冲正删除，按新实收重建
+        await this.deleteSettlePayments(tx, locked.orderNo);
         const items = await tx.salesOrderItem.findMany({
           where: { salesOrderId: BigInt(dto.id) },
           orderBy: { productId: 'asc' },
@@ -304,8 +335,21 @@ export class SaleService {
       });
 
       // 已出库单冲正重出：按新明细立即重新出库（写新成本快照，A4）
-      if (locked.status === 'completed') {
+      if (wasCompleted) {
         await this.outbound(tx, dto.id, lines, Number(operator.sub));
+        if (dto.customerId != null && paidAmount > 0) {
+          await this.createSettlePayment(tx, {
+            orderNo: locked.orderNo,
+            customerId: dto.customerId,
+            amount: paidAmount,
+            method: dto.paymentMethod,
+            saleDate: dto.saleDate,
+            operatorId: Number(operator.sub),
+          });
+        }
+      }
+      if (dto.customerId != null) {
+        await this.fund.recalcCustomerOrders(tx, dto.customerId);
       }
     });
     await this.opLog.log({
@@ -354,6 +398,11 @@ export class SaleService {
           cancelledAt: new Date(),
         },
       });
+      // 作废冲掉该单现结收款并重算客户其余单据（应收回滚）
+      await this.deleteSettlePayments(tx, locked.orderNo);
+      if (locked.customerId != null) {
+        await this.fund.recalcCustomerOrders(tx, Number(locked.customerId));
+      }
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -370,17 +419,62 @@ export class SaleService {
 
   // ---------------- 私有 ----------------
 
+  /**
+   * 开单现结收款写入收付款流水（3.5"开单顺手登记付款"）：remark 规范
+   * `销售单现结:<orderNo>`，FIFO 推导时直冲本单。仅已出库单且有客户时产生。
+   */
+  private async createSettlePayment(
+    tx: Tx,
+    args: { orderNo: string; customerId: number; amount: number; method: string; saleDate: string; operatorId: number },
+  ): Promise<void> {
+    if (args.amount <= 0) return;
+    await tx.paymentRecord.create({
+      data: {
+        paymentNo: await nextOrderNo(tx, 'payment_records', 'SK'),
+        type: 'receipt',
+        customerId: BigInt(args.customerId),
+        amount: Q(args.amount),
+        paymentMethod: args.method as 'cash' | 'wechat' | 'alipay' | 'bank',
+        bizDate: new Date(args.saleDate),
+        remark: `${SETTLE_MARK}${args.orderNo}`,
+        creatorId: BigInt(args.operatorId),
+      },
+    });
+  }
+
+  /** 删除指定单号的现结流水（编辑冲正重出/作废时同步） */
+  private async deleteSettlePayments(tx: Tx, orderNo: string): Promise<void> {
+    await tx.paymentRecord.deleteMany({
+      where: { remark: { startsWith: `${SETTLE_MARK}${orderNo}` } },
+    });
+  }
+
+
   private canSeeCost(operator: JwtUserPayload): boolean {
     return (operator.permissions ?? []).includes('product.cost');
   }
 
   /** 事务内行锁销售单 */
-  private async lockOrder(tx: Tx, id: number): Promise<{ status: string }> {
-    const rows = await tx.$queryRaw<Array<{ status: string }>>`
-      SELECT status::text AS status FROM sales_orders WHERE id = ${BigInt(id)} FOR UPDATE
+  private async lockOrder(
+    tx: Tx,
+    id: number,
+  ): Promise<{ status: string; orderNo: string; customerId: bigint | null; paidAmount: number; paymentMethod: string; saleDate: Date }> {
+    const rows = await tx.$queryRaw<
+      Array<{ status: string; order_no: string; customer_id: bigint | null; paid_amount: string; payment_method: string; sale_date: Date }>
+    >`
+      SELECT status::text AS status, order_no, customer_id, paid_amount::text AS paid_amount, payment_method::text AS payment_method, sale_date
+      FROM sales_orders WHERE id = ${BigInt(id)} FOR UPDATE
     `;
     if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-    return { status: rows[0].status };
+    const r = rows[0];
+    return {
+      status: r.status,
+      orderNo: r.order_no,
+      customerId: r.customer_id,
+      paidAmount: Number(r.paid_amount),
+      paymentMethod: r.payment_method,
+      saleDate: r.sale_date,
+    };
   }
 
   /** 折算行金额（9.10：行金额唯一取整点）；折后价低于最低售价拦截（D4） */

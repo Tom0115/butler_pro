@@ -3,9 +3,10 @@ import { SaleController } from './sale.controller.js';
 import { SaleService } from './sale.service.js';
 import { SaleReturnService } from './sale-return.service.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { FundModule } from '../fund/fund.module.js';
 
 @Module({
-  imports: [InventoryModule],
+  imports: [InventoryModule, FundModule],
   controllers: [SaleController],
   providers: [SaleService, SaleReturnService],
 })

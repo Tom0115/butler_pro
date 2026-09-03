@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 
 // ---------------------------------------------------------------------------
 // 采购模块契约（REQUIREMENTS 3.2 / 5.1 / 规则 C 组）
@@ -30,8 +30,6 @@ export const PURCHASE_RECEIPT_STATUS = {
 
 export type PurchaseReceiptStatus = (typeof PURCHASE_RECEIPT_STATUS)[keyof typeof PURCHASE_RECEIPT_STATUS];
 
-/** 日期字符串（YYYY-MM-DD） */
-const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD');
 
 /** 金额/数量（两位小数） */
 const amount = (msg: string) => z.number({ message: msg }).min(0, '不能为负').multipleOf(0.01, '最多两位小数');

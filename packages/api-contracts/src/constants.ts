@@ -83,6 +83,9 @@ export const LOG_ACTIONS = {
   SALES_CANCEL: 'sales_cancel',
   SALES_RETURN_CREATE: 'sale_return_create',
   SALES_RETURN_CANCEL: 'sale_return_cancel',
+  PAYMENT_CREATE: 'payment_create',
+  PAYMENT_UPDATE: 'payment_update',
+  PAYMENT_DELETE: 'payment_delete',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -128,4 +131,7 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   sales_cancel: '作废销售单',
   sale_return_create: '新增销售退换货',
   sale_return_cancel: '作废销售退换货',
+  payment_create: '登记收付款',
+  payment_update: '修改收付款',
+  payment_delete: '删除收付款',
 };
