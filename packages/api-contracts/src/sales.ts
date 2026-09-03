@@ -88,6 +88,8 @@ export const SalesOrderDtoSchema = z.object({
   canEdit: z.boolean(),
   canExecute: z.boolean(),
   canCancel: z.boolean(),
+  /** 已退数量（退换货单聚合，direction=in，D7："已退 X 件"） */
+  returnedQty: z.number(),
   items: z.array(SalesOrderItemDtoSchema),
 });
 
@@ -182,6 +184,102 @@ export const salesContracts = {
   /** 作废（管理员）：completed 整单回滚库存与账款（reverse 流水），pending 直接取消 */
   salesCancel: defineEndpoint('POST', '/sale/cancel', {
     body: SalesCancelSchema,
+    response: z.object({ success: z.literal(true) }),
+  }),
+};
+
+// ---------------------------------------------------------------------------
+// 销售退换货（3.3 / 5.2 / D6/D7）：一张单覆盖退货与换货（direction in/out）。
+// 单事务：退回回库存 + 换出扣库存（不足拦截）+ 差价结算 + 应收冲减。原单不改状态。
+// 差价 = 换出金额 - 退回金额：>0 客户补收 / <0 退现款 / =0 无；refund_method 一字两用
+// （差价>0 = 补收方式；<0 = 退款方式；credit = 冲减应收不给现款）。
+// ---------------------------------------------------------------------------
+
+export const SaleReturnItemDtoSchema = z.object({
+  id: z.number(),
+  direction: z.enum(['in', 'out']),
+  productId: z.number(),
+  productName: z.string(),
+  qty: z.number(),
+  unitPrice: z.number(),
+  costPrice: z.number().nullable(),
+  amount: z.number(),
+});
+
+export type SaleReturnItemDto = z.infer<typeof SaleReturnItemDtoSchema>;
+
+export const SaleReturnDtoSchema = z.object({
+  id: z.number(),
+  returnNo: z.string(),
+  type: z.enum(['return', 'exchange']),
+  salesOrderId: z.number().nullable(),
+  salesOrderNo: z.string().nullable(),
+  customerId: z.number().nullable(),
+  customerName: z.string().nullable(),
+  status: z.enum(['completed', 'cancelled']),
+  returnAmount: z.number(),
+  exchangeAmount: z.number(),
+  diffAmount: z.number(),
+  refundMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
+  remark: z.string().nullable(),
+  operatorName: z.string(),
+  createdAt: z.string(),
+  canCancel: z.boolean(),
+  items: z.array(SaleReturnItemDtoSchema),
+});
+
+export type SaleReturnDto = z.infer<typeof SaleReturnDtoSchema>;
+
+export const SaleReturnListQuerySchema = PageQuerySchema.extend({
+  keyword: z.string().optional(), // 退货单号 / 客户名
+});
+export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
+
+export const SaleReturnItemInputSchema = z.object({
+  direction: z.enum(['in', 'out']),
+  productId: z.number().int({ message: '请选择商品' }),
+  qty: amount('数量必须是数字').refine((v) => v > 0, '数量须大于 0'),
+  /** 退回 = 原售价默认可改；换出 = 现售价 */
+  unitPrice: amount('单价必须是数字'),
+});
+export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
+
+export const SaleReturnCreateSchema = z
+  .object({
+    salesOrderId: z.number().int().nullable().default(null), // 可空；无单退换货仅管理员（服务端校验）
+    customerId: z.number().int().nullable().default(null), // 散客退货可为空
+    refundMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
+    remark: z.string().max(500).nullable().default(null),
+    items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退换明细'),
+  })
+  .refine((v) => v.items.some((i) => i.direction === 'in'), {
+    message: '至少一条退回明细',
+    path: ['items'],
+  });
+export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
+
+export const SaleReturnCancelSchema = z.object({
+  id: z.number().int(),
+  cancelReason: z.string().min(1, '请填写作废原因').max(200),
+});
+export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
+
+export const saleReturnContracts = {
+  saleReturnList: defineEndpoint('POST', '/sale/return/list', {
+    body: SaleReturnListQuerySchema,
+    response: PageResultSchema(SaleReturnDtoSchema),
+  }),
+  saleReturnDetail: defineEndpoint('POST', '/sale/return/detail', {
+    body: SalesIdSchema,
+    response: SaleReturnDtoSchema,
+  }),
+  saleReturnCreate: defineEndpoint('POST', '/sale/return/create', {
+    body: SaleReturnCreateSchema,
+    response: z.object({ returnNo: z.string() }),
+  }),
+  /** 作废（管理员）：退回行扣回、换出行回加（reverse 流水） */
+  saleReturnCancel: defineEndpoint('POST', '/sale/return/cancel', {
+    body: SaleReturnCancelSchema,
     response: z.object({ success: z.literal(true) }),
   }),
 };

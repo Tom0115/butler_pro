@@ -23,6 +23,8 @@ const PurchaseReturnPage = lazy(() => import('./pages/purchase/return'));
 const SalePosPage = lazy(() => import('./pages/sale/pos'));
 const SaleListPage = lazy(() => import('./pages/sale/list'));
 const SaleEditPage = lazy(() => import('./pages/sale/edit'));
+const SaleReturnPage = lazy(() => import('./pages/sale/return'));
+const SalePrintPage = lazy(() => import('./pages/sale/print'));
 
 const Loading = () => (
   <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
@@ -47,6 +49,15 @@ export default function Router() {
     <Suspense fallback={<Loading />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        {/* 送货单打印：独立布局（无侧边栏，241×140 纸张） */}
+        <Route
+          path="/sale/print/:id"
+          element={
+            <RequireAuth>
+              <SalePrintPage />
+            </RequireAuth>
+          }
+        />
         <Route
           element={
             <RequireAuth>
@@ -93,7 +104,7 @@ export default function Router() {
           <Route path="/sale/pos" element={<SalePosPage />} />
           <Route path="/sale/list" element={<SaleListPage />} />
           <Route path="/sale/edit/:id" element={<SaleEditPage />} />
-          <Route path="/sale/return" element={<P title="销售退换货（M4·下轮）" />} />
+          <Route path="/sale/return" element={<SaleReturnPage />} />
 
           {/* 库存（M5） */}
           <Route path="/inventory" element={<Navigate to="/inventory/stock" replace />} />

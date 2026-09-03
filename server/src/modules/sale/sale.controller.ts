@@ -1,12 +1,18 @@
 import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  SaleReturnCancelSchema,
+  SaleReturnCreateSchema,
+  SaleReturnListQuerySchema,
   SalesCancelSchema,
   SalesCreateSchema,
   SalesExecuteSchema,
   SalesIdSchema,
   SalesListQuerySchema,
   SalesUpdateSchema,
+  type SaleReturnCancelDto,
+  type SaleReturnCreateDto,
+  type SaleReturnListQuery,
   type SalesCancelDto,
   type SalesCreateDto,
   type SalesExecuteDto,
@@ -18,15 +24,19 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { SaleService } from './sale.service.js';
+import { SaleReturnService } from './sale-return.service.js';
 
 /**
  * 销售端点（3.3）：
- * 查看与开单/执行出库 = sale.pos；作废 = sale.void（铁律 10 仅管理员）。
+ * 查看与开单/执行出库/退换货 = sale.pos；作废（单据与无单退换货）= sale.void（铁律 10）。
  * 成本快照字段按 product.cost 角色过滤输出（服务层）。
  */
 @Controller('sale')
 export class SaleController {
-  constructor(private readonly sale: SaleService) {}
+  constructor(
+    private readonly sale: SaleService,
+    private readonly saleReturn: SaleReturnService,
+  ) {}
 
   @Post('list')
   @RequirePermissions('sale.pos')
@@ -81,5 +91,41 @@ export class SaleController {
     @Req() req: Request,
   ) {
     return this.sale.cancel(dto, operator, req.ip ?? '');
+  }
+
+  // ---------------- 销售退换货 ----------------
+
+  @Post('return/list')
+  @RequirePermissions('sale.pos')
+  saleReturnList(
+    @Body(new ZodValidationPipe(SaleReturnListQuerySchema)) query: SaleReturnListQuery,
+  ) {
+    return this.saleReturn.list(query);
+  }
+
+  @Post('return/detail')
+  @RequirePermissions('sale.pos')
+  saleReturnDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
+    return this.saleReturn.detail(dto.id);
+  }
+
+  @Post('return/create')
+  @RequirePermissions('sale.pos')
+  saleReturnCreate(
+    @Body(new ZodValidationPipe(SaleReturnCreateSchema)) dto: SaleReturnCreateDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.saleReturn.create(dto, operator, req.ip ?? '');
+  }
+
+  @Post('return/cancel')
+  @RequirePermissions('sale.void')
+  saleReturnCancel(
+    @Body(new ZodValidationPipe(SaleReturnCancelSchema)) dto: SaleReturnCancelDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.saleReturn.cancel(dto, operator, req.ip ?? '');
   }
 }

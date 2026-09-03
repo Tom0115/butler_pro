@@ -81,6 +81,8 @@ export const LOG_ACTIONS = {
   SALES_EXECUTE: 'sales_execute',
   SALES_UPDATE: 'sales_update',
   SALES_CANCEL: 'sales_cancel',
+  SALES_RETURN_CREATE: 'sale_return_create',
+  SALES_RETURN_CANCEL: 'sale_return_cancel',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -124,4 +126,6 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   sales_execute: '执行出库',
   sales_update: '编辑销售单',
   sales_cancel: '作废销售单',
+  sale_return_create: '新增销售退换货',
+  sale_return_cancel: '作废销售退换货',
 };

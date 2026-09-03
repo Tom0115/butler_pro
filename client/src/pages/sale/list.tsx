@@ -184,6 +184,24 @@ export default function SalesListPage() {
               编辑
             </Button>
           )}
+          {row.status === 'completed' && (
+            <Button
+              type="link"
+              size="small"
+              onClick={() => window.open(`/sale/print/${row.id}`, '_blank')}
+            >
+              打印
+            </Button>
+          )}
+          {row.status === 'completed' && (
+            <Button
+              type="link"
+              size="small"
+              onClick={() => navigate(`/sale/return?from=${row.id}`)}
+            >
+              退换货
+            </Button>
+          )}
           {row.canCancel && canVoid && (
             <Popconfirm title="作废后整单回滚，确认？" onConfirm={() => onCancel(row.id)}>
               <Button type="link" size="small" danger>
