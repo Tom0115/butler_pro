@@ -32,6 +32,9 @@ const FundRecordsPage = lazy(() => import('./pages/fund/records'));
 const StocktakePage = lazy(() => import('./pages/inventory/stocktake'));
 const InventoryRecordsPage = lazy(() => import('./pages/inventory/records'));
 const StockWarningPage = lazy(() => import('./pages/inventory/warning'));
+const InventorySummaryReportPage = lazy(() => import('./pages/report/inventory-summary'));
+const SalesReportPage = lazy(() => import('./pages/report/sales'));
+const PurchaseReportPage = lazy(() => import('./pages/report/purchase'));
 
 const Loading = () => (
   <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
@@ -137,9 +140,9 @@ export default function Router() {
 
           {/* 报表（M6） */}
           <Route path="/report" element={<Navigate to="/report/inventory-summary" replace />} />
-          <Route path="/report/inventory-summary" element={<P title="进销存汇总（M6）" />} />
-          <Route path="/report/sales" element={<P title="销售报表（M6）" />} />
-          <Route path="/report/purchase" element={<P title="采购报表（M6）" />} />
+          <Route path="/report/inventory-summary" element={<InventorySummaryReportPage />} />
+          <Route path="/report/sales" element={<SalesReportPage />} />
+          <Route path="/report/purchase" element={<PurchaseReportPage />} />
 
           {/* 系统（M1 收尾：真实页面） */}
           <Route path="/system" element={<Navigate to="/system/user" replace />} />
