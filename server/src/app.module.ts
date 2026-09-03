@@ -9,6 +9,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { SystemModule } from './modules/system/system.module.js';
 import { ProductModule } from './modules/product/product.module.js';
 import { PurchaseModule } from './modules/purchase/purchase.module.js';
+import { SaleModule } from './modules/sale/sale.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
@@ -21,6 +22,7 @@ import { HealthController } from './modules/health/health.controller.js';
     SystemModule,
     ProductModule,
     PurchaseModule,
+    SaleModule,
   ],
   controllers: [HealthController],
   providers: [

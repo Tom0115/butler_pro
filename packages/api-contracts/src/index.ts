@@ -105,6 +105,7 @@ export * from './catalog.js';
 export * from './product.js';
 export * from './partner.js';
 export * from './purchase.js';
+export * from './sales.js';
 // ---------------------------------------------------------------------------
 // 首批契约：健康检查
 // ---------------------------------------------------------------------------
