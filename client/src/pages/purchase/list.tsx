@@ -4,9 +4,12 @@ import {
   Button,
   Descriptions,
   Drawer,
+  Form,
   Input,
+  InputNumber,
   Popconfirm,
   Modal,
+  Select,
   Space,
   Table,
   Tabs,
@@ -14,7 +17,7 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { MinusCircleOutlined, PlusOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
@@ -23,6 +26,7 @@ import {
   type PurchaseOrderStatus,
 } from '@butler/api-contracts';
 import { purchaseApi } from '../../api/purchase';
+import { partnerApi, productApi } from '../../api/product';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
 import { usePermission } from '../../hooks/usePermission';
@@ -54,6 +58,7 @@ export default function PurchaseListPage() {
   const { has } = usePermission();
   const canManage = has('purchase.manage');
   const canVoid = has('sale.void');
+  const canDirectInbound = has('purchase.manage') && has('inventory.adjust'); // 免单直入 = 仅管理员
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -61,6 +66,39 @@ export default function PurchaseListPage() {
   const [keyword, setKeyword] = useState('');
   const [detailId, setDetailId] = useState<number | null>(null);
   const debouncedKeyword = useDebounced(keyword);
+
+  // 免单直入弹窗
+  const [directOpen, setDirectOpen] = useState(false);
+  const [directForm] = Form.useForm();
+  const [directProductSearch, setDirectProductSearch] = useState('');
+  const debouncedProductSearch = useDebounced(directProductSearch, 300);
+
+  const directProductQuery = useQuery({
+    queryKey: ['product', 'options', debouncedProductSearch],
+    queryFn: () =>
+      productApi.productList({
+        page: 1,
+        pageSize: 20,
+        status: 'enabled',
+        keywords: debouncedProductSearch || undefined,
+      }),
+    enabled: directOpen,
+  });
+  const directSupplierQuery = useQuery({
+    queryKey: ['partner', 'supplier', 'options'],
+    queryFn: () => partnerApi.supplierList({ page: 1, pageSize: 100 }),
+    enabled: directOpen,
+  });
+
+  const directRows = (Form.useWatch('items', directForm) ?? []) as Array<{
+    productId?: number;
+    qty?: number;
+    unitPrice?: number;
+  }>;
+  const directTotal = directRows.reduce(
+    (acc, r) => acc + Math.round((r.qty ?? 0) * (r.unitPrice ?? 0) * 100) / 100,
+    0,
+  );
 
   const listQuery = useQuery({
     queryKey: ['purchase', 'list', { page, pageSize, status, keyword: debouncedKeyword }],
@@ -94,6 +132,28 @@ export default function PurchaseListPage() {
     onSuccess: () => {
       message.success('已取消');
       queryClient.invalidateQueries({ queryKey: ['purchase'] });
+    },
+  });
+
+  const directMut = useMutation({
+    mutationFn: (values: {
+      supplierId: number;
+      freight: number;
+      remark?: string;
+      items: Array<{ productId: number; qty: number; unitPrice: number }>;
+    }) =>
+      purchaseApi.directInbound({
+        supplierId: values.supplierId,
+        freight: values.freight ?? 0,
+        remark: values.remark?.trim() || null,
+        items: values.items,
+      }),
+    onSuccess: ({ receiptNo }) => {
+      message.success(`入库成功（${receiptNo}）`);
+      setDirectOpen(false);
+      directForm.resetFields();
+      queryClient.invalidateQueries({ queryKey: ['purchase'] });
+      queryClient.invalidateQueries({ queryKey: ['product'] });
     },
   });
 
@@ -219,9 +279,14 @@ export default function PurchaseListPage() {
         />
         <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()} />
         {canManage && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/purchase/create')}>
-            新增采购单
-          </Button>
+          <>
+            <Button icon={<ThunderboltOutlined />} onClick={() => setDirectOpen(true)} disabled={!canDirectInbound}>
+              免单直入
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/purchase/create')}>
+              新增采购单
+            </Button>
+          </>
         )}
       </Space>
 
@@ -252,6 +317,102 @@ export default function PurchaseListPage() {
           },
         }}
       />
+
+      <Modal
+        title="免单直入（急用货直接入库）"
+        width={760}
+        open={directOpen}
+        onCancel={() => setDirectOpen(false)}
+        confirmLoading={directMut.isPending}
+        onOk={() => directForm.submit()}
+        okText="确认入库"
+      >
+        <Form
+          form={directForm}
+          layout="vertical"
+          initialValues={{ freight: 0, items: [{}] }}
+          onFinish={(v) => directMut.mutate(v)}
+        >
+          <Space size={16} wrap>
+            <Form.Item
+              name="supplierId"
+              label="供应商"
+              rules={[{ required: true, message: '请选择供应商' }]}
+              style={{ minWidth: 240 }}
+            >
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder="选择供应商"
+                options={(directSupplierQuery.data?.list ?? []).map((s) => ({ value: s.id, label: s.name }))}
+              />
+            </Form.Item>
+            <Form.Item name="freight" label="运费（按实收金额比例摊入成本）">
+              <InputNumber min={0} precision={2} style={{ width: 140 }} />
+            </Form.Item>
+            <Form.Item name="remark" label="备注">
+              <Input maxLength={500} style={{ width: 200 }} placeholder="选填" />
+            </Form.Item>
+          </Space>
+          <Form.List name="items">
+            {(fields, { add, remove }) => (
+              <>
+                {fields.map((field) => (
+                  <Space key={field.key} align="baseline" style={{ display: 'flex', marginBottom: 8 }}>
+                    <Form.Item
+                      name={[field.name, 'productId']}
+                      rules={[{ required: true, message: '请选择商品' }]}
+                      style={{ minWidth: 320, marginBottom: 0 }}
+                    >
+                      <Select
+                        showSearch
+                        filterOption={false}
+                        placeholder="输入编码/名称/拼音搜索商品"
+                        onSearch={setDirectProductSearch}
+                        options={(directProductQuery.data?.list ?? []).map((p) => ({
+                          value: p.id,
+                          label: `${p.code} ${p.name}${p.spec ? ` ${p.spec}` : ''}`,
+                        }))}
+                        loading={directProductQuery.isFetching}
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name={[field.name, 'qty']}
+                      rules={[{ required: true, message: '数量' }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <InputNumber min={0.01} precision={2} placeholder="数量" style={{ width: 100 }} />
+                    </Form.Item>
+                    <Form.Item
+                      name={[field.name, 'unitPrice']}
+                      rules={[{ required: true, message: '单价' }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <InputNumber min={0} precision={2} placeholder="单价" style={{ width: 100 }} />
+                    </Form.Item>
+                    <Typography.Text type="secondary" style={{ width: 90, display: 'inline-block' }}>
+                      {money(Math.round((directRows[field.name]?.qty ?? 0) * (directRows[field.name]?.unitPrice ?? 0) * 100) / 100)}
+                    </Typography.Text>
+                    <MinusCircleOutlined
+                      style={{ color: '#999' }}
+                      onClick={() => (fields.length > 1 ? remove(field.name) : message.warning('至少保留一条明细'))}
+                    />
+                  </Space>
+                ))}
+                <Button type="dashed" icon={<PlusOutlined />} onClick={() => add()} block>
+                  添加商品行
+                </Button>
+              </>
+            )}
+          </Form.List>
+          <div style={{ marginTop: 12, textAlign: 'right' }}>
+            <Typography.Text strong>合计（预览）：{money(directTotal)}</Typography.Text>
+            <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
+              以入库后为准
+            </Typography.Text>
+          </div>
+        </Form>
+      </Modal>
 
       <Drawer
         title={detailQuery.data ? `采购单 ${detailQuery.data.orderNo}` : '采购单详情'}

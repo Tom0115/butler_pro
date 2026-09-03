@@ -10,10 +10,12 @@ import { productApi, partnerApi } from '../../api/product';
 import { purchaseApi } from '../../api/purchase';
 import { money } from '../../utils/format';
 import { useDebounced } from '../../hooks/use-debounced';
+import { usePermission } from '../../hooks/usePermission';
 
 /**
  * 采购单新建/编辑（3.2）：供应商 + 明细行（商品/数量/单价）。
  * 行金额与合计仅作本地预览展示，提交不含金额字段——以服务端落库为准（9.10）。
+ * 选商品自动带出最近进价（从未进过用均价），需 product.cost 权限；可改。
  */
 
 interface ItemRow {
@@ -71,6 +73,27 @@ export default function PurchaseFormPage() {
     }
     return [...map.values()];
   }, [productQuery.data, detailQuery.data]);
+
+  // 最近进价带出（3.2）：商品 → 默认采购单价（最近进价，无则均价）；仅 product.cost 角色可见
+  const canSeeCost = usePermission().has('product.cost');
+  const priceById = useMemo(() => {
+    const map = new Map<number, { lastCostPrice: number | null; avgCost: number | null }>();
+    for (const p of productQuery.data?.list ?? []) {
+      map.set(p.id, { lastCostPrice: p.lastCostPrice, avgCost: p.avgCost });
+    }
+    return map;
+  }, [productQuery.data]);
+
+  /** 商品选中：自动带出默认采购单价（可改） */
+  function onProductPicked(fieldName: number, productId: number) {
+    if (!canSeeCost) return;
+    const info = priceById.get(productId);
+    if (!info) return;
+    const suggest = info.lastCostPrice ?? info.avgCost;
+    if (suggest != null && suggest > 0) {
+      form.setFieldValue(['items', fieldName, 'unitPrice'], suggest);
+    }
+  }
 
   // 编辑回显
   useEffect(() => {
@@ -179,6 +202,7 @@ export default function PurchaseFormPage() {
                         options={productOptions}
                         loading={productQuery.isFetching}
                         notFoundContent={productQuery.isFetching ? '搜索中…' : '无匹配商品'}
+                        onChange={(v) => onProductPicked(field.name, v as number)}
                       />
                     </Form.Item>
                     <Form.Item
