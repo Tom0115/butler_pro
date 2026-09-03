@@ -75,6 +75,8 @@ export const LOG_ACTIONS = {
   PURCHASE_CANCEL: 'purchase_cancel',
   PURCHASE_RECEIPT: 'purchase_receipt',
   PURCHASE_DIRECT_INBOUND: 'purchase_direct_inbound',
+  PURCHASE_RETURN_CREATE: 'purchase_return_create',
+  PURCHASE_RETURN_CANCEL: 'purchase_return_cancel',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -112,4 +114,6 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   purchase_cancel: '取消采购单',
   purchase_receipt: '货到入库',
   purchase_direct_inbound: '免单直入',
+  purchase_return_create: '新增采购退货',
+  purchase_return_cancel: '作废采购退货',
 };

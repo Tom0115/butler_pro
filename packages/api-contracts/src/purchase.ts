@@ -218,3 +218,88 @@ export const purchaseContracts = {
     response: z.object({ receiptNo: z.string() }),
   }),
 };
+
+// ---------------------------------------------------------------------------
+// 采购退货（3.2 / A7）：开单即生效；成本按当前均价扣、不重算均价；
+// 应付冲减由流水推导（M5）。作废（管理员）= 库存反向回滚。
+// ---------------------------------------------------------------------------
+
+export const PURCHASE_RETURN_STATUS = {
+  COMPLETED: 'completed',
+  CANCELLED: 'cancelled',
+} as const;
+
+export type PurchaseReturnStatus = (typeof PURCHASE_RETURN_STATUS)[keyof typeof PURCHASE_RETURN_STATUS];
+
+export const PurchaseReturnItemDtoSchema = z.object({
+  productId: z.number(),
+  productName: z.string(),
+  productCode: z.string(),
+  qty: z.number(),
+  unitPrice: z.number(),
+  amount: z.number(),
+});
+
+export type PurchaseReturnItemDto = z.infer<typeof PurchaseReturnItemDtoSchema>;
+
+export const PurchaseReturnDtoSchema = z.object({
+  id: z.number(),
+  returnNo: z.string(),
+  supplierId: z.number(),
+  supplierName: z.string(),
+  purchaseOrderId: z.number().nullable(),
+  purchaseOrderNo: z.string().nullable(),
+  status: z.enum(['completed', 'cancelled']),
+  totalAmount: z.number(),
+  remark: z.string().nullable(),
+  creatorName: z.string(),
+  createdAt: z.string(),
+  canCancel: z.boolean(),
+  items: z.array(PurchaseReturnItemDtoSchema),
+});
+
+export type PurchaseReturnDto = z.infer<typeof PurchaseReturnDtoSchema>;
+
+export const PurchaseReturnListQuerySchema = PageQuerySchema.extend({
+  keyword: z.string().optional(), // 退货单号 / 供应商名
+});
+export type PurchaseReturnListQuery = z.infer<typeof PurchaseReturnListQuerySchema>;
+
+export const PurchaseReturnCreateSchema = z.object({
+  supplierId: z.number().int({ message: '请选择供应商' }),
+  purchaseOrderId: z.number().int().nullable().default(null),
+  remark: z.string().max(500).nullable().default(null),
+  items: z
+    .array(
+      z.object({
+        productId: z.number().int({ message: '请选择商品' }),
+        qty: amount('退货数量必须是数字').refine((v) => v > 0, '退货数量须大于 0'),
+        unitPrice: amount('退货单价必须是数字'),
+      }),
+    )
+    .min(1, '至少一条退货明细'),
+});
+export type PurchaseReturnCreateDto = z.infer<typeof PurchaseReturnCreateSchema>;
+
+export const PurchaseReturnCancelSchema = z.object({ id: z.number().int() });
+export type PurchaseReturnCancelDto = z.infer<typeof PurchaseReturnCancelSchema>;
+
+export const purchaseReturnContracts = {
+  purchaseReturnList: defineEndpoint('POST', '/purchase/return/list', {
+    body: PurchaseReturnListQuerySchema,
+    response: PageResultSchema(PurchaseReturnDtoSchema),
+  }),
+  purchaseReturnDetail: defineEndpoint('POST', '/purchase/return/detail', {
+    body: PurchaseIdSchema,
+    response: PurchaseReturnDtoSchema,
+  }),
+  purchaseReturnCreate: defineEndpoint('POST', '/purchase/return/create', {
+    body: PurchaseReturnCreateSchema,
+    response: z.object({ returnNo: z.string() }),
+  }),
+  /** 作废（管理员）：库存反向回滚（reverse 流水） */
+  purchaseReturnCancel: defineEndpoint('POST', '/purchase/return/cancel', {
+    body: PurchaseReturnCancelSchema,
+    response: z.object({ success: z.literal(true) }),
+  }),
+};
