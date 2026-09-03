@@ -25,6 +25,7 @@ const SaleListPage = lazy(() => import('./pages/sale/list'));
 const SaleEditPage = lazy(() => import('./pages/sale/edit'));
 const SaleReturnPage = lazy(() => import('./pages/sale/return'));
 const SalePrintPage = lazy(() => import('./pages/sale/print'));
+const SaleReturnPrintPage = lazy(() => import('./pages/sale/print-return'));
 
 const Loading = () => (
   <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
@@ -55,6 +56,14 @@ export default function Router() {
           element={
             <RequireAuth>
               <SalePrintPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/sale/return/print/:id"
+          element={
+            <RequireAuth>
+              <SaleReturnPrintPage />
             </RequireAuth>
           }
         />

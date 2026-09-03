@@ -5,6 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useNavigate, useParams } from 'react-router';
 import { salesApi } from '../../api/sales';
+import { partnerApi } from '../../api/product';
 import { money } from '../../utils/format';
 
 /** 销售单编辑（3.3）：pending 自由改；已出库单保存时服务端自动冲正重出（B6/D1） */
@@ -35,8 +36,14 @@ export default function SaleEditPage() {
     paidAmount: null,
   });
   const [remark, setRemark] = useState('');
+  const [customerId, setCustomerId] = useState<number | null>(null);
   const [updatedAt, setUpdatedAt] = useState('');
   const qtyRefs = useRef(new Map<number, { focus: () => void }>());
+
+  const customerQuery = useQuery({
+    queryKey: ['partner', 'customer', 'edit-options'],
+    queryFn: () => partnerApi.customerList({ page: 1, pageSize: 100 }),
+  });
 
   const detailQuery = useQuery({
     queryKey: ['sale', 'detail', orderId],
@@ -60,6 +67,7 @@ export default function SaleEditPage() {
       })),
     );
     setPay({ paymentMethod: d.paymentMethod, paidAmount: d.paidAmount });
+    setCustomerId(d.customerId);
     setRemark(d.remark ?? '');
     setUpdatedAt(d.updatedAt);
   }, [detailQuery.data]);
@@ -77,7 +85,7 @@ export default function SaleEditPage() {
     mutationFn: () =>
       salesApi.salesUpdate({
         id: orderId,
-        customerId: null,
+        customerId,
         saleDate: dayjs().format('YYYY-MM-DD'),
         remark: remark.trim() || null,
         paymentMethod: pay.paymentMethod,
@@ -184,6 +192,20 @@ export default function SaleEditPage() {
 
       <Card size="small" style={{ marginTop: 16 }}>
         <Space size={16} wrap align="start">
+          <div>
+            <Typography.Text>客户（赊账/部分收款必选）</Typography.Text>
+            <div style={{ marginTop: 4, width: 200 }}>
+              <Select
+                showSearch
+                optionFilterProp="label"
+                allowClear
+                placeholder="散客"
+                value={customerId ?? undefined}
+                onChange={(v) => setCustomerId(v ?? null)}
+                options={(customerQuery.data?.list ?? []).map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </div>
+          </div>
           <div>
             <Typography.Text>支付方式</Typography.Text>
             <div style={{ marginTop: 4 }}>

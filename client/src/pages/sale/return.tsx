@@ -177,6 +177,20 @@ export default function SaleReturnPage() {
       render: (v: SaleReturnDto['status']) => (v === 'completed' ? <Tag color="green">已确认</Tag> : <Tag>已作废</Tag>),
     },
     { title: '时间', dataIndex: 'createdAt', width: 160 },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 80,
+      render: (_: unknown, record: SaleReturnDto) => (
+        <Button
+          type="link"
+          size="small"
+          onClick={() => window.open(`/sale/return/print/${record.id}`, '_blank')}
+        >
+          打印
+        </Button>
+      ),
+    },
     ...(canVoid
       ? [
           {
