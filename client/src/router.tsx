@@ -29,6 +29,9 @@ const SaleReturnPrintPage = lazy(() => import('./pages/sale/print-return'));
 const ReceivablePage = lazy(() => import('./pages/fund/receivable'));
 const PayablePage = lazy(() => import('./pages/fund/payable'));
 const FundRecordsPage = lazy(() => import('./pages/fund/records'));
+const StocktakePage = lazy(() => import('./pages/inventory/stocktake'));
+const InventoryRecordsPage = lazy(() => import('./pages/inventory/records'));
+const StockWarningPage = lazy(() => import('./pages/inventory/warning'));
 
 const Loading = () => (
   <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
@@ -121,9 +124,9 @@ export default function Router() {
           {/* 库存（M5） */}
           <Route path="/inventory" element={<Navigate to="/inventory/stock" replace />} />
           <Route path="/inventory/stock" element={<P title="实时库存（M5）" />} />
-          <Route path="/inventory/records" element={<P title="出入库流水（M5）" />} />
-          <Route path="/inventory/stocktake" element={<P title="库存盘点（M5）" />} />
-          <Route path="/inventory/warning" element={<P title="库存预警（M5）" />} />
+          <Route path="/inventory/records" element={<InventoryRecordsPage />} />
+          <Route path="/inventory/stocktake" element={<StocktakePage />} />
+          <Route path="/inventory/warning" element={<StockWarningPage />} />
           <Route path="/inventory/adjust" element={<P title="报损报溢（M5）" />} />
 
           {/* 资金（M5） */}

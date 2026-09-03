@@ -86,6 +86,10 @@ export const LOG_ACTIONS = {
   PAYMENT_CREATE: 'payment_create',
   PAYMENT_UPDATE: 'payment_update',
   PAYMENT_DELETE: 'payment_delete',
+  STOCKTAKE_CREATE: 'stocktake_create',
+  STOCKTAKE_SAVE: 'stocktake_save',
+  STOCKTAKE_CONFIRM: 'stocktake_confirm',
+  STOCKTAKE_CANCEL: 'stocktake_cancel',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -134,4 +138,8 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   payment_create: '登记收付款',
   payment_update: '修改收付款',
   payment_delete: '删除收付款',
+  stocktake_create: '新建盘点单',
+  stocktake_save: '录入实盘',
+  stocktake_confirm: '确认盘点',
+  stocktake_cancel: '作废盘点单',
 };

@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { INVENTORY_BIZ_TYPES, ERR } from '@butler/api-contracts';
+import { INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES, ERR } from '@butler/api-contracts';
 import type { InventoryBizType } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { formatDateTime } from '../../common/utils/date.js';
 
 /**
  * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：
@@ -97,5 +98,103 @@ export class InventoryService {
       operatorId: args.operatorId ?? null,
       remark: '期初',
     });
+  }
+
+  // ---------------- 查询（M5：出入库流水 / 库存预警） ----------------
+
+  /** 出入库流水（只读，A1 可追溯），支持商品/类型/关键词筛选 */
+  async recordList(query: {
+    page: number;
+    pageSize: number;
+    productId?: number;
+    bizType?: string;
+    keyword?: string;
+  }) {
+    if (!query.productId && query.keyword) {
+      const kwWhere = {
+        product: { OR: [{ name: { contains: query.keyword } }, { code: { contains: query.keyword } }] },
+        ...(query.bizType ? { bizType: query.bizType } : {}),
+      };
+      const [rows, total] = await Promise.all([
+        this.prisma.inventoryRecord.findMany({
+          where: kwWhere,
+          include: {
+            product: { select: { code: true, name: true } },
+            operator: { select: { name: true } },
+          },
+          orderBy: { id: 'desc' },
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+        }),
+        this.prisma.inventoryRecord.count({ where: kwWhere }),
+      ]);
+      return { list: rows.map((r) => this.toRecordDto(r)), total };
+    }
+    const where = {
+      ...(query.productId != null ? { productId: BigInt(query.productId) } : {}),
+      ...(query.bizType ? { bizType: query.bizType } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.inventoryRecord.findMany({
+        where,
+        include: {
+          product: { select: { code: true, name: true } },
+          operator: { select: { name: true } },
+        },
+        orderBy: { id: 'desc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.inventoryRecord.count({ where }),
+    ]);
+    return { list: rows.map((r) => this.toRecordDto(r)), total };
+  }
+
+  private toRecordDto(r: Prisma.InventoryRecordGetPayload<{
+    include: { product: { select: { code: true; name: true } }; operator: { select: { name: true } } };
+  }>) {
+    return {
+      id: Number(r.id),
+      productCode: r.product.code,
+      productName: r.product.name,
+      changeQty: Number(r.changeQty),
+      afterQty: Number(r.afterQty),
+      bizType: r.bizType,
+      bizTypeName: INVENTORY_BIZ_TYPE_NAMES[r.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? r.bizType,
+      remark: r.remark,
+      operatorName: r.operator?.name ?? null,
+      createdAt: formatDateTime(r.createdAt),
+    };
+  }
+
+  /** 库存预警（3.4）：低于下限 low（红，该进货）/ 高于上限 high（黄，积压） */
+  async warningList(kind: 'low' | 'high' | undefined) {
+    const products = await this.prisma.product.findMany({
+      where: { status: 'enabled', OR: [{ minStock: { not: null } }, { maxStock: { not: null } }] },
+      include: { inventory: { select: { qty: true } } },
+    });
+    const out: Array<{
+      productId: number;
+      productCode: string;
+      productName: string;
+      spec: string | null;
+      qty: number;
+      minStock: number;
+      maxStock: number | null;
+      warningType: 'low' | 'high';
+    }> = [];
+    for (const p of products) {
+      const qty = p.inventory ? Number(p.inventory.qty) : 0;
+      const min = p.minStock != null ? Number(p.minStock) : null;
+      const max = p.maxStock != null ? Number(p.maxStock) : null;
+      if (min != null && qty < min) {
+        out.push({ productId: Number(p.id), productCode: p.code, productName: p.name, spec: p.spec, qty, minStock: min, maxStock: max, warningType: 'low' });
+      } else if (max != null && qty > max) {
+        out.push({ productId: Number(p.id), productCode: p.code, productName: p.name, spec: p.spec, qty, minStock: min ?? 0, maxStock: max, warningType: 'high' });
+      }
+    }
+    const filtered = kind ? out.filter((w) => w.warningType === kind) : out;
+    filtered.sort((a, b) => a.qty - b.qty);
+    return { list: filtered };
   }
 }

@@ -73,28 +73,30 @@ model Category {
 }
 
 model User {
-  id                 BigInt                @id @default(autoincrement())
-  username           String                @unique @db.VarChar(50)
-  passwordHash       String                @map("password_hash") @db.VarChar(100)
-  name               String                @db.VarChar(50)
-  roleId             BigInt                @map("role_id")
-  status             UserStatus            @default(enabled)
-  mustChangePassword Boolean               @default(false) @map("must_change_password")
-  tokenVersion       Int                   @default(0) @map("token_version")
-  lastLoginAt        DateTime?             @map("last_login_at")
-  remark             String?               @db.VarChar(200)
-  role               Role                  @relation(fields: [roleId], references: [id])
-  brands             Brand[]
-  products           Product[]
-  purchaseOrders     PurchaseOrder[]       @relation("PurchaseOrderCreator")
-  purchaseReceipts   PurchaseReceipt[]     @relation("PurchaseReceiptOperator")
-  purchaseReturns    PurchaseReturnOrder[]
-  salesOrders        SalesOrder[]
-  saleReturnOrders   SaleReturnOrder[]
-  createdAt          DateTime              @default(now()) @map("created_at")
-  updatedAt          DateTime              @updatedAt @map("updated_at")
-  paymentRecords     PaymentRecord[]
-  stocktakings       Stocktaking[]
+  id                    BigInt                @id @default(autoincrement())
+  username              String                @unique @db.VarChar(50)
+  passwordHash          String                @map("password_hash") @db.VarChar(100)
+  name                  String                @db.VarChar(50)
+  roleId                BigInt                @map("role_id")
+  status                UserStatus            @default(enabled)
+  mustChangePassword    Boolean               @default(false) @map("must_change_password")
+  tokenVersion          Int                   @default(0) @map("token_version")
+  lastLoginAt           DateTime?             @map("last_login_at")
+  remark                String?               @db.VarChar(200)
+  role                  Role                  @relation(fields: [roleId], references: [id])
+  brands                Brand[]
+  products              Product[]
+  purchaseOrders        PurchaseOrder[]       @relation("PurchaseOrderCreator")
+  purchaseReceipts      PurchaseReceipt[]     @relation("PurchaseReceiptOperator")
+  purchaseReturns       PurchaseReturnOrder[]
+  salesOrders           SalesOrder[]
+  saleReturnOrders      SaleReturnOrder[]
+  createdAt             DateTime              @default(now()) @map("created_at")
+  updatedAt             DateTime              @updatedAt @map("updated_at")
+  paymentRecords        PaymentRecord[]
+  stocktakings          Stocktaking[]
+  stocktakingsConfirmed Stocktaking[]         @relation("StocktakeConfirmer")
+  inventoryRecords      InventoryRecord[]
 
   @@index([roleId])
   @@map("users")
@@ -175,6 +177,7 @@ model InventoryRecord {
   bizType    String   @map("biz_type") @db.VarChar(20)
   bizId      BigInt?  @map("biz_id") // 来源单据 id（流水页可跳转原单）
   operatorId BigInt?  @map("operator_id")
+  operator   User?    @relation(fields: [operatorId], references: [id])
   remark     String?  @db.VarChar(200)
   createdAt  DateTime @default(now()) @map("created_at")
 
@@ -564,6 +567,7 @@ model Stocktaking {
   status      StocktakeStatus   @default(draft)
   diffAmount  Decimal?          @map("diff_amount") @db.Decimal(12, 2) // 盈亏金额合计（确认时写入，按当时均价）
   confirmedBy BigInt?           @map("confirmed_by")
+  confirmer   User?             @relation("StocktakeConfirmer", fields: [confirmedBy], references: [id])
   confirmedAt DateTime?         @map("confirmed_at")
   remark      String?           @db.VarChar(500)
   operatorId  BigInt            @map("operator_id")

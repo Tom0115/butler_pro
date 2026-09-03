@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 import { InventoryService } from './inventory.service.js';
+import { StocktakeService } from './stocktake.service.js';
+import { InventoryController } from './inventory.controller.js';
+import { SystemModule } from '../system/system.module.js';
 
 /**
  * 库存模块（规则 B1：库存唯一入口）。
@@ -7,7 +10,9 @@ import { InventoryService } from './inventory.service.js';
  * 本模块不依赖任何业务模块——依赖方向为 业务模块 → inventory → prisma。
  */
 @Module({
-  providers: [InventoryService],
+  imports: [SystemModule],
+  controllers: [InventoryController],
+  providers: [InventoryService, StocktakeService],
   exports: [InventoryService],
 })
 export class InventoryModule {}

@@ -1,0 +1,228 @@
+Date : 2026-09-03 20:11:15
+Directory : d:\my-project\butler-pro\server
+Total : 134 files,  433 codes, 447 comments, 327 blanks, all 1207 lines
+
+Languages
++--------------------+------------+------------+------------+------------+------------+
+| language           | files      | code       | comment    | blank      | total      |
++--------------------+------------+------------+------------+------------+------------+
+| TypeScript         |         74 |      5,745 |        430 |        506 |      6,681 |
+| Prisma             |          1 |        488 |         42 |         66 |        596 |
+| MS SQL             |         17 |        425 |        137 |        159 |        721 |
+| JSON               |          4 |         20 |          0 |          2 |         22 |
+| JSON with Comments |          2 |          5 |          0 |          0 |          5 |
+| HTML               |          1 |        -12 |          0 |         -1 |        -13 |
+| PostCSS            |          1 |       -152 |         -3 |        -21 |       -176 |
+| TypeScript JSX     |         34 |     -6,086 |       -159 |       -384 |     -6,629 |
++--------------------+------------+------------+------------+------------+------------+
+
+Directories
++-------------------------------------------------------------------------------------------------------------+------------+------------+------------+------------+------------+
+| path                                                                                                        | files      | code       | comment    | blank      | total      |
++-------------------------------------------------------------------------------------------------------------+------------+------------+------------+------------+------------+
+| .                                                                                                           |        134 |        433 |        447 |        327 |      1,207 |
+| . (Files)                                                                                                   |          5 |         80 |          2 |          6 |         88 |
+| ..                                                                                                          |         52 |     -6,632 |       -204 |       -454 |     -7,290 |
+| ..\client                                                                                                   |         52 |     -6,632 |       -204 |       -454 |     -7,290 |
+| ..\client (Files)                                                                                           |          4 |        -72 |         -3 |         -5 |        -80 |
+| ..\client\src                                                                                               |         48 |     -6,560 |       -201 |       -449 |     -7,210 |
+| ..\client\src (Files)                                                                                       |          4 |       -322 |        -16 |        -41 |       -379 |
+| ..\client\src\api                                                                                           |          8 |       -215 |        -19 |        -28 |       -262 |
+| ..\client\src\components                                                                                    |          4 |       -367 |        -17 |        -35 |       -419 |
+| ..\client\src\config                                                                                        |          1 |       -184 |         -6 |         -5 |       -195 |
+| ..\client\src\hooks                                                                                         |          2 |        -18 |         -6 |         -4 |        -28 |
+| ..\client\src\pages                                                                                         |         26 |     -5,365 |       -123 |       -324 |     -5,812 |
+| ..\client\src\pages (Files)                                                                                 |          3 |       -184 |         -3 |        -11 |       -198 |
+| ..\client\src\pages\fund                                                                                    |          4 |       -447 |         -9 |        -28 |       -484 |
+| ..\client\src\pages\product                                                                                 |          7 |     -1,509 |        -40 |       -100 |     -1,649 |
+| ..\client\src\pages\purchase                                                                                |          4 |     -1,200 |        -33 |        -68 |     -1,301 |
+| ..\client\src\pages\sale                                                                                    |          6 |     -1,604 |        -32 |        -94 |     -1,730 |
+| ..\client\src\pages\system                                                                                  |          2 |       -421 |         -6 |        -23 |       -450 |
+| ..\client\src\store                                                                                         |          1 |        -25 |         -2 |         -4 |        -31 |
+| ..\client\src\utils                                                                                         |          2 |        -64 |        -12 |         -8 |        -84 |
+| prisma                                                                                                      |         19 |        965 |        184 |        234 |      1,383 |
+| prisma (Files)                                                                                              |          2 |        540 |         47 |         75 |        662 |
+| prisma\migrations                                                                                           |         17 |        425 |        137 |        159 |        721 |
+| prisma\migrations\20260831114927_init_users_roles                                                           |          1 |         26 |          6 |          8 |         40 |
+| prisma\migrations\20260831115255_add_must_change_password                                                   |          1 |          1 |          1 |          1 |          3 |
+| prisma\migrations\20260831144023_add_operation_logs                                                         |          1 |         15 |          3 |          4 |         22 |
+| prisma\migrations\20260831160000_user_status_enum                                                           |          1 |          6 |          1 |          2 |          9 |
+| prisma\migrations\20260831170000_add_brands_units                                                           |          1 |         21 |          4 |          4 |         29 |
+| prisma\migrations\20260901123815_add_token_version                                                          |          1 |          5 |          5 |          5 |         15 |
+| prisma\migrations\20260901140000_add_categories                                                             |          1 |         13 |          3 |          3 |         19 |
+| prisma\migrations\20260902064507_product_inventory                                                          |          1 |         59 |         18 |         21 |         98 |
+| prisma\migrations\20260902115536_partner_tables                                                             |          1 |         25 |          5 |          7 |         37 |
+| prisma\migrations\20260902131052_product_default_supplier_idx                                               |          1 |          1 |          1 |          1 |          3 |
+| prisma\migrations\20260902154552_purchase_tables                                                            |          1 |         78 |         28 |         32 |        138 |
+| prisma\migrations\20260903043141_purchase_return_tables                                                     |          1 |         33 |         13 |         15 |         61 |
+| prisma\migrations\20260903052403_sales_tables                                                               |          1 |         45 |         15 |         17 |         77 |
+| prisma\migrations\20260903101756_sale_return_tables                                                         |          1 |         43 |         14 |         16 |         73 |
+| prisma\migrations\20260903105423_fund_stocktake_tables                                                      |          1 |         52 |         18 |         21 |         91 |
+| prisma\migrations\20260903113746_stocktake_confirmer                                                        |          1 |          1 |          1 |          1 |          3 |
+| prisma\migrations\20260903114431_inventory_record_operator                                                  |          1 |          1 |          1 |          1 |          3 |
+| src                                                                                                         |         58 |      6,020 |        465 |        541 |      7,026 |
+| src (Files)                                                                                                 |          2 |         58 |          3 |          8 |         69 |
+| src\common                                                                                                  |         13 |        492 |        103 |         84 |        679 |
+| src\common\exceptions                                                                                       |          1 |         10 |          1 |          2 |         13 |
+| src\common\filters                                                                                          |          1 |         96 |          8 |          6 |        110 |
+| src\common\interceptors                                                                                     |          1 |         14 |          4 |          2 |         20 |
+| src\common\logger                                                                                           |          2 |         20 |          5 |          7 |         32 |
+| src\common\middleware                                                                                       |          1 |         12 |          4 |          2 |         18 |
+| src\common\pipes                                                                                            |          1 |         23 |          4 |          3 |         30 |
+| src\common\prisma                                                                                           |          1 |         36 |         14 |          5 |         55 |
+| src\common\utils                                                                                            |          5 |        281 |         63 |         57 |        401 |
+| src\config                                                                                                  |          1 |         16 |          3 |          1 |         20 |
+| src\modules                                                                                                 |         42 |      5,454 |        356 |        448 |      6,258 |
+| src\modules\auth                                                                                            |          6 |        316 |         27 |         37 |        380 |
+| src\modules\auth (Files)                                                                                    |          4 |        250 |         15 |         27 |        292 |
+| src\modules\auth\guards                                                                                     |          2 |         66 |         12 |         10 |         88 |
+| src\modules\fund                                                                                            |          3 |        525 |         33 |         39 |        597 |
+| src\modules\health                                                                                          |          1 |         16 |          1 |          2 |         19 |
+| src\modules\inventory                                                                                       |          4 |        541 |         45 |         41 |        627 |
+| src\modules\prisma                                                                                          |          2 |         31 |          5 |          5 |         41 |
+| src\modules\product                                                                                         |         10 |      1,784 |        110 |        150 |      2,044 |
+| src\modules\purchase                                                                                        |          6 |        947 |         64 |         82 |      1,093 |
+| src\modules\sale                                                                                            |          4 |        932 |         58 |         62 |      1,052 |
+| src\modules\system                                                                                          |          6 |        362 |         13 |         30 |        405 |
++-------------------------------------------------------------------------------------------------------------+------------+------------+------------+------------+------------+
+
+Files
++-------------------------------------------------------------------------------------------------------------+--------------------+------------+------------+------------+------------+
+| filename                                                                                                    | language           | code       | comment    | blank      | total      |
++-------------------------------------------------------------------------------------------------------------+--------------------+------------+------------+------------+------------+
+| d:\my-project\butler-pro\client\index.html                                                                  | HTML               |        -12 |          0 |         -1 |        -13 |
+| d:\my-project\butler-pro\client\package.json                                                                | JSON               |        -32 |          0 |         -1 |        -33 |
+| d:\my-project\butler-pro\client\src\App.tsx                                                                 | TypeScript JSX     |        -28 |         -1 |         -5 |        -34 |
+| d:\my-project\butler-pro\client\src\api\auth.ts                                                             | TypeScript         |        -27 |         -1 |         -2 |        -30 |
+| d:\my-project\butler-pro\client\src\api\client.ts                                                           | TypeScript         |        -63 |         -4 |         -6 |        -73 |
+| d:\my-project\butler-pro\client\src\api\fund.ts                                                             | TypeScript         |        -12 |         -1 |         -2 |        -15 |
+| d:\my-project\butler-pro\client\src\api\message-bridge.ts                                                   | TypeScript         |         -8 |         -5 |         -4 |        -17 |
+| d:\my-project\butler-pro\client\src\api\product.ts                                                          | TypeScript         |        -50 |         -3 |         -5 |        -58 |
+| d:\my-project\butler-pro\client\src\api\purchase.ts                                                         | TypeScript         |        -17 |         -2 |         -3 |        -22 |
+| d:\my-project\butler-pro\client\src\api\sales.ts                                                            | TypeScript         |        -16 |         -2 |         -3 |        -21 |
+| d:\my-project\butler-pro\client\src\api\system.ts                                                           | TypeScript         |        -22 |         -1 |         -3 |        -26 |
+| d:\my-project\butler-pro\client\src\components\catalog-page.tsx                                             | TypeScript JSX     |       -147 |        -11 |        -10 |       -168 |
+| d:\my-project\butler-pro\client\src\components\error-boundary.tsx                                           | TypeScript JSX     |        -37 |         -1 |         -7 |        -45 |
+| d:\my-project\butler-pro\client\src\components\main-layout.tsx                                              | TypeScript JSX     |       -172 |         -4 |        -16 |       -192 |
+| d:\my-project\butler-pro\client\src\components\placeholder.tsx                                              | TypeScript JSX     |        -11 |         -1 |         -2 |        -14 |
+| d:\my-project\butler-pro\client\src\config\menu.tsx                                                         | TypeScript JSX     |       -184 |         -6 |         -5 |       -195 |
+| d:\my-project\butler-pro\client\src\hooks\use-debounced.ts                                                  | TypeScript         |         -9 |         -1 |         -2 |        -12 |
+| d:\my-project\butler-pro\client\src\hooks\usePermission.ts                                                  | TypeScript         |         -9 |         -5 |         -2 |        -16 |
+| d:\my-project\butler-pro\client\src\index.css                                                               | PostCSS            |       -152 |         -3 |        -21 |       -176 |
+| d:\my-project\butler-pro\client\src\main.tsx                                                                | TypeScript JSX     |        -16 |          0 |         -2 |        -18 |
+| d:\my-project\butler-pro\client\src\pages\change-password.tsx                                               | TypeScript JSX     |        -81 |         -2 |         -4 |        -87 |
+| d:\my-project\butler-pro\client\src\pages\dashboard.tsx                                                     | TypeScript JSX     |        -34 |         -1 |         -3 |        -38 |
+| d:\my-project\butler-pro\client\src\pages\fund\balance-page.tsx                                             | TypeScript JSX     |       -130 |         -4 |         -8 |       -142 |
+| d:\my-project\butler-pro\client\src\pages\fund\payable.tsx                                                  | TypeScript JSX     |         -4 |          0 |         -2 |         -6 |
+| d:\my-project\butler-pro\client\src\pages\fund\receivable.tsx                                               | TypeScript JSX     |         -4 |          0 |         -2 |         -6 |
+| d:\my-project\butler-pro\client\src\pages\fund\records.tsx                                                  | TypeScript JSX     |       -309 |         -5 |        -16 |       -330 |
+| d:\my-project\butler-pro\client\src\pages\login.tsx                                                         | TypeScript JSX     |        -69 |          0 |         -4 |        -73 |
+| d:\my-project\butler-pro\client\src\pages\product\brand.tsx                                                 | TypeScript JSX     |        -33 |          0 |         -3 |        -36 |
+| d:\my-project\butler-pro\client\src\pages\product\category.tsx                                              | TypeScript JSX     |       -215 |         -9 |        -13 |       -237 |
+| d:\my-project\butler-pro\client\src\pages\product\customer.tsx                                              | TypeScript JSX     |       -188 |         -4 |        -14 |       -206 |
+| d:\my-project\butler-pro\client\src\pages\product\import-modal.tsx                                          | TypeScript JSX     |       -252 |        -10 |        -16 |       -278 |
+| d:\my-project\butler-pro\client\src\pages\product\list.tsx                                                  | TypeScript JSX     |       -571 |        -13 |        -37 |       -621 |
+| d:\my-project\butler-pro\client\src\pages\product\supplier.tsx                                              | TypeScript JSX     |       -218 |         -4 |        -14 |       -236 |
+| d:\my-project\butler-pro\client\src\pages\product\unit.tsx                                                  | TypeScript JSX     |        -32 |          0 |         -3 |        -35 |
+| d:\my-project\butler-pro\client\src\pages\purchase\confirm.tsx                                              | TypeScript JSX     |       -175 |         -7 |        -13 |       -195 |
+| d:\my-project\butler-pro\client\src\pages\purchase\form.tsx                                                 | TypeScript JSX     |       -236 |        -12 |        -16 |       -264 |
+| d:\my-project\butler-pro\client\src\pages\purchase\list.tsx                                                 | TypeScript JSX     |       -481 |         -6 |        -21 |       -508 |
+| d:\my-project\butler-pro\client\src\pages\purchase\return.tsx                                               | TypeScript JSX     |       -308 |         -8 |        -18 |       -334 |
+| d:\my-project\butler-pro\client\src\pages\sale\edit.tsx                                                     | TypeScript JSX     |       -249 |         -2 |        -16 |       -267 |
+| d:\my-project\butler-pro\client\src\pages\sale\list.tsx                                                     | TypeScript JSX     |       -314 |         -1 |        -16 |       -331 |
+| d:\my-project\butler-pro\client\src\pages\sale\pos.tsx                                                      | TypeScript JSX     |       -322 |        -12 |        -22 |       -356 |
+| d:\my-project\butler-pro\client\src\pages\sale\print-return.tsx                                             | TypeScript JSX     |       -160 |         -2 |         -8 |       -170 |
+| d:\my-project\butler-pro\client\src\pages\sale\print.tsx                                                    | TypeScript JSX     |       -158 |         -8 |        -11 |       -177 |
+| d:\my-project\butler-pro\client\src\pages\sale\return.tsx                                                   | TypeScript JSX     |       -401 |         -7 |        -21 |       -429 |
+| d:\my-project\butler-pro\client\src\pages\system\log.tsx                                                    | TypeScript JSX     |        -98 |          0 |         -7 |       -105 |
+| d:\my-project\butler-pro\client\src\pages\system\user.tsx                                                   | TypeScript JSX     |       -323 |         -6 |        -16 |       -345 |
+| d:\my-project\butler-pro\client\src\router.tsx                                                              | TypeScript JSX     |       -126 |        -12 |        -13 |       -151 |
+| d:\my-project\butler-pro\client\src\store\auth.ts                                                           | TypeScript         |        -25 |         -2 |         -4 |        -31 |
+| d:\my-project\butler-pro\client\src\utils\capital.ts                                                        | TypeScript         |        -60 |        -11 |         -7 |        -78 |
+| d:\my-project\butler-pro\client\src\utils\format.ts                                                         | TypeScript         |         -4 |         -1 |         -1 |         -6 |
+| d:\my-project\butler-pro\client\tsconfig.json                                                               | JSON with Comments |        -11 |          0 |         -1 |        -12 |
+| d:\my-project\butler-pro\client\vite.config.ts                                                              | TypeScript         |        -17 |         -3 |         -2 |        -22 |
+| d:\my-project\butler-pro\server\nest-cli.json                                                               | JSON               |          9 |          0 |          1 |         10 |
+| d:\my-project\butler-pro\server\package.json                                                                | JSON               |         39 |          0 |          1 |         40 |
+| d:\my-project\butler-pro\server\prisma.config.ts                                                            | TypeScript         |         12 |          2 |          2 |         16 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260831114927_init_users_roles\migration.sql             | MS SQL             |         26 |          6 |          8 |         40 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260831115255_add_must_change_password\migration.sql     | MS SQL             |          1 |          1 |          1 |          3 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260831144023_add_operation_logs\migration.sql           | MS SQL             |         15 |          3 |          4 |         22 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260831160000_user_status_enum\migration.sql             | MS SQL             |          6 |          1 |          2 |          9 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260831170000_add_brands_units\migration.sql             | MS SQL             |         21 |          4 |          4 |         29 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260901123815_add_token_version\migration.sql            | MS SQL             |          5 |          5 |          5 |         15 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260901140000_add_categories\migration.sql               | MS SQL             |         13 |          3 |          3 |         19 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260902064507_product_inventory\migration.sql            | MS SQL             |         59 |         18 |         21 |         98 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260902115536_partner_tables\migration.sql               | MS SQL             |         25 |          5 |          7 |         37 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260902131052_product_default_supplier_idx\migration.sql | MS SQL             |          1 |          1 |          1 |          3 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260902154552_purchase_tables\migration.sql              | MS SQL             |         78 |         28 |         32 |        138 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260903043141_purchase_return_tables\migration.sql       | MS SQL             |         33 |         13 |         15 |         61 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260903052403_sales_tables\migration.sql                 | MS SQL             |         45 |         15 |         17 |         77 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260903101756_sale_return_tables\migration.sql           | MS SQL             |         43 |         14 |         16 |         73 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260903105423_fund_stocktake_tables\migration.sql        | MS SQL             |         52 |         18 |         21 |         91 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260903113746_stocktake_confirmer\migration.sql          | MS SQL             |          1 |          1 |          1 |          3 |
+| d:\my-project\butler-pro\server\prisma\migrations\20260903114431_inventory_record_operator\migration.sql    | MS SQL             |          1 |          1 |          1 |          3 |
+| d:\my-project\butler-pro\server\prisma\schema.prisma                                                        | Prisma             |        488 |         42 |         66 |        596 |
+| d:\my-project\butler-pro\server\prisma\seed.ts                                                              | TypeScript         |         52 |          5 |          9 |         66 |
+| d:\my-project\butler-pro\server\src\app.module.ts                                                           | TypeScript         |         36 |          0 |          2 |         38 |
+| d:\my-project\butler-pro\server\src\common\exceptions\biz.exception.ts                                      | TypeScript         |         10 |          1 |          2 |         13 |
+| d:\my-project\butler-pro\server\src\common\filters\http-exception.filter.ts                                 | TypeScript         |         96 |          8 |          6 |        110 |
+| d:\my-project\butler-pro\server\src\common\interceptors\response.interceptor.ts                             | TypeScript         |         14 |          4 |          2 |         20 |
+| d:\my-project\butler-pro\server\src\common\logger\index.ts                                                  | TypeScript         |         12 |          4 |          3 |         19 |
+| d:\my-project\butler-pro\server\src\common\logger\request-context.ts                                        | TypeScript         |          8 |          1 |          4 |         13 |
+| d:\my-project\butler-pro\server\src\common\middleware\request-id.middleware.ts                              | TypeScript         |         12 |          4 |          2 |         18 |
+| d:\my-project\butler-pro\server\src\common\pipes\zod-validation.pipe.ts                                     | TypeScript         |         23 |          4 |          3 |         30 |
+| d:\my-project\butler-pro\server\src\common\prisma\guard-db.ts                                               | TypeScript         |         36 |         14 |          5 |         55 |
+| d:\my-project\butler-pro\server\src\common\utils\crypto.ts                                                  | TypeScript         |          5 |          1 |          2 |          8 |
+| d:\my-project\butler-pro\server\src\common\utils\date.ts                                                    | TypeScript         |         11 |          1 |          2 |         14 |
+| d:\my-project\butler-pro\server\src\common\utils\money.test.ts                                              | TypeScript         |        123 |          6 |         23 |        152 |
+| d:\my-project\butler-pro\server\src\common\utils\money.ts                                                   | TypeScript         |        102 |         40 |         22 |        164 |
+| d:\my-project\butler-pro\server\src\common\utils\order-no.ts                                                | TypeScript         |         40 |         15 |          8 |         63 |
+| d:\my-project\butler-pro\server\src\config\configuration.ts                                                 | TypeScript         |         16 |          3 |          1 |         20 |
+| d:\my-project\butler-pro\server\src\main.ts                                                                 | TypeScript         |         22 |          3 |          6 |         31 |
+| d:\my-project\butler-pro\server\src\modules\auth\auth.controller.ts                                         | TypeScript         |         41 |          0 |          5 |         46 |
+| d:\my-project\butler-pro\server\src\modules\auth\auth.decorators.ts                                         | TypeScript         |         18 |          8 |          5 |         31 |
+| d:\my-project\butler-pro\server\src\modules\auth\auth.module.ts                                             | TypeScript         |         20 |          0 |          2 |         22 |
+| d:\my-project\butler-pro\server\src\modules\auth\auth.service.ts                                            | TypeScript         |        171 |          7 |         15 |        193 |
+| d:\my-project\butler-pro\server\src\modules\auth\guards\jwt-auth.guard.ts                                   | TypeScript         |         48 |          7 |          6 |         61 |
+| d:\my-project\butler-pro\server\src\modules\auth\guards\permissions.guard.ts                                | TypeScript         |         18 |          5 |          4 |         27 |
+| d:\my-project\butler-pro\server\src\modules\fund\fund.controller.ts                                         | TypeScript         |         74 |          4 |         10 |         88 |
+| d:\my-project\butler-pro\server\src\modules\fund\fund.module.ts                                             | TypeScript         |         11 |          0 |          2 |         13 |
+| d:\my-project\butler-pro\server\src\modules\fund\fund.service.ts                                            | TypeScript         |        440 |         29 |         27 |        496 |
+| d:\my-project\butler-pro\server\src\modules\health\health.controller.ts                                     | TypeScript         |         16 |          1 |          2 |         19 |
+| d:\my-project\butler-pro\server\src\modules\inventory\inventory.controller.ts                               | TypeScript         |         95 |          4 |         13 |        112 |
+| d:\my-project\butler-pro\server\src\modules\inventory\inventory.module.ts                                   | TypeScript         |         12 |          5 |          2 |         19 |
+| d:\my-project\butler-pro\server\src\modules\inventory\inventory.service.ts                                  | TypeScript         |        165 |         21 |         15 |        201 |
+| d:\my-project\butler-pro\server\src\modules\inventory\stocktake.service.ts                                  | TypeScript         |        269 |         15 |         11 |        295 |
+| d:\my-project\butler-pro\server\src\modules\prisma\prisma.module.ts                                         | TypeScript         |         16 |          1 |          2 |         19 |
+| d:\my-project\butler-pro\server\src\modules\prisma\prisma.service.ts                                        | TypeScript         |         15 |          4 |          3 |         22 |
+| d:\my-project\butler-pro\server\src\modules\product\catalog.controller.ts                                   | TypeScript         |        146 |          2 |         15 |        163 |
+| d:\my-project\butler-pro\server\src\modules\product\catalog.service.ts                                      | TypeScript         |        227 |         14 |         17 |        258 |
+| d:\my-project\butler-pro\server\src\modules\product\category.service.ts                                     | TypeScript         |        149 |          9 |          7 |        165 |
+| d:\my-project\butler-pro\server\src\modules\product\partner.controller.ts                                   | TypeScript         |        110 |          4 |         14 |        128 |
+| d:\my-project\butler-pro\server\src\modules\product\partner.service.ts                                      | TypeScript         |        279 |         10 |         16 |        305 |
+| d:\my-project\butler-pro\server\src\modules\product\product.controller.ts                                   | TypeScript         |        103 |          5 |         12 |        120 |
+| d:\my-project\butler-pro\server\src\modules\product\product.module.ts                                       | TypeScript         |         15 |          0 |          2 |         17 |
+| d:\my-project\butler-pro\server\src\modules\product\product.service.ts                                      | TypeScript         |        663 |         48 |         52 |        763 |
+| d:\my-project\butler-pro\server\src\modules\product\search-text.test.ts                                     | TypeScript         |         50 |          4 |          8 |         62 |
+| d:\my-project\butler-pro\server\src\modules\product\search-text.ts                                          | TypeScript         |         42 |         14 |          7 |         63 |
+| d:\my-project\butler-pro\server\src\modules\purchase\purchase-calc.test.ts                                  | TypeScript         |         45 |          7 |         10 |         62 |
+| d:\my-project\butler-pro\server\src\modules\purchase\purchase-calc.ts                                       | TypeScript         |         22 |         14 |          5 |         41 |
+| d:\my-project\butler-pro\server\src\modules\purchase\purchase-return.service.ts                             | TypeScript         |        207 |          9 |         13 |        229 |
+| d:\my-project\butler-pro\server\src\modules\purchase\purchase.controller.ts                                 | TypeScript         |        121 |          6 |         14 |        141 |
+| d:\my-project\butler-pro\server\src\modules\purchase\purchase.module.ts                                     | TypeScript         |         11 |          0 |          2 |         13 |
+| d:\my-project\butler-pro\server\src\modules\purchase\purchase.service.ts                                    | TypeScript         |        541 |         28 |         38 |        607 |
+| d:\my-project\butler-pro\server\src\modules\sale\sale-return.service.ts                                     | TypeScript         |        257 |         12 |         13 |        282 |
+| d:\my-project\butler-pro\server\src\modules\sale\sale.controller.ts                                         | TypeScript         |        113 |          6 |         13 |        132 |
+| d:\my-project\butler-pro\server\src\modules\sale\sale.module.ts                                             | TypeScript         |         12 |          0 |          2 |         14 |
+| d:\my-project\butler-pro\server\src\modules\sale\sale.service.ts                                            | TypeScript         |        550 |         40 |         34 |        624 |
+| d:\my-project\butler-pro\server\src\modules\system\log.service.ts                                           | TypeScript         |         40 |          0 |          3 |         43 |
+| d:\my-project\butler-pro\server\src\modules\system\operation-log.module.ts                                  | TypeScript         |          8 |          1 |          2 |         11 |
+| d:\my-project\butler-pro\server\src\modules\system\operation-log.service.ts                                 | TypeScript         |         36 |          4 |          4 |         44 |
+| d:\my-project\butler-pro\server\src\modules\system\system.controller.ts                                     | TypeScript         |         78 |          0 |          9 |         87 |
+| d:\my-project\butler-pro\server\src\modules\system\system.module.ts                                         | TypeScript         |         11 |          0 |          2 |         13 |
+| d:\my-project\butler-pro\server\src\modules\system\user.service.ts                                          | TypeScript         |        189 |          8 |         10 |        207 |
+| d:\my-project\butler-pro\server\tsconfig.build.json                                                         | JSON               |          4 |          0 |          1 |          5 |
+| d:\my-project\butler-pro\server\tsconfig.json                                                               | JSON with Comments |         16 |          0 |          1 |         17 |
+| Total                                                                                                       |                    |        433 |        447 |        327 |      1,207 |
++-------------------------------------------------------------------------------------------------------------+--------------------+------------+------------+------------+------------+
