@@ -41,7 +41,7 @@ export class ProductService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
-  ) {}
+  ) { }
 
   // ---------------- 查询 ----------------
 
@@ -129,15 +129,15 @@ export class ProductService {
     const ids = idRows.map((r) => r.id);
     const rows = ids.length
       ? await this.prisma.product.findMany({
-          where: { id: { in: ids } },
-          include: {
-            category: { select: { name: true } },
-            brand: { select: { name: true } },
-            unit: { select: { name: true } },
-            inventory: { select: { qty: true } },
-            defaultSupplier: { select: { name: true } },
-          },
-        })
+        where: { id: { in: ids } },
+        include: {
+          category: { select: { name: true } },
+          brand: { select: { name: true } },
+          unit: { select: { name: true } },
+          inventory: { select: { qty: true } },
+          defaultSupplier: { select: { name: true } },
+        },
+      })
       : [];
     const byId = new Map(rows.map((r) => [r.id, r]));
     return {
