@@ -62,6 +62,17 @@ describe('money 基础运算', () => {
     assert.throws(() => dec('abc'), MoneyError);
   });
 
+  it('dec 形态预检与契约谓词同源：非十进制文本形态 fail-fast', () => {
+    assert.throws(() => dec('1e3'), MoneyError); // 科学计数（wire 层同样拒绝）
+    assert.throws(() => dec('+5'), MoneyError);
+    assert.throws(() => dec('.5'), MoneyError);
+    assert.throws(() => dec('5.'), MoneyError);
+    assert.throws(() => dec(' 12'), MoneyError);
+    assert.throws(() => dec('1.23456'), MoneyError); // 超 4 位小数 = 未取整中间值误序列化
+    assert.equal(dec('1.2345').toFixed(4), '1.2345'); // 成本文本 4 位（最宽合法形态）放行
+    assert.equal(dec('-0.00').toFixed(2), '0.00'); // 带符号零形态放行（出口归一在 round2/moneyText）
+  });
+
   it('div 除 0 抛错', () => {
     assert.throws(() => div('10', '0'), MoneyError);
   });

@@ -337,7 +337,7 @@ butler-pro/
 - **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`，不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
 - **-0 归一**：所有输出出口统一归一，杜绝 `"-0"` 落库/外显。
 - **值域护栏**：`round2` 出口按 DB 位宽封顶（decimal(12,2) 上限 9999999999.99）、`round4` 按 decimal(12,4) 上限 999999.9999，超限抛 `MONEY_OUT_OF_RANGE`；护栏同时保证 decimal.js toString 永不输出指数形式（decimal.js 对 ≥1e21 输出 `1e+21`）。
-- **number 全域禁入（2026-09-05 strict string 定稿）**：`DecInput = string | Decimal`（Prisma decimal 读取值经 `Decimal.isDecimal` 跨实例识别放行），运行时收到 number 一律 MoneyError fail-fast，杜绝双精度尾数污染半入边界——此前"number 经 toString 进 Decimal"的容差通道已移除。折扣率的 rate 入参是唯一保留的 number 形参（计算参数非金额，见下）。
+- **number 全域禁入（2026-09-05 strict string 定稿）**：`DecInput = string | Decimal`（Prisma decimal 读取值经 `Decimal.isDecimal` 跨实例识别放行），运行时收到 number 一律 MoneyError fail-fast，杜绝双精度尾数污染半入边界——此前"number 经 toString 进 Decimal"的容差通道已移除。折扣率的 rate 入参是唯一保留的 number 形参（计算参数非金额，见下）。`dec()` 对 string 先过契约同源形态预检（`isMoneyTextShape`，最宽按成本 4 位小数，拒绝 "1e3"/"+5"/".5"/超 4 位小数等非人类可读形态），值域仍由出口 guard2/guard4 按字段位宽把关。
 - **整数分换算（2026-09-04 新增；2026-09-05 收口为唯一 number 出口）**：`toCents`/`fromCents` 是全模块**唯一** number 边界，供 FIFO 核销整数精确比较/累加——先 round2 归一再乘 100，decimal(12,2) 分值 ≤1e12 在 2^53 内恒精确，超安全整数抛错；核销引擎（fund-fifo.ts）**入参 DecInput、出口一律整数分**（allocateFifo 返回分值 Map、derivePaymentStatus 收分值），转元文本由调用方 `moneyText(fromCents(cents))` 完成，禁用 epsilon 比较。
 - **wire 文本出口（2026-09-04 string 模式新增）**：`moneyText`/`qtyText`（canonical 两位）/`costText`（canonical 四位）是响应组装唯一出口，含 -0 归一与值域护栏；契约 DTO 工厂按此形态强校验。`neg(v)` 供 changeStock 等 DecInput 入参取负（禁止 `-qty` 数字化）。`MAX_MONEY_2/4` 上限常量唯一来源 = 契约包（canonical 文本），server 侧 `new Decimal` 直接消费。
 
@@ -379,7 +379,7 @@ butler-pro/
 
 ### 契约与前端边界
 
-- 契约包金额/数量校验统一走 `money-schema.ts` 工厂（输入 `moneySchema`/`signedMoneySchema`/`quantitySchema`，响应 DTO `moneyDtoSchema`/`signedMoneyDtoSchema`/`quantityDtoSchema`/`costDtoSchema`，2026-09-04 string 模式定稿）：形态用正则锁死、值域纯字符串位数判断，附 DB 位宽护栏；各模块禁止再散写 `z.number()` 金额字段或 `multipleOf(0.01)`。**折扣率保持 number**（`discountRateSchema`，禁止复用 normalizeMoneyInput——number 会被归一成文本被 z.number() 拒绝）。
+- 契约包金额/数量校验统一走 `money-schema.ts` 工厂（输入 `moneySchema`/`signedMoneySchema`/`quantitySchema`，响应 DTO `moneyDtoSchema`/`signedMoneyDtoSchema`/`quantityDtoSchema`/`costDtoSchema`，2026-09-04 string 模式定稿）：形态用正则锁死、值域纯字符串位数判断，附 DB 位宽护栏；各模块禁止再散写 `z.number()` 金额字段或 `multipleOf(0.01)`。**形态/值域规则单一事实源（2026-09-05 消双轨）**：`isMoneyTextShape`/`isMoneyTextInRange`/`isCanonicalMoneyText` 纯字符串谓词导出自契约包，schema refine 与 server `dec()` 形态预检共用同一实现，两层规则不可能漂移。**折扣率保持 number**（`discountRateSchema`，禁止复用 normalizeMoneyInput——number 会被归一成文本被 z.number() 拒绝）；折扣率范围常量 `MIN/MAX_DISCOUNT_RATE` 唯一来源亦为契约包，schema 校验与 server `applyDiscountRate` 共用。
 - 前端金额预览统一走 `client/src/utils/money.ts`（decimal.js，与服务端 half-up 同口径的 `moneyText/lineAmountText/sumText/subText/discountPriceText/discountRateOf/cmpMoney/isNegMoney`），保证"预览 = 落库"；金额输入组件 InputNumber 一律 `stringMode`（min/max 用字符串字面量，AntD 泛型按 value 推导）；金额比较只用 `cmpMoney`，禁止文本直接 `<` 比较（字典序会错）或 `Number()` 后算术；`moneyToNumber` 仅限图表等展示终点。计算结果不提交，落库仍以服务端为准。
 - 大写金额转换（送货单打印，M4）收口 client/src/utils/capital.ts，输入 canonical 文本、按字符串位取角分，与展示共用同一舍入口径。
 - **报表/仪表盘时间窗口禁止 JS Date 参数**：与 @db.Date/timestamp 列比较一律传 'YYYY-MM-DD' 字符串并在 SQL 显式 `::date`/`::timestamp` 收口——东八区零点的 Date 经驱动 UTC 序列化后日期退回一天，"今日"会静默变成"昨日"（2026-09-04 已修复，见已知坑⑪）。

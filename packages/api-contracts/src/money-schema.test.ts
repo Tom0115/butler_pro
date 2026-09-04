@@ -3,8 +3,13 @@ import { describe, it } from 'node:test';
 import {
   costDtoSchema,
   discountRateSchema,
+  isCanonicalMoneyText,
+  isMoneyTextInRange,
+  isMoneyTextShape,
+  MAX_DISCOUNT_RATE,
   moneyDtoSchema,
   moneySchema,
+  MIN_DISCOUNT_RATE,
   quantitySchema,
   signedMoneyDtoSchema,
   signedMoneySchema,
@@ -17,6 +22,69 @@ import {
 const ok = <T>(schema: { parse: (v: unknown) => T }, v: unknown): T => schema.parse(v);
 const bad = (schema: { parse: (v: unknown) => unknown }, v: unknown) =>
   assert.throws(() => schema.parse(v), Error, `应当拒绝: ${String(v)}`);
+
+// 金额文本谓词（isMoneyTextShape / isMoneyTextInRange / isCanonicalMoneyText）：
+// schema refine 与 server dec() 形态预检共用的规则唯一实现，改这里必须同时核对两侧行为。
+describe('isMoneyTextShape（形态白名单）', () => {
+  it('接受合法十进制文本（含符号、1~maxScale 位小数）', () => {
+    assert.equal(isMoneyTextShape('12.34', 2), true);
+    assert.equal(isMoneyTextShape('-12.3', 2), true);
+    assert.equal(isMoneyTextShape('12', 2), true);
+    assert.equal(isMoneyTextShape('0.05', 2), true);
+    assert.equal(isMoneyTextShape('-1.2345', 4), true);
+  });
+
+  it('拒绝非人类可读形态与超小数位', () => {
+    assert.equal(isMoneyTextShape('1e3', 2), false);
+    assert.equal(isMoneyTextShape('+5', 2), false);
+    assert.equal(isMoneyTextShape('.5', 2), false);
+    assert.equal(isMoneyTextShape('5.', 2), false);
+    assert.equal(isMoneyTextShape(' 12', 2), false);
+    assert.equal(isMoneyTextShape('', 2), false);
+    assert.equal(isMoneyTextShape('--5', 2), false);
+    assert.equal(isMoneyTextShape('1.2345', 2), false); // 超过 maxScale
+    assert.equal(isMoneyTextShape(12 as unknown as string, 2), false); // 非字符串
+  });
+});
+
+describe('isMoneyTextInRange（纯字符串位数规则）', () => {
+  it('按位宽判断整数部分位数（去前导零）', () => {
+    assert.equal(isMoneyTextInRange('9999999999.99', 2), true); // decimal(12,2) 上限
+    assert.equal(isMoneyTextInRange('0000999999999.99', 2), true); // 去前导零后 10 位
+    assert.equal(isMoneyTextInRange('10000000000', 2), false); // 11 位必超限
+    assert.equal(isMoneyTextInRange('-9999999999.99', 2), true);
+    assert.equal(isMoneyTextInRange('999999.9999', 4), true); // decimal(12,4) 上限
+    assert.equal(isMoneyTextInRange('1000000', 4), false);
+  });
+});
+
+describe('isCanonicalMoneyText（固定小数位 + 拒绝 -0 + 值域）', () => {
+  it('只接受 canonical 固定位数文本', () => {
+    assert.equal(isCanonicalMoneyText('12.30', 2), true);
+    assert.equal(isCanonicalMoneyText('12.3', 2), false);
+    assert.equal(isCanonicalMoneyText('12', 2), false);
+    assert.equal(isCanonicalMoneyText('-3.25', 2), true);
+    assert.equal(isCanonicalMoneyText('-0.00', 2), false);
+    assert.equal(isCanonicalMoneyText('10000000000.00', 2), false); // 超位宽
+    assert.equal(isCanonicalMoneyText('1.2345', 4), true);
+    assert.equal(isCanonicalMoneyText('1.234', 4), false);
+    assert.equal(isCanonicalMoneyText('-0.0000', 4), false);
+  });
+});
+
+describe('折扣率范围常量（schema 与 server 共用的单一事实源）', () => {
+  it('常量值锁定 0.01–100', () => {
+    assert.equal(MIN_DISCOUNT_RATE, 0.01);
+    assert.equal(MAX_DISCOUNT_RATE, 100);
+  });
+
+  it('discountRateSchema 边界与常量一致', () => {
+    assert.equal(ok(discountRateSchema(), MIN_DISCOUNT_RATE), 0.01);
+    assert.equal(ok(discountRateSchema(), MAX_DISCOUNT_RATE), 100);
+    bad(discountRateSchema(), 0.009);
+    bad(discountRateSchema(), 100.01);
+  });
+});
 
 describe('moneySchema（非负金额输入）', () => {
   it('number 输入归一为两位文本', () => {

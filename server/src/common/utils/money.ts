@@ -1,5 +1,11 @@
 import Decimal from 'decimal.js';
-import { MAX_MONEY_2 as WIRE_MAX_MONEY_2, MAX_MONEY_4 as WIRE_MAX_MONEY_4 } from '@butler/api-contracts';
+import {
+  MAX_MONEY_2 as WIRE_MAX_MONEY_2,
+  MAX_MONEY_4 as WIRE_MAX_MONEY_4,
+  MAX_DISCOUNT_RATE,
+  MIN_DISCOUNT_RATE,
+  isMoneyTextShape,
+} from '@butler/api-contracts';
 
 /**
  * 金额计算唯一入口（AGENTS 9.10 钱相关设计；2026-09-05 全链路字符串化定稿）。
@@ -69,13 +75,18 @@ function describe(v: unknown): string {
 
 /**
  * 任意输入收口为 Decimal——本模块一切运算的统一入口。
- * string 交给 Decimal 解析（解析失败抛 MoneyError）；Decimal 经 Decimal.isDecimal
- * 放行（比 instanceof 更宽：兼容 Prisma 等另一模块实例的同名实现）；
- * 其余类型（number、null、undefined、对象等，类型层已不可能，拦截绕过类型的运行时脏输入）一律 fail-fast。
+ * - Decimal 经 Decimal.isDecimal 放行（比 instanceof 更宽：兼容 Prisma 等另一模块实例的
+ *   同名实现，如 DB decimal 字段读取值），不做形态检查；
+ * - string 先过契约同源的形态预检（isMoneyTextShape，最宽按成本 4 位小数）：拒绝
+ *   "1e3"/"+5"/".5"/" 12"/超 4 位小数等非人类可读形态——wire 金额/数量 ≤2 位、
+ *   成本文本 ≤4 位（DB decimal(12,4) ::text），超 4 位只可能是未取整中间值被误序列化，
+ *   fail-fast 优于静默吞掉；值域不在此校验，由出口 guard2/guard4 按字段位宽把关；
+ * - 其余类型（number、null、undefined、对象等，类型层已不可能，拦截绕过类型的运行时脏输入）一律 fail-fast。
  */
 export function dec(v: DecInput): Decimal {
   if (Decimal.isDecimal(v)) return v;
   if (typeof v === 'string') {
+    if (!isMoneyTextShape(v, 4)) throw new MoneyError(`非法金额: ${v}`);
     try {
       return new MoneyDecimal(v);
     } catch {
@@ -196,10 +207,9 @@ function centsToDecimal(cents: bigint): Decimal {
 // 业务规则（折扣价 / 行金额）
 // ---------------------------------------------------------------------------
 
-/** 折扣率合法范围：百分比语义（100 = 无折扣），0.01–100；免费（0）与负折扣不合法。
- *  折扣率是计算参数非计量值（AGENTS 9.10 定稿），保持 number 量纲，wire 为 number。 */
-export const MIN_DISCOUNT_RATE = 0.01;
-export const MAX_DISCOUNT_RATE = 100;
+/** 折扣率合法范围（0.01–100，百分比语义 100 = 无折扣）：唯一来源 = 契约包，
+ *  与 discountRateSchema 校验共用（2026-09-05 消双轨）；rate 是 number 量纲（计算参数非计量值）。 */
+export { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE };
 
 /**
  * 折扣价折算（M4 开单）：折扣价 = round2(单价 × 折扣率 / 100)，此为本链路唯一取整点。
