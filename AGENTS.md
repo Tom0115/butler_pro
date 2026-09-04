@@ -308,6 +308,12 @@ butler-pro/
 - 处置：`pnpm config set registry https://registry.npmmirror.com --global` 后恢复（校验 2.6s 通过）；卡死的任务先 kill 再重跑
 - 效验：install 秒级完成；后续如再遇卡死先查 `pnpm config get registry` 与 npmjs 连通性
 
+**⑬ SQL 乘法聚合 scale 相加，裸 ::text 打爆 dec() 形态预检（已发生 1 次，2026-09-05）**
+
+- 症状：销售报表/仪表盘对毛利可见角色必 500（日志 `MoneyError: 非法金额: 37.020000` 这类 6 位小数文本）
+- 根因：Postgres numeric 乘法**小数位相加**——qty decimal(12,2) × cost_price decimal(12,4) 乘积 scale=6，`SUM(...)::text` 原样输出 6 位小数文本，被 `dec()` 契约同源形态预检（≤4 位）拒绝；纯函数单测测不到 raw SQL 链路
+- 处置：乘法聚合一律 `ROUND(..., 2)` 收口再 `::text`（Postgres ROUND 半远离零，与 HALF_UP 同口径）；report-sql.test.ts 源码扫描哨兵兜底；9.6 集成测试落地后补真库用例
+
 
 ---
 
@@ -333,7 +339,7 @@ butler-pro/
 
 ### money.ts 防御契约（2026-09-02 二次评审补强）
 
-- **MoneyError 领域错误**：所有函数对非法输入 fail-fast 抛 `MoneyError`（带建议错误码 `MONEY_INVALID`/`MONEY_OUT_OF_RANGE`），绝不产出 NaN/Infinity/超位宽值；服务层捕获后转 `BizException(ERR.MONEY.*)`，避免泛化 500。
+- **MoneyError 领域错误**：所有函数对非法输入 fail-fast 抛 `MoneyError`（错误码即契约 `ERR.MONEY` 叶子值 `MONEY_INVALID`/`MONEY_OUT_OF_RANGE`），绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器统一承接**（MoneyError → HTTP 200 + 对应 ERR.MONEY 码，2026-09-05 落地于 GlobalExceptionFilter，服务层无需散写 try/catch），避免泛化 500。
 - **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`，不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
 - **-0 归一**：所有输出出口统一归一，杜绝 `"-0"` 落库/外显。
 - **值域护栏**：`round2` 出口按 DB 位宽封顶（decimal(12,2) 上限 9999999999.99）、`round4` 按 decimal(12,4) 上限 999999.9999，超限抛 `MONEY_OUT_OF_RANGE`；护栏同时保证 decimal.js toString 永不输出指数形式（decimal.js 对 ≥1e21 输出 `1e+21`）。
@@ -383,6 +389,7 @@ butler-pro/
 - 前端金额预览统一走 `client/src/utils/money.ts`（decimal.js，与服务端 half-up 同口径的 `moneyText/lineAmountText/sumText/subText/discountPriceText/discountRateOf/cmpMoney/isNegMoney`），保证"预览 = 落库"；金额输入组件 InputNumber 一律 `stringMode`（min/max 用字符串字面量，AntD 泛型按 value 推导）；金额比较只用 `cmpMoney`，禁止文本直接 `<` 比较（字典序会错）或 `Number()` 后算术；`moneyToNumber` 仅限图表等展示终点。计算结果不提交，落库仍以服务端为准。
 - 大写金额转换（送货单打印，M4）收口 client/src/utils/capital.ts，输入 canonical 文本、按字符串位取角分，与展示共用同一舍入口径。
 - **报表/仪表盘时间窗口禁止 JS Date 参数**：与 @db.Date/timestamp 列比较一律传 'YYYY-MM-DD' 字符串并在 SQL 显式 `::date`/`::timestamp` 收口——东八区零点的 Date 经驱动 UTC 序列化后日期退回一天，"今日"会静默变成"昨日"（2026-09-04 已修复，见已知坑⑪）。
+- **raw SQL 文本出口纪律（2026-09-05，已知坑⑬）**：`::text` 输出直接喂 money 链路的，乘法聚合一律 `ROUND(..., 2)` 收口——Postgres numeric 乘法 scale 相加（12,2 × 12,4 = 6 位小数），裸文本会被 `dec()` 形态预检拒绝；Postgres `ROUND(numeric)` 半远离零与 HALF_UP 同口径。report-sql.test.ts 以源码扫描兜底，集成测试落地后由真库用例接管。
 
 ### 落地节奏与测试
 

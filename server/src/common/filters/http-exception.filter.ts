@@ -8,12 +8,15 @@ import {
 import type { Response } from 'express';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
+import { MoneyError } from '../utils/money.js';
 import { logger } from '../logger/index.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 
 /**
  * 全局异常过滤器（9.3 响应协议）：
  * - BizException → HTTP 200 + 业务错误码
+ * - MoneyError → HTTP 200 + ERR.MONEY 叶子值（9.10 fail-fast 保险丝的协议化出口，
+ *   code 单一事实源与契约对齐，服务层无需散写 try/catch）
  * - 401/403 → 保留真实状态码（跳登录/无权限的语义依赖它）
  * - 其余 → HTTP 500 + SYSTEM_ERROR，message 附 requestId 短码便于报障检索
  */
@@ -32,6 +35,17 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         ...(exception.bizDetails !== undefined
           ? { details: exception.bizDetails }
           : {}),
+      });
+      return;
+    }
+
+    if (exception instanceof MoneyError) {
+      // 保险丝触发即异常信号（正常链路 zod 已挡、业务层有前置校验），warn 级留痕供检索
+      logger.warn(`MoneyError: ${exception.message}`);
+      res.status(HttpStatus.OK).json({
+        code: exception.code,
+        message: exception.message,
+        data: null,
       });
       return;
     }

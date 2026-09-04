@@ -140,11 +140,12 @@ export class ReportService {
         GROUP BY p.name ORDER BY total DESC`;
     }
 
-    // 成本聚合（A4/A5：Σ qty × cost_price 快照）
+    // 成本聚合（A4/A5：Σ qty × cost_price 快照）。乘法 scale 相加（12,2 × 12,4 = 6 位小数），
+    // 必须 ROUND 收口到分位再 ::text，否则超 dec() 形态预检位宽直接 500（已知坑⑬）
     const costRows = canSeeProfit
       ? await this.prisma.$queryRaw<Array<{ k: string | null; cost: string }>>`
           SELECT ${groupBy === 'day' ? Prisma.sql`o.sale_date::text` : groupBy === 'product' ? Prisma.sql`p.name` : groupBy === 'customer' ? Prisma.sql`COALESCE(c.name, '散客')` : Prisma.sql`o.payment_method::text`} AS k,
-            COALESCE(SUM(i.qty * i.cost_price), 0)::text AS cost
+            ROUND(COALESCE(SUM(i.qty * i.cost_price), 0), 2)::text AS cost
           FROM sales_order_items i
           JOIN sales_orders o ON o.id = i.sales_order_id
           LEFT JOIN customers c ON c.id = o.customer_id
@@ -211,7 +212,7 @@ export class ReportService {
     const costFor = async (gte: string, lt: string): Promise<string | null> => {
       if (!canSeeProfit) return null;
       const rows = await this.prisma.$queryRaw<Array<{ cost: string | null }>>`
-        SELECT COALESCE(SUM(i.qty * i.cost_price), 0)::text AS cost
+        SELECT ROUND(COALESCE(SUM(i.qty * i.cost_price), 0), 2)::text AS cost
         FROM sales_order_items i JOIN sales_orders o ON o.id = i.sales_order_id
         WHERE o.status = 'completed' AND o.sale_date >= ${gte}::date AND o.sale_date < ${lt}::date`;
       return moneyText(rows[0]?.cost ?? '0');
