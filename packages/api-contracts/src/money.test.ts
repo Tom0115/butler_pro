@@ -13,11 +13,11 @@ import {
   quantitySchema,
   signedMoneyDtoSchema,
   signedMoneySchema,
-} from './money-schema.js';
+} from './money.js';
 
 // 金额/数量 string 模式契约测试（9.10）：
 // 输入工厂容差归一（number → 两位文本）；DTO 工厂严格 canonical（固定位数文本，不归一）。
-// 改 money-schema 必须带测试：这是全系统金额 wire format 的唯一守门员。
+// 改 money 必须带测试：这是全系统金额 wire format 的唯一守门员。
 
 const ok = <T>(schema: { parse: (v: unknown) => T }, v: unknown): T => schema.parse(v);
 const bad = (schema: { parse: (v: unknown) => unknown }, v: unknown) =>

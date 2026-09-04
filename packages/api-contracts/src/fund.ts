@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { dateString } from './endpoint.js';
-import { moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money-schema.js';
+import { moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 资金模块契约（REQUIREMENTS 3.5 / 5.2 末 / E1/E5）：

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { costDtoSchema, moneyDtoSchema, moneySchema } from './money-schema.js';
+import { costDtoSchema, moneyDtoSchema, moneySchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）

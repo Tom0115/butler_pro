@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { costDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money-schema.js';
+import { costDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）

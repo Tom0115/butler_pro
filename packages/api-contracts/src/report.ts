@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from './endpoint.js';
 import { dateString } from './endpoint.js';
-import { moneyDtoSchema, quantityDtoSchema, signedMoneyDtoSchema } from './money-schema.js';
+import { moneyDtoSchema, quantityDtoSchema, signedMoneyDtoSchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 报表契约（REQUIREMENTS 3.6 / A1/A2/A4/A5）：

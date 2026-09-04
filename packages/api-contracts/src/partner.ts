@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { signedMoneyDtoSchema, signedMoneySchema } from './money-schema.js';
+import { signedMoneyDtoSchema, signedMoneySchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 供应商 / 客户（REQUIREMENTS 3.1 / 5.7）：

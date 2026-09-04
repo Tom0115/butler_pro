@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { moneyDtoSchema, quantityDtoSchema, quantitySchema, signedMoneyDtoSchema } from './money-schema.js';
+import { moneyDtoSchema, quantityDtoSchema, quantitySchema, signedMoneyDtoSchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 库存模块契约（REQUIREMENTS 3.4 / 5.3 / A1/A8）：

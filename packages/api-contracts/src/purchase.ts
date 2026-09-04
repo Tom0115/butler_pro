@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { moneyDtoSchema, moneySchema } from './money-schema.js';
+import { moneyDtoSchema, moneySchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 采购模块契约（REQUIREMENTS 3.2 / 5.1 / 规则 C 组）
