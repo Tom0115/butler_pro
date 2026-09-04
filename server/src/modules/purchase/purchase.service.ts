@@ -17,7 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, round2 } from '../../common/utils/money.js';
+import { add, round2, neg, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
 import { calcLineAmount } from './purchase-calc.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -54,7 +54,7 @@ const orderInclude = {
 
 type OrderRow = Prisma.PurchaseOrderGetPayload<{ include: typeof orderInclude }>;
 
-const Q = (n: number) => round2(n).toFixed(2);
+const Q = (n: DecInput) => round2(n).toFixed(2);
 /** date-only 输入转 Date（@db.Date 列；formatDate 输出侧同口径） */
 const D = (s: string) => new Date(s);
 
@@ -97,8 +97,8 @@ export class PurchaseService {
         supplierId: Number(r.supplierId),
         supplierName: r.supplier.name,
         status: r.status,
-        totalAmount: Number(r.totalAmount),
-        freight: Number(r.freight),
+        totalAmount: moneyText(r.totalAmount),
+        freight: moneyText(r.freight),
         orderDate: formatDate(r.orderDate),
         expectedArrivalDate: r.expectedArrivalDate ? formatDate(r.expectedArrivalDate) : null,
         logisticsNo: r.logisticsNo,
@@ -134,7 +134,7 @@ export class PurchaseService {
       productId: i.productId,
       orderedQty: Q(i.orderedQty),
       unitPrice: Q(i.unitPrice),
-      amount: Q(calcLineAmount(i.orderedQty, i.unitPrice)),
+      amount: calcLineAmount(i.orderedQty, i.unitPrice),
       remark: i.remark,
     }));
     const totalAmount = add(...lines.map((l) => l.amount)).toFixed(2);
@@ -186,7 +186,7 @@ export class PurchaseService {
       productId: i.productId,
       orderedQty: Q(i.orderedQty),
       unitPrice: Q(i.unitPrice),
-      amount: Q(calcLineAmount(i.orderedQty, i.unitPrice)),
+      amount: calcLineAmount(i.orderedQty, i.unitPrice),
       remark: i.remark,
     }));
     const totalAmount = add(...lines.map((l) => l.amount)).toFixed(2);
@@ -219,14 +219,14 @@ export class PurchaseService {
             rc.items.map((it) => ({
               receiptId: Number(rc.id),
               productId: Number(it.productId),
-              qty: Number(it.qty),
+              qty: it.qty,
             })),
           )
           .sort((a, b) => a.productId - b.productId);
         for (const l of undoLines) {
           await this.inventory.changeStock(tx, {
             productId: l.productId,
-            changeQty: -l.qty,
+            changeQty: neg(l.qty),
             bizType: INVENTORY_BIZ_TYPES.REVERSE,
             bizId: l.receiptId,
             operatorId: Number(operator.sub),
@@ -333,8 +333,8 @@ export class PurchaseService {
       supplierId: Number(row.supplierId),
       supplierName: row.supplier.name,
       status: row.status,
-      totalAmount: Number(row.totalAmount),
-      freight: Number(row.freight),
+      totalAmount: moneyText(row.totalAmount),
+      freight: moneyText(row.freight),
       orderDate: formatDate(row.orderDate),
       expectedArrivalDate: row.expectedArrivalDate ? formatDate(row.expectedArrivalDate) : null,
       logisticsNo: row.logisticsNo,
@@ -353,17 +353,17 @@ export class PurchaseService {
         productCode: i.product.code,
         spec: i.product.spec,
         unitName: i.product.unit?.name ?? null,
-        orderedQty: Number(i.orderedQty),
-        unitPrice: Number(i.unitPrice),
-        amount: Number(i.amount),
-        receivedQty: Number(i.receivedQty),
+        orderedQty: qtyText(i.orderedQty),
+        unitPrice: moneyText(i.unitPrice),
+        amount: moneyText(i.amount),
+        receivedQty: qtyText(i.receivedQty),
         remark: i.remark,
       })),
       receipts: row.receipts.map((rc) => ({
         id: Number(rc.id),
         receiptNo: rc.receiptNo,
-        totalAmount: Number(rc.totalAmount),
-        freight: Number(rc.freight),
+        totalAmount: moneyText(rc.totalAmount),
+        freight: moneyText(rc.freight),
         status: rc.status,
         operatorName: rc.operator.name,
         remark: rc.remark,
@@ -371,9 +371,9 @@ export class PurchaseService {
         items: rc.items.map((ri) => ({
           productId: Number(ri.productId),
           productName: ri.product.name,
-          qty: Number(ri.qty),
-          unitPrice: Number(ri.unitPrice),
-          amount: Number(ri.amount),
+          qty: qtyText(ri.qty),
+          unitPrice: moneyText(ri.unitPrice),
+          amount: moneyText(ri.amount),
         })),
       })),
     };

@@ -24,7 +24,7 @@ import { purchaseApi, purchaseReturnApi } from '../../api/purchase';
 import { partnerApi, productApi } from '../../api/product';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
-import { lineAmount, sumAmounts } from '../../utils/money';
+import { lineAmountText, sumText } from '../../utils/money';
 import { usePermission } from '../../hooks/usePermission';
 
 /**
@@ -35,8 +35,8 @@ import { usePermission } from '../../hooks/usePermission';
 
 interface ReturnItemRow {
   productId?: number;
-  qty?: number;
-  unitPrice?: number;
+  qty?: string;
+  unitPrice?: string;
 }
 
 export default function PurchaseReturnPage() {
@@ -87,7 +87,7 @@ export default function PurchaseReturnPage() {
   });
 
   const rows = (Form.useWatch('items', form) ?? []) as ReturnItemRow[];
-  const totalPreview = sumAmounts(...rows.map((r) => lineAmount(r.unitPrice ?? 0, r.qty ?? 0)));
+  const totalPreview = sumText(...rows.map((r) => lineAmountText(r.unitPrice ?? '0', r.qty ?? '0')));
 
   const productOptions = (productQuery.data?.list ?? []).map((p) => ({
     value: p.id,
@@ -294,17 +294,17 @@ export default function PurchaseReturnPage() {
                       rules={[{ required: true, message: '数量' }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <InputNumber min={0.01} precision={2} placeholder="退货数量" style={{ width: 110 }} />
+                      <InputNumber stringMode min="0.01" precision={2} placeholder="退货数量" style={{ width: 110 }} />
                     </Form.Item>
                     <Form.Item
                       name={[field.name, 'unitPrice']}
                       rules={[{ required: true, message: '单价' }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <InputNumber min={0} precision={2} placeholder="退货单价" style={{ width: 110 }} />
+                      <InputNumber stringMode min="0" precision={2} placeholder="退货单价" style={{ width: 110 }} />
                     </Form.Item>
                     <Typography.Text type="secondary" style={{ width: 90, display: 'inline-block' }}>
-                      {money(lineAmount(rows[field.name]?.unitPrice ?? 0, rows[field.name]?.qty ?? 0))}
+                      {money(lineAmountText(rows[field.name]?.unitPrice ?? '0', rows[field.name]?.qty ?? '0'))}
                     </Typography.Text>
                     <MinusCircleOutlined
                       style={{ color: '#999' }}

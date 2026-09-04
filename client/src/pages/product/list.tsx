@@ -47,12 +47,12 @@ type FormValues = {
   brandName?: string;
   spec?: string | null;
   unitId: number;
-  salePrice: number;
-  minSalePrice?: number | null;
-  minStock?: number | null;
-  maxStock?: number | null;
-  initialQty?: number;
-  initialAvgCost?: number;
+  salePrice: string;
+  minSalePrice?: string | null;
+  minStock?: string | null;
+  maxStock?: string | null;
+  initialQty?: string;
+  initialAvgCost?: string;
   status: 'enabled' | 'disabled';
   remark?: string | null;
 };
@@ -568,7 +568,7 @@ export default function ProductListPage() {
               rules={[{ required: true, message: '请输入销售价' }]}
               style={{ width: 130 }}
             >
-              <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+              <InputNumber stringMode min="0" precision={2} style={{ width: '100%' }} />
             </Form.Item>
             <Form.Item
               name="minSalePrice"
@@ -576,16 +576,16 @@ export default function ProductListPage() {
               tooltip="开单改价低于它会被拦截；不填 = 不限制"
               style={{ width: 130 }}
             >
-              <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+              <InputNumber stringMode min="0" precision={2} style={{ width: '100%' }} />
             </Form.Item>
           </Space>
 
           <Space style={{ display: 'flex' }} size={12} align="start">
             <Form.Item name="minStock" label="库存下限" tooltip="低于下限库存预警" style={{ width: 130 }}>
-              <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+              <InputNumber stringMode min="0" precision={2} style={{ width: '100%' }} />
             </Form.Item>
             <Form.Item name="maxStock" label="库存上限" tooltip="高于上限提示积压" style={{ width: 130 }}>
-              <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+              <InputNumber stringMode min="0" precision={2} style={{ width: '100%' }} />
             </Form.Item>
           </Space>
 
@@ -597,7 +597,7 @@ export default function ProductListPage() {
                 tooltip="不填 = 0；将生成一笔“期初”流水"
                 style={{ width: 130 }}
               >
-                <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                <InputNumber stringMode min="0" precision={2} style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item
                 name="initialAvgCost"
@@ -605,7 +605,7 @@ export default function ProductListPage() {
                 tooltip="作为移动加权平均成本的初始值"
                 style={{ width: 130 }}
               >
-                <InputNumber min={0} precision={2} style={{ width: '100%' }} />
+                <InputNumber stringMode min="0" precision={2} style={{ width: '100%' }} />
               </Form.Item>
             </Space>
           )}

@@ -16,7 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, sub, round2, lineAmount } from '../../common/utils/money.js';
+import { add, sub, round2, lineAmount, neg, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -29,7 +29,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * - 无单退换货仅管理员（3.3）；作废（管理员）：退回扣回 / 换出回加（reverse）
  */
 
-const Q = (n: number) => round2(n).toFixed(2);
+const Q = (n: DecInput) => round2(n).toFixed(2);
 
 const returnInclude = {
   salesOrder: { select: { orderNo: true } },
@@ -101,9 +101,9 @@ export class SaleReturnService {
     const inLines = dto.items.filter((i) => i.direction === 'in');
     const outLines = dto.items.filter((i) => i.direction === 'out');
     // 行金额唯一取整点 lineAmount（half-up），杜绝 Math.round 浮点口径
-    const returnAmount = add(...inLines.map((i) => lineAmount(i.unitPrice, i.qty))).toNumber();
-    const exchangeAmount = add(...outLines.map((i) => lineAmount(i.unitPrice, i.qty))).toNumber();
-    const diffAmount = sub(exchangeAmount, returnAmount).toNumber();
+    const returnAmount = add(...inLines.map((i) => lineAmount(i.unitPrice, i.qty)));
+    const exchangeAmount = add(...outLines.map((i) => lineAmount(i.unitPrice, i.qty)));
+    const diffAmount = sub(exchangeAmount, returnAmount);
     const type = outLines.length > 0 ? 'exchange' : 'return';
 
     let lastErr: unknown = null;
@@ -153,7 +153,7 @@ export class SaleReturnService {
             const avgCost = pRows[0]?.avg_cost ?? null; // decimal 文本直写，避免 number 往返
             await this.inventory.changeStock(tx, {
               productId: l.productId,
-              changeQty: l.direction === 'in' ? l.qty : -l.qty,
+              changeQty: l.direction === 'in' ? l.qty : neg(l.qty),
               bizType: l.direction === 'in' ? INVENTORY_BIZ_TYPES.SALE_RETURN : INVENTORY_BIZ_TYPES.EXCHANGE,
               bizId: Number(created.id),
               operatorId: Number(operator.sub),
@@ -181,9 +181,9 @@ export class SaleReturnService {
           targetDesc: `退换货单 ${returnNo}`,
           detail: {
             type,
-            returnAmount,
-            exchangeAmount,
-            diffAmount,
+            returnAmount: returnAmount.toFixed(2),
+            exchangeAmount: exchangeAmount.toFixed(2),
+            diffAmount: diffAmount.toFixed(2),
             refundMethod: dto.refundMethod,
             salesOrderId: dto.salesOrderId,
           },
@@ -215,7 +215,7 @@ export class SaleReturnService {
       for (const item of items) {
         await this.inventory.changeStock(tx, {
           productId: Number(item.productId),
-          changeQty: item.direction === 'in' ? -Number(item.qty) : Number(item.qty),
+          changeQty: item.direction === 'in' ? neg(item.qty) : item.qty,
           bizType: INVENTORY_BIZ_TYPES.REVERSE,
           bizId: dto.id,
           operatorId: Number(operator.sub),
@@ -255,9 +255,9 @@ export class SaleReturnService {
       customerId: row.customerId != null ? Number(row.customerId) : null,
       customerName: row.customer?.name ?? null,
       status: row.status,
-      returnAmount: Number(row.returnAmount),
-      exchangeAmount: Number(row.exchangeAmount),
-      diffAmount: Number(row.diffAmount),
+      returnAmount: moneyText(row.returnAmount),
+      exchangeAmount: moneyText(row.exchangeAmount),
+      diffAmount: moneyText(row.diffAmount),
       refundMethod: row.refundMethod,
       remark: row.remark,
       operatorName: row.operator.name,
@@ -268,10 +268,10 @@ export class SaleReturnService {
         direction: i.direction as 'in' | 'out',
         productId: Number(i.productId),
         productName: i.product.name,
-        qty: Number(i.qty),
-        unitPrice: Number(i.unitPrice),
-        costPrice: i.costPrice != null ? Number(i.costPrice) : null,
-        amount: Number(i.amount),
+        qty: qtyText(i.qty),
+        unitPrice: moneyText(i.unitPrice),
+        costPrice: i.costPrice != null ? costText(i.costPrice) : null,
+        amount: moneyText(i.amount),
       })),
     };
   }

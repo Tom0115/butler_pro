@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { money2 } from './money-schema.js';
+import { moneyDtoSchema, moneySchema } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 采购模块契约（REQUIREMENTS 3.2 / 5.1 / 规则 C 组）
@@ -33,7 +33,7 @@ export type PurchaseReceiptStatus = (typeof PURCHASE_RECEIPT_STATUS)[keyof typeo
 
 
 /** 金额/数量（两位小数，统一工厂） */
-const amount = money2;
+const amount = moneySchema;
 
 // ---------------- DTO ----------------
 
@@ -44,10 +44,10 @@ export const PurchaseOrderItemDtoSchema = z.object({
   productCode: z.string(),
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
-  orderedQty: z.number(),
-  unitPrice: z.number(),
-  amount: z.number(),
-  receivedQty: z.number(),
+  orderedQty: moneyDtoSchema(),
+  unitPrice: moneyDtoSchema(),
+  amount: moneyDtoSchema(),
+  receivedQty: moneyDtoSchema(),
   remark: z.string().nullable(),
 });
 
@@ -56,9 +56,9 @@ export type PurchaseOrderItemDto = z.infer<typeof PurchaseOrderItemDtoSchema>;
 export const PurchaseReceiptItemDtoSchema = z.object({
   productId: z.number(),
   productName: z.string(),
-  qty: z.number(),
-  unitPrice: z.number(),
-  amount: z.number(),
+  qty: moneyDtoSchema(),
+  unitPrice: moneyDtoSchema(),
+  amount: moneyDtoSchema(),
 });
 
 export type PurchaseReceiptItemDto = z.infer<typeof PurchaseReceiptItemDtoSchema>;
@@ -66,8 +66,8 @@ export type PurchaseReceiptItemDto = z.infer<typeof PurchaseReceiptItemDtoSchema
 export const PurchaseReceiptDtoSchema = z.object({
   id: z.number(),
   receiptNo: z.string(),
-  totalAmount: z.number(),
-  freight: z.number(),
+  totalAmount: moneyDtoSchema(),
+  freight: moneyDtoSchema(),
   status: z.enum(['normal', 'reversed']),
   operatorName: z.string(),
   remark: z.string().nullable(),
@@ -83,8 +83,8 @@ export const PurchaseOrderDtoSchema = z.object({
   supplierId: z.number(),
   supplierName: z.string(),
   status: z.enum(['in_transit', 'partial', 'completed', 'cancelled']),
-  totalAmount: z.number(),
-  freight: z.number(),
+  totalAmount: moneyDtoSchema(),
+  freight: moneyDtoSchema(),
   orderDate: z.string(),
   expectedArrivalDate: z.string().nullable(),
   logisticsNo: z.string().nullable(),
@@ -116,7 +116,7 @@ export type PurchaseListQuery = z.infer<typeof PurchaseListQuerySchema>;
 /** 明细行输入（创建/编辑共用；行金额由服务端计算，前端不传） */
 export const PurchaseItemInputSchema = z.object({
   productId: z.number().int({ message: '请选择商品' }),
-  orderedQty: amount('订购数量必须是数字').refine((v) => v > 0, '订购数量须大于 0'),
+  orderedQty: amount('订购数量必须是数字').refine((v) => Number(v) > 0, '订购数量须大于 0'),
   unitPrice: amount('订购单价必须是数字'),
   remark: z.string().max(200).nullable().default(null),
 });
@@ -151,13 +151,13 @@ export type PurchaseCancelDto = z.infer<typeof PurchaseCancelSchema>;
 /** 货到入库确认行：本次实收数量 + 实收单价（可改，赠品可 0 元） */
 export const ConfirmReceiptItemSchema = z.object({
   itemId: z.number().int(),
-  receivedQty: amount('实收数量必须是数字').refine((v) => v > 0, '实收数量须大于 0'),
+  receivedQty: amount('实收数量必须是数字').refine((v) => Number(v) > 0, '实收数量须大于 0'),
   unitPrice: amount('实收单价必须是数字'),
 });
 
 export const ConfirmReceiptSchema = z.object({
   purchaseOrderId: z.number().int(),
-  freight: amount('运费必须是数字').default(0),
+  freight: amount('运费必须是数字').default('0'),
   remark: z.string().max(500).nullable().default(null),
   items: z.array(ConfirmReceiptItemSchema).min(1, '至少一条实收明细'),
 });
@@ -166,13 +166,13 @@ export type ConfirmReceiptDto = z.infer<typeof ConfirmReceiptSchema>;
 /** 免单直入（急用货，管理员）：无采购单直接入库，其余口径与按单入库一致（C5） */
 export const DirectInboundSchema = z.object({
   supplierId: z.number().int({ message: '请选择供应商' }),
-  freight: amount('运费必须是数字').default(0),
+  freight: amount('运费必须是数字').default('0'),
   remark: z.string().max(500).nullable().default(null),
   items: z
     .array(
       z.object({
         productId: z.number().int({ message: '请选择商品' }),
-        qty: amount('入库数量必须是数字').refine((v) => v > 0, '入库数量须大于 0'),
+        qty: amount('入库数量必须是数字').refine((v) => Number(v) > 0, '入库数量须大于 0'),
         unitPrice: amount('实收单价必须是数字'),
       }),
     )
@@ -234,9 +234,9 @@ export const PurchaseReturnItemDtoSchema = z.object({
   productId: z.number(),
   productName: z.string(),
   productCode: z.string(),
-  qty: z.number(),
-  unitPrice: z.number(),
-  amount: z.number(),
+  qty: moneyDtoSchema(),
+  unitPrice: moneyDtoSchema(),
+  amount: moneyDtoSchema(),
 });
 
 export type PurchaseReturnItemDto = z.infer<typeof PurchaseReturnItemDtoSchema>;
@@ -249,7 +249,7 @@ export const PurchaseReturnDtoSchema = z.object({
   purchaseOrderId: z.number().nullable(),
   purchaseOrderNo: z.string().nullable(),
   status: z.enum(['completed', 'cancelled']),
-  totalAmount: z.number(),
+  totalAmount: moneyDtoSchema(),
   remark: z.string().nullable(),
   creatorName: z.string(),
   createdAt: z.string(),
@@ -272,7 +272,7 @@ export const PurchaseReturnCreateSchema = z.object({
     .array(
       z.object({
         productId: z.number().int({ message: '请选择商品' }),
-        qty: amount('退货数量必须是数字').refine((v) => v > 0, '退货数量须大于 0'),
+        qty: amount('退货数量必须是数字').refine((v) => Number(v) > 0, '退货数量须大于 0'),
         unitPrice: amount('退货单价必须是数字'),
       }),
     )

@@ -40,7 +40,7 @@ interface FormValues {
   type: PayType;
   customerId?: number | null;
   supplierId?: number | null;
-  amount: number;
+  amount: string;
   paymentMethod: 'cash' | 'wechat' | 'alipay' | 'bank' | 'credit';
   bizDate: ReturnType<typeof dayjs>;
   remark?: string;
@@ -301,7 +301,7 @@ export default function FundRecordsPage() {
                 label="金额"
                 rules={[{ required: true, message: '请输入金额' }]}
               >
-                <InputNumber min={0.01} precision={2} style={{ width: 140 }} />
+                <InputNumber stringMode min="0.01" precision={2} style={{ width: 140 }} />
               </Form.Item>
               <Form.Item name="paymentMethod" label="支付方式" rules={[{ required: true }]}>
                 <Select

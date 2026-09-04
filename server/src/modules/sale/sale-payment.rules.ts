@@ -1,6 +1,6 @@
 import { ERR, PAYMENT_METHODS } from '@butler/api-contracts';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { dec, round2 } from '../../common/utils/money.js';
+import { dec, round2, type DecInput } from '../../common/utils/money.js';
 
 /**
  * 销售收款结算规则（REQUIREMENTS D3，纯函数可单测）：
@@ -8,17 +8,19 @@ import { dec, round2 } from '../../common/utils/money.js';
  * - 实收 0 且非赊账 → 视为现结收清
  * - 实收不足合计 → 部分收款（需选客户，差额挂应收）
  * - 实收超合计按收清处理（让利走改价，不收超出金额）
- * 金额比较一律 Decimal 精确比较，不用浮点。
+ * 金额（9.10 string 模式）：入参 DecInput（契约即 canonical 文本），
+ * 比较一律 Decimal 精确比较，出口 paidAmount 为 canonical 两位文本。
  */
 export function settlePayment(args: {
   method: 'cash' | 'wechat' | 'alipay' | 'bank' | 'credit';
-  paidInput: number;
-  total: number;
+  paidInput: DecInput;
+  total: DecInput;
   hasCustomer: boolean;
-}): { paidAmount: number; paymentStatus: 'unpaid' | 'partial' | 'paid' } {
+}): { paidAmount: string; paymentStatus: 'unpaid' | 'partial' | 'paid' } {
   const total = round2(args.total);
-  let paid = args.method === PAYMENT_METHODS.CREDIT ? dec(0) : round2(args.paidInput);
-  if (args.paidInput === 0 && args.method !== PAYMENT_METHODS.CREDIT) {
+  const input = dec(args.paidInput);
+  let paid = args.method === PAYMENT_METHODS.CREDIT ? dec(0) : round2(input);
+  if (input.isZero() && args.method !== PAYMENT_METHODS.CREDIT) {
     paid = total;
   }
   if (paid.gt(total)) paid = total;
@@ -26,5 +28,5 @@ export function settlePayment(args: {
     throw new BizException(ERR.VALIDATION.FAILED, '赊账或部分收款必须先选择客户');
   }
   const paymentStatus = paid.gte(total) ? 'paid' : paid.gt(0) ? 'partial' : 'unpaid';
-  return { paidAmount: paid.toNumber(), paymentStatus };
+  return { paidAmount: paid.toFixed(2), paymentStatus };
 }

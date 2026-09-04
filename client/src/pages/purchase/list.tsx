@@ -30,7 +30,7 @@ import { purchaseApi } from '../../api/purchase';
 import { partnerApi, productApi } from '../../api/product';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
-import { lineAmount, sumAmounts } from '../../utils/money';
+import { lineAmountText, sumText } from '../../utils/money';
 import { usePermission } from '../../hooks/usePermission';
 
 /** 状态标签色 */
@@ -94,10 +94,10 @@ export default function PurchaseListPage() {
 
   const directRows = (Form.useWatch('items', directForm) ?? []) as Array<{
     productId?: number;
-    qty?: number;
-    unitPrice?: number;
+    qty?: string;
+    unitPrice?: string;
   }>;
-  const directTotal = sumAmounts(...directRows.map((r) => lineAmount(r.unitPrice ?? 0, r.qty ?? 0)));
+  const directTotal = sumText(...directRows.map((r) => lineAmountText(r.unitPrice ?? '0', r.qty ?? '0')));
 
   const listQuery = useQuery({
     queryKey: ['purchase', 'list', { page, pageSize, status, keyword: debouncedKeyword }],
@@ -137,13 +137,13 @@ export default function PurchaseListPage() {
   const directMut = useMutation({
     mutationFn: (values: {
       supplierId: number;
-      freight: number;
+      freight: string;
       remark?: string;
-      items: Array<{ productId: number; qty: number; unitPrice: number }>;
+      items: Array<{ productId: number; qty: string; unitPrice: string }>;
     }) =>
       purchaseApi.directInbound({
         supplierId: values.supplierId,
-        freight: values.freight ?? 0,
+        freight: values.freight ?? '0',
         remark: values.remark?.trim() || null,
         items: values.items,
       }),
@@ -329,7 +329,7 @@ export default function PurchaseListPage() {
         <Form
           form={directForm}
           layout="vertical"
-          initialValues={{ freight: 0, items: [{}] }}
+          initialValues={{ freight: '0', items: [{}] }}
           onFinish={(v) => directMut.mutate(v)}
         >
           <Space size={16} wrap>
@@ -347,7 +347,7 @@ export default function PurchaseListPage() {
               />
             </Form.Item>
             <Form.Item name="freight" label="运费（按实收金额比例摊入成本）">
-              <InputNumber min={0} precision={2} style={{ width: 140 }} />
+              <InputNumber stringMode min="0" precision={2} style={{ width: 140 }} />
             </Form.Item>
             <Form.Item name="remark" label="备注">
               <Input maxLength={500} style={{ width: 200 }} placeholder="选填" />
@@ -380,17 +380,17 @@ export default function PurchaseListPage() {
                       rules={[{ required: true, message: '数量' }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <InputNumber min={0.01} precision={2} placeholder="数量" style={{ width: 100 }} />
+                      <InputNumber stringMode min="0.01" precision={2} placeholder="数量" style={{ width: 100 }} />
                     </Form.Item>
                     <Form.Item
                       name={[field.name, 'unitPrice']}
                       rules={[{ required: true, message: '单价' }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <InputNumber min={0} precision={2} placeholder="单价" style={{ width: 100 }} />
+                      <InputNumber stringMode min="0" precision={2} placeholder="单价" style={{ width: 100 }} />
                     </Form.Item>
                     <Typography.Text type="secondary" style={{ width: 90, display: 'inline-block' }}>
-                      {money(lineAmount(directRows[field.name]?.unitPrice ?? 0, directRows[field.name]?.qty ?? 0))}
+                      {money(lineAmountText(directRows[field.name]?.unitPrice ?? '0', directRows[field.name]?.qty ?? '0'))}
                     </Typography.Text>
                     <MinusCircleOutlined
                       style={{ color: '#999' }}

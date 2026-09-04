@@ -7,7 +7,7 @@ import { useNavigate, useParams } from 'react-router';
 import { salesApi } from '../../api/sales';
 import { partnerApi } from '../../api/product';
 import { money } from '../../utils/format';
-import { lineAmount, sumAmounts } from '../../utils/money';
+import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
 
 /** 销售单编辑（3.3）：pending 自由改；已出库单保存时服务端自动冲正重出（B6/D1） */
 
@@ -18,8 +18,8 @@ interface EditLine {
   code: string;
   spec: string | null;
   unitName: string | null;
-  qty: number | null;
-  unitPrice: number | null;
+  qty: string | null;
+  unitPrice: string | null;
   discountRate: number;
 }
 
@@ -31,7 +31,7 @@ export default function SaleEditPage() {
   const { id } = useParams();
   const orderId = Number(id);
   const [lines, setLines] = useState<EditLine[]>([]);
-  const [pay, setPay] = useState<{ paymentMethod: 'cash' | 'wechat' | 'alipay' | 'bank' | 'credit'; paidAmount: number | null }>({
+  const [pay, setPay] = useState<{ paymentMethod: 'cash' | 'wechat' | 'alipay' | 'bank' | 'credit'; paidAmount: string | null }>({
     paymentMethod: 'cash',
     paidAmount: null,
   });
@@ -73,7 +73,7 @@ export default function SaleEditPage() {
   }, [detailQuery.data]);
 
   const total = useMemo(
-    () => sumAmounts(...lines.map((l) => lineAmount(l.unitPrice ?? 0, l.qty ?? 0))),
+    () => sumText(...lines.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),
     [lines],
   );
 
@@ -89,10 +89,10 @@ export default function SaleEditPage() {
         saleDate: dayjs().format('YYYY-MM-DD'),
         remark: remark.trim() || null,
         paymentMethod: pay.paymentMethod,
-        paidAmount: pay.paidAmount ?? 0,
+        paidAmount: pay.paidAmount ?? '0',
         expectedUpdatedAt: updatedAt,
         items: lines
-          .filter((l) => (l.qty ?? 0) > 0)
+          .filter((l) => cmpMoney(l.qty ?? '0', '0') > 0)
           .map((l) => ({
             productId: l.productId,
             qty: l.qty!,
@@ -129,7 +129,7 @@ export default function SaleEditPage() {
         </thead>
         <tbody>
           {lines.map((l) => {
-            const amount = lineAmount(l.unitPrice ?? 0, l.qty ?? 0);
+            const amount = lineAmountText(l.unitPrice ?? '0', l.qty ?? '0');
             return (
               <tr key={l.key} style={{ borderBottom: '1px solid #f5f5f5' }}>
                 <td style={{ padding: '4px' }}>
@@ -138,10 +138,11 @@ export default function SaleEditPage() {
                 <td style={{ padding: '4px', color: '#888' }}>{l.spec ?? '—'}</td>
                 <td style={{ padding: '4px' }}>
                   <InputNumber
+                    stringMode
                     ref={(el) => {
                       if (el) qtyRefs.current.set(l.key, el);
                     }}
-                    min={0}
+                    min="0"
                     precision={2}
                     value={l.qty}
                     onChange={(v) => patch(l.key, { qty: v })}
@@ -151,7 +152,8 @@ export default function SaleEditPage() {
                 <td style={{ padding: '4px', color: '#888' }}>{l.unitName ?? '—'}</td>
                 <td style={{ padding: '4px' }}>
                   <InputNumber
-                    min={0}
+                    stringMode
+                    min="0"
                     precision={2}
                     value={l.unitPrice}
                     onChange={(v) => patch(l.key, { unitPrice: v })}
@@ -219,7 +221,8 @@ export default function SaleEditPage() {
             <Typography.Text>实收金额</Typography.Text>
             <div style={{ marginTop: 4 }}>
               <InputNumber
-                min={0}
+                stringMode
+                min="0"
                 precision={2}
                 value={pay.paidAmount}
                 onChange={(v) => setPay((s) => ({ ...s, paidAmount: v }))}

@@ -5,13 +5,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { purchaseApi } from '../../api/purchase';
 import { money } from '../../utils/format';
-import { lineAmount, sumAmounts } from '../../utils/money';
+import { cmpMoney, lineAmountText, subText, sumText } from '../../utils/money';
 
 /**
  * 货到入库确认页（3.2）：
  * 带出原单明细，默认实收 = 剩余未收数量、实收单价默认原订购单价；
  * 实收数量/单价可改（允许超收赠品、到货议价）；本批运费按实收金额比例摊入成本（A6）。
  * 确认动作（服务端单事务）：加库存 + 重算移动加权均价 + 最近进价/默认供应商联动。
+ * 金额/数量（9.10 string 模式）：行状态与提交均为 canonical 文本。
  */
 
 interface ConfirmRow {
@@ -20,10 +21,10 @@ interface ConfirmRow {
   productName: string;
   spec: string | null;
   unitName: string | null;
-  orderedQty: number;
-  receivedQty: number;
-  lastRecvQty: number; // 本次实收（可编辑）
-  lastRecvPrice: number; // 本次实收单价（可编辑）
+  orderedQty: string;
+  receivedQty: string;
+  lastRecvQty: string; // 本次实收（可编辑，canonical 文本）
+  lastRecvPrice: string; // 本次实收单价（可编辑）
 }
 
 export default function PurchaseConfirmPage() {
@@ -32,7 +33,7 @@ export default function PurchaseConfirmPage() {
   const { id } = useParams();
   const orderId = Number(id);
   const [rows, setRows] = useState<ConfirmRow[]>([]);
-  const [freight, setFreight] = useState(0);
+  const [freight, setFreight] = useState('0');
   const [remark, setRemark] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -53,7 +54,10 @@ export default function PurchaseConfirmPage() {
         unitName: it.unitName,
         orderedQty: it.orderedQty,
         receivedQty: it.receivedQty,
-        lastRecvQty: Math.max(0, it.orderedQty - it.receivedQty),
+        lastRecvQty: (() => {
+          const remain = subText(it.orderedQty, it.receivedQty);
+          return cmpMoney(remain, '0') > 0 ? remain : '0';
+        })(),
         lastRecvPrice: it.unitPrice,
       })),
     );
@@ -65,14 +69,14 @@ export default function PurchaseConfirmPage() {
 
   // 预览：行金额与合计（仅展示，与服务端 lineAmount/add 同口径，以落库为准）
   const subtotal = useMemo(
-    () => sumAmounts(...rows.map((r) => lineAmount(r.lastRecvPrice, r.lastRecvQty))),
+    () => sumText(...rows.map((r) => lineAmountText(r.lastRecvPrice, r.lastRecvQty))),
     [rows],
   );
-  const total = sumAmounts(subtotal, freight);
+  const total = sumText(subtotal, freight);
 
   async function submit() {
     const items = rows
-      .filter((r) => r.lastRecvQty > 0)
+      .filter((r) => cmpMoney(r.lastRecvQty, '0') > 0)
       .map((r) => ({ itemId: r.itemId, receivedQty: r.lastRecvQty, unitPrice: r.lastRecvPrice }));
     if (items.length === 0) {
       message.warning('本次实收数量全为 0，无需确认');
@@ -107,10 +111,11 @@ export default function PurchaseConfirmPage() {
       width: 140,
       render: (_v, r, idx) => (
         <InputNumber
-          min={0}
+          stringMode
+          min="0"
           precision={2}
           value={r.lastRecvQty}
-          onChange={(v) => patch(idx, { lastRecvQty: v ?? 0 })}
+          onChange={(v) => patch(idx, { lastRecvQty: v ?? '0' })}
           style={{ width: 120 }}
         />
       ),
@@ -121,10 +126,11 @@ export default function PurchaseConfirmPage() {
       width: 140,
       render: (_v, r, idx) => (
         <InputNumber
-          min={0}
+          stringMode
+          min="0"
           precision={2}
           value={r.lastRecvPrice}
-          onChange={(v) => patch(idx, { lastRecvPrice: v ?? 0 })}
+          onChange={(v) => patch(idx, { lastRecvPrice: v ?? '0' })}
           style={{ width: 120 }}
         />
       ),
@@ -133,7 +139,7 @@ export default function PurchaseConfirmPage() {
       title: '行金额',
       key: 'amount',
       width: 110,
-      render: (_v, r) => money(lineAmount(r.lastRecvPrice, r.lastRecvQty)),
+      render: (_v, r) => money(lineAmountText(r.lastRecvPrice, r.lastRecvQty)),
     },
   ];
 
@@ -165,7 +171,7 @@ export default function PurchaseConfirmPage() {
           <div>
             <Typography.Text>本批运费（按实收金额比例摊入成本）</Typography.Text>
             <div style={{ marginTop: 4 }}>
-              <InputNumber min={0} precision={2} value={freight} onChange={(v) => setFreight(v ?? 0)} style={{ width: 160 }} />
+              <InputNumber stringMode min="0" precision={2} value={freight} onChange={(v) => setFreight(v ?? '0')} style={{ width: 160 }} />
             </div>
           </div>
           <div style={{ flex: 1, minWidth: 260 }}>

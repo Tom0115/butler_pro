@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import type { RangeQuery } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { round2, add, sub, mul } from '../../common/utils/money.js';
+import { round2, add, sub, mul, moneyText, qtyText, dec } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 
 /**
@@ -11,17 +11,33 @@ import { formatDateTime } from '../../common/utils/date.js';
  * - 库存金额按商品当前移动加权均价估值（A2：库存金额 = 库存数量 × 当前均价）
  * - 销售成本 = Σ(qty × cost_price 快照)（A4）；毛利 = 销售额 − 成本（A5），
  *   含成本的数字仅对具备 report.profit 权限的角色输出（铁律 12）
+ *
+ * 时间窗口（9.3 时区约定）：与 @db.Date / timestamp 列比较一律传 'YYYY-MM-DD'
+ * 字符串参数并在 SQL 里显式 ::date / ::timestamp 收口——禁止把 JS Date 对象交给
+ * 驱动序列化（东八区零点经 UTC 往返后日期退回一天，"今日"会变成"昨日"）。
  */
 @Injectable()
 export class ReportService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** 时间段起止（end 含当天：created_at < end + 1day） */
+  /** Date → 'YYYY-MM-DD'（服务器本地日历日） */
+  private static fmtDate(d: Date): string {
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  }
+
+  private static addDays(d: Date, n: number): Date {
+    const x = new Date(d);
+    x.setDate(x.getDate() + n);
+    return x;
+  }
+
+  /** 时间段起止（字符串日期；end 含当天：列值 < endDate + 1day） */
   private bounds(range: RangeQuery) {
-    const start = new Date(`${range.startDate}T00:00:00`);
-    const endExcl = new Date(`${range.endDate}T00:00:00`);
-    endExcl.setDate(endExcl.getDate() + 1);
-    return { start, endExcl };
+    const endExcl = ReportService.fmtDate(
+      ReportService.addDays(new Date(`${range.endDate}T00:00:00`), 1),
+    );
+    return { start: range.startDate, endExcl };
   }
 
   /** 进销存汇总（时间段 × 商品）：流水分列聚合，金额按当前均价估值 */
@@ -54,15 +70,15 @@ export class ReportService {
     }>>`
       SELECT p.id, p.code, p.name, u.name AS unit_name,
         p.avg_cost::text AS avg_cost,
-        COALESCE(SUM(CASE WHEN r.created_at < ${start} THEN r.change_qty ELSE 0 END), 0)::text AS opening_before,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start} AND r.created_at < ${endExcl} AND r.biz_type = 'init' THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start} AND r.created_at < ${endExcl} AND r.biz_type = 'purchase_in' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_in,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start} AND r.created_at < ${endExcl} AND r.biz_type = 'sale_out' THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start} AND r.created_at < ${endExcl} AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start} AND r.created_at < ${endExcl} AND r.biz_type = 'purchase_return' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_return,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start} AND r.created_at < ${endExcl} AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start} AND r.created_at < ${endExcl} AND r.biz_type = 'adjust' THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start} AND r.created_at < ${endExcl} AND r.biz_type = 'reverse' THEN r.change_qty ELSE 0 END), 0)::text AS reverse
+        COALESCE(SUM(CASE WHEN r.created_at < ${start}::timestamp THEN r.change_qty ELSE 0 END), 0)::text AS opening_before,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'init' THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'purchase_in' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_in,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'sale_out' THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'purchase_return' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_return,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'adjust' THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'reverse' THEN r.change_qty ELSE 0 END), 0)::text AS reverse
       FROM products p
       LEFT JOIN inventory_records r ON r.product_id = p.id
       LEFT JOIN units u ON u.id = p.unit_id
@@ -72,7 +88,7 @@ export class ReportService {
     `;
 
     const list = rows.map((r) => {
-      const avg = r.avg_cost == null ? 0 : r.avg_cost;
+      const avg = r.avg_cost == null ? '0.00' : r.avg_cost;
       const openingQty = add(r.opening_before, r.init_in_range);
       const purchaseIn = round2(r.purchase_in);
       // sale_out/purchase_return 流水自带负号：退货净额 = 退回(+) + 采购退货(负) 符号直加
@@ -85,14 +101,14 @@ export class ReportService {
         productCode: r.code,
         productName: r.name,
         unitName: r.unit_name,
-        openingQty: round2(openingQty).toNumber(),
-        openingAmount: round2(mul(openingQty, avg)).toNumber(),
-        purchaseIn: purchaseIn.toNumber(),
-        saleOut: saleOut.toNumber(),
-        returnNet: returnNet.toNumber(),
-        adjustNet: adjustNet.toNumber(),
-        closingQty: round2(closingQty).toNumber(),
-        closingAmount: round2(mul(closingQty, avg)).toNumber(),
+        openingQty: qtyText(openingQty),
+        openingAmount: moneyText(mul(openingQty, avg)),
+        purchaseIn: qtyText(purchaseIn),
+        saleOut: qtyText(saleOut),
+        returnNet: qtyText(returnNet),
+        adjustNet: qtyText(adjustNet),
+        closingQty: qtyText(closingQty),
+        closingAmount: moneyText(mul(closingQty, avg)),
       };
     });
     return { list };
@@ -106,35 +122,35 @@ export class ReportService {
   ) {
     const { start, endExcl } = this.bounds(range);
     // 分组键 + 销售额/单数（单头聚合）
-    let headRows: Array<{ k: string | null; cnt: number; total: number }> = [];
+    let headRows: Array<{ k: string | null; cnt: number; total: string }> = [];
     if (groupBy === 'day') {
       headRows = await this.prisma.$queryRaw`
         SELECT sale_date::text AS k, COUNT(*)::int AS cnt, COALESCE(SUM(total_amount),0)::text AS total
         FROM sales_orders WHERE status = 'completed'
-          AND sale_date >= ${start} AND sale_date < ${endExcl}
+          AND sale_date >= ${start}::date AND sale_date < ${endExcl}::date
         GROUP BY sale_date ORDER BY sale_date ASC`;
     } else if (groupBy === 'customer') {
       headRows = await this.prisma.$queryRaw`
         SELECT COALESCE(c.name, '散客') AS k, COUNT(*)::int AS cnt, COALESCE(SUM(o.total_amount),0)::text AS total
         FROM sales_orders o LEFT JOIN customers c ON c.id = o.customer_id
-        WHERE o.status = 'completed' AND o.sale_date >= ${start} AND o.sale_date < ${endExcl}
+        WHERE o.status = 'completed' AND o.sale_date >= ${start}::date AND o.sale_date < ${endExcl}::date
         GROUP BY c.name ORDER BY total DESC`;
     } else if (groupBy === 'paymentMethod') {
       headRows = await this.prisma.$queryRaw`
         SELECT payment_method::text AS k, COUNT(*)::int AS cnt, COALESCE(SUM(total_amount),0)::text AS total
         FROM sales_orders WHERE status = 'completed'
-          AND sale_date >= ${start} AND sale_date < ${endExcl}
+          AND sale_date >= ${start}::date AND sale_date < ${endExcl}::date
         GROUP BY payment_method ORDER BY total DESC`;
     }
     // product 维度：从明细聚合（键 = 商品）
-    let productRows: Array<{ k: string; cnt: number; total: number }> = [];
+    let productRows: Array<{ k: string; cnt: number; total: string }> = [];
     if (groupBy === 'product') {
       productRows = await this.prisma.$queryRaw`
         SELECT p.name AS k, COUNT(*)::int AS cnt, COALESCE(SUM(i.amount),0)::text AS total
         FROM sales_order_items i
         JOIN sales_orders o ON o.id = i.sales_order_id
         JOIN products p ON p.id = i.product_id
-        WHERE o.status = 'completed' AND o.sale_date >= ${start} AND o.sale_date < ${endExcl}
+        WHERE o.status = 'completed' AND o.sale_date >= ${start}::date AND o.sale_date < ${endExcl}::date
         GROUP BY p.name ORDER BY total DESC`;
     }
 
@@ -147,10 +163,10 @@ export class ReportService {
           JOIN sales_orders o ON o.id = i.sales_order_id
           LEFT JOIN customers c ON c.id = o.customer_id
           LEFT JOIN products p ON p.id = i.product_id
-          WHERE o.status = 'completed' AND o.sale_date >= ${start} AND o.sale_date < ${endExcl}
+          WHERE o.status = 'completed' AND o.sale_date >= ${start}::date AND o.sale_date < ${endExcl}::date
           GROUP BY 1`
       : [];
-    const costByKey = new Map(costRows.map((r) => [r.k ?? '', Number(r.cost)]));
+    const costByKey = new Map(costRows.map((r) => [r.k ?? '', r.cost]));
 
     const rows =
       groupBy === 'product'
@@ -159,13 +175,13 @@ export class ReportService {
 
     return {
       list: rows.map((r) => {
-        const cost = canSeeProfit ? round2(costByKey.get(r.k ?? '') ?? 0).toNumber() : null;
+        const cost = canSeeProfit ? moneyText(costByKey.get(r.k ?? '') ?? 0) : null;
         return {
           key: r.k ?? '',
           orderCount: r.cnt,
-          salesAmount: Number(r.total),
+          salesAmount: moneyText(r.total),
           costAmount: cost,
-          grossProfit: cost == null ? null : sub(r.total, cost).toNumber(),
+          grossProfit: cost == null ? null : moneyText(sub(r.total, cost)),
         };
       }),
     };
@@ -177,75 +193,67 @@ export class ReportService {
     const orderRows = await this.prisma.$queryRaw<Array<{ sid: bigint; name: string; cnt: number; total: string }>>`
       SELECT po.supplier_id AS sid, s.name AS name, COUNT(*)::int AS cnt, COALESCE(SUM(po.total_amount),0)::text AS total
       FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id
-      WHERE po.status <> 'cancelled' AND po.order_date >= ${start} AND po.order_date < ${endExcl}
+      WHERE po.status <> 'cancelled' AND po.order_date >= ${start}::date AND po.order_date < ${endExcl}::date
       GROUP BY po.supplier_id, s.name ORDER BY total DESC`;
     const receiptRows = await this.prisma.$queryRaw<Array<{ sid: bigint; total: string }>>`
       SELECT pr.supplier_id AS sid, COALESCE(SUM(pr.total_amount),0)::text AS total
       FROM purchase_receipts pr
-      WHERE pr.status = 'normal' AND pr.created_at >= ${start} AND pr.created_at < ${endExcl}
+      WHERE pr.status = 'normal' AND pr.created_at >= ${start}::timestamp AND pr.created_at < ${endExcl}::timestamp
       GROUP BY pr.supplier_id`;
-    const receiptBySid = new Map(receiptRows.map((r) => [Number(r.sid), Number(r.total)]));
+    const receiptBySid = new Map(receiptRows.map((r) => [Number(r.sid), r.total]));
     return {
       list: orderRows.map((r) => ({
         supplierId: Number(r.sid),
         supplierName: r.name,
         orderCount: r.cnt,
-        orderAmount: Number(r.total),
-        receiptAmount: receiptBySid.get(Number(r.sid)) ?? 0,
+        orderAmount: moneyText(r.total),
+        receiptAmount: moneyText(receiptBySid.get(Number(r.sid)) ?? 0),
       })),
     };
   }
 
-  /** 仪表盘（3.7） */
+  /** 仪表盘（3.7）：今日/本月窗口一律字符串日期收口（见类注释） */
   async dashboard(canSeeProfit: boolean) {
     const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const tomorrowStart = new Date(todayStart);
-    tomorrowStart.setDate(tomorrowStart.getDate() + 1);
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const trendStart = new Date(todayStart);
-    trendStart.setDate(trendStart.getDate() - 29);
-
-    const completed = { status: 'completed' as const };
-
-    const [todayAgg, monthAgg, purchaseAgg, pendingCount, overdueCount] =
-      await Promise.all([
-        this.prisma.salesOrder.aggregate({
-          where: { ...completed, saleDate: { gte: todayStart, lt: tomorrowStart } },
-          _sum: { totalAmount: true },
-          _count: { id: true },
-        }),
-        this.prisma.salesOrder.aggregate({
-          where: { ...completed, saleDate: { gte: monthStart } },
-          _sum: { totalAmount: true },
-        }),
-        this.prisma.purchaseReceipt.aggregate({
-          where: { status: 'normal', createdAt: { gte: todayStart, lt: tomorrowStart } },
-          _sum: { totalAmount: true },
-        }),
-        this.prisma.salesOrder.count({ where: { status: 'pending' } }),
-        this.prisma.purchaseOrder.count({
-          where: {
-            status: { in: ['in_transit', 'partial'] },
-            OR: [
-              { expectedArrivalDate: { lt: todayStart } },
-              { expectedArrivalDate: null, orderDate: { lt: new Date(todayStart.getTime() - 7 * 86400000) } },
-            ],
-          },
-        }),
-      ]);
+    const todayStr = ReportService.fmtDate(now);
+    const tomorrowStr = ReportService.fmtDate(ReportService.addDays(now, 1));
+    const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const trendStartStr = ReportService.fmtDate(ReportService.addDays(now, -29));
+    const overdueBaseStr = ReportService.fmtDate(ReportService.addDays(now, -7));
 
     // 成本/毛利（快照口径 A4/A5）
-    const costFor = async (gte: Date, lt: Date): Promise<number | null> => {
+    const costFor = async (gte: string, lt: string): Promise<string | null> => {
       if (!canSeeProfit) return null;
       const rows = await this.prisma.$queryRaw<Array<{ cost: string | null }>>`
         SELECT COALESCE(SUM(i.qty * i.cost_price), 0)::text AS cost
         FROM sales_order_items i JOIN sales_orders o ON o.id = i.sales_order_id
-        WHERE o.status = 'completed' AND o.sale_date >= ${gte} AND o.sale_date < ${lt}`;
-      return Number(rows[0]?.cost ?? 0);
+        WHERE o.status = 'completed' AND o.sale_date >= ${gte}::date AND o.sale_date < ${lt}::date`;
+      return moneyText(rows[0]?.cost ?? 0);
     };
-    const todayCost = await costFor(todayStart, tomorrowStart);
-    const monthCost = await costFor(monthStart, tomorrowStart);
+    const [todayAgg, monthAgg, purchaseAgg, todayCost, monthCost] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ cnt: number; total: string }>>`
+        SELECT COUNT(*)::int AS cnt, COALESCE(SUM(total_amount),0)::text AS total
+        FROM sales_orders WHERE status = 'completed'
+          AND sale_date >= ${todayStr}::date AND sale_date < ${tomorrowStr}::date`,
+      this.prisma.$queryRaw<Array<{ total: string }>>`
+        SELECT COALESCE(SUM(total_amount),0)::text AS total
+        FROM sales_orders WHERE status = 'completed' AND sale_date >= ${monthStr}::date`,
+      this.prisma.$queryRaw<Array<{ total: string }>>`
+        SELECT COALESCE(SUM(total_amount),0)::text AS total
+        FROM purchase_receipts WHERE status = 'normal'
+          AND created_at >= ${todayStr}::timestamp AND created_at < ${tomorrowStr}::timestamp`,
+      costFor(todayStr, tomorrowStr),
+      costFor(monthStr, tomorrowStr),
+    ]);
+    const [pendingCount, overdueRows] = await Promise.all([
+      this.prisma.salesOrder.count({ where: { status: 'pending' } }),
+      this.prisma.$queryRaw<Array<{ cnt: number }>>`
+        SELECT COUNT(*)::int AS cnt FROM purchase_orders
+        WHERE status IN ('in_transit', 'partial')
+          AND (expected_arrival_date < ${todayStr}::date
+               OR (expected_arrival_date IS NULL AND order_date < ${overdueBaseStr}::date))`,
+    ]);
+    const overdueCount = overdueRows[0]?.cnt ?? 0;
 
     // 预警数（复用库存预警口径）
     const warningProducts = await this.prisma.product.findMany({
@@ -253,19 +261,21 @@ export class ReportService {
       include: { inventory: { select: { qty: true } } },
     });
     const warningCount = warningProducts.filter((p) => {
-      const qty = p.inventory ? Number(p.inventory.qty) : 0;
-      const min = p.minStock != null ? Number(p.minStock) : null;
-      const max = p.maxStock != null ? Number(p.maxStock) : null;
-      return (min != null && qty < min) || (max != null && qty > max);
+      const qty = dec(p.inventory?.qty ?? 0);
+      const min = p.minStock != null ? dec(p.minStock) : null;
+      const max = p.maxStock != null ? dec(p.maxStock) : null;
+      return (min != null && qty.lt(min)) || (max != null && qty.gt(max));
     }).length;
 
-    // 应收/应付总额（E1 聚合）
+    // 应收/应付总额（E1 聚合，与应收列表口径一致）：
+    // 散客现结单开单即收清、无收款流水（9.10），计入 Σ销售会虚增应收——
+    // 销售/换出/退回/收款一律只统计挂账客户（customerId 非空）
     const [recvAgg, exAgg, retAgg, custOpenAgg, recvPayAgg] = await Promise.all([
-      this.prisma.salesOrder.aggregate({ where: completed, _sum: { totalAmount: true } }),
-      this.prisma.saleReturnOrder.aggregate({ where: { status: 'completed' }, _sum: { exchangeAmount: true } }),
-      this.prisma.saleReturnOrder.aggregate({ where: { status: 'completed' }, _sum: { returnAmount: true } }),
+      this.prisma.salesOrder.aggregate({ where: { status: 'completed', customerId: { not: null } }, _sum: { totalAmount: true } }),
+      this.prisma.saleReturnOrder.aggregate({ where: { status: 'completed', customerId: { not: null } }, _sum: { exchangeAmount: true } }),
+      this.prisma.saleReturnOrder.aggregate({ where: { status: 'completed', customerId: { not: null } }, _sum: { returnAmount: true } }),
       this.prisma.customer.aggregate({ _sum: { openingBalance: true } }),
-      this.prisma.paymentRecord.aggregate({ where: { type: 'receipt' }, _sum: { amount: true } }),
+      this.prisma.paymentRecord.aggregate({ where: { type: 'receipt', customerId: { not: null } }, _sum: { amount: true } }),
     ]);
     const [rcptAgg, pretAgg, supOpenAgg, payAgg] = await Promise.all([
       this.prisma.purchaseReceipt.aggregate({ where: { status: 'normal' }, _sum: { totalAmount: true } }),
@@ -273,47 +283,49 @@ export class ReportService {
       this.prisma.supplier.aggregate({ _sum: { openingBalance: true } }),
       this.prisma.paymentRecord.aggregate({ where: { type: 'payment' }, _sum: { amount: true } }),
     ]);
-    const receivableTotal = sub(
+    const receivableTotal = moneyText(
       sub(
-        add(custOpenAgg._sum.openingBalance ?? 0, recvAgg._sum.totalAmount ?? 0, exAgg._sum.exchangeAmount ?? 0),
-        retAgg._sum.returnAmount ?? 0,
+        sub(
+          add(custOpenAgg._sum.openingBalance ?? 0, recvAgg._sum.totalAmount ?? 0, exAgg._sum.exchangeAmount ?? 0),
+          retAgg._sum.returnAmount ?? 0,
+        ),
+        recvPayAgg._sum.amount ?? 0,
       ),
-      recvPayAgg._sum.amount ?? 0,
-    ).toNumber();
-    const payableTotal = sub(
-      sub(add(supOpenAgg._sum.openingBalance ?? 0, rcptAgg._sum.totalAmount ?? 0), pretAgg._sum.totalAmount ?? 0),
-      payAgg._sum.amount ?? 0,
-    ).toNumber();
+    );
+    const payableTotal = moneyText(
+      sub(
+        sub(add(supOpenAgg._sum.openingBalance ?? 0, rcptAgg._sum.totalAmount ?? 0), pretAgg._sum.totalAmount ?? 0),
+        payAgg._sum.amount ?? 0,
+      ),
+    );
 
     // 近 30 天趋势
     const trendRows = await this.prisma.$queryRaw<Array<{ d: Date; total: string }>>`
       SELECT sale_date AS d, COALESCE(SUM(total_amount),0)::text AS total
-      FROM sales_orders WHERE status = 'completed' AND sale_date >= ${trendStart}
+      FROM sales_orders WHERE status = 'completed' AND sale_date >= ${trendStartStr}::date
       GROUP BY sale_date ORDER BY sale_date ASC`;
-    const trendMap = new Map(trendRows.map((r) => [formatDateSafe(r.d), Number(r.total)]));
-    const trend30d: Array<{ date: string; amount: number }> = [];
+    const trendMap = new Map(trendRows.map((r) => [ReportService.fmtDate(r.d), r.total]));
+    const trend30d: Array<{ date: string; amount: string }> = [];
     for (let i = 29; i >= 0; i--) {
-      const d = new Date(todayStart);
-      d.setDate(d.getDate() - i);
-      const key = formatDateSafe(d);
-      trend30d.push({ date: key, amount: trendMap.get(key) ?? 0 });
+      const key = ReportService.fmtDate(ReportService.addDays(now, -i));
+      trend30d.push({ date: key, amount: moneyText(trendMap.get(key) ?? 0) });
     }
 
     const latest = await this.prisma.salesOrder.findMany({
-      where: completed,
+      where: { status: 'completed' },
       include: { customer: { select: { name: true } } },
       orderBy: { completedAt: 'desc' },
       take: 5,
     });
 
-    const todaySales = Number(todayAgg._sum.totalAmount ?? 0);
+    const todaySales = moneyText(todayAgg[0]?.total ?? 0);
     return {
       todaySales,
-      todayProfit: todayCost == null ? null : sub(todaySales, todayCost).toNumber(),
-      todayOrderCount: todayAgg._count.id,
-      monthSales: Number(monthAgg._sum.totalAmount ?? 0),
-      monthProfit: monthCost == null ? null : sub(monthAgg._sum.totalAmount ?? 0, monthCost).toNumber(),
-      purchaseToday: Number(purchaseAgg._sum.totalAmount ?? 0),
+      todayProfit: todayCost == null ? null : moneyText(sub(todaySales, todayCost)),
+      todayOrderCount: todayAgg[0]?.cnt ?? 0,
+      monthSales: moneyText(monthAgg[0]?.total ?? 0),
+      monthProfit: monthCost == null ? null : moneyText(sub(monthAgg[0]?.total ?? 0, monthCost)),
+      purchaseToday: moneyText(purchaseAgg[0]?.total ?? 0),
       pendingDeliveryCount: pendingCount,
       warningCount,
       overduePoCount: overdueCount,
@@ -324,14 +336,9 @@ export class ReportService {
         id: Number(o.id),
         orderNo: o.orderNo,
         customerName: o.customer?.name ?? null,
-        totalAmount: Number(o.totalAmount),
+        totalAmount: moneyText(o.totalAmount),
         createdAt: formatDateTime(o.completedAt ?? o.createdAt),
       })),
     };
   }
-}
-
-function formatDateSafe(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }

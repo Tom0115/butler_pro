@@ -288,20 +288,42 @@ butler-pro/
 - 处置：其他端点返回补占位值；**教训：改动共用响应 Schema 的字段后，必须 grep 该 Schema 的全部引用端点逐一核对返回体**（`grep -rn "SalesOrderDtoSchema" packages/api-contracts/src`），不能只改一个
 - 预防：共用 DTO 的可选聚合字段一律声明为 `.optional()` 或 `.default(占位)`，让缺失天然合法
 
+**⑪ 报表/仪表盘时间窗口用 JS Date 参数导致"今日"变"昨日"（已发生 1 次，2026-09-04 修复）**
+
+- 症状：仪表盘"今日销售额"显示的是昨天的数字；销售报表按日分组缺今天这一行；趋势图却正确
+- 根因：`new Date('YYYY-MM-DDT00:00:00')`（东八区零点）作为参数传给 `$queryRaw`/Prisma filter 与 `@db.Date` 列比较时，经驱动序列化（UTC 往返）后日期部分退回一天——所有"今日/本月"窗口整体前移一天；白天使用时 `trend`（窗口宽 30 天）看不出，单日窗口全错。属存量 bug，金额 string 重构的 GUI 走查暴露
+- 处置：报表时间窗口一律传 'YYYY-MM-DD' **字符串**参数并在 SQL 显式 `::date`/`::timestamp` 收口（report.service.ts 已全量改写），9.10「契约与前端边界」已沉淀为规则
+- 教训：与日期列比较永远不用 Date 对象参数；涉及"今日"的数字要用 psql `GROUP BY sale_date` 交叉验证
+
+**⑫ pnpm 11 供应链校验连不上 npmjs 导致 install/exec 无限卡死（已发生 1 次，2026-09-04）**
+
+- 症状：`pnpm install` / `pnpm exec` 卡在 "Verifying lockfile against supply-chain policies (881 entries)..." 数十分钟无输出无 CPU；`--registry` 换镜像无效（该校验走独立配置）
+- 根因：pnpm 11.24 对 lockfile 逐条做供应链策略校验，默认请求 registry.npmjs.org；本机网络到 npmjs 不通（ECONNREFUSED）时校验无限重试
+- 处置：`pnpm config set registry https://registry.npmmirror.com --global` 后恢复（校验 2.6s 通过）；卡死的任务先 kill 再重跑
+- 效验：install 秒级完成；后续如再遇卡死先查 `pnpm config get registry` 与 npmjs 连通性
+
 
 ---
 
-## 9.10 钱相关设计（金额/成本/余额——2026-09-02 定稿，M3 起）
+## 9.10 钱相关设计（金额/成本/余额——2026-09-02 定稿，M3 起；2026-09-04 string 模式定稿）
 
 > 目标：钱的正确性不依赖"写代码时小心"，靠**结构保证 + 主动校验**。
 
 ### 五条底线
 
-1. **十进制运算，全程无浮点**——钱的算术只发生在服务端 decimal.js（Prisma 的 Decimal 即其封装，经 `common/utils/money.ts` 使用），JS number 只允许出现在两处：API 传输终点（DB 位宽 ≤12,2，两位小数在 number 安全整数内无损失）与前端展示。
-2. **计算收口**——所有金额算术只存在于 `server/src/common/utils/money.ts`（add/sub/mul/div/round/allocate/applyDiscountRate/lineAmount），业务代码禁止散写 `qty * price`；业务侧传入 string/Decimal，**禁止** `Number(decimal)` 后再算术。
+1. **十进制运算，全程无浮点；wire 恒为字符串（2026-09-04 string 模式）**——钱的算术只发生在服务端 decimal.js（Prisma 的 Decimal 即其封装，经 `common/utils/money.ts` 使用）。API 传输层金额/数量**一律 canonical 十进制文本**（两位小数固定 `"12.30"`、成本四位 `"1.2345"`），JS number 只允许出现在两处：FIFO 整数分内部实现与前端展示终点（ECharts 等经 `moneyToNumber` 转换）。
+2. **计算收口**——所有金额算术只存在于 `server/src/common/utils/money.ts`（add/sub/mul/div/round/allocate/applyDiscountRate/lineAmount），业务代码禁止散写 `qty * price`；业务侧传入 string/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
 3. **舍入策略显式且唯一**——四舍五入（half-up）；行金额 = 数量 × 单价后**立即 round2**，单据总额 = 各行金额相加；同一链路绝不混用"先舍入再求和"与"先求和再舍入"。成本/均价中间值保留 4 位（round4），落库前舍入到字段位宽。
 4. **余额零存储，流水即真相**——应付/应收余额、单据付款状态一律实时推导（规则 E1/E5）；冗余字段（payment_status、paid_amount）只是推导结果缓存，永远可用流水重算校验。
 5. **每笔钱可对账**——恒等式随时可验，不一致即 bug 停手排查（见"对账防线"）。
+
+### string 模式 wire 格式（2026-09-04 定稿）
+
+- **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位（成本 `^-?\d+\.\d{4}$` 固定四位），拒绝 `"12"`/`"-0.00"`/科学计数；正负号语义由字段选择（期初余额/盘点差异/毛利用带符号工厂）。
+- **两侧不对称是刻意设计**：请求体输入工厂（`moneySchema/signedMoneySchema/quantitySchema`）做容差归一——2 位内合法 number 自动转文本（前端渐进迁移期零破坏），超精度拒绝不静默取整；响应体 DTO 工厂（`moneyDtoSchema/signedMoneyDtoSchema/quantityDtoSchema/costDtoSchema`）只接受 canonical 文本**绝不归一**——服务端任何一处漏改在 dev 运行时校验立即整页暴露。
+- **值域护栏纯字符串实现**：正则已锁形态，上限比较 ⟺ 去前导零后整数部分位数 ≤ 上限整数位数（10 位整数最大即 9999999999.99），**契约包零浮点**（normalizeMoneyInput 仅在入参本身是 number 时进 number 语义域）。
+- **折扣率例外**：比率是计算参数非计量值，wire 保持 number；**FIFO 例外**：fund-fifo 整数分核销是内部实现不经 wire。
+- **序列化唯一出口**：server money.ts 的 `moneyText/qtyText/costText`（= round2/round4 后 toFixed）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（已知坑⑩）。
 
 ### money.ts 防御契约（2026-09-02 二次评审补强）
 
@@ -311,6 +333,7 @@ butler-pro/
 - **值域护栏**：`round2` 出口按 DB 位宽封顶（decimal(12,2) 上限 9999999999.99）、`round4` 按 decimal(12,4) 上限 999999.9999，超限抛 `MONEY_OUT_OF_RANGE`；护栏同时保证 decimal.js toString 永不输出指数形式（decimal.js 对 ≥1e21 输出 `1e+21`）。
 - **number 输入经 toString 进 Decimal**：`(27.7).toString() = "27.7"` 按用户输入的十进制语义精确计算，杜绝 `new Decimal(27.7) = 27.7000...0284` 的双精度尾数污染半入边界。
 - **整数分换算（2026-09-04 重构新增）**：`toCents`/`fromCents` 供 FIFO 核销等需要整数精确比较/累加的场景——先 round2 归一再乘 100，超安全整数抛错；核销引擎（fund-fifo.ts）全程整数分，禁用 epsilon 比较。
+- **wire 文本出口（2026-09-04 string 模式新增）**：`moneyText`/`qtyText`（canonical 两位）/`costText`（canonical 四位）是响应组装唯一出口，含 -0 归一与值域护栏；契约 DTO 工厂按此形态强校验。`neg(v)` 供 changeStock 等 DecInput 入参取负（禁止 `-qty` 数字化）。`MAX_MONEY_2/4` 上限常量唯一来源 = 契约包（canonical 文本），server 侧 `new Decimal` 直接消费。
 
 ### 折扣率与行金额（M4 开单口径，2026-09-02 确认需求）
 
@@ -348,9 +371,10 @@ butler-pro/
 
 ### 契约与前端边界
 
-- 契约包金额/数量校验统一走 `money-schema.ts` 工厂（`money2`/`money2Signed`/`discountRate2`，2026-09-04 起）：两位小数用整数化判断（绕开浮点取模边界），附 DB 位宽上限护栏；各模块禁止再散写 `multipleOf(0.01)`。
-- 前端金额预览统一走 `client/src/utils/money.ts`（decimal.js，与服务端 half-up 同口径的 round2/lineAmount/sumAmounts/applyDiscountRate），保证"预览 = 落库"；页面禁止散写 `Math.round(v * 100) / 100`；计算结果不提交，落库仍以服务端为准。
-- 大写金额转换（送货单打印，M4）收口 client/src/utils，与展示共用同一舍入口径。
+- 契约包金额/数量校验统一走 `money-schema.ts` 工厂（输入 `moneySchema`/`signedMoneySchema`/`quantitySchema`，响应 DTO `moneyDtoSchema`/`signedMoneyDtoSchema`/`quantityDtoSchema`/`costDtoSchema`，2026-09-04 string 模式定稿）：形态用正则锁死、值域纯字符串位数判断，附 DB 位宽护栏；各模块禁止再散写 `z.number()` 金额字段或 `multipleOf(0.01)`。**折扣率保持 number**（`discountRateSchema`，禁止复用 normalizeMoneyInput——number 会被归一成文本被 z.number() 拒绝）。
+- 前端金额预览统一走 `client/src/utils/money.ts`（decimal.js，与服务端 half-up 同口径的 `moneyText/lineAmountText/sumText/subText/discountPriceText/discountRateOf/cmpMoney/isNegMoney`），保证"预览 = 落库"；金额输入组件 InputNumber 一律 `stringMode`（min/max 用字符串字面量，AntD 泛型按 value 推导）；金额比较只用 `cmpMoney`，禁止文本直接 `<` 比较（字典序会错）或 `Number()` 后算术；`moneyToNumber` 仅限图表等展示终点。计算结果不提交，落库仍以服务端为准。
+- 大写金额转换（送货单打印，M4）收口 client/src/utils/capital.ts，输入 canonical 文本、按字符串位取角分，与展示共用同一舍入口径。
+- **报表/仪表盘时间窗口禁止 JS Date 参数**：与 @db.Date/timestamp 列比较一律传 'YYYY-MM-DD' 字符串并在 SQL 显式 `::date`/`::timestamp` 收口——东八区零点的 Date 经驱动 UTC 序列化后日期退回一天，"今日"会静默变成"昨日"（2026-09-04 已修复，见已知坑⑪）。
 
 ### 落地节奏与测试
 

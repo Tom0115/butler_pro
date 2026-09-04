@@ -5,9 +5,11 @@
  * 角后无分加"整"；金额两位小数（9.10 口径）。
  * 例：1234.56 → 壹仟贰佰叁拾肆元伍角陆分；100 → 壹佰元整；10000001 → 壹仟万零壹元整；
  *     0.5 → 零元伍角整；0.05 → 零元零伍分。
+ * 输入（9.10 string 模式）：canonical 文本（wire 格式）或 number（展示终点），
+ * 内部经 Decimal 归一两位后按字符串位取角/分，杜绝浮点取模。
  */
 
-import { round2 } from './money';
+import Decimal from 'decimal.js';
 
 const DIGITS = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
 const UNITS = ['', '拾', '佰', '仟'];
@@ -54,15 +56,18 @@ function intToCapital(num: string): string {
 }
 
 /** 金额 → 人民币大写（元）。输入两位小数；负数加"负"前缀。 */
-export function toCapitalAmount(amount: number): string {
-  if (!Number.isFinite(amount)) throw new Error('非法金额');
-  const negative = amount < 0;
-  const abs = Math.abs(round2(amount));
-  const intPart = Math.floor(abs);
-  const jiao = Math.floor(round2(abs * 10) % 10);
-  const fen = Math.floor(round2(abs * 100) % 10);
+export function toCapitalAmount(amount: string | number): string {
+  const d = new Decimal(typeof amount === 'number' ? amount.toString() : amount).toDecimalPlaces(
+    2,
+    Decimal.ROUND_HALF_UP,
+  );
+  const negative = d.isNegative();
+  const fixed = d.abs().toFixed(2); // canonical 两位文本，如 "1234.56"
+  const [intPart, frac] = fixed.split('.');
+  const jiao = Number(frac[0]);
+  const fen = Number(frac[1]);
 
-  let result = intToCapital(String(intPart)) + '元';
+  let result = intToCapital(intPart) + '元';
   if (jiao === 0 && fen === 0) {
     result += '整';
   } else {

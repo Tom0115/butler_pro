@@ -21,7 +21,7 @@ import { saleReturnApi, salesApi } from '../../api/sales';
 import { productApi } from '../../api/product';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
-import { lineAmount, round2, sumAmounts } from '../../utils/money';
+import { cmpMoney, lineAmountText, subText, sumText } from '../../utils/money';
 import { usePermission } from '../../hooks/usePermission';
 
 /**
@@ -34,8 +34,8 @@ type Direction = 'in' | 'out';
 interface ReturnItemRow {
   direction: Direction;
   productId?: number;
-  qty?: number;
-  unitPrice?: number;
+  qty?: string;
+  unitPrice?: string;
 }
 
 export default function SaleReturnPage() {
@@ -101,13 +101,13 @@ export default function SaleReturnPage() {
   }, [open, searchParams]);
 
   const itemRows = (Form.useWatch('items', form) ?? []) as ReturnItemRow[];
-  const returnAmount = sumAmounts(
-    ...itemRows.filter((r) => r.direction === 'in').map((r) => lineAmount(r.unitPrice ?? 0, r.qty ?? 0)),
+  const returnAmount = sumText(
+    ...itemRows.filter((r) => r.direction === 'in').map((r) => lineAmountText(r.unitPrice ?? '0', r.qty ?? '0')),
   );
-  const exchangeAmount = sumAmounts(
-    ...itemRows.filter((r) => r.direction === 'out').map((r) => lineAmount(r.unitPrice ?? 0, r.qty ?? 0)),
+  const exchangeAmount = sumText(
+    ...itemRows.filter((r) => r.direction === 'out').map((r) => lineAmountText(r.unitPrice ?? '0', r.qty ?? '0')),
   );
-  const diffAmount = round2(exchangeAmount - returnAmount);
+  const diffAmount = subText(exchangeAmount, returnAmount);
 
   const createMut = useMutation({
     mutationFn: (values: {
@@ -123,7 +123,7 @@ export default function SaleReturnPage() {
         refundMethod: values.refundMethod,
         remark: values.remark?.trim() || null,
         items: values.items
-          .filter((i) => i.productId != null && (i.qty ?? 0) > 0)
+          .filter((i) => i.productId != null && cmpMoney(i.qty ?? '0', '0') > 0)
           .map((i) => ({ direction: i.direction, productId: i.productId!, qty: i.qty!, unitPrice: i.unitPrice! })),
       }),
     onSuccess: ({ returnNo }) => {
@@ -160,8 +160,8 @@ export default function SaleReturnPage() {
       title: '差价',
       dataIndex: 'diffAmount',
       width: 90,
-      render: (v: number) => (
-        <Typography.Text type={v > 0 ? 'warning' : v < 0 ? 'success' : undefined}>{money(v)}</Typography.Text>
+      render: (v: string) => (
+        <Typography.Text type={cmpMoney(v, '0') > 0 ? 'warning' : cmpMoney(v, '0') < 0 ? 'success' : undefined}>{money(v)}</Typography.Text>
       ),
     },
     {
@@ -169,7 +169,7 @@ export default function SaleReturnPage() {
       dataIndex: 'refundMethod',
       width: 130,
       render: (v: SaleReturnDto['refundMethod'], row) =>
-        `${PAYMENT_METHOD_NAMES[v]}（${row.diffAmount > 0 ? '补收' : row.diffAmount < 0 ? (v === 'credit' ? '冲减应收' : '退款') : '—'}）`,
+        `${PAYMENT_METHOD_NAMES[v]}（${cmpMoney(row.diffAmount, '0') > 0 ? '补收' : cmpMoney(row.diffAmount, '0') < 0 ? (v === 'credit' ? '冲减应收' : '退款') : '—'}）`,
     },
     {
       title: '状态',
@@ -354,13 +354,13 @@ export default function SaleReturnPage() {
                         />
                       </Form.Item>
                       <Form.Item name={[field.name, 'qty']} rules={[{ required: true, message: '数量' }]} style={{ marginBottom: 0 }}>
-                        <InputNumber min={0.01} precision={2} placeholder="数量" style={{ width: 100 }} />
+                        <InputNumber stringMode min="0.01" precision={2} placeholder="数量" style={{ width: 100 }} />
                       </Form.Item>
                       <Form.Item name={[field.name, 'unitPrice']} rules={[{ required: true, message: '单价' }]} style={{ marginBottom: 0 }}>
-                        <InputNumber min={0} precision={2} placeholder={isOut ? '现售价' : '原售价'} style={{ width: 100 }} />
+                        <InputNumber stringMode min="0" precision={2} placeholder={isOut ? '现售价' : '原售价'} style={{ width: 100 }} />
                       </Form.Item>
                       <Typography.Text type="secondary" style={{ width: 90, display: 'inline-block' }}>
-                        {money(lineAmount(itemRows[field.name]?.unitPrice ?? 0, itemRows[field.name]?.qty ?? 0))}
+                        {money(lineAmountText(itemRows[field.name]?.unitPrice ?? '0', itemRows[field.name]?.qty ?? '0'))}
                       </Typography.Text>
                       <MinusCircleOutlined
                         style={{ color: '#999' }}
@@ -383,8 +383,8 @@ export default function SaleReturnPage() {
               </Typography.Text>
               <Typography.Text>
                 差价：
-                <Typography.Text type={diffAmount > 0 ? 'warning' : diffAmount < 0 ? 'success' : undefined}>
-                  {money(diffAmount)}（{diffAmount > 0 ? '客户补收' : diffAmount < 0 ? '退客户' : '无需结算'}）
+                <Typography.Text type={cmpMoney(diffAmount, '0') > 0 ? 'warning' : cmpMoney(diffAmount, '0') < 0 ? 'success' : undefined}>
+                  {money(diffAmount)}（{cmpMoney(diffAmount, '0') > 0 ? '客户补收' : cmpMoney(diffAmount, '0') < 0 ? '退客户' : '无需结算'}）
                 </Typography.Text>
               </Typography.Text>
             </Space>

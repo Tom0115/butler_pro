@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  costDtoSchema,
+  discountRateSchema,
+  moneyDtoSchema,
+  moneySchema,
+  quantitySchema,
+  signedMoneyDtoSchema,
+  signedMoneySchema,
+} from './money-schema.js';
+
+// 金额/数量 string 模式契约测试（9.10）：
+// 输入工厂容差归一（number → 两位文本）；DTO 工厂严格 canonical（固定位数文本，不归一）。
+// 改 money-schema 必须带测试：这是全系统金额 wire format 的唯一守门员。
+
+const ok = <T>(schema: { parse: (v: unknown) => T }, v: unknown): T => schema.parse(v);
+const bad = (schema: { parse: (v: unknown) => unknown }, v: unknown) =>
+  assert.throws(() => schema.parse(v), Error, `应当拒绝: ${String(v)}`);
+
+describe('moneySchema（非负金额输入）', () => {
+  it('number 输入归一为两位文本', () => {
+    assert.equal(ok(moneySchema(), 12.3), '12.30');
+    assert.equal(ok(moneySchema(), 12), '12.00');
+    assert.equal(ok(moneySchema(), 0), '0.00');
+    assert.equal(ok(moneySchema(), 0.05), '0.05');
+  });
+
+  it('string 输入原样通过（形态合法即可）', () => {
+    assert.equal(ok(moneySchema(), '12.3'), '12.3');
+    assert.equal(ok(moneySchema(), '6'), '6');
+    assert.equal(ok(moneySchema(), '0.05'), '0.05');
+  });
+
+  it('拒绝超精度/负数/非法形态', () => {
+    bad(moneySchema(), 4.805); // 超精度 number 不静默取整
+    bad(moneySchema(), '12.345');
+    bad(moneySchema(), -1);
+    bad(moneySchema(), '-0.01');
+    bad(moneySchema(), '1e3');
+    bad(moneySchema(), '+5');
+    bad(moneySchema(), '.5');
+    bad(moneySchema(), '5.');
+    bad(moneySchema(), '');
+    bad(moneySchema(), 'abc');
+    bad(moneySchema(), null);
+    bad(moneySchema(), undefined);
+  });
+
+  it('位宽护栏（decimal(12,2) 上限）', () => {
+    assert.equal(ok(moneySchema(), '9999999999.99'), '9999999999.99');
+    bad(moneySchema(), '10000000000'); // 11 位整数部分必超限
+    bad(moneySchema(), '9999999999.991');
+  });
+
+  it('值域护栏为纯字符串判断：前导零不误伤', () => {
+    assert.equal(ok(moneySchema(), '000000000012.34'), '000000000012.34'); // 值 12.34，合法
+    assert.equal(ok(moneySchema(), '0000999999999.99'), '0000999999999.99'); // 去前导零后 10 位，= 上限
+    bad(moneySchema(), '000010000000000'); // 去前导零后 11 位，超限
+  });
+});
+
+describe('signedMoneySchema / quantitySchema（带符号输入）', () => {
+  it('接受负数文本', () => {
+    assert.equal(ok(signedMoneySchema(), '-5.5'), '-5.5');
+    assert.equal(ok(signedMoneySchema(), 5.5), '5.50');
+    assert.equal(ok(signedMoneySchema(), '-9999999999.99'), '-9999999999.99');
+  });
+
+  it('拒绝超位宽与非法形态', () => {
+    bad(signedMoneySchema(), '-10000000000');
+    bad(signedMoneySchema(), '--5');
+  });
+
+  it('quantitySchema 与 signedMoneySchema 同口径', () => {
+    assert.equal(ok(quantitySchema(), '-5.5'), '-5.5');
+    assert.equal(ok(quantitySchema(), '0.5'), '0.5');
+    bad(quantitySchema(), 'x');
+  });
+});
+
+describe('discountRateSchema（保持 number）', () => {
+  it('接受合法 number 且原样输出', () => {
+    assert.equal(ok(discountRateSchema(), 80), 80);
+    assert.equal(ok(discountRateSchema(), 100), 100);
+    assert.equal(ok(discountRateSchema(), 0.01), 0.01);
+    assert.equal(ok(discountRateSchema(), 88.88), 88.88);
+  });
+
+  it('拒绝字符串与越界/超精度值', () => {
+    bad(discountRateSchema(), '80'); // string 不得混入比率
+    bad(discountRateSchema(), 0);
+    bad(discountRateSchema(), -5);
+    bad(discountRateSchema(), 100.01);
+    bad(discountRateSchema(), 33.333);
+  });
+});
+
+describe('moneyDtoSchema（响应：固定两位小数 canonical 文本）', () => {
+  it('只接受 canonical 文本', () => {
+    assert.equal(ok(moneyDtoSchema(), '12.30'), '12.30');
+    assert.equal(ok(moneyDtoSchema(), '0.00'), '0.00');
+    assert.equal(ok(moneyDtoSchema(), '9999999999.99'), '9999999999.99');
+  });
+
+  it('拒绝非固定两位/number/负数/-0', () => {
+    bad(moneyDtoSchema(), '12');
+    bad(moneyDtoSchema(), '12.3');
+    bad(moneyDtoSchema(), '12.345');
+    bad(moneyDtoSchema(), 12.3); // 服务端漏序列化的 number 必须暴露
+    bad(moneyDtoSchema(), '-1.00');
+    bad(moneyDtoSchema(), '-0.00');
+    bad(moneyDtoSchema(), '10000000000.00');
+    bad(moneyDtoSchema(), null);
+  });
+});
+
+describe('signedMoneyDtoSchema（响应：带符号 canonical 文本）', () => {
+  it('接受负数 canonical 文本', () => {
+    assert.equal(ok(signedMoneyDtoSchema(), '-3.25'), '-3.25');
+    assert.equal(ok(signedMoneyDtoSchema(), '-0.01'), '-0.01');
+  });
+
+  it('拒绝 -0 与非法形态', () => {
+    bad(signedMoneyDtoSchema(), '-0.00');
+    bad(signedMoneyDtoSchema(), '-3');
+    bad(signedMoneyDtoSchema(), -3.25);
+  });
+});
+
+describe('costDtoSchema（响应：固定四位小数 canonical 文本）', () => {
+  it('只接受四位小数文本', () => {
+    assert.equal(ok(costDtoSchema(), '1.2345'), '1.2345');
+    assert.equal(ok(costDtoSchema(), '0.0000'), '0.0000');
+    assert.equal(ok(costDtoSchema(), '999999.9999'), '999999.9999');
+  });
+
+  it('拒绝非四位/超位宽/-0', () => {
+    bad(costDtoSchema(), '1.23');
+    bad(costDtoSchema(), '1.234');
+    bad(costDtoSchema(), '1.23456');
+    bad(costDtoSchema(), '-0.0000');
+    bad(costDtoSchema(), '1000000.0000');
+    bad(costDtoSchema(), 1.2345);
+  });
+});

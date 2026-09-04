@@ -7,6 +7,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import type { SalesReportRow } from '@butler/api-contracts';
 import { reportApi } from '../../api/report';
 import { money } from '../../utils/format';
+import { isNegMoney } from '../../utils/money';
 import { usePermission } from '../../hooks/usePermission';
 
 type GroupBy = 'day' | 'product' | 'customer' | 'paymentMethod';
@@ -52,14 +53,14 @@ export default function SalesReportPage() {
     },
     ...(canSeeProfit
       ? [
-          { title: '销售成本', dataIndex: 'costAmount', width: 120, align: 'right' as const, render: (v: number | null) => money(v) },
+          { title: '销售成本', dataIndex: 'costAmount', width: 120, align: 'right' as const, render: (v: string | null) => money(v) },
           {
             title: '毛利',
             dataIndex: 'grossProfit',
             width: 120,
             align: 'right' as const,
-            render: (v: number | null) => (
-              <Typography.Text type={v != null && v < 0 ? 'danger' : undefined}>{money(v)}</Typography.Text>
+            render: (v: string | null) => (
+              <Typography.Text type={v != null && isNegMoney(v) ? 'danger' : undefined}>{money(v)}</Typography.Text>
             ),
           },
         ]

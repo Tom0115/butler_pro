@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { money2 } from './money-schema.js';
+import { costDtoSchema, moneyDtoSchema, moneySchema } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -64,19 +64,19 @@ export const ProductDtoSchema = z.object({
   spec: z.string().nullable(),
   unitId: z.number(),
   unitName: z.string(),
-  salePrice: z.number(),
-  minSalePrice: z.number().nullable(),
-  minStock: z.number().nullable(),
-  maxStock: z.number().nullable(),
+  salePrice: moneyDtoSchema(),
+  minSalePrice: moneyDtoSchema().nullable(),
+  minStock: moneyDtoSchema().nullable(),
+  maxStock: moneyDtoSchema().nullable(),
   status: z.enum(['enabled', 'disabled']),
   remark: z.string().nullable(),
   // 系统自动维护只读字段（5.4）
-  avgCost: z.number().nullable(), // product.cost 权限
-  lastCostPrice: z.number().nullable(), // product.cost 权限
+  avgCost: costDtoSchema().nullable(), // product.cost 权限
+  lastCostPrice: costDtoSchema().nullable(), // product.cost 权限
   lastPurchaseDate: z.string().nullable(), // product.cost 权限（YYYY-MM-DD）
   defaultSupplierName: z.string().nullable(), // product.cost 权限
   // 库存与成本可见性
-  qty: z.number().nullable(), // 实时库存（product.view 可见）
+  qty: moneyDtoSchema().nullable(), // 实时库存（product.view 可见）
   canSeeCost: z.boolean(), // 服务端按角色下发，前端据此显隐成本列
   createdAt: z.string(),
 });
@@ -146,21 +146,21 @@ const ProductSaveBaseSchema = z.object({
   brandId: z.number().int().nullable().default(null),
   spec: z.string().max(50).nullable().default(null),
   unitId: z.number().int({ message: '请选择单位' }),
-  // 金额/数量字段统一 money2 工厂：拒绝超过两位小数的输入 + 位宽护栏（9.10 钱相关设计）
-  salePrice: money2('请输入销售价'),
-  minSalePrice: money2('最低售价须为数字').nullable().default(null),
-  minStock: money2('库存下限须为数字').nullable().default(null),
-  maxStock: money2('库存上限须为数字').nullable().default(null),
+  // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（9.10 钱相关设计）
+  salePrice: moneySchema('请输入销售价'),
+  minSalePrice: moneySchema('最低售价须为数字').nullable().default(null),
+  minStock: moneySchema('库存下限须为数字').nullable().default(null),
+  maxStock: moneySchema('库存上限须为数字').nullable().default(null),
   status: z.enum(['enabled', 'disabled']).default('enabled'),
   remark: z.string().max(500).nullable().default(null),
   /** 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略 */
-  initialQty: money2('期初库存须为数字').optional(),
+  initialQty: moneySchema('期初库存须为数字').optional(),
   /** 仅新建时有效：期初成本（作为移动加权均价的初始值） */
-  initialAvgCost: money2('期初成本须为数字').optional(),
+  initialAvgCost: moneySchema('期初成本须为数字').optional(),
 });
 
-const minMaxRefine = (v: { minStock?: number | null; maxStock?: number | null }) =>
-  v.minStock == null || v.maxStock == null || v.minStock <= v.maxStock;
+const minMaxRefine = (v: { minStock?: string | null; maxStock?: string | null }) =>
+  v.minStock == null || v.maxStock == null || Number(v.minStock) <= Number(v.maxStock);
 
 const MIN_MAX_MESSAGE = { message: '库存下限不能大于上限', path: ['maxStock'] };
 
@@ -264,11 +264,11 @@ export const ProductImportRowSchema = z.object({
   spec: z.string().trim().max(50).optional().default(''),
   unitName: z.string().trim().min(1, '单位不能为空').max(20),
   /** 期初成本（作为移动加权均价初值） */
-  costPrice: money2('成本价须为数字').optional(),
-  salePrice: money2('销售价不能为空且须为数字'),
-  initialQty: money2('期初库存须为数字').optional(),
-  minStock: money2('库存下限须为数字').optional(),
-  maxStock: money2('库存上限须为数字').optional(),
+  costPrice: moneySchema('成本价须为数字').optional(),
+  salePrice: moneySchema('销售价不能为空且须为数字'),
+  initialQty: moneySchema('期初库存须为数字').optional(),
+  minStock: moneySchema('库存下限须为数字').optional(),
+  maxStock: moneySchema('库存上限须为数字').optional(),
 });
 
 export type ProductImportRowDto = z.infer<typeof ProductImportRowSchema>;

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { INVENTORY_BIZ_TYPE_NAMES } from './product.js';
+import { moneyDtoSchema, quantityDtoSchema, quantitySchema, signedMoneyDtoSchema } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 库存模块契约（REQUIREMENTS 3.4 / 5.3 / A1/A8）：
@@ -29,9 +30,9 @@ export const StocktakeItemDtoSchema = z.object({
   productName: z.string(),
   productCode: z.string(),
   unitName: z.string().nullable(),
-  bookQty: z.number(),
-  actualQty: z.number().nullable(),
-  diffQty: z.number().nullable(),
+  bookQty: moneyDtoSchema(),
+  actualQty: moneyDtoSchema().nullable(),
+  diffQty: quantityDtoSchema().nullable(), // 负 = 盘亏
 });
 
 export type StocktakeItemDto = z.infer<typeof StocktakeItemDtoSchema>;
@@ -40,7 +41,7 @@ export const StocktakeDtoSchema = z.object({
   id: z.number(),
   stocktakeNo: z.string(),
   status: z.enum(['draft', 'confirmed', 'cancelled']),
-  diffAmount: z.number().nullable(),
+  diffAmount: signedMoneyDtoSchema().nullable(), // 负 = 盘亏金额
   remark: z.string().nullable(),
   operatorName: z.string(),
   confirmedByName: z.string().nullable().optional(), // 仅详情返回
@@ -70,7 +71,7 @@ export const StocktakeSaveActualSchema = z.object({
     .array(
       z.object({
         itemId: z.number().int(),
-        actualQty: z.number().min(0, '实盘数不能为负'),
+        actualQty: quantitySchema('实盘数必须是数字').refine((v) => Number(v) >= 0, '实盘数不能为负'),
       }),
     )
     .min(1, '没有可保存的实盘数据'),
@@ -104,7 +105,7 @@ export const stocktakeContracts = {
   /** 确认：按最新账面重算差异 → 调库存（stocktake 流水）→ 盈亏金额 */
   stocktakeConfirm: defineEndpoint('POST', '/inventory/stocktake/confirm', {
     body: StocktakeConfirmSchema,
-    response: z.object({ diffAmount: z.number() }),
+    response: z.object({ diffAmount: signedMoneyDtoSchema() }),
   }),
   stocktakeCancel: defineEndpoint('POST', '/inventory/stocktake/cancel', {
     body: StocktakeCancelSchema,
@@ -118,8 +119,8 @@ export const InventoryRecordDtoSchema = z.object({
   id: z.number(),
   productCode: z.string(),
   productName: z.string(),
-  changeQty: z.number(),
-  afterQty: z.number(),
+  changeQty: quantityDtoSchema(), // 负 = 出库/退货方向
+  afterQty: quantityDtoSchema(),
   bizType: z.string(),
   bizTypeName: z.string(),
   remark: z.string().nullable(),
@@ -142,9 +143,9 @@ export const StockWarningDtoSchema = z.object({
   productCode: z.string(),
   productName: z.string(),
   spec: z.string().nullable(),
-  qty: z.number(),
-  minStock: z.number(),
-  maxStock: z.number().nullable(),
+  qty: moneyDtoSchema(),
+  minStock: moneyDtoSchema(),
+  maxStock: moneyDtoSchema().nullable(),
   warningType: z.enum(['low', 'high']),
 });
 

@@ -25,7 +25,7 @@ import {
 import { stocktakeApi } from '../../api/inventory';
 import { catalogApi } from '../../api/product';
 import { money } from '../../utils/format';
-import { round2 } from '../../utils/money';
+import { cmpMoney, subText } from '../../utils/money';
 import { usePermission } from '../../hooks/usePermission';
 
 const STATUS_COLOR: Record<StocktakeStatus, string> = {
@@ -47,7 +47,7 @@ export default function StocktakePage() {
   const [detailId, setDetailId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm] = Form.useForm();
-  const [editRows, setEditRows] = useState<Record<number, number>>({});
+  const [editRows, setEditRows] = useState<Record<number, string>>({});
 
   const listQuery = useQuery({
     queryKey: ['inventory', 'stocktake', 'list', { page, pageSize }],
@@ -87,7 +87,7 @@ export default function StocktakePage() {
   });
 
   const saveMut = useMutation({
-    mutationFn: (args: { id: number; items: Array<{ itemId: number; actualQty: number }> }) =>
+    mutationFn: (args: { id: number; items: Array<{ itemId: number; actualQty: string }> }) =>
       stocktakeApi.stocktakeSaveActual(args),
     onSuccess: () => {
       message.success('实盘已保存');
@@ -123,7 +123,7 @@ export default function StocktakePage() {
       render: (v: StocktakeStatus) => <Tag color={STATUS_COLOR[v]}>{STOCKTAKE_STATUS_NAMES[v]}</Tag>,
     },
     { title: '商品行数', dataIndex: 'itemCount', width: 90 },
-    { title: '盈亏金额', dataIndex: 'diffAmount', width: 120, render: (v: number | null) => (v == null ? '—' : money(v)) },
+    { title: '盈亏金额', dataIndex: 'diffAmount', width: 120, render: (v: string | null) => (v == null ? '—' : money(v)) },
     { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
     { title: '经办人', dataIndex: 'operatorName', width: 90 },
     { title: '创建时间', dataIndex: 'createdAt', width: 160 },
@@ -309,8 +309,8 @@ function StocktakeItemsTable({
 }: {
   detail: StocktakeDto;
   canEdit: boolean;
-  editRows: Record<number, number>;
-  setEditRows: (v: Record<number, number>) => void;
+  editRows: Record<number, string>;
+  setEditRows: (v: Record<number, string>) => void;
 }) {
   const columns: ColumnsType<NonNullable<StocktakeDto['items']>[number]> = [
     { title: '商品', dataIndex: 'productName', ellipsis: true },
@@ -321,13 +321,14 @@ function StocktakeItemsTable({
       title: '实盘数',
       dataIndex: 'actualQty',
       width: 120,
-      render: (v: number | null, record) =>
+      render: (v: string | null, record) =>
         canEdit ? (
           <InputNumber
-            min={0}
+            stringMode
+            min="0"
             precision={2}
             value={editRows[record.id] ?? v ?? undefined}
-            onChange={(val) => setEditRows({ ...editRows, [record.id]: val ?? 0 })}
+            onChange={(val) => setEditRows({ ...editRows, [record.id]: val ?? '0' })}
             style={{ width: 100 }}
           />
         ) : (
@@ -338,12 +339,12 @@ function StocktakeItemsTable({
       title: '差异',
       dataIndex: 'diffQty',
       width: 80,
-      render: (v: number | null, record) => {
-        const d = v ?? (editRows[record.id] != null ? round2(editRows[record.id] - record.bookQty) : null);
+      render: (v: string | null, record) => {
+        const d = v ?? (editRows[record.id] != null ? subText(editRows[record.id], record.bookQty) : null);
         if (d == null) return '—';
         return (
-          <Typography.Text type={d > 0 ? 'warning' : d < 0 ? 'danger' : undefined}>
-            {d > 0 ? `+${d}` : d}
+          <Typography.Text type={cmpMoney(d, '0') > 0 ? 'warning' : cmpMoney(d, '0') < 0 ? 'danger' : undefined}>
+            {cmpMoney(d, '0') > 0 ? `+${money(d).slice(1)}` : money(d)}
           </Typography.Text>
         );
       },

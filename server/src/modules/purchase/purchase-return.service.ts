@@ -16,7 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, round2 } from '../../common/utils/money.js';
+import { add, round2, neg, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { calcLineAmount } from './purchase-calc.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -30,7 +30,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * - 作废（管理员 sale.void）：库存反向回滚（reverse 流水），状态 cancelled
  */
 
-const Q = (n: number) => round2(n).toFixed(2);
+const Q = (n: DecInput) => round2(n).toFixed(2);
 
 const returnInclude = {
   supplier: { select: { name: true } },
@@ -117,7 +117,7 @@ export class PurchaseReturnService {
                   productId: i.productId,
                   qty: Q(i.qty),
                   unitPrice: Q(i.unitPrice),
-                  amount: amounts[idx].toFixed(2),
+                  amount: amounts[idx],
                 })),
               },
             },
@@ -127,7 +127,7 @@ export class PurchaseReturnService {
           for (const l of lines) {
             await this.inventory.changeStock(tx, {
               productId: l.productId,
-              changeQty: -l.qty,
+              changeQty: neg(l.qty),
               bizType: INVENTORY_BIZ_TYPES.PURCHASE_RETURN,
               bizId: Number(created.id),
               operatorId: Number(operator.sub),
@@ -172,7 +172,7 @@ export class PurchaseReturnService {
       for (const item of items) {
         await this.inventory.changeStock(tx, {
           productId: Number(item.productId),
-          changeQty: Number(item.qty),
+          changeQty: item.qty,
           bizType: INVENTORY_BIZ_TYPES.REVERSE,
           bizId: dto.id,
           operatorId: Number(operator.sub),
@@ -210,7 +210,7 @@ export class PurchaseReturnService {
       purchaseOrderId: row.purchaseOrderId != null ? Number(row.purchaseOrderId) : null,
       purchaseOrderNo: row.purchaseOrder?.orderNo ?? null,
       status: row.status,
-      totalAmount: Number(row.totalAmount),
+      totalAmount: moneyText(row.totalAmount),
       remark: row.remark,
       creatorName: row.creator.name,
       createdAt: formatDateTime(row.createdAt),
@@ -219,9 +219,9 @@ export class PurchaseReturnService {
         productId: Number(i.productId),
         productName: i.product.name,
         productCode: i.product.code,
-        qty: Number(i.qty),
-        unitPrice: Number(i.unitPrice),
-        amount: Number(i.amount),
+        qty: qtyText(i.qty),
+        unitPrice: moneyText(i.unitPrice),
+        amount: moneyText(i.amount),
       })),
     };
   }

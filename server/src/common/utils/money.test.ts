@@ -5,12 +5,15 @@ import {
   add,
   allocate,
   applyDiscountRate,
+  costText,
   dec,
   div,
   fromCents,
   lineAmount,
   MoneyError,
+  moneyText,
   mul,
+  qtyText,
   round2,
   round4,
   sub,
@@ -149,6 +152,33 @@ describe('allocate 最大余数法分摊', () => {
     assert.throws(() => allocate(-1, [1]), /不能为负/);
     assert.throws(() => allocate(10, []), /不能为空/);
     assert.throws(() => allocate(10, [0, 0]), /须为正/);
+  });
+});
+
+describe('moneyText / qtyText / costText wire 出口（9.10 string 模式）', () => {
+  it('canonical 两位小数文本：混合输入统一归一', () => {
+    assert.equal(moneyText('12.3'), '12.30');
+    assert.equal(moneyText(12), '12.00');
+    assert.equal(moneyText('1.005'), '1.01'); // half-up
+    assert.equal(moneyText(round2('3.33')), '3.33');
+    assert.equal(qtyText('0.5'), '0.50');
+  });
+
+  it('-0 归一与负数文本', () => {
+    assert.equal(moneyText(mul(-1, 0)), '0.00');
+    assert.equal(moneyText('-5.05'), '-5.05');
+    assert.equal(moneyText('-0.001'), '0.00'); // round2 后为 -0 → 归一为 0.00
+  });
+
+  it('costText canonical 四位小数文本', () => {
+    assert.equal(costText(div(100, 3)), '33.3333');
+    assert.equal(costText('1.23'), '1.2300');
+    assert.equal(costText(mul(-1, 0)), '0.0000');
+  });
+
+  it('超位宽 fail-fast（呼应契约 DTO 护栏）', () => {
+    assert.throws(() => moneyText('99999999999.99'), MoneyError);
+    assert.throws(() => costText('999999.99995'), MoneyError);
   });
 });
 

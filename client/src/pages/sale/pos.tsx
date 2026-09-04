@@ -17,14 +17,23 @@ import { useNavigate } from 'react-router';
 import { partnerApi, productApi } from '../../api/product';
 import { salesApi } from '../../api/sales';import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
-import { round2, lineAmount, sumAmounts, applyDiscountRate } from '../../utils/money';
+import {
+  cmpMoney,
+  discountPriceText,
+  discountRateOf,
+  lineAmountText,
+  moneyText,
+  sumText,
+} from '../../utils/money';
 
 /**
  * 销售开单（3.3，最高频页面）——手写单据式行内交互：
  * 行 = 商品名称(搜索格) / 规格型号 / 数量 / 单位 / 单价 / 折扣率 / 折后单价 / 金额。
  * 第一个格子输入回车选中商品 → 自动填充规格/单位/单价，焦点跳数量；
- * 折扣率改动 → 折后单价 = round2(单价 × 折扣率/100)（applyDiscountRate 同口径）；
+ * 折扣率改动 → 折后单价 = round2(单价 × 折扣率/100)（discountPriceText 同口径）；
  * 折后单价可直改（抹零）。行金额/合计本地预览，以服务端落库为准（9.10）。
+ * 金额/数量（9.10 string 模式）：行状态与提交 body 均为 canonical 文本，
+ * InputNumber 全部 stringMode；折扣率是比率保持 number。
  */
 
 interface PosLine {
@@ -34,22 +43,22 @@ interface PosLine {
   code?: string;
   spec?: string | null;
   unitName?: string | null;
-  /** 商品档案售价（折扣基准） */
-  listPrice: number;
-  qty: number | null;
-  /** 折后成交单价 */
-  unitPrice: number | null;
+  /** 商品档案售价（折扣基准，canonical 文本） */
+  listPrice: string;
+  qty: string | null;
+  /** 折后成交单价（canonical 文本） */
+  unitPrice: string | null;
   discountRate: number;
 }
 
 interface PayForm {
   customerId?: number | null;
   paymentMethod: 'cash' | 'wechat' | 'alipay' | 'bank' | 'credit';
-  paidAmount?: number | null;
+  paidAmount?: string | null;
 }
 
 let lineKeySeq = 1;
-const emptyLine = (): PosLine => ({ key: lineKeySeq++, listPrice: 0, qty: null, unitPrice: null, discountRate: 100 });
+const emptyLine = (): PosLine => ({ key: lineKeySeq++, listPrice: '0', qty: null, unitPrice: null, discountRate: 100 });
 
 export default function SalePosPage() {
   const { message } = App.useApp();
@@ -79,10 +88,10 @@ export default function SalePosPage() {
 
   const productOptions = (productQuery.data?.list ?? []).map((p) => ({
     value: p.id,
-    label: `${p.code} ${p.name}${p.spec ? ` ${p.spec}` : ''} · ¥${p.salePrice.toFixed(2)}`,
+    label: `${p.code} ${p.name}${p.spec ? ` ${p.spec}` : ''} · ${money(p.salePrice)}`,
   }));
   const productById = useMemo(() => {
-    const map = new Map<number, { name: string; code: string; spec: string | null; unitName: string | null; salePrice: number }>();
+    const map = new Map<number, { name: string; code: string; spec: string | null; unitName: string | null; salePrice: string }>();
     for (const p of productQuery.data?.list ?? []) {
       map.set(p.id, { name: p.name, code: p.code, spec: p.spec, unitName: p.unitName, salePrice: p.salePrice });
     }
@@ -111,7 +120,7 @@ export default function SalePosPage() {
               unitName: p.unitName,
               listPrice: p.salePrice,
               unitPrice: l.unitPrice ?? p.salePrice,
-              qty: l.qty ?? 1,
+              qty: l.qty ?? '1',
             }
           : l,
       );
@@ -123,15 +132,16 @@ export default function SalePosPage() {
   }
 
   /** 折扣率改动 → 折后单价（与服务端 applyDiscountRate 同口径） */
-  function onRateChange(key: number, listPrice: number, rate: number | null) {
+  function onRateChange(key: number, listPrice: string, rate: number | null) {
     const r = rate == null ? 100 : rate;
-    const discounted = listPrice > 0 ? applyDiscountRate(listPrice, r) : 0;
+    const hasPrice = cmpMoney(listPrice, 0) > 0;
+    const discounted = hasPrice ? discountPriceText(listPrice, r) : '0';
     patch(key, { discountRate: r, unitPrice: discounted });
   }
 
   /** 折后单价直改（抹零）→ 反算折扣率仅作显示 */
-  function onUnitPriceChange(key: number, listPrice: number, price: number | null) {
-    const rate = listPrice > 0 && price != null ? Math.max(0.01, Math.min(100, round2((price / listPrice) * 100))) : 100;
+  function onUnitPriceChange(key: number, listPrice: string, price: string | null) {
+    const rate = price != null && cmpMoney(listPrice, 0) > 0 ? discountRateOf(listPrice, price) : 100;
     patch(key, { unitPrice: price, discountRate: rate });
   }
 
@@ -139,19 +149,19 @@ export default function SalePosPage() {
     setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== key) : prev));
   }
 
-  const filled = lines.filter((l) => l.productId != null && (l.qty ?? 0) > 0);
-  const totalPreview = sumAmounts(...filled.map((l) => lineAmount(l.unitPrice ?? 0, l.qty ?? 0)));
+  const filled = lines.filter((l) => l.productId != null && cmpMoney(l.qty ?? '0', '0') > 0);
+  const totalPreview = sumText(...filled.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0')));
 
   const submitMut = useMutation({
     mutationFn: (targetStatus: 'pending' | 'completed') => {
-      const total = round2(totalPreview);
-      const paidInput = pay.paidAmount == null ? (pay.paymentMethod === 'credit' ? 0 : total) : pay.paidAmount;
+      const total = totalPreview;
+      const paidInput = pay.paidAmount == null ? (pay.paymentMethod === 'credit' ? '0' : total) : pay.paidAmount;
       return salesApi.salesCreate({
         customerId: pay.customerId ?? null,
         saleDate: dayjs().format('YYYY-MM-DD'),
         remark: remark.trim() || null,
         paymentMethod: pay.paymentMethod,
-        paidAmount: Math.min(paidInput, total),
+        paidAmount: cmpMoney(paidInput, total) > 0 ? total : moneyText(paidInput),
         targetStatus,
         items: filled.map((l) => ({
           productId: l.productId!,
@@ -176,7 +186,7 @@ export default function SalePosPage() {
       message.warning('请先录入商品');
       return;
     }
-    if ((pay.paymentMethod === 'credit' || (pay.paidAmount != null && pay.paidAmount < totalPreview)) && pay.customerId == null) {
+    if ((pay.paymentMethod === 'credit' || (pay.paidAmount != null && cmpMoney(pay.paidAmount, totalPreview) < 0)) && pay.customerId == null) {
       message.warning('赊账或部分收款必须先选择客户');
       return;
     }
@@ -204,7 +214,7 @@ export default function SalePosPage() {
         </thead>
         <tbody>
           {lines.map((l) => {
-            const amount = l.productId != null ? lineAmount(l.unitPrice ?? 0, l.qty ?? 0) : 0;
+            const amount = l.productId != null ? lineAmountText(l.unitPrice ?? '0', l.qty ?? '0') : '0.00';
             return (
               <tr key={l.key} style={{ borderBottom: '1px solid #f5f5f5' }}>
                 <td style={{ padding: '4px' }}>
@@ -223,10 +233,11 @@ export default function SalePosPage() {
                 <td style={{ padding: '4px', color: '#888' }}>{l.spec ?? '—'}</td>
                 <td style={{ padding: '4px' }}>
                   <InputNumber
+                    stringMode
                     ref={(el) => {
                       if (el) qtyRefs.current.set(l.key, el);
                     }}
-                    min={0}
+                    min="0"
                     precision={2}
                     value={l.qty}
                     onChange={(v) => patch(l.key, { qty: v })}
@@ -236,10 +247,16 @@ export default function SalePosPage() {
                 <td style={{ padding: '4px', color: '#888' }}>{l.unitName ?? '—'}</td>
                 <td style={{ padding: '4px' }}>
                   <InputNumber
-                    min={0}
+                    stringMode
+                    min="0"
                     precision={2}
-                    value={l.listPrice || null}
-                    onChange={(v) => patch(l.key, { listPrice: v ?? 0, unitPrice: applyDiscountRate(v ?? 0, l.discountRate) })}
+                    value={cmpMoney(l.listPrice, 0) === 0 ? null : l.listPrice}
+                    onChange={(v) =>
+                      patch(l.key, {
+                        listPrice: v ?? '0',
+                        unitPrice: discountPriceText(v ?? '0', l.discountRate),
+                      })
+                    }
                     style={{ width: '100%' }}
                   />
                 </td>
@@ -255,7 +272,8 @@ export default function SalePosPage() {
                 </td>
                 <td style={{ padding: '4px' }}>
                   <InputNumber
-                    min={0}
+                    stringMode
+                    min="0"
                     precision={2}
                     value={l.unitPrice}
                     onChange={(v) => onUnitPriceChange(l.key, l.listPrice, v)}
@@ -319,7 +337,8 @@ export default function SalePosPage() {
             <Typography.Text>实收金额（部分收款挂应收）</Typography.Text>
             <div style={{ marginTop: 4 }}>
               <InputNumber
-                min={0}
+                stringMode
+                min="0"
                 precision={2}
                 value={pay.paidAmount ?? null}
                 onChange={(v) => setPay((s) => ({ ...s, paidAmount: v }))}

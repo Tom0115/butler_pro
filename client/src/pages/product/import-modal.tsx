@@ -14,6 +14,7 @@ import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { useMutation } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
 import { productApi } from '../../api/product';
+import { moneyText } from '../../utils/money';
 
 /**
  * 商品 Excel 批量导入（REQUIREMENTS 3.1，M2 附带）：
@@ -46,12 +47,12 @@ const FIELD_BY_COLUMN: Record<string, string> = {
 /** 解析出的单行（未定字段类型，交契约 zod 校验收口） */
 type ParsedRow = Record<string, string | number | undefined> & { __row: number };
 
-/** 模板单元格 → 数字字段：空/非数字为 undefined（必填字段的缺失由后端逐行反馈原因） */
-function toNum(v: string | number | undefined): number | undefined {
-  if (typeof v === 'number') return v;
-  if (v == null || v.trim() === '') return undefined;
-  const n = Number(v);
-  return Number.isNaN(n) ? undefined : n;
+/** 模板单元格 → canonical 金额/数量文本（9.10 string 模式）：空/非法为 undefined
+ *  （非法形态不静默归 0，交后端逐行反馈"须为数字"） */
+function toMoneyText(v: string | number | undefined): string | undefined {
+  const raw = typeof v === 'number' ? (Number.isFinite(v) ? v.toString() : '') : (v?.trim() ?? '');
+  if (raw === '') return undefined;
+  return /^-?\d+(\.\d{1,2})?$/.test(raw) ? moneyText(raw) : undefined;
 }
 
 function downloadTemplate() {
@@ -141,11 +142,11 @@ export function ProductImportModal({ open, onClose }: { open: boolean; onClose: 
           brandName: String(r.brandName ?? ''),
           spec: String(r.spec ?? ''),
           unitName: String(r.unitName ?? ''),
-          costPrice: toNum(r.costPrice),
-          salePrice: toNum(r.salePrice) ?? NaN,
-          initialQty: toNum(r.initialQty),
-          minStock: toNum(r.minStock),
-          maxStock: toNum(r.maxStock),
+          costPrice: toMoneyText(r.costPrice),
+          salePrice: toMoneyText(r.salePrice) ?? '',
+          initialQty: toMoneyText(r.initialQty),
+          minStock: toMoneyText(r.minStock),
+          maxStock: toMoneyText(r.maxStock),
         })),
       }),
     onSuccess: (data) => {

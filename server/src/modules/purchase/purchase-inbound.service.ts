@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type Decimal from 'decimal.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   ERR,
@@ -14,7 +15,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
-import { add, round2 } from '../../common/utils/money.js';
+import { add, dec, round2, type DecInput } from '../../common/utils/money.js';
 import { allocateFreight, calcLineAmount, weightedAvgCost } from './purchase-calc.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -25,11 +26,13 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * 锁单 → 生成入库批次 → 逐商品（id 序防死锁）锁行 → 加库存+流水（B1）→
  * 均价重算（A3+A6，purchase-calc）→ 最近进价/最近入库/默认供应商联动（C6）。
  * 从 purchase.service 拆出的独立用例服务。
+ * 金额/数量（9.10 string 模式）：契约入参即 canonical 文本，全程 DecInput 运算，
+ * 落库/响应均为 canonical 文本，禁止 Number() 往返。
  */
 
 type Tx = Prisma.TransactionClient;
 
-const Q = (n: number) => round2(n).toFixed(2);
+const Q = (n: DecInput) => round2(n).toFixed(2);
 
 @Injectable()
 export class PurchaseInboundService {
@@ -43,13 +46,13 @@ export class PurchaseInboundService {
   async confirmReceipt(dto: ConfirmReceiptDto, operator: JwtUserPayload, ip: string) {
     // 行金额与运费分摊在事务外预计算（纯函数，不依赖锁内数据）
     const amounts = dto.items.map((i) => calcLineAmount(i.receivedQty, i.unitPrice));
-    const subtotal = Number(add(...amounts).toFixed(2));
-    const freight = dto.freight ?? 0;
-    if (subtotal === 0 && freight > 0) {
+    const subtotal = add(...amounts);
+    const freight = dto.freight ?? '0';
+    if (subtotal.isZero() && dec(freight).gt(0)) {
       throw new BizException(ERR.MONEY.INVALID, '全部明细为 0 元赠品时运费无法按金额摊销，请调整实收单价或运费记 0');
     }
-    const freightShares = freight > 0 ? allocateFreight(freight, amounts) : amounts.map(() => 0);
-    const receiptTotal = Number(add(subtotal, freight).toFixed(2));
+    const freightShares = dec(freight).gt(0) ? allocateFreight(freight, amounts) : amounts.map(() => dec(0));
+    const receiptTotal = add(subtotal, freight).toFixed(2);
 
     let receiptNo = '';
     await this.prisma.$transaction(async (tx) => {
@@ -66,10 +69,10 @@ export class PurchaseInboundService {
       type ConfirmLine = {
         poItem: (typeof poItems)[number];
         productId: number;
-        qty: number;
-        unitPrice: number;
-        amount: number;
-        freightShare: number;
+        qty: string;
+        unitPrice: string;
+        amount: string;
+        freightShare: Decimal;
       };
       const lines: ConfirmLine[] = dto.items.map((i, idx) => {
         const poItem = itemById.get(i.itemId);
@@ -92,8 +95,8 @@ export class PurchaseInboundService {
           receiptNo,
           purchaseOrderId: BigInt(dto.purchaseOrderId),
           supplierId: locked.supplierId,
-          totalAmount: receiptTotal.toFixed(2),
-          freight: freight.toFixed(2),
+          totalAmount: receiptTotal,
+          freight: round2(freight).toFixed(2),
           operatorId: BigInt(operator.sub),
           remark: dto.remark,
           items: {
@@ -101,7 +104,7 @@ export class PurchaseInboundService {
               productId: l.productId,
               qty: Q(l.qty),
               unitPrice: Q(l.unitPrice),
-              amount: l.amount.toFixed(2),
+              amount: l.amount,
             })),
           },
         },
@@ -117,7 +120,6 @@ export class PurchaseInboundService {
         `;
         if (pRows.length === 0) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${l.productId} 不存在`);
         const bookQty = await this.currentQty(tx, l.productId);
-        const afterQty = bookQty + l.qty;
 
         await this.inventory.changeStock(tx, {
           productId: l.productId,
@@ -129,7 +131,7 @@ export class PurchaseInboundService {
 
         const newAvg = weightedAvgCost({
           bookQty,
-          bookAvgCost: pRows[0].avg_cost == null ? null : Number(pRows[0].avg_cost),
+          bookAvgCost: pRows[0].avg_cost,
           inboundQty: l.qty,
           inboundAmount: l.amount,
           freightShare: l.freightShare,
@@ -137,13 +139,12 @@ export class PurchaseInboundService {
         await tx.product.update({
           where: { id: BigInt(l.productId) },
           data: {
-            avgCost: newAvg.toFixed(4),
+            avgCost: newAvg,
             lastCostPrice: Q(l.unitPrice),
             lastPurchaseDate: today,
             defaultSupplierId: locked.supplierId,
           },
         });
-        void afterQty;
       }
 
       // 累计实收 + 单据状态推进（C2/C3：全部行收齐即完成，允许超收）
@@ -157,7 +158,7 @@ export class PurchaseInboundService {
         where: { purchaseOrderId: BigInt(dto.purchaseOrderId) },
         select: { orderedQty: true, receivedQty: true },
       });
-      const allDone = refreshed.every((i) => Number(i.receivedQty) >= Number(i.orderedQty));
+      const allDone = refreshed.every((i) => dec(i.receivedQty).gte(dec(i.orderedQty)));
       await tx.purchaseOrder.update({
         where: { id: BigInt(dto.purchaseOrderId) },
         data: { status: allDone ? 'completed' : 'partial' },
@@ -171,7 +172,7 @@ export class PurchaseInboundService {
       action: LOG_ACTIONS.PURCHASE_RECEIPT,
       targetId: BigInt(dto.purchaseOrderId),
       targetDesc: `入库单 ${receiptNo}`,
-      detail: { purchaseOrderId: dto.purchaseOrderId, subtotal, freight, lines: dto.items.length },
+      detail: { purchaseOrderId: dto.purchaseOrderId, subtotal: subtotal.toFixed(2), freight, lines: dto.items.length },
       ip,
     });
     return { receiptNo };
@@ -182,12 +183,12 @@ export class PurchaseInboundService {
     await this.assertSupplier(dto.supplierId);
     this.assertNoDuplicateProduct(dto.items.map((i) => i.productId));
     const amounts = dto.items.map((i) => calcLineAmount(i.qty, i.unitPrice));
-    const subtotal = Number(add(...amounts).toFixed(2));
-    const freight = dto.freight ?? 0;
-    if (subtotal === 0 && freight > 0) {
+    const subtotal = add(...amounts);
+    const freight = dto.freight ?? '0';
+    if (subtotal.isZero() && dec(freight).gt(0)) {
       throw new BizException(ERR.MONEY.INVALID, '全部明细为 0 元赠品时运费无法按金额摊销，请调整实收单价或运费记 0');
     }
-    const freightShares = freight > 0 ? allocateFreight(freight, amounts) : amounts.map(() => 0);
+    const freightShares = dec(freight).gt(0) ? allocateFreight(freight, amounts) : amounts.map(() => dec(0));
 
     let receiptNo = '';
     await this.prisma.$transaction(async (tx) => {
@@ -196,8 +197,8 @@ export class PurchaseInboundService {
         data: {
           receiptNo,
           supplierId: dto.supplierId,
-          totalAmount: Number(add(subtotal, freight).toFixed(2)).toFixed(2),
-          freight: freight.toFixed(2),
+          totalAmount: add(subtotal, freight).toFixed(2),
+          freight: round2(freight).toFixed(2),
           operatorId: BigInt(operator.sub),
           remark: dto.remark ?? '免单直入',
           items: {
@@ -205,7 +206,7 @@ export class PurchaseInboundService {
               productId: i.productId,
               qty: Q(i.qty),
               unitPrice: Q(i.unitPrice),
-              amount: amounts[idx].toFixed(2),
+              amount: amounts[idx],
             })),
           },
         },
@@ -231,7 +232,7 @@ export class PurchaseInboundService {
         });
         const newAvg = weightedAvgCost({
           bookQty,
-          bookAvgCost: pRows[0].avg_cost == null ? null : Number(pRows[0].avg_cost),
+          bookAvgCost: pRows[0].avg_cost,
           inboundQty: l.qty,
           inboundAmount: l.amount,
           freightShare: l.freightShare,
@@ -239,7 +240,7 @@ export class PurchaseInboundService {
         await tx.product.update({
           where: { id: BigInt(l.productId) },
           data: {
-            avgCost: newAvg.toFixed(4),
+            avgCost: newAvg,
             lastCostPrice: Q(l.unitPrice),
             lastPurchaseDate: today,
             defaultSupplierId: dto.supplierId,
@@ -254,7 +255,7 @@ export class PurchaseInboundService {
       module: LOG_MODULES.PURCHASE,
       action: LOG_ACTIONS.PURCHASE_DIRECT_INBOUND,
       targetDesc: `入库单 ${receiptNo}`,
-      detail: { subtotal, freight, lines: dto.items.length },
+      detail: { subtotal: subtotal.toFixed(2), freight, lines: dto.items.length },
       ip,
     });
     return { receiptNo };
@@ -286,11 +287,11 @@ export class PurchaseInboundService {
     return { status: rows[0].status, supplierId: rows[0].supplier_id, orderNo: rows[0].order_no };
   }
 
-  /** 锁内读当前结存（无库存行视为 0） */
-  private async currentQty(tx: Tx, productId: number): Promise<number> {
+  /** 锁内读当前结存（无库存行视为 0；返回 canonical 文本喂 DecInput 运算） */
+  private async currentQty(tx: Tx, productId: number): Promise<string> {
     const rows = await tx.$queryRaw<Array<{ qty: string | null }>>`
       SELECT i.qty::text AS qty FROM inventories i WHERE i.product_id = ${BigInt(productId)} FOR UPDATE
     `;
-    return rows.length === 0 || rows[0].qty == null ? 0 : Number(rows[0].qty);
+    return rows.length === 0 || rows[0].qty == null ? '0.00' : Q(rows[0].qty);
   }
 }

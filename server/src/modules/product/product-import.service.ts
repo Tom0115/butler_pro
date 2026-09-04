@@ -10,6 +10,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { normalizeForDup } from './product-duplicate.js';
 import { buildSearchText } from './search-text.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
+import { costText, dec, moneyText } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 
 /**
@@ -41,11 +42,11 @@ export class ProductImportService {
       brandName: string;
       spec: string;
       unitName: string;
-      costPrice?: number;
-      salePrice: number;
-      initialQty?: number;
-      minStock?: number;
-      maxStock?: number;
+      costPrice?: string;
+      salePrice: string;
+      initialQty?: string;
+      minStock?: string;
+      maxStock?: string;
     }>,
     operator: JwtUserPayload,
     ip: string,
@@ -188,11 +189,11 @@ export class ProductImportService {
                   brandId,
                   spec,
                   unitId,
-                  salePrice: r.salePrice.toFixed(2),
+                  salePrice: moneyText(r.salePrice),
                   minSalePrice: null,
-                  minStock: r.minStock != null ? r.minStock.toFixed(2) : null,
-                  maxStock: r.maxStock != null ? r.maxStock.toFixed(2) : null,
-                  avgCost: r.costPrice != null ? r.costPrice.toFixed(4) : null,
+                  minStock: r.minStock != null ? moneyText(r.minStock) : null,
+                  maxStock: r.maxStock != null ? moneyText(r.maxStock) : null,
+                  avgCost: r.costPrice != null ? costText(r.costPrice) : null,
                   status: 'enabled',
                   remark: null,
                   creatorId: BigInt(operator.sub),
@@ -201,7 +202,7 @@ export class ProductImportService {
               }),
             { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: `商品编码"${code}"已存在` } },
           );
-          if (r.initialQty != null && r.initialQty > 0) {
+          if (r.initialQty != null && dec(r.initialQty).gt(0)) {
             await this.inventory.initStock(tx, {
               productId: Number(row.id),
               qty: r.initialQty,

@@ -13,7 +13,7 @@ import { money } from '../../utils/format';
 interface FormValues {
   name: string;
   phone?: string;
-  openingBalance?: number;
+  openingBalance?: string;
   remark?: string;
 }
 
@@ -75,7 +75,7 @@ export default function CustomerPage() {
       const body = {
         name: values.name.trim(),
         phone: values.phone?.trim() || null,
-        openingBalance: values.openingBalance ?? 0,
+        openingBalance: values.openingBalance ?? '0',
         remark: values.remark?.trim() || null,
       };
       return editing?.id
@@ -104,7 +104,7 @@ export default function CustomerPage() {
       title: '期初应收',
       dataIndex: 'openingBalance',
       width: 120,
-      render: (v: number) => money(v),
+      render: (v: string) => money(v),
     },
     { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
     { title: '创建时间', dataIndex: 'createdAt', width: 170 },
@@ -193,7 +193,7 @@ export default function CustomerPage() {
             label="期初应收"
             tooltip="上线时的历史欠款；正数 = 他欠我"
           >
-            <InputNumber min={-99999999} max={99999999} precision={2} style={{ width: 180 }} />
+            <InputNumber stringMode min={-99999999} max={99999999} precision={2} style={{ width: 180 }} />
           </Form.Item>
           <Form.Item name="remark" label="备注">
             <Input.TextArea rows={2} maxLength={200} />

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { saleReturnApi } from '../../api/sales';
 import { toCapitalAmount } from '../../utils/capital';
+import { cmpMoney } from '../../utils/money';
 import { money } from '../../utils/format';
 
 /** 退换货凭证打印（3.3）：纸张口径与送货单一致（241×140），偏移存 localStorage */
@@ -98,8 +99,8 @@ export default function SaleReturnPrintPage() {
                   <td style={{ textAlign: 'center', color: '#c00' }}>退回</td>
                   <td>{it.productName}</td>
                   <td style={{ textAlign: 'right' }}>{it.qty}</td>
-                  <td style={{ textAlign: 'right' }}>{it.unitPrice.toFixed(2)}</td>
-                  <td style={{ textAlign: 'right' }}>{it.amount.toFixed(2)}</td>
+                  <td style={{ textAlign: 'right' }}>{it.unitPrice}</td>
+                  <td style={{ textAlign: 'right' }}>{it.amount}</td>
                 </tr>
               ))}
               {outItems.map((it, idx) => (
@@ -108,8 +109,8 @@ export default function SaleReturnPrintPage() {
                   <td style={{ textAlign: 'center' }}>换出</td>
                   <td>{it.productName}</td>
                   <td style={{ textAlign: 'right' }}>{it.qty}</td>
-                  <td style={{ textAlign: 'right' }}>{it.unitPrice.toFixed(2)}</td>
-                  <td style={{ textAlign: 'right' }}>{it.amount.toFixed(2)}</td>
+                  <td style={{ textAlign: 'right' }}>{it.unitPrice}</td>
+                  <td style={{ textAlign: 'right' }}>{it.amount}</td>
                 </tr>
               ))}
             </tbody>
@@ -118,7 +119,7 @@ export default function SaleReturnPrintPage() {
             <span>退回：{money(d!.returnAmount)}</span>
             <span>换出：{money(d!.exchangeAmount)}</span>
             <span>
-              差价：{money(d!.diffAmount)}（{d!.diffAmount > 0 ? '客户补收' : d!.diffAmount < 0 ? d!.refundMethod === 'credit' ? '冲减应收' : '退现款' : '无需结算'}）
+              差价：{money(d!.diffAmount)}（{cmpMoney(d!.diffAmount, '0') > 0 ? '客户补收' : cmpMoney(d!.diffAmount, '0') < 0 ? d!.refundMethod === 'credit' ? '冲减应收' : '退现款' : '无需结算'}）
             </span>
           </div>
           <div className="rn-capital">差价大写：{toCapitalAmount(d!.diffAmount)}</div>

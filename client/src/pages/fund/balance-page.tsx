@@ -15,6 +15,7 @@ import { fundApi } from '../../api/fund';
 import type { FundBalanceDto, FundFlowDto } from '@butler/api-contracts';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
+import { cmpMoney, isNegMoney } from '../../utils/money';
 
 /**
  * 应收/应付账款共享页（3.5 / E1）：余额 = 期初 + 累计发生 − 退货 − 累计收付，实时推导。
@@ -54,13 +55,13 @@ export function FundBalancePage({ kind }: { kind: 'receivable' | 'payable' }) {
       title: '余额',
       dataIndex: 'balance',
       width: 130,
-      render: (v: number) => (
-        <Typography.Text strong style={{ color: v < 0 ? '#52c41a' : v > 0 ? '#cf1322' : undefined }}>
+      render: (v: string) => (
+        <Typography.Text strong style={{ color: isNegMoney(v) ? '#52c41a' : cmpMoney(v, '0') > 0 ? '#cf1322' : undefined }}>
           {money(v)}
         </Typography.Text>
       ),
       defaultSortOrder: 'descend',
-      sorter: (a, b) => a.balance - b.balance,
+      sorter: (a, b) => cmpMoney(a.balance, b.balance),
     },
     {
       title: '操作',
@@ -78,13 +79,13 @@ export function FundBalancePage({ kind }: { kind: 'receivable' | 'payable' }) {
     { title: '日期', dataIndex: 'date', width: 160 },
     { title: '业务', dataIndex: 'kind', width: 90 },
     { title: '单号', dataIndex: 'refNo', width: 150, render: (v) => v ?? '—' },
-    { title: '增加', dataIndex: 'increase', width: 100, render: (v: number) => (v ? money(v) : '—') },
-    { title: '减少', dataIndex: 'decrease', width: 100, render: (v: number) => (v ? money(v) : '—') },
+    { title: '增加', dataIndex: 'increase', width: 100, render: (v: string) => (cmpMoney(v, '0') !== 0 ? money(v) : '—') },
+    { title: '减少', dataIndex: 'decrease', width: 100, render: (v: string) => (cmpMoney(v, '0') !== 0 ? money(v) : '—') },
     {
       title: '余额',
       dataIndex: 'balance',
       width: 110,
-      render: (v: number) => <Typography.Text strong>{money(v)}</Typography.Text>,
+      render: (v: string) => <Typography.Text strong>{money(v)}</Typography.Text>,
     },
   ];
 

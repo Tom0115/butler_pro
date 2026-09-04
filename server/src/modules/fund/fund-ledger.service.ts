@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
-import { fromCents, round2, toCents } from '../../common/utils/money.js';
+import { fromCents, round2, toCents, dec, type DecInput } from '../../common/utils/money.js';
 import { allocateFifo, derivePaymentStatus } from './fund-fifo.js';
 
 /**
@@ -37,13 +37,13 @@ export class FundLedgerService {
     args: {
       orderNo: string;
       customerId: number;
-      amount: number;
+      amount: DecInput;
       method: string;
       bizDate: string;
       operatorId: number;
     },
   ): Promise<void> {
-    if (args.amount <= 0) return;
+    if (dec(args.amount).lte(0)) return;
     await tx.paymentRecord.create({
       data: {
         paymentNo: await nextOrderNo(tx, 'payment_records', 'SK'),

@@ -15,6 +15,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../common/utils/date.js';
+import { moneyText, type DecInput } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -64,7 +65,7 @@ export class PartnerService {
             contact: dto.contact,
             phone: dto.phone,
             address: dto.address,
-            openingBalance: dto.openingBalance.toFixed(2),
+            openingBalance: moneyText(dto.openingBalance),
             remark: dto.remark,
           },
         }),
@@ -93,7 +94,7 @@ export class PartnerService {
             contact: dto.contact,
             phone: dto.phone,
             address: dto.address,
-            openingBalance: dto.openingBalance.toFixed(2),
+            openingBalance: moneyText(dto.openingBalance),
             remark: dto.remark,
           },
         }),
@@ -179,7 +180,7 @@ export class PartnerService {
           data: {
             name: dto.name,
             phone: dto.phone,
-            openingBalance: dto.openingBalance.toFixed(2),
+            openingBalance: moneyText(dto.openingBalance),
             remark: dto.remark,
           },
         }),
@@ -206,7 +207,7 @@ export class PartnerService {
           data: {
             name: dto.name,
             phone: dto.phone,
-            openingBalance: dto.openingBalance.toFixed(2),
+            openingBalance: moneyText(dto.openingBalance),
             remark: dto.remark,
           },
         }),
@@ -268,7 +269,7 @@ export class PartnerService {
     contact: string | null;
     phone: string | null;
     address: string | null;
-    openingBalance: bigint | number | string | object;
+    openingBalance: DecInput;
     remark: string | null;
     createdAt: Date;
   }): SupplierDto {
@@ -278,7 +279,7 @@ export class PartnerService {
       contact: r.contact,
       phone: r.phone,
       address: r.address,
-      openingBalance: Number(r.openingBalance),
+      openingBalance: moneyText(r.openingBalance as DecInput),
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),
     };
@@ -288,7 +289,7 @@ export class PartnerService {
     id: bigint;
     name: string;
     phone: string | null;
-    openingBalance: bigint | number | string | object;
+    openingBalance: DecInput;
     remark: string | null;
     createdAt: Date;
   }): CustomerDto {
@@ -296,7 +297,7 @@ export class PartnerService {
       id: Number(r.id),
       name: r.name,
       phone: r.phone,
-      openingBalance: Number(r.openingBalance),
+      openingBalance: moneyText(r.openingBalance as DecInput),
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),
     };

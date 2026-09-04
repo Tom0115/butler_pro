@@ -1,17 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES, ERR } from '@butler/api-contracts';
 import type { InventoryBizType } from '@butler/api-contracts';
+import type Decimal from 'decimal.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { add, round2 } from '../../common/utils/money.js';
+import { add, dec, qtyText, round2, type DecInput } from '../../common/utils/money.js';
 
 /**
  * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：
  * 事务内 SELECT ... FOR UPDATE 锁 inventories 行 → 校验充足 → 更新库存 →
  * 写 inventory_records 流水 → 提交，任一步失败整体回滚。
  * 其他模块（采购/销售/盘点/冲正）一律通过本服务变更库存，禁止直写 inventories。
+ * 数量（9.10 string 模式）：changeQty 接受 DecInput，锁内读数与落库全程 canonical 文本。
  */
 
 /** 交互式事务客户端：调用方在自己的 $transaction 内传入 */
@@ -19,8 +21,8 @@ type Tx = Prisma.TransactionClient;
 
 export interface StockChangeInput {
   productId: number;
-  /** 变动数量：＋入库 / －出库（支持小数，DECIMAL(12,2)） */
-  changeQty: number;
+  /** 变动数量：＋入库 / －出库（支持小数，DECIMAL(12,2)；接受 Decimal/string/number） */
+  changeQty: DecInput;
   bizType: InventoryBizType;
   /** 来源单据 id（期初可空） */
   bizId?: number | null;
@@ -31,7 +33,7 @@ export interface StockChangeInput {
 }
 
 /** DECIMAL(12,2) 入参统一经 money.ts 归一两位小数字符串，杜绝浮点尾差 */
-const QTY = (n: number) => round2(n).toFixed(2);
+const QTY = (n: DecInput) => round2(n).toFixed(2);
 
 @Injectable()
 export class InventoryService {
@@ -42,7 +44,7 @@ export class InventoryService {
    *   await this.prisma.$transaction(async (tx) => { ...; await this.inventory.changeStock(tx, {...}); })
    * 行锁保证同一商品的并发变动串行化，after_qty 由锁内读数推导（规则 A1 恒等式）。
    */
-  async changeStock(tx: Tx, input: StockChangeInput): Promise<{ afterQty: number }> {
+  async changeStock(tx: Tx, input: StockChangeInput): Promise<{ afterQty: string }> {
     const productId = BigInt(input.productId);
 
     // 行锁读取当前库存；行不存在（期初首入）则补建一行 qty=0 再继续
@@ -50,17 +52,17 @@ export class InventoryService {
       SELECT id, qty::text AS qty FROM inventories WHERE product_id = ${productId} FOR UPDATE
     `;
     let inventoryId: bigint;
-    let currentQty: number;
+    let currentQty: Decimal;
     if (rows.length === 0) {
       const created = await tx.inventory.create({
-        data: { productId, qty: 0 },
+        data: { productId, qty: '0.00' },
         select: { id: true, qty: true },
       });
       inventoryId = created.id;
-      currentQty = 0;
+      currentQty = dec(0);
     } else {
       inventoryId = rows[0].id;
-      currentQty = Number(rows[0].qty);
+      currentQty = dec(rows[0].qty);
     }
 
     // 锁内读数推导 after_qty（规则 A1 恒等式）；Decimal 运算，杜绝浮点尾差
@@ -68,7 +70,6 @@ export class InventoryService {
     if (after.isNegative() && !input.allowNegative) {
       throw new BizException(ERR.STOCK.INSUFFICIENT, '库存不足，禁止出库');
     }
-    const afterQty = after.toNumber();
 
     await tx.inventory.update({
       where: { id: inventoryId },
@@ -78,22 +79,22 @@ export class InventoryService {
       data: {
         productId,
         changeQty: QTY(input.changeQty),
-        afterQty: QTY(afterQty),
+        afterQty: QTY(after),
         bizType: input.bizType,
         bizId: input.bizId != null ? BigInt(input.bizId) : null,
         operatorId: input.operatorId != null ? BigInt(input.operatorId) : null,
         remark: input.remark ?? null,
       },
     });
-    return { afterQty };
+    return { afterQty: after.toFixed(2) };
   }
 
   /** 期初入库：商品建档时随建档事务一次性写入（avg_cost 初值由商品服务处理） */
   async initStock(
     tx: Tx,
-    args: { productId: number; qty: number; operatorId?: number | null },
+    args: { productId: number; qty: DecInput; operatorId?: number | null },
   ): Promise<void> {
-    if (args.qty === 0) return;
+    if (dec(args.qty).isZero()) return;
     await this.changeStock(tx, {
       productId: args.productId,
       changeQty: args.qty,
@@ -160,8 +161,8 @@ export class InventoryService {
       id: Number(r.id),
       productCode: r.product.code,
       productName: r.product.name,
-      changeQty: Number(r.changeQty),
-      afterQty: Number(r.afterQty),
+      changeQty: qtyText(r.changeQty),
+      afterQty: qtyText(r.afterQty),
       bizType: r.bizType,
       bizTypeName: INVENTORY_BIZ_TYPE_NAMES[r.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? r.bizType,
       remark: r.remark,
@@ -181,23 +182,31 @@ export class InventoryService {
       productCode: string;
       productName: string;
       spec: string | null;
-      qty: number;
-      minStock: number;
-      maxStock: number | null;
+      qty: string;
+      minStock: string;
+      maxStock: string | null;
       warningType: 'low' | 'high';
     }> = [];
     for (const p of products) {
-      const qty = p.inventory ? Number(p.inventory.qty) : 0;
-      const min = p.minStock != null ? Number(p.minStock) : null;
-      const max = p.maxStock != null ? Number(p.maxStock) : null;
-      if (min != null && qty < min) {
-        out.push({ productId: Number(p.id), productCode: p.code, productName: p.name, spec: p.spec, qty, minStock: min, maxStock: max, warningType: 'low' });
-      } else if (max != null && qty > max) {
-        out.push({ productId: Number(p.id), productCode: p.code, productName: p.name, spec: p.spec, qty, minStock: min ?? 0, maxStock: max, warningType: 'high' });
+      const qty = dec(p.inventory?.qty ?? 0);
+      const min = p.minStock != null ? dec(p.minStock) : null;
+      const max = p.maxStock != null ? dec(p.maxStock) : null;
+      if (min != null && qty.lt(min)) {
+        out.push({
+          productId: Number(p.id), productCode: p.code, productName: p.name, spec: p.spec,
+          qty: qtyText(qty), minStock: qtyText(min), maxStock: max != null ? qtyText(max) : null,
+          warningType: 'low',
+        });
+      } else if (max != null && qty.gt(max)) {
+        out.push({
+          productId: Number(p.id), productCode: p.code, productName: p.name, spec: p.spec,
+          qty: qtyText(qty), minStock: min != null ? qtyText(min) : '0.00', maxStock: qtyText(max),
+          warningType: 'high',
+        });
       }
     }
     const filtered = kind ? out.filter((w) => w.warningType === kind) : out;
-    filtered.sort((a, b) => a.qty - b.qty);
+    filtered.sort((a, b) => dec(a.qty).cmp(dec(b.qty)));
     return { list: filtered };
   }
 }

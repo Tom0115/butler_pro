@@ -25,7 +25,7 @@ interface FormValues {
   contact?: string;
   phone?: string;
   address?: string;
-  openingBalance?: number;
+  openingBalance?: string;
   remark?: string;
 }
 
@@ -91,7 +91,7 @@ export default function SupplierPage() {
         contact: values.contact?.trim() || null,
         phone: values.phone?.trim() || null,
         address: values.address?.trim() || null,
-        openingBalance: values.openingBalance ?? 0,
+        openingBalance: values.openingBalance ?? "0",
         remark: values.remark?.trim() || null,
       };
       return editing?.id
@@ -122,7 +122,7 @@ export default function SupplierPage() {
       title: '期初应付',
       dataIndex: 'openingBalance',
       width: 120,
-      render: (v: number) => money(v),
+      render: (v: string) => money(v),
     },
     { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
     { title: '创建时间', dataIndex: 'createdAt', width: 170 },
@@ -223,7 +223,7 @@ export default function SupplierPage() {
             label="期初应付"
             tooltip="上线时的历史欠款；正数 = 我欠他，负数 = 已预付"
           >
-            <InputNumber min={-99999999} max={99999999} precision={2} style={{ width: 180 }} />
+            <InputNumber stringMode min={-99999999} max={99999999} precision={2} style={{ width: 180 }} />
           </Form.Item>
           <Form.Item name="remark" label="备注">
             <Input.TextArea rows={2} maxLength={200} />

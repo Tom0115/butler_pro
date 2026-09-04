@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { dateString } from './endpoint.js';
-import { money2 } from './money-schema.js';
+import { moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 资金模块契约（REQUIREMENTS 3.5 / 5.2 末 / E1/E5）：
@@ -14,7 +14,7 @@ export const FUND_TYPE_NAMES: Record<string, string> = {
   payment: '付款',
 };
 
-const amount = money2;
+const amount = moneySchema;
 
 // ---------------- DTO ----------------
 
@@ -26,7 +26,7 @@ export const PaymentRecordDtoSchema = z.object({
   customerName: z.string().nullable(),
   supplierId: z.number().nullable(),
   supplierName: z.string().nullable(),
-  amount: z.number(),
+  amount: moneyDtoSchema(),
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   bizDate: z.string(),
   remark: z.string().nullable(),
@@ -40,15 +40,15 @@ export type PaymentRecordDto = z.infer<typeof PaymentRecordDtoSchema>;
 export const FundBalanceDtoSchema = z.object({
   partyId: z.number(),
   partyName: z.string(),
-  openingBalance: z.number(),
+  openingBalance: signedMoneyDtoSchema(), // 负 = 期初预付/多收
   /** 应收：累计销售（含换出）；应付：累计入库（含运费） */
-  accruedTotal: z.number(),
+  accruedTotal: moneyDtoSchema(),
   /** 应收：退回冲减；应付：采购退货冲减 */
-  returnTotal: z.number(),
+  returnTotal: moneyDtoSchema(),
   /** 累计收/付款 */
-  paidTotal: z.number(),
+  paidTotal: moneyDtoSchema(),
   /** 余额 = opening + accrued − return − paid；负数 = 预付/多收 */
-  balance: z.number(),
+  balance: signedMoneyDtoSchema(),
 });
 
 export type FundBalanceDto = z.infer<typeof FundBalanceDtoSchema>;
@@ -59,18 +59,18 @@ export const FundFlowItemDtoSchema = z.object({
   kind: z.string(), // 销售出库 / 采购入库 / 销售退货 / 采购退货 / 收款 / 付款 / 期初
   refNo: z.string().nullable(),
   /** 应收 + / 应付 + */
-  increase: z.number(),
+  increase: moneyDtoSchema(),
   /** 应收 - / 应付 - */
-  decrease: z.number(),
-  balance: z.number(),
+  decrease: moneyDtoSchema(),
+  balance: signedMoneyDtoSchema(), // 滚动余额，负 = 预付
 });
 
 export type FundFlowItemDto = z.infer<typeof FundFlowItemDtoSchema>;
 
 export const FundFlowDtoSchema = z.object({
-  openingBalance: z.number(),
+  openingBalance: signedMoneyDtoSchema(),
   flows: z.array(FundFlowItemDtoSchema),
-  closingBalance: z.number(),
+  closingBalance: signedMoneyDtoSchema(),
 });
 
 export type FundFlowDto = z.infer<typeof FundFlowDtoSchema>;
@@ -88,7 +88,7 @@ export const PaymentCreateSchema = z
     type: z.enum(['receipt', 'payment']),
     customerId: z.number().int().nullable().default(null),
     supplierId: z.number().int().nullable().default(null),
-    amount: amount('金额必须是数字').refine((v) => v > 0, '金额须大于 0'),
+    amount: amount('金额必须是数字').refine((v) => Number(v) > 0, '金额须大于 0'),
     paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank']),
     bizDate: dateString,
     remark: z.string().max(500).nullable().default(null),

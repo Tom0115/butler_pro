@@ -20,6 +20,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
+import { dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
 import { buildSearchText, splitKeywords } from './search-text.js';
 import { normalizeForDup } from './product-duplicate.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -262,11 +263,11 @@ export class ProductService {
               brandId: dto.brandId != null ? BigInt(dto.brandId) : null,
               spec: dto.spec,
               unitId: BigInt(dto.unitId),
-              salePrice: dto.salePrice.toFixed(2),
-              minSalePrice: dto.minSalePrice != null ? dto.minSalePrice.toFixed(2) : null,
-              minStock: dto.minStock != null ? dto.minStock.toFixed(2) : null,
-              maxStock: dto.maxStock != null ? dto.maxStock.toFixed(2) : null,
-              avgCost: dto.initialAvgCost != null ? dto.initialAvgCost.toFixed(4) : null,
+              salePrice: moneyText(dto.salePrice),
+              minSalePrice: dto.minSalePrice != null ? moneyText(dto.minSalePrice) : null,
+              minStock: dto.minStock != null ? moneyText(dto.minStock) : null,
+              maxStock: dto.maxStock != null ? moneyText(dto.maxStock) : null,
+              avgCost: dto.initialAvgCost != null ? costText(dto.initialAvgCost) : null,
               status: dto.status,
               remark: dto.remark,
               creatorId: BigInt(operator.sub),
@@ -277,7 +278,7 @@ export class ProductService {
         },
       );
       // 期初库存随建档事务入库（期初成本在 create data 里作为均价初值）
-      if (dto.initialQty != null && dto.initialQty > 0) {
+      if (dto.initialQty != null && dec(dto.initialQty).gt(0)) {
         await this.inventory.initStock(tx, {
           productId: Number(created.id),
           qty: dto.initialQty,
@@ -334,10 +335,10 @@ export class ProductService {
             brandId: dto.brandId != null ? BigInt(dto.brandId) : null,
             spec: dto.spec,
             unitId: BigInt(dto.unitId),
-            salePrice: dto.salePrice.toFixed(2),
-            minSalePrice: dto.minSalePrice != null ? dto.minSalePrice.toFixed(2) : null,
-            minStock: dto.minStock != null ? dto.minStock.toFixed(2) : null,
-            maxStock: dto.maxStock != null ? dto.maxStock.toFixed(2) : null,
+            salePrice: moneyText(dto.salePrice),
+            minSalePrice: dto.minSalePrice != null ? moneyText(dto.minSalePrice) : null,
+            minStock: dto.minStock != null ? moneyText(dto.minStock) : null,
+            maxStock: dto.maxStock != null ? moneyText(dto.maxStock) : null,
             status: dto.status,
             remark: dto.remark,
           },
@@ -378,7 +379,7 @@ export class ProductService {
       where: { productId: BigInt(id) },
       select: { qty: true },
     });
-    if (inv && Number(inv.qty) > 0) {
+    if (inv && dec(inv.qty).gt(0)) {
       throw new BizException(ERR.PRODUCT.HAS_STOCK, '商品仍有库存，不可删除；可停用');
     }
 
@@ -504,8 +505,9 @@ export class ProductService {
     },
     canSeeCost: boolean,
   ): ProductDto {
-    // Decimal → number：金额/数量字段两位小数，安全无精度损失（12,2/12,4 位宽内）
-    const num = (v: unknown): number => (v == null ? (v as never) : Number(v));
+    // Decimal → canonical 文本（9.10 string 模式）：金额两位/成本四位，契约 DTO 工厂按此校验
+    const txt = (v: unknown): string => moneyText(v as DecInput);
+    const txt4 = (v: unknown): string => costText(v as DecInput);
     return {
       id: Number(r.id),
       code: r.code,
@@ -518,18 +520,18 @@ export class ProductService {
       spec: r.spec,
       unitId: Number(r.unitId),
       unitName: r.unit?.name ?? '',
-      salePrice: num(r.salePrice),
-      minSalePrice: r.minSalePrice != null ? num(r.minSalePrice) : null,
-      minStock: r.minStock != null ? num(r.minStock) : null,
-      maxStock: r.maxStock != null ? num(r.maxStock) : null,
+      salePrice: txt(r.salePrice),
+      minSalePrice: r.minSalePrice != null ? txt(r.minSalePrice) : null,
+      minStock: r.minStock != null ? txt(r.minStock) : null,
+      maxStock: r.maxStock != null ? txt(r.maxStock) : null,
       status: r.status,
       remark: r.remark,
       // 成本四件套：仅 product.cost 角色可见（铁律 12）
-      avgCost: canSeeCost && r.avgCost != null ? num(r.avgCost) : null,
-      lastCostPrice: canSeeCost && r.lastCostPrice != null ? num(r.lastCostPrice) : null,
+      avgCost: canSeeCost && r.avgCost != null ? txt4(r.avgCost) : null,
+      lastCostPrice: canSeeCost && r.lastCostPrice != null ? txt4(r.lastCostPrice) : null,
       lastPurchaseDate: canSeeCost && r.lastPurchaseDate ? formatDate(r.lastPurchaseDate) : null,
       defaultSupplierName: canSeeCost ? (r.defaultSupplier?.name ?? null) : null,
-      qty: r.inventory ? Number(r.inventory.qty) : 0,
+      qty: r.inventory ? qtyText(r.inventory.qty as DecInput) : '0.00',
       canSeeCost,
       createdAt: formatDateTime(r.createdAt),
     };

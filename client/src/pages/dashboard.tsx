@@ -5,6 +5,7 @@ import ReactECharts from 'echarts-for-react';
 import { useQuery } from '@tanstack/react-query';
 import { reportApi } from '../api/report';
 import { money } from '../utils/format';
+import { moneyToNumber } from '../utils/money';
 import { usePermission } from '../hooks/usePermission';
 
 /** 仪表盘（3.7）：指标卡 + 待办提醒 + 近 30 天销售趋势 + 今日最新销售单（M6） */
@@ -31,7 +32,7 @@ export default function DashboardPage() {
         {
           type: 'line',
           name: '销售额',
-          data: d.trend30d.map((t) => t.amount),
+          data: d.trend30d.map((t) => moneyToNumber(t.amount)), // 仅图表展示终点转 number（9.10）
           smooth: true,
           showSymbol: false,
           areaStyle: { opacity: 0.12 },

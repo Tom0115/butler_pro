@@ -3,6 +3,7 @@ import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { neg } from '../../common/utils/money.js';
 
 /**
  * 销售出库管道（REQUIREMENTS D1/B1/A4）：
@@ -13,13 +14,13 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 type Tx = Prisma.TransactionClient;
 
-/** 出库行（金额已按 9.10 口径折算） */
+/** 出库行（金额已按 9.10 口径折算：qty/unitPrice/amount 为 canonical 两位文本） */
 export interface SaleOutboundLine {
   productId: number;
-  qty: number;
-  unitPrice: number;
+  qty: string;
+  unitPrice: string;
   discountRate: number;
-  amount: number;
+  amount: string;
   remark: string | null;
 }
 
@@ -45,7 +46,7 @@ export class SaleOutboundService {
       const avgCost = pRows[0]?.avg_cost ?? null; // decimal 文本直写，避免 number 往返
       await this.inventory.changeStock(tx, {
         productId: l.productId,
-        changeQty: -l.qty,
+        changeQty: neg(l.qty),
         bizType: INVENTORY_BIZ_TYPES.SALE_OUT,
         bizId: orderId,
         operatorId,

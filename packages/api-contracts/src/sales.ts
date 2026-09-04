@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { money2, discountRate2 } from './money-schema.js';
+import { costDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
@@ -47,7 +47,7 @@ export const SALES_PAYMENT_STATUS_NAMES: Record<string, string> = {
   paid: '已收清',
 };
 
-const amount = money2;
+const amount = moneySchema;
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD');
 
 // ---------------- DTO ----------------
@@ -59,11 +59,11 @@ export const SalesOrderItemDtoSchema = z.object({
   productCode: z.string(),
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
-  qty: z.number(),
-  unitPrice: z.number(), // 折后成交价
+  qty: moneyDtoSchema(),
+  unitPrice: moneyDtoSchema(), // 折后成交价
   discountRate: z.number(),
-  costPrice: z.number().nullable(), // 仅出库后有小数快照；product.cost 权限过滤
-  amount: z.number(),
+  costPrice: costDtoSchema().nullable(), // 仅出库后有快照；product.cost 权限过滤
+  amount: moneyDtoSchema(),
   remark: z.string().nullable(),
 });
 
@@ -75,8 +75,8 @@ export const SalesOrderDtoSchema = z.object({
   customerId: z.number().nullable(),
   customerName: z.string().nullable(), // null = 散客
   status: z.enum(['pending', 'completed', 'cancelled']),
-  totalAmount: z.number(),
-  paidAmount: z.number(),
+  totalAmount: moneyDtoSchema(),
+  paidAmount: moneyDtoSchema(),
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   paymentStatus: z.enum(['unpaid', 'partial', 'paid']),
   saleDate: z.string(),
@@ -90,7 +90,7 @@ export const SalesOrderDtoSchema = z.object({
   canExecute: z.boolean(),
   canCancel: z.boolean(),
   /** 已退数量（退换货单聚合，direction=in，D7："已退 X 件"；仅详情返回） */
-  returnedQty: z.number().optional(),
+  returnedQty: moneyDtoSchema().optional(),
   items: z.array(SalesOrderItemDtoSchema).optional(), // 仅详情返回（已知坑⑩）
 });
 
@@ -106,11 +106,11 @@ export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 
 export const SalesItemInputSchema = z.object({
   productId: z.number().int({ message: '请选择商品' }),
-  qty: amount('数量必须是数字').refine((v) => v > 0, '数量须大于 0'),
+  qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 折后成交单价（服务端校验 ≥ 商品最低售价，D4） */
   unitPrice: amount('单价必须是数字'),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
-  discountRate: discountRate2().default(100),
+  discountRate: discountRateSchema().default(100),
   remark: z.string().max(200).nullable().default(null),
 });
 export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;
@@ -123,7 +123,7 @@ export const SalesCreateSchema = z.object({
   /** cash/wechat/alipay/bank 收款方式；credit = 赊账（必须选客户，D3，服务端校验） */
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   /** 实收金额：省略 = 收清；部分收款填 0~total（差额挂应收，需选客户，服务端校验）；赊账 = 0 */
-  paidAmount: amount('实收金额必须是数字').default(0),
+  paidAmount: amount('实收金额必须是数字').default('0'),
   /** pending = 存为待出库（不扣库存不记账）；completed = 立即出库（D1） */
   targetStatus: z.enum(['pending', 'completed']),
 });
@@ -141,7 +141,7 @@ export const SalesUpdateSchema = z.object({
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
-  paidAmount: amount('实收金额必须是数字').default(0),
+  paidAmount: amount('实收金额必须是数字').default('0'),
   expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
 });
 export type SalesUpdateDto = z.infer<typeof SalesUpdateSchema>;
@@ -196,10 +196,10 @@ export const SaleReturnItemDtoSchema = z.object({
   direction: z.enum(['in', 'out']),
   productId: z.number(),
   productName: z.string(),
-  qty: z.number(),
-  unitPrice: z.number(),
-  costPrice: z.number().nullable(),
-  amount: z.number(),
+  qty: moneyDtoSchema(),
+  unitPrice: moneyDtoSchema(),
+  costPrice: costDtoSchema().nullable(),
+  amount: moneyDtoSchema(),
 });
 
 export type SaleReturnItemDto = z.infer<typeof SaleReturnItemDtoSchema>;
@@ -213,9 +213,9 @@ export const SaleReturnDtoSchema = z.object({
   customerId: z.number().nullable(),
   customerName: z.string().nullable(),
   status: z.enum(['completed', 'cancelled']),
-  returnAmount: z.number(),
-  exchangeAmount: z.number(),
-  diffAmount: z.number(),
+  returnAmount: moneyDtoSchema(),
+  exchangeAmount: moneyDtoSchema(),
+  diffAmount: signedMoneyDtoSchema(), // 负 = 应退客户现款
   refundMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   remark: z.string().nullable(),
   operatorName: z.string(),
@@ -234,7 +234,7 @@ export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
 export const SaleReturnItemInputSchema = z.object({
   direction: z.enum(['in', 'out']),
   productId: z.number().int({ message: '请选择商品' }),
-  qty: amount('数量必须是数字').refine((v) => v > 0, '数量须大于 0'),
+  qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 退回 = 原售价默认可改；换出 = 现售价 */
   unitPrice: amount('单价必须是数字'),
 });

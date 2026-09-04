@@ -16,7 +16,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { round2, sub, add, mul } from '../../common/utils/money.js';
+import { round2, sub, add, mul, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -26,7 +26,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * （A8"期间有变动按最新账面"）→ 逐商品调库存（stocktake 流水，走 B1）→ 盈亏金额
  * = Σ(diff × 当时均价)。draft 可作废；confirmed 不可逆（反向走新盘点）。
  */
-const Q = (n: number) => round2(n).toFixed(2);
+const Q = (n: DecInput) => round2(n).toFixed(2);
 
 @Injectable()
 export class StocktakeService {
@@ -51,7 +51,7 @@ export class StocktakeService {
         id: Number(r.id),
         stocktakeNo: r.stocktakeNo,
         status: r.status,
-        diffAmount: r.diffAmount != null ? Number(r.diffAmount) : null,
+        diffAmount: r.diffAmount != null ? moneyText(r.diffAmount) : null,
         remark: r.remark,
         operatorName: r.operator.name,
         createdAt: formatDateTime(r.createdAt),
@@ -81,7 +81,7 @@ export class StocktakeService {
       id: Number(row.id),
       stocktakeNo: row.stocktakeNo,
       status: row.status,
-      diffAmount: row.diffAmount != null ? Number(row.diffAmount) : null,
+      diffAmount: row.diffAmount != null ? moneyText(row.diffAmount) : null,
       remark: row.remark,
       operatorName: row.operator.name,
       confirmedByName: row.confirmer?.name ?? null,
@@ -96,9 +96,9 @@ export class StocktakeService {
         productName: i.product.name,
         productCode: i.product.code,
         unitName: i.product.unit?.name ?? null,
-        bookQty: Number(i.bookQty),
-        actualQty: i.actualQty != null ? Number(i.actualQty) : null,
-        diffQty: i.diffQty != null ? Number(i.diffQty) : null,
+        bookQty: qtyText(i.bookQty),
+        actualQty: i.actualQty != null ? qtyText(i.actualQty) : null,
+        diffQty: i.diffQty != null ? qtyText(i.diffQty) : null,
       })),
     };
   }
@@ -139,7 +139,7 @@ export class StocktakeService {
               items: {
                 create: products.map((p) => ({
                   productId: p.id,
-                  bookQty: Q(p.inventory ? Number(p.inventory.qty) : 0),
+                  bookQty: Q(p.inventory?.qty ?? 0),
                 })),
               },
             },
@@ -201,7 +201,7 @@ export class StocktakeService {
    * 实盘为空的行视为无差异跳过。
    */
   async confirm(dto: StocktakeConfirmDto, operator: JwtUserPayload, ip: string) {
-    let diffAmount = 0;
+    let diffAmount = '0.00';
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: bigint; status: string; order_no: string }>>`
         SELECT id, status::text AS status, stocktake_no AS "orderNo"
@@ -232,7 +232,7 @@ export class StocktakeService {
         if (!diff.isZero()) {
           await this.inventory.changeStock(tx, {
             productId: Number(item.productId),
-            changeQty: diff.toNumber(),
+            changeQty: diff,
             bizType: INVENTORY_BIZ_TYPES.STOCKTAKE,
             bizId: Number(item.id),
             operatorId: Number(operator.sub),
@@ -248,7 +248,7 @@ export class StocktakeService {
           },
         });
       }
-      diffAmount = round2(totalDiffAmount).toNumber();
+      diffAmount = moneyText(totalDiffAmount);
       await tx.stocktaking.update({
         where: { id: BigInt(dto.id) },
         data: {

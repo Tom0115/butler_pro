@@ -17,7 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, lineAmount, round2, dec } from '../../common/utils/money.js';
+import { add, lineAmount, round2, dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { FundService } from '../fund/fund.service.js';
@@ -39,7 +39,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 type Tx = Prisma.TransactionClient;
 
-const Q = (n: number) => round2(n).toFixed(2);
+const Q = (n: DecInput) => round2(n).toFixed(2);
 const D = (s: string) => new Date(s);
 
 
@@ -85,8 +85,8 @@ export class SaleService {
         customerId: r.customerId != null ? Number(r.customerId) : null,
         customerName: r.customer?.name ?? null,
         status: r.status,
-        totalAmount: Number(r.totalAmount),
-        paidAmount: Number(r.paidAmount),
+        totalAmount: moneyText(r.totalAmount),
+        paidAmount: moneyText(r.paidAmount),
         paymentMethod: r.paymentMethod,
         paymentStatus: r.paymentStatus,
         saleDate: formatDate(r.saleDate),
@@ -126,8 +126,8 @@ export class SaleService {
       },
       _sum: { qty: true },
     });
-    const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & { returnedQty: number };
-    dto.returnedQty = Number(agg._sum.qty ?? 0);
+    const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & { returnedQty: string };
+    dto.returnedQty = qtyText(agg._sum.qty ?? 0);
     return dto;
   }
 
@@ -139,7 +139,7 @@ export class SaleService {
     const { paidAmount, paymentStatus } = settlePayment({
       method: dto.paymentMethod,
       paidInput: dto.paidAmount,
-      total: Number(totalAmount),
+      total: totalAmount,
       hasCustomer: dto.customerId != null,
     });
 
@@ -167,7 +167,7 @@ export class SaleService {
                   qty: Q(l.qty),
                   unitPrice: Q(l.unitPrice),
                   discountRate: l.discountRate.toFixed(2),
-                  amount: l.amount.toFixed(2),
+                  amount: l.amount,
                   remark: l.remark,
                 })),
               },
@@ -176,7 +176,7 @@ export class SaleService {
           if (dto.targetStatus === 'completed') {
             await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
             // 现结收款经资金记账唯一入口写入流水并 FIFO 重算（3.5/E5）
-            if (dto.customerId != null && paidAmount > 0) {
+            if (dto.customerId != null && dec(paidAmount).gt(0)) {
               await this.ledger.recordSettlement(tx, {
                 orderNo,
                 customerId: dto.customerId,
@@ -222,10 +222,10 @@ export class SaleService {
       });
       const lines: SaleOutboundLine[] = items.map((i) => ({
         productId: Number(i.productId),
-        qty: Number(i.qty),
-        unitPrice: Number(i.unitPrice),
+        qty: qtyText(i.qty),
+        unitPrice: moneyText(i.unitPrice),
         discountRate: Number(i.discountRate),
-        amount: Number(i.amount),
+        amount: moneyText(i.amount),
         remark: i.remark,
       }));
       await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
@@ -238,7 +238,7 @@ export class SaleService {
         await this.ledger.recordSettlement(tx, {
           orderNo: order.orderNo,
           customerId: Number(order.customerId),
-          amount: Number(order.paidAmount),
+          amount: order.paidAmount,
           method: order.paymentMethod,
           bizDate: formatDate(order.saleDate),
           operatorId: Number(operator.sub),
@@ -266,7 +266,7 @@ export class SaleService {
     const { paidAmount, paymentStatus } = settlePayment({
       method: dto.paymentMethod,
       paidInput: dto.paidAmount,
-      total: Number(totalAmount),
+      total: totalAmount,
       hasCustomer: dto.customerId != null,
     });
 
@@ -296,7 +296,7 @@ export class SaleService {
         for (const i of items) {
           await this.inventory.changeStock(tx, {
             productId: Number(i.productId),
-            changeQty: Number(i.qty),
+            changeQty: i.qty,
             bizType: INVENTORY_BIZ_TYPES.REVERSE,
             bizId: dto.id,
             operatorId: Number(operator.sub),
@@ -323,7 +323,7 @@ export class SaleService {
               qty: Q(l.qty),
               unitPrice: Q(l.unitPrice),
               discountRate: l.discountRate.toFixed(2),
-              amount: l.amount.toFixed(2),
+              amount: l.amount,
               remark: l.remark,
             })),
           },
@@ -333,7 +333,7 @@ export class SaleService {
       // 已出库单冲正重出：按新明细立即重新出库（写新成本快照，A4）
       if (wasCompleted) {
         await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
-        if (dto.customerId != null && paidAmount > 0) {
+        if (dto.customerId != null && dec(paidAmount).gt(0)) {
           await this.ledger.recordSettlement(tx, {
             orderNo: locked.orderNo,
             customerId: dto.customerId,
@@ -377,7 +377,7 @@ export class SaleService {
         for (const i of items) {
           await this.inventory.changeStock(tx, {
             productId: Number(i.productId),
-            changeQty: Number(i.qty),
+            changeQty: i.qty,
             bizType: INVENTORY_BIZ_TYPES.REVERSE,
             bizId: dto.id,
             operatorId: Number(operator.sub),
@@ -425,7 +425,7 @@ export class SaleService {
   private async lockOrder(
     tx: Tx,
     id: number,
-  ): Promise<{ status: string; orderNo: string; customerId: bigint | null; paidAmount: number; paymentMethod: string; saleDate: Date }> {
+  ): Promise<{ status: string; orderNo: string; customerId: bigint | null; paidAmount: string; paymentMethod: string; saleDate: Date }> {
     const rows = await tx.$queryRaw<
       Array<{ status: string; order_no: string; customer_id: bigint | null; paid_amount: string; payment_method: string; sale_date: Date }>
     >`
@@ -438,15 +438,16 @@ export class SaleService {
       status: r.status,
       orderNo: r.order_no,
       customerId: r.customer_id,
-      paidAmount: Number(r.paid_amount),
+      paidAmount: r.paid_amount,
       paymentMethod: r.payment_method,
       saleDate: r.sale_date,
     };
   }
 
-  /** 折算行金额（9.10：行金额唯一取整点）；折后价低于最低售价拦截（D4） */
+  /** 折算行金额（9.10：行金额唯一取整点）；折后价低于最低售价拦截（D4）。
+   *  qty/unitPrice 为契约 canonical 文本，出口 SaleOutboundLine 金额字段均为 canonical 文本 */
   private async buildLines(
-    items: Array<{ productId: number; qty: number; unitPrice: number; discountRate: number; remark: string | null }>,
+    items: Array<{ productId: number; qty: string; unitPrice: string; discountRate: number; remark: string | null }>,
   ): Promise<SaleOutboundLine[]> {
     if (new Set(items.map((i) => i.productId)).size !== items.length) {
       throw new BizException(ERR.VALIDATION.FAILED, '明细中存在重复商品，请合并同商品行');
@@ -462,7 +463,7 @@ export class SaleService {
       if (p.minSalePrice != null && dec(i.unitPrice).lt(dec(p.minSalePrice))) {
         throw new BizException(
           ERR.VALIDATION.FAILED,
-          `商品「${p.name}」成交价 ${i.unitPrice.toFixed(2)} 低于最低售价 ${Number(p.minSalePrice).toFixed(2)}`,
+          `商品「${p.name}」成交价 ${moneyText(i.unitPrice)} 低于最低售价 ${moneyText(p.minSalePrice)}`,
         );
       }
       return {
@@ -470,7 +471,7 @@ export class SaleService {
         qty: i.qty,
         unitPrice: i.unitPrice,
         discountRate: i.discountRate,
-        amount: Number(lineAmount(i.unitPrice, i.qty).toFixed(2)),
+        amount: moneyText(lineAmount(i.unitPrice, i.qty)),
         remark: i.remark,
       };
     });
@@ -502,8 +503,8 @@ export class SaleService {
       customerId: row.customerId != null ? Number(row.customerId) : null,
       customerName: row.customer?.name ?? null,
       status: row.status,
-      totalAmount: Number(row.totalAmount),
-      paidAmount: Number(row.paidAmount),
+      totalAmount: moneyText(row.totalAmount),
+      paidAmount: moneyText(row.paidAmount),
       paymentMethod: row.paymentMethod,
       paymentStatus: row.paymentStatus,
       saleDate: formatDate(row.saleDate),
@@ -523,11 +524,11 @@ export class SaleService {
         productCode: i.product.code,
         spec: i.product.spec,
         unitName: i.product.unit?.name ?? null,
-        qty: Number(i.qty),
-        unitPrice: Number(i.unitPrice),
+        qty: qtyText(i.qty),
+        unitPrice: moneyText(i.unitPrice),
         discountRate: Number(i.discountRate),
-        costPrice: canSeeCost && i.costPrice != null ? Number(i.costPrice) : null,
-        amount: Number(i.amount),
+        costPrice: canSeeCost && i.costPrice != null ? costText(i.costPrice) : null,
+        amount: moneyText(i.amount),
         remark: i.remark,
       })),
     };

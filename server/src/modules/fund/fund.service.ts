@@ -15,7 +15,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
-import { add, sub, round2, type DecInput } from '../../common/utils/money.js';
+import { add, sub, round2, moneyText, dec, type DecInput } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { FundLedgerService } from './fund-ledger.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -75,7 +75,7 @@ export class FundService {
         customerName: r.customer?.name ?? null,
         supplierId: r.supplierId != null ? Number(r.supplierId) : null,
         supplierName: r.supplier?.name ?? null,
-        amount: Number(r.amount),
+        amount: moneyText(r.amount),
         paymentMethod: r.paymentMethod,
         bizDate: formatDate(r.bizDate),
         remark: r.remark,
@@ -261,11 +261,11 @@ export class FundService {
     const received = payAgg._sum.amount ?? 0;
     const accrued = add(sales, exchanged);
     return {
-      openingBalance: Number(opening),
-      accruedTotal: accrued.toNumber(),
-      returnTotal: Number(returned),
-      paidTotal: Number(received),
-      balance: sub(sub(add(opening, accrued), returned), received).toNumber(),
+      openingBalance: moneyText(opening),
+      accruedTotal: moneyText(accrued),
+      returnTotal: moneyText(returned),
+      paidTotal: moneyText(received),
+      balance: moneyText(sub(sub(add(opening, accrued), returned), received)),
     };
   }
 
@@ -289,11 +289,11 @@ export class FundService {
     const returned = retAgg._sum.totalAmount ?? 0;
     const paid = payAgg._sum.amount ?? 0;
     return {
-      openingBalance: Number(opening),
-      accruedTotal: Number(accrued),
-      returnTotal: Number(returned),
-      paidTotal: Number(paid),
-      balance: sub(sub(add(opening, accrued), returned), paid).toNumber(),
+      openingBalance: moneyText(opening),
+      accruedTotal: moneyText(accrued),
+      returnTotal: moneyText(returned),
+      paidTotal: moneyText(paid),
+      balance: moneyText(sub(sub(add(opening, accrued), returned), paid)),
     };
   }
 
@@ -316,7 +316,7 @@ export class FundService {
     });
     for (const r of returns) {
       entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 1, kind: '销售退回', refNo: r.returnNo, inc: 0, dec: r.returnAmount });
-      if (Number(r.exchangeAmount) > 0) {
+      if (dec(r.exchangeAmount).gt(0)) {
         entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 2, kind: '换出', refNo: r.returnNo, inc: r.exchangeAmount, dec: 0 });
       }
     }
@@ -335,12 +335,12 @@ export class FundService {
         date: formatDateTime(e.date),
         kind: e.kind,
         refNo: e.refNo,
-        increase: Number(e.inc),
-        decrease: Number(e.dec),
-        balance: balance.toNumber(),
+        increase: moneyText(e.inc),
+        decrease: moneyText(e.dec),
+        balance: moneyText(balance),
       };
     });
-    return { openingBalance: Number(opening), flows, closingBalance: balance.toNumber() };
+    return { openingBalance: moneyText(opening), flows, closingBalance: moneyText(balance) };
   }
 
   /** 供应商往来下钻：期初 → 入库批次/采购退货/付款 → 滚动余额 */
@@ -378,12 +378,12 @@ export class FundService {
         date: formatDateTime(e.date),
         kind: e.kind,
         refNo: e.refNo,
-        increase: Number(e.inc),
-        decrease: Number(e.dec),
-        balance: balance.toNumber(),
+        increase: moneyText(e.inc),
+        decrease: moneyText(e.dec),
+        balance: moneyText(balance),
       };
     });
-    return { openingBalance: Number(opening), flows, closingBalance: balance.toNumber() };
+    return { openingBalance: moneyText(opening), flows, closingBalance: moneyText(balance) };
   }
 
 }

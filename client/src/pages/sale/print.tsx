@@ -119,8 +119,8 @@ export default function SalePrintPage() {
                   <td>{it.spec ?? ''}</td>
                   <td>{it.unitName ?? ''}</td>
                   <td style={{ textAlign: 'right' }}>{it.qty}</td>
-                  <td style={{ textAlign: 'right' }}>{it.unitPrice.toFixed(2)}</td>
-                  <td style={{ textAlign: 'right' }}>{it.amount.toFixed(2)}</td>
+                  <td style={{ textAlign: 'right' }}>{it.unitPrice}</td>
+                  <td style={{ textAlign: 'right' }}>{it.amount}</td>
                 </tr>
               ))}
             </tbody>

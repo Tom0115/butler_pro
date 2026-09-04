@@ -9,7 +9,7 @@ import type { PurchaseItemInput } from '@butler/api-contracts';
 import { productApi, partnerApi } from '../../api/product';
 import { purchaseApi } from '../../api/purchase';
 import { money } from '../../utils/format';
-import { lineAmount, sumAmounts } from '../../utils/money';
+import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePermission } from '../../hooks/usePermission';
 
@@ -21,8 +21,8 @@ import { usePermission } from '../../hooks/usePermission';
 
 interface ItemRow {
   productId?: number;
-  orderedQty?: number;
-  unitPrice?: number;
+  orderedQty?: string;
+  unitPrice?: string;
 }
 
 export default function PurchaseFormPage() {
@@ -78,7 +78,7 @@ export default function PurchaseFormPage() {
   // 最近进价带出（3.2）：商品 → 默认采购单价（最近进价，无则均价）；仅 product.cost 角色可见
   const canSeeCost = usePermission().has('product.cost');
   const priceById = useMemo(() => {
-    const map = new Map<number, { lastCostPrice: number | null; avgCost: number | null }>();
+    const map = new Map<number, { lastCostPrice: string | null; avgCost: string | null }>();
     for (const p of productQuery.data?.list ?? []) {
       map.set(p.id, { lastCostPrice: p.lastCostPrice, avgCost: p.avgCost });
     }
@@ -91,7 +91,7 @@ export default function PurchaseFormPage() {
     const info = priceById.get(productId);
     if (!info) return;
     const suggest = info.lastCostPrice ?? info.avgCost;
-    if (suggest != null && suggest > 0) {
+    if (suggest != null && cmpMoney(suggest, '0') > 0) {
       form.setFieldValue(['items', fieldName, 'unitPrice'], suggest);
     }
   }
@@ -116,7 +116,7 @@ export default function PurchaseFormPage() {
 
   // 行金额预览（仅展示；提交不含金额，落库以服务端为准）
   const rows = (Form.useWatch('items', form) ?? []) as ItemRow[];
-  const totalPreview = sumAmounts(...rows.map((r) => lineAmount(r.unitPrice ?? 0, r.orderedQty ?? 0)));
+  const totalPreview = sumText(...rows.map((r) => lineAmountText(r.unitPrice ?? '0', r.orderedQty ?? '0')));
 
   async function onSubmit(values: {
     supplierId: number;
@@ -211,17 +211,17 @@ export default function PurchaseFormPage() {
                       rules={[{ required: true, message: '数量' }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <InputNumber min={0.01} precision={2} placeholder="数量" style={{ width: 110 }} />
+                      <InputNumber stringMode min="0.01" precision={2} placeholder="数量" style={{ width: 110 }} />
                     </Form.Item>
                     <Form.Item
                       name={[field.name, 'unitPrice']}
                       rules={[{ required: true, message: '单价' }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <InputNumber min={0} precision={2} placeholder="单价" style={{ width: 110 }} />
+                      <InputNumber stringMode min="0" precision={2} placeholder="单价" style={{ width: 110 }} />
                     </Form.Item>
                     <Typography.Text type="secondary" style={{ width: 100, display: 'inline-block' }}>
-                      {money(lineAmount(rows[field.name]?.unitPrice ?? 0, rows[field.name]?.orderedQty ?? 0))}
+                      {money(lineAmountText(rows[field.name]?.unitPrice ?? '0', rows[field.name]?.orderedQty ?? '0'))}
                     </Typography.Text>
                     <MinusCircleOutlined
                       style={{ color: '#999' }}
