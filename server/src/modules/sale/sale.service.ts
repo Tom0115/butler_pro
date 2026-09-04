@@ -17,7 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, lineAmount } from '../../common/utils/money.js';
+import { add, lineAmount, round2, dec } from '../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { FundService } from '../fund/fund.service.js';
@@ -39,7 +39,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 type Tx = Prisma.TransactionClient;
 
-const Q = (n: number) => n.toFixed(2);
+const Q = (n: number) => round2(n).toFixed(2);
 const D = (s: string) => new Date(s);
 
 
@@ -459,10 +459,7 @@ export class SaleService {
     return items.map((i) => {
       const p = byId.get(i.productId);
       if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
-      if (
-        p.minSalePrice != null &&
-        i.unitPrice < Number(p.minSalePrice) - 1e-9
-      ) {
+      if (p.minSalePrice != null && dec(i.unitPrice).lt(dec(p.minSalePrice))) {
         throw new BizException(
           ERR.VALIDATION.FAILED,
           `商品「${p.name}」成交价 ${i.unitPrice.toFixed(2)} 低于最低售价 ${Number(p.minSalePrice).toFixed(2)}`,

@@ -9,6 +9,7 @@ import type { PurchaseItemInput } from '@butler/api-contracts';
 import { productApi, partnerApi } from '../../api/product';
 import { purchaseApi } from '../../api/purchase';
 import { money } from '../../utils/format';
+import { lineAmount, sumAmounts } from '../../utils/money';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePermission } from '../../hooks/usePermission';
 
@@ -115,7 +116,7 @@ export default function PurchaseFormPage() {
 
   // 行金额预览（仅展示；提交不含金额，落库以服务端为准）
   const rows = (Form.useWatch('items', form) ?? []) as ItemRow[];
-  const totalPreview = rows.reduce((acc, r) => acc + Math.round((r.orderedQty ?? 0) * (r.unitPrice ?? 0) * 100) / 100, 0);
+  const totalPreview = sumAmounts(...rows.map((r) => lineAmount(r.unitPrice ?? 0, r.orderedQty ?? 0)));
 
   async function onSubmit(values: {
     supplierId: number;
@@ -220,7 +221,7 @@ export default function PurchaseFormPage() {
                       <InputNumber min={0} precision={2} placeholder="单价" style={{ width: 110 }} />
                     </Form.Item>
                     <Typography.Text type="secondary" style={{ width: 100, display: 'inline-block' }}>
-                      {money(Math.round((rows[field.name]?.orderedQty ?? 0) * (rows[field.name]?.unitPrice ?? 0) * 100) / 100)}
+                      {money(lineAmount(rows[field.name]?.unitPrice ?? 0, rows[field.name]?.orderedQty ?? 0))}
                     </Typography.Text>
                     <MinusCircleOutlined
                       style={{ color: '#999' }}

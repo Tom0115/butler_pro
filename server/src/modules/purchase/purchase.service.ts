@@ -17,7 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add } from '../../common/utils/money.js';
+import { add, round2 } from '../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
 import { calcLineAmount } from './purchase-calc.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -54,7 +54,7 @@ const orderInclude = {
 
 type OrderRow = Prisma.PurchaseOrderGetPayload<{ include: typeof orderInclude }>;
 
-const Q = (n: number) => n.toFixed(2);
+const Q = (n: number) => round2(n).toFixed(2);
 /** date-only 输入转 Date（@db.Date 列；formatDate 输出侧同口径） */
 const D = (s: string) => new Date(s);
 

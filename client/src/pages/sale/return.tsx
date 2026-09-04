@@ -21,6 +21,7 @@ import { saleReturnApi, salesApi } from '../../api/sales';
 import { productApi } from '../../api/product';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
+import { lineAmount, round2, sumAmounts } from '../../utils/money';
 import { usePermission } from '../../hooks/usePermission';
 
 /**
@@ -100,12 +101,12 @@ export default function SaleReturnPage() {
   }, [open, searchParams]);
 
   const itemRows = (Form.useWatch('items', form) ?? []) as ReturnItemRow[];
-  const returnAmount = itemRows
-    .filter((r) => r.direction === 'in')
-    .reduce((acc, r) => acc + Math.round((r.qty ?? 0) * (r.unitPrice ?? 0) * 100) / 100, 0);
-  const exchangeAmount = itemRows
-    .filter((r) => r.direction === 'out')
-    .reduce((acc, r) => acc + Math.round((r.qty ?? 0) * (r.unitPrice ?? 0) * 100) / 100, 0);
+  const returnAmount = sumAmounts(
+    ...itemRows.filter((r) => r.direction === 'in').map((r) => lineAmount(r.unitPrice ?? 0, r.qty ?? 0)),
+  );
+  const exchangeAmount = sumAmounts(
+    ...itemRows.filter((r) => r.direction === 'out').map((r) => lineAmount(r.unitPrice ?? 0, r.qty ?? 0)),
+  );
   const diffAmount = round2(exchangeAmount - returnAmount);
 
   const createMut = useMutation({
@@ -359,7 +360,7 @@ export default function SaleReturnPage() {
                         <InputNumber min={0} precision={2} placeholder={isOut ? '现售价' : '原售价'} style={{ width: 100 }} />
                       </Form.Item>
                       <Typography.Text type="secondary" style={{ width: 90, display: 'inline-block' }}>
-                        {money(Math.round((itemRows[field.name]?.qty ?? 0) * (itemRows[field.name]?.unitPrice ?? 0) * 100) / 100)}
+                        {money(lineAmount(itemRows[field.name]?.unitPrice ?? 0, itemRows[field.name]?.qty ?? 0))}
                       </Typography.Text>
                       <MinusCircleOutlined
                         style={{ color: '#999' }}
@@ -421,8 +422,4 @@ function CustomerSelect({ open }: { open: boolean }) {
       options={(customerQuery.data?.list ?? []).map((c) => ({ value: c.id, label: c.name }))}
     />
   );
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }

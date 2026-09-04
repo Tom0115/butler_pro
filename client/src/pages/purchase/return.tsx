@@ -24,6 +24,7 @@ import { purchaseApi, purchaseReturnApi } from '../../api/purchase';
 import { partnerApi, productApi } from '../../api/product';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
+import { lineAmount, sumAmounts } from '../../utils/money';
 import { usePermission } from '../../hooks/usePermission';
 
 /**
@@ -86,10 +87,7 @@ export default function PurchaseReturnPage() {
   });
 
   const rows = (Form.useWatch('items', form) ?? []) as ReturnItemRow[];
-  const totalPreview = rows.reduce(
-    (acc, r) => acc + Math.round((r.qty ?? 0) * (r.unitPrice ?? 0) * 100) / 100,
-    0,
-  );
+  const totalPreview = sumAmounts(...rows.map((r) => lineAmount(r.unitPrice ?? 0, r.qty ?? 0)));
 
   const productOptions = (productQuery.data?.list ?? []).map((p) => ({
     value: p.id,
@@ -306,7 +304,7 @@ export default function PurchaseReturnPage() {
                       <InputNumber min={0} precision={2} placeholder="退货单价" style={{ width: 110 }} />
                     </Form.Item>
                     <Typography.Text type="secondary" style={{ width: 90, display: 'inline-block' }}>
-                      {money(Math.round((rows[field.name]?.qty ?? 0) * (rows[field.name]?.unitPrice ?? 0) * 100) / 100)}
+                      {money(lineAmount(rows[field.name]?.unitPrice ?? 0, rows[field.name]?.qty ?? 0))}
                     </Typography.Text>
                     <MinusCircleOutlined
                       style={{ color: '#999' }}

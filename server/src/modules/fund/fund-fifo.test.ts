@@ -63,6 +63,37 @@ describe('allocateFifo', () => {
     assert.equal(paid.get('O2'), 30);
     assert.equal(paid.get('O3'), 20);
   });
+
+  it('整数分精度：0.1/0.2 类浮点易漂值冲抵到分毫不差', () => {
+    const orders = [
+      { key: 'A', total: 0.3 }, // 0.1 + 0.2 的经典浮点坑位
+      { key: 'B', total: 19.99 },
+    ];
+    const paid = allocateFifo(orders, [{ amount: 0.1 }, { amount: 0.2 }, { amount: 19.99 }]);
+    assert.equal(paid.get('A'), 0.3);
+    assert.equal(paid.get('B'), 19.99);
+  });
+
+  it('整数分精度：多笔小额累加恰好收清，不漏一分钱', () => {
+    // 100 笔 0.01 累加 = 1.00；浮点累加会漂成 0.9999… 导致永远 partial
+    const orders = [{ key: 'A', total: 1 }];
+    const payments = Array.from({ length: 100 }, () => ({ amount: 0.01 }));
+    const paid = allocateFifo(orders, payments);
+    assert.equal(paid.get('A'), 1);
+    assert.equal(derivePaymentStatus(paid.get('A')!, 1), 'paid');
+  });
+
+  it('两位小数字符串输入（DB decimal 文本）同样精确', () => {
+    const paid = allocateFifo(
+      [
+        { key: 'A', total: '33.33' },
+        { key: 'B', total: '66.67' },
+      ],
+      [{ amount: '50.00' }, { amount: '50.00' }],
+    );
+    assert.equal(paid.get('A'), 33.33);
+    assert.equal(paid.get('B'), 66.67);
+  });
 });
 
 describe('derivePaymentStatus', () => {
@@ -70,5 +101,10 @@ describe('derivePaymentStatus', () => {
     assert.equal(derivePaymentStatus(20, 20), 'paid');
     assert.equal(derivePaymentStatus(5, 20), 'partial');
     assert.equal(derivePaymentStatus(0, 20), 'unpaid');
+  });
+
+  it('浮点边界：0.1+0.2 与 0.3 精确相等（整数分比较）', () => {
+    assert.equal(derivePaymentStatus(0.1 + 0.2, 0.3), 'paid');
+    assert.equal(derivePaymentStatus('19.99', 19.99), 'paid');
   });
 });

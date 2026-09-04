@@ -25,6 +25,7 @@ import {
 import { stocktakeApi } from '../../api/inventory';
 import { catalogApi } from '../../api/product';
 import { money } from '../../utils/format';
+import { round2 } from '../../utils/money';
 import { usePermission } from '../../hooks/usePermission';
 
 const STATUS_COLOR: Record<StocktakeStatus, string> = {
@@ -349,8 +350,4 @@ function StocktakeItemsTable({
     },
   ];
   return <Table rowKey="id" size="small" columns={columns} dataSource={detail.items ?? []} pagination={false} />;
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }

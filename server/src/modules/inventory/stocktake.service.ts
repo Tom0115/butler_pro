@@ -16,7 +16,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { round2 } from '../../common/utils/money.js';
+import { round2, sub, add, mul } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -26,7 +26,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * （A8"期间有变动按最新账面"）→ 逐商品调库存（stocktake 流水，走 B1）→ 盈亏金额
  * = Σ(diff × 当时均价)。draft 可作废；confirmed 不可逆（反向走新盘点）。
  */
-const Q = (n: number) => n.toFixed(2);
+const Q = (n: number) => round2(n).toFixed(2);
 
 @Injectable()
 export class StocktakeService {
@@ -215,7 +215,7 @@ export class StocktakeService {
         where: { stocktakeId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
       });
-      let totalDiffAmount = 0;
+      let totalDiffAmount = add(0);
       for (const item of items) {
         if (item.actualQty == null) continue; // 未盘行跳过
         // 最新账面（A8：期间有变动按最新）
@@ -223,38 +223,37 @@ export class StocktakeService {
           where: { productId: item.productId },
           select: { qty: true },
         });
-        const bookNow = inv ? Number(inv.qty) : 0;
-        const actual = Number(item.actualQty);
-        const diff = Number(round2(actual - bookNow));
+        const bookNow = inv != null ? inv.qty : 0;
+        const diff = sub(item.actualQty, bookNow); // Decimal 精确差值
         const avgRow = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
           SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${item.productId} FOR UPDATE
         `;
-        const avgCost = avgRow[0]?.avg_cost == null ? 0 : Number(avgRow[0].avg_cost);
-        if (diff !== 0) {
+        const avgCost = avgRow[0]?.avg_cost == null ? 0 : avgRow[0].avg_cost;
+        if (!diff.isZero()) {
           await this.inventory.changeStock(tx, {
             productId: Number(item.productId),
-            changeQty: diff,
+            changeQty: diff.toNumber(),
             bizType: INVENTORY_BIZ_TYPES.STOCKTAKE,
             bizId: Number(item.id),
             operatorId: Number(operator.sub),
             remark: '盘点调整',
           });
-          totalDiffAmount += diff * avgCost; // 带符号盈亏
+          totalDiffAmount = add(totalDiffAmount, mul(diff, avgCost)); // 带符号盈亏
         }
         await tx.stocktakingItem.update({
           where: { id: item.id },
           data: {
-            bookQty: Q(bookNow),
-            diffQty: Q(diff),
+            bookQty: round2(bookNow).toFixed(2),
+            diffQty: diff.toFixed(2),
           },
         });
       }
-      diffAmount = Number(totalDiffAmount.toFixed(2));
+      diffAmount = round2(totalDiffAmount).toNumber();
       await tx.stocktaking.update({
         where: { id: BigInt(dto.id) },
         data: {
           status: 'confirmed',
-          diffAmount: diffAmount.toFixed(2),
+          diffAmount: round2(totalDiffAmount).toFixed(2),
           confirmedBy: BigInt(operator.sub),
           confirmedAt: new Date(),
         },

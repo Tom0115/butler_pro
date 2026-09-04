@@ -554,11 +554,12 @@
 | amount | decimal(12,2) | 金额（恒为正数，方向由 type 表达） |
 | payment_method | varchar(20) | cash / wechat / alipay / bank |
 | biz_date | date | 业务日期 |
-| remark | varchar(200) 可空 | 备注（如"还 3 月账"） |
+| settle_order_no | varchar(32) 可空 | 现结直冲的销售单号（部分唯一索引；仅系统现结流水有值，2026-09-04 起） |
+| remark | varchar(200) 可空 | 备注（如"还 3 月账"，纯展示） |
 | creator_id | bigint FK | 经手人 |
 | created_at / updated_at | timestamp | 时间戳 |
 
-- **不存核销明细、无关联单据字段**：单据付款状态按 FIFO 实时推导（见 3.5）
+- **不存核销明细**：单据付款状态按 FIFO 实时推导（见 3.5）；现结流水与单据的关联经 `settle_order_no` 结构化列（不用 remark 文本识别）
 - 可修改可删除（录错纠正用）；删除仅管理员；任何变更记日志并重算相关单据付款状态
 
 **operation_logs · 操作日志（只增不改不删）**

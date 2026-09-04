@@ -16,7 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add } from '../../common/utils/money.js';
+import { add, round2 } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { calcLineAmount } from './purchase-calc.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -30,7 +30,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * - 作废（管理员 sale.void）：库存反向回滚（reverse 流水），状态 cancelled
  */
 
-const Q = (n: number) => n.toFixed(2);
+const Q = (n: number) => round2(n).toFixed(2);
 
 const returnInclude = {
   supplier: { select: { name: true } },

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { dateString } from './endpoint.js';
+import { money2 } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 资金模块契约（REQUIREMENTS 3.5 / 5.2 末 / E1/E5）：
@@ -13,7 +14,7 @@ export const FUND_TYPE_NAMES: Record<string, string> = {
   payment: '付款',
 };
 
-const amount = (msg: string) => z.number({ message: msg }).multipleOf(0.01, '最多两位小数');
+const amount = money2;
 
 // ---------------- DTO ----------------
 

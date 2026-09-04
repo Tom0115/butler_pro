@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { money2Signed } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 供应商 / 客户（REQUIREMENTS 3.1 / 5.7）：
@@ -32,7 +33,7 @@ export const SupplierSaveSchema = z.object({
   contact: z.string().max(50).nullable().default(null),
   phone: z.string().max(20).nullable().default(null),
   address: z.string().max(200).nullable().default(null),
-  openingBalance: z.number().multipleOf(0.01, '最多两位小数').default(0), // 9.10：金额两位小数
+  openingBalance: money2Signed('期初应付须为数字').default(0), // 9.10：金额两位小数，可负（负 = 已预付）
   remark: z.string().max(200).nullable().default(null),
 });
 
@@ -64,7 +65,7 @@ export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
 export const CustomerSaveSchema = z.object({
   name: z.string().min(1, '请输入客户名称').max(100),
   phone: z.string().max(20).nullable().default(null),
-  openingBalance: z.number().multipleOf(0.01, '最多两位小数').default(0), // 9.10：金额两位小数
+  openingBalance: money2Signed('期初应收须为数字').default(0), // 9.10：金额两位小数，可负（负 = 多收）
   remark: z.string().max(200).nullable().default(null),
 });
 

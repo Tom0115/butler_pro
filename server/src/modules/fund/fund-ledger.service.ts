@@ -2,24 +2,26 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
+import { fromCents, round2, toCents } from '../../common/utils/money.js';
 import { allocateFifo, derivePaymentStatus } from './fund-fifo.js';
 
 /**
  * 资金记账唯一入口（与库存 B1 同构）：一切收付款流水的写入/删除，以及变更后的
  * 单据付款状态 FIFO 重算，必须经本服务，禁止业务模块散写 payment_records。
  *
- * - recordSettlement：单据现结收款（销售开单/执行出库/冲正重出时由销售服务调用）
- * - deleteSettlements：按单号删除现结流水（编辑冲正重出/作废时同步）
+ * - recordSettlement：单据现结收款（销售开单/执行出库/冲正重出时由销售服务调用），
+ *   关联写结构化列 settle_order_no（部分唯一索引兜底重复现结）；remark 同文本仅作展示
+ * - deleteSettlements：按单号删除现结流水（编辑冲正重出/作废时同步），按 settle_order_no 精确匹配
  * - recalcCustomerOrders / recalcSupplierOrders：FIFO 重算该往来方全部单据付款状态（E5）
  *
- * 所有方法要求调用方处于事务内（tx 传入），与单据变更原子提交。
+ * 并发防线：两个 recalc 入口先 SELECT ... FOR UPDATE 锁往来方行，把"读快照 →
+ * 内存算 → 逐单写"串行化，杜绝 READ COMMITTED 下并发事务用陈旧快照覆盖
+ * paid_amount/payment_status。所有方法要求调用方处于事务内（tx 传入），与单据变更原子提交。
  */
 
 type Tx = Prisma.TransactionClient;
 
-const Q = (n: number) => n.toFixed(2);
-
-/** 单据现结流水 remark 前缀（按 orderNo 直冲本单的识别标记） */
+/** 单据现结流水 remark 前缀（仅展示用途；关联识别一律用 settle_order_no 列） */
 export const SETTLE_MARK = '销售单现结:';
 
 @Injectable()
@@ -47,9 +49,10 @@ export class FundLedgerService {
         paymentNo: await nextOrderNo(tx, 'payment_records', 'SK'),
         type: 'receipt',
         customerId: BigInt(args.customerId),
-        amount: Q(args.amount),
+        amount: round2(args.amount).toFixed(2),
         paymentMethod: args.method as 'cash' | 'wechat' | 'alipay' | 'bank',
         bizDate: new Date(args.bizDate),
+        settleOrderNo: args.orderNo,
         remark: `${SETTLE_MARK}${args.orderNo}`,
         creatorId: BigInt(args.operatorId),
       },
@@ -60,15 +63,19 @@ export class FundLedgerService {
   /** 删除指定单据的全部现结流水（编辑冲正重出/作废时），随后应调用 recalc */
   async deleteSettlements(tx: Tx, orderNo: string): Promise<void> {
     await tx.paymentRecord.deleteMany({
-      where: { remark: { startsWith: `${SETTLE_MARK}${orderNo}` } },
+      where: { settleOrderNo: orderNo },
     });
   }
 
   /**
    * 重算某客户全部已出库销售单的收款状态（FIFO，E5）：
    * 现结流水直冲本单；其余流水按 biz_date+id 升序冲抵，以单据金额为上限。
+   * 入口行锁 customers 行，串行化并发重算。
    */
   async recalcCustomerOrders(tx: Tx, customerId: number): Promise<void> {
+    await tx.$queryRaw`
+      SELECT id FROM customers WHERE id = ${BigInt(customerId)} FOR UPDATE
+    `;
     const orders = await tx.salesOrder.findMany({
       where: { customerId: BigInt(customerId), status: 'completed' },
       select: { id: true, orderNo: true, totalAmount: true, saleDate: true },
@@ -78,22 +85,23 @@ export class FundLedgerService {
 
     const payments = await tx.paymentRecord.findMany({
       where: { customerId: BigInt(customerId), type: 'receipt' },
-      select: { id: true, amount: true, bizDate: true, remark: true },
+      select: { id: true, amount: true, bizDate: true, settleOrderNo: true },
       orderBy: [{ bizDate: 'asc' }, { id: 'asc' }],
     });
 
     const paidByKey = allocateFifo(
-      orders.map((o) => ({ key: o.orderNo, total: Number(o.totalAmount) })),
-      payments.map((p) => ({ amount: Number(p.amount), directKey: this.directKeyOf(p.remark) })),
+      orders.map((o) => ({ key: o.orderNo, total: o.totalAmount })),
+      payments.map((p) => ({ amount: p.amount, directKey: p.settleOrderNo })),
     );
 
     for (const o of orders) {
-      const paid = Math.min(paidByKey.get(o.orderNo) ?? 0, Number(o.totalAmount));
+      const totalCents = toCents(o.totalAmount);
+      const paidCents = Math.min(toCents(paidByKey.get(o.orderNo) ?? 0), totalCents);
       await tx.salesOrder.update({
         where: { id: o.id },
         data: {
-          paidAmount: Q(paid),
-          paymentStatus: derivePaymentStatus(paid, Number(o.totalAmount)),
+          paidAmount: fromCents(paidCents).toFixed(2),
+          paymentStatus: derivePaymentStatus(paidCents, totalCents),
         },
       });
     }
@@ -102,8 +110,12 @@ export class FundLedgerService {
   /**
    * 重算某供应商全部采购单的付款状态（FIFO）：
    * 单据应付 = Σ normal 入库批次金额（含运费，C4）；付款按 biz_date+id 升序冲抵。
+   * 入口行锁 suppliers 行，串行化并发重算；批次应付按单据分组一次聚合（无 N+1）。
    */
   async recalcSupplierOrders(tx: Tx, supplierId: number): Promise<void> {
+    await tx.$queryRaw`
+      SELECT id FROM suppliers WHERE id = ${BigInt(supplierId)} FOR UPDATE
+    `;
     const orders = await tx.purchaseOrder.findMany({
       where: { supplierId: BigInt(supplierId), status: { in: ['partial', 'completed'] } },
       select: { id: true, orderNo: true, orderDate: true },
@@ -111,13 +123,15 @@ export class FundLedgerService {
     });
     if (orders.length === 0) return;
 
+    const aggregates = await tx.purchaseReceipt.groupBy({
+      by: ['purchaseOrderId'],
+      where: { purchaseOrderId: { in: orders.map((o) => o.id) }, status: 'normal' },
+      _sum: { totalAmount: true },
+    });
     const payableByKey = new Map<string, number>();
+    const sumByOrderId = new Map(aggregates.map((a) => [a.purchaseOrderId, a._sum.totalAmount]));
     for (const o of orders) {
-      const agg = await tx.purchaseReceipt.aggregate({
-        where: { purchaseOrderId: o.id, status: 'normal' },
-        _sum: { totalAmount: true },
-      });
-      payableByKey.set(o.orderNo, Number(agg._sum.totalAmount ?? 0));
+      payableByKey.set(o.orderNo, toCents(sumByOrderId.get(o.id) ?? 0));
     }
 
     const payments = await tx.paymentRecord.findMany({
@@ -126,24 +140,20 @@ export class FundLedgerService {
       orderBy: [{ bizDate: 'asc' }, { id: 'asc' }],
     });
     const paidByKey = allocateFifo(
-      orders.map((o) => ({ key: o.orderNo, total: payableByKey.get(o.orderNo) ?? 0 })),
-      payments.map((p) => ({ amount: Number(p.amount) })),
+      orders.map((o) => ({ key: o.orderNo, total: fromCents(payableByKey.get(o.orderNo) ?? 0) })),
+      payments.map((p) => ({ amount: p.amount })),
     );
 
     for (const o of orders) {
-      const payable = payableByKey.get(o.orderNo) ?? 0;
-      const paid = Math.min(paidByKey.get(o.orderNo) ?? 0, payable);
+      const payableCents = payableByKey.get(o.orderNo) ?? 0;
+      const paidCents = Math.min(toCents(paidByKey.get(o.orderNo) ?? 0), payableCents);
       await tx.purchaseOrder.update({
         where: { id: o.id },
         data: {
-          paidAmount: Q(paid),
-          paymentStatus: derivePaymentStatus(paid, payable),
+          paidAmount: fromCents(paidCents).toFixed(2),
+          paymentStatus: derivePaymentStatus(paidCents, payableCents),
         },
       });
     }
-  }
-
-  private directKeyOf(remark: string | null): string | null {
-    return remark != null && remark.startsWith(SETTLE_MARK) ? remark.slice(SETTLE_MARK.length) : null;
   }
 }

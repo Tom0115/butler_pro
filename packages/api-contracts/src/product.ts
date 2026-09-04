@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { money2 } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -145,17 +146,17 @@ const ProductSaveBaseSchema = z.object({
   brandId: z.number().int().nullable().default(null),
   spec: z.string().max(50).nullable().default(null),
   unitId: z.number().int({ message: '请选择单位' }),
-  // 金额/数量字段统一 multipleOf(0.01)：拒绝超过两位小数的输入（9.10 钱相关设计）
-  salePrice: z.number({ message: '请输入销售价' }).min(0, '销售价不能为负').multipleOf(0.01, '最多两位小数'),
-  minSalePrice: z.number().min(0).multipleOf(0.01, '最多两位小数').nullable().default(null),
-  minStock: z.number().min(0).multipleOf(0.01, '最多两位小数').nullable().default(null),
-  maxStock: z.number().min(0).multipleOf(0.01, '最多两位小数').nullable().default(null),
+  // 金额/数量字段统一 money2 工厂：拒绝超过两位小数的输入 + 位宽护栏（9.10 钱相关设计）
+  salePrice: money2('请输入销售价'),
+  minSalePrice: money2('最低售价须为数字').nullable().default(null),
+  minStock: money2('库存下限须为数字').nullable().default(null),
+  maxStock: money2('库存上限须为数字').nullable().default(null),
   status: z.enum(['enabled', 'disabled']).default('enabled'),
   remark: z.string().max(500).nullable().default(null),
   /** 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略 */
-  initialQty: z.number().min(0, '期初库存不能为负').multipleOf(0.01, '最多两位小数').optional(),
+  initialQty: money2('期初库存须为数字').optional(),
   /** 仅新建时有效：期初成本（作为移动加权均价的初始值） */
-  initialAvgCost: z.number().min(0).multipleOf(0.01, '最多两位小数').optional(),
+  initialAvgCost: money2('期初成本须为数字').optional(),
 });
 
 const minMaxRefine = (v: { minStock?: number | null; maxStock?: number | null }) =>
@@ -263,11 +264,11 @@ export const ProductImportRowSchema = z.object({
   spec: z.string().trim().max(50).optional().default(''),
   unitName: z.string().trim().min(1, '单位不能为空').max(20),
   /** 期初成本（作为移动加权均价初值） */
-  costPrice: z.number({ message: '成本价须为数字' }).min(0, '成本价不能为负').multipleOf(0.01, '最多两位小数').optional(),
-  salePrice: z.number({ message: '销售价不能为空且须为数字' }).min(0, '销售价不能为负').multipleOf(0.01, '最多两位小数'),
-  initialQty: z.number({ message: '期初库存须为数字' }).min(0, '期初库存不能为负').multipleOf(0.01, '最多两位小数').optional(),
-  minStock: z.number({ message: '库存下限须为数字' }).min(0, '库存下限不能为负').multipleOf(0.01, '最多两位小数').optional(),
-  maxStock: z.number({ message: '库存上限须为数字' }).min(0, '库存上限不能为负').multipleOf(0.01, '最多两位小数').optional(),
+  costPrice: money2('成本价须为数字').optional(),
+  salePrice: money2('销售价不能为空且须为数字'),
+  initialQty: money2('期初库存须为数字').optional(),
+  minStock: money2('库存下限须为数字').optional(),
+  maxStock: money2('库存上限须为数字').optional(),
 });
 
 export type ProductImportRowDto = z.infer<typeof ProductImportRowSchema>;

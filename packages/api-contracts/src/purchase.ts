@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { money2 } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 采购模块契约（REQUIREMENTS 3.2 / 5.1 / 规则 C 组）
@@ -31,8 +32,8 @@ export const PURCHASE_RECEIPT_STATUS = {
 export type PurchaseReceiptStatus = (typeof PURCHASE_RECEIPT_STATUS)[keyof typeof PURCHASE_RECEIPT_STATUS];
 
 
-/** 金额/数量（两位小数） */
-const amount = (msg: string) => z.number({ message: msg }).min(0, '不能为负').multipleOf(0.01, '最多两位小数');
+/** 金额/数量（两位小数，统一工厂） */
+const amount = money2;
 
 // ---------------- DTO ----------------
 

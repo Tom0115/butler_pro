@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router';
 import { partnerApi, productApi } from '../../api/product';
 import { salesApi } from '../../api/sales';import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
+import { round2, lineAmount, sumAmounts, applyDiscountRate } from '../../utils/money';
 
 /**
  * 销售开单（3.3，最高频页面）——手写单据式行内交互：
@@ -49,8 +50,6 @@ interface PayForm {
 
 let lineKeySeq = 1;
 const emptyLine = (): PosLine => ({ key: lineKeySeq++, listPrice: 0, qty: null, unitPrice: null, discountRate: 100 });
-
-const round2 = (v: number) => Math.round(v * 100) / 100;
 
 export default function SalePosPage() {
   const { message } = App.useApp();
@@ -123,10 +122,10 @@ export default function SalePosPage() {
     setTimeout(() => qtyRefs.current.get(key)?.focus(), 0);
   }
 
-  /** 折扣率改动 → 折后单价 */
+  /** 折扣率改动 → 折后单价（与服务端 applyDiscountRate 同口径） */
   function onRateChange(key: number, listPrice: number, rate: number | null) {
     const r = rate == null ? 100 : rate;
-    const discounted = listPrice > 0 ? round2((listPrice * r) / 100) : 0;
+    const discounted = listPrice > 0 ? applyDiscountRate(listPrice, r) : 0;
     patch(key, { discountRate: r, unitPrice: discounted });
   }
 
@@ -141,7 +140,7 @@ export default function SalePosPage() {
   }
 
   const filled = lines.filter((l) => l.productId != null && (l.qty ?? 0) > 0);
-  const totalPreview = filled.reduce((acc, l) => acc + round2((l.unitPrice ?? 0) * (l.qty ?? 0)), 0);
+  const totalPreview = sumAmounts(...filled.map((l) => lineAmount(l.unitPrice ?? 0, l.qty ?? 0)));
 
   const submitMut = useMutation({
     mutationFn: (targetStatus: 'pending' | 'completed') => {
@@ -205,7 +204,7 @@ export default function SalePosPage() {
         </thead>
         <tbody>
           {lines.map((l) => {
-            const amount = l.productId != null ? round2((l.unitPrice ?? 0) * (l.qty ?? 0)) : 0;
+            const amount = l.productId != null ? lineAmount(l.unitPrice ?? 0, l.qty ?? 0) : 0;
             return (
               <tr key={l.key} style={{ borderBottom: '1px solid #f5f5f5' }}>
                 <td style={{ padding: '4px' }}>
@@ -240,7 +239,7 @@ export default function SalePosPage() {
                     min={0}
                     precision={2}
                     value={l.listPrice || null}
-                    onChange={(v) => patch(l.key, { listPrice: v ?? 0, unitPrice: round2((v ?? 0) * (l.discountRate / 100)) })}
+                    onChange={(v) => patch(l.key, { listPrice: v ?? 0, unitPrice: applyDiscountRate(v ?? 0, l.discountRate) })}
                     style={{ width: '100%' }}
                   />
                 </td>

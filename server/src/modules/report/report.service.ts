@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import type { RangeQuery } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { round2 } from '../../common/utils/money.js';
+import { round2, add, sub, mul } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 
 /**
@@ -72,28 +72,27 @@ export class ReportService {
     `;
 
     const list = rows.map((r) => {
-      const avg = r.avg_cost == null ? 0 : Number(r.avg_cost);
-      const num = (v: string) => Number(v);
-      const openingQty = num(r.opening_before) + num(r.init_in_range);
-      const purchaseIn = num(r.purchase_in);
+      const avg = r.avg_cost == null ? 0 : r.avg_cost;
+      const openingQty = add(r.opening_before, r.init_in_range);
+      const purchaseIn = round2(r.purchase_in);
       // sale_out/purchase_return 流水自带负号：退货净额 = 退回(+) + 采购退货(负) 符号直加
-      const saleOut = -num(r.sale_out); // 出库量（正数展示）
-      const returnNet = num(r.sale_return) + num(r.purchase_return);
-      const adjustNet = num(r.stocktake) + num(r.adjust) + num(r.reverse);
-      const closingQty = round2(openingQty + purchaseIn - saleOut + returnNet + adjustNet).toNumber();
+      const saleOut = round2(r.sale_out).neg(); // 出库量（正数展示）
+      const returnNet = add(r.sale_return, r.purchase_return);
+      const adjustNet = add(r.stocktake, r.adjust, r.reverse);
+      const closingQty = add(openingQty, purchaseIn, saleOut, returnNet, adjustNet);
       return {
         productId: Number(r.id),
         productCode: r.code,
         productName: r.name,
         unitName: r.unit_name,
         openingQty: round2(openingQty).toNumber(),
-        openingAmount: round2(openingQty * avg),
-        purchaseIn: round2(purchaseIn),
-        saleOut: round2(saleOut),
-        returnNet: round2(returnNet),
-        adjustNet: round2(adjustNet),
-        closingQty,
-        closingAmount: round2(closingQty * avg),
+        openingAmount: round2(mul(openingQty, avg)).toNumber(),
+        purchaseIn: purchaseIn.toNumber(),
+        saleOut: saleOut.toNumber(),
+        returnNet: returnNet.toNumber(),
+        adjustNet: adjustNet.toNumber(),
+        closingQty: round2(closingQty).toNumber(),
+        closingAmount: round2(mul(closingQty, avg)).toNumber(),
       };
     });
     return { list };
@@ -166,7 +165,7 @@ export class ReportService {
           orderCount: r.cnt,
           salesAmount: Number(r.total),
           costAmount: cost,
-          grossProfit: cost == null ? null : round2(Number(r.total) - cost),
+          grossProfit: cost == null ? null : sub(r.total, cost).toNumber(),
         };
       }),
     };
@@ -274,19 +273,17 @@ export class ReportService {
       this.prisma.supplier.aggregate({ _sum: { openingBalance: true } }),
       this.prisma.paymentRecord.aggregate({ where: { type: 'payment' }, _sum: { amount: true } }),
     ]);
-    const receivableTotal = round2(
-      Number(custOpenAgg._sum.openingBalance ?? 0) +
-        Number(recvAgg._sum.totalAmount ?? 0) +
-        Number(exAgg._sum.exchangeAmount ?? 0) -
-        Number(retAgg._sum.returnAmount ?? 0) -
-        Number(recvPayAgg._sum.amount ?? 0),
-    );
-    const payableTotal = round2(
-      Number(supOpenAgg._sum.openingBalance ?? 0) +
-        Number(rcptAgg._sum.totalAmount ?? 0) -
-        Number(pretAgg._sum.totalAmount ?? 0) -
-        Number(payAgg._sum.amount ?? 0),
-    );
+    const receivableTotal = sub(
+      sub(
+        add(custOpenAgg._sum.openingBalance ?? 0, recvAgg._sum.totalAmount ?? 0, exAgg._sum.exchangeAmount ?? 0),
+        retAgg._sum.returnAmount ?? 0,
+      ),
+      recvPayAgg._sum.amount ?? 0,
+    ).toNumber();
+    const payableTotal = sub(
+      sub(add(supOpenAgg._sum.openingBalance ?? 0, rcptAgg._sum.totalAmount ?? 0), pretAgg._sum.totalAmount ?? 0),
+      payAgg._sum.amount ?? 0,
+    ).toNumber();
 
     // 近 30 天趋势
     const trendRows = await this.prisma.$queryRaw<Array<{ d: Date; total: string }>>`
@@ -312,10 +309,10 @@ export class ReportService {
     const todaySales = Number(todayAgg._sum.totalAmount ?? 0);
     return {
       todaySales,
-      todayProfit: todayCost == null ? null : round2(todaySales - todayCost),
+      todayProfit: todayCost == null ? null : sub(todaySales, todayCost).toNumber(),
       todayOrderCount: todayAgg._count.id,
       monthSales: Number(monthAgg._sum.totalAmount ?? 0),
-      monthProfit: monthCost == null ? null : round2(Number(monthAgg._sum.totalAmount ?? 0) - monthCost),
+      monthProfit: monthCost == null ? null : sub(monthAgg._sum.totalAmount ?? 0, monthCost).toNumber(),
       purchaseToday: Number(purchaseAgg._sum.totalAmount ?? 0),
       pendingDeliveryCount: pendingCount,
       warningCount,

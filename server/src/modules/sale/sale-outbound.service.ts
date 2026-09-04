@@ -42,7 +42,7 @@ export class SaleOutboundService {
       const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
         SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${BigInt(l.productId)} FOR UPDATE
       `;
-      const avgCost = pRows[0]?.avg_cost == null ? null : Number(pRows[0].avg_cost);
+      const avgCost = pRows[0]?.avg_cost ?? null; // decimal 文本直写，避免 number 往返
       await this.inventory.changeStock(tx, {
         productId: l.productId,
         changeQty: -l.qty,
@@ -54,7 +54,7 @@ export class SaleOutboundService {
       if (rowId != null) {
         await tx.salesOrderItem.update({
           where: { id: rowId },
-          data: { costPrice: avgCost == null ? null : avgCost.toFixed(4) },
+          data: { costPrice: avgCost },
         });
       }
     }

@@ -101,6 +101,7 @@ export * from './permissions.js';
 export * from './auth.js';
 export * from './system.js';
 export * from './constants.js';
+export * from './money-schema.js';
 export * from './catalog.js';
 export * from './product.js';
 export * from './partner.js';

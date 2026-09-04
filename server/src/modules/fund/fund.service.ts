@@ -15,10 +15,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
-}
+import { add, sub, round2, type DecInput } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { FundLedgerService } from './fund-ledger.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -27,14 +24,10 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * 资金模块（REQUIREMENTS 3.5 / E1/E4/E5）：
  * - 收付款流水可增可改可删（删除仅管理员），任何变更后同一事务重算该往来方全部单据付款状态
  * - FIFO 核销（E5）：单据按业务日期+id 升序排队，流水按 biz_date+id 升序冲抵；
- *   单据现结流水（remark `销售单现结:<orderNo>`）优先直冲本单，不入通用队列
+ *   单据现结流水（settle_order_no 绑定单号）优先直冲本单，不入通用队列
  * - 余额零存储（E1）：应收 = 期初 + Σ销售(含换出) − Σ退回 − Σ收款；应付同构
+ * - 一切金额算术经 money.ts（Decimal/整数分），禁止裸浮点加减
  */
-
-const Q = (n: number) => n.toFixed(2);
-
-/** 单据现结流水 remark 前缀（销售服务写入，按 orderNo 直冲本单） */
-export const SETTLE_MARK = '销售单现结:';
 
 @Injectable()
 export class FundService {
@@ -109,11 +102,11 @@ export class FundService {
                   type: dto.type,
                   customerId: dto.type === 'receipt' && dto.customerId != null ? BigInt(dto.customerId) : null,
                   supplierId: dto.type === 'payment' && dto.supplierId != null ? BigInt(dto.supplierId) : null,
-                  amount: Q(dto.amount),
-                  paymentMethod: dto.paymentMethod,
-                  bizDate: new Date(dto.bizDate),
-                  remark: dto.remark,
-                  creatorId: BigInt(operator.sub),
+                amount: round2(dto.amount).toFixed(2),
+                paymentMethod: dto.paymentMethod,
+                bizDate: new Date(dto.bizDate),
+                remark: dto.remark,
+                creatorId: BigInt(operator.sub),
                 },
               }),
             { unique: { code: ERR.SYSTEM.DATA_CONFLICT, message: '单号生成冲突，请重试' } },
@@ -163,7 +156,7 @@ export class FundService {
         data: {
           customerId,
           supplierId,
-          amount: Q(dto.amount),
+          amount: round2(dto.amount).toFixed(2),
           paymentMethod: dto.paymentMethod,
           bizDate: new Date(dto.bizDate),
           remark: dto.remark,
@@ -261,18 +254,18 @@ export class FundService {
       where: { customerId, type: 'receipt' },
       _sum: { amount: true },
     });
-    const opening = Number(c.openingBalance);
-    const sales = Number(salesAgg._sum.totalAmount ?? 0);
-    const returned = Number(retAgg._sum.returnAmount ?? 0);
-    const exchanged = Number(exAgg._sum.exchangeAmount ?? 0);
-    const received = Number(payAgg._sum.amount ?? 0);
-    const accrued = sales + exchanged;
+    const opening = c.openingBalance;
+    const sales = salesAgg._sum.totalAmount ?? 0;
+    const returned = retAgg._sum.returnAmount ?? 0;
+    const exchanged = exAgg._sum.exchangeAmount ?? 0;
+    const received = payAgg._sum.amount ?? 0;
+    const accrued = add(sales, exchanged);
     return {
-      openingBalance: opening,
-      accruedTotal: accrued,
-      returnTotal: returned,
-      paidTotal: received,
-      balance: round2(opening + accrued - returned - received),
+      openingBalance: Number(opening),
+      accruedTotal: accrued.toNumber(),
+      returnTotal: Number(returned),
+      paidTotal: Number(received),
+      balance: sub(sub(add(opening, accrued), returned), received).toNumber(),
     };
   }
 
@@ -291,40 +284,40 @@ export class FundService {
       where: { supplierId, type: 'payment' },
       _sum: { amount: true },
     });
-    const opening = Number(s.openingBalance);
-    const accrued = Number(rcptAgg._sum.totalAmount ?? 0);
-    const returned = Number(retAgg._sum.totalAmount ?? 0);
-    const paid = Number(payAgg._sum.amount ?? 0);
+    const opening = s.openingBalance;
+    const accrued = rcptAgg._sum.totalAmount ?? 0;
+    const returned = retAgg._sum.totalAmount ?? 0;
+    const paid = payAgg._sum.amount ?? 0;
     return {
-      openingBalance: opening,
-      accruedTotal: accrued,
-      returnTotal: returned,
-      paidTotal: paid,
-      balance: round2(opening + accrued - returned - paid),
+      openingBalance: Number(opening),
+      accruedTotal: Number(accrued),
+      returnTotal: Number(returned),
+      paidTotal: Number(paid),
+      balance: sub(sub(add(opening, accrued), returned), paid).toNumber(),
     };
   }
 
   /** 客户往来下钻：期初 → 逐笔（销售/退回/换出/收款）→ 滚动余额 */
   async receivableFlow(customerId: number) {
     const c = await this.prisma.customer.findUniqueOrThrow({ where: { id: BigInt(customerId) } });
-    const opening = Number(c.openingBalance);
-    type Entry = { date: Date; seq: number; kind: string; refNo: string | null; inc: number; dec: number };
+    const opening = c.openingBalance;
+    type Entry = { date: Date; seq: number; kind: string; refNo: string | null; inc: DecInput; dec: DecInput };
     const entries: Entry[] = [];
     const sales = await this.prisma.salesOrder.findMany({
       where: { customerId: BigInt(customerId), status: 'completed' },
       select: { orderNo: true, totalAmount: true, saleDate: true, id: true },
     });
     for (const o of sales) {
-      entries.push({ date: o.saleDate, seq: Number(o.id) * 10, kind: '销售出库', refNo: o.orderNo, inc: Number(o.totalAmount), dec: 0 });
+      entries.push({ date: o.saleDate, seq: Number(o.id) * 10, kind: '销售出库', refNo: o.orderNo, inc: o.totalAmount, dec: 0 });
     }
     const returns = await this.prisma.saleReturnOrder.findMany({
       where: { customerId: BigInt(customerId), status: 'completed' },
       select: { returnNo: true, returnAmount: true, exchangeAmount: true, createdAt: true, id: true },
     });
     for (const r of returns) {
-      entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 1, kind: '销售退回', refNo: r.returnNo, inc: 0, dec: Number(r.returnAmount) });
+      entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 1, kind: '销售退回', refNo: r.returnNo, inc: 0, dec: r.returnAmount });
       if (Number(r.exchangeAmount) > 0) {
-        entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 2, kind: '换出', refNo: r.returnNo, inc: Number(r.exchangeAmount), dec: 0 });
+        entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 2, kind: '换出', refNo: r.returnNo, inc: r.exchangeAmount, dec: 0 });
       }
     }
     const payments = await this.prisma.paymentRecord.findMany({
@@ -332,51 +325,65 @@ export class FundService {
       select: { paymentNo: true, amount: true, bizDate: true, id: true },
     });
     for (const p of payments) {
-      entries.push({ date: p.bizDate, seq: Number(p.id) * 10 + 3, kind: '收款', refNo: p.paymentNo, inc: 0, dec: Number(p.amount) });
+      entries.push({ date: p.bizDate, seq: Number(p.id) * 10 + 3, kind: '收款', refNo: p.paymentNo, inc: 0, dec: p.amount });
     }
     entries.sort((a, b) => a.date.getTime() - b.date.getTime() || a.seq - b.seq);
-    let balance = opening;
+    let balance = round2(opening);
     const flows = entries.map((e) => {
-      balance = round2(balance + e.inc - e.dec);
-      return { date: formatDateTime(e.date), kind: e.kind, refNo: e.refNo, increase: e.inc, decrease: e.dec, balance };
+      balance = add(balance, sub(e.inc, e.dec));
+      return {
+        date: formatDateTime(e.date),
+        kind: e.kind,
+        refNo: e.refNo,
+        increase: Number(e.inc),
+        decrease: Number(e.dec),
+        balance: balance.toNumber(),
+      };
     });
-    return { openingBalance: opening, flows, closingBalance: round2(balance) };
+    return { openingBalance: Number(opening), flows, closingBalance: balance.toNumber() };
   }
 
   /** 供应商往来下钻：期初 → 入库批次/采购退货/付款 → 滚动余额 */
   async payableFlow(supplierId: number) {
     const s = await this.prisma.supplier.findUniqueOrThrow({ where: { id: BigInt(supplierId) } });
-    const opening = Number(s.openingBalance);
-    type Entry = { date: Date; seq: number; kind: string; refNo: string | null; inc: number; dec: number };
+    const opening = s.openingBalance;
+    type Entry = { date: Date; seq: number; kind: string; refNo: string | null; inc: DecInput; dec: DecInput };
     const entries: Entry[] = [];
     const receipts = await this.prisma.purchaseReceipt.findMany({
       where: { supplierId: BigInt(supplierId), status: 'normal' },
       select: { receiptNo: true, totalAmount: true, createdAt: true, id: true },
     });
     for (const r of receipts) {
-      entries.push({ date: r.createdAt, seq: Number(r.id) * 10, kind: '采购入库', refNo: r.receiptNo, inc: Number(r.totalAmount), dec: 0 });
+      entries.push({ date: r.createdAt, seq: Number(r.id) * 10, kind: '采购入库', refNo: r.receiptNo, inc: r.totalAmount, dec: 0 });
     }
     const returns = await this.prisma.purchaseReturnOrder.findMany({
       where: { supplierId: BigInt(supplierId), status: 'completed' },
       select: { returnNo: true, totalAmount: true, createdAt: true, id: true },
     });
     for (const r of returns) {
-      entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 1, kind: '采购退货', refNo: r.returnNo, inc: 0, dec: Number(r.totalAmount) });
+      entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 1, kind: '采购退货', refNo: r.returnNo, inc: 0, dec: r.totalAmount });
     }
     const payments = await this.prisma.paymentRecord.findMany({
       where: { supplierId: BigInt(supplierId), type: 'payment' },
       select: { paymentNo: true, amount: true, bizDate: true, id: true },
     });
     for (const p of payments) {
-      entries.push({ date: p.bizDate, seq: Number(p.id) * 10 + 3, kind: '付款', refNo: p.paymentNo, inc: 0, dec: Number(p.amount) });
+      entries.push({ date: p.bizDate, seq: Number(p.id) * 10 + 3, kind: '付款', refNo: p.paymentNo, inc: 0, dec: p.amount });
     }
     entries.sort((a, b) => a.date.getTime() - b.date.getTime() || a.seq - b.seq);
-    let balance = opening;
+    let balance = round2(opening);
     const flows = entries.map((e) => {
-      balance = round2(balance + e.inc - e.dec);
-      return { date: formatDateTime(e.date), kind: e.kind, refNo: e.refNo, increase: e.inc, decrease: e.dec, balance };
+      balance = add(balance, sub(e.inc, e.dec));
+      return {
+        date: formatDateTime(e.date),
+        kind: e.kind,
+        refNo: e.refNo,
+        increase: Number(e.inc),
+        decrease: Number(e.dec),
+        balance: balance.toNumber(),
+      };
     });
-    return { openingBalance: opening, flows, closingBalance: round2(balance) };
+    return { openingBalance: Number(opening), flows, closingBalance: balance.toNumber() };
   }
 
 }

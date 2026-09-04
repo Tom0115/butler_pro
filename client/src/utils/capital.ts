@@ -7,6 +7,8 @@
  *     0.5 → 零元伍角整；0.05 → 零元零伍分。
  */
 
+import { round2 } from './money';
+
 const DIGITS = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
 const UNITS = ['', '拾', '佰', '仟'];
 const GROUP_UNITS = ['', '万', '亿', '兆'];
@@ -55,7 +57,7 @@ function intToCapital(num: string): string {
 export function toCapitalAmount(amount: number): string {
   if (!Number.isFinite(amount)) throw new Error('非法金额');
   const negative = amount < 0;
-  const abs = Math.abs(Math.round(amount * 100) / 100);
+  const abs = Math.abs(round2(amount));
   const intPart = Math.floor(abs);
   const jiao = Math.floor(round2(abs * 10) % 10);
   const fen = Math.floor(round2(abs * 100) % 10);
@@ -70,8 +72,4 @@ export function toCapitalAmount(amount: number): string {
     else result += '整'; // 有角无分
   }
   return (negative ? '负' : '') + result;
-}
-
-function round2(v: number): number {
-  return Math.round(v * 100) / 100;
 }

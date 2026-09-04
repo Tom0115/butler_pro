@@ -7,12 +7,14 @@ import {
   applyDiscountRate,
   dec,
   div,
+  fromCents,
   lineAmount,
   MoneyError,
   mul,
   round2,
   round4,
   sub,
+  toCents,
 } from './money.js';
 
 /**
@@ -147,5 +149,31 @@ describe('allocate 最大余数法分摊', () => {
     assert.throws(() => allocate(-1, [1]), /不能为负/);
     assert.throws(() => allocate(10, []), /不能为空/);
     assert.throws(() => allocate(10, [0, 0]), /须为正/);
+  });
+});
+
+describe('toCents / fromCents 整数分换算', () => {
+  it('基本换算与往返一致', () => {
+    assert.equal(toCents('19.99'), 1999);
+    assert.equal(toCents(0.1), 10);
+    assert.equal(toCents(0), 0);
+    assert.equal(fromCents(1999).toFixed(2), '19.99');
+    assert.equal(fromCents(toCents('1234.56')).toFixed(2), '1234.56');
+  });
+
+  it('浮点易漂值先归一再换算：0.1+0.2 → 30 分', () => {
+    assert.equal(toCents(0.1 + 0.2), 30); // 0.30000000000000004 → round2 → 30
+    assert.equal(toCents(2.675), 268); // half-up 进位后再换算
+  });
+
+  it('负值与 -0', () => {
+    assert.equal(toCents('-5.05'), -505);
+    assert.equal(fromCents(0).toFixed(2), '0.00');
+    assert.equal(fromCents(0).isNegative(), false);
+  });
+
+  it('非法输入抛 MoneyError', () => {
+    assert.throws(() => fromCents(1.5), MoneyError);
+    assert.throws(() => fromCents(Number.MAX_SAFE_INTEGER + 1), MoneyError);
   });
 });

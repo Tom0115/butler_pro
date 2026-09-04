@@ -97,6 +97,25 @@ export function round4(v: DecInput): Decimal {
   return guard4(dec(v).toDecimalPlaces(4, Decimal.ROUND_HALF_UP));
 }
 
+/**
+ * 转整数分（FIFO 核销等需要整数精确比较/累加的场景）。
+ * 先 round2 归一到分，再乘 100；结果超出 number 安全整数抛 MoneyError。
+ * decimal(12,2) 位宽的分值最大约 1e12，远在 2^53 之内。
+ */
+export function toCents(v: DecInput): number {
+  const n = round2(v).times(100).toNumber();
+  if (!Number.isSafeInteger(n)) {
+    throw new MoneyError(`金额超出可安全换算范围: ${String(v)}`, 'MONEY_OUT_OF_RANGE');
+  }
+  return n;
+}
+
+/** 整数分转回 Decimal（两位小数，含 -0 归一）；非安全整数输入抛 MoneyError */
+export function fromCents(cents: number): Decimal {
+  if (!Number.isSafeInteger(cents)) throw new MoneyError(`非法分值: ${cents}`);
+  return norm(new MoneyDecimal(cents).div(100).toDecimalPlaces(2));
+}
+
 /** 折扣率合法范围：百分比语义（100 = 无折扣），0.01–100；免费（0）与负折扣不合法 */
 export const MIN_DISCOUNT_RATE = 0.01;
 export const MAX_DISCOUNT_RATE = 100;

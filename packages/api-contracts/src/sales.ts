@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { money2, discountRate2 } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
@@ -46,7 +47,7 @@ export const SALES_PAYMENT_STATUS_NAMES: Record<string, string> = {
   paid: '已收清',
 };
 
-const amount = (msg: string) => z.number({ message: msg }).min(0, '不能为负').multipleOf(0.01, '最多两位小数');
+const amount = money2;
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD');
 
 // ---------------- DTO ----------------
@@ -109,12 +110,7 @@ export const SalesItemInputSchema = z.object({
   /** 折后成交单价（服务端校验 ≥ 商品最低售价，D4） */
   unitPrice: amount('单价必须是数字'),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
-  discountRate: z
-    .number()
-    .min(0.01, '折扣率不合法')
-    .max(100, '折扣率不合法')
-    .multipleOf(0.01, '最多两位小数')
-    .default(100),
+  discountRate: discountRate2().default(100),
   remark: z.string().max(200).nullable().default(null),
 });
 export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;

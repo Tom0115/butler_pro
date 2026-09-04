@@ -30,6 +30,7 @@ import { purchaseApi } from '../../api/purchase';
 import { partnerApi, productApi } from '../../api/product';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
+import { lineAmount, sumAmounts } from '../../utils/money';
 import { usePermission } from '../../hooks/usePermission';
 
 /** 状态标签色 */
@@ -96,10 +97,7 @@ export default function PurchaseListPage() {
     qty?: number;
     unitPrice?: number;
   }>;
-  const directTotal = directRows.reduce(
-    (acc, r) => acc + Math.round((r.qty ?? 0) * (r.unitPrice ?? 0) * 100) / 100,
-    0,
-  );
+  const directTotal = sumAmounts(...directRows.map((r) => lineAmount(r.unitPrice ?? 0, r.qty ?? 0)));
 
   const listQuery = useQuery({
     queryKey: ['purchase', 'list', { page, pageSize, status, keyword: debouncedKeyword }],
@@ -392,7 +390,7 @@ export default function PurchaseListPage() {
                       <InputNumber min={0} precision={2} placeholder="单价" style={{ width: 100 }} />
                     </Form.Item>
                     <Typography.Text type="secondary" style={{ width: 90, display: 'inline-block' }}>
-                      {money(Math.round((directRows[field.name]?.qty ?? 0) * (directRows[field.name]?.unitPrice ?? 0) * 100) / 100)}
+                      {money(lineAmount(directRows[field.name]?.unitPrice ?? 0, directRows[field.name]?.qty ?? 0))}
                     </Typography.Text>
                     <MinusCircleOutlined
                       style={{ color: '#999' }}

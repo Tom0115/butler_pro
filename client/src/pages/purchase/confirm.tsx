@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { purchaseApi } from '../../api/purchase';
 import { money } from '../../utils/format';
+import { lineAmount, sumAmounts } from '../../utils/money';
 
 /**
  * 货到入库确认页（3.2）：
@@ -62,12 +63,12 @@ export default function PurchaseConfirmPage() {
     setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...part } : r)));
   }
 
-  // 预览：行金额与合计（仅展示，以服务端落库为准）
+  // 预览：行金额与合计（仅展示，与服务端 lineAmount/add 同口径，以落库为准）
   const subtotal = useMemo(
-    () => rows.reduce((acc, r) => acc + Math.round(r.lastRecvQty * r.lastRecvPrice * 100) / 100, 0),
+    () => sumAmounts(...rows.map((r) => lineAmount(r.lastRecvPrice, r.lastRecvQty))),
     [rows],
   );
-  const total = Math.round((subtotal + freight) * 100) / 100;
+  const total = sumAmounts(subtotal, freight);
 
   async function submit() {
     const items = rows
@@ -132,7 +133,7 @@ export default function PurchaseConfirmPage() {
       title: '行金额',
       key: 'amount',
       width: 110,
-      render: (_v, r) => money(Math.round(r.lastRecvQty * r.lastRecvPrice * 100) / 100),
+      render: (_v, r) => money(lineAmount(r.lastRecvPrice, r.lastRecvQty)),
     },
   ];
 

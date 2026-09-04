@@ -16,7 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add } from '../../common/utils/money.js';
+import { add, sub, round2, lineAmount } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -29,7 +29,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * - 无单退换货仅管理员（3.3）；作废（管理员）：退回扣回 / 换出回加（reverse）
  */
 
-const Q = (n: number) => n.toFixed(2);
+const Q = (n: number) => round2(n).toFixed(2);
 
 const returnInclude = {
   salesOrder: { select: { orderNo: true } },
@@ -100,13 +100,10 @@ export class SaleReturnService {
     }
     const inLines = dto.items.filter((i) => i.direction === 'in');
     const outLines = dto.items.filter((i) => i.direction === 'out');
-    const returnAmount = Number(
-      add(...inLines.map((i) => Number((Math.round(i.qty * i.unitPrice * 100) / 100).toFixed(2)))).toFixed(2),
-    );
-    const exchangeAmount = Number(
-      add(...outLines.map((i) => Number((Math.round(i.qty * i.unitPrice * 100) / 100).toFixed(2)))).toFixed(2),
-    );
-    const diffAmount = Number((exchangeAmount - returnAmount).toFixed(2));
+    // 行金额唯一取整点 lineAmount（half-up），杜绝 Math.round 浮点口径
+    const returnAmount = add(...inLines.map((i) => lineAmount(i.unitPrice, i.qty))).toNumber();
+    const exchangeAmount = add(...outLines.map((i) => lineAmount(i.unitPrice, i.qty))).toNumber();
+    const diffAmount = sub(exchangeAmount, returnAmount).toNumber();
     const type = outLines.length > 0 ? 'exchange' : 'return';
 
     let lastErr: unknown = null;
@@ -133,7 +130,7 @@ export class SaleReturnService {
                   productId: i.productId,
                   qty: Q(i.qty),
                   unitPrice: Q(i.unitPrice),
-                  amount: (Math.round(i.qty * i.unitPrice * 100) / 100).toFixed(2),
+                  amount: lineAmount(i.unitPrice, i.qty).toFixed(2),
                 })),
               },
             },
@@ -153,7 +150,7 @@ export class SaleReturnService {
             const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
               SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${BigInt(l.productId)} FOR UPDATE
             `;
-            const avgCost = pRows[0]?.avg_cost == null ? null : Number(pRows[0].avg_cost);
+            const avgCost = pRows[0]?.avg_cost ?? null; // decimal 文本直写，避免 number 往返
             await this.inventory.changeStock(tx, {
               productId: l.productId,
               changeQty: l.direction === 'in' ? l.qty : -l.qty,
@@ -169,7 +166,7 @@ export class SaleReturnService {
             for (const ir of itemRows) {
               await tx.saleReturnItem.update({
                 where: { id: ir.id },
-                data: { costPrice: avgCost == null ? null : avgCost.toFixed(4) },
+                data: { costPrice: avgCost },
               });
             }
           }

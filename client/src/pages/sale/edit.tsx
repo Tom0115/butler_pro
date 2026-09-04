@@ -7,6 +7,7 @@ import { useNavigate, useParams } from 'react-router';
 import { salesApi } from '../../api/sales';
 import { partnerApi } from '../../api/product';
 import { money } from '../../utils/format';
+import { lineAmount, sumAmounts } from '../../utils/money';
 
 /** 销售单编辑（3.3）：pending 自由改；已出库单保存时服务端自动冲正重出（B6/D1） */
 
@@ -23,7 +24,6 @@ interface EditLine {
 }
 
 let seq = 1;
-const round2 = (v: number) => Math.round(v * 100) / 100;
 
 export default function SaleEditPage() {
   const { message } = App.useApp();
@@ -73,7 +73,7 @@ export default function SaleEditPage() {
   }, [detailQuery.data]);
 
   const total = useMemo(
-    () => lines.reduce((acc, l) => acc + round2((l.unitPrice ?? 0) * (l.qty ?? 0)), 0),
+    () => sumAmounts(...lines.map((l) => lineAmount(l.unitPrice ?? 0, l.qty ?? 0))),
     [lines],
   );
 
@@ -129,7 +129,7 @@ export default function SaleEditPage() {
         </thead>
         <tbody>
           {lines.map((l) => {
-            const amount = round2((l.unitPrice ?? 0) * (l.qty ?? 0));
+            const amount = lineAmount(l.unitPrice ?? 0, l.qty ?? 0);
             return (
               <tr key={l.key} style={{ borderBottom: '1px solid #f5f5f5' }}>
                 <td style={{ padding: '4px' }}>
