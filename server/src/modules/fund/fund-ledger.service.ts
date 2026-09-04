@@ -97,7 +97,7 @@ export class FundLedgerService {
 
     for (const o of orders) {
       const totalCents = toCents(o.totalAmount);
-      const paidCents = Math.min(toCents(paidByKey.get(o.orderNo) ?? 0), totalCents);
+      const paidCents = Math.min(paidByKey.get(o.orderNo) ?? 0, totalCents);
       await tx.salesOrder.update({
         where: { id: o.id },
         data: {
@@ -132,7 +132,7 @@ export class FundLedgerService {
     const payableByKey = new Map<string, number>();
     const sumByOrderId = new Map(aggregates.map((a) => [a.purchaseOrderId, a._sum.totalAmount]));
     for (const o of orders) {
-      payableByKey.set(o.orderNo, toCents(sumByOrderId.get(o.id) ?? 0));
+      payableByKey.set(o.orderNo, toCents(sumByOrderId.get(o.id) ?? '0'));
     }
 
     const payments = await tx.paymentRecord.findMany({
@@ -147,7 +147,7 @@ export class FundLedgerService {
 
     for (const o of orders) {
       const payableCents = payableByKey.get(o.orderNo) ?? 0;
-      const paidCents = Math.min(toCents(paidByKey.get(o.orderNo) ?? 0), payableCents);
+      const paidCents = Math.min(paidByKey.get(o.orderNo) ?? 0, payableCents);
       await tx.purchaseOrder.update({
         where: { id: o.id },
         data: {

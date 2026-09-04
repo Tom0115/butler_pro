@@ -32,7 +32,7 @@ export function weightedAvgCost(args: {
   const bookQty = round2(args.bookQty);
   const inboundQty = round2(args.inboundQty);
   if (inboundQty.lte(0)) throw new Error('本批入库数量须大于 0');
-  const bookAvg = args.bookAvgCost == null ? round4(0) : round4(args.bookAvgCost);
+  const bookAvg = args.bookAvgCost == null ? round4('0') : round4(args.bookAvgCost);
   const totalQty = bookQty.plus(inboundQty);
   const totalCost = bookQty.times(bookAvg).plus(round2(args.inboundAmount)).plus(round2(args.freightShare));
   return round4(totalCost.div(totalQty)).toFixed(4);

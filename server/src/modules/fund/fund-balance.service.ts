@@ -64,10 +64,10 @@ export class FundBalanceService {
       _sum: { amount: true },
     });
     const opening = c.openingBalance;
-    const sales = salesAgg._sum.totalAmount ?? 0;
-    const returned = retAgg._sum.returnAmount ?? 0;
-    const exchanged = exAgg._sum.exchangeAmount ?? 0;
-    const received = payAgg._sum.amount ?? 0;
+    const sales = salesAgg._sum.totalAmount ?? '0';
+    const returned = retAgg._sum.returnAmount ?? '0';
+    const exchanged = exAgg._sum.exchangeAmount ?? '0';
+    const received = payAgg._sum.amount ?? '0';
     const accrued = add(sales, exchanged);
     return {
       openingBalance: moneyText(opening),
@@ -94,9 +94,9 @@ export class FundBalanceService {
       _sum: { amount: true },
     });
     const opening = s.openingBalance;
-    const accrued = rcptAgg._sum.totalAmount ?? 0;
-    const returned = retAgg._sum.totalAmount ?? 0;
-    const paid = payAgg._sum.amount ?? 0;
+    const accrued = rcptAgg._sum.totalAmount ?? '0';
+    const returned = retAgg._sum.totalAmount ?? '0';
+    const paid = payAgg._sum.amount ?? '0';
     return {
       openingBalance: moneyText(opening),
       accruedTotal: moneyText(accrued),
@@ -119,16 +119,16 @@ export class FundBalanceService {
       select: { orderNo: true, totalAmount: true, saleDate: true, id: true },
     });
     for (const o of sales) {
-      entries.push({ date: o.saleDate, seq: Number(o.id) * 10, kind: '销售出库', refNo: o.orderNo, inc: o.totalAmount, dec: 0 });
+      entries.push({ date: o.saleDate, seq: Number(o.id) * 10, kind: '销售出库', refNo: o.orderNo, inc: o.totalAmount, dec: '0' });
     }
     const returns = await this.prisma.saleReturnOrder.findMany({
       where: { customerId: BigInt(customerId), status: 'completed' },
       select: { returnNo: true, returnAmount: true, exchangeAmount: true, createdAt: true, id: true },
     });
     for (const r of returns) {
-      entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 1, kind: '销售退回', refNo: r.returnNo, inc: 0, dec: r.returnAmount });
+      entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 1, kind: '销售退回', refNo: r.returnNo, inc: '0', dec: r.returnAmount });
       if (dec(r.exchangeAmount).gt(0)) {
-        entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 2, kind: '换出', refNo: r.returnNo, inc: r.exchangeAmount, dec: 0 });
+        entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 2, kind: '换出', refNo: r.returnNo, inc: r.exchangeAmount, dec: '0' });
       }
     }
     const payments = await this.prisma.paymentRecord.findMany({
@@ -136,7 +136,7 @@ export class FundBalanceService {
       select: { paymentNo: true, amount: true, bizDate: true, id: true },
     });
     for (const p of payments) {
-      entries.push({ date: p.bizDate, seq: Number(p.id) * 10 + 3, kind: '收款', refNo: p.paymentNo, inc: 0, dec: p.amount });
+      entries.push({ date: p.bizDate, seq: Number(p.id) * 10 + 3, kind: '收款', refNo: p.paymentNo, inc: '0', dec: p.amount });
     }
     entries.sort((a, b) => a.date.getTime() - b.date.getTime() || a.seq - b.seq);
     let balance = round2(opening);
@@ -165,21 +165,21 @@ export class FundBalanceService {
       select: { receiptNo: true, totalAmount: true, createdAt: true, id: true },
     });
     for (const r of receipts) {
-      entries.push({ date: r.createdAt, seq: Number(r.id) * 10, kind: '采购入库', refNo: r.receiptNo, inc: r.totalAmount, dec: 0 });
+      entries.push({ date: r.createdAt, seq: Number(r.id) * 10, kind: '采购入库', refNo: r.receiptNo, inc: r.totalAmount, dec: '0' });
     }
     const returns = await this.prisma.purchaseReturnOrder.findMany({
       where: { supplierId: BigInt(supplierId), status: 'completed' },
       select: { returnNo: true, totalAmount: true, createdAt: true, id: true },
     });
     for (const r of returns) {
-      entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 1, kind: '采购退货', refNo: r.returnNo, inc: 0, dec: r.totalAmount });
+      entries.push({ date: r.createdAt, seq: Number(r.id) * 10 + 1, kind: '采购退货', refNo: r.returnNo, inc: '0', dec: r.totalAmount });
     }
     const payments = await this.prisma.paymentRecord.findMany({
       where: { supplierId: BigInt(supplierId), type: 'payment' },
       select: { paymentNo: true, amount: true, bizDate: true, id: true },
     });
     for (const p of payments) {
-      entries.push({ date: p.bizDate, seq: Number(p.id) * 10 + 3, kind: '付款', refNo: p.paymentNo, inc: 0, dec: p.amount });
+      entries.push({ date: p.bizDate, seq: Number(p.id) * 10 + 3, kind: '付款', refNo: p.paymentNo, inc: '0', dec: p.amount });
     }
     entries.sort((a, b) => a.date.getTime() - b.date.getTime() || a.seq - b.seq);
     let balance = round2(opening);

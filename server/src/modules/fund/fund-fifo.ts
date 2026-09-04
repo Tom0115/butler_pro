@@ -1,4 +1,4 @@
-import { fromCents, toCents, type DecInput } from '../../common/utils/money.js';
+import { toCents, type DecInput } from '../../common/utils/money.js';
 
 /**
  * FIFO 冲抵纯函数（REQUIREMENTS E5，9.10 钱相关设计）：
@@ -6,8 +6,10 @@ import { fromCents, toCents, type DecInput } from '../../common/utils/money.js';
  * 现结流水（directKey 绑定单号的）优先直冲本单，不入通用队列；
  * 冲抵以单据金额为上限，多余款项留在池中（E1：多付 = 预付/负余额）。
  *
- * 全程整数分运算（toCents 收口），无浮点 epsilon；不连库不落库，
- * 调用方查询数据并持久化结果。改算法必须带测试。
+ * 9.10 "FIFO 例外"整数分域：入参金额（DecInput 文本/Decimal）经 toCents 归一为
+ * 精确整数分后全程整数运算（无浮点 epsilon）；**出口一律为整数分**（number 仅承载
+ * 2^53 内的精确整数值，禁止再流回金额运算），调用方经 moneyText(fromCents(cents))
+ * 转回 canonical 元文本。不连库不落库，调用方查询数据并持久化结果。改算法必须带测试。
  */
 
 export interface FifoOrderInput {
@@ -24,7 +26,7 @@ export interface FifoPaymentInput {
   directKey?: string | null;
 }
 
-/** 单据冲抵结果：key → 已冲抵金额（元，两位小数 number，≤ total） */
+/** 单据冲抵结果：key → 已冲抵金额（整数分，≤ 该单 total 的分值；转元文本用 fromCents） */
 export function allocateFifo(
   orders: FifoOrderInput[],
   payments: FifoPaymentInput[],
@@ -72,18 +74,15 @@ export function allocateFifo(
   const result = new Map<string, number>();
   for (const o of orders) {
     const total = totalCentsByKey.get(o.key)!;
-    const paid = Math.min(paidCentsByKey.get(o.key) ?? 0, total);
-    result.set(o.key, fromCents(paid).toNumber());
+    result.set(o.key, Math.min(paidCentsByKey.get(o.key) ?? 0, total));
   }
   return result;
 }
 
-/** 收款状态派生（与单据 paid/total 对应；输入为元，内部按整数分精确比较） */
+/** 收款状态派生（输入为整数分，精确整数比较，零换算零浮点） */
 export function derivePaymentStatus(
-  paid: DecInput,
-  total: DecInput,
+  paidCents: number,
+  totalCents: number,
 ): 'unpaid' | 'partial' | 'paid' {
-  const paidCents = toCents(paid);
-  const totalCents = toCents(total);
   return paidCents >= totalCents ? 'paid' : paidCents > 0 ? 'partial' : 'unpaid';
 }

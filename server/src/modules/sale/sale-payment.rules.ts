@@ -19,7 +19,7 @@ export function settlePayment(args: {
 }): { paidAmount: string; paymentStatus: 'unpaid' | 'partial' | 'paid' } {
   const total = round2(args.total);
   const input = dec(args.paidInput);
-  let paid = args.method === PAYMENT_METHODS.CREDIT ? dec(0) : round2(input);
+  let paid = args.method === PAYMENT_METHODS.CREDIT ? dec('0') : round2(input);
   if (input.isZero() && args.method !== PAYMENT_METHODS.CREDIT) {
     paid = total;
   }

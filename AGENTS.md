@@ -311,13 +311,13 @@ butler-pro/
 
 ---
 
-## 9.10 钱相关设计（金额/成本/余额——2026-09-02 定稿，M3 起；2026-09-04 string 模式定稿）
+## 9.10 钱相关设计（金额/成本/余额——2026-09-02 定稿，M3 起；2026-09-04 string 模式定稿；2026-09-05 strict string 定稿）
 
 > 目标：钱的正确性不依赖"写代码时小心"，靠**结构保证 + 主动校验**。
 
 ### 五条底线
 
-1. **十进制运算，全程无浮点；wire 恒为字符串（2026-09-04 string 模式）**——钱的算术只发生在服务端 decimal.js（Prisma 的 Decimal 即其封装，经 `common/utils/money.ts` 使用）。API 传输层金额/数量**一律 canonical 十进制文本**（两位小数固定 `"12.30"`、成本四位 `"1.2345"`），JS number 只允许出现在两处：FIFO 整数分内部实现与前端展示终点（ECharts 等经 `moneyToNumber` 转换）。
+1. **十进制运算，全程无浮点；wire 恒为字符串（2026-09-04 string 模式；2026-09-05 strict string）**——钱的算术只发生在服务端 decimal.js（Prisma 的 Decimal 即其封装，经 `common/utils/money.ts` 使用）。API 传输层金额/数量**一律 canonical 十进制文本**（两位小数固定 `"12.30"`、成本四位 `"1.2345"`），JS number 只允许出现在两处：FIFO/分摊的整数分内部域（值恒为 2^53 内精确整数）与前端展示终点（ECharts 等经 `moneyToNumber` 转换）。
 2. **计算收口**——所有金额算术只存在于 `server/src/common/utils/money.ts`（add/sub/mul/div/round/allocate/applyDiscountRate/lineAmount），业务代码禁止散写 `qty * price`；业务侧传入 string/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
 3. **舍入策略显式且唯一**——四舍五入（half-up）；行金额 = 数量 × 单价后**立即 round2**，单据总额 = 各行金额相加；同一链路绝不混用"先舍入再求和"与"先求和再舍入"。成本/均价中间值保留 4 位（round4），落库前舍入到字段位宽。
 4. **余额零存储，流水即真相**——应付/应收余额、单据付款状态一律实时推导（规则 E1/E5）；冗余字段（payment_status、paid_amount）只是推导结果缓存，永远可用流水重算校验。
@@ -327,7 +327,7 @@ butler-pro/
 
 - **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位（成本 `^-?\d+\.\d{4}$` 固定四位），拒绝 `"12"`/`"-0.00"`/科学计数；正负号语义由字段选择（期初余额/盘点差异/毛利用带符号工厂）。
 - **两侧不对称是刻意设计**：请求体输入工厂（`moneySchema/signedMoneySchema/quantitySchema`）做容差归一——2 位内合法 number 自动转文本（前端渐进迁移期零破坏），超精度拒绝不静默取整；响应体 DTO 工厂（`moneyDtoSchema/signedMoneyDtoSchema/quantityDtoSchema/costDtoSchema`）只接受 canonical 文本**绝不归一**——服务端任何一处漏改在 dev 运行时校验立即整页暴露。
-- **值域护栏纯字符串实现**：正则已锁形态，上限比较 ⟺ 去前导零后整数部分位数 ≤ 上限整数位数（10 位整数最大即 9999999999.99），**契约包零浮点**（normalizeMoneyInput 仅在入参本身是 number 时进 number 语义域）。
+- **值域护栏纯字符串实现**：正则已锁形态，上限比较 ⟺ 去前导零后整数部分位数 ≤ 上限整数位数（10 位整数最大即 9999999999.99），**契约包零浮点**（normalizeMoneyInput 对 number 入参只做 `String(v)` 文本形态归一 + 补零对齐两位，无任何算术）。
 - **折扣率例外**：比率是计算参数非计量值，wire 保持 number；**FIFO 例外**：fund-fifo 整数分核销是内部实现不经 wire。
 - **序列化唯一出口**：server money.ts 的 `moneyText/qtyText/costText`（= round2/round4 后 toFixed）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（已知坑⑩）。
 
@@ -337,8 +337,8 @@ butler-pro/
 - **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`，不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
 - **-0 归一**：所有输出出口统一归一，杜绝 `"-0"` 落库/外显。
 - **值域护栏**：`round2` 出口按 DB 位宽封顶（decimal(12,2) 上限 9999999999.99）、`round4` 按 decimal(12,4) 上限 999999.9999，超限抛 `MONEY_OUT_OF_RANGE`；护栏同时保证 decimal.js toString 永不输出指数形式（decimal.js 对 ≥1e21 输出 `1e+21`）。
-- **number 输入经 toString 进 Decimal**：`(27.7).toString() = "27.7"` 按用户输入的十进制语义精确计算，杜绝 `new Decimal(27.7) = 27.7000...0284` 的双精度尾数污染半入边界。
-- **整数分换算（2026-09-04 重构新增）**：`toCents`/`fromCents` 供 FIFO 核销等需要整数精确比较/累加的场景——先 round2 归一再乘 100，超安全整数抛错；核销引擎（fund-fifo.ts）全程整数分，禁用 epsilon 比较。
+- **number 全域禁入（2026-09-05 strict string 定稿）**：`DecInput = string | Decimal`（Prisma decimal 读取值经 `Decimal.isDecimal` 跨实例识别放行），运行时收到 number 一律 MoneyError fail-fast，杜绝双精度尾数污染半入边界——此前"number 经 toString 进 Decimal"的容差通道已移除。折扣率的 rate 入参是唯一保留的 number 形参（计算参数非金额，见下）。
+- **整数分换算（2026-09-04 新增；2026-09-05 收口为唯一 number 出口）**：`toCents`/`fromCents` 是全模块**唯一** number 边界，供 FIFO 核销整数精确比较/累加——先 round2 归一再乘 100，decimal(12,2) 分值 ≤1e12 在 2^53 内恒精确，超安全整数抛错；核销引擎（fund-fifo.ts）**入参 DecInput、出口一律整数分**（allocateFifo 返回分值 Map、derivePaymentStatus 收分值），转元文本由调用方 `moneyText(fromCents(cents))` 完成，禁用 epsilon 比较。
 - **wire 文本出口（2026-09-04 string 模式新增）**：`moneyText`/`qtyText`（canonical 两位）/`costText`（canonical 四位）是响应组装唯一出口，含 -0 归一与值域护栏；契约 DTO 工厂按此形态强校验。`neg(v)` 供 changeStock 等 DecInput 入参取负（禁止 `-qty` 数字化）。`MAX_MONEY_2/4` 上限常量唯一来源 = 契约包（canonical 文本），server 侧 `new Decimal` 直接消费。
 
 ### 折扣率与行金额（M4 开单口径，2026-09-02 确认需求）
@@ -350,6 +350,8 @@ butler-pro/
 ### 分摊算法（最大余数法）
 
 运费摊销（A6）、FIFO 核销（E5）、后续优惠分摊统一走 money.ts 的 `allocate`：按比例取理论值（高位小数）→ 全部向下取到分 → 尾差按小数部分降序逐份 +1 分。**保证 Σ分摊 ≡ 被分摊总额，一分不差**；仅接受非负总额，负数场景显式报错。典型守恒用例：100 元分 3 份 = 33.34/33.33/33.33。
+
+**内部实现 = BigInt 精确整数分（2026-09-05）**：权重统一 ×10^k（k = 最大小数位，≤30）升为 BigInt 整数，理论份额 `W_i×T/S` 的整除商与余数直接给出 floor 与"小数部分"，零 number、零 precision 近似；权重受 guard2 位宽约束（金额/数量量纲），两者共同保证升整零舍入，余数恒在 `[0, n)` 并有断言兜底。
 
 ### 余额与核销（推导层，零存储）
 

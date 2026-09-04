@@ -161,7 +161,7 @@ export class ReportService {
 
     return {
       list: rows.map((r) => {
-        const cost = canSeeProfit ? moneyText(costByKey.get(r.k ?? '') ?? 0) : null;
+        const cost = canSeeProfit ? moneyText(costByKey.get(r.k ?? '') ?? '0') : null;
         return {
           key: r.k ?? '',
           orderCount: r.cnt,
@@ -193,7 +193,7 @@ export class ReportService {
         supplierName: r.name,
         orderCount: r.cnt,
         orderAmount: moneyText(r.total),
-        receiptAmount: moneyText(receiptBySid.get(Number(r.sid)) ?? 0),
+        receiptAmount: moneyText(receiptBySid.get(Number(r.sid)) ?? '0'),
       })),
     };
   }
@@ -214,7 +214,7 @@ export class ReportService {
         SELECT COALESCE(SUM(i.qty * i.cost_price), 0)::text AS cost
         FROM sales_order_items i JOIN sales_orders o ON o.id = i.sales_order_id
         WHERE o.status = 'completed' AND o.sale_date >= ${gte}::date AND o.sale_date < ${lt}::date`;
-      return moneyText(rows[0]?.cost ?? 0);
+      return moneyText(rows[0]?.cost ?? '0');
     };
     const [todayAgg, monthAgg, purchaseAgg, todayCost, monthCost] = await Promise.all([
       this.prisma.$queryRaw<Array<{ cnt: number; total: string }>>`
@@ -247,7 +247,7 @@ export class ReportService {
       include: { inventory: { select: { qty: true } } },
     });
     const warningCount = warningProducts.filter((p) => {
-      const qty = dec(p.inventory?.qty ?? 0);
+      const qty = dec(p.inventory?.qty ?? '0');
       const min = p.minStock != null ? dec(p.minStock) : null;
       const max = p.maxStock != null ? dec(p.maxStock) : null;
       return (min != null && qty.lt(min)) || (max != null && qty.gt(max));
@@ -272,16 +272,16 @@ export class ReportService {
     const receivableTotal = moneyText(
       sub(
         sub(
-          add(custOpenAgg._sum.openingBalance ?? 0, recvAgg._sum.totalAmount ?? 0, exAgg._sum.exchangeAmount ?? 0),
-          retAgg._sum.returnAmount ?? 0,
+          add(custOpenAgg._sum.openingBalance ?? '0', recvAgg._sum.totalAmount ?? '0', exAgg._sum.exchangeAmount ?? '0'),
+          retAgg._sum.returnAmount ?? '0',
         ),
-        recvPayAgg._sum.amount ?? 0,
+        recvPayAgg._sum.amount ?? '0',
       ),
     );
     const payableTotal = moneyText(
       sub(
-        sub(add(supOpenAgg._sum.openingBalance ?? 0, rcptAgg._sum.totalAmount ?? 0), pretAgg._sum.totalAmount ?? 0),
-        payAgg._sum.amount ?? 0,
+        sub(add(supOpenAgg._sum.openingBalance ?? '0', rcptAgg._sum.totalAmount ?? '0'), pretAgg._sum.totalAmount ?? '0'),
+        payAgg._sum.amount ?? '0',
       ),
     );
 
@@ -294,7 +294,7 @@ export class ReportService {
     const trend30d: Array<{ date: string; amount: string }> = [];
     for (let i = 29; i >= 0; i--) {
       const key = formatDate(addDays(now, -i));
-      trend30d.push({ date: key, amount: moneyText(trendMap.get(key) ?? 0) });
+      trend30d.push({ date: key, amount: moneyText(trendMap.get(key) ?? '0') });
     }
 
     const latest = await this.prisma.salesOrder.findMany({

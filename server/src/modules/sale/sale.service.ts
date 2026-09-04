@@ -102,7 +102,7 @@ export class SaleService {
       _sum: { qty: true },
     });
     const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & { returnedQty: string };
-    dto.returnedQty = qtyText(agg._sum.qty ?? 0);
+    dto.returnedQty = qtyText(agg._sum.qty ?? '0');
     return dto;
   }
 

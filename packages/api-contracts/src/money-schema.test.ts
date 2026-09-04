@@ -24,6 +24,20 @@ describe('moneySchema（非负金额输入）', () => {
     assert.equal(ok(moneySchema(), 12), '12.00');
     assert.equal(ok(moneySchema(), 0), '0.00');
     assert.equal(ok(moneySchema(), 0.05), '0.05');
+    assert.equal(ok(moneySchema(), 1000), '1000.00');
+  });
+
+  it('number 特殊值拒绝：NaN/Infinity/超大指数形态（归一零浮点，形态白名单透传拒绝）', () => {
+    bad(moneySchema(), Number.NaN);
+    bad(moneySchema(), Number.POSITIVE_INFINITY);
+    bad(moneySchema(), Number.NEGATIVE_INFINITY);
+    bad(moneySchema(), 1e21); // String(v) = "1e+21"，非数字文本形态
+    bad(moneySchema(), 1e-7); // "1e-7"，超精度
+  });
+
+  it('-0 归一为 0（非负合法，符号不保留）', () => {
+    assert.equal(ok(moneySchema(), -0), '0.00');
+    assert.equal(ok(signedMoneySchema(), -0), '0.00');
   });
 
   it('string 输入原样通过（形态合法即可）', () => {
@@ -93,6 +107,8 @@ describe('discountRateSchema（保持 number）', () => {
     bad(discountRateSchema(), -5);
     bad(discountRateSchema(), 100.01);
     bad(discountRateSchema(), 33.333);
+    bad(discountRateSchema(), Number.NaN); // z.number() 直接拒绝
+    bad(discountRateSchema(), 80.001); // 三位小数（String(v) 文本判断，含浮点污染值）
   });
 });
 

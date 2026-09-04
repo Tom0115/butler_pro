@@ -56,7 +56,7 @@ export class InventoryService {
         select: { id: true, qty: true },
       });
       inventoryId = created.id;
-      currentQty = dec(0);
+      currentQty = dec('0');
     } else {
       inventoryId = rows[0].id;
       currentQty = dec(rows[0].qty);
@@ -185,7 +185,7 @@ export class InventoryService {
       warningType: 'low' | 'high';
     }> = [];
     for (const p of products) {
-      const qty = dec(p.inventory?.qty ?? 0);
+      const qty = dec(p.inventory?.qty ?? '0');
       const min = p.minStock != null ? dec(p.minStock) : null;
       const max = p.maxStock != null ? dec(p.maxStock) : null;
       if (min != null && qty.lt(min)) {

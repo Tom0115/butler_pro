@@ -61,7 +61,7 @@ export class PurchaseInboundService {
     if (subtotal.isZero() && dec(freight).gt(0)) {
       throw new BizException(ERR.MONEY.INVALID, '全部明细为 0 元赠品时运费无法按金额摊销，请调整实收单价或运费记 0');
     }
-    const freightShares = dec(freight).gt(0) ? allocateFreight(freight, amounts) : amounts.map(() => dec(0));
+    const freightShares = dec(freight).gt(0) ? allocateFreight(freight, amounts) : amounts.map(() => dec('0'));
     const receiptTotal = add(subtotal, freight).toFixed(2);
 
     let receiptNo = '';
@@ -166,7 +166,7 @@ export class PurchaseInboundService {
     if (subtotal.isZero() && dec(freight).gt(0)) {
       throw new BizException(ERR.MONEY.INVALID, '全部明细为 0 元赠品时运费无法按金额摊销，请调整实收单价或运费记 0');
     }
-    const freightShares = dec(freight).gt(0) ? allocateFreight(freight, amounts) : amounts.map(() => dec(0));
+    const freightShares = dec(freight).gt(0) ? allocateFreight(freight, amounts) : amounts.map(() => dec('0'));
 
     let receiptNo = '';
     await this.prisma.$transaction(async (tx) => {

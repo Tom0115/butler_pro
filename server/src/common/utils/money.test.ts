@@ -21,12 +21,17 @@ import {
 } from './money.js';
 
 /**
- * 金额计算单测（AGENTS 9.10 钱相关设计）：
- * 钱的算术收口模块，重点验证舍入口径（half-up）与分摊守恒（Σ ≡ 总额）。
+ * 金额计算单测（AGENTS 9.10 钱相关设计，2026-09-05 strict string 定稿）：
+ * 入参一律 DecInput（string/Decimal，number 禁入并有运行时护栏）；
+ * 重点验证舍入口径（half-up）、分摊守恒（Σ ≡ 总额，BigInt 精确）与 number 禁入。
  */
+
+/** 绕过类型系统模拟"运行时混入 number"的脏输入 */
+const dirtyNumber = (n: number) => n as unknown as string;
+
 describe('money 基础运算', () => {
-  it('十进制精确：0.1 + 0.2 = 0.3（JS number 是 0.30000000000000004）', () => {
-    assert.equal(add(0.1, 0.2).toFixed(2), '0.30');
+  it('十进制精确：0.1 + 0.2 = 0.30（JS number 是 0.30000000000000004）', () => {
+    assert.equal(add('0.1', '0.2').toFixed(2), '0.30');
   });
 
   it('mul × round2：行金额 half-up 舍入', () => {
@@ -41,20 +46,28 @@ describe('money 基础运算', () => {
   });
 
   it('round4：成本/均价 4 位', () => {
-    assert.equal(round4(div(100, 3)).toFixed(4), '33.3333');
+    assert.equal(round4(div('100', '3')).toFixed(4), '33.3333');
   });
 
-  it('sub/add 混合 string/number/Decimal', () => {
-    assert.equal(sub('10', 0.1).toFixed(2), '9.90');
-    assert.equal(add(dec('1.1'), new Decimal(2), 3).toFixed(2), '6.10');
+  it('sub/add 接受 string 与 Decimal 混合', () => {
+    assert.equal(sub('10', '0.1').toFixed(2), '9.90');
+    assert.equal(add(dec('1.1'), new Decimal(2), '3').toFixed(2), '6.10');
+  });
+
+  it('number 禁入：绕过类型混入运行时 fail-fast（strict string 模式）', () => {
+    assert.throws(() => dec(dirtyNumber(0.1)), MoneyError);
+    assert.throws(() => moneyText(dirtyNumber(12)), MoneyError);
+    assert.throws(() => add('1', dirtyNumber(2)), MoneyError);
+    assert.throws(() => dec(''), MoneyError);
+    assert.throws(() => dec('abc'), MoneyError);
   });
 
   it('div 除 0 抛错', () => {
-    assert.throws(() => div(10, 0), MoneyError);
+    assert.throws(() => div('10', '0'), MoneyError);
   });
 
   it('-0 归一：负数乘 0 输出 0 而非 "-0"', () => {
-    const v = round2(mul(-1, 0));
+    const v = round2(mul('-1', '0'));
     assert.equal(v.toFixed(2), '0.00');
     assert.equal(v.isNegative(), false);
   });
@@ -65,7 +78,7 @@ describe('money 基础运算', () => {
       assert.equal(e.code, 'MONEY_OUT_OF_RANGE');
       return true;
     });
-    assert.throws(() => lineAmount('9999999999.99', 2), MoneyError);
+    assert.throws(() => lineAmount('9999999999.99', '2'), MoneyError);
   });
 });
 
@@ -97,7 +110,7 @@ describe('applyDiscountRate 折扣价折算（M4 开单）', () => {
 
 describe('lineAmount 行金额（唯一取整点）', () => {
   it('整数数量：2.55 × 3 = 7.65 精确', () => {
-    assert.equal(lineAmount('2.55', 3).toFixed(2), '7.65');
+    assert.equal(lineAmount('2.55', '3').toFixed(2), '7.65');
   });
 
   it('小数数量：2.55 × 0.5 = 1.275 → 1.28（half-up）', () => {
@@ -105,75 +118,91 @@ describe('lineAmount 行金额（唯一取整点）', () => {
   });
 });
 
-describe('allocate 最大余数法分摊', () => {
+describe('allocate 最大余数法分摊（BigInt 精确整数分）', () => {
   it('100 元分 3 等份 = 33.34/33.33/33.33', () => {
-    const parts = allocate(100, [1, 1, 1]);
+    const parts = allocate('100', ['1', '1', '1']);
     assert.deepEqual(parts.map((p) => p.toFixed(2)), ['33.34', '33.33', '33.33']);
   });
 
   it('10 元分 3 等份 = 3.34/3.33/3.33', () => {
-    const parts = allocate(10, [1, 1, 1]);
+    const parts = allocate('10', ['1', '1', '1']);
     assert.deepEqual(parts.map((p) => p.toFixed(2)), ['3.34', '3.33', '3.33']);
   });
 
-  it('按权重分摊且守恒（运费摊销场景）', () => {
-    const parts = allocate('12.35', [100, 235.5, 0.25]);
+  it('按权重分摊且守恒（运费摊销场景，混合小数位权重）', () => {
+    const parts = allocate('12.35', ['100', '235.5', '0.25']);
     const sum = parts.reduce<Decimal>((acc, p) => acc.plus(p), new Decimal(0));
     assert.equal(sum.toFixed(2), '12.35');
   });
 
   it('权重为 0 的份额得 0', () => {
-    const parts = allocate('90', [2, 0, 1]);
+    const parts = allocate('90', ['2', '0', '1']);
     assert.deepEqual(parts.map((p) => p.toFixed(2)), ['60.00', '0.00', '30.00']);
   });
 
   it('总额为 0 全部为 0', () => {
-    const parts = allocate(0, [1, 2, 3]);
+    const parts = allocate('0', ['1', '2', '3']);
     assert.deepEqual(parts.map((p) => p.toFixed(2)), ['0.00', '0.00', '0.00']);
   });
 
+  it('可整除场景精确无近似：1 元按 0.1/0.2/0.7 分摊', () => {
+    const parts = allocate('1', ['0.1', '0.2', '0.7']);
+    assert.deepEqual(parts.map((p) => p.toFixed(2)), ['0.10', '0.20', '0.70']);
+  });
+
+  it('混合小数位权重精确升整：0.03 按 0.1/0.001 分摊', () => {
+    // W=[100,1] S=101 T=3：理论份额 2.9703/0.0297 → floor=[2,0]，尾差 1 分给小数部分最大者 → [0.03, 0.00]
+    const parts = allocate('0.03', ['0.1', '0.001']);
+    assert.deepEqual(parts.map((p) => p.toFixed(2)), ['0.03', '0.00']);
+  });
+
+  it('个别负权重（总和为正）按 floor 语义精确处理', () => {
+    // W=[5,-1] S=4 T=1000：floor=[1250,-250] → [12.50, -2.50]，Σ ≡ 10.00
+    const parts = allocate('10', ['5', '-1']);
+    assert.deepEqual(parts.map((p) => p.toFixed(2)), ['12.50', '-2.50']);
+  });
+
   it('随机守恒：100 组随机分摊 Σ ≡ 总额（分不变）', () => {
-    let seed = 20260902;
+    let seed = 20260905;
     const rand = () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return seed / 2147483648;
     };
     for (let i = 0; i < 100; i++) {
-      const total = Math.round(rand() * 100000) / 100; // 最多两位小数
+      const total = fromCents(Math.round(rand() * 10000000)).toFixed(2); // 最多两位小数
       const n = 1 + Math.floor(rand() * 8);
-      const weights = Array.from({ length: n }, () => rand());
+      const weights = Array.from({ length: n }, () => fromCents(Math.round(rand() * 10000)).toFixed(2));
       const parts = allocate(total, weights);
-      const sumCents = parts.reduce((acc, p) => acc + Number(p.times(100)), 0);
-      assert.equal(sumCents, Math.round(total * 100), `total=${total} weights=${weights}`);
+      const sumCents = parts.reduce((acc, p) => acc + toCents(p), 0);
+      assert.equal(sumCents, toCents(total), `total=${total} weights=${weights}`);
     }
   });
 
   it('负总额 / 空权重 / 全 0 权重抛错', () => {
-    assert.throws(() => allocate(-1, [1]), /不能为负/);
-    assert.throws(() => allocate(10, []), /不能为空/);
-    assert.throws(() => allocate(10, [0, 0]), /须为正/);
+    assert.throws(() => allocate('-1', ['1']), /不能为负/);
+    assert.throws(() => allocate('10', []), /不能为空/);
+    assert.throws(() => allocate('10', ['0', '0']), /须为正/);
   });
 });
 
 describe('moneyText / qtyText / costText wire 出口（9.10 string 模式）', () => {
   it('canonical 两位小数文本：混合输入统一归一', () => {
     assert.equal(moneyText('12.3'), '12.30');
-    assert.equal(moneyText(12), '12.00');
     assert.equal(moneyText('1.005'), '1.01'); // half-up
     assert.equal(moneyText(round2('3.33')), '3.33');
     assert.equal(qtyText('0.5'), '0.50');
   });
 
   it('-0 归一与负数文本', () => {
-    assert.equal(moneyText(mul(-1, 0)), '0.00');
+    assert.equal(moneyText(mul('-1', '0')), '0.00');
     assert.equal(moneyText('-5.05'), '-5.05');
     assert.equal(moneyText('-0.001'), '0.00'); // round2 后为 -0 → 归一为 0.00
   });
 
   it('costText canonical 四位小数文本', () => {
-    assert.equal(costText(div(100, 3)), '33.3333');
+    assert.equal(costText(div('100', '3')), '33.3333');
     assert.equal(costText('1.23'), '1.2300');
-    assert.equal(costText(mul(-1, 0)), '0.0000');
+    assert.equal(costText(mul('-1', '0')), '0.0000');
   });
 
   it('超位宽 fail-fast（呼应契约 DTO 护栏）', () => {
@@ -182,18 +211,17 @@ describe('moneyText / qtyText / costText wire 出口（9.10 string 模式）', (
   });
 });
 
-describe('toCents / fromCents 整数分换算', () => {
+describe('toCents / fromCents 整数分桥（FIFO 例外，唯一 number 出口）', () => {
   it('基本换算与往返一致', () => {
     assert.equal(toCents('19.99'), 1999);
-    assert.equal(toCents(0.1), 10);
-    assert.equal(toCents(0), 0);
+    assert.equal(toCents('0.1'), 10);
+    assert.equal(toCents('0'), 0);
     assert.equal(fromCents(1999).toFixed(2), '19.99');
     assert.equal(fromCents(toCents('1234.56')).toFixed(2), '1234.56');
   });
 
-  it('浮点易漂值先归一再换算：0.1+0.2 → 30 分', () => {
-    assert.equal(toCents(0.1 + 0.2), 30); // 0.30000000000000004 → round2 → 30
-    assert.equal(toCents(2.675), 268); // half-up 进位后再换算
+  it('half-up 归一后换算：2.675 → 268 分', () => {
+    assert.equal(toCents('2.675'), 268);
   });
 
   it('负值与 -0', () => {

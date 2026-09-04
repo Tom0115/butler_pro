@@ -138,7 +138,7 @@ export class StocktakeService {
               items: {
                 create: products.map((p) => ({
                   productId: p.id,
-                  bookQty: qtyText(p.inventory?.qty ?? 0),
+                  bookQty: qtyText(p.inventory?.qty ?? '0'),
                 })),
               },
             },
@@ -214,7 +214,7 @@ export class StocktakeService {
         where: { stocktakeId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
       });
-      let totalDiffAmount = add(0);
+      let totalDiffAmount = add('0');
       for (const item of items) {
         if (item.actualQty == null) continue; // 未盘行跳过
         // 最新账面（A8：期间有变动按最新）
@@ -222,12 +222,12 @@ export class StocktakeService {
           where: { productId: item.productId },
           select: { qty: true },
         });
-        const bookNow = inv != null ? inv.qty : 0;
+        const bookNow = inv != null ? inv.qty : '0';
         const diff = sub(item.actualQty, bookNow); // Decimal 精确差值
         const avgRow = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
           SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${item.productId} FOR UPDATE
         `;
-        const avgCost = avgRow[0]?.avg_cost == null ? 0 : avgRow[0].avg_cost;
+        const avgCost = avgRow[0]?.avg_cost == null ? '0' : avgRow[0].avg_cost;
         if (!diff.isZero()) {
           await this.inventory.changeStock(tx, {
             productId: Number(item.productId),
