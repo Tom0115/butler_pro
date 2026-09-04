@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
-import { fromCents, round2, toCents, dec, type DecInput } from '../../common/utils/money.js';
+import { fromCents, toCents, moneyText, dec, type DecInput } from '../../common/utils/money.js';
+import { parseDate } from '../../common/utils/date.js';
 import { allocateFifo, derivePaymentStatus } from './fund-fifo.js';
 
 /**
@@ -22,7 +23,7 @@ import { allocateFifo, derivePaymentStatus } from './fund-fifo.js';
 type Tx = Prisma.TransactionClient;
 
 /** 单据现结流水 remark 前缀（仅展示用途；关联识别一律用 settle_order_no 列） */
-export const SETTLE_MARK = '销售单现结:';
+const SETTLE_MARK = '销售单现结:';
 
 @Injectable()
 export class FundLedgerService {
@@ -49,9 +50,9 @@ export class FundLedgerService {
         paymentNo: await nextOrderNo(tx, 'payment_records', 'SK'),
         type: 'receipt',
         customerId: BigInt(args.customerId),
-        amount: round2(args.amount).toFixed(2),
+        amount: moneyText(args.amount),
         paymentMethod: args.method as 'cash' | 'wechat' | 'alipay' | 'bank',
-        bizDate: new Date(args.bizDate),
+        bizDate: parseDate(args.bizDate),
         settleOrderNo: args.orderNo,
         remark: `${SETTLE_MARK}${args.orderNo}`,
         creatorId: BigInt(args.operatorId),
@@ -100,7 +101,7 @@ export class FundLedgerService {
       await tx.salesOrder.update({
         where: { id: o.id },
         data: {
-          paidAmount: fromCents(paidCents).toFixed(2),
+          paidAmount: moneyText(fromCents(paidCents)),
           paymentStatus: derivePaymentStatus(paidCents, totalCents),
         },
       });
@@ -150,7 +151,7 @@ export class FundLedgerService {
       await tx.purchaseOrder.update({
         where: { id: o.id },
         data: {
-          paidAmount: fromCents(paidCents).toFixed(2),
+          paidAmount: moneyText(fromCents(paidCents)),
           paymentStatus: derivePaymentStatus(paidCents, payableCents),
         },
       });

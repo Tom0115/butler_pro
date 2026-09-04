@@ -16,7 +16,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { round2, sub, add, mul, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
+import { sub, add, mul, moneyText, qtyText } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -26,7 +26,6 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * （A8"期间有变动按最新账面"）→ 逐商品调库存（stocktake 流水，走 B1）→ 盈亏金额
  * = Σ(diff × 当时均价)。draft 可作废；confirmed 不可逆（反向走新盘点）。
  */
-const Q = (n: DecInput) => round2(n).toFixed(2);
 
 @Injectable()
 export class StocktakeService {
@@ -139,7 +138,7 @@ export class StocktakeService {
               items: {
                 create: products.map((p) => ({
                   productId: p.id,
-                  bookQty: Q(p.inventory?.qty ?? 0),
+                  bookQty: qtyText(p.inventory?.qty ?? 0),
                 })),
               },
             },
@@ -179,7 +178,7 @@ export class StocktakeService {
       for (const item of dto.items) {
         await tx.stocktakingItem.update({
           where: { id: BigInt(item.itemId) },
-          data: { actualQty: Q(item.actualQty) },
+          data: { actualQty: qtyText(item.actualQty) },
         });
       }
     });
@@ -243,8 +242,8 @@ export class StocktakeService {
         await tx.stocktakingItem.update({
           where: { id: item.id },
           data: {
-            bookQty: round2(bookNow).toFixed(2),
-            diffQty: diff.toFixed(2),
+            bookQty: qtyText(bookNow),
+            diffQty: qtyText(diff),
           },
         });
       }
@@ -253,7 +252,7 @@ export class StocktakeService {
         where: { id: BigInt(dto.id) },
         data: {
           status: 'confirmed',
-          diffAmount: round2(totalDiffAmount).toFixed(2),
+          diffAmount: moneyText(totalDiffAmount),
           confirmedBy: BigInt(operator.sub),
           confirmedAt: new Date(),
         },

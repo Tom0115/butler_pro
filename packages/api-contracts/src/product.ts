@@ -21,35 +21,6 @@ export const PRODUCT_STATUS_NAMES: Record<ProductStatus, string> = {
   disabled: '停用',
 };
 
-/** 库存流水业务类型（5.3 inventory_records.biz_type；随里程碑扩充） */
-export const INVENTORY_BIZ_TYPES = {
-  INIT: 'init', // 期初
-  PURCHASE_IN: 'purchase_in', // 采购入库
-  PURCHASE_RETURN: 'purchase_return', // 采购退货
-  SALE_OUT: 'sale_out', // 销售出库
-  SALE_RETURN: 'sale_return', // 销售退回
-  EXCHANGE: 'exchange', // 换货
-  STOCKTAKE: 'stocktake', // 盘点
-  ADJUST: 'adjust', // 报损报溢
-  REVERSE: 'reverse', // 冲正
-} as const;
-
-export type InventoryBizType =
-  (typeof INVENTORY_BIZ_TYPES)[keyof typeof INVENTORY_BIZ_TYPES];
-
-/** 库存流水类型中文名 */
-export const INVENTORY_BIZ_TYPE_NAMES: Record<InventoryBizType, string> = {
-  init: '期初',
-  purchase_in: '采购入库',
-  purchase_return: '采购退货',
-  sale_out: '销售出库',
-  sale_return: '销售退回',
-  exchange: '换货',
-  stocktake: '盘点',
-  adjust: '调整',
-  reverse: '冲正',
-};
-
 // ---------------- DTO ----------------
 
 export const ProductDtoSchema = z.object({

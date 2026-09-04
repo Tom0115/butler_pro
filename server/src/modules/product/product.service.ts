@@ -6,8 +6,6 @@ import {
   LOG_MODULES,
 } from '@butler/api-contracts';
 import type {
-  BrandEnsureDto,
-  BrandEnsureResult,
   ProductCreateDto,
   ProductDuplicateCheckDto,
   ProductDuplicateCheckResult,
@@ -24,7 +22,7 @@ import { dec, moneyText, qtyText, costText, type DecInput } from '../../common/u
 import { buildSearchText, splitKeywords } from './search-text.js';
 import { normalizeForDup } from './product-duplicate.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 商品管理（REQUIREMENTS 3.1 / 5.4）：
@@ -47,7 +45,7 @@ export class ProductService {
   // ---------------- 查询 ----------------
 
   async list(query: ProductListQuery, operator: JwtUserPayload) {
-    const canSeeCost = (operator.permissions ?? []).includes('product.cost');
+    const canSeeCost = hasPermission(operator, 'product.cost');
 
     // 分类筛选：选中大类时连带其小类（两级封顶，子级一层即够）
     let categoryIds: bigint[] | undefined;
@@ -151,7 +149,7 @@ export class ProductService {
   }
 
   async detail(id: number, operator: JwtUserPayload): Promise<ProductDto> {
-    const canSeeCost = (operator.permissions ?? []).includes('product.cost');
+    const canSeeCost = hasPermission(operator, 'product.cost');
     const row = await this.prisma.product.findUnique({
       where: { id: BigInt(id) },
       include: {
@@ -403,66 +401,6 @@ export class ProductService {
       ip,
     });
     return { success: true as const };
-  }
-
-  // ---------------- 品牌 / 单位选项（录商品表单） ----------------
-
-  async brandOptions(keyword?: string) {
-    const rows = await this.prisma.brand.findMany({
-      where: keyword ? { name: { contains: keyword } } : undefined,
-      orderBy: { id: 'asc' },
-      take: 50,
-      select: { id: true, name: true },
-    });
-    // BigInt → Number（BigInt 无法 JSON 序列化，契约 id 为 number）
-    return { list: rows.map((r) => ({ id: Number(r.id), name: r.name })) };
-  }
-
-  /** 品牌联想随手建：已存在直接返回，不存在则新建并记日志（3.1） */
-  async brandEnsure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
-    const existing = await this.prisma.brand.findUnique({ where: { name: dto.name } });
-    if (existing) {
-      return { id: Number(existing.id), name: existing.name, created: false };
-    }
-    try {
-      const row = await this.prisma.brand.create({
-        data: { name: dto.name, creatorId: BigInt(operator.sub) },
-        select: { id: true, name: true },
-      });
-      await this.opLog.log({
-        userId: BigInt(operator.sub),
-        username: operator.username,
-        module: LOG_MODULES.PRODUCT,
-        action: LOG_ACTIONS.BRAND_ENSURE,
-        targetId: row.id,
-        targetDesc: `品牌 ${row.name}（随手建）`,
-        ip,
-      });
-      return { id: Number(row.id), name: row.name, created: true };
-    } catch (e) {
-      // 并发窗口内另一请求先建：P2002 → 回读已有行（唯一性仍由 DB 唯一索引兜底）
-      if (
-        e &&
-        typeof e === 'object' &&
-        'code' in e &&
-        (e as { code: string }).code === 'P2002'
-      ) {
-        const row = await this.prisma.brand.findUniqueOrThrow({
-          where: { name: dto.name },
-          select: { id: true, name: true },
-        });
-        return { id: Number(row.id), name: row.name, created: false };
-      }
-      throw e;
-    }
-  }
-
-  async unitOptions() {
-    const rows = await this.prisma.unit.findMany({
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-      select: { id: true, name: true },
-    });
-    return { list: rows.map((r) => ({ id: Number(r.id), name: r.name })) };
   }
 
   // ---------------- 私有 ----------------

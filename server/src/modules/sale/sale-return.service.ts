@@ -16,10 +16,10 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, sub, round2, lineAmount, neg, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
+import { add, sub, lineAmount, neg, moneyText, qtyText, costText } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 销售退换货（REQUIREMENTS 3.3 / 5.2 / D6/D7）：
@@ -28,8 +28,6 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * - 原销售单不改状态（D7）；"已退 X 件"由本表聚合
  * - 无单退换货仅管理员（3.3）；作废（管理员）：退回扣回 / 换出回加（reverse）
  */
-
-const Q = (n: DecInput) => round2(n).toFixed(2);
 
 const returnInclude = {
   salesOrder: { select: { orderNo: true } },
@@ -81,7 +79,7 @@ export class SaleReturnService {
 
   async create(dto: SaleReturnCreateDto, operator: JwtUserPayload, ip: string) {
     // 无单退换货仅管理员（3.3）
-    if (dto.salesOrderId == null && !(operator.permissions ?? []).includes('sale.void')) {
+    if (dto.salesOrderId == null && !hasPermission(operator, 'sale.void')) {
       throw new BizException(ERR.AUTH.FORBIDDEN, '无原单退换货仅管理员可操作');
     }
     if (dto.salesOrderId != null) {
@@ -118,9 +116,9 @@ export class SaleReturnService {
               salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
               customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
               status: 'completed',
-              returnAmount: returnAmount.toFixed(2),
-              exchangeAmount: exchangeAmount.toFixed(2),
-              diffAmount: diffAmount.toFixed(2),
+              returnAmount: moneyText(returnAmount),
+              exchangeAmount: moneyText(exchangeAmount),
+              diffAmount: moneyText(diffAmount),
               refundMethod: dto.refundMethod,
               remark: dto.remark,
               operatorId: BigInt(operator.sub),
@@ -128,9 +126,9 @@ export class SaleReturnService {
                 create: dto.items.map((i) => ({
                   direction: i.direction,
                   productId: i.productId,
-                  qty: Q(i.qty),
-                  unitPrice: Q(i.unitPrice),
-                  amount: lineAmount(i.unitPrice, i.qty).toFixed(2),
+                  qty: qtyText(i.qty),
+                  unitPrice: moneyText(i.unitPrice),
+                  amount: moneyText(lineAmount(i.unitPrice, i.qty)),
                 })),
               },
             },
@@ -181,9 +179,9 @@ export class SaleReturnService {
           targetDesc: `退换货单 ${returnNo}`,
           detail: {
             type,
-            returnAmount: returnAmount.toFixed(2),
-            exchangeAmount: exchangeAmount.toFixed(2),
-            diffAmount: diffAmount.toFixed(2),
+            returnAmount: moneyText(returnAmount),
+            exchangeAmount: moneyText(exchangeAmount),
+            diffAmount: moneyText(diffAmount),
             refundMethod: dto.refundMethod,
             salesOrderId: dto.salesOrderId,
           },

@@ -16,9 +16,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, round2, neg, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
+import { add, neg, moneyText, qtyText } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { calcLineAmount } from './purchase-calc.js';
+import { assertSupplierExists } from './purchase-lock.js';
+import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -29,8 +31,6 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * - 成本按当前均价扣、不重算均价（A7）；应付冲减由流水推导（M5）
  * - 作废（管理员 sale.void）：库存反向回滚（reverse 流水），状态 cancelled
  */
-
-const Q = (n: DecInput) => round2(n).toFixed(2);
 
 const returnInclude = {
   supplier: { select: { name: true } },
@@ -81,7 +81,7 @@ export class PurchaseReturnService {
   }
 
   async create(dto: PurchaseReturnCreateDto, operator: JwtUserPayload, ip: string) {
-    await this.assertSupplier(dto.supplierId);
+    await assertSupplierExists(this.prisma, dto.supplierId);
     if (dto.purchaseOrderId != null) {
       const po = await this.prisma.purchaseOrder.findUnique({
         where: { id: BigInt(dto.purchaseOrderId) },
@@ -89,11 +89,9 @@ export class PurchaseReturnService {
       });
       if (!po) throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的采购单不存在');
     }
-    if (new Set(dto.items.map((i) => i.productId)).size !== dto.items.length) {
-      throw new BizException(ERR.VALIDATION.FAILED, '明细中存在重复商品，请合并同商品行');
-    }
+    assertNoDuplicateProductIds(dto.items.map((i) => i.productId));
     const amounts = dto.items.map((i) => calcLineAmount(i.qty, i.unitPrice));
-    const totalAmount = add(...amounts).toFixed(2);
+    const totalAmount = moneyText(add(...amounts));
     const lines = dto.items
       .map((i, idx) => ({ productId: i.productId, qty: i.qty, amount: amounts[idx] }))
       .sort((a, b) => a.productId - b.productId); // 商品 id 序扣库存，防死锁
@@ -115,8 +113,8 @@ export class PurchaseReturnService {
               items: {
                 create: dto.items.map((i, idx) => ({
                   productId: i.productId,
-                  qty: Q(i.qty),
-                  unitPrice: Q(i.unitPrice),
+                  qty: qtyText(i.qty),
+                  unitPrice: moneyText(i.unitPrice),
                   amount: amounts[idx],
                 })),
               },
@@ -194,11 +192,6 @@ export class PurchaseReturnService {
       ip,
     });
     return { success: true as const };
-  }
-
-  private async assertSupplier(supplierId: number) {
-    const s = await this.prisma.supplier.findUnique({ where: { id: BigInt(supplierId) }, select: { id: true } });
-    if (!s) throw new BizException(ERR.PARTNER.SUPPLIER_NOT_FOUND, '所选供应商不存在');
   }
 
   private toDto(row: ReturnRow) {

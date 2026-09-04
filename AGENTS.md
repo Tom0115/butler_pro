@@ -157,19 +157,25 @@ butler-pro/
 - **表单**：AntD Form 自带校验，规则与后端 zod schema 保持一致（人肉对照，后端为准）；金额输入用数字输入框并统一两位小数展示
 - **组件复用**：列表页（搜索区 + 表格 + 分页）抽成通用组件；所有打印/导出视图独立组件，不复用页面布局
 
-### 9.45 模块内代码组织（2026-09-03 定稿）
+### 9.45 模块内代码组织（2026-09-03 定稿；2026-09-05 补充实例）
 
 - **controller 永远薄**：只做路由/权限/管道解析与调用 service，零业务逻辑（现状已达标）
 - **一个用例 service = 一个用例聚合**，软上限约 300 行；超限按子域拆独立 service
-  （实例：purchase-inbound=入库管道、product-import=Excel 导入、sale-return=退换货）
+  （实例：purchase-inbound=入库管道、product-import=Excel 导入、sale-return=退换货、
+  fund-balance=余额推导/往来下钻；品牌/单位选项归 CatalogService，商品 service 不代管）
 - **纯函数下沉**：不碰 DB 的计算/规范化/规则一律独立 `<domain>-<name>.ts`
-  （实例：money、fund-fifo、sale-payment.rules、product-duplicate、purchase-calc、search-text），必须可独立单测
+  （实例：money、fund-fifo、sale-payment.rules、product-duplicate、purchase-calc、search-text、
+  common/utils/order-items=单据明细防重），必须可独立单测
 - **领域写操作收口对称**：库存唯一入口 changeStock（B1）；资金流水唯一入口
   FundLedgerService（recordSettlement/deleteSettlements + FIFO 重算一体）——销售/采购等
   业务模块禁止散写 payment_records（与 B1 同构，2026-09-03 补齐）
 - **依赖方向（模块内）**：controller → 用例 service → 领域服务/纯函数 → prisma；
   用例 service 之间禁止互引，共享逻辑下沉为纯函数或领域服务
+  （DB 触碰型共享件同模块下沉独立文件，实例：purchase-lock=采购单行锁/供应商前置校验）
 - **跨模块引用常量**：放对方模块独立常量文件或契约包，禁止从对方 service 文件 import
+- **权限判断收口（2026-09-05）**：服务层字段过滤/业务校验用 `hasPermission(operator, code)`
+  （auth.decorators），端点声明 `@RequirePermissions(...codes)` 参数已类型化为
+  `PermissionCode`——拼错权限码编译期报错，禁止散写 `(permissions ?? []).includes('…')`
 
 ### 9.5 后端约定
 

@@ -16,6 +16,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { FundService } from './fund.service.js';
+import { FundBalanceService } from './fund-balance.service.js';
 
 /**
  * 资金端点（3.5）：查看/新增/编辑 = fund.pay；删除仅管理员 = sale.void（E4）。
@@ -23,7 +24,10 @@ import { FundService } from './fund.service.js';
  */
 @Controller('fund')
 export class FundController {
-  constructor(private readonly fund: FundService) {}
+  constructor(
+    private readonly fund: FundService,
+    private readonly balance: FundBalanceService,
+  ) {}
 
   @Post('payment/list')
   @RequirePermissions('fund.pay')
@@ -64,24 +68,24 @@ export class FundController {
   @Post('receivable/list')
   @RequirePermissions('fund.view')
   receivableList(@Body(new ZodValidationPipe(PaymentListQuerySchema.pick({ keyword: true }))) body: { keyword?: string }) {
-    return this.fund.receivableList(body?.keyword);
+    return this.balance.receivableList(body?.keyword);
   }
 
   @Post('payable/list')
   @RequirePermissions('fund.view')
   payableList(@Body(new ZodValidationPipe(PaymentListQuerySchema.pick({ keyword: true }))) body: { keyword?: string }) {
-    return this.fund.payableList(body?.keyword);
+    return this.balance.payableList(body?.keyword);
   }
 
   @Post('receivable/flow')
   @RequirePermissions('fund.view')
   receivableFlow(@Body(new ZodValidationPipe(ReceivableFlowSchema)) body: { customerId: number }) {
-    return this.fund.receivableFlow(body.customerId);
+    return this.balance.receivableFlow(body.customerId);
   }
 
   @Post('payable/flow')
   @RequirePermissions('fund.view')
   payableFlow(@Body(new ZodValidationPipe(PayableFlowSchema)) body: { supplierId: number }) {
-    return this.fund.payableFlow(body.supplierId);
+    return this.balance.payableFlow(body.supplierId);
   }
 }

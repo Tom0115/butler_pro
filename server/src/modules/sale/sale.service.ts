@@ -17,31 +17,28 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, lineAmount, round2, dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
-import { formatDate, formatDateTime } from '../../common/utils/date.js';
+import { add, lineAmount, dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
+import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
+import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import { FundService } from '../fund/fund.service.js';
 import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
 import { settlePayment } from './sale-payment.rules.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 销售模块（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）：
  * - 即时开单（completed）：单事务 = 锁单出号 → 最低售价校验（D4）→ 逐商品（id 序）
  *   锁商品行读均价快照 → changeStock 扣库存（sale_out，不足拦截 D2）→ 成本快照（A4）
  * - 预开单（pending）：不动库存不记账，执行出库时走同一出库管道（D1）
- * - 赊账/部分收款必须选客户（D3）；应收差额 = total - paid，推导归 M5
+ * - 赊账/部分收款必须选客户（D3，结算规则见 sale-payment.rules）；应收差额由流水推导
  * - 编辑：pending 自由改；completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出，
  *   新 cost 快照按重出时点，成本向前演进——与采购冲正同口径）
  * - 作废（管理员 sale.void）：completed 整单回滚库存（reverse）；pending 直接取消
+ * - 现结收款经资金记账唯一入口 FundLedgerService 写流水并 FIFO 重算（3.5/E5）
  */
 
 type Tx = Prisma.TransactionClient;
-
-const Q = (n: DecInput) => round2(n).toFixed(2);
-const D = (s: string) => new Date(s);
-
 
 @Injectable()
 export class SaleService {
@@ -49,7 +46,6 @@ export class SaleService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
-    private readonly fund: FundService,
     private readonly ledger: FundLedgerService,
     private readonly outboundSvc: SaleOutboundService,
   ) {}
@@ -79,28 +75,7 @@ export class SaleService {
       this.prisma.salesOrder.count({ where }),
     ]);
     return {
-      list: rows.map((r) => ({
-        id: Number(r.id),
-        orderNo: r.orderNo,
-        customerId: r.customerId != null ? Number(r.customerId) : null,
-        customerName: r.customer?.name ?? null,
-        status: r.status,
-        totalAmount: moneyText(r.totalAmount),
-        paidAmount: moneyText(r.paidAmount),
-        paymentMethod: r.paymentMethod,
-        paymentStatus: r.paymentStatus,
-        saleDate: formatDate(r.saleDate),
-        completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
-        cancelReason: r.cancelReason,
-        remark: r.remark,
-        creatorName: r.creator.name,
-        createdAt: formatDateTime(r.createdAt),
-        updatedAt: formatDateTime(r.updatedAt),
-        canEdit: r.status !== 'cancelled',
-        canExecute: r.status === 'pending',
-        canCancel: r.status !== 'cancelled',
-        items: undefined,
-      })),
+      list: rows.map((r) => ({ ...this.headDto(r), items: undefined })),
       total,
     };
   }
@@ -154,18 +129,18 @@ export class SaleService {
               customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
               status: dto.targetStatus,
               totalAmount,
-              paidAmount: Q(paidAmount),
+              paidAmount: moneyText(paidAmount),
               paymentMethod: dto.paymentMethod,
               paymentStatus,
-              saleDate: D(dto.saleDate),
+              saleDate: parseDate(dto.saleDate),
               completedAt: dto.targetStatus === 'completed' ? new Date() : null,
               remark: dto.remark,
               creatorId: BigInt(operator.sub),
               items: {
                 create: lines.map((l) => ({
                   productId: l.productId,
-                  qty: Q(l.qty),
-                  unitPrice: Q(l.unitPrice),
+                  qty: qtyText(l.qty),
+                  unitPrice: moneyText(l.unitPrice),
                   discountRate: l.discountRate.toFixed(2),
                   amount: l.amount,
                   remark: l.remark,
@@ -312,16 +287,16 @@ export class SaleService {
         data: {
           customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
           totalAmount,
-          paidAmount: Q(paidAmount),
+          paidAmount: moneyText(paidAmount),
           paymentStatus,
           paymentMethod: dto.paymentMethod,
-          saleDate: D(dto.saleDate),
+          saleDate: parseDate(dto.saleDate),
           remark: dto.remark,
           items: {
             create: lines.map((l) => ({
               productId: l.productId,
-              qty: Q(l.qty),
-              unitPrice: Q(l.unitPrice),
+              qty: qtyText(l.qty),
+              unitPrice: moneyText(l.unitPrice),
               discountRate: l.discountRate.toFixed(2),
               amount: l.amount,
               remark: l.remark,
@@ -415,10 +390,8 @@ export class SaleService {
 
   // ---------------- 私有 ----------------
 
-
-
   private canSeeCost(operator: JwtUserPayload): boolean {
-    return (operator.permissions ?? []).includes('product.cost');
+    return hasPermission(operator, 'product.cost');
   }
 
   /** 事务内行锁销售单 */
@@ -449,9 +422,7 @@ export class SaleService {
   private async buildLines(
     items: Array<{ productId: number; qty: string; unitPrice: string; discountRate: number; remark: string | null }>,
   ): Promise<SaleOutboundLine[]> {
-    if (new Set(items.map((i) => i.productId)).size !== items.length) {
-      throw new BizException(ERR.VALIDATION.FAILED, '明细中存在重复商品，请合并同商品行');
-    }
+    assertNoDuplicateProductIds(items.map((i) => i.productId));
     const products = await this.prisma.product.findMany({
       where: { id: { in: items.map((i) => BigInt(i.productId)) } },
       select: { id: true, name: true, minSalePrice: true },
@@ -478,14 +449,50 @@ export class SaleService {
   }
 
   private computeTotal(lines: SaleOutboundLine[]): string {
-    return add(...lines.map((l) => l.amount)).toFixed(2);
+    return moneyText(add(...lines.map((l) => l.amount)));
   }
 
-  /**
-   * 收款结算（D3）：赊账（credit）= paid 强制 0 且必须选客户；
-   * 实收 0 且非赊账 → 视为现结收清；实收不足合计 → 部分收款（需选客户，差额挂应收）；
-   * 实收超合计按收清处理（让利走改价，不收超出金额）。
-   */
+  /** 单头 DTO（列表与详情共用，操作位服务端算好供前端显隐） */
+  private headDto(r: {
+    id: bigint;
+    orderNo: string;
+    customerId: bigint | null;
+    customer: { name: string } | null;
+    status: string;
+    totalAmount: DecInput;
+    paidAmount: DecInput;
+    paymentMethod: string;
+    paymentStatus: string;
+    saleDate: Date;
+    completedAt: Date | null;
+    cancelReason: string | null;
+    remark: string | null;
+    creator: { name: string };
+    createdAt: Date;
+    updatedAt: Date;
+  }) {
+    return {
+      id: Number(r.id),
+      orderNo: r.orderNo,
+      customerId: r.customerId != null ? Number(r.customerId) : null,
+      customerName: r.customer?.name ?? null,
+      status: r.status,
+      totalAmount: moneyText(r.totalAmount),
+      paidAmount: moneyText(r.paidAmount),
+      paymentMethod: r.paymentMethod,
+      paymentStatus: r.paymentStatus,
+      saleDate: formatDate(r.saleDate),
+      completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
+      cancelReason: r.cancelReason,
+      remark: r.remark,
+      creatorName: r.creator.name,
+      createdAt: formatDateTime(r.createdAt),
+      updatedAt: formatDateTime(r.updatedAt),
+      canEdit: r.status !== 'cancelled',
+      canExecute: r.status === 'pending',
+      canCancel: r.status !== 'cancelled',
+    };
+  }
 
   private toDto(
     row: Prisma.SalesOrderGetPayload<{
@@ -498,25 +505,7 @@ export class SaleService {
     canSeeCost: boolean,
   ) {
     return {
-      id: Number(row.id),
-      orderNo: row.orderNo,
-      customerId: row.customerId != null ? Number(row.customerId) : null,
-      customerName: row.customer?.name ?? null,
-      status: row.status,
-      totalAmount: moneyText(row.totalAmount),
-      paidAmount: moneyText(row.paidAmount),
-      paymentMethod: row.paymentMethod,
-      paymentStatus: row.paymentStatus,
-      saleDate: formatDate(row.saleDate),
-      completedAt: row.completedAt ? formatDateTime(row.completedAt) : null,
-      cancelReason: row.cancelReason,
-      remark: row.remark,
-      creatorName: row.creator.name,
-      createdAt: formatDateTime(row.createdAt),
-      updatedAt: formatDateTime(row.updatedAt),
-      canEdit: row.status !== 'cancelled',
-      canExecute: row.status === 'pending',
-      canCancel: row.status !== 'cancelled',
+      ...this.headDto(row),
       items: row.items.map((i) => ({
         id: Number(i.id),
         productId: Number(i.productId),

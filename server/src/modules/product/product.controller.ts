@@ -22,15 +22,20 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './product.service.js';
+import { CatalogService } from './catalog.service.js';
 
 /**
  * 商品管理端点（契约见 api-contracts/product.ts）：
- * 查看/搜索 = product.view；建档/编辑/删除/品牌随手建 = product.manage；
+ * 查看/搜索 = product.view；建档/编辑/删除 = product.manage；
  * 删除保护与防重拦截在 service 层落地。
+ * 品牌/单位选项与随手建走 CatalogService（品牌/单位归基础资料服务，路径不变）。
  */
 @Controller('product')
 export class ProductController {
-  constructor(private readonly product: ProductService) {}
+  constructor(
+    private readonly product: ProductService,
+    private readonly catalog: CatalogService,
+  ) {}
 
   @Post('list')
   @RequirePermissions('product.view')
@@ -98,7 +103,7 @@ export class ProductController {
   @Post('brand/options')
   @RequirePermissions('product.view')
   brandOptions(@Body() body: { keyword?: string } | undefined) {
-    return this.product.brandOptions(body?.keyword);
+    return this.catalog.brandOptions(body?.keyword);
   }
 
   @Post('brand/ensure')
@@ -108,12 +113,12 @@ export class ProductController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandEnsureResult> {
-    return this.product.brandEnsure(dto, operator, req.ip ?? '');
+    return this.catalog.brandEnsure(dto, operator, req.ip ?? '');
   }
 
   @Post('unit/options')
   @RequirePermissions('product.view')
   unitOptions() {
-    return this.product.unitOptions();
+    return this.catalog.unitOptions();
   }
 }

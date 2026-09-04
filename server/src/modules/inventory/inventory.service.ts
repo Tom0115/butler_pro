@@ -6,7 +6,7 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { add, dec, qtyText, round2, type DecInput } from '../../common/utils/money.js';
+import { add, dec, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
 
 /**
  * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：
@@ -31,9 +31,6 @@ export interface StockChangeInput {
   /** v1 固定禁止超卖（规则 D2）；盘点调增等合法场景由调用方确认后放行 */
   allowNegative?: boolean;
 }
-
-/** DECIMAL(12,2) 入参统一经 money.ts 归一两位小数字符串，杜绝浮点尾差 */
-const QTY = (n: DecInput) => round2(n).toFixed(2);
 
 @Injectable()
 export class InventoryService {
@@ -73,20 +70,20 @@ export class InventoryService {
 
     await tx.inventory.update({
       where: { id: inventoryId },
-      data: { qty: after.toFixed(2) },
+      data: { qty: moneyText(after) },
     });
     await tx.inventoryRecord.create({
       data: {
         productId,
-        changeQty: QTY(input.changeQty),
-        afterQty: QTY(after),
+        changeQty: qtyText(input.changeQty),
+        afterQty: qtyText(after),
         bizType: input.bizType,
         bizId: input.bizId != null ? BigInt(input.bizId) : null,
         operatorId: input.operatorId != null ? BigInt(input.operatorId) : null,
         remark: input.remark ?? null,
       },
     });
-    return { afterQty: after.toFixed(2) };
+    return { afterQty: qtyText(after) };
   }
 
   /** 期初入库：商品建档时随建档事务一次性写入（avg_cost 初值由商品服务处理） */

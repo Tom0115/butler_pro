@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { costDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money-schema.js';
 
 // ---------------------------------------------------------------------------
@@ -48,7 +48,6 @@ export const SALES_PAYMENT_STATUS_NAMES: Record<string, string> = {
 };
 
 const amount = moneySchema;
-const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD');
 
 // ---------------- DTO ----------------
 

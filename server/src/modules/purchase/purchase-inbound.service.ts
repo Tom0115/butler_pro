@@ -17,15 +17,17 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, dec, round2, type DecInput } from '../../common/utils/money.js';
 import { allocateFreight, calcLineAmount, weightedAvgCost } from './purchase-calc.js';
+import { assertSupplierExists, lockPurchaseOrder } from './purchase-lock.js';
+import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 采购入库用例（REQUIREMENTS C3~C6）：
  * 货到确认（按单/分批）与免单直入共用同一条入库管道：
- * 锁单 → 生成入库批次 → 逐商品（id 序防死锁）锁行 → 加库存+流水（B1）→
- * 均价重算（A3+A6，purchase-calc）→ 最近进价/最近入库/默认供应商联动（C6）。
- * 从 purchase.service 拆出的独立用例服务。
+ * 锁单 → 生成入库批次 → 逐商品（id 序防死锁）应用 applyInboundLine 管道：
+ * 锁商品行 → 加库存+流水（B1）→ 均价重算（A3+A6，purchase-calc）→
+ * 最近进价/最近入库/默认供应商联动（C6）。
  * 金额/数量（9.10 string 模式）：契约入参即 canonical 文本，全程 DecInput 运算，
  * 落库/响应均为 canonical 文本，禁止 Number() 往返。
  */
@@ -34,6 +36,15 @@ type Tx = Prisma.TransactionClient;
 
 const Q = (n: DecInput) => round2(n).toFixed(2);
 
+/** 入库管道单行输入（金额已折算，qty/unitPrice/amount 为 canonical 文本） */
+interface InboundLine {
+  productId: number;
+  qty: string;
+  unitPrice: string;
+  amount: string;
+  freightShare: Decimal;
+}
+
 @Injectable()
 export class PurchaseInboundService {
   constructor(
@@ -41,7 +52,6 @@ export class PurchaseInboundService {
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
   ) {}
-
 
   async confirmReceipt(dto: ConfirmReceiptDto, operator: JwtUserPayload, ip: string) {
     // 行金额与运费分摊在事务外预计算（纯函数，不依赖锁内数据）
@@ -56,7 +66,7 @@ export class PurchaseInboundService {
 
     let receiptNo = '';
     await this.prisma.$transaction(async (tx) => {
-      const locked = await this.lockPurchaseOrder(tx, dto.purchaseOrderId);
+      const locked = await lockPurchaseOrder(tx, dto.purchaseOrderId);
       if (locked.status !== 'in_transit' && locked.status !== 'partial') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '该采购单当前状态不可入库确认');
       }
@@ -66,19 +76,12 @@ export class PurchaseInboundService {
       const itemById = new Map(poItems.map((i) => [Number(i.id), i]));
 
       // 校验提交行归属并累计实收（允许超收赠品，C3）
-      type ConfirmLine = {
-        poItem: (typeof poItems)[number];
-        productId: number;
-        qty: string;
-        unitPrice: string;
-        amount: string;
-        freightShare: Decimal;
-      };
-      const lines: ConfirmLine[] = dto.items.map((i, idx) => {
+      const lines: Array<InboundLine & { poItemId: bigint; orderedReceivedQty: Decimal }> = dto.items.map((i, idx) => {
         const poItem = itemById.get(i.itemId);
         if (!poItem) throw new BizException(ERR.VALIDATION.FAILED, `入库明细行 ${i.itemId} 不属于该采购单`);
         return {
-          poItem,
+          poItemId: poItem.id,
+          orderedReceivedQty: poItem.receivedQty,
           productId: Number(poItem.productId),
           qty: i.receivedQty,
           unitPrice: i.unitPrice,
@@ -114,44 +117,19 @@ export class PurchaseInboundService {
       // 逐商品：锁商品行（均价并发）→ 加库存+流水（B1）→ 均价重算（A3/A6）→ 最近进价联动（C6）
       const today = new Date();
       for (const l of lines) {
-        const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
-          SELECT p.avg_cost::text AS avg_cost
-          FROM products p WHERE p.id = ${BigInt(l.productId)} FOR UPDATE
-        `;
-        if (pRows.length === 0) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${l.productId} 不存在`);
-        const bookQty = await this.currentQty(tx, l.productId);
-
-        await this.inventory.changeStock(tx, {
-          productId: l.productId,
-          changeQty: l.qty,
-          bizType: INVENTORY_BIZ_TYPES.PURCHASE_IN,
+        await this.applyInboundLine(tx, l, {
+          supplierId: locked.supplierId,
           bizId: Number(receipt.id),
           operatorId: Number(operator.sub),
-        });
-
-        const newAvg = weightedAvgCost({
-          bookQty,
-          bookAvgCost: pRows[0].avg_cost,
-          inboundQty: l.qty,
-          inboundAmount: l.amount,
-          freightShare: l.freightShare,
-        });
-        await tx.product.update({
-          where: { id: BigInt(l.productId) },
-          data: {
-            avgCost: newAvg,
-            lastCostPrice: Q(l.unitPrice),
-            lastPurchaseDate: today,
-            defaultSupplierId: locked.supplierId,
-          },
+          today,
         });
       }
 
       // 累计实收 + 单据状态推进（C2/C3：全部行收齐即完成，允许超收）
       for (const l of lines) {
         await tx.purchaseOrderItem.update({
-          where: { id: l.poItem.id },
-          data: { receivedQty: add(l.poItem.receivedQty, l.qty).toFixed(2) },
+          where: { id: l.poItemId },
+          data: { receivedQty: add(l.orderedReceivedQty, l.qty).toFixed(2) },
         });
       }
       const refreshed = await tx.purchaseOrderItem.findMany({
@@ -180,8 +158,8 @@ export class PurchaseInboundService {
 
   /** 免单直入（C5，管理员）：无采购单直接入库，成本/应付/最近进价口径与按单入库一致 */
   async directInbound(dto: DirectInboundDto, operator: JwtUserPayload, ip: string) {
-    await this.assertSupplier(dto.supplierId);
-    this.assertNoDuplicateProduct(dto.items.map((i) => i.productId));
+    await assertSupplierExists(this.prisma, dto.supplierId);
+    assertNoDuplicateProductIds(dto.items.map((i) => i.productId));
     const amounts = dto.items.map((i) => calcLineAmount(i.qty, i.unitPrice));
     const subtotal = add(...amounts);
     const freight = dto.freight ?? '0';
@@ -213,38 +191,16 @@ export class PurchaseInboundService {
         select: { id: true },
       });
 
-      const lines = dto.items
+      const lines: InboundLine[] = dto.items
         .map((i, idx) => ({ productId: i.productId, qty: i.qty, unitPrice: i.unitPrice, amount: amounts[idx], freightShare: freightShares[idx] }))
         .sort((a, b) => a.productId - b.productId);
       const today = new Date();
       for (const l of lines) {
-        const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
-          SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${BigInt(l.productId)} FOR UPDATE
-        `;
-        if (pRows.length === 0) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${l.productId} 不存在`);
-        const bookQty = await this.currentQty(tx, l.productId);
-        await this.inventory.changeStock(tx, {
-          productId: l.productId,
-          changeQty: l.qty,
-          bizType: INVENTORY_BIZ_TYPES.PURCHASE_IN,
+        await this.applyInboundLine(tx, l, {
+          supplierId: dto.supplierId,
           bizId: Number(receipt.id),
           operatorId: Number(operator.sub),
-        });
-        const newAvg = weightedAvgCost({
-          bookQty,
-          bookAvgCost: pRows[0].avg_cost,
-          inboundQty: l.qty,
-          inboundAmount: l.amount,
-          freightShare: l.freightShare,
-        });
-        await tx.product.update({
-          where: { id: BigInt(l.productId) },
-          data: {
-            avgCost: newAvg,
-            lastCostPrice: Q(l.unitPrice),
-            lastPurchaseDate: today,
-            defaultSupplierId: dto.supplierId,
-          },
+          today,
         });
       }
     });
@@ -263,28 +219,46 @@ export class PurchaseInboundService {
 
   // ---------------- 私有 ----------------
 
-
-  // ---------------- 私有 ----------------
-
-  private async assertSupplier(supplierId: number) {
-    const s = await this.prisma.supplier.findUnique({ where: { id: BigInt(supplierId) }, select: { id: true } });
-    if (!s) throw new BizException(ERR.PARTNER.SUPPLIER_NOT_FOUND, '所选供应商不存在');
-  }
-
-  private assertNoDuplicateProduct(productIds: number[]) {
-    if (new Set(productIds).size !== productIds.length) {
-      throw new BizException(ERR.VALIDATION.FAILED, '明细中存在重复商品，请合并同商品行');
-    }
-  }
-
-  /** 事务内行锁采购单（FOR UPDATE） */
-  private async lockPurchaseOrder(tx: Tx, id: number): Promise<{ status: string; supplierId: bigint; orderNo: string }> {
-    const rows = await tx.$queryRaw<Array<{ status: string; supplier_id: bigint; order_no: string }>>`
-      SELECT status::text AS status, supplier_id, order_no
-      FROM purchase_orders WHERE id = ${BigInt(id)} FOR UPDATE
+  /**
+   * 单行入库管道（按单确认与免单直入共用）：
+   * 锁商品行读均价 → 加库存+流水（B1）→ 均价重算（A3/A6）→ 最近进价/最近入库/默认供应商联动（C6）。
+   */
+  private async applyInboundLine(
+    tx: Tx,
+    line: InboundLine,
+    ctx: { supplierId: bigint | number; bizId: number; operatorId: number; today: Date },
+  ): Promise<void> {
+    const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
+      SELECT p.avg_cost::text AS avg_cost
+      FROM products p WHERE p.id = ${BigInt(line.productId)} FOR UPDATE
     `;
-    if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '采购单不存在或已被删除');
-    return { status: rows[0].status, supplierId: rows[0].supplier_id, orderNo: rows[0].order_no };
+    if (pRows.length === 0) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${line.productId} 不存在`);
+    const bookQty = await this.currentQty(tx, line.productId);
+
+    await this.inventory.changeStock(tx, {
+      productId: line.productId,
+      changeQty: line.qty,
+      bizType: INVENTORY_BIZ_TYPES.PURCHASE_IN,
+      bizId: ctx.bizId,
+      operatorId: ctx.operatorId,
+    });
+
+    const newAvg = weightedAvgCost({
+      bookQty,
+      bookAvgCost: pRows[0].avg_cost,
+      inboundQty: line.qty,
+      inboundAmount: line.amount,
+      freightShare: line.freightShare,
+    });
+    await tx.product.update({
+      where: { id: BigInt(line.productId) },
+      data: {
+        avgCost: newAvg,
+        lastCostPrice: Q(line.unitPrice),
+        lastPurchaseDate: ctx.today,
+        defaultSupplierId: ctx.supplierId,
+      },
+    });
   }
 
   /** 锁内读当前结存（无库存行视为 0；返回 canonical 文本喂 DecInput 运算） */

@@ -3,7 +3,7 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 import type { RangeQuery } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { round2, add, sub, mul, moneyText, qtyText, dec } from '../../common/utils/money.js';
-import { formatDateTime } from '../../common/utils/date.js';
+import { formatDateTime, formatDate, addDays } from '../../common/utils/date.js';
 
 /**
  * 报表模块（REQUIREMENTS 3.6 / 3.7，A1/A2/A4/A5）：
@@ -20,23 +20,9 @@ import { formatDateTime } from '../../common/utils/date.js';
 export class ReportService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Date → 'YYYY-MM-DD'（服务器本地日历日） */
-  private static fmtDate(d: Date): string {
-    const p2 = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-  }
-
-  private static addDays(d: Date, n: number): Date {
-    const x = new Date(d);
-    x.setDate(x.getDate() + n);
-    return x;
-  }
-
   /** 时间段起止（字符串日期；end 含当天：列值 < endDate + 1day） */
   private bounds(range: RangeQuery) {
-    const endExcl = ReportService.fmtDate(
-      ReportService.addDays(new Date(`${range.endDate}T00:00:00`), 1),
-    );
+    const endExcl = formatDate(addDays(new Date(`${range.endDate}T00:00:00`), 1));
     return { start: range.startDate, endExcl };
   }
 
@@ -215,11 +201,11 @@ export class ReportService {
   /** 仪表盘（3.7）：今日/本月窗口一律字符串日期收口（见类注释） */
   async dashboard(canSeeProfit: boolean) {
     const now = new Date();
-    const todayStr = ReportService.fmtDate(now);
-    const tomorrowStr = ReportService.fmtDate(ReportService.addDays(now, 1));
+    const todayStr = formatDate(now);
+    const tomorrowStr = formatDate(addDays(now, 1));
     const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-    const trendStartStr = ReportService.fmtDate(ReportService.addDays(now, -29));
-    const overdueBaseStr = ReportService.fmtDate(ReportService.addDays(now, -7));
+    const trendStartStr = formatDate(addDays(now, -29));
+    const overdueBaseStr = formatDate(addDays(now, -7));
 
     // 成本/毛利（快照口径 A4/A5）
     const costFor = async (gte: string, lt: string): Promise<string | null> => {
@@ -304,10 +290,10 @@ export class ReportService {
       SELECT sale_date AS d, COALESCE(SUM(total_amount),0)::text AS total
       FROM sales_orders WHERE status = 'completed' AND sale_date >= ${trendStartStr}::date
       GROUP BY sale_date ORDER BY sale_date ASC`;
-    const trendMap = new Map(trendRows.map((r) => [ReportService.fmtDate(r.d), r.total]));
+    const trendMap = new Map(trendRows.map((r) => [formatDate(r.d), r.total]));
     const trend30d: Array<{ date: string; amount: string }> = [];
     for (let i = 29; i >= 0; i--) {
-      const key = ReportService.fmtDate(ReportService.addDays(now, -i));
+      const key = formatDate(addDays(now, -i));
       trend30d.push({ date: key, amount: moneyText(trendMap.get(key) ?? 0) });
     }
 

@@ -17,23 +17,22 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, round2, neg, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
-import { formatDate, formatDateTime } from '../../common/utils/date.js';
+import { add, neg, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
+import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { calcLineAmount } from './purchase-calc.js';
+import { assertSupplierExists, lockPurchaseOrder } from './purchase-lock.js';
+import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 采购模块（REQUIREMENTS 3.2 / 5.1 / 规则 C 组）：
  * - 开单在途：不动库存、不生成应付（C1）
- * - 编辑：仅 in_transit 可改（部分入库/已入库的冲正重入编辑后续里程碑）；乐观锁 B3
+ * - 编辑：仅 in_transit 可改（部分/已入库的冲正重入编辑）；乐观锁 B3
  * - 取消：仅 in_transit，取消 ≈ 作废，限管理员（铁律 10，权限码 sale.void）
- * - 货到确认：单事务 = 锁单 → 生成入库批次 → 逐商品（id 序防死锁）锁商品行 →
- *   加库存+流水（B1）→ 均价重算（A3+A6，money.ts/allocateFreight）→ 最近进价联动（C6）
+ * - 货到确认在 purchase-inbound.service（入库管道）；行锁/前置校验在 purchase-lock
  * - 金额全部走 money.ts 口径（round2 行金额、half-up、值域护栏）
  */
-
-type Tx = Prisma.TransactionClient;
 
 /** 详情查询的统一 include（findUnique 与 toDto 类型共用，保证推导一致） */
 const orderInclude = {
@@ -53,10 +52,6 @@ const orderInclude = {
 } satisfies Prisma.PurchaseOrderInclude;
 
 type OrderRow = Prisma.PurchaseOrderGetPayload<{ include: typeof orderInclude }>;
-
-const Q = (n: DecInput) => round2(n).toFixed(2);
-/** date-only 输入转 Date（@db.Date 列；formatDate 输出侧同口径） */
-const D = (s: string) => new Date(s);
 
 @Injectable()
 export class PurchaseService {
@@ -91,27 +86,7 @@ export class PurchaseService {
       this.prisma.purchaseOrder.count({ where }),
     ]);
     return {
-      list: rows.map((r) => ({
-        id: Number(r.id),
-        orderNo: r.orderNo,
-        supplierId: Number(r.supplierId),
-        supplierName: r.supplier.name,
-        status: r.status,
-        totalAmount: moneyText(r.totalAmount),
-        freight: moneyText(r.freight),
-        orderDate: formatDate(r.orderDate),
-        expectedArrivalDate: r.expectedArrivalDate ? formatDate(r.expectedArrivalDate) : null,
-        logisticsNo: r.logisticsNo,
-        cancelReason: r.cancelReason,
-        remark: r.remark,
-        creatorName: r.creator.name,
-        createdAt: formatDateTime(r.createdAt),
-        updatedAt: formatDateTime(r.updatedAt),
-        canEdit: r.status !== PURCHASE_ORDER_STATUS.CANCELLED,
-        canConfirm: r.status === PURCHASE_ORDER_STATUS.IN_TRANSIT || r.status === PURCHASE_ORDER_STATUS.PARTIAL,
-        canCancel: r.status === PURCHASE_ORDER_STATUS.IN_TRANSIT,
-        items: undefined,
-      })),
+      list: rows.map((r) => ({ ...this.headDto(r), items: undefined })),
       total,
     };
   }
@@ -128,16 +103,9 @@ export class PurchaseService {
   // ---------------- 开单 / 编辑 / 取消 ----------------
 
   async create(dto: PurchaseCreateDto, operator: JwtUserPayload, ip: string) {
-    await this.assertSupplier(dto.supplierId);
-    this.assertNoDuplicateProduct(dto.items.map((i) => i.productId));
-    const lines = dto.items.map((i) => ({
-      productId: i.productId,
-      orderedQty: Q(i.orderedQty),
-      unitPrice: Q(i.unitPrice),
-      amount: calcLineAmount(i.orderedQty, i.unitPrice),
-      remark: i.remark,
-    }));
-    const totalAmount = add(...lines.map((l) => l.amount)).toFixed(2);
+    await assertSupplierExists(this.prisma, dto.supplierId);
+    assertNoDuplicateProductIds(dto.items.map((i) => i.productId));
+    const { lines, totalAmount } = this.buildLines(dto.items);
 
     // 单号唯一索引兜底并发重号（B2）：冲突整事务重试 ≤3 次
     let lastErr: unknown = null;
@@ -151,8 +119,8 @@ export class PurchaseService {
               supplierId: dto.supplierId,
               status: 'in_transit',
               totalAmount,
-              orderDate: D(dto.orderDate),
-              expectedArrivalDate: dto.expectedArrivalDate ? D(dto.expectedArrivalDate) : null,
+              orderDate: parseDate(dto.orderDate),
+              expectedArrivalDate: dto.expectedArrivalDate ? parseDate(dto.expectedArrivalDate) : null,
               logisticsNo: dto.logisticsNo,
               remark: dto.remark,
               creatorId: BigInt(operator.sub),
@@ -180,20 +148,13 @@ export class PurchaseService {
   }
 
   async update(dto: PurchaseUpdateDto, operator: JwtUserPayload, ip: string) {
-    await this.assertSupplier(dto.supplierId);
-    this.assertNoDuplicateProduct(dto.items.map((i) => i.productId));
-    const lines = dto.items.map((i) => ({
-      productId: i.productId,
-      orderedQty: Q(i.orderedQty),
-      unitPrice: Q(i.unitPrice),
-      amount: calcLineAmount(i.orderedQty, i.unitPrice),
-      remark: i.remark,
-    }));
-    const totalAmount = add(...lines.map((l) => l.amount)).toFixed(2);
+    await assertSupplierExists(this.prisma, dto.supplierId);
+    assertNoDuplicateProductIds(dto.items.map((i) => i.productId));
+    const { lines, totalAmount } = this.buildLines(dto.items);
 
     let reversedCount = 0;
     await this.prisma.$transaction(async (tx) => {
-      const locked = await this.lockOrder(tx, dto.id);
+      const locked = await lockPurchaseOrder(tx, dto.id);
       if (locked.status === PURCHASE_ORDER_STATUS.CANCELLED) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '已取消的采购单不可编辑');
       }
@@ -246,8 +207,8 @@ export class PurchaseService {
           supplierId: dto.supplierId,
           totalAmount,
           status: 'in_transit',
-          orderDate: D(dto.orderDate),
-          expectedArrivalDate: dto.expectedArrivalDate ? D(dto.expectedArrivalDate) : null,
+          orderDate: parseDate(dto.orderDate),
+          expectedArrivalDate: dto.expectedArrivalDate ? parseDate(dto.expectedArrivalDate) : null,
           logisticsNo: dto.logisticsNo,
           remark: dto.remark,
           items: { create: lines },
@@ -269,7 +230,7 @@ export class PurchaseService {
 
   async cancel(dto: PurchaseCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
-      const locked = await this.lockOrder(tx, dto.id);
+      const locked = await lockPurchaseOrder(tx, dto.id);
       if (locked.status !== PURCHASE_ORDER_STATUS.IN_TRANSIT) {
         throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '仅未收货的在途采购单可取消');
       }
@@ -296,56 +257,64 @@ export class PurchaseService {
     return { success: true as const };
   }
 
-  // ---------------- 货到入库确认（核心） ----------------
-  /** 事务内行锁采购单（FOR UPDATE），返回锁内状态、供应商与单号 */
-  private async lockOrder(tx: Tx, id: number): Promise<{ status: string; supplierId: bigint; orderNo: string }> {
-    const rows = await tx.$queryRaw<Array<{ status: string; supplier_id: bigint; order_no: string }>>`
-      SELECT status::text AS status, supplier_id, order_no
-      FROM purchase_orders WHERE id = ${BigInt(id)} FOR UPDATE
-    `;
-    if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '采购单不存在或已被删除');
-    return { status: rows[0].status, supplierId: rows[0].supplier_id, orderNo: rows[0].order_no };
+  // ---------------- 私有 ----------------
+
+  /** 明细行折算（9.10：行金额唯一取整点 calcLineAmount）；总额 = Σ行金额 */
+  private buildLines(items: PurchaseCreateDto['items']) {
+    const lines = items.map((i) => ({
+      productId: i.productId,
+      orderedQty: qtyText(i.orderedQty),
+      unitPrice: moneyText(i.unitPrice),
+      amount: calcLineAmount(i.orderedQty, i.unitPrice),
+      remark: i.remark,
+    }));
+    const totalAmount = moneyText(add(...lines.map((l) => l.amount)));
+    return { lines, totalAmount };
   }
 
-  /** 锁内读当前结存（无库存行视为 0） */
-  private async currentQty(tx: Tx, productId: number): Promise<number> {
-    const rows = await tx.$queryRaw<Array<{ qty: string | null }>>`
-      SELECT i.qty::text AS qty FROM inventories i WHERE i.product_id = ${BigInt(productId)} FOR UPDATE
-    `;
-    return rows.length === 0 || rows[0].qty == null ? 0 : Number(rows[0].qty);
-  }
-
-  private async assertSupplier(supplierId: number) {
-    const s = await this.prisma.supplier.findUnique({ where: { id: BigInt(supplierId) }, select: { id: true } });
-    if (!s) throw new BizException(ERR.PARTNER.SUPPLIER_NOT_FOUND, '所选供应商不存在');
-  }
-
-  private assertNoDuplicateProduct(productIds: number[]) {
-    if (new Set(productIds).size !== productIds.length) {
-      throw new BizException(ERR.VALIDATION.FAILED, '明细中存在重复商品，请合并同商品行');
-    }
+  /** 单头 DTO（列表与详情共用，操作位服务端算好供前端显隐） */
+  private headDto(r: {
+    id: bigint;
+    orderNo: string;
+    supplierId: bigint;
+    supplier: { name: string };
+    status: string;
+    totalAmount: DecInput;
+    freight: DecInput;
+    orderDate: Date;
+    expectedArrivalDate: Date | null;
+    logisticsNo: string | null;
+    cancelReason: string | null;
+    remark: string | null;
+    creator: { name: string };
+    createdAt: Date;
+    updatedAt: Date;
+  }) {
+    return {
+      id: Number(r.id),
+      orderNo: r.orderNo,
+      supplierId: Number(r.supplierId),
+      supplierName: r.supplier.name,
+      status: r.status,
+      totalAmount: moneyText(r.totalAmount),
+      freight: moneyText(r.freight),
+      orderDate: formatDate(r.orderDate),
+      expectedArrivalDate: r.expectedArrivalDate ? formatDate(r.expectedArrivalDate) : null,
+      logisticsNo: r.logisticsNo,
+      cancelReason: r.cancelReason,
+      remark: r.remark,
+      creatorName: r.creator.name,
+      createdAt: formatDateTime(r.createdAt),
+      updatedAt: formatDateTime(r.updatedAt),
+      canEdit: r.status !== PURCHASE_ORDER_STATUS.CANCELLED,
+      canConfirm: r.status === PURCHASE_ORDER_STATUS.IN_TRANSIT || r.status === PURCHASE_ORDER_STATUS.PARTIAL,
+      canCancel: r.status === PURCHASE_ORDER_STATUS.IN_TRANSIT,
+    };
   }
 
   private toDto(row: OrderRow) {
     return {
-      id: Number(row.id),
-      orderNo: row.orderNo,
-      supplierId: Number(row.supplierId),
-      supplierName: row.supplier.name,
-      status: row.status,
-      totalAmount: moneyText(row.totalAmount),
-      freight: moneyText(row.freight),
-      orderDate: formatDate(row.orderDate),
-      expectedArrivalDate: row.expectedArrivalDate ? formatDate(row.expectedArrivalDate) : null,
-      logisticsNo: row.logisticsNo,
-      cancelReason: row.cancelReason,
-      remark: row.remark,
-      creatorName: row.creator.name,
-      createdAt: formatDateTime(row.createdAt),
-      updatedAt: formatDateTime(row.updatedAt),
-      canEdit: row.status !== PURCHASE_ORDER_STATUS.CANCELLED,
-      canConfirm: row.status === PURCHASE_ORDER_STATUS.IN_TRANSIT || row.status === PURCHASE_ORDER_STATUS.PARTIAL,
-      canCancel: row.status === PURCHASE_ORDER_STATUS.IN_TRANSIT,
+      ...this.headDto(row),
       items: row.items.map((i) => ({
         id: Number(i.id),
         productId: Number(i.productId),

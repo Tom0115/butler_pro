@@ -8,7 +8,7 @@ import {
   type SalesReportQueryDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
+import { RequirePermissions, CurrentUser, hasPermission } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ReportService } from './report.service.js';
 
@@ -31,7 +31,7 @@ export class ReportController {
     @Body(new ZodValidationPipe(SalesReportQuerySchema)) dto: SalesReportQueryDto,
     @CurrentUser() operator: JwtUserPayload,
   ) {
-    const canSeeProfit = (operator.permissions ?? []).includes('report.profit');
+    const canSeeProfit = hasPermission(operator, 'report.profit');
     return this.report.salesReport(dto, dto.groupBy, canSeeProfit);
   }
 
@@ -44,7 +44,7 @@ export class ReportController {
   @Post('dashboard')
   @RequirePermissions('dashboard')
   dashboard(@CurrentUser() operator: JwtUserPayload) {
-    const canSeeProfit = (operator.permissions ?? []).includes('report.profit');
+    const canSeeProfit = hasPermission(operator, 'report.profit');
     return this.report.dashboard(canSeeProfit);
   }
 }
