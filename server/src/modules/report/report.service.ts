@@ -59,7 +59,7 @@ export class ReportService {
         COALESCE(SUM(CASE WHEN r.created_at < ${start}::timestamp THEN r.change_qty ELSE 0 END), 0)::text AS opening_before,
         COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'init' THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
         COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'purchase_in' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_in,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'sale_out' THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type IN ('sale_out', 'exchange') THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
         COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
         COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'purchase_return' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_return,
         COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
@@ -78,10 +78,12 @@ export class ReportService {
       const openingQty = add(r.opening_before, r.init_in_range);
       const purchaseIn = round2(r.purchase_in);
       // sale_out/purchase_return 流水自带负号：退货净额 = 退回(+) + 采购退货(负) 符号直加
-      const saleOut = round2(r.sale_out).neg(); // 出库量（正数展示）
+      const saleOutQty = round2(r.sale_out); // 带符号流水（负 = 出库）
+      const saleOut = saleOutQty.neg(); // 出库量（正数展示）
       const returnNet = add(r.sale_return, r.purchase_return);
       const adjustNet = add(r.stocktake, r.adjust, r.reverse);
-      const closingQty = add(openingQty, purchaseIn, saleOut, returnNet, adjustNet);
+      // 期末 = 期初 + 入库 − 出库 + 退货净 + 调整：出库必须按带符号流水相加
+      const closingQty = add(openingQty, purchaseIn, saleOutQty, returnNet, adjustNet);
       return {
         productId: Number(r.id),
         productCode: r.code,

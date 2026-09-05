@@ -22,6 +22,7 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { calcLineAmount } from './purchase-calc.js';
 import { assertSupplierExists } from './purchase-lock.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
+import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -92,6 +93,7 @@ export class PurchaseReturnService {
       if (!po) throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的采购单不存在');
     }
     assertNoDuplicateProductIds(dto.items.map((i) => i.productId));
+    await assertProductsExist(this.prisma, dto.items.map((i) => i.productId));
     const amounts = dto.items.map((i) => calcLineAmount(i.qty, i.unitPrice));
     const totalAmount = moneyText(add(...amounts));
     const lines = dto.items

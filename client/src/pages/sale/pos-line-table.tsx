@@ -51,7 +51,20 @@ export function PosLineTable({
           const amount = l.productId != null ? lineAmountText(l.unitPrice ?? '0', l.qty ?? '0') : '0.00';
           return (
             <tr key={l.key} style={{ borderBottom: '1px solid #f5f5f5' }}>
-              <td style={{ padding: '4px' }}>
+              <td
+                style={{ padding: '4px' }}
+                onKeyDown={(e) => {
+                  // 回车选中首条（3.3 键盘流）：异步选项到达后 rc-select 不自动高亮首条
+                  // （aria-activedescendant=-1），原生 Enter 落空——此时显式选首条兜底；
+                  // 已有激活项（aria 指向具体选项）时交给原生路径，不双重触发
+                  if (e.key !== 'Enter' || productOptions.length === 0) return;
+                  const activeEl = document.activeElement as HTMLElement | null;
+                  const active = activeEl?.getAttribute('aria-activedescendant') ?? '';
+                  if (active && !active.endsWith('-1')) return;
+                  e.preventDefault();
+                  pickProduct(l.key, productOptions[0].value);
+                }}
+              >
                 <AutoComplete
                   style={{ width: '100%' }}
                   value={l.productId != null ? `${l.code} ${l.name}` : undefined}

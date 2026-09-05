@@ -23,6 +23,7 @@ import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.j
 import { calcLineAmount } from './purchase-calc.js';
 import { assertSupplierExists, lockPurchaseOrder } from './purchase-lock.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
+import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -107,6 +108,7 @@ export class PurchaseService {
 
   async create(dto: PurchaseCreateDto, operator: JwtUserPayload, ip: string) {
     await assertSupplierExists(this.prisma, dto.supplierId);
+    await assertProductsExist(this.prisma, dto.items.map((i) => i.productId));
     assertNoDuplicateProductIds(dto.items.map((i) => i.productId));
     const { lines, totalAmount } = this.buildLines(dto.items);
 
@@ -167,6 +169,7 @@ export class PurchaseService {
 
   async update(dto: PurchaseUpdateDto, operator: JwtUserPayload, ip: string) {
     await assertSupplierExists(this.prisma, dto.supplierId);
+    await assertProductsExist(this.prisma, dto.items.map((i) => i.productId));
     assertNoDuplicateProductIds(dto.items.map((i) => i.productId));
     const { lines, totalAmount } = this.buildLines(dto.items);
 

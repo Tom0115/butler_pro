@@ -15,6 +15,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, sub, lineAmount, neg, moneyText, qtyText, costText } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
@@ -78,6 +79,7 @@ export class SaleReturnService {
   }
 
   async create(dto: SaleReturnCreateDto, operator: JwtUserPayload, ip: string) {
+    await assertProductsExist(this.prisma, dto.items.map((i) => i.productId));
     // 无单退换货仅管理员（3.3）
     if (dto.salesOrderId == null && !hasPermission(operator, 'sale.void')) {
       throw new BizException(ERR.AUTH.FORBIDDEN, '无原单退换货仅管理员可操作');

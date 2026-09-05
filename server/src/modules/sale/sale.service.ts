@@ -20,6 +20,7 @@ import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount, dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
+import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
@@ -109,6 +110,7 @@ export class SaleService {
   // ---------------- 开单 ----------------
 
   async create(dto: SalesCreateDto, operator: JwtUserPayload, ip: string) {
+    await assertProductsExist(this.prisma, dto.items.map((i) => i.productId));
     const lines = await this.buildLines(dto.items);
     const totalAmount = this.computeTotal(lines);
     const { paidAmount, paymentStatus } = settlePayment({
