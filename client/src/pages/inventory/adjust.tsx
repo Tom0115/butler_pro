@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { App, Button, Form, Input, InputNumber, Modal, Select, Space, Table, Typography } from 'antd';
+import { App, Button, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InventoryAdjustReason, InventoryRecordDto, ProductDto } from '@butler/api-contracts';
 import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { inventoryAdjustApi, inventoryApi } from '../../api/inventory';
+import { FillTable } from '../../components/fill-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { usePermission } from '../../hooks/use-permission';
@@ -141,7 +142,7 @@ export default function InventoryAdjustPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>报损报溢</Typography.Title>
       <Space style={{ marginBottom: 12 }} wrap>
         <Input.Search
@@ -160,7 +161,7 @@ export default function InventoryAdjustPage() {
           </Button>
         )}
       </Space>
-      <Table
+      <FillTable
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

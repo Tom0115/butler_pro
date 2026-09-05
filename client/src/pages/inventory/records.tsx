@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Input, Select, Space, Table, Typography } from 'antd';
+import { Input, Select, Space, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useQuery } from '@tanstack/react-query';
 import type { InventoryRecordDto } from '@butler/api-contracts';
 import { INVENTORY_BIZ_TYPE_NAMES } from '@butler/api-contracts';
 import { inventoryApi } from '../../api/inventory';
+import { FillTable } from '../../components/fill-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 
@@ -50,7 +51,7 @@ export default function InventoryRecordsPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>出入库流水</Typography.Title>
       <Space style={{ marginBottom: 12 }} wrap>
         <Input.Search
@@ -75,7 +76,7 @@ export default function InventoryRecordsPage() {
           }}
         />
       </Space>
-      <Table
+      <FillTable
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

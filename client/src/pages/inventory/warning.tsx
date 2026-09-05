@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Button, Radio, Space, Table, Typography } from 'antd';
+import { Button, Radio, Space, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import type { StockWarningDto } from '@butler/api-contracts';
 import { inventoryApi } from '../../api/inventory';
+import { FillTable } from '../../components/fill-table';
 
 /** 库存预警（3.4）：低于下限红（该进货）/ 高于上限黄（积压） */
 export default function StockWarningPage() {
@@ -37,7 +38,7 @@ export default function StockWarningPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>库存预警</Typography.Title>
       <Space style={{ marginBottom: 12 }}>
         <Radio.Group
@@ -52,7 +53,7 @@ export default function StockWarningPage() {
         />
         <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()} />
       </Space>
-      <Table
+      <FillTable
         rowKey="productId"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

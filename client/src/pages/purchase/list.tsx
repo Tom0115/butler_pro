@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { App, Button, Input, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Input, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import {
   type PurchaseOrderStatus,
 } from '@butler/api-contracts';
 import { purchaseApi } from '../../api/purchase';
+import { FillTable } from '../../components/fill-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { useQuickCreateParam } from '../../hooks/use-quick-create';
@@ -176,7 +177,7 @@ export default function PurchaseListPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>采购单</Typography.Title>
       <Space style={{ marginBottom: 12 }} wrap>
         <Input.Search
@@ -211,7 +212,7 @@ export default function PurchaseListPage() {
         }}
       />
 
-      <Table
+      <FillTable
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

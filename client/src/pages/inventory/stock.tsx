@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Cascader, Input, Table, Tag, Typography } from 'antd';
+import { Cascader, Input, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useQuery } from '@tanstack/react-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { catalogApi } from '../../api/catalog';
 import { inventoryApi } from '../../api/inventory';
+import { FillTable } from '../../components/fill-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 
@@ -70,31 +71,33 @@ export default function StockPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>实时库存</Typography.Title>
-      <Cascader
-        placeholder="按分类筛选"
-        style={{ width: 220, marginBottom: 12 }}
-        options={cascaderOptions}
-        changeOnSelect
-        value={categoryId != null ? [categoryId] : undefined}
-        onChange={(v) => {
-          setCategoryId(v?.length ? (v[v.length - 1] as number) : undefined);
-          setPage(1);
-        }}
-        allowClear
-      />
-      <Input.Search
-        placeholder="商品名称 / 编码"
-        style={{ width: 200, marginBottom: 12, marginLeft: 12 }}
-        allowClear
-        value={keyword}
-        onChange={(e) => {
-          setKeyword(e.target.value);
-          setPage(1);
-        }}
-      />
-      <Table
+      <div style={{ marginBottom: 12, display: 'flex', gap: 12 }}>
+        <Cascader
+          placeholder="按分类筛选"
+          style={{ width: 220 }}
+          options={cascaderOptions}
+          changeOnSelect
+          value={categoryId != null ? [categoryId] : undefined}
+          onChange={(v) => {
+            setCategoryId(v?.length ? (v[v.length - 1] as number) : undefined);
+            setPage(1);
+          }}
+          allowClear
+        />
+        <Input.Search
+          placeholder="商品名称 / 编码"
+          style={{ width: 200 }}
+          allowClear
+          value={keyword}
+          onChange={(e) => {
+            setKeyword(e.target.value);
+            setPage(1);
+          }}
+        />
+      </div>
+      <FillTable
         rowKey="productId"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

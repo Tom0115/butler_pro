@@ -7,7 +7,6 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
-  Table,
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -15,6 +14,7 @@ import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SupplierDto } from '@butler/api-contracts';
 import { partnerApi } from '../../api/partner';
+import { FillTable } from '../../components/fill-table';
 import { usePermission } from '../../hooks/use-permission';
 import { useDebounced } from '../../hooks/use-debounced';
 import { useQuickCreateParam } from '../../hooks/use-quick-create';
@@ -146,7 +146,7 @@ export default function SupplierPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>供应商管理</Typography.Title>
       <div style={{ marginBottom: 16, display: 'flex', gap: 8 }}>
         <Input.Search
@@ -167,7 +167,7 @@ export default function SupplierPage() {
         )}
       </div>
 
-      <Table
+      <FillTable
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

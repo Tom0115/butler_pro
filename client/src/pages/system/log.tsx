@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, DatePicker, Select, Table, Typography } from 'antd';
+import { Button, DatePicker, Select, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
@@ -7,6 +7,7 @@ import type dayjs from 'dayjs';
 import { LOG_MODULE_OPTIONS } from '@butler/api-contracts';
 import type { LogDto } from '@butler/api-contracts';
 import { systemApi } from '../../api/system';
+import { FillTable } from '../../components/fill-table';
 
 interface ListParams {
   page: number;
@@ -53,7 +54,7 @@ export default function OperationLogPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>操作日志</Typography.Title>
       <div style={{ marginBottom: 16, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Select
@@ -85,7 +86,7 @@ export default function OperationLogPage() {
         </Button>
       </div>
 
-      <Table<LogDto>
+      <FillTable<LogDto>
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

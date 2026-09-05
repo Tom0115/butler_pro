@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { App, Button, Cascader, Input, Select, Space, Table, Typography } from 'antd';
+import { App, Button, Cascader, Input, Select, Space, Typography } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProductDto } from '@butler/api-contracts';
 import { productApi } from '../../api/product';
 import { catalogApi } from '../../api/catalog';
+import { FillTable } from '../../components/fill-table';
 import { usePermission } from '../../hooks/use-permission';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
@@ -93,7 +94,7 @@ export default function ProductListPage() {
   });
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>商品管理</Typography.Title>
       <Space style={{ marginBottom: 16 }} wrap>
         <Input.Search
@@ -143,7 +144,7 @@ export default function ProductListPage() {
         )}
       </Space>
 
-      <Table
+      <FillTable
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

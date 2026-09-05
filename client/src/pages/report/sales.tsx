@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, DatePicker, Radio, Space, Table, Typography } from 'antd';
+import { Button, DatePicker, Radio, Space, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
@@ -7,6 +7,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import type { SalesReportRow } from '@butler/api-contracts';
 import { PAYMENT_METHOD_NAMES } from '@butler/api-contracts';
 import { reportApi } from '../../api/report';
+import { FillTable } from '../../components/fill-table';
 import { money } from '../../utils/format';
 import { isNegMoney } from '../../utils/money';
 import { usePermission } from '../../hooks/use-permission';
@@ -69,7 +70,7 @@ export default function SalesReportPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>销售报表</Typography.Title>
       <Space style={{ marginBottom: 12 }} wrap>
         <DatePicker.RangePicker
@@ -87,7 +88,7 @@ export default function SalesReportPage() {
           <Typography.Text type="secondary">成本与毛利仅管理员可见</Typography.Text>
         )}
       </Space>
-      <Table
+      <FillTable
         rowKey="key"
         columns={columns}
         dataSource={query.data?.list ?? []}

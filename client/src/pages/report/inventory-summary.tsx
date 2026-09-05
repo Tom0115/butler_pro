@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Button, DatePicker, Space, Table, Typography } from 'antd';
+import { Button, DatePicker, Space, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { InventorySummaryRow } from '@butler/api-contracts';
 import { reportApi } from '../../api/report';
+import { FillTable } from '../../components/fill-table';
 import { money } from '../../utils/format';
 
 /** 进销存汇总（3.6，时间段 × 商品）：期初/采购入库/销售出库/退货/调整盘盈亏/期末 */
@@ -47,7 +48,7 @@ export default function InventorySummaryReportPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>进销存汇总</Typography.Title>
       <Space style={{ marginBottom: 12 }} wrap>
         <DatePicker.RangePicker
@@ -59,7 +60,7 @@ export default function InventorySummaryReportPage() {
           库存金额按商品当前移动加权均价估值（A2）
         </Typography.Text>
       </Space>
-      <Table
+      <FillTable
         rowKey="productId"
         size="small"
         columns={columns}

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { App, Button, Form, Input, Modal, Popconfirm, Table, Typography } from 'antd';
+import { App, Button, Form, Input, Modal, Popconfirm, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { FillTable } from './fill-table';
 import { usePermission } from '../hooks/use-permission';
 import { useDebounced } from '../hooks/use-debounced';
 
@@ -114,7 +115,7 @@ export function CatalogPage<T extends { id: number; name: string }>({
     : columns;
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>{title}管理</Typography.Title>
       <div style={{ marginBottom: 16, display: 'flex', gap: 8 }}>
         <Input
@@ -134,7 +135,7 @@ export function CatalogPage<T extends { id: number; name: string }>({
           </Button>
         )}
       </div>
-      <Table rowKey="id" columns={actionColumns} dataSource={data?.list ?? []} loading={isFetching} pagination={false} />
+      <FillTable rowKey="id" columns={actionColumns} dataSource={data?.list ?? []} loading={isFetching} pagination={false} />
       <Modal
         title={editing?.id ? `编辑${title}` : `新增${title}`}
         open={!!editing}

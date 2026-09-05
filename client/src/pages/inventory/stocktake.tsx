@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { App, Button, Drawer, Modal, Space, Table, Tag, Typography } from 'antd';
+import { App, Button, Drawer, Modal, Space, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import {
   type StocktakeStatus,
 } from '@butler/api-contracts';
 import { stocktakeApi } from '../../api/inventory';
+import { FillTable } from '../../components/fill-table';
 import { usePagination } from '../../hooks/use-pagination';
 import { usePermission } from '../../hooks/use-permission';
 import { money } from '../../utils/format';
@@ -114,7 +115,7 @@ export default function StocktakePage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>库存盘点</Typography.Title>
       <Space style={{ marginBottom: 12 }}>
         <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()} />
@@ -125,7 +126,7 @@ export default function StocktakePage() {
         )}
       </Space>
 
-      <Table
+      <FillTable
         rowKey="id"
         columns={listColumns}
         dataSource={listQuery.data?.list ?? []}

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { App, Button, Input, Popconfirm, Table, Tag, Typography } from 'antd';
+import { App, Button, Input, Popconfirm, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PurchaseReturnDto } from '@butler/api-contracts';
 import { purchaseReturnApi } from '../../api/purchase';
+import { FillTable } from '../../components/fill-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { usePermission } from '../../hooks/use-permission';
@@ -91,7 +92,7 @@ export default function PurchaseReturnPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>采购退货</Typography.Title>
       <div style={{ marginBottom: 16, display: 'flex', gap: 8 }}>
         <Input.Search
@@ -112,7 +113,7 @@ export default function PurchaseReturnPage() {
         )}
       </div>
 
-      <Table
+      <FillTable
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

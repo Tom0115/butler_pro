@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { App, Button, Input, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
+import { App, Button, Input, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { USER_STATUS } from '@butler/api-contracts';
 import type { UserDto } from '@butler/api-contracts';
 import { systemApi } from '../../api/system';
+import { FillTable } from '../../components/fill-table';
 import { useAuthStore } from '../../store/auth';
 import { UserEditModal, type UserEditTarget } from './user-edit-modal';
 import { UserResetPasswordModal } from './user-reset-password-modal';
@@ -125,7 +126,7 @@ export default function UserManagePage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>用户管理</Typography.Title>
       <div style={{ marginBottom: 16, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Input
@@ -162,7 +163,7 @@ export default function UserManagePage() {
         </Button>
       </div>
 
-      <Table<UserDto>
+      <FillTable<UserDto>
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

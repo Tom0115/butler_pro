@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { App, Button, Input, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Input, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +12,7 @@ import {
   type SalesOrderStatus,
 } from '@butler/api-contracts';
 import { salesApi } from '../../api/sales';
+import { FillTable } from '../../components/fill-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { useConfirmWithReason } from '../../hooks/use-confirm-with-reason';
@@ -175,7 +176,7 @@ export default function SalesListPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>销售单</Typography.Title>
       <Space style={{ marginBottom: 12 }} wrap>
         <Input.Search
@@ -203,7 +204,7 @@ export default function SalesListPage() {
         }}
       />
 
-      <Table
+      <FillTable
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

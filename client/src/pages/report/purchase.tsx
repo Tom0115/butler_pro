@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Button, DatePicker, Space, Table, Typography } from 'antd';
+import { Button, DatePicker, Space, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { PurchaseReportRow } from '@butler/api-contracts';
 import { reportApi } from '../../api/report';
+import { FillTable } from '../../components/fill-table';
 import { money } from '../../utils/format';
 
 /** 采购报表（3.6，时间段 × 供应商）：单数/订购金额/入库金额 */
@@ -40,7 +41,7 @@ export default function PurchaseReportPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>采购报表</Typography.Title>
       <Space style={{ marginBottom: 12 }} wrap>
         <DatePicker.RangePicker
@@ -49,7 +50,7 @@ export default function PurchaseReportPage() {
         />
         <Button icon={<ReloadOutlined />} onClick={() => query.refetch()} />
       </Space>
-      <Table
+      <FillTable
         rowKey="supplierId"
         columns={columns}
         dataSource={query.data?.list ?? []}

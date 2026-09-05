@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { App, Button, DatePicker, Input, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
+import { App, Button, DatePicker, Input, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Dayjs } from 'dayjs';
 import { PAYMENT_METHOD_NAMES, type PaymentRecordDto } from '@butler/api-contracts';
 import { fundApi } from '../../api/fund';
+import { FillTable } from '../../components/fill-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { usePermission } from '../../hooks/use-permission';
@@ -104,7 +105,7 @@ export default function FundRecordsPage() {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>收付款记录</Typography.Title>
       <Space style={{ marginBottom: 12 }} wrap>
         <Select
@@ -160,7 +161,7 @@ export default function FundRecordsPage() {
         </Typography.Paragraph>
       )}
 
-      <Table
+      <FillTable
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

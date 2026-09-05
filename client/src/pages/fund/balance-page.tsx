@@ -12,6 +12,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { fundApi } from '../../api/fund';
+import { FillTable } from '../../components/fill-table';
 import type { FundBalanceDto, FundFlowDto } from '@butler/api-contracts';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
@@ -90,7 +91,7 @@ export function FundBalancePage({ kind }: { kind: 'receivable' | 'payable' }) {
   ];
 
   return (
-    <div>
+    <div className="fill-page">
       <Typography.Title level={4}>{title}</Typography.Title>
       <Space style={{ marginBottom: 12 }}>
         <Input
@@ -102,7 +103,7 @@ export function FundBalancePage({ kind }: { kind: 'receivable' | 'payable' }) {
         />
         <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()} />
       </Space>
-      <Table
+      <FillTable
         rowKey="partyId"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}
