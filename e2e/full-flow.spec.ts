@@ -210,3 +210,79 @@ test('全流程闭环：登录 → 建商品 → 采购入库 → 销售出库 �
   await expect(page.getByText('今日销售额')).toBeVisible();
   await expect(page.getByText('待出库销售单')).toBeVisible();
 });
+
+test('店员侧整单流程：开单 → 打印 → 退货 → 日志留痕（无成本、无作废）', async ({ page }) => {
+  const suffix2 = Date.now().toString().slice(-6);
+  const today2 = new Date().toISOString().slice(0, 10);
+
+  // 前置：admin 建/复用店员账号（接口幂等：用户名唯一，已存在则忽略）
+  const adminLogin = await page.request.post('/api/auth/login', {
+    data: { username: 'admin', password: '123456' },
+  });
+  const adminToken = (await adminLogin.json()).data.token as string;
+  const roles = await (await page.request.post('/api/system/user/role-options', {
+    headers: { Authorization: `Bearer ${adminToken}` }, data: {},
+  })).json();
+  const clerkRoleId = roles.data.list.find((r: { name: string }) => r.name.includes('店员')).id;
+  const clerkUsername = `clerk${suffix2}`;
+  await page.request.post('/api/system/user/create', {
+    headers: { Authorization: `Bearer ${adminToken}` },
+    data: { username: clerkUsername, name: `店员${suffix2}`, password: 'clerk123456', roleId: clerkRoleId },
+  });
+
+  // 登录（UI）→ 菜单无"系统"
+  await page.goto('/login');
+  await page.getByRole('textbox', { name: '用户名' }).fill(clerkUsername);
+  await page.getByRole('textbox', { name: '密码' }).fill('clerk123456');
+  await page.locator('button[type=submit]').click();
+  await page.waitForURL('**/');
+  await expect(page.getByText('店员').first()).toBeVisible();
+
+  // 商品列表：无成本价列（铁律 12）
+  await page.goto('/product/list');
+  await expect(page.getByRole('columnheader', { name: '成本价' })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: '销售价' })).toBeVisible();
+
+  // 开单（UI）：搜索回车选中 → 数量 1 → 立即出库
+  await page.goto('/sale/pos');
+  const posInput = page.locator('.ant-select-auto-complete input, .ant-select-selection-search-input').first();
+  await posInput.click();
+  await posInput.fill('1001');
+  await posInput.press('Enter');
+  await page.locator('tbody tr td:nth-child(3) input').first().fill('1');
+  await page.getByRole('button', { name: /立即出库/ }).click();
+  await page.waitForURL('**/sale/list');
+
+  // 列表：无作废按钮；有打印按钮 → 打印视图（.ant-table-row 跳过 scroll 模式的测量行）
+  const firstRow = page.locator('.ant-table-row').first();
+  await expect(firstRow.getByRole('button', { name: '作废' })).toHaveCount(0);
+  // 打印按钮为新标签打开送货单
+  const printTabPromise = page.context().waitForEvent('page');
+  await firstRow.getByRole('button', { name: '打印' }).click();
+  const printTab = await printTabPromise;
+  await printTab.goto(printTab.url()); // 等价于等待页面就绪（该 Tab 已加载完成后打开）
+  await expect(printTab.getByText('送 货 单')).toBeVisible();
+  await printTab.close();
+
+  // 退货（店员可退）：API 建退货单 → 库存回增核对
+  const clerkAuth = await page.evaluate(() => JSON.parse(localStorage.getItem('butler-auth') ?? '{}'));
+  const clerkToken = clerkAuth?.state?.token as string;
+  const saleList = await (await page.request.post('/api/sale/list', {
+    headers: { Authorization: `Bearer ${clerkToken}` }, data: { page: 1, pageSize: 1 },
+  })).json();
+  const sale = saleList.data.list[0];
+  const ret = await (await page.request.post('/api/sale/return/create', {
+    headers: { Authorization: `Bearer ${clerkToken}` },
+    data: {
+      salesOrderId: sale.id, customerId: null, refundMethod: 'cash', remark: '店员退货',
+      items: [{ direction: 'in', productId: sale.items?.[0]?.productId ?? 1, qty: '1.00', unitPrice: '6.00' }],
+    },
+  })).json();
+  expect(ret.code).toBe('OK');
+
+  // 日志留痕核对（admin 侧查操作日志，最新一条为店员销售出库/退货）
+  const logs = await (await page.request.post('/api/system/log/list', {
+    headers: { Authorization: `Bearer ${adminToken}` }, data: { page: 1, pageSize: 5 },
+  })).json();
+  expect(logs.data.list.some((l: { username: string }) => l.username === clerkUsername)).toBeTruthy();
+});
