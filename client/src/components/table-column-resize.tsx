@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   HTMLAttributes,
   MouseEvent as ReactMouseEvent,
@@ -69,9 +70,22 @@ interface ResizeContext {
 type HeaderCellProps = ThHTMLAttributes<HTMLTableCellElement> & { __resize?: ResizeContext };
 
 /**
+ * 拖拽期间临时挂到所有列的 shouldCellUpdate：记录未变则跳过 render() 重算。
+ * 拖拽帧只改列宽、不改行数据，但 rc-table 的 measure 行 ResizeObserver 会在列宽变化后
+ * 反向 setState 再触发一次整表渲染——每个拖拽帧至少两次全表 render，表体里按钮/标签等
+ * 组件树全部重算即是拖拽掉帧的来源。挂上它后表体重渲染退化为廉价的浅比较跳过；
+ * 拖拽结束自动摘除（恢复默认深比较路径），期间外部状态变化导致的视觉冻结也会自愈。
+ */
+const skipUnchangedRecordCellUpdate = (record: unknown, prevRecord: unknown): boolean =>
+  record !== prevRecord;
+
+/**
  * 表头单元格包装：在 th 右缘渲染拖拽手柄。
  * - Pointer Events 统一鼠标/触摸（handle 上 touch-action:none 防触摸拖动时滚动页面）；
- * - 拖拽中显示蓝色分隔线 + 当前宽度数值气泡；
+ * - 拖拽中显示蓝色分隔线 + 当前宽度数值气泡（气泡经 portal 挂到 body：ellipsis 列的 th
+ *   有 overflow:hidden，渲染在 th 内会被相邻列"裁掉"）；
+ * - 指针移动经 requestAnimationFrame 合帧后再提交（高轮询率输入下事件可一帧多次，
+ *   渲染收敛到每帧一次），松手时取消挂起的帧、立即落地最终宽度；
  * - setPointerCapture 把后续 move/up 锚定在手柄上，避免拖拽结束的 click 落到 th 触发排序；
  *   未移动的点击（lastMoved=false）放行冒泡，等价于点击表头本身（排序/筛选不受影响）。
  */
@@ -81,11 +95,30 @@ export function ResizableHeaderCell(props: HeaderCellProps) {
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const lastWidthRef = useRef(0);
   const movedRef = useRef(false);
-  const [dragging, setDragging] = useState(false);
-  const [tipWidth, setTipWidth] = useState(0);
+  /** 本帧待提交的宽度；rAF 回调消费后清空 */
+  const pendingRef = useRef<number | null>(null);
+  const rafRef = useRef(0);
+  /** 气泡内容与视口坐标（left 随宽度增量平移，top 取拖拽按下时手柄顶部） */
+  const [tip, setTip] = useState<{ width: number; left: number; top: number } | null>(null);
+
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
   const clamp = (w: number) =>
     Math.min(Math.max(w, __resize?.minWidth ?? DEFAULT_MIN_WIDTH), __resize?.maxWidth ?? DEFAULT_MAX_WIDTH);
+
+  const applyWidth = (width: number) => {
+    lastWidthRef.current = width;
+    setTip((prev) => (prev ? { width, left: prev.left + (width - prev.width), top: prev.top } : prev));
+    __resize?.onDrag(width);
+  };
+
+  const flushPending = () => {
+    rafRef.current = 0;
+    const width = pendingRef.current;
+    if (width == null) return;
+    pendingRef.current = null;
+    applyWidth(width);
+  };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLSpanElement>) => {
     if (!__resize || !thRef.current) return;
@@ -94,6 +127,7 @@ export function ResizableHeaderCell(props: HeaderCellProps) {
     const th = thRef.current;
     const startWidth = th.offsetWidth;
     const startX = e.clientX;
+    const handleRect = e.currentTarget.getBoundingClientRect();
     const row = th.parentElement;
     // fixHeader 模式 rc-table 会在表头末尾追加一个滚动条补偿 th（无 data-resizable），须剔除后再按列对位
     const rowWidths = row
@@ -104,8 +138,7 @@ export function ResizableHeaderCell(props: HeaderCellProps) {
     dragRef.current = { startX, startWidth };
     lastWidthRef.current = startWidth;
     movedRef.current = false;
-    setDragging(true);
-    setTipWidth(startWidth);
+    setTip({ width: startWidth, left: handleRect.left + handleRect.width / 2, top: handleRect.top + 4 });
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -118,18 +151,21 @@ export function ResizableHeaderCell(props: HeaderCellProps) {
     if (!__resize || !dragRef.current) return;
     const dx = e.clientX - dragRef.current.startX;
     if (Math.abs(dx) > 2) movedRef.current = true;
-    const next = clamp(dragRef.current.startWidth + dx);
-    lastWidthRef.current = next;
-    setTipWidth(next);
-    __resize.onDrag(next);
+    pendingRef.current = clamp(dragRef.current.startWidth + dx);
+    if (!rafRef.current) rafRef.current = requestAnimationFrame(flushPending);
   };
 
   const finishDrag = () => {
     if (!__resize || !dragRef.current) return;
-    const next = lastWidthRef.current;
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    const width = pendingRef.current ?? lastWidthRef.current;
+    pendingRef.current = null;
     dragRef.current = null;
-    setDragging(false);
-    __resize.onEnd(next);
+    setTip(null);
+    __resize.onEnd(width);
   };
 
   const onClick = (e: ReactMouseEvent<HTMLSpanElement>) => {
@@ -146,12 +182,12 @@ export function ResizableHeaderCell(props: HeaderCellProps) {
       {...rest}
       ref={thRef}
       data-resizable={__resize ? 'true' : undefined}
-      className={dragging ? `${rest.className ?? ''} col-resizing` : rest.className}
+      className={tip ? `${rest.className ?? ''} col-resizing` : rest.className}
     >
       {rest.children}
       {__resize && (
         <span
-          className={dragging ? 'col-resize-handle dragging' : 'col-resize-handle'}
+          className={tip ? 'col-resize-handle dragging' : 'col-resize-handle'}
           role="separator"
           aria-orientation="vertical"
           title="拖动调整列宽"
@@ -160,10 +196,16 @@ export function ResizableHeaderCell(props: HeaderCellProps) {
           onPointerUp={finishDrag}
           onPointerCancel={finishDrag}
           onClick={onClick}
-        >
-          {dragging && <span className="col-resize-tip">{tipWidth}px</span>}
-        </span>
+        />
       )}
+      {tip &&
+        __resize &&
+        createPortal(
+          <span className="col-resize-tip" style={{ left: tip.left, top: tip.top }}>
+            {tip.width}px
+          </span>,
+          document.body,
+        )}
     </th>
   );
 }
@@ -194,7 +236,10 @@ export function useResizableColumns<T extends object>({
     const merged = columns.map((col, index): FillColumn<T> => {
       const key = columnKeyOf(col, index);
       const width = dragging?.key === key ? dragging.width : overrides[key] ?? session?.[index];
-      const resolved: FillColumn<T> = width != null && width !== col.width ? { ...col, width } : col;
+      // 拖拽进行中的渲染性能护栏（见 skipUnchangedRecordCellUpdate）；页面自带 shouldCellUpdate 时尊重原值
+      const base: FillColumn<T> =
+        dragging && col.shouldCellUpdate == null ? { ...col, shouldCellUpdate: skipUnchangedRecordCellUpdate } : col;
+      const resolved: FillColumn<T> = width != null && width !== col.width ? { ...base, width } : base;
       // 与 rc-table 契约一致：onHeaderCell 收到列定义本身，返回值作为 th 的 props 展开；
       // __resize 经此通道把拖拽上下文带给我们注入的 ResizableHeaderCell。
       // antd 与 @rc-component/table 的 ColumnType 在 title 等属性上类型不兼容，这里按结构签名收窄转发。

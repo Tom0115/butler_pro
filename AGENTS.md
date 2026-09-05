@@ -51,6 +51,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 3. **契约包 dist 重建后 server 崩** → 重启 server（它 require 编译产物）
 4. **pnpm 装依赖后构建报错** → 检查 pnpm-workspace.yaml `allowBuilds` 白名单
 5. **git CRLF 警告** → 无害可忽略
+6. **表格内浮层被 ellipsis 列裁剪 / 列宽拖拽掉帧** → 见 9.9 ⑮（浮层 portal 到 body；拖拽期 shouldCellUpdate + rAF 合帧）
 
 ### 文档地图
 
@@ -319,6 +320,14 @@ butler-pro/
 - 症状：开单页商品搜索"输入回车选中首条"失效——下拉开着、首条可见，但 `aria-activedescendant=-1`（无激活项），Enter 无反应
 - 根因：AntD 6 rc-select 的 `defaultActiveFirstOption` 只在下拉打开瞬间生效；远程搜索结果**后到**时选项数组被替换，激活项不会重置到首条——真实用户键盘流与自动化环境一致复现
 - 处置：pos-line-table.tsx 在包裹 td 上加 `onKeyDown` 兜底——`aria-activedescendant` 为空或 -1 时显式 `pickProduct(options[0])`；有激活项时走原生路径不双重触发。今后凡"异步候选 + 回车选首条"的 AntD 6 选择器都要做同款兜底
+
+**⑮ antd 6 表格内浮层被 ellipsis 列裁剪 + 列宽拖拽每帧全表重渲染（2026-09-05 修复）**
+
+- 症状①：列宽拖拽的宽度气泡拖到 ellipsis 列（名称/规格等）时右半被相邻列"遮挡"；症状②：拖拽调列宽明显掉帧
+- 根因①：`ellipsis: true` 列的 th 带 `.ant-table-cell-ellipsis`（`overflow: hidden`），渲染在 th 内部的浮层溢出到相邻列的部分被**裁掉**——是 overflow 裁剪不是层叠顺序问题，提 z-index 无效
+- 根因②：拖拽宽度走 React state → 每帧 flattenColumns 身份变化 → rc-table immutable context 让全部表体行/单元格重渲染（含按钮/Tag 组件树）；且 measure 行（`.ant-table-measure-row`）的 ResizeObserver 在列宽变化后回调 setState 再触发一次全表渲染——每帧至少两次全表 render
+- 处置（table-column-resize.tsx）：拖拽期间给所有列挂 `shouldCellUpdate`（记录未变即跳过 render()，拖拽结束自动摘除；页面自带的尊重原值）+ 指针移动 rAF 合帧；气泡 portal 到 body + position:fixed。实测 40 步拖拽帧间隔 p95=16.7ms（满帧）
+- 教训：凡在 antd Table 内做"每帧改列宽"这类实时交互，必须同时压住两个渲染源（自身的 setState 与 measure 行 RO 反馈），`shouldCellUpdate`（记录不变跳过）+ rAF 合帧是标配组合；th 内浮层一律 portal 到 body
 
 
 ---

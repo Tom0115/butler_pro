@@ -121,11 +121,11 @@ th:hover > .col-resize-handle::before {
   background: #1677ff;
 }
 
-/* 拖拽中的当前宽度数值气泡 */
+/* 拖拽中的当前宽度数值气泡（portal 挂 body + fixed 定位：
+   ellipsis 列 th 带 overflow:hidden，渲染在 th 内溢出到相邻列的部分会被裁掉） */
 .col-resize-tip {
-  position: absolute;
-  top: 4px;
-  left: 50%;
+  position: fixed;
+  z-index: 1100;
   transform: translateX(-50%);
   background: rgba(0, 0, 0, 0.75);
   color: #fff;
@@ -135,7 +135,6 @@ th:hover > .col-resize-handle::before {
   border-radius: 4px;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 3;
 }
 
 /* ---------------- 侧边栏（宽 100 白底） ---------------- */
