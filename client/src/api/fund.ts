@@ -1,4 +1,4 @@
-import { defineApi } from './product';
+import { defineApi } from './define-api';
 import { fundContracts } from '@butler/api-contracts';
 
 /** 资金模块 API（契约见 @butler/api-contracts fund.ts） */

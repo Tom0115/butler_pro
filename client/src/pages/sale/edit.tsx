@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Card, Input, InputNumber, Select, Space, Spin, Typography } from 'antd';
+import { App, Button, Card, Input, InputNumber, Space, Spin, Typography } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useNavigate, useParams } from 'react-router';
 import { salesApi } from '../../api/sales';
-import { partnerApi } from '../../api/product';
+import { CustomerSelect } from '../../components/select/partner-select';
+import { PaymentMethodSelect } from '../../components/select/payment-method-select';
 import { money } from '../../utils/format';
 import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
 
@@ -39,11 +40,6 @@ export default function SaleEditPage() {
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [updatedAt, setUpdatedAt] = useState('');
   const qtyRefs = useRef(new Map<number, { focus: () => void }>());
-
-  const customerQuery = useQuery({
-    queryKey: ['partner', 'customer', 'edit-options'],
-    queryFn: () => partnerApi.customerList({ page: 1, pageSize: 100 }),
-  });
 
   const detailQuery = useQuery({
     queryKey: ['sale', 'detail', orderId],
@@ -197,21 +193,20 @@ export default function SaleEditPage() {
           <div>
             <Typography.Text>客户（赊账/部分收款必选）</Typography.Text>
             <div style={{ marginTop: 4, width: 200 }}>
-              <Select
-                showSearch
-                optionFilterProp="label"
+              <CustomerSelect
                 allowClear
                 placeholder="散客"
-                value={customerId ?? undefined}
+                style={{ width: '100%' }}
+                value={customerId}
                 onChange={(v) => setCustomerId(v ?? null)}
-                options={(customerQuery.data?.list ?? []).map((c) => ({ value: c.id, label: c.name }))}
               />
             </div>
           </div>
           <div>
             <Typography.Text>支付方式</Typography.Text>
             <div style={{ marginTop: 4 }}>
-              <PaySelect
+              <PaymentMethodSelect
+                style={{ width: 140 }}
                 value={pay.paymentMethod}
                 onChange={(v) => setPay((s) => ({ ...s, paymentMethod: v }))}
               />
@@ -247,23 +242,5 @@ export default function SaleEditPage() {
         </div>
       </Card>
     </div>
-  );
-}
-
-/** 支付方式选择（局部小控件） */
-function PaySelect(props: { value: string; onChange: (v: 'cash' | 'wechat' | 'alipay' | 'bank' | 'credit') => void }) {
-  return (
-    <Select
-      style={{ width: 140 }}
-      value={props.value}
-      onChange={(v) => props.onChange(v as 'cash' | 'wechat' | 'alipay' | 'bank' | 'credit')}
-      options={[
-        { value: 'cash', label: '现金' },
-        { value: 'wechat', label: '微信' },
-        { value: 'alipay', label: '支付宝' },
-        { value: 'bank', label: '银行转账' },
-        { value: 'credit', label: '赊账' },
-      ]}
-    />
   );
 }

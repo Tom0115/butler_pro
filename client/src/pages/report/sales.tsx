@@ -5,10 +5,11 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { SalesReportRow } from '@butler/api-contracts';
+import { PAYMENT_METHOD_NAMES } from '@butler/api-contracts';
 import { reportApi } from '../../api/report';
 import { money } from '../../utils/format';
 import { isNegMoney } from '../../utils/money';
-import { usePermission } from '../../hooks/usePermission';
+import { usePermission } from '../../hooks/use-permission';
 
 type GroupBy = 'day' | 'product' | 'customer' | 'paymentMethod';
 
@@ -41,7 +42,7 @@ export default function SalesReportPage() {
       title: GROUP_LABELS[groupBy],
       dataIndex: 'key',
       ellipsis: true,
-      render: (v: string) => (groupBy === 'paymentMethod' ? paymentName(v) : v),
+      render: (v: string) => (groupBy === 'paymentMethod' ? (PAYMENT_METHOD_NAMES[v as keyof typeof PAYMENT_METHOD_NAMES] ?? v) : v),
     },
     { title: '销售单数', dataIndex: 'orderCount', width: 100, align: 'right' },
     {
@@ -95,8 +96,4 @@ export default function SalesReportPage() {
       />
     </div>
   );
-}
-
-function paymentName(v: string): string {
-  return { cash: '现金', wechat: '微信', alipay: '支付宝', bank: '银行转账', credit: '赊账' }[v] ?? v;
 }

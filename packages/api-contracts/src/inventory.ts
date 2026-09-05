@@ -145,6 +145,67 @@ export const stocktakeContracts = {
   }),
 };
 
+// ---------------- 报损报溢（库存调整，3.4） ----------------
+
+/** 报损报溢原因（3.4 封闭集合；额外说明走 remark，值即中文标签） */
+export const INVENTORY_ADJUST_REASONS = {
+  DAMAGE: '破损',
+  EXPIRED: '过期',
+  GIFT: '赠品',
+  THEFT: '失窃',
+  OTHER: '其他',
+} as const;
+
+export type InventoryAdjustReason =
+  (typeof INVENTORY_ADJUST_REASONS)[keyof typeof INVENTORY_ADJUST_REASONS];
+
+export const INVENTORY_ADJUST_REASON_OPTIONS = Object.values(INVENTORY_ADJUST_REASONS).map(
+  (label) => ({ value: label, label }),
+);
+
+/** 报损报溢（库存调整）：管理员手工 ± 数量 + 原因 + 备注，adjust 流水留痕（B1 唯一入口）。
+ *  changeQty 带符号：负 = 报损（库存不足即拦，禁止负库存）/ 正 = 报溢；不设调整单表（5.3），
+ *  原因与说明由服务端合并写入流水 remark。 */
+export const InventoryAdjustCreateSchema = z.object({
+  productId: z.number().int(),
+  changeQty: quantitySchema('调整数量必须是数字').refine((v) => !/^-?0+(\.0+)?$/.test(v), '调整数量不能为 0'),
+  reason: z.enum(
+    Object.values(INVENTORY_ADJUST_REASONS) as [InventoryAdjustReason, ...InventoryAdjustReason[]],
+  ),
+  remark: z.string().max(200).nullable().default(null),
+});
+export type InventoryAdjustCreateDto = z.infer<typeof InventoryAdjustCreateSchema>;
+
+export const inventoryAdjustContracts = {
+  adjustCreate: defineEndpoint('POST', '/inventory/adjust/create', {
+    body: InventoryAdjustCreateSchema,
+    response: z.object({ afterQty: quantityDtoSchema() }),
+  }),
+};
+
+// ---------------- 实时库存（3.4） ----------------
+
+export const StockListQuerySchema = PageQuerySchema.extend({
+  categoryId: z.number().int().optional(), // 选大类连带子类
+  keyword: z.string().optional(), // 商品名/编码
+});
+export type StockListQuery = z.infer<typeof StockListQuerySchema>;
+
+/** 实时库存行（一个商品一行）：warningType low=低于下限（红，该进货）/ high=高于上限（黄，积压）/ null=正常或未设阈值 */
+export const StockItemDtoSchema = z.object({
+  productId: z.number(),
+  productCode: z.string(),
+  productName: z.string(),
+  spec: z.string().nullable(),
+  categoryName: z.string(),
+  unitName: z.string().nullable(),
+  qty: quantityDtoSchema(),
+  minStock: quantityDtoSchema().nullable(),
+  maxStock: quantityDtoSchema().nullable(),
+  warningType: z.enum(['low', 'high']).nullable(),
+});
+export type StockItemDto = z.infer<typeof StockItemDtoSchema>;
+
 // ---------------- 出入库流水 / 库存预警 ----------------
 
 export const InventoryRecordDtoSchema = z.object({
@@ -189,6 +250,11 @@ export const StockWarningListQuerySchema = z.object({
 export type StockWarningListQuery = z.infer<typeof StockWarningListQuerySchema>;
 
 export const inventoryContracts = {
+  /** 实时库存（商品 × 库存一行一条，含预警状态） */
+  stockList: defineEndpoint('POST', '/inventory/stock/list', {
+    body: StockListQuerySchema,
+    response: PageResultSchema(StockItemDtoSchema),
+  }),
   /** 出入库流水（只读，A1 可追溯） */
   recordList: defineEndpoint('POST', '/inventory/records/list', {
     body: InventoryRecordListQuerySchema,

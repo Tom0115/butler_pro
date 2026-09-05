@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import {
   BarChartOutlined,
   DatabaseOutlined,
@@ -9,31 +8,7 @@ import {
   ShopOutlined,
   ShoppingCartOutlined,
 } from '@ant-design/icons';
-
-export interface MenuAction {
-  /** 操作名（小卡片文字） */
-  label: string;
-  path: string;
-  /** 进入该页所需权限码（缺省跟随所属菜单的顶层权限） */
-  permission?: string;
-  /** 小卡片右侧的"新增"快捷操作（如 新增商品） */
-  plus?: { label: string; path: string; permission?: string };
-}
-
-export interface MenuModule {
-  /** 悬浮卡片内的模块标题（如 商品 / 客户） */
-  title: string;
-  actions: MenuAction[];
-}
-
-export interface MenuDef {
-  /** 侧边栏项 key = 路由前缀；默认跳转取第一个可见 action */
-  key: string;
-  label: string;
-  icon: ReactNode;
-  permission: string;
-  modules: MenuModule[];
-}
+import type { MenuDef } from './menu-types';
 
 /** 侧边栏 + 悬浮卡片导航配置（页面清单见需求文档第 4 节，权限码见 5.7 矩阵） */
 export const MENU: MenuDef[] = [

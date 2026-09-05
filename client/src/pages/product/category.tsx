@@ -14,8 +14,8 @@ import type { DataNode } from 'antd/es/tree';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CategoryNode, CategorySaveDto } from '@butler/api-contracts';
-import { catalogApi } from '../../api/product';
-import { usePermission } from '../../hooks/usePermission';
+import { catalogApi } from '../../api/catalog';
+import { usePermission } from '../../hooks/use-permission';
 
 interface EditShape {
   /** 0 = 新建；>0 = 编辑该分类 */

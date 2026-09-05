@@ -3,7 +3,7 @@ import { App, Button, Form, Input, Modal, Popconfirm, Table, Typography } from '
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { usePermission } from '../hooks/usePermission';
+import { usePermission } from '../hooks/use-permission';
 import { useDebounced } from '../hooks/use-debounced';
 
 interface EditShape {

@@ -3,11 +3,11 @@ import { App, Button, Form, Input, InputNumber, Modal, Popconfirm, Table, Typogr
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router';
 import type { CustomerDto } from '@butler/api-contracts';
-import { partnerApi } from '../../api/product';
-import { usePermission } from '../../hooks/usePermission';
+import { partnerApi } from '../../api/partner';
+import { usePermission } from '../../hooks/use-permission';
 import { useDebounced } from '../../hooks/use-debounced';
+import { useQuickCreateParam } from '../../hooks/use-quick-create';
 import { money } from '../../utils/format';
 
 interface FormValues {
@@ -44,14 +44,7 @@ export default function CustomerPage() {
   const [form] = Form.useForm<FormValues>();
 
   // 菜单"新增客户"快捷入口（/product/customer/create 重定向带 ?create=1）：进入即开新建弹窗
-  const [searchParams, setSearchParams] = useSearchParams();
-  useEffect(() => {
-    if (searchParams.get('create') === '1') {
-      setSearchParams({}, { replace: true });
-      setEditing({ id: 0 });
-    }
-    // 仅挂载时执行一次（跳转参数只需消费一次）
-  }, []);
+  useQuickCreateParam(() => setEditing({ id: 0 }));
 
   // 打开时 resetFields 清残留再灌值（防回显串值，见 3b308db 提交教训）
   useEffect(() => {

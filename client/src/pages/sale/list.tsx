@@ -1,18 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  App,
-  Button,
-  Descriptions,
-  Drawer,
-  Input,
-  Modal,
-  Popconfirm,
-  Space,
-  Table,
-  Tabs,
-  Tag,
-  Typography,
-} from 'antd';
+import { App, Button, Input, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,47 +13,32 @@ import {
 } from '@butler/api-contracts';
 import { salesApi } from '../../api/sales';
 import { useDebounced } from '../../hooks/use-debounced';
+import { usePagination } from '../../hooks/use-pagination';
+import { useConfirmWithReason } from '../../hooks/use-confirm-with-reason';
+import { usePermission } from '../../hooks/use-permission';
 import { money } from '../../utils/format';
-import { usePermission } from '../../hooks/usePermission';
-
-const STATUS_COLOR: Record<SalesOrderStatus, string> = {
-  pending: 'orange',
-  completed: 'green',
-  cancelled: 'default',
-};
-
-const TAB_ITEMS = [
-  { key: 'all', label: '全部' },
-  { key: 'pending', label: '待出库' },
-  { key: 'completed', label: '已出库' },
-  { key: 'cancelled', label: '已作废' },
-];
+import { SALES_STATUS_COLOR, SALES_TAB_ITEMS } from './constants';
+import { SalesDetailDrawer } from './sales-detail-drawer';
 
 /** 销售单列表（3.3）：待出库可【执行出库】；作废仅管理员 */
 export default function SalesListPage() {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const confirmWithReason = useConfirmWithReason();
   const { has } = usePermission();
   const canVoid = has('sale.void');
 
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
   const [status, setStatus] = useState<SalesOrderStatus | undefined>();
   const [keyword, setKeyword] = useState('');
   const [detailId, setDetailId] = useState<number | null>(null);
   const debouncedKeyword = useDebounced(keyword);
+  const { page, pageSize, setPage, pagination } = usePagination();
 
   const listQuery = useQuery({
     queryKey: ['sale', 'list', { page, pageSize, status, keyword: debouncedKeyword }],
     queryFn: () => salesApi.salesList({ page, pageSize, status, keyword: debouncedKeyword || undefined }),
     placeholderData: (prev) => prev,
-  });
-
-  const detailQuery = useQuery({
-    queryKey: ['sale', 'detail', detailId],
-    queryFn: () => salesApi.salesDetail({ id: detailId! }),
-    enabled: detailId != null,
   });
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -96,29 +68,14 @@ export default function SalesListPage() {
   });
 
   function onCancel(id: number) {
-    let reason = '';
-    Modal.confirm({
+    confirmWithReason({
       title: '作废销售单',
-      content: (
-        <Input.TextArea
-          placeholder="请填写作废原因（必填）"
-          maxLength={200}
-          rows={3}
-          onChange={(e) => {
-            reason = e.target.value;
-          }}
-        />
-      ),
+      placeholder: '请填写作废原因（必填）',
       okText: '确认作废',
-      cancelText: '返回',
-      onOk: () =>
-        new Promise<void>((resolve, reject) => {
-          if (!reason.trim()) {
-            message.error('请填写作废原因');
-            reject(new Error('reason required'));
-            return;
-          }
-          cancelMut.mutate({ id, cancelReason: reason.trim() }, { onSuccess: () => resolve() });
+      emptyMessage: '请填写作废原因',
+      onConfirm: (reason) =>
+        new Promise<void>((resolve) => {
+          cancelMut.mutate({ id, cancelReason: reason }, { onSuccess: () => resolve() });
         }),
     });
   }
@@ -157,7 +114,7 @@ export default function SalesListPage() {
       title: '状态',
       dataIndex: 'status',
       width: 90,
-      render: (v: SalesOrderStatus) => <Tag color={STATUS_COLOR[v]}>{SALES_ORDER_STATUS_NAMES[v]}</Tag>,
+      render: (v: SalesOrderStatus) => <Tag color={SALES_STATUS_COLOR[v]}>{SALES_ORDER_STATUS_NAMES[v]}</Tag>,
     },
     { title: '销售日期', dataIndex: 'saleDate', width: 110 },
     { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
@@ -239,7 +196,7 @@ export default function SalesListPage() {
 
       <Tabs
         activeKey={status ?? 'all'}
-        items={TAB_ITEMS}
+        items={SALES_TAB_ITEMS}
         onChange={(k) => {
           setStatus(k === 'all' ? undefined : (k as SalesOrderStatus));
           setPage(1);
@@ -252,79 +209,10 @@ export default function SalesListPage() {
         dataSource={listQuery.data?.list ?? []}
         loading={listQuery.isFetching}
         scroll={{ x: 1200 }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: listQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (t) => `共 ${t} 条`,
-          onChange: (p, ps) => {
-            setPage(p);
-            setPageSize(ps);
-          },
-        }}
+        pagination={pagination(listQuery.data?.total ?? 0)}
       />
 
-      <Drawer
-        title={detailQuery.data ? `销售单 ${detailQuery.data.orderNo}` : '销售单详情'}
-        width={720}
-        open={detailId != null}
-        onClose={() => setDetailId(null)}
-      >
-        {detailQuery.data && (
-          <>
-            <Descriptions
-              size="small"
-              column={2}
-              items={[
-                {
-                  key: 'c',
-                  label: '客户',
-                  children: detailQuery.data.customerName ?? '散客',
-                },
-                {
-                  key: 'st',
-                  label: '状态',
-                  children: (
-                    <Tag color={STATUS_COLOR[detailQuery.data.status]}>
-                      {SALES_ORDER_STATUS_NAMES[detailQuery.data.status]}
-                    </Tag>
-                  ),
-                },
-                { key: 'd', label: '销售日期', children: detailQuery.data.saleDate },
-                { key: 't', label: '金额', children: money(detailQuery.data.totalAmount) },
-                { key: 'p', label: '已收', children: money(detailQuery.data.paidAmount) },
-                {
-                  key: 'pm',
-                  label: '支付方式',
-                  children: PAYMENT_METHOD_NAMES[detailQuery.data.paymentMethod],
-                },
-                { key: 'o', label: '开单人', children: detailQuery.data.creatorName },
-                { key: 'r', label: '备注', children: detailQuery.data.remark ?? '—', span: 2 },
-                ...(detailQuery.data.cancelReason
-                  ? [{ key: 'cr', label: '作废原因', children: detailQuery.data.cancelReason, span: 2 }]
-                  : []),
-              ]}
-            />
-            <Typography.Title level={5} style={{ marginTop: 16 }}>
-              明细
-            </Typography.Title>
-            <Table<NonNullable<SalesOrderDto['items']>[number]>
-              rowKey="id"
-              size="small"
-              pagination={false}
-              dataSource={detailQuery.data.items}
-              columns={[
-                { title: '商品', dataIndex: 'productName', ellipsis: true },
-                { title: '数量', dataIndex: 'qty', width: 80 },
-                { title: '成交价', dataIndex: 'unitPrice', width: 90, render: money },
-                { title: '折扣', dataIndex: 'discountRate', width: 70, render: (v) => `${v}%` },
-                { title: '金额', dataIndex: 'amount', width: 100, render: money },
-              ]}
-            />
-          </>
-        )}
-      </Drawer>
+      <SalesDetailDrawer detailId={detailId} onClose={() => setDetailId(null)} />
     </div>
   );
 }

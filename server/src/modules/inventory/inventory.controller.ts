@@ -1,16 +1,20 @@
 import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  InventoryAdjustCreateSchema,
   InventoryRecordListQuerySchema,
   PageQuerySchema,
+  StockListQuerySchema,
   StocktakeCancelSchema,
   StocktakeConfirmSchema,
   StocktakeCreateSchema,
   StocktakeIdSchema,
   StocktakeSaveActualSchema,
   StockWarningListQuerySchema,
+  type InventoryAdjustCreateDto,
   type InventoryRecordListQuery,
   type PageQuery,
+  type StockListQuery,
   type StocktakeCancelDto,
   type StocktakeConfirmDto,
   type StocktakeCreateDto,
@@ -22,10 +26,11 @@ import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { InventoryService } from './inventory.service.js';
 import { StocktakeService } from './stocktake.service.js';
+import { InventoryAdjustService } from './inventory-adjust.service.js';
 
 /**
  * 库存端点（3.4）：流水/预警查看 = inventory.view；
- * 盘点发起与录实盘 = inventory.stocktake；盘点确认 = inventory.adjust（管理员）。
+ * 盘点发起与录实盘 = inventory.stocktake；盘点确认与报损报溢 = inventory.adjust（管理员）。
  * schema 一律取自 api-contracts（铁律 6），本地不散写。
  */
 @Controller('inventory')
@@ -33,7 +38,14 @@ export class InventoryController {
   constructor(
     private readonly inventory: InventoryService,
     private readonly stocktake: StocktakeService,
+    private readonly adjust: InventoryAdjustService,
   ) {}
+
+  @Post('stock/list')
+  @RequirePermissions('inventory.view')
+  stockList(@Body(new ZodValidationPipe(StockListQuerySchema)) query: StockListQuery) {
+    return this.inventory.stockList(query);
+  }
 
   @Post('records/list')
   @RequirePermissions('inventory.view')
@@ -97,5 +109,15 @@ export class InventoryController {
     @Req() req: Request,
   ) {
     return this.stocktake.cancel(dto, operator, req.ip ?? '');
+  }
+
+  @Post('adjust/create')
+  @RequirePermissions('inventory.adjust')
+  adjustCreate(
+    @Body(new ZodValidationPipe(InventoryAdjustCreateSchema)) dto: InventoryAdjustCreateDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.adjust.create(dto, operator, req.ip ?? '');
   }
 }

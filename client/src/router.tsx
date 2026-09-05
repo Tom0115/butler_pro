@@ -1,13 +1,12 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { Spin } from 'antd';
-import MainLayout from './components/main-layout';
+import MainLayout from './components/layout/main-layout';
 import { useAuthStore } from './store/auth';
 
 const LoginPage = lazy(() => import('./pages/login'));
 const ChangePasswordPage = lazy(() => import('./pages/change-password'));
 const DashboardPage = lazy(() => import('./pages/dashboard'));
-const PlaceholderPage = lazy(() => import('./components/placeholder'));
 const UserManagePage = lazy(() => import('./pages/system/user'));
 const OperationLogPage = lazy(() => import('./pages/system/log'));
 const BrandPage = lazy(() => import('./pages/product/brand'));
@@ -32,6 +31,8 @@ const FundRecordsPage = lazy(() => import('./pages/fund/records'));
 const StocktakePage = lazy(() => import('./pages/inventory/stocktake'));
 const InventoryRecordsPage = lazy(() => import('./pages/inventory/records'));
 const StockWarningPage = lazy(() => import('./pages/inventory/warning'));
+const StockPage = lazy(() => import('./pages/inventory/stock'));
+const InventoryAdjustPage = lazy(() => import('./pages/inventory/adjust'));
 const InventorySummaryReportPage = lazy(() => import('./pages/report/inventory-summary'));
 const SalesReportPage = lazy(() => import('./pages/report/sales'));
 const PurchaseReportPage = lazy(() => import('./pages/report/purchase'));
@@ -47,11 +48,6 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
   if (!token) return <Navigate to="/login" replace />;
   return children;
-}
-
-/** M2 起逐个替换为真实页面 */
-function P({ title }: { title: string }) {
-  return <PlaceholderPage title={title} />;
 }
 
 export default function Router() {
@@ -126,11 +122,11 @@ export default function Router() {
 
           {/* 库存（M5） */}
           <Route path="/inventory" element={<Navigate to="/inventory/stock" replace />} />
-          <Route path="/inventory/stock" element={<P title="实时库存（M5）" />} />
+          <Route path="/inventory/stock" element={<StockPage />} />
           <Route path="/inventory/records" element={<InventoryRecordsPage />} />
           <Route path="/inventory/stocktake" element={<StocktakePage />} />
           <Route path="/inventory/warning" element={<StockWarningPage />} />
-          <Route path="/inventory/adjust" element={<P title="报损报溢（M5）" />} />
+          <Route path="/inventory/adjust" element={<InventoryAdjustPage />} />
 
           {/* 资金（M5） */}
           <Route path="/fund" element={<Navigate to="/fund/receivable" replace />} />

@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Button, InputNumber, Space, Typography } from 'antd';
-import { PrinterOutlined } from '@ant-design/icons';
+import { Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { salesApi } from '../../api/sales';
 import { toCapitalAmount } from '../../utils/capital';
 import { money } from '../../utils/format';
+import { usePrintOffset } from '../../hooks/use-print-offset';
+import { PrintToolbar } from '../../components/print/print-toolbar';
+import { PrintPaperCss } from '../../components/print/print-paper-css';
 
 /**
  * 送货单打印（3.3）：二联二等分压感纸 241mm×140mm，浏览器打印（@page 自定义纸张，
@@ -24,28 +25,7 @@ export default function SalePrintPage() {
     queryFn: () => salesApi.salesDetail({ id: orderId }),
   });
 
-  const [offsetY, setOffsetY] = useState(0);
-  const [offsetX, setOffsetX] = useState(0);
-  useEffect(() => {
-    const saved = localStorage.getItem(OFFSET_KEY);
-    if (saved) {
-      try {
-        const o = JSON.parse(saved);
-        setOffsetY(o.y ?? 0);
-        setOffsetX(o.x ?? 0);
-      } catch {
-        /* 忽略损坏的历史设置 */
-      }
-    }
-  }, []);
-
-  function saveOffset(y: number, x: number) {
-    localStorage.setItem(OFFSET_KEY, JSON.stringify({ y, x }));
-  }
-
-  function doPrint() {
-    window.print();
-  }
+  const { offsetY, offsetX, setOffsetY, setOffsetX } = usePrintOffset(OFFSET_KEY);
 
   const d = detailQuery.data;
   const hasData = d != null && d.status === 'completed';
@@ -53,39 +33,18 @@ export default function SalePrintPage() {
   return (
     <div style={{ background: '#f5f5f5', minHeight: '100vh' }}>
       {/* 打印控制条（仅屏幕显示） */}
-      <div className="print-controls" style={{ padding: 16, display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Typography.Text strong>打印偏移校准（毫米，正=下/右）：</Typography.Text>
-        <Space>
-          <Typography.Text>上下</Typography.Text>
-          <InputNumber
-            min={-20}
-            max={20}
-            precision={1}
-            value={offsetY}
-            onChange={(v) => {
-              setOffsetY(v ?? 0);
-              saveOffset(v ?? 0, offsetX);
-            }}
-          />
-          <Typography.Text>左右</Typography.Text>
-          <InputNumber
-            min={-20}
-            max={20}
-            precision={1}
-            value={offsetX}
-            onChange={(v) => {
-              setOffsetX(v ?? 0);
-              saveOffset(offsetY, v ?? 0);
-            }}
-          />
-        </Space>
-        <Button type="primary" icon={<PrinterOutlined />} disabled={!hasData} onClick={doPrint}>
-          打印
-        </Button>
+      <PrintToolbar
+        offsetY={offsetY}
+        offsetX={offsetX}
+        onOffsetY={setOffsetY}
+        onOffsetX={setOffsetX}
+        canPrint={hasData}
+        onPrint={() => window.print()}
+      >
         {d && d.status !== 'completed' && (
           <Typography.Text type="danger">仅已出库单据可打印（当前：{SALES_ORDER_STATUS_NAMES[d.status]}）</Typography.Text>
         )}
-      </div>
+      </PrintToolbar>
 
       {/* 送货单（241×140，打印区） */}
       {hasData && (
@@ -137,32 +96,8 @@ export default function SalePrintPage() {
         </div>
       )}
 
+      <PrintPaperCss noteClass="delivery-note" screenPadding="6mm 8mm" />
       <style>{`
-        @media screen {
-          .delivery-note {
-            width: 241mm;
-            height: 140mm;
-            margin: 16px auto;
-            background: #fff;
-            box-shadow: 0 1px 4px rgba(0,0,0,.2);
-            padding: 6mm 8mm;
-            box-sizing: border-box;
-            font-family: "SimSun", "宋体", serif;
-          }
-        }
-        @media print {
-          body { margin: 0; background: #fff; }
-          .print-controls { display: none !important; }
-          @page { size: 241mm 140mm; margin: 0; }
-          .delivery-note {
-            width: 241mm;
-            height: 140mm;
-            padding: 4mm 6mm;
-            box-sizing: border-box;
-            font-family: "SimSun", "宋体", serif;
-          }
-        }
-        .delivery-note { font-size: 12px; color: #000; }
         .dn-title { text-align: center; font-size: 20px; font-weight: 700; letter-spacing: 8px; margin: 2mm 0; }
         .dn-meta { display: flex; justify-content: space-between; margin-bottom: 2mm; }
         .dn-table { width: 100%; border-collapse: collapse; }

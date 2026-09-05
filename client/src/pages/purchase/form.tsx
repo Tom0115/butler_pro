@@ -1,17 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
-import { App, Button, Card, DatePicker, Form, Input, InputNumber, Select, Space, Typography } from 'antd';
+import { useEffect } from 'react';
+import { App, Button, Card, DatePicker, Form, Input, InputNumber, Space, Typography } from 'antd';
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useNavigate, useParams } from 'react-router';
 import type { PurchaseItemInput } from '@butler/api-contracts';
-import { productApi, partnerApi } from '../../api/product';
 import { purchaseApi } from '../../api/purchase';
+import { SupplierSelect } from '../../components/select/partner-select';
+import { ProductSelect } from '../../components/select/product-select';
 import { money } from '../../utils/format';
 import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
-import { useDebounced } from '../../hooks/use-debounced';
-import { usePermission } from '../../hooks/usePermission';
+import { usePermission } from '../../hooks/use-permission';
 
 /**
  * 采购单新建/编辑（3.2）：供应商 + 明细行（商品/数量/单价）。
@@ -31,26 +31,6 @@ export default function PurchaseFormPage() {
   const { id } = useParams();
   const editingId = id ? Number(id) : null;
   const [form] = Form.useForm();
-  const [productSearch, setProductSearch] = useState('');
-  const debouncedProductSearch = useDebounced(productSearch, 300);
-
-  // 供应商下拉（小集合，一次拉全）
-  const supplierQuery = useQuery({
-    queryKey: ['partner', 'supplier', 'options'],
-    queryFn: () => partnerApi.supplierList({ page: 1, pageSize: 100 }),
-  });
-
-  // 商品远程搜索（多关键词，启用商品）
-  const productQuery = useQuery({
-    queryKey: ['product', 'options', debouncedProductSearch],
-    queryFn: () =>
-      productApi.productList({
-        page: 1,
-        pageSize: 20,
-        status: 'enabled',
-        keywords: debouncedProductSearch || undefined,
-      }),
-  });
 
   const detailQuery = useQuery({
     queryKey: ['purchase', 'detail', editingId],
@@ -58,39 +38,21 @@ export default function PurchaseFormPage() {
     enabled: editingId != null,
   });
 
-  // 商品 options：搜索结果 + 编辑回显注入（保证 Select 显示已选商品名）
-  const productOptions = useMemo(() => {
-    const map = new Map<number, { value: number; label: string }>();
-    for (const p of productQuery.data?.list ?? []) {
-      map.set(p.id, { value: p.id, label: `${p.code} ${p.name}${p.spec ? ` ${p.spec}` : ''}` });
-    }
-    for (const it of detailQuery.data?.items ?? []) {
-      if (!map.has(it.productId)) {
-        map.set(it.productId, {
-          value: it.productId,
-          label: `${it.productCode} ${it.productName}${it.spec ? ` ${it.spec}` : ''}`,
-        });
-      }
-    }
-    return [...map.values()];
-  }, [productQuery.data, detailQuery.data]);
+  // 编辑回显注入：保证 Select 显示已选商品名（远程搜索结果不含未搜到的已选商品）
+  const echoOptions = (detailQuery.data?.items ?? []).map((it) => ({
+    productId: it.productId,
+    productCode: it.productCode,
+    productName: it.productName,
+    spec: it.spec,
+  }));
 
   // 最近进价带出（3.2）：商品 → 默认采购单价（最近进价，无则均价）；仅 product.cost 角色可见
   const canSeeCost = usePermission().has('product.cost');
-  const priceById = useMemo(() => {
-    const map = new Map<number, { lastCostPrice: string | null; avgCost: string | null }>();
-    for (const p of productQuery.data?.list ?? []) {
-      map.set(p.id, { lastCostPrice: p.lastCostPrice, avgCost: p.avgCost });
-    }
-    return map;
-  }, [productQuery.data]);
 
   /** 商品选中：自动带出默认采购单价（可改） */
-  function onProductPicked(fieldName: number, productId: number) {
-    if (!canSeeCost) return;
-    const info = priceById.get(productId);
-    if (!info) return;
-    const suggest = info.lastCostPrice ?? info.avgCost;
+  function onProductPicked(fieldName: number, product?: { lastCostPrice: string | null; avgCost: string | null }) {
+    if (!canSeeCost || !product) return;
+    const suggest = product.lastCostPrice ?? product.avgCost;
     if (suggest != null && cmpMoney(suggest, '0') > 0) {
       form.setFieldValue(['items', fieldName, 'unitPrice'], suggest);
     }
@@ -164,13 +126,7 @@ export default function PurchaseFormPage() {
               rules={[{ required: true, message: '请选择供应商' }]}
               style={{ minWidth: 260 }}
             >
-              <Select
-                showSearch
-                optionFilterProp="label"
-                placeholder="选择供应商"
-                options={(supplierQuery.data?.list ?? []).map((s) => ({ value: s.id, label: s.name }))}
-                loading={supplierQuery.isFetching}
-              />
+              <SupplierSelect placeholder="选择供应商" style={{ minWidth: 260 }} />
             </Form.Item>
             <Form.Item name="orderDate" label="单据日期" rules={[{ required: true }]}>
               <DatePicker />
@@ -195,15 +151,12 @@ export default function PurchaseFormPage() {
                       rules={[{ required: true, message: '请选择商品' }]}
                       style={{ minWidth: 320, marginBottom: 0 }}
                     >
-                      <Select
-                        showSearch
-                        filterOption={false}
-                        placeholder="输入编码/名称/拼音搜索商品"
-                        onSearch={setProductSearch}
-                        options={productOptions}
-                        loading={productQuery.isFetching}
-                        notFoundContent={productQuery.isFetching ? '搜索中…' : '无匹配商品'}
-                        onChange={(v) => onProductPicked(field.name, v as number)}
+                      <ProductSelect
+                        style={{ minWidth: 320 }}
+                        onlyEnabled
+                        searchHints
+                        extraOptions={echoOptions}
+                        onPick={(p) => onProductPicked(field.name, p)}
                       />
                     </Form.Item>
                     <Form.Item

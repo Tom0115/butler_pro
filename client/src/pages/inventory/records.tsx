@@ -6,16 +6,16 @@ import type { InventoryRecordDto } from '@butler/api-contracts';
 import { INVENTORY_BIZ_TYPE_NAMES } from '@butler/api-contracts';
 import { inventoryApi } from '../../api/inventory';
 import { useDebounced } from '../../hooks/use-debounced';
+import { usePagination } from '../../hooks/use-pagination';
 
 const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) => ({ value, label }));
 
 /** 出入库流水（3.4，只读）：全部库存变动明细，A1 可追溯 */
 export default function InventoryRecordsPage() {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
   const [bizType, setBizType] = useState<string | undefined>();
   const [keyword, setKeyword] = useState('');
   const debouncedKeyword = useDebounced(keyword);
+  const { page, pageSize, setPage, pagination } = usePagination();
 
   const listQuery = useQuery({
     queryKey: ['inventory', 'records', { page, pageSize, bizType, keyword: debouncedKeyword }],
@@ -81,17 +81,7 @@ export default function InventoryRecordsPage() {
         dataSource={listQuery.data?.list ?? []}
         loading={listQuery.isFetching}
         scroll={{ x: 1000 }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: listQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (t) => `共 ${t} 条`,
-          onChange: (p, ps) => {
-            setPage(p);
-            setPageSize(ps);
-          },
-        }}
+        pagination={pagination(listQuery.data?.total ?? 0)}
       />
     </div>
   );

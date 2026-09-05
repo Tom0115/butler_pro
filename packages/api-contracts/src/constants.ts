@@ -90,6 +90,7 @@ export const LOG_ACTIONS = {
   STOCKTAKE_SAVE: 'stocktake_save',
   STOCKTAKE_CONFIRM: 'stocktake_confirm',
   STOCKTAKE_CANCEL: 'stocktake_cancel',
+  ADJUST_CREATE: 'adjust_create',
 } as const;
 
 export type LogAction = (typeof LOG_ACTIONS)[keyof typeof LOG_ACTIONS];
@@ -142,4 +143,5 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   stocktake_save: '录入实盘',
   stocktake_confirm: '确认盘点',
   stocktake_cancel: '作废盘点单',
+  adjust_create: '报损报溢调整',
 };

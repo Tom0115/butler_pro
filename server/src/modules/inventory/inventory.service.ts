@@ -101,7 +101,60 @@ export class InventoryService {
     });
   }
 
-  // ---------------- 查询（M5：出入库流水 / 库存预警） ----------------
+  // ---------------- 查询（M5：实时库存 / 出入库流水 / 库存预警） ----------------
+
+  /** 实时库存（3.4）：商品 × 库存一行一条，分类连带子级筛选 + 关键词，预警状态随行 */
+  async stockList(query: { page: number; pageSize: number; categoryId?: number; keyword?: string }) {
+    let categoryIds: bigint[] | undefined;
+    if (query.categoryId != null) {
+      const children = await this.prisma.category.findMany({
+        where: { parentId: BigInt(query.categoryId) },
+        select: { id: true },
+      });
+      categoryIds = [BigInt(query.categoryId), ...children.map((c) => c.id)];
+    }
+    const where = {
+      ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
+      ...(query.keyword?.trim()
+        ? { OR: [{ name: { contains: query.keyword } }, { code: { contains: query.keyword } }] }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        include: {
+          inventory: { select: { qty: true } },
+          category: { select: { name: true } },
+          unit: { select: { name: true } },
+        },
+        orderBy: { id: 'asc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    return {
+      list: rows.map((p) => {
+        const qty = dec(p.inventory?.qty ?? '0');
+        const min = p.minStock != null ? dec(p.minStock) : null;
+        const max = p.maxStock != null ? dec(p.maxStock) : null;
+        const warningType = min != null && qty.lt(min) ? 'low' : max != null && qty.gt(max) ? 'high' : null;
+        return {
+          productId: Number(p.id),
+          productCode: p.code,
+          productName: p.name,
+          spec: p.spec,
+          categoryName: p.category.name,
+          unitName: p.unit?.name ?? null,
+          qty: qtyText(qty),
+          minStock: min != null ? qtyText(min) : null,
+          maxStock: max != null ? qtyText(max) : null,
+          warningType,
+        };
+      }),
+      total,
+    };
+  }
 
   /** 出入库流水（只读，A1 可追溯），支持商品/类型/关键词筛选 */
   async recordList(query: {

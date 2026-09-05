@@ -1,6 +1,6 @@
 import type { ColumnsType } from 'antd/es/table';
 import type { UnitDto } from '@butler/api-contracts';
-import { catalogApi } from '../../api/product';
+import { catalogApi } from '../../api/catalog';
 import { CatalogPage } from '../../components/catalog-page';
 import { useQuery } from '@tanstack/react-query';
 
