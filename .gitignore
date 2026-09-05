@@ -9,3 +9,12 @@ generated/
 
 # VSCode 插件本地统计
 .VSCodeCounter/
+
+# ZCode 会话本地产物
+.zcode/
+
+# 备份与 e2e 产物
+backups/
+test-results/
+playwright-report/
+e2e/out/

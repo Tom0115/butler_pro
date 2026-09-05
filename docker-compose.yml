@@ -1,0 +1,47 @@
+# 但ler-pro 生产部署编排（9.7）：postgres + server + nginx，对外仅暴露 80
+# 用法见 docs/DEPLOY.md：cp .env.example .env（改密）→ docker compose up -d --build
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: butler
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 配置 POSTGRES_PASSWORD}
+      POSTGRES_DB: butler
+      TZ: Asia/Shanghai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U butler -d butler"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    # 9.7：PostgreSQL 端口绝不对外暴露（仅容器内网互通），故不写 ports
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://butler:${POSTGRES_PASSWORD}@postgres:5432/butler?schema=public
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 配置 JWT_SECRET（≥16 字符随机串）}
+      PORT: 3000
+      TRUST_PROXY: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    # 容器内每 02:00 由宿主机 cron 调 scripts/backup.sh 备份数据卷（见 docs/DEPLOY.md）
+
+  nginx:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      - server
+    restart: unless-stopped
+
+volumes:
+  pgdata:

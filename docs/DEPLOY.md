@@ -1,0 +1,64 @@
+# butler-pro 部署与运维（M7）
+
+> 部署形态（AGENTS 9.7）：三容器 `postgres + server + nginx`，对外仅暴露 80；
+> 店内局域网用内网 IP + 80 即可；公网部署再加域名 + HTTPS（Let's Encrypt），
+> PostgreSQL 端口永不对外暴露。
+
+## 一、首次上线 checklist（按序）
+
+1. **准备配置**：仓库根目录 `cp .env.example .env`，修改：
+   - `POSTGRES_PASSWORD`：强口令
+   - `JWT_SECRET`：随机 ≥16 字符（如 `openssl rand -hex 32`）
+2. **构建并启动**：`docker compose up -d --build`
+   - server 容器启动前自动执行 `prisma migrate deploy`（建全量表结构）
+3. **系统初始化**（角色/管理员/预置单位，幂等可重复执行）：
+   ```
+   docker compose exec server pnpm exec tsx prisma/seed.ts
+   ```
+   初始管理员 `admin / admin123456`，**首次登录强制改密**。
+4. **修改 admin 密码**（登录后按引导修改，或登录页改密）。
+5. **录入期初数据**：Excel 批量导入商品（含期初库存）+ 供应商/客户期初余额。
+6. **验证备份 cron 生效**（见下节）：手动触发一次，确认 `backups/` 出现当日文件。
+
+## 二、每日自动备份
+
+- **Linux 宿主机**（cron，每日 02:00，保留 30 天）：
+  ```
+  0 2 * * * /opt/butler-pro/scripts/backup.sh >> /opt/butler-pro/backups/backup.log 2>&1
+  ```
+- **Windows 宿主机**（任务计划程序，一次性注册）：
+  ```
+  schtasks /Create /TN "butler-backup" /SC DAILY /ST 02:00 /TR "pwsh -NoProfile -File D:\my-project\butler-pro\scripts\backup.ps1"
+  ```
+- 备份产物：`backups/butler-YYYYMMDD-HHMMSS.sql.gz`（pg_dump 自定义压缩格式），超 30 天自动清理。
+
+## 三、恢复流程
+
+1. 停写入端：`docker compose stop server nginx`
+2. 恢复到库（会整库覆盖目标库，谨慎执行）：
+   ```
+   docker compose exec -T postgres pg_restore -U butler -d butler --clean --if-exists < backups/butler-YYYYMMDD-HHMMSS.sql.gz
+   ```
+3. 重启：`docker compose start server nginx`
+4. 验证：登录系统 → 仪表盘/进销存汇总数字与最近流水核对一致（对账脚本
+   `server/scripts/money-reconcile.sql` 三组差异必须全为 0 行）。
+
+## 四、升级发布
+
+```
+git pull
+docker compose up -d --build     # 重建镜像；server 启动时自动 migrate deploy 增量迁移
+```
+
+## 五、网络形态
+
+- **店内局域网**：`HTTP_PORT=80` 直接访问 `http://<内网IP>/`，免域名免证书。
+- **公网**：域名 + HTTPS（Let's Encrypt）。建议在 nginx 容器前再挂一层宿主机
+  Caddy/nginx 做 443 终止，或改用 certbot 卷挂载；80 端口保留给 ACME 挑战与跳转。
+- 数据库端口不对宿主机/外网暴露（compose 未写 ports），仅容器内网互通。
+
+## 六、本地开发
+
+- 开发库：`docker-compose.dev.yml`（`pnpm db:up` / `pnpm db:down`），账号口令与
+  `server/.env` 一致，与生产 compose 互不影响。
+- 生产与开发共用仓库，`.env`（生产）/ `server/.env`（开发）各自独立，均不进仓库。

@@ -314,6 +314,12 @@ butler-pro/
 - 根因：Postgres numeric 乘法**小数位相加**——qty decimal(12,2) × cost_price decimal(12,4) 乘积 scale=6，`SUM(...)::text` 原样输出 6 位小数文本，被 `dec()` 契约同源形态预检（≤4 位）拒绝；纯函数单测测不到 raw SQL 链路
 - 处置：乘法聚合一律 `ROUND(..., 2)` 收口再 `::text`（Postgres ROUND 半远离零，与 HALF_UP 同口径）；report-sql.test.ts 源码扫描哨兵兜底；9.6 集成测试落地后补真库用例
 
+**⑭ AntD 6 AutoComplete + 异步选项：Enter 不选首条（M4 走查发现，2026-09-05 修复）**
+
+- 症状：开单页商品搜索"输入回车选中首条"失效——下拉开着、首条可见，但 `aria-activedescendant=-1`（无激活项），Enter 无反应
+- 根因：AntD 6 rc-select 的 `defaultActiveFirstOption` 只在下拉打开瞬间生效；远程搜索结果**后到**时选项数组被替换，激活项不会重置到首条——真实用户键盘流与自动化环境一致复现
+- 处置：pos-line-table.tsx 在包裹 td 上加 `onKeyDown` 兜底——`aria-activedescendant` 为空或 -1 时显式 `pickProduct(options[0])`；有激活项时走原生路径不双重触发。今后凡"异步候选 + 回车选首条"的 AntD 6 选择器都要做同款兜底
+
 
 ---
 
