@@ -5,9 +5,10 @@ import { PurchaseReturnService } from './purchase-return.service.js';
 import { PurchaseInboundService } from './purchase-inbound.service.js';
 import { PurchaseReturnController } from './purchase-return.controller.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { FundModule } from '../fund/fund.module.js';
 
 @Module({
-  imports: [InventoryModule],
+  imports: [InventoryModule, FundModule],
   controllers: [PurchaseController, PurchaseReturnController],
   providers: [PurchaseService, PurchaseReturnService, PurchaseInboundService],
 })

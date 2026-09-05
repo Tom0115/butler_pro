@@ -69,6 +69,38 @@ export class FundLedgerService {
   }
 
   /**
+   * 登记供应商付款流水（采购开单时登记付款，3.2 先款后货）并重算该供应商单据状态。
+   * amount ≤ 0 静默跳过；货未到时该流水表现为供应商负余额（预付，E1 推导），
+   * 货到入库生成应付后由 recalcSupplierOrders 按 FIFO 自动核销到本单。
+   */
+  async recordSupplierPayment(
+    tx: Tx,
+    args: {
+      supplierId: number;
+      amount: DecInput;
+      method: string;
+      bizDate: string;
+      remark: string | null;
+      operatorId: number;
+    },
+  ): Promise<void> {
+    if (dec(args.amount).lte(0)) return;
+    await tx.paymentRecord.create({
+      data: {
+        paymentNo: await nextOrderNo(tx, 'payment_records', 'FK'),
+        type: 'payment',
+        supplierId: BigInt(args.supplierId),
+        amount: moneyText(args.amount),
+        paymentMethod: args.method as 'cash' | 'wechat' | 'alipay' | 'bank',
+        bizDate: parseDate(args.bizDate),
+        remark: args.remark,
+        creatorId: BigInt(args.operatorId),
+      },
+    });
+    await this.recalcSupplierOrders(tx, args.supplierId);
+  }
+
+  /**
    * 重算某客户全部已出库销售单的收款状态（FIFO，E5）：
    * 现结流水直冲本单；其余流水按 biz_date+id 升序冲抵，以单据金额为上限。
    * 入口行锁 customers 行，串行化并发重算。

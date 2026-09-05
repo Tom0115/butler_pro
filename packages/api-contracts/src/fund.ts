@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { dateString } from './endpoint.js';
+import { SETTLE_METHODS } from './constants.js';
 import { moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money.js';
 
 // ---------------------------------------------------------------------------
@@ -89,7 +90,7 @@ export const PaymentCreateSchema = z
     customerId: z.number().int().nullable().default(null),
     supplierId: z.number().int().nullable().default(null),
     amount: amount('金额必须是数字').refine((v) => Number(v) > 0, '金额须大于 0'),
-    paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank']),
+    paymentMethod: z.enum(SETTLE_METHODS),
     bizDate: dateString,
     remark: z.string().max(500).nullable().default(null),
   })

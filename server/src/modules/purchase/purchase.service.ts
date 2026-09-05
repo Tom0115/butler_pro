@@ -15,6 +15,7 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, neg, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
@@ -27,7 +28,8 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 采购模块（REQUIREMENTS 3.2 / 5.1 / 规则 C 组）：
- * - 开单在途：不动库存、不生成应付（C1）
+ * - 开单在途：不动库存、不生成应付（C1）；开单时可顺手登记付款（先款后货，走
+ *   FundLedgerService 唯一入口记流水，货未到表现为供应商预付负余额）
  * - 编辑：仅 in_transit 可改（部分/已入库的冲正重入编辑）；乐观锁 B3
  * - 取消：仅 in_transit，取消 ≈ 作废，限管理员（铁律 10，权限码 sale.void）
  * - 货到确认在 purchase-inbound.service（入库管道）；行锁/前置校验在 purchase-lock
@@ -58,6 +60,7 @@ export class PurchaseService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
+    private readonly ledger: FundLedgerService,
     private readonly opLog: OperationLogService,
   ) {}
 
@@ -113,7 +116,7 @@ export class PurchaseService {
       try {
         const row = await this.prisma.$transaction(async (tx) => {
           const orderNo = await nextOrderNo(tx, 'purchase_orders', 'CG');
-          return tx.purchaseOrder.create({
+          const created = await tx.purchaseOrder.create({
             data: {
               orderNo,
               supplierId: dto.supplierId,
@@ -127,6 +130,21 @@ export class PurchaseService {
               items: { create: lines },
             },
           });
+          // 开单登记付款（先款后货，3.2）：记付款流水 + FIFO 重算，同事务原子提交；
+          // 货未到时表现为供应商预付负余额，货到入库后自动核销本单
+          if (dto.initialPayment != null) {
+            await this.ledger.recordSupplierPayment(tx, {
+              supplierId: dto.supplierId,
+              amount: dto.initialPayment.amount,
+              method: dto.initialPayment.paymentMethod,
+              bizDate: dto.orderDate,
+              remark:
+                dto.initialPayment.remark ??
+                `采购单 ${created.orderNo} 开单付款`,
+              operatorId: Number(operator.sub),
+            });
+          }
+          return created;
         });
         await this.opLog.log({
           userId: BigInt(operator.sub),
@@ -281,6 +299,8 @@ export class PurchaseService {
     status: string;
     totalAmount: DecInput;
     freight: DecInput;
+    paidAmount: DecInput;
+    paymentStatus: string;
     orderDate: Date;
     expectedArrivalDate: Date | null;
     logisticsNo: string | null;
@@ -298,6 +318,8 @@ export class PurchaseService {
       status: r.status,
       totalAmount: moneyText(r.totalAmount),
       freight: moneyText(r.freight),
+      paidAmount: moneyText(r.paidAmount),
+      paymentStatus: r.paymentStatus,
       orderDate: formatDate(r.orderDate),
       expectedArrivalDate: r.expectedArrivalDate ? formatDate(r.expectedArrivalDate) : null,
       logisticsNo: r.logisticsNo,

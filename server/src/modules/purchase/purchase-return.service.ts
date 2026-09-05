@@ -14,6 +14,7 @@ import type {
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, neg, moneyText, qtyText } from '../../common/utils/money.js';
@@ -46,6 +47,7 @@ export class PurchaseReturnService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
+    private readonly ledger: FundLedgerService,
     private readonly opLog: OperationLogService,
   ) {}
 
@@ -132,6 +134,8 @@ export class PurchaseReturnService {
               remark: '采购退货',
             });
           }
+          // 应付冲减（流水推导）：FIFO 重算该供应商全部单据付款状态（E5）
+          await this.ledger.recalcSupplierOrders(tx, dto.supplierId);
           return { returnNo, receiptId: created.id };
         });
         await this.opLog.log({
@@ -181,6 +185,12 @@ export class PurchaseReturnService {
         where: { id: BigInt(dto.id) },
         data: { status: 'cancelled' },
       });
+      // 作废回滚应付冲减：FIFO 重算该供应商单据付款状态（E5）
+      const row = await tx.purchaseReturnOrder.findUniqueOrThrow({
+        where: { id: BigInt(dto.id) },
+        select: { supplierId: true },
+      });
+      await this.ledger.recalcSupplierOrders(tx, Number(row.supplierId));
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),

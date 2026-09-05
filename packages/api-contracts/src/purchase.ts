@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { SETTLE_METHODS } from './constants.js';
 import { moneyDtoSchema, moneySchema } from './money.js';
 
 // ---------------------------------------------------------------------------
@@ -22,6 +23,19 @@ export const PURCHASE_ORDER_STATUS_NAMES: Record<PurchaseOrderStatus, string> = 
   partial: '部分入库',
   completed: '已入库',
   cancelled: '已取消',
+};
+
+/** 单据付款状态（5.1 冗余字段，E5 FIFO 推导缓存） */
+export const PURCHASE_PAYMENT_STATUS_NAMES: Record<string, string> = {
+  unpaid: '未付',
+  partial: '部分付款',
+  paid: '已付清',
+};
+
+export const PURCHASE_PAYMENT_STATUS_COLOR: Record<string, string> = {
+  unpaid: 'red',
+  partial: 'orange',
+  paid: 'green',
 };
 
 export const PURCHASE_RECEIPT_STATUS = {
@@ -85,6 +99,9 @@ export const PurchaseOrderDtoSchema = z.object({
   status: z.enum(['in_transit', 'partial', 'completed', 'cancelled']),
   totalAmount: moneyDtoSchema(),
   freight: moneyDtoSchema(),
+  /** 已付金额与付款状态（E5 冗余推导缓存：预付/付款经 FIFO 核销后由服务端刷新） */
+  paidAmount: moneyDtoSchema(),
+  paymentStatus: z.enum(['unpaid', 'partial', 'paid']),
   orderDate: z.string(),
   expectedArrivalDate: z.string().nullable(),
   logisticsNo: z.string().nullable(),
@@ -132,7 +149,18 @@ const PurchaseSaveBase = z.object({
   items: z.array(PurchaseItemInputSchema).min(1, '至少一条采购明细'),
 });
 
-export const PurchaseCreateSchema = PurchaseSaveBase;
+/** 开单时顺手登记的付款（3.2 先款后货，如 1688 现款下单）：
+ *  记一笔付款流水（FIFO），货未到表现为供应商负余额（预付），货到入库后自动核销本单。 */
+export const PurchaseInitialPaymentSchema = z.object({
+  amount: moneySchema('付款金额必须是数字').refine((v) => Number(v) > 0, '付款金额须大于 0'),
+  paymentMethod: z.enum(SETTLE_METHODS),
+  remark: z.string().max(200).nullable().default(null),
+});
+export type PurchaseInitialPaymentInput = z.infer<typeof PurchaseInitialPaymentSchema>;
+
+export const PurchaseCreateSchema = PurchaseSaveBase.extend({
+  initialPayment: PurchaseInitialPaymentSchema.nullable().default(null),
+});
 export type PurchaseCreateDto = z.infer<typeof PurchaseCreateSchema>;
 
 /** 编辑：乐观锁（B3）——expectedUpdatedAt 与服务端 updated_at 不一致即拒绝 */

@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import {
   PURCHASE_ORDER_STATUS_NAMES,
+  PURCHASE_PAYMENT_STATUS_COLOR,
+  PURCHASE_PAYMENT_STATUS_NAMES,
   type PurchaseOrderDto,
   type PurchaseOrderStatus,
 } from '@butler/api-contracts';
@@ -99,6 +101,17 @@ export default function PurchaseListPage() {
       width: 100,
       render: (v: PurchaseOrderStatus) => (
         <Tag color={PURCHASE_STATUS_COLOR[v]}>{PURCHASE_ORDER_STATUS_NAMES[v]}</Tag>
+      ),
+    },
+    {
+      title: '付款状态',
+      dataIndex: 'paymentStatus',
+      width: 100,
+      render: (v: string, row) => (
+        <Tag color={PURCHASE_PAYMENT_STATUS_COLOR[v] ?? 'default'}>
+          {PURCHASE_PAYMENT_STATUS_NAMES[v] ?? v}
+          {row.paidAmount ? ` ${money(row.paidAmount)}` : ''}
+        </Tag>
       ),
     },
     { title: '单据日期', dataIndex: 'orderDate', width: 110 },

@@ -5,9 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useNavigate, useParams } from 'react-router';
-import type { PurchaseItemInput } from '@butler/api-contracts';
+import type { PurchaseInitialPaymentInput, PurchaseItemInput } from '@butler/api-contracts';
+import type { PaymentMethod } from '@butler/api-contracts';
 import { purchaseApi } from '../../api/purchase';
 import { SupplierSelect } from '../../components/select/partner-select';
+import { PaymentMethodSelect } from '../../components/select/payment-method-select';
 import { ProductSelect } from '../../components/select/product-select';
 import { money } from '../../utils/format';
 import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
@@ -87,7 +89,19 @@ export default function PurchaseFormPage() {
     logisticsNo?: string;
     remark?: string;
     items: PurchaseItemInput[];
+    initialPayment?: { amount?: string; paymentMethod?: PaymentMethod; remark?: string };
   }) {
+    // 开单登记付款（3.2 先款后货，仅新建）：填了金额且 > 0 才记付款流水
+    const ipAmount = values.initialPayment?.amount;
+    const ipMethod = values.initialPayment?.paymentMethod;
+    const initialPayment =
+      ipAmount && cmpMoney(ipAmount, '0') > 0 && ipMethod
+        ? {
+            amount: ipAmount,
+            paymentMethod: ipMethod as PurchaseInitialPaymentInput['paymentMethod'],
+            remark: values.initialPayment?.remark?.trim() || null,
+          }
+        : null;
     const body = {
       supplierId: values.supplierId,
       orderDate: values.orderDate.format('YYYY-MM-DD'),
@@ -103,7 +117,7 @@ export default function PurchaseFormPage() {
         expectedUpdatedAt: detailQuery.data!.updatedAt,
       });
     } else {
-      await purchaseApi.purchaseCreate(body);
+      await purchaseApi.purchaseCreate({ ...body, initialPayment });
     }
     message.success('保存成功');
     navigate('/purchase/list');
@@ -195,6 +209,51 @@ export default function PurchaseFormPage() {
             </Typography.Text>
           </div>
         </Card>
+
+        {!editingId && (
+          <Card size="small" title="开单登记付款（先款后货，选填）" style={{ marginTop: 16 }}>
+            <Space size={16} wrap>
+              <Form.Item
+                name={['initialPayment', 'amount']}
+                label="付款金额"
+                rules={[
+                  {
+                    validator: (_r, v: string | undefined) =>
+                      !v || cmpMoney(v, '0') > 0
+                        ? Promise.resolve()
+                        : Promise.reject(new Error('付款金额须大于 0')),
+                  },
+                ]}
+              >
+                <InputNumber stringMode min="0" precision={2} placeholder="如 1000.00" style={{ width: 150 }} />
+              </Form.Item>
+              <Form.Item
+                name={['initialPayment', 'paymentMethod']}
+                label="支付方式"
+                dependencies={[['initialPayment', 'amount']]}
+                rules={[
+                  ({ getFieldValue }) => ({
+                    validator: (_r, v: PaymentMethod | undefined) => {
+                      const amt = getFieldValue(['initialPayment', 'amount']) as string | undefined;
+                      if (amt && cmpMoney(amt, '0') > 0 && !v) {
+                        return Promise.reject(new Error('已填付款金额时必须选择支付方式'));
+                      }
+                      return Promise.resolve();
+                    },
+                  }),
+                ]}
+              >
+                <PaymentMethodSelect credit="exclude" placeholder="选择支付方式" style={{ width: 140 }} />
+              </Form.Item>
+              <Form.Item name={['initialPayment', 'remark']} label="付款备注">
+                <Input maxLength={200} placeholder="选填" style={{ width: 240 }} />
+              </Form.Item>
+            </Space>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              付款立即记入资金流水：货未到时表现为该供应商预付（负余额），货到入库后自动核销本单。
+            </Typography.Text>
+          </Card>
+        )}
 
         <Card size="small" style={{ marginTop: 16 }}>
           <Space size={16} wrap>

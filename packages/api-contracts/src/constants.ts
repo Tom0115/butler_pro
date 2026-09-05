@@ -5,6 +5,11 @@
 // 禁止在前后端业务代码里散写字符串字面量。
 // ---------------------------------------------------------------------------
 
+/** 收付款流水支付方式（无 credit——赊账是销售单语义，不产生资金流水；采购/销售单现结同用） */
+export const SETTLE_METHODS = ['cash', 'wechat', 'alipay', 'bank'] as const;
+
+export type SettleMethod = (typeof SETTLE_METHODS)[number];
+
 /** 用户状态（对应 Prisma enum UserStatus） */
 export const USER_STATUS = {
   ENABLED: 'enabled',

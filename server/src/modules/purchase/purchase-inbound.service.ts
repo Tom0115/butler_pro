@@ -13,6 +13,7 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, dec, round2, type DecInput } from '../../common/utils/money.js';
@@ -27,7 +28,8 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * 货到确认（按单/分批）与免单直入共用同一条入库管道：
  * 锁单 → 生成入库批次 → 逐商品（id 序防死锁）应用 applyInboundLine 管道：
  * 锁商品行 → 加库存+流水（B1）→ 均价重算（A3+A6，purchase-calc）→
- * 最近进价/最近入库/默认供应商联动（C6）。
+ * 最近进价/最近入库/默认供应商联动（C6）→ 应付生成后 FIFO 重算该供应商全部单据
+ * 付款状态（E5，经 FundLedgerService——开单预付在此自动核销）。
  * 金额/数量（9.10 string 模式）：契约入参即 canonical 文本，全程 DecInput 运算，
  * 落库/响应均为 canonical 文本，禁止 Number() 往返。
  */
@@ -50,6 +52,7 @@ export class PurchaseInboundService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
+    private readonly ledger: FundLedgerService,
     private readonly opLog: OperationLogService,
   ) {}
 
@@ -141,6 +144,8 @@ export class PurchaseInboundService {
         where: { id: BigInt(dto.purchaseOrderId) },
         data: { status: allDone ? 'completed' : 'partial' },
       });
+      // 应付已生成/增加：FIFO 重算该供应商全部单据付款状态（E5，开单预付在此核销）
+      await this.ledger.recalcSupplierOrders(tx, Number(locked.supplierId));
     });
 
     await this.opLog.log({
@@ -203,6 +208,8 @@ export class PurchaseInboundService {
           today,
         });
       }
+      // 免单直入同样生成应付：FIFO 重算该供应商单据付款状态（E5）
+      await this.ledger.recalcSupplierOrders(tx, dto.supplierId);
     });
 
     await this.opLog.log({
