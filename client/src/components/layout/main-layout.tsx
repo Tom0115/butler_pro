@@ -62,7 +62,7 @@ export default function MainLayout() {
   const openMenu = menus.find((m) => m.key === openKey) ?? null;
 
   return (
-    <Layout style={{ minHeight: '100vh', flexDirection: 'row' }}>
+    <Layout hasSider style={{ height: '100vh', overflow: 'hidden' }}>
       <SideNav
         menus={menus}
         pathname={location.pathname}
@@ -85,7 +85,7 @@ export default function MainLayout() {
         />
       )}
 
-      <Layout>
+      <Layout style={{ overflow: 'hidden' }}>
         <Layout.Header
           style={{
             background: '#fff',
@@ -98,12 +98,9 @@ export default function MainLayout() {
         >
           <UserDropdown />
         </Layout.Header>
-        <Layout.Content style={{ margin: 16 }}>
+        <Layout.Content style={{ margin: 16, overflow: 'auto' }}>
           <Outlet />
         </Layout.Content>
-        <Layout.Footer style={{ textAlign: 'center', fontSize: 12, color: '#999' }}>
-          butler-pro 进销存 · v0.1.0
-        </Layout.Footer>
       </Layout>
     </Layout>
   );
