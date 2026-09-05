@@ -205,6 +205,7 @@ export default function SalesListPage() {
       />
 
       <FillTable
+        tableKey="sale.list"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

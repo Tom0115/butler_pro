@@ -154,6 +154,7 @@ export default function SaleReturnPage() {
       </div>
 
       <FillTable
+        tableKey="sale.return"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

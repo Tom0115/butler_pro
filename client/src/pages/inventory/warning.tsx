@@ -54,6 +54,7 @@ export default function StockWarningPage() {
         <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()} />
       </Space>
       <FillTable
+        tableKey="inventory.warning"
         rowKey="productId"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

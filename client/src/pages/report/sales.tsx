@@ -89,6 +89,7 @@ export default function SalesReportPage() {
         )}
       </Space>
       <FillTable
+        tableKey="report.sales"
         rowKey="key"
         columns={columns}
         dataSource={query.data?.list ?? []}

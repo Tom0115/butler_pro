@@ -61,6 +61,7 @@ export default function InventorySummaryReportPage() {
         </Typography.Text>
       </Space>
       <FillTable
+        tableKey="report.inventory-summary"
         rowKey="productId"
         size="small"
         columns={columns}

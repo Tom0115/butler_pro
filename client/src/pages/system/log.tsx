@@ -87,6 +87,7 @@ export default function OperationLogPage() {
       </div>
 
       <FillTable<LogDto>
+        tableKey="system.log"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

@@ -162,6 +162,7 @@ export default function FundRecordsPage() {
       )}
 
       <FillTable
+        tableKey="fund.records"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

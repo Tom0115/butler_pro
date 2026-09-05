@@ -164,6 +164,7 @@ export default function UserManagePage() {
       </div>
 
       <FillTable<UserDto>
+        tableKey="system.user"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

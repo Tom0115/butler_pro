@@ -145,6 +145,7 @@ export default function ProductListPage() {
       </Space>
 
       <FillTable
+        tableKey="product.list"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

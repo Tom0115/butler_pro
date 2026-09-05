@@ -127,6 +127,7 @@ export default function StocktakePage() {
       </Space>
 
       <FillTable
+        tableKey="inventory.stocktake"
         rowKey="id"
         columns={listColumns}
         dataSource={listQuery.data?.list ?? []}

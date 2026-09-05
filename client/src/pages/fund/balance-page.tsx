@@ -104,6 +104,7 @@ export function FundBalancePage({ kind }: { kind: 'receivable' | 'payable' }) {
         <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()} />
       </Space>
       <FillTable
+        tableKey={`fund.balance.${kind}`}
         rowKey="partyId"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

@@ -135,7 +135,7 @@ export function CatalogPage<T extends { id: number; name: string }>({
           </Button>
         )}
       </div>
-      <FillTable rowKey="id" columns={actionColumns} dataSource={data?.list ?? []} loading={isFetching} pagination={false} />
+      <FillTable tableKey={`catalog.${title}`} rowKey="id" columns={actionColumns} dataSource={data?.list ?? []} loading={isFetching} pagination={false} />
       <Modal
         title={editing?.id ? `编辑${title}` : `新增${title}`}
         open={!!editing}

@@ -77,6 +77,7 @@ export default function InventoryRecordsPage() {
         />
       </Space>
       <FillTable
+        tableKey="inventory.records"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

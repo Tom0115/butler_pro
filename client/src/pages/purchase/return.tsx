@@ -114,6 +114,7 @@ export default function PurchaseReturnPage() {
       </div>
 
       <FillTable
+        tableKey="purchase.return"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

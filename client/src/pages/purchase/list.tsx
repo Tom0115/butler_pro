@@ -213,6 +213,7 @@ export default function PurchaseListPage() {
       />
 
       <FillTable
+        tableKey="purchase.list"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

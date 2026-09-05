@@ -151,6 +151,7 @@ export default function CustomerPage() {
       </div>
 
       <FillTable
+        tableKey="product.customer"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

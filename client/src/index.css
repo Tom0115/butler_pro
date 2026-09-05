@@ -83,6 +83,61 @@ body {
   overflow: hidden;
 }
 
+/* ---------------- 表头列宽拖拽手柄（components/table-column-resize.tsx） ---------------- */
+.fill-table .ant-table-thead > tr > th {
+  position: relative;
+}
+
+.col-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  width: 11px;
+  z-index: 2;
+  cursor: col-resize;
+  /* 触摸拖拽时不触发页面滚动（移动端拖拽调宽） */
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.col-resize-handle::before {
+  content: '';
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+
+/* 悬停淡显提示可拖拽；拖拽中高亮分隔线 */
+th:hover > .col-resize-handle::before {
+  background: rgba(22, 119, 255, 0.28);
+}
+
+.col-resize-handle.dragging::before {
+  background: #1677ff;
+}
+
+/* 拖拽中的当前宽度数值气泡 */
+.col-resize-tip {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+
 /* ---------------- 侧边栏（宽 100 白底） ---------------- */
 .side {
   width: 100px;

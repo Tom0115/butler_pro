@@ -168,6 +168,7 @@ export default function SupplierPage() {
       </div>
 
       <FillTable
+        tableKey="product.supplier"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

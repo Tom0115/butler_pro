@@ -162,6 +162,7 @@ export default function InventoryAdjustPage() {
         )}
       </Space>
       <FillTable
+        tableKey="inventory.adjust"
         rowKey="id"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

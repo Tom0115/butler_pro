@@ -98,6 +98,7 @@ export default function StockPage() {
         />
       </div>
       <FillTable
+        tableKey="inventory.stock"
         rowKey="productId"
         columns={columns}
         dataSource={listQuery.data?.list ?? []}

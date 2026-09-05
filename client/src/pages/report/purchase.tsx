@@ -51,6 +51,7 @@ export default function PurchaseReportPage() {
         <Button icon={<ReloadOutlined />} onClick={() => query.refetch()} />
       </Space>
       <FillTable
+        tableKey="report.purchase"
         rowKey="supplierId"
         columns={columns}
         dataSource={query.data?.list ?? []}
