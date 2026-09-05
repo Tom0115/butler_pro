@@ -37,7 +37,18 @@ export class FundService {
   // ---------------- 收付款流水 CRUD ----------------
 
   async paymentList(query: PaymentListQuery) {
+    // 业务日期范围（含端点）
+    const dateRange =
+      query.startDate != null || query.endDate != null
+        ? {
+            bizDate: {
+              ...(query.startDate != null ? { gte: parseDate(query.startDate) } : {}),
+              ...(query.endDate != null ? { lte: parseDate(query.endDate) } : {}),
+            },
+          }
+        : {};
     const where = {
+      ...dateRange,
       ...(query.type ? { type: query.type } : {}),
       ...(query.keyword
         ? {
@@ -49,7 +60,7 @@ export class FundService {
           }
         : {}),
     };
-    const [rows, total] = await Promise.all([
+    const [rows, total, byMethod, totalAgg] = await Promise.all([
       this.prisma.paymentRecord.findMany({
         where,
         include: {
@@ -62,7 +73,25 @@ export class FundService {
         take: query.pageSize,
       }),
       this.prisma.paymentRecord.count({ where }),
+      // 汇总与列表同筛选口径（3.5：按支付方式/时间段汇总统计）
+      this.prisma.paymentRecord.groupBy({
+        by: ['paymentMethod'],
+        where,
+        _count: { _all: true },
+        _sum: { amount: true },
+        orderBy: { paymentMethod: 'asc' },
+      }),
+      this.prisma.paymentRecord.aggregate({ where, _count: { _all: true }, _sum: { amount: true } }),
     ]);
+    const summary = {
+      totalCount: totalAgg._count._all,
+      totalAmount: moneyText(totalAgg._sum.amount ?? '0'),
+      byMethod: byMethod.map((g) => ({
+        paymentMethod: g.paymentMethod,
+        count: g._count._all,
+        amount: moneyText(g._sum.amount ?? '0'),
+      })),
+    };
     return {
       list: rows.map((r) => ({
         id: Number(r.id),
@@ -81,6 +110,7 @@ export class FundService {
         updatedAt: formatDateTime(r.updatedAt),
       })),
       total,
+      summary,
     };
   }
 

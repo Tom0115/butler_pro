@@ -25,6 +25,8 @@ const SaleEditPage = lazy(() => import('./pages/sale/edit'));
 const SaleReturnPage = lazy(() => import('./pages/sale/return'));
 const SalePrintPage = lazy(() => import('./pages/sale/print'));
 const SaleReturnPrintPage = lazy(() => import('./pages/sale/print-return'));
+const PurchasePrintPage = lazy(() => import('./pages/purchase/print'));
+const StocktakePrintPage = lazy(() => import('./pages/inventory/stocktake-print'));
 const ReceivablePage = lazy(() => import('./pages/fund/receivable'));
 const PayablePage = lazy(() => import('./pages/fund/payable'));
 const FundRecordsPage = lazy(() => import('./pages/fund/records'));
@@ -69,6 +71,24 @@ export default function Router() {
           element={
             <RequireAuth>
               <SaleReturnPrintPage />
+            </RequireAuth>
+          }
+        />
+        {/* 采购单打印/导出长图（A4） */}
+        <Route
+          path="/purchase/print/:id"
+          element={
+            <RequireAuth>
+              <PurchasePrintPage />
+            </RequireAuth>
+          }
+        />
+        {/* 盘点表打印（A4，M5 遗留补齐） */}
+        <Route
+          path="/inventory/stocktake/print/:id"
+          element={
+            <RequireAuth>
+              <StocktakePrintPage />
             </RequireAuth>
           }
         />

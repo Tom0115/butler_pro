@@ -3,6 +3,7 @@ import { App, Button, Drawer, Modal, Space, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
 import {
   STOCKTAKE_STATUS_NAMES,
   type StocktakeDto,
@@ -24,6 +25,7 @@ const STATUS_COLOR: Record<StocktakeStatus, string> = {
 /** 库存盘点（3.4/A8）：生成快照 → 录实盘 → 确认调库存（确认=管理员） */
 export default function StocktakePage() {
   const { message } = App.useApp();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { has } = usePermission();
   const canStocktake = has('inventory.stocktake');
@@ -95,11 +97,18 @@ export default function StocktakePage() {
     {
       title: '操作',
       key: 'actions',
-      width: 90,
+      width: 130,
       render: (_: unknown, record: Omit<StocktakeDto, 'items'>) => (
-        <Button type="link" size="small" onClick={() => setDetailId(record.id)}>
-          打开
-        </Button>
+        <>
+          <Button type="link" size="small" onClick={() => setDetailId(record.id)}>
+            打开
+          </Button>
+          {record.status !== 'cancelled' && (
+            <Button type="link" size="small" onClick={() => navigate(`/inventory/stocktake/print/${record.id}`)}>
+              打印
+            </Button>
+          )}
+        </>
       ),
     },
   ];

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { App, Button, Input, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
+import { App, Button, DatePicker, Input, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Dayjs } from 'dayjs';
 import { PAYMENT_METHOD_NAMES, type PaymentRecordDto } from '@butler/api-contracts';
 import { fundApi } from '../../api/fund';
 import { useDebounced } from '../../hooks/use-debounced';
@@ -14,6 +15,7 @@ import { PaymentEditModal, type PaymentEditTarget } from './payment-edit-modal';
 /**
  * 收付款记录（3.5）：登记收款（SK）/付款（FK），可改可删（删除仅管理员）。
  * 任何变更后服务端 FIFO 重算该往来方全部单据付款状态（E5）。
+ * 按类型/业务日期范围筛选，汇总（笔数/金额/按支付方式）与列表同口径（3.5）。
  */
 
 type PayType = 'receipt' | 'payment';
@@ -27,13 +29,17 @@ export default function FundRecordsPage() {
 
   const [type, setType] = useState<PayType | undefined>();
   const [keyword, setKeyword] = useState('');
+  const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const debouncedKeyword = useDebounced(keyword);
   const { page, pageSize, setPage, pagination } = usePagination();
 
+  const startDate = range?.[0] ? range[0].format('YYYY-MM-DD') : null;
+  const endDate = range?.[1] ? range[1].format('YYYY-MM-DD') : null;
+
   const listQuery = useQuery({
-    queryKey: ['fund', 'payment', 'list', { page, pageSize, type, keyword: debouncedKeyword }],
+    queryKey: ['fund', 'payment', 'list', { page, pageSize, type, keyword: debouncedKeyword, startDate, endDate }],
     queryFn: () =>
-      fundApi.paymentList({ page, pageSize, type, keyword: debouncedKeyword || undefined }),
+      fundApi.paymentList({ page, pageSize, type, keyword: debouncedKeyword || undefined, startDate, endDate }),
     placeholderData: (prev) => prev,
   });
 
@@ -125,6 +131,14 @@ export default function FundRecordsPage() {
             setPage(1);
           }}
         />
+        <DatePicker.RangePicker
+          value={range}
+          onChange={(v) => {
+            setRange(v);
+            setPage(1);
+          }}
+          allowClear
+        />
         <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()} />
         {canPay && (
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
@@ -132,6 +146,19 @@ export default function FundRecordsPage() {
           </Button>
         )}
       </Space>
+
+      {listQuery.data?.summary && (
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+          共 <Typography.Text strong>{listQuery.data.summary.totalCount}</Typography.Text> 笔，合计{' '}
+          <Typography.Text strong>{money(listQuery.data.summary.totalAmount)}</Typography.Text>
+          {listQuery.data.summary.byMethod.map((m) => (
+            <Tag key={m.paymentMethod} style={{ marginLeft: 8 }}>
+              {PAYMENT_METHOD_NAMES[m.paymentMethod as keyof typeof PAYMENT_METHOD_NAMES] ?? m.paymentMethod}{' '}
+              {m.count} 笔 {money(m.amount)}
+            </Tag>
+          ))}
+        </Typography.Paragraph>
+      )}
 
       <Table
         rowKey="id"

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { defineEndpoint, PageQuerySchema } from './endpoint.js';
 import { dateString } from './endpoint.js';
 import { SETTLE_METHODS } from './constants.js';
 import { moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money.js';
@@ -81,8 +81,24 @@ export type FundFlowDto = z.infer<typeof FundFlowDtoSchema>;
 export const PaymentListQuerySchema = PageQuerySchema.extend({
   type: z.enum(['receipt', 'payment']).optional(),
   keyword: z.string().optional(), // 单号 / 客户名 / 供应商名
+  startDate: dateString.nullable().default(null), // 业务日期范围（含端点）
+  endDate: dateString.nullable().default(null),
 });
 export type PaymentListQuery = z.infer<typeof PaymentListQuerySchema>;
+
+/** 收付款汇总（与列表同筛选口径，3.5 按支付方式/时间段汇总统计） */
+export const PaymentSummaryDtoSchema = z.object({
+  totalCount: z.number(),
+  totalAmount: moneyDtoSchema(),
+  byMethod: z.array(
+    z.object({
+      paymentMethod: z.string(),
+      count: z.number(),
+      amount: moneyDtoSchema(),
+    }),
+  ),
+});
+export type PaymentSummaryDto = z.infer<typeof PaymentSummaryDtoSchema>;
 
 export const PaymentCreateSchema = z
   .object({
@@ -115,7 +131,11 @@ export const PayableFlowSchema = z.object({ supplierId: z.number().int() });
 export const fundContracts = {
   paymentList: defineEndpoint('POST', '/fund/payment/list', {
     body: PaymentListQuerySchema,
-    response: PageResultSchema(PaymentRecordDtoSchema),
+    response: z.object({
+      list: z.array(PaymentRecordDtoSchema),
+      total: z.number(),
+      summary: PaymentSummaryDtoSchema,
+    }),
   }),
   paymentCreate: defineEndpoint('POST', '/fund/payment/create', {
     body: PaymentCreateSchema,

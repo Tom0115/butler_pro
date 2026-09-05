@@ -4,6 +4,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import dayjs from 'dayjs';
 import {
   PURCHASE_ORDER_STATUS_NAMES,
   PURCHASE_PAYMENT_STATUS_COLOR,
@@ -120,14 +121,15 @@ export default function PurchaseListPage() {
       dataIndex: 'expectedArrivalDate',
       width: 110,
       render: (v: string | null, row) => {
-        if (!v) return '—';
-        // 在途且已过预计到货日 → 标黄提醒（3.2 在途提醒）
-        const overdue =
-          (row.status === 'in_transit' || row.status === 'partial') && v < new Date().toISOString().slice(0, 10);
+        const active = row.status === 'in_transit' || row.status === 'partial';
+        const today = dayjs().format('YYYY-MM-DD');
+        const sevenDaysAgo = dayjs().subtract(7, 'day').format('YYYY-MM-DD');
+        // 在途提醒（3.2）：填了预计到货日期已过 → 超期；未填 → 下单超 7 天默认提醒
+        const overdue = active && ((v != null && v < today) || (v == null && row.orderDate < sevenDaysAgo));
         return (
           <span style={overdue ? { color: '#d48806', fontWeight: 600 } : undefined}>
-            {v}
-            {overdue ? ' ⚠已超期' : ''}
+            {v ?? '—'}
+            {overdue ? (v != null ? '（已超期）' : '（超7天未到）') : ''}
           </span>
         );
       },
@@ -137,7 +139,7 @@ export default function PurchaseListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 190,
+      width: 230,
       fixed: 'right',
       render: (_: unknown, row) => (
         <Space size={0}>
@@ -162,6 +164,9 @@ export default function PurchaseListPage() {
               </Button>
             </Popconfirm>
           )}
+          <Button type="link" size="small" onClick={() => navigate(`/purchase/print/${row.id}`)}>
+            打印
+          </Button>
           <Button type="link" size="small" onClick={() => setDetailId(row.id)}>
             详情
           </Button>
