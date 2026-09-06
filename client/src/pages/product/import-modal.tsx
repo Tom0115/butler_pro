@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Alert, App, Button, Modal, Space, Table, Typography, Upload } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { Alert, App, Button, Modal, Space, Typography, Upload } from 'antd';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { useMutation } from '@tanstack/react-query';
 import { productApi } from '../../api/product';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import {
   downloadTemplate,
   parseWorkbook,
@@ -50,29 +51,34 @@ export function ProductImportModal({ open, onClose }: { open: boolean; onClose: 
     },
   });
 
-  const previewColumns: ColumnsType<ParsedRow> = [
-    { title: '行', dataIndex: '__row', width: 50 },
-    { title: '编码', dataIndex: 'code', width: 80, render: (v) => v ?? '自动' },
-    { title: '名称', dataIndex: 'name', width: 160, ellipsis: true },
-    { title: '分类', dataIndex: 'categoryPath', width: 110, ellipsis: true },
-    { title: '品牌', dataIndex: 'brandName', width: 90, render: (v) => v ?? '—' },
-    { title: '规格', dataIndex: 'spec', width: 100, render: (v) => v ?? '—' },
-    { title: '单位', dataIndex: 'unitName', width: 60 },
-    { title: '销售价', dataIndex: 'salePrice', width: 80 },
-    { title: '期初库存', dataIndex: 'initialQty', width: 80, render: (v) => v ?? 0 },
+  const previewColumns: AgTableColumn<ParsedRow>[] = [
+    { field: '__row', headerName: '行', width: 50 },
+    { field: 'code', headerName: '编码', width: 80, valueFormatter: (p) => p.value ?? '自动' },
+    { field: 'name', headerName: '名称', width: 160, tooltipField: 'name' },
+    { field: 'categoryPath', headerName: '分类', width: 110 },
+    { field: 'brandName', headerName: '品牌', width: 90, valueFormatter: (p) => p.value ?? '—' },
+    { field: 'spec', headerName: '规格', width: 100, valueFormatter: (p) => p.value ?? '—' },
+    { field: 'unitName', headerName: '单位', width: 60 },
+    { field: 'salePrice', headerName: '销售价', width: 80 },
+    { field: 'initialQty', headerName: '期初库存', width: 80, valueFormatter: (p) => String(p.value ?? 0) },
   ];
 
-  const resultColumns: ColumnsType<ImportRowResult> = [
-    { title: '行', dataIndex: 'row', width: 50 },
-    { title: '名称', dataIndex: 'name', width: 150, ellipsis: true },
-    { title: '编码', dataIndex: 'code', width: 80, render: (v) => v ?? '—' },
+  const resultColumns: AgTableColumn<ImportRowResult>[] = [
+    { field: 'row', headerName: '行', width: 50 },
+    { field: 'name', headerName: '名称', width: 150, tooltipField: 'name' },
+    { field: 'code', headerName: '编码', width: 80, valueFormatter: (p) => p.value ?? '—' },
     {
-      title: '结果',
-      dataIndex: 'success',
+      colId: 'success',
+      headerName: '结果',
       width: 70,
-      render: (ok: boolean) => (ok ? <Typography.Text type="success">成功</Typography.Text> : <Typography.Text type="danger">失败</Typography.Text>),
+      cellRenderer: (p: ICellRendererParams<ImportRowResult, boolean>) =>
+        p.value ? (
+          <Typography.Text type="success">成功</Typography.Text>
+        ) : (
+          <Typography.Text type="danger">失败</Typography.Text>
+        ),
     },
-    { title: '说明', dataIndex: 'message', ellipsis: true, render: (v) => v || '—' },
+    { field: 'message', headerName: '说明', flex: 1, minWidth: 120, tooltipField: 'message', valueFormatter: (p) => p.value || '—' },
   ];
 
   return (
@@ -140,13 +146,14 @@ export function ProductImportModal({ open, onClose }: { open: boolean; onClose: 
               message={`已解析「${fileName}」：共 ${rows.length} 行数据。确认无误后点"开始导入"；单行失败不影响其他行。`}
             />
           )}
-          <Table<ParsedRow>
+          <AgTable<ParsedRow>
             rowKey="__row"
             size="small"
+            gridOptions={{ domLayout: 'autoHeight' }}
             columns={previewColumns}
-            dataSource={rows ?? []}
-            pagination={rows && rows.length > 10 ? { pageSize: 10 } : false}
-            locale={{ emptyText: '请先下载模板并选择填好的 Excel 文件' }}
+            rowData={rows ?? []}
+            emptyText="请先下载模板并选择填好的 Excel 文件"
+            pagination={{ mode: 'local', pageSize: 10 }}
           />
         </>
       ) : (
@@ -159,12 +166,13 @@ export function ProductImportModal({ open, onClose }: { open: boolean; onClose: 
               result.failCount > 0 ? '。可修正失败原因后重新导入失败行' : ''
             }`}
           />
-          <Table<ImportRowResult>
+          <AgTable<ImportRowResult>
             rowKey="row"
             size="small"
+            gridOptions={{ domLayout: 'autoHeight' }}
             columns={resultColumns}
-            dataSource={result.results}
-            pagination={result.results.length > 10 ? { pageSize: 10 } : false}
+            rowData={result.results}
+            pagination={{ mode: 'local', pageSize: 10 }}
           />
         </>
       )}

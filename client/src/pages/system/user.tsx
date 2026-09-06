@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { App, Button, Input, Popconfirm, Select, Space, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { USER_STATUS } from '@butler/api-contracts';
 import type { UserDto } from '@butler/api-contracts';
 import { systemApi } from '../../api/system';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { useAuthStore } from '../../store/auth';
 import { UserEditModal, type UserEditTarget } from './user-edit-modal';
 import { UserResetPasswordModal } from './user-reset-password-modal';
@@ -57,71 +57,76 @@ export default function UserManagePage() {
     label: r.name,
   }));
 
-  const columns: ColumnsType<UserDto> = [
-    { title: '用户名', dataIndex: 'username', width: 120 },
-    { title: '姓名', dataIndex: 'name', width: 120 },
-    { title: '角色', dataIndex: 'roleName', width: 100 },
+  const columns: AgTableColumn<UserDto>[] = [
+    { field: 'username', headerName: '用户名', width: 120 },
+    { field: 'name', headerName: '姓名', width: 120 },
+    { field: 'roleName', headerName: '角色', width: 100 },
     {
-      title: '状态',
-      dataIndex: 'status',
+      field: 'status',
+      headerName: '状态',
       width: 90,
-      render: (s: UserDto['status']) =>
-        s === USER_STATUS.ENABLED ? (
+      cellRenderer: (p: ICellRendererParams<UserDto, UserDto['status']>) =>
+        p.value === USER_STATUS.ENABLED ? (
           <Tag color="green">启用</Tag>
         ) : (
           <Tag color="red">停用</Tag>
         ),
     },
     {
-      title: '最近登录',
-      dataIndex: 'lastLoginAt',
+      field: 'lastLoginAt',
+      headerName: '最近登录',
       width: 170,
-      render: (v: string | null) => v ?? '—',
+      valueFormatter: (p) => p.value ?? '—',
     },
-    { title: '备注', dataIndex: 'remark', ellipsis: true },
+    { field: 'remark', headerName: '备注', flex: 1, minWidth: 120, tooltipField: 'remark' },
     {
-      title: '操作',
-      key: 'actions',
+      colId: 'actions',
+      headerName: '操作',
       width: 210,
-      render: (_, record) => (
-        <Space size={4}>
-          <Button
-            type="link"
-            size="small"
-            onClick={() =>
-              setEditing({
-                id: record.id,
-                username: record.username,
-                name: record.name,
-                roleId: record.roleId,
-                remark: record.remark ?? undefined,
-              })
-            }
-          >
-            编辑
-          </Button>
-          <Button type="link" size="small" onClick={() => setResetTarget(record)}>
-            重置密码
-          </Button>
-          {record.id !== me?.id &&
-            (record.status === USER_STATUS.ENABLED ? (
-              <Popconfirm
-                title="停用后该账号将无法登录，确认停用？"
-                onConfirm={() => toggleMut.mutate(record.id)}
-              >
-                <Button type="link" size="small" danger>
-                  停用
-                </Button>
-              </Popconfirm>
-            ) : (
-              <Popconfirm title="确认恢复启用该账号？" onConfirm={() => toggleMut.mutate(record.id)}>
-                <Button type="link" size="small">
-                  启用
-                </Button>
-              </Popconfirm>
-            ))}
-        </Space>
-      ),
+      pinned: 'right',
+      cellRenderer: (p: ICellRendererParams<UserDto>) => {
+        const record = p.data;
+        if (!record) return null;
+        return (
+          <Space size={4}>
+            <Button
+              type="link"
+              size="small"
+              onClick={() =>
+                setEditing({
+                  id: record.id,
+                  username: record.username,
+                  name: record.name,
+                  roleId: record.roleId,
+                  remark: record.remark ?? undefined,
+                })
+              }
+            >
+              编辑
+            </Button>
+            <Button type="link" size="small" onClick={() => setResetTarget(record)}>
+              重置密码
+            </Button>
+            {record.id !== me?.id &&
+              (record.status === USER_STATUS.ENABLED ? (
+                <Popconfirm
+                  title="停用后该账号将无法登录，确认停用？"
+                  onConfirm={() => toggleMut.mutate(record.id)}
+                >
+                  <Button type="link" size="small" danger>
+                    停用
+                  </Button>
+                </Popconfirm>
+              ) : (
+                <Popconfirm title="确认恢复启用该账号？" onConfirm={() => toggleMut.mutate(record.id)}>
+                  <Button type="link" size="small">
+                    启用
+                  </Button>
+                </Popconfirm>
+              ))}
+          </Space>
+        );
+      },
     },
   ];
 
@@ -163,11 +168,11 @@ export default function UserManagePage() {
         </Button>
       </div>
 
-      <FillTable<UserDto>
-        tableKey="system.user"
+      <AgTable<UserDto>
         rowKey="id"
+        persistenceKey="system.user"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
         pagination={{
           current: params.page,

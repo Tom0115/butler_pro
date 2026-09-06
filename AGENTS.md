@@ -53,6 +53,8 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 5. **git CRLF 警告** → 无害可忽略
 6. **表格内浮层被 ellipsis 列裁剪 / 列宽拖拽掉帧** → 见 9.9 ⑮（浮层 portal 到 body；拖拽期 shouldCellUpdate + rAF 合帧）
 7. **AG Grid 列宽持久化被重置/回写污染** → 见 9.9 ⑯（持久化宽度必须渲染期合并进 colDefs，勿用 applyColumnState）
+8. **AG Grid 行内可编辑控件打字丢焦点** → 见 9.9 ⑰（类 renderer + refresh 返回 true，禁止函数式）
+9. **重构 import 后页面报"xxx is not defined"但 typecheck 全绿** → 坑①变体，先重启 dev server，勿排查代码（见 9.9 ⑱）
 
 ### 文档地图
 
@@ -158,7 +160,7 @@ butler-pro/
 - **开单页键盘流**：搜索框回车 = 选中首个结果加入购物车 → 焦点跳数量框可直改 → 回车确认，全程可不碰鼠标（高频页面键盘优先）
 - **表单**：AntD Form 自带校验，规则与后端 zod schema 保持一致（人肉对照，后端为准）；金额输入用数字输入框并统一两位小数展示
 - **组件复用**：列表页（搜索区 + 表格 + 分页）抽成通用组件；所有打印/导出视图独立组件，不复用页面布局
-- **表格统一走 AgTable（2026-09-06 定稿，AG Grid Enterprise 36 二次封装）**：列表页用 `components/ag-table` 的 `<AgTable>`，禁止直接 import `ag-grid-*`。要点——①分页一律 antd Pagination（受控配置直接兼容 `usePagination` 的返回值；本地小数据集用 `{ mode: 'local', pageSize }` 客户端切片；AG Grid 内建分页强制关闭）；②主题由 antd token 经 Theming API 驱动（换主题表格自动跟随），文案统一中文；③业务列 = `AgTableColumn<T>`（ColDef 透传，cellRenderer/valueFormatter/pinned 随意用），**排序/筛选默认关闭**——服务端分页下客户端排序只作用于当前页易误导，需排序的列显式开启并确认后端支持；④原生能力透传：全部事件与选项经 `gridOptions`（封装独占键被忽略），GridApi 经 `apiRef`（配合 `useAgGridApi()`）或 `onGridReady` 暴露；⑤列宽持久化传 `persistenceKey`（已调宽列以持久化值为准，覆盖代码内 width，见 9.9 ⑯）；⑥在 Drawer/Modal 等无定高容器内必须传 `height`，`.fill-page` 等 flex 容器内自动占满剩余高度；已有页面迁移示例见 `pages/product/list.tsx` + `product-columns.tsx`，其余 antd 表格页面按此样板逐步迁移
+- **表格统一走 AgTable（2026-09-06 定稿，AG Grid Enterprise 36 二次封装；同日全量迁移完成）**：所有屏幕端表格用 `components/ag-table` 的 `<AgTable>`，业务代码禁止直接 import `ag-grid-*`。要点——①分页一律 antd Pagination（受控配置直接兼容 `usePagination` 的返回值；本地小数据集用 `{ mode: 'local', pageSize }` 客户端切片；AG Grid 内建分页强制关闭）；②主题由 antd token 经 Theming API 驱动（换主题表格自动跟随），文案统一中文，密度三档 `size`（small/middle/default）；③业务列 = `AgTableColumn<T>`（ColDef 透传），**排序/筛选默认关闭**——服务端分页下客户端排序只作用于当前页易误导，需排序的列显式开启并确认后端支持（无服务端分页的页面如资金余额可直接开）；④原生能力透传：全部事件与选项经 `gridOptions`（封装独占键被忽略），GridApi 经 `apiRef`（配合 `useAgGridApi()`）或 `onGridReady` 暴露；⑤列宽持久化传 `persistenceKey`（已调宽列以持久化值为准，覆盖代码内 width，见 9.9 ⑯）；⑥`.fill-page` 内自动占满剩余高度，Drawer/Modal 等无定高容器传 `gridOptions={{ domLayout: 'autoHeight' }}`；⑦**行内可编辑控件**（POS 开单、货到确认等）禁止用函数式 cellRenderer——任意格 patch 触发行刷新会销毁重建函数组件导致打字丢焦点，必须用类 renderer 且 `refresh()` 返回 true 保持 DOM（见 pos-line-table.tsx 的 PosNumberCell/PosProductCell，坑⑰）；⑧**打印视图保留 antd/原生 table 不迁移**（sale/print、sale/print-return、purchase/print、inventory/stocktake-print）——打印模板依赖精确分页与静态布局，AG Grid 滚动容器/虚拟化会破坏打印；`components/fill-table.tsx` + `table-column-resize.tsx` 已无使用方（遗留，待清）。迁移样板：product/list.tsx、fund/balance-page.tsx（行点击下钻+客户端排序）、sale/pos-line-table.tsx（可编辑行）
 
 ### 9.45 模块内代码组织（2026-09-03 定稿；2026-09-05 补充实例）
 
@@ -337,6 +339,19 @@ butler-pro/
 - 根因：AG Grid 应用新 columnDefs 时按列定义重建列状态，此前经 api/事件设置的运行时宽度不保留；"ready 时点一次性应用 + React 反复重建配置对象"天然冲突
 - 处置（ag-table/column-state.ts + ag-table.tsx）：放弃 applyColumnState，改为**渲染期把持久化宽度合并进 colDefs**（内存 ref 在拖拽结束即时更新为合并基准，localStorage 防抖 300ms 做跨挂载持久层）——对列定义身份变化天然免疫，无回声事件
 - 教训：AG Grid 中凡"运行时设置的状态 + React 每次渲染重建配置"组合，状态必须在配置对象生成时合入，不能依赖某个时点一次性注入；验证持久化链路要连跑"拖拽 → 落盘 → 刷新恢复 → 触发重渲染不回退"四步
+
+**⑰ AG Grid 行内可编辑控件必须用类 renderer（refresh 返回 true），函数式 renderer 打字即丢焦点（2026-09-06）**
+
+- 症状：把可编辑行表格（POS 开单）迁到 AG Grid 后，若用普通函数式 cellRenderer 渲染 InputNumber/AutoComplete，行内任意一格 onChange → patch → rowData 更新 → AG Grid 行刷新 → 函数组件被销毁重建 → **正在打字的输入框丢焦点**，每敲一个字符焦点就消失
+- 根因：函数式 cellRenderer 无自定义 refresh，AG Grid 默认销毁重建；行刷新频率 = 每次受控输入（比想象中高得多）
+- 处置（pos-line-table.tsx）：输入格用类组件实现 `ICellRenderer`，`refresh()` 返回 true 保持 DOM，仅在**未聚焦**时 forceUpdate 同步受控值（聚焦中 DOM 已是用户最新输入）；商品搜索格（非受控 AutoComplete）refresh 后原地 reconcile，不丢焦点不丢已输文本；qtyRefs 焦点跳转在 componentDidMount/unmount 注册注销。e2e 全流程 + 手工键盘流（回车选中→焦点跳数量→连续输入）双重验证
+- 教训：AG Grid 里"常驻可编辑控件"与"编辑时才挂载的 cellEditor"是两种模式；前者必须接管 refresh 生命周期。凡渲染器内有焦点态的控件，先问"行刷新时它会不会被重建"
+
+**⑱ Vite 编辑风暴后 ErrorBoundary 报"xxx is not defined"但源码无错（坑①的变体，2026-09-06）**
+
+- 症状：批量重构 import（全站替换表格组件）后，页面白屏进 ErrorBoundary："Table is not defined"——但全仓 grep 无任何裸 `Table` 引用，typecheck 全绿
+- 根因：仍是坑①的 Vite 模块图损坏；HMR 增量更新把新旧模块拼出不一致的依赖图，运行时缺标识符
+- 处置：重启 client dev server 即愈（必要时删 node_modules/.vite）。**重构 import 之后页面报"xxx is not defined"而静态检查全绿 = 先重启 dev server，不要排查代码**
 
 
 ---

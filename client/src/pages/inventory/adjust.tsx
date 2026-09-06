@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { App, Button, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InventoryAdjustReason, InventoryRecordDto, ProductDto } from '@butler/api-contracts';
 import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { inventoryAdjustApi, inventoryApi } from '../../api/inventory';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { usePermission } from '../../hooks/use-permission';
@@ -122,23 +122,29 @@ export default function InventoryAdjustPage() {
     placeholderData: (prev) => prev,
   });
 
-  const columns: ColumnsType<InventoryRecordDto> = [
-    { title: '时间', dataIndex: 'createdAt', width: 160 },
-    { title: '商品编码', dataIndex: 'productCode', width: 90 },
-    { title: '商品名称', dataIndex: 'productName', ellipsis: true },
+  const columns: AgTableColumn<InventoryRecordDto>[] = [
+    { field: 'createdAt', headerName: '时间', width: 160 },
+    { field: 'productCode', headerName: '商品编码', width: 90 },
+    { field: 'productName', headerName: '商品名称', flex: 1, minWidth: 140, tooltipField: 'productName' },
     {
-      title: '调整数量',
-      dataIndex: 'changeQty',
+      field: 'changeQty',
+      headerName: '调整数量',
       width: 100,
-      render: (v: string) => (
-        <Typography.Text type={v.startsWith('-') ? 'danger' : 'success'} strong>
-          {v.startsWith('-') ? v : `+${v}`}
+      cellRenderer: (p: ICellRendererParams<InventoryRecordDto, string>) => (
+        <Typography.Text type={p.value == null ? 'danger' : p.value.startsWith('-') ? 'danger' : 'success'} strong>
+          {p.value == null ? '—' : p.value.startsWith('-') ? p.value : `+${p.value}`}
         </Typography.Text>
       ),
     },
-    { title: '调整后结存', dataIndex: 'afterQty', width: 100 },
-    { title: '原因 / 说明', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
-    { title: '操作人', dataIndex: 'operatorName', width: 90, render: (v) => v ?? '—' },
+    { field: 'afterQty', headerName: '调整后结存', width: 100 },
+    {
+      field: 'remark',
+      headerName: '原因 / 说明',
+      width: 220,
+      tooltipField: 'remark',
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'operatorName', headerName: '操作人', width: 90, valueFormatter: (p) => p.value ?? '—' },
   ];
 
   return (
@@ -161,13 +167,12 @@ export default function InventoryAdjustPage() {
           </Button>
         )}
       </Space>
-      <FillTable
-        tableKey="inventory.adjust"
+      <AgTable
         rowKey="id"
+        persistenceKey="inventory.adjust"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        scroll={{ x: 900 }}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />
       <AdjustCreateModal open={modalOpen} onClose={() => setModalOpen(false)} />

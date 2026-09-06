@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Button, DatePicker, Space, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { InventorySummaryRow } from '@butler/api-contracts';
 import { reportApi } from '../../api/report';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { money } from '../../utils/format';
 
 /** 进销存汇总（3.6，时间段 × 商品）：期初/采购入库/销售出库/退货/调整盘盈亏/期末 */
@@ -21,29 +21,37 @@ export default function InventorySummaryReportPage() {
       }),
   });
 
-  const columns: ColumnsType<InventorySummaryRow> = [
-    { title: '编码', dataIndex: 'productCode', width: 80 },
-    { title: '商品', dataIndex: 'productName', ellipsis: true },
-    { title: '单位', dataIndex: 'unitName', width: 60, render: (v) => v ?? '—' },
-    { title: '期初数量', dataIndex: 'openingQty', width: 90, align: 'right', render: (v) => v },
-    { title: '期初金额', dataIndex: 'openingAmount', width: 110, align: 'right', render: money },
-    { title: '采购入库', dataIndex: 'purchaseIn', width: 90, align: 'right', render: (v) => v },
-    { title: '销售出库', dataIndex: 'saleOut', width: 90, align: 'right', render: (v) => v },
-    { title: '退货净额', dataIndex: 'returnNet', width: 90, align: 'right', render: (v) => v },
-    { title: '调整盘盈亏', dataIndex: 'adjustNet', width: 100, align: 'right', render: (v) => v },
+  const R = 'ag-right-aligned-cell';
+  const RH = 'ag-right-aligned-header';
+  const columns: AgTableColumn<InventorySummaryRow>[] = [
+    { field: 'productCode', headerName: '编码', width: 80 },
+    { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
+    { field: 'unitName', headerName: '单位', width: 60, valueFormatter: (p) => p.value ?? '—' },
+    { field: 'openingQty', headerName: '期初数量', width: 90, cellClass: R, headerClass: RH },
+    { field: 'openingAmount', headerName: '期初金额', width: 110, cellClass: R, headerClass: RH, valueFormatter: (p) => money(p.value) },
+    { field: 'purchaseIn', headerName: '采购入库', width: 90, cellClass: R, headerClass: RH },
+    { field: 'saleOut', headerName: '销售出库', width: 90, cellClass: R, headerClass: RH },
+    { field: 'returnNet', headerName: '退货净额', width: 90, cellClass: R, headerClass: RH },
+    { field: 'adjustNet', headerName: '调整盘盈亏', width: 100, cellClass: R, headerClass: RH },
     {
-      title: '期末数量',
-      dataIndex: 'closingQty',
+      field: 'closingQty',
+      headerName: '期末数量',
       width: 90,
-      align: 'right',
-      render: (v) => <Typography.Text strong>{v}</Typography.Text>,
+      cellClass: R,
+      headerClass: RH,
+      cellRenderer: (p: ICellRendererParams<InventorySummaryRow, string>) => (
+        <Typography.Text strong>{p.value}</Typography.Text>
+      ),
     },
     {
-      title: '期末金额',
-      dataIndex: 'closingAmount',
+      field: 'closingAmount',
+      headerName: '期末金额',
       width: 110,
-      align: 'right',
-      render: (v) => <Typography.Text strong>{money(v)}</Typography.Text>,
+      cellClass: R,
+      headerClass: RH,
+      cellRenderer: (p: ICellRendererParams<InventorySummaryRow, string>) => (
+        <Typography.Text strong>{money(p.value)}</Typography.Text>
+      ),
     },
   ];
 
@@ -60,15 +68,14 @@ export default function InventorySummaryReportPage() {
           库存金额按商品当前移动加权均价估值（A2）
         </Typography.Text>
       </Space>
-      <FillTable
-        tableKey="report.inventory-summary"
+      <AgTable
         rowKey="productId"
+        persistenceKey="report.inventory-summary"
         size="small"
         columns={columns}
-        dataSource={query.data?.list ?? []}
+        rowData={query.data?.list}
         loading={query.isFetching}
-        scroll={{ x: 1200 }}
-        pagination={{ pageSize: 20, showSizeChanger: false, showTotal: (t) => `共 ${t} 条` }}
+        pagination={{ mode: 'local', pageSize: 20 }}
       />
     </div>
   );

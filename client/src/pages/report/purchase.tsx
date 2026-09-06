@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Button, DatePicker, Space, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { PurchaseReportRow } from '@butler/api-contracts';
 import { reportApi } from '../../api/report';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { money } from '../../utils/format';
 
 /** 采购报表（3.6，时间段 × 供应商）：单数/订购金额/入库金额 */
@@ -21,22 +21,28 @@ export default function PurchaseReportPage() {
       }),
   });
 
-  const columns: ColumnsType<PurchaseReportRow> = [
-    { title: '供应商', dataIndex: 'supplierName', ellipsis: true },
-    { title: '采购单数', dataIndex: 'orderCount', width: 100, align: 'right' },
+  const R = 'ag-right-aligned-cell';
+  const RH = 'ag-right-aligned-header';
+  const columns: AgTableColumn<PurchaseReportRow>[] = [
+    { field: 'supplierName', headerName: '供应商', flex: 1, minWidth: 160, tooltipField: 'supplierName' },
+    { field: 'orderCount', headerName: '采购单数', width: 100, cellClass: R, headerClass: RH },
     {
-      title: '订购金额',
-      dataIndex: 'orderAmount',
+      field: 'orderAmount',
+      headerName: '订购金额',
       width: 130,
-      align: 'right',
-      render: (v) => <Typography.Text strong>{money(v)}</Typography.Text>,
+      cellClass: R,
+      headerClass: RH,
+      cellRenderer: (p: ICellRendererParams<PurchaseReportRow, string>) => (
+        <Typography.Text strong>{money(p.value)}</Typography.Text>
+      ),
     },
     {
-      title: '已入库金额',
-      dataIndex: 'receiptAmount',
+      field: 'receiptAmount',
+      headerName: '已入库金额',
       width: 130,
-      align: 'right',
-      render: (v) => money(v),
+      cellClass: R,
+      headerClass: RH,
+      valueFormatter: (p) => money(p.value),
     },
   ];
 
@@ -50,13 +56,13 @@ export default function PurchaseReportPage() {
         />
         <Button icon={<ReloadOutlined />} onClick={() => query.refetch()} />
       </Space>
-      <FillTable
-        tableKey="report.purchase"
+      <AgTable
         rowKey="supplierId"
+        persistenceKey="report.purchase"
         columns={columns}
-        dataSource={query.data?.list ?? []}
+        rowData={query.data?.list}
         loading={query.isFetching}
-        pagination={{ pageSize: 20, showSizeChanger: false, showTotal: (t) => `共 ${t} 条` }}
+        pagination={{ mode: 'local', pageSize: 20 }}
       />
     </div>
   );

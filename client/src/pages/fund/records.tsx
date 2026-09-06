@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { App, Button, DatePicker, Input, Popconfirm, Select, Space, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams, ValueFormatterParams } from 'ag-grid-community';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Dayjs } from 'dayjs';
 import { PAYMENT_METHOD_NAMES, type PaymentRecordDto } from '@butler/api-contracts';
 import { fundApi } from '../../api/fund';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { usePermission } from '../../hooks/use-permission';
@@ -57,48 +57,68 @@ export default function FundRecordsPage() {
     },
   });
 
-  const columns: ColumnsType<PaymentRecordDto> = [
-    { title: '单号', dataIndex: 'paymentNo', width: 160 },
+  const columns: AgTableColumn<PaymentRecordDto>[] = [
+    { field: 'paymentNo', headerName: '单号', width: 160 },
     {
-      title: '类型',
-      dataIndex: 'type',
+      field: 'type',
+      headerName: '类型',
       width: 80,
-      render: (v: PayType) => (v === 'receipt' ? <Tag color="green">收款</Tag> : <Tag color="orange">付款</Tag>),
+      cellRenderer: (p: ICellRendererParams<PaymentRecordDto, PayType>) =>
+        p.value === 'receipt' ? <Tag color="green">收款</Tag> : <Tag color="orange">付款</Tag>,
     },
     {
-      title: '客户/供应商',
-      key: 'party',
-      ellipsis: true,
-      render: (_v, r) => r.customerName ?? r.supplierName ?? '—',
+      colId: 'party',
+      headerName: '客户/供应商',
+      flex: 1,
+      minWidth: 140,
+      tooltipField: 'customerName',
+      valueGetter: (p) => p.data?.customerName ?? p.data?.supplierName ?? '—',
     },
-    { title: '金额', dataIndex: 'amount', width: 110, render: money },
-    { title: '方式', dataIndex: 'paymentMethod', width: 90, render: (v: PaymentRecordDto['paymentMethod']) => PAYMENT_METHOD_NAMES[v] },
-    { title: '业务日期', dataIndex: 'bizDate', width: 110 },
-    { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
-    { title: '经办人', dataIndex: 'creatorName', width: 90 },
+    { field: 'amount', headerName: '金额', width: 110, valueFormatter: (p) => money(p.value) },
+    {
+      field: 'paymentMethod',
+      headerName: '方式',
+      width: 90,
+      valueFormatter: (p: ValueFormatterParams<PaymentRecordDto, PaymentRecordDto['paymentMethod']>) =>
+        p.value != null ? PAYMENT_METHOD_NAMES[p.value] : '',
+    },
+    { field: 'bizDate', headerName: '业务日期', width: 110 },
+    {
+      field: 'remark',
+      headerName: '备注',
+      width: 180,
+      tooltipField: 'remark',
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'creatorName', headerName: '经办人', width: 90 },
     ...(canPay
       ? [
           {
-            title: '操作',
-            key: 'actions',
+            colId: 'actions',
+            headerName: '操作',
             width: 130,
-            render: (_: unknown, record: PaymentRecordDto) => (
-              <>
-                <Button type="link" size="small" onClick={() => setEditing({ id: record.id, updatedAt: record.updatedAt })}>
-                  编辑
-                </Button>
-                {canVoid && (
-                  <Popconfirm
-                    title="删除后相关单据收款状态将重算，确认？"
-                    onConfirm={() => deleteMut.mutate(record.id)}
-                  >
-                    <Button type="link" size="small" danger>
-                      删除
-                    </Button>
-                  </Popconfirm>
-                )}
-              </>
-            ),
+            pinned: 'right' as const,
+            cellRenderer: (p: ICellRendererParams<PaymentRecordDto>) => {
+              const record = p.data;
+              if (!record) return null;
+              return (
+                <>
+                  <Button type="link" size="small" onClick={() => setEditing({ id: record.id, updatedAt: record.updatedAt })}>
+                    编辑
+                  </Button>
+                  {canVoid && (
+                    <Popconfirm
+                      title="删除后相关单据收款状态将重算，确认？"
+                      onConfirm={() => deleteMut.mutate(record.id)}
+                    >
+                      <Button type="link" size="small" danger>
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  )}
+                </>
+              );
+            },
           },
         ]
       : []),
@@ -161,13 +181,12 @@ export default function FundRecordsPage() {
         </Typography.Paragraph>
       )}
 
-      <FillTable
-        tableKey="fund.records"
+      <AgTable
         rowKey="id"
+        persistenceKey="fund.records"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        scroll={{ x: 1000 }}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />
 

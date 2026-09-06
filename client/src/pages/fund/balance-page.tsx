@@ -5,14 +5,13 @@ import {
   Drawer,
   Input,
   Space,
-  Table,
   Typography,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams, RowClickedEvent } from 'ag-grid-community';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { fundApi } from '../../api/fund';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import type { FundBalanceDto, FundFlowDto } from '@butler/api-contracts';
 import { useDebounced } from '../../hooks/use-debounced';
 import { money } from '../../utils/format';
@@ -46,47 +45,72 @@ export function FundBalancePage({ kind }: { kind: 'receivable' | 'payable' }) {
     enabled: drillId != null,
   });
 
-  const columns: ColumnsType<FundBalanceDto> = [
-    { title: partyLabel, dataIndex: 'partyName', width: 180, ellipsis: true },
-    { title: '期初', dataIndex: 'openingBalance', width: 110, render: money },
-    { title: kind === 'receivable' ? '累计销售' : '累计入库', dataIndex: 'accruedTotal', width: 120, render: money },
-    { title: '退货冲减', dataIndex: 'returnTotal', width: 110, render: money },
-    { title: kind === 'receivable' ? '累计收款' : '累计付款', dataIndex: 'paidTotal', width: 120, render: money },
+  const columns: AgTableColumn<FundBalanceDto>[] = [
+    { field: 'partyName', headerName: partyLabel, width: 180, tooltipField: 'partyName' },
+    { field: 'openingBalance', headerName: '期初', width: 110, valueFormatter: (p) => money(p.value) },
     {
-      title: '余额',
-      dataIndex: 'balance',
-      width: 130,
-      render: (v: string) => (
-        <Typography.Text strong style={{ color: isNegMoney(v) ? '#52c41a' : cmpMoney(v, '0') > 0 ? '#cf1322' : undefined }}>
-          {money(v)}
-        </Typography.Text>
-      ),
-      defaultSortOrder: 'descend',
-      sorter: (a, b) => cmpMoney(a.balance, b.balance),
+      field: 'accruedTotal',
+      headerName: kind === 'receivable' ? '累计销售' : '累计入库',
+      width: 120,
+      valueFormatter: (p) => money(p.value),
+    },
+    { field: 'returnTotal', headerName: '退货冲减', width: 110, valueFormatter: (p) => money(p.value) },
+    {
+      field: 'paidTotal',
+      headerName: kind === 'receivable' ? '累计收款' : '累计付款',
+      width: 120,
+      valueFormatter: (p) => money(p.value),
     },
     {
-      title: '操作',
-      key: 'actions',
+      field: 'balance',
+      headerName: '余额',
+      width: 130,
+      // 全量数据（无服务端分页），客户端排序安全
+      sortable: true,
+      sort: 'desc',
+      comparator: (a, b) => cmpMoney(a, b),
+      cellRenderer: (p: ICellRendererParams<FundBalanceDto, string>) => (
+        <Typography.Text strong style={{ color: isNegMoney(p.value) ? '#52c41a' : cmpMoney(p.value, '0') > 0 ? '#cf1322' : undefined }}>
+          {money(p.value)}
+        </Typography.Text>
+      ),
+    },
+    {
+      colId: 'actions',
+      headerName: '操作',
       width: 90,
-      render: (_v, record) => (
-        <Button type="link" size="small" onClick={() => setDrillId(record.partyId)}>
+      pinned: 'right',
+      cellRenderer: (p: ICellRendererParams<FundBalanceDto>) => (
+        <Button type="link" size="small" onClick={() => p.data && setDrillId(p.data.partyId)}>
           往来明细
         </Button>
       ),
     },
   ];
 
-  const flowColumns: ColumnsType<FundFlowDto['flows'][number]> = [
-    { title: '日期', dataIndex: 'date', width: 160 },
-    { title: '业务', dataIndex: 'kind', width: 90 },
-    { title: '单号', dataIndex: 'refNo', width: 150, render: (v) => v ?? '—' },
-    { title: '增加', dataIndex: 'increase', width: 100, render: (v: string) => (cmpMoney(v, '0') !== 0 ? money(v) : '—') },
-    { title: '减少', dataIndex: 'decrease', width: 100, render: (v: string) => (cmpMoney(v, '0') !== 0 ? money(v) : '—') },
+  const flowColumns: AgTableColumn<FundFlowDto['flows'][number]>[] = [
+    { field: 'date', headerName: '日期', width: 160 },
+    { field: 'kind', headerName: '业务', width: 90 },
+    { field: 'refNo', headerName: '单号', width: 150, valueFormatter: (p) => p.value ?? '—' },
     {
-      title: '余额',
-      dataIndex: 'balance',
+      field: 'increase',
+      headerName: '增加',
+      width: 100,
+      valueFormatter: (p) => (cmpMoney(p.value, '0') !== 0 ? money(p.value) : '—'),
+    },
+    {
+      field: 'decrease',
+      headerName: '减少',
+      width: 100,
+      valueFormatter: (p) => (cmpMoney(p.value, '0') !== 0 ? money(p.value) : '—'),
+    },
+    {
+      field: 'balance',
+      headerName: '余额',
       width: 110,
-      render: (v: string) => <Typography.Text strong>{money(v)}</Typography.Text>,
+      cellRenderer: (p: ICellRendererParams<FundFlowDto['flows'][number], string>) => (
+        <Typography.Text strong>{money(p.value)}</Typography.Text>
+      ),
     },
   ];
 
@@ -103,14 +127,16 @@ export function FundBalancePage({ kind }: { kind: 'receivable' | 'payable' }) {
         />
         <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()} />
       </Space>
-      <FillTable
-        tableKey={`fund.balance.${kind}`}
+      <AgTable
         rowKey="partyId"
+        persistenceKey={`fund.balance.${kind}`}
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        pagination={false}
-        onRow={(record) => ({ onClick: () => setDrillId(record.partyId), style: { cursor: 'pointer' } })}
+        gridOptions={{
+          onRowClicked: (e: RowClickedEvent<FundBalanceDto>) => e.data && setDrillId(e.data.partyId),
+          getRowStyle: () => ({ cursor: 'pointer' }),
+        }}
       />
 
       <Drawer
@@ -124,12 +150,12 @@ export function FundBalancePage({ kind }: { kind: 'receivable' | 'payable' }) {
             <Descriptions size="small" column={1}>
               <Descriptions.Item label="期初余额">{money(flowQuery.data.openingBalance)}</Descriptions.Item>
             </Descriptions>
-            <Table
-              rowKey={(_, i) => String(i)}
+            <AgTable<FundFlowDto['flows'][number]>
+              rowKey={(r) => `${r.date}-${r.kind}-${r.refNo ?? ''}-${r.increase}-${r.decrease}`}
               size="small"
+              gridOptions={{ domLayout: 'autoHeight' }}
               columns={flowColumns}
-              dataSource={flowQuery.data.flows}
-              pagination={false}
+              rowData={flowQuery.data.flows}
             />
             <div style={{ marginTop: 12, textAlign: 'right' }}>
               <Typography.Text strong style={{ fontSize: 15 }}>

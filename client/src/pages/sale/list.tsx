@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { App, Button, Input, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams, ValueFormatterParams } from 'ag-grid-community';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -12,7 +12,7 @@ import {
   type SalesOrderStatus,
 } from '@butler/api-contracts';
 import { salesApi } from '../../api/sales';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { useConfirmWithReason } from '../../hooks/use-confirm-with-reason';
@@ -81,97 +81,118 @@ export default function SalesListPage() {
     });
   }
 
-  const columns: ColumnsType<SalesOrderDto> = [
+  const columns: AgTableColumn<SalesOrderDto>[] = [
     {
-      title: '单号',
-      dataIndex: 'orderNo',
+      field: 'orderNo',
+      headerName: '单号',
       width: 160,
-      render: (v, row) => (
-        <Button type="link" size="small" style={{ paddingLeft: 0 }} onClick={() => setDetailId(row.id)}>
-          {v}
+      cellRenderer: (p: ICellRendererParams<SalesOrderDto, string>) => (
+        <Button type="link" size="small" style={{ paddingLeft: 0 }} onClick={() => p.data && setDetailId(p.data.id)}>
+          {p.value}
         </Button>
       ),
     },
-    { title: '客户', dataIndex: 'customerName', width: 140, ellipsis: true, render: (v) => v ?? '散客' },
-    { title: '金额', dataIndex: 'totalAmount', width: 100, render: money },
-    { title: '已收', dataIndex: 'paidAmount', width: 100, render: money },
     {
-      title: '收款',
-      dataIndex: 'paymentStatus',
+      field: 'customerName',
+      headerName: '客户',
+      width: 140,
+      tooltipField: 'customerName',
+      valueFormatter: (p) => p.value ?? '散客',
+    },
+    { field: 'totalAmount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
+    { field: 'paidAmount', headerName: '已收', width: 100, valueFormatter: (p) => money(p.value) },
+    {
+      field: 'paymentStatus',
+      headerName: '收款',
       width: 90,
-      render: (v: SalesOrderDto['paymentStatus']) => (
-        <Tag color={v === 'paid' ? 'green' : v === 'partial' ? 'orange' : 'red'}>
-          {SALES_PAYMENT_STATUS_NAMES[v]}
+      cellRenderer: (p: ICellRendererParams<SalesOrderDto, SalesOrderDto['paymentStatus']>) => (
+        <Tag color={p.value === 'paid' ? 'green' : p.value === 'partial' ? 'orange' : 'red'}>
+          {p.value != null ? SALES_PAYMENT_STATUS_NAMES[p.value] : ''}
         </Tag>
       ),
     },
     {
-      title: '方式',
-      dataIndex: 'paymentMethod',
+      field: 'paymentMethod',
+      headerName: '方式',
       width: 80,
-      render: (v: SalesOrderDto['paymentMethod']) => PAYMENT_METHOD_NAMES[v],
+      valueFormatter: (p: ValueFormatterParams<SalesOrderDto, SalesOrderDto['paymentMethod']>) =>
+        p.value != null ? PAYMENT_METHOD_NAMES[p.value] : '',
     },
     {
-      title: '状态',
-      dataIndex: 'status',
+      field: 'status',
+      headerName: '状态',
       width: 90,
-      render: (v: SalesOrderStatus) => <Tag color={SALES_STATUS_COLOR[v]}>{SALES_ORDER_STATUS_NAMES[v]}</Tag>,
+      cellRenderer: (p: ICellRendererParams<SalesOrderDto, SalesOrderStatus>) =>
+        p.value == null ? null : (
+          <Tag color={SALES_STATUS_COLOR[p.value]}>{SALES_ORDER_STATUS_NAMES[p.value]}</Tag>
+        ),
     },
-    { title: '销售日期', dataIndex: 'saleDate', width: 110 },
-    { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
-    { title: '开单人', dataIndex: 'creatorName', width: 90 },
+    { field: 'saleDate', headerName: '销售日期', width: 110 },
     {
-      title: '操作',
-      key: 'actions',
+      field: 'remark',
+      headerName: '备注',
+      flex: 1,
+      minWidth: 120,
+      tooltipField: 'remark',
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'creatorName', headerName: '开单人', width: 90 },
+    {
+      colId: 'actions',
+      headerName: '操作',
       width: 170,
-      fixed: 'right',
-      render: (_: unknown, row) => (
-        <Space size={0}>
-          {row.canExecute && (
-            <Popconfirm
-              title="执行出库将扣减库存，确认？"
-              onConfirm={() => executeMut.mutate(row.id)}
-            >
-              <Button type="link" size="small">
-                执行出库
+      pinned: 'right',
+      cellRenderer: (p: ICellRendererParams<SalesOrderDto>) => {
+        const row = p.data;
+        if (!row) return null;
+        return (
+          <Space size={0}>
+            {row.canExecute && (
+              <Popconfirm
+                title="执行出库将扣减库存，确认？"
+                onConfirm={() => executeMut.mutate(row.id)}
+              >
+                <Button type="link" size="small">
+                  执行出库
+                </Button>
+              </Popconfirm>
+            )}
+            {row.canEdit && (
+              <Button type="link" size="small" onClick={() => navigate(`/sale/edit/${row.id}`)}>
+                编辑
               </Button>
-            </Popconfirm>
-          )}
-          {row.canEdit && (
-            <Button type="link" size="small" onClick={() => navigate(`/sale/edit/${row.id}`)}>
-              编辑
-            </Button>
-          )}
-          {row.status === 'completed' && (
-            <Button
-              type="link"
-              size="small"
-              onClick={() => window.open(`/sale/print/${row.id}`, '_blank')}
-            >
-              打印
-            </Button>
-          )}
-          {row.status === 'completed' && (
-            <Button
-              type="link"
-              size="small"
-              onClick={() => navigate(`/sale/return?from=${row.id}`)}
-            >
-              退换货
-            </Button>
-          )}
-          {row.canCancel && canVoid && (
-            <Popconfirm title="作废后整单回滚，确认？" onConfirm={() => onCancel(row.id)}>
-              <Button type="link" size="small" danger>
-                作废
+            )}
+            {row.status === 'completed' && (
+              <Button
+                type="link"
+                size="small"
+                onClick={() => window.open(`/sale/print/${row.id}`, '_blank')}
+              >
+                打印
               </Button>
-            </Popconfirm>
-          )}
-          <Button type="link" size="small" onClick={() => setDetailId(row.id)}>
-            详情
-          </Button>
-        </Space>
-      ),
+            )}
+            {row.status === 'completed' && (
+              <Button
+                type="link"
+                size="small"
+                onClick={() => navigate(`/sale/return?from=${row.id}`)}
+              >
+                退换货
+              </Button>
+            )}
+            {row.canCancel && canVoid && (
+              <Popconfirm title="作废后整单回滚，确认？" onConfirm={() => onCancel(row.id)}>
+                <Button type="link" size="small" danger>
+                  作废
+                </Button>
+              </Popconfirm>
+            )}
+            <Button type="link" size="small" onClick={() => setDetailId(row.id)}>
+              详情
+            </Button>
+          </Space>
+        );
+      },
     },
   ];
 
@@ -204,13 +225,12 @@ export default function SalesListPage() {
         }}
       />
 
-      <FillTable
-        tableKey="sale.list"
+      <AgTable
         rowKey="id"
+        persistenceKey="sale.list"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        scroll={{ x: 1200 }}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />
 

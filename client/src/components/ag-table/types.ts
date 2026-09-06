@@ -77,6 +77,9 @@ export interface AgTableProps<TData extends object> {
   /** 空态文案（纯文本）；默认走中文文案"暂无数据" */
   emptyText?: string;
 
+  /** 密度：行高/表头高（small 38 / middle 46 / default 54，对应 antd Table 三档）；可用 gridOptions.rowHeight 覆盖 */
+  size?: 'small' | 'middle' | 'default';
+
   /**
    * 分页：缺省/false = 不显示分页；受控配置 = 服务端分页（本系统列表页标准形态）；
    * { mode: 'local' } = 客户端切片。AG Grid 内建分页始终强制关闭。

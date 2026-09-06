@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { App, Button, Drawer, Modal, Space, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -10,7 +10,7 @@ import {
   type StocktakeStatus,
 } from '@butler/api-contracts';
 import { stocktakeApi } from '../../api/inventory';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { usePagination } from '../../hooks/use-pagination';
 import { usePermission } from '../../hooks/use-permission';
 import { money } from '../../utils/format';
@@ -82,35 +82,56 @@ export default function StocktakePage() {
   });
 
   /** 列表行 = 完整 DTO 去掉 items（仅详情返回） */
-  const listColumns: ColumnsType<Omit<StocktakeDto, 'items'>> = [
-    { title: '盘点单号', dataIndex: 'stocktakeNo', width: 160 },
+  const listColumns: AgTableColumn<Omit<StocktakeDto, 'items'>>[] = [
+    { field: 'stocktakeNo', headerName: '盘点单号', width: 160 },
     {
-      title: '状态',
-      dataIndex: 'status',
+      field: 'status',
+      headerName: '状态',
       width: 90,
-      render: (v: StocktakeStatus) => <Tag color={STATUS_COLOR[v]}>{STOCKTAKE_STATUS_NAMES[v]}</Tag>,
-    },
-    { title: '商品行数', dataIndex: 'itemCount', width: 90 },
-    { title: '盈亏金额', dataIndex: 'diffAmount', width: 120, render: (v: string | null) => (v == null ? '—' : money(v)) },
-    { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
-    { title: '经办人', dataIndex: 'operatorName', width: 90 },
-    { title: '创建时间', dataIndex: 'createdAt', width: 160 },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 130,
-      render: (_: unknown, record: Omit<StocktakeDto, 'items'>) => (
-        <>
-          <Button type="link" size="small" onClick={() => setDetailId(record.id)}>
-            打开
-          </Button>
-          {record.status !== 'cancelled' && (
-            <Button type="link" size="small" onClick={() => navigate(`/inventory/stocktake/print/${record.id}`)}>
-              打印
-            </Button>
-          )}
-        </>
+      cellRenderer: (p: ICellRendererParams<Omit<StocktakeDto, 'items'>, StocktakeStatus>) => (
+        <Tag color={p.value != null ? STATUS_COLOR[p.value] : 'default'}>
+          {p.value != null ? STOCKTAKE_STATUS_NAMES[p.value] : ''}
+        </Tag>
       ),
+    },
+    { field: 'itemCount', headerName: '商品行数', width: 90 },
+    {
+      field: 'diffAmount',
+      headerName: '盈亏金额',
+      width: 120,
+      valueFormatter: (p) => (p.value == null ? '—' : money(p.value)),
+    },
+    {
+      field: 'remark',
+      headerName: '备注',
+      flex: 1,
+      minWidth: 120,
+      tooltipField: 'remark',
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'operatorName', headerName: '经办人', width: 90 },
+    { field: 'createdAt', headerName: '创建时间', width: 160 },
+    {
+      colId: 'actions',
+      headerName: '操作',
+      width: 130,
+      pinned: 'right',
+      cellRenderer: (p: ICellRendererParams<Omit<StocktakeDto, 'items'>>) => {
+        const record = p.data;
+        if (!record) return null;
+        return (
+          <>
+            <Button type="link" size="small" onClick={() => setDetailId(record.id)}>
+              打开
+            </Button>
+            {record.status !== 'cancelled' && (
+              <Button type="link" size="small" onClick={() => navigate(`/inventory/stocktake/print/${record.id}`)}>
+                打印
+              </Button>
+            )}
+          </>
+        );
+      },
     },
   ];
 
@@ -126,11 +147,11 @@ export default function StocktakePage() {
         )}
       </Space>
 
-      <FillTable
-        tableKey="inventory.stocktake"
+      <AgTable
         rowKey="id"
+        persistenceKey="inventory.stocktake"
         columns={listColumns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />

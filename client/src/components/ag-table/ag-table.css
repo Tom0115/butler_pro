@@ -6,6 +6,9 @@
   flex-direction: column;
   min-height: 0;
   flex: 1 1 0;
+  /* 吸收 flex 高度分配产生的半像素（分页行内内容可能比盒子高 1px），
+     否则 1px 溢出传导到 Content 会出现页面级滚动条（同 9.9 中 fill-table 的处理） */
+  overflow: hidden;
 }
 
 /* 网格区：吃掉分页条以外全部高度，网格内部滚动（表头天然吸顶） */

@@ -1,13 +1,20 @@
-import type { ColumnsType } from 'antd/es/table';
 import type { BrandDto } from '@butler/api-contracts';
 import { catalogApi } from '../../api/catalog';
 import { CatalogPage } from '../../components/catalog-page';
+import type { AgTableColumn } from '../../components/ag-table';
 import { useQuery } from '@tanstack/react-query';
 
-const brandColumns: ColumnsType<BrandDto> = [
-  { title: '名称', dataIndex: 'name', width: 240 },
-  { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
-  { title: '创建时间', dataIndex: 'createdAt', width: 170 },
+const brandColumns: AgTableColumn<BrandDto>[] = [
+  { field: 'name', headerName: '名称', width: 240 },
+  {
+    field: 'remark',
+    headerName: '备注',
+    flex: 1,
+    minWidth: 120,
+    tooltipField: 'remark',
+    valueFormatter: (p) => p.value ?? '—',
+  },
+  { field: 'createdAt', headerName: '创建时间', width: 170 },
 ];
 
 export default function BrandPage() {

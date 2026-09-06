@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Input, Select, Space, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { useQuery } from '@tanstack/react-query';
 import type { InventoryRecordDto } from '@butler/api-contracts';
 import { INVENTORY_BIZ_TYPE_NAMES } from '@butler/api-contracts';
 import { inventoryApi } from '../../api/inventory';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 
@@ -30,24 +30,30 @@ export default function InventoryRecordsPage() {
     placeholderData: (prev) => prev,
   });
 
-  const columns: ColumnsType<InventoryRecordDto> = [
-    { title: '时间', dataIndex: 'createdAt', width: 160 },
-    { title: '商品编码', dataIndex: 'productCode', width: 90 },
-    { title: '商品名称', dataIndex: 'productName', ellipsis: true },
+  const columns: AgTableColumn<InventoryRecordDto>[] = [
+    { field: 'createdAt', headerName: '时间', width: 160 },
+    { field: 'productCode', headerName: '商品编码', width: 90 },
+    { field: 'productName', headerName: '商品名称', flex: 1, minWidth: 140, tooltipField: 'productName' },
     {
-      title: '变动数量',
-      dataIndex: 'changeQty',
+      field: 'changeQty',
+      headerName: '变动数量',
       width: 90,
-      render: (v: number) => (
-        <Typography.Text type={v > 0 ? 'success' : 'danger'} strong>
-          {v > 0 ? `+${v}` : v}
+      cellRenderer: (p: ICellRendererParams<InventoryRecordDto, number>) => (
+        <Typography.Text type={p.value != null && p.value > 0 ? 'success' : 'danger'} strong>
+          {p.value != null ? (p.value > 0 ? `+${p.value}` : p.value) : '—'}
         </Typography.Text>
       ),
     },
-    { title: '结存', dataIndex: 'afterQty', width: 90 },
-    { title: '类型', dataIndex: 'bizTypeName', width: 90 },
-    { title: '说明', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
-    { title: '操作人', dataIndex: 'operatorName', width: 90, render: (v) => v ?? '—' },
+    { field: 'afterQty', headerName: '结存', width: 90 },
+    { field: 'bizTypeName', headerName: '类型', width: 90 },
+    {
+      field: 'remark',
+      headerName: '说明',
+      width: 220,
+      tooltipField: 'remark',
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'operatorName', headerName: '操作人', width: 90, valueFormatter: (p) => p.value ?? '—' },
   ];
 
   return (
@@ -76,13 +82,12 @@ export default function InventoryRecordsPage() {
           }}
         />
       </Space>
-      <FillTable
-        tableKey="inventory.records"
+      <AgTable
         rowKey="id"
+        persistenceKey="inventory.records"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        scroll={{ x: 1000 }}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />
     </div>

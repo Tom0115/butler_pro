@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { App, Button, Input, Popconfirm, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PurchaseReturnDto } from '@butler/api-contracts';
 import { purchaseReturnApi } from '../../api/purchase';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { usePermission } from '../../hooks/use-permission';
@@ -47,34 +47,44 @@ export default function PurchaseReturnPage() {
     },
   });
 
-  const columns: ColumnsType<PurchaseReturnDto> = [
-    { title: '退货单号', dataIndex: 'returnNo', width: 160 },
-    { title: '供应商', dataIndex: 'supplierName', width: 160, ellipsis: true },
+  const columns: AgTableColumn<PurchaseReturnDto>[] = [
+    { field: 'returnNo', headerName: '退货单号', width: 160 },
+    { field: 'supplierName', headerName: '供应商', width: 160, tooltipField: 'supplierName' },
     {
-      title: '关联采购单',
-      dataIndex: 'purchaseOrderNo',
+      field: 'purchaseOrderNo',
+      headerName: '关联采购单',
       width: 150,
-      render: (v) => v ?? '—',
+      valueFormatter: (p) => p.value ?? '—',
     },
-    { title: '金额', dataIndex: 'totalAmount', width: 110, render: money },
+    { field: 'totalAmount', headerName: '金额', width: 110, valueFormatter: (p) => money(p.value) },
     {
-      title: '状态',
-      dataIndex: 'status',
+      field: 'status',
+      headerName: '状态',
       width: 90,
-      render: (v: PurchaseReturnDto['status']) =>
-        v === 'completed' ? <Tag color="red">已退货</Tag> : <Tag>已作废</Tag>,
+      cellRenderer: (p: ICellRendererParams<PurchaseReturnDto, PurchaseReturnDto['status']>) =>
+        p.value === 'completed' ? <Tag color="red">已退货</Tag> : <Tag>已作废</Tag>,
     },
-    { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
-    { title: '经办人', dataIndex: 'creatorName', width: 90 },
-    { title: '时间', dataIndex: 'createdAt', width: 160 },
+    {
+      field: 'remark',
+      headerName: '备注',
+      flex: 1,
+      minWidth: 120,
+      tooltipField: 'remark',
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'creatorName', headerName: '经办人', width: 90 },
+    { field: 'createdAt', headerName: '时间', width: 160 },
     ...(canVoid
       ? [
           {
-            title: '操作',
-            key: 'actions',
+            colId: 'actions',
+            headerName: '操作',
             width: 90,
-            render: (_: unknown, record: PurchaseReturnDto) =>
-              record.canCancel ? (
+            pinned: 'right' as const,
+            cellRenderer: (p: ICellRendererParams<PurchaseReturnDto>) => {
+              const record = p.data;
+              if (!record) return null;
+              return record.canCancel ? (
                 <Popconfirm
                   title="作废将回滚库存，确认？"
                   onConfirm={() => cancelMut.mutate(record.id)}
@@ -85,7 +95,8 @@ export default function PurchaseReturnPage() {
                 </Popconfirm>
               ) : (
                 <Typography.Text type="secondary">已作废</Typography.Text>
-              ),
+              );
+            },
           },
         ]
       : []),
@@ -113,13 +124,12 @@ export default function PurchaseReturnPage() {
         )}
       </div>
 
-      <FillTable
-        tableKey="purchase.return"
+      <AgTable
         rowKey="id"
+        persistenceKey="purchase.return"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        scroll={{ x: 1000 }}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />
 

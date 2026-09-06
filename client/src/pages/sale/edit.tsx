@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { App, Button, Card, Input, InputNumber, Space, Spin, Typography } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
+import type { ICellRendererParams, ValueGetterParams } from 'ag-grid-community';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useNavigate, useParams } from 'react-router';
 import { salesApi } from '../../api/sales';
 import { CustomerSelect } from '../../components/select/partner-select';
 import { PaymentMethodSelect } from '../../components/select/payment-method-select';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { money } from '../../utils/format';
 import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
 
@@ -39,7 +41,6 @@ export default function SaleEditPage() {
   const [remark, setRemark] = useState('');
   const [customerId, setCustomerId] = useState<number | null>(null);
   const [updatedAt, setUpdatedAt] = useState('');
-  const qtyRefs = useRef(new Map<number, { focus: () => void }>());
 
   const detailQuery = useQuery({
     queryKey: ['sale', 'detail', orderId],
@@ -107,80 +108,120 @@ export default function SaleEditPage() {
     return <Spin style={{ display: 'block', margin: '80px auto' }} />;
   }
 
+  const lineColumns: AgTableColumn<EditLine>[] = [
+    {
+      colId: 'product',
+      headerName: '商品名称',
+      flex: 1,
+      minWidth: 180,
+      valueGetter: (p: ValueGetterParams<EditLine>) => (p.data ? `${p.data.code} ${p.data.name}` : ''),
+    },
+    {
+      field: 'spec',
+      headerName: '规格型号',
+      width: 110,
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    {
+      field: 'qty',
+      headerName: '数量',
+      width: 100,
+      cellRenderer: (p: ICellRendererParams<EditLine, string | null>) => {
+        const line = p.data;
+        if (!line) return null;
+        return (
+          <InputNumber
+            stringMode
+            min="0"
+            precision={2}
+            value={line.qty}
+            onChange={(v) => patch(line.key, { qty: v })}
+            style={{ width: '100%' }}
+          />
+        );
+      },
+    },
+    { field: 'unitName', headerName: '单位', width: 60, valueFormatter: (p) => p.value ?? '—' },
+    {
+      field: 'unitPrice',
+      headerName: '折后单价',
+      width: 110,
+      cellRenderer: (p: ICellRendererParams<EditLine, string | null>) => {
+        const line = p.data;
+        if (!line) return null;
+        return (
+          <InputNumber
+            stringMode
+            min="0"
+            precision={2}
+            value={line.unitPrice}
+            onChange={(v) => patch(line.key, { unitPrice: v })}
+            style={{ width: '100%' }}
+          />
+        );
+      },
+    },
+    {
+      field: 'discountRate',
+      headerName: '折扣率',
+      width: 90,
+      cellRenderer: (p: ICellRendererParams<EditLine, number>) => {
+        const line = p.data;
+        if (!line) return null;
+        return (
+          <InputNumber
+            min={0.01}
+            max={100}
+            precision={2}
+            value={line.discountRate}
+            onChange={(v) => patch(line.key, { discountRate: v ?? 100 })}
+            style={{ width: '100%' }}
+          />
+        );
+      },
+    },
+    {
+      colId: 'amount',
+      headerName: '金额',
+      width: 110,
+      cellClass: 'ag-right-aligned-cell',
+      headerClass: 'ag-right-aligned-header',
+      valueGetter: (p) => (p.data ? lineAmountText(p.data.unitPrice ?? '0', p.data.qty ?? '0') : '0'),
+      cellRenderer: (p: ICellRendererParams<EditLine, string>) => (
+        <span style={{ fontWeight: 600 }}>{money(p.value)}</span>
+      ),
+    },
+    {
+      colId: 'actions',
+      headerName: '',
+      width: 40,
+      resizable: false,
+      cellRenderer: (p: ICellRendererParams<EditLine>) => {
+        const line = p.data;
+        if (!line) return null;
+        return (
+          <Button
+            type="text"
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            onClick={() => setLines((prev) => (prev.length > 1 ? prev.filter((x) => x.key !== line.key) : prev))}
+          />
+        );
+      },
+    },
+  ];
+
   return (
     <div style={{ maxWidth: 1100 }}>
       <Typography.Title level={4}>编辑销售单（保存后自动冲正重出）</Typography.Title>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead>
-          <tr style={{ textAlign: 'left', borderBottom: '2px solid #f0f0f0' }}>
-            <th style={{ padding: '6px 4px' }}>商品名称</th>
-            <th style={{ padding: '6px 4px', width: 110 }}>规格型号</th>
-            <th style={{ padding: '6px 4px', width: 100 }}>数量</th>
-            <th style={{ padding: '6px 4px', width: 60 }}>单位</th>
-            <th style={{ padding: '6px 4px', width: 110 }}>折后单价</th>
-            <th style={{ padding: '6px 4px', width: 90 }}>折扣率</th>
-            <th style={{ padding: '6px 4px', width: 110, textAlign: 'right' }}>金额</th>
-            <th style={{ width: 40 }} />
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l) => {
-            const amount = lineAmountText(l.unitPrice ?? '0', l.qty ?? '0');
-            return (
-              <tr key={l.key} style={{ borderBottom: '1px solid #f5f5f5' }}>
-                <td style={{ padding: '4px' }}>
-                  {l.code} {l.name}
-                </td>
-                <td style={{ padding: '4px', color: '#888' }}>{l.spec ?? '—'}</td>
-                <td style={{ padding: '4px' }}>
-                  <InputNumber
-                    stringMode
-                    ref={(el) => {
-                      if (el) qtyRefs.current.set(l.key, el);
-                    }}
-                    min="0"
-                    precision={2}
-                    value={l.qty}
-                    onChange={(v) => patch(l.key, { qty: v })}
-                    style={{ width: '100%' }}
-                  />
-                </td>
-                <td style={{ padding: '4px', color: '#888' }}>{l.unitName ?? '—'}</td>
-                <td style={{ padding: '4px' }}>
-                  <InputNumber
-                    stringMode
-                    min="0"
-                    precision={2}
-                    value={l.unitPrice}
-                    onChange={(v) => patch(l.key, { unitPrice: v })}
-                    style={{ width: '100%' }}
-                  />
-                </td>
-                <td style={{ padding: '4px' }}>
-                  <InputNumber
-                    min={0.01}
-                    max={100}
-                    precision={2}
-                    value={l.discountRate}
-                    onChange={(v) => patch(l.key, { discountRate: v ?? 100 })}
-                    style={{ width: '100%' }}
-                  />
-                </td>
-                <td style={{ padding: '4px', textAlign: 'right', fontWeight: 600 }}>{money(amount)}</td>
-                <td style={{ textAlign: 'center' }}>
-                  <Button
-                    type="text"
-                    size="small"
-                    danger
-                    icon={<DeleteOutlined />}
-                    onClick={() => setLines((prev) => (prev.length > 1 ? prev.filter((x) => x.key !== l.key) : prev))}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <AgTable<EditLine>
+        rowKey="key"
+        size="small"
+        gridOptions={{ domLayout: 'autoHeight' }}
+        columns={lineColumns}
+        rowData={lines}
+      />
 
       <div style={{ marginTop: 8, textAlign: 'right' }}>
         <Typography.Text strong style={{ fontSize: 16 }}>

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Button, DatePicker, Select, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import type dayjs from 'dayjs';
 import { LOG_MODULE_OPTIONS } from '@butler/api-contracts';
 import type { LogDto } from '@butler/api-contracts';
 import { systemApi } from '../../api/system';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 
 interface ListParams {
   page: number;
@@ -27,25 +27,32 @@ export default function OperationLogPage() {
     queryFn: () => systemApi.logList(params),
   });
 
-  const columns: ColumnsType<LogDto> = [
-    { title: '时间', dataIndex: 'createdAt', width: 170 },
-    { title: '操作人', dataIndex: 'username', width: 110 },
-    { title: '模块', dataIndex: 'moduleName', width: 90 },
-    { title: '动作', dataIndex: 'actionName', width: 120 },
-    { title: '对象', dataIndex: 'targetDesc', ellipsis: true, render: (v) => v ?? '—' },
-    { title: 'IP', dataIndex: 'ip', width: 130 },
+  const columns: AgTableColumn<LogDto>[] = [
+    { field: 'createdAt', headerName: '时间', width: 170 },
+    { field: 'username', headerName: '操作人', width: 110 },
+    { field: 'moduleName', headerName: '模块', width: 90 },
+    { field: 'actionName', headerName: '动作', width: 120 },
     {
-      title: '详情',
-      dataIndex: 'detail',
-      width: 80,
-      render: (v: string | null) =>
-        v ? (
+      field: 'targetDesc',
+      headerName: '对象',
+      flex: 1,
+      minWidth: 140,
+      tooltipField: 'targetDesc',
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'ip', headerName: 'IP', width: 130 },
+    {
+      field: 'detail',
+      headerName: '详情',
+      width: 110,
+      cellRenderer: (p: ICellRendererParams<LogDto, string | null>) =>
+        p.value ? (
           <Typography.Paragraph
-            copyable={{ text: v }}
+            copyable={{ text: p.value }}
             style={{ marginBottom: 0 }}
             ellipsis={{ rows: 1, expandable: true, symbol: '查看' }}
           >
-            <code style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>{v}</code>
+            <code style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>{p.value}</code>
           </Typography.Paragraph>
         ) : (
           '—'
@@ -86,11 +93,11 @@ export default function OperationLogPage() {
         </Button>
       </div>
 
-      <FillTable<LogDto>
-        tableKey="system.log"
+      <AgTable<LogDto>
         rowKey="id"
+        persistenceKey="system.log"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
         pagination={{
           current: params.page,

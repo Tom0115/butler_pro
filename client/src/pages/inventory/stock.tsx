@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Cascader, Input, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { useQuery } from '@tanstack/react-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { catalogApi } from '../../api/catalog';
 import { inventoryApi } from '../../api/inventory';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 
@@ -48,25 +48,27 @@ export default function StockPage() {
     children: p.children.length ? p.children.map((c) => ({ value: c.id, label: c.name })) : undefined,
   }));
 
-  const columns: ColumnsType<StockItemDto> = [
-    { title: '商品编码', dataIndex: 'productCode', width: 100 },
+  const columns: AgTableColumn<StockItemDto>[] = [
+    { field: 'productCode', headerName: '商品编码', width: 100 },
     {
-      title: '商品名称',
-      dataIndex: 'productName',
-      ellipsis: true,
-      render: (v: string, row) => (row.spec ? `${v}（${row.spec}）` : v),
+      field: 'productName',
+      headerName: '商品名称',
+      flex: 1,
+      minWidth: 160,
+      tooltipField: 'productName',
+      valueFormatter: (p) => (p.data?.spec ? `${p.value}（${p.data.spec}）` : p.value),
     },
-    { title: '分类', dataIndex: 'categoryName', width: 110 },
-    { title: '单位', dataIndex: 'unitName', width: 70, render: (v) => v ?? '—' },
-    { title: '库存数量', dataIndex: 'qty', width: 100 },
-    { title: '库存下限', dataIndex: 'minStock', width: 100, render: (v) => v ?? '—' },
-    { title: '库存上限', dataIndex: 'maxStock', width: 100, render: (v) => v ?? '—' },
+    { field: 'categoryName', headerName: '分类', width: 110 },
+    { field: 'unitName', headerName: '单位', width: 70, valueFormatter: (p) => p.value ?? '—' },
+    { field: 'qty', headerName: '库存数量', width: 100 },
+    { field: 'minStock', headerName: '库存下限', width: 100, valueFormatter: (p) => p.value ?? '—' },
+    { field: 'maxStock', headerName: '库存上限', width: 100, valueFormatter: (p) => p.value ?? '—' },
     {
-      title: '预警状态',
-      dataIndex: 'warningType',
+      field: 'warningType',
+      headerName: '预警状态',
       width: 150,
-      render: (v: StockItemDto['warningType']) =>
-        v ? <Tag color={WARNING_TAG[v].color}>{WARNING_TAG[v].text}</Tag> : <Tag>正常</Tag>,
+      cellRenderer: (p: ICellRendererParams<StockItemDto, StockItemDto['warningType']>) =>
+        p.value ? <Tag color={WARNING_TAG[p.value].color}>{WARNING_TAG[p.value].text}</Tag> : <Tag>正常</Tag>,
     },
   ];
 
@@ -97,13 +99,12 @@ export default function StockPage() {
           }}
         />
       </div>
-      <FillTable
-        tableKey="inventory.stock"
+      <AgTable
         rowKey="productId"
+        persistenceKey="inventory.stock"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        scroll={{ x: 900 }}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />
     </div>

@@ -1,13 +1,13 @@
-import type { ColumnsType } from 'antd/es/table';
 import type { UnitDto } from '@butler/api-contracts';
 import { catalogApi } from '../../api/catalog';
 import { CatalogPage } from '../../components/catalog-page';
+import type { AgTableColumn } from '../../components/ag-table';
 import { useQuery } from '@tanstack/react-query';
 
-const unitColumns: ColumnsType<UnitDto> = [
-  { title: '名称', dataIndex: 'name', width: 240 },
-  { title: '排序', dataIndex: 'sortOrder', width: 120 },
-  { title: '创建时间', dataIndex: 'createdAt', width: 170 },
+const unitColumns: AgTableColumn<UnitDto>[] = [
+  { field: 'name', headerName: '名称', width: 240 },
+  { field: 'sortOrder', headerName: '排序', width: 120 },
+  { field: 'createdAt', headerName: '创建时间', width: 170 },
 ];
 
 export default function UnitPage() {

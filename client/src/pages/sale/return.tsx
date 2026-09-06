@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { App, Button, Input, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams, ValueFormatterParams } from 'ag-grid-community';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PAYMENT_METHOD_NAMES, type SaleReturnDto } from '@butler/api-contracts';
 import { saleReturnApi } from '../../api/sales';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { useConfirmWithReason } from '../../hooks/use-confirm-with-reason';
@@ -47,49 +47,70 @@ export default function SaleReturnPage() {
     },
   });
 
-  const columns: ColumnsType<SaleReturnDto> = [
-    { title: '退货单号', dataIndex: 'returnNo', width: 150 },
+  const columns: AgTableColumn<SaleReturnDto>[] = [
+    { field: 'returnNo', headerName: '退货单号', width: 150 },
     {
-      title: '类型',
-      dataIndex: 'type',
+      field: 'type',
+      headerName: '类型',
       width: 70,
-      render: (v: SaleReturnDto['type']) => (v === 'exchange' ? <Tag color="blue">换货</Tag> : <Tag color="red">退货</Tag>),
+      cellRenderer: (p: ICellRendererParams<SaleReturnDto, SaleReturnDto['type']>) =>
+        p.value === 'exchange' ? <Tag color="blue">换货</Tag> : <Tag color="red">退货</Tag>,
     },
-    { title: '客户', dataIndex: 'customerName', width: 130, ellipsis: true, render: (v) => v ?? '散客' },
-    { title: '原销售单', dataIndex: 'salesOrderNo', width: 150, render: (v) => v ?? '—' },
-    { title: '退回金额', dataIndex: 'returnAmount', width: 100, render: money },
-    { title: '换出金额', dataIndex: 'exchangeAmount', width: 100, render: money },
     {
-      title: '差价',
-      dataIndex: 'diffAmount',
+      field: 'customerName',
+      headerName: '客户',
+      width: 130,
+      tooltipField: 'customerName',
+      valueFormatter: (p) => p.value ?? '散客',
+    },
+    { field: 'salesOrderNo', headerName: '原销售单', width: 150, valueFormatter: (p) => p.value ?? '—' },
+    { field: 'returnAmount', headerName: '退回金额', width: 100, valueFormatter: (p) => money(p.value) },
+    { field: 'exchangeAmount', headerName: '换出金额', width: 100, valueFormatter: (p) => money(p.value) },
+    {
+      field: 'diffAmount',
+      headerName: '差价',
       width: 90,
-      render: (v: string) => (
-        <Typography.Text type={cmpMoney(v, '0') > 0 ? 'warning' : cmpMoney(v, '0') < 0 ? 'success' : undefined}>{money(v)}</Typography.Text>
+      cellRenderer: (p: ICellRendererParams<SaleReturnDto, string>) => (
+        <Typography.Text type={cmpMoney(p.value, '0') > 0 ? 'warning' : cmpMoney(p.value, '0') < 0 ? 'success' : undefined}>
+          {money(p.value)}
+        </Typography.Text>
       ),
     },
     {
-      title: '结算',
-      dataIndex: 'refundMethod',
+      field: 'refundMethod',
+      headerName: '结算',
       width: 130,
-      render: (v: SaleReturnDto['refundMethod'], row) =>
-        `${PAYMENT_METHOD_NAMES[v]}（${cmpMoney(row.diffAmount, '0') > 0 ? '补收' : cmpMoney(row.diffAmount, '0') < 0 ? (v === 'credit' ? '冲减应收' : '退款') : '—'}）`,
+      valueFormatter: (p: ValueFormatterParams<SaleReturnDto, SaleReturnDto['refundMethod']>) =>
+        p.data
+          ? `${PAYMENT_METHOD_NAMES[p.data.refundMethod]}（${
+              cmpMoney(p.data.diffAmount, '0') > 0
+                ? '补收'
+                : cmpMoney(p.data.diffAmount, '0') < 0
+                  ? p.data.refundMethod === 'credit'
+                    ? '冲减应收'
+                    : '退款'
+                  : '—'
+            }）`
+          : '',
     },
     {
-      title: '状态',
-      dataIndex: 'status',
+      field: 'status',
+      headerName: '状态',
       width: 80,
-      render: (v: SaleReturnDto['status']) => (v === 'completed' ? <Tag color="green">已确认</Tag> : <Tag>已作废</Tag>),
+      cellRenderer: (p: ICellRendererParams<SaleReturnDto, SaleReturnDto['status']>) =>
+        p.value === 'completed' ? <Tag color="green">已确认</Tag> : <Tag>已作废</Tag>,
     },
-    { title: '时间', dataIndex: 'createdAt', width: 160 },
+    { field: 'createdAt', headerName: '时间', width: 160 },
     {
-      title: '操作',
-      key: 'actions',
+      colId: 'print',
+      headerName: '操作',
       width: 80,
-      render: (_: unknown, record: SaleReturnDto) => (
+      pinned: 'right',
+      cellRenderer: (p: ICellRendererParams<SaleReturnDto>) => (
         <Button
           type="link"
           size="small"
-          onClick={() => window.open(`/sale/return/print/${record.id}`, '_blank')}
+          onClick={() => p.data && window.open(`/sale/return/print/${p.data.id}`, '_blank')}
         >
           打印
         </Button>
@@ -98,11 +119,14 @@ export default function SaleReturnPage() {
     ...(canVoid
       ? [
           {
-            title: '操作',
-            key: 'actions',
+            colId: 'voidActions',
+            headerName: '作废',
             width: 80,
-            render: (_: unknown, record: SaleReturnDto) =>
-              record.canCancel ? (
+            pinned: 'right' as const,
+            cellRenderer: (p: ICellRendererParams<SaleReturnDto>) => {
+              const record = p.data;
+              if (!record) return null;
+              return record.canCancel ? (
                 <Button
                   type="link"
                   size="small"
@@ -125,7 +149,8 @@ export default function SaleReturnPage() {
                 </Button>
               ) : (
                 <Typography.Text type="secondary">已作废</Typography.Text>
-              ),
+              );
+            },
           },
         ]
       : []),
@@ -153,13 +178,12 @@ export default function SaleReturnPage() {
         )}
       </div>
 
-      <FillTable
-        tableKey="sale.return"
+      <AgTable
         rowKey="id"
+        persistenceKey="sale.return"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        scroll={{ x: 1150 }}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />
 

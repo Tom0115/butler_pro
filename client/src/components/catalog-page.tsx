@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { App, Button, Form, Input, Modal, Popconfirm, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FillTable } from './fill-table';
+import { AgTable, type AgTableColumn } from './ag-table';
 import { usePermission } from '../hooks/use-permission';
 import { useDebounced } from '../hooks/use-debounced';
 
@@ -36,7 +36,7 @@ export function CatalogPage<T extends { id: number; name: string }>({
 }: {
   title: string;
   useList: (keyword: string) => { data?: { list: T[] }; isFetching: boolean };
-  columns: ColumnsType<T>;
+  columns: AgTableColumn<T>[];
   /** 名称输入上限（品牌 50 / 单位 20，与契约一致） */
   nameMaxLength: number;
   /** 是否带备注编辑（品牌有 / 单位无） */
@@ -81,35 +81,40 @@ export function CatalogPage<T extends { id: number; name: string }>({
     },
   });
 
-  const actionColumns: ColumnsType<T> = canManage
+  const actionColumns: AgTableColumn<T>[] = canManage
     ? [
         ...columns,
         {
-          title: '操作',
-          key: 'actions',
+          colId: 'actions',
+          headerName: '操作',
           width: 150,
-          render: (_text, record) => (
-            <>
-              <Button
-                type="link"
-                size="small"
-                onClick={() =>
-                  setEditing({
-                    id: record.id,
-                    name: record.name,
-                    remark: (record as { remark?: string | null }).remark ?? undefined,
-                  })
-                }
-              >
-                编辑
-              </Button>
-              <Popconfirm title="删除后不可恢复，确认删除？" onConfirm={() => deleteMut.mutate(record.id)}>
-                <Button type="link" size="small" danger>
-                  删除
+          pinned: 'right',
+          cellRenderer: (p: ICellRendererParams<T>) => {
+            const record = p.data;
+            if (!record) return null;
+            return (
+              <>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() =>
+                    setEditing({
+                      id: record.id,
+                      name: record.name,
+                      remark: (record as { remark?: string | null }).remark ?? undefined,
+                    })
+                  }
+                >
+                  编辑
                 </Button>
-              </Popconfirm>
-            </>
-          ),
+                <Popconfirm title="删除后不可恢复，确认删除？" onConfirm={() => deleteMut.mutate(record.id)}>
+                  <Button type="link" size="small" danger>
+                    删除
+                  </Button>
+                </Popconfirm>
+              </>
+            );
+          },
         },
       ]
     : columns;
@@ -135,7 +140,13 @@ export function CatalogPage<T extends { id: number; name: string }>({
           </Button>
         )}
       </div>
-      <FillTable tableKey={`catalog.${title}`} rowKey="id" columns={actionColumns} dataSource={data?.list ?? []} loading={isFetching} pagination={false} />
+      <AgTable
+        rowKey="id"
+        persistenceKey={`catalog.${title}`}
+        columns={actionColumns}
+        rowData={data?.list}
+        loading={isFetching}
+      />
       <Modal
         title={editing?.id ? `编辑${title}` : `新增${title}`}
         open={!!editing}

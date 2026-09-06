@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Button, DatePicker, Radio, Space, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams, ValueFormatterParams } from 'ag-grid-community';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { SalesReportRow } from '@butler/api-contracts';
 import { PAYMENT_METHOD_NAMES } from '@butler/api-contracts';
 import { reportApi } from '../../api/report';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { money } from '../../utils/format';
 import { isNegMoney } from '../../utils/money';
 import { usePermission } from '../../hooks/use-permission';
@@ -38,34 +38,54 @@ export default function SalesReportPage() {
       }),
   });
 
-  const columns: ColumnsType<SalesReportRow> = [
+  const R = 'ag-right-aligned-cell';
+  const RH = 'ag-right-aligned-header';
+  const columns: AgTableColumn<SalesReportRow>[] = [
     {
-      title: GROUP_LABELS[groupBy],
-      dataIndex: 'key',
-      ellipsis: true,
-      render: (v: string) => (groupBy === 'paymentMethod' ? (PAYMENT_METHOD_NAMES[v as keyof typeof PAYMENT_METHOD_NAMES] ?? v) : v),
+      field: 'key',
+      headerName: GROUP_LABELS[groupBy],
+      flex: 1,
+      minWidth: 140,
+      tooltipField: 'key',
+      valueFormatter: (p: ValueFormatterParams<SalesReportRow, string>) =>
+        groupBy === 'paymentMethod'
+          ? String(PAYMENT_METHOD_NAMES[p.value as keyof typeof PAYMENT_METHOD_NAMES] ?? p.value ?? '')
+          : String(p.value ?? ''),
     },
-    { title: '销售单数', dataIndex: 'orderCount', width: 100, align: 'right' },
+    { field: 'orderCount', headerName: '销售单数', width: 100, cellClass: R, headerClass: RH },
     {
-      title: '销售额',
-      dataIndex: 'salesAmount',
+      field: 'salesAmount',
+      headerName: '销售额',
       width: 120,
-      align: 'right' as const,
-      render: (v) => <Typography.Text strong>{money(v)}</Typography.Text>,
+      cellClass: R,
+      headerClass: RH,
+      cellRenderer: (p: ICellRendererParams<SalesReportRow, string>) => (
+        <Typography.Text strong>{money(p.value)}</Typography.Text>
+      ),
     },
     ...(canSeeProfit
-      ? [
-          { title: '销售成本', dataIndex: 'costAmount', width: 120, align: 'right' as const, render: (v: string | null) => money(v) },
+      ? ([
           {
-            title: '毛利',
-            dataIndex: 'grossProfit',
+            field: 'costAmount',
+            headerName: '销售成本',
             width: 120,
-            align: 'right' as const,
-            render: (v: string | null) => (
-              <Typography.Text type={v != null && isNegMoney(v) ? 'danger' : undefined}>{money(v)}</Typography.Text>
+            cellClass: R,
+            headerClass: RH,
+            valueFormatter: (p: ValueFormatterParams<SalesReportRow, string | null>) => money(p.value),
+          },
+          {
+            field: 'grossProfit',
+            headerName: '毛利',
+            width: 120,
+            cellClass: R,
+            headerClass: RH,
+            cellRenderer: (p: ICellRendererParams<SalesReportRow, string | null>) => (
+              <Typography.Text type={p.value != null && isNegMoney(p.value) ? 'danger' : undefined}>
+                {money(p.value)}
+              </Typography.Text>
             ),
           },
-        ]
+        ] as AgTableColumn<SalesReportRow>[])
       : []),
   ];
 
@@ -88,13 +108,13 @@ export default function SalesReportPage() {
           <Typography.Text type="secondary">成本与毛利仅管理员可见</Typography.Text>
         )}
       </Space>
-      <FillTable
-        tableKey="report.sales"
+      <AgTable
         rowKey="key"
+        persistenceKey="report.sales"
         columns={columns}
-        dataSource={query.data?.list ?? []}
+        rowData={query.data?.list}
         loading={query.isFetching}
-        pagination={{ pageSize: 20, showSizeChanger: false, showTotal: (t) => `共 ${t} 行` }}
+        pagination={{ mode: 'local', pageSize: 20, showTotal: (t) => `共 ${t} 行` }}
       />
     </div>
   );

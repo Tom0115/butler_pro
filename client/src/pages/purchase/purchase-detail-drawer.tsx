@@ -1,12 +1,18 @@
-import { Descriptions, Drawer, Table, Tag, Typography } from 'antd';
+import { Drawer, Descriptions, Tag, Typography } from 'antd';
+import type { ValueGetterParams } from 'ag-grid-community';
 import { useQuery } from '@tanstack/react-query';
 import {
   PURCHASE_ORDER_STATUS_NAMES,
   type PurchaseOrderItemDto,
+  type PurchaseReceiptItemDto,
 } from '@butler/api-contracts';
 import { purchaseApi } from '../../api/purchase';
 import { money } from '../../utils/format';
 import { PURCHASE_STATUS_COLOR } from './constants';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
+
+/** 抽屉内无定高容器：autoHeight 随内容增长，由抽屉体滚动 */
+const AUTO_HEIGHT = { domLayout: 'autoHeight' } as const;
 
 /** 采购单详情抽屉：单据头 + 明细 + 入库批次（3.2） */
 export function PurchaseDetailDrawer({
@@ -21,6 +27,27 @@ export function PurchaseDetailDrawer({
     queryFn: () => purchaseApi.purchaseDetail({ id: detailId! }),
     enabled: detailId != null,
   });
+
+  const itemColumns: AgTableColumn<PurchaseOrderItemDto>[] = [
+    { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
+    { field: 'productCode', headerName: '编码', width: 70 },
+    {
+      colId: 'qty',
+      headerName: '订购/已收',
+      width: 110,
+      valueGetter: (p: ValueGetterParams<PurchaseOrderItemDto>) =>
+        p.data ? `${p.data.orderedQty} / ${p.data.receivedQty}` : '',
+    },
+    { field: 'unitPrice', headerName: '单价', width: 90, valueFormatter: (p) => money(p.value) },
+    { field: 'amount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
+  ];
+
+  const receiptItemColumns: AgTableColumn<PurchaseReceiptItemDto>[] = [
+    { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
+    { field: 'qty', headerName: '数量', width: 80 },
+    { field: 'unitPrice', headerName: '单价', width: 90, valueFormatter: (p) => money(p.value) },
+    { field: 'amount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
+  ];
 
   return (
     <Drawer
@@ -60,23 +87,12 @@ export function PurchaseDetailDrawer({
           <Typography.Title level={5} style={{ marginTop: 16 }}>
             明细
           </Typography.Title>
-          <Table<PurchaseOrderItemDto>
+          <AgTable<PurchaseOrderItemDto>
             rowKey="id"
             size="small"
-            pagination={false}
-            dataSource={detailQuery.data.items ?? []}
-            columns={[
-              { title: '商品', dataIndex: 'productName', ellipsis: true },
-              { title: '编码', dataIndex: 'productCode', width: 70 },
-              {
-                title: '订购/已收',
-                key: 'qty',
-                width: 110,
-                render: (_v, r) => `${r.orderedQty} / ${r.receivedQty}`,
-              },
-              { title: '单价', dataIndex: 'unitPrice', width: 90, render: money },
-              { title: '金额', dataIndex: 'amount', width: 100, render: money },
-            ]}
+            gridOptions={AUTO_HEIGHT}
+            columns={itemColumns}
+            rowData={detailQuery.data.items ?? []}
           />
           {(detailQuery.data.receipts ?? []).length > 0 && (
             <>
@@ -91,18 +107,13 @@ export function PurchaseDetailDrawer({
                   <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
                     {rc.createdAt} · {rc.operatorName} · 合计 {money(rc.totalAmount)}（运费 {money(rc.freight)}）
                   </Typography.Text>
-                  <Table
+                  <AgTable<PurchaseReceiptItemDto>
                     rowKey={(r) => `${rc.id}-${r.productId}`}
                     size="small"
-                    pagination={false}
                     style={{ marginTop: 4 }}
-                    dataSource={rc.items}
-                    columns={[
-                      { title: '商品', dataIndex: 'productName', ellipsis: true },
-                      { title: '数量', dataIndex: 'qty', width: 80 },
-                      { title: '单价', dataIndex: 'unitPrice', width: 90, render: money },
-                      { title: '金额', dataIndex: 'amount', width: 100, render: money },
-                    ]}
+                    gridOptions={AUTO_HEIGHT}
+                    columns={receiptItemColumns}
+                    rowData={rc.items}
                   />
                 </div>
               ))}

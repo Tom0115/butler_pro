@@ -62,6 +62,7 @@ export function AgTable<TData extends object>({
   rowKey = 'id' as keyof TData & string,
   loading,
   emptyText,
+  size = 'default',
   pagination,
   height,
   persistenceKey,
@@ -166,11 +167,19 @@ export function AgTable<TData extends object>({
   );
 
   const userOptions = gridOptions ?? {};
+  // 密度三档（对齐 antd Table small/middle/default 行高）；gridOptions.rowHeight 可覆盖
+  const density =
+    size === 'small'
+      ? { rowHeight: 38, headerHeight: 38 }
+      : size === 'middle'
+        ? { rowHeight: 46, headerHeight: 46 }
+        : {};
   const mergedOptions: GridOptions<TData> = {
     // 统一默认配置（业务可经 gridOptions 覆盖）
     suppressCellFocus: true,
     animateRows: false,
     enableBrowserTooltips: true, // tooltipField/tooltipValueGetter 走浏览器原生 title
+    ...density,
     ...userOptions,
     defaultColDef: { ...AG_TABLE_DEFAULT_COL_DEF, ...userOptions.defaultColDef },
     // —— 以下为封装独占段，业务传入同键无效 ——

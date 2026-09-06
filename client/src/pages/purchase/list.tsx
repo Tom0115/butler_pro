@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { App, Button, Input, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { PlusOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -13,7 +13,7 @@ import {
   type PurchaseOrderStatus,
 } from '@butler/api-contracts';
 import { purchaseApi } from '../../api/purchase';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 import { useQuickCreateParam } from '../../hooks/use-quick-create';
@@ -83,45 +83,50 @@ export default function PurchaseListPage() {
     });
   }
 
-  const columns: ColumnsType<ListRow> = [
+  const columns: AgTableColumn<ListRow>[] = [
     {
-      title: '单号',
-      dataIndex: 'orderNo',
+      field: 'orderNo',
+      headerName: '单号',
       width: 170,
-      render: (v, row) => (
-        <Button type="link" size="small" style={{ paddingLeft: 0 }} onClick={() => setDetailId(row.id)}>
-          {v}
+      cellRenderer: (p: ICellRendererParams<ListRow, string>) => (
+        <Button type="link" size="small" style={{ paddingLeft: 0 }} onClick={() => p.data && setDetailId(p.data.id)}>
+          {p.value}
         </Button>
       ),
     },
-    { title: '供应商', dataIndex: 'supplierName', width: 160, ellipsis: true },
-    { title: '金额', dataIndex: 'totalAmount', width: 110, render: money },
-    { title: '运费', dataIndex: 'freight', width: 90, render: money },
+    { field: 'supplierName', headerName: '供应商', width: 160, tooltipField: 'supplierName' },
+    { field: 'totalAmount', headerName: '金额', width: 110, valueFormatter: (p) => money(p.value) },
+    { field: 'freight', headerName: '运费', width: 90, valueFormatter: (p) => money(p.value) },
     {
-      title: '状态',
-      dataIndex: 'status',
+      field: 'status',
+      headerName: '状态',
       width: 100,
-      render: (v: PurchaseOrderStatus) => (
-        <Tag color={PURCHASE_STATUS_COLOR[v]}>{PURCHASE_ORDER_STATUS_NAMES[v]}</Tag>
-      ),
+      cellRenderer: (p: ICellRendererParams<ListRow, PurchaseOrderStatus>) =>
+        p.value == null ? null : (
+          <Tag color={PURCHASE_STATUS_COLOR[p.value]}>{PURCHASE_ORDER_STATUS_NAMES[p.value]}</Tag>
+        ),
     },
     {
-      title: '付款状态',
-      dataIndex: 'paymentStatus',
-      width: 100,
-      render: (v: string, row) => (
-        <Tag color={PURCHASE_PAYMENT_STATUS_COLOR[v] ?? 'default'}>
-          {PURCHASE_PAYMENT_STATUS_NAMES[v] ?? v}
-          {row.paidAmount ? ` ${money(row.paidAmount)}` : ''}
-        </Tag>
-      ),
+      field: 'paymentStatus',
+      headerName: '付款状态',
+      width: 130,
+      cellRenderer: (p: ICellRendererParams<ListRow, string>) =>
+        p.data && p.value != null ? (
+          <Tag color={PURCHASE_PAYMENT_STATUS_COLOR[p.value] ?? 'default'}>
+            {PURCHASE_PAYMENT_STATUS_NAMES[p.value] ?? p.value}
+            {p.data.paidAmount ? ` ${money(p.data.paidAmount)}` : ''}
+          </Tag>
+        ) : null,
     },
-    { title: '单据日期', dataIndex: 'orderDate', width: 110 },
+    { field: 'orderDate', headerName: '单据日期', width: 110 },
     {
-      title: '预计到货',
-      dataIndex: 'expectedArrivalDate',
-      width: 110,
-      render: (v: string | null, row) => {
+      field: 'expectedArrivalDate',
+      headerName: '预计到货',
+      width: 130,
+      cellRenderer: (p: ICellRendererParams<ListRow, string | null>) => {
+        const row = p.data;
+        if (!row) return null;
+        const v = p.value;
         const active = row.status === 'in_transit' || row.status === 'partial';
         const today = dayjs().format('YYYY-MM-DD');
         const sevenDaysAgo = dayjs().subtract(7, 'day').format('YYYY-MM-DD');
@@ -135,44 +140,55 @@ export default function PurchaseListPage() {
         );
       },
     },
-    { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
-    { title: '开单人', dataIndex: 'creatorName', width: 90 },
     {
-      title: '操作',
-      key: 'actions',
+      field: 'remark',
+      headerName: '备注',
+      flex: 1,
+      minWidth: 120,
+      tooltipField: 'remark',
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'creatorName', headerName: '开单人', width: 90 },
+    {
+      colId: 'actions',
+      headerName: '操作',
       width: 230,
-      fixed: 'right',
-      render: (_: unknown, row) => (
-        <Space size={0}>
-          {row.canConfirm && canManage && (
-            <Button type="link" size="small" onClick={() => navigate(`/purchase/${row.id}/confirm`)}>
-              货到了
-            </Button>
-          )}
-          {row.canEdit && canManage && (
-            <Button type="link" size="small" onClick={() => navigate(`/purchase/edit/${row.id}`)}>
-              编辑
-            </Button>
-          )}
-          {row.canCancel && canVoid && (
-            <Popconfirm
-              title="取消后将进入已取消页签，确认？"
-              onConfirm={() => onCancel(row.id)}
-              disabled={!canVoid}
-            >
-              <Button type="link" size="small" danger disabled={!canVoid}>
-                取消
+      pinned: 'right',
+      cellRenderer: (p: ICellRendererParams<ListRow>) => {
+        const row = p.data;
+        if (!row) return null;
+        return (
+          <Space size={0}>
+            {row.canConfirm && canManage && (
+              <Button type="link" size="small" onClick={() => navigate(`/purchase/${row.id}/confirm`)}>
+                货到了
               </Button>
-            </Popconfirm>
-          )}
-          <Button type="link" size="small" onClick={() => navigate(`/purchase/print/${row.id}`)}>
-            打印
-          </Button>
-          <Button type="link" size="small" onClick={() => setDetailId(row.id)}>
-            详情
-          </Button>
-        </Space>
-      ),
+            )}
+            {row.canEdit && canManage && (
+              <Button type="link" size="small" onClick={() => navigate(`/purchase/edit/${row.id}`)}>
+                编辑
+              </Button>
+            )}
+            {row.canCancel && canVoid && (
+              <Popconfirm
+                title="取消后将进入已取消页签，确认？"
+                onConfirm={() => onCancel(row.id)}
+                disabled={!canVoid}
+              >
+                <Button type="link" size="small" danger disabled={!canVoid}>
+                  取消
+                </Button>
+              </Popconfirm>
+            )}
+            <Button type="link" size="small" onClick={() => navigate(`/purchase/print/${row.id}`)}>
+              打印
+            </Button>
+            <Button type="link" size="small" onClick={() => setDetailId(row.id)}>
+              详情
+            </Button>
+          </Space>
+        );
+      },
     },
   ];
 
@@ -212,13 +228,12 @@ export default function PurchaseListPage() {
         }}
       />
 
-      <FillTable
-        tableKey="purchase.list"
+      <AgTable
         rowKey="id"
+        persistenceKey="purchase.list"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        scroll={{ x: 1200 }}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />
 

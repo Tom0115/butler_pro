@@ -1,12 +1,22 @@
 import { useMemo } from 'react';
-import { Card, Col, Row, Table, Typography } from 'antd';
+import { Card, Col, Row, Typography } from 'antd';
 import { useNavigate } from 'react-router';
 import ReactECharts from 'echarts-for-react';
 import { useQuery } from '@tanstack/react-query';
 import { reportApi } from '../api/report';
+import { AgTable, type AgTableColumn } from '../components/ag-table';
 import { money } from '../utils/format';
 import { moneyToNumber } from '../utils/money';
 import { usePermission } from '../hooks/use-permission';
+
+/** 今日最新销售单行类型（report/dashboard latestOrders 元素） */
+interface LatestOrder {
+  id: number;
+  orderNo: string;
+  customerName: string | null;
+  totalAmount: string;
+  createdAt: string;
+}
 
 /** 仪表盘（3.7）：指标卡 + 待办提醒 + 近 30 天销售趋势 + 今日最新销售单（M6） */
 export default function DashboardPage() {
@@ -59,6 +69,19 @@ export default function DashboardPage() {
     { label: '在途超期采购单', count: d?.overduePoCount ?? 0, path: '/purchase/list' },
   ];
 
+  const latestColumns: AgTableColumn<LatestOrder>[] = [
+    { field: 'orderNo', headerName: '单号', width: 180 },
+    {
+      field: 'customerName',
+      headerName: '客户',
+      flex: 1,
+      minWidth: 120,
+      valueFormatter: (p) => p.value ?? '散客',
+    },
+    { field: 'totalAmount', headerName: '金额', width: 120, valueFormatter: (p) => money(p.value) },
+    { field: 'createdAt', headerName: '出库时间', width: 180 },
+  ];
+
   return (
     <div>
       <Typography.Title level={4}>仪表盘</Typography.Title>
@@ -99,18 +122,13 @@ export default function DashboardPage() {
       </Card>
 
       <Card size="small" title="今日最新销售单" style={{ marginTop: 16 }}>
-        <Table
+        <AgTable<LatestOrder>
           rowKey="id"
           size="small"
-          pagination={false}
-          dataSource={d?.latestOrders ?? []}
-          columns={[
-            { title: '单号', dataIndex: 'orderNo', width: 180 },
-            { title: '客户', dataIndex: 'customerName', render: (v) => v ?? '散客' },
-            { title: '金额', dataIndex: 'totalAmount', width: 120, render: (v: number) => money(v) },
-            { title: '出库时间', dataIndex: 'createdAt', width: 180 },
-          ]}
-          locale={{ emptyText: '今日暂无出库单' }}
+          gridOptions={{ domLayout: 'autoHeight' }}
+          columns={latestColumns}
+          rowData={d?.latestOrders ?? []}
+          emptyText="今日暂无出库单"
         />
       </Card>
     </div>

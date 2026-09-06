@@ -104,7 +104,8 @@ test('全流程闭环：登录 → 建商品 → 采购入库 → 销售出库 �
   await posInput.click();
   await posInput.fill(productCode);
   await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option').first().click();
-  await page.locator('tbody tr td:nth-child(3) input').first().fill('3');
+  // AgTable（AG Grid 36）：首行数量格的输入框
+  await page.locator('.ag-cell[col-id="qty"] input').first().fill('3');
   await page.getByRole('button', { name: /立即出库/ }).click();
   await page.waitForURL('**/sale/list');
   const qtyAfterSale = await api<{ data: { qty: string } }>(page, '/api/product/detail', { id: productId });
@@ -126,7 +127,8 @@ test('全流程闭环：登录 → 建商品 → 采购入库 → 销售出库 �
   const qtyAfterReturn = await api<{ data: { qty: string } }>(page, '/api/product/detail', { id: productId });
   expect(Number(qtyAfterReturn.data.qty)).toBe(48); // 47 + 1
   await page.goto('/sale/list');
-  await expect(page.getByRole('cell', { name: sale.orderNo })).toBeVisible();
+  // AgTable（AG Grid）：单元格 role 为 gridcell
+  await expect(page.getByRole('gridcell', { name: sale.orderNo })).toBeVisible();
 
   // ---------- 6. 盘点（UI 建单 → API 录实盘/确认 → UI 列表可见） ----------
   await page.goto('/inventory/stocktake');
@@ -249,12 +251,12 @@ test('店员侧整单流程：开单 → 打印 → 退货 → 日志留痕（�
   await posInput.click();
   await posInput.fill('1001');
   await posInput.press('Enter');
-  await page.locator('tbody tr td:nth-child(3) input').first().fill('1');
+  await page.locator('.ag-cell[col-id="qty"] input').first().fill('1');
   await page.getByRole('button', { name: /立即出库/ }).click();
   await page.waitForURL('**/sale/list');
 
-  // 列表：无作废按钮；有打印按钮 → 打印视图（.ant-table-row 跳过 scroll 模式的测量行）
-  const firstRow = page.locator('.ant-table-row').first();
+  // 列表：无作废按钮；有打印按钮 → 打印视图（AgTable 行选择器）
+  const firstRow = page.locator('.ag-row').first();
   await expect(firstRow.getByRole('button', { name: '作废' })).toHaveCount(0);
   // 打印按钮为新标签打开送货单
   const printTabPromise = page.context().waitForEvent('page');

@@ -1,8 +1,9 @@
-import { InputNumber, Table, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { InputNumber, Typography } from 'antd';
+import type { ICellRendererParams } from 'ag-grid-community';
 import type { StocktakeDto } from '@butler/api-contracts';
 import { money } from '../../utils/format';
 import { cmpMoney, subText } from '../../utils/money';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 
 interface StocktakeItemsTableProps {
   detail: StocktakeDto;
@@ -15,35 +16,42 @@ interface StocktakeItemsTableProps {
 
 /** 盘点明细表：账面数 / 实盘录入 / 差异预览（差异 = 实盘 − 账面，正盘盈负盘亏） */
 export function StocktakeItemsTable({ detail, canEdit, editRows, setEditRows }: StocktakeItemsTableProps) {
-  const columns: ColumnsType<NonNullable<StocktakeDto['items']>[number]> = [
-    { title: '商品', dataIndex: 'productName', ellipsis: true },
-    { title: '编码', dataIndex: 'productCode', width: 70 },
-    { title: '单位', dataIndex: 'unitName', width: 55, render: (v) => v ?? '—' },
-    { title: '账面数', dataIndex: 'bookQty', width: 80 },
+  type Item = NonNullable<StocktakeDto['items']>[number];
+
+  const columns: AgTableColumn<Item>[] = [
+    { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
+    { field: 'productCode', headerName: '编码', width: 70 },
+    { field: 'unitName', headerName: '单位', width: 55, valueFormatter: (p) => p.value ?? '—' },
+    { field: 'bookQty', headerName: '账面数', width: 80 },
     {
-      title: '实盘数',
-      dataIndex: 'actualQty',
-      width: 120,
-      render: (v: string | null, record) =>
-        canEdit ? (
+      colId: 'actualQty',
+      headerName: '实盘数',
+      width: 130,
+      cellRenderer: (p: ICellRendererParams<Item>) => {
+        const record = p.data;
+        if (!record) return null;
+        return canEdit ? (
           <InputNumber
             stringMode
             min="0"
             precision={2}
-            value={editRows[record.id] ?? v ?? undefined}
+            value={editRows[record.id] ?? record.actualQty ?? undefined}
             onChange={(val) => setEditRows({ ...editRows, [record.id]: val ?? '0' })}
             style={{ width: 100 }}
           />
         ) : (
-          v ?? '未盘'
-        ),
+          (record.actualQty ?? '未盘')
+        );
+      },
     },
     {
-      title: '差异',
-      dataIndex: 'diffQty',
-      width: 80,
-      render: (v: string | null, record) => {
-        const d = v ?? (editRows[record.id] != null ? subText(editRows[record.id], record.bookQty) : null);
+      colId: 'diffQty',
+      headerName: '差异',
+      width: 90,
+      cellRenderer: (p: ICellRendererParams<Item>) => {
+        const record = p.data;
+        if (!record) return null;
+        const d = record.diffQty ?? (editRows[record.id] != null ? subText(editRows[record.id], record.bookQty) : null);
         if (d == null) return '—';
         return (
           <Typography.Text type={cmpMoney(d, '0') > 0 ? 'warning' : cmpMoney(d, '0') < 0 ? 'danger' : undefined}>
@@ -53,5 +61,14 @@ export function StocktakeItemsTable({ detail, canEdit, editRows, setEditRows }: 
       },
     },
   ];
-  return <Table rowKey="id" size="small" columns={columns} dataSource={detail.items ?? []} pagination={false} />;
+
+  return (
+    <AgTable<Item>
+      rowKey="id"
+      size="small"
+      gridOptions={{ domLayout: 'autoHeight' }}
+      columns={columns}
+      rowData={detail.items ?? []}
+    />
+  );
 }

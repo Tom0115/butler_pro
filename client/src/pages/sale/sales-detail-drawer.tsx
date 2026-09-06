@@ -1,4 +1,4 @@
-import { Descriptions, Drawer, Table, Tag, Typography } from 'antd';
+import { Descriptions, Drawer, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import {
   PAYMENT_METHOD_NAMES,
@@ -8,6 +8,9 @@ import {
 import { salesApi } from '../../api/sales';
 import { money } from '../../utils/format';
 import { SALES_STATUS_COLOR } from './constants';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
+
+type SalesOrderItem = NonNullable<SalesOrderDto['items']>[number];
 
 /** 销售单详情抽屉：单据头 + 明细（3.3） */
 export function SalesDetailDrawer({
@@ -68,18 +71,20 @@ export function SalesDetailDrawer({
           <Typography.Title level={5} style={{ marginTop: 16 }}>
             明细
           </Typography.Title>
-          <Table<NonNullable<SalesOrderDto['items']>[number]>
+          <AgTable<SalesOrderItem>
             rowKey="id"
             size="small"
-            pagination={false}
-            dataSource={detailQuery.data.items}
-            columns={[
-              { title: '商品', dataIndex: 'productName', ellipsis: true },
-              { title: '数量', dataIndex: 'qty', width: 80 },
-              { title: '成交价', dataIndex: 'unitPrice', width: 90, render: money },
-              { title: '折扣', dataIndex: 'discountRate', width: 70, render: (v) => `${v}%` },
-              { title: '金额', dataIndex: 'amount', width: 100, render: money },
-            ]}
+            gridOptions={{ domLayout: 'autoHeight' }}
+            columns={
+              [
+                { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
+                { field: 'qty', headerName: '数量', width: 80 },
+                { field: 'unitPrice', headerName: '成交价', width: 90, valueFormatter: (p) => money(p.value) },
+                { field: 'discountRate', headerName: '折扣', width: 70, valueFormatter: (p) => `${p.value}%` },
+                { field: 'amount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
+              ] satisfies AgTableColumn<SalesOrderItem>[]
+            }
+            rowData={detailQuery.data.items}
           />
         </>
       )}

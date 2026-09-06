@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { App, Button, Form, Input, InputNumber, Modal, Popconfirm, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CustomerDto } from '@butler/api-contracts';
 import { partnerApi } from '../../api/partner';
-import { FillTable } from '../../components/fill-table';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { usePermission } from '../../hooks/use-permission';
 import { useDebounced } from '../../hooks/use-debounced';
 import { useQuickCreateParam } from '../../hooks/use-quick-create';
@@ -91,38 +91,50 @@ export default function CustomerPage() {
     },
   });
 
-  const columns: ColumnsType<CustomerDto> = [
-    { title: '名称', dataIndex: 'name', width: 220, ellipsis: true },
-    { title: '电话', dataIndex: 'phone', width: 140, render: (v) => v ?? '—' },
+  const columns: AgTableColumn<CustomerDto>[] = [
+    { field: 'name', headerName: '名称', width: 220, tooltipField: 'name' },
+    { field: 'phone', headerName: '电话', width: 140, valueFormatter: (p) => p.value ?? '—' },
     {
-      title: '期初应收',
-      dataIndex: 'openingBalance',
+      field: 'openingBalance',
+      headerName: '期初应收',
       width: 120,
-      render: (v: string) => money(v),
+      valueFormatter: (p) => money(p.value),
     },
-    { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v) => v ?? '—' },
-    { title: '创建时间', dataIndex: 'createdAt', width: 170 },
+    {
+      field: 'remark',
+      headerName: '备注',
+      flex: 1,
+      minWidth: 120,
+      tooltipField: 'remark',
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'createdAt', headerName: '创建时间', width: 170 },
     ...(canManage
       ? [
           {
-            title: '操作',
-            key: 'actions',
+            colId: 'actions',
+            headerName: '操作',
             width: 130,
-            render: (_: unknown, record: CustomerDto) => (
-              <>
-                <Button type="link" size="small" onClick={() => setEditing({ id: record.id })}>
-                  编辑
-                </Button>
-                <Popconfirm
-                  title="删除后不可恢复，确认删除该客户？"
-                  onConfirm={() => deleteMut.mutate(record.id)}
-                >
-                  <Button type="link" size="small" danger>
-                    删除
+            pinned: 'right' as const,
+            cellRenderer: (p: ICellRendererParams<CustomerDto>) => {
+              const row = p.data;
+              if (!row) return null;
+              return (
+                <>
+                  <Button type="link" size="small" onClick={() => setEditing({ id: row.id })}>
+                    编辑
                   </Button>
-                </Popconfirm>
-              </>
-            ),
+                  <Popconfirm
+                    title="删除后不可恢复，确认删除该客户？"
+                    onConfirm={() => deleteMut.mutate(row.id)}
+                  >
+                    <Button type="link" size="small" danger>
+                      删除
+                    </Button>
+                  </Popconfirm>
+                </>
+              );
+            },
           },
         ]
       : []),
@@ -150,11 +162,11 @@ export default function CustomerPage() {
         )}
       </div>
 
-      <FillTable
-        tableKey="product.customer"
+      <AgTable
         rowKey="id"
+        persistenceKey="product.customer"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
         pagination={{
           current: page,

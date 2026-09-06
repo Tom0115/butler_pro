@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { App, Button, Card, Input, InputNumber, Space, Table, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { App, Button, Card, Input, InputNumber, Space, Typography } from 'antd';
+import type { ICellRendererParams } from 'ag-grid-community';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { purchaseApi } from '../../api/purchase';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
 import { money } from '../../utils/format';
 import { cmpMoney, lineAmountText, subText, sumText } from '../../utils/money';
 
@@ -63,8 +64,8 @@ export default function PurchaseConfirmPage() {
     );
   }, [detailQuery.data]);
 
-  function patch(idx: number, part: Partial<ConfirmRow>) {
-    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...part } : r)));
+  function patch(itemId: number, part: Partial<ConfirmRow>) {
+    setRows((prev) => prev.map((r) => (r.itemId === itemId ? { ...r, ...part } : r)));
   }
 
   // 预览：行金额与合计（仅展示，与服务端 lineAmount/add 同口径，以落库为准）
@@ -97,49 +98,64 @@ export default function PurchaseConfirmPage() {
     }
   }
 
-  const columns: ColumnsType<ConfirmRow> = [
-    { title: '商品', dataIndex: 'productName', ellipsis: true },
+  const columns: AgTableColumn<ConfirmRow>[] = [
     {
-      title: '订购 / 已收',
-      key: 'ordered',
+      field: 'productName',
+      headerName: '商品',
+      flex: 1,
+      minWidth: 160,
+      tooltipField: 'productName',
+    },
+    {
+      colId: 'ordered',
+      headerName: '订购 / 已收',
       width: 120,
-      render: (_v, r) => `${r.orderedQty} / ${r.receivedQty}`,
+      valueGetter: (p) => (p.data ? `${p.data.orderedQty} / ${p.data.receivedQty}` : ''),
     },
     {
-      title: '本次实收',
-      dataIndex: 'lastRecvQty',
-      width: 140,
-      render: (_v, r, idx) => (
-        <InputNumber
-          stringMode
-          min="0"
-          precision={2}
-          value={r.lastRecvQty}
-          onChange={(v) => patch(idx, { lastRecvQty: v ?? '0' })}
-          style={{ width: 120 }}
-        />
-      ),
+      field: 'lastRecvQty',
+      headerName: '本次实收',
+      width: 150,
+      cellRenderer: (p: ICellRendererParams<ConfirmRow, string>) => {
+        const row = p.data;
+        if (!row) return null;
+        return (
+          <InputNumber
+            stringMode
+            min="0"
+            precision={2}
+            value={row.lastRecvQty}
+            onChange={(v) => patch(row.itemId, { lastRecvQty: v ?? '0' })}
+            style={{ width: 120 }}
+          />
+        );
+      },
     },
     {
-      title: '实收单价',
-      dataIndex: 'lastRecvPrice',
-      width: 140,
-      render: (_v, r, idx) => (
-        <InputNumber
-          stringMode
-          min="0"
-          precision={2}
-          value={r.lastRecvPrice}
-          onChange={(v) => patch(idx, { lastRecvPrice: v ?? '0' })}
-          style={{ width: 120 }}
-        />
-      ),
+      field: 'lastRecvPrice',
+      headerName: '实收单价',
+      width: 150,
+      cellRenderer: (p: ICellRendererParams<ConfirmRow, string>) => {
+        const row = p.data;
+        if (!row) return null;
+        return (
+          <InputNumber
+            stringMode
+            min="0"
+            precision={2}
+            value={row.lastRecvPrice}
+            onChange={(v) => patch(row.itemId, { lastRecvPrice: v ?? '0' })}
+            style={{ width: 120 }}
+          />
+        );
+      },
     },
     {
-      title: '行金额',
-      key: 'amount',
+      colId: 'amount',
+      headerName: '行金额',
       width: 110,
-      render: (_v, r) => money(lineAmountText(r.lastRecvPrice, r.lastRecvQty)),
+      valueGetter: (p) => (p.data ? lineAmountText(p.data.lastRecvPrice, p.data.lastRecvQty) : '0'),
+      valueFormatter: (p) => money(p.value),
     },
   ];
 
@@ -150,21 +166,21 @@ export default function PurchaseConfirmPage() {
         确认后：按实收数量加库存、按实收单价与运费摊入重算移动加权均价、更新该供应商为本批商品默认供应商。
       </Typography.Paragraph>
 
-      <Table<ConfirmRow>
+      <AgTable<ConfirmRow>
         rowKey="itemId"
         size="small"
+        gridOptions={{ domLayout: 'autoHeight' }}
         columns={columns}
-        dataSource={rows}
-        pagination={false}
+        rowData={rows}
         loading={detailQuery.isFetching}
-        footer={() => (
-          <Space size={24} style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <span>
-              本批实收金额：<Typography.Text strong>{money(subtotal)}</Typography.Text>
-            </span>
-          </Space>
-        )}
       />
+      <div style={{ marginTop: 8, display: 'flex', justifyContent: 'flex-end' }}>
+        <Space size={24}>
+          <span>
+            本批实收金额：<Typography.Text strong>{money(subtotal)}</Typography.Text>
+          </span>
+        </Space>
+      </div>
 
       <Card size="small" style={{ marginTop: 16 }}>
         <Space size={24} wrap align="start">
