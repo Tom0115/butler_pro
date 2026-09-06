@@ -1,10 +1,10 @@
-import { App, Button, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
-import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
+import { App, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PURCHASE_ORDER_STATUS } from '@butler/api-contracts';
 import { purchaseApi, purchaseReturnApi } from '../../api/purchase';
 import { SupplierSelect } from '../../components/select/partner-select';
 import { ProductSelect } from '../../components/select/product-select';
+import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '../../components/form/line-items';
 import { money } from '../../utils/format';
 import { lineAmountText, sumText } from '../../utils/money';
 
@@ -137,18 +137,11 @@ export function PurchaseReturnCreateModal({ open, onClose }: { open: boolean; on
                   >
                     <InputNumber stringMode min="0" precision={2} placeholder="退货单价" style={{ width: 110 }} />
                   </Form.Item>
-                  <Typography.Text type="secondary" style={{ width: 90, display: 'inline-block' }}>
-                    {money(lineAmountText(rows[field.name]?.unitPrice ?? '0', rows[field.name]?.qty ?? '0'))}
-                  </Typography.Text>
-                  <MinusCircleOutlined
-                    style={{ color: '#999' }}
-                    onClick={() => (fields.length > 1 ? remove(field.name) : message.warning('至少保留一条明细'))}
-                  />
+                  <LineAmountPreview unitPrice={rows[field.name]?.unitPrice} qty={rows[field.name]?.qty} />
+                  <RemoveLineIcon canRemove={fields.length > 1} onRemove={() => remove(field.name)} />
                 </Space>
               ))}
-              <Button type="dashed" icon={<PlusOutlined />} onClick={() => add()} block>
-                添加商品行
-              </Button>
+              <AddLineButton onClick={() => add()}>添加商品行</AddLineButton>
             </>
           )}
         </Form.List>

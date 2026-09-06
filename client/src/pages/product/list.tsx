@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { App, Button, Cascader, Input, Select, Space, Typography } from 'antd';
+import { App, Button, Input, Select, Space, Typography } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProductDto } from '@butler/api-contracts';
 import { productApi } from '../../api/product';
-import { catalogApi } from '../../api/catalog';
 import { AgTable } from '../../components/ag-table';
+import { CategoryCascader } from '../../components/select/category-cascader';
 import { usePermission } from '../../hooks/use-permission';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
@@ -45,19 +45,6 @@ export default function ProductListPage() {
       }),
     placeholderData: (prev) => prev,
   });
-
-  const categoryQuery = useQuery({
-    queryKey: ['catalog', 'category', ''],
-    queryFn: () => catalogApi.categoryTree({}),
-  });
-
-  const cascaderOptions = (categoryQuery.data?.list ?? []).map((p) => ({
-    value: p.id,
-    label: p.name,
-    children: p.children.length
-      ? p.children.map((c) => ({ value: c.id, label: c.name }))
-      : undefined,
-  }));
 
   // ---------------- 编辑抽屉 ----------------
   const [editor, setEditor] = useState<ProductEditorState | null>(null);
@@ -107,17 +94,14 @@ export default function ProductListPage() {
             setPage(1);
           }}
         />
-        <Cascader
+        <CategoryCascader
           placeholder="分类"
           style={{ width: 180 }}
-          options={cascaderOptions}
-          changeOnSelect
           value={categoryId != null ? [categoryId] : undefined}
           onChange={(v) => {
             setCategoryId(v?.length ? (v[v.length - 1] as number) : undefined);
             setPage(1);
           }}
-          allowClear
         />
         <Select
           placeholder="状态"

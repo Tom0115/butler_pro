@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { App, Button, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
-import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
+import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { saleReturnApi, salesApi } from '../../api/sales';
 import { CustomerSelect } from '../../components/select/partner-select';
 import { ProductSelect } from '../../components/select/product-select';
 import { PaymentMethodSelect } from '../../components/select/payment-method-select';
+import { LineAmountPreview, RemoveLineIcon } from '../../components/form/line-items';
 import { money } from '../../utils/format';
 import { cmpMoney, lineAmountText, subText, sumText } from '../../utils/money';
 
@@ -164,13 +165,11 @@ export function SaleReturnCreateModal({ open, onClose }: { open: boolean; onClos
                     <Form.Item name={[field.name, 'unitPrice']} rules={[{ required: true, message: '单价' }]} style={{ marginBottom: 0 }}>
                       <InputNumber stringMode min="0" precision={2} placeholder={isOut ? '现售价' : '原售价'} style={{ width: 100 }} />
                     </Form.Item>
-                    <Typography.Text type="secondary" style={{ width: 90, display: 'inline-block' }}>
-                      {money(lineAmountText(itemRows[field.name]?.unitPrice ?? '0', itemRows[field.name]?.qty ?? '0'))}
-                    </Typography.Text>
-                    <MinusCircleOutlined
-                      style={{ color: '#999' }}
-                      onClick={() => (fields.length > 1 ? remove(field.name) : message.warning('至少保留一条明细'))}
+                    <LineAmountPreview
+                      unitPrice={itemRows[field.name]?.unitPrice}
+                      qty={itemRows[field.name]?.qty}
                     />
+                    <RemoveLineIcon canRemove={fields.length > 1} onRemove={() => remove(field.name)} />
                   </Space>
                 );
               })}

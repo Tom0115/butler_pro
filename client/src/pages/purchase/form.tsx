@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { App, Button, Card, DatePicker, Form, Input, InputNumber, Space, Typography } from 'antd';
-import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -11,6 +10,7 @@ import { purchaseApi } from '../../api/purchase';
 import { SupplierSelect } from '../../components/select/partner-select';
 import { PaymentMethodSelect } from '../../components/select/payment-method-select';
 import { ProductSelect } from '../../components/select/product-select';
+import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '../../components/form/line-items';
 import { money } from '../../utils/format';
 import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
 import { usePermission } from '../../hooks/use-permission';
@@ -187,18 +187,15 @@ export default function PurchaseFormPage() {
                     >
                       <InputNumber stringMode min="0" precision={2} placeholder="单价" style={{ width: 110 }} />
                     </Form.Item>
-                    <Typography.Text type="secondary" style={{ width: 100, display: 'inline-block' }}>
-                      {money(lineAmountText(rows[field.name]?.unitPrice ?? '0', rows[field.name]?.orderedQty ?? '0'))}
-                    </Typography.Text>
-                    <MinusCircleOutlined
-                      style={{ color: '#999' }}
-                      onClick={() => (fields.length > 1 ? remove(field.name) : message.warning('至少保留一条明细'))}
+                    <LineAmountPreview
+                      unitPrice={rows[field.name]?.unitPrice}
+                      qty={rows[field.name]?.orderedQty}
+                      width={100}
                     />
+                    <RemoveLineIcon canRemove={fields.length > 1} onRemove={() => remove(field.name)} />
                   </Space>
                 ))}
-                <Button type="dashed" icon={<PlusOutlined />} onClick={() => add()} block>
-                  添加商品行
-                </Button>
+                <AddLineButton onClick={() => add()}>添加商品行</AddLineButton>
               </>
             )}
           </Form.List>

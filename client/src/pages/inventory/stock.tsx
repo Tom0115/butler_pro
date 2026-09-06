@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Cascader, Input, Tag, Typography } from 'antd';
+import { Input, Tag, Typography } from 'antd';
 import type { ICellRendererParams } from 'ag-grid-community';
 import { useQuery } from '@tanstack/react-query';
 import type { StockItemDto } from '@butler/api-contracts';
-import { catalogApi } from '../../api/catalog';
 import { inventoryApi } from '../../api/inventory';
 import { AgTable, type AgTableColumn } from '../../components/ag-table';
+import { CategoryCascader } from '../../components/select/category-cascader';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
 
@@ -37,17 +37,6 @@ export default function StockPage() {
     placeholderData: (prev) => prev,
   });
 
-  const categoryQuery = useQuery({
-    queryKey: ['catalog', 'category', ''],
-    queryFn: () => catalogApi.categoryTree({}),
-  });
-
-  const cascaderOptions = (categoryQuery.data?.list ?? []).map((p) => ({
-    value: p.id,
-    label: p.name,
-    children: p.children.length ? p.children.map((c) => ({ value: c.id, label: c.name })) : undefined,
-  }));
-
   const columns: AgTableColumn<StockItemDto>[] = [
     { field: 'productCode', headerName: '商品编码', width: 100 },
     {
@@ -76,17 +65,14 @@ export default function StockPage() {
     <div className="fill-page">
       <Typography.Title level={4}>实时库存</Typography.Title>
       <div style={{ marginBottom: 12, display: 'flex', gap: 12 }}>
-        <Cascader
+        <CategoryCascader
           placeholder="按分类筛选"
           style={{ width: 220 }}
-          options={cascaderOptions}
-          changeOnSelect
           value={categoryId != null ? [categoryId] : undefined}
           onChange={(v) => {
             setCategoryId(v?.length ? (v[v.length - 1] as number) : undefined);
             setPage(1);
           }}
-          allowClear
         />
         <Input.Search
           placeholder="商品名称 / 编码"

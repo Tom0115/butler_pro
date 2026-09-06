@@ -1,19 +1,13 @@
-import { App, Cascader, Form, Input, Modal, Select, Typography } from 'antd';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { App, Form, Input, Modal, Select, Typography } from 'antd';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { stocktakeApi } from '../../api/inventory';
-import { catalogApi } from '../../api/catalog';
+import { CategoryCascader } from '../../components/select/category-cascader';
 
 /** 新建盘点单弹窗（3.4/A8）：范围 = 全部启用商品 / 按分类 */
 export function StocktakeCreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const [createForm] = Form.useForm();
-
-  const categoryQuery = useQuery({
-    queryKey: ['catalog', 'category', 'stocktake'],
-    queryFn: () => catalogApi.categoryTree({}),
-    enabled: open,
-  });
 
   const createMut = useMutation({
     mutationFn: (values: { scope: 'all' | 'category'; categoryId?: number; remark?: string }) =>
@@ -67,17 +61,7 @@ export function StocktakeCreateModal({ open, onClose }: { open: boolean; onClose
                 label="盘点分类"
                 rules={[{ required: true, message: '请选择分类' }]}
               >
-                <Cascader
-                  placeholder="选择分类"
-                  changeOnSelect
-                  options={(categoryQuery.data?.list ?? []).map((cat) => ({
-                    value: cat.id,
-                    label: cat.name,
-                    children: cat.children.length
-                      ? cat.children.map((c) => ({ value: c.id, label: c.name }))
-                      : undefined,
-                  }))}
-                />
+                <CategoryCascader placeholder="选择分类" enabled={open} />
               </Form.Item>
             ) : null
           }

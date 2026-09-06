@@ -3,7 +3,6 @@ import {
   App,
   AutoComplete,
   Button,
-  Cascader,
   Drawer,
   Form,
   Input,
@@ -14,7 +13,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProductDto, ProductSaveDto } from '@butler/api-contracts';
 import { productApi } from '../../api/product';
-import { catalogApi } from '../../api/catalog';
+import { CategoryCascader } from '../../components/select/category-cascader';
 
 /** 商品编辑抽屉表单值 */
 export interface ProductFormValues {
@@ -94,19 +93,6 @@ export function ProductEditorDrawer({
     queryFn: () => productApi.brandOptions({}),
     enabled: !!editor,
   });
-
-  const categoryQuery = useQuery({
-    queryKey: ['catalog', 'category', ''],
-    queryFn: () => catalogApi.categoryTree({}),
-  });
-
-  const cascaderOptions = (categoryQuery.data?.list ?? []).map((p) => ({
-    value: p.id,
-    label: p.name,
-    children: p.children.length
-      ? p.children.map((c) => ({ value: c.id, label: c.name }))
-      : undefined,
-  }));
 
   // 打开时 resetFields 清残留再灌值（官方推荐做法，防回显串值——见 3b308db 提交教训）
   useEffect(() => {
@@ -294,7 +280,7 @@ export function ProductEditorDrawer({
             rules={[{ required: true, message: '请选择分类' }]}
             style={{ width: 220 }}
           >
-            <Cascader options={cascaderOptions} placeholder="大类 / 小类" changeOnSelect />
+            <CategoryCascader placeholder="大类 / 小类" />
           </Form.Item>
           <Form.Item name="brandName" label="品牌" style={{ width: 220 }}>
             <AutoComplete
