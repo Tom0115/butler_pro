@@ -52,6 +52,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 4. **pnpm 装依赖后构建报错** → 检查 pnpm-workspace.yaml `allowBuilds` 白名单
 5. **git CRLF 警告** → 无害可忽略
 6. **表格内浮层被 ellipsis 列裁剪 / 列宽拖拽掉帧** → 见 9.9 ⑮（浮层 portal 到 body；拖拽期 shouldCellUpdate + rAF 合帧）
+7. **AG Grid 列宽持久化被重置/回写污染** → 见 9.9 ⑯（持久化宽度必须渲染期合并进 colDefs，勿用 applyColumnState）
 
 ### 文档地图
 
@@ -76,7 +77,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 
 ### 9.1 技术栈
 
-- **前端**：React 19 + TypeScript（strict）+ Ant Design 6 + Vite（当前稳定大版本）；服务端状态用 **TanStack Query v5**，全局轻状态（token/用户/权限）用 **zustand**，路由 **React Router v7（library 模式）**（按页面懒加载），HTTP 用 **Axios** 统一封装
+- **前端**：React 19 + TypeScript（strict）+ Ant Design 6 + Vite（当前稳定大版本）；服务端状态用 **TanStack Query v5**，全局轻状态（token/用户/权限）用 **zustand**，路由 **React Router v7（library 模式）**（按页面懒加载），HTTP 用 **Axios** 统一封装；数据表格用 **AG Grid Enterprise 36**（仅经 `components/ag-table` 二次封装使用，业务代码禁止直接 import `ag-grid-*`）
 - **后端**：NestJS 11 + Prisma 7 + PostgreSQL 17（**Node 24 LTS，本机已装 24.20.0**，monorepo 各包 `engines` 字段锁定 `>=24`）；参数校验 **zod**（schema 为 DTO 类型与校验规则的唯一事实源，自写全局 ZodValidationPipe 接入）
 - **认证**：JWT（有效期 7 天，payload 含 userId/roleId/name）+ bcrypt 密码哈希
 - **版本策略**：开工时锁定以上大版本（pnpm 依赖写死），v1 开发期间不主动升级大版本；选型原则 = 框架跟当前主流稳定版（API 模式不落伍），基础设施（数据库/ORM）取上一个大版本（生产验证最充分）；具体小版本以 `npm view <pkg> version` 实查为准
@@ -157,6 +158,7 @@ butler-pro/
 - **开单页键盘流**：搜索框回车 = 选中首个结果加入购物车 → 焦点跳数量框可直改 → 回车确认，全程可不碰鼠标（高频页面键盘优先）
 - **表单**：AntD Form 自带校验，规则与后端 zod schema 保持一致（人肉对照，后端为准）；金额输入用数字输入框并统一两位小数展示
 - **组件复用**：列表页（搜索区 + 表格 + 分页）抽成通用组件；所有打印/导出视图独立组件，不复用页面布局
+- **表格统一走 AgTable（2026-09-06 定稿，AG Grid Enterprise 36 二次封装）**：列表页用 `components/ag-table` 的 `<AgTable>`，禁止直接 import `ag-grid-*`。要点——①分页一律 antd Pagination（受控配置直接兼容 `usePagination` 的返回值；本地小数据集用 `{ mode: 'local', pageSize }` 客户端切片；AG Grid 内建分页强制关闭）；②主题由 antd token 经 Theming API 驱动（换主题表格自动跟随），文案统一中文；③业务列 = `AgTableColumn<T>`（ColDef 透传，cellRenderer/valueFormatter/pinned 随意用），**排序/筛选默认关闭**——服务端分页下客户端排序只作用于当前页易误导，需排序的列显式开启并确认后端支持；④原生能力透传：全部事件与选项经 `gridOptions`（封装独占键被忽略），GridApi 经 `apiRef`（配合 `useAgGridApi()`）或 `onGridReady` 暴露；⑤列宽持久化传 `persistenceKey`（已调宽列以持久化值为准，覆盖代码内 width，见 9.9 ⑯）；⑥在 Drawer/Modal 等无定高容器内必须传 `height`，`.fill-page` 等 flex 容器内自动占满剩余高度；已有页面迁移示例见 `pages/product/list.tsx` + `product-columns.tsx`，其余 antd 表格页面按此样板逐步迁移
 
 ### 9.45 模块内代码组织（2026-09-03 定稿；2026-09-05 补充实例）
 
@@ -328,6 +330,13 @@ butler-pro/
 - 根因②：拖拽宽度走 React state → 每帧 flattenColumns 身份变化 → rc-table immutable context 让全部表体行/单元格重渲染（含按钮/Tag 组件树）；且 measure 行（`.ant-table-measure-row`）的 ResizeObserver 在列宽变化后回调 setState 再触发一次全表渲染——每帧至少两次全表 render
 - 处置（table-column-resize.tsx）：拖拽期间给所有列挂 `shouldCellUpdate`（记录未变即跳过 render()，拖拽结束自动摘除；页面自带的尊重原值）+ 指针移动 rAF 合帧；气泡 portal 到 body + position:fixed。实测 40 步拖拽帧间隔 p95=16.7ms（满帧）
 - 教训：凡在 antd Table 内做"每帧改列宽"这类实时交互，必须同时压住两个渲染源（自身的 setState 与 measure 行 RO 反馈），`shouldCellUpdate`（记录不变跳过）+ rAF 合帧是标配组合；th 内浮层一律 portal 到 body
+
+**⑯ AG Grid 新 columnDefs 会重置运行时列宽，持久化必须渲染期合并（2026-09-06，AgTable 落地时发现）**
+
+- 症状：gridReady 时 `applyColumnState` 恢复的列宽，在任意一次父组件重渲染（TanStack Query refetch → 业务列数组重建）后被静默重置回列定义值；且重置本身触发 `columnResized(finished=true)` 事件，把重置后的宽度**回写 localStorage 污染持久化数据**（首次复验时 140 被打回 90 并落盘）
+- 根因：AG Grid 应用新 columnDefs 时按列定义重建列状态，此前经 api/事件设置的运行时宽度不保留；"ready 时点一次性应用 + React 反复重建配置对象"天然冲突
+- 处置（ag-table/column-state.ts + ag-table.tsx）：放弃 applyColumnState，改为**渲染期把持久化宽度合并进 colDefs**（内存 ref 在拖拽结束即时更新为合并基准，localStorage 防抖 300ms 做跨挂载持久层）——对列定义身份变化天然免疫，无回声事件
+- 教训：AG Grid 中凡"运行时设置的状态 + React 每次渲染重建配置"组合，状态必须在配置对象生成时合入，不能依赖某个时点一次性注入；验证持久化链路要连跑"拖拽 → 落盘 → 刷新恢复 → 触发重渲染不回退"四步
 
 
 ---

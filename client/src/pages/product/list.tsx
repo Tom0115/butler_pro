@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProductDto } from '@butler/api-contracts';
 import { productApi } from '../../api/product';
 import { catalogApi } from '../../api/catalog';
-import { FillTable } from '../../components/fill-table';
+import { AgTable } from '../../components/ag-table';
 import { usePermission } from '../../hooks/use-permission';
 import { useDebounced } from '../../hooks/use-debounced';
 import { usePagination } from '../../hooks/use-pagination';
@@ -144,19 +144,13 @@ export default function ProductListPage() {
         )}
       </Space>
 
-      <FillTable
-        tableKey="product.list"
+      <AgTable
         rowKey="id"
+        persistenceKey="product.list"
         columns={columns}
-        dataSource={listQuery.data?.list ?? []}
+        rowData={listQuery.data?.list}
         loading={listQuery.isFetching}
-        scroll={{ x: 1200 }}
-        locale={{
-          emptyText:
-            debouncedKeywords && !listQuery.isFetching
-              ? EMPTY_SEARCH_HINT
-              : undefined,
-        }}
+        emptyText={debouncedKeywords && !listQuery.isFetching ? EMPTY_SEARCH_HINT : undefined}
         pagination={pagination(listQuery.data?.total ?? 0)}
       />
 

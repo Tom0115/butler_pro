@@ -1,0 +1,52 @@
+/* ---------------- AG Grid 统一封装（components/ag-table） ---------------- */
+/* 容器：flex:1 参与高度分配——在 .fill-page 等 flex 列容器内自动占满标题/筛选区以外的剩余高度；
+   显式传 height 或 gridOptions.domLayout='autoHeight' 时不参与分配 */
+.ag-table {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 0;
+}
+
+/* 网格区：吃掉分页条以外全部高度，网格内部滚动（表头天然吸顶） */
+.ag-table-grid {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* autoHeight：高度随内容增长，不参与 flex 分配 */
+.ag-table--auto,
+.ag-table--auto .ag-table-grid {
+  flex: none;
+  min-height: 0;
+}
+
+/* 底部分页条（antd Pagination）：右对齐 + antd Table 同款间距 */
+.ag-table-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin: 16px 0 0;
+}
+
+/* 空态文案（overlayNoRowsTemplate 注入） */
+.ag-table-empty {
+  padding: 24px 0;
+  color: rgba(0, 0, 0, 0.25);
+  font-size: 14px;
+}
+
+/* 列菜单按钮：antd 表头无常驻菜单图标，改为绝对定位 + 悬停浮现——
+   不占表头宽度（避免窄列表头文字被挤出省略号），功能（固定/自适应/重置）保留 */
+.ag-table .ag-header-cell-menu-button {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.ag-table .ag-header-cell:hover .ag-header-cell-menu-button,
+.ag-table .ag-header-cell-menu-button:focus-visible {
+  opacity: 1;
+}
