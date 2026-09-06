@@ -47,29 +47,3 @@ export type InferResponse<E> = E extends { responseSchema?: infer R }
   : unknown;
 
 export const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD');
-
-// ---------------------------------------------------------------------------
-// 域命名空间入口（2026-09-06 按域收拢）：Page.* / BizDate.* 为统一导入面，
-// 上方旧具名导出保留为过渡别名（同一实现，不加弃用标注），消费方迁移完成后移除。
-// 注意：命名空间对象必须置于全部被引用绑定之后（对象字面量取值受 TDZ 约束）。
-// ---------------------------------------------------------------------------
-
-export const Page = {
-  schema: {
-    // 分页入参：page/pageSize（coerce + default 1/20）
-    query: PageQuerySchema,
-    // 分页结果包装工厂：Page.schema.result(itemSchema) → { list, total }
-    result: PageResultSchema,
-  },
-} as const;
-
-// eslint-disable-next-line @typescript-eslint/no-namespace -- const + namespace 声明合并：把域类型挂到 Page 上（Page.Query），非旧式内联命名空间
-export namespace Page {
-  // 分页查询参数解析类型（别名 PageQuery）
-  export type Query = PageQuery;
-}
-
-export const BizDate = {
-  // 业务日期字段：'YYYY-MM-DD'（输入输出同形；datetime 由后端输出格式化串，前端不解析）
-  date: dateString,
-} as const;

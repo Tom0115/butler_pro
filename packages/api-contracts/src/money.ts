@@ -6,9 +6,6 @@ import { z } from 'zod';
 // - 输出（响应）：严格 canonical（如 "12.00"），确保前端格式一致
 // - 服务端计算用 Decimal，本模块只做纯字符串校验（零浮点）
 // 与 server/src/common/utils/money.ts（计算内核）成对使用
-//
-// 统一导入面（2026-09-06 按域收拢）：文件末尾的 Money 命名空间对象；
-// 旧具名导出保留为过渡别名（同一实现，不加弃用标注），消费方迁移完成后移除。
 // ---------------------------------------------------------------------------
 
 // DB decimal(12,2) 上限（canonical 文本；server 侧 new Decimal 直接消费）
@@ -125,41 +122,5 @@ export const signedMoneyDtoSchema = (msg = '金额文本必须为两位小数字
 export const quantityDtoSchema = signedMoneyDtoSchema;
 
 // 成本/均价 DTO：固定四位小数文本
-export const costDtoSchema = (msg = '成本文本必须为四位小数字符串') => canonicalDto(4, msg);
-
-// ---------------------------------------------------------------------------
-// 域命名空间入口（2026-09-06 按域收拢）：Money.* 为本模块统一导入面，
-// 上方旧具名导出保留为过渡别名（同一实现，不加弃用标注），消费方迁移完成后移除。
-// 注意：本对象必须置于全部被引用常量之后（对象字面量取值受 TDZ 约束，不能上移）。
-// ---------------------------------------------------------------------------
-
-export const Money = {
-  // —— 校验器（纯字符串谓词；schema refine 与 server dec() 形态预检同源）——
-  isValidShape: isMoneyTextShape,
-  isValidRange: isMoneyTextInRange,
-  isCanonical: isCanonicalMoneyText,
-  // —— 值域常量（canonical 文本 / number）——
-  maxMoney2: MAX_MONEY_2,
-  maxMoney4: MAX_MONEY_4,
-  minDiscountRate: MIN_DISCOUNT_RATE,
-  maxDiscountRate: MAX_DISCOUNT_RATE,
-  // —— Schema 工厂（引用同一实现；quantity/quantityDto 直引 signed 版本保持同一性）——
-  schema: {
-    // 请求体输入：宽松 + number 自动归一
-    input: moneySchema, // 非负金额（元）
-    signed: signedMoneySchema, // 带符号金额（期初余额/盘点差异）
-    quantity: signedMoneySchema, // 数量（口径同带符号金额，语义独立）
-    discountRate: discountRateSchema, // 折扣率（number，0.01~100）
-    // 响应体 DTO：严格 canonical 固定位数文本，不归一
-    dto: moneyDtoSchema, // 非负金额
-    signedDto: signedMoneyDtoSchema, // 带符号金额
-    quantityDto: signedMoneyDtoSchema, // 数量（可负）
-    cost: costDtoSchema, // 成本/均价（四位小数）
-  },
-} as const;
-
-// eslint-disable-next-line @typescript-eslint/no-namespace -- const + namespace 声明合并：把域类型挂到 Money 上（Money.Scale），非旧式内联命名空间
-export namespace Money {
-  // 金额文本位宽语义：2 = 金额/数量（decimal(12,2)）；4 = 成本/均价（decimal(12,4)）（别名 MoneyScale）
-  export type Scale = MoneyScale;
-}
+export const costDtoSchema = (msg = '成本文本必须为四位小数字符串') =>
+  canonicalDto(4, msg);
