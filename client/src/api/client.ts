@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { ERR, type ApiResponse } from '@butler/api-contracts';
-import { getAuthSnapshot, useAuthStore } from '../store/auth';
-import { toastError } from './message-bridge';
+import { useAuthStore } from '../store/auth';
+import { toastError } from './toast';
 
 /** 类型化请求实例（9.4 请求封装：token 注入 / 唯一弹点 / 401 跳登录） */
 export const http = axios.create({
@@ -23,13 +23,13 @@ export class RequestError extends Error {
 
 // 请求拦截：统一注入 Bearer token
 http.interceptors.request.use((config) => {
-  const { token } = getAuthSnapshot();
+  const { token } = useAuthStore();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
 function handle401() {
-  useAuthStore.getState().clear();
+  useAuthStore().clear();
   if (window.location.pathname !== '/login') {
     window.location.assign('/login');
   }

@@ -1,0 +1,290 @@
+<script setup lang="ts">
+import { computed, defineComponent, h, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { NButton, NCard, NInput, NSpin } from 'naive-ui';
+import type { ICellRendererParams } from 'ag-grid-community';
+import { useMutation, useQuery } from '@tanstack/vue-query';
+import dayjs from 'dayjs';
+import { salesApi } from '../../api/sales';
+import CustomerSelect from '../../components/select/customer-select.vue';
+import PaymentMethodSelect from '../../components/select/payment-method-select.vue';
+import MoneyInput from '../../components/money-input/money-input.vue';
+import AppIcon from '../../components/app-icon/app-icon.vue';
+import { AgTable, type AgTableColumn } from '../../components/ag-table';
+import { PosNumberCell } from './pos-cells';
+import { toastSuccess } from '../../api/toast';
+import { money } from '../../utils/format';
+import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
+
+/** 销售单编辑（3.3）：pending 自由改；已出库单保存时服务端自动冲正重出（B6/D1） */
+
+interface EditLine {
+  key: number;
+  productId: number;
+  name: string;
+  code: string;
+  spec: string | null;
+  unitName: string | null;
+  qty: string | null;
+  unitPrice: string | null;
+  discountRate: number;
+}
+
+let seq = 1;
+
+const router = useRouter();
+const route = useRoute();
+const orderId = Number(route.params.id);
+
+const lines = ref<EditLine[]>([]);
+const pay = reactive<{
+  paymentMethod: 'cash' | 'wechat' | 'alipay' | 'bank' | 'credit';
+  paidAmount: string | null;
+}>({ paymentMethod: 'cash', paidAmount: null });
+const remark = ref('');
+const customerId = ref<number | null>(null);
+const updatedAt = ref('');
+
+const detailQuery = useQuery({
+  queryKey: ['sale', 'detail', orderId],
+  queryFn: () => salesApi.salesDetail({ id: orderId }),
+});
+const { data: detailData, isFetching } = detailQuery;
+
+// 契约明细 → 行状态（仅初始化一次：编辑页数据不随后台 refetch 回灌覆盖未保存编辑）
+watch(
+  detailData,
+  (d) => {
+    if (!d || lines.value.length > 0) return;
+    lines.value = (d.items ?? []).map((it) => ({
+      key: seq++,
+      productId: it.productId,
+      name: it.productName,
+      code: it.productCode,
+      spec: it.spec,
+      unitName: it.unitName,
+      qty: it.qty,
+      unitPrice: it.unitPrice,
+      discountRate: it.discountRate,
+    }));
+    pay.paymentMethod = d.paymentMethod;
+    pay.paidAmount = d.paidAmount;
+    customerId.value = d.customerId;
+    remark.value = d.remark ?? '';
+    updatedAt.value = d.updatedAt;
+  },
+  { immediate: true },
+);
+
+const total = computed(() =>
+  sumText(...lines.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),
+);
+
+function patch(key: number, part: Partial<EditLine>) {
+  lines.value = lines.value.map((l) => (l.key === key ? { ...l, ...part } : l));
+}
+
+function removeLine(key: number) {
+  if (lines.value.length > 1) {
+    lines.value = lines.value.filter((x) => x.key !== key);
+  }
+}
+
+const { mutate: saveMutate, isPending: saving } = useMutation({
+  mutationFn: () =>
+    salesApi.salesUpdate({
+      id: orderId,
+      customerId: customerId.value,
+      saleDate: dayjs().format('YYYY-MM-DD'),
+      remark: remark.value.trim() || null,
+      paymentMethod: pay.paymentMethod,
+      paidAmount: pay.paidAmount ?? '0',
+      expectedUpdatedAt: updatedAt.value,
+      items: lines.value
+        .filter((l) => cmpMoney(l.qty ?? '0', '0') > 0)
+        .map((l) => ({
+          productId: l.productId,
+          qty: l.qty!,
+          unitPrice: l.unitPrice!,
+          discountRate: l.discountRate,
+          remark: null,
+        })),
+    }),
+  onSuccess: () => {
+    toastSuccess('保存成功');
+    void router.push('/sale/list');
+  },
+});
+
+/** 删除行按钮格 */
+const EditDeleteCell = defineComponent({
+  name: 'EditDeleteCell',
+  props: { params: { type: Object, required: true } },
+  setup(p) {
+    return () => {
+      const line = (p.params as ICellRendererParams<EditLine>).data;
+      if (!line) return null;
+      return h(
+        NButton,
+        { text: true, size: 'small', type: 'error', onClick: () => removeLine(line.key) },
+        () => h(AppIcon, { name: 'trash', size: 14 }),
+      );
+    };
+  },
+});
+
+const lineColumns: AgTableColumn<EditLine>[] = [
+  {
+    colId: 'product',
+    headerName: '商品名称',
+    flex: 1,
+    minWidth: 180,
+    valueGetter: (p) => (p.data ? `${p.data.code} ${p.data.name}` : ''),
+  },
+  {
+    field: 'spec',
+    headerName: '规格型号',
+    width: 110,
+    valueFormatter: (p) => p.value ?? '—',
+  },
+  {
+    field: 'qty',
+    headerName: '数量',
+    width: 100,
+    cellRenderer: PosNumberCell,
+    cellRendererParams: {
+      stringMode: true,
+      min: '0',
+      read: (row: EditLine) => row.qty,
+      write: (row: EditLine, v: string | number | null) => patch(row.key, { qty: v as string | null }),
+    },
+  },
+  { field: 'unitName', headerName: '单位', width: 60, valueFormatter: (p) => p.value ?? '—' },
+  {
+    field: 'unitPrice',
+    headerName: '折后单价',
+    width: 110,
+    cellRenderer: PosNumberCell,
+    cellRendererParams: {
+      stringMode: true,
+      min: '0',
+      read: (row: EditLine) => row.unitPrice,
+      write: (row: EditLine, v: string | number | null) =>
+        patch(row.key, { unitPrice: v as string | null }),
+    },
+  },
+  {
+    field: 'discountRate',
+    headerName: '折扣率',
+    width: 90,
+    cellRenderer: PosNumberCell,
+    cellRendererParams: {
+      min: 0.01,
+      max: 100,
+      read: (row: EditLine) => row.discountRate,
+      write: (row: EditLine, v: string | number | null) =>
+        patch(row.key, { discountRate: v == null ? 100 : (v as number) }),
+    },
+  },
+  {
+    colId: 'amount',
+    headerName: '金额',
+    width: 110,
+    cellClass: 'ag-right-aligned-cell',
+    headerClass: 'ag-right-aligned-header',
+    valueGetter: (p) => (p.data ? lineAmountText(p.data.unitPrice ?? '0', p.data.qty ?? '0') : '0'),
+    valueFormatter: (p) => money(p.value),
+  },
+  {
+    colId: 'actions',
+    headerName: '',
+    width: 40,
+    resizable: false,
+    cellRenderer: EditDeleteCell,
+  },
+];
+</script>
+
+<template>
+  <NSpin
+    v-if="isFetching && lines.length === 0"
+    style="display: block; margin: 80px auto; width: fit-content"
+  />
+  <div
+    v-else
+    style="max-width: 1100px"
+  >
+    <h4 class="page-title">
+      编辑销售单（保存后自动冲正重出）
+    </h4>
+    <AgTable
+      row-key="key"
+      size="small"
+      :grid-options="{ domLayout: 'autoHeight' }"
+      :columns="lineColumns"
+      :row-data="lines"
+    />
+
+    <div style="margin-top: 8px; text-align: right">
+      <strong style="font-size: 16px">合计（预览）：{{ money(total) }}</strong>
+    </div>
+
+    <NCard
+      size="small"
+      style="margin-top: 16px"
+    >
+      <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
+        <div>
+          <span>客户（赊账/部分收款必选）</span>
+          <div style="margin-top: 4px; width: 200px">
+            <CustomerSelect
+              v-model:value="customerId"
+              allow-clear
+              placeholder="散客"
+            />
+          </div>
+        </div>
+        <div>
+          <span>支付方式</span>
+          <div style="margin-top: 4px">
+            <PaymentMethodSelect
+              v-model:value="pay.paymentMethod"
+              style="width: 140px"
+            />
+          </div>
+        </div>
+        <div>
+          <span>实收金额</span>
+          <div style="margin-top: 4px">
+            <MoneyInput
+              :model-value="pay.paidAmount ?? ''"
+              :precision="2"
+              min="0"
+              style="width: 160px"
+              @update:model-value="(v: string) => (pay.paidAmount = v === '' ? null : v)"
+            />
+          </div>
+        </div>
+        <div style="flex: 1; min-width: 200px">
+          <span>备注</span>
+          <div style="margin-top: 4px">
+            <NInput
+              v-model:value="remark"
+              :maxlength="500"
+            />
+          </div>
+        </div>
+      </div>
+      <div style="margin-top: 16px; text-align: right">
+        <span style="display: inline-flex; gap: 8px">
+          <NButton @click="router.push('/sale/list')">取消</NButton>
+          <NButton
+            type="primary"
+            :loading="saving"
+            @click="() => saveMutate()"
+          >保存</NButton>
+        </span>
+      </div>
+    </NCard>
+  </div>
+</template>

@@ -48,6 +48,15 @@ body {
   flex-direction: column;
 }
 
+/* 页面标题（对齐原 antd Typography.Title level=4） */
+.page-title {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgba(0, 0, 0, 0.88);
+}
+
 /* ---------------- 侧边栏（宽 100 白底） ---------------- */
 .side {
   width: 100px;
@@ -206,12 +215,12 @@ body {
   color: #1677ff;
 }
 
-/* 分类树：操作按钮默认隐藏，悬停行时浮现 */
+/* 分类树：操作按钮默认隐藏，悬停行时浮现（naive n-tree 节点容器类） */
 .cat-actions {
   display: none;
   gap: 0;
 }
 
-.ant-tree-treenode:hover .cat-actions {
+.n-tree-node:hover .cat-actions {
   display: inline-flex;
 }

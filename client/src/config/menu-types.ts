@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import type { IconName } from '../components/app-icon/icons';
 
-/** 侧边栏导航项（config/menu.tsx 定义，见需求文档第 4 节页面清单） */
+/** 侧边栏导航项（config/menu.ts 定义，见需求文档第 4 节页面清单） */
 export interface MenuAction {
   /** 操作名（小卡片文字） */
   label: string;
@@ -21,7 +21,8 @@ export interface MenuModule {
 export interface MenuDef {
   key: string;
   label: string;
-  icon: ReactNode;
+  /** 图标语义名（AppIcon 注册表） */
+  icon: IconName;
   permission: string;
   modules: MenuModule[];
 }

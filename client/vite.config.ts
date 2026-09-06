@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
+import vue from '@vitejs/plugin-vue';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [vue()],
   // workspace 契约包的 dist 重建频繁，排除出预构建缓存——
   // 否则 deps 缓存陈旧会导致新端点 undefined（见 AGENTS.md 9.9 ⑦）
   optimizeDeps: {

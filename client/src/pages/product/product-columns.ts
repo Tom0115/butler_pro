@@ -1,8 +1,8 @@
-import { Button, Popconfirm, Tag } from 'antd';
-import type { ICellRendererParams } from 'ag-grid-community';
+import { h } from 'vue';
+import { NButton, NPopconfirm, NTag } from 'naive-ui';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES, type ProductDto } from '@butler/api-contracts';
 import { money } from '../../utils/format';
-import type { AgTableColumn } from '../../components/ag-table';
+import { cellRendererFn, type AgTableColumn } from '../../components/ag-table';
 
 /** 列操作回调（由列表页注入：编辑/复制/删除） */
 export interface ProductColumnHandlers {
@@ -36,28 +36,22 @@ export function buildProductColumns(
           headerName: '操作',
           width: 170,
           pinned: 'right',
-          cellRenderer: (p: ICellRendererParams<ProductDto>) => {
+          cellRenderer: cellRendererFn<ProductDto, unknown>((p) => {
             const row = p.data;
             if (!row) return null;
-            return (
-              <>
-                <Button type="link" size="small" onClick={() => handlers.onEdit(row)}>
-                  编辑
-                </Button>
-                <Button type="link" size="small" onClick={() => handlers.onCopy(row)}>
-                  复制
-                </Button>
-                <Popconfirm
-                  title="删除后不可恢复，确认删除该商品？"
-                  onConfirm={() => handlers.onDelete(row.id)}
-                >
-                  <Button type="link" size="small" danger>
-                    删除
-                  </Button>
-                </Popconfirm>
-              </>
-            );
-          },
+            return h('span', { style: { display: 'inline-flex', gap: '4px' } }, [
+              h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => handlers.onEdit(row) }, () => '编辑'),
+              h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => handlers.onCopy(row) }, () => '复制'),
+              h(
+                NPopconfirm,
+                { onPositiveClick: () => handlers.onDelete(row.id) },
+                {
+                  default: () => '删除后不可恢复，确认删除该商品？',
+                  trigger: () => h(NButton, { text: true, type: 'error', size: 'small' }, () => '删除'),
+                },
+              ),
+            ]);
+          }),
         },
       ]
     : [];
@@ -66,7 +60,7 @@ export function buildProductColumns(
     { field: 'code', headerName: '编码', width: 90 },
     // 名称截断时悬浮展示全称（enableBrowserTooltips 原生 title）
     { field: 'name', headerName: '名称', width: 160, tooltipField: 'name' },
-    { field: 'spec', headerName: '规格', width: 110, valueFormatter: (p) => p.value ?? '—' },
+    { field: 'spec', headerName: '规格', flex: 1, minWidth: 110, valueFormatter: (p) => p.value ?? '—' },
     { field: 'categoryName', headerName: '分类', width: 110 },
     { field: 'brandName', headerName: '品牌', width: 100, valueFormatter: (p) => p.value ?? '—' },
     { field: 'unitName', headerName: '单位', width: 70 },
@@ -83,10 +77,12 @@ export function buildProductColumns(
       field: 'status',
       headerName: '状态',
       width: 80,
-      cellRenderer: (p: ICellRendererParams<ProductDto, ProductDto['status']>) => (
-        <Tag color={p.value === PRODUCT_STATUS.ENABLED ? 'green' : 'default'}>
-          {p.value != null ? PRODUCT_STATUS_NAMES[p.value] : ''}
-        </Tag>
+      cellRenderer: cellRendererFn<ProductDto, ProductDto['status']>((p) =>
+        h(
+          NTag,
+          { type: p.value === PRODUCT_STATUS.ENABLED ? 'success' : 'default' },
+          () => (p.value != null ? PRODUCT_STATUS_NAMES[p.value] : ''),
+        ),
       ),
     },
     ...actionColumns,

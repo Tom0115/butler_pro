@@ -1,68 +1,53 @@
-import { useMemo } from 'react';
-import { theme as antdTheme } from 'antd';
+import { computed, type ComputedRef } from 'vue';
+import { useThemeVars } from 'naive-ui';
 import { themeQuartz } from 'ag-grid-community';
 import type { Theme } from 'ag-grid-community';
 
-/**
- * antd 设计 token → AG Grid 主题（v36 Theming API，无需引入 legacy CSS）。
- * 颜色/边框/字号/圆角全部取 antd token：全局 ConfigProvider 换主题时表格自动跟随。
- * 依赖取 token 的具体字段而非对象引用，避免无关渲染导致主题对象反复重建。
- */
-export function useAgTableTheme(): Theme {
-  const { token } = antdTheme.useToken();
-  const {
-    colorPrimary,
-    colorText,
-    colorBgContainer,
-    colorFillAlter,
-    colorFillQuaternary,
-    colorPrimaryBg,
-    colorBorderSecondary,
-    fontFamily,
-    fontSize,
-    borderRadiusLG,
-  } = token;
+/** hex → rgba 字符串（选中行底色用主色低透明度） */
+function withAlpha(hex: string, alpha: number): string {
+  if (!hex.startsWith('#') || hex.length < 7) return hex;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
-  return useMemo(
+/**
+ * naive-ui 主题变量 → AG Grid 主题（v36 Theming API，无需引入 legacy CSS）。
+ * 颜色/边框/字号/圆角全部取 naive 主题变量：App 层 NConfigProvider 换主题时表格自动跟随。
+ * 依赖取变量的具体字段而非对象引用，避免无关渲染导致主题对象反复重建。
+ */
+export function useAgTableTheme(): ComputedRef<Theme> {
+  const vars = useThemeVars();
+
+  return computed(
     () =>
       themeQuartz.withParams({
-        fontFamily,
-        fontSize,
-        textColor: colorText,
-        accentColor: colorPrimary,
-        backgroundColor: colorBgContainer,
-        chromeBackgroundColor: colorBgContainer,
-        // 表头：灰底 + 加粗，同 antd Table
-        headerBackgroundColor: colorFillAlter,
-        headerTextColor: colorText,
+        fontFamily: vars.value.fontFamily,
+        fontSize: parseInt(vars.value.fontSizeMedium, 10) || 14,
+        textColor: vars.value.textColor1,
+        accentColor: vars.value.primaryColor,
+        backgroundColor: vars.value.cardColor,
+        chromeBackgroundColor: vars.value.cardColor,
+        // 表头：灰底 + 加粗，同原 antd Table 口径
+        headerBackgroundColor: vars.value.tableHeaderColor,
+        headerTextColor: vars.value.textColor1,
         headerFontWeight: 600,
-        // 边框：antd 表格无纵向分隔线，仅行底部分隔线；外壳无边框
-        borderColor: colorBorderSecondary,
+        // 边框：同 antd 表格——无纵向分隔线，仅行底部分隔线；外壳无边框
+        borderColor: vars.value.dividerColor,
         headerColumnBorder: false,
         columnBorder: false,
-        rowBorder: { style: 'solid', width: 1, color: colorBorderSecondary },
+        rowBorder: { style: 'solid', width: 1, color: vars.value.dividerColor },
         wrapperBorder: false,
-        borderRadius: borderRadiusLG,
+        borderRadius: 8,
         // 行高与内边距对齐 antd Table 默认密度（单元格水平 padding 16px）
         rowHeight: 54,
         headerHeight: 54,
         cellHorizontalPadding: 16,
         // 交互反馈：悬停浅灰、选中主色底；无斑马纹
-        rowHoverColor: colorFillQuaternary,
-        selectedRowBackgroundColor: colorPrimaryBg,
-        oddRowBackgroundColor: colorBgContainer,
+        rowHoverColor: vars.value.tableColorHover,
+        selectedRowBackgroundColor: withAlpha(vars.value.primaryColor, 0.1),
+        oddRowBackgroundColor: vars.value.cardColor,
       }),
-    [
-      colorPrimary,
-      colorText,
-      colorBgContainer,
-      colorFillAlter,
-      colorFillQuaternary,
-      colorPrimaryBg,
-      colorBorderSecondary,
-      fontFamily,
-      fontSize,
-      borderRadiusLG,
-    ],
   );
 }

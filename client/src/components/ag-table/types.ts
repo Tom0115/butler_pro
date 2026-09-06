@@ -1,13 +1,12 @@
-import type { ColDef, GridOptions, GridApi } from 'ag-grid-community';
-import type { RefObject } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { ColDef, GridApi, GridOptions } from 'ag-grid-community';
+import type { ShallowRef } from 'vue';
 
 /** 业务列定义 = AG Grid ColDef 全量透传（cellRenderer / valueFormatter / pinned / tooltipField 等均可直接用）。 */
 export type AgTableColumn<TData> = ColDef<TData>;
 
 /**
  * 封装独占的 gridOptions 键：这些选项由 AgTable 统一管理，
- * 业务传入 gridOptions 时携带这些键会被忽略（合并时被封装层覆盖，见 ag-table.tsx）。
+ * 业务传入 gridOptions 时携带这些键会被忽略（合并时被封装层覆盖，见 ag-table.vue）。
  */
 export const AG_TABLE_OWNED_KEYS = [
   'columnDefs',
@@ -43,7 +42,7 @@ export interface AgTablePaginationConfig {
   showSizeChanger?: boolean;
   showQuickJumper?: boolean;
   /** 默认 `共 X 条`（项目统一口径） */
-  showTotal?: (total: number, range: [number, number]) => ReactNode;
+  showTotal?: (total: number, range: [number, number]) => string;
   /** 只有一页时隐藏分页条 */
   hideOnSinglePage?: boolean;
 }
@@ -56,7 +55,7 @@ export interface AgTableLocalPaginationConfig {
   /** 默认 false（本地小数据集一般不需要改条数） */
   showSizeChanger?: boolean;
   pageSizeOptions?: number[];
-  showTotal?: (total: number, range: [number, number]) => ReactNode;
+  showTotal?: (total: number, range: [number, number]) => string;
 }
 
 export type AgTablePagination = false | AgTablePaginationConfig | AgTableLocalPaginationConfig;
@@ -68,7 +67,7 @@ export interface AgTableProps<TData extends object> {
   rowData?: TData[];
   /**
    * 行唯一标识：字段名或取值函数，映射为 AG Grid getRowId——
-   * 数据增量刷新（TanStack Query refetch）时按行 id 做 DOM 复用，不整表重绘。默认 'id'。
+   * 数据增量刷新（vue-query refetch）时按行 id 做 DOM 复用，不整表重绘。默认 'id'。
    */
   rowKey?: keyof TData & string | ((row: TData) => string);
 
@@ -77,7 +76,7 @@ export interface AgTableProps<TData extends object> {
   /** 空态文案（纯文本）；默认走中文文案"暂无数据" */
   emptyText?: string;
 
-  /** 密度：行高/表头高（small 38 / middle 46 / default 54，对应 antd Table 三档）；可用 gridOptions.rowHeight 覆盖 */
+  /** 密度：行高/表头高（small 38 / middle 46 / default 54）；可用 gridOptions.rowHeight 覆盖 */
   size?: 'small' | 'middle' | 'default';
 
   /**
@@ -102,14 +101,11 @@ export interface AgTableProps<TData extends object> {
   gridOptions?: AgTableGridOptions<TData>;
 
   /**
-   * GridApi 句柄：grid 就绪后赋值、销毁前置回 null。
+   * GridApi 句柄（shallowRef）：grid 就绪后赋值、销毁前置回 null。
    * 推荐配合 useAgGridApi() 使用，用于调用原生 API（ensureIndexVisible / exportDataAsExcel / 快照行选中 …）。
    */
-  apiRef?: RefObject<GridApi<TData> | null>;
+  apiRef?: ShallowRef<GridApi<TData> | null>;
 
   /** grid 就绪回调（内部已持有 api，再回调业务；与 gridOptions.onGridReady 不可同用——后者已由封装占用） */
   onGridReady?: (api: GridApi<TData>) => void;
-
-  className?: string;
-  style?: CSSProperties;
 }

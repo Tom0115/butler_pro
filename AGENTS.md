@@ -51,10 +51,12 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 3. **契约包 dist 重建后 server 崩** → 重启 server（它 require 编译产物）
 4. **pnpm 装依赖后构建报错** → 检查 pnpm-workspace.yaml `allowBuilds` 白名单
 5. **git CRLF 警告** → 无害可忽略
-6. **表格内浮层被 ellipsis 列裁剪 / 列宽拖拽掉帧** → 见 9.9 ⑮（浮层 portal 到 body；拖拽期 shouldCellUpdate + rAF 合帧）
-7. **AG Grid 列宽持久化被重置/回写污染** → 见 9.9 ⑯（持久化宽度必须渲染期合并进 colDefs，勿用 applyColumnState）
-8. **AG Grid 行内可编辑控件打字丢焦点** → 见 9.9 ⑰（类 renderer + refresh 返回 true，禁止函数式）
+6. **表格内浮层被裁剪 / 列宽拖拽掉帧（React 时期坑，Vue 版表格走 AG Grid 已不适用）** → 历史记录见 9.9 ⑮
+7. **AG Grid 列宽持久化被重置/回写污染** → 见 9.9 ⑯（持久化宽度必须渲染期合并进 colDefs，勿用 applyColumnState；Vue 版 widths 必须 shallowRef）
+8. **AG Grid 行内可编辑控件打字丢焦点** → 见 9.9 ⑰（Vue 用 Options API `methods.refresh` 返回 true，禁止无 refresh 的函数式）
 9. **重构 import 后页面报"xxx is not defined"但 typecheck 全绿** → 坑①变体，先重启 dev server，勿排查代码（见 9.9 ⑱）
+10. **vue-query 返回值在脚本里丢响应性/模板里渲染出 Ref 对象** → 见 9.9 ⑲（useQuery/useMutation 一律 setup 顶层解构）
+11. **日期选择器存进去的日期格式不对（大小写不报错但值错）** → 见 9.9 ⑳（naive 日期 token 是 date-fns 风格 yyyy-MM-dd）
 
 ### 文档地图
 
@@ -67,7 +69,8 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | 里程碑 GUI 验收清单（自检用） | docs/acceptance/M2.md、M3.md、M4.md |
 | 技术栈/工程结构/API 协议/前后端约定/测试/部署 | 本文件第二部分（9.1~9.9） |
 | 环境踩坑处置 | 本文件 9.9 |
-| AntD 组件 API/示例/6.x 版本差异存疑 | 官方 MCP（`npx -y @ant-design/cli mcp`，antd_info/changelog/semantic 等工具）或 ant.design/llms-full.txt；训练数据是 AntD 5 偏差的主要来源，写不熟的组件先查再写 |
+| AntD 组件 API 存疑（仅余 client-react-legacy 参照价值） | 官方 MCP（`npx -y @ant-design/cli mcp`）或 ant.design/llms-full.txt |
+| Naive UI 组件 API/示例存疑 | 官方文档 naiveui.com（中文）；写不熟的组件先查再写，注意与 AntD 的 prop 名差异（allowClear→clearable、showSearch→filterable 等） |
 
 ### 用户直接约束（每次会话必守）
 
@@ -80,7 +83,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 
 ### 9.1 技术栈
 
-- **前端**：React 19 + TypeScript（strict）+ Ant Design 6 + Vite（当前稳定大版本）；服务端状态用 **TanStack Query v5**，全局轻状态（token/用户/权限）用 **zustand**，路由 **React Router v7（library 模式）**（按页面懒加载），HTTP 用 **Axios** 统一封装；数据表格用 **AG Grid Enterprise 36**（仅经 `components/ag-table` 二次封装使用，业务代码禁止直接 import `ag-grid-*`）
+- **前端（2026-09-06 从 React 迁移至 Vue）**：Vue 3.5（Composition API + `<script setup>` + TS strict）+ Naive UI 2.45 + Vite 8（`vue-tsc` 做模板类型检查）；服务端状态用 **TanStack Query v5 的官方 Vue 适配 `@tanstack/vue-query`**（约定与 React 版一致），全局轻状态（token/用户/权限）用 **Pinia**（persist 插件落 localStorage），路由 **Vue Router 5**（按页面懒加载），HTTP 用 **Axios** 统一封装；数据表格用 **AG Grid Enterprise 36**（仅经 `components/ag-table` 二次封装使用，业务代码禁止直接 import `ag-grid-*`）；图标统一 **lucide-vue-next**（经 `components/app-icon` 的 `<AppIcon name="..." />` 消费，图标注册表唯一出口）；React 旧实现保留在 `client-react-legacy/`（只读参照，不在 workspace 内，确认稳定后可删）
 - **后端**：NestJS 11 + Prisma 7 + PostgreSQL 17（**Node 24 LTS，本机已装 24.20.0**，monorepo 各包 `engines` 字段锁定 `>=24`）；参数校验 **zod**（schema 为 DTO 类型与校验规则的唯一事实源，自写全局 ZodValidationPipe 接入）
 - **认证**：JWT（有效期 7 天，payload 含 userId/roleId/name）+ bcrypt 密码哈希
 - **版本策略**：开工时锁定以上大版本（pnpm 依赖写死），v1 开发期间不主动升级大版本；选型原则 = 框架跟当前主流稳定版（API 模式不落伍），基础设施（数据库/ORM）取上一个大版本（生产验证最充分）；具体小版本以 `npm view <pkg> version` 实查为准
@@ -97,15 +100,15 @@ butler-pro/
 ├── packages/
 │   └── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点定义 + 错误码联合类型）
 │       └── src/             #  纯 zod/TS，无任何框架依赖；tsc 预构建输出 dist（main/types 指向 dist）
-├── client/                  # @butler/client：React 前端
+├── client/                  # @butler/client：Vue 3 前端
 │   └── src/
-│       ├── api/             # 类型化 apiClient 封装 + TanStack Query hooks（按模块一文件）
-│       ├── components/      # 全局复用组件（搜索表格、金额展示、打印视图等）
-│       ├── hooks/           # 通用 hooks（usePermission 等）
-│       ├── pages/           # 页面，按菜单模块分目录；页面私有组件留在页面目录内，跨页复用才提升到 components/
-│       ├── store/           # zustand（auth）
-│       ├── utils/           # 纯函数工具（金额格式化、大写金额转换等）
-│       └── router.tsx       # 路由表 + 守卫
+│       ├── api/             # 类型化 apiClient 封装 + toast（discrete message/dialog 唯一弹点）
+│       ├── components/      # 全局复用组件（ag-table、app-icon、money-input、select、print、layout 等）
+│       ├── composables/     # 通用组合式函数（usePermission / usePagination / useDebounced / confirmWithReason 等）
+│       ├── pages/           # 页面（SFC），按菜单模块分目录；页面私有组件留在页面目录内，跨页复用才提升到 components/
+│       ├── store/           # pinia（auth，persist 到 localStorage key butler-auth）
+│       ├── utils/           # 纯函数工具（金额格式化、大写金额转换等，框架无关）
+│       └── router/index.ts  # 路由表 + 守卫
 │   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；不建前端单测目录（质量靠 Playwright）
 └── server/                  # @butler/server：NestJS 后端
     ├── prisma/              # schema.prisma + migrations + seed.ts（Prisma CLI 标准位置，勿放 src/）
@@ -150,18 +153,18 @@ butler-pro/
 
 - **请求封装**：Axios 实例统一注入 `Authorization: Bearer <token>`（token 存 localStorage）、全部 POST + JSON body、timeout 统一 30s；响应拦截器按序处理——HTTP 401 → 清登录态跳登录页；403 → 提示无权限；500 → 提示系统繁忙；超时 → 提示"请求超时，请重试"；`code !== 'OK'` → 默认 `message.error(message)`（特殊错误码按契约联合类型分支处理）；成功返回 `data`
 - **重试策略**：mutation（开单/改库存等写操作）**绝不自动重试**（防重复开单，防重靠按钮 loading + 单号唯一兜底）；query 自动重试 1 次
-- **TanStack Query 约定**：queryKey 首位 = 模块名（如 `['product', 'list', params]`）；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）；**错误 toast 由拦截器唯一弹出**，业务代码 catch 内不重复弹（自定义提示的错误码先关默认弹窗）；列表 loading 统一由 isFetching 驱动 Table
-- **路由守卫**：未登录访问任何页面跳 `/login`；按权限码（见 5.7 矩阵）控制菜单显隐与页面可达，前端隐藏仅为体验，后端才是真校验
-- **权限消费**：`usePermission(code)` hook + 权限码常量（api-contracts 导出 `PERMISSION_CODES` 与两角色权限集合）——按钮级（作废、库存调整入口）与列级（成本价、毛利列）显隐统一走它，不散写 `role === 'admin'` 判断
-- **路由与 auth store**：路由树 = `/login` + 主布局嵌套路由（各模块页面懒加载）；zustand persist 持久化 token/用户/权限；路由守卫：无 token 跳登录、`mustChangePassword` 引导改密
-- **错误提示桥**：AntD 6 的 message 必须在 `App` 上下文内取实例——`App.useApp()` 取得的 message 注册给 axios 拦截器（桥接模块），拦截器"唯一弹点"由此落地；HTTP 401 由桥接逻辑清 auth store 并跳登录
-- **ErrorBoundary**：路由树顶层包裹，组件异常显示兜底错误页而非白屏
-- **金额与日期展示**：金额统一组件（两位小数 + 千分位，如 ¥12,345.60）；**大写金额转换工具函数**（送货单打印用）；日期统一 dayjs（AntD 内置），仅用于选择器与展示格式化、不做时区转换
-- **图表**：ECharts（echarts-for-react 封装），仅用于仪表盘趋势图与销售报表——按"最成熟生态"原则选定
-- **开单页键盘流**：搜索框回车 = 选中首个结果加入购物车 → 焦点跳数量框可直改 → 回车确认，全程可不碰鼠标（高频页面键盘优先）
-- **表单**：AntD Form 自带校验，规则与后端 zod schema 保持一致（人肉对照，后端为准）；金额输入用数字输入框并统一两位小数展示
-- **组件复用**：列表页（搜索区 + 表格 + 分页）抽成通用组件；所有打印/导出视图独立组件，不复用页面布局
-- **表格统一走 AgTable（2026-09-06 定稿，AG Grid Enterprise 36 二次封装；同日全量迁移完成）**：所有屏幕端表格用 `components/ag-table` 的 `<AgTable>`，业务代码禁止直接 import `ag-grid-*`。要点——①分页一律 antd Pagination（受控配置直接兼容 `usePagination` 的返回值；本地小数据集用 `{ mode: 'local', pageSize }` 客户端切片；AG Grid 内建分页强制关闭）；②主题由 antd token 经 Theming API 驱动（换主题表格自动跟随），文案统一中文，密度三档 `size`（small/middle/default）；③业务列 = `AgTableColumn<T>`（ColDef 透传），**排序/筛选默认关闭**——服务端分页下客户端排序只作用于当前页易误导，需排序的列显式开启并确认后端支持（无服务端分页的页面如资金余额可直接开）；④原生能力透传：全部事件与选项经 `gridOptions`（封装独占键被忽略），GridApi 经 `apiRef`（配合 `useAgGridApi()`）或 `onGridReady` 暴露；⑤列宽持久化传 `persistenceKey`（已调宽列以持久化值为准，覆盖代码内 width，见 9.9 ⑯）；⑥`.fill-page` 内自动占满剩余高度，Drawer/Modal 等无定高容器传 `gridOptions={{ domLayout: 'autoHeight' }}`；⑦**行内可编辑控件**（POS 开单、货到确认等）禁止用函数式 cellRenderer——任意格 patch 触发行刷新会销毁重建函数组件导致打字丢焦点，必须用类 renderer 且 `refresh()` 返回 true 保持 DOM（见 pos-line-table.tsx 的 PosNumberCell/PosProductCell，坑⑰）；⑧**打印视图保留 antd/原生 table 不迁移**（sale/print、sale/print-return、purchase/print、inventory/stocktake-print）——打印模板依赖精确分页与静态布局，AG Grid 滚动容器/虚拟化会破坏打印；旧封装 `components/fill-table.tsx` + `table-column-resize.tsx` 已删除（2026-09-06）。迁移样板：product/list.tsx、fund/balance-page.tsx（行点击下钻+客户端排序）、sale/pos-line-table.tsx（可编辑行）
+- **vue-query 约定**：queryKey 首位 = 模块名（如 `['product', 'list', params]`），响应式参数放 ref/computed 进 queryKey；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）；**错误 toast 由拦截器唯一弹出**，业务代码 catch 内不重复弹；列表 loading 统一由 isFetching 驱动 AgTable。**useQuery/useMutation 返回值一律在 setup 顶层解构**（`const { data, isFetching } = useQuery(...)`）——脚本内读 `.value`，模板内直接用；`enabled` 等响应式选项传 `computed(() => ...)`
+- **路由守卫**：`router.beforeEach` 统一判 token（未登录跳 `/login`）；按权限码（见 5.7 矩阵）控制菜单显隐与页面可达，前端隐藏仅为体验，后端才是真校验
+- **权限消费**：`usePermission()` composable（composables/use-permission.ts）——`has('code')` 判断权限码，按钮级（作废、库存调整入口）与列级（成本价、毛利列）显隐统一走它，不散写 `role === 'admin'` 判断
+- **路由与 auth store**：路由树 = `/login` + 主布局嵌套路由（各模块页面懒加载）；pinia + persist 插件持久化 token/用户（localStorage key `butler-auth`）；路由守卫：无 token 跳登录、登录后按 `mustChangePassword` 引导改密
+- **错误提示（唯一弹点）**：`api/toast.ts` 用 naive-ui `createDiscreteApi(['message','dialog'])` 创建组件树外实例——axios 拦截器统一弹 `toastError`，业务代码用 `toastSuccess/toastWarning/toastInfo`，作废/取消类确认弹窗统一 `confirmWithReason`（composables/confirm-with-reason.ts，原因必填）；不装 message/dialog Provider，组件内禁止直接 `useMessage()`
+- **错误兜底**：AppErrorBoundary（onErrorCaptured）包裹路由树，组件异常显示 NResult 兜底错误页而非白屏
+- **金额与日期展示**：金额统一 `money()`（utils/format，两位小数 + 千分位）；金额/数量**输入**一律 `MoneyInput`（字符串受控，n-input-number 的 number 值违反 strict string 契约禁用）；**大写金额转换工具函数**（送货单打印用）；日期展示走 dayjs 工具，**日期选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——注意 naive 的格式 token 是 date-fns 风格（`yyyy-MM-dd` 小写），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错
+- **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——按需注册用到的 chart/components/renderer
+- **开单页键盘流**：搜索格回车 = 选中首个结果填充行 → 焦点跳数量框可直改，全程可不碰鼠标（高频页面键盘优先）；异步候选未高亮时的"回车选首条"兜底见 9.9 ⑭
+- **表单**：naive NForm/NFormItem（`:model` + `:rules`，提交前 `formRef.validate()`，reject 即校验失败保持弹窗）；规则与后端 zod schema 保持一致（人肉对照，后端为准）；**明细行数组每行独立 `NFormItem :model="item" path="..."`**（替代 antd Form.List，见 purchase/form.vue）
+- **组件复用**：列表页（搜索区 + 表格 + 分页）模式复用 CatalogPage 等通用件；所有打印/导出视图独立组件，不复用页面布局
+- **表格统一走 AgTable（2026-09-06 定稿并随框架迁移完成 Vue 版）**：所有屏幕端表格用 `components/ag-table` 的 `<AgTable>`，业务代码禁止直接 import `ag-grid-*`。要点——①分页一律 naive NPagination（封装层内建；受控配置直接兼容 `usePagination` 的返回值；本地小数据集用 `{ mode: 'local', pageSize }` 客户端切片；AG Grid 内建分页强制关闭）；②主题由 naive `useThemeVars()` 经 Theming API 驱动（主色 #1677ff 系在 App.vue themeOverrides 对齐原版），文案统一中文，密度三档 `size`（small/middle/default）；③业务列 = `AgTableColumn<T>`（ColDef 透传），**排序/筛选默认关闭**——服务端分页下客户端排序只作用于当前页易误导，需排序的列显式开启并确认后端支持（无服务端分页的页面如资金余额可直接开）；④原生能力透传：全部事件与选项经 `gridOptions`（封装独占键被忽略），GridApi 经 `apiRef`（`useAgGridApi()` 返回 shallowRef，脚本内 `.value`）或 `@grid-ready` 暴露；⑤列宽持久化传 `persistenceKey`（已调宽列以持久化值为准，覆盖代码内 width，见 9.9 ⑯；widths 为 shallowRef，勿改回 ref）；⑥`.fill-page` 内自动占满剩余高度，Drawer/Modal 等无定高容器传 `:grid-options="{ domLayout: 'autoHeight' }"`；⑦**行内可编辑控件**（POS 开单、货到确认、盘点录入等）必须走带 refresh 契约的组件：展示格用 `cellRendererFn<T, V>((p) => h(...))`，金额/数量输入格用 `editableStringCell({...})`，POS 键盘流专用格见 pos-cells.ts 的 PosNumberCell/PosProductCell——均为 Options API `methods.refresh` 返回 true 保持 DOM（坑⑰的 Vue 等价物，函数式 renderer 会被销毁重建丢焦点）；⑧**打印视图保留原生 table 不迁移 AG Grid**（sale/print、sale/print-return、purchase/print、inventory/stocktake-print）——打印模板依赖精确分页与静态布局，打印页自有 CSS 用 `<component :is="'style'">{{ css }}</component>` 注入；⑨图标一律 `<AppIcon name="..." :size="n" />`（注册表 components/app-icon/icons.ts，新图标先登记再使用，禁止直接 import lucide）。迁移样板：product/list.vue、fund/balance-page.vue（行点击下钻+客户端排序）、sale/pos-line-table.vue（可编辑行）、purchase/form.vue（明细行表单）
 
 ### 9.45 模块内代码组织（2026-09-03 定稿；2026-09-05 补充实例）
 
@@ -185,7 +188,7 @@ butler-pro/
 
 ### 9.5 后端约定
 
-- 所有入参经 zod schema 校验（全局 ZodValidationPipe）：schema 同时是 DTO 的 TS 类型来源（z.infer）；校验失败返回 `code: 'VALIDATION_FAILED'` + `details: [{ field, message }]`（字段级，供前端表单定位）；**不用 class-validator**（维护长期停滞、嵌套校验依赖装饰器易静默失效）；前端 AntD rules 与后端 schema 规则保持一致（双重校验）
+- 所有入参经 zod schema 校验（全局 ZodValidationPipe）：schema 同时是 DTO 的 TS 类型来源（z.infer）；校验失败返回 `code: 'VALIDATION_FAILED'` + `details: [{ field, message }]`（字段级，供前端表单定位）；**不用 class-validator**（维护长期停滞、嵌套校验依赖装饰器易静默失效）；前端 naive Form rules 与后端 schema 规则保持一致（双重校验）
 - **库存扣减**：统一走库存服务，事务 + `SELECT ... FOR UPDATE` 行锁，杜绝并发负库存；所有库存变动必须产生 inventory_records 流水；**其他代码禁止直接写 inventories 表**（规则 B1）
 - **成本计算**：移动加权平均，仅入库时重算（公式见规则 A3）；出库/退换按当时均价快照写入明细 cost_price（A4）
 - **权限**：接口层角色 Guard 按权限码校验（不信任前端）；敏感字段（成本价、毛利、最近进价）按角色过滤输出
@@ -353,6 +356,29 @@ butler-pro/
 - 症状：批量重构 import（全站替换表格组件）后，页面白屏进 ErrorBoundary："Table is not defined"——但全仓 grep 无任何裸 `Table` 引用，typecheck 全绿
 - 根因：仍是坑①的 Vite 模块图损坏；HMR 增量更新把新旧模块拼出不一致的依赖图，运行时缺标识符
 - 处置：重启 client dev server 即愈（必要时删 node_modules/.vite）。**重构 import 之后页面报"xxx is not defined"而静态检查全绿 = 先重启 dev server，不要排查代码**
+
+**⑲ vue-query 返回值必须 setup 顶层解构，脚本 `.value`、模板直用（2026-09-06，Vue 迁移定稿）**
+
+- 症状（若违反）：模板把 Ref 对象渲染出来（页面显示 serialize 后的内容）或脚本里响应性丢失、列表不随分页刷新
+- 根因：vue-query 返回对象各属性是 ref；在模板里经普通对象属性访问不会自动解包，随意保存中间变量容易踩混合形态
+- 处置：**`const { data, isFetching } = useQuery(...)` 一律在 setup 顶层解构**；脚本内 `data.value`、模板内 `data`；响应式选项（enabled/queryKey 中的参数）传 `computed(() => ...)` 或 ref
+
+**⑳ naive-ui 日期格式 token 是 date-fns 风格，与 dayjs 大小写不同（2026-09-06，Vue 迁移发现）**
+
+- 症状：NDatePicker 存出的值格式不对（如 `YYYY-MM-DD` 原样字符串或日期错乱），且不报任何错
+- 根因：naive 内部日期库是 date-fns，`value-format`/`formatted-value-format` 的 token 为 `yyyy-MM-dd`（年小写）；dayjs 是 `YYYY-MM-DD`（年大写）
+- 处置：日期选择器统一 `:formatted-value` + `value-format="yyyy-MM-dd"`（字符串进出，配合 9.10 时间字符串契约）；业务侧展示格式化仍走 dayjs 工具，两套 token 不混用
+
+**㉑ AG Grid Vue 行内可编辑控件必须 Options API `methods.refresh` 返回 true（2026-09-06，坑⑰的 Vue 等价物）**
+
+- 症状：可编辑行表格（POS 开单等）里函数式 renderer 渲染的输入框，任意格 patch 触发行刷新后被销毁重建，打字丢焦点
+- 根因：AG Grid 对无 refresh 的 cell renderer 一律销毁重建；Vue SFC `<script setup>` 组件的方法不在 options 上，AG Grid 包装层探测不到
+- 处置：行内输入格一律用工厂产出的 Options API 组件——通用金额/数量格 `editableStringCell({ read, write, min, max, precision, width })`（components/ag-table/editable-string-cell.ts），POS 键盘流专用格 pos-cells.ts 的 PosNumberCell/PosProductCell（聚焦冻结受控值 + `methods.refresh` 返回 true）；展示格用 `cellRendererFn((p) => h(...))`（无状态，重建无感）。坑⑯ 的列宽合并逻辑照旧成立，且 widths 必须 `shallowRef`（ref(new Map) 的深层响应会让拖拽每帧重建 columnDefs）
+
+**㉒ ZCode 内嵌浏览器（IAB）无法对 AG Grid 单元格做 locator 点击/键入（2026-09-06，冒烟工具限制）**
+
+- 症状：Playwright locator 对 AG Grid 内 input 的 click/fill/type 全部 3s 超时（登录页普通输入框正常）；cua.type 对中文无效（IME 组合）
+- 处置：GUI 冒烟用 URL 直跳 + `domSnapshot()` 验证渲染与数据；点击用 `cua.click` 坐标路径（配合截图定位）；POS 键盘流（回车选首条、行内打字）的自动化验证交给项目 Playwright（e2e/，跑真 Chromium），内嵌浏览器只做"页面可达 + 数据渲染"级冒烟
 
 
 ---

@@ -1,0 +1,96 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import { NButton, NRadioButton, NRadioGroup } from 'naive-ui';
+import { useQuery } from '@tanstack/vue-query';
+import type { StockWarningDto } from '@butler/api-contracts';
+import { inventoryApi } from '../../api/inventory';
+import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
+import AppIcon from '../../components/app-icon/app-icon.vue';
+import { h } from 'vue';
+
+/** 库存预警（3.4）：低于下限红（该进货）/ 高于上限黄（积压） */
+const type = ref<'low' | 'high' | undefined>();
+
+const { data: listData, isFetching, refetch } = useQuery({
+  queryKey: ['inventory', 'warning', type],
+  queryFn: () => inventoryApi.warningList({ type: type.value }),
+});
+
+const columns: AgTableColumn<StockWarningDto>[] = [
+  { field: 'productCode', headerName: '商品编码', width: 90 },
+  { field: 'productName', headerName: '商品名称', flex: 1, minWidth: 140, tooltipField: 'productName' },
+  { field: 'spec', headerName: '规格', width: 100, valueFormatter: (p) => p.value ?? '—' },
+  {
+    field: 'qty',
+    headerName: '当前库存',
+    width: 90,
+    cellRenderer: cellRendererFn<StockWarningDto, number>((p) =>
+      h('span', { style: { color: '#cf1322', fontWeight: 600 } }, String(p.value)),
+    ),
+  },
+  { field: 'minStock', headerName: '下限', width: 80 },
+  { field: 'maxStock', headerName: '上限', width: 80, valueFormatter: (p) => p.value ?? '—' },
+  {
+    field: 'warningType',
+    headerName: '预警',
+    width: 150,
+    cellRenderer: cellRendererFn<StockWarningDto, StockWarningDto['warningType']>((p) =>
+      h(
+        'span',
+        { style: { color: p.value === 'low' ? '#ff4d4f' : '#faad14' } },
+        p.value === 'low' ? '低于下限，该进货' : '高于上限，积压',
+      ),
+    ),
+  },
+];
+
+function onTypeChange(v: string) {
+  type.value = v === 'all' ? undefined : (v as 'low' | 'high');
+}
+</script>
+
+<template>
+  <div class="fill-page">
+    <h4 class="page-title">
+      库存预警
+    </h4>
+    <div style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center">
+      <NRadioGroup
+        :value="type ?? 'all'"
+        @update:value="onTypeChange"
+      >
+        <NRadioButton
+          value="all"
+          label="全部"
+        />
+        <NRadioButton
+          value="low"
+          label="低于下限"
+        />
+        <NRadioButton
+          value="high"
+          label="高于上限"
+        />
+      </NRadioGroup>
+      <NButton @click="() => refetch()">
+        <template #icon>
+          <AppIcon
+            name="refresh"
+            :size="14"
+          />
+        </template>
+      </NButton>
+    </div>
+    <AgTable
+      row-key="productId"
+      persistence-key="inventory.warning"
+      :columns="columns"
+      :row-data="listData?.list"
+      :loading="isFetching"
+      empty-text="暂无预警商品"
+    />
+    <span style="color: rgba(0, 0, 0, 0.45); padding-top: 8px">
+      设了库存下限/上限的商品在此预警（商品管理中设值）；金额口径：库存金额 = 库存 × 当前均价（M6 报表）。
+    </span>
+  </div>
+</template>

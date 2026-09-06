@@ -1,13 +1,11 @@
 import * as XLSX from 'xlsx';
 import { moneyText } from '../../utils/money';
 
-/**
- * 商品 Excel 导入的纯函数层（3.1，M2 附带）：
- * 模板生成与工作簿解析不碰 React/网络，供 import-modal 视图调用；
- * 解析出的行不定字段类型，交契约 zod 校验收口。
- */
+// 商品 Excel 导入的纯函数层（3.1，M2 附带）：
+// 模板生成与工作簿解析不碰 UI/网络，供 import-modal 视图调用；
+// 解析出的行不定字段类型，交契约 zod 校验收口。
 
-/** 模板列（顺序即模板列序；解析按列名映射，与契约 ProductImportRowSchema 对应） */
+// 模板列（顺序即模板列序；解析按列名映射，与契约 ProductImportRowSchema 对应）
 const TEMPLATE_COLUMNS = [
   ['编码', '名称', '别名', '分类', '品牌', '规格', '单位', '成本价', '销售价', '期初库存', '库存下限', '库存上限'],
   ['', '农夫山泉红盖水', '农夫,红盖水', '饮料/水', '农夫山泉', '550ml×24/箱', '箱', 28, 45, 10, 5, 100],
@@ -29,11 +27,11 @@ const FIELD_BY_COLUMN: Record<string, string> = {
   库存上限: 'maxStock',
 };
 
-/** 解析出的单行（未定字段类型，交契约 zod 校验收口） */
+// 解析出的单行（未定字段类型，交契约 zod 校验收口）
 export type ParsedRow = Record<string, string | number | undefined> & { __row: number };
 
-/** 模板单元格 → canonical 金额/数量文本（9.10 string 模式）：空/非法为 undefined
- *  （非法形态不静默归 0，交后端逐行反馈"须为数字"） */
+// 模板单元格 → canonical 金额/数量文本（9.10 string 模式）：空/非法为 undefined
+// （非法形态不静默归 0，交后端逐行反馈"须为数字"）
 function toMoneyText(v: string | number | undefined): string | undefined {
   const raw = typeof v === 'number' ? (Number.isFinite(v) ? v.toString() : '') : (v?.trim() ?? '');
   if (raw === '') return undefined;
@@ -65,7 +63,7 @@ export function downloadTemplate() {
   XLSX.writeFile(wb, '商品导入模板.xlsx');
 }
 
-/** 前端解析工作簿为行数组（第一行为表头，按列名映射；数字单元格直取，其余转字符串） */
+// 前端解析工作簿为行数组（第一行为表头，按列名映射；数字单元格直取，其余转字符串）
 export async function parseWorkbook(file: File): Promise<ParsedRow[]> {
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array' });
@@ -91,7 +89,7 @@ export async function parseWorkbook(file: File): Promise<ParsedRow[]> {
   return rows;
 }
 
-/** 解析行 → 契约上传体（金额/数量经 canonical 文本归一） */
+// 解析行 → 契约上传体（金额/数量经 canonical 文本归一）
 export function toImportRows(parsed: ParsedRow[]) {
   return parsed.map((r) => ({
     code: String(r.code ?? ''),

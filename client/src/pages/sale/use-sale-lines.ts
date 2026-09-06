@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { computed, ref, type ComputedRef } from 'vue';
 import { cmpMoney, discountPriceText, discountRateOf, lineAmountText, sumText } from '../../utils/money';
 
 /** 开单行状态（金额/数量为 canonical 文本，9.10 string 模式；折扣率为百分比 number） */
@@ -39,39 +39,38 @@ const emptyLine = (): PosLine => ({
  * 折后单价可直改（抹零）→ 反算折扣率仅作显示。
  * 行金额/合计为本地预览，以服务端落库为准（9.10）。
  */
-export function useSaleLines(productById: ProductIndex) {
-  const [lines, setLines] = useState<PosLine[]>([emptyLine()]);
-  const qtyRefs = useRef(new Map<number, { focus: () => void }>());
+export function useSaleLines(productById: ComputedRef<ProductIndex>) {
+  const lines = ref<PosLine[]>([emptyLine()]);
+  /** 数量输入框 focus 句柄表（选中商品后焦点跳数量）；非响应式，单元格挂载时注册 */
+  const qtyRefs = new Map<number, { focus: () => void }>();
 
   function patch(key: number, part: Partial<PosLine>) {
-    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...part } : l)));
+    lines.value = lines.value.map((l) => (l.key === key ? { ...l, ...part } : l));
   }
 
   /** 选中商品：填充行 + 非末行时不动 / 末行时追加新空行 + 焦点跳数量 */
   function pickProduct(key: number, productId: number) {
-    const p = productById.get(productId);
+    const p = productById.value.get(productId);
     if (!p) return;
-    setLines((prev) => {
-      const next = prev.map((l) =>
-        l.key === key
-          ? {
-              ...l,
-              productId,
-              name: p.name,
-              code: p.code,
-              spec: p.spec,
-              unitName: p.unitName,
-              listPrice: p.salePrice,
-              unitPrice: l.unitPrice ?? p.salePrice,
-              qty: l.qty ?? '1',
-            }
-          : l,
-      );
-      const isLast = next[next.length - 1]?.key === key;
-      if (isLast) next.push(emptyLine());
-      return next;
-    });
-    setTimeout(() => qtyRefs.current.get(key)?.focus(), 0);
+    const next = lines.value.map((l) =>
+      l.key === key
+        ? {
+            ...l,
+            productId,
+            name: p.name,
+            code: p.code,
+            spec: p.spec,
+            unitName: p.unitName,
+            listPrice: p.salePrice,
+            unitPrice: l.unitPrice ?? p.salePrice,
+            qty: l.qty ?? '1',
+          }
+        : l,
+    );
+    const isLast = next[next.length - 1]?.key === key;
+    if (isLast) next.push(emptyLine());
+    lines.value = next;
+    setTimeout(() => qtyRefs.get(key)?.focus(), 0);
   }
 
   /** 折扣率改动 → 折后单价（与服务端 applyDiscountRate 同口径） */
@@ -89,18 +88,25 @@ export function useSaleLines(productById: ProductIndex) {
   }
 
   function removeLine(key: number) {
-    setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== key) : prev));
+    if (lines.value.length > 1) {
+      lines.value = lines.value.filter((l) => l.key !== key);
+    }
   }
 
   /** 已选商品且数量 > 0 的行（提交口径） */
-  const filled = lines.filter((l) => l.productId != null && cmpMoney(l.qty ?? '0', '0') > 0);
-  const totalPreview = sumText(...filled.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0')));
+  const filled = computed(() =>
+    lines.value.filter((l) => l.productId != null && cmpMoney(l.qty ?? '0', '0') > 0),
+  );
+  const totalPreview = computed(() =>
+    sumText(...filled.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),
+  );
 
   return {
     lines,
-    setLines,
     /** 清空重开一单（提交成功后） */
-    resetLines: () => setLines([emptyLine()]),
+    resetLines: () => {
+      lines.value = [emptyLine()];
+    },
     patch,
     pickProduct,
     onRateChange,

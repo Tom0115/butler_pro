@@ -51,13 +51,22 @@ function sharedOf(p: PosCellParams): Partial<PosCellShared> {
 /**
  * 数值输入格（数量/单价/折扣率）。
  * 行内任意一格 patch 都会触发 AG Grid 行刷新；函数式 cellRenderer 会被销毁重建导致
- * 打字丢焦点——必须用类 renderer 且 refresh 返回 true 保持 DOM，
- * 仅在输入框未聚焦时同步受控值（聚焦中 DOM 已是用户输入的最新值）。
+ * 打字丢焦点——必须用类 renderer 且 refresh 返回 true 保持 DOM。
+ *
+ * 打字期间冻结受控 value（frozenValue = 聚焦时的显示值，此后不再变化）：
+ * rc-input-number 的受控同步 effect 在 value prop 变化时会把输入框文本重灌为
+ * 格式化值（按 precision 补齐小数）——而打字期间 store 经"patch → AG Grid 刷新"
+ * 回流的 value 必然滞后一拍，一旦回灌就吞掉未落框的键入（"12.5" 打成 "1.00.5"）。
+ * 冻结后 value prop 在整个聚焦会话内恒定，文本完全由键入驱动；
+ * 失焦（或行刷新时已非聚焦）再交还 store 的 canonical 文本。
  */
 class PosNumberCell extends Component<PosCellParams> implements ICellRenderer {
   private p: PosCellParams;
   private numRef = createRef<InputNumberRef>();
   private wrapRef = createRef<HTMLSpanElement>();
+  // 聚焦期间冻结的受控 value；undefined = 非聚焦，跟随 store（read(row)）。
+  // 合法取值含 null（空值输入格），与"未聚焦"哨兵 undefined 区分
+  private frozenValue: string | number | null | undefined;
 
   constructor(props: PosCellParams) {
     super(props);
@@ -80,15 +89,39 @@ class PosNumberCell extends Component<PosCellParams> implements ICellRenderer {
 
   refresh(params: PosCellParams): boolean {
     this.p = params;
-    // 聚焦中跳过同步：受控 value 尚未跟上最新键入，重渲染会打断打字
-    if (!this.wrapRef.current?.contains(document.activeElement)) this.forceUpdate();
+    // 聚焦中不打断打字（value 已冻结，重渲染无收益）；
+    // 非聚焦才跟随 store 重渲染（其他格改动引起的行刷新也要回显）
+    if (this.wrapRef.current?.contains(document.activeElement)) return true;
+    this.frozenValue = undefined;
+    this.forceUpdate();
     return true;
   }
+
+  private handleFocus = () => {
+    // 聚焦瞬间冻结当前显示值；此后打字期间 value prop 恒定，
+    // rc 受控同步 effect 不触发，不重灌文本
+    if (this.frozenValue === undefined && this.p.data) {
+      this.frozenValue = this.shared.read(this.p.data);
+    }
+  };
+
+  private handleChange = (v: string | number | null) => {
+    const row = this.p.data;
+    if (row) this.shared.write(row, v);
+  };
+
+  private handleBlur = () => {
+    // 失焦交还受控（canonical 文本）。本回调先于 rc 失焦 flush 触发；flush 补发的
+    // onChange 只写 store，行刷新（已非聚焦）后显示即跟随 canonical 值
+    if (this.frozenValue === undefined) return;
+    this.frozenValue = undefined;
+    this.forceUpdate();
+  };
 
   render() {
     const row = this.p.data;
     if (!row) return null;
-    const { read, write, stringMode, min, max } = this.shared;
+    const { read, stringMode, min, max } = this.shared;
     return (
       <span ref={this.wrapRef}>
         <InputNumber
@@ -98,8 +131,10 @@ class PosNumberCell extends Component<PosCellParams> implements ICellRenderer {
           max={max}
           precision={2}
           style={{ width: '100%' }}
-          value={read(row)}
-          onChange={(v) => write(row, v)}
+          value={this.frozenValue !== undefined ? this.frozenValue : read(row)}
+          onFocus={this.handleFocus}
+          onChange={this.handleChange}
+          onBlur={this.handleBlur}
         />
       </span>
     );

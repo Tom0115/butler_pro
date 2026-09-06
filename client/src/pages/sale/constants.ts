@@ -1,9 +1,9 @@
 import type { SalesOrderStatus } from '@butler/api-contracts';
 
-/** 销售单状态标签色 */
-export const SALES_STATUS_COLOR: Record<SalesOrderStatus, string> = {
-  pending: 'orange',
-  completed: 'green',
+/** 销售单状态标签类型（naive NTag type：pending 橙 / completed 绿 / cancelled 灰） */
+export const SALES_STATUS_COLOR: Record<SalesOrderStatus, 'warning' | 'success' | 'default'> = {
+  pending: 'warning',
+  completed: 'success',
   cancelled: 'default',
 };
 
