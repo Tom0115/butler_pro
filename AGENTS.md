@@ -58,6 +58,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 10. **vue-query 返回值在脚本里丢响应性/模板里渲染出 Ref 对象** → 见 9.9 ⑲（useQuery/useMutation 一律 setup 顶层解构）
 11. **日期选择器存进去的日期格式不对（大小写不报错但值错）** → 见 9.9 ⑳（naive 日期 token 是 date-fns 风格 yyyy-MM-dd）
 12. **AgTable 表格 DOM 完整但视觉一片空白（表格"不显示"）** → 见 9.9 ㉓（AgGridVue 必须显式 width/height 100%，Vue 封装没有 React 版的默认挂载高度）
+13. **表头 ⋮ 菜单点开后，鼠标移到菜单卡片上菜单立即消失** → 见 9.9 ㉔（自定义 CSS 隐藏菜单按钮必须豁免 `.ag-has-menu-open` 状态——弹层锚定在按钮上，按钮 display:none 即销毁菜单）
 
 ### 文档地图
 
@@ -387,6 +388,13 @@ butler-pro/
 - 根因：主题 CSS `.ag-root-wrapper.ag-layout-normal { height: 100% }` 依赖挂载 div 有确定高度，内部无任何在流内容可撑开；**ag-grid-react 封装默认给自己的挂载 div `width:100%; height:100%`**（dist 内 useMemo style 可证），**ag-grid-vue3 无此默认行为**——Vue 版 AgTable 的 `<AgGridVue>` 不传样式则挂载 div 高度塌陷为 0，React 版同样的模板与 CSS 一直正常，纯封装层隐式差异
 - 处置：ag-table.vue 模板给 `<AgGridVue>` 显式 `style="width: 100%; height: 100%"`（Vue 默认 inheritAttrs 透传到挂载 div；autoHeight 模式不受影响——100% 相对 auto 高度父级解析为内容高度，与 React 版行为一致）
 - 教训：React → Vue 迁移封装层时，框架包的隐式行为（封装组件默认样式/默认 props）必须用"渲染产物对比"验证，不能只对照自家 CSS；AG Grid v33+ Theming API 的高度契约 = 必须有一条到挂载 div 的确定高度链
+
+**㉔ 自定义表头菜单按钮显隐必须豁免 `.ag-has-menu-open`，否则菜单卡片"移上去就消失"（2026-09-06，商品列表发现）**
+
+- 症状：点表头 ⋮ 按钮弹出列菜单后，鼠标从按钮移向菜单卡片，菜单立即销毁（`.ag-menu` 从 DOM 移除），无法点击任何菜单项
+- 根因：ag-table.css 为省表头宽度把未悬停的菜单按钮设为 `display:none`——鼠标离开按钮进入浮层后表头失去 `:hover`，按钮被隐藏；而 **AG Grid 弹层锚定在按钮元素上，按钮 `display:none` 时 AG Grid 立即销毁菜单**（事件探针实锤：鼠标不动、纯 JS 置 `display:none` 菜单 400ms 内消失；强制按钮 `display:block` 后问题不复现）。桌面端鼠标位移瞬间完成，"移上去就消失"是必现而非偶发
+- 处置：显隐选择器补上状态类豁免——`.ag-header-cell-menu-button.ag-has-menu-open { display: block }`（`ag-has-menu-open` 是 AG Grid 加在"菜单打开中"按钮上的官方状态类，菜单关闭自动摘除，按钮恢复"未悬停即隐藏"）
+- 教训：对 AG Grid 内部控件做 CSS 显隐/布局改造时，先查该元素是否被框架用作锚点/测量源（popup anchor、resize handle 等），显隐必须豁免框架状态类；"DOM 行为诡异"用事件探针（MutationObserver + capture 事件日志）比读源码猜快得多
 
 
 ---

@@ -41,7 +41,10 @@
 /* 列菜单按钮（⋮）：显示占位、隐藏不占位——
    未悬停时 display:none，文字用满表头宽度；悬停时按钮出现在文字右侧并占位，
    文字让位，放不下出省略号。表头单元格宽度不随按钮显隐变化，:hover 不会抖动循环。
-   v36 DOM：.ag-cell-label-container(row-reverse) > [.ag-header-cell-menu-button, .ag-header-cell-label] */
+   v36 DOM：.ag-cell-label-container(row-reverse) > [.ag-header-cell-menu-button, .ag-header-cell-label]
+   菜单打开中（.ag-has-menu-open）必须保持按钮显示：弹层锚定在按钮上，按钮一旦
+   display:none（指针移入浮层后表头失去 :hover 触发）AG Grid 立即销毁菜单，
+   表现为"菜单卡片移上去就消失" */
 .ag-table .ag-cell-label-container {
   min-width: 0;
 }
@@ -57,6 +60,7 @@
 }
 
 .ag-table .ag-header-cell:hover .ag-header-cell-menu-button,
-.ag-table .ag-header-cell-menu-button:focus-visible {
+.ag-table .ag-header-cell-menu-button:focus-visible,
+.ag-table .ag-header-cell-menu-button.ag-has-menu-open {
   display: block;
 }
