@@ -57,6 +57,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 9. **重构 import 后页面报"xxx is not defined"但 typecheck 全绿** → 坑①变体，先重启 dev server，勿排查代码（见 9.9 ⑱）
 10. **vue-query 返回值在脚本里丢响应性/模板里渲染出 Ref 对象** → 见 9.9 ⑲（useQuery/useMutation 一律 setup 顶层解构）
 11. **日期选择器存进去的日期格式不对（大小写不报错但值错）** → 见 9.9 ⑳（naive 日期 token 是 date-fns 风格 yyyy-MM-dd）
+12. **AgTable 表格 DOM 完整但视觉一片空白（表格"不显示"）** → 见 9.9 ㉓（AgGridVue 必须显式 width/height 100%，Vue 封装没有 React 版的默认挂载高度）
 
 ### 文档地图
 
@@ -379,6 +380,13 @@ butler-pro/
 
 - 症状：Playwright locator 对 AG Grid 内 input 的 click/fill/type 全部 3s 超时（登录页普通输入框正常）；cua.type 对中文无效（IME 组合）
 - 处置：GUI 冒烟用 URL 直跳 + `domSnapshot()` 验证渲染与数据；点击用 `cua.click` 坐标路径（配合截图定位）；POS 键盘流（回车选首条、行内打字）的自动化验证交给项目 Playwright（e2e/，跑真 Chromium），内嵌浏览器只做"页面可达 + 数据渲染"级冒烟
+
+**㉓ AgTable 表格 DOM 完整但视觉一片空白——ag-grid-vue3 没有 React 封装的默认挂载高度（2026-09-06，商品列表发现）**
+
+- 症状：商品列表（及所有用 AgTable 的页面）表格区域空白，但 `domSnapshot()` 里表头/行/分页全在、数据正常；测量 `.ag-root-wrapper` 高度为 0——v33+ Theming API 布局里表头与行容器都是绝对定位内容，被 `overflow: hidden` 的零高度根节点整体裁掉
+- 根因：主题 CSS `.ag-root-wrapper.ag-layout-normal { height: 100% }` 依赖挂载 div 有确定高度，内部无任何在流内容可撑开；**ag-grid-react 封装默认给自己的挂载 div `width:100%; height:100%`**（dist 内 useMemo style 可证），**ag-grid-vue3 无此默认行为**——Vue 版 AgTable 的 `<AgGridVue>` 不传样式则挂载 div 高度塌陷为 0，React 版同样的模板与 CSS 一直正常，纯封装层隐式差异
+- 处置：ag-table.vue 模板给 `<AgGridVue>` 显式 `style="width: 100%; height: 100%"`（Vue 默认 inheritAttrs 透传到挂载 div；autoHeight 模式不受影响——100% 相对 auto 高度父级解析为内容高度，与 React 版行为一致）
+- 教训：React → Vue 迁移封装层时，框架包的隐式行为（封装组件默认样式/默认 props）必须用"渲染产物对比"验证，不能只对照自家 CSS；AG Grid v33+ Theming API 的高度契约 = 必须有一条到挂载 div 的确定高度链
 
 
 ---

@@ -258,7 +258,10 @@ function handlePageSizeChange(ps: number) {
     :style="containerStyle"
   >
     <div class="ag-table-grid">
+      <!-- 主题 CSS 的 .ag-root-wrapper 高度 = 挂载 div 的 100%，ag-grid-vue3 不像
+           ag-grid-react 会默认给挂载 div width/height 100%，缺了整条高度链塌陷为 0（表格不可见） -->
       <AgGridVue
+        style="width: 100%; height: 100%"
         v-bind="passthroughOptions"
         :theme="theme"
         :locale-text="agTableLocaleZh"
