@@ -38,13 +38,21 @@
   font-size: 14px;
 }
 
-/* 列菜单按钮：antd 表头无常驻菜单图标，改为绝对定位 + 悬停浮现——
-   不占表头宽度（避免窄列表头文字被挤出省略号），功能（固定/自适应/重置）保留 */
+/* 列菜单按钮（⋮）：占位于表头行内（容器本就是 row-reverse，按钮天然在文字右侧），
+   悬停浮现但空间常驻——不用绝对定位悬浮（会盖住文字）；
+   表头放不下时文字先出省略号（label 允许收缩）。
+   v36 DOM：.ag-cell-label-container(row-reverse) > [.ag-header-cell-menu-button, .ag-header-cell-label] */
+.ag-table .ag-cell-label-container {
+  min-width: 0;
+}
+
+.ag-table .ag-header-cell-label {
+  min-width: 0;
+}
+
 .ag-table .ag-header-cell-menu-button {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  position: static;
+  flex: none;
   opacity: 0;
   transition: opacity 0.15s;
 }

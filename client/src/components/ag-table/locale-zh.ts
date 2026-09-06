@@ -63,6 +63,7 @@ export const agTableLocaleZh: LocaleText = {
   autosizeAllColumns: '自适应全部列宽',
   resetColumns: '重置列',
   columns: '列',
+  columnChooser: '选择列',
   filters: '筛选',
 
   // 剪贴板 / 导出
