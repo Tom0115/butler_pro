@@ -2,7 +2,9 @@ import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
 // 金额契约（唯一事实源）：常量 + 格式校验 + Zod Schema 三合一。
-// - 输入（请求）：宽松 + 自动归一（如 12 → "12.00"），超精度/异常值透传由校验拒绝
+// - 输入（请求）：必须为字符串文本（1~2 位小数均可，如 "12.3"/"6"），number 一律拒绝
+//   （2026-09-06 strict string 收紧：前端 stringMode / Excel 导入归一已全量落地，
+//   number 容差归一的迁移期使命结束——留着只会掩盖前端漏改）
 // - 输出（响应）：严格 canonical（如 "12.00"），确保前端格式一致
 // - 服务端计算用 Decimal，本模块只做纯字符串校验（零浮点）
 // 与 server/src/common/utils/money.ts（计算内核）成对使用
@@ -57,33 +59,18 @@ export function isCanonicalMoneyText(value: string, scale: MoneyScale): boolean 
   return isMoneyTextInRange(value, scale);
 }
 
-/** 
- * number → 标准文本（补零到两位小数），如 12.3 → "12.30"、12 → "12.00"
- * 超精度/NaN/Infinity/科学计数法原样透传，由后续校验拒绝（不静默取整）
- * 字符串入参跳过本函数
- */
-function normalizeMoneyInput(v: unknown): unknown {
-  if (typeof v !== 'number') return v;
-  const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(v));
-  if (!m) return v;
-  const sign = m[1] ?? '';
-  const int = m[2] ?? '';
-  const frac = m[3] ?? '';
-  return `${sign}${int}.${frac.padEnd(2, '0')}`;
-}
-
 // 非负金额（元，decimal(12,2)）：价格、金额、运费、收付金额等
-export const moneySchema = (msg = '金额必须是最多两位小数的数字（不能为负）') =>
+export const moneySchema = (msg = '金额必须是最多两位小数的数字文本（不能为负）') =>
   z
-    .preprocess(normalizeMoneyInput, z.string())
+    .string({ error: '金额必须为字符串文本（禁止 number 类型）' })
     .refine((v) => isMoneyTextShape(v, 2), msg)
     .refine((v) => !v.startsWith('-'), '金额不能为负')
     .refine((v) => isMoneyTextInRange(v, 2), '金额超出允许范围');
 
 // 带符号金额：期初往来余额、盘点差异等（负 = 预付/多收/盘亏）
-export const signedMoneySchema = (msg = '金额必须是最多两位小数的数字') =>
+export const signedMoneySchema = (msg = '金额必须是最多两位小数的数字文本') =>
   z
-    .preprocess(normalizeMoneyInput, z.string())
+    .string({ error: '金额必须为字符串文本（禁止 number 类型）' })
     .refine((v) => isMoneyTextShape(v, 2), msg)
     .refine((v) => isMoneyTextInRange(v, 2), '金额超出允许范围');
 

@@ -372,8 +372,8 @@ butler-pro/
 ### string 模式 wire 格式（2026-09-04 定稿）
 
 - **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位（成本 `^-?\d+\.\d{4}$` 固定四位），拒绝 `"12"`/`"-0.00"`/科学计数；正负号语义由字段选择（期初余额/盘点差异/毛利用带符号工厂）。
-- **两侧不对称是刻意设计**：请求体输入工厂（`moneySchema/signedMoneySchema/quantitySchema`）做容差归一——2 位内合法 number 自动转文本（前端渐进迁移期零破坏），超精度拒绝不静默取整；响应体 DTO 工厂（`moneyDtoSchema/signedMoneyDtoSchema/quantityDtoSchema/costDtoSchema`）只接受 canonical 文本**绝不归一**——服务端任何一处漏改在 dev 运行时校验立即整页暴露。
-- **值域护栏纯字符串实现**：正则已锁形态，上限比较 ⟺ 去前导零后整数部分位数 ≤ 上限整数位数（10 位整数最大即 9999999999.99），**契约包零浮点**（normalizeMoneyInput 对 number 入参只做 `String(v)` 文本形态归一 + 补零对齐两位，无任何算术）。
+- **输入输出均 strict string（2026-09-06 收紧）**：请求体输入工厂（`moneySchema/signedMoneySchema/quantitySchema`）只接受字符串文本（1~2 位小数均可），**number 一律拒绝不归一**——2026-09-04 起的 number 容差归一（normalizeMoneyInput）是前端 stringMode 迁移期的过渡设计，前端全量 stringMode + Excel 导入文本归一落地后移除（容差留着会掩盖前端漏改）；响应体 DTO 工厂（`moneyDtoSchema/signedMoneyDtoSchema/quantityDtoSchema/costDtoSchema`）只接受 canonical 文本**绝不归一**——两侧任何一处漏改在 dev 运行时校验立即暴露。
+- **值域护栏纯字符串实现**：正则已锁形态，上限比较 ⟺ 去前导零后整数部分位数 ≤ 上限整数位数（10 位整数最大即 9999999999.99），**契约包零浮点**（2026-09-06 strict string 后输入侧不再有 number 归一层，normalizeMoneyInput 已删除）。
 - **折扣率例外**：比率是计算参数非计量值，wire 保持 number；**FIFO 例外**：fund-fifo 整数分核销是内部实现不经 wire。
 - **序列化唯一出口**：server money.ts 的 `moneyText/qtyText/costText`（= round2/round4 后 toFixed）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（已知坑⑩）。
 

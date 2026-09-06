@@ -15,8 +15,8 @@ import {
   signedMoneySchema,
 } from './money.js';
 
-// 金额/数量 string 模式契约测试（9.10）：
-// 输入工厂容差归一（number → 两位文本）；DTO 工厂严格 canonical（固定位数文本，不归一）。
+// 金额/数量 string 模式契约测试（9.10；2026-09-06 strict string 收紧）：
+// 输入工厂只收字符串文本（number 一律拒绝）；DTO 工厂严格 canonical（固定位数文本，不归一）。
 // 改 money 必须带测试：这是全系统金额 wire format 的唯一守门员。
 
 const ok = <T>(schema: { parse: (v: unknown) => T }, v: unknown): T => schema.parse(v);
@@ -87,25 +87,17 @@ describe('折扣率范围常量（schema 与 server 共用的单一事实源）'
 });
 
 describe('moneySchema（非负金额输入）', () => {
-  it('number 输入归一为两位文本', () => {
-    assert.equal(ok(moneySchema(), 12.3), '12.30');
-    assert.equal(ok(moneySchema(), 12), '12.00');
-    assert.equal(ok(moneySchema(), 0), '0.00');
-    assert.equal(ok(moneySchema(), 0.05), '0.05');
-    assert.equal(ok(moneySchema(), 1000), '1000.00');
-  });
-
-  it('number 特殊值拒绝：NaN/Infinity/超大指数形态（归一零浮点，形态白名单透传拒绝）', () => {
+  it('number 一律拒绝（strict string，不静默归一）', () => {
+    bad(moneySchema(), 12.3);
+    bad(moneySchema(), 12);
+    bad(moneySchema(), 0);
+    bad(moneySchema(), 0.05);
+    bad(moneySchema(), -0);
     bad(moneySchema(), Number.NaN);
     bad(moneySchema(), Number.POSITIVE_INFINITY);
-    bad(moneySchema(), Number.NEGATIVE_INFINITY);
-    bad(moneySchema(), 1e21); // String(v) = "1e+21"，非数字文本形态
+    bad(moneySchema(), 1e21); // 旧容差下为 "1e+21" 文本透传拒绝，现类型层直接拒绝
     bad(moneySchema(), 1e-7); // "1e-7"，超精度
-  });
-
-  it('-0 归一为 0（非负合法，符号不保留）', () => {
-    assert.equal(ok(moneySchema(), -0), '0.00');
-    assert.equal(ok(signedMoneySchema(), -0), '0.00');
+    bad(signedMoneySchema(), 5.5);
   });
 
   it('string 输入原样通过（形态合法即可）', () => {
@@ -145,7 +137,7 @@ describe('moneySchema（非负金额输入）', () => {
 describe('signedMoneySchema / quantitySchema（带符号输入）', () => {
   it('接受负数文本', () => {
     assert.equal(ok(signedMoneySchema(), '-5.5'), '-5.5');
-    assert.equal(ok(signedMoneySchema(), 5.5), '5.50');
+    assert.equal(ok(signedMoneySchema(), '5.5'), '5.5');
     assert.equal(ok(signedMoneySchema(), '-9999999999.99'), '-9999999999.99');
   });
 
