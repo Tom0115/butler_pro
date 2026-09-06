@@ -40,101 +40,12 @@ body {
   }
 }
 
-/* ---------------- 满高表格页（配合 components/fill-table.tsx） ---------------- */
+/* ---------------- 满高页面布局（配合 components/ag-table） ---------------- */
 /* 页根：撑满 Content（Content 定高 margin 16），标题/筛选区固定不动 */
 .fill-page {
   height: 100%;
   display: flex;
   flex-direction: column;
-}
-
-/* 表格区：占满标题/筛选以外的剩余高度，并把高度沿 antd 结构链传导到表体 */
-.fill-table {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.fill-table > .ant-table-wrapper,
-.fill-table > .ant-table-wrapper > .ant-spin,
-.fill-table .ant-spin-container,
-.fill-table .ant-table,
-.fill-table .ant-table-container {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* 表体：吃掉表头/分页以外全部高度并独立滚动（表头常驻吸顶）；
-   max-height !important 覆盖 scroll.y 的内联占位值，overflow-y 覆盖 antd 强制
-   'scroll'（数据不满一屏时不显示滑块），scrollbar-gutter 防出现/消失时列宽抖动 */
-.fill-table .ant-table-body {
-  flex: 1 1 0;
-  min-height: 0;
-  max-height: none !important;
-  overflow-y: auto !important;
-  scrollbar-gutter: stable;
-}
-
-/* 吸收 flex 高度分配产生的半像素（否则 1px 溢出传导到 Content 会出现滚动条） */
-.fill-table .ant-table {
-  overflow: hidden;
-}
-
-/* ---------------- 表头列宽拖拽手柄（components/table-column-resize.tsx） ---------------- */
-.fill-table .ant-table-thead > tr > th {
-  position: relative;
-}
-
-.col-resize-handle {
-  position: absolute;
-  top: 0;
-  right: -5px;
-  bottom: 0;
-  width: 11px;
-  z-index: 2;
-  cursor: col-resize;
-  /* 触摸拖拽时不触发页面滚动（移动端拖拽调宽） */
-  touch-action: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.col-resize-handle::before {
-  content: '';
-  width: 3px;
-  height: 100%;
-  border-radius: 2px;
-  background: transparent;
-  transition: background 0.15s;
-}
-
-/* 悬停淡显提示可拖拽；拖拽中高亮分隔线 */
-th:hover > .col-resize-handle::before {
-  background: rgba(22, 119, 255, 0.28);
-}
-
-.col-resize-handle.dragging::before {
-  background: #1677ff;
-}
-
-/* 拖拽中的当前宽度数值气泡（portal 挂 body + fixed 定位：
-   ellipsis 列 th 带 overflow:hidden，渲染在 th 内溢出到相邻列的部分会被裁掉） */
-.col-resize-tip {
-  position: fixed;
-  z-index: 1100;
-  transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.75);
-  color: #fff;
-  font-size: 12px;
-  line-height: 18px;
-  padding: 0 6px;
-  border-radius: 4px;
-  white-space: nowrap;
-  pointer-events: none;
 }
 
 /* ---------------- 侧边栏（宽 100 白底） ---------------- */
