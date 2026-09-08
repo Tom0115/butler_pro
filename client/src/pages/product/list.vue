@@ -101,7 +101,10 @@ function closeImport() {
 
 <template>
   <NFlex class="flex-1 min-h-0 overflow-hidden p-[12px]">
-    <NCard class="h-full" content-class="h-full flex flex-col gap-[8px]">
+    <NCard
+      class="h-full"
+      content-class="h-full flex flex-col gap-[8px]"
+    >
       <NFlex>
         <NInput
           v-model:value="keywords"

@@ -46,7 +46,10 @@ const emit = defineEmits<{
             class="text-[19px] leading-none transition-transform duration-150 group-hover:scale-[1.12]"
             :class="m.key === activeKey ? 'scale-[1.12]' : undefined"
           >
-            <AppIcon :name="m.icon" :size="18" />
+            <AppIcon
+              :name="m.icon"
+              :size="18"
+            />
           </span>
           <span class="overflow-hidden text-ellipsis whitespace-nowrap leading-none">
             {{ m.label }}

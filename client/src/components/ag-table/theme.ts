@@ -1,15 +1,15 @@
-import { useThemeVars } from 'naive-ui';
+// import { useThemeVars } from 'naive-ui';
 import { themeQuartz } from 'ag-grid-community';
 import type { Theme } from 'ag-grid-community';
 
 /** hex → rgba 字符串（选中行底色用主色低透明度） */
-function withAlpha(hex: string, alpha: number): string {
-  if (!hex.startsWith('#') || hex.length < 7) return hex;
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
+// function withAlpha(hex: string, alpha: number): string {
+//   if (!hex.startsWith('#') || hex.length < 7) return hex;
+//   const r = parseInt(hex.slice(1, 3), 16);
+//   const g = parseInt(hex.slice(3, 5), 16);
+//   const b = parseInt(hex.slice(5, 7), 16);
+//   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+// }
 
 /**
  * naive-ui 主题变量 → AG Grid 主题（v36 Theming API，无需引入 legacy CSS）。
@@ -17,7 +17,7 @@ function withAlpha(hex: string, alpha: number): string {
  * 依赖取变量的具体字段而非对象引用，避免无关渲染导致主题对象反复重建。
  */
 export function useAgTableTheme(): ComputedRef<Theme> {
-  const vars = useThemeVars();
+  // const vars = useThemeVars();
 
   return computed(
     () =>
