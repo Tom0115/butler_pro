@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue';
 import { NButton, NDatePicker, NInput, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type PaymentMethod, type PaymentRecordDto } from '@butler/api-contracts';
-import { fundApi } from '../../api/fund';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { useDebounced } from '../../composables/use-debounced';
-import { usePagination } from '../../composables/use-pagination';
-import { usePermission } from '../../composables/use-permission';
-import { toastSuccess } from '../../api/toast';
-import { money } from '../../utils/format';
+import { fundApi } from '@/api/fund';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { useDebounced } from '@/composables/use-debounced';
+import { usePagination } from '@/composables/use-pagination';
+import { usePermission } from '@/composables/use-permission';
+import { toastSuccess } from '@/api/toast';
+import { money } from '@/utils/format';
 import PaymentEditModal from './payment-edit-modal.vue';
 import type { PaymentEditTarget } from './payment-edit-modal.vue';
 
@@ -167,8 +166,8 @@ function closePaymentModal() {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       收付款记录
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

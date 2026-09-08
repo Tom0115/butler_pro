@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
 import { NButton, NCard, NInput } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { editableStringCell, AgTable, type AgTableColumn } from '../../components/ag-table';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import { toastSuccess, toastWarning } from '../../api/toast';
-import { purchaseApi } from '../../api/purchase';
-import { money } from '../../utils/format';
-import { cmpMoney, lineAmountText, subText, sumText } from '../../utils/money';
+import { editableStringCell, AgTable, type AgTableColumn } from '@/components/ag-table';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import { toastSuccess, toastWarning } from '@/api/toast';
+import { purchaseApi } from '@/api/purchase';
+import { money } from '@/utils/format';
+import { cmpMoney, lineAmountText, subText, sumText } from '@/utils/money';
 
 /**
  * 货到入库确认页（3.2）：
@@ -154,7 +152,7 @@ const columns: AgTableColumn<ConfirmRow>[] = [
 
 <template>
   <div style="max-width: 980px">
-    <h4 class="page-title">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       货到入库确认
     </h4>
     <p style="color: rgba(0, 0, 0, 0.45); margin: 0 0 16px">

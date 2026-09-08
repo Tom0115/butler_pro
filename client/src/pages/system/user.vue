@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { computed, h, reactive, ref } from 'vue';
 import { NButton, NInput, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { USER_STATUS } from '@butler/api-contracts';
 import type { UserDto } from '@butler/api-contracts';
-import { systemApi } from '../../api/system';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { useAuthStore } from '../../store/auth';
-import { toastSuccess } from '../../api/toast';
+import { systemApi } from '@/api/system';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { useAuthStore } from '@/store/auth';
+import { toastSuccess } from '@/api/toast';
 import UserEditModal from './user-edit-modal.vue';
 import type { UserEditTarget } from './user-edit-modal.vue';
 import UserResetPasswordModal from './user-reset-password-modal.vue';
@@ -150,8 +149,8 @@ function onCreateUser() {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       用户管理
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap">

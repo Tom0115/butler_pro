@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES, type SalesOrderDto } from '@butler/api-contracts';
-import { salesApi } from '../../api/sales';
-import { money } from '../../utils/format';
+import { salesApi } from '@/api/sales';
+import { money } from '@/utils/format';
 import { SALES_STATUS_COLOR } from './constants';
-import { AgTable, type AgTableColumn } from '../../components/ag-table';
+import { AgTable, type AgTableColumn } from '@/components/ag-table';
 
 type SalesOrderItem = NonNullable<SalesOrderDto['items']>[number];
 

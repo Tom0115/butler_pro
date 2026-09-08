@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue';
 import { NButton, NDatePicker } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { PurchaseReportRow } from '@butler/api-contracts';
-import { reportApi } from '../../api/report';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { money } from '../../utils/format';
+import { reportApi } from '@/api/report';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { money } from '@/utils/format';
 
 /** 采购报表（3.6，时间段 × 供应商）：单数/订购金额/入库金额 */
 const range = ref<[string, string]>([
@@ -52,8 +51,8 @@ function onRangeChange(v: [string, string] | null) {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       采购报表
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

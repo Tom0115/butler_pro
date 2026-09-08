@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue';
 import { NButton, NDatePicker, NRadioButton, NRadioGroup } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { SalesReportRow } from '@butler/api-contracts';
 import { PAYMENT_METHOD_NAMES } from '@butler/api-contracts';
-import { reportApi } from '../../api/report';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { money } from '../../utils/format';
-import { isNegMoney } from '../../utils/money';
-import { usePermission } from '../../composables/use-permission';
+import { reportApi } from '@/api/report';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { money } from '@/utils/format';
+import { isNegMoney } from '@/utils/money';
+import { usePermission } from '@/composables/use-permission';
 
 type GroupBy = 'day' | 'product' | 'customer' | 'paymentMethod';
 
@@ -104,8 +103,8 @@ function onGroupChange(v: string) {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       销售报表
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

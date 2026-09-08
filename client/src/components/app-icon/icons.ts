@@ -1,4 +1,3 @@
-import { markRaw, type Component } from 'vue';
 import {
   CalendarDays,
   ChartColumn,
@@ -42,6 +41,7 @@ import {
   Undo2,
   Upload,
   User,
+  Users,
   X,
   Zap,
 } from 'lucide-vue-next';
@@ -65,6 +65,7 @@ export const ICONS = {
   'minus-circle': markRaw(CircleMinus),
   printer: markRaw(Printer),
   user: markRaw(User),
+  users: markRaw(Users),
   'key-round': markRaw(KeyRound),
   lock: markRaw(Lock),
   'log-out': markRaw(LogOut),

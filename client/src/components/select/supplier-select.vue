@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { partnerApi } from '../../api/partner';
+import { partnerApi } from '@/api/partner';
 
 const props = withDefaults(
   defineProps<{

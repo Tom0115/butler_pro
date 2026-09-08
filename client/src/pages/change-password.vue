@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { NButton, NCard, NForm, NFormItem, NInput, type FormInst, type FormRules } from 'naive-ui';
 import { ChangePasswordSchema, type ChangePasswordDto } from '@butler/api-contracts';
-import { authApi } from '../api/auth';
-import { useAuthStore } from '../store/auth';
-import { toastError, toastSuccess } from '../api/toast';
+import { authApi } from '@/api/auth';
+import { useAuthStore } from '@/store/auth';
+import { toastError, toastSuccess } from '@/api/toast';
 
 const router = useRouter();
 const store = useAuthStore();
@@ -67,7 +65,7 @@ async function onFinish() {
 <template>
   <div style="max-width: 420px; margin: 80px auto; padding: 0 16px">
     <NCard>
-      <h4 class="page-title">
+      <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
         修改密码
       </h4>
       <p

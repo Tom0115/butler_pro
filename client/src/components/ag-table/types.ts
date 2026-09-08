@@ -1,6 +1,4 @@
 import type { ColDef, GridApi, GridOptions } from 'ag-grid-community';
-import type { ShallowRef } from 'vue';
-
 /** 业务列定义 = AG Grid ColDef 全量透传（cellRenderer / valueFormatter / pinned / tooltipField 等均可直接用）。 */
 export type AgTableColumn<TData> = ColDef<TData>;
 
@@ -86,7 +84,7 @@ export interface AgTableProps<TData extends object> {
   pagination?: AgTablePagination;
 
   /**
-   * 容器高度（数字或 CSS 长度）。在 .fill-page 等 flex 容器内无需传（自动占满剩余高度）；
+   * 容器高度（数字或 CSS 长度）。在 `flex h-full flex-col` 页根等 flex 容器内无需传（自动占满剩余高度）；
    * 在 Drawer/Modal 等无定高容器内使用时必须传，否则表格高度塌陷为 0。
    */
   height?: number | string;

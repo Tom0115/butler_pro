@@ -1,5 +1,3 @@
-import { defineComponent, h, type PropType } from 'vue';
-
 /**
  * 打印纸张公共样式（9.7 打印部署）：屏幕预览 = 白底卡片阴影；打印 = @page 自定义纸张、
  * 页边距 0、隐藏控制条。noteClass 为单据容器类名（如 delivery-note）。

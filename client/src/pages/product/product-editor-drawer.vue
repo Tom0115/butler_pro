@@ -8,7 +8,6 @@ export interface ProductEditorState {
 </script>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
 import {
   NAutoComplete,
   NButton,
@@ -23,11 +22,11 @@ import {
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { ProductDto, ProductSaveDto } from '@butler/api-contracts';
-import { productApi } from '../../api/product';
-import CategoryCascader from '../../components/select/category-cascader.vue';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { dialog, toastError, toastSuccess } from '../../api/toast';
+import { productApi } from '@/api/product';
+import CategoryCascader from '@/components/select/category-cascader.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { dialog, toastError, toastSuccess } from '@/api/toast';
 
 /** 商品编辑抽屉表单值 */
 interface ProductFormValues {

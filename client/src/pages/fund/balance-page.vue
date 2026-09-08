@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue';
 import {
   NButton,
   NDescriptions,
@@ -11,12 +10,12 @@ import {
 import type { RowClickedEvent } from 'ag-grid-community';
 import { useQuery } from '@tanstack/vue-query';
 import type { FundBalanceDto, FundFlowItemDto } from '@butler/api-contracts';
-import { fundApi } from '../../api/fund';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import { useDebounced } from '../../composables/use-debounced';
-import { money } from '../../utils/format';
-import { cmpMoney, isNegMoney } from '../../utils/money';
-import AppIcon from '../../components/app-icon/app-icon.vue';
+import { fundApi } from '@/api/fund';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import { useDebounced } from '@/composables/use-debounced';
+import { money } from '@/utils/format';
+import { cmpMoney, isNegMoney } from '@/utils/money';
+import AppIcon from '@/components/app-icon/app-icon.vue';
 
 /**
  * 应收/应付账款共享页（3.5 / E1）：余额 = 期初 + 累计发生 − 退货 − 累计收付，实时推导。
@@ -149,8 +148,8 @@ const drillOpen = computed({
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       {{ title }}
     </h4>
     <div style="margin-bottom: 12px; display: inline-flex; gap: 8px; align-items: center">

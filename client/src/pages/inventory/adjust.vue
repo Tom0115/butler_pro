@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, reactive, ref } from 'vue';
 import {
   NButton,
   NForm,
@@ -17,14 +16,14 @@ import type {
   ProductDto,
 } from '@butler/api-contracts';
 import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
-import { inventoryAdjustApi, inventoryApi } from '../../api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import ProductSelect from '../../components/select/product-select.vue';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import { useDebounced } from '../../composables/use-debounced';
-import { usePagination } from '../../composables/use-pagination';
-import { usePermission } from '../../composables/use-permission';
-import { toastSuccess } from '../../api/toast';
+import { inventoryAdjustApi, inventoryApi } from '@/api/inventory';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import ProductSelect from '@/components/select/product-select.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import { useDebounced } from '@/composables/use-debounced';
+import { usePagination } from '@/composables/use-pagination';
+import { usePermission } from '@/composables/use-permission';
+import { toastSuccess } from '@/api/toast';
 
 /**
  * 报损报溢（3.4 库存调整）：管理员手工 ± 数量 + 原因 + 备注，adjust 流水留痕。
@@ -249,8 +248,8 @@ const columns = computed<AgTableColumn<InventoryRecordDto>[]>(() => [
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       报损报溢
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

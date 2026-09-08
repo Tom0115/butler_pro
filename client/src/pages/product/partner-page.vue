@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed, h, reactive, ref, watch } from 'vue';
 import {
   NButton,
   NForm,
@@ -12,16 +11,16 @@ import {
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { CustomerDto, SupplierDto } from '@butler/api-contracts';
-import { partnerApi } from '../../api/partner';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import { usePermission } from '../../composables/use-permission';
-import { useDebounced } from '../../composables/use-debounced';
-import { usePagination } from '../../composables/use-pagination';
-import { useQuickCreateParam } from '../../composables/use-quick-create';
-import { toastSuccess } from '../../api/toast';
-import { money } from '../../utils/format';
+import { partnerApi } from '@/api/partner';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import { usePermission } from '@/composables/use-permission';
+import { useDebounced } from '@/composables/use-debounced';
+import { usePagination } from '@/composables/use-pagination';
+import { useQuickCreateParam } from '@/composables/use-quick-create';
+import { toastSuccess } from '@/api/toast';
+import { money } from '@/utils/format';
 
 type PartnerRow = SupplierDto | CustomerDto;
 
@@ -204,8 +203,8 @@ const columns = computed<AgTableColumn<PartnerRow>[]>(() => [
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       {{ entityLabel }}管理
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">

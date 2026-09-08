@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { h, reactive, ref } from 'vue';
 import { NButton, NDatePicker, NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { LOG_MODULE_OPTIONS } from '@butler/api-contracts';
 import type { LogDto } from '@butler/api-contracts';
-import { systemApi } from '../../api/system';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
+import { systemApi } from '@/api/system';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
 
 interface ListParams {
   page: number;
@@ -82,8 +81,8 @@ function submitSearch() {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       操作日志
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap">

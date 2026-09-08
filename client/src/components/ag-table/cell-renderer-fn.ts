@@ -1,4 +1,3 @@
-import { defineComponent, type VNode } from 'vue';
 import type { ICellRendererParams } from 'ag-grid-community';
 
 /**

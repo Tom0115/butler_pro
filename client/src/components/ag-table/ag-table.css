@@ -1,66 +1,33 @@
-/* ---------------- AG Grid 统一封装（components/ag-table） ---------------- */
-/* 容器：flex:1 参与高度分配——在 .fill-page 等 flex 列容器内自动占满标题/筛选区以外的剩余高度；
-   显式传 height 或 gridOptions.domLayout='autoHeight' 时不参与分配 */
-.ag-table {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1 1 0;
-  /* 吸收 flex 高度分配产生的半像素（分页行内内容可能比盒子高 1px），
-     否则 1px 溢出传导到 Content 会出现页面级滚动条（同 9.9 中 fill-table 的处理） */
-  overflow: hidden;
-}
-
-/* 网格区：吃掉分页条以外全部高度，网格内部滚动（表头天然吸顶） */
-.ag-table-grid {
-  flex: 1 1 0;
-  min-height: 0;
-}
-
-/* autoHeight：高度随内容增长，不参与 flex 分配 */
-.ag-table--auto,
-.ag-table--auto .ag-table-grid {
-  flex: none;
-  min-height: 0;
-}
-
-/* 底部分页条（antd Pagination）：右对齐 + antd Table 同款间距 */
-.ag-table-pagination {
-  display: flex;
-  justify-content: flex-end;
-  margin: 16px 0 0;
-}
-
-/* 空态文案（overlayNoRowsTemplate 注入） */
-.ag-table-empty {
-  padding: 24px 0;
-  color: rgba(0, 0, 0, 0.25);
-  font-size: 14px;
-}
-
-/* 列菜单按钮（⋮）：显示占位、隐藏不占位——
+/* ---------------- AG Grid 内部 DOM 覆写（框架生成节点，工具类够不到） ----------------
+   作用域 = 本封装根节点上的 data-ag-table 属性（模板见 ag-table.vue）；
+   包装层自身的布局样式已迁移为模板内 Tailwind 工具类。
+   列菜单按钮（⋮）：显示占位、隐藏不占位——
    未悬停时 display:none，文字用满表头宽度；悬停时按钮出现在文字右侧并占位，
    文字让位，放不下出省略号。表头单元格宽度不随按钮显隐变化，:hover 不会抖动循环。
    v36 DOM：.ag-cell-label-container(row-reverse) > [.ag-header-cell-menu-button, .ag-header-cell-label]
    菜单打开中（.ag-has-menu-open）必须保持按钮显示：弹层锚定在按钮上，按钮一旦
    display:none（指针移入浮层后表头失去 :hover 触发）AG Grid 立即销毁菜单，
-   表现为"菜单卡片移上去就消失" */
-.ag-table .ag-cell-label-container {
+   表现为"菜单卡片移上去就消失"（AGENTS.md 9.9 ㉔） */
+[data-ag-table] .ag-root-wrapper {
+  border-radius: 3px;
+}
+
+[data-ag-table] .ag-cell-label-container {
   min-width: 0;
 }
 
-.ag-table .ag-header-cell-label {
+[data-ag-table] .ag-header-cell-label {
   min-width: 0;
 }
 
-.ag-table .ag-header-cell-menu-button {
+[data-ag-table] .ag-header-cell-menu-button {
   position: static;
   flex: none;
   display: none;
 }
 
-.ag-table .ag-header-cell:hover .ag-header-cell-menu-button,
-.ag-table .ag-header-cell-menu-button:focus-visible,
-.ag-table .ag-header-cell-menu-button.ag-has-menu-open {
+[data-ag-table] .ag-header-cell:hover .ag-header-cell-menu-button,
+[data-ag-table] .ag-header-cell-menu-button:focus-visible,
+[data-ag-table] .ag-header-cell-menu-button.ag-has-menu-open {
   display: block;
 }

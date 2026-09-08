@@ -1,9 +1,8 @@
 /* eslint-disable vue/one-component-per-file -- 明细行原子组件（预览/删行/加行）刻意同文件共存 */
-import { defineComponent, h, type PropType, type VNode } from 'vue';
-import { money } from '../../utils/format';
-import { lineAmountText } from '../../utils/money';
-import AppIcon from '../app-icon/app-icon.vue';
-import { toastWarning } from '../../api/toast';
+import { money } from '@/utils/format';
+import { lineAmountText } from '@/utils/money';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { toastWarning } from '@/api/toast';
 
 /**
  * Form 明细行的公共原子（采购开单 / 免单直入 / 采购退货 / 销售退换货共用）：

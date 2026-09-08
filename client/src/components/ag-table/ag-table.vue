@@ -1,5 +1,4 @@
 <script setup lang="ts" generic="TData extends object">
-import { computed, ref, shallowRef, watch } from 'vue';
 import { AgGridVue } from 'ag-grid-vue3';
 import { NPagination } from 'naive-ui';
 import type {
@@ -25,7 +24,6 @@ const props = defineProps<AgTableProps<TData>>();
 
 const theme = useAgTableTheme();
 
-/** 与原 antd Table 一致的"共 X 条"总条数口径 */
 const DEFAULT_SHOW_TOTAL = (total: number) => `共 ${total} 条`;
 
 function showTotalText(
@@ -171,7 +169,7 @@ const passthroughOptions = computed(() => {
 });
 const overlayNoRows = computed(() =>
   props.emptyText
-    ? `<div class="ag-table-empty">${escapeHtml(props.emptyText)}</div>`
+    ? `<div class="py-6 text-sm text-black/25">${escapeHtml(props.emptyText)}</div>`
     : undefined,
 );
 
@@ -253,11 +251,15 @@ function handlePageSizeChange(ps: number) {
 
 <template>
   <div
-    class="ag-table"
-    :class="{ 'ag-table--auto': isAutoHeight }"
+    data-ag-table
+    :class="
+      isAutoHeight
+        ? 'flex min-h-0 flex-none flex-col overflow-hidden'
+        : 'flex min-h-0 flex-1 flex-col overflow-hidden'
+    "
     :style="containerStyle"
   >
-    <div class="ag-table-grid">
+    <div :class="isAutoHeight ? 'min-h-0 flex-none' : 'min-h-0 flex-1'">
       <!-- 主题 CSS 的 .ag-root-wrapper 高度 = 挂载 div 的 100%，ag-grid-vue3 不像
            ag-grid-react 会默认给挂载 div width/height 100%，缺了整条高度链塌陷为 0（表格不可见） -->
       <AgGridVue
@@ -277,7 +279,7 @@ function handlePageSizeChange(ps: number) {
     </div>
     <NPagination
       v-if="paginationView"
-      class="ag-table-pagination"
+      class="mt-4 flex justify-end"
       :item-count="paginationView.total"
       :page="paginationView.page"
       :page-size="paginationView.pageSize"

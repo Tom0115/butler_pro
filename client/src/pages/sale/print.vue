@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useRoute } from 'vue-router';
 import { useQuery } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
-import { salesApi } from '../../api/sales';
-import { toCapitalAmount } from '../../utils/capital';
-import { money } from '../../utils/format';
-import { usePrintOffset } from '../../composables/use-print-offset';
-import PrintToolbar from '../../components/print/print-toolbar.vue';
-import { PrintPaperCss } from '../../components/print/print-paper-css';
+import { salesApi } from '@/api/sales';
+import { toCapitalAmount } from '@/utils/capital';
+import { money } from '@/utils/format';
+import { usePrintOffset } from '@/composables/use-print-offset';
+import PrintToolbar from '@/components/print/print-toolbar.vue';
+import { PrintPaperCss } from '@/components/print/print-paper-css';
 
 /**
  * 送货单打印（3.3）：二联二等分压感纸 241mm×140mm，浏览器打印（@page 自定义纸张，

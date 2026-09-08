@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
 import {
   NButton,
   NCard,
@@ -13,16 +11,16 @@ import type { FormInst, FormItemRule } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { PaymentMethod, ProductDto, PurchaseInitialPaymentInput, PurchaseItemInput } from '@butler/api-contracts';
-import { purchaseApi } from '../../api/purchase';
-import SupplierSelect from '../../components/select/supplier-select.vue';
-import PaymentMethodSelect from '../../components/select/payment-method-select.vue';
-import ProductSelect from '../../components/select/product-select.vue';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '../../components/form/line-items';
-import { toastSuccess } from '../../api/toast';
-import { money } from '../../utils/format';
-import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
-import { usePermission } from '../../composables/use-permission';
+import { purchaseApi } from '@/api/purchase';
+import SupplierSelect from '@/components/select/supplier-select.vue';
+import PaymentMethodSelect from '@/components/select/payment-method-select.vue';
+import ProductSelect from '@/components/select/product-select.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '@/components/form/line-items';
+import { toastSuccess } from '@/api/toast';
+import { money } from '@/utils/format';
+import { cmpMoney, lineAmountText, sumText } from '@/utils/money';
+import { usePermission } from '@/composables/use-permission';
 
 /**
  * 采购单新建/编辑（3.2）：供应商 + 明细行（商品/数量/单价）。
@@ -172,7 +170,7 @@ async function onSubmit() {
 
 <template>
   <div style="max-width: 980px">
-    <h4 class="page-title">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       {{ editingId ? '编辑采购单' : '新增采购单' }}
     </h4>
     <NForm

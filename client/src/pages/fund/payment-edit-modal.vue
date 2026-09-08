@@ -7,17 +7,16 @@ export interface PaymentEditTarget {
 </script>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
 import { NDatePicker, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { PaymentMethod, PaymentRecordDto } from '@butler/api-contracts';
-import { fundApi } from '../../api/fund';
-import CustomerSelect from '../../components/select/customer-select.vue';
-import SupplierSelect from '../../components/select/supplier-select.vue';
-import PaymentMethodSelect from '../../components/select/payment-method-select.vue';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import { toastSuccess } from '../../api/toast';
+import { fundApi } from '@/api/fund';
+import CustomerSelect from '@/components/select/customer-select.vue';
+import SupplierSelect from '@/components/select/supplier-select.vue';
+import PaymentMethodSelect from '@/components/select/payment-method-select.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import { toastSuccess } from '@/api/toast';
 
 type PayType = 'receipt' | 'payment';
 

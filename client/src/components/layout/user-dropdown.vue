@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { computed, h } from 'vue';
 import { NDropdown } from 'naive-ui';
-import { useRouter } from 'vue-router';
-import { useAuthStore } from '../../store/auth';
-import AppIcon from '../app-icon/app-icon.vue';
+import { useAuthStore } from '@/store/auth';
+import AppIcon from '@/components/app-icon/app-icon.vue';
 
 /** 顶栏用户下拉：修改密码 / 退出登录（清登录态跳登录页） */
 const router = useRouter();

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
 import {
   NForm,
   NFormItem,
@@ -9,14 +8,14 @@ import {
   type FormItemRule,
 } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import { purchaseApi } from '../../api/purchase';
-import SupplierSelect from '../../components/select/supplier-select.vue';
-import ProductSelect from '../../components/select/product-select.vue';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '../../components/form/line-items';
-import { toastSuccess } from '../../api/toast';
-import { money } from '../../utils/format';
-import { lineAmountText, sumText } from '../../utils/money';
+import { purchaseApi } from '@/api/purchase';
+import SupplierSelect from '@/components/select/supplier-select.vue';
+import ProductSelect from '@/components/select/product-select.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '@/components/form/line-items';
+import { toastSuccess } from '@/api/toast';
+import { money } from '@/utils/format';
+import { lineAmountText, sumText } from '@/utils/money';
 
 /**
  * 免单直入弹窗（3.2）：急用货跳过开单直接入库（仅管理员）。

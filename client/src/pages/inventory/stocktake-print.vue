@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useRoute } from 'vue-router';
 import { useQuery } from '@tanstack/vue-query';
 import { STOCKTAKE_STATUS_NAMES } from '@butler/api-contracts';
-import { stocktakeApi } from '../../api/inventory';
-import { usePrintOffset } from '../../composables/use-print-offset';
-import PrintToolbar from '../../components/print/print-toolbar.vue';
-import { PrintPaperCss } from '../../components/print/print-paper-css';
+import { stocktakeApi } from '@/api/inventory';
+import { usePrintOffset } from '@/composables/use-print-offset';
+import PrintToolbar from '@/components/print/print-toolbar.vue';
+import { PrintPaperCss } from '@/components/print/print-paper-css';
 
 /**
  * 盘点表打印（3.4，M5 遗留补齐）：A4 版式，带出账面数，实盘/差异列留白供纸面手工填写；

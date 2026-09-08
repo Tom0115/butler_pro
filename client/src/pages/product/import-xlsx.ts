@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { moneyText } from '../../utils/money';
+import { moneyText } from '@/utils/money';
 
 // 商品 Excel 导入的纯函数层（3.1，M2 附带）：
 // 模板生成与工作簿解析不碰 UI/网络，供 import-modal 视图调用；

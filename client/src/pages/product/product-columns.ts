@@ -1,8 +1,7 @@
-import { h } from 'vue';
 import { NButton, NPopconfirm, NTag } from 'naive-ui';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES, type ProductDto } from '@butler/api-contracts';
-import { money } from '../../utils/format';
-import { cellRendererFn, type AgTableColumn } from '../../components/ag-table';
+import { money } from '@/utils/format';
+import { cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 
 /** 列操作回调（由列表页注入：编辑/复制/删除） */
 export interface ProductColumnHandlers {

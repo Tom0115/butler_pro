@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useRouter } from 'vue-router';
 import { NCard, NGrid, NGridItem } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { use } from 'echarts/core';
@@ -8,11 +6,11 @@ import { CanvasRenderer } from 'echarts/renderers';
 import { LineChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
-import { reportApi } from '../api/report';
-import { AgTable, type AgTableColumn } from '../components/ag-table';
-import { money } from '../utils/format';
-import { moneyToNumber } from '../utils/money';
-import { usePermission } from '../composables/use-permission';
+import { reportApi } from '@/api/report';
+import { AgTable, type AgTableColumn } from '@/components/ag-table';
+import { money } from '@/utils/format';
+import { moneyToNumber } from '@/utils/money';
+import { usePermission } from '@/composables/use-permission';
 
 // 按需注册 echarts 模块（全量注册会显著增大包体）
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
@@ -96,7 +94,7 @@ const latestColumns: AgTableColumn<LatestOrder>[] = [
 
 <template>
   <div>
-    <h4 class="page-title">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       仪表盘
     </h4>
 

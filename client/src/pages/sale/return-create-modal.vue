@@ -1,19 +1,17 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
 import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { PaymentMethod } from '@butler/api-contracts';
-import { saleReturnApi, salesApi } from '../../api/sales';
-import CustomerSelect from '../../components/select/customer-select.vue';
-import ProductSelect from '../../components/select/product-select.vue';
-import PaymentMethodSelect from '../../components/select/payment-method-select.vue';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import { LineAmountPreview, RemoveLineIcon } from '../../components/form/line-items';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { toastInfo, toastSuccess } from '../../api/toast';
-import { money } from '../../utils/format';
-import { cmpMoney, lineAmountText, subText, sumText } from '../../utils/money';
+import { saleReturnApi, salesApi } from '@/api/sales';
+import CustomerSelect from '@/components/select/customer-select.vue';
+import ProductSelect from '@/components/select/product-select.vue';
+import PaymentMethodSelect from '@/components/select/payment-method-select.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import { LineAmountPreview, RemoveLineIcon } from '@/components/form/line-items';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { toastInfo, toastSuccess } from '@/api/toast';
+import { money } from '@/utils/format';
+import { cmpMoney, lineAmountText, subText, sumText } from '@/utils/money';
 
 type Direction = 'in' | 'out';
 interface ReturnItemRow {

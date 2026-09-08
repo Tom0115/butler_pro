@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue';
 import { NInput, NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { INVENTORY_BIZ_TYPE_NAMES, type InventoryRecordDto } from '@butler/api-contracts';
-import { inventoryApi } from '../../api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import { useDebounced } from '../../composables/use-debounced';
-import { usePagination } from '../../composables/use-pagination';
-import { h } from 'vue';
-
+import { inventoryApi } from '@/api/inventory';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import { useDebounced } from '@/composables/use-debounced';
+import { usePagination } from '@/composables/use-pagination';
 const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) => ({ value, label }));
 
 /** 出入库流水（3.4，只读）：全部库存变动明细，A1 可追溯 */
@@ -69,8 +66,8 @@ function onBizTypeChange(v: string | null) {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       出入库流水
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

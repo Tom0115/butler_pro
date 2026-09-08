@@ -1,20 +1,18 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, reactive, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
 import { NButton, NCard, NInput, NSpin } from 'naive-ui';
 import type { ICellRendererParams } from 'ag-grid-community';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import { salesApi } from '../../api/sales';
-import CustomerSelect from '../../components/select/customer-select.vue';
-import PaymentMethodSelect from '../../components/select/payment-method-select.vue';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { AgTable, type AgTableColumn } from '../../components/ag-table';
+import { salesApi } from '@/api/sales';
+import CustomerSelect from '@/components/select/customer-select.vue';
+import PaymentMethodSelect from '@/components/select/payment-method-select.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { AgTable, type AgTableColumn } from '@/components/ag-table';
 import { PosNumberCell } from './pos-cells';
-import { toastSuccess } from '../../api/toast';
-import { money } from '../../utils/format';
-import { cmpMoney, lineAmountText, sumText } from '../../utils/money';
+import { toastSuccess } from '@/api/toast';
+import { money } from '@/utils/format';
+import { cmpMoney, lineAmountText, sumText } from '@/utils/money';
 
 /** 销售单编辑（3.3）：pending 自由改；已出库单保存时服务端自动冲正重出（B6/D1） */
 
@@ -214,7 +212,7 @@ const lineColumns: AgTableColumn<EditLine>[] = [
     v-else
     style="max-width: 1100px"
   >
-    <h4 class="page-title">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       编辑销售单（保存后自动冲正重出）
     </h4>
     <AgTable

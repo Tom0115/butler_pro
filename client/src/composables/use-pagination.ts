@@ -1,5 +1,4 @@
-import { ref } from 'vue';
-import type { AgTablePaginationConfig } from '../components/ag-table';
+import type { AgTablePaginationConfig } from '@/components/ag-table';
 
 /**
  * 列表页分页状态 + AgTable 受控分页配置（showSizeChanger / "共 X 条" 全局统一口径）。

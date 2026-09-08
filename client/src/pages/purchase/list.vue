@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { NButton, NInput, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -10,16 +8,16 @@ import {
   type PurchaseOrderDto,
   type PurchaseOrderStatus,
 } from '@butler/api-contracts';
-import { purchaseApi } from '../../api/purchase';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { useDebounced } from '../../composables/use-debounced';
-import { usePagination } from '../../composables/use-pagination';
-import { useQuickCreateParam } from '../../composables/use-quick-create';
-import { confirmWithReason } from '../../composables/confirm-with-reason';
-import { usePermission } from '../../composables/use-permission';
-import { toastSuccess } from '../../api/toast';
-import { money } from '../../utils/format';
+import { purchaseApi } from '@/api/purchase';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { useDebounced } from '@/composables/use-debounced';
+import { usePagination } from '@/composables/use-pagination';
+import { useQuickCreateParam } from '@/composables/use-quick-create';
+import { confirmWithReason } from '@/composables/confirm-with-reason';
+import { usePermission } from '@/composables/use-permission';
+import { toastSuccess } from '@/api/toast';
+import { money } from '@/utils/format';
 import { paymentTagType, PURCHASE_STATUS_COLOR, PURCHASE_TAB_ITEMS } from './constants';
 import PurchaseDetailDrawer from './purchase-detail-drawer.vue';
 import DirectInboundModal from './direct-inbound-modal.vue';
@@ -211,8 +209,8 @@ function onTabChange(k: string | number) {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       采购单
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

@@ -1,16 +1,41 @@
+import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import tailwindcss from '@tailwindcss/vite';
+import AutoImport from 'unplugin-auto-import/vite';
+import Components from 'unplugin-vue-components/vite';
+import { NaiveUiResolver } from 'unplugin-vue-components/resolvers';
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    tailwindcss(),
+    vue(),
+    AutoImport({
+      // naive-ui 不进预设：组件经 unplugin-vue-components 自动注册，
+      // message/dialog 等按约定只走 discrete API（9.4），业务代码零使用
+      imports: ['vue', 'pinia', 'vue-router'],
+      // 默认 append 模式对旧声明做并集、永不清理过期条目，改为按当前配置全量重写
+      dtsMode: 'overwrite',
+      // 生成类型声明文件
+      dts: 'src/auto-imports.d.ts',
+    }),
+    Components({
+      resolvers: [NaiveUiResolver()],
+    }),
+  ],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
   // workspace 契约包的 dist 重建频繁，排除出预构建缓存——
   // 否则 deps 缓存陈旧会导致新端点 undefined（见 AGENTS.md 9.9 ⑦）
   optimizeDeps: {
     exclude: ['@butler/api-contracts'],
   },
   server: {
-    // 5173 落入 Windows 动态保留端口段时 listen EACCES（见 AGENTS.md 9.9 ⑥），固定用 5600
-    port: 5600,
+    // 端口落入 Windows 动态保留端口段会 listen EACCES（见 AGENTS.md 9.9 ⑥），撞上时换段外端口
+    port: 5173,
     proxy: {
       '/api': {
         target: 'http://localhost:3000',

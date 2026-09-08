@@ -10,11 +10,10 @@ export interface UserEditTarget {
 </script>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
 import { NForm, NFormItem, NInput, NModal, NSelect, type FormInst, type FormItemRule } from 'naive-ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { systemApi } from '../../api/system';
-import { toastSuccess } from '../../api/toast';
+import { systemApi } from '@/api/system';
+import { toastSuccess } from '@/api/toast';
 
 /** 新增/编辑用户弹窗（编辑不改用户名、无密码项） */
 const props = defineProps<{ editing: UserEditTarget | null }>();

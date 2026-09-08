@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import type { Ref } from 'vue';
 import type { UnitDto } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
-import { catalogApi } from '../../api/catalog';
-import CatalogPage from '../../components/catalog-page.vue';
-import type { AgTableColumn } from '../../components/ag-table';
+import { catalogApi } from '@/api/catalog';
+import CatalogPage from '@/components/catalog-page.vue';
+import type { AgTableColumn } from '@/components/ag-table';
 
 const unitColumns: AgTableColumn<UnitDto>[] = [
   { field: 'name', headerName: '名称', width: 240 },

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
 import { NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import { stocktakeApi } from '../../api/inventory';
-import CategoryCascader from '../../components/select/category-cascader.vue';
-import { toastSuccess } from '../../api/toast';
+import { stocktakeApi } from '@/api/inventory';
+import CategoryCascader from '@/components/select/category-cascader.vue';
+import { toastSuccess } from '@/api/toast';
 
 /** 新建盘点单弹窗（3.4/A8）：范围 = 全部启用商品 / 按分类 */
 defineProps<{ open: boolean }>();

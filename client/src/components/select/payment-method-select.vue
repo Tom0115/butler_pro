@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { NSelect } from 'naive-ui';
 import type { PaymentMethod } from '@butler/api-contracts';
 

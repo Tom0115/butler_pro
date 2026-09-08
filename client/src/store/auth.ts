@@ -1,5 +1,3 @@
-import { ref } from 'vue';
-import { defineStore } from 'pinia';
 import type { UserInfo } from '@butler/api-contracts';
 
 /** 登录态持久化（localStorage，key butler-auth） */

@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { NCascader } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { catalogApi } from '../../api/catalog';
+import { catalogApi } from '@/api/catalog';
 
 const props = withDefaults(
   defineProps<{

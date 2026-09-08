@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue';
 import { NInput, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
-import { inventoryApi } from '../../api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import CategoryCascader from '../../components/select/category-cascader.vue';
-import { useDebounced } from '../../composables/use-debounced';
-import { usePagination } from '../../composables/use-pagination';
+import { inventoryApi } from '@/api/inventory';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import CategoryCascader from '@/components/select/category-cascader.vue';
+import { useDebounced } from '@/composables/use-debounced';
+import { usePagination } from '@/composables/use-pagination';
 
 /**
  * 实时库存（3.4）：库存是单据的副产品，本页只读展示——
@@ -70,8 +69,8 @@ function onCategoryChange(v: number[] | null) {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       实时库存
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 12px">

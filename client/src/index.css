@@ -1,226 +1,89 @@
-body {
-  margin: 0;
-  background: #f5f5f5;
-  font-family:
+/* ============================================================
+   Tailwind CSS v4 入口（2026-09-07 接入；同日启用 preflight 并完成
+   自定义 class → 工具类全量迁移，历史类定义已从本文件删除）
+   - 全量引入 theme + preflight + utilities：preflight（base 层）提供
+     border-box、margin/padding 清零、标题/列表/表格 reset 等基础样式；
+     naive-ui / AG Grid 运行时样式未分层，优先级高于 base 层，不受影响。
+   - px 体系：@theme 覆盖 v4 默认主题全部 rem 族 token（间距/字号/圆角/
+     断点/容器宽度），换算基准 = html 根字号 16px 时的 rem 等效值，
+     工具类恒输出 px、与根字号解耦。其余默认 token 本就是 px 或无单位。
+   - 层叠：utilities 层 < 未分层样式（naive 运行时注入、打印 CSS 字符串、
+     ag-table.css 覆写）——需要压过它们时用 important 后缀（如 `p-4!`）。
+   ============================================================ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme {
+  /* 间距基数：1 单位 = 4px（p-4 = 16px） */
+  --spacing: 4px;
+
+  /* 字号 text-xs ~ text-9xl（行高沿用默认无单位比例，不涉 rem） */
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+  --text-4xl: 36px;
+  --text-5xl: 48px;
+  --text-6xl: 60px;
+  --text-7xl: 72px;
+  --text-8xl: 96px;
+  --text-9xl: 128px;
+
+  /* 圆角 rounded-* */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+  --radius-4xl: 32px;
+
+  /* 响应式断点 sm ~ 2xl */
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+
+  /* 容器宽度 3xs ~ 7xl（w-* / max-w-* 的命名档位） */
+  --container-3xs: 256px;
+  --container-2xs: 288px;
+  --container-xs: 320px;
+  --container-sm: 384px;
+  --container-md: 448px;
+  --container-lg: 512px;
+  --container-xl: 576px;
+  --container-2xl: 672px;
+  --container-3xl: 768px;
+  --container-4xl: 896px;
+  --container-5xl: 1024px;
+  --container-6xl: 1152px;
+  --container-7xl: 1280px;
+
+  /* 项目正文字体栈：preflight 的 html font-family 经 --default-font-family
+     引用 --font-sans，覆盖此处即全站生效（原 body 规则的继承者） */
+  --font-sans:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Microsoft YaHei', sans-serif;
-}
 
-/* ---------------- 全局自定义滚动条（细 + 圆角 + 悬停加深） ---------------- */
-/* WebKit 内核（Chrome / Edge / Safari）：伪元素完全自定义 */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
+  /* 悬浮导航卡片入场动画（原 @keyframes hcIn → animate-hc-in 工具类） */
+  --animate-hc-in: hc-in 0.15s ease;
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  @keyframes hc-in {
+    from {
+      opacity: 0;
+      transform: translateX(-6px);
+    }
 
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.22);
-  border-radius: 8px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.38);
-}
-
-/* Firefox：走标准属性（thin + 配色；原生渲染不支持圆角/悬停）。
-   必须用 @-moz-document 仅命中 Firefox——Chrome 121+ 一旦声明了标准属性
-   scrollbar-color/width，同一元素上的 ::-webkit-scrollbar 自定义样式会被禁用 */
-@-moz-document url-prefix() {
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(0, 0, 0, 0.3) transparent;
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
-}
-
-/* ---------------- 满高页面布局（配合 components/ag-table） ---------------- */
-/* 页根：撑满 Content（Content 定高 margin 16），标题/筛选区固定不动 */
-.fill-page {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-/* 页面标题（对齐原 antd Typography.Title level=4） */
-.page-title {
-  margin: 0 0 16px;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: rgba(0, 0, 0, 0.88);
-}
-
-/* ---------------- 侧边栏（宽 100 白底） ---------------- */
-.side {
-  width: 100px;
-  flex: 0 0 100px;
-  background: #fff;
-  border-right: 1px solid #f0f0f0;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  z-index: 20;
-}
-
-.side-logo {
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  font-weight: 700;
-  color: #1677ff;
-  letter-spacing: 1px;
-  border-bottom: 1px solid #f5f5f5;
-  user-select: none;
-}
-
-.side-nav {
-  flex: 1;
-  padding: 8px 0;
-  overflow-y: auto;
-}
-
-.side-item {
-  height: 64px;
-  margin: 2px 8px;
-  border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  cursor: pointer;
-  color: #595959;
-  transition:
-    background 0.15s,
-    color 0.15s;
-}
-
-.side-item .side-icon {
-  font-size: 19px;
-  line-height: 1;
-  transition: transform 0.15s;
-}
-
-.side-item:hover,
-.side-item.active {
-  background: #f0f5ff;
-  color: #1677ff;
-}
-
-.side-item:hover .side-icon {
-  transform: scale(1.12);
-}
-
-.side-item.active {
-  font-weight: 600;
-}
-
-.side-label {
-  font-size: 12px;
-  line-height: 1;
-  max-width: 84px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---------------- 悬浮导航卡片 ---------------- */
-.hover-card {
-  position: fixed;
-  left: 108px;
-  z-index: 1000;
-  width: 320px;
-  max-height: calc(100vh - 32px);
-  overflow-y: auto;
-  background: #fff;
-  border: 1px solid #f0f0f0;
-  border-radius: 12px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
-  padding: 12px 14px;
-  animation: hcIn 0.15s ease;
-}
-
-@keyframes hcIn {
-  from {
-    opacity: 0;
-    transform: translateX(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.hc-header {
-  font-size: 14px;
-  font-weight: 600;
-  color: #262626;
-  padding: 2px 10px 8px;
-  border-bottom: 1px solid #f5f5f5;
-}
-
-.hc-module-title {
-  font-size: 12px;
-  color: #8c8c8c;
-  margin: 10px 0 6px;
-  padding: 0 10px;
-}
-
-.hc-row {
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  color: #333;
-  transition: background 0.12s;
-}
-
-.hc-row:hover {
-  background: #f5f7fa;
-  color: #1677ff;
-}
-
-.hc-row-label {
-  font-size: 13px;
-}
-
-.hc-plus {
-  width: 26px;
-  height: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  color: #8c8c8c;
-  font-size: 15px;
-  transition:
-    background 0.12s,
-    color 0.12s;
-}
-
-.hc-plus:hover {
-  background: #e6f4ff;
-  color: #1677ff;
-}
-
-/* 分类树：操作按钮默认隐藏，悬停行时浮现（naive n-tree 节点容器类） */
-.cat-actions {
-  display: none;
-  gap: 0;
-}
-
-.n-tree-node:hover .cat-actions {
-  display: inline-flex;
 }

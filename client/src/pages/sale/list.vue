@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
 import { NButton, NInput, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
@@ -11,15 +9,15 @@ import {
   type SalesOrderDto,
   type SalesOrderStatus,
 } from '@butler/api-contracts';
-import { salesApi } from '../../api/sales';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { useDebounced } from '../../composables/use-debounced';
-import { usePagination } from '../../composables/use-pagination';
-import { confirmWithReason } from '../../composables/confirm-with-reason';
-import { usePermission } from '../../composables/use-permission';
-import { toastSuccess } from '../../api/toast';
-import { money } from '../../utils/format';
+import { salesApi } from '@/api/sales';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { useDebounced } from '@/composables/use-debounced';
+import { usePagination } from '@/composables/use-pagination';
+import { confirmWithReason } from '@/composables/confirm-with-reason';
+import { usePermission } from '@/composables/use-permission';
+import { toastSuccess } from '@/api/toast';
+import { money } from '@/utils/format';
 import { SALES_STATUS_COLOR, SALES_TAB_ITEMS } from './constants';
 import SalesDetailDrawer from './sales-detail-drawer.vue';
 
@@ -214,8 +212,8 @@ function onTabChange(k: string | number) {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       销售单
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

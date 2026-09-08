@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { onErrorCaptured, ref } from 'vue';
 import { NButton, NResult } from 'naive-ui';
 
 const error = ref<Error | null>(null);

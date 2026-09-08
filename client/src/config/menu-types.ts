@@ -1,4 +1,4 @@
-import type { IconName } from '../components/app-icon/icons';
+import type { IconName } from '@/components/app-icon/icons';
 
 /** 侧边栏导航项（config/menu.ts 定义，见需求文档第 4 节页面清单） */
 export interface MenuAction {
@@ -25,4 +25,6 @@ export interface MenuDef {
   icon: IconName;
   permission: string;
   modules: MenuModule[];
+  /** 直达菜单：不弹悬浮卡片，点击直接打开第一个可见 action（如首页） */
+  direct?: true;
 }

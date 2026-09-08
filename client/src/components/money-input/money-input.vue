@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import Decimal from 'decimal.js';
-import { ref } from 'vue';
 import { NInput } from 'naive-ui';
 
 /**

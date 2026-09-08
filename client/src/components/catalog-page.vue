@@ -8,13 +8,12 @@ export interface CatalogSavePayload {
 </script>
 
 <script setup lang="ts" generic="T extends { id: number; name: string }">
-import { computed, h, reactive, ref, watch, type Ref } from 'vue';
 import { NButton, NForm, NFormItem, NInput, NModal, NPopconfirm, type FormInst } from 'naive-ui';
 import { useMutation, useQueryClient, type UseQueryReturnType } from '@tanstack/vue-query';
 import { AgTable, cellRendererFn, type AgTableColumn } from './ag-table';
-import { usePermission } from '../composables/use-permission';
-import { useDebounced } from '../composables/use-debounced';
-import { toastSuccess } from '../api/toast';
+import { usePermission } from '@/composables/use-permission';
+import { useDebounced } from '@/composables/use-debounced';
+import { toastSuccess } from '@/api/toast';
 import AppIcon from './app-icon/app-icon.vue';
 
 interface EditShape {
@@ -157,8 +156,8 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       {{ title }}管理
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed, h, reactive, ref, watch } from 'vue';
 import {
   NButton,
   NForm,
@@ -13,10 +12,10 @@ import {
   type TreeOption,
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { catalogApi } from '../../api/catalog';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { usePermission } from '../../composables/use-permission';
-import { toastSuccess } from '../../api/toast';
+import { catalogApi } from '@/api/catalog';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { usePermission } from '@/composables/use-permission';
+import { toastSuccess } from '@/api/toast';
 
 interface EditShape {
   /** 0 = 新建；>0 = 编辑该分类 */
@@ -107,7 +106,7 @@ const treeOptions = computed<CategoryTreeOption[]>(() =>
 function renderLabel({ option }: { option: TreeOption }) {
   const n = option as CategoryTreeOption;
   const actions = canManage
-    ? h('span', { class: 'cat-actions' }, [
+    ? h('span', { class: 'hidden group-hover:inline-flex' }, [
         n.isParent &&
           h(
             NButton,
@@ -202,7 +201,7 @@ const modalTitle = computed(() => {
 
 <template>
   <div>
-    <h4 class="page-title">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       商品分类
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
@@ -232,6 +231,7 @@ const modalTitle = computed(() => {
       default-expand-all
       :selectable="false"
       :render-label="renderLabel"
+      :node-props="() => ({ class: 'group' })"
       :height="420"
       style="max-width: 720px; overflow: auto"
     />

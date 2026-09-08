@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import {
   NButton,
   NDrawer,
@@ -13,14 +11,13 @@ import {
   type StocktakeDto,
   type StocktakeStatus,
 } from '@butler/api-contracts';
-import { stocktakeApi } from '../../api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { usePagination } from '../../composables/use-pagination';
-import { usePermission } from '../../composables/use-permission';
-import { dialog, toastSuccess, toastWarning } from '../../api/toast';
-import { money } from '../../utils/format';
-import { h } from 'vue';
+import { stocktakeApi } from '@/api/inventory';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { usePagination } from '@/composables/use-pagination';
+import { usePermission } from '@/composables/use-permission';
+import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { money } from '@/utils/format';
 import StocktakeCreateModal from './stocktake-create-modal.vue';
 import StocktakeItemsTable from './stocktake-items-table.vue';
 
@@ -188,8 +185,8 @@ const drawerOpen = computed({
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       库存盘点
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center">

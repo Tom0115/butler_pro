@@ -7,11 +7,39 @@ export const MENU: MenuDef[] = [
     label: '首页',
     icon: 'home',
     permission: 'dashboard',
-    modules: [{ title: '概览', actions: [{ label: '仪表盘', path: '/' }] }],
+    direct: true,
+    modules: [
+      {
+        title: '概览',
+        actions: [{ label: '仪表盘', path: '/' }],
+      },
+    ],
+  },
+  {
+    key: '/customer',
+    label: '客户',
+    icon: 'users',
+    permission: 'product.view',
+    modules: [
+      {
+        title: '客户',
+        actions: [
+          {
+            label: '客户管理',
+            path: '/customer',
+            plus: {
+              label: '新增客户',
+              path: '/customer/create',
+              permission: 'product.manage',
+            },
+          },
+        ],
+      },
+    ],
   },
   {
     key: '/product',
-    label: '基础资料',
+    label: '商品',
     icon: 'database',
     permission: 'product.view',
     modules: [
@@ -19,7 +47,7 @@ export const MENU: MenuDef[] = [
         title: '商品',
         actions: [
           {
-            label: '商品管理',
+            label: '商品',
             path: '/product/list',
             plus: { label: '新增商品', path: '/product/create', permission: 'product.manage' },
           },
@@ -31,21 +59,6 @@ export const MENU: MenuDef[] = [
           { label: '商品分类', path: '/product/category' },
           { label: '品牌管理', path: '/product/brand' },
           { label: '单位管理', path: '/product/unit' },
-        ],
-      },
-      {
-        title: '往来单位',
-        actions: [
-          {
-            label: '供应商管理',
-            path: '/product/supplier',
-            plus: { label: '新增供应商', path: '/product/supplier/create', permission: 'product.manage' },
-          },
-          {
-            label: '客户管理',
-            path: '/product/customer',
-            plus: { label: '新增客户', path: '/product/customer/create', permission: 'product.manage' },
-          },
         ],
       },
     ],
@@ -60,15 +73,30 @@ export const MENU: MenuDef[] = [
         title: '采购',
         actions: [
           {
+            label: '供应商管理',
+            path: '/purchase/supplier',
+            plus: {
+              label: '新增供应商',
+              path: '/purchase/supplier/create',
+              permission: 'product.manage',
+            },
+          },
+          {
             label: '采购单列表',
             path: '/purchase/list',
-            plus: { label: '新增采购单', path: '/purchase/create', permission: 'purchase.manage' },
+            plus: {
+              label: '新增采购单',
+              path: '/purchase/create',
+              permission: 'purchase.manage',
+            },
           },
         ],
       },
       {
         title: '售后',
-        actions: [{ label: '采购退货', path: '/purchase/return', permission: 'purchase.manage' }],
+        actions: [
+          { label: '采购退货', path: '/purchase/return', permission: 'purchase.manage' },
+        ],
       },
     ],
   },
@@ -103,7 +131,13 @@ export const MENU: MenuDef[] = [
       },
       {
         title: '盘点',
-        actions: [{ label: '库存盘点', path: '/inventory/stocktake', permission: 'inventory.stocktake' }],
+        actions: [
+          {
+            label: '库存盘点',
+            path: '/inventory/stocktake',
+            permission: 'inventory.stocktake',
+          },
+        ],
       },
       {
         title: '预警与调整',

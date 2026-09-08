@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NInputNumber } from 'naive-ui';
-import AppIcon from '../app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/app-icon.vue';
 
 const props = defineProps<{
   offsetY: number;

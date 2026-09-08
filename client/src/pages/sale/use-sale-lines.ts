@@ -1,5 +1,4 @@
-import { computed, ref, type ComputedRef } from 'vue';
-import { cmpMoney, discountPriceText, discountRateOf, lineAmountText, sumText } from '../../utils/money';
+import { cmpMoney, discountPriceText, discountRateOf, lineAmountText, sumText } from '@/utils/money';
 
 /** 开单行状态（金额/数量为 canonical 文本，9.10 string 模式；折扣率为百分比 number） */
 export interface PosLine {

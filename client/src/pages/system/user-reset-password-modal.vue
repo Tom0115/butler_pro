@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
 import { NForm, NFormItem, NInput, NModal, type FormInst, type FormItemRule } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { UserDto } from '@butler/api-contracts';
-import { systemApi } from '../../api/system';
-import { toastSuccess } from '../../api/toast';
+import { systemApi } from '@/api/system';
+import { toastSuccess } from '@/api/toast';
 
 /** 重置密码弹窗：重置后用户下次登录须修改密码 */
 const props = defineProps<{ target: UserDto | null }>();

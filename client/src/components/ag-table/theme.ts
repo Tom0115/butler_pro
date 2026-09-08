@@ -1,4 +1,3 @@
-import { computed, type ComputedRef } from 'vue';
 import { useThemeVars } from 'naive-ui';
 import { themeQuartz } from 'ag-grid-community';
 import type { Theme } from 'ag-grid-community';
@@ -23,31 +22,31 @@ export function useAgTableTheme(): ComputedRef<Theme> {
   return computed(
     () =>
       themeQuartz.withParams({
-        fontFamily: vars.value.fontFamily,
-        fontSize: parseInt(vars.value.fontSizeMedium, 10) || 14,
-        textColor: vars.value.textColor1,
-        accentColor: vars.value.primaryColor,
-        backgroundColor: vars.value.cardColor,
-        chromeBackgroundColor: vars.value.cardColor,
-        // 表头：灰底 + 加粗，同原 antd Table 口径
-        headerBackgroundColor: vars.value.tableHeaderColor,
-        headerTextColor: vars.value.textColor1,
-        headerFontWeight: 600,
-        // 边框：同 antd 表格——无纵向分隔线，仅行底部分隔线；外壳无边框
-        borderColor: vars.value.dividerColor,
-        headerColumnBorder: false,
-        columnBorder: false,
-        rowBorder: { style: 'solid', width: 1, color: vars.value.dividerColor },
-        wrapperBorder: false,
-        borderRadius: 8,
-        // 行高与内边距对齐 antd Table 默认密度（单元格水平 padding 16px）
-        rowHeight: 54,
-        headerHeight: 54,
-        cellHorizontalPadding: 16,
-        // 交互反馈：悬停浅灰、选中主色底；无斑马纹
-        rowHoverColor: vars.value.tableColorHover,
-        selectedRowBackgroundColor: withAlpha(vars.value.primaryColor, 0.1),
-        oddRowBackgroundColor: vars.value.cardColor,
+        // fontFamily: vars.value.fontFamily,
+        // fontSize: parseInt(vars.value.fontSizeMedium, 10) || 14,
+        // textColor: vars.value.textColor1,
+        // accentColor: vars.value.primaryColor,
+        // backgroundColor: vars.value.cardColor,
+        // chromeBackgroundColor: vars.value.cardColor,
+        // // 表头：灰底 + 加粗，同原 antd Table 口径
+        // headerBackgroundColor: vars.value.tableHeaderColor,
+        // headerTextColor: vars.value.textColor1,
+        // headerFontWeight: 600,
+        // // 边框：同 antd 表格——无纵向分隔线，仅行底部分隔线；外壳无边框
+        // borderColor: vars.value.dividerColor,
+        // headerColumnBorder: false,
+        // columnBorder: false,
+        // rowBorder: { style: 'solid', width: 1, color: vars.value.dividerColor },
+        // wrapperBorder: false,
+        // // borderRadius: 3,
+        // // 行高与内边距对齐 antd Table 默认密度（单元格水平 padding 16px）
+        // rowHeight: 54,
+        // headerHeight: 54,
+        // cellHorizontalPadding: 16,
+        // // 交互反馈：悬停浅灰、选中主色底；无斑马纹
+        // rowHoverColor: vars.value.tableColorHover,
+        // selectedRowBackgroundColor: withAlpha(vars.value.primaryColor, 0.1),
+        // oddRowBackgroundColor: vars.value.cardColor,
       }),
   );
 }

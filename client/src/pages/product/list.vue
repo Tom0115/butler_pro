@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { NButton, NInput, NSelect } from 'naive-ui';
+import { NButton, NCard, NFlex, NInput, NSelect } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { ProductDto } from '@butler/api-contracts';
-import { productApi } from '../../api/product';
-import { AgTable } from '../../components/ag-table';
-import CategoryCascader from '../../components/select/category-cascader.vue';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { usePermission } from '../../composables/use-permission';
-import { useDebounced } from '../../composables/use-debounced';
-import { usePagination } from '../../composables/use-pagination';
-import { useQuickCreateParam } from '../../composables/use-quick-create';
-import { toastSuccess } from '../../api/toast';
+import { productApi } from '@/api/product';
+import { AgTable } from '@/components/ag-table';
+import CategoryCascader from '@/components/select/category-cascader.vue';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { usePermission } from '@/composables/use-permission';
+import { useDebounced } from '@/composables/use-debounced';
+import { usePagination } from '@/composables/use-pagination';
+import { useQuickCreateParam } from '@/composables/use-quick-create';
+import { toastSuccess } from '@/api/toast';
 import { buildProductColumns } from './product-columns';
 import ProductEditorDrawer from './product-editor-drawer.vue';
 import type { ProductEditorState } from './product-editor-drawer.vue';
@@ -101,80 +100,79 @@ function closeImport() {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
-      商品管理
-    </h4>
-    <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <NInput
-        v-model:value="keywords"
-        placeholder="多关键词空格分隔，如：zt nxb 63"
-        style="width: 280px"
-        clearable
-        @update:value="() => setPage(1)"
-      />
-      <CategoryCascader
-        placeholder="分类"
-        :value="categoryId != null ? [categoryId] : null"
-        style="width: 180px"
-        @update:value="onCategoryChange"
-      />
-      <NSelect
-        :value="status"
-        placeholder="状态"
-        style="width: 110px"
-        clearable
-        :options="[
-          { value: 'enabled', label: '启用' },
-          { value: 'disabled', label: '停用' },
-        ]"
-        @update:value="onStatusChange"
-      />
-      <NButton @click="() => refetch()">
-        <template #icon>
-          <AppIcon
-            name="refresh"
-            :size="14"
-          />
-        </template>
-      </NButton>
-      <template v-if="canManage">
-        <NButton @click="importOpen = true">
-          批量导入
-        </NButton>
-        <NButton
-          type="primary"
-          @click="openCreate"
-        >
+  <NFlex class="flex-1 min-h-0 overflow-hidden p-[12px]">
+    <NCard class="h-full" content-class="h-full flex flex-col gap-[8px]">
+      <NFlex>
+        <NInput
+          v-model:value="keywords"
+          placeholder="多关键词空格分隔，如：zt nxb 63"
+          style="width: 280px"
+          clearable
+          @update:value="() => setPage(1)"
+        />
+        <CategoryCascader
+          placeholder="分类"
+          :value="categoryId != null ? [categoryId] : null"
+          style="width: 180px"
+          @update:value="onCategoryChange"
+        />
+        <NSelect
+          :value="status"
+          placeholder="状态"
+          style="width: 110px"
+          clearable
+          :options="[
+            { value: 'enabled', label: '启用' },
+            { value: 'disabled', label: '停用' },
+          ]"
+          @update:value="onStatusChange"
+        />
+        <NButton @click="() => refetch()">
           <template #icon>
             <AppIcon
-              name="plus"
+              name="refresh"
               :size="14"
             />
           </template>
-          新增商品
         </NButton>
-      </template>
-    </div>
+        <template v-if="canManage">
+          <NButton @click="importOpen = true">
+            批量导入
+          </NButton>
+          <NButton
+            type="primary"
+            @click="openCreate"
+          >
+            <template #icon>
+              <AppIcon
+                name="plus"
+                :size="14"
+              />
+            </template>
+            新增商品
+          </NButton>
+        </template>
+      </NFlex>
 
-    <AgTable
-      row-key="id"
-      persistence-key="product.list"
-      :columns="columns"
-      :row-data="listData?.list"
-      :loading="isFetching"
-      :empty-text="debouncedKeywords && !isFetching ? EMPTY_SEARCH_HINT : undefined"
-      :pagination="pagination(listData?.total ?? 0)"
-    />
+      <AgTable
+        row-key="id"
+        persistence-key="product.list"
+        :columns="columns"
+        :row-data="listData?.list"
+        :loading="isFetching"
+        :empty-text="debouncedKeywords && !isFetching ? EMPTY_SEARCH_HINT : undefined"
+        :pagination="pagination(listData?.total ?? 0)"
+      />
 
-    <ProductImportModal
-      :open="importOpen"
-      @close="closeImport"
-    />
+      <ProductImportModal
+        :open="importOpen"
+        @close="closeImport"
+      />
 
-    <ProductEditorDrawer
-      :editor="editor"
-      @close="editor = null"
-    />
-  </div>
+      <ProductEditorDrawer
+        :editor="editor"
+        @close="editor = null"
+      />
+    </NCard>
+  </NFlex>
 </template>

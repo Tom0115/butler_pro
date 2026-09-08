@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { h, ref } from 'vue';
 import { NAlert, NButton, NModal } from 'naive-ui';
 import { useMutation } from '@tanstack/vue-query';
-import { productApi } from '../../api/product';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { toastSuccess, toastWarning } from '../../api/toast';
+import { productApi } from '@/api/product';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { toastSuccess, toastWarning } from '@/api/toast';
 import { downloadTemplate, parseWorkbook, toImportRows, type ParsedRow } from './import-xlsx';
 
 /**

@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
 import { NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { useDebounced } from '../../composables/use-debounced';
-import { productApi } from '../../api/product';
+import { useDebounced } from '@/composables/use-debounced';
+import { productApi } from '@/api/product';
 import type { ProductDto } from '@butler/api-contracts';
 
 const props = withDefaults(

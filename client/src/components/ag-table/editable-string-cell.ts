@@ -1,5 +1,4 @@
-import { defineComponent, h } from 'vue';
-import MoneyInput from '../money-input/money-input.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
 
 /**
  * 行内可编辑金额/数量格（字符串受控 + refresh 契约）。

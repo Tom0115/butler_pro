@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { ERR, type ApiResponse } from '@butler/api-contracts';
-import { useAuthStore } from '../store/auth';
+import { useAuthStore } from '@/store/auth';
 import { toastError } from './toast';
 
 /** 类型化请求实例（9.4 请求封装：token 注入 / 唯一弹点 / 401 跳登录） */

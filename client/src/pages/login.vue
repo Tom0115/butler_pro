@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { NButton, NCard, NForm, NFormItem, NInput } from 'naive-ui';
 import { LoginSchema, type LoginDto } from '@butler/api-contracts';
-import { authApi } from '../api/auth';
-import { useAuthStore } from '../store/auth';
-import { RequestError } from '../api/client';
-import AppIcon from '../components/app-icon/app-icon.vue';
+import { authApi } from '@/api/auth';
+import { useAuthStore } from '@/store/auth';
+import { RequestError } from '@/api/client';
+import AppIcon from '@/components/app-icon/app-icon.vue';
 
 const router = useRouter();
 const store = useAuthStore();

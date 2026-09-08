@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import type { StocktakeDto } from '@butler/api-contracts';
-import { money } from '../../utils/format';
-import { cmpMoney, subText } from '../../utils/money';
-import { AgTable, cellRendererFn, editableStringCell, type AgTableColumn } from '../../components/ag-table';
-import { h } from 'vue';
-
+import { money } from '@/utils/format';
+import { cmpMoney, subText } from '@/utils/money';
+import { AgTable, cellRendererFn, editableStringCell, type AgTableColumn } from '@/components/ag-table';
 interface StocktakeItemsTableProps {
   detail: StocktakeDto;
   /** draft 且有权限时可编辑实盘数 */

@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { useRoute } from 'vue-router';
 import { NButton } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import html2canvas from 'html2canvas-pro';
 import { PURCHASE_ORDER_STATUS_NAMES } from '@butler/api-contracts';
-import { purchaseApi } from '../../api/purchase';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { money } from '../../utils/format';
-import { usePrintOffset } from '../../composables/use-print-offset';
-import PrintToolbar from '../../components/print/print-toolbar.vue';
-import { PrintPaperCss } from '../../components/print/print-paper-css';
+import { purchaseApi } from '@/api/purchase';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { money } from '@/utils/format';
+import { usePrintOffset } from '@/composables/use-print-offset';
+import PrintToolbar from '@/components/print/print-toolbar.vue';
+import { PrintPaperCss } from '@/components/print/print-paper-css';
 
 /**
  * 采购单打印 / 导出（3.2）：A4 版式，含供应商信息与明细合计；

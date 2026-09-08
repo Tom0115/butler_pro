@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useRoute } from 'vue-router';
 import { useQuery } from '@tanstack/vue-query';
-import { saleReturnApi } from '../../api/sales';
-import { toCapitalAmount } from '../../utils/capital';
-import { cmpMoney } from '../../utils/money';
-import { money } from '../../utils/format';
-import { usePrintOffset } from '../../composables/use-print-offset';
-import PrintToolbar from '../../components/print/print-toolbar.vue';
-import { PrintPaperCss } from '../../components/print/print-paper-css';
+import { saleReturnApi } from '@/api/sales';
+import { toCapitalAmount } from '@/utils/capital';
+import { cmpMoney } from '@/utils/money';
+import { money } from '@/utils/format';
+import { usePrintOffset } from '@/composables/use-print-offset';
+import PrintToolbar from '@/components/print/print-toolbar.vue';
+import { PrintPaperCss } from '@/components/print/print-paper-css';
 
 /** 退换货凭证打印（3.3）：纸张口径与送货单一致（241×140），偏移存 localStorage */
 const OFFSET_KEY = 'return-print-offset';

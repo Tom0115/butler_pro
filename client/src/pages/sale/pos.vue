@@ -1,18 +1,16 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { NButton, NCard, NInput } from 'naive-ui';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import { productApi } from '../../api/product';
-import { salesApi } from '../../api/sales';
-import CustomerSelect from '../../components/select/customer-select.vue';
-import PaymentMethodSelect from '../../components/select/payment-method-select.vue';
-import MoneyInput from '../../components/money-input/money-input.vue';
-import { useDebounced } from '../../composables/use-debounced';
-import { toastSuccess, toastWarning } from '../../api/toast';
-import { money } from '../../utils/format';
-import { cmpMoney, moneyText } from '../../utils/money';
+import { productApi } from '@/api/product';
+import { salesApi } from '@/api/sales';
+import CustomerSelect from '@/components/select/customer-select.vue';
+import PaymentMethodSelect from '@/components/select/payment-method-select.vue';
+import MoneyInput from '@/components/money-input/money-input.vue';
+import { useDebounced } from '@/composables/use-debounced';
+import { toastSuccess, toastWarning } from '@/api/toast';
+import { money } from '@/utils/format';
+import { cmpMoney, moneyText } from '@/utils/money';
 import PosLineTable from './pos-line-table.vue';
 import { useSaleLines } from './use-sale-lines';
 
@@ -140,7 +138,7 @@ function onProductSearch(t: string) {
 
 <template>
   <div style="max-width: 1180px">
-    <h4 class="page-title">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       销售开单
     </h4>
     <PosLineTable

@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue';
 import { NButton, NInput, NTag } from 'naive-ui';
 import type { ValueFormatterParams } from 'ag-grid-community';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type SaleReturnDto } from '@butler/api-contracts';
-import { saleReturnApi } from '../../api/sales';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { useDebounced } from '../../composables/use-debounced';
-import { usePagination } from '../../composables/use-pagination';
-import { confirmWithReason } from '../../composables/confirm-with-reason';
-import { usePermission } from '../../composables/use-permission';
-import { toastSuccess } from '../../api/toast';
-import { money } from '../../utils/format';
-import { cmpMoney } from '../../utils/money';
+import { saleReturnApi } from '@/api/sales';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
+import { useDebounced } from '@/composables/use-debounced';
+import { usePagination } from '@/composables/use-pagination';
+import { confirmWithReason } from '@/composables/confirm-with-reason';
+import { usePermission } from '@/composables/use-permission';
+import { toastSuccess } from '@/api/toast';
+import { money } from '@/utils/format';
+import { cmpMoney } from '@/utils/money';
 import SaleReturnCreateModal from './return-create-modal.vue';
 
 /**
@@ -182,8 +181,8 @@ const columns = computed<AgTableColumn<SaleReturnDto>[]>(() => [
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       销售退换货
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">

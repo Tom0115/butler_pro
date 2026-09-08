@@ -1,5 +1,4 @@
-import { computed } from 'vue';
-import { useAuthStore } from '../store/auth';
+import { useAuthStore } from '@/store/auth';
 
 /**
  * 权限消费统一入口（9.4）：

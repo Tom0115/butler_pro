@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue';
 import { NButton, NRadioButton, NRadioGroup } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockWarningDto } from '@butler/api-contracts';
-import { inventoryApi } from '../../api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '../../components/ag-table';
-import AppIcon from '../../components/app-icon/app-icon.vue';
-import { h } from 'vue';
-
+import { inventoryApi } from '@/api/inventory';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import AppIcon from '@/components/app-icon/app-icon.vue';
 /** 库存预警（3.4）：低于下限红（该进货）/ 高于上限黄（积压） */
 const type = ref<'low' | 'high' | undefined>();
 
@@ -50,8 +47,8 @@ function onTypeChange(v: string) {
 </script>
 
 <template>
-  <div class="fill-page">
-    <h4 class="page-title">
+  <div class="flex h-full flex-col">
+    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
       库存预警
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center">

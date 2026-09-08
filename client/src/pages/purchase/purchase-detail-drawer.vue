@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import {
   NDescriptions,
   NDescriptionsItem,
@@ -13,10 +12,10 @@ import {
   type PurchaseOrderItemDto,
   type PurchaseReceiptItemDto,
 } from '@butler/api-contracts';
-import { purchaseApi } from '../../api/purchase';
-import { money } from '../../utils/format';
+import { purchaseApi } from '@/api/purchase';
+import { money } from '@/utils/format';
 import { PURCHASE_STATUS_COLOR } from './constants';
-import { AgTable, type AgTableColumn } from '../../components/ag-table';
+import { AgTable, type AgTableColumn } from '@/components/ag-table';
 
 /** 采购单详情抽屉：单据头 + 明细 + 入库批次（3.2） */
 const props = defineProps<{ detailId: number | null }>();
