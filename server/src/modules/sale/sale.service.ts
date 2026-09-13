@@ -10,6 +10,7 @@ import type {
   SalesCancelDto,
   SalesCreateDto,
   SalesExecuteDto,
+  SalesItemSummaryQuery,
   SalesListQuery,
   SalesUpdateDto,
 } from '@butler/api-contracts';
@@ -53,9 +54,11 @@ export class SaleService {
 
   // ---------------- 查询 ----------------
 
-  async list(query: SalesListQuery) {
-    const where = {
+  /** 列表/明细汇总共用的筛选项（hideCancelled 仅在未显式筛状态时生效） */
+  private listWhere(query: SalesListQuery | SalesItemSummaryQuery) {
+    return {
       ...(query.status ? { status: query.status } : {}),
+      ...(query.hideCancelled && !query.status ? { status: { not: 'cancelled' as const } } : {}),
       ...(query.keyword
         ? {
             OR: [
@@ -65,7 +68,11 @@ export class SaleService {
           }
         : {}),
     };
-    const [rows, total] = await Promise.all([
+  }
+
+  async list(query: SalesListQuery) {
+    const where = this.listWhere(query);
+    const [rows, total, agg] = await Promise.all([
       this.prisma.salesOrder.findMany({
         where,
         include: { customer: { select: { name: true } }, creator: { select: { name: true } } },
@@ -74,11 +81,51 @@ export class SaleService {
         take: query.pageSize,
       }),
       this.prisma.salesOrder.count({ where }),
+      // 表尾合计：当前筛选全量（非当前页）
+      this.prisma.salesOrder.aggregate({ _sum: { totalAmount: true, paidAmount: true }, where }),
     ]);
+    const receivable = dec(agg._sum.totalAmount ?? '0');
+    const received = dec(agg._sum.paidAmount ?? '0');
     return {
       list: rows.map((r) => ({ ...this.headDto(r), items: undefined })),
       total,
+      totals: [
+        { label: '应收合计', value: moneyText(receivable) },
+        { label: '实收合计', value: moneyText(received) },
+        { label: '待收合计', value: moneyText(receivable.sub(received)) },
+      ],
     };
+  }
+
+  /** 商品明细视图：当前筛选下按商品汇总数量/金额 */
+  async itemSummary(query: SalesItemSummaryQuery) {
+    const grouped = await this.prisma.salesOrderItem.groupBy({
+      by: ['productId'],
+      _sum: { qty: true, amount: true },
+      where: { salesOrder: this.listWhere(query) },
+      orderBy: { _sum: { amount: 'desc' } },
+    });
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: grouped.map((g) => g.productId) } },
+      select: { id: true, code: true, name: true, spec: true, unit: { select: { name: true } } },
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const list = grouped
+      .map((g) => {
+        const p = byId.get(g.productId);
+        if (!p) return null;
+        return {
+          productId: Number(g.productId),
+          code: p.code,
+          name: p.name,
+          spec: p.spec,
+          unitName: p.unit.name,
+          qty: qtyText(g._sum.qty ?? '0'),
+          amount: moneyText(g._sum.amount ?? '0'),
+        };
+      })
+      .filter((r) => r != null);
+    return { list };
   }
 
   async detail(id: number, canSeeCost: boolean) {

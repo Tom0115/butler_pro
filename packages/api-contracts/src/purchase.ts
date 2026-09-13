@@ -126,9 +126,27 @@ export type PurchaseOrderDto = z.infer<typeof PurchaseOrderDtoSchema>;
 export const PurchaseListQuerySchema = PageQuerySchema.extend({
   status: z.enum(['in_transit', 'partial', 'completed', 'cancelled']).optional(),
   keyword: z.string().optional(), // 单号 / 供应商名
+  /** 隐藏已作废单据（未指定 status 时生效） */
+  hideCancelled: z.boolean().optional(),
 });
 
 export type PurchaseListQuery = z.infer<typeof PurchaseListQuerySchema>;
+
+/** 商品明细视图：当前筛选下按商品汇总（对标智慧记"商品明细"切换视图） */
+export const PurchaseItemSummaryQuerySchema = PurchaseListQuerySchema.omit({ page: true, pageSize: true });
+export type PurchaseItemSummaryQuery = z.infer<typeof PurchaseItemSummaryQuerySchema>;
+
+export const PurchaseItemSummaryDtoSchema = z.object({
+  productId: z.number(),
+  code: z.string(),
+  name: z.string(),
+  spec: z.string().nullable(),
+  unitName: z.string(),
+  orderedQty: moneyDtoSchema(),
+  receivedQty: moneyDtoSchema(),
+  amount: moneyDtoSchema(),
+});
+export type PurchaseItemSummaryDto = z.infer<typeof PurchaseItemSummaryDtoSchema>;
 
 /** 明细行输入（创建/编辑共用；行金额由服务端计算，前端不传） */
 export const PurchaseItemInputSchema = z.object({
@@ -216,7 +234,15 @@ export type PurchaseIdDto = z.infer<typeof PurchaseIdSchema>;
 export const purchaseContracts = {
   purchaseList: defineEndpoint('POST', '/purchase/list', {
     body: PurchaseListQuerySchema,
-    response: PageResultSchema(PurchaseOrderDtoSchema.omit({ receipts: true })),
+    response: PageResultSchema(PurchaseOrderDtoSchema.omit({ receipts: true })).extend({
+      /** 表尾合计（当前筛选全量金额，非当前页） */
+      totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
+    }),
+  }),
+  /** 商品明细视图：按商品汇总当前筛选的全部明细 */
+  purchaseItemSummary: defineEndpoint('POST', '/purchase/item-summary', {
+    body: PurchaseItemSummaryQuerySchema,
+    response: z.object({ list: z.array(PurchaseItemSummaryDtoSchema) }),
   }),
   purchaseDetail: defineEndpoint('POST', '/purchase/detail', {
     body: PurchaseIdSchema,

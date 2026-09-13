@@ -253,7 +253,10 @@ export const inventoryContracts = {
   /** 实时库存（商品 × 库存一行一条，含预警状态） */
   stockList: defineEndpoint('POST', '/inventory/stock/list', {
     body: StockListQuerySchema,
-    response: PageResultSchema(StockItemDtoSchema),
+    response: PageResultSchema(StockItemDtoSchema).extend({
+      /** 顶部汇总条：当前筛选下库存总数量 */
+      totals: z.object({ totalQty: quantityDtoSchema() }),
+    }),
   }),
   /** 出入库流水（只读，A1 可追溯） */
   recordList: defineEndpoint('POST', '/inventory/records/list', {

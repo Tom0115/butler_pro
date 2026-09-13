@@ -118,7 +118,7 @@ export class InventoryService {
         ? { OR: [{ name: { contains: query.keyword } }, { code: { contains: query.keyword } }] }
         : {}),
     };
-    const [rows, total] = await Promise.all([
+    const [rows, total, qtyAgg] = await Promise.all([
       this.prisma.product.findMany({
         where,
         include: {
@@ -131,6 +131,8 @@ export class InventoryService {
         take: query.pageSize,
       }),
       this.prisma.product.count({ where }),
+      // 顶部汇总条：当前筛选下库存总数量
+      this.prisma.inventory.aggregate({ _sum: { qty: true }, where: { product: where } }),
     ]);
     return {
       list: rows.map((p) => {
@@ -152,6 +154,7 @@ export class InventoryService {
         };
       }),
       total,
+      totals: { totalQty: qtyText(qtyAgg._sum.qty ?? '0') },
     };
   }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NButton, NCard, NForm, NFormItem, NInput } from 'naive-ui';
+import { NButton, NForm, NFormItem, NInput } from 'naive-ui';
 import { LoginSchema, type LoginDto } from '@butler/api-contracts';
 import { authApi } from '@/api/auth';
 import { useAuthStore } from '@/store/auth';
@@ -33,70 +33,96 @@ async function onFinish() {
 </script>
 
 <template>
-  <div
-    style="min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f0f2f5"
-  >
-    <NCard style="width: 360px">
-      <h3 style="text-align: center; margin: 0 0 20px; font-size: 22px">
-        butler-pro 进销存
-      </h3>
-      <NForm
-        :model="formModel"
-        size="large"
-        :show-require-mark="false"
-      >
-        <NFormItem
-          path="username"
-          :show-label="false"
-        >
-          <NInput
-            v-model:value="formModel.username"
-            placeholder="用户名"
-            :input-props="{ autofocus: true }"
-            @keydown.enter="onFinish"
-          >
-            <template #prefix>
-              <AppIcon
-                name="user"
-                :size="14"
-              />
-            </template>
-          </NInput>
-        </NFormItem>
-        <NFormItem
-          path="password"
-          :show-label="false"
-        >
-          <NInput
-            v-model:value="formModel.password"
-            type="password"
-            show-password-on="click"
-            placeholder="密码"
-            @keydown.enter="onFinish"
-          >
-            <template #prefix>
-              <AppIcon
-                name="key-round"
-                :size="14"
-              />
-            </template>
-          </NInput>
-        </NFormItem>
-        <p
-          v-if="error"
-          style="color: #ff4d4f; margin: 0 0 12px; font-size: 14px"
-        >
-          {{ error }}
+  <!-- 分栏结构（对标智慧记登录页）：左品牌渐变区 + 右白色登录卡 -->
+  <div class="flex min-h-screen bg-white">
+    <div
+      class="hidden md:flex flex-1 flex-col justify-between bg-gradient-to-br from-[#1677ff]/10 via-[#f3f6fb] to-[#dbe7fb] p-[56px]"
+    >
+      <div class="flex items-center gap-[10px]">
+        <AppIcon
+          name="store"
+          :size="26"
+          class="text-[#1677ff]"
+        />
+        <span class="text-[18px] font-semibold text-black/88">butler-pro 进销存</span>
+      </div>
+      <div>
+        <h1 class="text-[42px] font-bold leading-[1.35] text-[#12285f]">
+          开单 · 库存 · 往来<br>
+          小店生意一站管
+        </h1>
+        <p class="mt-[16px] text-[16px] text-black/55">
+          销售出库自动扣库存，采购入库自动算成本，报表实时生成
         </p>
-        <NButton
-          type="primary"
-          block
-          :loading="loading"
-          @click="onFinish"
+      </div>
+      <p class="text-[13px] text-black/35">
+        butler-pro · 店内管理系统
+      </p>
+    </div>
+
+    <div class="flex w-full items-center justify-center bg-white md:w-[460px] md:border-l md:border-[#f0f0f0] px-[40px]">
+      <div class="w-full max-w-[340px]">
+        <h2 class="mb-[28px] text-[24px] font-semibold text-black/88">
+          欢迎登录
+        </h2>
+        <NForm
+          :model="formModel"
+          size="large"
+          :show-require-mark="false"
         >
-          登录
-        </NButton>
-      </NForm>
-    </NCard>
+          <NFormItem
+            path="username"
+            :show-label="false"
+          >
+            <NInput
+              v-model:value="formModel.username"
+              placeholder="用户名"
+              :input-props="{ autofocus: true }"
+              @keydown.enter="onFinish"
+            >
+              <template #prefix>
+                <AppIcon
+                  name="user"
+                  :size="14"
+                />
+              </template>
+            </NInput>
+          </NFormItem>
+          <NFormItem
+            path="password"
+            :show-label="false"
+          >
+            <NInput
+              v-model:value="formModel.password"
+              type="password"
+              show-password-on="click"
+              placeholder="密码"
+              @keydown.enter="onFinish"
+            >
+              <template #prefix>
+                <AppIcon
+                  name="lock"
+                  :size="14"
+                />
+              </template>
+            </NInput>
+          </NFormItem>
+          <p
+            v-if="error"
+            class="mb-[12px] text-[14px] text-[#ff4d4f]"
+          >
+            {{ error }}
+          </p>
+          <NButton
+            type="primary"
+            block
+            :loading="loading"
+            @click="onFinish"
+          >
+            登 录
+          </NButton>
+        </NForm>
+      </div>
+    </div>
   </div>
 </template>

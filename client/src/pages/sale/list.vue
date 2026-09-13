@@ -1,20 +1,21 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleList' });
 import CardShell from '@/components/list-page/card-shell.vue';
-import { NButton, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
+import FilterBar from '@/components/common/filter-bar.vue';
+import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   PAYMENT_METHOD_NAMES,
   SALES_ORDER_STATUS_NAMES,
   SALES_PAYMENT_STATUS_NAMES,
   type PaymentMethod,
+  type SalesItemSummaryDto,
   type SalesOrderDto,
   type SalesOrderStatus,
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import AppIcon from '@/components/app-icon/app-icon.vue';
-import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -33,22 +34,49 @@ const canVoid = has('sale.void');
 
 const status = ref<SalesOrderStatus | undefined>();
 const keyword = ref('');
+const hideCancelled = ref(true);
 const detailId = ref<number | null>(null);
 const debouncedKeyword = useDebounced(keyword);
 const { page, pageSize, setPage, pagination } = usePagination();
 
+// 底部视图切换：单据列表 ↔ 商品明细（按商品汇总）
+const view = ref<'orders' | 'items'>('orders');
+
 const listQuery = useQuery({
-  queryKey: ['sale', 'list', { page, pageSize, status, keyword: debouncedKeyword }],
+  queryKey: ['sale', 'list', { page, pageSize, status, keyword: debouncedKeyword, hideCancelled }],
   queryFn: () =>
     salesApi.salesList({
       page: page.value,
       pageSize: pageSize.value,
       status: status.value,
       keyword: debouncedKeyword.value || undefined,
+      hideCancelled: hideCancelled.value,
     }),
   placeholderData: (prev) => prev,
 });
 const { data: listData, isFetching, refetch } = listQuery;
+
+// 商品明细视图（仅切换到该视图时查询）
+const summaryQuery = useQuery({
+  queryKey: ['sale', 'item-summary', { status, keyword: debouncedKeyword, hideCancelled }],
+  queryFn: () =>
+    salesApi.salesItemSummary({
+      status: status.value,
+      keyword: debouncedKeyword.value || undefined,
+      hideCancelled: hideCancelled.value,
+    }),
+  enabled: computed(() => view.value === 'items'),
+  placeholderData: (prev) => prev,
+});
+const { data: summaryData, isFetching: summaryFetching } = summaryQuery;
+const summaryColumns: AgTableColumn<SalesItemSummaryDto>[] = [
+  { field: 'code', headerName: '编码', width: 110 },
+  { field: 'name', headerName: '商品', flex: 1, minWidth: 160, tooltipField: 'name' },
+  { field: 'spec', headerName: '规格', width: 140, valueFormatter: (p) => p.value ?? '—' },
+  { field: 'unitName', headerName: '单位', width: 70 },
+  { field: 'qty', headerName: '销售数量', width: 110 },
+  { field: 'amount', headerName: '金额', width: 120, valueFormatter: (p) => money(p.value) },
+];
 
 // 开单成功跳回列表时带 ?new=1：消费后强制刷新一次
 onMounted(() => {
@@ -216,16 +244,41 @@ function onTabChange(k: string | number) {
 
 <template>
   <CardShell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      销售单
-    </h4>
-    <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <SearchInput
+    <template #filter>
+      <FilterBar
         v-model:value="keyword"
         placeholder="单号 / 客户"
-        style="width: 220px"
         @update:value="() => setPage(1)"
-      />
+      >
+        <NCheckbox
+          v-model:checked="hideCancelled"
+          @update:checked="() => setPage(1)"
+        >
+          隐藏作废单据
+        </NCheckbox>
+      </FilterBar>
+    </template>
+    <template #toolbar>
+      <NTabs
+        :value="status ?? 'all'"
+        type="line"
+        @update:value="onTabChange"
+      >
+        <NTabPane
+          v-for="t in SALES_TAB_ITEMS"
+          :key="t.key"
+          :name="t.key"
+          :tab="t.label"
+        />
+      </NTabs>
+      <NButton
+        type="primary"
+        @click="router.push('/sale/pos')"
+      >
+        去开单
+      </NButton>
+    </template>
+    <template #toolbar-right>
       <NButton @click="() => refetch()">
         <template #icon>
           <AppIcon
@@ -234,35 +287,60 @@ function onTabChange(k: string | number) {
           />
         </template>
       </NButton>
-      <NButton
-        type="primary"
-        @click="router.push('/sale/pos')"
-      >
-        去开单
-      </NButton>
-    </div>
-
-    <NTabs
-      :value="status ?? 'all'"
-      type="line"
-      @update:value="onTabChange"
-    >
-      <NTabPane
-        v-for="t in SALES_TAB_ITEMS"
-        :key="t.key"
-        :name="t.key"
-        :tab="t.label"
-      />
-    </NTabs>
+    </template>
 
     <AgTable
+      v-if="view === 'orders'"
       row-key="id"
       persistence-key="sale.list"
       :columns="columns"
       :row-data="listData?.list"
       :loading="isFetching"
       :pagination="pagination(listData?.total ?? 0)"
-    />
+    >
+      <template #footer>
+        <div class="flex items-center justify-between px-[16px] py-[6px]">
+          <div class="flex items-center gap-[24px]">
+            <span
+              v-for="t in listData?.totals"
+              :key="t.label"
+              class="text-[13px]"
+            >
+              <span class="text-black/45">{{ t.label }}：</span>
+              <span class="font-semibold">{{ t.value }}</span>
+            </span>
+          </div>
+          <NButton
+            text
+            type="primary"
+            size="small"
+            @click="view = 'items'"
+          >
+            商品明细
+          </NButton>
+        </div>
+      </template>
+    </AgTable>
+    <AgTable
+      v-else
+      row-key="productId"
+      :columns="summaryColumns"
+      :row-data="summaryData?.list"
+      :loading="summaryFetching"
+    >
+      <template #footer>
+        <div class="flex justify-center py-[6px]">
+          <NButton
+            text
+            type="primary"
+            size="small"
+            @click="view = 'orders'"
+          >
+            单据列表
+          </NButton>
+        </div>
+      </template>
+    </AgTable>
 
     <SalesDetailDrawer
       :detail-id="detailId"

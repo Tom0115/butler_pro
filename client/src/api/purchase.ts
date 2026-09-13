@@ -4,6 +4,7 @@ import { purchaseContracts, purchaseReturnContracts } from '@butler/api-contract
 /** 采购模块 API（契约见 @butler/api-contracts purchase.ts） */
 export const purchaseApi = {
   purchaseList: defineApi(purchaseContracts.purchaseList),
+  purchaseItemSummary: defineApi(purchaseContracts.purchaseItemSummary),
   purchaseDetail: defineApi(purchaseContracts.purchaseDetail),
   purchaseCreate: defineApi(purchaseContracts.purchaseCreate),
   purchaseUpdate: defineApi(purchaseContracts.purchaseUpdate),

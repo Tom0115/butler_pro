@@ -1,13 +1,14 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStock' });
 import CardShell from '@/components/list-page/card-shell.vue';
+import FilterBar from '@/components/common/filter-bar.vue';
+import StatStrip from '@/components/common/stat-strip.vue';
 import { NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import CategoryCascader from '@/components/select/category-cascader.vue';
-import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 
@@ -73,23 +74,23 @@ function onCategoryChange(v: number[] | null) {
 
 <template>
   <CardShell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      实时库存
-    </h4>
-    <div style="margin-bottom: 12px; display: flex; gap: 12px">
-      <CategoryCascader
-        placeholder="按分类筛选"
-        :value="categoryId != null ? [categoryId] : null"
-        style="width: 220px"
-        @update:value="onCategoryChange"
-      />
-      <SearchInput
+    <template #stat>
+      <StatStrip :items="[{ label: '库存总数量', value: listData?.totals?.totalQty ?? '0.00' }]" />
+    </template>
+    <template #filter>
+      <FilterBar
         v-model:value="keyword"
         placeholder="商品名称 / 编码"
-        style="width: 200px"
         @update:value="() => setPage(1)"
-      />
-    </div>
+      >
+        <CategoryCascader
+          placeholder="按分类筛选"
+          :value="categoryId != null ? [categoryId] : null"
+          style="width: 220px"
+          @update:value="onCategoryChange"
+        />
+      </FilterBar>
+    </template>
     <AgTable
       row-key="productId"
       persistence-key="inventory.stock"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'Dashboard' });
-import { NCard, NGrid, NGridItem } from 'naive-ui';
+import { NButton, NCard, NGrid, NGridItem, NScrollbar } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
@@ -9,6 +9,7 @@ import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
 import { reportApi } from '@/api/report';
 import { AgTable, type AgTableColumn } from '@/components/ag-table';
+import StatStrip from '@/components/common/stat-strip.vue';
 import { money } from '@/utils/format';
 import { moneyToNumber } from '@/utils/money';
 import { usePermission } from '@/composables/use-permission';
@@ -57,17 +58,24 @@ const trendOption = computed(() => {
   };
 });
 
-const metrics = computed<Array<{ label: string; value: string; path?: string }>>(() => [
-  { label: '今日销售额', value: money(d.value?.todaySales ?? 0), path: '/sale/list' },
-  ...(canSeeProfit
-    ? [
-        { label: '今日毛利', value: money(d.value?.todayProfit ?? 0) },
-        { label: '本月销售额', value: money(d.value?.monthSales ?? 0) },
-        { label: '本月毛利', value: money(d.value?.monthProfit ?? 0) },
-      ]
-    : [{ label: '本月销售额', value: money(d.value?.monthSales ?? 0) }]),
-  { label: '今日采购额', value: money(d.value?.purchaseToday ?? 0), path: '/purchase/list' },
+// 关键数据条（对标智慧记"关键数据"）：今日/本月销售额与毛利、今日采购额
+const keyStats = computed(() => [
+  { label: '今日销售额', value: money(d.value?.todaySales ?? 0) },
+  ...(canSeeProfit ? [{ label: '今日毛利', value: money(d.value?.todayProfit ?? 0) }] : []),
+  { label: '本月销售额', value: money(d.value?.monthSales ?? 0) },
+  ...(canSeeProfit ? [{ label: '本月毛利', value: money(d.value?.monthProfit ?? 0) }] : []),
+  { label: '今日采购额', value: money(d.value?.purchaseToday ?? 0) },
 ]);
+
+// 常用功能快捷入口（对标智慧记工作台"常用功能"）
+const quickLinks = [
+  { label: '销售开单', path: '/sale/pos' },
+  { label: '采购开单', path: '/purchase/create' },
+  { label: '商品列表', path: '/product/list' },
+  { label: '库存查询', path: '/inventory/stock' },
+  { label: '收付款', path: '/fund/records' },
+  { label: '客户', path: '/customer' },
+];
 
 const todos = computed<Array<{ label: string; count: number; path: string }>>(() => [
   { label: '待出库销售单', count: d.value?.pendingDeliveryCount ?? 0, path: '/sale/list' },
@@ -94,99 +102,103 @@ const latestColumns: AgTableColumn<LatestOrder>[] = [
 </script>
 
 <template>
-  <div>
-    <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
-      仪表盘
-    </h4>
-
-    <NGrid
-      :cols="4"
-      :x-gap="16"
-      :y-gap="16"
-    >
-      <NGridItem
-        v-for="m in metrics"
-        :key="m.label"
-      >
-        <NCard
-          size="small"
-          :hoverable="!!m.path"
-          :style="m.path ? 'cursor: pointer' : undefined"
-          @click="go(m.path)"
-        >
-          <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">{{ m.label }}</span>
-          <div style="font-size: 24px; font-weight: 700">
-            {{ m.value }}
-          </div>
-        </NCard>
-      </NGridItem>
-    </NGrid>
-
-    <NGrid
-      :cols="4"
-      :x-gap="16"
-      :y-gap="16"
-      style="margin-top: 16px"
-    >
-      <NGridItem
-        v-for="t in todos"
-        :key="t.label"
-      >
-        <NCard
-          size="small"
-          hoverable
-          style="cursor: pointer"
-          @click="go(t.path)"
-        >
-          <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">{{ t.label }}</span>
-          <div :style="{ fontSize: '22px', fontWeight: 700, color: t.count > 0 ? '#fa541c' : '#52c41a' }">
-            {{ t.count }}
-          </div>
-        </NCard>
-      </NGridItem>
-      <NGridItem>
-        <NCard
-          size="small"
-          hoverable
-          style="cursor: pointer"
-          @click="go('/fund/receivable')"
-        >
-          <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">应收账款总额</span>
-          <div style="font-size: 20px; font-weight: 700">
-            {{ money(d?.receivableTotal ?? 0) }}
-          </div>
-          <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">
-            应付：{{ money(d?.payableTotal ?? 0) }}
-          </span>
-        </NCard>
-      </NGridItem>
-    </NGrid>
-
-    <NCard
-      size="small"
-      title="近 30 天销售趋势"
-      style="margin-top: 16px"
-    >
-      <VChart
-        :option="trendOption"
-        autoresize
-        style="height: 260px"
-      />
-    </NCard>
-
-    <NCard
-      size="small"
-      title="今日最新销售单"
-      style="margin-top: 16px"
-    >
-      <AgTable
-        row-key="id"
+  <NScrollbar class="h-full">
+    <div class="px-[20px] pt-[20px] pb-[32px]">
+      <NCard
         size="small"
-        :grid-options="{ domLayout: 'autoHeight' }"
-        :columns="latestColumns"
-        :row-data="d?.latestOrders ?? []"
-        empty-text="今日暂无出库单"
-      />
-    </NCard>
-  </div>
+        title="关键数据"
+        style="margin-bottom: 16px"
+      >
+        <StatStrip :items="keyStats" />
+      </NCard>
+
+      <NCard
+        size="small"
+        title="常用功能"
+        style="margin-bottom: 16px"
+      >
+        <div class="flex flex-wrap gap-[12px]">
+          <NButton
+            v-for="l in quickLinks"
+            :key="l.path"
+            @click="go(l.path)"
+          >
+            {{ l.label }}
+          </NButton>
+        </div>
+      </NCard>
+
+      <NCard
+        size="small"
+        title="待办提醒"
+        style="margin-bottom: 16px"
+      >
+        <NGrid
+          :cols="4"
+          :x-gap="16"
+          :y-gap="16"
+        >
+          <NGridItem
+            v-for="t in todos"
+            :key="t.label"
+          >
+            <NCard
+              size="small"
+              hoverable
+              style="cursor: pointer"
+              @click="go(t.path)"
+            >
+              <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">{{ t.label }}</span>
+              <div :style="{ fontSize: '22px', fontWeight: 700, color: t.count > 0 ? '#fa541c' : '#52c41a' }">
+                {{ t.count }}
+              </div>
+            </NCard>
+          </NGridItem>
+          <NGridItem>
+            <NCard
+              size="small"
+              hoverable
+              style="cursor: pointer"
+              @click="go('/fund/receivable')"
+            >
+              <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">应收账款总额</span>
+              <div style="font-size: 20px; font-weight: 700">
+                {{ money(d?.receivableTotal ?? 0) }}
+              </div>
+              <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">
+                应付：{{ money(d?.payableTotal ?? 0) }}
+              </span>
+            </NCard>
+          </NGridItem>
+        </NGrid>
+      </NCard>
+
+      <NCard
+        size="small"
+        title="近 30 天销售趋势"
+        style="margin-bottom: 16px"
+      >
+        <VChart
+          :option="trendOption"
+          autoresize
+          style="height: 260px"
+        />
+      </NCard>
+
+      <NCard
+        size="small"
+        title="今日最新销售单"
+        style="margin-top: 16px"
+      >
+        <AgTable
+          row-key="id"
+          size="small"
+          :grid-options="{ domLayout: 'autoHeight' }"
+          :columns="latestColumns"
+          :row-data="d?.latestOrders ?? []"
+          empty-text="今日暂无出库单"
+        />
+      </NCard>
+    </div>
+  </NScrollbar>
 </template>

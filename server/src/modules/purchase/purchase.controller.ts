@@ -6,6 +6,7 @@ import {
   PurchaseCancelSchema,
   PurchaseCreateSchema,
   PurchaseIdSchema,
+  PurchaseItemSummaryQuerySchema,
   PurchaseListQuerySchema,
   PurchaseUpdateSchema,
   type ConfirmReceiptDto,
@@ -13,6 +14,7 @@ import {
   type PurchaseCancelDto,
   type PurchaseCreateDto,
   type PurchaseIdDto,
+  type PurchaseItemSummaryQuery,
   type PurchaseListQuery,
   type PurchaseUpdateDto,
 } from '@butler/api-contracts';
@@ -38,6 +40,14 @@ export class PurchaseController {
   @RequirePermissions('purchase.view')
   list(@Body(new ZodValidationPipe(PurchaseListQuerySchema)) query: PurchaseListQuery) {
     return this.purchase.list(query);
+  }
+
+  @Post('item-summary')
+  @RequirePermissions('purchase.view')
+  itemSummary(
+    @Body(new ZodValidationPipe(PurchaseItemSummaryQuerySchema)) query: PurchaseItemSummaryQuery,
+  ) {
+    return this.purchase.itemSummary(query);
   }
 
   @Post('detail')

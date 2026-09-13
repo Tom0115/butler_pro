@@ -1,14 +1,46 @@
 <script setup lang="ts">
 /**
- * 列表页内容区壳（2026-09-12 样式对齐智慧记式布局）：
- * 白底直角贴满 tab 栏下方（无外边距、无圆角），内部留 16/12 内边距。
- * 页面自己的标题/工具栏/表格/弹窗全部放默认插槽，本组件不关心内容。
+ * 列表页内容区壳（2026-09-13 结构对齐智慧记 5 段式）：
+ * 白底直角贴满 tab 栏下方；可选插槽分行走
+ * #stat（汇总指标条）→ #filter（筛选行）→ #toolbar（工具行，左主操作右次要）→
+ * 默认插槽（表格区，AgTable 自带分页）。
+ * 未使用分行的老页面自动落在整体内边距模式，行为不变。
  */
+import { computed, useSlots } from 'vue';
+
+const slots = useSlots();
+const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
 </script>
 
 <template>
-  <div class="flex-1 min-h-0 bg-white">
-    <div class="flex h-full min-h-0 flex-col gap-[8px] px-[16px] py-[12px]">
+  <div class="flex-1 min-h-0 bg-white flex flex-col overflow-hidden">
+    <div
+      v-if="$slots.stat"
+      class="flex-none border-b border-[#f0f0f0]"
+    >
+      <slot name="stat" />
+    </div>
+    <div
+      v-if="$slots.filter"
+      class="flex-none px-[16px] pt-[12px] pb-[4px]"
+    >
+      <slot name="filter" />
+    </div>
+    <div
+      v-if="$slots.toolbar"
+      class="flex-none flex items-center justify-between flex-wrap gap-[12px] px-[16px] py-[10px]"
+    >
+      <div class="flex items-center gap-[12px] min-w-0">
+        <slot name="toolbar" />
+      </div>
+      <div class="flex items-center gap-[12px]">
+        <slot name="toolbar-right" />
+      </div>
+    </div>
+    <div
+      class="flex min-h-0 flex-1 flex-col"
+      :class="hasRows ? 'px-[16px] pb-[12px]' : 'px-[16px] py-[12px]'"
+    >
       <slot />
     </div>
   </div>

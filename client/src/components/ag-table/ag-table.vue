@@ -277,6 +277,13 @@ function handlePageSizeChange(ps: number) {
         @grid-pre-destroyed="handleGridPreDestroyed"
       />
     </div>
+    <!-- 表尾插槽：合计行 / 视图切换等（位于表格与分页之间） -->
+    <div
+      v-if="$slots.footer"
+      class="flex-none border-t border-[#f0f0f0]"
+    >
+      <slot name="footer" />
+    </div>
     <NPagination
       v-if="paginationView"
       class="my-[8px] flex justify-end"

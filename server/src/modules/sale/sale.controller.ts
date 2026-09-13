@@ -8,6 +8,7 @@ import {
   SalesCreateSchema,
   SalesExecuteSchema,
   SalesIdSchema,
+  SalesItemSummaryQuerySchema,
   SalesListQuerySchema,
   SalesUpdateSchema,
   type SaleReturnCancelDto,
@@ -17,6 +18,7 @@ import {
   type SalesCreateDto,
   type SalesExecuteDto,
   type SalesIdDto,
+  type SalesItemSummaryQuery,
   type SalesListQuery,
   type SalesUpdateDto,
 } from '@butler/api-contracts';
@@ -42,6 +44,14 @@ export class SaleController {
   @RequirePermissions('sale.pos')
   salesList(@Body(new ZodValidationPipe(SalesListQuerySchema)) query: SalesListQuery) {
     return this.sale.list(query);
+  }
+
+  @Post('item-summary')
+  @RequirePermissions('sale.pos')
+  salesItemSummary(
+    @Body(new ZodValidationPipe(SalesItemSummaryQuerySchema)) query: SalesItemSummaryQuery,
+  ) {
+    return this.sale.itemSummary(query);
   }
 
   @Post('detail')

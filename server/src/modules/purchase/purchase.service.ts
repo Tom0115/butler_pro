@@ -10,6 +10,7 @@ import {
 import type {
   PurchaseCancelDto,
   PurchaseCreateDto,
+  PurchaseItemSummaryQuery,
   PurchaseListQuery,
   PurchaseUpdateDto,
 } from '@butler/api-contracts';
@@ -18,7 +19,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, neg, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
+import { add, dec, neg, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { calcLineAmount } from './purchase-calc.js';
 import { assertSupplierExists, lockPurchaseOrder } from './purchase-lock.js';
@@ -67,9 +68,13 @@ export class PurchaseService {
 
   // ---------------- 查询 ----------------
 
-  async list(query: PurchaseListQuery) {
-    const where = {
+  /** 列表/明细汇总共用的筛选项（hideCancelled 仅在未显式筛状态时生效） */
+  private listWhere(query: PurchaseListQuery | PurchaseItemSummaryQuery) {
+    return {
       ...(query.status ? { status: query.status } : {}),
+      ...(query.hideCancelled && !query.status
+        ? { status: { not: PURCHASE_ORDER_STATUS.CANCELLED } }
+        : {}),
       ...(query.keyword
         ? {
             OR: [
@@ -79,7 +84,11 @@ export class PurchaseService {
           }
         : {}),
     };
-    const [rows, total] = await Promise.all([
+  }
+
+  async list(query: PurchaseListQuery) {
+    const where = this.listWhere(query);
+    const [rows, total, agg] = await Promise.all([
       this.prisma.purchaseOrder.findMany({
         where,
         include: { supplier: { select: { name: true } }, creator: { select: { name: true } } },
@@ -88,11 +97,52 @@ export class PurchaseService {
         take: query.pageSize,
       }),
       this.prisma.purchaseOrder.count({ where }),
+      // 表尾合计：当前筛选全量（非当前页）
+      this.prisma.purchaseOrder.aggregate({ _sum: { totalAmount: true, paidAmount: true }, where }),
     ]);
+    const payable = dec(agg._sum.totalAmount ?? '0');
+    const paid = dec(agg._sum.paidAmount ?? '0');
     return {
       list: rows.map((r) => ({ ...this.headDto(r), items: undefined })),
       total,
+      totals: [
+        { label: '应付合计', value: moneyText(payable) },
+        { label: '实付合计', value: moneyText(paid) },
+        { label: '待付合计', value: moneyText(payable.sub(paid)) },
+      ],
     };
+  }
+
+  /** 商品明细视图：当前筛选下按商品汇总订购/已收/金额 */
+  async itemSummary(query: PurchaseItemSummaryQuery) {
+    const grouped = await this.prisma.purchaseOrderItem.groupBy({
+      by: ['productId'],
+      _sum: { orderedQty: true, receivedQty: true, amount: true },
+      where: { purchaseOrder: this.listWhere(query) },
+      orderBy: { _sum: { amount: 'desc' } },
+    });
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: grouped.map((g) => g.productId) } },
+      select: { id: true, code: true, name: true, spec: true, unit: { select: { name: true } } },
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const list = grouped
+      .map((g) => {
+        const p = byId.get(g.productId);
+        if (!p) return null;
+        return {
+          productId: Number(g.productId),
+          code: p.code,
+          name: p.name,
+          spec: p.spec,
+          unitName: p.unit.name,
+          orderedQty: qtyText(g._sum.orderedQty ?? '0'),
+          receivedQty: qtyText(g._sum.receivedQty ?? '0'),
+          amount: moneyText(g._sum.amount ?? '0'),
+        };
+      })
+      .filter((r) => r != null);
+    return { list };
   }
 
   async detail(id: number) {

@@ -100,8 +100,25 @@ export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
 export const SalesListQuerySchema = PageQuerySchema.extend({
   status: z.enum(['pending', 'completed', 'cancelled']).optional(),
   keyword: z.string().optional(), // 单号 / 客户名
+  /** 隐藏已作废单据（未指定 status 时生效） */
+  hideCancelled: z.boolean().optional(),
 });
 export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
+
+/** 商品明细视图：当前筛选下按商品汇总（对标智慧记"商品明细"切换视图） */
+export const SalesItemSummaryQuerySchema = SalesListQuerySchema.omit({ page: true, pageSize: true });
+export type SalesItemSummaryQuery = z.infer<typeof SalesItemSummaryQuerySchema>;
+
+export const SalesItemSummaryDtoSchema = z.object({
+  productId: z.number(),
+  code: z.string(),
+  name: z.string(),
+  spec: z.string().nullable(),
+  unitName: z.string(),
+  qty: moneyDtoSchema(),
+  amount: moneyDtoSchema(),
+});
+export type SalesItemSummaryDto = z.infer<typeof SalesItemSummaryDtoSchema>;
 
 export const SalesItemInputSchema = z.object({
   productId: z.number().int({ message: '请选择商品' }),
@@ -157,7 +174,15 @@ export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 export const salesContracts = {
   salesList: defineEndpoint('POST', '/sale/list', {
     body: SalesListQuerySchema,
-    response: PageResultSchema(SalesOrderDtoSchema),
+    response: PageResultSchema(SalesOrderDtoSchema).extend({
+      /** 表尾合计（当前筛选全量金额，非当前页） */
+      totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
+    }),
+  }),
+  /** 商品明细视图：按商品汇总当前筛选的全部明细 */
+  salesItemSummary: defineEndpoint('POST', '/sale/item-summary', {
+    body: SalesItemSummaryQuerySchema,
+    response: z.object({ list: z.array(SalesItemSummaryDtoSchema) }),
   }),
   salesDetail: defineEndpoint('POST', '/sale/detail', {
     body: SalesIdSchema,

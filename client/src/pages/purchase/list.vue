@@ -1,19 +1,20 @@
 <script setup lang="ts">
 defineOptions({ name: 'PurchaseList' });
 import CardShell from '@/components/list-page/card-shell.vue';
-import { NButton, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
+import FilterBar from '@/components/common/filter-bar.vue';
+import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import {
   PURCHASE_ORDER_STATUS_NAMES,
   PURCHASE_PAYMENT_STATUS_NAMES,
+  type PurchaseItemSummaryDto,
   type PurchaseOrderDto,
   type PurchaseOrderStatus,
 } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import AppIcon from '@/components/app-icon/app-icon.vue';
-import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { useQuickCreateParam } from '@/composables/use-quick-create';
@@ -38,6 +39,7 @@ const canDirectInbound = has('purchase.manage') && has('inventory.adjust'); // �
 
 const status = ref<PurchaseOrderStatus | undefined>();
 const keyword = ref('');
+const hideCancelled = ref(true);
 const detailId = ref<number | null>(null);
 const debouncedKeyword = useDebounced(keyword);
 const { page, pageSize, setPage, pagination } = usePagination();
@@ -45,18 +47,45 @@ const { page, pageSize, setPage, pagination } = usePagination();
 // 免单直入弹窗
 const directOpen = ref(false);
 
+// 底部视图切换：单据列表 ↔ 商品明细（按商品汇总）
+const view = ref<'orders' | 'items'>('orders');
+
 const listQuery = useQuery({
-  queryKey: ['purchase', 'list', { page, pageSize, status, keyword: debouncedKeyword }],
+  queryKey: ['purchase', 'list', { page, pageSize, status, keyword: debouncedKeyword, hideCancelled }],
   queryFn: () =>
     purchaseApi.purchaseList({
       page: page.value,
       pageSize: pageSize.value,
       status: status.value,
       keyword: debouncedKeyword.value || undefined,
+      hideCancelled: hideCancelled.value,
     }),
   placeholderData: (prev) => prev,
 });
 const { data: listData, isFetching, refetch } = listQuery;
+
+// 商品明细视图（仅切换到该视图时查询）
+const summaryQuery = useQuery({
+  queryKey: ['purchase', 'item-summary', { status, keyword: debouncedKeyword, hideCancelled }],
+  queryFn: () =>
+    purchaseApi.purchaseItemSummary({
+      status: status.value,
+      keyword: debouncedKeyword.value || undefined,
+      hideCancelled: hideCancelled.value,
+    }),
+  enabled: computed(() => view.value === 'items'),
+  placeholderData: (prev) => prev,
+});
+const { data: summaryData, isFetching: summaryFetching } = summaryQuery;
+const summaryColumns: AgTableColumn<PurchaseItemSummaryDto>[] = [
+  { field: 'code', headerName: '编码', width: 110 },
+  { field: 'name', headerName: '商品', flex: 1, minWidth: 160, tooltipField: 'name' },
+  { field: 'spec', headerName: '规格', width: 140, valueFormatter: (p) => p.value ?? '—' },
+  { field: 'unitName', headerName: '单位', width: 70 },
+  { field: 'orderedQty', headerName: '订购数量', width: 110 },
+  { field: 'receivedQty', headerName: '已收数量', width: 110 },
+  { field: 'amount', headerName: '金额', width: 120, valueFormatter: (p) => money(p.value) },
+];
 
 // 菜单"新增采购单"快捷入口
 useQuickCreateParam(() => router.push('/purchase/create'));
@@ -213,24 +242,33 @@ function onTabChange(k: string | number) {
 
 <template>
   <CardShell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      采购单
-    </h4>
-    <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <SearchInput
+    <template #filter>
+      <FilterBar
         v-model:value="keyword"
         placeholder="单号 / 供应商"
-        style="width: 220px"
         @update:value="() => setPage(1)"
-      />
-      <NButton @click="() => refetch()">
-        <template #icon>
-          <AppIcon
-            name="refresh"
-            :size="14"
-          />
-        </template>
-      </NButton>
+      >
+        <NCheckbox
+          v-model:checked="hideCancelled"
+          @update:checked="() => setPage(1)"
+        >
+          隐藏作废单据
+        </NCheckbox>
+      </FilterBar>
+    </template>
+    <template #toolbar>
+      <NTabs
+        :value="status ?? 'all'"
+        type="line"
+        @update:value="onTabChange"
+      >
+        <NTabPane
+          v-for="t in PURCHASE_TAB_ITEMS"
+          :key="t.key"
+          :name="t.key"
+          :tab="t.label"
+        />
+      </NTabs>
       <template v-if="canManage">
         <NButton
           :disabled="!canDirectInbound"
@@ -257,29 +295,70 @@ function onTabChange(k: string | number) {
           新增采购单
         </NButton>
       </template>
-    </div>
-
-    <NTabs
-      :value="status ?? 'all'"
-      type="line"
-      @update:value="onTabChange"
-    >
-      <NTabPane
-        v-for="t in PURCHASE_TAB_ITEMS"
-        :key="t.key"
-        :name="t.key"
-        :tab="t.label"
-      />
-    </NTabs>
+    </template>
+    <template #toolbar-right>
+      <NButton @click="() => refetch()">
+        <template #icon>
+          <AppIcon
+            name="refresh"
+            :size="14"
+          />
+        </template>
+      </NButton>
+    </template>
 
     <AgTable
+      v-if="view === 'orders'"
       row-key="id"
       persistence-key="purchase.list"
       :columns="columns"
       :row-data="listData?.list"
       :loading="isFetching"
       :pagination="pagination(listData?.total ?? 0)"
-    />
+    >
+      <template #footer>
+        <div class="flex items-center justify-between px-[16px] py-[6px]">
+          <div class="flex items-center gap-[24px]">
+            <span
+              v-for="t in listData?.totals"
+              :key="t.label"
+              class="text-[13px]"
+            >
+              <span class="text-black/45">{{ t.label }}：</span>
+              <span class="font-semibold">{{ t.value }}</span>
+            </span>
+          </div>
+          <NButton
+            text
+            type="primary"
+            size="small"
+            @click="view = 'items'"
+          >
+            商品明细
+          </NButton>
+        </div>
+      </template>
+    </AgTable>
+    <AgTable
+      v-else
+      row-key="productId"
+      :columns="summaryColumns"
+      :row-data="summaryData?.list"
+      :loading="summaryFetching"
+    >
+      <template #footer>
+        <div class="flex justify-center py-[6px]">
+          <NButton
+            text
+            type="primary"
+            size="small"
+            @click="view = 'orders'"
+          >
+            单据列表
+          </NButton>
+        </div>
+      </template>
+    </AgTable>
 
     <DirectInboundModal
       :open="directOpen"
