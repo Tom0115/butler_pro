@@ -66,7 +66,7 @@ async function onFinish() {
 <template>
   <div style="max-width: 420px; margin: 80px auto; padding: 0 16px">
     <NCard>
-      <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+      <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
         修改密码
       </h4>
       <p

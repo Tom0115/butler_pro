@@ -213,7 +213,7 @@ const lineColumns: AgTableColumn<EditLine>[] = [
     v-else
     style="max-width: 1100px"
   >
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+    <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
       编辑销售单（保存后自动冲正重出）
     </h4>
     <AgTable

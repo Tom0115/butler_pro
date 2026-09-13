@@ -169,7 +169,7 @@ const passthroughOptions = computed(() => {
 });
 const overlayNoRows = computed(() =>
   props.emptyText
-    ? `<div class="py-6 text-sm text-black/25">${escapeHtml(props.emptyText)}</div>`
+    ? `<div class="py-[24px] text-sm text-black/25">${escapeHtml(props.emptyText)}</div>`
     : undefined,
 );
 

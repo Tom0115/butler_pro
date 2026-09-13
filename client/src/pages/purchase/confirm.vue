@@ -153,7 +153,7 @@ const columns: AgTableColumn<ConfirmRow>[] = [
 
 <template>
   <div style="max-width: 980px">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+    <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
       货到入库确认
     </h4>
     <p style="color: rgba(0, 0, 0, 0.45); margin: 0 0 16px">

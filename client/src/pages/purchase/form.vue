@@ -171,7 +171,7 @@ async function onSubmit() {
 
 <template>
   <div style="max-width: 980px">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+    <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
       {{ editingId ? '编辑采购单' : '新增采购单' }}
     </h4>
     <NForm

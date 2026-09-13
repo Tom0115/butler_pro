@@ -95,7 +95,7 @@ const latestColumns: AgTableColumn<LatestOrder>[] = [
 
 <template>
   <div>
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+    <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
       仪表盘
     </h4>
 

@@ -160,7 +160,7 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
 
 <template>
   <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+    <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
       {{ title }}管理
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">

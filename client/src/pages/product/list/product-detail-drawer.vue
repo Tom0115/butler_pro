@@ -87,7 +87,7 @@ function dash(v: string | null | undefined): string {
           </NDescriptionsItem>
         </NDescriptions>
 
-        <h5 class="mt-4 mb-2 text-[15px] font-semibold">
+        <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
           价格
         </h5>
         <NDescriptions
@@ -107,7 +107,7 @@ function dash(v: string | null | undefined): string {
           </NDescriptionsItem>
         </NDescriptions>
 
-        <h5 class="mt-4 mb-2 text-[15px] font-semibold">
+        <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
           库存
         </h5>
         <NDescriptions
@@ -128,7 +128,7 @@ function dash(v: string | null | undefined): string {
         </NDescriptions>
 
         <template v-if="canSeeCost">
-          <h5 class="mt-4 mb-2 text-[15px] font-semibold">
+          <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
             采购信息
           </h5>
           <NDescriptions
