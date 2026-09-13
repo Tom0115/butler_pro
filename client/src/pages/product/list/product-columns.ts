@@ -13,6 +13,9 @@ export interface ProductColumnHandlers {
   onDelete: (row: ProductDto) => void;
 }
 
+// 停用 Tag 专属灰（列表状态列与详情抽屉标题共用）：弱化表达"不可用"，文字深于占位灰以免像空值
+export const DISABLED_TAG_COLOR = { color: '#f4f4f5', textColor: '#71717a' };
+
 /**
  * 商品列表列定义（AgTable = AG Grid ColDef 透传）：成本列按 product.cost 权限显隐、
  * 操作列按 product.manage 显隐（A5）。排序/筛选按需单列开启（默认关闭，见 AgTable 默认配置）。
@@ -106,11 +109,9 @@ export function buildProductColumns(
       cellRenderer: cellRendererFn<ProductDto, ProductDto['status']>((p) =>
         h(
           NTag,
-          {
-            type: p.value === PRODUCT_STATUS.ENABLED ? 'success' : 'default',
-            size: 'small',
-            bordered: false,
-          },
+          p.value === PRODUCT_STATUS.ENABLED
+            ? { type: 'success', size: 'small', bordered: false }
+            : { size: 'small', bordered: false, color: DISABLED_TAG_COLOR },
           () => (p.value != null ? PRODUCT_STATUS_NAMES[p.value] : ''),
         ),
       ),

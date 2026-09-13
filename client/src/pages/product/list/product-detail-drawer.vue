@@ -9,6 +9,7 @@ import {
 } from 'naive-ui';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES, type ProductDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
+import { DISABLED_TAG_COLOR } from './product-columns';
 
 /** 商品详情抽屉：只读档案展示；自动维护的采购信息（成本组）在此有查看入口，编辑跳独立表单页 */
 defineProps<{ detailRow: ProductDto | null; canSeeCost: boolean }>();
@@ -29,20 +30,24 @@ function dash(v: string | null | undefined): string {
       <!-- 状态是整条档案的标志位，放标题行一眼可见 -->
       <template #header>
         <div class="flex items-center gap-[8px]">
-          <span>商品详情{{ detailRow ? ` · ${detailRow.name}` : '' }}</span>
+          <span>商品详情</span>
+        </div>
+      </template>
+      <template v-if="detailRow">
+        <div class="flex items-center gap-[8px] mb-[8px]">
+          <h5 class="text-[15px] font-semibold">
+            基本信息
+          </h5>
           <NTag
             v-if="detailRow"
             size="small"
-            :type="detailRow.status === PRODUCT_STATUS.ENABLED ? 'success' : 'error'"
+            :bordered="false"
+            :type="detailRow.status === PRODUCT_STATUS.ENABLED ? 'success' : 'default'"
+            :color="detailRow.status === PRODUCT_STATUS.ENABLED ? undefined : DISABLED_TAG_COLOR"
           >
             {{ PRODUCT_STATUS_NAMES[detailRow.status] }}
           </NTag>
         </div>
-      </template>
-      <template v-if="detailRow">
-        <h5 class="mb-2 text-[15px] font-semibold">
-          基本信息
-        </h5>
         <NDescriptions
           size="small"
           :column="1"
