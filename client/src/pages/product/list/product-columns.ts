@@ -1,13 +1,16 @@
-import { NButton, NPopconfirm, NTag } from 'naive-ui';
+import { NButton, NDropdown, NTag } from 'naive-ui';
+import type { DropdownOption } from 'naive-ui';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES, type ProductDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
 import { cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 
-/** 列操作回调（由列表页注入：编辑/复制/删除） */
+// 列操作回调（由列表页注入）：查看 = 详情抽屉；删除的确认弹窗在 list.vue 内处理
 export interface ProductColumnHandlers {
+  onView: (row: ProductDto) => void;
   onEdit: (row: ProductDto) => void;
   onCopy: (row: ProductDto) => void;
-  onDelete: (id: number) => void;
+  onToggleStatus: (row: ProductDto) => void;
+  onDelete: (row: ProductDto) => void;
 }
 
 /**
@@ -25,26 +28,37 @@ export function buildProductColumns(
     ? [{ field: 'purchasePrice', headerName: '进货价', width: 100, valueFormatter: (p) => money(p.value) }]
     : [];
 
+  // 操作列：查看/修改 高频内联，低频动作（复制/启停/删除）收进"更多"下拉
   const actionColumns: AgTableColumn<ProductDto>[] = canManage
     ? [
         {
           colId: 'actions',
           headerName: '操作',
-          width: 170,
+          width: 150,
           pinned: 'right',
           cellRenderer: cellRendererFn<ProductDto, unknown>((p) => {
             const row = p.data;
             if (!row) return null;
+            const moreOptions: DropdownOption[] = [
+              { label: '复制', key: 'copy' },
+              { label: row.status === PRODUCT_STATUS.ENABLED ? '停用' : '启用', key: 'toggle-status' },
+              { label: '删除', key: 'delete' },
+            ];
             return h('span', { style: { display: 'inline-flex', gap: '4px' } }, [
-              h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => handlers.onEdit(row) }, () => '编辑'),
-              h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => handlers.onCopy(row) }, () => '复制'),
+              h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => handlers.onView(row) }, () => '查看'),
+              h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => handlers.onEdit(row) }, () => '修改'),
               h(
-                NPopconfirm,
-                { onPositiveClick: () => handlers.onDelete(row.id) },
+                NDropdown,
                 {
-                  default: () => '删除后不可恢复，确认删除该商品？',
-                  trigger: () => h(NButton, { text: true, type: 'error', size: 'small' }, () => '删除'),
+                  trigger: 'click',
+                  options: moreOptions,
+                  onSelect: (key: string | number) => {
+                    if (key === 'copy') handlers.onCopy(row);
+                    else if (key === 'toggle-status') handlers.onToggleStatus(row);
+                    else if (key === 'delete') handlers.onDelete(row);
+                  },
                 },
+                () => h(NButton, { text: true, type: 'primary', size: 'small' }, () => '更多'),
               ),
             ]);
           }),
@@ -90,8 +104,14 @@ export function buildProductColumns(
       headerName: '状态',
       width: 80,
       cellRenderer: cellRendererFn<ProductDto, ProductDto['status']>((p) =>
-        h(NTag, { type: p.value === PRODUCT_STATUS.ENABLED ? 'success' : 'default' }, () =>
-          p.value != null ? PRODUCT_STATUS_NAMES[p.value] : '',
+        h(
+          NTag,
+          {
+            type: p.value === PRODUCT_STATUS.ENABLED ? 'success' : 'default',
+            size: 'small',
+            bordered: false,
+          },
+          () => (p.value != null ? PRODUCT_STATUS_NAMES[p.value] : ''),
         ),
       ),
     },

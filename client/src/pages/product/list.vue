@@ -128,8 +128,11 @@ function openCopy(row: ProductDto) {
   void router.push({ path: '/product/create', query: { copy: String(row.id) } });
 }
 
-// ---- 详情抽屉：行点击打开，编辑跳独立表单页 ----
+// ---- 详情抽屉：行双击或操作列"查看"打开，底部编辑跳独立表单页 ----
 const detailRow = ref<ProductDto | null>(null);
+function openDetail(row: ProductDto) {
+  detailRow.value = row;
+}
 function openDetailEdit(row: ProductDto) {
   detailRow.value = null;
   openEdit(row);
@@ -143,11 +146,40 @@ const { mutate: deleteMutate } = useMutation({
   },
 });
 
+// 操作列"删除"确认（下拉内放不下 Popconfirm，与批量删除同用 dialog）
+function confirmDelete(row: ProductDto) {
+  dialog.warning({
+    title: '删除商品',
+    content: `删除后不可恢复，确定删除「${row.name}」？`,
+    positiveText: '删除',
+    negativeText: '取消',
+    onPositiveClick: () => deleteMutate(row.id),
+  });
+}
+
+// 操作列"启停"：复用批量启停接口，单行动作不清空已勾选行
+const { mutate: toggleStatusMutate } = useMutation({
+  mutationFn: ({ row, next }: { row: ProductDto; next: ProductDto['status'] }) =>
+    productApi.productBatchStatus({ ids: [row.id], status: next }),
+  onSuccess: (_r, { row, next }) => {
+    toastSuccess(`已${PRODUCT_STATUS_NAMES[next]}「${row.name}」`);
+    void queryClient.invalidateQueries({ queryKey: ['product'] });
+  },
+});
+function toggleStatus(row: ProductDto) {
+  toggleStatusMutate({
+    row,
+    next: row.status === PRODUCT_STATUS.ENABLED ? PRODUCT_STATUS.DISABLED : PRODUCT_STATUS.ENABLED,
+  });
+}
+
 const columns = computed(() =>
   buildProductColumns(canManage, canSeeCost, {
+    onView: openDetail,
     onEdit: openEdit,
     onCopy: openCopy,
-    onDelete: (id) => deleteMutate(id),
+    onToggleStatus: toggleStatus,
+    onDelete: confirmDelete,
   }),
 );
 
@@ -178,12 +210,11 @@ const tableGridOptions: AgTableGridOptions<ProductDto> = {
   onSelectionChanged: (e) => {
     selectedCount.value = e.api.getSelectedRows().length;
   },
-  // 行点击打开详情抽屉；勾选框列（无 field）与操作列不触发
-  onCellClicked: (e) => {
+  // 行双击打开详情抽屉（单击不动作防误触）；勾选框列（无 field）与操作列不触发
+  onCellDoubleClicked: (e) => {
     if (!e.colDef.field || e.colDef.colId === 'actions') return;
     if (e.data) detailRow.value = e.data;
   },
-  getRowStyle: () => ({ cursor: 'pointer' }),
 };
 
 /** 批量操作菜单项 key：启停两项拆为子菜单，删除单独分组放最后 */
