@@ -196,6 +196,8 @@ export class ProductImportService {
                   minStock: r.minStock != null ? moneyText(r.minStock) : null,
                   maxStock: r.maxStock != null ? moneyText(r.maxStock) : null,
                   avgCost: r.costPrice != null ? costText(r.costPrice) : null,
+                  // 期初成本归档：与手工建档同口径（建档写入后不变）
+                  initialAvgCost: r.costPrice != null ? costText(r.costPrice) : null,
                   status: 'enabled',
                   remark: null,
                   creatorId: BigInt(operator.sub),

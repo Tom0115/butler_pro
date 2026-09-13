@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   ERR,
+  INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
 } from '@butler/api-contracts';
@@ -174,6 +175,13 @@ export class ProductService {
         unit: { select: { name: true } },
         inventory: { select: { qty: true } },
         defaultSupplier: { select: { name: true } },
+        // 期初库存来源 = INIT 流水（库存真相在流水，不在商品表）
+        inventoryRecords: {
+          where: { bizType: INVENTORY_BIZ_TYPES.INIT },
+          orderBy: { id: 'asc' },
+          take: 1,
+          select: { changeQty: true },
+        },
       },
     });
     if (!row) {
@@ -285,6 +293,8 @@ export class ProductService {
               minStock: dto.minStock != null ? moneyText(dto.minStock) : null,
               maxStock: dto.maxStock != null ? moneyText(dto.maxStock) : null,
               avgCost: dto.initialAvgCost != null ? costText(dto.initialAvgCost) : null,
+              // 期初成本归档：建档后不再修改（A3 重算只更新 avg_cost），编辑页只读展示
+              initialAvgCost: dto.initialAvgCost != null ? costText(dto.initialAvgCost) : null,
               status: dto.status,
               remark: dto.remark,
               creatorId: BigInt(operator.sub),
@@ -476,6 +486,7 @@ export class ProductService {
       minStock: bigint | number | string | object | null;
       maxStock: bigint | number | string | object | null;
       avgCost: bigint | number | string | object | null;
+      initialAvgCost: bigint | number | string | object | null;
       lastCostPrice: bigint | number | string | object | null;
       lastPurchaseDate: Date | null;
       status: 'enabled' | 'disabled';
@@ -484,6 +495,8 @@ export class ProductService {
     } & {
       inventory?: { qty: bigint | number | string | object } | null;
       defaultSupplier?: { name: string } | null;
+      // 仅详情 include（列表行无此键 → initialQty 输出 undefined，契约允许）
+      inventoryRecords?: { changeQty: bigint | number | string | object }[];
     },
     canSeeCost: boolean,
   ): ProductDto {
@@ -514,6 +527,14 @@ export class ProductService {
       lastPurchaseDate: canSeeCost && r.lastPurchaseDate ? formatDate(r.lastPurchaseDate) : null,
       defaultSupplierName: canSeeCost ? (r.defaultSupplier?.name ?? null) : null,
       qty: r.inventory ? qtyText(r.inventory.qty as DecInput) : '0.00',
+      // 期初归档：库存取 INIT 流水（仅详情装载），成本为建档归档列（product.cost 权限）
+      initialQty:
+        r.inventoryRecords == null
+          ? undefined
+          : r.inventoryRecords[0] != null
+            ? qtyText(r.inventoryRecords[0].changeQty as DecInput)
+            : null,
+      initialAvgCost: canSeeCost && r.initialAvgCost != null ? txt4(r.initialAvgCost) : null,
       canSeeCost,
       createdAt: formatDateTime(r.createdAt),
     };

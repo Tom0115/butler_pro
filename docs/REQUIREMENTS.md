@@ -406,6 +406,7 @@
 | spec | varchar(50) 可空 | 规格（如 500ml×24/箱） |
 | unit_id | bigint FK | 计量单位（units 表，下拉选择） |
 | avg_cost | decimal(12,4) | **移动加权平均成本，系统自动维护**（4 位小数，减少小数量入库的累积误差）；表单"成本价"仅为其初始值 |
+| initial_avg_cost | decimal(12,4) 可空 | 期初成本归档（建档时写入后**永不修改**，仅编辑页只读展示，仅 product.cost 可见；A3 重算只改 avg_cost；存量商品未回填为空） |
 | default_supplier_id | bigint FK 可空 | 默认供应商（最近一次采购的供应商，入库时自动维护） |
 | last_cost_price | decimal(12,2) 可空 | 最近进价（最近一次入库实收单价，自动维护；开采购单自动带出） |
 | last_purchase_date | date 可空 | 最近入库日期（自动维护） |

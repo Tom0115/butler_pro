@@ -125,6 +125,7 @@ model Product {
   unitId               BigInt                @map("unit_id")
   unit                 Unit                  @relation(fields: [unitId], references: [id])
   avgCost              Decimal?              @map("avg_cost") @db.Decimal(12, 4) // 移动加权均价：仅入库时重算（A3），期初成本为其初始值
+  initialAvgCost       Decimal?              @map("initial_avg_cost") @db.Decimal(12, 4) // 期初成本归档：建档写入后不变（A3 重算只改 avg_cost），仅编辑页展示
   defaultSupplierId    BigInt?               @map("default_supplier_id")
   defaultSupplier      Supplier?             @relation(fields: [defaultSupplierId], references: [id], onDelete: SetNull) // M3 入库时联动维护；删供应商置空不拦删
   lastCostPrice        Decimal?              @map("last_cost_price") @db.Decimal(12, 2) // 最近进价（M3 入库时维护）

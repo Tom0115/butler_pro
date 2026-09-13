@@ -349,10 +349,8 @@ function cancel() {
             </NFormItem>
           </div>
 
-          <table
-            v-if="isCreate"
-            class="mt-[12px] w-full max-w-[1040px] border-collapse text-[14px]"
-          >
+          <!-- 初始库存/初始成本为建档归档：新建可填，编辑只读展示（改库存走库存调整，成本由入库按 A3 重算） -->
+          <table class="mt-[12px] w-full max-w-[1040px] border-collapse text-[14px]">
             <thead>
               <tr class="bg-[#fafafa]">
                 <th
@@ -365,7 +363,10 @@ function cancel() {
                 >
                   <span class="inline-flex items-center justify-center gap-[4px]">
                     初始库存
-                    <NTooltip :style="{ maxWidth: '240px' }">
+                    <NTooltip
+                      v-if="isCreate"
+                      :style="{ maxWidth: '240px' }"
+                    >
                       <template #trigger>
                         <AppIcon
                           name="circle-help"
@@ -383,7 +384,10 @@ function cancel() {
                 >
                   <span class="inline-flex items-center justify-center gap-[4px]">
                     初始成本
-                    <NTooltip :style="{ maxWidth: '240px' }">
+                    <NTooltip
+                      v-if="isCreate"
+                      :style="{ maxWidth: '240px' }"
+                    >
                       <template #trigger>
                         <AppIcon
                           name="circle-help"
@@ -404,24 +408,28 @@ function cancel() {
                 </td>
                 <td class="border border-[#f0f0f0] px-[12px] py-[8px]">
                   <MoneyInput
+                    v-if="isCreate"
                     v-model:model-value="formModel.initialQty"
                     :precision="2"
                     min="0"
                     placeholder="0 = 不生成期初流水"
                     class="w-full"
                   />
+                  <span v-else>{{ formModel.initialQty || '0.00' }}</span>
                 </td>
                 <td
                   v-if="canSeeCost"
                   class="border border-[#f0f0f0] px-[12px] py-[8px]"
                 >
                   <MoneyInput
+                    v-if="isCreate"
                     v-model:model-value="formModel.initialAvgCost"
                     :precision="2"
                     min="0"
                     placeholder="作为移动加权均价初值"
                     class="w-full"
                   />
+                  <span v-else>{{ formModel.initialAvgCost || '—' }}</span>
                 </td>
               </tr>
             </tbody>

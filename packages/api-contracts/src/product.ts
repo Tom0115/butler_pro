@@ -51,6 +51,11 @@ export const ProductDtoSchema = z.object({
   qty: moneyDtoSchema().nullable(), // 实时库存（product.view 可见）
   canSeeCost: z.boolean(), // 服务端按角色下发，前端据此显隐成本列
   createdAt: z.string(),
+  // 期初归档（编辑页只读展示；列表不返回）
+  /** 期初库存：来源 = INIT 流水（库存真相在流水，不在商品表），仅详情端点返回 */
+  initialQty: moneyDtoSchema().nullable().optional(),
+  /** 期初成本：建档时归档的移动均价初值，建档后永不修改；product.cost 权限，无权限/未存档为 null */
+  initialAvgCost: costDtoSchema().nullable(),
 });
 
 export type ProductDto = z.infer<typeof ProductDtoSchema>;

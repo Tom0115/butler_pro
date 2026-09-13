@@ -125,6 +125,9 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     formModel.maxStock = d.maxStock ?? '';
     formModel.status = asCopy ? 'enabled' : d.status;
     formModel.remark = d.remark ?? '';
+    // 期初归档（编辑页只读展示；复制是新建档，期初不跟随）
+    formModel.initialQty = asCopy ? '' : (d.initialQty ?? '');
+    formModel.initialAvgCost = asCopy ? '' : (d.initialAvgCost ?? '');
     warningEnabled.value = formModel.minStock !== '' || formModel.maxStock !== '';
   }
 
