@@ -55,8 +55,8 @@ model Unit {
   @@map("units")
 }
 
-// 两级分类（REQUIREMENTS 5.6）。唯一约束为部分唯一索引（大类名全局唯一 +
-// 小类名同父唯一），Prisma 无法表达，在迁移 SQL 中手工创建
+// 多级分类（REQUIREMENTS 5.6：5 级封顶，深度/防环由服务层校验）。唯一约束为部分唯一
+// 索引（一级名全局唯一 + 非一级名同父唯一），Prisma 无法表达，在迁移 SQL 中手工创建
 model Category {
   id        BigInt     @id @default(autoincrement())
   name      String     @db.VarChar(50)
@@ -112,24 +112,25 @@ enum ProductStatus {
 // （pinyin-pro 生成），统一小写、空格分隔；多关键词 AND 全命中。千级 LIKE 全表扫毫秒级，不建索引
 model Product {
   id                   BigInt                @id @default(autoincrement())
-  code                 String                @unique @db.VarChar(32) // 纯数字流水，起始 1001，可手改自定义
+  code                 String                @unique @db.VarChar(32) // 任意字符组合；自动生成为纯数字流水（起始 1001）
   name                 String                @db.VarChar(100)
   aliases              String?               @db.VarChar(500) // 逗号分隔别名（单项不含逗号，契约层校验）
   searchText           String                @map("search_text")
-  categoryId           BigInt                @map("category_id")
-  category             Category              @relation(fields: [categoryId], references: [id])
+  // 未分类支持（REQUIREMENTS 5.6 放开分类必选）：null = 未分类
+  categoryId           BigInt?               @map("category_id")
+  category             Category?             @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   brandId              BigInt?               @map("brand_id")
   brand                Brand?                @relation(fields: [brandId], references: [id], onDelete: Restrict)
   spec                 String?               @db.VarChar(50)
   unitId               BigInt                @map("unit_id")
   unit                 Unit                  @relation(fields: [unitId], references: [id])
   avgCost              Decimal?              @map("avg_cost") @db.Decimal(12, 4) // 移动加权均价：仅入库时重算（A3），期初成本为其初始值
-  minSalePrice         Decimal?              @map("min_sale_price") @db.Decimal(12, 2)
   defaultSupplierId    BigInt?               @map("default_supplier_id")
   defaultSupplier      Supplier?             @relation(fields: [defaultSupplierId], references: [id], onDelete: SetNull) // M3 入库时联动维护；删供应商置空不拦删
   lastCostPrice        Decimal?              @map("last_cost_price") @db.Decimal(12, 2) // 最近进价（M3 入库时维护）
   lastPurchaseDate     DateTime?             @map("last_purchase_date") @db.Date // 最近入库日期
   salePrice            Decimal               @map("sale_price") @db.Decimal(12, 2)
+  purchasePrice        Decimal?              @map("purchase_price") @db.Decimal(12, 2) // 档案进货价（采购参考价，人工维护；开采购单无最近进价时带出）
   minStock             Decimal?              @map("min_stock") @db.Decimal(12, 2)
   maxStock             Decimal?              @map("max_stock") @db.Decimal(12, 2)
   status               ProductStatus         @default(enabled)
@@ -371,7 +372,7 @@ model PurchaseReturnItem {
 // 销售（REQUIREMENTS 5.2）：
 // 两种开单（D1）——即时开单 status=completed（提交即扣库存记应收）；预开单 status=pending
 // （待出库，不扣库存不记账），执行出库时才走 B1 校验扣减。散客 = customer_id 空。
-// discount_rate 百分比语义（100 = 无折扣）；unit_price 为折后成交单价（最低售价拦截口径）。
+// discount_rate 百分比语义（100 = 无折扣）；unit_price 为折后成交单价。
 // cost_price = 出库时点均价快照（A4，锁毛利）；pending 单执行出库时才写入。
 // ---------------------------------------------------------------------------
 

@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import CardShell from '@/components/list-page/card-shell.vue';
 import {
   NButton,
   NDescriptions,
   NDescriptionsItem,
   NDrawer,
   NDrawerContent,
-  NInput,
 } from 'naive-ui';
 import type { RowClickedEvent } from 'ag-grid-community';
 import { useQuery } from '@tanstack/vue-query';
@@ -16,6 +16,7 @@ import { useDebounced } from '@/composables/use-debounced';
 import { money } from '@/utils/format';
 import { cmpMoney, isNegMoney } from '@/utils/money';
 import AppIcon from '@/components/app-icon/app-icon.vue';
+import SearchInput from '@/components/search-input/search-input.vue';
 
 /**
  * 应收/应付账款共享页（3.5 / E1）：余额 = 期初 + 累计发生 − 退货 − 累计收付，实时推导。
@@ -148,16 +149,15 @@ const drillOpen = computed({
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       {{ title }}
     </h4>
     <div style="margin-bottom: 12px; display: inline-flex; gap: 8px; align-items: center">
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         :placeholder="partyLabel + '名称'"
         style="width: 220px"
-        clearable
       />
       <NButton @click="refetch()">
         <template #icon>
@@ -207,5 +207,5 @@ const drillOpen = computed({
         </template>
       </NDrawerContent>
     </NDrawer>
-  </div>
+  </CardShell>
 </template>

@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
+import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 
 /**
  * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：
@@ -107,11 +108,9 @@ export class InventoryService {
   async stockList(query: { page: number; pageSize: number; categoryId?: number; keyword?: string }) {
     let categoryIds: bigint[] | undefined;
     if (query.categoryId != null) {
-      const children = await this.prisma.category.findMany({
-        where: { parentId: BigInt(query.categoryId) },
-        select: { id: true },
-      });
-      categoryIds = [BigInt(query.categoryId), ...children.map((c) => c.id)];
+      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
+      // 多级树：连带全部子孙
+      categoryIds = collectDescendantIds(rows, BigInt(query.categoryId));
     }
     const where = {
       ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
@@ -144,7 +143,7 @@ export class InventoryService {
           productCode: p.code,
           productName: p.name,
           spec: p.spec,
-          categoryName: p.category.name,
+          categoryName: p.category?.name ?? null,
           unitName: p.unit?.name ?? null,
           qty: qtyText(qty),
           minStock: min != null ? qtyText(min) : null,

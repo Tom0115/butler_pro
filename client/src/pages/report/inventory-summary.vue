@@ -1,4 +1,6 @@
 <script setup lang="ts">
+defineOptions({ name: 'ReportInventorySummary' });
+import CardShell from '@/components/list-page/card-shell.vue';
 import { NButton, NDatePicker } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -61,8 +63,8 @@ function onRangeChange(v: [string, string] | null) {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       进销存汇总
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
@@ -93,5 +95,5 @@ function onRangeChange(v: [string, string] | null) {
       :loading="isFetching"
       :pagination="{ mode: 'local', pageSize: 20 }"
     />
-  </div>
+  </CardShell>
 </template>

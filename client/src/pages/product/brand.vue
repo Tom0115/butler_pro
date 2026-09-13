@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineOptions({ name: 'ProductBrand' });
 import type { BrandDto } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
@@ -29,6 +30,7 @@ function useBrandList(keyword: Ref<string>) {
 <template>
   <CatalogPage
     title="品牌"
+    domain="brand"
     :use-list="useBrandList"
     :columns="brandColumns"
     :name-max-length="50"

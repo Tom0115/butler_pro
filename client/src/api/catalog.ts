@@ -14,5 +14,6 @@ export const catalogApi = {
   categoryTree: defineApi(catalogContracts.categoryTree),
   categoryCreate: defineApi(catalogContracts.categoryCreate),
   categoryUpdate: defineApi(catalogContracts.categoryUpdate),
+  categorySort: defineApi(catalogContracts.categorySort),
   categoryDelete: defineApi(catalogContracts.categoryDelete),
 };

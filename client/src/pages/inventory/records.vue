@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { NInput, NSelect } from 'naive-ui';
+defineOptions({ name: 'InventoryRecords' });
+import CardShell from '@/components/list-page/card-shell.vue';
+import { NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { INVENTORY_BIZ_TYPE_NAMES, type InventoryRecordDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) => ({ value, label }));
@@ -66,16 +69,15 @@ function onBizTypeChange(v: string | null) {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       出入库流水
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         placeholder="商品名称 / 编码"
         style="width: 200px"
-        clearable
         @update:value="() => setPage(1)"
       />
       <NSelect
@@ -95,5 +97,5 @@ function onBizTypeChange(v: string | null) {
       :loading="isFetching"
       :pagination="pagination(listData?.total ?? 0)"
     />
-  </div>
+  </CardShell>
 </template>

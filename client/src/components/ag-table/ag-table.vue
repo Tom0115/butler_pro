@@ -279,7 +279,7 @@ function handlePageSizeChange(ps: number) {
     </div>
     <NPagination
       v-if="paginationView"
-      class="mt-4 flex justify-end"
+      class="my-[8px] flex justify-end"
       :item-count="paginationView.total"
       :page="paginationView.page"
       :page-size="paginationView.pageSize"

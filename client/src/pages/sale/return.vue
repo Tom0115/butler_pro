@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { NButton, NInput, NTag } from 'naive-ui';
+defineOptions({ name: 'SaleReturn' });
+import CardShell from '@/components/list-page/card-shell.vue';
+import { NButton, NTag } from 'naive-ui';
 import type { ValueFormatterParams } from 'ag-grid-community';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type SaleReturnDto } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import AppIcon from '@/components/app-icon/app-icon.vue';
+import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -181,16 +184,15 @@ const columns = computed<AgTableColumn<SaleReturnDto>[]>(() => [
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       销售退换货
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         placeholder="退货单号 / 客户"
         style="width: 220px"
-        clearable
         @update:value="() => setPage(1)"
       />
       <NButton @click="() => refetch()">
@@ -229,5 +231,5 @@ const columns = computed<AgTableColumn<SaleReturnDto>[]>(() => [
       :open="open"
       @close="open = false"
     />
-  </div>
+  </CardShell>
 </template>

@@ -29,7 +29,7 @@ import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 销售模块（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）：
- * - 即时开单（completed）：单事务 = 锁单出号 → 最低售价校验（D4）→ 逐商品（id 序）
+ * - 即时开单（completed）：单事务 = 锁单出号 → 逐商品（id 序）
  *   锁商品行读均价快照 → changeStock 扣库存（sale_out，不足拦截 D2）→ 成本快照（A4）
  * - 预开单（pending）：不动库存不记账，执行出库时走同一出库管道（D1）
  * - 赊账/部分收款必须选客户（D3，结算规则见 sale-payment.rules）；应收差额由流水推导
@@ -419,7 +419,7 @@ export class SaleService {
     };
   }
 
-  /** 折算行金额（9.10：行金额唯一取整点）；折后价低于最低售价拦截（D4）。
+  /** 折算行金额（9.10：行金额唯一取整点）。
    *  qty/unitPrice 为契约 canonical 文本，出口 SaleOutboundLine 金额字段均为 canonical 文本 */
   private async buildLines(
     items: Array<{ productId: number; qty: string; unitPrice: string; discountRate: number; remark: string | null }>,
@@ -427,18 +427,12 @@ export class SaleService {
     assertNoDuplicateProductIds(items.map((i) => i.productId));
     const products = await this.prisma.product.findMany({
       where: { id: { in: items.map((i) => BigInt(i.productId)) } },
-      select: { id: true, name: true, minSalePrice: true },
+      select: { id: true, name: true },
     });
     const byId = new Map(products.map((p) => [Number(p.id), p]));
     return items.map((i) => {
       const p = byId.get(i.productId);
       if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
-      if (p.minSalePrice != null && dec(i.unitPrice).lt(dec(p.minSalePrice))) {
-        throw new BizException(
-          ERR.VALIDATION.FAILED,
-          `商品「${p.name}」成交价 ${moneyText(i.unitPrice)} 低于最低售价 ${moneyText(p.minSalePrice)}`,
-        );
-      }
       return {
         productId: i.productId,
         qty: i.qty,

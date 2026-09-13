@@ -3,8 +3,10 @@ import {
   ChartColumn,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  CircleHelp,
   CircleMinus,
   CirclePlus,
   Copy,
@@ -29,6 +31,7 @@ import {
   Printer,
   RefreshCw,
   RotateCcw,
+  Route,
   Redo2,
   Save,
   Search,
@@ -44,6 +47,7 @@ import {
   Users,
   X,
   Zap,
+  Funnel,
 } from 'lucide-vue-next';
 
 /**
@@ -58,6 +62,7 @@ export const ICONS = {
   store: markRaw(Store),
   inbox: markRaw(Inbox),
   dollar: markRaw(CircleDollarSign),
+  'circle-help': markRaw(CircleHelp),
   'chart-column': markRaw(ChartColumn),
   settings: markRaw(Settings),
   plus: markRaw(Plus),
@@ -70,6 +75,7 @@ export const ICONS = {
   lock: markRaw(Lock),
   'log-out': markRaw(LogOut),
   'chevron-down': markRaw(ChevronDown),
+  'chevron-left': markRaw(ChevronLeft),
   'chevron-right': markRaw(ChevronRight),
   search: markRaw(Search),
   pencil: markRaw(Pencil),
@@ -97,6 +103,8 @@ export const ICONS = {
   'package-open': markRaw(PackageOpen),
   'package-plus': markRaw(PackagePlus),
   'package-minus': markRaw(PackageMinus),
+  route: markRaw(Route),
+  funnel: markRaw(Funnel),
 } satisfies Record<string, Component>;
 
 export type IconName = keyof typeof ICONS;

@@ -197,7 +197,7 @@ export const StockItemDtoSchema = z.object({
   productCode: z.string(),
   productName: z.string(),
   spec: z.string().nullable(),
-  categoryName: z.string(),
+  categoryName: z.string().nullable(),
   unitName: z.string().nullable(),
   qty: quantityDtoSchema(),
   minStock: quantityDtoSchema().nullable(),

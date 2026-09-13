@@ -19,6 +19,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
 import { dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
+import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { buildSearchText, splitKeywords } from './search-text.js';
 import { normalizeForDup } from './product-duplicate.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -28,7 +29,7 @@ import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
  * 商品管理（REQUIREMENTS 3.1 / 5.4）：
  * - search_text 多关键词 AND 全命中搜索（5.4）
  * - 建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截
- * - 编码纯数字流水（1001 起，可手改），唯一性由 DB unique + guardDb 兜底（规则 B7）
+ * - 编码任意字符组合（自动生成为纯数字流水，1001 起），唯一性由 DB unique + guardDb 兜底（规则 B7）
  * - 成本字段（均价/最近进价/最近入库/默认供应商）按 product.cost 权限过滤（铁律 12）
  * - 期初库存随建档事务走库存服务 initStock（规则 B1：库存唯一入口）
  * - 删除保护：有库存/有流水不可删，只能停用（规则 F2）
@@ -47,15 +48,13 @@ export class ProductService {
   async list(query: ProductListQuery, operator: JwtUserPayload) {
     const canSeeCost = hasPermission(operator, 'product.cost');
 
-    // 分类筛选：选中大类时连带其小类（两级封顶，子级一层即够）
+    // 分类筛选：未分类优先；选中分类时连带全部子孙（多级树，内存 BFS）
     let categoryIds: bigint[] | undefined;
-    if (query.categoryId != null) {
-      const children = await this.prisma.category.findMany({
-        where: { parentId: BigInt(query.categoryId) },
-        select: { id: true },
-      });
-      categoryIds = [BigInt(query.categoryId), ...children.map((c) => c.id)];
+    if (!query.uncategorized && query.categoryId != null) {
+      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
+      categoryIds = collectDescendantIds(rows, BigInt(query.categoryId));
     }
+    const uncategorized = query.uncategorized === true;
 
     if (query.keywords?.trim()) {
       return this.searchWithOrder({ ...query, keywords: query.keywords }, categoryIds, canSeeCost);
@@ -63,6 +62,11 @@ export class ProductService {
 
     const where = {
       ...(query.status ? { status: query.status } : {}),
+      ...(query.brandId != null ? { brandId: BigInt(query.brandId) } : {}),
+      // 库存过滤（有库存 = qty > 0；零库存 = 无库存记录或 qty ≤ 0，负库存已被 B1 拦截、常态为 0）
+      ...(query.stock === 'in' ? { inventory: { qty: { gt: 0 } } } : {}),
+      ...(query.stock === 'zero' ? { OR: [{ inventory: null }, { inventory: { qty: { lte: 0 } } }] } : {}),
+      ...(uncategorized ? { categoryId: null } : {}),
       ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
     };
     const rows = await this.prisma.product.findMany({
@@ -102,7 +106,19 @@ export class ProductService {
 
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (query.status) conditions.push(Prisma.sql`status::text = ${query.status}`);
-    if (categoryIds?.length) {
+    if (query.brandId != null) conditions.push(Prisma.sql`"brand_id" = ${BigInt(query.brandId)}`);
+    if (query.stock === 'in') {
+      conditions.push(
+        Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty > 0)`,
+      );
+    } else if (query.stock === 'zero') {
+      conditions.push(
+        Prisma.sql`NOT EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty > 0)`,
+      );
+    }
+    if (query.uncategorized) {
+      conditions.push(Prisma.sql`"category_id" IS NULL`);
+    } else if (categoryIds?.length) {
       conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
     }
     for (const w of words) {
@@ -247,6 +263,9 @@ export class ProductService {
       brandName,
       aliases: dto.aliases,
     });
+    const purchasePrice = this.purchasePriceInput(dto.purchasePrice, operator);
+    // unit/brand 先行校验（brandId 已由 brandNameOf 校验）：unitId 撞 FK RESTRICT 会裸抛 P2003 成 500
+    await this.assertUnitExists(dto.unitId);
 
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await guardDb(
@@ -257,12 +276,12 @@ export class ProductService {
               name: dto.name,
               aliases: dto.aliases.length ? dto.aliases.join(',') : null,
               searchText,
-              categoryId: BigInt(dto.categoryId),
+              categoryId: dto.categoryId != null ? BigInt(dto.categoryId) : null,
               brandId: dto.brandId != null ? BigInt(dto.brandId) : null,
               spec: dto.spec,
               unitId: BigInt(dto.unitId),
               salePrice: moneyText(dto.salePrice),
-              minSalePrice: dto.minSalePrice != null ? moneyText(dto.minSalePrice) : null,
+              ...purchasePrice,
               minStock: dto.minStock != null ? moneyText(dto.minStock) : null,
               maxStock: dto.maxStock != null ? moneyText(dto.maxStock) : null,
               avgCost: dto.initialAvgCost != null ? costText(dto.initialAvgCost) : null,
@@ -273,6 +292,7 @@ export class ProductService {
           }),
         {
           unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '商品编码已存在，请刷新编码后重试' },
+          fk: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试' },
         },
       );
       // 期初库存随建档事务入库（期初成本在 create data 里作为均价初值）
@@ -319,6 +339,8 @@ export class ProductService {
       brandName,
       aliases: dto.aliases,
     });
+    const purchasePrice = this.purchasePriceInput(dto.purchasePrice, operator);
+    await this.assertUnitExists(dto.unitId);
 
     const row = await guardDb(
       () =>
@@ -329,12 +351,12 @@ export class ProductService {
             name: dto.name,
             aliases: dto.aliases.length ? dto.aliases.join(',') : null,
             searchText,
-            categoryId: BigInt(dto.categoryId),
+            categoryId: dto.categoryId != null ? BigInt(dto.categoryId) : null,
             brandId: dto.brandId != null ? BigInt(dto.brandId) : null,
             spec: dto.spec,
             unitId: BigInt(dto.unitId),
             salePrice: moneyText(dto.salePrice),
-            minSalePrice: dto.minSalePrice != null ? moneyText(dto.minSalePrice) : null,
+            ...purchasePrice,
             minStock: dto.minStock != null ? moneyText(dto.minStock) : null,
             maxStock: dto.maxStock != null ? moneyText(dto.maxStock) : null,
             status: dto.status,
@@ -344,6 +366,7 @@ export class ProductService {
       {
         unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '商品编码已存在' },
         notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
+        fk: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试' },
       },
     );
 
@@ -405,6 +428,27 @@ export class ProductService {
 
   // ---------------- 私有 ----------------
 
+  // 进货价写入只认 product.cost 角色（铁律 12 的写侧）：无权限端的表单本就不含该字段，
+  // 万一传了也忽略，避免看不见它的人把值清空；undefined = 不改动（空对象，Prisma 不触碰该列）
+  private purchasePriceInput(
+    value: string | null | undefined,
+    operator: JwtUserPayload,
+  ): { purchasePrice?: string | null } {
+    if (value === undefined || !hasPermission(operator, 'product.cost')) return {};
+    return { purchasePrice: value != null ? moneyText(value) : null };
+  }
+
+  /** unitId 存在性校验：拦截"单位刚被删除、表单仍持旧 id"的提交（否则 FK RESTRICT 裸抛 500） */
+  private async assertUnitExists(unitId: number): Promise<void> {
+    const unit = await this.prisma.unit.findUnique({
+      where: { id: BigInt(unitId) },
+      select: { id: true },
+    });
+    if (!unit) {
+      throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '所选单位不存在或已被删除，请重新选择');
+    }
+  }
+
   private async brandNameOf(brandId: number): Promise<string | null> {
     const brand = await this.prisma.brand.findUnique({
       where: { id: BigInt(brandId) },
@@ -420,7 +464,7 @@ export class ProductService {
       code: string;
       name: string;
       aliases: string | null;
-      categoryId: bigint;
+      categoryId: bigint | null;
       category: { name: string } | null;
       brandId: bigint | null;
       brand: { name: string } | null;
@@ -428,7 +472,7 @@ export class ProductService {
       unitId: bigint;
       unit: { name: string } | null;
       salePrice: bigint | number | string | object; // Prisma Decimal
-      minSalePrice: bigint | number | string | object | null;
+      purchasePrice: bigint | number | string | object | null;
       minStock: bigint | number | string | object | null;
       maxStock: bigint | number | string | object | null;
       avgCost: bigint | number | string | object | null;
@@ -451,20 +495,20 @@ export class ProductService {
       code: r.code,
       name: r.name,
       aliases: r.aliases ? r.aliases.split(',').filter(Boolean) : [],
-      categoryId: Number(r.categoryId),
-      categoryName: r.category?.name ?? '',
+      categoryId: r.categoryId != null ? Number(r.categoryId) : null,
+      categoryName: r.category?.name ?? null,
       brandId: r.brandId != null ? Number(r.brandId) : null,
       brandName: r.brand?.name ?? null,
       spec: r.spec,
       unitId: Number(r.unitId),
       unitName: r.unit?.name ?? '',
       salePrice: txt(r.salePrice),
-      minSalePrice: r.minSalePrice != null ? txt(r.minSalePrice) : null,
       minStock: r.minStock != null ? txt(r.minStock) : null,
       maxStock: r.maxStock != null ? txt(r.maxStock) : null,
       status: r.status,
       remark: r.remark,
-      // 成本四件套：仅 product.cost 角色可见（铁律 12）
+      // 成本相关字段：仅 product.cost 角色可见（铁律 12）——档案进货价 + 系统维护的成本四件套
+      purchasePrice: canSeeCost && r.purchasePrice != null ? txt(r.purchasePrice) : null,
       avgCost: canSeeCost && r.avgCost != null ? txt4(r.avgCost) : null,
       lastCostPrice: canSeeCost && r.lastCostPrice != null ? txt4(r.lastCostPrice) : null,
       lastPurchaseDate: canSeeCost && r.lastPurchaseDate ? formatDate(r.lastPurchaseDate) : null,

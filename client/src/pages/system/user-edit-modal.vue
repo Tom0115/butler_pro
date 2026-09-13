@@ -10,7 +10,7 @@ export interface UserEditTarget {
 </script>
 
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NModal, NSelect, type FormInst, type FormItemRule } from 'naive-ui';
+import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst, type FormItemRule } from 'naive-ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { systemApi } from '@/api/system';
 import { toastSuccess } from '@/api/toast';
@@ -63,7 +63,7 @@ const passwordRules: FormItemRule[] = [
   { required: true, message: '请输入初始密码', trigger: 'blur' },
   { min: 6, message: '密码至少 6 位', trigger: 'blur' },
 ];
-const roleRule: FormItemRule = { required: true, message: '请选择角色', trigger: 'change' };
+const roleRule: FormItemRule = { required: true, type: 'number', message: '请选择角色', trigger: 'change' };
 
 async function handleOk(): Promise<boolean> {
   if (!props.editing) return false;
@@ -106,19 +106,16 @@ async function handleOk(): Promise<boolean> {
 <template>
   <NModal
     :show="!!editing"
-    preset="dialog"
+    preset="card"
     :title="editing?.id ? `编辑用户：${editing.username}` : '新增用户'"
-    positive-text="确认"
-    negative-text="取消"
-    :loading="submitting"
-    @positive-click="handleOk"
-    @negative-click="emit('close')"
+    style="width: 460px"
     @update:show="(v: boolean) => !v && emit('close')"
   >
     <NForm
       ref="formRef"
       :model="formModel"
-      label-placement="top"
+      label-placement="left"
+      :label-width="76"
       :show-require-mark="true"
     >
       <NFormItem
@@ -183,5 +180,22 @@ async function handleOk(): Promise<boolean> {
         />
       </NFormItem>
     </NForm>
+    <template #footer>
+      <div class="flex justify-end gap-[8px]">
+        <NButton
+          :disabled="submitting"
+          @click="emit('close')"
+        >
+          取消
+        </NButton>
+        <NButton
+          type="primary"
+          :loading="submitting"
+          @click="handleOk"
+        >
+          确认
+        </NButton>
+      </div>
+    </template>
   </NModal>
 </template>

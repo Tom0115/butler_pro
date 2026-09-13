@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CardShell from '@/components/list-page/card-shell.vue';
 import {
   NButton,
   NForm,
@@ -15,6 +16,7 @@ import { partnerApi } from '@/api/partner';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import AppIcon from '@/components/app-icon/app-icon.vue';
 import MoneyInput from '@/components/money-input/money-input.vue';
+import SearchInput from '@/components/search-input/search-input.vue';
 import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
@@ -203,16 +205,15 @@ const columns = computed<AgTableColumn<PartnerRow>[]>(() => [
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       {{ entityLabel }}管理
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         :placeholder="isSupplier ? '名称 / 联系人 / 电话' : '名称 / 电话'"
         style="width: 240px"
-        clearable
         @update:value="() => setPage(1)"
       />
       <NButton @click="() => refetch()">
@@ -249,19 +250,16 @@ const columns = computed<AgTableColumn<PartnerRow>[]>(() => [
 
     <NModal
       :show="!!editing"
-      preset="dialog"
+      preset="card"
       :title="editing?.id ? `编辑${entityLabel}` : `新增${entityLabel}`"
-      positive-text="确认"
-      negative-text="取消"
-      :loading="saving"
-      @positive-click="handleOk"
-      @negative-click="editing = null"
+      style="width: 520px"
       @update:show="(v: boolean) => !v && (editing = null)"
     >
       <NForm
         ref="formRef"
         :model="formModel"
-        label-placement="top"
+        label-placement="left"
+        :label-width="92"
         :show-require-mark="true"
       >
         <NFormItem
@@ -342,6 +340,23 @@ const columns = computed<AgTableColumn<PartnerRow>[]>(() => [
           />
         </NFormItem>
       </NForm>
+      <template #footer>
+        <div class="flex justify-end gap-[8px]">
+          <NButton
+            :disabled="saving"
+            @click="editing = null"
+          >
+            取消
+          </NButton>
+          <NButton
+            type="primary"
+            :loading="saving"
+            @click="handleOk"
+          >
+            确认
+          </NButton>
+        </div>
+      </template>
     </NModal>
-  </div>
+  </CardShell>
 </template>

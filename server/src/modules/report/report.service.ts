@@ -3,6 +3,7 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 import type { RangeQuery } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { round2, add, sub, mul, moneyText, qtyText, dec } from '../../common/utils/money.js';
+import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { formatDateTime, formatDate, addDays } from '../../common/utils/date.js';
 
 /**
@@ -31,11 +32,9 @@ export class ReportService {
     const { start, endExcl } = this.bounds(range);
     let categoryIds: bigint[] | undefined;
     if (categoryId != null) {
-      const children = await this.prisma.category.findMany({
-        where: { parentId: BigInt(categoryId) },
-        select: { id: true },
-      });
-      categoryIds = [BigInt(categoryId), ...children.map((c) => c.id)];
+      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
+      // 多级树：连带全部子孙
+      categoryIds = collectDescendantIds(rows, BigInt(categoryId));
     }
 
     const rows = await this.prisma.$queryRaw<Array<{

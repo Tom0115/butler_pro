@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { NButton, NDatePicker, NInput, NPopconfirm, NSelect, NTag } from 'naive-ui';
+defineOptions({ name: 'FundRecords' });
+import CardShell from '@/components/list-page/card-shell.vue';
+import { NButton, NDatePicker, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type PaymentMethod, type PaymentRecordDto } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import AppIcon from '@/components/app-icon/app-icon.vue';
+import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
@@ -166,8 +169,8 @@ function closePaymentModal() {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       收付款记录
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
@@ -182,11 +185,10 @@ function closePaymentModal() {
         ]"
         @update:value="onTypeChange"
       />
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         placeholder="单号 / 客户 / 供应商"
         style="width: 220px"
-        clearable
         @update:value="() => setPage(1)"
       />
       <NDatePicker
@@ -252,5 +254,5 @@ function closePaymentModal() {
       :initial="editingRow"
       @close="closePaymentModal"
     />
-  </div>
+  </CardShell>
 </template>

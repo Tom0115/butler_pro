@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineOptions({ name: 'PurchaseConfirm' });
 import { NButton, NCard, NInput } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { editableStringCell, AgTable, type AgTableColumn } from '@/components/ag-table';

@@ -43,6 +43,7 @@ export class ProductImportService {
       spec: string;
       unitName: string;
       costPrice?: string;
+      purchasePrice?: string;
       salePrice: string;
       initialQty?: string;
       minStock?: string;
@@ -61,14 +62,6 @@ export class ProductImportService {
     const brandByName = new Map(brands.map((b) => [b.name, b.id]));
 
     const norm = (s: string) => normalizeForDup(s);
-    const categoryByPath = new Map<string, bigint>();
-    for (const c of categories) {
-      const path =
-        c.parentId != null
-          ? `${categories.find((p) => p.id === c.parentId)?.name ?? ''}/${c.name}`
-          : c.name;
-      categoryByPath.set(path, c.id);
-    }
 
     // 已有启用商品的防重索引（name+spec+brand）
     const existing = await this.prisma.product.findMany({
@@ -86,7 +79,7 @@ export class ProductImportService {
       existing.map((e) => dupKey(e.name, e.spec, e.brand?.name ?? null)),
     );
 
-    // 编码：起始 = 现有纯数字最大值，行内递增；已占用的手填编码进黑名单
+    // 编码：自动生成 = 现有纯数字最大值顺延（手填可任意字符）；已占用的手填编码进黑名单
     const maxRows = await this.prisma.$queryRaw<Array<{ max: string | null }>>`
       SELECT COALESCE(MAX(code::bigint)::text, '1000') AS max FROM products WHERE code ~ '^[0-9]+$'
     `;
@@ -94,7 +87,7 @@ export class ProductImportService {
     const usedCodes = new Set(
       (
         await this.prisma.product.findMany({
-          where: { code: { in: rows.map((r) => r.code).filter((c) => /^\d+$/.test(c)) } },
+          where: { code: { in: rows.map((r) => r.code).filter((c) => c !== '') } },
           select: { code: true },
         })
       ).map((r) => r.code),
@@ -112,13 +105,23 @@ export class ProductImportService {
       const r = rows[i];
       const rowNo = i + 1;
       try {
-        // 1. 解析分类（"大类"或"大类/小类"）
-        const catPath = r.categoryPath.includes('/')
-          ? r.categoryPath.split('/').map((s) => s.trim()).filter(Boolean).join('/')
-          : r.categoryPath.trim();
-        const categoryId = categoryByPath.get(catPath) ?? categoryByPath.get(r.categoryPath.trim());
-        if (!categoryId) {
-          throw new Error(`分类"${r.categoryPath}"不存在（格式：大类 或 大类/小类）`);
+        // 1. 解析分类（路径按 / 分级，≤5 级；空 = 未分类）
+        const segs = r.categoryPath.split('/').map((s) => s.trim()).filter(Boolean);
+        let categoryId: bigint | null = null;
+        if (segs.length) {
+          let parentId: bigint | null = null;
+          for (const seg of segs) {
+            const found = categories.find(
+              (c) => c.name === seg && (c.parentId ?? null) === parentId,
+            );
+            if (!found) {
+              throw new Error(
+                `分类路径"${r.categoryPath}"不存在（各级用 / 分隔，最多 5 级）`,
+              );
+            }
+            parentId = found.id;
+          }
+          categoryId = parentId;
         }
 
         // 2. 解析单位
@@ -146,10 +149,9 @@ export class ProductImportService {
           brandName = name;
         }
 
-        // 4. 编码
+        // 4. 编码（手填任意字符组合；唯一性另有 DB unique 兜底）
         let code = r.code.trim();
         if (code) {
-          if (!/^\d+$/.test(code)) throw new Error(`编码"${code}"须为纯数字`);
           if (usedCodes.has(code)) throw new Error(`编码"${code}"已存在`);
         } else {
           do {
@@ -190,7 +192,7 @@ export class ProductImportService {
                   spec,
                   unitId,
                   salePrice: moneyText(r.salePrice),
-                  minSalePrice: null,
+                  purchasePrice: r.purchasePrice != null ? moneyText(r.purchasePrice) : null,
                   minStock: r.minStock != null ? moneyText(r.minStock) : null,
                   maxStock: r.maxStock != null ? moneyText(r.maxStock) : null,
                   avgCost: r.costPrice != null ? costText(r.costPrice) : null,

@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { NButton, NInput, NPopconfirm, NSelect, NTag } from 'naive-ui';
+defineOptions({ name: 'SystemUser' });
+import CardShell from '@/components/list-page/card-shell.vue';
+import { NButton, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { USER_STATUS } from '@butler/api-contracts';
 import type { UserDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import AppIcon from '@/components/app-icon/app-icon.vue';
+import SearchInput from '@/components/search-input/search-input.vue';
 import { useAuthStore } from '@/store/auth';
 import { toastSuccess } from '@/api/toast';
 import UserEditModal from './user-edit-modal.vue';
@@ -149,22 +152,20 @@ function onCreateUser() {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       用户管理
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap">
-      <NInput
+      <SearchInput
         v-model:value="search.username"
         placeholder="用户名"
         style="width: 160px"
-        clearable
       />
-      <NInput
+      <SearchInput
         v-model:value="search.name"
         placeholder="姓名"
         style="width: 160px"
-        clearable
       />
       <NSelect
         v-model:value="search.status"
@@ -226,5 +227,5 @@ function onCreateUser() {
       :target="resetTarget"
       @close="resetTarget = null"
     />
-  </div>
+  </CardShell>
 </template>

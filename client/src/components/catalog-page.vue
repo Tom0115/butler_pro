@@ -15,6 +15,7 @@ import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess } from '@/api/toast';
 import AppIcon from './app-icon/app-icon.vue';
+import SearchInput from './search-input/search-input.vue';
 
 interface EditShape {
   id: number;
@@ -25,6 +26,8 @@ interface EditShape {
 const props = withDefaults(
   defineProps<{
     title: string;
+    /** 失效域：增删改后只 invalidate ['catalog', domain] 前缀，不波及 catalog 下其他域（品牌/单位互不影响，也不牵动分类树） */
+    domain: string;
     useList: (keyword: Ref<string>) => UseQueryReturnType<{ list: T[] }, Error>;
     columns: AgTableColumn<T>[];
     /** 名称输入上限（品牌 50 / 单位 20，与契约一致） */
@@ -67,14 +70,14 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   onSuccess: () => {
     toastSuccess('保存成功');
     editing.value = null;
-    void queryClient.invalidateQueries({ queryKey: ['catalog'] });
+    void queryClient.invalidateQueries({ queryKey: ['catalog', props.domain] });
   },
 });
 const { mutate: deleteMutate } = useMutation({
   mutationFn: (id: number) => props.remove(id),
   onSuccess: () => {
     toastSuccess('删除成功');
-    void queryClient.invalidateQueries({ queryKey: ['catalog'] });
+    void queryClient.invalidateQueries({ queryKey: ['catalog', props.domain] });
   },
 });
 
@@ -161,11 +164,10 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
       {{ title }}管理
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         placeholder="名称关键字"
         style="width: 200px"
-        clearable
       />
       <NButton
         v-if="canManage"
@@ -190,17 +192,15 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
     />
     <NModal
       v-model:show="modalOpen"
-      preset="dialog"
+      preset="card"
       :title="editing?.id ? `编辑${title}` : `新增${title}`"
-      positive-text="确认"
-      negative-text="取消"
-      :loading="saving"
-      @positive-click="handleOk"
+      style="width: 420px"
     >
       <NForm
         ref="formRef"
         :model="formModel"
-        label-placement="top"
+        label-placement="left"
+        :label-width="60"
         :show-require-mark="false"
       >
         <NFormItem
@@ -225,6 +225,23 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
           />
         </NFormItem>
       </NForm>
+      <template #footer>
+        <div class="flex justify-end gap-[8px]">
+          <NButton
+            :disabled="saving"
+            @click="modalOpen = false"
+          >
+            取消
+          </NButton>
+          <NButton
+            type="primary"
+            :loading="saving"
+            @click="handleOk"
+          >
+            确认
+          </NButton>
+        </div>
+      </template>
     </NModal>
   </div>
 </template>

@@ -181,20 +181,16 @@ const poOptions = computed(() =>
 <template>
   <NModal
     :show="open"
-    preset="dialog"
+    preset="card"
     title="新增销售退换货"
-    positive-text="确认退换货"
-    negative-text="取消"
-    :loading="creating"
-    :style="{ width: '880px' }"
-    @positive-click="handleOk"
-    @negative-click="emit('close')"
+    style="width: 880px"
     @update:show="(v: boolean) => !v && emit('close')"
   >
     <NForm
       ref="formRef"
       :model="formModel"
-      label-placement="top"
+      label-placement="left"
+      label-width="auto"
       :show-require-mark="false"
     >
       <div style="display: flex; gap: 16px; flex-wrap: wrap">
@@ -375,5 +371,22 @@ const poOptions = computed(() =>
         </NFormItem>
       </div>
     </NForm>
+    <template #footer>
+      <div class="flex justify-end gap-[8px]">
+        <NButton
+          :disabled="creating"
+          @click="emit('close')"
+        >
+          取消
+        </NButton>
+        <NButton
+          type="primary"
+          :loading="creating"
+          @click="handleOk"
+        >
+          确认退换货
+        </NButton>
+      </div>
+    </template>
   </NModal>
 </template>

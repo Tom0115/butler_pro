@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineOptions({ name: 'SaleEdit' });
 import { NButton, NCard, NInput, NSpin } from 'naive-ui';
 import type { ICellRendererParams } from 'ag-grid-community';
 import { useMutation, useQuery } from '@tanstack/vue-query';

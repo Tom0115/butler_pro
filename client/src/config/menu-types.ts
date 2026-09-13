@@ -13,8 +13,11 @@ export interface MenuAction {
 
 /** 悬浮卡片内的模块标题分组（如 商品 / 客户） */
 export interface MenuModule {
-  title: string;
+  /** 列标题文字；省略时不显示文字，但列头仍占位保持各列 item 对齐 */
+  title?: string;
   actions: MenuAction[];
+  /** 列标题旁的可选徽标文案（如 流程引导，仅展示） */
+  badge?: string;
 }
 
 /** 侧边栏项 key = 路由前缀；默认跳转取第一个可见 action */

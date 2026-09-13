@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { NInput, NTag } from 'naive-ui';
+defineOptions({ name: 'InventoryStock' });
+import CardShell from '@/components/list-page/card-shell.vue';
+import { NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import CategoryCascader from '@/components/select/category-cascader.vue';
+import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 
@@ -69,8 +72,8 @@ function onCategoryChange(v: number[] | null) {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       实时库存
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 12px">
@@ -80,11 +83,10 @@ function onCategoryChange(v: number[] | null) {
         style="width: 220px"
         @update:value="onCategoryChange"
       />
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         placeholder="商品名称 / 编码"
         style="width: 200px"
-        clearable
         @update:value="() => setPage(1)"
       />
     </div>
@@ -96,5 +98,5 @@ function onCategoryChange(v: number[] | null) {
       :loading="isFetching"
       :pagination="pagination(listData?.total ?? 0)"
     />
-  </div>
+  </CardShell>
 </template>

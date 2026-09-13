@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineOptions({ name: 'ProductUnit' });
 import type { UnitDto } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
@@ -22,6 +23,7 @@ function useUnitList(keyword: Ref<string>) {
 <template>
   <CatalogPage
     title="单位"
+    domain="unit"
     :use-list="useUnitList"
     :columns="unitColumns"
     :name-max-length="20"

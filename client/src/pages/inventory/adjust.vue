@@ -1,4 +1,6 @@
 <script setup lang="ts">
+defineOptions({ name: 'InventoryAdjust' });
+import CardShell from '@/components/list-page/card-shell.vue';
 import {
   NButton,
   NForm,
@@ -20,6 +22,7 @@ import { inventoryAdjustApi, inventoryApi } from '@/api/inventory';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import ProductSelect from '@/components/select/product-select.vue';
 import MoneyInput from '@/components/money-input/money-input.vue';
+import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
@@ -70,7 +73,7 @@ const AdjustCreateModal = defineComponent({
       },
     });
 
-    const productRule: FormItemRule = { required: true, message: '请选择商品', trigger: 'change' };
+    const productRule: FormItemRule = { required: true, type: 'number', message: '请选择商品', trigger: 'change' };
     const reasonRule: FormItemRule = { required: true, message: '请选择原因', trigger: 'change' };
     const qtyRules: FormItemRule[] = [
       { required: true, message: '请输入调整数量', trigger: 'blur' },
@@ -108,13 +111,9 @@ const AdjustCreateModal = defineComponent({
         NModal,
         {
           show: props.open,
-          preset: 'dialog',
+          preset: 'card',
           title: '报损报溢（库存调整）',
-          positiveText: '确认调整',
-          negativeText: '取消',
-          loading: submitting.value,
-          style: { width: '520px' },
-          onPositiveClick: handleOk,
+          style: { width: '560px' },
           onClose: () => emit('close'),
           'onUpdate:show': (v: boolean) => !v && emit('close'),
         },
@@ -122,7 +121,13 @@ const AdjustCreateModal = defineComponent({
           default: () =>
             h(
               NForm,
-              { ref: formRef, model: formModel, labelPlacement: 'top', showRequireMark: true },
+              {
+                ref: formRef,
+                model: formModel,
+                labelPlacement: 'left',
+                labelWidth: 'auto',
+                showRequireMark: true,
+              },
               {
                 default: () => [
                   h(NFormItem, { label: '商品', path: 'productId', rule: productRule }, () =>
@@ -192,6 +197,19 @@ const AdjustCreateModal = defineComponent({
                 ],
               },
             ),
+          footer: () =>
+            h('div', { style: 'display:flex;justify-content:flex-end;gap:8px' }, [
+              h(
+                NButton,
+                { disabled: submitting.value, onClick: () => emit('close') },
+                () => '取消',
+              ),
+              h(
+                NButton,
+                { type: 'primary', loading: submitting.value, onClick: handleOk },
+                () => '确认调整',
+              ),
+            ]),
         },
       );
   },
@@ -248,16 +266,15 @@ const columns = computed<AgTableColumn<InventoryRecordDto>[]>(() => [
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       报损报溢
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         placeholder="商品名称 / 编码"
         style="width: 200px"
-        clearable
         @update:value="() => setPage(1)"
       />
       <NButton
@@ -280,5 +297,5 @@ const columns = computed<AgTableColumn<InventoryRecordDto>[]>(() => [
       :open="modalOpen"
       @close="modalOpen = false"
     />
-  </div>
+  </CardShell>
 </template>

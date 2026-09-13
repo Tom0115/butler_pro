@@ -6,6 +6,7 @@ import {
   BrandListQuerySchema,
   CategoryIdSchema,
   CategorySaveSchema,
+  CategorySortSchema,
   CategoryTreeQuerySchema,
   UnitIdSchema,
   UnitSaveSchema,
@@ -17,6 +18,7 @@ import {
   type CategoryIdDto,
   type CategoryNode,
   type CategorySaveDto,
+  type CategorySortDto,
   type CategoryTreeQuery,
   type UnitIdDto,
   type UnitListQuery,
@@ -148,6 +150,16 @@ export class CatalogController {
     @Req() req: Request,
   ): Promise<CategoryNode> {
     return this.category.update(dto.id, dto, operator, req.ip ?? '');
+  }
+
+  @Post('category/sort')
+  @RequirePermissions('product.manage')
+  categorySort(
+    @Body(new ZodValidationPipe(CategorySortSchema)) dto: CategorySortDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.category.sort(dto, operator, req.ip ?? '');
   }
 
   @Post('category/delete')

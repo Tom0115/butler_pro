@@ -1,4 +1,6 @@
 <script setup lang="ts">
+defineOptions({ name: 'SystemLog' });
+import CardShell from '@/components/list-page/card-shell.vue';
 import { NButton, NDatePicker, NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { LOG_MODULE_OPTIONS } from '@butler/api-contracts';
@@ -81,8 +83,8 @@ function submitSearch() {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       操作日志
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap">
@@ -129,5 +131,5 @@ function submitSearch() {
         onChange: (p: number, ps: number) => Object.assign(params, { page: p, pageSize: ps }),
       }"
     />
-  </div>
+  </CardShell>
 </template>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { NButton, NInput, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
+defineOptions({ name: 'PurchaseList' });
+import CardShell from '@/components/list-page/card-shell.vue';
+import { NButton, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import {
@@ -11,6 +13,7 @@ import {
 import { purchaseApi } from '@/api/purchase';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import AppIcon from '@/components/app-icon/app-icon.vue';
+import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { useQuickCreateParam } from '@/composables/use-quick-create';
@@ -209,16 +212,15 @@ function onTabChange(k: string | number) {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       采购单
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         placeholder="单号 / 供应商"
         style="width: 220px"
-        clearable
         @update:value="() => setPage(1)"
       />
       <NButton @click="() => refetch()">
@@ -287,5 +289,5 @@ function onTabChange(k: string | number) {
       :detail-id="detailId"
       @close="detailId = null"
     />
-  </div>
+  </CardShell>
 </template>

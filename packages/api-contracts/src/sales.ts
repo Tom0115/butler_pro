@@ -5,7 +5,7 @@ import { costDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, signedM
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
 // 两种开单（D1）：targetStatus=completed 即时出库扣库存；pending 存为待出库不记账。
-// 赊账/部分收款必须先选客户（D3）；成交价（折后）不得低于最低售价（D4）。
+// 赊账/部分收款必须先选客户（D3）。最低售价拦截（D4）已于 2026-09-12 随功能移除。
 // unit_price = 折后成交单价；discount_rate 百分比存档（100 = 无折扣）。
 // ---------------------------------------------------------------------------
 
@@ -106,7 +106,7 @@ export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 export const SalesItemInputSchema = z.object({
   productId: z.number().int({ message: '请选择商品' }),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
-  /** 折后成交单价（服务端校验 ≥ 商品最低售价，D4） */
+  /** 折后成交单价 */
   unitPrice: amount('单价必须是数字'),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
   discountRate: discountRateSchema().default(100),

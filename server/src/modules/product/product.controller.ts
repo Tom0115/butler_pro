@@ -6,9 +6,16 @@ import {
   ProductDuplicateCheckSchema,
   ProductCreateSchema,
   ProductUpdateSchema,
+  ProductBatchCategorySchema,
+  ProductBatchIdsSchema,
+  ProductBatchStatusSchema,
   BrandEnsureSchema,
   type BrandEnsureDto,
   type BrandEnsureResult,
+  type ProductBatchCategoryDto,
+  type ProductBatchDeleteResult,
+  type ProductBatchIdsDto,
+  type ProductBatchStatusDto,
   type ProductCreateDto,
   type ProductDuplicateCheckDto,
   type ProductDuplicateCheckResult,
@@ -22,18 +29,20 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './product.service.js';
+import { ProductBatchService } from './product-batch.service.js';
 import { CatalogService } from './catalog.service.js';
 
 /**
  * 商品管理端点（契约见 api-contracts/product.ts）：
  * 查看/搜索 = product.view；建档/编辑/删除 = product.manage；
- * 删除保护与防重拦截在 service 层落地。
+ * 删除保护与防重拦截在 service 层落地；批量操作（移至分类/启停/删除）走 ProductBatchService。
  * 品牌/单位选项与随手建走 CatalogService（品牌/单位归基础资料服务，路径不变）。
  */
 @Controller('product')
 export class ProductController {
   constructor(
     private readonly product: ProductService,
+    private readonly batch: ProductBatchService,
     private readonly catalog: CatalogService,
   ) {}
 
@@ -98,6 +107,36 @@ export class ProductController {
     @Req() req: Request,
   ): Promise<{ success: true }> {
     return this.product.delete(dto.id, operator, req.ip ?? '');
+  }
+
+  @Post('batch-category')
+  @RequirePermissions('product.manage')
+  batchCategory(
+    @Body(new ZodValidationPipe(ProductBatchCategorySchema)) dto: ProductBatchCategoryDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<{ updated: number }> {
+    return this.batch.batchCategory(dto, operator, req.ip ?? '');
+  }
+
+  @Post('batch-status')
+  @RequirePermissions('product.manage')
+  batchStatus(
+    @Body(new ZodValidationPipe(ProductBatchStatusSchema)) dto: ProductBatchStatusDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<{ updated: number }> {
+    return this.batch.batchStatus(dto, operator, req.ip ?? '');
+  }
+
+  @Post('batch-delete')
+  @RequirePermissions('product.manage')
+  batchDelete(
+    @Body(new ZodValidationPipe(ProductBatchIdsSchema)) dto: ProductBatchIdsDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<ProductBatchDeleteResult> {
+    return this.batch.batchDelete(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/options')

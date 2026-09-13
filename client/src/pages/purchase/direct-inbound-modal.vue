@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  NButton,
   NForm,
   NFormItem,
   NInput,
@@ -44,8 +45,8 @@ const directTotal = computed(() =>
   sumText(...formModel.items.map((r) => lineAmountText(r.unitPrice ?? '0', r.qty ?? '0'))),
 );
 
-const supplierRule: FormItemRule = { required: true, message: '请选择供应商', trigger: 'change' };
-const productRule: FormItemRule = { required: true, message: '请选择商品', trigger: 'change' };
+const supplierRule: FormItemRule = { required: true, type: 'number', message: '请选择供应商', trigger: 'change' };
+const productRule: FormItemRule = { required: true, type: 'number', message: '请选择商品', trigger: 'change' };
 const qtyRule: FormItemRule = { required: true, message: '数量', trigger: 'blur' };
 const priceRule: FormItemRule = { required: true, message: '单价', trigger: 'blur' };
 
@@ -95,20 +96,16 @@ async function handleOk(): Promise<boolean> {
 <template>
   <NModal
     :show="open"
-    preset="dialog"
+    preset="card"
     title="免单直入（急用货直接入库）"
-    positive-text="确认入库"
-    negative-text="取消"
-    :loading="submitting"
-    :style="{ width: '760px' }"
-    @positive-click="handleOk"
-    @negative-click="emit('close')"
+    style="width: 760px"
     @update:show="(v: boolean) => !v && emit('close')"
   >
     <NForm
       ref="formRef"
       :model="formModel"
-      label-placement="top"
+      label-placement="left"
+      label-width="auto"
       :show-require-mark="true"
     >
       <div style="display: flex; gap: 16px; flex-wrap: wrap">
@@ -218,5 +215,22 @@ async function handleOk(): Promise<boolean> {
         <span style="margin-left: 8px; font-size: 12px; color: rgba(0, 0, 0, 0.45)">以入库后为准</span>
       </div>
     </NForm>
+    <template #footer>
+      <div class="flex justify-end gap-[8px]">
+        <NButton
+          :disabled="submitting"
+          @click="emit('close')"
+        >
+          取消
+        </NButton>
+        <NButton
+          type="primary"
+          :loading="submitting"
+          @click="handleOk"
+        >
+          确认入库
+        </NButton>
+      </div>
+    </template>
   </NModal>
 </template>

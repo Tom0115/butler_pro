@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  CATEGORY_MAX_LEVEL,
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -7,6 +8,7 @@ import {
 import type {
   CategoryNode,
   CategorySaveDto,
+  CategorySortDto,
   CategoryTreeQuery,
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -16,9 +18,9 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 商品分类：两级封顶（REQUIREMENTS 5.6）。
- * 唯一性由 DB 部分唯一索引兜底（大类名全局唯一 / 小类名同父唯一）；
- * 两级封顶与"有子分类不可删"由自引用外键 RESTRICT + 应用层校验双层保证。
+ * 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6）。
+ * 唯一性由 DB 部分唯一索引兜底（一级名全局唯一 / 非一级名同父唯一）；
+ * 深度封顶与防环由服务层在建档/移动时强校验；删除保护：有子分类不可删（F2）。
  */
 @Injectable()
 export class CategoryService {
@@ -27,34 +29,24 @@ export class CategoryService {
     private readonly opLog: OperationLogService,
   ) {}
 
+  /** 平铺返回（含 parentId），前端按 parentId 组树 */
   async tree(query: CategoryTreeQuery) {
     const all = await this.prisma.category.findMany({
       where: query.keyword ? { name: { contains: query.keyword } } : undefined,
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
-    // 两级树由平铺数据组装（数据量 < 100，内存组装）
-    const byParent = new Map<bigint | null, typeof all>();
-    for (const row of all) {
-      const key = row.parentId ?? null;
-      const bucket = byParent.get(key);
-      if (bucket) bucket.push(row);
-      else byParent.set(key, [row]);
-    }
-    const list: CategoryNode[] = (byParent.get(null) ?? []).map((parent) => ({
-      id: Number(parent.id),
-      name: parent.name,
-      sortOrder: parent.sortOrder,
-      children: (byParent.get(parent.id) ?? []).map((child) => ({
-        id: Number(child.id),
-        name: child.name,
-        sortOrder: child.sortOrder,
+    return {
+      list: all.map((r) => ({
+        id: Number(r.id),
+        parentId: r.parentId != null ? Number(r.parentId) : null,
+        name: r.name,
+        sortOrder: r.sortOrder,
       })),
-    }));
-    return { list };
+    };
   }
 
   async create(dto: CategorySaveDto, operator: JwtUserPayload, ip: string) {
-    // 两级封顶：parentId 指向的分类必须是一级大类
+    let parentName: string | null = null;
     if (dto.parentId != null) {
       const parent = await this.prisma.category.findUnique({
         where: { id: BigInt(dto.parentId) },
@@ -62,12 +54,14 @@ export class CategoryService {
       if (!parent) {
         throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '上级分类不存在');
       }
-      if (parent.parentId !== null) {
+      const parentDepth = await this.depthOf(parent.id);
+      if (parentDepth + 1 > CATEGORY_MAX_LEVEL) {
         throw new BizException(
           ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
-          '分类最多两级，不能在子分类下再建分类',
+          `分类最多 ${CATEGORY_MAX_LEVEL} 级`,
         );
       }
+      parentName = parent.name;
     }
     const row = await guardDb(
       () =>
@@ -86,7 +80,7 @@ export class CategoryService {
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.CATEGORY_CREATE,
       targetId: row.id,
-      targetDesc: `分类 ${row.name}${dto.parentId != null ? '（子分类）' : '（大类）'}`,
+      targetDesc: `分类 ${row.name}${dto.parentId != null ? `（上级：${parentName}）` : '（一级）'}`,
       ip,
     });
     return this.toNode(row);
@@ -94,11 +88,62 @@ export class CategoryService {
 
   async update(id: number, dto: CategorySaveDto, operator: JwtUserPayload, ip: string) {
     const before = await this.prisma.category.findUnique({ where: { id: BigInt(id) } });
+    if (!before) {
+      throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
+    }
+    // 层级变更校验（防自挂/防环/深度封顶）；未变更时不动 parentId
+    const parentChanged =
+      (dto.parentId === null) !== (before.parentId === null) ||
+      (dto.parentId !== null &&
+        before.parentId !== null &&
+        Number(before.parentId) !== dto.parentId);
+    if (parentChanged) {
+      if (dto.parentId != null) {
+        if (Number(before.id) === dto.parentId) {
+          throw new BizException(ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED, '上级分类不能选择自己');
+        }
+        const parent = await this.prisma.category.findUnique({
+          where: { id: BigInt(dto.parentId) },
+        });
+        if (!parent) {
+          throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '上级分类不存在');
+        }
+        // 防环：沿目标上级的祖先链走，出现自己 = 移到了自己的子孙下
+        let cursor: { id: bigint; parentId: bigint | null } | null = parent;
+        for (let i = 0; i < CATEGORY_MAX_LEVEL && cursor; i++) {
+          if (cursor.id === before.id) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+              '不能移动到自己的子分类下',
+            );
+          }
+          if (cursor.parentId == null) break;
+          cursor = await this.prisma.category.findUnique({
+            where: { id: cursor.parentId },
+          });
+        }
+        // 深度：移动后最深链 = 上级深度 + 1 + 自身子树深度
+        const parentDepth = await this.depthOf(parent.id);
+        const subDepth = await this.subtreeDepthOf(before.id);
+        if (parentDepth + 1 + subDepth > CATEGORY_MAX_LEVEL) {
+          throw new BizException(
+            ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+            `分类最多 ${CATEGORY_MAX_LEVEL} 级，移动后该分支过深`,
+          );
+        }
+      }
+    }
     const row = await guardDb(
       () =>
         this.prisma.category.update({
           where: { id: BigInt(id) },
-          data: { name: dto.name, sortOrder: dto.sortOrder },
+          data: {
+            name: dto.name,
+            sortOrder: dto.sortOrder,
+            ...(parentChanged
+              ? { parentId: dto.parentId != null ? BigInt(dto.parentId) : null }
+              : {}),
+          },
         }),
       {
         unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
@@ -112,14 +157,52 @@ export class CategoryService {
       action: LOG_ACTIONS.CATEGORY_UPDATE,
       targetId: row.id,
       targetDesc: `分类 ${row.name}`,
-      detail: { before: before?.name ?? null, after: row.name },
+      detail: {
+        before: before.name,
+        after: row.name,
+        ...(parentChanged ? { parentMoved: true } : {}),
+      },
       ip,
     });
     return this.toNode(row);
   }
 
+  /** 同级拖拽排序：ids 为该父级下排序后的全量同级 id，按顺序重写 sortOrder */
+  async sort(dto: CategorySortDto, operator: JwtUserPayload, ip: string) {
+    const rows = await this.prisma.category.findMany({
+      where: { id: { in: dto.ids.map((n) => BigInt(n)) } },
+      select: { id: true, parentId: true },
+    });
+    const expectedParent = dto.parentId == null ? null : BigInt(dto.parentId);
+    const matches =
+      rows.length === dto.ids.length &&
+      rows.every((r) => (r.parentId == null ? expectedParent === null : r.parentId === expectedParent));
+    if (!matches) {
+      throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类结构已变化，请刷新后重试');
+    }
+    await this.prisma.$transaction(
+      dto.ids.map((id, i) =>
+        this.prisma.category.update({
+          where: { id: BigInt(id) },
+          data: { sortOrder: i + 1 },
+        }),
+      ),
+    );
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.CATEGORY_SORT,
+      targetId: expectedParent ?? 0n,
+      targetDesc: `分类排序（${dto.ids.length} 项）`,
+      detail: { parentId: dto.parentId, ids: dto.ids },
+      ip,
+    });
+    return { success: true as const };
+  }
+
   async delete(id: number, operator: JwtUserPayload, ip: string) {
-    // 规则 F2：有子分类不可删（先清子类）；被商品引用不可删（M2 商品表落地后 DB 外键会兜底）
+    // 规则 F2：有子分类不可删（先清子类）；被商品引用不可删（DB 外键 RESTRICT 兜底）
     const childCount = await this.prisma.category.count({ where: { parentId: BigInt(id) } });
     if (childCount > 0) {
       throw new BizException(
@@ -128,10 +211,11 @@ export class CategoryService {
       );
     }
     const row = await guardDb(
-      () => this.prisma.category.delete({ where: { id: BigInt(id) } }),
+      () =>
+        this.prisma.category.delete({ where: { id: BigInt(id) } }),
       {
         notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
-        // 并发窗口兜底：删大类的同时有人给它加了子分类（FK RESTRICT），或 M2 后被商品引用
+        // 并发窗口兜底：删分类的同时被商品引用（FK RESTRICT）
         fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '该分类正在被使用，无法删除' },
       },
     );
@@ -147,18 +231,48 @@ export class CategoryService {
     return { success: true as const };
   }
 
+  /** 节点深度（一级 = 1）：沿父链上溯，层级封顶保证循环有限 */
+  private async depthOf(id: bigint): Promise<number> {
+    let depth = 1;
+    let currentId: bigint | null = id;
+    for (let i = 0; i < CATEGORY_MAX_LEVEL && currentId != null; i++) {
+      const row: { parentId: bigint | null } | null = await this.prisma.category.findUnique({
+        where: { id: currentId },
+        select: { parentId: true },
+      });
+      if (!row || row.parentId == null) return depth;
+      depth += 1;
+      currentId = row.parentId;
+    }
+    return depth;
+  }
+
+  /** 子树相对深度（叶子 = 0）：逐层下探，层级封顶保证循环有限 */
+  private async subtreeDepthOf(id: bigint): Promise<number> {
+    let frontier: bigint[] = [id];
+    let depth = 0;
+    for (let i = 0; i < CATEGORY_MAX_LEVEL && frontier.length; i++) {
+      const children = await this.prisma.category.findMany({
+        where: { parentId: { in: frontier } },
+        select: { id: true },
+      });
+      frontier = children.map((c) => c.id);
+      if (frontier.length) depth += 1;
+    }
+    return depth;
+  }
+
   private toNode(r: {
     id: bigint;
-    name: string;
     parentId: bigint | null;
+    name: string;
     sortOrder: number;
-    createdAt: Date;
   }): CategoryNode {
     return {
       id: Number(r.id),
+      parentId: r.parentId != null ? Number(r.parentId) : null,
       name: r.name,
       sortOrder: r.sortOrder,
-      children: [],
     };
   }
 }

@@ -56,7 +56,7 @@ export const MENU: MenuDef[] = [
       {
         title: '归类',
         actions: [
-          { label: '商品分类', path: '/product/category' },
+          // 商品分类维护已并入商品列表页左栏（category-panel），独立页面移除
           { label: '品牌管理', path: '/product/brand' },
           { label: '单位管理', path: '/product/unit' },
         ],
@@ -90,11 +90,6 @@ export const MENU: MenuDef[] = [
               permission: 'purchase.manage',
             },
           },
-        ],
-      },
-      {
-        title: '售后',
-        actions: [
           { label: '采购退货', path: '/purchase/return', permission: 'purchase.manage' },
         ],
       },
@@ -111,9 +106,9 @@ export const MENU: MenuDef[] = [
         actions: [
           { label: '销售开单', path: '/sale/pos' },
           { label: '销售单列表', path: '/sale/list' },
+          { label: '销售退换货', path: '/sale/return' },
         ],
       },
-      { title: '售后', actions: [{ label: '销售退换货', path: '/sale/return' }] },
     ],
   },
   {
@@ -125,25 +120,20 @@ export const MENU: MenuDef[] = [
       {
         title: '库存',
         actions: [
-          { label: '实时库存', path: '/inventory/stock' },
-          { label: '出入库流水', path: '/inventory/records' },
-        ],
-      },
-      {
-        title: '盘点',
-        actions: [
           {
             label: '库存盘点',
             path: '/inventory/stocktake',
             permission: 'inventory.stocktake',
           },
+          { label: '报损报溢', path: '/inventory/adjust', permission: 'inventory.adjust' },
         ],
       },
       {
-        title: '预警与调整',
+        title: '查询',
         actions: [
+          { label: '实时库存', path: '/inventory/stock' },
           { label: '库存预警', path: '/inventory/warning' },
-          { label: '报损报溢', path: '/inventory/adjust', permission: 'inventory.adjust' },
+          { label: '出入库流水', path: '/inventory/records' },
         ],
       },
     ],
@@ -155,10 +145,10 @@ export const MENU: MenuDef[] = [
     permission: 'fund.view',
     modules: [
       {
-        title: '往来',
+        title: '收支',
         actions: [
-          { label: '应收账款', path: '/fund/receivable' },
-          { label: '应付账款', path: '/fund/payable' },
+          { label: '收款', path: '/fund/receivable' },
+          { label: '付款', path: '/fund/payable' },
         ],
       },
       { title: '收付', actions: [{ label: '收付款记录', path: '/fund/records' }] },

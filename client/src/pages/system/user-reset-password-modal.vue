@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NModal, type FormInst, type FormItemRule } from 'naive-ui';
+import { NButton, NForm, NFormItem, NInput, NModal, type FormInst, type FormItemRule } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { UserDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
@@ -57,13 +57,9 @@ async function handleOk(): Promise<boolean> {
 <template>
   <NModal
     :show="!!target"
-    preset="dialog"
+    preset="card"
     :title="`重置密码：${target?.username ?? ''}`"
-    positive-text="确认"
-    negative-text="取消"
-    :loading="submitting"
-    @positive-click="handleOk"
-    @negative-click="emit('close')"
+    style="width: 420px"
     @update:show="(v: boolean) => !v && emit('close')"
   >
     <p style="color: #faad14; margin: 0 0 12px">
@@ -72,7 +68,8 @@ async function handleOk(): Promise<boolean> {
     <NForm
       ref="formRef"
       :model="{ newPassword }"
-      label-placement="top"
+      label-placement="left"
+      :label-width="64"
       :show-require-mark="true"
     >
       <NFormItem
@@ -87,5 +84,22 @@ async function handleOk(): Promise<boolean> {
         />
       </NFormItem>
     </NForm>
+    <template #footer>
+      <div class="flex justify-end gap-[8px]">
+        <NButton
+          :disabled="submitting"
+          @click="emit('close')"
+        >
+          取消
+        </NButton>
+        <NButton
+          type="primary"
+          :loading="submitting"
+          @click="handleOk"
+        >
+          确认
+        </NButton>
+      </div>
+    </template>
   </NModal>
 </template>

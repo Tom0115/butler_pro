@@ -56,40 +56,22 @@ export const UnitIdSchema = z.object({ id: z.number().int() });
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
 // ---------------------------------------------------------------------------
-// 商品分类：两级封顶（大类→小类），同父级下名称唯一；表结构见 REQUIREMENTS 5.6
+// 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6），同父级下名称唯一；表结构见 5.6
+// 深度/防环由服务端在建档与移动时强校验，契约不表达层级
 // ---------------------------------------------------------------------------
 
-/** 树节点：children 仅一层（前端据此渲染级联/树形） */
-export const CategoryNodeSchema: z.ZodType<{
-  id: number;
-  name: string;
-  sortOrder: number;
-  children: Array<{
-    id: number;
-    name: string;
-    sortOrder: number;
-  }>;
-}> = z.lazy(() =>
-  z.object({
-    id: z.number(),
-    name: z.string(),
-    sortOrder: z.number(),
-    children: z.array(
-      z.object({
-        id: z.number(),
-        name: z.string(),
-        sortOrder: z.number(),
-      }),
-    ),
-  }),
-);
+/** 分类树最大深度（1~5 级）：一级=1，最深五级 */
+export const CATEGORY_MAX_LEVEL = 5;
 
-export type CategoryNode = {
-  id: number;
-  name: string;
-  sortOrder: number;
-  children: Array<{ id: number; name: string; sortOrder: number }>;
-};
+/** 平铺节点：parentId = null 为一级；前端按 parentId 组树 */
+export const CategoryNodeSchema = z.object({
+  id: z.number(),
+  parentId: z.number().nullable(),
+  name: z.string(),
+  sortOrder: z.number(),
+});
+
+export type CategoryNode = z.infer<typeof CategoryNodeSchema>;
 
 export const CategoryTreeQuerySchema = z.object({
   keyword: z.string().optional(),
@@ -99,11 +81,19 @@ export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
 
 export const CategorySaveSchema = z.object({
   name: z.string().min(1, '请输入分类名称').max(50),
-  parentId: z.number().int().nullable(), // null = 一级大类
+  parentId: z.number().int().nullable(), // null = 一级分类
   sortOrder: z.number().int().optional(),
 });
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
+
+/** 同级拖拽排序：ids = 该父级下排序后的全量同级 id（按新顺序） */
+export const CategorySortSchema = z.object({
+  parentId: z.number().int().nullable(),
+  ids: z.array(z.number().int()).min(1),
+});
+
+export type CategorySortDto = z.infer<typeof CategorySortSchema>;
 
 export const CategoryIdSchema = z.object({ id: z.number().int() });
 export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
@@ -154,6 +144,10 @@ export const catalogContracts = {
   categoryUpdate: defineEndpoint('POST', '/product/category/update', {
     body: CategorySaveSchema.extend({ id: z.number().int() }),
     response: CategoryNodeSchema,
+  }),
+  categorySort: defineEndpoint('POST', '/product/category/sort', {
+    body: CategorySortSchema,
+    response: z.object({ success: z.literal(true) }),
   }),
   categoryDelete: defineEndpoint('POST', '/product/category/delete', {
     body: CategoryIdSchema,

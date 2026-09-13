@@ -14,6 +14,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { sub, add, mul, moneyText, qtyText } from '../../common/utils/money.js';
@@ -109,11 +110,9 @@ export class StocktakeService {
     }
     let categoryIds: bigint[] | undefined;
     if (dto.scope === 'category' && dto.categoryId != null) {
-      const children = await this.prisma.category.findMany({
-        where: { parentId: BigInt(dto.categoryId) },
-        select: { id: true },
-      });
-      categoryIds = [BigInt(dto.categoryId), ...children.map((c) => c.id)];
+      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
+      // 多级树：连带全部子孙
+      categoryIds = collectDescendantIds(rows, BigInt(dto.categoryId));
     }
 
     let lastErr: unknown = null;

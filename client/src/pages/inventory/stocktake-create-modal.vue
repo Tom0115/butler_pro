@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
+import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { stocktakeApi } from '@/api/inventory';
 import CategoryCascader from '@/components/select/category-cascader.vue';
@@ -65,19 +65,16 @@ const scopeOptions = [
 <template>
   <NModal
     :show="open"
-    preset="dialog"
+    preset="card"
     title="新建盘点单"
-    positive-text="确认"
-    negative-text="取消"
-    :loading="submitting"
-    @positive-click="handleOk"
-    @negative-click="emit('close')"
+    style="width: 480px"
     @update:show="(v: boolean) => !v && emit('close')"
   >
     <NForm
       ref="formRef"
       :model="formModel"
-      label-placement="top"
+      label-placement="left"
+      :label-width="76"
       :show-require-mark="true"
     >
       <NFormItem
@@ -94,7 +91,7 @@ const scopeOptions = [
         v-if="formModel.scope === 'category'"
         label="盘点分类"
         path="categoryId"
-        :rule="{ required: true, message: '请选择分类', trigger: 'change' }"
+        :rule="{ required: true, type: 'array', message: '请选择分类', trigger: 'change' }"
       >
         <CategoryCascader
           v-model:value="formModel.categoryId"
@@ -116,5 +113,22 @@ const scopeOptions = [
     <span style="color: rgba(0, 0, 0, 0.45)">
       生成时快照当前账面数；期间发生出入库的，确认时按最新账面重算差异。
     </span>
+    <template #footer>
+      <div class="flex justify-end gap-[8px]">
+        <NButton
+          :disabled="submitting"
+          @click="emit('close')"
+        >
+          取消
+        </NButton>
+        <NButton
+          type="primary"
+          :loading="submitting"
+          @click="handleOk"
+        >
+          确认
+        </NButton>
+      </div>
+    </template>
   </NModal>
 </template>

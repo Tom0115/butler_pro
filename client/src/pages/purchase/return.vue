@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { NButton, NInput, NPopconfirm, NTag } from 'naive-ui';
+defineOptions({ name: 'PurchaseReturn' });
+import CardShell from '@/components/list-page/card-shell.vue';
+import { NButton, NPopconfirm, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { PurchaseReturnDto } from '@butler/api-contracts';
 import { purchaseReturnApi } from '@/api/purchase';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
 import AppIcon from '@/components/app-icon/app-icon.vue';
+import SearchInput from '@/components/search-input/search-input.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
@@ -109,16 +112,15 @@ const columns = computed<AgTableColumn<PurchaseReturnDto>[]>(() => [
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-4 text-xl font-semibold leading-[1.35] text-black/88">
+  <CardShell>
+    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       采购退货
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
-      <NInput
+      <SearchInput
         v-model:value="keyword"
         placeholder="退货单号 / 供应商"
         style="width: 220px"
-        clearable
         @update:value="() => setPage(1)"
       />
       <NButton @click="() => refetch()">
@@ -157,5 +159,5 @@ const columns = computed<AgTableColumn<PurchaseReturnDto>[]>(() => [
       :open="open"
       @close="open = false"
     />
-  </div>
+  </CardShell>
 </template>

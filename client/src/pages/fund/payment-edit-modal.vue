@@ -136,19 +136,16 @@ async function handleOk(): Promise<boolean> {
 <template>
   <NModal
     :show="true"
-    preset="dialog"
+    preset="card"
     :title="editing ? '编辑收付款' : '登记收付款'"
-    positive-text="确认"
-    negative-text="取消"
-    :loading="saving"
-    @positive-click="handleOk"
-    @negative-click="emit('close')"
+    style="width: 680px"
     @update:show="(v: boolean) => !v && emit('close')"
   >
     <NForm
       ref="formRef"
       :model="formModel"
-      label-placement="top"
+      label-placement="left"
+      :label-width="76"
       :show-require-mark="true"
     >
       <div style="display: flex; gap: 16px; flex-wrap: wrap">
@@ -170,7 +167,7 @@ async function handleOk(): Promise<boolean> {
           v-if="formModel.type === 'receipt'"
           label="客户"
           path="customerId"
-          :rule="{ required: true, message: '请选择客户', trigger: 'change' }"
+          :rule="{ required: true, type: 'number', message: '请选择客户', trigger: 'change' }"
           style="min-width: 220px"
         >
           <CustomerSelect
@@ -182,7 +179,7 @@ async function handleOk(): Promise<boolean> {
           v-else
           label="供应商"
           path="supplierId"
-          :rule="{ required: true, message: '请选择供应商', trigger: 'change' }"
+          :rule="{ required: true, type: 'number', message: '请选择供应商', trigger: 'change' }"
           style="min-width: 220px"
         >
           <SupplierSelect
@@ -240,5 +237,22 @@ async function handleOk(): Promise<boolean> {
         />
       </NFormItem>
     </NForm>
+    <template #footer>
+      <div class="flex justify-end gap-[8px]">
+        <NButton
+          :disabled="saving"
+          @click="emit('close')"
+        >
+          取消
+        </NButton>
+        <NButton
+          type="primary"
+          :loading="saving"
+          @click="handleOk"
+        >
+          确认
+        </NButton>
+      </div>
+    </template>
   </NModal>
 </template>

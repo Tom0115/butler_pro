@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineOptions({ name: 'Dashboard' });
 import { NCard, NGrid, NGridItem } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { use } from 'echarts/core';

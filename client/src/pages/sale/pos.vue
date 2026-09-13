@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineOptions({ name: 'SalePos' });
 import { NButton, NCard, NInput } from 'naive-ui';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';

@@ -25,8 +25,18 @@ function layout() {
   const rect = anchor.getBoundingClientRect();
   const height = root.offsetHeight;
   const itemCenter = rect.top + rect.height / 2;
-  // 上半屏：卡片顶部对齐菜单项顶部；下半屏：卡片底部对齐菜单项底部
-  const idealTop = itemCenter < window.innerHeight / 2 ? rect.top : rect.bottom - height;
+  const isUpper = itemCenter < window.innerHeight / 2;
+  // 上半屏：卡片"第一组第一个 item"与锚点 item 顶部齐平（卡片本体随之高出锚点上沿），
+  // 鼠标从侧栏横向平移直接落在第一个菜单项上；偏移量实测（内边距/列头高度变了也不失效）；
+  // 下半屏：卡片底部对齐菜单项底部
+  let idealTop = isUpper ? rect.top : rect.bottom - height;
+  if (isUpper) {
+    // 结构：grid 子元素按"列头、列表"成对排列，首个列表的 child[0] 即第一个菜单项
+    const firstItem = root.children[0]?.children[1]?.children[0];
+    if (firstItem) {
+      idealTop = rect.top - (firstItem.getBoundingClientRect().top - root.getBoundingClientRect().top);
+    }
+  }
   // 上下各留 SAFE_MARGIN，卡片永不越过视口边缘
   const maxTop = Math.max(window.innerHeight - height - SAFE_MARGIN, SAFE_MARGIN);
   top.value = Math.min(Math.max(idealTop, SAFE_MARGIN), maxTop);
@@ -54,54 +64,73 @@ function visibleActions(mod: MenuDef['modules'][number]) {
 }
 
 function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
-  return !!action.plus && (!action.plus.permission || props.permissions.includes(action.plus.permission));
+  return (
+    !!action.plus &&
+    (!action.plus.permission || props.permissions.includes(action.plus.permission))
+  );
 }
 </script>
 
 <template>
-  <!-- 父级的 mouseenter/mouseleave 监听经 attrs 透传到根元素，卡片悬停保持显示由父级调度 -->
-  <!-- 位置值必须自带单位：Vue 的 style 绑定原样写 CSSOM，无单位数字会被静默拒绝（React 才会自动补 px） -->
   <div
     ref="rootRef"
-    class="nav-hover-card fixed left-[99px] z-[1000] max-h-[calc(100vh-32px)] w-80 overflow-y-auto rounded-[3px] border border-[#f0f0f0] bg-white px-3.5 py-3 shadow-[0_6px_24px_rgba(0,0,0,0.12)] animate-hc-in"
+    class="nav-hover-card fixed left-[99px] z-[1000] max-h-[calc(100vh-32px)] p-[24px] rounded-[3px] border-l-2 border-l-[#1677ff] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.15)] animate-hc-in"
     :style="{ top: `${top}px` }"
   >
-    <div
-      class="border-b border-[#f5f5f5] px-2.5 pb-2 pt-0.5 text-sm font-semibold text-[#262626]"
-    >
-      {{ menu.label }}
+    <div class="grid grid-flow-col grid-rows-[auto_auto] auto-cols-[160px] gap-x-[24px]">
+      <template
+        v-for="(mod, modIndex) in menu.modules"
+        :key="modIndex"
+      >
+        <div class="flex items-center gap-[6px] px-[10px] pb-[10px]">
+          <span
+            v-if="mod.title"
+            class="text-[16px] text-black/88"
+          >{{ mod.title }}</span>
+          <span
+            v-if="mod.badge"
+            class="flex items-center gap-[2px] text-[12px] text-[#fa8c16]"
+          >
+            <AppIcon
+              name="route"
+              :size="13"
+            />
+            {{ mod.badge }}
+          </span>
+        </div>
+        <div class="flex flex-col gap-[8px]">
+          <div
+            v-for="action in visibleActions(mod)"
+            :key="action.path"
+            class="flex w-full h-[36px] items-center justify-between rounded-[3px] overflow-hidden text-[#333] cursor-pointer"
+            @click="go(action.path)"
+          >
+            <div
+              class="w-full h-full leading-[36px] pl-[10px] transition-colors duration-[120ms] bg-[rgb(248,250,250)] hover:text-[#1677ff]"
+              :class="
+                plusVisible(action)
+                  ? 'hover:bg-[rgb(240,242,242)]'
+                  : 'hover:bg-[rgb(246,247,247)]'
+              "
+            >
+              {{ action.label }}
+            </div>
+            <div
+              v-if="plusVisible(action)"
+              role="button"
+              :title="action.plus!.label"
+              :aria-label="action.plus!.label"
+              class="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-r-[3px] text-[#8c8c8c] transition-colors duration-[120ms] bg-[rgb(248,250,250)] hover:bg-[rgb(240,242,242)] hover:text-[#1677ff]"
+              @click.stop="go(action.plus!.path)"
+            >
+              <AppIcon
+                name="plus"
+                :size="24"
+              />
+            </div>
+          </div>
+        </div>
+      </template>
     </div>
-    <template
-      v-for="mod in menu.modules"
-      :key="mod.title"
-    >
-      <div
-        v-if="visibleActions(mod).length"
-        class="mb-1.5 mt-2.5 px-2.5 text-xs text-[#8c8c8c]"
-      >
-        {{ mod.title }}
-      </div>
-      <div
-        v-for="action in visibleActions(mod)"
-        :key="action.path"
-        class="flex h-9 cursor-pointer items-center justify-between rounded-[3px] px-2.5 text-[#333] transition-colors duration-[120ms] hover:bg-[#f5f7fa] hover:text-[#1677ff]"
-        @click="go(action.path)"
-      >
-        <span class="text-[13px]">{{ action.label }}</span>
-        <span
-          v-if="plusVisible(action)"
-          role="button"
-          :title="action.plus!.label"
-          :aria-label="action.plus!.label"
-          class="flex h-[26px] w-[26px] items-center justify-center rounded-[3px] text-[15px] text-[#8c8c8c] transition-colors duration-[120ms] hover:bg-[#e6f4ff] hover:text-[#1677ff]"
-          @click.stop="go(action.plus!.path)"
-        >
-          <AppIcon
-            name="plus-circle"
-            :size="15"
-          />
-        </span>
-      </div>
-    </template>
   </div>
 </template>

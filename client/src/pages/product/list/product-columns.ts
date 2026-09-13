@@ -19,13 +19,10 @@ export function buildProductColumns(
   canSeeCost: boolean,
   handlers: ProductColumnHandlers,
 ): AgTableColumn<ProductDto>[] {
+  // 成本列只留人工维护的进货价（采购流程不保证每单都走系统，自动维护的
+  // 均价/最近进价/最近入库/默认供应商在详情抽屉查看）
   const costColumns: AgTableColumn<ProductDto>[] = canSeeCost
-    ? [
-        { field: 'avgCost', headerName: '移动均价', width: 100, valueFormatter: (p) => money(p.value) },
-        { field: 'lastCostPrice', headerName: '最近进价', width: 100, valueFormatter: (p) => money(p.value) },
-        { field: 'lastPurchaseDate', headerName: '最近入库', width: 110, valueFormatter: (p) => p.value ?? '—' },
-        { field: 'defaultSupplierName', headerName: '默认供应商', width: 110, valueFormatter: (p) => p.value ?? '—' },
-      ]
+    ? [{ field: 'purchasePrice', headerName: '进货价', width: 100, valueFormatter: (p) => money(p.value) }]
     : [];
 
   const actionColumns: AgTableColumn<ProductDto>[] = canManage
@@ -59,28 +56,42 @@ export function buildProductColumns(
     { field: 'code', headerName: '编码', width: 90 },
     // 名称截断时悬浮展示全称（enableBrowserTooltips 原生 title）
     { field: 'name', headerName: '名称', width: 160, tooltipField: 'name' },
-    { field: 'spec', headerName: '规格', flex: 1, minWidth: 110, valueFormatter: (p) => p.value ?? '—' },
-    { field: 'categoryName', headerName: '分类', width: 110 },
-    { field: 'brandName', headerName: '品牌', width: 100, valueFormatter: (p) => p.value ?? '—' },
-    { field: 'unitName', headerName: '单位', width: 70 },
-    { field: 'salePrice', headerName: '销售价', width: 100, valueFormatter: (p) => money(p.value) },
     {
-      field: 'minSalePrice',
-      headerName: '最低售价',
-      width: 100,
-      valueFormatter: (p) => (p.value == null ? '不限制' : money(p.value)),
+      field: 'spec',
+      headerName: '规格',
+      flex: 1,
+      minWidth: 110,
+      tooltipField: 'spec',
+      valueFormatter: (p) => p.value ?? '—',
     },
-    { field: 'qty', headerName: '库存', width: 90, valueFormatter: (p) => String(p.value ?? 0) },
+    { field: 'categoryName', headerName: '分类', width: 110 },
+    {
+      field: 'brandName',
+      headerName: '品牌',
+      width: 100,
+      valueFormatter: (p) => p.value ?? '—',
+    },
+    { field: 'unitName', headerName: '单位', width: 70 },
+    {
+      field: 'salePrice',
+      headerName: '销售价',
+      width: 100,
+      valueFormatter: (p) => money(p.value),
+    },
     ...costColumns,
+    {
+      field: 'qty',
+      headerName: '库存',
+      width: 90,
+      valueFormatter: (p) => String(p.value ?? 0),
+    },
     {
       field: 'status',
       headerName: '状态',
       width: 80,
       cellRenderer: cellRendererFn<ProductDto, ProductDto['status']>((p) =>
-        h(
-          NTag,
-          { type: p.value === PRODUCT_STATUS.ENABLED ? 'success' : 'default' },
-          () => (p.value != null ? PRODUCT_STATUS_NAMES[p.value] : ''),
+        h(NTag, { type: p.value === PRODUCT_STATUS.ENABLED ? 'success' : 'default' }, () =>
+          p.value != null ? PRODUCT_STATUS_NAMES[p.value] : '',
         ),
       ),
     },

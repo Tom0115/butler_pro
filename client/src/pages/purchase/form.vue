@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineOptions({ name: 'PurchaseForm' });
 import {
   NButton,
   NCard,
@@ -93,13 +94,13 @@ watch(
   { immediate: true },
 );
 
-// 最近进价带出（3.2）：商品 → 默认采购单价（最近进价，无则均价）；仅 product.cost 角色可见
+// 默认采购单价带出（3.2）：最近进价 → 档案进货价 → 移动均价；仅 product.cost 角色可见
 const canSeeCost = usePermission().has('product.cost');
 
 /** 商品选中：自动带出默认采购单价（可改） */
 function onProductPicked(index: number, product?: ProductDto) {
   if (!canSeeCost || !product) return;
-  const suggest = product.lastCostPrice ?? product.avgCost;
+  const suggest = product.lastCostPrice ?? product.purchasePrice ?? product.avgCost;
   if (suggest != null && cmpMoney(suggest, '0') > 0) {
     formModel.items[index]!.unitPrice = suggest;
   }
@@ -110,8 +111,8 @@ const totalPreview = computed(() =>
   sumText(...formModel.items.map((r) => lineAmountText(r.unitPrice ?? '0', r.orderedQty ?? '0'))),
 );
 
-const supplierRule: FormItemRule = { required: true, message: '请选择供应商', trigger: 'change' };
-const itemProductRule: FormItemRule = { required: true, message: '请选择商品', trigger: 'change' };
+const supplierRule: FormItemRule = { required: true, type: 'number', message: '请选择供应商', trigger: 'change' };
+const itemProductRule: FormItemRule = { required: true, type: 'number', message: '请选择商品', trigger: 'change' };
 const itemQtyRule: FormItemRule = { required: true, message: '数量', trigger: 'blur' };
 const itemPriceRule: FormItemRule = { required: true, message: '单价', trigger: 'blur' };
 const ipAmountRule: FormItemRule = {

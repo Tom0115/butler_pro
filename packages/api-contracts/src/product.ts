@@ -28,19 +28,20 @@ export const ProductDtoSchema = z.object({
   code: z.string(),
   name: z.string(),
   aliases: z.array(z.string()), // 别名数组（DB 逗号分隔存储，接口层拆分）
-  categoryId: z.number(),
-  categoryName: z.string(),
+  categoryId: z.number().nullable(),
+  categoryName: z.string().nullable(),
   brandId: z.number().nullable(),
   brandName: z.string().nullable(),
   spec: z.string().nullable(),
   unitId: z.number(),
   unitName: z.string(),
   salePrice: moneyDtoSchema(),
-  minSalePrice: moneyDtoSchema().nullable(),
   minStock: moneyDtoSchema().nullable(),
   maxStock: moneyDtoSchema().nullable(),
   status: z.enum(['enabled', 'disabled']),
   remark: z.string().nullable(),
+  /** 档案进货价（采购参考价，人工维护）；product.cost 权限，无权限为 null */
+  purchasePrice: moneyDtoSchema().nullable(),
   // 系统自动维护只读字段（5.4）
   avgCost: costDtoSchema().nullable(), // product.cost 权限
   lastCostPrice: costDtoSchema().nullable(), // product.cost 权限
@@ -58,6 +59,11 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
   /** 多关键词，空格分隔（'zt nxb 63'），服务端分词后 AND 全命中 */
   keywords: z.string().optional(),
   categoryId: z.number().int().optional(),
+  /** 未分类（category_id 为空）；与 categoryId 互斥，同时给时以 uncategorized 优先 */
+  uncategorized: z.boolean().optional(),
+  brandId: z.number().int().optional(),
+  /** 库存过滤：in = 有库存（qty > 0），zero = 零库存（无库存记录或 qty ≤ 0） */
+  stock: z.enum(['in', 'zero']).optional(),
   status: z.enum(['enabled', 'disabled']).optional(),
 });
 
@@ -102,24 +108,23 @@ export type ProductDuplicateCheckResult = z.infer<typeof ProductDuplicateCheckRe
 // 基础对象不带 refine（zod v4 禁止对含 refinement 的 schema 做 omit/extend），
 // min<=max 校验通过 minMaxRefine 在各最终 schema 上统一追加
 const ProductSaveBaseSchema = z.object({
-  code: z
-    .string()
-    .min(1, '请输入商品编码')
-    .max(32)
-    .regex(/^\d+$/, '商品编码须为纯数字'),
+  /** 编码任意字符组合（自动生成为纯数字流水 1001 起）；唯一性由 DB unique + guardDb 兜底 */
+  code: z.string().trim().min(1, '请输入商品编码').max(32, '商品编码最长 32 位'),
   name: z.string().min(1, '请输入商品名称').max(100),
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
   aliases: z
     .array(z.string().min(1).max(50).refine((s) => !s.includes(','), '别名不能包含逗号'))
     .max(20, '别名最多 20 个')
     .default([]),
-  categoryId: z.number().int({ message: '请选择分类' }),
+  /** 未分类（null）：REQUIREMENTS 5.6 放开必选后允许无分类商品 */
+  categoryId: z.number().int().nullable().optional(),
   brandId: z.number().int().nullable().default(null),
   spec: z.string().max(50).nullable().default(null),
   unitId: z.number().int({ message: '请选择单位' }),
   // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（9.10 钱相关设计）
   salePrice: moneySchema('请输入销售价'),
-  minSalePrice: moneySchema('最低售价须为数字').nullable().default(null),
+  /** 档案进货价；仅 product.cost 角色可写：undefined = 不改动（无权限端不传），null = 清空 */
+  purchasePrice: moneySchema('进货价须为数字').nullable().optional(),
   minStock: moneySchema('库存下限须为数字').nullable().default(null),
   maxStock: moneySchema('库存上限须为数字').nullable().default(null),
   status: z.enum(['enabled', 'disabled']).default('enabled'),
@@ -178,6 +183,42 @@ export type BrandEnsureResult = z.infer<typeof BrandEnsureResultSchema>;
 
 // ---------------- 端点 ----------------
 
+// ---------------- 批量操作（商品列表多选 → 移至分类 / 删除 / 启用停用） ----------------
+
+/** 批量操作的选中 id 集合（三个批量端点共用同一上限） */
+export const ProductBatchIdsSchema = z.object({
+  ids: z.array(z.number().int()).min(1, '请先勾选商品').max(200, '单次最多 200 个商品'),
+});
+
+export type ProductBatchIdsDto = z.infer<typeof ProductBatchIdsSchema>;
+
+export const ProductBatchCategorySchema = ProductBatchIdsSchema.extend({
+  /** null = 移至未分类 */
+  categoryId: z.number().int().nullable(),
+});
+
+export type ProductBatchCategoryDto = z.infer<typeof ProductBatchCategorySchema>;
+
+export const ProductBatchStatusSchema = ProductBatchIdsSchema.extend({
+  status: z.enum(['enabled', 'disabled']),
+});
+
+export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;
+
+/** 批量删除结果：有流水/库存的商品按删除保护规则（F2，与单个删除同口径）跳过并回报原因 */
+export const ProductBatchDeleteResultSchema = z.object({
+  deleted: z.number().int(),
+  skipped: z.array(
+    z.object({
+      id: z.number().int(),
+      name: z.string(),
+      reason: z.string(),
+    }),
+  ),
+});
+
+export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
+
 export const productContracts = {
   productList: defineEndpoint('POST', '/product/list', {
     body: ProductListQuerySchema,
@@ -206,6 +247,18 @@ export const productContracts = {
     body: ProductIdSchema,
     response: z.object({ success: z.literal(true) }),
   }),
+  productBatchCategory: defineEndpoint('POST', '/product/batch-category', {
+    body: ProductBatchCategorySchema,
+    response: z.object({ updated: z.number() }),
+  }),
+  productBatchStatus: defineEndpoint('POST', '/product/batch-status', {
+    body: ProductBatchStatusSchema,
+    response: z.object({ updated: z.number() }),
+  }),
+  productBatchDelete: defineEndpoint('POST', '/product/batch-delete', {
+    body: ProductBatchIdsSchema,
+    response: ProductBatchDeleteResultSchema,
+  }),
   /** 品牌联想：按关键字查已有品牌（list 页用完整 brandList 亦可，此处供联想框） */
   brandOptions: defineEndpoint('POST', '/product/brand/options', {
     body: z.object({ keyword: z.string().optional() }),
@@ -224,18 +277,20 @@ export const productContracts = {
 
 /** 导入行：分类/单位/品牌按名称解析（模板为人工可读的名称而非 id） */
 export const ProductImportRowSchema = z.object({
-  /** 空 = 自动生成流水号；填了则须为纯数字且不与已有重复 */
+  /** 空 = 自动生成流水号；填了则不与已有重复（任意字符组合） */
   code: z.string().trim().max(32).optional().default(''),
   name: z.string().trim().min(1, '名称不能为空').max(100),
   /** 逗号或顿号分隔的别名串 */
   aliases: z.string().trim().max(500).optional().default(''),
-  /** "大类"或"大类/小类" */
-  categoryPath: z.string().trim().min(1, '分类不能为空').max(120),
+  /** 分类路径："食品/饮料/可乐"，/ 分隔最多 5 级；空 = 未分类 */
+  categoryPath: z.string().trim().max(120).optional().default(''),
   brandName: z.string().trim().max(50).optional().default(''),
   spec: z.string().trim().max(50).optional().default(''),
   unitName: z.string().trim().min(1, '单位不能为空').max(20),
   /** 期初成本（作为移动加权均价初值） */
   costPrice: moneySchema('成本价须为数字').optional(),
+  /** 档案进货价（采购参考价） */
+  purchasePrice: moneySchema('进货价须为数字').optional(),
   salePrice: moneySchema('销售价不能为空且须为数字'),
   initialQty: moneySchema('期初库存须为数字').optional(),
   minStock: moneySchema('库存下限须为数字').optional(),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineOptions({ name: 'ChangePassword' });
 import { NButton, NCard, NForm, NFormItem, NInput, type FormInst, type FormRules } from 'naive-ui';
 import { ChangePasswordSchema, type ChangePasswordDto } from '@butler/api-contracts';
 import { authApi } from '@/api/auth';
