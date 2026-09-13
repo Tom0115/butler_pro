@@ -10,6 +10,7 @@ import PaymentMethodSelect from '@/components/select/payment-method-select.vue';
 import MoneyInput from '@/components/money-input/money-input.vue';
 import AppIcon from '@/components/app-icon/app-icon.vue';
 import { AgTable, type AgTableColumn } from '@/components/ag-table';
+import FormPage from '@/components/layout/form-page.vue';
 import { PosNumberCell } from './pos-cells';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
@@ -205,85 +206,89 @@ const lineColumns: AgTableColumn<EditLine>[] = [
 </script>
 
 <template>
-  <NSpin
-    v-if="isFetching && lines.length === 0"
-    style="display: block; margin: 80px auto; width: fit-content"
-  />
-  <div
-    v-else
-    style="max-width: 1100px"
-  >
-    <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
-      编辑销售单（保存后自动冲正重出）
-    </h4>
-    <AgTable
-      row-key="key"
-      size="small"
-      :grid-options="{ domLayout: 'autoHeight' }"
-      :columns="lineColumns"
-      :row-data="lines"
+  <FormPage>
+    <NSpin
+      v-if="isFetching && lines.length === 0"
+      style="display: block; margin: 80px auto; width: fit-content"
     />
-
-    <div style="margin-top: 8px; text-align: right">
-      <strong style="font-size: 16px">合计（预览）：{{ money(total) }}</strong>
-    </div>
-
-    <NCard
-      size="small"
-      style="margin-top: 16px"
+    <div
+      v-else
+      style="max-width: 1100px"
     >
-      <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
-        <div>
-          <span>客户（赊账/部分收款必选）</span>
-          <div style="margin-top: 4px; width: 200px">
-            <CustomerSelect
-              v-model:value="customerId"
-              allow-clear
-              placeholder="散客"
-            />
-          </div>
-        </div>
-        <div>
-          <span>支付方式</span>
-          <div style="margin-top: 4px">
-            <PaymentMethodSelect
-              v-model:value="pay.paymentMethod"
-              style="width: 140px"
-            />
-          </div>
-        </div>
-        <div>
-          <span>实收金额</span>
-          <div style="margin-top: 4px">
-            <MoneyInput
-              :model-value="pay.paidAmount ?? ''"
-              :precision="2"
-              min="0"
-              style="width: 160px"
-              @update:model-value="(v: string) => (pay.paidAmount = v === '' ? null : v)"
-            />
-          </div>
-        </div>
-        <div style="flex: 1; min-width: 200px">
-          <span>备注</span>
-          <div style="margin-top: 4px">
-            <NInput
-              v-model:value="remark"
-              :maxlength="500"
-            />
-          </div>
-        </div>
+      <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
+        编辑销售单（保存后自动冲正重出）
+      </h4>
+      <AgTable
+        row-key="key"
+        size="small"
+        :grid-options="{ domLayout: 'autoHeight' }"
+        :columns="lineColumns"
+        :row-data="lines"
+      />
+
+      <div style="margin-top: 8px; text-align: right">
+        <strong style="font-size: 16px">合计（预览）：{{ money(total) }}</strong>
       </div>
-      <div style="margin-top: 16px; text-align: right">
-        <span style="display: inline-flex; gap: 8px">
-          <NButton @click="router.push('/sale/list')">取消</NButton>
-          <NButton
-            type="primary"
-            :loading="saving"
-            @click="() => saveMutate()"
-          >保存</NButton>
-        </span>
-      </div>
-    </NCard>
-  </div>
+
+      <NCard
+        size="small"
+        style="margin-top: 16px"
+      >
+        <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
+          <div>
+            <span>客户（赊账/部分收款必选）</span>
+            <div style="margin-top: 4px; width: 200px">
+              <CustomerSelect
+                v-model:value="customerId"
+                allow-clear
+                placeholder="散客"
+              />
+            </div>
+          </div>
+          <div>
+            <span>支付方式</span>
+            <div style="margin-top: 4px">
+              <PaymentMethodSelect
+                v-model:value="pay.paymentMethod"
+                style="width: 140px"
+              />
+            </div>
+          </div>
+          <div>
+            <span>实收金额</span>
+            <div style="margin-top: 4px">
+              <MoneyInput
+                :model-value="pay.paidAmount ?? ''"
+                :precision="2"
+                min="0"
+                style="width: 160px"
+                @update:model-value="(v: string) => (pay.paidAmount = v === '' ? null : v)"
+              />
+            </div>
+          </div>
+          <div style="flex: 1; min-width: 200px">
+            <span>备注</span>
+            <div style="margin-top: 4px">
+              <NInput
+                v-model:value="remark"
+                :maxlength="500"
+              />
+            </div>
+          </div>
+        </div>
+      </NCard>
+    </div>
+    <template #footer>
+      <NButton @click="router.push('/sale/list')">
+        取消
+      </NButton>
+      <NButton
+        type="primary"
+        :loading="saving"
+        @click="() => saveMutate()"
+      >
+        保存
+      </NButton>
+    </template>
+  </FormPage>
 </template>
