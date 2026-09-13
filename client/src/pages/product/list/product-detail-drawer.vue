@@ -36,6 +36,7 @@ function dash(v: string | null | undefined): string {
           label-placement="left"
           bordered
         >
+          <!-- 基本信息：识别组（名称/规格/品牌/别名）→ 属性组（单位/分类）→ 系统信息（编码/备注/建档时间） -->
           <NDescriptionsItem label="名称">
             <div class="flex items-center gap-[8px]">
               <span>{{ detailRow.name }}</span>
@@ -47,32 +48,32 @@ function dash(v: string | null | undefined): string {
               </NTag>
             </div>
           </NDescriptionsItem>
-          <NDescriptionsItem label="编码">
-            {{ detailRow.code }}
-          </NDescriptionsItem>
-          <NDescriptionsItem label="别名">
-            {{ detailRow.aliases.length ? detailRow.aliases.join('、') : '—' }}
-          </NDescriptionsItem>
-          <NDescriptionsItem label="分类">
-            {{ dash(detailRow.categoryName) }}
+          <NDescriptionsItem label="规格">
+            {{ dash(detailRow.spec) }}
           </NDescriptionsItem>
           <NDescriptionsItem label="品牌">
             {{ dash(detailRow.brandName) }}
           </NDescriptionsItem>
-          <NDescriptionsItem label="规格">
-            {{ dash(detailRow.spec) }}
+          <NDescriptionsItem label="别名">
+            {{ detailRow.aliases.length ? detailRow.aliases.join('、') : '—' }}
           </NDescriptionsItem>
           <NDescriptionsItem label="单位">
             {{ detailRow.unitName }}
           </NDescriptionsItem>
-          <NDescriptionsItem label="建档时间">
-            {{ detailRow.createdAt }}
+          <NDescriptionsItem label="分类">
+            {{ dash(detailRow.categoryName) }}
+          </NDescriptionsItem>
+          <NDescriptionsItem label="编码">
+            {{ detailRow.code }}
           </NDescriptionsItem>
           <NDescriptionsItem
             v-if="detailRow.remark"
             label="备注"
           >
             {{ detailRow.remark }}
+          </NDescriptionsItem>
+          <NDescriptionsItem label="建档时间">
+            {{ detailRow.createdAt }}
           </NDescriptionsItem>
         </NDescriptions>
 
