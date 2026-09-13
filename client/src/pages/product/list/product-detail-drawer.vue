@@ -77,7 +77,27 @@ function dash(v: string | null | undefined): string {
         </NDescriptions>
 
         <h5 class="mt-4 mb-2 text-[15px] font-semibold">
-          库存与价格
+          价格
+        </h5>
+        <NDescriptions
+          size="small"
+          :column="canSeeCost ? 2 : 1"
+          label-placement="left"
+          bordered
+        >
+          <NDescriptionsItem label="销售价">
+            {{ money(detailRow.salePrice) }}
+          </NDescriptionsItem>
+          <NDescriptionsItem
+            v-if="canSeeCost"
+            label="进货价"
+          >
+            {{ money(detailRow.purchasePrice) }}
+          </NDescriptionsItem>
+        </NDescriptions>
+
+        <h5 class="mt-4 mb-2 text-[15px] font-semibold">
+          库存
         </h5>
         <NDescriptions
           size="small"
@@ -85,9 +105,6 @@ function dash(v: string | null | undefined): string {
           label-placement="left"
           bordered
         >
-          <NDescriptionsItem label="销售价">
-            {{ money(detailRow.salePrice) }}
-          </NDescriptionsItem>
           <NDescriptionsItem label="当前库存">
             {{ detailRow.qty ?? '0' }}
           </NDescriptionsItem>
@@ -105,13 +122,10 @@ function dash(v: string | null | undefined): string {
           </h5>
           <NDescriptions
             size="small"
-            :column="1"
+            :column="2"
             label-placement="left"
             bordered
           >
-            <NDescriptionsItem label="进货价">
-              {{ money(detailRow.purchasePrice) }}
-            </NDescriptionsItem>
             <NDescriptionsItem label="移动均价">
               {{ money(detailRow.avgCost) }}
             </NDescriptionsItem>
