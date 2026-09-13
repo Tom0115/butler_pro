@@ -25,7 +25,20 @@ function dash(v: string | null | undefined): string {
     :width="560"
     @update:show="(v: boolean) => !v && emit('close')"
   >
-    <NDrawerContent :title="detailRow ? `商品详情 · ${detailRow.name}` : '商品详情'">
+    <NDrawerContent>
+      <!-- 状态是整条档案的标志位，放标题行一眼可见 -->
+      <template #header>
+        <div class="flex items-center gap-[8px]">
+          <span>商品详情{{ detailRow ? ` · ${detailRow.name}` : '' }}</span>
+          <NTag
+            v-if="detailRow"
+            size="small"
+            :type="detailRow.status === PRODUCT_STATUS.ENABLED ? 'success' : 'error'"
+          >
+            {{ PRODUCT_STATUS_NAMES[detailRow.status] }}
+          </NTag>
+        </div>
+      </template>
       <template v-if="detailRow">
         <h5 class="mb-2 text-[15px] font-semibold">
           基本信息
@@ -36,17 +49,12 @@ function dash(v: string | null | undefined): string {
           label-placement="left"
           bordered
         >
-          <!-- 基本信息：识别组（名称/规格/品牌/别名）→ 属性组（单位/分类）→ 系统信息（编码/备注/建档时间） -->
+          <!-- 基本信息：编码 → 识别组（名称/规格/品牌/别名）→ 属性组（单位/分类）→ 系统信息（备注/建档时间） -->
+          <NDescriptionsItem label="编码">
+            {{ detailRow.code }}
+          </NDescriptionsItem>
           <NDescriptionsItem label="名称">
-            <div class="flex items-center gap-[8px]">
-              <span>{{ detailRow.name }}</span>
-              <NTag
-                size="small"
-                :type="detailRow.status === PRODUCT_STATUS.ENABLED ? 'success' : 'default'"
-              >
-                {{ PRODUCT_STATUS_NAMES[detailRow.status] }}
-              </NTag>
-            </div>
+            {{ detailRow.name }}
           </NDescriptionsItem>
           <NDescriptionsItem label="规格">
             {{ dash(detailRow.spec) }}
@@ -62,9 +70,6 @@ function dash(v: string | null | undefined): string {
           </NDescriptionsItem>
           <NDescriptionsItem label="分类">
             {{ dash(detailRow.categoryName) }}
-          </NDescriptionsItem>
-          <NDescriptionsItem label="编码">
-            {{ detailRow.code }}
           </NDescriptionsItem>
           <NDescriptionsItem
             v-if="detailRow.remark"
