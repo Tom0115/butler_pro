@@ -85,12 +85,17 @@ const ctrlCfg = computed<AgTablePaginationConfig | null>(() =>
 const localPage = ref({ page: 1, pageSize: 10 });
 const localPageSize = computed(() => localCfg.value?.pageSize ?? 10);
 
-// pagination.pageSize 配置变化时重置回第 1 页并同步
-watch(localPageSize, (ps) => {
-  if (localPage.value.pageSize !== ps) {
-    localPage.value = { page: 1, pageSize: ps };
-  }
-});
+// pagination.pageSize 配置变化时重置回第 1 页并同步；immediate 兜初始同步——
+// computed 基线建立时已等于配置值、之后不再变化，非 immediate 的 watch 回调一次都不会触发
+watch(
+  localPageSize,
+  (ps) => {
+    if (localPage.value.pageSize !== ps) {
+      localPage.value = { page: 1, pageSize: ps };
+    }
+  },
+  { immediate: true },
+);
 
 // 本地分页：数据变少后页码越界时收敛到最后一页
 watch(
@@ -207,7 +212,9 @@ interface PaginationView {
 const paginationView = computed<PaginationView | null>(() => {
   if (localCfg.value) {
     const total = props.rowData?.length ?? 0;
-    if (total <= localPage.value.pageSize) return null;
+    if ((localCfg.value.hideOnSinglePage ?? true) && total <= localPage.value.pageSize) {
+      return null;
+    }
     const { page, pageSize } = localPage.value;
     return {
       total,

@@ -51,6 +51,8 @@ export interface AgTableLocalPaginationConfig {
   mode: 'local';
   /** 每页条数，默认 10 */
   pageSize?: number;
+  /** 只有一页时隐藏分页条，默认 true（导入预览等小数据集场景）；需要恒显分页条时显式传 false */
+  hideOnSinglePage?: boolean;
   /** 默认 false（本地小数据集一般不需要改条数） */
   showSizeChanger?: boolean;
   /** 每页条数可选项，默认 [10, 20, 50, 100] */
