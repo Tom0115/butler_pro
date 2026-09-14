@@ -8,7 +8,15 @@ export interface CatalogSavePayload {
 </script>
 
 <script setup lang="ts" generic="T extends { id: number; name: string }">
-import { NButton, NForm, NFormItem, NInput, NModal, NPopconfirm, type FormInst } from 'naive-ui';
+import {
+  NButton,
+  NForm,
+  NFormItem,
+  NInput,
+  NModal,
+  NPopconfirm,
+  type FormInst,
+} from 'naive-ui';
 import { useMutation, useQueryClient, type UseQueryReturnType } from '@tanstack/vue-query';
 import { AgTable, cellRendererFn, type AgTableColumn } from './ag-table';
 import { usePermission } from '@/composables/use-permission';
@@ -16,6 +24,7 @@ import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess } from '@/api/toast';
 import AppIcon from './app-icon/app-icon.vue';
 import SearchInput from './search-input/search-input.vue';
+import ListShell from '@/components/list-shell.vue';
 
 interface EditShape {
   id: number;
@@ -131,12 +140,16 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
         return h('span', [
           h(
             NButton,
-            { text: true, type: 'primary', size: 'small', onClick: () =>
-              setEditing({
-                id: record.id,
-                name: record.name,
-                remark: (record as { remark?: string | null }).remark ?? undefined,
-              }),
+            {
+              text: true,
+              type: 'primary',
+              size: 'small',
+              onClick: () =>
+                setEditing({
+                  id: record.id,
+                  name: record.name,
+                  remark: (record as { remark?: string | null }).remark ?? undefined,
+                }),
             },
             () => '编辑',
           ),
@@ -159,36 +172,30 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
-    <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
-      {{ title }}管理
-    </h4>
-    <div style="margin-bottom: 16px; display: flex; gap: 8px">
+  <ListShell>
+    <template v-slot:filter>
       <SearchInput
         v-model:value="keyword"
         placeholder="名称关键字"
-        style="width: 200px"
+        searchButton
+        style="width: 360px"
       />
-      <NButton
-        v-if="canManage"
-        type="primary"
-        @click="setEditingNew"
-      >
+    </template>
+    <template v-slot:toolbar>
+      <NButton v-if="canManage" type="primary" @click="setEditingNew">
         <template #icon>
-          <AppIcon
-            name="plus"
-            :size="14"
-          />
+          <AppIcon name="plus" :size="14" />
         </template>
         新增{{ title }}
       </NButton>
-    </div>
+    </template>
     <AgTable
       row-key="id"
       :persistence-key="`catalog.${title}`"
       :columns="actionColumns"
       :row-data="data?.list"
       :loading="isFetching"
+      :pagination="{ mode: 'local', pageSize: 20, showSizeChanger: true, pageSizeOptions: [10, 20, 50] }"
     />
     <NModal
       v-model:show="modalOpen"
@@ -203,20 +210,10 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
         :label-width="60"
         :show-require-mark="false"
       >
-        <NFormItem
-          label="名称"
-          path="name"
-        >
-          <NInput
-            v-model:value="formModel.name"
-            :maxlength="nameMaxLength"
-          />
+        <NFormItem label="名称" path="name">
+          <NInput v-model:value="formModel.name" :maxlength="nameMaxLength" />
         </NFormItem>
-        <NFormItem
-          v-if="supportsRemark"
-          label="备注"
-          path="remark"
-        >
+        <NFormItem v-if="supportsRemark" label="备注" path="remark">
           <NInput
             v-model:value="formModel.remark"
             type="textarea"
@@ -227,21 +224,10 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
       </NForm>
       <template #footer>
         <div class="flex justify-end gap-[8px]">
-          <NButton
-            :disabled="saving"
-            @click="modalOpen = false"
-          >
-            取消
-          </NButton>
-          <NButton
-            type="primary"
-            :loading="saving"
-            @click="handleOk"
-          >
-            确认
-          </NButton>
+          <NButton :disabled="saving" @click="modalOpen = false"> 取消 </NButton>
+          <NButton type="primary" :loading="saving" @click="handleOk"> 确认 </NButton>
         </div>
       </template>
     </NModal>
-  </div>
+  </ListShell>
 </template>
