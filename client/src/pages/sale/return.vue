@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleReturn' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import { NButton, NTag } from 'naive-ui';
 import type { ValueFormatterParams } from 'ag-grid-community';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -184,7 +184,7 @@ const columns = computed<AgTableColumn<SaleReturnDto>[]>(() => [
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       销售退换货
     </h4>
@@ -231,5 +231,5 @@ const columns = computed<AgTableColumn<SaleReturnDto>[]>(() => [
       :open="open"
       @close="open = false"
     />
-  </CardShell>
+  </ListShell>
 </template>

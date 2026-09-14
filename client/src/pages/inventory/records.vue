@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryRecords' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import { NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { INVENTORY_BIZ_TYPE_NAMES, type InventoryRecordDto } from '@butler/api-contracts';
@@ -69,7 +69,7 @@ function onBizTypeChange(v: string | null) {
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       出入库流水
     </h4>
@@ -97,5 +97,5 @@ function onBizTypeChange(v: string | null) {
       :loading="isFetching"
       :pagination="pagination(listData?.total ?? 0)"
     />
-  </CardShell>
+  </ListShell>
 </template>

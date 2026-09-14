@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStock' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import FilterBar from '@/components/common/filter-bar.vue';
 import StatStrip from '@/components/common/stat-strip.vue';
 import { NTag } from 'naive-ui';
@@ -73,7 +73,7 @@ function onCategoryChange(v: number[] | null) {
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <template #stat>
       <StatStrip :items="[{ label: '库存总数量', value: listData?.totals?.totalQty ?? '0.00' }]" />
     </template>
@@ -99,5 +99,5 @@ function onCategoryChange(v: number[] | null) {
       :loading="isFetching"
       :pagination="pagination(listData?.total ?? 0)"
     />
-  </CardShell>
+  </ListShell>
 </template>

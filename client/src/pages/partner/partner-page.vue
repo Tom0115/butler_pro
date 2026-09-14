@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import {
   NButton,
   NForm,
@@ -205,7 +205,7 @@ const columns = computed<AgTableColumn<PartnerRow>[]>(() => [
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       {{ entityLabel }}管理
     </h4>
@@ -358,5 +358,5 @@ const columns = computed<AgTableColumn<PartnerRow>[]>(() => [
         </div>
       </template>
     </NModal>
-  </CardShell>
+  </ListShell>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryAdjust' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import {
   NButton,
   NForm,
@@ -266,7 +266,7 @@ const columns = computed<AgTableColumn<InventoryRecordDto>[]>(() => [
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       报损报溢
     </h4>
@@ -297,5 +297,5 @@ const columns = computed<AgTableColumn<InventoryRecordDto>[]>(() => [
       :open="modalOpen"
       @close="modalOpen = false"
     />
-  </CardShell>
+  </ListShell>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'FundRecords' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import { NButton, NDatePicker, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type PaymentMethod, type PaymentRecordDto } from '@butler/api-contracts';
@@ -169,7 +169,7 @@ function closePaymentModal() {
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       收付款记录
     </h4>
@@ -254,5 +254,5 @@ function closePaymentModal() {
       :initial="editingRow"
       @close="closePaymentModal"
     />
-  </CardShell>
+  </ListShell>
 </template>

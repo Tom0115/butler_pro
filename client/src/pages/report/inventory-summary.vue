@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'ReportInventorySummary' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import { NButton, NDatePicker } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -63,7 +63,7 @@ function onRangeChange(v: [string, string] | null) {
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       进销存汇总
     </h4>
@@ -95,5 +95,5 @@ function onRangeChange(v: [string, string] | null) {
       :loading="isFetching"
       :pagination="{ mode: 'local', pageSize: 20 }"
     />
-  </CardShell>
+  </ListShell>
 </template>

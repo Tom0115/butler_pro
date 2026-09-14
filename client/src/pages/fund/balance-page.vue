@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import {
   NButton,
   NDescriptions,
@@ -149,7 +149,7 @@ const drillOpen = computed({
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       {{ title }}
     </h4>
@@ -207,5 +207,5 @@ const drillOpen = computed({
         </template>
       </NDrawerContent>
     </NDrawer>
-  </CardShell>
+  </ListShell>
 </template>

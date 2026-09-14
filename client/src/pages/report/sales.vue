@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'ReportSales' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import { NButton, NDatePicker, NRadioButton, NRadioGroup } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -105,7 +105,7 @@ function onGroupChange(v: string) {
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       销售报表
     </h4>
@@ -150,5 +150,5 @@ function onGroupChange(v: string) {
       :loading="isFetching"
       :pagination="{ mode: 'local', pageSize: 20, showTotal: (t: number) => `共 ${t} 行` }"
     />
-  </CardShell>
+  </ListShell>
 </template>

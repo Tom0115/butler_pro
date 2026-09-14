@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'PurchaseReturn' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import { NButton, NPopconfirm, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { PurchaseReturnDto } from '@butler/api-contracts';
@@ -112,7 +112,7 @@ const columns = computed<AgTableColumn<PurchaseReturnDto>[]>(() => [
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       采购退货
     </h4>
@@ -159,5 +159,5 @@ const columns = computed<AgTableColumn<PurchaseReturnDto>[]>(() => [
       :open="open"
       @close="open = false"
     />
-  </CardShell>
+  </ListShell>
 </template>

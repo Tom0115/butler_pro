@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStocktake' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import {
   NButton,
   NDrawer,
@@ -187,7 +187,7 @@ const drawerOpen = computed({
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       库存盘点
     </h4>
@@ -276,5 +276,5 @@ const drawerOpen = computed({
         </template>
       </NDrawerContent>
     </NDrawer>
-  </CardShell>
+  </ListShell>
 </template>

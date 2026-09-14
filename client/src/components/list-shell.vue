@@ -16,19 +16,22 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
   <div class="flex-1 min-h-0 bg-white flex flex-col overflow-hidden">
     <div
       v-if="$slots.stat"
-      class="flex-none border-b border-[#f0f0f0]"
+      class="flex-none border-b border-[#EFEFF5]"
     >
       <slot name="stat" />
     </div>
+
     <div
       v-if="$slots.filter"
-      class="flex-none px-[16px] pt-[12px] pb-[4px]"
+      class="flex-none px-[14px] py-[10px]"
+      :class="{ 'border-b border-[#EFEFF5]': $slots.toolbar }"
     >
       <slot name="filter" />
     </div>
+
     <div
       v-if="$slots.toolbar"
-      class="flex-none flex items-center justify-between flex-wrap gap-[12px] px-[16px] py-[10px]"
+      class="flex-none flex items-center justify-between flex-wrap gap-[12px] px-[14px] py-[18px]"
     >
       <div class="flex items-center gap-[12px] min-w-0">
         <slot name="toolbar" />
@@ -37,9 +40,10 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
         <slot name="toolbar-right" />
       </div>
     </div>
+
     <div
       class="flex min-h-0 flex-1 flex-col"
-      :class="hasRows ? 'px-[16px] pb-[12px]' : 'px-[16px] py-[12px]'"
+      :class="hasRows ? 'px-[14px]' : 'px-[14px] py-[12px]'"
     >
       <slot />
     </div>

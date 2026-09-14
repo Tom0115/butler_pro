@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryWarning' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import { NButton, NRadioButton, NRadioGroup } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockWarningDto } from '@butler/api-contracts';
@@ -49,7 +49,7 @@ function onTypeChange(v: string) {
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       库存预警
     </h4>
@@ -91,5 +91,5 @@ function onTypeChange(v: string) {
     <span style="color: rgba(0, 0, 0, 0.45); padding-top: 8px">
       设了库存下限/上限的商品在此预警（商品管理中设值）；金额口径：库存金额 = 库存 × 当前均价（M6 报表）。
     </span>
-  </CardShell>
+  </ListShell>
 </template>

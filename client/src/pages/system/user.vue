@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'SystemUser' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import { NButton, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { USER_STATUS } from '@butler/api-contracts';
@@ -152,7 +152,7 @@ function onCreateUser() {
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       用户管理
     </h4>
@@ -227,5 +227,5 @@ function onCreateUser() {
       :target="resetTarget"
       @close="resetTarget = null"
     />
-  </CardShell>
+  </ListShell>
 </template>

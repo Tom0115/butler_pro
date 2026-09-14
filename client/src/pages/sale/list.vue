@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleList' });
-import CardShell from '@/components/list-page/card-shell.vue';
+import ListShell from '@/components/list-shell.vue';
 import FilterBar from '@/components/common/filter-bar.vue';
 import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -243,7 +243,7 @@ function onTabChange(k: string | number) {
 </script>
 
 <template>
-  <CardShell>
+  <ListShell>
     <template #filter>
       <FilterBar
         v-model:value="keyword"
@@ -346,5 +346,5 @@ function onTabChange(k: string | number) {
       :detail-id="detailId"
       @close="detailId = null"
     />
-  </CardShell>
+  </ListShell>
 </template>
