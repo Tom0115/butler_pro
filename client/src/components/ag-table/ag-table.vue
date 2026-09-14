@@ -26,6 +26,9 @@ const theme = useAgTableTheme();
 
 const DEFAULT_SHOW_TOTAL = (total: number) => `共 ${total} 条`;
 
+/** 每页条数可选项默认值：业务侧开 showSizeChanger 即可，无需逐页传 options */
+const DEFAULT_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+
 function showTotalText(
   cfgTotal: ((total: number, range: [number, number]) => string) | undefined,
   total: number,
@@ -196,7 +199,7 @@ interface PaginationView {
   page: number;
   pageSize: number;
   showSizePicker: boolean;
-  pageSizes: number[] | undefined;
+  pageSizes: number[];
   showQuickJumper: boolean | undefined;
   prefix: string;
 }
@@ -211,7 +214,7 @@ const paginationView = computed<PaginationView | null>(() => {
       page,
       pageSize,
       showSizePicker: localCfg.value.showSizeChanger ?? false,
-      pageSizes: localCfg.value.pageSizeOptions,
+      pageSizes: localCfg.value.pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS,
       showQuickJumper: undefined,
       prefix: showTotalText(localCfg.value.showTotal, total, page, pageSize),
     };
@@ -226,7 +229,7 @@ const paginationView = computed<PaginationView | null>(() => {
     page,
     pageSize,
     showSizePicker: ctrl.showSizeChanger ?? false,
-    pageSizes: ctrl.pageSizeOptions,
+    pageSizes: ctrl.pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS,
     showQuickJumper: ctrl.showQuickJumper,
     prefix: showTotalText(ctrl.showTotal, ctrl.total, page, pageSize),
   };

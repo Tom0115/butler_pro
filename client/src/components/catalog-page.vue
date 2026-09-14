@@ -195,7 +195,7 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
       :columns="actionColumns"
       :row-data="data?.list"
       :loading="isFetching"
-      :pagination="{ mode: 'local', pageSize: 20, showSizeChanger: true, pageSizeOptions: [10, 20, 50] }"
+      :pagination="{ mode: 'local', pageSize: 20, showSizeChanger: true }"
     />
     <NModal
       v-model:show="modalOpen"

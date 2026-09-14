@@ -36,6 +36,7 @@ export interface AgTablePaginationConfig {
   current?: number;
   /** 每页条数，默认 10 */
   pageSize?: number;
+  /** 每页条数可选项，默认 [10, 20, 50, 100] */
   pageSizeOptions?: number[];
   showSizeChanger?: boolean;
   showQuickJumper?: boolean;
@@ -52,6 +53,7 @@ export interface AgTableLocalPaginationConfig {
   pageSize?: number;
   /** 默认 false（本地小数据集一般不需要改条数） */
   showSizeChanger?: boolean;
+  /** 每页条数可选项，默认 [10, 20, 50, 100] */
   pageSizeOptions?: number[];
   showTotal?: (total: number, range: [number, number]) => string;
 }
