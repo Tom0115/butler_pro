@@ -19,7 +19,7 @@ declare module 'vue' {
     CategoryCascader: typeof import('./src/components/domain/CategoryCascader.vue')['default']
     CustomerSelect: typeof import('./src/components/domain/CustomerSelect.vue')['default']
     FilterBar: typeof import('./src/components/page/FilterBar.vue')['default']
-    FormPage: typeof import('./src/components/page/FormPage.vue')['default']
+    FormShell: typeof import('./src/components/page/FormShell.vue')['default']
     ListPage: typeof import('./src/components/layout/list-page.vue')['default']
     ListShell: typeof import('./src/components/page/ListShell.vue')['default']
     MainLayout: typeof import('./src/components/layout/MainLayout.vue')['default']

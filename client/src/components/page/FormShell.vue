@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NScrollbar } from 'naive-ui';
-defineOptions({ name: 'FormPage' });
+defineOptions({ name: 'FormShell' });
 
 /**
  * 表单型页面公共布局：内容区滚动（NScrollbar）+ 可选固定底栏（#footer 插槽）。

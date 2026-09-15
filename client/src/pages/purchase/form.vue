@@ -18,7 +18,7 @@ import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
-import FormPage from '@/components/page/FormPage.vue';
+import FormShell from '@/components/page/FormShell.vue';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney, lineAmountText, sumText } from '@/utils/money';
@@ -171,7 +171,7 @@ async function onSubmit() {
 </script>
 
 <template>
-  <form-page>
+  <form-shell>
     <div style="max-width: 980px">
       <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
         {{ editingId ? '编辑采购单' : '新增采购单' }}
@@ -391,5 +391,5 @@ async function onSubmit() {
         保存
       </n-button>
     </template>
-  </form-page>
+  </form-shell>
 </template>

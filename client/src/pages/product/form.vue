@@ -17,7 +17,7 @@ import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
-import FormPage from '@/components/page/FormPage.vue';
+import FormShell from '@/components/page/FormShell.vue';
 import CategoryEditModal, { type CategoryEditing } from './category/CategoryEditModal.vue';
 import { useCategoryActions, type CategorySavePayload } from './category/use-category-actions';
 import { parentCandidates } from './category/category-tree-options';
@@ -101,7 +101,7 @@ function cancel() {
 </script>
 
 <template>
-  <form-page>
+  <form-shell>
     <n-form ref="formRef" :model="formModel" label-placement="left" label-width="92">
       <h3 class="mb-[16px] text-[16px] font-semibold text-black/88">基础信息</h3>
       <div class="grid max-w-[1040px] grid-cols-2 gap-x-[56px]">
@@ -364,5 +364,5 @@ function cancel() {
       </n-button>
       <n-button type="primary" :loading="saving" @click="submit('save')"> 保 存 </n-button>
     </template>
-  </form-page>
+  </form-shell>
 </template>

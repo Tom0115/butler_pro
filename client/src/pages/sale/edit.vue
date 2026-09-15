@@ -10,7 +10,7 @@ import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import { AgTable, type AgTableColumn } from '@/components/ui/ag-table';
-import FormPage from '@/components/page/FormPage.vue';
+import FormShell from '@/components/page/FormShell.vue';
 import { PosNumberCell } from './pos-cells';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
@@ -206,7 +206,7 @@ const lineColumns: AgTableColumn<EditLine>[] = [
 </script>
 
 <template>
-  <form-page>
+  <form-shell>
     <n-spin
       v-if="isFetching && lines.length === 0"
       style="display: block; margin: 80px auto; width: fit-content"
@@ -290,5 +290,5 @@ const lineColumns: AgTableColumn<EditLine>[] = [
         保存
       </n-button>
     </template>
-  </form-page>
+  </form-shell>
 </template>
