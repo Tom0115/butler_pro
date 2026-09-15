@@ -157,6 +157,7 @@ export class PartnerService {
       ? {
           OR: [
             { name: { contains: query.keyword } },
+            { contact: { contains: query.keyword } },
             { phone: { contains: query.keyword } },
           ],
         }
@@ -175,15 +176,7 @@ export class PartnerService {
 
   async customerCreate(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const row = await guardDb(
-      () =>
-        this.prisma.customer.create({
-          data: {
-            name: dto.name,
-            phone: dto.phone,
-            openingBalance: moneyText(dto.openingBalance),
-            remark: dto.remark,
-          },
-        }),
+      () => this.prisma.customer.create({ data: this.toCustomerData(dto) }),
       { unique: { code: ERR.PARTNER.CUSTOMER_IN_USE, message: '客户名称已存在' } },
     );
     await this.opLog.log({
@@ -201,16 +194,7 @@ export class PartnerService {
   async customerUpdate(id: number, dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const before = await this.prisma.customer.findUnique({ where: { id: BigInt(id) } });
     const row = await guardDb(
-      () =>
-        this.prisma.customer.update({
-          where: { id: BigInt(id) },
-          data: {
-            name: dto.name,
-            phone: dto.phone,
-            openingBalance: moneyText(dto.openingBalance),
-            remark: dto.remark,
-          },
-        }),
+      () => this.prisma.customer.update({ where: { id: BigInt(id) }, data: this.toCustomerData(dto) }),
       {
         unique: { code: ERR.PARTNER.CUSTOMER_IN_USE, message: '客户名称已存在' },
         notFound: { code: ERR.PARTNER.CUSTOMER_NOT_FOUND, message: '客户不存在或已被删除' },
@@ -226,11 +210,13 @@ export class PartnerService {
       detail: {
         before: {
           name: before?.name,
+          contact: before?.contact,
           phone: before?.phone,
           openingBalance: before?.openingBalance.toString(),
         },
         after: {
           name: row.name,
+          contact: row.contact,
           phone: row.phone,
           openingBalance: row.openingBalance.toString(),
         },
@@ -285,10 +271,34 @@ export class PartnerService {
     };
   }
 
+  // create/update 共用同一份字段映射，防两处漏改不一致
+  private toCustomerData(dto: CustomerSaveDto) {
+    return {
+      name: dto.name,
+      contact: dto.contact,
+      phone: dto.phone,
+      address: dto.address,
+      email: dto.email,
+      wechat: dto.wechat,
+      taxNo: dto.taxNo,
+      bankName: dto.bankName,
+      bankAccount: dto.bankAccount,
+      openingBalance: moneyText(dto.openingBalance),
+      remark: dto.remark,
+    };
+  }
+
   private toCustomerDto(r: {
     id: bigint;
     name: string;
+    contact: string | null;
     phone: string | null;
+    address: string | null;
+    email: string | null;
+    wechat: string | null;
+    taxNo: string | null;
+    bankName: string | null;
+    bankAccount: string | null;
     openingBalance: DecInput;
     remark: string | null;
     createdAt: Date;
@@ -296,7 +306,14 @@ export class PartnerService {
     return {
       id: Number(r.id),
       name: r.name,
+      contact: r.contact,
       phone: r.phone,
+      address: r.address,
+      email: r.email,
+      wechat: r.wechat,
+      taxNo: r.taxNo,
+      bankName: r.bankName,
+      bankAccount: r.bankAccount,
       openingBalance: moneyText(r.openingBalance as DecInput),
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),

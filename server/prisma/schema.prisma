@@ -212,7 +212,14 @@ model Supplier {
 model Customer {
   id               BigInt            @id @default(autoincrement())
   name             String            @unique @db.VarChar(100)
+  contact          String?           @db.VarChar(50)
   phone            String?           @db.VarChar(20)
+  address          String?           @db.VarChar(200)
+  email            String?           @db.VarChar(100)
+  wechat           String?           @db.VarChar(50)
+  taxNo            String?           @map("tax_no") @db.VarChar(50)
+  bankName         String?           @map("bank_name") @db.VarChar(100)
+  bankAccount      String?           @map("bank_account") @db.VarChar(50)
   openingBalance   Decimal           @default(0) @map("opening_balance") @db.Decimal(12, 2) // 期初应收
   remark           String?           @db.VarChar(200)
   createdAt        DateTime          @default(now()) @map("created_at")

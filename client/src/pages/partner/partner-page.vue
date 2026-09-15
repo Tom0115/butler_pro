@@ -61,35 +61,47 @@ const { data: listData, isFetching, refetch } = listQuery;
 
 const editing = ref<EditingTarget | null>(null);
 const formRef = ref<FormInst | null>(null);
-const formModel = reactive<{
-  name: string;
-  contact: string;
-  phone: string;
-  address: string;
-  openingBalance: string;
-  remark: string;
-}>({ name: '', contact: '', phone: '', address: '', openingBalance: '', remark: '' });
+// 联系人/电话/地址/期初/备注两类共有；邮箱及之后为客户专属（供应商分支不提交）
+const emptyForm = () => ({
+  name: '',
+  contact: '',
+  phone: '',
+  address: '',
+  email: '',
+  wechat: '',
+  taxNo: '',
+  bankName: '',
+  bankAccount: '',
+  openingBalance: '',
+  remark: '',
+});
+const formModel = reactive(emptyForm());
 const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   mutationFn: (values: typeof formModel) => {
     const base = {
       name: values.name.trim(),
+      contact: values.contact.trim() || null,
       phone: values.phone.trim() || null,
+      address: values.address.trim() || null,
       openingBalance: values.openingBalance || '0',
       remark: values.remark.trim() || null,
     };
     if (isSupplier.value) {
-      const body = {
-        ...base,
-        contact: values.contact.trim() || null,
-        address: values.address.trim() || null,
-      };
       return editing.value?.id
-        ? partnerApi.supplierUpdate({ id: editing.value.id, ...body })
-        : partnerApi.supplierCreate(body);
+        ? partnerApi.supplierUpdate({ id: editing.value.id, ...base })
+        : partnerApi.supplierCreate(base);
     }
+    const body = {
+      ...base,
+      email: values.email.trim() || null,
+      wechat: values.wechat.trim() || null,
+      taxNo: values.taxNo.trim() || null,
+      bankName: values.bankName.trim() || null,
+      bankAccount: values.bankAccount.trim() || null,
+    };
     return editing.value?.id
-      ? partnerApi.customerUpdate({ id: editing.value.id, ...base })
-      : partnerApi.customerCreate(base);
+      ? partnerApi.customerUpdate({ id: editing.value.id, ...body })
+      : partnerApi.customerCreate(body);
   },
   onSuccess: () => {
     toastSuccess('保存成功');
@@ -113,19 +125,24 @@ useQuickCreateParam(() => (editing.value = { id: 0 }));
 // 打开时清残留再灌值（防回显串值，见 3b308db 提交教训）
 watch(editing, (e) => {
   if (!e) return;
-  Object.assign(formModel, { name: '', contact: '', phone: '', address: '', openingBalance: '', remark: '' });
+  Object.assign(formModel, emptyForm());
   formRef.value?.restoreValidation();
   if (e.id !== 0) {
     const row = listData.value?.list.find((r) => r.id === e.id);
     if (row) {
       formModel.name = row.name;
+      formModel.contact = row.contact ?? '';
       formModel.phone = row.phone ?? '';
+      formModel.address = row.address ?? '';
       formModel.openingBalance = row.openingBalance;
       formModel.remark = row.remark ?? '';
-      if (isSupplier.value) {
-        const s = row as SupplierDto;
-        formModel.contact = s.contact ?? '';
-        formModel.address = s.address ?? '';
+      if (!isSupplier.value) {
+        const c = row as CustomerDto;
+        formModel.email = c.email ?? '';
+        formModel.wechat = c.wechat ?? '';
+        formModel.taxNo = c.taxNo ?? '';
+        formModel.bankName = c.bankName ?? '';
+        formModel.bankAccount = c.bankAccount ?? '';
       }
     }
   }
@@ -206,13 +223,10 @@ const columns = computed<AgTableColumn<PartnerRow>[]>(() => [
 
 <template>
   <ListShell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      {{ entityLabel }}管理
-    </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
       <SearchInput
         v-model:value="keyword"
-        :placeholder="isSupplier ? '名称 / 联系人 / 电话' : '名称 / 电话'"
+        placeholder="名称 / 联系人 / 电话"
         style="width: 240px"
         @update:value="() => setPage(1)"
       />
@@ -273,49 +287,92 @@ const columns = computed<AgTableColumn<PartnerRow>[]>(() => [
             placeholder="重名会被拦截"
           />
         </NFormItem>
-        <template v-if="isSupplier">
+        <div style="display: flex; gap: 12px">
+          <NFormItem
+            label="联系人"
+            path="contact"
+            style="width: 50%"
+          >
+            <NInput
+              v-model:value="formModel.contact"
+              :maxlength="50"
+            />
+          </NFormItem>
+          <NFormItem
+            label="电话"
+            path="phone"
+            style="width: 50%"
+          >
+            <NInput
+              v-model:value="formModel.phone"
+              :maxlength="20"
+            />
+          </NFormItem>
+        </div>
+        <NFormItem
+          label="联系地址"
+          path="address"
+        >
+          <NInput
+            v-model:value="formModel.address"
+            :maxlength="200"
+          />
+        </NFormItem>
+        <template v-if="!isSupplier">
           <div style="display: flex; gap: 12px">
             <NFormItem
-              label="联系人"
-              path="contact"
+              label="邮箱"
+              path="email"
               style="width: 50%"
             >
               <NInput
-                v-model:value="formModel.contact"
-                :maxlength="50"
+                v-model:value="formModel.email"
+                :maxlength="100"
               />
             </NFormItem>
             <NFormItem
-              label="电话"
-              path="phone"
+              label="微信号"
+              path="wechat"
               style="width: 50%"
             >
               <NInput
-                v-model:value="formModel.phone"
-                :maxlength="20"
+                v-model:value="formModel.wechat"
+                :maxlength="50"
               />
             </NFormItem>
           </div>
           <NFormItem
-            label="地址"
-            path="address"
+            label="客户税号"
+            path="taxNo"
           >
             <NInput
-              v-model:value="formModel.address"
-              :maxlength="200"
+              v-model:value="formModel.taxNo"
+              :maxlength="50"
             />
           </NFormItem>
+          <div style="display: flex; gap: 12px">
+            <NFormItem
+              label="开户银行"
+              path="bankName"
+              style="width: 50%"
+            >
+              <NInput
+                v-model:value="formModel.bankName"
+                :maxlength="100"
+              />
+            </NFormItem>
+            <NFormItem
+              label="银行账号"
+              path="bankAccount"
+              style="width: 50%"
+            >
+              <NInput
+                v-model:value="formModel.bankAccount"
+                :maxlength="50"
+              />
+            </NFormItem>
+          </div>
         </template>
-        <NFormItem
-          v-else
-          label="电话"
-          path="phone"
-        >
-          <NInput
-            v-model:value="formModel.phone"
-            :maxlength="20"
-          />
-        </NFormItem>
         <NFormItem
           :label="balanceLabel"
           path="openingBalance"

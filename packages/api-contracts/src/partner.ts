@@ -47,7 +47,14 @@ export type SupplierIdDto = z.infer<typeof SupplierIdSchema>;
 export const CustomerDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
+  contact: z.string().nullable(),
   phone: z.string().nullable(),
+  address: z.string().nullable(),
+  email: z.string().nullable(),
+  wechat: z.string().nullable(),
+  taxNo: z.string().nullable(),
+  bankName: z.string().nullable(),
+  bankAccount: z.string().nullable(),
   /** 期初应收 */
   openingBalance: signedMoneyDtoSchema(),
   remark: z.string().nullable(),
@@ -64,7 +71,14 @@ export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
 
 export const CustomerSaveSchema = z.object({
   name: z.string().min(1, '请输入客户名称').max(100),
+  contact: z.string().max(50).nullable().default(null),
   phone: z.string().max(20).nullable().default(null),
+  address: z.string().max(200).nullable().default(null),
+  email: z.string().max(100).nullable().default(null),
+  wechat: z.string().max(50).nullable().default(null),
+  taxNo: z.string().max(50).nullable().default(null),
+  bankName: z.string().max(100).nullable().default(null),
+  bankAccount: z.string().max(50).nullable().default(null),
   openingBalance: signedMoneySchema('期初应收须为数字').default('0'), // 9.10：金额两位小数，可负（负 = 多收）
   remark: z.string().max(200).nullable().default(null),
 });
