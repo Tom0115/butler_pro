@@ -54,9 +54,10 @@ function setActiveInputEl(el: unknown) {
 }
 watch(activeCell, () => void focusActive());
 
-/** Enter/Tab：同行下一可编辑格 → 下一行第一个可编辑格；末行末格停住（补行由消费方负责） */
+/** Enter/Tab：同行下一可编辑格 → 下一行第一个可编辑格；末行末格停住（补行由消费方负责）。
+ * 输入法组合态（isComposing，含确认候选词的 Enter）不跳格——否则中文输商品名会中途串格 */
 function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
-  if (e.key !== 'Enter' && e.key !== 'Tab') return;
+  if (e.isComposing || e.key !== 'Enter' && e.key !== 'Tab') return;
   e.preventDefault();
   const cols = navColumns.value;
   const idx = cols.findIndex((c) => c.key === col.key);
@@ -72,9 +73,9 @@ function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
   }
 }
 
-/** Escape 离开编辑态 */
+/** Escape 离开编辑态（输入法组合态下的 Esc 先归输入法，不退出） */
 function onCellKeydownEscape(e: KeyboardEvent) {
-  if (e.key !== 'Escape') return;
+  if (e.isComposing || e.key !== 'Escape') return;
   activeCell.value = null;
   emit('active-cell-change', null);
 }
