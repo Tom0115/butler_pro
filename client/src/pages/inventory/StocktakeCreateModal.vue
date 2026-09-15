@@ -2,7 +2,7 @@
 import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { stocktakeApi } from '@/api/inventory';
-import CategoryCascader from '@/components/select/CategoryCascader.vue';
+import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'StocktakeCreateModal' });
 

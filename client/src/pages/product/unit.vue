@@ -3,8 +3,8 @@ defineOptions({ name: 'ProductUnit' });
 import type { UnitDto } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
-import CatalogPage from '@/components/CatalogPage.vue';
-import type { AgTableColumn } from '@/components/ag-table';
+import CatalogPage from '@/components/page/CatalogPage.vue';
+import type { AgTableColumn } from '@/components/ui/ag-table';
 
 const unitColumns: AgTableColumn<UnitDto>[] = [
   { field: 'name', headerName: '名称', flex: 1 },

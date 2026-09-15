@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NConfigProvider, dateZhCN, zhCN, type GlobalThemeOverrides } from 'naive-ui';
-import AppErrorBoundary from './components/AppErrorBoundary.vue';
+import AppErrorBoundary from './components/layout/AppErrorBoundary.vue';
 defineOptions({ name: 'App' });
 
 // 主色对齐原 React 版（antd #1677ff 系），全局 CSS 中侧边栏/悬浮卡片的硬编码蓝与之同源

@@ -2,7 +2,7 @@
 import type { StocktakeDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
 import { cmpMoney, subText } from '@/utils/money';
-import { AgTable, cellRendererFn, editableStringCell, type AgTableColumn } from '@/components/ag-table';
+import { AgTable, cellRendererFn, editableStringCell, type AgTableColumn } from '@/components/ui/ag-table';
 defineOptions({ name: 'StocktakeItemsTable' });
 
 interface StocktakeItemsTableProps {

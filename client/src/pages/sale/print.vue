@@ -5,8 +5,8 @@ import { salesApi } from '@/api/sales';
 import { toCapitalAmount } from '@/utils/capital';
 import { money } from '@/utils/format';
 import { usePrintOffset } from '@/composables/use-print-offset';
-import PrintToolbar from '@/components/print/PrintToolbar.vue';
-import { PrintPaperCss } from '@/components/print/print-paper-css';
+import PrintToolbar from '@/components/ui/PrintToolbar.vue';
+import { PrintPaperCss } from '@/components/ui/print-paper-css';
 defineOptions({ name: 'SalePrint' });
 
 /**

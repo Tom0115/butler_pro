@@ -1,14 +1,14 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleReturn' });
-import ListShell from '@/components/ListShell.vue';
+import ListShell from '@/components/page/ListShell.vue';
 import { NButton, NTag } from 'naive-ui';
 import type { ValueFormatterParams } from 'ag-grid-community';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type SaleReturnDto } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
-import SearchInput from '@/components/search-input/SearchInput.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { confirmWithReason } from '@/composables/confirm-with-reason';

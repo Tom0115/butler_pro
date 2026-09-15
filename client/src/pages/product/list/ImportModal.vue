@@ -2,8 +2,8 @@
 import { NAlert, NButton, NModal } from 'naive-ui';
 import { useMutation } from '@tanstack/vue-query';
 import { productApi } from '@/api/product';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { downloadTemplate, parseWorkbook, toImportRows, type ParsedRow } from './import-xlsx';
 defineOptions({ name: 'ImportModal' });

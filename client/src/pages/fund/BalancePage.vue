@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ListShell from '@/components/ListShell.vue';
+import ListShell from '@/components/page/ListShell.vue';
 import {
   NButton,
   NDescriptions,
@@ -11,12 +11,12 @@ import type { RowClickedEvent } from 'ag-grid-community';
 import { useQuery } from '@tanstack/vue-query';
 import type { FundBalanceDto, FundFlowItemDto } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
 import { useDebounced } from '@/composables/use-debounced';
 import { money } from '@/utils/format';
 import { cmpMoney, isNegMoney } from '@/utils/money';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
-import SearchInput from '@/components/search-input/SearchInput.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
 defineOptions({ name: 'BalancePage' });
 
 /**

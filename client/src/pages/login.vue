@@ -4,7 +4,7 @@ import { LoginSchema, type LoginDto } from '@butler/api-contracts';
 import { authApi } from '@/api/auth';
 import { useAuthStore } from '@/store/auth';
 import { RequestError } from '@/api/client';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 defineOptions({ name: 'Login' });
 
 const router = useRouter();

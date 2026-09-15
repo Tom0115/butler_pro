@@ -5,8 +5,8 @@ import { toCapitalAmount } from '@/utils/capital';
 import { cmpMoney } from '@/utils/money';
 import { money } from '@/utils/format';
 import { usePrintOffset } from '@/composables/use-print-offset';
-import PrintToolbar from '@/components/print/PrintToolbar.vue';
-import { PrintPaperCss } from '@/components/print/print-paper-css';
+import PrintToolbar from '@/components/ui/PrintToolbar.vue';
+import { PrintPaperCss } from '@/components/ui/print-paper-css';
 defineOptions({ name: 'PrintReturn' });
 
 /** 退换货凭证打印（3.3）：纸张口径与送货单一致（241×140），偏移存 localStorage */

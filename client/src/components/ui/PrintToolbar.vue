@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NInputNumber } from 'naive-ui';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 defineOptions({ name: 'PrintToolbar' });
 
 const props = defineProps<{

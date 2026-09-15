@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton, NDropdown } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import { cacheNameOf, useTabbarStore, type TabRecord } from '@/store/tabbar';
 defineOptions({ name: 'TabBar' });
 

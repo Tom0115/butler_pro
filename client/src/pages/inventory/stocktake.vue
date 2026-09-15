@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStocktake' });
-import ListShell from '@/components/ListShell.vue';
+import ListShell from '@/components/page/ListShell.vue';
 import {
   NButton,
   NDrawer,
@@ -14,8 +14,8 @@ import {
   type StocktakeStatus,
 } from '@butler/api-contracts';
 import { stocktakeApi } from '@/api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';

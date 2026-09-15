@@ -1,13 +1,13 @@
 <script setup lang="ts">
 defineOptions({ name: 'FundRecords' });
-import ListShell from '@/components/ListShell.vue';
+import ListShell from '@/components/page/ListShell.vue';
 import { NButton, NDatePicker, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type PaymentMethod, type PaymentRecordDto } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
-import SearchInput from '@/components/search-input/SearchInput.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';

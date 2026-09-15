@@ -50,11 +50,6 @@ import {
   Funnel,
 } from 'lucide-vue-next';
 
-/**
- * 全站图标注册表（lucide-vue-next 统一供图，AppIcon 消费）：
- * 页面只允许 <AppIcon name="..." />，禁止直接 import lucide 图标——
- * 集中注册保证风格（线宽/尺寸基准）一致，新增图标先在此登记。
- */
 export const ICONS = {
   home: markRaw(Home),
   database: markRaw(Database),

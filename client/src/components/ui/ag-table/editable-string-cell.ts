@@ -1,4 +1,4 @@
-import MoneyInput from '@/components/money-input/MoneyInput.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 
 /**
  * 行内可编辑金额/数量格（字符串受控 + refresh 契约）。

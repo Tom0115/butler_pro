@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton } from 'naive-ui';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
-import SearchInput from '@/components/search-input/SearchInput.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
 defineOptions({ name: 'FilterBar' });
 
 /** 列表筛选行：左侧页面自定义筛选（#default），右侧关键词搜索 + 可选"高级查询"展开开关 */

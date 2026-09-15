@@ -1,14 +1,14 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStock' });
-import ListShell from '@/components/ListShell.vue';
-import FilterBar from '@/components/common/FilterBar.vue';
-import StatStrip from '@/components/common/StatStrip.vue';
+import ListShell from '@/components/page/ListShell.vue';
+import FilterBar from '@/components/page/FilterBar.vue';
+import StatStrip from '@/components/page/StatStrip.vue';
 import { NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import CategoryCascader from '@/components/select/CategoryCascader.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 

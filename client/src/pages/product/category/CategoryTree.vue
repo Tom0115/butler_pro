@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NPopconfirm, NScrollbar, NTree, type TreeOption } from 'naive-ui';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import {
   ALL_CATEGORY,
   UNCATEGORIZED,

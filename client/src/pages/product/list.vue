@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ListShell from '@/components/ListShell.vue';
+import ListShell from '@/components/page/ListShell.vue';
 
 defineOptions({ name: 'ProductList' });
 import { NButton, NCheckbox, NDropdown, NModal, NSelect } from 'naive-ui';
@@ -13,11 +13,11 @@ import type {
   ProductDto,
 } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
-import { AgTable, useAgGridApi } from '@/components/ag-table';
-import type { AgTableGridOptions } from '@/components/ag-table';
-import CategoryCascader from '@/components/select/CategoryCascader.vue';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
-import SearchInput from '@/components/search-input/SearchInput.vue';
+import { AgTable, useAgGridApi } from '@/components/ui/ag-table';
+import type { AgTableGridOptions } from '@/components/ui/ag-table';
+import CategoryCascader from '@/components/domain/CategoryCascader.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';

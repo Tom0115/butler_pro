@@ -1,13 +1,13 @@
 <script setup lang="ts">
 defineOptions({ name: 'ReportInventorySummary' });
-import ListShell from '@/components/ListShell.vue';
+import ListShell from '@/components/page/ListShell.vue';
 import { NButton, NDatePicker } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { InventorySummaryRow } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import { money } from '@/utils/format';
 
 /** 进销存汇总（3.6，时间段 × 商品）：期初/采购入库/销售出库/退货/调整盘盈亏/期末 */

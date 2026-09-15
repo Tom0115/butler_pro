@@ -12,10 +12,10 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { PaymentMethod, PaymentRecordDto } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
-import CustomerSelect from '@/components/select/CustomerSelect.vue';
-import SupplierSelect from '@/components/select/SupplierSelect.vue';
-import PaymentMethodSelect from '@/components/select/PaymentMethodSelect.vue';
-import MoneyInput from '@/components/money-input/MoneyInput.vue';
+import CustomerSelect from '@/components/domain/CustomerSelect.vue';
+import SupplierSelect from '@/components/domain/SupplierSelect.vue';
+import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'PaymentEditModal' });
 

@@ -4,11 +4,11 @@ import { useQuery } from '@tanstack/vue-query';
 import html2canvas from 'html2canvas-pro';
 import { PURCHASE_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import { money } from '@/utils/format';
 import { usePrintOffset } from '@/composables/use-print-offset';
-import PrintToolbar from '@/components/print/PrintToolbar.vue';
-import { PrintPaperCss } from '@/components/print/print-paper-css';
+import PrintToolbar from '@/components/ui/PrintToolbar.vue';
+import { PrintPaperCss } from '@/components/ui/print-paper-css';
 defineOptions({ name: 'PurchasePrint' });
 
 /**

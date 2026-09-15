@@ -10,8 +10,8 @@ import {
 } from './category-tree-options';
 import CategoryTree from './CategoryTree.vue';
 import CategoryEditModal, { type CategoryEditing } from './CategoryEditModal.vue';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
-import SearchInput from '@/components/search-input/SearchInput.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'CategoryPanel' });

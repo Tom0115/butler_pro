@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton, NInput, NSelect } from 'naive-ui';
 import type { InputInst, SelectInst } from 'naive-ui';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 defineOptions({ name: 'CreatableSelect' });
 
 const props = withDefaults(

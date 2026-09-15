@@ -1,13 +1,13 @@
 <script setup lang="ts">
 defineOptions({ name: 'ReportPurchase' });
-import ListShell from '@/components/ListShell.vue';
+import ListShell from '@/components/page/ListShell.vue';
 import { NButton, NDatePicker } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { PurchaseReportRow } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import { money } from '@/utils/format';
 
 /** 采购报表（3.6，时间段 × 供应商）：单数/订购金额/入库金额 */

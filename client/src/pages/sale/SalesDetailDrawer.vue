@@ -5,7 +5,7 @@ import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES, type SalesOrderDto } fr
 import { salesApi } from '@/api/sales';
 import { money } from '@/utils/format';
 import { SALES_STATUS_COLOR } from './constants';
-import { AgTable, type AgTableColumn } from '@/components/ag-table';
+import { AgTable, type AgTableColumn } from '@/components/ui/ag-table';
 defineOptions({ name: 'SalesDetailDrawer' });
 
 type SalesOrderItem = NonNullable<SalesOrderDto['items']>[number];

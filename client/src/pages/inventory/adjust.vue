@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryAdjust' });
-import ListShell from '@/components/ListShell.vue';
+import ListShell from '@/components/page/ListShell.vue';
 import {
   NButton,
   NForm,
@@ -19,10 +19,10 @@ import type {
 } from '@butler/api-contracts';
 import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { inventoryAdjustApi, inventoryApi } from '@/api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import ProductSelect from '@/components/select/ProductSelect.vue';
-import MoneyInput from '@/components/money-input/MoneyInput.vue';
-import SearchInput from '@/components/search-input/SearchInput.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import ProductSelect from '@/components/domain/ProductSelect.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';

@@ -2,8 +2,8 @@
 defineOptions({ name: 'PurchaseConfirm' });
 import { NButton, NCard, NInput } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { editableStringCell, AgTable, type AgTableColumn } from '@/components/ag-table';
-import MoneyInput from '@/components/money-input/MoneyInput.vue';
+import { editableStringCell, AgTable, type AgTableColumn } from '@/components/ui/ag-table';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { purchaseApi } from '@/api/purchase';
 import { money } from '@/utils/format';

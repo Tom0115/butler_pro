@@ -15,15 +15,15 @@ import {
 import { useQueryClient } from '@tanstack/vue-query';
 import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
-import CategoryCascader from '@/components/select/CategoryCascader.vue';
-import FormPage from '@/components/layout/FormPage.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import CategoryCascader from '@/components/domain/CategoryCascader.vue';
+import FormPage from '@/components/page/FormPage.vue';
 import CategoryEditModal, { type CategoryEditing } from './category/CategoryEditModal.vue';
 import { useCategoryActions, type CategorySavePayload } from './category/use-category-actions';
 import { parentCandidates } from './category/category-tree-options';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
-import MoneyInput from '@/components/money-input/MoneyInput.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import CreatableSelect from './form/CreatableSelect.vue';
 import { useProductForm } from './form/use-product-form';
 

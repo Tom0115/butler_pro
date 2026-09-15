@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AgTable, type AgTableColumn } from '@/components/ag-table';
+import { AgTable, type AgTableColumn } from '@/components/ui/ag-table';
 import { cmpMoney, discountPriceText, lineAmountText } from '@/utils/money';
 import type { PosLine } from './use-sale-lines';
 import { PosNumberCell, PosProductCell, renderBoldMoney, renderDeleteButton } from './pos-cells';

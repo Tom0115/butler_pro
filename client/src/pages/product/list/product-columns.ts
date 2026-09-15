@@ -2,7 +2,7 @@ import { NButton, NDropdown, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES, type ProductDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
-import { cellRendererFn, type AgTableColumn } from '@/components/ag-table';
+import { cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
 
 // 列操作回调（由列表页注入）：查看 = 详情抽屉；删除的确认弹窗在 list.vue 内处理
 export interface ProductColumnHandlers {

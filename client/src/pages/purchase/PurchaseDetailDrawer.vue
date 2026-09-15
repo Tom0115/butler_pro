@@ -15,7 +15,7 @@ import {
 import { purchaseApi } from '@/api/purchase';
 import { money } from '@/utils/format';
 import { PURCHASE_STATUS_COLOR } from './constants';
-import { AgTable, type AgTableColumn } from '@/components/ag-table';
+import { AgTable, type AgTableColumn } from '@/components/ui/ag-table';
 defineOptions({ name: 'PurchaseDetailDrawer' });
 
 /** 采购单详情抽屉：单据头 + 明细 + 入库批次（3.2） */

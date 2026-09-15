@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleList' });
-import ListShell from '@/components/ListShell.vue';
-import FilterBar from '@/components/common/FilterBar.vue';
+import ListShell from '@/components/page/ListShell.vue';
+import FilterBar from '@/components/page/FilterBar.vue';
 import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
@@ -14,8 +14,8 @@ import {
   type SalesOrderStatus,
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { confirmWithReason } from '@/composables/confirm-with-reason';

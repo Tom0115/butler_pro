@@ -3,12 +3,12 @@ import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } fro
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { PaymentMethod } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
-import CustomerSelect from '@/components/select/CustomerSelect.vue';
-import ProductSelect from '@/components/select/ProductSelect.vue';
-import PaymentMethodSelect from '@/components/select/PaymentMethodSelect.vue';
-import MoneyInput from '@/components/money-input/MoneyInput.vue';
-import { LineAmountPreview, RemoveLineIcon } from '@/components/form/line-items';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import CustomerSelect from '@/components/domain/CustomerSelect.vue';
+import ProductSelect from '@/components/domain/ProductSelect.vue';
+import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
+import { LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import { toastInfo, toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney, lineAmountText, subText, sumText } from '@/utils/money';

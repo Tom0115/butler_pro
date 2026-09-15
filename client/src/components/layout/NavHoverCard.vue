@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MenuDef } from '@/config/menu-types';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 defineOptions({ name: 'NavHoverCard' });
 
 const props = defineProps<{

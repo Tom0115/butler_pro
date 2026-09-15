@@ -1,12 +1,12 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryWarning' });
-import ListShell from '@/components/ListShell.vue';
+import ListShell from '@/components/page/ListShell.vue';
 import { NButton, NRadioButton, NRadioGroup } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockWarningDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
 /** 库存预警（3.4）：低于下限红（该进货）/ 高于上限黄（积压） */
 const type = ref<'low' | 'high' | undefined>();
 

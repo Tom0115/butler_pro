@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'PurchaseList' });
-import ListShell from '@/components/ListShell.vue';
-import FilterBar from '@/components/common/FilterBar.vue';
+import ListShell from '@/components/page/ListShell.vue';
+import FilterBar from '@/components/page/FilterBar.vue';
 import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -13,8 +13,8 @@ import {
   type PurchaseOrderStatus,
 } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { useQuickCreateParam } from '@/composables/use-quick-create';

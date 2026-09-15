@@ -18,13 +18,13 @@ import {
   type FormInst,
 } from 'naive-ui';
 import { useMutation, useQueryClient, type UseQueryReturnType } from '@tanstack/vue-query';
-import { AgTable, cellRendererFn, type AgTableColumn } from './ag-table';
+import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
 import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess } from '@/api/toast';
-import AppIcon from './app-icon/AppIcon.vue';
-import SearchInput from './search-input/SearchInput.vue';
-import ListShell from '@/components/ListShell.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
+import ListShell from '@/components/page/ListShell.vue';
 defineOptions({ name: 'CatalogPage' });
 
 interface EditShape {

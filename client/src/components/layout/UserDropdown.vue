@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NDropdown } from 'naive-ui';
 import { useAuthStore } from '@/store/auth';
-import AppIcon from '@/components/app-icon/AppIcon.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 defineOptions({ name: 'UserDropdown' });
 
 /** 顶栏用户下拉：修改密码 / 退出登录（清登录态跳登录页） */

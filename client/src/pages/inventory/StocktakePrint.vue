@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/vue-query';
 import { STOCKTAKE_STATUS_NAMES } from '@butler/api-contracts';
 import { stocktakeApi } from '@/api/inventory';
 import { usePrintOffset } from '@/composables/use-print-offset';
-import PrintToolbar from '@/components/print/PrintToolbar.vue';
-import { PrintPaperCss } from '@/components/print/print-paper-css';
+import PrintToolbar from '@/components/ui/PrintToolbar.vue';
+import { PrintPaperCss } from '@/components/ui/print-paper-css';
 defineOptions({ name: 'StocktakePrint' });
 
 /**
