@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStocktake' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import {
   NButton,
   NDrawer,
@@ -15,13 +15,13 @@ import {
 } from '@butler/api-contracts';
 import { stocktakeApi } from '@/api/inventory';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
-import StocktakeCreateModal from './stocktake-create-modal.vue';
-import StocktakeItemsTable from './stocktake-items-table.vue';
+import StocktakeCreateModal from './StocktakeCreateModal.vue';
+import StocktakeItemsTable from './StocktakeItemsTable.vue';
 
 const STATUS_COLOR: Record<StocktakeStatus, 'warning' | 'success' | 'default'> = {
   draft: 'warning',
@@ -187,35 +187,35 @@ const drawerOpen = computed({
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       库存盘点
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center">
-      <NButton @click="() => refetch()">
+      <n-button @click="() => refetch()">
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
-      </NButton>
-      <NButton
+      </n-button>
+      <n-button
         v-if="canStocktake"
         type="primary"
         @click="createOpen = true"
       >
         <template #icon>
-          <AppIcon
+          <app-icon
             name="plus"
             :size="14"
           />
         </template>
         新建盘点单
-      </NButton>
+      </n-button>
     </div>
 
-    <AgTable
+    <ag-table
       row-key="id"
       persistence-key="inventory.stocktake"
       :columns="listColumns"
@@ -224,38 +224,38 @@ const drawerOpen = computed({
       :pagination="pagination(listData?.total ?? 0)"
     />
 
-    <StocktakeCreateModal
+    <stocktake-create-modal
       :open="createOpen"
       @close="createOpen = false"
     />
 
-    <NDrawer
+    <n-drawer
       v-model:show="drawerOpen"
       :width="760"
     >
-      <NDrawerContent :title="detailData ? `盘点单 ${detailData.stocktakeNo}` : '盘点单'">
+      <n-drawer-content :title="detailData ? `盘点单 ${detailData.stocktakeNo}` : '盘点单'">
         <template v-if="detailData">
           <div
             v-if="detailData.canConfirm && canAdjust"
             style="display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px"
           >
-            <NButton @click="() => cancelMutate(detailData!.id)">
+            <n-button @click="() => cancelMutate(detailData!.id)">
               作废
-            </NButton>
-            <NButton @click="saveActual">
+            </n-button>
+            <n-button @click="saveActual">
               保存实盘
-            </NButton>
-            <NButton
+            </n-button>
+            <n-button
               type="primary"
               @click="confirmStocktake"
             >
               确认盘点
-            </NButton>
+            </n-button>
           </div>
           <div style="margin-bottom: 12px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center">
-            <NTag :type="STATUS_COLOR[detailData.status]">
+            <n-tag :type="STATUS_COLOR[detailData.status]">
               {{ STOCKTAKE_STATUS_NAMES[detailData.status] }}
-            </NTag>
+            </n-tag>
             <span style="color: rgba(0, 0, 0, 0.45)">经办：{{ detailData.operatorName }}</span>
             <span
               v-if="detailData.confirmedByName"
@@ -267,14 +267,14 @@ const drawerOpen = computed({
               盈亏金额：{{ money(detailData.diffAmount) }}
             </strong>
           </div>
-          <StocktakeItemsTable
+          <stocktake-items-table
             :detail="detailData"
             :can-edit="detailData.canSave && canStocktake"
             :edit-rows="editRows"
             @edit="onEditItem"
           />
         </template>
-      </NDrawerContent>
-    </NDrawer>
-  </ListShell>
+      </n-drawer-content>
+    </n-drawer>
+  </list-shell>
 </template>

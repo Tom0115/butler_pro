@@ -1,13 +1,13 @@
 <script setup lang="ts">
 defineOptions({ name: 'SystemLog' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import { NButton, NDatePicker, NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { LOG_MODULE_OPTIONS } from '@butler/api-contracts';
 import type { LogDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
 
 interface ListParams {
   page: number;
@@ -83,40 +83,40 @@ function submitSearch() {
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       操作日志
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap">
-      <NSelect
+      <n-select
         v-model:value="moduleValue"
         placeholder="模块"
         style="width: 140px"
         clearable
         :options="LOG_MODULE_OPTIONS"
       />
-      <NDatePicker
+      <n-date-picker
         v-model:formatted-value="range"
         type="daterange"
         value-format="yyyy-MM-dd"
         formatted-value-format="yyyy-MM-dd"
         clearable
       />
-      <NButton
+      <n-button
         type="primary"
         @click="submitSearch"
       >
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
         查询
-      </NButton>
+      </n-button>
     </div>
 
-    <AgTable
+    <ag-table
       row-key="id"
       persistence-key="system.log"
       :columns="columns"
@@ -131,5 +131,5 @@ function submitSearch() {
         onChange: (p: number, ps: number) => Object.assign(params, { page: p, pageSize: ps }),
       }"
     />
-  </ListShell>
+  </list-shell>
 </template>

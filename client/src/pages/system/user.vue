@@ -1,19 +1,19 @@
 <script setup lang="ts">
 defineOptions({ name: 'SystemUser' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import { NButton, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { USER_STATUS } from '@butler/api-contracts';
 import type { UserDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
-import SearchInput from '@/components/search-input/search-input.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
+import SearchInput from '@/components/search-input/SearchInput.vue';
 import { useAuthStore } from '@/store/auth';
 import { toastSuccess } from '@/api/toast';
-import UserEditModal from './user-edit-modal.vue';
-import type { UserEditTarget } from './user-edit-modal.vue';
-import UserResetPasswordModal from './user-reset-password-modal.vue';
+import UserEditModal from './UserEditModal.vue';
+import type { UserEditTarget } from './UserEditModal.vue';
+import UserResetPasswordModal from './UserResetPasswordModal.vue';
 
 /** 用户管理（M1）：新增/编辑/重置密码/启停（本人不可停用） */
 const queryClient = useQueryClient();
@@ -152,22 +152,22 @@ function onCreateUser() {
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       用户管理
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap">
-      <SearchInput
+      <search-input
         v-model:value="search.username"
         placeholder="用户名"
         style="width: 160px"
       />
-      <SearchInput
+      <search-input
         v-model:value="search.name"
         placeholder="姓名"
         style="width: 160px"
       />
-      <NSelect
+      <n-select
         v-model:value="search.status"
         placeholder="状态"
         style="width: 120px"
@@ -177,33 +177,33 @@ function onCreateUser() {
           { value: USER_STATUS.DISABLED, label: '停用' },
         ]"
       />
-      <NButton
+      <n-button
         type="primary"
         @click="submitSearch"
       >
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
         查询
-      </NButton>
-      <NButton
+      </n-button>
+      <n-button
         type="primary"
         @click="onCreateUser"
       >
         <template #icon>
-          <AppIcon
+          <app-icon
             name="plus"
             :size="14"
           />
         </template>
         新增用户
-      </NButton>
+      </n-button>
     </div>
 
-    <AgTable
+    <ag-table
       row-key="id"
       persistence-key="system.user"
       :columns="columns"
@@ -219,13 +219,13 @@ function onCreateUser() {
       }"
     />
 
-    <UserEditModal
+    <user-edit-modal
       :editing="editing"
       @close="editing = null"
     />
-    <UserResetPasswordModal
+    <user-reset-password-modal
       :target="resetTarget"
       @close="resetTarget = null"
     />
-  </ListShell>
+  </list-shell>
 </template>

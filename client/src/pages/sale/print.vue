@@ -5,8 +5,9 @@ import { salesApi } from '@/api/sales';
 import { toCapitalAmount } from '@/utils/capital';
 import { money } from '@/utils/format';
 import { usePrintOffset } from '@/composables/use-print-offset';
-import PrintToolbar from '@/components/print/print-toolbar.vue';
+import PrintToolbar from '@/components/print/PrintToolbar.vue';
 import { PrintPaperCss } from '@/components/print/print-paper-css';
+defineOptions({ name: 'SalePrint' });
 
 /**
  * 送货单打印（3.3）：二联二等分压感纸 241mm×140mm，浏览器打印（@page 自定义纸张，
@@ -47,7 +48,7 @@ function doPrint() {
 <template>
   <div style="background: #f5f5f5; min-height: 100vh">
     <!-- 打印控制条（仅屏幕显示） -->
-    <PrintToolbar
+    <print-toolbar
       v-model:offset-y="offsetY"
       v-model:offset-x="offsetX"
       :can-print="hasData"
@@ -59,7 +60,7 @@ function doPrint() {
       >
         仅已出库单据可打印（当前：{{ SALES_ORDER_STATUS_NAMES[d.status] }}）
       </span>
-    </PrintToolbar>
+    </print-toolbar>
 
     <!-- 送货单（241×140，打印区） -->
     <div
@@ -133,7 +134,7 @@ function doPrint() {
       </div>
     </div>
 
-    <PrintPaperCss
+    <print-paper-css
       note-class="delivery-note"
       screen-padding="6mm 8mm"
     />

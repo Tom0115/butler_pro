@@ -1,14 +1,14 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStock' });
-import ListShell from '@/components/list-shell.vue';
-import FilterBar from '@/components/common/filter-bar.vue';
-import StatStrip from '@/components/common/stat-strip.vue';
+import ListShell from '@/components/ListShell.vue';
+import FilterBar from '@/components/common/FilterBar.vue';
+import StatStrip from '@/components/common/StatStrip.vue';
 import { NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import CategoryCascader from '@/components/select/category-cascader.vue';
+import CategoryCascader from '@/components/select/CategoryCascader.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 
@@ -73,25 +73,25 @@ function onCategoryChange(v: number[] | null) {
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <template #stat>
-      <StatStrip :items="[{ label: '库存总数量', value: listData?.totals?.totalQty ?? '0.00' }]" />
+      <stat-strip :items="[{ label: '库存总数量', value: listData?.totals?.totalQty ?? '0.00' }]" />
     </template>
     <template #filter>
-      <FilterBar
+      <filter-bar
         v-model:value="keyword"
         placeholder="商品名称 / 编码"
         @update:value="() => setPage(1)"
       >
-        <CategoryCascader
+        <category-cascader
           placeholder="按分类筛选"
           :value="categoryId != null ? [categoryId] : null"
           style="width: 220px"
           @update:value="onCategoryChange"
         />
-      </FilterBar>
+      </filter-bar>
     </template>
-    <AgTable
+    <ag-table
       row-key="productId"
       persistence-key="inventory.stock"
       :columns="columns"
@@ -99,5 +99,5 @@ function onCategoryChange(v: number[] | null) {
       :loading="isFetching"
       :pagination="pagination(listData?.total ?? 0)"
     />
-  </ListShell>
+  </list-shell>
 </template>

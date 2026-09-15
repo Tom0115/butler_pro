@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryAdjust' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import {
   NButton,
   NForm,
@@ -20,9 +20,9 @@ import type {
 import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { inventoryAdjustApi, inventoryApi } from '@/api/inventory';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import ProductSelect from '@/components/select/product-select.vue';
-import MoneyInput from '@/components/money-input/money-input.vue';
-import SearchInput from '@/components/search-input/search-input.vue';
+import ProductSelect from '@/components/select/ProductSelect.vue';
+import MoneyInput from '@/components/money-input/MoneyInput.vue';
+import SearchInput from '@/components/search-input/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
@@ -266,26 +266,26 @@ const columns = computed<AgTableColumn<InventoryRecordDto>[]>(() => [
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       报损报溢
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <SearchInput
+      <search-input
         v-model:value="keyword"
         placeholder="商品名称 / 编码"
         style="width: 200px"
         @update:value="() => setPage(1)"
       />
-      <NButton
+      <n-button
         v-if="canAdjust"
         type="primary"
         @click="modalOpen = true"
       >
         新增调整
-      </NButton>
+      </n-button>
     </div>
-    <AgTable
+    <ag-table
       row-key="id"
       persistence-key="inventory.adjust"
       :columns="columns"
@@ -293,9 +293,9 @@ const columns = computed<AgTableColumn<InventoryRecordDto>[]>(() => [
       :loading="isFetching"
       :pagination="pagination(listData?.total ?? 0)"
     />
-    <AdjustCreateModal
+    <adjust-create-modal
       :open="modalOpen"
       @close="modalOpen = false"
     />
-  </ListShell>
+  </list-shell>
 </template>

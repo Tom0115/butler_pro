@@ -15,16 +15,16 @@ import {
 import { useQueryClient } from '@tanstack/vue-query';
 import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
-import AppIcon from '@/components/app-icon/app-icon.vue';
-import CategoryCascader from '@/components/select/category-cascader.vue';
-import FormPage from '@/components/layout/form-page.vue';
-import CategoryEditModal, { type CategoryEditing } from './category/category-edit-modal.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
+import CategoryCascader from '@/components/select/CategoryCascader.vue';
+import FormPage from '@/components/layout/FormPage.vue';
+import CategoryEditModal, { type CategoryEditing } from './category/CategoryEditModal.vue';
 import { useCategoryActions, type CategorySavePayload } from './category/use-category-actions';
 import { parentCandidates } from './category/category-tree-options';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
-import MoneyInput from '@/components/money-input/money-input.vue';
-import CreatableSelect from './form/creatable-select.vue';
+import MoneyInput from '@/components/money-input/MoneyInput.vue';
+import CreatableSelect from './form/CreatableSelect.vue';
 import { useProductForm } from './form/use-product-form';
 
 /**
@@ -101,37 +101,37 @@ function cancel() {
 </script>
 
 <template>
-  <FormPage>
-    <NForm ref="formRef" :model="formModel" label-placement="left" label-width="92">
+  <form-page>
+    <n-form ref="formRef" :model="formModel" label-placement="left" label-width="92">
       <h3 class="mb-[16px] text-[16px] font-semibold text-black/88">基础信息</h3>
       <div class="grid max-w-[1040px] grid-cols-2 gap-x-[56px]">
         <div>
-          <NFormItem label="商品名称" path="name" :rule="nameRule">
-            <NInput
+          <n-form-item label="商品名称" path="name" :rule="nameRule">
+            <n-input
               v-model:value="formModel.name"
               :maxlength="100"
               clearable
               placeholder="请输入"
             />
-          </NFormItem>
-          <NFormItem label="规格" path="spec">
-            <NInput
+          </n-form-item>
+          <n-form-item label="规格" path="spec">
+            <n-input
               v-model:value="formModel.spec"
               :maxlength="50"
               placeholder="请输入商品的规格/型号，如 500ml"
             />
-          </NFormItem>
-          <NFormItem label="主单位" path="unitId" :rule="unitRule">
-            <CreatableSelect
+          </n-form-item>
+          <n-form-item label="主单位" path="unitId" :rule="unitRule">
+            <creatable-select
               v-model:value="formModel.unitId"
               :options="unitOptions"
               :loading="unitsLoading"
               create-label="新增单位"
               :on-create="createUnit"
             />
-          </NFormItem>
-          <NFormItem label="别名" path="aliases">
-            <NSelect
+          </n-form-item>
+          <n-form-item label="别名" path="aliases">
+            <n-select
               v-model:value="formModel.aliases"
               multiple
               tag
@@ -140,32 +140,32 @@ function cancel() {
               placeholder="输入店内叫法后回车，用于搜索匹配"
               :max-tag-count="20"
             />
-          </NFormItem>
-          <NFormItem label="备注" path="remark">
-            <NInput
+          </n-form-item>
+          <n-form-item label="备注" path="remark">
+            <n-input
               v-model:value="formModel.remark"
               type="textarea"
               :rows="2"
               :maxlength="500"
               placeholder="请输入"
             />
-          </NFormItem>
+          </n-form-item>
         </div>
 
         <div>
-          <NFormItem label="商品编码" path="code" :rule="codeRules">
-            <NInput
+          <n-form-item label="商品编码" path="code" :rule="codeRules">
+            <n-input
               v-model:value="formModel.code"
               :maxlength="32"
               placeholder="编号/货号/款号，便于内部管理"
             />
-            <NButton text type="primary" class="ml-[10px]! flex-none" @click="fillCode">
+            <n-button text type="primary" class="ml-[10px]! flex-none" @click="fillCode">
               自动生成
-            </NButton>
-          </NFormItem>
-          <NFormItem label="商品分类" path="categoryPath">
-            <CategoryCascader v-model:value="formModel.categoryPath" />
-            <NButton
+            </n-button>
+          </n-form-item>
+          <n-form-item label="商品分类" path="categoryPath">
+            <category-cascader v-model:value="formModel.categoryPath" />
+            <n-button
               v-if="canManageCategory"
               text
               type="primary"
@@ -173,23 +173,23 @@ function cancel() {
               @click="openCategoryModal"
             >
               新增分类
-            </NButton>
-          </NFormItem>
-          <NFormItem label="品牌" path="brandId">
-            <CreatableSelect
+            </n-button>
+          </n-form-item>
+          <n-form-item label="品牌" path="brandId">
+            <creatable-select
               v-model:value="formModel.brandId"
               :options="brandOptions"
               :loading="brandsLoading"
               create-label="新增品牌"
               :on-create="createBrand"
             />
-          </NFormItem>
-          <NFormItem label="状态" path="status">
-            <NRadioGroup v-model:value="formModel.status">
-              <NRadio value="enabled"> 启用 </NRadio>
-              <NRadio value="disabled"> 停用 </NRadio>
-            </NRadioGroup>
-          </NFormItem>
+          </n-form-item>
+          <n-form-item label="状态" path="status">
+            <n-radio-group v-model:value="formModel.status">
+              <n-radio value="enabled"> 启用 </n-radio>
+              <n-radio value="disabled"> 停用 </n-radio>
+            </n-radio-group>
+          </n-form-item>
         </div>
       </div>
 
@@ -221,7 +221,7 @@ function cancel() {
               {{ unitName }}
             </td>
             <td v-if="canSeeCost" class="border border-[#f0f0f0] px-[12px] py-[8px]">
-              <MoneyInput
+              <money-input
                 v-model:model-value="formModel.purchasePrice"
                 :precision="2"
                 min="0"
@@ -229,20 +229,20 @@ function cancel() {
               />
             </td>
             <td class="border border-[#f0f0f0] px-[12px] py-[8px]">
-              <NFormItem
+              <n-form-item
                 path="salePrice"
                 :rule="salePriceRule"
                 :show-label="false"
                 :show-feedback="false"
               >
-                <MoneyInput
+                <money-input
                   v-model:model-value="formModel.salePrice"
                   :precision="2"
                   min="0"
                   placeholder="必填"
                   class="w-full"
                 />
-              </NFormItem>
+              </n-form-item>
             </td>
           </tr>
         </tbody>
@@ -250,33 +250,33 @@ function cancel() {
 
       <h3 class="mt-[24px] mb-[12px] text-[16px] font-semibold text-black/88">商品库存</h3>
       <div class="flex items-center gap-[4px]">
-        <NCheckbox v-model:checked="warningEnabled"> 启用库存预警 </NCheckbox>
-        <NTooltip :style="{ maxWidth: '240px' }">
+        <n-checkbox v-model:checked="warningEnabled"> 启用库存预警 </n-checkbox>
+        <n-tooltip :style="{ maxWidth: '240px' }">
           <template #trigger>
-            <AppIcon name="circle-help" :size="14" class="cursor-help text-black/35" />
+            <app-icon name="circle-help" :size="14" class="cursor-help text-black/35" />
           </template>
           开启后可设库存下限/上限，越界的商品会在库存预警页提示
-        </NTooltip>
+        </n-tooltip>
       </div>
       <div v-if="warningEnabled" class="mt-[10px] flex gap-[24px]">
-        <NFormItem label="库存下限" path="minStock" label-width="72">
-          <MoneyInput
+        <n-form-item label="库存下限" path="minStock" label-width="72">
+          <money-input
             v-model:model-value="formModel.minStock"
             :precision="2"
             min="0"
             placeholder="低于即预警"
             class="w-[160px]"
           />
-        </NFormItem>
-        <NFormItem label="库存上限" path="maxStock" label-width="72">
-          <MoneyInput
+        </n-form-item>
+        <n-form-item label="库存上限" path="maxStock" label-width="72">
+          <money-input
             v-model:model-value="formModel.maxStock"
             :precision="2"
             min="0"
             placeholder="高于即预警"
             class="w-[160px]"
           />
-        </NFormItem>
+        </n-form-item>
       </div>
 
       <!-- 初始库存/初始成本为建档归档：新建可填，编辑只读展示（改库存走库存调整，成本由入库按 A3 重算） -->
@@ -293,12 +293,12 @@ function cancel() {
             >
               <span class="inline-flex items-center justify-center gap-[4px]">
                 初始库存
-                <NTooltip v-if="isCreate" :style="{ maxWidth: '240px' }">
+                <n-tooltip v-if="isCreate" :style="{ maxWidth: '240px' }">
                   <template #trigger>
-                    <AppIcon name="circle-help" :size="13" class="cursor-help text-black/35" />
+                    <app-icon name="circle-help" :size="13" class="cursor-help text-black/35" />
                   </template>
                   启用本软件前已有的库存，录入后成本与毛利才算得准
-                </NTooltip>
+                </n-tooltip>
               </span>
             </th>
             <th
@@ -307,12 +307,12 @@ function cancel() {
             >
               <span class="inline-flex items-center justify-center gap-[4px]">
                 初始成本
-                <NTooltip v-if="isCreate" :style="{ maxWidth: '240px' }">
+                <n-tooltip v-if="isCreate" :style="{ maxWidth: '240px' }">
                   <template #trigger>
-                    <AppIcon name="circle-help" :size="13" class="cursor-help text-black/35" />
+                    <app-icon name="circle-help" :size="13" class="cursor-help text-black/35" />
                   </template>
                   初始库存的进货单价，作为移动加权均价的初值
-                </NTooltip>
+                </n-tooltip>
               </span>
             </th>
           </tr>
@@ -323,7 +323,7 @@ function cancel() {
               {{ unitName }}
             </td>
             <td class="border border-[#f0f0f0] px-[12px] py-[8px]">
-              <MoneyInput
+              <money-input
                 v-if="isCreate"
                 v-model:model-value="formModel.initialQty"
                 :precision="2"
@@ -334,7 +334,7 @@ function cancel() {
               <span v-else>{{ formModel.initialQty || '0.00' }}</span>
             </td>
             <td v-if="canSeeCost" class="border border-[#f0f0f0] px-[12px] py-[8px]">
-              <MoneyInput
+              <money-input
                 v-if="isCreate"
                 v-model:model-value="formModel.initialAvgCost"
                 :precision="2"
@@ -347,9 +347,9 @@ function cancel() {
           </tr>
         </tbody>
       </table>
-    </NForm>
+    </n-form>
 
-    <CategoryEditModal
+    <category-edit-modal
       :editing="categoryEditing"
       :parent-options="categoryParentOptions"
       :saving="categorySaving"
@@ -358,11 +358,11 @@ function cancel() {
       @cancel="categoryEditing = null"
     />
     <template #footer>
-      <NButton @click="cancel"> 取 消 </NButton>
-      <NButton v-if="isCreate" :loading="saving" @click="submit('saveAndNew')">
+      <n-button @click="cancel"> 取 消 </n-button>
+      <n-button v-if="isCreate" :loading="saving" @click="submit('saveAndNew')">
         保存并新增
-      </NButton>
-      <NButton type="primary" :loading="saving" @click="submit('save')"> 保 存 </NButton>
+      </n-button>
+      <n-button type="primary" :loading="saving" @click="submit('save')"> 保 存 </n-button>
     </template>
-  </FormPage>
+  </form-page>
 </template>

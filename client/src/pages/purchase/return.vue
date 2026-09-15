@@ -1,19 +1,19 @@
 <script setup lang="ts">
 defineOptions({ name: 'PurchaseReturn' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import { NButton, NPopconfirm, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { PurchaseReturnDto } from '@butler/api-contracts';
 import { purchaseReturnApi } from '@/api/purchase';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
-import SearchInput from '@/components/search-input/search-input.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
+import SearchInput from '@/components/search-input/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
-import PurchaseReturnCreateModal from './return-create-modal.vue';
+import PurchaseReturnCreateModal from './ReturnCreateModal.vue';
 
 /**
  * 采购退货（3.2 / A7）：列表 + 新建弹窗。
@@ -112,41 +112,41 @@ const columns = computed<AgTableColumn<PurchaseReturnDto>[]>(() => [
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       采购退货
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
-      <SearchInput
+      <search-input
         v-model:value="keyword"
         placeholder="退货单号 / 供应商"
         style="width: 220px"
         @update:value="() => setPage(1)"
       />
-      <NButton @click="() => refetch()">
+      <n-button @click="() => refetch()">
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
-      </NButton>
-      <NButton
+      </n-button>
+      <n-button
         v-if="canManage"
         type="primary"
         @click="open = true"
       >
         <template #icon>
-          <AppIcon
+          <app-icon
             name="plus"
             :size="14"
           />
         </template>
         新增退货
-      </NButton>
+      </n-button>
     </div>
 
-    <AgTable
+    <ag-table
       row-key="id"
       persistence-key="purchase.return"
       :columns="columns"
@@ -155,9 +155,9 @@ const columns = computed<AgTableColumn<PurchaseReturnDto>[]>(() => [
       :pagination="pagination(listData?.total ?? 0)"
     />
 
-    <PurchaseReturnCreateModal
+    <purchase-return-create-modal
       :open="open"
       @close="open = false"
     />
-  </ListShell>
+  </list-shell>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'ReportSales' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import { NButton, NDatePicker, NRadioButton, NRadioGroup } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -8,7 +8,7 @@ import type { SalesReportRow } from '@butler/api-contracts';
 import { PAYMENT_METHOD_NAMES } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
 import { money } from '@/utils/format';
 import { isNegMoney } from '@/utils/money';
 import { usePermission } from '@/composables/use-permission';
@@ -105,12 +105,12 @@ function onGroupChange(v: string) {
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       销售报表
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <NDatePicker
+      <n-date-picker
         :formatted-value="range"
         type="daterange"
         value-format="yyyy-MM-dd"
@@ -118,31 +118,31 @@ function onGroupChange(v: string) {
         clearable
         @update:formatted-value="onRangeChange"
       />
-      <NRadioGroup
+      <n-radio-group
         :value="groupBy"
         @update:value="onGroupChange"
       >
-        <NRadioButton
+        <n-radio-button
           v-for="(label, value) in GROUP_LABELS"
           :key="value"
           :value="value"
           :label="label"
         />
-      </NRadioGroup>
-      <NButton @click="() => refetch()">
+      </n-radio-group>
+      <n-button @click="() => refetch()">
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
-      </NButton>
+      </n-button>
       <span
         v-if="!canSeeProfit"
         style="color: rgba(0, 0, 0, 0.45)"
       >成本与毛利仅管理员可见</span>
     </div>
-    <AgTable
+    <ag-table
       row-key="key"
       persistence-key="report.sales"
       :columns="columns"
@@ -150,5 +150,5 @@ function onGroupChange(v: string) {
       :loading="isFetching"
       :pagination="{ mode: 'local', pageSize: 20, showTotal: (t: number) => `共 ${t} 行` }"
     />
-  </ListShell>
+  </list-shell>
 </template>

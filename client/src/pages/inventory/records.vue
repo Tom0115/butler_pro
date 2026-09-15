@@ -1,12 +1,12 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryRecords' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import { NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { INVENTORY_BIZ_TYPE_NAMES, type InventoryRecordDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import SearchInput from '@/components/search-input/search-input.vue';
+import SearchInput from '@/components/search-input/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) => ({ value, label }));
@@ -69,18 +69,18 @@ function onBizTypeChange(v: string | null) {
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       出入库流水
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <SearchInput
+      <search-input
         v-model:value="keyword"
         placeholder="商品名称 / 编码"
         style="width: 200px"
         @update:value="() => setPage(1)"
       />
-      <NSelect
+      <n-select
         :value="bizType"
         placeholder="类型"
         style="width: 120px"
@@ -89,7 +89,7 @@ function onBizTypeChange(v: string | null) {
         @update:value="onBizTypeChange"
       />
     </div>
-    <AgTable
+    <ag-table
       row-key="id"
       persistence-key="inventory.records"
       :columns="columns"
@@ -97,5 +97,5 @@ function onBizTypeChange(v: string | null) {
       :loading="isFetching"
       :pagination="pagination(listData?.total ?? 0)"
     />
-  </ListShell>
+  </list-shell>
 </template>

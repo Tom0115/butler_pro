@@ -4,7 +4,7 @@ export type AgTableColumn<TData> = ColDef<TData>;
 
 /**
  * 封装独占的 gridOptions 键：这些选项由 AgTable 统一管理，
- * 业务传入 gridOptions 时携带这些键会被忽略（合并时被封装层覆盖，见 ag-table.vue）。
+ * 业务传入 gridOptions 时携带这些键会被忽略（合并时被封装层覆盖，见 AgTable.vue）。
  */
 export const AG_TABLE_OWNED_KEYS = [
   'columnDefs',

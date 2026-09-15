@@ -1,4 +1,4 @@
-import AgTable from './ag-table.vue';
+import AgTable from './AgTable.vue';
 
 export { AgTable };
 export { useAgGridApi } from './use-ag-grid-api';

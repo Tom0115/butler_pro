@@ -1,20 +1,20 @@
 <script setup lang="ts">
 defineOptions({ name: 'FundRecords' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import { NButton, NDatePicker, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type PaymentMethod, type PaymentRecordDto } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
-import SearchInput from '@/components/search-input/search-input.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
+import SearchInput from '@/components/search-input/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
-import PaymentEditModal from './payment-edit-modal.vue';
-import type { PaymentEditTarget } from './payment-edit-modal.vue';
+import PaymentEditModal from './PaymentEditModal.vue';
+import type { PaymentEditTarget } from './PaymentEditModal.vue';
 
 /**
  * 收付款记录（3.5）：登记收款（SK）/付款（FK），可改可删（删除仅管理员）。
@@ -169,12 +169,12 @@ function closePaymentModal() {
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       收付款记录
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <NSelect
+      <n-select
         :value="type"
         placeholder="类型"
         style="width: 110px"
@@ -185,13 +185,13 @@ function closePaymentModal() {
         ]"
         @update:value="onTypeChange"
       />
-      <SearchInput
+      <search-input
         v-model:value="keyword"
         placeholder="单号 / 客户 / 供应商"
         style="width: 220px"
         @update:value="() => setPage(1)"
       />
-      <NDatePicker
+      <n-date-picker
         :formatted-value="range"
         type="daterange"
         value-format="yyyy-MM-dd"
@@ -199,27 +199,27 @@ function closePaymentModal() {
         clearable
         @update:formatted-value="onRangeChange"
       />
-      <NButton @click="() => refetch()">
+      <n-button @click="() => refetch()">
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
-      </NButton>
-      <NButton
+      </n-button>
+      <n-button
         v-if="canPay"
         type="primary"
         @click="openCreate"
       >
         <template #icon>
-          <AppIcon
+          <app-icon
             name="plus"
             :size="14"
           />
         </template>
         登记收付款
-      </NButton>
+      </n-button>
     </div>
 
     <p
@@ -228,17 +228,17 @@ function closePaymentModal() {
     >
       共 <strong>{{ listData.summary.totalCount }}</strong> 笔，合计
       <strong>{{ money(listData.summary.totalAmount) }}</strong>
-      <NTag
+      <n-tag
         v-for="m in listData.summary.byMethod"
         :key="m.paymentMethod"
         style="margin-left: 8px"
       >
         {{ PAYMENT_METHOD_NAMES[m.paymentMethod as PaymentMethod] ?? m.paymentMethod }} {{ m.count }} 笔
         {{ money(m.amount) }}
-      </NTag>
+      </n-tag>
     </p>
 
-    <AgTable
+    <ag-table
       row-key="id"
       persistence-key="fund.records"
       :columns="columns"
@@ -247,12 +247,12 @@ function closePaymentModal() {
       :pagination="pagination(listData?.total ?? 0)"
     />
 
-    <PaymentEditModal
+    <payment-edit-modal
       v-if="creating || editing != null"
       :creating="creating"
       :editing="editing"
       :initial="editingRow"
       @close="closePaymentModal"
     />
-  </ListShell>
+  </list-shell>
 </template>

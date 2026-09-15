@@ -4,11 +4,12 @@ import { useQuery } from '@tanstack/vue-query';
 import html2canvas from 'html2canvas-pro';
 import { PURCHASE_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
 import { money } from '@/utils/format';
 import { usePrintOffset } from '@/composables/use-print-offset';
-import PrintToolbar from '@/components/print/print-toolbar.vue';
+import PrintToolbar from '@/components/print/PrintToolbar.vue';
 import { PrintPaperCss } from '@/components/print/print-paper-css';
+defineOptions({ name: 'PurchasePrint' });
 
 /**
  * 采购单打印 / 导出（3.2）：A4 版式，含供应商信息与明细合计；
@@ -53,31 +54,31 @@ function headerAlign(i: number): 'left' | 'center' | 'right' {
 
 <template>
   <div style="background: #f5f5f5; min-height: 100vh">
-    <PrintToolbar
+    <print-toolbar
       v-model:offset-y="offsetY"
       v-model:offset-x="offsetX"
       :can-print="canPrint"
       @print="doPrint"
     >
-      <NButton
+      <n-button
         :disabled="!canPrint"
         @click="exportPng"
       >
         <template #icon>
-          <AppIcon
+          <app-icon
             name="download"
             :size="14"
           />
         </template>
         导出长图（PNG）
-      </NButton>
+      </n-button>
       <span
         v-if="canPrint"
         style="color: rgba(0, 0, 0, 0.45)"
       >
         可用浏览器打印对话框"另存为 PDF"发送供应商
       </span>
-    </PrintToolbar>
+    </print-toolbar>
 
     <div
       v-if="d"
@@ -179,7 +180,7 @@ function headerAlign(i: number): 'left' | 'center' | 'right' {
         </div>
       </div>
     </div>
-    <PrintPaperCss
+    <print-paper-css
       note-class="purchase-sheet"
       screen-padding="10mm"
       size="a4"

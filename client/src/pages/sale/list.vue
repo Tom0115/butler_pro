@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleList' });
-import ListShell from '@/components/list-shell.vue';
-import FilterBar from '@/components/common/filter-bar.vue';
+import ListShell from '@/components/ListShell.vue';
+import FilterBar from '@/components/common/FilterBar.vue';
 import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
@@ -15,7 +15,7 @@ import {
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -23,7 +23,7 @@ import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { SALES_STATUS_COLOR, SALES_TAB_ITEMS } from './constants';
-import SalesDetailDrawer from './sales-detail-drawer.vue';
+import SalesDetailDrawer from './SalesDetailDrawer.vue';
 
 /** 销售单列表（3.3）：待出库可【执行出库】；作废仅管理员 */
 const router = useRouter();
@@ -243,53 +243,53 @@ function onTabChange(k: string | number) {
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <template #filter>
-      <FilterBar
+      <filter-bar
         v-model:value="keyword"
         placeholder="单号 / 客户"
         @update:value="() => setPage(1)"
       >
-        <NCheckbox
+        <n-checkbox
           v-model:checked="hideCancelled"
           @update:checked="() => setPage(1)"
         >
           隐藏作废单据
-        </NCheckbox>
-      </FilterBar>
+        </n-checkbox>
+      </filter-bar>
     </template>
     <template #toolbar>
-      <NTabs
+      <n-tabs
         :value="status ?? 'all'"
         type="line"
         @update:value="onTabChange"
       >
-        <NTabPane
+        <n-tab-pane
           v-for="t in SALES_TAB_ITEMS"
           :key="t.key"
           :name="t.key"
           :tab="t.label"
         />
-      </NTabs>
-      <NButton
+      </n-tabs>
+      <n-button
         type="primary"
         @click="router.push('/sale/pos')"
       >
         去开单
-      </NButton>
+      </n-button>
     </template>
     <template #toolbar-right>
-      <NButton @click="() => refetch()">
+      <n-button @click="() => refetch()">
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
-      </NButton>
+      </n-button>
     </template>
 
-    <AgTable
+    <ag-table
       v-if="view === 'orders'"
       row-key="id"
       persistence-key="sale.list"
@@ -310,18 +310,18 @@ function onTabChange(k: string | number) {
               <span class="font-semibold">{{ t.value }}</span>
             </span>
           </div>
-          <NButton
+          <n-button
             text
             type="primary"
             size="small"
             @click="view = 'items'"
           >
             商品明细
-          </NButton>
+          </n-button>
         </div>
       </template>
-    </AgTable>
-    <AgTable
+    </ag-table>
+    <ag-table
       v-else
       row-key="productId"
       :columns="summaryColumns"
@@ -330,21 +330,21 @@ function onTabChange(k: string | number) {
     >
       <template #footer>
         <div class="flex justify-center py-[6px]">
-          <NButton
+          <n-button
             text
             type="primary"
             size="small"
             @click="view = 'orders'"
           >
             单据列表
-          </NButton>
+          </n-button>
         </div>
       </template>
-    </AgTable>
+    </ag-table>
 
-    <SalesDetailDrawer
+    <sales-detail-drawer
       :detail-id="detailId"
       @close="detailId = null"
     />
-  </ListShell>
+  </list-shell>
 </template>

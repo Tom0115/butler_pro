@@ -48,6 +48,8 @@ export default tseslint.config(
       'no-console': ['error', { allow: ['log', 'warn', 'error'] }],
       // 页面组件按路由命名（login/dashboard/…），单词名不适用
       'vue/multi-word-component-names': 'off',
+      // 约定（2026-09-15）：组件文件 PascalCase、模板内 kebab-case
+      'vue/component-name-in-template-casing': ['error', 'kebab-case'],
     },
   },
   {

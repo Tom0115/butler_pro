@@ -13,12 +13,12 @@ import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { PaymentMethod, ProductDto, PurchaseInitialPaymentInput, PurchaseItemInput } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
-import SupplierSelect from '@/components/select/supplier-select.vue';
-import PaymentMethodSelect from '@/components/select/payment-method-select.vue';
-import ProductSelect from '@/components/select/product-select.vue';
-import MoneyInput from '@/components/money-input/money-input.vue';
+import SupplierSelect from '@/components/select/SupplierSelect.vue';
+import PaymentMethodSelect from '@/components/select/PaymentMethodSelect.vue';
+import ProductSelect from '@/components/select/ProductSelect.vue';
+import MoneyInput from '@/components/money-input/MoneyInput.vue';
 import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '@/components/form/line-items';
-import FormPage from '@/components/layout/form-page.vue';
+import FormPage from '@/components/layout/FormPage.vue';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney, lineAmountText, sumText } from '@/utils/money';
@@ -171,71 +171,71 @@ async function onSubmit() {
 </script>
 
 <template>
-  <FormPage>
+  <form-page>
     <div style="max-width: 980px">
       <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
         {{ editingId ? '编辑采购单' : '新增采购单' }}
       </h4>
-      <NForm
+      <n-form
         ref="formRef"
         :model="formModel"
         label-placement="top"
         :show-require-mark="true"
       >
-        <NCard
+        <n-card
           size="small"
           style="margin-bottom: 16px"
         >
           <div style="display: flex; gap: 16px; flex-wrap: wrap">
-            <NFormItem
+            <n-form-item
               label="供应商"
               path="supplierId"
               :rule="supplierRule"
               style="min-width: 260px"
             >
-              <SupplierSelect
+              <supplier-select
                 v-model:value="formModel.supplierId"
                 placeholder="选择供应商"
               />
-            </NFormItem>
-            <NFormItem
+            </n-form-item>
+            <n-form-item
               label="单据日期"
               path="orderDate"
               :rule="{ required: true }"
             >
-              <NDatePicker
+              <n-date-picker
                 :formatted-value="formModel.orderDate"
                 type="date"
                 value-format="yyyy-MM-dd"
                 @update:formatted-value="(v: string | null) => (formModel.orderDate = v ?? '')"
               />
-            </NFormItem>
-            <NFormItem
+            </n-form-item>
+            <n-form-item
               label="预计到货（超期提醒）"
               path="expectedArrivalDate"
             >
-              <NDatePicker
+              <n-date-picker
                 :formatted-value="formModel.expectedArrivalDate"
                 type="date"
                 value-format="yyyy-MM-dd"
                 clearable
                 @update:formatted-value="(v: string | null) => (formModel.expectedArrivalDate = v)"
               />
-            </NFormItem>
-            <NFormItem
+            </n-form-item>
+            <n-form-item
               label="物流单号"
               path="logisticsNo"
             >
-              <NInput
+              <n-input
                 v-model:value="formModel.logisticsNo"
                 :maxlength="64"
                 style="width: 180px"
               />
-            </NFormItem>
+            </n-form-item>
           </div>
-        </NCard>
+        </n-card>
 
-        <NCard
+        <n-card
           size="small"
           title="采购明细"
         >
@@ -244,14 +244,14 @@ async function onSubmit() {
             :key="index"
             style="display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px"
           >
-            <NFormItem
+            <n-form-item
               :model="item"
               path="productId"
               :rule="itemProductRule"
               :show-label="false"
               style="min-width: 320px; margin-bottom: 0"
             >
-              <ProductSelect
+              <product-select
                 v-model:value="item.productId"
                 only-enabled
                 search-hints
@@ -259,15 +259,15 @@ async function onSubmit() {
                 :on-pick="(p: ProductDto | undefined) => onProductPicked(index, p)"
                 style="min-width: 320px"
               />
-            </NFormItem>
-            <NFormItem
+            </n-form-item>
+            <n-form-item
               :model="item"
               path="orderedQty"
               :rule="itemQtyRule"
               :show-label="false"
               style="margin-bottom: 0"
             >
-              <MoneyInput
+              <money-input
                 :model-value="item.orderedQty ?? ''"
                 :precision="2"
                 min="0.01"
@@ -275,15 +275,15 @@ async function onSubmit() {
                 style="width: 110px"
                 @update:model-value="(v: string) => (item.orderedQty = v === '' ? undefined : v)"
               />
-            </NFormItem>
-            <NFormItem
+            </n-form-item>
+            <n-form-item
               :model="item"
               path="unitPrice"
               :rule="itemPriceRule"
               :show-label="false"
               style="margin-bottom: 0"
             >
-              <MoneyInput
+              <money-input
                 :model-value="item.unitPrice ?? ''"
                 :precision="2"
                 min="0"
@@ -291,39 +291,39 @@ async function onSubmit() {
                 style="width: 110px"
                 @update:model-value="(v: string) => (item.unitPrice = v === '' ? undefined : v)"
               />
-            </NFormItem>
-            <LineAmountPreview
+            </n-form-item>
+            <line-amount-preview
               :unit-price="item.unitPrice"
               :qty="item.orderedQty"
               :width="100"
             />
-            <RemoveLineIcon
+            <remove-line-icon
               :can-remove="formModel.items.length > 1"
               @remove="formModel.items.splice(index, 1)"
             />
           </div>
-          <AddLineButton @click="formModel.items.push({})">
+          <add-line-button @click="formModel.items.push({})">
             添加商品行
-          </AddLineButton>
+          </add-line-button>
           <div style="margin-top: 12px; text-align: right">
             <strong>合计（预览）：{{ money(totalPreview) }}</strong>
             <span style="margin-left: 8px; font-size: 12px; color: rgba(0, 0, 0, 0.45)">以保存后为准</span>
           </div>
-        </NCard>
+        </n-card>
 
-        <NCard
+        <n-card
           v-if="!editingId"
           size="small"
           title="开单登记付款（先款后货，选填）"
           style="margin-top: 16px"
         >
           <div style="display: flex; gap: 16px; flex-wrap: wrap">
-            <NFormItem
+            <n-form-item
               label="付款金额"
               path="initialPayment.amount"
               :rule="ipAmountRule"
             >
-              <MoneyInput
+              <money-input
                 :model-value="formModel.initialPayment.amount"
                 :precision="2"
                 min="0"
@@ -331,65 +331,65 @@ async function onSubmit() {
                 style="width: 150px"
                 @update:model-value="(v: string) => (formModel.initialPayment.amount = v)"
               />
-            </NFormItem>
-            <NFormItem
+            </n-form-item>
+            <n-form-item
               label="支付方式"
               path="initialPayment.paymentMethod"
               :rule="ipMethodRule"
             >
-              <PaymentMethodSelect
+              <payment-method-select
                 v-model:value="formModel.initialPayment.paymentMethod"
                 credit="exclude"
                 placeholder="选择支付方式"
               />
-            </NFormItem>
-            <NFormItem
+            </n-form-item>
+            <n-form-item
               label="付款备注"
               path="initialPayment.remark"
             >
-              <NInput
+              <n-input
                 v-model:value="formModel.initialPayment.remark"
                 :maxlength="200"
                 placeholder="选填"
                 style="width: 240px"
               />
-            </NFormItem>
+            </n-form-item>
           </div>
           <span style="font-size: 12px; color: rgba(0, 0, 0, 0.45)">
             付款立即记入资金流水：货未到时表现为该供应商预付（负余额），货到入库后自动核销本单。
           </span>
-        </NCard>
+        </n-card>
 
-        <NCard
+        <n-card
           size="small"
           style="margin-top: 16px"
         >
-          <NFormItem
+          <n-form-item
             label="备注"
             path="remark"
             style="min-width: 420px"
           >
-            <NInput
+            <n-input
               v-model:value="formModel.remark"
               type="textarea"
               :rows="2"
               :maxlength="500"
               placeholder="选填"
             />
-          </NFormItem>
-        </NCard>
-      </NForm>
+          </n-form-item>
+        </n-card>
+      </n-form>
     </div>
     <template #footer>
-      <NButton @click="router.push('/purchase/list')">
+      <n-button @click="router.push('/purchase/list')">
         取消
-      </NButton>
-      <NButton
+      </n-button>
+      <n-button
         type="primary"
         @click="onSubmit"
       >
         保存
-      </NButton>
+      </n-button>
     </template>
-  </FormPage>
+  </form-page>
 </template>

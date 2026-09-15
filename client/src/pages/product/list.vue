@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 
 defineOptions({ name: 'ProductList' });
 import { NButton, NCheckbox, NDropdown, NModal, NSelect } from 'naive-ui';
@@ -15,17 +15,17 @@ import type {
 import { productApi } from '@/api/product';
 import { AgTable, useAgGridApi } from '@/components/ag-table';
 import type { AgTableGridOptions } from '@/components/ag-table';
-import CategoryCascader from '@/components/select/category-cascader.vue';
-import AppIcon from '@/components/app-icon/app-icon.vue';
-import SearchInput from '@/components/search-input/search-input.vue';
+import CategoryCascader from '@/components/select/CategoryCascader.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
+import SearchInput from '@/components/search-input/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { buildProductColumns } from './list/product-columns';
 import { ALL_CATEGORY, UNCATEGORIZED } from './category/category-tree-options';
-import CategoryPanel from './category/category-panel.vue';
-import ProductImportModal from './list/import-modal.vue';
-import ProductDetailDrawer from './list/product-detail-drawer.vue';
+import CategoryPanel from './category/CategoryPanel.vue';
+import ProductImportModal from './list/ImportModal.vue';
+import ProductDetailDrawer from './list/ProductDetailDrawer.vue';
 
 /** 搜索输入无命中时的引导提示（5.4 空结果提示） */
 const EMPTY_SEARCH_HINT = '未找到匹配商品，试试用空格分开关键词';
@@ -356,11 +356,11 @@ function closeImport() {
 
 <template>
   <div class="flex w-full h-full">
-    <CategoryPanel :selected="panelSelected" @update:selected="onPanelSelect" />
-    <ListShell>
+    <category-panel :selected="panelSelected" @update:selected="onPanelSelect" />
+    <list-shell>
       <template v-slot:filter>
         <div class="flex gap-[12px]">
-          <SearchInput
+          <search-input
             v-model:value="keywordsDraft"
             search-button
             placeholder="商品名称 / 编码 / 简拼 / 规格"
@@ -369,7 +369,7 @@ function closeImport() {
             @keyup.enter="applySearch"
             @search="applySearch"
           />
-          <NButton
+          <n-button
             text
             icon-placement="right"
             :type="advancedOpen ? 'primary' : 'default'"
@@ -377,13 +377,13 @@ function closeImport() {
           >
             筛选
             <template #icon>
-              <AppIcon
+              <app-icon
                 name="chevron-down"
                 class="transition-transform duration-200"
                 :class="advancedOpen ? 'rotate-180' : undefined"
               />
             </template>
-          </NButton>
+          </n-button>
         </div>
         <div
           v-show="advancedOpen"
@@ -391,7 +391,7 @@ function closeImport() {
         >
           <div class="flex items-center gap-[8px]">
             <span class="whitespace-nowrap text-black/65">品牌</span>
-            <NSelect
+            <n-select
               v-model:value="brandId"
               :options="brandOptions"
               :loading="brandsLoading"
@@ -402,7 +402,7 @@ function closeImport() {
           </div>
           <div class="flex items-center gap-[8px]">
             <span class="whitespace-nowrap text-black/65">库存</span>
-            <NSelect
+            <n-select
               v-model:value="stock"
               :options="stockOptions"
               style="width: 160px"
@@ -411,7 +411,7 @@ function closeImport() {
           </div>
           <div class="flex items-center gap-[8px]">
             <span class="whitespace-nowrap text-black/65">状态</span>
-            <NSelect
+            <n-select
               v-model:value="status"
               :options="statusOptions"
               style="width: 160px"
@@ -422,47 +422,47 @@ function closeImport() {
       </template>
       <template v-slot:toolbar>
         <template v-if="canManage">
-          <NButton type="primary" @click="openCreate">
+          <n-button type="primary" @click="openCreate">
             <template #icon>
-              <AppIcon name="plus" :size="14" />
+              <app-icon name="plus" :size="14" />
             </template>
             新增商品
-          </NButton>
-          <NDropdown
+          </n-button>
+          <n-dropdown
             trigger="hover"
             :options="BATCH_ACTIONS"
             :disabled="!selectedCount"
             @select="onBatchAction"
           >
-            <NButton icon-placement="right" :disabled="!selectedCount">
+            <n-button icon-placement="right" :disabled="!selectedCount">
               <template #icon>
-                <AppIcon name="chevron-down" />
+                <app-icon name="chevron-down" />
               </template>
               批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
-            </NButton>
-          </NDropdown>
+            </n-button>
+          </n-dropdown>
         </template>
       </template>
       <template v-slot:toolbar-right>
-        <NButton @click="importOpen = true">
+        <n-button @click="importOpen = true">
           <template #icon>
-            <AppIcon name="download" />
+            <app-icon name="download" />
           </template>
           导入
-        </NButton>
-        <NButton @click="importOpen = true">
+        </n-button>
+        <n-button @click="importOpen = true">
           <template #icon>
-            <AppIcon name="upload" />
+            <app-icon name="upload" />
           </template>
           导出
-        </NButton>
-        <NButton @click="() => refetch()">
+        </n-button>
+        <n-button @click="() => refetch()">
           <template #icon>
-            <AppIcon name="refresh" :size="14" />
+            <app-icon name="refresh" :size="14" />
           </template>
-        </NButton>
+        </n-button>
       </template>
-      <AgTable
+      <ag-table
         row-key="id"
         persistence-key="product.list"
         :api-ref="gridHandle.apiRef"
@@ -473,27 +473,27 @@ function closeImport() {
         :empty-text="keywords && !isFetching ? EMPTY_SEARCH_HINT : undefined"
         :pagination="pagination(listData?.total ?? 0)"
       />
-    </ListShell>
+    </list-shell>
 
-    <NModal v-model:show="batchOpen" preset="card" title="移至分类" style="width: 440px">
+    <n-modal v-model:show="batchOpen" preset="card" title="移至分类" style="width: 440px">
       <div class="flex flex-col gap-[12px]">
         <span>已选 {{ batchIds.length }} 个商品，移动到：</span>
-        <CategoryCascader v-model:value="batchTarget" placeholder="选择目标分类（任意级）" />
-        <NCheckbox v-model:checked="batchToUncategorized"> 移至未分类（清空分类） </NCheckbox>
+        <category-cascader v-model:value="batchTarget" placeholder="选择目标分类（任意级）" />
+        <n-checkbox v-model:checked="batchToUncategorized"> 移至未分类（清空分类） </n-checkbox>
       </div>
       <template #footer>
         <div class="flex justify-end gap-[8px]">
-          <NButton :disabled="batching" @click="batchOpen = false"> 取消 </NButton>
-          <NButton type="primary" :loading="batching" @click="confirmBatchCategory">
+          <n-button :disabled="batching" @click="batchOpen = false"> 取消 </n-button>
+          <n-button type="primary" :loading="batching" @click="confirmBatchCategory">
             确认
-          </NButton>
+          </n-button>
         </div>
       </template>
-    </NModal>
+    </n-modal>
 
-    <ProductImportModal :open="importOpen" @close="closeImport" />
+    <product-import-modal :open="importOpen" @close="closeImport" />
 
-    <ProductDetailDrawer
+    <product-detail-drawer
       :detail-row="detailRow"
       :can-see-cost="canSeeCost"
       @close="detailRow = null"

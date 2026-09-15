@@ -4,7 +4,8 @@ import { LoginSchema, type LoginDto } from '@butler/api-contracts';
 import { authApi } from '@/api/auth';
 import { useAuthStore } from '@/store/auth';
 import { RequestError } from '@/api/client';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
+defineOptions({ name: 'Login' });
 
 const router = useRouter();
 const store = useAuthStore();
@@ -39,7 +40,7 @@ async function onFinish() {
       class="hidden md:flex flex-1 flex-col justify-between bg-gradient-to-br from-[#1677ff]/10 via-[#f3f6fb] to-[#dbe7fb] p-[56px]"
     >
       <div class="flex items-center gap-[10px]">
-        <AppIcon
+        <app-icon
           name="store"
           :size="26"
           class="text-[#1677ff]"
@@ -65,34 +66,34 @@ async function onFinish() {
         <h2 class="mb-[28px] text-[24px] font-semibold text-black/88">
           欢迎登录
         </h2>
-        <NForm
+        <n-form
           :model="formModel"
           size="large"
           :show-require-mark="false"
         >
-          <NFormItem
+          <n-form-item
             path="username"
             :show-label="false"
           >
-            <NInput
+            <n-input
               v-model:value="formModel.username"
               placeholder="用户名"
               :input-props="{ autofocus: true }"
               @keydown.enter="onFinish"
             >
               <template #prefix>
-                <AppIcon
+                <app-icon
                   name="user"
                   :size="14"
                 />
               </template>
-            </NInput>
-          </NFormItem>
-          <NFormItem
+            </n-input>
+          </n-form-item>
+          <n-form-item
             path="password"
             :show-label="false"
           >
-            <NInput
+            <n-input
               v-model:value="formModel.password"
               type="password"
               show-password-on="click"
@@ -100,28 +101,28 @@ async function onFinish() {
               @keydown.enter="onFinish"
             >
               <template #prefix>
-                <AppIcon
+                <app-icon
                   name="lock"
                   :size="14"
                 />
               </template>
-            </NInput>
-          </NFormItem>
+            </n-input>
+          </n-form-item>
           <p
             v-if="error"
             class="mb-[12px] text-[14px] text-[#ff4d4f]"
           >
             {{ error }}
           </p>
-          <NButton
+          <n-button
             type="primary"
             block
             :loading="loading"
             @click="onFinish"
           >
             登 录
-          </NButton>
-        </NForm>
+          </n-button>
+        </n-form>
       </div>
     </div>
   </div>

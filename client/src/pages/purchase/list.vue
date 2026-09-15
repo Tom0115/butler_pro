@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'PurchaseList' });
-import ListShell from '@/components/list-shell.vue';
-import FilterBar from '@/components/common/filter-bar.vue';
+import ListShell from '@/components/ListShell.vue';
+import FilterBar from '@/components/common/FilterBar.vue';
 import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -14,7 +14,7 @@ import {
 } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { useQuickCreateParam } from '@/composables/use-quick-create';
@@ -23,8 +23,8 @@ import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { paymentTagType, PURCHASE_STATUS_COLOR, PURCHASE_TAB_ITEMS } from './constants';
-import PurchaseDetailDrawer from './purchase-detail-drawer.vue';
-import DirectInboundModal from './direct-inbound-modal.vue';
+import PurchaseDetailDrawer from './PurchaseDetailDrawer.vue';
+import DirectInboundModal from './DirectInboundModal.vue';
 
 /** 列表行 = 完整 DTO 去掉 receipts（仅详情返回） */
 type ListRow = Omit<PurchaseOrderDto, 'receipts'>;
@@ -241,73 +241,73 @@ function onTabChange(k: string | number) {
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <template #filter>
-      <FilterBar
+      <filter-bar
         v-model:value="keyword"
         placeholder="单号 / 供应商"
         @update:value="() => setPage(1)"
       >
-        <NCheckbox
+        <n-checkbox
           v-model:checked="hideCancelled"
           @update:checked="() => setPage(1)"
         >
           隐藏作废单据
-        </NCheckbox>
-      </FilterBar>
+        </n-checkbox>
+      </filter-bar>
     </template>
     <template #toolbar>
-      <NTabs
+      <n-tabs
         :value="status ?? 'all'"
         type="line"
         @update:value="onTabChange"
       >
-        <NTabPane
+        <n-tab-pane
           v-for="t in PURCHASE_TAB_ITEMS"
           :key="t.key"
           :name="t.key"
           :tab="t.label"
         />
-      </NTabs>
+      </n-tabs>
       <template v-if="canManage">
-        <NButton
+        <n-button
           :disabled="!canDirectInbound"
           @click="directOpen = true"
         >
           <template #icon>
-            <AppIcon
+            <app-icon
               name="zap"
               :size="14"
             />
           </template>
           免单直入
-        </NButton>
-        <NButton
+        </n-button>
+        <n-button
           type="primary"
           @click="router.push('/purchase/create')"
         >
           <template #icon>
-            <AppIcon
+            <app-icon
               name="plus"
               :size="14"
             />
           </template>
           新增采购单
-        </NButton>
+        </n-button>
       </template>
     </template>
     <template #toolbar-right>
-      <NButton @click="() => refetch()">
+      <n-button @click="() => refetch()">
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
-      </NButton>
+      </n-button>
     </template>
 
-    <AgTable
+    <ag-table
       v-if="view === 'orders'"
       row-key="id"
       persistence-key="purchase.list"
@@ -328,18 +328,18 @@ function onTabChange(k: string | number) {
               <span class="font-semibold">{{ t.value }}</span>
             </span>
           </div>
-          <NButton
+          <n-button
             text
             type="primary"
             size="small"
             @click="view = 'items'"
           >
             商品明细
-          </NButton>
+          </n-button>
         </div>
       </template>
-    </AgTable>
-    <AgTable
+    </ag-table>
+    <ag-table
       v-else
       row-key="productId"
       :columns="summaryColumns"
@@ -348,25 +348,25 @@ function onTabChange(k: string | number) {
     >
       <template #footer>
         <div class="flex justify-center py-[6px]">
-          <NButton
+          <n-button
             text
             type="primary"
             size="small"
             @click="view = 'orders'"
           >
             单据列表
-          </NButton>
+          </n-button>
         </div>
       </template>
-    </AgTable>
+    </ag-table>
 
-    <DirectInboundModal
+    <direct-inbound-modal
       :open="directOpen"
       @close="directOpen = false"
     />
-    <PurchaseDetailDrawer
+    <purchase-detail-drawer
       :detail-id="detailId"
       @close="detailId = null"
     />
-  </ListShell>
+  </list-shell>
 </template>

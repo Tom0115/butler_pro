@@ -1,13 +1,13 @@
 <script setup lang="ts">
 defineOptions({ name: 'ReportPurchase' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import { NButton, NDatePicker } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { PurchaseReportRow } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
 import { money } from '@/utils/format';
 
 /** 采购报表（3.6，时间段 × 供应商）：单数/订购金额/入库金额 */
@@ -53,12 +53,12 @@ function onRangeChange(v: [string, string] | null) {
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       采购报表
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <NDatePicker
+      <n-date-picker
         :formatted-value="range"
         type="daterange"
         value-format="yyyy-MM-dd"
@@ -66,16 +66,16 @@ function onRangeChange(v: [string, string] | null) {
         clearable
         @update:formatted-value="onRangeChange"
       />
-      <NButton @click="() => refetch()">
+      <n-button @click="() => refetch()">
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
-      </NButton>
+      </n-button>
     </div>
-    <AgTable
+    <ag-table
       row-key="supplierId"
       persistence-key="report.purchase"
       :columns="columns"
@@ -83,5 +83,5 @@ function onRangeChange(v: [string, string] | null) {
       :loading="isFetching"
       :pagination="{ mode: 'local', pageSize: 20 }"
     />
-  </ListShell>
+  </list-shell>
 </template>

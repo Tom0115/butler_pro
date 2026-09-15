@@ -5,12 +5,12 @@ import type { ICellRendererParams } from 'ag-grid-community';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import { salesApi } from '@/api/sales';
-import CustomerSelect from '@/components/select/customer-select.vue';
-import PaymentMethodSelect from '@/components/select/payment-method-select.vue';
-import MoneyInput from '@/components/money-input/money-input.vue';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import CustomerSelect from '@/components/select/CustomerSelect.vue';
+import PaymentMethodSelect from '@/components/select/PaymentMethodSelect.vue';
+import MoneyInput from '@/components/money-input/MoneyInput.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
 import { AgTable, type AgTableColumn } from '@/components/ag-table';
-import FormPage from '@/components/layout/form-page.vue';
+import FormPage from '@/components/layout/FormPage.vue';
 import { PosNumberCell } from './pos-cells';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
@@ -206,8 +206,8 @@ const lineColumns: AgTableColumn<EditLine>[] = [
 </script>
 
 <template>
-  <FormPage>
-    <NSpin
+  <form-page>
+    <n-spin
       v-if="isFetching && lines.length === 0"
       style="display: block; margin: 80px auto; width: fit-content"
     />
@@ -218,7 +218,7 @@ const lineColumns: AgTableColumn<EditLine>[] = [
       <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
         编辑销售单（保存后自动冲正重出）
       </h4>
-      <AgTable
+      <ag-table
         row-key="key"
         size="small"
         :grid-options="{ domLayout: 'autoHeight' }"
@@ -230,7 +230,7 @@ const lineColumns: AgTableColumn<EditLine>[] = [
         <strong style="font-size: 16px">合计（预览）：{{ money(total) }}</strong>
       </div>
 
-      <NCard
+      <n-card
         size="small"
         style="margin-top: 16px"
       >
@@ -238,7 +238,7 @@ const lineColumns: AgTableColumn<EditLine>[] = [
           <div>
             <span>客户（赊账/部分收款必选）</span>
             <div style="margin-top: 4px; width: 200px">
-              <CustomerSelect
+              <customer-select
                 v-model:value="customerId"
                 allow-clear
                 placeholder="散客"
@@ -248,7 +248,7 @@ const lineColumns: AgTableColumn<EditLine>[] = [
           <div>
             <span>支付方式</span>
             <div style="margin-top: 4px">
-              <PaymentMethodSelect
+              <payment-method-select
                 v-model:value="pay.paymentMethod"
                 style="width: 140px"
               />
@@ -257,7 +257,7 @@ const lineColumns: AgTableColumn<EditLine>[] = [
           <div>
             <span>实收金额</span>
             <div style="margin-top: 4px">
-              <MoneyInput
+              <money-input
                 :model-value="pay.paidAmount ?? ''"
                 :precision="2"
                 min="0"
@@ -269,26 +269,26 @@ const lineColumns: AgTableColumn<EditLine>[] = [
           <div style="flex: 1; min-width: 200px">
             <span>备注</span>
             <div style="margin-top: 4px">
-              <NInput
+              <n-input
                 v-model:value="remark"
                 :maxlength="500"
               />
             </div>
           </div>
         </div>
-      </NCard>
+      </n-card>
     </div>
     <template #footer>
-      <NButton @click="router.push('/sale/list')">
+      <n-button @click="router.push('/sale/list')">
         取消
-      </NButton>
-      <NButton
+      </n-button>
+      <n-button
         type="primary"
         :loading="saving"
         @click="() => saveMutate()"
       >
         保存
-      </NButton>
+      </n-button>
     </template>
-  </FormPage>
+  </form-page>
 </template>

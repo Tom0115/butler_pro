@@ -1,14 +1,14 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleReturn' });
-import ListShell from '@/components/list-shell.vue';
+import ListShell from '@/components/ListShell.vue';
 import { NButton, NTag } from 'naive-ui';
 import type { ValueFormatterParams } from 'ag-grid-community';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type SaleReturnDto } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
 import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ag-table';
-import AppIcon from '@/components/app-icon/app-icon.vue';
-import SearchInput from '@/components/search-input/search-input.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
+import SearchInput from '@/components/search-input/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -16,10 +16,10 @@ import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney } from '@/utils/money';
-import SaleReturnCreateModal from './return-create-modal.vue';
+import SaleReturnCreateModal from './ReturnCreateModal.vue';
 
 /**
- * 销售退换货（3.3 / D6）：列表 + 新建弹窗（见 return-create-modal.vue）。
+ * 销售退换货（3.3 / D6）：列表 + 新建弹窗（见 ReturnCreateModal.vue）。
  * 作废（管理员）：库存回滚。
  */
 const queryClient = useQueryClient();
@@ -184,41 +184,41 @@ const columns = computed<AgTableColumn<SaleReturnDto>[]>(() => [
 </script>
 
 <template>
-  <ListShell>
+  <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
       销售退换货
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
-      <SearchInput
+      <search-input
         v-model:value="keyword"
         placeholder="退货单号 / 客户"
         style="width: 220px"
         @update:value="() => setPage(1)"
       />
-      <NButton @click="() => refetch()">
+      <n-button @click="() => refetch()">
         <template #icon>
-          <AppIcon
+          <app-icon
             name="refresh"
             :size="14"
           />
         </template>
-      </NButton>
-      <NButton
+      </n-button>
+      <n-button
         v-if="canPos"
         type="primary"
         @click="open = true"
       >
         <template #icon>
-          <AppIcon
+          <app-icon
             name="plus"
             :size="14"
           />
         </template>
         新增退换货
-      </NButton>
+      </n-button>
     </div>
 
-    <AgTable
+    <ag-table
       row-key="id"
       persistence-key="sale.return"
       :columns="columns"
@@ -227,9 +227,9 @@ const columns = computed<AgTableColumn<SaleReturnDto>[]>(() => [
       :pagination="pagination(listData?.total ?? 0)"
     />
 
-    <SaleReturnCreateModal
+    <sale-return-create-modal
       :open="open"
       @close="open = false"
     />
-  </ListShell>
+  </list-shell>
 </template>

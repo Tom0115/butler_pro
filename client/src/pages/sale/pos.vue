@@ -5,21 +5,21 @@ import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import { productApi } from '@/api/product';
 import { salesApi } from '@/api/sales';
-import CustomerSelect from '@/components/select/customer-select.vue';
-import PaymentMethodSelect from '@/components/select/payment-method-select.vue';
-import MoneyInput from '@/components/money-input/money-input.vue';
+import CustomerSelect from '@/components/select/CustomerSelect.vue';
+import PaymentMethodSelect from '@/components/select/PaymentMethodSelect.vue';
+import MoneyInput from '@/components/money-input/MoneyInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney, moneyText } from '@/utils/money';
-import PosLineTable from './pos-line-table.vue';
+import PosLineTable from './PosLineTable.vue';
 import { useSaleLines } from './use-sale-lines';
 
 /**
  * 销售开单（3.3，最高频页面）——手写单据式行内交互：
  * 第一个格子输入回车选中商品 → 自动填充规格/单位/单价，焦点跳数量；
  * 折扣率改动 → 折后单价 = round2(单价 × 折扣率/100)；折后单价可直改（抹零）。
- * 行编辑状态机见 use-sale-lines.ts，行表格见 pos-line-table.vue。
+ * 行编辑状态机见 use-sale-lines.ts，行表格见 PosLineTable.vue。
  * 金额/数量（9.10 string 模式）：行状态与提交 body 均为 canonical 文本；
  * 折扣率是比率保持 number。
  */
@@ -142,7 +142,7 @@ function onProductSearch(t: string) {
     <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
       销售开单
     </h4>
-    <PosLineTable
+    <pos-line-table
       :lines="lines"
       :product-options="productOptions"
       :on-product-search="onProductSearch"
@@ -159,7 +159,7 @@ function onProductSearch(t: string) {
       <span style="margin-left: 8px; font-size: 12px; color: rgba(0, 0, 0, 0.45)">以出库后为准</span>
     </div>
 
-    <NCard
+    <n-card
       size="small"
       style="margin-top: 16px"
     >
@@ -167,7 +167,7 @@ function onProductSearch(t: string) {
         <div>
           <span>客户（散客可不选）</span>
           <div style="margin-top: 4px; width: 220px">
-            <CustomerSelect
+            <customer-select
               v-model:value="pay.customerId"
               allow-clear
               placeholder="散客"
@@ -177,13 +177,13 @@ function onProductSearch(t: string) {
         <div>
           <span>支付方式</span>
           <div style="margin-top: 4px; width: 140px">
-            <PaymentMethodSelect v-model:value="pay.paymentMethod" />
+            <payment-method-select v-model:value="pay.paymentMethod" />
           </div>
         </div>
         <div>
           <span>实收金额（部分收款挂应收）</span>
           <div style="margin-top: 4px">
-            <MoneyInput
+            <money-input
               :model-value="pay.paidAmount ?? ''"
               :precision="2"
               min="0"
@@ -196,7 +196,7 @@ function onProductSearch(t: string) {
         <div style="flex: 1; min-width: 180px">
           <span>备注</span>
           <div style="margin-top: 4px">
-            <NInput
+            <n-input
               v-model:value="remark"
               :maxlength="500"
               placeholder="如：明天下午给张三送货"
@@ -205,20 +205,20 @@ function onProductSearch(t: string) {
         </div>
       </div>
       <div style="margin-top: 16px; display: flex; justify-content: flex-end; gap: 8px">
-        <NButton
+        <n-button
           :loading="submitting"
           @click="submit('pending')"
         >
           存为待出库
-        </NButton>
-        <NButton
+        </n-button>
+        <n-button
           type="primary"
           :loading="submitting"
           @click="submit('completed')"
         >
           立即出库（{{ money(totalPreview) }}）
-        </NButton>
+        </n-button>
       </div>
-    </NCard>
+    </n-card>
   </div>
 </template>

@@ -3,7 +3,7 @@ defineOptions({ name: 'PurchaseConfirm' });
 import { NButton, NCard, NInput } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { editableStringCell, AgTable, type AgTableColumn } from '@/components/ag-table';
-import MoneyInput from '@/components/money-input/money-input.vue';
+import MoneyInput from '@/components/money-input/MoneyInput.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { purchaseApi } from '@/api/purchase';
 import { money } from '@/utils/format';
@@ -160,7 +160,7 @@ const columns: AgTableColumn<ConfirmRow>[] = [
       确认后：按实收数量加库存、按实收单价与运费摊入重算移动加权均价、更新该供应商为本批商品默认供应商。
     </p>
 
-    <AgTable
+    <ag-table
       row-key="itemId"
       size="small"
       :grid-options="{ domLayout: 'autoHeight' }"
@@ -174,7 +174,7 @@ const columns: AgTableColumn<ConfirmRow>[] = [
       </span>
     </div>
 
-    <NCard
+    <n-card
       size="small"
       style="margin-top: 16px"
     >
@@ -182,7 +182,7 @@ const columns: AgTableColumn<ConfirmRow>[] = [
         <div>
           <span>本批运费（按实收金额比例摊入成本）</span>
           <div style="margin-top: 4px">
-            <MoneyInput
+            <money-input
               :model-value="freight"
               :precision="2"
               min="0"
@@ -194,7 +194,7 @@ const columns: AgTableColumn<ConfirmRow>[] = [
         <div style="flex: 1; min-width: 260px">
           <span>备注</span>
           <div style="margin-top: 4px">
-            <NInput
+            <n-input
               v-model:value="remark"
               type="textarea"
               :rows="2"
@@ -206,16 +206,16 @@ const columns: AgTableColumn<ConfirmRow>[] = [
       </div>
       <div style="margin-top: 16px; text-align: right">
         <span style="display: inline-flex; gap: 8px">
-          <NButton @click="router.push('/purchase/list')">返回</NButton>
-          <NButton
+          <n-button @click="router.push('/purchase/list')">返回</n-button>
+          <n-button
             type="primary"
             :loading="submitting"
             @click="submit"
           >
             确认入库（合计 {{ money(total) }}）
-          </NButton>
+          </n-button>
         </span>
       </div>
-    </NCard>
+    </n-card>
   </div>
 </template>

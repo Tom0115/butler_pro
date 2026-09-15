@@ -1,8 +1,8 @@
 <script setup lang="ts">
 defineOptions({ name: 'FundReceivable' });
-import FundBalancePage from './balance-page.vue';
+import FundBalancePage from './BalancePage.vue';
 </script>
 
 <template>
-  <FundBalancePage kind="receivable" />
+  <fund-balance-page kind="receivable" />
 </template>

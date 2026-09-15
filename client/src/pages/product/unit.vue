@@ -3,7 +3,7 @@ defineOptions({ name: 'ProductUnit' });
 import type { UnitDto } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
-import CatalogPage from '@/components/catalog-page.vue';
+import CatalogPage from '@/components/CatalogPage.vue';
 import type { AgTableColumn } from '@/components/ag-table';
 
 const unitColumns: AgTableColumn<UnitDto>[] = [
@@ -21,7 +21,7 @@ function useUnitList(keyword: Ref<string>) {
 </script>
 
 <template>
-  <CatalogPage
+  <catalog-page
     title="单位"
     domain="unit"
     :use-list="useUnitList"

@@ -3,7 +3,7 @@ defineOptions({ name: 'ProductBrand' });
 import type { BrandDto } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
-import CatalogPage from '@/components/catalog-page.vue';
+import CatalogPage from '@/components/CatalogPage.vue';
 import type { AgTableColumn } from '@/components/ag-table';
 
 const brandColumns: AgTableColumn<BrandDto>[] = [
@@ -28,7 +28,7 @@ function useBrandList(keyword: Ref<string>) {
 </script>
 
 <template>
-  <CatalogPage
+  <catalog-page
     title="品牌"
     domain="brand"
     :use-list="useBrandList"

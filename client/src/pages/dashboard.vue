@@ -9,7 +9,7 @@ import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
 import { reportApi } from '@/api/report';
 import { AgTable, type AgTableColumn } from '@/components/ag-table';
-import StatStrip from '@/components/common/stat-strip.vue';
+import StatStrip from '@/components/common/StatStrip.vue';
 import { money } from '@/utils/format';
 import { moneyToNumber } from '@/utils/money';
 import { usePermission } from '@/composables/use-permission';
@@ -102,47 +102,47 @@ const latestColumns: AgTableColumn<LatestOrder>[] = [
 </script>
 
 <template>
-  <NScrollbar class="h-full">
+  <n-scrollbar class="h-full">
     <div class="px-[20px] pt-[20px] pb-[32px]">
-      <NCard
+      <n-card
         size="small"
         title="关键数据"
         style="margin-bottom: 16px"
       >
-        <StatStrip :items="keyStats" />
-      </NCard>
+        <stat-strip :items="keyStats" />
+      </n-card>
 
-      <NCard
+      <n-card
         size="small"
         title="常用功能"
         style="margin-bottom: 16px"
       >
         <div class="flex flex-wrap gap-[12px]">
-          <NButton
+          <n-button
             v-for="l in quickLinks"
             :key="l.path"
             @click="go(l.path)"
           >
             {{ l.label }}
-          </NButton>
+          </n-button>
         </div>
-      </NCard>
+      </n-card>
 
-      <NCard
+      <n-card
         size="small"
         title="待办提醒"
         style="margin-bottom: 16px"
       >
-        <NGrid
+        <n-grid
           :cols="4"
           :x-gap="16"
           :y-gap="16"
         >
-          <NGridItem
+          <n-grid-item
             v-for="t in todos"
             :key="t.label"
           >
-            <NCard
+            <n-card
               size="small"
               hoverable
               style="cursor: pointer"
@@ -152,10 +152,10 @@ const latestColumns: AgTableColumn<LatestOrder>[] = [
               <div :style="{ fontSize: '22px', fontWeight: 700, color: t.count > 0 ? '#fa541c' : '#52c41a' }">
                 {{ t.count }}
               </div>
-            </NCard>
-          </NGridItem>
-          <NGridItem>
-            <NCard
+            </n-card>
+          </n-grid-item>
+          <n-grid-item>
+            <n-card
               size="small"
               hoverable
               style="cursor: pointer"
@@ -168,29 +168,29 @@ const latestColumns: AgTableColumn<LatestOrder>[] = [
               <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">
                 应付：{{ money(d?.payableTotal ?? 0) }}
               </span>
-            </NCard>
-          </NGridItem>
-        </NGrid>
-      </NCard>
+            </n-card>
+          </n-grid-item>
+        </n-grid>
+      </n-card>
 
-      <NCard
+      <n-card
         size="small"
         title="近 30 天销售趋势"
         style="margin-bottom: 16px"
       >
-        <VChart
+        <v-chart
           :option="trendOption"
           autoresize
           style="height: 260px"
         />
-      </NCard>
+      </n-card>
 
-      <NCard
+      <n-card
         size="small"
         title="今日最新销售单"
         style="margin-top: 16px"
       >
-        <AgTable
+        <ag-table
           row-key="id"
           size="small"
           :grid-options="{ domLayout: 'autoHeight' }"
@@ -198,7 +198,7 @@ const latestColumns: AgTableColumn<LatestOrder>[] = [
           :row-data="d?.latestOrders ?? []"
           empty-text="今日暂无出库单"
         />
-      </NCard>
+      </n-card>
     </div>
-  </NScrollbar>
+  </n-scrollbar>
 </template>

@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import { NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NTag } from 'naive-ui';
+import { useQuery } from '@tanstack/vue-query';
+import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES, type SalesOrderDto } from '@butler/api-contracts';
+import { salesApi } from '@/api/sales';
+import { money } from '@/utils/format';
+import { SALES_STATUS_COLOR } from './constants';
+import { AgTable, type AgTableColumn } from '@/components/ag-table';
+defineOptions({ name: 'SalesDetailDrawer' });
+
+type SalesOrderItem = NonNullable<SalesOrderDto['items']>[number];
+
+const props = defineProps<{
+  detailId: number | null;
+}>();
+
+const emit = defineEmits<{ close: [] }>();
+
+/** 销售单详情抽屉：单据头 + 明细（3.3） */
+const { data: detail } = useQuery({
+  queryKey: ['sale', 'detail', computed(() => props.detailId)],
+  queryFn: () => salesApi.salesDetail({ id: props.detailId! }),
+  enabled: computed(() => props.detailId != null),
+});
+
+const itemColumns: AgTableColumn<SalesOrderItem>[] = [
+  { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
+  { field: 'qty', headerName: '数量', width: 80 },
+  { field: 'unitPrice', headerName: '成交价', width: 90, valueFormatter: (p) => money(p.value) },
+  { field: 'discountRate', headerName: '折扣', width: 70, valueFormatter: (p) => `${p.value}%` },
+  { field: 'amount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
+];
+</script>
+
+<template>
+  <n-drawer
+    :show="detailId != null"
+    :width="720"
+    @update:show="(v: boolean) => !v && emit('close')"
+  >
+    <n-drawer-content :title="detail ? `销售单 ${detail.orderNo}` : '销售单详情'">
+      <template v-if="detail">
+        <n-descriptions
+          size="small"
+          :column="2"
+          label-placement="left"
+          bordered
+        >
+          <n-descriptions-item label="客户">
+            {{ detail.customerName ?? '散客' }}
+          </n-descriptions-item>
+          <n-descriptions-item label="状态">
+            <n-tag :type="SALES_STATUS_COLOR[detail.status]">
+              {{ SALES_ORDER_STATUS_NAMES[detail.status] }}
+            </n-tag>
+          </n-descriptions-item>
+          <n-descriptions-item label="销售日期">
+            {{ detail.saleDate }}
+          </n-descriptions-item>
+          <n-descriptions-item label="金额">
+            {{ money(detail.totalAmount) }}
+          </n-descriptions-item>
+          <n-descriptions-item label="已收">
+            {{ money(detail.paidAmount) }}
+          </n-descriptions-item>
+          <n-descriptions-item label="支付方式">
+            {{ PAYMENT_METHOD_NAMES[detail.paymentMethod] }}
+          </n-descriptions-item>
+          <n-descriptions-item label="开单人">
+            {{ detail.creatorName }}
+          </n-descriptions-item>
+          <n-descriptions-item
+            v-if="detail.remark"
+            label="备注"
+            :span="2"
+          >
+            {{ detail.remark }}
+          </n-descriptions-item>
+          <n-descriptions-item
+            v-if="detail.cancelReason"
+            label="作废原因"
+            :span="2"
+          >
+            {{ detail.cancelReason }}
+          </n-descriptions-item>
+        </n-descriptions>
+        <h5 style="margin: 16px 0 8px; font-size: 15px; font-weight: 600">
+          明细
+        </h5>
+        <ag-table
+          row-key="id"
+          size="small"
+          :grid-options="{ domLayout: 'autoHeight' }"
+          :columns="itemColumns"
+          :row-data="detail.items"
+        />
+      </template>
+    </n-drawer-content>
+  </n-drawer>
+</template>

@@ -1,7 +1,7 @@
 /* eslint-disable vue/one-component-per-file -- 明细行原子组件（预览/删行/加行）刻意同文件共存 */
 import { money } from '@/utils/format';
 import { lineAmountText } from '@/utils/money';
-import AppIcon from '@/components/app-icon/app-icon.vue';
+import AppIcon from '@/components/app-icon/AppIcon.vue';
 import { toastWarning } from '@/api/toast';
 
 /**
