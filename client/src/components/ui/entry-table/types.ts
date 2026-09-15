@@ -1,0 +1,24 @@
+/** 开单表格行：键值对（列 key → 单元格值），由消费方定义行结构 */
+export type EntryRow = Record<string, string | number | null | undefined>;
+
+/**
+ * 开单表格列定义（动态传入，非固定列）：
+ * - editable = false 的列只展示（配合 format 做合计/换算列，如折扣价、金额）
+ * - slot 列完全交给消费方渲染（如商品搜索格），不参与 Enter 跳格
+ */
+export interface EntryColumn {
+  /** 列 key（对应行对象的属性名） */
+  key: string;
+  /** 表头文案 */
+  label: string;
+  /** 列宽：数字按 px，字符串原样（如 '15%'） */
+  width?: number | string;
+  align?: 'left' | 'center' | 'right';
+  /** 是否可编辑（点击出输入框），默认 true */
+  editable?: boolean;
+  placeholder?: string;
+  /** 非编辑态展示格式化（如金额两位小数） */
+  format?: (row: Record<string, unknown>) => string;
+  /** 自定义单元格插槽名（优先于编辑/展示） */
+  slot?: string;
+}

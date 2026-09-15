@@ -18,6 +18,7 @@ declare module 'vue' {
     CategoryCascader: typeof import('./src/components/domain/CategoryCascader.vue')['default']
     CustomerSelect: typeof import('./src/components/domain/CustomerSelect.vue')['default']
     DataTable: typeof import('./src/components/ui/data-table/DataTable.vue')['default']
+    EntryTable: typeof import('./src/components/ui/entry-table/EntryTable.vue')['default']
     FilterBar: typeof import('./src/components/page/FilterBar.vue')['default']
     FormShell: typeof import('./src/components/page/FormShell.vue')['default']
     ListPage: typeof import('./src/components/layout/list-page.vue')['default']

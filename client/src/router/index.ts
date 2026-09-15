@@ -106,6 +106,9 @@ const routes: RouteRecordRaw[] = [
       // 系统（M1 收尾：真实页面）
       { path: '/system/user', name: 'SystemUser', meta: { title: '用户管理' }, component: () => import('@/pages/system/User.vue') },
       { path: '/system/log', name: 'SystemLog', meta: { title: '操作日志' }, component: () => import('@/pages/system/Log.vue') },
+
+      // 开发用演示页（无菜单入口，URL 直达；迭代开单表格需求用）
+      { path: '/dev/entry-table', name: 'DevEntryTable', meta: { title: '开单表格演示', hideTab: true }, component: () => import('@/pages/dev/EntryTableDemo.vue') },
     ],
   },
 

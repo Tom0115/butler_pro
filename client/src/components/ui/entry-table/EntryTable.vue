@@ -1,0 +1,249 @@
+<script setup lang="ts" generic="Row extends EntryRow">
+import { nextTick, ref, computed } from 'vue';
+import type { EntryColumn, EntryRow } from './types';
+
+defineOptions({ name: 'EntryTable' });
+
+/**
+ * 开单专用表格（脱离 DataTable/AG Grid 独立封装，键入密集场景）：
+ * - 列由 columns 动态传入；序号列自动生成
+ * - 点击可编辑单元格原位出现无边框输入框（视觉即单元格本身，激活格带主色描边）
+ * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格
+ * - 行数据由消费方持有（rows 传入，组件原位改值）；minRows 补空行仅作展示
+ * 组件不感知开单业务（数量/单价/金额换算由消费方经 format/插槽处理）。
+ */
+const props = withDefaults(
+  defineProps<{
+    columns: EntryColumn[];
+    rows: Row[];
+    /** 视口内最少渲染行数（不足补空行，仅展示不可编辑），对齐智慧记开单表格的观感 */
+    minRows?: number;
+  }>(),
+  { minRows: 0 },
+);
+
+const emit = defineEmits<{
+  /** 激活格变化（行下标 + 列 key）；row = null 表示离开表格 */
+  'active-cell-change': [cell: { row: number; key: string } | null];
+}>();
+
+/** 可跳格的列 = 可编辑且非插槽列（顺序即跳格顺序） */
+const navColumns = computed(() => props.columns.filter((c) => c.editable !== false && !c.slot));
+
+const activeCell = ref<{ row: number; key: string } | null>(null);
+const activeInputEl = ref<HTMLInputElement | null>(null);
+
+function isActive(row: number, key: string): boolean {
+  return activeCell.value?.row === row && activeCell.value?.key === key;
+}
+
+function activate(row: number, col: EntryColumn) {
+  if (col.editable === false || col.slot) return;
+  activeCell.value = { row, key: col.key };
+  emit('active-cell-change', { row, key: col.key });
+}
+
+/** 激活后聚焦并全选（单例输入框：同一时刻只有激活格渲染 input，函数 ref 收单例） */
+async function focusActive() {
+  await nextTick();
+  activeInputEl.value?.focus();
+  activeInputEl.value?.select();
+}
+function setActiveInputEl(el: unknown) {
+  activeInputEl.value = (el as HTMLInputElement | null) ?? null;
+}
+watch(activeCell, () => void focusActive());
+
+/** Enter/Tab：同行下一可编辑格 → 下一行第一个可编辑格；末行末格停住（补行由消费方负责） */
+function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
+  if (e.key !== 'Enter' && e.key !== 'Tab') return;
+  e.preventDefault();
+  const cols = navColumns.value;
+  const idx = cols.findIndex((c) => c.key === col.key);
+  const next = cols[idx + 1];
+  if (next) {
+    activeCell.value = { row: rowIndex, key: next.key };
+    emit('active-cell-change', { row: rowIndex, key: next.key });
+    return;
+  }
+  if (rowIndex + 1 < props.rows.length) {
+    activeCell.value = { row: rowIndex + 1, key: cols[0]!.key };
+    emit('active-cell-change', { row: rowIndex + 1, key: cols[0]!.key });
+  }
+}
+
+/** Escape 离开编辑态 */
+function onCellKeydownEscape(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return;
+  activeCell.value = null;
+  emit('active-cell-change', null);
+}
+
+/** 展示行 = 真实行 + 补位空行（minRows 观感），补位行只渲染不可编辑 */
+const displayRows = computed(() => {
+  const pad = Math.max(0, props.minRows - props.rows.length);
+  return props.rows.length < props.minRows ? ([...props.rows, ...Array<null>(pad).fill(null)] as Array<Row | null>) : props.rows;
+});
+
+function cellText(row: Row, col: EntryColumn): string {
+  const v = row[col.key];
+  return col.format ? col.format(row) : v == null ? '' : String(v);
+}
+
+function cellAlign(col: EntryColumn): string {
+  return col.align ?? 'left';
+}
+
+function thStyle(col: EntryColumn): string {
+  return `width:${typeof col.width === 'number' ? `${col.width}px` : (col.width ?? 'auto')};text-align:${cellAlign(col)};`;
+}
+
+function tdStyle(col: EntryColumn): string {
+  return `text-align:${cellAlign(col)};`;
+}
+
+defineExpose({
+  /** 编程式聚焦某个单元格（供消费方做默认焦点等） */
+  focusCell(row: number, key: string) {
+    activeCell.value = { row, key };
+  },
+});
+</script>
+
+<template>
+  <div class="entry-table-wrap">
+    <table class="entry-table">
+      <thead>
+        <tr>
+          <th class="idx-col">#</th>
+          <th
+            v-for="col in columns"
+            :key="col.key"
+            :style="thStyle(col)"
+          >
+            {{ col.label }}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="(row, ri) in displayRows"
+          :key="ri"
+        >
+          <td class="idx-col">
+            {{ ri + 1 }}
+          </td>
+          <template v-if="row">
+            <td
+              v-for="col in columns"
+              :key="col.key"
+              class="entry-cell"
+              :class="{ 'is-active': isActive(ri, col.key) }"
+              :style="tdStyle(col)"
+              @click="activate(ri, col)"
+            >
+              <slot
+                v-if="col.slot"
+                :name="col.slot"
+                :row="row"
+                :index="ri"
+              />
+              <input
+                v-else-if="isActive(ri, col.key)"
+                :ref="setActiveInputEl"
+                v-model="row[col.key]"
+                class="entry-input"
+                :placeholder="col.placeholder"
+                @keydown="onCellKeydown($event, ri, col)"
+                @keydown.esc="onCellKeydownEscape"
+              />
+              <span
+                v-else
+                class="entry-text"
+              >{{ cellText(row, col) }}</span>
+            </td>
+          </template>
+          <template v-else>
+            <td
+              v-for="col in columns"
+              :key="col.key"
+              class="entry-cell is-empty"
+              :style="tdStyle(col)"
+            >
+              <span class="entry-text">&nbsp;</span>
+            </td>
+          </template>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</template>
+
+<style scoped>
+.entry-table-wrap {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background: #fff;
+}
+
+.entry-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  table-layout: fixed;
+}
+
+.entry-table th,
+.entry-table td {
+  border: 1px solid #e8e8e8;
+  padding: 0 8px;
+  height: 34px;
+  overflow: hidden;
+}
+
+.entry-table th {
+  background: #fafafa;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.entry-table .idx-col {
+  width: 48px;
+  text-align: center;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.entry-cell {
+  cursor: text;
+}
+
+.entry-cell.is-empty {
+  cursor: default;
+}
+
+/* 激活格：主色描边即"输入框边框"，输入框自身完全无边框透明，视觉 = 单元格本身 */
+.entry-cell.is-active {
+  outline: 2px solid #1677ff;
+  outline-offset: -2px;
+  padding: 0;
+}
+
+.entry-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.entry-text {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+</style>
