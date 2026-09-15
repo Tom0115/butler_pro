@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { NButton, NForm, NFormItem, NInput } from 'naive-ui';
+import { NButton, NForm, NFormItem, NInput, NTooltip } from 'naive-ui';
+import AppIcon from '@/components/ui/AppIcon.vue';
 import FormShell from '@/components/page/FormShell.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { usePartnerForm } from './use-partner-form';
@@ -12,7 +13,7 @@ defineOptions({ name: 'PartnerForm' });
  * （基础信息两类一致；辅助信息中客户税号/银行字段仅客户有）。
  */
 const router = useRouter();
-const { isCustomer, isCreate, entityLabel, balanceLabel, formRef, formModel, saving, nameRule, submit } =
+const { isCustomer, isCreate, entityLabel, balanceLabel, balanceHelp, formRef, formModel, saving, nameRule, submit } =
   usePartnerForm({ onSavedToList: () => void router.push(isCustomer ? '/customer' : '/purchase/supplier') });
 
 function cancel() {
@@ -55,6 +56,16 @@ function cancel() {
             max="99999999"
             class="w-full"
           />
+          <n-tooltip :style="{ maxWidth: '260px' }">
+            <template #trigger>
+              <app-icon
+                name="circle-help"
+                :size="14"
+                class="ml-[8px]! flex-none cursor-help text-black/35"
+              />
+            </template>
+            {{ balanceHelp }}
+          </n-tooltip>
         </n-form-item>
         <n-form-item
           label="联系人"

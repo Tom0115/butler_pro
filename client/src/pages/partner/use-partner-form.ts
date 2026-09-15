@@ -46,7 +46,11 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
   const kind = route.meta.kind ?? 'customer';
   const isCustomer = kind === 'customer';
   const entityLabel = isCustomer ? '客户' : '供应商';
-  const balanceLabel = isCustomer ? '期初应收' : '期初应付';
+  /** 口语化标签（2026-09-15 由"期初应收/应付"改称）；两类同叫"初始欠款"，方向靠提示语区分 */
+  const balanceLabel = '初始欠款';
+  const balanceHelp = isCustomer
+    ? '开始用软件前，该客户已经欠你的货款；填负数表示已多收（如预收定金）'
+    : '开始用软件前，你已经欠该供应商的货款；填负数表示已预付货款';
 
   /** 编辑态 id；null = 新建 */
   const editingId = route.params.id ? Number(route.params.id) : null;
@@ -161,6 +165,7 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
     isCreate: editingId == null,
     entityLabel,
     balanceLabel,
+    balanceHelp,
     formRef,
     formModel,
     saving,

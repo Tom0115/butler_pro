@@ -25,7 +25,6 @@ const props = defineProps<{ kind: 'supplier' | 'customer' }>();
 
 const isSupplier = computed(() => props.kind === 'supplier');
 const entityLabel = computed(() => (isSupplier.value ? '供应商' : '客户'));
-const balanceLabel = computed(() => (isSupplier.value ? '期初应付' : '期初应收'));
 const formBasePath = computed(() => (isSupplier.value ? '/purchase/supplier' : '/customer'));
 
 const router = useRouter();
@@ -74,7 +73,7 @@ const columns = computed<AgTableColumn<PartnerRow>[]>(() => [
     : ([
         { field: 'phone', headerName: '电话', width: 140, valueFormatter: (p: { value?: string | null }) => p.value ?? '—' },
       ] as AgTableColumn<PartnerRow>[])),
-  { field: 'openingBalance', headerName: balanceLabel.value, width: 120, valueFormatter: (p) => money(p.value) },
+  { field: 'openingBalance', headerName: '初始欠款', width: 120, valueFormatter: (p) => money(p.value) },
   {
     field: 'remark',
     headerName: '备注',
