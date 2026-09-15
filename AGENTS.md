@@ -244,6 +244,10 @@ butler-pro/
   category-tree-options.ts 纯映射 + ALL 哨兵 / use-category-actions.ts 服务端状态 / use-panel-layout.ts 布局态）
   + `form/`（use-product-form.ts、CreatableSelect.vue）。`CreatableSelect.vue` 与 `use-panel-layout.ts`
   本质通用，出现第二个消费方时分别升 `components/domain/`、`composables/`。
+  `pages/partner/`（2026-09-15）= 列表壳（Customer.vue / Supplier.vue 包 PartnerPage.vue 的 kind 分支）
+  + 页面表单（PartnerForm.vue + use-partner-form.ts，FormShell 模式；一个组件挂 4 条路由——
+  客户/供应商 × 新增/编辑，形态由路由 `meta.kind` 区分，`meta.cacheName: 'PartnerForm'` 共用 +
+  `:key="route.fullPath"` 保证换路由重挂载不串值）；供应商/客户编辑装载走 detail 端点。
 
 ### 9.5 后端约定
 

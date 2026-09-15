@@ -10,6 +10,8 @@ declare module 'vue-router' {
     cacheName?: string;
     /** 不入页签、不入 KeepAlive 缓存（/redirect 中转页） */
     hideTab?: boolean;
+    /** PartnerForm 专用：客户/供应商表单形态 */
+    kind?: 'customer' | 'supplier';
   }
 }
 
@@ -63,13 +65,15 @@ const routes: RouteRecordRaw[] = [
       { path: '/purchase/return', name: 'PurchaseReturn', meta: { title: '采购退货' }, component: () => import('@/pages/purchase/Return.vue') },
       // 供应商（2026-09-08 从资料/菜单挪入采购；页面文件 2026-09-10 移至 pages/partner；后端模块与权限码仍为 product.*，待迁移）
       { path: '/purchase/supplier', name: 'SupplierList', meta: { title: '供应商' }, component: () => import('@/pages/partner/Supplier.vue') },
-      // 菜单"新增供应商"快捷入口：进列表页并自动打开新建弹窗
-      { path: '/purchase/supplier/create', redirect: '/purchase/supplier?create=1' },
+      // 供应商页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）
+      { path: '/purchase/supplier/create', name: 'SupplierCreate', meta: { title: '新增供应商', cacheName: 'PartnerForm', kind: 'supplier' }, component: () => import('@/pages/partner/PartnerForm.vue') },
+      { path: '/purchase/supplier/edit/:id', name: 'SupplierEdit', meta: { title: '编辑供应商', cacheName: 'PartnerForm', kind: 'supplier' }, component: () => import('@/pages/partner/PartnerForm.vue') },
 
       // 客户（2026-09-08 从资料/菜单独立为一级菜单；页面文件 2026-09-10 移至 pages/partner；后端模块与权限码仍为 product.*，待迁移）
       { path: '/customer', name: 'CustomerList', meta: { title: '客户' }, component: () => import('@/pages/partner/Customer.vue') },
-      // 菜单"新增客户"快捷入口：进列表页并自动打开新建弹窗
-      { path: '/customer/create', redirect: '/customer?create=1' },
+      // 客户页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）
+      { path: '/customer/create', name: 'CustomerCreate', meta: { title: '新增客户', cacheName: 'PartnerForm', kind: 'customer' }, component: () => import('@/pages/partner/PartnerForm.vue') },
+      { path: '/customer/edit/:id', name: 'CustomerEdit', meta: { title: '编辑客户', cacheName: 'PartnerForm', kind: 'customer' }, component: () => import('@/pages/partner/PartnerForm.vue') },
 
       // 销售（M4）
       { path: '/sale/pos', name: 'SalePos', meta: { title: '销售开单' }, component: () => import('@/pages/sale/Pos.vue') },

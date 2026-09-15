@@ -74,6 +74,14 @@ export class PartnerController {
     return this.partner.supplierDelete(dto.id, operator, req.ip ?? '');
   }
 
+  @Post('supplier/detail')
+  @RequirePermissions('product.view')
+  supplierDetail(
+    @Body(new ZodValidationPipe(SupplierIdSchema)) dto: { id: number },
+  ): Promise<SupplierDto> {
+    return this.partner.supplierDetail(dto.id);
+  }
+
   // ---------------- 客户 ----------------
 
   @Post('customer/list')
@@ -113,6 +121,14 @@ export class PartnerController {
     @Req() req: Request,
   ): Promise<{ success: true }> {
     return this.partner.customerDelete(dto.id, operator, req.ip ?? '');
+  }
+
+  @Post('customer/detail')
+  @RequirePermissions('product.view')
+  customerDetail(
+    @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
+  ): Promise<CustomerDto> {
+    return this.partner.customerDetail(dto.id);
   }
 
   // ---------------- 商品 Excel 导入 ----------------

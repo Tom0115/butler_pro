@@ -107,6 +107,10 @@ export const partnerContracts = {
     body: SupplierIdSchema,
     response: z.object({ success: z.literal(true) }),
   }),
+  supplierDetail: defineEndpoint('POST', '/product/supplier/detail', {
+    body: SupplierIdSchema,
+    response: SupplierDtoSchema,
+  }),
 
   customerList: defineEndpoint('POST', '/product/customer/list', {
     body: CustomerListQuerySchema,
@@ -123,5 +127,9 @@ export const partnerContracts = {
   customerDelete: defineEndpoint('POST', '/product/customer/delete', {
     body: CustomerIdSchema,
     response: z.object({ success: z.literal(true) }),
+  }),
+  customerDetail: defineEndpoint('POST', '/product/customer/detail', {
+    body: CustomerIdSchema,
+    response: CustomerDtoSchema,
   }),
 };

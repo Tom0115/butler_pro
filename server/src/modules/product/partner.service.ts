@@ -14,6 +14,7 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
+import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { moneyText, type DecInput } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -54,6 +55,14 @@ export class PartnerService {
       this.prisma.supplier.count({ where }),
     ]);
     return { list: rows.map((r) => this.toSupplierDto(r)), total };
+  }
+
+  async supplierDetail(id: number): Promise<SupplierDto> {
+    const row = await this.prisma.supplier.findUnique({ where: { id: BigInt(id) } });
+    if (!row) {
+      throw new BizException(ERR.PARTNER.SUPPLIER_NOT_FOUND, '供应商不存在或已被删除');
+    }
+    return this.toSupplierDto(row);
   }
 
   async supplierCreate(dto: SupplierSaveDto, operator: JwtUserPayload, ip: string): Promise<SupplierDto> {
@@ -172,6 +181,14 @@ export class PartnerService {
       this.prisma.customer.count({ where }),
     ]);
     return { list: rows.map((r) => this.toCustomerDto(r)), total };
+  }
+
+  async customerDetail(id: number): Promise<CustomerDto> {
+    const row = await this.prisma.customer.findUnique({ where: { id: BigInt(id) } });
+    if (!row) {
+      throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+    }
+    return this.toCustomerDto(row);
   }
 
   async customerCreate(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
