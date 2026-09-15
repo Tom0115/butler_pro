@@ -14,6 +14,8 @@ export const SupplierDtoSchema = z.object({
   contact: z.string().nullable(),
   phone: z.string().nullable(),
   address: z.string().nullable(),
+  email: z.string().nullable(),
+  wechat: z.string().nullable(),
   /** 期初应付（>0 = 我欠他，<0 = 已预付） */
   openingBalance: signedMoneyDtoSchema(),
   remark: z.string().nullable(),
@@ -33,6 +35,8 @@ export const SupplierSaveSchema = z.object({
   contact: z.string().max(50).nullable().default(null),
   phone: z.string().max(20).nullable().default(null),
   address: z.string().max(200).nullable().default(null),
+  email: z.string().max(100).nullable().default(null),
+  wechat: z.string().max(50).nullable().default(null),
   openingBalance: signedMoneySchema('期初应付须为数字').default('0'), // 9.10：金额两位小数，可负（负 = 已预付）
   remark: z.string().max(200).nullable().default(null),
 });

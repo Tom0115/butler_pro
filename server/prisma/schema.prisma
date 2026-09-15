@@ -195,6 +195,8 @@ model Supplier {
   contact              String?               @db.VarChar(50)
   phone                String?               @db.VarChar(20)
   address              String?               @db.VarChar(200)
+  email                String?               @db.VarChar(100)
+  wechat               String?               @db.VarChar(50)
   openingBalance       Decimal               @default(0) @map("opening_balance") @db.Decimal(12, 2) // 期初应付（>0 = 我欠他，<0 = 已预付）
   remark               String?               @db.VarChar(200)
   products             Product[]

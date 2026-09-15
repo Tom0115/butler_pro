@@ -526,6 +526,8 @@
 | contact | varchar(50) 可空 | 联系人 |
 | phone | varchar(20) 可空 | 电话 |
 | address | varchar(200) 可空 | 地址 |
+| email | varchar(100) 可空 | 邮箱（2026-09-15 表单分组补充） |
+| wechat | varchar(50) 可空 | 微信号（2026-09-15 表单分组补充） |
 | opening_balance | decimal(12,2) 可空 | 期初应付（上线时历史欠款，默认 0） |
 | remark | varchar(200) 可空 | 备注 |
 | created_at / updated_at | timestamp | 时间戳 |

@@ -54,7 +54,7 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
   const formRef = ref<FormInst | null>(null);
   const formModel = reactive<PartnerFormValues>(emptyForm());
 
-  /** 详情 → 表单（供应商详情无客户专属字段，缺省回空串） */
+  /** 详情 → 表单（客户税号/银行字段仅客户详情有，供应商回空串） */
   function fillFrom(d: {
     name: string;
     contact: string | null;
@@ -90,21 +90,21 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
     }
   }
 
-  /** 表单值 → 契约保存体（新建/编辑共用，防字段漂移）；供应商不带客户专属字段 */
+  /** 表单值 → 契约保存体（新建/编辑共用，防字段漂移）；税号/银行仅客户有 */
   function buildSave(values: PartnerFormValues): CustomerSaveDto | SupplierSaveDto {
     const base = {
       name: values.name.trim(),
       contact: values.contact.trim() || null,
       phone: values.phone.trim() || null,
       address: values.address.trim() || null,
+      email: values.email.trim() || null,
+      wechat: values.wechat.trim() || null,
       openingBalance: values.openingBalance || '0',
       remark: values.remark.trim() || null,
     };
     return isCustomer
       ? {
           ...base,
-          email: values.email.trim() || null,
-          wechat: values.wechat.trim() || null,
           taxNo: values.taxNo.trim() || null,
           bankName: values.bankName.trim() || null,
           bankAccount: values.bankAccount.trim() || null,

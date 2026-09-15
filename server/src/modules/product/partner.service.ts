@@ -74,6 +74,8 @@ export class PartnerService {
             contact: dto.contact,
             phone: dto.phone,
             address: dto.address,
+            email: dto.email,
+            wechat: dto.wechat,
             openingBalance: moneyText(dto.openingBalance),
             remark: dto.remark,
           },
@@ -103,6 +105,8 @@ export class PartnerService {
             contact: dto.contact,
             phone: dto.phone,
             address: dto.address,
+            email: dto.email,
+            wechat: dto.wechat,
             openingBalance: moneyText(dto.openingBalance),
             remark: dto.remark,
           },
@@ -272,6 +276,8 @@ export class PartnerService {
     contact: string | null;
     phone: string | null;
     address: string | null;
+    email: string | null;
+    wechat: string | null;
     openingBalance: DecInput;
     remark: string | null;
     createdAt: Date;
@@ -282,6 +288,8 @@ export class PartnerService {
       contact: r.contact,
       phone: r.phone,
       address: r.address,
+      email: r.email,
+      wechat: r.wechat,
       openingBalance: moneyText(r.openingBalance as DecInput),
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),
