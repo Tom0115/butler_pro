@@ -12,5 +12,6 @@ export const partnerApi = {
   customerCreate: defineApi(partnerContracts.customerCreate),
   customerUpdate: defineApi(partnerContracts.customerUpdate),
   customerDelete: defineApi(partnerContracts.customerDelete),
+  customerBatchDelete: defineApi(partnerContracts.customerBatchDelete),
   customerDetail: defineApi(partnerContracts.customerDetail),
 };

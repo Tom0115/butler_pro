@@ -8,6 +8,9 @@ import {
   CustomerListQuerySchema,
   CustomerSaveSchema,
   CustomerIdSchema,
+  CustomerBatchIdsSchema,
+  type CustomerBatchDeleteResult,
+  type CustomerBatchIdsDto,
   type CustomerDto,
   type CustomerListQuery,
   type CustomerSaveDto,
@@ -129,6 +132,16 @@ export class PartnerController {
     @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
   ): Promise<CustomerDto> {
     return this.partner.customerDetail(dto.id);
+  }
+
+  @Post('customer/batch-delete')
+  @RequirePermissions('product.manage')
+  customerBatchDelete(
+    @Body(new ZodValidationPipe(CustomerBatchIdsSchema)) dto: CustomerBatchIdsDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<CustomerBatchDeleteResult> {
+    return this.partner.customerBatchDelete(dto, operator, req.ip ?? '');
   }
 
   // ---------------- 商品 Excel 导入 ----------------

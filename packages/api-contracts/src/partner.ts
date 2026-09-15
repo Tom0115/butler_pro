@@ -69,9 +69,31 @@ export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
 export const CustomerListQuerySchema = PageQuerySchema.extend({
   keyword: z.string().optional(),
+  /** 欠款筛选：zero = 零欠款（余额 ≤ 0，含预收/多收）；owe = 有欠款（余额 > 0）。缺省 = 全部 */
+  debtFilter: z.enum(['zero', 'owe']).optional(),
 });
 
 export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
+
+/** 客户批量删除的选中 id 集合（上限同商品批量操作） */
+export const CustomerBatchIdsSchema = z.object({
+  ids: z.array(z.number().int()).min(1, '请先勾选客户').max(200, '单次最多 200 个客户'),
+});
+
+export type CustomerBatchIdsDto = z.infer<typeof CustomerBatchIdsSchema>;
+
+export const CustomerBatchDeleteResultSchema = z.object({
+  deleted: z.number().int(),
+  skipped: z.array(
+    z.object({
+      id: z.number().int(),
+      name: z.string(),
+      reason: z.string(),
+    }),
+  ),
+});
+
+export type CustomerBatchDeleteResult = z.infer<typeof CustomerBatchDeleteResultSchema>;
 
 export const CustomerSaveSchema = z.object({
   name: z.string().min(1, '请输入客户名称').max(100),
@@ -131,6 +153,10 @@ export const partnerContracts = {
   customerDelete: defineEndpoint('POST', '/product/customer/delete', {
     body: CustomerIdSchema,
     response: z.object({ success: z.literal(true) }),
+  }),
+  customerBatchDelete: defineEndpoint('POST', '/product/customer/batch-delete', {
+    body: CustomerBatchIdsSchema,
+    response: CustomerBatchDeleteResultSchema,
   }),
   customerDetail: defineEndpoint('POST', '/product/customer/detail', {
     body: CustomerIdSchema,

@@ -5,6 +5,8 @@ import {
   LOG_MODULES,
 } from '@butler/api-contracts';
 import type {
+  CustomerBatchDeleteResult,
+  CustomerBatchIdsDto,
   CustomerDto,
   CustomerListQuery,
   CustomerSaveDto,
@@ -166,15 +168,20 @@ export class PartnerService {
   // ---------------- 客户 ----------------
 
   async customerList(query: CustomerListQuery) {
-    const where = query.keyword
-      ? {
-          OR: [
-            { name: { contains: query.keyword } },
-            { contact: { contains: query.keyword } },
-            { phone: { contains: query.keyword } },
-          ],
-        }
-      : undefined;
+    const where = {
+      ...(query.keyword
+        ? {
+            OR: [
+              { name: { contains: query.keyword } },
+              { contact: { contains: query.keyword } },
+              { phone: { contains: query.keyword } },
+            ],
+          }
+        : {}),
+      // 欠款口径：openingBalance > 0 = 客户欠着钱；≤ 0 = 零欠款（含预收/多收的负余额）
+      ...(query.debtFilter === 'zero' ? { openingBalance: { lte: 0 } } : {}),
+      ...(query.debtFilter === 'owe' ? { openingBalance: { gt: 0 } } : {}),
+    };
     const [rows, total] = await Promise.all([
       this.prisma.customer.findMany({
         where,
@@ -185,6 +192,82 @@ export class PartnerService {
       this.prisma.customer.count({ where }),
     ]);
     return { list: rows.map((r) => this.toCustomerDto(r)), total };
+  }
+
+  /**
+   * 客户批量删除（客户列表多选 → 删除，与商品批量删除同口径）：
+   * 已有销售单/退换货单/收付款记录的客户跳过并回报原因，其余在一个事务里删除；
+   * 并发插入单据导致的外键冲突由 guardDb 整批兜底。
+   */
+  async customerBatchDelete(
+    dto: CustomerBatchIdsDto,
+    operator: JwtUserPayload,
+    ip: string,
+  ): Promise<CustomerBatchDeleteResult> {
+    const ids = dto.ids;
+    const [customers, hasSales, hasPayment] = await Promise.all([
+      this.prisma.customer.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.salesOrder.findMany({
+        where: { customerId: { in: ids } },
+        distinct: ['customerId'],
+        select: { customerId: true },
+      }),
+      this.prisma.paymentRecord.findMany({
+        where: { customerId: { in: ids } },
+        distinct: ['customerId'],
+        select: { customerId: true },
+      }),
+    ]);
+    const referenced = new Set(
+      [...hasSales.map((r) => r.customerId), ...hasPayment.map((r) => r.customerId)]
+        .filter((v): v is bigint => v !== null)
+        .map((v) => v.toString()),
+    );
+    const found = new Set(customers.map((c) => c.id.toString()));
+
+    const deletable: bigint[] = [];
+    const skipped: CustomerBatchDeleteResult['skipped'] = [];
+    for (const id of ids) {
+      const key = id.toString();
+      const row = customers.find((c) => c.id.toString() === key);
+      if (!found.has(key)) {
+        skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
+      } else if (referenced.has(key)) {
+        skipped.push({ id, name: row!.name, reason: '已有销售单或收款记录' });
+      } else {
+        deletable.push(BigInt(id));
+      }
+    }
+    let deleted = 0;
+    if (deletable.length) {
+      deleted = await guardDb(
+        () =>
+          this.prisma.$transaction(async (tx) => {
+            const r = await tx.customer.deleteMany({ where: { id: { in: deletable } } });
+            return r.count;
+          }),
+        {
+          fk: {
+            code: ERR.PARTNER.CUSTOMER_IN_USE,
+            message: '部分客户已被单据引用，本次未删除任何客户',
+          },
+        },
+      );
+    }
+
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.CUSTOMER_BATCH_DELETE,
+      targetDesc: `客户批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
+      detail: { deleted, deletedIds: deletable.map((id) => Number(id)), skipped },
+      ip,
+    });
+    return { deleted, skipped };
   }
 
   async customerDetail(id: number): Promise<CustomerDto> {

@@ -8,10 +8,10 @@ defineOptions({ name: 'FormShell' });
  */
 withDefaults(
   defineProps<{
-    /** 内容区内边距等类；默认上 20 / 左右 20 / 下 32（多留底部给底栏呼吸） */
+    /** 内容区内边距等类 */
     contentClass?: string;
   }>(),
-  { contentClass: 'px-[20px] pt-[20px] pb-[32px]' },
+  { contentClass: 'px-[60px] py-[30px]' },
 );
 </script>
 

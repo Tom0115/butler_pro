@@ -13,8 +13,20 @@ defineOptions({ name: 'PartnerForm' });
  * （基础信息两类一致；辅助信息中客户税号/银行字段仅客户有）。
  */
 const router = useRouter();
-const { isCustomer, isCreate, entityLabel, balanceLabel, balanceHelp, formRef, formModel, saving, nameRule, submit } =
-  usePartnerForm({ onSavedToList: () => void router.push(isCustomer ? '/customer' : '/purchase/supplier') });
+const {
+  isCustomer,
+  isCreate,
+  entityLabel,
+  balanceLabel,
+  balanceHelp,
+  formRef,
+  formModel,
+  saving,
+  nameRule,
+  submit,
+} = usePartnerForm({
+  onSavedToList: () => void router.push(isCustomer ? '/customer' : '/purchase/supplier'),
+});
 
 function cancel() {
   void router.push(isCustomer ? '/customer' : '/purchase/supplier');
@@ -23,32 +35,13 @@ function cancel() {
 
 <template>
   <form-shell>
-    <n-form
-      ref="formRef"
-      :model="formModel"
-      label-placement="left"
-      label-width="104"
-    >
-      <h3 class="mb-[16px] text-[16px] font-semibold text-black/88">
-        基础信息
-      </h3>
+    <n-form ref="formRef" :model="formModel" label-placement="left" label-width="104">
+      <h3 class="mb-[16px] text-[16px] font-semibold text-black/88">基础信息</h3>
       <div class="grid max-w-[720px] grid-cols-2 gap-x-[56px]">
-        <n-form-item
-          :label="`${entityLabel}名称`"
-          path="name"
-          :rule="nameRule"
-        >
-          <n-input
-            v-model:value="formModel.name"
-            :maxlength="100"
-            clearable
-            placeholder="重名会被拦截"
-          />
+        <n-form-item :label="`${entityLabel}名称`" path="name" :rule="nameRule">
+          <n-input v-model:value="formModel.name" :maxlength="100" clearable />
         </n-form-item>
-        <n-form-item
-          :label="balanceLabel"
-          path="openingBalance"
-        >
+        <n-form-item :label="balanceLabel" path="openingBalance">
           <money-input
             v-model:model-value="formModel.openingBalance"
             :precision="2"
@@ -67,40 +60,16 @@ function cancel() {
             {{ balanceHelp }}
           </n-tooltip>
         </n-form-item>
-        <n-form-item
-          label="联系人"
-          path="contact"
-        >
-          <n-input
-            v-model:value="formModel.contact"
-            :maxlength="50"
-            placeholder="请输入"
-          />
+        <n-form-item label="联系人" path="contact">
+          <n-input v-model:value="formModel.contact" :maxlength="50" />
         </n-form-item>
-        <n-form-item
-          label="联系电话"
-          path="phone"
-        >
-          <n-input
-            v-model:value="formModel.phone"
-            :maxlength="20"
-            placeholder="请输入"
-          />
+        <n-form-item label="联系电话" path="phone">
+          <n-input v-model:value="formModel.phone" :maxlength="20" />
         </n-form-item>
-        <n-form-item
-          label="邮箱"
-          path="email"
-        >
-          <n-input
-            v-model:value="formModel.email"
-            :maxlength="100"
-            placeholder="请输入"
-          />
+        <n-form-item label="邮箱" path="email">
+          <n-input v-model:value="formModel.email" :maxlength="100" />
         </n-form-item>
-        <n-form-item
-          label="联系地址"
-          path="address"
-        >
+        <n-form-item label="联系地址" path="address">
           <n-input
             v-model:value="formModel.address"
             :maxlength="200"
@@ -109,85 +78,37 @@ function cancel() {
         </n-form-item>
       </div>
 
-      <h3 class="mt-[24px] mb-[16px] text-[16px] font-semibold text-black/88">
-        辅助信息
-      </h3>
+      <h3 class="mt-[24px] mb-[16px] text-[16px] font-semibold text-black/88">辅助信息</h3>
       <div class="grid max-w-[720px] grid-cols-2 gap-x-[56px]">
-        <n-form-item
-          label="微信号"
-          path="wechat"
-        >
-          <n-input
-            v-model:value="formModel.wechat"
-            :maxlength="50"
-            placeholder="请输入"
-          />
+        <n-form-item v-if="isCustomer" label="客户税号" path="taxNo">
+          <n-input v-model:value="formModel.taxNo" :maxlength="50" />
         </n-form-item>
-        <n-form-item
-          v-if="isCustomer"
-          label="客户税号"
-          path="taxNo"
-        >
-          <n-input
-            v-model:value="formModel.taxNo"
-            :maxlength="50"
-            placeholder="对公开票用"
-          />
+        <n-form-item label="开户银行" path="bankName">
+          <n-input v-model:value="formModel.bankName" :maxlength="100" />
         </n-form-item>
-        <n-form-item
-          label="开户银行"
-          path="bankName"
-        >
-          <n-input
-            v-model:value="formModel.bankName"
-            :maxlength="100"
-            placeholder="请输入"
-          />
+        <n-form-item label="银行账号" path="bankAccount">
+          <n-input v-model:value="formModel.bankAccount" :maxlength="50" />
         </n-form-item>
-        <n-form-item
-          label="银行账号"
-          path="bankAccount"
-        >
-          <n-input
-            v-model:value="formModel.bankAccount"
-            :maxlength="50"
-            placeholder="请输入"
-          />
+        <n-form-item label="微信号" path="wechat">
+          <n-input v-model:value="formModel.wechat" :maxlength="50" />
         </n-form-item>
-        <n-form-item
-          label="备注"
-          path="remark"
-          class="col-span-2"
-        >
+        <n-form-item label="备注" path="remark" class="col-span-2">
           <n-input
             v-model:value="formModel.remark"
             type="textarea"
             :rows="2"
             :maxlength="200"
-            placeholder="请输入"
           />
         </n-form-item>
       </div>
     </n-form>
 
     <template #footer>
-      <n-button @click="cancel">
-        取 消
-      </n-button>
-      <n-button
-        v-if="isCreate"
-        :loading="saving"
-        @click="submit('saveAndNew')"
-      >
+      <n-button @click="cancel"> 取 消 </n-button>
+      <n-button v-if="isCreate" :loading="saving" @click="submit('saveAndNew')">
         保存并新增
       </n-button>
-      <n-button
-        type="primary"
-        :loading="saving"
-        @click="submit('save')"
-      >
-        保 存
-      </n-button>
+      <n-button type="primary" :loading="saving" @click="submit('save')"> 保 存 </n-button>
     </template>
   </form-shell>
 </template>
