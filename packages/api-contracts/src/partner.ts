@@ -67,9 +67,16 @@ export const CustomerDtoSchema = z.object({
 
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
+/** 客户列表行 = 客户档案 + 实时总欠款（期初 + 累计销售 − 收款 − 退货，资金模块推导，仅列表返回） */
+export const CustomerListRowDtoSchema = CustomerDtoSchema.extend({
+  balance: signedMoneyDtoSchema(),
+});
+
+export type CustomerListRowDto = z.infer<typeof CustomerListRowDtoSchema>;
+
 export const CustomerListQuerySchema = PageQuerySchema.extend({
   keyword: z.string().optional(),
-  /** 欠款筛选：zero = 零欠款（余额 ≤ 0，含预收/多收）；owe = 有欠款（余额 > 0）。缺省 = 全部 */
+  /** 欠款筛选（按实时总欠款 balance）：zero = 零欠款（余额 ≤ 0，含预收/多收）；owe = 有欠款（余额 > 0）。缺省 = 全部 */
   debtFilter: z.enum(['zero', 'owe']).optional(),
 });
 
@@ -140,7 +147,7 @@ export const partnerContracts = {
 
   customerList: defineEndpoint('POST', '/product/customer/list', {
     body: CustomerListQuerySchema,
-    response: PageResultSchema(CustomerDtoSchema),
+    response: PageResultSchema(CustomerListRowDtoSchema),
   }),
   customerCreate: defineEndpoint('POST', '/product/customer/create', {
     body: CustomerSaveSchema,

@@ -13,6 +13,7 @@ import {
   type CustomerBatchIdsDto,
   type CustomerDto,
   type CustomerListQuery,
+  type CustomerListRowDto,
   type CustomerSaveDto,
   type ProductImportDto,
   type ProductImportResult,
@@ -91,7 +92,7 @@ export class PartnerController {
   @RequirePermissions('product.view')
   customerList(
     @Body(new ZodValidationPipe(CustomerListQuerySchema)) query: CustomerListQuery,
-  ): Promise<{ list: CustomerDto[]; total: number }> {
+  ): Promise<{ list: CustomerListRowDto[]; total: number }> {
     return this.partner.customerList(query);
   }
 

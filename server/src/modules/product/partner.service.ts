@@ -18,7 +18,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { moneyText, type DecInput } from '../../common/utils/money.js';
+import { dec, moneyText, type DecInput } from '../../common/utils/money.js';
+import { FundBalanceService } from '../fund/fund-balance.service.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -33,6 +34,7 @@ export class PartnerService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
+    private readonly fundBalance: FundBalanceService,
   ) {}
 
   // ---------------- 供应商 ----------------
@@ -167,31 +169,39 @@ export class PartnerService {
 
   // ---------------- 客户 ----------------
 
+  /**
+   * 客户列表（行内带实时总欠款 balance = 期初 + 累计销售 − 收款 − 退货，资金模块推导）：
+   * 关键词走 SQL，欠款筛选与分页在推导后的内存中完成（余额推导本身遍历全部客户，千级毫秒级）。
+   */
   async customerList(query: CustomerListQuery) {
-    const where = {
-      ...(query.keyword
-        ? {
-            OR: [
-              { name: { contains: query.keyword } },
-              { contact: { contains: query.keyword } },
-              { phone: { contains: query.keyword } },
-            ],
-          }
-        : {}),
-      // 欠款口径：openingBalance > 0 = 客户欠着钱；≤ 0 = 零欠款（含预收/多收的负余额）
-      ...(query.debtFilter === 'zero' ? { openingBalance: { lte: 0 } } : {}),
-      ...(query.debtFilter === 'owe' ? { openingBalance: { gt: 0 } } : {}),
-    };
-    const [rows, total] = await Promise.all([
-      this.prisma.customer.findMany({
-        where,
-        orderBy: { id: 'asc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      this.prisma.customer.count({ where }),
-    ]);
-    return { list: rows.map((r) => this.toCustomerDto(r)), total };
+    const where = query.keyword
+      ? {
+          OR: [
+            { name: { contains: query.keyword } },
+            { contact: { contains: query.keyword } },
+            { phone: { contains: query.keyword } },
+          ],
+        }
+      : undefined;
+    const rows = await this.prisma.customer.findMany({ where, orderBy: { id: 'asc' } });
+    const { list: balances } = await this.fundBalance.receivableList();
+    const balanceById = new Map(balances.map((b) => [b.partyId, b.balance]));
+
+    const merged = rows.map((r) => ({
+      ...this.toCustomerDto(r),
+      balance: balanceById.get(Number(r.id)) ?? '0.00',
+    }));
+    // 欠款口径（按总欠款）：owe = 余额 > 0（客户欠着钱）；zero = 余额 ≤ 0（含预收/多收的负余额）
+    const filtered =
+      query.debtFilter === 'zero'
+        ? merged.filter((r) => !dec(r.balance).gt(0))
+        : query.debtFilter === 'owe'
+          ? merged.filter((r) => dec(r.balance).gt(0))
+          : merged;
+
+    const total = filtered.length;
+    const list = filtered.slice((query.page - 1) * query.pageSize, query.page * query.pageSize);
+    return { list, total };
   }
 
   /**

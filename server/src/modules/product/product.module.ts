@@ -9,9 +9,10 @@ import { CatalogController } from './catalog.controller.js';
 import { ProductController } from './product.controller.js';
 import { PartnerController } from './partner.controller.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { FundModule } from '../fund/fund.module.js';
 
 @Module({
-  imports: [InventoryModule],
+  imports: [InventoryModule, FundModule],
   controllers: [CatalogController, ProductController, PartnerController],
   providers: [
     CatalogService,

@@ -5,7 +5,7 @@ defineOptions({ name: 'CustomerList' });
 import { NButton, NDropdown, NSelect } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { CustomerDto } from '@butler/api-contracts';
+import type { CustomerDto, CustomerListRowDto } from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
 import { AgTable, cellRendererFn, useAgGridApi } from '@/components/ui/ag-table';
 import type { AgTableColumn, AgTableGridOptions } from '@/components/ui/ag-table';
@@ -103,11 +103,11 @@ function confirmDelete(row: CustomerDto) {
 }
 
 // ---------------- 批量操作（多选行 → 删除，仅此一项） ----------------
-const apiRef = useAgGridApi<CustomerDto>();
+const apiRef = useAgGridApi<CustomerListRowDto>();
 const gridHandle = { apiRef };
 const selectedCount = ref(0);
 
-const tableGridOptions: AgTableGridOptions<CustomerDto> = {
+const tableGridOptions: AgTableGridOptions<CustomerListRowDto> = {
   rowSelection: {
     mode: 'multiRow',
     checkboxes: true,
@@ -182,7 +182,7 @@ function onMoreAction(row: CustomerDto, key: string | number) {
   if (key === 'delete') confirmDelete(row);
 }
 
-const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
+const columns = computed<AgTableColumn<CustomerListRowDto>[]>(() => [
   { field: 'name', headerName: '客户名称', width: 200, tooltipField: 'name' },
   {
     field: 'contact',
@@ -203,7 +203,7 @@ const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
     valueFormatter: (p: { value?: string | null }) => p.value ?? '—',
   },
   {
-    field: 'openingBalance',
+    field: 'balance',
     headerName: '客户欠款',
     width: 110,
     valueFormatter: (p) => money(p.value),
@@ -223,7 +223,7 @@ const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
           headerName: '操作',
           width: 280,
           pinned: 'right' as const,
-          cellRenderer: cellRendererFn<CustomerDto, unknown>((p) => {
+          cellRenderer: cellRendererFn<CustomerListRowDto, unknown>((p) => {
             const row = p.data;
             if (!row) return null;
             return h(
@@ -278,7 +278,7 @@ const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
             );
           }),
         },
-      ] as AgTableColumn<CustomerDto>[])
+      ] as AgTableColumn<CustomerListRowDto>[])
     : []),
 ]);
 </script>
