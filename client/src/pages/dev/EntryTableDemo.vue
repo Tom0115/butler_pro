@@ -63,6 +63,70 @@ const totalAmount = computed(() =>
 function addRow() {
   rows.push(emptyRow());
 }
+
+// ---------------- 性能基准（仅开发，/dev/entry-table?rows=N 预填 + window.__entryBench 压测） ----------------
+function makeRow(i: number): DemoRow {
+  return {
+    ...emptyRow(),
+    name: `商品 ${i + 1}`,
+    spec: '500ml',
+    unit: '箱',
+    qty: (i % 9) + 1,
+    price: ((i % 7) + 2) * 1.5,
+    discount: 90,
+  };
+}
+function setRows(n: number) {
+  rows.length = 0;
+  for (let i = 0; i < n; i++) rows.push(makeRow(i));
+}
+const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+onMounted(() => {
+  const n = Number(new URLSearchParams(window.location.search).get('rows') ?? 0);
+  if (n > 0) setRows(n);
+  (window as unknown as Record<string, unknown>).__entryBench = {
+    /** 渲染 N 行整表（重置数据 + 等两帧）的耗时 ms */
+    async renderMs(n: number) {
+      setRows(n);
+      const t0 = performance.now();
+      await frame();
+      await frame();
+      return Math.round((performance.now() - t0) * 100) / 100;
+    },
+    /** 点击激活某行某格（默认最后一行）到渲染完成的耗时 ms */
+    async clickMs(rowIdx = -1) {
+      const tr = document.querySelectorAll('tbody tr')[rowIdx < 0 ? document.querySelectorAll('tbody tr').length + rowIdx : rowIdx];
+      const td = tr?.querySelectorAll('td')[1] as HTMLElement | undefined;
+      if (!td) return 'no cell';
+      const t0 = performance.now();
+      td.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await frame();
+      await frame();
+      return Math.round((performance.now() - t0) * 100) / 100;
+    },
+    /** 激活格上 Enter 跳格的耗时 ms（须先有一格处于编辑态） */
+    async enterMs() {
+      const input = document.activeElement as HTMLInputElement | null;
+      if (!input || !input.classList.contains('entry-input')) return 'no active input';
+      const t0 = performance.now();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await frame();
+      await frame();
+      return Math.round((performance.now() - t0) * 100) / 100;
+    },
+    /** 激活格上键入一个字符（v-model 全表 diff）的耗时 ms */
+    async typeMs() {
+      const input = document.activeElement as HTMLInputElement | null;
+      if (!input || !input.classList.contains('entry-input')) return 'no active input';
+      const t0 = performance.now();
+      input.value = String(Math.random()).slice(0, 5);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await frame();
+      await frame();
+      return Math.round((performance.now() - t0) * 100) / 100;
+    },
+  };
+});
 </script>
 
 <template>
