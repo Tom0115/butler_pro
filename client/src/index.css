@@ -8,7 +8,7 @@
      断点/容器宽度），换算基准 = html 根字号 16px 时的 rem 等效值，
      工具类恒输出 px、与根字号解耦。其余默认 token 本就是 px 或无单位。
    - 层叠：utilities 层 < 未分层样式（naive 运行时注入、打印 CSS 字符串、
-     ag-table.css 覆写）——需要压过它们时用 important 后缀（如 `p-4!`）。
+     data-table.css 覆写）——需要压过它们时用 important 后缀（如 `p-4!`）。
    ============================================================ */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);

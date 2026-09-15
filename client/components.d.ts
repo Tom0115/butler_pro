@@ -11,13 +11,13 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
-    AgTable: typeof import('./src/components/ui/ag-table/AgTable.vue')['default']
     AppErrorBoundary: typeof import('./src/components/layout/AppErrorBoundary.vue')['default']
     AppIcon: typeof import('./src/components/ui/AppIcon.vue')['default']
     CardShell: typeof import('./src/components/list-page/card-shell.vue')['default']
     CatalogPage: typeof import('./src/components/page/CatalogPage.vue')['default']
     CategoryCascader: typeof import('./src/components/domain/CategoryCascader.vue')['default']
     CustomerSelect: typeof import('./src/components/domain/CustomerSelect.vue')['default']
+    DataTable: typeof import('./src/components/ui/data-table/DataTable.vue')['default']
     FilterBar: typeof import('./src/components/page/FilterBar.vue')['default']
     FormShell: typeof import('./src/components/page/FormShell.vue')['default']
     ListPage: typeof import('./src/components/layout/list-page.vue')['default']

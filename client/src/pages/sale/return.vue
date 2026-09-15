@@ -6,7 +6,7 @@ import type { ValueFormatterParams } from 'ag-grid-community';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type SaleReturnDto } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
@@ -54,7 +54,7 @@ const { mutate: cancelMutate } = useMutation({
   },
 });
 
-const columns = computed<AgTableColumn<SaleReturnDto>[]>(() => [
+const columns = computed<DataTableColumn<SaleReturnDto>[]>(() => [
   { field: 'returnNo', headerName: '退货单号', width: 150 },
   {
     field: 'type',
@@ -218,7 +218,7 @@ const columns = computed<AgTableColumn<SaleReturnDto>[]>(() => [
       </n-button>
     </div>
 
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="sale.return"
       :columns="columns"

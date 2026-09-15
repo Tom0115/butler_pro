@@ -16,7 +16,7 @@ import type { Theme } from 'ag-grid-community';
  * 颜色/边框/字号/圆角全部取 naive 主题变量：App 层 NConfigProvider 换主题时表格自动跟随。
  * 依赖取变量的具体字段而非对象引用，避免无关渲染导致主题对象反复重建。
  */
-export function useAgTableTheme(): ComputedRef<Theme> {
+export function useDataTableTheme(): ComputedRef<Theme> {
   // const vars = useThemeVars();
 
   return computed(() =>

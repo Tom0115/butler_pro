@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { PurchaseReportRow } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import { money } from '@/utils/format';
 
@@ -24,7 +24,7 @@ const { data, isFetching, refetch } = useQuery({
 const R = 'ag-right-aligned-cell';
 const RH = 'ag-right-aligned-header';
 
-const columns: AgTableColumn<PurchaseReportRow>[] = [
+const columns: DataTableColumn<PurchaseReportRow>[] = [
   { field: 'supplierName', headerName: '供应商', flex: 1, minWidth: 160, tooltipField: 'supplierName' },
   { field: 'orderCount', headerName: '采购单数', width: 100, cellClass: R, headerClass: RH },
   {
@@ -75,7 +75,7 @@ function onRangeChange(v: [string, string] | null) {
         </template>
       </n-button>
     </div>
-    <ag-table
+    <data-table
       row-key="supplierId"
       persistence-key="report.purchase"
       :columns="columns"

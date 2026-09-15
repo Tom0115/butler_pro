@@ -1,10 +1,10 @@
 import type { ColDef, GridApi, GridOptions } from 'ag-grid-community';
 /** 业务列定义 = AG Grid ColDef 全量透传（cellRenderer / valueFormatter / pinned / tooltipField 等均可直接用）。 */
-export type AgTableColumn<TData> = ColDef<TData>;
+export type DataTableColumn<TData> = ColDef<TData>;
 
 /**
- * 封装独占的 gridOptions 键：这些选项由 AgTable 统一管理，
- * 业务传入 gridOptions 时携带这些键会被忽略（合并时被封装层覆盖，见 AgTable.vue）。
+ * 封装独占的 gridOptions 键：这些选项由 DataTable 统一管理，
+ * 业务传入 gridOptions 时携带这些键会被忽略（合并时被封装层覆盖，见 DataTable.vue）。
  */
 export const AG_TABLE_OWNED_KEYS = [
   'columnDefs',
@@ -24,10 +24,10 @@ export const AG_TABLE_OWNED_KEYS = [
  * 全部事件回调（onRowClicked / onSelectionChanged / onCellClicked …）与
  * 原生选项（rowSelection / quickFilterText / domLayout / onCellValueChanged …）由此透传。
  */
-export type AgTableGridOptions<TData> = Omit<GridOptions<TData>, (typeof AG_TABLE_OWNED_KEYS)[number]>;
+export type DataTableGridOptions<TData> = Omit<GridOptions<TData>, (typeof AG_TABLE_OWNED_KEYS)[number]>;
 
 /** 受控分页（服务端分页标准形态）：由页面状态驱动 current/pageSize，total 来自接口。 */
-export interface AgTablePaginationConfig {
+export interface DataTablePaginationConfig {
   /** 数据总条数 */
   total: number;
   /** 页码或每页条数变化回调（usePagination 的 onChange 直接兼容） */
@@ -46,8 +46,8 @@ export interface AgTablePaginationConfig {
   hideOnSinglePage?: boolean;
 }
 
-/** 客户端本地分页：全量 rowData 由 AgTable 内部切片，无需分页参数（导入预览、小数据集报表用）。 */
-export interface AgTableLocalPaginationConfig {
+/** 客户端本地分页：全量 rowData 由 DataTable 内部切片，无需分页参数（导入预览、小数据集报表用）。 */
+export interface DataTableLocalPaginationConfig {
   mode: 'local';
   /** 每页条数，默认 10 */
   pageSize?: number;
@@ -60,11 +60,11 @@ export interface AgTableLocalPaginationConfig {
   showTotal?: (total: number, range: [number, number]) => string;
 }
 
-export type AgTablePagination = false | AgTablePaginationConfig | AgTableLocalPaginationConfig;
+export type DataTablePagination = false | DataTablePaginationConfig | DataTableLocalPaginationConfig;
 
-export interface AgTableProps<TData extends object> {
+export interface DataTableProps<TData extends object> {
   /** 列定义（AG Grid ColDef 透传，支持 cellRenderer 等全部能力） */
-  columns: AgTableColumn<TData>[];
+  columns: DataTableColumn<TData>[];
   /** 行数据；undefined 视为空数组（配合 loading 显示加载态） */
   rowData?: TData[];
   /**
@@ -85,7 +85,7 @@ export interface AgTableProps<TData extends object> {
    * 分页：缺省/false = 不显示分页；受控配置 = 服务端分页（本系统列表页标准形态）；
    * { mode: 'local' } = 客户端切片。AG Grid 内建分页始终强制关闭。
    */
-  pagination?: AgTablePagination;
+  pagination?: DataTablePagination;
 
   /**
    * 容器高度（数字或 CSS 长度）。在 `flex h-full flex-col` 页根等 flex 容器内无需传（自动占满剩余高度）；
@@ -100,7 +100,7 @@ export interface AgTableProps<TData extends object> {
    * AG Grid 原生配置透传：全部事件回调与原生选项经此透传。
    * 封装独占键（columnDefs/rowData/pagination/theme 等）在此传入会被忽略。
    */
-  gridOptions?: AgTableGridOptions<TData>;
+  gridOptions?: DataTableGridOptions<TData>;
 
   /**
    * GridApi 句柄（shallowRef）：grid 就绪后赋值、销毁前置回 null。

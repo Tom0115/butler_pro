@@ -1,15 +1,15 @@
-import AgTable from './AgTable.vue';
+import DataTable from './DataTable.vue';
 
-export { AgTable };
+export { DataTable };
 export { useAgGridApi } from './use-ag-grid-api';
 export { cellRendererFn } from './cell-renderer-fn';
 export { editableStringCell } from './editable-string-cell';
 export type { EditableStringCellShared } from './editable-string-cell';
 export type {
-  AgTableProps,
-  AgTableColumn,
-  AgTablePagination,
-  AgTablePaginationConfig,
-  AgTableLocalPaginationConfig,
-  AgTableGridOptions,
+  DataTableProps,
+  DataTableColumn,
+  DataTablePagination,
+  DataTablePaginationConfig,
+  DataTableLocalPaginationConfig,
+  DataTableGridOptions,
 } from './types';

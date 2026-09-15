@@ -4,9 +4,9 @@ import type { BrandDto } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
 import CatalogPage from '@/components/page/CatalogPage.vue';
-import type { AgTableColumn } from '@/components/ui/ag-table';
+import type { DataTableColumn } from '@/components/ui/data-table';
 
-const brandColumns: AgTableColumn<BrandDto>[] = [
+const brandColumns: DataTableColumn<BrandDto>[] = [
   { field: 'name', headerName: '名称', flex: 1 },
   {
     field: 'remark',

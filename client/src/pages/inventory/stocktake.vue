@@ -14,7 +14,7 @@ import {
   type StocktakeStatus,
 } from '@butler/api-contracts';
 import { stocktakeApi } from '@/api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
@@ -122,7 +122,7 @@ function confirmStocktake() {
 /** 列表行 = 完整 DTO 去掉 items（仅详情返回） */
 type StocktakeListRow = Omit<StocktakeDto, 'items'>;
 
-const listColumns = computed<AgTableColumn<StocktakeListRow>[]>(() => [
+const listColumns = computed<DataTableColumn<StocktakeListRow>[]>(() => [
   { field: 'stocktakeNo', headerName: '盘点单号', width: 160 },
   {
     field: 'status',
@@ -215,7 +215,7 @@ const drawerOpen = computed({
       </n-button>
     </div>
 
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="inventory.stocktake"
       :columns="listColumns"

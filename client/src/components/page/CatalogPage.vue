@@ -18,7 +18,7 @@ import {
   type FormInst,
 } from 'naive-ui';
 import { useMutation, useQueryClient, type UseQueryReturnType } from '@tanstack/vue-query';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess } from '@/api/toast';
@@ -39,7 +39,7 @@ const props = withDefaults(
     /** 失效域：增删改后只 invalidate ['catalog', domain] 前缀，不波及 catalog 下其他域（品牌/单位互不影响，也不牵动分类树） */
     domain: string;
     useList: (keyword: Ref<string>) => UseQueryReturnType<{ list: T[] }, Error>;
-    columns: AgTableColumn<T>[];
+    columns: DataTableColumn<T>[];
     /** 名称输入上限（品牌 50 / 单位 20，与契约一致） */
     nameMaxLength: number;
     /** 是否带备注编辑（品牌有 / 单位无） */
@@ -126,7 +126,7 @@ async function handleOk(): Promise<boolean> {
   }
 }
 
-const actionColumns = computed<AgTableColumn<T>[]>(() => {
+const actionColumns = computed<DataTableColumn<T>[]>(() => {
   if (!canManage.value) return props.columns;
   return [
     ...props.columns,
@@ -190,7 +190,7 @@ const actionColumns = computed<AgTableColumn<T>[]>(() => {
         新增{{ title }}
       </n-button>
     </template>
-    <ag-table
+    <data-table
       row-key="id"
       :persistence-key="`catalog.${title}`"
       :columns="actionColumns"

@@ -2,7 +2,7 @@
 import type { StocktakeDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
 import { cmpMoney, subText } from '@/utils/money';
-import { AgTable, cellRendererFn, editableStringCell, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, editableStringCell, type DataTableColumn } from '@/components/ui/data-table';
 defineOptions({ name: 'StocktakeItemsTable' });
 
 interface StocktakeItemsTableProps {
@@ -26,7 +26,7 @@ const actualCell = editableStringCell<NonNullable<StocktakeDto['items']>[number]
   width: 100,
 });
 
-const columns = computed<AgTableColumn<NonNullable<StocktakeDto['items']>[number]>[]>(() => [
+const columns = computed<DataTableColumn<NonNullable<StocktakeDto['items']>[number]>[]>(() => [
   { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
   { field: 'productCode', headerName: '编码', width: 70 },
   { field: 'unitName', headerName: '单位', width: 55, valueFormatter: (p) => p.value ?? '—' },
@@ -67,7 +67,7 @@ const columns = computed<AgTableColumn<NonNullable<StocktakeDto['items']>[number
 </script>
 
 <template>
-  <ag-table
+  <data-table
     row-key="id"
     size="small"
     :grid-options="{ domLayout: 'autoHeight' }"

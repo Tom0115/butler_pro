@@ -7,8 +7,8 @@ import type { DropdownOption } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { CustomerDto, CustomerListRowDto } from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
-import { AgTable, cellRendererFn, useAgGridApi } from '@/components/ui/ag-table';
-import type { AgTableColumn, AgTableGridOptions } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, useAgGridApi } from '@/components/ui/data-table';
+import type { DataTableColumn, DataTableGridOptions } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
@@ -107,7 +107,7 @@ const apiRef = useAgGridApi<CustomerListRowDto>();
 const gridHandle = { apiRef };
 const selectedCount = ref(0);
 
-const tableGridOptions: AgTableGridOptions<CustomerListRowDto> = {
+const tableGridOptions: DataTableGridOptions<CustomerListRowDto> = {
   rowSelection: {
     mode: 'multiRow',
     checkboxes: true,
@@ -182,7 +182,7 @@ function onMoreAction(row: CustomerDto, key: string | number) {
   if (key === 'delete') confirmDelete(row);
 }
 
-const columns = computed<AgTableColumn<CustomerListRowDto>[]>(() => [
+const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
   { field: 'name', headerName: '客户名称', width: 200, tooltipField: 'name' },
   {
     field: 'contact',
@@ -278,7 +278,7 @@ const columns = computed<AgTableColumn<CustomerListRowDto>[]>(() => [
             );
           }),
         },
-      ] as AgTableColumn<CustomerListRowDto>[])
+      ] as DataTableColumn<CustomerListRowDto>[])
     : []),
 ]);
 </script>
@@ -337,7 +337,7 @@ const columns = computed<AgTableColumn<CustomerListRowDto>[]>(() => [
       </n-button>
     </template>
 
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="customer.list"
       :api-ref="gridHandle.apiRef"

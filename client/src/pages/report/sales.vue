@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import type { SalesReportRow } from '@butler/api-contracts';
 import { PAYMENT_METHOD_NAMES } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import { money } from '@/utils/format';
 import { isNegMoney } from '@/utils/money';
@@ -44,7 +44,7 @@ const { data, isFetching, refetch } = useQuery({
 const R = 'ag-right-aligned-cell';
 const RH = 'ag-right-aligned-header';
 
-const columns = computed<AgTableColumn<SalesReportRow>[]>(() => [
+const columns = computed<DataTableColumn<SalesReportRow>[]>(() => [
   {
     field: 'key',
     headerName: GROUP_LABELS[groupBy.value],
@@ -91,7 +91,7 @@ const columns = computed<AgTableColumn<SalesReportRow>[]>(() => [
             ),
           ),
         },
-      ] as AgTableColumn<SalesReportRow>[])
+      ] as DataTableColumn<SalesReportRow>[])
     : []),
 ]);
 
@@ -142,7 +142,7 @@ function onGroupChange(v: string) {
         style="color: rgba(0, 0, 0, 0.45)"
       >成本与毛利仅管理员可见</span>
     </div>
-    <ag-table
+    <data-table
       row-key="key"
       persistence-key="report.sales"
       :columns="columns"

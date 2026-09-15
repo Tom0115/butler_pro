@@ -7,7 +7,7 @@ import { NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
@@ -39,7 +39,7 @@ const { data: listData, isFetching } = useQuery({
   placeholderData: (prev) => prev,
 });
 
-const columns = computed<AgTableColumn<StockItemDto>[]>(() => [
+const columns = computed<DataTableColumn<StockItemDto>[]>(() => [
   { field: 'productCode', headerName: '商品编码', width: 100 },
   {
     field: 'productName',
@@ -91,7 +91,7 @@ function onCategoryChange(v: number[] | null) {
         />
       </filter-bar>
     </template>
-    <ag-table
+    <data-table
       row-key="productId"
       persistence-key="inventory.stock"
       :columns="columns"

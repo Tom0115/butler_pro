@@ -15,7 +15,7 @@ import {
 import { purchaseApi } from '@/api/purchase';
 import { money } from '@/utils/format';
 import { PURCHASE_STATUS_COLOR } from './constants';
-import { AgTable, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 defineOptions({ name: 'PurchaseDetailDrawer' });
 
 /** 采购单详情抽屉：单据头 + 明细 + 入库批次（3.2） */
@@ -28,7 +28,7 @@ const { data: detail } = useQuery({
   enabled: computed(() => props.detailId != null),
 });
 
-const itemColumns: AgTableColumn<PurchaseOrderItemDto>[] = [
+const itemColumns: DataTableColumn<PurchaseOrderItemDto>[] = [
   { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
   { field: 'productCode', headerName: '编码', width: 70 },
   {
@@ -41,7 +41,7 @@ const itemColumns: AgTableColumn<PurchaseOrderItemDto>[] = [
   { field: 'amount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
 ];
 
-const receiptItemColumns: AgTableColumn<PurchaseReceiptItemDto>[] = [
+const receiptItemColumns: DataTableColumn<PurchaseReceiptItemDto>[] = [
   { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
   { field: 'qty', headerName: '数量', width: 80 },
   { field: 'unitPrice', headerName: '单价', width: 90, valueFormatter: (p) => money(p.value) },
@@ -107,7 +107,7 @@ const receiptItemColumns: AgTableColumn<PurchaseReceiptItemDto>[] = [
         <h5 style="margin: 16px 0 8px; font-size: 15px; font-weight: 600">
           明细
         </h5>
-        <ag-table
+        <data-table
           row-key="id"
           size="small"
           :grid-options="{ domLayout: 'autoHeight' }"
@@ -128,7 +128,7 @@ const receiptItemColumns: AgTableColumn<PurchaseReceiptItemDto>[] = [
               {{ rc.createdAt }} · {{ rc.operatorName }} · 合计 {{ money(rc.totalAmount) }}（运费
               {{ money(rc.freight) }}）
             </span>
-            <ag-table
+            <data-table
               :row-key="(r: PurchaseReceiptItemDto) => `${rc.id}-${r.productId}`"
               size="small"
               style="margin-top: 4px"

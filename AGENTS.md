@@ -57,7 +57,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 9. **重构 import 后页面报"xxx is not defined"但 typecheck 全绿** → 坑①变体，先重启 dev server，勿排查代码（见 9.9 ⑱）
 10. **vue-query 返回值在脚本里丢响应性/模板里渲染出 Ref 对象** → 见 9.9 ⑲（useQuery/useMutation 一律 setup 顶层解构）
 11. **日期选择器存进去的日期格式不对（大小写不报错但值错）** → 见 9.9 ⑳（naive 日期 token 是 date-fns 风格 yyyy-MM-dd）
-12. **AgTable 表格 DOM 完整但视觉一片空白（表格"不显示"）** → 见 9.9 ㉓（AgGridVue 必须显式 width/height 100%，Vue 封装没有 React 版的默认挂载高度）
+12. **DataTable 表格 DOM 完整但视觉一片空白（表格"不显示"）** → 见 9.9 ㉓（AgGridVue 必须显式 width/height 100%，Vue 封装没有 React 版的默认挂载高度）
 13. **表头 ⋮ 菜单点开后，鼠标移到菜单卡片上菜单立即消失** → 见 9.9 ㉔（自定义 CSS 隐藏菜单按钮必须豁免 `.ag-has-menu-open` 状态——弹层锚定在按钮上，按钮 display:none 即销毁菜单）
 14. **pnpm install/exec 对任何源立即 ECONNREFUSED（浏览器直连该源明明可达）** → 见 9.9 ㉕（pnpm 全局代理 config.yaml 写死 127.0.0.1:7890，代理软件未启动时全部请求被拒；临时注释 proxy/httpsProxy 两行走直连，装完恢复）
 15. **naive NScrollbar 想把滚动条画到容器外（如侧栏边界外）后，滚动突然失效** → 见 9.9 ㉖（wrapper 从 overflow:hidden 改 visible 后 flex 最小高度回到内容高度，须自行补 flex-1 min-h-0；rail 位置用 `--n-scrollbar-rail-right-vertical-right` 变量负偏移）
@@ -90,7 +90,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 
 ### 9.1 技术栈
 
-- **前端（2026-09-06 从 React 迁移至 Vue）**：Vue 3.5（Composition API + `<script setup>` + TS strict）+ Naive UI 2.45 + Vite 8（`vue-tsc` 做模板类型检查）；服务端状态用 **TanStack Query v5 的官方 Vue 适配 `@tanstack/vue-query`**（约定与 React 版一致），全局轻状态（token/用户/权限）用 **Pinia**（persist 插件落 localStorage），路由 **Vue Router 5**（按页面懒加载），HTTP 用 **Axios** 统一封装；数据表格用 **AG Grid Enterprise 36**（仅经 `components/ui/ag-table` 二次封装使用，业务代码禁止直接 import `ag-grid-*`）；图标统一 **lucide-vue-next**（经 `components/ui/AppIcon.vue` 的 `<app-icon name="..." />` 消费，图标注册表唯一出口）；**原子 CSS = Tailwind CSS 4.3**（2026-09-07 接入：`@tailwindcss/vite` 插件，CSS-first `@theme` 配置于入口 index.css，全量 px 体系 + preflight 基础 reset；全局自定义 class 已全量迁移为工具类，约定见 9.4）；React 旧实现保留在 `client-react-legacy/`（只读参照，不在 workspace 内，确认稳定后可删）
+- **前端（2026-09-06 从 React 迁移至 Vue）**：Vue 3.5（Composition API + `<script setup>` + TS strict）+ Naive UI 2.45 + Vite 8（`vue-tsc` 做模板类型检查）；服务端状态用 **TanStack Query v5 的官方 Vue 适配 `@tanstack/vue-query`**（约定与 React 版一致），全局轻状态（token/用户/权限）用 **Pinia**（persist 插件落 localStorage），路由 **Vue Router 5**（按页面懒加载），HTTP 用 **Axios** 统一封装；数据表格用 **AG Grid Enterprise 36**（仅经 `components/ui/data-table` 二次封装使用，业务代码禁止直接 import `ag-grid-*`）；图标统一 **lucide-vue-next**（经 `components/ui/AppIcon.vue` 的 `<app-icon name="..." />` 消费，图标注册表唯一出口）；**原子 CSS = Tailwind CSS 4.3**（2026-09-07 接入：`@tailwindcss/vite` 插件，CSS-first `@theme` 配置于入口 index.css，全量 px 体系 + preflight 基础 reset；全局自定义 class 已全量迁移为工具类，约定见 9.4）；React 旧实现保留在 `client-react-legacy/`（只读参照，不在 workspace 内，确认稳定后可删）
 - **后端**：NestJS 11 + Prisma 7 + PostgreSQL 17（**Node 24 LTS，本机已装 24.20.0**，monorepo 各包 `engines` 字段锁定 `>=24`）；参数校验 **zod**（schema 为 DTO 类型与校验规则的唯一事实源，自写全局 ZodValidationPipe 接入）
 - **认证**：JWT（有效期 7 天，payload 含 userId/roleId/name）+ bcrypt 密码哈希
 - **版本策略**：开工时锁定以上大版本（pnpm 依赖写死），v1 开发期间不主动升级大版本；选型原则 = 框架跟当前主流稳定版（API 模式不落伍），基础设施（数据库/ORM）取上一个大版本（生产验证最充分）；具体小版本以 `npm view <pkg> version` 实查为准
@@ -110,7 +110,7 @@ butler-pro/
 ├── client/                  # @butler/client：Vue 3 前端
 │   └── src/
 │       ├── api/             # 类型化 apiClient 封装 + toast（discrete message/dialog 唯一弹点）
-│       ├── components/      # 全局复用组件（ag-table、app-icon、money-input、select、print、layout 等）
+│       ├── components/      # 全局复用组件（data-table、app-icon、money-input、select、print、layout 等）
 │       ├── composables/     # 通用组合式函数（usePermission / usePagination / useDebounced / confirmWithReason 等）
 │       ├── pages/           # 页面（SFC），按菜单模块分目录；页面私有组件留在页面目录内，跨页复用才提升到 components/
 │       ├── store/           # pinia（auth，persist 到 localStorage key butler-auth）
@@ -160,7 +160,7 @@ butler-pro/
 
 - **请求封装**：Axios 实例统一注入 `Authorization: Bearer <token>`（token 存 localStorage）、全部 POST + JSON body、timeout 统一 30s；响应拦截器按序处理——HTTP 401 → 清登录态跳登录页；403 → 提示无权限；500 → 提示系统繁忙；超时 → 提示"请求超时，请重试"；`code !== 'OK'` → 默认 `message.error(message)`（特殊错误码按契约联合类型分支处理）；成功返回 `data`
 - **重试策略**：mutation（开单/改库存等写操作）**绝不自动重试**（防重复开单，防重靠按钮 loading + 单号唯一兜底）；query 自动重试 1 次
-- **vue-query 约定**：queryKey 首位 = 模块名（如 `['product', 'list', params]`），响应式参数放 ref/computed 进 queryKey；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）；**错误 toast 由拦截器唯一弹出**，业务代码 catch 内不重复弹；列表 loading 统一由 isFetching 驱动 AgTable。**useQuery/useMutation 返回值一律在 setup 顶层解构**（`const { data, isFetching } = useQuery(...)`）——脚本内读 `.value`，模板内直接用；`enabled` 等响应式选项传 `computed(() => ...)`
+- **vue-query 约定**：queryKey 首位 = 模块名（如 `['product', 'list', params]`），响应式参数放 ref/computed 进 queryKey；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）；**错误 toast 由拦截器唯一弹出**，业务代码 catch 内不重复弹；列表 loading 统一由 isFetching 驱动 DataTable。**useQuery/useMutation 返回值一律在 setup 顶层解构**（`const { data, isFetching } = useQuery(...)`）——脚本内读 `.value`，模板内直接用；`enabled` 等响应式选项传 `computed(() => ...)`
 - **路由守卫**：`router.beforeEach` 统一判 token（未登录跳 `/login`）；按权限码（见 5.7 矩阵）控制菜单显隐与页面可达，前端隐藏仅为体验，后端才是真校验
 - **权限消费**：`usePermission()` composable（composables/use-permission.ts）——`has('code')` 判断权限码，按钮级（作废、库存调整入口）与列级（成本价、毛利列）显隐统一走它，不散写 `role === 'admin'` 判断
 - **路由与 auth store**：路由树 = `/login` + 主布局嵌套路由（各模块页面懒加载）；pinia + persist 插件持久化 token/用户（localStorage key `butler-auth`）；路由守卫：无 token 跳登录、登录后按 `mustChangePassword` 引导改密
@@ -172,8 +172,8 @@ butler-pro/
 - **表单**：naive NForm/NFormItem（`:model` + `:rules`，提交前 `formRef.validate()`，reject 即校验失败保持弹窗）；规则与后端 zod schema 保持一致（人肉对照，后端为准）；**明细行数组每行独立 `NFormItem :model="item" path="..."`**（替代 antd Form.List，见 purchase/Form.vue）
 - **页签栏与 KeepAlive（2026-09-10）**：`components/layout/TabBar.vue` + `store/tabbar.ts`（localStorage key `butler-tabbar`，只持久化 tabs）。打开页面即建签（身份 = fullPath）、已开跳转、按签保活（KeepAlive include 随签增删）、可拖拽换位（首页钉首位）、右键卡片（关闭当前/其他/全部）、右端按钮刷新当前页（逐出缓存 + `/redirect` 中转 replace 回原路径，重挂载后自动重新入缓存；中转页在主布局 children 内且 `meta.hideTab`，不入签不入缓存）。**新增路由页两件套**：①路由 `name` 全局唯一（vue-router 同名会顶掉先注册的）+ `meta.title` 页签标题；②页面组件 `defineOptions({ name })` = 缓存钥匙，默认取路由 name，同一组件挂多条路由（如新增/编辑）时组件只用一个名、各路由用 `meta.cacheName` 指向它。缺 ② 页面可开但不保活。
 - **组件复用**：列表页（搜索区 + 表格 + 分页）模式复用 CatalogPage 等通用件；所有打印/导出视图独立组件，不复用页面布局；**搜索框统一 `components/ui/SearchInput.vue` 的 `<search-input v-model:value>`**（2026-09-10：内建 clearable + 最右侧搜索图标，`#suffix` 排在 naive 清除按钮之后故图标恒在最右；宽度经 class/style 透传，防抖与 `@update:value="() => setPage(1)"` 翻页复位仍由页面接线），页面禁止再裸写搜索用 NInput
-- **表格统一走 AgTable（2026-09-06 定稿并随框架迁移完成 Vue 版）**：所有屏幕端表格用 `components/ui/ag-table` 的 `<ag-table>`，业务代码禁止直接 import `ag-grid-*`。要点——①分页一律 naive NPagination（封装层内建；受控配置直接兼容 `usePagination` 的返回值；本地小数据集用 `{ mode: 'local', pageSize }` 客户端切片；AG Grid 内建分页强制关闭）；②主题由 naive `useThemeVars()` 经 Theming API 驱动（主色 #1677ff 系在 App.vue themeOverrides 对齐原版），文案统一中文，密度三档 `size`（small/middle/default）；③业务列 = `AgTableColumn<T>`（ColDef 透传），**排序/筛选默认关闭**——服务端分页下客户端排序只作用于当前页易误导，需排序的列显式开启并确认后端支持（无服务端分页的页面如资金余额可直接开）；④原生能力透传：全部事件与选项经 `gridOptions`（封装独占键被忽略），GridApi 经 `apiRef`（`useAgGridApi()` 返回 shallowRef，脚本内 `.value`）或 `@grid-ready` 暴露；⑤列宽持久化传 `persistenceKey`（已调宽列以持久化值为准，覆盖代码内 width，见 9.9 ⑯；widths 为 shallowRef，勿改回 ref）；⑥`flex h-full flex-col` 页根内自动占满剩余高度，Drawer/Modal 等无定高容器传 `:grid-options="{ domLayout: 'autoHeight' }"`；⑦**行内可编辑控件**（POS 开单、货到确认、盘点录入等）必须走带 refresh 契约的组件：展示格用 `cellRendererFn<T, V>((p) => h(...))`，金额/数量输入格用 `editableStringCell({...})`，POS 键盘流专用格见 pos-cells.ts 的 PosNumberCell/PosProductCell——均为 Options API `methods.refresh` 返回 true 保持 DOM（坑⑰的 Vue 等价物，函数式 renderer 会被销毁重建丢焦点）；⑧**打印视图保留原生 table 不迁移 AG Grid**（sale/print、sale/print-return、purchase/print、inventory/stocktake-print）——打印模板依赖精确分页与静态布局，打印页自有 CSS 用 `<component :is="'style'">{{ css }}</component>` 注入；⑨图标一律 `<app-icon name="..." :size="n" />`（注册表 components/ui/icons.ts，新图标先登记再使用，禁止直接 import lucide）。迁移样板：product/List.vue、fund/BalancePage.vue（行点击下钻+客户端排序）、sale/PosLineTable.vue（可编辑行）、purchase/Form.vue（明细行表单）
-- **Tailwind CSS v4 使用约定（2026-09-07 接入；同日启用 preflight 并完成自定义 class 全量迁移）**：v4 无 tailwind.config.js，配置全在 `client/src/index.css` 入口——`@theme` 已覆盖 v4 默认主题全部 rem 族 token（间距/字号/圆角/断点/容器宽度，基准 1rem=16px），**全站工具类恒输出 px**、与 html font-size 解耦；**preflight 已启用**（border-box、margin/padding 清零、标题/列表/表格 reset；naive-ui 与 AG Grid 运行时样式未分层不受影响，全站行高 1.5 为有意变更）。项目样式分工——①index.css 只承载入口引入与 @theme，**禁止再写自定义业务 class**；②仅存的两处 CSS：ag-table.css（AG Grid 内部 DOM 覆写，作用域 = 根节点 `data-ag-table` 属性）与打印 CSS 字符串（@page/纸张语义）；③页面级布局约定：页根 = `flex h-full flex-col`（原 .fill-page），页标题 = `mb-[16px] text-xl font-semibold leading-[1.35] text-black/88`（原 .page-title）；表单型页面（内容滚动 + 固定操作栏）统一用 `components/page/FormShell.vue`（默认内容内边距 20/20/32，底栏 `#footer` 插槽居中，main 布局不做全局滚动）；列表型页面统一走 `components/page/ListShell.vue` 的分行插槽（2026-09-13 结构对齐智慧记 5 段式：#stat 汇总条 / #filter 筛选行 / #toolbar+`#toolbar-right` 工具行 / 默认=表格；配套 `components/page/FilterBar.vue`（内含 SearchInput）与 `StatStrip.vue` 汇总条；采购/销售列表另有合计行（list 响应 totals）与"商品明细"双视图（item-summary 端点））。要点——④工具类位于 `@layer utilities`，优先级低于未分层样式（naive-ui 运行时注入、ag-table.css、打印 CSS），被压住时用 important 后缀 `p-[16px]!`；⑤类扫描按 Vite 模块图自动进行，**禁止运行时拼接类名**（`mt-${n}` 扫不到、不生成），动态值用任意值语法 `w-[72px]`；⑥父级悬停驱动的显隐用 group/group-hover（分类树操作按钮 = NTree `:node-props` 加 `group` + `hidden group-hover:inline-flex`）；⑦新增 rem 族主题 token 时同步在 @theme 覆盖，维持 px 单一体系；⑧编辑器装 Tailwind CSS IntelliSense 扩展获得类名补全与悬停预览；⑨**间距一律显式像素任意值写法**（2026-09-13 定稿：`p-[16px]`/`gap-[8px]`/`mb-[16px]`，不用 `p-4`/`gap-2` 等 rem 刻度类；0 值定位类如 `top-0` 不受此限），存量已于当日全量迁移
+- **表格统一走 DataTable（2026-09-06 定稿并随框架迁移完成 Vue 版）**：所有屏幕端表格用 `components/ui/data-table` 的 `<data-table>`，业务代码禁止直接 import `ag-grid-*`。要点——①分页一律 naive NPagination（封装层内建；受控配置直接兼容 `usePagination` 的返回值；本地小数据集用 `{ mode: 'local', pageSize }` 客户端切片；AG Grid 内建分页强制关闭）；②主题由 naive `useThemeVars()` 经 Theming API 驱动（主色 #1677ff 系在 App.vue themeOverrides 对齐原版），文案统一中文，密度三档 `size`（small/middle/default）；③业务列 = `DataTableColumn<T>`（ColDef 透传），**排序/筛选默认关闭**——服务端分页下客户端排序只作用于当前页易误导，需排序的列显式开启并确认后端支持（无服务端分页的页面如资金余额可直接开）；④原生能力透传：全部事件与选项经 `gridOptions`（封装独占键被忽略），GridApi 经 `apiRef`（`useAgGridApi()` 返回 shallowRef，脚本内 `.value`）或 `@grid-ready` 暴露；⑤列宽持久化传 `persistenceKey`（已调宽列以持久化值为准，覆盖代码内 width，见 9.9 ⑯；widths 为 shallowRef，勿改回 ref）；⑥`flex h-full flex-col` 页根内自动占满剩余高度，Drawer/Modal 等无定高容器传 `:grid-options="{ domLayout: 'autoHeight' }"`；⑦**行内可编辑控件**（POS 开单、货到确认、盘点录入等）必须走带 refresh 契约的组件：展示格用 `cellRendererFn<T, V>((p) => h(...))`，金额/数量输入格用 `editableStringCell({...})`，POS 键盘流专用格见 pos-cells.ts 的 PosNumberCell/PosProductCell——均为 Options API `methods.refresh` 返回 true 保持 DOM（坑⑰的 Vue 等价物，函数式 renderer 会被销毁重建丢焦点）；⑧**打印视图保留原生 table 不迁移 AG Grid**（sale/print、sale/print-return、purchase/print、inventory/stocktake-print）——打印模板依赖精确分页与静态布局，打印页自有 CSS 用 `<component :is="'style'">{{ css }}</component>` 注入；⑨图标一律 `<app-icon name="..." :size="n" />`（注册表 components/ui/icons.ts，新图标先登记再使用，禁止直接 import lucide）。迁移样板：product/List.vue、fund/BalancePage.vue（行点击下钻+客户端排序）、sale/PosLineTable.vue（可编辑行）、purchase/Form.vue（明细行表单）
+- **Tailwind CSS v4 使用约定（2026-09-07 接入；同日启用 preflight 并完成自定义 class 全量迁移）**：v4 无 tailwind.config.js，配置全在 `client/src/index.css` 入口——`@theme` 已覆盖 v4 默认主题全部 rem 族 token（间距/字号/圆角/断点/容器宽度，基准 1rem=16px），**全站工具类恒输出 px**、与 html font-size 解耦；**preflight 已启用**（border-box、margin/padding 清零、标题/列表/表格 reset；naive-ui 与 AG Grid 运行时样式未分层不受影响，全站行高 1.5 为有意变更）。项目样式分工——①index.css 只承载入口引入与 @theme，**禁止再写自定义业务 class**；②仅存的两处 CSS：data-table.css（AG Grid 内部 DOM 覆写，作用域 = 根节点 `data-table` 属性）与打印 CSS 字符串（@page/纸张语义）；③页面级布局约定：页根 = `flex h-full flex-col`（原 .fill-page），页标题 = `mb-[16px] text-xl font-semibold leading-[1.35] text-black/88`（原 .page-title）；表单型页面（内容滚动 + 固定操作栏）统一用 `components/page/FormShell.vue`（默认内容内边距 20/20/32，底栏 `#footer` 插槽居中，main 布局不做全局滚动）；列表型页面统一走 `components/page/ListShell.vue` 的分行插槽（2026-09-13 结构对齐智慧记 5 段式：#stat 汇总条 / #filter 筛选行 / #toolbar+`#toolbar-right` 工具行 / 默认=表格；配套 `components/page/FilterBar.vue`（内含 SearchInput）与 `StatStrip.vue` 汇总条；采购/销售列表另有合计行（list 响应 totals）与"商品明细"双视图（item-summary 端点））。要点——④工具类位于 `@layer utilities`，优先级低于未分层样式（naive-ui 运行时注入、data-table.css、打印 CSS），被压住时用 important 后缀 `p-[16px]!`；⑤类扫描按 Vite 模块图自动进行，**禁止运行时拼接类名**（`mt-${n}` 扫不到、不生成），动态值用任意值语法 `w-[72px]`；⑥父级悬停驱动的显隐用 group/group-hover（分类树操作按钮 = NTree `:node-props` 加 `group` + `hidden group-hover:inline-flex`）；⑦新增 rem 族主题 token 时同步在 @theme 覆盖，维持 px 单一体系；⑧编辑器装 Tailwind CSS IntelliSense 扩展获得类名补全与悬停预览；⑨**间距一律显式像素任意值写法**（2026-09-13 定稿：`p-[16px]`/`gap-[8px]`/`mb-[16px]`，不用 `p-4`/`gap-2` 等 rem 刻度类；0 值定位类如 `top-0` 不受此限），存量已于当日全量迁移
 
 ### 9.45 模块内代码组织（2026-09-03 定稿；2026-09-05 补充实例）
 
@@ -230,10 +230,10 @@ butler-pro/
   ②`page/` 页面骨架：列表页五段式家族（ListShell/FilterBar/StatStrip）与表单页脚手架（FormShell，与
   ListShell 命名对称）、列表页通用件（CatalogPage）；
   ③`ui/` 业务无关通用件：换一个项目理论可整包搬走（AppIcon+icons.ts、MoneyInput、SearchInput、
-  ag-table/、PrintToolbar+print-paper-css.ts、line-items.ts 明细行原子）；
+  data-table/、PrintToolbar+print-paper-css.ts、line-items.ts 明细行原子）；
   ④`domain/` 领域绑定控件：准入 = 挂 butler 领域实体 + 跨 ≥2 页复用（CustomerSelect/SupplierSelect/
   ProductSelect/CategoryCascader/PaymentMethodSelect）；
-  配套规则：**单文件不建目录**（平铺在桶根，只有 ag-table 这类多文件单元才配文件夹）；
+  配套规则：**单文件不建目录**（平铺在桶根，只有 data-table 这类多文件单元才配文件夹）；
   不用 `common/`/`business/` 这类无信息量桶名。
 - **数据流单向**：容器（容器组件持有服务端状态与选中契约）调 composable 发生全部 mutation；
   子组件哑化——UI 态自查、服务端动作 emit 外抛；权限判断容器一次 `has()` 后以
@@ -400,11 +400,11 @@ butler-pro/
 - 处置（table-column-resize.tsx）：拖拽期间给所有列挂 `shouldCellUpdate`（记录未变即跳过 render()，拖拽结束自动摘除；页面自带的尊重原值）+ 指针移动 rAF 合帧；气泡 portal 到 body + position:fixed。实测 40 步拖拽帧间隔 p95=16.7ms（满帧）
 - 教训：凡在 antd Table 内做"每帧改列宽"这类实时交互，必须同时压住两个渲染源（自身的 setState 与 measure 行 RO 反馈），`shouldCellUpdate`（记录不变跳过）+ rAF 合帧是标配组合；th 内浮层一律 portal 到 body
 
-**⑯ AG Grid 新 columnDefs 会重置运行时列宽，持久化必须渲染期合并（2026-09-06，AgTable 落地时发现）**
+**⑯ AG Grid 新 columnDefs 会重置运行时列宽，持久化必须渲染期合并（2026-09-06，DataTable 落地时发现）**
 
 - 症状：gridReady 时 `applyColumnState` 恢复的列宽，在任意一次父组件重渲染（TanStack Query refetch → 业务列数组重建）后被静默重置回列定义值；且重置本身触发 `columnResized(finished=true)` 事件，把重置后的宽度**回写 localStorage 污染持久化数据**（首次复验时 140 被打回 90 并落盘）
 - 根因：AG Grid 应用新 columnDefs 时按列定义重建列状态，此前经 api/事件设置的运行时宽度不保留；"ready 时点一次性应用 + React 反复重建配置对象"天然冲突
-- 处置（ag-table/column-state.ts + ag-table.tsx）：放弃 applyColumnState，改为**渲染期把持久化宽度合并进 colDefs**（内存 ref 在拖拽结束即时更新为合并基准，localStorage 防抖 300ms 做跨挂载持久层）——对列定义身份变化天然免疫，无回声事件
+- 处置（data-table/column-state.ts + data-table.tsx）：放弃 applyColumnState，改为**渲染期把持久化宽度合并进 colDefs**（内存 ref 在拖拽结束即时更新为合并基准，localStorage 防抖 300ms 做跨挂载持久层）——对列定义身份变化天然免疫，无回声事件
 - 教训：AG Grid 中凡"运行时设置的状态 + React 每次渲染重建配置"组合，状态必须在配置对象生成时合入，不能依赖某个时点一次性注入；验证持久化链路要连跑"拖拽 → 落盘 → 刷新恢复 → 触发重渲染不回退"四步
 
 **⑰ AG Grid 行内可编辑控件必须用类 renderer（refresh 返回 true），函数式 renderer 打字即丢焦点（2026-09-06）**
@@ -436,7 +436,7 @@ butler-pro/
 
 - 症状：可编辑行表格（POS 开单等）里函数式 renderer 渲染的输入框，任意格 patch 触发行刷新后被销毁重建，打字丢焦点
 - 根因：AG Grid 对无 refresh 的 cell renderer 一律销毁重建；Vue SFC `<script setup>` 组件的方法不在 options 上，AG Grid 包装层探测不到
-- 处置：行内输入格一律用工厂产出的 Options API 组件——通用金额/数量格 `editableStringCell({ read, write, min, max, precision, width })`（components/ui/ag-table/editable-string-cell.ts），POS 键盘流专用格 pos-cells.ts 的 PosNumberCell/PosProductCell（聚焦冻结受控值 + `methods.refresh` 返回 true）；展示格用 `cellRendererFn((p) => h(...))`（无状态，重建无感）。坑⑯ 的列宽合并逻辑照旧成立，且 widths 必须 `shallowRef`（ref(new Map) 的深层响应会让拖拽每帧重建 columnDefs）
+- 处置：行内输入格一律用工厂产出的 Options API 组件——通用金额/数量格 `editableStringCell({ read, write, min, max, precision, width })`（components/ui/data-table/editable-string-cell.ts），POS 键盘流专用格 pos-cells.ts 的 PosNumberCell/PosProductCell（聚焦冻结受控值 + `methods.refresh` 返回 true）；展示格用 `cellRendererFn((p) => h(...))`（无状态，重建无感）。坑⑯ 的列宽合并逻辑照旧成立，且 widths 必须 `shallowRef`（ref(new Map) 的深层响应会让拖拽每帧重建 columnDefs）
 
 **㉒ ZCode 内嵌浏览器（IAB）无法对 AG Grid 单元格做 locator 点击/键入（2026-09-06，冒烟工具限制）**
 
@@ -445,17 +445,17 @@ butler-pro/
 - 补充（2026-09-10）：内嵌浏览器标签页用久了渲染管线会卡死——症状是 `screenshot` 报 capture failed、naive 过渡动画停在 `*-enter-from` 类不结束、NSelect 虚拟列表 `.v-vl-visible-items` 为空（选项数已知但一项不渲染）。这是标签页问题不是代码问题，`tab.close()` 后 `tabs.new()` 重开即恢复；页面刚 `goto` 完立刻点 AG Grid 行复选框也常不生效，等表格稳定 1~2 秒再点
 - 补充（2026-09-11）：AG Grid v36 默认开列虚拟化——视口外的列连表头单元格都不在 DOM，且 `.ag-center-cols-viewport/-container` 这些旧类名已不存在；DOM 断言某列存在/取值一律全局查 `.ag-cell[col-id="x"]`（行内定位用 `.closest('.ag-row')` 的 `row-index`），不要按表头文本列表判断"列没了"，也不要给 `.ag-header-viewport` 设 scrollLeft（表头跟随的是 `.ag-body-horizontal-scroll-viewport`）
 
-**㉓ AgTable 表格 DOM 完整但视觉一片空白——ag-grid-vue3 没有 React 封装的默认挂载高度（2026-09-06，商品列表发现）**
+**㉓ DataTable 表格 DOM 完整但视觉一片空白——ag-grid-vue3 没有 React 封装的默认挂载高度（2026-09-06，商品列表发现）**
 
-- 症状：商品列表（及所有用 AgTable 的页面）表格区域空白，但 `domSnapshot()` 里表头/行/分页全在、数据正常；测量 `.ag-root-wrapper` 高度为 0——v33+ Theming API 布局里表头与行容器都是绝对定位内容，被 `overflow: hidden` 的零高度根节点整体裁掉
-- 根因：主题 CSS `.ag-root-wrapper.ag-layout-normal { height: 100% }` 依赖挂载 div 有确定高度，内部无任何在流内容可撑开；**ag-grid-react 封装默认给自己的挂载 div `width:100%; height:100%`**（dist 内 useMemo style 可证），**ag-grid-vue3 无此默认行为**——Vue 版 AgTable 的 `<ag-grid-vue>` 不传样式则挂载 div 高度塌陷为 0，React 版同样的模板与 CSS 一直正常，纯封装层隐式差异
-- 处置：AgTable.vue 模板给 `<ag-grid-vue>` 显式 `style="width: 100%; height: 100%"`（Vue 默认 inheritAttrs 透传到挂载 div；autoHeight 模式不受影响——100% 相对 auto 高度父级解析为内容高度，与 React 版行为一致）
+- 症状：商品列表（及所有用 DataTable 的页面）表格区域空白，但 `domSnapshot()` 里表头/行/分页全在、数据正常；测量 `.ag-root-wrapper` 高度为 0——v33+ Theming API 布局里表头与行容器都是绝对定位内容，被 `overflow: hidden` 的零高度根节点整体裁掉
+- 根因：主题 CSS `.ag-root-wrapper.ag-layout-normal { height: 100% }` 依赖挂载 div 有确定高度，内部无任何在流内容可撑开；**ag-grid-react 封装默认给自己的挂载 div `width:100%; height:100%`**（dist 内 useMemo style 可证），**ag-grid-vue3 无此默认行为**——Vue 版 DataTable 的 `<ag-grid-vue>` 不传样式则挂载 div 高度塌陷为 0，React 版同样的模板与 CSS 一直正常，纯封装层隐式差异
+- 处置：DataTable.vue 模板给 `<ag-grid-vue>` 显式 `style="width: 100%; height: 100%"`（Vue 默认 inheritAttrs 透传到挂载 div；autoHeight 模式不受影响——100% 相对 auto 高度父级解析为内容高度，与 React 版行为一致）
 - 教训：React → Vue 迁移封装层时，框架包的隐式行为（封装组件默认样式/默认 props）必须用"渲染产物对比"验证，不能只对照自家 CSS；AG Grid v33+ Theming API 的高度契约 = 必须有一条到挂载 div 的确定高度链
 
 **㉔ 自定义表头菜单按钮显隐必须豁免 `.ag-has-menu-open`，否则菜单卡片"移上去就消失"（2026-09-06，商品列表发现）**
 
 - 症状：点表头 ⋮ 按钮弹出列菜单后，鼠标从按钮移向菜单卡片，菜单立即销毁（`.ag-menu` 从 DOM 移除），无法点击任何菜单项
-- 根因：ag-table.css 为省表头宽度把未悬停的菜单按钮设为 `display:none`——鼠标离开按钮进入浮层后表头失去 `:hover`，按钮被隐藏；而 **AG Grid 弹层锚定在按钮元素上，按钮 `display:none` 时 AG Grid 立即销毁菜单**（事件探针实锤：鼠标不动、纯 JS 置 `display:none` 菜单 400ms 内消失；强制按钮 `display:block` 后问题不复现）。桌面端鼠标位移瞬间完成，"移上去就消失"是必现而非偶发
+- 根因：data-table.css 为省表头宽度把未悬停的菜单按钮设为 `display:none`——鼠标离开按钮进入浮层后表头失去 `:hover`，按钮被隐藏；而 **AG Grid 弹层锚定在按钮元素上，按钮 `display:none` 时 AG Grid 立即销毁菜单**（事件探针实锤：鼠标不动、纯 JS 置 `display:none` 菜单 400ms 内消失；强制按钮 `display:block` 后问题不复现）。桌面端鼠标位移瞬间完成，"移上去就消失"是必现而非偶发
 - 处置：显隐选择器补上状态类豁免——`.ag-header-cell-menu-button.ag-has-menu-open { display: block }`（`ag-has-menu-open` 是 AG Grid 加在"菜单打开中"按钮上的官方状态类，菜单关闭自动摘除，按钮恢复"未悬停即隐藏"）
 - 教训：对 AG Grid 内部控件做 CSS 显隐/布局改造时，先查该元素是否被框架用作锚点/测量源（popup anchor、resize handle 等），显隐必须豁免框架状态类；"DOM 行为诡异"用事件探针（MutationObserver + capture 事件日志）比读源码猜快得多
 

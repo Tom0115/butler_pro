@@ -5,7 +5,7 @@ import { NButton, NRadioButton, NRadioGroup } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockWarningDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 /** 库存预警（3.4）：低于下限红（该进货）/ 高于上限黄（积压） */
 const type = ref<'low' | 'high' | undefined>();
@@ -15,7 +15,7 @@ const { data: listData, isFetching, refetch } = useQuery({
   queryFn: () => inventoryApi.warningList({ type: type.value }),
 });
 
-const columns: AgTableColumn<StockWarningDto>[] = [
+const columns: DataTableColumn<StockWarningDto>[] = [
   { field: 'productCode', headerName: '商品编码', width: 90 },
   { field: 'productName', headerName: '商品名称', flex: 1, minWidth: 140, tooltipField: 'productName' },
   { field: 'spec', headerName: '规格', width: 100, valueFormatter: (p) => p.value ?? '—' },
@@ -80,7 +80,7 @@ function onTypeChange(v: string) {
         </template>
       </n-button>
     </div>
-    <ag-table
+    <data-table
       row-key="productId"
       persistence-key="inventory.warning"
       :columns="columns"

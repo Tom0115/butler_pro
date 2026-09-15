@@ -8,22 +8,22 @@ import type {
   GridReadyEvent,
 } from 'ag-grid-community';
 import { ensureAgGridSetup } from './setup';
-import { useAgTableTheme } from './theme';
-import { agTableLocaleZh } from './locale-zh';
+import { useDataTableTheme } from './theme';
+import { dataTableLocaleZh } from './locale-zh';
 import { bindColumnWidthPersistence, loadPersistedColumnWidths } from './column-state';
 import type {
-  AgTableLocalPaginationConfig,
-  AgTablePaginationConfig,
-  AgTableProps,
+  DataTableLocalPaginationConfig,
+  DataTablePaginationConfig,
+  DataTableProps,
 } from './types';
-import './ag-table.css';
-defineOptions({ name: 'AgTable' });
+import './data-table.css';
+defineOptions({ name: 'DataTable' });
 
 ensureAgGridSetup(); // Enterprise 模块 + 企业码注册（幂等）
 
-const props = defineProps<AgTableProps<TData>>();
+const props = defineProps<DataTableProps<TData>>();
 
-const theme = useAgTableTheme();
+const theme = useDataTableTheme();
 
 const DEFAULT_SHOW_TOTAL = (total: number) => `共 ${total} 条`;
 
@@ -74,13 +74,13 @@ const mergedColumns = computed(() => {
 });
 
 // ---- 分页模式判定：'mode' in pagination 为本地切片，否则为受控（服务端）分页 ----
-const localCfg = computed<AgTableLocalPaginationConfig | null>(() =>
+const localCfg = computed<DataTableLocalPaginationConfig | null>(() =>
   props.pagination && typeof props.pagination === 'object' && 'mode' in props.pagination
     ? props.pagination
     : null,
 );
-const ctrlCfg = computed<AgTablePaginationConfig | null>(() =>
-  props.pagination && !localCfg.value ? (props.pagination as AgTablePaginationConfig) : null,
+const ctrlCfg = computed<DataTablePaginationConfig | null>(() =>
+  props.pagination && !localCfg.value ? (props.pagination as DataTablePaginationConfig) : null,
 );
 
 const localPage = ref({ page: 1, pageSize: 10 });
@@ -262,7 +262,7 @@ function handlePageSizeChange(ps: number) {
 
 <template>
   <div
-    data-ag-table
+    data-table
     :class="
       isAutoHeight
         ? 'flex min-h-0 flex-none flex-col overflow-hidden'
@@ -277,7 +277,7 @@ function handlePageSizeChange(ps: number) {
         style="width: 100%; height: 100%"
         v-bind="passthroughOptions"
         :theme="theme"
-        :locale-text="agTableLocaleZh"
+        :locale-text="dataTableLocaleZh"
         :pagination="false"
         :loading="props.loading ?? false"
         :column-defs="mergedColumns"

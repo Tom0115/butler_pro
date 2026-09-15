@@ -13,7 +13,7 @@ import {
   type PurchaseOrderStatus,
 } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
@@ -77,7 +77,7 @@ const summaryQuery = useQuery({
   placeholderData: (prev) => prev,
 });
 const { data: summaryData, isFetching: summaryFetching } = summaryQuery;
-const summaryColumns: AgTableColumn<PurchaseItemSummaryDto>[] = [
+const summaryColumns: DataTableColumn<PurchaseItemSummaryDto>[] = [
   { field: 'code', headerName: '编码', width: 110 },
   { field: 'name', headerName: '商品', flex: 1, minWidth: 160, tooltipField: 'name' },
   { field: 'spec', headerName: '规格', width: 140, valueFormatter: (p) => p.value ?? '—' },
@@ -111,7 +111,7 @@ function onCancel(id: number) {
   });
 }
 
-const columns = computed<AgTableColumn<ListRow>[]>(() => [
+const columns = computed<DataTableColumn<ListRow>[]>(() => [
   {
     field: 'orderNo',
     headerName: '单号',
@@ -307,7 +307,7 @@ function onTabChange(k: string | number) {
       </n-button>
     </template>
 
-    <ag-table
+    <data-table
       v-if="view === 'orders'"
       row-key="id"
       persistence-key="purchase.list"
@@ -338,8 +338,8 @@ function onTabChange(k: string | number) {
           </n-button>
         </div>
       </template>
-    </ag-table>
-    <ag-table
+    </data-table>
+    <data-table
       v-else
       row-key="productId"
       :columns="summaryColumns"
@@ -358,7 +358,7 @@ function onTabChange(k: string | number) {
           </n-button>
         </div>
       </template>
-    </ag-table>
+    </data-table>
 
     <direct-inbound-modal
       :open="directOpen"

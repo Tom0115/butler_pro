@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { USER_STATUS } from '@butler/api-contracts';
 import type { UserDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useAuthStore } from '@/store/auth';
@@ -63,7 +63,7 @@ const roleOptions = computed(() =>
   (roleQuery.data.value?.list ?? []).map((r) => ({ value: r.id, label: r.name })),
 );
 
-const columns = computed<AgTableColumn<UserDto>[]>(() => [
+const columns = computed<DataTableColumn<UserDto>[]>(() => [
   { field: 'username', headerName: '用户名', width: 120 },
   { field: 'name', headerName: '姓名', width: 120 },
   { field: 'roleName', headerName: '角色', width: 100 },
@@ -203,7 +203,7 @@ function onCreateUser() {
       </n-button>
     </div>
 
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="system.user"
       :columns="columns"

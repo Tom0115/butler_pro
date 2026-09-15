@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AgTable, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { cmpMoney, discountPriceText, lineAmountText } from '@/utils/money';
 import type { PosLine } from './use-sale-lines';
 import { PosNumberCell, PosProductCell, renderBoldMoney, renderDeleteButton } from './pos-cells';
@@ -29,7 +29,7 @@ const shared = {
   pickProduct: props.pickProduct,
 };
 
-const columns: AgTableColumn<PosLine>[] = [
+const columns: DataTableColumn<PosLine>[] = [
   {
     colId: 'product',
     headerName: '商品名称（输入回车选中）',
@@ -122,7 +122,7 @@ const columns: AgTableColumn<PosLine>[] = [
 </script>
 
 <template>
-  <ag-table
+  <data-table
     row-key="key"
     size="small"
     :grid-options="{ domLayout: 'autoHeight' }"

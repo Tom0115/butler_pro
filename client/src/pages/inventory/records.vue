@@ -5,7 +5,7 @@ import { NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { INVENTORY_BIZ_TYPE_NAMES, type InventoryRecordDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
@@ -29,7 +29,7 @@ const { data: listData, isFetching } = useQuery({
   placeholderData: (prev) => prev,
 });
 
-const columns: AgTableColumn<InventoryRecordDto>[] = [
+const columns: DataTableColumn<InventoryRecordDto>[] = [
   { field: 'createdAt', headerName: '时间', width: 160 },
   { field: 'productCode', headerName: '商品编码', width: 90 },
   { field: 'productName', headerName: '商品名称', flex: 1, minWidth: 140, tooltipField: 'productName' },
@@ -89,7 +89,7 @@ function onBizTypeChange(v: string | null) {
         @update:value="onBizTypeChange"
       />
     </div>
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="inventory.records"
       :columns="columns"

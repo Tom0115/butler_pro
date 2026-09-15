@@ -9,7 +9,7 @@ import type { ColumnResizedEvent, GridApi } from 'ag-grid-community';
  * 新 columnDefs 重置回列定义值；把持久化宽度直接合并进 colDefs 则对列定义变化天然免疫。
  */
 
-const STORAGE_PREFIX = 'butler.ag-table.';
+const STORAGE_PREFIX = 'butler.data-table.';
 
 interface PersistedColumnWidth {
   colId: string;

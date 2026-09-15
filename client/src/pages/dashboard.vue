@@ -8,7 +8,7 @@ import { LineChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
 import { reportApi } from '@/api/report';
-import { AgTable, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import StatStrip from '@/components/page/StatStrip.vue';
 import { money } from '@/utils/format';
 import { moneyToNumber } from '@/utils/money';
@@ -87,7 +87,7 @@ function go(path?: string) {
   if (path) void router.push(path);
 }
 
-const latestColumns: AgTableColumn<LatestOrder>[] = [
+const latestColumns: DataTableColumn<LatestOrder>[] = [
   { field: 'orderNo', headerName: '单号', width: 180 },
   {
     field: 'customerName',
@@ -190,7 +190,7 @@ const latestColumns: AgTableColumn<LatestOrder>[] = [
         title="今日最新销售单"
         style="margin-top: 16px"
       >
-        <ag-table
+        <data-table
           row-key="id"
           size="small"
           :grid-options="{ domLayout: 'autoHeight' }"

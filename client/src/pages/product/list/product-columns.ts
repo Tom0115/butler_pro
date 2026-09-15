@@ -2,7 +2,7 @@ import { NButton, NDropdown, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES, type ProductDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
-import { cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 
 // 列操作回调（由列表页注入）：查看 = 详情抽屉；删除的确认弹窗在 list.vue 内处理
 export interface ProductColumnHandlers {
@@ -17,22 +17,22 @@ export interface ProductColumnHandlers {
 export const DISABLED_TAG_COLOR = { color: '#f4f4f5', textColor: '#71717a' };
 
 /**
- * 商品列表列定义（AgTable = AG Grid ColDef 透传）：成本列按 product.cost 权限显隐、
- * 操作列按 product.manage 显隐（A5）。排序/筛选按需单列开启（默认关闭，见 AgTable 默认配置）。
+ * 商品列表列定义（DataTable = AG Grid ColDef 透传）：成本列按 product.cost 权限显隐、
+ * 操作列按 product.manage 显隐（A5）。排序/筛选按需单列开启（默认关闭，见 DataTable 默认配置）。
  */
 export function buildProductColumns(
   canManage: boolean,
   canSeeCost: boolean,
   handlers: ProductColumnHandlers,
-): AgTableColumn<ProductDto>[] {
+): DataTableColumn<ProductDto>[] {
   // 成本列只留人工维护的进货价（采购流程不保证每单都走系统，自动维护的
   // 均价/最近进价/最近入库/默认供应商在详情抽屉查看）
-  const costColumns: AgTableColumn<ProductDto>[] = canSeeCost
+  const costColumns: DataTableColumn<ProductDto>[] = canSeeCost
     ? [{ field: 'purchasePrice', headerName: '进货价', width: 100, valueFormatter: (p) => money(p.value) }]
     : [];
 
   // 操作列：查看/修改 高频内联，低频动作（复制/启停/删除）收进"更多"下拉
-  const actionColumns: AgTableColumn<ProductDto>[] = canManage
+  const actionColumns: DataTableColumn<ProductDto>[] = canManage
     ? [
         {
           colId: 'actions',

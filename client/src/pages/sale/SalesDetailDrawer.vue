@@ -5,7 +5,7 @@ import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES, type SalesOrderDto } fr
 import { salesApi } from '@/api/sales';
 import { money } from '@/utils/format';
 import { SALES_STATUS_COLOR } from './constants';
-import { AgTable, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 defineOptions({ name: 'SalesDetailDrawer' });
 
 type SalesOrderItem = NonNullable<SalesOrderDto['items']>[number];
@@ -23,7 +23,7 @@ const { data: detail } = useQuery({
   enabled: computed(() => props.detailId != null),
 });
 
-const itemColumns: AgTableColumn<SalesOrderItem>[] = [
+const itemColumns: DataTableColumn<SalesOrderItem>[] = [
   { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
   { field: 'qty', headerName: '数量', width: 80 },
   { field: 'unitPrice', headerName: '成交价', width: 90, valueFormatter: (p) => money(p.value) },
@@ -87,7 +87,7 @@ const itemColumns: AgTableColumn<SalesOrderItem>[] = [
         <h5 style="margin: 16px 0 8px; font-size: 15px; font-weight: 600">
           明细
         </h5>
-        <ag-table
+        <data-table
           row-key="id"
           size="small"
           :grid-options="{ domLayout: 'autoHeight' }"

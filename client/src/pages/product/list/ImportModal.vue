@@ -2,7 +2,7 @@
 import { NAlert, NButton, NModal } from 'naive-ui';
 import { useMutation } from '@tanstack/vue-query';
 import { productApi } from '@/api/product';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { downloadTemplate, parseWorkbook, toImportRows, type ParsedRow } from './import-xlsx';
@@ -49,7 +49,7 @@ const { mutate: importMutate, isPending: importing } = useMutation({
   },
 });
 
-const previewColumns: AgTableColumn<ParsedRow>[] = [
+const previewColumns: DataTableColumn<ParsedRow>[] = [
   { field: '__row', headerName: '行', width: 50 },
   { field: 'code', headerName: '编码', width: 80, valueFormatter: (p) => p.value ?? '自动' },
   { field: 'name', headerName: '名称', width: 160, tooltipField: 'name' },
@@ -61,7 +61,7 @@ const previewColumns: AgTableColumn<ParsedRow>[] = [
   { field: 'initialQty', headerName: '期初库存', width: 80, valueFormatter: (p) => String(p.value ?? 0) },
 ];
 
-const resultColumns: AgTableColumn<ImportRowResult>[] = [
+const resultColumns: DataTableColumn<ImportRowResult>[] = [
   { field: 'row', headerName: '行', width: 50 },
   { field: 'name', headerName: '名称', width: 150, tooltipField: 'name' },
   { field: 'code', headerName: '编码', width: 80, valueFormatter: (p) => p.value ?? '—' },
@@ -156,7 +156,7 @@ async function onFileChange(e: Event) {
       >
         已解析「{{ fileName }}」：共 {{ rows.length }} 行数据。确认无误后点"开始导入"；单行失败不影响其他行。
       </n-alert>
-      <ag-table
+      <data-table
         row-key="__row"
         size="small"
         :grid-options="{ domLayout: 'autoHeight' }"
@@ -175,7 +175,7 @@ async function onFileChange(e: Event) {
           result.failCount > 0 ? '。可修正失败原因后重新导入失败行' : ''
         }}
       </n-alert>
-      <ag-table
+      <data-table
         row-key="row"
         size="small"
         :grid-options="{ domLayout: 'autoHeight' }"

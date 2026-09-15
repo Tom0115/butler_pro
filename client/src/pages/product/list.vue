@@ -13,8 +13,8 @@ import type {
   ProductDto,
 } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
-import { AgTable, useAgGridApi } from '@/components/ui/ag-table';
-import type { AgTableGridOptions } from '@/components/ui/ag-table';
+import { DataTable, useAgGridApi } from '@/components/ui/data-table';
+import type { DataTableGridOptions } from '@/components/ui/data-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
@@ -207,11 +207,11 @@ function onPanelSelect(id: number) {
 
 // ---------------- 批量操作（多选行 → 移至分类 / 启用停用 / 删除） ----------------
 const apiRef = useAgGridApi<ProductDto>();
-// 模板会对顶层 ref 自动解包，这里包一层对象把 ShallowRef 本体传给 AgTable
+// 模板会对顶层 ref 自动解包，这里包一层对象把 ShallowRef 本体传给 DataTable
 const gridHandle = { apiRef };
 const selectedCount = ref(0);
 
-const tableGridOptions: AgTableGridOptions<ProductDto> = {
+const tableGridOptions: DataTableGridOptions<ProductDto> = {
   rowSelection: {
     mode: 'multiRow',
     checkboxes: true,
@@ -462,7 +462,7 @@ function closeImport() {
           </template>
         </n-button>
       </template>
-      <ag-table
+      <data-table
         row-key="id"
         persistence-key="product.list"
         :api-ref="gridHandle.apiRef"

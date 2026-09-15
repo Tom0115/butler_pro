@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { InventorySummaryRow } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import { money } from '@/utils/format';
 
@@ -25,7 +25,7 @@ const { data, isFetching, refetch } = useQuery({
 const R = 'ag-right-aligned-cell';
 const RH = 'ag-right-aligned-header';
 
-const columns: AgTableColumn<InventorySummaryRow>[] = [
+const columns: DataTableColumn<InventorySummaryRow>[] = [
   { field: 'productCode', headerName: '编码', width: 80 },
   { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
   { field: 'unitName', headerName: '单位', width: 60, valueFormatter: (p) => p.value ?? '—' },
@@ -86,7 +86,7 @@ function onRangeChange(v: [string, string] | null) {
       </n-button>
       <span style="color: rgba(0, 0, 0, 0.45)">库存金额按商品当前移动加权均价估值（A2）</span>
     </div>
-    <ag-table
+    <data-table
       row-key="productId"
       persistence-key="report.inventory-summary"
       size="small"

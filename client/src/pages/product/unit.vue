@@ -4,9 +4,9 @@ import type { UnitDto } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
 import CatalogPage from '@/components/page/CatalogPage.vue';
-import type { AgTableColumn } from '@/components/ui/ag-table';
+import type { DataTableColumn } from '@/components/ui/data-table';
 
-const unitColumns: AgTableColumn<UnitDto>[] = [
+const unitColumns: DataTableColumn<UnitDto>[] = [
   { field: 'name', headerName: '名称', flex: 1 },
   { field: 'sortOrder', headerName: '排序', flex: 1 },
   { field: 'createdAt', headerName: '创建时间', flex: 1 },

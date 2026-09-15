@@ -1,5 +1,5 @@
 /* ---------------- AG Grid 内部 DOM 覆写（框架生成节点，工具类够不到） ----------------
-   作用域 = 本封装根节点上的 data-ag-table 属性（模板见 ag-table.vue）；
+   作用域 = 本封装根节点上的 data-table 属性（模板见 data-table.vue）；
    包装层自身的布局样式已迁移为模板内 Tailwind 工具类。
    列菜单按钮（⋮）：显示占位、隐藏不占位——
    未悬停时 display:none，文字用满表头宽度；悬停时按钮出现在文字右侧并占位，
@@ -8,26 +8,26 @@
    菜单打开中（.ag-has-menu-open）必须保持按钮显示：弹层锚定在按钮上，按钮一旦
    display:none（指针移入浮层后表头失去 :hover 触发）AG Grid 立即销毁菜单，
    表现为"菜单卡片移上去就消失"（AGENTS.md 9.9 ㉔） */
-[data-ag-table] .ag-root-wrapper {
+[data-table] .ag-root-wrapper {
   border-radius: 3px;
 }
 
-[data-ag-table] .ag-cell-label-container {
+[data-table] .ag-cell-label-container {
   min-width: 0;
 }
 
-[data-ag-table] .ag-header-cell-label {
+[data-table] .ag-header-cell-label {
   min-width: 0;
 }
 
-[data-ag-table] .ag-header-cell-menu-button {
+[data-table] .ag-header-cell-menu-button {
   position: static;
   flex: none;
   display: none;
 }
 
-[data-ag-table] .ag-header-cell:hover .ag-header-cell-menu-button,
-[data-ag-table] .ag-header-cell-menu-button:focus-visible,
-[data-ag-table] .ag-header-cell-menu-button.ag-has-menu-open {
+[data-table] .ag-header-cell:hover .ag-header-cell-menu-button,
+[data-table] .ag-header-cell-menu-button:focus-visible,
+[data-table] .ag-header-cell-menu-button.ag-has-menu-open {
   display: block;
 }

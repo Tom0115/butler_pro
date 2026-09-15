@@ -5,7 +5,7 @@ import { NButton, NDatePicker, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type PaymentMethod, type PaymentRecordDto } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
@@ -70,7 +70,7 @@ const { mutate: deleteMutate } = useMutation({
   },
 });
 
-const columns = computed<AgTableColumn<PaymentRecordDto>[]>(() => [
+const columns = computed<DataTableColumn<PaymentRecordDto>[]>(() => [
   { field: 'paymentNo', headerName: '单号', width: 160 },
   {
     field: 'type',
@@ -238,7 +238,7 @@ function closePaymentModal() {
       </n-tag>
     </p>
 
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="fund.records"
       :columns="columns"

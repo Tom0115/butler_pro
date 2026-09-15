@@ -4,7 +4,7 @@ import type { LocaleText } from 'ag-grid-community';
  * AG Grid 中文文案（LocaleText 键名由类型校验，拼错编译期报错）。
  * 只收录项目功能面会用到的键；未收录键回退英文原文，缺一个不影响其余。
  */
-export const agTableLocaleZh: LocaleText = {
+export const dataTableLocaleZh: LocaleText = {
   // 空态 / 加载
   noRowsToShow: '暂无数据',
   loadingOoo: '加载中…',

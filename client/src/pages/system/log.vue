@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { LOG_MODULE_OPTIONS } from '@butler/api-contracts';
 import type { LogDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 
 interface ListParams {
@@ -35,7 +35,7 @@ async function copyDetail(text: string) {
   }
 }
 
-const columns: AgTableColumn<LogDto>[] = [
+const columns: DataTableColumn<LogDto>[] = [
   { field: 'createdAt', headerName: '时间', width: 170 },
   { field: 'username', headerName: '操作人', width: 110 },
   { field: 'moduleName', headerName: '模块', width: 90 },
@@ -116,7 +116,7 @@ function submitSearch() {
       </n-button>
     </div>
 
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="system.log"
       :columns="columns"

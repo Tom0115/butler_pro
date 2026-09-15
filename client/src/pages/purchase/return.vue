@@ -5,7 +5,7 @@ import { NButton, NPopconfirm, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { PurchaseReturnDto } from '@butler/api-contracts';
 import { purchaseReturnApi } from '@/api/purchase';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
@@ -53,7 +53,7 @@ const { mutate: cancelMutate } = useMutation({
   },
 });
 
-const columns = computed<AgTableColumn<PurchaseReturnDto>[]>(() => [
+const columns = computed<DataTableColumn<PurchaseReturnDto>[]>(() => [
   { field: 'returnNo', headerName: '退货单号', width: 160 },
   { field: 'supplierName', headerName: '供应商', width: 160, tooltipField: 'supplierName' },
   {
@@ -146,7 +146,7 @@ const columns = computed<AgTableColumn<PurchaseReturnDto>[]>(() => [
       </n-button>
     </div>
 
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="purchase.return"
       :columns="columns"

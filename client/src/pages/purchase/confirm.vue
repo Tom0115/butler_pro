@@ -2,7 +2,7 @@
 defineOptions({ name: 'PurchaseConfirm' });
 import { NButton, NCard, NInput } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { editableStringCell, AgTable, type AgTableColumn } from '@/components/ui/ag-table';
+import { editableStringCell, DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { purchaseApi } from '@/api/purchase';
@@ -115,7 +115,7 @@ const recvPriceCell = editableStringCell<ConfirmRow>({
   width: 120,
 });
 
-const columns: AgTableColumn<ConfirmRow>[] = [
+const columns: DataTableColumn<ConfirmRow>[] = [
   {
     field: 'productName',
     headerName: '商品',
@@ -160,7 +160,7 @@ const columns: AgTableColumn<ConfirmRow>[] = [
       确认后：按实收数量加库存、按实收单价与运费摊入重算移动加权均价、更新该供应商为本批商品默认供应商。
     </p>
 
-    <ag-table
+    <data-table
       row-key="itemId"
       size="small"
       :grid-options="{ domLayout: 'autoHeight' }"

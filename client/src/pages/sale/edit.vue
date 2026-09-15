@@ -9,7 +9,7 @@ import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import AppIcon from '@/components/ui/AppIcon.vue';
-import { AgTable, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import FormShell from '@/components/page/FormShell.vue';
 import { PosNumberCell } from './pos-cells';
 import { toastSuccess } from '@/api/toast';
@@ -133,7 +133,7 @@ const EditDeleteCell = defineComponent({
   },
 });
 
-const lineColumns: AgTableColumn<EditLine>[] = [
+const lineColumns: DataTableColumn<EditLine>[] = [
   {
     colId: 'product',
     headerName: '商品名称',
@@ -218,7 +218,7 @@ const lineColumns: AgTableColumn<EditLine>[] = [
       <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
         编辑销售单（保存后自动冲正重出）
       </h4>
-      <ag-table
+      <data-table
         row-key="key"
         size="small"
         :grid-options="{ domLayout: 'autoHeight' }"

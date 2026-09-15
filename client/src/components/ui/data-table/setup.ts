@@ -10,7 +10,7 @@ const AG_GRID_LICENSE_KEY =
 
 let ready = false;
 
-/** Enterprise 模块注册 + 企业码注入，幂等；在首个 AgTable 渲染前执行。 */
+/** Enterprise 模块注册 + 企业码注入，幂等；在首个 DataTable 渲染前执行。 */
 export function ensureAgGridSetup(): void {
   if (ready) return;
   ModuleRegistry.registerModules([AllEnterpriseModule]);

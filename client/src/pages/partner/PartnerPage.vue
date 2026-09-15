@@ -4,7 +4,7 @@ import { NButton, NPopconfirm } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SupplierDto } from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
@@ -55,7 +55,7 @@ const { mutate: deleteMutate } = useMutation({
   },
 });
 
-const columns = computed<AgTableColumn<SupplierDto>[]>(() => [
+const columns = computed<DataTableColumn<SupplierDto>[]>(() => [
   { field: 'name', headerName: '名称', width: 200, tooltipField: 'name' },
   { field: 'contact', headerName: '联系人', width: 100, valueFormatter: (p: { value?: string | null }) => p.value ?? '—' },
   { field: 'phone', headerName: '电话', width: 130, valueFormatter: (p: { value?: string | null }) => p.value ?? '—' },
@@ -97,7 +97,7 @@ const columns = computed<AgTableColumn<SupplierDto>[]>(() => [
             ]);
           }),
         },
-      ] as AgTableColumn<SupplierDto>[])
+      ] as DataTableColumn<SupplierDto>[])
     : []),
 ]);
 </script>
@@ -134,7 +134,7 @@ const columns = computed<AgTableColumn<SupplierDto>[]>(() => [
       </n-button>
     </div>
 
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="product.supplier"
       :columns="columns"

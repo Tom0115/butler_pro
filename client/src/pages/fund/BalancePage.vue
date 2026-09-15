@@ -11,7 +11,7 @@ import type { RowClickedEvent } from 'ag-grid-community';
 import { useQuery } from '@tanstack/vue-query';
 import type { FundBalanceDto, FundFlowItemDto } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import { useDebounced } from '@/composables/use-debounced';
 import { money } from '@/utils/format';
 import { cmpMoney, isNegMoney } from '@/utils/money';
@@ -49,7 +49,7 @@ const { data: flowData } = useQuery({
   enabled: computed(() => drillId.value != null),
 });
 
-const columns: AgTableColumn<FundBalanceDto>[] = [
+const columns: DataTableColumn<FundBalanceDto>[] = [
   { field: 'partyName', headerName: partyLabel.value, width: 180, tooltipField: 'partyName' },
   { field: 'openingBalance', headerName: '期初', width: 110, valueFormatter: (p) => money(p.value) },
   {
@@ -97,7 +97,7 @@ const columns: AgTableColumn<FundBalanceDto>[] = [
   },
 ];
 
-const flowColumns: AgTableColumn<FundFlowItemDto>[] = [
+const flowColumns: DataTableColumn<FundFlowItemDto>[] = [
   { field: 'date', headerName: '日期', width: 160 },
   { field: 'kind', headerName: '业务', width: 90 },
   { field: 'refNo', headerName: '单号', width: 150, valueFormatter: (p) => p.value ?? '—' },
@@ -169,7 +169,7 @@ const drillOpen = computed({
         </template>
       </n-button>
     </div>
-    <ag-table
+    <data-table
       row-key="partyId"
       :persistence-key="`fund.balance.${kind}`"
       :columns="columns"
@@ -195,7 +195,7 @@ const drillOpen = computed({
               {{ money(flowData.openingBalance) }}
             </n-descriptions-item>
           </n-descriptions>
-          <ag-table
+          <data-table
             :row-key="flowRowKey"
             size="small"
             :grid-options="{ domLayout: 'autoHeight' }"

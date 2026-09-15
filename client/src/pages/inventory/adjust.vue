@@ -19,7 +19,7 @@ import type {
 } from '@butler/api-contracts';
 import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { inventoryAdjustApi, inventoryApi } from '@/api/inventory';
-import { AgTable, cellRendererFn, type AgTableColumn } from '@/components/ui/ag-table';
+import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
@@ -235,7 +235,7 @@ const { data: listData, isFetching } = useQuery({
   placeholderData: (prev) => prev,
 });
 
-const columns = computed<AgTableColumn<InventoryRecordDto>[]>(() => [
+const columns = computed<DataTableColumn<InventoryRecordDto>[]>(() => [
   { field: 'createdAt', headerName: '时间', width: 160 },
   { field: 'productCode', headerName: '商品编码', width: 90 },
   { field: 'productName', headerName: '商品名称', flex: 1, minWidth: 140, tooltipField: 'productName' },
@@ -285,7 +285,7 @@ const columns = computed<AgTableColumn<InventoryRecordDto>[]>(() => [
         新增调整
       </n-button>
     </div>
-    <ag-table
+    <data-table
       row-key="id"
       persistence-key="inventory.adjust"
       :columns="columns"
