@@ -50,12 +50,7 @@ function applySearch() {
 }
 
 const listQuery = useQuery({
-  queryKey: [
-    'partner',
-    'customer',
-    'list',
-    { page, pageSize, keyword: keywords, debtFilter },
-  ],
+  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, debtFilter }],
   queryFn: () =>
     partnerApi.customerList({
       page: page.value,
@@ -178,17 +173,41 @@ function onBatchAction(key: string | number) {
 }
 
 // ---------------- 操作列：查看详情 / 收款 / 对账 / 更多（修改、删除） ----------------
-const moreActions: DropdownOption[] = [{ label: '修改', key: 'edit' }, { label: '删除', key: 'delete' }];
+const moreActions: DropdownOption[] = [
+  { label: '修改', key: 'edit' },
+  { label: '删除', key: 'delete' },
+];
 function onMoreAction(row: CustomerDto, key: string | number) {
   if (key === 'edit') openEdit(row);
   if (key === 'delete') confirmDelete(row);
 }
 
 const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
-  { field: 'name', headerName: '名称', width: 200, tooltipField: 'name' },
-  { field: 'contact', headerName: '联系人', width: 100, valueFormatter: (p: { value?: string | null }) => p.value ?? '—' },
-  { field: 'phone', headerName: '电话', width: 130, valueFormatter: (p: { value?: string | null }) => p.value ?? '—' },
-  { field: 'openingBalance', headerName: '初始欠款', width: 120, valueFormatter: (p) => money(p.value) },
+  { field: 'name', headerName: '客户名称', width: 200, tooltipField: 'name' },
+  {
+    field: 'contact',
+    headerName: '联系人',
+    width: 100,
+    valueFormatter: (p: { value?: string | null }) => p.value ?? '—',
+  },
+  {
+    field: 'phone',
+    headerName: '联系电话',
+    width: 130,
+    valueFormatter: (p: { value?: string | null }) => p.value ?? '—',
+  },
+  {
+    field: 'email',
+    headerName: '邮箱',
+    width: 170,
+    valueFormatter: (p: { value?: string | null }) => p.value ?? '—',
+  },
+  {
+    field: 'openingBalance',
+    headerName: '客户欠款',
+    width: 110,
+    valueFormatter: (p) => money(p.value),
+  },
   {
     field: 'remark',
     headerName: '备注',
@@ -197,7 +216,6 @@ const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
     tooltipField: 'remark',
     valueFormatter: (p) => p.value ?? '—',
   },
-  { field: 'createdAt', headerName: '创建时间', width: 170 },
   ...(canManage
     ? ([
         {
@@ -208,40 +226,56 @@ const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
           cellRenderer: cellRendererFn<CustomerDto, unknown>((p) => {
             const row = p.data;
             if (!row) return null;
-            return h('span', { style: { display: 'inline-flex', gap: '8px', alignItems: 'center' } }, [
-              h(
-                NButton,
-                { text: true, type: 'primary', size: 'small', onClick: () => openDetail(row) },
-                () => '查看详情',
-              ),
-              h(
-                NButton,
-                { text: true, type: 'primary', size: 'small', onClick: () => receivePaymentPlaceholder() },
-                () => '收款',
-              ),
-              h(
-                NButton,
-                { text: true, type: 'primary', size: 'small', onClick: () => statementPlaceholder() },
-                () => '对账',
-              ),
-              h(
-                NDropdown,
-                {
-                  trigger: 'click',
-                  options: moreActions,
-                  onSelect: (key: string | number) => onMoreAction(row, key),
-                },
-                () =>
-                  h(
-                    NButton,
-                    { text: true, size: 'small', iconPlacement: 'right' },
-                    {
-                      default: () => '更多',
-                      icon: () => h(AppIcon, { name: 'chevron-down', size: 12 }),
-                    },
-                  ),
-              ),
-            ]);
+            return h(
+              'span',
+              { style: { display: 'inline-flex', gap: '12px', alignItems: 'center' } },
+              [
+                h(
+                  NButton,
+                  {
+                    text: true,
+                    type: 'primary',
+                    size: 'small',
+                    onClick: () => openDetail(row),
+                  },
+                  () => '查看',
+                ),
+                h(
+                  NButton,
+                  {
+                    text: true,
+                    type: 'primary',
+                    size: 'small',
+                    onClick: () => receivePaymentPlaceholder(),
+                  },
+                  () => '收款',
+                ),
+                h(
+                  NButton,
+                  {
+                    text: true,
+                    type: 'primary',
+                    size: 'small',
+                    onClick: () => statementPlaceholder(),
+                  },
+                  () => '对账',
+                ),
+                h(
+                  NDropdown,
+                  {
+                    trigger: 'click',
+                    options: moreActions,
+                    onSelect: (key: string | number) => onMoreAction(row, key),
+                  },
+                  () =>
+                    h(
+                      NButton,
+                      { text: true, type: 'primary', size: 'small' },
+                      () => '更多',
+                    ),
+                ),
+              ],
+            );
           }),
         },
       ] as AgTableColumn<CustomerDto>[])
@@ -274,15 +308,9 @@ const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
     </template>
     <template #toolbar>
       <template v-if="canManage">
-        <n-button
-          type="primary"
-          @click="openCreate"
-        >
+        <n-button type="primary" @click="openCreate">
           <template #icon>
-            <app-icon
-              name="plus"
-              :size="14"
-            />
+            <app-icon name="plus" :size="14" />
           </template>
           新增客户
         </n-button>
@@ -292,11 +320,7 @@ const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
           :disabled="!selectedCount"
           @select="onBatchAction"
         >
-          <n-button
-            icon-placement="right"
-            :disabled="!selectedCount"
-            :loading="batching"
-          >
+          <n-button icon-placement="right" :disabled="!selectedCount" :loading="batching">
             <template #icon>
               <app-icon name="chevron-down" />
             </template>
@@ -308,10 +332,7 @@ const columns = computed<AgTableColumn<CustomerDto>[]>(() => [
     <template #toolbar-right>
       <n-button @click="() => refetch()">
         <template #icon>
-          <app-icon
-            name="refresh"
-            :size="14"
-          />
+          <app-icon name="refresh" :size="14" />
         </template>
       </n-button>
     </template>
