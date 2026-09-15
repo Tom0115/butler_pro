@@ -21,7 +21,7 @@ export function useAgTableTheme(): ComputedRef<Theme> {
 
   return computed(() =>
     themeQuartz.withParams({
-      wrapperBorder: false, // 去掉整个表格的外边框
+      wrapperBorder: true, // 去掉整个表格的外边框
       // headerRowBorder: false, // 去掉表头的行边框
       // rowBorder: true, // 去掉数据行的行边框
       // columnBorder: false, // 去掉数据列的列边框

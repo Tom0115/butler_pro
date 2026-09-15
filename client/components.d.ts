@@ -21,6 +21,7 @@ declare module 'vue' {
     FilterBar: typeof import('./src/components/common/filter-bar.vue')['default']
     FormPage: typeof import('./src/components/layout/form-page.vue')['default']
     ListPage: typeof import('./src/components/layout/list-page.vue')['default']
+    ListShell: typeof import('./src/components/list-shell.vue')['default']
     MainLayout: typeof import('./src/components/layout/main-layout.vue')['default']
     MoneyInput: typeof import('./src/components/money-input/money-input.vue')['default']
     NavHoverCard: typeof import('./src/components/layout/nav-hover-card.vue')['default']

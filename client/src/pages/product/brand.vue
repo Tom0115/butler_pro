@@ -7,7 +7,7 @@ import CatalogPage from '@/components/catalog-page.vue';
 import type { AgTableColumn } from '@/components/ag-table';
 
 const brandColumns: AgTableColumn<BrandDto>[] = [
-  { field: 'name', headerName: '名称', width: 240 },
+  { field: 'name', headerName: '名称', flex: 1 },
   {
     field: 'remark',
     headerName: '备注',
@@ -16,7 +16,7 @@ const brandColumns: AgTableColumn<BrandDto>[] = [
     tooltipField: 'remark',
     valueFormatter: (p) => p.value ?? '—',
   },
-  { field: 'createdAt', headerName: '创建时间', width: 170 },
+  { field: 'createdAt', headerName: '创建时间', flex: 1 },
 ];
 
 function useBrandList(keyword: Ref<string>) {

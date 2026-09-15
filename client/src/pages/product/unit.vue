@@ -7,9 +7,9 @@ import CatalogPage from '@/components/catalog-page.vue';
 import type { AgTableColumn } from '@/components/ag-table';
 
 const unitColumns: AgTableColumn<UnitDto>[] = [
-  { field: 'name', headerName: '名称', width: 240 },
-  { field: 'sortOrder', headerName: '排序', width: 120 },
-  { field: 'createdAt', headerName: '创建时间', width: 170 },
+  { field: 'name', headerName: '名称', flex: 1 },
+  { field: 'sortOrder', headerName: '排序', flex: 1 },
+  { field: 'createdAt', headerName: '创建时间', flex: 1 },
 ];
 
 function useUnitList(keyword: Ref<string>) {

@@ -47,7 +47,7 @@ export function buildProductColumns(
               { label: row.status === PRODUCT_STATUS.ENABLED ? '停用' : '启用', key: 'toggle-status' },
               { label: '删除', key: 'delete' },
             ];
-            return h('span', { style: { display: 'inline-flex', gap: '4px' } }, [
+            return h('span', { style: { display: 'inline-flex', gap: '12px' } }, [
               h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => handlers.onView(row) }, () => '查看'),
               h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => handlers.onEdit(row) }, () => '修改'),
               h(

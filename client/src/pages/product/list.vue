@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ListShell from '@/components/list-shell.vue';
+
 defineOptions({ name: 'ProductList' });
 import { NButton, NCheckbox, NDropdown, NModal, NSelect } from 'naive-ui';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
@@ -66,14 +68,22 @@ const stockOptions: Array<{ label: string; value: typeof ALL_STOCK | 'in' | 'zer
   { label: '有库存', value: 'in' },
   { label: '零库存', value: 'zero' },
 ];
-const statusOptions: Array<{ label: string; value: typeof ALL_STATUS | 'enabled' | 'disabled' }> = [
+const statusOptions: Array<{
+  label: string;
+  value: typeof ALL_STATUS | 'enabled' | 'disabled';
+}> = [
   { label: '全部', value: ALL_STATUS },
   { label: '启用', value: 'enabled' },
   { label: '停用', value: 'disabled' },
 ];
 // 品牌在管理页被删除后，筛选残留的 id 无匹配选项（naive 显示裸数字），自动清回"全部"
 watch([brandList, brandId], ([list]) => {
-  if (brandId.value !== ALL_BRAND && brandId.value != null && list && !list.list.some((b) => b.id === brandId.value)) {
+  if (
+    brandId.value !== ALL_BRAND &&
+    brandId.value != null &&
+    list &&
+    !list.list.some((b) => b.id === brandId.value)
+  ) {
     brandId.value = ALL_BRAND;
     setPage(1);
   }
@@ -169,7 +179,8 @@ const { mutate: toggleStatusMutate } = useMutation({
 function toggleStatus(row: ProductDto) {
   toggleStatusMutate({
     row,
-    next: row.status === PRODUCT_STATUS.ENABLED ? PRODUCT_STATUS.DISABLED : PRODUCT_STATUS.ENABLED,
+    next:
+      row.status === PRODUCT_STATUS.ENABLED ? PRODUCT_STATUS.DISABLED : PRODUCT_STATUS.ENABLED,
   });
 }
 
@@ -345,189 +356,142 @@ function closeImport() {
 
 <template>
   <div class="flex w-full h-full">
-    <CategoryPanel
-      :selected="panelSelected"
-      @update:selected="onPanelSelect"
-    />
-    <div class="flex flex-1 flex-col min-h-0">
-      <div class="border-b border-[rgb(239,239,245)]">
-        <div class="flex items-center justify-between px-[14px] py-[10px]">
-          <div class="flex gap-[10px]">
-            <SearchInput
-              v-model:value="keywordsDraft"
-              search-button
-              placeholder="商品名称 / 编码 / 简拼 / 规格"
-              title="支持多关键词空格分隔"
-              style="width: 360px"
-              @keyup.enter="applySearch"
-              @search="applySearch"
-            />
-            <NButton
-              text
-              icon-placement="right"
-              :type="advancedOpen ? 'primary' : 'default'"
-              @click="advancedOpen = !advancedOpen"
-            >
-              筛选
-              <template #icon>
-                <AppIcon
-                  name="chevron-down"
-                  class="transition-transform duration-200"
-                  :class="advancedOpen ? 'rotate-180' : undefined"
-                />
-              </template>
-            </NButton>
-          </div>
+    <CategoryPanel :selected="panelSelected" @update:selected="onPanelSelect" />
+    <ListShell>
+      <template v-slot:filter>
+        <div class="flex gap-[12px]">
+          <SearchInput
+            v-model:value="keywordsDraft"
+            search-button
+            placeholder="商品名称 / 编码 / 简拼 / 规格"
+            title="支持多关键词空格分隔"
+            style="width: 360px"
+            @keyup.enter="applySearch"
+            @search="applySearch"
+          />
+          <NButton
+            text
+            icon-placement="right"
+            :type="advancedOpen ? 'primary' : 'default'"
+            @click="advancedOpen = !advancedOpen"
+          >
+            筛选
+            <template #icon>
+              <AppIcon
+                name="chevron-down"
+                class="transition-transform duration-200"
+                :class="advancedOpen ? 'rotate-180' : undefined"
+              />
+            </template>
+          </NButton>
         </div>
-        <!-- 筛选面板：品牌 / 库存 / 商品状态，全部即时生效 -->
         <div
           v-show="advancedOpen"
-          class="px-[14px] py-[10px]"
+          class="flex flex-wrap items-center gap-x-[32px] gap-y-[10px] mt-[12px]"
         >
-          <div class="flex flex-wrap items-center gap-x-[32px] gap-y-[10px]">
-            <div class="flex items-center gap-[8px]">
-              <span class="whitespace-nowrap text-black/65">品牌</span>
-              <NSelect
-                v-model:value="brandId"
-                :options="brandOptions"
-                :loading="brandsLoading"
-                filterable
-                style="width: 200px"
-                @update:value="onFilterChange"
-              />
-            </div>
-            <div class="flex items-center gap-[8px]">
-              <span class="whitespace-nowrap text-black/65">库存</span>
-              <NSelect
-                v-model:value="stock"
-                :options="stockOptions"
-                style="width: 160px"
-                @update:value="onFilterChange"
-              />
-            </div>
-            <div class="flex items-center gap-[8px]">
-              <span class="whitespace-nowrap text-black/65">状态</span>
-              <NSelect
-                v-model:value="status"
-                :options="statusOptions"
-                style="width: 160px"
-                @update:value="onFilterChange"
-              />
-            </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-black/65">品牌</span>
+            <NSelect
+              v-model:value="brandId"
+              :options="brandOptions"
+              :loading="brandsLoading"
+              filterable
+              style="width: 200px"
+              @update:value="onFilterChange"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-black/65">库存</span>
+            <NSelect
+              v-model:value="stock"
+              :options="stockOptions"
+              style="width: 160px"
+              @update:value="onFilterChange"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-black/65">状态</span>
+            <NSelect
+              v-model:value="status"
+              :options="statusOptions"
+              style="width: 160px"
+              @update:value="onFilterChange"
+            />
           </div>
         </div>
-      </div>
-
-      <div class="flex flex-1 flex-col px-[14px]">
-        <div class="flex items-center justify-between py-[18px]">
-          <template v-if="canManage">
-            <div class="flex gap-[14px]">
-              <NButton
-                type="primary"
-                @click="openCreate"
-              >
-                <template #icon>
-                  <AppIcon
-                    name="plus"
-                    :size="14"
-                  />
-                </template>
-                新增商品
-              </NButton>
-              <NDropdown
-                trigger="hover"
-                :options="BATCH_ACTIONS"
-                :disabled="!selectedCount"
-                @select="onBatchAction"
-              >
-                <NButton
-                  icon-placement="right"
-                  :disabled="!selectedCount"
-                >
-                  <template #icon>
-                    <AppIcon name="chevron-down" />
-                  </template>
-                  批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
-                </NButton>
-              </NDropdown>
-            </div>
+      </template>
+      <template v-slot:toolbar>
+        <template v-if="canManage">
+          <NButton type="primary" @click="openCreate">
+            <template #icon>
+              <AppIcon name="plus" :size="14" />
+            </template>
+            新增商品
+          </NButton>
+          <NDropdown
+            trigger="hover"
+            :options="BATCH_ACTIONS"
+            :disabled="!selectedCount"
+            @select="onBatchAction"
+          >
+            <NButton icon-placement="right" :disabled="!selectedCount">
+              <template #icon>
+                <AppIcon name="chevron-down" />
+              </template>
+              批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
+            </NButton>
+          </NDropdown>
+        </template>
+      </template>
+      <template v-slot:toolbar-right>
+        <NButton @click="importOpen = true">
+          <template #icon>
+            <AppIcon name="download" />
           </template>
-          <div class="flex gap-[10px]">
-            <NButton @click="importOpen = true">
-              <template #icon>
-                <AppIcon name="download" />
-              </template>
-              导入
-            </NButton>
-            <NButton @click="importOpen = true">
-              <template #icon>
-                <AppIcon name="upload" />
-              </template>
-              导出
-            </NButton>
-            <NButton @click="() => refetch()">
-              <template #icon>
-                <AppIcon
-                  name="refresh"
-                  :size="14"
-                />
-              </template>
-            </NButton>
-          </div>
-        </div>
-        <AgTable
-          row-key="id"
-          persistence-key="product.list"
-          :api-ref="gridHandle.apiRef"
-          :grid-options="tableGridOptions"
-          :columns="columns"
-          :row-data="listData?.list"
-          :loading="isFetching"
-          :empty-text="keywords && !isFetching ? EMPTY_SEARCH_HINT : undefined"
-          :pagination="pagination(listData?.total ?? 0)"
-        />
-      </div>
-    </div>
+          导入
+        </NButton>
+        <NButton @click="importOpen = true">
+          <template #icon>
+            <AppIcon name="upload" />
+          </template>
+          导出
+        </NButton>
+        <NButton @click="() => refetch()">
+          <template #icon>
+            <AppIcon name="refresh" :size="14" />
+          </template>
+        </NButton>
+      </template>
+      <AgTable
+        row-key="id"
+        persistence-key="product.list"
+        :api-ref="gridHandle.apiRef"
+        :grid-options="tableGridOptions"
+        :columns="columns"
+        :row-data="listData?.list"
+        :loading="isFetching"
+        :empty-text="keywords && !isFetching ? EMPTY_SEARCH_HINT : undefined"
+        :pagination="pagination(listData?.total ?? 0)"
+      />
+    </ListShell>
 
-    <NModal
-      v-model:show="batchOpen"
-      preset="card"
-      title="移至分类"
-      style="width: 440px"
-    >
+    <NModal v-model:show="batchOpen" preset="card" title="移至分类" style="width: 440px">
       <div class="flex flex-col gap-[12px]">
         <span>已选 {{ batchIds.length }} 个商品，移动到：</span>
-        <CategoryCascader
-          v-model:value="batchTarget"
-          placeholder="选择目标分类（任意级）"
-        />
-        <NCheckbox v-model:checked="batchToUncategorized">
-          移至未分类（清空分类）
-        </NCheckbox>
+        <CategoryCascader v-model:value="batchTarget" placeholder="选择目标分类（任意级）" />
+        <NCheckbox v-model:checked="batchToUncategorized"> 移至未分类（清空分类） </NCheckbox>
       </div>
       <template #footer>
         <div class="flex justify-end gap-[8px]">
-          <NButton
-            :disabled="batching"
-            @click="batchOpen = false"
-          >
-            取消
-          </NButton>
-          <NButton
-            type="primary"
-            :loading="batching"
-            @click="confirmBatchCategory"
-          >
+          <NButton :disabled="batching" @click="batchOpen = false"> 取消 </NButton>
+          <NButton type="primary" :loading="batching" @click="confirmBatchCategory">
             确认
           </NButton>
         </div>
       </template>
     </NModal>
 
-    <ProductImportModal
-      :open="importOpen"
-      @close="closeImport"
-    />
+    <ProductImportModal :open="importOpen" @close="closeImport" />
 
     <ProductDetailDrawer
       :detail-row="detailRow"
