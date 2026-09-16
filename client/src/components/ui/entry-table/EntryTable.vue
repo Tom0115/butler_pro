@@ -314,15 +314,21 @@ defineExpose({
   box-shadow: inset 0 0 0 1px var(--et-primary);
 }
 
+/* 与 .entry-text 同为 flex 居中的单行盒（高度自适应行高，不撑满单元格）：
+   input 一旦 height:100%，Chrome 会在输入框内部再做一次垂直居中，其像素吸附比普通块低 1px，
+   悬停/激活切换 span↔input 时文字上下跳动；高度自适应后两者逐像素重合（实测验证） */
 .entry-input {
   flex: 1;
-  height: 100%;
+  /* input 作 flex 子项的自动最小宽度 = 固有宽度（约 170px），窄列（数量/单价等）里会溢出单元格 */
+  min-width: 0;
   padding: 0 var(--et-cell-pad-x);
   border: none;
   outline: none;
   background: transparent;
   font: inherit;
   color: inherit;
+  /* Chromium UA 样式给 input 写死 text-align: start，须显式继承 td 的对齐（右对齐列否则悬停即左跳） */
+  text-align: inherit;
 }
 
 .entry-text {

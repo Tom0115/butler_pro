@@ -63,6 +63,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 15. **naive NScrollbar 想把滚动条画到容器外（如侧栏边界外）后，滚动突然失效** → 见 9.9 ㉖（wrapper 从 overflow:hidden 改 visible 后 flex 最小高度回到内容高度，须自行补 flex-1 min-h-0；rail 位置用 `--n-scrollbar-rail-right-vertical-right` 变量负偏移）
 16. **naive 表单下拉已选值、保存却报"请选择 xx"（数值/数组字段）** → 见 9.9 ㉗（async-validator 对带 trigger 的 required 规则按 string 校验，数值 id 必须显式 `type: 'number'`，级联路径 `type: 'array'`）
 17. **NSelect `#action` 插槽里放按钮/输入框，一点菜单就关；或回车误选高亮项** → 见 9.9 ㉘（naive 对 action 区 mousedown 不 preventDefault，聚焦中的按钮被 v-if 卸载后焦点顺延到菜单内 FocusDetector 触发关闭；按钮加 `mousedown.prevent`、输入框卸载前 `focusInput()` 回焦、区域 `keydown.stop`）
+18. **单元格文本 span ↔ 原位 input 切换时文字跳动（上下 1px / 右对齐列往左跳或消失）** → 见 9.9 ㉙（input 作 flex 子项须 `height:auto` 与 span 同为居中行盒——`height:100%` 时 Chrome 内部居中的像素吸附低 1px；UA 样式写死 `text-align:start` 须 `inherit`；自动最小宽度≈170px 须 `min-width:0`）
 
 ### 文档地图
 
@@ -485,6 +486,13 @@ butler-pro/
 - 根因（三层叠加，均在 naive 源码实锤）：①`Select.handleMenuMousedown` 对 `happensIn(e,'action')` 区域**故意不 preventDefault**（选项区才 prevent），所以点 action 区按钮时焦点原生移到按钮；②菜单根节点在 action 插槽后紧跟一个 `tabindex=0` 的 0×0 `FocusDetector`，`onFocus → onTabOut → closeMenu()`——聚焦中的按钮被 `v-if` 切换卸载后，Chromium 把焦点顺延给 DOM 里下一个可聚焦元素 = FocusDetector，菜单关闭；③菜单根节点 `onKeydown` 接 NSelect 的 `handleKeydown`，插槽内输入框的 Enter/方向键冒泡上去会被当成菜单键盘操作（有高亮项就 `handleToggle`）
 - 处置（product/form/CreatableSelect.vue）：action 区所有按钮 `@mousedown.prevent`（click 照常，焦点全程不落到按钮）；新增输入框只用 `inputRef.focus()` 显式聚焦（去掉 `autofocus`，插入时自动聚焦的 relatedTarget 为 null 会撞 `handleTriggerBlur` 关菜单）；输入框卸载前先 `selectRef.focusInput()` 把焦点还给触发器文本框——**注意 filterable 下 `focus()` 只聚焦 wrapper 并重渲染输入框，焦点会被顺延到表单下一个控件，必须用 `focusInput()`**；action 内容外包一层 `@keydown.stop`，Enter/Escape 自行处理并跳过 `isComposing`；`watch(show)` 关闭即复位新增态
 - 教训：往 naive 浮层（select-menu/popover）里塞可聚焦控件，先看它的 blur/focusout 守卫怎么判 `relatedTarget`、有没有 FocusDetector 之类的焦点哨兵，把每一次焦点转移写成显式调用，不让浏览器"焦点顺延"替你决定；插槽内的键盘事件默认会冒泡进组件自己的快捷键处理，要隔离
+
+**㉙ EntryTable 悬停/激活切换 span ↔ input 时文字跳动（2026-09-16 修复）**
+
+- 症状：鼠标移入/移出可编辑格，文字上下跳 1px；右对齐的数量/单价列更明显——悬停时文字从右侧跳到左侧，修了对齐后又整段"消失"
+- 根因（三个独立问题叠加，均由截图像素级比对实锤）：①**`<input height:100%>` 的文字比同字体同行高的 span/div 低 1px**——Chrome 对输入框内部再做一次垂直居中，其像素吸附与普通块不同，且与 line-height 设成多少无关（22.4/33/34/normal 全部低 1px）；只有 `height:auto`（输入框高度 = 自身行盒，交给外层 flex 居中）才与 span 逐像素重合；②Chromium UA 样式给 `input/textarea/select/button` 写死 **`text-align: start`**，td 上的 `text-align:right` 不会被继承；③input 作 flex 子项的**自动最小宽度 = 固有宽度（size=20，约 170px）**，`flex:1` 在 100px 窄列里照样溢出 td 被 `overflow:hidden` 裁掉——文字左对齐时只表现为"往左跳"，右对齐后直接推出可视区
+- 处置（entry-table/EntryTable.vue `.entry-input`）：去掉 `height:100%`、加 `min-width:0` 与 `text-align:inherit`；四态（普通/悬停/激活/退出）× 左右对齐两列的文字包围盒像素级一致。曾试过"行高 = 单元格内容高（33px）让两边都不经居中"——对 input 无效，已回退
+- 教训：span ↔ input 原位切换要做到零跳动，input 必须与文本节点是**同一种盒**（同行盒、同居中方式、同宽），不能指望 `height:100%` + 内部居中对齐；表单控件的 UA 样式（text-align/最小宽度/字体）不是继承的，逐项显式接管。验证"文字跳动"这类亚像素问题不要靠肉眼——用截图 + 深色像素包围盒比对（阈值 140，弱色文字 200，排除主色描边 `b > r+60`）
 
 
 ---
