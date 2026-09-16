@@ -6,11 +6,12 @@ defineOptions({ name: 'EntryTable' });
 
 /**
  * 开单专用表格（脱离 DataTable/AG Grid 独立封装，键入密集场景）：
- * - 列由 columns 动态传入；序号列自动生成
- * - 点击可编辑单元格原位出现无边框输入框（视觉即单元格本身，激活格带主色描边）
+ * - table 做骨架（保留表格语义与 fixed 列宽），td 内层用 flex 做单元格（垂直居中/省略号全走 flex 最佳实践）
+ * - 列由 columns 动态传入；序号列自动生成；minRows 补空行仅作展示
+ * - 点击可编辑单元格原位出现无边框输入框（视觉即单元格本身，主色描边）；悬停可编辑格显示预览输入框（不聚焦）
  * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格
- * - 行数据由消费方持有（rows 传入，组件原位改值）；minRows 补空行仅作展示
- * 组件不感知开单业务（数量/单价/金额换算由消费方经 format/插槽处理）。
+ * - 行数据由消费方持有（rows 传入，组件原位改值，存原始字符串）；换算/合计由消费方处理
+ * 布局约定：sticky 表头依赖 separate 边框（collapse 会丢边框）；未给 width 的列均分剩余空间。
  */
 const props = withDefaults(
   defineProps<{
@@ -34,7 +35,7 @@ const navColumns = computed(() =>
 
 const activeCell = ref<{ row: number; key: string } | null>(null);
 const activeInputEl = ref<HTMLInputElement | null>(null);
-/** 悬停预览格：鼠标移到的可编辑格显示输入框（细描边、不聚焦不抢键入），点击后才成为编辑态 */
+/** 悬停预览格：鼠标移到的可编辑格显示输入框（同编辑态样式、不聚焦不抢键入），点击后才成为编辑态 */
 const hoverCell = ref<{ row: number; key: string } | null>(null);
 
 function isActive(row: number, key: string): boolean {
@@ -62,7 +63,7 @@ function activate(row: number, col: EntryColumn) {
   emit('active-cell-change', { row, key: col.key });
 }
 
-/** 激活后聚焦并全选（单例输入框：同一时刻只有激活格渲染 input，函数 ref 收单例） */
+/** 激活后聚焦并全选（单例输入框：同一时刻只有激活格渲染可聚焦 input，函数 ref 收单例） */
 async function focusActive() {
   await nextTick();
   activeInputEl.value?.focus();
@@ -143,19 +144,38 @@ defineExpose({
 </script>
 
 <template>
-  <div class="entry-table-wrap" @mouseleave="hoverCell = null">
-    <table class="entry-table">
+  <div
+    class="entry-table-wrap"
+    @mouseleave="hoverCell = null"
+  >
+    <table
+      class="entry-table"
+      role="table"
+    >
       <thead>
         <tr>
-          <th class="idx-col">#</th>
-          <th v-for="col in columns" :key="col.key" :style="thStyle(col)">
+          <th
+            class="idx"
+            scope="col"
+          >
+            #
+          </th>
+          <th
+            v-for="col in columns"
+            :key="col.key"
+            scope="col"
+            :style="thStyle(col)"
+          >
             {{ col.label }}
           </th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(row, ri) in displayRows" :key="ri">
-          <td class="idx-col">
+        <tr
+          v-for="(row, ri) in displayRows"
+          :key="ri"
+        >
+          <td class="idx">
             {{ ri + 1 }}
           </td>
           <template v-if="row">
@@ -173,18 +193,28 @@ defineExpose({
               @mouseenter="hoverEditableCell(ri, col)"
               @mouseleave="leaveCell(ri, col.key)"
             >
-              <slot v-if="col.slot" :name="col.slot" :row="row" :index="ri" />
-              <input
-                v-else-if="isActive(ri, col.key)"
-                :ref="setActiveInputEl"
-                v-model="row[col.key]"
-                class="entry-input"
-                :placeholder="col.placeholder"
-                @keydown="onCellKeydown($event, ri, col)"
-                @keydown.esc="onCellKeydownEscape"
-                @blur="onCellBlur($event, ri, col)"
-              />
-              <span v-else class="entry-text">{{ cellText(row, col) }}</span>
+              <div class="entry-cell-inner">
+                <slot
+                  v-if="col.slot"
+                  :name="col.slot"
+                  :row="row"
+                  :index="ri"
+                />
+                <input
+                  v-else-if="isActive(ri, col.key) || isHovered(ri, col.key)"
+                  :ref="isActive(ri, col.key) ? setActiveInputEl : undefined"
+                  v-model="row[col.key]"
+                  class="entry-input"
+                  :placeholder="col.placeholder"
+                  @keydown="onCellKeydown($event, ri, col)"
+                  @keydown.esc="onCellKeydownEscape"
+                  @blur="onCellBlur($event, ri, col)"
+                />
+                <span
+                  v-else
+                  class="entry-text"
+                >{{ cellText(row, col) }}</span>
+              </div>
             </td>
           </template>
           <template v-else>
@@ -194,7 +224,9 @@ defineExpose({
               class="entry-cell is-empty"
               :style="tdStyle(col)"
             >
-              <span class="entry-text">&nbsp;</span>
+              <div class="entry-cell-inner">
+                <span class="entry-text">&nbsp;</span>
+              </div>
             </td>
           </template>
         </tr>
@@ -215,7 +247,6 @@ defineExpose({
   /* 行高/内边距/配色收口成变量：改一处全联动 */
   --et-row-h: 34px;
   --et-cell-pad-x: 8px;
-  --et-idx-w: 48px;
   --et-border: #e8e8e8;
   --et-primary: #1677ff;
   --et-row-hover: #e6f4ff;
@@ -224,7 +255,7 @@ defineExpose({
   --et-text-weak: rgba(0, 0, 0, 0.45);
 
   width: 100%;
-  /* separate + 零间距：sticky 表头在 collapse 下会丢边框（表头吸顶的前提，点 8） */
+  /* separate + 零间距：sticky 表头在 collapse 下会丢边框 */
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
@@ -233,57 +264,54 @@ defineExpose({
   border-left: 1px solid var(--et-border);
 }
 
-.entry-table th,
-.entry-table td {
-  /* 内边距恒为 0、全部下沉到内容元素：激活/非激活的文字位置由同一处 padding 决定，物理上不会跳（点 2） */
-  padding: 0;
-  height: var(--et-row-h);
-  vertical-align: middle;
-  overflow: hidden;
-  border-right: 1px solid var(--et-border);
-  border-bottom: 1px solid var(--et-border);
-}
-
 .entry-table th {
   position: sticky;
   top: 0;
   z-index: 1;
+  height: var(--et-row-h);
   padding: 0 var(--et-cell-pad-x);
   background: var(--et-th-bg);
   font-weight: 500;
   color: var(--et-text);
   text-align: left;
   user-select: none;
+  border-right: 1px solid var(--et-border);
+  border-bottom: 1px solid var(--et-border);
 }
 
-.entry-table .idx-col {
-  width: var(--et-idx-w);
+.entry-table td {
+  height: var(--et-row-h);
+  border-right: 1px solid var(--et-border);
+  border-bottom: 1px solid var(--et-border);
+}
+
+/* td 保持 table-cell（骨架），flex 下沉到内层 div——td 直接改 display 会脱离表格格式上下文导致布局塌陷 */
+.entry-cell-inner {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.entry-table td.idx {
   text-align: center;
   color: var(--et-text-weak);
 }
 
+/* 行悬停高亮：品牌色浅阶；编辑态/悬停预览格与补位空行不高亮（高亮不得盖到 input 上） */
 .entry-table tbody tr:hover td.entry-cell:not(.no-row-highlight):not(.is-empty) {
   background: var(--et-row-hover);
 }
 
-.entry-cell {
-  cursor: text;
-}
-
-.entry-cell.is-empty {
-  cursor: default;
-}
-
-.entry-cell.is-active,
-.entry-cell.is-hovered {
-  /* inset box-shadow 不参与布局，与 1px 边框四角不打架（点 1） */
+/* 编辑态/悬停预览统一样式：inset box-shadow 即"输入框边框"，不参与布局、与 1px 边框不打架 */
+.entry-table td.entry-cell.is-active,
+.entry-table td.entry-cell.is-hovered {
   box-shadow: inset 0 0 0 1px var(--et-primary);
 }
 
 .entry-input {
-  display: block;
-  width: 100%;
-  height: calc(var(--et-row-h) - 4px);
+  flex: 1;
+  height: 100%;
   padding: 0 var(--et-cell-pad-x);
   border: none;
   outline: none;
@@ -293,11 +321,9 @@ defineExpose({
 }
 
 .entry-text {
-  display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 0 var(--et-cell-pad-x);
-  /* −1 = td 的 border-bottom（border-box 下已含在行高内） */
-  line-height: calc(var(--et-row-h) - 1px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
