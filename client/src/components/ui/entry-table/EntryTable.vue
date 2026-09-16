@@ -215,6 +215,11 @@ defineExpose({
   color: rgba(0, 0, 0, 0.45);
 }
 
+/* 行悬停高亮：含输入框的激活格与补位空行不高亮（高亮不得盖到 input 上） */
+.entry-table tbody tr:hover td:not(:has(.entry-input)):not(.is-empty) {
+  background: #fafafa;
+}
+
 .entry-cell {
   cursor: text;
 }
