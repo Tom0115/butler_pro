@@ -97,6 +97,14 @@ function onCellKeydownEscape(e: KeyboardEvent) {
   emit('active-cell-change', null);
 }
 
+/** 编辑态输入框失焦（点击表格外/切窗口）：回归原样。跳格时 activeCell 已切到新格，旧格 blur 不清状态 */
+function onCellBlur(_e: FocusEvent, rowIndex: number, col: EntryColumn) {
+  if (activeCell.value?.row === rowIndex && activeCell.value?.key === col.key) {
+    activeCell.value = null;
+    emit('active-cell-change', null);
+  }
+}
+
 /** 展示行 = 真实行 + 补位空行（minRows 观感），补位行只渲染不可编辑 */
 const displayRows = computed(() => {
   const pad = Math.max(0, props.minRows - props.rows.length);
@@ -172,13 +180,14 @@ defineExpose({
                 :index="ri"
               />
               <input
-                v-else-if="isActive(ri, col.key) || isHovered(ri, col.key)"
-                :ref="isActive(ri, col.key) ? setActiveInputEl : undefined"
+                v-else-if="isActive(ri, col.key)"
+                :ref="setActiveInputEl"
                 v-model="row[col.key]"
                 class="entry-input"
                 :placeholder="col.placeholder"
                 @keydown="onCellKeydown($event, ri, col)"
                 @keydown.esc="onCellKeydownEscape"
+                @blur="onCellBlur($event, ri, col)"
               />
               <span
                 v-else
