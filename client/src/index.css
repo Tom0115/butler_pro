@@ -21,6 +21,8 @@
      -bg 为其浅阶底色（antd colorPrimaryBg），供行悬停等大面积填充 */
   --color-primary: #1677ff;
   --color-primary-bg: #e6f4ff;
+  /* 错误/危险色：与 naive 默认 errorColor 一致（App.vue 未覆盖），删行等危险操作图标取此色 */
+  --color-error: #d03050;
 
   /* 间距基数：1 单位 = 4px（p-4 = 16px） */
   --spacing: 4px;

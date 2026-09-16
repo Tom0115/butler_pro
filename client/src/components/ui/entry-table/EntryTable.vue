@@ -8,14 +8,12 @@ defineOptions({ name: 'EntryTable' });
 /**
  * 开单专用表格（脱离 DataTable/AG Grid 独立封装，键入密集场景）：
  * - table 做骨架（保留表格语义与 fixed 列宽，列宽由 colgroup 承载），td 内层用 flex 做单元格
- * - 列由 columns 动态传入；序号列自动生成；minRows 补空行仅作展示（对读屏隐藏）
+ * - 列由 columns 动态传入；序号列自动生成，悬停行时序号让位给行操作：加号 = 在本行下方插入一行，减号 = 删除本行
  * - 点击可编辑单元格原位出现无边框输入框（视觉即单元格本身，主色描边）；
  *   悬停描边与空格的 placeholder 提示是纯 CSS（:hover），不切换元素、不进组件状态
- * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格；末行末格续行（发 append-row）
- * - 行增删只表达意图、不改 rows：末行末格 Enter/Tab 与点击补位空行 → append-row；悬停行序号格变删除图标、
- *   激活格上 Ctrl+Delete → delete-row(index)。消费方同步增删 rows 后，组件自动接管焦点（新行落被点列/首格，
- *   删行后落下一行同列、末行落上一行）
- * - 行数据由消费方持有（rows 传入，组件原位改值，存原始字符串）；换算/合计由消费方处理；
+ * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格；末行末格续行（在末尾插入一行）
+ * - 行数据由消费方持有（rows 传入，组件原位改值，存原始字符串）：初始行数、换算/合计、增删的落地都归消费方；
+ *   组件只表达意图 insert-row(index) / delete-row(index)，消费方同步改完 rows 后组件接管焦点（新行首个可编辑列）；
  *   消费方删行/换表时激活格按行对象身份自动失效（见 watchEffect），不会把值写进错位的行
  * - 表头右缘手柄拖拽调列宽：拖拽期间直写 <col> 宽度（原生重排，不进 Vue 状态），松手提交为覆盖值
  *   并按 persistenceKey 持久化；双击手柄重置。增量由未定宽的弹性列吸收（见 types.ts width 说明）
@@ -25,14 +23,12 @@ const props = withDefaults(
   defineProps<{
     columns: EntryColumn[];
     rows: Row[];
-    // 视口内最少渲染行数（不足补空行，仅展示不可编辑），对齐智慧记开单表格的观感
-    minRows?: number;
     // 表格标题（仅供读屏，视觉隐藏）
     caption?: string;
     // 列宽调整的持久化键（localStorage），不传则调整只在本次挂载内有效
     persistenceKey?: string;
   }>(),
-  { minRows: 0, caption: '明细', persistenceKey: undefined },
+  { caption: '明细', persistenceKey: undefined },
 );
 
 const emit = defineEmits<{
@@ -40,9 +36,9 @@ const emit = defineEmits<{
   'active-cell-change': [cell: { row: number; key: string } | null];
   // 列宽调整完成（拖拽提交或双击重置；width = null 表示已重置回列定义宽度）
   'column-width-change': [change: { key: string; width: number | null }];
-  // 请求在末尾追加一行（末行末格 Enter/Tab、点击补位空行）：消费方 push 一行即可，焦点由组件接管
-  'append-row': [];
-  // 请求删除某行（悬停序号格的删除图标、激活格上 Ctrl+Delete）：消费方 splice 即可，焦点回落由组件接管
+  // 请求在 index 处插入一行（行内加号 = 当前行下一行；末行末格 Enter/Tab = rows.length）：消费方 splice 即可，焦点由组件接管
+  'insert-row': [index: number];
+  // 请求删除某行（行内减号）：消费方 splice 即可；被删行若在编辑中，激活格身份守卫会自动退出
   'delete-row': [index: number];
 }>();
 
@@ -65,9 +61,9 @@ interface ActiveCell {
 const activeCell = shallowRef<ActiveCell | null>(null);
 const activeInputEl = ref<HTMLInputElement | null>(null);
 
-function isActive(row: Row | null, key: string): boolean {
+function isActive(row: Row, key: string): boolean {
   const a = activeCell.value;
-  return a != null && row != null && toRaw(a.rowObj) === toRaw(row) && a.key === key;
+  return a != null && toRaw(a.rowObj) === toRaw(row) && a.key === key;
 }
 
 function setActive(row: number, key: string) {
@@ -109,16 +105,10 @@ function setActiveInputEl(el: unknown) {
 }
 watch(activeCell, () => void focusActive());
 
-// Enter/Tab：同行下一可编辑格 → 下一行第一个可编辑格 → 末行末格请求续行；Ctrl/Cmd+Delete 删当前行。
+// Enter/Tab：同行下一可编辑格 → 下一行第一个可编辑格 → 末行末格请求在末尾插入一行续写。
 // 输入法组合态（isComposing，含确认候选词的 Enter）不跳格——否则中文输商品名会中途串格
 function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
-  if (e.isComposing) return;
-  if ((e.ctrlKey || e.metaKey) && e.key === 'Delete') {
-    e.preventDefault();
-    requestDelete(rowIndex, col.key);
-    return;
-  }
-  if (e.key !== 'Enter' && e.key !== 'Tab') return;
+  if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Tab')) return;
   e.preventDefault();
   const cols = navColumns.value;
   const idx = cols.findIndex((c) => c.key === col.key);
@@ -131,32 +121,7 @@ function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
     setActive(rowIndex + 1, cols[0]!.key);
     return;
   }
-  appendRowAndActivate(cols[0]?.key);
-}
-
-// ---------------- 行增删（组件只表达意图，rows 由消费方增删） ----------------
-
-// 请求追加一行；消费方若在事件里同步 push，则把焦点落到新行的目标列（异步追加的场景由消费方自行 focusCell）
-function appendRowAndActivate(key: string | undefined) {
-  const before = props.rows.length;
-  emit('append-row');
-  if (key && props.rows.length > before) setActive(before, key);
-}
-
-// 点击补位空行：追加一行并激活被点击的列（序号/静态列落到首个可编辑列）
-function onPadClick(col: EntryColumn | null) {
-  const key = col && !isStatic(col) ? col.key : navColumns.value[0]?.key;
-  appendRowAndActivate(key);
-}
-
-// 请求删除某行；带 focusKey（键盘删行）时在消费方同步删除后接管焦点：下一行同列，末行则上一行，删空则退出编辑
-function requestDelete(rowIndex: number, focusKey?: string) {
-  const before = props.rows.length;
-  emit('delete-row', rowIndex);
-  if (!focusKey || props.rows.length >= before) return;
-  const next = rowIndex < props.rows.length ? rowIndex : rowIndex - 1;
-  if (next >= 0) setActive(next, focusKey);
-  else clearActive();
+  requestInsert(props.rows.length);
 }
 
 // Escape 离开编辑态（输入法组合态下的 Esc 先归输入法，不退出）
@@ -171,15 +136,21 @@ function onCellBlur(_e: FocusEvent, rowIndex: number, col: EntryColumn) {
   if (a && a.row === rowIndex && a.key === col.key) clearActive();
 }
 
-// ---------------- 展示 ----------------
+// ---------------- 行增删（组件只表达意图，rows 由消费方增删） ----------------
 
-// 展示行 = 真实行 + 补位空行（minRows 观感），补位行只渲染不可编辑
-const displayRows = computed(() => {
-  const pad = Math.max(0, props.minRows - props.rows.length);
-  return props.rows.length < props.minRows
-    ? ([...props.rows, ...Array<null>(pad).fill(null)] as Array<Row | null>)
-    : props.rows;
-});
+// 请求在 index 处插入一行；消费方若在事件里同步插入，则把焦点落到新行首个可编辑列（异步插入的场景由消费方自行 focusCell）
+function requestInsert(index: number) {
+  const before = props.rows.length;
+  emit('insert-row', index);
+  const key = navColumns.value[0]?.key;
+  if (key && props.rows.length > before) setActive(index, key);
+}
+
+function requestDelete(index: number) {
+  emit('delete-row', index);
+}
+
+// ---------------- 展示 ----------------
 
 function cellText(row: Row, col: EntryColumn): string {
   const v = row[col.key];
@@ -195,7 +166,7 @@ function alignClass(col: EntryColumn): string | undefined {
 // ---------------- 列宽（定义 + 拖拽覆盖 + 持久化）----------------
 
 const MIN_COL_WIDTH = 60;
-const IDX_COL_WIDTH = 48;
+const IDX_COL_WIDTH = 56;
 const storageKey = () => (props.persistenceKey ? `butler-entry-table-widths:${props.persistenceKey}` : null);
 
 // 拖拽覆盖值（列 key → px），优先于列定义 width；整体替换以触发 colgroup 重渲染
@@ -415,81 +386,80 @@ defineExpose({
       </thead>
       <tbody>
         <tr
-          v-for="(row, ri) in displayRows"
+          v-for="(row, ri) in rows"
           :key="ri"
-          :aria-hidden="row ? undefined : 'true'"
         >
-          <template v-if="row">
-            <td class="idx">
-              <span class="idx-num">{{ ri + 1 }}</span>
+          <td class="idx">
+            <span class="idx-num">{{ ri + 1 }}</span>
+            <span class="row-ops">
               <button
                 type="button"
-                class="idx-del"
+                class="row-op is-add"
+                tabindex="-1"
+                title="在下方插入一行"
+                aria-label="在下方插入一行"
+                @click="requestInsert(ri + 1)"
+              >
+                <app-icon
+                  name="plus"
+                  :size="12"
+                  :stroke-width="2.5"
+                />
+              </button>
+              <button
+                type="button"
+                class="row-op is-del"
                 tabindex="-1"
                 title="删除本行"
                 aria-label="删除本行"
                 @click="requestDelete(ri)"
               >
                 <app-icon
-                  name="trash"
-                  :size="14"
+                  name="minus"
+                  :size="12"
+                  :stroke-width="2.5"
                 />
               </button>
-            </td>
-            <td
-              v-for="col in columns"
-              :key="col.key"
-              class="entry-cell"
-              :class="[
-                alignClass(col),
-                { 'is-active': isActive(row, col.key), 'is-static': isStatic(col) },
-              ]"
-              @click="activate(ri, col)"
-            >
-              <div class="entry-cell-inner">
-                <slot
-                  v-if="col.slot"
-                  :name="col.slot"
-                  :row="row"
-                  :index="ri"
-                />
-                <input
-                  v-else-if="isActive(row, col.key)"
-                  :ref="setActiveInputEl"
-                  v-model="row[col.key]"
-                  class="entry-input"
-                  :placeholder="col.placeholder"
-                  :aria-label="col.label"
-                  :inputmode="col.inputMode"
-                  autocomplete="off"
-                  @keydown="onCellKeydown($event, ri, col)"
-                  @keydown.esc="onCellKeydownEscape"
-                  @blur="onCellBlur($event, ri, col)"
-                >
-                <span
-                  v-else
-                  class="entry-text"
-                  :class="{ 'is-blank': !cellText(row, col) }"
-                  :data-placeholder="col.placeholder"
-                >{{ cellText(row, col) }}</span>
-              </div>
-            </td>
-          </template>
-          <template v-else>
-            <td
-              class="idx"
-              @click="onPadClick(null)"
-            >
-              {{ ri + 1 }}
-            </td>
-            <td
-              v-for="col in columns"
-              :key="col.key"
-              class="entry-cell is-empty"
-              :class="alignClass(col)"
-              @click="onPadClick(col)"
-            />
-          </template>
+            </span>
+          </td>
+          <td
+            v-for="col in columns"
+            :key="col.key"
+            class="entry-cell"
+            :class="[
+              alignClass(col),
+              { 'is-active': isActive(row, col.key), 'is-static': isStatic(col) },
+            ]"
+            @click="activate(ri, col)"
+          >
+            <div class="entry-cell-inner">
+              <slot
+                v-if="col.slot"
+                :name="col.slot"
+                :row="row"
+                :index="ri"
+              />
+              <input
+                v-else-if="isActive(row, col.key)"
+                :ref="setActiveInputEl"
+                v-model="row[col.key]"
+                class="entry-input"
+                :placeholder="col.placeholder"
+                :aria-label="col.label"
+                :inputmode="col.inputMode"
+                autocomplete="off"
+                @keydown="onCellKeydown($event, ri, col)"
+                @keydown.esc="onCellKeydownEscape"
+                @blur="onCellBlur($event, ri, col)"
+              >
+              <span
+                v-else
+                class="entry-text"
+                :class="{ 'is-blank': !cellText(row, col) }"
+                :data-placeholder="col.placeholder"
+              >{{ cellText(row, col) }}</span>
+            </div>
+          </td>
         </tr>
       </tbody>
     </table>
@@ -506,12 +476,13 @@ defineExpose({
 
 .entry-table {
   /* 行高/内边距/配色收口成变量：改一处全联动。
-     主色系接全局 token（index.css @theme，与 App.vue naive 主题同源），中性色为组件局部值 */
+     主色/危险色接全局 token（index.css @theme，与 naive 主题同源），中性色为组件局部值 */
   --et-row-h: 34px;
   --et-cell-pad-x: 8px;
-  --et-idx-w: 48px;
+  --et-idx-w: 56px;
   --et-border: #e8e8e8;
   --et-primary: var(--color-primary, #1677ff);
+  --et-error: var(--color-error, #d03050);
   --et-row-hover: var(--color-primary-bg, #e6f4ff);
   --et-th-bg: #fafafa;
   --et-text: rgba(0, 0, 0, 0.88);
@@ -604,39 +575,56 @@ defineExpose({
   color: var(--et-text-weak);
 }
 
-/* 序号格即行把手：悬停该行时序号让位给删除图标（悬停才出现，平时零噪音；无悬停的触屏不会误触） */
-.idx-del {
+/* 序号格即行把手：悬停该行时序号让位给行操作（加=下方插入、减=删除），悬停才出现，平时零噪音 */
+.row-ops {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 100%;
+  gap: 6px;
   height: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--et-text-weak);
-  cursor: pointer;
-}
-
-.idx-del:hover {
-  color: var(--et-text);
 }
 
 .entry-table tbody tr:hover .idx-num {
   display: none;
 }
 
-.entry-table tbody tr:hover .idx-del {
+.entry-table tbody tr:hover .row-ops {
   display: flex;
 }
 
-/* 可编辑格与补位空行：文本光标提示"点击即可填写" */
+/* 圆形底色 + 白色线形图标：加号主色、减号危险色 */
+.row-op {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+}
+
+.row-op.is-add {
+  background: var(--et-primary);
+}
+
+.row-op.is-del {
+  background: var(--et-error);
+}
+
+.row-op:hover {
+  opacity: 0.85;
+}
+
+/* 可编辑格：文本光标提示"点击即可填写" */
 .entry-table tbody td.entry-cell:not(.is-static) {
   cursor: text;
 }
 
-/* 行悬停高亮：品牌色浅阶；激活格与补位行不高亮（高亮不得盖到 input 上） */
-.entry-table tbody tr:hover td.entry-cell:not(.is-active):not(.is-empty) {
+/* 行悬停高亮：品牌色浅阶；激活格不高亮（高亮不得盖到 input 上） */
+.entry-table tbody tr:hover td.entry-cell:not(.is-active) {
   background: var(--et-row-hover);
 }
 
@@ -647,7 +635,7 @@ defineExpose({
 
 /* 编辑态 / 可编辑格悬停统一描边：inset box-shadow 即"输入框边框"，不参与布局、与 1px 边框不打架 */
 .entry-table td.entry-cell.is-active,
-.entry-table tbody td.entry-cell:not(.is-static):not(.is-empty):hover {
+.entry-table tbody td.entry-cell:not(.is-static):hover {
   box-shadow: inset 0 0 0 1px var(--et-primary);
 }
 

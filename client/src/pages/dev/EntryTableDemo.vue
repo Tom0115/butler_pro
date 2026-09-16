@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue';
-import { NButton } from 'naive-ui';
+import { computed, reactive, toRaw } from 'vue';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import type { EntryColumn, EntryRow } from '@/components/ui/entry-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
 import { toastUndo } from '@/api/toast';
 import { money } from '@/utils/format';
 
@@ -22,7 +20,9 @@ interface DemoRow extends EntryRow {
 }
 
 const emptyRow = (): DemoRow => ({ name: '', spec: '', unit: '', qty: null, price: null, discount: null, remark: '' });
-const rows = reactive<DemoRow[]>([emptyRow(), emptyRow(), emptyRow()]);
+// 初始行数：行结构与初始数量都由持有 rows 的页面决定（组件不拥有数据，不再提供补位行）
+const INITIAL_ROWS = 5;
+const rows = reactive<DemoRow[]>(Array.from({ length: INITIAL_ROWS }, emptyRow));
 
 const columns: EntryColumn[] = [
   { key: 'name', label: '商品名称', width: 230, placeholder: '输入商品名称/规格/货号/条码' },
@@ -63,17 +63,28 @@ const totalAmount = computed(() =>
   rows.reduce((s, r) => s + toNum(r.qty) * toNum(r.price) * (toNum(r.discount) || 100) / 100, 0),
 );
 
-function addRow() {
-  rows.push(emptyRow());
+// 行内加号 = 在本行下方插入
+function insertRow(index: number) {
+  rows.splice(index, 0, emptyRow());
 }
 
 const isBlankRow = (r: DemoRow) => Object.values(r).every((v) => v === '' || v == null);
 
-// 删行不弹确认：空行直接删；有内容的行给 5 秒"撤销"（原位插回）
+// 删行不弹确认：空行直接删；有内容的行给 5 秒"撤销"（原位插回）；
+// 删空后自动补一行空白，保证表格永远可继续录入（撤销时该补位行若仍空白则一并移除）
 function deleteRow(index: number) {
   const [removed] = rows.splice(index, 1);
+  let placeholder: DemoRow | null = null;
+  if (rows.length === 0) {
+    placeholder = emptyRow();
+    rows.push(placeholder);
+  }
   if (!removed || isBlankRow(removed)) return;
-  toastUndo(`已删除第 ${index + 1} 行`, () => rows.splice(Math.min(index, rows.length), 0, removed));
+  toastUndo(`已删除第 ${index + 1} 行`, () => {
+    // reactive 数组取出的是代理，须 toRaw 后再与原始对象比对身份
+    if (placeholder && rows.length === 1 && toRaw(rows[0]) === placeholder && isBlankRow(placeholder)) rows.splice(0, 1);
+    rows.splice(Math.min(index, rows.length), 0, removed);
+  });
 }
 
 // ---------------- 性能基准（仅开发，/dev/entry-table?rows=N 预填 + window.__entryBench 压测） ----------------
@@ -150,36 +161,20 @@ onMounted(() => {
       <entry-table
         :columns="columns"
         :rows="rows"
-        :min-rows="14"
         caption="开单明细"
         persistence-key="dev-entry-table"
-        @append-row="addRow"
+        @insert-row="insertRow"
         @delete-row="deleteRow"
       />
     </div>
-    <!-- 汇总条：动作在左（低权重文字按钮，主路径是末行 Enter 续行 / 点击空行），合计在右 -->
-    <div class="flex flex-none items-center justify-between border-t border-[#f0f0f0] px-[12px] py-[6px] text-[14px]">
-      <n-button
-        text
-        size="small"
-        @click="addRow"
-      >
-        <template #icon>
-          <app-icon
-            name="plus"
-            :size="14"
-          />
-        </template>
-        添加一行
-      </n-button>
-      <div>
-        <span class="text-black/65">
-          数量 <span class="ml-[4px] font-medium text-black/88">{{ totalQty }}</span>
-        </span>
-        <span class="ml-[24px] text-black/65">
-          金额 <span class="ml-[4px] font-medium text-black/88">{{ money(totalAmount) }}</span>
-        </span>
-      </div>
+    <!-- 汇总条：合计在右；加行/删行都在表格行把手（悬停序号列的加/减圆钮），主路径是末行 Enter 续行 -->
+    <div class="flex flex-none justify-end border-t border-[#f0f0f0] px-[12px] py-[10px] text-[14px]">
+      <span class="text-black/65">
+        数量 <span class="ml-[4px] font-medium text-black/88">{{ totalQty }}</span>
+      </span>
+      <span class="ml-[24px] text-black/65">
+        金额 <span class="ml-[4px] font-medium text-black/88">{{ money(totalAmount) }}</span>
+      </span>
     </div>
   </div>
 </template>
