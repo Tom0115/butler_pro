@@ -25,7 +25,7 @@ const rows = reactive<DemoRow[]>([emptyRow(), emptyRow(), emptyRow()]);
 const columns: EntryColumn[] = [
   { key: 'name', label: '商品名称', width: 230, placeholder: '输入商品名称/规格/货号/条码' },
   { key: 'spec', label: '规格型号', width: 130 },
-  { key: 'unit', label: '单位', width: 80 },
+  { key: 'unit', label: '单位', width: 80, align: 'center' },
   { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
   { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal' },
   { key: 'discount', label: '折扣率', width: 90, align: 'right', inputMode: 'decimal' },
@@ -51,7 +51,8 @@ const columns: EntryColumn[] = [
       return r.qty && r.price ? money((r.qty * r.price * (r.discount ?? 100)) / 100) : '';
     },
   },
-  { key: 'remark', label: '备注', width: 170 },
+  // 备注不设 width = 弹性列：吃掉宽屏余量，也吸收其他列拖拽调宽的增量（见 EntryColumn.width 说明）
+  { key: 'remark', label: '备注' },
 ];
 
 const toNum = (v: unknown): number => Number(v) || 0;
@@ -148,6 +149,7 @@ onMounted(() => {
         :rows="rows"
         :min-rows="14"
         caption="开单明细"
+        persistence-key="dev-entry-table"
       />
     </div>
     <div class="flex flex-none justify-end border-t border-[#f0f0f0] px-[12px] py-[10px] text-[14px]">

@@ -13,7 +13,9 @@ defineOptions({ name: 'EntryTable' });
  * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格
  * - 行数据由消费方持有（rows 传入，组件原位改值，存原始字符串）；换算/合计由消费方处理；
  *   消费方删行/换表时激活格按行对象身份自动失效（见 watchEffect），不会把值写进错位的行
- * 布局约定：sticky 表头依赖 separate 边框（collapse 会丢边框）；列宽分配规则见 types.ts EntryColumn.width。
+ * - 表头右缘手柄拖拽调列宽：拖拽期间直写 <col> 宽度（原生重排，不进 Vue 状态），松手提交为覆盖值
+ *   并按 persistenceKey 持久化；双击手柄重置。增量由未定宽的弹性列吸收（见 types.ts width 说明）
+ * 布局约定：sticky 表头依赖 separate 边框（collapse 会丢边框）。
  */
 const props = withDefaults(
   defineProps<{
@@ -23,13 +25,17 @@ const props = withDefaults(
     minRows?: number;
     // 表格标题（仅供读屏，视觉隐藏）
     caption?: string;
+    // 列宽调整的持久化键（localStorage），不传则调整只在本次挂载内有效
+    persistenceKey?: string;
   }>(),
-  { minRows: 0, caption: '明细' },
+  { minRows: 0, caption: '明细', persistenceKey: undefined },
 );
 
 const emit = defineEmits<{
   // 激活格变化（行下标 + 列 key）；null 表示离开表格
   'active-cell-change': [cell: { row: number; key: string } | null];
+  // 列宽调整完成（拖拽提交或双击重置；width = null 表示已重置回列定义宽度）
+  'column-width-change': [change: { key: string; width: number | null }];
 }>();
 
 // 静态列 = 只展示或插槽列：不可激活、悬停无描边、不参与跳格
@@ -39,6 +45,8 @@ function isStatic(col: EntryColumn): boolean {
 
 // 可跳格的列（顺序即跳格顺序）
 const navColumns = computed(() => props.columns.filter((c) => !isStatic(c)));
+
+// ---------------- 激活格 ----------------
 
 // 激活格：行下标 + 列 key + 激活瞬间的行对象。shallowRef——深层 ref 会把行对象包成新代理，身份比对即失效
 interface ActiveCell {
@@ -55,6 +63,9 @@ function isActive(row: Row | null, key: string): boolean {
 }
 
 function setActive(row: number, key: string) {
+  const cur = activeCell.value;
+  // 已在该格则不动：点击激活格内的文本时保住光标位置，也不触发无意义的重渲染与全选
+  if (cur && cur.row === row && cur.key === key) return;
   const rowObj = props.rows[row];
   if (!rowObj) return;
   activeCell.value = { row, key, rowObj };
@@ -116,6 +127,8 @@ function onCellBlur(_e: FocusEvent, rowIndex: number, col: EntryColumn) {
   if (a && a.row === rowIndex && a.key === col.key) clearActive();
 }
 
+// ---------------- 展示 ----------------
+
 // 展示行 = 真实行 + 补位空行（minRows 观感），补位行只渲染不可编辑
 const displayRows = computed(() => {
   const pad = Math.max(0, props.minRows - props.rows.length);
@@ -135,9 +148,174 @@ function alignClass(col: EntryColumn): string | undefined {
   return ALIGN_CLASS[col.align ?? 'left'];
 }
 
-// fixed 布局下未给 width 的列不输出 width（均分剩余空间是原生行为）
-function colWidth(col: EntryColumn): string | undefined {
+// ---------------- 列宽（定义 + 拖拽覆盖 + 持久化）----------------
+
+const MIN_COL_WIDTH = 60;
+const IDX_COL_WIDTH = 48;
+const storageKey = () => (props.persistenceKey ? `butler-entry-table-widths:${props.persistenceKey}` : null);
+
+// 拖拽覆盖值（列 key → px），优先于列定义 width；整体替换以触发 colgroup 重渲染
+const widthOverrides = shallowRef<Map<string, number>>(loadWidths());
+
+function loadWidths(): Map<string, number> {
+  const key = storageKey();
+  if (!key) return new Map();
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return new Map();
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const entries: Array<[string, number]> = [];
+    for (const [k, v] of Object.entries(parsed)) if (typeof v === 'number' && v > 0) entries.push([k, v]);
+    return new Map(entries);
+  } catch {
+    // 存储不可用或内容损坏：按无持久化处理
+    return new Map();
+  }
+}
+
+function persistWidths() {
+  const key = storageKey();
+  if (!key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(Object.fromEntries(widthOverrides.value)));
+  } catch {
+    // 隐私模式/配额不足：静默降级为仅本次挂载有效
+  }
+}
+
+// 列实际宽度：拖拽覆盖值 > 列定义（数字按 px，字符串原样）；undefined = 弹性列，均分剩余空间
+function effectiveWidth(col: EntryColumn): string | undefined {
+  const override = widthOverrides.value.get(col.key);
+  if (override != null) return `${override}px`;
   return typeof col.width === 'number' ? `${col.width}px` : col.width || undefined;
+}
+
+// <col> 与 <table> 的 DOM 句柄：拖拽期间直写宽度（不经 Vue 状态，原生重排零重渲染）
+const tableEl = ref<HTMLTableElement | null>(null);
+const colEls = new Map<string, HTMLTableColElement>();
+function setColEl(key: string) {
+  return (el: unknown) => {
+    if (el) colEls.set(key, el as HTMLTableColElement);
+    else colEls.delete(key);
+  };
+}
+
+// 列的像素宽：px 定义直接取数；百分比/未定宽从当前渲染尺寸物化
+function pixelWidth(col: EntryColumn): number {
+  const w = effectiveWidth(col);
+  const n = w?.endsWith('px') ? Number.parseFloat(w) : Number.NaN;
+  if (Number.isFinite(n)) return n;
+  return colEls.get(col.key)?.getBoundingClientRect().width ?? MIN_COL_WIDTH;
+}
+
+// 无弹性列（全部定宽）时，表格总宽跟随列宽之和（横向滚动消化），拖拽才不会被浏览器按比例"回弹"；
+// 有弹性列时保持 width:100%，增量由弹性列吸收
+function syncTableWidth(widths: Map<string, number>) {
+  const table = tableEl.value;
+  if (!table) return;
+  if (props.columns.some((c) => effectiveWidth(c) == null)) {
+    table.style.width = '';
+    return;
+  }
+  let sum = IDX_COL_WIDTH;
+  for (const c of props.columns) sum += Math.round(widths.get(c.key) ?? pixelWidth(c));
+  table.style.width = `${sum}px`;
+}
+
+function clampWidth(col: EntryColumn, width: number): number {
+  return Math.max(col.minWidth ?? MIN_COL_WIDTH, Math.round(width));
+}
+
+// 消费方换列定义（弹性列增减）后重新判定表格总宽的钉住/放开
+watch(
+  () => props.columns,
+  () => void nextTick(() => syncTableWidth(new Map())),
+);
+
+interface ResizeDrag {
+  col: EntryColumn;
+  colEl: HTMLTableColElement;
+  handle: HTMLElement;
+  startX: number;
+  startWidth: number;
+  delta: number;
+  raf: number;
+  // 拖拽开始时各列的像素宽快照（供全定宽场景累加表格总宽）
+  widths: Map<string, number>;
+}
+let drag: ResizeDrag | null = null;
+
+// 指针事件 + setPointerCapture：鼠标/触屏统一，拖出表头仍持续跟踪；pointermove 经 rAF 合帧后直写 <col>
+function onResizeStart(e: PointerEvent, col: EntryColumn) {
+  if (drag || col.resizable === false || e.button !== 0) return;
+  const colEl = colEls.get(col.key);
+  const handle = e.currentTarget as HTMLElement | null;
+  if (!colEl || !handle) return;
+  e.preventDefault();
+  const widths = new Map(props.columns.map((c) => [c.key, pixelWidth(c)] as const));
+  const startWidth = widths.get(col.key) ?? MIN_COL_WIDTH;
+  // 未定宽/百分比列先物化为 px，之后的增量才有确定基准
+  colEl.style.width = `${startWidth}px`;
+  drag = { col, colEl, handle, startX: e.clientX, startWidth, delta: 0, raf: 0, widths };
+  handle.classList.add('is-resizing');
+  handle.setPointerCapture(e.pointerId);
+  handle.addEventListener('pointermove', onResizeMove);
+  handle.addEventListener('pointerup', onResizeEnd);
+  handle.addEventListener('pointercancel', onResizeEnd);
+}
+
+function onResizeMove(e: PointerEvent) {
+  const d = drag;
+  if (!d) return;
+  d.delta = e.clientX - d.startX;
+  if (d.raf) return;
+  d.raf = requestAnimationFrame(() => {
+    d.raf = 0;
+    if (drag !== d) return;
+    const width = clampWidth(d.col, d.startWidth + d.delta);
+    d.colEl.style.width = `${width}px`;
+    d.widths.set(d.col.key, width);
+    syncTableWidth(d.widths);
+  });
+}
+
+function onResizeEnd() {
+  const d = drag;
+  if (!d) return;
+  drag = null;
+  if (d.raf) cancelAnimationFrame(d.raf);
+  d.handle.classList.remove('is-resizing');
+  d.handle.removeEventListener('pointermove', onResizeMove);
+  d.handle.removeEventListener('pointerup', onResizeEnd);
+  d.handle.removeEventListener('pointercancel', onResizeEnd);
+  // 未真正拖动（如双击前的单击）：不产生覆盖值，物化的内联宽度还原为定义值
+  if (Math.abs(d.delta) < 1) {
+    d.colEl.style.width = effectiveWidth(d.col) ?? '';
+    syncTableWidth(d.widths);
+    return;
+  }
+  const width = clampWidth(d.col, d.startWidth + d.delta);
+  d.colEl.style.width = `${width}px`;
+  d.widths.set(d.col.key, width);
+  widthOverrides.value = new Map(widthOverrides.value).set(d.col.key, width);
+  syncTableWidth(d.widths);
+  persistWidths();
+  emit('column-width-change', { key: d.col.key, width });
+}
+
+// 双击手柄：清除覆盖值，回到列定义宽度（弹性列回到均分）
+function resetWidth(col: EntryColumn) {
+  if (!widthOverrides.value.has(col.key)) return;
+  const next = new Map(widthOverrides.value);
+  next.delete(col.key);
+  widthOverrides.value = next;
+  // Vue 对 undefined→undefined 的样式不打补丁，拖拽时直写的内联宽度须手动还原
+  const colEl = colEls.get(col.key);
+  if (colEl) colEl.style.width = effectiveWidth(col) ?? '';
+  // 等 colgroup 按新定义重渲染后再按实际尺寸同步表格总宽（全定宽场景）
+  void nextTick(() => syncTableWidth(new Map()));
+  persistWidths();
+  emit('column-width-change', { key: col.key, width: null });
 }
 
 defineExpose({
@@ -150,7 +328,10 @@ defineExpose({
 
 <template>
   <div class="entry-table-wrap">
-    <table class="entry-table">
+    <table
+      ref="tableEl"
+      class="entry-table"
+    >
       <caption class="sr-only">
         {{ caption }}
       </caption>
@@ -159,7 +340,8 @@ defineExpose({
         <col
           v-for="col in columns"
           :key="col.key"
-          :style="{ width: colWidth(col) }"
+          :ref="setColEl(col.key)"
+          :style="{ width: effectiveWidth(col) }"
         >
       </colgroup>
       <thead>
@@ -177,6 +359,13 @@ defineExpose({
             :class="alignClass(col)"
           >
             {{ col.label }}
+            <span
+              v-if="col.resizable !== false"
+              class="col-resizer"
+              aria-hidden="true"
+              @pointerdown="onResizeStart($event, col)"
+              @dblclick="resetWidth(col)"
+            />
           </th>
         </tr>
       </thead>
@@ -294,6 +483,31 @@ defineExpose({
   border-top: 1px solid var(--et-border);
   border-right: 1px solid var(--et-border);
   border-bottom: 1px solid var(--et-border);
+}
+
+/* 列宽手柄：贴 th 右缘 8px 命中区（全在本列内，不越界到下一列被其背景遮挡），视觉为悬停/拖拽时的 2px 主色线 */
+.col-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.col-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+}
+
+.col-resizer:hover::after,
+.col-resizer.is-resizing::after {
+  background: var(--et-primary);
 }
 
 .entry-table td {
