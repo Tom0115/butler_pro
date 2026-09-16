@@ -26,9 +26,9 @@ const columns: EntryColumn[] = [
   { key: 'name', label: '商品名称', width: 230, placeholder: '输入商品名称/规格/货号/条码' },
   { key: 'spec', label: '规格型号', width: 130 },
   { key: 'unit', label: '单位', width: 80 },
-  { key: 'qty', label: '数量', width: 100, align: 'right' },
-  { key: 'price', label: '单价', width: 100, align: 'right' },
-  { key: 'discount', label: '折扣率', width: 90, align: 'right' },
+  { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
+  { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal' },
+  { key: 'discount', label: '折扣率', width: 90, align: 'right', inputMode: 'decimal' },
   {
     key: 'priceAfter',
     label: '折扣价',
@@ -147,6 +147,7 @@ onMounted(() => {
         :columns="columns"
         :rows="rows"
         :min-rows="14"
+        caption="开单明细"
       />
     </div>
     <div class="flex flex-none justify-end border-t border-[#f0f0f0] px-[12px] py-[10px] text-[14px]">

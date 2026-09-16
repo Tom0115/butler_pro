@@ -16,6 +16,12 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @theme {
+  /* 品牌主色 token（生成 :root CSS 变量 + text-primary/bg-primary 等工具类）：
+     与 App.vue naive themeOverrides.primaryColor 同源，改主色两处同步；
+     -bg 为其浅阶底色（antd colorPrimaryBg），供行悬停等大面积填充 */
+  --color-primary: #1677ff;
+  --color-primary-bg: #e6f4ff;
+
   /* 间距基数：1 单位 = 4px（p-4 = 16px） */
   --spacing: 4px;
 
