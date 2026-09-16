@@ -172,20 +172,13 @@ defineExpose({
                 :index="ri"
               />
               <input
-                v-else-if="isActive(ri, col.key)"
-                :ref="setActiveInputEl"
+                v-else-if="isActive(ri, col.key) || isHovered(ri, col.key)"
+                :ref="isActive(ri, col.key) ? setActiveInputEl : undefined"
                 v-model="row[col.key]"
                 class="entry-input"
                 :placeholder="col.placeholder"
                 @keydown="onCellKeydown($event, ri, col)"
                 @keydown.esc="onCellKeydownEscape"
-              />
-              <input
-                v-else-if="isHovered(ri, col.key)"
-                v-model="row[col.key]"
-                class="entry-input"
-                :placeholder="col.placeholder"
-                tabindex="-1"
               />
               <span
                 v-else
@@ -257,17 +250,12 @@ defineExpose({
   cursor: default;
 }
 
-/* 激活格：主色描边即"输入框边框"，输入框自身完全无边框透明，视觉 = 单元格本身 */
-.entry-cell.is-active {
+/* 编辑态/悬停预览统一样式：主色描边即"输入框边框"，输入框自身完全无边框透明，视觉 = 单元格本身 */
+.entry-cell.is-active,
+.entry-cell.is-hovered {
   outline: 2px solid #1677ff;
   outline-offset: -2px;
   padding: 0;
-}
-
-/* 悬停预览格：细一档的品牌蓝描边，不聚焦不抢键入 */
-.entry-cell.is-hovered {
-  outline: 1px solid #91caff;
-  outline-offset: -1px;
 }
 
 .entry-input {
