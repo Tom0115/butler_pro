@@ -32,9 +32,26 @@ const navColumns = computed(() => props.columns.filter((c) => c.editable !== fal
 
 const activeCell = ref<{ row: number; key: string } | null>(null);
 const activeInputEl = ref<HTMLInputElement | null>(null);
+/** 悬停预览格：鼠标移到的可编辑格显示输入框（细描边、不聚焦不抢键入），点击后才成为编辑态 */
+const hoverCell = ref<{ row: number; key: string } | null>(null);
 
 function isActive(row: number, key: string): boolean {
   return activeCell.value?.row === row && activeCell.value?.key === key;
+}
+
+function isHovered(row: number, key: string): boolean {
+  const h = hoverCell.value;
+  return h != null && h.row === row && h.key === key && !isActive(row, key);
+}
+
+function hoverEditableCell(row: number, col: EntryColumn) {
+  hoverCell.value = col.editable === false || col.slot ? null : { row, key: col.key };
+}
+
+function leaveCell(row: number, key: string) {
+  if (hoverCell.value && hoverCell.value.row === row && hoverCell.value.key === key) {
+    hoverCell.value = null;
+  }
 }
 
 function activate(row: number, col: EntryColumn) {
@@ -112,7 +129,10 @@ defineExpose({
 </script>
 
 <template>
-  <div class="entry-table-wrap">
+  <div
+    class="entry-table-wrap"
+    @mouseleave="hoverCell = null"
+  >
     <table class="entry-table">
       <thead>
         <tr>
@@ -139,9 +159,11 @@ defineExpose({
               v-for="col in columns"
               :key="col.key"
               class="entry-cell"
-              :class="{ 'is-active': isActive(ri, col.key) }"
+              :class="{ 'is-active': isActive(ri, col.key), 'is-hovered': isHovered(ri, col.key) }"
               :style="tdStyle(col)"
               @click="activate(ri, col)"
+              @mouseenter="hoverEditableCell(ri, col)"
+              @mouseleave="leaveCell(ri, col.key)"
             >
               <slot
                 v-if="col.slot"
@@ -157,6 +179,13 @@ defineExpose({
                 :placeholder="col.placeholder"
                 @keydown="onCellKeydown($event, ri, col)"
                 @keydown.esc="onCellKeydownEscape"
+              />
+              <input
+                v-else-if="isHovered(ri, col.key)"
+                v-model="row[col.key]"
+                class="entry-input"
+                :placeholder="col.placeholder"
+                tabindex="-1"
               />
               <span
                 v-else
@@ -233,6 +262,12 @@ defineExpose({
   outline: 2px solid #1677ff;
   outline-offset: -2px;
   padding: 0;
+}
+
+/* 悬停预览格：细一档的品牌蓝描边，不聚焦不抢键入 */
+.entry-cell.is-hovered {
+  outline: 1px solid #91caff;
+  outline-offset: -1px;
 }
 
 .entry-input {
