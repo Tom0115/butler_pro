@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row extends EntryRow">
 import { computed, nextTick, ref, shallowRef, toRaw, watch, watchEffect } from 'vue';
+import AppIcon from '../AppIcon.vue';
 import type { EntryColumn, EntryRow } from './types';
 
 defineOptions({ name: 'EntryTable' });
@@ -10,7 +11,10 @@ defineOptions({ name: 'EntryTable' });
  * - 列由 columns 动态传入；序号列自动生成；minRows 补空行仅作展示（对读屏隐藏）
  * - 点击可编辑单元格原位出现无边框输入框（视觉即单元格本身，主色描边）；
  *   悬停描边与空格的 placeholder 提示是纯 CSS（:hover），不切换元素、不进组件状态
- * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格
+ * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格；末行末格续行（发 append-row）
+ * - 行增删只表达意图、不改 rows：末行末格 Enter/Tab 与点击补位空行 → append-row；悬停行序号格变删除图标、
+ *   激活格上 Ctrl+Delete → delete-row(index)。消费方同步增删 rows 后，组件自动接管焦点（新行落被点列/首格，
+ *   删行后落下一行同列、末行落上一行）
  * - 行数据由消费方持有（rows 传入，组件原位改值，存原始字符串）；换算/合计由消费方处理；
  *   消费方删行/换表时激活格按行对象身份自动失效（见 watchEffect），不会把值写进错位的行
  * - 表头右缘手柄拖拽调列宽：拖拽期间直写 <col> 宽度（原生重排，不进 Vue 状态），松手提交为覆盖值
@@ -36,6 +40,10 @@ const emit = defineEmits<{
   'active-cell-change': [cell: { row: number; key: string } | null];
   // 列宽调整完成（拖拽提交或双击重置；width = null 表示已重置回列定义宽度）
   'column-width-change': [change: { key: string; width: number | null }];
+  // 请求在末尾追加一行（末行末格 Enter/Tab、点击补位空行）：消费方 push 一行即可，焦点由组件接管
+  'append-row': [];
+  // 请求删除某行（悬停序号格的删除图标、激活格上 Ctrl+Delete）：消费方 splice 即可，焦点回落由组件接管
+  'delete-row': [index: number];
 }>();
 
 // 静态列 = 只展示或插槽列：不可激活、悬停无描边、不参与跳格
@@ -63,11 +71,12 @@ function isActive(row: Row | null, key: string): boolean {
 }
 
 function setActive(row: number, key: string) {
-  const cur = activeCell.value;
-  // 已在该格则不动：点击激活格内的文本时保住光标位置，也不触发无意义的重渲染与全选
-  if (cur && cur.row === row && cur.key === key) return;
   const rowObj = props.rows[row];
   if (!rowObj) return;
+  const cur = activeCell.value;
+  // 已在该格（同下标、同列、同一行对象）则不动：点击激活格内的文本时保住光标位置，也不触发重渲染与全选；
+  // 行对象不同（删行后同下标换了行）则照常切换
+  if (cur && cur.row === row && cur.key === key && toRaw(cur.rowObj) === toRaw(rowObj)) return;
   activeCell.value = { row, key, rowObj };
   emit('active-cell-change', { row, key });
 }
@@ -100,10 +109,16 @@ function setActiveInputEl(el: unknown) {
 }
 watch(activeCell, () => void focusActive());
 
-// Enter/Tab：同行下一可编辑格 → 下一行第一个可编辑格；末行末格停住（补行由消费方负责）。
+// Enter/Tab：同行下一可编辑格 → 下一行第一个可编辑格 → 末行末格请求续行；Ctrl/Cmd+Delete 删当前行。
 // 输入法组合态（isComposing，含确认候选词的 Enter）不跳格——否则中文输商品名会中途串格
 function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
-  if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Tab')) return;
+  if (e.isComposing) return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Delete') {
+    e.preventDefault();
+    requestDelete(rowIndex, col.key);
+    return;
+  }
+  if (e.key !== 'Enter' && e.key !== 'Tab') return;
   e.preventDefault();
   const cols = navColumns.value;
   const idx = cols.findIndex((c) => c.key === col.key);
@@ -112,7 +127,36 @@ function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
     setActive(rowIndex, next.key);
     return;
   }
-  if (rowIndex + 1 < props.rows.length) setActive(rowIndex + 1, cols[0]!.key);
+  if (rowIndex + 1 < props.rows.length) {
+    setActive(rowIndex + 1, cols[0]!.key);
+    return;
+  }
+  appendRowAndActivate(cols[0]?.key);
+}
+
+// ---------------- 行增删（组件只表达意图，rows 由消费方增删） ----------------
+
+// 请求追加一行；消费方若在事件里同步 push，则把焦点落到新行的目标列（异步追加的场景由消费方自行 focusCell）
+function appendRowAndActivate(key: string | undefined) {
+  const before = props.rows.length;
+  emit('append-row');
+  if (key && props.rows.length > before) setActive(before, key);
+}
+
+// 点击补位空行：追加一行并激活被点击的列（序号/静态列落到首个可编辑列）
+function onPadClick(col: EntryColumn | null) {
+  const key = col && !isStatic(col) ? col.key : navColumns.value[0]?.key;
+  appendRowAndActivate(key);
+}
+
+// 请求删除某行；带 focusKey（键盘删行）时在消费方同步删除后接管焦点：下一行同列，末行则上一行，删空则退出编辑
+function requestDelete(rowIndex: number, focusKey?: string) {
+  const before = props.rows.length;
+  emit('delete-row', rowIndex);
+  if (!focusKey || props.rows.length >= before) return;
+  const next = rowIndex < props.rows.length ? rowIndex : rowIndex - 1;
+  if (next >= 0) setActive(next, focusKey);
+  else clearActive();
 }
 
 // Escape 离开编辑态（输入法组合态下的 Esc 先归输入法，不退出）
@@ -375,10 +419,23 @@ defineExpose({
           :key="ri"
           :aria-hidden="row ? undefined : 'true'"
         >
-          <td class="idx">
-            {{ ri + 1 }}
-          </td>
           <template v-if="row">
+            <td class="idx">
+              <span class="idx-num">{{ ri + 1 }}</span>
+              <button
+                type="button"
+                class="idx-del"
+                tabindex="-1"
+                title="删除本行"
+                aria-label="删除本行"
+                @click="requestDelete(ri)"
+              >
+                <app-icon
+                  name="trash"
+                  :size="14"
+                />
+              </button>
+            </td>
             <td
               v-for="col in columns"
               :key="col.key"
@@ -420,10 +477,17 @@ defineExpose({
           </template>
           <template v-else>
             <td
+              class="idx"
+              @click="onPadClick(null)"
+            >
+              {{ ri + 1 }}
+            </td>
+            <td
               v-for="col in columns"
               :key="col.key"
               class="entry-cell is-empty"
               :class="alignClass(col)"
+              @click="onPadClick(col)"
             />
           </template>
         </tr>
@@ -538,6 +602,37 @@ defineExpose({
 .entry-table .idx {
   text-align: center;
   color: var(--et-text-weak);
+}
+
+/* 序号格即行把手：悬停该行时序号让位给删除图标（悬停才出现，平时零噪音；无悬停的触屏不会误触） */
+.idx-del {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--et-text-weak);
+  cursor: pointer;
+}
+
+.idx-del:hover {
+  color: var(--et-text);
+}
+
+.entry-table tbody tr:hover .idx-num {
+  display: none;
+}
+
+.entry-table tbody tr:hover .idx-del {
+  display: flex;
+}
+
+/* 可编辑格与补位空行：文本光标提示"点击即可填写" */
+.entry-table tbody td.entry-cell:not(.is-static) {
+  cursor: text;
 }
 
 /* 行悬停高亮：品牌色浅阶；激活格与补位行不高亮（高亮不得盖到 input 上） */

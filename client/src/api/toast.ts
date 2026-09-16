@@ -1,4 +1,5 @@
-import { createDiscreteApi } from 'naive-ui';
+import { h } from 'vue';
+import { NButton, createDiscreteApi } from 'naive-ui';
 import { dateZhCN, zhCN } from 'naive-ui';
 
 /**
@@ -27,4 +28,29 @@ export function toastWarning(text: string) {
 
 export function toastInfo(text: string) {
   message.info(text);
+}
+
+// 可撤销操作的反馈（如开单删行）：文案 + "撤销"按钮，替代打断节奏的确认框；
+// duration 内点撤销即关闭并回调，悬停时不倒计时
+export function toastUndo(text: string, onUndo: () => void, duration = 5000) {
+  const inst = message.success(
+    () =>
+      h('span', { class: 'inline-flex items-center gap-[12px]' }, [
+        text,
+        h(
+          NButton,
+          {
+            text: true,
+            type: 'primary',
+            size: 'small',
+            onClick: () => {
+              inst.destroy();
+              onUndo();
+            },
+          },
+          { default: () => '撤销' },
+        ),
+      ]),
+    { duration, keepAliveOnHover: true },
+  );
 }

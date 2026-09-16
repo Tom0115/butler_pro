@@ -3,6 +3,8 @@ import { computed, reactive } from 'vue';
 import { NButton } from 'naive-ui';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import type { EntryColumn, EntryRow } from '@/components/ui/entry-table';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import { toastUndo } from '@/api/toast';
 import { money } from '@/utils/format';
 
 defineOptions({ name: 'DevEntryTable' });
@@ -63,6 +65,15 @@ const totalAmount = computed(() =>
 
 function addRow() {
   rows.push(emptyRow());
+}
+
+const isBlankRow = (r: DemoRow) => Object.values(r).every((v) => v === '' || v == null);
+
+// 删行不弹确认：空行直接删；有内容的行给 5 秒"撤销"（原位插回）
+function deleteRow(index: number) {
+  const [removed] = rows.splice(index, 1);
+  if (!removed || isBlankRow(removed)) return;
+  toastUndo(`已删除第 ${index + 1} 行`, () => rows.splice(Math.min(index, rows.length), 0, removed));
 }
 
 // ---------------- 性能基准（仅开发，/dev/entry-table?rows=N 预填 + window.__entryBench 压测） ----------------
@@ -132,17 +143,9 @@ onMounted(() => {
 
 <template>
   <div class="flex h-full flex-col gap-[12px] p-[16px]">
-    <div class="flex items-center justify-between">
-      <h3 class="text-[16px] font-semibold text-black/88">
-        开单表格演示（开发用）
-      </h3>
-      <n-button
-        size="small"
-        @click="addRow"
-      >
-        添加一行
-      </n-button>
-    </div>
+    <h3 class="text-[16px] font-semibold text-black/88">
+      开单表格演示（开发用）
+    </h3>
     <div class="min-h-0 flex-1">
       <entry-table
         :columns="columns"
@@ -150,15 +153,33 @@ onMounted(() => {
         :min-rows="14"
         caption="开单明细"
         persistence-key="dev-entry-table"
+        @append-row="addRow"
+        @delete-row="deleteRow"
       />
     </div>
-    <div class="flex flex-none justify-end border-t border-[#f0f0f0] px-[12px] py-[10px] text-[14px]">
-      <span class="text-black/65">
-        数量 <span class="ml-[4px] font-medium text-black/88">{{ totalQty }}</span>
-      </span>
-      <span class="ml-[24px] text-black/65">
-        金额 <span class="ml-[4px] font-medium text-black/88">{{ money(totalAmount) }}</span>
-      </span>
+    <!-- 汇总条：动作在左（低权重文字按钮，主路径是末行 Enter 续行 / 点击空行），合计在右 -->
+    <div class="flex flex-none items-center justify-between border-t border-[#f0f0f0] px-[12px] py-[6px] text-[14px]">
+      <n-button
+        text
+        size="small"
+        @click="addRow"
+      >
+        <template #icon>
+          <app-icon
+            name="plus"
+            :size="14"
+          />
+        </template>
+        添加一行
+      </n-button>
+      <div>
+        <span class="text-black/65">
+          数量 <span class="ml-[4px] font-medium text-black/88">{{ totalQty }}</span>
+        </span>
+        <span class="ml-[24px] text-black/65">
+          金额 <span class="ml-[4px] font-medium text-black/88">{{ money(totalAmount) }}</span>
+        </span>
+      </div>
     </div>
   </div>
 </template>
