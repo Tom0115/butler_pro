@@ -247,6 +247,7 @@ defineExpose({
   /* 行高/内边距/配色收口成变量：改一处全联动 */
   --et-row-h: 34px;
   --et-cell-pad-x: 8px;
+  --et-idx-w: 48px;
   --et-border: #e8e8e8;
   --et-primary: #1677ff;
   --et-row-hover: #e6f4ff;
@@ -280,7 +281,10 @@ defineExpose({
 }
 
 .entry-table td {
+  padding: 0;
   height: var(--et-row-h);
+  vertical-align: middle;
+  overflow: hidden;
   border-right: 1px solid var(--et-border);
   border-bottom: 1px solid var(--et-border);
 }
@@ -293,7 +297,8 @@ defineExpose({
   height: 100%;
 }
 
-.entry-table td.idx {
+.entry-table .idx {
+  width: var(--et-idx-w);
   text-align: center;
   color: var(--et-text-weak);
 }
