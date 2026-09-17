@@ -11,6 +11,8 @@ defineOptions({ name: 'DevEntryTable' });
 /** 开发用演示页：迭代开单表格需求用（无菜单入口，URL 直达 /dev/entry-table；?real=1 商品候选走真实接口，需已登录） */
 
 interface DemoRow extends EntryRow {
+  // 绑定系统商品的行标记（商品候选选中写入）：非空 = 身份字段（名称/规格/单位）锁定
+  productId: number | null;
   name: string;
   spec: string;
   unit: string;
@@ -21,6 +23,7 @@ interface DemoRow extends EntryRow {
 }
 
 const emptyRow = (): DemoRow => ({
+  productId: null,
   name: '',
   spec: '',
   unit: '',
@@ -218,6 +221,7 @@ const mockProductSuggest = defineSuggest<MockProduct>({
     { key: 'qty', title: '库存', width: 90, align: 'right', render: (p) => p.qty },
   ],
   onPick: (p, row) => {
+    row.productId = p.id;
     row.name = p.name;
     row.spec = p.spec;
     row.unit = p.unit;
@@ -232,7 +236,9 @@ const nameSuggest = new URLSearchParams(window.location.search).has('real')
   ? productSuggest()
   : mockProductSuggest;
 
-console.log(nameSuggest);
+// 绑定系统商品的行锁身份字段（lockedWhen 行级锁，谓词 = 已选商品）：名称格锁后有 suggest，降级为重搜入口；
+// 规格/单位硬锁（不可激活）；散客自定义行（productId 为空）全放开
+const lockIdentity = (row: Record<string, unknown>) => row.productId != null;
 
 const columns: EntryColumn[] = [
   {
@@ -241,9 +247,10 @@ const columns: EntryColumn[] = [
     width: 230,
     placeholder: '输入商品名称/规格/货号',
     suggest: nameSuggest,
+    lockedWhen: lockIdentity,
   },
-  { key: 'spec', label: '规格型号', width: 130 },
-  { key: 'unit', label: '单位', width: 80, align: 'center' },
+  { key: 'spec', label: '规格型号', width: 130, lockedWhen: lockIdentity },
+  { key: 'unit', label: '单位', width: 80, align: 'center', lockedWhen: lockIdentity },
   { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
   { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal' },
   { key: 'discount', label: '折扣率', width: 90, align: 'right', inputMode: 'decimal' },

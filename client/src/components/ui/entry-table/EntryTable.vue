@@ -38,6 +38,9 @@ defineOptions({ name: 'EntryTable' });
  *   长文本候选：列声明 secondary 折成固定行高的两行主列（名称加粗 + 规格副行，同字号主文字色、靠字重分层），
  *   key 直取的纯文本自动做命中词高亮
  *   并带 title 全文兜底；下拉宽度恒定（配置宽/单元格宽取大）再钳进容器可视宽，不换行、不随内容伸缩
+ * - 行级动态锁：列声明 lockedWhen(row)，谓词为真的行上该格锁定——无 suggest 的格不可激活（is-locked 灰显、
+ *   不进跳格链），有 suggest 的格降级为重搜入口（输入只用于搜索，离开未选中即回填原值）；
+ *   开单语义：绑定系统商品的行锁身份字段（名称/规格/单位），散客自定义行全放开，点已绑定行名称格重选商品
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
  */
 const props = withDefaults(
@@ -72,8 +75,20 @@ function isStatic(col: EntryColumn): boolean {
   return col.editable === false || !!col.slot;
 }
 
-// 可跳格的列（顺序即跳格顺序）
-const navColumns = computed(() => props.columns.filter((c) => !isStatic(c)));
+// 行级硬锁定：锁定行上无 suggest 的身份格——不可激活、灰显、不进跳格链（值由档案带出，不是本单可改的内容）
+function isLockedCell(row: Row, col: EntryColumn): boolean {
+  return !isStatic(col) && !!col.lockedWhen?.(row) && !col.suggest;
+}
+
+// 搜索入口：锁定行上的 suggest 格——仍可激活，但输入只用于重新搜索，离开未选中即回填原值（快照见 setActive/clearActive）
+function isSearchEntryCell(row: Row, col: EntryColumn): boolean {
+  return !isStatic(col) && !!col.lockedWhen?.(row) && !!col.suggest;
+}
+
+// 某行的可跳格列（顺序即跳格顺序）：静态列与该行被锁定的格不参与——跳格链按行动态（绑定行/自定义行不同）
+function navColumnsOf(row: Row): EntryColumn[] {
+  return props.columns.filter((c) => !isStatic(c) && !(c.lockedWhen?.(row) ?? false));
+}
 
 // ---------------- 激活格 ----------------
 
@@ -82,6 +97,8 @@ interface ActiveCell {
   row: number;
   key: string;
   rowObj: Row;
+  // 搜索入口格的快照原值：离开未选中即回填，transient 输入不落行（选中路径经 pickSuggest 换格，快照随旧激活态丢弃）
+  restoreValue?: string;
 }
 const activeCell = shallowRef<ActiveCell | null>(null);
 const activeInputEl = ref<HTMLInputElement | null>(null);
@@ -94,16 +111,27 @@ function isActive(row: Row, key: string): boolean {
 function setActive(row: number, key: string) {
   const rowObj = props.rows[row];
   if (!rowObj) return;
+  const col = props.columns.find((c) => c.key === key);
+  // 硬锁定格不接受激活（跳格链已排除，这里兜住 focusCell 等未校验入口）
+  if (!col || isLockedCell(rowObj, col)) return;
   const cur = activeCell.value;
   // 已在该格（同下标、同列、同一行对象）则不动：点击激活格内的文本时保住光标位置，也不触发重渲染与全选；
   // 行对象不同（删行后同下标换了行）则照常切换
   if (cur && cur.row === row && cur.key === key && toRaw(cur.rowObj) === toRaw(rowObj)) return;
-  activeCell.value = { row, key, rowObj };
+  activeCell.value = {
+    row,
+    key,
+    rowObj,
+    restoreValue: isSearchEntryCell(rowObj, col) ? String(rowObj[key] ?? '') : undefined,
+  };
   emit('active-cell-change', { row, key });
 }
 
 function clearActive() {
-  if (!activeCell.value) return;
+  const a = activeCell.value;
+  if (!a) return;
+  // 搜索入口格未选中即离开：回填快照原值（泛型 Row 索引只读，经具体类型写入）
+  if (a.restoreValue != null) (a.rowObj as EntryRow)[a.key] = a.restoreValue;
   activeCell.value = null;
   emit('active-cell-change', null);
 }
@@ -134,9 +162,9 @@ watch(activeCell, () => {
   void focusActive();
 });
 
-// 下一可编辑格：同行下一列 → 下一行首列 → 末行末格请求在末尾插入一行续写
+// 下一可编辑格：同行下一列 → 下一行首格 → 末行末格请求在末尾插入一行续写（跳格链按行动态）
 function moveNext(rowIndex: number, key: string) {
-  const cols = navColumns.value;
+  const cols = navColumnsOf(props.rows[rowIndex] ?? ({} as Row));
   const idx = cols.findIndex((c) => c.key === key);
   const next = cols[idx + 1];
   if (next) {
@@ -144,7 +172,8 @@ function moveNext(rowIndex: number, key: string) {
     return;
   }
   if (rowIndex + 1 < props.rows.length) {
-    setActive(rowIndex + 1, cols[0]!.key);
+    // 落点按"下一行"的跳格链取首格（两行的锁定状态可能不同）
+    setActive(rowIndex + 1, navColumnsOf(props.rows[rowIndex + 1])[0]!.key);
     return;
   }
   requestInsert(props.rows.length);
@@ -186,7 +215,7 @@ function onCellBlur(e: FocusEvent, rowIndex: number, col: EntryColumn) {
 function requestInsert(index: number) {
   const before = props.rows.length;
   emit('insert-row', index);
-  const key = navColumns.value[0]?.key;
+  const key = navColumnsOf(props.rows[index] ?? ({} as Row))[0]?.key;
   if (key && props.rows.length > before) setActive(index, key);
 }
 
@@ -364,7 +393,7 @@ function pickSuggest(i: number) {
   closeSuggest();
   cfg.onPick(item, a.rowObj, a.row);
   const jump = cfg.pickJumpTo;
-  if (jump && jump !== a.key && navColumns.value.some((c) => c.key === jump)) {
+  if (jump && jump !== a.key && navColumnsOf(a.rowObj).some((c) => c.key === jump)) {
     setActive(a.row, jump);
     return;
   }
@@ -725,7 +754,11 @@ defineExpose({
             class="entry-cell"
             :class="[
               alignClass(col.align),
-              { 'is-active': isActive(row, col.key), 'is-static': isStatic(col) },
+              {
+                'is-active': isActive(row, col.key),
+                'is-static': isStatic(col) || isLockedCell(row, col),
+                'is-locked': isLockedCell(row, col),
+              },
             ]"
             @click="activate(ri, col)"
           >
@@ -1076,6 +1109,11 @@ defineExpose({
 /* 空的可编辑格悬停时用 placeholder 提示（纯 CSS，不切换元素） */
 .entry-table td.entry-cell:not(.is-static):hover .entry-text.is-blank::before {
   content: attr(data-placeholder);
+  color: var(--et-text-weak);
+}
+
+/* 绑定行被锁的身份格：值由商品档案带出、本单不可改——灰显提示；is-static 已排除 text 光标与悬停描边 */
+.entry-table td.entry-cell.is-locked .entry-text {
   color: var(--et-text-weak);
 }
 
