@@ -39,8 +39,11 @@ export interface EntrySuggestColumn<Item = unknown> {
   // 列宽：数字按 px，字符串原样；不给则均分剩余
   width?: number | string;
   align?: 'left' | 'center' | 'right';
-  // 单元格渲染，默认 String(item[key])
+  // 单元格渲染，默认 String(item[key])；给 render 时该列不参与命中高亮与 title 全文（消费方自理）
   render?: (item: Item) => VNodeChild | string;
+  // 副行文本（弱色小字，渲染在主行下方，同样参与命中高亮）：把"名称+规格"这类长文本列折成
+  // 固定行高的两行主列，替代多列平铺互相挤压；主/副行各自单行省略，td 的 title 兜底全文（主行\n副行）
+  secondary?: (item: Item) => string;
 }
 
 /**

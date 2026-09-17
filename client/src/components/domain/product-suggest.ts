@@ -20,9 +20,10 @@ export interface ProductSuggestOptions {
 }
 
 // EntryTable 的商品候选适配器（domain 桶：绑定商品实体，销售/采购录入共用）：
-// 关键词走商品列表接口（服务端分词 AND 全命中，仅启用商品）；下拉为表格形式——
-// 编码 | 名称 | 规格 | 单位 | 价格 | 库存（成本类字段不进候选，服务端已按权限过滤）；
-// 选中把 ProductLineFields 写进行
+// 关键词走商品列表接口（服务端分词 AND 全命中，仅启用商品）；下拉为表格形式的"两行主列"——
+// 编码 | 商品（主行名称 + 副行 规格 · 单位）| 价格 | 库存：区分性信息（名称/规格）独占宽度，
+// 确认性信息（编码/价格/库存）收窄；主/副行各自单行省略、悬停 title 看全文、命中词主色高亮
+// （均为 EntryTable 通用层能力）。成本类字段不进候选（服务端已按权限过滤）；选中把 ProductLineFields 写进行
 export function productSuggest(options: ProductSuggestOptions = {}) {
   const priceField = options.price ?? 'salePrice';
   return defineSuggest<ProductDto>({
@@ -38,9 +39,7 @@ export function productSuggest(options: ProductSuggestOptions = {}) {
     itemKey: (p) => p.id,
     columns: [
       { key: 'code', title: '编码', width: 90 },
-      { key: 'name', title: '名称' },
-      { key: 'spec', title: '规格', width: 110 },
-      { key: 'unitName', title: '单位', width: 48, align: 'center' },
+      { key: 'name', title: '商品', secondary: (p) => [p.spec, p.unitName].filter(Boolean).join(' · ') },
       { key: priceField, title: '价格', width: 80, align: 'right', render: (p) => money(p[priceField]) },
       { key: 'qty', title: '库存', width: 90, align: 'right', render: (p) => (p.qty == null ? '' : p.qty) },
     ],

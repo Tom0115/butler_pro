@@ -30,23 +30,43 @@ const toNum = (v: unknown): number => Number(v) || 0;
 // ---------------- 商品候选：默认静态数据 + 150ms 模拟延迟（覆盖异步与竞态），?real=1 走商品接口 ----------------
 interface MockProduct {
   id: number;
+  code: string;
   name: string;
   spec: string;
   unit: string;
   price: string;
   qty: string;
 }
+// 末两条为超长名称/规格样本：验证两行主列的各行省略、title 全文与命中高亮
 const MOCK_PRODUCTS: MockProduct[] = [
-  { id: 1, name: '可口可乐', spec: '500ml', unit: '瓶', price: '3.50', qty: '120.00' },
-  { id: 2, name: '可口可乐', spec: '330ml 罐', unit: '罐', price: '3.00', qty: '48.00' },
-  { id: 3, name: '雪碧', spec: '500ml', unit: '瓶', price: '3.50', qty: '96.00' },
-  { id: 4, name: '农夫山泉', spec: '550ml', unit: '瓶', price: '2.00', qty: '240.00' },
-  { id: 5, name: '农夫山泉', spec: '1.5L', unit: '瓶', price: '4.50', qty: '60.00' },
-  { id: 6, name: '康师傅红烧牛肉面', spec: '袋装', unit: '袋', price: '4.00', qty: '80.00' },
-  { id: 7, name: '康师傅红烧牛肉面', spec: '桶装', unit: '桶', price: '5.50', qty: '36.00' },
-  { id: 8, name: '统一冰红茶', spec: '500ml', unit: '瓶', price: '3.00', qty: '72.00' },
-  { id: 9, name: '旺旺雪饼', spec: '84g', unit: '袋', price: '6.00', qty: '30.00' },
-  { id: 10, name: '奥利奥', spec: '97g 原味', unit: '包', price: '7.50', qty: '25.00' },
+  { id: 1, code: '100001', name: '可口可乐', spec: '500ml', unit: '瓶', price: '3.50', qty: '120.00' },
+  { id: 2, code: '100002', name: '可口可乐', spec: '330ml 罐', unit: '罐', price: '3.00', qty: '48.00' },
+  { id: 3, code: '100003', name: '雪碧', spec: '500ml', unit: '瓶', price: '3.50', qty: '96.00' },
+  { id: 4, code: '100004', name: '农夫山泉', spec: '550ml', unit: '瓶', price: '2.00', qty: '240.00' },
+  { id: 5, code: '100005', name: '农夫山泉', spec: '1.5L', unit: '瓶', price: '4.50', qty: '60.00' },
+  { id: 6, code: '100006', name: '康师傅红烧牛肉面', spec: '袋装', unit: '袋', price: '4.00', qty: '80.00' },
+  { id: 7, code: '100007', name: '康师傅红烧牛肉面', spec: '桶装', unit: '桶', price: '5.50', qty: '36.00' },
+  { id: 8, code: '100008', name: '统一冰红茶', spec: '500ml', unit: '瓶', price: '3.00', qty: '72.00' },
+  { id: 9, code: '100009', name: '旺旺雪饼', spec: '84g', unit: '袋', price: '6.00', qty: '30.00' },
+  { id: 10, code: '100010', name: '奥利奥', spec: '97g 原味', unit: '包', price: '7.50', qty: '25.00' },
+  {
+    id: 11,
+    code: '100587',
+    name: '德力西小型断路器空气开关家用漏电保护器带过载短路保护',
+    spec: '2P 63A DZ47-60 漏电保护型',
+    unit: '台',
+    price: '68.00',
+    qty: '45.00',
+  },
+  {
+    id: 12,
+    code: '100903',
+    name: '飞利浦LED面板灯嵌入式600x600厨房卫生间办公室照明灯具',
+    spec: '36W 4000K 中性白光 铝合金边框',
+    unit: '片',
+    price: '45.00',
+    qty: '88.00',
+  },
 ];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const mockProductSuggest = defineSuggest<MockProduct>({
@@ -54,17 +74,18 @@ const mockProductSuggest = defineSuggest<MockProduct>({
     await wait(150);
     const words = keyword.toLowerCase().split(/\s+/).filter(Boolean);
     return MOCK_PRODUCTS.filter((p) => {
-      const text = `${p.name} ${p.spec}`.toLowerCase();
+      const text = `${p.code} ${p.name} ${p.spec}`.toLowerCase();
       return words.every((w) => text.includes(w));
     });
   },
   itemKey: (p) => p.id,
+  // 与 product-suggest 同形态：编码 | 商品（名称 + 规格·单位副行）| 价格 | 库存；
+  // 数字列走 render（render 列不参与命中高亮），否则搜"00"会把 120.00 里的 00 也染色
   columns: [
-    { key: 'name', title: '名称' },
-    { key: 'spec', title: '规格', width: 100 },
-    { key: 'unit', title: '单位', width: 48, align: 'center' },
+    { key: 'code', title: '编码', width: 72 },
+    { key: 'name', title: '商品', secondary: (p) => [p.spec, p.unit].filter(Boolean).join(' · ') },
     { key: 'price', title: '价格', width: 80, align: 'right', render: (p) => money(p.price) },
-    { key: 'qty', title: '库存', width: 90, align: 'right' },
+    { key: 'qty', title: '库存', width: 90, align: 'right', render: (p) => p.qty },
   ],
   onPick: (p, row) => {
     row.name = p.name;

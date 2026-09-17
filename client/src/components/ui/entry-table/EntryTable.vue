@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="Row extends EntryRow">
 import {
   computed,
+  h,
   nextTick,
   onBeforeUnmount,
   ref,
@@ -11,6 +12,7 @@ import {
   type FunctionalComponent,
 } from 'vue';
 import AppIcon from '../AppIcon.vue';
+import { highlightText, splitKeywords } from './suggest';
 import type { EntryColumn, EntryRow, EntrySuggest, EntrySuggestColumn } from './types';
 
 defineOptions({ name: 'EntryTable' });
@@ -32,7 +34,9 @@ defineOptions({ name: 'EntryTable' });
  * - 列定义 suggest = 单元格候选补全（业务无关）：输入防抖搜索，候选下拉是滚动容器内的绝对定位层——
  *   随内容原生滚动、被容器裁剪（盖不到表格外），可给 columns 渲染成带表头的表格形式；
  *   ↑↓ 换高亮、Enter/Tab 选中并跳下一格、Esc 先关列表再退出编辑；回车时防抖未到或请求在途 → "到达即选首条"，
- *   旧请求按序号丢弃。搜什么/怎么画/填什么全由消费方在 suggest 里提供
+ *   旧请求按序号丢弃。搜什么/怎么画/填什么全由消费方在 suggest 里提供。
+ *   长文本候选：列声明 secondary 折成固定行高的两行主列（主行 + 弱色副行），key 直取的纯文本自动做命中词高亮
+ *   并带 title 全文兜底；下拉宽度恒定（配置宽/单元格宽取大）再钳进容器可视宽，不换行、不随内容伸缩
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
  */
 const props = withDefaults(
@@ -187,14 +191,21 @@ function requestDelete(index: number) {
 
 // ---------------- 候选补全（列定义 suggest；表格管下拉/键盘/防抖/竞态，消费方管搜什么/怎么画/填什么） ----------------
 
-const SUGGEST_MAX_HEIGHT = 240;
 const SUGGEST_MIN_WIDTH = 360;
+// 下拉行高估算（与样式一致）：单行候选 32；两行主列（列声明 secondary）46；表头 30 + 上下 padding 8
+const SG_ROW_H = 32;
+const SG_STACKED_ROW_H = 46;
+// 最大高度：单行形态约 7 条；两行形态行更高，放宽到约 6 条，不至于两行刚展开就出滚动条
+const SG_MAX_H = 240;
+const SG_STACKED_MAX_H = 320;
 
 // UI 态（驱动下拉渲染）
 const sgOpen = ref(false);
 const sgLoading = ref(false);
 const sgItems = shallowRef<unknown[]>([]);
 const sgHighlight = ref(0);
+// 当前展示候选对应的关键词（结果到达时随 items 一起更新，命中高亮据此分词；在途请求不提前改，避免旧列表闪新高亮）
+const sgKeyword = ref('');
 const sgStyle = shallowRef<Record<string, string>>({});
 const sgListEl = ref<HTMLElement | null>(null);
 
@@ -218,16 +229,38 @@ const activeSuggest = computed<EntrySuggest | null>(() => {
   return props.columns.find((c) => c.key === a.key)?.suggest ?? null;
 });
 
-// 候选单元格视图：表格形式取列配置（render 优先，否则 String(item[key])）；列表形式走 suggest.render
-const SuggestItemView: FunctionalComponent<{ item: unknown; column?: EntrySuggestColumn }> = (p) => {
+// 候选单元格视图。表格形式：render 优先（消费方自理，不做高亮/title）；否则 key 直取纯文本并做命中词高亮，
+// 列声明 secondary 时渲染主行 + 副行的两行结构（副行为空则退回单行）。列表形式走 suggest.render。
+// 运行时声明 props：函数式组件不声明则全部按 attrs 落到根节点（item/column 会被序列化成 DOM 属性）
+const SuggestItemView: FunctionalComponent<{
+  item: unknown;
+  column?: EntrySuggestColumn;
+  keyword?: string;
+}> = (p) => {
   if (p.column) {
-    return p.column.render
-      ? p.column.render(p.item)
-      : String((p.item as Record<string, unknown>)[p.column.key] ?? '');
+    if (p.column.render) return p.column.render(p.item);
+    const tokens = splitKeywords(p.keyword ?? '');
+    const main = String((p.item as Record<string, unknown>)[p.column.key] ?? '');
+    const sub = p.column.secondary?.(p.item) ?? '';
+    if (!sub) return highlightText(main, tokens);
+    return h('span', { class: 'sg-stack' }, [
+      h('span', { class: 'sg-main' }, highlightText(main, tokens)),
+      h('span', { class: 'sg-sub' }, highlightText(sub, tokens)),
+    ]);
   }
   const cfg = activeSuggest.value;
   return cfg?.render ? cfg.render(p.item) : String(p.item);
 };
+SuggestItemView.props = ['item', 'column', 'keyword'];
+
+// 纯文本列（key 直取）的 td 原生 title 兜底全文，两行主列把主/副行都带上；render 列由消费方自理
+function sgCellTitle(col: EntrySuggestColumn, item: unknown): string | undefined {
+  if (col.render) return undefined;
+  const main = String((item as Record<string, unknown>)[col.key] ?? '');
+  const sub = col.secondary?.(item) ?? '';
+  const text = sub ? `${main}\n${sub}` : main;
+  return text || undefined;
+}
 
 // 输入即防抖搜索。关键词直接读 input 值（不依赖 v-model 监听顺序）；输入法组合中不搜，Vue 在 compositionend 后
 // 会补发一次 input 事件，此时再搜
@@ -274,6 +307,7 @@ async function runSearch() {
   sgLoading.value = false;
   sgItems.value = items;
   sgHighlight.value = 0;
+  sgKeyword.value = req.keyword;
   // 高度按候选数估算、并据此决定是否上翻：结果到达后必须重算一次（打开时还是"搜索中"的一行高）
   updateSuggestPos();
   if (sgPickOnArrive) {
@@ -349,7 +383,8 @@ function closeSuggest() {
 // 下拉是滚动容器内的绝对定位层：坐标 = 视口坐标 − 容器视口原点 + 滚动量。
 // 不用 Teleport + fixed——fixed 层在滚动时由合成线程先滚、JS 事件后追，会滞后一两帧浮在页面上；
 // 绝对定位随内容原生滚动且被容器 overflow 裁剪，结构上盖不到表格外（z-index 只需压过吸顶表头/合计）。
-// 下方空间不够且上方更宽裕时翻到单元格上方；高度按候选数估算，宽度取单元格宽与配置宽的较大者并夹在可视区内
+// 下方空间不够且上方更宽裕时翻到单元格上方；高度按候选数与行形态估算，宽度取单元格宽与配置宽的较大者、
+// 再钳进容器可视宽（下限仍不低于配置宽，极窄容器宁可被裁剪也不缩成不可用的窄条），左缘夹在可视区内
 function updateSuggestPos() {
   const wrap = wrapEl.value;
   const td = activeInputEl.value?.closest('td');
@@ -357,15 +392,19 @@ function updateSuggestPos() {
   if (!wrap || !td || !cfg) return;
   const tdR = td.getBoundingClientRect();
   const wrapR = wrap.getBoundingClientRect();
-  const width = Math.max(tdR.width, cfg.width ?? SUGGEST_MIN_WIDTH);
+  const width = Math.min(
+    Math.max(tdR.width, cfg.width ?? SUGGEST_MIN_WIDTH),
+    Math.max(wrap.clientWidth - 8, SUGGEST_MIN_WIDTH),
+  );
   const left = Math.max(
     wrap.scrollLeft,
     Math.min(tdR.left - wrapR.left + wrap.scrollLeft, wrap.scrollLeft + wrap.clientWidth - width - 8),
   );
   const spaceBelow = wrapR.bottom - Math.max(wrapR.top, tdR.bottom);
+  const stacked = !!cfg.columns?.some((c) => c.secondary);
   const estHeight = Math.min(
-    SUGGEST_MAX_HEIGHT,
-    sgItems.value.length ? 30 + sgItems.value.length * 32 + 8 : 34,
+    stacked ? SG_STACKED_MAX_H : SG_MAX_H,
+    sgItems.value.length ? 30 + sgItems.value.length * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + 8 : 34,
   );
   const spaceAbove = tdR.top - wrapR.top;
   const flip = spaceBelow < estHeight + 8 && spaceAbove > spaceBelow;
@@ -707,6 +746,7 @@ defineExpose({
                 class="entry-text"
                 :class="{ 'is-blank': !cellText(row, col) }"
                 :data-placeholder="col.placeholder"
+                :title="cellText(row, col) || undefined"
               >{{ cellText(row, col) }}</span>
             </div>
           </td>
@@ -786,11 +826,13 @@ defineExpose({
             <td
               v-for="c in activeSuggest.columns"
               :key="c.key"
-              :class="alignClass(c.align)"
+              :class="[alignClass(c.align), { 'is-stacked': !!c.secondary }]"
+              :title="sgCellTitle(c, item)"
             >
               <suggest-item-view
                 :item="item"
                 :column="c"
+                :keyword="sgKeyword"
               />
             </td>
           </tr>
@@ -1106,6 +1148,38 @@ defineExpose({
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 两行主列（列声明 secondary）：主行 20 + 副行 16 + 上下 padding 10 = 46px 固定行高（与脚本 SG_STACKED_ROW_H 一致）。
+   td 的 text-overflow 只管自身行内内容，块级子行要各自省略——两行互不影响、超长各截各的。
+   内部节点由函数式组件 SuggestItemView 渲染，拿不到 scoped 属性，经 :deep 从 td 向下选 */
+.entry-suggest-table td.is-stacked {
+  height: 46px;
+  padding: 5px 8px;
+}
+
+.entry-suggest-table td :deep(.sg-main),
+.entry-suggest-table td :deep(.sg-sub) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-suggest-table td :deep(.sg-main) {
+  line-height: 20px;
+}
+
+.entry-suggest-table td :deep(.sg-sub) {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--et-text-weak);
+}
+
+/* 命中词：主色加粗、不铺底色（与整行高亮底叠加仍清晰） */
+.entry-suggest-table td :deep(.sg-hl) {
+  color: var(--et-primary);
+  font-weight: 600;
 }
 
 .entry-suggest-table tbody tr {
