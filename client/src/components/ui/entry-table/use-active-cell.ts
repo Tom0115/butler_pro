@@ -37,7 +37,8 @@ export function useActiveCell<Row extends EntryRow>(options: {
     return a != null && toRaw(a.rowObj) === toRaw(row) && a.key === key;
   }
 
-  // 行级硬锁定：锁定行上无 suggest 的身份格——不可激活、灰显、不进跳格链（值由档案带出，不是本单可改的内容）
+  // 行级硬锁定：锁定行上无 suggest 的身份格——不可激活、不进跳格链（值由档案带出，文字颜色与其他格一致，
+  // 不可编辑靠交互表达：点击无响应）
   function isLockedCell(row: Row, col: EntryColumn): boolean {
     return !isStatic(col) && !!col.lockedWhen?.(row) && !col.suggest;
   }

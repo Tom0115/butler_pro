@@ -67,7 +67,7 @@ export interface EntryColumn {
   align?: 'left' | 'center' | 'right';
   // 是否可编辑（点击出输入框），默认 true
   editable?: boolean;
-  // 行级动态锁：对本行返回 true 时该格锁定——无 suggest 的格不可激活（灰显、不进跳格链），
+  // 行级动态锁：对本行返回 true 时该格锁定——无 suggest 的格不可激活（不进跳格链，文字颜色与其他格一致），
   // 有 suggest 的格降级为"重搜入口"（仍可激活输入搜索，离开未选中即回填原值）。
   // 典型：绑定系统商品的行锁身份字段（名称/规格/单位），谓词如 (row) => row.productId != null；
   // 未绑定行（散客自定义行）谓词为假，全部放开

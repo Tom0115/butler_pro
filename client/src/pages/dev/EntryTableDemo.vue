@@ -29,7 +29,8 @@ const emptyRow = (): DemoRow => ({
   unit: '',
   qty: null,
   price: null,
-  discount: null,
+  // 折扣率默认 100（不打折）：显式落在格子里，与"空值按 100 参与计算"的口径互为印证
+  discount: '100',
   remark: '',
 });
 // 初始行数：行结构与初始数量都由持有 rows 的页面决定（组件不拥有数据，不再提供补位行）

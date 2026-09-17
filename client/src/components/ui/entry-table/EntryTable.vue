@@ -30,8 +30,8 @@ defineOptions({ name: 'EntryTable' });
  *   长文本候选：列声明 secondary 折成固定行高的两行主列（名称 + 规格副行，同字号主文字色），
  *   key 直取的纯文本自动做命中词高亮并带 title 全文兜底；下拉宽度恒定（配置宽/单元格宽取大）
  *   再钳进容器可视宽，不换行、不随内容伸缩
- * - 行级动态锁：列声明 lockedWhen(row)，谓词为真的行上该格锁定——无 suggest 的格不可激活（is-locked 灰显、
- *   不进跳格链），有 suggest 的格降级为重搜入口（输入只用于搜索，离开未选中即回填原值）；
+ * - 行级动态锁：列声明 lockedWhen(row)，谓词为真的行上该格锁定——无 suggest 的格不可激活（is-locked、
+ *   不进跳格链，文字颜色与其他格一致），有 suggest 的格降级为重搜入口（输入只用于搜索，离开未选中即回填原值）；
  *   开单语义：绑定系统商品的行锁身份字段（名称/规格/单位），散客自定义行全放开，点已绑定行名称格重选商品
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
  * 文件布局：编辑态/候选/列宽三个 composable 同目录（use-active-cell / use-entry-suggest / use-column-width），
@@ -528,10 +528,8 @@ defineExpose({
   color: var(--et-text-weak);
 }
 
-/* 绑定行被锁的身份格：值由商品档案带出、本单不可改——灰显提示；is-static 已排除 text 光标与悬停描边 */
-.entry-table td.entry-cell.is-locked .entry-text {
-  color: var(--et-text-weak);
-}
+/* 绑定行被锁的身份格：值由商品档案带出、本单不可改——文字颜色与其他格一致（不灰显），不可编辑靠交互表达
+   （is-static 已排除 text 光标与悬停描边；点击无响应） */
 
 /* 与 .entry-text 同为 flex 居中的单行盒（高度自适应行高，不撑满单元格）：
    input 一旦 height:100%，Chrome 会在输入框内部再做一次垂直居中，其像素吸附比普通块低 1px，
