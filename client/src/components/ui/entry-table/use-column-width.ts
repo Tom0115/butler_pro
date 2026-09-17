@@ -1,0 +1,188 @@
+import { nextTick, shallowRef, watch, type Ref } from 'vue';
+import type { EntryColumn } from './types';
+
+// 列宽（定义 + 拖拽覆盖 + 持久化）：
+// - 覆盖值（列 key → px）优先于列定义 width，按 persistenceKey 落 localStorage（butler-entry-table-widths:<key>）
+// - 拖拽 = 表头右缘手柄 + Pointer Events（setPointerCapture，鼠标/触屏统一）；拖拽期间 rAF 合帧直写 <col> 宽度
+//   （原生重排，tbody 零 DOM 变动、不进 Vue 状态），松手才提交覆盖值；双击手柄重置，单击不落覆盖值
+// - 无弹性列（全部定宽）时表格总宽跟随列宽之和（横向滚动消化），拖拽才不会被浏览器按比例"回弹"；
+//   有弹性列时保持 width:100%，增量由弹性列吸收
+export function useColumnWidth(options: {
+  columns: () => EntryColumn[];
+  persistenceKey: () => string | undefined;
+  tableEl: Ref<HTMLTableElement | null>;
+  emit: (change: { key: string; width: number | null }) => void;
+}) {
+  const { tableEl } = options;
+  const MIN_COL_WIDTH = 60;
+  const IDX_COL_WIDTH = 56;
+  const storageKey = () => {
+    const key = options.persistenceKey();
+    return key ? `butler-entry-table-widths:${key}` : null;
+  };
+
+  // 拖拽覆盖值（列 key → px），优先于列定义 width；整体替换以触发 colgroup 重渲染
+  const widthOverrides = shallowRef<Map<string, number>>(loadWidths());
+
+  function loadWidths(): Map<string, number> {
+    const key = storageKey();
+    if (!key) return new Map();
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return new Map();
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const entries: Array<[string, number]> = [];
+      for (const [k, v] of Object.entries(parsed)) if (typeof v === 'number' && v > 0) entries.push([k, v]);
+      return new Map(entries);
+    } catch {
+      // 存储不可用或内容损坏：按无持久化处理
+      return new Map();
+    }
+  }
+
+  function persistWidths() {
+    const key = storageKey();
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(Object.fromEntries(widthOverrides.value)));
+    } catch {
+      // 隐私模式/配额不足：静默降级为仅本次挂载有效
+    }
+  }
+
+  // 列实际宽度：拖拽覆盖值 > 列定义（数字按 px，字符串原样）；undefined = 弹性列，均分剩余空间
+  function effectiveWidth(col: EntryColumn): string | undefined {
+    const override = widthOverrides.value.get(col.key);
+    if (override != null) return `${override}px`;
+    return typeof col.width === 'number' ? `${col.width}px` : col.width || undefined;
+  }
+
+  // <col> 的 DOM 句柄：拖拽期间直写宽度（不经 Vue 状态，原生重排零重渲染）
+  const colEls = new Map<string, HTMLTableColElement>();
+  function setColEl(key: string) {
+    return (el: unknown) => {
+      if (el) colEls.set(key, el as HTMLTableColElement);
+      else colEls.delete(key);
+    };
+  }
+
+  // 列的像素宽：px 定义直接取数；百分比/未定宽从当前渲染尺寸物化
+  function pixelWidth(col: EntryColumn): number {
+    const w = effectiveWidth(col);
+    const n = w?.endsWith('px') ? Number.parseFloat(w) : Number.NaN;
+    if (Number.isFinite(n)) return n;
+    return colEls.get(col.key)?.getBoundingClientRect().width ?? MIN_COL_WIDTH;
+  }
+
+  // 无弹性列（全部定宽）时，表格总宽跟随列宽之和（横向滚动消化），拖拽才不会被浏览器按比例"回弹"；
+  // 有弹性列时保持 width:100%，增量由弹性列吸收
+  function syncTableWidth(widths: Map<string, number>) {
+    const table = tableEl.value;
+    if (!table) return;
+    if (options.columns().some((c) => effectiveWidth(c) == null)) {
+      table.style.width = '';
+      return;
+    }
+    let sum = IDX_COL_WIDTH;
+    for (const c of options.columns()) sum += Math.round(widths.get(c.key) ?? pixelWidth(c));
+    table.style.width = `${sum}px`;
+  }
+
+  function clampWidth(col: EntryColumn, width: number): number {
+    return Math.max(col.minWidth ?? MIN_COL_WIDTH, Math.round(width));
+  }
+
+  // 消费方换列定义（弹性列增减）后重新判定表格总宽的钉住/放开
+  watch(
+    options.columns,
+    () => void nextTick(() => syncTableWidth(new Map())),
+  );
+
+  interface ResizeDrag {
+    col: EntryColumn;
+    colEl: HTMLTableColElement;
+    handle: HTMLElement;
+    startX: number;
+    startWidth: number;
+    delta: number;
+    raf: number;
+    // 拖拽开始时各列的像素宽快照（供全定宽场景累加表格总宽）
+    widths: Map<string, number>;
+  }
+  let drag: ResizeDrag | null = null;
+
+  // 指针事件 + setPointerCapture：鼠标/触屏统一，拖出表头仍持续跟踪；pointermove 经 rAF 合帧后直写 <col>
+  function onResizeStart(e: PointerEvent, col: EntryColumn) {
+    if (drag || col.resizable === false || e.button !== 0) return;
+    const colEl = colEls.get(col.key);
+    const handle = e.currentTarget as HTMLElement | null;
+    if (!colEl || !handle) return;
+    e.preventDefault();
+    const widths = new Map(options.columns().map((c) => [c.key, pixelWidth(c)] as const));
+    const startWidth = widths.get(col.key) ?? MIN_COL_WIDTH;
+    // 未定宽/百分比列先物化为 px，之后的增量才有确定基准
+    colEl.style.width = `${startWidth}px`;
+    drag = { col, colEl, handle, startX: e.clientX, startWidth, delta: 0, raf: 0, widths };
+    handle.classList.add('is-resizing');
+    handle.setPointerCapture(e.pointerId);
+    handle.addEventListener('pointermove', onResizeMove);
+    handle.addEventListener('pointerup', onResizeEnd);
+    handle.addEventListener('pointercancel', onResizeEnd);
+  }
+
+  function onResizeMove(e: PointerEvent) {
+    const d = drag;
+    if (!d) return;
+    d.delta = e.clientX - d.startX;
+    if (d.raf) return;
+    d.raf = requestAnimationFrame(() => {
+      d.raf = 0;
+      if (drag !== d) return;
+      const width = clampWidth(d.col, d.startWidth + d.delta);
+      d.colEl.style.width = `${width}px`;
+      d.widths.set(d.col.key, width);
+      syncTableWidth(d.widths);
+    });
+  }
+
+  function onResizeEnd() {
+    const d = drag;
+    if (!d) return;
+    drag = null;
+    if (d.raf) cancelAnimationFrame(d.raf);
+    d.handle.classList.remove('is-resizing');
+    d.handle.removeEventListener('pointermove', onResizeMove);
+    d.handle.removeEventListener('pointerup', onResizeEnd);
+    d.handle.removeEventListener('pointercancel', onResizeEnd);
+    // 未真正拖动（如双击前的单击）：不产生覆盖值，物化的内联宽度还原为定义值
+    if (Math.abs(d.delta) < 1) {
+      d.colEl.style.width = effectiveWidth(d.col) ?? '';
+      syncTableWidth(d.widths);
+      return;
+    }
+    const width = clampWidth(d.col, d.startWidth + d.delta);
+    d.colEl.style.width = `${width}px`;
+    d.widths.set(d.col.key, width);
+    widthOverrides.value = new Map(widthOverrides.value).set(d.col.key, width);
+    syncTableWidth(d.widths);
+    persistWidths();
+    options.emit({ key: d.col.key, width });
+  }
+
+  // 双击手柄：清除覆盖值，回到列定义宽度（弹性列回到均分）
+  function resetWidth(col: EntryColumn) {
+    if (!widthOverrides.value.has(col.key)) return;
+    const next = new Map(widthOverrides.value);
+    next.delete(col.key);
+    widthOverrides.value = next;
+    // Vue 对 undefined→undefined 的样式不打补丁，拖拽时直写的内联宽度须手动还原
+    const colEl = colEls.get(col.key);
+    if (colEl) colEl.style.width = effectiveWidth(col) ?? '';
+    // 等 colgroup 按新定义重渲染后再按实际尺寸同步表格总宽（全定宽场景）
+    void nextTick(() => syncTableWidth(new Map()));
+    persistWidths();
+    options.emit({ key: col.key, width: null });
+  }
+
+  return { widthOverrides, effectiveWidth, setColEl, onResizeStart, resetWidth };
+}

@@ -1,0 +1,275 @@
+<script setup lang="ts">
+import { h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
+import { highlightText, splitKeywords } from './suggest';
+import type { EntrySuggest, EntrySuggestColumn } from './types';
+
+defineOptions({ name: 'EntrySuggestLayer' });
+
+// 候选下拉层（EntryTable 的子组件，纯展示）：滚动容器内的绝对定位层——随内容原生滚动、被容器裁剪
+// （盖不到表格外，z-index 2 压过吸顶表头/合计），定位样式（left/top/width/maxHeight）由 useEntrySuggest 算好传入。
+// 键盘与选中决策在上层：悬停/点选只外抛 hover/pick，mousedown.prevent 保住输入框焦点（否则先触发 blur 退出编辑）
+const props = defineProps<{
+  // 当前激活列的候选配置（表格形式 columns / 列表形式 render / 空文案）
+  suggest: EntrySuggest | null;
+  items: unknown[];
+  highlight: number;
+  // 命中高亮分词用（结果到达时随 items 更新）
+  keyword: string;
+  loading: boolean;
+  posStyle: Record<string, string>;
+}>();
+
+const emit = defineEmits<{
+  hover: [index: number];
+  pick: [index: number];
+}>();
+
+const rootEl = ref<HTMLElement | null>(null);
+
+// 候选单元格视图。表格形式：render 优先（消费方自理，不做高亮/title）；否则 key 直取纯文本并做命中词高亮，
+// 列声明 secondary 时渲染主行 + 副行的两行结构（副行为空则退回单行）。列表形式走 suggest.render。
+// 运行时声明 props：函数式组件不声明则全部按 attrs 落到根节点（item/column 会被序列化成 DOM 属性）
+const SuggestItemView: FunctionalComponent<{
+  item: unknown;
+  column?: EntrySuggestColumn;
+  keyword?: string;
+}> = (p) => {
+  if (p.column) {
+    if (p.column.render) return p.column.render(p.item);
+    const tokens = splitKeywords(p.keyword ?? '');
+    const main = String((p.item as Record<string, unknown>)[p.column.key] ?? '');
+    const sub = p.column.secondary?.(p.item) ?? '';
+    if (!sub) return highlightText(main, tokens);
+    return h('span', { class: 'sg-stack' }, [
+      h('span', { class: 'sg-main' }, highlightText(main, tokens)),
+      h('span', { class: 'sg-sub' }, highlightText(sub, tokens)),
+    ]);
+  }
+  return props.suggest?.render ? props.suggest.render(p.item) : String(p.item);
+};
+SuggestItemView.props = ['item', 'column', 'keyword'];
+
+// 纯文本列（key 直取）的 td 原生 title 兜底全文，两行主列把主/副行都带上；render 列由消费方自理
+function sgCellTitle(col: EntrySuggestColumn, item: unknown): string | undefined {
+  if (col.render) return undefined;
+  const main = String((item as Record<string, unknown>)[col.key] ?? '');
+  const sub = col.secondary?.(item) ?? '';
+  const text = sub ? `${main}\n${sub}` : main;
+  return text || undefined;
+}
+
+// 候选下拉的列宽：数字按 px，字符串原样；不给则均分剩余（同主表 colgroup 规则）
+function suggestColWidth(col: EntrySuggestColumn): string | undefined {
+  return typeof col.width === 'number' ? `${col.width}px` : col.width || undefined;
+}
+
+// 对齐映射为 class（默认左对齐不加类），td/th 不写内联样式
+const ALIGN_CLASS = { left: undefined, center: 'ta-center', right: 'ta-right' } as const;
+function alignClass(align?: 'left' | 'center' | 'right'): string | undefined {
+  return ALIGN_CLASS[align ?? 'left'];
+}
+
+// 高亮项随键盘滚入列表可视区
+watch(
+  () => props.highlight,
+  () => {
+    void nextTick(() => rootEl.value?.querySelector('.is-highlight')?.scrollIntoView({ block: 'nearest' }));
+  },
+);
+</script>
+
+<template>
+  <div
+    ref="rootEl"
+    class="entry-suggest"
+    :style="posStyle"
+    role="listbox"
+    @mousedown.prevent
+  >
+    <div
+      v-if="loading && !items.length"
+      class="entry-suggest-hint"
+    >
+      搜索中…
+    </div>
+    <div
+      v-else-if="!items.length"
+      class="entry-suggest-hint"
+    >
+      {{ suggest?.emptyText ?? '无匹配' }}
+    </div>
+    <!-- 表格形式：表头 + 列对齐的 mini 表格（列由 suggest.columns 定义） -->
+    <table
+      v-else-if="suggest?.columns"
+      class="entry-suggest-table"
+    >
+      <colgroup>
+        <col
+          v-for="c in suggest.columns"
+          :key="c.key"
+          :style="{ width: suggestColWidth(c) }"
+        >
+      </colgroup>
+      <thead>
+        <tr>
+          <th
+            v-for="c in suggest.columns"
+            :key="c.key"
+            :class="alignClass(c.align)"
+            scope="col"
+          >
+            {{ c.title }}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="(item, i) in items"
+          :key="suggest.itemKey ? suggest.itemKey(item) : i"
+          :class="{ 'is-highlight': i === highlight }"
+          role="option"
+          :aria-selected="i === highlight"
+          @mouseenter="emit('hover', i)"
+          @click="emit('pick', i)"
+        >
+          <td
+            v-for="c in suggest.columns"
+            :key="c.key"
+            :class="[alignClass(c.align), { 'is-stacked': !!c.secondary }]"
+            :title="sgCellTitle(c, item)"
+          >
+            <suggest-item-view
+              :item="item"
+              :column="c"
+              :keyword="keyword"
+            />
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <!-- 列表形式：无 columns 时的简单行 -->
+    <template v-else>
+      <div
+        v-for="(item, i) in items"
+        :key="suggest?.itemKey ? suggest.itemKey(item) : i"
+        class="entry-suggest-item"
+        :class="{ 'is-highlight': i === highlight }"
+        role="option"
+        :aria-selected="i === highlight"
+        @mouseenter="emit('hover', i)"
+        @click="emit('pick', i)"
+      >
+        <suggest-item-view :item="item" />
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+/* 候选下拉：滚动容器内的绝对定位层（位置由 useEntrySuggest 按激活格算成内容坐标），随内容原生滚动、
+   被容器裁剪；z-index 只需压过吸顶表头/合计（z=1），结构上盖不到表格外。
+   --et-* 变量定义在 .entry-table-wrap 上，经 DOM 继承进来 */
+.entry-suggest {
+  position: absolute;
+  z-index: 2;
+  overflow-y: auto;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid var(--et-border);
+  border-radius: 4px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  font-size: 13px;
+  color: var(--et-text);
+}
+
+.entry-suggest-item {
+  padding: 0 12px;
+  height: 32px;
+  line-height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* 表格形式的下拉：列对齐依赖真实表格；表头在列表内吸顶，行整行高亮 */
+.entry-suggest-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-suggest-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 5px 8px;
+  background: var(--et-th-bg);
+  font-weight: 500;
+  color: var(--et-text-weak);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.entry-suggest-table td {
+  padding: 6px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 两行主列（列声明 secondary）：主行 20 + 副行 18 + 上下 padding 10 = 48px 固定行高（与 use-entry-suggest 的
+   SG_STACKED_ROW_H 一致）。名称加粗（600）、规格常规（400），两行同为 13px 主文字色——规格是区分性主键
+   （电气元器件类按型号选品），层级靠字重表达而非弱化成注释。
+   td 的 text-overflow 只管自身行内内容，块级子行要各自省略——两行互不影响、超长各截各的。
+   内部节点由函数式组件 SuggestItemView 渲染，拿不到 scoped 属性，经 :deep 从 td 向下选 */
+.entry-suggest-table td.is-stacked {
+  height: 48px;
+  padding: 5px 8px;
+}
+
+.entry-suggest-table td :deep(.sg-main),
+.entry-suggest-table td :deep(.sg-sub) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-suggest-table td :deep(.sg-main) {
+  line-height: 20px;
+}
+
+.entry-suggest-table td :deep(.sg-sub) {
+  line-height: 18px;
+}
+
+/* 命中词：主色加粗、不铺底色（与整行高亮底叠加仍清晰） */
+.entry-suggest-table td :deep(.sg-hl) {
+  color: var(--et-primary);
+  font-weight: 600;
+}
+
+.entry-suggest-table tbody tr {
+  cursor: pointer;
+}
+
+.entry-suggest-table tbody tr.is-highlight {
+  background: var(--et-row-hover);
+}
+
+/* 候选下拉的列对齐 class（主表的 .ta-* 挂在 .entry-table 子树，下拉在本组件内） */
+.entry-suggest .ta-center {
+  text-align: center;
+}
+
+.entry-suggest .ta-right {
+  text-align: right;
+}
+
+.entry-suggest-hint {
+  padding: 6px 12px;
+  color: var(--et-text-weak);
+}
+</style>

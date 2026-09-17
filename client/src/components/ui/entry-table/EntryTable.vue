@@ -1,19 +1,11 @@
 <script setup lang="ts" generic="Row extends EntryRow">
-import {
-  computed,
-  h,
-  nextTick,
-  onBeforeUnmount,
-  ref,
-  shallowRef,
-  toRaw,
-  watch,
-  watchEffect,
-  type FunctionalComponent,
-} from 'vue';
+import { ref } from 'vue';
 import AppIcon from '../AppIcon.vue';
-import { highlightText, splitKeywords } from './suggest';
-import type { EntryColumn, EntryRow, EntrySuggest, EntrySuggestColumn } from './types';
+import EntrySuggestLayer from './EntrySuggestLayer.vue';
+import { isStatic, useActiveCell } from './use-active-cell';
+import { useColumnWidth } from './use-column-width';
+import { useEntrySuggest } from './use-entry-suggest';
+import type { EntryColumn, EntryRow } from './types';
 
 defineOptions({ name: 'EntryTable' });
 
@@ -26,22 +18,24 @@ defineOptions({ name: 'EntryTable' });
  * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格；末行末格续行（在末尾插入一行）
  * - 行数据由消费方持有（rows 传入，组件原位改值，存原始字符串）：初始行数、换算/合计、增删的落地都归消费方；
  *   组件只表达意图 insert-row(index) / delete-row(index)，消费方同步改完 rows 后组件接管焦点（新行首个可编辑列）；
- *   消费方删行/换表时激活格按行对象身份自动失效（见 watchEffect），不会把值写进错位的行
+ *   消费方删行/换表时激活格按行对象身份自动失效（见 use-active-cell），不会把值写进错位的行
  * - 表头右缘手柄拖拽调列宽：拖拽期间直写 <col> 宽度（原生重排，不进 Vue 状态），松手提交为覆盖值
  *   并按 persistenceKey 持久化；双击手柄重置。增量由未定宽的弹性列吸收（见 types.ts width 说明）
  * - totals 传入即渲染吸底合计行（tfoot）：合计数字对齐在各自的列下，随列宽联动；滚动容器用 scroll-padding
  *   让 focus/scrollIntoView 避开吸顶表头与吸底合计，续行聚焦的新行不会被盖住
  * - 列定义 suggest = 单元格候选补全（业务无关）：输入防抖搜索，候选下拉是滚动容器内的绝对定位层——
  *   随内容原生滚动、被容器裁剪（盖不到表格外），可给 columns 渲染成带表头的表格形式；
- *   ↑↓ 换高亮、Enter/Tab 选中并跳下一格、Esc 先关列表再退出编辑；回车时防抖未到或请求在途 → "到达即选首条"，
- *   旧请求按序号丢弃。搜什么/怎么画/填什么全由消费方在 suggest 里提供。
- *   长文本候选：列声明 secondary 折成固定行高的两行主列（名称加粗 + 规格副行，同字号主文字色、靠字重分层），
- *   key 直取的纯文本自动做命中词高亮
- *   并带 title 全文兜底；下拉宽度恒定（配置宽/单元格宽取大）再钳进容器可视宽，不换行、不随内容伸缩
+ *   ↑↓ 换高亮、Enter/Tab 选中并落 pickJumpTo 指定格、Esc 先关列表再退出编辑；回车时防抖未到或请求在途 →
+ *   "到达即选首条"，旧请求按序号丢弃。搜什么/怎么画/填什么全由消费方在 suggest 里提供。
+ *   长文本候选：列声明 secondary 折成固定行高的两行主列（名称 + 规格副行，同字号主文字色），
+ *   key 直取的纯文本自动做命中词高亮并带 title 全文兜底；下拉宽度恒定（配置宽/单元格宽取大）
+ *   再钳进容器可视宽，不换行、不随内容伸缩
  * - 行级动态锁：列声明 lockedWhen(row)，谓词为真的行上该格锁定——无 suggest 的格不可激活（is-locked 灰显、
  *   不进跳格链），有 suggest 的格降级为重搜入口（输入只用于搜索，离开未选中即回填原值）；
  *   开单语义：绑定系统商品的行锁身份字段（名称/规格/单位），散客自定义行全放开，点已绑定行名称格重选商品
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
+ * 文件布局：编辑态/候选/列宽三个 composable 同目录（use-active-cell / use-entry-suggest / use-column-width），
+ * 候选下拉层为子组件 EntrySuggestLayer.vue——本文件只留装配、主表格模板与骨架样式。
  */
 const props = withDefaults(
   defineProps<{
@@ -70,116 +64,45 @@ const emit = defineEmits<{
   'delete-row': [index: number];
 }>();
 
-// 静态列 = 只展示或插槽列：不可激活、悬停无描边、不参与跳格
-function isStatic(col: EntryColumn): boolean {
-  return col.editable === false || !!col.slot;
-}
+// 滚动容器与表格骨架的 DOM 句柄：候选下拉定位用 wrap，列宽拖拽用 table/col
+const wrapEl = ref<HTMLElement | null>(null);
+const tableEl = ref<HTMLTableElement | null>(null);
 
-// 行级硬锁定：锁定行上无 suggest 的身份格——不可激活、灰显、不进跳格链（值由档案带出，不是本单可改的内容）
-function isLockedCell(row: Row, col: EntryColumn): boolean {
-  return !isStatic(col) && !!col.lockedWhen?.(row) && !col.suggest;
-}
+// ---------------- 装配：列宽 / 编辑态 / 候选 ----------------
 
-// 搜索入口：锁定行上的 suggest 格——仍可激活，但输入只用于重新搜索，离开未选中即回填原值（快照见 setActive/clearActive）
-function isSearchEntryCell(row: Row, col: EntryColumn): boolean {
-  return !isStatic(col) && !!col.lockedWhen?.(row) && !!col.suggest;
-}
-
-// 某行的可跳格列（顺序即跳格顺序）：静态列与该行被锁定的格不参与——跳格链按行动态（绑定行/自定义行不同）
-function navColumnsOf(row: Row): EntryColumn[] {
-  return props.columns.filter((c) => !isStatic(c) && !(c.lockedWhen?.(row) ?? false));
-}
-
-// ---------------- 激活格 ----------------
-
-// 激活格：行下标 + 列 key + 激活瞬间的行对象。shallowRef——深层 ref 会把行对象包成新代理，身份比对即失效
-interface ActiveCell {
-  row: number;
-  key: string;
-  rowObj: Row;
-  // 搜索入口格的快照原值：离开未选中即回填，transient 输入不落行（选中路径经 pickSuggest 换格，快照随旧激活态丢弃）
-  restoreValue?: string;
-}
-const activeCell = shallowRef<ActiveCell | null>(null);
-const activeInputEl = ref<HTMLInputElement | null>(null);
-
-function isActive(row: Row, key: string): boolean {
-  const a = activeCell.value;
-  return a != null && toRaw(a.rowObj) === toRaw(row) && a.key === key;
-}
-
-function setActive(row: number, key: string) {
-  const rowObj = props.rows[row];
-  if (!rowObj) return;
-  const col = props.columns.find((c) => c.key === key);
-  // 硬锁定格不接受激活（跳格链已排除，这里兜住 focusCell 等未校验入口）
-  if (!col || isLockedCell(rowObj, col)) return;
-  const cur = activeCell.value;
-  // 已在该格（同下标、同列、同一行对象）则不动：点击激活格内的文本时保住光标位置，也不触发重渲染与全选；
-  // 行对象不同（删行后同下标换了行）则照常切换
-  if (cur && cur.row === row && cur.key === key && toRaw(cur.rowObj) === toRaw(rowObj)) return;
-  // 离开搜索入口格且未选中：回填快照原值——无匹配回车等路径经 setActive 换格、不经 clearActive
-  if (cur && cur.restoreValue != null) (cur.rowObj as EntryRow)[cur.key] = cur.restoreValue;
-  activeCell.value = {
-    row,
-    key,
-    rowObj,
-    restoreValue: isSearchEntryCell(rowObj, col) ? String(rowObj[key] ?? '') : undefined,
-  };
-  emit('active-cell-change', { row, key });
-}
-
-function clearActive() {
-  const a = activeCell.value;
-  if (!a) return;
-  // 搜索入口格未选中即离开：回填快照原值（泛型 Row 索引只读，经具体类型写入）
-  if (a.restoreValue != null) (a.rowObj as EntryRow)[a.key] = a.restoreValue;
-  activeCell.value = null;
-  emit('active-cell-change', null);
-}
-
-function activate(row: number, col: EntryColumn) {
-  if (isStatic(col)) return;
-  setActive(row, col.key);
-}
-
-// 行集合变化后校正：激活行对象已不在原下标（消费方删行/换表）即退出编辑，防止下标错位把值写进别的行
-watchEffect(() => {
-  const a = activeCell.value;
-  if (a && toRaw(props.rows[a.row]) !== toRaw(a.rowObj)) clearActive();
+const { effectiveWidth, setColEl, onResizeStart, resetWidth } = useColumnWidth({
+  columns: () => props.columns,
+  persistenceKey: () => props.persistenceKey,
+  tableEl,
+  emit: (change) => emit('column-width-change', change),
 });
 
-// 激活后聚焦并全选（单例输入框：同一时刻只有激活格渲染 input，函数 ref 收单例）
-async function focusActive() {
-  await nextTick();
-  activeInputEl.value?.focus();
-  activeInputEl.value?.select();
-}
-function setActiveInputEl(el: unknown) {
-  activeInputEl.value = (el as HTMLInputElement | null) ?? null;
-}
-// 激活格切换：关掉上一格的候选列表，再聚焦新格
-watch(activeCell, () => {
-  closeSuggest();
-  void focusActive();
+const cell = useActiveCell<Row>({
+  rows: () => props.rows,
+  columns: () => props.columns,
+  emit: {
+    activeCellChange: (c) => emit('active-cell-change', c),
+    insertRow: (index) => emit('insert-row', index),
+    deleteRow: (index) => emit('delete-row', index),
+  },
 });
+const { isActive, isLockedCell, activate, setActive, clearActive, setActiveInputEl, moveNext, requestInsert, requestDelete } =
+  cell;
 
-// 下一可编辑格：同行下一列 → 下一行首格 → 末行末格请求在末尾插入一行续写（跳格链按行动态）
-function moveNext(rowIndex: number, key: string) {
-  const cols = navColumnsOf(props.rows[rowIndex] ?? ({} as Row));
-  const idx = cols.findIndex((c) => c.key === key);
-  const next = cols[idx + 1];
-  if (next) {
-    setActive(rowIndex, next.key);
-    return;
-  }
-  if (rowIndex + 1 < props.rows.length) {
-    // 落点按"下一行"的跳格链取首格（两行的锁定状态可能不同）
-    setActive(rowIndex + 1, navColumnsOf(props.rows[rowIndex + 1])[0]!.key);
-    return;
-  }
-  requestInsert(props.rows.length);
-}
+const suggest = useEntrySuggest<Row>({
+  rows: () => props.rows,
+  columns: () => props.columns,
+  activeCell: cell.activeCell,
+  activeInputEl: cell.activeInputEl,
+  wrapEl,
+  navColumnsOf: cell.navColumnsOf,
+  setActive: cell.setActive,
+  moveNext: cell.moveNext,
+});
+const { sgOpen, sgLoading, sgItems, sgHighlight, sgKeyword, sgStyle, activeSuggest, onCellInput, onSuggestKeydown, pickSuggest, closeSuggest } =
+  suggest;
+
+// ---------------- 单元格键盘 / 失焦 ----------------
 
 // Enter/Tab 跳格（候选列表开着或搜索在途时先交给候选逻辑处理）。
 // 输入法组合态（isComposing，含确认候选词的 Enter）不跳格——否则中文输商品名会中途串格
@@ -207,268 +130,9 @@ function onCellKeydownEscape(e: KeyboardEvent) {
 // 页面内真实移焦（hasFocus 仍真，含点空白处 relatedTarget 为空的情形）照旧退出
 function onCellBlur(e: FocusEvent, rowIndex: number, col: EntryColumn) {
   if (e.relatedTarget === null && !document.hasFocus()) return;
-  const a = activeCell.value;
+  const a = cell.activeCell.value;
   if (a && a.row === rowIndex && a.key === col.key) clearActive();
 }
-
-// ---------------- 行增删（组件只表达意图，rows 由消费方增删） ----------------
-
-// 请求在 index 处插入一行；消费方若在事件里同步插入，则把焦点落到新行首个可编辑列（异步插入的场景由消费方自行 focusCell）
-function requestInsert(index: number) {
-  const before = props.rows.length;
-  emit('insert-row', index);
-  const key = navColumnsOf(props.rows[index] ?? ({} as Row))[0]?.key;
-  if (key && props.rows.length > before) setActive(index, key);
-}
-
-function requestDelete(index: number) {
-  emit('delete-row', index);
-}
-
-// ---------------- 候选补全（列定义 suggest；表格管下拉/键盘/防抖/竞态，消费方管搜什么/怎么画/填什么） ----------------
-
-const SUGGEST_MIN_WIDTH = 360;
-// 下拉行高估算（与样式一致）：单行候选 32；两行主列（列声明 secondary）48；表头 30 + 上下 padding 8
-const SG_ROW_H = 32;
-const SG_STACKED_ROW_H = 48;
-// 最大高度：单行形态约 7 条；两行形态行更高，放宽到约 6 条，不至于两行刚展开就出滚动条
-const SG_MAX_H = 240;
-const SG_STACKED_MAX_H = 330;
-
-// UI 态（驱动下拉渲染）
-const sgOpen = ref(false);
-const sgLoading = ref(false);
-const sgItems = shallowRef<unknown[]>([]);
-const sgHighlight = ref(0);
-// 当前展示候选对应的关键词（结果到达时随 items 一起更新，命中高亮据此分词；在途请求不提前改，避免旧列表闪新高亮）
-const sgKeyword = ref('');
-const sgStyle = shallowRef<Record<string, string>>({});
-const sgListEl = ref<HTMLElement | null>(null);
-
-// 过程态（不进响应式）：防抖定时器、待发请求、请求序号（旧响应丢弃）、"回车时结果未到 → 到达即选首条"
-interface SuggestRequest {
-  cfg: EntrySuggest;
-  keyword: string;
-  row: Row;
-  rowIndex: number;
-  key: string;
-}
-let sgTimer = 0;
-let sgReq: SuggestRequest | null = null;
-let sgSeq = 0;
-let sgPickOnArrive = false;
-
-// 当前激活列的候选配置
-const activeSuggest = computed<EntrySuggest | null>(() => {
-  const a = activeCell.value;
-  if (!a) return null;
-  return props.columns.find((c) => c.key === a.key)?.suggest ?? null;
-});
-
-// 候选单元格视图。表格形式：render 优先（消费方自理，不做高亮/title）；否则 key 直取纯文本并做命中词高亮，
-// 列声明 secondary 时渲染主行 + 副行的两行结构（副行为空则退回单行）。列表形式走 suggest.render。
-// 运行时声明 props：函数式组件不声明则全部按 attrs 落到根节点（item/column 会被序列化成 DOM 属性）
-const SuggestItemView: FunctionalComponent<{
-  item: unknown;
-  column?: EntrySuggestColumn;
-  keyword?: string;
-}> = (p) => {
-  if (p.column) {
-    if (p.column.render) return p.column.render(p.item);
-    const tokens = splitKeywords(p.keyword ?? '');
-    const main = String((p.item as Record<string, unknown>)[p.column.key] ?? '');
-    const sub = p.column.secondary?.(p.item) ?? '';
-    if (!sub) return highlightText(main, tokens);
-    return h('span', { class: 'sg-stack' }, [
-      h('span', { class: 'sg-main' }, highlightText(main, tokens)),
-      h('span', { class: 'sg-sub' }, highlightText(sub, tokens)),
-    ]);
-  }
-  const cfg = activeSuggest.value;
-  return cfg?.render ? cfg.render(p.item) : String(p.item);
-};
-SuggestItemView.props = ['item', 'column', 'keyword'];
-
-// 纯文本列（key 直取）的 td 原生 title 兜底全文，两行主列把主/副行都带上；render 列由消费方自理
-function sgCellTitle(col: EntrySuggestColumn, item: unknown): string | undefined {
-  if (col.render) return undefined;
-  const main = String((item as Record<string, unknown>)[col.key] ?? '');
-  const sub = col.secondary?.(item) ?? '';
-  const text = sub ? `${main}\n${sub}` : main;
-  return text || undefined;
-}
-
-// 输入即防抖搜索。关键词直接读 input 值（不依赖 v-model 监听顺序）；输入法组合中不搜，Vue 在 compositionend 后
-// 会补发一次 input 事件，此时再搜
-function onCellInput(e: Event, row: Row, rowIndex: number, col: EntryColumn) {
-  const cfg = col.suggest;
-  if (!cfg || (e as InputEvent).isComposing) return;
-  const keyword = (e.target as HTMLInputElement).value.trim();
-  clearSuggestTimer();
-  if (keyword.length < (cfg.minLength ?? 1)) {
-    closeSuggest();
-    return;
-  }
-  sgReq = { cfg, keyword, row, rowIndex, key: col.key };
-  sgTimer = window.setTimeout(() => {
-    sgTimer = 0;
-    void runSearch();
-  }, cfg.debounce ?? 200);
-}
-
-function clearSuggestTimer() {
-  if (sgTimer) {
-    clearTimeout(sgTimer);
-    sgTimer = 0;
-  }
-}
-
-async function runSearch() {
-  const req = sgReq;
-  if (!req) return;
-  const seq = ++sgSeq;
-  sgLoading.value = true;
-  openSuggest();
-  let items: unknown[];
-  try {
-    items = await req.cfg.search(req.keyword, req.row, req.rowIndex);
-  } catch {
-    // 搜索失败按无结果处理：接口错误的 toast 由 axios 拦截器统一弹（9.4 唯一弹点）
-    items = [];
-  }
-  // 旧请求、列表已关闭、或焦点已不在发起搜索的那一格：丢弃
-  if (seq !== sgSeq) return;
-  const a = activeCell.value;
-  if (!a || toRaw(a.rowObj) !== toRaw(req.row) || a.key !== req.key) return;
-  sgLoading.value = false;
-  sgItems.value = items;
-  sgHighlight.value = 0;
-  sgKeyword.value = req.keyword;
-  // 高度按候选数估算、并据此决定是否上翻：结果到达后必须重算一次（打开时还是"搜索中"的一行高）
-  updateSuggestPos();
-  if (sgPickOnArrive) {
-    sgPickOnArrive = false;
-    if (items.length) pickSuggest(0);
-  }
-}
-
-// 候选列表的键盘接管：返回 true 表示事件已处理（跳格逻辑不再执行）
-function onSuggestKeydown(e: KeyboardEvent): boolean {
-  if (sgOpen.value && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-    e.preventDefault();
-    const n = sgItems.value.length;
-    if (n) sgHighlight.value = (sgHighlight.value + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
-    return true;
-  }
-  if (e.key !== 'Enter' && e.key !== 'Tab') return false;
-  // 防抖未到：立即搜并到达即选首条（快速输入后立刻回车不丢选择）
-  if (sgTimer) {
-    e.preventDefault();
-    clearSuggestTimer();
-    sgPickOnArrive = true;
-    void runSearch();
-    return true;
-  }
-  // 请求在途：到达即选首条
-  if (sgLoading.value) {
-    e.preventDefault();
-    sgPickOnArrive = true;
-    return true;
-  }
-  if (sgOpen.value && sgItems.value.length) {
-    e.preventDefault();
-    pickSuggest(sgHighlight.value);
-    return true;
-  }
-  // 无匹配：关列表，交回普通跳格
-  if (sgOpen.value) closeSuggest();
-  return false;
-}
-
-// 选中候选：消费方写行 → 焦点落 pickJumpTo 指定格（setActive 自带聚焦+全选，打字即录）；
-// 未配置、配错 key、或指向静态列时回落"下一可编辑格"，误配置优雅降级不卡焦点
-function pickSuggest(i: number) {
-  const a = activeCell.value;
-  const cfg = activeSuggest.value;
-  const item = sgItems.value[i];
-  if (!a || !cfg || item === undefined) return;
-  // 选中即接受：旧激活格（搜索入口）不再回填快照，onPick 的新值生效
-  a.restoreValue = undefined;
-  closeSuggest();
-  cfg.onPick(item, a.rowObj, a.row);
-  const jump = cfg.pickJumpTo;
-  if (jump && jump !== a.key && navColumnsOf(a.rowObj).some((c) => c.key === jump)) {
-    setActive(a.row, jump);
-    return;
-  }
-  moveNext(a.row, a.key);
-}
-
-function openSuggest() {
-  if (sgOpen.value) return;
-  sgOpen.value = true;
-  updateSuggestPos();
-  window.addEventListener('resize', updateSuggestPos);
-}
-
-function closeSuggest() {
-  clearSuggestTimer();
-  sgReq = null;
-  sgPickOnArrive = false;
-  sgSeq++;
-  sgLoading.value = false;
-  if (!sgOpen.value) return;
-  sgOpen.value = false;
-  sgItems.value = [];
-  sgHighlight.value = 0;
-  window.removeEventListener('resize', updateSuggestPos);
-}
-
-// 下拉是滚动容器内的绝对定位层：坐标 = 视口坐标 − 容器视口原点 + 滚动量。
-// 不用 Teleport + fixed——fixed 层在滚动时由合成线程先滚、JS 事件后追，会滞后一两帧浮在页面上；
-// 绝对定位随内容原生滚动且被容器 overflow 裁剪，结构上盖不到表格外（z-index 只需压过吸顶表头/合计）。
-// 下方空间不够且上方更宽裕时翻到单元格上方；高度按候选数与行形态估算，宽度取单元格宽与配置宽的较大者、
-// 再钳进容器可视宽（下限仍不低于配置宽，极窄容器宁可被裁剪也不缩成不可用的窄条），左缘夹在可视区内
-function updateSuggestPos() {
-  const wrap = wrapEl.value;
-  const td = activeInputEl.value?.closest('td');
-  const cfg = activeSuggest.value;
-  if (!wrap || !td || !cfg) return;
-  const tdR = td.getBoundingClientRect();
-  const wrapR = wrap.getBoundingClientRect();
-  const width = Math.min(
-    Math.max(tdR.width, cfg.width ?? SUGGEST_MIN_WIDTH),
-    Math.max(wrap.clientWidth - 8, SUGGEST_MIN_WIDTH),
-  );
-  const left = Math.max(
-    wrap.scrollLeft,
-    Math.min(tdR.left - wrapR.left + wrap.scrollLeft, wrap.scrollLeft + wrap.clientWidth - width - 8),
-  );
-  const spaceBelow = wrapR.bottom - Math.max(wrapR.top, tdR.bottom);
-  const stacked = !!cfg.columns?.some((c) => c.secondary);
-  const estHeight = Math.min(
-    stacked ? SG_STACKED_MAX_H : SG_MAX_H,
-    sgItems.value.length ? 30 + sgItems.value.length * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + 8 : 34,
-  );
-  const spaceAbove = tdR.top - wrapR.top;
-  const flip = spaceBelow < estHeight + 8 && spaceAbove > spaceBelow;
-  const top = flip
-    ? tdR.top - wrapR.top + wrap.scrollTop - estHeight - 4
-    : tdR.bottom - wrapR.top + wrap.scrollTop;
-  sgStyle.value = {
-    left: `${Math.round(left)}px`,
-    top: `${Math.round(top)}px`,
-    width: `${width}px`,
-    maxHeight: `${estHeight}px`,
-  };
-}
-
-// 高亮项随键盘滚入列表可视区
-watch(sgHighlight, () => {
-  void nextTick(() => sgListEl.value?.querySelector('.is-highlight')?.scrollIntoView({ block: 'nearest' }));
-});
-
-onBeforeUnmount(closeSuggest);
 
 // ---------------- 展示 ----------------
 
@@ -477,193 +141,15 @@ function cellText(row: Row, col: EntryColumn): string {
   return col.format ? col.format(row) : v == null ? '' : String(v);
 }
 
-// 对齐映射为 class（默认左对齐不加类），td/th 不写内联样式；主表与候选下拉共用
+// 对齐映射为 class（默认左对齐不加类），td/th 不写内联样式
 const ALIGN_CLASS = { left: undefined, center: 'ta-center', right: 'ta-right' } as const;
 function alignClass(align?: 'left' | 'center' | 'right'): string | undefined {
   return ALIGN_CLASS[align ?? 'left'];
 }
 
-// 候选下拉的列宽：数字按 px，字符串原样；不给则均分剩余（同主表 colgroup 规则）
-function suggestColWidth(col: EntrySuggestColumn): string | undefined {
-  return typeof col.width === 'number' ? `${col.width}px` : col.width || undefined;
-}
-
-// ---------------- 列宽（定义 + 拖拽覆盖 + 持久化）----------------
-
-const MIN_COL_WIDTH = 60;
-const IDX_COL_WIDTH = 56;
-const storageKey = () => (props.persistenceKey ? `butler-entry-table-widths:${props.persistenceKey}` : null);
-
-// 拖拽覆盖值（列 key → px），优先于列定义 width；整体替换以触发 colgroup 重渲染
-const widthOverrides = shallowRef<Map<string, number>>(loadWidths());
-
-function loadWidths(): Map<string, number> {
-  const key = storageKey();
-  if (!key) return new Map();
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return new Map();
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const entries: Array<[string, number]> = [];
-    for (const [k, v] of Object.entries(parsed)) if (typeof v === 'number' && v > 0) entries.push([k, v]);
-    return new Map(entries);
-  } catch {
-    // 存储不可用或内容损坏：按无持久化处理
-    return new Map();
-  }
-}
-
-function persistWidths() {
-  const key = storageKey();
-  if (!key) return;
-  try {
-    localStorage.setItem(key, JSON.stringify(Object.fromEntries(widthOverrides.value)));
-  } catch {
-    // 隐私模式/配额不足：静默降级为仅本次挂载有效
-  }
-}
-
-// 列实际宽度：拖拽覆盖值 > 列定义（数字按 px，字符串原样）；undefined = 弹性列，均分剩余空间
-function effectiveWidth(col: EntryColumn): string | undefined {
-  const override = widthOverrides.value.get(col.key);
-  if (override != null) return `${override}px`;
-  return typeof col.width === 'number' ? `${col.width}px` : col.width || undefined;
-}
-
-// <col> 与 <table> 的 DOM 句柄：拖拽期间直写宽度（不经 Vue 状态，原生重排零重渲染）
-const wrapEl = ref<HTMLElement | null>(null);
-const tableEl = ref<HTMLTableElement | null>(null);
-const colEls = new Map<string, HTMLTableColElement>();
-function setColEl(key: string) {
-  return (el: unknown) => {
-    if (el) colEls.set(key, el as HTMLTableColElement);
-    else colEls.delete(key);
-  };
-}
-
-// 列的像素宽：px 定义直接取数；百分比/未定宽从当前渲染尺寸物化
-function pixelWidth(col: EntryColumn): number {
-  const w = effectiveWidth(col);
-  const n = w?.endsWith('px') ? Number.parseFloat(w) : Number.NaN;
-  if (Number.isFinite(n)) return n;
-  return colEls.get(col.key)?.getBoundingClientRect().width ?? MIN_COL_WIDTH;
-}
-
-// 无弹性列（全部定宽）时，表格总宽跟随列宽之和（横向滚动消化），拖拽才不会被浏览器按比例"回弹"；
-// 有弹性列时保持 width:100%，增量由弹性列吸收
-function syncTableWidth(widths: Map<string, number>) {
-  const table = tableEl.value;
-  if (!table) return;
-  if (props.columns.some((c) => effectiveWidth(c) == null)) {
-    table.style.width = '';
-    return;
-  }
-  let sum = IDX_COL_WIDTH;
-  for (const c of props.columns) sum += Math.round(widths.get(c.key) ?? pixelWidth(c));
-  table.style.width = `${sum}px`;
-}
-
-function clampWidth(col: EntryColumn, width: number): number {
-  return Math.max(col.minWidth ?? MIN_COL_WIDTH, Math.round(width));
-}
-
-// 消费方换列定义（弹性列增减）后重新判定表格总宽的钉住/放开
-watch(
-  () => props.columns,
-  () => void nextTick(() => syncTableWidth(new Map())),
-);
-
-interface ResizeDrag {
-  col: EntryColumn;
-  colEl: HTMLTableColElement;
-  handle: HTMLElement;
-  startX: number;
-  startWidth: number;
-  delta: number;
-  raf: number;
-  // 拖拽开始时各列的像素宽快照（供全定宽场景累加表格总宽）
-  widths: Map<string, number>;
-}
-let drag: ResizeDrag | null = null;
-
-// 指针事件 + setPointerCapture：鼠标/触屏统一，拖出表头仍持续跟踪；pointermove 经 rAF 合帧后直写 <col>
-function onResizeStart(e: PointerEvent, col: EntryColumn) {
-  if (drag || col.resizable === false || e.button !== 0) return;
-  const colEl = colEls.get(col.key);
-  const handle = e.currentTarget as HTMLElement | null;
-  if (!colEl || !handle) return;
-  e.preventDefault();
-  const widths = new Map(props.columns.map((c) => [c.key, pixelWidth(c)] as const));
-  const startWidth = widths.get(col.key) ?? MIN_COL_WIDTH;
-  // 未定宽/百分比列先物化为 px，之后的增量才有确定基准
-  colEl.style.width = `${startWidth}px`;
-  drag = { col, colEl, handle, startX: e.clientX, startWidth, delta: 0, raf: 0, widths };
-  handle.classList.add('is-resizing');
-  handle.setPointerCapture(e.pointerId);
-  handle.addEventListener('pointermove', onResizeMove);
-  handle.addEventListener('pointerup', onResizeEnd);
-  handle.addEventListener('pointercancel', onResizeEnd);
-}
-
-function onResizeMove(e: PointerEvent) {
-  const d = drag;
-  if (!d) return;
-  d.delta = e.clientX - d.startX;
-  if (d.raf) return;
-  d.raf = requestAnimationFrame(() => {
-    d.raf = 0;
-    if (drag !== d) return;
-    const width = clampWidth(d.col, d.startWidth + d.delta);
-    d.colEl.style.width = `${width}px`;
-    d.widths.set(d.col.key, width);
-    syncTableWidth(d.widths);
-  });
-}
-
-function onResizeEnd() {
-  const d = drag;
-  if (!d) return;
-  drag = null;
-  if (d.raf) cancelAnimationFrame(d.raf);
-  d.handle.classList.remove('is-resizing');
-  d.handle.removeEventListener('pointermove', onResizeMove);
-  d.handle.removeEventListener('pointerup', onResizeEnd);
-  d.handle.removeEventListener('pointercancel', onResizeEnd);
-  // 未真正拖动（如双击前的单击）：不产生覆盖值，物化的内联宽度还原为定义值
-  if (Math.abs(d.delta) < 1) {
-    d.colEl.style.width = effectiveWidth(d.col) ?? '';
-    syncTableWidth(d.widths);
-    return;
-  }
-  const width = clampWidth(d.col, d.startWidth + d.delta);
-  d.colEl.style.width = `${width}px`;
-  d.widths.set(d.col.key, width);
-  widthOverrides.value = new Map(widthOverrides.value).set(d.col.key, width);
-  syncTableWidth(d.widths);
-  persistWidths();
-  emit('column-width-change', { key: d.col.key, width });
-}
-
-// 双击手柄：清除覆盖值，回到列定义宽度（弹性列回到均分）
-function resetWidth(col: EntryColumn) {
-  if (!widthOverrides.value.has(col.key)) return;
-  const next = new Map(widthOverrides.value);
-  next.delete(col.key);
-  widthOverrides.value = next;
-  // Vue 对 undefined→undefined 的样式不打补丁，拖拽时直写的内联宽度须手动还原
-  const colEl = colEls.get(col.key);
-  if (colEl) colEl.style.width = effectiveWidth(col) ?? '';
-  // 等 colgroup 按新定义重渲染后再按实际尺寸同步表格总宽（全定宽场景）
-  void nextTick(() => syncTableWidth(new Map()));
-  persistWidths();
-  emit('column-width-change', { key: col.key, width: null });
-}
-
 defineExpose({
   // 编程式聚焦某个单元格（供消费方做默认焦点等）
-  focusCell(row: number, key: string) {
-    setActive(row, key);
-  },
+  focusCell: setActive,
 });
 </script>
 
@@ -815,93 +301,19 @@ defineExpose({
         </tr>
       </tfoot>
     </table>
-    <!-- 候选下拉：滚动容器内的绝对定位层（随内容滚动、被容器裁剪，盖不到表格外）；
-         mousedown.prevent 保住输入框焦点（否则点候选先触发 blur 退出编辑），click 才选中 -->
-    <div
+    <!-- 候选下拉层（子组件纯展示）：定位样式/候选/高亮由 use-entry-suggest 状态驱动，悬停与点选外抛；
+         模板内 mousedown.prevent 在子组件根上，保住输入框焦点 -->
+    <entry-suggest-layer
       v-if="sgOpen && activeSuggest"
-      ref="sgListEl"
-      class="entry-suggest"
-      :style="sgStyle"
-      role="listbox"
-      @mousedown.prevent
-    >
-      <div
-        v-if="sgLoading && !sgItems.length"
-        class="entry-suggest-hint"
-      >
-        搜索中…
-      </div>
-      <div
-        v-else-if="!sgItems.length"
-        class="entry-suggest-hint"
-      >
-        {{ activeSuggest.emptyText ?? '无匹配' }}
-      </div>
-      <!-- 表格形式：表头 + 列对齐的 mini 表格（列由 suggest.columns 定义） -->
-      <table
-        v-else-if="activeSuggest.columns"
-        class="entry-suggest-table"
-      >
-        <colgroup>
-          <col
-            v-for="c in activeSuggest.columns"
-            :key="c.key"
-            :style="{ width: suggestColWidth(c) }"
-          >
-        </colgroup>
-        <thead>
-          <tr>
-            <th
-              v-for="c in activeSuggest.columns"
-              :key="c.key"
-              :class="alignClass(c.align)"
-              scope="col"
-            >
-              {{ c.title }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(item, i) in sgItems"
-            :key="activeSuggest.itemKey ? activeSuggest.itemKey(item) : i"
-            :class="{ 'is-highlight': i === sgHighlight }"
-            role="option"
-            :aria-selected="i === sgHighlight"
-            @mouseenter="sgHighlight = i"
-            @click="pickSuggest(i)"
-          >
-            <td
-              v-for="c in activeSuggest.columns"
-              :key="c.key"
-              :class="[alignClass(c.align), { 'is-stacked': !!c.secondary }]"
-              :title="sgCellTitle(c, item)"
-            >
-              <suggest-item-view
-                :item="item"
-                :column="c"
-                :keyword="sgKeyword"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <!-- 列表形式：无 columns 时的简单行 -->
-      <template v-else>
-        <div
-          v-for="(item, i) in sgItems"
-          :key="activeSuggest.itemKey ? activeSuggest.itemKey(item) : i"
-          class="entry-suggest-item"
-          :class="{ 'is-highlight': i === sgHighlight }"
-          role="option"
-          :aria-selected="i === sgHighlight"
-          @mouseenter="sgHighlight = i"
-          @click="pickSuggest(i)"
-        >
-          <suggest-item-view :item="item" />
-        </div>
-      </template>
-    </div>
+      :suggest="activeSuggest"
+      :items="sgItems"
+      :highlight="sgHighlight"
+      :keyword="sgKeyword"
+      :loading="sgLoading"
+      :pos-style="sgStyle"
+      @hover="sgHighlight = $event"
+      @pick="pickSuggest"
+    />
   </div>
 </template>
 
@@ -1149,111 +561,5 @@ defineExpose({
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* 候选下拉：滚动容器内的绝对定位层（位置由脚本按激活格算成内容坐标），随内容原生滚动、被容器裁剪；
-   z-index 只需压过吸顶表头/合计（z=1），结构上盖不到表格外 */
-.entry-suggest {
-  position: absolute;
-  z-index: 2;
-  overflow-y: auto;
-  padding: 4px 0;
-  background: #fff;
-  border: 1px solid var(--et-border);
-  border-radius: 4px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
-  font-size: 13px;
-  color: var(--et-text);
-}
-
-.entry-suggest-item {
-  padding: 0 12px;
-  height: 32px;
-  line-height: 32px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-/* 表格形式的下拉：列对齐依赖真实表格；表头在列表内吸顶，行整行高亮 */
-.entry-suggest-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-variant-numeric: tabular-nums;
-}
-
-.entry-suggest-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 5px 8px;
-  background: var(--et-th-bg);
-  font-weight: 500;
-  color: var(--et-text-weak);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.entry-suggest-table td {
-  padding: 6px 8px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 两行主列（列声明 secondary）：主行 20 + 副行 18 + 上下 padding 10 = 48px 固定行高（与脚本 SG_STACKED_ROW_H 一致）。
-   名称加粗（600）、规格常规（400），两行同为 13px 主文字色——规格是区分性主键（电气元器件类按型号选品），
-   层级靠字重表达而非弱化成注释。
-   td 的 text-overflow 只管自身行内内容，块级子行要各自省略——两行互不影响、超长各截各的。
-   内部节点由函数式组件 SuggestItemView 渲染，拿不到 scoped 属性，经 :deep 从 td 向下选 */
-.entry-suggest-table td.is-stacked {
-  height: 48px;
-  padding: 5px 8px;
-}
-
-.entry-suggest-table td :deep(.sg-main),
-.entry-suggest-table td :deep(.sg-sub) {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.entry-suggest-table td :deep(.sg-main) {
-  line-height: 20px;
-}
-
-.entry-suggest-table td :deep(.sg-sub) {
-  line-height: 18px;
-}
-
-/* 命中词：主色加粗、不铺底色（与整行高亮底叠加仍清晰） */
-.entry-suggest-table td :deep(.sg-hl) {
-  color: var(--et-primary);
-  font-weight: 600;
-}
-
-.entry-suggest-table tbody tr {
-  cursor: pointer;
-}
-
-.entry-suggest-table tbody tr.is-highlight {
-  background: var(--et-row-hover);
-}
-
-/* 候选下拉的列对齐 class（主表的 .ta-* 挂在 .entry-table 子树，下拉在其外） */
-.entry-suggest .ta-center {
-  text-align: center;
-}
-
-.entry-suggest .ta-right {
-  text-align: right;
-}
-
-.entry-suggest-hint {
-  padding: 6px 12px;
-  color: var(--et-text-weak);
 }
 </style>
