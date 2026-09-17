@@ -18,6 +18,9 @@ export interface EntrySuggest<Item = unknown> {
   itemKey?: (item: Item) => string | number;
   // 选中回调：把候选写进行对象；随后组件自动跳到下一可编辑格
   onPick: (item: Item, row: EntryRow, index: number) => void;
+  // 选中候选后焦点落点的列 key（须在可跳格链内）；缺省 = 下一可编辑格。
+  // 商品候选配 'qty'：名称/规格/单位/价格已由 onPick 带出，选中即落数量格直改，不必逐格跳过
+  pickJumpTo?: string;
   // 表格形式的下拉：给出即按列渲染（表头 + 列对齐的 mini 表格），不给则用 render 的列表形式
   columns?: EntrySuggestColumn<Item>[];
   // 触发搜索的最少字数，默认 1

@@ -223,12 +223,16 @@ const mockProductSuggest = defineSuggest<MockProduct>({
     row.unit = p.unit;
     row.price = p.price;
   },
+  // 与 product-suggest 一致：选中直落数量格
+  pickJumpTo: 'qty',
   width: 800,
   emptyText: '无匹配商品',
 });
 const nameSuggest = new URLSearchParams(window.location.search).has('real')
   ? productSuggest()
   : mockProductSuggest;
+
+console.log(nameSuggest);
 
 const columns: EntryColumn[] = [
   {

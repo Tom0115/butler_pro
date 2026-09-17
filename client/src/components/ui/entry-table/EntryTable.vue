@@ -354,7 +354,8 @@ function onSuggestKeydown(e: KeyboardEvent): boolean {
   return false;
 }
 
-// 选中候选：消费方写行 → 组件跳下一可编辑格（与 Enter 跳格同一路径）
+// 选中候选：消费方写行 → 焦点落 pickJumpTo 指定格（setActive 自带聚焦+全选，打字即录）；
+// 未配置、配错 key、或指向静态列时回落"下一可编辑格"，误配置优雅降级不卡焦点
 function pickSuggest(i: number) {
   const a = activeCell.value;
   const cfg = activeSuggest.value;
@@ -362,6 +363,11 @@ function pickSuggest(i: number) {
   if (!a || !cfg || item === undefined) return;
   closeSuggest();
   cfg.onPick(item, a.rowObj, a.row);
+  const jump = cfg.pickJumpTo;
+  if (jump && jump !== a.key && navColumns.value.some((c) => c.key === jump)) {
+    setActive(a.row, jump);
+    return;
+  }
   moveNext(a.row, a.key);
 }
 
@@ -1174,7 +1180,6 @@ defineExpose({
 }
 
 .entry-suggest-table td :deep(.sg-main) {
-  font-weight: 600;
   line-height: 20px;
 }
 
