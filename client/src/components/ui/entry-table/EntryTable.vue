@@ -169,8 +169,12 @@ function onCellKeydownEscape(e: KeyboardEvent) {
   clearActive();
 }
 
-// 编辑态输入框失焦（点击表格外/切窗口）：回归原样。跳格时 activeCell 已切到新格，旧格 blur 不清状态
-function onCellBlur(_e: FocusEvent, rowIndex: number, col: EntryColumn) {
+// 编辑态输入框失焦（点击表格外）：回归原样。跳格时 activeCell 已切到新格，旧格 blur 不清状态。
+// 切浏览器标签/切窗口/最小化同样会给输入框发 blur（relatedTarget 为空、页面整体失焦），但那不是"把焦点
+// 移到别处"——保持编辑态与候选下拉，回标签页时 Chromium 会自动把焦点还原给输入框（不重跑 select 全选）；
+// 页面内真实移焦（hasFocus 仍真，含点空白处 relatedTarget 为空的情形）照旧退出
+function onCellBlur(e: FocusEvent, rowIndex: number, col: EntryColumn) {
+  if (e.relatedTarget === null && !document.hasFocus()) return;
   const a = activeCell.value;
   if (a && a.row === rowIndex && a.key === col.key) clearActive();
 }
