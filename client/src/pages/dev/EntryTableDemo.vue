@@ -62,6 +62,8 @@ const totalQty = computed(() => rows.reduce((s, r) => s + toNum(r.qty), 0));
 const totalAmount = computed(() =>
   rows.reduce((s, r) => s + toNum(r.qty) * toNum(r.price) * (toNum(r.discount) || 100) / 100, 0),
 );
+// 合计行：列 key → 已格式化文本，组件把它们落到对应列下（吸底 tfoot）
+const totals = computed(() => ({ qty: String(totalQty.value), amount: money(totalAmount.value) }));
 
 // 行内加号 = 在本行下方插入
 function insertRow(index: number) {
@@ -161,20 +163,12 @@ onMounted(() => {
       <entry-table
         :columns="columns"
         :rows="rows"
+        :totals="totals"
         caption="开单明细"
         persistence-key="dev-entry-table"
         @insert-row="insertRow"
         @delete-row="deleteRow"
       />
-    </div>
-    <!-- 汇总条：合计在右；加行/删行都在表格行把手（悬停序号列的加/减圆钮），主路径是末行 Enter 续行 -->
-    <div class="flex flex-none justify-end border-t border-[#f0f0f0] px-[12px] py-[10px] text-[14px]">
-      <span class="text-black/65">
-        数量 <span class="ml-[4px] font-medium text-black/88">{{ totalQty }}</span>
-      </span>
-      <span class="ml-[24px] text-black/65">
-        金额 <span class="ml-[4px] font-medium text-black/88">{{ money(totalAmount) }}</span>
-      </span>
     </div>
   </div>
 </template>

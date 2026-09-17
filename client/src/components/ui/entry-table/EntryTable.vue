@@ -17,7 +17,9 @@ defineOptions({ name: 'EntryTable' });
  *   消费方删行/换表时激活格按行对象身份自动失效（见 watchEffect），不会把值写进错位的行
  * - 表头右缘手柄拖拽调列宽：拖拽期间直写 <col> 宽度（原生重排，不进 Vue 状态），松手提交为覆盖值
  *   并按 persistenceKey 持久化；双击手柄重置。增量由未定宽的弹性列吸收（见 types.ts width 说明）
- * 布局约定：sticky 表头依赖 separate 边框（collapse 会丢边框）。
+ * - totals 传入即渲染吸底合计行（tfoot）：合计数字对齐在各自的列下，随列宽联动；滚动容器用 scroll-padding
+ *   让 focus/scrollIntoView 避开吸顶表头与吸底合计，续行聚焦的新行不会被盖住
+ * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
  */
 const props = withDefaults(
   defineProps<{
@@ -27,8 +29,12 @@ const props = withDefaults(
     caption?: string;
     // 列宽调整的持久化键（localStorage），不传则调整只在本次挂载内有效
     persistenceKey?: string;
+    // 合计行（列 key → 已格式化文本），传入即渲染吸底 tfoot，数字落在各自列下；数值计算与格式化归消费方
+    totals?: Record<string, string>;
+    // 合计行首格（序号列）的标签
+    totalsLabel?: string;
   }>(),
-  { caption: '明细', persistenceKey: undefined },
+  { caption: '明细', persistenceKey: undefined, totals: undefined, totalsLabel: '合计' },
 );
 
 const emit = defineEmits<{
@@ -342,7 +348,10 @@ defineExpose({
 </script>
 
 <template>
-  <div class="entry-table-wrap">
+  <div
+    class="entry-table-wrap"
+    :class="{ 'has-footer': totals }"
+  >
     <table
       ref="tableEl"
       class="entry-table"
@@ -462,20 +471,27 @@ defineExpose({
           </td>
         </tr>
       </tbody>
+      <tfoot v-if="totals">
+        <tr>
+          <td class="idx">
+            {{ totalsLabel }}
+          </td>
+          <td
+            v-for="col in columns"
+            :key="col.key"
+            :class="alignClass(col)"
+          >
+            {{ totals[col.key] ?? '' }}
+          </td>
+        </tr>
+      </tfoot>
     </table>
   </div>
 </template>
 
 <style scoped>
 .entry-table-wrap {
-  width: 100%;
-  height: 100%;
-  overflow: auto;
-  background: #fff;
-}
-
-.entry-table {
-  /* 行高/内边距/配色收口成变量：改一处全联动。
+  /* 行高/内边距/配色收口成变量：改一处全联动（放最外层，scroll-padding 的吸顶/吸底占位也要用）。
      主色/危险色接全局 token（index.css @theme，与 naive 主题同源），中性色为组件局部值 */
   --et-row-h: 34px;
   --et-cell-pad-x: 8px;
@@ -488,6 +504,20 @@ defineExpose({
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
 
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background: #fff;
+  /* 吸顶表头会盖住向上滚入视口的行：scrollIntoView/focus 的滚动按表头高度避让 */
+  scroll-padding-top: var(--et-row-h);
+}
+
+.entry-table-wrap.has-footer {
+  /* 吸底合计行同理避让 */
+  scroll-padding-bottom: var(--et-row-h);
+}
+
+.entry-table {
   width: 100%;
   /* separate + 零间距：sticky 表头在 collapse 下会丢边框 */
   border-collapse: separate;
@@ -573,6 +603,28 @@ defineExpose({
 .entry-table .idx {
   text-align: center;
   color: var(--et-text-weak);
+}
+
+/* 合计行：吸底，数字继承列对齐落在各自列下；
+   顶部 1px 线用 box-shadow 画——在流内与末行底边框重合成一条线，盖住滚动中的数据行时则成为分隔线
+   （用 border-top 会在流内与末行底边叠成 2px） */
+.entry-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  height: var(--et-row-h);
+  padding: 0 var(--et-cell-pad-x);
+  background: var(--et-th-bg);
+  font-weight: 500;
+  color: var(--et-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 -1px 0 var(--et-border);
+}
+
+.entry-table tfoot td.idx {
+  color: var(--et-text);
 }
 
 /* 序号格即行把手：悬停该行时序号让位给行操作（加=下方插入、减=删除），悬停才出现，平时零噪音 */
