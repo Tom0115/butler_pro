@@ -1,5 +1,32 @@
+import type { VNodeChild } from 'vue';
+
 // 开单表格行：键值对（列 key → 单元格值），由消费方定义行结构
 export type EntryRow = Record<string, string | number | null | undefined>;
+
+/**
+ * 单元格候选补全（如商品名称列按关键词搜商品）：
+ * 表格负责下拉定位、键盘（↑↓ 换高亮、Enter/Tab 选中并跳格、Esc 关闭）、防抖与异步竞态；
+ * 消费方只提供"搜什么、一条候选怎么画、选中后往行里填什么"。业务无关——任何列都可挂。
+ * 用 defineSuggest<Item>() 声明可获得 Item 类型推导。
+ */
+export interface EntrySuggest<Item = unknown> {
+  // 按关键词取候选（同步或异步）；关键词 = 当前格输入值去空白
+  search: (keyword: string, row: EntryRow, index: number) => Item[] | Promise<Item[]>;
+  // 候选行渲染，默认 String(item)
+  render?: (item: Item) => VNodeChild;
+  // 候选的稳定 key（列表 diff 用），默认用下标
+  itemKey?: (item: Item) => string | number;
+  // 选中回调：把候选写进行对象；随后组件自动跳到下一可编辑格
+  onPick: (item: Item, row: EntryRow, index: number) => void;
+  // 触发搜索的最少字数，默认 1
+  minLength?: number;
+  // 防抖毫秒，默认 200
+  debounce?: number;
+  // 下拉宽度 px；实际取"单元格宽"与此值的较大者，默认 360
+  width?: number;
+  // 无匹配时的提示文案，默认"无匹配"
+  emptyText?: string;
+}
 
 /**
  * 开单表格列定义（动态传入，非固定列）：
@@ -26,6 +53,8 @@ export interface EntryColumn {
   minWidth?: number;
   // 是否允许拖拽调整列宽，默认 true（表头右缘手柄，双击手柄重置回列定义宽度）
   resizable?: boolean;
+  // 候选补全配置（见 EntrySuggest）；仅对可编辑列有效
+  suggest?: EntrySuggest;
   // 非编辑态展示格式化（如金额两位小数）
   format?: (row: Record<string, unknown>) => string;
   // 自定义单元格插槽名（优先于编辑/展示）

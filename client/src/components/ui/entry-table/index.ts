@@ -1,4 +1,5 @@
 import EntryTable from './EntryTable.vue';
 
 export { EntryTable };
-export type { EntryColumn, EntryRow } from './types';
+export { defineSuggest } from './suggest';
+export type { EntryColumn, EntryRow, EntrySuggest } from './types';

@@ -1,7 +1,17 @@
 <script setup lang="ts" generic="Row extends EntryRow">
-import { computed, nextTick, ref, shallowRef, toRaw, watch, watchEffect } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  toRaw,
+  watch,
+  watchEffect,
+  type FunctionalComponent,
+} from 'vue';
 import AppIcon from '../AppIcon.vue';
-import type { EntryColumn, EntryRow } from './types';
+import type { EntryColumn, EntryRow, EntrySuggest } from './types';
 
 defineOptions({ name: 'EntryTable' });
 
@@ -19,6 +29,9 @@ defineOptions({ name: 'EntryTable' });
  *   并按 persistenceKey 持久化；双击手柄重置。增量由未定宽的弹性列吸收（见 types.ts width 说明）
  * - totals 传入即渲染吸底合计行（tfoot）：合计数字对齐在各自的列下，随列宽联动；滚动容器用 scroll-padding
  *   让 focus/scrollIntoView 避开吸顶表头与吸底合计，续行聚焦的新行不会被盖住
+ * - 列定义 suggest = 单元格候选补全（业务无关）：输入防抖搜索，候选列表 Teleport 到 body 锚在激活格下缘；
+ *   ↑↓ 换高亮、Enter/Tab 选中并跳下一格、Esc 先关列表再退出编辑；回车时防抖未到或请求在途 → "到达即选首条"，
+ *   旧请求按序号丢弃。搜什么/怎么画/填什么全由消费方在 suggest 里提供
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
  */
 const props = withDefaults(
@@ -109,15 +122,16 @@ async function focusActive() {
 function setActiveInputEl(el: unknown) {
   activeInputEl.value = (el as HTMLInputElement | null) ?? null;
 }
-watch(activeCell, () => void focusActive());
+// 激活格切换：关掉上一格的候选列表，再聚焦新格
+watch(activeCell, () => {
+  closeSuggest();
+  void focusActive();
+});
 
-// Enter/Tab：同行下一可编辑格 → 下一行第一个可编辑格 → 末行末格请求在末尾插入一行续写。
-// 输入法组合态（isComposing，含确认候选词的 Enter）不跳格——否则中文输商品名会中途串格
-function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
-  if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Tab')) return;
-  e.preventDefault();
+// 下一可编辑格：同行下一列 → 下一行首列 → 末行末格请求在末尾插入一行续写
+function moveNext(rowIndex: number, key: string) {
   const cols = navColumns.value;
-  const idx = cols.findIndex((c) => c.key === col.key);
+  const idx = cols.findIndex((c) => c.key === key);
   const next = cols[idx + 1];
   if (next) {
     setActive(rowIndex, next.key);
@@ -130,9 +144,23 @@ function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
   requestInsert(props.rows.length);
 }
 
-// Escape 离开编辑态（输入法组合态下的 Esc 先归输入法，不退出）
+// Enter/Tab 跳格（候选列表开着或搜索在途时先交给候选逻辑处理）。
+// 输入法组合态（isComposing，含确认候选词的 Enter）不跳格——否则中文输商品名会中途串格
+function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
+  if (e.isComposing) return;
+  if (col.suggest && onSuggestKeydown(e)) return;
+  if (e.key !== 'Enter' && e.key !== 'Tab') return;
+  e.preventDefault();
+  moveNext(rowIndex, col.key);
+}
+
+// Escape：候选列表开着先关列表，再按一次才离开编辑态（输入法组合态下的 Esc 先归输入法）
 function onCellKeydownEscape(e: KeyboardEvent) {
   if (e.isComposing || e.key !== 'Escape') return;
+  if (sgOpen.value) {
+    closeSuggest();
+    return;
+  }
   clearActive();
 }
 
@@ -155,6 +183,189 @@ function requestInsert(index: number) {
 function requestDelete(index: number) {
   emit('delete-row', index);
 }
+
+// ---------------- 候选补全（列定义 suggest；表格管下拉/键盘/防抖/竞态，消费方管搜什么/怎么画/填什么） ----------------
+
+const SUGGEST_MAX_HEIGHT = 240;
+const SUGGEST_MIN_WIDTH = 360;
+
+// UI 态（驱动下拉渲染）
+const sgOpen = ref(false);
+const sgLoading = ref(false);
+const sgItems = shallowRef<unknown[]>([]);
+const sgHighlight = ref(0);
+const sgStyle = shallowRef<Record<string, string>>({});
+const sgListEl = ref<HTMLElement | null>(null);
+
+// 过程态（不进响应式）：防抖定时器、待发请求、请求序号（旧响应丢弃）、"回车时结果未到 → 到达即选首条"
+interface SuggestRequest {
+  cfg: EntrySuggest;
+  keyword: string;
+  row: Row;
+  rowIndex: number;
+  key: string;
+}
+let sgTimer = 0;
+let sgReq: SuggestRequest | null = null;
+let sgSeq = 0;
+let sgPickOnArrive = false;
+
+// 当前激活列的候选配置
+const activeSuggest = computed<EntrySuggest | null>(() => {
+  const a = activeCell.value;
+  if (!a) return null;
+  return props.columns.find((c) => c.key === a.key)?.suggest ?? null;
+});
+
+// 候选行视图：消费方 render 优先，否则 String(item)
+const SuggestItemView: FunctionalComponent<{ item: unknown }> = (p) => {
+  const cfg = activeSuggest.value;
+  return cfg?.render ? cfg.render(p.item) : String(p.item);
+};
+
+// 输入即防抖搜索。关键词直接读 input 值（不依赖 v-model 监听顺序）；输入法组合中不搜，Vue 在 compositionend 后
+// 会补发一次 input 事件，此时再搜
+function onCellInput(e: Event, row: Row, rowIndex: number, col: EntryColumn) {
+  const cfg = col.suggest;
+  if (!cfg || (e as InputEvent).isComposing) return;
+  const keyword = (e.target as HTMLInputElement).value.trim();
+  clearSuggestTimer();
+  if (keyword.length < (cfg.minLength ?? 1)) {
+    closeSuggest();
+    return;
+  }
+  sgReq = { cfg, keyword, row, rowIndex, key: col.key };
+  sgTimer = window.setTimeout(() => {
+    sgTimer = 0;
+    void runSearch();
+  }, cfg.debounce ?? 200);
+}
+
+function clearSuggestTimer() {
+  if (sgTimer) {
+    clearTimeout(sgTimer);
+    sgTimer = 0;
+  }
+}
+
+async function runSearch() {
+  const req = sgReq;
+  if (!req) return;
+  const seq = ++sgSeq;
+  sgLoading.value = true;
+  openSuggest();
+  let items: unknown[];
+  try {
+    items = await req.cfg.search(req.keyword, req.row, req.rowIndex);
+  } catch {
+    // 搜索失败按无结果处理：接口错误的 toast 由 axios 拦截器统一弹（9.4 唯一弹点）
+    items = [];
+  }
+  // 旧请求、列表已关闭、或焦点已不在发起搜索的那一格：丢弃
+  if (seq !== sgSeq) return;
+  const a = activeCell.value;
+  if (!a || toRaw(a.rowObj) !== toRaw(req.row) || a.key !== req.key) return;
+  sgLoading.value = false;
+  sgItems.value = items;
+  sgHighlight.value = 0;
+  if (sgPickOnArrive) {
+    sgPickOnArrive = false;
+    if (items.length) pickSuggest(0);
+  }
+}
+
+// 候选列表的键盘接管：返回 true 表示事件已处理（跳格逻辑不再执行）
+function onSuggestKeydown(e: KeyboardEvent): boolean {
+  if (sgOpen.value && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault();
+    const n = sgItems.value.length;
+    if (n) sgHighlight.value = (sgHighlight.value + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    return true;
+  }
+  if (e.key !== 'Enter' && e.key !== 'Tab') return false;
+  // 防抖未到：立即搜并到达即选首条（快速输入后立刻回车不丢选择）
+  if (sgTimer) {
+    e.preventDefault();
+    clearSuggestTimer();
+    sgPickOnArrive = true;
+    void runSearch();
+    return true;
+  }
+  // 请求在途：到达即选首条
+  if (sgLoading.value) {
+    e.preventDefault();
+    sgPickOnArrive = true;
+    return true;
+  }
+  if (sgOpen.value && sgItems.value.length) {
+    e.preventDefault();
+    pickSuggest(sgHighlight.value);
+    return true;
+  }
+  // 无匹配：关列表，交回普通跳格
+  if (sgOpen.value) closeSuggest();
+  return false;
+}
+
+// 选中候选：消费方写行 → 组件跳下一可编辑格（与 Enter 跳格同一路径）
+function pickSuggest(i: number) {
+  const a = activeCell.value;
+  const cfg = activeSuggest.value;
+  const item = sgItems.value[i];
+  if (!a || !cfg || item === undefined) return;
+  closeSuggest();
+  cfg.onPick(item, a.rowObj, a.row);
+  moveNext(a.row, a.key);
+}
+
+function openSuggest() {
+  if (sgOpen.value) return;
+  sgOpen.value = true;
+  updateSuggestPos();
+  wrapEl.value?.addEventListener('scroll', updateSuggestPos, { passive: true });
+  window.addEventListener('resize', updateSuggestPos);
+}
+
+function closeSuggest() {
+  clearSuggestTimer();
+  sgReq = null;
+  sgPickOnArrive = false;
+  sgSeq++;
+  sgLoading.value = false;
+  if (!sgOpen.value) return;
+  sgOpen.value = false;
+  sgItems.value = [];
+  sgHighlight.value = 0;
+  wrapEl.value?.removeEventListener('scroll', updateSuggestPos);
+  window.removeEventListener('resize', updateSuggestPos);
+}
+
+// 下拉锚在激活格下缘（Teleport 到 body 的 fixed 层，不受表格容器 overflow 与吸底合计遮挡）；
+// 下方空间不够且上方更宽裕时翻到上方；宽度取单元格宽与配置宽的较大者，并夹在视口内
+function updateSuggestPos() {
+  const td = activeInputEl.value?.closest('td');
+  const cfg = activeSuggest.value;
+  if (!td || !cfg) return;
+  const r = td.getBoundingClientRect();
+  const width = Math.max(r.width, cfg.width ?? SUGGEST_MIN_WIDTH);
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+  const below = window.innerHeight - r.bottom;
+  const flip = below < SUGGEST_MAX_HEIGHT + 8 && r.top > below;
+  const maxHeight = Math.max(80, Math.min(SUGGEST_MAX_HEIGHT, (flip ? r.top : below) - 8));
+  sgStyle.value = {
+    left: `${left}px`,
+    width: `${width}px`,
+    maxHeight: `${maxHeight}px`,
+    ...(flip ? { bottom: `${window.innerHeight - r.top}px` } : { top: `${r.bottom}px` }),
+  };
+}
+
+// 高亮项随键盘滚入列表可视区
+watch(sgHighlight, () => {
+  void nextTick(() => sgListEl.value?.querySelector('.is-highlight')?.scrollIntoView({ block: 'nearest' }));
+});
+
+onBeforeUnmount(closeSuggest);
 
 // ---------------- 展示 ----------------
 
@@ -212,6 +423,7 @@ function effectiveWidth(col: EntryColumn): string | undefined {
 }
 
 // <col> 与 <table> 的 DOM 句柄：拖拽期间直写宽度（不经 Vue 状态，原生重排零重渲染）
+const wrapEl = ref<HTMLElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
 const colEls = new Map<string, HTMLTableColElement>();
 function setColEl(key: string) {
@@ -349,6 +561,7 @@ defineExpose({
 
 <template>
   <div
+    ref="wrapEl"
     class="entry-table-wrap"
     :class="{ 'has-footer': totals }"
   >
@@ -456,7 +669,10 @@ defineExpose({
                 :placeholder="col.placeholder"
                 :aria-label="col.label"
                 :inputmode="col.inputMode"
+                :aria-autocomplete="col.suggest ? 'list' : undefined"
+                :aria-expanded="col.suggest ? sgOpen : undefined"
                 autocomplete="off"
+                @input="onCellInput($event, row, ri, col)"
                 @keydown="onCellKeydown($event, ri, col)"
                 @keydown.esc="onCellKeydownEscape"
                 @blur="onCellBlur($event, ri, col)"
@@ -486,13 +702,51 @@ defineExpose({
         </tr>
       </tfoot>
     </table>
+    <!-- 候选下拉：Teleport 到 body 的 fixed 层（放在根节点内保持单根，便于 attrs 透传）；
+         mousedown.prevent 保住输入框焦点（否则点候选先触发 blur 退出编辑），click 才选中 -->
+    <teleport to="body">
+      <div
+        v-if="sgOpen && activeSuggest"
+        ref="sgListEl"
+        class="entry-suggest"
+        :style="sgStyle"
+        role="listbox"
+        @mousedown.prevent
+      >
+        <div
+          v-if="sgLoading && !sgItems.length"
+          class="entry-suggest-hint"
+        >
+          搜索中…
+        </div>
+        <div
+          v-else-if="!sgItems.length"
+          class="entry-suggest-hint"
+        >
+          {{ activeSuggest.emptyText ?? '无匹配' }}
+        </div>
+        <div
+          v-for="(item, i) in sgItems"
+          :key="activeSuggest.itemKey ? activeSuggest.itemKey(item) : i"
+          class="entry-suggest-item"
+          :class="{ 'is-highlight': i === sgHighlight }"
+          role="option"
+          :aria-selected="i === sgHighlight"
+          @mouseenter="sgHighlight = i"
+          @click="pickSuggest(i)"
+        >
+          <suggest-item-view :item="item" />
+        </div>
+      </div>
+    </teleport>
   </div>
 </template>
 
 <style scoped>
-.entry-table-wrap {
-  /* 行高/内边距/配色收口成变量：改一处全联动（放最外层，scroll-padding 的吸顶/吸底占位也要用）。
-     主色/危险色接全局 token（index.css @theme，与 naive 主题同源），中性色为组件局部值 */
+/* 行高/内边距/配色收口成变量：改一处全联动。声明在滚动容器（scroll-padding 也要用）与 Teleport 出去的
+   候选下拉两处根上——下拉不在容器子树内，继承不到。主色/危险色接全局 token（index.css @theme），中性色为组件局部值 */
+.entry-table-wrap,
+.entry-suggest {
   --et-row-h: 34px;
   --et-cell-pad-x: 8px;
   --et-idx-w: 56px;
@@ -503,7 +757,9 @@ defineExpose({
   --et-th-bg: #fafafa;
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
+}
 
+.entry-table-wrap {
   width: 100%;
   height: 100%;
   overflow: auto;
@@ -725,5 +981,38 @@ defineExpose({
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 候选下拉：fixed 层（位置由脚本按激活格计算），z-index 高于吸顶表头、低于 naive 弹窗（2000+） */
+.entry-suggest {
+  position: fixed;
+  z-index: 1000;
+  overflow-y: auto;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid var(--et-border);
+  border-radius: 4px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  font-size: 14px;
+  color: var(--et-text);
+}
+
+.entry-suggest-item {
+  padding: 0 12px;
+  height: 32px;
+  line-height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.entry-suggest-item.is-highlight {
+  background: var(--et-row-hover);
+}
+
+.entry-suggest-hint {
+  padding: 6px 12px;
+  color: var(--et-text-weak);
 }
 </style>

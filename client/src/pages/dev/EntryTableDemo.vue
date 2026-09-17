@@ -1,21 +1,22 @@
 <script setup lang="ts">
-import { computed, reactive, toRaw } from 'vue';
+import { computed, h, reactive, toRaw } from 'vue';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
-import type { EntryColumn, EntryRow } from '@/components/ui/entry-table';
+import { defineSuggest, type EntryColumn, type EntryRow } from '@/components/ui/entry-table';
+import { productSuggest } from '@/components/domain/product-suggest';
 import { toastUndo } from '@/api/toast';
 import { money } from '@/utils/format';
 
 defineOptions({ name: 'DevEntryTable' });
 
-/** 开发用演示页：迭代开单表格需求用（无菜单入口，URL 直达 /dev/entry-table） */
+/** 开发用演示页：迭代开单表格需求用（无菜单入口，URL 直达 /dev/entry-table；?real=1 商品候选走真实接口，需已登录） */
 
 interface DemoRow extends EntryRow {
   name: string;
   spec: string;
   unit: string;
-  qty: number | null;
-  price: number | null;
-  discount: number | null;
+  qty: string | number | null;
+  price: string | number | null;
+  discount: string | number | null;
   remark: string;
 }
 
@@ -23,9 +24,60 @@ const emptyRow = (): DemoRow => ({ name: '', spec: '', unit: '', qty: null, pric
 // 初始行数：行结构与初始数量都由持有 rows 的页面决定（组件不拥有数据，不再提供补位行）
 const INITIAL_ROWS = 5;
 const rows = reactive<DemoRow[]>(Array.from({ length: INITIAL_ROWS }, emptyRow));
+// 单元格存的是原始字符串，换算前统一转数（非法/空按 0）
+const toNum = (v: unknown): number => Number(v) || 0;
+
+// ---------------- 商品候选：默认静态数据 + 150ms 模拟延迟（覆盖异步与竞态），?real=1 走商品接口 ----------------
+interface MockProduct {
+  id: number;
+  name: string;
+  spec: string;
+  unit: string;
+  price: string;
+  qty: string;
+}
+const MOCK_PRODUCTS: MockProduct[] = [
+  { id: 1, name: '可口可乐', spec: '500ml', unit: '瓶', price: '3.50', qty: '120.00' },
+  { id: 2, name: '可口可乐', spec: '330ml 罐', unit: '罐', price: '3.00', qty: '48.00' },
+  { id: 3, name: '雪碧', spec: '500ml', unit: '瓶', price: '3.50', qty: '96.00' },
+  { id: 4, name: '农夫山泉', spec: '550ml', unit: '瓶', price: '2.00', qty: '240.00' },
+  { id: 5, name: '农夫山泉', spec: '1.5L', unit: '瓶', price: '4.50', qty: '60.00' },
+  { id: 6, name: '康师傅红烧牛肉面', spec: '袋装', unit: '袋', price: '4.00', qty: '80.00' },
+  { id: 7, name: '康师傅红烧牛肉面', spec: '桶装', unit: '桶', price: '5.50', qty: '36.00' },
+  { id: 8, name: '统一冰红茶', spec: '500ml', unit: '瓶', price: '3.00', qty: '72.00' },
+  { id: 9, name: '旺旺雪饼', spec: '84g', unit: '袋', price: '6.00', qty: '30.00' },
+  { id: 10, name: '奥利奥', spec: '97g 原味', unit: '包', price: '7.50', qty: '25.00' },
+];
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const mockProductSuggest = defineSuggest<MockProduct>({
+  search: async (keyword) => {
+    await wait(150);
+    const words = keyword.toLowerCase().split(/\s+/).filter(Boolean);
+    return MOCK_PRODUCTS.filter((p) => {
+      const text = `${p.name} ${p.spec}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  },
+  itemKey: (p) => p.id,
+  render: (p) =>
+    h('div', { class: 'flex items-center gap-[12px]' }, [
+      h('span', { class: 'min-w-0 flex-1 truncate' }, `${p.name}  ${p.spec}`),
+      h('span', { class: 'w-[40px] shrink-0 text-black/45' }, p.unit),
+      h('span', { class: 'w-[80px] shrink-0 text-right' }, money(p.price)),
+      h('span', { class: 'w-[96px] shrink-0 text-right text-black/45' }, `库存 ${p.qty}`),
+    ]),
+  onPick: (p, row) => {
+    row.name = p.name;
+    row.spec = p.spec;
+    row.unit = p.unit;
+    row.price = p.price;
+  },
+  emptyText: '无匹配商品',
+});
+const nameSuggest = new URLSearchParams(window.location.search).has('real') ? productSuggest() : mockProductSuggest;
 
 const columns: EntryColumn[] = [
-  { key: 'name', label: '商品名称', width: 230, placeholder: '输入商品名称/规格/货号/条码' },
+  { key: 'name', label: '商品名称', width: 230, placeholder: '输入商品名称/规格/货号', suggest: nameSuggest },
   { key: 'spec', label: '规格型号', width: 130 },
   { key: 'unit', label: '单位', width: 80, align: 'center' },
   { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
@@ -39,7 +91,7 @@ const columns: EntryColumn[] = [
     editable: false,
     format: (row) => {
       const r = row as DemoRow;
-      return r.qty && r.price ? money((r.price * (r.discount ?? 100)) / 100) : '';
+      return toNum(r.qty) && toNum(r.price) ? money((toNum(r.price) * (toNum(r.discount) || 100)) / 100) : '';
     },
   },
   {
@@ -50,14 +102,15 @@ const columns: EntryColumn[] = [
     editable: false,
     format: (row) => {
       const r = row as DemoRow;
-      return r.qty && r.price ? money((r.qty * r.price * (r.discount ?? 100)) / 100) : '';
+      return toNum(r.qty) && toNum(r.price)
+        ? money((toNum(r.qty) * toNum(r.price) * (toNum(r.discount) || 100)) / 100)
+        : '';
     },
   },
   // 备注不设 width = 弹性列：吃掉宽屏余量，也吸收其他列拖拽调宽的增量（见 EntryColumn.width 说明）
   { key: 'remark', label: '备注' },
 ];
 
-const toNum = (v: unknown): number => Number(v) || 0;
 const totalQty = computed(() => rows.reduce((s, r) => s + toNum(r.qty), 0));
 const totalAmount = computed(() =>
   rows.reduce((s, r) => s + toNum(r.qty) * toNum(r.price) * (toNum(r.discount) || 100) / 100, 0),
