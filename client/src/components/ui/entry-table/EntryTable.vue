@@ -4,7 +4,6 @@ import AppIcon from '../AppIcon.vue';
 import EntrySuggestLayer from './EntrySuggestLayer.vue';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useColumnWidth } from './use-column-width';
-import { useEntryHint } from './use-entry-hint';
 import { useEntrySuggest } from './use-entry-suggest';
 import type { EntryColumn, EntryRow } from './types';
 
@@ -34,8 +33,6 @@ defineOptions({ name: 'EntryTable' });
  * - 行级动态锁：列声明 lockedWhen(row)，谓词为真的行上该格锁定——无 suggest 的格不可激活（is-locked、
  *   不进跳格链，文字颜色与其他格一致），有 suggest 的格降级为重搜入口（输入只用于搜索，离开未选中即回填原值）；
  *   开单语义：绑定系统商品的行锁身份字段（名称/规格/单位），散客自定义行全放开，点已绑定行名称格重选商品
- * - 激活格提示条：列声明 hint(row) 即在激活格下方显示只读参考信息（单价格的成本/毛利、改价警示等），
- *   随行值实时重算；不接管键盘、pointer-events 关闭，warning 态转橙色（见 use-entry-hint）
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
  * 文件布局：编辑态/候选/列宽三个 composable 同目录（use-active-cell / use-entry-suggest / use-column-width），
  * 候选下拉层为子组件 EntrySuggestLayer.vue——本文件只留装配、主表格模板与骨架样式。
@@ -104,13 +101,6 @@ const suggest = useEntrySuggest<Row>({
 });
 const { sgOpen, sgLoading, sgItems, sgHighlight, sgKeyword, sgStyle, activeSuggest, onCellInput, onSuggestKeydown, pickSuggest, closeSuggest } =
   suggest;
-
-const { hintText, hintWarning, hintStyle } = useEntryHint<Row>({
-  columns: () => props.columns,
-  activeCell: cell.activeCell,
-  activeInputEl: cell.activeInputEl,
-  wrapEl,
-});
 
 // ---------------- 单元格键盘 / 失焦 ----------------
 
@@ -311,14 +301,6 @@ defineExpose({
         </tr>
       </tfoot>
     </table>
-    <!-- 激活格提示条（列声明 hint）：只读参考信息（如单价格的成本/毛利），不接管键盘、pointer-events 关闭不挡交互 -->
-    <div
-      v-if="hintText"
-      class="entry-hint"
-      :class="{ 'is-warning': hintWarning }"
-      :style="hintStyle"
-      role="note"
-    >{{ hintText }}</div>
     <!-- 候选下拉层（子组件纯展示）：定位样式/候选/高亮由 use-entry-suggest 状态驱动，悬停与点选外抛；
          模板内 mousedown.prevent 在子组件根上，保住输入框焦点 -->
     <entry-suggest-layer
@@ -577,30 +559,5 @@ defineExpose({
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* 激活格提示条（列声明 hint）：只读参考信息，定位由 use-entry-hint 给出（格下/自动上翻）。
-   不接管键盘也不响应指针（pointer-events 关闭，不挡下方行的点击）；warning 态转橙色警示 */
-.entry-hint {
-  position: absolute;
-  z-index: 2;
-  padding: 3px 8px;
-  background: var(--et-th-bg);
-  border: 1px solid var(--et-border);
-  border-radius: 4px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  font-size: 12px;
-  color: var(--et-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.entry-hint.is-warning {
-  background: var(--color-warning-bg, #fff7e6);
-  border-color: var(--color-warning, #f0a020);
-  color: var(--color-warning-text, #ad6800);
 }
 </style>

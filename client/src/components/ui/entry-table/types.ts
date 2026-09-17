@@ -1,11 +1,5 @@
 import type { VNodeChild } from 'vue';
 
-// 激活格提示条（EntryColumn.hint 的返回值）：warning = 警示语气（橙底），如"低于档案价 N%"
-export interface EntryCellHint {
-  text: string;
-  warning?: boolean;
-}
-
 // 开单表格行：键值对（列 key → 单元格值），由消费方定义行结构
 export type EntryRow = Record<string, string | number | null | undefined>;
 
@@ -89,9 +83,6 @@ export interface EntryColumn {
   suggest?: EntrySuggest;
   // 非编辑态展示格式化（如金额两位小数）
   format?: (row: Record<string, unknown>) => string;
-  // 激活该格时的只读提示条（显示在激活格下方，随行值实时重算，不接管键盘、失焦即消失）：
-  // 用于单价格的参考价/毛利提示等。返回 string 或 { text, warning }（warning 橙色警示态）；不提示则不声明
-  hint?: (row: Record<string, unknown>) => EntryCellHint | string;
   // 自定义单元格插槽名（优先于编辑/展示）
   slot?: string;
 }

@@ -241,26 +241,6 @@ const nameSuggest = new URLSearchParams(window.location.search).has('real')
 // 规格/单位硬锁（不可激活）；散客自定义行（productId 为空）全放开
 const lockIdentity = (row: Record<string, unknown>) => row.productId != null;
 
-// 单价格提示（③ 方案 B+C）：未录单价提示档案价；录入后实时显示进价与毛利；
-// 低于档案价 15% 转橙色警示（防手滑多打一位小数）。真实开单页按 canSeeCost 分档，mock 数据无权限语义全量展示
-function priceHint(raw: Record<string, unknown>): string | { text: string; warning?: boolean } {
-  const row = raw as DemoRow;
-  const product = MOCK_PRODUCTS.find((p) => p.id === row.productId);
-  if (!product) return '';
-  const file = toNum(product.price);
-  const price = toNum(row.price);
-  if (!price) return `档案价 ${money(product.price)}`;
-  const cost = toNum(product.purchasePrice);
-  const profit = price - cost;
-  const marginPct = price > 0 ? (profit / price) * 100 : 0;
-  const parts = [`进价 ${money(product.purchasePrice)}`, `毛利 ${money(profit)}（${marginPct.toFixed(1)}%）`];
-  if (file > 0 && price < file * 0.85) {
-    parts.push(`低于档案价 ${Math.round((1 - price / file) * 100)}%`);
-    return { text: parts.join(' · '), warning: true };
-  }
-  return { text: parts.join(' · ') };
-}
-
 const columns: EntryColumn[] = [
   {
     key: 'name',
@@ -273,7 +253,7 @@ const columns: EntryColumn[] = [
   { key: 'spec', label: '规格型号', width: 130, lockedWhen: lockIdentity },
   { key: 'unit', label: '单位', width: 80, align: 'center', lockedWhen: lockIdentity },
   { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
-  { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal', hint: priceHint },
+  { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal' },
   { key: 'discount', label: '折扣率', width: 90, align: 'right', inputMode: 'decimal' },
   {
     key: 'priceAfter',
