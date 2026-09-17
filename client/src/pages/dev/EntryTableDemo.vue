@@ -20,7 +20,15 @@ interface DemoRow extends EntryRow {
   remark: string;
 }
 
-const emptyRow = (): DemoRow => ({ name: '', spec: '', unit: '', qty: null, price: null, discount: null, remark: '' });
+const emptyRow = (): DemoRow => ({
+  name: '',
+  spec: '',
+  unit: '',
+  qty: null,
+  price: null,
+  discount: null,
+  remark: '',
+});
 // 初始行数：行结构与初始数量都由持有 rows 的页面决定（组件不拥有数据，不再提供补位行）
 const INITIAL_ROWS = 5;
 const rows = reactive<DemoRow[]>(Array.from({ length: INITIAL_ROWS }, emptyRow));
@@ -33,29 +41,133 @@ interface MockProduct {
   code: string;
   name: string;
   spec: string;
+  brand: string;
   unit: string;
   price: string;
+  purchasePrice: string;
   qty: string;
 }
 // 末两条为超长名称/规格样本：验证两行主列的各行省略、title 全文与命中高亮
 const MOCK_PRODUCTS: MockProduct[] = [
-  { id: 1, code: '100001', name: '可口可乐', spec: '500ml', unit: '瓶', price: '3.50', qty: '120.00' },
-  { id: 2, code: '100002', name: '可口可乐', spec: '330ml 罐', unit: '罐', price: '3.00', qty: '48.00' },
-  { id: 3, code: '100003', name: '雪碧', spec: '500ml', unit: '瓶', price: '3.50', qty: '96.00' },
-  { id: 4, code: '100004', name: '农夫山泉', spec: '550ml', unit: '瓶', price: '2.00', qty: '240.00' },
-  { id: 5, code: '100005', name: '农夫山泉', spec: '1.5L', unit: '瓶', price: '4.50', qty: '60.00' },
-  { id: 6, code: '100006', name: '康师傅红烧牛肉面', spec: '袋装', unit: '袋', price: '4.00', qty: '80.00' },
-  { id: 7, code: '100007', name: '康师傅红烧牛肉面', spec: '桶装', unit: '桶', price: '5.50', qty: '36.00' },
-  { id: 8, code: '100008', name: '统一冰红茶', spec: '500ml', unit: '瓶', price: '3.00', qty: '72.00' },
-  { id: 9, code: '100009', name: '旺旺雪饼', spec: '84g', unit: '袋', price: '6.00', qty: '30.00' },
-  { id: 10, code: '100010', name: '奥利奥', spec: '97g 原味', unit: '包', price: '7.50', qty: '25.00' },
+  {
+    id: 1,
+    code: '100001',
+    name: '小型断路器',
+    spec: 'NXB-63 2P C63',
+    brand: '正泰',
+    unit: '瓶',
+    price: '3.50',
+    purchasePrice: '2.60',
+    qty: '120.00',
+  },
+  {
+    id: 2,
+    code: '100002',
+    name: '小型断路器',
+    spec: 'NXB-63 2P C40',
+    brand: '正泰',
+    unit: '罐',
+    price: '3.00',
+    purchasePrice: '2.20',
+    qty: '48.00',
+  },
+  {
+    id: 3,
+    code: '100003',
+    name: '雪碧',
+    spec: '500ml',
+    brand: '可口可乐',
+    unit: '瓶',
+    price: '3.50',
+    purchasePrice: '2.60',
+    qty: '96.00',
+  },
+  {
+    id: 4,
+    code: '100004',
+    name: '农夫山泉',
+    spec: '550ml',
+    brand: '农夫山泉',
+    unit: '瓶',
+    price: '2.00',
+    purchasePrice: '1.30',
+    qty: '240.00',
+  },
+  {
+    id: 5,
+    code: '100005',
+    name: '农夫山泉',
+    spec: '1.5L',
+    brand: '农夫山泉',
+    unit: '瓶',
+    price: '4.50',
+    purchasePrice: '3.20',
+    qty: '60.00',
+  },
+  {
+    id: 6,
+    code: '100006',
+    name: '康师傅红烧牛肉面',
+    spec: '袋装',
+    brand: '康师傅',
+    unit: '袋',
+    price: '4.00',
+    purchasePrice: '3.10',
+    qty: '80.00',
+  },
+  {
+    id: 7,
+    code: '100007',
+    name: '康师傅红烧牛肉面',
+    spec: '桶装',
+    brand: '康师傅',
+    unit: '桶',
+    price: '5.50',
+    purchasePrice: '4.30',
+    qty: '36.00',
+  },
+  {
+    id: 8,
+    code: '100008',
+    name: '统一冰红茶',
+    spec: '500ml',
+    brand: '统一',
+    unit: '瓶',
+    price: '3.00',
+    purchasePrice: '2.10',
+    qty: '72.00',
+  },
+  {
+    id: 9,
+    code: '100009',
+    name: '旺旺雪饼',
+    spec: '84g',
+    brand: '旺旺',
+    unit: '袋',
+    price: '6.00',
+    purchasePrice: '4.50',
+    qty: '30.00',
+  },
+  {
+    id: 10,
+    code: '100010',
+    name: '奥利奥',
+    spec: '97g 原味',
+    brand: '亿滋',
+    unit: '包',
+    price: '7.50',
+    purchasePrice: '5.80',
+    qty: '25.00',
+  },
   {
     id: 11,
     code: '100587',
     name: '德力西小型断路器空气开关家用漏电保护器带过载短路保护',
     spec: '2P 63A DZ47-60 漏电保护型',
+    brand: '德力西',
     unit: '台',
     price: '68.00',
+    purchasePrice: '46.50',
     qty: '45.00',
   },
   {
@@ -63,8 +175,10 @@ const MOCK_PRODUCTS: MockProduct[] = [
     code: '100903',
     name: '飞利浦LED面板灯嵌入式600x600厨房卫生间办公室照明灯具',
     spec: '36W 4000K 中性白光 铝合金边框',
+    brand: '飞利浦',
     unit: '片',
     price: '45.00',
+    purchasePrice: '31.00',
     qty: '88.00',
   },
 ];
@@ -73,18 +187,34 @@ const mockProductSuggest = defineSuggest<MockProduct>({
   search: async (keyword) => {
     await wait(150);
     const words = keyword.toLowerCase().split(/\s+/).filter(Boolean);
+    // 与服务端 search_text 成分对齐：编码/名称/规格/品牌
     return MOCK_PRODUCTS.filter((p) => {
-      const text = `${p.code} ${p.name} ${p.spec}`.toLowerCase();
+      const text = `${p.code} ${p.name} ${p.spec} ${p.brand}`.toLowerCase();
       return words.every((w) => text.includes(w));
     });
   },
   itemKey: (p) => p.id,
-  // 与 product-suggest 同形态：编码 | 商品（名称 + 规格·单位副行）| 价格 | 库存；
+  // 与 product-suggest 同形态：编码 | 商品（名称 + 规格副行）| 品牌 | 单位 | 销售价 | 进货价 | 库存；
   // 数字列走 render（render 列不参与命中高亮），否则搜"00"会把 120.00 里的 00 也染色
   columns: [
-    { key: 'code', title: '编码', width: 72 },
-    { key: 'name', title: '商品', secondary: (p) => [p.spec, p.unit].filter(Boolean).join(' · ') },
-    { key: 'price', title: '价格', width: 80, align: 'right', render: (p) => money(p.price) },
+    { key: 'code', title: '编码', width: 90 },
+    { key: 'name', title: '商品', secondary: (p) => p.spec },
+    { key: 'brand', title: '品牌', width: 90 },
+    { key: 'unit', title: '单位', width: 48, align: 'center' },
+    {
+      key: 'price',
+      title: '销售价',
+      width: 84,
+      align: 'right',
+      render: (p) => money(p.price),
+    },
+    {
+      key: 'purchasePrice',
+      title: '进货价',
+      width: 84,
+      align: 'right',
+      render: (p) => money(p.purchasePrice),
+    },
     { key: 'qty', title: '库存', width: 90, align: 'right', render: (p) => p.qty },
   ],
   onPick: (p, row) => {
@@ -93,13 +223,21 @@ const mockProductSuggest = defineSuggest<MockProduct>({
     row.unit = p.unit;
     row.price = p.price;
   },
-  width: 480,
+  width: 800,
   emptyText: '无匹配商品',
 });
-const nameSuggest = new URLSearchParams(window.location.search).has('real') ? productSuggest() : mockProductSuggest;
+const nameSuggest = new URLSearchParams(window.location.search).has('real')
+  ? productSuggest()
+  : mockProductSuggest;
 
 const columns: EntryColumn[] = [
-  { key: 'name', label: '商品名称', width: 230, placeholder: '输入商品名称/规格/货号', suggest: nameSuggest },
+  {
+    key: 'name',
+    label: '商品名称',
+    width: 230,
+    placeholder: '输入商品名称/规格/货号',
+    suggest: nameSuggest,
+  },
   { key: 'spec', label: '规格型号', width: 130 },
   { key: 'unit', label: '单位', width: 80, align: 'center' },
   { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
@@ -113,7 +251,9 @@ const columns: EntryColumn[] = [
     editable: false,
     format: (row) => {
       const r = row as DemoRow;
-      return toNum(r.qty) && toNum(r.price) ? money((toNum(r.price) * (toNum(r.discount) || 100)) / 100) : '';
+      return toNum(r.qty) && toNum(r.price)
+        ? money((toNum(r.price) * (toNum(r.discount) || 100)) / 100)
+        : '';
     },
   },
   {
@@ -135,10 +275,16 @@ const columns: EntryColumn[] = [
 
 const totalQty = computed(() => rows.reduce((s, r) => s + toNum(r.qty), 0));
 const totalAmount = computed(() =>
-  rows.reduce((s, r) => s + toNum(r.qty) * toNum(r.price) * (toNum(r.discount) || 100) / 100, 0),
+  rows.reduce(
+    (s, r) => s + (toNum(r.qty) * toNum(r.price) * (toNum(r.discount) || 100)) / 100,
+    0,
+  ),
 );
 // 合计行：列 key → 已格式化文本，组件把它们落到对应列下（吸底 tfoot）
-const totals = computed(() => ({ qty: String(totalQty.value), amount: money(totalAmount.value) }));
+const totals = computed(() => ({
+  qty: String(totalQty.value),
+  amount: money(totalAmount.value),
+}));
 
 // 行内加号 = 在本行下方插入
 function insertRow(index: number) {
@@ -159,7 +305,13 @@ function deleteRow(index: number) {
   if (!removed || isBlankRow(removed)) return;
   toastUndo(`已删除第 ${index + 1} 行`, () => {
     // reactive 数组取出的是代理，须 toRaw 后再与原始对象比对身份
-    if (placeholder && rows.length === 1 && toRaw(rows[0]) === placeholder && isBlankRow(placeholder)) rows.splice(0, 1);
+    if (
+      placeholder &&
+      rows.length === 1 &&
+      toRaw(rows[0]) === placeholder &&
+      isBlankRow(placeholder)
+    )
+      rows.splice(0, 1);
     rows.splice(Math.min(index, rows.length), 0, removed);
   });
 }
@@ -195,7 +347,10 @@ onMounted(() => {
     },
     /** 点击激活某行某格（默认最后一行）到渲染完成的耗时 ms */
     async clickMs(rowIdx = -1) {
-      const tr = document.querySelectorAll('tbody tr')[rowIdx < 0 ? document.querySelectorAll('tbody tr').length + rowIdx : rowIdx];
+      const tr =
+        document.querySelectorAll('tbody tr')[
+          rowIdx < 0 ? document.querySelectorAll('tbody tr').length + rowIdx : rowIdx
+        ];
       const td = tr?.querySelectorAll('td')[1] as HTMLElement | undefined;
       if (!td) return 'no cell';
       const t0 = performance.now();
@@ -231,9 +386,7 @@ onMounted(() => {
 
 <template>
   <div class="flex h-full flex-col gap-[12px] p-[16px]">
-    <h3 class="text-[16px] font-semibold text-black/88">
-      开单表格演示（开发用）
-    </h3>
+    <h3 class="text-[16px] font-semibold text-black/88">开单表格演示（开发用）</h3>
     <div class="min-h-0 flex-1">
       <entry-table
         :columns="columns"

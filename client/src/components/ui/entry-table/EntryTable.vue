@@ -35,7 +35,7 @@ defineOptions({ name: 'EntryTable' });
  *   随内容原生滚动、被容器裁剪（盖不到表格外），可给 columns 渲染成带表头的表格形式；
  *   ↑↓ 换高亮、Enter/Tab 选中并跳下一格、Esc 先关列表再退出编辑；回车时防抖未到或请求在途 → "到达即选首条"，
  *   旧请求按序号丢弃。搜什么/怎么画/填什么全由消费方在 suggest 里提供。
- *   长文本候选：列声明 secondary 折成固定行高的两行主列（主行 + 弱色副行），key 直取的纯文本自动做命中词高亮
+ *   长文本候选：列声明 secondary 折成固定行高的两行主列（主行 + 中灰小字副行），key 直取的纯文本自动做命中词高亮
  *   并带 title 全文兜底；下拉宽度恒定（配置宽/单元格宽取大）再钳进容器可视宽，不换行、不随内容伸缩
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
  */
@@ -871,6 +871,8 @@ defineExpose({
   --et-th-bg: #fafafa;
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
+  /* 候选副行（规格等区分性信息）：比 weak 深一档——它是用来辨认商品的，不是装饰性辅助文字 */
+  --et-text-sub: rgba(0, 0, 0, 0.65);
 }
 
 .entry-table-wrap {
@@ -1173,7 +1175,7 @@ defineExpose({
 .entry-suggest-table td :deep(.sg-sub) {
   font-size: 12px;
   line-height: 16px;
-  color: var(--et-text-weak);
+  color: var(--et-text-sub);
 }
 
 /* 命中词：主色加粗、不铺底色（与整行高亮底叠加仍清晰） */
