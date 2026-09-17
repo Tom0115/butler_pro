@@ -11,7 +11,7 @@ import {
   type FunctionalComponent,
 } from 'vue';
 import AppIcon from '../AppIcon.vue';
-import type { EntryColumn, EntryRow, EntrySuggest } from './types';
+import type { EntryColumn, EntryRow, EntrySuggest, EntrySuggestColumn } from './types';
 
 defineOptions({ name: 'EntryTable' });
 
@@ -29,7 +29,8 @@ defineOptions({ name: 'EntryTable' });
  *   并按 persistenceKey 持久化；双击手柄重置。增量由未定宽的弹性列吸收（见 types.ts width 说明）
  * - totals 传入即渲染吸底合计行（tfoot）：合计数字对齐在各自的列下，随列宽联动；滚动容器用 scroll-padding
  *   让 focus/scrollIntoView 避开吸顶表头与吸底合计，续行聚焦的新行不会被盖住
- * - 列定义 suggest = 单元格候选补全（业务无关）：输入防抖搜索，候选列表 Teleport 到 body 锚在激活格下缘；
+ * - 列定义 suggest = 单元格候选补全（业务无关）：输入防抖搜索，候选下拉是滚动容器内的绝对定位层——
+ *   随内容原生滚动、被容器裁剪（盖不到表格外），可给 columns 渲染成带表头的表格形式；
  *   ↑↓ 换高亮、Enter/Tab 选中并跳下一格、Esc 先关列表再退出编辑；回车时防抖未到或请求在途 → "到达即选首条"，
  *   旧请求按序号丢弃。搜什么/怎么画/填什么全由消费方在 suggest 里提供
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
@@ -217,8 +218,13 @@ const activeSuggest = computed<EntrySuggest | null>(() => {
   return props.columns.find((c) => c.key === a.key)?.suggest ?? null;
 });
 
-// 候选行视图：消费方 render 优先，否则 String(item)
-const SuggestItemView: FunctionalComponent<{ item: unknown }> = (p) => {
+// 候选单元格视图：表格形式取列配置（render 优先，否则 String(item[key])）；列表形式走 suggest.render
+const SuggestItemView: FunctionalComponent<{ item: unknown; column?: EntrySuggestColumn }> = (p) => {
+  if (p.column) {
+    return p.column.render
+      ? p.column.render(p.item)
+      : String((p.item as Record<string, unknown>)[p.column.key] ?? '');
+  }
   const cfg = activeSuggest.value;
   return cfg?.render ? cfg.render(p.item) : String(p.item);
 };
@@ -268,6 +274,8 @@ async function runSearch() {
   sgLoading.value = false;
   sgItems.value = items;
   sgHighlight.value = 0;
+  // 高度按候选数估算、并据此决定是否上翻：结果到达后必须重算一次（打开时还是"搜索中"的一行高）
+  updateSuggestPos();
   if (sgPickOnArrive) {
     sgPickOnArrive = false;
     if (items.length) pickSuggest(0);
@@ -322,7 +330,6 @@ function openSuggest() {
   if (sgOpen.value) return;
   sgOpen.value = true;
   updateSuggestPos();
-  wrapEl.value?.addEventListener('scroll', updateSuggestPos, { passive: true });
   window.addEventListener('resize', updateSuggestPos);
 }
 
@@ -336,27 +343,40 @@ function closeSuggest() {
   sgOpen.value = false;
   sgItems.value = [];
   sgHighlight.value = 0;
-  wrapEl.value?.removeEventListener('scroll', updateSuggestPos);
   window.removeEventListener('resize', updateSuggestPos);
 }
 
-// 下拉锚在激活格下缘（Teleport 到 body 的 fixed 层，不受表格容器 overflow 与吸底合计遮挡）；
-// 下方空间不够且上方更宽裕时翻到上方；宽度取单元格宽与配置宽的较大者，并夹在视口内
+// 下拉是滚动容器内的绝对定位层：坐标 = 视口坐标 − 容器视口原点 + 滚动量。
+// 不用 Teleport + fixed——fixed 层在滚动时由合成线程先滚、JS 事件后追，会滞后一两帧浮在页面上；
+// 绝对定位随内容原生滚动且被容器 overflow 裁剪，结构上盖不到表格外（z-index 只需压过吸顶表头/合计）。
+// 下方空间不够且上方更宽裕时翻到单元格上方；高度按候选数估算，宽度取单元格宽与配置宽的较大者并夹在可视区内
 function updateSuggestPos() {
+  const wrap = wrapEl.value;
   const td = activeInputEl.value?.closest('td');
   const cfg = activeSuggest.value;
-  if (!td || !cfg) return;
-  const r = td.getBoundingClientRect();
-  const width = Math.max(r.width, cfg.width ?? SUGGEST_MIN_WIDTH);
-  const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-  const below = window.innerHeight - r.bottom;
-  const flip = below < SUGGEST_MAX_HEIGHT + 8 && r.top > below;
-  const maxHeight = Math.max(80, Math.min(SUGGEST_MAX_HEIGHT, (flip ? r.top : below) - 8));
+  if (!wrap || !td || !cfg) return;
+  const tdR = td.getBoundingClientRect();
+  const wrapR = wrap.getBoundingClientRect();
+  const width = Math.max(tdR.width, cfg.width ?? SUGGEST_MIN_WIDTH);
+  const left = Math.max(
+    wrap.scrollLeft,
+    Math.min(tdR.left - wrapR.left + wrap.scrollLeft, wrap.scrollLeft + wrap.clientWidth - width - 8),
+  );
+  const spaceBelow = wrapR.bottom - Math.max(wrapR.top, tdR.bottom);
+  const estHeight = Math.min(
+    SUGGEST_MAX_HEIGHT,
+    sgItems.value.length ? 30 + sgItems.value.length * 32 + 8 : 34,
+  );
+  const spaceAbove = tdR.top - wrapR.top;
+  const flip = spaceBelow < estHeight + 8 && spaceAbove > spaceBelow;
+  const top = flip
+    ? tdR.top - wrapR.top + wrap.scrollTop - estHeight - 4
+    : tdR.bottom - wrapR.top + wrap.scrollTop;
   sgStyle.value = {
-    left: `${left}px`,
+    left: `${Math.round(left)}px`,
+    top: `${Math.round(top)}px`,
     width: `${width}px`,
-    maxHeight: `${maxHeight}px`,
-    ...(flip ? { bottom: `${window.innerHeight - r.top}px` } : { top: `${r.bottom}px` }),
+    maxHeight: `${estHeight}px`,
   };
 }
 
@@ -374,10 +394,15 @@ function cellText(row: Row, col: EntryColumn): string {
   return col.format ? col.format(row) : v == null ? '' : String(v);
 }
 
-// 对齐映射为 class（默认左对齐不加类），td/th 不写内联样式
+// 对齐映射为 class（默认左对齐不加类），td/th 不写内联样式；主表与候选下拉共用
 const ALIGN_CLASS = { left: undefined, center: 'ta-center', right: 'ta-right' } as const;
-function alignClass(col: EntryColumn): string | undefined {
-  return ALIGN_CLASS[col.align ?? 'left'];
+function alignClass(align?: 'left' | 'center' | 'right'): string | undefined {
+  return ALIGN_CLASS[align ?? 'left'];
+}
+
+// 候选下拉的列宽：数字按 px，字符串原样；不给则均分剩余（同主表 colgroup 规则）
+function suggestColWidth(col: EntrySuggestColumn): string | undefined {
+  return typeof col.width === 'number' ? `${col.width}px` : col.width || undefined;
 }
 
 // ---------------- 列宽（定义 + 拖拽覆盖 + 持久化）----------------
@@ -593,7 +618,7 @@ defineExpose({
             v-for="col in columns"
             :key="col.key"
             scope="col"
-            :class="alignClass(col)"
+            :class="alignClass(col.align)"
           >
             {{ col.label }}
             <span
@@ -649,7 +674,7 @@ defineExpose({
             :key="col.key"
             class="entry-cell"
             :class="[
-              alignClass(col),
+              alignClass(col.align),
               { 'is-active': isActive(row, col.key), 'is-static': isStatic(col) },
             ]"
             @click="activate(ri, col)"
@@ -695,36 +720,84 @@ defineExpose({
           <td
             v-for="col in columns"
             :key="col.key"
-            :class="alignClass(col)"
+            :class="alignClass(col.align)"
           >
             {{ totals[col.key] ?? '' }}
           </td>
         </tr>
       </tfoot>
     </table>
-    <!-- 候选下拉：Teleport 到 body 的 fixed 层（放在根节点内保持单根，便于 attrs 透传）；
+    <!-- 候选下拉：滚动容器内的绝对定位层（随内容滚动、被容器裁剪，盖不到表格外）；
          mousedown.prevent 保住输入框焦点（否则点候选先触发 blur 退出编辑），click 才选中 -->
-    <teleport to="body">
+    <div
+      v-if="sgOpen && activeSuggest"
+      ref="sgListEl"
+      class="entry-suggest"
+      :style="sgStyle"
+      role="listbox"
+      @mousedown.prevent
+    >
       <div
-        v-if="sgOpen && activeSuggest"
-        ref="sgListEl"
-        class="entry-suggest"
-        :style="sgStyle"
-        role="listbox"
-        @mousedown.prevent
+        v-if="sgLoading && !sgItems.length"
+        class="entry-suggest-hint"
       >
-        <div
-          v-if="sgLoading && !sgItems.length"
-          class="entry-suggest-hint"
-        >
-          搜索中…
-        </div>
-        <div
-          v-else-if="!sgItems.length"
-          class="entry-suggest-hint"
-        >
-          {{ activeSuggest.emptyText ?? '无匹配' }}
-        </div>
+        搜索中…
+      </div>
+      <div
+        v-else-if="!sgItems.length"
+        class="entry-suggest-hint"
+      >
+        {{ activeSuggest.emptyText ?? '无匹配' }}
+      </div>
+      <!-- 表格形式：表头 + 列对齐的 mini 表格（列由 suggest.columns 定义） -->
+      <table
+        v-else-if="activeSuggest.columns"
+        class="entry-suggest-table"
+      >
+        <colgroup>
+          <col
+            v-for="c in activeSuggest.columns"
+            :key="c.key"
+            :style="{ width: suggestColWidth(c) }"
+          >
+        </colgroup>
+        <thead>
+          <tr>
+            <th
+              v-for="c in activeSuggest.columns"
+              :key="c.key"
+              :class="alignClass(c.align)"
+              scope="col"
+            >
+              {{ c.title }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(item, i) in sgItems"
+            :key="activeSuggest.itemKey ? activeSuggest.itemKey(item) : i"
+            :class="{ 'is-highlight': i === sgHighlight }"
+            role="option"
+            :aria-selected="i === sgHighlight"
+            @mouseenter="sgHighlight = i"
+            @click="pickSuggest(i)"
+          >
+            <td
+              v-for="c in activeSuggest.columns"
+              :key="c.key"
+              :class="alignClass(c.align)"
+            >
+              <suggest-item-view
+                :item="item"
+                :column="c"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <!-- 列表形式：无 columns 时的简单行 -->
+      <template v-else>
         <div
           v-for="(item, i) in sgItems"
           :key="activeSuggest.itemKey ? activeSuggest.itemKey(item) : i"
@@ -737,16 +810,15 @@ defineExpose({
         >
           <suggest-item-view :item="item" />
         </div>
-      </div>
-    </teleport>
+      </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* 行高/内边距/配色收口成变量：改一处全联动。声明在滚动容器（scroll-padding 也要用）与 Teleport 出去的
-   候选下拉两处根上——下拉不在容器子树内，继承不到。主色/危险色接全局 token（index.css @theme），中性色为组件局部值 */
-.entry-table-wrap,
-.entry-suggest {
+/* 行高/内边距/配色收口成变量：改一处全联动。声明在滚动容器根上（候选下拉在容器子树内可继承）。
+   主色/危险色接全局 token（index.css @theme，与 naive 主题同源），中性色为组件局部值 */
+.entry-table-wrap {
   --et-row-h: 34px;
   --et-cell-pad-x: 8px;
   --et-idx-w: 56px;
@@ -760,6 +832,7 @@ defineExpose({
 }
 
 .entry-table-wrap {
+  position: relative;
   width: 100%;
   height: 100%;
   overflow: auto;
@@ -983,17 +1056,18 @@ defineExpose({
   text-overflow: ellipsis;
 }
 
-/* 候选下拉：fixed 层（位置由脚本按激活格计算），z-index 高于吸顶表头、低于 naive 弹窗（2000+） */
+/* 候选下拉：滚动容器内的绝对定位层（位置由脚本按激活格算成内容坐标），随内容原生滚动、被容器裁剪；
+   z-index 只需压过吸顶表头/合计（z=1），结构上盖不到表格外 */
 .entry-suggest {
-  position: fixed;
-  z-index: 1000;
+  position: absolute;
+  z-index: 2;
   overflow-y: auto;
   padding: 4px 0;
   background: #fff;
   border: 1px solid var(--et-border);
   border-radius: 4px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
-  font-size: 14px;
+  font-size: 13px;
   color: var(--et-text);
 }
 
@@ -1007,8 +1081,48 @@ defineExpose({
   cursor: pointer;
 }
 
-.entry-suggest-item.is-highlight {
+/* 表格形式的下拉：列对齐依赖真实表格；表头在列表内吸顶，行整行高亮 */
+.entry-suggest-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-suggest-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 5px 8px;
+  background: var(--et-th-bg);
+  font-weight: 500;
+  color: var(--et-text-weak);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.entry-suggest-table td {
+  padding: 6px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-suggest-table tbody tr {
+  cursor: pointer;
+}
+
+.entry-suggest-table tbody tr.is-highlight {
   background: var(--et-row-hover);
+}
+
+/* 候选下拉的列对齐 class（主表的 .ta-* 挂在 .entry-table 子树，下拉在其外） */
+.entry-suggest .ta-center {
+  text-align: center;
+}
+
+.entry-suggest .ta-right {
+  text-align: right;
 }
 
 .entry-suggest-hint {

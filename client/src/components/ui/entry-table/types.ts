@@ -5,19 +5,21 @@ export type EntryRow = Record<string, string | number | null | undefined>;
 
 /**
  * 单元格候选补全（如商品名称列按关键词搜商品）：
- * 表格负责下拉定位、键盘（↑↓ 换高亮、Enter/Tab 选中并跳格、Esc 关闭）、防抖与异步竞态；
- * 消费方只提供"搜什么、一条候选怎么画、选中后往行里填什么"。业务无关——任何列都可挂。
+ * 表格负责下拉定位（滚动容器内的绝对定位层，随内容滚动）、键盘（↑↓ 换高亮、Enter/Tab 选中并跳格、Esc 关闭）、
+ * 防抖与异步竞态；消费方只提供"搜什么、一条候选怎么画、选中后往行里填什么"。业务无关——任何列都可挂。
  * 用 defineSuggest<Item>() 声明可获得 Item 类型推导。
  */
 export interface EntrySuggest<Item = unknown> {
   // 按关键词取候选（同步或异步）；关键词 = 当前格输入值去空白
   search: (keyword: string, row: EntryRow, index: number) => Item[] | Promise<Item[]>;
-  // 候选行渲染，默认 String(item)
+  // 候选行渲染，默认 String(item)；给 columns（表格形式下拉）时此字段不生效
   render?: (item: Item) => VNodeChild;
   // 候选的稳定 key（列表 diff 用），默认用下标
   itemKey?: (item: Item) => string | number;
   // 选中回调：把候选写进行对象；随后组件自动跳到下一可编辑格
   onPick: (item: Item, row: EntryRow, index: number) => void;
+  // 表格形式的下拉：给出即按列渲染（表头 + 列对齐的 mini 表格），不给则用 render 的列表形式
+  columns?: EntrySuggestColumn<Item>[];
   // 触发搜索的最少字数，默认 1
   minLength?: number;
   // 防抖毫秒，默认 200
@@ -26,6 +28,19 @@ export interface EntrySuggest<Item = unknown> {
   width?: number;
   // 无匹配时的提示文案，默认"无匹配"
   emptyText?: string;
+}
+
+// 表格形式下拉的一列（列对齐依赖真实表格，单元格 = item[key]，可用 render 自定义）
+export interface EntrySuggestColumn<Item = unknown> {
+  // item 的字段名（配 render 时可只是列标识）
+  key: string;
+  // 表头文案
+  title: string;
+  // 列宽：数字按 px，字符串原样；不给则均分剩余
+  width?: number | string;
+  align?: 'left' | 'center' | 'right';
+  // 单元格渲染，默认 String(item[key])
+  render?: (item: Item) => VNodeChild | string;
 }
 
 /**

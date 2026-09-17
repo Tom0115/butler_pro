@@ -1,4 +1,3 @@
-import { h } from 'vue';
 import type { ProductDto } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { defineSuggest } from '@/components/ui/entry-table';
@@ -21,8 +20,9 @@ export interface ProductSuggestOptions {
 }
 
 // EntryTable 的商品候选适配器（domain 桶：绑定商品实体，销售/采购录入共用）：
-// 关键词走商品列表接口（服务端分词 AND 全命中，仅启用商品）；候选行 = 名称·规格 | 单位 | 价格 | 库存；
-// 成本类字段不进候选（服务端已按权限过滤，此处也不展示）；选中把 ProductLineFields 写进行
+// 关键词走商品列表接口（服务端分词 AND 全命中，仅启用商品）；下拉为表格形式——
+// 编码 | 名称 | 规格 | 单位 | 价格 | 库存（成本类字段不进候选，服务端已按权限过滤）；
+// 选中把 ProductLineFields 写进行
 export function productSuggest(options: ProductSuggestOptions = {}) {
   const priceField = options.price ?? 'salePrice';
   return defineSuggest<ProductDto>({
@@ -36,13 +36,14 @@ export function productSuggest(options: ProductSuggestOptions = {}) {
       return res.list;
     },
     itemKey: (p) => p.id,
-    render: (p) =>
-      h('div', { class: 'flex items-center gap-[12px]' }, [
-        h('span', { class: 'min-w-0 flex-1 truncate' }, p.spec ? `${p.name}  ${p.spec}` : p.name),
-        h('span', { class: 'w-[40px] shrink-0 text-black/45' }, p.unitName),
-        h('span', { class: 'w-[80px] shrink-0 text-right' }, money(p[priceField])),
-        h('span', { class: 'w-[96px] shrink-0 text-right text-black/45' }, p.qty == null ? '' : `库存 ${p.qty}`),
-      ]),
+    columns: [
+      { key: 'code', title: '编码', width: 90 },
+      { key: 'name', title: '名称' },
+      { key: 'spec', title: '规格', width: 110 },
+      { key: 'unitName', title: '单位', width: 48, align: 'center' },
+      { key: priceField, title: '价格', width: 80, align: 'right', render: (p) => money(p[priceField]) },
+      { key: 'qty', title: '库存', width: 90, align: 'right', render: (p) => (p.qty == null ? '' : p.qty) },
+    ],
     onPick: (p, row) => {
       row.productId = p.id;
       row.name = p.name;
@@ -50,6 +51,7 @@ export function productSuggest(options: ProductSuggestOptions = {}) {
       row.unit = p.unitName;
       row.price = p[priceField] ?? '';
     },
+    width: 560,
     emptyText: '无匹配商品',
   });
 }

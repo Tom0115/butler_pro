@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, reactive, toRaw } from 'vue';
+import { computed, reactive, toRaw } from 'vue';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import { defineSuggest, type EntryColumn, type EntryRow } from '@/components/ui/entry-table';
 import { productSuggest } from '@/components/domain/product-suggest';
@@ -59,19 +59,20 @@ const mockProductSuggest = defineSuggest<MockProduct>({
     });
   },
   itemKey: (p) => p.id,
-  render: (p) =>
-    h('div', { class: 'flex items-center gap-[12px]' }, [
-      h('span', { class: 'min-w-0 flex-1 truncate' }, `${p.name}  ${p.spec}`),
-      h('span', { class: 'w-[40px] shrink-0 text-black/45' }, p.unit),
-      h('span', { class: 'w-[80px] shrink-0 text-right' }, money(p.price)),
-      h('span', { class: 'w-[96px] shrink-0 text-right text-black/45' }, `库存 ${p.qty}`),
-    ]),
+  columns: [
+    { key: 'name', title: '名称' },
+    { key: 'spec', title: '规格', width: 100 },
+    { key: 'unit', title: '单位', width: 48, align: 'center' },
+    { key: 'price', title: '价格', width: 80, align: 'right', render: (p) => money(p.price) },
+    { key: 'qty', title: '库存', width: 90, align: 'right' },
+  ],
   onPick: (p, row) => {
     row.name = p.name;
     row.spec = p.spec;
     row.unit = p.unit;
     row.price = p.price;
   },
+  width: 480,
   emptyText: '无匹配商品',
 });
 const nameSuggest = new URLSearchParams(window.location.search).has('real') ? productSuggest() : mockProductSuggest;
