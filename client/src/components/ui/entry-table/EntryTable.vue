@@ -118,6 +118,8 @@ function setActive(row: number, key: string) {
   // 已在该格（同下标、同列、同一行对象）则不动：点击激活格内的文本时保住光标位置，也不触发重渲染与全选；
   // 行对象不同（删行后同下标换了行）则照常切换
   if (cur && cur.row === row && cur.key === key && toRaw(cur.rowObj) === toRaw(rowObj)) return;
+  // 离开搜索入口格且未选中：回填快照原值——无匹配回车等路径经 setActive 换格、不经 clearActive
+  if (cur && cur.restoreValue != null) (cur.rowObj as EntryRow)[cur.key] = cur.restoreValue;
   activeCell.value = {
     row,
     key,
@@ -390,6 +392,8 @@ function pickSuggest(i: number) {
   const cfg = activeSuggest.value;
   const item = sgItems.value[i];
   if (!a || !cfg || item === undefined) return;
+  // 选中即接受：旧激活格（搜索入口）不再回填快照，onPick 的新值生效
+  a.restoreValue = undefined;
   closeSuggest();
   cfg.onPick(item, a.rowObj, a.row);
   const jump = cfg.pickJumpTo;
