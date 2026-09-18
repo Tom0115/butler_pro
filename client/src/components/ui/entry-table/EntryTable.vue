@@ -15,10 +15,13 @@ defineOptions({ name: 'EntryTable' });
  * 开单专用表格（脱离 DataTable/AG Grid 独立封装，键入密集场景）：
  * - table 做骨架（保留表格语义与 fixed 列宽，列宽由 colgroup 承载），td 内层用 flex 做单元格
  * - 列由 columns 动态传入；序号列自动生成，悬停行时序号让位给行操作：加号 = 在本行下方插入一行，减号 = 删除本行
- * - 列显隐配置（showColumnSettings，默认开）：表头右上角图标弹出面板，勾选即时生效、至少保留一列
- *   （末列 checkbox 禁用）、hideable:false 恒显；隐藏只是视图过滤（visibleColumns 贯穿装配与模板），
- *   正在编辑的列被隐藏即退出编辑态；按 persistenceKey 持久化（butler-entry-table-cols:<key>，与列宽
- *   key 分离），外抛 column-visibility-change；被隐藏列的宽度覆盖值保留，重新显示原样恢复
+ * - 列显隐配置（showColumnSettings，默认开）：序号列表头居中图标弹出面板（替换 #，入口关闭时回退显示 #），
+ *   勾选即时生效、至少保留一列（末列 checkbox 禁用）、hideable:false 恒显；隐藏只是视图过滤
+ *   （visibleColumns 贯穿装配与模板），正在编辑的列被隐藏即退出编辑态；按 persistenceKey 持久化
+ *   （butler-entry-table-cols:<key>，与列宽 key 分离），外抛 column-visibility-change；
+ *   被隐藏列的宽度覆盖值保留，重新显示原样恢复
+ * - 序号列横向冻结（sticky left）：横向滚动时配置入口/行操作/合计标签保持可达，表头段同时吸顶+冻结、
+ *   合计段同时吸底+冻结（z-index 2 压过滚入其下的表头/合计格）
  * - 点击可编辑单元格原位出现无边框输入框（视觉即单元格本身，主色描边）；
  *   悬停描边与空格的 placeholder 提示是纯 CSS（:hover），不切换元素、不进组件状态
  * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格；末行末格续行（在末尾插入一行）
@@ -192,54 +195,6 @@ defineExpose({
 
 <template>
   <div class="entry-table-root">
-    <!-- 列显隐配置入口：绝对定位于不滚动的根上（横向滚动不跟走），点击弹出面板（teleport 到 body），
-         勾选即时生效；右侧让出 8px 不遮末列表头的拖拽手柄 -->
-    <n-popover
-      v-if="showColumnSettings"
-      trigger="click"
-      placement="bottom-end"
-      :show-arrow="false"
-    >
-      <template #trigger>
-        <button
-          type="button"
-          class="col-settings"
-          aria-label="配置展示列"
-          title="配置展示列"
-        >
-          <app-icon
-            name="columns-3"
-            :size="14"
-          />
-        </button>
-      </template>
-      <div class="col-settings-panel">
-        <div class="col-settings-head">
-          <span>展示列</span>
-          <n-button
-            text
-            type="primary"
-            size="tiny"
-            :disabled="hiddenKeys.size === 0"
-            @click="resetColumns"
-          >
-            重置
-          </n-button>
-        </div>
-        <div class="col-settings-list">
-          <n-checkbox
-            v-for="col in columns"
-            :key="col.key"
-            size="small"
-            :checked="!isHidden(col.key)"
-            :disabled="!isHideable(col) || isLastVisible(col)"
-            @update:checked="() => toggleColumn(col.key)"
-          >
-            {{ col.label }}
-          </n-checkbox>
-        </div>
-      </div>
-    </n-popover>
     <div
       ref="wrapEl"
       class="entry-table-wrap"
@@ -267,7 +222,57 @@ defineExpose({
               class="idx"
               scope="col"
             >
-              #
+              <!-- 列显隐配置入口：居中在序号列表头（与行操作 ⊕⊖ 同住组件自有的序号列，
+                   不与任何业务列表头/拖拽手柄冲突）；关闭入口时回退显示 # -->
+              <n-popover
+                v-if="showColumnSettings"
+                trigger="click"
+                placement="bottom-start"
+                :show-arrow="false"
+              >
+                <template #trigger>
+                  <button
+                    type="button"
+                    class="col-settings"
+                    aria-label="配置展示列"
+                    title="配置展示列"
+                  >
+                    <app-icon
+                      name="columns-3"
+                      :size="14"
+                    />
+                  </button>
+                </template>
+                <div class="col-settings-panel">
+                  <div class="col-settings-head">
+                    <span>展示列</span>
+                    <n-button
+                      text
+                      type="primary"
+                      size="tiny"
+                      :disabled="hiddenKeys.size === 0"
+                      @click="resetColumns"
+                    >
+                      重置
+                    </n-button>
+                  </div>
+                  <div class="col-settings-list">
+                    <n-checkbox
+                      v-for="col in columns"
+                      :key="col.key"
+                      size="small"
+                      :checked="!isHidden(col.key)"
+                      :disabled="!isHideable(col) || isLastVisible(col)"
+                      @update:checked="() => toggleColumn(col.key)"
+                    >
+                      {{ col.label }}
+                    </n-checkbox>
+                  </div>
+                </div>
+              </n-popover>
+              <template v-else>
+                #
+              </template>
             </th>
             <th
               v-for="col in visibleColumns"
@@ -435,6 +440,8 @@ defineExpose({
   background: #fff;
   /* 吸顶表头会盖住向上滚入视口的行：scrollIntoView/focus 的滚动按表头高度避让 */
   scroll-padding-top: var(--et-row-h);
+  /* 序号列冻结后同理：横向滚入视口的格避开冻结列宽 */
+  scroll-padding-left: var(--et-idx-w);
 }
 
 .entry-table-wrap.has-footer {
@@ -486,21 +493,17 @@ defineExpose({
   touch-action: none;
 }
 
-/* 列显隐配置入口：绝对定位于不滚动的组件根（横向滚动时不跟内容走走丢），右侧让出 8px
-   不遮末列表头的拖拽手柄；底色同表头融为一体，z-index 3 压过吸顶表头（1）与候选层（2） */
+/* 列显隐配置入口：居中在序号列表头（替换 #，入口关闭时回退显示 #），
+   与行操作 ⊕⊖ 同住组件自有的序号列，不与任何业务列表头/拖拽手柄冲突 */
 .col-settings {
-  position: absolute;
-  top: 0;
-  right: 8px;
-  z-index: 3;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: var(--et-row-h);
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: none;
-  background: var(--et-th-bg);
+  background: transparent;
   color: var(--et-text-weak);
   cursor: pointer;
 }
@@ -577,6 +580,25 @@ defineExpose({
 .entry-table .idx {
   text-align: center;
   color: var(--et-text-weak);
+}
+
+/* 序号列横向冻结（sticky left）：横向滚动时配置入口/行操作/合计标签保持可达。三段声明——
+   表头在 th 规则的吸顶基础上补 left、合计在 tfoot 规则的吸底基础上补 left，两者 z-index 2
+   压过滚入其下的其余表头/合计格（z-1）；表体自声明 sticky，白底遮住滚入其下的单元格 */
+.entry-table th.idx,
+.entry-table td.idx {
+  left: 0;
+}
+
+.entry-table thead th.idx,
+.entry-table tfoot td.idx {
+  z-index: 2;
+}
+
+.entry-table tbody td.idx {
+  position: sticky;
+  z-index: 1;
+  background: #fff;
 }
 
 /* 合计行：吸底，数字继承列对齐落在各自列下；
