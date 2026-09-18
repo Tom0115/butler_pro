@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Row extends EntryRow">
 import { computed, ref, watch, watchEffect } from 'vue';
-import { NButton, NCheckbox, NPopover } from 'naive-ui';
+import { NButton, NCheckbox, NPopover, NScrollbar } from 'naive-ui';
 import { VueDraggable } from 'vue-draggable-plus';
 import type { MoveEvent } from 'sortablejs';
 import AppIcon from '../AppIcon.vue';
@@ -326,27 +326,37 @@ defineExpose({
                     </n-button>
                   </div>
                   <!-- 行拖拽调顺序（SortableJS）：手柄发起，拖拽中 DOM 即预览（幽灵行 = 半透明主色浅底），
-                       松手才提交重排；movable:false 的列是位置墙——filter 禁拖自身，:move 谓词禁其他列跨过 -->
-                  <vue-draggable
-                    v-model="panelList"
-                    tag="div"
+                       松手才提交重排；movable:false 的列是位置墙——filter 禁拖自身，@move 谓词禁其他列跨过。
+                       naive 渲染的 DOM 不带本组件 scoped 属性（scopeId 不穿透其双层封装），样式一律走
+                       attrs（class/style 落根）+ 声明式 props（vertical-rail-style），勿写 scoped 规则；
+                       rail 负偏移 = 画到列表右缘外、落进弹层内边距区，不压行内容（坑㉖同款思路） -->
+                  <n-scrollbar
                     class="col-settings-list"
-                    handle=".drag-handle"
-                    filter=".is-wall"
-                    :prevent-on-filter="false"
-                    :animation="150"
-                    ghost-class="is-drop-slot"
-                    chosen-class="is-chosen"
-                    drag-class="is-drag-clone"
-                    :force-fallback="true"
-                    :fallback-on-body="true"
-                    :fallback-tolerance="3"
-                    :scroll="true"
-                    :scroll-sensitivity="20"
-                    :scroll-speed="6"
-                    @move="onPanelMove"
-                    @update:model-value="onPanelOrderChange"
+                    style="min-width: 132px; max-height: 280px; overflow: visible"
+                    :size="8"
+                    :vertical-rail-style="{ right: '-6px' }"
                   >
+                    <vue-draggable
+                      v-model="panelList"
+                      tag="div"
+                      class="col-settings-list-inner"
+                      style="display: flex; flex-direction: column; gap: 6px"
+                      handle=".drag-handle"
+                      filter=".is-wall"
+                      :prevent-on-filter="false"
+                      :animation="150"
+                      ghost-class="is-drop-slot"
+                      chosen-class="is-chosen"
+                      drag-class="is-drag-clone"
+                      :force-fallback="true"
+                      :fallback-on-body="true"
+                      :fallback-tolerance="3"
+                      :scroll="true"
+                      :scroll-sensitivity="20"
+                      :scroll-speed="6"
+                      @move="onPanelMove"
+                      @update:model-value="onPanelOrderChange"
+                    >
                     <div
                       v-for="col in panelList"
                       :key="col.key"
@@ -373,7 +383,8 @@ defineExpose({
                         {{ col.label }}
                       </n-checkbox>
                     </div>
-                  </vue-draggable>
+                    </vue-draggable>
+                  </n-scrollbar>
                 </div>
               </n-popover>
               <template v-else> # </template>
@@ -537,6 +548,34 @@ defineExpose({
   scroll-padding-bottom: var(--et-row-h);
 }
 
+/* 主表格原生滚动条样式化：细条圆角、悬停显色、透明轨道（Chrome 部署为主）。
+   Firefox 无 ::-webkit-scrollbar，走标准属性降级；@supports 拦截是为了避免
+   Chrome 121+ 里标准属性出现反而禁用 webkit 伪元素样式 */
+.entry-table-wrap::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.entry-table-wrap::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.entry-table-wrap::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.entry-table-wrap::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .entry-table-wrap {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+  }
+}
+
 .entry-table {
   width: 100%;
   /* separate + 零间距：sticky 表头在 collapse 下会丢边框 */
@@ -615,15 +654,6 @@ defineExpose({
   border-bottom: 1px solid var(--et-border);
   font-weight: 500;
   color: var(--et-text);
-}
-
-.col-settings-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 132px;
-  max-height: 280px;
-  overflow: auto;
 }
 
 /* 面板行：拖拽手柄 + 显隐复选框；拖拽中的行不隐藏——半透明 + 主色浅底随落点游走（自身即落位指示） */
