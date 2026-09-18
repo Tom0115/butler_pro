@@ -440,7 +440,7 @@ defineExpose({
                 <slot v-if="col.slot" :name="col.slot" :row="row" :index="ri" />
                 <input
                   v-else-if="isActive(row, col.key)"
-                  :ref="setActiveInputEl"
+                  :ref="(el) => setActiveInputEl(el, ri, col.key)"
                   v-model="row[col.key]"
                   class="entry-input"
                   :placeholder="col.placeholder"

@@ -100,8 +100,19 @@ export function useActiveCell<Row extends EntryRow>(options: {
     activeInputEl.value?.focus();
     activeInputEl.value?.select();
   }
-  function setActiveInputEl(el: unknown) {
-    activeInputEl.value = (el as HTMLInputElement | null) ?? null;
+  // 单例输入框登记（:ref 函数）：只认"当前激活格"的挂载/卸载。跳格时 Vue 按 DOM 序 patch——
+  // 向行首方向跳时，新格 input 先挂载（ref(el)）、旧格 input 后卸载（ref(null)），若无条件覆盖，
+  // null 会把新格刚登记的引用抹掉，focusActive 拿不到元素 → 跳格后无焦点无全选（?. 静默失败）。
+  // 每次激活态变化都先于渲染发生（setActive/clearActive 先改 activeCell），故以属主比对判定归属
+  function setActiveInputEl(el: unknown, row: number, key: string) {
+    const a = activeCell.value;
+    if (!a) {
+      activeInputEl.value = null;
+      return;
+    }
+    if (a.row === row && a.key === key) {
+      activeInputEl.value = (el as HTMLInputElement | null) ?? null;
+    }
   }
   // 激活格切换：聚焦并全选（候选下拉的关闭由 useEntrySuggest 自行 watch activeCell）
   watch(activeCell, () => {

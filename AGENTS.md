@@ -67,6 +67,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 19. **EntryTable 拖宽列后表格不出横向滚动条、重置缩不回** → 见 9.9 ㉚（滚动容器 `contain: inline-size` 阻断表格 min-width 沿 flex 链传染；min-width 中弹性列按下限计，禁引用会被自身影响的渲染宽）
 20. **NPopover teleport 浮层里组件 CSS 变量静默失效（颜色透明/边线变黑，不报错）** → 见 9.9 ㉛（teleport 到 body 断了组件根的变量继承链，变量声明须组件根与浮层根两处共享；var() 引用拼错变量名同症，dump `getComputedStyle().getPropertyValue` 排查）
 21. **SortableJS 拖拽的合成事件 GUI 测试"没反应"** → 见 9.9 ㉜（落点绑 mouseup 而非 pointerup；重排靠 50ms 轮询在后台标签被节流；ghost 等 rAF；测试行必须在滚动可视区内）
+22. **跳格后 input 无焦点无全选、且只有往行首方向跳才坏（方向性 bug）** → 见 9.9 ㉝（函数 ref 的卸载 null 回调按 DOM 序晚于新格挂载，单例引用登记必须带属主守卫）
 
 ### 文档地图
 
@@ -518,6 +519,13 @@ butler-pro/
 - 三个非直觉点：①fallback 模式的落点处理（_onDrop）绑在 **mouseup** 上而非 pointerup——合成收尾必须 pointerup+mouseup **成对**发（真实浏览器里两者天然成对，合成环境不会）；②重排判定靠 **setInterval(50ms) 轮询 `_emulateDragOver()`**（内部 elementFromPoint 找落点），内嵌浏览器后台标签的定时器被节流到 ≥1s（坑㉒的深层形态），测试要等 ≥1.5s 或手动调一次 `_emulateDragOver()`（实例挂在容器的 `Sortable+时间戳` expando 属性上）；③跟随指针的 ghost/follower 要等 rAF 调度的 `_dragStarted` 之后才创建，pointerdown 后同帧断言必然为空
 - 另：被拖行的坐标必须在滚动容器的**可视区**内——折叠区里的行真实事件与合成事件都打不到（elementFromPoint 返回的是盖在上面的其他元素），先 `scrollTop=0` 或 `scrollIntoView`
 - 排查利器：给实例 options 的 onUpdate/onEnd/onSort/onMove 包一层计数日志，一次拖拽立刻看出断在哪一环
+
+**㉝ Vue 函数 ref 的卸载回调（null）按 DOM 序可能晚于新元素挂载——单例引用登记必须带属主守卫（2026-09-18 修复，EntryTable 跳格丢焦点）**
+
+- 症状：数量列拖到商品名称前面后，候选选中商品跳到数量格：格激活了但 input 无焦点无全选（`?.focus()` 静默失败，无任何报错）；数量在名称后面时一切正常——典型方向性 bug
+- 根因：单例 input 靠函数 ref 登记引用（`focusActive` 在 nextTick 后 focus+select）。跳格时旧格 input 的卸载与新格 input 的挂载在同一次 patch，**按 DOM 序执行**：向行首方向跳 = 新格先挂载（ref(el) 登记）、旧格后卸载（ref(null) 无条件覆盖），nextTick 后引用已是 null；向行尾方向跳时卸载在前，掩盖了问题
+- 处置：ref 回调带属主（行下标 + 列 key），只有属主 === 当前激活格时才允许登记/清除（激活态变化总是先于渲染发生——setActive/clearActive 先改 activeCell 再触发 patch，属主比对即可与 patch 顺序彻底解耦）；activeCell 为 null 时无条件清空防陈旧引用
+- 教训：同一次更新里"一卸一挂"的单例 ref，卸载回调的 null 不能无条件覆盖登记；凡 `ref?.focus()` 这类可选链静默失败都没有痕迹，方向性 bug（向后正常、向前坏）优先怀疑与 DOM 序相关的执行顺序
 
 
 ---
