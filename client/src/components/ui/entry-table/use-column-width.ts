@@ -1,8 +1,10 @@
-import { nextTick, shallowRef, watch, type Ref } from 'vue';
+import { computed, nextTick, ref, watch, type Ref } from 'vue';
+import { useLocalStorage } from '@vueuse/core';
 import type { EntryColumn } from './types';
 
 // 列宽（定义 + 拖拽覆盖 + 持久化）：
-// - 覆盖值（列 key → px）优先于列定义 width，按 persistenceKey 落 localStorage（butler-entry-table-widths:<key>）
+// - 覆盖值（列 key → px）优先于列定义 width，按 persistenceKey 落 localStorage（butler-entry-table-widths:<key>，
+//   读写/配额异常/损坏兜底托管给 @vueuse/core useLocalStorage；未配 persistenceKey 走内存 ref 不落盘）
 // - 拖拽 = 表头右缘手柄 + Pointer Events（setPointerCapture，鼠标/触屏统一）；拖拽期间 rAF 合帧直写 <col> 宽度
 //   （原生重排，tbody 零 DOM 变动、不进 Vue 状态），松手才提交覆盖值；双击手柄重置，单击不落覆盖值
 // - 无弹性列（全部定宽）时表格总宽跟随列宽之和（横向滚动消化），拖拽才不会被浏览器按比例"回弹"；
@@ -16,43 +18,43 @@ export function useColumnWidth(options: {
   const { tableEl } = options;
   const MIN_COL_WIDTH = 60;
   const IDX_COL_WIDTH = 56;
-  const storageKey = () => {
-    const key = options.persistenceKey();
-    return key ? `butler-entry-table-widths:${key}` : null;
-  };
 
-  // 拖拽覆盖值（列 key → px），优先于列定义 width；整体替换以触发 colgroup 重渲染
-  const widthOverrides = shallowRef<Map<string, number>>(loadWidths());
-
-  function loadWidths(): Map<string, number> {
-    const key = storageKey();
-    if (!key) return new Map();
-    try {
-      const raw = localStorage.getItem(key);
-      if (!raw) return new Map();
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      const entries: Array<[string, number]> = [];
-      for (const [k, v] of Object.entries(parsed)) if (typeof v === 'number' && v > 0) entries.push([k, v]);
-      return new Map(entries);
-    } catch {
-      // 存储不可用或内容损坏：按无持久化处理
-      return new Map();
-    }
-  }
-
-  function persistWidths() {
-    const key = storageKey();
-    if (!key) return;
-    try {
-      localStorage.setItem(key, JSON.stringify(Object.fromEntries(widthOverrides.value)));
-    } catch {
-      // 隐私模式/配额不足：静默降级为仅本次挂载有效
-    }
-  }
+  const volatileWidths = ref<Record<string, number>>({});
+  const storedWidths = useLocalStorage<Record<string, number>>(
+    () => `butler-entry-table-widths:${options.persistenceKey() ?? 'volatile'}`,
+    {},
+    {
+      listenToStorageChanges: false,
+      serializer: {
+        // 读侧净化：只收正数；损坏的存储内容按空处理
+        read: (raw) => {
+          try {
+            const parsed: unknown = JSON.parse(raw);
+            const out: Record<string, number> = {};
+            if (parsed && typeof parsed === 'object') {
+              for (const [k, v] of Object.entries(parsed)) if (typeof v === 'number' && v > 0) out[k] = v;
+            }
+            return out;
+          } catch {
+            return {};
+          }
+        },
+        write: (value) => JSON.stringify(value),
+      },
+    },
+  );
+  // 统一读写入口：配了 persistenceKey 走 localStorage，否则仅内存（volatile 键只读不写）
+  const widthOverrides = computed<Record<string, number>>({
+    get: () => (options.persistenceKey() ? storedWidths.value : volatileWidths.value),
+    set: (next) => {
+      if (options.persistenceKey()) storedWidths.value = next;
+      else volatileWidths.value = next;
+    },
+  });
 
   // 列实际宽度：拖拽覆盖值 > 列定义（数字按 px，字符串原样）；undefined = 弹性列，均分剩余空间
   function effectiveWidth(col: EntryColumn): string | undefined {
-    const override = widthOverrides.value.get(col.key);
+    const override = widthOverrides.value[col.key];
     if (override != null) return `${override}px`;
     return typeof col.width === 'number' ? `${col.width}px` : col.width || undefined;
   }
@@ -185,24 +187,22 @@ export function useColumnWidth(options: {
     const width = clampWidth(d.col, d.startWidth + d.delta);
     d.colEl.style.width = `${width}px`;
     d.widths.set(d.col.key, width);
-    widthOverrides.value = new Map(widthOverrides.value).set(d.col.key, width);
+    widthOverrides.value = { ...widthOverrides.value, [d.col.key]: width };
     syncTableWidth(d.widths);
-    persistWidths();
     options.emit({ key: d.col.key, width });
   }
 
   // 双击手柄：清除覆盖值，回到列定义宽度（弹性列回到均分）
   function resetWidth(col: EntryColumn) {
-    if (!widthOverrides.value.has(col.key)) return;
-    const next = new Map(widthOverrides.value);
-    next.delete(col.key);
+    if (widthOverrides.value[col.key] == null) return;
+    const next = { ...widthOverrides.value };
+    delete next[col.key];
     widthOverrides.value = next;
     // Vue 对 undefined→undefined 的样式不打补丁，拖拽时直写的内联宽度须手动还原
     const colEl = colEls.get(col.key);
     if (colEl) colEl.style.width = effectiveWidth(col) ?? '';
     // 等 colgroup 按新定义重渲染后再按实际尺寸同步表格总宽（全定宽场景）
     void nextTick(() => syncTableWidth(new Map()));
-    persistWidths();
     options.emit({ key: col.key, width: null });
   }
 

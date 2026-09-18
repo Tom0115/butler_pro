@@ -1,13 +1,14 @@
 <script setup lang="ts" generic="Row extends EntryRow">
-import { computed, ref, watchEffect } from 'vue';
+import { computed, ref, watch, watchEffect } from 'vue';
 import { NButton, NCheckbox, NPopover } from 'naive-ui';
+import { VueDraggable } from 'vue-draggable-plus';
+import type { MoveEvent } from 'sortablejs';
 import AppIcon from '../AppIcon.vue';
 import EntrySuggestLayer from './EntrySuggestLayer.vue';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useColumnSettings } from './use-column-settings';
 import { useColumnWidth } from './use-column-width';
 import { useEntrySuggest } from './use-entry-suggest';
-import { usePanelDrag } from './use-panel-drag';
 import type { EntryColumn, EntryRow } from './types';
 
 defineOptions({ name: 'EntryTable' });
@@ -18,9 +19,8 @@ defineOptions({ name: 'EntryTable' });
  * - 列由 columns 动态传入；序号列自动生成，悬停行时序号让位给行操作：加号 = 在本行下方插入一行，减号 = 删除本行
  * - 列显隐与排序配置（showColumnSettings，默认开）：序号列表头居中图标弹出面板（替换 #，入口关闭时
  *   回退显示 #）。勾选显隐即时生效、至少保留一列（末列 checkbox 禁用）、hideable:false 恒显；
- *   行拖拽调顺序（grip-vertical 手柄，拖拽中被拖行保持可见——半透明随落点游走、行自身即落位指示，
- *   落点判定用拖拽起始的内容坐标快照防振荡；松手才提交一次重排；movable:false 是
- *   位置墙——自身无手柄、其他列不得跨过；手柄聚焦 Alt+↑/↓ 微调）；隐藏只是视图过滤
+ *   行拖拽调顺序（vue-draggable-plus/SortableJS：手柄发起，拖拽中 DOM 即预览、松手才提交一次重排；
+ *   movable:false 是位置墙——filter 禁拖自身、:move 谓词禁其他列跨过；手柄聚焦 Alt+↑/↓ 微调）；隐藏只是视图过滤
  *   （visibleColumns = 有效顺序 × 可见集，贯穿装配与模板），正在编辑的列被隐藏即退出编辑态；
  *   按 persistenceKey 持久化（butler-entry-table-cols:<key>，{order, hidden}，兼容旧纯数组格式，
  *   与列宽 key 分离）；外抛 column-visibility-change / column-order-change；
@@ -48,8 +48,9 @@ defineOptions({ name: 'EntryTable' });
  *   不进跳格链，文字颜色与其他格一致），有 suggest 的格降级为重搜入口（输入只用于搜索，离开未选中即回填原值）；
  *   开单语义：绑定系统商品的行锁身份字段（名称/规格/单位），散客自定义行全放开，点已绑定行名称格重选商品
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
- * 文件布局：编辑态/候选/列宽/列配置/面板拖拽五个 composable 同目录（use-active-cell /
- * use-entry-suggest / use-column-width / use-column-settings / use-panel-drag），
+ * 文件布局：编辑态/候选/列宽/列配置四个 composable 同目录（use-active-cell /
+ * use-entry-suggest / use-column-width / use-column-settings；面板行拖拽由 vue-draggable-plus
+ * 承担、列宽与列配置持久化由 @vueuse/core useLocalStorage 托管），
  * 候选下拉层为子组件 EntrySuggestLayer.vue——本文件只留装配、主表格模板与骨架样式。
  */
 const props = withDefaults(
@@ -107,6 +108,7 @@ const {
   toggleColumn,
   setOrder,
   moveColumn,
+  canDragTo,
   resetColumns,
 } = useColumnSettings({
   columns: () => props.columns,
@@ -124,24 +126,43 @@ function isLastVisible(col: EntryColumn): boolean {
   return v.length === 1 && v[0]!.key === col.key;
 }
 
-// 面板行拖拽（纯交互态）：被拖行不隐藏——拖拽中按 dragAt 实时预览落位（半透明高亮随落点游走，
-// 行自身即落位指示），松手才经 setOrder 提交一次重排
-const panelListEl = ref<HTMLElement | null>(null);
-const { dragKey, dragAt, onHandlePointerDown } = usePanelDrag({
-  listEl: panelListEl,
-  columns: () => orderedColumns.value,
-  onCommit: setOrder,
-});
-// 面板行 = 有效顺序全量列（含隐藏的，拖的是完整列序）；拖拽中 = 剩余序列在 dragAt 处插回被拖行的预览序
-const panelRows = computed<EntryColumn[]>(() => {
-  const cols = orderedColumns.value;
-  const key = dragKey.value;
-  if (key == null) return cols;
-  const dragged = cols.find((c) => c.key === key)!;
-  const remaining = cols.filter((c) => c.key !== key);
-  const at = Math.min(Math.max(dragAt.value, 0), remaining.length);
-  return [...remaining.slice(0, at), dragged, ...remaining.slice(at)];
-});
+// 面板行拖拽（vue-draggable-plus / SortableJS）：手柄发起，拖拽中 SortableJS 直接搬 DOM 做预览
+// （不进 Vue 状态），松手由封装先还原 DOM 再回写 panelList（v-model），@update 提交一次重排；
+// 墙（movable:false）由 :move 谓词钳制（canDragTo），键盘 Alt+↑/↓ 微调照旧走 moveColumn。
+// forceFallback + fallbackOnBody：触屏可拖；跟随指针的克隆挂 body——克隆拿不到面板子树的 --et-*
+// 变量（9.9 ㉛），样式用字面量（见样式区 .is-drag-clone）
+const panelList = ref<EntryColumn[]>([]);
+watch(
+  orderedColumns,
+  (cols) => {
+    panelList.value = [...cols];
+  },
+  { immediate: true },
+);
+
+// 提交用事件负载（不能读 panelList——与 v-model 的赋值器同监听一个事件，执行顺序不保证赋值先行）
+function onPanelOrderChange(list: EntryColumn[]) {
+  setOrder(list.map((c) => c.key));
+}
+
+// SortableJS move 谓词：返回 false 阻止本次换位——按"插到 related 前/后"模拟目标位置，
+// 与拖拽起点之间隔着墙（movable:false）即拒绝
+function onPanelMove(evt: MoveEvent): boolean {
+  const key = evt.dragged?.dataset.key;
+  const related = evt.related?.dataset.key;
+  if (!key || !related || !evt.from) return true;
+  const keys = Array.from(evt.from.children)
+    .map((el) => (el as HTMLElement).dataset.key)
+    .filter((v): v is string => !!v);
+  const cut = keys.indexOf(related) + (evt.willInsertAfter ? 1 : 0);
+  const at = keys
+    .slice(0, Math.max(0, Math.min(cut, keys.length)))
+    .filter((k) => k !== key).length;
+  const remaining = keys.filter((k) => k !== key);
+  remaining.splice(at, 0, key);
+  return canDragTo(key, remaining.indexOf(key));
+}
+
 const isMovable = (col: EntryColumn): boolean => col.movable !== false;
 // 手柄键盘微调：Alt+↑/↓ 与相邻列交换（位置墙两侧不可交换，见 useColumnSettings.moveColumn）
 function onHandleKeydown(e: KeyboardEvent, col: EntryColumn) {
@@ -311,14 +332,33 @@ defineExpose({
                       重置
                     </n-button>
                   </div>
-                  <!-- 行拖拽调顺序：被拖行不隐藏——拖拽中按落点实时预览（半透明高亮随落点游走，
-                       其余行让位），松手才提交重排；movable:false 的列无手柄（位置墙，其他列不得跨过） -->
-                  <div ref="panelListEl" class="col-settings-list">
+                  <!-- 行拖拽调顺序（SortableJS）：手柄发起，拖拽中 DOM 即预览（幽灵行 = 半透明主色浅底），
+                       松手才提交重排；movable:false 的列是位置墙——filter 禁拖自身，:move 谓词禁其他列跨过 -->
+                  <vue-draggable
+                    v-model="panelList"
+                    tag="div"
+                    class="col-settings-list"
+                    handle=".drag-handle"
+                    filter=".is-wall"
+                    :prevent-on-filter="false"
+                    :animation="150"
+                    ghost-class="is-drop-slot"
+                    chosen-class="is-chosen"
+                    drag-class="is-drag-clone"
+                    :force-fallback="true"
+                    :fallback-on-body="true"
+                    :fallback-tolerance="3"
+                    :scroll="true"
+                    :scroll-sensitivity="20"
+                    :scroll-speed="6"
+                    @move="onPanelMove"
+                    @update:model-value="onPanelOrderChange"
+                  >
                     <div
-                      v-for="col in panelRows"
+                      v-for="col in panelList"
                       :key="col.key"
                       class="col-settings-row"
-                      :class="{ 'is-dragging': col.key === dragKey }"
+                      :class="{ 'is-wall': !isMovable(col) }"
                       :data-key="col.key"
                     >
                       <button
@@ -327,7 +367,6 @@ defineExpose({
                         class="drag-handle"
                         :aria-label="`调整「${col.label}」列位置（拖拽或 Alt+方向键）`"
                         title="拖拽调整列位置（Alt+方向键微调）"
-                        @pointerdown="onHandlePointerDown($event, col)"
                         @keydown="onHandleKeydown($event, col)"
                       >
                         <app-icon name="grip-vertical" :size="12" />
@@ -342,7 +381,7 @@ defineExpose({
                         {{ col.label }}
                       </n-checkbox>
                     </div>
-                  </div>
+                  </vue-draggable>
                 </div>
               </n-popover>
               <template v-else> # </template>
@@ -604,9 +643,22 @@ defineExpose({
   border-radius: 3px;
 }
 
-.col-settings-row.is-dragging {
+/* 拖拽的三个 SortableJS 态（行元素与克隆都带 scoped 属性，选择器照常命中）：
+   - is-drop-slot = 列表内被拖行（落位指示）：半透明 + 主色浅底，在面板子树内 --et-* 变量可用
+   - is-chosen = 手柄按下：仅光标语义
+   - is-drag-clone = 跟随指针的克隆：挂在 body 上，拿不到面板子树的 --et-* 变量继承链（9.9 ㉛），颜色用字面量 */
+.col-settings-row.is-drop-slot {
   opacity: 0.55;
   background: var(--et-row-hover);
+}
+
+.col-settings-row.is-chosen {
+  cursor: grabbing;
+}
+
+.col-settings-row.is-drag-clone {
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
 }
 
 .drag-handle {
