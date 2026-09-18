@@ -79,6 +79,9 @@ export interface EntryColumn {
   minWidth?: number;
   // 是否允许拖拽调整列宽，默认 true（表头右缘手柄，双击手柄重置回列定义宽度）
   resizable?: boolean;
+  // 是否允许用户在「配置展示列」面板中隐藏，默认 true：关键业务列（如商品名称/数量）设 false 恒显
+  // （面板中照常列出但禁用勾选；持久化的隐藏记录也不含恒显列）
+  hideable?: boolean;
   // 候选补全配置（见 EntrySuggest）；仅对可编辑列有效
   suggest?: EntrySuggest;
   // 非编辑态展示格式化（如金额两位小数）

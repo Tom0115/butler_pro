@@ -1,8 +1,10 @@
 <script setup lang="ts" generic="Row extends EntryRow">
-import { ref } from 'vue';
+import { computed, ref, watchEffect } from 'vue';
+import { NButton, NCheckbox, NPopover } from 'naive-ui';
 import AppIcon from '../AppIcon.vue';
 import EntrySuggestLayer from './EntrySuggestLayer.vue';
 import { isStatic, useActiveCell } from './use-active-cell';
+import { useColumnVisibility } from './use-column-visibility';
 import { useColumnWidth } from './use-column-width';
 import { useEntrySuggest } from './use-entry-suggest';
 import type { EntryColumn, EntryRow } from './types';
@@ -13,6 +15,10 @@ defineOptions({ name: 'EntryTable' });
  * 开单专用表格（脱离 DataTable/AG Grid 独立封装，键入密集场景）：
  * - table 做骨架（保留表格语义与 fixed 列宽，列宽由 colgroup 承载），td 内层用 flex 做单元格
  * - 列由 columns 动态传入；序号列自动生成，悬停行时序号让位给行操作：加号 = 在本行下方插入一行，减号 = 删除本行
+ * - 列显隐配置（showColumnSettings，默认开）：表头右上角图标弹出面板，勾选即时生效、至少保留一列
+ *   （末列 checkbox 禁用）、hideable:false 恒显；隐藏只是视图过滤（visibleColumns 贯穿装配与模板），
+ *   正在编辑的列被隐藏即退出编辑态；按 persistenceKey 持久化（butler-entry-table-cols:<key>，与列宽
+ *   key 分离），外抛 column-visibility-change；被隐藏列的宽度覆盖值保留，重新显示原样恢复
  * - 点击可编辑单元格原位出现无边框输入框（视觉即单元格本身，主色描边）；
  *   悬停描边与空格的 placeholder 提示是纯 CSS（:hover），不切换元素、不进组件状态
  * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格；末行末格续行（在末尾插入一行）
@@ -34,7 +40,8 @@ defineOptions({ name: 'EntryTable' });
  *   不进跳格链，文字颜色与其他格一致），有 suggest 的格降级为重搜入口（输入只用于搜索，离开未选中即回填原值）；
  *   开单语义：绑定系统商品的行锁身份字段（名称/规格/单位），散客自定义行全放开，点已绑定行名称格重选商品
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
- * 文件布局：编辑态/候选/列宽三个 composable 同目录（use-active-cell / use-entry-suggest / use-column-width），
+ * 文件布局：编辑态/候选/列宽/显隐四个 composable 同目录（use-active-cell / use-entry-suggest /
+ * use-column-width / use-column-visibility），
  * 候选下拉层为子组件 EntrySuggestLayer.vue——本文件只留装配、主表格模板与骨架样式。
  */
 const props = withDefaults(
@@ -49,8 +56,16 @@ const props = withDefaults(
     totals?: Record<string, string>;
     // 合计行首格（序号列）的标签
     totalsLabel?: string;
+    // 是否展示「配置展示列」入口（表头右上角图标），默认开；显隐持久化跟随 persistenceKey，未传则仅本次挂载有效
+    showColumnSettings?: boolean;
   }>(),
-  { caption: '明细', persistenceKey: undefined, totals: undefined, totalsLabel: '合计' },
+  {
+    caption: '明细',
+    persistenceKey: undefined,
+    totals: undefined,
+    totalsLabel: '合计',
+    showColumnSettings: true,
+  },
 );
 
 const emit = defineEmits<{
@@ -58,6 +73,8 @@ const emit = defineEmits<{
   'active-cell-change': [cell: { row: number; key: string } | null];
   // 列宽调整完成（拖拽提交或双击重置；width = null 表示已重置回列定义宽度）
   'column-width-change': [change: { key: string; width: number | null }];
+  // 展示列集合变化（面板勾选/重置，勾选即时生效）；payload = 当前隐藏列 key 数组
+  'column-visibility-change': [hiddenKeys: string[]];
   // 请求在 index 处插入一行（行内加号 = 当前行下一行；末行末格 Enter/Tab = rows.length）：消费方 splice 即可，焦点由组件接管
   'insert-row': [index: number];
   // 请求删除某行（行内减号）：消费方 splice 即可；被删行若在编辑中，激活格身份守卫会自动退出
@@ -68,10 +85,24 @@ const emit = defineEmits<{
 const wrapEl = ref<HTMLElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
 
-// ---------------- 装配：列宽 / 编辑态 / 候选 ----------------
+// ---------------- 装配：显隐 / 列宽 / 编辑态 / 候选 ----------------
+
+// 显隐面板的数据面（hiddenKeys 全集管理 + 持久化），可见列派生后贯穿下方所有装配与模板
+const { hiddenKeys, isHidden, toggleColumn, resetColumns } = useColumnVisibility({
+  columns: () => props.columns,
+  persistenceKey: () => props.persistenceKey,
+  emit: (keys) => emit('column-visibility-change', keys),
+});
+const visibleColumns = computed(() => props.columns.filter((c) => !hiddenKeys.value.has(c.key)));
+// 面板勾选守卫：唯一可见列禁用其 checkbox，保证至少一列可见
+const isHideable = (col: EntryColumn): boolean => col.hideable !== false;
+function isLastVisible(col: EntryColumn): boolean {
+  const v = visibleColumns.value;
+  return v.length === 1 && v[0]!.key === col.key;
+}
 
 const { effectiveWidth, setColEl, onResizeStart, resetWidth } = useColumnWidth({
-  columns: () => props.columns,
+  columns: () => visibleColumns.value,
   persistenceKey: () => props.persistenceKey,
   tableEl,
   emit: (change) => emit('column-width-change', change),
@@ -79,7 +110,7 @@ const { effectiveWidth, setColEl, onResizeStart, resetWidth } = useColumnWidth({
 
 const cell = useActiveCell<Row>({
   rows: () => props.rows,
-  columns: () => props.columns,
+  columns: () => visibleColumns.value,
   emit: {
     activeCellChange: (c) => emit('active-cell-change', c),
     insertRow: (index) => emit('insert-row', index),
@@ -91,7 +122,7 @@ const { isActive, isLockedCell, activate, setActive, clearActive, setActiveInput
 
 const suggest = useEntrySuggest<Row>({
   rows: () => props.rows,
-  columns: () => props.columns,
+  columns: () => visibleColumns.value,
   activeCell: cell.activeCell,
   activeInputEl: cell.activeInputEl,
   wrapEl,
@@ -101,6 +132,12 @@ const suggest = useEntrySuggest<Row>({
 });
 const { sgOpen, sgLoading, sgItems, sgHighlight, sgKeyword, sgStyle, activeSuggest, onCellInput, onSuggestKeydown, pickSuggest, closeSuggest } =
   suggest;
+
+// 正在编辑的列被隐藏（面板勾掉）：立即退出编辑态——restoreValue 回填原值，候选下拉随激活态清空自行关闭
+watchEffect(() => {
+  const a = cell.activeCell.value;
+  if (a && !visibleColumns.value.some((c) => c.key === a.key)) clearActive();
+});
 
 // ---------------- 单元格键盘 / 失焦 ----------------
 
@@ -154,173 +191,223 @@ defineExpose({
 </script>
 
 <template>
-  <div
-    ref="wrapEl"
-    class="entry-table-wrap"
-    :class="{ 'has-footer': totals }"
-  >
-    <table
-      ref="tableEl"
-      class="entry-table"
+  <div class="entry-table-root">
+    <!-- 列显隐配置入口：绝对定位于不滚动的根上（横向滚动不跟走），点击弹出面板（teleport 到 body），
+         勾选即时生效；右侧让出 8px 不遮末列表头的拖拽手柄 -->
+    <n-popover
+      v-if="showColumnSettings"
+      trigger="click"
+      placement="bottom-end"
+      :show-arrow="false"
     >
-      <caption class="sr-only">
-        {{ caption }}
-      </caption>
-      <colgroup>
-        <col class="idx-col">
-        <col
-          v-for="col in columns"
-          :key="col.key"
-          :ref="setColEl(col.key)"
-          :style="{ width: effectiveWidth(col) }"
+      <template #trigger>
+        <button
+          type="button"
+          class="col-settings"
+          aria-label="配置展示列"
+          title="配置展示列"
         >
-      </colgroup>
-      <thead>
-        <tr>
-          <th
-            class="idx"
-            scope="col"
+          <app-icon
+            name="columns-3"
+            :size="14"
+          />
+        </button>
+      </template>
+      <div class="col-settings-panel">
+        <div class="col-settings-head">
+          <span>展示列</span>
+          <n-button
+            text
+            type="primary"
+            size="tiny"
+            :disabled="hiddenKeys.size === 0"
+            @click="resetColumns"
           >
-            #
-          </th>
-          <th
+            重置
+          </n-button>
+        </div>
+        <div class="col-settings-list">
+          <n-checkbox
             v-for="col in columns"
             :key="col.key"
-            scope="col"
-            :class="alignClass(col.align)"
+            size="small"
+            :checked="!isHidden(col.key)"
+            :disabled="!isHideable(col) || isLastVisible(col)"
+            @update:checked="() => toggleColumn(col.key)"
           >
             {{ col.label }}
-            <span
-              v-if="col.resizable !== false"
-              class="col-resizer"
-              aria-hidden="true"
-              @pointerdown="onResizeStart($event, col)"
-              @dblclick="resetWidth(col)"
-            />
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="(row, ri) in rows"
-          :key="ri"
-        >
-          <td class="idx">
-            <span class="idx-num">{{ ri + 1 }}</span>
-            <span class="row-ops">
-              <button
-                type="button"
-                class="row-op is-add"
-                tabindex="-1"
-                title="在下方插入一行"
-                aria-label="在下方插入一行"
-                @click="requestInsert(ri + 1)"
-              >
-                <app-icon
-                  name="plus"
-                  :size="12"
-                  :stroke-width="2.5"
-                />
-              </button>
-              <button
-                type="button"
-                class="row-op is-del"
-                tabindex="-1"
-                title="删除本行"
-                aria-label="删除本行"
-                @click="requestDelete(ri)"
-              >
-                <app-icon
-                  name="minus"
-                  :size="12"
-                  :stroke-width="2.5"
-                />
-              </button>
-            </span>
-          </td>
-          <td
-            v-for="col in columns"
+          </n-checkbox>
+        </div>
+      </div>
+    </n-popover>
+    <div
+      ref="wrapEl"
+      class="entry-table-wrap"
+      :class="{ 'has-footer': totals }"
+    >
+      <table
+        ref="tableEl"
+        class="entry-table"
+      >
+        <caption class="sr-only">
+          {{ caption }}
+        </caption>
+        <colgroup>
+          <col class="idx-col">
+          <col
+            v-for="col in visibleColumns"
             :key="col.key"
-            class="entry-cell"
-            :class="[
-              alignClass(col.align),
-              {
-                'is-active': isActive(row, col.key),
-                'is-static': isStatic(col) || isLockedCell(row, col),
-                'is-locked': isLockedCell(row, col),
-              },
-            ]"
-            @click="activate(ri, col)"
+            :ref="setColEl(col.key)"
+            :style="{ width: effectiveWidth(col) }"
           >
-            <div class="entry-cell-inner">
-              <slot
-                v-if="col.slot"
-                :name="col.slot"
-                :row="row"
-                :index="ri"
-              />
-              <input
-                v-else-if="isActive(row, col.key)"
-                :ref="setActiveInputEl"
-                v-model="row[col.key]"
-                class="entry-input"
-                :placeholder="col.placeholder"
-                :aria-label="col.label"
-                :inputmode="col.inputMode"
-                :aria-autocomplete="col.suggest ? 'list' : undefined"
-                :aria-expanded="col.suggest ? sgOpen : undefined"
-                autocomplete="off"
-                @input="onCellInput($event, row, ri, col)"
-                @keydown="onCellKeydown($event, ri, col)"
-                @keydown.esc="onCellKeydownEscape"
-                @blur="onCellBlur($event, ri, col)"
-              >
+        </colgroup>
+        <thead>
+          <tr>
+            <th
+              class="idx"
+              scope="col"
+            >
+              #
+            </th>
+            <th
+              v-for="col in visibleColumns"
+              :key="col.key"
+              scope="col"
+              :class="alignClass(col.align)"
+            >
+              {{ col.label }}
               <span
-                v-else
-                class="entry-text"
-                :class="{ 'is-blank': !cellText(row, col) }"
-                :data-placeholder="col.placeholder"
-                :title="cellText(row, col) || undefined"
-              >{{ cellText(row, col) }}</span>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-      <tfoot v-if="totals">
-        <tr>
-          <td class="idx">
-            {{ totalsLabel }}
-          </td>
-          <td
-            v-for="col in columns"
-            :key="col.key"
-            :class="alignClass(col.align)"
+                v-if="col.resizable !== false"
+                class="col-resizer"
+                aria-hidden="true"
+                @pointerdown="onResizeStart($event, col)"
+                @dblclick="resetWidth(col)"
+              />
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(row, ri) in rows"
+            :key="ri"
           >
-            {{ totals[col.key] ?? '' }}
-          </td>
-        </tr>
-      </tfoot>
-    </table>
-    <!-- 候选下拉层（子组件纯展示）：定位样式/候选/高亮由 use-entry-suggest 状态驱动，悬停与点选外抛；
-         模板内 mousedown.prevent 在子组件根上，保住输入框焦点 -->
-    <entry-suggest-layer
-      v-if="sgOpen && activeSuggest"
-      :suggest="activeSuggest"
-      :items="sgItems"
-      :highlight="sgHighlight"
-      :keyword="sgKeyword"
-      :loading="sgLoading"
-      :pos-style="sgStyle"
-      @hover="sgHighlight = $event"
-      @pick="pickSuggest"
-    />
+            <td class="idx">
+              <span class="idx-num">{{ ri + 1 }}</span>
+              <span class="row-ops">
+                <button
+                  type="button"
+                  class="row-op is-add"
+                  tabindex="-1"
+                  title="在下方插入一行"
+                  aria-label="在下方插入一行"
+                  @click="requestInsert(ri + 1)"
+                >
+                  <app-icon
+                    name="plus"
+                    :size="12"
+                    :stroke-width="2.5"
+                  />
+                </button>
+                <button
+                  type="button"
+                  class="row-op is-del"
+                  tabindex="-1"
+                  title="删除本行"
+                  aria-label="删除本行"
+                  @click="requestDelete(ri)"
+                >
+                  <app-icon
+                    name="minus"
+                    :size="12"
+                    :stroke-width="2.5"
+                  />
+                </button>
+              </span>
+            </td>
+            <td
+              v-for="col in visibleColumns"
+              :key="col.key"
+              class="entry-cell"
+              :class="[
+                alignClass(col.align),
+                {
+                  'is-active': isActive(row, col.key),
+                  'is-static': isStatic(col) || isLockedCell(row, col),
+                  'is-locked': isLockedCell(row, col),
+                },
+              ]"
+              @click="activate(ri, col)"
+            >
+              <div class="entry-cell-inner">
+                <slot
+                  v-if="col.slot"
+                  :name="col.slot"
+                  :row="row"
+                  :index="ri"
+                />
+                <input
+                  v-else-if="isActive(row, col.key)"
+                  :ref="setActiveInputEl"
+                  v-model="row[col.key]"
+                  class="entry-input"
+                  :placeholder="col.placeholder"
+                  :aria-label="col.label"
+                  :inputmode="col.inputMode"
+                  :aria-autocomplete="col.suggest ? 'list' : undefined"
+                  :aria-expanded="col.suggest ? sgOpen : undefined"
+                  autocomplete="off"
+                  @input="onCellInput($event, row, ri, col)"
+                  @keydown="onCellKeydown($event, ri, col)"
+                  @keydown.esc="onCellKeydownEscape"
+                  @blur="onCellBlur($event, ri, col)"
+                >
+                <span
+                  v-else
+                  class="entry-text"
+                  :class="{ 'is-blank': !cellText(row, col) }"
+                  :data-placeholder="col.placeholder"
+                  :title="cellText(row, col) || undefined"
+                >{{ cellText(row, col) }}</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+        <tfoot v-if="totals">
+          <tr>
+            <td class="idx">
+              {{ totalsLabel }}
+            </td>
+            <td
+              v-for="col in visibleColumns"
+              :key="col.key"
+              :class="alignClass(col.align)"
+            >
+              {{ totals[col.key] ?? '' }}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+      <!-- 候选下拉层（子组件纯展示）：定位样式/候选/高亮由 use-entry-suggest 状态驱动，悬停与点选外抛；
+           模板内 mousedown.prevent 在子组件根上，保住输入框焦点 -->
+      <entry-suggest-layer
+        v-if="sgOpen && activeSuggest"
+        :suggest="activeSuggest"
+        :items="sgItems"
+        :highlight="sgHighlight"
+        :keyword="sgKeyword"
+        :loading="sgLoading"
+        :pos-style="sgStyle"
+        @hover="sgHighlight = $event"
+        @pick="pickSuggest"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* 行高/内边距/配色收口成变量：改一处全联动。声明在滚动容器根上（候选下拉在容器子树内可继承）。
+/* 行高/内边距/配色收口成变量：改一处全联动。声明在组件根上（配置入口按钮与滚动容器都要继承）。
    主色/危险色接全局 token（index.css @theme，与 naive 主题同源），中性色为组件局部值 */
-.entry-table-wrap {
+.entry-table-root {
   --et-row-h: 34px;
   --et-cell-pad-x: 8px;
   --et-idx-w: 56px;
@@ -331,10 +418,12 @@ defineExpose({
   --et-th-bg: #fafafa;
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
+  position: relative;
+  width: 100%;
+  height: 100%;
 }
 
 .entry-table-wrap {
-  position: relative;
   width: 100%;
   height: 100%;
   overflow: auto;
@@ -395,6 +484,55 @@ defineExpose({
   height: 100%;
   cursor: col-resize;
   touch-action: none;
+}
+
+/* 列显隐配置入口：绝对定位于不滚动的组件根（横向滚动时不跟内容走走丢），右侧让出 8px
+   不遮末列表头的拖拽手柄；底色同表头融为一体，z-index 3 压过吸顶表头（1）与候选层（2） */
+.col-settings {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: var(--et-row-h);
+  padding: 0;
+  border: none;
+  background: var(--et-th-bg);
+  color: var(--et-text-weak);
+  cursor: pointer;
+}
+
+.col-settings:hover {
+  color: var(--et-primary);
+}
+
+/* 配置面板（NPopover teleport 到 body；面板内容是本组件模板节点，带 scoped 属性，样式照常生效） */
+.col-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.col-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--et-border);
+  font-weight: 500;
+  color: var(--et-text);
+}
+
+.col-settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 132px;
+  max-height: 280px;
+  overflow: auto;
 }
 
 .col-resizer::after {
