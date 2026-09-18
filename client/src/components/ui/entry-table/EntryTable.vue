@@ -4,9 +4,10 @@ import { NButton, NCheckbox, NPopover } from 'naive-ui';
 import AppIcon from '../AppIcon.vue';
 import EntrySuggestLayer from './EntrySuggestLayer.vue';
 import { isStatic, useActiveCell } from './use-active-cell';
-import { useColumnVisibility } from './use-column-visibility';
+import { useColumnSettings } from './use-column-settings';
 import { useColumnWidth } from './use-column-width';
 import { useEntrySuggest } from './use-entry-suggest';
+import { usePanelDrag } from './use-panel-drag';
 import type { EntryColumn, EntryRow } from './types';
 
 defineOptions({ name: 'EntryTable' });
@@ -15,10 +16,13 @@ defineOptions({ name: 'EntryTable' });
  * 开单专用表格（脱离 DataTable/AG Grid 独立封装，键入密集场景）：
  * - table 做骨架（保留表格语义与 fixed 列宽，列宽由 colgroup 承载），td 内层用 flex 做单元格
  * - 列由 columns 动态传入；序号列自动生成，悬停行时序号让位给行操作：加号 = 在本行下方插入一行，减号 = 删除本行
- * - 列显隐配置（showColumnSettings，默认开）：序号列表头居中图标弹出面板（替换 #，入口关闭时回退显示 #），
- *   勾选即时生效、至少保留一列（末列 checkbox 禁用）、hideable:false 恒显；隐藏只是视图过滤
- *   （visibleColumns 贯穿装配与模板），正在编辑的列被隐藏即退出编辑态；按 persistenceKey 持久化
- *   （butler-entry-table-cols:<key>，与列宽 key 分离），外抛 column-visibility-change；
+ * - 列显隐与排序配置（showColumnSettings，默认开）：序号列表头居中图标弹出面板（替换 #，入口关闭时
+ *   回退显示 #）。勾选显隐即时生效、至少保留一列（末列 checkbox 禁用）、hideable:false 恒显；
+ *   行拖拽调顺序（grip-vertical 手柄，被拖行隐藏 + 插入线，松手才提交一次重排；movable:false 是
+ *   位置墙——自身无手柄、其他列不得跨过；手柄聚焦 Alt+↑/↓ 微调）；隐藏只是视图过滤
+ *   （visibleColumns = 有效顺序 × 可见集，贯穿装配与模板），正在编辑的列被隐藏即退出编辑态；
+ *   按 persistenceKey 持久化（butler-entry-table-cols:<key>，{order, hidden}，兼容旧纯数组格式，
+ *   与列宽 key 分离）；外抛 column-visibility-change / column-order-change；
  *   被隐藏列的宽度覆盖值保留，重新显示原样恢复
  * - 序号列横向冻结（sticky left）：横向滚动时配置入口/行操作/合计标签保持可达，表头段同时吸顶+冻结、
  *   合计段同时吸底+冻结（z-index 2 压过滚入其下的表头/合计格）
@@ -43,8 +47,8 @@ defineOptions({ name: 'EntryTable' });
  *   不进跳格链，文字颜色与其他格一致），有 suggest 的格降级为重搜入口（输入只用于搜索，离开未选中即回填原值）；
  *   开单语义：绑定系统商品的行锁身份字段（名称/规格/单位），散客自定义行全放开，点已绑定行名称格重选商品
  * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
- * 文件布局：编辑态/候选/列宽/显隐四个 composable 同目录（use-active-cell / use-entry-suggest /
- * use-column-width / use-column-visibility），
+ * 文件布局：编辑态/候选/列宽/列配置/面板拖拽五个 composable 同目录（use-active-cell /
+ * use-entry-suggest / use-column-width / use-column-settings / use-panel-drag），
  * 候选下拉层为子组件 EntrySuggestLayer.vue——本文件只留装配、主表格模板与骨架样式。
  */
 const props = withDefaults(
@@ -59,7 +63,8 @@ const props = withDefaults(
     totals?: Record<string, string>;
     // 合计行首格（序号列）的标签
     totalsLabel?: string;
-    // 是否展示「配置展示列」入口（表头右上角图标），默认开；显隐持久化跟随 persistenceKey，未传则仅本次挂载有效
+    // 是否展示「配置展示列」入口（序号列表头图标），默认开；显隐/顺序持久化跟随 persistenceKey，
+    // 未传则仅本次挂载有效
     showColumnSettings?: boolean;
   }>(),
   {
@@ -78,6 +83,8 @@ const emit = defineEmits<{
   'column-width-change': [change: { key: string; width: number | null }];
   // 展示列集合变化（面板勾选/重置，勾选即时生效）；payload = 当前隐藏列 key 数组
   'column-visibility-change': [hiddenKeys: string[]];
+  // 列顺序变化（面板拖拽/键盘微调/重置）；payload = 当前完整列 key 顺序（含隐藏列）
+  'column-order-change': [keys: string[]];
   // 请求在 index 处插入一行（行内加号 = 当前行下一行；末行末格 Enter/Tab = rows.length）：消费方 splice 即可，焦点由组件接管
   'insert-row': [index: number];
   // 请求删除某行（行内减号）：消费方 splice 即可；被删行若在编辑中，激活格身份守卫会自动退出
@@ -88,20 +95,49 @@ const emit = defineEmits<{
 const wrapEl = ref<HTMLElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
 
-// ---------------- 装配：显隐 / 列宽 / 编辑态 / 候选 ----------------
+// ---------------- 装配：列配置（显隐/顺序） / 列宽 / 编辑态 / 候选 ----------------
 
-// 显隐面板的数据面（hiddenKeys 全集管理 + 持久化），可见列派生后贯穿下方所有装配与模板
-const { hiddenKeys, isHidden, toggleColumn, resetColumns } = useColumnVisibility({
+// 配置面板的数据面（hiddenKeys + orderKeys + 持久化），可见列派生后贯穿下方所有装配与模板
+const {
+  hiddenKeys,
+  orderKeys,
+  orderedColumns,
+  isHidden,
+  toggleColumn,
+  setOrder,
+  moveColumn,
+  resetColumns,
+} = useColumnSettings({
   columns: () => props.columns,
   persistenceKey: () => props.persistenceKey,
-  emit: (keys) => emit('column-visibility-change', keys),
+  emitVisibility: (keys) => emit('column-visibility-change', keys),
+  emitOrder: (keys) => emit('column-order-change', keys),
 });
-const visibleColumns = computed(() => props.columns.filter((c) => !hiddenKeys.value.has(c.key)));
+const visibleColumns = computed(() =>
+  orderedColumns.value.filter((c) => !hiddenKeys.value.has(c.key)),
+);
 // 面板勾选守卫：唯一可见列禁用其 checkbox，保证至少一列可见
 const isHideable = (col: EntryColumn): boolean => col.hideable !== false;
 function isLastVisible(col: EntryColumn): boolean {
   const v = visibleColumns.value;
   return v.length === 1 && v[0]!.key === col.key;
+}
+
+// 面板行拖拽（纯交互态）：拖拽中被拖行不渲染、其余行让位 + 插入线，松手才经 setOrder 提交一次重排
+const panelListEl = ref<HTMLElement | null>(null);
+const { dragKey, dragAt, onHandlePointerDown } = usePanelDrag({
+  listEl: panelListEl,
+  columns: () => orderedColumns.value,
+  onCommit: setOrder,
+});
+// 面板行 = 有效顺序全量列（含隐藏的，拖的是完整列序），拖拽中的行不渲染
+const panelRows = computed(() => orderedColumns.value.filter((c) => c.key !== dragKey.value));
+const isMovable = (col: EntryColumn): boolean => col.movable !== false;
+// 手柄键盘微调：Alt+↑/↓ 与相邻列交换（位置墙两侧不可交换，见 useColumnSettings.moveColumn）
+function onHandleKeydown(e: KeyboardEvent, col: EntryColumn) {
+  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  e.preventDefault();
+  moveColumn(col.key, e.key === 'ArrowUp' ? -1 : 1);
 }
 
 const { effectiveWidth, setColEl, onResizeStart, resetWidth } = useColumnWidth({
@@ -120,8 +156,17 @@ const cell = useActiveCell<Row>({
     deleteRow: (index) => emit('delete-row', index),
   },
 });
-const { isActive, isLockedCell, activate, setActive, clearActive, setActiveInputEl, moveNext, requestInsert, requestDelete } =
-  cell;
+const {
+  isActive,
+  isLockedCell,
+  activate,
+  setActive,
+  clearActive,
+  setActiveInputEl,
+  moveNext,
+  requestInsert,
+  requestDelete,
+} = cell;
 
 const suggest = useEntrySuggest<Row>({
   rows: () => props.rows,
@@ -133,8 +178,19 @@ const suggest = useEntrySuggest<Row>({
   setActive: cell.setActive,
   moveNext: cell.moveNext,
 });
-const { sgOpen, sgLoading, sgItems, sgHighlight, sgKeyword, sgStyle, activeSuggest, onCellInput, onSuggestKeydown, pickSuggest, closeSuggest } =
-  suggest;
+const {
+  sgOpen,
+  sgLoading,
+  sgItems,
+  sgHighlight,
+  sgKeyword,
+  sgStyle,
+  activeSuggest,
+  onCellInput,
+  onSuggestKeydown,
+  pickSuggest,
+  closeSuggest,
+} = suggest;
 
 // 正在编辑的列被隐藏（面板勾掉）：立即退出编辑态——restoreValue 回填原值，候选下拉随激活态清空自行关闭
 watchEffect(() => {
@@ -195,33 +251,25 @@ defineExpose({
 
 <template>
   <div class="entry-table-root">
-    <div
-      ref="wrapEl"
-      class="entry-table-wrap"
-      :class="{ 'has-footer': totals }"
-    >
-      <table
-        ref="tableEl"
-        class="entry-table"
-      >
+    <div ref="wrapEl" class="entry-table-wrap" :class="{ 'has-footer': totals }">
+      <table ref="tableEl" class="entry-table">
         <caption class="sr-only">
-          {{ caption }}
+          {{
+            caption
+          }}
         </caption>
         <colgroup>
-          <col class="idx-col">
+          <col class="idx-col" />
           <col
             v-for="col in visibleColumns"
             :key="col.key"
             :ref="setColEl(col.key)"
             :style="{ width: effectiveWidth(col) }"
-          >
+          />
         </colgroup>
         <thead>
           <tr>
-            <th
-              class="idx"
-              scope="col"
-            >
+            <th class="idx" scope="col">
               <!-- 列显隐配置入口：居中在序号列表头（与行操作 ⊕⊖ 同住组件自有的序号列，
                    不与任何业务列表头/拖拽手柄冲突）；关闭入口时回退显示 # -->
               <n-popover
@@ -231,17 +279,14 @@ defineExpose({
                 :show-arrow="false"
               >
                 <template #trigger>
-                  <button
-                    type="button"
+                  <n-button
+                    text
                     class="col-settings"
                     aria-label="配置展示列"
                     title="配置展示列"
                   >
-                    <app-icon
-                      name="columns-3"
-                      :size="14"
-                    />
-                  </button>
+                    <app-icon name="bolt" :size="14" />
+                  </n-button>
                 </template>
                 <div class="col-settings-panel">
                   <div class="col-settings-head">
@@ -250,29 +295,48 @@ defineExpose({
                       text
                       type="primary"
                       size="tiny"
-                      :disabled="hiddenKeys.size === 0"
+                      :disabled="hiddenKeys.size === 0 && orderKeys.length === 0"
                       @click="resetColumns"
                     >
                       重置
                     </n-button>
                   </div>
-                  <div class="col-settings-list">
-                    <n-checkbox
-                      v-for="col in columns"
-                      :key="col.key"
-                      size="small"
-                      :checked="!isHidden(col.key)"
-                      :disabled="!isHideable(col) || isLastVisible(col)"
-                      @update:checked="() => toggleColumn(col.key)"
-                    >
-                      {{ col.label }}
-                    </n-checkbox>
+                  <!-- 行拖拽调顺序：被拖行拖拽期间不渲染、其余行让位，插入线标落点，松手才提交重排；
+                       movable:false 的列无手柄（位置墙，其他列不得跨过） -->
+                  <div ref="panelListEl" class="col-settings-list">
+                    <template v-for="(col, i) in panelRows" :key="col.key">
+                      <div v-if="dragKey && dragAt === i" class="drag-line" />
+                      <div
+                        class="col-settings-row"
+                        :data-key="col.key"
+                      >
+                        <button
+                          v-if="isMovable(col)"
+                          type="button"
+                          class="drag-handle"
+                          :aria-label="`调整「${col.label}」列位置（拖拽或 Alt+方向键）`"
+                          title="拖拽调整列位置（Alt+方向键微调）"
+                          @pointerdown="onHandlePointerDown($event, col)"
+                          @keydown="onHandleKeydown($event, col)"
+                        >
+                          <app-icon name="grip-vertical" :size="12" />
+                        </button>
+                        <span v-else class="drag-handle is-placeholder" />
+                        <n-checkbox
+                          size="small"
+                          :checked="!isHidden(col.key)"
+                          :disabled="!isHideable(col) || isLastVisible(col)"
+                          @update:checked="() => toggleColumn(col.key)"
+                        >
+                          {{ col.label }}
+                        </n-checkbox>
+                      </div>
+                    </template>
+                    <div v-if="dragKey && dragAt === panelRows.length" class="drag-line" />
                   </div>
                 </div>
               </n-popover>
-              <template v-else>
-                #
-              </template>
+              <template v-else> # </template>
             </th>
             <th
               v-for="col in visibleColumns"
@@ -292,10 +356,7 @@ defineExpose({
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-for="(row, ri) in rows"
-            :key="ri"
-          >
+          <tr v-for="(row, ri) in rows" :key="ri">
             <td class="idx">
               <span class="idx-num">{{ ri + 1 }}</span>
               <span class="row-ops">
@@ -307,11 +368,7 @@ defineExpose({
                   aria-label="在下方插入一行"
                   @click="requestInsert(ri + 1)"
                 >
-                  <app-icon
-                    name="plus"
-                    :size="12"
-                    :stroke-width="2.5"
-                  />
+                  <app-icon name="plus" :size="12" :stroke-width="2.5" />
                 </button>
                 <button
                   type="button"
@@ -321,11 +378,7 @@ defineExpose({
                   aria-label="删除本行"
                   @click="requestDelete(ri)"
                 >
-                  <app-icon
-                    name="minus"
-                    :size="12"
-                    :stroke-width="2.5"
-                  />
+                  <app-icon name="minus" :size="12" :stroke-width="2.5" />
                 </button>
               </span>
             </td>
@@ -344,12 +397,7 @@ defineExpose({
               @click="activate(ri, col)"
             >
               <div class="entry-cell-inner">
-                <slot
-                  v-if="col.slot"
-                  :name="col.slot"
-                  :row="row"
-                  :index="ri"
-                />
+                <slot v-if="col.slot" :name="col.slot" :row="row" :index="ri" />
                 <input
                   v-else-if="isActive(row, col.key)"
                   :ref="setActiveInputEl"
@@ -365,14 +413,15 @@ defineExpose({
                   @keydown="onCellKeydown($event, ri, col)"
                   @keydown.esc="onCellKeydownEscape"
                   @blur="onCellBlur($event, ri, col)"
-                >
+                />
                 <span
                   v-else
                   class="entry-text"
                   :class="{ 'is-blank': !cellText(row, col) }"
                   :data-placeholder="col.placeholder"
                   :title="cellText(row, col) || undefined"
-                >{{ cellText(row, col) }}</span>
+                  >{{ cellText(row, col) }}</span
+                >
               </div>
             </td>
           </tr>
@@ -382,11 +431,7 @@ defineExpose({
             <td class="idx">
               {{ totalsLabel }}
             </td>
-            <td
-              v-for="col in visibleColumns"
-              :key="col.key"
-              :class="alignClass(col.align)"
-            >
+            <td v-for="col in visibleColumns" :key="col.key" :class="alignClass(col.align)">
               {{ totals[col.key] ?? '' }}
             </td>
           </tr>
@@ -536,6 +581,53 @@ defineExpose({
   min-width: 132px;
   max-height: 280px;
   overflow: auto;
+}
+
+/* 面板行：拖拽手柄 + 显隐复选框；拖拽中的行不渲染（v-if），插入线占住其落点 */
+.col-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 22px;
+  margin-left: -6px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--et-text-weak);
+  cursor: grab;
+  /* 触屏拖拽：手柄上不触发面板滚动 */
+  touch-action: none;
+}
+
+.drag-handle:hover,
+.drag-handle:focus-visible {
+  color: var(--et-primary);
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+/* 位置墙（movable:false）的占位手柄：不可交互，仅保行首对齐 */
+.drag-handle.is-placeholder {
+  pointer-events: none;
+  opacity: 0.25;
+}
+
+.drag-line {
+  height: 2px;
+  margin: 1px 0;
+  border-radius: 1px;
+  background: var(--et-primary);
 }
 
 .col-resizer::after {

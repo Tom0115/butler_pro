@@ -50,6 +50,8 @@ import {
   X,
   Zap,
   Funnel,
+  Bolt,
+  GripVertical,
 } from 'lucide-vue-next';
 
 export const ICONS = {
@@ -104,6 +106,8 @@ export const ICONS = {
   'package-minus': markRaw(PackageMinus),
   route: markRaw(Route),
   funnel: markRaw(Funnel),
+  bolt: markRaw(Bolt),
+  'grip-vertical': markRaw(GripVertical),
 } satisfies Record<string, Component>;
 
 export type IconName = keyof typeof ICONS;

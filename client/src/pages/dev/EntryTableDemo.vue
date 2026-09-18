@@ -263,6 +263,8 @@ const columns: EntryColumn[] = [
     placeholder: '输入商品名称/规格/编码/别名',
     suggest: nameSuggest,
     lockedWhen: lockIdentity,
+    // 示例：位置墙——录入主链锚点不可挪动，其他列拖拽排序时不得跨到它前面
+    movable: false,
   },
   { key: 'spec', label: '规格型号', width: 130, lockedWhen: lockIdentity },
   { key: 'brand', label: '品牌', width: 90, lockedWhen: lockIdentity },

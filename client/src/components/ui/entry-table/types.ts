@@ -82,6 +82,10 @@ export interface EntryColumn {
   // 是否允许用户在「配置展示列」面板中隐藏，默认 true：关键业务列（如商品名称/数量）设 false 恒显
   // （面板中照常列出但禁用勾选；持久化的隐藏记录也不含恒显列）
   hideable?: boolean;
+  // 是否允许用户在面板中拖拽调整位置，默认 true：false 的列是"位置墙"——自身无手柄不可拖，
+  // 其他列的插入位置也被钳制不得跨过它（分段重排）。供消费方保护录入主链的语义顺序
+  // （Enter 跳格链 = 可见列顺序，重排即录入流重排）
+  movable?: boolean;
   // 候选补全配置（见 EntrySuggest）；仅对可编辑列有效
   suggest?: EntrySuggest;
   // 非编辑态展示格式化（如金额两位小数）
