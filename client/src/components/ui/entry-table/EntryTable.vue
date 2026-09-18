@@ -20,7 +20,7 @@ defineOptions({ name: 'EntryTable' });
  * - 列显隐与排序配置（showColumnSettings，默认开）：序号列表头居中图标弹出面板（替换 #，入口关闭时
  *   回退显示 #）。勾选显隐即时生效、至少保留一列（末列 checkbox 禁用）、hideable:false 恒显；
  *   行拖拽调顺序（vue-draggable-plus/SortableJS：手柄发起，拖拽中 DOM 即预览、松手才提交一次重排；
- *   movable:false 是位置墙——filter 禁拖自身、:move 谓词禁其他列跨过；手柄聚焦 Alt+↑/↓ 微调）；隐藏只是视图过滤
+ *   movable:false 是位置墙——filter 禁拖自身、@move 谓词禁其他列跨过）；隐藏只是视图过滤
  *   （visibleColumns = 有效顺序 × 可见集，贯穿装配与模板），正在编辑的列被隐藏即退出编辑态；
  *   按 persistenceKey 持久化（butler-entry-table-cols:<key>，{order, hidden}，兼容旧纯数组格式，
  *   与列宽 key 分离）；外抛 column-visibility-change / column-order-change；
@@ -107,7 +107,6 @@ const {
   isHidden,
   toggleColumn,
   setOrder,
-  moveColumn,
   canDragTo,
   resetColumns,
 } = useColumnSettings({
@@ -128,7 +127,7 @@ function isLastVisible(col: EntryColumn): boolean {
 
 // 面板行拖拽（vue-draggable-plus / SortableJS）：手柄发起，拖拽中 SortableJS 直接搬 DOM 做预览
 // （不进 Vue 状态），松手由封装先还原 DOM 再回写 panelList（v-model），@update 提交一次重排；
-// 墙（movable:false）由 :move 谓词钳制（canDragTo），键盘 Alt+↑/↓ 微调照旧走 moveColumn。
+// 墙（movable:false）由 @move 谓词钳制（canDragTo）
 // forceFallback + fallbackOnBody：触屏可拖；跟随指针的克隆挂 body——克隆拿不到面板子树的 --et-*
 // 变量（9.9 ㉛），样式用字面量（见样式区 .is-drag-clone）
 const panelList = ref<EntryColumn[]>([]);
@@ -164,12 +163,6 @@ function onPanelMove(evt: MoveEvent): boolean {
 }
 
 const isMovable = (col: EntryColumn): boolean => col.movable !== false;
-// 手柄键盘微调：Alt+↑/↓ 与相邻列交换（位置墙两侧不可交换，见 useColumnSettings.moveColumn）
-function onHandleKeydown(e: KeyboardEvent, col: EntryColumn) {
-  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-  e.preventDefault();
-  moveColumn(col.key, e.key === 'ArrowUp' ? -1 : 1);
-}
 
 const { effectiveWidth, setColEl, onResizeStart, resetWidth } = useColumnWidth({
   columns: () => visibleColumns.value,
@@ -365,9 +358,8 @@ defineExpose({
                         v-if="isMovable(col)"
                         type="button"
                         class="drag-handle"
-                        :aria-label="`调整「${col.label}」列位置（拖拽或 Alt+方向键）`"
-                        title="拖拽调整列位置（Alt+方向键微调）"
-                        @keydown="onHandleKeydown($event, col)"
+                        :aria-label="`调整「${col.label}」列位置（拖拽）`"
+                        title="拖拽调整列位置"
                       >
                         <app-icon name="grip-vertical" :size="12" />
                       </button>

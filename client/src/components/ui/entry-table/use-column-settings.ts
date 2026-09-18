@@ -12,7 +12,7 @@ type StoredCols = string[] | { order?: unknown; hidden?: unknown } | null;
 //   兜底）；未配 persistenceKey 的实例共用一个只读不写的 volatile 键（persist 有写守卫），等效
 //   "仅本次挂载有效"；加载时净化：剔除已删列与 hideable:false 恒显列，"可藏列全被藏"按无隐藏处理
 // - movable:false 的列是"位置墙"：自身不可移动，其他列的顺序也不得跨越它（分段重排）——
-//   键盘微调在 moveColumn 钳制，面板行拖拽经 canDragTo 谓词钳制
+//   面板行拖拽经 canDragTo 谓词钳制
 // - 隐藏/排序都只是视图层（visibleColumns 由 EntryTable 派生），行数据与合计归消费方不受影响；
 //   被隐藏列的宽度覆盖值保留在列宽存储里，重新显示后原样恢复
 export function useColumnSettings(options: {
@@ -100,8 +100,7 @@ export function useColumnSettings(options: {
     return out;
   });
 
-  // 拖拽落点校验（面板行拖拽的"位置墙"）：from→to 区间内不得有 movable:false 的列——
-  // 与键盘微调 moveColumn 的墙语义一致（分段重排）
+  // 拖拽落点校验（面板行拖拽的"位置墙"）：from→to 区间内不得有 movable:false 的列（分段重排）
   function canDragTo(key: string, to: number): boolean {
     const list = orderedColumns.value;
     const from = list.findIndex((c) => c.key === key);
@@ -136,19 +135,6 @@ export function useColumnSettings(options: {
     options.emitOrder(orderedColumns.value.map((c) => c.key));
   }
 
-  // 键盘微调（手柄聚焦 + Alt+↑/↓）：与相邻列交换位置；位置墙两侧不可交换
-  function moveColumn(key: string, dir: -1 | 1) {
-    const list = orderedColumns.value;
-    const i = list.findIndex((c) => c.key === key);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= list.length) return;
-    if (list[i]!.movable === false || list[j]!.movable === false) return;
-    const next = [...list];
-    next[i] = list[j]!;
-    next[j] = list[i]!;
-    setOrder(next.map((c) => c.key));
-  }
-
   // 重置 = 恢复默认展示（全部可见 + 定义顺序）
   function resetColumns() {
     if (hiddenKeys.value.size === 0 && orderKeys.value.length === 0) return;
@@ -159,5 +145,5 @@ export function useColumnSettings(options: {
     options.emitOrder(options.columns().map((c) => c.key));
   }
 
-  return { hiddenKeys, orderKeys, orderedColumns, isHidden, toggleColumn, setOrder, moveColumn, canDragTo, resetColumns };
+  return { hiddenKeys, orderKeys, orderedColumns, isHidden, toggleColumn, setOrder, canDragTo, resetColumns };
 }
