@@ -458,8 +458,8 @@ defineExpose({
   font-size: 14px;
   /* 等宽数字：数量/金额列键入时字形宽度稳定 */
   font-variant-numeric: tabular-nums;
-  /* 顶线画在 th 上（随表头一起粘住，卷动后头顶不断线），表格自身只留左线 */
-  border-left: 1px solid var(--et-border);
+  /* 顶线画在 th 上（随表头一起粘住，卷动后头顶不断线）；左线不画在表格盒子上——
+     它随内容滚走，横向滚动后冻结的序号列左缘会秃线，由序号列自持（见 th.idx/td.idx） */
 }
 
 .entry-table .idx-col {
@@ -588,6 +588,8 @@ defineExpose({
 .entry-table th.idx,
 .entry-table td.idx {
   left: 0;
+  /* 表格的左外立线会随内容滚走：冻结列自持左线，横向滚动后左缘不断线 */
+  border-left: 1px solid var(--et-border);
 }
 
 .entry-table thead th.idx,
