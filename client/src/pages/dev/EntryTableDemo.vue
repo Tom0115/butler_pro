@@ -11,8 +11,10 @@ defineOptions({ name: 'DevEntryTable' });
 /** 开发用演示页：迭代开单表格需求用（无菜单入口，URL 直达 /dev/entry-table；?real=1 商品候选走真实接口，需已登录） */
 
 interface DemoRow extends EntryRow {
-  // 绑定系统商品的行标记（商品候选选中写入）：非空 = 身份字段（名称/规格/单位）锁定
+  // 绑定系统商品的行标记（商品候选选中写入）：非空 = 身份字段（编码/名称/品牌/规格/单位）锁定
   productId: number | null;
+  code: string;
+  brand: string;
   name: string;
   spec: string;
   unit: string;
@@ -24,6 +26,8 @@ interface DemoRow extends EntryRow {
 
 const emptyRow = (): DemoRow => ({
   productId: null,
+  code: '',
+  brand: '',
   name: '',
   spec: '',
   unit: '',
@@ -223,6 +227,8 @@ const mockProductSuggest = defineSuggest<MockProduct>({
   ],
   onPick: (p, row) => {
     row.productId = p.id;
+    row.code = p.code;
+    row.brand = p.brand;
     row.name = p.name;
     row.spec = p.spec;
     row.unit = p.unit;
@@ -245,6 +251,12 @@ const lockIdentity = (row: Record<string, unknown>) => row.productId != null;
 
 const columns: EntryColumn[] = [
   {
+    key: 'code',
+    label: '商品编码',
+    width: 90,
+    lockedWhen: lockIdentity,
+  },
+  {
     key: 'name',
     label: '商品名称',
     width: 230,
@@ -253,6 +265,7 @@ const columns: EntryColumn[] = [
     lockedWhen: lockIdentity,
   },
   { key: 'spec', label: '规格型号', width: 130, lockedWhen: lockIdentity },
+  { key: 'brand', label: '品牌', width: 90, lockedWhen: lockIdentity },
   { key: 'unit', label: '单位', width: 80, align: 'center', lockedWhen: lockIdentity },
   { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
   { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal' },
