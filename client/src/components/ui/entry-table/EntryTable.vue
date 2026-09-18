@@ -211,11 +211,19 @@ const {
   sgKeyword,
   sgStyle,
   activeSuggest,
-  onCellInput,
+  onCellInput: onSuggestCellInput,
   onSuggestKeydown,
   pickSuggest,
   closeSuggest,
 } = suggest;
+
+// 单元格输入统一入口：候选搜索（suggest 列）+ onChange 行内联动（EntryColumn.onChange）。
+// IME 组合中两者都不触发——compositionend 后浏览器会补发一次 input 事件，最终值必触发一次
+function onCellInput(e: Event, row: Row, ri: number, col: EntryColumn) {
+  if ((e as InputEvent).isComposing) return;
+  onSuggestCellInput(e, row, ri, col);
+  col.onChange?.(row, ri);
+}
 
 // 正在编辑的列被隐藏（面板勾掉）：立即退出编辑态——restoreValue 回填原值，候选下拉随激活态清空自行关闭
 watchEffect(() => {

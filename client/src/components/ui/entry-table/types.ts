@@ -91,6 +91,10 @@ export interface EntryColumn {
   movable?: boolean;
   // 候选补全配置（见 EntrySuggest）；仅对可编辑列有效
   suggest?: EntrySuggest;
+  // 该格值变化后的联动回调（每次输入触发，回调时 row 已写入新值；IME 组合中不触发）——
+  // 用于行内联动计算（如单价×折扣率 → 折后单价）。勿在回调里改写本格自身值（会与正在进行的输入打架）；
+  // 需要钳制/归一的场景放到提交前做，避免打断连续键入
+  onChange?: (row: Record<string, unknown>, index: number) => void;
   // 非编辑态展示格式化（如金额两位小数）
   format?: (row: Record<string, unknown>) => string;
   // 自定义单元格插槽名（优先于编辑/展示）

@@ -1,27 +1,31 @@
 <script setup lang="ts">
 defineOptions({ name: 'SalePos' });
 import { NButton, NCard, NInput } from 'naive-ui';
-import { useMutation, useQuery } from '@tanstack/vue-query';
+import { useMutation } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import { productApi } from '@/api/product';
+import type { ProductDto } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
+import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
-import { useDebounced } from '@/composables/use-debounced';
+import { productSuggest } from '@/components/domain/product-suggest';
+import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
+import type { EntrySuggest } from '@/components/ui/entry-table';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney, moneyText } from '@/utils/money';
-import PosLineTable from './PosLineTable.vue';
-import { useSaleLines } from './use-sale-lines';
+import { posLineColumns } from './pos-line-columns';
+import { useSaleLines, type PosLine } from './use-sale-lines';
 
 /**
- * 销售开单（3.3，最高频页面）——手写单据式行内交互：
- * 第一个格子输入回车选中商品 → 自动填充规格/单位/单价，焦点跳数量；
- * 折扣率改动 → 折后单价 = round2(单价 × 折扣率/100)；折后单价可直改（抹零）。
- * 行编辑状态机见 use-sale-lines.ts，行表格见 PosLineTable.vue。
+ * 销售开单（3.3，最高频页面）——手写单据式行内交互（EntryTable）：
+ * 名称格输入回车选中商品（productSuggest 服务端混搜：编码/名称/规格/品牌）→
+ * 身份字段/价格带出、焦点跳数量（数量默认 1）；单价/折扣率改动 → 折后单价 =
+ * round2(单价 × 折扣率/100)；折后单价可直改（抹零，反算折扣率）；行备注随明细提交。
+ * 行状态机见 use-sale-lines.ts，列定义见 pos-line-columns.ts。
  * 金额/数量（9.10 string 模式）：行状态与提交 body 均为 canonical 文本；
- * 折扣率是比率保持 number。
+ * 折扣率是比率保持 number（格内原始文本经 normRate 归一）。
  */
 
 interface PayForm {
@@ -31,53 +35,27 @@ interface PayForm {
 }
 
 const router = useRouter();
+const lineTableRef = ref<{ focusCell: (row: number, key: string) => void } | null>(null);
 
 const pay = reactive<PayForm>({ customerId: null, paymentMethod: 'cash', paidAmount: null });
 const remark = ref('');
-const submitting = ref(false);
-const productSearch = ref('');
-const debouncedProductSearch = useDebounced(productSearch, 250);
 
-const { data: productData } = useQuery({
-  queryKey: ['product', 'pos-options', debouncedProductSearch],
-  queryFn: () =>
-    productApi.productList({
-      page: 1,
-      pageSize: 20,
-      status: 'enabled',
-      keywords: debouncedProductSearch.value || undefined,
-    }),
-});
+const { lines, filled, totalPreview, onBaseChange, onUnitPriceChange, onPicked, insertLine, removeLine, resetLines } =
+  useSaleLines();
 
-const productOptions = computed(() =>
-  (productData.value?.list ?? []).map((p) => ({
-    value: p.id,
-    label: `${p.code} ${p.name}${p.spec ? ` ${p.spec}` : ''} · ${money(p.salePrice)}`,
-  })),
-);
-const productById = computed(() => {
-  const map = new Map<
-    number,
-    { name: string; code: string; spec: string | null; unitName: string | null; salePrice: string }
-  >();
-  for (const p of productData.value?.list ?? []) {
-    map.set(p.id, { name: p.name, code: p.code, spec: p.spec, unitName: p.unitName, salePrice: p.salePrice });
-  }
-  return map;
-});
+// 商品候选：productSuggest 标准字段写入（productId/code/brand/name/spec/unit/price、数量默认 1）
+// + Pos 语义（onPicked：档案价 → 折扣基准、折后单价重算、末行选品追加新空行）
+const baseSuggest = productSuggest({ price: 'salePrice' });
+const nameSuggest: EntrySuggest = {
+  ...baseSuggest,
+  onPick: (p, row, index) => {
+    baseSuggest.onPick?.(p, row, index);
+    onPicked(p as ProductDto, row as PosLine, index);
+  },
+};
+const columns = posLineColumns({ suggest: nameSuggest, onBaseChange, onUnitPriceChange });
 
-const {
-  lines,
-  resetLines,
-  patch,
-  pickProduct,
-  onRateChange,
-  onUnitPriceChange,
-  removeLine,
-  filled,
-  totalPreview,
-  qtyRefs,
-} = useSaleLines(productById);
+const totals = computed(() => ({ amount: money(totalPreview.value), remark: '以出库后为准' }));
 
 const submitMut = useMutation({
   mutationFn: (targetStatus: 'pending' | 'completed') => {
@@ -95,8 +73,8 @@ const submitMut = useMutation({
         productId: l.productId!,
         qty: l.qty!,
         unitPrice: l.unitPrice!,
-        discountRate: l.discountRate,
-        remark: null,
+        discountRate: Number(l.discountRate),
+        remark: l.remark?.trim() || null,
       })),
     });
   },
@@ -109,7 +87,26 @@ const submitMut = useMutation({
     remark.value = '';
     void router.push('/sale/list');
   },
+  onError: (err) => {
+    // 校验失败：定位到首个非法明细格（服务端 details 字段路径 = items.N.field，N 为提交明细下标）
+    const e = err as RequestError;
+    if (e.code !== 'VALIDATION_FAILED' || !Array.isArray(e.details)) return;
+    for (const d of e.details as Array<{ field?: string }>) {
+      const m =
+        typeof d.field === 'string'
+          ? /^items\.(\d+)\.(qty|unitPrice|discountRate|productId)$/.exec(d.field)
+          : null;
+      if (!m) continue;
+      const rowIdx = lines.value.indexOf(filled.value[Number(m[1])]);
+      if (rowIdx >= 0) {
+        lineTableRef.value?.focusCell(rowIdx, m[2] === 'productId' ? 'name' : m[2]);
+        break;
+      }
+    }
+  },
 });
+
+const submitting = computed(() => submitMut.isPending.value);
 
 function submit(targetStatus: 'pending' | 'completed') {
   if (filled.value.length === 0) {
@@ -123,17 +120,11 @@ function submit(targetStatus: 'pending' | 'completed') {
     toastWarning('赊账或部分收款必须先选择客户');
     return;
   }
-  submitting.value = true;
   submitMut.mutate(targetStatus);
-  submitting.value = false;
 }
 
 function onPaidAmount(v: string) {
   pay.paidAmount = v === '' ? null : v;
-}
-
-function onProductSearch(t: string) {
-  productSearch.value = t;
 }
 </script>
 
@@ -142,22 +133,17 @@ function onProductSearch(t: string) {
     <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
       销售开单
     </h4>
-    <pos-line-table
-      :lines="lines"
-      :product-options="productOptions"
-      :on-product-search="onProductSearch"
-      :qty-refs="qtyRefs"
-      :patch="patch"
-      :pick-product="pickProduct"
-      :on-rate-change="onRateChange"
-      :on-unit-price-change="onUnitPriceChange"
-      :remove-line="removeLine"
+    <entry-table
+      ref="lineTableRef"
+      caption="销售明细"
+      persistence-key="sale-pos"
+      :columns="columns"
+      :rows="lines"
+      :totals="totals"
+      totals-label="合计（预览）"
+      @insert-row="insertLine"
+      @delete-row="removeLine"
     />
-
-    <div style="margin-top: 8px; text-align: right">
-      <strong style="font-size: 16px">合计（预览）：{{ money(totalPreview) }}</strong>
-      <span style="margin-left: 8px; font-size: 12px; color: rgba(0, 0, 0, 0.45)">以出库后为准</span>
-    </div>
 
     <n-card
       size="small"

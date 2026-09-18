@@ -1,0 +1,65 @@
+import type { EntryColumn, EntrySuggest } from '@/components/ui/entry-table';
+import { lineAmountText } from '@/utils/money';
+import type { PosLine } from './use-sale-lines';
+
+/** 销售开单明细列（3.3 默认列集：名称/规格/单位/数量/单价/折扣率/折后单价/金额/备注；
+ *  编码/品牌默认收起——候选下拉已展示，面板可开）。名称列是录入主链锚点（位置墙）：
+ *  Enter 跳格链 = 名称 → 数量 → 单价 → 折扣率 → 折后单价 → 备注（绑定行的身份格已锁定不进链）；
+ *  单价/折扣率/折后单价的行内联动经 onChange 回调进 useSaleLines */
+export function posLineColumns(fns: {
+  suggest: EntrySuggest;
+  onBaseChange: (line: PosLine) => void;
+  onUnitPriceChange: (line: PosLine) => void;
+}): EntryColumn[] {
+  return [
+    {
+      key: 'name',
+      label: '商品名称',
+      width: 260,
+      movable: false,
+      placeholder: '输入编码/名称/规格/品牌',
+      suggest: fns.suggest,
+    },
+    { key: 'spec', label: '规格型号', width: 130, editable: false, format: (row) => (row as PosLine).spec || '—' },
+    { key: 'unit', label: '单位', width: 60, editable: false, format: (row) => (row as PosLine).unit || '—' },
+    { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
+    {
+      key: 'listPrice',
+      label: '单价',
+      width: 110,
+      align: 'right',
+      inputMode: 'decimal',
+      onChange: (row) => fns.onBaseChange(row as PosLine),
+    },
+    {
+      key: 'discountRate',
+      label: '折扣率',
+      width: 90,
+      align: 'right',
+      inputMode: 'decimal',
+      onChange: (row) => fns.onBaseChange(row as PosLine),
+    },
+    {
+      key: 'unitPrice',
+      label: '折后单价',
+      width: 110,
+      align: 'right',
+      inputMode: 'decimal',
+      onChange: (row) => fns.onUnitPriceChange(row as PosLine),
+    },
+    {
+      key: 'amount',
+      label: '金额',
+      width: 110,
+      align: 'right',
+      editable: false,
+      format: (row) => {
+        const l = row as PosLine;
+        return l.productId != null ? lineAmountText(l.unitPrice ?? '0', l.qty ?? '0') : '0.00';
+      },
+    },
+    { key: 'remark', label: '备注', placeholder: '行备注' },
+    { key: 'code', label: '商品编码', width: 100, editable: false, format: (row) => (row as PosLine).code || '—', defaultHidden: true },
+    { key: 'brand', label: '品牌', width: 90, editable: false, format: (row) => (row as PosLine).brand || '—', defaultHidden: true },
+  ];
+}
