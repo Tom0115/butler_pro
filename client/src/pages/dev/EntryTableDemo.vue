@@ -227,6 +227,8 @@ const mockProductSuggest = defineSuggest<MockProduct>({
     row.spec = p.spec;
     row.unit = p.unit;
     row.price = p.price;
+    // 与 product-suggest 一致：数量默认 1（仅空时，换商品保留已录数量）
+    if (row.qty == null || row.qty === '') row.qty = '1';
   },
   // 与 product-suggest 一致：选中直落数量格
   pickJumpTo: 'qty',
@@ -246,7 +248,7 @@ const columns: EntryColumn[] = [
     key: 'name',
     label: '商品名称',
     width: 230,
-    placeholder: '输入商品名称/规格/货号',
+    placeholder: '输入商品名称/规格/编码/别名',
     suggest: nameSuggest,
     lockedWhen: lockIdentity,
   },

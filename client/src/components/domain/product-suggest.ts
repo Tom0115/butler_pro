@@ -11,6 +11,7 @@ export interface ProductLineFields {
   spec: string;
   unit: string;
   price: string;
+  qty: string;
 }
 
 export interface ProductSuggestOptions {
@@ -71,6 +72,8 @@ export function productSuggest(options: ProductSuggestOptions = {}) {
       row.spec = p.spec ?? '';
       row.unit = p.unitName;
       row.price = p[priceField] ?? '';
+      // 数量默认 1：仅空时填入——换商品不覆盖已录数量（REQUIREMENTS 3.3）；选中直落数量格全选，改数即录、回车保 1
+      if (row.qty == null || row.qty === '') row.qty = '1';
     },
     // 选中即落数量格：名称/规格/单位/价格已由 onPick 带出，数量是选中后第一个要录的字段（销售/采购一致）
     pickJumpTo: 'qty',
