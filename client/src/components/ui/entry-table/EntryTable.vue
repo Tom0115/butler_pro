@@ -18,7 +18,8 @@ defineOptions({ name: 'EntryTable' });
  * - table 做骨架（保留表格语义与 fixed 列宽，列宽由 colgroup 承载），td 内层用 flex 做单元格
  * - 列由 columns 动态传入；序号列自动生成，悬停行时序号让位给行操作：加号 = 在本行下方插入一行，减号 = 删除本行
  * - 列显隐与排序配置（showColumnSettings，默认开）：序号列表头居中图标弹出面板（替换 #，入口关闭时
- *   回退显示 #）。勾选显隐即时生效、至少保留一列（末列 checkbox 禁用）、hideable:false 恒显；
+ *   回退显示 #）。勾选显隐即时生效、至少保留一列（末列 checkbox 禁用）、hideable:false 恒显、
+ *   defaultHidden 列默认隐藏（首启与重置的展示集 = 默认集，持久化后以用户数据为准）；
  *   行拖拽调顺序（vue-draggable-plus/SortableJS：手柄发起，拖拽中 DOM 即预览、松手才提交一次重排；
  *   movable:false 是位置墙——filter 禁拖自身、@move 谓词禁其他列跨过）；隐藏只是视图过滤
  *   （visibleColumns = 有效顺序 × 可见集，贯穿装配与模板），正在编辑的列被隐藏即退出编辑态；
@@ -102,12 +103,12 @@ const tableEl = ref<HTMLTableElement | null>(null);
 // 配置面板的数据面（hiddenKeys + orderKeys + 持久化），可见列派生后贯穿下方所有装配与模板
 const {
   hiddenKeys,
-  orderKeys,
   orderedColumns,
   isHidden,
   toggleColumn,
   setOrder,
   canDragTo,
+  isAtDefault,
   resetColumns,
 } = useColumnSettings({
   columns: () => props.columns,
@@ -319,7 +320,7 @@ defineExpose({
                       text
                       type="primary"
                       size="tiny"
-                      :disabled="hiddenKeys.size === 0 && orderKeys.length === 0"
+                      :disabled="isAtDefault"
                       @click="resetColumns"
                     >
                       重置

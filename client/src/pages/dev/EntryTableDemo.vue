@@ -255,6 +255,8 @@ const columns: EntryColumn[] = [
     label: '商品编码',
     width: 90,
     lockedWhen: lockIdentity,
+    // 默认收起：编码在候选下拉已展示，行内列留给按码叫货的习惯（面板可开）
+    defaultHidden: true,
   },
   {
     key: 'name',
@@ -267,7 +269,14 @@ const columns: EntryColumn[] = [
     movable: true,
   },
   { key: 'spec', label: '规格型号', width: 130, lockedWhen: lockIdentity },
-  { key: 'brand', label: '品牌', width: 90, lockedWhen: lockIdentity },
+  {
+    key: 'brand',
+    label: '品牌',
+    width: 90,
+    lockedWhen: lockIdentity,
+    // 默认收起：同店品牌冗余度最高，候选下拉已展示（面板可开）
+    defaultHidden: true,
+  },
   { key: 'unit', label: '单位', width: 80, align: 'center', lockedWhen: lockIdentity },
   { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
   { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal' },
