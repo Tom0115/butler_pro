@@ -74,17 +74,33 @@ export function useColumnWidth(options: {
     return colEls.get(col.key)?.getBoundingClientRect().width ?? MIN_COL_WIDTH;
   }
 
-  // 无弹性列（全部定宽）时，表格总宽跟随列宽之和（横向滚动消化），拖拽才不会被浏览器按比例"回弹"；
-  // 有弹性列时保持 width:100%，增量由弹性列吸收
+  // 列参与"表格最小宽"计算：拖拽中的列按快照值；定宽列（含覆盖后的 px）按定义；
+  // 弹性/百分比列按当前渲染宽、且不低于 MIN_COL_WIDTH——避免被挤成 0 后内容不可达
+  function minColumnWidth(col: EntryColumn, widths: Map<string, number>): number {
+    const w = widths.get(col.key);
+    if (w != null) return w;
+    const def = effectiveWidth(col);
+    const n = def?.endsWith('px') ? Number.parseFloat(def) : Number.NaN;
+    if (Number.isFinite(n)) return n;
+    return Math.max(pixelWidth(col), MIN_COL_WIDTH);
+  }
+
+  // 同步表格总宽与最小宽：
+  // - 无弹性列（全部定宽）：width = 各列之和（横向滚动消化），拖拽才不会被浏览器按比例"回弹"
+  // - 有弹性列：width 保持 100%（增量由弹性列吸收），但 min-width 恒等于各列之和——
+  //   table-layout:fixed + width:100% 下表格恒等于容器宽，固定列合计超出容器时弹性列被挤没、
+  //   内容被裁剪且表格自身不超宽出不了滚动条；min-width 撑开表格后容器正常出横向滚动条
   function syncTableWidth(widths: Map<string, number>) {
     const table = tableEl.value;
     if (!table) return;
-    if (options.columns().some((c) => effectiveWidth(c) == null)) {
+    const cols = options.columns();
+    let sum = IDX_COL_WIDTH;
+    for (const c of cols) sum += Math.round(widths.get(c.key) ?? minColumnWidth(c, widths));
+    table.style.minWidth = `${sum}px`;
+    if (cols.some((c) => effectiveWidth(c) == null)) {
       table.style.width = '';
       return;
     }
-    let sum = IDX_COL_WIDTH;
-    for (const c of options.columns()) sum += Math.round(widths.get(c.key) ?? pixelWidth(c));
     table.style.width = `${sum}px`;
   }
 
@@ -97,6 +113,9 @@ export function useColumnWidth(options: {
     options.columns,
     () => void nextTick(() => syncTableWidth(new Map())),
   );
+
+  // 挂载即同步一次：min-width 撑底（固定列合计超出容器时出横向滚动条），全定宽时钉住总宽
+  void nextTick(() => syncTableWidth(new Map()));
 
   interface ResizeDrag {
     col: EntryColumn;
