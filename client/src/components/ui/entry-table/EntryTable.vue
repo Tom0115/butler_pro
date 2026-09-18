@@ -18,7 +18,8 @@ defineOptions({ name: 'EntryTable' });
  * - 列由 columns 动态传入；序号列自动生成，悬停行时序号让位给行操作：加号 = 在本行下方插入一行，减号 = 删除本行
  * - 列显隐与排序配置（showColumnSettings，默认开）：序号列表头居中图标弹出面板（替换 #，入口关闭时
  *   回退显示 #）。勾选显隐即时生效、至少保留一列（末列 checkbox 禁用）、hideable:false 恒显；
- *   行拖拽调顺序（grip-vertical 手柄，被拖行隐藏 + 插入线，松手才提交一次重排；movable:false 是
+ *   行拖拽调顺序（grip-vertical 手柄，拖拽中被拖行保持可见——半透明随落点游走、行自身即落位指示，
+ *   落点判定用拖拽起始的内容坐标快照防振荡；松手才提交一次重排；movable:false 是
  *   位置墙——自身无手柄、其他列不得跨过；手柄聚焦 Alt+↑/↓ 微调）；隐藏只是视图过滤
  *   （visibleColumns = 有效顺序 × 可见集，贯穿装配与模板），正在编辑的列被隐藏即退出编辑态；
  *   按 persistenceKey 持久化（butler-entry-table-cols:<key>，{order, hidden}，兼容旧纯数组格式，
@@ -123,15 +124,24 @@ function isLastVisible(col: EntryColumn): boolean {
   return v.length === 1 && v[0]!.key === col.key;
 }
 
-// 面板行拖拽（纯交互态）：拖拽中被拖行不渲染、其余行让位 + 插入线，松手才经 setOrder 提交一次重排
+// 面板行拖拽（纯交互态）：被拖行不隐藏——拖拽中按 dragAt 实时预览落位（半透明高亮随落点游走，
+// 行自身即落位指示），松手才经 setOrder 提交一次重排
 const panelListEl = ref<HTMLElement | null>(null);
 const { dragKey, dragAt, onHandlePointerDown } = usePanelDrag({
   listEl: panelListEl,
   columns: () => orderedColumns.value,
   onCommit: setOrder,
 });
-// 面板行 = 有效顺序全量列（含隐藏的，拖的是完整列序），拖拽中的行不渲染
-const panelRows = computed(() => orderedColumns.value.filter((c) => c.key !== dragKey.value));
+// 面板行 = 有效顺序全量列（含隐藏的，拖的是完整列序）；拖拽中 = 剩余序列在 dragAt 处插回被拖行的预览序
+const panelRows = computed<EntryColumn[]>(() => {
+  const cols = orderedColumns.value;
+  const key = dragKey.value;
+  if (key == null) return cols;
+  const dragged = cols.find((c) => c.key === key)!;
+  const remaining = cols.filter((c) => c.key !== key);
+  const at = Math.min(Math.max(dragAt.value, 0), remaining.length);
+  return [...remaining.slice(0, at), dragged, ...remaining.slice(at)];
+});
 const isMovable = (col: EntryColumn): boolean => col.movable !== false;
 // 手柄键盘微调：Alt+↑/↓ 与相邻列交换（位置墙两侧不可交换，见 useColumnSettings.moveColumn）
 function onHandleKeydown(e: KeyboardEvent, col: EntryColumn) {
@@ -301,38 +311,37 @@ defineExpose({
                       重置
                     </n-button>
                   </div>
-                  <!-- 行拖拽调顺序：被拖行拖拽期间不渲染、其余行让位，插入线标落点，松手才提交重排；
-                       movable:false 的列无手柄（位置墙，其他列不得跨过） -->
+                  <!-- 行拖拽调顺序：被拖行不隐藏——拖拽中按落点实时预览（半透明高亮随落点游走，
+                       其余行让位），松手才提交重排；movable:false 的列无手柄（位置墙，其他列不得跨过） -->
                   <div ref="panelListEl" class="col-settings-list">
-                    <template v-for="(col, i) in panelRows" :key="col.key">
-                      <div v-if="dragKey && dragAt === i" class="drag-line" />
-                      <div
-                        class="col-settings-row"
-                        :data-key="col.key"
+                    <div
+                      v-for="col in panelRows"
+                      :key="col.key"
+                      class="col-settings-row"
+                      :class="{ 'is-dragging': col.key === dragKey }"
+                      :data-key="col.key"
+                    >
+                      <button
+                        v-if="isMovable(col)"
+                        type="button"
+                        class="drag-handle"
+                        :aria-label="`调整「${col.label}」列位置（拖拽或 Alt+方向键）`"
+                        title="拖拽调整列位置（Alt+方向键微调）"
+                        @pointerdown="onHandlePointerDown($event, col)"
+                        @keydown="onHandleKeydown($event, col)"
                       >
-                        <button
-                          v-if="isMovable(col)"
-                          type="button"
-                          class="drag-handle"
-                          :aria-label="`调整「${col.label}」列位置（拖拽或 Alt+方向键）`"
-                          title="拖拽调整列位置（Alt+方向键微调）"
-                          @pointerdown="onHandlePointerDown($event, col)"
-                          @keydown="onHandleKeydown($event, col)"
-                        >
-                          <app-icon name="grip-vertical" :size="12" />
-                        </button>
-                        <span v-else class="drag-handle is-placeholder" />
-                        <n-checkbox
-                          size="small"
-                          :checked="!isHidden(col.key)"
-                          :disabled="!isHideable(col) || isLastVisible(col)"
-                          @update:checked="() => toggleColumn(col.key)"
-                        >
-                          {{ col.label }}
-                        </n-checkbox>
-                      </div>
-                    </template>
-                    <div v-if="dragKey && dragAt === panelRows.length" class="drag-line" />
+                        <app-icon name="grip-vertical" :size="12" />
+                      </button>
+                      <span v-else class="drag-handle is-placeholder" />
+                      <n-checkbox
+                        size="small"
+                        :checked="!isHidden(col.key)"
+                        :disabled="!isHideable(col) || isLastVisible(col)"
+                        @update:checked="() => toggleColumn(col.key)"
+                      >
+                        {{ col.label }}
+                      </n-checkbox>
+                    </div>
                   </div>
                 </div>
               </n-popover>
@@ -455,9 +464,12 @@ defineExpose({
 </template>
 
 <style scoped>
-/* 行高/内边距/配色收口成变量：改一处全联动。声明在组件根上（配置入口按钮与滚动容器都要继承）。
-   主色/危险色接全局 token（index.css @theme，与 naive 主题同源），中性色为组件局部值 */
-.entry-table-root {
+/* 行高/内边距/配色收口成变量：改一处全联动。声明在组件根上（配置入口按钮与滚动容器都要继承），
+   同时声明在配置面板上——NPopover 内容 teleport 到 body，不在根子树内，变量断链会让面板里
+   引用 var(--et-*) 的规则静默降级（边线/悬停色/拖拽高亮全失效）。主色/危险色接全局 token
+   （index.css @theme，与 naive 主题同源），中性色为组件局部值 */
+.entry-table-root,
+.col-settings-panel {
   --et-row-h: 34px;
   --et-cell-pad-x: 8px;
   --et-idx-w: 56px;
@@ -583,11 +595,18 @@ defineExpose({
   overflow: auto;
 }
 
-/* 面板行：拖拽手柄 + 显隐复选框；拖拽中的行不渲染（v-if），插入线占住其落点 */
+/* 面板行：拖拽手柄 + 显隐复选框；拖拽中的行不隐藏——半透明 + 主色浅底随落点游走（自身即落位指示） */
 .col-settings-row {
   display: flex;
   align-items: center;
   gap: 2px;
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+
+.col-settings-row.is-dragging {
+  opacity: 0.55;
+  background: var(--et-row-hover);
 }
 
 .drag-handle {
@@ -621,13 +640,6 @@ defineExpose({
 .drag-handle.is-placeholder {
   pointer-events: none;
   opacity: 0.25;
-}
-
-.drag-line {
-  height: 2px;
-  margin: 1px 0;
-  border-radius: 1px;
-  background: var(--et-primary);
 }
 
 .col-resizer::after {
