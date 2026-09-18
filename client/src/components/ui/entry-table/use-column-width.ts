@@ -74,28 +74,31 @@ export function useColumnWidth(options: {
     return colEls.get(col.key)?.getBoundingClientRect().width ?? MIN_COL_WIDTH;
   }
 
-  // 列参与"表格最小宽"计算：拖拽中的列按快照值；定宽列（含覆盖后的 px）按定义；
-  // 弹性/百分比列按当前渲染宽、且不低于 MIN_COL_WIDTH——避免被挤成 0 后内容不可达
-  function minColumnWidth(col: EntryColumn, widths: Map<string, number>): number {
-    const w = widths.get(col.key);
-    if (w != null) return w;
+  // 列参与"表格最小宽"计算：定宽列（含拖拽覆盖后的 px）按定义；弹性/百分比列按 MIN_COL_WIDTH 下限。
+  // 弹性列的当前渲染宽是 min-width 的产物而非来源，纳入会形成正反馈把撑大的宽度固化
+  // （重置缩不回、小增量拖拽不由弹性列吸收而是整表变宽）
+  function minColumnWidth(col: EntryColumn): number {
     const def = effectiveWidth(col);
     const n = def?.endsWith('px') ? Number.parseFloat(def) : Number.NaN;
     if (Number.isFinite(n)) return n;
-    return Math.max(pixelWidth(col), MIN_COL_WIDTH);
+    return MIN_COL_WIDTH;
   }
 
   // 同步表格总宽与最小宽：
   // - 无弹性列（全部定宽）：width = 各列之和（横向滚动消化），拖拽才不会被浏览器按比例"回弹"
-  // - 有弹性列：width 保持 100%（增量由弹性列吸收），但 min-width 恒等于各列之和——
-  //   table-layout:fixed + width:100% 下表格恒等于容器宽，固定列合计超出容器时弹性列被挤没、
-  //   内容被裁剪且表格自身不超宽出不了滚动条；min-width 撑开表格后容器正常出横向滚动条
+  // - 有弹性列：width 保持 100%（增量由弹性列吸收），但 min-width 恒等于"各列定义宽之和（弹性列按下限）"——
+  //   table-layout:fixed + width:100% 下表格恒等于容器宽，固定列合计超出容器时弹性列被挤到下限、
+  //   内容被裁剪且表格自身不超宽出不了滚动条；min-width 撑开表格后容器正常出横向滚动条。
+  //   只有拖拽中的列取实时值（此刻覆盖值还没提交），松手后覆盖值生效、表达式自然一致
   function syncTableWidth(widths: Map<string, number>) {
     const table = tableEl.value;
     if (!table) return;
     const cols = options.columns();
     let sum = IDX_COL_WIDTH;
-    for (const c of cols) sum += Math.round(widths.get(c.key) ?? minColumnWidth(c, widths));
+    for (const c of cols) {
+      const live = drag && drag.col.key === c.key ? widths.get(c.key) : undefined;
+      sum += Math.round(live ?? minColumnWidth(c));
+    }
     table.style.minWidth = `${sum}px`;
     if (cols.some((c) => effectiveWidth(c) == null)) {
       table.style.width = '';

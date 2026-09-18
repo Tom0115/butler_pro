@@ -412,7 +412,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex h-full flex-col gap-[12px] p-[16px]">
+  <div class="flex h-full w-full flex-col gap-[12px] p-[16px]">
     <h3 class="text-[16px] font-semibold text-black/88">开单表格演示（开发用）</h3>
     <div class="min-h-0 flex-1">
       <entry-table

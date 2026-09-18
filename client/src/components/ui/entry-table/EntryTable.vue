@@ -338,6 +338,11 @@ defineExpose({
   width: 100%;
   height: 100%;
   overflow: auto;
+  /* 行向尺寸包含：表格被 min-width 撑开后，其宽度若作为滚动容器的内在尺寸向 flex 祖先
+     （min-width: auto 的自动最小尺寸）传染，会把整条 flex 链撑到与表格同宽——滚动容器
+     自己永远不比表格窄，横向滚动条无从出现（内容被最外层 overflow:hidden 裁掉）。
+     contain 后本元素行向内在尺寸按"无内容"计，祖先不再被撑开，溢出收敛到本容器出滚动条 */
+  contain: inline-size;
   background: #fff;
   /* 吸顶表头会盖住向上滚入视口的行：scrollIntoView/focus 的滚动按表头高度避让 */
   scroll-padding-top: var(--et-row-h);
