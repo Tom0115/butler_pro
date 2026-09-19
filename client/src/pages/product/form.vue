@@ -101,7 +101,8 @@ function cancel() {
 </script>
 
 <template>
-  <form-shell>
+  <!-- rail-inset：滚动条内缩到内容呼吸区（贴窗口右缘太顶边） -->
+  <form-shell :rail-inset="12">
     <n-form ref="formRef" :model="formModel" label-placement="left" label-width="92">
       <h3 class="mb-[16px] text-[16px] font-semibold text-black/88">基础信息</h3>
       <div class="grid max-w-[1040px] grid-cols-2 gap-x-[56px]">
