@@ -69,6 +69,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 21. **SortableJS 拖拽的合成事件 GUI 测试"没反应"** → 见 9.9 ㉜（落点绑 mouseup 而非 pointerup；重排靠 50ms 轮询在后台标签被节流；ghost 等 rAF；测试行必须在滚动可视区内）
 22. **跳格后 input 无焦点无全选、且只有往行首方向跳才坏（方向性 bug）** → 见 9.9 ㉝（函数 ref 的卸载 null 回调按 DOM 序晚于新格挂载，单例引用登记必须带属主守卫）
 23. **naive 组件（如 n-scrollbar）上写 scoped 样式/`:deep` 全部不生效，class 却在** → 见 9.9 ㉞（scopeId 不穿透 naive 的双层组件封装；样式走 attrs 内联或 content-style/xxx-style 等声明式 props）
+24. **EntryTable 接入后单据头/结算区消失、表格不满宽，看似"页面崩了"但无报错** → 见 9.9 ㉟（页根必须三段式骨架 `flex h-full w-full flex-col`：表格区 flex-1 min-h-[340px]、结算区 flex-none——组件 height:100% 链吃掉无契约页根的整屏高度，兄弟节点被 overflow-hidden 裁掉）
 
 ### 文档地图
 
@@ -534,6 +535,13 @@ butler-pro/
 - 根因：class/style 是 attrs，经 fallthrough 落到 naive 渲染的根元素；而 **scoped CSS 依赖的 data-v scopeId 不走 attrs**，naive 公开 Scrollbar → 内部 Scrollbar 的双层组件封装（内部 `inheritAttrs: false` + 自定义渲染链）不透传 scopeId，元素上没有 data-v 属性，`.xxx[data-v]` / `:deep` 编译产物全部不命中。普通 Vue 组件（如 vue-draggable-plus）单层封装，scopeId 正常穿透，别混为一谈
 - 处置：对 naive 渲染的 DOM，样式一律 ①attrs 内联（`style="..."` 落根，优先级最高）或 ②声明式 props（`content-style` / `vertical-rail-style` / `horizontal-rail-style` 等，内部组件显式声明并合并进对应元素的 style）；需要伪元素/伪类（hover 等）时就地写全局样式块并挂自有标记类。另注意 naive 滚动条根默认 `overflow: hidden`（会裁掉负偏移的外置 rail）与 `height: 100%`（依赖父级定高）
 - 教训：判断 scoped 规则是否命中，先看目标元素身上有没有 data-v 属性——teleport 与组件封装链都会让 scopeId 断链；"class 在但样式不生效"= 规则没命中，不是优先级问题
+
+**㉟ EntryTable 接入后"页面崩了"：单据头/结算区消失、表格不满宽——消费方页根没给高度/宽度链（2026-09-19 发现，sale/Pos.vue）**
+
+- 症状：开单页只渲染出标题 + 自然高度的表格（一两行 + 合计行），表格下大片空白，结算卡整个不见；表格右侧出现裁断的列。无任何报错、ErrorBoundary 不触发（树是完整挂载的）
+- 根因：MainLayout 的 `<main>` 是**定高的 row-flex + overflow-hidden**，页组件根是它的 flex 子项——①根 div 没接 `h-full` 却被 align-items:stretch 拉到全高，EntryTable 根是 `height:100%`（表头吸顶/合计吸底依赖），撑满后被推出的兄弟节点（结算卡）被 overflow:hidden 裁掉，那片"空白"就是表格滚动容器的白底；②没接 `w-full` 时 row-flex 子项按内容收缩，wrap 又有 `contain: inline-size`（内在宽度按无内容计，坑㉚），表格宽没有任何来源。旧 AG Grid 版表格是自然高度组件，同样的页根侥幸能看，换 EntryTable 即崩——**组件隐式高度契约迁移时必须逐个核对消费页布局**
+- 处置：按 9.4 开单页布局骨架重写页根——`flex h-full w-full flex-col`（上限宽 `max-w-[1180px]`），标题 `flex-none` → 表格区 `min-h-[340px] flex-1`（表格内部滚动）→ 结算卡 `flex-none`；`min-h-[340px]`（≈8 行）兼作小屏兜底，页根 `overflow-y-auto` 在高度不足时整体滚动、正常屏幕不触发
+- 教训：EntryTable（及一切 `height:100%` 链的封装表格）对宿主有两条隐式要求——**一条到挂载点的确定高度链**（坑㉓同源）与**显式的宽度来源**（w-full；contain:inline-size 之后组件不再自发撑开）。消费页必须照 9.4 骨架三段式接线，"表格区一个组件裸放在页根里"就是崩溃配方
 
 
 ---

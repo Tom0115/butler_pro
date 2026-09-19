@@ -129,30 +129,36 @@ function onPaidAmount(v: string) {
 </script>
 
 <template>
-  <div style="max-width: 1180px">
-    <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
+  <!-- 页根契约（9.4 开单页布局骨架）：main 是定高 row-flex，页根必须自带 flex h-full w-full，
+       否则作为 flex 子项被 stretch 拉满、EntryTable 的 height:100% 链吃掉整屏，结算卡被
+       overflow:hidden 推出视口。三段式：标题 flex-none → 表格区 flex-1（表格内部滚动）→
+       结算卡 flex-none；表格区 min-h-[340px]（≈8 行）兜底小屏，不足时页根整体滚动 -->
+  <div class="flex h-full w-full max-w-[1180px] flex-col overflow-y-auto">
+    <h4 class="mb-[16px] flex-none text-xl font-semibold leading-[1.35] text-black/88">
       销售开单
     </h4>
-    <entry-table
-      ref="lineTableRef"
-      caption="销售明细"
-      persistence-key="sale-pos"
-      :columns="columns"
-      :rows="lines"
-      :totals="totals"
-      totals-label="合计（预览）"
-      @insert-row="insertLine"
-      @delete-row="removeLine"
-    />
+    <div class="min-h-[340px] w-full flex-1">
+      <entry-table
+        ref="lineTableRef"
+        caption="销售明细"
+        persistence-key="sale-pos"
+        :columns="columns"
+        :rows="lines"
+        :totals="totals"
+        totals-label="合计"
+        @insert-row="insertLine"
+        @delete-row="removeLine"
+      />
+    </div>
 
     <n-card
       size="small"
-      style="margin-top: 16px"
+      class="mt-[16px] flex-none"
     >
-      <div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start">
+      <div class="flex flex-wrap items-start gap-[24px]">
         <div>
           <span>客户（散客可不选）</span>
-          <div style="margin-top: 4px; width: 220px">
+          <div class="mt-[4px] w-[220px]">
             <customer-select
               v-model:value="pay.customerId"
               allow-clear
@@ -162,26 +168,26 @@ function onPaidAmount(v: string) {
         </div>
         <div>
           <span>支付方式</span>
-          <div style="margin-top: 4px; width: 140px">
+          <div class="mt-[4px] w-[140px]">
             <payment-method-select v-model:value="pay.paymentMethod" />
           </div>
         </div>
         <div>
           <span>实收金额（部分收款挂应收）</span>
-          <div style="margin-top: 4px">
+          <div class="mt-[4px]">
             <money-input
               :model-value="pay.paidAmount ?? ''"
               :precision="2"
               min="0"
               :placeholder="`默认 ${money(totalPreview)}`"
-              style="width: 160px"
+              class="w-[160px]"
               @update:model-value="onPaidAmount"
             />
           </div>
         </div>
-        <div style="flex: 1; min-width: 180px">
+        <div class="min-w-[180px] flex-1">
           <span>备注</span>
-          <div style="margin-top: 4px">
+          <div class="mt-[4px]">
             <n-input
               v-model:value="remark"
               :maxlength="500"
@@ -190,7 +196,7 @@ function onPaidAmount(v: string) {
           </div>
         </div>
       </div>
-      <div style="margin-top: 16px; display: flex; justify-content: flex-end; gap: 8px">
+      <div class="mt-[16px] flex justify-end gap-[8px]">
         <n-button
           :loading="submitting"
           @click="submit('pending')"
