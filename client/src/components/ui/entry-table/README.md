@@ -1,0 +1,342 @@
+# EntryTable 开单表格使用文档
+
+> 键入密集型行内编辑表格（销售/采购开单、盘点录入）。2026-09-18 定稿，独立于 DataTable/AG Grid 的轻封装。
+> 演示页：`/dev/entry-table`（URL 直达，`?real=1` 走真实商品接口需登录）。生产样例：`pages/sale/Pos.vue`。
+
+---
+
+## 1. 什么时候用 / 不用
+
+| 场景 | 用什么 |
+|---|---|
+| 开单明细、盘点录入等**以打字为主**的行内编辑表格 | **EntryTable** |
+| 查询/列表展示（服务端分页、排序、筛选、行点击下钻） | `components/ui/data-table` 的 `<data-table>` |
+| 打印视图（送货单等，精确分页） | 原生 `<table>` + 打印 CSS |
+
+数据量按 50~100 行设计，**没有虚拟滚动**，也不需要。
+
+## 2. 心智模型（先读这段，三条铁律）
+
+**组件只表达意图，数据完全归消费方。** 行数组（rows）由页面持有，组件经 `v-model` 原位改单元格值；增删行、换算、合计、提交全部由消费方负责。
+
+1. **严禁不可变替换行对象**。行对象身份 = 组件激活格/编辑态的归属依据，替换（map/spread 重建）即打断正在进行的编辑、丢焦点。
+2. **组件不直接增删数据**。行内 ⊕⊖ 和行尾 Enter 只 emit `insert-row(index)` / `delete-row(index)`，消费方在事件里 splice；同步 splice 后组件自动把焦点接到新行首个可编辑格。
+3. **组件存原始输入文本**。数字/金额换算、行金额、合计预览都由消费方计算（见 9.4：金额走 `utils/money` 的 canonical 文本），组件不做任何数值逻辑。
+
+```
+页面（持有 rows: ref<PosLine[]>、列定义、suggest 适配器）
+  │ rows / columns / totals
+  ▼
+EntryTable ── 原位写 row[key]（v-model）
+  ├── emit insert-row/delete-row → 页面 splice
+  ├── emit column-width-change / column-visibility-change / column-order-change / active-cell-change
+  └── expose focusCell(row, key)（校验失败定位等）
+```
+
+## 3. 最小示例
+
+```vue
+<script setup lang="ts">
+import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
+import type { EntryColumn, EntryRow } from '@/components/ui/entry-table';
+
+interface Row extends EntryRow {
+  name: string;
+  qty: string | null;
+  remark: string;
+}
+const rows = ref<Row[]>([{ name: '', qty: null, remark: '' }]);
+
+const columns: EntryColumn[] = [
+  { key: 'name', label: '名称', placeholder: '输入名称' },
+  { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
+  { key: 'remark', label: '备注' }, // 不设 width = 弹性列（见 7.1）
+];
+
+// 组件只发意图，落地在这里（必须同步 splice）
+function insertRow(index: number) { rows.value.splice(index, 0, { name: '', qty: null, remark: '' }); }
+function removeRow(index: number) { rows.value.splice(index, 1); }
+</script>
+
+<template>
+  <!-- 宿主布局契约见第 15 节：EntryTable 必须拿到确定高度与宽度 -->
+  <div class="flex h-full w-full flex-col">
+    <div class="min-h-[340px] flex-1">
+      <entry-table
+        caption="明细"
+        persistence-key="my-page"
+        :columns="columns"
+        :rows="rows"
+        @insert-row="insertRow"
+        @delete-row="removeRow"
+      />
+    </div>
+  </div>
+</template>
+```
+
+## 4. Props
+
+| Prop | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `columns` | `EntryColumn[]` | 必传 | 列定义（见第 7 节）。变化后组件自动重算（列宽/显隐配置按 key 对齐） |
+| `rows` | `Row extends EntryRow[]` | 必传 | 行数组，**消费方持有**，组件原位改值。泛型 `Row` 由数组类型推导 |
+| `caption` | `string` | `'明细'` | 表格标题，仅供读屏（sr-only） |
+| `persistence-key` | `string` | — | 列宽/列配置的持久化键。不传则只在本次挂载内有效（见第 14 节） |
+| `totals` | `Record<string, string>` | — | 合计行：列 key → **已格式化文本**。传入即渲染吸底 tfoot，数值计算与格式化归消费方 |
+| `totals-label` | `string` | `'合计'` | 合计行首格（56px 序号列）的标签，**保持 ≤2 字**，长了会省略 |
+| `show-column-settings` | `boolean` | `true` | 序号列表头的「配置展示列」入口（显隐 + 拖拽排序面板），关闭回退显示 `#` |
+
+## 5. 事件
+
+| 事件 | 负载 | 说明 |
+|---|---|---|
+| `insert-row` | `(index: number)` | 请求在 index 处插一行（行内 ⊕ = 当前行下方；末行末格 Enter/Tab = `rows.length`）。**消费方同步 splice 后组件自动聚焦新行首个可编辑格**；异步插入的场景由消费方自行 `focusCell` |
+| `delete-row` | `(index: number)` | 请求删除某行（行内 ⊖）。被删行若在编辑中，激活格按行对象身份自动失效，不会把值写进错位的行 |
+| `active-cell-change` | `{ row, key } \| null` | 激活格变化；null = 离开表格 |
+| `column-width-change` | `{ key, width: number \| null }` | 拖拽提交或双击重置；`width: null` = 已重置回列定义宽度 |
+| `column-visibility-change` | `hiddenKeys: string[]` | 面板勾选/重置后的隐藏列 key 数组 |
+| `column-order-change` | `keys: string[]` | 面板拖拽/重置后的完整列 key 顺序（**含隐藏列**） |
+
+删行反馈按 9.4 走 `toastUndo`（撤销）不弹确认框；删空后补一行空白由消费方负责（组件**没有 minRows/补位行**，初始行数也由页面自定）。
+
+## 6. Expose
+
+| 方法 | 签名 | 说明 |
+|---|---|---|
+| `focusCell` | `(row: number, key: string) => void` | 编程式激活某格（聚焦 + 全选）。行不存在、key 不存在或该格**硬锁**时静默 no-op；搜索入口格（锁定 + suggest）可以激活 |
+
+典型用法：保存返回 `VALIDATION_FAILED` 时按 `details` 的 `items.N.field` 定位首个非法格。**注意 `filled` 过滤后的下标 ≠ 行下标**，要回查原数组取真实行号（见 `Pos.vue` 的 onError）。
+
+## 7. 列定义 `EntryColumn`
+
+```ts
+interface EntryColumn {
+  key: string;          // 对应行对象的属性名
+  label: string;        // 表头文案
+  width?: number | string;         // px 数字或原样字符串（'15%'）；不给 = 弹性列
+  align?: 'left' | 'center' | 'right'; // 默认左
+  editable?: boolean;   // 默认 true；false = 纯展示列（配 format）
+  slot?: string;        // 自定义插槽名（优先于编辑/展示；静态列，见 7.2）
+  lockedWhen?: (row) => boolean;   // 行级动态锁（见 7.3）
+  placeholder?: string; // 空格悬停提示 + 输入框 placeholder
+  inputMode?: 'text' | 'decimal' | 'numeric'; // 触屏键盘类型；数量/金额用 'decimal'
+  suggest?: EntrySuggest;          // 候选补全（见第 11 节），仅可编辑列有效
+  onChange?: (row, index) => void; // 本格输入触发的行内联动（见 7.4）
+  format?: (row) => string;        // 非编辑态展示格式化
+  minWidth?: number;    // 拖宽下限，默认 60
+  resizable?: boolean;  // 默认 true；false 关闭拖拽手柄
+  hideable?: boolean;   // 默认 true；false = 面板中恒显不可勾掉（关键业务列如名称/数量）
+  defaultHidden?: boolean; // 默认收起（首启与「重置」的展示集；hideable:false 时无效）
+  movable?: boolean;    // 默认 true；false = 位置墙（面板不可拖、其他列不得跨过它）
+}
+```
+
+### 7.1 width 与弹性列——**务必留一列不定宽**
+
+- 未设 `width` 的列均分剩余空间（`table-layout: fixed`），宽屏余量与拖拽增量都由它吸收。
+- 全部定宽时表格总宽跟随列宽之和（横向滚动消化），拖拽不会再被浏览器按比例回弹。
+- 表格 `min-width` = 序号列 56 + Σ各列定义宽（弹性/百分比列按 60px 下限计）——固定列合计超出容器时靠它撑出横向滚动条。**min-width 只引用声明值，禁止引用渲染宽**（正反馈固化，坑㉚）。
+
+### 7.2 editable:false 与 slot 列（静态列）
+
+静态列（`editable: false` 或有 `slot`）不可激活、无悬停描边、**不进跳格链**，配合 `format` 做换算展示列（折后单价、金额）。插槽列完全交给消费方渲染（`<template #插槽名="{ row, index }">`）。
+**商品搜索格不要用 slot 列**——slot 不在跳格链内，键盘流会断（用 suggest 列，见第 11 节）。
+
+### 7.3 lockedWhen 行级动态锁（绑定行锁身份，散客行全放开）
+
+`lockedWhen(row)` 为真的行上，该格分两档：
+
+- **硬锁**（无 suggest 的格）：点击不激活、不进跳格链；文字颜色与其他格一致（不灰显），不可编辑靠交互表达。用于编码/规格/单位这类由档案带出的身份字段。
+- **重搜入口**（有 suggest 的格，如商品名称）：仍可激活输入搜索，但输入是暂态——激活瞬间快照原值（`restoreValue`），**离开未选中即回填快照**；选中候选经 onPick 换格，快照自然丢弃。这就是"点已绑定行的名称格换商品"。
+
+开单惯例：`lockedWhen: (row) => row.productId != null`。跳格链按行动态计算（`navColumnsOf(row)`）——绑定行与散客自定义行的链不同；跨行跳格时落点取"下一行"的链首。
+
+### 7.4 onChange 行内联动
+
+每次输入触发（回调时 `row` 已写入新值），IME 组合中不触发（compositionend 后浏览器会补发一次 input，最终值必触发一次）。用于"单价/折扣率 → 折后单价重算"这类行内联动。
+**勿在 onChange 里改写本格自身值**（与正在进行的输入打架）；钳制/归一放到提交前（如 `normRate` 钳 0.01–100）。
+
+## 8. 键盘与编辑态
+
+| 操作 | 行为 |
+|---|---|
+| 点击可编辑格 | 原位 span → input（无边框，主色描边），聚焦并全选。悬停描边与空格 placeholder 是纯 CSS，不切元素 |
+| `Enter` / `Tab` | 跳本行下一可编辑格（跳格链 = 可见列顺序 ∖ 静态列 ∖ 该行锁定格）；行尾 → 下一行链首；末行末格 → 请求在末尾插入一行续写 |
+| `Esc` | 候选列表开着先关列表；再按才退出编辑态（搜索入口格回填快照原值） |
+| 失焦（点表格外空白） | 退出编辑态，回归原样 |
+| 失焦（切浏览器标签/窗口/最小化） | **不退出编辑态、候选下拉保活**；回标签页时 Chromium 自动还原焦点（不重跑全选） |
+| 输入法组合中 | 不跳格、不搜索、不触发 onChange——中文输商品名不会中途串格 |
+
+## 9. 行增删
+
+- 组件**没有 minRows、没有补位行**：初始行数由持有 rows 的页面自定（演示页 `INITIAL_ROWS` 常量；Pos 初始 1 行）。
+- 行内 ⊕（主色）= 当前行**下方**插入；⊖（危险色）= 删除本行。悬停行时序号让位给按钮，平时零噪音。
+- 删行不弹确认：空行直接删，有内容的行走 `toastUndo`（5 秒撤销、原位插回）；删空后补一行空白。参考实现见演示页 `deleteRow`。
+- 消费方 splice 后**不要自己管焦点**：同步 splice 时组件按"行数变多/变少 + 新行链首"自动接管；只有异步插入才需要手动 `focusCell`。
+
+## 10. 合计行
+
+```ts
+const totals = computed(() => ({ qty: String(totalQty.value), amount: money(totalAmount.value) }));
+```
+
+- `totals` 传入即渲染吸底 `<tfoot>`，文本落在各自列下、随列宽拖拽联动；未提供的列为空。
+- 合计是**本地预览**，落库以服务端为准（金额展示文案惯例：备注格放"以出库后为准"）。
+- 顶线用 box-shadow 画（与末行底边在流内只叠一条）；滚动容器的 `scroll-padding-bottom` 保证聚焦不被合计行盖住。
+- 单据级金额（优惠/应收/实收）**不进合计行**，归结算区（表格外）。
+
+## 11. 候选补全 suggest
+
+列定义 `suggest` 是业务无关的通用能力：表格管下拉定位、键盘、防抖、竞态；**搜什么/怎么画/填什么**由消费方提供。任何可编辑列都可挂。
+
+### 11.1 EntrySuggest 配置
+
+```ts
+const suggest = defineSuggest<ProductDto>({
+  search: async (keyword, row, index) => Item[],  // 必填。返回候选数组（同步/异步）
+  columns?: EntrySuggestColumn<Item>[],  // 给了 = 表格形式下拉（推荐）；不给 = 列表形式
+  render?: (item) => VNodeChild,         // 列表形式的行渲染；默认 String(item)
+  itemKey?: (item) => string | number,   // 列表 diff 的稳定 key，默认下标
+  onPick: (item, row, index) => void,    // 必填。把候选写进行对象
+  pickJumpTo?: string,                   // 选中后焦点落点列 key；缺省 = 下一可编辑格
+  minLength?: number,    // 触发搜索的最少字数，默认 1
+  debounce?: number,     // 防抖毫秒，默认 200
+  width?: number,        // 下拉宽度，默认 360；实际取 max(单元格宽, 配置宽)
+  emptyText?: string,    // 无匹配文案，默认 '无匹配'
+});
+```
+
+`defineSuggest<Item>()` 只做类型推导（列定义里存的是擦除后的 `EntrySuggest`），写 search/onPick 时有完整 Item 提示。
+
+### 11.2 表格形式下拉（columns）
+
+```ts
+{ key: 'name', title: '商品', secondary: (p) => p.spec },       // 两行主列：主行名称 + 副行规格
+{ key: 'code', title: '编码', width: 90 },                       // key 直取纯文本，自动命中高亮
+{ key: 'salePrice', title: '销售价', width: 84, align: 'right',
+  render: (p) => money(p.salePrice) },                           // render 列消费方自理
+```
+
+- 带 `<colgroup>` 的 mini 表格，表头在列表内吸顶；`width` 数字按 px、不给则均分剩余。
+- **`secondary` 两行主列**：固定行高 48px，主行/副行各自单行省略、同为 13px 主文字色常规字重（规格是区分性主键，平权展示）；td 的 `title` 兜底全文 `主行\n副行`。任一列声明 secondary，下拉最大高放宽到 330（约 6 条），否则 240（约 7 条）。
+- **命中词高亮**：`key` 直取的纯文本列自动做（空白分词 AND、大小写不敏感、`.sg-hl` 主色加粗不铺底）；**`render` 列一律自理（不高亮、不 title）——数字列务必走 render**，否则搜 "00" 会把 120.00 里的 00 染色。
+
+### 11.3 键盘与竞态（组件内建）
+
+- `↑`/`↓` 换高亮（高亮项自动滚入可视区）；`Enter`/`Tab` 选中高亮项并跳 `pickJumpTo` 指定格；悬停换高亮、点选即选中（`mousedown.prevent` 保住输入框焦点）。
+- 回车时**防抖未到** → 立即搜并"到达即选首条"；**请求在途** → 到达即选首条；旧响应按序号丢弃；焦点已离开发起格的响应丢弃。
+- 无匹配时 Enter 走普通跳格，不卡流程。`pickJumpTo` 配错 key 或指向静态列 → 回落"下一可编辑格"，误配置优雅降级。
+
+### 11.4 下拉定位与尺寸
+
+下拉是**滚动容器内的绝对定位层**（不用 Teleport+fixed）：坐标换算成内容坐标、随内容原生滚动、被容器 overflow 裁剪（盖不到表格外），z-index 2 只压过吸顶表头/合计。贴底空间不够且上方更宽裕时自动上翻；宽度 = max(单元格宽， 配置宽) 再钳进容器可视宽（下限不低于配置宽）。
+
+### 11.5 领域适配器：productSuggest（销售/采购直接用）
+
+`components/domain/product-suggest.ts` 的 `productSuggest({ price: 'salePrice' | 'purchasePrice' })`：走 productList（仅启用商品、服务端分词 AND），下拉列 = 编码 | 商品（名称+规格副行）| 品牌 | 单位 | 销售价 | 进货价 | 库存；**进货价列按 `product.cost` 权限整列显隐**（适配器内部判定，故必须在组件 setup 内调用）。选中写 `productId/code/brand/name/spec/unit/price` 并**数量默认 1**（仅空时填入），`pickJumpTo: 'qty'`。页面把它挂到商品名称列，再用 `onPick` 外包一层补充单据语义（如 Pos 的 `onPicked`：档案价 → 折扣基准、末行选品追加新空行）。
+
+## 12. 列宽拖拽
+
+- 表头右缘 8px 手柄（Pointer Events + `setPointerCapture`，鼠标/触屏统一）；拖拽期间 rAF 合帧**直写 `<col>`**（原生重排，tbody 零 DOM 变动、不进 Vue 状态），松手才提交覆盖值并持久化。
+- 覆盖值优先于列定义 width；增量由弹性列吸收（所以**留一列不定宽**）。`minWidth` 按列钳制（默认 60）；`resizable: false` 按列关闭。
+- 双击手柄 = 重置回列定义宽度（外抛 `width: null`）；单击未拖动不落覆盖值。
+- 隐藏列的覆盖值保留，重新显示原样恢复。
+
+## 13. 列配置面板（显隐 + 排序）
+
+序号列表头居中 ⚡ 图标弹出面板：
+
+- **显隐**：勾选即时生效；至少保留一列（末列 checkbox 禁用）；`hideable: false` 恒显（列出但禁勾）；`defaultHidden` 列默认收起。隐藏只是视图过滤——行数据、合计、宽度覆盖值都不受影响。
+- **排序**：手柄拖拽（vue-draggable-plus/SortableJS），拖拽中 DOM 预览、松手才提交一次重排。`movable: false` 的列是**位置墙**：自身不可拖，其他列也不得跨过它（分段重排）——用它保护录入主链（Enter 跳格链 = 可见列顺序）。
+- 「重置」按钮恢复默认集（defaultHidden + 定义顺序），处于默认态时禁用（`isAtDefault`）。
+
+## 14. 持久化
+
+配了 `persistenceKey` 才落 localStorage，两个独立 key（改列定义后按 key 净化，已删列残留自动清理）：
+
+| Key | 格式 | 内容 |
+|---|---|---|
+| `butler-entry-table-widths:<key>` | `{ [列key]: px }` | 拖拽覆盖宽度（只收正数，损坏按空处理） |
+| `butler-entry-table-cols:<key>` | `{ order, hidden }` | 列顺序（含隐藏列）+ 隐藏集；兼容旧纯数组格式（= hidden） |
+
+非法态自净：恒显列不进 hidden、"可藏列全被藏"按无隐藏处理；未排过序的新列按定义顺序追加在后。未配 `persistenceKey` 的实例走内存，仅本次挂载有效。
+
+## 15. 布局契约（宿主必须提供的，违反即"页面崩了"——坑㉟/㉚）
+
+EntryTable 根是 `width:100%; height:100%`，滚动容器 `overflow:auto + contain: inline-size`。它对宿主有两条隐式要求：
+
+1. **一条到挂载点的确定高度链**：MainLayout 的 `<main>` 是定高 row-flex，页根必须自带契约，否则被 stretch 拉满、兄弟节点（结算卡）被 overflow-hidden 裁掉。
+2. **显式宽度来源（w-full）**：contain 后组件不再自发撑开，没宽度就收缩。
+
+**开单页三段式骨架（定稿）：**
+
+```html
+<div class="flex h-full w-full flex-col overflow-y-auto">  <!-- 页根；上限宽另加 max-w-[1180px] -->
+  单据头/标题   → flex-none
+  表格区        → min-h-[340px] flex-1   <!-- 表格内部滚动；340≈8 行小屏兜底，不足时页根整体滚动 -->
+  结算栏        → flex-none              <!-- 优惠/应收/实收/保存，永不出视口 -->
+</div>
+```
+
+不做整页滚动（结算栏不得被推出屏幕）；正常屏幕 `overflow-y-auto` 永不触发，小屏兜底。
+
+## 16. 主题与样式
+
+- 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`（与 `.col-settings-panel` 两根共享——面板 teleport 到 body，DOM 继承断链，坑㉛）：`--et-row-h: 34px`、`--et-idx-w: 56px`、`--et-border`、`--et-primary`/`--et-error`/`--et-row-hover`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-th-bg`、`--et-text(-weak)`。
+- 主表格滚动条为原生样式化（细条圆角、hover 显色，Firefox 走标准属性降级）；吸顶表头/吸底合计/序号列左冻结三段 sticky，`scroll-padding` 避让。
+- 样式都是 scoped；对 naive 渲染的 DOM（面板里的 n-scrollbar 等）写样式必须走 attrs 内联或声明式 props（坑㉞）。
+- 无障碍：`caption`（sr-only）、输入框 `aria-label`=列名、suggest 格 `aria-autocomplete/aria-expanded`、下拉 `role=listbox/option`。
+
+## 17. 单元格值类型注意
+
+- 组件按**字符串**存输入（`v-model` 在原生 input 上）；行对象初始值允许 number（如 `discountRate: 100`，展示即 "100"），用户一旦改写就变 string——**消费方提交前自行归一**（`Number()`/`normRate`/`cmpMoney`，勿文本直接比较）。
+- 金额/数量 canonical 文本规范见 9.4：输入展示走 `utils/money`，落库以服务端为准。
+
+## 18. 自动化测试注意（IAB，坑㉒）
+
+内嵌浏览器对 EntryTable 单元格的 Playwright locator `click` 会 3s 超时——用 `evaluate` 在页面内派发事件：
+
+```js
+td.dispatchEvent(new MouseEvent('click', { bubbles: true }));      // 激活（input 是 Vue 异步渲染，等一拍再取）
+input.value = '关键词'; input.dispatchEvent(new Event('input', { bubbles: true }));  // 触发搜索
+input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));  // 选中
+```
+
+后台标签的 setTimeout 被节流到 ≥1s：防抖/模拟延迟后的断言多等一拍或以 DOM 出现为准；表格形式下拉的行选择器是 `.entry-suggest-table tr`，列表形式才是 `.entry-suggest-item`。演示页不发请求，可在 localStorage 写占位 `butler-auth` 免登录走查。
+
+## 19. 演示页与性能基准
+
+- `/dev/entry-table`：静态样本数据（含超长名称/规格、同名不同规格）+ 150ms 模拟延迟覆盖竞态。
+- `?real=1`：商品候选走真实接口（需登录）；`?rows=N`：预填 N 行。
+- `window.__entryBench`：`renderMs(n)` / `clickMs(rowIdx)` 等渲染/激活耗时基准（仅开发用）。
+
+## 20. 文件结构
+
+```
+entry-table/
+├── EntryTable.vue          # 装配 + 主表格模板 + 骨架样式（对外 API 全在这）
+├── EntrySuggestLayer.vue   # 候选下拉层（纯展示；定位样式由上层算好传入）
+├── types.ts                # EntryRow / EntryColumn / EntrySuggest / EntrySuggestColumn
+├── suggest.ts              # defineSuggest + 命中词分词/高亮（splitKeywords/highlightText）
+├── use-active-cell.ts      # 编辑态状态机：激活格快照/硬锁与重搜入口/按行跳格链 navColumnsOf
+├── use-entry-suggest.ts    # 候选状态机：防抖竞态/pickJumpTo/定位钳制
+├── use-column-width.ts     # 列宽：拖拽 rAF 直写 col + 持久化
+├── use-column-settings.ts  # 列显隐 + 顺序 + 持久化 + 位置墙谓词 canDragTo
+└── index.ts                # 桶导出
+```
+
+领域适配器 `components/domain/product-suggest.ts`（商品候选）；消费方私有列定义放页面目录（如 `pages/sale/pos-line-columns.ts`）。
+
+## 21. 接入 checklist（常见错误）
+
+- [ ] 页根给了 `flex h-full w-full flex-col`，表格区 `min-h-[340px] flex-1`（第 15 节）
+- [ ] 留了一列不设 width（备注），吸收宽屏余量与拖拽增量
+- [ ] 行对象全程原位变更，没有 map/spread 重建数组元素
+- [ ] `insert-row`/`delete-row` 里同步 splice；删行走 `toastUndo`；删空补空白行
+- [ ] 金额/数量输入列声明 `inputMode: 'decimal'`、右对齐；换算/合计在消费方，用 `utils/money`
+- [ ] onChange 没有改写本格自身值；钳制/归一放提交前
+- [ ] 商品搜索格用 suggest 列（不是 slot）；候选数字列走 render 防误染色
+- [ ] 配了 `persistenceKey`（多实例不同 key）；`totalsLabel` ≤2 字
+- [ ] 关键业务列 `hideable: false`、录入主链锚点 `movable: false`、档案带出字段 `lockedWhen`
+- [ ] 保存校验失败按 `items.N.field` 映射回真实行号后 `focusCell` 定位
