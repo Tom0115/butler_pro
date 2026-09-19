@@ -30,9 +30,9 @@ export function toastInfo(text: string) {
   message.info(text);
 }
 
-// 可撤销操作的反馈（如开单删行）：文案 + "撤销"按钮，替代打断节奏的确认框；
-// duration 内点撤销即关闭并回调，悬停时不倒计时
-export function toastUndo(text: string, onUndo: () => void, duration = 5000) {
+// 带动作按钮的成功反馈（如开单成功后给"打印送货单"入口）：文案 + 按钮，替代打断节奏的确认框/
+// 二次跳转；duration 内点按钮即关闭并回调，悬停时不倒计时
+export function toastAction(text: string, actionLabel: string, onAction: () => void, duration = 8000) {
   const inst = message.success(
     () =>
       h('span', { class: 'inline-flex items-center gap-[12px]' }, [
@@ -45,12 +45,17 @@ export function toastUndo(text: string, onUndo: () => void, duration = 5000) {
             size: 'small',
             onClick: () => {
               inst.destroy();
-              onUndo();
+              onAction();
             },
           },
-          { default: () => '撤销' },
+          { default: () => actionLabel },
         ),
       ]),
     { duration, keepAliveOnHover: true },
   );
+}
+
+// 可撤销操作的反馈（如开单删行）：toastAction 的"撤销"特例
+export function toastUndo(text: string, onUndo: () => void, duration = 5000) {
+  toastAction(text, '撤销', onUndo, duration);
 }
