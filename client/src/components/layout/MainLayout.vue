@@ -176,7 +176,10 @@ const openMenu = computed(() => menus.value.find((m) => m.key === openKey.value)
         class="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#e7eef6] pr-[16px] pb-[10px]"
       >
         <tab-bar />
-        <main class="flex min-h-0 flex-1 overflow-hidden rounded-[3px] bg-white mt-[8px]">
+        <!-- 不加 overflow-hidden：FormShell 的滚动条轨道要悬挂到卡片右侧灰缝里（railInset 负值），
+             卡片自身裁剪会把出界 rail 裁掉；圆角由 main 自身背景呈现不受影响，各页溢出由页内
+             滚动容器自持（ListShell/DataTable/EntryTable wrap），最外层布局根仍有 overflow-hidden 兜底 -->
+        <main class="mt-[8px] flex min-h-0 flex-1 rounded-[3px] bg-white">
           <router-view v-slot="{ Component }">
             <keep-alive :include="tabbar.cachedNames">
               <component :is="Component" :key="route.fullPath" />

@@ -11,24 +11,26 @@ const props = withDefaults(
   defineProps<{
     /** 内容区内边距等类 */
     contentClass?: string;
-    // 竖向滚动条轨道距容器右缘的内缩 px（缺省 0 = naive 默认贴容器右缘）。
-    // 纯绘制层平移：轨道元素整体内移、可点区域随动，滚动几何与 footer 布局零改动
+    // 竖向滚动条轨道相对容器右缘的位移 px：正值 = 向卡片内缩，负值 = 向外悬挂进 main 右侧的灰缝
+    // （贴窗口缘方向，MainLayout 的 main 已为此放开 overflow-hidden）；缺省 0 = naive 默认贴容器右缘。
+    // 纯绘制层平移：轨道元素整体平移、可点区域随动，滚动几何与 footer 布局零改动
     railInset?: number;
   }>(),
   { contentClass: 'px-[60px] py-[30px]', railInset: 0 },
 );
 
-// rail 内缩走 naive 的 verticalRailStyle（内部 Scrollbar 声明并合并进 rail 行内 style，公开层经单根
-// fallthrough 透传）——写成 rail 的行内 right，比 scoped CSS/CSS 变量选择器直接（坑㉞），且只平移轨道、
-// 绝不动 wrapper 的 overflow（坑㉖红线），内缩方向永远在容器内无裁剪风险。
-// 0/缺省不传该 prop，DOM 与 naive 默认逐像素一致，存量页面零回归
-const railStyle = computed(() => (props.railInset > 0 ? { right: `${props.railInset}px` } : undefined));
+// rail 位移经 naive 的 verticalRailStyle 下发（内部 Scrollbar 声明并合并进 rail 行内 style，公开层经
+// 单根 fallthrough 透传）——声明式 prop，比 scoped CSS/CSS 变量选择器直接（坑㉞）。
+// 根常开 overflow: visible（+ min-h-0 压住 flex 自动最小高度，坑㉖）：naive 根默认 hidden，
+// 悬挂出容器右缘的 rail 会被裁掉——EntryTable 配置面板同款解法；滚动边界仍在内层 container，不受影响
+const railStyle = computed(() => (props.railInset ? { right: `${props.railInset}px` } : undefined));
 </script>
 
 <template>
   <div class="flex h-full min-h-0 w-full flex-col">
     <n-scrollbar
-      class="flex-1"
+      class="min-h-0 flex-1"
+      style="overflow: visible"
       :vertical-rail-style="railStyle"
     >
       <div :class="contentClass">
