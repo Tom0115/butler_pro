@@ -1,75 +1,29 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue';
 import { NDropdown } from 'naive-ui';
-import type { DropdownOption } from 'naive-ui';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import { useTabbarStore, type TabRecord } from '@/store/tabbar';
+import { useTabbarContextMenu } from './use-tabbar-context-menu';
+import { useTabbarPan } from './use-tabbar-pan';
 defineOptions({ name: 'AppTabBar' });
 
 /**
  * 页签栏（浏览器式多标签）：打开页面即建签、已开跳转、KeepAlive 保活。
  * 缓存契约见 store/tabbar.ts —— 路由 name = 页面组件 defineOptions name = 缓存钥匙。
  * 交互：单击跳转 / × 关闭（激活签关闭后就近跳转）/ 拖拽换位（首页钉死首位）/
- * 右键卡片（关闭当前、关闭其他、全部关闭）。
- * 横向移动：页签溢出时按住鼠标水平拖动即可横移整条（无滚动条；pan 吞掉换位 dragstart，
- * 未溢出时不进入 pan、换位照常）；滚轮也可横移；激活签变化自动滚入视野。
- * 状态与持久化全在 tabbar store，这里只做展示与交互。
+ * 右键卡片（关闭当前、关闭其他、全部关闭）；激活签变化自动滚入视野。
+ * 行为件：溢出横移手势 use-tabbar-pan、右键菜单 use-tabbar-context-menu（同目录）。
+ * 状态与持久化全在 tabbar store，这里只做展示与业务接线。
  */
 const router = useRouter();
 const route = useRoute();
 const store = useTabbarStore();
 
-// ---- 横向拖动（pan）：按住左键水平拖动整条页签；仅在溢出时启用 ----
+// ---- 溢出横移手势（pointer pan + wheel）：行为件见 use-tabbar-pan.ts ----
 const stripRef = ref<HTMLElement | null>(null);
-const panning = ref(false);
-let panStart: { x: number; scrollLeft: number } | null = null;
-let panIntent = false;
-let didPan = false;
+const { panning, onPanPointerdown, onPanPointermove, endPan, onClickCapture, onDragstartCapture, onWheel } =
+  useTabbarPan(stripRef);
 
-function onStripPointerdown(e: PointerEvent) {
-  if (e.button !== 0) return;
-  didPan = false;
-  panIntent = false;
-  const el = stripRef.value;
-  panStart = el ? { x: e.clientX, scrollLeft: el.scrollLeft } : null;
-}
-function onStripPointermove(e: PointerEvent) {
-  if (!panStart) return;
-  const el = stripRef.value;
-  if (!el) return;
-  const dx = e.clientX - panStart.x;
-  if (!panIntent && Math.abs(dx) <= 4) return; // 位移阈值：小于则视为点击
-  if (el.scrollWidth <= el.clientWidth) return; // 未溢出：不进 pan，保留换位拖拽
-  if (!panIntent) {
-    panIntent = true;
-    panning.value = true;
-  }
-  el.scrollLeft = panStart.scrollLeft - dx;
-}
-function endPan() {
-  if (panIntent) didPan = true; // pan 结束后的 click 是拖动残留，须吞掉
-  panStart = null;
-  panIntent = false;
-  panning.value = false;
-}
-function onStripClickCapture(e: MouseEvent) {
-  if (didPan) {
-    e.stopPropagation();
-    e.preventDefault();
-    didPan = false;
-  }
-}
-// pan 优先于换位拖拽：溢出状态下拖动被判定为 pan 时取消原生 dragstart
-function onStripDragstart(e: DragEvent) {
-  if (panIntent) {
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}
-function onWheel(e: WheelEvent) {
-  const el = stripRef.value;
-  if (!el || el.scrollWidth <= el.clientWidth) return;
-  el.scrollLeft += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-}
 function scrollActiveIntoView() {
   // 直接计算并设置 scrollLeft（本环境 scrollIntoView 会被布局抖动吞掉，pan 同款手段实测可靠）
   const el = stripRef.value;
@@ -82,7 +36,7 @@ function scrollActiveIntoView() {
 }
 
 // 打开页面即建签 / 已开跳转；flush post = DOM 更新后再滚动。
-// immediate 首次同步执行，必须放在 stripRef 等声明之后（否则 TDZ）
+// immediate 首次同步执行，必须放在 stripRef 声明之后（否则 TDZ）
 watch(
   () => route.fullPath,
   () => {
@@ -92,40 +46,9 @@ watch(
   { immediate: true, flush: 'post' },
 );
 
-// ---- 右键卡片：记录锚点与目标签，manual 模式由 x/y 定位 ----
-const ctx = reactive<{ show: boolean; x: number; y: number; fullPath: string }>({
-  show: false,
-  x: 0,
-  y: 0,
-  fullPath: '',
-});
-
-const CTX_ACTIONS: DropdownOption[] = [
-  { label: '关闭当前', key: 'close-current' },
-  { label: '关闭其他', key: 'close-others' },
-  { label: '全部关闭', key: 'close-all' },
-];
-
-function onContextMenu(e: MouseEvent, tab: TabRecord) {
-  ctx.x = e.clientX;
-  ctx.y = e.clientY;
-  ctx.fullPath = tab.fullPath;
-  ctx.show = true;
-}
-function onContextSelect(key: string | number) {
-  ctx.show = false;
-  const target = store.tabs.find((t) => t.fullPath === ctx.fullPath);
-  if (key === 'close-current' && target?.closable) {
-    close(target);
-  } else if (key === 'close-others') {
-    store.closeOthers(ctx.fullPath);
-    // 当前路由不在保留集合时跳到目标签
-    if (ctx.fullPath !== route.fullPath) void router.push(ctx.fullPath);
-  } else if (key === 'close-all') {
-    store.closeAll();
-    if (store.tabs.every((t) => t.fullPath !== route.fullPath)) void router.push('/');
-  }
-}
+// ---- 右键菜单（动作分发在 use-tabbar-context-menu）："关闭当前"复用下方 close 的就近跳转 ----
+const { menu, options: contextOptions, open: openContextMenu, select, onClickoutside, onUpdateShow } =
+  useTabbarContextMenu(close);
 
 // ---- 关闭：激活签关闭后由 store 给出就近目标并跳转 ----
 function close(tab: TabRecord) {
@@ -158,12 +81,12 @@ function onDragEnd() {
       ref="stripRef"
       class="relative flex min-w-0 flex-1 items-center gap-[6px] overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       :class="panning ? 'cursor-grabbing' : undefined"
-      @pointerdown="onStripPointerdown"
-      @pointermove="onStripPointermove"
+      @pointerdown="onPanPointerdown"
+      @pointermove="onPanPointermove"
       @pointerup="endPan"
       @pointerleave="endPan"
-      @click.capture="onStripClickCapture"
-      @dragstart.capture="onStripDragstart"
+      @click.capture="onClickCapture"
+      @dragstart.capture="onDragstartCapture"
       @wheel.prevent="onWheel"
     >
       <div
@@ -179,7 +102,7 @@ function onDragEnd() {
         "
         :title="tab.title"
         @click="tab.fullPath !== route.fullPath && router.push(tab.fullPath)"
-        @contextmenu.prevent="onContextMenu($event, tab)"
+        @contextmenu.prevent="openContextMenu($event, tab)"
         @dragstart="onDragStart(index, $event)"
         @dragover.prevent="onDragOver(index)"
         @dragend="onDragEnd"
@@ -208,13 +131,13 @@ function onDragEnd() {
     <n-dropdown
       trigger="manual"
       placement="bottom-start"
-      :show="ctx.show"
-      :x="ctx.x"
-      :y="ctx.y"
-      :options="CTX_ACTIONS"
-      @select="onContextSelect"
-      @clickoutside="ctx.show = false"
-      @update:show="(v: boolean) => (ctx.show = v)"
+      :show="menu.show"
+      :x="menu.x"
+      :y="menu.y"
+      :options="contextOptions"
+      @select="select"
+      @clickoutside="onClickoutside"
+      @update:show="onUpdateShow"
     />
   </div>
 </template>
