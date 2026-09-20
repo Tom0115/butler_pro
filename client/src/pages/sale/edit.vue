@@ -20,11 +20,13 @@ import { cmpMoney, lineAmountText, sumText } from '@/utils/money';
 
 interface EditLine {
   key: number;
-  productId: number;
+  /** null = 自定义行（非库存商品，手打名称） */
+  productId: number | null;
   name: string;
-  code: string;
+  code: string | null;
   spec: string | null;
   unitName: string | null;
+  unit: string | null; // 自定义行手输单位（标准行由档案带出）
   qty: string | null;
   unitPrice: string | null;
   discountRate: number;
@@ -63,6 +65,7 @@ watch(
       code: it.productCode,
       spec: it.spec,
       unitName: it.unitName,
+      unit: it.unitName,
       qty: it.qty,
       unitPrice: it.unitPrice,
       discountRate: it.discountRate,
@@ -104,6 +107,9 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
         .filter((l) => cmpMoney(l.qty ?? '0', '0') > 0)
         .map((l) => ({
           productId: l.productId,
+          // 自定义行（productId 空）：名称/单位随行提交；标准行由商品档案带出
+          name: l.productId == null ? (l.name.trim() || null) : null,
+          unit: l.productId == null ? (l.unit?.trim() || null) : null,
           qty: l.qty!,
           unitPrice: l.unitPrice!,
           discountRate: l.discountRate,
@@ -139,7 +145,8 @@ const lineColumns: DataTableColumn<EditLine>[] = [
     headerName: '商品名称',
     flex: 1,
     minWidth: 180,
-    valueGetter: (p) => (p.data ? `${p.data.code} ${p.data.name}` : ''),
+    // 自定义行（productId 空）无编码，只显示手打名称
+    valueGetter: (p) => (p.data ? `${p.data.code ?? ''} ${p.data.name}`.trim() : ''),
   },
   {
     field: 'spec',

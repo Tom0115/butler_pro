@@ -190,6 +190,7 @@ const columns = computed<DataTableColumn<SaleReturnDto>[]>(() => [
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
       <search-input
+        :search-button="false"
         v-model:value="keyword"
         placeholder="退货单号 / 客户"
         style="width: 220px"

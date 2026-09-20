@@ -9,7 +9,7 @@ import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
 import { reportApi } from '@/api/report';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import StatStrip from '@/components/page/StatStrip.vue';
+import StatStrip from '@/components/ui/StatStrip.vue';
 import { money } from '@/utils/format';
 import { moneyToNumber } from '@/utils/money';
 import { usePermission } from '@/composables/use-permission';

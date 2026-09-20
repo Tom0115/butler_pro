@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import DocShell from '@/components/shells/DocShell.vue';
+
 defineOptions({ name: 'SalePos' });
-import { NButton, NCard, NDatePicker, NInput } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { ProductDto } from '@butler/api-contracts';
@@ -46,8 +47,17 @@ const pay = reactive<PayForm>({ customerId: null, paymentMethod: 'cash', paidAmo
 const remark = ref('');
 const saleDate = ref(dayjs().format('YYYY-MM-DD'));
 
-const { lines, filled, totalPreview, onBaseChange, onUnitPriceChange, onPicked, insertLine, removeLine, resetLines } =
-  useSaleLines();
+const {
+  lines,
+  filled,
+  totalPreview,
+  onBaseChange,
+  onUnitPriceChange,
+  onPicked,
+  insertLine,
+  removeLine,
+  resetLines,
+} = useSaleLines();
 
 // 商品候选：productSuggest 标准字段写入（productId/code/brand/name/spec/unit/price、数量默认 1）
 // + Pos 语义（onPicked：档案价 → 折扣基准、折后单价重算、末行选品追加新空行）
@@ -64,11 +74,17 @@ const columns = posLineColumns({ suggest: nameSuggest, onBaseChange, onUnitPrice
 const totals = computed(() => ({ amount: money(totalPreview.value), remark: '以出库后为准' }));
 
 // 结算口径：实收输入缺省时，赊账=0（全额挂应收）、其余=全额现结；差额>0 即赊账/部分收款
-const effectivePaid = computed(() => pay.paidAmount ?? (pay.paymentMethod === 'credit' ? '0' : totalPreview.value));
-const shortfall = computed(() =>
-  cmpMoney(totalPreview.value, effectivePaid.value) > 0 ? subText(totalPreview.value, effectivePaid.value) : '0.00',
+const effectivePaid = computed(
+  () => pay.paidAmount ?? (pay.paymentMethod === 'credit' ? '0' : totalPreview.value),
 );
-const needCustomer = computed(() => pay.paymentMethod === 'credit' || cmpMoney(shortfall.value, '0') > 0);
+const shortfall = computed(() =>
+  cmpMoney(totalPreview.value, effectivePaid.value) > 0
+    ? subText(totalPreview.value, effectivePaid.value)
+    : '0.00',
+);
+const needCustomer = computed(
+  () => pay.paymentMethod === 'credit' || cmpMoney(shortfall.value, '0') > 0,
+);
 
 // 挂应收时的客户应收余额（资金模块实时推导）：仅"要挂应收且已选客户"时查询；
 // 未选客户的红字前置拦截不需要数据
@@ -99,7 +115,7 @@ const submitMut = useMutation({
       paidAmount: cmpMoney(paidInput, total) > 0 ? total : moneyText(paidInput),
       targetStatus,
       items: filled.value.map((l) => ({
-        productId: l.productId,
+        productId: l.productId ?? null,
         // 自定义行（productId 空）：名称必填（服务端校验）、单位可选；标准行不传，由档案带出
         name: l.productId == null ? ((l.name ?? '').trim() || null) : null,
         unit: l.productId == null ? (l.unit?.trim() || null) : null,
@@ -121,7 +137,9 @@ const submitMut = useMutation({
     saleDate.value = dayjs().format('YYYY-MM-DD');
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
     toastAction(
-      targetStatus === 'completed' ? `已出库（${data.orderNo}）` : `已存为待出库（${data.orderNo}）`,
+      targetStatus === 'completed'
+        ? `已出库（${data.orderNo}）`
+        : `已存为待出库（${data.orderNo}）`,
       '打印送货单',
       () => window.open(`/sale/print/${data.id}`, '_blank'),
     );
@@ -162,58 +180,85 @@ function submit(targetStatus: 'pending' | 'completed') {
 function onPaidAmount(v: string) {
   pay.paidAmount = v === '' ? null : v;
 }
+
+const amount = ref<string>('');
 </script>
 
 <template>
-  <!-- 页根契约（9.4 开单页布局骨架）：三段式——单据头 flex-none → 明细 flex-1（表格内部滚动，
-       min-h-[340px] 小屏兜底）→ 结算栏 flex-none；不足时页根整体滚动 -->
-  <div class="flex h-full w-full max-w-[1180px] flex-col overflow-y-auto">
-    <!-- 单据头：客户/日期/单号一行放下，先定"卖给谁"再录货 -->
-    <div class="mb-[12px] flex flex-none flex-wrap items-center gap-x-[16px] gap-y-[8px]">
-      <h4 class="text-xl font-semibold leading-[1.35] text-black/88">销售开单</h4>
-      <div class="flex items-center gap-[8px]">
-        <span class="text-[13px] text-black/45">客户</span>
-        <div class="w-[180px]">
-          <customer-select
-            v-model:value="pay.customerId"
-            allow-clear
-            placeholder="散客"
-          />
-        </div>
-      </div>
-      <div class="flex items-center gap-[8px]">
-        <span class="text-[13px] text-black/45">日期</span>
-        <div class="w-[140px]">
+  <doc-shell :rail-inset="-8">
+    <template #header>
+      <div
+        class="flex flex-none flex-wrap justify-between items-center gap-x-[15px] gap-y-[8px]"
+      >
+        <n-form-item label="客户" label-placement="left" :show-feedback="false">
+          <customer-select v-model:value="pay.customerId" allow-clear placeholder="散客" />
+        </n-form-item>
+        <n-form-item label="单据日期" label-placement="left" :show-feedback="false">
           <n-date-picker
             v-model:formatted-value="saleDate"
             :clearable="false"
             value-format="yyyy-MM-dd"
             type="date"
           />
-        </div>
+        </n-form-item>
       </div>
-      <span class="text-[13px] text-black/45">单号：出库后生成</span>
-    </div>
-
-    <div class="min-h-[340px] w-full flex-1">
-      <entry-table
-        ref="lineTableRef"
-        caption="销售明细"
-        persistence-key="sale-pos"
-        :columns="columns"
-        :rows="lines"
-        :totals="totals"
-        totals-label="合计"
-        @insert-row="insertLine"
-        @delete-row="removeLine"
-      />
-    </div>
-
-    <!-- 结算栏：应收大字主视觉；赊账/部分收款的差额与客户余额即时提示 -->
-    <n-card
-      size="small"
-      class="mt-[12px] flex-none"
-    >
+    </template>
+    <entry-table
+      ref="lineTableRef"
+      caption="销售明细"
+      persistence-key="sale-pos"
+      :columns="columns"
+      :rows="lines"
+      :totals="totals"
+      totals-label="合计"
+      @insert-row="insertLine"
+      @delete-row="removeLine"
+    />
+    <template #footer>
+      <n-flex vertical size="large" class="my-[18px]">
+        <n-flex size="large">
+          <money-input v-model="amount"/>
+          <n-form-item
+            label="整单优惠"
+            label-width="75"
+            label-align="left"
+            label-placement="left"
+            :show-feedback="false"
+          >
+            <n-input style="width: 148px" />
+          </n-form-item>
+          <n-form-item
+            label-width="75"
+            label-align="left"
+            label="折后金额"
+            label-placement="left"
+            :show-feedback="false"
+          >
+            <n-input style="width: 148px" />
+          </n-form-item>
+        </n-flex>
+        <n-flex size="large">
+          <n-form-item
+            label-width="75"
+            label-align="left"
+            label="整单税率"
+            label-placement="left"
+            :show-feedback="false"
+          >
+            <n-input style="width: 148px" />
+          </n-form-item>
+          <n-form-item
+            label-width="75"
+            label-align="left"
+            label="税额"
+            label-placement="left"
+            :show-feedback="false"
+          >
+            <n-input style="width: 148px" />
+          </n-form-item>
+        </n-flex>
+      </n-flex>
+      <n-form-item label="本单应收"> </n-form-item>
       <div class="flex flex-wrap items-start gap-x-[24px] gap-y-[12px]">
         <div class="min-w-[240px]">
           <div class="text-[13px] text-black/45">应收合计</div>
@@ -235,7 +280,11 @@ function onPaidAmount(v: string) {
               :model-value="pay.paidAmount ?? ''"
               :precision="2"
               min="0"
-              :placeholder="pay.paymentMethod === 'credit' ? '默认 0，全额挂应收' : `默认 ${money(totalPreview)}`"
+              :placeholder="
+                pay.paymentMethod === 'credit'
+                  ? '默认 0，全额挂应收'
+                  : `默认 ${money(totalPreview)}`
+              "
               @update:model-value="onPaidAmount"
             />
           </div>
@@ -258,12 +307,7 @@ function onPaidAmount(v: string) {
         </div>
       </div>
       <div class="mt-[12px] flex justify-end gap-[8px]">
-        <n-button
-          :loading="submitting"
-          @click="submit('pending')"
-        >
-          存为待出库
-        </n-button>
+        <n-button :loading="submitting" @click="submit('pending')"> 存为待出库 </n-button>
         <n-button
           type="primary"
           size="large"
@@ -273,6 +317,9 @@ function onPaidAmount(v: string) {
           立即出库（{{ money(totalPreview) }}）
         </n-button>
       </div>
-    </n-card>
-  </div>
+    </template>
+    <template #actions>
+      <n-button>操作</n-button>
+    </template>
+  </doc-shell>
 </template>

@@ -1,6 +1,12 @@
 import type { ProductDto } from '@butler/api-contracts';
 import type { EntryRow } from '@/components/ui/entry-table';
-import { cmpMoney, discountPriceText, discountRateOf, lineAmountText, sumText } from '@/utils/money';
+import {
+  cmpMoney,
+  discountPriceText,
+  discountRateOf,
+  lineAmountText,
+  sumText,
+} from '@/utils/money';
 
 /** 开单行状态（金额/数量为 canonical 文本，9.10 string 模式；折扣率为百分比 number，
  *  格子里存的是原始输入文本，计算与提交前经 normRate 归一）。extends EntryRow = 行对象即表格行 */
@@ -45,19 +51,25 @@ function normRate(v: unknown): number {
  * 反算折扣率仅作显示。行金额/合计为本地预览，以服务端落库为准（9.10）。
  */
 export function useSaleLines() {
-  const lines = ref<PosLine[]>([emptyLine()]);
+  const INITIAL_ROWS = 9;
+  const lines = ref<PosLine[]>(Array.from({ length: INITIAL_ROWS }, emptyLine));
 
-  /** 单价/折扣率改动 → 折后单价重算 */
+  /** 单价/折扣率改动 → 折后单价重算（单价 0 = 赠品行，折后单价同样落 canonical '0.00'） */
   function onBaseChange(line: PosLine) {
     const listPrice = line.listPrice || '0';
-    line.unitPrice = cmpMoney(listPrice, 0) > 0 ? discountPriceText(listPrice, normRate(line.discountRate)) : '0.00';
+    line.unitPrice =
+      cmpMoney(listPrice, 0) > 0
+        ? discountPriceText(listPrice, normRate(line.discountRate))
+        : '0.00';
   }
 
   /** 折后单价直改（抹零）→ 反算折扣率仅作显示；无基准价按无折扣 */
   function onUnitPriceChange(line: PosLine) {
     const listPrice = line.listPrice || '0';
     line.discountRate =
-      line.unitPrice != null && cmpMoney(listPrice, 0) > 0 ? discountRateOf(listPrice, line.unitPrice) : 100;
+      line.unitPrice != null && cmpMoney(listPrice, 0) > 0
+        ? discountRateOf(listPrice, line.unitPrice)
+        : 100;
   }
 
   /** 选中商品（productSuggest 标准字段写入后的 Pos 语义，3.3 换商品规则）：
