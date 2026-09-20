@@ -1,19 +1,42 @@
 <script setup lang="ts">
 import type { MenuDef } from '@/config/menu-types';
 import AppIcon from '@/components/ui/AppIcon.vue';
+import NavHoverCard from './NavHoverCard.vue';
+import { useHoverIntent } from './use-hover-intent';
 defineOptions({ name: 'SideNav' });
 
-defineProps<{
+const props = defineProps<{
   menus: MenuDef[];
-  /** 当前展开悬浮卡片的菜单 key：该 item 在鼠标移到卡片上时保持激活样式 */
-  activeKey?: string | null;
+  /** 当前用户权限码集合：卡片内 action 级过滤用 */
+  permissions: string[];
 }>();
 
-const emit = defineEmits<{
-  'item-enter': [key: string, el: HTMLElement];
-  'item-leave': [];
-  'item-click': [key: string];
-}>();
+const router = useRouter();
+
+// 悬浮卡片意图机（开/切/收与轨迹判定）在 use-hover-intent.ts；直达菜单不弹卡，悬停即收起已开卡片
+const { openKey, anchorEl, close, itemEnter, itemLeave, cardEnter, cardLeave } = useHoverIntent({
+  isPoppable: (key) => !props.menus.find((m) => m.key === key)?.direct,
+});
+const openMenu = computed(() => props.menus.find((m) => m.key === openKey.value) ?? null);
+
+// 直达菜单（首页）：点击取第一个有权限的 action 直接跳转；弹卡菜单的跳转全在卡片内
+function onItemClick(key: string) {
+  const def = props.menus.find((m) => m.key === key);
+  if (!def?.direct) return;
+  for (const mod of def.modules) {
+    for (const action of mod.actions) {
+      if (!action.permission || props.permissions.includes(action.permission)) {
+        go(action.path);
+        return;
+      }
+    }
+  }
+}
+
+function go(path: string) {
+  close();
+  void router.push(path);
+}
 </script>
 
 <template>
@@ -31,17 +54,17 @@ const emit = defineEmits<{
           role="menuitem"
           class="group flex h-[46px] cursor-pointer items-center justify-center gap-[5px] transition-colors duration-150 hover:bg-white/70 hover:text-[#1677ff]"
           :class="
-            m.key === activeKey
+            m.key === openKey
               ? 'bg-white font-medium text-[#1677ff] shadow-[0_1px_2px_rgba(15,40,80,0.06)]'
               : undefined
           "
-          @mouseenter="emit('item-enter', m.key, $event.currentTarget as HTMLElement)"
-          @mouseleave="emit('item-leave')"
-          @click="emit('item-click', m.key)"
+          @mouseenter="itemEnter(m.key, $event.currentTarget as HTMLElement)"
+          @mouseleave="itemLeave"
+          @click="onItemClick(m.key)"
         >
           <span
             class="text-[19px] leading-none transition-transform duration-150 group-hover:scale-[1.12]"
-            :class="m.key === activeKey ? 'scale-[1.12]' : undefined"
+            :class="m.key === openKey ? 'scale-[1.12]' : undefined"
           >
             <app-icon :name="m.icon" :size="18" />
           </span>
@@ -51,5 +74,16 @@ const emit = defineEmits<{
         </div>
       </nav>
     </n-scrollbar>
+
+    <!-- 悬浮卡片：fixed 定位逃逸 aside 盒子（祖先无 transform/裁剪），aside 的 z-20 层叠仍盖过主内容 -->
+    <nav-hover-card
+      v-if="openMenu"
+      :menu="openMenu"
+      :anchor="anchorEl"
+      :permissions="permissions"
+      @go="go"
+      @mouseenter="cardEnter"
+      @mouseleave="cardLeave"
+    />
   </aside>
 </template>

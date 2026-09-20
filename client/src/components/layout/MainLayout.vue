@@ -3,52 +3,21 @@ import { useAuthStore } from '@/store/auth';
 import { useTabbarStore } from '@/store/tabbar';
 import { MENU } from '@/config/menu';
 import SideNav from './SideNav.vue';
-import NavHoverCard from './NavHoverCard.vue';
 import UserDropdown from './UserDropdown.vue';
 import TabBar from './TabBar.vue';
-import { useHoverIntent } from './use-hover-intent';
 defineOptions({ name: 'MainLayout' });
 
-/** 主布局：侧边栏 + 悬浮导航卡片 + 顶栏用户区 + 页签栏 + 内容出口 */
-const router = useRouter();
+/** 主布局：侧边栏 + 顶栏用户区 + 页签栏 + 内容出口（导航交互自洽在 SideNav 内） */
 const route = useRoute();
 const store = useAuthStore();
 const tabbar = useTabbarStore();
 
 const permissions = computed(() => store.user?.permissions ?? []);
 const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.permission)));
-
-// 悬浮卡片的 hover-intent 状态机（开/切/收与轨迹判定）抽在 use-hover-intent.ts，
-// 本组件只接事件与渲染；直达菜单（首页）不弹卡，悬停即收起已打开的卡片
-const { openKey, anchorEl, close, itemEnter, itemLeave, cardEnter, cardLeave } = useHoverIntent({
-  isPoppable: (key) => !menus.value.find((m) => m.key === key)?.direct,
-});
-
-function handleItemClick(key: string) {
-  const def = menus.value.find((m) => m.key === key);
-  if (!def?.direct) return;
-  for (const mod of def.modules) {
-    for (const action of mod.actions) {
-      if (!action.permission || permissions.value.includes(action.permission)) {
-        go(action.path);
-        return;
-      }
-    }
-  }
-}
-
-function go(path: string) {
-  close();
-  void router.push(path);
-}
-
-const openMenu = computed(() => menus.value.find((m) => m.key === openKey.value) ?? null);
-// const openMenu = computed(() => menus.value.find((m) => m.key === '/product') ?? null);
 </script>
 
 <template>
   <div class="flex h-screen flex-col overflow-hidden">
-    <!-- 顶栏全宽：logo + 产品名（左）/ 用户区（右），样式对齐智慧记式布局 -->
     <header
       class="flex h-[64px] flex-none items-center justify-between bg-[#e7eef6] px-[20px]"
     >
@@ -58,9 +27,9 @@ const openMenu = computed(() => menus.value.find((m) => m.key === openKey.value)
         >
           BP
         </span>
-        <span class="text-[17px] font-semibold tracking-[0.5px] text-black/88"
-          >进销存管理系统</span
-        >
+        <span class="text-[17px] font-semibold tracking-[0.5px] text-black/88">
+          进销存管理系统
+        </span>
       </div>
       <user-dropdown />
     </header>
@@ -68,20 +37,7 @@ const openMenu = computed(() => menus.value.find((m) => m.key === openKey.value)
     <div class="flex min-h-0 flex-1">
       <side-nav
         :menus="menus"
-        :active-key="openKey"
-        @item-enter="itemEnter"
-        @item-leave="itemLeave"
-        @item-click="handleItemClick"
-      />
-
-      <nav-hover-card
-        v-if="openMenu"
-        :menu="openMenu"
-        :anchor="anchorEl"
         :permissions="permissions"
-        @go="go"
-        @mouseenter="cardEnter"
-        @mouseleave="cardLeave"
       />
 
       <div
