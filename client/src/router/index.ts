@@ -8,7 +8,7 @@ declare module 'vue-router' {
     title?: string;
     /** 同一组件挂多条路由（新增/编辑）时指明组件名作缓存钥匙；缺省 = 路由 name */
     cacheName?: string;
-    /** 不入页签、不入 KeepAlive 缓存（/redirect 中转页） */
+    /** 不入页签、不入 KeepAlive 缓存（如 /dev 演示页） */
     hideTab?: boolean;
     /** PartnerForm 专用：客户/供应商表单形态 */
     kind?: 'customer' | 'supplier';
@@ -39,13 +39,6 @@ const routes: RouteRecordRaw[] = [
         name: 'ChangePassword',
         meta: { title: '修改密码' },
         component: () => import('@/pages/ChangePassword.vue'),
-      },
-      // 页签"刷新当前页"中转（留在布局内，刷新时侧栏/页签栏不重挂）
-      {
-        path: '/redirect/:path(.*)',
-        name: 'RedirectView',
-        meta: { hideTab: true },
-        component: () => import('@/components/layout/RedirectView.vue'),
       },
 
       // 基础资料（M2）

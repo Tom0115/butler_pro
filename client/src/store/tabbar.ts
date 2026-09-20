@@ -2,14 +2,12 @@ import type { RouteLocationNormalized } from 'vue-router';
 import { useAuthStore } from './auth';
 
 /**
- * 页签栏状态（浏览器式多标签）：打开页面即建签、已开跳转、可关可拖可刷、localStorage 持久化。
+ * 页签栏状态（浏览器式多标签）：打开页面即建签、已开跳转、可关可拖、localStorage 持久化。
  *
  * 与 KeepAlive 的契约（9.4 约定）：
  * - 缓存钥匙 cacheName = 路由 meta.cacheName ?? 路由 name，必须等于页面组件 defineOptions 的 name
  *   （同一组件挂多条路由时各路由 name 唯一、meta.cacheName 指向组件名）；
- * - cachedNames 是 KeepAlive :include 的数据源，随 tabs 增删自动同步；
- * - "刷新当前页"：组件先 evict(cacheName) 把该名从缓存逐出，再经 /redirect 中转页 replace 回原路径，
- *   布局的路由侦听重新 openTab → syncCache 把名字加回，页面重挂载并重新入缓存。
+ * - cachedNames 是 KeepAlive :include 的数据源，随 tabs 增删自动同步。
  */
 
 /** 页签唯一身份 = fullPath（含 query）；同组件多路由（新增/编辑）各自成签、共享缓存名 */
@@ -41,10 +39,10 @@ export const useTabbarStore = defineStore(
       cachedNames.value = [...new Set(tabs.value.map((t) => t.cacheName))];
     }
 
-    /** 布局在路由变化时调用；hideTab 的中转路由（/redirect）不入签 */
+    /** 布局在路由变化时调用；hideTab 路由（如 /dev 演示页）不入签 */
     function openTab(route: RouteLocationNormalized) {
       activeFullPath.value = route.fullPath;
-      // 无条件回填：refresh 的 evict 在中转跳转期间被这里恢复（页面重挂载时名字必须已在缓存）
+      // 无条件回填：缓存名始终与页签集合对齐（含持久化水合后的重同步）
       syncCache();
       if (route.meta.hideTab) return;
       const cacheName = cacheNameOf(route);
@@ -87,11 +85,6 @@ export const useTabbarStore = defineStore(
       tabs.value.splice(index, 0, moved);
     }
 
-    /** 把缓存名从 KeepAlive include 逐出（refresh 用；签还在，重新进入时自动回填） */
-    function evict(cacheName: string) {
-      cachedNames.value = cachedNames.value.filter((n) => n !== cacheName);
-    }
-
     // 持久化只还原 tabs；缓存名与激活路径运行期推导（watch 兜底，含水合时机）
     watch(tabs, syncCache, { deep: true });
     // 退出登录清空页签（只留首页），换账号不会看到上一个人的页签
@@ -103,7 +96,7 @@ export const useTabbarStore = defineStore(
       },
     );
 
-    return { tabs, cachedNames, activeFullPath, openTab, closeTab, closeOthers, closeAll, moveTab, evict };
+    return { tabs, cachedNames, activeFullPath, openTab, closeTab, closeOthers, closeAll, moveTab };
   },
   { persist: { pick: ['tabs'] } },
 );
