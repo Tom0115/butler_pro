@@ -21,8 +21,9 @@ export function posLineColumns(fns: {
       placeholder: '输入编码/名称/规格/品牌',
       suggest: fns.suggest,
     },
-    { key: 'spec', label: '规格型号', width: 130, editable: false, format: (row) => (row as PosLine).spec || '—' },
-    { key: 'unit', label: '单位', width: 60, lockedWhen: (row) => (row as PosLine).productId != null, format: (row) => (row as PosLine).unit || '—' },
+    // 规格/单位：自定义行手输（空白即空白，无占位符）；绑定行由档案带出并锁定（3.3 字段锁定）
+    { key: 'spec', label: '规格型号', width: 130, lockedWhen: (row) => (row as PosLine).productId != null },
+    { key: 'unit', label: '单位', width: 60, lockedWhen: (row) => (row as PosLine).productId != null },
     { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal', minimalDecimal: true, emptyDefault: '1' },
     {
       key: 'listPrice',
