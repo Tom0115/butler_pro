@@ -73,7 +73,8 @@ export interface EntryColumn {
   // 未绑定行（散客自定义行）谓词为假，全部放开
   lockedWhen?: (row: Record<string, unknown>) => boolean;
   placeholder?: string;
-  // 输入框键盘类型（触屏设备弹对应键盘）：数量/金额列用 'decimal'
+  // 输入框键盘类型（触屏设备弹对应键盘）：数量/金额列用 'decimal'——decimal 列由组件接金额规则
+  // （输入期净化杂字符、退出激活时归一为 canonical 文本并钳 ±decimal(12,2) 位宽，见 use-active-cell）
   inputMode?: 'text' | 'decimal' | 'numeric';
   // 拖拽调宽的下限（px），默认 60
   minWidth?: number;
@@ -93,7 +94,8 @@ export interface EntryColumn {
   suggest?: EntrySuggest;
   // 该格值变化后的联动回调（每次输入触发，回调时 row 已写入新值；IME 组合中不触发）——
   // 用于行内联动计算（如单价×折扣率 → 折后单价）。勿在回调里改写本格自身值（会与正在进行的输入打架）；
-  // 需要钳制/归一的场景放到提交前做，避免打断连续键入
+  // decimal 列的净化与 canonical 归一已由组件处理（输入期净化 + 退出激活时 half-up 补齐/位宽钳制，
+  // 归一有变化时会再触发一次本回调）；业务级校验仍放提交前（后端 zod 兜底不变）
   onChange?: (row: Record<string, unknown>, index: number) => void;
   // 非编辑态展示格式化（如金额两位小数）
   format?: (row: Record<string, unknown>) => string;

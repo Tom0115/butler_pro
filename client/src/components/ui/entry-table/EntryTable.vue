@@ -5,6 +5,7 @@ import { VueDraggable } from 'vue-draggable-plus';
 import type { MoveEvent } from 'sortablejs';
 import UiIcon from '../ui-icon/UiIcon.vue';
 import EntrySuggestLayer from './EntrySuggestLayer.vue';
+import { sanitizeMoneyInput } from '@/components/ui/money-input/rules';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useColumnSettings } from './use-column-settings';
 import { useColumnWidth } from './use-column-width';
@@ -221,6 +222,18 @@ const {
 // IME 组合中两者都不触发——compositionend 后浏览器会补发一次 input 事件，最终值必触发一次
 function onCellInput(e: Event, row: Row, ri: number, col: EntryColumn) {
   if ((e as InputEvent).isComposing) return;
+  // decimal 列输入期净化：全角数字/千分位逗号/杂字符收敛为打字中间态——合法态恒等（正常键入
+  // 零干扰、光标不跳），垃圾粘贴不再以原文停留（写回 row 后 v-model 即时同步 DOM）。
+  // 文本列不碰——候选搜索需要字母。规则与 MoneyInput 同源（money-input/rules.ts）
+  if (col.inputMode === 'decimal') {
+    const el = e.target as HTMLInputElement;
+    const s = sanitizeMoneyInput(el.value);
+    if (s !== el.value) {
+      // 泛型 Row 索引只读，经具体类型写入（同 use-active-cell 的 restoreValue 回填）
+      (row as EntryRow)[col.key] = s;
+      el.value = s;
+    }
+  }
   onSuggestCellInput(e, row, ri, col);
   col.onChange?.(row, ri);
 }

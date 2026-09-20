@@ -2,7 +2,7 @@ import { MoneyDecimal } from '@butler/money-core';
 import type { Decimal } from 'decimal.js';
 
 // ---------------------------------------------------------------------------
-// MoneyInput 纯逻辑层（框架无关，SFC 只做装配）：
+// 金额输入纯规则层（框架无关）：MoneyInput 与 EntryTable decimal 列共用同一套净化与归一。
 // - 输入净化：把任意输入（粘贴 / IME 提交）收敛为可停留的打字中间态
 // - 失焦归一：half-up 舍入 → min/max 钳制 → 固定位数文本，解析不了归空串、绝不抛异常
 // 口径唯一来源 = @butler/money-core（共享 Decimal 实例，half-up + precision 50）。

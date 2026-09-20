@@ -1,4 +1,6 @@
 import { nextTick, ref, shallowRef, toRaw, watch, watchEffect } from 'vue';
+import { MAX_MONEY_2 } from '@butler/money-core';
+import { normalizeMoneyBlurValue } from '@/components/ui/money-input/rules';
 import type { EntryColumn, EntryRow } from './types';
 
 // 静态列 = 只展示或插槽列：不可激活、悬停无描边、不参与跳格
@@ -63,6 +65,7 @@ export function useActiveCell<Row extends EntryRow>(options: {
     // 已在该格（同下标、同列、同一行对象）则不动：点击激活格内的文本时保住光标位置，也不触发重渲染与全选；
     // 行对象不同（删行后同下标换了行）则照常切换
     if (cur && cur.row === row && cur.key === key && toRaw(cur.rowObj) === toRaw(rowObj)) return;
+    if (cur) commitActive(cur);
     // 离开搜索入口格且未选中：回填快照原值——无匹配回车等路径经 setActive 换格、不经 clearActive
     if (cur && cur.restoreValue != null) (cur.rowObj as EntryRow)[cur.key] = cur.restoreValue;
     activeCell.value = {
@@ -77,10 +80,27 @@ export function useActiveCell<Row extends EntryRow>(options: {
   function clearActive() {
     const a = activeCell.value;
     if (!a) return;
+    commitActive(a);
     // 搜索入口格未选中即离开：回填快照原值（泛型 Row 索引只读，经具体类型写入）
     if (a.restoreValue != null) (a.rowObj as EntryRow)[a.key] = a.restoreValue;
     activeCell.value = null;
     options.emit.activeCellChange(null);
+  }
+
+  // 退出激活前提交：decimal 列把格内原始输入文本归一为 canonical 金额文本——half-up 补齐小数位、
+  // 负零归一、±decimal(12,2) 位宽上限钳制（敲 20 个 9 离格即变 9999999999.99，天文数字/垃圾字符
+  // 不再等到提交才被 zod 弹回）。值有变化才写回并触发一次 onChange（消费方行联动按归一值重算）；
+  // 搜索入口格不归一（restoreValue 快照回填优先，它的输入本来就不落行）。规则与 MoneyInput 同源
+  // （money-input/rules.ts → @butler/money-core）；后端 zod/服务端重算三道墙保持不变
+  function commitActive(a: ActiveCell<Row>) {
+    if (a.restoreValue != null) return;
+    const col = options.columns().find((c) => c.key === a.key);
+    if (col?.inputMode !== 'decimal') return;
+    const raw = String(a.rowObj[a.key] ?? '');
+    const next = normalizeMoneyBlurValue(raw, { precision: 2, min: `-${MAX_MONEY_2}`, max: MAX_MONEY_2 });
+    if (next == null) return;
+    (a.rowObj as EntryRow)[a.key] = next;
+    col.onChange?.(a.rowObj, a.row);
   }
 
   function activate(row: number, col: EntryColumn) {
