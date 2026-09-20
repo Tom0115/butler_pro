@@ -18,6 +18,10 @@ export function isTypingLegal(v: string): boolean {
   return v === '' || MONEY_TYPING_PATTERN.test(v);
 }
 
+// canonical 边界文本白名单：可选负号 + 整数 + 可选小数（至少一位数字，'.5'/'5.' 不算 canonical）。
+// parseBound 与 isValidMoneyBound 共用，边界语法变更只改这里
+const CANONICAL_BOUND_PATTERN = /^-?\d+(\.\d+)?$/;
+
 // 输入净化：全角数字/．/－转半角，剥离千分位逗号、空格、字母等一切杂字符，
 // 小数点只保留第一个，负号只保留首个且必须在首位（逐字符收敛、不解释语义：
 // '1e3' → '13'，宁可见到净化结果也不静默吞掉导致 DOM 与状态失同步）。
@@ -60,13 +64,13 @@ export function normalizeMoneyBlurValue(raw: string, opts: MoneyBlurOptions): st
 
 // 钳制边界解析：canonical 金额文本 → 已舍入到 precision 位的 Decimal；非法返回 null（忽略）
 function parseBound(bound: string | undefined, precision: number): Decimal | null {
-  if (bound == null || !/^-?\d+(\.\d+)?$/.test(bound)) return null;
+  if (bound == null || !CANONICAL_BOUND_PATTERN.test(bound)) return null;
   return new MoneyDecimal(bound).toDecimalPlaces(precision, MoneyDecimal.ROUND_HALF_UP);
 }
 
 // dev 告警用：min/max 必须是 ≤precision 位小数的 canonical 文本（带符号均可）
 export function isValidMoneyBound(v: string, precision: number): boolean {
-  if (!/^-?\d+(\.\d+)?$/.test(v)) return false;
+  if (!CANONICAL_BOUND_PATTERN.test(v)) return false;
   const decimals = v.includes('.') ? v.split('.')[1]!.length : 0;
   return decimals <= precision;
 }

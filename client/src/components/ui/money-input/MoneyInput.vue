@@ -27,6 +27,8 @@ const props = withDefaults(
     // 失焦钳制上限（canonical 文本，≤precision 位小数；非法值忽略钳制并 dev 告警）
     max?: string;
     size?: 'small' | 'medium' | 'large';
+    // 透传给原生 input 的属性，展开在默认 inputmode: 'decimal' 之后——
+    // 即调用方可显式覆盖 inputmode（有意的逃逸阀，供不需要数字键盘的特殊场景使用）
     inputProps?: Record<string, unknown>;
   }>(),
   { precision: 2 },
@@ -70,7 +72,9 @@ async function syncDom() {
   if (el && el.value !== want) el.value = want;
 }
 
-// naive 未在公开类型上声明 inputElRef，实例代理实际可达（setup 返回）；退回根元素查询兜底
+// naive 未在公开类型上声明 inputElRef，实例代理实际可达（setup 返回）；
+// $el.querySelector 兜底在 naive 结构变化时（inputElRef 消失且根下出现多个 input，
+// 如 prefix 插槽放了输入控件）可能选错节点——升级 naive 后若归一未生效，先核对此处
 function nativeInput(): HTMLInputElement | null {
   const inst = inputRef.value as unknown as { inputElRef?: HTMLInputElement; $el?: HTMLElement } | null;
   if (inst?.inputElRef) return inst.inputElRef;
