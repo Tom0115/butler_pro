@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleList' });
-import ListShell from '@/components/page/ListShell.vue';
-import FilterBar from '@/components/page/FilterBar.vue';
+import ListShell from '@/components/shells/ListShell.vue';
+import FilterBar from '@/components/ui/FilterBar.vue';
 import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
@@ -15,7 +15,7 @@ import {
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -281,7 +281,7 @@ function onTabChange(k: string | number) {
     <template #toolbar-right>
       <n-button @click="() => refetch()">
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />

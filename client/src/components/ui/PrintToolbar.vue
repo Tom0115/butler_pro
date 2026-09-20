@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NInputNumber } from 'naive-ui';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 defineOptions({ name: 'PrintToolbar' });
 
 const props = defineProps<{
@@ -60,7 +60,7 @@ function onPrint() {
       @click="onPrint"
     >
       <template #icon>
-        <app-icon
+        <ui-icon
           name="printer"
           :size="14"
         />

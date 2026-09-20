@@ -4,7 +4,7 @@ import { LoginSchema, type LoginDto } from '@butler/api-contracts';
 import { authApi } from '@/api/auth';
 import { useAuthStore } from '@/store/auth';
 import { RequestError } from '@/api/client';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 defineOptions({ name: 'Login' });
 
 const router = useRouter();
@@ -40,7 +40,7 @@ async function onFinish() {
       class="hidden md:flex flex-1 flex-col justify-between bg-gradient-to-br from-[#1677ff]/10 via-[#f3f6fb] to-[#dbe7fb] p-[56px]"
     >
       <div class="flex items-center gap-[10px]">
-        <app-icon
+        <ui-icon
           name="store"
           :size="26"
           class="text-[#1677ff]"
@@ -82,7 +82,7 @@ async function onFinish() {
               @keydown.enter="onFinish"
             >
               <template #prefix>
-                <app-icon
+                <ui-icon
                   name="user"
                   :size="14"
                 />
@@ -101,7 +101,7 @@ async function onFinish() {
               @keydown.enter="onFinish"
             >
               <template #prefix>
-                <app-icon
+                <ui-icon
                   name="lock"
                   :size="14"
                 />

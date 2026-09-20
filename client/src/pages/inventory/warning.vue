@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/vue-query';
 import type { StockWarningDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 /** 库存预警（3.4）：低于下限红（该进货）/ 高于上限黄（积压） */
 const type = ref<'low' | 'high' | undefined>();
 
@@ -73,7 +73,7 @@ function onTypeChange(v: string) {
       </n-radio-group>
       <n-button @click="() => refetch()">
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MenuDef } from '@/config/menu-types';
-import AppIcon from '@/components/ui/AppIcon.vue';
-import NavHoverCard from './SidebarSubmenuPopup.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
+import SidebarSubmenuPopup from './SidebarSubmenuPopup.vue';
 import { useSidebarHoverIntent } from './use-sidebar-hover-intent';
 defineOptions({ name: 'AppSidebarNav' });
 
@@ -64,7 +64,7 @@ function go(path: string) {
             class="text-[19px] leading-none transition-transform duration-150 group-hover:scale-[1.12]"
             :class="m.key === openKey ? 'scale-[1.12]' : undefined"
           >
-            <app-icon :name="m.icon" :size="18" />
+            <ui-icon :name="m.icon" :size="18" />
           </span>
           <span class="overflow-hidden text-ellipsis whitespace-nowrap leading-none">
             {{ m.label }}
@@ -73,7 +73,7 @@ function go(path: string) {
       </nav>
     </n-scrollbar>
 
-    <nav-hover-card
+    <sidebar-submenu-popup
       v-if="openMenu"
       :menu="openMenu"
       :anchor="anchorEl"

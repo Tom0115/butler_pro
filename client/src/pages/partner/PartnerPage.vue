@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SupplierDto } from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
@@ -113,7 +113,7 @@ const columns = computed<DataTableColumn<SupplierDto>[]>(() => [
       />
       <n-button @click="() => refetch()">
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />
@@ -125,7 +125,7 @@ const columns = computed<DataTableColumn<SupplierDto>[]>(() => [
         @click="openCreate"
       >
         <template #icon>
-          <app-icon
+          <ui-icon
             name="plus"
             :size="14"
           />

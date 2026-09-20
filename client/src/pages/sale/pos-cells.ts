@@ -1,7 +1,7 @@
 import { NAutoComplete, NButton, NInputNumber } from 'naive-ui';
 import type { ICellRendererParams } from 'ag-grid-community';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { money } from '@/utils/format';
 import type { PosLine } from './use-sale-lines';
 
@@ -222,7 +222,7 @@ export function renderDeleteButton(onClick: (key: number) => void) {
         type: 'error',
         onClick: () => p.data && onClick(p.data.key),
       },
-      () => h(AppIcon, { name: 'trash', size: 14 }),
+      () => h(UiIcon, { name: 'trash', size: 14 }),
     );
 }
 

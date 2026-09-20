@@ -22,7 +22,7 @@ import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui
 import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess } from '@/api/toast';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import ListShell from '@/components/shells/ListShell.vue';
 defineOptions({ name: 'CatalogPage' });
@@ -185,7 +185,7 @@ const actionColumns = computed<DataTableColumn<T>[]>(() => {
     <template v-slot:toolbar>
       <n-button v-if="canManage" type="primary" @click="setEditingNew">
         <template #icon>
-          <app-icon name="plus" :size="14" />
+          <ui-icon name="plus" :size="14" />
         </template>
         新增{{ title }}
       </n-button>

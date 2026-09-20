@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ICONS, type IconName } from './icons';
-defineOptions({ name: 'AppIcon' });
+defineOptions({ name: 'UiIcon' });
 
 const props = withDefaults(
   defineProps<{

@@ -9,7 +9,7 @@ import type { CustomerDto, CustomerListRowDto } from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
 import { DataTable, cellRendererFn, useAgGridApi } from '@/components/ui/data-table';
 import type { DataTableColumn, DataTableGridOptions } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
@@ -310,7 +310,7 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
       <template v-if="canManage">
         <n-button type="primary" @click="openCreate">
           <template #icon>
-            <app-icon name="plus" :size="14" />
+            <ui-icon name="plus" :size="14" />
           </template>
           新增客户
         </n-button>
@@ -322,7 +322,7 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
         >
           <n-button icon-placement="right" :disabled="!selectedCount" :loading="batching">
             <template #icon>
-              <app-icon name="chevron-down" />
+              <ui-icon name="chevron-down" />
             </template>
             批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
           </n-button>
@@ -332,7 +332,7 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
     <template #toolbar-right>
       <n-button @click="() => refetch()">
         <template #icon>
-          <app-icon name="refresh" :size="14" />
+          <ui-icon name="refresh" :size="14" />
         </template>
       </n-button>
     </template>

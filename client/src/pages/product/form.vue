@@ -15,7 +15,7 @@ import {
 import { useQueryClient } from '@tanstack/vue-query';
 import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import FormShell from '@/components/shells/FormShell.vue';
 import CategoryEditModal, { type CategoryEditing } from './category/CategoryEditModal.vue';
@@ -254,7 +254,7 @@ function cancel() {
         <n-checkbox v-model:checked="warningEnabled"> 启用库存预警 </n-checkbox>
         <n-tooltip :style="{ maxWidth: '240px' }">
           <template #trigger>
-            <app-icon name="circle-help" :size="14" class="cursor-help text-black/35" />
+            <ui-icon name="circle-help" :size="14" class="cursor-help text-black/35" />
           </template>
           开启后可设库存下限/上限，越界的商品会在库存预警页提示
         </n-tooltip>
@@ -296,7 +296,7 @@ function cancel() {
                 初始库存
                 <n-tooltip v-if="isCreate" :style="{ maxWidth: '240px' }">
                   <template #trigger>
-                    <app-icon name="circle-help" :size="13" class="cursor-help text-black/35" />
+                    <ui-icon name="circle-help" :size="13" class="cursor-help text-black/35" />
                   </template>
                   启用本软件前已有的库存，录入后成本与毛利才算得准
                 </n-tooltip>
@@ -310,7 +310,7 @@ function cancel() {
                 初始成本
                 <n-tooltip v-if="isCreate" :style="{ maxWidth: '240px' }">
                   <template #trigger>
-                    <app-icon name="circle-help" :size="13" class="cursor-help text-black/35" />
+                    <ui-icon name="circle-help" :size="13" class="cursor-help text-black/35" />
                   </template>
                   初始库存的进货单价，作为移动加权均价的初值
                 </n-tooltip>

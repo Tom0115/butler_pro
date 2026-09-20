@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/vue-query';
 import html2canvas from 'html2canvas-pro';
 import { PURCHASE_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { money } from '@/utils/format';
 import { usePrintOffset } from '@/composables/use-print-offset';
 import PrintToolbar from '@/components/ui/PrintToolbar.vue';
@@ -65,7 +65,7 @@ function headerAlign(i: number): 'left' | 'center' | 'right' {
         @click="exportPng"
       >
         <template #icon>
-          <app-icon
+          <ui-icon
             name="download"
             :size="14"
           />

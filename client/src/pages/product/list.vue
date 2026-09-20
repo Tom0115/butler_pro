@@ -16,7 +16,7 @@ import { productApi } from '@/api/product';
 import { DataTable, useAgGridApi } from '@/components/ui/data-table';
 import type { DataTableGridOptions } from '@/components/ui/data-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
@@ -377,7 +377,7 @@ function closeImport() {
           >
             筛选
             <template #icon>
-              <app-icon
+              <ui-icon
                 name="chevron-down"
                 class="transition-transform duration-200"
                 :class="advancedOpen ? 'rotate-180' : undefined"
@@ -424,7 +424,7 @@ function closeImport() {
         <template v-if="canManage">
           <n-button type="primary" @click="openCreate">
             <template #icon>
-              <app-icon name="plus" :size="14" />
+              <ui-icon name="plus" :size="14" />
             </template>
             新增商品
           </n-button>
@@ -436,7 +436,7 @@ function closeImport() {
           >
             <n-button icon-placement="right" :disabled="!selectedCount">
               <template #icon>
-                <app-icon name="chevron-down" />
+                <ui-icon name="chevron-down" />
               </template>
               批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
             </n-button>
@@ -446,19 +446,19 @@ function closeImport() {
       <template v-slot:toolbar-right>
         <n-button @click="importOpen = true">
           <template #icon>
-            <app-icon name="download" />
+            <ui-icon name="download" />
           </template>
           导入
         </n-button>
         <n-button @click="importOpen = true">
           <template #icon>
-            <app-icon name="upload" />
+            <ui-icon name="upload" />
           </template>
           导出
         </n-button>
         <n-button @click="() => refetch()">
           <template #icon>
-            <app-icon name="refresh" :size="14" />
+            <ui-icon name="refresh" :size="14" />
           </template>
         </n-button>
       </template>

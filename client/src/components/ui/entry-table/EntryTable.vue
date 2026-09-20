@@ -3,7 +3,7 @@ import { computed, ref, watch, watchEffect } from 'vue';
 import { NButton, NCheckbox, NPopover, NScrollbar } from 'naive-ui';
 import { VueDraggable } from 'vue-draggable-plus';
 import type { MoveEvent } from 'sortablejs';
-import AppIcon from '../AppIcon.vue';
+import UiIcon from '../ui-icon/UiIcon.vue';
 import EntrySuggestLayer from './EntrySuggestLayer.vue';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useColumnSettings } from './use-column-settings';
@@ -318,7 +318,7 @@ defineExpose({
                     aria-label="配置展示列"
                     title="配置展示列"
                   >
-                    <app-icon name="bolt" :size="14" />
+                    <ui-icon name="bolt" :size="14" />
                   </n-button>
                 </template>
                 <div class="col-settings-panel">
@@ -380,7 +380,7 @@ defineExpose({
                         :aria-label="`调整「${col.label}」列位置（拖拽）`"
                         title="拖拽调整列位置"
                       >
-                        <app-icon name="grip-vertical" :size="12" />
+                        <ui-icon name="grip-vertical" :size="12" />
                       </button>
                       <span v-else class="drag-handle is-placeholder" />
                       <n-checkbox
@@ -428,7 +428,7 @@ defineExpose({
                   aria-label="在下方插入一行"
                   @click="requestInsert(ri + 1)"
                 >
-                  <app-icon name="plus" :size="12" :stroke-width="2.5" />
+                  <ui-icon name="plus" :size="12" :stroke-width="2.5" />
                 </button>
                 <button
                   type="button"
@@ -438,7 +438,7 @@ defineExpose({
                   aria-label="删除本行"
                   @click="requestDelete(ri)"
                 >
-                  <app-icon name="minus" :size="12" :stroke-width="2.5" />
+                  <ui-icon name="minus" :size="12" :stroke-width="2.5" />
                 </button>
               </span>
             </td>

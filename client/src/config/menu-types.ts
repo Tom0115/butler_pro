@@ -1,4 +1,4 @@
-import type { IconName } from '@/components/ui/icons';
+import type { IconName } from '@/components/ui/ui-icon/icons';
 
 /** 侧边栏导航项（config/menu.ts 定义，见需求文档第 4 节页面清单） */
 export interface MenuAction {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NInput, NInputGroup } from 'naive-ui';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 defineOptions({ name: 'SearchInput' });
 
 /**
@@ -57,7 +57,7 @@ const emit = defineEmits<{ 'update:value': [value: string]; search: [] }>();
     @update:value="(v: string) => emit('update:value', v)"
   >
     <template #suffix>
-      <app-icon
+      <ui-icon
         name="search"
         :size="16"
         class="text-(--n-icon-color)"

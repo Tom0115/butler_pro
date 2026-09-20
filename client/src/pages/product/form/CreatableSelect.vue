@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton, NInput, NSelect } from 'naive-ui';
 import type { InputInst, SelectInst } from 'naive-ui';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 defineOptions({ name: 'CreatableSelect' });
 
 const props = withDefaults(
@@ -146,7 +146,7 @@ function onNameKeydown(e: KeyboardEvent) {
           @click="startAdd"
         >
           <template #icon>
-            <app-icon
+            <ui-icon
               name="plus"
               :size="14"
             />

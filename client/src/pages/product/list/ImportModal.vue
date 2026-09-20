@@ -3,7 +3,7 @@ import { NAlert, NButton, NModal } from 'naive-ui';
 import { useMutation } from '@tanstack/vue-query';
 import { productApi } from '@/api/product';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { downloadTemplate, parseWorkbook, toImportRows, type ParsedRow } from './import-xlsx';
 defineOptions({ name: 'ImportModal' });
@@ -129,7 +129,7 @@ async function onFileChange(e: Event) {
       <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
         <n-button @click="downloadTemplate">
           <template #icon>
-            <app-icon
+            <ui-icon
               name="download"
               :size="14"
             />
@@ -141,7 +141,7 @@ async function onFileChange(e: Event) {
           @click="pickFile"
         >
           <template #icon>
-            <app-icon
+            <ui-icon
               name="upload"
               :size="14"
             />

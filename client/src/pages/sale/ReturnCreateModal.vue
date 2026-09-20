@@ -8,7 +8,7 @@ import ProductSelect from '@/components/domain/ProductSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastInfo, toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney, lineAmountText, subText, sumText } from '@/utils/money';
@@ -240,7 +240,7 @@ const poOptions = computed(() =>
           @click="addRow('in')"
         >
           <template #icon>
-            <app-icon
+            <ui-icon
               name="plus"
               :size="13"
             />
@@ -252,7 +252,7 @@ const poOptions = computed(() =>
           @click="addRow('out')"
         >
           <template #icon>
-            <app-icon
+            <ui-icon
               name="plus"
               :size="13"
             />

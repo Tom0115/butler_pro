@@ -15,7 +15,7 @@ import {
 } from '@butler/api-contracts';
 import { stocktakeApi } from '@/api/inventory';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
@@ -194,7 +194,7 @@ const drawerOpen = computed({
     <div style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center">
       <n-button @click="() => refetch()">
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />
@@ -206,7 +206,7 @@ const drawerOpen = computed({
         @click="createOpen = true"
       >
         <template #icon>
-          <app-icon
+          <ui-icon
             name="plus"
             :size="14"
           />

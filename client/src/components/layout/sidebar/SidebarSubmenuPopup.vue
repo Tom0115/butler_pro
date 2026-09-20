@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MenuDef } from '@/config/menu-types';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 defineOptions({ name: 'SidebarSubmenuPopup' });
 
 const props = defineProps<{
@@ -92,7 +92,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
             v-if="mod.badge"
             class="flex items-center gap-[2px] text-[12px] text-[#fa8c16]"
           >
-            <app-icon
+            <ui-icon
               name="route"
               :size="13"
             />
@@ -124,7 +124,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
               class="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-r-[3px] text-[#8c8c8c] transition-colors duration-[120ms] bg-[rgb(248,250,250)] hover:bg-[rgb(240,242,242)] hover:text-[#1677ff]"
               @click.stop="go(action.plus!.path)"
             >
-              <app-icon
+              <ui-icon
                 name="plus"
                 :size="24"
               />

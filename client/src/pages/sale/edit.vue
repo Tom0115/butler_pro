@@ -8,9 +8,9 @@ import { salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import FormShell from '@/components/page/FormShell.vue';
+import FormShell from '@/components/shells/FormShell.vue';
 import { PosNumberCell } from './pos-cells';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
@@ -127,7 +127,7 @@ const EditDeleteCell = defineComponent({
       return h(
         NButton,
         { text: true, size: 'small', type: 'error', onClick: () => removeLine(line.key) },
-        () => h(AppIcon, { name: 'trash', size: 14 }),
+        () => h(UiIcon, { name: 'trash', size: 14 }),
       );
     };
   },

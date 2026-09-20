@@ -7,7 +7,7 @@ import { LOG_MODULE_OPTIONS } from '@butler/api-contracts';
 import type { LogDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 
 interface ListParams {
   page: number;
@@ -107,7 +107,7 @@ function submitSearch() {
         @click="submitSearch"
       >
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />

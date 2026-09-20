@@ -182,4 +182,4 @@ export const MENU: MenuDef[] = [
   },
 ];
 
-// 图标语义名取值范围见 components/ui/icons.ts（IconName 联合类型由 menu-types 校验）
+// 图标语义名取值范围见 components/ui/ui-icon/icons.ts（IconName 联合类型由 menu-types 校验）

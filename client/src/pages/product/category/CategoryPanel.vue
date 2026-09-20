@@ -10,7 +10,7 @@ import {
 } from './category-tree-options';
 import CategoryTree from './CategoryTree.vue';
 import CategoryEditModal, { type CategoryEditing } from './CategoryEditModal.vue';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
@@ -103,7 +103,7 @@ function handleSort(parentId: number | null, ids: number[]) {
   >
     <!-- 收起态：只剩展开按钮 -->
     <n-button v-if="collapsed" text size="tiny" title="展开分类" @click="toggle">
-      <app-icon name="chevron-right" :size="16" />
+      <ui-icon name="chevron-right" :size="16" />
     </n-button>
 
     <template v-else>
@@ -116,7 +116,7 @@ function handleSort(parentId: number | null, ids: number[]) {
             :title="searchOpen ? '收起搜索' : '搜索分类'"
             @click="searchOpen = !searchOpen"
           >
-            <app-icon name="search" :size="14" />
+            <ui-icon name="search" :size="14" />
           </n-button>
           <template v-if="canManage">
             <n-button
@@ -126,14 +126,14 @@ function handleSort(parentId: number | null, ids: number[]) {
               title="编辑分类"
               @click="mode = 'edit'"
             >
-              <app-icon name="pencil" :size="14" />
+              <ui-icon name="pencil" :size="14" />
             </n-button>
             <n-button v-else text type="primary" size="tiny" @click="mode = 'view'">
               完成
             </n-button>
           </template>
           <n-button text size="tiny" title="收起分类" @click="toggle">
-            <app-icon name="chevron-left" :size="16" />
+            <ui-icon name="chevron-left" :size="16" />
           </n-button>
         </span>
       </div>

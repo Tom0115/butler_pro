@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NDropdown } from 'naive-ui';
 import { useAuthStore } from '@/store/auth';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 defineOptions({ name: 'UserDropdown' });
 
 /** 顶栏用户下拉：修改密码 / 退出登录（清登录态跳登录页） */
@@ -10,9 +10,9 @@ const store = useAuthStore();
 const user = computed(() => store.user);
 
 const options = [
-  { key: 'change-password', icon: () => h(AppIcon, { name: 'key-round', size: 14 }), label: '修改密码' },
+  { key: 'change-password', icon: () => h(UiIcon, { name: 'key-round', size: 14 }), label: '修改密码' },
   { type: 'divider' as const, key: 'divider' },
-  { key: 'logout', icon: () => h(AppIcon, { name: 'log-out', size: 14 }), label: '退出登录' },
+  { key: 'logout', icon: () => h(UiIcon, { name: 'log-out', size: 14 }), label: '退出登录' },
 ];
 
 function onClick(key: string) {
@@ -31,11 +31,11 @@ function onClick(key: string) {
     @select="onClick"
   >
     <span style="cursor: pointer; display: inline-flex; align-items: center; gap: 6px">
-      <app-icon
+      <ui-icon
         name="user"
         :size="14"
       /> {{ user?.name ?? '未登录' }}
-      <app-icon
+      <ui-icon
         name="chevron-down"
         :size="12"
       />

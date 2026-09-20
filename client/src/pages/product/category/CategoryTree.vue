@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NPopconfirm, NScrollbar, NTree, type TreeOption } from 'naive-ui';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import {
   ALL_CATEGORY,
   UNCATEGORIZED,
@@ -146,7 +146,7 @@ function renderSuffix({ option }: { option: TreeOption }) {
           onClick();
         },
       },
-      () => h(AppIcon, { name: icon, size: 13 }),
+      () => h(UiIcon, { name: icon, size: 13 }),
     );
   const deletable = key !== ALL_CATEGORY && key !== UNCATEGORIZED;
   const openEditNode = () => {
@@ -179,7 +179,7 @@ function renderSuffix({ option }: { option: TreeOption }) {
                 title: '删除',
                 onClick: (e: MouseEvent) => e.stopPropagation(),
               },
-              () => h(AppIcon, { name: 'trash', size: 13 }),
+              () => h(UiIcon, { name: 'trash', size: 13 }),
             ),
         },
       ),

@@ -15,7 +15,7 @@ import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui
 import { useDebounced } from '@/composables/use-debounced';
 import { money } from '@/utils/format';
 import { cmpMoney, isNegMoney } from '@/utils/money';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 defineOptions({ name: 'BalancePage' });
 
@@ -162,7 +162,7 @@ const drillOpen = computed({
       />
       <n-button @click="refetch()">
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { NDropdown } from 'naive-ui';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { useTabbarStore, type TabRecord } from '@/store/tabbar';
 import { useTabbarContextMenu } from './use-tabbar-context-menu';
 import { useTabbarPan } from './use-tabbar-pan';
@@ -107,7 +107,7 @@ function onDragEnd() {
         @dragover.prevent="onDragOver(index)"
         @dragend="onDragEnd"
       >
-        <app-icon
+        <ui-icon
           v-if="index === 0"
           name="home"
           :size="13"
@@ -120,7 +120,7 @@ function onDragEnd() {
           class="flex h-[16px] w-[16px] items-center justify-center rounded-[3px] text-black/40 hover:bg-black/10 hover:text-black/88"
           @click.stop="close(tab)"
         >
-          <app-icon
+          <ui-icon
             name="x"
             :size="11"
           />

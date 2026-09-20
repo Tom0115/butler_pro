@@ -14,7 +14,7 @@ import {
 } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { useQuickCreateParam } from '@/composables/use-quick-create';
@@ -275,7 +275,7 @@ function onTabChange(k: string | number) {
           @click="directOpen = true"
         >
           <template #icon>
-            <app-icon
+            <ui-icon
               name="zap"
               :size="14"
             />
@@ -287,7 +287,7 @@ function onTabChange(k: string | number) {
           @click="router.push('/purchase/create')"
         >
           <template #icon>
-            <app-icon
+            <ui-icon
               name="plus"
               :size="14"
             />
@@ -299,7 +299,7 @@ function onTabChange(k: string | number) {
     <template #toolbar-right>
       <n-button @click="() => refetch()">
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />

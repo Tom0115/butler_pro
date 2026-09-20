@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NForm, NFormItem, NInput, NTooltip } from 'naive-ui';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import FormShell from '@/components/shells/FormShell.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { usePartnerForm } from './use-partner-form';
@@ -51,7 +51,7 @@ function cancel() {
           />
           <n-tooltip :style="{ maxWidth: '260px' }">
             <template #trigger>
-              <app-icon
+              <ui-icon
                 name="circle-help"
                 :size="14"
                 class="ml-[8px]! flex-none cursor-help text-black/35"

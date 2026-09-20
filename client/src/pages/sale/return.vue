@@ -1,13 +1,13 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleReturn' });
-import ListShell from '@/components/page/ListShell.vue';
+import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NTag } from 'naive-ui';
 import type { ValueFormatterParams } from 'ag-grid-community';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, type SaleReturnDto } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
@@ -197,7 +197,7 @@ const columns = computed<DataTableColumn<SaleReturnDto>[]>(() => [
       />
       <n-button @click="() => refetch()">
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />
@@ -209,7 +209,7 @@ const columns = computed<DataTableColumn<SaleReturnDto>[]>(() => [
         @click="open = true"
       >
         <template #icon>
-          <app-icon
+          <ui-icon
             name="plus"
             :size="14"
           />

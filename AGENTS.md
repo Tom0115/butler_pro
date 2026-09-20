@@ -97,7 +97,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 
 ### 9.1 技术栈
 
-- **前端（2026-09-06 从 React 迁移至 Vue）**：Vue 3.5（Composition API + `<script setup>` + TS strict）+ Naive UI 2.45 + Vite 8（`vue-tsc` 做模板类型检查）；服务端状态用 **TanStack Query v5 的官方 Vue 适配 `@tanstack/vue-query`**（约定与 React 版一致），全局轻状态（token/用户/权限）用 **Pinia**（persist 插件落 localStorage），路由 **Vue Router 5**（按页面懒加载），HTTP 用 **Axios** 统一封装；通用组合式能力（localStorage 持久化、防抖等）用 **@vueuse/core**，列表拖拽用 **vue-draggable-plus**（SortableJS 的 Vue3 封装，2026-09-18 自 EntryTable 面板拖拽引入）；数据表格用 **AG Grid Enterprise 36**（仅经 `components/ui/data-table` 二次封装使用，业务代码禁止直接 import `ag-grid-*`）；图标统一 **lucide-vue-next**（经 `components/ui/AppIcon.vue` 的 `<app-icon name="..." />` 消费，图标注册表唯一出口）；**原子 CSS = Tailwind CSS 4.3**（2026-09-07 接入：`@tailwindcss/vite` 插件，CSS-first `@theme` 配置于入口 index.css，全量 px 体系 + preflight 基础 reset；全局自定义 class 已全量迁移为工具类，约定见 9.4）；React 旧实现保留在 `client-react-legacy/`（只读参照，不在 workspace 内，确认稳定后可删）
+- **前端（2026-09-06 从 React 迁移至 Vue）**：Vue 3.5（Composition API + `<script setup>` + TS strict）+ Naive UI 2.45 + Vite 8（`vue-tsc` 做模板类型检查）；服务端状态用 **TanStack Query v5 的官方 Vue 适配 `@tanstack/vue-query`**（约定与 React 版一致），全局轻状态（token/用户/权限）用 **Pinia**（persist 插件落 localStorage），路由 **Vue Router 5**（按页面懒加载），HTTP 用 **Axios** 统一封装；通用组合式能力（localStorage 持久化、防抖等）用 **@vueuse/core**，列表拖拽用 **vue-draggable-plus**（SortableJS 的 Vue3 封装，2026-09-18 自 EntryTable 面板拖拽引入）；数据表格用 **AG Grid Enterprise 36**（仅经 `components/ui/data-table` 二次封装使用，业务代码禁止直接 import `ag-grid-*`）；图标统一 **lucide-vue-next**（经 `components/ui/ui-icon/UiIcon.vue` 的 `<ui-icon name="..." />` 消费，图标注册表唯一出口）；**原子 CSS = Tailwind CSS 4.3**（2026-09-07 接入：`@tailwindcss/vite` 插件，CSS-first `@theme` 配置于入口 index.css，全量 px 体系 + preflight 基础 reset；全局自定义 class 已全量迁移为工具类，约定见 9.4）；React 旧实现保留在 `client-react-legacy/`（只读参照，不在 workspace 内，确认稳定后可删）
 - **后端**：NestJS 11 + Prisma 7 + PostgreSQL 17（**Node 24 LTS，本机已装 24.20.0**，monorepo 各包 `engines` 字段锁定 `>=24`）；参数校验 **zod**（schema 为 DTO 类型与校验规则的唯一事实源，自写全局 ZodValidationPipe 接入）
 - **认证**：JWT（有效期 7 天，payload 含 userId/roleId/name）+ bcrypt 密码哈希
 - **版本策略**：开工时锁定以上大版本（pnpm 依赖写死），v1 开发期间不主动升级大版本；选型原则 = 框架跟当前主流稳定版（API 模式不落伍），基础设施（数据库/ORM）取上一个大版本（生产验证最充分）；具体小版本以 `npm view <pkg> version` 实查为准
@@ -237,7 +237,7 @@ AppHeader、UserDropdown；sidebar/ = AppSidebarNav、SidebarSubmenuPopup、use-
 tabbar/ = AppTabBar、use-tabbar-pan、use-tabbar-context-menu）+ AppErrorBoundary；
 ②`shells/` 页面骨架（原 `page/` 桶，2026-09-20 更名——解除与 `pages/` 的撞名）：整页级骨架与成品
 模板（ListShell/FormShell/DocShell/CatalogPage）；
-③`ui/` 业务无关通用件：换一个项目理论可整包搬走（AppIcon+icons.ts、MoneyInput、SearchInput、
+③`ui/` 业务无关通用件：换一个项目理论可整包搬走（ui-icon/ = UiIcon+icons.ts、MoneyInput、SearchInput、
 data-table/、entry-table/、PrintToolbar+print-paper-css.ts、line-items.ts 明细行原子、FilterBar、
 StatStrip——后两者为页面内块级展示件，Dashboard 等非骨架页也在消费）；
   ④`domain/` 领域绑定控件：准入 = 挂 butler 领域实体 + 跨 ≥2 页复用（CustomerSelect/SupplierSelect/

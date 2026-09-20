@@ -7,7 +7,7 @@ import { USER_STATUS } from '@butler/api-contracts';
 import type { UserDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useAuthStore } from '@/store/auth';
 import { toastSuccess } from '@/api/toast';
@@ -182,7 +182,7 @@ function onCreateUser() {
         @click="submitSearch"
       >
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />
@@ -194,7 +194,7 @@ function onCreateUser() {
         @click="onCreateUser"
       >
         <template #icon>
-          <app-icon
+          <ui-icon
             name="plus"
             :size="14"
           />

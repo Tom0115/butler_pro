@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton } from 'naive-ui';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 defineOptions({ name: 'FilterBar' });
 
@@ -48,7 +48,7 @@ const emit = defineEmits<{
       >
         高级查询
         <template #icon>
-          <app-icon
+          <ui-icon
             name="chevron-down"
             :size="14"
             class="transition-transform duration-200"

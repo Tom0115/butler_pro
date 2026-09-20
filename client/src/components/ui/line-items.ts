@@ -1,7 +1,7 @@
 /* eslint-disable vue/one-component-per-file -- 明细行原子组件（预览/删行/加行）刻意同文件共存 */
 import { money } from '@/utils/format';
 import { lineAmountText } from '@/utils/money';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastWarning } from '@/api/toast';
 
 /**
@@ -42,7 +42,7 @@ export const RemoveLineIcon = defineComponent({
   emits: { remove: [] },
   setup(props, { emit }) {
     return () =>
-      h(AppIcon, {
+      h(UiIcon, {
         name: 'minus-circle',
         size: 16,
         style: { color: '#999', cursor: 'pointer' },
@@ -77,7 +77,7 @@ export const AddLineButton = defineComponent({
             gap: '4px',
           },
         },
-        [h(AppIcon, { name: 'plus', size: 14 }), slots.default?.() as VNode | VNode[] | undefined],
+        [h(UiIcon, { name: 'plus', size: 14 }), slots.default?.() as VNode | VNode[] | undefined],
       );
   },
 });

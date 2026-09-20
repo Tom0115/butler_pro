@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { PurchaseReturnDto } from '@butler/api-contracts';
 import { purchaseReturnApi } from '@/api/purchase';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
@@ -125,7 +125,7 @@ const columns = computed<DataTableColumn<PurchaseReturnDto>[]>(() => [
       />
       <n-button @click="() => refetch()">
         <template #icon>
-          <app-icon
+          <ui-icon
             name="refresh"
             :size="14"
           />
@@ -137,7 +137,7 @@ const columns = computed<DataTableColumn<PurchaseReturnDto>[]>(() => [
         @click="open = true"
       >
         <template #icon>
-          <app-icon
+          <ui-icon
             name="plus"
             :size="14"
           />
