@@ -6,14 +6,8 @@ import SideNav from './SideNav.vue';
 import NavHoverCard from './NavHoverCard.vue';
 import UserDropdown from './UserDropdown.vue';
 import TabBar from './TabBar.vue';
+import { useHoverIntent } from './use-hover-intent';
 defineOptions({ name: 'MainLayout' });
-
-/** 悬浮卡片在鼠标离开 item/卡片后延迟关闭的毫秒数（给"跨过缝隙"留时间） */
-const CLOSE_DELAY_MS = 120;
-/** 轨迹采样窗口：取这段时间内的位移判断鼠标是"沿侧栏浏览"还是"斜向移向卡片" */
-const TRAJECTORY_WINDOW_MS = 150;
-/** 采样窗口内向右位移超过该值视为"正移向卡片"（卡片在侧栏右侧，纵向浏览不会持续向右） */
-const TOWARD_CARD_THRESHOLD_PX = 10;
 
 /** 主布局：侧边栏 + 悬浮导航卡片 + 顶栏用户区 + 页签栏 + 内容出口 */
 const router = useRouter();
@@ -24,91 +18,10 @@ const tabbar = useTabbarStore();
 const permissions = computed(() => store.user?.permissions ?? []);
 const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.permission)));
 
-/** 当前展开悬浮卡片的菜单 key + 触发的菜单项元素（卡片按它对齐并跟随窗口缩放/侧栏滚动） */
-const openKey = ref<string | null>(null);
-const anchorEl = shallowRef<HTMLElement | null>(null);
-/** 指针当前停留的侧栏项（item-enter/item-leave 维护） */
-let hoverItem: { key: string; el: HTMLElement } | null = null;
-let closeTimer: ReturnType<typeof setTimeout> | undefined;
-
-function cancelClose() {
-  clearTimeout(closeTimer);
-}
-function scheduleClose() {
-  cancelClose();
-  closeTimer = setTimeout(() => {
-    openKey.value = null;
-    anchorEl.value = null;
-  }, CLOSE_DELAY_MS);
-}
-function applyOpen(key: string, el: HTMLElement) {
-  openKey.value = key;
-  anchorEl.value = el;
-}
-function applyClose() {
-  openKey.value = null;
-  anchorEl.value = null;
-}
-
-// ---- hover-intent（Amazon 菜单栏同款思路）：斜向去卡片必经相邻 item，
-// 若 item-enter 立即切换，卡片会闪变成路过项。因此切换不由 enter 决定，
-// 而是在 mousemove 里持续按轨迹评估：轨迹朝向卡片（横向右移）→ 维持当前卡片；
-// 轨迹变成纵向浏览 → 立即切到指针所在的项。无计时器、无等待，意图即判即生效。
-let trail: { t: number; x: number; y: number }[] = [];
-/** 采样窗口内横向位移是否明显向右（卡片方向） */
-function isMovingTowardCard(): boolean {
-  const first = trail[0];
-  const last = trail[trail.length - 1];
-  if (!first || !last) return false;
-  return last.x - first.x > TOWARD_CARD_THRESHOLD_PX;
-}
-function onPointerMove(e: MouseEvent) {
-  if (openKey.value === null) {
-    trail.length = 0;
-    return;
-  }
-  const now = performance.now();
-  trail.push({ t: now, x: e.clientX, y: e.clientY });
-  while (trail.length > 2 && now - trail[0]!.t > TRAJECTORY_WINDOW_MS) trail.shift();
-  // 指针悬在"非当前展开"的侧栏项上时持续评估：浏览（非朝卡片）即切换，朝卡片则维持
-  if (hoverItem && hoverItem.key !== openKey.value && !isMovingTowardCard()) {
-    applyOpen(hoverItem.key, hoverItem.el);
-  }
-}
-
-// 位置计算全部在 NavHoverCard 内部（需实测自身高度），父级只提供锚点；
-// 直达菜单（首页）不弹卡片，悬停即收起已打开的卡片
-function openCard(key: string, el: HTMLElement) {
-  hoverItem = { key, el };
-  cancelClose();
-  if (menus.value.find((m) => m.key === key)?.direct) {
-    applyClose();
-    return;
-  }
-  // 无卡片（首次悬停）、回到当前项、或进入瞬间即为纵向浏览：立即切换；
-  // 正斜向移向卡片时不切，交由 onPointerMove 持续评估（改纵向浏览的瞬间即切）
-  if (openKey.value === null || key === openKey.value || !isMovingTowardCard()) {
-    applyOpen(key, el);
-  }
-}
-
-/** 鼠标进入卡片：取消关闭计时（斜向路径已成功抵达卡片） */
-function onCardEnter() {
-  cancelClose();
-}
-
-/** 鼠标离开侧栏 item：指针不再位于任何菜单项上 */
-function onItemLeave() {
-  hoverItem = null;
-  scheduleClose();
-}
-
-onMounted(() => {
-  document.addEventListener('mousemove', onPointerMove, { passive: true });
-});
-onBeforeUnmount(() => {
-  document.removeEventListener('mousemove', onPointerMove);
-  clearTimeout(closeTimer);
+// 悬浮卡片的 hover-intent 状态机（开/切/收与轨迹判定）抽在 use-hover-intent.ts，
+// 本组件只接事件与渲染；直达菜单（首页）不弹卡，悬停即收起已打开的卡片
+const { openKey, anchorEl, close, itemEnter, itemLeave, cardEnter, cardLeave } = useHoverIntent({
+  isPoppable: (key) => !menus.value.find((m) => m.key === key)?.direct,
 });
 
 function handleItemClick(key: string) {
@@ -125,8 +38,7 @@ function handleItemClick(key: string) {
 }
 
 function go(path: string) {
-  openKey.value = null;
-  anchorEl.value = null;
+  close();
   void router.push(path);
 }
 
@@ -157,8 +69,8 @@ const openMenu = computed(() => menus.value.find((m) => m.key === openKey.value)
       <side-nav
         :menus="menus"
         :active-key="openKey"
-        @item-enter="openCard"
-        @item-leave="onItemLeave"
+        @item-enter="itemEnter"
+        @item-leave="itemLeave"
         @item-click="handleItemClick"
       />
 
@@ -168,8 +80,8 @@ const openMenu = computed(() => menus.value.find((m) => m.key === openKey.value)
         :anchor="anchorEl"
         :permissions="permissions"
         @go="go"
-        @mouseenter="onCardEnter"
-        @mouseleave="scheduleClose"
+        @mouseenter="cardEnter"
+        @mouseleave="cardLeave"
       />
 
       <div
