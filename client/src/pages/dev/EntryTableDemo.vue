@@ -278,9 +278,9 @@ const columns: EntryColumn[] = [
     defaultHidden: true,
   },
   { key: 'unit', label: '单位', width: 80, align: 'center', lockedWhen: lockIdentity },
-  { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
+  { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal', minimalDecimal: true },
   { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal' },
-  { key: 'discount', label: '折扣率', width: 90, align: 'right', inputMode: 'decimal' },
+  { key: 'discount', label: '折扣率', width: 90, align: 'right', inputMode: 'decimal', minimalDecimal: true },
   {
     key: 'priceAfter',
     label: '折扣价',

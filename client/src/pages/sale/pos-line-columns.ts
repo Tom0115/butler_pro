@@ -22,7 +22,7 @@ export function posLineColumns(fns: {
     },
     { key: 'spec', label: '规格型号', width: 130, editable: false, format: (row) => (row as PosLine).spec || '—' },
     { key: 'unit', label: '单位', width: 60, editable: false, format: (row) => (row as PosLine).unit || '—' },
-    { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal' },
+    { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal', minimalDecimal: true },
     {
       key: 'listPrice',
       label: '单价',
@@ -37,6 +37,7 @@ export function posLineColumns(fns: {
       width: 90,
       align: 'right',
       inputMode: 'decimal',
+      minimalDecimal: true,
       onChange: (row) => fns.onBaseChange(row as PosLine),
     },
     {

@@ -33,11 +33,14 @@ export interface MoneyBlurOptions {
   precision: number;
   min?: string;
   max?: string;
+  // 最简出口：整数值不带小数位、非整数去掉多余尾零（数量/折扣率等计量语义——
+  // 5 → 5、2.5 → 2.5、2.555 → 2.56、20.00 → 20）；缺省 false = canonical 固定位（金额语义，12.5 → 12.50）
+  minimalDecimal?: boolean;
 }
 
-// 失焦归一：half-up 舍入到 precision 位 → 钳制 [min, max] → 固定位数文本。
+// 失焦归一：half-up 舍入到 precision 位 → 钳制 [min, max] → 出口格式。
 // - 先舍入后钳制，且边界先舍入到 precision 位：四舍五入的结果永不越过 max
-// - 无数字的中间态（'-'、'.'、'-.' 等）归一为空串；'-0.001' 归一为 '0.00'
+// - 无数字的中间态（'-'、'.'、'-.' 等）归一为空串；'-0.001' 归一为 '0.00'/'0'
 //   （decimal.js 对 -0 自动归一，已实测钉死；后端 moneySchema 拒绝负号前缀）
 // - 非法 min/max 忽略钳制，不抛异常
 // 返回 null = 值无需变化（调用方不 emit，避免多余更新）
@@ -50,7 +53,10 @@ export function normalizeMoneyBlurValue(raw: string, opts: MoneyBlurOptions): st
   const minD = parseBound(opts.min, precision);
   const maxD = parseBound(opts.max, precision);
   const clamped = minD && v.lt(minD) ? minD : maxD && v.gt(maxD) ? maxD : v;
-  const text = clamped.toFixed(precision);
+  const fixed = clamped.toFixed(precision);
+  // 最简出口：仅在含小数点的文本上剥尾零与小数点（'10' 这类整数文本不受影响），值不变
+  const text =
+    opts.minimalDecimal && fixed.includes('.') ? fixed.replace(/0+$/, '').replace(/\.$/, '') : fixed;
   return text === raw ? null : text;
 }
 

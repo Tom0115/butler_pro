@@ -89,7 +89,8 @@ export function useActiveCell<Row extends EntryRow>(options: {
 
   // 退出激活前提交：decimal 列把格内原始输入文本归一为 canonical 金额文本——half-up 补齐小数位、
   // 负零归一、±decimal(12,2) 位宽上限钳制（敲 20 个 9 离格即变 9999999999.99，天文数字/垃圾字符
-  // 不再等到提交才被 zod 弹回）。值有变化才写回并触发一次 onChange（消费方行联动按归一值重算）；
+  // 不再等到提交才被 zod 弹回）；列声明 minimalDecimal 走最简出口（数量/折扣率语义，5 → 5、
+  // 2.5 → 2.5）。值有变化才写回并触发一次 onChange（消费方行联动按归一值重算）；
   // 搜索入口格不归一（restoreValue 快照回填优先，它的输入本来就不落行）。规则与 MoneyInput 同源
   // （money-input/rules.ts → @butler/money-core）；后端 zod/服务端重算三道墙保持不变
   function commitActive(a: ActiveCell<Row>) {
@@ -97,7 +98,12 @@ export function useActiveCell<Row extends EntryRow>(options: {
     const col = options.columns().find((c) => c.key === a.key);
     if (col?.inputMode !== 'decimal') return;
     const raw = String(a.rowObj[a.key] ?? '');
-    const next = normalizeMoneyBlurValue(raw, { precision: 2, min: `-${MAX_MONEY_2}`, max: MAX_MONEY_2 });
+    const next = normalizeMoneyBlurValue(raw, {
+      precision: 2,
+      min: `-${MAX_MONEY_2}`,
+      max: MAX_MONEY_2,
+      minimalDecimal: col.minimalDecimal === true,
+    });
     if (next == null) return;
     (a.rowObj as EntryRow)[a.key] = next;
     col.onChange?.(a.rowObj, a.row);

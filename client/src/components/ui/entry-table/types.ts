@@ -76,6 +76,10 @@ export interface EntryColumn {
   // 输入框键盘类型（触屏设备弹对应键盘）：数量/金额列用 'decimal'——decimal 列由组件接金额规则
   // （输入期净化杂字符、退出激活时归一为 canonical 文本并钳 ±decimal(12,2) 位宽，见 use-active-cell）
   inputMode?: 'text' | 'decimal' | 'numeric';
+  // decimal 列的归一出口格式（默认 canonical 固定位小数，金额语义：12.5 → 12.50）：
+  // minimal = 最简十进制文本——整数值不带小数位、非整数去掉多余尾零（数量/折扣率语义：
+  // 5 → 5、2.5 → 2.5、2.555 → 2.56、20.00 → 20）
+  minimalDecimal?: boolean;
   // 拖拽调宽的下限（px），默认 60
   minWidth?: number;
   // 是否允许拖拽调整列宽，默认 true（表头右缘手柄，双击手柄重置回列定义宽度）
