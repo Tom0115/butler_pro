@@ -1,4 +1,5 @@
 import type { EntryColumn, EntrySuggest } from '@/components/ui/entry-table';
+import { groupDigits } from '@/utils/format';
 import { lineAmountText } from '@/utils/money';
 import type { PosLine } from './use-sale-lines';
 
@@ -30,6 +31,8 @@ export function posLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       onChange: (row) => fns.onBaseChange(row as PosLine),
+      // 浏览态千分位（编辑态裸值，与折扣率 % 同款"浏览带格式、编辑裸值"哲学）
+      format: (row) => groupDigits(String((row as PosLine).listPrice ?? '')),
     },
     {
       key: 'discountRate',
@@ -53,6 +56,7 @@ export function posLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       onChange: (row) => fns.onUnitPriceChange(row as PosLine),
+      format: (row) => groupDigits(String((row as PosLine).unitPrice ?? '')),
     },
     {
       key: 'amount',
@@ -62,7 +66,7 @@ export function posLineColumns(fns: {
       editable: false,
       format: (row) => {
         const l = row as PosLine;
-        return l.productId != null ? lineAmountText(l.unitPrice ?? '0', l.qty ?? '0') : '0.00';
+        return l.productId != null ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0')) : '0.00';
       },
     },
     { key: 'remark', label: '备注', placeholder: '行备注' },
