@@ -23,14 +23,14 @@ export function posLineColumns(fns: {
     },
     { key: 'spec', label: '规格型号', width: 130, editable: false, format: (row) => (row as PosLine).spec || '—' },
     { key: 'unit', label: '单位', width: 60, editable: false, format: (row) => (row as PosLine).unit || '—' },
-    { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal', minimalDecimal: true, placeholder: '0' },
+    { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal', minimalDecimal: true, emptyDefault: '1' },
     {
       key: 'listPrice',
       label: '单价',
       width: 110,
       align: 'right',
       inputMode: 'decimal',
-      placeholder: '0',
+      emptyDefault: '0',
       onChange: (row) => fns.onBaseChange(row as PosLine),
       // 浏览态千分位（编辑态裸值，与折扣率 % 同款"浏览带格式、编辑裸值"哲学）
       format: (row) => groupDigits(String((row as PosLine).listPrice ?? '')),
@@ -42,6 +42,7 @@ export function posLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       minimalDecimal: true,
+      emptyDefault: '100',
       onChange: (row) => fns.onBaseChange(row as PosLine),
       // 浏览态带 % 后缀、编辑态裸数值；空值显示空——"无折扣按 100 计"的兜底在 normRate，
       // 显示层不强加。存储/契约仍是裸百分比数字文本，% 是纯展示糖
@@ -56,7 +57,7 @@ export function posLineColumns(fns: {
       width: 110,
       align: 'right',
       inputMode: 'decimal',
-      placeholder: '0',
+      emptyDefault: '0',
       onChange: (row) => fns.onUnitPriceChange(row as PosLine),
       format: (row) => groupDigits(String((row as PosLine).unitPrice ?? '')),
     },

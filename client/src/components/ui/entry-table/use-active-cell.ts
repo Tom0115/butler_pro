@@ -90,7 +90,9 @@ export function useActiveCell<Row extends EntryRow>(options: {
   // 退出激活前提交：decimal 列把格内原始输入文本归一为 canonical 金额文本——half-up 补齐小数位、
   // 负零归一、±decimal(12,2) 位宽上限钳制（敲 20 个 9 离格即变 9999999999.99，天文数字/垃圾字符
   // 不再等到提交才被 zod 弹回）；列声明 minimalDecimal 走最简出口（数量/折扣率语义，5 → 5、
-  // 2.5 → 2.5）。值有变化才写回并触发一次 onChange（消费方行联动按归一值重算）；
+  // 2.5 → 2.5）。显式删空的离格落值 = 列声明的 emptyDefault（数量 1/单价 0/折扣率 100——各字段
+  // 的业务基线，与编辑态 placeholder 灰字一致；折扣率落 100 不落 0，经钳制 0 ≈ 白送事故）。
+  // 值有变化才写回并触发一次 onChange（消费方行联动按归一值重算）；
   // 搜索入口格不归一（restoreValue 快照回填优先，它的输入本来就不落行）。规则与 MoneyInput 同源
   // （money-input/rules.ts → @butler/money-core）；后端 zod/服务端重算三道墙保持不变
   function commitActive(a: ActiveCell<Row>) {
@@ -98,12 +100,23 @@ export function useActiveCell<Row extends EntryRow>(options: {
     const col = options.columns().find((c) => c.key === a.key);
     if (col?.inputMode !== 'decimal') return;
     const raw = String(a.rowObj[a.key] ?? '');
-    const next = normalizeMoneyBlurValue(raw, {
+    const opts = {
       precision: 2,
       min: `-${MAX_MONEY_2}`,
       max: MAX_MONEY_2,
       minimalDecimal: col.minimalDecimal === true,
-    });
+    };
+    // 无数字（显式清空的空串、'-'/'.' 等放弃输入的中间态）→ 落列声明的 emptyDefault；
+    // 未声明的列维持空，漏填由提交 zod 兜底
+    if (raw === '' || !/\d/.test(raw)) {
+      if (col.emptyDefault == null) return;
+      const text = normalizeMoneyBlurValue(col.emptyDefault, opts) ?? col.emptyDefault;
+      if (text === raw) return;
+      (a.rowObj as EntryRow)[a.key] = text;
+      col.onChange?.(a.rowObj, a.row);
+      return;
+    }
+    const next = normalizeMoneyBlurValue(raw, opts);
     if (next == null) return;
     (a.rowObj as EntryRow)[a.key] = next;
     col.onChange?.(a.rowObj, a.row);

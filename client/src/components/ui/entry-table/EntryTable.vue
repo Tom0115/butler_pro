@@ -492,7 +492,7 @@ defineExpose({
                   :ref="(el) => setActiveInputEl(el, ri, col.key)"
                   v-model="row[col.key]"
                   class="entry-input"
-                  :placeholder="col.placeholder"
+                  :placeholder="col.placeholder ?? col.emptyDefault"
                   :aria-label="col.label"
                   :inputmode="col.inputMode"
                   :aria-autocomplete="col.suggest ? 'list' : undefined"
@@ -507,7 +507,7 @@ defineExpose({
                   v-else
                   class="entry-text"
                   :class="{ 'is-blank': !cellText(row, col) }"
-                  :data-placeholder="col.placeholder"
+                  :data-placeholder="col.placeholder ?? col.emptyDefault"
                   :title="cellText(row, col) || undefined"
                   >{{ cellText(row, col) }}</span
                 >
