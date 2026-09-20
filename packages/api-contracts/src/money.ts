@@ -1,63 +1,36 @@
 import { z } from 'zod';
+import {
+  isCanonicalMoneyText,
+  isMoneyTextInRange,
+  isMoneyTextShape,
+  MAX_DISCOUNT_RATE,
+  MIN_DISCOUNT_RATE,
+  type MoneyScale,
+} from '@butler/money-core';
 
 // ---------------------------------------------------------------------------
-// 金额契约（唯一事实源）：常量 + 格式校验 + Zod Schema 三合一。
+// 金额契约层（唯一事实源）：Zod Schema 工厂。
+// - 常量（MAX_MONEY_2/4、折扣率范围）与形态谓词的唯一实现在 @butler/money-core
+//   （2026-09-20 下沉：与 server/client 计算内核同包，防前后端口径漂移），
+//   此处再导出保持契约面稳定，历史消费方 import 路径不变
 // - 输入（请求）：必须为字符串文本（1~2 位小数均可，如 "12.3"/"6"），number 一律拒绝
 //   （2026-09-06 strict string 收紧：前端 stringMode / Excel 导入归一已全量落地，
 //   number 容差归一的迁移期使命结束——留着只会掩盖前端漏改）
 // - 输出（响应）：严格 canonical（如 "12.00"），确保前端格式一致
-// - 服务端计算用 Decimal，本模块只做纯字符串校验（零浮点）
-// 与 server/src/common/utils/money.ts（计算内核）成对使用
+// - 服务端计算用 Decimal（money-core 内核），本模块只做纯字符串校验（零浮点）
 // ---------------------------------------------------------------------------
 
-// DB decimal(12,2) 上限（canonical 文本；server 侧 new Decimal 直接消费）
-export const MAX_MONEY_2 = '9999999999.99';
-// DB decimal(12,4) 上限（成本/均价）
-export const MAX_MONEY_4 = '999999.9999';
-
-// 金额文本位宽语义：2 = 金额/数量（decimal(12,2)）；4 = 成本/均价（decimal(12,4)）
-export type MoneyScale = 2 | 4;
-
-// 折扣率合法范围（百分比语义，100 = 无折扣；免费 0 与负折扣不合法）
-export const MIN_DISCOUNT_RATE = 0.01;
-export const MAX_DISCOUNT_RATE = 100;
-
-// 金额格式白名单：可选负号 + 整数 + 1~maxScale 位小数；拒绝科学计数法、正号、空整数位、多余空格等
-const MONEY_SHAPE_RES: Record<MoneyScale, RegExp> = {
-  2: /^-?\d+(\.\d{1,2})?$/,
-  4: /^-?\d+(\.\d{1,4})?$/,
-};
-
-// 标准金额格式：小数位必须恰好为 scale 位（如 "12.00"），拒绝 "-0.00" 等非标准形式
-const MONEY_CANONICAL_RES: Record<MoneyScale, RegExp> = {
-  2: /^-?\d+\.\d{2}$/,
-  4: /^-?\d+\.\d{4}$/,
-};
-
-// 上限常量的整数部分位数（值域 = DB 位宽）：scale 2 → 10；scale 4 → 6
-const MONEY_INT_DIGIT_LIMITS: Record<MoneyScale, number> = {
-  2: MAX_MONEY_2.split('.')[0].length,
-  4: MAX_MONEY_4.split('.')[0].length,
-};
-
-// 值域校验：整数部分位数 ≤ 上限位数 → 在范围内（如 10 位整数最大为 9999999999.99）
-export function isMoneyTextInRange(value: string, scale: MoneyScale): boolean {
-  const intPart = value.replace(/^-/, '').split('.')[0].replace(/^0+/, '');
-  return intPart.length <= MONEY_INT_DIGIT_LIMITS[scale];
-}
-
-// 格式校验：字符集 + 小数位上限；typeof 守卫防 RegExp 隐式转换
-export function isMoneyTextShape(value: string, maxScale: MoneyScale): boolean {
-  if (typeof value !== 'string') return false;
-  return MONEY_SHAPE_RES[maxScale].test(value);
-}
-
-// 标准金额校验：固定小数位数、拒绝负零、且在值域范围内
-export function isCanonicalMoneyText(value: string, scale: MoneyScale): boolean {
-  if (typeof value !== 'string' || !MONEY_CANONICAL_RES[scale].test(value)) return false;
-  if (value === `-0.${'0'.repeat(scale)}`) return false;
-  return isMoneyTextInRange(value, scale);
-}
+// 金额常量与形态谓词：契约面出口（server/client 均可直接从 money-core 导入）
+export {
+  MAX_MONEY_2,
+  MAX_MONEY_4,
+  MIN_DISCOUNT_RATE,
+  MAX_DISCOUNT_RATE,
+  isMoneyTextInRange,
+  isMoneyTextShape,
+  isCanonicalMoneyText,
+} from '@butler/money-core';
+export type { MoneyScale } from '@butler/money-core';
 
 // 非负金额（元，decimal(12,2)）：价格、金额、运费、收付金额等
 export const moneySchema = (msg = '金额必须是最多两位小数的数字文本（不能为负）') =>
@@ -77,10 +50,9 @@ export const signedMoneySchema = (msg = '金额必须是最多两位小数的数
 // 数量（decimal(12,2)，语义独立于金额：计量值会累加进库存）：口径与金额一致
 export const quantitySchema = signedMoneySchema;
 
-/** 折扣率（number）：百分比 0.01~100，最多两位小数。
- *  范围常量与 server applyDiscountRate 共用事实源。
- *  注意：不用 normalizeMoneyInput（z.number() 需保持 number 类型）
- */
+// 折扣率（number）：百分比 0.01~100，最多两位小数。
+// 范围常量与 money-core applyDiscountRate 共用事实源。
+// 注意：不用 normalizeMoneyInput（z.number() 需保持 number 类型）
 export const discountRateSchema = () =>
   z
     .number()

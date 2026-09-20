@@ -22,7 +22,7 @@
 1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health`，不设其他例外
 2. **响应协议四字段**：`{ code, message, data, details? }`；401/403/500 保留真实状态码
 3. **错误码用 `ERR.*` 常量**（嵌套组织、叶子值扁平），禁止散写字符串
-4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量
+4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量；金额域常量/口径的物理源在 @butler/money-core（契约包再导出）
 5. **契约包内部禁止循环导入**：公共件下沉独立文件，一律从具体文件导入，不从 index 导入
 6. **schema 只在 api-contracts**：前后端 import，禁止复制粘贴
 7. **库存唯一入口**：改动库存必须走 inventory 服务（事务 + 行锁 + 流水），禁止直写 inventories 表
@@ -36,10 +36,10 @@
 ### 命令速查
 
 ```bash
-pnpm dev              # 三包并行（contracts watch + server:3000 + client:5600）
+pnpm dev              # 四包并行（money-core watch + contracts watch + server:3000 + client:5600）
 pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
-pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）
+pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）；money-core 同理（pnpm --filter @butler/money-core build）
 cd server && pnpm exec prisma migrate dev --name xxx   # 建表/改表（非交互环境用 --create-only + deploy）
 cd server && pnpm exec prisma db seed                   # 系统初始化数据（角色/admin）
 ```
@@ -112,8 +112,10 @@ butler-pro/
 ├── .gitignore / .env.example
 ├── docs/                    # 需求文档
 ├── packages/
-│   └── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点定义 + 错误码联合类型）
-│       └── src/             #  纯 zod/TS，无任何框架依赖；tsc 预构建输出 dist（main/types 指向 dist）
+│   ├── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点定义 + 错误码联合类型）
+│   │   └── src/             #  纯 zod/TS，无任何框架依赖；tsc 预构建输出 dist（main/types 指向 dist）
+│   └── money-core/          # @butler/money-core：金额计算内核（常量/形态校验/Decimal 运算/公式），前后端共用
+│       └── src/             #  纯 decimal.js/TS，无框架无 zod；tsup 构建 esm+cjs+dts（同 contracts 配方）
 ├── client/                  # @butler/client：Vue 3 前端
 │   └── src/
 │       ├── api/             # 类型化 apiClient 封装 + toast（discrete message/dialog 唯一弹点）
@@ -135,11 +137,12 @@ butler-pro/
 
 **工程规则：**
 
-- **monorepo 工具：纯 pnpm workspace，不用 Turborepo/nx**——3 个包、全量构建秒级、单人开发，编排工具的缓存与任务图无收益；`pnpm -r build` 原生拓扑序自动保证 contracts 先构建。升级触发条件（任一满足再引入 Turborepo，迁移仅需加 turbo.json、零结构改动）：包数 > 5、全量构建 > 1 分钟、多人协作
+- **monorepo 工具：纯 pnpm workspace，不用 Turborepo/nx**——4 个包、全量构建秒级、单人开发，编排工具的缓存与任务图无收益；`pnpm -r build` 原生拓扑序自动保证 money-core → contracts 先构建。升级触发条件（任一满足再引入 Turborepo，迁移仅需加 turbo.json、零结构改动）：包数 > 5、全量构建 > 1 分钟、多人协作
 - 根 `package.json` 聚合脚本：`dev`（`pnpm -r --parallel dev`，contracts tsc --watch + server + client 并行）/ `build` / `lint` / `typecheck` / `test`
 - **watch 边界**：contracts 变更后 client（Vite）热更自动生效；server 需手动重启（约 3 秒，schema 变更低频，接受此成本）
 - pnpm monorepo，包 scope 统一 `@butler/*`，包间依赖用 `workspace:*` 协议
 - **api-contracts 是标准预构建包**（`tsc` 输出 dist，main/module/types 三入口指向 dist）——server 的 NestJS 构建只认编译产物，不预构建会导致类型解析失败；开发时用 `pnpm -r --parallel dev`（contracts watch + server + client 并行）
+- **money-core 是金额口径唯一实现包**（2026-09-20 下沉）：常量（MAX_MONEY_2/4、折扣率范围）+ 金额文本形态校验 + Decimal 计算内核（隔离实例 precision 50 + half-up，**端上展示适配层必须复用其导出的 MoneyDecimal，禁止自行 clone**）+ 业务公式（折扣价/行金额/最大余数法分摊）+ MoneyError；构建与 watch 同 contracts 配方（tsup esm+cjs+dts）。依赖方向：`api-contracts / server / client → money-core`（内核不依赖任何包）。分层口径——**wire 语义（zod schema、错误码）归 contracts，数值规则归 money-core**：契约包 money.ts 只留 zod 工厂并再导出常量/谓词（契约面稳定）；server `common/utils/money.ts` 是 `export * from '@butler/money-core'` 的再导出垫片（22 处调用点路径不变，MoneyError 由全局异常过滤器 instanceof 消费，类身份全局唯一）；前端 `utils/money.ts` 是宽容展示适配层（非法/空输入归 0 而非 fail-fast，页面照旧只从 utils/money 导入、禁止直接 import 内核）；内核单测在 money-core（原 server money.test.ts 随迁），改金额口径必须带测试
 - 所有 API 的 zod schema **只**存在于 `@butler/api-contracts`，server 模块与 client 一律从该包 import，禁止复制粘贴 schema
 - **契约包内部禁止循环导入**（已踩坑：子模块从 index 导入公共件形成循环，CJS 打包产物求值顺序错乱导致 server 启动即崩）：公共构件下沉到独立文件（endpoint.ts / constants.ts），子模块之间、子模块与 index 之间一律从**具体文件**导入
 - `GET /api/health` 健康检查端点（compose healthcheck 用）
@@ -173,7 +176,7 @@ butler-pro/
 - **路由与 auth store**：路由树 = `/login` + 主布局嵌套路由（各模块页面懒加载）；pinia + persist 插件持久化 token/用户（localStorage key `butler-auth`）；路由守卫：无 token 跳登录、登录后按 `mustChangePassword` 引导改密
 - **错误提示（唯一弹点）**：`api/toast.ts` 用 naive-ui `createDiscreteApi(['message','dialog'])` 创建组件树外实例——axios 拦截器统一弹 `toastError`，业务代码用 `toastSuccess/toastWarning/toastInfo`，可撤销的高频操作（如开单删行）用 `toastUndo(text, onUndo)`（文案 + 撤销按钮，替代打断节奏的确认框），作废/取消类确认弹窗统一 `confirmWithReason`（composables/confirm-with-reason.ts，原因必填）；不装 message/dialog Provider，组件内禁止直接 `useMessage()`
 - **错误兜底**：AppErrorBoundary（onErrorCaptured）包裹路由树，组件异常显示 NResult 兜底错误页而非白屏
-- **金额与日期展示**：金额统一 `money()`（utils/format，两位小数 + 千分位）；金额/数量**输入**一律 `MoneyInput`（字符串受控，n-input-number 的 number 值违反 strict string 契约禁用）；**大写金额转换工具函数**（送货单打印用）；日期展示走 dayjs 工具，**日期选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——注意 naive 的格式 token 是 date-fns 风格（`yyyy-MM-dd` 小写），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错
+- **金额与日期展示**：金额统一 `money()`（utils/format，两位小数 + 千分位）；金额/数量**输入**一律 `MoneyInput`（字符串受控，n-input-number 的 number 值违反 strict string 契约禁用）；前端金额计算一律经 `utils/money.ts`（2026-09-20 起为 @butler/money-core 的宽容展示适配层：Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术，见 9.2）；**大写金额转换工具函数**（送货单打印用）；日期展示走 dayjs 工具，**日期选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——注意 naive 的格式 token 是 date-fns 风格（`yyyy-MM-dd` 小写），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错
 - **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——按需注册用到的 chart/components/renderer
 - **开单页键盘流**：搜索格回车 = 选中首个结果填充行 → 焦点跳数量框可直改，全程可不碰鼠标（高频页面键盘优先）；异步候选未高亮时的"回车选首条"兜底见 9.9 ⑭
 - **表单**：naive NForm/NFormItem（`:model` + `:rules`，提交前 `formRef.validate()`，reject 即校验失败保持弹窗）；规则与后端 zod schema 保持一致（人肉对照，后端为准）；**明细行数组每行独立 `NFormItem :model="item" path="..."`**（替代 antd Form.List，见 purchase/Form.vue）
@@ -352,7 +355,7 @@ StatStrip——后两者为页面内块级展示件，Dashboard 等非骨架页�
 
 - 症状：契约包新增端点后，前端页面调用报 TypeError（xxx is not defined / reading 'length'），页面崩溃或 mutation 静默失败；curl http://localhost:5600/src/... 服务内容与磁盘一致（易误判为组件 bug）
 - 根因：workspace 包 @butler/api-contracts 走 Vite 预构建缓存（node_modules/.vite/deps），dist 重建后缓存不自动失效，浏览器拿到的还是旧版契约
-- 处置：vite.config.ts 已设 optimizeDeps.exclude: ['@butler/api-contracts'] 根治；若仍遇，删除 client/node_modules/.vite 后重启 dev server
+- 处置：vite.config.ts 已设 optimizeDeps.exclude: ['@butler/api-contracts', '@butler/money-core'] 根治；若仍遇，删除 client/node_modules/.vite 后重启 dev server
 - 教训：排查"新端点 undefined"先在页面内验证契约对象（import('/src/api/product.ts') 后打印 keys），而非怀疑组件代码
 
 **⑧ zod v4 禁止对含 refinement 的 schema 做 omit/extend（已发生 1 次，server 启动即崩）**

@@ -3,14 +3,10 @@ import assert from 'node:assert/strict';
 import { Decimal } from 'decimal.js';
 import {
   add,
-  allocate,
-  applyDiscountRate,
   costText,
   dec,
   div,
   fromCents,
-  lineAmount,
-  MoneyError,
   moneyText,
   mul,
   qtyText,
@@ -18,15 +14,16 @@ import {
   round4,
   sub,
   toCents,
-} from './money.js';
+} from './engine.js';
+import { allocate, applyDiscountRate, lineAmount } from './rules.js';
+import { MoneyError } from './money-error.js';
 
-/**
- * 金额计算单测（AGENTS 9.10 钱相关设计，2026-09-05 strict string 定稿）：
- * 入参一律 DecInput（string/Decimal，number 禁入并有运行时护栏）；
- * 重点验证舍入口径（half-up）、分摊守恒（Σ ≡ 总额，BigInt 精确）与 number 禁入。
- */
+// 金额计算内核单测（AGENTS 9.10 钱相关设计，2026-09-05 strict string 定稿；
+// 2026-09-20 内核下沉 @butler/money-core，用例随迁，server 侧不再重复持有）：
+// 入参一律 DecInput（string/Decimal，number 禁入并有运行时护栏）；
+// 重点验证舍入口径（half-up）、分摊守恒（Σ ≡ 总额，BigInt 精确）与 number 禁入。
 
-/** 绕过类型系统模拟"运行时混入 number"的脏输入 */
+// 绕过类型系统模拟"运行时混入 number"的脏输入
 const dirtyNumber = (n: number) => n as unknown as string;
 
 describe('money 基础运算', () => {

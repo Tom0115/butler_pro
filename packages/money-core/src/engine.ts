@@ -1,0 +1,146 @@
+import Decimal from 'decimal.js';
+import { MAX_MONEY_2, MAX_MONEY_4 } from './constants.js';
+import { isMoneyTextShape } from './shape.js';
+import { MoneyError } from './money-error.js';
+
+// ---------------------------------------------------------------------------
+// 金额计算引擎（唯一算术入口，前后端共用）
+// - 运算层：Decimal（任意精度），不混用 number
+// - 传输层：string canonical（"12.30"），由 moneyText/costText 出口
+// - number 全域禁入（类型 + 运行时双保险），整数分桥（toCents/fromCents）除外
+// - 舍入：half-up 商业口径，round2（金额）/ round4（成本）为唯一取整点
+// - MoneyDecimal 是共享隔离实例（precision 50，half-up）：端上展示适配层必须复用
+//   本实例，禁止自行 Decimal.clone，否则舍入口径即漂移
+// - 错误：fail-fast → MoneyError（server 全局异常过滤器协议化为 ERR.MONEY 叶子值）
+// ---------------------------------------------------------------------------
+
+// Decimal 隔离实例（precision 50，half-up），不污染全局；导出供前端展示适配层共用
+export const MoneyDecimal = Decimal.clone({ precision: 50, rounding: Decimal.ROUND_HALF_UP });
+
+// 值域上限（唯一来源 = constants 的 canonical 文本；仅内核内部护栏使用）
+const MAX_2 = new MoneyDecimal(MAX_MONEY_2);
+const MAX_4 = new MoneyDecimal(MAX_MONEY_4);
+
+export type DecInput = string | Decimal;
+
+// 输入的稳定描述（错误消息用；不参与任何金额运算）
+export function describe(v: unknown): string {
+  return typeof v === 'object' && v !== null ? Object.prototype.toString.call(v) : String(v);
+}
+
+// 统一入口：任意输入 → Decimal
+// - Decimal 放行（兼容 Prisma 等跨实例）
+// - string 过 isMoneyTextShape(v, 4) 形态预检，再 new Decimal
+// - 其他（number/null/undefined）fail-fast
+export function dec(v: DecInput): Decimal {
+  if (Decimal.isDecimal(v)) return v;
+  if (typeof v === 'string') {
+    if (!isMoneyTextShape(v, 4)) throw new MoneyError(`非法金额: ${v}`);
+    try {
+      return new MoneyDecimal(v);
+    } catch {
+      throw new MoneyError(`非法金额: ${v}`);
+    }
+  }
+  throw new MoneyError(`非法金额入参（必须是十进制文本或 Decimal，禁止 number）: ${describe(v)}`);
+}
+
+// -0 归一：杜绝 "-0" 落库/外显
+function norm(d: Decimal): Decimal {
+  return d.isZero() ? new MoneyDecimal(0) : d;
+}
+
+// 值域护栏 decimal(12,2)
+export function guard2(d: Decimal): Decimal {
+  const v = norm(d);
+  if (v.abs().gt(MAX_2)) throw new MoneyError(`金额超出允许范围: ${v.toFixed()}`, 'MONEY_OUT_OF_RANGE');
+  return v;
+}
+
+// 值域护栏（decimal(12,4)）：均价/成本用
+export function guard4(d: Decimal): Decimal {
+  const v = norm(d);
+  if (v.abs().gt(MAX_4)) throw new MoneyError(`成本超出允许范围: ${v.toFixed()}`, 'MONEY_OUT_OF_RANGE');
+  return v;
+}
+
+// ---------------------------------------------------------------------------
+// 基础算术（加/减/负/乘/除）
+// ---------------------------------------------------------------------------
+
+export function add(...vals: DecInput[]): Decimal {
+  return guard2(vals.reduce<Decimal>((acc, v) => acc.plus(dec(v)), new MoneyDecimal(0)));
+}
+
+export function sub(a: DecInput, b: DecInput): Decimal {
+  return guard2(dec(a).minus(dec(b)));
+}
+
+// 取负（出库/冲正方向用）：changeStock 的 DecInput 入参不便写负号字面量
+export function neg(v: DecInput): Decimal {
+  return guard2(dec(v).negated());
+}
+
+// 乘法：不自动舍入，调用方按字段位宽 round2（金额）/round4（成本）；guard2 供落库前校验
+export function mul(a: DecInput, b: DecInput): Decimal {
+  return dec(a).times(dec(b));
+}
+
+// 除法：不自动舍入；除 0 显式抛 MoneyError
+export function div(a: DecInput, b: DecInput): Decimal {
+  const d = dec(b);
+  if (d.isZero()) throw new MoneyError('除数为 0');
+  return dec(a).div(d);
+}
+
+// ---------------------------------------------------------------------------
+// 舍入与 wire 出口（canonical 文本是金额的序列化唯一出口）
+// ---------------------------------------------------------------------------
+
+// 金额舍入：half-up 到 2 位（DB decimal(12,2)）；落库前 guard2 校验
+export function round2(v: DecInput): Decimal {
+  return guard2(dec(v).toDecimalPlaces(2, Decimal.ROUND_HALF_UP));
+}
+
+// 成本/均价舍入：half-up 到 4 位（DB decimal(12,4)）；落库前 guard4 校验
+export function round4(v: DecInput): Decimal {
+  return guard4(dec(v).toDecimalPlaces(4, Decimal.ROUND_HALF_UP));
+}
+
+// wire 出口：两位小数文本（"12.30"），响应组装唯一出口
+export function moneyText(v: DecInput): string {
+  return round2(v).toFixed(2);
+}
+
+// 数量 wire 出口：口径同金额（decimal(12,2)），语义独立命名
+export const qtyText = moneyText;
+
+// 成本/均价 wire 出口：四位小数文本（"12.3000"），响应组装唯一出口
+export function costText(v: DecInput): string {
+  return round4(v).toFixed(4);
+}
+
+// ---------------------------------------------------------------------------
+// 整数分桥（全模块唯一 number 出口，FIFO 核销专用）
+// ---------------------------------------------------------------------------
+
+// 金额 → 整数分（先 round2 再 ×100），安全整数护栏兜底
+export function toCents(v: DecInput): number {
+  const cents = round2(v).times(100);
+  const n = cents.toNumber();
+  if (!cents.isInteger() || !Number.isSafeInteger(n)) {
+    throw new MoneyError(`金额超出可安全换算范围: ${describe(v)}`, 'MONEY_OUT_OF_RANGE');
+  }
+  return n;
+}
+
+// 整数分 → Decimal（两位小数，含 -0 归一）；非安全整数输入抛 MoneyError
+export function fromCents(cents: number): Decimal {
+  if (!Number.isSafeInteger(cents)) throw new MoneyError(`非法分值: ${cents}`);
+  return centsToDecimal(BigInt(cents));
+}
+
+// BigInt 分值 → Decimal 两位小数（fromCents 与 allocate 共用核心；÷100 恒可整除，精确无舍入）
+export function centsToDecimal(cents: bigint): Decimal {
+  return norm(new MoneyDecimal(cents.toString()).div(100).toDecimalPlaces(2));
+}

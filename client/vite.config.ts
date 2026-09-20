@@ -29,9 +29,10 @@ export default defineConfig({
     },
   },
   // workspace 契约包的 dist 重建频繁，排除出预构建缓存——
-  // 否则 deps 缓存陈旧会导致新端点 undefined（见 AGENTS.md 9.9 ⑦）
+  // 否则 deps 缓存陈旧会导致新端点 undefined（见 AGENTS.md 9.9 ⑦）；
+  // money-core 同理（契约包依赖它，前端展示适配层也直接消费）
   optimizeDeps: {
-    exclude: ['@butler/api-contracts'],
+    exclude: ['@butler/api-contracts', '@butler/money-core'],
   },
   server: {
     // 端口落入 Windows 动态保留端口段会 listen EACCES（见 AGENTS.md 9.9 ⑥），撞上时换段外端口
