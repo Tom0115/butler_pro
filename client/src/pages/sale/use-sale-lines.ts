@@ -50,7 +50,7 @@ export function useSaleLines() {
   /** 单价/折扣率改动 → 折后单价重算 */
   function onBaseChange(line: PosLine) {
     const listPrice = line.listPrice || '0';
-    line.unitPrice = cmpMoney(listPrice, 0) > 0 ? discountPriceText(listPrice, normRate(line.discountRate)) : '0';
+    line.unitPrice = cmpMoney(listPrice, 0) > 0 ? discountPriceText(listPrice, normRate(line.discountRate)) : '0.00';
   }
 
   /** 折后单价直改（抹零）→ 反算折扣率仅作显示；无基准价按无折扣 */
