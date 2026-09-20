@@ -10,7 +10,6 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/generated/**',
       'server/prisma/migrations/**',
-      'client-react-legacy/**',
     ],
   },
   tseslint.configs.recommended,
