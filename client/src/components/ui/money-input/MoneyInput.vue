@@ -11,8 +11,11 @@ defineOptions({ name: 'MoneyInput' });
 //   原生 input——DOM 与状态永不失同步（粘贴/IME 提交的垃圾值不会"看着改了实际没改"）
 // - 失焦归一：half-up 舍入 → min/max 钳制 → -0 归一；无数字的中间态归一为空串，
 //   全程不抛异常（'.'、'-.' 停留失焦即清空，不会炸进 ErrorBoundary）
-// - 聚焦全选：跳格/键盘 Tab/程序化 focus() = 替换型输入意图 → 全选，配合"焦点跳数量格
-//   可直改"的键盘流（9.4）；鼠标/触屏点击 = 光标定位意图 → 不抢选区
+// - 聚焦全选（地址栏模式）：任何方式聚焦都全选——跳格/键盘 Tab/程序化 focus() 在 focus 事件内
+//   立即全选，鼠标/触屏点击在 mouseup 时全选（focus 时选会被随后的 mouseup 塌缩回点击处，表现为
+//   "闪一下就没"）；直接打字即覆盖旧值，配合"焦点跳数量格可直改"的键盘流（9.4）。全选态内再点击
+//   一次 → 塌缩为光标定位（微调某一位走这里，已聚焦的格子不会再触发 focus 事件，浏览器原生行为）；
+//   拖选范围/双击选词原生手势不受影响
 // - 页面禁止直接用 n-input-number 承载金额（其值为 number，违反 strict string 铁律）
 const props = withDefaults(
   defineProps<{
@@ -41,28 +44,34 @@ const emit = defineEmits<{ 'update:modelValue': [value: string]; blur: [FocusEve
 const inputRef = ref<InstanceType<typeof NInput> | null>(null);
 
 // ---------------------------------------------------------------------------
-// 聚焦全选：focus 时区分聚焦来源。
-// - 鼠标/触屏按下 → pointerDown 置位 → focus 跳过全选（点击 = 光标定位意图），
-//   mouseup 复位；不在 focus 里 select 的话浏览器 mouseup 会把选区塌缩回点击处，
-//   表现为"全选闪一下又没了"
-// - 跳格 / 键盘 Tab / 程序化 focus() → 全选，直接打字即覆盖旧值（替换型输入主场景，
-//   消除"旧值 10 上追加成 102"的错单序列）；focus() 句柄（焦点跳数量格）自动获得该语义
-// 过程态放闭包不进响应式；监听器挂组件根元素（naive 不转发 mousedown fallthrough），
-// 覆盖点 padding 聚焦的场景
+// 聚焦全选（地址栏模式）：
+// - focus 事件（跳格/键盘 Tab/程序化 focus()，此时无指针按下）→ 立即全选
+// - 鼠标/触屏点击聚焦 → focus 时先不选（会被随后的 mouseup 塌缩回点击处，"闪一下就没"），
+//   mouseup 时补全选——仅当"按下前不在本框"（区分二次点击定位）且"选区是塌缩态"（保护拖选
+//   范围不被覆盖）两个条件同时成立
+// - 全选态内再点击一次 → 浏览器原生塌缩为光标定位（已聚焦不再触发 focus，零代码）
+// pointerDown/wasFocused 纯事件配对闭包，不进响应式；监听器挂组件根元素（naive 不转发
+// mousedown fallthrough），覆盖点 padding 聚焦的场景。已知边界：按下后拖出输入框外松开，
+// 根元素收不到 mouseup，本次不全选（罕见，下次聚焦自愈）
 // ---------------------------------------------------------------------------
 let pointerDown = false;
+let wasFocusedAtMousedown = false;
 let rootEl: HTMLElement | null = null;
 
 function handleRootMousedown() {
   pointerDown = true;
-}
-
-function handleRootMouseup() {
-  pointerDown = false;
+  wasFocusedAtMousedown = rootEl?.contains(document.activeElement) ?? false;
 }
 
 function handleFocus() {
   if (!pointerDown) inputRef.value?.select();
+}
+
+function handleRootMouseup() {
+  if (pointerDown && !wasFocusedAtMousedown) {
+    const el = nativeInput();
+    if (el && el.selectionStart === el.selectionEnd) el.select();
+  }
   pointerDown = false;
 }
 
