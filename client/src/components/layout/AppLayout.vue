@@ -2,12 +2,11 @@
 import { useAuthStore } from '@/store/auth';
 import { useTabbarStore } from '@/store/tabbar';
 import { MENU } from '@/config/menu';
-import SideNav from './SideNav.vue';
-import UserDropdown from './UserDropdown.vue';
-import TabBar from './TabBar.vue';
-defineOptions({ name: 'MainLayout' });
+import SideNav from './sidebar/AppSidebarNav.vue';
+import TabBar from './AppTabBar.vue';
+import AppHeader from '@/components/layout/header/AppHeader.vue';
+defineOptions({ name: 'AppLayout' });
 
-/** 主布局：侧边栏 + 顶栏用户区 + 页签栏 + 内容出口（导航交互自洽在 SideNav 内） */
 const route = useRoute();
 const store = useAuthStore();
 const tabbar = useTabbarStore();
@@ -18,27 +17,10 @@ const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.per
 
 <template>
   <div class="flex h-screen flex-col overflow-hidden">
-    <header
-      class="flex h-[64px] flex-none items-center justify-between bg-[#e7eef6] px-[20px]"
-    >
-      <div class="flex select-none items-center gap-[10px]">
-        <span
-          class="flex h-[36px] w-[36px] items-center justify-center rounded-[10px] bg-[#1677ff] text-[15px] font-bold text-white"
-        >
-          BP
-        </span>
-        <span class="text-[17px] font-semibold tracking-[0.5px] text-black/88">
-          进销存管理系统
-        </span>
-      </div>
-      <user-dropdown />
-    </header>
+    <app-header />
 
     <div class="flex min-h-0 flex-1">
-      <side-nav
-        :menus="menus"
-        :permissions="permissions"
-      />
+      <side-nav :menus="menus" :permissions="permissions" />
 
       <div
         class="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#e7eef6] pr-[16px] pb-[10px]"

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { MenuDef } from '@/config/menu-types';
 import AppIcon from '@/components/ui/AppIcon.vue';
-import NavHoverCard from './NavHoverCard.vue';
-import { useHoverIntent } from './use-hover-intent';
-defineOptions({ name: 'SideNav' });
+import NavHoverCard from './SidebarSubmenuPopup.vue';
+import { useSidebarHoverIntent } from './use-sidebar-hover-intent';
+defineOptions({ name: 'AppSidebarNav' });
 
 const props = defineProps<{
   menus: MenuDef[];
@@ -13,10 +13,11 @@ const props = defineProps<{
 
 const router = useRouter();
 
-// 悬浮卡片意图机（开/切/收与轨迹判定）在 use-hover-intent.ts；直达菜单不弹卡，悬停即收起已开卡片
-const { openKey, anchorEl, close, itemEnter, itemLeave, cardEnter, cardLeave } = useHoverIntent({
-  isPoppable: (key) => !props.menus.find((m) => m.key === key)?.direct,
-});
+// 悬浮卡片意图机（开/切/收与轨迹判定）在 use-sidebar-hover-intent.ts；直达菜单不弹卡，悬停即收起已开卡片
+const { openKey, anchorEl, close, itemEnter, itemLeave, cardEnter, cardLeave } =
+  useSidebarHoverIntent({
+    isPoppable: (key) => !props.menus.find((m) => m.key === key)?.direct,
+  });
 const openMenu = computed(() => props.menus.find((m) => m.key === openKey.value) ?? null);
 
 // 直达菜单（首页）：点击取第一个有权限的 action 直接跳转；弹卡菜单的跳转全在卡片内
@@ -41,9 +42,6 @@ function go(path: string) {
 
 <template>
   <aside class="relative z-20 flex w-[100px] flex-none flex-col bg-[#e7eef6]">
-    <!-- 滚动条画在侧栏右边界外：wrapper overflow visible 解除裁剪，rail 定位变量改负偏移
-         （naive 的 rail 定位走 --n-scrollbar-* 变量，元素自身变量优先于从 wrapper 继承的值）。
-         flex-1 min-h-0：overflow visible 会让 flex 最小高度回到内容高度导致侧栏不再收缩，须显式约束在剩余空间 -->
     <n-scrollbar
       class="min-h-0 flex-1 overflow-visible! [&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]"
     >
@@ -75,7 +73,6 @@ function go(path: string) {
       </nav>
     </n-scrollbar>
 
-    <!-- 悬浮卡片：fixed 定位逃逸 aside 盒子（祖先无 transform/裁剪），aside 的 z-20 层叠仍盖过主内容 -->
     <nav-hover-card
       v-if="openMenu"
       :menu="openMenu"

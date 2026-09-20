@@ -21,7 +21,7 @@ interface HoverItem {
  * 卡片定位归 NavHoverCard（自测高度对齐锚点）。`isPoppable` 由消费方注入——
  * 直达菜单不弹卡，悬停即收起已打开的卡片。
  */
-export function useHoverIntent(options: { isPoppable: (key: string) => boolean }) {
+export function useSidebarHoverIntent(options: { isPoppable: (key: string) => boolean }) {
   /** 当前展开卡片的菜单 key + 触发卡片的侧边栏菜单项元素（卡片按它对齐并跟随窗口缩放/侧栏滚动） */
   const openKey = ref<string | null>(null);
   const anchorEl = shallowRef<HTMLElement | null>(null);

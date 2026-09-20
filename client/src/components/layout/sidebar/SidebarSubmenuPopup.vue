@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MenuDef } from '@/config/menu-types';
 import AppIcon from '@/components/ui/AppIcon.vue';
-defineOptions({ name: 'NavHoverCard' });
+defineOptions({ name: 'SidebarSubmenuPopup' });
 
 const props = defineProps<{
   /** 当前展开的菜单定义 */

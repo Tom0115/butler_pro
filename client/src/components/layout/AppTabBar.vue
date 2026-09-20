@@ -3,7 +3,7 @@ import { NDropdown } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import { useTabbarStore, type TabRecord } from '@/store/tabbar';
-defineOptions({ name: 'TabBar' });
+defineOptions({ name: 'AppTabBar' });
 
 /**
  * 页签栏（浏览器式多标签）：打开页面即建签、已开跳转、KeepAlive 保活。
