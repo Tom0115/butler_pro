@@ -3,7 +3,7 @@ defineOptions({ name: 'PurchaseConfirm' });
 import { NButton, NCard, NInput } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { editableStringCell, DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import MoneyInput from '@/components/ui/MoneyInput.vue';
+import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { purchaseApi } from '@/api/purchase';
 import { money } from '@/utils/format';

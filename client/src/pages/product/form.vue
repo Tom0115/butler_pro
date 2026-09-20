@@ -23,7 +23,7 @@ import { useCategoryActions, type CategorySavePayload } from './category/use-cat
 import { parentCandidates } from './category/category-tree-options';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
-import MoneyInput from '@/components/ui/MoneyInput.vue';
+import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
 import CreatableSelect from './form/CreatableSelect.vue';
 import { useProductForm } from './form/use-product-form';
 

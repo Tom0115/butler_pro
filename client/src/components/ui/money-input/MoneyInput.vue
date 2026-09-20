@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue';
 import { NInput } from 'naive-ui';
-import { isMinLteMax, isValidMoneyBound, normalizeMoneyBlurValue, sanitizeMoneyInput } from './money-input';
+import { isMinLteMax, isValidMoneyBound, normalizeMoneyBlurValue, sanitizeMoneyInput } from './rules';
 
 defineOptions({ name: 'MoneyInput' });
 

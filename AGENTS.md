@@ -70,6 +70,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 22. **跳格后 input 无焦点无全选、且只有往行首方向跳才坏（方向性 bug）** → 见 9.9 ㉝（函数 ref 的卸载 null 回调按 DOM 序晚于新格挂载，单例引用登记必须带属主守卫）
 23. **naive 组件（如 n-scrollbar）上写 scoped 样式/`:deep` 全部不生效，class 却在** → 见 9.9 ㉞（scopeId 不穿透 naive 的双层组件封装；样式走 attrs 内联或 content-style/xxx-style 等声明式 props）
 24. **EntryTable 接入后单据头/结算区消失、表格不满宽，看似"页面崩了"但无报错** → 见 9.9 ㉟（页根必须三段式骨架 `flex h-full w-full flex-col`：表格区 flex-1 min-h-[340px]、结算区 flex-none——组件 height:100% 链吃掉无契约页根的整屏高度，兄弟节点被 overflow-hidden 裁掉）
+25. **无关重构后 vue-tsc 突报 TS1261 大小写冲突（NTFS 平时蒙混）** → 见 9.9 ㊱（磁盘/索引/import 串三者大小写漂移，import 串以磁盘实际文件名逐字为准；Linux 构建环境会直接 Module not found）
 
 ### 文档地图
 
@@ -176,7 +177,7 @@ butler-pro/
 - **路由与 auth store**：路由树 = `/login` + 主布局嵌套路由（各模块页面懒加载）；pinia + persist 插件持久化 token/用户（localStorage key `butler-auth`）；路由守卫：无 token 跳登录、登录后按 `mustChangePassword` 引导改密
 - **错误提示（唯一弹点）**：`api/toast.ts` 用 naive-ui `createDiscreteApi(['message','dialog'])` 创建组件树外实例——axios 拦截器统一弹 `toastError`，业务代码用 `toastSuccess/toastWarning/toastInfo`，可撤销的高频操作（如开单删行）用 `toastUndo(text, onUndo)`（文案 + 撤销按钮，替代打断节奏的确认框），作废/取消类确认弹窗统一 `confirmWithReason`（composables/confirm-with-reason.ts，原因必填）；不装 message/dialog Provider，组件内禁止直接 `useMessage()`
 - **错误兜底**：AppErrorBoundary（onErrorCaptured）包裹路由树，组件异常显示 NResult 兜底错误页而非白屏
-- **金额与日期展示**：金额统一 `money()`（utils/format，两位小数 + 千分位）；金额/数量**输入**一律 `MoneyInput`（字符串受控、出参恒为 string（空即 ''）；2026-09-20 生产化定稿：输入期净化——全角数字/千分位逗号/杂字符收敛为打字中间态并 nextTick 强制回写原生 input（DOM 与状态永不失同步），失焦归一——half-up 舍入→min/max 钳制→-0 归一，无数字中间态（`'-'`/`'.'`）归空串、全程不抛异常，`blur` 事件外抛，非法 min/max 忽略钳制并 dev 告警；纯逻辑在 `components/ui/money-input.ts`；n-input-number 的 number 值违反 strict string 契约禁用）；前端金额计算一律经 `utils/money.ts`（2026-09-20 起为 @butler/money-core 的宽容展示适配层：Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术，见 9.2）；**大写金额转换工具函数**（送货单打印用）；日期展示走 dayjs 工具，**日期选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——注意 naive 的格式 token 是 date-fns 风格（`yyyy-MM-dd` 小写），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错
+- **金额与日期展示**：金额统一 `money()`（utils/format，两位小数 + 千分位）；金额/数量**输入**一律 `MoneyInput`（字符串受控、出参恒为 string（空即 ''）；2026-09-20 生产化定稿：输入期净化——全角数字/千分位逗号/杂字符收敛为打字中间态并 nextTick 强制回写原生 input（DOM 与状态永不失同步），失焦归一——half-up 舍入→min/max 钳制→-0 归一，无数字中间态（`'-'`/`'.'`）归空串、全程不抛异常，`blur` 事件外抛，非法 min/max 忽略钳制并 dev 告警；纯逻辑在 `components/ui/money-input/rules.ts`；n-input-number 的 number 值违反 strict string 契约禁用）；前端金额计算一律经 `utils/money.ts`（2026-09-20 起为 @butler/money-core 的宽容展示适配层：Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术，见 9.2）；**大写金额转换工具函数**（送货单打印用）；日期展示走 dayjs 工具，**日期选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——注意 naive 的格式 token 是 date-fns 风格（`yyyy-MM-dd` 小写），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错
 - **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——按需注册用到的 chart/components/renderer
 - **开单页键盘流**：搜索格回车 = 选中首个结果填充行 → 焦点跳数量框可直改，全程可不碰鼠标（高频页面键盘优先）；异步候选未高亮时的"回车选首条"兜底见 9.9 ⑭
 - **表单**：naive NForm/NFormItem（`:model` + `:rules`，提交前 `formRef.validate()`，reject 即校验失败保持弹窗）；规则与后端 zod schema 保持一致（人肉对照，后端为准）；**明细行数组每行独立 `NFormItem :model="item" path="..."`**（替代 antd Form.List，见 purchase/Form.vue）
@@ -240,7 +241,7 @@ AppHeader、UserDropdown；sidebar/ = AppSidebarNav、SidebarSubmenuPopup、use-
 tabbar/ = AppTabBar、use-tabbar-pan、use-tabbar-context-menu）+ AppErrorBoundary；
 ②`shells/` 页面骨架（原 `page/` 桶，2026-09-20 更名——解除与 `pages/` 的撞名）：整页级骨架与成品
 模板（ListShell/FormShell/DocShell/CatalogPage）；
-③`ui/` 业务无关通用件：换一个项目理论可整包搬走（ui-icon/ = UiIcon+icons.ts、MoneyInput、SearchInput、
+③`ui/` 业务无关通用件：换一个项目理论可整包搬走（ui-icon/ = UiIcon+icons.ts、money-input/ = MoneyInput+rules.ts、SearchInput、
 data-table/、entry-table/、PrintToolbar+print-paper-css.ts、line-items.ts 明细行原子、FilterBar、
 StatStrip——后两者为页面内块级展示件，Dashboard 等非骨架页也在消费）；
   ④`domain/` 领域绑定控件：准入 = 挂 butler 领域实体 + 跨 ≥2 页复用（CustomerSelect/SupplierSelect/
@@ -547,6 +548,13 @@ StatStrip——后两者为页面内块级展示件，Dashboard 等非骨架页�
 - 根因：MainLayout 的 `<main>` 是**定高的 row-flex + overflow-hidden**，页组件根是它的 flex 子项——①根 div 没接 `h-full` 却被 align-items:stretch 拉到全高，EntryTable 根是 `height:100%`（表头吸顶/合计吸底依赖），撑满后被推出的兄弟节点（结算卡）被 overflow:hidden 裁掉，那片"空白"就是表格滚动容器的白底；②没接 `w-full` 时 row-flex 子项按内容收缩，wrap 又有 `contain: inline-size`（内在宽度按无内容计，坑㉚），表格宽没有任何来源。旧 AG Grid 版表格是自然高度组件，同样的页根侥幸能看，换 EntryTable 即崩——**组件隐式高度契约迁移时必须逐个核对消费页布局**
 - 处置：按 9.4 开单页布局骨架重写页根——`flex h-full w-full flex-col`（上限宽 `max-w-[1180px]`），标题 `flex-none` → 表格区 `min-h-[340px] flex-1`（表格内部滚动）→ 结算卡 `flex-none`；`min-h-[340px]`（≈8 行）兼作小屏兜底，页根 `overflow-y-auto` 在高度不足时整体滚动、正常屏幕不触发
 - 教训：EntryTable（及一切 `height:100%` 链的封装表格）对宿主有两条隐式要求——**一条到挂载点的确定高度链**（坑㉓同源）与**显式的宽度来源**（w-full；contain:inline-size 之后组件不再自发撑开）。消费页必须照 9.4 骨架三段式接线，"表格区一个组件裸放在页根里"就是崩溃配方
+
+**㊱ 大小写漂移：磁盘文件名 / git 索引 / import 串三者大小写不一致，NTFS 上蒙混、vue-tsc 模块图一变即爆 TS1261（2026-09-20 发现，sale/pos.vue）**
+
+- 症状：移动组件目录这类"与路由页无关"的重构后，vue-tsc 突然报 `TS1261: Already included file name '.../sale/Pos.vue' differs from '.../sale/pos.vue' only in casing`——报错点在 router，看起来和改动毫无关系
+- 根因：Windows NTFS 大小写不敏感 + git `core.ignorecase` 不检测大小写改名，磁盘改名/新写 import 串时大小写可以悄悄漂移（本例：磁盘与索引都是 `pos.vue` 小写，router 里写的是 `Pos.vue` 大写）；Vite 解析同样不敏感所以 dev/build 全绿。vue-tsc 对同一文件"import 串 casing"与"include glob 磁盘 casing"两次收录，模块图解析顺序一变即撞
+- 处置：import 串以**磁盘实际文件名**为准逐字修正（`@/pages/sale/pos.vue`）；全仓排查用 `Get-ChildItem` 磁盘名 vs `git ls-files` 索引名 vs router/导入串三方比对
+- 教训：①大小写敏感环境（Linux CI/构建机）下这类漂移是直接 Module not found，Windows 开发机上 typecheck 绿 ≠ 可部署，重大重构后值得跑一次 WSL/Linux 侧 typecheck；②git 检测不到大小写改名，盘上改名必须 `git mv` 显式做（2026-09-15 PascalCase 迁移漏掉了这层，存量 `edit.vue/list.vue/print.vue/return.vue` 索引小写、磁盘大写的漂移仍在，待统一时一次性收口）
 
 
 ---

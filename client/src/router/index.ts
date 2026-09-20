@@ -69,7 +69,7 @@ const routes: RouteRecordRaw[] = [
       { path: '/customer/edit/:id', name: 'CustomerEdit', meta: { title: '编辑客户', cacheName: 'PartnerForm', kind: 'customer' }, component: () => import('@/pages/partner/PartnerForm.vue') },
 
       // 销售（M4）
-      { path: '/sale/pos', name: 'SalePos', meta: { title: '销售开单' }, component: () => import('@/pages/sale/Pos.vue') },
+      { path: '/sale/pos', name: 'SalePos', meta: { title: '销售开单' }, component: () => import('@/pages/sale/pos.vue') },
       { path: '/sale/list', name: 'SaleList', meta: { title: '销售单' }, component: () => import('@/pages/sale/List.vue') },
       { path: '/sale/edit/:id', name: 'SaleEdit', meta: { title: '编辑销售单' }, component: () => import('@/pages/sale/Edit.vue') },
       { path: '/sale/return', name: 'SaleReturn', meta: { title: '销售退货' }, component: () => import('@/pages/sale/Return.vue') },

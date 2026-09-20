@@ -1,6 +1,6 @@
 import { NAutoComplete, NButton, NInputNumber } from 'naive-ui';
 import type { ICellRendererParams } from 'ag-grid-community';
-import MoneyInput from '@/components/ui/MoneyInput.vue';
+import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { money } from '@/utils/format';
 import type { PosLine } from './use-sale-lines';

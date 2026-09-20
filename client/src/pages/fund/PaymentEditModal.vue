@@ -15,7 +15,7 @@ import { fundApi } from '@/api/fund';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import SupplierSelect from '@/components/domain/SupplierSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
-import MoneyInput from '@/components/ui/MoneyInput.vue';
+import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'PaymentEditModal' });
 
