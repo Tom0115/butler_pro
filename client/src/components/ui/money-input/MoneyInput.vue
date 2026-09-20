@@ -1,21 +1,20 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { NInput } from 'naive-ui';
-import { isMinLteMax, isValidMoneyBound, normalizeMoneyBlurValue, sanitizeMoneyInput } from './rules';
+import { normalizeMoneyBlurValue, sanitizeMoneyInput } from './rules';
 
 defineOptions({ name: 'MoneyInput' });
 
-// 金额/数量输入统一组件（9.10 strict string 契约的输入面）：
+// 金额/数量输入统一组件（表单单格场景；开单/明细录入一律 EntryTable）：
 // - 受控值为字符串文本，出参恒为 string（空即 ''，null 入参兼容显示为空）
-// - 输入期净化：全角数字/千分位逗号/杂字符收敛为打字中间态，并在 nextTick 强制回写
+// - 输入期净化：全角数字/千分位逗号/杂字符收敛为打字中间态，净化有变化时内联写回
 //   原生 input——DOM 与状态永不失同步（粘贴/IME 提交的垃圾值不会"看着改了实际没改"）
 // - 失焦归一：half-up 舍入 → min/max 钳制 → -0 归一；无数字的中间态归一为空串，
 //   全程不抛异常（'.'、'-.' 停留失焦即清空，不会炸进 ErrorBoundary）
 // - 聚焦全选（地址栏模式）：任何方式聚焦都全选——跳格/键盘 Tab/程序化 focus() 在 focus 事件内
 //   立即全选，鼠标/触屏点击在 mouseup 时全选（focus 时选会被随后的 mouseup 塌缩回点击处，表现为
-//   "闪一下就没"）；直接打字即覆盖旧值，配合"焦点跳数量格可直改"的键盘流（9.4）。全选态内再点击
-//   一次 → 塌缩为光标定位（微调某一位走这里，已聚焦的格子不会再触发 focus 事件，浏览器原生行为）；
-//   拖选范围/双击选词原生手势不受影响
+//   "闪一下就没"）；直接打字即覆盖旧值。全选态内再点击一次 → 塌缩为光标定位（微调某一位走这里，
+//   已聚焦的格子不会再触发 focus 事件，浏览器原生行为）；拖选范围/双击选词原生手势不受影响
 // - 页面禁止直接用 n-input-number 承载金额（其值为 number，违反 strict string 铁律）
 const props = withDefaults(
   defineProps<{
@@ -24,22 +23,18 @@ const props = withDefaults(
     placeholder?: string;
     disabled?: boolean;
     readonly?: boolean;
-    clearable?: boolean;
     // 失焦归一的小数位（金额/数量 2，成本 4）
     precision?: number;
-    // 失焦钳制下限（canonical 文本，≤precision 位小数；非法值忽略钳制并 dev 告警）
+    // 失焦钳制下限（canonical 文本，≤precision 位小数；非法值忽略钳制）
     min?: string;
-    // 失焦钳制上限（canonical 文本，≤precision 位小数；非法值忽略钳制并 dev 告警）
+    // 失焦钳制上限（canonical 文本，≤precision 位小数；非法值忽略钳制）
     max?: string;
     size?: 'small' | 'medium' | 'large';
-    // 透传给原生 input 的属性，展开在默认 inputmode: 'decimal' 之后——
-    // 即调用方可显式覆盖 inputmode（有意的逃逸阀，供不需要数字键盘的特殊场景使用）
-    inputProps?: Record<string, unknown>;
   }>(),
   { precision: 2 },
 );
 
-const emit = defineEmits<{ 'update:modelValue': [value: string]; blur: [FocusEvent] }>();
+const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 
 const inputRef = ref<InstanceType<typeof NInput> | null>(null);
 
@@ -87,38 +82,13 @@ onBeforeUnmount(() => {
   rootEl = null;
 });
 
-// 边界 props 一次性 dev 校验（字面量传参，非响应式场景够用；非法值运行期天然被忽略）
-if (import.meta.env.DEV) {
-  for (const [label, bound] of [['min', props.min], ['max', props.max]] as const) {
-    if (bound != null && !isValidMoneyBound(bound, props.precision)) {
-      console.warn(`[MoneyInput] ${label} 须为 ≤${props.precision} 位小数的 canonical 文本，已忽略钳制: ${bound}`);
-    }
-  }
-  if (
-    props.min != null &&
-    props.max != null &&
-    isValidMoneyBound(props.min, props.precision) &&
-    isValidMoneyBound(props.max, props.precision) &&
-    !isMinLteMax(props.min, props.max)
-  ) {
-    console.warn(`[MoneyInput] min (${props.min}) > max (${props.max})，钳制将始终落在 max`);
-  }
-}
-
-// 输入期：净化后回写状态；无论是否 emit 都强制对齐原生 input
+// 输入期：净化后回写状态；净化有变化时立即对齐原生 input（与 EntryTable 同款内联写回，
+// 合法态恒等零干扰、光标不跳；垃圾粘贴不再以原文停留）
 function onInput(v: string) {
   const s = sanitizeMoneyInput(v);
   if (s !== (props.modelValue ?? '')) emit('update:modelValue', s);
-  void syncDom();
-}
-
-// 受控回写：Vue 只在 prop 变化时 patch 原生 input，"净化结果 === 当前状态"的输入
-// （如空状态上粘贴纯字母）不触发重渲染，必须手动对齐 DOM
-async function syncDom() {
-  await nextTick();
-  const want = props.modelValue ?? '';
   const el = nativeInput();
-  if (el && el.value !== want) el.value = want;
+  if (el && el.value !== s) el.value = s;
 }
 
 // naive 未在公开类型上声明 inputElRef，实例代理实际可达（setup 返回）；
@@ -130,17 +100,16 @@ function nativeInput(): HTMLInputElement | null {
   return inst?.$el?.querySelector('input') ?? null;
 }
 
-function onBlur(e: FocusEvent) {
+function onBlur() {
   const next = normalizeMoneyBlurValue(props.modelValue ?? '', {
     precision: props.precision,
     min: props.min,
     max: props.max,
   });
   if (next !== null) emit('update:modelValue', next);
-  emit('blur', e);
 }
 
-// 焦点句柄（AG Grid 行内单元格"焦点跳数量"等场景用）
+// 焦点句柄：目前仅 sale/Edit 的 AG Grid 键盘流（选中商品跳数量格）在用——该页迁移 EntryTable 后可随删
 function focus() {
   inputRef.value?.focus();
 }
@@ -155,9 +124,8 @@ defineExpose({ focus });
     :placeholder="placeholder"
     :disabled="disabled"
     :readonly="readonly"
-    :clearable="clearable"
     :size="size"
-    :input-props="{ inputmode: 'decimal', ...inputProps }"
+    :input-props="{ inputmode: 'decimal' }"
     @update:value="onInput"
     @blur="onBlur"
     @focus="handleFocus"
