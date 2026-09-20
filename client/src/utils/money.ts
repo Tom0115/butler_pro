@@ -35,33 +35,33 @@ function dec(v: MoneyInput): Decimal {
   }
 }
 
-/** -0 归一 */
+// -0 归一
 function norm(d: Decimal): Decimal {
   return d.isZero() ? new MoneyDecimal(0) : d;
 }
 
-/** canonical 两位小数文本（half-up），与服务端 moneyText 同规则 */
+// canonical 两位小数文本（half-up），与服务端 moneyText 同规则
 export function moneyText(v: MoneyInput): string {
   return norm(dec(v).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)).toFixed(2);
 }
 
-/** 行金额 = round2(单价 × 数量)（与内核 lineAmount 同规则，唯一取整点） */
+// 行金额 = round2(单价 × 数量)（与内核 lineAmount 同规则，唯一取整点）
 export function lineAmountText(unitPrice: MoneyInput, qty: MoneyInput): string {
   return moneyText(dec(unitPrice).times(dec(qty)));
 }
 
-/** 合计 = Σ行（Decimal 连加后一次性 half-up，与内核 add 同规则） */
+// 合计 = Σ行（Decimal 连加后一次性 half-up，与内核 add 同规则）
 export function sumText(...vals: MoneyInput[]): string {
   const total = vals.reduce<Decimal>((acc, v) => acc.plus(dec(v)), new MoneyDecimal(0));
   return moneyText(total);
 }
 
-/** 差值 a − b，canonical 文本（换货差价、默认实收等） */
+// 差值 a − b，canonical 文本（换货差价、默认实收等）
 export function subText(a: MoneyInput, b: MoneyInput): string {
   return moneyText(dec(a).minus(dec(b)));
 }
 
-/** 折扣价 = round2(单价 × 折扣率 / 100)（与内核 applyDiscountRate 同规则） */
+// 折扣价 = round2(单价 × 折扣率 / 100)（与内核 applyDiscountRate 同规则）
 export function discountPriceText(unitPrice: MoneyInput, ratePercent: number): string {
   if (!Number.isFinite(ratePercent)) return moneyText(unitPrice);
   return moneyText(dec(unitPrice).times(String(ratePercent)).div(100));
@@ -80,12 +80,12 @@ export function discountRateOf(listPrice: MoneyInput, discountedPrice: MoneyInpu
   return Math.min(MAX_DISCOUNT_RATE, Math.max(MIN_DISCOUNT_RATE, rate));
 }
 
-/** 精确比较（−1/0/1）：金额/数量大小判断唯一入口，禁止文本直接比较或 Number() 后比较 */
+// 精确比较（−1/0/1）：金额/数量大小判断唯一入口，禁止文本直接比较或 Number() 后比较
 export function cmpMoney(a: MoneyInput, b: MoneyInput): -1 | 0 | 1 {
   return dec(a).cmp(dec(b)) as -1 | 0 | 1;
 }
 
-/** 是否为负（负毛利标红、负余额着色等展示分支） */
+// 是否为负（负毛利标红、负余额着色等展示分支）
 export function isNegMoney(v: MoneyInput): boolean {
   return dec(v).isNegative();
 }
