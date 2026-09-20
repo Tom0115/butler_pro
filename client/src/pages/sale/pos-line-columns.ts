@@ -39,6 +39,12 @@ export function posLineColumns(fns: {
       inputMode: 'decimal',
       minimalDecimal: true,
       onChange: (row) => fns.onBaseChange(row as PosLine),
+      // 浏览态带 % 后缀、编辑态裸数值；空值显示空——"无折扣按 100 计"的兜底在 normRate，
+      // 显示层不强加。存储/契约仍是裸百分比数字文本，% 是纯展示糖
+      format: (row) => {
+        const v = String((row as PosLine).discountRate ?? '').trim();
+        return v === '' ? '' : `${v}%`;
+      },
     },
     {
       key: 'unitPrice',
