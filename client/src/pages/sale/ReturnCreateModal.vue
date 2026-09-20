@@ -71,12 +71,15 @@ watch(
       const d = await salesApi.salesDetail({ id: poId });
       formModel.salesOrderId = poId;
       formModel.customerId = d.customerId;
-      formModel.items = (d.items ?? []).map((it) => ({
-        direction: 'in' as const,
-        productId: it.productId,
-        qty: it.qty,
-        unitPrice: it.unitPrice,
-      }));
+      // 自定义行（productId 空，非库存商品）不支持退换——无库存可回滚，过滤掉
+      formModel.items = (d.items ?? [])
+        .filter((it): it is typeof it & { productId: number } => it.productId != null)
+        .map((it) => ({
+          direction: 'in' as const,
+          productId: it.productId,
+          qty: it.qty,
+          unitPrice: it.unitPrice,
+        }));
       toastInfo(`已带入原单 ${d.orderNo} 的明细，请核对退回数量`);
     } catch {
       // 错误已由拦截器统一提示

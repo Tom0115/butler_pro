@@ -22,7 +22,7 @@ export function posLineColumns(fns: {
       suggest: fns.suggest,
     },
     { key: 'spec', label: '规格型号', width: 130, editable: false, format: (row) => (row as PosLine).spec || '—' },
-    { key: 'unit', label: '单位', width: 60, editable: false, format: (row) => (row as PosLine).unit || '—' },
+    { key: 'unit', label: '单位', width: 60, lockedWhen: (row) => (row as PosLine).productId != null, format: (row) => (row as PosLine).unit || '—' },
     { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal', minimalDecimal: true, emptyDefault: '1' },
     {
       key: 'listPrice',
@@ -69,7 +69,9 @@ export function posLineColumns(fns: {
       editable: false,
       format: (row) => {
         const l = row as PosLine;
-        return l.productId != null ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0')) : '0.00';
+        // 有效行（标准行已选商品 / 自定义行已手打名称）才算金额——与 filled/totalPreview 同口径
+        const effective = l.productId != null || (l.name ?? '').trim() !== '';
+        return effective ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0')) : '0.00';
       },
     },
     { key: 'remark', label: '备注', placeholder: '行备注' },

@@ -99,7 +99,10 @@ const submitMut = useMutation({
       paidAmount: cmpMoney(paidInput, total) > 0 ? total : moneyText(paidInput),
       targetStatus,
       items: filled.value.map((l) => ({
-        productId: l.productId!,
+        productId: l.productId,
+        // 自定义行（productId 空）：名称必填（服务端校验）、单位可选；标准行不传，由档案带出
+        name: l.productId == null ? ((l.name ?? '').trim() || null) : null,
+        unit: l.productId == null ? (l.unit?.trim() || null) : null,
         qty: l.qty!,
         unitPrice: l.unitPrice!,
         discountRate: Number(l.discountRate),

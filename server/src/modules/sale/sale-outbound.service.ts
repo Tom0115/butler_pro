@@ -16,7 +16,10 @@ type Tx = Prisma.TransactionClient;
 
 /** 出库行（金额已按 9.10 口径折算：qty/unitPrice/amount 为 canonical 两位文本） */
 export interface SaleOutboundLine {
-  productId: number;
+  /** null = 自定义行（非库存商品，不出库不扣库存不记成本） */
+  productId: number | null;
+  productName?: string | null; // 自定义行手打名称快照
+  unitName?: string | null; // 自定义行手输单位快照
   qty: string;
   unitPrice: string;
   discountRate: number;
@@ -37,9 +40,13 @@ export class SaleOutboundService {
       select: { id: true, productId: true },
     });
     const rowIdByProduct = new Map<number, bigint>();
-    for (const r of rows) rowIdByProduct.set(Number(r.productId), r.id);
+    for (const r of rows) {
+      if (r.productId != null) rowIdByProduct.set(Number(r.productId), r.id);
+    }
 
     for (const l of lines) {
+      // 自定义行（非库存商品）：不出库、不扣库存、不记成本快照
+      if (l.productId == null) continue;
       const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
         SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${BigInt(l.productId)} FOR UPDATE
       `;

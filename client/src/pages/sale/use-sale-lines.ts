@@ -83,9 +83,12 @@ export function useSaleLines() {
     lines.value = [emptyLine()];
   }
 
-  /** 已选商品且数量 > 0 的行（提交口径） */
+  // 有效行：标准行（已选商品）或自定义行（手打名称，非库存商品），且数量 > 0——进合计、随单提交；
+  // 未完成行（没选商品也没打名称）只是草稿，不参与
   const filled = computed(() =>
-    lines.value.filter((l) => l.productId != null && cmpMoney(l.qty ?? '0', '0') > 0),
+    lines.value.filter(
+      (l) => (l.productId != null || (l.name ?? '').trim() !== '') && cmpMoney(l.qty ?? '0', '0') > 0,
+    ),
   );
   const totalPreview = computed(() =>
     sumText(...filled.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),

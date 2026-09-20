@@ -53,15 +53,16 @@ const amount = moneySchema;
 
 export const SalesOrderItemDtoSchema = z.object({
   id: z.number(),
-  productId: z.number(),
+  /** null = 自定义行（非库存商品，手打名称，不出库不扣库存不记成本） */
+  productId: z.number().nullable(),
   productName: z.string(),
-  productCode: z.string(),
+  productCode: z.string().nullable(), // 自定义行为 null
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
   qty: moneyDtoSchema(),
   unitPrice: moneyDtoSchema(), // 折后成交价
   discountRate: z.number(),
-  costPrice: costDtoSchema().nullable(), // 仅出库后有快照；product.cost 权限过滤
+  costPrice: costDtoSchema().nullable(), // 仅出库后有快照；product.cost 权限过滤；自定义行恒 null
   amount: moneyDtoSchema(),
   remark: z.string().nullable(),
 });
@@ -121,10 +122,15 @@ export const SalesItemSummaryDtoSchema = z.object({
 export type SalesItemSummaryDto = z.infer<typeof SalesItemSummaryDtoSchema>;
 
 export const SalesItemInputSchema = z.object({
-  productId: z.number().int({ message: '请选择商品' }),
+  /** null = 自定义行（非库存商品，如从同行拿货代卖：手打名称、不出库不扣库存不记成本） */
+  productId: z.number().int().nullable().default(null),
+  /** 自定义行名称（productId 为空时必填，服务端校验） */
+  name: z.string().max(100).nullable().default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 折后成交单价 */
   unitPrice: amount('单价必须是数字'),
+  /** 自定义行单位（可选，如 个/台/米；标准行由商品档案带出，此字段忽略） */
+  unit: z.string().max(20).nullable().default(null),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
   discountRate: discountRateSchema().default(100),
   remark: z.string().max(200).nullable().default(null),

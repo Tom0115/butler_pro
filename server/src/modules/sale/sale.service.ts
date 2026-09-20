@@ -97,22 +97,24 @@ export class SaleService {
     };
   }
 
-  /** 商品明细视图：当前筛选下按商品汇总数量/金额 */
+  /** 商品明细视图：当前筛选下按商品汇总数量/金额（自定义行无商品维度，不参与汇总） */
   async itemSummary(query: SalesItemSummaryQuery) {
     const grouped = await this.prisma.salesOrderItem.groupBy({
       by: ['productId'],
       _sum: { qty: true, amount: true },
-      where: { salesOrder: this.listWhere(query) },
+      where: { salesOrder: this.listWhere(query), productId: { not: null } },
       orderBy: { _sum: { amount: 'desc' } },
     });
     const products = await this.prisma.product.findMany({
-      where: { id: { in: grouped.map((g) => g.productId) } },
+      where: {
+        id: { in: grouped.map((g) => g.productId).filter((id): id is bigint => id !== null) },
+      },
       select: { id: true, code: true, name: true, spec: true, unit: { select: { name: true } } },
     });
-    const byId = new Map(products.map((p) => [p.id, p]));
+    const byId = new Map(products.map((p) => [Number(p.id), p]));
     const list = grouped
       .map((g) => {
-        const p = byId.get(g.productId);
+        const p = g.productId != null ? byId.get(Number(g.productId)) : undefined;
         if (!p) return null;
         return {
           productId: Number(g.productId),
@@ -120,8 +122,8 @@ export class SaleService {
           name: p.name,
           spec: p.spec,
           unitName: p.unit.name,
-          qty: qtyText(g._sum.qty ?? '0'),
-          amount: moneyText(g._sum.amount ?? '0'),
+          qty: qtyText(g._sum?.qty ?? '0'),
+          amount: moneyText(g._sum?.amount ?? '0'),
         };
       })
       .filter((r) => r != null);
@@ -157,7 +159,10 @@ export class SaleService {
   // ---------------- 开单 ----------------
 
   async create(dto: SalesCreateDto, operator: JwtUserPayload, ip: string) {
-    await assertProductsExist(this.prisma, dto.items.map((i) => i.productId));
+    await assertProductsExist(
+      this.prisma,
+      dto.items.filter((i) => i.productId != null).map((i) => i.productId as number),
+    );
     const lines = await this.buildLines(dto.items);
     const totalAmount = this.computeTotal(lines);
     const { paidAmount, paymentStatus } = settlePayment({
@@ -187,7 +192,9 @@ export class SaleService {
               creatorId: BigInt(operator.sub),
               items: {
                 create: lines.map((l) => ({
-                  productId: l.productId,
+                  productId: l.productId != null ? BigInt(l.productId) : null,
+                  productName: l.productName ?? null,
+                  unitName: l.unitName ?? null,
                   qty: qtyText(l.qty),
                   unitPrice: moneyText(l.unitPrice),
                   discountRate: l.discountRate.toFixed(2),
@@ -245,7 +252,7 @@ export class SaleService {
         orderBy: { productId: 'asc' },
       });
       const lines: SaleOutboundLine[] = items.map((i) => ({
-        productId: Number(i.productId),
+        productId: i.productId != null ? Number(i.productId) : null,
         qty: qtyText(i.qty),
         unitPrice: moneyText(i.unitPrice),
         discountRate: Number(i.discountRate),
@@ -318,6 +325,8 @@ export class SaleService {
           orderBy: { productId: 'asc' },
         });
         for (const i of items) {
+          // 自定义行（productId 空）非库存商品，冲正不出入库
+          if (i.productId == null) continue;
           await this.inventory.changeStock(tx, {
             productId: Number(i.productId),
             changeQty: i.qty,
@@ -343,7 +352,9 @@ export class SaleService {
           remark: dto.remark,
           items: {
             create: lines.map((l) => ({
-              productId: l.productId,
+              productId: l.productId != null ? BigInt(l.productId) : null,
+              productName: l.productName ?? null,
+              unitName: l.unitName ?? null,
               qty: qtyText(l.qty),
               unitPrice: moneyText(l.unitPrice),
               discountRate: l.discountRate.toFixed(2),
@@ -399,6 +410,8 @@ export class SaleService {
           orderBy: { productId: 'asc' },
         });
         for (const i of items) {
+          // 自定义行（productId 空）非库存商品，作废回滚不出入库
+          if (i.productId == null) continue;
           await this.inventory.changeStock(tx, {
             productId: Number(i.productId),
             changeQty: i.qty,
@@ -467,21 +480,48 @@ export class SaleService {
   }
 
   /** 折算行金额（9.10：行金额唯一取整点）。
-   *  qty/unitPrice 为契约 canonical 文本，出口 SaleOutboundLine 金额字段均为 canonical 文本 */
+   *  qty/unitPrice 为契约 canonical 文本，出口 SaleOutboundLine 金额字段均为 canonical 文本。
+   *  自定义行（productId 空）：非库存商品——名称必填（服务端校验），不出库不扣库存不记成本，
+   *  名称/单位快照落库 */
   private async buildLines(
-    items: Array<{ productId: number; qty: string; unitPrice: string; discountRate: number; remark: string | null }>,
+    items: Array<{
+      productId: number | null;
+      name: string | null;
+      unit: string | null;
+      qty: string;
+      unitPrice: string;
+      discountRate: number;
+      remark: string | null;
+    }>,
   ): Promise<SaleOutboundLine[]> {
-    assertNoDuplicateProductIds(items.map((i) => i.productId));
+    const standard = items.filter((i) => i.productId != null);
+    assertNoDuplicateProductIds(standard.map((i) => i.productId as number));
     const products = await this.prisma.product.findMany({
-      where: { id: { in: items.map((i) => BigInt(i.productId)) } },
+      where: { id: { in: standard.map((i) => BigInt(i.productId as number)) } },
       select: { id: true, name: true },
     });
     const byId = new Map(products.map((p) => [Number(p.id), p]));
     return items.map((i) => {
+      if (i.productId == null) {
+        const name = (i.name ?? '').trim();
+        if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
+        return {
+          productId: null,
+          productName: name,
+          unitName: (i.unit ?? '').trim() || null,
+          qty: i.qty,
+          unitPrice: i.unitPrice,
+          discountRate: i.discountRate,
+          amount: moneyText(lineAmount(i.unitPrice, i.qty)),
+          remark: i.remark,
+        };
+      }
       const p = byId.get(i.productId);
       if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
       return {
         productId: i.productId,
+        productName: null,
+        unitName: null,
         qty: i.qty,
         unitPrice: i.unitPrice,
         discountRate: i.discountRate,
@@ -551,11 +591,11 @@ export class SaleService {
       ...this.headDto(row),
       items: row.items.map((i) => ({
         id: Number(i.id),
-        productId: Number(i.productId),
-        productName: i.product.name,
-        productCode: i.product.code,
-        spec: i.product.spec,
-        unitName: i.product.unit?.name ?? null,
+        productId: i.productId != null ? Number(i.productId) : null,
+        productName: i.productId != null ? (i.product?.name ?? '') : (i.productName ?? ''),
+        productCode: i.product?.code ?? null,
+        spec: i.product?.spec ?? null,
+        unitName: i.productId != null ? (i.product?.unit?.name ?? null) : (i.unitName ?? null),
         qty: qtyText(i.qty),
         unitPrice: moneyText(i.unitPrice),
         discountRate: Number(i.discountRate),
