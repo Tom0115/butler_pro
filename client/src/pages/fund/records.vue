@@ -186,6 +186,7 @@ function closePaymentModal() {
         @update:value="onTypeChange"
       />
       <search-input
+        :search-button="false"
         v-model:value="keyword"
         placeholder="单号 / 客户 / 供应商"
         style="width: 220px"

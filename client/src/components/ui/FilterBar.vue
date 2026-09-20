@@ -33,7 +33,6 @@ const emit = defineEmits<{
       <search-input
         :value="value"
         :placeholder="placeholder"
-        search-button
         style="width: 300px"
         @update:value="(v: string) => emit('update:value', v)"
         @keyup.enter="emit('search')"

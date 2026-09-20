@@ -139,6 +139,7 @@ function handleSort(parentId: number | null, ids: number[]) {
       </div>
 
       <search-input
+        :search-button="false"
         v-if="searchOpen"
         v-model:value="searchText"
         size="small"

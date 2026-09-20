@@ -75,6 +75,7 @@ function onBizTypeChange(v: string | null) {
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
       <search-input
+        :search-button="false"
         v-model:value="keyword"
         placeholder="商品名称 / 编码"
         style="width: 200px"

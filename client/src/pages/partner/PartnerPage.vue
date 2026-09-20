@@ -106,6 +106,7 @@ const columns = computed<DataTableColumn<SupplierDto>[]>(() => [
   <list-shell>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
       <search-input
+        :search-button="false"
         v-model:value="keyword"
         placeholder="名称 / 联系人 / 电话"
         style="width: 240px"

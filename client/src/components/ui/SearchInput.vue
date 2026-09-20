@@ -4,13 +4,11 @@ import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 defineOptions({ name: 'SearchInput' });
 
 /**
- * 搜索框统一组件：NInput + 最右侧搜索图标 + 可清除（清除 × 悬停时出现在图标左侧）。
+ * 搜索框统一组件：NInput + 按钮形态为默认（NInputGroup 无缝拼接主色"搜索"按钮，
+ * 点击触发 search 事件，与回车等效）；"即输即搜 / 内联小搜索"场景显式传
+ * :search-button="false" 退回放大镜图标形态。
  * 只承载关键字文本本身——防抖、翻页复位、回车应用等仍由页面接线；
  * 宽度由使用方经 class/style 指定（单根节点，属性透传到根元素）。
- *
- * 按钮形态（search-button）：输入框右端附加主色"搜索"按钮（NInputGroup 无缝拼接，
- * 点击触发 search 事件，与回车等效），用于"回车/按钮双触发"的应用制搜索页；
- * 未开启时保持放大镜图标形态，全站既有用法零变化。
  */
 withDefaults(
   defineProps<{
@@ -19,10 +17,10 @@ withDefaults(
     placeholder?: string;
     disabled?: boolean;
     size?: 'small' | 'medium' | 'large';
-    /** 按钮形态：右端附加主色"搜索"按钮 */
+    /** 按钮形态（默认开启）：false = 退回右端放大镜图标形态（即输即搜型页面用） */
     searchButton?: boolean;
   }>(),
-  { value: '', placeholder: '搜索', disabled: false, size: 'medium', searchButton: false },
+  { value: '', placeholder: '搜索', disabled: false, size: 'medium', searchButton: true },
 );
 
 const emit = defineEmits<{ 'update:value': [value: string]; search: [] }>();

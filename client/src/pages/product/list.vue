@@ -362,7 +362,6 @@ function closeImport() {
         <n-flex>
           <search-input
             v-model:value="keywordsDraft"
-            search-button
             placeholder="商品名称 / 编码 / 简拼 / 规格"
             title="支持多关键词空格分隔"
             style="width: 360px"

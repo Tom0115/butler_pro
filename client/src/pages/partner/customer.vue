@@ -289,7 +289,6 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
       <div class="flex flex-wrap items-center gap-[12px]">
         <search-input
           v-model:value="keywordsDraft"
-          search-button
           placeholder="名称 / 联系人 / 电话"
           style="width: 300px"
           @keyup.enter="applySearch"

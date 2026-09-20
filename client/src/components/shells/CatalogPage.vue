@@ -178,7 +178,6 @@ const actionColumns = computed<DataTableColumn<T>[]>(() => {
       <search-input
         v-model:value="keyword"
         placeholder="名称关键字"
-        searchButton
         style="width: 360px"
       />
     </template>

@@ -156,6 +156,7 @@ const drillOpen = computed({
     </h4>
     <div style="margin-bottom: 12px; display: inline-flex; gap: 8px; align-items: center">
       <search-input
+        :search-button="false"
         v-model:value="keyword"
         :placeholder="partyLabel + '名称'"
         style="width: 220px"
