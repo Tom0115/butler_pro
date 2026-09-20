@@ -218,6 +218,12 @@ const {
   closeSuggest,
 } = suggest;
 
+// 激活格最近合法值：decimal 列"纯非法字符击键拒绝"的恢复目标；激活时重置、每次接受的输入后更新
+let lastValid = '';
+watch(cell.activeCell, (a) => {
+  if (a) lastValid = String(a.rowObj[a.key] ?? '');
+});
+
 // 单元格输入统一入口：候选搜索（suggest 列）+ onChange 行内联动（EntryColumn.onChange）。
 // IME 组合中两者都不触发——compositionend 后浏览器会补发一次 input 事件，最终值必触发一次
 function onCellInput(e: Event, row: Row, ri: number, col: EntryColumn) {
@@ -228,11 +234,21 @@ function onCellInput(e: Event, row: Row, ri: number, col: EntryColumn) {
   if (col.inputMode === 'decimal') {
     const el = e.target as HTMLInputElement;
     const s = sanitizeMoneyInput(el.value);
+    // 纯非法字符击键（如全选后敲字母）：拒绝本次输入、恢复最近合法值——非法字符被吞，
+    // "本格只认数字"的标准反馈，110 不会被打字误伤清空；显式删除到空（el.value === ''）
+    // 是明确意图，不受影响。恢复后光标落末尾，属可接受的吞键副作用
+    if (s === '' && el.value !== '') {
+      // 泛型 Row 索引只读，经具体类型写入（同 use-active-cell 的 restoreValue 回填）
+      (row as EntryRow)[col.key] = lastValid;
+      el.value = lastValid;
+      return;
+    }
     if (s !== el.value) {
       // 泛型 Row 索引只读，经具体类型写入（同 use-active-cell 的 restoreValue 回填）
       (row as EntryRow)[col.key] = s;
       el.value = s;
     }
+    lastValid = s;
   }
   onSuggestCellInput(e, row, ri, col);
   col.onChange?.(row, ri);

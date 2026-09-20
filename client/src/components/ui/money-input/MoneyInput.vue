@@ -86,6 +86,14 @@ onBeforeUnmount(() => {
 // 合法态恒等零干扰、光标不跳；垃圾粘贴不再以原文停留）
 function onInput(v: string) {
   const s = sanitizeMoneyInput(v);
+  // 纯非法字符击键（如全选后敲字母）：拒绝本次输入、恢复模型值——"本格只认数字"的标准反馈，
+  // 已有值不会被打字误伤清空；显式删除到空（v === ''）是明确意图，不受影响
+  if (s === '' && v !== '') {
+    const el = nativeInput();
+    const want = props.modelValue ?? '';
+    if (el && el.value !== want) el.value = want;
+    return;
+  }
   if (s !== (props.modelValue ?? '')) emit('update:modelValue', s);
   const el = nativeInput();
   if (el && el.value !== s) el.value = s;
