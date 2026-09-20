@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'PurchaseList' });
-import ListShell from '@/components/page/ListShell.vue';
-import FilterBar from '@/components/page/FilterBar.vue';
+import ListShell from '@/components/shells/ListShell.vue';
+import FilterBar from '@/components/ui/FilterBar.vue';
 import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';

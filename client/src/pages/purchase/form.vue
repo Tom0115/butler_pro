@@ -18,7 +18,7 @@ import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
-import FormShell from '@/components/page/FormShell.vue';
+import FormShell from '@/components/shells/FormShell.vue';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney, lineAmountText, sumText } from '@/utils/money';

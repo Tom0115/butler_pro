@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'PurchaseReturn' });
-import ListShell from '@/components/page/ListShell.vue';
+import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NPopconfirm, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { PurchaseReturnDto } from '@butler/api-contracts';

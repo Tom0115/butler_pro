@@ -3,7 +3,7 @@ defineOptions({ name: 'ProductUnit' });
 import type { UnitDto } from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
-import CatalogPage from '@/components/page/CatalogPage.vue';
+import CatalogPage from '@/components/shells/CatalogPage.vue';
 import type { DataTableColumn } from '@/components/ui/data-table';
 
 const unitColumns: DataTableColumn<UnitDto>[] = [

@@ -17,7 +17,7 @@ import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
-import FormShell from '@/components/page/FormShell.vue';
+import FormShell from '@/components/shells/FormShell.vue';
 import CategoryEditModal, { type CategoryEditing } from './category/CategoryEditModal.vue';
 import { useCategoryActions, type CategorySavePayload } from './category/use-category-actions';
 import { parentCandidates } from './category/category-tree-options';

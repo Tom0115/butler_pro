@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryAdjust' });
-import ListShell from '@/components/page/ListShell.vue';
+import ListShell from '@/components/shells/ListShell.vue';
 import {
   NButton,
   NForm,

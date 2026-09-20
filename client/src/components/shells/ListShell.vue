@@ -18,23 +18,21 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
       <slot name="filter" />
     </div>
 
-    <div
+    <n-flex
       v-if="$slots.toolbar || $slots['toolbar-right']"
-      class="flex-none flex items-center justify-between flex-wrap gap-[12px] px-[14px] py-[18px]"
+      justify="space-between"
+      class="px-[14px] py-[18px]"
     >
-      <div class="flex items-center gap-[12px] min-w-0">
+      <n-flex>
         <slot name="toolbar" />
-      </div>
-      <div class="flex items-center gap-[12px]">
+      </n-flex>
+      <n-flex>
         <slot name="toolbar-right" />
-      </div>
-    </div>
+      </n-flex>
+    </n-flex>
 
-    <div
-      class="flex min-h-0 flex-1 flex-col"
-      :class="hasRows ? 'px-[14px]' : 'px-[14px] py-[12px]'"
-    >
+    <n-flex vertical class="flex-1" :class="hasRows ? 'px-[14px]' : 'px-[14px] py-[12px]'">
       <slot />
-    </div>
+    </n-flex>
   </div>
 </template>

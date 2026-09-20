@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'SystemUser' });
-import ListShell from '@/components/page/ListShell.vue';
+import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { USER_STATUS } from '@butler/api-contracts';

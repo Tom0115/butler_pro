@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { NScrollbar } from 'naive-ui';
 defineOptions({ name: 'FormShell' });
 
 /**

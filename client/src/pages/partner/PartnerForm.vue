@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton, NForm, NFormItem, NInput, NTooltip } from 'naive-ui';
 import AppIcon from '@/components/ui/AppIcon.vue';
-import FormShell from '@/components/page/FormShell.vue';
+import FormShell from '@/components/shells/FormShell.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { usePartnerForm } from './use-partner-form';
 

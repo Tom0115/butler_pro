@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryWarning' });
-import ListShell from '@/components/page/ListShell.vue';
+import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NRadioButton, NRadioGroup } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockWarningDto } from '@butler/api-contracts';

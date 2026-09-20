@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'ReportPurchase' });
-import ListShell from '@/components/page/ListShell.vue';
+import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NDatePicker } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';

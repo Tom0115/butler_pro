@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ListShell from '@/components/page/ListShell.vue';
+import ListShell from '@/components/shells/ListShell.vue';
 
 defineOptions({ name: 'ProductList' });
 import { NButton, NCheckbox, NDropdown, NModal, NSelect } from 'naive-ui';
@@ -359,7 +359,7 @@ function closeImport() {
     <category-panel :selected="panelSelected" @update:selected="onPanelSelect" />
     <list-shell>
       <template v-slot:filter>
-        <div class="flex gap-[12px]">
+        <n-flex>
           <search-input
             v-model:value="keywordsDraft"
             search-button
@@ -384,7 +384,7 @@ function closeImport() {
               />
             </template>
           </n-button>
-        </div>
+        </n-flex>
         <div
           v-show="advancedOpen"
           class="flex flex-wrap items-center gap-x-[32px] gap-y-[10px] mt-[12px]"

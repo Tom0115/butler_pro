@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ListShell from '@/components/page/ListShell.vue';
+import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NPopconfirm } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SupplierDto } from '@butler/api-contracts';

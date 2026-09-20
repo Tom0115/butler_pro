@@ -24,7 +24,7 @@ import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess } from '@/api/toast';
 import AppIcon from '@/components/ui/AppIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
-import ListShell from '@/components/page/ListShell.vue';
+import ListShell from '@/components/shells/ListShell.vue';
 defineOptions({ name: 'CatalogPage' });
 
 interface EditShape {

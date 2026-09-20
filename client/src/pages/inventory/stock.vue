@@ -1,8 +1,8 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStock' });
-import ListShell from '@/components/page/ListShell.vue';
-import FilterBar from '@/components/page/FilterBar.vue';
-import StatStrip from '@/components/page/StatStrip.vue';
+import ListShell from '@/components/shells/ListShell.vue';
+import FilterBar from '@/components/ui/FilterBar.vue';
+import StatStrip from '@/components/ui/StatStrip.vue';
 import { NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
