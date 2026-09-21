@@ -32,6 +32,8 @@ export function posLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       emptyDefault: '0',
+      // 零值红字警示：0 = 赠品 or 漏录价的确认提示（合法不拦截，与校验红描边两个通道）
+      warnZero: true,
       onChange: (row) => fns.onBaseChange(row as PosLine),
       // 浏览态千分位（编辑态裸值，与折扣率 % 同款"浏览带格式、编辑裸值"哲学）
       format: (row) => groupDigits(String((row as PosLine).listPrice ?? '')),
@@ -61,6 +63,7 @@ export function posLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       emptyDefault: '0',
+      warnZero: true,
       onChange: (row) => fns.onUnitPriceChange(row as PosLine),
       format: (row) => groupDigits(String((row as PosLine).unitPrice ?? '')),
     },

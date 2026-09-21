@@ -279,7 +279,7 @@ const columns: EntryColumn[] = [
   },
   { key: 'unit', label: '单位', width: 80, align: 'center', lockedWhen: lockIdentity },
   { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal', minimalDecimal: true },
-  { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal' },
+  { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal', warnZero: true },
   {
     key: 'discount',
     label: '折扣率',

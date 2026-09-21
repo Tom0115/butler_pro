@@ -123,6 +123,9 @@ interface EntryColumn {
   lockedWhen?: (row) => boolean;   // 行级动态锁（见 7.3）
   placeholder?: string; // 空格悬停提示 + 输入框 placeholder
   inputMode?: 'text' | 'decimal' | 'numeric'; // 触屏键盘类型；数量/金额用 'decimal'
+  minimalDecimal?: boolean; // decimal 归一出口：最简十进制（数量/折扣率），默认 canonical 固定位（金额）
+  emptyDefault?: string;    // 显式删空的离格落值（业务基线：数量 '1'/单价 '0'/折扣率 '100'）
+  warnZero?: boolean;       // 金额列零值警示：浏览态数字为 0 染红（赠品/漏录价的确认提示，红字与校验红描边两通道）
   suggest?: EntrySuggest;          // 候选补全（见第 11 节），仅可编辑列有效
   onChange?: (row, index) => void; // 本格输入触发的行内联动（见 7.4）
   format?: (row) => string;        // 非编辑态展示格式化

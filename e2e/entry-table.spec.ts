@@ -453,6 +453,29 @@ test('Ctrl+D 复制上一行：空行整行抄上一行、非空/首行无操作
   await expect(name0.locator('input')).toHaveValue('');
 });
 
+test('零值警示：金额列 0 浏览态红字、非 0 即消、空白与非金额列不标', async ({ page }) => {
+  const price1 = await cell(page, 1, '单价');
+  await price1.click();
+  await price1.locator('input').fill('0');
+  await (await cell(page, 1, '备注')).click();
+  await expect(price1.locator('.entry-text')).toHaveClass(/is-zero-warn/);
+
+  // 改成非 0 离格 → 红字即消（值驱动无状态）
+  await price1.click();
+  await price1.locator('input').fill('12.5');
+  await (await cell(page, 1, '备注')).click();
+  await expect(price1.locator('.entry-text')).not.toHaveClass(/is-zero-warn/);
+
+  // 空白不标（未提交的空）；非金额列（数量 0）不标
+  const price2 = await cell(page, 2, '单价');
+  await expect(price2.locator('.entry-text')).not.toHaveClass(/is-zero-warn/);
+  const qty3 = await cell(page, 3, '数量');
+  await qty3.click();
+  await qty3.locator('input').fill('0');
+  await (await cell(page, 3, '备注')).click();
+  await expect(qty3.locator('.entry-text')).not.toHaveClass(/is-zero-warn/);
+});
+
 test('候选层定位：下方展开锚定格底、两侧都不够时贴容器底永不裁顶', async ({ page }) => {
   // A. 正常下方展开：第 0 行搜索，层顶 ≈ 激活格底（内容坐标，误差 ≤2px）
   const name0 = await cell(page, 0, '商品名称');

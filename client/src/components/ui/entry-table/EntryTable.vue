@@ -321,6 +321,14 @@ function displayTitle(row: Row, col: EntryColumn): string | undefined {
   return text || undefined;
 }
 
+// 金额列零值警示（warnZero）：原值为 0 时浏览态染红。判原值不判显示文本——0/0.00 都算；
+// 空白（null/''，未提交的空）不标；非数字文本 NaN 恒 false 安全
+function isZeroValue(row: Row, col: EntryColumn): boolean {
+  if (!col.warnZero) return false;
+  const v = row[col.key];
+  return v != null && v !== '' && Number(v) === 0;
+}
+
 defineExpose({
   // 编程式聚焦某个单元格（供消费方做默认焦点等）
   focusCell: setActive,
@@ -446,7 +454,7 @@ defineExpose({
                 <span
                   v-else
                   class="entry-text"
-                  :class="{ 'is-blank': !cellText(row, col) }"
+                  :class="{ 'is-blank': !cellText(row, col), 'is-zero-warn': isZeroValue(row, col) }"
                   :data-placeholder="col.placeholder ?? col.emptyDefault"
                   :title="cellErrorOf(ri, col.key) ?? displayTitle(row, col)"
                   >{{ cellText(row, col) }}</span
@@ -799,9 +807,15 @@ defineExpose({
 }
 
 /* 空的可编辑格悬停时用 placeholder 提示（纯 CSS，不切换元素） */
-.entry-table td.entry-cell:not(.is-static):hover .entry-text.is-blank::before {
+.entry-table tbody td.entry-cell:not(.is-static):hover .entry-text.is-blank::before {
   content: attr(data-placeholder);
   color: var(--et-text-weak);
+}
+
+/* 金额列零值警示（warnZero）：只染数字不描边——与校验失败的红 inset 描边分属两个通道
+   （文本 vs 描边），一格既是 0 又有校验错误时共存各自成立；编辑态不标 */
+.entry-table td.entry-cell .entry-text.is-zero-warn {
+  color: var(--et-error);
 }
 
 /* 绑定行被锁的身份格：值由商品档案带出、本单不可改——文字颜色与其他格一致（不灰显），不可编辑靠交互表达
