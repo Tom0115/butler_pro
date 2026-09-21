@@ -113,7 +113,6 @@ const {
 } = cell;
 
 const suggest = useEntrySuggest<Row>({
-  rows: () => props.rows,
   columns: () => visibleColumns.value,
   activeCell: cell.activeCell,
   activeInputEl: cell.activeInputEl,

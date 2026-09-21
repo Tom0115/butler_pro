@@ -2,13 +2,29 @@ import { computed, ref, shallowRef, toRaw, watch, onBeforeUnmount, type Ref } fr
 import type { ActiveCell } from './use-active-cell';
 import type { EntryColumn, EntryRow, EntrySuggest } from './types';
 
-// 下拉行高估算（与 EntrySuggestLayer 样式一致）：单行候选 32；两行主列（列声明 secondary）48；表头 30 + 上下 padding 8
+// 下拉行高估算（与 EntrySuggestLayer 样式一致，改样式须同步这里）：单行候选 32；两行主列（列声明
+// secondary）48；表头 30 + 上下 padding 8；loading/空提示一行 34
 const SG_ROW_H = 32;
 const SG_STACKED_ROW_H = 48;
+const SG_HEADER_H = 30;
+const SG_HINT_H = 34;
+const SG_PADDING_Y = 8;
 // 下拉最大高度：单行形态约 7 条；两行形态行更高，放宽到约 6 条，不至于两行刚展开就出滚动条
 const SG_MAX_H = 240;
 const SG_STACKED_MAX_H = 330;
 const SUGGEST_MIN_WIDTH = 360;
+// 列定义 suggest 的缺省行为（EntrySuggest.debounce / minLength 未声明时）
+const DEFAULT_DEBOUNCE_MS = 200;
+const DEFAULT_MIN_LENGTH = 1;
+
+// 一次待发/在途的搜索请求（非响应式过程态）：候选配置 + 关键词 + 发起格身份（竞态比对的基准）
+interface SuggestRequest<Row extends EntryRow> {
+  cfg: EntrySuggest;
+  keyword: string;
+  row: Row;
+  rowIndex: number;
+  key: string;
+}
 
 // 候选下拉状态机（业务无关：表格管下拉/键盘/防抖/竞态，消费方管搜什么/怎么画/填什么）：
 // - 输入防抖搜索：关键词直接读 input 值；输入法组合中不搜，Vue 在 compositionend 后会补发一次 input 事件
@@ -17,7 +33,6 @@ const SUGGEST_MIN_WIDTH = 360;
 // - 选中候选：消费方写行（onPick）→ 焦点落 pickJumpTo 指定格（未配置/配错 key 回落下一可编辑格）
 // - 定位：滚动容器内的绝对定位层，坐标 = 视口坐标 − 容器视口原点 + 滚动量；随内容原生滚动、被容器裁剪
 export function useEntrySuggest<Row extends EntryRow>(options: {
-  rows: () => Row[];
   columns: () => EntryColumn[];
   activeCell: Ref<ActiveCell<Row> | null>;
   // 激活格输入框：定位以它所在 td 为锚
@@ -28,7 +43,8 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
   setActive: (row: number, key: string) => void;
   moveNext: (rowIndex: number, key: string) => void;
 }) {
-  // UI 态（驱动下拉渲染）
+  // ---------------- UI 态（驱动下拉渲染）与过程态（不进响应式） ----------------
+
   const sgOpen = ref(false);
   const sgLoading = ref(false);
   const sgItems = shallowRef<unknown[]>([]);
@@ -37,16 +53,9 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
   const sgKeyword = ref('');
   const sgStyle = ref<Record<string, string>>({});
 
-  // 过程态（不进响应式）：防抖定时器、待发请求、请求序号（旧响应丢弃）、"回车时结果未到 → 到达即选首条"
-  interface SuggestRequest {
-    cfg: EntrySuggest;
-    keyword: string;
-    row: Row;
-    rowIndex: number;
-    key: string;
-  }
+  // 防抖定时器、待发请求、请求序号（旧响应丢弃）、"回车时结果未到 → 到达即选首条"
   let sgTimer = 0;
-  let sgReq: SuggestRequest | null = null;
+  let sgReq: SuggestRequest<Row> | null = null;
   let sgSeq = 0;
   let sgPickOnArrive = false;
 
@@ -57,14 +66,16 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
     return options.columns().find((c) => c.key === a.key)?.suggest ?? null;
   });
 
-  // 输入即防抖搜索。关键词直接读 input 值（不依赖 v-model 监听顺序）；输入法组合中不搜，Vue 在 compositionend 后
-  // 会补发一次 input 事件，此时再搜
+  // ---------------- 搜索流 ----------------
+
+  // 输入即防抖搜索。关键词直接读 input 值（不依赖 v-model 监听顺序）；输入法组合中不搜，Vue 在 compositionend
+  // 后会补发一次 input 事件，此时再搜
   function onCellInput(e: Event, row: Row, rowIndex: number, col: EntryColumn) {
     const cfg = col.suggest;
     if (!cfg || (e as InputEvent).isComposing) return;
     const keyword = (e.target as HTMLInputElement).value.trim();
     clearSuggestTimer();
-    if (keyword.length < (cfg.minLength ?? 1)) {
+    if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) {
       closeSuggest();
       return;
     }
@@ -72,7 +83,7 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
     sgTimer = window.setTimeout(() => {
       sgTimer = 0;
       void runSearch();
-    }, cfg.debounce ?? 200);
+    }, cfg.debounce ?? DEFAULT_DEBOUNCE_MS);
   }
 
   function clearSuggestTimer() {
@@ -111,6 +122,8 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
     }
   }
 
+  // ---------------- 键盘接管 ----------------
+
   // 候选列表的键盘接管：返回 true 表示事件已处理（跳格逻辑不再执行）
   function onSuggestKeydown(e: KeyboardEvent): boolean {
     if (sgOpen.value && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -141,6 +154,8 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
     return false;
   }
 
+  // ---------------- 选中候选 ----------------
+
   // 选中候选：消费方写行 → 焦点落 pickJumpTo 指定格（setActive 自带聚焦+全选，打字即录）；
   // 未配置、配错 key、或指向静态列时回落"下一可编辑格"，误配置优雅降级不卡焦点
   function pickSuggest(i: number) {
@@ -159,6 +174,8 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
     }
     options.moveNext(a.row, a.key);
   }
+
+  // ---------------- 开关与定位 ----------------
 
   function openSuggest() {
     if (sgOpen.value) return;
@@ -183,8 +200,7 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
   // 下拉是滚动容器内的绝对定位层：坐标 = 视口坐标 − 容器视口原点 + 滚动量。
   // 不用 Teleport + fixed——fixed 层在滚动时由合成线程先滚、JS 事件后追，会滞后一两帧浮在页面上；
   // 绝对定位随内容原生滚动且被容器 overflow 裁剪，结构上盖不到表格外（z-index 只需压过吸顶表头/合计）。
-  // 下方空间不够且上方更宽裕时翻到单元格上方；高度按候选数与行形态估算，宽度取单元格宽与配置宽的较大者、
-  // 再钳进容器可视宽（下限仍不低于配置宽，极窄容器宁可被裁剪也不缩成不可用的窄条），左缘夹在可视区内
+  // 宽高与上翻的几何计算见 computeSuggestStyle（纯函数）
   function updateSuggestPos() {
     const wrap = options.wrapEl.value;
     const td = options.activeInputEl.value?.closest('td');
@@ -192,6 +208,8 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
     if (!wrap || !td || !cfg) return;
     sgStyle.value = computeSuggestStyle(wrap, td, cfg, sgItems.value.length);
   }
+
+  // ---------------- 生命周期 ----------------
 
   // 激活格切换：关掉上一格的候选列表（聚焦由 useActiveCell 自行 watch）
   watch(options.activeCell, () => {
@@ -228,20 +246,22 @@ function computeSuggestStyle(
   const wrapR = wrap.getBoundingClientRect();
   const width = Math.min(
     Math.max(tdR.width, cfg.width ?? SUGGEST_MIN_WIDTH),
-    Math.max(wrap.clientWidth - 8, SUGGEST_MIN_WIDTH),
+    Math.max(wrap.clientWidth - SG_PADDING_Y, SUGGEST_MIN_WIDTH),
   );
   const left = Math.max(
     wrap.scrollLeft,
-    Math.min(tdR.left - wrapR.left + wrap.scrollLeft, wrap.scrollLeft + wrap.clientWidth - width - 8),
+    Math.min(tdR.left - wrapR.left + wrap.scrollLeft, wrap.scrollLeft + wrap.clientWidth - width - SG_PADDING_Y),
   );
   const spaceBelow = wrapR.bottom - Math.max(wrapR.top, tdR.bottom);
   const stacked = !!cfg.columns?.some((c) => c.secondary);
   const estHeight = Math.min(
     stacked ? SG_STACKED_MAX_H : SG_MAX_H,
-    itemCount ? 30 + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + 8 : 34,
+    itemCount
+      ? SG_HEADER_H + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + SG_PADDING_Y
+      : SG_HINT_H,
   );
   const spaceAbove = tdR.top - wrapR.top;
-  const flip = spaceBelow < estHeight + 8 && spaceAbove > spaceBelow;
+  const flip = spaceBelow < estHeight + SG_PADDING_Y && spaceAbove > spaceBelow;
   const top = flip
     ? tdR.top - wrapR.top + wrap.scrollTop - estHeight - 4
     : tdR.bottom - wrapR.top + wrap.scrollTop;
