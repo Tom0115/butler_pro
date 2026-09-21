@@ -82,6 +82,6 @@ export function productSuggest(options: ProductSuggestOptions = {}) {
     // 选中即落数量格：名称/规格/单位/价格已由 onPick 带出，数量是选中后第一个要录的字段（销售/采购一致）
     pickJumpTo: 'qty',
     width: canSeeCost ? SUGGEST_WIDTH : SUGGEST_WIDTH - PURCHASE_PRICE_COL_WIDTH,
-    emptyText: '无匹配商品',
+    emptyText: '无匹配商品，回车跳下一格',
   });
 }

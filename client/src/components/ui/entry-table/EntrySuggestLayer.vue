@@ -86,7 +86,7 @@ watch(
   >
     <div
       v-if="loading && !items.length"
-      class="entry-suggest-hint"
+      class="entry-suggest-hint is-loading"
     >
       搜索中…
     </div>
@@ -94,7 +94,7 @@ watch(
       v-else-if="!items.length"
       class="entry-suggest-hint"
     >
-      {{ suggest?.emptyText ?? '无匹配' }}
+      {{ suggest?.emptyText ?? '无匹配，回车跳下一格' }}
     </div>
     <!-- 表格形式：表头 + 列对齐的 mini 表格（列由 suggest.columns 定义） -->
     <table
@@ -255,6 +255,21 @@ watch(
 
 .entry-suggest-table tbody tr.is-highlight {
   background: var(--et-row-hover);
+  color: #000;
+}
+
+/* 高亮行的左缘主色竖条：画在首格 inset 上（不占布局；tr 自身的 box-shadow 在 collapsed
+   边框下渲染不可靠）——键盘流里「回车会选中哪条」的确认感，浅蓝底 + 竖条 + 文字加深一档
+   （黑度，不与 .sg-hl 主色命中高亮冲突） */
+.entry-suggest-table tbody tr.is-highlight td:first-child {
+  box-shadow: inset 3px 0 0 var(--et-primary);
+}
+
+/* 列表形式（无 columns）的高亮：与表格形式同款增强 */
+.entry-suggest-item.is-highlight {
+  background: var(--et-row-hover);
+  color: #000;
+  box-shadow: inset 3px 0 0 var(--et-primary);
 }
 
 /* 候选下拉的列对齐 class（主表的 .ta-* 挂在 .entry-table 子树，下拉在本组件内） */
@@ -266,8 +281,32 @@ watch(
   text-align: right;
 }
 
+/* 搜索中/无匹配提示：预留 68px（≈ 表头 + 1 行候选）并垂直居中——结果到达时的高度跳动
+   从 34→结果高 收敛为 68→结果高；文案同时承担键盘流教学（回车跳下一格） */
 .entry-suggest-hint {
+  display: flex;
+  align-items: center;
+  min-height: 68px;
   padding: 6px 12px;
   color: var(--et-text-weak);
+}
+
+/* 加载 spinner：12px 主色顶弧旋转（纯 CSS，无依赖） */
+.entry-suggest-hint.is-loading::before {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border: 2px solid var(--et-border);
+  border-top-color: var(--et-primary);
+  border-radius: 50%;
+  animation: entry-suggest-spin 0.8s linear infinite;
+}
+
+@keyframes entry-suggest-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

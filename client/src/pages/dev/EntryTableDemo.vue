@@ -239,7 +239,7 @@ const mockProductSuggest = defineSuggest<MockProduct>({
   // 与 product-suggest 一致：选中直落数量格
   pickJumpTo: 'qty',
   width: 800,
-  emptyText: '无匹配商品',
+  emptyText: '无匹配商品，回车跳下一格',
 });
 const nameSuggest = new URLSearchParams(window.location.search).has('real')
   ? productSuggest()

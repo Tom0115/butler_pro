@@ -59,6 +59,12 @@ export function useActiveCell<Row extends EntryRow>(options: {
     return a != null && toRaw(a.rowObj) === toRaw(row) && a.key === key;
   }
 
+  // 激活格所在行（按行对象身份）：行级锚点底色用——宽表横向扫视不丢行
+  function isActiveRow(row: Row): boolean {
+    const a = activeCell.value;
+    return a != null && toRaw(a.rowObj) === toRaw(row);
+  }
+
   // 某行的可跳格列（顺序即跳格顺序）：静态列与该行被锁定的格不参与——跳格链按行动态（绑定行/自定义行不同）
   function navColumnsOf(row: Row): EntryColumn[] {
     return options.columns().filter((c) => !isStatic(c) && !(c.lockedWhen?.(row) ?? false));
@@ -270,6 +276,7 @@ export function useActiveCell<Row extends EntryRow>(options: {
     activeCell,
     activeInputEl,
     isActive,
+    isActiveRow,
     isLockedCell,
     navColumnsOf,
     setActive,

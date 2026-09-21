@@ -102,6 +102,7 @@ const cell = useActiveCell<Row>({
 });
 const {
   isActive,
+  isActiveRow,
   isLockedCell,
   activate,
   setActive,
@@ -248,6 +249,16 @@ function cellText(row: Row, col: EntryColumn): string {
   return col.format ? col.format(row) : v == null ? '' : String(v);
 }
 
+// 展示态 title：硬锁定格带归属说明（全文 + 提示两行，title 换行渲染——可发现性靠悬停，
+// 「不灰显」决策不变）；普通格全文兜底（列宽拖拽后看全）
+function displayTitle(row: Row, col: EntryColumn): string | undefined {
+  const text = cellText(row, col);
+  if (isLockedCell(row, col)) {
+    return text ? `${text}\n（由档案带出，不可编辑）` : '由档案带出，不可编辑';
+  }
+  return text || undefined;
+}
+
 defineExpose({
   // 编程式聚焦某个单元格（供消费方做默认焦点等）
   focusCell: setActive,
@@ -306,7 +317,11 @@ defineExpose({
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, ri) in rows" :key="ri">
+          <tr
+            v-for="(row, ri) in rows"
+            :key="ri"
+            :class="{ 'is-row-active': isActiveRow(row) }"
+          >
             <td class="idx">
               <span class="idx-num">{{ ri + 1 }}</span>
               <span class="row-ops">
@@ -369,7 +384,7 @@ defineExpose({
                   class="entry-text"
                   :class="{ 'is-blank': !cellText(row, col) }"
                   :data-placeholder="col.placeholder ?? col.emptyDefault"
-                  :title="cellText(row, col) || undefined"
+                  :title="displayTitle(row, col)"
                   >{{ cellText(row, col) }}</span
                 >
               </div>
@@ -416,6 +431,7 @@ defineExpose({
   --et-primary: var(--color-primary, #1677ff);
   --et-error: var(--color-error, #d03050);
   --et-row-hover: var(--color-primary-bg, #e6f4ff);
+  --et-row-active-bg: #fafafa;
   --et-th-bg: #fafafa;
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
@@ -614,7 +630,9 @@ defineExpose({
   display: none;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  /* 钮距 8px：与下方 ::after 的 4px 外扩恰好相切不重叠——邻钮命中区重叠会把误触引向
+     删除（⊖ 在 DOM 后渲染，层叠在上），必须避开 */
+  gap: 8px;
   height: 100%;
 }
 
@@ -628,6 +646,7 @@ defineExpose({
 
 /* 圆形底色 + 白色线形图标：加号主色、减号危险色 */
 .row-op {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -638,6 +657,15 @@ defineExpose({
   border-radius: 50%;
   color: #fff;
   cursor: pointer;
+}
+
+/* 触屏命中区外扩：视觉 18px 不变、命中 26px（≥24 触屏下限）——透明伪元素不占布局，
+   行高 34px 上下各留 8px 足够容纳 4px 外扩不被 td overflow:hidden 裁掉 */
+.row-op::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
 }
 
 .row-op.is-add {
@@ -652,9 +680,25 @@ defineExpose({
   opacity: 0.85;
 }
 
-/* 可编辑格：文本光标提示"点击即可填写" */
+/* 可编辑格：文本光标提示"点击即可填写"；硬锁定格 not-allowed 即时表达不可编辑
+   （不灰显决策不变，可发现性靠光标与 title） */
 .entry-table tbody td.entry-cell:not(.is-static) {
   cursor: text;
+}
+
+.entry-table td.entry-cell.is-locked {
+  cursor: not-allowed;
+}
+
+/* 当前激活行：极淡中性底作行级锚点——宽表（9+ 列）横向扫视不丢行；用中性灰不用主色浅阶，
+   不与主色语义打架。叠层靠特异性：行 hover 色特异性更高覆盖其上（悬停时 hover 优先）、
+   激活格自身白底由下一句保持（描边格干净）；冻结序号格随行同色（sticky 遮挡底必须不透明） */
+.entry-table tbody tr.is-row-active td {
+  background: var(--et-row-active-bg);
+}
+
+.entry-table tbody tr.is-row-active td.entry-cell.is-active {
+  background: #fff;
 }
 
 /* 行悬停高亮：品牌色浅阶；激活格不高亮（高亮不得盖到 input 上） */

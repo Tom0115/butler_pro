@@ -27,7 +27,7 @@ export interface EntrySuggest<Item = unknown> {
   debounce?: number;
   // 下拉宽度 px；实际取"单元格宽"与此值的较大者，默认 360
   width?: number;
-  // 无匹配时的提示文案，默认"无匹配"
+  // 无匹配时的提示文案，默认"无匹配，回车跳下一格"（空态兼教键盘流）
   emptyText?: string;
 }
 

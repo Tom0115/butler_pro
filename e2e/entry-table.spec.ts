@@ -353,6 +353,27 @@ test('修饰键与搜索在途方向键：Ctrl+↓ 不劫持、防抖窗口内 �
   await expect.poll(() => activeHeader(page)).toBe('商品名称');
 });
 
+test('激活行指示与空态引导：行锚点类随激活切换、无匹配文案教键盘流', async ({ page }) => {
+  // ① 激活行指示（宽表横向扫视的行锚点）：激活第 1 行 → 该行 is-row-active；
+  // 换到第 3 行数量格 → 旧行移除、新行命中
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await expect(page.locator('.entry-table tbody tr').nth(1)).toHaveClass(/is-row-active/);
+  const qty3 = await cell(page, 3, '数量');
+  await qty3.click();
+  await expect(page.locator('.entry-table tbody tr').nth(1)).not.toHaveClass(/is-row-active/);
+  await expect(page.locator('.entry-table tbody tr').nth(3)).toHaveClass(/is-row-active/);
+
+  // ② 空态引导：无匹配时提示带"回车跳下一格"，且回车确实走普通跳格——未绑定行的下一可编辑格
+  // 是规格型号（链 = 名称 → 规格型号 → 单位 → 数量…；绑定行才会跳过身份格落数量）
+  const name2 = await cell(page, 2, '商品名称');
+  await name2.click();
+  await name2.locator('input').fill('zzzz-不匹配');
+  await expect(page.locator('.entry-suggest-hint')).toHaveText(/回车跳下一格/);
+  await name2.locator('input').press('Enter');
+  await expect.poll(() => activeHeader(page)).toBe('规格型号');
+});
+
 test('候选层定位：下方展开锚定格底、两侧都不够时贴容器底永不裁顶', async ({ page }) => {
   // A. 正常下方展开：第 0 行搜索，层顶 ≈ 激活格底（内容坐标，误差 ≤2px）
   const name0 = await cell(page, 0, '商品名称');

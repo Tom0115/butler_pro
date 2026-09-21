@@ -3,11 +3,12 @@ import type { ActiveCell } from './use-active-cell';
 import type { EntryColumn, EntryRow, EntrySuggest } from './types';
 
 // 下拉行高估算（与 EntrySuggestLayer 样式一致，改样式须同步这里）：单行候选 32；两行主列（列声明
-// secondary）48；表头 30 + 上下 padding 8；loading/空提示一行 34
+// secondary）48；表头 30 + 上下 padding 8；loading/空态预留 68（spinner + 引导文案垂直居中，
+// 也把结果到达的高度跳动从 34→结果高收敛为 68→结果高）
 const SG_ROW_H = 32;
 const SG_STACKED_ROW_H = 48;
 const SG_HEADER_H = 30;
-const SG_HINT_H = 34;
+const SG_HINT_H = 68;
 const SG_PADDING_Y = 8;
 // 下拉最大高度：单行形态约 7 条；两行形态行更高，放宽到约 6 条，不至于两行刚展开就出滚动条
 const SG_MAX_H = 240;
