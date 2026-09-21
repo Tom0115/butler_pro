@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
+import { computed, h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
 import { alignClass, cssWidth } from './cell';
 import { highlightText, splitKeywords } from './suggest';
 import type { EntrySuggest, EntrySuggestColumn } from './types';
@@ -27,28 +27,34 @@ const emit = defineEmits<{
 
 const rootEl = ref<HTMLElement | null>(null);
 
+// ---------------- 视图构建 ----------------
+
+// 命中高亮的分词：同一关键词全表只分一次（此前每个文本列 × 每行各分一次，7 列 × 20 行 ≈ 140 次）；
+// SuggestItemView 在父渲染 effect 内执行，computed 缓存正确生效
+const tokens = computed(() => splitKeywords(props.keyword));
+
 // 候选单元格视图。表格形式：render 优先（消费方自理，不做高亮/title）；否则 key 直取纯文本并做命中词高亮，
 // 列声明 secondary 时渲染主行 + 副行的两行结构（副行为空则退回单行）。列表形式走 suggest.render。
-// 运行时声明 props：函数式组件不声明则全部按 attrs 落到根节点（item/column 会被序列化成 DOM 属性）
+// 运行时声明 props：函数式组件不声明则全部按 attrs 落到根节点（item/column 会被序列化成 DOM 属性）。
+// 列表形式的回落读外层 props.suggest——函数式组件无自身渲染 effect，重渲染依赖父组件渲染 effect
+// 重新执行本函数（外层 props 变化 → 父 re-render → 此处读到最新值），勿改为脱离父作用域的独立组件
 const SuggestItemView: FunctionalComponent<{
   item: unknown;
   column?: EntrySuggestColumn;
-  keyword?: string;
 }> = (p) => {
   if (p.column) {
     if (p.column.render) return p.column.render(p.item);
-    const tokens = splitKeywords(p.keyword ?? '');
     const main = String((p.item as Record<string, unknown>)[p.column.key] ?? '');
     const sub = p.column.secondary?.(p.item) ?? '';
-    if (!sub) return highlightText(main, tokens);
+    if (!sub) return highlightText(main, tokens.value);
     return h('span', { class: 'sg-stack' }, [
-      h('span', { class: 'sg-main' }, highlightText(main, tokens)),
-      h('span', { class: 'sg-sub' }, highlightText(sub, tokens)),
+      h('span', { class: 'sg-main' }, highlightText(main, tokens.value)),
+      h('span', { class: 'sg-sub' }, highlightText(sub, tokens.value)),
     ]);
   }
   return props.suggest?.render ? props.suggest.render(p.item) : String(p.item);
 };
-SuggestItemView.props = ['item', 'column', 'keyword'];
+SuggestItemView.props = ['item', 'column'];
 
 // 纯文本列（key 直取）的 td 原生 title 兜底全文，两行主列把主/副行都带上；render 列由消费方自理
 function sgCellTitle(col: EntrySuggestColumn, item: unknown): string | undefined {
@@ -58,6 +64,8 @@ function sgCellTitle(col: EntrySuggestColumn, item: unknown): string | undefined
   const text = sub ? `${main}\n${sub}` : main;
   return text || undefined;
 }
+
+// ---------------- 行为 ----------------
 
 // 高亮项随键盘滚入列表可视区
 watch(
@@ -131,7 +139,6 @@ watch(
             <suggest-item-view
               :item="item"
               :column="c"
-              :keyword="keyword"
             />
           </td>
         </tr>
