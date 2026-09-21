@@ -617,12 +617,22 @@ defineExpose({
   border-bottom: 1px solid var(--et-border);
 }
 
-/* 激活列的表头强调：与激活行底色构成十字锚点（横向定位辅助）——底缘 2px 主色指示条替换该格
+/* 激活列的表头强调：与激活行底色构成十字锚点（横向定位辅助）——底缘 2px 主色指示条盖住该格
    1px 灰底边（naive Tabs 页签式），文字保持常规色：主色文字在 #fafafa 上仅 3.9:1 过不了文本
-   AA，图形通道只需 3:1；与激活格 2px 主色描边构成同色同粗的图形语言。border-box 下换 2px
-   底边盒子高度不变（文字中心上移 0.5px，不可感知） */
-.entry-table th.is-col-active {
-  border-bottom: 2px solid var(--et-primary);
+   AA，图形通道只需 3:1；与激活格 2px 主色描边构成同色同粗的图形语言。指示条用绝对定位覆盖层
+   而非 border-bottom 换宽——border 是布局属性，1px→2px 内容盒矮 1px、同表头行基线重排会带动
+   文字跳动（激活切换瞬间肉眼可见，2026-09-22 实测推翻"0.5px 不可感知"的预估）；覆盖层
+   paint-only 零布局。sticky 的 th 即定位元素、天然充当 ::after 的包含块（col-resizer 同款）；
+   bottom:-1px 压住灰底边、上叠 1px 进内容区；pointer-events:none 不拦列宽手柄命中区 */
+.entry-table th.is-col-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--et-primary);
+  pointer-events: none;
 }
 
 /* 列宽手柄：贴 th 右缘 8px 命中区（全在本列内，不越界到下一列被其背景遮挡），视觉为悬停/拖拽时的 2px 主色线 */
