@@ -1,0 +1,274 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+// EntryTable 开单表格的核心行为链持久化用例（组件回归护栏）：
+// 载体 = 演示页 /dev/entry-table——mock 数据（150ms 模拟延迟恰好覆盖 suggest 竞态）、
+// 免后端免登录（占位 butler-auth 过纯前端守卫）、静态样本、列定义覆盖全部特性
+// （锁定/suggest/decimal/静态列/默认隐藏）。自包含：只需 webServer 起的 vite，无需 server/数据库。
+// 演示页列名：商品名称 | 规格型号 | 单位 | 数量 | 单价 | 折扣率 | 折扣价(静态) | 金额(静态) | 备注；
+// 商品编码/品牌默认隐藏（面板可见）。mock 搜「开」首条 = 德力西小型断路器空气开关…
+
+const DEMO = '/dev/entry-table';
+
+// 每用例独立环境：占位登录态过纯前端守卫。清理不需要——Playwright 每 test 全新 context，
+// storage 天然为空；且 addInitScript 每次导航（含用例内的 reload）都会重跑，
+// 若在此清持久化键会把用例中途落盘的数据自毁
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'butler-auth',
+      JSON.stringify({
+        token: 'e2e-placeholder',
+        user: { id: 1, username: 'e2e', name: 'e2e', role: 'admin', permissions: [], mustChangePassword: false },
+      }),
+    );
+  });
+  await page.goto(DEMO);
+  await expect(page.locator('.entry-table thead th')).toHaveCount(10); // 序号 + 9 默认列
+});
+
+// 按表头文本取某行某列的 td（表头数组含序号列首项，与 td 下标天然对齐）
+async function cell(page: Page, row: number, header: string): Promise<Locator> {
+  const headers = await page.locator('.entry-table thead th').allInnerTexts();
+  const idx = headers.findIndex((h) => h.trim() === header);
+  expect(idx, `列头存在：${header}`).toBeGreaterThan(0);
+  return page.locator('.entry-table tbody tr').nth(row).locator('td').nth(idx);
+}
+
+// 当前激活格所在列的表头名
+async function activeHeader(page: Page): Promise<string> {
+  const headers = await page.locator('.entry-table thead th').allInnerTexts();
+  const td = page.locator('.entry-cell.is-active').first();
+  const idx = await td.evaluate((el) => [...(el.parentElement as HTMLElement).children].indexOf(el));
+  return (headers[idx] ?? '').trim();
+}
+
+// 非编辑态展示文本（编辑态下 span 不存在，返回空串）
+async function cellText(page: Page, row: number, header: string): Promise<string> {
+  const td = await cell(page, row, header);
+  return (await td.locator('.entry-text').textContent()) ?? '';
+}
+
+test('decimal 链路：全角净化 / 杂字符收敛 / 吞键恢复 / minimal 与 canonical 归一', async ({ page }) => {
+  const qty = await cell(page, 0, '数量');
+  await qty.click();
+  const input = qty.locator('input');
+  await expect(input).toBeFocused();
+
+  // 全角数字与杂字符收敛为打字中间态
+  await input.fill('１２');
+  await expect(input).toHaveValue('12');
+  await input.fill('12abc');
+  await expect(input).toHaveValue('12');
+
+  // 纯非法击键（全选替换为字母）：吞键恢复最近合法值
+  await input.fill('abc');
+  await expect(input).toHaveValue('12');
+
+  // 退出激活归一：数量列 minimalDecimal（2.555 → 2.56）
+  await input.fill('2.555');
+  (await cell(page, 0, '单价')).click();
+  await expect.poll(() => cellText(page, 0, '数量')).toBe('2.56');
+
+  // 单价列 canonical（12.5 → 12.50）
+  const price = await cell(page, 0, '单价');
+  await price.click();
+  await price.locator('input').fill('12.5');
+  (await cell(page, 0, '折扣率')).click();
+  await expect.poll(() => cellText(page, 0, '单价')).toBe('12.50');
+});
+
+test('suggest 竞态：输入后立即回车 → 到达即选首条 + pickJumpTo 落数量格', async ({ page }) => {
+  const name = await cell(page, 0, '商品名称');
+  await name.click();
+  const input = name.locator('input');
+  // 立即回车（防抖 200ms 未到）：立即搜并"到达即选首条"
+  await input.fill('开');
+  await input.press('Enter');
+
+  await expect.poll(() => cellText(page, 0, '商品名称')).toContain('德力西');
+  // 选中后焦点落数量格（pickJumpTo），候选层关闭
+  await expect.poll(() => activeHeader(page)).toBe('数量');
+  await expect(page.locator('.entry-suggest')).toHaveCount(0);
+  // 选品写入：单位带出（onPick 写行）
+  await expect.poll(async () => (await cellText(page, 0, '单位')).length).toBeGreaterThan(0);
+});
+
+test('锁定双形态：绑定行身份格硬锁不可激活，名称格重搜入口离开未选回填', async ({ page }) => {
+  // 先选品（竞态路径）绑定行
+  const name = await cell(page, 0, '商品名称');
+  await name.click();
+  await name.locator('input').fill('开');
+  await name.locator('input').press('Enter');
+  await expect.poll(() => cellText(page, 0, '商品名称')).toContain('德力西');
+
+  // 硬锁：规格格带 is-locked 且点击不出输入框
+  const spec = await cell(page, 0, '规格型号');
+  await expect(spec).toHaveClass(/is-locked/);
+  await spec.click();
+  await expect(spec.locator('input')).toHaveCount(0);
+
+  // 重搜入口：名称格仍可激活，输入乱串后离开未选中 → 回填原值
+  await name.click();
+  await expect(name.locator('input')).toHaveCount(1);
+  const before = await name.locator('input').inputValue();
+  await name.locator('input').fill('xyz不选');
+  (await cell(page, 0, '备注')).click();
+  await expect.poll(() => cellText(page, 0, '商品名称')).toBe(before);
+});
+
+test('Enter 跳格链：行内逐格、静态列跳过、行尾落下一行首格；行增删', async ({ page }) => {
+  // 数量 → Enter → 单价
+  const qty = await cell(page, 0, '数量');
+  await qty.click();
+  await qty.locator('input').press('Enter');
+  await expect.poll(() => activeHeader(page)).toBe('单价');
+  // 单价 → Enter → 折扣率
+  await page.locator('.entry-cell.is-active input').press('Enter');
+  await expect.poll(() => activeHeader(page)).toBe('折扣率');
+  // 折扣率 → Enter → 备注（折扣价/金额为静态列被跳过）
+  await page.locator('.entry-cell.is-active input').press('Enter');
+  await expect.poll(() => activeHeader(page)).toBe('备注');
+  // 行尾 Enter → 下一行首格（商品名称）
+  await page.locator('.entry-cell.is-active input').press('Enter');
+  await expect.poll(() => activeHeader(page)).toBe('商品名称');
+
+  // 行增删：⊕ 在下方插入一行、⊖ 删除一行
+  const rows = page.locator('.entry-table tbody tr');
+  await expect(rows).toHaveCount(5);
+  await page.locator('.row-op.is-add').first().click();
+  await expect(rows).toHaveCount(6);
+  await page.locator('.row-op.is-del').first().click();
+  await expect(rows).toHaveCount(5);
+});
+
+test('面板：勾选显隐即时生效与落盘、唯一可见列禁用守卫、重置回默认集', async ({ page }) => {
+  await page.locator('button[aria-label="配置展示列"]').click();
+  const rows = page.locator('.col-settings-row');
+  await expect(rows).toHaveCount(11); // 含隐藏列全列出
+
+  // 勾选「商品编码」→ 表头出现该列 + hidden 落盘（code 转可见，只剩 brand 隐藏）
+  await page.locator('.col-settings-row[data-key="code"] .n-checkbox').click();
+  await expect(page.locator('.entry-table thead th', { hasText: '商品编码' })).toHaveCount(1);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-cols:dev-entry-table')))
+    .toContain('"hidden":["brand"]');
+
+  // 逐列取消到只剩「商品名称」→ 其 checkbox 禁用（至少保留一列守卫）
+  for (const key of ['code', 'spec', 'unit', 'qty', 'price', 'discount', 'priceAfter', 'amount', 'remark']) {
+    await page.locator(`.col-settings-row[data-key="${key}"] .n-checkbox`).click();
+  }
+  await expect(page.locator('.entry-table thead th')).toHaveCount(2); // 序号 + 商品名称
+  await expect(page.locator('.col-settings-row[data-key="name"] .n-checkbox')).toHaveClass(/n-checkbox--disabled/);
+
+  // 重置 → 回默认集（编码/品牌收起）+ 按钮回禁用态
+  await page.locator('.col-settings-head button', { hasText: '重置' }).click();
+  await expect(page.locator('.entry-table thead th')).toHaveCount(10);
+  await expect(page.locator('.col-settings-head button', { hasText: '重置' })).toBeDisabled();
+});
+
+test('面板拖拽排序：行换位提交、order 落盘、刷新后列序与落盘一致', async ({ page }) => {
+  await page.locator('button[aria-label="配置展示列"]').click();
+  await expect(page.locator('.col-settings-row')).toHaveCount(11);
+
+  // 拖「单位」行手柄到「数量」行下方。分步移动且每步留间隔——SortableJS forceFallback 的换位
+  // 计算依赖事件时间差，零间隔的瞬时 move 序列它不启动；负载下偶发不提交（SortableJS 层的
+  // 时序抖动，非被测组件问题），故带重试：每次拖完 2s 内轮询 order 落盘，未提交则重拖（最多 3 次）。
+  // 精确落点语义属 SortableJS 不属被测组件，断言只锚定"提交 + 持久化 + 恢复一致"
+  const dragUnitRow = async () => {
+    const from = await page.locator('.col-settings-row[data-key="unit"] .drag-handle').boundingBox();
+    const to = await page.locator('.col-settings-row[data-key="qty"]').boundingBox();
+    expect(from && to).toBeTruthy();
+    await page.mouse.move(from!.x + 8, from!.y + from!.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(50);
+    const targetY = to!.y + to!.height - 2;
+    for (let y = from!.y + from!.height / 2; y <= targetY; y += 6) {
+      await page.mouse.move(from!.x + 8, y);
+      await page.waitForTimeout(40);
+    }
+    await page.mouse.up();
+  };
+  let persisted: string | null = null;
+  for (let attempt = 0; attempt < 3 && !persisted; attempt++) {
+    await dragUnitRow();
+    const deadline = Date.now() + 2000;
+    while (!persisted && Date.now() < deadline) {
+      persisted = await page.evaluate(() => localStorage.getItem('butler-entry-table-cols:dev-entry-table'));
+      if (!persisted) await page.waitForTimeout(200);
+    }
+  }
+
+  // order 落盘：完整 11 列顺序且 unit 离开了原位（第 5 项，前有 code/name/spec/brand）
+  expect(persisted).toBeTruthy();
+  const order: string[] = JSON.parse(persisted!).order;
+  expect(order).toHaveLength(11);
+  expect(order.indexOf('unit')).not.toBe(4);
+
+  // 刷新后表头顺序 === 落盘 order 过滤隐藏列（持久化恢复一致）
+  await page.reload();
+  const headers = (await page.locator('.entry-table thead th').allInnerTexts()).slice(1).map((h) => h.trim());
+  const headerOf: Record<string, string> = {
+    code: '商品编码', name: '商品名称', spec: '规格型号', brand: '品牌', unit: '单位',
+    qty: '数量', price: '单价', discount: '折扣率', priceAfter: '折扣价', amount: '金额', remark: '备注',
+  };
+  expect(headers).toEqual(order.filter((k) => k !== 'code' && k !== 'brand').map((k) => headerOf[k]));
+});
+
+test('列宽拖拽：加宽落盘、刷新保持、双击重置', async ({ page }) => {
+  // 拖「单价」列表头右缘手柄 +80px（Pointer Events + setPointerCapture，真鼠标事件）
+  const th = page.locator('.entry-table thead th', { hasText: '单价' });
+  const box = await th.boundingBox();
+  expect(box).toBeTruthy();
+  const startX = box!.x + box!.width - 3;
+  const y = box!.y + box!.height / 2;
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  for (let dx = 10; dx <= 80; dx += 10) {
+    await page.mouse.move(startX + dx, y);
+  }
+  await page.mouse.up();
+
+  // 宽度 100 → 180 + 覆盖值落盘
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const ths = [...document.querySelectorAll('.entry-table thead th')] as HTMLElement[];
+        const idx = ths.findIndex((t) => t.textContent?.trim() === '单价');
+        const col = [...document.querySelectorAll('.entry-table colgroup col')][idx] as HTMLElement;
+        return col.style.width;
+      }),
+    )
+    .toBe('180px');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-entry-table')))
+    .toContain('"price":180');
+
+  // 刷新后宽度保持（持久化恢复）
+  await page.reload();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const ths = [...document.querySelectorAll('.entry-table thead th')] as HTMLElement[];
+        const idx = ths.findIndex((t) => t.textContent?.trim() === '单价');
+        const col = [...document.querySelectorAll('.entry-table colgroup col')][idx] as HTMLElement;
+        return col.style.width;
+      }),
+    )
+    .toBe('180px');
+
+  // 双击手柄重置：覆盖值清除、宽度离开 180px（回到列定义宽）
+  await th.locator('.col-resizer').dblclick();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const ths = [...document.querySelectorAll('.entry-table thead th')] as HTMLElement[];
+        const idx = ths.findIndex((t) => t.textContent?.trim() === '单价');
+        const col = [...document.querySelectorAll('.entry-table colgroup col')][idx] as HTMLElement;
+        return col.style.width;
+      }),
+    )
+    .not.toBe('180px');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-entry-table')))
+    .toBe('{}');
+});

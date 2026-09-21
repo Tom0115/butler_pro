@@ -287,6 +287,7 @@ StatStrip——后两者为页面内块级展示件，Dashboard 等非骨架页�
 - **单元测试（Jest）**：必须覆盖四个核心服务——库存扣减（含并发与负库存拦截）、移动加权均价（含边界：结存为 0、退货）、FIFO 核销、冲正重入；改这些服务必须带测试
 - **测试数据**：`prisma seed` 提供基础数据（预置单位、角色、示例商品/客户），测试库独立 seed，不污染开发库
 - **全流程测试（M7）**：**Playwright** 浏览器自动化走真实业务闭环：建商品 → 采购入库 → 销售出库 → 退货换货 → 盘点 → 收付款 → 核对报表数字
+- **组件回归护栏（2026-09-21）**：`e2e/entry-table.spec.ts` 经演示页 `/dev/entry-table` 自包含（mock 数据免后端、占位 auth 免登录），webServer 自动起独立 vite（5180+strictPort）——`pnpm e2e entry-table` 随时可独立跑，7 用例覆盖 decimal 净化吞键归一/suggest 竞态选中/pickJumpTo、锁定双形态与重搜回填/跳格链与行增删/面板勾选守卫重置/拖拽排序与列宽拖拽的持久化（localStorage 落盘 + reload 恢复）。两个编写坑：addInitScript 每次导航（含用例内 reload）都会重跑，勿在其中清理持久化键（会自毁用例中途落盘的数据——每 test 本就全新 context 无需清理）；SortableJS forceFallback 拖拽需分步 move 且每步留 ~40ms 间隔（零间隔瞬时序列不启动），负载下偶发不提交要带重试。full-flow.spec.ts 为 React 时代遗留待重写（antd 选择器 + zustand token 格式 + 5600 端口均已失效，当前不可运行）
 
 ### 9.7 部署约定
 
