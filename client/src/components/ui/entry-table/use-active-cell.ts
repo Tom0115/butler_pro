@@ -240,6 +240,16 @@ export function useActiveCell<Row extends EntryRow>(options: {
     }
   }
 
+  // 同行相邻格（←/→）：链内上一/下一格，行首行尾无操作——方向键是导航（边界即停），
+  // 跨行归 ↑↓ 与 Tab 家族；idx=-1（搜索入口格）容错与 moveNext/movePrev 对称
+  // （→ 回落行首、← 回落行尾）
+  function moveAdjacent(rowIndex: number, key: string, delta: 1 | -1) {
+    const cols = navColumnsOf(rowAt(rowIndex));
+    const idx = cols.findIndex((c) => c.key === key);
+    const target = delta > 0 ? cols[idx + 1] : idx >= 0 ? cols[idx - 1] : cols[cols.length - 1];
+    if (target) setActive(rowIndex, target.key);
+  }
+
   // ---------------- 行增删意图 ----------------
 
   // 请求在 index 处插入一行；消费方若在事件里同步插入，则把焦点落到新行首个可编辑列（异步插入的场景由消费方自行 focusCell）
@@ -267,6 +277,7 @@ export function useActiveCell<Row extends EntryRow>(options: {
     moveNext,
     movePrev,
     moveVertical,
+    moveAdjacent,
     requestInsert,
     requestDelete,
   };

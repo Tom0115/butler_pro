@@ -275,6 +275,54 @@ test('键盘回退：Shift+Tab 反向跳格、↑↓ 跨行同列导航、锁定
   await expect.poll(activeRowIdx).toBe(2); // 未导航（候选接管 ↑）
 });
 
+test('左右键行内导航：全选态即跳、边界跳、中间不劫持、行界无操作、候选开着归原生', async ({ page }) => {
+  const activeInput = page.locator('.entry-cell.is-active input');
+
+  // ① 全选态（激活默认）按 → 跳下一格、按 ← 跳回
+  const qty1 = await cell(page, 1, '数量');
+  await qty1.click();
+  await activeInput.press('ArrowRight');
+  await expect.poll(() => activeHeader(page)).toBe('单价');
+  await activeInput.press('ArrowLeft');
+  await expect.poll(() => activeHeader(page)).toBe('数量');
+
+  // ② 输入后无选区、光标在右边界（打字后光标落末尾）→ → 跳格
+  await activeInput.fill('2');
+  await activeInput.press('ArrowRight');
+  await expect.poll(() => activeHeader(page)).toBe('单价');
+
+  // ③ 光标在文本中间 → ←/→ 原生移动不跳格（改中间字符的基础操作）
+  await activeInput.fill('12.5');
+  await activeInput.evaluate((el) => el.setSelectionRange(2, 2)); // 光标落在 1 与 2 之间
+  await activeInput.press('ArrowLeft');
+  await expect.poll(() => activeHeader(page)).toBe('单价'); // 仍在单价格
+  await activeInput.press('ArrowRight');
+  await expect.poll(() => activeHeader(page)).toBe('单价');
+
+  // ④ 无选区光标在左边界 → ← 跳左邻格（单价格的左邻是数量）
+  await activeInput.press('Home'); // 光标到 0（收起任何选区）
+  await activeInput.press('ArrowLeft');
+  await expect.poll(() => activeHeader(page)).toBe('数量');
+
+  // ⑤ 行首 ← / 行尾 → 无操作（同行边界即停）
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await activeInput.press('ArrowLeft');
+  await expect.poll(() => activeHeader(page)).toBe('商品名称'); // 行首无操作
+  const remark1 = await cell(page, 1, '备注');
+  await remark1.click();
+  await activeInput.press('ArrowRight');
+  await expect.poll(() => activeHeader(page)).toBe('备注'); // 行尾无操作
+
+  // ⑥ 候选开着时 → 归原生光标（编辑搜索词），不跳格
+  const name2 = await cell(page, 2, '商品名称');
+  await name2.click();
+  await name2.locator('input').fill('开');
+  await expect(page.locator('.entry-suggest-table tbody tr, .entry-suggest-item').first()).toBeVisible();
+  await name2.locator('input').press('ArrowRight');
+  await expect.poll(() => activeHeader(page)).toBe('商品名称'); // 未跳格
+});
+
 test('列宽拖拽：加宽落盘、刷新保持、双击重置', async ({ page }) => {
   // 拖「单价」列表头右缘手柄 +80px（Pointer Events + setPointerCapture，真鼠标事件）
   const th = page.locator('.entry-table thead th', { hasText: '单价' });

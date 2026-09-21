@@ -110,6 +110,7 @@ const {
   moveNext,
   movePrev,
   moveVertical,
+  moveAdjacent,
   requestInsert,
   requestDelete,
 } = cell;
@@ -182,14 +183,29 @@ watchEffect(() => {
 
 // ---------------- 单元格键盘 / 失焦 ----------------
 
-// Enter/Tab 跳格与 ↑↓ 跨行导航（候选列表开着或搜索在途时先交给候选逻辑处理）。
+// Enter/Tab 跳格与方向键导航（候选列表开着或搜索在途时先交给候选逻辑处理）。
 // ↑↓：单行 input 内本无光标上下移语义，腾作跨行同列导航——目标行该列锁定则跳过找最近可跳行，
 // 边界无操作不续行（方向键是导航不推进录入）；候选开着时已被上面的分支接管（换高亮）。
+// ←→：一句话语义"向外走离开格子，向内走移动光标"——有选区（含激活即全选的默认态）跳格；
+// 无选区且光标在对应边界跳格；中间不劫持（改文本中间字符必须靠原生光标移动）。
+// 跳格限同行内（行首行尾无操作）——方向键=导航边界即停，跨行归 ↑↓ 与 Tab 家族。
 // Tab 反向：Shift+Tab 回退（同行上一格 → 上一行末格，第 0 行行首无操作），Enter 恒前进不做反向。
 // 输入法组合态（isComposing，含确认候选词的 Enter）不跳格——否则中文输商品名会中途串格
 function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
   if (e.isComposing) return;
   if (col.suggest && onSuggestKeydown(e)) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    // 候选开着：←→ 归原生光标（用户在编辑搜索词）
+    if (sgOpen.value) return;
+    const el = e.target as HTMLInputElement;
+    const left = e.key === 'ArrowLeft';
+    const hasSel = el.selectionStart !== el.selectionEnd;
+    const atEdge = hasSel || el.selectionStart === (left ? 0 : el.value.length);
+    if (!atEdge) return;
+    e.preventDefault();
+    moveAdjacent(rowIndex, col.key, left ? -1 : 1);
+    return;
+  }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
     moveVertical(rowIndex, col.key, e.key === 'ArrowDown' ? 1 : -1);
