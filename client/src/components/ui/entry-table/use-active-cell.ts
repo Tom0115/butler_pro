@@ -209,6 +209,37 @@ export function useActiveCell<Row extends EntryRow>(options: {
     requestInsert(options.rows().length);
   }
 
+  // 上一可编辑格（Shift+Tab，moveNext 的镜像）：同行上一列 → 上一行末格 → 第 0 行行首无操作。
+  // 反向不 wrap 不续行——回退到顶就是顶；key 不在链内（搜索入口格）回落行尾格，
+  // 与 moveNext 的 idx=-1 回落行首对称
+  function movePrev(rowIndex: number, key: string) {
+    const cols = navColumnsOf(rowAt(rowIndex));
+    const idx = cols.findIndex((c) => c.key === key);
+    const prev = idx >= 0 ? cols[idx - 1] : cols[cols.length - 1];
+    if (prev) {
+      setActive(rowIndex, prev.key);
+      return;
+    }
+    if (rowIndex > 0) {
+      // 落点按"上一行"的跳格链取尾格（两行的锁定状态可能不同）；空链守卫（整行全锁的极端配置）
+      const tail = navColumnsOf(rowAt(rowIndex - 1));
+      const tailKey = tail[tail.length - 1]?.key;
+      if (tailKey) setActive(rowIndex - 1, tailKey);
+    }
+  }
+
+  // 跨行同列导航（↑/↓）：跳到上/下一行的同列格；目标行该列不可跳（两行锁定状态不同）时，
+  // 沿方向找最近一个该列可编辑的行；到边界无操作——方向键是导航不推进录入，不触发续行
+  function moveVertical(rowIndex: number, key: string, delta: 1 | -1) {
+    const rows = options.rows();
+    for (let r = rowIndex + delta; r >= 0 && r < rows.length; r += delta) {
+      if (navColumnsOf(rowAt(r)).some((c) => c.key === key)) {
+        setActive(r, key);
+        return;
+      }
+    }
+  }
+
   // ---------------- 行增删意图 ----------------
 
   // 请求在 index 处插入一行；消费方若在事件里同步插入，则把焦点落到新行首个可编辑列（异步插入的场景由消费方自行 focusCell）
@@ -234,6 +265,8 @@ export function useActiveCell<Row extends EntryRow>(options: {
     activate,
     setActiveInputEl,
     moveNext,
+    movePrev,
+    moveVertical,
     requestInsert,
     requestDelete,
   };

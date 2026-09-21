@@ -108,6 +108,8 @@ const {
   clearActive,
   setActiveInputEl,
   moveNext,
+  movePrev,
+  moveVertical,
   requestInsert,
   requestDelete,
 } = cell;
@@ -180,14 +182,23 @@ watchEffect(() => {
 
 // ---------------- 单元格键盘 / 失焦 ----------------
 
-// Enter/Tab 跳格（候选列表开着或搜索在途时先交给候选逻辑处理）。
+// Enter/Tab 跳格与 ↑↓ 跨行导航（候选列表开着或搜索在途时先交给候选逻辑处理）。
+// ↑↓：单行 input 内本无光标上下移语义，腾作跨行同列导航——目标行该列锁定则跳过找最近可跳行，
+// 边界无操作不续行（方向键是导航不推进录入）；候选开着时已被上面的分支接管（换高亮）。
+// Tab 反向：Shift+Tab 回退（同行上一格 → 上一行末格，第 0 行行首无操作），Enter 恒前进不做反向。
 // 输入法组合态（isComposing，含确认候选词的 Enter）不跳格——否则中文输商品名会中途串格
 function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
   if (e.isComposing) return;
   if (col.suggest && onSuggestKeydown(e)) return;
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    moveVertical(rowIndex, col.key, e.key === 'ArrowDown' ? 1 : -1);
+    return;
+  }
   if (e.key !== 'Enter' && e.key !== 'Tab') return;
   e.preventDefault();
-  moveNext(rowIndex, col.key);
+  if (e.shiftKey && e.key === 'Tab') movePrev(rowIndex, col.key);
+  else moveNext(rowIndex, col.key);
 }
 
 // Escape：候选列表开着先关列表，再按一次才离开编辑态（输入法组合态下的 Esc 先归输入法）

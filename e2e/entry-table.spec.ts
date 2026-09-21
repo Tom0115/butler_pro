@@ -214,6 +214,67 @@ test('面板拖拽排序：行换位提交、order 落盘、刷新后列序与�
   expect(headers).toEqual(order.filter((k) => k !== 'code' && k !== 'brand').map((k) => headerOf[k]));
 });
 
+test('键盘回退：Shift+Tab 反向跳格、↑↓ 跨行同列导航、锁定行跳过、候选优先', async ({ page }) => {
+  const activeRowIdx = () =>
+    page
+      .locator('.entry-cell.is-active')
+      .first()
+      .evaluate((el) => [...(el.closest('tbody') as HTMLElement).querySelectorAll('tr')].indexOf(el.closest('tr') as HTMLElement));
+  const activeInput = page.locator('.entry-cell.is-active input');
+
+  // ① Shift+Tab 链内回退：第 1 行数量 → 单位 → 规格型号 → 商品名称（行首，未绑定行不锁身份列）
+  const qty1 = await cell(page, 1, '数量');
+  await qty1.click();
+  await qty1.locator('input').press('Shift+Tab');
+  await expect.poll(() => activeHeader(page)).toBe('单位');
+  await activeInput.press('Shift+Tab');
+  await expect.poll(() => activeHeader(page)).toBe('规格型号');
+  await activeInput.press('Shift+Tab');
+  await expect.poll(() => activeHeader(page)).toBe('商品名称');
+
+  // ② 行首回退跨行：商品名称（第 1 行链首）Shift+Tab → 第 0 行备注（上一行链尾）；
+  // 继续回退到第 0 行折扣率
+  await activeInput.press('Shift+Tab');
+  await expect.poll(() => activeHeader(page)).toBe('备注');
+  await expect.poll(activeRowIdx).toBe(0);
+  await activeInput.press('Shift+Tab');
+  await expect.poll(() => activeHeader(page)).toBe('折扣率');
+
+  // ③ ↑ 跨行同列：第 1 行数量 ↑ → 第 0 行数量；第 0 行再 ↑ 边界无操作（仍在原格）
+  const qty0 = await cell(page, 0, '数量');
+  await qty0.click();
+  await qty0.locator('input').press('ArrowDown');
+  await expect.poll(activeRowIdx).toBe(1);
+  await expect.poll(() => activeHeader(page)).toBe('数量');
+  await activeInput.press('ArrowUp');
+  await expect.poll(activeRowIdx).toBe(0);
+  await activeInput.press('ArrowUp');
+  await expect.poll(activeRowIdx).toBe(0); // 边界无操作
+
+  // ④ 锁定行跳过：第 0 行选品绑定后，第 1 行（自定义行）规格格 ↑——第 0 行规格被锁、
+  // 无更上的可跳行 → 无操作（仍在第 1 行）
+  const name0 = await cell(page, 0, '商品名称');
+  await name0.click();
+  await name0.locator('input').fill('开');
+  await name0.locator('input').press('Enter');
+  await expect.poll(() => cellText(page, 0, '商品名称')).toContain('德力西');
+  const spec1 = await cell(page, 1, '规格型号');
+  await spec1.click();
+  await expect.poll(() => activeHeader(page)).toBe('规格型号');
+  await spec1.locator('input').press('ArrowUp');
+  await expect.poll(activeRowIdx).toBe(1); // 未跳到第 0 行
+
+  // ⑤ 候选开着时 ↑ 归候选高亮（不跨行导航）：第 2 行名称输入候选开着按 ↑——行不变
+  const name2 = await cell(page, 2, '商品名称');
+  await name2.click();
+  await name2.locator('input').fill('开');
+  await expect(page.locator('.entry-suggest-table tbody tr, .entry-suggest-item').first()).toBeVisible();
+  await expect.poll(activeRowIdx).toBe(2);
+  await name2.locator('input').press('ArrowUp');
+  await page.waitForTimeout(300);
+  await expect.poll(activeRowIdx).toBe(2); // 未导航（候选接管 ↑）
+});
+
 test('列宽拖拽：加宽落盘、刷新保持、双击重置', async ({ page }) => {
   // 拖「单价」列表头右缘手柄 +80px（Pointer Events + setPointerCapture，真鼠标事件）
   const th = page.locator('.entry-table thead th', { hasText: '单价' });
