@@ -280,7 +280,16 @@ const columns: EntryColumn[] = [
   { key: 'unit', label: '单位', width: 80, align: 'center', lockedWhen: lockIdentity },
   { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal', minimalDecimal: true },
   { key: 'price', label: '单价', width: 100, align: 'right', inputMode: 'decimal' },
-  { key: 'discount', label: '折扣率', width: 90, align: 'right', inputMode: 'decimal', minimalDecimal: true },
+  {
+    key: 'discount',
+    label: '折扣率',
+    width: 90,
+    align: 'right',
+    inputMode: 'decimal',
+    minimalDecimal: true,
+    // 满折扣降噪：100 浏览态显示 —（每行 100 是最大噪音源，行业空值降噪惯例；编辑态仍裸值）
+    format: (row) => ((row as DemoRow).discount === '100' ? '—' : String((row as DemoRow).discount ?? '')),
+  },
   {
     key: 'priceAfter',
     label: '折扣价',

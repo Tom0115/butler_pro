@@ -105,6 +105,8 @@ const cell = useActiveCell<Row>({
     deleteRow: (index) => emit('delete-row', index),
   },
 });
+// 激活列 key：激活列表头强调用（与激活行底色构成十字锚点）
+const activeColKey = computed(() => cell.activeCell.value?.key ?? null);
 const {
   isActive,
   isActiveRow,
@@ -335,7 +337,7 @@ defineExpose({
               v-for="col in visibleColumns"
               :key="col.key"
               scope="col"
-              :class="alignClass(col.align)"
+              :class="[alignClass(col.align), { 'is-col-active': activeColKey === col.key }]"
             >
               {{ col.label }}
               <span
@@ -460,6 +462,8 @@ defineExpose({
    主色/危险色接全局 token（index.css @theme，与 naive 主题同源），中性色为组件局部值 */
 .entry-table-root {
   --et-row-h: 34px;
+  /* 合计行更高一档：底部视觉锚点（行业惯例——金蝶/管家婆均强化合计），亦作 scroll-padding 单源 */
+  --et-totals-h: 36px;
   --et-cell-pad-x: 8px;
   --et-border: #e8e8e8;
   --et-primary: var(--color-primary, #1677ff);
@@ -496,8 +500,8 @@ defineExpose({
 }
 
 .entry-table-wrap.has-footer {
-  /* 吸底合计行同理避让 */
-  scroll-padding-bottom: var(--et-row-h);
+  /* 吸底合计行同理避让（合计行比数据行高 2px） */
+  scroll-padding-bottom: var(--et-totals-h);
 }
 
 /* 主表格原生滚动条样式化：细条圆角、悬停显色、透明轨道（Chrome 部署为主）。
@@ -559,6 +563,11 @@ defineExpose({
   border-top: 1px solid var(--et-border);
   border-right: 1px solid var(--et-border);
   border-bottom: 1px solid var(--et-border);
+}
+
+/* 激活列的表头强调：与激活行底色构成十字锚点（横向定位辅助）——文字主色化，字重不变 */
+.entry-table th.is-col-active {
+  color: var(--et-primary);
 }
 
 /* 列宽手柄：贴 th 右缘 8px 命中区（全在本列内，不越界到下一列被其背景遮挡），视觉为悬停/拖拽时的 2px 主色线 */
@@ -644,10 +653,12 @@ defineExpose({
   position: sticky;
   bottom: 0;
   z-index: 1;
-  height: var(--et-row-h);
+  height: var(--et-totals-h);
   padding: 0 var(--et-cell-pad-x);
   background: var(--et-th-bg);
-  font-weight: 500;
+  /* 合计强化：15px/600 + 行高 +2px——表格底部的视觉锚点，标签与数值同强 */
+  font-size: 15px;
+  font-weight: 600;
   color: var(--et-text);
   white-space: nowrap;
   overflow: hidden;
@@ -745,17 +756,18 @@ defineExpose({
   background: #fff;
 }
 
-/* 编辑态 / 可编辑格悬停统一描边：inset box-shadow 即"输入框边框"，不参与布局、与 1px 边框不打架 */
+/* 编辑态 / 可编辑格悬停统一描边：inset box-shadow 即"输入框边框"，不参与布局、与 1px 边框不打架；
+   2px——a11y 焦点指示下限更稳，视觉上也更"确定" */
 .entry-table td.entry-cell.is-active,
 .entry-table tbody td.entry-cell:not(.is-static):hover {
-  box-shadow: inset 0 0 0 1px var(--et-primary);
+  box-shadow: inset 0 0 0 2px var(--et-primary);
 }
 
 /* 校验失败格：红描边常显且压过悬停/激活的主色描边（错误态 > 交互态——正在修的那格保持红，
    输入即撤）；title 由脚本层给错误信息 */
 .entry-table tbody td.entry-cell.is-error,
 .entry-table tbody td.entry-cell.is-error:hover {
-  box-shadow: inset 0 0 0 1px var(--et-error);
+  box-shadow: inset 0 0 0 2px var(--et-error);
 }
 
 /* 空的可编辑格悬停时用 placeholder 提示（纯 CSS，不切换元素） */

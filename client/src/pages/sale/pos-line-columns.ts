@@ -46,10 +46,12 @@ export function posLineColumns(fns: {
       emptyDefault: '100',
       onChange: (row) => fns.onBaseChange(row as PosLine),
       // 浏览态带 % 后缀、编辑态裸数值；空值显示空——"无折扣按 100 计"的兜底在 normRate，
-      // 显示层不强加。存储/契约仍是裸百分比数字文本，% 是纯展示糖
+      // 显示层不强加。满折扣（100）降噪显示 —（每行 100 是最大噪音源，与编码/品牌空值 — 同款
+      // 纯展示糖）；存储/契约仍是裸百分比数字文本，% 也是展示糖
       format: (row) => {
         const v = String((row as PosLine).discountRate ?? '').trim();
-        return v === '' ? '' : `${v}%`;
+        if (v === '') return '';
+        return v === '100' ? '—' : `${v}%`;
       },
     },
     {

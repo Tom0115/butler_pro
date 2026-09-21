@@ -399,6 +399,24 @@ test('校验失败标记：红描边落格与 title、输入即消、行增删�
   await expect(price1).not.toHaveClass(/is-error/);
 });
 
+test('表头列强调与满折扣降噪：激活列表头 is-col-active、折扣率 100 浏览态显示 —', async ({ page }) => {
+  // ① 激活列表头强调（与激活行底色构成十字锚点）：随激活格切换
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  const nameTh = page.locator('.entry-table thead th', { hasText: '商品名称' });
+  await expect(nameTh).toHaveClass(/is-col-active/);
+  await (await cell(page, 1, '数量')).click();
+  await expect(nameTh).not.toHaveClass(/is-col-active/);
+  await expect(page.locator('.entry-table thead th', { hasText: '数量' })).toHaveClass(/is-col-active/);
+
+  // ② 满折扣降噪：折扣率录 100 离格 → 浏览态显示 —（编辑态仍裸值，存储不变）
+  const disc1 = await cell(page, 1, '折扣率');
+  await disc1.click();
+  await disc1.locator('input').fill('100');
+  await (await cell(page, 1, '备注')).click();
+  await expect.poll(() => cellText(page, 1, '折扣率')).toBe('—');
+});
+
 test('候选层定位：下方展开锚定格底、两侧都不够时贴容器底永不裁顶', async ({ page }) => {
   // A. 正常下方展开：第 0 行搜索，层顶 ≈ 激活格底（内容坐标，误差 ≤2px）
   const name0 = await cell(page, 0, '商品名称');
