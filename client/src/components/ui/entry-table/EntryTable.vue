@@ -239,6 +239,12 @@ function requestCopyAbove(rowIndex: number) {
   });
   if (!isEmpty) return;
   emit('copy-row-above', rowIndex);
+  // 整行被抄入 = 该行旧标记全部失效，同步撤下——抄入走 Object.assign 不触发单格 input，
+  // 撤下通道监听不到（否则出现"值已修复、红描边还挂着"的矛盾观感）；抄来的值若仍有问题，
+  // 下一次保存会重标
+  for (const k of Object.keys(liveCellErrors.value)) {
+    if (k.startsWith(`${rowIndex}:`)) delete liveCellErrors.value[k];
+  }
 }
 
 // Enter/Tab 跳格与方向键导航（候选列表开着或搜索在途时先交给候选逻辑处理）。

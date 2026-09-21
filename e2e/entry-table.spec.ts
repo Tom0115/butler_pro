@@ -476,6 +476,30 @@ test('零值警示：金额列 0 浏览态红字、非 0 即消、空白与非�
   await expect(qty3.locator('.entry-text')).not.toHaveClass(/is-zero-warn/);
 });
 
+test('Ctrl+D 抄入即清目标行校验标记：修复路径不残留红描边', async ({ page }) => {
+  // 第 2 行单价格带校验标记（模拟保存失败的 items.1.unitPrice）
+  await page.getByRole('button', { name: '模拟校验失败' }).click();
+  const price1 = await cell(page, 1, '单价');
+  await expect(price1).toHaveClass(/is-error/);
+
+  // 第 1 行录入手打行内容（数量 100 离格归一）
+  const name0 = await cell(page, 0, '商品名称');
+  await name0.click();
+  await name0.locator('input').fill('护套线');
+  const qty0 = await cell(page, 0, '数量');
+  await qty0.click();
+  await qty0.locator('input').fill('100');
+
+  // 光标到第 2 行名称格 → Ctrl+D 抄入第 1 行：值修复与描边撤下同步发生——不再等单格输入/下次保存
+  // （修复前：Object.assign 不触发单格 input，红描边残留，"值对了还喊着错"）
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').press('Control+d');
+  await expect(name1.locator('input')).toHaveValue('护套线');
+  await expect.poll(() => cellText(page, 1, '数量')).toBe('100');
+  await expect(price1).not.toHaveClass(/is-error/);
+});
+
 test('候选层定位：下方展开锚定格底、两侧都不够时贴容器底永不裁顶', async ({ page }) => {
   // A. 正常下方展开：第 0 行搜索，层顶 ≈ 激活格底（内容坐标，误差 ≤2px）
   const name0 = await cell(page, 0, '商品名称');
