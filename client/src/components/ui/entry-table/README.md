@@ -258,7 +258,7 @@ const suggest = defineSuggest<ProductDto>({
 | Key | 格式 | 内容 |
 |---|---|---|
 | `butler-entry-table-widths:<key>` | `{ [列key]: px }` | 拖拽覆盖宽度（只收正数，损坏按空处理） |
-| `butler-entry-table-cols:<key>` | `{ order, hidden }` | 列顺序（含隐藏列）+ 隐藏集；兼容旧纯数组格式（= hidden） |
+| `butler-entry-table-cols:<key>` | `{ order, hidden }` | 列顺序（含隐藏列）+ 隐藏集（残留旧纯数组格式按从未定制处理，回默认集） |
 
 非法态自净：恒显列不进 hidden、"可藏列全被藏"按无隐藏处理；未排过序的新列按定义顺序追加在后。未配 `persistenceKey` 的实例走内存，仅本次挂载有效。
 
