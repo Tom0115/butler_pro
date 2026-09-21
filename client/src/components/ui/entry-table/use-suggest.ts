@@ -13,6 +13,9 @@ const SG_PADDING_Y = 8;
 const SG_MAX_H = 240;
 const SG_STACKED_MAX_H = 330;
 const SUGGEST_MIN_WIDTH = 360;
+// 上翻判定的安全余量（估算高度之外还差这几像素就算放不下）——与 SG_PADDING_Y 语义不同：
+// 那个是高度估算的 padding 分量，这个是翻页决策的容差
+const FLIP_GAP = 8;
 // 列定义 suggest 的缺省行为（EntrySuggest.debounce / minLength 未声明时）
 const DEFAULT_DEBOUNCE_MS = 200;
 const DEFAULT_MIN_LENGTH = 1;
@@ -235,7 +238,8 @@ export function useSuggest<Row extends EntryRow>(options: {
 
 // 候选下拉的定位样式（纯计算，与状态机解耦）：
 // 宽 = max(单元格宽, 配置宽) 钳进容器可视宽（下限不低于配置宽，极窄容器宁可被裁剪也不缩成窄条）；
-// 左缘夹在容器可视区内；高按候选数与行形态估算（钳最大高）；下方空间不够且上方更宽裕时上翻到格上方
+// 左缘夹在容器可视区内；高按候选数与行形态估算（钳最大高）；下方放得下在下方展开，放不下且上方
+// 放得下才上翻，两侧都放不下则贴容器底内部滚动（见函数内三段式注释）
 function computeSuggestStyle(
   wrap: HTMLElement,
   td: HTMLElement,
@@ -261,10 +265,18 @@ function computeSuggestStyle(
       : SG_HINT_H,
   );
   const spaceAbove = tdR.top - wrapR.top;
-  const flip = spaceBelow < estHeight + SG_PADDING_Y && spaceAbove > spaceBelow;
+  // 上翻三段式（按绝对容量判定，不按"哪边相对宽"——两侧都不够时选上方会把层顶算成负的内容坐标，
+  // 滚动容器永远滚不到那里、顶部被永久裁掉）：下方放得下 → 下方；仅上方放得下 → 上翻
+  // （此时 top ≥ 0 恒成立）；都放不下 → 下方展开 + 贴底钳制（层底贴容器底、盖住激活格上方的
+  // 部分行、内部出滚动条——下方是自然阅读方向，盖住的行松手即回，远好于裁顶不可见）
+  const fitsBelow = spaceBelow >= estHeight + FLIP_GAP;
+  const fitsAbove = spaceAbove >= estHeight + FLIP_GAP;
+  const flip = !fitsBelow && fitsAbove;
+  const anchorBottom = tdR.bottom - wrapR.top + wrap.scrollTop;
+  const wrapBottomContent = wrap.scrollTop + wrap.clientHeight;
   const top = flip
     ? tdR.top - wrapR.top + wrap.scrollTop - estHeight - 4
-    : tdR.bottom - wrapR.top + wrap.scrollTop;
+    : Math.max(0, Math.min(anchorBottom, wrapBottomContent - estHeight - 4));
   return {
     left: `${Math.round(left)}px`,
     top: `${Math.round(top)}px`,

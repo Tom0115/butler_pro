@@ -323,6 +323,44 @@ test('左右键行内导航：全选态即跳、边界跳、中间不劫持、�
   await expect.poll(() => activeHeader(page)).toBe('商品名称'); // 未跳格
 });
 
+test('候选层定位：下方展开锚定格底、两侧都不够时贴容器底永不裁顶', async ({ page }) => {
+  // A. 正常下方展开：第 0 行搜索，层顶 ≈ 激活格底（内容坐标，误差 ≤2px）
+  const name0 = await cell(page, 0, '商品名称');
+  await name0.click();
+  await name0.locator('input').fill('开');
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  const geoA = await page.evaluate(() => {
+    const wrap = document.querySelector('.entry-table-wrap') as HTMLElement;
+    const layer = document.querySelector('.entry-suggest') as HTMLElement;
+    const td = document.querySelector('.entry-cell.is-active') as HTMLElement;
+    return {
+      layerTop: layer.offsetTop,
+      anchorBottom: Math.round(
+        td.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top + wrap.scrollTop,
+      ),
+    };
+  });
+  expect(Math.abs(geoA.layerTop - geoA.anchorBottom)).toBeLessThanOrEqual(2);
+  await name0.locator('input').press('Escape');
+  await name0.locator('input').press('Enter');
+
+  // B. 容器压矮到上下都放不下（第 2 行：上方 68px、下方 58px、层高 86px）——
+  // 修复前的相对宽裕判定会上翻（层顶 -22px 被滚动容器永久裁掉）；修复后贴容器底：
+  // top ≥ 0 恒成立且层底不超容器底
+  await page.addStyleTag({ content: '.entry-table-wrap { height: 160px !important; }' });
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').fill('开');
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  const geoB = await page.evaluate(() => {
+    const wrap = document.querySelector('.entry-table-wrap') as HTMLElement;
+    const layer = document.querySelector('.entry-suggest') as HTMLElement;
+    return { top: layer.offsetTop, bottom: layer.offsetTop + layer.offsetHeight, wrapH: wrap.clientHeight };
+  });
+  expect(geoB.top).toBeGreaterThanOrEqual(0); // 永不裁顶（修复前此场景 top 为负）
+  expect(geoB.bottom).toBeLessThanOrEqual(geoB.wrapH + 1); // 层底不超容器底（贴底）
+});
+
 test('列宽拖拽：加宽落盘、刷新保持、双击重置', async ({ page }) => {
   // 拖「单价」列表头右缘手柄 +80px（Pointer Events + setPointerCapture，真鼠标事件）
   const th = page.locator('.entry-table thead th', { hasText: '单价' });
