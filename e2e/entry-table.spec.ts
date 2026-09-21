@@ -409,6 +409,33 @@ test('候选层滚动几何：滚动后仍锚定格底、层不出容器、随�
   expect(Math.abs(g2.layerVpTop - g2.anchorVpBottom)).toBeLessThanOrEqual(2);
 });
 
+test('候选层下方优先：下方摆不下完整高度时钳高展开，不盖激活格', async ({ page }) => {
+  // 容器 336px、第 2 行锚定：下方 200px、上方 102px；关键词「1」命中全部 mock（编码 1000xx 全含 1，
+  // 完整高度 330）——两侧都摆不下完整高度。旧语义（按完整高度做两侧绝对容量判定）直接贴容器底
+  // （top=2，整层盖住激活格——POS 实测反馈「不在单元格下方、覆盖了单元格」）；新语义下方优先 +
+  // 高度钳制：层仍锚在激活格底、maxHeight 钳到下方可用空间（196px，内部滚动看其余候选）
+  await page.addStyleTag({ content: '.entry-table-wrap { height: 336px !important; }' });
+  const name2 = await cell(page, 2, '商品名称');
+  await name2.click();
+  await name2.locator('input').fill('1');
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  const geo = await page.evaluate(() => {
+    const wrap = document.querySelector('.entry-table-wrap') as HTMLElement;
+    const layer = document.querySelector('.entry-suggest') as HTMLElement;
+    const td = document.querySelector('.entry-cell.is-active') as HTMLElement;
+    const wr = wrap.getBoundingClientRect();
+    return {
+      layerTop: layer.offsetTop,
+      layerH: layer.offsetHeight,
+      anchorBottom: Math.round(td.getBoundingClientRect().bottom - wr.top + wrap.scrollTop),
+      wrapH: wrap.clientHeight,
+    };
+  });
+  expect(Math.abs(geo.layerTop - geo.anchorBottom)).toBeLessThanOrEqual(2); // 锚定格底（旧语义 top=2 差 134px）
+  expect(geo.layerH).toBeLessThanOrEqual(197); // 高度钳到下方可用空间（旧语义 330 盖满）
+  expect(geo.layerTop + geo.layerH).toBeLessThanOrEqual(geo.wrapH + 1); // 不出容器
+});
+
 test('列宽拖拽：加宽落盘、刷新保持、双击重置', async ({ page }) => {
   // 拖「单价」列表头右缘手柄 +80px（Pointer Events + setPointerCapture，真鼠标事件）
   const th = page.locator('.entry-table thead th', { hasText: '单价' });
