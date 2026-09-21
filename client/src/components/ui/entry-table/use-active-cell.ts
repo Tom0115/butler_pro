@@ -35,20 +35,28 @@ export function useActiveCell<Row extends EntryRow>(options: {
   const activeCell = shallowRef<ActiveCell<Row> | null>(null);
   const activeInputEl = ref<HTMLInputElement | null>(null);
 
+  // ---------------- 谓词 ----------------
+
+  // 该格在本行被锁定（非静态列且 lockedWhen 谓词命中）——硬锁与重搜入口两种降级形态的共同前置
+  function isLockedOnRow(row: Row, col: EntryColumn): boolean {
+    return !isStatic(col) && !!col.lockedWhen?.(row);
+  }
+
+  // 行级硬锁定：锁定格中无 suggest 的身份格——不可激活、不进跳格链（值由档案带出，文字颜色与其他格一致，
+  // 不可编辑靠交互表达：点击无响应）
+  function isLockedCell(row: Row, col: EntryColumn): boolean {
+    return isLockedOnRow(row, col) && !col.suggest;
+  }
+
+  // 搜索入口：锁定格中有 suggest 的格（硬锁的对偶降级）——仍可激活，但输入只用于重新搜索，
+  // 离开未选中即回填原值（快照见 restoreSnapshot）
+  function isSearchEntryCell(row: Row, col: EntryColumn): boolean {
+    return isLockedOnRow(row, col) && !!col.suggest;
+  }
+
   function isActive(row: Row, key: string): boolean {
     const a = activeCell.value;
     return a != null && toRaw(a.rowObj) === toRaw(row) && a.key === key;
-  }
-
-  // 行级硬锁定：锁定行上无 suggest 的身份格——不可激活、不进跳格链（值由档案带出，文字颜色与其他格一致，
-  // 不可编辑靠交互表达：点击无响应）
-  function isLockedCell(row: Row, col: EntryColumn): boolean {
-    return !isStatic(col) && !!col.lockedWhen?.(row) && !col.suggest;
-  }
-
-  // 搜索入口：锁定行上的 suggest 格——仍可激活，但输入只用于重新搜索，离开未选中即回填原值（快照见 restoreSnapshot）
-  function isSearchEntryCell(row: Row, col: EntryColumn): boolean {
-    return !isStatic(col) && !!col.lockedWhen?.(row) && !!col.suggest;
   }
 
   // 某行的可跳格列（顺序即跳格顺序）：静态列与该行被锁定的格不参与——跳格链按行动态（绑定行/自定义行不同）
@@ -56,19 +64,30 @@ export function useActiveCell<Row extends EntryRow>(options: {
     return options.columns().filter((c) => !isStatic(c) && !(c.lockedWhen?.(row) ?? false));
   }
 
+  // 行读取（越界兜底的唯一收口点，双处共用的 as Row 断言只留这里）：跳格/续行拿不到行时以空对象代行，
+  // lockedWhen 谓词对空对象全假——跳格链退化为"全部可跳"，与空行的语义一致
+  function rowAt(rowIndex: number): Row {
+    return options.rows()[rowIndex] ?? ({} as Row);
+  }
+
+  // ---------------- 激活生命周期 ----------------
+
   function setActive(row: number, key: string) {
     const rowObj = options.rows()[row];
     if (!rowObj) return;
+    // 列不存在不接受激活——columns 传入的是可见列，focusCell 指向被用户隐藏的列会静默无效，
+    // 属已知边界（消费方定位前应确保列可见）；硬锁定格同理兜底（跳格链已排除，这里接 focusCell 等未校验入口）
     const col = options.columns().find((c) => c.key === key);
-    // 硬锁定格不接受激活（跳格链已排除，这里兜住 focusCell 等未校验入口）
     if (!col || isLockedCell(rowObj, col)) return;
     const cur = activeCell.value;
     // 已在该格（同下标、同列、同一行对象）则不动：点击激活格内的文本时保住光标位置，也不触发重渲染与全选；
     // 行对象不同（删行后同下标换了行）则照常切换
     if (cur && cur.row === row && cur.key === key && toRaw(cur.rowObj) === toRaw(rowObj)) return;
-    if (cur) commitActive(cur);
-    // 离开搜索入口格且未选中：回填快照原值——无匹配回车等路径经 setActive 换格、不经 clearActive
-    restoreSnapshot(cur);
+    if (cur) {
+      commitActive(cur);
+      // 离开搜索入口格且未选中：回填快照原值——无匹配回车等路径经 setActive 换格、不经 clearActive
+      restoreSnapshot(cur);
+    }
     activeCell.value = {
       row,
       key,
@@ -130,18 +149,24 @@ export function useActiveCell<Row extends EntryRow>(options: {
     setActive(row, col.key);
   }
 
+  // ---------------- 行集合校正 ----------------
+
   // 行集合变化后校正：激活行对象已不在原下标（消费方删行/换表）即退出编辑，防止下标错位把值写进别的行
   watchEffect(() => {
     const a = activeCell.value;
     if (a && toRaw(options.rows()[a.row]) !== toRaw(a.rowObj)) clearActive();
   });
 
+  // ---------------- 焦点管理 ----------------
+
   // 激活后聚焦并全选（单例输入框：同一时刻只有激活格渲染 input，函数 ref 收单例）
   async function focusActive() {
     await nextTick();
-    activeInputEl.value?.focus();
-    activeInputEl.value?.select();
+    const el = activeInputEl.value;
+    el?.focus();
+    el?.select();
   }
+
   // 单例输入框登记（:ref 函数）：只认"当前激活格"的挂载/卸载。跳格时 Vue 按 DOM 序 patch——
   // 向行首方向跳时，新格 input 先挂载（ref(el)）、旧格 input 后卸载（ref(null)），若无条件覆盖，
   // null 会把新格刚登记的引用抹掉，focusActive 拿不到元素 → 跳格后无焦点无全选（?. 静默失败）。
@@ -156,14 +181,20 @@ export function useActiveCell<Row extends EntryRow>(options: {
       activeInputEl.value = (el as HTMLInputElement | null) ?? null;
     }
   }
+
   // 激活格切换：聚焦并全选（候选下拉的关闭由 useEntrySuggest 自行 watch activeCell）
   watch(activeCell, () => {
     void focusActive();
   });
 
-  // 下一可编辑格：同行下一列 → 下一行首格 → 末行末格请求在末尾插入一行续写（跳格链按行动态）
+  // ---------------- 跳格导航 ----------------
+
+  // 下一可编辑格：同行下一列 → 下一行首格 → 末行末格请求在末尾插入一行续写（跳格链按行动态）。
+  // key 不在本行链内时 findIndex 为 -1，cols[idx + 1] = cols[0] 即行首格——搜索入口格（有 suggest
+  // 的锁定格，可激活但被链排除）正是这种情况，pickSuggest 的回落路径（moveNext(row, a.key)）
+  // 依赖这一容错等价"回到链首"
   function moveNext(rowIndex: number, key: string) {
-    const cols = navColumnsOf(options.rows()[rowIndex] ?? ({} as Row));
+    const cols = navColumnsOf(rowAt(rowIndex));
     const idx = cols.findIndex((c) => c.key === key);
     const next = cols[idx + 1];
     if (next) {
@@ -172,17 +203,19 @@ export function useActiveCell<Row extends EntryRow>(options: {
     }
     if (rowIndex + 1 < options.rows().length) {
       // 落点按"下一行"的跳格链取首格（两行的锁定状态可能不同）
-      setActive(rowIndex + 1, navColumnsOf(options.rows()[rowIndex + 1])[0]!.key);
+      setActive(rowIndex + 1, navColumnsOf(rowAt(rowIndex + 1))[0]!.key);
       return;
     }
     requestInsert(options.rows().length);
   }
 
+  // ---------------- 行增删意图 ----------------
+
   // 请求在 index 处插入一行；消费方若在事件里同步插入，则把焦点落到新行首个可编辑列（异步插入的场景由消费方自行 focusCell）
   function requestInsert(index: number) {
     const before = options.rows().length;
     options.emit.insertRow(index);
-    const key = navColumnsOf(options.rows()[index] ?? ({} as Row))[0]?.key;
+    const key = navColumnsOf(rowAt(index))[0]?.key;
     if (key && options.rows().length > before) setActive(index, key);
   }
 
