@@ -182,7 +182,7 @@ export function useActiveCell<Row extends EntryRow>(options: {
     }
   }
 
-  // 激活格切换：聚焦并全选（候选下拉的关闭由 useEntrySuggest 自行 watch activeCell）
+  // 激活格切换：聚焦并全选（候选下拉的关闭由 useSuggest 自行 watch activeCell）
   watch(activeCell, () => {
     void focusActive();
   });

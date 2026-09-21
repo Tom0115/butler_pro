@@ -32,7 +32,7 @@ interface SuggestRequest<Row extends EntryRow> {
 //   焦点已离开发起格的响应丢弃；"搜索中/无匹配"共用提示层（EntrySuggestLayer）
 // - 选中候选：消费方写行（onPick）→ 焦点落 pickJumpTo 指定格（未配置/配错 key 回落下一可编辑格）
 // - 定位：滚动容器内的绝对定位层，坐标 = 视口坐标 − 容器视口原点 + 滚动量；随内容原生滚动、被容器裁剪
-export function useEntrySuggest<Row extends EntryRow>(options: {
+export function useSuggest<Row extends EntryRow>(options: {
   columns: () => EntryColumn[];
   activeCell: Ref<ActiveCell<Row> | null>;
   // 激活格输入框：定位以它所在 td 为锚

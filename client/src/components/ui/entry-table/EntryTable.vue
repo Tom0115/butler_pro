@@ -8,7 +8,7 @@ import { alignClass, writeCell } from './cell';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useColumnSettings } from './use-column-settings';
 import { IDX_COL_WIDTH, useColumnWidth } from './use-column-width';
-import { useEntrySuggest } from './use-entry-suggest';
+import { useSuggest } from './use-suggest';
 import type { EntryColumn, EntryRow } from './types';
 
 defineOptions({ name: 'EntryTable' });
@@ -124,7 +124,7 @@ const {
   onSuggestKeydown,
   pickSuggest,
   closeSuggest,
-} = useEntrySuggest<Row>({
+} = useSuggest<Row>({
   columns: () => visibleColumns.value,
   activeCell: cell.activeCell,
   activeInputEl: cell.activeInputEl,
@@ -356,7 +356,7 @@ defineExpose({
           </tr>
         </tfoot>
       </table>
-      <!-- 候选下拉层（子组件纯展示）：定位样式/候选/高亮由 use-entry-suggest 状态驱动，悬停与点选外抛；
+      <!-- 候选下拉层（子组件纯展示）：定位样式/候选/高亮由 use-suggest 状态驱动，悬停与点选外抛；
            模板内 mousedown.prevent 在子组件根上，保住输入框焦点 -->
       <entry-suggest-layer
         v-if="sgOpen && activeSuggest"

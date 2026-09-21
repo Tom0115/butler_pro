@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
 import { alignClass, cssWidth } from './cell';
-import { highlightText, splitKeywords } from './suggest';
+import { highlightText, splitKeywords } from './highlight';
 import type { EntrySuggest, EntrySuggestColumn } from './types';
 
 defineOptions({ name: 'EntrySuggestLayer' });
 
 // 候选下拉层（EntryTable 的子组件，纯展示）：滚动容器内的绝对定位层——随内容原生滚动、被容器裁剪
-// （盖不到表格外，z-index 2 压过吸顶表头/合计），定位样式（left/top/width/maxHeight）由 useEntrySuggest 算好传入。
+// （盖不到表格外，z-index 2 压过吸顶表头/合计），定位样式（left/top/width/maxHeight）由 useSuggest 算好传入。
 // 键盘与选中决策在上层：悬停/点选只外抛 hover/pick，mousedown.prevent 保住输入框焦点（否则先触发 blur 退出编辑）
 const props = defineProps<{
   // 当前激活列的候选配置（表格形式 columns / 列表形式 render / 空文案）
@@ -163,7 +163,7 @@ watch(
 </template>
 
 <style scoped>
-/* 候选下拉：滚动容器内的绝对定位层（位置由 useEntrySuggest 按激活格算成内容坐标），随内容原生滚动、
+/* 候选下拉：滚动容器内的绝对定位层（位置由 useSuggest 按激活格算成内容坐标），随内容原生滚动、
    被容器裁剪；z-index 只需压过吸顶表头/合计（z=1），结构上盖不到表格外。
    --et-* 变量定义在 .entry-table-wrap 上，经 DOM 继承进来 */
 .entry-suggest {
@@ -216,7 +216,7 @@ watch(
   text-overflow: ellipsis;
 }
 
-/* 两行主列（列声明 secondary）：主行 20 + 副行 18 + 上下 padding 10 = 48px 固定行高（与 use-entry-suggest 的
+/* 两行主列（列声明 secondary）：主行 20 + 副行 18 + 上下 padding 10 = 48px 固定行高（与 use-suggest 的
    SG_STACKED_ROW_H 一致）。名称加粗（600）、规格常规（400），两行同为 13px 主文字色——规格是区分性主键
    （电气元器件类按型号选品），层级靠字重表达而非弱化成注释。
    td 的 text-overflow 只管自身行内内容，块级子行要各自省略——两行互不影响、超长各截各的。
