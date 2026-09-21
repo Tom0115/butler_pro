@@ -3,10 +3,6 @@ import { groupDigits } from '@/utils/format';
 import { lineAmountText } from '@/utils/money';
 import type { PosLine } from './use-sale-lines';
 
-/** 销售开单明细列（3.3 默认列集：名称/规格/单位/数量/单价/折扣率/折后单价/金额/备注；
- *  编码/品牌默认收起——候选下拉已展示，面板可开）。名称列是录入主链锚点（位置墙）：
- *  Enter 跳格链 = 名称 → 数量 → 单价 → 折扣率 → 折后单价 → 备注（绑定行的身份格已锁定不进链）；
- *  单价/折扣率/折后单价的行内联动经 onChange 回调进 useSaleLines */
 export function posLineColumns(fns: {
   suggest: EntrySuggest;
   onBaseChange: (line: PosLine) => void;
@@ -22,9 +18,30 @@ export function posLineColumns(fns: {
       suggest: fns.suggest,
     },
     // 规格/单位：自定义行手输（空白即空白，无占位符）；绑定行由档案带出并锁定（3.3 字段锁定）
-    { key: 'spec', label: '规格型号', width: 130, lockedWhen: (row) => (row as PosLine).productId != null },
-    { key: 'unit', label: '单位', width: 60, lockedWhen: (row) => (row as PosLine).productId != null },
-    { key: 'qty', label: '数量', width: 100, align: 'right', inputMode: 'decimal', minimalDecimal: true, emptyDefault: '1' },
+    {
+      key: 'spec',
+      label: '规格型号',
+      width: 130,
+      lockedWhen: (row) => (row as PosLine).productId != null,
+    },
+    {
+      key: 'unit',
+      label: '单位',
+      width: 60,
+      align: 'center',
+      lockedWhen: (row) => (row as PosLine).productId != null,
+    },
+    {
+      key: 'qty',
+      label: '数量',
+      width: 100,
+      align: 'right',
+      inputMode: 'decimal',
+      minimalDecimal: true,
+      emptyDefault: '1',
+      // 零值红字警示：数量 0 的行不进合计、不随单提交（filled 过滤 qty > 0）——幽灵行信号
+      warnZero: true,
+    },
     {
       key: 'listPrice',
       label: '单价',
@@ -77,11 +94,27 @@ export function posLineColumns(fns: {
         const l = row as PosLine;
         // 有效行（标准行已选商品 / 自定义行已手打名称）才算金额——与 filled/totalPreview 同口径
         const effective = l.productId != null || (l.name ?? '').trim() !== '';
-        return effective ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0')) : '0.00';
+        return effective
+          ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))
+          : '0.00';
       },
     },
     { key: 'remark', label: '备注', placeholder: '行备注' },
-    { key: 'code', label: '商品编码', width: 100, editable: false, format: (row) => (row as PosLine).code || '—', defaultHidden: true },
-    { key: 'brand', label: '品牌', width: 90, editable: false, format: (row) => (row as PosLine).brand || '—', defaultHidden: true },
+    {
+      key: 'code',
+      label: '商品编码',
+      width: 100,
+      editable: false,
+      format: (row) => (row as PosLine).code || '—',
+      defaultHidden: true,
+    },
+    {
+      key: 'brand',
+      label: '品牌',
+      width: 90,
+      editable: false,
+      format: (row) => (row as PosLine).brand || '—',
+      defaultHidden: true,
+    },
   ];
 }

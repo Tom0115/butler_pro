@@ -2,23 +2,8 @@ import { computed, shallowRef } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
 import type { EntryColumn } from './types';
 
-// 存储里的形状：{ order, hidden }。2026-09-21 起不再兼容旧纯数组格式（2026-09-18 引入 order 前的
-// 中间形态）——残留旧格式按从未定制处理，列展示回默认集，业务数据无损
 type StoredCols = { order?: unknown; hidden?: unknown } | null;
 
-// 列展示配置（配置展示列面板的数据面）：显隐 + 顺序。
-// - hiddenKeys = 被隐藏列 key 集合；orderKeys = 用户排过的列 key 序（未涉及的列——如后加的列——
-//   按定义顺序追加在后），有效顺序由 orderedColumns 物化
-// - 持久化 butler-entry-table-cols:<key> 托管给 @vueuse/core useLocalStorage（读写/配额异常/损坏
-//   兜底）；未配 persistenceKey 的实例共用一个只读不写的 volatile 键（persist 有写守卫），等效
-//   "仅本次挂载有效"；加载时净化：剔除已删列与 hideable:false 恒显列，"可藏列全被藏"按无隐藏处理；
-//   从未定制过（无存储/无法识别的形状）按列定义 defaultHidden 的默认集展示，重置亦回到该集
-// - movable:false 的列是"位置墙"：自身不可移动，其他列的顺序也不得跨越它（分段重排）——
-//   面板行拖拽的落点校验随面板组件（ColumnSettingsPanel.canDragTo）
-// - 隐藏/排序都只是视图层（visibleColumns 由 EntryTable 派生），行数据与合计归消费方不受影响；
-//   被隐藏列的宽度覆盖值保留在列宽存储里，重新显示后原样恢复
-// - 已知限制：列定义须静态同步传入（当前消费方 POS/演示页均如此）；未来若有动态换列场景需补
-//   "列定义变化后重净化"——视图层已由 orderedColumns 的过滤兜住，残留 key 无害且 persist 落盘自清理
 export function useColumnSettings(options: {
   columns: () => EntryColumn[];
   persistenceKey: () => string | undefined;
