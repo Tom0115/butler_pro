@@ -323,6 +323,36 @@ test('左右键行内导航：全选态即跳、边界跳、中间不劫持、�
   await expect.poll(() => activeHeader(page)).toBe('商品名称'); // 未跳格
 });
 
+test('修饰键与搜索在途方向键：Ctrl+↓ 不劫持、防抖窗口内 ↑↓/←→ 不导航', async ({ page }) => {
+  const activeRowIdx = () =>
+    page
+      .locator('.entry-cell.is-active')
+      .first()
+      .evaluate((el) => [...(el.closest('tbody') as HTMLElement).querySelectorAll('tr')].indexOf(el.closest('tr') as HTMLElement));
+
+  // ① 修饰键组合不劫持：Ctrl+↓ 归原生（单行 input 内无语义），不跨行导航
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').press('Control+ArrowDown');
+  await expect.poll(activeRowIdx).toBe(1);
+
+  // ② 防抖窗口内（打完字 200ms 未到、列表未开）↓：不跨行导航——此刻在编辑搜索词，
+  // 在途语义与 Enter 的"到达即选"一致；修复前此键会直接跳到下一行
+  await name1.locator('input').fill('开');
+  await name1.locator('input').press('ArrowDown');
+  await expect.poll(activeRowIdx).toBe(1);
+  // ③ 同窗口内 →：归原生光标不跳格（修复前会跳到数量格）
+  await name1.locator('input').press('ArrowRight');
+  await expect.poll(() => activeHeader(page)).toBe('商品名称');
+
+  // ④ 结果到达后语义回归：Esc 关列表，↓ 恢复跨行同列导航
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  await name1.locator('input').press('Escape');
+  await name1.locator('input').press('ArrowDown');
+  await expect.poll(activeRowIdx).toBe(2);
+  await expect.poll(() => activeHeader(page)).toBe('商品名称');
+});
+
 test('候选层定位：下方展开锚定格底、两侧都不够时贴容器底永不裁顶', async ({ page }) => {
   // A. 正常下方展开：第 0 行搜索，层顶 ≈ 激活格底（内容坐标，误差 ≤2px）
   const name0 = await cell(page, 0, '商品名称');

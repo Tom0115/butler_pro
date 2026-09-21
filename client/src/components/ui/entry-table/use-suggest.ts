@@ -125,9 +125,16 @@ export function useSuggest<Row extends EntryRow>(options: {
 
   // ---------------- 键盘接管 ----------------
 
+  // 候选流是否占用键盘（事件期同步读取，勿做成 computed——sgTimer 是闭包内普通定时器 id、
+  // 非响应式依赖）：列表开着、或有搜索在途（防抖未发/请求未回）——期间方向键不参与跨格/跨行
+  // 导航，用户此刻在编辑搜索词（打完字 200ms 内按 ← 挪光标不应被解释成跳格）
+  function isSuggestBusy(): boolean {
+    return sgOpen.value || sgLoading.value || sgTimer > 0;
+  }
+
   // 候选列表的键盘接管：返回 true 表示事件已处理（跳格逻辑不再执行）
   function onSuggestKeydown(e: KeyboardEvent): boolean {
-    if (sgOpen.value && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    if (isSuggestBusy() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
       const n = sgItems.value.length;
       if (n) sgHighlight.value = (sgHighlight.value + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
@@ -229,6 +236,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     activeSuggest,
     onCellInput,
     onSuggestKeydown,
+    isSuggestBusy,
     pickSuggest,
     closeSuggest,
   };

@@ -202,8 +202,10 @@ export function useActiveCell<Row extends EntryRow>(options: {
       return;
     }
     if (rowIndex + 1 < options.rows().length) {
-      // 落点按"下一行"的跳格链取首格（两行的锁定状态可能不同）
-      setActive(rowIndex + 1, navColumnsOf(rowAt(rowIndex + 1))[0]!.key);
+      // 落点按"下一行"的跳格链取首格（两行的锁定状态可能不同）；空链守卫（整行全锁的极端配置，
+      // 与 movePrev 的行尾守卫对称）——无格可落即无操作，不续行
+      const headKey = navColumnsOf(rowAt(rowIndex + 1))[0]?.key;
+      if (headKey) setActive(rowIndex + 1, headKey);
       return;
     }
     requestInsert(options.rows().length);
