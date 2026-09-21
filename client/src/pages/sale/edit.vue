@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import { salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
-import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import FormShell from '@/components/shells/FormShell.vue';

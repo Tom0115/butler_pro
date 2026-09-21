@@ -10,7 +10,7 @@ import { fundApi } from '@/api/fund';
 import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
-import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { productSuggest } from '@/components/domain/product-suggest';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import type { EntrySuggest } from '@/components/ui/entry-table';
@@ -181,7 +181,6 @@ function onPaidAmount(v: string) {
   pay.paidAmount = v === '' ? null : v;
 }
 
-const amount = ref<string>('');
 </script>
 
 <template>
@@ -217,7 +216,6 @@ const amount = ref<string>('');
     <template #footer>
       <n-flex vertical size="large" class="my-[18px]">
         <n-flex size="large">
-          <money-input v-model="amount"/>
           <n-form-item
             label="整单优惠"
             label-width="75"

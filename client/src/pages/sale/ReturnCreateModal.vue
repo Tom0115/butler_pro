@@ -6,7 +6,7 @@ import { saleReturnApi, salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
-import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastInfo, toastSuccess } from '@/api/toast';

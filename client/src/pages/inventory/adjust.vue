@@ -21,7 +21,7 @@ import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_BIZ_TYPES } from '@butler/ap
 import { inventoryAdjustApi, inventoryApi } from '@/api/inventory';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
-import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';

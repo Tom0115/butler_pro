@@ -16,7 +16,7 @@ import { purchaseApi } from '@/api/purchase';
 import SupplierSelect from '@/components/domain/SupplierSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
-import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
 import FormShell from '@/components/shells/FormShell.vue';
 import { toastSuccess } from '@/api/toast';

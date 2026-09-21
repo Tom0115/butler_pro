@@ -27,7 +27,7 @@ declare module 'vue' {
     FilterBar: typeof import('./src/components/ui/FilterBar.vue')['default']
     FormShell: typeof import('./src/components/shells/FormShell.vue')['default']
     ListShell: typeof import('./src/components/shells/ListShell.vue')['default']
-    MoneyInput: typeof import('./src/components/ui/money-input/MoneyInput.vue')['default']
+    MoneyInput: typeof import('./src/components/ui/MoneyInput.vue')['default']
     NButton: typeof import('naive-ui')['NButton']
     NCheckbox: typeof import('naive-ui')['NCheckbox']
     NDatePicker: typeof import('naive-ui')['NDatePicker']

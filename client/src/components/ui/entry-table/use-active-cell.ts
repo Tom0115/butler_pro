@@ -1,6 +1,6 @@
 import { nextTick, ref, shallowRef, toRaw, watch, watchEffect } from 'vue';
 import { MAX_MONEY_2 } from '@butler/money-core';
-import { normalizeMoneyBlurValue } from '@/components/ui/money-input/rules';
+import { normalizeMoneyBlurValue } from '@/utils/money-input';
 import { writeCell } from './cell';
 import type { EntryColumn, EntryRow } from './types';
 
@@ -99,7 +99,7 @@ export function useActiveCell<Row extends EntryRow>(options: {
   // 的业务基线，与编辑态 placeholder 灰字一致；折扣率落 100 不落 0，经钳制 0 ≈ 白送事故）。
   // 值有变化才写回并触发一次 onChange（消费方行联动按归一值重算）；
   // 搜索入口格不归一（restoreValue 快照回填优先，它的输入本来就不落行）。规则与 MoneyInput 同源
-  // （money-input/rules.ts → @butler/money-core）；后端 zod/服务端重算三道墙保持不变
+  // （utils/money-input.ts → @butler/money-core）；后端 zod/服务端重算三道墙保持不变
   function commitActive(a: ActiveCell<Row>) {
     if (a.restoreValue != null) return;
     const col = options.columns().find((c) => c.key === a.key);

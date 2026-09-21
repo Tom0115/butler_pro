@@ -21,7 +21,7 @@
 
 1. **严禁不可变替换行对象**。行对象身份 = 组件激活格/编辑态的归属依据，替换（map/spread 重建）即打断正在进行的编辑、丢焦点。
 2. **组件不直接增删数据**。行内 ⊕⊖ 和行尾 Enter 只 emit `insert-row(index)` / `delete-row(index)`，消费方在事件里 splice；同步 splice 后组件自动把焦点接到新行首个可编辑格。
-3. **组件存原始输入文本**。数字/金额换算、行金额、合计预览都由消费方计算（见 9.4：金额走 `utils/money` 的 canonical 文本），组件不做任何数值逻辑。
+3. **组件存原始输入文本**。decimal 列的输入期净化与退出激活归一由组件处理（规则与 MoneyInput 同源，`utils/money-input.ts`）；数字/金额换算、行金额、合计预览都由消费方计算（见 9.4：金额走 `utils/money` 的 canonical 文本）。
 
 ```
 页面（持有 rows: ref<PosLine[]>、列定义、suggest 适配器）

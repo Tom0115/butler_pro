@@ -2,11 +2,13 @@ import { MoneyDecimal } from '@butler/money-core';
 import type { Decimal } from 'decimal.js';
 
 // ---------------------------------------------------------------------------
-// 金额输入纯规则层（框架无关）：MoneyInput 与 EntryTable decimal 列共用同一套净化与归一。
+// 金额输入规则层（框架无关纯函数；2026-09-21 自 components/ui/money-input/rules.ts 归位 utils——
+// EntryTable 深路径引用组件私有文件违反桶边界，规则属金额域子能力，与 capital/format/money 同级）。
+// MoneyInput 表单格与 EntryTable decimal 列共用同一套净化与归一。
 // - 输入净化：把任意输入（粘贴 / IME 提交）收敛为可停留的打字中间态
 // - 失焦归一：half-up 舍入 → min/max 钳制 → 固定位数文本，解析不了归空串、绝不抛异常
 // 口径唯一来源 = @butler/money-core（共享 Decimal 实例，half-up + precision 50）。
-// 纯函数可独立验证（差分/边界用例跑在 node 上），改这里必须带用例。
+// 验证走 GUI 回归（净化/吞键/归一链路，/dev/entry-table 与表单页走查）。
 // ---------------------------------------------------------------------------
 
 // canonical 边界文本白名单：可选负号 + 整数 + 可选小数（至少一位数字，'.5'/'5.' 不算 canonical）。

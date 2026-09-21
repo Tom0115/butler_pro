@@ -14,7 +14,7 @@ import { PURCHASE_ORDER_STATUS } from '@butler/api-contracts';
 import { purchaseApi, purchaseReturnApi } from '@/api/purchase';
 import SupplierSelect from '@/components/domain/SupplierSelect.vue';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
-import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';

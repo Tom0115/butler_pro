@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { NInput } from 'naive-ui';
-import { normalizeMoneyBlurValue, sanitizeMoneyInput } from './rules';
+import { normalizeMoneyBlurValue, sanitizeMoneyInput } from '@/utils/money-input';
 
 defineOptions({ name: 'MoneyInput' });
 

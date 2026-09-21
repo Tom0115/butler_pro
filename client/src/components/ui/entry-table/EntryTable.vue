@@ -3,7 +3,7 @@ import { computed, ref, watch, watchEffect } from 'vue';
 import UiIcon from '../ui-icon/UiIcon.vue';
 import ColumnSettingsPanel from './ColumnSettingsPanel.vue';
 import EntrySuggestLayer from './EntrySuggestLayer.vue';
-import { sanitizeMoneyInput } from '@/components/ui/money-input/rules';
+import { sanitizeMoneyInput } from '@/utils/money-input';
 import { alignClass, writeCell } from './cell';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useColumnSettings } from './use-column-settings';
@@ -148,7 +148,7 @@ function onCellInput(e: Event, row: Row, ri: number, col: EntryColumn) {
   if ((e as InputEvent).isComposing) return;
   // decimal 列输入期净化：全角数字/千分位逗号/杂字符收敛为打字中间态——合法态恒等（正常键入
   // 零干扰、光标不跳），垃圾粘贴不再以原文停留（写回 row 后 v-model 即时同步 DOM）。
-  // 文本列不碰——候选搜索需要字母。规则与 MoneyInput 同源（money-input/rules.ts）
+  // 文本列不碰——候选搜索需要字母。规则与 MoneyInput 同源（utils/money-input.ts）
   if (col.inputMode === 'decimal') {
     const el = e.target as HTMLInputElement;
     const s = sanitizeMoneyInput(el.value);

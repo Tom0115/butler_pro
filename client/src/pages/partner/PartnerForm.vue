@@ -2,7 +2,7 @@
 import { NButton, NForm, NFormItem, NInput, NTooltip } from 'naive-ui';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import FormShell from '@/components/shells/FormShell.vue';
-import MoneyInput from '@/components/ui/money-input/MoneyInput.vue';
+import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { usePartnerForm } from './use-partner-form';
 
 defineOptions({ name: 'PartnerForm' });
