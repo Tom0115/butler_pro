@@ -3,12 +3,10 @@ import type { VNodeChild } from 'vue';
 // 开单表格行：键值对（列 key → 单元格值），由消费方定义行结构
 export type EntryRow = Record<string, string | number | null | undefined>;
 
-/**
- * 单元格候选补全（如商品名称列按关键词搜商品）：
- * 表格负责下拉定位（滚动容器内的绝对定位层，随内容滚动）、键盘（↑↓ 换高亮、Enter/Tab 选中并跳格、Esc 关闭）、
- * 防抖与异步竞态；消费方只提供"搜什么、一条候选怎么画、选中后往行里填什么"。业务无关——任何列都可挂。
- * 用 defineSuggest<Item>() 声明可获得 Item 类型推导。
- */
+// 单元格候选补全（如商品名称列按关键词搜商品）：
+// 表格负责下拉定位（滚动容器内的绝对定位层，随内容滚动）、键盘（↑↓ 换高亮、Enter/Tab 选中并跳格、Esc 关闭）、
+// 防抖与异步竞态；消费方只提供"搜什么、一条候选怎么画、选中后往行里填什么"。业务无关——任何列都可挂。
+// 用 defineSuggest<Item>() 声明可获得 Item 类型推导。
 export interface EntrySuggest<Item = unknown> {
   // 按关键词取候选（同步或异步）；关键词 = 当前格输入值去空白
   search: (keyword: string, row: EntryRow, index: number) => Item[] | Promise<Item[]>;
@@ -49,14 +47,13 @@ export interface EntrySuggestColumn<Item = unknown> {
   secondary?: (item: Item) => string;
 }
 
-/**
- * 开单表格列定义（动态传入，非固定列）：
- * - editable = false 的列只展示（配合 format 做合计/换算列，如折扣价、金额）
- * - slot 列完全交给消费方渲染（如商品搜索格），不参与 Enter 跳格
- * - 列宽走 colgroup（table-layout: fixed）：未给 width 的列均分剩余空间；所有列都定宽时，
- *   宽屏余量如何分配由浏览器决定——想让某列（如备注）吃掉余量，就不要给它 width
- */
+// 开单表格列定义（动态传入，非固定列）：
+// - editable = false 的列只展示（配合 format 做合计/换算列，如折扣价、金额）
+// - slot 列完全交给消费方渲染（如商品搜索格），不参与 Enter 跳格
+// - 列宽走 colgroup（table-layout: fixed）：未给 width 的列均分剩余空间；所有列都定宽时，
+//   宽屏余量如何分配由浏览器决定——想让某列（如备注）吃掉余量，就不要给它 width
 export interface EntryColumn {
+  // ---- 身份与尺寸 ----
   // 列 key（对应行对象的属性名）
   key: string;
   // 表头文案
@@ -65,6 +62,8 @@ export interface EntryColumn {
   // （拖拽调整列宽时，增量由未定宽的弹性列吸收；所有列都定宽时表格总宽跟随列宽之和）
   width?: number | string;
   align?: 'left' | 'center' | 'right';
+
+  // ---- 编辑行为 ----
   // 是否可编辑（点击出输入框），默认 true
   editable?: boolean;
   // 行级动态锁：对本行返回 true 时该格锁定——无 suggest 的格不可激活（不进跳格链，文字颜色与其他格一致），
@@ -73,6 +72,8 @@ export interface EntryColumn {
   // 未绑定行（散客自定义行）谓词为假，全部放开
   lockedWhen?: (row: Record<string, unknown>) => boolean;
   placeholder?: string;
+
+  // ---- decimal 列规则 ----
   // 输入框键盘类型（触屏设备弹对应键盘）：数量/金额列用 'decimal'——decimal 列由组件接金额规则
   // （输入期净化杂字符、退出激活时归一为 canonical 文本并钳 ±decimal(12,2) 位宽，见 use-active-cell）
   inputMode?: 'text' | 'decimal' | 'numeric';
@@ -85,6 +86,8 @@ export interface EntryColumn {
   // 兜底同口径——落 '0' 经钳制 ≈ 白送事故）。编辑态 placeholder 灰字自动回退本值（预览离格落点）；
   // 未声明的列显式删空后维持空，漏填由提交 zod 兜底
   emptyDefault?: string;
+
+  // ---- 宽度与面板配置 ----
   // 拖拽调宽的下限（px），默认 60
   minWidth?: number;
   // 是否允许拖拽调整列宽，默认 true（表头右缘手柄，双击手柄重置回列定义宽度）
@@ -99,6 +102,8 @@ export interface EntryColumn {
   // 其他列的插入位置也被钳制不得跨过它（分段重排）。供消费方保护录入主链的语义顺序
   // （Enter 跳格链 = 可见列顺序，重排即录入流重排）
   movable?: boolean;
+
+  // ---- 候选与联动 ----
   // 候选补全配置（见 EntrySuggest）；仅对可编辑列有效
   suggest?: EntrySuggest;
   // 该格值变化后的联动回调（每次输入触发，回调时 row 已写入新值；IME 组合中不触发）——
@@ -106,6 +111,8 @@ export interface EntryColumn {
   // decimal 列的净化与 canonical 归一已由组件处理（输入期净化 + 退出激活时 half-up 补齐/位宽钳制，
   // 归一有变化时会再触发一次本回调）；业务级校验仍放提交前（后端 zod 兜底不变）
   onChange?: (row: Record<string, unknown>, index: number) => void;
+
+  // ---- 展示与插槽 ----
   // 非编辑态展示格式化（如金额两位小数）
   format?: (row: Record<string, unknown>) => string;
   // 自定义单元格插槽名（优先于编辑/展示）
