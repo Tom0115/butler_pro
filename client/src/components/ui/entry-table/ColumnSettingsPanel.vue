@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { NButton, NCheckbox, NPopover, NScrollbar } from 'naive-ui';
 import { VueDraggable } from 'vue-draggable-plus';
 import type { MoveEvent } from 'sortablejs';
@@ -26,17 +26,33 @@ const emit = defineEmits<{
   reset: [];
 }>();
 
-const isHideable = (col: EntryColumn): boolean => col.hideable !== false;
-const isMovable = (col: EntryColumn): boolean => col.movable !== false;
+// ---------------- 勾选谓词 ----------------
+
+// hideable:false 的列恒显（面板中列出但禁用勾选）
+function isHideable(col: EntryColumn): boolean {
+  return col.hideable !== false;
+}
 
 function isHidden(key: string): boolean {
   return props.hiddenKeys.has(key);
 }
 
+// 唯一可见列的 key（隐藏集变化时渲染期重算一次；null = 可见列多于一个）——
 // 唯一可见列禁用其 checkbox，保证至少一列可见
-function isLastVisible(col: EntryColumn): boolean {
+const lastVisibleKey = computed(() => {
   const visible = props.columns.filter((c) => !props.hiddenKeys.has(c.key));
-  return visible.length === 1 && visible[0]!.key === col.key;
+  return visible.length === 1 ? visible[0]!.key : null;
+});
+
+function isLastVisible(col: EntryColumn): boolean {
+  return lastVisibleKey.value === col.key;
+}
+
+// ---------------- 面板列表同步与拖拽 ----------------
+
+// movable:false 的列是位置墙：自身无手柄不可拖（其他列跨过它由 @move 谓词钳制，见 canDragTo）
+function isMovable(col: EntryColumn): boolean {
+  return col.movable !== false;
 }
 
 // 面板行拖拽（vue-draggable-plus / SortableJS）：手柄发起，拖拽中 SortableJS 直接搬 DOM 做预览
@@ -79,6 +95,8 @@ function onPanelMove(evt: MoveEvent): boolean {
   const keys = Array.from(evt.from.children)
     .map((el) => (el as HTMLElement).dataset.key)
     .filter((v): v is string => !!v);
+  // cut：本次 move 的目标插入位（related 前/后）；at：剔除被拖列后、插入点之前的元素数，
+  // 即"接受本次换位"后被拖列在新顺序中的下标
   const cut = keys.indexOf(related) + (evt.willInsertAfter ? 1 : 0);
   const at = keys
     .slice(0, Math.max(0, Math.min(cut, keys.length)))
