@@ -9,23 +9,27 @@ export function defineSuggest<Item>(config: EntrySuggest<Item>): EntrySuggest {
 }
 
 // 候选下拉的命中词高亮（EntryTable 通用层能力，作用于 key 直取的纯文本列）。
-// 分词与搜索侧约定一致：按空白切分、各词全命中（服务端 search_text 分词 AND / 演示页同款）
+// 分词与搜索侧约定一致：按空白切分、各词全命中（服务端 search_text 分词 AND / 演示页同款）；
+// 空串被 filter(Boolean) 滤除——这也是 highlightSegs 不死循环的第一道防线
 export function splitKeywords(keyword: string): string[] {
   return keyword.split(/\s+/).filter(Boolean);
 }
 
+// 把文本按命中词切段（大小写不敏感；多词命中区间排序合并，重叠/相邻不重复着色）。
+// 无命中或无关键词返回 null，调用方走纯文本路径，不为空转多包一层节点
 interface HighlightSeg {
   text: string;
   hit: boolean;
 }
 
-// 把文本按命中词切段（大小写不敏感；多词命中区间排序合并，重叠/相邻不重复着色）。
-// 无命中或无关键词返回 null，调用方走纯文本路径，不为空转多包一层节点
 function highlightSegs(text: string, tokens: string[]): HighlightSeg[] | null {
-  if (!text || !tokens.length) return null;
+  // 导出函数的入参防御：空串 token 会让下方 indexOf 步进 i + 0 = i 永不前进（死循环挂死页面），
+  // 即便调用方约定经 splitKeywords（已滤空串）也不留这个边界
+  const words = tokens.filter((t) => t !== '');
+  if (!text || !words.length) return null;
   const lower = text.toLowerCase();
   const segs: Array<{ start: number; end: number }> = [];
-  for (const w of tokens) {
+  for (const w of words) {
     const lw = w.toLowerCase();
     for (let i = lower.indexOf(lw); i !== -1; i = lower.indexOf(lw, i + lw.length)) {
       segs.push({ start: i, end: i + lw.length });
