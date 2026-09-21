@@ -374,6 +374,31 @@ test('激活行指示与空态引导：行锚点类随激活切换、无匹配�
   await expect.poll(() => activeHeader(page)).toBe('规格型号');
 });
 
+test('校验失败标记：红描边落格与 title、输入即消、行增删全清', async ({ page }) => {
+  // 「模拟校验失败」标 0:qty 与 1:price（每次点击传新对象 = 新一轮标记）
+  await page.getByRole('button', { name: '模拟校验失败' }).click();
+  const qty0 = await cell(page, 0, '数量');
+  await expect(qty0).toHaveClass(/is-error/);
+  await expect(qty0.locator('.entry-text')).toHaveAttribute('title', /数量必填/);
+  const price1 = await cell(page, 1, '单价');
+  await expect(price1).toHaveClass(/is-error/);
+  const name2 = await cell(page, 2, '商品名称');
+  await expect(name2).not.toHaveClass(/is-error/); // 其余格不带标记
+
+  // 输入即消：改第 0 行数量 → 该格撤下，第 1 行单价格仍在（错误态信息独立衰减）
+  await qty0.click();
+  await qty0.locator('input').fill('3');
+  await expect(qty0).not.toHaveClass(/is-error/);
+  await expect(price1).toHaveClass(/is-error/);
+
+  // 行增删全清（下标锚定的标记在增删后必然错位，宁可全清）：末行 ⊕ 加一行 → 全部撤下
+  await page.evaluate(() => {
+    const rows = document.querySelectorAll('.entry-table tbody tr');
+    (rows[rows.length - 1].querySelector('.row-op.is-add')).click();
+  });
+  await expect(price1).not.toHaveClass(/is-error/);
+});
+
 test('候选层定位：下方展开锚定格底、两侧都不够时贴容器底永不裁顶', async ({ page }) => {
   // A. 正常下方展开：第 0 行搜索，层顶 ≈ 激活格底（内容坐标，误差 ≤2px）
   const name0 = await cell(page, 0, '商品名称');

@@ -86,6 +86,7 @@ function removeRow(index: number) { rows.value.splice(index, 1); }
 | `totals` | `Record<string, string>` | — | 合计行：列 key → **已格式化文本**。传入即渲染吸底 tfoot，数值计算与格式化归消费方 |
 | `totals-label` | `string` | `'合计'` | 合计行首格（56px 序号列）的标签，**保持 ≤2 字**，长了会省略 |
 | `show-column-settings` | `boolean` | `true` | 序号列表头的「配置展示列」入口（显隐 + 拖拽排序面板），关闭回退显示 `#` |
+| `cell-errors` | `Record<string, string>` | — | 校验失败标记：key = `${行下标}:${列key}`、value = 悬停 title 的错误信息（空串仅描边）。红描边压过悬停/激活态（错误态 > 交互态）；**格子收到有效输入即撤下**、行增删（长度变化）全清（下标锚定防错位）、每次保存失败传**新对象**重标、成功传空对象 |
 
 ## 5. 事件
 
@@ -349,4 +350,4 @@ entry-table/
 - [ ] 商品搜索格用 suggest 列（不是 slot）；候选数字列走 render 防误染色
 - [ ] 配了 `persistenceKey`（多实例不同 key）；`totalsLabel` ≤2 字
 - [ ] 关键业务列 `hideable: false`、录入主链锚点 `movable: false`、档案带出字段 `lockedWhen`
-- [ ] 保存校验失败按 `items.N.field` 映射回真实行号后 `focusCell` 定位
+- [ ] 保存校验失败按 `items.N.field` 映射回真实行号后 `focusCell` 定位，并传 `cell-errors` 标记全部非法格

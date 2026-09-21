@@ -42,6 +42,9 @@ interface PayForm {
 }
 
 const lineTableRef = ref<{ focusCell: (row: number, key: string) => void } | null>(null);
+// 校验失败标记（EntryTable cellErrors）：全部非法格红描边 + title 错误信息；输入即消、
+// 增删行全清、每次保存失败重标（新对象）——首个非法格另经 focusCell 聚焦
+const cellErrors = ref<Record<string, string>>({});
 
 const pay = reactive<PayForm>({ customerId: null, paymentMethod: 'cash', paidAmount: null });
 const remark = ref('');
@@ -130,6 +133,7 @@ const submitMut = useMutation({
     // 连续开单：留在本页清空现场（看单据去销售单列表）；打印入口随 toast 给出
     // （3.3：待出库单同样可打印送货单随货签收）。挂应收会改客户余额，资金查询失效
     resetLines();
+    cellErrors.value = {};
     pay.customerId = null;
     pay.paymentMethod = 'cash';
     pay.paidAmount = null;
@@ -145,21 +149,26 @@ const submitMut = useMutation({
     );
   },
   onError: (err) => {
-    // 校验失败：定位到首个非法明细格（服务端 details 字段路径 = items.N.field，N 为提交明细下标）
+    // 校验失败：全部非法格标红 + 定位首个（服务端 details 字段路径 = items.N.field，N 为提交明细
+    // 下标；filled 过滤后的下标 ≠ 行下标，须回查 lines 取真实行号）
     const e = err as RequestError;
     if (e.code !== 'VALIDATION_FAILED' || !Array.isArray(e.details)) return;
-    for (const d of e.details as Array<{ field?: string }>) {
+    const marks: Record<string, string> = {};
+    let first: { row: number; key: string } | null = null;
+    for (const d of e.details as Array<{ field?: string; message?: string }>) {
       const m =
         typeof d.field === 'string'
           ? /^items\.(\d+)\.(qty|unitPrice|discountRate|productId)$/.exec(d.field)
           : null;
       if (!m) continue;
       const rowIdx = lines.value.indexOf(filled.value[Number(m[1])]);
-      if (rowIdx >= 0) {
-        lineTableRef.value?.focusCell(rowIdx, m[2] === 'productId' ? 'name' : m[2]);
-        break;
-      }
+      if (rowIdx < 0) continue;
+      const key = m[2] === 'productId' ? 'name' : m[2];
+      marks[`${rowIdx}:${key}`] = d.message ?? '';
+      if (!first) first = { row: rowIdx, key };
     }
+    cellErrors.value = marks;
+    if (first) lineTableRef.value?.focusCell(first.row, first.key);
   },
 });
 
@@ -208,6 +217,7 @@ function onPaidAmount(v: string) {
       persistence-key="sale-pos"
       :columns="columns"
       :rows="lines"
+      :cell-errors="cellErrors"
       :totals="totals"
       totals-label="合计"
       @insert-row="insertLine"

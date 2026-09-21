@@ -34,6 +34,11 @@ const props = withDefaults(
     // 是否展示「配置展示列」入口（序号列表头图标），默认开；显隐/顺序持久化跟随 persistenceKey，
     // 未传则仅本次挂载有效
     showColumnSettings?: boolean;
+    // 校验失败标记：key = `${行下标}:${列key}`、value = 悬停展示的错误信息（空串仅描边不 title）。
+    // 受控输入——每次保存失败传**新对象**（引用变化即重置内部撤下记录）；格子收到有效输入即撤下
+    // 该格标记、行增删（长度变化）全清（下标锚定的标记在增删行后必然错位，宁可全清待重新保存
+    // 再标）；保存成功传空对象即可
+    cellErrors?: Record<string, string>;
   }>(),
   {
     caption: '明细',
@@ -145,6 +150,30 @@ watch(cell.activeCell, (a) => {
   if (a) lastValid = String(a.rowObj[a.key] ?? '');
 });
 
+// ---------------- 校验失败标记 ----------------
+
+// 存活标记副本：props 是受控输入（保存失败标一批、保存成功清空），「输入即消」是交互衍生的
+// 显示衰减——两者不能同置一处（撤下不该让消费方买单），组件内拷贝后自行衰减
+const liveCellErrors = ref<Record<string, string>>({});
+watch(
+  () => props.cellErrors,
+  (e) => {
+    liveCellErrors.value = { ...(e ?? {}) };
+  },
+  { immediate: true },
+);
+// 行集合长度变化（增/删行）即全清：标记按行下标锚定，增删后下标平移、错位即误导
+watch(
+  () => props.rows.length,
+  () => {
+    liveCellErrors.value = {};
+  },
+);
+
+function cellErrorOf(rowIndex: number, key: string): string | undefined {
+  return liveCellErrors.value[`${rowIndex}:${key}`] || undefined;
+}
+
 // decimal 列输入期净化：全角数字/千分位逗号/杂字符收敛为打字中间态——合法态恒等（正常键入
 // 零干扰、光标不跳），垃圾粘贴不再以原文停留（写回 row 后 v-model 即时同步 DOM）。
 // 文本列不碰——候选搜索需要字母。规则与 MoneyInput 同源（utils/money-input.ts）。
@@ -168,11 +197,14 @@ function sanitizeDecimalInput(e: Event, row: Row, col: EntryColumn): boolean {
   return true;
 }
 
-// 单元格输入统一入口（编排）：decimal 列净化（吞键即止）→ 候选搜索（suggest 列）→ onChange 行内联动。
-// IME 组合中后两者不触发——compositionend 后浏览器会补发一次 input 事件，最终值必触发一次
+// 单元格输入统一入口（编排）：decimal 列净化（吞键即止）→ 撤校验失败标记 → 候选搜索（suggest 列）
+// → onChange 行内联动。IME 组合中后三者不触发——compositionend 后浏览器会补发一次 input 事件，
+// 最终值必触发一次
 function onCellInput(e: Event, row: Row, ri: number, col: EntryColumn) {
   if ((e as InputEvent).isComposing) return;
   if (col.inputMode === 'decimal' && !sanitizeDecimalInput(e, row, col)) return;
+  // 该格收到有效输入：撤下校验失败标记（值已在改；吞键拒绝/组合中不撤——值没变标记仍成立）
+  delete liveCellErrors.value[`${ri}:${col.key}`];
   onSuggestCellInput(e, row, ri, col);
   col.onChange?.(row, ri);
 }
@@ -357,6 +389,7 @@ defineExpose({
                   'is-active': isActive(row, col.key),
                   'is-static': isStatic(col) || isLockedCell(row, col),
                   'is-locked': isLockedCell(row, col),
+                  'is-error': cellErrorOf(ri, col.key) !== undefined,
                 },
               ]"
               @click="activate(ri, col)"
@@ -373,6 +406,7 @@ defineExpose({
                   :inputmode="col.inputMode"
                   :aria-autocomplete="col.suggest ? 'list' : undefined"
                   :aria-expanded="col.suggest ? sgOpen : undefined"
+                  :aria-invalid="cellErrorOf(ri, col.key) !== undefined ? 'true' : undefined"
                   autocomplete="off"
                   @input="onCellInput($event, row, ri, col)"
                   @keydown="onCellKeydown($event, ri, col)"
@@ -384,7 +418,7 @@ defineExpose({
                   class="entry-text"
                   :class="{ 'is-blank': !cellText(row, col) }"
                   :data-placeholder="col.placeholder ?? col.emptyDefault"
-                  :title="displayTitle(row, col)"
+                  :title="cellErrorOf(ri, col.key) ?? displayTitle(row, col)"
                   >{{ cellText(row, col) }}</span
                 >
               </div>
@@ -715,6 +749,13 @@ defineExpose({
 .entry-table td.entry-cell.is-active,
 .entry-table tbody td.entry-cell:not(.is-static):hover {
   box-shadow: inset 0 0 0 1px var(--et-primary);
+}
+
+/* 校验失败格：红描边常显且压过悬停/激活的主色描边（错误态 > 交互态——正在修的那格保持红，
+   输入即撤）；title 由脚本层给错误信息 */
+.entry-table tbody td.entry-cell.is-error,
+.entry-table tbody td.entry-cell.is-error:hover {
+  box-shadow: inset 0 0 0 1px var(--et-error);
 }
 
 /* 空的可编辑格悬停时用 placeholder 提示（纯 CSS，不切换元素） */

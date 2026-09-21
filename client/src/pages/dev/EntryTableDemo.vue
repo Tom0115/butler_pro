@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, toRaw } from 'vue';
+import { computed, reactive, ref, toRaw } from 'vue';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import { defineSuggest, type EntryColumn, type EntryRow } from '@/components/ui/entry-table';
 import { productSuggest } from '@/components/domain/product-suggest';
@@ -311,6 +311,13 @@ const columns: EntryColumn[] = [
   { key: 'remark', label: '备注' },
 ];
 
+// 模拟校验失败标记（e2e 载体）：标两个格子验证红描边 / 输入即消 / 增删行全清；
+// 每次点击传新对象 = 新一轮标记（组件重置内部撤下记录）
+const demoCellErrors = ref<Record<string, string>>({});
+function mockValidationFail() {
+  demoCellErrors.value = { '0:qty': '数量必填且须为正数', '1:price': '单价格式不正确' };
+}
+
 const totalQty = computed(() => rows.reduce((s, r) => s + toNum(r.qty), 0));
 const totalAmount = computed(() =>
   rows.reduce(
@@ -424,12 +431,22 @@ onMounted(() => {
 
 <template>
   <div class="flex h-full w-full flex-col gap-[12px] p-[16px]">
-    <h3 class="text-[16px] font-semibold text-black/88">开单表格演示（开发用）</h3>
+    <div class="flex items-center gap-[12px]">
+      <h3 class="text-[16px] font-semibold text-black/88">开单表格演示（开发用）</h3>
+      <button
+        type="button"
+        class="rounded-[4px] border border-[#e8e8e8] px-[8px] py-[2px] text-[12px] text-black/65 hover:border-[#1677ff] hover:text-[#1677ff]"
+        @click="mockValidationFail"
+      >
+        模拟校验失败
+      </button>
+    </div>
     <div class="min-h-0 flex-1">
       <entry-table
         :columns="columns"
         :rows="rows"
         :totals="totals"
+        :cell-errors="demoCellErrors"
         caption="开单明细"
         persistence-key="dev-entry-table"
         @insert-row="insertRow"
