@@ -120,18 +120,15 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
       return true;
     }
     if (e.key !== 'Enter' && e.key !== 'Tab') return false;
-    // 防抖未到：立即搜并到达即选首条（快速输入后立刻回车不丢选择）
-    if (sgTimer) {
-      e.preventDefault();
-      clearSuggestTimer();
-      sgPickOnArrive = true;
-      void runSearch();
-      return true;
-    }
-    // 请求在途：到达即选首条
-    if (sgLoading.value) {
+    // 结果未就绪（防抖未到 / 请求在途）→ 到达即选首条：快速输入后立刻回车不丢选择。
+    // 防抖未到时顺带立即发起搜索；在途的旧请求由 runSearch 的序号比对自然丢弃
+    if (sgTimer || sgLoading.value) {
       e.preventDefault();
       sgPickOnArrive = true;
+      if (sgTimer) {
+        clearSuggestTimer();
+        void runSearch();
+      }
       return true;
     }
     if (sgOpen.value && sgItems.value.length) {
@@ -193,33 +190,7 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
     const td = options.activeInputEl.value?.closest('td');
     const cfg = activeSuggest.value;
     if (!wrap || !td || !cfg) return;
-    const tdR = td.getBoundingClientRect();
-    const wrapR = wrap.getBoundingClientRect();
-    const width = Math.min(
-      Math.max(tdR.width, cfg.width ?? SUGGEST_MIN_WIDTH),
-      Math.max(wrap.clientWidth - 8, SUGGEST_MIN_WIDTH),
-    );
-    const left = Math.max(
-      wrap.scrollLeft,
-      Math.min(tdR.left - wrapR.left + wrap.scrollLeft, wrap.scrollLeft + wrap.clientWidth - width - 8),
-    );
-    const spaceBelow = wrapR.bottom - Math.max(wrapR.top, tdR.bottom);
-    const stacked = !!cfg.columns?.some((c) => c.secondary);
-    const estHeight = Math.min(
-      stacked ? SG_STACKED_MAX_H : SG_MAX_H,
-      sgItems.value.length ? 30 + sgItems.value.length * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + 8 : 34,
-    );
-    const spaceAbove = tdR.top - wrapR.top;
-    const flip = spaceBelow < estHeight + 8 && spaceAbove > spaceBelow;
-    const top = flip
-      ? tdR.top - wrapR.top + wrap.scrollTop - estHeight - 4
-      : tdR.bottom - wrapR.top + wrap.scrollTop;
-    sgStyle.value = {
-      left: `${Math.round(left)}px`,
-      top: `${Math.round(top)}px`,
-      width: `${width}px`,
-      maxHeight: `${estHeight}px`,
-    };
+    sgStyle.value = computeSuggestStyle(wrap, td, cfg, sgItems.value.length);
   }
 
   // 激活格切换：关掉上一格的候选列表（聚焦由 useActiveCell 自行 watch）
@@ -241,5 +212,43 @@ export function useEntrySuggest<Row extends EntryRow>(options: {
     onSuggestKeydown,
     pickSuggest,
     closeSuggest,
+  };
+}
+
+// 候选下拉的定位样式（纯计算，与状态机解耦）：
+// 宽 = max(单元格宽, 配置宽) 钳进容器可视宽（下限不低于配置宽，极窄容器宁可被裁剪也不缩成窄条）；
+// 左缘夹在容器可视区内；高按候选数与行形态估算（钳最大高）；下方空间不够且上方更宽裕时上翻到格上方
+function computeSuggestStyle(
+  wrap: HTMLElement,
+  td: HTMLElement,
+  cfg: EntrySuggest,
+  itemCount: number,
+): Record<string, string> {
+  const tdR = td.getBoundingClientRect();
+  const wrapR = wrap.getBoundingClientRect();
+  const width = Math.min(
+    Math.max(tdR.width, cfg.width ?? SUGGEST_MIN_WIDTH),
+    Math.max(wrap.clientWidth - 8, SUGGEST_MIN_WIDTH),
+  );
+  const left = Math.max(
+    wrap.scrollLeft,
+    Math.min(tdR.left - wrapR.left + wrap.scrollLeft, wrap.scrollLeft + wrap.clientWidth - width - 8),
+  );
+  const spaceBelow = wrapR.bottom - Math.max(wrapR.top, tdR.bottom);
+  const stacked = !!cfg.columns?.some((c) => c.secondary);
+  const estHeight = Math.min(
+    stacked ? SG_STACKED_MAX_H : SG_MAX_H,
+    itemCount ? 30 + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + 8 : 34,
+  );
+  const spaceAbove = tdR.top - wrapR.top;
+  const flip = spaceBelow < estHeight + 8 && spaceAbove > spaceBelow;
+  const top = flip
+    ? tdR.top - wrapR.top + wrap.scrollTop - estHeight - 4
+    : tdR.bottom - wrapR.top + wrap.scrollTop;
+  return {
+    left: `${Math.round(left)}px`,
+    top: `${Math.round(top)}px`,
+    width: `${width}px`,
+    maxHeight: `${estHeight}px`,
   };
 }

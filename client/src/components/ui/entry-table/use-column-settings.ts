@@ -13,7 +13,7 @@ type StoredCols = string[] | { order?: unknown; hidden?: unknown } | null;
 //   "仅本次挂载有效"；加载时净化：剔除已删列与 hideable:false 恒显列，"可藏列全被藏"按无隐藏处理；
 //   从未定制过（无存储）按列定义 defaultHidden 的默认集展示，重置亦回到该集
 // - movable:false 的列是"位置墙"：自身不可移动，其他列的顺序也不得跨越它（分段重排）——
-//   面板行拖拽经 canDragTo 谓词钳制
+//   面板行拖拽的落点校验随面板组件（ColumnSettingsPanel.canDragTo）
 // - 隐藏/排序都只是视图层（visibleColumns 由 EntryTable 派生），行数据与合计归消费方不受影响；
 //   被隐藏列的宽度覆盖值保留在列宽存储里，重新显示后原样恢复
 export function useColumnSettings(options: {
@@ -109,17 +109,6 @@ export function useColumnSettings(options: {
     return out;
   });
 
-  // 拖拽落点校验（面板行拖拽的"位置墙"）：from→to 区间内不得有 movable:false 的列（分段重排）
-  function canDragTo(key: string, to: number): boolean {
-    const list = orderedColumns.value;
-    const from = list.findIndex((c) => c.key === key);
-    if (from < 0 || to < 0 || to >= list.length) return false;
-    for (let i = Math.min(from, to); i < Math.max(from, to); i++) {
-      if (list[i]!.movable === false) return false;
-    }
-    return true;
-  }
-
   function isHidden(key: string): boolean {
     return hiddenKeys.value.has(key);
   }
@@ -164,5 +153,5 @@ export function useColumnSettings(options: {
     options.emitOrder(options.columns().map((c) => c.key));
   }
 
-  return { hiddenKeys, orderKeys, orderedColumns, isHidden, toggleColumn, setOrder, canDragTo, isAtDefault, resetColumns };
+  return { hiddenKeys, orderKeys, orderedColumns, isHidden, toggleColumn, setOrder, isAtDefault, resetColumns };
 }

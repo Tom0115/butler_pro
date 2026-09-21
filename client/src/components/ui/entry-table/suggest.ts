@@ -21,7 +21,7 @@ interface HighlightSeg {
 
 // 把文本按命中词切段（大小写不敏感；多词命中区间排序合并，重叠/相邻不重复着色）。
 // 无命中或无关键词返回 null，调用方走纯文本路径，不为空转多包一层节点
-export function highlightSegs(text: string, tokens: string[]): HighlightSeg[] | null {
+function highlightSegs(text: string, tokens: string[]): HighlightSeg[] | null {
   if (!text || !tokens.length) return null;
   const lower = text.toLowerCase();
   const segs: Array<{ start: number; end: number }> = [];

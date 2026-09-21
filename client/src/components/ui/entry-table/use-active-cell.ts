@@ -1,6 +1,7 @@
 import { nextTick, ref, shallowRef, toRaw, watch, watchEffect } from 'vue';
 import { MAX_MONEY_2 } from '@butler/money-core';
 import { normalizeMoneyBlurValue } from '@/components/ui/money-input/rules';
+import { writeCell } from './cell';
 import type { EntryColumn, EntryRow } from './types';
 
 // 静态列 = 只展示或插槽列：不可激活、悬停无描边、不参与跳格
@@ -45,7 +46,7 @@ export function useActiveCell<Row extends EntryRow>(options: {
     return !isStatic(col) && !!col.lockedWhen?.(row) && !col.suggest;
   }
 
-  // 搜索入口：锁定行上的 suggest 格——仍可激活，但输入只用于重新搜索，离开未选中即回填原值（快照见 setActive/clearActive）
+  // 搜索入口：锁定行上的 suggest 格——仍可激活，但输入只用于重新搜索，离开未选中即回填原值（快照见 restoreSnapshot）
   function isSearchEntryCell(row: Row, col: EntryColumn): boolean {
     return !isStatic(col) && !!col.lockedWhen?.(row) && !!col.suggest;
   }
@@ -67,7 +68,7 @@ export function useActiveCell<Row extends EntryRow>(options: {
     if (cur && cur.row === row && cur.key === key && toRaw(cur.rowObj) === toRaw(rowObj)) return;
     if (cur) commitActive(cur);
     // 离开搜索入口格且未选中：回填快照原值——无匹配回车等路径经 setActive 换格、不经 clearActive
-    if (cur && cur.restoreValue != null) (cur.rowObj as EntryRow)[cur.key] = cur.restoreValue;
+    restoreSnapshot(cur);
     activeCell.value = {
       row,
       key,
@@ -81,10 +82,14 @@ export function useActiveCell<Row extends EntryRow>(options: {
     const a = activeCell.value;
     if (!a) return;
     commitActive(a);
-    // 搜索入口格未选中即离开：回填快照原值（泛型 Row 索引只读，经具体类型写入）
-    if (a.restoreValue != null) (a.rowObj as EntryRow)[a.key] = a.restoreValue;
+    restoreSnapshot(a);
     activeCell.value = null;
     options.emit.activeCellChange(null);
+  }
+
+  // 搜索入口格未选中即离开：回填快照原值（transient 搜索输入不落行）——setActive 换格与 clearActive 两条路径共用
+  function restoreSnapshot(a: ActiveCell<Row> | null) {
+    if (a && a.restoreValue != null) writeCell(a.rowObj, a.key, a.restoreValue);
   }
 
   // 退出激活前提交：decimal 列把格内原始输入文本归一为 canonical 金额文本——half-up 补齐小数位、
@@ -106,19 +111,17 @@ export function useActiveCell<Row extends EntryRow>(options: {
       max: MAX_MONEY_2,
       minimalDecimal: col.minimalDecimal === true,
     };
-    // 无数字（显式清空的空串、'-'/'.' 等放弃输入的中间态）→ 落列声明的 emptyDefault；
-    // 未声明的列维持空，漏填由提交 zod 兜底
+    let next: string | null;
     if (raw === '' || !/\d/.test(raw)) {
+      // 无数字（显式清空的空串、'-'/'.' 等放弃输入的中间态）→ 落列声明的 emptyDefault；
+      // 未声明的列维持空，漏填由提交 zod 兜底
       if (col.emptyDefault == null) return;
-      const text = normalizeMoneyBlurValue(col.emptyDefault, opts) ?? col.emptyDefault;
-      if (text === raw) return;
-      (a.rowObj as EntryRow)[a.key] = text;
-      col.onChange?.(a.rowObj, a.row);
-      return;
+      next = normalizeMoneyBlurValue(col.emptyDefault, opts) ?? col.emptyDefault;
+    } else {
+      next = normalizeMoneyBlurValue(raw, opts);
     }
-    const next = normalizeMoneyBlurValue(raw, opts);
-    if (next == null) return;
-    (a.rowObj as EntryRow)[a.key] = next;
+    if (next == null || next === raw) return;
+    writeCell(a.rowObj, a.key, next);
     col.onChange?.(a.rowObj, a.row);
   }
 
@@ -192,7 +195,6 @@ export function useActiveCell<Row extends EntryRow>(options: {
     activeInputEl,
     isActive,
     isLockedCell,
-    isSearchEntryCell,
     navColumnsOf,
     setActive,
     clearActive,

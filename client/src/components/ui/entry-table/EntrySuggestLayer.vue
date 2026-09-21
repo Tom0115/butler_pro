@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
+import { alignClass, cssWidth } from './cell';
 import { highlightText, splitKeywords } from './suggest';
 import type { EntrySuggest, EntrySuggestColumn } from './types';
 
@@ -58,17 +59,6 @@ function sgCellTitle(col: EntrySuggestColumn, item: unknown): string | undefined
   return text || undefined;
 }
 
-// 候选下拉的列宽：数字按 px，字符串原样；不给则均分剩余（同主表 colgroup 规则）
-function suggestColWidth(col: EntrySuggestColumn): string | undefined {
-  return typeof col.width === 'number' ? `${col.width}px` : col.width || undefined;
-}
-
-// 对齐映射为 class（默认左对齐不加类），td/th 不写内联样式
-const ALIGN_CLASS = { left: undefined, center: 'ta-center', right: 'ta-right' } as const;
-function alignClass(align?: 'left' | 'center' | 'right'): string | undefined {
-  return ALIGN_CLASS[align ?? 'left'];
-}
-
 // 高亮项随键盘滚入列表可视区
 watch(
   () => props.highlight,
@@ -107,7 +97,7 @@ watch(
         <col
           v-for="c in suggest.columns"
           :key="c.key"
-          :style="{ width: suggestColWidth(c) }"
+          :style="{ width: cssWidth(c.width) }"
         >
       </colgroup>
       <thead>

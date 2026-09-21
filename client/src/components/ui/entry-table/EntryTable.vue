@@ -1,60 +1,24 @@
 <script setup lang="ts" generic="Row extends EntryRow">
 import { computed, ref, watch, watchEffect } from 'vue';
-import { NButton, NCheckbox, NPopover, NScrollbar } from 'naive-ui';
-import { VueDraggable } from 'vue-draggable-plus';
-import type { MoveEvent } from 'sortablejs';
 import UiIcon from '../ui-icon/UiIcon.vue';
+import ColumnSettingsPanel from './ColumnSettingsPanel.vue';
 import EntrySuggestLayer from './EntrySuggestLayer.vue';
 import { sanitizeMoneyInput } from '@/components/ui/money-input/rules';
+import { alignClass, writeCell } from './cell';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useColumnSettings } from './use-column-settings';
-import { useColumnWidth } from './use-column-width';
+import { IDX_COL_WIDTH, useColumnWidth } from './use-column-width';
 import { useEntrySuggest } from './use-entry-suggest';
 import type { EntryColumn, EntryRow } from './types';
 
 defineOptions({ name: 'EntryTable' });
 
-/**
- * 开单专用表格（脱离 DataTable/AG Grid 独立封装，键入密集场景）：
- * - table 做骨架（保留表格语义与 fixed 列宽，列宽由 colgroup 承载），td 内层用 flex 做单元格
- * - 列由 columns 动态传入；序号列自动生成，悬停行时序号让位给行操作：加号 = 在本行下方插入一行，减号 = 删除本行
- * - 列显隐与排序配置（showColumnSettings，默认开）：序号列表头居中图标弹出面板（替换 #，入口关闭时
- *   回退显示 #）。勾选显隐即时生效、至少保留一列（末列 checkbox 禁用）、hideable:false 恒显、
- *   defaultHidden 列默认隐藏（首启与重置的展示集 = 默认集，持久化后以用户数据为准）；
- *   行拖拽调顺序（vue-draggable-plus/SortableJS：手柄发起，拖拽中 DOM 即预览、松手才提交一次重排；
- *   movable:false 是位置墙——filter 禁拖自身、@move 谓词禁其他列跨过）；隐藏只是视图过滤
- *   （visibleColumns = 有效顺序 × 可见集，贯穿装配与模板），正在编辑的列被隐藏即退出编辑态；
- *   按 persistenceKey 持久化（butler-entry-table-cols:<key>，{order, hidden}，兼容旧纯数组格式，
- *   与列宽 key 分离）；外抛 column-visibility-change / column-order-change；
- *   被隐藏列的宽度覆盖值保留，重新显示原样恢复
- * - 序号列横向冻结（sticky left）：横向滚动时配置入口/行操作/合计标签保持可达，表头段同时吸顶+冻结、
- *   合计段同时吸底+冻结（z-index 2 压过滚入其下的表头/合计格）
- * - 点击可编辑单元格原位出现无边框输入框（视觉即单元格本身，主色描边）；
- *   悬停描边与空格的 placeholder 提示是纯 CSS（:hover），不切换元素、不进组件状态
- * - Enter（或 Tab）跳同一行下一可编辑格；行尾跳下一行第一个可编辑格；末行末格续行（在末尾插入一行）
- * - 行数据由消费方持有（rows 传入，组件原位改值，存原始字符串）：初始行数、换算/合计、增删的落地都归消费方；
- *   组件只表达意图 insert-row(index) / delete-row(index)，消费方同步改完 rows 后组件接管焦点（新行首个可编辑列）；
- *   消费方删行/换表时激活格按行对象身份自动失效（见 use-active-cell），不会把值写进错位的行
- * - 表头右缘手柄拖拽调列宽：拖拽期间直写 <col> 宽度（原生重排，不进 Vue 状态），松手提交为覆盖值
- *   并按 persistenceKey 持久化；双击手柄重置。增量由未定宽的弹性列吸收（见 types.ts width 说明）
- * - totals 传入即渲染吸底合计行（tfoot）：合计数字对齐在各自的列下，随列宽联动；滚动容器用 scroll-padding
- *   让 focus/scrollIntoView 避开吸顶表头与吸底合计，续行聚焦的新行不会被盖住
- * - 列定义 suggest = 单元格候选补全（业务无关）：输入防抖搜索，候选下拉是滚动容器内的绝对定位层——
- *   随内容原生滚动、被容器裁剪（盖不到表格外），可给 columns 渲染成带表头的表格形式；
- *   ↑↓ 换高亮、Enter/Tab 选中并落 pickJumpTo 指定格、Esc 先关列表再退出编辑；回车时防抖未到或请求在途 →
- *   "到达即选首条"，旧请求按序号丢弃。搜什么/怎么画/填什么全由消费方在 suggest 里提供。
- *   长文本候选：列声明 secondary 折成固定行高的两行主列（名称 + 规格副行，同字号主文字色），
- *   key 直取的纯文本自动做命中词高亮并带 title 全文兜底；下拉宽度恒定（配置宽/单元格宽取大）
- *   再钳进容器可视宽，不换行、不随内容伸缩
- * - 行级动态锁：列声明 lockedWhen(row)，谓词为真的行上该格锁定——无 suggest 的格不可激活（is-locked、
- *   不进跳格链，文字颜色与其他格一致），有 suggest 的格降级为重搜入口（输入只用于搜索，离开未选中即回填原值）；
- *   开单语义：绑定系统商品的行锁身份字段（名称/规格/单位），散客自定义行全放开，点已绑定行名称格重选商品
- * 布局约定：sticky 表头/合计依赖 separate 边框（collapse 会丢边框）。
- * 文件布局：编辑态/候选/列宽/列配置四个 composable 同目录（use-active-cell /
- * use-entry-suggest / use-column-width / use-column-settings；面板行拖拽由 vue-draggable-plus
- * 承担、列宽与列配置持久化由 @vueuse/core useLocalStorage 托管），
- * 候选下拉层为子组件 EntrySuggestLayer.vue——本文件只留装配、主表格模板与骨架样式。
- */
+// 开单专用表格（脱离 DataTable/AG Grid 的键入密集封装）。本文件只留装配、主表格模板与骨架样式；
+// 设计决策与接入指南见同目录 README.md 与 AGENTS.md 9.4「EntryTable」节，要点：
+// - 行数据由消费方持有（rows 传入，组件原位改值不换行对象）；增删意图经 insert-row/delete-row 外抛
+// - 编辑态/候选/列宽/列配置四个 composable 同目录，候选下拉层与列配置面板为子组件
+// - 序号列组件自有（配置入口 + 行操作 ⊕⊖ + 合计标签，sticky 冻结）；sticky 依赖 separate 边框
+
 const props = withDefaults(
   defineProps<{
     columns: EntryColumn[];
@@ -101,14 +65,13 @@ const tableEl = ref<HTMLTableElement | null>(null);
 
 // ---------------- 装配：列配置（显隐/顺序） / 列宽 / 编辑态 / 候选 ----------------
 
-// 配置面板的数据面（hiddenKeys + orderKeys + 持久化），可见列派生后贯穿下方所有装配与模板
+// 配置面板的数据面（hiddenKeys + orderKeys + 持久化），可见列派生后贯穿下方所有装配与模板；
+// 面板视图与拖拽逻辑在 ColumnSettingsPanel.vue
 const {
   hiddenKeys,
   orderedColumns,
-  isHidden,
   toggleColumn,
   setOrder,
-  canDragTo,
   isAtDefault,
   resetColumns,
 } = useColumnSettings({
@@ -120,51 +83,6 @@ const {
 const visibleColumns = computed(() =>
   orderedColumns.value.filter((c) => !hiddenKeys.value.has(c.key)),
 );
-// 面板勾选守卫：唯一可见列禁用其 checkbox，保证至少一列可见
-const isHideable = (col: EntryColumn): boolean => col.hideable !== false;
-function isLastVisible(col: EntryColumn): boolean {
-  const v = visibleColumns.value;
-  return v.length === 1 && v[0]!.key === col.key;
-}
-
-// 面板行拖拽（vue-draggable-plus / SortableJS）：手柄发起，拖拽中 SortableJS 直接搬 DOM 做预览
-// （不进 Vue 状态），松手由封装先还原 DOM 再回写 panelList（v-model），@update 提交一次重排；
-// 墙（movable:false）由 @move 谓词钳制（canDragTo）
-// forceFallback + fallbackOnBody：触屏可拖；跟随指针的克隆挂 body——克隆拿不到面板子树的 --et-*
-// 变量（9.9 ㉛），样式用字面量（见样式区 .is-drag-clone）
-const panelList = ref<EntryColumn[]>([]);
-watch(
-  orderedColumns,
-  (cols) => {
-    panelList.value = [...cols];
-  },
-  { immediate: true },
-);
-
-// 提交用事件负载（不能读 panelList——与 v-model 的赋值器同监听一个事件，执行顺序不保证赋值先行）
-function onPanelOrderChange(list: EntryColumn[]) {
-  setOrder(list.map((c) => c.key));
-}
-
-// SortableJS move 谓词：返回 false 阻止本次换位——按"插到 related 前/后"模拟目标位置，
-// 与拖拽起点之间隔着墙（movable:false）即拒绝
-function onPanelMove(evt: MoveEvent): boolean {
-  const key = evt.dragged?.dataset.key;
-  const related = evt.related?.dataset.key;
-  if (!key || !related || !evt.from) return true;
-  const keys = Array.from(evt.from.children)
-    .map((el) => (el as HTMLElement).dataset.key)
-    .filter((v): v is string => !!v);
-  const cut = keys.indexOf(related) + (evt.willInsertAfter ? 1 : 0);
-  const at = keys
-    .slice(0, Math.max(0, Math.min(cut, keys.length)))
-    .filter((k) => k !== key).length;
-  const remaining = keys.filter((k) => k !== key);
-  remaining.splice(at, 0, key);
-  return canDragTo(key, remaining.indexOf(key));
-}
-
-const isMovable = (col: EntryColumn): boolean => col.movable !== false;
 
 const { effectiveWidth, setColEl, onResizeStart, resetWidth } = useColumnWidth({
   columns: () => visibleColumns.value,
@@ -238,14 +156,12 @@ function onCellInput(e: Event, row: Row, ri: number, col: EntryColumn) {
     // "本格只认数字"的标准反馈，110 不会被打字误伤清空；显式删除到空（el.value === ''）
     // 是明确意图，不受影响。恢复后光标落末尾，属可接受的吞键副作用
     if (s === '' && el.value !== '') {
-      // 泛型 Row 索引只读，经具体类型写入（同 use-active-cell 的 restoreValue 回填）
-      (row as EntryRow)[col.key] = lastValid;
+      writeCell(row, col.key, lastValid);
       el.value = lastValid;
       return;
     }
     if (s !== el.value) {
-      // 泛型 Row 索引只读，经具体类型写入（同 use-active-cell 的 restoreValue 回填）
-      (row as EntryRow)[col.key] = s;
+      writeCell(row, col.key, s);
       el.value = s;
     }
     lastValid = s;
@@ -299,12 +215,6 @@ function cellText(row: Row, col: EntryColumn): string {
   return col.format ? col.format(row) : v == null ? '' : String(v);
 }
 
-// 对齐映射为 class（默认左对齐不加类），td/th 不写内联样式
-const ALIGN_CLASS = { left: undefined, center: 'ta-center', right: 'ta-right' } as const;
-function alignClass(align?: 'left' | 'center' | 'right'): string | undefined {
-  return ALIGN_CLASS[align ?? 'left'];
-}
-
 defineExpose({
   // 编程式聚焦某个单元格（供消费方做默认焦点等）
   focusCell: setActive,
@@ -312,7 +222,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="entry-table-root">
+  <div class="entry-table-root" :style="{ '--et-idx-w': `${IDX_COL_WIDTH}px` }">
     <div ref="wrapEl" class="entry-table-wrap" :class="{ 'has-footer': totals }">
       <table ref="tableEl" class="entry-table">
         <caption class="sr-only">
@@ -332,99 +242,17 @@ defineExpose({
         <thead>
           <tr>
             <th class="idx" scope="col">
-              <!-- 列显隐配置入口：居中在序号列表头（与行操作 ⊕⊖ 同住组件自有的序号列，
-                   不与任何业务列表头/拖拽手柄冲突）；关闭入口时回退显示 # -->
-              <n-popover
+              <!-- 列显隐配置入口（面板视图与拖拽逻辑在子组件，数据面经 props/emits 对接）；
+                   关闭入口时回退显示 # -->
+              <column-settings-panel
                 v-if="showColumnSettings"
-                trigger="click"
-                placement="bottom-start"
-                :show-arrow="false"
-              >
-                <template #trigger>
-                  <n-button
-                    text
-                    class="col-settings"
-                    aria-label="配置展示列"
-                    title="配置展示列"
-                  >
-                    <ui-icon name="bolt" :size="14" />
-                  </n-button>
-                </template>
-                <div class="col-settings-panel">
-                  <div class="col-settings-head">
-                    <span>展示列</span>
-                    <n-button
-                      text
-                      type="primary"
-                      size="tiny"
-                      :disabled="isAtDefault"
-                      @click="resetColumns"
-                    >
-                      重置
-                    </n-button>
-                  </div>
-                  <!-- 行拖拽调顺序（SortableJS）：手柄发起，拖拽中 DOM 即预览（幽灵行 = 半透明主色浅底），
-                       松手才提交重排；movable:false 的列是位置墙——filter 禁拖自身，@move 谓词禁其他列跨过。
-                       naive 渲染的 DOM 不带本组件 scoped 属性（scopeId 不穿透其双层封装），样式一律走
-                       attrs（class/style 落根）+ 声明式 props（vertical-rail-style），勿写 scoped 规则；
-                       rail 负偏移 = 画到列表右缘外、落进弹层内边距区，不压行内容（坑㉖同款思路） -->
-                  <n-scrollbar
-                    class="col-settings-list"
-                    style="min-width: 132px; max-height: 280px; overflow: visible"
-                    :size="8"
-                    :vertical-rail-style="{ right: '-6px' }"
-                  >
-                    <vue-draggable
-                      v-model="panelList"
-                      tag="div"
-                      class="col-settings-list-inner"
-                      style="display: flex; flex-direction: column; gap: 6px"
-                      handle=".drag-handle"
-                      filter=".is-wall"
-                      :prevent-on-filter="false"
-                      :animation="150"
-                      ghost-class="is-drop-slot"
-                      chosen-class="is-chosen"
-                      drag-class="is-drag-clone"
-                      :force-fallback="true"
-                      :fallback-on-body="true"
-                      :fallback-tolerance="3"
-                      :scroll="true"
-                      :scroll-sensitivity="20"
-                      :scroll-speed="6"
-                      @move="onPanelMove"
-                      @update:model-value="onPanelOrderChange"
-                    >
-                    <div
-                      v-for="col in panelList"
-                      :key="col.key"
-                      class="col-settings-row"
-                      :class="{ 'is-wall': !isMovable(col) }"
-                      :data-key="col.key"
-                    >
-                      <button
-                        v-if="isMovable(col)"
-                        type="button"
-                        class="drag-handle"
-                        :aria-label="`调整「${col.label}」列位置（拖拽）`"
-                        title="拖拽调整列位置"
-                      >
-                        <ui-icon name="grip-vertical" :size="12" />
-                      </button>
-                      <span v-else class="drag-handle is-placeholder" />
-                      <n-checkbox
-                        size="small"
-                        :checked="!isHidden(col.key)"
-                        :disabled="!isHideable(col) || isLastVisible(col)"
-                        @update:checked="() => toggleColumn(col.key)"
-                      >
-                        {{ col.label }}
-                      </n-checkbox>
-                    </div>
-                    </vue-draggable>
-                  </n-scrollbar>
-                </div>
-              </n-popover>
+                :columns="orderedColumns"
+                :hidden-keys="hiddenKeys"
+                :is-at-default="isAtDefault"
+                @toggle="toggleColumn"
+                @order="setOrder"
+                @reset="resetColumns"
+              />
               <template v-else> # </template>
             </th>
             <th
@@ -544,15 +372,13 @@ defineExpose({
 </template>
 
 <style scoped>
-/* 行高/内边距/配色收口成变量：改一处全联动。声明在组件根上（配置入口按钮与滚动容器都要继承），
-   同时声明在配置面板上——NPopover 内容 teleport 到 body，不在根子树内，变量断链会让面板里
-   引用 var(--et-*) 的规则静默降级（边线/悬停色/拖拽高亮全失效）。主色/危险色接全局 token
-   （index.css @theme，与 naive 主题同源），中性色为组件局部值 */
-.entry-table-root,
-.col-settings-panel {
+/* 行高/内边距/配色收口成变量：改一处全联动。声明在组件根上，子树（含候选下拉层）经 DOM 继承；
+   列配置面板 teleport 到 body 不在根子树内，其用到的变量在 ColumnSettingsPanel 内另行声明。
+   --et-idx-w 不在此声明——单源在 use-column-width 的 IDX_COL_WIDTH 常量，根元素内联绑定。
+   主色/危险色接全局 token（index.css @theme，与 naive 主题同源），中性色为组件局部值 */
+.entry-table-root {
   --et-row-h: 34px;
   --et-cell-pad-x: 8px;
-  --et-idx-w: 56px;
   --et-border: #e8e8e8;
   --et-primary: var(--color-primary, #1677ff);
   --et-error: var(--color-error, #d03050);
@@ -656,102 +482,6 @@ defineExpose({
   height: 100%;
   cursor: col-resize;
   touch-action: none;
-}
-
-/* 列显隐配置入口：居中在序号列表头（替换 #，入口关闭时回退显示 #），
-   与行操作 ⊕⊖ 同住组件自有的序号列，不与任何业务列表头/拖拽手柄冲突 */
-.col-settings {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--et-text-weak);
-  cursor: pointer;
-}
-
-.col-settings:hover {
-  color: var(--et-primary);
-}
-
-/* 配置面板（NPopover teleport 到 body；面板内容是本组件模板节点，带 scoped 属性，样式照常生效） */
-.col-settings-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.col-settings-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--et-border);
-  font-weight: 500;
-  color: var(--et-text);
-}
-
-/* 面板行：拖拽手柄 + 显隐复选框；拖拽中的行不隐藏——半透明 + 主色浅底随落点游走（自身即落位指示） */
-.col-settings-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 4px;
-  border-radius: 3px;
-}
-
-/* 拖拽的三个 SortableJS 态（行元素与克隆都带 scoped 属性，选择器照常命中）：
-   - is-drop-slot = 列表内被拖行（落位指示）：半透明 + 主色浅底，在面板子树内 --et-* 变量可用
-   - is-chosen = 手柄按下：仅光标语义
-   - is-drag-clone = 跟随指针的克隆：挂在 body 上，拿不到面板子树的 --et-* 变量继承链（9.9 ㉛），颜色用字面量 */
-.col-settings-row.is-drop-slot {
-  opacity: 0.55;
-  background: var(--et-row-hover);
-}
-
-.col-settings-row.is-chosen {
-  cursor: grabbing;
-}
-
-.col-settings-row.is-drag-clone {
-  background: #fff;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
-}
-
-.drag-handle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 16px;
-  height: 22px;
-  margin-left: -6px;
-  padding: 0;
-  border: none;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--et-text-weak);
-  cursor: grab;
-  /* 触屏拖拽：手柄上不触发面板滚动 */
-  touch-action: none;
-}
-
-.drag-handle:hover,
-.drag-handle:focus-visible {
-  color: var(--et-primary);
-}
-
-.drag-handle:active {
-  cursor: grabbing;
-}
-
-/* 位置墙（movable:false）的占位手柄：不可交互，仅保行首对齐 */
-.drag-handle.is-placeholder {
-  pointer-events: none;
-  opacity: 0.25;
 }
 
 .col-resizer::after {

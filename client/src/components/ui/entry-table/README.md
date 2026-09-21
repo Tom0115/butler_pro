@@ -283,9 +283,9 @@ EntryTable 根是 `width:100%; height:100%`，滚动容器 `overflow:auto + cont
 
 ## 16. 主题与样式
 
-- 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`（与 `.col-settings-panel` 两根共享——面板 teleport 到 body，DOM 继承断链，坑㉛）：`--et-row-h: 34px`、`--et-idx-w: 56px`、`--et-border`、`--et-primary`/`--et-error`/`--et-row-hover`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-th-bg`、`--et-text(-weak)`。
+- 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`（子树含候选下拉层经 DOM 继承）：`--et-row-h: 34px`、`--et-border`、`--et-primary`/`--et-error`/`--et-row-hover`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-th-bg`、`--et-text(-weak)`。`--et-idx-w` 单源于 use-column-width 的 `IDX_COL_WIDTH` 常量（根元素内联绑定）。列配置面板（ColumnSettingsPanel）teleport 到 body 不在根子树内，其用到的变量在面板组件内另行声明（坑? 同款断链防护）。
 - 主表格滚动条为原生样式化（细条圆角、hover 显色，Firefox 走标准属性降级）；吸顶表头/吸底合计/序号列左冻结三段 sticky，`scroll-padding` 避让。
-- 样式都是 scoped；对 naive 渲染的 DOM（面板里的 n-scrollbar 等）写样式必须走 attrs 内联或声明式 props（坑㉞）。
+- 样式都是 scoped；对 naive 渲染的 DOM（面板里的 n-scrollbar 等）写样式必须走 attrs 内联或声明式 props（坑?）。
 - 无障碍：`caption`（sr-only）、输入框 `aria-label`=列名、suggest 格 `aria-autocomplete/aria-expanded`、下拉 `role=listbox/option`。
 
 ## 17. 单元格值类型注意
@@ -315,15 +315,17 @@ input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }
 
 ```
 entry-table/
-├── EntryTable.vue          # 装配 + 主表格模板 + 骨架样式（对外 API 全在这）
-├── EntrySuggestLayer.vue   # 候选下拉层（纯展示；定位样式由上层算好传入）
-├── types.ts                # EntryRow / EntryColumn / EntrySuggest / EntrySuggestColumn
-├── suggest.ts              # defineSuggest + 命中词分词/高亮（splitKeywords/highlightText）
-├── use-active-cell.ts      # 编辑态状态机：激活格快照/硬锁与重搜入口/按行跳格链 navColumnsOf
-├── use-entry-suggest.ts    # 候选状态机：防抖竞态/pickJumpTo/定位钳制
-├── use-column-width.ts     # 列宽：拖拽 rAF 直写 col + 持久化
-├── use-column-settings.ts  # 列显隐 + 顺序 + 持久化 + 位置墙谓词 canDragTo
-└── index.ts                # 桶导出
+├── EntryTable.vue           # 装配 + 主表格模板 + 骨架样式（对外 API 全在这）
+├── ColumnSettingsPanel.vue  # 「配置展示列」面板：显隐勾选 + 行拖拽调序 + 位置墙（数据面经 props/emits 对接 useColumnSettings）
+├── EntrySuggestLayer.vue    # 候选下拉层（纯展示；定位样式由上层算好传入）
+├── cell.ts                  # 共享小工具：writeCell（行值写入）/ alignClass / cssWidth
+├── types.ts                 # EntryRow / EntryColumn / EntrySuggest / EntrySuggestColumn
+├── suggest.ts               # defineSuggest + 命中词分词/高亮（splitKeywords/highlightText）
+├── use-active-cell.ts       # 编辑态状态机：激活格快照/硬锁与重搜入口/按行跳格链 navColumnsOf
+├── use-entry-suggest.ts     # 候选状态机：防抖竞态/pickJumpTo/定位钳制（定位样式计算独立为 computeSuggestStyle）
+├── use-column-width.ts      # 列宽：拖拽 rAF 直写 col + 持久化（IDX_COL_WIDTH 序号列宽单源）
+├── use-column-settings.ts   # 列显隐 + 顺序 + 持久化（位置墙谓词 canDragTo 在面板组件内）
+└── index.ts                 # 桶导出
 ```
 
 领域适配器 `components/domain/product-suggest.ts`（商品候选）；消费方私有列定义放页面目录（如 `pages/sale/pos-line-columns.ts`）。
