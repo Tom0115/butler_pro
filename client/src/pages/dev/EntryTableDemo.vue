@@ -287,6 +287,8 @@ const columns: EntryColumn[] = [
     align: 'right',
     inputMode: 'decimal',
     minimalDecimal: true,
+    // 回退基线 100（空行初始化值；显式删空离格也落 100——与 POS 折扣率同构）
+    emptyDefault: '100',
     // 满折扣降噪：100 浏览态显示 —（每行 100 是最大噪音源，行业空值降噪惯例；编辑态仍裸值）
     format: (row) => ((row as DemoRow).discount === '100' ? '—' : String((row as DemoRow).discount ?? '')),
   },
@@ -325,6 +327,14 @@ const columns: EntryColumn[] = [
 const demoCellErrors = ref<Record<string, string>>({});
 function mockValidationFail() {
   demoCellErrors.value = { '0:qty': '数量必填且须为正数', '1:price': '单价格式不正确' };
+}
+
+// Ctrl+D 复制上一行（组件守卫空行后外抛）：原位 Object.assign 保行对象身份（激活格归属不断）
+function copyRowAbove(index: number) {
+  if (index < 1) return;
+  const src = rows[index - 1];
+  const dst = rows[index];
+  if (src && dst) Object.assign(dst, src);
 }
 
 const totalQty = computed(() => rows.reduce((s, r) => s + toNum(r.qty), 0));
@@ -459,6 +469,7 @@ onMounted(() => {
         caption="开单明细"
         persistence-key="dev-entry-table"
         @insert-row="insertRow"
+        @copy-row-above="copyRowAbove"
         @delete-row="deleteRow"
       />
     </div>

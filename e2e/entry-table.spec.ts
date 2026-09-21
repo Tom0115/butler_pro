@@ -417,6 +417,42 @@ test('表头列强调与满折扣降噪：激活列表头 is-col-active、折扣
   await expect.poll(() => cellText(page, 1, '折扣率')).toBe('—');
 });
 
+test('Ctrl+D 复制上一行：空行整行抄上一行、非空/首行无操作、光标保持在原格', async ({ page }) => {
+  // 第 1 行录入手打行内容（护套线场景；离格归一后单价为 canonical '4.50'）
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').fill('护套线');
+  const qty1 = await cell(page, 1, '数量');
+  await qty1.click();
+  await qty1.locator('input').fill('100');
+  const price1 = await cell(page, 1, '单价');
+  await price1.click();
+  await price1.locator('input').fill('4.5');
+
+  // 第 2 行空行按 Ctrl+D：整行抄第 1 行，光标保持在原格（激活格经 input 断言，浏览格经文本）
+  const name2 = await cell(page, 2, '商品名称');
+  await name2.click();
+  await name2.locator('input').press('Control+d');
+  await expect(name2.locator('input')).toHaveValue('护套线');
+  await expect.poll(() => cellText(page, 2, '数量')).toBe('100');
+  await expect.poll(() => cellText(page, 2, '单价')).toBe('4.50');
+  await expect.poll(() => activeHeader(page)).toBe('商品名称');
+
+  // 非空行拒绝：第 3 行已有部分输入，Ctrl+D 不覆盖、不抄入
+  const name3 = await cell(page, 3, '商品名称');
+  await name3.click();
+  await name3.locator('input').fill('已有输入');
+  await name3.locator('input').press('Control+d');
+  await expect(name3.locator('input')).toHaveValue('已有输入');
+  await expect.poll(() => cellText(page, 3, '数量')).toBe('');
+
+  // 第 0 行没有上一行：无操作
+  const name0 = await cell(page, 0, '商品名称');
+  await name0.click();
+  await name0.locator('input').press('Control+d');
+  await expect(name0.locator('input')).toHaveValue('');
+});
+
 test('候选层定位：下方展开锚定格底、两侧都不够时贴容器底永不裁顶', async ({ page }) => {
   // A. 正常下方展开：第 0 行搜索，层顶 ≈ 激活格底（内容坐标，误差 ≤2px）
   const name0 = await cell(page, 0, '商品名称');

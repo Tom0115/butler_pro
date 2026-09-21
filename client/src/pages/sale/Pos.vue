@@ -58,6 +58,7 @@ const {
   onUnitPriceChange,
   onPicked,
   insertLine,
+  copyLineAbove,
   removeLine,
   resetLines,
 } = useSaleLines();
@@ -221,6 +222,7 @@ function onPaidAmount(v: string) {
       :totals="totals"
       totals-label="合计"
       @insert-row="insertLine"
+      @copy-row-above="copyLineAbove"
       @delete-row="removeLine"
     />
     <template #footer>

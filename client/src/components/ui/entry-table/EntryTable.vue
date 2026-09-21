@@ -62,6 +62,11 @@ const emit = defineEmits<{
   'insert-row': [index: number];
   // 请求删除某行（行内减号）：消费方 splice 即可；被删行若在编辑中，激活格身份守卫会自动退出
   'delete-row': [index: number];
+  // 请求把上一行复制进 index 行（Ctrl+D，组件已守卫：index > 0 且该行所有可见列原值为空或
+  // 等于列 emptyDefault 回退基线——覆盖已有录入是危险操作一律拒绝）。抄哪些字段归消费方：
+  // 行内非列状态（如 productId）与行唯一键（如 key）只有消费方知道——与 insert-row/delete-row
+  // 同款意图外抛模式
+  'copy-row-above': [index: number];
 }>();
 
 // 滚动容器与表格骨架的 DOM 句柄：候选下拉定位用 wrap，列宽拖拽用 table/col
@@ -219,6 +224,23 @@ watchEffect(() => {
 
 // ---------------- 单元格键盘 / 失焦 ----------------
 
+// Ctrl+D 复制上一行：仅空行受理——"空" = 所有可见列原值为空**或等于列声明的 emptyDefault
+// 回退基线**（空行常以基线值初始化，如折扣率 100；基线值不算录入，可见列即用户眼中的"空"）。
+// 已有任何实际录入/搜索词都拒绝（覆盖是危险操作），第 0 行无上一行无操作。字段级克隆归消费方
+// （事件负载 = 目标行下标，上一行 = index - 1）——行内非列状态与行唯一键只有消费方知道
+function requestCopyAbove(rowIndex: number) {
+  if (rowIndex <= 0) return;
+  const cur = props.rows[rowIndex];
+  if (!cur) return;
+  const isEmpty = visibleColumns.value.every((c) => {
+    const v = cur[c.key];
+    if (v == null || String(v).trim() === '') return true;
+    return c.emptyDefault != null && String(v) === String(c.emptyDefault);
+  });
+  if (!isEmpty) return;
+  emit('copy-row-above', rowIndex);
+}
+
 // Enter/Tab 跳格与方向键导航（候选列表开着或搜索在途时先交给候选逻辑处理）。
 // ↑↓：单行 input 内本无光标上下移语义，腾作跨行同列导航——目标行该列锁定则跳过找最近可跳行，
 // 边界无操作不续行（方向键是导航不推进录入）；候选流占用（开着或在途）时已被上面的分支接管（换高亮）。
@@ -228,9 +250,15 @@ watchEffect(() => {
 // Tab 反向：Shift+Tab 回退（同行上一格 → 上一行末格，第 0 行行首无操作），Enter 恒前进不做反向。
 // 输入法组合态（isComposing，含确认候选词的 Enter）不跳格——否则中文输商品名会中途串格；
 // 修饰键（Ctrl/Alt/Meta）不劫持——留给浏览器与系统快捷（Ctrl+A 全选、Alt+← 历史导航、Win+方向贴靠），
-// Shift 例外（Shift+Tab 反向跳格、←→ 的选区判定本就依赖 Shift 语义）
+// Shift 例外（Shift+Tab 反向跳格、←→ 的选区判定本就依赖 Shift 语义），Ctrl+D 例外（复制上一行，
+// 编辑态内的录单快捷键，须在修饰键守卫之前拦截——浏览器默认是收藏书签）
 function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
   if (e.isComposing) return;
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === 'd' || e.key === 'D')) {
+    e.preventDefault();
+    requestCopyAbove(rowIndex);
+    return;
+  }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (col.suggest && onSuggestKeydown(e)) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {

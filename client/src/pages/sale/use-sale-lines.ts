@@ -85,6 +85,16 @@ export function useSaleLines() {
     lines.value.splice(index, 0, emptyLine());
   }
 
+  /** Ctrl+D 复制上一行（组件守卫空行后外抛）：原位 Object.assign 保行对象身份——激活格/编辑态
+   *  归属不断（铁律：不做不可变替换）；key 是行唯一键不抄，回写目标行自己的 key */
+  function copyLineAbove(index: number) {
+    if (index < 1) return;
+    const src = lines.value[index - 1];
+    const dst = lines.value[index];
+    if (!src || !dst) return;
+    Object.assign(dst, src, { key: dst.key });
+  }
+
   function removeLine(index: number) {
     // 至少保留一行空行（删光后无处续录）
     if (lines.value.length > 1) lines.value.splice(index, 1);
@@ -114,6 +124,7 @@ export function useSaleLines() {
     onUnitPriceChange,
     onPicked,
     insertLine,
+    copyLineAbove,
     removeLine,
     resetLines,
   };
