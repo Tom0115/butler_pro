@@ -40,7 +40,8 @@ export function useSuggest<Row extends EntryRow>(options: {
   activeCell: Ref<ActiveCell<Row> | null>;
   // 激活格输入框：定位以它所在 td 为锚
   activeInputEl: Ref<HTMLInputElement | null>;
-  // 滚动容器根（.entry-table-wrap）：定位坐标系
+  // 滚动容器根（.entry-table-wrap）：定位坐标系——依赖其 position:relative 作包含块
+  // （见 EntryTable.vue），漏了则滚动后整层错位 scrollTop（内容坐标按根坐标解释）
   wrapEl: Ref<HTMLElement | null>;
   navColumnsOf: (row: Row) => EntryColumn[];
   setActive: (row: number, key: string) => void;

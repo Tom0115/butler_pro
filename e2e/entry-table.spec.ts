@@ -361,6 +361,54 @@ test('候选层定位：下方展开锚定格底、两侧都不够时贴容器�
   expect(geoB.bottom).toBeLessThanOrEqual(geoB.wrapH + 1); // 层底不超容器底（贴底）
 });
 
+test('候选层滚动几何：滚动后仍锚定格底、层不出容器、随内容滚动跟随', async ({ page }) => {
+  // 坐标系回归护栏（2026-09-21）：层是 wrap 内的绝对定位层，top 为内容坐标（视口坐标 + scrollTop），
+  // 一切以包含块 = .entry-table-wrap（position:relative）为前提。修复前包含块上漂到
+  // .entry-table-root：表格一滚动整层下移 scrollTop（锚定断言差 28px）、层底溢出容器不被裁剪、
+  // 滚动后层钉死不跟随——scrollTop=0 的既有用例全部测不出（两坐标系重合掩盖）
+  await page.addStyleTag({ content: '.entry-table-wrap { height: 180px !important; }' });
+  await page.evaluate(() => {
+    const wrap = document.querySelector('.entry-table-wrap') as HTMLElement;
+    wrap.scrollTop = 28; // 内容 = 表头 34 + 5 行 × 34 + 合计 34 = 238 > 180，可滚 58px
+  });
+  // 第 1 行滚动后完整可见（表头下），下方 106px 放得下 1 条候选（层高 86px）→ 下方展开分支
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').fill('开');
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+
+  const geo = () =>
+    page.evaluate(() => {
+      const wrap = document.querySelector('.entry-table-wrap') as HTMLElement;
+      const layer = document.querySelector('.entry-suggest') as HTMLElement;
+      const td = document.querySelector('.entry-cell.is-active') as HTMLElement;
+      const wr = wrap.getBoundingClientRect();
+      const lr = layer.getBoundingClientRect();
+      return {
+        layerVpTop: lr.top - wr.top,
+        layerVpBottom: lr.bottom - wr.top,
+        anchorVpBottom: td.getBoundingClientRect().bottom - wr.top,
+        wrapVpH: wrap.clientHeight,
+      };
+    });
+
+  // ① 滚动态锚定：层顶视口位置 = 激活格底（±2px；修复前此处差 scrollTop=28px）
+  const g1 = await geo();
+  expect(Math.abs(g1.layerVpTop - g1.anchorVpBottom)).toBeLessThanOrEqual(2);
+  // ② 层被滚动容器裁住：层底不超容器可视底（修复前溢出 28px 且不被裁剪）
+  expect(g1.layerVpBottom).toBeLessThanOrEqual(g1.wrapVpH + 1);
+
+  // ③ 随内容滚动（设计承诺：定位一次即随内容原生滚动，无 JS 跟随）：+30 后层与锚点同位移、仍锚定
+  await page.evaluate(() => {
+    const wrap = document.querySelector('.entry-table-wrap') as HTMLElement;
+    wrap.scrollTop += 30;
+  });
+  const g2 = await geo();
+  expect(Math.abs(g1.anchorVpBottom - g2.anchorVpBottom - 30)).toBeLessThanOrEqual(1);
+  expect(Math.abs(g1.layerVpTop - g2.layerVpTop - 30)).toBeLessThanOrEqual(1);
+  expect(Math.abs(g2.layerVpTop - g2.anchorVpBottom)).toBeLessThanOrEqual(2);
+});
+
 test('列宽拖拽：加宽落盘、刷新保持、双击重置', async ({ page }) => {
   // 拖「单价」列表头右缘手柄 +80px（Pointer Events + setPointerCapture，真鼠标事件）
   const th = page.locator('.entry-table thead th', { hasText: '单价' });

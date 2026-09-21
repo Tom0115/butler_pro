@@ -165,7 +165,8 @@ watch(
 <style scoped>
 /* 候选下拉：滚动容器内的绝对定位层（位置由 useSuggest 按激活格算成内容坐标），随内容原生滚动、
    被容器裁剪；z-index 只需压过吸顶表头/合计（z=1），结构上盖不到表格外。
-   --et-* 变量定义在 .entry-table-wrap 上，经 DOM 继承进来 */
+   包含块 = .entry-table-wrap（其 position:relative 是内容坐标成立的前提，见 EntryTable.vue）；
+   --et-* 变量定义在组件根（.entry-table-root）上，经 DOM 继承进来 */
 .entry-suggest {
   position: absolute;
   z-index: 2;

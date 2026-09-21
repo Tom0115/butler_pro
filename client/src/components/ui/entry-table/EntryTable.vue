@@ -423,6 +423,11 @@ defineExpose({
 .entry-table-wrap {
   width: 100%;
   height: 100%;
+  /* 滚动容器同时必须是定位容器：内部唯一的绝对定位子元素是候选下拉层（.entry-suggest），其
+     top/left 是"视口坐标 + 滚动量"的内容坐标，随内容原生滚动、被本容器裁剪都以包含块 = 本容器
+     为前提。漏声明时包含块上漂到 .entry-table-root：scrollTop=0 时两坐标系重合看不出问题，
+     表格一滚动整层错位 scrollTop、层底逃出裁剪、滚动不跟随（2026-09-21「上翻后被挡住」的根因） */
+  position: relative;
   overflow: auto;
   /* 行向尺寸包含：表格被 min-width 撑开后，其宽度若作为滚动容器的内在尺寸向 flex 祖先
      （min-width: auto 的自动最小尺寸）传染，会把整条 flex 链撑到与表格同宽——滚动容器
