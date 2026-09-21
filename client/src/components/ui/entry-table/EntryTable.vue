@@ -112,15 +112,6 @@ const {
   requestDelete,
 } = cell;
 
-const suggest = useEntrySuggest<Row>({
-  columns: () => visibleColumns.value,
-  activeCell: cell.activeCell,
-  activeInputEl: cell.activeInputEl,
-  wrapEl,
-  navColumnsOf: cell.navColumnsOf,
-  setActive: cell.setActive,
-  moveNext: cell.moveNext,
-});
 const {
   sgOpen,
   sgLoading,
@@ -133,7 +124,15 @@ const {
   onSuggestKeydown,
   pickSuggest,
   closeSuggest,
-} = suggest;
+} = useEntrySuggest<Row>({
+  columns: () => visibleColumns.value,
+  activeCell: cell.activeCell,
+  activeInputEl: cell.activeInputEl,
+  wrapEl,
+  navColumnsOf: cell.navColumnsOf,
+  setActive: cell.setActive,
+  moveNext: cell.moveNext,
+});
 
 // 激活格最近合法值：decimal 列"纯非法字符击键拒绝"的恢复目标；激活时重置、每次接受的输入后更新
 let lastValid = '';
@@ -141,30 +140,34 @@ watch(cell.activeCell, (a) => {
   if (a) lastValid = String(a.rowObj[a.key] ?? '');
 });
 
-// 单元格输入统一入口：候选搜索（suggest 列）+ onChange 行内联动（EntryColumn.onChange）。
-// IME 组合中两者都不触发——compositionend 后浏览器会补发一次 input 事件，最终值必触发一次
+// decimal 列输入期净化：全角数字/千分位逗号/杂字符收敛为打字中间态——合法态恒等（正常键入
+// 零干扰、光标不跳），垃圾粘贴不再以原文停留（写回 row 后 v-model 即时同步 DOM）。
+// 文本列不碰——候选搜索需要字母。规则与 MoneyInput 同源（utils/money-input.ts）。
+// 纯非法字符击键（如全选后敲字母）：拒绝本次输入、恢复最近合法值——非法字符被吞，
+// "本格只认数字"的标准反馈，110 不会被打字误伤清空；显式删除到空（el.value === ''）
+// 是明确意图，不受影响。恢复后光标落末尾，属可接受的吞键副作用。
+// 返回 false = 本次输入被吞（调用方即止，不进候选搜索与 onChange）
+function sanitizeDecimalInput(e: Event, row: Row, col: EntryColumn): boolean {
+  const el = e.target as HTMLInputElement;
+  const s = sanitizeMoneyInput(el.value);
+  if (s === '' && el.value !== '') {
+    writeCell(row, col.key, lastValid);
+    el.value = lastValid;
+    return false;
+  }
+  if (s !== el.value) {
+    writeCell(row, col.key, s);
+    el.value = s;
+  }
+  lastValid = s;
+  return true;
+}
+
+// 单元格输入统一入口（编排）：decimal 列净化（吞键即止）→ 候选搜索（suggest 列）→ onChange 行内联动。
+// IME 组合中后两者不触发——compositionend 后浏览器会补发一次 input 事件，最终值必触发一次
 function onCellInput(e: Event, row: Row, ri: number, col: EntryColumn) {
   if ((e as InputEvent).isComposing) return;
-  // decimal 列输入期净化：全角数字/千分位逗号/杂字符收敛为打字中间态——合法态恒等（正常键入
-  // 零干扰、光标不跳），垃圾粘贴不再以原文停留（写回 row 后 v-model 即时同步 DOM）。
-  // 文本列不碰——候选搜索需要字母。规则与 MoneyInput 同源（utils/money-input.ts）
-  if (col.inputMode === 'decimal') {
-    const el = e.target as HTMLInputElement;
-    const s = sanitizeMoneyInput(el.value);
-    // 纯非法字符击键（如全选后敲字母）：拒绝本次输入、恢复最近合法值——非法字符被吞，
-    // "本格只认数字"的标准反馈，110 不会被打字误伤清空；显式删除到空（el.value === ''）
-    // 是明确意图，不受影响。恢复后光标落末尾，属可接受的吞键副作用
-    if (s === '' && el.value !== '') {
-      writeCell(row, col.key, lastValid);
-      el.value = lastValid;
-      return;
-    }
-    if (s !== el.value) {
-      writeCell(row, col.key, s);
-      el.value = s;
-    }
-    lastValid = s;
-  }
+  if (col.inputMode === 'decimal' && !sanitizeDecimalInput(e, row, col)) return;
   onSuggestCellInput(e, row, ri, col);
   col.onChange?.(row, ri);
 }
