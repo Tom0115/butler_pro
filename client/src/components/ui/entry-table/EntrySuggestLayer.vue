@@ -254,7 +254,7 @@ watch(
 }
 
 .entry-suggest-table tbody tr.is-highlight {
-  background: var(--et-row-hover);
+  background: var(--et-highlight-bg);
   color: #000;
 }
 
@@ -267,7 +267,7 @@ watch(
 
 /* 列表形式（无 columns）的高亮：与表格形式同款增强 */
 .entry-suggest-item.is-highlight {
-  background: var(--et-row-hover);
+  background: var(--et-highlight-bg);
   color: #000;
   box-shadow: inset 3px 0 0 var(--et-primary);
 }

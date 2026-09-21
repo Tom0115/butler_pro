@@ -501,7 +501,8 @@ defineExpose({
 /* 行高/内边距/配色收口成变量：改一处全联动。声明在组件根上，子树（含候选下拉层）经 DOM 继承；
    列配置面板 teleport 到 body 不在根子树内，其用到的变量在 ColumnSettingsPanel 内另行声明。
    --et-idx-w 不在此声明——单源在 use-column-width 的 IDX_COL_WIDTH 常量，根元素内联绑定。
-   主色/危险色接全局 token（index.css @theme，与 naive 主题同源），中性色为组件局部值 */
+   主色/危险色/焦点浅蓝接全局 token（index.css @theme，与 naive 主题同源），行悬停灰/文本红/
+   其余中性色为组件局部值 */
 .entry-table-root {
   --et-row-h: 34px;
   /* 合计行更高一档：底部视觉锚点（行业惯例——金蝶/管家婆均强化合计），亦作 scroll-padding 单源 */
@@ -510,8 +511,17 @@ defineExpose({
   --et-border: #e8e8e8;
   --et-primary: var(--color-primary, #1677ff);
   --et-error: var(--color-error, #d03050);
-  --et-row-hover: var(--color-primary-bg, #e6f4ff);
-  --et-row-active-bg: #fafafa;
+  /* 零值警示的文本红比描边红深一档：红字会落在激活行浅蓝底上，#d03050 在 #e6f4ff 上仅 4.4:1
+     差一丝到文本 AA（4.5），描边走图形通道 3:1 即可用原值；同色相仅加深，仍读作同一"红=异常" */
+  --et-error-text: #b81e44;
+  /* 行状态底色按语义分色（2026-09-22 互换旧值——旧序"蓝悬停 + 灰激活行"层级倒挂：瞬态信号
+     强于持续焦点）：蓝=焦点（激活行，持续），灰=路过（行悬停，瞬态），强度阶梯单调——
+     悬停灰 < 激活蓝 < 激活格白底+2px 描边 */
+  --et-row-hover: #f5f5f5;
+  --et-row-active-bg: var(--color-primary-bg, #e6f4ff);
+  /* 条目高亮浅蓝：候选下拉键盘高亮与列设置面板落位指示共用（同"蓝=选中/焦点"语义，与激活行
+   同源同值；面板 teleport 断链，在 ColumnSettingsPanel 内另有同名声明） */
+  --et-highlight-bg: var(--color-primary-bg, #e6f4ff);
   --et-th-bg: #fafafa;
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
@@ -607,9 +617,12 @@ defineExpose({
   border-bottom: 1px solid var(--et-border);
 }
 
-/* 激活列的表头强调：与激活行底色构成十字锚点（横向定位辅助）——文字主色化，字重不变 */
+/* 激活列的表头强调：与激活行底色构成十字锚点（横向定位辅助）——底缘 2px 主色指示条替换该格
+   1px 灰底边（naive Tabs 页签式），文字保持常规色：主色文字在 #fafafa 上仅 3.9:1 过不了文本
+   AA，图形通道只需 3:1；与激活格 2px 主色描边构成同色同粗的图形语言。border-box 下换 2px
+   底边盒子高度不变（文字中心上移 0.5px，不可感知） */
 .entry-table th.is-col-active {
-  color: var(--et-primary);
+  border-bottom: 2px solid var(--et-primary);
 }
 
 /* 列宽手柄：贴 th 右缘 8px 命中区（全在本列内，不越界到下一列被其背景遮挡），视觉为悬停/拖拽时的 2px 主色线 */
@@ -777,9 +790,9 @@ defineExpose({
   cursor: not-allowed;
 }
 
-/* 当前激活行：极淡中性底作行级锚点——宽表（9+ 列）横向扫视不丢行；用中性灰不用主色浅阶，
-   不与主色语义打架。叠层靠特异性：行 hover 色特异性更高覆盖其上（悬停时 hover 优先）、
-   激活格自身白底由下一句保持（描边格干净）；冻结序号格随行同色（sticky 遮挡底必须不透明） */
+/* 当前激活行：品牌浅蓝作行级锚点——宽表（9+ 列）横向扫视不丢行，蓝=正在作业的行（焦点语义，
+   接 --color-primary-bg 与 naive 选中色同源）；冻结序号格随行同色（sticky 遮挡底必须不透明），
+   激活格自身白底由下一句保持（描边格干净） */
 .entry-table tbody tr.is-row-active td {
   background: var(--et-row-active-bg);
 }
@@ -788,8 +801,10 @@ defineExpose({
   background: #fff;
 }
 
-/* 行悬停高亮：品牌色浅阶；激活格不高亮（高亮不得盖到 input 上） */
-.entry-table tbody tr:hover td.entry-cell:not(.is-active) {
+/* 行悬停高亮：中性灰（瞬态"鼠标在哪"，灰=路过，不与蓝的焦点语义打架）。:not(.is-row-active)
+   把优先级写进选择器——激活行是焦点、不需要"找行"的悬停反馈（可编辑格的白底+描边预告仍生效）；
+   旧序（悬停特异性压过激活行）是蓝 hover > 灰激活行的妥协，两色互换后沿用会把焦点行洗灰，故反转 */
+.entry-table tbody tr:not(.is-row-active):hover td.entry-cell {
   background: var(--et-row-hover);
 }
 
@@ -819,9 +834,10 @@ defineExpose({
 }
 
 /* 金额列零值警示（warnZero）：只染数字不描边——与校验失败的红 inset 描边分属两个通道
-   （文本 vs 描边），一格既是 0 又有校验错误时共存各自成立；编辑态不标 */
+   （文本 vs 描边），一格既是 0 又有校验错误时共存各自成立；编辑态不标。文本红用加深一档的
+   --et-error-text：红字落在激活行浅蓝底上也要过文本 AA 4.5（原 --et-error 仅 4.4） */
 .entry-table td.entry-cell .entry-text.is-zero-warn {
-  color: var(--et-error);
+  color: var(--et-error-text);
 }
 
 /* 绑定行被锁的身份格：值由商品档案带出、本单不可改——文字颜色与其他格一致（不灰显），不可编辑靠交互表达

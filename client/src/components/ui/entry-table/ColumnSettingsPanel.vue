@@ -202,12 +202,12 @@ function onPanelMove(evt: MoveEvent): boolean {
 
 <style scoped>
 /* 面板用到的 --et-* 变量在此声明：NPopover 内容 teleport 到 body，不在表格根子树内，
-   变量断链会让 var(--et-*) 规则静默降级（9.9 ㉛）。主色接全局 token，中性色与 EntryTable 根同值；
-   面板新增样式用到其他 --et-* 变量时须同步根声明补齐 */
+   变量断链会让 var(--et-*) 规则静默降级（9.9 ㉛）。主色/高亮浅蓝接全局 token，中性色与
+   EntryTable 根同值；面板新增样式用到其他 --et-* 变量时须同步根声明补齐 */
 .col-settings-panel {
   --et-border: #e8e8e8;
   --et-primary: var(--color-primary, #1677ff);
-  --et-row-hover: var(--color-primary-bg, #e6f4ff);
+  --et-highlight-bg: var(--color-primary-bg, #e6f4ff);
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
 }
@@ -262,7 +262,7 @@ function onPanelMove(evt: MoveEvent): boolean {
    - is-drag-clone = 跟随指针的克隆：挂在 body 上，拿不到面板子树的 --et-* 变量继承链（9.9 ㉛），颜色用字面量 */
 .col-settings-row.is-drop-slot {
   opacity: 0.55;
-  background: var(--et-row-hover);
+  background: var(--et-highlight-bg);
 }
 
 .col-settings-row.is-chosen {

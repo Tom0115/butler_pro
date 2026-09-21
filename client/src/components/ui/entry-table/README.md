@@ -177,8 +177,8 @@ interface EntryColumn {
 | 失焦（点表格外空白） | 退出编辑态，回归原样 |
 | 失焦（切浏览器标签/窗口/最小化） | **不退出编辑态、候选下拉保活**；回标签页时 Chromium 自动还原焦点（不重跑全选） |
 | 输入法组合中 | 不跳格、不搜索、不触发 onChange——中文输商品名不会中途串格 |
-| 当前激活行 | 极淡中性底（`--et-row-active-bg`）作宽表行级锚点——横向扫视不丢行；行 hover 色覆盖其上，激活格自身恒白底 |
-| 当前激活列表头 | 表头文字主色化（`is-col-active`），与激活行构成十字定位锚点 |
+| 当前激活行 | 品牌浅蓝底（`--et-row-active-bg`，接 `--color-primary-bg`）作宽表行级锚点——横向扫视不丢行；蓝=正在作业的行（焦点语义），激活格自身恒白底；悬停不作用于激活行（持续态 > 瞬态，2026-09-22 互换旧值——旧序灰激活行+蓝悬停层级倒挂） |
+| 当前激活列表头 | 底缘 2px 主色指示条（`is-col-active`，替换该格 1px 灰底边，naive Tabs 页签式；文字保持常规色——主色文字 3.9:1 过不了文本 AA、图形通道 3:1 即可，2026-09-22 由文字染色改为底线），与激活行构成十字定位锚点 |
 | 悬停硬锁定格 | `not-allowed` 光标 + title「由档案带出，不可编辑」（可发现性靠悬停，「不灰显」决策不变） |
 
 ## 9. 行增删
@@ -298,7 +298,7 @@ EntryTable 根是 `width:100%; height:100%`，滚动容器 `overflow:auto + cont
 
 ## 16. 主题与样式
 
-- 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`（子树含候选下拉层经 DOM 继承）：`--et-row-h: 34px`、`--et-border`、`--et-primary`/`--et-error`/`--et-row-hover`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-th-bg`、`--et-text(-weak)`。`--et-idx-w` 单源于 use-column-width 的 `IDX_COL_WIDTH` 常量（根元素内联绑定）。列配置面板（ColumnSettingsPanel）teleport 到 body 不在根子树内，其用到的变量在面板组件内另行声明（坑? 同款断链防护）。
+- 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`（子树含候选下拉层经 DOM 继承）：`--et-row-h: 34px`、`--et-border`、`--et-primary`/`--et-error`/`--et-highlight-bg`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-error-text`（零值文本红，比描边红深一档——红字会落在激活行浅蓝底上，要过文本 AA 4.5）、`--et-row-hover`（行悬停中性灰 `#f5f5f5`，瞬态「路过」）、`--et-row-active-bg`（激活行焦点浅蓝，接 `--color-primary-bg`）、`--et-th-bg`、`--et-text(-weak)`。行状态色按语义分色（2026-09-22 互换旧值——旧序蓝悬停+灰激活行层级倒挂，瞬态信号强于持续焦点）：蓝=焦点/选中（激活行、候选键盘高亮、面板落位指示），灰=路过（行悬停），强度阶梯 悬停灰 < 激活蓝 < 激活格白底+2px 描边；悬停经 `:not(.is-row-active)` 不作用于激活行。`--et-idx-w` 单源于 use-column-width 的 `IDX_COL_WIDTH` 常量（根元素内联绑定）。列配置面板（ColumnSettingsPanel）teleport 到 body 不在根子树内，其用到的变量在面板组件内另行声明（坑? 同款断链防护）。
 - 主表格滚动条为原生样式化（细条圆角、hover 显色，Firefox 走标准属性降级）；吸顶表头/吸底合计/序号列左冻结三段 sticky，`scroll-padding` 避让。
 - 样式都是 scoped；对 naive 渲染的 DOM（面板里的 n-scrollbar 等）写样式必须走 attrs 内联或声明式 props（坑?）。
 - 无障碍：`caption`（sr-only）、输入框 `aria-label`=列名、suggest 格 `aria-autocomplete/aria-expanded`、下拉 `role=listbox/option`。
