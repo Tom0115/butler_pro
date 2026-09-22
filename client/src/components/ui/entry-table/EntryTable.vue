@@ -527,6 +527,9 @@ defineExpose({
   --et-th-bg: #fafafa;
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
+  /* 滚动条 thumb 色（主表格与候选下拉共用配方：8px 细条圆角、hover 显色、透明轨道） */
+  --et-scroll-thumb: rgba(0, 0, 0, 0.18);
+  --et-scroll-thumb-hover: rgba(0, 0, 0, 0.32);
   position: relative;
   width: 100%;
   height: 100%;
@@ -558,9 +561,10 @@ defineExpose({
   scroll-padding-bottom: var(--et-totals-h);
 }
 
-/* 主表格原生滚动条样式化：细条圆角、悬停显色、透明轨道（Chrome 部署为主）。
-   Firefox 无 ::-webkit-scrollbar，走标准属性降级；@supports 拦截是为了避免
-   Chrome 121+ 里标准属性出现反而禁用 webkit 伪元素样式 */
+/* 主表格原生滚动条样式化（细条圆角、悬停显色、透明轨道，Chrome 部署为主；thumb 色走
+   --et-scroll-thumb token，候选下拉 EntrySuggestLayer 同配方消费）。Firefox 无
+   ::-webkit-scrollbar，走标准属性降级；@supports 拦截是为了避免 Chrome 121+ 里
+   标准属性出现反而禁用 webkit 伪元素样式 */
 .entry-table-wrap::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -568,11 +572,11 @@ defineExpose({
 
 .entry-table-wrap::-webkit-scrollbar-thumb {
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--et-scroll-thumb);
 }
 
 .entry-table-wrap::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.32);
+  background: var(--et-scroll-thumb-hover);
 }
 
 .entry-table-wrap::-webkit-scrollbar-corner {

@@ -200,6 +200,33 @@ watch(
   padding: 4px 0;
 }
 
+/* 滚动条与主表格同配方（8px 细条圆角、hover 显色、透明轨道；下拉仅纵向滚动故只声明 width）。
+   thumb 色走 --et-scroll-thumb token（.entry-table-root 声明，两处单源经 DOM 继承到达）；
+   @supports 降级同主表——防 Chrome 121+ 标准属性禁用 webkit 伪元素样式 */
+.entry-suggest::-webkit-scrollbar {
+  width: 8px;
+}
+
+.entry-suggest::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--et-scroll-thumb);
+}
+
+.entry-suggest::-webkit-scrollbar-thumb:hover {
+  background: var(--et-scroll-thumb-hover);
+}
+
+.entry-suggest::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .entry-suggest {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+  }
+}
+
 /* 渲染上限提示行（use-suggest 截断 sgItems 至 SG_MAX_ITEMS 条） */
 .entry-suggest-cap {
   padding: 6px 12px;
