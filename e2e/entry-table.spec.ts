@@ -97,7 +97,7 @@ test('候选层表格形态：层内滚动后表头贴顶无缝隙、高亮行�
   const name = await cell(page, 0, '商品名称');
   await name.click();
   await name.locator('input').fill('开');
-  // 「开」命中 7 条（两行形态最大高 330 ≈ 表头 + 6 行），等待结果到达
+  // 「开」命中 7 条（两行形态最大高 360 ≈ 表头 + 6 行），等待结果到达
   await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
   const count = await page.locator('.entry-suggest-table tbody tr').count();
   expect(count).toBeGreaterThanOrEqual(7);
@@ -122,6 +122,66 @@ test('候选层表格形态：层内滚动后表头贴顶无缝隙、高亮行�
   expect(geo.thOffset).toBeLessThanOrEqual(2);
   // 高亮行完整露出在表头下缘之下（不被吸顶表头盖住——修复前 scrollIntoView 不避让必被盖）
   expect(geo.hlTop).toBeGreaterThanOrEqual(geo.thBottom - 0.5);
+});
+
+test('候选层祖先滚动宿主：可视边界按裁剪祖先交集计算，层不进折线外（POS/DocShell 场景）', async ({ page }) => {
+  // 宿主把 EntryTable 放进页面级滚动容器（POS 经 DocShell 的 n-scrollbar 形态）时，wrap 随内容
+  // 膨胀、真正裁剪可视区的是祖先——修复前 spaceBelow/Above 按 wrap rect 计，把屏幕外空间当可用：
+  // 锚点近底时下拉被放进折线外只剩一条缝、或上翻伸进顶外被裁。注入滚动祖先模拟该宿主做回归。
+  await page.evaluate(() => {
+    const root = document.querySelector('.entry-table-root') as HTMLElement;
+    const host = root.parentElement as HTMLElement;
+    const scroller = document.createElement('div');
+    scroller.style.cssText = 'height: 240px; overflow: auto';
+    // 中间无高度层（模拟 DocShell 的内容 div）：断掉 height:100% 链，wrap 随内容膨胀、
+    // 真正裁剪发生在 scroller——与 POS/DocShell 的实际形态一致
+    const inner = document.createElement('div');
+    const spacer = document.createElement('div');
+    spacer.style.height = '80px';
+    inner.append(spacer, root);
+    scroller.append(inner);
+    host.append(scroller);
+    // 显式给 root 一个超出 scroller 的高度：wrap 随内容膨胀（POS 实测形态——wrap = 340+行数×34
+    // 远超 n-scrollbar 可视高），真正的可视边界在 scroller
+    root.style.height = '500px';
+    scroller.scrollTop = 99999; // 滚到底：末行贴近滚动容器可视底（= POS 末行续录的真实状态）
+  });
+  const rows = page.locator('.entry-table tbody tr');
+  const n = await rows.count();
+  const anchor = rows.nth(n - 1).locator('td.entry-cell').nth(0);
+  await anchor.click();
+  await anchor.locator('input').fill('开');
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  await page.waitForTimeout(300);
+
+  const geo = await page.evaluate(() => {
+    const wrap = document.querySelector('.entry-table-wrap') as HTMLElement;
+    const layer = document.querySelector('.entry-suggest') as HTMLElement;
+    let clip = wrap;
+    let p = wrap.parentElement as HTMLElement | null;
+    while (p) {
+      const oy = getComputedStyle(p).overflowY;
+      if ((oy === 'auto' || oy === 'scroll' || oy === 'hidden') && p.scrollHeight > p.clientHeight + 1) {
+        clip = p;
+        break;
+      }
+      p = p.parentElement;
+    }
+    const cr = clip.getBoundingClientRect();
+    const lr = layer.getBoundingClientRect();
+    return {
+      clipTop: cr.top,
+      visBottom: Math.min(cr.bottom, innerHeight),
+      layerTop: lr.top,
+      layerBottom: lr.bottom,
+      layerH: lr.height,
+    };
+  });
+  // 层完全落在真实可视区（裁剪祖先 rect ∩ 视口）内——修复前会以 wrap 为界伸进折线外
+  expect(geo.layerTop).toBeGreaterThanOrEqual(geo.clipTop - 1);
+  expect(geo.layerBottom).toBeLessThanOrEqual(geo.visBottom + 1);
+  // 且不是被裁剩的细条：至少摆得下"表头 + 2 行"的最低可视
+  expect(geo.layerH).toBeGreaterThanOrEqual(140);
 });
 
 test('锁定双形态：绑定行身份格硬锁不可激活，名称格重搜入口离开未选回填', async ({ page }) => {

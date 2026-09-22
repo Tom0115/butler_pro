@@ -258,9 +258,33 @@ export function useSuggest<Row extends EntryRow>(options: {
   };
 }
 
+// 候选层的有效可视边界：wrap 自身 rect ∩ 视口 ∩ 向上所有纵向裁剪（overflowY auto/scroll/hidden）
+// 的祖先 rect。契约宿主（表格内滚）下 wrap 即唯一裁剪者，交集不改变结果；宿主把表格放进页面级
+// 滚动容器（POS 经 DocShell 的 n-scrollbar）时 wrap 随内容膨胀、真正裁剪可视区的是祖先——不做
+// 交集会把折线外的空间算进「下方/上方可用」：锚点近底时下拉被放进折线外只剩一条缝、上翻时伸进
+// 顶外被裁顶（2026-09-22 POS 实测「只容一行 + 挡格」的根因）。布局读取仅在下拉打开/结果到达/
+// resize 时执行，不在滚动热路径上
+function visibleBoundsOf(wrap: HTMLElement): { top: number; bottom: number } {
+  const wrapR = wrap.getBoundingClientRect();
+  let top = Math.max(wrapR.top, 0);
+  let bottom = Math.min(wrapR.bottom, window.innerHeight);
+  let p = wrap.parentElement;
+  while (p && p !== document.documentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') {
+      const r = p.getBoundingClientRect();
+      top = Math.max(top, r.top);
+      bottom = Math.min(bottom, r.bottom);
+    }
+    p = p.parentElement;
+  }
+  return { top, bottom };
+}
+
 // 候选下拉的定位样式（纯计算，与状态机解耦）：
 // 宽 = max(单元格宽, 配置宽) 钳进容器可视宽（下限不低于配置宽，极窄容器宁可被裁剪也不缩成窄条）；
-// 左缘夹在容器可视区内；高按候选数与行形态估算（钳最大高）；纵向「下方优先 + 高度钳制」
+// 左缘夹在容器可视区内；高按候选数与行形态估算（钳最大高）；纵向「下方优先 + 高度钳制」——
+// 可用空间按 effective 可视边界（visibleBoundsOf 交集，见其注释）计
 // （2026-09-21 二次修订，见函数内注释）
 function computeSuggestStyle(
   wrap: HTMLElement,
@@ -270,6 +294,7 @@ function computeSuggestStyle(
 ): Record<string, string> {
   const tdR = td.getBoundingClientRect();
   const wrapR = wrap.getBoundingClientRect();
+  const vis = visibleBoundsOf(wrap);
   const width = Math.min(
     Math.max(tdR.width, cfg.width ?? SUGGEST_MIN_WIDTH),
     Math.max(wrap.clientWidth - SG_PADDING_Y, SUGGEST_MIN_WIDTH),
@@ -278,7 +303,7 @@ function computeSuggestStyle(
     wrap.scrollLeft,
     Math.min(tdR.left - wrapR.left + wrap.scrollLeft, wrap.scrollLeft + wrap.clientWidth - width - SG_PADDING_Y),
   );
-  const spaceBelow = wrapR.bottom - Math.max(wrapR.top, tdR.bottom);
+  const spaceBelow = vis.bottom - Math.max(vis.top, tdR.bottom);
   const stacked = !!cfg.columns?.some((c) => c.secondary);
   const estHeight = Math.min(
     stacked ? SG_STACKED_MAX_H : SG_MAX_H,
@@ -286,7 +311,7 @@ function computeSuggestStyle(
       ? SG_TH_H + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + SG_PADDING_Y
       : SG_HINT_H,
   );
-  const spaceAbove = tdR.top - wrapR.top;
+  const spaceAbove = tdR.top - vis.top;
   // 纵向放置 = 下方优先 + 高度钳制（2026-09-21 二次修订）。一侧「可用」= 摆得下完整估算高度、
   // 或至少摆得下最低可视高度（表头 + 2 行）——大候选（两行形态最大 360）差几十像素不构成
   // 放弃该侧的理由，钳 maxHeight + 内部滚动即可。下方可用就在下方展开（这是下拉的自然方向，
@@ -301,7 +326,6 @@ function computeSuggestStyle(
   const availAbove = spaceAbove - GAP;
   const anchorTop = tdR.top - wrapR.top + wrap.scrollTop;
   const anchorBottom = tdR.bottom - wrapR.top + wrap.scrollTop;
-  const wrapBottomContent = wrap.scrollTop + wrap.clientHeight;
   const fitsFull = Math.min(estHeight, minUsableH);
   let top: number;
   let maxHeight: number;
@@ -313,9 +337,13 @@ function computeSuggestStyle(
     maxHeight = Math.min(estHeight, availAbove);
     top = anchorTop - maxHeight - GAP;
   } else {
-    // 两侧都摆不下最低可视（极矮容器）：贴容器底、高度钳进容器，永不裁顶
-    maxHeight = Math.max(0, Math.min(estHeight, wrap.clientHeight - 2 * GAP));
-    top = Math.max(0, Math.min(anchorBottom, wrapBottomContent - maxHeight - GAP));
+    // 两侧都摆不下最低可视（极矮容器）：贴可视底、高度钳进可视区，永不裁顶——边界是交集
+    // 可视区（visibleBoundsOf），不是 wrap：页面级滚动宿主下 wrap 底可能在折线外
+    const visH = vis.bottom - vis.top;
+    const visTopContent = vis.top - wrapR.top + wrap.scrollTop;
+    const visBottomContent = vis.bottom - wrapR.top + wrap.scrollTop;
+    maxHeight = Math.max(0, Math.min(estHeight, visH - 2 * GAP));
+    top = Math.max(visTopContent, Math.min(anchorBottom, visBottomContent - maxHeight - GAP));
   }
   return {
     left: `${Math.round(left)}px`,

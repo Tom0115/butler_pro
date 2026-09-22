@@ -58,6 +58,13 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable）
 
+**㊴ 候选层可视边界按裁剪祖先交集计——页面级滚动宿主下 wrap 会膨胀越界（2026-09-22，POS 实测「只容一行 + 挡格」）**
+
+- 症状：POS 滚到下部后末行搜商品，候选层只露一行高的缝、且压住下方行；另一形态是上翻后层顶伸进视口外被裁掉一截
+- 根因：EntryTable 布局契约是「表格内滚」（wrap 即可视边界），但 POS 经 DocShell 把表格放进了页面级滚动容器（n-scrollbar）——height:100% 链断、wrap 随内容膨胀（= 340 + 行数×34），rect 底端远在折线外；computeSuggestStyle 拿 wrap rect 当边界，把屏幕外空间算进「下方/上方可用」，层被放进折线外由 n-scrollbar 裁掉
+- 处置：computeSuggestStyle 引入 visibleBoundsOf——有效边界 = wrap rect ∩ 视口 ∩ 向上全部纵向裁剪祖先（overflowY auto/scroll/hidden）的 rect；spaceBelow/Above 与贴底兜底全部改用交集边界。契约宿主下交集不改变结果（wrap 即唯一裁剪者），行为零变化；布局读取仅在下拉打开/结果到达/resize 时执行，不进滚动热路径
+- 教训：绝对定位浮层的「可用空间」永远按真实裁剪链算，不能假设宿主遵循布局契约——交集是通用式：契约宿主退化成 wrap 自身，非契约宿主自动正确
+
 **㊳ 候选下拉吸顶表头三连坑：padding 天窗漏行、collapse 丢边框、scrollIntoView 不避让 sticky（2026-09-22，EntrySuggestLayer 修复）**
 
 - 症状：候选下拉层内滚动时行从表头上方的缝里透出来（「表头有缝隙」）；表头下无分隔线、行滚入后糊成一片；键盘 ↑↓ 后高亮行滚进表头底下被盖住看不见
