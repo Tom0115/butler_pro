@@ -2,7 +2,7 @@
 import { computed, h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
 import { alignClass, cssWidth } from './cell';
 import { highlightText, splitKeywords } from './highlight';
-import { SG_ROW_H, SG_STACKED_ROW_H, SG_TH_H } from './use-suggest';
+import { SG_ROW_H, SG_STACKED_ROW_H, SG_TH_H } from './suggest-geometry';
 import type { EntrySuggest, EntrySuggestColumn } from './types';
 
 defineOptions({ name: 'EntrySuggestLayer' });
@@ -286,7 +286,7 @@ watch(
 }
 
 /* 表头样式与主表统一（--et-th-bg/字重/文字色 token 同源）；显式高度 = SG_TH_H 单源
-   （--et-sg-th-h 由根内联绑定，use-suggest 高度估算同源）；底线给行滚入表头下方时
+   （--et-sg-th-h 由根内联绑定，suggest-geometry 高度估算同源）；底线给行滚入表头下方时
    干净的分隔（此前根本没写，行滚到表头底下糊成一片） */
 .entry-suggest-table th {
   position: sticky;

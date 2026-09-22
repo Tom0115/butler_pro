@@ -346,8 +346,9 @@ entry-table/
 ├── types.ts                 # EntryRow / EntryColumn / EntrySuggest / EntrySuggestColumn
 ├── suggest.ts               # defineSuggest：带 Item 类型推导的候选配置声明（对外 API）
 ├── highlight.ts             # 候选命中词分词/高亮（splitKeywords/highlightText，EntrySuggestLayer 消费）
+├── suggest-geometry.ts      # 候选层几何单源：行高/上限常量 + 高度估算 + fixed 视口定位纯函数（computeSuggestStyle；EntrySuggestLayer 与 use-suggest 共同依赖）
 ├── use-active-cell.ts       # 编辑态状态机：激活格快照/硬锁与重搜入口/按行跳格链 navColumnsOf
-├── use-suggest.ts           # 候选状态机：防抖竞态/pickJumpTo/锚下方定位与滚动退场（computeSuggestStyle 纯函数）
+├── use-suggest.ts           # 候选状态机：防抖竞态/pickJumpTo/滚动退场（定位计算在 suggest-geometry.ts）
 ├── use-column-width.ts      # 列宽：拖拽 rAF 直写 col + 持久化（IDX_COL_WIDTH 序号列宽单源）
 ├── use-column-settings.ts   # 列显隐 + 顺序 + 持久化（位置墙谓词 canDragTo 在面板组件内）
 └── index.ts                 # 桶导出
