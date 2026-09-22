@@ -150,6 +150,7 @@ const {
   navColumnsOf: cell.navColumnsOf,
   setActive: cell.setActive,
   moveNext: cell.moveNext,
+  movePrev: cell.movePrev,
 });
 
 // 激活格最近合法值：decimal 列"纯非法字符击键拒绝"的恢复目标；激活时重置、每次接受的输入后更新

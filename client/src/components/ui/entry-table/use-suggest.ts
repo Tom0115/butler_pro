@@ -37,6 +37,8 @@ export function useSuggest<Row extends EntryRow>(options: {
   navColumnsOf: (row: Row) => EntryColumn[];
   setActive: (row: number, key: string) => void;
   moveNext: (rowIndex: number, key: string) => void;
+  // Shift+Tab 反向选中后的落点（与 moveNext 同款签名：行首格 → 上一行链尾）
+  movePrev: (rowIndex: number, key: string) => void;
 }) {
   // ---------------- UI 态（驱动下拉渲染）与过程态（不进响应式） ----------------
 
@@ -50,11 +52,12 @@ export function useSuggest<Row extends EntryRow>(options: {
   // 结果是否超过渲染上限被截断（EntrySuggestLayer 尾部提示行的显示依据）
   const sgTruncated = ref(false);
 
-  // 防抖定时器、待发请求、请求序号（旧响应丢弃）、"回车时结果未到 → 到达即选首条"
+  // 防抖定时器、待发请求、请求序号（旧响应丢弃）；"回车时结果未到 → 到达即选首条"的
+  // 方向标记（'back' = Shift+Tab 反向选中、'forward' = Enter/Tab）
   let sgTimer = 0;
   let sgReq: SuggestRequest<Row> | null = null;
   let sgSeq = 0;
-  let sgPickOnArrive = false;
+  let sgPickOnArrive: 'forward' | 'back' | null = null;
 
   // 当前激活列的候选配置
   const activeSuggest = computed<EntrySuggest | null>(() => {
@@ -153,8 +156,9 @@ export function useSuggest<Row extends EntryRow>(options: {
     // 高度按候选数估算、并据此决定是否上翻：结果到达后必须重算一次（打开时还是"搜索中"的一行高）
     updateSuggestPos();
     if (sgPickOnArrive) {
-      sgPickOnArrive = false;
-      if (items.length) pickSuggest(0);
+      const reverse = sgPickOnArrive === 'back';
+      sgPickOnArrive = null;
+      if (items.length) pickSuggest(0, reverse);
     }
   }
 
@@ -176,11 +180,14 @@ export function useSuggest<Row extends EntryRow>(options: {
       return true;
     }
     if (e.key !== 'Enter' && e.key !== 'Tab') return false;
+    // Shift+Tab：修饰键只反转方向、不改变接受语义——同为"选中高亮项"，选中后反向跳
+    // （拒绝走 Esc，不让修饰键兼职）。Enter 无反向形态，Shift+Enter 仍前进
+    const reverse = e.shiftKey && e.key === 'Tab';
     // 结果未就绪（防抖未到 / 请求在途）→ 到达即选首条：快速输入后立刻回车不丢选择。
-    // 防抖未到时顺带立即发起搜索；在途的旧请求由 runSearch 的序号比对自然丢弃
+    // 防抖未到时顺带立即发起搜索；在途的旧请求由 runSearch 的序号比对自然丢弃；方向随键记下
     if (sgTimer || sgLoading.value) {
       e.preventDefault();
-      sgPickOnArrive = true;
+      sgPickOnArrive = reverse ? 'back' : 'forward';
       if (sgTimer) {
         clearSuggestTimer();
         void runSearch();
@@ -189,7 +196,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     }
     if (sgOpen.value && sgItems.value.length) {
       e.preventDefault();
-      pickSuggest(sgHighlight.value);
+      pickSuggest(sgHighlight.value, reverse);
       return true;
     }
     // 无匹配：关列表，交回普通跳格
@@ -200,8 +207,9 @@ export function useSuggest<Row extends EntryRow>(options: {
   // ---------------- 选中候选 ----------------
 
   // 选中候选：消费方写行 → 焦点落 pickJumpTo 指定格（setActive 自带聚焦+全选，打字即录）；
-  // 未配置、配错 key、或指向静态列时回落"下一可编辑格"，误配置优雅降级不卡焦点
-  function pickSuggest(i: number) {
+  // 未配置、配错 key、或指向静态列时回落"下一可编辑格"，误配置优雅降级不卡焦点。
+  // reverse = Shift+Tab 反向选中：跳上一可编辑格（行首 → 上一行链尾，movePrev 语义）
+  function pickSuggest(i: number, reverse = false) {
     const a = options.activeCell.value;
     const cfg = activeSuggest.value;
     const item = sgItems.value[i];
@@ -209,6 +217,15 @@ export function useSuggest<Row extends EntryRow>(options: {
     // 选中即接受：旧激活格（搜索入口）不再回填快照，onPick 的新值生效
     a.restoreValue = undefined;
     closeSuggest();
+    if (reverse) {
+      // Shift+Tab 选中：反向落点必须在 onPick 之前算——onPick 绑定行后搜索入口格会被链排除，
+      // movePrev 的 idx=-1「回落行尾」容错会把反向跳误落成跳到本行表尾；pickJumpTo 是"选完
+      // 继续往前录"的前进流提示，用户显式反向时方向意图优先于配置落点（rowObj 已捕获，
+      // onPick 后写不受 setActive 影响）
+      options.movePrev(a.row, a.key);
+      cfg.onPick(item, a.rowObj, a.row);
+      return;
+    }
     cfg.onPick(item, a.rowObj, a.row);
     const jump = cfg.pickJumpTo;
     if (jump && jump !== a.key && options.navColumnsOf(a.rowObj).some((c) => c.key === jump)) {
@@ -232,7 +249,7 @@ export function useSuggest<Row extends EntryRow>(options: {
   function closeSuggest() {
     clearSuggestTimer();
     sgReq = null;
-    sgPickOnArrive = false;
+    sgPickOnArrive = null;
     sgSeq++;
     sgLoading.value = false;
     if (!sgOpen.value) return;

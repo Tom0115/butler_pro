@@ -695,6 +695,38 @@ test('点击即候选：滚动/Esc 关闭后点击重开、键盘落格不弹、
   await expect(page.locator('.entry-suggest')).toHaveCount(0);
 });
 
+test('候选层 Shift+Tab：同样选中但方向反转（跳上一格、pickJumpTo 不生效）；无匹配时不选只反向', async ({ page }) => {
+  // 修饰键只反转方向、不改变接受语义（拒绝走 Esc）：Shift+Tab = 选中高亮项 + 反向跳。
+  // pickJumpTo（数量格）是前进流提示，显式反向时不生效——落点 = 上一可编辑格（行首 → 上一行链尾）
+  const activeRowIdx = () =>
+    page
+      .locator('.entry-cell.is-active')
+      .first()
+      .evaluate((el) => [...(el.closest('tbody') as HTMLElement).querySelectorAll('tr')].indexOf(el.closest('tr') as HTMLElement));
+
+  // ① 有候选：第 2 行名称格 Shift+Tab → 选中首条（德力西）+ 落第 1 行备注（第 2 行链首的上一格），
+  // 而非 pickJumpTo 的本行数量格
+  const name2 = await cell(page, 2, '商品名称');
+  await name2.click();
+  await name2.locator('input').fill('开');
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  await name2.locator('input').press('Shift+Tab');
+  await expect.poll(() => cellText(page, 2, '商品名称')).toContain('德力西');
+  await expect.poll(() => activeHeader(page)).toBe('备注');
+  await expect.poll(activeRowIdx).toBe(1);
+
+  // ② 无匹配：不选（文本保留）+ 普通反向跳格（第 1 行行首 → 第 0 行链尾）。
+  // 等空态文案而非 toBeVisible——loading 提示同 class，按进在途分支会让本键落空
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').fill('zzzz-不匹配');
+  await expect(page.locator('.entry-suggest-hint')).toHaveText(/回车跳下一格/);
+  await name1.locator('input').press('Shift+Tab');
+  await expect.poll(() => activeHeader(page)).toBe('备注');
+  await expect.poll(activeRowIdx).toBe(0);
+  await expect.poll(() => cellText(page, 1, '商品名称')).toBe('zzzz-不匹配');
+});
+
 test('候选层视口钳高：下方摆不下完整高度时钳高展开，不盖锚格不出视口', async ({ page }) => {
   // 下方优先 + 高度钳制的常态护栏：视口余量 < 完整候选高（360）时，层仍从锚格底展开、
   // maxHeight 钳到视口（内部滚动看其余候选），锚格永不被盖、层不出视口
