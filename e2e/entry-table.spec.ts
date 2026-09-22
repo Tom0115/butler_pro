@@ -672,6 +672,30 @@ test('候选层视口钳高：下方摆不下完整高度时钳高展开，不�
   expect(geo.layerH).toBeLessThanOrEqual(geo.vh - geo.anchorBottom - 3); // 确实被钳（非完整 360）
 });
 
+test('候选层比较制上翻：下方放不下完整且上方显著更宽（≥2 行偏置）时上翻，层底贴锚格顶', async ({
+  page,
+}) => {
+  // 上翻判定（2026-09-22 三次修订）：旧版绝对阈值只在「下方连表头+2 行都放不下」才翻——
+  // 下方挤成两三行的缝、上方完整空间时不翻，层内滚动画廊体验差。新版比较制：上方 ≥ 最低可视高
+  // 且 ≥ 下方 + 2 行高（FLIP_BIAS_ROWS 派生偏置）才翻。压矮视口让锚格贴近屏底复现该几何
+  // （演示页 MainLayout 头部 + 表格上部：锚格顶 ≈268px，视口 440 时下方 ~134px < 完整 360、
+  // 上方 ~264px ≥ 134+104 → 上翻分支命中）
+  await page.setViewportSize({ width: 1440, height: 440 });
+  const name2 = await cell(page, 2, '商品名称');
+  await name2.click();
+  await name2.locator('input').fill('开');
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  const geo = await page.evaluate(() => {
+    const layer = document.querySelector('.entry-suggest') as HTMLElement;
+    const td = document.querySelector('.entry-cell.is-active') as HTMLElement;
+    const lr = layer.getBoundingClientRect();
+    return { layerTop: lr.top, layerBottom: lr.bottom, anchorTop: td.getBoundingClientRect().top };
+  });
+  expect(Math.abs(geo.layerBottom - (geo.anchorTop - 4))).toBeLessThanOrEqual(2); // 层底贴锚格顶留 4px 缝
+  expect(geo.layerBottom).toBeLessThanOrEqual(geo.anchorTop - 0.5); // 不盖锚格
+  expect(geo.layerTop).toBeGreaterThanOrEqual(-0.5); // 不出视口顶
+});
+
 test('列宽拖拽：加宽落盘、刷新保持、双击重置', async ({ page }) => {
   // 拖「单价」列表头右缘手柄 +80px（Pointer Events + setPointerCapture，真鼠标事件）
   const th = page.locator('.entry-table thead th', { hasText: '单价' });

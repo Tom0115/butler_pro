@@ -22,6 +22,8 @@ const SG_STACKED_MAX_H = 360;
 const SUGGEST_MIN_WIDTH = 360;
 // 滚动退场的结算窗口：窗口内无新 scroll 事件即视为滚动停止 → 重定位并按锚点可见性决定复现
 const SCROLL_SETTLE_MS = 150;
+// 比较制上翻的偏置行数：上方比下方多看得见 2 条候选才值得翻（派生偏置 = 本常量 × 行高）
+const FLIP_BIAS_ROWS = 2;
 // 渲染上限保险丝：候选场景本质是搜索过滤，截断 + 提示继续打字优于渲染千行——虚拟化对"绝对定位层 +
 // sticky 表头 + 32/48 混排行高"的复杂度不成比例，行业候选下拉（GitHub/Google）同样截断不虚拟化
 const SG_MAX_ITEMS = 100;
@@ -295,11 +297,16 @@ export function useSuggest<Row extends EntryRow>(options: {
 
 // 候选下拉的定位样式（fixed 视口坐标，纯计算，与状态机解耦）：
 // 宽 = max(单元格宽, 配置宽) 钳进视口；左缘对齐锚格、钳进视口。
-// 纵向「锚格正下方优先」（2026-09-22 二次修订定稿，用户拍板）：层顶 = 锚格底贴身展开——盖住下方
-// 的行/合计/表外内容（结算卡）是接受的标准下拉语义，选完即回；**唯一不可覆盖物是锚格本身**
-// （正在打字的格恒完整可见——这正是 fixed 出表格的目的：下方永远有空间，层不会被挤回锚格上）。
-// 下方摆不下最低可视高（表头 + 2 行）才上翻（层底贴锚格顶，同样不碰锚格）；两侧都极矮时
-// 整层放空间大的一侧，绝不骑在锚格上
+// 纵向「锚格正下方优先 + 比较制上翻」（2026-09-22 三次修订定稿）：盖住下方/上方的行、合计、
+// 表外内容（结算卡）都是接受的标准下拉语义，选完即回；**唯一不可覆盖物是锚格本身**（正在打字
+// 的格恒完整可见）。五段判定：
+// ① 下方放得下完整候选高 → 下方完整展开（combobox 自然方向，绝大多数场景）；
+// ② 下方放不下完整、且上方显著更宽（≥ 最低可视高 且 ≥ 下方 + FLIP_BIAS_ROWS 行高——上方
+//    至少多看得见 2 条才值得让眼睛反向）→ 上翻，层底贴锚格顶留缝；下方挤成两三行的缝、上方
+//    完整 6 条是本分支要救的场景（绝对阈值版只防"下方没法用"，不防"下方很挤上方很宽"）；
+// ③ 下方 ≥ 最低可视高 → 下方钳高 + 层内滚动（两侧接近时保住自然方向）；
+// ④ 下方连最低可视高都放不下、上方可以 → 上翻；
+// ⑤ 两侧都极矮 → 整层放空间大的一侧，绝不骑在锚格上
 function computeSuggestStyle(
   td: HTMLElement,
   cfg: EntrySuggest,
@@ -323,21 +330,25 @@ function computeSuggestStyle(
   const GAP = 4; // 层缘与锚定格/视口底的视觉间隙
   const rowH = stacked ? SG_STACKED_ROW_H : SG_ROW_H;
   const minUsableH = SG_TH_H + 2 * rowH + SG_PADDING_Y;
-  const fitsFull = Math.min(estHeight, minUsableH);
   const availBelow = vh - GAP - tdR.bottom;
   const availAbove = tdR.top - GAP;
   let top: number;
   let maxHeight: number;
-  if (availBelow >= fitsFull) {
-    // 下方：完整高度放得下用完整，放不下钳到下方可用空间（内部滚动看其余候选）
+  if (availBelow >= estHeight) {
+    top = tdR.bottom;
+    maxHeight = estHeight;
+  } else if (availAbove >= minUsableH && availAbove >= availBelow + FLIP_BIAS_ROWS * rowH) {
+    // 比较制上翻：纯"完整放不下就翻"太激进（下方 5 行/上方 6 行也翻），纯比例在小数值区
+    // 误翻（下 50/上 80 翻过去也只 1 行）——量化偏置两头都稳
+    maxHeight = Math.min(estHeight, availAbove);
+    top = tdR.top - maxHeight - GAP;
+  } else if (availBelow >= minUsableH) {
     top = tdR.bottom;
     maxHeight = Math.min(estHeight, availBelow);
-  } else if (availAbove >= fitsFull) {
-    // 上翻：仅下方摆不下最低可视高时——层底贴锚格顶，锚格同样不被盖
+  } else if (availAbove >= minUsableH) {
     maxHeight = Math.min(estHeight, availAbove);
     top = tdR.top - maxHeight - GAP;
   } else {
-    // 两侧都摆不下最低可视（极矮视口）：整层放空间大的一侧，宁可层矮内部滚动也不骑上锚格
     if (availBelow >= availAbove) {
       top = tdR.bottom;
       maxHeight = Math.max(0, Math.min(estHeight, availBelow));
