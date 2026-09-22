@@ -16,6 +16,10 @@ export function posLineColumns(fns: {
       movable: false,
       placeholder: '输入编码/名称/规格/品牌',
       suggest: fns.suggest,
+      // 绑定行的名称格降级为重搜入口（§7.3）：仍可激活搜索，输入是暂态——离开未选中即回填
+      // 原商品名，换商品 = 选中候选整组重写。漏配此项时绑定行名称是自由文本格：手打文本与
+      // productId 绑定身份脱钩（出库/库存/成本按旧商品，界面与打印却是手打字）
+      lockedWhen: (row) => (row as PosLine).productId != null,
     },
     // 规格/单位：自定义行手输（空白即空白，无占位符）；绑定行由档案带出并锁定（3.3 字段锁定）
     {

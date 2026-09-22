@@ -367,7 +367,7 @@ entry-table/
 - [ ] onChange 没有改写本格自身值；钳制/归一放提交前
 - [ ] 商品搜索格用 suggest 列（不是 slot）；候选数字列走 render 防误染色
 - [ ] 配了 `persistenceKey`（多实例不同 key）；`totalsLabel` ≤2 字
-- [ ] 关键业务列 `hideable: false`、录入主链锚点 `movable: false`、档案带出字段 `lockedWhen`
+- [ ] 关键业务列 `hideable: false`、录入主链锚点 `movable: false`、档案带出字段 `lockedWhen`（**含名称列**——绑定行名称 = 重搜入口；漏配则绑定行名称是自由文本格，手打文本与 productId 绑定身份脱钩，2026-09-22 POS 实测发现的配置缺口）
 - [ ] 保存校验失败按 `items.N.field` 映射回真实行号后 `focusCell` 定位，并传 `cell-errors` 标记全部非法格
 
 ## 22. 生产接入（sale/Pos.vue 样例）
@@ -387,4 +387,4 @@ entry-table/
 - 后端自定义行跳过出库/扣库存/成本快照（`SaleOutboundLine.productId` 可空，出库/冲正/作废循环过滤）。
 - 前端金额列/`filled`/`totalPreview` 口径 = `productId != null || 名称非空`（行内联动与提交均带 name/unit）。
 - 退换货不支持自定义行（ReturnCreateModal 按 productId 非空过滤，无库存可回滚）；毛利 v1 按 0 成本计（报表虚高，已标注口径）。
-- 锁定接线：身份列 `lockedWhen: (row) => row.productId != null`——绑定行锁身份、散客自定义行全放开（§7.3）。
+- 锁定接线：身份列与**名称列**都挂 `lockedWhen: (row) => row.productId != null`——绑定行锁身份、名称列降级为重搜入口（输不存在的商品离开即回填原商品名，防手打文本与绑定身份脱钩）；散客自定义行全放开（§7.3）。
