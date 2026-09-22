@@ -20,6 +20,8 @@ const SG_PADDING_Y = 8;
 const SG_MAX_H = 250;
 const SG_STACKED_MAX_H = 360;
 const SUGGEST_MIN_WIDTH = 360;
+// 滚动退场的结算窗口：窗口内无新 scroll 事件即视为滚动停止 → 重定位并按锚点可见性决定复现
+const SCROLL_SETTLE_MS = 150;
 // 渲染上限保险丝：候选场景本质是搜索过滤，截断 + 提示继续打字优于渲染千行——虚拟化对"绝对定位层 +
 // sticky 表头 + 32/48 混排行高"的复杂度不成比例，行业候选下拉（GitHub/Google）同样截断不虚拟化
 const SG_MAX_ITEMS = 100;
@@ -41,15 +43,14 @@ interface SuggestRequest<Row extends EntryRow> {
 // - 竞态：回车时防抖未到 → 立即搜并"到达即选首条"；请求在途 → 到达即选首条；旧请求按序号丢弃；
 //   焦点已离开发起格的响应丢弃；"搜索中/无匹配"共用提示层（EntrySuggestLayer）
 // - 选中候选：消费方写行（onPick）→ 焦点落 pickJumpTo 指定格（未配置/配错 key 回落下一可编辑格）
-// - 定位：滚动容器内的绝对定位层，坐标 = 视口坐标 − 容器视口原点 + 滚动量；随内容原生滚动、被容器裁剪
+// - 定位：body 下的 fixed 层（EntrySuggestLayer Teleport 出表格），坐标即视口坐标——不受 wrap 的
+//   overflow 裁剪与高度钳制（少行宿主被钳成一条缝盖住锚行的根因）；槽位保证不落在数据行上（见
+//   computeSuggestStyle），滚动时退场隐藏、停止后重定位复现（见 onViewportScroll）
 export function useSuggest<Row extends EntryRow>(options: {
   columns: () => EntryColumn[];
   activeCell: Ref<ActiveCell<Row> | null>;
-  // 激活格输入框：定位以它所在 td 为锚
+  // 激活格输入框：fixed 定位以它所在 td 为锚（视口坐标的唯一来源）
   activeInputEl: Ref<HTMLInputElement | null>;
-  // 滚动容器根（.entry-table-wrap）：定位坐标系——依赖其 position:relative 作包含块
-  // （见 EntryTable.vue），漏了则滚动后整层错位 scrollTop（内容坐标按根坐标解释）
-  wrapEl: Ref<HTMLElement | null>;
   navColumnsOf: (row: Row) => EntryColumn[];
   setActive: (row: number, key: string) => void;
   moveNext: (rowIndex: number, key: string) => void;
@@ -65,12 +66,16 @@ export function useSuggest<Row extends EntryRow>(options: {
   const sgStyle = ref<Record<string, string>>({});
   // 结果是否超过渲染上限被截断（EntrySuggestLayer 尾部提示行的显示依据）
   const sgTruncated = ref(false);
+  // 滚动退场中（层临时不可见）：候选/高亮/在途状态全保留，滚动停止后重定位复现
+  const sgHidden = ref(false);
 
   // 防抖定时器、待发请求、请求序号（旧响应丢弃）、"回车时结果未到 → 到达即选首条"
+  // 滚动结算定时器（退场后的复现判定）
   let sgTimer = 0;
   let sgReq: SuggestRequest<Row> | null = null;
   let sgSeq = 0;
   let sgPickOnArrive = false;
+  let sgScrollTimer = 0;
 
   // 当前激活列的候选配置
   const activeSuggest = computed<EntrySuggest | null>(() => {
@@ -202,8 +207,11 @@ export function useSuggest<Row extends EntryRow>(options: {
   function openSuggest() {
     if (sgOpen.value) return;
     sgOpen.value = true;
+    sgHidden.value = false;
     updateSuggestPos();
     window.addEventListener('resize', updateSuggestPos);
+    // capture：scroll 不冒泡，捕获阶段才能在 window 上收齐 wrap 滚/页面级宿主滚/任何容器滚
+    window.addEventListener('scroll', onViewportScroll, { capture: true, passive: true });
   }
 
   function closeSuggest() {
@@ -212,24 +220,50 @@ export function useSuggest<Row extends EntryRow>(options: {
     sgPickOnArrive = false;
     sgSeq++;
     sgLoading.value = false;
+    if (sgScrollTimer) {
+      clearTimeout(sgScrollTimer);
+      sgScrollTimer = 0;
+    }
     if (!sgOpen.value) return;
     sgOpen.value = false;
     sgItems.value = [];
     sgHighlight.value = 0;
     sgTruncated.value = false;
     window.removeEventListener('resize', updateSuggestPos);
+    window.removeEventListener('scroll', onViewportScroll, true);
   }
 
-  // 下拉是滚动容器内的绝对定位层：坐标 = 视口坐标 − 容器视口原点 + 滚动量。
-  // 不用 Teleport + fixed——fixed 层在滚动时由合成线程先滚、JS 事件后追，会滞后一两帧浮在页面上；
-  // 绝对定位随内容原生滚动且被容器 overflow 裁剪，结构上盖不到表格外（z-index 只需压过吸顶表头/合计）。
-  // 宽高与上翻的几何计算见 computeSuggestStyle（纯函数）
+  // 层是 body 下的 fixed 元素：锚 td 的 rect 即视口坐标，直接可用（无「− 容器原点 + scrollTop」换算）。
+  // 槽位与宽高的几何计算见 computeSuggestStyle（纯函数）
   function updateSuggestPos() {
-    const wrap = options.wrapEl.value;
     const td = options.activeInputEl.value?.closest('td');
     const cfg = activeSuggest.value;
-    if (!wrap || !td || !cfg) return;
-    sgStyle.value = computeSuggestStyle(wrap, td, cfg, sgItems.value.length);
+    if (!td || !cfg) return;
+    sgStyle.value = computeSuggestStyle(td, cfg, sgItems.value.length);
+  }
+
+  // 滚动退场（2026-09-22 定稿，取代旧架构「层放 wrap 内随内容原生滚动」）：fixed 层不在任何滚动
+  // 内容里，滚动时锚点动、层不动——不处理就是浮在错位内容上追赶（合成线程先滚、JS 事件后追，
+  // 滞后一两帧；2026-09-21 实测否决过 body+fixed 就是这个原因）。标准处置 = 滚动即隐藏
+  // （floating-ui 的 hide 中间件 / VS Code 补全浮层同款）：任何非层内滚动 → 立即退场；滚动停止
+  // （SCROLL_SETTLE_MS 无新事件）→ 重定位后按锚点可见性决定复现。层内滚动（↑↓ 高亮的
+  // scrollIntoView 滚的是层自己的 overflow 容器）必须排除，否则每次方向键层都闪没
+  function onViewportScroll(e: Event) {
+    const t = e.target;
+    if (t instanceof Element && t.closest('.entry-suggest')) return;
+    sgHidden.value = true;
+    if (sgScrollTimer) clearTimeout(sgScrollTimer);
+    sgScrollTimer = window.setTimeout(() => {
+      sgScrollTimer = 0;
+      if (!sgOpen.value) return;
+      const td = options.activeInputEl.value?.closest('td');
+      if (!td) return;
+      const r = td.getBoundingClientRect();
+      // 锚定格滚出视口：保持隐藏（焦点与编辑态仍在），下一次滚动结算时再试
+      if (r.top >= window.innerHeight || r.bottom <= 0) return;
+      updateSuggestPos();
+      sgHidden.value = false;
+    }, SCROLL_SETTLE_MS);
   }
 
   // ---------------- 生命周期 ----------------
@@ -249,6 +283,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     sgKeyword,
     sgTruncated,
     sgStyle,
+    sgHidden,
     activeSuggest,
     onCellInput,
     onSuggestKeydown,
@@ -258,52 +293,46 @@ export function useSuggest<Row extends EntryRow>(options: {
   };
 }
 
-// 候选层的有效可视边界：wrap 自身 rect ∩ 视口 ∩ 向上所有纵向裁剪（overflowY auto/scroll/hidden）
-// 的祖先 rect。契约宿主（表格内滚）下 wrap 即唯一裁剪者，交集不改变结果；宿主把表格放进页面级
-// 滚动容器（POS 经 DocShell 的 n-scrollbar）时 wrap 随内容膨胀、真正裁剪可视区的是祖先——不做
-// 交集会把折线外的空间算进「下方/上方可用」：锚点近底时下拉被放进折线外只剩一条缝、上翻时伸进
-// 顶外被裁顶（2026-09-22 POS 实测「只容一行 + 挡格」的根因）。布局读取仅在下拉打开/结果到达/
-// resize 时执行，不在滚动热路径上
-function visibleBoundsOf(wrap: HTMLElement): { top: number; bottom: number } {
-  const wrapR = wrap.getBoundingClientRect();
-  let top = Math.max(wrapR.top, 0);
-  let bottom = Math.min(wrapR.bottom, window.innerHeight);
-  let p = wrap.parentElement;
+// 表格在用户眼里的可视底：表格盒底（含合计行）∩ 实际在滚动的纵向祖先可视底 ∩ 视口底。
+// 只认「实际在滚」（scrollHeight > clientHeight）而非仅看 overflow 值——页根这类 overflow:auto
+// 但内容永不超高的祖先不该把底缘抬到自己身上。契约宿主（表格内滚）内容不满时 wrap 不滚，底缘 =
+// 表格盒底（层落进 wrap 的行下空白区）；滚动时底缘 = wrap 可视底（末行在折线下时层落到可视表底
+// 之下，不进折线）；页面级滚动宿主（POS 经 DocShell 的 n-scrollbar）同理取交集。
+// 布局读取仅在下拉打开/结果到达/滚动结算/resize 时执行，不在滚动热路径上
+function visualTableBottom(tableEl: HTMLElement): number {
+  let bottom = Math.min(tableEl.getBoundingClientRect().bottom, window.innerHeight);
+  let p = tableEl.parentElement;
   while (p && p !== document.documentElement) {
     const oy = getComputedStyle(p).overflowY;
-    if (oy === 'auto' || oy === 'scroll' || oy === 'hidden') {
-      const r = p.getBoundingClientRect();
-      top = Math.max(top, r.top);
-      bottom = Math.min(bottom, r.bottom);
+    if ((oy === 'auto' || oy === 'scroll' || oy === 'hidden') && p.scrollHeight > p.clientHeight + 1) {
+      bottom = Math.min(bottom, p.getBoundingClientRect().bottom);
     }
     p = p.parentElement;
   }
-  return { top, bottom };
+  return bottom;
 }
 
-// 候选下拉的定位样式（纯计算，与状态机解耦）：
-// 宽 = max(单元格宽, 配置宽) 钳进容器可视宽（下限不低于配置宽，极窄容器宁可被裁剪也不缩成窄条）；
-// 左缘夹在容器可视区内；高按候选数与行形态估算（钳最大高）；纵向「下方优先 + 高度钳制」——
-// 可用空间按 effective 可视边界（visibleBoundsOf 交集，见其注释）计
-// （2026-09-21 二次修订，见函数内注释）
+// 候选下拉的定位样式（fixed 视口坐标，纯计算，与状态机解耦）：
+// 宽 = max(单元格宽, 配置宽) 钳进视口；左缘对齐锚格、钳进视口。
+// 纵向「不盖数据行优先」的槽位判定：
+// - 末行锚定（POS 全流程——末行选品追加新空行，搜索格永远在末行），或表格可视底以下摆得下
+//   最低可视高（表头 + 2 行）→ 层从表格可视底展开：先占行下空白、不够就越出表格盖到表外内容
+//   （合计/结算卡——临时盖、选完即回），任何数据格不被覆盖；
+// - 否则（超长表中部行、表格底在折线下）→ 现状语义兜底：锚下方优先 + 高度钳制 + 上翻，全按
+//   视口计——此场景盖住下方行不可避免（行业惯例，松手即回），但永不裁顶
 function computeSuggestStyle(
-  wrap: HTMLElement,
   td: HTMLElement,
   cfg: EntrySuggest,
   itemCount: number,
 ): Record<string, string> {
   const tdR = td.getBoundingClientRect();
-  const wrapR = wrap.getBoundingClientRect();
-  const vis = visibleBoundsOf(wrap);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
   const width = Math.min(
     Math.max(tdR.width, cfg.width ?? SUGGEST_MIN_WIDTH),
-    Math.max(wrap.clientWidth - SG_PADDING_Y, SUGGEST_MIN_WIDTH),
+    Math.max(vw - 2 * SG_PADDING_Y, SUGGEST_MIN_WIDTH),
   );
-  const left = Math.max(
-    wrap.scrollLeft,
-    Math.min(tdR.left - wrapR.left + wrap.scrollLeft, wrap.scrollLeft + wrap.clientWidth - width - SG_PADDING_Y),
-  );
-  const spaceBelow = vis.bottom - Math.max(vis.top, tdR.bottom);
+  const left = Math.max(SG_PADDING_Y, Math.min(tdR.left, vw - width - SG_PADDING_Y));
   const stacked = !!cfg.columns?.some((c) => c.secondary);
   const estHeight = Math.min(
     stacked ? SG_STACKED_MAX_H : SG_MAX_H,
@@ -311,39 +340,37 @@ function computeSuggestStyle(
       ? SG_TH_H + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + SG_PADDING_Y
       : SG_HINT_H,
   );
-  const spaceAbove = tdR.top - vis.top;
-  // 纵向放置 = 下方优先 + 高度钳制（2026-09-21 二次修订）。一侧「可用」= 摆得下完整估算高度、
-  // 或至少摆得下最低可视高度（表头 + 2 行）——大候选（两行形态最大 360）差几十像素不构成
-  // 放弃该侧的理由，钳 maxHeight + 内部滚动即可。下方可用就在下方展开（这是下拉的自然方向，
-  // 也是用户实测 POS 后的明确预期）；仅上方可用才上翻（此时 top ≥ 0 恒成立）；两侧都不可用
-  // （极矮容器）贴容器底兜底——覆盖激活格此时不可避免，但永不裁顶、盖住的行松手即回。
-  // 上一版按「完整高度」做两侧绝对容量判定，两侧差几十像素即整体贴底/上翻：多候选 + 中部行
-  // 的 POS 常态场景会把正在输入的激活格整个盖住（用户反馈「不在单元格下方、覆盖了单元格」）
-  const GAP = 4; // 层缘与锚定格/容器底的视觉间隙
+  const GAP = 4; // 层缘与锚定格/视口底的视觉间隙
   const rowH = stacked ? SG_STACKED_ROW_H : SG_ROW_H;
   const minUsableH = SG_TH_H + 2 * rowH + SG_PADDING_Y;
-  const availBelow = spaceBelow - GAP;
-  const availAbove = spaceAbove - GAP;
-  const anchorTop = tdR.top - wrapR.top + wrap.scrollTop;
-  const anchorBottom = tdR.bottom - wrapR.top + wrap.scrollTop;
-  const fitsFull = Math.min(estHeight, minUsableH);
+  const tableEl = td.closest('table');
+  const anchorTr = td.closest('tr');
+  const tbody = td.closest('tbody');
+  const isLastRow = !!anchorTr && anchorTr === tbody?.lastElementChild;
+  const tableBottom = tableEl ? visualTableBottom(tableEl) : tdR.bottom;
   let top: number;
   let maxHeight: number;
-  if (availBelow >= fitsFull) {
-    // 下方：完整高度放得下用完整，放不下钳到下方可用空间（内部滚动看其余候选）
-    top = anchorBottom;
-    maxHeight = Math.min(estHeight, availBelow);
-  } else if (availAbove >= fitsFull) {
-    maxHeight = Math.min(estHeight, availAbove);
-    top = anchorTop - maxHeight - GAP;
+  if (tableEl && (isLastRow || vh - GAP - tableBottom >= minUsableH)) {
+    // 表格底槽：末行锚定时贴着锚行（表格盒底 = 末行底 + 合计），越出表格也只盖表外内容
+    top = tableBottom;
+    maxHeight = Math.max(0, Math.min(estHeight, vh - GAP - tableBottom));
   } else {
-    // 两侧都摆不下最低可视（极矮容器）：贴可视底、高度钳进可视区，永不裁顶——边界是交集
-    // 可视区（visibleBoundsOf），不是 wrap：页面级滚动宿主下 wrap 底可能在折线外
-    const visH = vis.bottom - vis.top;
-    const visTopContent = vis.top - wrapR.top + wrap.scrollTop;
-    const visBottomContent = vis.bottom - wrapR.top + wrap.scrollTop;
-    maxHeight = Math.max(0, Math.min(estHeight, visH - 2 * GAP));
-    top = Math.max(visTopContent, Math.min(anchorBottom, visBottomContent - maxHeight - GAP));
+    // 锚下方优先 + 高度钳制（视口版）：下方可用 = 摆得下完整估算高、或至少摆得下最低可视高——
+    // 大候选差几十像素不构成放弃该侧的理由，钳 maxHeight + 内部滚动看其余候选；仅上方可用才上翻
+    // （此时 top ≥ 0 恒成立）；两侧都不可用（极矮视口）贴视口底兜底，永不裁顶
+    const fitsFull = Math.min(estHeight, minUsableH);
+    const availBelow = vh - GAP - tdR.bottom;
+    const availAbove = tdR.top - GAP;
+    if (availBelow >= fitsFull) {
+      top = tdR.bottom;
+      maxHeight = Math.min(estHeight, availBelow);
+    } else if (availAbove >= fitsFull) {
+      maxHeight = Math.min(estHeight, availAbove);
+      top = tdR.top - maxHeight - GAP;
+    } else {
+      maxHeight = Math.max(0, Math.min(estHeight, vh - 2 * GAP));
+      top = Math.max(GAP, Math.min(tdR.bottom, vh - GAP - maxHeight));
+    }
   }
   return {
     left: `${Math.round(left)}px`,

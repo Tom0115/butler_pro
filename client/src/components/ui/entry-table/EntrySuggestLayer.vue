@@ -7,8 +7,10 @@ import type { EntrySuggest, EntrySuggestColumn } from './types';
 
 defineOptions({ name: 'EntrySuggestLayer' });
 
-// 候选下拉层（EntryTable 的子组件，纯展示）：滚动容器内的绝对定位层——随内容原生滚动、被容器裁剪
-// （盖不到表格外，z-index 2 压过吸顶表头/合计），定位样式（left/top/width/maxHeight）由 useSuggest 算好传入。
+// 候选下拉层（EntryTable 的子组件，纯展示）：Teleport 到 body 的 fixed 层——坐标即视口坐标
+// （left/top/width/maxHeight 由 useSuggest 算好传入），不受表格滚动容器的 overflow 裁剪与高度
+// 钳制（少行宿主下被钳进表格盒里盖住锚行是旧架构的根因）。代价：fixed 层不在滚动内容里，滚动时
+// 由 useSuggest 的 onViewportScroll 驱动退场（hidden prop），滚动停止后重定位复现。
 // 键盘与选中决策在上层：悬停/点选只外抛 hover/pick，mousedown.prevent 保住输入框焦点（否则先触发 blur 退出编辑）
 const props = defineProps<{
   // 当前激活列的候选配置（表格形式 columns / 列表形式 render / 空文案）
@@ -21,6 +23,8 @@ const props = defineProps<{
   posStyle: Record<string, string>;
   // 结果超过渲染上限被截断（use-suggest 已截断 sgItems，尾部提示行据此显示）
   truncated: boolean;
+  // 滚动退场中（视口滚动即隐藏，停止后复现；候选/高亮状态保留）
+  hidden: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -80,104 +84,119 @@ watch(
 </script>
 
 <template>
-  <div
-    ref="rootEl"
-    class="entry-suggest"
-    :class="{ 'has-thead': !!suggest?.columns }"
-    :style="[posStyle, { '--et-sg-th-h': `${SG_TH_H}px`, '--et-sg-row-h': `${SG_ROW_H}px`, '--et-sg-stack-h': `${SG_STACKED_ROW_H}px` }]"
-    role="listbox"
-    @mousedown.prevent
-  >
+  <!-- Teleport 到 body：fixed 视口坐标浮层必须脱离 wrap 的 overflow 裁剪链（否则又被表格盒子
+       钳回「少行只容一条缝」）；--et-* 变量断链由样式区自声明兜底（pitfalls ㉛ 先例） -->
+  <Teleport to="body">
     <div
-      v-if="loading && !items.length"
-      class="entry-suggest-hint is-loading"
+      ref="rootEl"
+      class="entry-suggest"
+      :class="{ 'has-thead': !!suggest?.columns, 'is-hidden': hidden }"
+      :style="[posStyle, { '--et-sg-th-h': `${SG_TH_H}px`, '--et-sg-row-h': `${SG_ROW_H}px`, '--et-sg-stack-h': `${SG_STACKED_ROW_H}px` }]"
+      role="listbox"
+      @mousedown.prevent
     >
-      搜索中…
-    </div>
-    <div
-      v-else-if="!items.length"
-      class="entry-suggest-hint"
-    >
-      {{ suggest?.emptyText ?? '无匹配，回车跳下一格' }}
-    </div>
-    <!-- 表格形式：表头 + 列对齐的 mini 表格（列由 suggest.columns 定义） -->
-    <table
-      v-else-if="suggest?.columns"
-      class="entry-suggest-table"
-    >
-      <colgroup>
-        <col
-          v-for="c in suggest.columns"
-          :key="c.key"
-          :style="{ width: cssWidth(c.width) }"
-        >
-      </colgroup>
-      <thead>
-        <tr>
-          <th
+      <div
+        v-if="loading && !items.length"
+        class="entry-suggest-hint is-loading"
+      >
+        搜索中…
+      </div>
+      <div
+        v-else-if="!items.length"
+        class="entry-suggest-hint"
+      >
+        {{ suggest?.emptyText ?? '无匹配，回车跳下一格' }}
+      </div>
+      <!-- 表格形式：表头 + 列对齐的 mini 表格（列由 suggest.columns 定义） -->
+      <table
+        v-else-if="suggest?.columns"
+        class="entry-suggest-table"
+      >
+        <colgroup>
+          <col
             v-for="c in suggest.columns"
             :key="c.key"
-            :class="alignClass(c.align)"
-            scope="col"
+            :style="{ width: cssWidth(c.width) }"
           >
-            {{ c.title }}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
+        </colgroup>
+        <thead>
+          <tr>
+            <th
+              v-for="c in suggest.columns"
+              :key="c.key"
+              :class="alignClass(c.align)"
+              scope="col"
+            >
+              {{ c.title }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(item, i) in items"
+            :key="suggest.itemKey ? suggest.itemKey(item) : i"
+            :class="{ 'is-highlight': i === highlight }"
+            role="option"
+            :aria-selected="i === highlight"
+            @mouseenter="emit('hover', i)"
+            @click="emit('pick', i)"
+          >
+            <td
+              v-for="c in suggest.columns"
+              :key="c.key"
+              :class="[alignClass(c.align), { 'is-stacked': !!c.secondary }]"
+              :title="sgCellTitle(c, item)"
+            >
+              <suggest-item-view
+                :item="item"
+                :column="c"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <!-- 列表形式：无 columns 时的简单行 -->
+      <template v-else>
+        <div
           v-for="(item, i) in items"
-          :key="suggest.itemKey ? suggest.itemKey(item) : i"
+          :key="suggest?.itemKey ? suggest.itemKey(item) : i"
+          class="entry-suggest-item"
           :class="{ 'is-highlight': i === highlight }"
           role="option"
           :aria-selected="i === highlight"
           @mouseenter="emit('hover', i)"
           @click="emit('pick', i)"
         >
-          <td
-            v-for="c in suggest.columns"
-            :key="c.key"
-            :class="[alignClass(c.align), { 'is-stacked': !!c.secondary }]"
-            :title="sgCellTitle(c, item)"
-          >
-            <suggest-item-view
-              :item="item"
-              :column="c"
-            />
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <!-- 列表形式：无 columns 时的简单行 -->
-    <template v-else>
-      <div
-        v-for="(item, i) in items"
-        :key="suggest?.itemKey ? suggest.itemKey(item) : i"
-        class="entry-suggest-item"
-        :class="{ 'is-highlight': i === highlight }"
-        role="option"
-        :aria-selected="i === highlight"
-        @mouseenter="emit('hover', i)"
-        @click="emit('pick', i)"
-      >
-        <suggest-item-view :item="item" />
+          <suggest-item-view :item="item" />
+        </div>
+      </template>
+      <!-- 渲染上限提示（use-suggest 截断时）：候选场景本质是搜索过滤，引导继续打字优于千行浏览 -->
+      <div v-if="truncated" class="entry-suggest-cap" aria-hidden="true">
+        已显示前 {{ items.length }} 条，继续输入缩小范围
       </div>
-    </template>
-    <!-- 渲染上限提示（use-suggest 截断时）：候选场景本质是搜索过滤，引导继续打字优于千行浏览 -->
-    <div v-if="truncated" class="entry-suggest-cap" aria-hidden="true">
-      已显示前 {{ items.length }} 条，继续输入缩小范围
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
-/* 候选下拉：滚动容器内的绝对定位层（位置由 useSuggest 按激活格算成内容坐标），随内容原生滚动、
-   被容器裁剪；z-index 只需压过吸顶表头/合计（z=1），结构上盖不到表格外。
-   包含块 = .entry-table-wrap（其 position:relative 是内容坐标成立的前提，见 EntryTable.vue）；
-   --et-* 变量定义在组件根（.entry-table-root）上，经 DOM 继承进来 */
+/* 候选下拉：Teleport 到 body 的 fixed 层（位置由 useSuggest 按锚格算成视口坐标）。
+   不受 wrap 的 overflow 裁剪与高度钳制——少行页面级宿主（POS）下旧架构会被钳进表格盒里盖住锚行。
+   --et-* 变量在 body 下断链（teleport 出 .entry-table-root 子树，pitfalls ㉛），此处自声明
+   （ColumnSettingsPanel 同款配方：主色/高亮浅蓝接全局 token，中性色与表格根同值；
+   层内新增样式用到其他 --et-* 变量时须同步此处补齐） */
 .entry-suggest {
-  position: absolute;
-  z-index: 2;
+  position: fixed;
+  /* body 层级：与 naive 弹层同档（序号列配置面板的 n-popover 同层），压过表格与结算卡；
+     naive 的 message/toast 按实例递增落在其上，不打架 */
+  z-index: 2000;
+  --et-border: #e8e8e8;
+  --et-primary: var(--color-primary, #1677ff);
+  --et-highlight-bg: var(--color-primary-bg, #e6f4ff);
+  --et-th-bg: #fafafa;
+  --et-text: rgba(0, 0, 0, 0.88);
+  --et-text-weak: rgba(0, 0, 0, 0.45);
+  --et-scroll-thumb: rgba(0, 0, 0, 0.18);
+  --et-scroll-thumb-hover: rgba(0, 0, 0, 0.32);
   overflow-y: auto;
   background: #fff;
   border: 1px solid var(--et-border);
@@ -187,6 +206,15 @@ watch(
      可读性与阅读节奏一致优先于密度——层级已由边框/阴影/表头底色表达，不靠字号再表达一遍 */
   font-size: 14px;
   color: var(--et-text);
+  /* 滚动退场的进场过渡：隐藏瞬时生效（滚动中不残留旧影），复现时 0→1 淡入 */
+  transition: opacity 0.12s ease;
+}
+
+/* 滚动退场（useSuggest 的 onViewportScroll 驱动）：visibility 同步斩断渲染与交互；
+   移除本类时 opacity 0→1 走上面的过渡淡入。候选/高亮/在途状态全部保留，只是不可见 */
+.entry-suggest.is-hidden {
+  opacity: 0;
+  visibility: hidden;
 }
 
 /* 表格形态：滚动容器零纵向 padding——sticky 表头（top:0 参照滚动视口边框盒）下，容器的

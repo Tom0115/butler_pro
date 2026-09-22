@@ -242,11 +242,17 @@ const suggest = defineSuggest<ProductDto>({
 - 高亮项视觉 = 浅蓝底 + 左缘 3px 主色竖条 + 文字加深一档（键盘流「回车会选中哪条」的确认感，两行/列表形态同款）；加载态带 spinner、提示层预留 68px 高度（结果到达的跳动从 34→结果高收敛为 68→结果高）；空态默认文案「无匹配，回车跳下一格」兼教键盘流。
 - 回车时**防抖未到** → 立即搜并"到达即选首条"；**请求在途** → 到达即选首条；旧响应按序号丢弃；焦点已离开发起格的响应丢弃。
 - 无匹配时 Enter 走普通跳格，不卡流程。`pickJumpTo` 配错 key 或指向静态列 → 回落"下一可编辑格"，误配置优雅降级。
-- **渲染上限 100 条**（use-suggest 保险丝 `SG_MAX_ITEMS`）：结果超过即截断 + 尾部提示「已显示前 N 条，继续输入缩小范围」——候选场景本质是搜索过滤，截断优于虚拟化（绝对定位层 + sticky 表头 + 32/48 混排行高做窗口化复杂度不成比例）；键盘导航、回车选中与展示三者天然一致（都只见前 100 条）。
+- **渲染上限 100 条**（use-suggest 保险丝 `SG_MAX_ITEMS`）：结果超过即截断 + 尾部提示「已显示前 N 条，继续输入缩小范围」——候选场景本质是搜索过滤，截断优于虚拟化（fixed 浮层 + sticky 表头 + 34/52 混排行高做窗口化复杂度不成比例）；键盘导航、回车选中与展示三者天然一致（都只见前 100 条）。
 
 ### 11.4 下拉定位与尺寸
 
-下拉是**滚动容器内的绝对定位层**（不用 Teleport+fixed）：坐标换算成内容坐标、随内容原生滚动、被容器 overflow 裁剪（盖不到表格外），z-index 2 只压过吸顶表头/合计。这套行为的前提是 `.entry-table-wrap` 声明 `position: relative`——绝对定位层的包含块必须是滚动容器本身（2026-09-21 修复：漏了它 scrollTop=0 时两坐标系重合看不出问题，表格一滚动整层错位 scrollTop、层底逃出裁剪且不随内容滚动，e2e 需带 scrollTop>0 场景才能守住）。定位按**下方优先 + 高度钳制**（2026-09-21 同日二次修订）：一侧「可用」= 摆得下完整估算高度、或至少摆得下「表头 + 2 行」的最低可视高度——下方可用就在下方展开（完整高度放得下用完整，放不下钳 maxHeight 到下方可用空间、内部滚动看其余候选）；仅上方可用才上翻（高度同样钳制）；两侧都不可用（极矮容器）贴容器底兜底（永不裁顶，盖住的行松手即回）。修订动机：上一版按完整高度做两侧绝对容量判定，多候选（330px）+ 中部行的 POS 常态场景会把正在输入的激活格整个盖住（用户实测反馈「不在单元格下方、覆盖了单元格」）。宽度 = max(单元格宽， 配置宽) 再钳进容器可视宽（下限不低于配置宽）。可用空间按**有效可视边界**计（2026-09-22）：`visibleBoundsOf` = wrap rect ∩ 视口 ∩ 向上全部纵向裁剪祖先（overflowY auto/scroll/hidden）的 rect——契约宿主（表格内滚）下即 wrap 自身、行为零变化；页面级滚动宿主（如 DocShell 的 n-scrollbar，height:100% 链断、wrap 随内容膨胀越界）下自动收敛到真实可视区，层不会被放进折线外（POS 实测「只容一行 + 挡格」的根因修复）。
+下拉是 **Teleport 到 body 的 fixed 层**（2026-09-22 定稿，取代「wrap 内绝对定位层」）：坐标 = 锚定格的视口 rect（无容器换算），不受 wrap 的 overflow 裁剪与高度钳制，可越出表格盖表外内容——少行页面级宿主（POS）下旧架构被钳进表格盒只剩一条缝盖住锚行，是本次换架构的根因（坑㊵）。
+
+**滚动退场**：fixed 层不在滚动内容里，capture 监听 window scroll → 立即隐藏（候选/高亮/在途状态全保留）；150ms 无新事件结算 → 重定位，锚定格仍在视口才复现。层内滚动（↑↓ 高亮的 scrollIntoView 滚的是层自身 overflow 容器）必须排除，否则每次方向键层都闪没。退场消解了 2026-09-21 否决 body+fixed 的「合成线程先滚、JS 后追」滞后顾虑（floating-ui 的 hide / VS Code 补全同款策略）。
+
+**纵向槽位「不盖数据行优先」**：表格底槽（末行锚定 = POS 全流程，或表格可视底以下摆得下「表头 + 2 行」的最低可视高）→ 层从**表格可视底**（表格盒底含合计 ∩ 实际在滚祖先可视底 ∩ 视口）展开——先占行下空白、不够就越出表格盖表外内容（合计/结算卡，临时盖选完即回），**任何数据格不被覆盖**；中部行在此槽不贴锚行（"不覆盖"优先于贴身）。兜底槽（超长表中部行、表格底在折线下）→ 旧语义按视口重算：锚下方优先 + 高度钳制 + 上翻，盖下方行不可避免（行业惯例，松手即回），永不裁顶。
+
+宽度 = max(单元格宽， 配置宽) 钳进视口、左缘对齐锚格；z-index 2000（body 层级，与 naive 弹层同档）；--et-* token 在层内自声明（teleport 断链，坑㉛，ColumnSettingsPanel 同款配方）。
 
 ### 11.5 领域适配器：productSuggest（销售/采购直接用）
 
@@ -297,11 +303,11 @@ EntryTable 根是 `width:100%; height:100%`，滚动容器 `overflow:auto + cont
 
 不做整页滚动（结算栏不得被推出屏幕）；正常屏幕 `overflow-y-auto` 永不触发，小屏兜底。
 
-> **页面级滚动宿主**（2026-09-22 起）：把 EntryTable 放进 n-scrollbar 等页面级滚动容器（POS 经 DocShell 的形态——height:100% 链断、wrap 随内容膨胀）时，候选层也能正确定位：可视边界按裁剪祖先交集计算（§11.4），层不会被放进折线外。但三段式内滚仍是**推荐形态**（结算栏常驻视口 + 续行不跳页）。
+> **页面级滚动宿主**：把 EntryTable 放进 n-scrollbar 等页面级滚动容器（POS 经 DocShell 的形态——height:100% 链断、wrap 随内容膨胀）时，候选层是 body 下的 fixed 浮层（§11.4），天然不受 wrap 裁剪；表格可视底按「实际在滚祖先」交集计算。但三段式内滚仍是**推荐形态**（结算栏常驻视口 + 续行不跳页）。
 
 ## 16. 主题与样式
 
-- 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`（子树含候选下拉层经 DOM 继承）：`--et-row-h: 34px`、`--et-border`、`--et-primary`/`--et-error`/`--et-highlight-bg`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-error-text`（零值文本红，比描边红深一档——红字会落在激活行浅蓝底上，要过文本 AA 4.5）、`--et-row-hover`（行悬停中性灰 `#f5f5f5`，瞬态「路过」）、`--et-row-active-bg`（激活行焦点浅蓝，接 `--color-primary-bg`）、`--et-th-bg`、`--et-text(-weak)`、`--et-scroll-thumb(-hover)`（主表格与候选下拉滚动条共用配方：8px 细条圆角、hover 显色、透明轨道，2026-09-22）。行状态色按语义分色（2026-09-22 互换旧值——旧序蓝悬停+灰激活行层级倒挂，瞬态信号强于持续焦点）：蓝=焦点/选中（激活行、候选键盘高亮、面板落位指示），灰=路过（行悬停），强度阶梯 悬停灰 < 激活蓝 < 激活格白底+2px 描边；悬停经 `:not(.is-row-active)` 不作用于激活行。`--et-idx-w` 单源于 use-column-width 的 `IDX_COL_WIDTH` 常量（根元素内联绑定）。列配置面板（ColumnSettingsPanel）teleport 到 body 不在根子树内，其用到的变量在面板组件内另行声明（坑? 同款断链防护）。
+- 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`：`--et-row-h: 34px`、`--et-border`、`--et-primary`/`--et-error`/`--et-highlight-bg`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-error-text`（零值文本红，比描边红深一档——红字会落在激活行浅蓝底上，要过文本 AA 4.5）、`--et-row-hover`（行悬停中性灰 `#f5f5f5`，瞬态「路过」）、`--et-row-active-bg`（激活行焦点浅蓝，接 `--color-primary-bg`）、`--et-th-bg`、`--et-text(-weak)`、`--et-scroll-thumb(-hover)`（主表格与候选下拉滚动条共用配方：8px 细条圆角、hover 显色、透明轨道，2026-09-22）。行状态色按语义分色（2026-09-22 互换旧值——旧序蓝悬停+灰激活行层级倒挂，瞬态信号强于持续焦点）：蓝=焦点/选中（激活行、候选键盘高亮、面板落位指示），灰=路过（行悬停），强度阶梯 悬停灰 < 激活蓝 < 激活格白底+2px 描边；悬停经 `:not(.is-row-active)` 不作用于激活行。`--et-idx-w` 单源于 use-column-width 的 `IDX_COL_WIDTH` 常量（根元素内联绑定）。**teleport 到 body 的两个浮层**——列配置面板（ColumnSettingsPanel）与候选下拉层（EntrySuggestLayer）——不在根子树内，各自用到的变量在组件内另行声明（坑㉛ 同款断链防护，两处同步改）。
 - 主表格滚动条为原生样式化（细条圆角、hover 显色，Firefox 走标准属性降级）；吸顶表头/吸底合计/序号列左冻结三段 sticky，`scroll-padding` 避让。
 - 样式都是 scoped；对 naive 渲染的 DOM（面板里的 n-scrollbar 等）写样式必须走 attrs 内联或声明式 props（坑?）。
 - 无障碍：`caption`（sr-only）、输入框 `aria-label`=列名、suggest 格 `aria-autocomplete/aria-expanded`、下拉 `role=listbox/option`。
@@ -335,13 +341,13 @@ input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }
 entry-table/
 ├── EntryTable.vue           # 装配 + 主表格模板 + 骨架样式（对外 API 全在这）
 ├── ColumnSettingsPanel.vue  # 「配置展示列」面板：显隐勾选 + 行拖拽调序 + 位置墙（数据面经 props/emits 对接 useColumnSettings）
-├── EntrySuggestLayer.vue    # 候选下拉层（纯展示；定位样式由上层算好传入）
+├── EntrySuggestLayer.vue    # 候选下拉层（纯展示，Teleport body 的 fixed 层；定位样式由上层算好传入）
 ├── cell.ts                  # 共享小工具：writeCell（行值写入）/ alignClass / cssWidth
 ├── types.ts                 # EntryRow / EntryColumn / EntrySuggest / EntrySuggestColumn
 ├── suggest.ts               # defineSuggest：带 Item 类型推导的候选配置声明（对外 API）
 ├── highlight.ts             # 候选命中词分词/高亮（splitKeywords/highlightText，EntrySuggestLayer 消费）
 ├── use-active-cell.ts       # 编辑态状态机：激活格快照/硬锁与重搜入口/按行跳格链 navColumnsOf
-├── use-suggest.ts           # 候选状态机：防抖竞态/pickJumpTo/定位钳制（定位样式计算独立为 computeSuggestStyle）
+├── use-suggest.ts           # 候选状态机：防抖竞态/pickJumpTo/槽位定位与滚动退场（computeSuggestStyle 纯函数）
 ├── use-column-width.ts      # 列宽：拖拽 rAF 直写 col + 持久化（IDX_COL_WIDTH 序号列宽单源）
 ├── use-column-settings.ts   # 列显隐 + 顺序 + 持久化（位置墙谓词 canDragTo 在面板组件内）
 └── index.ts                 # 桶导出
