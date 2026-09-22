@@ -288,8 +288,6 @@ function onPanelMove(evt: MoveEvent): boolean {
   background: transparent;
   color: var(--et-text-weak);
   cursor: grab;
-  /* 触屏拖拽：手柄上不触发面板滚动 */
-  touch-action: none;
 }
 
 .drag-handle:hover,

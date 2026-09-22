@@ -643,7 +643,6 @@ defineExpose({
   width: 8px;
   height: 100%;
   cursor: col-resize;
-  touch-action: none;
 }
 
 .col-resizer::after {
@@ -740,8 +739,6 @@ defineExpose({
   display: none;
   align-items: center;
   justify-content: center;
-  /* 钮距 8px：与下方 ::after 的 4px 外扩恰好相切不重叠——邻钮命中区重叠会把误触引向
-     删除（⊖ 在 DOM 后渲染，层叠在上），必须避开 */
   gap: 8px;
   height: 100%;
 }
@@ -756,7 +753,6 @@ defineExpose({
 
 /* 圆形底色 + 白色线形图标：加号主色、减号危险色 */
 .row-op {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -767,15 +763,6 @@ defineExpose({
   border-radius: 50%;
   color: #fff;
   cursor: pointer;
-}
-
-/* 触屏命中区外扩：视觉 18px 不变、命中 26px（≥24 触屏下限）——透明伪元素不占布局，
-   行高 34px 上下各留 8px 足够容纳 4px 外扩不被 td overflow:hidden 裁掉 */
-.row-op::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: 50%;
 }
 
 .row-op.is-add {

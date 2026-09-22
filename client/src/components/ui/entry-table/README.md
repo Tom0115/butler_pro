@@ -122,7 +122,7 @@ interface EntryColumn {
   slot?: string;        // 自定义插槽名（优先于编辑/展示；静态列，见 7.2）
   lockedWhen?: (row) => boolean;   // 行级动态锁（见 7.3）
   placeholder?: string; // 空格悬停提示 + 输入框 placeholder
-  inputMode?: 'text' | 'decimal' | 'numeric'; // 触屏键盘类型；数量/金额用 'decimal'
+  inputMode?: 'text' | 'decimal' | 'numeric'; // decimal 金额规则列标记（数量/金额用 'decimal'；触屏附带弹数字键盘，桌面惰性——组件桌面专用）
   minimalDecimal?: boolean; // decimal 归一出口：最简十进制（数量/折扣率），默认 canonical 固定位（金额）
   emptyDefault?: string;    // 显式删空的离格落值（业务基线：数量 '1'/单价 '0'/折扣率 '100'）
   warnZero?: boolean;       // 零值警示：0 可疑的 decimal 列（单价/折后单价/数量）浏览态 0 染红（确认提示，红字与校验红描边两通道）

@@ -74,8 +74,10 @@ export interface EntryColumn {
   placeholder?: string;
 
   // ---- decimal 列规则 ----
-  // 输入框键盘类型（触屏设备弹对应键盘）：数量/金额列用 'decimal'——decimal 列由组件接金额规则
-  // （输入期净化杂字符、退出激活时归一为 canonical 文本并钳 ±decimal(12,2) 位宽，见 use-active-cell）
+  // decimal 金额规则的列标记（净化/归一/emptyDefault 挂它开关）：数量/金额列用 'decimal'——
+  // decimal 列由组件接金额规则（输入期净化杂字符、退出激活时归一为 canonical 文本并钳
+  // ±decimal(12,2) 位宽，见 use-active-cell）。DOM 属性在触屏设备上附带弹数字键盘、桌面惰性
+  // （组件 2026-09-22 定稿桌面专用，字段因金额规则身份保留、绑定随之保留）
   inputMode?: 'text' | 'decimal' | 'numeric';
   // decimal 列的归一出口格式（默认 canonical 固定位小数，金额语义：12.5 → 12.50）：
   // minimal = 最简十进制文本——整数值不带小数位、非整数去掉多余尾零（数量/折扣率语义：
