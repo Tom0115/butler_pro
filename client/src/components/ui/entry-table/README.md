@@ -250,7 +250,7 @@ const suggest = defineSuggest<ProductDto>({
 
 **滚动退场**：fixed 层不在滚动内容里，capture 监听 window scroll → 立即隐藏（候选/高亮/在途状态全保留）；150ms 无新事件结算 → 重定位，锚定格仍在视口才复现。层内滚动（↑↓ 高亮的 scrollIntoView 滚的是层自身 overflow 容器）必须排除，否则每次方向键层都闪没。退场消解了 2026-09-21 否决 body+fixed 的「合成线程先滚、JS 后追」滞后顾虑（floating-ui 的 hide / VS Code 补全同款策略）。
 
-**纵向槽位「不盖数据行优先」**：表格底槽（末行锚定 = POS 全流程，或表格可视底以下摆得下「表头 + 2 行」的最低可视高）→ 层从**表格可视底**（表格盒底含合计 ∩ 实际在滚祖先可视底 ∩ 视口）展开——先占行下空白、不够就越出表格盖表外内容（合计/结算卡，临时盖选完即回），**任何数据格不被覆盖**；中部行在此槽不贴锚行（"不覆盖"优先于贴身）。兜底槽（超长表中部行、表格底在折线下）→ 旧语义按视口重算：锚下方优先 + 高度钳制 + 上翻，盖下方行不可避免（行业惯例，松手即回），永不裁顶。
+**纵向「锚格正下方优先」**（2026-09-22 二次修订定稿）：层顶 = 锚格底，贴身展开——盖住下方的行/合计/表外内容（结算卡）是接受的标准下拉语义，选完即回；**唯一不可覆盖物是锚格本身**（正在打字的格恒完整可见——这正是 fixed 出表格的目的：下方永远有空间，层不会被挤回锚格上）。下方摆不下最低可视高（表头 + 2 行）才上翻（层底贴锚格顶，同样不碰锚格）；两侧都极矮（极矮视口）整层放空间大的一侧，绝不骑在锚格上。
 
 宽度 = max(单元格宽， 配置宽) 钳进视口、左缘对齐锚格；z-index 2000（body 层级，与 naive 弹层同档）；--et-* token 在层内自声明（teleport 断链，坑㉛，ColumnSettingsPanel 同款配方）。
 
@@ -303,7 +303,7 @@ EntryTable 根是 `width:100%; height:100%`，滚动容器 `overflow:auto + cont
 
 不做整页滚动（结算栏不得被推出屏幕）；正常屏幕 `overflow-y-auto` 永不触发，小屏兜底。
 
-> **页面级滚动宿主**：把 EntryTable 放进 n-scrollbar 等页面级滚动容器（POS 经 DocShell 的形态——height:100% 链断、wrap 随内容膨胀）时，候选层是 body 下的 fixed 浮层（§11.4），天然不受 wrap 裁剪；表格可视底按「实际在滚祖先」交集计算。但三段式内滚仍是**推荐形态**（结算栏常驻视口 + 续行不跳页）。
+> **页面级滚动宿主**：把 EntryTable 放进 n-scrollbar 等页面级滚动容器（POS 经 DocShell 的形态——height:100% 链断、wrap 随内容膨胀）时，候选层是 body 下的 fixed 浮层（§11.4），天然不受 wrap 裁剪、锚格正下方展开。但三段式内滚仍是**推荐形态**（结算栏常驻视口 + 续行不跳页）。
 
 ## 16. 主题与样式
 
@@ -347,7 +347,7 @@ entry-table/
 ├── suggest.ts               # defineSuggest：带 Item 类型推导的候选配置声明（对外 API）
 ├── highlight.ts             # 候选命中词分词/高亮（splitKeywords/highlightText，EntrySuggestLayer 消费）
 ├── use-active-cell.ts       # 编辑态状态机：激活格快照/硬锁与重搜入口/按行跳格链 navColumnsOf
-├── use-suggest.ts           # 候选状态机：防抖竞态/pickJumpTo/槽位定位与滚动退场（computeSuggestStyle 纯函数）
+├── use-suggest.ts           # 候选状态机：防抖竞态/pickJumpTo/锚下方定位与滚动退场（computeSuggestStyle 纯函数）
 ├── use-column-width.ts      # 列宽：拖拽 rAF 直写 col + 持久化（IDX_COL_WIDTH 序号列宽单源）
 ├── use-column-settings.ts   # 列显隐 + 顺序 + 持久化（位置墙谓词 canDragTo 在面板组件内）
 └── index.ts                 # 桶导出

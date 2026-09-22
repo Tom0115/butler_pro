@@ -124,11 +124,11 @@ test('候选层表格形态：层内滚动后表头贴顶无缝隙、高亮行�
   expect(geo.hlTop).toBeGreaterThanOrEqual(geo.thBottom - 0.5);
 });
 
-test('候选层页面级滚动宿主：末行锚定落表格可视底之下，不盖行不进折线（POS/DocShell 场景）', async ({ page }) => {
+test('候选层页面级滚动宿主：贴锚格正下方展开、锚格不被盖、层完整落在视口内（POS/DocShell 场景）', async ({ page }) => {
   // 宿主把 EntryTable 放进页面级滚动容器（POS 经 DocShell 的 n-scrollbar 形态）：wrap 随内容
   // 膨胀、真正裁剪可视区的是祖先。fixed 架构（2026-09-22）下层 teleport 到 body 不受 wrap/祖先
-  // 裁剪，末行锚定从「表格可视底（表格盒底 ∩ 实际在滚祖先可视底 ∩ 视口）」展开——完整可见、
-  // 不与任何数据行相交。注入滚动祖先模拟该宿主做回归（Playwright click 自动滚容器让锚点入视）
+  // 裁剪——锚格正下方展开（盖住下方/表外内容是接受的下拉语义），锚格本身永不被盖，层完整落在
+  // 视口内。注入滚动祖先模拟该宿主做回归（Playwright click 自动滚容器让锚点入视）
   await page.evaluate(() => {
     const root = document.querySelector('.entry-table-root') as HTMLElement;
     const host = root.parentElement as HTMLElement;
@@ -154,31 +154,16 @@ test('候选层页面级滚动宿主：末行锚定落表格可视底之下，�
   await page.waitForTimeout(300);
 
   const geo = await page.evaluate(() => {
-    const table = document.querySelector('.entry-table') as HTMLElement;
     const layer = document.querySelector('.entry-suggest') as HTMLElement;
-    const rowRects = [...document.querySelectorAll('.entry-table tbody tr')].map((r) => r.getBoundingClientRect());
-    // 复刻 use-suggest 的 visualTableBottom：表格盒底 ∩ 实际在滚祖先可视底 ∩ 视口
-    let bottom = Math.min(table.getBoundingClientRect().bottom, innerHeight);
-    let p = table.parentElement as HTMLElement | null;
-    while (p && p !== document.documentElement) {
-      const oy = getComputedStyle(p).overflowY;
-      if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight + 1) {
-        bottom = Math.min(bottom, p.getBoundingClientRect().bottom);
-      }
-      p = p.parentElement;
-    }
+    const td = document.querySelector('.entry-cell.is-active') as HTMLElement;
     const lr = layer.getBoundingClientRect();
-    return {
-      visBottom: bottom,
-      layerTop: lr.top,
-      layerH: lr.height,
-      coversRow: rowRects.some((r) => lr.top < r.bottom - 0.5 && r.top < lr.bottom - 0.5),
-    };
+    const tr = td.getBoundingClientRect();
+    return { layerTop: lr.top, layerH: lr.height, anchorBottom: tr.bottom, vh: innerHeight };
   });
-  // 层顶 = 表格可视底（±2px），任何数据格不被覆盖，且不是被钳剩的细条
-  expect(Math.abs(geo.layerTop - geo.visBottom)).toBeLessThanOrEqual(2);
-  expect(geo.coversRow).toBe(false);
-  expect(geo.layerH).toBeGreaterThanOrEqual(140);
+  expect(Math.abs(geo.layerTop - geo.anchorBottom)).toBeLessThanOrEqual(2); // 贴锚格正下方
+  expect(geo.layerTop).toBeGreaterThanOrEqual(geo.anchorBottom - 0.5); // 锚格永不被盖
+  expect(geo.layerTop + geo.layerH).toBeLessThanOrEqual(geo.vh + 1); // 层完整在视口内（不被注入容器裁剪）
+  expect(geo.layerH).toBeGreaterThanOrEqual(140); // 不是被钳剩的细条
 });
 
 test('锁定双形态：绑定行身份格硬锁不可激活，名称格重搜入口离开未选回填', async ({ page }) => {
@@ -588,49 +573,47 @@ test('Ctrl+D 抄入即清目标行校验标记：修复路径不残留红描边'
   await expect(price1).not.toHaveClass(/is-error/);
 });
 
-test('候选层定位：末行与中部行锚定都从表格底展开，不覆盖任何数据格', async ({ page }) => {
-  // fixed 架构核心承诺（2026-09-22 定稿）：层 teleport 到 body、视口坐标，从表格可视底
-  // （表格盒底，含合计行）展开——先占行下空白、不够越出表格盖表外内容（合计/结算卡，临时盖
-  // 选完即回）。数据格永不被覆盖：末行锚定（POS 全流程——末行选品追加新空行，搜索格永远在
-  // 末行）与中部行锚定（表格底在视口内）同守此不变量；中部行不贴锚行——"不覆盖"优先于贴身
+test('候选层定位：贴锚格正下方展开、锚格永不被盖（末行与中部行同守）', async ({ page }) => {
+  // fixed 架构定稿行为（2026-09-22 二次修订，用户拍板）：层顶 = 锚格底——贴身是硬要求；盖住
+  // 下方行/合计/表外内容是明确接受的标准下拉语义（选完即回）；唯一不可覆盖物是锚格本身
+  // （正在打字的格恒完整可见）。下方放不下最低可视高才上翻，两侧都极矮整层放空间大一侧
   const openAndGetGeo = async (rowIdx: number) => {
     const rows = page.locator('.entry-table tbody tr');
     await rows.nth(rowIdx).locator('td.entry-cell').nth(0).click();
     await rows.nth(rowIdx).locator('input').fill('开');
     await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
     return page.evaluate(() => {
-      const table = document.querySelector('.entry-table') as HTMLElement;
       const layer = document.querySelector('.entry-suggest') as HTMLElement;
-      const rowRects = [...document.querySelectorAll('.entry-table tbody tr')].map((r) =>
-        r.getBoundingClientRect(),
-      );
+      const td = document.querySelector('.entry-cell.is-active') as HTMLElement;
       const lr = layer.getBoundingClientRect();
+      const tr = td.getBoundingClientRect();
       return {
         layerTop: lr.top,
-        tableBottom: table.getBoundingClientRect().bottom,
-        // 与任意数据行纵向重叠（覆盖了行）
-        coversRow: rowRects.some((r) => lr.top < r.bottom - 0.5 && r.top < lr.bottom - 0.5),
+        layerBottom: lr.bottom,
+        anchorBottom: tr.bottom,
+        vh: innerHeight,
       };
     });
   };
 
-  // A. 末行锚定：层顶 ≈ 表格盒底（±2px），不盖任何行
+  // A. 末行锚定（POS 全流程）：层贴锚格底、锚格完整露出、层不出视口
   const geoA = await openAndGetGeo(4);
-  expect(Math.abs(geoA.layerTop - geoA.tableBottom)).toBeLessThanOrEqual(2);
-  expect(geoA.coversRow).toBe(false);
+  expect(Math.abs(geoA.layerTop - geoA.anchorBottom)).toBeLessThanOrEqual(2);
+  expect(geoA.layerTop).toBeGreaterThanOrEqual(geoA.anchorBottom - 0.5);
+  expect(geoA.layerBottom).toBeLessThanOrEqual(geoA.vh + 1);
   await page.keyboard.press('Escape');
 
-  // B. 中部行锚定（表格底在视口内）：同样落表格底、不盖行
+  // B. 中部行锚定：同样贴锚格底（盖住下方行是接受行为，不再断言不盖行）
   const geoB = await openAndGetGeo(1);
-  expect(Math.abs(geoB.layerTop - geoB.tableBottom)).toBeLessThanOrEqual(2);
-  expect(geoB.coversRow).toBe(false);
+  expect(Math.abs(geoB.layerTop - geoB.anchorBottom)).toBeLessThanOrEqual(2);
+  expect(geoB.layerTop).toBeGreaterThanOrEqual(geoB.anchorBottom - 0.5);
+  expect(geoB.layerBottom).toBeLessThanOrEqual(geoB.vh + 1);
 });
 
-test('候选层滚动退场：表格滚动即隐藏、停止后重定位复现并锚定可视表底', async ({ page }) => {
+test('候选层滚动退场：表格滚动即隐藏、停止后重定位复现并贴锚格底', async ({ page }) => {
   // fixed 层不在滚动内容里：滚动中退场（不浮在错位内容上追赶——旧架构 2026-09-21 实测否决
   // body+fixed 的「合成线程先滚、JS 后追」滞后，滚动退场是标准处置），停止 150ms 结算后
-  // 重定位复现。契约宿主（wrap 实际在滚）下复现落点 = 表格可视底 = wrap 可视底
-  // （末行/合计在折线下时，层在表格之下的页面空间完整可见）
+  // 重定位复现。复现落点 = 锚格底（下方优先，盖住 wrap 内滚后的下方区域是接受语义）
   await page.addStyleTag({ content: '.entry-table-wrap { height: 180px !important; }' });
   const name1 = await cell(page, 1, '商品名称');
   await name1.click();
@@ -643,17 +626,17 @@ test('候选层滚动退场：表格滚动即隐藏、停止后重定位复现�
   });
   await expect(page.locator('.entry-suggest')).toHaveClass(/is-hidden/);
 
-  // 滚动停止结算（150ms 无新 scroll 事件）→ 重定位 + 复现：锚定格仍在视口，层顶 = wrap 可视底
+  // 滚动停止结算（150ms 无新 scroll 事件）→ 重定位 + 复现：锚定格仍在视口，层贴锚格底
   await expect(page.locator('.entry-suggest')).not.toHaveClass(/is-hidden/);
   const geo = await page.evaluate(() => {
-    const wrap = document.querySelector('.entry-table-wrap') as HTMLElement;
     const layer = document.querySelector('.entry-suggest') as HTMLElement;
+    const td = document.querySelector('.entry-cell.is-active') as HTMLElement;
     return {
       layerTop: layer.getBoundingClientRect().top,
-      wrapBottom: wrap.getBoundingClientRect().bottom,
+      anchorBottom: td.getBoundingClientRect().bottom,
     };
   });
-  expect(Math.abs(geo.layerTop - geo.wrapBottom)).toBeLessThanOrEqual(2);
+  expect(Math.abs(geo.layerTop - geo.anchorBottom)).toBeLessThanOrEqual(2);
 
   // 层内滚动不触发退场：↑↓ 逐条走到末条（scrollIntoView 滚层内 overflow 容器），
   // 若误判为视口滚动，每次方向键层都会闪没——排除逻辑的守卫
@@ -663,12 +646,10 @@ test('候选层滚动退场：表格滚动即隐藏、停止后重定位复现�
   }
 });
 
-test('候选层视口兜底：表格底放不下最低可视高时回落锚下方钳高，不盖激活格', async ({ page }) => {
-  // 表格可视底以下的视口余量 < 最低可视高（表头 + 2 行）→ 表格底槽不可用，回落现状语义：
-  // 锚下方优先 + maxHeight 钳到视口。旧护栏的「wrap 内钳高/贴底」随 fixed 架构退役（层不再
-  // 受 wrap 高度钳制），本用例压矮视口复现同款几何（演示页含 MainLayout 头部，表格底 ≈406px：
-  // 视口 500 时表格底余量 ~90px < 146、锚下方余量 ~194px ≥ 146，恰好只够下方展开）：层仍从
-  // 激活格底展开、不出视口、不盖激活格
+test('候选层视口钳高：下方摆不下完整高度时钳高展开，不盖锚格不出视口', async ({ page }) => {
+  // 下方优先 + 高度钳制的常态护栏：视口余量 < 完整候选高（360）时，层仍从锚格底展开、
+  // maxHeight 钳到视口（内部滚动看其余候选），锚格永不被盖、层不出视口
+  // （演示页含 MainLayout 头部，锚格底 ≈302px：视口 500 时下方余量 ~194px——钳高分支成立）
   await page.setViewportSize({ width: 1440, height: 500 });
   const name2 = await cell(page, 2, '商品名称');
   await name2.click();

@@ -44,8 +44,8 @@ interface SuggestRequest<Row extends EntryRow> {
 //   焦点已离开发起格的响应丢弃；"搜索中/无匹配"共用提示层（EntrySuggestLayer）
 // - 选中候选：消费方写行（onPick）→ 焦点落 pickJumpTo 指定格（未配置/配错 key 回落下一可编辑格）
 // - 定位：body 下的 fixed 层（EntrySuggestLayer Teleport 出表格），坐标即视口坐标——不受 wrap 的
-//   overflow 裁剪与高度钳制（少行宿主被钳成一条缝盖住锚行的根因）；槽位保证不落在数据行上（见
-//   computeSuggestStyle），滚动时退场隐藏、停止后重定位复现（见 onViewportScroll）
+//   overflow 裁剪与高度钳制；纵向锚格正下方优先、锚格永不被盖（见 computeSuggestStyle），滚动时
+//   退场隐藏、停止后重定位复现（见 onViewportScroll）
 export function useSuggest<Row extends EntryRow>(options: {
   columns: () => EntryColumn[];
   activeCell: Ref<ActiveCell<Row> | null>;
@@ -293,33 +293,13 @@ export function useSuggest<Row extends EntryRow>(options: {
   };
 }
 
-// 表格在用户眼里的可视底：表格盒底（含合计行）∩ 实际在滚动的纵向祖先可视底 ∩ 视口底。
-// 只认「实际在滚」（scrollHeight > clientHeight）而非仅看 overflow 值——页根这类 overflow:auto
-// 但内容永不超高的祖先不该把底缘抬到自己身上。契约宿主（表格内滚）内容不满时 wrap 不滚，底缘 =
-// 表格盒底（层落进 wrap 的行下空白区）；滚动时底缘 = wrap 可视底（末行在折线下时层落到可视表底
-// 之下，不进折线）；页面级滚动宿主（POS 经 DocShell 的 n-scrollbar）同理取交集。
-// 布局读取仅在下拉打开/结果到达/滚动结算/resize 时执行，不在滚动热路径上
-function visualTableBottom(tableEl: HTMLElement): number {
-  let bottom = Math.min(tableEl.getBoundingClientRect().bottom, window.innerHeight);
-  let p = tableEl.parentElement;
-  while (p && p !== document.documentElement) {
-    const oy = getComputedStyle(p).overflowY;
-    if ((oy === 'auto' || oy === 'scroll' || oy === 'hidden') && p.scrollHeight > p.clientHeight + 1) {
-      bottom = Math.min(bottom, p.getBoundingClientRect().bottom);
-    }
-    p = p.parentElement;
-  }
-  return bottom;
-}
-
 // 候选下拉的定位样式（fixed 视口坐标，纯计算，与状态机解耦）：
 // 宽 = max(单元格宽, 配置宽) 钳进视口；左缘对齐锚格、钳进视口。
-// 纵向「不盖数据行优先」的槽位判定：
-// - 末行锚定（POS 全流程——末行选品追加新空行，搜索格永远在末行），或表格可视底以下摆得下
-//   最低可视高（表头 + 2 行）→ 层从表格可视底展开：先占行下空白、不够就越出表格盖到表外内容
-//   （合计/结算卡——临时盖、选完即回），任何数据格不被覆盖；
-// - 否则（超长表中部行、表格底在折线下）→ 现状语义兜底：锚下方优先 + 高度钳制 + 上翻，全按
-//   视口计——此场景盖住下方行不可避免（行业惯例，松手即回），但永不裁顶
+// 纵向「锚格正下方优先」（2026-09-22 二次修订定稿，用户拍板）：层顶 = 锚格底贴身展开——盖住下方
+// 的行/合计/表外内容（结算卡）是接受的标准下拉语义，选完即回；**唯一不可覆盖物是锚格本身**
+// （正在打字的格恒完整可见——这正是 fixed 出表格的目的：下方永远有空间，层不会被挤回锚格上）。
+// 下方摆不下最低可视高（表头 + 2 行）才上翻（层底贴锚格顶，同样不碰锚格）；两侧都极矮时
+// 整层放空间大的一侧，绝不骑在锚格上
 function computeSuggestStyle(
   td: HTMLElement,
   cfg: EntrySuggest,
@@ -343,33 +323,27 @@ function computeSuggestStyle(
   const GAP = 4; // 层缘与锚定格/视口底的视觉间隙
   const rowH = stacked ? SG_STACKED_ROW_H : SG_ROW_H;
   const minUsableH = SG_TH_H + 2 * rowH + SG_PADDING_Y;
-  const tableEl = td.closest('table');
-  const anchorTr = td.closest('tr');
-  const tbody = td.closest('tbody');
-  const isLastRow = !!anchorTr && anchorTr === tbody?.lastElementChild;
-  const tableBottom = tableEl ? visualTableBottom(tableEl) : tdR.bottom;
+  const fitsFull = Math.min(estHeight, minUsableH);
+  const availBelow = vh - GAP - tdR.bottom;
+  const availAbove = tdR.top - GAP;
   let top: number;
   let maxHeight: number;
-  if (tableEl && (isLastRow || vh - GAP - tableBottom >= minUsableH)) {
-    // 表格底槽：末行锚定时贴着锚行（表格盒底 = 末行底 + 合计），越出表格也只盖表外内容
-    top = tableBottom;
-    maxHeight = Math.max(0, Math.min(estHeight, vh - GAP - tableBottom));
+  if (availBelow >= fitsFull) {
+    // 下方：完整高度放得下用完整，放不下钳到下方可用空间（内部滚动看其余候选）
+    top = tdR.bottom;
+    maxHeight = Math.min(estHeight, availBelow);
+  } else if (availAbove >= fitsFull) {
+    // 上翻：仅下方摆不下最低可视高时——层底贴锚格顶，锚格同样不被盖
+    maxHeight = Math.min(estHeight, availAbove);
+    top = tdR.top - maxHeight - GAP;
   } else {
-    // 锚下方优先 + 高度钳制（视口版）：下方可用 = 摆得下完整估算高、或至少摆得下最低可视高——
-    // 大候选差几十像素不构成放弃该侧的理由，钳 maxHeight + 内部滚动看其余候选；仅上方可用才上翻
-    // （此时 top ≥ 0 恒成立）；两侧都不可用（极矮视口）贴视口底兜底，永不裁顶
-    const fitsFull = Math.min(estHeight, minUsableH);
-    const availBelow = vh - GAP - tdR.bottom;
-    const availAbove = tdR.top - GAP;
-    if (availBelow >= fitsFull) {
+    // 两侧都摆不下最低可视（极矮视口）：整层放空间大的一侧，宁可层矮内部滚动也不骑上锚格
+    if (availBelow >= availAbove) {
       top = tdR.bottom;
-      maxHeight = Math.min(estHeight, availBelow);
-    } else if (availAbove >= fitsFull) {
-      maxHeight = Math.min(estHeight, availAbove);
-      top = tdR.top - maxHeight - GAP;
+      maxHeight = Math.max(0, Math.min(estHeight, availBelow));
     } else {
-      maxHeight = Math.max(0, Math.min(estHeight, vh - 2 * GAP));
-      top = Math.max(GAP, Math.min(tdR.bottom, vh - GAP - maxHeight));
+      maxHeight = Math.max(0, Math.min(estHeight, availAbove));
+      top = Math.max(0, tdR.top - maxHeight - GAP);
     }
   }
   return {

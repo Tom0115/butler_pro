@@ -58,12 +58,12 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable）
 
-**㊵ 候选下拉层架构迁移：Teleport body + fixed + 滚动退场（2026-09-22 定稿，取代 wrap 内绝对定位层——㊲/㊴ 所属旧架构）**
+**㊵ 候选下拉层架构迁移：Teleport body + fixed + 滚动退场，锚格正下方展开（2026-09-22 定稿，取代 wrap 内绝对定位层——㊲/㊴ 所属旧架构）**
 
-- 症状：用户实测两连——POS 1 行时候选层被钳进表格盒只剩一条缝、盖住正在输入的行；行多时候选层盖住下方行。旧架构内修两轮（㊲ 补 position:relative、㊴ 可视边界按裁剪祖先交集）都只是把「盖多少」压小——覆盖与钳制是「滚动容器内绝对定位层」的结构性产物，修不干净
-- 根因：浮层占屏幕空间只有三个来源——盖住别人（overlay）、推开别人（reflow）、占用既有空白；wrap 内的层被 overflow 裁剪 + 高度钳死，只能「盖」，且少行宿主下连盖行的空间都没有（被钳成缝盖锚行）。要「不盖格 + 不受表格限制」必须出表格；body+fixed 的已知顾虑（滚动时合成线程先滚、JS 后追滞后一两帧，2026-09-21 曾实测否决）用**滚动退场**消解：滚即隐、停即现（floating-ui 的 hide / VS Code 补全同款）
-- 处置：EntrySuggestLayer Teleport 到 body + fixed（坐标 = 锚格视口 rect，无容器换算，useSuggest 删掉 wrapEl 选项与 scrollTop 换算）；槽位「不盖数据行优先」——末行锚定或表格可视底放得下最低可视高 → 从表格可视底展开（越表只盖合计/结算卡，临时盖选完即回），否则回落旧语义（锚下方钳高/上翻）；capture 监听 window scroll，**层内滚动（↑↓ 的 scrollIntoView）必须排除**否则每次方向键层闪没；150ms 结算重定位、锚在视口才复现；--et-* token 断链在层内自声明（㉛ 同款）；wrap 的 position:relative 与 visibleBoundsOf 随旧架构删除
-- 教训：①「不覆盖单元格」与「宿主内绝对定位浮层」结构上矛盾——空间必须来自盖/推/空白三选一，先选来源再谈实现；②fixed 浮层的滚动滞后不必硬追，退场是零成本标准解；③teleport 出组件子树的浮层，token/继承链逐项核对，且 e2e 里 offsetTop 等容器坐标断言全部作废、改视口 rect 差值断言
+- 症状：POS 1 行时候选层被钳进表格盒只剩一条缝、盖住正在输入的行。旧架构内修两轮（㊲ 补 position:relative、㊴ 可视边界按裁剪祖先交集）都只是把「盖多少」压小——覆盖与钳制是「滚动容器内绝对定位层」的结构性产物，修不干净。需求经两轮澄清收敛为：层贴锚格正下方展开，**唯一不可覆盖物是锚格本身**（盖下方行/合计/表外内容是接受的下拉标准语义）
+- 根因：浮层占屏幕空间只有三个来源——盖住别人（overlay）、推开别人（reflow）、占用既有空白；wrap 内的层被 overflow 裁剪 + 高度钳死，只能「盖」，且少行宿主下连盖行的空间都没有（被钳成缝盖锚行）。要「贴锚格下方 + 永不被挤回锚格上」必须出表格；body+fixed 的已知顾虑（滚动时合成线程先滚、JS 后追滞后一两帧，2026-09-21 曾实测否决）用**滚动退场**消解：滚即隐、停即现（floating-ui 的 hide / VS Code 补全同款）
+- 处置：EntrySuggestLayer Teleport 到 body + fixed（坐标 = 锚格视口 rect，无容器换算，useSuggest 删掉 wrapEl 选项与 scrollTop 换算）；纵向「锚格正下方优先」——层顶 = 锚格底、maxHeight 钳进视口（内部滚动），下方摆不下最低可视高才上翻（层底贴锚格顶），两侧都极矮整层放空间大的一侧、绝不骑上锚格；capture 监听 window scroll，**层内滚动（↑↓ 的 scrollIntoView）必须排除**否则每次方向键层闪没；150ms 结算重定位、锚在视口才复现；--et-* token 断链在层内自声明（㉛ 同款）；wrap 的 position:relative 与 visibleBoundsOf 随旧架构删除
+- 教训：①需求里「不覆盖」要先问清覆盖的宾语——「不盖锚格」与「不盖任何格」是两个量级的约束（前者 classic combobox 即可满足，后者要改空间来源）；②fixed 浮层的滚动滞后不必硬追，退场是零成本标准解；③teleport 出组件子树的浮层，token/继承链逐项核对，且 e2e 里 offsetTop 等容器坐标断言全部作废、改视口 rect 差值断言
 
 **㊴ 候选层可视边界按裁剪祖先交集计——页面级滚动宿主下 wrap 会膨胀越界（2026-09-22，POS 实测「只容一行 + 挡格」）**
 
@@ -71,7 +71,7 @@
 - 根因：EntryTable 布局契约是「表格内滚」（wrap 即可视边界），但 POS 经 DocShell 把表格放进了页面级滚动容器（n-scrollbar）——height:100% 链断、wrap 随内容膨胀（= 340 + 行数×34），rect 底端远在折线外；computeSuggestStyle 拿 wrap rect 当边界，把屏幕外空间算进「下方/上方可用」，层被放进折线外由 n-scrollbar 裁掉
 - 处置：computeSuggestStyle 引入 visibleBoundsOf——有效边界 = wrap rect ∩ 视口 ∩ 向上全部纵向裁剪祖先（overflowY auto/scroll/hidden）的 rect；spaceBelow/Above 与贴底兜底全部改用交集边界。契约宿主下交集不改变结果（wrap 即唯一裁剪者），行为零变化；布局读取仅在下拉打开/结果到达/resize 时执行，不进滚动热路径
 - 教训：绝对定位浮层的「可用空间」永远按真实裁剪链算，不能假设宿主遵循布局契约——交集是通用式：契约宿主退化成 wrap 自身，非契约宿主自动正确
-- 注（2026-09-22 晚）：候选层已迁移 body+fixed 架构（㊵），本条的 visibleBoundsOf 随旧架构退役；「按真实裁剪链算可用空间」的教训由㊵的 visualTableBottom（表格可视底交集）延续
+- 注（2026-09-22 晚）：候选层已迁移 body+fixed 架构（㊵），本条的 visibleBoundsOf 随旧架构退役；「可用空间按真实裁剪链算」的教训由㊵的视口钳制语义延续
 
 **㊳ 候选下拉吸顶表头三连坑：padding 天窗漏行、collapse 丢边框、scrollIntoView 不避让 sticky（2026-09-22，EntrySuggestLayer 修复）**
 
