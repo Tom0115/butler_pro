@@ -138,6 +138,7 @@ const {
   sgStyle,
   activeSuggest,
   onCellInput: onSuggestCellInput,
+  onCellClick: onSuggestCellClick,
   onSuggestKeydown,
   isSuggestBusy,
   pickSuggest,
@@ -290,6 +291,13 @@ function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
   else moveNext(rowIndex, col.key);
 }
 
+// 单元格点击统一入口：激活 + suggest 格的「点击即候选」（非空格立即搜索重开——滚动/Esc
+// 关闭后回来、换商品重搜入口点入即见）；键盘导航不走这里——跳格/↑↓ 落格不弹（移动≠查看）
+function onCellClick(row: Row, ri: number, col: EntryColumn) {
+  activate(ri, col);
+  onSuggestCellClick(row, ri, col);
+}
+
 // Escape：候选列表开着先关列表，再按一次才离开编辑态（输入法组合态下的 Esc 先归输入法）
 function onCellKeydownEscape(e: KeyboardEvent) {
   if (e.isComposing || e.key !== 'Escape') return;
@@ -436,7 +444,7 @@ defineExpose({
                   'is-error': cellErrorOf(ri, col.key) !== undefined,
                 },
               ]"
-              @click="activate(ri, col)"
+              @click="onCellClick(row, ri, col)"
             >
               <div class="entry-cell-inner">
                 <slot v-if="col.slot" :name="col.slot" :row="row" :index="ri" />

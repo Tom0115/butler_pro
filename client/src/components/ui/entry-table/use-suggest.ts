@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, toRaw, watch, onBeforeUnmount, type Ref } from 'vue';
+import { computed, nextTick, ref, shallowRef, toRaw, watch, onBeforeUnmount, type Ref } from 'vue';
 import type { ActiveCell } from './use-active-cell';
 import { computeSuggestStyle, type SuggestStyle } from './suggest-geometry';
 import type { EntryColumn, EntryRow, EntrySuggest } from './types';
@@ -24,6 +24,8 @@ interface SuggestRequest<Row extends EntryRow> {
 // - 竞态：回车时防抖未到 → 立即搜并"到达即选首条"；请求在途 → 到达即选首条；旧请求按序号丢弃；
 //   焦点已离开发起格的响应丢弃；"搜索中/无匹配"共用提示层（EntrySuggestLayer）
 // - 选中候选：消费方写行（onPick）→ 焦点落 pickJumpTo 指定格（未配置/配错 key 回落下一可编辑格）
+// - 出现时机：打字触发（防抖）为主；鼠标点击非空 suggest 格 = 立即搜索重开（见 onCellClick），
+//   键盘落格（跳格/↑↓）不弹——移动手势 ≠ 查看意图
 // - 定位：body 下的 fixed 层（EntrySuggestLayer Teleport 出表格），坐标即视口坐标——不受 wrap 的
 //   overflow 裁剪与高度钳制；纵向锚格正下方优先、锚格永不被盖（几何见 suggest-geometry.ts），
 //   视口滚动即关闭候选（见 onViewportScroll）
@@ -102,6 +104,27 @@ export function useSuggest<Row extends EntryRow>(options: {
       clearTimeout(sgTimer);
       sgTimer = 0;
     }
+  }
+
+  // 点击即候选（2026-09-22）：鼠标点击 suggest 格（新激活或已激活但列表已关——滚动/Esc 关闭后
+  // 回来、换商品重搜入口点入）且格内文本 ≥ minLength 时立即搜索展开，不走防抖（明确的点击手势
+  // 等同回车的"立即搜"）。修的缺口：此前列表关闭后想再看必须重打一个字。
+  // 边界：列表开着时点击格内是编辑手势（定位光标），不重搜不切换——关闭走 Esc/失焦；
+  // 空格不弹（打字触发为主）；键盘落格不调本入口（跳格/↑↓ 是移动，跨行浏览不该每格弹一次）
+  function onCellClick(row: Row, ri: number, col: EntryColumn) {
+    const cfg = col.suggest;
+    if (!cfg) return;
+    // 换格点击时 activate 触发的 activeCell watch（关旧层）要到微任务才执行，等一拍再判定：
+    // 否则旧层尚开（sgOpen=true）会误判"列表开着"跳过，或旧层的 closeSuggest 用 sgSeq++
+    // 误杀本次在途搜索（竞态序号在 close 时自增）
+    void nextTick(() => {
+      if (sgOpen.value) return;
+      const keyword = String(row[col.key] ?? '').trim();
+      if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return;
+      clearSuggestTimer();
+      sgReq = { cfg, keyword, row, rowIndex: ri, key: col.key };
+      void runSearch();
+    });
   }
 
   async function runSearch() {
@@ -254,6 +277,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     sgStyle,
     activeSuggest,
     onCellInput,
+    onCellClick,
     onSuggestKeydown,
     isSuggestBusy,
     pickSuggest,

@@ -649,6 +649,52 @@ test('候选层滚动即关闭：视口滚动关列表、输入文本保留、�
   }
 });
 
+test('点击即候选：滚动/Esc 关闭后点击重开、键盘落格不弹、空格点击不弹', async ({ page }) => {
+  // 出现时机（2026-09-22 定稿）：打字触发为主；鼠标点击非空 suggest 格 = "我要看候选"的明确
+  // 手势，立即搜索展开（不走防抖）；键盘落格（跳格/↑↓）不弹——移动 ≠ 查看；空格不弹。
+  // 修的缺口：此前列表关闭后（滚动/Esc）想再看必须重打一个字
+  await page.addStyleTag({ content: '.entry-table-wrap { height: 180px !important; }' });
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').fill('开');
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+
+  // ① 滚动关闭 → 点击同格重开：文本不变、贴锚格正下方
+  await page.evaluate(() => {
+    (document.querySelector('.entry-table-wrap') as HTMLElement).scrollTop = 28;
+  });
+  await expect(page.locator('.entry-suggest')).toHaveCount(0);
+  await name1.click();
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  const geo = await page.evaluate(() => {
+    const layer = document.querySelector('.entry-suggest') as HTMLElement;
+    const td = document.querySelector('.entry-cell.is-active') as HTMLElement;
+    return { layerTop: layer.getBoundingClientRect().top, anchorBottom: td.getBoundingClientRect().bottom };
+  });
+  expect(Math.abs(geo.layerTop - geo.anchorBottom)).toBeLessThanOrEqual(2);
+  await name1.locator('input').press('Escape');
+  await expect(page.locator('.entry-suggest')).toHaveCount(0);
+
+  // ② Esc 关闭 → 点击重开（再 Esc 收起）
+  await name1.click();
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  await name1.locator('input').press('Escape');
+  await expect(page.locator('.entry-suggest')).toHaveCount(0);
+
+  // ③ 键盘落格不弹：Tab 跳走再 Shift+Tab 落回有文本的名称格——不弹列表
+  await name1.locator('input').press('Tab');
+  await expect.poll(() => activeHeader(page)).toBe('规格型号');
+  await page.locator('.entry-cell.is-active input').press('Shift+Tab');
+  await expect.poll(() => activeHeader(page)).toBe('商品名称');
+  await expect(page.locator('.entry-suggest')).toHaveCount(0);
+
+  // ④ 空格点击不弹（打字触发为主）：第 2 行名称格为空
+  const name2 = await cell(page, 2, '商品名称');
+  await name2.click();
+  await page.waitForTimeout(400);
+  await expect(page.locator('.entry-suggest')).toHaveCount(0);
+});
+
 test('候选层视口钳高：下方摆不下完整高度时钳高展开，不盖锚格不出视口', async ({ page }) => {
   // 下方优先 + 高度钳制的常态护栏：视口余量 < 完整候选高（360）时，层仍从锚格底展开、
   // maxHeight 钳到视口（内部滚动看其余候选），锚格永不被盖、层不出视口
