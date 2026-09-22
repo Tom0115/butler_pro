@@ -3,17 +3,24 @@ import type { ActiveCell } from './use-active-cell';
 import type { EntryColumn, EntryRow, EntrySuggest } from './types';
 
 // 下拉行高估算（与 EntrySuggestLayer 样式一致，改样式须同步这里）：单行候选 32；两行主列（列声明
-// secondary）48；表头 30 + 上下 padding 8；loading/空态预留 68（spinner + 引导文案垂直居中，
-// 也把结果到达的高度跳动从 34→结果高收敛为 68→结果高）
+// secondary）48；表头 30（SG_TH_H 单源）；上下 padding 8 = 列表形态 4px×2（表格形态滚动容器零
+// padding——sticky 表头下 padding 顶带是天窗；估算偏保守 ~6px 属安全方向，宁高估不裁剪）；
+// loading/空态预留 68（spinner + 引导文案垂直居中，也把结果到达的高度跳动从 34→结果高收敛为
+// 68→结果高）
 const SG_ROW_H = 32;
 const SG_STACKED_ROW_H = 48;
-const SG_HEADER_H = 30;
+// 表头高单源（th 高与滚动容器 scroll-padding-top 同源）：导出供 EntrySuggestLayer 内联绑定为
+// CSS 变量 --et-sg-th-h（主表 IDX_COL_WIDTH → --et-idx-w 同款配方）
+export const SG_TH_H = 30;
 const SG_HINT_H = 68;
 const SG_PADDING_Y = 8;
 // 下拉最大高度：单行形态约 7 条；两行形态行更高，放宽到约 6 条，不至于两行刚展开就出滚动条
 const SG_MAX_H = 240;
 const SG_STACKED_MAX_H = 330;
 const SUGGEST_MIN_WIDTH = 360;
+// 渲染上限保险丝：候选场景本质是搜索过滤，截断 + 提示继续打字优于渲染千行——虚拟化对"绝对定位层 +
+// sticky 表头 + 32/48 混排行高"的复杂度不成比例，行业候选下拉（GitHub/Google）同样截断不虚拟化
+const SG_MAX_ITEMS = 100;
 // 列定义 suggest 的缺省行为（EntrySuggest.debounce / minLength 未声明时）
 const DEFAULT_DEBOUNCE_MS = 200;
 const DEFAULT_MIN_LENGTH = 1;
@@ -54,6 +61,8 @@ export function useSuggest<Row extends EntryRow>(options: {
   // 当前展示候选对应的关键词（结果到达时随 items 一起更新，命中高亮据此分词；在途请求不提前改，避免旧列表闪新高亮）
   const sgKeyword = ref('');
   const sgStyle = ref<Record<string, string>>({});
+  // 结果是否超过渲染上限被截断（EntrySuggestLayer 尾部提示行的显示依据）
+  const sgTruncated = ref(false);
 
   // 防抖定时器、待发请求、请求序号（旧响应丢弃）、"回车时结果未到 → 到达即选首条"
   let sgTimer = 0;
@@ -113,7 +122,9 @@ export function useSuggest<Row extends EntryRow>(options: {
     const a = options.activeCell.value;
     if (!a || toRaw(a.rowObj) !== toRaw(req.row) || a.key !== req.key) return;
     sgLoading.value = false;
-    sgItems.value = items;
+    // 截断发生在状态机层：键盘 ↑↓ 高亮、回车选中与展示三者天然一致（都只见前 SG_MAX_ITEMS 条）
+    sgTruncated.value = items.length > SG_MAX_ITEMS;
+    sgItems.value = items.slice(0, SG_MAX_ITEMS);
     sgHighlight.value = 0;
     sgKeyword.value = req.keyword;
     // 高度按候选数估算、并据此决定是否上翻：结果到达后必须重算一次（打开时还是"搜索中"的一行高）
@@ -203,6 +214,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     sgOpen.value = false;
     sgItems.value = [];
     sgHighlight.value = 0;
+    sgTruncated.value = false;
     window.removeEventListener('resize', updateSuggestPos);
   }
 
@@ -233,6 +245,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     sgItems,
     sgHighlight,
     sgKeyword,
+    sgTruncated,
     sgStyle,
     activeSuggest,
     onCellInput,
@@ -268,7 +281,7 @@ function computeSuggestStyle(
   const estHeight = Math.min(
     stacked ? SG_STACKED_MAX_H : SG_MAX_H,
     itemCount
-      ? SG_HEADER_H + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + SG_PADDING_Y
+      ? SG_TH_H + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + SG_PADDING_Y
       : SG_HINT_H,
   );
   const spaceAbove = tdR.top - wrapR.top;
@@ -281,7 +294,7 @@ function computeSuggestStyle(
   // 的 POS 常态场景会把正在输入的激活格整个盖住（用户反馈「不在单元格下方、覆盖了单元格」）
   const GAP = 4; // 层缘与锚定格/容器底的视觉间隙
   const rowH = stacked ? SG_STACKED_ROW_H : SG_ROW_H;
-  const minUsableH = SG_HEADER_H + 2 * rowH + SG_PADDING_Y;
+  const minUsableH = SG_TH_H + 2 * rowH + SG_PADDING_Y;
   const availBelow = spaceBelow - GAP;
   const availAbove = spaceAbove - GAP;
   const anchorTop = tdR.top - wrapR.top + wrap.scrollTop;

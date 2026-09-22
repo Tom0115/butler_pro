@@ -2,6 +2,7 @@
 import { computed, h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
 import { alignClass, cssWidth } from './cell';
 import { highlightText, splitKeywords } from './highlight';
+import { SG_TH_H } from './use-suggest';
 import type { EntrySuggest, EntrySuggestColumn } from './types';
 
 defineOptions({ name: 'EntrySuggestLayer' });
@@ -18,6 +19,8 @@ const props = defineProps<{
   keyword: string;
   loading: boolean;
   posStyle: Record<string, string>;
+  // 结果超过渲染上限被截断（use-suggest 已截断 sgItems，尾部提示行据此显示）
+  truncated: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -80,7 +83,8 @@ watch(
   <div
     ref="rootEl"
     class="entry-suggest"
-    :style="posStyle"
+    :class="{ 'has-thead': !!suggest?.columns }"
+    :style="[posStyle, { '--et-sg-th-h': `${SG_TH_H}px` }]"
     role="listbox"
     @mousedown.prevent
   >
@@ -159,6 +163,10 @@ watch(
         <suggest-item-view :item="item" />
       </div>
     </template>
+    <!-- 渲染上限提示（use-suggest 截断时）：候选场景本质是搜索过滤，引导继续打字优于千行浏览 -->
+    <div v-if="truncated" class="entry-suggest-cap" aria-hidden="true">
+      已显示前 {{ items.length }} 条，继续输入缩小范围
+    </div>
   </div>
 </template>
 
@@ -171,13 +179,33 @@ watch(
   position: absolute;
   z-index: 2;
   overflow-y: auto;
-  padding: 4px 0;
   background: #fff;
   border: 1px solid var(--et-border);
   border-radius: 4px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
   font-size: 13px;
   color: var(--et-text);
+}
+
+/* 表格形态：滚动容器零纵向 padding——sticky 表头（top:0 参照滚动视口边框盒）下，容器的
+   padding 顶带就是"天窗"，列表滚动时行从表头上方缝里穿出（2026-09-22 修复，主表同款纪律）；
+   scroll-padding-top 让 scrollIntoView（↑↓ 高亮滚入）避让吸顶表头——高亮行不再被盖 */
+.entry-suggest.has-thead {
+  padding: 0;
+  scroll-padding-top: var(--et-sg-th-h);
+}
+
+/* 列表形式无 sticky 表头，padding 无天窗风险，保留上下呼吸感 */
+.entry-suggest:not(.has-thead) {
+  padding: 4px 0;
+}
+
+/* 渲染上限提示行（use-suggest 截断 sgItems 至 SG_MAX_ITEMS 条） */
+.entry-suggest-cap {
+  padding: 6px 12px;
+  color: var(--et-text-weak);
+  border-top: 1px solid var(--et-border);
+  background: #fff;
 }
 
 .entry-suggest-item {
@@ -191,23 +219,30 @@ watch(
 }
 
 /* 表格形式的下拉：列对齐依赖真实表格；表头在列表内吸顶，行整行高亮 */
+/* separate + 零间距：sticky 表头在 collapse 下会丢边框（主表同款教训） */
 .entry-suggest-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
   font-variant-numeric: tabular-nums;
 }
 
+/* 表头样式与主表统一（--et-th-bg/字重/文字色 token 同源）；显式高度 = SG_TH_H 单源
+   （--et-sg-th-h 由根内联绑定，use-suggest 高度估算同源）；底线给行滚入表头下方时
+   干净的分隔（此前根本没写，行滚到表头底下糊成一片） */
 .entry-suggest-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 5px 8px;
+  height: var(--et-sg-th-h);
+  padding: 0 8px;
   background: var(--et-th-bg);
   font-weight: 500;
-  color: var(--et-text-weak);
+  color: var(--et-text);
   text-align: left;
   white-space: nowrap;
+  border-bottom: 1px solid var(--et-border);
 }
 
 .entry-suggest-table td {

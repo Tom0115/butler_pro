@@ -93,6 +93,37 @@ test('suggest 竞态：输入后立即回车 → 到达即选首条 + pickJumpTo
   await expect.poll(async () => (await cellText(page, 0, '单位')).length).toBeGreaterThan(0);
 });
 
+test('候选层表格形态：层内滚动后表头贴顶无缝隙、高亮行不被吸顶表头遮挡', async ({ page }) => {
+  const name = await cell(page, 0, '商品名称');
+  await name.click();
+  await name.locator('input').fill('开');
+  // 「开」命中 7 条（两行形态最大高 330 ≈ 表头 + 6 行），等待结果到达
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
+  const count = await page.locator('.entry-suggest-table tbody tr').count();
+  expect(count).toBeGreaterThanOrEqual(7);
+
+  // ↓ 逐步走到末条：触发层内滚动（scrollIntoView 按 scroll-padding 避让吸顶表头）
+  for (let i = 1; i < count; i++) await page.keyboard.press('ArrowDown');
+
+  const geo = await page.evaluate(() => {
+    const layer = document.querySelector('.entry-suggest') as HTMLElement;
+    const th = layer.querySelector('thead th') as HTMLElement;
+    const hl = layer.querySelector('.is-highlight') as HTMLElement;
+    return {
+      scrollTop: layer.scrollTop,
+      thOffset: th.getBoundingClientRect().top - layer.getBoundingClientRect().top,
+      thBottom: th.getBoundingClientRect().bottom,
+      hlTop: hl.getBoundingClientRect().top,
+    };
+  });
+  // 层内确实发生了滚动（滚动场景成立）
+  expect(geo.scrollTop).toBeGreaterThan(0);
+  // 表头贴滚动视口顶（1px 边框之内，无 padding 天窗缝隙）
+  expect(geo.thOffset).toBeLessThanOrEqual(2);
+  // 高亮行完整露出在表头下缘之下（不被吸顶表头盖住——修复前 scrollIntoView 不避让必被盖）
+  expect(geo.hlTop).toBeGreaterThanOrEqual(geo.thBottom - 0.5);
+});
+
 test('锁定双形态：绑定行身份格硬锁不可激活，名称格重搜入口离开未选回填', async ({ page }) => {
   // 先选品（竞态路径）绑定行
   const name = await cell(page, 0, '商品名称');
@@ -549,9 +580,11 @@ test('候选层滚动几何：滚动后仍锚定格底、层不出容器、随�
     wrap.scrollTop = 28; // 内容 = 表头 34 + 5 行 × 34 + 合计 34 = 238 > 180，可滚 58px
   });
   // 第 1 行滚动后完整可见（表头下），下方 106px 放得下 1 条候选（层高 86px）→ 下方展开分支
+  // （「飞利浦」恰好命中 1 条——2026-09-22 起 mock 补了 6 条空气开关样本，「开」命中 7 条会
+  // 触发钳高/贴底分支，单条关键词保住本用例的"下方完整展开"前提）
   const name1 = await cell(page, 1, '商品名称');
   await name1.click();
-  await name1.locator('input').fill('开');
+  await name1.locator('input').fill('飞利浦');
   await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
 
   const geo = () =>

@@ -134,6 +134,7 @@ const {
   sgItems,
   sgHighlight,
   sgKeyword,
+  sgTruncated,
   sgStyle,
   activeSuggest,
   onCellInput: onSuggestCellInput,
@@ -489,6 +490,7 @@ defineExpose({
         :highlight="sgHighlight"
         :keyword="sgKeyword"
         :loading="sgLoading"
+        :truncated="sgTruncated"
         :pos-style="sgStyle"
         @hover="sgHighlight = $event"
         @pick="pickSuggest"

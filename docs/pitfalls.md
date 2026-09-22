@@ -58,6 +58,13 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable）
 
+**㊳ 候选下拉吸顶表头三连坑：padding 天窗漏行、collapse 丢边框、scrollIntoView 不避让 sticky（2026-09-22，EntrySuggestLayer 修复）**
+
+- 症状：候选下拉层内滚动时行从表头上方的缝里透出来（「表头有缝隙」）；表头下无分隔线、行滚入后糊成一片；键盘 ↑↓ 后高亮行滚进表头底下被盖住看不见
+- 根因：三个独立缺陷叠加——①滚动容器自带 `padding: 4px 0` 而 th 是 `sticky; top: 0`，sticky 参照滚动视口边框盒，padding 顶带就是「天窗」，行从缝里穿出；②`border-collapse: collapse` 下 sticky 表头丢边框（主表坑同源——separate + border-spacing: 0 才保），且 th 根本没写 border-bottom；③`scrollIntoView({ block: 'nearest' })` 不感知 sticky 元素，高亮行停进表头底下——主表自己的滚动容器早有 `scroll-padding` 避让，候选层漏设
+- 处置：滚动容器表格形态零 padding（列表形态无 sticky 不受影响、保留呼吸感）；`separate + border-spacing: 0` + th 底线；`scroll-padding-top: var(--et-sg-th-h)`——表头高走 TS 常量 SG_TH_H 内联绑定为 CSS 变量单源（主表 IDX_COL_WIDTH → --et-idx-w 同款配方），use-suggest 高度估算同源
+- 教训：凡「sticky 表头 + 层内滚动」的容器，三项检查缺一不可——滚动容器零纵向 padding、separate 边框、scroll-padding 避让；主表格的骨架纪律要跟着每个新滚动容器走，复制了表格样式不等于复制了骨架
+
 **㊲ 滚动容器内的绝对定位层滚动后整体错位 scrollTop、溢出不被裁剪、不随内容滚动（2026-09-21 发现，EntryTable 候选下拉）**
 
 - 症状：候选下拉在表格滚动后位置整体偏移一个 scrollTop（判定说上翻/下方展开、画出来却在别处），层底溢出滚动容器可视区不被裁剪（盖到表格外区域或被页面层容器裁掉），滚动表格时层钉死原地不跟随输入格；scrollTop=0 时一切正常——所有不滚动的走查与 e2e 全绿掩盖了它（d67c421 对同症状修的是上翻判定数学，没修中，真根因在此）
