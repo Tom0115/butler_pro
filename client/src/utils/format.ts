@@ -10,7 +10,7 @@ export function groupDigits(text: string): string {
   return parts.length > 1 ? `${grouped}.${parts[1]}` : grouped;
 }
 
-/** 金额统一展示：两位小数 + 千分位（9.4 金额展示约定）；空值显示 —。
+/** 金额统一展示：两位小数 + 千分位（frontend.md 金额展示约定）；空值显示 —。
  *  输入接受 canonical 文本（wire 格式）与 number（图表等场景），经 Decimal 格式化不走浮点。 */
 export function money(v: string | number | null | undefined): string {
   if (v == null || v === '') return '—';

@@ -4,7 +4,7 @@ import { useAuthStore } from './auth';
 /**
  * 页签栏状态（浏览器式多标签）：打开页面即建签、已开跳转、可关可拖、localStorage 持久化。
  *
- * 与 KeepAlive 的契约（9.4 约定）：
+ * 与 KeepAlive 的契约（frontend.md 约定）：
  * - 缓存钥匙 cacheName = 路由 meta.cacheName ?? 路由 name，必须等于页面组件 defineOptions 的 name
  *   （同一组件挂多条路由时各路由 name 唯一、meta.cacheName 指向组件名）；
  * - cachedNames 是 KeepAlive :include 的数据源，随 tabs 增删自动同步。

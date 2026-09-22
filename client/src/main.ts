@@ -7,7 +7,7 @@ import './index.css';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false },
-    mutations: { retry: false }, // 9.4：mutation 绝不自动重试
+    mutations: { retry: false }, // frontend.md：mutation 绝不自动重试
   },
 });
 

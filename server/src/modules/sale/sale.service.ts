@@ -479,7 +479,7 @@ export class SaleService {
     };
   }
 
-  /** 折算行金额（9.10：行金额唯一取整点）。
+  /** 折算行金额（money.md：行金额唯一取整点）。
    *  qty/unitPrice 为契约 canonical 文本，出口 SaleOutboundLine 金额字段均为 canonical 文本。
    *  自定义行（productId 空）：非库存商品——名称必填（服务端校验），不出库不扣库存不记成本，
    *  名称/单位快照落库 */

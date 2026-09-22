@@ -100,7 +100,7 @@ function removeRow(index: number) { rows.value.splice(index, 1); }
 | `column-visibility-change` | `hiddenKeys: string[]` | 面板勾选/重置后的隐藏列 key 数组 |
 | `column-order-change` | `keys: string[]` | 面板拖拽/重置后的完整列 key 顺序（**含隐藏列**） |
 
-删行反馈按 9.4 走 `toastUndo`（撤销）不弹确认框；删空后补一行空白由消费方负责（组件**没有 minRows/补位行**，初始行数也由页面自定）。
+删行反馈按 frontend.md 约定走 `toastUndo`（撤销）不弹确认框；删空后补一行空白由消费方负责（组件**没有 minRows/补位行**，初始行数也由页面自定）。
 
 ## 6. Expose
 
@@ -358,3 +358,22 @@ entry-table/
 - [ ] 配了 `persistenceKey`（多实例不同 key）；`totalsLabel` ≤2 字
 - [ ] 关键业务列 `hideable: false`、录入主链锚点 `movable: false`、档案带出字段 `lockedWhen`
 - [ ] 保存校验失败按 `items.N.field` 映射回真实行号后 `focusCell` 定位，并传 `cell-errors` 标记全部非法格
+
+## 22. 生产接入（sale/Pos.vue 样例）
+
+- **数据流**：消费方持有响应式行数组、组件 v-model 原位改值，**严禁不可变替换行对象**（行对象身份 = 激活格/编辑态归属，替换即打断编辑；use-sale-lines 为原位变更实现）。
+- **行内联动**：列定义 `onChange(row, index)`——单价/折扣率改动 → 折后单价重算（normRate 钳 0.01–100）、折后单价直改抹零 → 反算折扣率；**勿在 onChange 里改写本格自身值**（与输入打架；decimal 列净化/归一已由组件在输入期与退出激活时处理，归一有变化会补触发一次 onChange）。
+- **选品**：productSuggest（§11.5）+ onPicked 补充语义——档案售价 → 折扣基准、折后单价 = 档案价 × 保留折扣率（REQUIREMENTS 3.3 换商品规则：单价刷新、数量/折扣/备注保留）；末行选品追加新空行。
+- **保存校验失败**（VALIDATION_FAILED）：按 details 的 `items.N.field` 映射 `focusCell` 定位首个非法格——**filled 过滤后的下标 ≠ 行下标**，须回查 lines 取真实行号；并经 `cellErrors` prop 标记全部非法格（§4/§5）。
+- **Ctrl+D 复制上一行** = `copy-row-above` 事件 → copyLineAbove（use-sale-lines：原位 Object.assign 保行身份、行唯一 key 不抄）。合计走 totals tfoot；persistenceKey=sale-pos。
+- **版式**（2026-09-19 定稿）：单据头（客户/日期/单号）在上、结算栏收银式（应收大字主视觉；赊账/部分收款即时提示挂应收差额与客户应收余额——receivableList 仅在"要挂应收且已选客户"时查询）；保存成功留在本页连续开单 + toastAction"打印送货单"入口。PRD 3.3 布局条款已同步（无"左侧搜索区"，快捷键/常用商品明确不做）。
+
+## 23. 自定义行 = 非库存商品销售（REQUIREMENTS 3.3）
+
+从同行拿货不进货直接卖的货：手打名称/单位/数量/单价随单销售。实现口径——
+
+- `product_id` 可空 + 名称/单位快照列（sales_order_items 迁移）；契约 `SalesItemInputSchema` productId 可空 + name 必填（服务端校验）+ unit 可选。
+- 后端自定义行跳过出库/扣库存/成本快照（`SaleOutboundLine.productId` 可空，出库/冲正/作废循环过滤）。
+- 前端金额列/`filled`/`totalPreview` 口径 = `productId != null || 名称非空`（行内联动与提交均带 name/unit）。
+- 退换货不支持自定义行（ReturnCreateModal 按 productId 非空过滤，无库存可回滚）；毛利 v1 按 0 成本计（报表虚高，已标注口径）。
+- 锁定接线：身份列 `lockedWhen: (row) => row.productId != null`——绑定行锁身份、散客自定义行全放开（§7.3）。

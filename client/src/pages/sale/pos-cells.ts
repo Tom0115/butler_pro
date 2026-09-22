@@ -8,13 +8,13 @@ import type { PosLine } from './use-sale-lines';
 /**
  * POS 行内编辑单元格（3.3 键盘流的 DOM 保持件）。
  * 行内任意一格 patch 都会触发 AG Grid 行刷新；无 refresh 的 renderer 会被销毁重建导致
- * 打字丢焦点（9.9 ⑰ 的 Vue 等价物）——两个单元格组件都用 Options API methods.refresh
+ * 打字丢焦点（pitfalls ㉑）——两个单元格组件都用 Options API methods.refresh
  * 返回 true 保持 DOM。
  *
  * PosNumberCell 打字期间冻结受控值（frozenValue）：受控组件在 value 变化时可能把输入框
  * 文本重灌为外部回流值——而打字期间经 patch → AG Grid 刷新回流的 value 必然滞后一拍。
  * 冻结后 value 在整个聚焦会话内恒定，文本完全由键入驱动；失焦再交还 store 的 canonical 文本。
- * （与 React 版 PosNumberCell 同构，仅把类组件改为 Options API + data/methods。）
+ * （Options API + data/methods 实现 refresh 契约：refresh 返回 true 保持 DOM。）
  */
 
 /** 经 cellRendererParams 注入列级行为的参数 */
@@ -144,7 +144,7 @@ export const PosNumberCell = defineComponent({
 /**
  * 商品搜索格（NAutoComplete + 异步候选）。
  * 输入态跟随 store（选中行显示"编码 名称"），refresh 后原地 reconcile 不丢焦点不丢已输文本；
- * 回车选中首条兜底沿用 9.9 ⑭：无 pending 高亮项（naive 下拉未高亮任何候选）时显式选首条。
+ * 回车选中首条兜底沿用 pitfalls ⑭：无 pending 高亮项（naive 下拉未高亮任何候选）时显式选首条。
  */
 export const PosProductCell = defineComponent({
   name: 'PosProductCell',

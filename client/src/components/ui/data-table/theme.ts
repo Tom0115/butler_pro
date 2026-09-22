@@ -32,17 +32,17 @@ export function useDataTableTheme(): ComputedRef<Theme> {
       // accentColor: vars.value.primaryColor,
       // backgroundColor: vars.value.cardColor,
       // chromeBackgroundColor: vars.value.cardColor,
-      // // 表头：灰底 + 加粗，同原 antd Table 口径
+      // // 表头：灰底 + 加粗
       // headerBackgroundColor: vars.value.tableHeaderColor,
       // headerTextColor: vars.value.textColor1,
       // headerFontWeight: 600,
-      // // 边框：同 antd 表格——无纵向分隔线，仅行底部分隔线；外壳无边框
+      // // 边框：无纵向分隔线，仅行底部分隔线；外壳无边框
       // borderColor: vars.value.dividerColor,
       // headerColumnBorder: false,
       // columnBorder: false,
       // rowBorder: { style: 'solid', width: 1, color: vars.value.dividerColor },
       // // borderRadius: 3,
-      // // 行高与内边距对齐 antd Table 默认密度（单元格水平 padding 16px）
+      // // 行高与内边距取默认密度（单元格水平 padding 16px）
       // rowHeight: 40,
       // headerHeight: 54,
       // cellHorizontalPadding: 16,

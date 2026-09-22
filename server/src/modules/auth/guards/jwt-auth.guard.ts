@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { IS_PUBLIC_KEY, type JwtUserPayload } from '../auth.decorators.js';
 
 /**
- * 全局 JWT 守卫：校验 Bearer token + DB 实时状态（9.5 认证体系）。
+ * 全局 JWT 守卫：校验 Bearer token + DB 实时状态（backend.md 认证体系）。
  * - 用户停用/删除即时生效
  * - tokenVersion 比对：改密/重置密码后旧 token 立即失效（B3）
  * - 权限从 DB 实时读取注入 req.user（角色调整即时生效，B4；DB 是权限唯一真相源）

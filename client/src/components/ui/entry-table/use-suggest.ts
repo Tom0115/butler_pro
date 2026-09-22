@@ -105,7 +105,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     try {
       items = await req.cfg.search(req.keyword, req.row, req.rowIndex);
     } catch {
-      // 搜索失败按无结果处理：接口错误的 toast 由 axios 拦截器统一弹（9.4 唯一弹点）
+      // 搜索失败按无结果处理：接口错误的 toast 由 axios 拦截器统一弹（frontend.md 唯一弹点）
       items = [];
     }
     // 旧请求、列表已关闭、或焦点已不在发起搜索的那一格：丢弃

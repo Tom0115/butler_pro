@@ -194,7 +194,7 @@ function renderSuffix({ option }: { option: TreeOption }) {
 
 <template>
   <!-- NScrollbar 竖向滚动；trigger="none" = 滚动条常显（默认 hover 才显形）；
-       flex 子项须 min-h-0，否则 flex 最小高度回到内容高度导致不收缩（9.9 ㉖） -->
+       flex 子项须 min-h-0，否则 flex 最小高度回到内容高度导致不收缩（pitfalls.md ㉖） -->
   <n-scrollbar
     ref="scrollbarRef"
     class="min-h-0 flex-1"

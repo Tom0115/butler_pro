@@ -8,7 +8,7 @@ import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '../utils/money.js';
 
 /**
- * 全局异常过滤器单测（9.3 响应协议 + 9.10 MoneyError 承接）：
+ * 全局异常过滤器单测（api.md 响应协议 + money.md MoneyError 承接）：
  * 过滤器是一切异常的最终出口，改它必须带测试。
  */
 

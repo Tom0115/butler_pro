@@ -11,7 +11,7 @@ datasource db {
   provider = "postgresql"
 }
 
-// 封闭小集合用 Prisma enum 在 DB 层锁死取值（9.3 常量规范）
+// 封闭小集合用 Prisma enum 在 DB 层锁死取值（api.md 常量规范）
 enum UserStatus {
   enabled
   disabled
@@ -29,7 +29,7 @@ model Role {
   @@map("roles")
 }
 
-// 品牌/单位不设 status（9.3 常量规范：无"过时仍需保留"生命周期）
+// 品牌/单位不设 status（api.md 常量规范：无"过时仍需保留"生命周期）
 model Brand {
   id        BigInt    @id @default(autoincrement())
   name      String    @unique @db.VarChar(50)
@@ -153,7 +153,7 @@ model Product {
   @@index([brandId])
   @@index([unitId])
   @@index([creatorId])
-  @@index([defaultSupplierId]) // 9.5 索引约定：所有外键列建索引
+  @@index([defaultSupplierId]) // backend.md 索引约定：所有外键列建索引
   @@map("products")
 }
 
@@ -336,7 +336,7 @@ model PurchaseReceiptItem {
 }
 
 // 采购退货（3.2 / A7）：开单即生效；成本按当前均价扣、不重算均价（A7）；
-// 应付冲减由流水推导（M5 应付页体现）。明细不存 cost 快照（即期事件，见 9.10）。
+// 应付冲减由流水推导（M5 应付页体现）。明细不存 cost 快照（即期事件，见 money.md）。
 enum PurchaseReturnStatus {
   completed
   cancelled

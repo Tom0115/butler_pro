@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { allocateFifo, derivePaymentStatus } from './fund-fifo.js';
 
 /**
- * FIFO 冲抵纯函数单测（E5，9.10"改必须带测试"核心）：
+ * FIFO 冲抵纯函数单测（E5，money.md"改必须带测试"核心）：
  * 现结直冲 + 通用队列分摊；冲抵以单据金额为上限。
- * 9.10 strict string：入参 DecInput（canonical 文本），出口一律整数分
+ * money.md strict string：入参 DecInput（canonical 文本），出口一律整数分
  * （number 仅承载 2^53 内精确整数），转元文本由调用方 fromCents 完成。
  */
 describe('allocateFifo', () => {

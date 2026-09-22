@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildSearchText, splitKeywords } from './search-text.js';
 
 /**
- * search_text 生成单测（9.6 测试分层：纯逻辑不连库）。
+ * search_text 生成单测（testing.md 测试分层：纯逻辑不连库）。
  * 验收口径见 M2.md：多关键词搜索 `zt nxb 63` 式碎片（品牌拼音+名称拼音+数字）能命中。
  */
 describe('buildSearchText', () => {

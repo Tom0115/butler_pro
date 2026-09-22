@@ -330,7 +330,7 @@ export class PurchaseService {
 
   // ---------------- 私有 ----------------
 
-  /** 明细行折算（9.10：行金额唯一取整点 calcLineAmount）；总额 = Σ行金额 */
+  /** 明细行折算（money.md：行金额唯一取整点 calcLineAmount）；总额 = Σ行金额 */
   private buildLines(items: PurchaseCreateDto['items']) {
     const lines = items.map((i) => ({
       productId: i.productId,

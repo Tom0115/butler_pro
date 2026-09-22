@@ -4,9 +4,9 @@ import { allocateFreight, calcLineAmount, weightedAvgCost } from './purchase-cal
 import { add } from '../../common/utils/money.js';
 
 /**
- * 采购成本计算单测（A3/A6，9.10"改必须带测试"核心）：
+ * 采购成本计算单测（A3/A6，money.md"改必须带测试"核心）：
  * 移动加权均价、运费分摊守恒、行金额取整。
- * strict string 模式（9.10）：入参一律 DecInput（canonical 文本/Decimal，number 禁入），
+ * strict string 模式（money.md）：入参一律 DecInput（canonical 文本/Decimal，number 禁入），
  * 出口 weightedAvgCost = 四位小数文本、calcLineAmount = 两位小数文本、allocateFreight = Decimal[]。
  */
 describe('weightedAvgCost 移动加权均价（A3）', () => {

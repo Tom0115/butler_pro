@@ -11,7 +11,7 @@ defineOptions({ name: 'ImportModal' });
 /**
  * 商品 Excel 批量导入视图（REQUIREMENTS 3.1，M2 附带）：
  * 前端 xlsx 解析 → JSON rows 提交（契约 /product/import）→ 逐行反馈成功/失败原因。
- * 模板下载同样前端生成（列表导出同栈，9.3 导出约定）；解析/模板逻辑见 import-xlsx.ts。
+ * 模板下载同样前端生成（列表导出同栈，api.md 导出约定）；解析/模板逻辑见 import-xlsx.ts。
  */
 
 interface ImportRowResult {

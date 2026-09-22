@@ -8,7 +8,7 @@ import {
   sumText,
 } from '@/utils/money';
 
-/** 开单行状态（金额/数量为 canonical 文本，9.10 string 模式；折扣率为百分比 number，
+/** 开单行状态（金额/数量为 canonical 文本，money.md string 模式；折扣率为百分比 number，
  *  格子里存的是原始输入文本，计算与提交前经 normRate 归一）。extends EntryRow = 行对象即表格行 */
 export interface PosLine extends EntryRow {
   key: number;
@@ -48,7 +48,7 @@ function normRate(v: unknown): number {
  * 组件经 v-model 原位改值——**不做不可变替换**（行对象身份是组件激活格/编辑态的归属依据，
  * 替换即打断编辑）。行内联动走列定义 onChange 回调：单价/折扣率改动 → 折后单价 =
  * round2(单价 × 折扣率/100)（与服务端 applyDiscountRate 同口径）；折后单价直改（抹零）→
- * 反算折扣率仅作显示。行金额/合计为本地预览，以服务端落库为准（9.10）。
+ * 反算折扣率仅作显示。行金额/合计为本地预览，以服务端落库为准（money.md）。
  */
 export function useSaleLines() {
   const INITIAL_ROWS = 9;

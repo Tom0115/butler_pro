@@ -2,7 +2,7 @@
 
 > 版本：v1.0（待确认）
 > 适用规模：单体店铺，员工 5 人以内
-> 技术栈：React 19 + Ant Design 6 + Vite / NestJS 11 + Prisma 7 / PostgreSQL 17 + JWT（版本策略见 AGENTS.md 9.1）
+> 技术栈：Vue 3.5 + Naive UI 2.45 + Vite / NestJS 11 + Prisma 7 / PostgreSQL 17 + JWT（版本策略见 docs/conventions/structure.md）
 
 ---
 
@@ -485,7 +485,7 @@
 | remark | varchar(200) 可空 | 备注 |
 | created_at / updated_at | timestamp | 时间戳 |
 
-- v1 无手机号/邮箱（不做找回密码、不做短信通知）；首个账号 admin 由系统初始化创建（见 AGENTS.md 9.5 系统初始化）
+- v1 无手机号/邮箱（不做找回密码、不做短信通知）；首个账号 admin 由系统初始化创建（见 docs/conventions/backend.md 系统初始化）
 
 **roles · 角色表**
 
@@ -675,7 +675,8 @@
 
 ## 9. 开发约定
 
-> **本节全部内容已迁至仓库根目录 `AGENTS.md`**（ZCode 每次会话自动加载，作为 AI 协作的手册与约束来源；人类开发者同样以它为准）。
-> 迁移范围：9.1 技术栈 / 9.2 工程结构 / 9.3 API 与端到端类型安全 / 9.4 前端约定 / 9.5 后端约定 / 9.6 测试约定 / 9.7 部署约定 / 9.8 实施基线与顺序 / 9.9 开发环境已知问题与处置——内容一字未删。
+> **本节内容已迁至分层文档（2026-09-22 起）**：`AGENTS.md`（宪法+地图：铁律/命令/坑索引/文档地图，每次会话自动加载）+ `docs/conventions/` 八个专题
+> （structure / api / frontend / tailwind / backend / testing / deployment / money）+ `docs/pitfalls.md`（踩坑全文）。
+> 迁移史：先整体迁至 AGENTS.md 第二部分（9.1~9.9，2026-09 早期），2026-09-22 拆分分层——解决单文件臃肿与自动加载截断问题。
 > 本文档（REQUIREMENTS.md）此后只承载**产品需求**：功能范围（第 3 节）、页面清单（第 4 节）、数据库设计（第 5 节）、业务规则公式（第 6 节）、里程碑（第 7 节）、决策记录（第 8 节）。
 > 里程碑完成前的 GUI 自检清单见 `docs/acceptance/M*.md`。

@@ -37,7 +37,7 @@ export const SupplierSaveSchema = z.object({
   address: z.string().max(200).nullable().default(null),
   email: z.string().max(100).nullable().default(null),
   wechat: z.string().max(50).nullable().default(null),
-  openingBalance: signedMoneySchema('期初应付须为数字').default('0'), // 9.10：金额两位小数，可负（负 = 已预付）
+  openingBalance: signedMoneySchema('期初应付须为数字').default('0'), // money.md：金额两位小数，可负（负 = 已预付）
   remark: z.string().max(200).nullable().default(null),
 });
 
@@ -112,7 +112,7 @@ export const CustomerSaveSchema = z.object({
   taxNo: z.string().max(50).nullable().default(null),
   bankName: z.string().max(100).nullable().default(null),
   bankAccount: z.string().max(50).nullable().default(null),
-  openingBalance: signedMoneySchema('期初应收须为数字').default('0'), // 9.10：金额两位小数，可负（负 = 多收）
+  openingBalance: signedMoneySchema('期初应收须为数字').default('0'), // money.md：金额两位小数，可负（负 = 多收）
   remark: z.string().max(200).nullable().default(null),
 });
 

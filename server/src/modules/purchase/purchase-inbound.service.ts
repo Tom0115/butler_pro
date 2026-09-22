@@ -30,7 +30,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * 锁商品行 → 加库存+流水（B1）→ 均价重算（A3+A6，purchase-calc）→
  * 最近进价/最近入库/默认供应商联动（C6）→ 应付生成后 FIFO 重算该供应商全部单据
  * 付款状态（E5，经 FundLedgerService——开单预付在此自动核销）。
- * 金额/数量（9.10 string 模式）：契约入参即 canonical 文本，全程 DecInput 运算，
+ * 金额/数量（money.md string 模式）：契约入参即 canonical 文本，全程 DecInput 运算，
  * 落库/响应均为 canonical 文本，禁止 Number() 往返。
  */
 

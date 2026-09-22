@@ -4,7 +4,7 @@ import { requestAls } from '../logger/request-context.js';
 
 /**
  * requestId：生成短随机 id，写入响应头 X-Request-Id，
- * 并经 AsyncLocalStorage 贯穿该请求的所有日志（9.3 请求追踪）
+ * 并经 AsyncLocalStorage 贯穿该请求的所有日志（api.md 请求追踪）
  */
 export function requestIdMiddleware(
   req: Request,

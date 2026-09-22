@@ -1,4 +1,4 @@
-/** 时间输出统一格式（9.3：API 时间字段由后端输出格式化字符串，前端纯展示） */
+/** 时间输出统一格式（api.md：API 时间字段由后端输出格式化字符串，前端纯展示） */
 export function formatDateTime(date: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return (

@@ -18,7 +18,7 @@ const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存�
 const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
 
 /**
- * 用户管理（9.5）。
+ * 用户管理（backend.md）。
  * 唯一性由 DB unique 索引兜底（规则 B7）：前置查重仅是快路径提示，
  * 并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
  */

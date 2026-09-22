@@ -10,7 +10,7 @@ import { moneyDtoSchema, quantityDtoSchema, signedMoneyDtoSchema } from './money
 // - 销售报表（日/商品/客户/支付方式）：单数/销售额/成本/毛利（成本毛利仅 report.profit，A5）
 // - 采购报表（时间段 × 供应商）：单数/订购金额/入库金额
 // 日期入参均为 YYYY-MM-DD，含当天（end 以 < end+1day 计算）。
-// 金额/数量 wire 格式 = canonical 十进制文本（9.10 string 模式）；
+// 金额/数量 wire 格式 = canonical 十进制文本（money.md string 模式）；
 // 聚合派生列（净额/毛利/余额）用带符号工厂，业务保证非负的单据金额用非负工厂。
 // ---------------------------------------------------------------------------
 

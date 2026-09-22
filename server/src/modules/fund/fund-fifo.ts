@@ -1,12 +1,12 @@
 import { toCents, type DecInput } from '../../common/utils/money.js';
 
 /**
- * FIFO 冲抵纯函数（REQUIREMENTS E5，9.10 钱相关设计）：
+ * FIFO 冲抵纯函数（REQUIREMENTS E5，money.md 钱相关设计）：
  * 往来方单据按业务日期+id 升序排队，收付款流水按时间正序逐张冲抵。
  * 现结流水（directKey 绑定单号的）优先直冲本单，不入通用队列；
  * 冲抵以单据金额为上限，多余款项留在池中（E1：多付 = 预付/负余额）。
  *
- * 9.10 "FIFO 例外"整数分域：入参金额（DecInput 文本/Decimal）经 toCents 归一为
+ * money.md "FIFO 例外"整数分域：入参金额（DecInput 文本/Decimal）经 toCents 归一为
  * 精确整数分后全程整数运算（无浮点 epsilon）；**出口一律为整数分**（number 仅承载
  * 2^53 内的精确整数值，禁止再流回金额运算），调用方经 moneyText(fromCents(cents))
  * 转回 canonical 元文本。不连库不落库，调用方查询数据并持久化结果。改算法必须带测试。

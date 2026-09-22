@@ -59,7 +59,7 @@ function isMovable(col: EntryColumn): boolean {
 // （不进 Vue 状态），松手由封装先还原 DOM 再回写 panelList（v-model），@update 提交一次重排；
 // 墙（movable:false）由 @move 谓词钳制（canDragTo）
 // forceFallback + fallbackOnBody：触屏可拖；跟随指针的克隆挂 body——克隆拿不到面板子树的 --et-*
-// 变量（9.9 ㉛），样式用字面量（见样式区 .is-drag-clone）
+// 变量（pitfalls ㉛），样式用字面量（见样式区 .is-drag-clone）
 const panelList = ref<EntryColumn[]>([]);
 watch(
   () => props.columns,
@@ -202,7 +202,7 @@ function onPanelMove(evt: MoveEvent): boolean {
 
 <style scoped>
 /* 面板用到的 --et-* 变量在此声明：NPopover 内容 teleport 到 body，不在表格根子树内，
-   变量断链会让 var(--et-*) 规则静默降级（9.9 ㉛）。主色/高亮浅蓝接全局 token，中性色与
+   变量断链会让 var(--et-*) 规则静默降级（pitfalls ㉛）。主色/高亮浅蓝接全局 token，中性色与
    EntryTable 根同值；面板新增样式用到其他 --et-* 变量时须同步根声明补齐 */
 .col-settings-panel {
   --et-border: #e8e8e8;
@@ -259,7 +259,7 @@ function onPanelMove(evt: MoveEvent): boolean {
 /* 拖拽的三个 SortableJS 态（行元素与克隆都带 scoped 属性，选择器照常命中）：
    - is-drop-slot = 列表内被拖行（落位指示）：半透明 + 主色浅底，在面板子树内 --et-* 变量可用
    - is-chosen = 手柄按下：仅光标语义
-   - is-drag-clone = 跟随指针的克隆：挂在 body 上，拿不到面板子树的 --et-* 变量继承链（9.9 ㉛），颜色用字面量 */
+   - is-drag-clone = 跟随指针的克隆：挂在 body 上，拿不到面板子树的 --et-* 变量继承链（pitfalls ㉛），颜色用字面量 */
 .col-settings-row.is-drop-slot {
   opacity: 0.55;
   background: var(--et-highlight-bg);

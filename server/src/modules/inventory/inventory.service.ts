@@ -14,7 +14,7 @@ import { collectDescendantIds } from '../../common/utils/category-descendants.js
  * 事务内 SELECT ... FOR UPDATE 锁 inventories 行 → 校验充足 → 更新库存 →
  * 写 inventory_records 流水 → 提交，任一步失败整体回滚。
  * 其他模块（采购/销售/盘点/冲正）一律通过本服务变更库存，禁止直写 inventories。
- * 数量（9.10 string 模式）：changeQty 接受 DecInput，锁内读数与落库全程 canonical 文本。
+ * 数量（money.md string 模式）：changeQty 接受 DecInput，锁内读数与落库全程 canonical 文本。
  */
 
 /** 交互式事务客户端：调用方在自己的 $transaction 内传入 */

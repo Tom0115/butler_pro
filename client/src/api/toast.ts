@@ -5,7 +5,7 @@ import { dateZhCN, zhCN } from 'naive-ui';
 /**
  * B2 错误提示桥（Vue 版）：message/dialog 统一经这里创建的 discrete 实例弹出，
  * axios 拦截器与组件外的命令式确认共用，不依赖组件树 Provider——
- * 拦截器"唯一弹点"约定（9.4）的落地件。
+ * 拦截器"唯一弹点"约定（frontend.md）的落地件。
  */
 const { message, dialog } = createDiscreteApi(['message', 'dialog'], {
   configProviderProps: { locale: zhCN, dateLocale: dateZhCN },

@@ -13,9 +13,9 @@ import { logger } from '../logger/index.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 
 /**
- * 全局异常过滤器（9.3 响应协议）：
+ * 全局异常过滤器（api.md 响应协议）：
  * - BizException → HTTP 200 + 业务错误码
- * - MoneyError → HTTP 200 + ERR.MONEY 叶子值（9.10 fail-fast 保险丝的协议化出口，
+ * - MoneyError → HTTP 200 + ERR.MONEY 叶子值（money.md fail-fast 保险丝的协议化出口，
  *   code 单一事实源与契约对齐，服务层无需散写 try/catch）
  * - 401/403 → 保留真实状态码（跳登录/无权限的语义依赖它）
  * - 其余 → HTTP 500 + SYSTEM_ERROR，message 附 requestId 短码便于报障检索

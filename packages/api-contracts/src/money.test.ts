@@ -15,7 +15,7 @@ import {
   signedMoneySchema,
 } from './money.js';
 
-// 金额/数量 string 模式契约测试（9.10；2026-09-06 strict string 收紧）：
+// 金额/数量 string 模式契约测试（money.md；2026-09-06 strict string 收紧）：
 // 输入工厂只收字符串文本（number 一律拒绝）；DTO 工厂严格 canonical（固定位数文本，不归一）。
 // 改 money 必须带测试：这是全系统金额 wire format 的唯一守门员。
 

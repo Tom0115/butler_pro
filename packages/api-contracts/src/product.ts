@@ -126,7 +126,7 @@ const ProductSaveBaseSchema = z.object({
   brandId: z.number().int().nullable().default(null),
   spec: z.string().max(50).nullable().default(null),
   unitId: z.number().int({ message: '请选择单位' }),
-  // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（9.10 钱相关设计）
+  // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（money.md 钱相关设计）
   salePrice: moneySchema('请输入销售价'),
   /** 档案进货价；仅 product.cost 角色可写：undefined = 不改动（无权限端不传），null = 清空 */
   purchasePrice: moneySchema('进货价须为数字').nullable().optional(),

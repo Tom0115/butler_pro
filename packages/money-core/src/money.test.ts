@@ -18,7 +18,7 @@ import {
 import { allocate, applyDiscountRate, lineAmount } from './rules.js';
 import { MoneyError } from './money-error.js';
 
-// 金额计算内核单测（AGENTS 9.10 钱相关设计，2026-09-05 strict string 定稿；
+// 金额计算内核单测（AGENTS money.md 钱相关设计，2026-09-05 strict string 定稿；
 // 2026-09-20 内核下沉 @butler/money-core，用例随迁，server 侧不再重复持有）：
 // 入参一律 DecInput（string/Decimal，number 禁入并有运行时护栏）；
 // 重点验证舍入口径（half-up）、分摊守恒（Σ ≡ 总额，BigInt 精确）与 number 禁入。
@@ -193,7 +193,7 @@ describe('allocate 最大余数法分摊（BigInt 精确整数分）', () => {
   });
 });
 
-describe('moneyText / qtyText / costText wire 出口（9.10 string 模式）', () => {
+describe('moneyText / qtyText / costText wire 出口（money.md string 模式）', () => {
   it('canonical 两位小数文本：混合输入统一归一', () => {
     assert.equal(moneyText('12.3'), '12.30');
     assert.equal(moneyText('1.005'), '1.01'); // half-up

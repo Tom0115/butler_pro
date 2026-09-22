@@ -4,7 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 
 /**
- * zod 校验管道：schema 即 DTO 类型与校验规则的唯一事实源（9.5 后端约定）。
+ * zod 校验管道：schema 即 DTO 类型与校验规则的唯一事实源（backend.md 后端约定）。
  * 校验失败抛 BizException（HTTP 200 + VALIDATION_FAILED + 字段级 details）。
  */
 export class ZodValidationPipe<T extends z.ZodType> implements PipeTransform {

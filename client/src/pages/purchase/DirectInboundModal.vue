@@ -21,7 +21,7 @@ defineOptions({ name: 'DirectInboundModal' });
 
 /**
  * 免单直入弹窗（3.2）：急用货跳过开单直接入库（仅管理员）。
- * 明细行金额/合计为本地预览，以入库后为准（9.10）。
+ * 明细行金额/合计为本地预览，以入库后为准（money.md）。
  */
 defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: [] }>();

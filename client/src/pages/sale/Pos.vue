@@ -28,7 +28,7 @@ import { useSaleLines, type PosLine } from './use-sale-lines';
  * 身份字段/价格带出、焦点跳数量（数量默认 1）；单价/折扣率改动 → 折后单价 =
  * round2(单价 × 折扣率/100)；折后单价可直改（抹零，反算折扣率）；行备注随明细提交。
  * 行状态机见 use-sale-lines.ts，列定义见 pos-line-columns.ts。
- * 金额/数量（9.10 string 模式）：行状态与提交 body 均为 canonical 文本；
+ * 金额/数量（money.md string 模式）：行状态与提交 body 均为 canonical 文本；
  * 折扣率是比率保持 number（格内原始文本经 normRate 归一）。
  * 结算语义：实收默认=应收（现结零输入）；赊账或部分收款即时提示"挂应收差额 +
  * 该客户应收余额"（资金模块实时推导，仅选中客户后查询），未选客户红字前置拦截。

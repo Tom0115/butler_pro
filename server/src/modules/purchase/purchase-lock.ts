@@ -5,7 +5,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 
 /**
  * 采购单据事务内前置校验与行锁（purchase.service / purchase-inbound.service 共用，
- * 9.45：共享逻辑下沉独立文件，禁止从对方 service 文件导入）：
+ * structure.md：共享逻辑下沉独立文件，禁止从对方 service 文件导入）：
  * - lockPurchaseOrder：SELECT ... FOR UPDATE 行锁采购单并读状态（编辑/入库确认事务第一步）
  * - assertSupplierExists：供应商存在性前置检查；并发删除由单据外键（FK Restrict）兜底
  * 函数均接收调用方的 prisma/tx，无自有状态。

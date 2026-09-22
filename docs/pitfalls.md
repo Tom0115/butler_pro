@@ -1,0 +1,233 @@
+# 开发环境已知问题与踩坑处置
+
+> 原 AGENTS 9.9 全文迁入（2026-09-22 分层拆分）。**编号沿用旧制**——代码注释里的「坑⑳ / 9.9 ㉛」
+> 即本文件对应编号（9.9 = 本文件）；⑮⑰ 为旧框架时期条目已删、⑭ 已改写为框架无关教训。
+> 按域分组、组内新→旧；踩新坑回写到对应组**顶部**，并在 AGENTS.md 坑索引补一行。
+> 回写格式：症状 / 根因 / 处置（/ 教训）四段式，说清「什么信号 → 什么根因 → 怎么处置」。
+
+## 环境与工具链
+
+**㉒ ZCode 内嵌浏览器（IAB）无法对 AG Grid 单元格做 locator 点击/键入（2026-09-06，冒烟工具限制）**
+
+- 症状：Playwright locator 对 AG Grid 内 input 的 click/fill/type 全部 3s 超时（登录页普通输入框正常）；cua.type 对中文无效（IME 组合）
+- 处置：GUI 冒烟用 URL 直跳 + `domSnapshot()` 验证渲染与数据；点击用 `cua.click` 坐标路径（配合截图定位）；POS 键盘流（回车选首条、行内打字）的自动化验证交给项目 Playwright（e2e/，跑真 Chromium），内嵌浏览器只做"页面可达 + 数据渲染"级冒烟
+- 补充（2026-09-10）：内嵌浏览器标签页用久了渲染管线会卡死——症状是 `screenshot` 报 capture failed、naive 过渡动画停在 `*-enter-from` 类不结束、NSelect 虚拟列表 `.v-vl-visible-items` 为空（选项数已知但一项不渲染）。这是标签页问题不是代码问题，`tab.close()` 后 `tabs.new()` 重开即恢复；页面刚 `goto` 完立刻点 AG Grid 行复选框也常不生效，等表格稳定 1~2 秒再点
+- 补充（2026-09-11）：AG Grid v36 默认开列虚拟化——视口外的列连表头单元格都不在 DOM，且 `.ag-center-cols-viewport/-container` 这些旧类名已不存在；DOM 断言某列存在/取值一律全局查 `.ag-cell[col-id="x"]`（行内定位用 `.closest('.ag-row')` 的 `row-index`），不要按表头文本列表判断"列没了"，也不要给 `.ag-header-viewport` 设 scrollLeft（表头跟随的是 `.ag-body-horizontal-scroll-viewport`）
+- 补充（2026-09-17，EntryTable 走查）：内嵌浏览器对 EntryTable 单元格的 Playwright locator `click` 同样 3s 超时，走查一律用 `evaluate` 在页面内派发事件——`td.dispatchEvent(new MouseEvent('click', { bubbles: true }))` 激活、`input.value = …; input.dispatchEvent(new Event('input', { bubbles: true }))` 触发候选搜索、`KeyboardEvent('keydown', { key: 'Enter' })` 选中（演示页 `__entryBench` 同款路径，中文关键词也能进）；内嵌标签页里 setTimeout 可能被节流到 ≥1s，防抖/模拟延迟后的断言要多等一拍或以 DOM 出现为准。`screenshot` 偶发 `capture failed for guest`、或截出下拉一片空白/页面重影——DOM 查得到行数、行高、文本就是截图管线问题，等 1~2 秒重截即恢复。演示页这类不发任何请求的页面，GUI 走查不必登录：在 localStorage 写占位 `butler-auth`（`{ token: 任意, user: { id, username, name, role, permissions: [], mustChangePassword: false } }`）再 `goto`，纯前端路由守卫只判 token 存在（布局层不调 `/auth/me`）
+
+**⑫ pnpm 11 供应链校验连不上 npmjs 导致 install/exec 无限卡死（已发生 1 次，2026-09-04）**
+
+- 症状：`pnpm install` / `pnpm exec` 卡在 "Verifying lockfile against supply-chain policies (881 entries)..." 数十分钟无输出无 CPU；`--registry` 换镜像无效（该校验走独立配置）
+- 根因：pnpm 11.24 对 lockfile 逐条做供应链策略校验，默认请求 registry.npmjs.org；本机网络到 npmjs 不通（ECONNREFUSED）时校验无限重试
+- 处置：`pnpm config set registry https://registry.npmmirror.com --global` 后恢复（校验 2.6s 通过）；卡死的任务先 kill 再重跑
+- 效验：install 秒级完成；后续如再遇卡死先查 `pnpm config get registry` 与 npmjs 连通性
+
+**⑨ 本机 node 进程删除保护拦截 dev server 启动（已发生 2 次）**
+
+- 症状：`pnpm dev` 时 nest start --watch / vite 启动失败，报 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]`（目标为 server/dist、node_modules/.vite 等构建产物目录）
+- 根因：本机环境的 node 删除保护 shim（经 NODE_OPTIONS 注入）对一次删除超过阈值的目录要求确认，非交互环境下直接失败；dev 工具清自己的构建产物是正常行为，被误拦
+- 处置：后台/脚本启动 dev server 时清空 NODE_OPTIONS（`NODE_OPTIONS= pnpm dev`）绕过 shim；**仅限启动 dev server 这类目标明确为构建产物的场景，任何面向用户数据的删除不得绕过**
+
+**⑥ Windows 动态保留端口段导致端口 EACCES**
+
+- 症状：dev server 启动即 `listen EACCES`（address ::1），netstat 却查不到占用；重启后换端口也连续撞墙
+- 根因：Hyper-V/WSL 的动态端口保留段每次重启漂移，会随机吞掉一段端口（本次吞掉 5173~5400 段）
+- 处置：`netsh interface ipv6 show excludedportrange protocol=tcp` 查保留段 → 选用段外端口（现固定 5600）；临时跑一次用 `pnpm exec vite --port <段外端口> --strictPort`
+
+**⑤ git CRLF 警告**
+
+- 提交时大量 "LF will be replaced by CRLF" 警告为 Windows 换行符提示，无害可忽略；如需消除可加 .gitattributes 统一 `* text=auto eol=lf`
+
+**④ pnpm 安装脚本默认被拦**
+
+- 症状：装依赖后 Prisma 引擎/esbuild 二进制缺失，构建或 generate 报错
+- 处置：pnpm-workspace.yaml 的 `allowBuilds` 已白名单 `@prisma/engines / esbuild / prisma`；新增含安装脚本的依赖时同步补白名单
+
+**② Prisma 生成客户端后编辑器类型不识别**
+
+- 症状：`prisma generate` 后 VSCode 仍报旧类型/找不到新模型字段
+- 处置：重启 TS 语言服务（VSCode 命令面板 "Restart TS Server"）；编译层 `tsc --noEmit` 是准的，以它为准
+
+**① Vite dev server watch 状态损坏（已发生 2 次）**
+
+- 症状：页面行为/内容与磁盘代码不一致（白屏、旧模块、旧文案）；HMR 日志声称已更新但 curl 模块 URL 返回旧转换产物；或进程直接崩溃（require MODULE_NOT_FOUND）
+- 根因：Windows + 频繁批量文件变更（尤其是编辑风暴 + 契约包 dist 重建）后，Vite 的文件监听/模块图失效
+- 处置：**发现"改了没生效"先重启对应 dev server**，再用 `curl http://localhost:5600/src/<文件>` 校验服务内容与磁盘一致后继续排查其他问题，避免误判为代码 bug 白耗时间
+- 预防：契约包重建（dist 变更）后顺手重启 server（它 require 的是编译产物）；同规则适用于 client
+
+
+## 前端（Vue / naive / AG Grid / EntryTable）
+
+**㊲ 滚动容器内的绝对定位层滚动后整体错位 scrollTop、溢出不被裁剪、不随内容滚动（2026-09-21 发现，EntryTable 候选下拉）**
+
+- 症状：候选下拉在表格滚动后位置整体偏移一个 scrollTop（判定说上翻/下方展开、画出来却在别处），层底溢出滚动容器可视区不被裁剪（盖到表格外区域或被页面层容器裁掉），滚动表格时层钉死原地不跟随输入格；scrollTop=0 时一切正常——所有不滚动的走查与 e2e 全绿掩盖了它（d67c421 对同症状修的是上翻判定数学，没修中，真根因在此）
+- 根因：层是 `.entry-table-wrap`（overflow:auto）内的 `position:absolute`，但 wrap 没声明 `position:relative`——绝对定位的包含块取"最近的 positioned 祖先"，实际落在外层 `.entry-table-root`（relative）上。use-suggest 的 top/left 按"视口坐标 + 滚动量"的内容坐标计算，这套数学以包含块 = 滚动容器为前提；包含块在外时内容坐标被按根坐标解释（差值恰为 scrollTop/scrollLeft），且 CSS 规则上包含块在滚动容器之外的 abs 后代不参与该容器的滚动与裁剪
+- 处置：`.entry-table-wrap` 补 `position: relative`（一行修复；Playwright 探针实证三项全部归位——滚动态锚定格底/层不出容器/随内容滚动跟随）；e2e 补 scrollTop>0 的滚动几何用例守住
+- 教训：①滚动容器内挂绝对定位层，容器必须自证 `position:relative`——"DOM 上在容器里" ≠ "坐标系上在容器里"；②浮层几何的 e2e 断言必须含滚动场景，scrollTop=0 时内容坐标与视口坐标重合，任何包含块错误都测不出来
+
+
+---
+
+**㊱ 大小写漂移：磁盘文件名 / git 索引 / import 串三者大小写不一致，NTFS 上蒙混、vue-tsc 模块图一变即爆 TS1261（2026-09-20 发现，sale/pos.vue）**
+
+- 症状：移动组件目录这类"与路由页无关"的重构后，vue-tsc 突然报 `TS1261: Already included file name '.../sale/Pos.vue' differs from '.../sale/pos.vue' only in casing`——报错点在 router，看起来和改动毫无关系
+- 根因：Windows NTFS 大小写不敏感 + git `core.ignorecase` 不检测大小写改名，磁盘改名/新写 import 串时大小写可以悄悄漂移（本例：磁盘与索引都是 `pos.vue` 小写，router 里写的是 `Pos.vue` 大写）；Vite 解析同样不敏感所以 dev/build 全绿。vue-tsc 对同一文件"import 串 casing"与"include glob 磁盘 casing"两次收录，模块图解析顺序一变即撞
+- 处置：import 串以**磁盘实际文件名**为准逐字修正（`@/pages/sale/pos.vue`）；全仓排查用 `Get-ChildItem` 磁盘名 vs `git ls-files` 索引名 vs router/导入串三方比对
+- 教训：①大小写敏感环境（Linux CI/构建机）下这类漂移是直接 Module not found，Windows 开发机上 typecheck 绿 ≠ 可部署，重大重构后值得跑一次 WSL/Linux 侧 typecheck；②git 检测不到大小写改名，盘上改名必须 `git mv` 显式做（2026-09-15 PascalCase 迁移漏掉了这层，存量 `edit.vue/list.vue/print.vue/return.vue` 索引小写、磁盘大写的漂移仍在，待统一时一次性收口）
+
+**㉟ EntryTable 接入后"页面崩了"：单据头/结算区消失、表格不满宽——消费方页根没给高度/宽度链（2026-09-19 发现，sale/Pos.vue）**
+
+- 症状：开单页只渲染出标题 + 自然高度的表格（一两行 + 合计行），表格下大片空白，结算卡整个不见；表格右侧出现裁断的列。无任何报错、ErrorBoundary 不触发（树是完整挂载的）
+- 根因：MainLayout 的 `<main>` 是**定高的 row-flex + overflow-hidden**，页组件根是它的 flex 子项——①根 div 没接 `h-full` 却被 align-items:stretch 拉到全高，EntryTable 根是 `height:100%`（表头吸顶/合计吸底依赖），撑满后被推出的兄弟节点（结算卡）被 overflow:hidden 裁掉，那片"空白"就是表格滚动容器的白底；②没接 `w-full` 时 row-flex 子项按内容收缩，wrap 又有 `contain: inline-size`（内在宽度按无内容计，坑㉚），表格宽没有任何来源。旧 AG Grid 版表格是自然高度组件，同样的页根侥幸能看，换 EntryTable 即崩——**组件隐式高度契约迁移时必须逐个核对消费页布局**
+- 处置：按 frontend.md 开单页布局骨架重写页根——`flex h-full w-full flex-col`（上限宽 `max-w-[1180px]`），标题 `flex-none` → 表格区 `min-h-[340px] flex-1`（表格内部滚动）→ 结算卡 `flex-none`；`min-h-[340px]`（≈8 行）兼作小屏兜底，页根 `overflow-y-auto` 在高度不足时整体滚动、正常屏幕不触发
+- 教训：EntryTable（及一切 `height:100%` 链的封装表格）对宿主有两条隐式要求——**一条到挂载点的确定高度链**（坑㉓同源）与**显式的宽度来源**（w-full；contain:inline-size 之后组件不再自发撑开）。消费页必须照 frontend.md 骨架三段式接线，"表格区一个组件裸放在页根里"就是崩溃配方
+
+**㉞ naive 组件渲染的 DOM 拿不到 scoped 属性——scoped 规则与 :deep 全部失效，class 却在（2026-09-18 发现，EntryTable 面板换 n-scrollbar）**
+
+- 症状：给 `<n-scrollbar class="col-settings-list">` 写 scoped 规则（含 `:deep(.n-scrollbar-rail--*)`），max-height/rail 偏移全部无效（元素 computed 还是 naive 默认值），但 `querySelector('.col-settings-list')` 找得到元素、class 也在——规则没命中
+- 根因：class/style 是 attrs，经 fallthrough 落到 naive 渲染的根元素；而 **scoped CSS 依赖的 data-v scopeId 不走 attrs**，naive 公开 Scrollbar → 内部 Scrollbar 的双层组件封装（内部 `inheritAttrs: false` + 自定义渲染链）不透传 scopeId，元素上没有 data-v 属性，`.xxx[data-v]` / `:deep` 编译产物全部不命中。普通 Vue 组件（如 vue-draggable-plus）单层封装，scopeId 正常穿透，别混为一谈
+- 处置：对 naive 渲染的 DOM，样式一律 ①attrs 内联（`style="..."` 落根，优先级最高）或 ②声明式 props（`content-style` / `vertical-rail-style` / `horizontal-rail-style` 等，内部组件显式声明并合并进对应元素的 style）；需要伪元素/伪类（hover 等）时就地写全局样式块并挂自有标记类。另注意 naive 滚动条根默认 `overflow: hidden`（会裁掉负偏移的外置 rail）与 `height: 100%`（依赖父级定高）
+- 教训：判断 scoped 规则是否命中，先看目标元素身上有没有 data-v 属性——teleport 与组件封装链都会让 scopeId 断链；"class 在但样式不生效"= 规则没命中，不是优先级问题
+
+**㉝ Vue 函数 ref 的卸载回调（null）按 DOM 序可能晚于新元素挂载——单例引用登记必须带属主守卫（2026-09-18 修复，EntryTable 跳格丢焦点）**
+
+- 症状：数量列拖到商品名称前面后，候选选中商品跳到数量格：格激活了但 input 无焦点无全选（`?.focus()` 静默失败，无任何报错）；数量在名称后面时一切正常——典型方向性 bug
+- 根因：单例 input 靠函数 ref 登记引用（`focusActive` 在 nextTick 后 focus+select）。跳格时旧格 input 的卸载与新格 input 的挂载在同一次 patch，**按 DOM 序执行**：向行首方向跳 = 新格先挂载（ref(el) 登记）、旧格后卸载（ref(null) 无条件覆盖），nextTick 后引用已是 null；向行尾方向跳时卸载在前，掩盖了问题
+- 处置：ref 回调带属主（行下标 + 列 key），只有属主 === 当前激活格时才允许登记/清除（激活态变化总是先于渲染发生——setActive/clearActive 先改 activeCell 再触发 patch，属主比对即可与 patch 顺序彻底解耦）；activeCell 为 null 时无条件清空防陈旧引用
+- 教训：同一次更新里"一卸一挂"的单例 ref，卸载回调的 null 不能无条件覆盖登记；凡 `ref?.focus()` 这类可选链静默失败都没有痕迹，方向性 bug（向后正常、向前坏）优先怀疑与 DOM 序相关的执行顺序
+
+**㉜ SortableJS 拖拽的合成事件 GUI 测试要点（2026-09-18，EntryTable 面板拖拽迁移回归时踩）**
+
+- 症状：合成 PointerEvent 驱动 SortableJS 拖拽"怎么都不重排/不提交"，白费三轮排查（组件本身是好的）
+- 三个非直觉点：①fallback 模式的落点处理（_onDrop）绑在 **mouseup** 上而非 pointerup——合成收尾必须 pointerup+mouseup **成对**发（真实浏览器里两者天然成对，合成环境不会）；②重排判定靠 **setInterval(50ms) 轮询 `_emulateDragOver()`**（内部 elementFromPoint 找落点），内嵌浏览器后台标签的定时器被节流到 ≥1s（坑㉒的深层形态），测试要等 ≥1.5s 或手动调一次 `_emulateDragOver()`（实例挂在容器的 `Sortable+时间戳` expando 属性上）；③跟随指针的 ghost/follower 要等 rAF 调度的 `_dragStarted` 之后才创建，pointerdown 后同帧断言必然为空
+- 另：被拖行的坐标必须在滚动容器的**可视区**内——折叠区里的行真实事件与合成事件都打不到（elementFromPoint 返回的是盖在上面的其他元素），先 `scrollTop=0` 或 `scrollIntoView`
+- 排查利器：给实例 options 的 onUpdate/onEnd/onSort/onMove 包一层计数日志，一次拖拽立刻看出断在哪一环
+
+**㉛ NPopover teleport 浮层拿不到组件根上的 CSS 变量 + var() 引用拼错变量名，同症"静默透明"（2026-09-18 发现，EntryTable 配置面板）**
+
+- 症状：面板里引用 `var(--et-*)` 的样式全部静默降级——分隔线显示为黑色（border-color 落到 currentColor）、拖拽高亮底色透明（背景消失）、悬停变色失效；全程无报错、typecheck/lint 全绿
+- 根因（两层叠加）：①CSS 自定义属性沿 **DOM 树**继承、与组件树无关——NPopover 内容 teleport 到 body，面板子树不在组件根（`.entry-table-root`）之内，根上声明的 `--et-*` 全部不可见；旧实现的主色插入线 `background: var(--et-primary)`（无 fallback）因此一直是透明的，此前无人发现。②新加的拖拽高亮写了 `var(--et-primary-bg)`，而组件当时声明的浅主色 token 是 `--et-row-hover`（该变量 2026-09-22 起更名 `--et-highlight-bg`——主表行悬停换中性灰新语义，浅蓝高亮语义归新名）——拼错变量名与 teleport 断链是同一种表现（guaranteed-invalid → initial 值）
+- 处置：变量声明选择器写成 `.entry-table-root, .col-settings-panel` 两根共享（面板内容是本组件模板节点，teleport 后仍带 scoped 属性，规则与变量都生效）；浮层内引用优先给字面量 fallback（`var(--color-primary, #1677ff)` 形态）
+- 教训：往 teleport 类组件（popover/modal/drawer 浮层）里写样式，先问"这个 DOM 节点的祖先链上有没有变量声明者"，没有就把声明提升/共享到浮层根节点；排查"颜色没生效"先 `getComputedStyle(el).getPropertyValue('--var')` 看 computed 值、再 dump `document.styleSheets` 里解析后的 rule cssText，比反复改样式猜快
+
+**㉚ EntryTable 拖宽列后表格不出横向滚动条、重置缩不回——min-width 沿 flex 链传染撑大滚动容器（2026-09-18 修复）**
+
+- 症状：表头手柄把任一列拖宽到超出容器后，表格不出横向滚动条，超宽内容被最外层 `overflow:hidden` 静默裁掉；双击重置后表格也缩不回去；宽屏下刚拖一点整表就变宽（弹性列不吸收增量）
+- 根因（两层叠加，DOM 逐级测量实锤）：①表格 min-width（8ad5130 引入）成为滚动容器 `.entry-table-wrap` 的内在宽度来源，沿"页面根 = main（row flex）的 flex item（`min-width:auto`，自动最小尺寸 = 内容 min-content）"链把整条 flex 链撑到与表格同宽——wrap 自己永远不比表格窄，`overflow:auto` 无从生效；演示页根节点缺全站页根宽度契约（`w-full`/`flex-1`，product List/ListShell/FormShell 都有）时必现。②`minColumnWidth` 对弹性列取"当前渲染宽"回灌进 min-width 形成正反馈：渲染宽本身是被 min-width 撑出来的产物，再喂回去就把撑大的宽度固化（重置失效）
+- 处置：滚动容器加 **`contain: inline-size`**（行向尺寸包含，内在宽度按"无内容"计，不再向祖先传染；附带 layout containment 不影响容器内 absolute 定位的候选下拉，wrap 本就 `position:relative`）；min-width 语义改为"各列定义宽之和，弹性/百分比列按 60px 下限，仅拖拽中的列取实时值"（无回路、幂等）；演示页根节点补 `w-full`
+- 教训：给 `overflow:auto` 滚动容器的内容设 min-width 时，必须确认容器的内在宽度不参与祖先布局——flex item 的自动最小尺寸会把内容宽度一路传染到布局根，链上任一环 `min-width:0`（或容器 `contain: inline-size`）可断；阻断点选在组件自身而非要求每个消费方记得补 `min-w-0`。min-width 这类"下界"计算只允许引用声明值（列定义宽/覆盖值/常量下限），禁止引用会被它自己影响的测量值（渲染宽）——下界算式引用输出即正反馈
+
+**㉙ EntryTable 悬停/激活切换 span ↔ input 时文字跳动（2026-09-16 修复）**
+
+- 症状：鼠标移入/移出可编辑格，文字上下跳 1px；右对齐的数量/单价列更明显——悬停时文字从右侧跳到左侧，修了对齐后又整段"消失"
+- 根因（三个独立问题叠加，均由截图像素级比对实锤）：①**`<input height:100%>` 的文字比同字体同行高的 span/div 低 1px**——Chrome 对输入框内部再做一次垂直居中，其像素吸附与普通块不同，且与 line-height 设成多少无关（22.4/33/34/normal 全部低 1px）；只有 `height:auto`（输入框高度 = 自身行盒，交给外层 flex 居中）才与 span 逐像素重合；②Chromium UA 样式给 `input/textarea/select/button` 写死 **`text-align: start`**，td 上的 `text-align:right` 不会被继承；③input 作 flex 子项的**自动最小宽度 = 固有宽度（size=20，约 170px）**，`flex:1` 在 100px 窄列里照样溢出 td 被 `overflow:hidden` 裁掉——文字左对齐时只表现为"往左跳"，右对齐后直接推出可视区
+- 处置（entry-table/EntryTable.vue `.entry-input`）：去掉 `height:100%`、加 `min-width:0` 与 `text-align:inherit`；四态（普通/悬停/激活/退出）× 左右对齐两列的文字包围盒像素级一致。曾试过"行高 = 单元格内容高（33px）让两边都不经居中"——对 input 无效，已回退。同日后续打磨把悬停预览改为纯 CSS（不再悬停即换 input），span↔input 切换只剩点击激活一处
+- 教训：span ↔ input 原位切换要做到零跳动，input 必须与文本节点是**同一种盒**（同行盒、同居中方式、同宽），不能指望 `height:100%` + 内部居中对齐；表单控件的 UA 样式（text-align/最小宽度/字体）不是继承的，逐项显式接管。验证"文字跳动"这类亚像素问题不要靠肉眼——用截图 + 深色像素包围盒比对（阈值 140，弱色文字 200，排除主色描边 `b > r+60`）
+
+**㉘ NSelect `#action` 插槽内自定义按钮/输入框：一点菜单就关、回车误选高亮项（2026-09-10 修复，商品表单品牌/单位下拉）**
+
+- 症状：品牌/单位下拉底部"+ 新增品牌"一点，菜单立即关闭，输入框根本出不来；修好后又发现在新增输入框里回车，naive 会顺手 toggle 当前高亮选项、菜单不收起
+- 根因（三层叠加，均在 naive 源码实锤）：①`Select.handleMenuMousedown` 对 `happensIn(e,'action')` 区域**故意不 preventDefault**（选项区才 prevent），所以点 action 区按钮时焦点原生移到按钮；②菜单根节点在 action 插槽后紧跟一个 `tabindex=0` 的 0×0 `FocusDetector`，`onFocus → onTabOut → closeMenu()`——聚焦中的按钮被 `v-if` 切换卸载后，Chromium 把焦点顺延给 DOM 里下一个可聚焦元素 = FocusDetector，菜单关闭；③菜单根节点 `onKeydown` 接 NSelect 的 `handleKeydown`，插槽内输入框的 Enter/方向键冒泡上去会被当成菜单键盘操作（有高亮项就 `handleToggle`）
+- 处置（product/form/CreatableSelect.vue）：action 区所有按钮 `@mousedown.prevent`（click 照常，焦点全程不落到按钮）；新增输入框只用 `inputRef.focus()` 显式聚焦（去掉 `autofocus`，插入时自动聚焦的 relatedTarget 为 null 会撞 `handleTriggerBlur` 关菜单）；输入框卸载前先 `selectRef.focusInput()` 把焦点还给触发器文本框——**注意 filterable 下 `focus()` 只聚焦 wrapper 并重渲染输入框，焦点会被顺延到表单下一个控件，必须用 `focusInput()`**；action 内容外包一层 `@keydown.stop`，Enter/Escape 自行处理并跳过 `isComposing`；`watch(show)` 关闭即复位新增态
+- 教训：往 naive 浮层（select-menu/popover）里塞可聚焦控件，先看它的 blur/focusout 守卫怎么判 `relatedTarget`、有没有 FocusDetector 之类的焦点哨兵，把每一次焦点转移写成显式调用，不让浏览器"焦点顺延"替你决定；插槽内的键盘事件默认会冒泡进组件自己的快捷键处理，要隔离
+
+**㉗ naive 表单数值/数组字段的 `required` 规则必须显式 `type`，否则选了值仍报"请选择"（2026-09-09 发现，商品表单页）**
+
+- 症状：下拉已选中（显示"瓶"、模型 `unitId = 1`），点保存却卡在校验，字段下红字"请选择单位"，无请求无 toast；`formRef.validate()` 拒绝项为 `{ field: 'unitId', fieldValue: 1 }`——值明明有
+- 根因：async-validator 只对**纯 `{ required, message }`** 形态的规则走专用 required 校验器；规则一旦多出 `trigger` 等任何键，就落到默认 `type: 'string'` 校验器，`rule.type` 被补成 'string' 后对数字/数组值做类型检查失败，错误文案套用规则的 message，看起来像"没填"。node 直跑 async-validator 4.2.5 可稳定复现：`{required:true,message,trigger:'change'}` + 数值 → FAIL，去掉 trigger 或加 `type:'number'` → PASS
+- 处置：数值 id 字段（单位/品牌/供应商/客户/商品/角色等下拉）规则写 `{ required: true, type: 'number', ... }`，级联路径（`number[]`）写 `type: 'array'`；本次已全站修正 11 处（product/purchase×3/fund/inventory×2/system）
+- 教训：naive 表单里凡 v-model 不是字符串的字段，required 规则一律带 `type`；排查"选了却说没选"先用组件实例直接 `formItem.validate()` 看 `fieldValue`，比猜 v-model 快
+
+**㉖ naive NScrollbar 滚动条画到容器外后滚动失效（2026-09-08 发现，side-nav 侧栏）**
+
+- 症状：为把侧栏滚动条画到 100px 边界外给 `.n-scrollbar` 加 `overflow: visible` 后，侧栏不再滚动（`scrollHeight === clientHeight`），滚动条永久消失；且内容底部的菜单项被窗口裁掉
+- 根因：flex 子项的 `min-height: auto` 只在 overflow 为 visible 时等于内容最小高度——`.n-scrollbar` 默认 `overflow: hidden`（隐式 min-height 0，能被 flex 正常压缩到 logo 之外的剩余空间）；改 visible 后最小高度回到内容高度，flex 不再收缩 → 容器与内容等高 → 无溢出 → 无滚动条
+- 处置（SideNav.vue）：NScrollbar 上补 `flex-1 min-h-0` 显式约束在剩余空间；rail 外移用 Tailwind 任意变体设 CSS 变量 `[&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]`（rail 定位/宽度全走 `--n-scrollbar-*` 变量，元素自身变量优先于从 wrapper 内联样式继承的值，无需 important；公开 NScrollbar 不声明 `verticalRailStyle` prop，传了只会落到 wrapper 的 HTML 属性上）
+- 教训：改 flex 子项 overflow 时先想 flexbox 隐式最小尺寸（min-height: auto 只在 visible 时生效）；定制 naive 内部元素优先找它暴露的 CSS 变量而不是 hard-cover 类选择器
+
+**㉓ DataTable 表格 DOM 完整但视觉一片空白——ag-grid-vue3 不给挂载 div 默认宽高（2026-09-06，商品列表发现）**
+
+- 症状：商品列表（及所有用 DataTable 的页面）表格区域空白，但 `domSnapshot()` 里表头/行/分页全在、数据正常；测量 `.ag-root-wrapper` 高度为 0——v33+ Theming API 布局里表头与行容器都是绝对定位内容，被 `overflow: hidden` 的零高度根节点整体裁掉
+- 根因：主题 CSS `.ag-root-wrapper.ag-layout-normal { height: 100% }` 依赖挂载 div 有确定高度，内部无任何在流内容可撑开；**ag-grid-vue3 封装不给挂载 div 任何默认宽高**——`<ag-grid-vue>` 不传样式则挂载 div 高度塌陷为 0
+- 处置：DataTable.vue 模板给 `<ag-grid-vue>` 显式 `style="width: 100%; height: 100%"`（Vue 默认 inheritAttrs 透传到挂载 div；autoHeight 模式不受影响——100% 相对 auto 高度父级解析为内容高度）
+- 教训：跨框架封装层迁移时，框架包的隐式行为（封装组件默认样式/默认 props）必须用"渲染产物对比"验证，不能只对照自家 CSS；AG Grid v33+ Theming API 的高度契约 = 必须有一条到挂载 div 的确定高度链
+
+**㉑ AG Grid Vue 行内可编辑控件必须 Options API `methods.refresh` 返回 true（2026-09-06）**
+
+- 症状：可编辑行表格（POS 开单等）里函数式 renderer 渲染的输入框，任意格 patch 触发行刷新后被销毁重建，打字丢焦点
+- 根因：AG Grid 对无 refresh 的 cell renderer 一律销毁重建；Vue SFC `<script setup>` 组件的方法不在 options 上，AG Grid 包装层探测不到
+- 处置：行内输入格一律用工厂产出的 Options API 组件——通用金额/数量格 `editableStringCell({ read, write, min, max, precision, width })`（components/ui/data-table/editable-string-cell.ts），POS 键盘流专用格 pos-cells.ts 的 PosNumberCell/PosProductCell（聚焦冻结受控值 + `methods.refresh` 返回 true）；展示格用 `cellRendererFn((p) => h(...))`（无状态，重建无感）。坑⑯ 的列宽合并逻辑照旧成立，且 widths 必须 `shallowRef`（ref(new Map) 的深层响应会让拖拽每帧重建 columnDefs）
+
+**⑳ naive-ui 日期格式 token 是 date-fns 风格，与 dayjs 大小写不同（2026-09-06，Vue 迁移发现）**
+
+- 症状：NDatePicker 存出的值格式不对（如 `YYYY-MM-DD` 原样字符串或日期错乱），且不报任何错
+- 根因：naive 内部日期库是 date-fns，`value-format`/`formatted-value-format` 的 token 为 `yyyy-MM-dd`（年小写）；dayjs 是 `YYYY-MM-DD`（年大写）
+- 处置：日期选择器统一 `:formatted-value` + `value-format="yyyy-MM-dd"`（字符串进出，配合 money.md 时间字符串契约）；业务侧展示格式化仍走 dayjs 工具，两套 token 不混用
+
+**⑲ vue-query 返回值必须 setup 顶层解构，脚本 `.value`、模板直用（2026-09-06，Vue 迁移定稿）**
+
+- 症状（若违反）：模板把 Ref 对象渲染出来（页面显示 serialize 后的内容）或脚本里响应性丢失、列表不随分页刷新
+- 根因：vue-query 返回对象各属性是 ref；在模板里经普通对象属性访问不会自动解包，随意保存中间变量容易踩混合形态
+- 处置：**`const { data, isFetching } = useQuery(...)` 一律在 setup 顶层解构**；脚本内 `data.value`、模板内 `data`；响应式选项（enabled/queryKey 中的参数）传 `computed(() => ...)` 或 ref
+
+**⑱ Vite 编辑风暴后 ErrorBoundary 报"xxx is not defined"但源码无错（坑①的变体，2026-09-06）**
+
+- 症状：批量重构 import（全站替换表格组件）后，页面白屏进 ErrorBoundary："Table is not defined"——但全仓 grep 无任何裸 `Table` 引用，typecheck 全绿
+- 根因：仍是坑①的 Vite 模块图损坏；HMR 增量更新把新旧模块拼出不一致的依赖图，运行时缺标识符
+- 处置：重启 client dev server 即愈（必要时删 node_modules/.vite）。**重构 import 之后页面报"xxx is not defined"而静态检查全绿 = 先重启 dev server，不要排查代码**
+
+**⑯ AG Grid 新 columnDefs 会重置运行时列宽，持久化必须渲染期合并（2026-09-06，DataTable 落地时发现）**
+
+- 症状：gridReady 时 `applyColumnState` 恢复的列宽，在任意一次父组件重渲染（TanStack Query refetch → 业务列数组重建）后被静默重置回列定义值；且重置本身触发 `columnResized(finished=true)` 事件，把重置后的宽度**回写 localStorage 污染持久化数据**（首次复验时 140 被打回 90 并落盘）
+- 根因：AG Grid 应用新 columnDefs 时按列定义重建列状态，此前经 api/事件设置的运行时宽度不保留；"ready 时点一次性应用 + 每次渲染重建配置对象"天然冲突
+- 处置（data-table/column-state.ts + DataTable.vue）：放弃 applyColumnState，改为**渲染期把持久化宽度合并进 colDefs**（内存 ref 在拖拽结束即时更新为合并基准，localStorage 防抖 300ms 做跨挂载持久层）——对列定义身份变化天然免疫，无回声事件
+- 教训：AG Grid 中凡"运行时设置的状态 + 每次渲染重建配置"组合，状态必须在配置对象生成时合入，不能依赖某个时点一次性注入；验证持久化链路要连跑"拖拽 → 落盘 → 刷新恢复 → 触发重渲染不回退"四步
+
+**⑭ 异步候选 + 回车选首条：结果后到时无 pending 高亮，Enter 无反应，须显式兜底（M4 走查发现，2026-09-05；2026-09-22 改写为框架无关教训）**
+
+- 症状：商品搜索"输入回车选中首条"失效——下拉开着、首条可见，但无激活高亮项，Enter 无反应
+- 根因：下拉组件的"默认高亮首条"只在选项数组同步替换时生效；远程搜索结果**后到**（防抖/网络延迟）时选项数组被再次替换，激活高亮不会重置到首条——真实用户键盘流与自动化环境一致复现
+- 处置：在包裹元素 onKeyDown 兜底——下拉开着且无 pending 高亮项时显式选中首条（pos-cells.ts 的 PosProductCell 已实现 naive 版）；EntryTable suggest 的"到达即选首条"竞态兜底是同源思想（见 entry-table README §11.3）
+- 教训：凡"异步候选 + 回车选首条"的键盘流，必须验证"结果后到"这条时序，不能只测同步选项
+
+**⑦ Vite 预构建缓存陈旧导致契约新端点 undefined（已发生 1 次）**
+
+- 症状：契约包新增端点后，前端页面调用报 TypeError（xxx is not defined / reading 'length'），页面崩溃或 mutation 静默失败；curl http://localhost:5600/src/... 服务内容与磁盘一致（易误判为组件 bug）
+- 根因：workspace 包 @butler/api-contracts 走 Vite 预构建缓存（node_modules/.vite/deps），dist 重建后缓存不自动失效，浏览器拿到的还是旧版契约
+- 处置：vite.config.ts 已设 optimizeDeps.exclude: ['@butler/api-contracts', '@butler/money-core'] 根治；若仍遇，删除 client/node_modules/.vite 后重启 dev server
+- 教训：排查"新端点 undefined"先在页面内验证契约对象（import('/src/api/product.ts') 后打印 keys），而非怀疑组件代码
+
+
+## 后端与工程
+
+**⑬ SQL 乘法聚合 scale 相加，裸 ::text 打爆 dec() 形态预检（已发生 1 次，2026-09-05）**
+
+- 症状：销售报表/仪表盘对毛利可见角色必 500（日志 `MoneyError: 非法金额: 37.020000` 这类 6 位小数文本）
+- 根因：Postgres numeric 乘法**小数位相加**——qty decimal(12,2) × cost_price decimal(12,4) 乘积 scale=6，`SUM(...)::text` 原样输出 6 位小数文本，被 `dec()` 契约同源形态预检（≤4 位）拒绝；纯函数单测测不到 raw SQL 链路
+- 处置：乘法聚合一律 `ROUND(..., 2)` 收口再 `::text`（Postgres ROUND 半远离零，与 HALF_UP 同口径）；report-sql.test.ts 源码扫描哨兵兜底；testing.md 集成测试落地后补真库用例
+
+**⑪ 报表/仪表盘时间窗口用 JS Date 参数导致"今日"变"昨日"（已发生 1 次，2026-09-04 修复）**
+
+- 症状：仪表盘"今日销售额"显示的是昨天的数字；销售报表按日分组缺今天这一行；趋势图却正确
+- 根因：`new Date('YYYY-MM-DDT00:00:00')`（东八区零点）作为参数传给 `$queryRaw`/Prisma filter 与 `@db.Date` 列比较时，经驱动序列化（UTC 往返）后日期部分退回一天——所有"今日/本月"窗口整体前移一天；白天使用时 `trend`（窗口宽 30 天）看不出，单日窗口全错。属存量 bug，金额 string 重构的 GUI 走查暴露
+- 处置：报表时间窗口一律传 'YYYY-MM-DD' **字符串**参数并在 SQL 显式 `::date`/`::timestamp` 收口（report.service.ts 已全量改写），money.md「契约与前端边界」已沉淀为规则
+- 教训：与日期列比较永远不用 Date 对象参数；涉及"今日"的数字要用 psql `GROUP BY sale_date` 交叉验证
+
+**⑩ 共用响应 DTO 增删字段导致其他端点前端校验拒绝（已发生 1 次，2026-09-03）**
+
+- 症状：销售单列表页空白无数据，接口直调（curl/PowerShell）返回正常
+- 根因：给 `SalesOrderDtoSchema`（列表/详情共用）加了 `returnedQty` 字段后只补了详情端点，列表端点返回缺字段——dev 模式前端 zod 运行时校验对字段缺失直接拒绝整个响应
+- 处置：其他端点返回补占位值；**教训：改动共用响应 Schema 的字段后，必须 grep 该 Schema 的全部引用端点逐一核对返回体**（`grep -rn "SalesOrderDtoSchema" packages/api-contracts/src`），不能只改一个
+- 预防：共用 DTO 的可选聚合字段一律声明为 `.optional()` 或 `.default(占位)`，让缺失天然合法
+
+**⑧ zod v4 禁止对含 refinement 的 schema 做 omit/extend（已发生 1 次，server 启动即崩）**
+
+- 症状：`pnpm typecheck` 全绿但 server 启动即崩：`.omit() cannot be used on object schemas containing refinements`
+- 根因：zod v4 中 `.refine()` 返回的不是 ZodObject，对其调用 `.omit()/.extend()` 运行时抛错——类型层查不出来，只有真跑才暴露
+- 处置：契约里把基础字段定义为不带 refine 的 Base schema，omit/extend 在 Base 上做，refine 统一追加在各最终 schema 上（见 product.ts 的 ProductSaveBaseSchema + minMaxRefine）
+- 教训：契约新增带 refine 的 schema 后，必须实际启动一次 server 验证，不能只看 typecheck
+
+**③ 契约包循环依赖（已发生 1 次，规则已写入 structure.md）**
+
+- 症状：server 启动即崩 `PageQuerySchema is not defined`（CJS 产物求值顺序错乱），ESM 下可能静默正常更具迷惑性
+- 处置：公共构件下沉独立文件，子模块从具体文件导入；见 structure.md 工程规则

@@ -50,7 +50,7 @@ const AG_TABLE_DEFAULT_COL_DEF = {
 } satisfies ColDef;
 
 // 列宽持久化：挂载时从 localStorage 灌入内存基准，此后拖拽即时更新内存、防抖落盘。
-// shallowRef：Map 内容变化不触发本组件重算（对齐 React 版 ref 语义）——
+// shallowRef：Map 内容变化不触发本组件重算——
 // 合并只发生在列定义重建时，拖拽中的实时宽度由 AG Grid 自身管理
 const widths = shallowRef(
   new Map<string, number>(
@@ -61,7 +61,7 @@ const widths = shallowRef(
 );
 
 // 渲染期把持久化宽度合并进列定义（colId 优先取显式 colId，其次 field）——
-// 业务列数组每次重建时，已调宽的列不会被重置回代码里的初始宽度（9.9 ⑯）
+// 业务列数组每次重建时，已调宽的列不会被重置回代码里的初始宽度（pitfalls ⑯）
 const mergedColumns = computed(() => {
   const w = props.persistenceKey ? widths.value : undefined;
   if (!w?.size) return props.columns;
@@ -135,7 +135,7 @@ let unbindPersistence: (() => void) | undefined;
 
 function handleGridReady(event: GridReadyEvent<TData>) {
   const api = event.api;
-  // apiRef 是句柄式 prop（同 React RefObject 语义）：grid 就绪赋值、销毁置空
+  // apiRef 是句柄式 prop：grid 就绪赋值、销毁置空
   // eslint-disable-next-line vue/no-mutating-props
   if (props.apiRef) props.apiRef.value = api;
   if (props.persistenceKey) {
@@ -271,8 +271,8 @@ function handlePageSizeChange(ps: number) {
     :style="containerStyle"
   >
     <div :class="isAutoHeight ? 'min-h-0 flex-none' : 'min-h-0 flex-1'">
-      <!-- 主题 CSS 的 .ag-root-wrapper 高度 = 挂载 div 的 100%，ag-grid-vue3 不像
-           ag-grid-react 会默认给挂载 div width/height 100%，缺了整条高度链塌陷为 0（表格不可见） -->
+      <!-- 主题 CSS 的 .ag-root-wrapper 高度 = 挂载 div 的 100%，ag-grid-vue3 不给挂载 div
+           任何默认宽高，缺了整条高度链塌陷为 0（表格不可见，pitfalls ㉓） -->
       <ag-grid-vue
         style="width: 100%; height: 100%"
         v-bind="passthroughOptions"

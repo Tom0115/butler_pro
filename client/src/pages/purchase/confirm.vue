@@ -14,7 +14,7 @@ import { cmpMoney, lineAmountText, subText, sumText } from '@/utils/money';
  * 带出原单明细，默认实收 = 剩余未收数量、实收单价默认原订购单价；
  * 实收数量/单价可改（允许超收赠品、到货议价）；本批运费按实收金额比例摊入成本（A6）。
  * 确认动作（服务端单事务）：加库存 + 重算移动加权均价 + 最近进价/默认供应商联动。
- * 金额/数量（9.10 string 模式）：行状态与提交均为 canonical 文本。
+ * 金额/数量（money.md string 模式）：行状态与提交均为 canonical 文本。
  */
 
 interface ConfirmRow {

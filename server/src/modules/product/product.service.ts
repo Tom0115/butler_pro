@@ -500,7 +500,7 @@ export class ProductService {
     },
     canSeeCost: boolean,
   ): ProductDto {
-    // Decimal → canonical 文本（9.10 string 模式）：金额两位/成本四位，契约 DTO 工厂按此校验
+    // Decimal → canonical 文本（money.md string 模式）：金额两位/成本四位，契约 DTO 工厂按此校验
     const txt = (v: unknown): string => moneyText(v as DecInput);
     const txt4 = (v: unknown): string => costText(v as DecInput);
     return {

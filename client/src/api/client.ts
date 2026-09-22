@@ -3,7 +3,7 @@ import { ERR, type ApiResponse } from '@butler/api-contracts';
 import { useAuthStore } from '@/store/auth';
 import { toastError } from './toast';
 
-/** 类型化请求实例（9.4 请求封装：token 注入 / 唯一弹点 / 401 跳登录） */
+/** 类型化请求实例（frontend.md 请求封装：token 注入 / 唯一弹点 / 401 跳登录） */
 export const http = axios.create({
   baseURL: '/api',
   timeout: 30000,
@@ -35,7 +35,7 @@ function handle401() {
   }
 }
 
-// 响应拦截：按 9.3 协议解析（401 → 清登录态跳登录；业务错误 → 默认 toast；成功 → 返回 data）
+// 响应拦截：按 api.md 协议解析（401 → 清登录态跳登录；业务错误 → 默认 toast；成功 → 返回 data）
 http.interceptors.response.use(
   (res) => {
     const body = res.data as ApiResponse<unknown>;

@@ -49,7 +49,7 @@ const trendOption = computed(() => {
       {
         type: 'line',
         name: '销售额',
-        data: d.value.trend30d.map((t) => moneyToNumber(t.amount)), // 仅图表展示终点转 number（9.10）
+        data: d.value.trend30d.map((t) => moneyToNumber(t.amount)), // 仅图表展示终点转 number（money.md）
         smooth: true,
         showSymbol: false,
         areaStyle: { opacity: 0.12 },

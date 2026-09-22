@@ -1,5 +1,5 @@
 // 集中解析 env 并做启动期校验（fail fast：关键配置缺失/不合法直接拒绝启动，
-// 杜绝"空字符串 JWT_SECRET 静默签发可伪造 token"这类事故，见 9.5 配置读取）
+// 杜绝"空字符串 JWT_SECRET 静默签发可伪造 token"这类事故，见 backend.md 配置读取）
 export default () => {
   const jwtSecret = process.env.JWT_SECRET;
   const databaseUrl = process.env.DATABASE_URL;

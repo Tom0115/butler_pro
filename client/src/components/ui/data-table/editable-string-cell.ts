@@ -3,7 +3,7 @@ import MoneyInput from '@/components/ui/MoneyInput.vue';
 /**
  * 行内可编辑金额/数量格（字符串受控 + refresh 契约）。
  * 行内任意一格 patch 都会触发 AG Grid 行刷新；无 refresh 的 renderer 会被销毁重建导致
- * 打字丢焦点（9.9 ⑰ 的 Vue 等价物）——本组件用 Options API methods.refresh 返回 true
+ * 打字丢焦点（pitfalls ㉑）——本组件用 Options API methods.refresh 返回 true
  * 保持 DOM，仅更新行参数。采购确认/盘点录入等"受控输入格"一律经本工厂创建。
  */
 export interface EditableStringCellShared<TData> {

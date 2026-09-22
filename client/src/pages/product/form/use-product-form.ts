@@ -264,7 +264,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   ];
   const nameRule: FormItemRule = { required: true, message: '请输入商品名称', trigger: 'blur' };
   // 数值型字段必须显式 type: 'number'——async-validator 对带 trigger 等附加键的 required 规则
-  // 走默认 string 类型校验，数字 id 会被判"未填"（见 9.9 已知坑㉗）
+  // 走默认 string 类型校验，数字 id 会被判"未填"（见 pitfalls ㉗）
   const unitRule: FormItemRule = {
     required: true,
     type: 'number',

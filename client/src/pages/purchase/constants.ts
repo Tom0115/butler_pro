@@ -20,7 +20,7 @@ export const PURCHASE_TAB_ITEMS = [
   { key: 'cancelled', label: '已取消' },
 ];
 
-/** 契约层 antd 风格色名 → NTag type（付款状态标签用） */
+// 契约层语义色名 → NTag type（付款状态标签用）
 export function paymentTagType(
   name: string | undefined,
 ): 'success' | 'warning' | 'error' | 'info' | 'default' {

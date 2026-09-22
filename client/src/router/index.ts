@@ -121,7 +121,7 @@ const router = createRouter({
   routes,
 });
 
-// 路由守卫：未登录一律跳 /login（9.4）
+// 路由守卫：未登录一律跳 /login（frontend.md）
 router.beforeEach((to) => {
   const auth = useAuthStore();
   if (to.path !== '/login' && !auth.token) {

@@ -1,7 +1,7 @@
 import { useAuthStore } from '@/store/auth';
 
 /**
- * 权限消费统一入口（9.4）：
+ * 权限消费统一入口（frontend.md）：
  * has('product.cost') 判断当前用户是否拥有权限码，
  * 按钮级/列级显隐统一走它，不散写 role 判断。
  */

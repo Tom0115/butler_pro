@@ -14,7 +14,7 @@ import type { EntryColumn, EntryRow } from './types';
 defineOptions({ name: 'EntryTable' });
 
 // 开单专用表格（脱离 DataTable/AG Grid 的键入密集封装）。本文件只留装配、主表格模板与骨架样式；
-// 设计决策与接入指南见同目录 README.md 与 AGENTS.md 9.4「EntryTable」节，要点：
+// 设计决策与接入指南见同目录 README.md 与 AGENTS.md frontend.md「EntryTable」节，要点：
 // - 行数据由消费方持有（rows 传入，组件原位改值不换行对象）；增删意图经 insert-row/delete-row 外抛
 // - 编辑态/候选/列宽/列配置四个 composable 同目录，候选下拉层与列配置面板为子组件
 // - 序号列组件自有（配置入口 + 行操作 ⊕⊖ + 合计标签，sticky 冻结）；sticky 依赖 separate 边框

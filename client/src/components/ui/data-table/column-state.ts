@@ -5,7 +5,7 @@ import type { ColumnResizedEvent, GridApi } from 'ag-grid-community';
  * 只持久化 { colId, width }：hide/pin/排序等运行时状态不入存，避免结构演进后旧数据污染。
  *
  * 恢复策略采用"渲染期合并"而非 gridReady 后 applyColumnState：
- * 业务列数组每次渲染重建时（React 新数组身份），applyColumnState 应用的宽度会被
+ * 业务列数组每次渲染重建时（新数组身份），applyColumnState 应用的宽度会被
  * 新 columnDefs 重置回列定义值；把持久化宽度直接合并进 colDefs 则对列定义变化天然免疫。
  */
 

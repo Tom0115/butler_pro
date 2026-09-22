@@ -7,7 +7,7 @@ import { defineEndpoint } from './endpoint.js';
 
 export const HealthSchema = z.object({
   status: z.literal('ok'),
-  time: z.string(), // 'YYYY-MM-DD HH:mm:ss'，见 9.3 时间序列化约定
+  time: z.string(), // 'YYYY-MM-DD HH:mm:ss'，见 api.md 时间序列化约定
   version: z.string(),
 });
 

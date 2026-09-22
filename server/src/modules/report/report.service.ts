@@ -13,7 +13,7 @@ import { formatDateTime, formatDate, addDays } from '../../common/utils/date.js'
  * - 销售成本 = Σ(qty × cost_price 快照)（A4）；毛利 = 销售额 − 成本（A5），
  *   含成本的数字仅对具备 report.profit 权限的角色输出（铁律 12）
  *
- * 时间窗口（9.3 时区约定）：与 @db.Date / timestamp 列比较一律传 'YYYY-MM-DD'
+ * 时间窗口（api.md 时区约定）：与 @db.Date / timestamp 列比较一律传 'YYYY-MM-DD'
  * 字符串参数并在 SQL 里显式 ::date / ::timestamp 收口——禁止把 JS Date 对象交给
  * 驱动序列化（东八区零点经 UTC 往返后日期退回一天，"今日"会变成"昨日"）。
  */
@@ -256,7 +256,7 @@ export class ReportService {
     }).length;
 
     // 应收/应付总额（E1 聚合，与应收列表口径一致）：
-    // 散客现结单开单即收清、无收款流水（9.10），计入 Σ销售会虚增应收——
+    // 散客现结单开单即收清、无收款流水（money.md），计入 Σ销售会虚增应收——
     // 销售/换出/退回/收款一律只统计挂账客户（customerId 非空）
     const [recvAgg, exAgg, retAgg, custOpenAgg, recvPayAgg] = await Promise.all([
       this.prisma.salesOrder.aggregate({ where: { status: 'completed', customerId: { not: null } }, _sum: { totalAmount: true } }),

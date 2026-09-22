@@ -9,7 +9,7 @@ import { toastWarning } from '@/api/toast';
  * 行金额预览、删行保护、添加行按钮。行结构（字段名/占位文案/宽度）各页不同，留在页面内组装。
  */
 
-/** 行金额预览 = round2(单价 × 数量)，与服务端 lineAmount 同口径；仅展示，以服务端落库为准（9.10） */
+/** 行金额预览 = round2(单价 × 数量)，与服务端 lineAmount 同口径；仅展示，以服务端落库为准（money.md） */
 export const LineAmountPreview = defineComponent({
   name: 'LineAmountPreview',
   props: {

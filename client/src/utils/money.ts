@@ -11,7 +11,7 @@ import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/mone
 // 与服务端算术的差异只剩"入参宽容度"这一层有意设计（本层面向展示，
 // 非法/空输入归 0 而非 fail-fast），公式逐条镜像内核规则。
 //
-// 9.10 string 模式：wire 上金额/数量均为 canonical 十进制文本（"12.30"，成本 "1.2345"），
+// money.md string 模式：wire 上金额/数量均为 canonical 十进制文本（"12.30"，成本 "1.2345"），
 // 本模块出口与之一致（toFixed 文本）；JS number 仅允许出现在展示终点
 // （ECharts 图表等，经 moneyToNumber 转换）。页面状态一律存文本，比较用 cmpMoney。
 //

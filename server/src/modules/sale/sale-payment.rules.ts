@@ -8,7 +8,7 @@ import { dec, round2, type DecInput } from '../../common/utils/money.js';
  * - 实收 0 且非赊账 → 视为现结收清
  * - 实收不足合计 → 部分收款（需选客户，差额挂应收）
  * - 实收超合计按收清处理（让利走改价，不收超出金额）
- * 金额（9.10 string 模式）：入参 DecInput（契约即 canonical 文本），
+ * 金额（money.md string 模式）：入参 DecInput（契约即 canonical 文本），
  * 比较一律 Decimal 精确比较，出口 paidAmount 为 canonical 两位文本。
  */
 export function settlePayment(args: {

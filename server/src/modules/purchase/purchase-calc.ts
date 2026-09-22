@@ -2,10 +2,10 @@ import Decimal from 'decimal.js';
 import { allocate, dec, moneyText, round2, round4, type DecInput } from '../../common/utils/money.js';
 
 /**
- * 采购入库成本计算纯函数（REQUIREMENTS A3/A6，9.10 钱相关设计）：
+ * 采购入库成本计算纯函数（REQUIREMENTS A3/A6，money.md 钱相关设计）：
  * 移动加权均价仅在入库时重算；运费按金额比例摊入本批各商品后参与均价。
  * 不连库、不落库，purchase.service 调用并持久化结果；改公式必须带测试。
- * string 模式（9.10）：入参一律 DecInput，出口为 canonical 文本（两位/四位小数），
+ * string 模式（money.md）：入参一律 DecInput，出口为 canonical 文本（两位/四位小数），
  * 喂 Prisma decimal 字段与契约 DTO 均无需二次转换。
  */
 
@@ -38,7 +38,7 @@ export function weightedAvgCost(args: {
   return round4(totalCost.div(totalQty)).toFixed(4);
 }
 
-/** 行金额：round2(实收数量 × 实收单价)（唯一取整点，9.10 底线 3），出口 canonical 两位文本 */
+/** 行金额：round2(实收数量 × 实收单价)（唯一取整点，money.md 底线 3），出口 canonical 两位文本 */
 export function calcLineAmount(qty: DecInput, unitPrice: DecInput): string {
   return moneyText(dec(qty).times(dec(unitPrice)));
 }
