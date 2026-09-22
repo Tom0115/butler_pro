@@ -2,21 +2,23 @@ import { computed, ref, shallowRef, toRaw, watch, onBeforeUnmount, type Ref } fr
 import type { ActiveCell } from './use-active-cell';
 import type { EntryColumn, EntryRow, EntrySuggest } from './types';
 
-// 下拉行高估算（与 EntrySuggestLayer 样式一致，改样式须同步这里）：单行候选 32；两行主列（列声明
-// secondary）48；表头 30（SG_TH_H 单源）；上下 padding 8 = 列表形态 4px×2（表格形态滚动容器零
-// padding——sticky 表头下 padding 顶带是天窗；估算偏保守 ~6px 属安全方向，宁高估不裁剪）；
-// loading/空态预留 68（spinner + 引导文案垂直居中，也把结果到达的高度跳动从 34→结果高收敛为
-// 68→结果高）
-const SG_ROW_H = 32;
-const SG_STACKED_ROW_H = 48;
-// 表头高单源（th 高与滚动容器 scroll-padding-top 同源）：导出供 EntrySuggestLayer 内联绑定为
-// CSS 变量 --et-sg-th-h（主表 IDX_COL_WIDTH → --et-idx-w 同款配方）
-export const SG_TH_H = 30;
+// 下拉行高估算与排版参数（2026-09-22 校准：字号 13→14 对齐主表、表头 30→34 对齐主表表头——
+// 候选含决策数字且与主表同视野叠加，可读性与阅读节奏一致优先于密度；行高随之 32/48→34/52，
+// 最大高 240/330→250/360 保持约 6 条可见）：单行候选 34；两行主列（列声明 secondary）52；
+// 表头 34（SG_TH_H 单源）；上下 padding 8 = 列表形态 4px×2（表格形态滚动容器零 padding——
+// sticky 表头下 padding 顶带是天窗；估算偏保守 ~6px 属安全方向，宁高估不裁剪）；loading/空态
+// 预留 68（= 表头 34 + 行 34，spinner + 引导文案垂直居中，结果到达的高度跳动从 68→结果高）
+export const SG_ROW_H = 34;
+export const SG_STACKED_ROW_H = 52;
+// 行高单源（表格 td 高与列表形态 .entry-suggest-item 高同源）：导出供 EntrySuggestLayer 内联
+// 绑定为 CSS 变量 --et-sg-row-h / --et-sg-stack-h（表头 SG_TH_H → --et-sg-th-h 同款配方，
+// 主表 IDX_COL_WIDTH → --et-idx-w 先例）
+export const SG_TH_H = 34;
 const SG_HINT_H = 68;
 const SG_PADDING_Y = 8;
-// 下拉最大高度：单行形态约 7 条；两行形态行更高，放宽到约 6 条，不至于两行刚展开就出滚动条
-const SG_MAX_H = 240;
-const SG_STACKED_MAX_H = 330;
+// 下拉最大高度：两形态均约 6 条可见，不至于刚展开就出滚动条
+const SG_MAX_H = 250;
+const SG_STACKED_MAX_H = 360;
 const SUGGEST_MIN_WIDTH = 360;
 // 渲染上限保险丝：候选场景本质是搜索过滤，截断 + 提示继续打字优于渲染千行——虚拟化对"绝对定位层 +
 // sticky 表头 + 32/48 混排行高"的复杂度不成比例，行业候选下拉（GitHub/Google）同样截断不虚拟化
@@ -286,7 +288,7 @@ function computeSuggestStyle(
   );
   const spaceAbove = tdR.top - wrapR.top;
   // 纵向放置 = 下方优先 + 高度钳制（2026-09-21 二次修订）。一侧「可用」= 摆得下完整估算高度、
-  // 或至少摆得下最低可视高度（表头 + 2 行）——大候选（两行形态最大 330）差几十像素不构成
+  // 或至少摆得下最低可视高度（表头 + 2 行）——大候选（两行形态最大 360）差几十像素不构成
   // 放弃该侧的理由，钳 maxHeight + 内部滚动即可。下方可用就在下方展开（这是下拉的自然方向，
   // 也是用户实测 POS 后的明确预期）；仅上方可用才上翻（此时 top ≥ 0 恒成立）；两侧都不可用
   // （极矮容器）贴容器底兜底——覆盖激活格此时不可避免，但永不裁顶、盖住的行松手即回。

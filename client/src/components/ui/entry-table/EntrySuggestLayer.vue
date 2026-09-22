@@ -2,7 +2,7 @@
 import { computed, h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
 import { alignClass, cssWidth } from './cell';
 import { highlightText, splitKeywords } from './highlight';
-import { SG_TH_H } from './use-suggest';
+import { SG_ROW_H, SG_STACKED_ROW_H, SG_TH_H } from './use-suggest';
 import type { EntrySuggest, EntrySuggestColumn } from './types';
 
 defineOptions({ name: 'EntrySuggestLayer' });
@@ -84,7 +84,7 @@ watch(
     ref="rootEl"
     class="entry-suggest"
     :class="{ 'has-thead': !!suggest?.columns }"
-    :style="[posStyle, { '--et-sg-th-h': `${SG_TH_H}px` }]"
+    :style="[posStyle, { '--et-sg-th-h': `${SG_TH_H}px`, '--et-sg-row-h': `${SG_ROW_H}px`, '--et-sg-stack-h': `${SG_STACKED_ROW_H}px` }]"
     role="listbox"
     @mousedown.prevent
   >
@@ -183,7 +183,9 @@ watch(
   border: 1px solid var(--et-border);
   border-radius: 4px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
-  font-size: 13px;
+  /* 字号 14 对齐主表正文（2026-09-22 校准，原 13）：候选含决策数字且与主表同视野叠加，
+     可读性与阅读节奏一致优先于密度——层级已由边框/阴影/表头底色表达，不靠字号再表达一遍 */
+  font-size: 14px;
   color: var(--et-text);
 }
 
@@ -237,8 +239,8 @@ watch(
 
 .entry-suggest-item {
   padding: 0 12px;
-  height: 32px;
-  line-height: 32px;
+  height: var(--et-sg-row-h);
+  line-height: var(--et-sg-row-h);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -273,20 +275,21 @@ watch(
 }
 
 .entry-suggest-table td {
-  padding: 6px 8px;
+  height: var(--et-sg-row-h);
+  padding: 0 8px;
+  vertical-align: middle;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 两行主列（列声明 secondary）：主行 20 + 副行 18 + 上下 padding 10 = 48px 固定行高（与 use-suggest 的
-   SG_STACKED_ROW_H 一致）。名称加粗（600）、规格常规（400），两行同为 13px 主文字色——规格是区分性主键
-   （电气元器件类按型号选品），层级靠字重表达而非弱化成注释。
-   td 的 text-overflow 只管自身行内内容，块级子行要各自省略——两行互不影响、超长各截各的。
-   内部节点由函数式组件 SuggestItemView 渲染，拿不到 scoped 属性，经 :deep 从 td 向下选 */
+/* 两行主列（列声明 secondary）：高度走 --et-sg-stack-h（SG_STACKED_ROW_H 单源），主行 22 +
+   副行 20 = 42px、余量由 td 的 vertical-align: middle 居中。两行同为 14px 主文字色常规字重
+   （规格平权展示——规格是区分性主键，不是名称的注释）。td 的 text-overflow 只管自身行内内容，
+   块级子行要各自省略——两行互不影响、超长各截各的。内部节点由函数式组件 SuggestItemView
+   渲染，拿不到 scoped 属性，经 :deep 从 td 向下选 */
 .entry-suggest-table td.is-stacked {
-  height: 48px;
-  padding: 5px 8px;
+  height: var(--et-sg-stack-h);
 }
 
 .entry-suggest-table td :deep(.sg-main),
@@ -298,11 +301,11 @@ watch(
 }
 
 .entry-suggest-table td :deep(.sg-main) {
-  line-height: 20px;
+  line-height: 22px;
 }
 
 .entry-suggest-table td :deep(.sg-sub) {
-  line-height: 18px;
+  line-height: 20px;
 }
 
 /* 命中词：主色加粗、不铺底色（与整行高亮底叠加仍清晰） */
