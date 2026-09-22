@@ -21,8 +21,8 @@ interface SuggestRequest<Row extends EntryRow> {
 
 // 候选下拉状态机（业务无关：表格管下拉/键盘/防抖/竞态，消费方管搜什么/怎么画/填什么）：
 // - 输入防抖搜索：关键词直接读 input 值；输入法组合中不搜，Vue 在 compositionend 后会补发一次 input 事件
-// - 竞态：回车时防抖未到 → 立即搜并"到达即选首条"；请求在途 → 到达即选首条；旧请求按序号丢弃；
-//   焦点已离开发起格的响应丢弃；"搜索中/无匹配"共用提示层（EntrySuggestLayer）
+// - 竞态：回车时防抖未到 → 立即搜并"到达即选首条"；请求在途 → 到达即选首条（无匹配则转按方向
+//   的普通跳格，不卡流程）；旧请求按序号丢弃；焦点已离开发起格的响应丢弃；"搜索中/无匹配"共用提示层（EntrySuggestLayer）
 // - 选中候选：消费方写行（onPick）→ 焦点落 pickJumpTo 指定格（未配置/配错 key 回落下一可编辑格）
 // - 出现时机：打字触发（防抖）为主；鼠标点击非空 suggest 格 = 立即搜索重开（见 onCellClick），
 //   键盘落格（跳格/↑↓）不弹——移动手势 ≠ 查看意图
@@ -158,7 +158,15 @@ export function useSuggest<Row extends EntryRow>(options: {
     if (sgPickOnArrive) {
       const reverse = sgPickOnArrive === 'back';
       sgPickOnArrive = null;
-      if (items.length) pickSuggest(0, reverse);
+      if (items.length) {
+        pickSuggest(0, reverse);
+      } else {
+        // 到达即无匹配：按键意图转成按原方向的普通跳格——"无匹配不卡流程"在时序上也成立，
+        // 否则这一键被在途分支消费后落空（用户视角：按了回车没反应，得再按一次）
+        closeSuggest();
+        if (reverse) options.movePrev(a.row, a.key);
+        else options.moveNext(a.row, a.key);
+      }
     }
   }
 
@@ -184,7 +192,8 @@ export function useSuggest<Row extends EntryRow>(options: {
     // （拒绝走 Esc，不让修饰键兼职）。Enter 无反向形态，Shift+Enter 仍前进
     const reverse = e.shiftKey && e.key === 'Tab';
     // 结果未就绪（防抖未到 / 请求在途）→ 到达即选首条：快速输入后立刻回车不丢选择。
-    // 防抖未到时顺带立即发起搜索；在途的旧请求由 runSearch 的序号比对自然丢弃；方向随键记下
+    // 防抖未到时顺带立即发起搜索；在途的旧请求由 runSearch 的序号比对自然丢弃；方向随键记下，
+    // 到达无匹配则转按方向的普通跳格（见 runSearch），不卡流程
     if (sgTimer || sgLoading.value) {
       e.preventDefault();
       sgPickOnArrive = reverse ? 'back' : 'forward';

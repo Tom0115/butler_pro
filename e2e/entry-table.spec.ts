@@ -727,6 +727,20 @@ test('候选层 Shift+Tab：同样选中但方向反转（跳上一格、pickJum
   await expect.poll(() => cellText(page, 1, '商品名称')).toBe('zzzz-不匹配');
 });
 
+test('在途按键无匹配不落空：结果到达为空即按原方向普通跳格，不卡流程', async ({ page }) => {
+  // 竞态缺口（2026-09-22 修复）：结果在途时按 Enter/Tab，按键被"到达即选首条"消费——若到达
+  // 无匹配则整键落空（没选中也不跳格，用户需再按一次）。修复后到达无匹配即关列表 + 按方向
+  // 普通跳格（Shift+Tab 反向同理）。打完立刻回车 = 命中防抖窗口（200ms）→ 在途分支
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').fill('zzzz-不匹配');
+  await name1.locator('input').press('Enter');
+  // 到达无匹配 → Enter 转普通跳格：列表关闭、焦点落下一格（规格型号），无需第二次按键
+  await expect(page.locator('.entry-suggest')).toHaveCount(0);
+  await expect.poll(() => activeHeader(page)).toBe('规格型号');
+  await expect.poll(() => cellText(page, 1, '商品名称')).toBe('zzzz-不匹配'); // 未选中，文本保留
+});
+
 test('候选层视口钳高：下方摆不下完整高度时钳高展开，不盖锚格不出视口', async ({ page }) => {
   // 下方优先 + 高度钳制的常态护栏：视口余量 < 完整候选高（360）时，层仍从锚格底展开、
   // maxHeight 钳到视口（内部滚动看其余候选），锚格永不被盖、层不出视口
