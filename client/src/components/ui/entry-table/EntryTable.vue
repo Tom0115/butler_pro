@@ -136,7 +136,6 @@ const {
   sgKeyword,
   sgTruncated,
   sgStyle,
-  sgHidden,
   activeSuggest,
   onCellInput: onSuggestCellInput,
   onSuggestKeydown,
@@ -481,8 +480,8 @@ defineExpose({
           </tr>
         </tfoot>
       </table>
-      <!-- 候选下拉层（子组件纯展示，Teleport 到 body 的 fixed 层）：定位样式/候选/高亮/滚动退场
-           由 use-suggest 状态驱动，悬停与点选外抛；模板内 mousedown.prevent 在子组件根上，保住输入框焦点 -->
+      <!-- 候选下拉层（子组件纯展示，Teleport 到 body 的 fixed 层）：定位样式/候选/高亮由 use-suggest
+           状态驱动（视口滚动即关闭），悬停与点选外抛；模板内 mousedown.prevent 在子组件根上，保住输入框焦点 -->
       <entry-suggest-layer
         v-if="sgOpen && activeSuggest"
         :suggest="activeSuggest"
@@ -492,7 +491,6 @@ defineExpose({
         :loading="sgLoading"
         :truncated="sgTruncated"
         :pos-style="sgStyle"
-        :hidden="sgHidden"
         @hover="sgHighlight = $event"
         @pick="pickSuggest"
       />

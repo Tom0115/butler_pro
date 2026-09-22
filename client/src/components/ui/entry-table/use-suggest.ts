@@ -9,8 +9,6 @@ const SG_MAX_ITEMS = 100;
 // 列定义 suggest 的缺省行为（EntrySuggest.debounce / minLength 未声明时）
 const DEFAULT_DEBOUNCE_MS = 200;
 const DEFAULT_MIN_LENGTH = 1;
-// 滚动退场的结算窗口：窗口内无新 scroll 事件即视为滚动停止 → 重定位并按锚点可见性决定复现
-const SCROLL_SETTLE_MS = 150;
 
 // 一次待发/在途的搜索请求（非响应式过程态）：候选配置 + 关键词 + 发起格身份（竞态比对的基准）
 interface SuggestRequest<Row extends EntryRow> {
@@ -27,8 +25,8 @@ interface SuggestRequest<Row extends EntryRow> {
 //   焦点已离开发起格的响应丢弃；"搜索中/无匹配"共用提示层（EntrySuggestLayer）
 // - 选中候选：消费方写行（onPick）→ 焦点落 pickJumpTo 指定格（未配置/配错 key 回落下一可编辑格）
 // - 定位：body 下的 fixed 层（EntrySuggestLayer Teleport 出表格），坐标即视口坐标——不受 wrap 的
-//   overflow 裁剪与高度钳制；纵向锚格正下方优先、锚格永不被盖（几何计算见 suggest-geometry.ts），
-//   滚动时退场隐藏、停止后重定位复现（见 onViewportScroll）
+//   overflow 裁剪与高度钳制；纵向锚格正下方优先、锚格永不被盖（几何见 suggest-geometry.ts），
+//   视口滚动即关闭候选（见 onViewportScroll）
 export function useSuggest<Row extends EntryRow>(options: {
   columns: () => EntryColumn[];
   activeCell: Ref<ActiveCell<Row> | null>;
@@ -49,16 +47,12 @@ export function useSuggest<Row extends EntryRow>(options: {
   const sgStyle = ref<SuggestStyle>({});
   // 结果是否超过渲染上限被截断（EntrySuggestLayer 尾部提示行的显示依据）
   const sgTruncated = ref(false);
-  // 滚动退场中（层临时不可见）：候选/高亮/在途状态全保留，滚动停止后重定位复现
-  const sgHidden = ref(false);
 
   // 防抖定时器、待发请求、请求序号（旧响应丢弃）、"回车时结果未到 → 到达即选首条"
-  // 滚动结算定时器（退场后的复现判定）
   let sgTimer = 0;
   let sgReq: SuggestRequest<Row> | null = null;
   let sgSeq = 0;
   let sgPickOnArrive = false;
-  let sgScrollTimer = 0;
 
   // 当前激活列的候选配置
   const activeSuggest = computed<EntrySuggest | null>(() => {
@@ -201,12 +195,11 @@ export function useSuggest<Row extends EntryRow>(options: {
     options.moveNext(a.row, a.key);
   }
 
-  // ---------------- 开关与滚动退场 ----------------
+  // ---------------- 开关与滚动关闭 ----------------
 
   function openSuggest() {
     if (sgOpen.value) return;
     sgOpen.value = true;
-    sgHidden.value = false;
     updateSuggestPos();
     window.addEventListener('resize', updateSuggestPos);
     // capture：scroll 不冒泡，捕获阶段才能在 window 上收齐 wrap 滚/页面级宿主滚/任何容器滚
@@ -219,45 +212,27 @@ export function useSuggest<Row extends EntryRow>(options: {
     sgPickOnArrive = false;
     sgSeq++;
     sgLoading.value = false;
-    if (sgScrollTimer) {
-      clearTimeout(sgScrollTimer);
-      sgScrollTimer = 0;
-    }
     if (!sgOpen.value) return;
     sgOpen.value = false;
     sgItems.value = [];
     sgHighlight.value = 0;
     sgTruncated.value = false;
-    sgHidden.value = false;
     window.removeEventListener('resize', updateSuggestPos);
     window.removeEventListener('scroll', onViewportScroll, true);
   }
 
-  // 滚动退场（2026-09-22 定稿，取代旧架构「层放 wrap 内随内容原生滚动」）：fixed 层不在任何滚动
-  // 内容里，滚动时锚点动、层不动——不处理就是浮在错位内容上追赶（合成线程先滚、JS 事件后追，
-  // 滞后一两帧；2026-09-21 实测否决过 body+fixed 就是这个原因）。标准处置 = 滚动即隐藏
-  // （floating-ui 的 hide 中间件 / VS Code 补全浮层同款）：任何非层内滚动 → 立即退场；滚动停止
-  // （SCROLL_SETTLE_MS 无新事件）→ 重定位后按锚点可见性决定复现。层内滚动（↑↓ 高亮的
-  // scrollIntoView 滚的是层自己的 overflow 容器）必须排除，否则每次方向键层都闪没
+  // 视口滚动即关闭（2026-09-22 定稿，取代更早的「隐藏 + 停止 150ms 复现」折中）：fixed 层不在
+  // 任何滚动内容里，滚动时锚点动、层不动——不处理就是浮在错位内容上追赶（合成线程先滚、JS
+  // 事件后追滞后一两帧，2026-09-21 实测否决过 body+fixed 就是这个原因）；而「隐藏后定时复现」
+  // 会在用户停手后把他刚要去看的内容重新盖住（POS 里层正盖在结算区上方）。滚动是"注意力离开
+  // 搜索任务"的强信号：关闭即清全部状态（在途响应按竞态序号丢弃），恢复成本低——候选是输入
+  // 文本的纯函数，打任意字符防抖后即重开。层内滚动（↑↓ 高亮的 scrollIntoView 滚的是层自己的
+  // overflow 容器）必须排除，否则每次方向键层都关掉。closeSuggest 会移除本监听——事件分发
+  // 前监听列表已快照，分发中自移除是安全的（只影响后续事件）
   function onViewportScroll(e: Event) {
     const t = e.target;
     if (t instanceof Element && t.closest('.entry-suggest')) return;
-    sgHidden.value = true;
-    if (sgScrollTimer) clearTimeout(sgScrollTimer);
-    sgScrollTimer = window.setTimeout(settleAfterScroll, SCROLL_SETTLE_MS);
-  }
-
-  // 滚动停止后的结算：锚定格仍在视口 → 重定位复现；滚出视口 → 保持隐藏（焦点与编辑态仍在），
-  // 等下一次滚动结算时再试
-  function settleAfterScroll() {
-    sgScrollTimer = 0;
-    if (!sgOpen.value) return;
-    const td = anchorTd();
-    if (!td) return;
-    const r = td.getBoundingClientRect();
-    if (r.top >= window.innerHeight || r.bottom <= 0) return;
-    updateSuggestPos();
-    sgHidden.value = false;
+    closeSuggest();
   }
 
   // ---------------- 生命周期 ----------------
@@ -277,7 +252,6 @@ export function useSuggest<Row extends EntryRow>(options: {
     sgKeyword,
     sgTruncated,
     sgStyle,
-    sgHidden,
     activeSuggest,
     onCellInput,
     onSuggestKeydown,

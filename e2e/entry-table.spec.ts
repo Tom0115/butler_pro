@@ -610,24 +610,27 @@ test('候选层定位：贴锚格正下方展开、锚格永不被盖（末行�
   expect(geoB.layerBottom).toBeLessThanOrEqual(geoB.vh + 1);
 });
 
-test('候选层滚动退场：表格滚动即隐藏、停止后重定位复现并贴锚格底', async ({ page }) => {
-  // fixed 层不在滚动内容里：滚动中退场（不浮在错位内容上追赶——旧架构 2026-09-21 实测否决
-  // body+fixed 的「合成线程先滚、JS 后追」滞后，滚动退场是标准处置），停止 150ms 结算后
-  // 重定位复现。复现落点 = 锚格底（下方优先，盖住 wrap 内滚后的下方区域是接受语义）
+test('候选层滚动即关闭：视口滚动关列表、输入文本保留、再打字重开贴锚格底', async ({ page }) => {
+  // 滚动 = 注意力离开搜索任务（看已录行/结算/准备下一步）：关闭优于「隐藏 + 停止复现」——
+  // 复现会在用户停手后把他刚要去看的内容重新盖住（POS 里层正盖在结算区上方），未经请求的
+  // pop-in 劣于多打一字。关闭即清全部状态（在途响应按竞态序号丢弃）；恢复 = 打任意字符重触发
   await page.addStyleTag({ content: '.entry-table-wrap { height: 180px !important; }' });
   const name1 = await cell(page, 1, '商品名称');
   await name1.click();
-  await name1.locator('input').fill('开'); // 命中 7 条（完整高 360），层内可滚
+  await name1.locator('input').fill('开');
   await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
 
-  // wrap 滚动 → 层立即退场（is-hidden；候选/高亮状态保留）
+  // wrap 滚动 → 层即关闭（卸载）；输入框文本与焦点保留（滚动不移焦）
   await page.evaluate(() => {
     (document.querySelector('.entry-table-wrap') as HTMLElement).scrollTop = 28;
   });
-  await expect(page.locator('.entry-suggest')).toHaveClass(/is-hidden/);
+  await expect(page.locator('.entry-suggest')).toHaveCount(0);
+  await expect(name1.locator('input')).toHaveValue('开');
+  await expect(name1.locator('input')).toBeFocused();
 
-  // 滚动停止结算（150ms 无新 scroll 事件）→ 重定位 + 复现：锚定格仍在视口，层贴锚格底
-  await expect(page.locator('.entry-suggest')).not.toHaveClass(/is-hidden/);
+  // 再打一个字符 → 防抖后列表重开，贴锚格正下方
+  await name1.locator('input').fill('空气');
+  await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
   const geo = await page.evaluate(() => {
     const layer = document.querySelector('.entry-suggest') as HTMLElement;
     const td = document.querySelector('.entry-cell.is-active') as HTMLElement;
@@ -638,11 +641,11 @@ test('候选层滚动退场：表格滚动即隐藏、停止后重定位复现�
   });
   expect(Math.abs(geo.layerTop - geo.anchorBottom)).toBeLessThanOrEqual(2);
 
-  // 层内滚动不触发退场：↑↓ 逐条走到末条（scrollIntoView 滚层内 overflow 容器），
-  // 若误判为视口滚动，每次方向键层都会闪没——排除逻辑的守卫
+  // 层内滚动不误关：↑↓ 逐条走到末条（scrollIntoView 滚层内 overflow 容器），
+  // 若误判为视口滚动，每次方向键层都会被关掉——排除逻辑的守卫
   for (let i = 0; i < 7; i++) {
     await page.keyboard.press('ArrowDown');
-    await expect(page.locator('.entry-suggest')).not.toHaveClass(/is-hidden/);
+    await expect(page.locator('.entry-suggest')).toHaveCount(1);
   }
 });
 

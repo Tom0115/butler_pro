@@ -9,8 +9,8 @@ defineOptions({ name: 'EntrySuggestLayer' });
 
 // 候选下拉层（EntryTable 的子组件，纯展示）：Teleport 到 body 的 fixed 层——坐标即视口坐标
 // （left/top/width/maxHeight 由 useSuggest 算好传入），不受表格滚动容器的 overflow 裁剪与高度
-// 钳制（少行宿主下被钳进表格盒里盖住锚行是旧架构的根因）。代价：fixed 层不在滚动内容里，滚动时
-// 由 useSuggest 的 onViewportScroll 驱动退场（hidden prop），滚动停止后重定位复现。
+// 钳制（少行宿主下被钳进表格盒里盖住锚行是旧架构的根因）。代价：fixed 层不在滚动内容里，
+// 视口滚动时由 useSuggest 的 onViewportScroll 直接关闭（输入文本保留，再打字即重开）。
 // 键盘与选中决策在上层：悬停/点选只外抛 hover/pick，mousedown.prevent 保住输入框焦点（否则先触发 blur 退出编辑）
 const props = defineProps<{
   // 当前激活列的候选配置（表格形式 columns / 列表形式 render / 空文案）
@@ -23,8 +23,6 @@ const props = defineProps<{
   posStyle: Record<string, string>;
   // 结果超过渲染上限被截断（use-suggest 已截断 sgItems，尾部提示行据此显示）
   truncated: boolean;
-  // 滚动退场中（视口滚动即隐藏，停止后复现；候选/高亮状态保留）
-  hidden: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -90,7 +88,7 @@ watch(
     <div
       ref="rootEl"
       class="entry-suggest"
-      :class="{ 'has-thead': !!suggest?.columns, 'is-hidden': hidden }"
+      :class="{ 'has-thead': !!suggest?.columns }"
       :style="[posStyle, { '--et-sg-th-h': `${SG_TH_H}px`, '--et-sg-row-h': `${SG_ROW_H}px`, '--et-sg-stack-h': `${SG_STACKED_ROW_H}px` }]"
       role="listbox"
       @mousedown.prevent
@@ -206,15 +204,6 @@ watch(
      可读性与阅读节奏一致优先于密度——层级已由边框/阴影/表头底色表达，不靠字号再表达一遍 */
   font-size: 14px;
   color: var(--et-text);
-  /* 滚动退场的进场过渡：隐藏瞬时生效（滚动中不残留旧影），复现时 0→1 淡入 */
-  transition: opacity 0.12s ease;
-}
-
-/* 滚动退场（useSuggest 的 onViewportScroll 驱动）：visibility 同步斩断渲染与交互；
-   移除本类时 opacity 0→1 走上面的过渡淡入。候选/高亮/在途状态全部保留，只是不可见 */
-.entry-suggest.is-hidden {
-  opacity: 0;
-  visibility: hidden;
 }
 
 /* 表格形态：滚动容器零纵向 padding——sticky 表头（top:0 参照滚动视口边框盒）下，容器的
