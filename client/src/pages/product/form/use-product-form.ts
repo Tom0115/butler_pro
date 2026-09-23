@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
 import type { ProductDto, ProductSaveDto } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
+import { catalogApi } from '@/api/catalog';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 
@@ -76,11 +77,11 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   // 增删改后 invalidateQueries(['catalog'])，本表单选项随之刷新（单位被删后不再残留旧选项）
   const { data: unitList, isFetching: unitsLoading } = useQuery({
     queryKey: ['catalog', 'unit', 'options'],
-    queryFn: () => productApi.unitOptions(),
+    queryFn: () => catalogApi.unitOptions(),
   });
   const { data: brandList, isFetching: brandsLoading } = useQuery({
     queryKey: ['catalog', 'brand', 'options'],
-    queryFn: () => productApi.brandOptions({}),
+    queryFn: () => catalogApi.brandOptions({}),
   });
   // 停用单位不参与新选择（灰显禁选）；当前值指向停用单位时保留该项（与品牌同因，防 watcher 误清）
   const unitOptions = computed(() => {

@@ -13,7 +13,6 @@ import {
   NTooltip,
 } from 'naive-ui';
 import { useQueryClient } from '@tanstack/vue-query';
-import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
@@ -84,7 +83,7 @@ const unitName = computed(
 );
 
 async function createBrand(name: string) {
-  const r = await productApi.brandEnsure({ name });
+  const r = await catalogApi.brandEnsure({ name });
   // 品牌/单位查询统一挂 ['catalog', <域>] 前缀（见 use-product-form），失效域前缀即可全刷
   void queryClient.invalidateQueries({ queryKey: ['catalog', 'brand'] });
   return r.id;

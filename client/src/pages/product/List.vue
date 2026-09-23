@@ -13,6 +13,7 @@ import type {
   ProductDto,
 } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
+import { catalogApi } from '@/api/catalog';
 import { DataTable, useAgGridApi } from '@/components/ui/data-table';
 import type { DataTableGridOptions } from '@/components/ui/data-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
@@ -57,7 +58,7 @@ const status = ref<'enabled' | 'disabled' | typeof ALL_STATUS>(ALL_STATUS);
 const advancedOpen = ref(false);
 const { data: brandList, isFetching: brandsLoading } = useQuery({
   queryKey: ['catalog', 'brand', 'options'],
-  queryFn: () => productApi.brandOptions({}),
+  queryFn: () => catalogApi.brandOptions({}),
 });
 const brandOptions = computed(() => [
   { label: '全部', value: ALL_BRAND },

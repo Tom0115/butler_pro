@@ -1,7 +1,7 @@
 import { defineApi } from './define-api';
 import { productContracts, productImportContract } from '@butler/api-contracts';
 
-/** 商品管理 API（契约见 @butler/api-contracts product.ts） */
+/** 商品管理 API（契约见 @butler/api-contracts product/；品牌/单位选项在 catalogApi） */
 export const productApi = {
   productList: defineApi(productContracts.productList),
   productNextCode: defineApi(productContracts.productNextCode),
@@ -13,8 +13,5 @@ export const productApi = {
   productBatchCategory: defineApi(productContracts.productBatchCategory),
   productBatchStatus: defineApi(productContracts.productBatchStatus),
   productBatchDelete: defineApi(productContracts.productBatchDelete),
-  brandOptions: defineApi(productContracts.brandOptions),
-  brandEnsure: defineApi(productContracts.brandEnsure),
-  unitOptions: defineApi(productContracts.unitOptions),
   productImport: defineApi(productImportContract),
 };

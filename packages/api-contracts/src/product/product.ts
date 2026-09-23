@@ -1,10 +1,12 @@
 import { z } from 'zod';
-import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { costDtoSchema, moneyDtoSchema, moneySchema } from './money.js';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
+import { costDtoSchema, moneyDtoSchema, moneySchema } from '../money.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
 // 搜索机制：search_text 多关键词 AND 全命中（5.4）；成本字段按角色过滤（铁律 12）
+// 品牌联想/随手建与单位下拉的契约在 catalog/ 域（brand.ts / unit.ts）
+// 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 // ---------------------------------------------------------------------------
 
 /** 商品状态（封闭小集合，DB 层 Prisma enum） */
@@ -21,7 +23,7 @@ export const PRODUCT_STATUS_NAMES: Record<ProductStatus, string> = {
   disabled: '停用',
 };
 
-// ---------------- DTO ----------------
+// ---------------- DTO（读） ----------------
 
 export const ProductDtoSchema = z.object({
   id: z.number(),
@@ -60,6 +62,18 @@ export const ProductDtoSchema = z.object({
 
 export type ProductDto = z.infer<typeof ProductDtoSchema>;
 
+export const ProductIdSchema = z.object({ id: z.number().int() });
+
+export type ProductIdDto = z.infer<typeof ProductIdSchema>;
+
+export const ProductNextCodeSchema = z.object({
+  code: z.string(),
+});
+
+export type ProductNextCodeDto = z.infer<typeof ProductNextCodeSchema>;
+
+// ---------------- 查询 ----------------
+
 export const ProductListQuerySchema = PageQuerySchema.extend({
   /** 多关键词，空格分隔（'zt nxb 63'），服务端分词后 AND 全命中 */
   keywords: z.string().optional(),
@@ -73,12 +87,6 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
 });
 
 export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;
-
-export const ProductNextCodeSchema = z.object({
-  code: z.string(),
-});
-
-export type ProductNextCodeDto = z.infer<typeof ProductNextCodeSchema>;
 
 // ---------------- 防重两级提示（3.1 建档防重） ----------------
 
@@ -165,29 +173,6 @@ export const ProductCreateSchema = ProductSaveBaseSchema
 
 export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
 
-export const ProductIdSchema = z.object({ id: z.number().int() });
-
-export type ProductIdDto = z.infer<typeof ProductIdSchema>;
-
-// ---------------- 品牌联想输入（录商品时顺手新建） ----------------
-
-export const BrandEnsureSchema = z.object({
-  name: z.string().trim().min(1, '请输入品牌名称').max(50),
-});
-
-export type BrandEnsureDto = z.infer<typeof BrandEnsureSchema>;
-
-export const BrandEnsureResultSchema = z.object({
-  id: z.number(),
-  name: z.string(),
-  /** true = 本次新建（记日志"品牌随手建"） */
-  created: z.boolean(),
-});
-
-export type BrandEnsureResult = z.infer<typeof BrandEnsureResultSchema>;
-
-// ---------------- 端点 ----------------
-
 // ---------------- 批量操作（商品列表多选 → 移至分类 / 删除 / 启用停用） ----------------
 
 /** 批量操作的选中 id 集合（三个批量端点共用同一上限） */
@@ -223,6 +208,8 @@ export const ProductBatchDeleteResultSchema = z.object({
 });
 
 export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
+
+// ---------------- 端点 ----------------
 
 export const productContracts = {
   productList: defineEndpoint('POST', '/product/list', {
@@ -264,81 +251,4 @@ export const productContracts = {
     body: ProductBatchIdsSchema,
     response: ProductBatchDeleteResultSchema,
   }),
-  /** 品牌联想：按关键字查已有品牌（list 页用完整 brandList 亦可，此处供联想框）。
-   *  返回全量（含停用，item 带 status）——停用品牌由前端灰显过滤，
-   *  保证编辑"已挂停用品牌"的商品时选项不缺失、表单不被误清 */
-  brandOptions: defineEndpoint('POST', '/product/brand/options', {
-    body: z.object({ keyword: z.string().optional() }),
-    response: z.object({
-      list: z.array(
-        z.object({ id: z.number(), name: z.string(), status: z.enum(['enabled', 'disabled']) }),
-      ),
-    }),
-  }),
-  brandEnsure: defineEndpoint('POST', '/product/brand/ensure', {
-    body: BrandEnsureSchema,
-    response: BrandEnsureResultSchema,
-  }),
-  unitOptions: defineEndpoint('POST', '/product/unit/options', {
-    response: z.object({
-      list: z.array(
-        z.object({ id: z.number(), name: z.string(), status: z.enum(['enabled', 'disabled']) }),
-      ),
-    }),
-  }),
 };
-
-// ---------------- Excel 批量导入（3.1，M2 附带） ----------------
-
-/** 导入行：分类/单位/品牌按名称解析（模板为人工可读的名称而非 id） */
-export const ProductImportRowSchema = z.object({
-  /** 空 = 自动生成流水号；填了则不与已有重复（任意字符组合） */
-  code: z.string().trim().max(32).optional().default(''),
-  name: z.string().trim().min(1, '名称不能为空').max(100),
-  /** 逗号或顿号分隔的别名串 */
-  aliases: z.string().trim().max(500).optional().default(''),
-  /** 分类路径："食品/饮料/可乐"，/ 分隔最多 5 级；空 = 未分类 */
-  categoryPath: z.string().trim().max(120).optional().default(''),
-  brandName: z.string().trim().max(50).optional().default(''),
-  spec: z.string().trim().max(50).optional().default(''),
-  unitName: z.string().trim().min(1, '单位不能为空').max(20),
-  /** 期初成本（作为移动加权均价初值） */
-  costPrice: moneySchema('成本价须为数字').optional(),
-  /** 档案进货价（采购参考价） */
-  purchasePrice: moneySchema('进货价须为数字').optional(),
-  salePrice: moneySchema('销售价不能为空且须为数字'),
-  initialQty: moneySchema('期初库存须为数字').optional(),
-  minStock: moneySchema('库存下限须为数字').optional(),
-  maxStock: moneySchema('库存上限须为数字').optional(),
-});
-
-export type ProductImportRowDto = z.infer<typeof ProductImportRowSchema>;
-
-export const ProductImportSchema = z.object({
-  rows: z.array(ProductImportRowSchema).min(1, '没有可导入的数据').max(1000),
-});
-
-export type ProductImportDto = z.infer<typeof ProductImportSchema>;
-
-export const ProductImportResultSchema = z.object({
-  results: z.array(
-    z.object({
-      row: z.number(), // 1 起行号（对应模板数据行）
-      name: z.string(),
-      /** 成功为生成的编码，失败为 null */
-      code: z.string().nullable(),
-      success: z.boolean(),
-      /** 失败原因（可直接展示） */
-      message: z.string(),
-    }),
-  ),
-  successCount: z.number(),
-  failCount: z.number(),
-});
-
-export type ProductImportResult = z.infer<typeof ProductImportResultSchema>;
-
-export const productImportContract = defineEndpoint('POST', '/product/import', {
-  body: ProductImportSchema,
-  response: ProductImportResultSchema,
-});
