@@ -3,26 +3,32 @@ import type { Request } from 'express';
 import {
   BrandIdSchema,
   BrandSaveSchema,
+  BrandUpdateSchema,
   BrandListQuerySchema,
   CategoryIdSchema,
   CategorySaveSchema,
+  CategoryUpdateSchema,
   CategorySortSchema,
   CategoryTreeQuerySchema,
   UnitIdSchema,
   UnitSaveSchema,
+  UnitUpdateSchema,
   UnitListQuerySchema,
   type BrandIdDto,
   type BrandListQuery,
   type BrandSaveDto,
+  type BrandUpdateDto,
   type BrandDto,
   type CategoryIdDto,
   type CategoryNode,
   type CategorySaveDto,
+  type CategoryUpdateDto,
   type CategorySortDto,
   type CategoryTreeQuery,
   type UnitIdDto,
   type UnitListQuery,
   type UnitSaveDto,
+  type UnitUpdateDto,
   type UnitDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -60,8 +66,7 @@ export class CatalogController {
   @Post('brand/update')
   @RequirePermissions('product.manage')
   brandUpdate(
-    @Body(new ZodValidationPipe(BrandSaveSchema.extend({ id: BrandIdSchema.shape.id })))
-    dto: BrandSaveDto & BrandIdDto,
+    @Body(new ZodValidationPipe(BrandUpdateSchema)) dto: BrandUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandDto> {
@@ -99,8 +104,7 @@ export class CatalogController {
   @Post('unit/update')
   @RequirePermissions('product.manage')
   unitUpdate(
-    @Body(new ZodValidationPipe(UnitSaveSchema.extend({ id: UnitIdSchema.shape.id })))
-    dto: UnitSaveDto & UnitIdDto,
+    @Body(new ZodValidationPipe(UnitUpdateSchema)) dto: UnitUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<UnitDto> {
@@ -140,12 +144,7 @@ export class CatalogController {
   @Post('category/update')
   @RequirePermissions('product.manage')
   categoryUpdate(
-    @Body(
-      new ZodValidationPipe(
-        CategorySaveSchema.extend({ id: CategoryIdSchema.shape.id }),
-      ),
-    )
-    dto: CategorySaveDto & CategoryIdDto,
+    @Body(new ZodValidationPipe(CategoryUpdateSchema)) dto: CategoryUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<CategoryNode> {

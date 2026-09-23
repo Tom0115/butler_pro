@@ -77,6 +77,10 @@ export const BrandSaveSchema = z.object({
 
 export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;
 
+export const BrandUpdateSchema = BrandSaveSchema.extend({ id: z.number().int() });
+
+export type BrandUpdateDto = z.infer<typeof BrandUpdateSchema>;
+
 export const BrandIdSchema = z.object({ id: z.number().int() });
 export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 
@@ -104,6 +108,10 @@ export const UnitSaveSchema = z.object({
 });
 
 export type UnitSaveDto = z.infer<typeof UnitSaveSchema>;
+
+export const UnitUpdateSchema = UnitSaveSchema.extend({ id: z.number().int() });
+
+export type UnitUpdateDto = z.infer<typeof UnitUpdateSchema>;
 
 export const UnitIdSchema = z.object({ id: z.number().int() });
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
@@ -136,12 +144,17 @@ export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
 export const CategorySaveSchema = z.object({
   name: z.string().trim().min(1, '请输入分类名称').max(50),
   parentId: z.number().int().nullable(), // null = 一级分类
+  /** 同级内显示排序；缺省 = 追加同级末位（服务端同级 max+1） */
   sortOrder: z.number().int().optional(),
   /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
   status: z.enum(['enabled', 'disabled']).optional(),
 });
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
+
+export const CategoryUpdateSchema = CategorySaveSchema.extend({ id: z.number().int() });
+
+export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 
 /** 同级拖拽排序：ids = 该父级下排序后的全量同级 id（按新顺序） */
 export const CategorySortSchema = z.object({
@@ -164,7 +177,7 @@ export const catalogContracts = {
     response: BrandDtoSchema,
   }),
   brandUpdate: defineEndpoint('POST', '/product/brand/update', {
-    body: BrandSaveSchema.extend({ id: z.number().int() }),
+    body: BrandUpdateSchema,
     response: BrandDtoSchema,
   }),
   brandDelete: defineEndpoint('POST', '/product/brand/delete', {
@@ -181,7 +194,7 @@ export const catalogContracts = {
     response: UnitDtoSchema,
   }),
   unitUpdate: defineEndpoint('POST', '/product/unit/update', {
-    body: UnitSaveSchema.extend({ id: z.number().int() }),
+    body: UnitUpdateSchema,
     response: UnitDtoSchema,
   }),
   unitDelete: defineEndpoint('POST', '/product/unit/delete', {
@@ -198,7 +211,7 @@ export const catalogContracts = {
     response: CategoryNodeSchema,
   }),
   categoryUpdate: defineEndpoint('POST', '/product/category/update', {
-    body: CategorySaveSchema.extend({ id: z.number().int() }),
+    body: CategoryUpdateSchema,
     response: CategoryNodeSchema,
   }),
   categorySort: defineEndpoint('POST', '/product/category/sort', {

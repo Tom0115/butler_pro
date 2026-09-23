@@ -467,7 +467,7 @@
 | name | varchar(50) | 分类名称 |
 | status | enum | 启用/停用：停用 = 级联候选中灰显禁选，历史商品分类显示不变 |
 | parent_id | bigint FK 可空 | 父分类（空 = 一级大类），两级封顶 |
-| sort_order | int | 同级内显示排序 |
+| sort_order | int | 同级内显示排序（新建默认追加同级末位） |
 | created_at / updated_at | timestamp | 时间戳 |
 
 - 同一父级下 name 唯一（不同大类下允许同名小类）

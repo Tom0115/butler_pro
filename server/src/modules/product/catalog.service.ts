@@ -16,7 +16,7 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
+import { guardDb, isPrismaKnownError } from '../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { buildSearchText } from './search-text.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -44,23 +44,35 @@ export class CatalogService {
     return { list: rows.map((r) => this.toBrandDto(r)) };
   }
 
-  // 忽略大小写的重名快路径预检（DB unique 仅精确匹配，"Chint"/"chint" 能同时插入；
-  // 正确性兜底仍是 guardDb + 唯一索引，见规则 B7）。excludeId 供编辑时排除自身
-  private async assertBrandNameAvailable(name: string, excludeId?: bigint) {
-    const dup = await this.prisma.brand.findFirst({
-      where: {
-        name: { equals: name, mode: 'insensitive' },
-        ...(excludeId != null ? { id: { not: excludeId } } : {}),
-      },
-      select: { id: true },
-    });
+  // 忽略大小写的重名快路径预检（DB unique 仅精确匹配，"Chint"/"chint"、"kg"/"KG" 能同时
+  // 插入）；正确性兜底仍是 guardDb + 唯一索引（规则 B7），excludeId 供编辑时排除自身。
+  // 撞到停用项给可行动文案——随手建入口看不到被过滤的停用项，报"已存在"会令人困惑
+  private async assertNameAvailable(
+    model: 'brand' | 'unit',
+    label: string,
+    name: string,
+    excludeId?: bigint,
+  ) {
+    const where = {
+      name: { equals: name, mode: 'insensitive' as const },
+      ...(excludeId != null ? { id: { not: excludeId } } : {}),
+    };
+    const dup =
+      model === 'brand'
+        ? await this.prisma.brand.findFirst({ where, select: { name: true, status: true } })
+        : await this.prisma.unit.findFirst({ where, select: { name: true, status: true } });
     if (dup) {
-      throw new BizException(ERR.PRODUCT.CODE_EXISTS, '品牌名称已存在');
+      throw new BizException(
+        ERR.PRODUCT.CODE_EXISTS,
+        dup.status === 'disabled'
+          ? `${label}「${dup.name}」已停用，请先在${label}管理中启用后再使用`
+          : `${label}名称已存在`,
+      );
     }
   }
 
   async brandCreate(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
-    await this.assertBrandNameAvailable(dto.name);
+    await this.assertNameAvailable('brand', '品牌', dto.name);
     const maxSort = await this.prisma.brand.aggregate({ _max: { sortOrder: true } });
     const row = await guardDb(
       () =>
@@ -87,37 +99,38 @@ export class CatalogService {
   }
 
   async brandUpdate(id: number, dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
-    await this.assertBrandNameAvailable(dto.name, BigInt(id));
+    await this.assertNameAvailable('brand', '品牌', dto.name, BigInt(id));
     const before = await this.prisma.brand.findUnique({ where: { id: BigInt(id) } });
-    const row = await guardDb(
-      () =>
-        this.prisma.brand.update({
-          where: { id: BigInt(id) },
-          // status/sortOrder 缺省 = 不改动（停用/启用走行内开关，不强制全量提交）
-          data: {
-            name: dto.name,
-            remark: dto.remark,
-            sortOrder: dto.sortOrder,
-            status: dto.status,
-          },
-        }),
-      {
-        unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' },
-        notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
-      },
-    );
+    const nameChanged = !!before && before.name !== dto.name;
 
-    // 品牌名是商品 search_text 的成分（5.4）：改名后同步重算引用商品，
-    // 保证新名/新拼音立即可搜、旧名不再残留；批量事务保证原子。
-    let rescored = 0;
-    if (before && before.name !== row.name) {
-      const products = await this.prisma.product.findMany({
+    // 品牌名是商品 search_text 的成分（5.4）：改名与全部引用商品的搜索重算必须在同一
+    // 事务——任一失败整体回滚，杜绝"品牌已改新名、商品还搜旧名"的不一致窗口（不会自愈）
+    const { row, rescored } = await this.prisma.$transaction(async (tx) => {
+      const row = await guardDb(
+        () =>
+          tx.brand.update({
+            where: { id: BigInt(id) },
+            // status/sortOrder 缺省 = 不改动（停用/启用走行内开关，不强制全量提交）
+            data: {
+              name: dto.name,
+              remark: dto.remark,
+              sortOrder: dto.sortOrder,
+              status: dto.status,
+            },
+          }),
+        {
+          unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' },
+          notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
+        },
+      );
+      if (!nameChanged) return { row, rescored: 0 };
+      const products = await tx.product.findMany({
         where: { brandId: BigInt(id) },
         select: { id: true, code: true, name: true, spec: true, aliases: true },
       });
-      await this.prisma.$transaction(
+      await Promise.all(
         products.map((p) =>
-          this.prisma.product.update({
+          tx.product.update({
             where: { id: p.id },
             data: {
               searchText: buildSearchText({
@@ -131,8 +144,8 @@ export class CatalogService {
           }),
         ),
       );
-      rescored = products.length;
-    }
+      return { row, rescored: products.length };
+    });
 
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -185,26 +198,6 @@ export class CatalogService {
 
   // ---------------- 单位 ----------------
 
-  // 忽略大小写的重名快路径预检（kg/KG 是单位最常见变体；DB unique 仅精确匹配）。
-  // 撞到停用单位时给可行动文案——随手建入口看不到被过滤的停用项，报"已存在"会令人困惑
-  private async assertUnitNameAvailable(name: string, excludeId?: bigint) {
-    const dup = await this.prisma.unit.findFirst({
-      where: {
-        name: { equals: name, mode: 'insensitive' },
-        ...(excludeId != null ? { id: { not: excludeId } } : {}),
-      },
-      select: { id: true, name: true, status: true },
-    });
-    if (dup) {
-      throw new BizException(
-        ERR.PRODUCT.CODE_EXISTS,
-        dup.status === 'disabled'
-          ? `单位「${dup.name}」已停用，请先在单位管理中启用后再使用`
-          : '单位名称已存在',
-      );
-    }
-  }
-
   async unitList(query: UnitListQuery) {
     const rows = await this.prisma.unit.findMany({
       where: query.keyword ? { name: { contains: query.keyword } } : undefined,
@@ -214,7 +207,7 @@ export class CatalogService {
   }
 
   async unitCreate(dto: UnitSaveDto, operator: JwtUserPayload, ip: string) {
-    await this.assertUnitNameAvailable(dto.name);
+    await this.assertNameAvailable('unit', '单位', dto.name);
     const maxSort = await this.prisma.unit.aggregate({ _max: { sortOrder: true } });
     const row = await guardDb(
       () =>
@@ -236,7 +229,7 @@ export class CatalogService {
   }
 
   async unitUpdate(id: number, dto: UnitSaveDto, operator: JwtUserPayload, ip: string) {
-    await this.assertUnitNameAvailable(dto.name, BigInt(id));
+    await this.assertNameAvailable('unit', '单位', dto.name, BigInt(id));
     const before = await this.prisma.unit.findUnique({ where: { id: BigInt(id) } });
     const row = await guardDb(
       () =>
@@ -301,12 +294,12 @@ export class CatalogService {
   // ---------------- 品牌 / 单位选项（录商品表单） ----------------
 
   // 返回全量（含停用，item 带 status）：停用品牌由前端灰显禁选——
-  // 若此处过滤，编辑已挂停用品牌的商品时选项缺失会被表单误清 brandId
+  // 若此处过滤，编辑已挂停用品牌的商品时选项缺失会被表单误清 brandId。
+  // 不设 take 上限：录商品表单一次拉全量本地过滤，设上限会让排在后面的品牌选不到也搜不到
   async brandOptions(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
       where: keyword ? { name: { contains: keyword } } : undefined,
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-      take: 50,
       select: { id: true, name: true, status: true },
     });
     // BigInt → Number（BigInt 无法 JSON 序列化，契约 id 为 number）
@@ -345,17 +338,19 @@ export class CatalogService {
       });
       return { id: Number(row.id), name: row.name, created: true };
     } catch (e) {
-      // 并发窗口内另一请求先建：P2002 → 回读已有行（唯一性仍由 DB 唯一索引兜底）
-      if (
-        e &&
-        typeof e === 'object' &&
-        'code' in e &&
-        (e as { code: string }).code === 'P2002'
-      ) {
+      // 并发窗口内另一请求先建：P2002 → 回读已有行（唯一性仍由 DB 唯一索引兜底）。
+      // 回读后同样复检停用——极小竞态下也不能把停用品牌挂到新商品上
+      if (isPrismaKnownError(e, 'P2002')) {
         const row = await this.prisma.brand.findFirstOrThrow({
           where: { name: { equals: dto.name, mode: 'insensitive' } },
-          select: { id: true, name: true },
+          select: { id: true, name: true, status: true },
         });
+        if (row.status === 'disabled') {
+          throw new BizException(
+            ERR.PRODUCT.BRAND_DISABLED,
+            `品牌「${row.name}」已停用，请先在品牌管理中启用后再使用`,
+          );
+        }
         return { id: Number(row.id), name: row.name, created: false };
       }
       throw e;

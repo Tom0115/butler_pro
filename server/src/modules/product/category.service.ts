@@ -64,13 +64,18 @@ export class CategoryService {
       }
       parentName = parent.name;
     }
+    // 排序口径与品牌/单位统一：缺省追加同级末位（同级 max+1），不打扰已排好的顺序
+    const maxSort = await this.prisma.category.aggregate({
+      where: { parentId: dto.parentId != null ? BigInt(dto.parentId) : null },
+      _max: { sortOrder: true },
+    });
     const row = await guardDb(
       () =>
         this.prisma.category.create({
           data: {
             name: dto.name,
             parentId: dto.parentId != null ? BigInt(dto.parentId) : null,
-            sortOrder: dto.sortOrder ?? 0,
+            sortOrder: dto.sortOrder ?? (maxSort._max.sortOrder ?? 0) + 1,
           },
         }),
       { unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' } },

@@ -7,7 +7,8 @@ const P2002_UNIQUE = 'P2002';
 const P2025_NOT_FOUND = 'P2025';
 const P2003_FK = 'P2003';
 
-function isKnownError(e: unknown, code: string): boolean {
+/** 类型化识别 Prisma 已知错误码（guardDb 内部与 catch 分支共用，取代鸭子类型判断） */
+export function isPrismaKnownError(e: unknown, code: string): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
 }
 
@@ -35,16 +36,16 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
   try {
     result = await op();
   } catch (e) {
-    if (on.unique && isKnownError(e, P2002_UNIQUE)) {
+    if (on.unique && isPrismaKnownError(e, P2002_UNIQUE)) {
       // 真实并发冲突或用户撞重名——warn 带原始错误便于排查
       logger.warn(`唯一性冲突: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(on.unique.code, on.unique.message);
     }
-    if (on.notFound && isKnownError(e, P2025_NOT_FOUND)) {
+    if (on.notFound && isPrismaKnownError(e, P2025_NOT_FOUND)) {
       logger.warn(`记录不存在: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(on.notFound.code, on.notFound.message);
     }
-    if (on.fk && isKnownError(e, P2003_FK)) {
+    if (on.fk && isPrismaKnownError(e, P2003_FK)) {
       logger.warn(`外键约束: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(on.fk.code, on.fk.message);
     }
