@@ -31,12 +31,14 @@ export class ProductService {
   // ---------------- 建档 ----------------
 
   async create(dto: ProductCreateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
+    const brandName = dto.brandId ? await this.brandNameOf(dto.brandId) : null;
+
     // 防重后端兜底：前端漏发确认时在此拦截（details 供前端复用确认弹窗）
     if (!dto.confirmed) {
       const dup = await this.query.duplicateCheck({
         name: dto.name,
         spec: dto.spec ?? '',
-        brandName: dto.brandId ? (await this.brandNameOf(dto.brandId)) ?? '' : '',
+        brandName: brandName ?? '',
       });
       if (dup.level !== 'none') {
         throw new BizException(
@@ -49,9 +51,9 @@ export class ProductService {
       }
     }
 
-    const brandName = dto.brandId ? await this.brandNameOf(dto.brandId) : null;
-    // unit/brand 先行校验（brandId 已由 brandNameOf 校验）：给出比 FK 兜底更精准的字段级报错
+    // unit/category 先行校验（brandId 已由 brandNameOf 校验）：给出比 FK 兜底更精准的字段级报错
     await this.assertUnitExists(dto.unitId);
+    if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await guardDb(
@@ -118,13 +120,14 @@ export class ProductService {
   async update(id: number, dto: ProductUpdateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
     const before = await this.prisma.product.findUnique({
       where: { id: BigInt(id) },
-      include: { brand: { select: { name: true } } },
+      select: { name: true, salePrice: true, status: true },
     });
     if (!before) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
     const brandName = dto.brandId ? await this.brandNameOf(dto.brandId) : null;
     await this.assertUnitExists(dto.unitId);
+    if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
     const row = await guardDb(
       () =>
@@ -175,19 +178,28 @@ export class ProductService {
   // ---------------- 删除 ----------------
 
   async delete(id: number, operator: JwtUserPayload, ip: string) {
-    const recordCount = await this.prisma.inventoryRecord.count({
-      where: { productId: BigInt(id) },
-    });
+    const [row, recordCount, inv] = await Promise.all([
+      this.prisma.product.findUnique({
+        where: { id: BigInt(id) },
+        select: { name: true, code: true },
+      }),
+      this.prisma.inventoryRecord.count({
+        where: { productId: BigInt(id) },
+      }),
+      this.prisma.inventory.findUnique({
+        where: { productId: BigInt(id) },
+        select: { qty: true },
+      }),
+    ]);
+    if (!row) {
+      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+    }
     if (recordCount > 0) {
       throw new BizException(
         ERR.PRODUCT.IN_USE,
         '商品已有出入库流水或单据记录，不可删除；可停用',
       );
     }
-    const inv = await this.prisma.inventory.findUnique({
-      where: { productId: BigInt(id) },
-      select: { qty: true },
-    });
     if (inv && dec(inv.qty).gt(0)) {
       throw new BizException(ERR.PRODUCT.HAS_STOCK, '商品仍有库存，不可删除；可停用');
     }
@@ -210,7 +222,7 @@ export class ProductService {
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.PRODUCT_DELETE,
       targetId: BigInt(id),
-      targetDesc: `商品 ${id}`,
+      targetDesc: `商品 ${row.name}（${row.code}）`,
       ip,
     });
     return { success: true as const };
@@ -226,6 +238,17 @@ export class ProductService {
     });
     if (!unit) {
       throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '所选单位不存在或已被删除，请重新选择');
+    }
+  }
+
+  /** categoryId 存在性校验：与 unit/brand 同口径的字段级报错（未分类 = null 不校验） */
+  private async assertCategoryExists(categoryId: number): Promise<void> {
+    const category = await this.prisma.category.findUnique({
+      where: { id: BigInt(categoryId) },
+      select: { id: true },
+    });
+    if (!category) {
+      throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '所选分类不存在或已被删除，请重新选择');
     }
   }
 
