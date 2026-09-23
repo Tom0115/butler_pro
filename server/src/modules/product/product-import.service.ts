@@ -130,7 +130,7 @@ export class ProductImportService {
           throw new Error(`单位"${r.unitName}"不存在，请先在单位管理中添加`);
         }
 
-        // 3. 解析/新建品牌
+        // 3. 解析/新建品牌（与品牌管理同语义：忽略大小写匹配已有防变体重档，停用拦行报错）
         let brandId: bigint | null = null;
         let brandName: string | null = null;
         if (r.brandName.trim()) {
@@ -139,12 +139,31 @@ export class ProductImportService {
           if (known) {
             brandId = known;
           } else {
-            const created = await this.prisma.brand.create({
-              data: { name, creatorId: BigInt(operator.sub) },
-              select: { id: true, name: true },
+            const existing = await this.prisma.brand.findFirst({
+              where: { name: { equals: name, mode: 'insensitive' as const } },
+              select: { id: true, status: true },
             });
-            brandByName.set(name, created.id);
-            brandId = created.id;
+            if (existing) {
+              if (existing.status === 'disabled') {
+                throw new Error(`品牌「${name}」已停用，请先在品牌管理中启用`);
+              }
+              brandByName.set(name, existing.id);
+              brandId = existing.id;
+            } else {
+              const created = await guardDb(
+                () =>
+                  this.prisma.brand.create({
+                    data: { name, creatorId: BigInt(operator.sub) },
+                    select: { id: true, name: true },
+                  }),
+                {
+                  unique: { code: ERR.PRODUCT.CODE_EXISTS, message: `品牌「${name}」已存在` },
+                  context: 'productImport.brandCreate',
+                },
+              );
+              brandByName.set(name, created.id);
+              brandId = created.id;
+            }
           }
           brandName = name;
         }

@@ -78,7 +78,10 @@ export class CategoryService {
             sortOrder: dto.sortOrder ?? (maxSort._max.sortOrder ?? 0) + 1,
           },
         }),
-      { unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' } },
+      {
+        unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
+        context: 'categoryCreate',
+      },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -156,6 +159,7 @@ export class CategoryService {
       {
         unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
         notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
+        context: 'categoryUpdate',
       },
     );
     await this.opLog.log({
@@ -191,13 +195,25 @@ export class CategoryService {
     if (!matches) {
       throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类结构已变化，请刷新后重试');
     }
-    await this.prisma.$transaction(
-      dto.ids.map((id, i) =>
-        this.prisma.category.update({
-          where: { id: BigInt(id) },
-          data: { sortOrder: i + 1 },
-        }),
-      ),
+    // guardDb 包在整个批量事务外层：内部任一 update 撞 P2025（分类被并发删除）时，
+    // 事务以第一个错误整体失败，在此统一翻译，不裸抛 500
+    await guardDb(
+      () =>
+        this.prisma.$transaction(
+          dto.ids.map((id, i) =>
+            this.prisma.category.update({
+              where: { id: BigInt(id) },
+              data: { sortOrder: i + 1 },
+            }),
+          ),
+        ),
+      {
+        notFound: {
+          code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+          message: '分类结构已变化，请刷新后重试',
+        },
+        context: 'categorySort',
+      },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -228,6 +244,7 @@ export class CategoryService {
         notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
         // 并发窗口兜底：删分类的同时被商品引用（FK RESTRICT）
         fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '该分类正在被使用，无法删除' },
+        context: 'categoryDelete',
       },
     );
     await this.opLog.log({

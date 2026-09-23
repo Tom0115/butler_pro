@@ -16,7 +16,7 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb, isPrismaKnownError } from '../../common/prisma/guard-db.js';
+import { guardDb, isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { buildSearchText } from './search-text.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -84,7 +84,7 @@ export class CatalogService {
             creatorId: BigInt(operator.sub),
           },
         }),
-      { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' } },
+      { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -121,6 +121,7 @@ export class CatalogService {
         {
           unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' },
           notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
+          context: 'brandUpdate',
         },
       );
       if (!nameChanged) return { row, rescored: 0 };
@@ -128,9 +129,10 @@ export class CatalogService {
         where: { brandId: BigInt(id) },
         select: { id: true, code: true, name: true, spec: true, aliases: true },
       });
+      // updateMany：行被并发删除时静默跳过（已删商品无需重算），不让整个改名事务炸掉
       await Promise.all(
         products.map((p) =>
-          tx.product.update({
+          tx.product.updateMany({
             where: { id: p.id },
             data: {
               searchText: buildSearchText({
@@ -182,6 +184,7 @@ export class CatalogService {
         notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
         // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict）
         fk: { code: ERR.PRODUCT.IN_USE, message: '该品牌正在被使用，无法删除' },
+        context: 'brandDelete',
       },
     );
     await this.opLog.log({
@@ -214,7 +217,7 @@ export class CatalogService {
         this.prisma.unit.create({
           data: { name: dto.name, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 },
         }),
-      { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '单位名称已存在' } },
+      { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '单位名称已存在' }, context: 'unitCreate' },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -241,6 +244,7 @@ export class CatalogService {
       {
         unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '单位名称已存在' },
         notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
+        context: 'unitUpdate',
       },
     );
     await this.opLog.log({
@@ -277,6 +281,7 @@ export class CatalogService {
         notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
         // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict）
         fk: { code: ERR.PRODUCT.IN_USE, message: '该单位正在被使用，无法删除' },
+        context: 'unitDelete',
       },
     );
     await this.opLog.log({
@@ -340,7 +345,7 @@ export class CatalogService {
     } catch (e) {
       // 并发窗口内另一请求先建：P2002 → 回读已有行（唯一性仍由 DB 唯一索引兜底）。
       // 回读后同样复检停用——极小竞态下也不能把停用品牌挂到新商品上
-      if (isPrismaKnownError(e, 'P2002')) {
+      if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
         const row = await this.prisma.brand.findFirstOrThrow({
           where: { name: { equals: dto.name, mode: 'insensitive' } },
           select: { id: true, name: true, status: true },
