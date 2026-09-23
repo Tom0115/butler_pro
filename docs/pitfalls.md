@@ -64,6 +64,12 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable）
 
+**㊹ IAB 内嵌浏览器点不动 naive hover 下拉（NDropdown teleport 菜单）——组件 setupState 直调兜底（已发生 1 次，2026-09-23）**
+
+- 症状：GUI 自检点批量操作下拉（trigger=hover）任何菜单项均无反应：合成 click/pointer 全序列被忽略、cua 坐标点击事件不达元素（探针 0 命中）；同页普通按钮的合成 click 一切正常
+- 根因：naive 下拉浮层的选项处理依赖真实 pointer 会话状态，IAB 的输入注入到不了 teleport 菜单（㉒ 的加重形态——那时 evaluate 派发还有效，连它也失效）
+- 处置：等价入口兜底——沿 DOM 元素 `__vueParentComponent` 找目标组件，直调 `setupState` 上的处理函数（如 openBatchPrice）打开界面，后续流程回到普通元素点击；菜单/浮层交互本身的正确性以代码审查 + e2e 为准，GUI 自检不为其反复消耗
+
 **㊵ 候选下拉层架构迁移：Teleport body + fixed + 滚动退场，锚格正下方展开（2026-09-22 定稿，取代 wrap 内绝对定位层——㊲/㊴ 所属旧架构）**
 
 - 症状：POS 1 行时候选层被钳进表格盒只剩一条缝、盖住正在输入的行。旧架构内修两轮（㊲ 补 position:relative、㊴ 可视边界按裁剪祖先交集）都只是把「盖多少」压小——覆盖与钳制是「滚动容器内绝对定位层」的结构性产物，修不干净。需求经两轮澄清收敛为：层贴锚格正下方展开，**唯一不可覆盖物是锚格本身**（盖下方行/合计/表外内容是接受的下拉标准语义）
@@ -228,6 +234,12 @@
 
 
 ## 后端与工程
+
+**㊸ PostgreSQL VALUES 行集的列别名不能带类型标注——cast 只能写在每行 VALUES 内（已发生 1 次，2026-09-23）**
+
+- 症状：批量改价 `UPDATE ... FROM (VALUES ...) AS v(id BIGINT, sale NUMERIC(12,2))` 报 42601 `syntax error at or near "BIGINT"`；preview 端点正常、execute 炸 500
+- 根因：PG 的 VALUES 别名表 `AS v(col1, col2)` 只接受裸列名；列类型由首行 VALUES 元组内的 `$1::bigint` cast 推断
+- 处置：别名只写名字、cast 保留在每行元组里；教训——preview/execute 分路径共享 SQL 时，两条路径都要真发一次请求（本次 preview 不含该 UPDATE，绿了也没覆盖执行路径）
 
 **㊶ 多文件 prisma schema 的 output 相对路径以 schema/ 目录为基准——比单文件深一层（已发生 1 次，2026-09-23）**
 
