@@ -120,14 +120,30 @@ export class ProductService {
   async update(id: number, dto: ProductUpdateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
     const before = await this.prisma.product.findUnique({
       where: { id: BigInt(id) },
-      select: { name: true, salePrice: true, status: true },
+      select: {
+        name: true,
+        salePrice: true,
+        status: true,
+        unitId: true,
+        categoryId: true,
+        brandId: true,
+      },
     });
     if (!before) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
-    const brandName = dto.brandId ? await this.brandNameOf(dto.brandId) : null;
-    await this.assertUnitExists(dto.unitId);
-    if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
+    // 三类档案引用只拦"新增/换绑到停用档案"：沿用商品原值放行（停用仅退出候选，历史引用不受影响，5.6）
+    const brandName =
+      dto.brandId != null
+        ? await this.brandNameOf(dto.brandId, BigInt(dto.brandId) === before.brandId)
+        : null;
+    await this.assertUnitExists(dto.unitId, BigInt(dto.unitId) === before.unitId);
+    if (dto.categoryId != null) {
+      await this.assertCategoryExists(
+        dto.categoryId,
+        before.categoryId != null && BigInt(dto.categoryId) === before.categoryId,
+      );
+    }
 
     const row = await guardDb(
       () =>
@@ -230,34 +246,47 @@ export class ProductService {
 
   // ---------------- 私有 ----------------
 
-  /** unitId 存在性校验：拦截"单位刚被删除、表单仍持旧 id"的提交（给出字段级报错；FK 兜底为泛化 409） */
-  private async assertUnitExists(unitId: number): Promise<void> {
+  /**
+   * unitId 存在性校验：拦截"单位刚被删除/停用、表单仍持旧值"的提交（字段级报错；FK 兜底为泛化 409）。
+   * retained = 沿用商品现值：停用单位的历史引用不受影响，仅拦新引用（5.6 同构规则）
+   */
+  private async assertUnitExists(unitId: number, retained = false): Promise<void> {
     const unit = await this.prisma.unit.findUnique({
       where: { id: BigInt(unitId) },
-      select: { id: true },
+      select: { id: true, status: true },
     });
     if (!unit) {
       throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '所选单位不存在或已被删除，请重新选择');
     }
+    if (unit.status === 'disabled' && !retained) {
+      throw new BizException(ERR.PRODUCT.UNIT_DISABLED, '所选单位已停用，请重新选择');
+    }
   }
 
-  /** categoryId 存在性校验：与 unit/brand 同口径的字段级报错（未分类 = null 不校验） */
-  private async assertCategoryExists(categoryId: number): Promise<void> {
+  /** categoryId 存在性校验：与 unit/brand 同口径（未分类 = null 不校验；停用仅拦新引用） */
+  private async assertCategoryExists(categoryId: number, retained = false): Promise<void> {
     const category = await this.prisma.category.findUnique({
       where: { id: BigInt(categoryId) },
-      select: { id: true },
+      select: { id: true, status: true },
     });
     if (!category) {
       throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '所选分类不存在或已被删除，请重新选择');
     }
+    if (category.status === 'disabled' && !retained) {
+      throw new BizException(ERR.PRODUCT.CATEGORY_DISABLED, '所选分类已停用，请重新选择');
+    }
   }
 
-  private async brandNameOf(brandId: number): Promise<string | null> {
+  /** 品牌名（searchText 计算用）：存在性即校验（不存在的品牌直接 409）；停用仅拦新引用 */
+  private async brandNameOf(brandId: number, retained = false): Promise<string | null> {
     const brand = await this.prisma.brand.findUnique({
       where: { id: BigInt(brandId) },
-      select: { name: true },
+      select: { name: true, status: true },
     });
     if (!brand) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '所选品牌不存在');
+    if (brand.status === 'disabled' && !retained) {
+      throw new BizException(ERR.PRODUCT.BRAND_DISABLED, '所选品牌已停用，请重新选择');
+    }
     return brand.name;
   }
 }
