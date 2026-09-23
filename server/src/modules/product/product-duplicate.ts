@@ -33,26 +33,27 @@ export interface DuplicateCheckOutcome {
   }>;
 }
 
+/** 防重强判定键（导入防重索引用）：名称|规格|品牌 三键规范化拼接 */
+export function dupKeyOf(name: string, spec: string | null, brandName: string | null): string {
+  return `${normalizeForDup(name)}|${normalizeForDup(spec ?? '')}|${normalizeForDup(brandName ?? '')}`;
+}
+
 /**
  * 两级防重判定（3.1）：strong = 名称+规格+品牌全同；weak = 仅同名。
- * candidates 由调用方查询（启用商品），比对口径统一走 normalizeForDup。
+ * candidates 由调用方查询（启用商品），比对口径统一走 normalizeForDup / dupKeyOf。
  */
 export function findDuplicates(
   candidates: DuplicateCandidate[],
   input: { name: string; spec: string; brandName: string },
 ): DuplicateCheckOutcome {
   const nName = normalizeForDup(input.name);
-  const nSpec = normalizeForDup(input.spec);
-  const nBrand = normalizeForDup(input.brandName);
+  const inputKey = dupKeyOf(input.name, input.spec, input.brandName);
 
   const strong: typeof candidates = [];
   const weak: typeof candidates = [];
   for (const c of candidates) {
-    const cName = normalizeForDup(c.name);
-    if (cName !== nName) continue;
-    const sameSpecBrand =
-      normalizeForDup(c.spec) === nSpec && normalizeForDup(c.brandName ?? '') === nBrand;
-    if (sameSpecBrand) strong.push(c);
+    if (normalizeForDup(c.name) !== nName) continue;
+    if (dupKeyOf(c.name, c.spec, c.brandName ?? null) === inputKey) strong.push(c);
     else weak.push(c);
   }
 

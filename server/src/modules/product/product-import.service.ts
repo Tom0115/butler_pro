@@ -7,10 +7,11 @@ import {
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
-import { normalizeForDup } from './product-duplicate.js';
-import { buildSearchText } from './search-text.js';
+import { dupKeyOf } from './product-duplicate.js';
+import { toProductData, purchasePriceInput } from './product-data.js';
+import { maxNumericCode, nextAvailableCode } from './product-code.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { costText, dec, moneyText } from '../../common/utils/money.js';
+import { costText, dec } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 
 /**
@@ -61,9 +62,7 @@ export class ProductImportService {
     const unitByName = new Map(units.map((u) => [u.name, u.id]));
     const brandByName = new Map(brands.map((b) => [b.name, b.id]));
 
-    const norm = (s: string) => normalizeForDup(s);
-
-    // 已有启用商品的防重索引（name+spec+brand）
+    // 已有启用商品的防重索引（名称+规格+品牌，强判定口径与建档防重一致）
     const existing = await this.prisma.product.findMany({
       where: { status: 'enabled' },
       select: {
@@ -73,17 +72,12 @@ export class ProductImportService {
         brand: { select: { name: true } },
       },
     });
-    const dupKey = (name: string, spec: string | null, brandName: string | null) =>
-      `${norm(name)}|${norm(spec ?? '')}|${norm(brandName ?? '')}`;
     const existingKeys = new Set(
-      existing.map((e) => dupKey(e.name, e.spec, e.brand?.name ?? null)),
+      existing.map((e) => dupKeyOf(e.name, e.spec, e.brand?.name ?? null)),
     );
 
     // 编码：自动生成 = 现有纯数字最大值顺延（手填可任意字符）；已占用的手填编码进黑名单
-    const maxRows = await this.prisma.$queryRaw<Array<{ max: string | null }>>`
-      SELECT COALESCE(MAX(code::bigint)::text, '1000') AS max FROM products WHERE code ~ '^[0-9]+$'
-    `;
-    let nextAutoCode = BigInt(maxRows[0]?.max ?? '1000');
+    let nextAutoCode = await maxNumericCode(this.prisma);
     const usedCodes = new Set(
       (
         await this.prisma.product.findMany({
@@ -173,52 +167,45 @@ export class ProductImportService {
         if (code) {
           if (usedCodes.has(code)) throw new Error(`编码"${code}"已存在`);
         } else {
-          do {
-            nextAutoCode += 1n;
-          } while (usedCodes.has(nextAutoCode.toString()));
+          nextAutoCode = nextAvailableCode(nextAutoCode, usedCodes);
           code = nextAutoCode.toString();
         }
         usedCodes.add(code);
 
         // 5. 防重（与建档防重强提示同口径）
         const spec = r.spec.trim() || null;
-        if (existingKeys.has(dupKey(r.name.trim(), spec, brandName))) {
+        if (existingKeys.has(dupKeyOf(r.name.trim(), spec, brandName))) {
           throw new Error(`已存在高度疑似重复的商品（名称+规格+品牌相同）`);
         }
 
-        // 6. 建档 + 期初库存（行级独立事务）
+        // 6. 建档 + 期初库存（行级独立事务；字段映射与手工建档共用 toProductData）
         const aliases = r.aliases
           ? r.aliases.split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
           : [];
-        const searchText = buildSearchText({
-          name: r.name.trim(),
-          code,
-          spec,
-          brandName,
-          aliases,
-        });
         await this.prisma.$transaction(async (tx) => {
           const row = await guardDb(
             () =>
               tx.product.create({
                 data: {
-                  code,
-                  name: r.name.trim(),
-                  aliases: aliases.length ? aliases.join(',') : null,
-                  searchText,
-                  categoryId,
-                  brandId,
-                  spec,
-                  unitId,
-                  salePrice: moneyText(r.salePrice),
-                  purchasePrice: r.purchasePrice != null ? moneyText(r.purchasePrice) : null,
-                  minStock: r.minStock != null ? moneyText(r.minStock) : null,
-                  maxStock: r.maxStock != null ? moneyText(r.maxStock) : null,
+                  ...toProductData({
+                    code,
+                    name: r.name.trim(),
+                    aliases,
+                    spec,
+                    categoryId,
+                    brandId,
+                    brandName,
+                    unitId,
+                    salePrice: r.salePrice,
+                    minStock: r.minStock ?? null,
+                    maxStock: r.maxStock ?? null,
+                    status: 'enabled',
+                    remark: null,
+                  }),
+                  ...purchasePriceInput(r.purchasePrice, operator),
                   avgCost: r.costPrice != null ? costText(r.costPrice) : null,
                   // 期初成本归档：与手工建档同口径（建档写入后不变）
                   initialAvgCost: r.costPrice != null ? costText(r.costPrice) : null,
-                  status: 'enabled',
-                  remark: null,
                   creatorId: BigInt(operator.sub),
                 },
                 select: { id: true },
@@ -234,7 +221,7 @@ export class ProductImportService {
           }
         });
 
-        existingKeys.add(dupKey(r.name.trim(), spec, brandName));
+        existingKeys.add(dupKeyOf(r.name.trim(), spec, brandName));
         results.push({ row: rowNo, name: r.name.trim(), code, success: true, message: '' });
       } catch (e) {
         results.push({

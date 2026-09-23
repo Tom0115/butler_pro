@@ -21,8 +21,10 @@ import { guardDb } from '../../common/prisma/guard-db.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
 import { dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
-import { buildSearchText, splitKeywords } from './search-text.js';
-import { normalizeForDup } from './product-duplicate.js';
+import { splitKeywords } from './search-text.js';
+import { findDuplicates } from './product-duplicate.js';
+import { toProductData, purchasePriceInput } from './product-data.js';
+import { maxNumericCode } from './product-code.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -192,11 +194,7 @@ export class ProductService {
 
   /** 下一流水号：现有纯数字编码最大值 + 1（起始 1001）；唯一索引兜底并发重号 */
   async nextCode() {
-    const rows = await this.prisma.$queryRaw<Array<{ max: string | null }>>`
-      SELECT COALESCE(MAX(code::bigint)::text, '1000') AS max
-      FROM products WHERE code ~ '^[0-9]+$'
-    `;
-    return { code: String(BigInt(rows[0].max ?? '1000') + 1n) };
+    return { code: String((await maxNumericCode(this.prisma)) + 1n) };
   }
 
   // ---------------- 建档防重（两级提示） ----------------
@@ -204,10 +202,6 @@ export class ProductService {
   async duplicateCheck(
     dto: ProductDuplicateCheckDto,
   ): Promise<ProductDuplicateCheckResult> {
-    const nName = normalizeForDup(dto.name);
-    const nSpec = normalizeForDup(dto.spec);
-    const nBrand = normalizeForDup(dto.brandName);
-
     // 启用商品才参与比对（停用商品可重建同名，REQUIREMENTS 3.1）
     const candidates = await this.prisma.product.findMany({
       where: { status: 'enabled' },
@@ -219,27 +213,10 @@ export class ProductService {
         brand: { select: { name: true } },
       },
     });
-
-    const strong: typeof candidates = [];
-    const weak: typeof candidates = [];
-    for (const c of candidates) {
-      const cName = normalizeForDup(c.name);
-      if (cName !== nName) continue;
-      const sameSpecBrand =
-        normalizeForDup(c.spec) === nSpec && normalizeForDup(c.brand?.name) === nBrand;
-      if (sameSpecBrand) strong.push(c);
-      else weak.push(c);
-    }
-
-    const level = strong.length ? 'strong' : weak.length ? 'weak' : 'none';
-    const items = [...(strong.length ? strong : weak)].map((c) => ({
-      id: Number(c.id),
-      code: c.code,
-      name: c.name,
-      spec: c.spec,
-      brandName: c.brand?.name ?? null,
-    }));
-    return { level, items };
+    return findDuplicates(
+      candidates.map((c) => ({ ...c, brandName: c.brand?.name ?? null })),
+      { name: dto.name, spec: dto.spec, brandName: dto.brandName },
+    );
   }
 
   // ---------------- 保存 ----------------
@@ -264,15 +241,7 @@ export class ProductService {
     }
 
     const brandName = dto.brandId ? await this.brandNameOf(dto.brandId) : null;
-    const searchText = buildSearchText({
-      name: dto.name,
-      code: dto.code,
-      spec: dto.spec,
-      brandName,
-      aliases: dto.aliases,
-    });
-    const purchasePrice = this.purchasePriceInput(dto.purchasePrice, operator);
-    // unit/brand 先行校验（brandId 已由 brandNameOf 校验）：unitId 撞 FK RESTRICT 会裸抛 P2003 成 500
+    // unit/brand 先行校验（brandId 已由 brandNameOf 校验）：给出比 FK 兜底更精准的字段级报错
     await this.assertUnitExists(dto.unitId);
 
     const row = await this.prisma.$transaction(async (tx) => {
@@ -280,23 +249,25 @@ export class ProductService {
         () =>
           tx.product.create({
             data: {
-              code: dto.code,
-              name: dto.name,
-              aliases: dto.aliases.length ? dto.aliases.join(',') : null,
-              searchText,
-              categoryId: dto.categoryId != null ? BigInt(dto.categoryId) : null,
-              brandId: dto.brandId != null ? BigInt(dto.brandId) : null,
-              spec: dto.spec,
-              unitId: BigInt(dto.unitId),
-              salePrice: moneyText(dto.salePrice),
-              ...purchasePrice,
-              minStock: dto.minStock != null ? moneyText(dto.minStock) : null,
-              maxStock: dto.maxStock != null ? moneyText(dto.maxStock) : null,
+              ...toProductData({
+                code: dto.code,
+                name: dto.name,
+                aliases: dto.aliases,
+                spec: dto.spec,
+                categoryId: dto.categoryId ?? null,
+                brandId: dto.brandId ?? null,
+                brandName,
+                unitId: dto.unitId,
+                salePrice: dto.salePrice,
+                minStock: dto.minStock ?? null,
+                maxStock: dto.maxStock ?? null,
+                status: dto.status,
+                remark: dto.remark,
+              }),
+              ...purchasePriceInput(dto.purchasePrice, operator),
               avgCost: dto.initialAvgCost != null ? costText(dto.initialAvgCost) : null,
               // 期初成本归档：建档后不再修改（A3 重算只更新 avg_cost），编辑页只读展示
               initialAvgCost: dto.initialAvgCost != null ? costText(dto.initialAvgCost) : null,
-              status: dto.status,
-              remark: dto.remark,
               creatorId: BigInt(operator.sub),
             },
           }),
@@ -342,14 +313,6 @@ export class ProductService {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
     const brandName = dto.brandId ? await this.brandNameOf(dto.brandId) : null;
-    const searchText = buildSearchText({
-      name: dto.name,
-      code: dto.code,
-      spec: dto.spec,
-      brandName,
-      aliases: dto.aliases,
-    });
-    const purchasePrice = this.purchasePriceInput(dto.purchasePrice, operator);
     await this.assertUnitExists(dto.unitId);
 
     const row = await guardDb(
@@ -357,20 +320,22 @@ export class ProductService {
         this.prisma.product.update({
           where: { id: BigInt(id) },
           data: {
-            code: dto.code,
-            name: dto.name,
-            aliases: dto.aliases.length ? dto.aliases.join(',') : null,
-            searchText,
-            categoryId: dto.categoryId != null ? BigInt(dto.categoryId) : null,
-            brandId: dto.brandId != null ? BigInt(dto.brandId) : null,
-            spec: dto.spec,
-            unitId: BigInt(dto.unitId),
-            salePrice: moneyText(dto.salePrice),
-            ...purchasePrice,
-            minStock: dto.minStock != null ? moneyText(dto.minStock) : null,
-            maxStock: dto.maxStock != null ? moneyText(dto.maxStock) : null,
-            status: dto.status,
-            remark: dto.remark,
+            ...toProductData({
+              code: dto.code,
+              name: dto.name,
+              aliases: dto.aliases,
+              spec: dto.spec,
+              categoryId: dto.categoryId ?? null,
+              brandId: dto.brandId ?? null,
+              brandName,
+              unitId: dto.unitId,
+              salePrice: dto.salePrice,
+              minStock: dto.minStock ?? null,
+              maxStock: dto.maxStock ?? null,
+              status: dto.status,
+              remark: dto.remark,
+            }),
+            ...purchasePriceInput(dto.purchasePrice, operator),
           },
         }),
       {
@@ -438,17 +403,7 @@ export class ProductService {
 
   // ---------------- 私有 ----------------
 
-  // 进货价写入只认 product.cost 角色（铁律 12 的写侧）：无权限端的表单本就不含该字段，
-  // 万一传了也忽略，避免看不见它的人把值清空；undefined = 不改动（空对象，Prisma 不触碰该列）
-  private purchasePriceInput(
-    value: string | null | undefined,
-    operator: JwtUserPayload,
-  ): { purchasePrice?: string | null } {
-    if (value === undefined || !hasPermission(operator, 'product.cost')) return {};
-    return { purchasePrice: value != null ? moneyText(value) : null };
-  }
-
-  /** unitId 存在性校验：拦截"单位刚被删除、表单仍持旧 id"的提交（否则 FK RESTRICT 裸抛 500） */
+  /** unitId 存在性校验：拦截"单位刚被删除、表单仍持旧 id"的提交（给出字段级报错；FK 兜底为泛化 409） */
   private async assertUnitExists(unitId: number): Promise<void> {
     const unit = await this.prisma.unit.findUnique({
       where: { id: BigInt(unitId) },
