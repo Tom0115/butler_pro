@@ -7,6 +7,12 @@
 
 ## 环境与工具链
 
+**㊷ pwsh 输出/管道里的中文全是乱码——仅显示层转换，存储无损（2026-09-23）**
+
+- 症状：经 `pwsh -NoProfile -Command` 跑 git，log/commit 输出的中文全变「鎸夊煙鎷嗗垎」式乱码，看起来像把提交信息写坏了
+- 根因：pwsh 捕获/回显子进程 stdout 时按控制台代码页（GBK）解码 UTF-8 字节，错位只发生在显示/管道层；git 对象库里存的字节不受影响（实测 `-m` 中文提交落库为正确 UTF-8）
+- 处置：判断数据是否真坏用字节级验证——Git Bash 原生管道 `git log -1 --format=%s | od -A x -t x1z`（不经 pwsh，字节原样通过）；确认显示乱码后直接忽略，禁止据此 amend/重写本来就好的提交
+
 **㉒ ZCode 内嵌浏览器（IAB）无法对 AG Grid 单元格做 locator 点击/键入（2026-09-06，冒烟工具限制）**
 
 - 症状：Playwright locator 对 AG Grid 内 input 的 click/fill/type 全部 3s 超时（登录页普通输入框正常）；cua.type 对中文无效（IME 组合）
