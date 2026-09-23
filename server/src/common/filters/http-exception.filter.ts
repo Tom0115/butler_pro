@@ -10,6 +10,7 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '../utils/money.js';
 import { logger } from '../logger/index.js';
+import { PRISMA_CODES } from '../prisma/guard-db.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 
 /**
@@ -88,7 +89,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     // 兜底必须留 warn——此处是这些错误的唯一日志（guardDb 漏接意味着那边也没有记录），
     // 静默翻译会让"用户报数据冲突"变得无从排查；requestId 经 ALS 自动贯穿
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
-      if (exception.code === 'P2002') {
+      if (exception.code === PRISMA_CODES.UNIQUE) {
         logger.warn(`兜底唯一性冲突: ${exception.message}`);
         res.status(HttpStatus.OK).json({
           code: ERR.SYSTEM.DATA_CONFLICT,
@@ -97,7 +98,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
         return;
       }
-      if (exception.code === 'P2025') {
+      if (exception.code === PRISMA_CODES.NOT_FOUND) {
         logger.warn(`兜底记录不存在: ${exception.message}`);
         res.status(HttpStatus.OK).json({
           code: ERR.SYSTEM.DATA_NOT_FOUND,
@@ -106,7 +107,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
         return;
       }
-      if (exception.code === 'P2003') {
+      if (exception.code === PRISMA_CODES.FK) {
         logger.warn(`兜底外键约束: ${exception.message}`);
         res.status(HttpStatus.OK).json({
           code: ERR.SYSTEM.DATA_CONFLICT,
