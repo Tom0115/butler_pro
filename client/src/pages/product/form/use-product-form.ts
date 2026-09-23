@@ -82,9 +82,15 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     queryKey: ['catalog', 'brand', 'options'],
     queryFn: () => productApi.brandOptions({}),
   });
-  const unitOptions = computed(() =>
-    (unitList.value?.list ?? []).map((u) => ({ value: u.id, label: u.name })),
-  );
+  // 停用单位不参与新选择（灰显禁选）；当前值指向停用单位时保留该项（与品牌同因，防 watcher 误清）
+  const unitOptions = computed(() => {
+    const all = (unitList.value?.list ?? []).map((u) => ({
+      value: u.id,
+      label: u.status === 'disabled' ? `${u.name}（已停用）` : u.name,
+      disabled: u.status === 'disabled',
+    }));
+    return all.filter((o) => !o.disabled || o.value === formModel.unitId);
+  });
   // 停用品牌不参与新选择（灰显禁选）；当前值指向停用品牌时保留该项——
   // 编辑"已挂停用品牌"的历史商品时选项不缺失（watcher 按 API 全量判存在性，不会误清）
   const brandOptions = computed(() => {

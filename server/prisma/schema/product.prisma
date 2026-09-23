@@ -23,12 +23,19 @@ model Brand {
   @@map("brands")
 }
 
+// 单位状态：与品牌同构（被商品引用不可删 → 停用退出候选；历史商品单位显示不变）
+enum UnitStatus {
+  enabled
+  disabled
+}
+
 model Unit {
-  id        BigInt    @id @default(autoincrement())
-  name      String    @unique @db.VarChar(20)
-  sortOrder Int       @default(0) @map("sort_order")
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  id        BigInt     @id @default(autoincrement())
+  name      String     @unique @db.VarChar(20)
+  status    UnitStatus @default(enabled)
+  sortOrder Int        @default(0) @map("sort_order")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
   products  Product[]
 
   @@map("units")

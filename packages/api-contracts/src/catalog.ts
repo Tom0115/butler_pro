@@ -34,6 +34,20 @@ export const CATEGORY_STATUS_NAMES: Record<CategoryStatus, string> = {
   disabled: '停用',
 };
 
+/** 单位状态：与品牌/分类同构——停用退出新建商品候选，历史商品单位显示不变 */
+export const UNIT_STATUS = {
+  ENABLED: 'enabled',
+  DISABLED: 'disabled',
+} as const;
+
+export type UnitStatus = (typeof UNIT_STATUS)[keyof typeof UNIT_STATUS];
+
+/** 单位状态中文映射（前端展示用） */
+export const UNIT_STATUS_NAMES: Record<UnitStatus, string> = {
+  enabled: '启用',
+  disabled: '停用',
+};
+
 export const BrandDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
@@ -69,7 +83,8 @@ export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 export const UnitDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
-  sortOrder: z.number(),
+  status: z.enum(['enabled', 'disabled']),
+  sortOrder: z.number().int(),
   createdAt: z.string(),
 });
 
@@ -81,8 +96,11 @@ export const UnitListQuerySchema = z.object({
 
 export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
 
+// trim 防前后空格重档；大小写变体（kg/KG）由服务层忽略大小写预检拦截
 export const UnitSaveSchema = z.object({
-  name: z.string().min(1, '请输入单位名称').max(20),
+  name: z.string().trim().min(1, '请输入单位名称').max(20),
+  /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
+  status: z.enum(['enabled', 'disabled']).optional(),
 });
 
 export type UnitSaveDto = z.infer<typeof UnitSaveSchema>;

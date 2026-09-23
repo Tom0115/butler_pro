@@ -280,7 +280,11 @@ export const productContracts = {
     response: BrandEnsureResultSchema,
   }),
   unitOptions: defineEndpoint('POST', '/product/unit/options', {
-    response: z.object({ list: z.array(z.object({ id: z.number(), name: z.string() })) }),
+    response: z.object({
+      list: z.array(
+        z.object({ id: z.number(), name: z.string(), status: z.enum(['enabled', 'disabled']) }),
+      ),
+    }),
   }),
 };
 

@@ -185,6 +185,26 @@ export class CatalogService {
 
   // ---------------- 单位 ----------------
 
+  // 忽略大小写的重名快路径预检（kg/KG 是单位最常见变体；DB unique 仅精确匹配）。
+  // 撞到停用单位时给可行动文案——随手建入口看不到被过滤的停用项，报"已存在"会令人困惑
+  private async assertUnitNameAvailable(name: string, excludeId?: bigint) {
+    const dup = await this.prisma.unit.findFirst({
+      where: {
+        name: { equals: name, mode: 'insensitive' },
+        ...(excludeId != null ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true, name: true, status: true },
+    });
+    if (dup) {
+      throw new BizException(
+        ERR.PRODUCT.CODE_EXISTS,
+        dup.status === 'disabled'
+          ? `单位「${dup.name}」已停用，请先在单位管理中启用后再使用`
+          : '单位名称已存在',
+      );
+    }
+  }
+
   async unitList(query: UnitListQuery) {
     const rows = await this.prisma.unit.findMany({
       where: query.keyword ? { name: { contains: query.keyword } } : undefined,
@@ -194,6 +214,7 @@ export class CatalogService {
   }
 
   async unitCreate(dto: UnitSaveDto, operator: JwtUserPayload, ip: string) {
+    await this.assertUnitNameAvailable(dto.name);
     const maxSort = await this.prisma.unit.aggregate({ _max: { sortOrder: true } });
     const row = await guardDb(
       () =>
@@ -215,12 +236,14 @@ export class CatalogService {
   }
 
   async unitUpdate(id: number, dto: UnitSaveDto, operator: JwtUserPayload, ip: string) {
+    await this.assertUnitNameAvailable(dto.name, BigInt(id));
     const before = await this.prisma.unit.findUnique({ where: { id: BigInt(id) } });
     const row = await guardDb(
       () =>
         this.prisma.unit.update({
           where: { id: BigInt(id) },
-          data: { name: dto.name },
+          // status 缺省 = 不改动（停用/启用走行内开关）
+          data: { name: dto.name, status: dto.status },
         }),
       {
         unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '单位名称已存在' },
@@ -234,7 +257,13 @@ export class CatalogService {
       action: LOG_ACTIONS.UNIT_UPDATE,
       targetId: row.id,
       targetDesc: `单位 ${row.name}`,
-      detail: { before: before?.name ?? null, after: row.name },
+      detail: {
+        before: before?.name ?? null,
+        after: row.name,
+        ...(before && before.status !== row.status
+          ? { statusBefore: before.status, statusAfter: row.status }
+          : {}),
+      },
       ip,
     });
     return this.toUnitDto(row);
@@ -333,12 +362,16 @@ export class CatalogService {
     }
   }
 
+  // 返回全量（含停用，item 带 status），停用项由前端灰显禁选——与 brandOptions 同因：
+  // 编辑已挂停用单位的商品时选项缺失会被表单 watcher 误清 unitId
   async unitOptions() {
     const rows = await this.prisma.unit.findMany({
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-      select: { id: true, name: true },
+      select: { id: true, name: true, status: true },
     });
-    return { list: rows.map((r) => ({ id: Number(r.id), name: r.name })) };
+    return {
+      list: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status })),
+    };
   }
 
   // ---------------- 私有 ----------------
@@ -361,10 +394,17 @@ export class CatalogService {
     };
   }
 
-  private toUnitDto(r: { id: bigint; name: string; sortOrder: number; createdAt: Date }): UnitDto {
+  private toUnitDto(r: {
+    id: bigint;
+    name: string;
+    status: string;
+    sortOrder: number;
+    createdAt: Date;
+  }): UnitDto {
     return {
       id: Number(r.id),
       name: r.name,
+      status: r.status as UnitDto['status'],
       sortOrder: r.sortOrder,
       createdAt: formatDateTime(r.createdAt),
     };
