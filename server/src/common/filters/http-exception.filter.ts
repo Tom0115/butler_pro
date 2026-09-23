@@ -76,7 +76,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
             ? payload
             : ((payload as { message?: string }).message ?? '请求无效');
         res.status(status).json({
-          code: status === HttpStatus.NOT_FOUND ? 'NOT_FOUND' : 'REQUEST_INVALID',
+          code: status === HttpStatus.NOT_FOUND ? ERR.SYSTEM.ROUTE_NOT_FOUND : ERR.SYSTEM.REQUEST_INVALID,
           message: status === HttpStatus.NOT_FOUND ? '接口不存在' : message,
           data: null,
         });
@@ -84,28 +84,37 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     }
 
-    // Prisma 已知错误最后防线（规则 B7）：guardDb 漏接的竞态错误在此兜底为友好提示
-    if (
-      exception instanceof Prisma.PrismaClientKnownRequestError &&
-      exception.code === 'P2002'
-    ) {
-      res.status(HttpStatus.OK).json({
-        code: ERR.SYSTEM.DATA_CONFLICT,
-        message: '数据已存在或与现有数据冲突，请刷新后重试',
-        data: null,
-      });
-      return;
-    }
-    if (
-      exception instanceof Prisma.PrismaClientKnownRequestError &&
-      exception.code === 'P2025'
-    ) {
-      res.status(HttpStatus.OK).json({
-        code: ERR.SYSTEM.DATA_NOT_FOUND,
-        message: '数据不存在或已被删除，请刷新后重试',
-        data: null,
-      });
-      return;
+    // Prisma 已知错误最后防线（规则 B7）：guardDb 漏接的竞态错误在此兜底为友好提示。
+    // 兜底必须留 warn——此处是这些错误的唯一日志（guardDb 漏接意味着那边也没有记录），
+    // 静默翻译会让"用户报数据冲突"变得无从排查；requestId 经 ALS 自动贯穿
+    if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+      if (exception.code === 'P2002') {
+        logger.warn(`兜底唯一性冲突: ${exception.message}`);
+        res.status(HttpStatus.OK).json({
+          code: ERR.SYSTEM.DATA_CONFLICT,
+          message: '数据已存在或与现有数据冲突，请刷新后重试',
+          data: null,
+        });
+        return;
+      }
+      if (exception.code === 'P2025') {
+        logger.warn(`兜底记录不存在: ${exception.message}`);
+        res.status(HttpStatus.OK).json({
+          code: ERR.SYSTEM.DATA_NOT_FOUND,
+          message: '数据不存在或已被删除，请刷新后重试',
+          data: null,
+        });
+        return;
+      }
+      if (exception.code === 'P2003') {
+        logger.warn(`兜底外键约束: ${exception.message}`);
+        res.status(HttpStatus.OK).json({
+          code: ERR.SYSTEM.DATA_CONFLICT,
+          message: '数据正在被使用，无法完成操作，请刷新后重试',
+          data: null,
+        });
+        return;
+      }
     }
 
     logger.error(
