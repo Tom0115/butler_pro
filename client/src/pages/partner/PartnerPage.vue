@@ -22,7 +22,7 @@ defineOptions({ name: 'PartnerPage' });
 const router = useRouter();
 const queryClient = useQueryClient();
 const { has } = usePermission();
-const canManage = has('product.manage');
+const canManage = has('partner.manage');
 
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);

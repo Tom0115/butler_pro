@@ -211,7 +211,7 @@
 | 25 | 系统 | 用户管理 | 列表+弹窗 |
 | 26 | 系统 | 操作日志 | 列表（只读） |
 
-> **2026-09-08 菜单/路由调整（前端已改，后端待迁移）**：供应商管理从「资料」移入「采购」菜单（路径 `/product/supplier` → `/purchase/supplier`）；客户管理从「资料」独立为一级菜单「客户」（`/product/customer` → `/customer`），新增客户入口随迁（`/customer/create`）。**后端模块已独立**（2026-09-23：supplier/customer 迁出 product 模块，成为独立 partner 模块），但 **API 路径与权限码未迁移**：仍在 `/api/product/*`、仍用 `product.view` / `product.manage`，前端菜单保持按此耦合（采购菜单内供应商行要求 `product.view`，客户菜单可见性 = `product.view`）；路径与权限码迁移时需同步调整前端菜单权限与本文档。
+> **2026-09-08 菜单/路由调整**：供应商管理从「资料」移入「采购」菜单（路径 `/product/supplier` → `/purchase/supplier`）；客户管理从「资料」独立为一级菜单「客户」（`/product/customer` → `/customer`），新增客户入口随迁（`/customer/create`）。后端已于 2026-09-23 同步收口：模块独立（`modules/partner`）、API 迁至 `/api/partner/*`、权限码迁至 `partner.view` / `partner.manage`（矩阵见 5.7）。
 
 通用交互规范：列表页统一 = 顶部搜索区 + 操作按钮 + 表格 + 分页；单据详情用抽屉；**删除/作废/保存对已生效单据的修改**均需二次确认；所有表单前端校验 + 后端校验；搜索输入 300ms 防抖；**打印：仅销售单对接针式打印机**（二联二等分 241×140mm 压感纸，浏览器打印自定义纸张实现，支持偏移校准）；采购单导出 PDF/长图微信发送；其余单据（送货单 A4 版/退换货凭证/对账单）打印 v1 不做；金额统一展示两位小数。
 
@@ -511,8 +511,10 @@
 |---|---|---|---|
 | dashboard | 仪表盘 | ✓ | ✓ |
 | product.view | 商品/分类/品牌/单位查看 | ✓ | ✓ |
-| product.manage | 基础资料新增/编辑 | ✓ | ✗ |
+| product.manage | 商品/分类/品牌/单位新增/编辑 | ✓ | ✗ |
 | product.cost | 成本价/均价/最近进价可见 | ✓ | ✗ |
+| partner.view | 供应商/客户档案查看 | ✓ | ✓ |
+| partner.manage | 供应商/客户新增/编辑/删除 | ✓ | ✗ |
 | purchase.view | 采购单查看 | ✓ | ✓ |
 | purchase.manage | 开采购单/货到入库/采购退货 | ✓ | ✓ |
 | sale.pos | 销售开单/退换货 | ✓ | ✓ |

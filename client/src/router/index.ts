@@ -56,13 +56,13 @@ const routes: RouteRecordRaw[] = [
       { path: '/purchase/edit/:id', name: 'PurchaseEdit', meta: { title: '编辑采购单', cacheName: 'PurchaseForm' }, component: () => import('@/pages/purchase/Form.vue') },
       { path: '/purchase/:id/confirm', name: 'PurchaseConfirm', meta: { title: '采购到货确认' }, component: () => import('@/pages/purchase/Confirm.vue') },
       { path: '/purchase/return', name: 'PurchaseReturn', meta: { title: '采购退货' }, component: () => import('@/pages/purchase/Return.vue') },
-      // 供应商（2026-09-08 从资料/菜单挪入采购；页面文件 2026-09-10 移至 pages/partner；后端模块与权限码仍为 product.*，待迁移）
+      // 供应商（2026-09-08 从资料菜单挪入采购；页面文件 2026-09-10 移至 pages/partner；2026-09-23 后端迁 /api/partner/* 与 partner.* 权限码）
       { path: '/purchase/supplier', name: 'SupplierList', meta: { title: '供应商' }, component: () => import('@/pages/partner/Supplier.vue') },
       // 供应商页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）
       { path: '/purchase/supplier/create', name: 'SupplierCreate', meta: { title: '新增供应商', cacheName: 'PartnerForm', kind: 'supplier' }, component: () => import('@/pages/partner/PartnerForm.vue') },
       { path: '/purchase/supplier/edit/:id', name: 'SupplierEdit', meta: { title: '编辑供应商', cacheName: 'PartnerForm', kind: 'supplier' }, component: () => import('@/pages/partner/PartnerForm.vue') },
 
-      // 客户（2026-09-08 从资料/菜单独立为一级菜单；页面文件 2026-09-10 移至 pages/partner；后端模块与权限码仍为 product.*，待迁移）
+      // 客户（2026-09-08 从资料/菜单独立为一级菜单；页面文件 2026-09-10 移至 pages/partner；2026-09-23 后端迁 /api/partner/* 与 partner.* 权限码）
       { path: '/customer', name: 'CustomerList', meta: { title: '客户' }, component: () => import('@/pages/partner/Customer.vue') },
       // 客户页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）
       { path: '/customer/create', name: 'CustomerCreate', meta: { title: '新增客户', cacheName: 'PartnerForm', kind: 'customer' }, component: () => import('@/pages/partner/PartnerForm.vue') },

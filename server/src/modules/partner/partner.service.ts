@@ -89,7 +89,7 @@ export class PartnerService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PRODUCT,
+      module: LOG_MODULES.PARTNER,
       action: LOG_ACTIONS.SUPPLIER_CREATE,
       targetId: row.id,
       targetDesc: `供应商 ${row.name}`,
@@ -123,7 +123,7 @@ export class PartnerService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PRODUCT,
+      module: LOG_MODULES.PARTNER,
       action: LOG_ACTIONS.SUPPLIER_UPDATE,
       targetId: row.id,
       targetDesc: `供应商 ${row.name}`,
@@ -158,7 +158,7 @@ export class PartnerService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PRODUCT,
+      module: LOG_MODULES.PARTNER,
       action: LOG_ACTIONS.SUPPLIER_DELETE,
       targetId: row.id,
       targetDesc: `供应商 ${row.name}`,
@@ -271,7 +271,7 @@ export class PartnerService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PRODUCT,
+      module: LOG_MODULES.PARTNER,
       action: LOG_ACTIONS.CUSTOMER_BATCH_DELETE,
       targetDesc: `客户批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
       detail: { deleted, deletedIds: deletable.map((id) => Number(id)), skipped },
@@ -296,7 +296,7 @@ export class PartnerService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PRODUCT,
+      module: LOG_MODULES.PARTNER,
       action: LOG_ACTIONS.CUSTOMER_CREATE,
       targetId: row.id,
       targetDesc: `客户 ${row.name}`,
@@ -317,7 +317,7 @@ export class PartnerService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PRODUCT,
+      module: LOG_MODULES.PARTNER,
       action: LOG_ACTIONS.CUSTOMER_UPDATE,
       targetId: row.id,
       targetDesc: `客户 ${row.name}`,
@@ -352,7 +352,7 @@ export class PartnerService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PRODUCT,
+      module: LOG_MODULES.PARTNER,
       action: LOG_ACTIONS.CUSTOMER_DELETE,
       targetId: row.id,
       targetDesc: `客户 ${row.name}`,

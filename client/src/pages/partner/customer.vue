@@ -25,7 +25,7 @@ import CustomerDetailDrawer from './CustomerDetailDrawer.vue';
 const router = useRouter();
 const queryClient = useQueryClient();
 const { has } = usePermission();
-const canManage = has('product.manage');
+const canManage = has('partner.manage');
 
 // ---------------- 列表状态（搜索为"草稿 + 应用"两态，回车才生效） ----------------
 const keywordsDraft = ref('');

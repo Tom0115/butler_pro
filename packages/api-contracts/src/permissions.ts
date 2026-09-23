@@ -7,6 +7,8 @@ export const PERMISSION_CODES = [
   'product.view',
   'product.manage',
   'product.cost',
+  'partner.view',
+  'partner.manage',
   'purchase.view',
   'purchase.manage',
   'sale.pos',
@@ -29,6 +31,7 @@ export const ROLE_PERMISSIONS = {
   staff: [
     'dashboard',
     'product.view',
+    'partner.view',
     'purchase.view',
     'purchase.manage',
     'sale.pos',

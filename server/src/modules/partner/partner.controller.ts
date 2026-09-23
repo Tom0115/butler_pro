@@ -25,17 +25,16 @@ import { PartnerService } from './partner.service.js';
 
 /**
  * 往来单位（供应商/客户）端点，契约见 api-contracts/partner.ts。
- * 路由前缀仍是 product：/api/product/supplier|customer/* 属对外契约冻结面，
- * 迁往 /api/partner/* 须与前端菜单权限、REQUIREMENTS 菜单调整注记（2026-09-08）同步。
+ * 查看 = partner.view；建档/编辑/删除 = partner.manage（2026-09-23 自 product.* 迁移）。
  */
-@Controller('product')
+@Controller('partner')
 export class PartnerController {
   constructor(private readonly partner: PartnerService) {}
 
   // ---------------- 供应商 ----------------
 
   @Post('supplier/list')
-  @RequirePermissions('product.view')
+  @RequirePermissions('partner.view')
   supplierList(
     @Body(new ZodValidationPipe(SupplierListQuerySchema)) query: SupplierListQuery,
   ): Promise<{ list: SupplierDto[]; total: number }> {
@@ -43,7 +42,7 @@ export class PartnerController {
   }
 
   @Post('supplier/create')
-  @RequirePermissions('product.manage')
+  @RequirePermissions('partner.manage')
   supplierCreate(
     @Body(new ZodValidationPipe(SupplierSaveSchema)) dto: SupplierSaveDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -53,7 +52,7 @@ export class PartnerController {
   }
 
   @Post('supplier/update')
-  @RequirePermissions('product.manage')
+  @RequirePermissions('partner.manage')
   supplierUpdate(
     @Body(new ZodValidationPipe(SupplierSaveSchema.extend({ id: SupplierIdSchema.shape.id })))
     dto: SupplierSaveDto & { id: number },
@@ -64,7 +63,7 @@ export class PartnerController {
   }
 
   @Post('supplier/delete')
-  @RequirePermissions('product.manage')
+  @RequirePermissions('partner.manage')
   supplierDelete(
     @Body(new ZodValidationPipe(SupplierIdSchema)) dto: { id: number },
     @CurrentUser() operator: JwtUserPayload,
@@ -74,7 +73,7 @@ export class PartnerController {
   }
 
   @Post('supplier/detail')
-  @RequirePermissions('product.view')
+  @RequirePermissions('partner.view')
   supplierDetail(
     @Body(new ZodValidationPipe(SupplierIdSchema)) dto: { id: number },
   ): Promise<SupplierDto> {
@@ -84,7 +83,7 @@ export class PartnerController {
   // ---------------- 客户 ----------------
 
   @Post('customer/list')
-  @RequirePermissions('product.view')
+  @RequirePermissions('partner.view')
   customerList(
     @Body(new ZodValidationPipe(CustomerListQuerySchema)) query: CustomerListQuery,
   ): Promise<{ list: CustomerListRowDto[]; total: number }> {
@@ -92,7 +91,7 @@ export class PartnerController {
   }
 
   @Post('customer/create')
-  @RequirePermissions('product.manage')
+  @RequirePermissions('partner.manage')
   customerCreate(
     @Body(new ZodValidationPipe(CustomerSaveSchema)) dto: CustomerSaveDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -102,7 +101,7 @@ export class PartnerController {
   }
 
   @Post('customer/update')
-  @RequirePermissions('product.manage')
+  @RequirePermissions('partner.manage')
   customerUpdate(
     @Body(new ZodValidationPipe(CustomerSaveSchema.extend({ id: CustomerIdSchema.shape.id })))
     dto: CustomerSaveDto & { id: number },
@@ -113,7 +112,7 @@ export class PartnerController {
   }
 
   @Post('customer/delete')
-  @RequirePermissions('product.manage')
+  @RequirePermissions('partner.manage')
   customerDelete(
     @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
     @CurrentUser() operator: JwtUserPayload,
@@ -123,7 +122,7 @@ export class PartnerController {
   }
 
   @Post('customer/detail')
-  @RequirePermissions('product.view')
+  @RequirePermissions('partner.view')
   customerDetail(
     @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
   ): Promise<CustomerDto> {
@@ -131,7 +130,7 @@ export class PartnerController {
   }
 
   @Post('customer/batch-delete')
-  @RequirePermissions('product.manage')
+  @RequirePermissions('partner.manage')
   customerBatchDelete(
     @Body(new ZodValidationPipe(CustomerBatchIdsSchema)) dto: CustomerBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,

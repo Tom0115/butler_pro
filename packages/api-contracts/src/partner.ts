@@ -124,48 +124,48 @@ export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 // ---------------- 端点 ----------------
 
 export const partnerContracts = {
-  supplierList: defineEndpoint('POST', '/product/supplier/list', {
+  supplierList: defineEndpoint('POST', '/partner/supplier/list', {
     body: SupplierListQuerySchema,
     response: PageResultSchema(SupplierDtoSchema),
   }),
-  supplierCreate: defineEndpoint('POST', '/product/supplier/create', {
+  supplierCreate: defineEndpoint('POST', '/partner/supplier/create', {
     body: SupplierSaveSchema,
     response: SupplierDtoSchema,
   }),
-  supplierUpdate: defineEndpoint('POST', '/product/supplier/update', {
+  supplierUpdate: defineEndpoint('POST', '/partner/supplier/update', {
     body: SupplierSaveSchema.extend({ id: z.number().int() }),
     response: SupplierDtoSchema,
   }),
-  supplierDelete: defineEndpoint('POST', '/product/supplier/delete', {
+  supplierDelete: defineEndpoint('POST', '/partner/supplier/delete', {
     body: SupplierIdSchema,
     response: z.object({ success: z.literal(true) }),
   }),
-  supplierDetail: defineEndpoint('POST', '/product/supplier/detail', {
+  supplierDetail: defineEndpoint('POST', '/partner/supplier/detail', {
     body: SupplierIdSchema,
     response: SupplierDtoSchema,
   }),
 
-  customerList: defineEndpoint('POST', '/product/customer/list', {
+  customerList: defineEndpoint('POST', '/partner/customer/list', {
     body: CustomerListQuerySchema,
     response: PageResultSchema(CustomerListRowDtoSchema),
   }),
-  customerCreate: defineEndpoint('POST', '/product/customer/create', {
+  customerCreate: defineEndpoint('POST', '/partner/customer/create', {
     body: CustomerSaveSchema,
     response: CustomerDtoSchema,
   }),
-  customerUpdate: defineEndpoint('POST', '/product/customer/update', {
+  customerUpdate: defineEndpoint('POST', '/partner/customer/update', {
     body: CustomerSaveSchema.extend({ id: z.number().int() }),
     response: CustomerDtoSchema,
   }),
-  customerDelete: defineEndpoint('POST', '/product/customer/delete', {
+  customerDelete: defineEndpoint('POST', '/partner/customer/delete', {
     body: CustomerIdSchema,
     response: z.object({ success: z.literal(true) }),
   }),
-  customerBatchDelete: defineEndpoint('POST', '/product/customer/batch-delete', {
+  customerBatchDelete: defineEndpoint('POST', '/partner/customer/batch-delete', {
     body: CustomerBatchIdsSchema,
     response: CustomerBatchDeleteResultSchema,
   }),
-  customerDetail: defineEndpoint('POST', '/product/customer/detail', {
+  customerDetail: defineEndpoint('POST', '/partner/customer/detail', {
     body: CustomerIdSchema,
     response: CustomerDtoSchema,
   }),

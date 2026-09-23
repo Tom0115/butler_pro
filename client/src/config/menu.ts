@@ -19,7 +19,7 @@ export const MENU: MenuDef[] = [
     key: '/customer',
     label: '客户',
     icon: 'users',
-    permission: 'product.view',
+    permission: 'partner.view',
     modules: [
       {
         title: '客户',
@@ -30,7 +30,7 @@ export const MENU: MenuDef[] = [
             plus: {
               label: '新增客户',
               path: '/customer/create',
-              permission: 'product.manage',
+              permission: 'partner.manage',
             },
           },
         ],
@@ -75,10 +75,11 @@ export const MENU: MenuDef[] = [
           {
             label: '供应商管理',
             path: '/purchase/supplier',
+            permission: 'partner.view',
             plus: {
               label: '新增供应商',
               path: '/purchase/supplier/create',
-              permission: 'product.manage',
+              permission: 'partner.manage',
             },
           },
           {
