@@ -209,45 +209,26 @@ export const ProductBatchDeleteResultSchema = z.object({
 
 export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
 
-// ---------------- 批量改价（2026-09-23，REQUIREMENTS 3.1） ----------------
-// 三模式：set = 统一设价 / offset = 加减金额 / percent = 百分比；value 均为正数文本 + sign 定方向。
+// ---------------- 批量改价（2026-09-23 修订：逐行各改各的价） ----------------
+// 勾选商品 → 编辑表逐行填新价（售价/进货价两列并排）→ 一次保存；前端只提交有改动的行。
+// "统一设价/加减/百分比"为前端快捷填充（money-core adjustPrice 同源计算），不进提交协议。
 // 双端点分权：售价 = product.manage；进货价另需 product.cost（成本域写侧，铁律 12）。
-// 结果边界（> 0 且 ≤ 列宽）由服务端计算后整批校验拒绝；进货价未设置的项在 offset/percent 下跳过。
 
-const batchPricePercentSchema = z
-  .string({ error: '百分比必须为字符串文本' })
-  .refine((v) => /^\d{1,3}(\.\d{1,2})?$/.test(v), '百分比为最多两位小数的正数（如 "5" 表示 5%）');
-
-const batchPriceIds = { ids: ProductBatchIdsSchema.shape.ids };
+export const ProductBatchPriceItemSchema = z.object({
+  id: z.number().int(),
+  price: moneySchema('请输入新价格').refine((v) => Number(v) > 0, '价格必须大于 0'),
+});
 
 export const ProductBatchPriceSchema = z
-  .discriminatedUnion('mode', [
-    z.object({ ...batchPriceIds, mode: z.literal('set'), price: moneySchema('请输入统一价格') }),
-    z.object({
-      ...batchPriceIds,
-      mode: z.literal('offset'),
-      sign: z.enum(['+', '-']),
-      delta: moneySchema('请输入调整金额'),
-    }),
-    z.object({
-      ...batchPriceIds,
-      mode: z.literal('percent'),
-      sign: z.enum(['+', '-']),
-      percent: batchPricePercentSchema,
-    }),
-  ])
-  .superRefine((v, ctx) => {
-    if (v.mode === 'set' && Number(v.price) <= 0) {
-      ctx.addIssue({ code: 'custom', path: ['price'], message: '价格必须大于 0' });
-    } else if (v.mode === 'offset' && Number(v.delta) <= 0) {
-      ctx.addIssue({ code: 'custom', path: ['delta'], message: '调整金额必须大于 0' });
-    } else if (v.mode === 'percent') {
-      if (Number(v.percent) <= 0) {
-        ctx.addIssue({ code: 'custom', path: ['percent'], message: '百分比必须大于 0' });
-      } else if (v.sign === '-' && Number(v.percent) >= 100) {
-        ctx.addIssue({ code: 'custom', path: ['percent'], message: '下调百分比不能达到 100（价格将归零）' });
-      }
-    }
+  .object({
+    items: z
+      .array(ProductBatchPriceItemSchema)
+      .min(1, '请至少修改一个商品的价格')
+      .max(200, '单次最多修改 200 个商品'),
+  })
+  .refine((v) => new Set(v.items.map((i) => i.id)).size === v.items.length, {
+    message: '存在重复商品',
+    path: ['items'],
   });
 
 export type ProductBatchPriceDto = z.infer<typeof ProductBatchPriceSchema>;

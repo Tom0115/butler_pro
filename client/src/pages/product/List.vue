@@ -27,6 +27,7 @@ import { ALL_CATEGORY, UNCATEGORIZED } from './category/category-tree-options';
 import CategoryPanel from './category/CategoryPanel.vue';
 import ProductImportModal from './list/ImportModal.vue';
 import ProductDetailDrawer from './list/ProductDetailDrawer.vue';
+import BatchPriceDrawer from './list/BatchPriceDrawer.vue';
 
 /** 搜索输入无命中时的引导提示（5.4 空结果提示） */
 const EMPTY_SEARCH_HINT = '未找到匹配商品，试试用空格分开关键词';
@@ -230,10 +231,11 @@ const tableGridOptions: DataTableGridOptions<ProductDto> = {
 };
 
 /** 批量操作菜单项 key：启停两项拆为子菜单，删除单独分组放最后 */
-type BatchActionKey = 'move-to-category' | 'enable' | 'disable' | 'delete';
+type BatchActionKey = 'move-to-category' | 'batch-price' | 'enable' | 'disable' | 'delete';
 
 const BATCH_ACTIONS: Array<DropdownOption | DropdownDividerOption> = [
   { label: '移至分类', key: 'move-to-category' },
+  { label: '批量改价', key: 'batch-price' },
   {
     label: '启用 / 停用',
     key: 'status',
@@ -337,6 +339,11 @@ function onBatchAction(key: string | number) {
     case 'move-to-category':
       openBatchCategory(ids);
       break;
+    case 'batch-price':
+      // 快照整行（含现价），编辑表数据源即勾选集，零额外请求
+      priceRows.value = apiRef.value?.getSelectedRows() ?? [];
+      priceDrawerOpen.value = true;
+      break;
     case 'enable':
       batchStatusMutate({ ids, status: PRODUCT_STATUS.ENABLED });
       break;
@@ -348,6 +355,10 @@ function onBatchAction(key: string | number) {
       break;
   }
 }
+
+// ---- 批量改价：抽屉编辑表（逐行各改各的价），成功后统一收尾 ----
+const priceDrawerOpen = ref(false);
+const priceRows = ref<ProductDto[]>([]);
 
 function closeImport() {
   importOpen.value = false;
@@ -499,5 +510,7 @@ function closeImport() {
       @close="detailRow = null"
       @edit="openDetailEdit"
     />
+
+    <batch-price-drawer v-model:show="priceDrawerOpen" :rows="priceRows" @success="afterBatch" />
   </div>
 </template>
