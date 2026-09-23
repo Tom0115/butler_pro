@@ -7,7 +7,8 @@ defineOptions({ name: 'CreatableSelect' });
 const props = withDefaults(
   defineProps<{
     value: number | null;
-    options: Array<{ value: number; label: string }>;
+    /** disabled 项灰显禁选（如停用品牌——仅当当前值指向它时由父级并入） */
+    options: Array<{ value: number; label: string; disabled?: boolean }>;
     loading?: boolean;
     placeholder?: string;
     /** 菜单底部"新增"入口文案（如 新增品牌） */

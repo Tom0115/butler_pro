@@ -85,9 +85,16 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   const unitOptions = computed(() =>
     (unitList.value?.list ?? []).map((u) => ({ value: u.id, label: u.name })),
   );
-  const brandOptions = computed(() =>
-    (brandList.value?.list ?? []).map((b) => ({ value: b.id, label: b.name })),
-  );
+  // 停用品牌不参与新选择（灰显禁选）；当前值指向停用品牌时保留该项——
+  // 编辑"已挂停用品牌"的历史商品时选项不缺失（watcher 按 API 全量判存在性，不会误清）
+  const brandOptions = computed(() => {
+    const all = (brandList.value?.list ?? []).map((b) => ({
+      value: b.id,
+      label: b.status === 'disabled' ? `${b.name}（已停用）` : b.name,
+      disabled: b.status === 'disabled',
+    }));
+    return all.filter((o) => !o.disabled || o.value === formModel.brandId);
+  });
 
   // 选项刷新后清理失效引用：单位/品牌在别处被删除时，表单残留的 id 无匹配选项
   // （naive 会显示裸数字 id），静默清空让用户重新选择。

@@ -25,6 +25,8 @@ const emit = defineEmits<{
   /** 新建分类：parentId = null 表示新建一级分类 */
   create: [parentId: number | null];
   edit: [node: { id: number; parentId: number | null; name: string; sortOrder: number }];
+  /** 行内启停：携带整节点字段，容器直接组装保存载荷 */
+  toggle: [node: { id: number; parentId: number | null; name: string; sortOrder: number; status: 'enabled' | 'disabled' }];
   remove: [id: number];
   /** 同级拖拽排序：parentId 下按新顺序的全量 id */
   sort: [parentId: number | null, ids: number[]];
@@ -164,6 +166,27 @@ function renderSuffix({ option }: { option: TreeOption }) {
         emit('create', key === ALL_CATEGORY ? null : key),
       ),
     deletable && iconBtn('pencil', '编辑', openEditNode),
+    // 行内启停：停用 = 退出商品表单级联候选（历史商品分类显示不变），被引用不可删时的干净退出
+    deletable &&
+      h(
+        NButton,
+        {
+          text: true,
+          size: 'tiny',
+          title: n.status === 'disabled' ? '启用分类' : '停用分类',
+          onClick: (e: MouseEvent) => {
+            e.stopPropagation();
+            emit('toggle', {
+              id: key,
+              parentId: n.parentId,
+              name: option.label as string,
+              sortOrder: n.sortOrder,
+              status: n.status,
+            });
+          },
+        },
+        () => (n.status === 'disabled' ? '启用' : '停用'),
+      ),
     deletable &&
       h(
         NPopconfirm,
@@ -211,7 +234,13 @@ function renderSuffix({ option }: { option: TreeOption }) {
       :selected-keys="[selected]"
       :pattern="pattern || undefined"
       :render-suffix="renderSuffix"
-      :node-props="({ option }: { option: TreeOption }) => ({ class: 'group', title: String(option.label) })"
+      :node-props="({ option }: { option: TreeOption }) => ({
+        class: [
+          'group',
+          (option as CategoryTreeOption).status === 'disabled' ? 'opacity-50' : '',
+        ],
+        title: String(option.label),
+      })"
       :draggable="editable"
       :allow-drop="allowDrop"
       @drop="handleDrop"

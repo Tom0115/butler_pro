@@ -172,7 +172,7 @@ export type ProductIdDto = z.infer<typeof ProductIdSchema>;
 // ---------------- 品牌联想输入（录商品时顺手新建） ----------------
 
 export const BrandEnsureSchema = z.object({
-  name: z.string().min(1, '请输入品牌名称').max(50),
+  name: z.string().trim().min(1, '请输入品牌名称').max(50),
 });
 
 export type BrandEnsureDto = z.infer<typeof BrandEnsureSchema>;
@@ -264,10 +264,16 @@ export const productContracts = {
     body: ProductBatchIdsSchema,
     response: ProductBatchDeleteResultSchema,
   }),
-  /** 品牌联想：按关键字查已有品牌（list 页用完整 brandList 亦可，此处供联想框） */
+  /** 品牌联想：按关键字查已有品牌（list 页用完整 brandList 亦可，此处供联想框）。
+   *  返回全量（含停用，item 带 status）——停用品牌由前端灰显过滤，
+   *  保证编辑"已挂停用品牌"的商品时选项不缺失、表单不被误清 */
   brandOptions: defineEndpoint('POST', '/product/brand/options', {
     body: z.object({ keyword: z.string().optional() }),
-    response: z.object({ list: z.array(z.object({ id: z.number(), name: z.string() })) }),
+    response: z.object({
+      list: z.array(
+        z.object({ id: z.number(), name: z.string(), status: z.enum(['enabled', 'disabled']) }),
+      ),
+    }),
   }),
   brandEnsure: defineEndpoint('POST', '/product/brand/ensure', {
     body: BrandEnsureSchema,

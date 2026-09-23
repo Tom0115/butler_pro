@@ -40,6 +40,7 @@ export class CategoryService {
         id: Number(r.id),
         parentId: r.parentId != null ? Number(r.parentId) : null,
         name: r.name,
+        status: r.status,
         sortOrder: r.sortOrder,
       })),
     };
@@ -140,6 +141,8 @@ export class CategoryService {
           data: {
             name: dto.name,
             sortOrder: dto.sortOrder,
+            // status 缺省 = 不改动（停用/启用走树上行内开关）
+            ...(dto.status ? { status: dto.status } : {}),
             ...(parentChanged
               ? { parentId: dto.parentId != null ? BigInt(dto.parentId) : null }
               : {}),
@@ -161,6 +164,9 @@ export class CategoryService {
         before: before.name,
         after: row.name,
         ...(parentChanged ? { parentMoved: true } : {}),
+        ...(before.status !== row.status
+          ? { statusBefore: before.status, statusAfter: row.status }
+          : {}),
       },
       ip,
     });
@@ -266,12 +272,14 @@ export class CategoryService {
     id: bigint;
     parentId: bigint | null;
     name: string;
+    status: string;
     sortOrder: number;
   }): CategoryNode {
     return {
       id: Number(r.id),
       parentId: r.parentId != null ? Number(r.parentId) : null,
       name: r.name,
+      status: r.status as CategoryNode['status'],
       sortOrder: r.sortOrder,
     };
   }

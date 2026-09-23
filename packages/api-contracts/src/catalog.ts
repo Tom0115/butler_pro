@@ -3,12 +3,42 @@ import { defineEndpoint } from './endpoint.js';
 
 // ---------------------------------------------------------------------------
 // 基础资料：品牌 / 单位（表结构见 REQUIREMENTS 5.5；删除保护见规则 F2）
-// 小集合全量列表不分页；被商品引用的删除在 M2 商品表落地后由应用层拦截（规则 F2）
+// 小集合全量列表不分页；被商品引用的删除由应用层拦截（规则 F2）
 // ---------------------------------------------------------------------------
+
+/** 品牌状态：停用 = 退出新建商品候选与随手建；历史商品引用不受影响（封闭小集合，DB 层 Prisma enum） */
+export const BRAND_STATUS = {
+  ENABLED: 'enabled',
+  DISABLED: 'disabled',
+} as const;
+
+export type BrandStatus = (typeof BRAND_STATUS)[keyof typeof BRAND_STATUS];
+
+/** 品牌状态中文映射（前端展示用） */
+export const BRAND_STATUS_NAMES: Record<BrandStatus, string> = {
+  enabled: '启用',
+  disabled: '停用',
+};
+
+/** 分类状态：与品牌同理——停用分类在级联候选中灰显不可选，历史商品分类显示不变 */
+export const CATEGORY_STATUS = {
+  ENABLED: 'enabled',
+  DISABLED: 'disabled',
+} as const;
+
+export type CategoryStatus = (typeof CATEGORY_STATUS)[keyof typeof CATEGORY_STATUS];
+
+/** 分类状态中文映射（前端展示用） */
+export const CATEGORY_STATUS_NAMES: Record<CategoryStatus, string> = {
+  enabled: '启用',
+  disabled: '停用',
+};
 
 export const BrandDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
+  status: z.enum(['enabled', 'disabled']),
+  sortOrder: z.number().int(),
   remark: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -22,7 +52,12 @@ export const BrandListQuerySchema = z.object({
 export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 
 export const BrandSaveSchema = z.object({
-  name: z.string().min(1, '请输入品牌名称').max(50),
+  // trim 防前后空格重档；大小写不同变体的重档由服务层忽略大小写预检拦截
+  name: z.string().trim().min(1, '请输入品牌名称').max(50),
+  /** 显示排序；缺省 = 追加末位（服务端 max+1） */
+  sortOrder: z.number().int().optional(),
+  /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
+  status: z.enum(['enabled', 'disabled']).optional(),
   remark: z.string().max(200).optional(),
 });
 
@@ -68,6 +103,7 @@ export const CategoryNodeSchema = z.object({
   id: z.number(),
   parentId: z.number().nullable(),
   name: z.string(),
+  status: z.enum(['enabled', 'disabled']),
   sortOrder: z.number(),
 });
 
@@ -80,9 +116,11 @@ export const CategoryTreeQuerySchema = z.object({
 export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
 
 export const CategorySaveSchema = z.object({
-  name: z.string().min(1, '请输入分类名称').max(50),
+  name: z.string().trim().min(1, '请输入分类名称').max(50),
   parentId: z.number().int().nullable(), // null = 一级分类
   sortOrder: z.number().int().optional(),
+  /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
+  status: z.enum(['enabled', 'disabled']).optional(),
 });
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;

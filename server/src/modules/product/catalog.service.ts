@@ -39,18 +39,36 @@ export class CatalogService {
   async brandList(query: BrandListQuery) {
     const rows = await this.prisma.brand.findMany({
       where: query.keyword ? { name: { contains: query.keyword } } : undefined,
-      orderBy: { id: 'asc' },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
     return { list: rows.map((r) => this.toBrandDto(r)) };
   }
 
+  // 忽略大小写的重名快路径预检（DB unique 仅精确匹配，"Chint"/"chint" 能同时插入；
+  // 正确性兜底仍是 guardDb + 唯一索引，见规则 B7）。excludeId 供编辑时排除自身
+  private async assertBrandNameAvailable(name: string, excludeId?: bigint) {
+    const dup = await this.prisma.brand.findFirst({
+      where: {
+        name: { equals: name, mode: 'insensitive' },
+        ...(excludeId != null ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (dup) {
+      throw new BizException(ERR.PRODUCT.CODE_EXISTS, '品牌名称已存在');
+    }
+  }
+
   async brandCreate(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
+    await this.assertBrandNameAvailable(dto.name);
+    const maxSort = await this.prisma.brand.aggregate({ _max: { sortOrder: true } });
     const row = await guardDb(
       () =>
         this.prisma.brand.create({
           data: {
             name: dto.name,
             remark: dto.remark,
+            sortOrder: dto.sortOrder ?? (maxSort._max.sortOrder ?? 0) + 1,
             creatorId: BigInt(operator.sub),
           },
         }),
@@ -69,12 +87,19 @@ export class CatalogService {
   }
 
   async brandUpdate(id: number, dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
+    await this.assertBrandNameAvailable(dto.name, BigInt(id));
     const before = await this.prisma.brand.findUnique({ where: { id: BigInt(id) } });
     const row = await guardDb(
       () =>
         this.prisma.brand.update({
           where: { id: BigInt(id) },
-          data: { name: dto.name, remark: dto.remark },
+          // status/sortOrder 缺省 = 不改动（停用/启用走行内开关，不强制全量提交）
+          data: {
+            name: dto.name,
+            remark: dto.remark,
+            sortOrder: dto.sortOrder,
+            status: dto.status,
+          },
         }),
       {
         unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' },
@@ -116,7 +141,14 @@ export class CatalogService {
       action: LOG_ACTIONS.BRAND_UPDATE,
       targetId: row.id,
       targetDesc: `品牌 ${row.name}`,
-      detail: { before: before?.name ?? null, after: row.name, rescoredProducts: rescored },
+      detail: {
+        before: before?.name ?? null,
+        after: row.name,
+        rescoredProducts: rescored,
+        ...(before && before.status !== row.status
+          ? { statusBefore: before.status, statusAfter: row.status }
+          : {}),
+      },
       ip,
     });
     return this.toBrandDto(row);
@@ -239,21 +271,33 @@ export class CatalogService {
 
   // ---------------- 品牌 / 单位选项（录商品表单） ----------------
 
+  // 返回全量（含停用，item 带 status）：停用品牌由前端灰显禁选——
+  // 若此处过滤，编辑已挂停用品牌的商品时选项缺失会被表单误清 brandId
   async brandOptions(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
       where: keyword ? { name: { contains: keyword } } : undefined,
-      orderBy: { id: 'asc' },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       take: 50,
-      select: { id: true, name: true },
+      select: { id: true, name: true, status: true },
     });
     // BigInt → Number（BigInt 无法 JSON 序列化，契约 id 为 number）
-    return { list: rows.map((r) => ({ id: Number(r.id), name: r.name })) };
+    return {
+      list: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status })),
+    };
   }
 
-  /** 品牌联想随手建：已存在直接返回，不存在则新建并记日志（3.1） */
+  /** 品牌联想随手建：已存在直接返回，不存在则新建并记日志（3.1）。查找忽略大小写防变体重档 */
   async brandEnsure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
-    const existing = await this.prisma.brand.findUnique({ where: { name: dto.name } });
+    const existing = await this.prisma.brand.findFirst({
+      where: { name: { equals: dto.name, mode: 'insensitive' } },
+    });
     if (existing) {
+      if (existing.status === 'disabled') {
+        throw new BizException(
+          ERR.PRODUCT.BRAND_DISABLED,
+          `品牌「${existing.name}」已停用，请先在品牌管理中启用后再使用`,
+        );
+      }
       return { id: Number(existing.id), name: existing.name, created: false };
     }
     try {
@@ -279,8 +323,8 @@ export class CatalogService {
         'code' in e &&
         (e as { code: string }).code === 'P2002'
       ) {
-        const row = await this.prisma.brand.findUniqueOrThrow({
-          where: { name: dto.name },
+        const row = await this.prisma.brand.findFirstOrThrow({
+          where: { name: { equals: dto.name, mode: 'insensitive' } },
           select: { id: true, name: true },
         });
         return { id: Number(row.id), name: row.name, created: false };
@@ -299,10 +343,19 @@ export class CatalogService {
 
   // ---------------- 私有 ----------------
 
-  private toBrandDto(r: { id: bigint; name: string; remark: string | null; createdAt: Date }): BrandDto {
+  private toBrandDto(r: {
+    id: bigint;
+    name: string;
+    status: string;
+    sortOrder: number;
+    remark: string | null;
+    createdAt: Date;
+  }): BrandDto {
     return {
       id: Number(r.id),
       name: r.name,
+      status: r.status as BrandDto['status'],
+      sortOrder: r.sortOrder,
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),
     };
