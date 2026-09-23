@@ -102,6 +102,17 @@ export class InventoryService {
     });
   }
 
+  /**
+   * 商品删除配套：清理零库存的档案行（铁律 7——inventories 表的删除也收口在本服务）。
+   * 只删 qty ≤ 0 的行：并发入库使库存转正的行会被跳过，随即商品删除撞 FK 被 guardDb 兜成 409。
+   */
+  async purgeZeroStock(tx: Tx, productIds: bigint[]): Promise<number> {
+    const r = await tx.inventory.deleteMany({
+      where: { productId: { in: productIds }, qty: { lte: 0 } },
+    });
+    return r.count;
+  }
+
   // ---------------- 查询（M5：实时库存 / 出入库流水 / 库存预警） ----------------
 
   /** 实时库存（3.4）：商品 × 库存一行一条，分类连带子级筛选 + 关键词，预警状态随行 */

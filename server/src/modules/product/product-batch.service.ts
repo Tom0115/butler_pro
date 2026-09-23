@@ -7,6 +7,7 @@ import type {
   ProductBatchStatusDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -23,6 +24,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 export class ProductBatchService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
   ) {}
 
@@ -122,7 +124,7 @@ export class ProductBatchService {
       deleted = await guardDb(
         () =>
           this.prisma.$transaction(async (tx) => {
-            await tx.inventory.deleteMany({ where: { productId: { in: deletable } } });
+            await this.inventory.purgeZeroStock(tx, deletable);
             const r = await tx.product.deleteMany({ where: { id: { in: deletable } } });
             return r.count;
           }),

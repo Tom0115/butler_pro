@@ -151,7 +151,7 @@ export class ProductImportService {
                     select: { id: true, name: true },
                   }),
                 {
-                  unique: { code: ERR.PRODUCT.CODE_EXISTS, message: `品牌「${name}」已存在` },
+                  unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: `品牌「${name}」已存在` },
                   context: 'productImport.brandCreate',
                 },
               );

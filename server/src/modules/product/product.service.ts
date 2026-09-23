@@ -380,11 +380,13 @@ export class ProductService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      if (inv) await tx.inventory.delete({ where: { productId: BigInt(id) } });
+      await this.inventory.purgeZeroStock(tx, [BigInt(id)]);
       await guardDb(
         () => tx.product.delete({ where: { id: BigInt(id) } }),
         {
           notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
+          // 检查与删除之间并发出入库/开单：FK RESTRICT 在此兜成 409（B7：引用性交给 DB）
+          fk: { code: ERR.PRODUCT.IN_USE, message: '商品已被单据引用，无法删除；可停用' },
         },
       );
     });
