@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { ERR, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import type {
+  ProductBatchPriceFilterDto,
   ProductDuplicateCheckDto,
   ProductDuplicateCheckResult,
   ProductDto,
@@ -22,34 +23,24 @@ import { toProductDto } from './product-dto.js';
  * 搜索的 raw SQL + 相关性排序是独立复杂度，防重与详情为纯只读用例，归查询服务。
  */
 
+/** 列表过滤的两种物理形态：普通条件走 Prisma where；关键词搜索走 raw SQL（相关性排序需求） */
+export type ProductScopeWhere =
+  | { kind: 'prisma'; where: Prisma.ProductWhereInput }
+  | { kind: 'sql'; whereSql: Prisma.Sql };
+
 @Injectable()
 export class ProductQueryService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(query: ProductListQuery, operator: JwtUserPayload) {
     const canSeeCost = hasPermission(operator, 'product.cost');
-
-    // 分类筛选：未分类优先；选中分类时连带全部子孙（多级树，内存 BFS）
-    let categoryIds: bigint[] | undefined;
-    if (!query.uncategorized && query.categoryId != null) {
-      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
-      categoryIds = collectDescendantIds(rows, BigInt(query.categoryId));
-    }
-    const uncategorized = query.uncategorized === true;
+    const categoryIds = await this.resolveCategoryIds(query);
 
     if (query.keywords?.trim()) {
       return this.searchWithOrder({ ...query, keywords: query.keywords }, categoryIds, canSeeCost);
     }
 
-    const where = {
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.brandId != null ? { brandId: BigInt(query.brandId) } : {}),
-      // 库存过滤（有库存 = qty > 0；零库存 = 无库存记录或 qty ≤ 0，负库存已被 B1 拦截、常态为 0）
-      ...(query.stock === 'in' ? { inventory: { qty: { gt: 0 } } } : {}),
-      ...(query.stock === 'zero' ? { OR: [{ inventory: null }, { inventory: { qty: { lte: 0 } } }] } : {}),
-      ...(uncategorized ? { categoryId: null } : {}),
-      ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
-    };
+    const where = this.buildFilterWhere(query, categoryIds);
     const [rows, total] = await Promise.all([
       this.prisma.product.findMany({
         where,
@@ -72,21 +63,45 @@ export class ProductQueryService {
     };
   }
 
-  /**
-   * 关键词搜索（5.4）：多词 AND 全命中后按相关性排序——
-   * 名称精确相等 > 名称前缀 > 名称升序（id 兜底稳定分页）。
-   * 排序口径为原始输入 trim 后与 name 比较；LIKE 模式对 % _ \ 转义（5.4），
-   * 分词路径的词已经 normalize 只剩字母数字与 CJK，无通配符风险。
-   */
-  private async searchWithOrder(
-    query: ProductListQuery & { keywords: string },
-    categoryIds: bigint[] | undefined,
-    canSeeCost: boolean,
-  ) {
-    const words = splitKeywords(query.keywords);
-    const q = query.keywords.trim();
-    const likePattern = `${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+  // ---------------- 过滤构造（列表与批量改价筛选范围同源共享） ----------------
 
+  /** 分类筛选：未分类优先；选中分类时连带全部子孙（多级树，内存 BFS） */
+  private async resolveCategoryIds(
+    query: Pick<ProductListQuery, 'categoryId' | 'uncategorized'>,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<bigint[] | undefined> {
+    if (!query.uncategorized && query.categoryId != null) {
+      const rows = await client.category.findMany({ select: { id: true, parentId: true } });
+      return collectDescendantIds(rows, BigInt(query.categoryId));
+    }
+    return undefined;
+  }
+
+  /** 非关键词路径的 Prisma where（状态/品牌/库存/分类） */
+  private buildFilterWhere(
+    query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
+    categoryIds: bigint[] | undefined,
+  ): Prisma.ProductWhereInput {
+    const uncategorized = query.uncategorized === true;
+    return {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.brandId != null ? { brandId: BigInt(query.brandId) } : {}),
+      // 库存过滤（有库存 = qty > 0；零库存 = 无库存记录或 qty ≤ 0，负库存已被 B1 拦截、常态为 0）
+      ...(query.stock === 'in' ? { inventory: { qty: { gt: 0 } } } : {}),
+      ...(query.stock === 'zero'
+        ? { OR: [{ inventory: null }, { inventory: { qty: { lte: 0 } } }] }
+        : {}),
+      ...(uncategorized ? { categoryId: null } : {}),
+      ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
+    };
+  }
+
+  /** 关键词路径的 SQL 条件（不含排序——排序只属于列表展示，范围圈定无排序语义） */
+  private buildKeywordsWhere(
+    query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
+    categoryIds: bigint[] | undefined,
+  ): Prisma.Sql {
+    const words = splitKeywords(query.keywords);
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (query.status) conditions.push(Prisma.sql`status::text = ${query.status}`);
     if (query.brandId != null) conditions.push(Prisma.sql`"brand_id" = ${BigInt(query.brandId)}`);
@@ -107,7 +122,42 @@ export class ProductQueryService {
     for (const w of words) {
       conditions.push(Prisma.sql`search_text LIKE ${`%${w}%`}`);
     }
-    const whereSql = Prisma.join(conditions, ' AND ');
+    return Prisma.join(conditions, ' AND ');
+  }
+
+  /**
+   * 批量改价"按当前筛选圈范围"：与列表同源的过滤构造——
+   * 列表筛出什么，范围就是什么（两路径共用上面的私有构造，口径漂移在结构上不可能）。
+   * client 可传事务客户端：分类树解析在调用方事务内读，避免事务外快照。
+   */
+  async scopeWhere(
+    filter: ProductBatchPriceFilterDto,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<ProductScopeWhere> {
+    const categoryIds = await this.resolveCategoryIds(filter, client);
+    if (filter.keywords?.trim()) {
+      return {
+        kind: 'sql',
+        whereSql: this.buildKeywordsWhere({ ...filter, keywords: filter.keywords }, categoryIds),
+      };
+    }
+    return { kind: 'prisma', where: this.buildFilterWhere(filter, categoryIds) };
+  }
+
+  /**
+   * 关键词搜索（5.4）：多词 AND 全命中后按相关性排序——
+   * 名称精确相等 > 名称前缀 > 名称升序（id 兜底稳定分页）。
+   * 排序口径为原始输入 trim 后与 name 比较；LIKE 模式对 % _ \ 转义（5.4），
+   * 分词路径的词已经 normalize 只剩字母数字与 CJK，无通配符风险。
+   */
+  private async searchWithOrder(
+    query: ProductListQuery & { keywords: string },
+    categoryIds: bigint[] | undefined,
+    canSeeCost: boolean,
+  ) {
+    const q = query.keywords.trim();
+    const likePattern = `${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    const whereSql = this.buildKeywordsWhere(query, categoryIds);
 
     const [idRows, countRows] = await Promise.all([
       this.prisma.$queryRaw<Array<{ id: bigint }>>`

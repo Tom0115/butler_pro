@@ -28,6 +28,15 @@ describe('adjustPrice', () => {
     assert.equal(adjustPrice('10.00', { mode: 'offset', sign: '-', value: '13.00' }), '-3.00');
   });
 
+  it('取整：先按模式计算再抹零，half-up（3.15 抹角 → 3.20）', () => {
+    const rule = { mode: 'percent', sign: '+', value: '5' } as const;
+    assert.equal(adjustPrice('3.00', { ...rule, rounding: 'none' }), '3.15');
+    assert.equal(adjustPrice('3.00', { ...rule, rounding: 'jiao' }), '3.20');
+    assert.equal(adjustPrice('3.00', { ...rule, rounding: 'yuan' }), '3.00');
+    assert.equal(adjustPrice('3.14', { mode: 'set', sign: '+', value: '3.15', rounding: 'jiao' }), '3.20');
+    assert.equal(adjustPrice('99.60', { mode: 'offset', sign: '+', value: '0.20', rounding: 'yuan' }), '100.00');
+  });
+
   it('结果超列宽上限抛 MoneyError（调用方收集违规项整批拒绝）', () => {
     assert.throws(
       () => adjustPrice('9999999999.99', { mode: 'offset', sign: '+', value: '0.01' }),

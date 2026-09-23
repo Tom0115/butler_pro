@@ -9,7 +9,8 @@ import {
   ProductBatchCategorySchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
-  ProductBatchPriceSchema,
+  ProductBatchPricePreviewSchema,
+  ProductBatchPricePlanSchema,
   ProductImportSchema,
   BrandEnsureSchema,
   type BrandEnsureDto,
@@ -17,7 +18,9 @@ import {
   type ProductBatchCategoryDto,
   type ProductBatchDeleteResult,
   type ProductBatchIdsDto,
-  type ProductBatchPriceDto,
+  type ProductBatchPricePreviewDto,
+  type ProductBatchPricePlanDto,
+  type ProductBatchPricePreviewResult,
   type ProductBatchPriceResult,
   type ProductBatchStatusDto,
   type ProductCreateDto,
@@ -150,26 +153,26 @@ export class ProductController {
     return this.batch.batchDelete(dto, operator, req.ip ?? '');
   }
 
-  // 批量改价双端点分权：售价 = manage；进货价另需 cost（成本域写侧，铁律 12）
+  // 批量改价（向导式两端点）：preview = 同源计算 + 分页明细/汇总；execute = 单事务原子落库。
+  // 路由权限统一 product.manage；进货价目标的 product.cost 在 service 层字段级校验（铁律 12）
 
-  @Post('batch-price/sale')
+  @Post('batch-price/preview')
   @RequirePermissions('product.manage')
-  batchPriceSale(
-    @Body(new ZodValidationPipe(ProductBatchPriceSchema)) dto: ProductBatchPriceDto,
+  batchPricePreview(
+    @Body(new ZodValidationPipe(ProductBatchPricePreviewSchema)) dto: ProductBatchPricePreviewDto,
     @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ): Promise<ProductBatchPriceResult> {
-    return this.batch.batchPrice(dto, 'sale', operator, req.ip ?? '');
+  ): Promise<ProductBatchPricePreviewResult> {
+    return this.batch.batchPricePreview(dto, operator);
   }
 
-  @Post('batch-price/purchase')
-  @RequirePermissions('product.manage', 'product.cost')
-  batchPricePurchase(
-    @Body(new ZodValidationPipe(ProductBatchPriceSchema)) dto: ProductBatchPriceDto,
+  @Post('batch-price/execute')
+  @RequirePermissions('product.manage')
+  batchPriceExecute(
+    @Body(new ZodValidationPipe(ProductBatchPricePlanSchema)) dto: ProductBatchPricePlanDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<ProductBatchPriceResult> {
-    return this.batch.batchPrice(dto, 'purchase', operator, req.ip ?? '');
+    return this.batch.batchPriceExecute(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/options')

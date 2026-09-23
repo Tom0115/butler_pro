@@ -9,6 +9,7 @@ import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   ProductBatchCategoryDto,
   ProductBatchIdsDto,
+  ProductBatchPriceFilterDto,
   ProductBatchStatusDto,
   ProductDto,
 } from '@butler/api-contracts';
@@ -27,7 +28,7 @@ import { ALL_CATEGORY, UNCATEGORIZED } from './category/category-tree-options';
 import CategoryPanel from './category/CategoryPanel.vue';
 import ProductImportModal from './list/ImportModal.vue';
 import ProductDetailDrawer from './list/ProductDetailDrawer.vue';
-import BatchPriceDrawer from './list/BatchPriceDrawer.vue';
+import BatchPriceModal from './list/batch-price/BatchPriceModal.vue';
 
 /** 搜索输入无命中时的引导提示（5.4 空结果提示） */
 const EMPTY_SEARCH_HINT = '未找到匹配商品，试试用空格分开关键词';
@@ -230,23 +231,28 @@ const tableGridOptions: DataTableGridOptions<ProductDto> = {
   },
 };
 
-/** 批量操作菜单项 key：启停两项拆为子菜单，删除单独分组放最后 */
+/** 批量操作菜单项：勾选类动作随勾选数启停；批量改价不依赖勾选（可走当前筛选范围） */
 type BatchActionKey = 'move-to-category' | 'batch-price' | 'enable' | 'disable' | 'delete';
 
-const BATCH_ACTIONS: Array<DropdownOption | DropdownDividerOption> = [
-  { label: '移至分类', key: 'move-to-category' },
-  { label: '批量改价', key: 'batch-price' },
+const batchActions = computed<Array<DropdownOption | DropdownDividerOption>>(() => [
+  { label: '移至分类', key: 'move-to-category', disabled: !selectedCount.value },
+  {
+    label: '批量改价',
+    key: 'batch-price',
+    disabled: !selectedCount.value && !(listData.value?.total ?? 0),
+  },
   {
     label: '启用 / 停用',
     key: 'status',
+    disabled: !selectedCount.value,
     children: [
-      { label: PRODUCT_STATUS_NAMES.enabled, key: 'enable' },
-      { label: PRODUCT_STATUS_NAMES.disabled, key: 'disable' },
+      { label: PRODUCT_STATUS_NAMES.enabled, key: 'enable', disabled: !selectedCount.value },
+      { label: PRODUCT_STATUS_NAMES.disabled, key: 'disable', disabled: !selectedCount.value },
     ],
   },
   { type: 'divider', key: 'divider' },
-  { label: '删除', key: 'delete' },
-];
+  { label: '删除', key: 'delete', disabled: !selectedCount.value },
+]);
 
 function selectedIds(): number[] {
   return (apiRef.value?.getSelectedRows() ?? []).map((r) => r.id);
@@ -340,9 +346,7 @@ function onBatchAction(key: string | number) {
       openBatchCategory(ids);
       break;
     case 'batch-price':
-      // 快照整行（含现价），编辑表数据源即勾选集，零额外请求
-      priceRows.value = apiRef.value?.getSelectedRows() ?? [];
-      priceDrawerOpen.value = true;
+      openBatchPrice();
       break;
     case 'enable':
       batchStatusMutate({ ids, status: PRODUCT_STATUS.ENABLED });
@@ -356,9 +360,38 @@ function onBatchAction(key: string | number) {
   }
 }
 
-// ---- 批量改价：抽屉编辑表（逐行各改各的价），成功后统一收尾 ----
-const priceDrawerOpen = ref(false);
-const priceRows = ref<ProductDto[]>([]);
+// ---- 批量改价：向导三步（圈范围 → 定规则 → 预览确认），范围上下文从列表快照带入 ----
+const priceModalOpen = ref(false);
+const priceContext = ref<{
+  rows: ProductDto[];
+  filter: ProductBatchPriceFilterDto;
+  filterTotal: number;
+  sample?: ProductDto;
+}>({ rows: [], filter: {}, filterTotal: 0 });
+
+// 与 productList 查询同参的筛选快照（改价 filter 范围与列表所见同源）
+function currentPriceFilter(): ProductBatchPriceFilterDto {
+  return {
+    keywords: keywords.value || undefined,
+    categoryId: categoryId.value,
+    uncategorized: uncategorized.value || undefined,
+    brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,
+    stock: stock.value === ALL_STOCK ? undefined : stock.value,
+    status: status.value === ALL_STATUS ? undefined : status.value,
+  };
+}
+
+function openBatchPrice() {
+  const rows = apiRef.value?.getSelectedRows() ?? [];
+  priceContext.value = {
+    rows,
+    filter: currentPriceFilter(),
+    filterTotal: listData.value?.total ?? 0,
+    // 示例行：勾选首行，无勾选退回当前页首行（Step2 规则演算用）
+    sample: rows[0] ?? listData.value?.list[0],
+  };
+  priceModalOpen.value = true;
+}
 
 function closeImport() {
   importOpen.value = false;
@@ -439,13 +472,8 @@ function closeImport() {
             </template>
             新增商品
           </n-button>
-          <n-dropdown
-            trigger="hover"
-            :options="BATCH_ACTIONS"
-            :disabled="!selectedCount"
-            @select="onBatchAction"
-          >
-            <n-button icon-placement="right" :disabled="!selectedCount">
+          <n-dropdown trigger="hover" :options="batchActions" @select="onBatchAction">
+            <n-button icon-placement="right">
               <template #icon>
                 <ui-icon name="chevron-down" />
               </template>
@@ -511,6 +539,13 @@ function closeImport() {
       @edit="openDetailEdit"
     />
 
-    <batch-price-drawer v-model:show="priceDrawerOpen" :rows="priceRows" @success="afterBatch" />
+    <batch-price-modal
+      v-model:show="priceModalOpen"
+      :selected-rows="priceContext.rows"
+      :filter="priceContext.filter"
+      :filter-total="priceContext.filterTotal"
+      :sample-row="priceContext.sample"
+      @success="afterBatch"
+    />
   </div>
 </template>

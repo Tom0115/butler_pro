@@ -45,4 +45,5 @@ export {
   type PriceAdjust,
   type PriceAdjustMode,
   type PriceAdjustSign,
+  type PriceRounding,
 } from './price-adjust.js';
