@@ -31,7 +31,7 @@ export class ProductBatchService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  /** 批量移至分类：categoryId = null 表示移至未分类；目标分类须存在且启用（停用 = 退出候选，5.6） */
+  /** 批量移至分类：categoryId = null 表示移至未分类（分类无启停态，仅存在性校验） */
   async batchCategory(
     dto: ProductBatchCategoryDto,
     operator: JwtUserPayload,
@@ -40,13 +40,10 @@ export class ProductBatchService {
     if (dto.categoryId != null) {
       const category = await this.prisma.category.findUnique({
         where: { id: BigInt(dto.categoryId) },
-        select: { id: true, status: true },
+        select: { id: true },
       });
       if (!category) {
         throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '目标分类不存在或已被删除');
-      }
-      if (category.status === 'disabled') {
-        throw new BizException(ERR.PRODUCT.CATEGORY_DISABLED, '目标分类已停用，请重新选择');
       }
     }
     const ids = dto.ids.map((n) => BigInt(n));

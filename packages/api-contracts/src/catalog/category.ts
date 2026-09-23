@@ -7,31 +7,16 @@ import { defineEndpoint } from '../endpoint.js';
 // 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 // ---------------------------------------------------------------------------
 
-/** 分类状态：与品牌同理——停用分类在级联候选中灰显不可选，历史商品分类显示不变 */
-export const CATEGORY_STATUS = {
-  ENABLED: 'enabled',
-  DISABLED: 'disabled',
-} as const;
-
-export type CategoryStatus = (typeof CATEGORY_STATUS)[keyof typeof CATEGORY_STATUS];
-
-/** 分类状态中文映射（前端展示用） */
-export const CATEGORY_STATUS_NAMES: Record<CategoryStatus, string> = {
-  enabled: '启用',
-  disabled: '停用',
-};
-
 // ---------------- DTO（读） ----------------
 
 /** 分类树最大深度（1~5 级）：一级=1，最深五级 */
 export const CATEGORY_MAX_LEVEL = 5;
 
-/** 平铺节点：parentId = null 为一级；前端按 parentId 组树 */
+/** 平铺节点：parentId = null 为一级；前端按 parentId 组树（分类无启停态） */
 export const CategoryNodeSchema = z.object({
   id: z.number(),
   parentId: z.number().nullable(),
   name: z.string(),
-  status: z.enum(['enabled', 'disabled']),
   sortOrder: z.number(),
 });
 
@@ -55,8 +40,6 @@ export const CategorySaveSchema = z.object({
   parentId: z.number().int().nullable(), // null = 一级分类
   /** 同级内显示排序；缺省 = 追加同级末位（服务端同级 max+1） */
   sortOrder: z.number().int().optional(),
-  /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
-  status: z.enum(['enabled', 'disabled']).optional(),
 });
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;

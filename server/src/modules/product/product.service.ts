@@ -125,25 +125,19 @@ export class ProductService {
         salePrice: true,
         status: true,
         unitId: true,
-        categoryId: true,
         brandId: true,
       },
     });
     if (!before) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
-    // 三类档案引用只拦"新增/换绑到停用档案"：沿用商品原值放行（停用仅退出候选，历史引用不受影响，5.6）
+    // 品牌/单位引用只拦"换绑到停用档案"（沿用原值放行）；分类无启停态，仅存在性校验
     const brandName =
       dto.brandId != null
         ? await this.brandNameOf(dto.brandId, BigInt(dto.brandId) === before.brandId)
         : null;
     await this.assertUnitExists(dto.unitId, BigInt(dto.unitId) === before.unitId);
-    if (dto.categoryId != null) {
-      await this.assertCategoryExists(
-        dto.categoryId,
-        before.categoryId != null && BigInt(dto.categoryId) === before.categoryId,
-      );
-    }
+    if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
     const row = await guardDb(
       () =>
@@ -263,17 +257,14 @@ export class ProductService {
     }
   }
 
-  /** categoryId 存在性校验：与 unit/brand 同口径（未分类 = null 不校验；停用仅拦新引用） */
-  private async assertCategoryExists(categoryId: number, retained = false): Promise<void> {
+  /** categoryId 存在性校验：拦截"分类刚被删除、表单仍持旧 id"的提交（未分类 = null 不校验） */
+  private async assertCategoryExists(categoryId: number): Promise<void> {
     const category = await this.prisma.category.findUnique({
       where: { id: BigInt(categoryId) },
-      select: { id: true, status: true },
+      select: { id: true },
     });
     if (!category) {
       throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '所选分类不存在或已被删除，请重新选择');
-    }
-    if (category.status === 'disabled' && !retained) {
-      throw new BizException(ERR.PRODUCT.CATEGORY_DISABLED, '所选分类已停用，请重新选择');
     }
   }
 

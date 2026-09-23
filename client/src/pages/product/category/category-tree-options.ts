@@ -6,10 +6,9 @@ export const ALL_CATEGORY = 0;
 /** 虚拟节点"未分类"：categoryId 为空的商品 */
 export const UNCATEGORIZED = -1;
 
-/** 树选项携带的业务字段（parentId：编辑回显与拖拽同层判定；depth：控制"加子类"显隐；status：行内启停） */
+/** 树选项携带的业务字段（parentId：编辑回显与拖拽同层判定；depth：控制"加子类"显隐） */
 export interface CategoryTreeOption extends TreeOption {
   parentId: number | null;
-  status: 'enabled' | 'disabled';
   sortOrder: number;
   depth: number;
 }
@@ -33,7 +32,6 @@ export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[
         key: n.id,
         label: n.name,
         parentId,
-        status: n.status,
         sortOrder: n.sortOrder,
         depth,
         children: children.length ? children : undefined,
@@ -44,7 +42,6 @@ export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[
       key: ALL_CATEGORY,
       label: '全部',
       parentId: null,
-      status: 'enabled',
       sortOrder: 0,
       depth: 0,
       children: [
@@ -52,7 +49,6 @@ export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[
           key: UNCATEGORIZED,
           label: '未分类',
           parentId: null,
-          status: 'enabled',
           sortOrder: 0,
           depth: 0,
         },

@@ -46,8 +46,6 @@ const options = computed(() => {
       return {
         value: n.id,
         label: n.name,
-        // 停用分类灰显禁选（不隐藏：历史商品的分类值得展示，子级仍可达）
-        disabled: n.status === 'disabled',
         ...(children.length ? { children } : {}),
       };
     });

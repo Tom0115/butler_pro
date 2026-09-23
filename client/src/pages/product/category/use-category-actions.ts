@@ -2,13 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { CategorySortDto } from '@butler/api-contracts';
 import { catalogApi } from '@/api/catalog';
 
-/** 分类保存入参（id = 0 表示新建；status 仅编辑传 = 启停，undefined = 不改动） */
+/** 分类保存入参（id = 0 表示新建） */
 export interface CategorySavePayload {
   id: number;
   parentId: number | null;
   name: string;
   sortOrder?: number;
-  status?: 'enabled' | 'disabled';
 }
 
 /**
@@ -36,7 +35,6 @@ export function useCategoryActions() {
             name: values.name,
             parentId: values.parentId ?? null,
             sortOrder: values.sortOrder,
-            ...(values.status ? { status: values.status } : {}),
           })
         : catalogApi.categoryCreate({
             name: values.name,

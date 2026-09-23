@@ -77,19 +77,6 @@ function handleConfirm(values: CategorySavePayload) {
     },
   });
 }
-// 行内启停（树 emit toggle）：复用保存通道带全量字段 + 翻转状态
-function handleToggle(node: {
-  id: number;
-  parentId: number | null;
-  name: string;
-  sortOrder: number;
-  status: 'enabled' | 'disabled';
-}) {
-  save(
-    { ...node, status: node.status === 'disabled' ? 'enabled' : 'disabled' },
-    { onSuccess: () => toastSuccess(node.status === 'disabled' ? '已启用' : '已停用') },
-  );
-}
 function handleRemove(id: number) {
   remove(id, {
     onSuccess: () => {
@@ -168,7 +155,6 @@ function handleSort(parentId: number | null, ids: number[]) {
         @select="onSelect"
         @create="openCreate"
         @edit="openEdit"
-        @toggle="handleToggle"
         @remove="handleRemove"
         @sort="handleSort"
       />

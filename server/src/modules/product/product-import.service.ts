@@ -53,9 +53,9 @@ export class ProductImportService {
     operator: JwtUserPayload,
     ip: string,
   ) {
-    // 预加载解析字典（分类两级全量 / 单位 / 品牌全量，带状态——停用档案不可新建引用，5.6），避免逐行查库
+    // 预加载解析字典（分类两级全量 / 单位带状态——停用单位不可新建引用 / 品牌全量），避免逐行查库
     const [categories, units, brands] = await Promise.all([
-      this.prisma.category.findMany({ select: { id: true, name: true, parentId: true, status: true } }),
+      this.prisma.category.findMany({ select: { id: true, name: true, parentId: true } }),
       this.prisma.unit.findMany({ select: { id: true, name: true, status: true } }),
       this.prisma.brand.findMany({ select: { id: true, name: true } }),
     ]);
@@ -99,7 +99,7 @@ export class ProductImportService {
       const r = rows[i];
       const rowNo = i + 1;
       try {
-        // 1. 解析分类（路径按 / 分级，≤5 级；空 = 未分类；任一级停用即拦——停用档案不可新建引用）
+        // 1. 解析分类（路径按 / 分级，≤5 级；空 = 未分类）
         const segs = r.categoryPath.split('/').map((s) => s.trim()).filter(Boolean);
         let categoryId: bigint | null = null;
         if (segs.length) {
@@ -113,15 +113,12 @@ export class ProductImportService {
                 `分类路径"${r.categoryPath}"不存在（各级用 / 分隔，最多 5 级）`,
               );
             }
-            if (found.status === 'disabled') {
-              throw new Error(`分类「${seg}」已停用，请先在分类管理中启用`);
-            }
             parentId = found.id;
           }
           categoryId = parentId;
         }
 
-        // 2. 解析单位（停用即拦，同分类）
+        // 2. 解析单位（停用即拦——停用档案不可新建引用）
         const unit = unitByName.get(r.unitName.trim());
         if (!unit) {
           throw new Error(`单位"${r.unitName}"不存在，请先在单位管理中添加`);
