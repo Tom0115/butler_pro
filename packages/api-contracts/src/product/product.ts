@@ -209,6 +209,63 @@ export const ProductBatchDeleteResultSchema = z.object({
 
 export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
 
+// ---------------- 批量改价（2026-09-23，REQUIREMENTS 3.1） ----------------
+// 三模式：set = 统一设价 / offset = 加减金额 / percent = 百分比；value 均为正数文本 + sign 定方向。
+// 双端点分权：售价 = product.manage；进货价另需 product.cost（成本域写侧，铁律 12）。
+// 结果边界（> 0 且 ≤ 列宽）由服务端计算后整批校验拒绝；进货价未设置的项在 offset/percent 下跳过。
+
+const batchPricePercentSchema = z
+  .string({ error: '百分比必须为字符串文本' })
+  .refine((v) => /^\d{1,3}(\.\d{1,2})?$/.test(v), '百分比为最多两位小数的正数（如 "5" 表示 5%）');
+
+const batchPriceIds = { ids: ProductBatchIdsSchema.shape.ids };
+
+export const ProductBatchPriceSchema = z
+  .discriminatedUnion('mode', [
+    z.object({ ...batchPriceIds, mode: z.literal('set'), price: moneySchema('请输入统一价格') }),
+    z.object({
+      ...batchPriceIds,
+      mode: z.literal('offset'),
+      sign: z.enum(['+', '-']),
+      delta: moneySchema('请输入调整金额'),
+    }),
+    z.object({
+      ...batchPriceIds,
+      mode: z.literal('percent'),
+      sign: z.enum(['+', '-']),
+      percent: batchPricePercentSchema,
+    }),
+  ])
+  .superRefine((v, ctx) => {
+    if (v.mode === 'set' && Number(v.price) <= 0) {
+      ctx.addIssue({ code: 'custom', path: ['price'], message: '价格必须大于 0' });
+    } else if (v.mode === 'offset' && Number(v.delta) <= 0) {
+      ctx.addIssue({ code: 'custom', path: ['delta'], message: '调整金额必须大于 0' });
+    } else if (v.mode === 'percent') {
+      if (Number(v.percent) <= 0) {
+        ctx.addIssue({ code: 'custom', path: ['percent'], message: '百分比必须大于 0' });
+      } else if (v.sign === '-' && Number(v.percent) >= 100) {
+        ctx.addIssue({ code: 'custom', path: ['percent'], message: '下调百分比不能达到 100（价格将归零）' });
+      }
+    }
+  });
+
+export type ProductBatchPriceDto = z.infer<typeof ProductBatchPriceSchema>;
+
+/** 批量改价结果：与批量删除同款跳过回报（不存在 / 进货价未设置） */
+export const ProductBatchPriceResultSchema = z.object({
+  updated: z.number().int(),
+  skipped: z.array(
+    z.object({
+      id: z.number().int(),
+      name: z.string(),
+      reason: z.string(),
+    }),
+  ),
+});
+
+export type ProductBatchPriceResult = z.infer<typeof ProductBatchPriceResultSchema>;
+
 // ---------------- 端点 ----------------
 
 export const productContracts = {
@@ -250,5 +307,13 @@ export const productContracts = {
   productBatchDelete: defineEndpoint('POST', '/product/batch-delete', {
     body: ProductBatchIdsSchema,
     response: ProductBatchDeleteResultSchema,
+  }),
+  productBatchPriceSale: defineEndpoint('POST', '/product/batch-price/sale', {
+    body: ProductBatchPriceSchema,
+    response: ProductBatchPriceResultSchema,
+  }),
+  productBatchPricePurchase: defineEndpoint('POST', '/product/batch-price/purchase', {
+    body: ProductBatchPriceSchema,
+    response: ProductBatchPriceResultSchema,
   }),
 };

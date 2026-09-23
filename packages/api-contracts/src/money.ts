@@ -29,8 +29,11 @@ export {
   isMoneyTextInRange,
   isMoneyTextShape,
   isCanonicalMoneyText,
+  // 批量改价纯计算（前端预览与服务端落库同源，保证"预览即结果"）
+  adjustPrice,
+  isValidPriceText,
 } from '@butler/money-core';
-export type { MoneyScale } from '@butler/money-core';
+export type { MoneyScale, PriceAdjust, PriceAdjustMode, PriceAdjustSign } from '@butler/money-core';
 
 // 非负金额（元，decimal(12,2)）：价格、金额、运费、收付金额等
 export const moneySchema = (msg = '金额必须是最多两位小数的数字文本（不能为负）') =>

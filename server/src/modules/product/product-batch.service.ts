@@ -1,9 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS, LOG_MODULES, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
+import {
+  ERR,
+  LOG_ACTIONS,
+  LOG_MODULES,
+  PRODUCT_STATUS_NAMES,
+  adjustPrice,
+  isValidPriceText,
+} from '@butler/api-contracts';
 import type {
+  PriceAdjust,
   ProductBatchCategoryDto,
   ProductBatchDeleteResult,
   ProductBatchIdsDto,
+  ProductBatchPriceDto,
+  ProductBatchPriceResult,
   ProductBatchStatusDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -199,5 +209,106 @@ export class ProductBatchService {
       ip,
     });
     return { deleted: deletedIds.length, skipped };
+  }
+
+  /**
+   * 批量改价（REQUIREMENTS 3.1，2026-09-23）：售价/进货价（人工维护价）三模式调整。
+   * 计算与前端预览同源（money-core adjustPrice），预览即结果；结果合法性（> 0 且 ≤ 列宽）
+   * 整批校验——任一违规全部拒绝并点名；进货价未设置的项在 offset/percent 下跳过回报（set 可直接赋值）。
+   * 成本四件套为流水推导的计算结果（铁律 9），永不开放批量改。
+   */
+  async batchPrice(
+    dto: ProductBatchPriceDto,
+    target: 'sale' | 'purchase',
+    operator: JwtUserPayload,
+    ip: string,
+  ): Promise<ProductBatchPriceResult> {
+    const adjust: PriceAdjust =
+      dto.mode === 'set'
+        ? { mode: 'set', sign: '+', value: dto.price }
+        : dto.mode === 'offset'
+          ? { mode: 'offset', sign: dto.sign, value: dto.delta }
+          : { mode: 'percent', sign: dto.sign, value: dto.percent };
+    const priceOf = (r: { salePrice: { toString(): string }; purchasePrice: { toString(): string } | null }) =>
+      target === 'sale' ? r.salePrice.toString() : (r.purchasePrice?.toString() ?? null);
+
+    const { changes, skipped } = await guardDb(
+      () =>
+        this.prisma.$transaction(async (tx) => {
+          const ids = dto.ids.map((n) => BigInt(n));
+          const rows = await tx.product.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, code: true, name: true, salePrice: true, purchasePrice: true },
+          });
+          const rowById = new Map(rows.map((r) => [r.id.toString(), r]));
+
+          const skipped: ProductBatchPriceResult['skipped'] = [];
+          const targets: Array<{ id: bigint; code: string; name: string; from: string | null; to: string }> = [];
+          const invalid: Array<{ name: string; code: string; from: string | null; to: string }> = [];
+          for (const id of dto.ids) {
+            const key = String(id);
+            const row = rowById.get(key);
+            if (!row) {
+              skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
+              continue;
+            }
+            const current = priceOf(row);
+            if (current == null && adjust.mode !== 'set') {
+              skipped.push({ id, name: row.name, reason: '进货价未设置，无法按比例/加减调整' });
+              continue;
+            }
+            try {
+              const to = adjustPrice(current ?? '0', adjust);
+              if (!isValidPriceText(to)) {
+                invalid.push({ name: row.name, code: row.code, from: current, to });
+                continue;
+              }
+              targets.push({ id: row.id, code: row.code, name: row.name, from: current, to });
+            } catch {
+              // moneyText 值域护栏：结果超出 decimal(12,2) 上限，记违规项待整批拒绝
+              invalid.push({ name: row.name, code: row.code, from: current, to: '超出上限' });
+            }
+          }
+          if (invalid.length) {
+            throw new BizException(
+              ERR.PRODUCT.PRICE_RESULT_INVALID,
+              `部分商品改价后价格非法（${invalid[0].name}：${invalid[0].from ?? '未设置'} → ${invalid[0].to} 等 ${invalid.length} 项），本次未修改任何价格`,
+              invalid.slice(0, 5),
+            );
+          }
+          for (const t of targets) {
+            await tx.product.update({
+              where: { id: t.id },
+              data: target === 'sale' ? { salePrice: t.to } : { purchasePrice: t.to },
+            });
+          }
+          return { changes: targets, skipped };
+        }),
+      {
+        // 读与改之间商品被并发删除：P2025 统一翻译，事务整体回滚
+        notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '部分商品不存在或已被删除，请刷新后重试' },
+        context: 'productBatch.price',
+      },
+    );
+
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.PRODUCT_BATCH_PRICE,
+      targetDesc: `商品批量改价（${target === 'sale' ? '售价' : '进货价'} ${changes.length} 个，跳过 ${skipped.length} 个）`,
+      detail: {
+        target,
+        mode: adjust.mode,
+        value: adjust.value,
+        ...(adjust.mode === 'set' ? {} : { sign: adjust.sign }),
+        updated: changes.length,
+        // 改价为敏感操作（REQUIREMENTS 3.9/178 改价留痕）：全量 before/after 可追溯
+        changes: changes.map((c) => ({ id: Number(c.id), code: c.code, from: c.from, to: c.to })),
+        skipped,
+      },
+      ip,
+    });
+    return { updated: changes.length, skipped };
   }
 }

@@ -9,6 +9,7 @@ import {
   ProductBatchCategorySchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
+  ProductBatchPriceSchema,
   ProductImportSchema,
   BrandEnsureSchema,
   type BrandEnsureDto,
@@ -16,6 +17,8 @@ import {
   type ProductBatchCategoryDto,
   type ProductBatchDeleteResult,
   type ProductBatchIdsDto,
+  type ProductBatchPriceDto,
+  type ProductBatchPriceResult,
   type ProductBatchStatusDto,
   type ProductCreateDto,
   type ProductDuplicateCheckDto,
@@ -145,6 +148,28 @@ export class ProductController {
     @Req() req: Request,
   ): Promise<ProductBatchDeleteResult> {
     return this.batch.batchDelete(dto, operator, req.ip ?? '');
+  }
+
+  // 批量改价双端点分权：售价 = manage；进货价另需 cost（成本域写侧，铁律 12）
+
+  @Post('batch-price/sale')
+  @RequirePermissions('product.manage')
+  batchPriceSale(
+    @Body(new ZodValidationPipe(ProductBatchPriceSchema)) dto: ProductBatchPriceDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<ProductBatchPriceResult> {
+    return this.batch.batchPrice(dto, 'sale', operator, req.ip ?? '');
+  }
+
+  @Post('batch-price/purchase')
+  @RequirePermissions('product.manage', 'product.cost')
+  batchPricePurchase(
+    @Body(new ZodValidationPipe(ProductBatchPriceSchema)) dto: ProductBatchPriceDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<ProductBatchPriceResult> {
+    return this.batch.batchPrice(dto, 'purchase', operator, req.ip ?? '');
   }
 
   @Post('brand/options')
