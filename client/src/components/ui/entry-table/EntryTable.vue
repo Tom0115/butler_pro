@@ -809,8 +809,10 @@ defineExpose({
 
 /* 行悬停高亮：中性灰（瞬态"鼠标在哪"，灰=路过，不与蓝的焦点语义打架）。:not(.is-row-active)
    把优先级写进选择器——激活行是焦点、不需要"找行"的悬停反馈（可编辑格的白底+描边预告仍生效）；
-   旧序（悬停特异性压过激活行）是蓝 hover > 灰激活行的妥协，两色互换后沿用会把焦点行洗灰，故反转 */
-.entry-table tbody tr:not(.is-row-active):hover td.entry-cell {
+   旧序（悬停特异性压过激活行）是蓝 hover > 灰激活行的妥协，两色互换后沿用会把焦点行洗灰，故反转。
+   选 td 全量与激活行规则同构：冻结序号格也随行同色——它持有不透明白底遮 sticky 滚入格，若只刷
+   td.entry-cell 则悬停行整行灰而序号格独白；#f5f5f5 不透明，满足遮挡底要求（同激活行规则依据） */
+.entry-table tbody tr:not(.is-row-active):hover td {
   background: var(--et-row-hover);
 }
 
