@@ -10,7 +10,7 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '../utils/money.js';
 import { logger } from '../logger/index.js';
-import { PRISMA_CODES } from '../prisma/guard-db.js';
+import { PRISMA_CODES } from '../prisma/prisma-codes.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 
 /**

@@ -3,15 +3,17 @@ import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { BizException } from '../exceptions/biz.exception.js';
-import { guardDb, isPrismaKnownError, PRISMA_CODES } from './guard-db.js';
+import { guardDb } from './guard-db.js';
+import { PRISMA_CODES } from './prisma-codes.js';
 
 /**
  * guardDb 竞态兜底单测（铁律 13 的兜底工具自身必须可回归）：
- * 三类已知错误码的映射翻译、未注册映射/非 Prisma 错误的原样直通、isPrismaKnownError 识别。
+ * 三类已知错误码的映射翻译、未注册映射/非 Prisma 错误的原样直通。
+ * 错误码值锁定与 isPrismaKnownError 识别的用例在 prisma-codes.test.ts（随词汇文件走）。
  * PrismaClientKnownRequestError 可直接实例化，无需真库。
  */
 
-// 构造 Prisma 已知错误（语义由 code 决定，与真实驱动抛出的同类）
+// 构造 Prisma 已知错误（语义由 code 决定，与真实驱动抛出的同类；字面量锚定 wire 值）
 function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(`测试错误 ${code}`, {
     code,
@@ -19,14 +21,6 @@ function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
     meta: { target: ['name'] },
   });
 }
-
-describe('PRISMA_CODES 常量', () => {
-  it('错误码值锁定（改动须同步 guardDb 语义）', () => {
-    assert.equal(PRISMA_CODES.UNIQUE, 'P2002');
-    assert.equal(PRISMA_CODES.NOT_FOUND, 'P2025');
-    assert.equal(PRISMA_CODES.FK, 'P2003');
-  });
-});
 
 describe('guardDb', () => {
   it('成功路径：op 结果原样直通', async () => {
@@ -96,18 +90,5 @@ describe('guardDb', () => {
       }),
       (e: unknown) => e === err,
     );
-  });
-});
-
-describe('isPrismaKnownError', () => {
-  it('错误码匹配 → true', () => {
-    assert.equal(isPrismaKnownError(prismaError('P2002'), 'P2002'), true);
-  });
-
-  it('错误码不同 / 普通错误 / 非对象 → false', () => {
-    assert.equal(isPrismaKnownError(prismaError('P2002'), 'P2025'), false);
-    assert.equal(isPrismaKnownError(new Error('x'), 'P2002'), false);
-    assert.equal(isPrismaKnownError('P2002', 'P2002'), false);
-    assert.equal(isPrismaKnownError(null, 'P2002'), false);
   });
 });

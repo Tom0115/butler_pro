@@ -1,19 +1,7 @@
-import { Prisma } from '../../generated/prisma-client/client.js';
 import type { ErrorCode } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger/index.js';
-
-/** guardDb 翻译的三类 Prisma 已知错误码（调用点引用常量，禁止散写魔法串） */
-export const PRISMA_CODES = {
-  UNIQUE: 'P2002',
-  NOT_FOUND: 'P2025',
-  FK: 'P2003',
-} as const;
-
-/** 类型化识别 Prisma 已知错误码（guardDb 内部与 catch 分支共用，取代鸭子类型判断） */
-export function isPrismaKnownError(e: unknown, code: string): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
-}
+import { isPrismaKnownError, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {
   /** 唯一索引冲突（P2002）→ 映射为业务错误 */
