@@ -8,7 +8,7 @@
 - **成本计算**：移动加权平均，仅入库时重算（公式见规则 A3）；出库/退换按当时均价快照写入明细 cost_price（A4）
 - **权限**：接口层角色 Guard 按权限码校验（不信任前端）；敏感字段（成本价、毛利、最近进价）按角色过滤输出
 - **日志**：登录、作废、删除、修改已生效单据、库存调整、盘点确认、角色变更等关键操作写 operation_logs
-- **模块依赖方向**：`sale / purchase / inventory → product → prisma`，跨模块只通过对方 service 调用、禁止循环依赖；common 不反向依赖任何 module（inventory 服务是库存唯一入口，规则 B1）
+- **模块依赖方向**：`sale / purchase / inventory → product → prisma`、`partner → fund`（客户列表余额推导），跨模块只通过对方 service 调用、禁止循环依赖；common 不反向依赖任何 module（inventory 服务是库存唯一入口，规则 B1）
 - **数据库入口（PrismaService）**：Prisma 7 经 driver adapter 连接（`@prisma/adapter-pg` + `pg`，连接串取自 ConfigService）；`PrismaModule` 为 `@Global()` 全局模块，PrismaService 是全系统唯一数据库入口，随优雅停机断连
 - **认证体系**：`@nestjs/jwt` + `bcryptjs`（Windows 无原生编译风险）；JwtModule 有效期 7 天，payload 仅身份标识（userId/username/name/tokenVersion），**权限不入 payload**——`JwtAuthGuard` 每请求从 DB 实时读取（角色调整即时生效，DB 是权限唯一真相源）并校验 `tokenVersion`（改密/重置密码递增，旧 token 立即失效；改密响应换发新 token 由前端替换）；**手写 Guard 不用 passport**——`JwtAuthGuard`（全局，`@Public()` 豁免 login/health）+ `PermissionsGuard`（消费 `@RequirePermissions()` 元数据，用 Guard 注入的 DB 实时权限）；`@CurrentUser()` 取请求用户
 - **登录限流**：内存限流（单实例够用），同 IP 15 分钟内最多 10 次失败尝试

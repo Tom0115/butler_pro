@@ -1,7 +1,6 @@
 import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
-  ProductImportSchema,
   SupplierListQuerySchema,
   SupplierSaveSchema,
   SupplierIdSchema,
@@ -15,8 +14,6 @@ import {
   type CustomerListQuery,
   type CustomerListRowDto,
   type CustomerSaveDto,
-  type ProductImportDto,
-  type ProductImportResult,
   type SupplierDto,
   type SupplierListQuery,
   type SupplierSaveDto,
@@ -25,17 +22,15 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PartnerService } from './partner.service.js';
-import { ProductService } from './product.service.js';
-import { ProductImportService } from './product-import.service.js';
 
-/** 供应商/客户（基础资料·往来单位）+ 商品 Excel 导入端点 */
+/**
+ * 往来单位（供应商/客户）端点，契约见 api-contracts/partner.ts。
+ * 路由前缀仍是 product：/api/product/supplier|customer/* 属对外契约冻结面，
+ * 迁往 /api/partner/* 须与前端菜单权限、REQUIREMENTS 菜单调整注记（2026-09-08）同步。
+ */
 @Controller('product')
 export class PartnerController {
-  constructor(
-    private readonly partner: PartnerService,
-    private readonly product: ProductService,
-    private readonly productImport: ProductImportService,
-  ) {}
+  constructor(private readonly partner: PartnerService) {}
 
   // ---------------- 供应商 ----------------
 
@@ -143,17 +138,5 @@ export class PartnerController {
     @Req() req: Request,
   ): Promise<CustomerBatchDeleteResult> {
     return this.partner.customerBatchDelete(dto, operator, req.ip ?? '');
-  }
-
-  // ---------------- 商品 Excel 导入 ----------------
-
-  @Post('import')
-  @RequirePermissions('product.manage')
-  import(
-    @Body(new ZodValidationPipe(ProductImportSchema)) dto: ProductImportDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ): Promise<ProductImportResult> {
-    return this.productImport.import(dto.rows, operator, req.ip ?? '');
   }
 }

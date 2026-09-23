@@ -9,6 +9,7 @@ import {
   ProductBatchCategorySchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
+  ProductImportSchema,
   BrandEnsureSchema,
   type BrandEnsureDto,
   type BrandEnsureResult,
@@ -21,6 +22,8 @@ import {
   type ProductDuplicateCheckResult,
   type ProductDto,
   type ProductIdDto,
+  type ProductImportDto,
+  type ProductImportResult,
   type ProductListQuery,
   type ProductNextCodeDto,
   type ProductUpdateDto,
@@ -30,19 +33,22 @@ import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './product.service.js';
 import { ProductBatchService } from './product-batch.service.js';
+import { ProductImportService } from './product-import.service.js';
 import { CatalogService } from './catalog.service.js';
 
 /**
  * 商品管理端点（契约见 api-contracts/product.ts）：
  * 查看/搜索 = product.view；建档/编辑/删除 = product.manage；
  * 删除保护与防重拦截在 service 层落地；批量操作（移至分类/启停/删除）走 ProductBatchService。
- * 品牌/单位选项与随手建走 CatalogService（品牌/单位归基础资料服务，路径不变）。
+ * 品牌/单位选项与随手建走 CatalogService（品牌/单位归基础资料服务，路径不变）；
+ * Excel 导入走 ProductImportService。
  */
 @Controller('product')
 export class ProductController {
   constructor(
     private readonly product: ProductService,
     private readonly batch: ProductBatchService,
+    private readonly productImport: ProductImportService,
     private readonly catalog: CatalogService,
   ) {}
 
@@ -159,5 +165,15 @@ export class ProductController {
   @RequirePermissions('product.view')
   unitOptions() {
     return this.catalog.unitOptions();
+  }
+
+  @Post('import')
+  @RequirePermissions('product.manage')
+  import(
+    @Body(new ZodValidationPipe(ProductImportSchema)) dto: ProductImportDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<ProductImportResult> {
+    return this.productImport.import(dto.rows, operator, req.ip ?? '');
   }
 }

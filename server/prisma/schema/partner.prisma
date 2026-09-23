@@ -1,4 +1,4 @@
-// 往来方（REQUIREMENTS 5.7）：供应商（采购域）/ 客户（销售域）对称建档，无独立 server 模块
+// 往来方（REQUIREMENTS 5.7）：供应商（采购域）/ 客户（销售域）对称建档；server 侧独立 partner 模块（modules/partner），API 仍挂 /api/product/* 前缀（契约冻结，迁移须前后端同步）
 
 // 供应商（5.7）：名称唯一防重；无 status。
 // 当前应付余额不落表——期初应付 + 入库/付款/退货流水实时推导（余额制，规则 C1）
