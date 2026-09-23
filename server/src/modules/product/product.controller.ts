@@ -32,6 +32,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './product.service.js';
+import { ProductQueryService } from './product-query.service.js';
 import { ProductBatchService } from './product-batch.service.js';
 import { ProductImportService } from './product-import.service.js';
 import { CatalogService } from './catalog.service.js';
@@ -41,11 +42,12 @@ import { CatalogService } from './catalog.service.js';
  * 查看/搜索 = product.view；建档/编辑/删除 = product.manage；
  * 删除保护与防重拦截在 service 层落地；批量操作（移至分类/启停/删除）走 ProductBatchService。
  * 品牌/单位选项与随手建走 CatalogService（品牌/单位归基础资料服务，路径不变）；
- * Excel 导入走 ProductImportService。
+ * Excel 导入走 ProductImportService；读端点（列表/详情/下一编码/防重）走 ProductQueryService。
  */
 @Controller('product')
 export class ProductController {
   constructor(
+    private readonly query: ProductQueryService,
     private readonly product: ProductService,
     private readonly batch: ProductBatchService,
     private readonly productImport: ProductImportService,
@@ -58,13 +60,13 @@ export class ProductController {
     @Body(new ZodValidationPipe(ProductListQuerySchema)) query: ProductListQuery,
     @CurrentUser() operator: JwtUserPayload,
   ): Promise<{ list: ProductDto[]; total: number }> {
-    return this.product.list(query, operator);
+    return this.query.list(query, operator);
   }
 
   @Post('next-code')
   @RequirePermissions('product.view')
   nextCode(): Promise<ProductNextCodeDto> {
-    return this.product.nextCode();
+    return this.query.nextCode();
   }
 
   @Post('duplicate-check')
@@ -73,7 +75,7 @@ export class ProductController {
     @Body(new ZodValidationPipe(ProductDuplicateCheckSchema))
     dto: ProductDuplicateCheckDto,
   ): Promise<ProductDuplicateCheckResult> {
-    return this.product.duplicateCheck(dto);
+    return this.query.duplicateCheck(dto);
   }
 
   @Post('detail')
@@ -82,7 +84,7 @@ export class ProductController {
     @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
     @CurrentUser() operator: JwtUserPayload,
   ): Promise<ProductDto> {
-    return this.product.detail(dto.id, operator);
+    return this.query.detail(dto.id, operator);
   }
 
   @Post('create')
