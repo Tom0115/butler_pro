@@ -223,6 +223,12 @@
 
 ## 后端与工程
 
+**㊶ 多文件 prisma schema 的 output 相对路径以 schema/ 目录为基准——比单文件深一层（已发生 1 次，2026-09-23）**
+
+- 症状：schema.prisma 拆为 prisma/schema/ 多文件后，`prisma generate` 产物落到 `prisma/src/generated/prisma-client`（正确位置 `src/generated/prisma-client` 被多套了一层 prisma/）
+- 根因：单文件时 generator 的 output 相对路径以 schema 文件所在目录（prisma/）为基准；切到多文件目录后改为以 schema 目录本身（prisma/schema/）为基准，`../src` 只退到 prisma/
+- 处置：main.prisma 的 output 改为 `../../src/generated/prisma-client`，误生成目录删除；拆分当天用 `prisma migrate dev` 报 "Already in sync, no schema change" 验证纯组织性变更零 drift（此为拆分类操作的验收标准）
+
 **⑬ SQL 乘法聚合 scale 相加，裸 ::text 打爆 dec() 形态预检（已发生 1 次，2026-09-05）**
 
 - 症状：销售报表/仪表盘对毛利可见角色必 500（日志 `MoneyError: 非法金额: 37.020000` 这类 6 位小数文本）

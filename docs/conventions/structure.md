@@ -33,7 +33,7 @@ butler-pro/
 │       └── router/index.ts  # 路由表 + 守卫
 │   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；不建前端单测目录（质量靠 Playwright）
 └── server/                  # @butler/server：NestJS 后端
-    ├── prisma/              # schema.prisma + migrations + seed.ts（Prisma CLI 标准位置，勿放 src/）
+    ├── prisma/              # schema/（按域多文件：main/system/product/partner/purchase/sale/inventory/fund，datasource+generator 仅在 main.prisma）+ migrations + seed.ts（Prisma CLI 标准位置，勿放 src/）
     └── src/
         ├── common/          # guards / filters / interceptors / decorators / zod-pipe
         ├── config/          # @nestjs/config 类型化配置（env 解析集中于此）

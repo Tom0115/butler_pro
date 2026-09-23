@@ -1,0 +1,44 @@
+// 资金域（fund 模块，REQUIREMENTS 5.2 末 / 3.5，M5）：
+// 收付款流水不存核销明细——单据付款状态按 FIFO 实时推导（E5）。
+// 单据现结收款由销售服务自动写入，关联经结构化列 settle_order_no（不再用 remark 文本前缀，
+// remark 回归纯展示）；部分唯一索引兜底同一单号重复现结（铁律 13）。
+// 可改可删（录错纠正，删除仅管理员）；任何变更记日志并重算该往来方全部单据付款状态。
+
+enum PaymentType {
+  receipt
+  payment
+}
+
+// 支付方式封闭集合：资金流水与销售单/退换货单共用（sale.prisma 引用）
+enum PaymentMethod {
+  cash
+  wechat
+  alipay
+  bank
+  credit
+}
+
+model PaymentRecord {
+  id            BigInt        @id @default(autoincrement())
+  paymentNo     String        @unique @map("payment_no") @db.VarChar(32) // SK20260903-0001 收款 / FK 付款
+  type          PaymentType
+  customerId    BigInt?       @map("customer_id") // type = receipt 时必填
+  customer      Customer?     @relation(fields: [customerId], references: [id])
+  supplierId    BigInt?       @map("supplier_id") // type = payment 时必填
+  supplier      Supplier?     @relation(fields: [supplierId], references: [id])
+  amount        Decimal       @db.Decimal(12, 2) // 恒为正，方向由 type 表达
+  paymentMethod PaymentMethod @map("payment_method")
+  bizDate       DateTime      @map("biz_date") @db.Date
+  settleOrderNo String?       @map("settle_order_no") @db.VarChar(32) // 现结直冲的销售单号（部分唯一索引在迁移 SQL 手工创建）
+  remark        String?       @db.VarChar(500)
+  creatorId     BigInt        @map("creator_id")
+  creator       User          @relation(fields: [creatorId], references: [id])
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([bizDate])
+  @@index([settleOrderNo])
+  @@map("payment_records")
+}

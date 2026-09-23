@@ -1,0 +1,47 @@
+// 往来方（REQUIREMENTS 5.7）：供应商（采购域）/ 客户（销售域）对称建档，无独立 server 模块
+
+// 供应商（5.7）：名称唯一防重；无 status。
+// 当前应付余额不落表——期初应付 + 入库/付款/退货流水实时推导（余额制，规则 C1）
+model Supplier {
+  id                   BigInt                @id @default(autoincrement())
+  name                 String                @unique @db.VarChar(100)
+  contact              String?               @db.VarChar(50)
+  phone                String?               @db.VarChar(20)
+  address              String?               @db.VarChar(200)
+  email                String?               @db.VarChar(100)
+  wechat               String?               @db.VarChar(50)
+  openingBalance       Decimal               @default(0) @map("opening_balance") @db.Decimal(12, 2) // 期初应付（>0 = 我欠他，<0 = 已预付）
+  remark               String?               @db.VarChar(200)
+  products             Product[]
+  purchaseOrders       PurchaseOrder[]
+  purchaseReceipts     PurchaseReceipt[]
+  purchaseReturnOrders PurchaseReturnOrder[]
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
+  paymentRecords       PaymentRecord[]
+
+  @@map("suppliers")
+}
+
+// 客户（5.7）：名称唯一（保存时重名直接拦截）；散客不建档（销售单 customer_id 空 = 散客）
+model Customer {
+  id               BigInt            @id @default(autoincrement())
+  name             String            @unique @db.VarChar(100)
+  contact          String?           @db.VarChar(50)
+  phone            String?           @db.VarChar(20)
+  address          String?           @db.VarChar(200)
+  email            String?           @db.VarChar(100)
+  wechat           String?           @db.VarChar(50)
+  taxNo            String?           @map("tax_no") @db.VarChar(50)
+  bankName         String?           @map("bank_name") @db.VarChar(100)
+  bankAccount      String?           @map("bank_account") @db.VarChar(50)
+  openingBalance   Decimal           @default(0) @map("opening_balance") @db.Decimal(12, 2) // 期初应收
+  remark           String?           @db.VarChar(200)
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+  salesOrders      SalesOrder[]
+  saleReturnOrders SaleReturnOrder[]
+  paymentRecords   PaymentRecord[]
+
+  @@map("customers")
+}
