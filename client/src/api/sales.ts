@@ -10,6 +10,7 @@ export const salesApi = {
   salesExecute: defineApi(salesContracts.salesExecute),
   salesUpdate: defineApi(salesContracts.salesUpdate),
   salesCancel: defineApi(salesContracts.salesCancel),
+  saleLastPrice: defineApi(salesContracts.saleLastPrice),
 };
 
 /** 销售退换货 API */

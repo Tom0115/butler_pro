@@ -7,6 +7,7 @@ import {
   LOG_MODULES,
 } from '@butler/api-contracts';
 import type {
+  SaleLastPriceQuery,
   SalesCancelDto,
   SalesCreateDto,
   SalesExecuteDto,
@@ -26,6 +27,7 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
 import { settlePayment } from './sale-payment.rules.js';
+import { lastPriceRowsSql } from './sale-last-price.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
@@ -154,6 +156,32 @@ export class SaleService {
     const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & { returnedQty: string };
     dto.returnedQty = qtyText(agg._sum.qty ?? '0');
     return dto;
+  }
+
+  /**
+   * 最近成交价参考（开单单价格下拉，3.3）：客户×商品集 → 每品最近一行成交。
+   * 口径与性能锚点见 sale-last-price.ts 头注释（仅 completed、明细行倒序、折后价）；
+   * 格式化在服务端完成（铁律 11 / money 口径），前端纯展示。
+   */
+  async lastPrice(query: SaleLastPriceQuery) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        product_id: bigint;
+        unit_price: Prisma.Decimal;
+        qty: Prisma.Decimal;
+        sale_date: Date;
+        order_no: string;
+      }>
+    >(lastPriceRowsSql(query.customerId, query.productIds));
+    return {
+      list: rows.map((r) => ({
+        productId: Number(r.product_id),
+        unitPrice: moneyText(r.unit_price.toString()),
+        qty: qtyText(r.qty.toString()),
+        saleDate: formatDate(r.sale_date),
+        orderNo: r.order_no,
+      })),
+    };
   }
 
   // ---------------- 开单 ----------------

@@ -4,7 +4,7 @@ import DocShell from '@/components/shells/DocShell.vue';
 defineOptions({ name: 'SalePos' });
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import type { ProductDto } from '@butler/api-contracts';
+import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { fundApi } from '@/api/fund';
 import type { RequestError } from '@/api/client';
@@ -73,7 +73,71 @@ const nameSuggest: EntrySuggest = {
     onPicked(p as ProductDto, row as PosLine, index);
   },
 };
-const columns = posLineColumns({ suggest: nameSuggest, onBaseChange, onUnitPriceChange });
+
+// ---------------- 最近成交价参考（3.3，2026-09-24：单价格下拉双候选，显式选用） ----------------
+
+// 批量参考价：客户已选 + 已绑商品集变化时一次拉齐（queryKey 含两者，散客/无商品不查；
+// 客户切换只换参考数据，绝不触碰已录单价——联动仅作用于下拉数据层）
+const lastPriceProductIds = computed(() => {
+  const ids = new Set<number>();
+  for (const l of lines.value) if (l.productId != null) ids.add(l.productId);
+  return [...ids].sort((a, b) => a - b);
+});
+const { data: lastPriceData } = useQuery({
+  queryKey: computed(() => ['sale', 'last-price', pay.customerId, lastPriceProductIds.value]),
+  queryFn: () =>
+    salesApi.saleLastPrice({
+      customerId: pay.customerId as number,
+      productIds: lastPriceProductIds.value,
+    }),
+  enabled: computed(() => pay.customerId != null && lastPriceProductIds.value.length > 0),
+});
+const lastPriceByProduct = computed(() => {
+  const m = new Map<number, SaleLastPriceItem>();
+  for (const r of lastPriceData.value?.list ?? []) m.set(r.productId, r);
+  return m;
+});
+
+// 单价格候选：双候选设计——首项"保持当前"默认高亮（Enter = 无损跳格，键盘流零破坏），
+// 次项"上次成交"（↓ 或鼠标点击 = 显式选用，写单价并联动折后价）；无历史走空态文案。
+// 打字期间层可能常开（不盖锚格），Enter 走首项即跳格、Esc 关闭——想用参考价者主动 ↓
+type PriceSuggestItem = { kind: 'keep'; label: string } | { kind: 'last'; label: string; price: string };
+const priceSuggest: EntrySuggest = {
+  search: (keyword, row) => {
+    const line = row as PosLine;
+    if (line.productId == null) return [];
+    const last = lastPriceByProduct.value.get(line.productId);
+    if (!last) return [];
+    const qty = String(Number(last.qty)); // canonical 两位 → 展示最简（20.00 → 20）
+    return [
+      { kind: 'keep', label: keyword.trim() !== '' ? `保持 ${keyword.trim()}` : '保持当前' },
+      {
+        kind: 'last',
+        label: `上次成交 ${last.unitPrice} × ${qty} 件 · ${last.saleDate}`,
+        price: last.unitPrice,
+      },
+    ];
+  },
+  itemKey: (it) => (it as PriceSuggestItem).kind,
+  render: (it) => (it as PriceSuggestItem).label,
+  onPick: (it, row) => {
+    const item = it as PriceSuggestItem;
+    if (item.kind !== 'last') return; // 保持当前 = 无操作，选中即纯跳格
+    const line = row as PosLine;
+    line.listPrice = item.price;
+    onBaseChange(line); // 联动折后单价（onPick 不走 onChange 输入通道，须手动补）
+  },
+  pickJumpTo: 'qty', // 采用后落数量格继续录
+  emptyText: '无上次成交价（散客或首次购买）',
+  width: 320,
+};
+
+const columns = posLineColumns({
+  suggest: nameSuggest,
+  priceSuggest,
+  onBaseChange,
+  onUnitPriceChange,
+});
 
 const totals = computed(() => ({ amount: money(totalPreview.value), remark: '以出库后为准' }));
 
@@ -141,6 +205,8 @@ const submitMut = useMutation({
     remark.value = '';
     saleDate.value = dayjs().format('YYYY-MM-DD');
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
+    // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
+    void queryClient.invalidateQueries({ queryKey: ['sale', 'last-price'] });
     toastAction(
       targetStatus === 'completed'
         ? `已出库（${data.orderNo}）`

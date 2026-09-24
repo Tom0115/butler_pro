@@ -177,6 +177,29 @@ export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 export const SalesIdSchema = z.object({ id: z.number().int() });
 export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 
+// ---------------- 最近成交价参考（开单单价格下拉，3.3，2026-09-24） ----------------
+
+// 口径：仅 completed 单（pending 未出库可改价、cancelled 交易未发生，均不参与）；取"该客户×该商品"
+// 最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 为折后成交价（实付口径）。
+// 散客（customerId 空）前端不查；批量 ≤ 50 品一次拉齐开单页全部行
+export const SaleLastPriceQuerySchema = z.object({
+  customerId: z.number().int(),
+  productIds: z.array(z.number().int()).min(1).max(50),
+});
+export type SaleLastPriceQuery = z.infer<typeof SaleLastPriceQuerySchema>;
+
+export const SaleLastPriceItemSchema = z.object({
+  productId: z.number().int(),
+  /** 折后成交单价（canonical 两位文本） */
+  unitPrice: z.string(),
+  /** 成交数量（canonical 两位文本——量大优惠场景下数量与价格共同构成参考） */
+  qty: z.string(),
+  /** 业务日期 YYYY-MM-DD（补录单日期可辨） */
+  saleDate: z.string(),
+  orderNo: z.string(),
+});
+export type SaleLastPriceItem = z.infer<typeof SaleLastPriceItemSchema>;
+
 export const salesContracts = {
   salesList: defineEndpoint('POST', '/sale/list', {
     body: SalesListQuerySchema,
@@ -211,6 +234,11 @@ export const salesContracts = {
   salesCancel: defineEndpoint('POST', '/sale/cancel', {
     body: SalesCancelSchema,
     response: z.object({ success: z.literal(true) }),
+  }),
+  /** 最近成交价参考：客户×商品集 → 每品最近一次成交（详见 SaleLastPriceQuerySchema 头注释） */
+  saleLastPrice: defineEndpoint('POST', '/sale/last-price', {
+    body: SaleLastPriceQuerySchema,
+    response: z.object({ list: z.array(SaleLastPriceItemSchema) }),
   }),
 };
 

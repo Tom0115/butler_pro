@@ -11,6 +11,8 @@ import {
   SalesItemSummaryQuerySchema,
   SalesListQuerySchema,
   SalesUpdateSchema,
+  SaleLastPriceQuerySchema,
+  type SaleLastPriceQuery,
   type SaleReturnCancelDto,
   type SaleReturnCreateDto,
   type SaleReturnListQuery,
@@ -52,6 +54,16 @@ export class SaleController {
     @Body(new ZodValidationPipe(SalesItemSummaryQuerySchema)) query: SalesItemSummaryQuery,
   ) {
     return this.sale.itemSummary(query);
+  }
+
+  // 最近成交价参考（开单单价格下拉，3.3）：读侧随开单走 sale.pos；消费的是售价非成本，无 cost 过滤
+
+  @Post('last-price')
+  @RequirePermissions('sale.pos')
+  saleLastPrice(
+    @Body(new ZodValidationPipe(SaleLastPriceQuerySchema)) query: SaleLastPriceQuery,
+  ) {
+    return this.sale.lastPrice(query);
   }
 
   @Post('detail')
