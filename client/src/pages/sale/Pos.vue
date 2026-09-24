@@ -99,11 +99,12 @@ const lastPriceByProduct = computed(() => {
   return m;
 });
 
-// 单价格候选：四档价格参考（首项"保持当前"默认高亮，Enter = 无损跳格，键盘流零破坏）；
-// 最近成交价/零售价/进货价各一行，点击或 ↓+Enter = 显式选用（写单价并联动折后价）。
-// 无历史走空态文案。打字期间层可能常开（不盖锚格），Enter 走首项即跳格、Esc 关闭——想用参考价者主动 ↓
+// 单价格候选：价格参考面板（保持项 2026-09-24 删——伪选项，当前值就在格子里）：
+// 首项 = 最近成交价（Enter 即采用，回车顺路）；无成交时首项为 0.00 展示行（onPick 无
+// 操作，Enter 等价普通跳格，天然垫底）；其后零售价/进货价（↓ 换高亮选用）。打字即关层
+// （inputTrigger:false）——看价靠落格、改价靠打字，手输后 Enter 是普通跳格不被覆盖
 type PriceSuggestItem = {
-  kind: 'keep' | 'last' | 'retail' | 'purchase' | 'none';
+  kind: 'last' | 'retail' | 'purchase' | 'none';
   label: string;
   /** null = 展示行（最近成交 0.00 / 进货价未设置），选用无意义不写值 */
   price: string | null;
@@ -114,13 +115,7 @@ const priceSuggest: EntrySuggest = {
     const line = row as PosLine;
     if (line.productId == null) return [];
     const last = lastPriceByProduct.value.get(line.productId);
-    const items: PriceSuggestItem[] = [
-      {
-        kind: 'keep',
-        label: keyword.trim() !== '' ? `保持 ${keyword.trim()}` : '保持当前',
-        price: null,
-      },
-    ];
+    const items: PriceSuggestItem[] = [];
     if (last) {
       const qty = String(Number(last.qty)); // canonical 两位 → 展示最简（20.00 → 20）
       items.push({
@@ -151,18 +146,18 @@ const priceSuggest: EntrySuggest = {
   render: (it) => (it as PriceSuggestItem).label,
   onPick: (it, row) => {
     const item = it as PriceSuggestItem;
-    if (item.price == null) return; // keep/none/未设置 = 无操作，选中即纯跳格
+    if (item.price == null) return; // 展示行（0.00）= 无操作，选中即纯跳格
     const line = row as PosLine;
     line.listPrice = item.price;
     onBaseChange(line); // 联动折后单价（onPick 不走 onChange 输入通道，须手动补）
   },
-  // 选中后统一前进跳格（折扣率）：数量在单价之前的链路上必已录好，选用后反跳数量
-  // 是倒退、且落回全选态有覆盖数量的误操作风险（pickJumpTo:'qty' 2026-09-24 移除）；
+  // 选中后统一前进跳格（折扣率）：数量在单价之前的链路上必已录好，选用后反跳数量是
+  // 倒退、且落回全选态有覆盖数量的误操作风险（pickJumpTo:'qty' 2026-09-24 移除）；
   // 想对齐参考价的"× 20 件"回去改数量，Shift+Tab 一步即到
-  // 落格即弹（2026-09-24）：单价格是决策格——落到它就是要定价，参考价不请自来；
-  // "保持当前"默认高亮让 Enter 恒等价普通跳格，不想看的人零成本路过。空行/自定义行
-  // 单价为空，格值非空才弹的通用边界天然过滤
+  // 落格即弹（2026-09-24）：单价格是决策格——落到它就是要定价，参考价不请自来。
+  // 空行/自定义行单价为空，格值非空才弹的通用边界天然过滤
   openOnActivate: true,
+  inputTrigger: false,
   emptyText: '无价格参考（散客自定义行）',
   width: 360,
 };

@@ -89,6 +89,12 @@ export function useSuggest<Row extends EntryRow>(options: {
   function onCellInput(e: Event, row: Row, rowIndex: number, col: EntryColumn) {
     const cfg = col.suggest;
     if (!cfg || (e as InputEvent).isComposing) return;
+    // 参考面板形态（inputTrigger:false，openOnActivate 配套）：输入即关层不再重开——
+    // 看价靠落格/点击、改价靠打字，互斥；层关后 Enter 恢复普通跳格，手输不被候选覆盖
+    if (cfg.inputTrigger === false) {
+      closeSuggest();
+      return;
+    }
     const keyword = (e.target as HTMLInputElement).value.trim();
     clearSuggestTimer();
     if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) {
