@@ -33,10 +33,11 @@ export interface EntrySuggest<Item = unknown> {
   // 时直接展开候选——给"落到就要用"的决策格（如开单单价格：价格参考不请自来）；
   // 搜索格勿开（跳格路过弹空候选是倒退）。默认保持"打字触发 + 点击非空格立即展开"
   openOnActivate?: boolean;
-  // 打字触发搜索（默认 true）：搜索格靠输入过滤候选。false = 参考面板形态——输入即
-  // 关层不再重开（openOnActivate 配套）：看价靠落格/点击、改价靠打字，互斥；层开着时
-  // Enter 选中高亮项（无"保持"垫底时即为采用首项），打字后层已关、Enter 恢复普通跳格
-  inputTrigger?: boolean;
+  // 结果到达不预选首项（列级，默认 false）：无高亮——层开时 Enter/Tab 是跳过（关层 +
+  // 前进，不采用任何候选），↓ 才从首项开始导航、↑ 从末项；防抖/在途回车到达后同样
+  // 不选首条。参考面板形态（openOnActivate 配套）：选用必须显式伸手。搜索格勿开——
+  // "回车选首条"是搜索的核心流（坑⑭ 异步候选回车兜底）
+  noInitialHighlight?: boolean;
 }
 
 // 表格形式下拉的一列（列对齐依赖真实表格，单元格 = item[key]，可用 render 自定义）

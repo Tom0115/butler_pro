@@ -89,12 +89,6 @@ export function useSuggest<Row extends EntryRow>(options: {
   function onCellInput(e: Event, row: Row, rowIndex: number, col: EntryColumn) {
     const cfg = col.suggest;
     if (!cfg || (e as InputEvent).isComposing) return;
-    // 参考面板形态（inputTrigger:false，openOnActivate 配套）：输入即关层不再重开——
-    // 看价靠落格/点击、改价靠打字，互斥；层关后 Enter 恢复普通跳格，手输不被候选覆盖
-    if (cfg.inputTrigger === false) {
-      closeSuggest();
-      return;
-    }
     const keyword = (e.target as HTMLInputElement).value.trim();
     clearSuggestTimer();
     if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) {
@@ -157,17 +151,19 @@ export function useSuggest<Row extends EntryRow>(options: {
     // 截断发生在状态机层：键盘 ↑↓ 高亮、回车选中与展示三者天然一致（都只见前 SG_MAX_ITEMS 条）
     sgTruncated.value = items.length > SG_MAX_ITEMS;
     sgItems.value = items.slice(0, SG_MAX_ITEMS);
-    sgHighlight.value = 0;
+    // noInitialHighlight（参考面板）：无预选——层开时 Enter 是跳过、↓ 才开始导航；
+    // 搜索格默认高亮首项（回车选首条是核心流）
+    sgHighlight.value = req.cfg.noInitialHighlight ? -1 : 0;
     sgKeyword.value = req.keyword;
     // 高度按候选数估算、并据此决定是否上翻：结果到达后必须重算一次（打开时还是"搜索中"的一行高）
     updateSuggestPos();
     if (sgPickOnArrive) {
       const reverse = sgPickOnArrive === 'back';
       sgPickOnArrive = null;
-      if (items.length) {
+      if (items.length && !req.cfg.noInitialHighlight) {
         pickSuggest(0, reverse);
       } else {
-        // 到达即无匹配：按键意图转成按原方向的普通跳格——"无匹配不卡流程"在时序上也成立，
+        // 到达即无匹配或无预选：按键意图转成按原方向的普通跳格——"无匹配不卡流程"在时序上也成立，
         // 否则这一键被在途分支消费后落空（用户视角：按了回车没反应，得再按一次）
         closeSuggest();
         if (reverse) options.movePrev(a.row, a.key);
@@ -198,7 +194,16 @@ export function useSuggest<Row extends EntryRow>(options: {
     if (isSuggestBusy() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
       const n = sgItems.value.length;
-      if (n) sgHighlight.value = (sgHighlight.value + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      if (n) {
+        // 无预选（-1）时 ↓ 从首项起、↑ 从末项起（循环导航的自然延伸）；有高亮则循环移动
+        const cur = sgHighlight.value;
+        sgHighlight.value =
+          cur < 0
+            ? e.key === 'ArrowDown'
+              ? 0
+              : n - 1
+            : (cur + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      }
       return true;
     }
     if (e.key !== 'Enter' && e.key !== 'Tab') return false;
@@ -207,7 +212,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     const reverse = e.shiftKey && e.key === 'Tab';
     // 结果未就绪（防抖未到 / 请求在途）→ 到达即选首条：快速输入后立刻回车不丢选择。
     // 防抖未到时顺带立即发起搜索；在途的旧请求由 runSearch 的序号比对自然丢弃；方向随键记下，
-    // 到达无匹配则转按方向的普通跳格（见 runSearch），不卡流程
+    // 到达无匹配或无预选则转按方向的普通跳格（见 runSearch），不卡流程
     if (sgTimer || sgLoading.value) {
       e.preventDefault();
       sgPickOnArrive = reverse ? 'back' : 'forward';
@@ -217,7 +222,8 @@ export function useSuggest<Row extends EntryRow>(options: {
       }
       return true;
     }
-    if (sgOpen.value && sgItems.value.length) {
+    // 有高亮项才选中；无预选（-1）时 Enter/Tab = 跳过——关层交回普通跳格，不采用任何候选
+    if (sgOpen.value && sgItems.value.length && sgHighlight.value >= 0) {
       e.preventDefault();
       pickSuggest(sgHighlight.value, reverse);
       return true;
@@ -278,7 +284,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     if (!sgOpen.value) return;
     sgOpen.value = false;
     sgItems.value = [];
-    sgHighlight.value = 0;
+    sgHighlight.value = -1;
     sgTruncated.value = false;
     window.removeEventListener('resize', updateSuggestPos);
     window.removeEventListener('scroll', onViewportScroll, true);
