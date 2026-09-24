@@ -25,6 +25,8 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 品牌/单位（REQUIREMENTS 5.5）：CRUD + 录商品表单的选项/随手建。
+ * 展示序 = id 升序（sortOrder 已砍，2026-09-24）：品牌靠联想打字命中、单位为短下拉，
+ * 顺序不承载查找效率，且字段无维护路径（无批量排序端点），max+1 追加 ≡ id 序。
  * 唯一性由 DB unique 索引兜底（规则 B7）：前置查重仅是快路径提示，
  * 并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
  */
@@ -40,7 +42,7 @@ export class CatalogService {
   async brandList(query: BrandListQuery) {
     const rows = await this.prisma.brand.findMany({
       where: query.keyword ? { name: { contains: query.keyword } } : undefined,
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      orderBy: { id: 'asc' },
     });
     return { list: rows.map((r) => this.toBrandDto(r)) };
   }
@@ -74,14 +76,12 @@ export class CatalogService {
 
   async brandCreate(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
     await this.assertNameAvailable('brand', '品牌', dto.name);
-    const maxSort = await this.prisma.brand.aggregate({ _max: { sortOrder: true } });
     const row = await guardDb(
       () =>
         this.prisma.brand.create({
           data: {
             name: dto.name,
             remark: dto.remark,
-            sortOrder: dto.sortOrder ?? (maxSort._max.sortOrder ?? 0) + 1,
             creatorId: BigInt(operator.sub),
           },
         }),
@@ -111,11 +111,10 @@ export class CatalogService {
         () =>
           tx.brand.update({
             where: { id: BigInt(id) },
-            // status/sortOrder 缺省 = 不改动（停用/启用走行内开关，不强制全量提交）
+            // status 缺省 = 不改动（停用/启用走行内开关，不强制全量提交）
             data: {
               name: dto.name,
               remark: dto.remark,
-              sortOrder: dto.sortOrder,
               status: dto.status,
             },
           }),
@@ -205,18 +204,17 @@ export class CatalogService {
   async unitList(query: UnitListQuery) {
     const rows = await this.prisma.unit.findMany({
       where: query.keyword ? { name: { contains: query.keyword } } : undefined,
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      orderBy: { id: 'asc' },
     });
     return { list: rows.map((r) => this.toUnitDto(r)) };
   }
 
   async unitCreate(dto: UnitSaveDto, operator: JwtUserPayload, ip: string) {
     await this.assertNameAvailable('unit', '单位', dto.name);
-    const maxSort = await this.prisma.unit.aggregate({ _max: { sortOrder: true } });
     const row = await guardDb(
       () =>
         this.prisma.unit.create({
-          data: { name: dto.name, sortOrder: (maxSort._max.sortOrder ?? 0) + 1 },
+          data: { name: dto.name },
         }),
       { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '单位名称已存在' }, context: 'unitCreate' },
     );
@@ -305,7 +303,7 @@ export class CatalogService {
   async brandOptions(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
       where: keyword ? { name: { contains: keyword } } : undefined,
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true },
     });
     // BigInt → Number（BigInt 无法 JSON 序列化，契约 id 为 number）
@@ -367,7 +365,7 @@ export class CatalogService {
   // 编辑已挂停用单位的商品时选项缺失会被表单 watcher 误清 unitId
   async unitOptions() {
     const rows = await this.prisma.unit.findMany({
-      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true },
     });
     return {
@@ -381,7 +379,6 @@ export class CatalogService {
     id: bigint;
     name: string;
     status: string;
-    sortOrder: number;
     remark: string | null;
     createdAt: Date;
   }): BrandDto {
@@ -389,7 +386,6 @@ export class CatalogService {
       id: Number(r.id),
       name: r.name,
       status: r.status as BrandDto['status'],
-      sortOrder: r.sortOrder,
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),
     };
@@ -399,14 +395,12 @@ export class CatalogService {
     id: bigint;
     name: string;
     status: string;
-    sortOrder: number;
     createdAt: Date;
   }): UnitDto {
     return {
       id: Number(r.id),
       name: r.name,
       status: r.status as UnitDto['status'],
-      sortOrder: r.sortOrder,
       createdAt: formatDateTime(r.createdAt),
     };
   }

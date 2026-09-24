@@ -26,7 +26,6 @@ export const BrandDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
   status: z.enum(['enabled', 'disabled']),
-  sortOrder: z.number().int(),
   remark: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -49,8 +48,6 @@ export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 export const BrandSaveSchema = z.object({
   // trim 防前后空格重档；大小写不同变体的重档由服务层忽略大小写预检拦截
   name: z.string().trim().min(1, '请输入品牌名称').max(50),
-  /** 显示排序；缺省 = 追加末位（服务端 max+1） */
-  sortOrder: z.number().int().optional(),
   /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
   status: z.enum(['enabled', 'disabled']).optional(),
   remark: z.string().max(200).optional(),

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
 
 // ---------------------------------------------------------------------------
-// 单位（REQUIREMENTS 5.5）：与品牌同构的启停与排序口径
+// 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍，2026-09-24）
 // 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 // ---------------------------------------------------------------------------
 
@@ -26,7 +26,6 @@ export const UnitDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
   status: z.enum(['enabled', 'disabled']),
-  sortOrder: z.number().int(),
   createdAt: z.string(),
 });
 

@@ -14,7 +14,6 @@ import { cellRendererFn, type DataTableColumn } from '@/components/ui/data-table
 import { DISABLED_TAG_COLOR } from './list/product-columns';
 
 const unitColumns: DataTableColumn<UnitDto>[] = [
-  { field: 'sortOrder', headerName: '排序', width: 70 },
   { field: 'name', headerName: '名称', flex: 1 },
   {
     field: 'status',

@@ -14,7 +14,6 @@ import { cellRendererFn, type DataTableColumn } from '@/components/ui/data-table
 import { DISABLED_TAG_COLOR } from './list/product-columns';
 
 const brandColumns: DataTableColumn<BrandDto>[] = [
-  { field: 'sortOrder', headerName: '排序', width: 70 },
   { field: 'name', headerName: '名称', flex: 1 },
   {
     field: 'status',
@@ -58,7 +57,6 @@ function useBrandList(keyword: Ref<string>) {
     :name-max-length="50"
     supports-remark
     supports-status
-    supports-sort
     :save="
       (v) =>
         v.id
@@ -66,10 +64,9 @@ function useBrandList(keyword: Ref<string>) {
               id: v.id,
               name: v.name,
               remark: v.remark,
-              sortOrder: v.sortOrder ?? undefined,
               status: v.status,
             })
-          : catalogApi.brandCreate({ name: v.name, remark: v.remark, sortOrder: v.sortOrder ?? undefined })
+          : catalogApi.brandCreate({ name: v.name, remark: v.remark })
     "
     :remove="(id) => catalogApi.brandDelete({ id })"
   />

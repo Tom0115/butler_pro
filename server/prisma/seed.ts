@@ -45,14 +45,13 @@ async function main() {
       },
     });
 
-    // 预置常用单位 14 个（backend.md 系统初始化；幂等按名称 upsert）
+    // 预置常用单位 14 个（backend.md 系统初始化；幂等按名称 upsert，展示序 = id 序）
     const presetUnits = ['瓶', '箱', '个', '袋', '盒', '包', '桶', '卷', '双', '套', 'kg', 'g', 'L', 'ml'];
-    for (let i = 0; i < presetUnits.length; i++) {
-      const name = presetUnits[i]!;
+    for (const name of presetUnits) {
       await prisma.unit.upsert({
         where: { name },
         update: {},
-        create: { name, sortOrder: i + 1 },
+        create: { name },
       });
     }
 

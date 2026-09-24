@@ -454,7 +454,6 @@
 | id | bigint PK | 主键 |
 | name | varchar(50) 唯一 | 品牌名称（保存时 trim + 忽略大小写查重） |
 | status | enum | 启用/停用：停用 = 退出新建商品的品牌候选与随手建，历史商品引用不受影响 |
-| sort_order | int | 显示排序（品牌下拉顺序；新建默认追加末位） |
 | remark | varchar(200) 可空 | 备注 |
 | creator_id | bigint FK | 创建人 |
 | created_at / updated_at | timestamp | 时间戳 |
@@ -466,7 +465,6 @@
 | id | bigint PK | 主键 |
 | name | varchar(20) 唯一 | 单位名称（保存时 trim + 忽略大小写查重，kg/KG 视为同名） |
 | status | enum | 启用/停用：停用 = 退出新建商品的单位候选，历史商品引用不受影响 |
-| sort_order | int | 显示排序 |
 | created_at / updated_at | timestamp | 时间戳 |
 
 - 初始化预置常用单位：瓶、箱、个、袋、盒、包、桶、卷、双、套、kg、g、L、ml
@@ -482,12 +480,12 @@
 |---|---|---|
 | id | bigint PK | 主键 |
 | name | varchar(50) | 分类名称 |
-| parent_id | bigint FK 可空 | 父分类（空 = 一级大类），两级封顶 |
+| parent_id | bigint FK 可空 | 父分类（空 = 一级大类），多级树 5 级封顶 |
 | sort_order | int | 同级内显示排序（新建默认追加同级末位） |
 | created_at / updated_at | timestamp | 时间戳 |
 
 - 同一父级下 name 唯一（不同大类下允许同名小类）
-- 两级封顶：parent_id 已指向子分类时禁止再建子级（后端校验）
+- 5 级封顶（2026-09-09 由两级升级）：深度超限时禁止再建子级/移入子树（后端校验，防环同校验）
 - 删除保护：有商品引用不可删；大类须先清空子分类
 - 无启停态（2026-09-23 决策）：纯组织与报表维度，不参与编码与价格；退出流通走删除而非停用
 

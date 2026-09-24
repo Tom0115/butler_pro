@@ -4,8 +4,6 @@ export interface CatalogSavePayload {
   id: number;
   name: string;
   remark?: string;
-  /** 显示排序（supportsSort 域有效；缺省 = 服务端追加末位） */
-  sortOrder?: number;
   /** 状态（supportsStatus 域有效；仅编辑传，undefined = 不改动） */
   status?: 'enabled' | 'disabled';
 }
@@ -17,7 +15,6 @@ import {
   NForm,
   NFormItem,
   NInput,
-  NInputNumber,
   NModal,
   NPopconfirm,
   NRadio,
@@ -39,7 +36,6 @@ interface EditShape {
   name: string;
   remark?: string;
   status?: 'enabled' | 'disabled';
-  sortOrder?: number | null;
 }
 
 const props = withDefaults(
@@ -55,12 +51,10 @@ const props = withDefaults(
     supportsRemark?: boolean;
     /** 是否带状态列（行内启停开关 + 编辑弹窗状态单选；品牌有 / 单位无） */
     supportsStatus?: boolean;
-    /** 是否带显示排序编辑（品牌有 / 单位排序由迁移预置无入口） */
-    supportsSort?: boolean;
     save: (values: CatalogSavePayload) => Promise<unknown>;
     remove: (id: number) => Promise<unknown>;
   }>(),
-  { supportsRemark: false, supportsStatus: false, supportsSort: false },
+  { supportsRemark: false, supportsStatus: false },
 );
 
 /**
@@ -76,10 +70,9 @@ const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
 const editing = ref<EditShape | null>(null);
 const formRef = ref<FormInst | null>(null);
-const formModel = reactive<{ name: string; remark: string; sortOrder: number | null; status: 'enabled' | 'disabled' }>({
+const formModel = reactive<{ name: string; remark: string; status: 'enabled' | 'disabled' }>({
   name: '',
   remark: '',
-  sortOrder: null,
   status: 'enabled',
 });
 
@@ -90,7 +83,6 @@ watch(editing, (e) => {
   if (!e) return;
   formModel.name = e.name;
   formModel.remark = e.remark ?? '';
-  formModel.sortOrder = e.sortOrder ?? null;
   formModel.status = e.status ?? 'enabled';
   formRef.value?.restoreValidation();
 });
@@ -115,7 +107,7 @@ function setEditing(record: EditShape) {
   editing.value = record;
 }
 
-// 行内启停：复用保存通道带全量字段（名称/备注/排序原样回传 + 翻转状态），
+// 行内启停：复用保存通道带全量字段（名称/备注原样回传 + 翻转状态），
 // 免去独立 toggle 端点；错误统一由拦截器 toast。remark 为 null 时转 undefined
 // （契约 optional 只收 undefined，弹窗保存路径同此口径）
 function toggleStatus(record: T) {
@@ -124,7 +116,6 @@ function toggleStatus(record: T) {
     id: r.id,
     name: r.name,
     remark: r.remark ?? undefined,
-    ...(props.supportsSort ? { sortOrder: r.sortOrder } : {}),
     status: r.status === 'disabled' ? 'enabled' : 'disabled',
   });
 }
@@ -153,7 +144,6 @@ async function handleOk(): Promise<boolean> {
       id: editing.value.id,
       name: formModel.name,
       remark: formModel.remark || undefined,
-      ...(props.supportsSort ? { sortOrder: formModel.sortOrder ?? undefined } : {}),
       ...(props.supportsStatus && editing.value.id ? { status: formModel.status } : {}),
     });
     return true;
@@ -188,7 +178,6 @@ const actionColumns = computed<DataTableColumn<T>[]>(() => {
                   name: record.name,
                   remark: (record as { remark?: string | null }).remark ?? undefined,
                   status: statusOf,
-                  sortOrder: (record as { sortOrder?: number | null }).sortOrder ?? null,
                 }),
             },
             () => '编辑',
@@ -262,15 +251,6 @@ const actionColumns = computed<DataTableColumn<T>[]>(() => {
       >
         <n-form-item label="名称" path="name">
           <n-input v-model:value="formModel.name" :maxlength="nameMaxLength" />
-        </n-form-item>
-        <n-form-item v-if="supportsSort" label="排序" path="sortOrder">
-          <n-input-number
-            v-model:value="formModel.sortOrder"
-            :min="0"
-            :precision="0"
-            placeholder="留空追加末位"
-            style="width: 100%"
-          />
         </n-form-item>
         <n-form-item v-if="supportsStatus && editing?.id" label="状态" path="status">
           <n-radio-group v-model:value="formModel.status">

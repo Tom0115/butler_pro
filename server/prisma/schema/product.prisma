@@ -11,7 +11,6 @@ model Brand {
   id        BigInt      @id @default(autoincrement())
   name      String      @unique @db.VarChar(50)
   status    BrandStatus @default(enabled)
-  sortOrder Int         @default(0) @map("sort_order") // 下拉显示排序（新建默认追加末位）
   remark    String?     @db.VarChar(200)
   creatorId BigInt?     @map("creator_id")
   creator   User?       @relation(fields: [creatorId], references: [id])
@@ -33,7 +32,6 @@ model Unit {
   id        BigInt     @id @default(autoincrement())
   name      String     @unique @db.VarChar(20)
   status    UnitStatus @default(enabled)
-  sortOrder Int        @default(0) @map("sort_order")
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
   products  Product[]
