@@ -346,6 +346,14 @@ function isZeroValue(row: Row, col: EntryColumn): boolean {
   return v != null && v !== '' && Number(v) === 0;
 }
 
+// 低于下限警示（warnBelow）：消费方谓词返回警示文案即触发——染红复用零值警示同一
+// class（同视觉通道），文案进 title（如"低于进货价 6.00"）；null 不警示。值驱动：
+// 谓词依赖行数据，改值即重算即消；编辑态不标（与 warnZero 同纪律，正在改时不吵）。
+// 软警示不拦截——"合法但可疑，请确认你是有意的"，保存与否归消费方
+function warnBelowText(row: Row, col: EntryColumn): string | null {
+  return col.warnBelow?.(row) ?? null;
+}
+
 defineExpose({
   // 编程式聚焦某个单元格（供消费方做默认焦点等）
   focusCell: setActive,
@@ -471,9 +479,9 @@ defineExpose({
                 <span
                   v-else
                   class="entry-text"
-                  :class="{ 'is-blank': !cellText(row, col), 'is-zero-warn': isZeroValue(row, col) }"
+                  :class="{ 'is-blank': !cellText(row, col), 'is-zero-warn': isZeroValue(row, col) || warnBelowText(row, col) != null }"
                   :data-placeholder="col.placeholder ?? col.emptyDefault"
-                  :title="cellErrorOf(ri, col.key) ?? displayTitle(row, col)"
+                  :title="cellErrorOf(ri, col.key) ?? warnBelowText(row, col) ?? displayTitle(row, col)"
                   >{{ cellText(row, col) }}</span
                 >
               </div>

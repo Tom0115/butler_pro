@@ -126,6 +126,7 @@ interface EntryColumn {
   minimalDecimal?: boolean; // decimal 归一出口：最简十进制（数量/折扣率），默认 canonical 固定位（金额）
   emptyDefault?: string;    // 显式删空的离格落值（业务基线：数量 '1'/单价 '0'/折扣率 '100'）
   warnZero?: boolean;       // 零值警示：0 可疑的 decimal 列（单价/折后单价/数量）浏览态 0 染红（确认提示，红字与校验红描边两通道）
+  warnBelow?: (row) => string | null; // 低于下限警示（2026-09-24）：谓词返回文案即染红（与零值同通道）+ 悬停 title；null 不警示
   suggest?: EntrySuggest;          // 候选补全（见第 11 节），仅可编辑列有效
   onChange?: (row, index) => void; // 本格输入触发的行内联动（见 7.4）
   format?: (row) => string;        // 非编辑态展示格式化

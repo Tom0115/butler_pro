@@ -1,7 +1,17 @@
 import type { EntryColumn, EntrySuggest } from '@/components/ui/entry-table';
 import { groupDigits } from '@/utils/format';
-import { lineAmountText } from '@/utils/money';
+import { cmpMoney, lineAmountText } from '@/utils/money';
 import type { PosLine } from './use-sale-lines';
+
+// 低于进货价软警示（2026-09-24，warnBelow）：卖价 < 进货 = 亏本卖——清仓/人情/搭赠是合法
+// 场景所以只红不拦（"请确认你是有意的"，与零值警示同哲学）；快照来自选品（无 cost 权限者
+// 服务端给 null，数据驱动自动不判）；自定义行无商品快照天然不判
+function belowPurchase(line: PosLine, priceField: 'listPrice' | 'unitPrice'): string | null {
+  const { purchasePrice } = line;
+  const price = line[priceField];
+  if (purchasePrice == null || price == null || price === '') return null;
+  return cmpMoney(price, purchasePrice) < 0 ? `低于进货价 ${purchasePrice}` : null;
+}
 
 export function posLineColumns(fns: {
   suggest: EntrySuggest;
@@ -56,6 +66,8 @@ export function posLineColumns(fns: {
       emptyDefault: '0',
       // 零值红字警示：0 = 赠品 or 漏录价的确认提示（合法不拦截，与校验红描边两个通道）
       warnZero: true,
+      // 低于进货价红字（warnBelow）：原价就低于进货——折后必然更亏，红在源头
+      warnBelow: (row) => belowPurchase(row as PosLine, 'listPrice'),
       onChange: (row) => fns.onBaseChange(row as PosLine),
       // 最近成交价参考（3.3）：点击单价格弹出四档价格参考（保持当前/最近成交价/零售价/进货价）——
       // 显式选用，绝不自动带入；键盘流零破坏（默认高亮"保持当前"，Enter 即普通跳格）
@@ -89,6 +101,9 @@ export function posLineColumns(fns: {
       inputMode: 'decimal',
       emptyDefault: '0',
       warnZero: true,
+      // 低于进货价红字（warnBelow）：实际成交价口径——单价看着正常、折扣打穿照样红
+      // （单价 10 × 折扣 50% = 折后 5 < 进货 6）
+      warnBelow: (row) => belowPurchase(row as PosLine, 'unitPrice'),
       onChange: (row) => fns.onUnitPriceChange(row as PosLine),
       format: (row) => groupDigits(String((row as PosLine).unitPrice ?? '')),
     },
