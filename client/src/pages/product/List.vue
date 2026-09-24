@@ -21,7 +21,7 @@ import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
-import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { dialog, toastSuccess, toastUndo, toastWarning } from '@/api/toast';
 import { buildProductColumns } from './list/product-columns';
 import { ALL_CATEGORY, UNCATEGORIZED } from './category/category-tree-options';
 import CategoryPanel from './category/CategoryPanel.vue';
@@ -223,9 +223,16 @@ const tableGridOptions: DataTableGridOptions<ProductDto> = {
   onSelectionChanged: (e) => {
     selectedCount.value = e.api.getSelectedRows().length;
   },
-  // 行双击打开详情抽屉（单击不动作防误触）；勾选框列（无 field）与操作列不触发
+  // 行双击打开详情抽屉（单击不动作防误触）；勾选框列（无 field）与操作列不触发；
+  // 价格列双击 = 行内改价（编辑格组件自身处理），不进详情
   onCellDoubleClicked: (e) => {
     if (!e.colDef.field || e.colDef.colId === 'actions') return;
+    if (
+      canManage &&
+      (e.colDef.field === 'salePrice' || e.colDef.field === 'purchasePrice')
+    ) {
+      return;
+    }
     if (e.data) detailRow.value = e.data;
   },
 };
@@ -351,13 +358,31 @@ function onBatchAction(key: string | number) {
   }
 }
 
-// ---- 行内快速改价（铅笔按钮 → 输新价 → 回车/失焦保存）：失败 reject 由格组件保持编辑态 ----
+// ---- 行内快速改价（双击价格格 → 输新价 → 回车/失焦保存）：失败 reject 由格组件保持编辑态 ----
 const { mutateAsync: updatePriceAsync } = useMutation({
-  mutationFn: (input: { id: number; salePrice?: string; purchasePrice?: string }) =>
-    productApi.productUpdatePrice(input),
+  mutationFn: (input: {
+    id: number;
+    field: 'salePrice' | 'purchasePrice';
+    from: string | null;
+    value: string;
+  }) => productApi.productUpdatePrice({ id: input.id, [input.field]: input.value }),
   onSuccess: (updated, input) => {
-    const field = input.purchasePrice != null ? '进货价' : '售价';
-    toastSuccess(`已改${field}「${updated.name}」`);
+    const label = input.field === 'salePrice' ? '售价' : '进货价';
+    // 首填场景（from 为 null，如进货价未设置）无法"撤销回未设置"，不带撤销按钮
+    if (input.from == null) {
+      toastSuccess(`已设置${label}「${updated.name}」`);
+    } else {
+      toastUndo(`已改${label}「${updated.name}」${input.from} → ${updated[input.field]}`, () => {
+        productApi
+          .productUpdatePrice({ id: input.id, [input.field]: input.from })
+          .then((restored) => {
+            toastSuccess(`已撤销，${label}恢复为 ${restored[input.field]}`);
+            void queryClient.invalidateQueries({ queryKey: ['product'] });
+          })
+          // 撤销失败的提示由拦截器统一 toast，静默吞掉 reject
+          .catch(() => {});
+      });
+    }
     void queryClient.invalidateQueries({ queryKey: ['product'] });
   },
 });
@@ -367,7 +392,7 @@ async function onUpdatePrice(
   field: 'salePrice' | 'purchasePrice',
   value: string,
 ): Promise<void> {
-  await updatePriceAsync({ id: row.id, [field]: value });
+  await updatePriceAsync({ id: row.id, field, from: row[field], value });
 }
 
 function closeImport() {

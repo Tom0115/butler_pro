@@ -19,7 +19,7 @@ export interface ProductColumnHandlers {
   onUpdatePrice: (row: ProductDto, field: 'salePrice' | 'purchasePrice', value: string) => Promise<void>;
 }
 
-/** 快速改价格（铅笔按钮触发，非点击即编辑）：无 manage 权限时退回纯展示 */
+/** 行内快速改价格（双击格进入编辑，Excel 惯例防误触）：无 manage 权限时退回纯展示 */
 function priceCell(
   handlers: ProductColumnHandlers,
   field: 'salePrice' | 'purchasePrice',

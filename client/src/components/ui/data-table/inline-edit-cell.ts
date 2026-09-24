@@ -1,12 +1,12 @@
 import MoneyInput from '@/components/ui/MoneyInput.vue';
-import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 
 /**
- * 行内"按钮触发编辑 + 提交"格：展示态（文本 + 铅笔按钮）→ 点铅笔进入编辑态（MoneyInput，
- * 聚焦全选可直接覆盖）→ Enter/失焦提交、Esc 取消。点格子本身不进入编辑（防误触）。
+ * 行内"双击进入编辑 + 提交"格（Excel 惯例）：展示态纯文本（hover 浅高亮提示可编辑，
+ * 见 data-table.css），双击才进入编辑态——单击是浏览/选中语义，无副作用（防误触）。
+ * 编辑态 = MoneyInput 聚焦全选（直接打字即覆盖）；Enter/失焦提交、Esc 取消；
  * 值为空或与现值数值相同 = 无改动，静默退出不请求；submit reject 保持编辑态不丢输入
- * （错误提示由 axios 拦截器统一 toast）。行内任意一格 patch 会触发 AG Grid 行刷新，
- * refresh 返回 true 保持 DOM（pitfalls ㉑），仅更新行引用。
+ * （错误提示由 axios 拦截器统一 toast，误改兜底靠调用方 toast 上的撤销按钮）。
+ * 行内任意一格 patch 会触发 AG Grid 行刷新，refresh 返回 true 保持 DOM（pitfalls ㉑）。
  */
 export interface InlineEditCellShared<TData> {
   /** 展示文本（null/undefined 显示为 emptyText，缺省 —） */
@@ -104,23 +104,11 @@ export function inlineEditCell<TData>(shared: InlineEditCellShared<TData>) {
       return h(
         'span',
         {
-          style: {
-            display: 'inline-flex',
-            width: '100%',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '4px',
-          },
+          class: 'inline-edit-cell',
+          style: { display: 'inline-flex', width: '100%' },
+          onDblclick: () => this.startEdit(),
         },
-        [
-          h('span', { class: 'tabular-nums' }, shared.display(row) ?? shared.emptyText ?? '—'),
-          h(UiIcon, {
-            name: 'pencil',
-            size: 13,
-            style: { color: '#1677ff', cursor: 'pointer', flexShrink: 0 },
-            onClick: () => this.startEdit(),
-          }),
-        ],
+        h('span', { class: 'tabular-nums' }, shared.display(row) ?? shared.emptyText ?? '—'),
       );
     },
   });

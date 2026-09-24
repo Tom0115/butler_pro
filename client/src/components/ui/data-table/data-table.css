@@ -31,3 +31,13 @@
 [data-table] .ag-header-cell-menu-button.ag-has-menu-open {
   display: block;
 }
+
+/* 行内双击改价格（展示态）：hover 浅高亮做"可双击编辑"可供性提示；
+   单击无副作用（防误触），双击进入编辑由组件自身监听（inline-edit-cell.ts） */
+[data-table] .inline-edit-cell {
+  border-radius: 3px;
+}
+
+[data-table] .inline-edit-cell:hover {
+  background: rgba(22, 119, 255, 0.07);
+}
