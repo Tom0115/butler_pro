@@ -179,6 +179,14 @@ export function useSuggest<Row extends EntryRow>(options: {
     return sgOpen.value || sgLoading.value || sgTimer > 0;
   }
 
+  // ←→ 是否让给原生光标（用户在编辑搜索词）：搜索流的占用才让。openOnActivate 的层
+  // 是常驻信息面板（非搜索会话），←→ 维持跳格语义——后续的全选/边界判定自然接管
+  // （刚落格全选 → 跳格；打字后光标居中 → 原生），否则落格即弹的列层常开、←→ 永远
+  // 编辑光标，跳格失效（2026-09-24 修）。↑↓ 不在此列：层开着永远换高亮——那是选用路径
+  function isSuggestEditing(): boolean {
+    return isSuggestBusy() && activeSuggest.value?.openOnActivate !== true;
+  }
+
   // 候选列表的键盘接管：返回 true 表示事件已处理（跳格逻辑不再执行）
   function onSuggestKeydown(e: KeyboardEvent): boolean {
     if (isSuggestBusy() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -236,6 +244,13 @@ export function useSuggest<Row extends EntryRow>(options: {
       return;
     }
     cfg.onPick(item, a.rowObj, a.row);
+    // 无操作项（如价格参考的"保持当前"）：pickJumpTo 是"选用后去哪继续录"的服务性
+    // 落点，只服务真实选用——无操作项等价普通跳格（前进到下一格）；否则落格即弹的列
+    // 会 Enter 乒乓（选保持 → pickJumpTo 反跳 → 落格又弹 → 再选保持……）
+    if (cfg.noopWhen?.(item)) {
+      options.moveNext(a.row, a.key);
+      return;
+    }
     const jump = cfg.pickJumpTo;
     if (jump && jump !== a.key && options.navColumnsOf(a.rowObj).some((c) => c.key === jump)) {
       options.setActive(a.row, jump);
@@ -318,6 +333,7 @@ export function useSuggest<Row extends EntryRow>(options: {
     onCellClick,
     onSuggestKeydown,
     isSuggestBusy,
+    isSuggestEditing,
     pickSuggest,
     closeSuggest,
   };

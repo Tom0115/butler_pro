@@ -140,7 +140,7 @@ const {
   onCellInput: onSuggestCellInput,
   onCellClick: onSuggestCellClick,
   onSuggestKeydown,
-  isSuggestBusy,
+  isSuggestEditing,
   pickSuggest,
   closeSuggest,
 } = useSuggest<Row>({
@@ -270,8 +270,10 @@ function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (col.suggest && onSuggestKeydown(e)) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    // 候选流占用（列表开着或搜索在途）：←→ 归原生光标（用户在编辑搜索词）
-    if (isSuggestBusy()) return;
+    // 搜索流占用（搜索格的层开着/防抖在途）：←→ 归原生光标（用户在编辑搜索词）；
+    // openOnActivate 的常驻面板层例外（isSuggestEditing）——←→ 维持跳格，交给下方
+    // 全选/边界判定，否则单价这类落格即弹的列跳格永久失效
+    if (isSuggestEditing()) return;
     const el = e.target as HTMLInputElement;
     const left = e.key === 'ArrowLeft';
     const hasSel = el.selectionStart !== el.selectionEnd;
