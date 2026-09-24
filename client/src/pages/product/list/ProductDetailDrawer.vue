@@ -35,6 +35,22 @@ const { data: history } = useQuery({
   queryFn: () => productApi.productPriceHistory({ id: props.detailRow!.id }),
   enabled: computed(() => props.detailRow != null),
 });
+
+// 近 30 天成交统计（成交偏差分析）：数量加权均价 vs 零售价——标价实价两张皮的纠偏信号
+const { data: saleAvg } = useQuery({
+  queryKey: computed(() => ['product', 'sale-avg', props.detailRow?.id]),
+  queryFn: () => productApi.productSaleAvg({ id: props.detailRow!.id }),
+  enabled: computed(() => props.detailRow != null),
+});
+
+// 偏差文案：-9.00 → "低 9%"（Number 转换自然去尾零）、+8.00 → "高 8%"、0 → "持平"
+const deviationText = computed(() => {
+  const avg = saleAvg.value?.avgUnitPrice;
+  if (avg == null) return null;
+  const pct = Number(saleAvg.value?.deviationPct ?? 0);
+  if (pct === 0) return '持平';
+  return pct < 0 ? `低 ${Math.abs(pct)}%` : `高 ${pct}%`;
+});
 </script>
 
 <template>
@@ -121,6 +137,16 @@ const { data: history } = useQuery({
             label="进货价"
           >
             {{ money(detailRow.purchasePrice) }}
+          </n-descriptions-item>
+          <!-- 近 30 天成交（数量加权、折后价）：标价实价两张皮的纠偏信号，纯展示不催改价 -->
+          <n-descriptions-item label="近30天成交">
+            <template v-if="saleAvg?.avgUnitPrice != null && deviationText">
+              <span class="tabular-nums">{{ money(saleAvg.avgUnitPrice) }}</span>
+              <span class="ml-[6px] text-black/45">（{{ deviationText }} · {{ Number(saleAvg.qty) }} {{ detailRow.unitName }}）</span>
+            </template>
+            <template v-else>
+              <span class="text-black/45">近 30 天无成交</span>
+            </template>
           </n-descriptions-item>
         </n-descriptions>
 

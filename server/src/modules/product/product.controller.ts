@@ -173,6 +173,14 @@ export class ProductController {
     return this.query.priceHistory(dto.id, operator);
   }
 
+  // 近 30 天成交统计（成交偏差分析）：售价口径统计，非成本，product.view 即可
+
+  @Post('sale-avg')
+  @RequirePermissions('product.view')
+  saleAvg(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto) {
+    return this.query.saleAvg(dto.id);
+  }
+
   @Post('brand/options')
   @RequirePermissions('product.view')
   brandOptions(@Body() body: { keyword?: string } | undefined) {

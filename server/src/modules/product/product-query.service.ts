@@ -15,6 +15,7 @@ import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 import { moneyText } from '../../common/utils/money.js';
 import { splitKeywords } from './search-text.js';
 import { relevanceOrderSql } from './product-search-rank.js';
+import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 import { findDuplicates } from './product-duplicate.js';
 import { maxNumericCode } from './product-code.js';
 import { toProductDto } from './product-dto.js';
@@ -226,10 +227,40 @@ export class ProductQueryService {
     };
   }
 
+  /**
+   * 近 30 天成交统计（成交偏差分析，价格闭环第 3 层）：数量加权折后均价 vs 零售价。
+   * 口径与加权依据见 product-sale-avg.ts 头注释；聚合走 Prisma aggregate（仅 completed、
+   * sale_date 窗口），计算收口纯函数。售价口径统计，非成本（不涉 product.cost 过滤）。
+   */
+  async saleAvg(id: number) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: BigInt(id) },
+      select: { salePrice: true },
+    });
+    if (!product) {
+      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+    }
+    const { start, end } = saleAvgWindow(new Date());
+    const agg = await this.prisma.salesOrderItem.aggregate({
+      _sum: { qty: true, amount: true },
+      where: {
+        productId: BigInt(id),
+        salesOrder: { status: 'completed', saleDate: { gte: start, lte: end } },
+      },
+    });
+    return {
+      ...computeSaleAvg({
+        totalAmount: (agg._sum.amount ?? 0).toString(),
+        totalQty: (agg._sum.qty ?? 0).toString(),
+        salePrice: product.salePrice.toString(),
+      }),
+      salePrice: moneyText(product.salePrice.toString()),
+    };
+  }
+
   async duplicateCheck(
     dto: ProductDuplicateCheckDto,
-  ): Promise<ProductDuplicateCheckResult> {
-    // 启用商品才参与比对（停用商品可重建同名，REQUIREMENTS 3.1）
+  ): Promise<ProductDuplicateCheckResult> {    // 启用商品才参与比对（停用商品可重建同名，REQUIREMENTS 3.1）
     const candidates = await this.prisma.product.findMany({
       where: { status: 'enabled' },
       select: {

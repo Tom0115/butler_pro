@@ -259,6 +259,26 @@ export const ProductPriceHistoryResultSchema = z.object({
 
 export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResultSchema>;
 
+// ---------------- 成交偏差分析（价格闭环第 3 层，2026-09-24） ----------------
+
+// 近 30 天成交统计：数量加权的折后成交均价 vs 零售价（标价实价两张皮的纠偏信号）。
+// 口径：仅 completed 单（与 last-price 同）、sale_date 业务日期窗口（与报表同，坑⑪）、
+// 加权 = round2(Σ行金额 ÷ Σ数量)（10 件里 9 件 9 块 → 均价 9.1 而非 (10+9)/2=9.5）；
+// 纯展示不自动改价。avgUnitPrice 为售价口径统计（非成本，不涉 product.cost）
+export const ProductSaleAvgSchema = z.object({
+  /** 近 30 天成交均价（canonical 两位）；null = 期间无成交 */
+  avgUnitPrice: moneyDtoSchema().nullable(),
+  /** 期间成交量（canonical 两位文本） */
+  qty: z.string(),
+  /** 对照零售价（档案 salePrice，canonical 两位） */
+  salePrice: moneyDtoSchema(),
+  /** 偏差百分比 = (均价 − 零售价) ÷ 零售价 × 100，canonical 两位带符号（-4.80 / +8.00 / 0.00）；
+   * 均价 null 时恒 0.00（前端按无成交分支展示） */
+  deviationPct: z.string(),
+});
+
+export type ProductSaleAvgDto = z.infer<typeof ProductSaleAvgSchema>;
+
 // ---------------- 端点 ----------------
 
 export const productContracts = {
@@ -310,5 +330,10 @@ export const productContracts = {
   productPriceHistory: defineEndpoint('POST', '/product/price-history', {
     body: ProductIdSchema,
     response: ProductPriceHistoryResultSchema,
+  }),
+  /** 近 30 天成交统计（成交偏差分析）：口径见 ProductSaleAvgSchema 头注释 */
+  productSaleAvg: defineEndpoint('POST', '/product/sale-avg', {
+    body: ProductIdSchema,
+    response: ProductSaleAvgSchema,
   }),
 };
