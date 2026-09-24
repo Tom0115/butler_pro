@@ -35,8 +35,9 @@ export default defineConfig({
     exclude: ['@butler/api-contracts', '@butler/money-core'],
   },
   server: {
-    // 端口落入 Windows 动态保留端口段会 listen EACCES（见 AGENTS.md 9.9 ⑥），撞上时换段外端口
-    port: 5173,
+    // 5600 与 AGENTS.md 文档口径一致；端口落入 Windows 动态保留段会 listen EACCES
+    // （见 AGENTS.md 坑 ⑥，保留段每次重启漂移），撞上时用 netsh 查段后换段外端口
+    port: 5600,
     proxy: {
       '/api': {
         target: 'http://localhost:3000',
