@@ -14,6 +14,7 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 import { moneyText } from '../../common/utils/money.js';
 import { splitKeywords } from './search-text.js';
+import { relevanceOrderSql } from './product-search-rank.js';
 import { findDuplicates } from './product-duplicate.js';
 import { maxNumericCode } from './product-code.js';
 import { toProductDto } from './product-dto.js';
@@ -120,10 +121,11 @@ export class ProductQueryService {
   }
 
   /**
-   * 关键词搜索（5.4）：多词 AND 全命中后按相关性排序——
-   * 名称精确相等 > 名称前缀 > 名称升序（id 兜底稳定分页）。
-   * 排序口径为原始输入 trim 后与 name 比较；LIKE 模式对 % _ \ 转义（5.4），
-   * 分词路径的词已经 normalize 只剩字母数字与 CJK，无通配符风险。
+   * 关键词搜索（5.4）：多词 AND 全命中后按词级相关性排序——
+   * 名称精确 > 名称前缀 > 首词位置（名称+规格） > 命中次数 > 名称/id（构造见
+   * product-search-rank.ts，口径依据与边界在其头注释）。排序口径为原始输入
+   * trim 后与 name 比较；LIKE 模式对 % _ \ 转义（5.4），分词路径的词已经
+   * normalize 只剩字母数字与 CJK，无通配符风险。
    */
   private async searchWithOrder(
     query: ProductListQuery & { keywords: string },
@@ -132,16 +134,14 @@ export class ProductQueryService {
   ) {
     const q = query.keywords.trim();
     const likePattern = `${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    const words = splitKeywords(query.keywords);
     const whereSql = this.buildKeywordsWhere(query, categoryIds);
 
     const [idRows, countRows] = await Promise.all([
       this.prisma.$queryRaw<Array<{ id: bigint }>>`
         SELECT id FROM products
         WHERE ${whereSql}
-        ORDER BY CASE WHEN name = ${q} THEN 0
-                      WHEN name LIKE ${likePattern} ESCAPE '\\' THEN 1
-                      ELSE 2 END,
-                 name ASC, id ASC
+        ORDER BY ${relevanceOrderSql(q, likePattern, words)}
         LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
       `,
       this.prisma.$queryRaw<Array<{ count: bigint }>>`
