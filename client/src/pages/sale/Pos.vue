@@ -157,6 +157,10 @@ const priceSuggest: EntrySuggest = {
     onBaseChange(line); // 联动折后单价（onPick 不走 onChange 输入通道，须手动补）
   },
   pickJumpTo: 'qty', // 采用后落数量格继续录
+  // 落格即弹（2026-09-24）：单价格是决策格——落到它就是要定价，参考价不请自来；
+  // "保持当前"默认高亮让 Enter 恒等价普通跳格，不想看的人零成本路过。空行/自定义行
+  // 单价为空，格值非空才弹的通用边界天然过滤
+  openOnActivate: true,
   emptyText: '无价格参考（散客自定义行）',
   width: 360,
 };

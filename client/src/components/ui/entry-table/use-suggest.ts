@@ -286,9 +286,21 @@ export function useSuggest<Row extends EntryRow>(options: {
 
   // ---------------- 生命周期 ----------------
 
-  // 激活格切换：关掉上一格的候选列表（聚焦由 useActiveCell 自行 watch）
-  watch(options.activeCell, () => {
+  // 激活格切换：关掉上一格的候选列表（聚焦由 useActiveCell 自行 watch）。
+  // openOnActivate 的列（决策格，如开单单价格）在新格有值时落格即弹——落到它就是要用，
+  // 参考价不请自来；搜索格不开此项，跳格路过不弹幕（移动 ≠ 查看）。同步 runSearch 会先
+  // openSuggest，点击路径 onCellClick 的 nextTick 判定"已开即跳过"——鼠标点击的单次展开
+  // 由本分支兜住，双信号不双发；空值/未配置仍维持"移动不弹"
+  watch(options.activeCell, (a) => {
     closeSuggest();
+    if (!a) return;
+    const col = options.columns().find((c) => c.key === a.key);
+    const cfg = col?.suggest;
+    if (!cfg?.openOnActivate) return;
+    const keyword = String(a.rowObj[col!.key] ?? '').trim();
+    if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return;
+    sgReq = { cfg, keyword, row: a.rowObj, rowIndex: a.row, key: col!.key };
+    void runSearch();
   });
 
   onBeforeUnmount(closeSuggest);

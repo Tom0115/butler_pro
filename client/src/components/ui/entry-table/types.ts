@@ -29,6 +29,10 @@ export interface EntrySuggest<Item = unknown> {
   width?: number;
   // 无匹配时的提示文案，默认"无匹配，回车跳下一格"（空态兼教键盘流）
   emptyText?: string;
+  // 激活即展开（列级，默认 false）：落格（鼠标点击或键盘跳格激活）且格值 ≥ minLength
+  // 时直接展开候选——给"落到就要用"的决策格（如开单单价格：价格参考不请自来）；
+  // 搜索格勿开（跳格路过弹空候选是倒退）。默认保持"打字触发 + 点击非空格立即展开"
+  openOnActivate?: boolean;
 }
 
 // 表格形式下拉的一列（列对齐依赖真实表格，单元格 = item[key]，可用 render 自定义）
