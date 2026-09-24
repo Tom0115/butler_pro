@@ -231,6 +231,34 @@ export const ProductUpdatePriceSchema = z
 
 export type ProductUpdatePriceDto = z.infer<typeof ProductUpdatePriceSchema>;
 
+// ---------------- 价格变动历史（2026-09-24） ----------------
+// 四条改价路径（建档/导入/编辑表单/行内改价）收口写入 product_price_history（只增不改），
+// 查询入口在商品详情抽屉的时间线；进货价行按 product.cost 过滤下发（铁律 12）。
+// target 封闭枚举：只售价/进货价，定稿不扩展。
+
+/** 价格目标中文名（详情抽屉时间线展示；跨端唯一来源） */
+export const PRICE_TARGET_NAMES = { sale: '售价', purchase: '进货价' } as const;
+
+export type PriceTarget = keyof typeof PRICE_TARGET_NAMES;
+
+/** 历史行：fromPrice 为 null = 建档首行；时间为服务端格式化字符串（铁律 11） */
+export const ProductPriceHistoryRowSchema = z.object({
+  id: z.number().int(),
+  target: z.enum(['sale', 'purchase']),
+  fromPrice: moneyDtoSchema().nullable(),
+  toPrice: moneyDtoSchema(),
+  username: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export type ProductPriceHistoryRowDto = z.infer<typeof ProductPriceHistoryRowSchema>;
+
+export const ProductPriceHistoryResultSchema = z.object({
+  list: z.array(ProductPriceHistoryRowSchema),
+});
+
+export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResultSchema>;
+
 // ---------------- 端点 ----------------
 
 export const productContracts = {
@@ -277,5 +305,10 @@ export const productContracts = {
   productUpdatePrice: defineEndpoint('POST', '/product/update-price', {
     body: ProductUpdatePriceSchema,
     response: ProductDtoSchema,
+  }),
+  // 价格变动历史（详情抽屉时间线）：进货价行按 product.cost 过滤（service 层）
+  productPriceHistory: defineEndpoint('POST', '/product/price-history', {
+    body: ProductIdSchema,
+    response: ProductPriceHistoryResultSchema,
   }),
 };

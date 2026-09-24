@@ -105,6 +105,7 @@ model Product {
   createdAt            DateTime              @default(now()) @map("created_at")
   updatedAt            DateTime              @updatedAt @map("updated_at")
   stocktakingItems     StocktakingItem[]
+  priceHistory        ProductPriceHistory[]
 
   @@index([categoryId])
   @@index([brandId])
@@ -112,4 +113,28 @@ model Product {
   @@index([creatorId])
   @@index([defaultSupplierId]) // backend.md 索引约定：所有外键列建索引
   @@map("products")
+}
+
+// 价格历史目标字段：封闭枚举（2026-09-24 定稿只售价/进货价，不扩展；与 ProductStatus 同构）
+enum PriceTarget {
+  sale
+  purchase
+}
+
+// 商品价格变动历史（REQUIREMENTS 3.1，2026-09-24）：只增不改（铁律 8 同构），
+// 建档/导入/编辑表单/行内改价四路径经 recordPriceHistory 收口写入。
+// from_price 为 null = 建档首行；username 为操作人快照（与 operation_logs 同构，免 join）。
+// 删除级联（F2 删除保护语义不变：无流水商品仍可删），追溯兜底在操作日志
+model ProductPriceHistory {
+  id        BigInt      @id @default(autoincrement())
+  productId BigInt      @map("product_id")
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  target    PriceTarget
+  fromPrice Decimal?    @map("from_price") @db.Decimal(12, 2)
+  toPrice   Decimal     @map("to_price") @db.Decimal(12, 2)
+  username  String?     @db.VarChar(50)
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  @@index([productId, createdAt(sort: Desc)])
+  @@map("product_price_history")
 }

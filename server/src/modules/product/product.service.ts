@@ -7,6 +7,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { dec, costText, moneyText } from '../../common/utils/money.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
+import { recordPriceHistory } from './product-price-history.js';
 import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
@@ -95,6 +96,11 @@ export class ProductService {
           operatorId: Number(operator.sub),
         });
       }
+      // 价格历史首行（from = null 表建档；进货价无权限/未填不落行）
+      await recordPriceHistory(tx, created.id, operator.username, [
+        { target: 'sale', from: null, to: dto.salePrice },
+        { target: 'purchase', from: null, to: dto.purchasePrice ?? null },
+      ]);
       return created;
     });
 
@@ -123,6 +129,7 @@ export class ProductService {
       select: {
         name: true,
         salePrice: true,
+        purchasePrice: true,
         status: true,
         unitId: true,
         brandId: true,
@@ -141,26 +148,38 @@ export class ProductService {
 
     const row = await guardDb(
       () =>
-        this.prisma.product.update({
-          where: { id: BigInt(id) },
-          data: {
-            ...toProductData({
-              code: dto.code,
-              name: dto.name,
-              aliases: dto.aliases,
-              spec: dto.spec,
-              categoryId: dto.categoryId ?? null,
-              brandId: dto.brandId ?? null,
-              brandName,
-              unitId: dto.unitId,
-              salePrice: dto.salePrice,
-              minStock: dto.minStock ?? null,
-              maxStock: dto.maxStock ?? null,
-              status: dto.status,
-              remark: dto.remark,
-            }),
-            ...purchasePriceInput(dto.purchasePrice, operator),
-          },
+        this.prisma.$transaction(async (tx) => {
+          const updated = await tx.product.update({
+            where: { id: BigInt(id) },
+            data: {
+              ...toProductData({
+                code: dto.code,
+                name: dto.name,
+                aliases: dto.aliases,
+                spec: dto.spec,
+                categoryId: dto.categoryId ?? null,
+                brandId: dto.brandId ?? null,
+                brandName,
+                unitId: dto.unitId,
+                salePrice: dto.salePrice,
+                minStock: dto.minStock ?? null,
+                maxStock: dto.maxStock ?? null,
+                status: dto.status,
+                remark: dto.remark ?? null,
+              }),
+              ...purchasePriceInput(dto.purchasePrice, operator),
+            },
+          });
+          // 价格历史：表单改价与行内改价同口径收口（数值未变不落行；清空不落行见收口注释）
+          await recordPriceHistory(tx, updated.id, operator.username, [
+            { target: 'sale', from: before.salePrice.toString(), to: dto.salePrice },
+            {
+              target: 'purchase',
+              from: before.purchasePrice != null ? before.purchasePrice.toString() : null,
+              to: dto.purchasePrice ?? null,
+            },
+          ]);
+          return updated;
         }),
       {
         unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '商品编码已存在' },
@@ -219,7 +238,15 @@ export class ProductService {
     }
     if (data.salePrice != null || data.purchasePrice != null) {
       const row = await guardDb(
-        () => this.prisma.product.update({ where: { id: BigInt(dto.id) }, data }),
+        () =>
+          this.prisma.$transaction(async (tx) => {
+            const updated = await tx.product.update({ where: { id: BigInt(dto.id) }, data });
+            await recordPriceHistory(tx, updated.id, operator.username, [
+              { target: 'sale', from: saleFrom, to: dto.salePrice ?? null },
+              { target: 'purchase', from: purchaseFrom, to: dto.purchasePrice ?? null },
+            ]);
+            return updated;
+          }),
         {
           notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
         },

@@ -10,7 +10,9 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
+import { formatDateTime } from '../../common/utils/date.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
+import { moneyText } from '../../common/utils/money.js';
 import { splitKeywords } from './search-text.js';
 import { findDuplicates } from './product-duplicate.js';
 import { maxNumericCode } from './product-code.js';
@@ -198,6 +200,30 @@ export class ProductQueryService {
   /** 下一流水号：现有纯数字编码最大值 + 1（起始 1001）；唯一索引兜底并发重号 */
   async nextCode() {
     return { code: String((await maxNumericCode(this.prisma)) + 1n) };
+  }
+
+  /**
+   * 价格变动历史（详情抽屉时间线）：倒序取最近 100 条；进货价行仅 product.cost
+   * 可见（铁律 12，与列表列显隐同规则）。Decimal → canonical 文本、时间格式化
+   * 字符串（铁律 11）均在服务端完成，前端纯展示。
+   */
+  async priceHistory(id: number, operator: JwtUserPayload) {
+    const canSeeCost = hasPermission(operator, 'product.cost');
+    const rows = await this.prisma.productPriceHistory.findMany({
+      where: { productId: BigInt(id), ...(canSeeCost ? {} : { target: 'sale' }) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 100,
+    });
+    return {
+      list: rows.map((r) => ({
+        id: Number(r.id),
+        target: r.target,
+        fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
+        toPrice: moneyText(r.toPrice.toString()),
+        username: r.username,
+        createdAt: formatDateTime(r.createdAt),
+      })),
+    };
   }
 
   async duplicateCheck(

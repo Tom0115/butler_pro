@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { useQuery } from '@tanstack/vue-query';
 import {
   NButton,
   NDescriptions,
@@ -7,18 +9,32 @@ import {
   NDrawerContent,
   NTag,
 } from 'naive-ui';
-import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES, type ProductDto } from '@butler/api-contracts';
+import {
+  PRICE_TARGET_NAMES,
+  PRODUCT_STATUS,
+  PRODUCT_STATUS_NAMES,
+  type ProductDto,
+} from '@butler/api-contracts';
 import { money } from '@/utils/format';
+import { productApi } from '@/api/product';
 import { DISABLED_TAG_COLOR } from './product-columns';
 defineOptions({ name: 'ProductDetailDrawer' });
 
-/** 商品详情抽屉：只读档案展示；自动维护的采购信息（成本组）在此有查看入口，编辑跳独立表单页 */
-defineProps<{ detailRow: ProductDto | null; canSeeCost: boolean }>();
+/** 商品详情抽屉：只读档案展示 + 价格变动时间线；编辑跳独立表单页 */
+const props = defineProps<{ detailRow: ProductDto | null; canSeeCost: boolean }>();
 const emit = defineEmits<{ close: []; edit: [row: ProductDto] }>();
 
 function dash(v: string | null | undefined): string {
   return v || '—';
 }
+
+// 价格变动历史：进货价行已由服务端按 product.cost 过滤；queryKey 挂在 ['product'] 下，
+// 行内改价的 invalidateQueries(['product']) 会连带刷新本查询
+const { data: history } = useQuery({
+  queryKey: computed(() => ['product', 'price-history', props.detailRow?.id]),
+  queryFn: () => productApi.productPriceHistory({ id: props.detailRow!.id }),
+  enabled: computed(() => props.detailRow != null),
+});
 </script>
 
 <template>
@@ -107,6 +123,40 @@ function dash(v: string | null | undefined): string {
             {{ money(detailRow.purchasePrice) }}
           </n-descriptions-item>
         </n-descriptions>
+
+        <!-- 价格变动时间线（最近记录倒序；from 为 null = 建档首行） -->
+        <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
+          价格变动
+        </h5>
+        <div
+          v-if="history?.list.length"
+          class="flex flex-col gap-[6px] rounded-[6px] border border-black/10 px-[12px] py-[10px]"
+        >
+          <div
+            v-for="row in history.list"
+            :key="row.id"
+            class="flex items-center gap-[8px] text-[13px]"
+          >
+            <span class="whitespace-nowrap text-black/45">{{ row.createdAt }}</span>
+            <span class="whitespace-nowrap text-black/45">{{ row.username ?? '—' }}</span>
+            <n-tag
+              size="small"
+              :bordered="false"
+              :type="row.target === 'sale' ? 'success' : 'warning'"
+            >
+              {{ PRICE_TARGET_NAMES[row.target] }}
+            </n-tag>
+            <span class="tabular-nums">
+              {{ row.fromPrice ?? '建档' }} → {{ row.toPrice }}
+            </span>
+          </div>
+        </div>
+        <div
+          v-else
+          class="rounded-[6px] border border-black/10 px-[12px] py-[10px] text-[13px] text-black/45"
+        >
+          暂无变动记录
+        </div>
 
         <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
           库存

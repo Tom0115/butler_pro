@@ -27,6 +27,7 @@ import {
   type ProductImportResult,
   type ProductListQuery,
   type ProductNextCodeDto,
+  type ProductPriceHistoryResult,
   type ProductUpdateDto,
   type ProductUpdatePriceDto,
 } from '@butler/api-contracts';
@@ -159,6 +160,17 @@ export class ProductController {
     @Req() req: Request,
   ): Promise<ProductDto> {
     return this.product.updatePrice(dto, operator, req.ip ?? '');
+  }
+
+  // 价格变动历史（详情抽屉时间线）：进货价行按 product.cost 过滤（service 层）
+
+  @Post('price-history')
+  @RequirePermissions('product.view')
+  priceHistory(
+    @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
+    @CurrentUser() operator: JwtUserPayload,
+  ): Promise<ProductPriceHistoryResult> {
+    return this.query.priceHistory(dto.id, operator);
   }
 
   @Post('brand/options')

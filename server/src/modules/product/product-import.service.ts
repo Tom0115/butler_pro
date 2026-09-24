@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
+import { recordPriceHistory } from './product-price-history.js';
 import { maxNumericCode, nextAvailableCode } from './product-code.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { costText, dec } from '../../common/utils/money.js';
@@ -223,6 +224,11 @@ export class ProductImportService {
               operatorId: Number(operator.sub),
             });
           }
+          // 价格历史首行（与手工建档同口径：from = null 表建档）
+          await recordPriceHistory(tx, row.id, operator.username, [
+            { target: 'sale', from: null, to: r.salePrice },
+            { target: 'purchase', from: null, to: r.purchasePrice ?? null },
+          ]);
         });
 
         existingKeys.add(dupKeyOf(r.name.trim(), spec, brandName));
