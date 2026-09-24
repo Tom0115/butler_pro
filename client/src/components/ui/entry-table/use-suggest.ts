@@ -244,13 +244,6 @@ export function useSuggest<Row extends EntryRow>(options: {
       return;
     }
     cfg.onPick(item, a.rowObj, a.row);
-    // 无操作项（如价格参考的"保持当前"）：pickJumpTo 是"选用后去哪继续录"的服务性
-    // 落点，只服务真实选用——无操作项等价普通跳格（前进到下一格）；否则落格即弹的列
-    // 会 Enter 乒乓（选保持 → pickJumpTo 反跳 → 落格又弹 → 再选保持……）
-    if (cfg.noopWhen?.(item)) {
-      options.moveNext(a.row, a.key);
-      return;
-    }
     const jump = cfg.pickJumpTo;
     if (jump && jump !== a.key && options.navColumnsOf(a.rowObj).some((c) => c.key === jump)) {
       options.setActive(a.row, jump);

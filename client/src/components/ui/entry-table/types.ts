@@ -33,10 +33,6 @@ export interface EntrySuggest<Item = unknown> {
   // 时直接展开候选——给"落到就要用"的决策格（如开单单价格：价格参考不请自来）；
   // 搜索格勿开（跳格路过弹空候选是倒退）。默认保持"打字触发 + 点击非空格立即展开"
   openOnActivate?: boolean;
-  // 无操作项判定（如价格参考的"保持当前"）：命中项选中后走普通前进跳格而非 pickJumpTo
-  // ——pickJumpTo 只服务真实选用；onPick 仍会被调用（消费方自查无操作）。不配置时
-  // 所有候选项均按 pickJumpTo 跳（搜索格语义：选中即录完该格）
-  noopWhen?: (item: Item) => boolean;
 }
 
 // 表格形式下拉的一列（列对齐依赖真实表格，单元格 = item[key]，可用 render 自定义）

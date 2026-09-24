@@ -220,8 +220,6 @@ const suggest = defineSuggest<ProductDto>({
   emptyText?: string,    // 无匹配文案，默认 '无匹配'
   openOnActivate?: boolean, // 激活即展开（默认 false）：落格（含键盘跳格）且格值 ≥ minLength
                            // 即展开——决策格专用（开单单价格），搜索格勿开（见 11.3）
-  noopWhen?: (item) => boolean, // 无操作项判定（如"保持当前"）：命中项走普通前进跳格
-                              // 而非 pickJumpTo——防落格即弹列的 Enter 乒乓（见 11.3）
 });
 ```
 
