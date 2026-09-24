@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
-import type { ProductCreateDto, ProductDto, ProductUpdateDto } from '@butler/api-contracts';
+import type { ProductCreateDto, ProductDto, ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { dec, costText } from '../../common/utils/money.js';
+import { dec, costText, moneyText } from '../../common/utils/money.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
 import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 商品写侧用例（REQUIREMENTS 3.1 / 5.4）：
@@ -183,6 +183,66 @@ export class ProductService {
       ip,
     });
     return this.query.detail(Number(row.id), operator);
+  }
+
+  // ---------------- 单品快速改价（列表行内） ----------------
+
+  /**
+   * 零售店主路径（REQUIREMENTS 3.1，2026-09-24）：售价/进货价至少一项，值未变的字段不写；
+   * 契约已锁形态与 > 0，moneyText 收口 canonical 两位后落库。进货价为字段级权限
+   * （路由 Guard 只挂 product.manage，含进货价目标在此二次校验 product.cost，铁律 12）。
+   * 成本四件套为流水推导结果（铁律 9），改价永不触碰。
+   */
+  async updatePrice(
+    dto: ProductUpdatePriceDto,
+    operator: JwtUserPayload,
+    ip: string,
+  ): Promise<ProductDto> {
+    if (dto.purchasePrice != null && !hasPermission(operator, 'product.cost')) {
+      throw new BizException(ERR.AUTH.FORBIDDEN, '无进货价管理权限，不能修改进货价');
+    }
+    const before = await this.prisma.product.findUnique({
+      where: { id: BigInt(dto.id) },
+      select: { code: true, name: true, salePrice: true, purchasePrice: true },
+    });
+    if (!before) {
+      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+    }
+
+    const saleFrom = moneyText(before.salePrice.toString());
+    const purchaseFrom =
+      before.purchasePrice != null ? moneyText(before.purchasePrice.toString()) : null;
+    const data: { salePrice?: string; purchasePrice?: string } = {};
+    if (dto.salePrice != null && dto.salePrice !== saleFrom) data.salePrice = moneyText(dto.salePrice);
+    if (dto.purchasePrice != null && dto.purchasePrice !== purchaseFrom) {
+      data.purchasePrice = moneyText(dto.purchasePrice);
+    }
+    if (data.salePrice != null || data.purchasePrice != null) {
+      const row = await guardDb(
+        () => this.prisma.product.update({ where: { id: BigInt(dto.id) }, data }),
+        {
+          notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
+        },
+      );
+      // 改价留痕（REQUIREMENTS 178）：before/after 全量可追溯
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.PRODUCT,
+        action: LOG_ACTIONS.PRODUCT_UPDATE_PRICE,
+        targetId: row.id,
+        targetDesc: `商品改价 ${row.name}（${row.code}）`,
+        detail: {
+          before: { salePrice: saleFrom, purchasePrice: purchaseFrom },
+          after: {
+            salePrice: moneyText(row.salePrice.toString()),
+            purchasePrice: row.purchasePrice != null ? moneyText(row.purchasePrice.toString()) : null,
+          },
+        },
+        ip,
+      });
+    }
+    return this.query.detail(dto.id, operator);
   }
 
   // ---------------- 删除 ----------------

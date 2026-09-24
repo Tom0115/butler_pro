@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
 import { costDtoSchema, moneyDtoSchema, moneySchema } from '../money.js';
-import type { PriceAdjustMode, PriceRounding } from '../money.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -210,166 +209,27 @@ export const ProductBatchDeleteResultSchema = z.object({
 
 export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
 
-// ---------------- 批量改价（2026-09-23 二次重构：范围 → 规则 → 预览 → 执行） ----------------
-// 向导式任务流：圈范围（勾选 ids 或当前筛选 filter）→ 定规则（售价/进货价各一条，可为空）
-// → 预览（服务端同源计算，可逐行微调）→ 单事务原子执行。规则进协议由服务端计算落库，
-// 预览与执行共用同一套计算（money-core adjustPrice），"预览即结果"；
-// 售价/进货价一次提交原子生效，进货价目标另需 product.cost（service 层字段级校验，铁律 12）。
+// ---------------- 单品快速改价（2026-09-24：零售店主路径，取代批量改价向导） ----------------
+// 列表行内"点铅笔按钮 → 输新价 → 回车保存"：售价/进货价至少一项，值未变的字段不写。
+// 权限：端点 = product.manage；含进货价另需 product.cost（service 层字段级校验，铁律 12）。
+// 进货价未设置时传值 = 首次设置（此前无基价语义）。
 
-/** 调整方式中文名（跨端展示唯一来源） */
-export const PRICE_ADJUST_MODE_NAMES: Record<PriceAdjustMode, string> = {
-  set: '设为固定值',
-  offset: '加减金额',
-  percent: '按百分比',
-};
-
-/** 取整策略中文名（零售抹零口径，计算在 money-core adjustPrice） */
-export const PRICE_ROUNDING_NAMES: Record<PriceRounding, string> = {
-  none: '不取整',
-  jiao: '抹角至 0.1',
-  yuan: '抹元',
-};
-
-/** 疑似异常阈值：任一目标新价 ≥ 现价 × 该倍数即计入 riskyRows（执行前须人工确认） */
-export const PRICE_RISK_MULTIPLIER = 10;
-
-/** 筛选范围单次上限（服务端兜底校验；前端 Step1 按列表 total 预判禁用） */
-export const BATCH_PRICE_FILTER_MAX = 5000;
-
-export const ProductPriceRuleSchema = z.object({
-  mode: z.enum(['set', 'offset', 'percent']),
-  /** set 无符号语义（value 即绝对价），计算层忽略 */
-  sign: z.enum(['+', '-']),
-  value: moneySchema('请输入调整数值').refine((v) => Number(v) > 0, '调整数值必须大于 0'),
-  rounding: z.enum(['none', 'jiao', 'yuan']).default('none'),
-});
-
-export type ProductPriceRuleDto = z.infer<typeof ProductPriceRuleSchema>;
-
-/** 筛选范围 = 列表查询条件去掉分页（与 /product/list 同源：列表筛出什么，范围就是什么） */
-export const ProductBatchPriceFilterSchema = ProductListQuerySchema.omit({
-  page: true,
-  pageSize: true,
-});
-
-export type ProductBatchPriceFilterDto = z.infer<typeof ProductBatchPriceFilterSchema>;
-
-/** 改价范围二选一：勾选行 / 当前筛选结果 */
-export const ProductBatchPriceScopeSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('ids'),
-    ids: z.array(z.number().int()).min(1, '请先勾选商品').max(200, '勾选范围单次最多 200 个商品'),
-  }),
-  z.object({ kind: z.literal('filter'), filter: ProductBatchPriceFilterSchema }),
-]);
-
-export type ProductBatchPriceScopeDto = z.infer<typeof ProductBatchPriceScopeSchema>;
-
-/** 逐行覆盖（预览阶段手填/微调的行）：绝对新价优先于规则 */
-export const ProductBatchPriceOverrideItemSchema = z
+export const ProductUpdatePriceSchema = z
   .object({
     id: z.number().int(),
-    salePrice: moneySchema('新售价必须大于 0')
+    salePrice: moneySchema('售价必须大于 0')
       .refine((v) => Number(v) > 0, '价格必须大于 0')
       .optional(),
-    purchasePrice: moneySchema('新进货价必须大于 0')
+    purchasePrice: moneySchema('进货价必须大于 0')
       .refine((v) => Number(v) > 0, '价格必须大于 0')
       .optional(),
   })
-  .refine((v) => v.salePrice != null || v.purchasePrice != null, '覆盖行至少填写一个新价');
+  .refine((v) => v.salePrice != null || v.purchasePrice != null, {
+    message: '请填写新价格',
+    path: ['salePrice'],
+  });
 
-export type ProductBatchPriceOverrideItemDto = z.infer<typeof ProductBatchPriceOverrideItemSchema>;
-
-// 基础对象不带 refine（zod v4 禁 omit/extend），"至少一个改价意图"校验在最终 schema 上追加
-const ProductBatchPricePlanBaseSchema = z.object({
-  scope: ProductBatchPriceScopeSchema,
-  /** null = 不动售价 */
-  saleRule: ProductPriceRuleSchema.nullable().default(null),
-  /** null = 不改进货价 */
-  purchaseRule: ProductPriceRuleSchema.nullable().default(null),
-  overrides: z.array(ProductBatchPriceOverrideItemSchema).max(500, '逐行手填最多 500 行').default([]),
-});
-
-/** 改价计划（execute 请求体）：规则 + 逐行覆盖的最终意图，服务端据此计算并原子落库 */
-export const ProductBatchPricePlanSchema = ProductBatchPricePlanBaseSchema.refine(
-  (v) => v.saleRule != null || v.purchaseRule != null || v.overrides.length > 0,
-  { message: '请至少配置一条规则，或逐行填写新价', path: ['saleRule'] },
-);
-
-export type ProductBatchPricePlanDto = z.infer<typeof ProductBatchPricePlanSchema>;
-
-/** 预览请求 = 计划 + 明细分页/搜索/只看有变动（服务端全范围算汇总，明细按此过滤分页） */
-export const ProductBatchPricePreviewSchema = ProductBatchPricePlanBaseSchema.extend({
-  page: z.number().int().min(1).default(1),
-  pageSize: z.number().int().min(1).max(100).default(20),
-  keyword: z.string().optional(),
-  changedOnly: z.boolean().default(false),
-});
-
-export type ProductBatchPricePreviewDto = z.infer<typeof ProductBatchPricePreviewSchema>;
-
-/** 预览明细行：from/to 均为 canonical 两位文本；to 为 null = 该字段无目标或无法计算 */
-export const ProductBatchPriceRowSchema = z.object({
-  id: z.number().int(),
-  code: z.string(),
-  name: z.string(),
-  saleFrom: moneyDtoSchema().nullable(),
-  saleTo: moneyDtoSchema().nullable(),
-  purchaseFrom: moneyDtoSchema().nullable(),
-  purchaseTo: moneyDtoSchema().nullable(),
-  /** 该字段无法计算的原因（进货价未设置 × 加减/百分比）；空串 = 无 */
-  saleSkipReason: z.string(),
-  purchaseSkipReason: z.string(),
-});
-
-export type ProductBatchPriceRowDto = z.infer<typeof ProductBatchPriceRowSchema>;
-
-/** 字段级汇总；整体为 null = 无该目标（规则与覆盖均未涉及） */
-const PriceTargetSummarySchema = z.object({
-  up: z.number().int(),
-  down: z.number().int(),
-  skipped: z.number().int(),
-});
-
-export const ProductBatchPriceSummarySchema = z.object({
-  /** 范围命中商品数（含跳过行） */
-  total: z.number().int(),
-  /** 至少一个字段有变动的行数（执行按钮口径） */
-  changedRows: z.number().int(),
-  /** 疑似异常行数（新价 ≥ 现价 × PRICE_RISK_MULTIPLIER），执行前须人工核对 */
-  riskyRows: z.number().int(),
-  sale: PriceTargetSummarySchema.nullable(),
-  purchase: PriceTargetSummarySchema.nullable(),
-});
-
-export type ProductBatchPriceSummaryDto = z.infer<typeof ProductBatchPriceSummarySchema>;
-
-export const ProductBatchPricePreviewResultSchema = z.object({
-  summary: ProductBatchPriceSummarySchema,
-  /** 规则计算非法的行（≤ 0 / 超列宽），非空时前端拦执行并提示改规则 */
-  invalid: z.array(z.string()),
-  list: z.array(ProductBatchPriceRowSchema),
-  /** 当前过滤（keyword / changedOnly）下的分页总数 */
-  total: z.number().int(),
-});
-
-export type ProductBatchPricePreviewResult = z.infer<typeof ProductBatchPricePreviewResultSchema>;
-
-/** 执行结果：售价/进货价一个事务原子生效；updated = 任一字段有变的行数 */
-export const ProductBatchPriceResultSchema = z.object({
-  updated: z.number().int(),
-  saleUpdated: z.number().int(),
-  purchaseUpdated: z.number().int(),
-  skipped: z.array(
-    z.object({
-      id: z.number().int(),
-      name: z.string(),
-      reason: z.string(),
-    }),
-  ),
-});
-
-export type ProductBatchPriceResult = z.infer<typeof ProductBatchPriceResultSchema>;
+export type ProductUpdatePriceDto = z.infer<typeof ProductUpdatePriceSchema>;
 
 // ---------------- 端点 ----------------
 
@@ -413,14 +273,9 @@ export const productContracts = {
     body: ProductBatchIdsSchema,
     response: ProductBatchDeleteResultSchema,
   }),
-  // 批量改价（向导两端点）：preview = 同源计算 + 分页明细/汇总；execute = 单事务原子落库。
-  // 进货价目标的 product.cost 权限在 service 层字段级校验（铁律 12）
-  productBatchPricePreview: defineEndpoint('POST', '/product/batch-price/preview', {
-    body: ProductBatchPricePreviewSchema,
-    response: ProductBatchPricePreviewResultSchema,
-  }),
-  productBatchPriceExecute: defineEndpoint('POST', '/product/batch-price/execute', {
-    body: ProductBatchPricePlanSchema,
-    response: ProductBatchPriceResultSchema,
+  // 单品快速改价（列表行内）：进货价的 cost 权限在 service 层字段级校验（铁律 12）
+  productUpdatePrice: defineEndpoint('POST', '/product/update-price', {
+    body: ProductUpdatePriceSchema,
+    response: ProductDtoSchema,
   }),
 };

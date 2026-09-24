@@ -38,12 +38,3 @@ export {
 } from './engine.js';
 
 export { applyDiscountRate, lineAmount, allocate } from './rules.js';
-
-export {
-  adjustPrice,
-  isValidPriceText,
-  type PriceAdjust,
-  type PriceAdjustMode,
-  type PriceAdjustSign,
-  type PriceRounding,
-} from './price-adjust.js';

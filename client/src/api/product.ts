@@ -13,7 +13,6 @@ export const productApi = {
   productBatchCategory: defineApi(productContracts.productBatchCategory),
   productBatchStatus: defineApi(productContracts.productBatchStatus),
   productBatchDelete: defineApi(productContracts.productBatchDelete),
-  productBatchPricePreview: defineApi(productContracts.productBatchPricePreview),
-  productBatchPriceExecute: defineApi(productContracts.productBatchPriceExecute),
+  productUpdatePrice: defineApi(productContracts.productUpdatePrice),
   productImport: defineApi(productImportContract),
 };

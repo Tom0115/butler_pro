@@ -2,7 +2,11 @@ import { NButton, NDropdown, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES, type ProductDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
-import { cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import {
+  cellRendererFn,
+  inlineEditCell,
+  type DataTableColumn,
+} from '@/components/ui/data-table';
 
 // 列操作回调（由列表页注入）：查看 = 详情抽屉；删除的确认弹窗在 list.vue 内处理
 export interface ProductColumnHandlers {
@@ -11,6 +15,29 @@ export interface ProductColumnHandlers {
   onCopy: (row: ProductDto) => void;
   onToggleStatus: (row: ProductDto) => void;
   onDelete: (row: ProductDto) => void;
+  /** 行内快速改价（零售店主路径）：field 为目标价格字段，值已变化且非空 */
+  onUpdatePrice: (row: ProductDto, field: 'salePrice' | 'purchasePrice', value: string) => Promise<void>;
+}
+
+/** 快速改价格（铅笔按钮触发，非点击即编辑）：无 manage 权限时退回纯展示 */
+function priceCell(
+  handlers: ProductColumnHandlers,
+  field: 'salePrice' | 'purchasePrice',
+): DataTableColumn<ProductDto> {
+  const isSale = field === 'salePrice';
+  return {
+    field,
+    headerName: isSale ? '销售价' : '进货价',
+    width: 110,
+    cellRenderer: inlineEditCell<ProductDto>({
+      display: (row) => money(row[field]),
+      // 进货价未设置 = 空串起步首填；空值提交在格内已拦（不会发请求）
+      initial: (row) => row[field] ?? '',
+      min: '0.01',
+      emptyText: isSale ? '—' : '未设置',
+      submit: (row, v) => handlers.onUpdatePrice(row, field, v),
+    }),
+  };
 }
 
 // 停用 Tag 专属灰（列表状态列与详情抽屉标题共用）：弱化表达"不可用"，文字深于占位灰以免像空值
@@ -26,9 +53,9 @@ export function buildProductColumns(
   handlers: ProductColumnHandlers,
 ): DataTableColumn<ProductDto>[] {
   // 成本列只留人工维护的进货价（采购流程不保证每单都走系统，自动维护的
-  // 均价/最近进价/最近入库/默认供应商在详情抽屉查看）
+  // 均价/最近进价/最近入库/默认供应商在详情抽屉查看）；有 manage 权限时即铅笔行内改价
   const costColumns: DataTableColumn<ProductDto>[] = canSeeCost
-    ? [{ field: 'purchasePrice', headerName: '进货价', width: 100, valueFormatter: (p) => money(p.value) }]
+    ? [canManage ? priceCell(handlers, 'purchasePrice') : { field: 'purchasePrice', headerName: '进货价', width: 100, valueFormatter: (p) => money(p.value) }]
     : [];
 
   // 操作列：查看/修改 高频内联，低频动作（复制/启停/删除）收进"更多"下拉
@@ -89,12 +116,7 @@ export function buildProductColumns(
       valueFormatter: (p) => p.value ?? '—',
     },
     { field: 'unitName', headerName: '单位', width: 70 },
-    {
-      field: 'salePrice',
-      headerName: '销售价',
-      width: 100,
-      valueFormatter: (p) => money(p.value),
-    },
+    canManage ? priceCell(handlers, 'salePrice') : { field: 'salePrice', headerName: '销售价', width: 100, valueFormatter: (p) => money(p.value) },
     ...costColumns,
     {
       field: 'qty',

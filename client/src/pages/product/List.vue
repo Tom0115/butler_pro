@@ -9,7 +9,6 @@ import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   ProductBatchCategoryDto,
   ProductBatchIdsDto,
-  ProductBatchPriceFilterDto,
   ProductBatchStatusDto,
   ProductDto,
 } from '@butler/api-contracts';
@@ -28,7 +27,6 @@ import { ALL_CATEGORY, UNCATEGORIZED } from './category/category-tree-options';
 import CategoryPanel from './category/CategoryPanel.vue';
 import ProductImportModal from './list/ImportModal.vue';
 import ProductDetailDrawer from './list/ProductDetailDrawer.vue';
-import BatchPriceModal from './list/batch-price/BatchPriceModal.vue';
 
 /** 搜索输入无命中时的引导提示（5.4 空结果提示） */
 const EMPTY_SEARCH_HINT = '未找到匹配商品，试试用空格分开关键词';
@@ -194,6 +192,7 @@ const columns = computed(() =>
     onCopy: openCopy,
     onToggleStatus: toggleStatus,
     onDelete: confirmDelete,
+    onUpdatePrice,
   }),
 );
 
@@ -231,16 +230,11 @@ const tableGridOptions: DataTableGridOptions<ProductDto> = {
   },
 };
 
-/** 批量操作菜单项：勾选类动作随勾选数启停；批量改价不依赖勾选（可走当前筛选范围） */
-type BatchActionKey = 'move-to-category' | 'batch-price' | 'enable' | 'disable' | 'delete';
+/** 批量操作菜单项：均依赖勾选行（改价是单品行内操作，不在批量菜单） */
+type BatchActionKey = 'move-to-category' | 'enable' | 'disable' | 'delete';
 
 const batchActions = computed<Array<DropdownOption | DropdownDividerOption>>(() => [
   { label: '移至分类', key: 'move-to-category', disabled: !selectedCount.value },
-  {
-    label: '批量改价',
-    key: 'batch-price',
-    disabled: !selectedCount.value && !(listData.value?.total ?? 0),
-  },
   {
     label: '启用 / 停用',
     key: 'status',
@@ -345,9 +339,6 @@ function onBatchAction(key: string | number) {
     case 'move-to-category':
       openBatchCategory(ids);
       break;
-    case 'batch-price':
-      openBatchPrice();
-      break;
     case 'enable':
       batchStatusMutate({ ids, status: PRODUCT_STATUS.ENABLED });
       break;
@@ -360,37 +351,23 @@ function onBatchAction(key: string | number) {
   }
 }
 
-// ---- 批量改价：向导三步（圈范围 → 定规则 → 预览确认），范围上下文从列表快照带入 ----
-const priceModalOpen = ref(false);
-const priceContext = ref<{
-  rows: ProductDto[];
-  filter: ProductBatchPriceFilterDto;
-  filterTotal: number;
-  sample?: ProductDto;
-}>({ rows: [], filter: {}, filterTotal: 0 });
+// ---- 行内快速改价（铅笔按钮 → 输新价 → 回车/失焦保存）：失败 reject 由格组件保持编辑态 ----
+const { mutateAsync: updatePriceAsync } = useMutation({
+  mutationFn: (input: { id: number; salePrice?: string; purchasePrice?: string }) =>
+    productApi.productUpdatePrice(input),
+  onSuccess: (updated, input) => {
+    const field = input.purchasePrice != null ? '进货价' : '售价';
+    toastSuccess(`已改${field}「${updated.name}」`);
+    void queryClient.invalidateQueries({ queryKey: ['product'] });
+  },
+});
 
-// 与 productList 查询同参的筛选快照（改价 filter 范围与列表所见同源）
-function currentPriceFilter(): ProductBatchPriceFilterDto {
-  return {
-    keywords: keywords.value || undefined,
-    categoryId: categoryId.value,
-    uncategorized: uncategorized.value || undefined,
-    brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,
-    stock: stock.value === ALL_STOCK ? undefined : stock.value,
-    status: status.value === ALL_STATUS ? undefined : status.value,
-  };
-}
-
-function openBatchPrice() {
-  const rows = apiRef.value?.getSelectedRows() ?? [];
-  priceContext.value = {
-    rows,
-    filter: currentPriceFilter(),
-    filterTotal: listData.value?.total ?? 0,
-    // 示例行：勾选首行，无勾选退回当前页首行（Step2 规则演算用）
-    sample: rows[0] ?? listData.value?.list[0],
-  };
-  priceModalOpen.value = true;
+async function onUpdatePrice(
+  row: ProductDto,
+  field: 'salePrice' | 'purchasePrice',
+  value: string,
+): Promise<void> {
+  await updatePriceAsync({ id: row.id, [field]: value });
 }
 
 function closeImport() {
@@ -537,15 +514,6 @@ function closeImport() {
       :can-see-cost="canSeeCost"
       @close="detailRow = null"
       @edit="openDetailEdit"
-    />
-
-    <batch-price-modal
-      v-model:show="priceModalOpen"
-      :selected-rows="priceContext.rows"
-      :filter="priceContext.filter"
-      :filter-total="priceContext.filterTotal"
-      :sample-row="priceContext.sample"
-      @success="afterBatch"
     />
   </div>
 </template>

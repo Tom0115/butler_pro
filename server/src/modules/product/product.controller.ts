@@ -6,11 +6,10 @@ import {
   ProductDuplicateCheckSchema,
   ProductCreateSchema,
   ProductUpdateSchema,
+  ProductUpdatePriceSchema,
   ProductBatchCategorySchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
-  ProductBatchPricePreviewSchema,
-  ProductBatchPricePlanSchema,
   ProductImportSchema,
   BrandEnsureSchema,
   type BrandEnsureDto,
@@ -18,10 +17,6 @@ import {
   type ProductBatchCategoryDto,
   type ProductBatchDeleteResult,
   type ProductBatchIdsDto,
-  type ProductBatchPricePreviewDto,
-  type ProductBatchPricePlanDto,
-  type ProductBatchPricePreviewResult,
-  type ProductBatchPriceResult,
   type ProductBatchStatusDto,
   type ProductCreateDto,
   type ProductDuplicateCheckDto,
@@ -33,6 +28,7 @@ import {
   type ProductListQuery,
   type ProductNextCodeDto,
   type ProductUpdateDto,
+  type ProductUpdatePriceDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
@@ -153,26 +149,16 @@ export class ProductController {
     return this.batch.batchDelete(dto, operator, req.ip ?? '');
   }
 
-  // 批量改价（向导式两端点）：preview = 同源计算 + 分页明细/汇总；execute = 单事务原子落库。
-  // 路由权限统一 product.manage；进货价目标的 product.cost 在 service 层字段级校验（铁律 12）
+  // 单品快速改价（列表行内）：进货价的 cost 权限在 service 层字段级校验（铁律 12）
 
-  @Post('batch-price/preview')
+  @Post('update-price')
   @RequirePermissions('product.manage')
-  batchPricePreview(
-    @Body(new ZodValidationPipe(ProductBatchPricePreviewSchema)) dto: ProductBatchPricePreviewDto,
-    @CurrentUser() operator: JwtUserPayload,
-  ): Promise<ProductBatchPricePreviewResult> {
-    return this.batch.batchPricePreview(dto, operator);
-  }
-
-  @Post('batch-price/execute')
-  @RequirePermissions('product.manage')
-  batchPriceExecute(
-    @Body(new ZodValidationPipe(ProductBatchPricePlanSchema)) dto: ProductBatchPricePlanDto,
+  updatePrice(
+    @Body(new ZodValidationPipe(ProductUpdatePriceSchema)) dto: ProductUpdatePriceDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
-  ): Promise<ProductBatchPriceResult> {
-    return this.batch.batchPriceExecute(dto, operator, req.ip ?? '');
+  ): Promise<ProductDto> {
+    return this.product.updatePrice(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/options')

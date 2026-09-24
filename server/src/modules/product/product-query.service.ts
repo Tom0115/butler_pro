@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { ERR, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import type {
-  ProductBatchPriceFilterDto,
   ProductDuplicateCheckDto,
   ProductDuplicateCheckResult,
   ProductDto,
@@ -19,15 +18,9 @@ import { toProductDto } from './product-dto.js';
 
 /**
  * 商品读侧用例（REQUIREMENTS 5.4）：列表 / 关键词搜索 / 详情 / 下一编码 / 建档防重检查。
- * 写侧（建档/编辑/删除）在 ProductService；读写按复杂度源切分——
+ * 写侧（建档/编辑/删除/改价）在 ProductService；读写按复杂度源切分——
  * 搜索的 raw SQL + 相关性排序是独立复杂度，防重与详情为纯只读用例，归查询服务。
  */
-
-/** 列表过滤的两种物理形态：普通条件走 Prisma where；关键词搜索走 raw SQL（相关性排序需求） */
-export type ProductScopeWhere =
-  | { kind: 'prisma'; where: Prisma.ProductWhereInput }
-  | { kind: 'sql'; whereSql: Prisma.Sql };
-
 @Injectable()
 export class ProductQueryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -63,15 +56,14 @@ export class ProductQueryService {
     };
   }
 
-  // ---------------- 过滤构造（列表与批量改价筛选范围同源共享） ----------------
+  // ---------------- 过滤构造（list 两条查询路径的共享私有件） ----------------
 
   /** 分类筛选：未分类优先；选中分类时连带全部子孙（多级树，内存 BFS） */
   private async resolveCategoryIds(
     query: Pick<ProductListQuery, 'categoryId' | 'uncategorized'>,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<bigint[] | undefined> {
     if (!query.uncategorized && query.categoryId != null) {
-      const rows = await client.category.findMany({ select: { id: true, parentId: true } });
+      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
       return collectDescendantIds(rows, BigInt(query.categoryId));
     }
     return undefined;
@@ -123,25 +115,6 @@ export class ProductQueryService {
       conditions.push(Prisma.sql`search_text LIKE ${`%${w}%`}`);
     }
     return Prisma.join(conditions, ' AND ');
-  }
-
-  /**
-   * 批量改价"按当前筛选圈范围"：与列表同源的过滤构造——
-   * 列表筛出什么，范围就是什么（两路径共用上面的私有构造，口径漂移在结构上不可能）。
-   * client 可传事务客户端：分类树解析在调用方事务内读，避免事务外快照。
-   */
-  async scopeWhere(
-    filter: ProductBatchPriceFilterDto,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<ProductScopeWhere> {
-    const categoryIds = await this.resolveCategoryIds(filter, client);
-    if (filter.keywords?.trim()) {
-      return {
-        kind: 'sql',
-        whereSql: this.buildKeywordsWhere({ ...filter, keywords: filter.keywords }, categoryIds),
-      };
-    }
-    return { kind: 'prisma', where: this.buildFilterWhere(filter, categoryIds) };
   }
 
   /**
