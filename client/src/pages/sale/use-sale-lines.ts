@@ -20,6 +20,10 @@ export interface PosLine extends EntryRow {
   unit?: string | null;
   /** 商品档案售价（折扣基准，canonical 文本）；null = 新空行未定 */
   listPrice: string | null;
+  /** 档案售价快照（选品时带出，改价不影响）——单价格下拉"零售价"行的数据源 */
+  salePrice?: string | null;
+  /** 档案进货价快照（选品时带出；无 product.cost 权限时服务端给 null）——下拉"进货价"行数据源 */
+  purchasePrice?: string | null;
   qty: string | null;
   /** 折后成交单价（canonical 文本，可直改抹零） */
   unitPrice: string | null;
@@ -78,6 +82,9 @@ export function useSaleLines() {
   function onPicked(p: ProductDto, line: PosLine, index: number) {
     line.listPrice = p.salePrice;
     line.unitPrice = discountPriceText(p.salePrice, normRate(line.discountRate));
+    // 档案价快照：单价格下拉的零售价/进货价参考行（改单价不动快照；进货价无权限时为 null）
+    line.salePrice = p.salePrice;
+    line.purchasePrice = p.purchasePrice ?? null;
     if (index === lines.value.length - 1) lines.value.push(emptyLine());
   }
 

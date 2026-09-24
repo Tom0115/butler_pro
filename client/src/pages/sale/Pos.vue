@@ -15,6 +15,7 @@ import { productSuggest } from '@/components/domain/product-suggest';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import type { EntrySuggest } from '@/components/ui/entry-table';
 import { toastAction, toastWarning } from '@/api/toast';
+import { usePermission } from '@/composables/use-permission';
 import { money } from '@/utils/format';
 import { cmpMoney, moneyText, subText } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
@@ -98,38 +99,66 @@ const lastPriceByProduct = computed(() => {
   return m;
 });
 
-// 单价格候选：双候选设计——首项"保持当前"默认高亮（Enter = 无损跳格，键盘流零破坏），
-// 次项"上次成交"（↓ 或鼠标点击 = 显式选用，写单价并联动折后价）；无历史走空态文案。
-// 打字期间层可能常开（不盖锚格），Enter 走首项即跳格、Esc 关闭——想用参考价者主动 ↓
-type PriceSuggestItem = { kind: 'keep'; label: string } | { kind: 'last'; label: string; price: string };
+// 单价格候选：四档价格参考（首项"保持当前"默认高亮，Enter = 无损跳格，键盘流零破坏）；
+// 最近成交价/零售价/进货价各一行，点击或 ↓+Enter = 显式选用（写单价并联动折后价）。
+// 无历史走空态文案。打字期间层可能常开（不盖锚格），Enter 走首项即跳格、Esc 关闭——想用参考价者主动 ↓
+type PriceSuggestItem = {
+  kind: 'keep' | 'last' | 'retail' | 'purchase' | 'none';
+  label: string;
+  /** null = 展示行（最近成交 0.00 / 进货价未设置），选用无意义不写值 */
+  price: string | null;
+};
+const canSeeCost = usePermission().has('product.cost');
 const priceSuggest: EntrySuggest = {
   search: (keyword, row) => {
     const line = row as PosLine;
     if (line.productId == null) return [];
     const last = lastPriceByProduct.value.get(line.productId);
-    if (!last) return [];
-    const qty = String(Number(last.qty)); // canonical 两位 → 展示最简（20.00 → 20）
-    return [
-      { kind: 'keep', label: keyword.trim() !== '' ? `保持 ${keyword.trim()}` : '保持当前' },
+    const items: PriceSuggestItem[] = [
       {
-        kind: 'last',
-        label: `上次成交 ${last.unitPrice} × ${qty} 件 · ${last.saleDate}`,
-        price: last.unitPrice,
+        kind: 'keep',
+        label: keyword.trim() !== '' ? `保持 ${keyword.trim()}` : '保持当前',
+        price: null,
       },
     ];
+    if (last) {
+      const qty = String(Number(last.qty)); // canonical 两位 → 展示最简（20.00 → 20）
+      items.push({
+        kind: 'last',
+        label: `最近成交价：${last.unitPrice} × ${qty} ${line.unit ?? ''}（${last.saleDate.slice(5)}）`,
+        price: last.unitPrice,
+      });
+    } else {
+      items.push({ kind: 'none', label: '最近成交价：0.00', price: null });
+    }
+    items.push({
+      kind: 'retail',
+      label: `零售价：${line.salePrice ?? '0.00'}`,
+      price: line.salePrice ?? null,
+    });
+    // 进货价行按 product.cost 显隐（服务端对无权限者已把 purchasePrice 置 null，此处是第二道闸；
+    // 有权限但未设置时展示 0.00、选用不写值）
+    if (canSeeCost) {
+      items.push({
+        kind: 'purchase',
+        label: `进货价：${line.purchasePrice ?? '0.00'}`,
+        price: line.purchasePrice ?? null,
+      });
+    }
+    return items;
   },
   itemKey: (it) => (it as PriceSuggestItem).kind,
   render: (it) => (it as PriceSuggestItem).label,
   onPick: (it, row) => {
     const item = it as PriceSuggestItem;
-    if (item.kind !== 'last') return; // 保持当前 = 无操作，选中即纯跳格
+    if (item.price == null) return; // keep/none/未设置 = 无操作，选中即纯跳格
     const line = row as PosLine;
     line.listPrice = item.price;
     onBaseChange(line); // 联动折后单价（onPick 不走 onChange 输入通道，须手动补）
   },
   pickJumpTo: 'qty', // 采用后落数量格继续录
-  emptyText: '无上次成交价（散客或首次购买）',
-  width: 320,
+  emptyText: '无价格参考（散客自定义行）',
+  width: 360,
 };
 
 const columns = posLineColumns({

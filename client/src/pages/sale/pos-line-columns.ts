@@ -57,8 +57,8 @@ export function posLineColumns(fns: {
       // 零值红字警示：0 = 赠品 or 漏录价的确认提示（合法不拦截，与校验红描边两个通道）
       warnZero: true,
       onChange: (row) => fns.onBaseChange(row as PosLine),
-      // 最近成交价参考（3.3）：点击单价格弹出双候选（保持当前/上次成交）——显式选用，
-      // 绝不自动带入；键盘流零破坏（默认高亮"保持当前"，Enter 即普通跳格）
+      // 最近成交价参考（3.3）：点击单价格弹出四档价格参考（保持当前/最近成交价/零售价/进货价）——
+      // 显式选用，绝不自动带入；键盘流零破坏（默认高亮"保持当前"，Enter 即普通跳格）
       suggest: fns.priceSuggest,
       // 浏览态千分位（编辑态裸值，与折扣率 % 同款"浏览带格式、编辑裸值"哲学）
       format: (row) => groupDigits(String((row as PosLine).listPrice ?? '')),
