@@ -22,6 +22,8 @@ export interface SaleOutboundLine {
   unitName?: string | null; // 自定义行手输单位快照
   /** 档案售价快照（行创建时点 sale_price；自定义行 null）——仅建行时落库，出库管道不消费 */
   listPrice?: string | null;
+  /** 行级要票标记（D9）：随行落库，出库管道不消费 */
+  invoiced?: boolean;
   qty: string;
   unitPrice: string;
   discountRate: number;

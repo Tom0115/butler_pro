@@ -1,9 +1,10 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleEdit' });
-import { NButton, NCard, NInput, NSpin } from 'naive-ui';
+import { NButton, NCard, NCheckbox, NInput, NSpin } from 'naive-ui';
 import type { ICellRendererParams } from 'ag-grid-community';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
+import { MAX_DISCOUNT_RATE } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
@@ -28,6 +29,8 @@ interface EditLine {
   unitName: string | null;
   unit: string | null; // 自定义行手输单位（标准行由档案带出）
   listPrice: string | null; // 档案售价快照（只读展示；服务端在保存时按档案刷新，不随提交上送）
+  /** 行级要票标记（D9）：冲正重出随行重建落库 */
+  invoiced: boolean;
   qty: string | null;
   unitPrice: string | null;
   discountRate: number;
@@ -69,6 +72,7 @@ watch(
       unitName: it.unitName,
       unit: it.unitName,
       listPrice: it.listPrice,
+      invoiced: it.invoiced,
       qty: it.qty,
       unitPrice: it.unitPrice,
       discountRate: it.discountRate,
@@ -126,12 +130,29 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
           qty: l.qty!,
           unitPrice: l.unitPrice!,
           discountRate: l.discountRate,
+          invoiced: l.invoiced,
           remark: null,
         })),
     }),
   onSuccess: () => {
     toastSuccess('保存成功');
     void router.push('/sale/list');
+  },
+});
+
+/** 要票勾选格（D9）：AG Grid 单元格内嵌 checkbox */
+const EditInvoicedCell = defineComponent({
+  name: 'EditInvoicedCell',
+  props: { params: { type: Object, required: true } },
+  setup(p) {
+    return () => {
+      const line = (p.params as ICellRendererParams<EditLine>).data;
+      if (!line) return null;
+      return h(NCheckbox, {
+        checked: line.invoiced,
+        'onUpdate:checked': (v: boolean) => patch(line.key, { invoiced: v }),
+      });
+    };
   },
 });
 
@@ -206,7 +227,7 @@ const lineColumns: DataTableColumn<EditLine>[] = [
     cellRenderer: PosNumberCell,
     cellRendererParams: {
       min: 0.01,
-      max: 100,
+      max: MAX_DISCOUNT_RATE,
       read: (row: EditLine) => row.discountRate,
       write: (row: EditLine, v: string | number | null) =>
         patch(row.key, { discountRate: v == null ? 100 : (v as number) }),
@@ -220,6 +241,13 @@ const lineColumns: DataTableColumn<EditLine>[] = [
     headerClass: 'ag-right-aligned-header',
     valueGetter: (p) => (p.data ? lineAmountText(p.data.unitPrice ?? '0', p.data.qty ?? '0') : '0'),
     valueFormatter: (p) => money(p.value),
+  },
+  {
+    colId: 'invoiced',
+    headerName: '要票',
+    width: 60,
+    cellRenderer: EditInvoicedCell,
+    headerClass: 'ag-center-aligned-header',
   },
   {
     colId: 'actions',

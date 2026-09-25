@@ -38,6 +38,7 @@ const dnCss = `
   .dn-table th, .dn-table td { border: 1px solid #000; padding: 1mm 2mm; }
   .dn-table th { background: none; font-weight: 700; text-align: center; }
   .dn-total { display: flex; justify-content: space-between; margin: 2mm 0; font-weight: 700; }
+  .dn-invoice { display: flex; justify-content: space-between; margin: 1mm 0; font-size: 12px; }
   .dn-footer { display: flex; justify-content: space-between; margin-top: 6mm; }
 `;
 
@@ -133,6 +134,14 @@ function doPrint() {
         </span>
         <span v-else>合计金额：{{ money(d.totalAmount) }}</span>
         <span>大写：{{ toCapitalAmount(d.totalAmount) }}</span>
+      </div>
+      <!-- 开票参考（D9）：要票单显示，含税基数按法定税率价内拆分，供开票系统抄录 -->
+      <div
+        v-if="d.invoiceSummary"
+        class="dn-invoice"
+      >
+        开票参考：金额 {{ d.invoiceSummary.base }} = 不含税 {{ d.invoiceSummary.amountExTax }} + 税额
+        {{ d.invoiceSummary.taxAmount }}
       </div>
       <div class="dn-footer">
         <span>经手人签字：____________</span>

@@ -1,6 +1,6 @@
 import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE } from './constants.js';
 import { MoneyError } from './money-error.js';
-import { centsToDecimal, dec, describe, guard2, MoneyDecimal, mul, round2, type DecInput } from './engine.js';
+import { centsToDecimal, dec, describe, div, guard2, MoneyDecimal, mul, round2, type DecInput } from './engine.js';
 import type { Decimal } from 'decimal.js';
 
 // ---------------------------------------------------------------------------
@@ -28,6 +28,48 @@ export function applyDiscountRate(unitPrice: DecInput, ratePercent: number): Dec
 // 行金额：round2(单价 × 数量)
 export function lineAmount(unitPrice: DecInput, qty: DecInput): Decimal {
   return round2(mul(dec(unitPrice), dec(qty)));
+}
+
+// 开票参考结果（canonical 两位文本；纯展示派生，不落库不进应收）
+export interface InvoiceTaxSplit {
+  base: string;
+  taxAmount: string;
+  amountExTax: string;
+}
+
+/**
+ * 价税拆分参考（2026-09-25，D9 要票）：把含税成交额按法定税率拆成 不含税 + 税额，
+ * 供开票系统抄录。含税经营假设（成交价即价税合计），税从价内拆出而非价外加：
+ * - 基数按要票行占比摊整单优惠：base = round2(净额 × 要票行合计 ÷ 折前合计)——
+ *   全要票单退化为 base = 净额（优惠天然全额摊入）
+ * - 税额 = round2(base × rate ÷ (100 + rate))；不含税 = base − 税额（反向减，
+ *   不含税 + 税额 ≡ base 恒等零尾差——价税拆分最常见的一分钱坑在此封死）
+ * - 无要票行 / 折前 ≤ 0 返回 null（调用方不展示）
+ */
+export function invoiceTaxSplit(args: {
+  /** 折后净额（应收口径） */
+  netTotal: DecInput;
+  /** 折前合计（= 净额 + 整单优惠 = Σ行金额） */
+  grossTotal: DecInput;
+  /** 要票行金额合计（折前口径，恒 ≤ grossTotal） */
+  invoiceLinesAmount: DecInput;
+  /** 法定税率百分比（如 13） */
+  taxRatePercent: number;
+}): InvoiceTaxSplit | null {
+  if (typeof args.taxRatePercent !== 'number' || !Number.isFinite(args.taxRatePercent) || args.taxRatePercent <= 0) {
+    throw new MoneyError(`非法税率: ${describe(args.taxRatePercent)}`);
+  }
+  const gross = dec(args.grossTotal);
+  const inv = dec(args.invoiceLinesAmount);
+  if (inv.lte(0) || gross.lte(0)) return null;
+  const base = round2(div(mul(dec(args.netTotal), inv), gross));
+  const rate = String(args.taxRatePercent);
+  const taxAmount = round2(div(mul(base, rate), new MoneyDecimal(100).plus(rate)));
+  return {
+    base: base.toFixed(2),
+    taxAmount: taxAmount.toFixed(2),
+    amountExTax: base.minus(taxAmount).toFixed(2),
+  };
 }
 
 /**

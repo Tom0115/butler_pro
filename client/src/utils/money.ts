@@ -1,5 +1,13 @@
 import Decimal from 'decimal.js';
-import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/money-core';
+import {
+  invoiceTaxSplit,
+  MAX_DISCOUNT_RATE,
+  MIN_DISCOUNT_RATE,
+  MoneyDecimal,
+} from '@butler/money-core';
+
+// 价税拆分参考（D9）：前后端同一实现（money-core），开单页预览与服务端 detail 恒同口径
+export { invoiceTaxSplit };
 
 // ---------------------------------------------------------------------------
 // 前端金额展示适配层（宽容入参）：预览合计/行金额/折扣价必须与服务端

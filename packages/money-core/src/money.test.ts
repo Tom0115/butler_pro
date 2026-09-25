@@ -15,7 +15,7 @@ import {
   sub,
   toCents,
 } from './engine.js';
-import { allocate, applyDiscountRate, lineAmount } from './rules.js';
+import { allocate, applyDiscountRate, invoiceTaxSplit, lineAmount } from './rules.js';
 import { MoneyError } from './money-error.js';
 
 // 金额计算内核单测（AGENTS money.md 钱相关设计，2026-09-05 strict string 定稿；
@@ -103,16 +103,52 @@ describe('applyDiscountRate 折扣价折算（M4 开单）', () => {
     assert.equal(applyDiscountRate('12.34', 100).toFixed(2), '12.34');
   });
 
+  it('rate > 100 = 要票加点语义（2026-09-25，上限 200）：15 × 110% = 16.50', () => {
+    assert.equal(applyDiscountRate('15', 110).toFixed(2), '16.50');
+    // 28 × 110.71% = 30.9988 → 半入 31.00（正泰不含票 28 加 10.71 点落含票 31 的取整演示）
+    assert.equal(applyDiscountRate('28', 110.71).toFixed(2), '31.00');
+  });
+
   it('非十进制语义的 double 尾数不污染半入边界', () => {
     // 9.99 × 88.5% = 8.84115 → 8.84；若 88.5 以 double 全值参与仍是同一结果，
     // 此用例锁定 String(rate) 通道不回归
     assert.equal(applyDiscountRate('9.99', 88.5).toFixed(2), '8.84');
   });
 
-  it('非法折扣率 fail-fast（0 / 超过 100 / NaN）', () => {
+  it('非法折扣率 fail-fast（0 / 超过上限 200 / NaN）', () => {
     assert.throws(() => applyDiscountRate('10', 0), MoneyError);
-    assert.throws(() => applyDiscountRate('10', 100.01), MoneyError);
+    assert.throws(() => applyDiscountRate('10', 200.01), MoneyError);
     assert.throws(() => applyDiscountRate('10', Number.NaN), MoneyError);
+  });
+});
+
+describe('invoiceTaxSplit 价税拆分参考（D9 要票，2026-09-25）', () => {
+  it('全要票单退化为基数=净额：84.50 @13% → 税 9.72 / 不含税 74.78', () => {
+    const r = invoiceTaxSplit({ netTotal: '84.50', grossTotal: '84.50', invoiceLinesAmount: '84.50', taxRatePercent: 13 });
+    assert.deepEqual(r, { base: '84.50', taxAmount: '9.72', amountExTax: '74.78' });
+  });
+
+  it('混合单按要票行占比摊整单优惠：折前100优惠10净90、要票行70 → 基数63.00', () => {
+    const r = invoiceTaxSplit({ netTotal: '90', grossTotal: '100', invoiceLinesAmount: '70', taxRatePercent: 13 });
+    assert.equal(r?.base, '63.00');
+    assert.equal(r?.taxAmount, '7.25');
+    assert.equal(r?.amountExTax, '55.75');
+  });
+
+  it('恒等式：不含税 + 税额 ≡ 基数（反向减零尾差）', () => {
+    const r = invoiceTaxSplit({ netTotal: '31.00', grossTotal: '31.00', invoiceLinesAmount: '31.00', taxRatePercent: 13 });
+    assert.ok(r);
+    assert.equal((Number(r.amountExTax) + Number(r.taxAmount)).toFixed(2), r.base);
+  });
+
+  it('无要票行 / 折前 ≤ 0 → null（调用方不展示）', () => {
+    assert.equal(invoiceTaxSplit({ netTotal: '90', grossTotal: '100', invoiceLinesAmount: '0', taxRatePercent: 13 }), null);
+    assert.equal(invoiceTaxSplit({ netTotal: '0', grossTotal: '0', invoiceLinesAmount: '10', taxRatePercent: 13 }), null);
+  });
+
+  it('非法税率 fail-fast', () => {
+    assert.throws(() => invoiceTaxSplit({ netTotal: '10', grossTotal: '10', invoiceLinesAmount: '10', taxRatePercent: 0 }), MoneyError);
+    assert.throws(() => invoiceTaxSplit({ netTotal: '10', grossTotal: '10', invoiceLinesAmount: '10', taxRatePercent: Number.NaN }), MoneyError);
   });
 });
 

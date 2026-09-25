@@ -1,7 +1,8 @@
 import type { VNodeChild } from 'vue';
 
-// 开单表格行：键值对（列 key → 单元格值），由消费方定义行结构
-export type EntryRow = Record<string, string | number | null | undefined>;
+// 开单表格行：键值对（列 key → 单元格值），由消费方定义行结构。
+// 值域含 boolean：slot 自定义列的行级标记（如销售开单"要票"勾选）随行对象携带
+export type EntryRow = Record<string, string | number | boolean | null | undefined>;
 
 // 单元格候选补全（如商品名称列按关键词搜商品）：
 // 表格负责下拉定位（滚动容器内的绝对定位层，随内容滚动）、键盘（↑↓ 换高亮、Enter/Tab 选中并跳格、Esc 关闭）、

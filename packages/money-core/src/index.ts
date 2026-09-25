@@ -37,4 +37,10 @@ export {
   fromCents,
 } from './engine.js';
 
-export { applyDiscountRate, lineAmount, allocate } from './rules.js';
+export {
+  applyDiscountRate,
+  lineAmount,
+  allocate,
+  invoiceTaxSplit,
+  type InvoiceTaxSplit,
+} from './rules.js';
