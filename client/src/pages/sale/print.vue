@@ -4,6 +4,7 @@ import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES } from '@butler/api-cont
 import { salesApi } from '@/api/sales';
 import { toCapitalAmount } from '@/utils/capital';
 import { money } from '@/utils/format';
+import { cmpMoney, sumText } from '@/utils/money';
 import { usePrintOffset } from '@/composables/use-print-offset';
 import PrintToolbar from '@/components/ui/PrintToolbar.vue';
 import { PrintPaperCss } from '@/components/ui/print-paper-css';
@@ -123,8 +124,14 @@ function doPrint() {
           </tr>
         </tbody>
       </table>
+      <!-- 整单优惠单（D8）：货款合计（折前）→ 优惠 → 应收（折后净额），大写按应收；无优惠保持单段 -->
       <div class="dn-total">
-        <span>合计金额：{{ money(d.totalAmount) }}</span>
+        <span v-if="cmpMoney(d.discountAmount, '0') > 0">
+          货款合计：{{ money(sumText(d.totalAmount, d.discountAmount)) }}　优惠：-{{
+            money(d.discountAmount)
+          }}　应收：{{ money(d.totalAmount) }}
+        </span>
+        <span v-else>合计金额：{{ money(d.totalAmount) }}</span>
         <span>大写：{{ toCapitalAmount(d.totalAmount) }}</span>
       </div>
       <div class="dn-footer">

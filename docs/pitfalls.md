@@ -7,6 +7,13 @@
 
 ## 环境与工具链
 
+**㊺ prisma generate 后 nest watch 增量编译漏编 src/generated，dist 新旧混杂（2026-09-25）**
+
+- 症状：`prisma migrate + generate` 加字段后，业务代码已重编进 dist，但相关写接口一律 SYSTEM_ERROR（新服务代码往 create 传新字段，运行中 Prisma 客户端不认识 → Prisma 校验错）
+- 根因：`nest start --watch` 增量编译只重编了变更的业务文件，`src/generated/prisma-client/internal/class.ts`（运行时 schema，唯一含列名映射的文件）未重编进 dist——dist/generated 里 models/*.js 是新的、internal/class.js 是旧的；watch 子进程重启也照样加载旧客户端。另：仅改文件 mtime（pwsh 设置 LastWriteTime）可能不触发 chokidar 重启，须真实内容变更
+- 处置：`pnpm --filter @butler/server exec nest build` 全量重建 dist，再对任一 src 文件做一次真实内容变更（加一空行、验证后再还原）触发 watch 重启；再用独立端口起 `node dist/main.js` 对照可快速定位（新 dist 正常 = 纯构建产物问题，不是代码问题）
+- 教训：schema 变更三件套 = migrate + generate + **全量 nest build**（watch 增量不可信）；接口验证一律真发一次请求，别只看 health 与读接口
+
 **㊷ pwsh 输出/管道里的中文全是乱码——仅显示层转换，存储无损（2026-09-23）**
 
 - 症状：经 `pwsh -NoProfile -Command` 跑 git，log/commit 输出的中文全变「鎸夊煙鎷嗗垎」式乱码，看起来像把提交信息写坏了

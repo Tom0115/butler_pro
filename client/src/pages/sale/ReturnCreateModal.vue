@@ -11,7 +11,7 @@ import { LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastInfo, toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
-import { cmpMoney, lineAmountText, subText, sumText } from '@/utils/money';
+import { cmpMoney, lineAmountText, ratioPriceText, subText, sumText } from '@/utils/money';
 defineOptions({ name: 'SaleReturnCreateModal' });
 
 type Direction = 'in' | 'out';
@@ -71,16 +71,24 @@ watch(
       const d = await salesApi.salesDetail({ id: poId });
       formModel.salesOrderId = poId;
       formModel.customerId = d.customerId;
-      // 自定义行（productId 空，非库存商品）不支持退换——无库存可回滚，过滤掉
+      // 自定义行（productId 空，非库存商品）不支持退换——无库存可回滚，过滤掉。
+      // 退回默认价按折后比例折算（D8）：原单价 × 净额/折前合计——原单整单优惠按行
+      // 摊入，退回金额与实际应收对齐（无优惠时比例恒 1，原价原样带出）
+      const hasDiscount = cmpMoney(d.discountAmount, '0') > 0;
+      const grossTotal = sumText(d.totalAmount, d.discountAmount);
       formModel.items = (d.items ?? [])
         .filter((it): it is typeof it & { productId: number } => it.productId != null)
         .map((it) => ({
           direction: 'in' as const,
           productId: it.productId,
           qty: it.qty,
-          unitPrice: it.unitPrice,
+          unitPrice: ratioPriceText(it.unitPrice, d.totalAmount, grossTotal),
         }));
-      toastInfo(`已带入原单 ${d.orderNo} 的明细，请核对退回数量`);
+      toastInfo(
+        hasDiscount
+          ? `已带入原单 ${d.orderNo} 的明细（退回价已按整单优惠 ${money(d.discountAmount)} 折算），请核对退回数量`
+          : `已带入原单 ${d.orderNo} 的明细，请核对退回数量`,
+      );
     } catch {
       // 错误已由拦截器统一提示
     }

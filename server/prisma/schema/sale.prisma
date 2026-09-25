@@ -2,6 +2,8 @@
 // 两种开单（D1）——即时开单 status=completed（提交即扣库存记应收）；预开单 status=pending
 // （待出库，不扣库存不记账），执行出库时才走 B1 校验扣减。散客 = customer_id 空。
 // discount_rate 百分比语义（100 = 无折扣）；unit_price 为折后成交单价。
+// discount_amount = 整单优惠（抹零/砍价让利，2026-09-25）：total_amount 存折后净额
+// （应收口径，FIFO/报表/余额全下游消费净额），折前合计 = total_amount + discount_amount。
 // cost_price = 出库时点均价快照（A4，锁毛利）；pending 单执行出库时才写入。
 // 支付方式枚举 PaymentMethod 归资金域，定义在 fund.prisma（销售现结与退换货结算共用）。
 
@@ -23,7 +25,8 @@ model SalesOrder {
   customerId       BigInt?            @map("customer_id") // 空 = 散客
   customer         Customer?          @relation(fields: [customerId], references: [id])
   status           SalesOrderStatus   @default(pending)
-  totalAmount      Decimal            @map("total_amount") @db.Decimal(12, 2)
+  totalAmount      Decimal            @map("total_amount") @db.Decimal(12, 2) // 折后净额（应收口径）
+  discountAmount   Decimal            @default(0) @map("discount_amount") @db.Decimal(12, 2) // 整单优惠存档（0 = 无）
   paidAmount       Decimal            @default(0) @map("paid_amount") @db.Decimal(12, 2) // 已收（即时收清 = total；部分收款介于；赊账 = 0）
   paymentMethod    PaymentMethod      @default(cash) @map("payment_method")
   paymentStatus    SalesPaymentStatus @default(unpaid) @map("payment_status")

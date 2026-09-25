@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES, type SalesOrderDto } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { money } from '@/utils/format';
+import { cmpMoney, sumText } from '@/utils/money';
 import { SALES_STATUS_COLOR } from './constants';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 defineOptions({ name: 'SalesDetailDrawer' });
@@ -30,6 +31,12 @@ const itemColumns: DataTableColumn<SalesOrderItem>[] = [
   { field: 'discountRate', headerName: '折扣', width: 70, valueFormatter: (p) => `${p.value}%` },
   { field: 'amount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
 ];
+
+// 整单优惠（D8）：totalAmount 为折后净额（应收），折前合计 = 净额 + 优惠存档
+const hasDiscount = computed(() => detail.value != null && cmpMoney(detail.value.discountAmount, '0') > 0);
+const grossAmount = computed(() =>
+  detail.value != null ? sumText(detail.value.totalAmount, detail.value.discountAmount) : '0.00',
+);
 </script>
 
 <template>
@@ -57,8 +64,20 @@ const itemColumns: DataTableColumn<SalesOrderItem>[] = [
           <n-descriptions-item label="销售日期">
             {{ detail.saleDate }}
           </n-descriptions-item>
-          <n-descriptions-item label="金额">
+          <n-descriptions-item label="应收金额">
             {{ money(detail.totalAmount) }}
+          </n-descriptions-item>
+          <n-descriptions-item
+            v-if="hasDiscount"
+            label="折前合计"
+          >
+            {{ money(grossAmount) }}
+          </n-descriptions-item>
+          <n-descriptions-item
+            v-if="hasDiscount"
+            label="整单优惠"
+          >
+            −{{ money(detail.discountAmount) }}
           </n-descriptions-item>
           <n-descriptions-item label="已收">
             {{ money(detail.paidAmount) }}

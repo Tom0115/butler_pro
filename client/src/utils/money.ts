@@ -61,6 +61,21 @@ export function subText(a: MoneyInput, b: MoneyInput): string {
   return moneyText(dec(a).minus(dec(b)));
 }
 
+// 尾数 a mod b，canonical 文本（抹零"去掉零头"用：b = 0.1 抹到角 / 1 抹到元；非负）
+export function modText(a: MoneyInput, b: MoneyInput): string {
+  const dv = dec(b);
+  if (dv.isZero()) return moneyText(0);
+  return moneyText(dec(a).mod(dv.abs()));
+}
+
+// 按占比折算单价 = price × numerator ÷ denominator，两位 half-up（退货默认价：
+// 原单价 × 净额/折前合计，整单优惠按比例摊到退回行；denominator ≤ 0 原价返回）
+export function ratioPriceText(price: MoneyInput, numerator: MoneyInput, denominator: MoneyInput): string {
+  const den = dec(denominator);
+  if (den.lte(0)) return moneyText(price);
+  return moneyText(dec(price).times(dec(numerator)).div(den));
+}
+
 // 折扣价 = round2(单价 × 折扣率 / 100)（与内核 applyDiscountRate 同规则）
 export function discountPriceText(unitPrice: MoneyInput, ratePercent: number): string {
   if (!Number.isFinite(ratePercent)) return moneyText(unitPrice);

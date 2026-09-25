@@ -7,6 +7,8 @@ import { costDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, signedM
 // 两种开单（D1）：targetStatus=completed 即时出库扣库存；pending 存为待出库不记账。
 // 赊账/部分收款必须先选客户（D3）。最低售价拦截（D4）已于 2026-09-12 随功能移除。
 // unit_price = 折后成交单价；discount_rate 百分比存档（100 = 无折扣）。
+// 整单优惠（2026-09-25）：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），
+// 折前合计 = totalAmount + discountAmount；服务端钳制 0 ≤ 优惠 ≤ 折前合计。
 // ---------------------------------------------------------------------------
 
 export const SALES_ORDER_STATUS = {
@@ -76,6 +78,8 @@ export const SalesOrderDtoSchema = z.object({
   customerName: z.string().nullable(), // null = 散客
   status: z.enum(['pending', 'completed', 'cancelled']),
   totalAmount: moneyDtoSchema(),
+  /** 整单优惠存档（0 = 无）；折前合计 = totalAmount + discountAmount */
+  discountAmount: moneyDtoSchema(),
   paidAmount: moneyDtoSchema(),
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   paymentStatus: z.enum(['unpaid', 'partial', 'paid']),
@@ -142,6 +146,8 @@ export const SalesCreateSchema = z.object({
   saleDate: dateString,
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
+  /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前合计，应收 = 折前 − 优惠 */
+  discountAmount: amount('整单优惠必须是数字').default('0'),
   /** cash/wechat/alipay/bank 收款方式；credit = 赊账（必须选客户，D3，服务端校验） */
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   /** 实收金额：省略 = 收清；部分收款填 0~total（差额挂应收，需选客户，服务端校验）；赊账 = 0 */
@@ -162,6 +168,8 @@ export const SalesUpdateSchema = z.object({
   saleDate: dateString,
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
+  /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前合计） */
+  discountAmount: amount('整单优惠必须是数字').default('0'),
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   paidAmount: amount('实收金额必须是数字').default('0'),
   expectedUpdatedAt: z.string().min(1, '缺少版本信息'),

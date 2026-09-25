@@ -27,6 +27,7 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
 import { settlePayment } from './sale-payment.rules.js';
+import { applyOrderDiscount } from './sale-discount.rules.js';
 import { lastPriceRowsSql } from './sale-last-price.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -193,7 +194,9 @@ export class SaleService {
     );
     if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
     const lines = await this.buildLines(dto.items);
-    const totalAmount = this.computeTotal(lines);
+    // 整单优惠（D8）：totalAmount 存折后净额（应收口径），优惠额存档；结算以净额为应收
+    const { discount, net } = applyOrderDiscount(this.computeTotal(lines), dto.discountAmount);
+    const totalAmount = net;
     const { paidAmount, paymentStatus } = settlePayment({
       method: dto.paymentMethod,
       paidInput: dto.paidAmount,
@@ -212,6 +215,7 @@ export class SaleService {
               customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
               status: dto.targetStatus,
               totalAmount,
+              discountAmount: discount,
               paidAmount: moneyText(paidAmount),
               paymentMethod: dto.paymentMethod,
               paymentStatus,
@@ -256,7 +260,7 @@ export class SaleService {
           action: LOG_ACTIONS.SALES_CREATE,
           targetId: row.id,
           targetDesc: `销售单 ${row.orderNo}`,
-          detail: { totalAmount, paidAmount, targetStatus: dto.targetStatus, lines: lines.length },
+          detail: { totalAmount, discountAmount: discount, paidAmount, targetStatus: dto.targetStatus, lines: lines.length },
           ip,
         });
         return this.detail(Number(row.id), this.canSeeCost(operator));
@@ -322,7 +326,9 @@ export class SaleService {
 
   async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildLines(dto.items);
-    const totalAmount = this.computeTotal(lines);
+    // 整单优惠（D8）：与 create 同口径，净额为应收（冲正重出后现结流水按新净额重建）
+    const { discount, net } = applyOrderDiscount(this.computeTotal(lines), dto.discountAmount);
+    const totalAmount = net;
     const { paidAmount, paymentStatus } = settlePayment({
       method: dto.paymentMethod,
       paidInput: dto.paidAmount,
@@ -383,6 +389,7 @@ export class SaleService {
         data: {
           customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
           totalAmount,
+          discountAmount: discount,
           paidAmount: moneyText(paidAmount),
           paymentStatus,
           paymentMethod: dto.paymentMethod,
@@ -596,6 +603,7 @@ export class SaleService {
     customer: { name: string } | null;
     status: string;
     totalAmount: DecInput;
+    discountAmount: DecInput;
     paidAmount: DecInput;
     paymentMethod: string;
     paymentStatus: string;
@@ -614,6 +622,7 @@ export class SaleService {
       customerName: r.customer?.name ?? null,
       status: r.status,
       totalAmount: moneyText(r.totalAmount),
+      discountAmount: moneyText(r.discountAmount),
       paidAmount: moneyText(r.paidAmount),
       paymentMethod: r.paymentMethod,
       paymentStatus: r.paymentStatus,

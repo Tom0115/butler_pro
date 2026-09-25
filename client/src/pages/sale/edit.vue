@@ -14,7 +14,7 @@ import FormShell from '@/components/shells/FormShell.vue';
 import { PosNumberCell } from './pos-cells';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
-import { cmpMoney, lineAmountText, sumText } from '@/utils/money';
+import { cmpMoney, lineAmountText, moneyText, subText, sumText } from '@/utils/money';
 
 /** 销售单编辑（3.3）：pending 自由改；已出库单保存时服务端自动冲正重出（B6/D1） */
 
@@ -45,6 +45,7 @@ const pay = reactive<{
 }>({ paymentMethod: 'cash', paidAmount: null });
 const remark = ref('');
 const customerId = ref<number | null>(null);
+const discountAmount = ref<string | null>(null);
 const updatedAt = ref('');
 
 const detailQuery = useQuery({
@@ -74,14 +75,23 @@ watch(
     pay.paidAmount = d.paidAmount;
     customerId.value = d.customerId;
     remark.value = d.remark ?? '';
+    discountAmount.value =
+      d.discountAmount != null && cmpMoney(d.discountAmount, '0') > 0 ? d.discountAmount : null;
     updatedAt.value = d.updatedAt;
   },
   { immediate: true },
 );
 
-const total = computed(() =>
+const gross = computed(() =>
   sumText(...lines.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),
 );
+// 整单优惠（D8）：与开单页同口径（钳制 0 ≤ 优惠 ≤ 折前）；已出库单冲正重出后现结流水按新净额重建
+const discountValue = computed(() => {
+  const raw = discountAmount.value;
+  if (raw == null || cmpMoney(raw, '0') <= 0) return '0.00';
+  return cmpMoney(raw, gross.value) > 0 ? moneyText(gross.value) : moneyText(raw);
+});
+const netTotal = computed(() => subText(gross.value, discountValue.value));
 
 function patch(key: number, part: Partial<EditLine>) {
   lines.value = lines.value.map((l) => (l.key === key ? { ...l, ...part } : l));
@@ -100,6 +110,7 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
       customerId: customerId.value,
       saleDate: dayjs().format('YYYY-MM-DD'),
       remark: remark.value.trim() || null,
+      discountAmount: discountValue.value,
       paymentMethod: pay.paymentMethod,
       paidAmount: pay.paidAmount ?? '0',
       expectedUpdatedAt: updatedAt.value,
@@ -234,7 +245,13 @@ const lineColumns: DataTableColumn<EditLine>[] = [
       />
 
       <div style="margin-top: 8px; text-align: right">
-        <strong style="font-size: 16px">合计（预览）：{{ money(total) }}</strong>
+        <strong style="font-size: 16px">合计（预览）：{{ money(gross) }}</strong>
+        <strong
+          v-if="cmpMoney(discountValue, '0') > 0"
+          style="font-size: 16px; margin-left: 12px"
+        >
+          折后应收：{{ money(netTotal) }}
+        </strong>
       </div>
 
       <n-card
@@ -258,6 +275,19 @@ const lineColumns: DataTableColumn<EditLine>[] = [
               <payment-method-select
                 v-model:value="pay.paymentMethod"
                 style="width: 140px"
+              />
+            </div>
+          </div>
+          <div>
+            <span>整单优惠</span>
+            <div style="margin-top: 4px">
+              <money-input
+                :model-value="discountAmount ?? ''"
+                :precision="2"
+                min="0"
+                placeholder="0.00"
+                style="width: 160px"
+                @update:model-value="(v: string) => (discountAmount = v === '' ? null : v)"
               />
             </div>
           </div>
