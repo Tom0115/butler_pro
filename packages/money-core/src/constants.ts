@@ -21,4 +21,6 @@ export const MAX_DISCOUNT_RATE = 100;
 // 枚举校验在契约层（taxRateSchema），内核 taxOf 只做 0–100 范围护栏
 export const TAX_RATE_OPTIONS = [13, 9, 6, 3, 1, 0] as const;
 export type TaxRate = (typeof TAX_RATE_OPTIONS)[number];
-export const DEFAULT_TAX_RATE = 13;
+// 默认 0（免税，2026-09-25）：零售常态不开票，税额列默认 0 无噪声；要票客户开单时手选税率。
+// D10 上线日初版默认 13，同日修订为 0——默认值必须落在枚举内（money.test.ts 守卫）
+export const DEFAULT_TAX_RATE = 0;

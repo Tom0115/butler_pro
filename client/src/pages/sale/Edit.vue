@@ -4,6 +4,7 @@ import { NButton, NCard, NInput, NSpin } from 'naive-ui';
 import type { ICellRendererParams } from 'ag-grid-community';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
+import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
@@ -97,6 +98,17 @@ const discountValue = computed(() => {
   return cmpMoney(raw, gross.value) > 0 ? moneyText(gross.value) : moneyText(raw);
 });
 const netTotal = computed(() => subText(gross.value, discountValue.value));
+
+// 数量/税额合计（与开单页合计行同口径）：数量 canonical 求和后最简展示（20.00 → 20），
+// 税额 = Σ round2(行金额 × 归一税率)（折前口径，纯参考不进应收）
+const qtyTotal = computed(() =>
+  String(Number(sumText(...lines.value.map((l) => l.qty ?? '0')))),
+);
+const taxTotal = computed(() =>
+  sumText(
+    ...lines.value.map((l) => taxText(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'), normTax(l.taxRate))),
+  ),
+);
 
 function patch(key: number, part: Partial<EditLine>) {
   lines.value = lines.value.map((l) => (l.key === key ? { ...l, ...part } : l));
@@ -226,7 +238,7 @@ const lineColumns: DataTableColumn<EditLine>[] = [
       max: 100,
       read: (row: EditLine) => row.taxRate,
       write: (row: EditLine, v: string | number | null) =>
-        patch(row.key, { taxRate: v == null ? 13 : (v as number) }),
+        patch(row.key, { taxRate: v == null ? DEFAULT_TAX_RATE : (v as number) }),
     },
   },
   {
@@ -283,6 +295,8 @@ const lineColumns: DataTableColumn<EditLine>[] = [
       />
 
       <div style="margin-top: 8px; text-align: right">
+        <span style="margin-right: 12px">数量合计：{{ qtyTotal }}</span>
+        <span style="margin-right: 12px">税额合计：{{ money(taxTotal) }}</span>
         <strong style="font-size: 16px">合计（预览）：{{ money(gross) }}</strong>
         <strong
           v-if="cmpMoney(discountValue, '0') > 0"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { PaymentMethod } from '@butler/api-contracts';
+import { DEFAULT_TAX_RATE, type PaymentMethod } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
@@ -20,7 +20,7 @@ interface ReturnItemRow {
   productId?: number;
   qty?: string;
   unitPrice?: string;
-  /** 行级税率（原单带入的退回行继承原行；换出/手选行缺省 13，提交时兜底） */
+  /** 行级税率（原单带入的退回行继承原行；换出/手选行缺省 DEFAULT_TAX_RATE，提交时兜底） */
   taxRate?: number;
 }
 
@@ -136,7 +136,7 @@ const { mutateAsync: createAsync, isPending: creating } = useMutation({
           productId: i.productId!,
           qty: i.qty!,
           unitPrice: i.unitPrice!,
-          taxRate: i.taxRate ?? 13,
+          taxRate: i.taxRate ?? DEFAULT_TAX_RATE,
         })),
     }),
   onSuccess: ({ returnNo }) => {

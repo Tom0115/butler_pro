@@ -63,6 +63,7 @@ const {
   lines,
   filled,
   totalPreview,
+  qtyTotalPreview,
   taxTotalPreview,
   onBaseChange,
   onUnitPriceChange,
@@ -174,7 +175,7 @@ const priceSuggest: EntrySuggest = {
 
 // 税率候选（法定枚举，决策格范式与单价格同款）：落格即弹 + 无预选——层开时 Enter/Tab
 // 跳过不打扰键盘流，↓ 导航或点选才采用；打字即前缀过滤（"1" → 13/1）。onPick 写
-// number 进格，浏览态由列 format 加 % 后缀（0 显示"免税"）
+// number 进格，浏览态由列 format 加 % 后缀（0 降噪显示"—"，候选项标"免税"说明含义）
 type TaxRateItem = { rate: number };
 const taxRateSuggest: EntrySuggest = {
   search: (keyword) => {
@@ -203,7 +204,15 @@ const columns = posLineColumns({
   onUnitPriceChange,
 });
 
-const totals = computed(() => ({ amount: money(totalPreview.value), remark: '以出库后为准' }));
+// 合计行（吸底 tfoot，文本按列落位）：数量/金额/税额三项合计，与 filled 有效行口径一致；
+// 税额为折前纯参考（不进应收）；数量 canonical 求和后最简展示（20.00 → 20，与数量格
+// minimalDecimal 同观感）；单据级金额（优惠/应收/实收）不进合计行，归结算区
+const totals = computed(() => ({
+  qty: String(Number(qtyTotalPreview.value)),
+  amount: money(totalPreview.value),
+  taxAmount: money(taxTotalPreview.value),
+  remark: '以出库后为准',
+}));
 
 // ---------------- 整单优惠与抹零（D8，2026-09-25） ----------------
 

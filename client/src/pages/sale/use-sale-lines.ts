@@ -54,8 +54,8 @@ function normRate(v: unknown): number {
   return Number.isFinite(n) ? Math.min(100, Math.max(0.01, n)) : 100;
 }
 
-/** 税率归一：法定枚举外一律回默认 13（与 normRate 非法按 100 同哲学——兜底在提交前，
- *  枚举强校验在契约层 taxRateSchema）；供列定义与提交映射共用 */
+/** 税率归一：法定枚举外一律回默认税率（DEFAULT_TAX_RATE，与 normRate 非法按 100 同哲学——
+ *  兜底在提交前，枚举强校验在契约层 taxRateSchema）；供列定义与提交映射共用 */
 export function normTax(v: unknown): number {
   const n = Number(v);
   return (TAX_RATE_OPTIONS as readonly number[]).includes(n) ? n : DEFAULT_TAX_RATE;
@@ -136,6 +136,8 @@ export function useSaleLines() {
   const totalPreview = computed(() =>
     sumText(...filled.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),
   );
+  // 数量合计预览：Σ有效行数量（与金额合计同 filled 口径），合计行展示用
+  const qtyTotalPreview = computed(() => sumText(...filled.value.map((l) => l.qty ?? '0')));
   // 税额合计预览（不含税价口径）：Σ round2(行金额 × 归一税率)，与服务端 taxOf 同口径
   const taxTotalPreview = computed(() =>
     sumText(
@@ -149,6 +151,7 @@ export function useSaleLines() {
     lines,
     filled,
     totalPreview,
+    qtyTotalPreview,
     taxTotalPreview,
     onBaseChange,
     onUnitPriceChange,

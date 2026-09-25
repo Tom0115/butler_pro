@@ -1,4 +1,5 @@
 import type { EntryColumn, EntrySuggest } from '@/components/ui/entry-table';
+import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import { groupDigits } from '@/utils/format';
 import { cmpMoney, lineAmountText, taxText } from '@/utils/money';
 import { normTax, type PosLine } from './use-sale-lines';
@@ -109,7 +110,8 @@ export function posLineColumns(fns: {
       format: (row) => groupDigits(String((row as PosLine).unitPrice ?? '')),
     },
     // 税率（2026-09-25，不含税价口径）：要票时价外加收的票面税率，法定枚举（下拉候选），
-    // 默认 13；换商品保留手改值（税率跟交易性质不跟档案）。0 = 免税显示"免税"
+    // 默认 0 免税（零售常态不开票，DEFAULT_TAX_RATE 唯一事实源）；换商品保留手改值
+    // （税率跟交易性质不跟档案）。0 = 免税，浏览态降噪显示"—"（与折扣率满折同款）
     {
       key: 'taxRate',
       label: '税率',
@@ -117,13 +119,13 @@ export function posLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       minimalDecimal: true,
-      emptyDefault: '13',
+      emptyDefault: String(DEFAULT_TAX_RATE),
       suggest: fns.taxRateSuggest,
       // 浏览态带 % 后缀（与折扣率同款"浏览带格式、编辑裸值"）；存储/契约是裸百分比数字
       format: (row) => {
         const v = String((row as PosLine).taxRate ?? '').trim();
         if (v === '') return '';
-        return v === '0' ? '免税' : `${v}%`;
+        return v === '0' ? '—' : `${v}%`;
       },
     },
     {
