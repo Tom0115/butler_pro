@@ -6,20 +6,10 @@ import { costDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, signedM
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
 // 两种开单（D1）：targetStatus=completed 即时出库扣库存；pending 存为待出库不记账。
 // 赊账/部分收款必须先选客户（D3）。最低售价拦截（D4）已于 2026-09-12 随功能移除。
-// unit_price = 折后成交单价；discount_rate 百分比存档（100 = 无折扣；>100 = 要票加点，
-// 上限 200，2026-09-25 放开——面价商品 28/31 折与正常商品 100/110 同居单一乘法范式）。
+// unit_price = 折后成交单价；discount_rate 百分比存档（100 = 无折扣）。
 // 整单优惠（2026-09-25）：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），
 // 折前合计 = totalAmount + discountAmount；服务端钳制 0 ≤ 优惠 ≤ 折前合计。
-// 要票（D9，2026-09-25）：行级 invoiced 布尔（这行按含税价成交、参与开票）；开票参考
-// invoiceSummary 为纯展示派生（money-core invoiceTaxSplit：含税额按法定税率价内拆分，
-// 不落库不进应收）。
 // ---------------------------------------------------------------------------
-
-/** 法定拆税率（%）：开票参考把含税成交额价内拆为 不含税 + 税额 用，全局默认 */
-export const INVOICE_TAX_RATE = 13;
-
-/** 默认加点率（%）：开单页"加 N 个点"参考项的现算基准（正常商品要票加价的快捷参考） */
-export const DEFAULT_SURCHARGE_RATE = 10;
 
 export const SALES_ORDER_STATUS = {
   PENDING: 'pending',
@@ -74,10 +64,8 @@ export const SalesOrderItemDtoSchema = z.object({
   qty: moneyDtoSchema(),
   /** 档案售价快照（行创建时点商品 sale_price，服务端写入；null = 自定义行/存量历史行） */
   listPrice: moneyDtoSchema().nullable(),
-  unitPrice: moneyDtoSchema(), // 折后成交价（要票行 = 含税价）
+  unitPrice: moneyDtoSchema(), // 折后成交价
   discountRate: z.number(),
-  /** 行级要票标记（D9）：这行按含税价成交、参与开票参考汇总 */
-  invoiced: z.boolean(),
   costPrice: costDtoSchema().nullable(), // 仅出库后有快照；product.cost 权限过滤；自定义行恒 null
   amount: moneyDtoSchema(),
   remark: z.string().nullable(),
@@ -109,14 +97,6 @@ export const SalesOrderDtoSchema = z.object({
   canCancel: z.boolean(),
   /** 已退数量（退换货单聚合，direction=in，D7："已退 X 件"；仅详情返回） */
   returnedQty: moneyDtoSchema().optional(),
-  /** 开票参考（D9，仅详情返回，存在要票行时）：含税基数按法定税率价内拆分，纯展示不落账 */
-  invoiceSummary: z
-    .object({
-      base: moneyDtoSchema(),
-      taxAmount: moneyDtoSchema(),
-      amountExTax: moneyDtoSchema(),
-    })
-    .optional(),
   items: z.array(SalesOrderItemDtoSchema).optional(), // 仅详情返回（已知坑⑩）
 });
 
@@ -157,10 +137,8 @@ export const SalesItemInputSchema = z.object({
   unitPrice: amount('单价必须是数字'),
   /** 自定义行单位（可选，如 个/台/米；标准行由商品档案带出，此字段忽略） */
   unit: z.string().max(20).nullable().default(null),
-  /** 折扣率存档（100 = 无折扣，>100 = 要票加点，0.01–200），0.01–200 */
+  /** 折扣率存档（100 = 无折扣），0.01–100 */
   discountRate: discountRateSchema().default(100),
-  /** 行级要票标记（D9）：这行按含税价成交、参与开票参考汇总；默认不要票 */
-  invoiced: z.boolean().default(false),
   remark: z.string().max(200).nullable().default(null),
 });
 export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;
@@ -229,8 +207,6 @@ export const SaleLastPriceItemSchema = z.object({
   /** 业务日期 YYYY-MM-DD（补录单日期可辨） */
   saleDate: z.string(),
   orderNo: z.string(),
-  /** 该笔成交是否要票含税（D9）：参考面板标注"含票"，防 28/31 两轨混引 */
-  invoiced: z.boolean(),
 });
 export type SaleLastPriceItem = z.infer<typeof SaleLastPriceItemSchema>;
 

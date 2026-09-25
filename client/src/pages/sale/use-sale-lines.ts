@@ -1,5 +1,4 @@
 import type { ProductDto } from '@butler/api-contracts';
-import { MAX_DISCOUNT_RATE } from '@butler/api-contracts';
 import type { EntryRow } from '@/components/ui/entry-table';
 import {
   cmpMoney,
@@ -29,8 +28,6 @@ export interface PosLine extends EntryRow {
   /** 折后成交单价（canonical 文本，可直改抹零） */
   unitPrice: string | null;
   discountRate: number;
-  /** 行级要票标记（D9，2026-09-25）：这行按含税价成交、参与开票参考；默认 false */
-  invoiced?: boolean;
   remark?: string | null;
 }
 
@@ -41,15 +38,13 @@ const emptyLine = (): PosLine => ({
   qty: null,
   unitPrice: null,
   discountRate: 100,
-  invoiced: false,
   remark: null,
 });
 
-/** 折扣率归一：格内是原始输入文本，计算/提交前钳进 [0.01, 200]（>100 = 要票加点，D9）；
- *  非法按无折扣 100 */
+/** 折扣率归一：格内是原始输入文本，计算/提交前钳进 [0.01, 100]；非法按无折扣 100 */
 function normRate(v: unknown): number {
   const n = Number(v);
-  return Number.isFinite(n) ? Math.min(MAX_DISCOUNT_RATE, Math.max(0.01, n)) : 100;
+  return Number.isFinite(n) ? Math.min(100, Math.max(0.01, n)) : 100;
 }
 
 /**

@@ -122,9 +122,6 @@ export function posLineColumns(fns: {
           : '0.00';
       },
     },
-    // 要票（D9，2026-09-25）：行级标记列，slot 自定义渲染勾选框（Pos.vue #invoiced 模板）——
-    // 不进 Enter 跳格链（纯鼠标动作），键盘流零破坏；不参与金额口径
-    { key: 'invoiced', label: '要票', width: 52, align: 'center', editable: false, slot: 'invoiced' },
     { key: 'remark', label: '备注', placeholder: '行备注' },
     {
       key: 'code',

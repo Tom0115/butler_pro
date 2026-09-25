@@ -12,8 +12,6 @@ export const MAX_MONEY_4 = '999999.9999';
 // 金额文本位宽语义：2 = 金额/数量（decimal(12,2)）；4 = 成本/均价（decimal(12,4)）
 export type MoneyScale = 2 | 4;
 
-// 折扣率合法范围（百分比语义，100 = 无折扣；免费 0 与负折扣不合法）。
-// 上限 200 = 要票加点语义（2026-09-25，D9）：>100 为加价（110 = 加 10 个点开票），
-// 面价商品 28/31 折与正常商品 100/110 同居本区间，单一乘法范式
+// 折扣率合法范围（百分比语义，100 = 无折扣；免费 0 与负折扣不合法）
 export const MIN_DISCOUNT_RATE = 0.01;
-export const MAX_DISCOUNT_RATE = 200;
+export const MAX_DISCOUNT_RATE = 100;

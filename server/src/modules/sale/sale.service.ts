@@ -3,7 +3,6 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   ERR,
   INVENTORY_BIZ_TYPES,
-  INVOICE_TAX_RATE,
   LOG_ACTIONS,
   LOG_MODULES,
 } from '@butler/api-contracts';
@@ -20,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, invoiceTaxSplit, lineAmount, dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
+import { add, lineAmount, dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
@@ -155,20 +154,8 @@ export class SaleService {
       },
       _sum: { qty: true },
     });
-    const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & {
-      returnedQty: string;
-      invoiceSummary?: { base: string; taxAmount: string; amountExTax: string };
-    };
+    const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & { returnedQty: string };
     dto.returnedQty = qtyText(agg._sum.qty ?? '0');
-    // 开票参考（D9）：要票行金额合计（折前口径）经 money-core invoiceTaxSplit 按法定税率
-    // 价内拆分；基数按要票占比摊整单优惠（全要票单退化为净额）。纯展示派生，不落库不进应收
-    const invoiceSummary = invoiceTaxSplit({
-      netTotal: row.totalAmount,
-      grossTotal: add(row.totalAmount, row.discountAmount),
-      invoiceLinesAmount: add(...row.items.filter((i) => i.invoiced).map((i) => i.amount)),
-      taxRatePercent: INVOICE_TAX_RATE,
-    });
-    if (invoiceSummary != null) dto.invoiceSummary = invoiceSummary;
     return dto;
   }
 
@@ -185,7 +172,6 @@ export class SaleService {
         qty: Prisma.Decimal;
         sale_date: Date;
         order_no: string;
-        invoiced: boolean;
       }>
     >(lastPriceRowsSql(query.customerId, query.productIds));
     return {
@@ -195,7 +181,6 @@ export class SaleService {
         qty: qtyText(r.qty.toString()),
         saleDate: formatDate(r.sale_date),
         orderNo: r.order_no,
-        invoiced: r.invoiced,
       })),
     };
   }
@@ -244,7 +229,6 @@ export class SaleService {
                   productName: l.productName ?? null,
                   unitName: l.unitName ?? null,
                   listPrice: l.listPrice ?? null,
-                  invoiced: l.invoiced ?? false,
                   qty: qtyText(l.qty),
                   unitPrice: moneyText(l.unitPrice),
                   discountRate: l.discountRate.toFixed(2),
@@ -277,7 +261,7 @@ export class SaleService {
           action: LOG_ACTIONS.SALES_CREATE,
           targetId: row.id,
           targetDesc: `销售单 ${row.orderNo}`,
-          detail: { totalAmount, discountAmount: discount, paidAmount, targetStatus: dto.targetStatus, lines: lines.length, invoicedLines: lines.filter((l) => l.invoiced).length },
+          detail: { totalAmount, discountAmount: discount, paidAmount, targetStatus: dto.targetStatus, lines: lines.length },
           ip,
         });
         return this.detail(Number(row.id), this.canSeeCost(operator));
@@ -306,7 +290,6 @@ export class SaleService {
         qty: qtyText(i.qty),
         unitPrice: moneyText(i.unitPrice),
         discountRate: Number(i.discountRate),
-        invoiced: i.invoiced,
         amount: moneyText(i.amount),
         remark: i.remark,
       }));
@@ -419,7 +402,6 @@ export class SaleService {
               productName: l.productName ?? null,
               unitName: l.unitName ?? null,
               listPrice: l.listPrice ?? null,
-              invoiced: l.invoiced ?? false,
               qty: qtyText(l.qty),
               unitPrice: moneyText(l.unitPrice),
               discountRate: l.discountRate.toFixed(2),
@@ -571,7 +553,6 @@ export class SaleService {
       qty: string;
       unitPrice: string;
       discountRate: number;
-      invoiced: boolean;
       remark: string | null;
     }>,
   ): Promise<SaleOutboundLine[]> {
@@ -591,7 +572,6 @@ export class SaleService {
           productName: name,
           unitName: (i.unit ?? '').trim() || null,
           listPrice: null,
-          invoiced: i.invoiced ?? false,
           qty: i.qty,
           unitPrice: i.unitPrice,
           discountRate: i.discountRate,
@@ -606,7 +586,6 @@ export class SaleService {
         productName: null,
         unitName: null,
         listPrice: moneyText(p.salePrice),
-        invoiced: i.invoiced ?? false,
         qty: i.qty,
         unitPrice: i.unitPrice,
         discountRate: i.discountRate,
@@ -687,7 +666,6 @@ export class SaleService {
         listPrice: i.listPrice != null ? moneyText(i.listPrice) : null,
         unitPrice: moneyText(i.unitPrice),
         discountRate: Number(i.discountRate),
-        invoiced: i.invoiced,
         costPrice: canSeeCost && i.costPrice != null ? costText(i.costPrice) : null,
         amount: moneyText(i.amount),
         remark: i.remark,

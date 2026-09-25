@@ -5,7 +5,6 @@ defineOptions({ name: 'SalePos' });
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
-import { DEFAULT_SURCHARGE_RATE, INVOICE_TAX_RATE } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { fundApi } from '@/api/fund';
 import { partnerApi } from '@/api/partner';
@@ -20,7 +19,7 @@ import type { EntrySuggest } from '@/components/ui/entry-table';
 import { toastAction, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { money } from '@/utils/format';
-import { cmpMoney, discountPriceText, invoiceTaxSplit, lineAmountText, modText, moneyText, subText, sumText } from '@/utils/money';
+import { cmpMoney, modText, moneyText, subText, sumText } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
 import { useSaleLines, type PosLine } from './use-sale-lines';
 
@@ -78,31 +77,10 @@ const baseSuggest = productSuggest({ price: 'salePrice' });
 const nameSuggest: EntrySuggest = {
   ...baseSuggest,
   onPick: (p, row, index) => {
-    const line = row as PosLine;
-    // 新行（空行选品）跟随当前要票模式；换商品保留原行标记（与数量/折扣/备注同保留语义，D9）
-    const wasEmpty = line.productId == null && (line.name ?? '').trim() === '';
     baseSuggest.onPick?.(p, row, index);
-    onPicked(p as ProductDto, line, index);
-    if (wasEmpty) line.invoiced = invoiceMode.value;
+    onPicked(p as ProductDto, row as PosLine, index);
   },
 };
-
-// ---------------- 要票（D9，2026-09-25） ----------------
-
-// 单头全选 checkbox = 行级标记的批量器（三态：全选/半选/空）；
-// invoiceMode 是"新行默认跟随"的粘性意图——只被单头全选改写，行内单独勾选不影响它
-const invoiceMode = ref(false);
-const invoiceAllChecked = computed(
-  () => filled.value.length > 0 && filled.value.every((l) => l.invoiced),
-);
-const invoiceIndeterminate = computed(() => {
-  const some = filled.value.some((l) => l.invoiced);
-  return some && !invoiceAllChecked.value;
-});
-function setAllInvoiced(v: boolean) {
-  invoiceMode.value = v;
-  for (const l of lines.value) l.invoiced = v;
-}
 
 // ---------------- 最近成交价参考（3.3，2026-09-24：单价格下拉双候选，显式选用） ----------------
 
@@ -129,18 +107,14 @@ const lastPriceByProduct = computed(() => {
 });
 
 // 单价格候选：价格参考面板（保持项 2026-09-24 删——伪选项，当前值就在格子里）：
-// 首项 = 最近成交价（要票成交带"含票"标注，防 28/31 两轨混引）＋ 加 N 个点现算项（D9）；
-// 无成交时首项为 0.00 展示行（onPick 无操作，Enter 等价普通跳格）；其后零售价/进货价。
-// 选用分两个写入通道（2026-09-25 修复）：成交价口径（最近成交/加点）写折后价并反算折扣率；
-// 基准价口径（零售/进货）写单价列并保留折扣率——此前最近成交价误走基准通道，折扣率 ≠100
-// 的行选中后折后价被再乘一次折扣率（28 选中变 7.84），单轨商品不触发故潜伏至今
+// 首项 = 最近成交价（Enter 即采用，回车顺路）；无成交时首项为 0.00 展示行（onPick 无
+// 操作，Enter 等价普通跳格，天然垫底）；其后零售价/进货价（↓ 换高亮选用）。打字即关层
+// （inputTrigger:false）——看价靠落格、改价靠打字，手输后 Enter 是普通跳格不被覆盖
 type PriceSuggestItem = {
-  kind: 'last' | 'surcharge' | 'retail' | 'purchase' | 'none';
+  kind: 'last' | 'retail' | 'purchase' | 'none';
   label: string;
   /** null = 展示行（最近成交 0.00 / 进货价未设置），选用无意义不写值 */
   price: string | null;
-  /** 写入通道：final = 成交价（写折后价反算折扣率）；base = 基准价（写单价列保折扣率） */
-  channel: 'final' | 'base';
 };
 const canSeeCost = usePermission().has('product.cost');
 const priceSuggest: EntrySuggest = {
@@ -151,32 +125,18 @@ const priceSuggest: EntrySuggest = {
     const items: PriceSuggestItem[] = [];
     if (last) {
       const qty = String(Number(last.qty)); // canonical 两位 → 展示最简（20.00 → 20）
-      const invoiceTag = last.invoiced ? '含票，' : ''; // D9：标注轨别，防不含票单误引含票价
       items.push({
         kind: 'last',
-        label: `最近成交价：${last.unitPrice} × ${qty} ${line.unit ?? ''}（${invoiceTag}${last.saleDate.slice(5)}）`,
+        label: `最近成交价：${last.unitPrice} × ${qty} ${line.unit ?? ''}（${last.saleDate.slice(5)}）`,
         price: last.unitPrice,
-        channel: 'final',
       });
     } else {
-      items.push({ kind: 'none', label: '最近成交价：0.00', price: null, channel: 'final' });
-    }
-    // 加 N 个点（D9）：正常商品要票的现算便利——折后价 ×（1+默认点），零手算；
-    // 面价商品该值不是惯例含票价（28 加 10 点 = 30.80 ≠ 31），靠"最近含票价"参考兜底
-    if (line.unitPrice != null && cmpMoney(line.unitPrice, '0') > 0) {
-      const surchargePrice = discountPriceText(line.unitPrice, 100 + DEFAULT_SURCHARGE_RATE);
-      items.push({
-        kind: 'surcharge',
-        label: `加 ${DEFAULT_SURCHARGE_RATE} 个点：${surchargePrice}（要票）`,
-        price: surchargePrice,
-        channel: 'final',
-      });
+      items.push({ kind: 'none', label: '最近成交价：0.00', price: null });
     }
     items.push({
       kind: 'retail',
       label: `零售价：${line.salePrice ?? '0.00'}`,
       price: line.salePrice ?? null,
-      channel: 'base',
     });
     // 进货价行按 product.cost 显隐（服务端对无权限者已把 purchasePrice 置 null，此处是第二道闸；
     // 有权限但未设置时展示 0.00、选用不写值）
@@ -185,7 +145,6 @@ const priceSuggest: EntrySuggest = {
         kind: 'purchase',
         label: `进货价：${line.purchasePrice ?? '0.00'}`,
         price: line.purchasePrice ?? null,
-        channel: 'base',
       });
     }
     return items;
@@ -196,13 +155,8 @@ const priceSuggest: EntrySuggest = {
     const item = it as PriceSuggestItem;
     if (item.price == null) return; // 展示行（0.00）= 无操作，选中即纯跳格
     const line = row as PosLine;
-    if (item.channel === 'base') {
-      line.listPrice = item.price;
-      onBaseChange(line); // 基准价：写单价列，保留折扣率
-    } else {
-      line.unitPrice = item.price;
-      onUnitPriceChange(line); // 成交价：写折后价，反算折扣率
-    }
+    line.listPrice = item.price;
+    onBaseChange(line); // 联动折后单价（onPick 不走 onChange 输入通道，须手动补）
   },
   // 选中后统一前进跳格（折扣率）：数量在单价之前的链路上必已录好，选用后反跳数量是
   // 倒退、且落回全选态有覆盖数量的误操作风险（pickJumpTo:'qty' 2026-09-24 移除）；
@@ -236,29 +190,6 @@ const discountValue = computed(() => {
 });
 const hasDiscount = computed(() => cmpMoney(discountValue.value, '0') > 0);
 const netTotal = computed(() => subText(totalPreview.value, discountValue.value));
-
-// 开票参考（D9）：要票行金额合计（折前口径）→ money-core invoiceTaxSplit 按法定税率价内
-// 拆分，基数按要票占比摊整单优惠——与服务端 detail 完全同源同参，预览即落库口径；
-// 无要票行为 null，结算栏不显示
-const invoiceAmount = computed(() =>
-  sumText(
-    ...filled.value
-      .filter((l) => l.invoiced)
-      .map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0')),
-  ),
-);
-const invoiceSummary = computed(() =>
-  invoiceTaxSplit({
-    netTotal: netTotal.value,
-    grossTotal: totalPreview.value,
-    invoiceLinesAmount: invoiceAmount.value,
-    taxRatePercent: INVOICE_TAX_RATE,
-  }),
-);
-// 勾了要票但折扣率未加点（≤100）的行数：100 也可能是故意送票，只黄字提醒不拦截
-const invoicedNoSurcharge = computed(
-  () => filled.value.filter((l) => l.invoiced && (l.discountRate ?? 100) <= 100).length,
-);
 
 type RoundOffTier = 'jiao' | 'yuan';
 const ROUND_OFF_LABELS: Record<RoundOffTier, string> = { jiao: '抹到角', yuan: '抹到元' };
@@ -363,7 +294,6 @@ const submitMut = useMutation({
         qty: l.qty!,
         unitPrice: l.unitPrice!,
         discountRate: Number(l.discountRate),
-        invoiced: l.invoiced ?? false,
         remark: l.remark?.trim() || null,
       })),
     });
@@ -377,7 +307,6 @@ const submitMut = useMutation({
     pay.paymentMethod = 'cash';
     pay.paidAmount = null;
     pay.discountAmount = null;
-    invoiceMode.value = false;
     remark.value = '';
     saleDate.value = dayjs().format('YYYY-MM-DD');
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
@@ -454,18 +383,6 @@ function onPaidAmount(v: string) {
           />
         </n-form-item>
         <n-form-item
-          label="要票"
-          label-placement="left"
-          :show-feedback="false"
-        >
-          <!-- D9：全选 checkbox 三态（全选/半选/空）= 行级要票标记的批量器 -->
-          <n-checkbox
-            :checked="invoiceAllChecked"
-            :indeterminate="invoiceIndeterminate"
-            @update:checked="setAllInvoiced"
-          />
-        </n-form-item>
-        <n-form-item
           label="单据日期"
           label-placement="left"
           :show-feedback="false"
@@ -491,15 +408,7 @@ function onPaidAmount(v: string) {
       @insert-row="insertLine"
       @copy-row-above="copyLineAbove"
       @delete-row="removeLine"
-    >
-      <!-- 要票勾选列（D9）：slot 自定义渲染，不进跳格链；空行勾选无业务意义但保持一致可点 -->
-      <template #invoiced="{ row }">
-        <n-checkbox
-          :checked="row.invoiced ?? false"
-          @update:checked="(v: boolean) => (row.invoiced = v)"
-        />
-      </template>
-    </entry-table>
+    />
     <template #footer>
       <div class="my-[18px] flex flex-wrap items-start gap-x-[24px] gap-y-[12px]">
         <div>
@@ -565,23 +474,6 @@ function onPaidAmount(v: string) {
             :class="settleHint.error ? 'text-[color:var(--color-error)]' : 'text-black/45'"
           >
             {{ settleHint.text }}
-          </div>
-          <!-- 开票参考（D9）：含税基数按法定税率价内拆分，纯展示——开票系统抄录用 -->
-          <div
-            v-if="invoiceSummary"
-            class="mt-[2px] text-[13px] leading-[1.5] text-black/45"
-          >
-            开票参考：{{ money(invoiceSummary.base) }} = 不含税
-            {{ money(invoiceSummary.amountExTax) }} + 税额 {{ money(invoiceSummary.taxAmount) }}（{{
-              INVOICE_TAX_RATE
-            }}%）
-          </div>
-          <!-- 勾了要票但折扣率未加点：软提醒不拦截（100 可能是故意送票） -->
-          <div
-            v-if="invoicedNoSurcharge > 0"
-            class="text-[13px] leading-[1.5] text-[color:var(--color-warning)]"
-          >
-            {{ invoicedNoSurcharge }} 个要票行未加点，请确认
           </div>
         </div>
         <div>

@@ -37,8 +37,6 @@ const itemColumns: DataTableColumn<SalesOrderItem>[] = [
   { field: 'unitPrice', headerName: '成交价', width: 90, valueFormatter: (p) => money(p.value) },
   { field: 'discountRate', headerName: '折扣', width: 70, valueFormatter: (p) => `${p.value}%` },
   { field: 'amount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
-  // 行级要票标记（D9）：✓ = 这行按含税价成交
-  { field: 'invoiced', headerName: '要票', width: 56, valueFormatter: (p) => (p.value ? '✓' : '') },
 ];
 
 // 整单优惠（D8）：totalAmount 为折后净额（应收），折前合计 = 净额 + 优惠存档
@@ -96,14 +94,6 @@ const grossAmount = computed(() =>
           </n-descriptions-item>
           <n-descriptions-item label="开单人">
             {{ detail.creatorName }}
-          </n-descriptions-item>
-          <n-descriptions-item
-            v-if="detail.invoiceSummary"
-            label="开票参考"
-            :span="2"
-          >
-            {{ money(detail.invoiceSummary.base) }} = 不含税 {{ money(detail.invoiceSummary.amountExTax) }} +
-            税额 {{ money(detail.invoiceSummary.taxAmount) }}
           </n-descriptions-item>
           <n-descriptions-item
             v-if="detail.remark"
