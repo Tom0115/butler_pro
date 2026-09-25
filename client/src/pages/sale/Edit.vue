@@ -33,7 +33,7 @@ interface EditLine {
   qty: string | null;
   unitPrice: string | null;
   discountRate: number;
-  taxRate: number; // 行级税率（法定枚举，0 = 免税）；提交前 normTax 归一
+  taxRate: number; // 行级税率（自由输入 0–100 两位小数，0 = 免税）；提交前 normTax 归一
 }
 
 let seq = 1;

@@ -32,8 +32,9 @@ export function lineAmount(unitPrice: DecInput, qty: DecInput): Decimal {
 
 // 行税额：round2(不含税金额 × 税率 ÷ 100)——不含税价口径（2026-09-25）：
 // 成交价即裸价，税额是要票时价外加收的参考读数，不进应收；价税合计 = 金额 + 税额
-// （加法天然恒等，无价内拆分的尾差问题）。rate 经 String(rate) 转 Decimal，
-// 杜绝 double 污染；枚举合法性（TAX_RATE_OPTIONS）由契约层把关，此处只拦范围
+// （加法天然恒等，无价内拆分的尾差问题）。税率自由输入（0–100 两位小数由契约层
+// taxRateSchema 把关，TAX_RATE_OPTIONS 仅为候选下拉展示清单）；rate 经 String(rate)
+// 转 Decimal 杜绝 double 污染，此处只拦 0–100 范围
 export function taxOf(amount: DecInput, ratePercent: number): Decimal {
   if (typeof ratePercent !== 'number' || !Number.isFinite(ratePercent)) {
     throw new MoneyError(`非法税率: ${describe(ratePercent)}`);

@@ -1,5 +1,5 @@
 import type { ProductDto } from '@butler/api-contracts';
-import { DEFAULT_TAX_RATE, TAX_RATE_OPTIONS } from '@butler/api-contracts';
+import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import type { EntryRow } from '@/components/ui/entry-table';
 import {
   cmpMoney,
@@ -31,8 +31,8 @@ export interface PosLine extends EntryRow {
   /** 折后成交单价（canonical 文本，可直改抹零）——不含税口径 */
   unitPrice: string | null;
   discountRate: number;
-  /** 行级税率（法定枚举 13/9/6/3/1/0，0 = 免税）：要票时价外加收的参考口径，
-   *  换商品保留手改值（税率跟交易性质不跟商品档案） */
+  /** 行级税率（自由输入 0–100 两位小数，0 = 免税；候选下拉展示常用法定档）：要票时
+   *  价外加收的参考口径，换商品保留手改值（税率跟交易性质不跟商品档案） */
   taxRate: number;
   remark?: string | null;
 }
@@ -54,11 +54,12 @@ function normRate(v: unknown): number {
   return Number.isFinite(n) ? Math.min(100, Math.max(0.01, n)) : 100;
 }
 
-/** 税率归一：法定枚举外一律回默认税率（DEFAULT_TAX_RATE，与 normRate 非法按 100 同哲学——
- *  兜底在提交前，枚举强校验在契约层 taxRateSchema）；供列定义与提交映射共用 */
+/** 税率归一：自由输入钳进 [0, 100]（两位小数精度由契约 taxRateSchema 把关，与 normRate
+ *  同哲学——兜底在提交前，非法值回默认税率 0）；供列定义与提交映射共用 */
 export function normTax(v: unknown): number {
   const n = Number(v);
-  return (TAX_RATE_OPTIONS as readonly number[]).includes(n) ? n : DEFAULT_TAX_RATE;
+  if (!Number.isFinite(n)) return DEFAULT_TAX_RATE;
+  return Math.min(100, Math.max(0, n));
 }
 
 /**

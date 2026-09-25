@@ -173,16 +173,14 @@ const priceSuggest: EntrySuggest = {
   width: 360,
 };
 
-// 税率候选（法定枚举，决策格范式与单价格同款）：openAll 落格/点击重开即全集（6 档
-// 法定枚举一次看全，格内现值不是过滤意图——组件层区分，见 EntrySuggest.openAll）+
-// 无预选——层开时 Enter/Tab 跳过不打扰键盘流，↓ 导航或点选才采用；真打字才前缀过滤
-// （"1" → 13/1）。候选 0 标"0%（免税）"说明含义，浏览态由列 format 降噪显示"—"
+// 税率候选（与单价格参考面板同范式，纯展示参考）：search 无视关键词——落格/打字
+// 始终展示同一组常用法定税率，不随输入过滤；无预选——层开时 Enter/Tab 跳过不打扰
+// 键盘流，↓ 导航或点选才显式采用。税率本身自由输入（0–100 两位小数，契约把关），
+// 候选只是快捷采用常用档位。候选 0 标"0%（免税）"说明含义，浏览态由列 format 降噪
+// 显示"—"
 type TaxRateItem = { rate: number };
 const taxRateSuggest: EntrySuggest = {
-  search: (keyword) => {
-    const kw = keyword.trim();
-    return TAX_RATE_OPTIONS.filter((r) => String(r).startsWith(kw)).map((rate) => ({ rate }));
-  },
+  search: () => TAX_RATE_OPTIONS.map((rate) => ({ rate })),
   itemKey: (it) => String((it as TaxRateItem).rate),
   render: (it) => {
     const r = (it as TaxRateItem).rate;
@@ -192,9 +190,7 @@ const taxRateSuggest: EntrySuggest = {
     (row as PosLine).taxRate = (it as TaxRateItem).rate;
   },
   openOnActivate: true,
-  openAll: true,
   noInitialHighlight: true,
-  emptyText: '无匹配税率（回车跳下一格）',
   width: 180,
 };
 

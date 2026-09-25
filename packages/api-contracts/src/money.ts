@@ -6,7 +6,6 @@ import {
   MAX_DISCOUNT_RATE,
   MIN_DISCOUNT_RATE,
   type MoneyScale,
-  TAX_RATE_OPTIONS,
 } from '@butler/money-core';
 
 // ---------------------------------------------------------------------------
@@ -63,16 +62,16 @@ export const discountRateSchema = () =>
     .max(MAX_DISCOUNT_RATE, '折扣率不合法')
     .refine((v) => /^\d+(\.\d{1,2})?$/.test(String(v)), '最多两位小数');
 
-// 税率（number，不含税价口径）：法定枚举 13/9/6/3/1/0（0 = 免税）。
-// 枚举唯一事实源 = money-core TAX_RATE_OPTIONS；内核 taxOf 只做范围护栏，
-// 枚举合法性在此处把关（输入端拒绝，非枚举值不允许静默归一）
+// 税率（number，不含税价口径）：自由输入 0–100、最多两位小数（0 = 免税）。
+// 常用候选清单唯一事实源 = money-core TAX_RATE_OPTIONS（开单候选下拉展示用，
+// 非输入约束）；内核 taxOf 只做范围护栏，范围与精度合法性在此处把关
+// （输入端拒绝，不静默归一——与 discountRateSchema 同构）
 export const taxRateSchema = () =>
   z
     .number({ error: '税率必须为数字' })
-    .refine(
-      (v) => (TAX_RATE_OPTIONS as readonly number[]).includes(v),
-      `税率必须是 ${TAX_RATE_OPTIONS.join('/')} 之一`,
-    );
+    .min(0, '税率不能小于 0')
+    .max(100, '税率不能大于 100')
+    .refine((v) => /^\d+(\.\d{1,2})?$/.test(String(v)), '税率最多两位小数');
 
 // ---------------------------------------------------------------------------
 // 响应体 DTO 工厂（严格：只接受 canonical 固定位数文本，不归一）

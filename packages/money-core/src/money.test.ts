@@ -128,10 +128,14 @@ describe('lineAmount 行金额（唯一取整点）', () => {
 });
 
 describe('taxOf 行税额（不含税价口径，价外加收参考）', () => {
-  it('默认税率必须落在法定枚举内（DEFAULT_TAX_RATE 守卫）', () => {
+  it('默认税率必须落在候选清单内（DEFAULT_TAX_RATE 守卫）', () => {
     assert.ok((TAX_RATE_OPTIONS as readonly number[]).includes(DEFAULT_TAX_RATE));
     // 金额 100 时税额 = 税率本身，顺带验证默认值可直接参与折算
     assert.equal(taxOf('100', DEFAULT_TAX_RATE).toFixed(2), DEFAULT_TAX_RATE.toFixed(2));
+  });
+
+  it('自由输入税率（非枚举值）：100 × 13.5% = 13.50', () => {
+    assert.equal(taxOf('100', 13.5).toFixed(2), '13.50');
   });
 
   it('基本折算：100 × 13% = 13.00；价税合计 = 金额 + 税额 恒等', () => {

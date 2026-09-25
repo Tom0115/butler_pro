@@ -162,7 +162,7 @@ export const SalesItemInputSchema = z.object({
   unit: z.string().max(20).nullable().default(null),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
   discountRate: discountRateSchema().default(100),
-  /** 行级税率（法定枚举 13/9/6/3/1/0，默认 0 = 免税，零售常态不开票）；退回行由原单行继承 */
+  /** 行级税率（自由输入 0–100 两位小数，默认 0 = 免税，零售常态不开票；常用候选见 TAX_RATE_OPTIONS）；退回行由原单行继承 */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
   remark: z.string().max(200).nullable().default(null),
 });
@@ -334,7 +334,7 @@ export const SaleReturnItemInputSchema = z.object({
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 退回 = 原售价默认可改；换出 = 现售价 */
   unitPrice: amount('单价必须是数字'),
-  /** 行级税率（原单带入的退回行继承原行；换出/手选行默认 0 = 免税） */
+  /** 行级税率（自由输入 0–100 两位小数；原单带入的退回行继承原行；换出/手选行默认 0 = 免税） */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
 });
 export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
