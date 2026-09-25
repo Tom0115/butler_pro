@@ -27,6 +27,13 @@ const { data: detail } = useQuery({
 const itemColumns: DataTableColumn<SalesOrderItem>[] = [
   { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
   { field: 'qty', headerName: '数量', width: 80 },
+  // 档案售价快照（下单/改单时点）：null = 自定义行/存量历史行
+  {
+    field: 'listPrice',
+    headerName: '档案售价',
+    width: 90,
+    valueFormatter: (p) => (p.value == null ? '—' : money(p.value)),
+  },
   { field: 'unitPrice', headerName: '成交价', width: 90, valueFormatter: (p) => money(p.value) },
   { field: 'discountRate', headerName: '折扣', width: 70, valueFormatter: (p) => `${p.value}%` },
   { field: 'amount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },

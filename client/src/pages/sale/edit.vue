@@ -27,6 +27,7 @@ interface EditLine {
   spec: string | null;
   unitName: string | null;
   unit: string | null; // 自定义行手输单位（标准行由档案带出）
+  listPrice: string | null; // 档案售价快照（只读展示；服务端在保存时按档案刷新，不随提交上送）
   qty: string | null;
   unitPrice: string | null;
   discountRate: number;
@@ -67,6 +68,7 @@ watch(
       spec: it.spec,
       unitName: it.unitName,
       unit: it.unitName,
+      listPrice: it.listPrice,
       qty: it.qty,
       unitPrice: it.unitPrice,
       discountRate: it.discountRate,
@@ -178,6 +180,12 @@ const lineColumns: DataTableColumn<EditLine>[] = [
     },
   },
   { field: 'unitName', headerName: '单位', width: 60, valueFormatter: (p) => p.value ?? '—' },
+  {
+    field: 'listPrice',
+    headerName: '档案售价',
+    width: 90,
+    valueFormatter: (p) => p.value ?? '—',
+  },
   {
     field: 'unitPrice',
     headerName: '折后单价',

@@ -62,6 +62,8 @@ export const SalesOrderItemDtoSchema = z.object({
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
   qty: moneyDtoSchema(),
+  /** 档案售价快照（行创建时点商品 sale_price，服务端写入；null = 自定义行/存量历史行） */
+  listPrice: moneyDtoSchema().nullable(),
   unitPrice: moneyDtoSchema(), // 折后成交价
   discountRate: z.number(),
   costPrice: costDtoSchema().nullable(), // 仅出库后有快照；product.cost 权限过滤；自定义行恒 null

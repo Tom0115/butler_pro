@@ -228,6 +228,7 @@ export class SaleService {
                   productId: l.productId != null ? BigInt(l.productId) : null,
                   productName: l.productName ?? null,
                   unitName: l.unitName ?? null,
+                  listPrice: l.listPrice ?? null,
                   qty: qtyText(l.qty),
                   unitPrice: moneyText(l.unitPrice),
                   discountRate: l.discountRate.toFixed(2),
@@ -400,6 +401,7 @@ export class SaleService {
               productId: l.productId != null ? BigInt(l.productId) : null,
               productName: l.productName ?? null,
               unitName: l.unitName ?? null,
+              listPrice: l.listPrice ?? null,
               qty: qtyText(l.qty),
               unitPrice: moneyText(l.unitPrice),
               discountRate: l.discountRate.toFixed(2),
@@ -558,7 +560,7 @@ export class SaleService {
     assertNoDuplicateProductIds(standard.map((i) => i.productId as number));
     const products = await this.prisma.product.findMany({
       where: { id: { in: standard.map((i) => BigInt(i.productId as number)) } },
-      select: { id: true, name: true },
+      select: { id: true, name: true, salePrice: true },
     });
     const byId = new Map(products.map((p) => [Number(p.id), p]));
     return items.map((i) => {
@@ -569,6 +571,7 @@ export class SaleService {
           productId: null,
           productName: name,
           unitName: (i.unit ?? '').trim() || null,
+          listPrice: null,
           qty: i.qty,
           unitPrice: i.unitPrice,
           discountRate: i.discountRate,
@@ -582,6 +585,7 @@ export class SaleService {
         productId: i.productId,
         productName: null,
         unitName: null,
+        listPrice: moneyText(p.salePrice),
         qty: i.qty,
         unitPrice: i.unitPrice,
         discountRate: i.discountRate,
@@ -659,6 +663,7 @@ export class SaleService {
         spec: i.product?.spec ?? null,
         unitName: i.productId != null ? (i.product?.unit?.name ?? null) : (i.unitName ?? null),
         qty: qtyText(i.qty),
+        listPrice: i.listPrice != null ? moneyText(i.listPrice) : null,
         unitPrice: moneyText(i.unitPrice),
         discountRate: Number(i.discountRate),
         costPrice: canSeeCost && i.costPrice != null ? costText(i.costPrice) : null,
