@@ -14,7 +14,7 @@ import { neg } from '../../common/utils/money.js';
 
 type Tx = Prisma.TransactionClient;
 
-/** 出库行（金额已按 money.md 口径折算：qty/unitPrice/amount 为 canonical 两位文本） */
+/** 出库行（金额已按 money.md 口径折算：qty/unitPrice/amount/taxAmount 为 canonical 两位文本） */
 export interface SaleOutboundLine {
   /** null = 自定义行（非库存商品，不出库不扣库存不记成本） */
   productId: number | null;
@@ -25,7 +25,11 @@ export interface SaleOutboundLine {
   qty: string;
   unitPrice: string;
   discountRate: number;
+  /** 行级税率存档（法定枚举，0 = 免税）；出库管道不消费，仅随建行落库 */
+  taxRate: number;
   amount: string;
+  /** 行税额快照 = round2(amount × taxRate/100)；要票参考不进应收，出库管道不消费 */
+  taxAmount: string;
   remark: string | null;
 }
 

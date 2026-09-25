@@ -15,7 +15,7 @@ import {
   sub,
   toCents,
 } from './engine.js';
-import { allocate, applyDiscountRate, lineAmount } from './rules.js';
+import { allocate, applyDiscountRate, lineAmount, taxOf } from './rules.js';
 import { MoneyError } from './money-error.js';
 
 // 金额计算内核单测（AGENTS money.md 钱相关设计，2026-09-05 strict string 定稿；
@@ -123,6 +123,39 @@ describe('lineAmount 行金额（唯一取整点）', () => {
 
   it('小数数量：2.55 × 0.5 = 1.275 → 1.28（half-up）', () => {
     assert.equal(lineAmount('2.55', '0.5').toFixed(2), '1.28');
+  });
+});
+
+describe('taxOf 行税额（不含税价口径，价外加收参考）', () => {
+  it('基本折算：100 × 13% = 13.00；价税合计 = 金额 + 税额 恒等', () => {
+    const tax = taxOf('100', 13);
+    assert.equal(tax.toFixed(2), '13.00');
+    assert.equal(add('100', tax).toFixed(2), '113.00');
+  });
+
+  it('half-up 取整：12.35 × 13% = 1.6055 → 1.61', () => {
+    assert.equal(taxOf('12.35', 13).toFixed(2), '1.61');
+  });
+
+  it('微小金额税额取整为 0：0.01 × 13% = 0.00', () => {
+    assert.equal(taxOf('0.01', 13).toFixed(2), '0.00');
+  });
+
+  it('免税（税率 0）恒为 0；税率 100 等于金额本身', () => {
+    assert.equal(taxOf('88.88', 0).toFixed(2), '0.00');
+    assert.equal(taxOf('88.88', 100).toFixed(2), '88.88');
+  });
+
+  it('金额 0 无税；结果 -0 归一为 0.00', () => {
+    assert.equal(taxOf('0', 13).toFixed(2), '0.00');
+    assert.equal(taxOf('0', 13).isNegative(), false);
+  });
+
+  it('非法税率 fail-fast（负数 / 超 100 / NaN / number 外类型）', () => {
+    assert.throws(() => taxOf('10', -1), MoneyError);
+    assert.throws(() => taxOf('10', 100.01), MoneyError);
+    assert.throws(() => taxOf('10', Number.NaN), MoneyError);
+    assert.throws(() => taxOf('10', '13' as unknown as number), MoneyError);
   });
 });
 

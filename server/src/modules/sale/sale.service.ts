@@ -19,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, lineAmount, dec, moneyText, qtyText, costText, type DecInput } from '../../common/utils/money.js';
+import { add, lineAmount, taxOf, dec, div, moneyText, mul, qtyText, costText, round2, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
@@ -154,9 +154,31 @@ export class SaleService {
       },
       _sum: { qty: true },
     });
-    const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & { returnedQty: string };
+    const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & {
+      returnedQty: string;
+      invoiceSummary: { taxAmount: string; amountWithTax: string };
+    };
     dto.returnedQty = qtyText(agg._sum.qty ?? '0');
+    dto.invoiceSummary = this.invoiceSummaryOf(row.items, row.totalAmount, row.discountAmount);
     return dto;
+  }
+
+  /** 要票价税参考（不含税价口径，纯展示派生不落库）：Σ行税额（折前存档）；有整单优惠时
+   *  按净额同比例折算——税额参考 = round2(净额 × Σ税额 ÷ 折前)，价税合计 = 净额 + 税额参考
+   *  （无优惠时比例恒 1，退化为 Σ(金额 + 税额) 直接加法，与 D8 退货按比例折算同构） */
+  private invoiceSummaryOf(
+    items: Array<{ taxAmount: DecInput }>,
+    totalAmount: DecInput,
+    discountAmount: DecInput,
+  ): { taxAmount: string; amountWithTax: string } {
+    const net = dec(totalAmount);
+    const gross = add(totalAmount, discountAmount);
+    const sumTax = add(...items.map((i) => i.taxAmount));
+    const ratioTax = gross.gt(0) ? round2(div(mul(net, sumTax), gross)) : sumTax;
+    return {
+      taxAmount: moneyText(ratioTax),
+      amountWithTax: moneyText(add(net, ratioTax)),
+    };
   }
 
   /**
@@ -232,7 +254,9 @@ export class SaleService {
                   qty: qtyText(l.qty),
                   unitPrice: moneyText(l.unitPrice),
                   discountRate: l.discountRate.toFixed(2),
+                  taxRate: l.taxRate.toFixed(2),
                   amount: l.amount,
+                  taxAmount: l.taxAmount,
                   remark: l.remark,
                 })),
               },
@@ -290,7 +314,9 @@ export class SaleService {
         qty: qtyText(i.qty),
         unitPrice: moneyText(i.unitPrice),
         discountRate: Number(i.discountRate),
+        taxRate: Number(i.taxRate),
         amount: moneyText(i.amount),
+        taxAmount: moneyText(i.taxAmount),
         remark: i.remark,
       }));
       await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
@@ -405,7 +431,9 @@ export class SaleService {
               qty: qtyText(l.qty),
               unitPrice: moneyText(l.unitPrice),
               discountRate: l.discountRate.toFixed(2),
+              taxRate: l.taxRate.toFixed(2),
               amount: l.amount,
+              taxAmount: l.taxAmount,
               remark: l.remark,
             })),
           },
@@ -541,10 +569,10 @@ export class SaleService {
     };
   }
 
-  /** 折算行金额（money.md：行金额唯一取整点）。
-   *  qty/unitPrice 为契约 canonical 文本，出口 SaleOutboundLine 金额字段均为 canonical 文本。
-   *  自定义行（productId 空）：非库存商品——名称必填（服务端校验），不出库不扣库存不记成本，
-   *  名称/单位快照落库 */
+  /** 折算行金额与税额（money.md：行金额唯一取整点；税额 = round2(金额 × 税率/100)，
+   *  计算收口服务端算落库，前端只传税率）。qty/unitPrice 为契约 canonical 文本，出口
+   *  SaleOutboundLine 金额字段均为 canonical 文本。自定义行（productId 空）：非库存
+   *  商品——名称必填（服务端校验），不出库不扣库存不记成本，名称/单位快照落库 */
   private async buildLines(
     items: Array<{
       productId: number | null;
@@ -553,6 +581,7 @@ export class SaleService {
       qty: string;
       unitPrice: string;
       discountRate: number;
+      taxRate: number;
       remark: string | null;
     }>,
   ): Promise<SaleOutboundLine[]> {
@@ -564,6 +593,8 @@ export class SaleService {
     });
     const byId = new Map(products.map((p) => [Number(p.id), p]));
     return items.map((i) => {
+      const amount = lineAmount(i.unitPrice, i.qty);
+      const taxAmount = moneyText(taxOf(amount, i.taxRate));
       if (i.productId == null) {
         const name = (i.name ?? '').trim();
         if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
@@ -575,7 +606,9 @@ export class SaleService {
           qty: i.qty,
           unitPrice: i.unitPrice,
           discountRate: i.discountRate,
-          amount: moneyText(lineAmount(i.unitPrice, i.qty)),
+          taxRate: i.taxRate,
+          amount: moneyText(amount),
+          taxAmount,
           remark: i.remark,
         };
       }
@@ -589,7 +622,9 @@ export class SaleService {
         qty: i.qty,
         unitPrice: i.unitPrice,
         discountRate: i.discountRate,
-        amount: moneyText(lineAmount(i.unitPrice, i.qty)),
+        taxRate: i.taxRate,
+        amount: moneyText(amount),
+        taxAmount,
         remark: i.remark,
       };
     });
@@ -668,6 +703,8 @@ export class SaleService {
         discountRate: Number(i.discountRate),
         costPrice: canSeeCost && i.costPrice != null ? costText(i.costPrice) : null,
         amount: moneyText(i.amount),
+        taxRate: Number(i.taxRate),
+        taxAmount: moneyText(i.taxAmount),
         remark: i.remark,
       })),
     };

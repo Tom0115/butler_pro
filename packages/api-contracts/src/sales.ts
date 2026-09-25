@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { costDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, signedMoneyDtoSchema } from './money.js';
+import {
+  costDtoSchema,
+  discountRateSchema,
+  moneyDtoSchema,
+  moneySchema,
+  signedMoneyDtoSchema,
+  taxRateSchema,
+  DEFAULT_TAX_RATE,
+} from './money.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
@@ -9,6 +17,9 @@ import { costDtoSchema, discountRateSchema, moneyDtoSchema, moneySchema, signedM
 // unit_price = 折后成交单价；discount_rate 百分比存档（100 = 无折扣）。
 // 整单优惠（2026-09-25）：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），
 // 折前合计 = totalAmount + discountAmount；服务端钳制 0 ≤ 优惠 ≤ 折前合计。
+// 价税参考（2026-09-25，不含税价口径）：成交价即不含税裸价，行级 taxRate 存档 +
+// taxAmount = round2(amount × rate/100) 服务端算落库——纯参考不进应收/FIFO/余额，
+// 要票加收仍是手改单价的事，系统不产生第二种价格。
 // ---------------------------------------------------------------------------
 
 export const SALES_ORDER_STATUS = {
@@ -64,10 +75,14 @@ export const SalesOrderItemDtoSchema = z.object({
   qty: moneyDtoSchema(),
   /** 档案售价快照（行创建时点商品 sale_price，服务端写入；null = 自定义行/存量历史行） */
   listPrice: moneyDtoSchema().nullable(),
-  unitPrice: moneyDtoSchema(), // 折后成交价
+  unitPrice: moneyDtoSchema(), // 折后成交价（不含税口径）
   discountRate: z.number(),
   costPrice: costDtoSchema().nullable(), // 仅出库后有快照；product.cost 权限过滤；自定义行恒 null
   amount: moneyDtoSchema(),
+  /** 行级税率存档（0 = 免税）；不含税价口径，税额为要票价外加收的参考读数 */
+  taxRate: z.number(),
+  /** 行税额快照 = round2(amount × taxRate/100)，服务端算落库（计算收口，前端不传） */
+  taxAmount: moneyDtoSchema(),
   remark: z.string().nullable(),
 });
 
@@ -97,6 +112,14 @@ export const SalesOrderDtoSchema = z.object({
   canCancel: z.boolean(),
   /** 已退数量（退换货单聚合，direction=in，D7："已退 X 件"；仅详情返回） */
   returnedQty: moneyDtoSchema().optional(),
+  /** 开票参考（仅详情返回）：Σ行税额（折前）与要票价税合计；有整单优惠时价税合计按
+   *  净额同比例折算（净额 + round2(净额 × Σ税额 ÷ 折前)），纯展示派生不落库 */
+  invoiceSummary: z
+    .object({
+      taxAmount: moneyDtoSchema(),
+      amountWithTax: moneyDtoSchema(),
+    })
+    .optional(),
   items: z.array(SalesOrderItemDtoSchema).optional(), // 仅详情返回（已知坑⑩）
 });
 
@@ -139,6 +162,8 @@ export const SalesItemInputSchema = z.object({
   unit: z.string().max(20).nullable().default(null),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
   discountRate: discountRateSchema().default(100),
+  /** 行级税率（法定枚举 13/9/6/3/1/0，0 = 免税），默认 13；退货行由原单行继承 */
+  taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
   remark: z.string().max(200).nullable().default(null),
 });
 export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;
@@ -268,6 +293,10 @@ export const SaleReturnItemDtoSchema = z.object({
   unitPrice: moneyDtoSchema(),
   costPrice: costDtoSchema().nullable(),
   amount: moneyDtoSchema(),
+  /** 行级税率（从原销售行继承；换出行按默认）；0 = 免税 */
+  taxRate: z.number(),
+  /** 行税额快照 = round2(amount × taxRate/100)，服务端算落库 */
+  taxAmount: moneyDtoSchema(),
 });
 
 export type SaleReturnItemDto = z.infer<typeof SaleReturnItemDtoSchema>;
@@ -305,6 +334,8 @@ export const SaleReturnItemInputSchema = z.object({
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 退回 = 原售价默认可改；换出 = 现售价 */
   unitPrice: amount('单价必须是数字'),
+  /** 行级税率（原单带入的退回行继承原行；换出/手选行默认 13） */
+  taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
 });
 export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
 

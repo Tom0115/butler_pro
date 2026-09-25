@@ -17,7 +17,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, sub, lineAmount, neg, moneyText, qtyText, costText } from '../../common/utils/money.js';
+import { add, sub, lineAmount, taxOf, neg, moneyText, qtyText, costText } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
@@ -131,6 +131,9 @@ export class SaleReturnService {
                   qty: qtyText(i.qty),
                   unitPrice: moneyText(i.unitPrice),
                   amount: moneyText(lineAmount(i.unitPrice, i.qty)),
+                  // 行级税率（退回行由前端从原单行继承带出、换出行默认 13）；税额服务端算
+                  taxRate: i.taxRate.toFixed(2),
+                  taxAmount: moneyText(taxOf(lineAmount(i.unitPrice, i.qty), i.taxRate)),
                 })),
               },
             },
@@ -272,6 +275,8 @@ export class SaleReturnService {
         unitPrice: moneyText(i.unitPrice),
         costPrice: i.costPrice != null ? costText(i.costPrice) : null,
         amount: moneyText(i.amount),
+        taxRate: Number(i.taxRate),
+        taxAmount: moneyText(i.taxAmount),
       })),
     };
   }

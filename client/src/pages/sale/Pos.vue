@@ -5,6 +5,7 @@ defineOptions({ name: 'SalePos' });
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
+import { TAX_RATE_OPTIONS } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { fundApi } from '@/api/fund';
 import { partnerApi } from '@/api/partner';
@@ -19,9 +20,9 @@ import type { EntrySuggest } from '@/components/ui/entry-table';
 import { toastAction, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { money } from '@/utils/format';
-import { cmpMoney, modText, moneyText, subText, sumText } from '@/utils/money';
+import { cmpMoney, modText, moneyText, ratioPriceText, subText, sumText } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
-import { useSaleLines, type PosLine } from './use-sale-lines';
+import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
 
 /**
  * 销售开单（3.3，最高频页面）——单据式三段布局（2026-09-19 版式定稿）：
@@ -62,6 +63,7 @@ const {
   lines,
   filled,
   totalPreview,
+  taxTotalPreview,
   onBaseChange,
   onUnitPriceChange,
   onPicked,
@@ -170,9 +172,33 @@ const priceSuggest: EntrySuggest = {
   width: 360,
 };
 
+// 税率候选（法定枚举，决策格范式与单价格同款）：落格即弹 + 无预选——层开时 Enter/Tab
+// 跳过不打扰键盘流，↓ 导航或点选才采用；打字即前缀过滤（"1" → 13/1）。onPick 写
+// number 进格，浏览态由列 format 加 % 后缀（0 显示"免税"）
+type TaxRateItem = { rate: number };
+const taxRateSuggest: EntrySuggest = {
+  search: (keyword) => {
+    const kw = keyword.trim();
+    return TAX_RATE_OPTIONS.filter((r) => String(r).startsWith(kw)).map((rate) => ({ rate }));
+  },
+  itemKey: (it) => String((it as TaxRateItem).rate),
+  render: (it) => {
+    const r = (it as TaxRateItem).rate;
+    return r === 0 ? '0%（免税）' : `${r}%`;
+  },
+  onPick: (it, row) => {
+    (row as PosLine).taxRate = (it as TaxRateItem).rate;
+  },
+  openOnActivate: true,
+  noInitialHighlight: true,
+  emptyText: '无匹配税率（回车跳下一格）',
+  width: 180,
+};
+
 const columns = posLineColumns({
   suggest: nameSuggest,
   priceSuggest,
+  taxRateSuggest,
   onBaseChange,
   onUnitPriceChange,
 });
@@ -190,6 +216,14 @@ const discountValue = computed(() => {
 });
 const hasDiscount = computed(() => cmpMoney(discountValue.value, '0') > 0);
 const netTotal = computed(() => subText(totalPreview.value, discountValue.value));
+
+// 要票价税参考（纯展示不进应收，不含税价口径）：其中税额 = Σ行税额（折前）；有整单优惠时
+// 价税合计按净额同比例折算——税额参考 = round2(净额 × Σ税额 ÷ 折前)（复用 ratioPriceText，
+// 与服务端 detail invoiceSummary 同口径），无优惠时比例恒 1 退化为直接加法
+const hasTax = computed(() => cmpMoney(taxTotalPreview.value, '0') > 0);
+const invoiceTotal = computed(() =>
+  sumText(netTotal.value, ratioPriceText(taxTotalPreview.value, netTotal.value, totalPreview.value)),
+);
 
 type RoundOffTier = 'jiao' | 'yuan';
 const ROUND_OFF_LABELS: Record<RoundOffTier, string> = { jiao: '抹到角', yuan: '抹到元' };
@@ -294,6 +328,7 @@ const submitMut = useMutation({
         qty: l.qty!,
         unitPrice: l.unitPrice!,
         discountRate: Number(l.discountRate),
+        taxRate: normTax(l.taxRate),
         remark: l.remark?.trim() || null,
       })),
     });
@@ -330,7 +365,7 @@ const submitMut = useMutation({
     for (const d of e.details as Array<{ field?: string; message?: string }>) {
       const m =
         typeof d.field === 'string'
-          ? /^items\.(\d+)\.(qty|unitPrice|discountRate|productId)$/.exec(d.field)
+          ? /^items\.(\d+)\.(qty|unitPrice|discountRate|taxRate|productId)$/.exec(d.field)
           : null;
       if (!m) continue;
       const rowIdx = lines.value.indexOf(filled.value[Number(m[1])]);
@@ -467,6 +502,12 @@ function onPaidAmount(v: string) {
             class="text-[13px] leading-[1.5] text-black/45 line-through"
           >
             原价 {{ money(totalPreview) }}
+          </div>
+          <div
+            v-if="hasTax"
+            class="text-[13px] leading-[1.5] text-black/45"
+          >
+            要票价税合计 {{ money(invoiceTotal) }}（其中税额 {{ money(taxTotalPreview) }}）
           </div>
           <div
             v-if="settleHint"

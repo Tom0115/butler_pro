@@ -20,6 +20,8 @@ interface ReturnItemRow {
   productId?: number;
   qty?: string;
   unitPrice?: string;
+  /** 行级税率（原单带入的退回行继承原行；换出/手选行缺省 13，提交时兜底） */
+  taxRate?: number;
 }
 
 const props = defineProps<{ open: boolean }>();
@@ -83,6 +85,8 @@ watch(
           productId: it.productId,
           qty: it.qty,
           unitPrice: ratioPriceText(it.unitPrice, d.totalAmount, grossTotal),
+          // 税率继承原销售行（D9 退货联动口径；0 = 免税照带）
+          taxRate: it.taxRate,
         }));
       toastInfo(
         hasDiscount
@@ -132,6 +136,7 @@ const { mutateAsync: createAsync, isPending: creating } = useMutation({
           productId: i.productId!,
           qty: i.qty!,
           unitPrice: i.unitPrice!,
+          taxRate: i.taxRate ?? 13,
         })),
     }),
   onSuccess: ({ returnNo }) => {
@@ -175,12 +180,13 @@ function removeRow(index: number) {
   }
 }
 
-/** 切换方向 = 重置该行（清商品/数量/单价，对齐原版行为） */
+/** 切换方向 = 重置该行（清商品/数量/单价/税率，对齐原版行为——换出不继承退回行的税率） */
 function toggleDirection(item: ReturnItemRow) {
   item.direction = item.direction === 'out' ? 'in' : 'out';
   item.productId = undefined;
   item.qty = undefined;
   item.unitPrice = undefined;
+  item.taxRate = undefined;
 }
 
 const poOptions = computed(() =>

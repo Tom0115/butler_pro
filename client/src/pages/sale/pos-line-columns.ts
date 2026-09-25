@@ -1,7 +1,7 @@
 import type { EntryColumn, EntrySuggest } from '@/components/ui/entry-table';
 import { groupDigits } from '@/utils/format';
-import { cmpMoney, lineAmountText } from '@/utils/money';
-import type { PosLine } from './use-sale-lines';
+import { cmpMoney, lineAmountText, taxText } from '@/utils/money';
+import { normTax, type PosLine } from './use-sale-lines';
 
 // 低于进货价软警示（2026-09-24，warnBelow）：卖价 < 进货 = 亏本卖——清仓/人情/搭赠是合法
 // 场景所以只红不拦（"请确认你是有意的"，与零值警示同哲学）；快照来自选品（无 cost 权限者
@@ -16,6 +16,7 @@ function belowPurchase(line: PosLine, priceField: 'listPrice' | 'unitPrice'): st
 export function posLineColumns(fns: {
   suggest: EntrySuggest;
   priceSuggest: EntrySuggest;
+  taxRateSuggest: EntrySuggest;
   onBaseChange: (line: PosLine) => void;
   onUnitPriceChange: (line: PosLine) => void;
 }): EntryColumn[] {
@@ -107,6 +108,24 @@ export function posLineColumns(fns: {
       onChange: (row) => fns.onUnitPriceChange(row as PosLine),
       format: (row) => groupDigits(String((row as PosLine).unitPrice ?? '')),
     },
+    // 税率（2026-09-25，不含税价口径）：要票时价外加收的票面税率，法定枚举（下拉候选），
+    // 默认 13；换商品保留手改值（税率跟交易性质不跟档案）。0 = 免税显示"免税"
+    {
+      key: 'taxRate',
+      label: '税率',
+      width: 72,
+      align: 'right',
+      inputMode: 'decimal',
+      minimalDecimal: true,
+      emptyDefault: '13',
+      suggest: fns.taxRateSuggest,
+      // 浏览态带 % 后缀（与折扣率同款"浏览带格式、编辑裸值"）；存储/契约是裸百分比数字
+      format: (row) => {
+        const v = String((row as PosLine).taxRate ?? '').trim();
+        if (v === '') return '';
+        return v === '0' ? '免税' : `${v}%`;
+      },
+    },
     {
       key: 'amount',
       label: '金额',
@@ -119,6 +138,22 @@ export function posLineColumns(fns: {
         const effective = l.productId != null || (l.name ?? '').trim() !== '';
         return effective
           ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))
+          : '0.00';
+      },
+    },
+    // 税额（计算列只读）：round2(行金额 × 税率/100)，与服务端 taxOf 同口径——预览 = 落库。
+    // 纯参考不进应收（要票加收是手改单价的事），口径与金额列同为折前
+    {
+      key: 'taxAmount',
+      label: '税额',
+      width: 90,
+      align: 'right',
+      editable: false,
+      format: (row) => {
+        const l = row as PosLine;
+        const effective = l.productId != null || (l.name ?? '').trim() !== '';
+        return effective
+          ? groupDigits(taxText(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'), normTax(l.taxRate)))
           : '0.00';
       },
     },

@@ -10,8 +10,10 @@ export {
   MAX_MONEY_4,
   MIN_DISCOUNT_RATE,
   MAX_DISCOUNT_RATE,
+  TAX_RATE_OPTIONS,
+  DEFAULT_TAX_RATE,
 } from './constants.js';
-export type { MoneyScale } from './constants.js';
+export type { MoneyScale, TaxRate } from './constants.js';
 
 export { isMoneyTextShape, isMoneyTextInRange, isCanonicalMoneyText } from './shape.js';
 
@@ -37,4 +39,4 @@ export {
   fromCents,
 } from './engine.js';
 
-export { applyDiscountRate, lineAmount, allocate } from './rules.js';
+export { applyDiscountRate, lineAmount, taxOf, allocate } from './rules.js';

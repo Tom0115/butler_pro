@@ -1,4 +1,5 @@
 import type { ProductDto } from '@butler/api-contracts';
+import { DEFAULT_TAX_RATE, TAX_RATE_OPTIONS } from '@butler/api-contracts';
 import type { EntryRow } from '@/components/ui/entry-table';
 import {
   cmpMoney,
@@ -6,10 +7,12 @@ import {
   discountRateOf,
   lineAmountText,
   sumText,
+  taxText,
 } from '@/utils/money';
 
-/** 开单行状态（金额/数量为 canonical 文本，money.md string 模式；折扣率为百分比 number，
- *  格子里存的是原始输入文本，计算与提交前经 normRate 归一）。extends EntryRow = 行对象即表格行 */
+/** 开单行状态（金额/数量为 canonical 文本，money.md string 模式；折扣率/税率为百分比
+ *  number，格子里存的是原始输入文本，计算与提交前分别经 normRate/normTax 归一）。
+ *  extends EntryRow = 行对象即表格行 */
 export interface PosLine extends EntryRow {
   key: number;
   productId?: number;
@@ -25,9 +28,12 @@ export interface PosLine extends EntryRow {
   /** 档案进货价快照（选品时带出；无 product.cost 权限时服务端给 null）——下拉"进货价"行数据源 */
   purchasePrice?: string | null;
   qty: string | null;
-  /** 折后成交单价（canonical 文本，可直改抹零） */
+  /** 折后成交单价（canonical 文本，可直改抹零）——不含税口径 */
   unitPrice: string | null;
   discountRate: number;
+  /** 行级税率（法定枚举 13/9/6/3/1/0，0 = 免税）：要票时价外加收的参考口径，
+   *  换商品保留手改值（税率跟交易性质不跟商品档案） */
+  taxRate: number;
   remark?: string | null;
 }
 
@@ -38,6 +44,7 @@ const emptyLine = (): PosLine => ({
   qty: null,
   unitPrice: null,
   discountRate: 100,
+  taxRate: DEFAULT_TAX_RATE,
   remark: null,
 });
 
@@ -45,6 +52,13 @@ const emptyLine = (): PosLine => ({
 function normRate(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(100, Math.max(0.01, n)) : 100;
+}
+
+/** 税率归一：法定枚举外一律回默认 13（与 normRate 非法按 100 同哲学——兜底在提交前，
+ *  枚举强校验在契约层 taxRateSchema）；供列定义与提交映射共用 */
+export function normTax(v: unknown): number {
+  const n = Number(v);
+  return (TAX_RATE_OPTIONS as readonly number[]).includes(n) ? n : DEFAULT_TAX_RATE;
 }
 
 /**
@@ -122,11 +136,20 @@ export function useSaleLines() {
   const totalPreview = computed(() =>
     sumText(...filled.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),
   );
+  // 税额合计预览（不含税价口径）：Σ round2(行金额 × 归一税率)，与服务端 taxOf 同口径
+  const taxTotalPreview = computed(() =>
+    sumText(
+      ...filled.value.map((l) =>
+        taxText(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'), normTax(l.taxRate)),
+      ),
+    ),
+  );
 
   return {
     lines,
     filled,
     totalPreview,
+    taxTotalPreview,
     onBaseChange,
     onUnitPriceChange,
     onPicked,

@@ -14,7 +14,8 @@ import FormShell from '@/components/shells/FormShell.vue';
 import { PosNumberCell } from './pos-cells';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
-import { cmpMoney, lineAmountText, moneyText, subText, sumText } from '@/utils/money';
+import { cmpMoney, lineAmountText, moneyText, subText, sumText, taxText } from '@/utils/money';
+import { normTax } from './use-sale-lines';
 
 /** 销售单编辑（3.3）：pending 自由改；已出库单保存时服务端自动冲正重出（B6/D1） */
 
@@ -31,6 +32,7 @@ interface EditLine {
   qty: string | null;
   unitPrice: string | null;
   discountRate: number;
+  taxRate: number; // 行级税率（法定枚举，0 = 免税）；提交前 normTax 归一
 }
 
 let seq = 1;
@@ -72,6 +74,7 @@ watch(
       qty: it.qty,
       unitPrice: it.unitPrice,
       discountRate: it.discountRate,
+      taxRate: it.taxRate,
     }));
     pay.paymentMethod = d.paymentMethod;
     pay.paidAmount = d.paidAmount;
@@ -126,6 +129,7 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
           qty: l.qty!,
           unitPrice: l.unitPrice!,
           discountRate: l.discountRate,
+          taxRate: normTax(l.taxRate),
           remark: null,
         })),
     }),
@@ -213,12 +217,38 @@ const lineColumns: DataTableColumn<EditLine>[] = [
     },
   },
   {
+    field: 'taxRate',
+    headerName: '税率',
+    width: 70,
+    cellRenderer: PosNumberCell,
+    cellRendererParams: {
+      min: 0,
+      max: 100,
+      read: (row: EditLine) => row.taxRate,
+      write: (row: EditLine, v: string | number | null) =>
+        patch(row.key, { taxRate: v == null ? 13 : (v as number) }),
+    },
+  },
+  {
     colId: 'amount',
     headerName: '金额',
     width: 110,
     cellClass: 'ag-right-aligned-cell',
     headerClass: 'ag-right-aligned-header',
     valueGetter: (p) => (p.data ? lineAmountText(p.data.unitPrice ?? '0', p.data.qty ?? '0') : '0'),
+    valueFormatter: (p) => money(p.value),
+  },
+  {
+    colId: 'taxAmount',
+    headerName: '税额',
+    width: 90,
+    cellClass: 'ag-right-aligned-cell',
+    headerClass: 'ag-right-aligned-header',
+    // normTax 归一后折算——预览与提交口径一致（预览 = 落库）
+    valueGetter: (p) =>
+      p.data
+        ? taxText(lineAmountText(p.data.unitPrice ?? '0', p.data.qty ?? '0'), normTax(p.data.taxRate))
+        : '0.00',
     valueFormatter: (p) => money(p.value),
   },
   {

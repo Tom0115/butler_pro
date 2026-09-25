@@ -82,6 +82,13 @@ export function discountPriceText(unitPrice: MoneyInput, ratePercent: number): s
   return moneyText(dec(unitPrice).times(String(ratePercent)).div(100));
 }
 
+// 行税额 = round2(不含税金额 × 税率 / 100)（与内核 taxOf 同规则；不含税价口径，
+// 要票价外加收的参考读数）。展示层非法率归 0 而非 fail-fast（本层面向预览）
+export function taxText(amount: MoneyInput, ratePercent: number): string {
+  if (!Number.isFinite(ratePercent) || ratePercent < 0) return moneyText(0);
+  return moneyText(dec(amount).times(String(ratePercent)).div(100));
+}
+
 /** 由折后价反算折扣率（百分比语义；单价非正返回 100，结果钳制 0.01–100，两位 half-up；
  *  钳制边界 = 内核 MIN/MAX_DISCOUNT_RATE，与服务端校验同源） */
 export function discountRateOf(listPrice: MoneyInput, discountedPrice: MoneyInput): number {

@@ -31,12 +31,16 @@ const itemColumns: DataTableColumn<SalesOrderItem>[] = [
   {
     field: 'listPrice',
     headerName: '档案售价',
-    width: 90,
+    width: 84,
     valueFormatter: (p) => (p.value == null ? '—' : money(p.value)),
   },
-  { field: 'unitPrice', headerName: '成交价', width: 90, valueFormatter: (p) => money(p.value) },
-  { field: 'discountRate', headerName: '折扣', width: 70, valueFormatter: (p) => `${p.value}%` },
-  { field: 'amount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
+  { field: 'unitPrice', headerName: '成交价', width: 84, valueFormatter: (p) => money(p.value) },
+  { field: 'discountRate', headerName: '折扣', width: 80, valueFormatter: (p) => `${p.value}%` },
+  { field: 'amount', headerName: '金额', width: 88, valueFormatter: (p) => money(p.value) },
+  // 价税参考（不含税价口径）：行级税率 0 = 免税；税额 = round2(金额 × 税率/100) 落库快照。
+  // 列宽 ≥ DataTable minWidth 80 下限；抽屉 800 = fixed 列 580 + 商品 140 + 余量，不溢出
+  { field: 'taxRate', headerName: '税率', width: 80, valueFormatter: (p) => (p.value === 0 ? '免税' : `${p.value}%`) },
+  { field: 'taxAmount', headerName: '税额', width: 84, valueFormatter: (p) => money(p.value) },
 ];
 
 // 整单优惠（D8）：totalAmount 为折后净额（应收），折前合计 = 净额 + 优惠存档
@@ -44,12 +48,16 @@ const hasDiscount = computed(() => detail.value != null && cmpMoney(detail.value
 const grossAmount = computed(() =>
   detail.value != null ? sumText(detail.value.totalAmount, detail.value.discountAmount) : '0.00',
 );
+// 开票参考（服务端派生）：要票价税合计与其中税额；全免税单（税额 0）不展示免噪音
+const hasTax = computed(
+  () => detail.value?.invoiceSummary != null && cmpMoney(detail.value.invoiceSummary.taxAmount, '0') > 0,
+);
 </script>
 
 <template>
   <n-drawer
     :show="detailId != null"
-    :width="720"
+    :width="800"
     @update:show="(v: boolean) => !v && emit('close')"
   >
     <n-drawer-content :title="detail ? `销售单 ${detail.orderNo}` : '销售单详情'">
@@ -85,6 +93,12 @@ const grossAmount = computed(() =>
             label="整单优惠"
           >
             −{{ money(detail.discountAmount) }}
+          </n-descriptions-item>
+          <n-descriptions-item
+            v-if="hasTax"
+            label="要票价税合计"
+          >
+            {{ money(detail.invoiceSummary!.amountWithTax) }}（其中税额 {{ money(detail.invoiceSummary!.taxAmount) }}）
           </n-descriptions-item>
           <n-descriptions-item label="已收">
             {{ money(detail.paidAmount) }}

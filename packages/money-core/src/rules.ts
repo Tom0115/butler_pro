@@ -30,6 +30,20 @@ export function lineAmount(unitPrice: DecInput, qty: DecInput): Decimal {
   return round2(mul(dec(unitPrice), dec(qty)));
 }
 
+// 行税额：round2(不含税金额 × 税率 ÷ 100)——不含税价口径（2026-09-25）：
+// 成交价即裸价，税额是要票时价外加收的参考读数，不进应收；价税合计 = 金额 + 税额
+// （加法天然恒等，无价内拆分的尾差问题）。rate 经 String(rate) 转 Decimal，
+// 杜绝 double 污染；枚举合法性（TAX_RATE_OPTIONS）由契约层把关，此处只拦范围
+export function taxOf(amount: DecInput, ratePercent: number): Decimal {
+  if (typeof ratePercent !== 'number' || !Number.isFinite(ratePercent)) {
+    throw new MoneyError(`非法税率: ${describe(ratePercent)}`);
+  }
+  if (ratePercent < 0 || ratePercent > 100) {
+    throw new MoneyError(`税率须在 0–100 之间: ${ratePercent}`);
+  }
+  return round2(mul(dec(amount), String(ratePercent)).div(100));
+}
+
 /**
  * 最大余数法分摊：总额按权重拆成 n 份，Σ结果 ≡ round2(total) 一分不差
  * - 权重可为 0（得 0 份），权重和为负/为 0 抛错

@@ -15,3 +15,10 @@ export type MoneyScale = 2 | 4;
 // 折扣率合法范围（百分比语义，100 = 无折扣；免费 0 与负折扣不合法）
 export const MIN_DISCOUNT_RATE = 0.01;
 export const MAX_DISCOUNT_RATE = 100;
+
+// 法定税率枚举（%，不含税价口径）：成交价为裸价、要票时价外加收的票面税率。
+// 13 货物 / 9 农产品等 / 6 服务 / 3 与 1 小规模征收率 / 0 免税（税额恒 0）。
+// 枚举校验在契约层（taxRateSchema），内核 taxOf 只做 0–100 范围护栏
+export const TAX_RATE_OPTIONS = [13, 9, 6, 3, 1, 0] as const;
+export type TaxRate = (typeof TAX_RATE_OPTIONS)[number];
+export const DEFAULT_TAX_RATE = 13;

@@ -5,6 +5,8 @@
 // discount_amount = 整单优惠（抹零/砍价让利，2026-09-25）：total_amount 存折后净额
 // （应收口径，FIFO/报表/余额全下游消费净额），折前合计 = total_amount + discount_amount。
 // cost_price = 出库时点均价快照（A4，锁毛利）；pending 单执行出库时才写入。
+// 价税参考（2026-09-25，不含税价口径）：成交价即裸价，行级 tax_rate/tax_amount 为
+// 要票价外加收的参考读数（税额 = round2(amount × rate/100)，服务端算），不进应收。
 // 支付方式枚举 PaymentMethod 归资金域，定义在 fund.prisma（销售现结与退换货结算共用）。
 
 enum SalesOrderStatus {
@@ -62,7 +64,9 @@ model SalesOrderItem {
   unitPrice    Decimal    @map("unit_price") @db.Decimal(12, 2) // 折后成交单价（默认商品售价，可改）
   discountRate Decimal    @default(100) @map("discount_rate") @db.Decimal(5, 2) // 折扣率存档（100 = 无折扣）
   costPrice    Decimal?   @map("cost_price") @db.Decimal(12, 4) // 出库时点均价快照（A4）；自定义行恒 null
-  amount       Decimal    @db.Decimal(12, 2) // = round2(qty × unitPrice)
+  amount       Decimal    @db.Decimal(12, 2) // = round2(qty × unitPrice)（不含税口径）
+  taxRate      Decimal    @default(13) @map("tax_rate") @db.Decimal(5, 2) // 行级税率存档（法定枚举 13/9/6/3/1/0，0 = 免税；2026-09-25）：存量行统一回填 13
+  taxAmount    Decimal    @default(0) @map("tax_amount") @db.Decimal(12, 2) // 行税额快照 = round2(amount × rate/100)（服务端算落库）；要票参考不进应收
   remark       String?    @db.VarChar(200)
 
   @@index([salesOrderId])
@@ -123,6 +127,8 @@ model SaleReturnItem {
   unitPrice     Decimal         @map("unit_price") @db.Decimal(12, 2) // 退回=原售价默认可改；换出=现售价
   costPrice     Decimal?        @map("cost_price") @db.Decimal(12, 4) // 当时均价快照（退回扣回/换出计成本）
   amount        Decimal         @db.Decimal(12, 2) // = round2(qty × unitPrice)
+  taxRate       Decimal         @default(13) @map("tax_rate") @db.Decimal(5, 2) // 行级税率（退回行继承原销售行；换出行默认 13；0 = 免税）
+  taxAmount     Decimal         @default(0) @map("tax_amount") @db.Decimal(12, 2) // 行税额快照 = round2(amount × rate/100)；存量行回填 13% 口径
 
   @@index([returnOrderId])
   @@index([productId])
