@@ -180,6 +180,43 @@ export const CustomerStatsSchema = z.object({
 
 export type CustomerStatsDto = z.infer<typeof CustomerStatsSchema>;
 
+// ---------------- 客户对账单（2026-09-24，客户域增强③） ----------------
+
+// 对账口径与往来下钻同源（同一份条目构造）：期初（窗口前滚动余额）→ 窗口内逐笔（含滚动
+// 余额）→ 期末（= 当前全量余额）；时间窗为业务日期闭区间（saleDate 口径，坑⑪）
+export const CustomerStatementQuerySchema = z.object({
+  id: z.number().int(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'startDate 须为 YYYY-MM-DD'),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'endDate 须为 YYYY-MM-DD'),
+});
+
+export type CustomerStatementQuery = z.infer<typeof CustomerStatementQuerySchema>;
+
+export const CustomerStatementRowSchema = z.object({
+  date: z.string(),
+  kind: z.string(),
+  refNo: z.string().nullable(),
+  increase: z.string(),
+  decrease: z.string(),
+  balance: z.string(),
+});
+
+export const CustomerStatementResultSchema = z.object({
+  /** 档案快照（打印页头） */
+  customer: z.object({ id: z.number().int(), name: z.string(), phone: z.string().nullable() }),
+  openingBalance: z.string(),
+  closingBalance: z.string(),
+  entries: z.array(CustomerStatementRowSchema),
+  totals: z.object({
+    sales: z.string(),
+    returned: z.string(),
+    exchanged: z.string(),
+    received: z.string(),
+  }),
+});
+
+export type CustomerStatementResult = z.infer<typeof CustomerStatementResultSchema>;
+
 // ---------------- 端点 ----------------
 
 export const partnerContracts = {
@@ -224,6 +261,11 @@ export const partnerContracts = {
   customerStats: defineEndpoint('POST', '/partner/customer/stats', {
     body: CustomerIdSchema,
     response: CustomerStatsSchema,
+  }),
+  /** 客户对账单：期初→窗口内逐笔→期末（打印/对账口径与下钻同源） */
+  customerStatement: defineEndpoint('POST', '/partner/customer/statement', {
+    body: CustomerStatementQuerySchema,
+    response: CustomerStatementResultSchema,
   }),
   customerBatchDelete: defineEndpoint('POST', '/partner/customer/batch-delete', {
     body: CustomerBatchIdsSchema,

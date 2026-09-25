@@ -10,6 +10,7 @@ import type {
   CustomerDto,
   CustomerListQuery,
   CustomerSaveDto,
+  CustomerStatementQuery,
   SupplierDto,
   SupplierListQuery,
   SupplierSaveDto,
@@ -17,7 +18,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { formatDateTime, formatDate } from '../../common/utils/date.js';
+import { formatDateTime, formatDate, parseDate } from '../../common/utils/date.js';
 import { dec, moneyText, type DecInput } from '../../common/utils/money.js';
 import { FundBalanceService } from '../fund/fund-balance.service.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -331,6 +332,29 @@ export class PartnerService {
         totalAmount: moneyText(o.totalAmount),
         status: o.status as 'pending' | 'completed',
       })),
+    };
+  }
+
+  /**
+   * 客户对账单（2026-09-24，客户域增强③）：期初（窗口前余额）→ 窗口内逐笔（含滚动余额）
+   * → 期末。条目构造与往来下钻同源（fund 域 buildReceivableEntries），打印口径唯一。
+   */
+  async customerStatement(query: CustomerStatementQuery) {
+    const c = await this.prisma.customer.findUnique({
+      where: { id: BigInt(query.id) },
+      select: { id: true, name: true, phone: true },
+    });
+    if (!c) {
+      throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+    }
+    const statement = await this.fundBalance.customerStatement(
+      query.id,
+      parseDate(query.startDate),
+      parseDate(query.endDate),
+    );
+    return {
+      customer: { id: Number(c.id), name: c.name, phone: c.phone },
+      ...statement,
     };
   }
 

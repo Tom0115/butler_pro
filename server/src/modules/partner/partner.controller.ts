@@ -8,12 +8,14 @@ import {
   CustomerSaveSchema,
   CustomerIdSchema,
   CustomerBatchIdsSchema,
+  CustomerStatementQuerySchema,
   type CustomerBatchDeleteResult,
   type CustomerBatchIdsDto,
   type CustomerDto,
   type CustomerListQuery,
   type CustomerListRowDto,
   type CustomerSaveDto,
+  type CustomerStatementQuery,
   type SupplierDto,
   type SupplierListQuery,
   type SupplierSaveDto,
@@ -135,6 +137,16 @@ export class PartnerController {
   @RequirePermissions('partner.view')
   customerStats(@Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number }) {
     return this.partner.customerStats(dto.id);
+  }
+
+  // 客户对账单（打印/对账）：读侧，partner.view
+
+  @Post('customer/statement')
+  @RequirePermissions('partner.view')
+  customerStatement(
+    @Body(new ZodValidationPipe(CustomerStatementQuerySchema)) query: CustomerStatementQuery,
+  ) {
+    return this.partner.customerStatement(query);
   }
 
   @Post('customer/batch-delete')

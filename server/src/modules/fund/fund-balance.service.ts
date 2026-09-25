@@ -177,8 +177,8 @@ export class FundBalanceService {
 
   // ---------------- 往来下钻（期初 → 逐笔 → 滚动余额） ----------------
 
-  /** 客户往来下钻：期初 → 逐笔（销售/退回/换出/收款）→ 滚动余额 */
-  async receivableFlow(customerId: number) {
+  /** 客户往来条目构造（下钻与对账单共用）：销售/退回/换出/收款，按时间 + id 序 */
+  private async buildReceivableEntries(customerId: number) {
     const c = await this.prisma.customer.findUniqueOrThrow({ where: { id: BigInt(customerId) } });
     const opening = c.openingBalance;
     type Entry = { date: Date; seq: number; kind: string; refNo: string | null; inc: DecInput; dec: DecInput };
@@ -208,6 +208,63 @@ export class FundBalanceService {
       entries.push({ date: p.bizDate, seq: Number(p.id) * 10 + 3, kind: '收款', refNo: p.paymentNo, inc: '0', dec: p.amount });
     }
     entries.sort((a, b) => a.date.getTime() - b.date.getTime() || a.seq - b.seq);
+    return { opening, entries };
+  }
+
+  /**
+   * 客户对账单（2026-09-24，客户域增强③）：期初（窗口前余额）→ 窗口内逐笔（含滚动余额）
+   * → 期末（= 当前全量余额）。打印/对账口径与下钻同源——同一份条目构造。
+   */
+  async customerStatement(customerId: number, startDate: Date, endDate: Date) {
+    const { opening, entries } = await this.buildReceivableEntries(customerId);
+    let running = round2(opening);
+    // 窗口前余额 = 期初 + 窗口前全部条目净额（滚动到窗口起点）
+    let openingAtWindow = running;
+    const inWindow: Array<{ date: string; kind: string; refNo: string | null; increase: string; decrease: string; balance: string }> = [];
+    const endExclusive = new Date(endDate);
+    endExclusive.setDate(endExclusive.getDate() + 1); // endDate 为业务日期闭区间终点
+    const totals = { sales: 0, returned: 0, exchanged: 0, received: 0 };
+    // 期末 = 窗口结束时点余额（窗口内最后一条的滚动值；无窗口内条目 = 期初）——
+    // 不是当前全量余额：窗口之后的交易不进这张单
+    let closingAtWindow: number | null = null;
+    for (const e of entries) {
+      running = add(running, sub(e.inc, e.dec));
+      const inWin = e.date >= startDate && e.date < endExclusive;
+      if (inWin) {
+        closingAtWindow = toCents(running);
+        inWindow.push({
+          date: formatDateTime(e.date).slice(0, 10),
+          kind: e.kind,
+          refNo: e.refNo,
+          increase: moneyText(e.inc),
+          decrease: moneyText(e.dec),
+          balance: moneyText(running),
+        });
+        if (e.kind === '销售出库') totals.sales += toCents(e.inc);
+        else if (e.kind === '销售退回') totals.returned += toCents(e.dec);
+        else if (e.kind === '换出') totals.exchanged += toCents(e.inc);
+        else if (e.kind === '收款') totals.received += toCents(e.dec);
+      } else if (e.date < startDate) {
+        openingAtWindow = running;
+      }
+    }
+    const fmt = (cents: number) => moneyText(fromCents(cents));
+    return {
+      openingBalance: moneyText(openingAtWindow),
+      closingBalance: fmt(closingAtWindow ?? toCents(openingAtWindow)),
+      entries: inWindow,
+      totals: {
+        sales: fmt(totals.sales),
+        returned: fmt(totals.returned),
+        exchanged: fmt(totals.exchanged),
+        received: fmt(totals.received),
+      },
+    };
+  }
+
+  /** 客户往来下钻：期初 → 逐笔（销售/退回/换出/收款）→ 滚动余额 */
+  async receivableFlow(customerId: number) {
+    const { opening, entries } = await this.buildReceivableEntries(customerId);
     let balance = round2(opening);
     const flows = entries.map((e) => {
       balance = add(balance, sub(e.inc, e.dec));
