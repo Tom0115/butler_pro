@@ -1,5 +1,5 @@
 import type { EntryColumn, EntrySuggest } from '@/components/ui/entry-table';
-import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
+import { DEFAULT_TAX_RATE, MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE } from '@butler/api-contracts';
 import { groupDigits } from '@/utils/format';
 import { cmpMoney, lineAmountText, taxText } from '@/utils/money';
 import { normTax, type PosLine } from './use-sale-lines';
@@ -85,6 +85,10 @@ export function posLineColumns(fns: {
       inputMode: 'decimal',
       minimalDecimal: true,
       emptyDefault: '100',
+      // 语义值域落格钳制（与 normRate/契约 discountRateSchema 同口径 0.01–100）：显示=生效，
+      // 消除"输 150% 显示 150、生效 100"的分裂
+      min: MIN_DISCOUNT_RATE,
+      max: MAX_DISCOUNT_RATE,
       onChange: (row) => fns.onBaseChange(row as PosLine),
       // 浏览态带 % 后缀、编辑态裸数值；空值显示空——"无折扣按 100 计"的兜底在 normRate，
       // 显示层不强加。满折扣（100）降噪显示 —（每行 100 是最大噪音源，与编码/品牌空值 — 同款
@@ -137,6 +141,10 @@ export function posLineColumns(fns: {
       inputMode: 'decimal',
       minimalDecimal: true,
       emptyDefault: String(DEFAULT_TAX_RATE),
+      // 语义值域落格钳制（与 normTax/契约 taxRateSchema 同口径 0–100）：输 150 落格即 100，
+      // 显示=生效（此前 normTax 只在提交时静默钳制，格子仍显示 150）
+      min: 0,
+      max: 100,
       suggest: fns.taxRateSuggest,
       // 浏览态带 % 后缀（与折扣率同款"浏览带格式、编辑裸值"）；存储/契约是裸百分比数字
       format: (row) => {

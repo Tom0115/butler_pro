@@ -125,6 +125,8 @@ interface EntryColumn {
   inputMode?: 'text' | 'decimal' | 'numeric'; // decimal 金额规则列标记（数量/金额用 'decimal'；触屏附带弹数字键盘，桌面惰性——组件桌面专用）
   minimalDecimal?: boolean; // decimal 归一出口：最简十进制（数量/折扣率），默认 canonical 固定位（金额）
   emptyDefault?: string;    // 显式删空的离格落值（业务基线：数量 '1'/单价 '0'/折扣率 '100'）
+  min?: number;             // decimal 语义值域下限：退出激活归一时钳制（先舍入后钳制，税率 0/折扣率 0.01）；
+  max?: number;             // 上限（税率/折扣率 100）。落格即见生效值——显示/预览/落库恒等；未声明仅位宽钳制
   warnZero?: boolean;       // 零值警示：0 可疑的 decimal 列（单价/折后单价/数量）浏览态 0 染红（确认提示，红字与校验红描边两通道）
   warnBelow?: (row) => string | null; // 低于下限警示（2026-09-24）：谓词返回文案即染红（与零值同通道）+ 悬停 title；null 不警示
   suggest?: EntrySuggest;          // 候选补全（见第 11 节），仅可编辑列有效
