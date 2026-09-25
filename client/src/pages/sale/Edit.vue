@@ -229,6 +229,16 @@ const lineColumns: DataTableColumn<EditLine>[] = [
     },
   },
   {
+    colId: 'amount',
+    headerName: '金额',
+    width: 110,
+    cellClass: 'ag-right-aligned-cell',
+    headerClass: 'ag-right-aligned-header',
+    valueGetter: (p) => (p.data ? lineAmountText(p.data.unitPrice ?? '0', p.data.qty ?? '0') : '0'),
+    valueFormatter: (p) => money(p.value),
+  },
+  // 列序：金额 → 税率 → 税额（税率×金额=税额 的算式阅读序，与开单页/详情抽屉一致）
+  {
     field: 'taxRate',
     headerName: '税率',
     width: 70,
@@ -240,15 +250,6 @@ const lineColumns: DataTableColumn<EditLine>[] = [
       write: (row: EditLine, v: string | number | null) =>
         patch(row.key, { taxRate: v == null ? DEFAULT_TAX_RATE : (v as number) }),
     },
-  },
-  {
-    colId: 'amount',
-    headerName: '金额',
-    width: 110,
-    cellClass: 'ag-right-aligned-cell',
-    headerClass: 'ag-right-aligned-header',
-    valueGetter: (p) => (p.data ? lineAmountText(p.data.unitPrice ?? '0', p.data.qty ?? '0') : '0'),
-    valueFormatter: (p) => money(p.value),
   },
   {
     colId: 'taxAmount',

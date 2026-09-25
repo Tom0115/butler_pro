@@ -109,9 +109,25 @@ export function posLineColumns(fns: {
       onChange: (row) => fns.onUnitPriceChange(row as PosLine),
       format: (row) => groupDigits(String((row as PosLine).unitPrice ?? '')),
     },
+    {
+      key: 'amount',
+      label: '金额',
+      width: 110,
+      align: 'right',
+      editable: false,
+      format: (row) => {
+        const l = row as PosLine;
+        // 有效行（标准行已选商品 / 自定义行已手打名称）才算金额——与 filled/totalPreview 同口径
+        const effective = l.productId != null || (l.name ?? '').trim() !== '';
+        return effective
+          ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))
+          : '0.00';
+      },
+    },
     // 税率（2026-09-25，不含税价口径）：要票时价外加收的票面税率，法定枚举（下拉候选），
     // 默认 0 免税（零售常态不开票，DEFAULT_TAX_RATE 唯一事实源）；换商品保留手改值
-    // （税率跟交易性质不跟档案）。0 = 免税，浏览态降噪显示"—"（与折扣率满折同款）
+    // （税率跟交易性质不跟档案）。0 = 免税，浏览态降噪显示"—"（与折扣率满折同款）。
+    // 列序位于金额之后、税额之前（税率×金额=税额 的算式阅读序，与详情抽屉一致）
     {
       key: 'taxRate',
       label: '税率',
@@ -126,21 +142,6 @@ export function posLineColumns(fns: {
         const v = String((row as PosLine).taxRate ?? '').trim();
         if (v === '') return '';
         return v === '0' ? '—' : `${v}%`;
-      },
-    },
-    {
-      key: 'amount',
-      label: '金额',
-      width: 110,
-      align: 'right',
-      editable: false,
-      format: (row) => {
-        const l = row as PosLine;
-        // 有效行（标准行已选商品 / 自定义行已手打名称）才算金额——与 filled/totalPreview 同口径
-        const effective = l.productId != null || (l.name ?? '').trim() !== '';
-        return effective
-          ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))
-          : '0.00';
       },
     },
     // 税额（计算列只读）：round2(行金额 × 税率/100)，与服务端 taxOf 同口径——预览 = 落库。

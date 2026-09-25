@@ -122,8 +122,9 @@ export function useSuggest<Row extends EntryRow>(options: {
     // 误杀本次在途搜索（竞态序号在 close 时自增）
     void nextTick(() => {
       if (sgOpen.value) return;
-      const keyword = String(row[col.key] ?? '').trim();
-      if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return;
+      // openAll（打开即全集）：点击重开同样收空关键词、不受格值门槛
+      const keyword = cfg.openAll ? '' : String(row[col.key] ?? '').trim();
+      if (!cfg.openAll && keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return;
       clearSuggestTimer();
       sgReq = { cfg, keyword, row, rowIndex: ri, key: col.key };
       void runSearch();
@@ -310,15 +311,16 @@ export function useSuggest<Row extends EntryRow>(options: {
   // openOnActivate 的列（决策格，如开单单价格）在新格有值时落格即弹——落到它就是要用，
   // 参考价不请自来；搜索格不开此项，跳格路过不弹幕（移动 ≠ 查看）。同步 runSearch 会先
   // openSuggest，点击路径 onCellClick 的 nextTick 判定"已开即跳过"——鼠标点击的单次展开
-  // 由本分支兜住，双信号不双发；空值/未配置仍维持"移动不弹"
+  // 由本分支兜住，双信号不双发；空值/未配置仍维持"移动不弹"。openAll（打开即全集）例外：
+  // 空关键词搜索、不受格值门槛——格内现值不是过滤意图（决策格看全集）
   watch(options.activeCell, (a) => {
     closeSuggest();
     if (!a) return;
     const col = options.columns().find((c) => c.key === a.key);
     const cfg = col?.suggest;
     if (!cfg?.openOnActivate) return;
-    const keyword = String(a.rowObj[col!.key] ?? '').trim();
-    if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return;
+    const keyword = cfg.openAll ? '' : String(a.rowObj[col!.key] ?? '').trim();
+    if (!cfg.openAll && keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return;
     sgReq = { cfg, keyword, row: a.rowObj, rowIndex: a.row, key: col!.key };
     void runSearch();
   });
