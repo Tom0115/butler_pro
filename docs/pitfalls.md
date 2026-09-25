@@ -105,10 +105,10 @@
 
 **㊱ 大小写漂移：磁盘文件名 / git 索引 / import 串三者大小写不一致，NTFS 上蒙混、vue-tsc 模块图一变即爆 TS1261（2026-09-20 发现，sale/pos.vue）**
 
-- 症状：移动组件目录这类"与路由页无关"的重构后，vue-tsc 突然报 `TS1261: Already included file name '.../sale/Pos.vue' differs from '.../sale/pos.vue' only in casing`——报错点在 router，看起来和改动毫无关系
-- 根因：Windows NTFS 大小写不敏感 + git `core.ignorecase` 不检测大小写改名，磁盘改名/新写 import 串时大小写可以悄悄漂移（本例：磁盘与索引都是 `pos.vue` 小写，router 里写的是 `Pos.vue` 大写）；Vite 解析同样不敏感所以 dev/build 全绿。vue-tsc 对同一文件"import 串 casing"与"include glob 磁盘 casing"两次收录，模块图解析顺序一变即撞
+- 症状：移动组件目录这类"与路由页无关"的重构后，vue-tsc 突然报 `TS1261: Already included file name '.../sale/Pos.vue' differs from '.../sale/pos.vue' only in casing`——报错点在 router，看起来和改动毫无关系。**git add 变体（2026-09-24 发现）**：`git add <大写路径>` 在索引为小写的文件上**静默不生效**——命令成功、无任何提示，commit 后 status 仍显示 modified，改动漏提交直到下次 status 才暴露（本例：partner/customer.vue 索引小写、磁盘 Customer.vue 大写，`git add Customer.vue` 漏了 98 行改动）
+- 根因：Windows NTFS 大小写不敏感 + git `core.ignorecase` 不检测大小写改名，磁盘改名/新写 import 串时大小写可以悄悄漂移（本例：磁盘与索引都是 `pos.vue` 小写，router 里写的是 `Pos.vue` 大写）；Vite 解析同样不敏感所以 dev/build 全绿。vue-tsc 对同一文件"import 串 casing"与"include glob 磁盘 casing"两次收录，模块图解析顺序一变即撞。add 变体同根：add 的路径参数与索引路径大小写不一致时，大小写不敏感 FS 上按内容可匹配、但暂存路径解析走索引精确串，静默落空
 - 处置：import 串以**磁盘实际文件名**为准逐字修正（`@/pages/sale/pos.vue`）；全仓排查用 `Get-ChildItem` 磁盘名 vs `git ls-files` 索引名 vs router/导入串三方比对
-- 教训：①大小写敏感环境（Linux CI/构建机）下这类漂移是直接 Module not found，Windows 开发机上 typecheck 绿 ≠ 可部署，重大重构后值得跑一次 WSL/Linux 侧 typecheck；②git 检测不到大小写改名，盘上改名必须 `git mv` 显式做（2026-09-15 PascalCase 迁移漏掉了这层，存量 `edit.vue/list.vue/print.vue/return.vue` 索引小写、磁盘大写的漂移仍在，待统一时一次性收口）
+- 教训：①大小写敏感环境（Linux CI/构建机）下这类漂移是直接 Module not found，Windows 开发机上 typecheck 绿 ≠ 可部署，重大重构后值得跑一次 WSL/Linux 侧 typecheck；②git 检测不到大小写改名，盘上改名必须 `git mv` 显式做（2026-09-15 PascalCase 迁移漏掉了这层，存量 `edit.vue/list.vue/print.vue/return.vue` 索引小写、磁盘大写的漂移仍在，待统一时一次性收口）；③**add 路径照抄 git status 显示的索引路径**（status 显示小写就 add 小写），commit 前必看一眼 status 是否清空——本例 98 行改动漏提交就是这个盲区；customer.vue 已于 2026-09-24 两步 `git mv`（经临时名）收口为 Customer.vue
 
 **㉟ EntryTable 接入后"页面崩了"：单据头/结算区消失、表格不满宽——消费方页根没给高度/宽度链（2026-09-19 发现，sale/Pos.vue）**
 

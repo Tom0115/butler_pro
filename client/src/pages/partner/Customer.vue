@@ -2,10 +2,15 @@
 import ListShell from '@/components/shells/ListShell.vue';
 
 defineOptions({ name: 'CustomerList' });
-import { NButton, NDropdown, NSelect } from 'naive-ui';
+import { NButton, NDropdown, NSelect, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { CustomerDto, CustomerListRowDto } from '@butler/api-contracts';
+import {
+  CUSTOMER_STATUS,
+  CUSTOMER_STATUS_NAMES,
+  type CustomerDto,
+  type CustomerListRowDto,
+} from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
 import { DataTable, cellRendererFn, useAgGridApi } from '@/components/ui/data-table';
 import type { DataTableColumn, DataTableGridOptions } from '@/components/ui/data-table';
@@ -16,6 +21,8 @@ import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
 import CustomerDetailDrawer from './CustomerDetailDrawer.vue';
+
+const DISABLED_TAG_COLOR = { color: 'rgba(0,0,0,.38)', textColor: '#fff', borderColor: 'transparent' };
 
 /**
  * 客户管理（REQUIREMENTS 3.1/5.7，2026-09-15 按商品列表同款布局重写）：
@@ -40,6 +47,14 @@ const debtOptions: Array<{ label: string; value: typeof ALL_DEBT | 'zero' | 'owe
   { label: '零欠款客户', value: 'zero' },
   { label: '有欠款客户', value: 'owe' },
 ];
+// 状态筛选（2026-09-24）：默认全部（档案管理视角含停用）；停用客户退出开单候选但档案保留
+const ALL_STATUS = 'all';
+const statusFilter = ref<typeof ALL_STATUS | 'enabled' | 'disabled'>(ALL_STATUS);
+const statusOptions = [
+  { label: '全部状态', value: ALL_STATUS },
+  { label: '启用', value: 'enabled' },
+  { label: '停用', value: 'disabled' },
+];
 function onFilterChange() {
   setPage(1);
 }
@@ -50,13 +65,14 @@ function applySearch() {
 }
 
 const listQuery = useQuery({
-  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, debtFilter }],
+  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, debtFilter, statusFilter }],
   queryFn: () =>
     partnerApi.customerList({
       page: page.value,
       pageSize: pageSize.value,
       keyword: keywords.value || undefined,
       debtFilter: debtFilter.value === ALL_DEBT ? undefined : debtFilter.value,
+      status: statusFilter.value === ALL_STATUS ? undefined : statusFilter.value,
     }),
   placeholderData: (prev) => prev,
 });
@@ -76,12 +92,17 @@ function openDetail(row: CustomerDto) {
   detailRow.value = row;
 }
 
-// 收款 / 对账：占位（M5+ 资金/对账模块落地后接入），先不给跳转
+// 收款：占位（M5+ 资金模块落地后接入）
 function receivePaymentPlaceholder() {
   toastInfo('收款功能建设中，敬请期待');
 }
-function statementPlaceholder() {
-  toastInfo('对账功能建设中，敬请期待');
+/** 对账单：跳打印页（当月缺省，页内可改期间；打印/另存 PDF） */
+function openStatement(row: CustomerDto) {
+  const start = new Date();
+  start.setDate(1);
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  window.open(`/customer/statement/${row.id}?start=${fmt(start)}&end=${fmt(new Date())}`, '_blank');
 }
 
 const { mutateAsync: deleteMutate } = useMutation({
@@ -172,18 +193,60 @@ function onBatchAction(key: string | number) {
   if (key === 'delete') confirmBatchDelete(ids);
 }
 
-// ---------------- 操作列：查看详情 / 收款 / 对账 / 更多（修改、删除） ----------------
-const moreActions: DropdownOption[] = [
-  { label: '修改', key: 'edit' },
-  { label: '删除', key: 'delete' },
-];
+// ---------------- 操作列：查看详情 / 收款 / 对账 / 更多（停用、修改、删除） ----------------
+/** 行内启停（2026-09-24）：update 是全量替换语义（无 optional 缺省），行数据现成全字段原样回传 + 翻转状态 */
+const { mutateAsync: toggleStatusMutate } = useMutation({
+  mutationFn: (row: CustomerListRowDto) =>
+    partnerApi.customerUpdate({
+      id: row.id,
+      name: row.name,
+      contact: row.contact,
+      phone: row.phone,
+      address: row.address,
+      email: row.email,
+      wechat: row.wechat,
+      taxNo: row.taxNo,
+      bankName: row.bankName,
+      bankAccount: row.bankAccount,
+      openingBalance: row.openingBalance,
+      creditLimit: row.creditLimit,
+      remark: row.remark,
+      status: row.status === CUSTOMER_STATUS.ENABLED ? 'disabled' : 'enabled',
+    }),
+  onSuccess: (r) => {
+    toastSuccess(r.status === CUSTOMER_STATUS.ENABLED ? '已启用' : '已停用（退出开单候选，历史单据不受影响）');
+    void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+  },
+});
+function rowMoreActions(row: CustomerDto): DropdownOption[] {
+  return [
+    { label: row.status === CUSTOMER_STATUS.ENABLED ? '停用' : '启用', key: 'toggle' },
+    { label: '修改', key: 'edit' },
+    { label: '删除', key: 'delete' },
+  ];
+}
 function onMoreAction(row: CustomerDto, key: string | number) {
+  if (key === 'toggle') toggleStatusMutate(row as CustomerListRowDto);
   if (key === 'edit') openEdit(row);
   if (key === 'delete') confirmDelete(row);
 }
 
 const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
   { field: 'name', headerName: '客户名称', width: 200, tooltipField: 'name' },
+  {
+    field: 'status',
+    headerName: '状态',
+    width: 80,
+    cellRenderer: cellRendererFn<CustomerListRowDto, string>((p) =>
+      h(
+        NTag,
+        p.value === CUSTOMER_STATUS.ENABLED
+          ? { type: 'success', size: 'small', bordered: false }
+          : { size: 'small', bordered: false, color: DISABLED_TAG_COLOR },
+        () => (p.value != null ? CUSTOMER_STATUS_NAMES[p.value as 'enabled' | 'disabled'] : ''),
+      ),
+    ),
+  },
   {
     field: 'contact',
     headerName: '联系人',
@@ -256,7 +319,7 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
                     text: true,
                     type: 'primary',
                     size: 'small',
-                    onClick: () => statementPlaceholder(),
+                    onClick: () => openStatement(row),
                   },
                   () => '对账',
                 ),
@@ -264,7 +327,7 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
                   NDropdown,
                   {
                     trigger: 'click',
-                    options: moreActions,
+                    options: rowMoreActions(row),
                     onSelect: (key: string | number) => onMoreAction(row, key),
                   },
                   () =>
@@ -300,6 +363,15 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
             v-model:value="debtFilter"
             :options="debtOptions"
             style="width: 160px"
+            @update:value="onFilterChange"
+          />
+        </div>
+        <div class="flex items-center gap-[8px]">
+          <span class="whitespace-nowrap text-black/65">状态</span>
+          <n-select
+            v-model:value="statusFilter"
+            :options="statusOptions"
+            style="width: 130px"
             @update:value="onFilterChange"
           />
         </div>
