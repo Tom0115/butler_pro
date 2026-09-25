@@ -23,10 +23,18 @@ model Supplier {
   @@map("suppliers")
 }
 
+// 客户状态（2026-09-24）：停用 = 退出开单候选与随手建（历史单据/余额/收款不受影响）；
+// 被单据引用不可删（FK Restrict），停用是流失客户唯一干净退出——与品牌/单位同构
+enum CustomerStatus {
+  enabled
+  disabled
+}
+
 // 客户（5.7）：名称唯一（保存时重名直接拦截）；散客不建档（销售单 customer_id 空 = 散客）
 model Customer {
   id               BigInt            @id @default(autoincrement())
   name             String            @unique @db.VarChar(100)
+  status           CustomerStatus    @default(enabled)
   contact          String?           @db.VarChar(50)
   phone            String?           @db.VarChar(20)
   address          String?           @db.VarChar(200)
@@ -36,6 +44,7 @@ model Customer {
   bankName         String?           @map("bank_name") @db.VarChar(100)
   bankAccount      String?           @map("bank_account") @db.VarChar(50)
   openingBalance   Decimal           @default(0) @map("opening_balance") @db.Decimal(12, 2) // 期初应收
+  creditLimit      Decimal?          @map("credit_limit") @db.Decimal(12, 2) // 信用额度（赊账上限软提示；null = 不限）
   remark           String?           @db.VarChar(200)
   createdAt        DateTime          @default(now()) @map("created_at")
   updatedAt        DateTime          @updatedAt @map("updated_at")

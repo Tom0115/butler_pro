@@ -48,9 +48,23 @@ export type SupplierIdDto = z.infer<typeof SupplierIdSchema>;
 
 // ---------------- 客户 ----------------
 
+/** 客户状态：停用 = 退出开单候选与随手建（历史单据/余额/收款不受影响），封闭小集合 */
+export const CUSTOMER_STATUS = {
+  ENABLED: 'enabled',
+  DISABLED: 'disabled',
+} as const;
+
+export type CustomerStatus = (typeof CUSTOMER_STATUS)[keyof typeof CUSTOMER_STATUS];
+
+export const CUSTOMER_STATUS_NAMES: Record<CustomerStatus, string> = {
+  enabled: '启用',
+  disabled: '停用',
+};
+
 export const CustomerDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
+  status: z.enum(['enabled', 'disabled']),
   contact: z.string().nullable(),
   phone: z.string().nullable(),
   address: z.string().nullable(),
@@ -61,6 +75,8 @@ export const CustomerDtoSchema = z.object({
   bankAccount: z.string().nullable(),
   /** 期初应收 */
   openingBalance: signedMoneyDtoSchema(),
+  /** 信用额度（赊账上限软提示；null = 不限） */
+  creditLimit: z.string().nullable(),
   remark: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -78,6 +94,8 @@ export const CustomerListQuerySchema = PageQuerySchema.extend({
   keyword: z.string().optional(),
   /** 欠款筛选（按实时总欠款 balance）：zero = 零欠款（余额 ≤ 0，含预收/多收）；owe = 有欠款（余额 > 0）。缺省 = 全部 */
   debtFilter: z.enum(['zero', 'owe']).optional(),
+  /** 状态筛选：开单候选下拉等"新引用"场景传 enabled；缺省 = 全部（含停用，档案管理视角） */
+  status: z.enum(['enabled', 'disabled']).optional(),
 });
 
 export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
@@ -113,7 +131,11 @@ export const CustomerSaveSchema = z.object({
   bankName: z.string().max(100).nullable().default(null),
   bankAccount: z.string().max(50).nullable().default(null),
   openingBalance: signedMoneySchema('期初应收须为数字').default('0'), // money.md：金额两位小数，可负（负 = 多收）
+  /** 信用额度（赊账上限软提示；空/0 视为不限） */
+  creditLimit: z.string().nullable().default(null),
   remark: z.string().max(200).nullable().default(null),
+  /** 仅编辑有效（undefined = 不改动，启停走列表行内开关）；新建恒为启用 */
+  status: z.enum(['enabled', 'disabled']).optional(),
 });
 
 export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;

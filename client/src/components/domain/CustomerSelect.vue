@@ -11,16 +11,24 @@ const props = withDefaults(
     enabled?: boolean;
     placeholder?: string;
     allowClear?: boolean;
+    /** 含停用客户（收款登记等存量往来场景需要可选已停用客户）；默认只拉启用（开单新引用口径） */
+    includeDisabled?: boolean;
   }>(),
-  { enabled: true },
+  { enabled: true, includeDisabled: false },
 );
 
 const emit = defineEmits<{ 'update:value': [value: number | undefined] }>();
 
-// 小集合一次拉全，filterable 本地过滤；散客可留空
+// 小集合一次拉全，filterable 本地过滤；散客可留空。
+// 默认仅启用客户（停用 = 退出开单候选，2026-09-24）；includeDisabled 场景拉全量
 const { data, isFetching } = useQuery({
-  queryKey: ['partner', 'customer', 'options'],
-  queryFn: () => partnerApi.customerList({ page: 1, pageSize: 100 }),
+  queryKey: computed(() => ['partner', 'customer', 'options', props.includeDisabled]),
+  queryFn: () =>
+    partnerApi.customerList({
+      page: 1,
+      pageSize: 100,
+      ...(props.includeDisabled ? {} : { status: 'enabled' as const }),
+    }),
   enabled: computed(() => props.enabled),
 });
 

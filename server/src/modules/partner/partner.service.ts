@@ -174,15 +174,18 @@ export class PartnerService {
    * 关键词走 SQL，欠款筛选与分页在推导后的内存中完成（余额推导本身遍历全部客户，千级毫秒级）。
    */
   async customerList(query: CustomerListQuery) {
-    const where = query.keyword
-      ? {
-          OR: [
-            { name: { contains: query.keyword } },
-            { contact: { contains: query.keyword } },
-            { phone: { contains: query.keyword } },
-          ],
-        }
-      : undefined;
+    const where = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.keyword
+        ? {
+            OR: [
+              { name: { contains: query.keyword } },
+              { contact: { contains: query.keyword } },
+              { phone: { contains: query.keyword } },
+            ],
+          }
+        : {}),
+    };
     const rows = await this.prisma.customer.findMany({ where, orderBy: { id: 'asc' } });
     const { list: balances } = await this.fundBalance.receivableList();
     const balanceById = new Map(balances.map((b) => [b.partyId, b.balance]));
@@ -308,7 +311,15 @@ export class PartnerService {
   async customerUpdate(id: number, dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const before = await this.prisma.customer.findUnique({ where: { id: BigInt(id) } });
     const row = await guardDb(
-      () => this.prisma.customer.update({ where: { id: BigInt(id) }, data: this.toCustomerData(dto) }),
+      () =>
+        this.prisma.customer.update({
+          where: { id: BigInt(id) },
+          data: {
+            ...this.toCustomerData(dto),
+            // status 缺省 = 不改动（启停走列表行内开关，与品牌/单位同款）
+            ...(dto.status ? { status: dto.status } : {}),
+          },
+        }),
       {
         unique: { code: ERR.PARTNER.CUSTOMER_IN_USE, message: '客户名称已存在' },
         notFound: { code: ERR.PARTNER.CUSTOMER_NOT_FOUND, message: '客户不存在或已被删除' },
@@ -389,7 +400,7 @@ export class PartnerService {
     };
   }
 
-  // create/update 共用同一份字段映射，防两处漏改不一致
+  // create/update 共用同一份字段映射，防两处漏改不一致（status 不在此：仅 update 可改、缺省不动）
   private toCustomerData(dto: CustomerSaveDto) {
     return {
       name: dto.name,
@@ -402,6 +413,7 @@ export class PartnerService {
       bankName: dto.bankName,
       bankAccount: dto.bankAccount,
       openingBalance: moneyText(dto.openingBalance),
+      creditLimit: dto.creditLimit != null && dec(dto.creditLimit).gt(0) ? moneyText(dto.creditLimit) : null,
       remark: dto.remark,
     };
   }
@@ -409,6 +421,7 @@ export class PartnerService {
   private toCustomerDto(r: {
     id: bigint;
     name: string;
+    status: string;
     contact: string | null;
     phone: string | null;
     address: string | null;
@@ -418,12 +431,14 @@ export class PartnerService {
     bankName: string | null;
     bankAccount: string | null;
     openingBalance: DecInput;
+    creditLimit: DecInput | null;
     remark: string | null;
     createdAt: Date;
   }): CustomerDto {
     return {
       id: Number(r.id),
       name: r.name,
+      status: r.status as CustomerDto['status'],
       contact: r.contact,
       phone: r.phone,
       address: r.address,
@@ -433,6 +448,7 @@ export class PartnerService {
       bankName: r.bankName,
       bankAccount: r.bankAccount,
       openingBalance: moneyText(r.openingBalance as DecInput),
+      creditLimit: r.creditLimit != null ? moneyText(r.creditLimit as DecInput) : null,
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),
     };

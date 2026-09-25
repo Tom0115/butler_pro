@@ -17,6 +17,8 @@ export interface PartnerFormValues {
   bankName: string;
   bankAccount: string;
   openingBalance: string;
+  /** 客户专属：信用额度（空 = 不限） */
+  creditLimit: string;
   remark: string;
 }
 
@@ -31,6 +33,7 @@ const emptyForm = (): PartnerFormValues => ({
   bankName: '',
   bankAccount: '',
   openingBalance: '',
+  creditLimit: '',
   remark: '',
 });
 
@@ -70,6 +73,7 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
     bankName?: string | null;
     bankAccount?: string | null;
     openingBalance: string;
+    creditLimit?: string | null;
     remark: string | null;
   }) {
     formModel.name = d.name;
@@ -82,6 +86,7 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
     formModel.bankName = d.bankName ?? '';
     formModel.bankAccount = d.bankAccount ?? '';
     formModel.openingBalance = d.openingBalance;
+    formModel.creditLimit = d.creditLimit ?? '';
     formModel.remark = d.remark ?? '';
   }
 
@@ -112,6 +117,7 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
           taxNo: values.taxNo.trim() || null,
           bankName: values.bankName.trim() || null,
           bankAccount: values.bankAccount.trim() || null,
+          creditLimit: values.creditLimit.trim() || null,
         }
       : base;
   }

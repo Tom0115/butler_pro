@@ -191,6 +191,7 @@ export class SaleService {
       this.prisma,
       dto.items.filter((i) => i.productId != null).map((i) => i.productId as number),
     );
+    if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
     const lines = await this.buildLines(dto.items);
     const totalAmount = this.computeTotal(lines);
     const { paidAmount, paymentStatus } = settlePayment({
@@ -328,6 +329,15 @@ export class SaleService {
       total: totalAmount,
       hasCustomer: dto.customerId != null,
     });
+    // 客户校验在事务前（retained = 沿用原单客户放行：编辑挂停用客户的历史单不被拦，与品牌同构）
+    if (dto.customerId != null) {
+      const before = await this.prisma.salesOrder.findUnique({
+        where: { id: BigInt(dto.id) },
+        select: { customerId: true },
+      });
+      const retained = before != null && before.customerId === BigInt(dto.customerId);
+      await this.assertCustomerUsable(dto.customerId, retained);
+    }
 
     let reversedCount = 0;
     await this.prisma.$transaction(async (tx) => {
@@ -479,6 +489,21 @@ export class SaleService {
   }
 
   // ---------------- 私有 ----------------
+
+  /** 客户引用校验（开单/编辑，2026-09-24）：不存在直接 409；停用仅拦"新引用/换绑"——
+   *  retained = 沿用原单客户放行（编辑挂停用客户的历史单不被拦，历史引用不受影响，与品牌同构） */
+  private async assertCustomerUsable(customerId: number, retained = false): Promise<void> {
+    const c = await this.prisma.customer.findUnique({
+      where: { id: BigInt(customerId) },
+      select: { id: true, status: true },
+    });
+    if (!c) {
+      throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除，请重新选择');
+    }
+    if (c.status === 'disabled' && !retained) {
+      throw new BizException(ERR.PARTNER.CUSTOMER_DISABLED, '该客户已停用，请启用后再开单');
+    }
+  }
 
   private canSeeCost(operator: JwtUserPayload): boolean {
     return hasPermission(operator, 'product.cost');

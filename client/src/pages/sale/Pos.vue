@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { fundApi } from '@/api/fund';
+import { partnerApi } from '@/api/partner';
 import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
@@ -17,7 +18,7 @@ import type { EntrySuggest } from '@/components/ui/entry-table';
 import { toastAction, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { money } from '@/utils/format';
-import { cmpMoney, moneyText, subText } from '@/utils/money';
+import { cmpMoney, moneyText, subText, sumText } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
 import { useSaleLines, type PosLine } from './use-sale-lines';
 
@@ -192,12 +193,28 @@ const { data: receivableData } = useQuery({
   queryFn: () => fundApi.receivableList({}),
   enabled: computed(() => needCustomer.value && pay.customerId != null),
 });
+
+// 客户档案（信用额度）：赊账软提示用；随客户切换联动刷新
+const { data: customerDetail } = useQuery({
+  queryKey: computed(() => ['partner', 'customer', 'detail', pay.customerId]),
+  queryFn: () => partnerApi.customerDetail({ id: pay.customerId as number }),
+  enabled: computed(() => pay.customerId != null),
+});
 const settleHint = computed(() => {
   if (!needCustomer.value || cmpMoney(totalPreview.value, '0') <= 0) return null;
   if (pay.customerId == null) return { error: true, text: '赊账 / 部分收款必须先选择客户' };
   const row = (receivableData.value?.list ?? []).find((r) => r.partyId === pay.customerId);
-  const balance = row ? `，该客户当前应收余额 ${money(row.balance)}` : '';
-  return { error: false, text: `将挂应收 ${money(shortfall.value)}${balance}` };
+  const balanceText = row ? `，该客户当前应收余额 ${money(row.balance)}` : '';
+  // 信用额度软提示（2026-09-24）：余额 + 本次挂应收 > 额度 → 红字提醒；不拦截（清账/人情
+  // 场景照常保存，"请确认你是有意的"——与低于进货价警示同哲学）
+  const limit = customerDetail.value?.creditLimit;
+  if (limit != null && cmpMoney(sumText(row?.balance ?? '0', shortfall.value), limit) > 0) {
+    return {
+      error: true,
+      text: `将挂应收 ${money(shortfall.value)}${balanceText}，已超信用额度 ${money(limit)}`,
+    };
+  }
+  return { error: false, text: `将挂应收 ${money(shortfall.value)}${balanceText}` };
 });
 
 const queryClient = useQueryClient();

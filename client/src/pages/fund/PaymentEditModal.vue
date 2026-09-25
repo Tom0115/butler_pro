@@ -174,6 +174,7 @@ async function handleOk(): Promise<boolean> {
           <customer-select
             v-model:value="formModel.customerId"
             placeholder="选择客户"
+            include-disabled
           />
         </n-form-item>
         <n-form-item

@@ -83,6 +83,24 @@ function cancel() {
         <n-form-item v-if="isCustomer" label="客户税号" path="taxNo">
           <n-input v-model:value="formModel.taxNo" :maxlength="50" />
         </n-form-item>
+        <n-form-item v-if="isCustomer" label="信用额度" path="creditLimit">
+          <money-input
+            v-model:model-value="formModel.creditLimit"
+            :precision="2"
+            min="0"
+            class="w-full"
+          />
+          <n-tooltip :style="{ maxWidth: '260px' }">
+            <template #trigger>
+              <ui-icon
+                name="circle-help"
+                :size="14"
+                class="ml-[8px]! flex-none cursor-help text-black/35"
+              />
+            </template>
+            赊账上限提醒线：开单挂应收超出时红字提示（不拦截）；留空 = 不限
+          </n-tooltip>
+        </n-form-item>
         <n-form-item label="开户银行" path="bankName">
           <n-input v-model:value="formModel.bankName" :maxlength="100" />
         </n-form-item>

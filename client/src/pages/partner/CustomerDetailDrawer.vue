@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent } from 'naive-ui';
+import { NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NTag } from 'naive-ui';
 import type { CustomerDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
 defineOptions({ name: 'CustomerDetailDrawer' });
@@ -35,9 +35,20 @@ function dash(v: string | null | undefined): string {
         >
           <n-descriptions-item label="客户名称">
             {{ detailRow.name }}
+            <n-tag
+              size="small"
+              :bordered="false"
+              :type="detailRow.status === 'enabled' ? 'success' : 'default'"
+              class="ml-[8px]"
+            >
+              {{ detailRow.status === 'enabled' ? '启用' : '停用' }}
+            </n-tag>
           </n-descriptions-item>
           <n-descriptions-item label="初始欠款">
             {{ money(detailRow.openingBalance) }}
+          </n-descriptions-item>
+          <n-descriptions-item label="信用额度">
+            {{ detailRow.creditLimit != null ? money(detailRow.creditLimit) : '不限' }}
           </n-descriptions-item>
           <n-descriptions-item label="联系人">
             {{ dash(detailRow.contact) }}
