@@ -17,7 +17,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { formatDateTime } from '../../common/utils/date.js';
+import { formatDateTime, formatDate } from '../../common/utils/date.js';
 import { dec, moneyText, type DecInput } from '../../common/utils/money.js';
 import { FundBalanceService } from '../fund/fund-balance.service.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -289,6 +289,49 @@ export class PartnerService {
       throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
     }
     return this.toCustomerDto(row);
+  }
+
+  /**
+   * 客户 360 视图（2026-09-24，客户域增强②）：账龄（fund 域 FIFO 推导，口径见
+   * CustomerAgingSchema 头注释）+ 累计成交（completed 聚合，lastSaleDate 为流失判断锚点）
+   * + 近期单据（completed/pending 各 8 张，id 供跳转销售详情——发现入口在画像、操作终点在列表）
+   */
+  async customerStats(id: number) {
+    const exists = await this.prisma.customer.findUnique({
+      where: { id: BigInt(id) },
+      select: { id: true },
+    });
+    if (!exists) {
+      throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+    }
+    const [aging, totals, recent] = await Promise.all([
+      this.fundBalance.customerAging(id),
+      this.prisma.salesOrder.aggregate({
+        where: { customerId: BigInt(id), status: 'completed' },
+        _count: { _all: true },
+        _sum: { totalAmount: true },
+        _max: { saleDate: true },
+      }),
+      this.prisma.salesOrder.findMany({
+        where: { customerId: BigInt(id), status: { in: ['completed', 'pending'] } },
+        select: { id: true, orderNo: true, saleDate: true, totalAmount: true, status: true },
+        orderBy: { id: 'desc' },
+        take: 8,
+      }),
+    ]);
+    return {
+      aging,
+      orderCount: totals._count._all,
+      totalAmount: moneyText(totals._sum.totalAmount ?? '0'),
+      lastSaleDate: totals._max.saleDate != null ? formatDate(totals._max.saleDate) : null,
+      recentOrders: recent.map((o) => ({
+        id: Number(o.id),
+        orderNo: o.orderNo,
+        saleDate: formatDate(o.saleDate),
+        totalAmount: moneyText(o.totalAmount),
+        status: o.status as 'pending' | 'completed',
+      })),
+    };
   }
 
   async customerCreate(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {

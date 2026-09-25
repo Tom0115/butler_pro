@@ -1,16 +1,40 @@
 <script setup lang="ts">
 import { NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NTag } from 'naive-ui';
+import { computed } from 'vue';
+import { useQuery } from '@tanstack/vue-query';
 import type { CustomerDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
+import { partnerApi } from '@/api/partner';
 defineOptions({ name: 'CustomerDetailDrawer' });
 
-/** 客户详情抽屉：按新增客户表单的两段（基础信息 / 辅助信息）展示全部字段；编辑跳独立表单页 */
-defineProps<{ detailRow: CustomerDto | null }>();
+/** 客户详情抽屉：档案展示 + 交易概况（360 视图，2026-09-24）+ 编辑跳独立表单页 */
+const props = defineProps<{ detailRow: CustomerDto | null }>();
 const emit = defineEmits<{ close: []; edit: [row: CustomerDto] }>();
 
 function dash(v: string | null | undefined): string {
   return v || '—';
 }
+
+// 交易概况：余额/账龄/累计成交/近期单据——纯读侧聚合，抽屉打开即查
+const { data: stats } = useQuery({
+  queryKey: computed(() => ['partner', 'customer', 'stats', props.detailRow?.id]),
+  queryFn: () => partnerApi.customerStats({ id: props.detailRow!.id }),
+  enabled: computed(() => props.detailRow != null),
+});
+
+// 账龄仅展示有金额的段（全 0 = 无欠款，整块不渲染）
+const agingRows = computed(() => {
+  const a = stats.value?.aging;
+  if (!a) return [];
+  const rows = [
+    { label: '30 天内', value: a.within30 },
+    { label: '31-60 天', value: a.d31to60 },
+    { label: '61-90 天', value: a.d61to90 },
+    { label: '90 天以上', value: a.over90 },
+  ];
+  return rows.filter((r) => Number(r.value) !== 0);
+});
+const hasDebt = computed(() => agingRows.value.length > 0);
 </script>
 
 <template>
@@ -89,6 +113,78 @@ function dash(v: string | null | undefined): string {
             {{ dash(detailRow.remark) }}
           </n-descriptions-item>
         </n-descriptions>
+
+        <!-- 交易概况（360 视图）：余额/账龄 + 累计成交 + 近期单据 -->
+        <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
+          交易概况
+        </h5>
+        <n-descriptions
+          size="small"
+          :column="2"
+          label-placement="left"
+          bordered
+        >
+          <n-descriptions-item label="当前欠款">
+            <span :class="Number(stats?.aging.balance ?? 0) > 0 ? 'text-[color:var(--color-error)]' : ''">
+              {{ stats ? money(stats.aging.balance) : '…' }}
+            </span>
+          </n-descriptions-item>
+          <n-descriptions-item label="累计成交">
+            {{ stats ? `${stats.orderCount} 单 · ${money(stats.totalAmount)}` : '…' }}
+          </n-descriptions-item>
+          <n-descriptions-item label="最近成交">
+            {{ stats ? (stats.lastSaleDate ?? '从未成交') : '…' }}
+          </n-descriptions-item>
+          <n-descriptions-item label="信用额度">
+            {{ detailRow.creditLimit != null ? money(detailRow.creditLimit) : '不限' }}
+          </n-descriptions-item>
+        </n-descriptions>
+        <template v-if="hasDebt">
+          <div class="mt-[8px] flex flex-wrap items-center gap-[8px] text-[13px]">
+            <span class="text-black/45">账龄：</span>
+            <n-tag
+              v-for="r in agingRows"
+              :key="r.label"
+              size="small"
+              :bordered="false"
+              :type="r.label === '90 天以上' ? 'error' : r.label === '61-90 天' ? 'warning' : 'default'"
+            >
+              {{ r.label }} {{ money(r.value) }}
+            </n-tag>
+          </div>
+        </template>
+
+        <!-- 近期单据：发现入口在画像，操作终点在销售列表/详情 -->
+        <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
+          近期单据
+        </h5>
+        <div
+          v-if="stats?.recentOrders.length"
+          class="flex flex-col gap-[6px] rounded-[6px] border border-black/10 px-[12px] py-[10px]"
+        >
+          <div
+            v-for="o in stats.recentOrders"
+            :key="o.id"
+            class="flex items-center gap-[10px] text-[13px]"
+          >
+            <span class="whitespace-nowrap text-black/45">{{ o.saleDate }}</span>
+            <span class="whitespace-nowrap">{{ o.orderNo }}</span>
+            <n-tag
+              size="small"
+              :bordered="false"
+              :type="o.status === 'completed' ? 'success' : 'info'"
+            >
+              {{ o.status === 'completed' ? '已出库' : '待出库' }}
+            </n-tag>
+            <span class="ml-auto tabular-nums">{{ money(o.totalAmount) }}</span>
+          </div>
+        </div>
+        <div
+          v-else
+          class="rounded-[6px] border border-black/10 px-[12px] py-[10px] text-[13px] text-black/45"
+        >
+          暂无单据
+        </div>
       </template>
       <template #footer>
         <div class="flex justify-end gap-[8px]">

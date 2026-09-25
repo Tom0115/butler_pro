@@ -129,6 +129,14 @@ export class PartnerController {
     return this.partner.customerDetail(dto.id);
   }
 
+  // 客户 360 视图（详情抽屉交易聚合）：纯读侧聚合，partner.view 即可
+
+  @Post('customer/stats')
+  @RequirePermissions('partner.view')
+  customerStats(@Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number }) {
+    return this.partner.customerStats(dto.id);
+  }
+
   @Post('customer/batch-delete')
   @RequirePermissions('partner.manage')
   customerBatchDelete(

@@ -143,6 +143,43 @@ export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
 export const CustomerIdSchema = z.object({ id: z.number().int() });
 export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 
+// ---------------- 客户 360 视图（2026-09-24，客户域增强②） ----------------
+
+// 账龄口径：completed 销售单按业务日期+id 序，收款 FIFO 冲抵（现结直冲单号 + 通用队列，
+// 与 E5 付款状态重算同构）；每单未收 = total − paid，退货按时间序先冲最老未收单（保持
+// Σ段 = 余额自洽）；期初欠款（>0）并入 90+ 段（历史遗留必然最老）。段边界按 saleDate 距今天数
+export const CustomerAgingSchema = z.object({
+  /** 当前应收余额（期初 + Σ销售(含换出) − Σ退回 − Σ收款，E1 实时推导） */
+  balance: signedMoneyDtoSchema(),
+  within30: signedMoneyDtoSchema(),
+  d31to60: signedMoneyDtoSchema(),
+  d61to90: signedMoneyDtoSchema(),
+  over90: signedMoneyDtoSchema(),
+});
+
+export type CustomerAgingDto = z.infer<typeof CustomerAgingSchema>;
+
+export const CustomerStatsSchema = z.object({
+  aging: CustomerAgingSchema,
+  /** 累计成交（仅 completed）：count/金额/最近成交业务日期（null = 从未成交——流失判断锚点） */
+  orderCount: z.number().int(),
+  totalAmount: z.string(),
+  lastSaleDate: z.string().nullable(),
+  /** 近期单据（completed + pending，作废除外；按 id 倒序取 8 张）——发现入口在客户画像、
+   *  操作终点在销售列表（id 供跳转），与商品详情抽屉同构 */
+  recentOrders: z.array(
+    z.object({
+      id: z.number().int(),
+      orderNo: z.string(),
+      saleDate: z.string(),
+      totalAmount: z.string(),
+      status: z.enum(['pending', 'completed']),
+    }),
+  ),
+});
+
+export type CustomerStatsDto = z.infer<typeof CustomerStatsSchema>;
+
 // ---------------- 端点 ----------------
 
 export const partnerContracts = {
@@ -182,6 +219,11 @@ export const partnerContracts = {
   customerDelete: defineEndpoint('POST', '/partner/customer/delete', {
     body: CustomerIdSchema,
     response: z.object({ success: z.literal(true) }),
+  }),
+  /** 客户 360 视图：账龄/累计成交/近期单据（口径见 CustomerAgingSchema 头注释） */
+  customerStats: defineEndpoint('POST', '/partner/customer/stats', {
+    body: CustomerIdSchema,
+    response: CustomerStatsSchema,
   }),
   customerBatchDelete: defineEndpoint('POST', '/partner/customer/batch-delete', {
     body: CustomerBatchIdsSchema,

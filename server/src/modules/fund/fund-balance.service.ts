@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { add, sub, round2, moneyText, dec, type DecInput } from '../../common/utils/money.js';
+import { add, sub, round2, moneyText, dec, fromCents, toCents, type DecInput } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
+import { allocateFifo } from './fund-fifo.js';
 
 /**
  * 应收/应付余额与往来下钻（REQUIREMENTS 3.5 / E1，查询推导子域）：
@@ -78,8 +79,76 @@ export class FundBalanceService {
     };
   }
 
-  /** 供应商应付 = 期初 + Σ入库批次(含运费) − Σ采购退货 − Σ付款 */
-  private async payableOf(supplierId: bigint) {
+  /**
+   * 客户应收账龄（2026-09-24，客户 360 视图）：未收款按单据业务日期分段——
+   * completed 单按 (saleDate, id) 序 FIFO 冲抵收款（现结直冲 settleOrderNo + 通用队列，
+   * 与 ledger 的付款状态重算同构）；退货按时间序先冲最老未收单（Σ段 = 余额自洽）；
+   * 期初欠款（>0）并入 90+（历史遗留最老）。负余额（预收）各段为 0、balance 为负。
+   */
+  async customerAging(customerId: number) {
+    const c = await this.prisma.customer.findUniqueOrThrow({
+      where: { id: BigInt(customerId) },
+    });
+    const orders = await this.prisma.salesOrder.findMany({
+      where: { customerId: BigInt(customerId), status: 'completed' },
+      select: { orderNo: true, totalAmount: true, saleDate: true, id: true },
+      orderBy: [{ saleDate: 'asc' }, { id: 'asc' }],
+    });
+    const payments = await this.prisma.paymentRecord.findMany({
+      where: { customerId: BigInt(customerId), type: 'receipt' },
+      select: { amount: true, settleOrderNo: true },
+    });
+    const paidByKey = allocateFifo(
+      orders.map((o) => ({ key: o.orderNo, total: o.totalAmount })),
+      payments.map((p) => ({ amount: p.amount, directKey: p.settleOrderNo })),
+    );
+    // 应收条目 = 销售单未收（整数分域）+ 换出（E1 的 Σ换出挂退换单，按其时间分段——
+    // 换出也是客户欠的钱）；退货池按时间序从最老条目冲减，Σ段 = 余额自洽
+    const entries: Array<{ date: Date; cents: number }> = orders.map((o) => ({
+      date: o.saleDate,
+      cents: Math.max(0, toCents(o.totalAmount) - (paidByKey.get(o.orderNo) ?? 0)),
+    }));
+    const returns = await this.prisma.saleReturnOrder.findMany({
+      where: { customerId: BigInt(customerId), status: 'completed' },
+      select: { returnAmount: true, exchangeAmount: true, createdAt: true },
+      orderBy: { id: 'asc' },
+    });
+    for (const r of returns) {
+      const ex = toCents(r.exchangeAmount);
+      if (ex > 0) entries.push({ date: r.createdAt, cents: ex });
+    }
+    // 期初欠款（>0）作为最老条目入池（远古日期自然落 90+ 段）：退货池从最老扣起，
+    // 期初在池内才能被退货冲抵——否则 Σ段 ≠ 余额（预收的负期初不入池，余额自负数展示）
+    if (dec(c.openingBalance).gt(0)) {
+      entries.push({ date: new Date(0), cents: toCents(c.openingBalance) });
+    }
+    let returnPool = returns.reduce((acc, r) => acc + toCents(r.returnAmount), 0);
+    entries.sort((a, b) => a.date.getTime() - b.date.getTime());
+    for (const e of entries) {
+      if (returnPool <= 0) break;
+      const use = Math.min(returnPool, e.cents);
+      e.cents -= use;
+      returnPool -= use;
+    }
+    // 分段（按 saleDate 距今天数；期初并入 90+）；today 取本地零点与 date 列对齐
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const dayMs = 86_400_000;
+    const buckets = { within30: 0, d31to60: 0, d61to90: 0, over90: 0 };
+    for (const e of entries) {
+      if (e.cents <= 0) continue;
+      const days = Math.floor((today.getTime() - e.date.getTime()) / dayMs);
+      if (days <= 30) buckets.within30 += e.cents;
+      else if (days <= 60) buckets.d31to60 += e.cents;
+      else if (days <= 90) buckets.d61to90 += e.cents;
+      else buckets.over90 += e.cents;
+    }
+    const fmt = (cents: number) => moneyText(fromCents(cents));
+    const item = await this.receivableOf(BigInt(customerId));
+    return { balance: item.balance, ...Object.fromEntries(Object.entries(buckets).map(([k, v]) => [k, fmt(v)])) };
+  }
+
+  /** 供应商应付 = 期初 + Σ入库批次(含运费) − Σ采购退货 − Σ付款 */  private async payableOf(supplierId: bigint) {
     const s = await this.prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } });
     const rcptAgg = await this.prisma.purchaseReceipt.aggregate({
       where: { supplierId, status: 'normal' },
