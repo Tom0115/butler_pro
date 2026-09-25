@@ -217,6 +217,23 @@ export const CustomerStatementResultSchema = z.object({
 
 export type CustomerStatementResult = z.infer<typeof CustomerStatementResultSchema>;
 
+// ---------------- 客户随手建（2026-09-24，客户域增强④；开单发现客户未建档时顺手建，与品牌 ensure 同构） ----------------
+
+export const CustomerEnsureSchema = z.object({
+  name: z.string().trim().min(1, '请输入客户名称').max(100),
+});
+
+export type CustomerEnsureDto = z.infer<typeof CustomerEnsureSchema>;
+
+export const CustomerEnsureResultSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  /** true = 本次新建（记日志"客户随手建"） */
+  created: z.boolean(),
+});
+
+export type CustomerEnsureResult = z.infer<typeof CustomerEnsureResultSchema>;
+
 // ---------------- 端点 ----------------
 
 export const partnerContracts = {
@@ -266,6 +283,11 @@ export const partnerContracts = {
   customerStatement: defineEndpoint('POST', '/partner/customer/statement', {
     body: CustomerStatementQuerySchema,
     response: CustomerStatementResultSchema,
+  }),
+  /** 客户随手建（开单场景）：已存在（忽略大小写）直接返回；停用撞名拦截提示先启用 */
+  customerEnsure: defineEndpoint('POST', '/partner/customer/ensure', {
+    body: CustomerEnsureSchema,
+    response: CustomerEnsureResultSchema,
   }),
   customerBatchDelete: defineEndpoint('POST', '/partner/customer/batch-delete', {
     body: CustomerBatchIdsSchema,

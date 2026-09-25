@@ -8,6 +8,8 @@ import type {
   CustomerBatchDeleteResult,
   CustomerBatchIdsDto,
   CustomerDto,
+  CustomerEnsureDto,
+  CustomerEnsureResult,
   CustomerListQuery,
   CustomerSaveDto,
   CustomerStatementQuery,
@@ -17,6 +19,7 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
+import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime, formatDate, parseDate } from '../../common/utils/date.js';
 import { dec, moneyText, type DecInput } from '../../common/utils/money.js';
@@ -416,6 +419,56 @@ export class PartnerService {
       ip,
     });
     return this.toCustomerDto(row);
+  }
+
+  /**
+   * 客户随手建（2026-09-24，开单发现客户未建档时顺手建，与品牌 ensure 同构）：
+   * 名称忽略大小写防变体重档；撞到停用客户拦截（提示先启用）；并发撞名 P2002 回读。
+   */
+  async customerEnsure(dto: CustomerEnsureDto, operator: JwtUserPayload, ip: string): Promise<CustomerEnsureResult> {
+    const existing = await this.prisma.customer.findFirst({
+      where: { name: { equals: dto.name, mode: 'insensitive' } },
+    });
+    if (existing) {
+      if (existing.status === 'disabled') {
+        throw new BizException(
+          ERR.PARTNER.CUSTOMER_DISABLED,
+          `客户「${existing.name}」已停用，请先在客户管理中启用后再使用`,
+        );
+      }
+      return { id: Number(existing.id), name: existing.name, created: false };
+    }
+    try {
+      const row = await this.prisma.customer.create({
+        data: { name: dto.name },
+        select: { id: true, name: true },
+      });
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.PARTNER,
+        action: LOG_ACTIONS.CUSTOMER_CREATE,
+        targetId: row.id,
+        targetDesc: `客户 ${row.name}（随手建）`,
+        ip,
+      });
+      return { id: Number(row.id), name: row.name, created: true };
+    } catch (e) {
+      if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
+        const row = await this.prisma.customer.findFirstOrThrow({
+          where: { name: { equals: dto.name, mode: 'insensitive' } },
+          select: { id: true, name: true, status: true },
+        });
+        if (row.status === 'disabled') {
+          throw new BizException(
+            ERR.PARTNER.CUSTOMER_DISABLED,
+            `客户「${row.name}」已停用，请先在客户管理中启用后再使用`,
+          );
+        }
+        return { id: Number(row.id), name: row.name, created: false };
+      }
+      throw e;
+    }
   }
 
   async customerDelete(id: number, operator: JwtUserPayload, ip: string) {

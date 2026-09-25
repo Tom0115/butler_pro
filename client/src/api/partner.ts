@@ -16,4 +16,5 @@ export const partnerApi = {
   customerDetail: defineApi(partnerContracts.customerDetail),
   customerStats: defineApi(partnerContracts.customerStats),
   customerStatement: defineApi(partnerContracts.customerStatement),
+  customerEnsure: defineApi(partnerContracts.customerEnsure),
 };

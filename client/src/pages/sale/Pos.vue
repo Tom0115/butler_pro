@@ -314,7 +314,12 @@ function onPaidAmount(v: string) {
         class="flex flex-none flex-wrap justify-between items-center gap-x-[15px] gap-y-[8px]"
       >
         <n-form-item label="客户" label-placement="left" :show-feedback="false">
-          <customer-select v-model:value="pay.customerId" allow-clear placeholder="散客" />
+          <customer-select
+            v-model:value="pay.customerId"
+            allow-clear
+            allow-create
+            placeholder="散客"
+          />
         </n-form-item>
         <n-form-item label="单据日期" label-placement="left" :show-feedback="false">
           <n-date-picker

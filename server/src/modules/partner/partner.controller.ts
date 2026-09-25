@@ -8,10 +8,13 @@ import {
   CustomerSaveSchema,
   CustomerIdSchema,
   CustomerBatchIdsSchema,
+  CustomerEnsureSchema,
   CustomerStatementQuerySchema,
   type CustomerBatchDeleteResult,
   type CustomerBatchIdsDto,
   type CustomerDto,
+  type CustomerEnsureDto,
+  type CustomerEnsureResult,
   type CustomerListQuery,
   type CustomerListRowDto,
   type CustomerSaveDto,
@@ -147,6 +150,18 @@ export class PartnerController {
     @Body(new ZodValidationPipe(CustomerStatementQuerySchema)) query: CustomerStatementQuery,
   ) {
     return this.partner.customerStatement(query);
+  }
+
+  // 客户随手建（开单场景）：建档动作，partner.manage（与品牌 ensure 同款）
+
+  @Post('customer/ensure')
+  @RequirePermissions('partner.manage')
+  customerEnsure(
+    @Body(new ZodValidationPipe(CustomerEnsureSchema)) dto: CustomerEnsureDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<CustomerEnsureResult> {
+    return this.partner.customerEnsure(dto, operator, req.ip ?? '');
   }
 
   @Post('customer/batch-delete')
