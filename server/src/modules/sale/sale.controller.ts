@@ -8,6 +8,7 @@ import {
   SalesCreateSchema,
   SalesExecuteSchema,
   SalesIdSchema,
+  SalesInvoiceUpdateSchema,
   SalesItemSummaryQuerySchema,
   SalesListQuerySchema,
   SalesUpdateSchema,
@@ -20,6 +21,7 @@ import {
   type SalesCreateDto,
   type SalesExecuteDto,
   type SalesIdDto,
+  type SalesInvoiceUpdateDto,
   type SalesItemSummaryQuery,
   type SalesListQuery,
   type SalesUpdateDto,
@@ -113,6 +115,24 @@ export class SaleController {
     @Req() req: Request,
   ) {
     return this.sale.cancel(dto, operator, req.ip ?? '');
+  }
+
+  // 开票补录 / 开票清单（D11）：随单据编辑走 sale.pos（店员可录，与编辑单据同权）
+
+  @Post('invoice-update')
+  @RequirePermissions('sale.pos')
+  salesInvoiceUpdate(
+    @Body(new ZodValidationPipe(SalesInvoiceUpdateSchema)) dto: SalesInvoiceUpdateDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.sale.invoiceUpdate(dto, operator, req.ip ?? '');
+  }
+
+  @Post('invoice-sheet')
+  @RequirePermissions('sale.pos')
+  salesInvoiceSheet(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
+    return this.sale.invoiceSheet(dto.id);
   }
 
   // ---------------- 销售退换货 ----------------

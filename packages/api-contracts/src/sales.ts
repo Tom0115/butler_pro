@@ -21,6 +21,8 @@ import {
 // taxAmount = round2(amount × rate/100) 服务端算落库；应收 = totalAmount =
 // Σ(金额 + 税额) − 优惠（收款/现结/FIFO/余额全下游含税）；税额合计 taxTotal 单头存档。
 // 系统不判断税率合法性、不自动加价——税率填几客户就多付几。
+// 开票记录（D11，2026-09-26）：单头 invoice_type/invoice_no/invoice_date 三字段，
+// 状态推导不落库；与金额链解耦，补录零冲正；开票清单服务端组文本供复制发会计。
 // ---------------------------------------------------------------------------
 
 export const SALES_ORDER_STATUS = {
@@ -60,6 +62,41 @@ export const SALES_PAYMENT_STATUS_NAMES: Record<string, string> = {
   partial: '部分收款',
   paid: '已收清',
 };
+
+// 开票记录（D11，2026-09-26）：发票类型 + 发票号/日期，开票状态推导不落库——
+// 未开票（type=none）/ 待开票（已选类型未出票）/ 已开票（发票号已回填）。
+// 与金额链完全解耦（不进应收/库存/FIFO），事后补录零冲正；电子/纸质不区分（全电时代
+// 介质差异非业务差异），发票代码无字段（全电只有 20 位号码）
+export const SALES_INVOICE_TYPES = {
+  NONE: 'none',
+  GENERAL: 'general',
+  SPECIAL: 'special',
+} as const;
+
+export type SalesInvoiceType = (typeof SALES_INVOICE_TYPES)[keyof typeof SALES_INVOICE_TYPES];
+
+export const SALES_INVOICE_TYPE_NAMES: Record<SalesInvoiceType, string> = {
+  none: '不开票',
+  general: '普票',
+  special: '专票',
+};
+
+export const SALES_INVOICE_STATUSES = {
+  NONE: 'none',
+  PENDING: 'pending',
+  INVOICED: 'invoiced',
+} as const;
+
+export type SalesInvoiceStatus = (typeof SALES_INVOICE_STATUSES)[keyof typeof SALES_INVOICE_STATUSES];
+
+export const SALES_INVOICE_STATUS_NAMES: Record<SalesInvoiceStatus, string> = {
+  none: '未开票',
+  pending: '待开票',
+  invoiced: '已开票',
+};
+
+// 发票号码：全电 20 位 / 旧纸质 8 位，纯数字
+const INVOICE_NO_PATTERN = /^\d{8,20}$/;
 
 const amount = moneySchema;
 
@@ -104,6 +141,14 @@ export const SalesOrderDtoSchema = z.object({
   paidAmount: moneyDtoSchema(),
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   paymentStatus: z.enum(['unpaid', 'partial', 'paid']),
+  /** 开票记录（D11）：发票类型 none=不开票（默认）/general 普票/special 专票 */
+  invoiceType: z.enum(['none', 'general', 'special']),
+  /** 发票号码（8–20 位数字；null = 未开出），与 invoiceDate 同填同空 */
+  invoiceNo: z.string().nullable(),
+  /** 开票日期 YYYY-MM-DD；与 invoiceNo 同填同空 */
+  invoiceDate: z.string().nullable(),
+  /** 开票状态（推导不落库）：none 未开票 / pending 待开票（已选类型未出票）/ invoiced 已开票 */
+  invoiceStatus: z.enum(['none', 'pending', 'invoiced']),
   saleDate: z.string(),
   completedAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
@@ -135,9 +180,13 @@ export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
 
 export const SalesListQuerySchema = PageQuerySchema.extend({
   status: z.enum(['pending', 'completed', 'cancelled']).optional(),
-  keyword: z.string().optional(), // 单号 / 客户名
+  keyword: z.string().optional(), // 单号 / 客户名 / 发票号（服务端 OR 匹配）
   /** 隐藏已作废单据（未指定 status 时生效） */
   hideCancelled: z.boolean().optional(),
+  /** 按发票类型筛（专票台账 = special） */
+  invoiceType: z.enum(['none', 'general', 'special']).optional(),
+  /** 按开票状态筛（推导口径：待开票 = 已选类型未出票，跟进"发会计未回"清单） */
+  invoiceStatus: z.enum(['none', 'pending', 'invoiced']).optional(),
 });
 export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 
@@ -215,6 +264,25 @@ export const SalesCancelSchema = z.object({
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 
+// 开票补录（D11）：轻量专径，不动单据其余字段（与金额链解耦，改单不冲正不重出）。
+// 联动规则：none → 号码/日期必须空；普票/专票 → 号码与日期同填（已开票）或同空（待开票）
+export const SalesInvoiceUpdateSchema = z
+  .object({
+    id: z.number().int(),
+    invoiceType: z.enum(['none', 'general', 'special']),
+    invoiceNo: z.string().regex(INVOICE_NO_PATTERN, '发票号码须为 8–20 位数字').nullable().default(null),
+    invoiceDate: dateString.nullable().default(null),
+    expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+  })
+  .refine((v) => {
+    if (v.invoiceType === 'none') return v.invoiceNo == null && v.invoiceDate == null;
+    return (v.invoiceNo == null) === (v.invoiceDate == null);
+  }, {
+    message: '选"不开票"时发票号/日期须为空；选普票/专票时发票号与日期要么全空（待开票）要么齐全',
+    path: ['invoiceNo'],
+  });
+export type SalesInvoiceUpdateDto = z.infer<typeof SalesInvoiceUpdateSchema>;
+
 export const SalesIdSchema = z.object({ id: z.number().int() });
 export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 
@@ -275,6 +343,16 @@ export const salesContracts = {
   salesCancel: defineEndpoint('POST', '/sale/cancel', {
     body: SalesCancelSchema,
     response: z.object({ success: z.literal(true) }),
+  }),
+  /** 开票补录（D11）：只改发票三字段，乐观锁防并发；作废单不可补录 */
+  salesInvoiceUpdate: defineEndpoint('POST', '/sale/invoice-update', {
+    body: SalesInvoiceUpdateSchema,
+    response: SalesOrderDtoSchema,
+  }),
+  /** 开票清单（D11）：服务端组好的交接文本（明细行净额折算 + 抬头四要素 + 合计核对），前端复制发会计 */
+  salesInvoiceSheet: defineEndpoint('POST', '/sale/invoice-sheet', {
+    body: SalesIdSchema,
+    response: z.object({ text: z.string() }),
   }),
   /** 最近成交价参考：客户×商品集 → 每品最近一次成交（详见 SaleLastPriceQuerySchema 头注释） */
   saleLastPrice: defineEndpoint('POST', '/sale/last-price', {

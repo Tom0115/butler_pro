@@ -17,6 +17,14 @@ enum SalesOrderStatus {
   cancelled
 }
 
+// 开票类型（D11，2026-09-26）：none 不开票（零售常态默认）/ general 普票 / special 专票。
+// 电子/纸质不区分（介质差异非业务差异）；开票状态由 三字段 推导不落库
+enum SalesInvoiceType {
+  none
+  general
+  special
+}
+
 enum SalesPaymentStatus {
   unpaid
   partial
@@ -41,6 +49,9 @@ model SalesOrder {
   cancelledBy      BigInt?            @map("cancelled_by")
   cancelledAt      DateTime?          @map("cancelled_at")
   remark           String?            @db.VarChar(500)
+  invoiceType      SalesInvoiceType   @default(none) @map("invoice_type") // 开票类型（D11，2026-09-26）：与金额链解耦，补录零冲正；状态推导不落库
+  invoiceNo        String?            @map("invoice_no") @db.VarChar(20) // 发票号码（全电 20 位/旧纸质 8 位纯数字；空 = 未开出），与 invoice_date 同填同空
+  invoiceDate      DateTime?          @map("invoice_date") @db.Date // 开票日期；与 invoice_no 同填同空
   creatorId        BigInt             @map("creator_id")
   creator          User               @relation(fields: [creatorId], references: [id])
   items            SalesOrderItem[]

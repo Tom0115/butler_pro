@@ -2,7 +2,7 @@
 defineOptions({ name: 'SaleList' });
 import ListShell from '@/components/shells/ListShell.vue';
 import FilterBar from '@/components/ui/FilterBar.vue';
-import { NButton, NCheckbox, NPopconfirm, NTabPane, NTabs, NTag } from 'naive-ui';
+import { NButton, NCheckbox, NPopconfirm, NSelect, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   PAYMENT_METHOD_NAMES,
@@ -24,6 +24,7 @@ import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { SALES_STATUS_COLOR, SALES_TAB_ITEMS } from './constants';
 import SalesDetailDrawer from './SalesDetailDrawer.vue';
+import InvoiceModal from './InvoiceModal.vue';
 
 /** 销售单列表（3.3）：待出库可【执行出库】；作废仅管理员 */
 const router = useRouter();
@@ -36,6 +37,16 @@ const status = ref<SalesOrderStatus | undefined>();
 const keyword = ref('');
 const hideCancelled = ref(true);
 const detailId = ref<number | null>(null);
+// 开票筛选（D11）：值域混排状态（未开票/待开票/已开票）与票种（普票/专票）——
+// 状态管"跟进清单"，票种管"专票台账"，一个下拉两条路都通
+const invoiceFilter = ref<string | null>(null);
+const invoiceFilterOptions = [
+  { label: '未开票', value: 'none' },
+  { label: '待开票', value: 'pending' },
+  { label: '已开票', value: 'invoiced' },
+  { label: '普票', value: 'general' },
+  { label: '专票', value: 'special' },
+];
 const debouncedKeyword = useDebounced(keyword);
 const { page, pageSize, setPage, pagination } = usePagination();
 
@@ -43,7 +54,7 @@ const { page, pageSize, setPage, pagination } = usePagination();
 const view = ref<'orders' | 'items'>('orders');
 
 const listQuery = useQuery({
-  queryKey: ['sale', 'list', { page, pageSize, status, keyword: debouncedKeyword, hideCancelled }],
+  queryKey: ['sale', 'list', { page, pageSize, status, keyword: debouncedKeyword, hideCancelled, invoiceFilter }],
   queryFn: () =>
     salesApi.salesList({
       page: page.value,
@@ -51,6 +62,11 @@ const listQuery = useQuery({
       status: status.value,
       keyword: debouncedKeyword.value || undefined,
       hideCancelled: hideCancelled.value,
+      invoiceType: invoiceFilter.value === 'general' || invoiceFilter.value === 'special' ? invoiceFilter.value : undefined,
+      invoiceStatus:
+        invoiceFilter.value === 'none' || invoiceFilter.value === 'pending' || invoiceFilter.value === 'invoiced'
+          ? (invoiceFilter.value as 'none' | 'pending' | 'invoiced')
+          : undefined,
     }),
   placeholderData: (prev) => prev,
 });
@@ -121,6 +137,12 @@ function openDetail(id: number) {
   detailId.value = id;
 }
 
+// 开票补录弹窗（D11）：非作废单随时可补录（canEdit 与编辑同口径）
+const invoiceModalId = ref<number | null>(null);
+function openInvoice(id: number) {
+  invoiceModalId.value = id;
+}
+
 const columns = computed<DataTableColumn<SalesOrderDto>[]>(() => [
   {
     field: 'orderNo',
@@ -162,6 +184,26 @@ const columns = computed<DataTableColumn<SalesOrderDto>[]>(() => [
     valueFormatter: (p) =>
       p.value != null ? PAYMENT_METHOD_NAMES[p.value as PaymentMethod] : '',
   },
+  // 开票（D11）：未开票降噪 —；待开票 橙标"待开"（清单发会计未回的跟进清单）；已开票绿标票种。
+  // 悬停显示发票号（按号追溯也可直接在搜索框输入发票号）
+  {
+    field: 'invoiceStatus',
+    headerName: '开票',
+    width: 84,
+    tooltipField: 'invoiceNo',
+    cellRenderer: cellRendererFn<SalesOrderDto, SalesOrderDto['invoiceStatus']>((p) => {
+      if (p.value == null) return h('span');
+      if (p.value === 'none') return h('span', { style: { color: 'rgba(0,0,0,0.3)' } }, '—');
+      if (p.value === 'pending') {
+        return h(NTag, { type: 'warning', size: 'small', bordered: false }, () => '待开');
+      }
+      return h(
+        NTag,
+        { type: 'success', size: 'small', bordered: false },
+        () => (p.data?.invoiceType === 'special' ? '专票' : '普票'),
+      );
+    }),
+  },
   {
     field: 'status',
     headerName: '状态',
@@ -185,7 +227,7 @@ const columns = computed<DataTableColumn<SalesOrderDto>[]>(() => [
   {
     colId: 'actions',
     headerName: '操作',
-    width: 170,
+    width: 205,
     pinned: 'right',
     cellRenderer: cellRendererFn<SalesOrderDto, unknown>((p) => {
       const row = p.data;
@@ -206,6 +248,9 @@ const columns = computed<DataTableColumn<SalesOrderDto>[]>(() => [
       if (row.canEdit) {
         buttons.push(
           h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => router.push(`/sale/edit/${row.id}`) }, () => '编辑'),
+        );
+        buttons.push(
+          h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openInvoice(row.id) }, () => '开票'),
         );
       }
       if (row.status === 'completed') {
@@ -247,9 +292,18 @@ function onTabChange(k: string | number) {
     <template #filter>
       <filter-bar
         v-model:value="keyword"
-        placeholder="单号 / 客户"
+        placeholder="单号 / 客户 / 发票号"
         @update:value="() => setPage(1)"
       >
+        <n-select
+          :value="invoiceFilter"
+          :options="invoiceFilterOptions"
+          placeholder="开票"
+          clearable
+          size="small"
+          class="w-[96px]"
+          @update:value="(v: string | null) => { invoiceFilter = v; setPage(1); }"
+        />
         <n-checkbox
           v-model:checked="hideCancelled"
           @update:checked="() => setPage(1)"
@@ -345,6 +399,12 @@ function onTabChange(k: string | number) {
     <sales-detail-drawer
       :detail-id="detailId"
       @close="detailId = null"
+    />
+
+    <invoice-modal
+      :open="invoiceModalId != null"
+      :order-id="invoiceModalId"
+      @close="invoiceModalId = null"
     />
   </list-shell>
 </template>

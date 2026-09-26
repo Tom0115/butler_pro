@@ -10,6 +10,8 @@ export const salesApi = {
   salesExecute: defineApi(salesContracts.salesExecute),
   salesUpdate: defineApi(salesContracts.salesUpdate),
   salesCancel: defineApi(salesContracts.salesCancel),
+  salesInvoiceUpdate: defineApi(salesContracts.salesInvoiceUpdate),
+  salesInvoiceSheet: defineApi(salesContracts.salesInvoiceSheet),
   saleLastPrice: defineApi(salesContracts.saleLastPrice),
 };
 

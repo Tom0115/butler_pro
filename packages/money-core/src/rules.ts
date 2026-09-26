@@ -83,26 +83,38 @@ export function inclusiveSplit(gross: DecInput, ratePercent: number): { net: Dec
 //   行内按净价税合计 inclusiveSplit 倒挤；Σ(不含税 + 税额) ≡ Σ行价税合计 − 优惠 一分不差
 // - 优惠入参防御性钳制到 [0, Σ行价税合计]（正常路径由 applyOrderDiscount 在落库前钳好）
 // - 出口三值恒等：net + tax = gross；全零单（Σ价税 = 0）直接返回三零
+// - lines 行级净额拆分（开票清单逐行填票用）：与合计同套逻辑，行 net + tax = 行 gross
 export function invoiceReference(
   items: ReadonlyArray<{ amount: DecInput; taxAmount: DecInput; taxRate: number }>,
   discount: DecInput,
-): { net: string; tax: string; gross: string } {
+): { net: string; tax: string; gross: string; lines: Array<{ net: string; tax: string; gross: string }> } {
+  const lineOf = (net: Decimal, tax: Decimal): { net: string; tax: string; gross: string } => ({
+    net: moneyText(net),
+    tax: moneyText(tax),
+    gross: moneyText(add(net, tax)),
+  });
   if (items.length === 0) {
-    return { net: '0.00', tax: '0.00', gross: '0.00' };
+    return { net: '0.00', tax: '0.00', gross: '0.00', lines: [] };
   }
   const grosses = items.map((i) => add(i.amount, i.taxAmount));
   const sumGross = add(...grosses);
   if (sumGross.isZero()) {
-    return { net: '0.00', tax: '0.00', gross: '0.00' };
+    return { net: '0.00', tax: '0.00', gross: '0.00', lines: items.map(() => lineOf(new MoneyDecimal(0), new MoneyDecimal(0))) };
   }
   let d = round2(discount);
   if (d.isNegative()) d = new MoneyDecimal(0);
   if (d.gt(sumGross)) d = sumGross;
   if (d.isZero()) {
     const tax = add(...items.map((i) => i.taxAmount));
-    return { net: moneyText(sub(sumGross, tax)), tax: moneyText(tax), gross: moneyText(sumGross) };
+    return {
+      net: moneyText(sub(sumGross, tax)),
+      tax: moneyText(tax),
+      gross: moneyText(sumGross),
+      lines: items.map((i) => lineOf(dec(i.amount), dec(i.taxAmount))),
+    };
   }
   const shares = allocate(d, grosses);
+  const parts: Array<{ net: string; tax: string; gross: string }> = [];
   let netSum = new MoneyDecimal(0);
   let taxSum = new MoneyDecimal(0);
   items.forEach((item, i) => {
@@ -113,8 +125,9 @@ export function invoiceReference(
     const { net, tax } = inclusiveSplit(netGross, item.taxRate);
     netSum = netSum.plus(net);
     taxSum = taxSum.plus(tax);
+    parts.push(lineOf(net, tax));
   });
-  return { net: moneyText(netSum), tax: moneyText(taxSum), gross: moneyText(sub(sumGross, d)) };
+  return { net: moneyText(netSum), tax: moneyText(taxSum), gross: moneyText(sub(sumGross, d)), lines: parts };
 }
 
 /**

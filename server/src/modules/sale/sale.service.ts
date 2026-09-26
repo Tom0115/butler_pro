@@ -11,6 +11,7 @@ import type {
   SalesCancelDto,
   SalesCreateDto,
   SalesExecuteDto,
+  SalesInvoiceUpdateDto,
   SalesItemSummaryQuery,
   SalesListQuery,
   SalesUpdateDto,
@@ -57,7 +58,8 @@ export class SaleService {
 
   // ---------------- 查询 ----------------
 
-  /** 列表/明细汇总共用的筛选项（hideCancelled 仅在未显式筛状态时生效） */
+  /** 列表/明细汇总共用的筛选项（hideCancelled 仅在未显式筛状态时生效；itemSummary 契约
+   *  继承 ListQuery 仅去分页，开票筛选同样可用） */
   private listWhere(query: SalesListQuery | SalesItemSummaryQuery) {
     return {
       ...(query.status ? { status: query.status } : {}),
@@ -67,9 +69,19 @@ export class SaleService {
             OR: [
               { orderNo: { contains: query.keyword } },
               { customer: { name: { contains: query.keyword } } },
+              { invoiceNo: { contains: query.keyword } }, // 按发票号追溯（D11）
             ],
           }
         : {}),
+      ...(query.invoiceType ? { invoiceType: query.invoiceType } : {}),
+      // 开票状态为推导口径（不落库），SQL 用字段组合表达：待开票 = 已选类型且未出票
+      ...(query.invoiceStatus === 'none'
+        ? { invoiceType: 'none' as const }
+        : query.invoiceStatus === 'pending'
+          ? { invoiceType: { not: 'none' as const }, invoiceNo: null }
+          : query.invoiceStatus === 'invoiced'
+            ? { invoiceNo: { not: null } }
+            : {}),
     };
   }
 
@@ -527,6 +539,86 @@ export class SaleService {
     return { success: true as const };
   }
 
+  // ---------------- 开票补录 / 开票清单（D11，2026-09-26） ----------------
+
+  /** 开票补录：轻量专径——只改发票三字段（联动校验契约层把关），不动单据其余内容、
+   *  不冲正不重出（开票记录与金额链完全解耦）；乐观锁与编辑同款（B3） */
+  async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload, ip: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockOrder(tx, dto.id);
+      if (locked.status === 'cancelled') {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可补录开票');
+      }
+      const fresh = await tx.salesOrder.findUniqueOrThrow({
+        where: { id: BigInt(dto.id) },
+        select: { updatedAt: true },
+      });
+      if (formatDateTime(fresh.updatedAt) !== dto.expectedUpdatedAt) {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
+      }
+      await tx.salesOrder.update({
+        where: { id: BigInt(dto.id) },
+        data: {
+          invoiceType: dto.invoiceType,
+          invoiceNo: dto.invoiceNo,
+          invoiceDate: dto.invoiceDate != null ? parseDate(dto.invoiceDate) : null,
+        },
+      });
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.SALE,
+      action: LOG_ACTIONS.SALES_UPDATE,
+      targetId: BigInt(dto.id),
+      targetDesc: `销售单 ${dto.id} 开票补录`,
+      detail: { invoiceType: dto.invoiceType, invoiceNo: dto.invoiceNo, invoiceDate: dto.invoiceDate },
+      ip,
+    });
+    return this.detail(dto.id, this.canSeeCost(operator));
+  }
+
+  /** 开票清单（D11）：服务端组交接文本发会计——抬头四要素（客户档案）+ 明细行净额折算
+   *  （整单优惠按行价税占比摊、行内倒挤，与 detail invoiceSummary 同源）+ 合计核对行。
+   *  格式化在服务端完成（铁律 11 同哲学），前端只负责复制粘贴；税额 0 行税率显示 0% */
+  async invoiceSheet(id: number) {
+    const row = await this.prisma.salesOrder.findUnique({
+      where: { id: BigInt(id) },
+      include: {
+        customer: { select: { name: true, taxNo: true, address: true, bankName: true, bankAccount: true } },
+        items: { include: { product: { select: { name: true } } }, orderBy: { id: 'asc' } },
+      },
+    });
+    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+    const ref = invoiceReference(
+      row.items.map((i) => ({ amount: i.amount, taxAmount: i.taxAmount, taxRate: i.taxRate.toNumber() })),
+      row.discountAmount,
+    );
+    const typeName =
+      row.invoiceType === 'general' ? '普票' : row.invoiceType === 'special' ? '专票' : '专票/普票（票种未选）';
+    const c = row.customer;
+    const detailLines = row.items.map((i, idx) => {
+      const name = i.productId != null ? (i.product?.name ?? '') : (i.productName ?? '');
+      const l = ref.lines[idx]!;
+      const qty = String(Number(i.qty.toString())); // canonical 两位 → 最简（20.00 → 20）
+      return `${idx + 1}. ${name} ×${qty}  金额 ${l.net}  税率 ${i.taxRate.toNumber()}%  税额 ${l.tax}`;
+    });
+    const hasDiscount = dec(row.discountAmount).gt(0);
+    const text = [
+      `【开票清单】${row.orderNo} · ${formatDate(row.saleDate)} · ${typeName}`,
+      `抬头：${c?.name ?? '散客'}`,
+      `税号：${c?.taxNo ?? '—'}`,
+      `地址：${c?.address ?? '—'}`,
+      `开户行：${c?.bankName ?? '—'}  账号：${c?.bankAccount ?? '—'}`,
+      '',
+      '明细：',
+      ...detailLines,
+      '',
+      `合计：不含税 ${ref.net} + 税额 ${ref.tax} = 价税合计 ${ref.gross}${hasDiscount ? '（整单优惠已按净额折算）' : ''}`,
+    ].join('\n');
+    return { text };
+  }
+
   // ---------------- 私有 ----------------
 
   /** 客户引用校验（开单/编辑，2026-09-24）：不存在直接 409；停用仅拦"新引用/换绑"——
@@ -653,6 +745,9 @@ export class SaleService {
     paidAmount: DecInput;
     paymentMethod: string;
     paymentStatus: string;
+    invoiceType: string;
+    invoiceNo: string | null;
+    invoiceDate: Date | null;
     saleDate: Date;
     completedAt: Date | null;
     cancelReason: string | null;
@@ -673,6 +768,11 @@ export class SaleService {
       paidAmount: moneyText(r.paidAmount),
       paymentMethod: r.paymentMethod,
       paymentStatus: r.paymentStatus,
+      // 开票记录（D11）：状态推导不落库——未开票 / 待开票（已选类型未出票）/ 已开票
+      invoiceType: r.invoiceType,
+      invoiceNo: r.invoiceNo,
+      invoiceDate: r.invoiceDate != null ? formatDate(r.invoiceDate) : null,
+      invoiceStatus: r.invoiceType === 'none' ? 'none' : r.invoiceNo != null ? 'invoiced' : 'pending',
       saleDate: formatDate(r.saleDate),
       completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
       cancelReason: r.cancelReason,

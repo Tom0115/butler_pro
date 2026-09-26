@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NTag } from 'naive-ui';
+import { NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES, type SalesOrderDto } from '@butler/api-contracts';
+import {
+  PAYMENT_METHOD_NAMES,
+  SALES_INVOICE_TYPE_NAMES,
+  SALES_ORDER_STATUS_NAMES,
+  type SalesOrderDto,
+} from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { money } from '@/utils/format';
 import { cmpMoney, sumText } from '@/utils/money';
+import { toastSuccess, toastWarning } from '@/api/toast';
+import { copyText } from '@/utils/clipboard';
 import { SALES_STATUS_COLOR } from './constants';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import InvoiceModal from './InvoiceModal.vue';
 defineOptions({ name: 'SalesDetailDrawer' });
 
 type SalesOrderItem = NonNullable<SalesOrderDto['items']>[number];
@@ -55,6 +63,17 @@ const grossAmount = computed(() =>
 const hasTax = computed(
   () => detail.value?.invoiceSummary != null && cmpMoney(detail.value.invoiceSummary.taxAmount, '0') > 0,
 );
+
+// 开票记录（D11）：非作废单可补录；复制清单 = 服务端组好的交接文本发会计
+const hasInvoice = computed(() => detail.value != null && detail.value.invoiceType !== 'none');
+const invoiceModalOpen = ref(false);
+async function onCopySheet() {
+  if (detail.value == null) return;
+  const sheet = await salesApi.salesInvoiceSheet({ id: detail.value.id });
+  const ok = await copyText(sheet.text);
+  if (ok) toastSuccess('开票清单已复制，粘贴发给会计即可');
+  else toastWarning('复制失败，请从列表"开票"入口重试');
+}
 </script>
 
 <template>
@@ -65,6 +84,23 @@ const hasTax = computed(
   >
     <n-drawer-content :title="detail ? `销售单 ${detail.orderNo}` : '销售单详情'">
       <template v-if="detail">
+        <div
+          v-if="detail.canEdit"
+          class="mb-[12px] flex gap-[8px]"
+        >
+          <n-button
+            size="small"
+            @click="invoiceModalOpen = true"
+          >
+            {{ hasInvoice ? '修改开票信息' : '补录开票' }}
+          </n-button>
+          <n-button
+            size="small"
+            @click="onCopySheet"
+          >
+            复制开票清单
+          </n-button>
+        </div>
         <n-descriptions
           size="small"
           :column="2"
@@ -105,6 +141,18 @@ const hasTax = computed(
             {{ money(detail.invoiceSummary!.taxAmount) }} = 价税合计
             {{ money(detail.invoiceSummary!.amountWithTax) }}
           </n-descriptions-item>
+          <n-descriptions-item
+            v-if="hasInvoice"
+            label="发票"
+          >
+            {{ SALES_INVOICE_TYPE_NAMES[detail.invoiceType] }}（{{ detail.invoiceNo ?? '待开票，号未回填' }}）
+          </n-descriptions-item>
+          <n-descriptions-item
+            v-if="hasInvoice && detail.invoiceDate != null"
+            label="开票日期"
+          >
+            {{ detail.invoiceDate }}
+          </n-descriptions-item>
           <n-descriptions-item label="已收">
             {{ money(detail.paidAmount) }}
           </n-descriptions-item>
@@ -138,6 +186,11 @@ const hasTax = computed(
           :grid-options="{ domLayout: 'autoHeight' }"
           :columns="itemColumns"
           :row-data="detail.items"
+        />
+        <invoice-modal
+          :open="invoiceModalOpen && detailId != null"
+          :order-id="detailId"
+          @close="invoiceModalOpen = false"
         />
       </template>
     </n-drawer-content>

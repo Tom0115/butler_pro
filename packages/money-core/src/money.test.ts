@@ -268,7 +268,7 @@ describe('inclusiveSplit 价税合计倒挤拆分（开票参考净额口径）'
 });
 
 describe('invoiceReference 开票参考推导（优惠净额税基，net+tax ≡ gross）', () => {
-  it('无优惠：直接取行快照——Σ行税额 / Σ行金额 / Σ行价税', () => {
+  it('无优惠：直接取行快照——Σ行税额 / Σ行金额 / Σ行价税，行级输出同快照', () => {
     const r = invoiceReference(
       [
         { amount: '100.00', taxAmount: '13.00', taxRate: 13 },
@@ -279,6 +279,10 @@ describe('invoiceReference 开票参考推导（优惠净额税基，net+tax ≡
     assert.equal(r.net, '150.00');
     assert.equal(r.tax, '13.00');
     assert.equal(r.gross, '163.00');
+    assert.deepEqual(r.lines, [
+      { net: '100.00', tax: '13.00', gross: '113.00' },
+      { net: '50.00', tax: '0.00', gross: '50.00' },
+    ]);
   });
 
   it('有优惠：优惠按行价税占比摊到行、行内倒挤，Σ(net+tax) ≡ Σ价税 − 优惠', () => {
@@ -294,6 +298,10 @@ describe('invoiceReference 开票参考推导（优惠净额税基，net+tax ≡
     assert.equal(r.net, '140.80');
     assert.equal(r.tax, '12.20');
     assert.equal(r.gross, '153.00');
+    assert.deepEqual(r.lines, [
+      { net: '93.87', tax: '12.20', gross: '106.07' },
+      { net: '46.93', tax: '0.00', gross: '46.93' },
+    ]);
   });
 
   it('全免税有优惠：net = 净价税合计、tax 恒 0', () => {
@@ -323,15 +331,15 @@ describe('invoiceReference 开票参考推导（优惠净额税基，net+tax ≡
     assert.equal(full.gross, '0.00');
   });
 
-  it('空明细 / 全零金额单返回三零', () => {
-    assert.deepEqual(invoiceReference([], '0'), { net: '0.00', tax: '0.00', gross: '0.00' });
+  it('空明细 / 全零金额单返回三零（全零单行级输出同为三零）', () => {
+    assert.deepEqual(invoiceReference([], '0'), { net: '0.00', tax: '0.00', gross: '0.00', lines: [] });
     assert.deepEqual(
       invoiceReference([{ amount: '0.00', taxAmount: '0.00', taxRate: 13 }], '0'),
-      { net: '0.00', tax: '0.00', gross: '0.00' },
+      { net: '0.00', tax: '0.00', gross: '0.00', lines: [{ net: '0.00', tax: '0.00', gross: '0.00' }] },
     );
   });
 
-  it('随机恒等：net + tax ≡ gross 且 gross ≡ Σ行价税 − 钳后优惠（100 组）', () => {
+  it('随机恒等：net + tax ≡ gross 且 gross ≡ Σ行价税 − 钳后优惠；行级 net+tax ≡ 行 gross 且 Σ行 ≡ 合计（100 组）', () => {
     let seed = 20260926;
     const rand = () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -349,6 +357,14 @@ describe('invoiceReference 开票参考推导（优惠净额税基，net+tax ≡
       const r = invoiceReference(items, discount);
       assert.equal(add(r.net, r.tax).toFixed(2), r.gross, `items=${JSON.stringify(items)} d=${discount}`);
       assert.equal(r.gross, sub(sumGross, discount).toFixed(2), `items=${JSON.stringify(items)} d=${discount}`);
+      for (const l of r.lines) {
+        assert.equal(add(l.net, l.tax).toFixed(2), l.gross);
+      }
+      assert.equal(
+        add(...r.lines.map((l) => l.gross)).toFixed(2),
+        r.gross,
+        `行级合计 ≡ 单头合计 items=${JSON.stringify(items)} d=${discount}`,
+      );
     }
   });
 });
