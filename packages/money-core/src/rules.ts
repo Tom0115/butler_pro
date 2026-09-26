@@ -1,6 +1,18 @@
 import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE } from './constants.js';
 import { MoneyError } from './money-error.js';
-import { centsToDecimal, dec, describe, guard2, MoneyDecimal, mul, round2, type DecInput } from './engine.js';
+import {
+  add,
+  centsToDecimal,
+  dec,
+  describe,
+  guard2,
+  moneyText,
+  MoneyDecimal,
+  mul,
+  round2,
+  sub,
+  type DecInput,
+} from './engine.js';
 import type { Decimal } from 'decimal.js';
 
 // ---------------------------------------------------------------------------
@@ -30,19 +42,79 @@ export function lineAmount(unitPrice: DecInput, qty: DecInput): Decimal {
   return round2(mul(dec(unitPrice), dec(qty)));
 }
 
-// 行税额：round2(不含税金额 × 税率 ÷ 100)——不含税价口径（2026-09-25）：
-// 成交价即裸价，税额是要票时价外加收的参考读数，不进应收；价税合计 = 金额 + 税额
+// 行税额：round2(不含税金额 × 税率 ÷ 100)——价外税，计入应收（2026-09-26 口径升级）：
+// 成交价为不含税单价，应收 = Σ(金额 + 税额) − 整单优惠（收款链），价税合计 = 金额 + 税额
 // （加法天然恒等，无价内拆分的尾差问题）。税率自由输入（0–100 两位小数由契约层
 // taxRateSchema 把关，TAX_RATE_OPTIONS 仅为候选下拉展示清单）；rate 经 String(rate)
 // 转 Decimal 杜绝 double 污染，此处只拦 0–100 范围
 export function taxOf(amount: DecInput, ratePercent: number): Decimal {
+  assertTaxRate(ratePercent);
+  return round2(mul(dec(amount), String(ratePercent)).div(100));
+}
+
+// 税率护栏共享段（taxOf 与 inclusiveSplit 同一防线）
+function assertTaxRate(ratePercent: number): void {
   if (typeof ratePercent !== 'number' || !Number.isFinite(ratePercent)) {
     throw new MoneyError(`非法税率: ${describe(ratePercent)}`);
   }
   if (ratePercent < 0 || ratePercent > 100) {
     throw new MoneyError(`税率须在 0–100 之间: ${ratePercent}`);
   }
-  return round2(mul(dec(amount), String(ratePercent)).div(100));
+}
+
+// 价税合计倒挤拆分（开票参考的净额口径）：不含税 = round2(价税合计 ÷ (1 + 税率/100))，
+// 税额 = 价税合计 − 不含税——减法倒挤保证 net + tax ≡ 价税合计一分不差，杜绝两值分别
+// 舍入的尾差。入口是价税合计而非不含税金额：整单优惠按行价税占比摊到行后，净开票
+// 参考只能从净价税合计反拆（净不含税 ÷ 净税率正算无法保证加回恒等）。无税（率 0）时
+// net = 价税合计、tax = 0
+export function inclusiveSplit(gross: DecInput, ratePercent: number): { net: Decimal; tax: Decimal } {
+  assertTaxRate(ratePercent);
+  const g = round2(gross);
+  if (g.isNegative()) throw new MoneyError(`价税合计不能为负: ${g.toFixed(2)}`);
+  if (g.isZero()) return { net: g, tax: g };
+  const net = round2(g.div(add('1', mul(String(ratePercent), '0.01'))));
+  return { net, tax: sub(g, net) };
+}
+
+// 开票参考推导（2026-09-26，前后端同源唯一实现；纯展示派生不落库）：
+// - 行价税合计 = 行金额 + 行税额（两位精确加法）
+// - 无优惠：税额参考 = Σ行税额、不含税参考 = Σ行金额（价外正算快照即票面，恒等成立）
+// - 有优惠：税基按净额——优惠按行价税合计占比最大余数法摊到行（allocate，Σ分摊 ≡ 优惠），
+//   行内按净价税合计 inclusiveSplit 倒挤；Σ(不含税 + 税额) ≡ Σ行价税合计 − 优惠 一分不差
+// - 优惠入参防御性钳制到 [0, Σ行价税合计]（正常路径由 applyOrderDiscount 在落库前钳好）
+// - 出口三值恒等：net + tax = gross；全零单（Σ价税 = 0）直接返回三零
+export function invoiceReference(
+  items: ReadonlyArray<{ amount: DecInput; taxAmount: DecInput; taxRate: number }>,
+  discount: DecInput,
+): { net: string; tax: string; gross: string } {
+  if (items.length === 0) {
+    return { net: '0.00', tax: '0.00', gross: '0.00' };
+  }
+  const grosses = items.map((i) => add(i.amount, i.taxAmount));
+  const sumGross = add(...grosses);
+  if (sumGross.isZero()) {
+    return { net: '0.00', tax: '0.00', gross: '0.00' };
+  }
+  let d = round2(discount);
+  if (d.isNegative()) d = new MoneyDecimal(0);
+  if (d.gt(sumGross)) d = sumGross;
+  if (d.isZero()) {
+    const tax = add(...items.map((i) => i.taxAmount));
+    return { net: moneyText(sub(sumGross, tax)), tax: moneyText(tax), gross: moneyText(sumGross) };
+  }
+  const shares = allocate(d, grosses);
+  let netSum = new MoneyDecimal(0);
+  let taxSum = new MoneyDecimal(0);
+  items.forEach((item, i) => {
+    const netGross = sub(grosses[i]!, shares[i]!);
+    if (netGross.isNegative()) {
+      throw new MoneyError('开票参考分摊出现负净额（内部不变量被破坏）');
+    }
+    const { net, tax } = inclusiveSplit(netGross, item.taxRate);
+    netSum = netSum.plus(net);
+    taxSum = taxSum.plus(tax);
+  });
+  return { net: moneyText(netSum), tax: moneyText(taxSum), gross: moneyText(sub(sumGross, d)) };
 }
 
 /**

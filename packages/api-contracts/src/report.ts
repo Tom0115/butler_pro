@@ -34,10 +34,13 @@ export type InventorySummaryRow = z.infer<typeof InventorySummaryRowSchema>;
 export const SalesReportRowSchema = z.object({
   key: z.string(), // 日期 / 商品 / 客户 / 支付方式
   orderCount: z.number(),
+  /** 销售额 = 不含税净额（2026-09-26 价税口径：Σ(total_amount − tax_total)，税不进收入；product 维度 = Σ行不含税金额折前） */
   salesAmount: moneyDtoSchema(),
+  /** 其中税额 = Σ tax_total（product 维度 = Σ行税额折前；无税单为 0） */
+  taxAmount: moneyDtoSchema(),
   /** 销售成本（report.profit 角色可见，否则 null） */
   costAmount: moneyDtoSchema().nullable(),
-  /** 毛利 = 销售额 − 成本（A5），可为负 */
+  /** 毛利 = 不含税销售额 − 成本（A5，税是代收代付不是利润），可为负 */
   grossProfit: signedMoneyDtoSchema().nullable(),
 });
 
@@ -90,9 +93,12 @@ export const reportContracts = {
   dashboard: defineEndpoint('POST', '/report/dashboard', {
     body: z.object({}).optional(),
     response: z.object({
+      /** 今日销售 = 应收口径（含税净额 Σtotal_amount，钱视角与收款/应收合计同口径） */
       todaySales: moneyDtoSchema(),
-      todayProfit: signedMoneyDtoSchema().nullable(), // 毛利可为负
+      /** 毛利 = 不含税净额 − 成本（税是代收代付不是利润），可为负 */
+      todayProfit: signedMoneyDtoSchema().nullable(),
       todayOrderCount: z.number(),
+      /** 本月销售 = 应收口径（含税净额），同 todaySales */
       monthSales: moneyDtoSchema(),
       monthProfit: signedMoneyDtoSchema().nullable(),
       purchaseToday: moneyDtoSchema(),

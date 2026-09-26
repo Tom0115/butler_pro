@@ -11,7 +11,7 @@ import { LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastInfo, toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
-import { cmpMoney, lineAmountText, ratioPriceText, subText, sumText } from '@/utils/money';
+import { cmpMoney, lineAmountText, ratioPriceText, subText, sumText, taxText } from '@/utils/money';
 defineOptions({ name: 'SaleReturnCreateModal' });
 
 type Direction = 'in' | 'out';
@@ -74,8 +74,8 @@ watch(
       formModel.salesOrderId = poId;
       formModel.customerId = d.customerId;
       // 自定义行（productId 空，非库存商品）不支持退换——无库存可回滚，过滤掉。
-      // 退回默认价按折后比例折算（D8）：原单价 × 净额/折前合计——原单整单优惠按行
-      // 摊入，退回金额与实际应收对齐（无优惠时比例恒 1，原价原样带出）
+      // 退回默认价按折后比例折算（D8，价税口径 2026-09-26）：原不含税单价 × 净价税合计/折前
+      // 价税合计——原单整单优惠按行摊入，退回金额与实际应收对齐（无优惠时比例恒 1，原价原样带出）
       const hasDiscount = cmpMoney(d.discountAmount, '0') > 0;
       const grossTotal = sumText(d.totalAmount, d.discountAmount);
       formModel.items = (d.items ?? [])
@@ -100,19 +100,17 @@ watch(
   { immediate: true },
 );
 
+// 退回/换出金额预览（价税口径 2026-09-26）：Σ行(金额 + 税额)，与服务端价税合计口径一致
+// （客户付过税，退回一并退）；差价 = 换出价税 − 退回价税
+const lineGrossText = (r: ReturnItemRow) => {
+  const amount = lineAmountText(r.unitPrice ?? '0', r.qty ?? '0');
+  return sumText(amount, taxText(amount, r.taxRate ?? DEFAULT_TAX_RATE));
+};
 const returnAmount = computed(() =>
-  sumText(
-    ...formModel.items
-      .filter((r) => r.direction === 'in')
-      .map((r) => lineAmountText(r.unitPrice ?? '0', r.qty ?? '0')),
-  ),
+  sumText(...formModel.items.filter((r) => r.direction === 'in').map(lineGrossText)),
 );
 const exchangeAmount = computed(() =>
-  sumText(
-    ...formModel.items
-      .filter((r) => r.direction === 'out')
-      .map((r) => lineAmountText(r.unitPrice ?? '0', r.qty ?? '0')),
-  ),
+  sumText(...formModel.items.filter((r) => r.direction === 'out').map(lineGrossText)),
 );
 const diffAmount = computed(() => subText(exchangeAmount.value, returnAmount.value));
 

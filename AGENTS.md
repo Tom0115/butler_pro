@@ -54,7 +54,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 
 **前端（Vue/naive/AG Grid/EntryTable）**：㊹ IAB 点不动 naive hover 下拉（teleport 菜单）→ 组件 setupState 直调兜底 ｜ ㊵ 候选层 body+fixed：锚格正下方展开、不盖锚格 + 视口滚动即关闭 + 点击非空格即重开（层内滚动要排除、teleport 断链 token 自声明）｜ ㊴ 候选层可视边界按裁剪祖先交集（旧架构，已被㊵取代）｜ ㊳ 候选下拉表头缝隙/高亮行被盖（sticky 三连：padding 天窗、collapse 丢边框、scrollIntoView 不避让）｜ ㊲ 滚动容器内浮层滚动后错位→容器 position:relative（旧架构条目，教训通用）｜ ㊱ NTFS 大小写漂移 TS1261/git add 大小写不符索引静默漏文件——add 照抄 status 路径、commit 前核 status 清空 ｜ ㉟ EntryTable 页根三段式骨架（否则整页"崩了"）｜ ㉞ naive 组件 scoped 样式不生效→attrs/props ｜ ㉝ 跳格后无焦点（函数 ref 卸载时序）｜ ㉜ SortableJS 合成事件 GUI 测试没反应 ｜ ㉛ teleport 浮层 CSS 变量断链 ｜ ㉚ 拖宽列不出滚动条→contain: inline-size ｜ ㉙ span↔input 切换文字跳动 ｜ ㉘ NSelect #action 插槽焦点塌陷 ｜ ㉗ naive 数值/数组必填校验要显式 type ｜ ㉖ NScrollbar 外置 rail 滚动失效 ｜ ㉔ 表头菜单按钮显隐须豁免 ag-has-menu-open ｜ ㉓ DataTable 视觉空白（挂载 div 无默认高）｜ ㉑ AG Grid 行内编辑 refresh 契约 ｜ ⑳ naive 日期 token 是小写 yyyy ｜ ⑲ vue-query 返回值顶层解构 ｜ ⑱ 重构后 "is not defined"→重启 dev server ｜ ⑯ AG Grid 列宽持久化须渲染期合并 ｜ ⑭ 异步候选回车选首条要兜底 ｜ ⑦ Vite 预构建缓存陈旧→新端点 undefined
 
-**后端与工程**：㊸ PG VALUES 列别名禁类型标注——cast 只能写每行元组内（preview/execute 分路径要各自真发一次）｜ ㊶ 多文件 prisma schema 的 output 以 schema/ 目录为基准（比单文件深一层）｜ ⑬ SQL 乘法 scale 相加→ROUND 收口 ｜ ⑪ 报表时间窗口传字符串 ｜ ⑩ 共用 DTO 增字段核对全部引用端点 ｜ ⑧ zod refine 禁 omit/extend ｜ ③ 契约包循环导入 server 启动崩
+**后端与工程**：㊻ 订单级金额与明细 join 聚合扇出重复计数→两类聚合各用标量子查询分开 ｜ ㊸ PG VALUES 列别名禁类型标注——cast 只能写每行元组内（preview/execute 分路径要各自真发一次）｜ ㊶ 多文件 prisma schema 的 output 以 schema/ 目录为基准（比单文件深一层）｜ ⑬ SQL 乘法 scale 相加→ROUND 收口 ｜ ⑪ 报表时间窗口传字符串 ｜ ⑩ 共用 DTO 增字段核对全部引用端点 ｜ ⑧ zod refine 禁 omit/extend ｜ ③ 契约包循环导入 server 启动崩
 
 （⑮⑰ 为旧框架时期条目已删；⑭ 已改写为框架无关教训）
 

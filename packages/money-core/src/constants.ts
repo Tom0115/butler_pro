@@ -16,11 +16,12 @@ export type MoneyScale = 2 | 4;
 export const MIN_DISCOUNT_RATE = 0.01;
 export const MAX_DISCOUNT_RATE = 100;
 
-// 常用税率候选（%，不含税价口径）：开单候选下拉的展示清单——13 货物 / 9 农产品等 /
-// 6 服务 / 3 与 1 小规模征收率 / 0 免税。纯参考非输入约束：税率自由输入 0–100 两位
-// 小数（范围与精度由契约 taxRateSchema 把关），内核 taxOf 只做 0–100 范围护栏
+// 常用税率候选（%，价外税口径）：开单候选下拉的展示清单——13 货物 / 9 农产品等 /
+// 6 服务 / 3 与 1 小规模征收率 / 0 不加收。纯参考非输入约束：税率自由输入 0–100 两位
+// 小数（范围与精度由契约 taxRateSchema 把关），系统不判断税率合法性——填几加收几，
+// 内核 taxOf 只做 0–100 范围护栏
 export const TAX_RATE_OPTIONS = [13, 9, 6, 3, 1, 0] as const;
 export type TaxRate = (typeof TAX_RATE_OPTIONS)[number];
-// 默认 0（免税，2026-09-25）：零售常态不开票，税额列默认 0 无噪声；要票客户开单时
-// 手选或自输税率。默认值落在候选清单内（money.test.ts 守卫）
+// 默认 0 = 默认不加收（2026-09-26 语义正名）：不预设免税政策语义，仅表示本行无价外
+// 加收；要加收时开单手选或自输税率，税额计入应收。默认值落在候选清单内（money.test.ts 守卫）
 export const DEFAULT_TAX_RATE = 0;

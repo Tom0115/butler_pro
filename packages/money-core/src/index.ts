@@ -39,4 +39,4 @@ export {
   fromCents,
 } from './engine.js';
 
-export { applyDiscountRate, lineAmount, taxOf, allocate } from './rules.js';
+export { applyDiscountRate, lineAmount, taxOf, inclusiveSplit, invoiceReference, allocate } from './rules.js';

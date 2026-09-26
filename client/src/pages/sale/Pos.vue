@@ -20,7 +20,8 @@ import type { EntrySuggest } from '@/components/ui/entry-table';
 import { toastAction, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { money } from '@/utils/format';
-import { cmpMoney, modText, moneyText, ratioPriceText, subText, sumText } from '@/utils/money';
+import { invoiceReference } from '@butler/money-core';
+import { cmpMoney, lineAmountText, modText, moneyText, subText, sumText, taxText } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
 import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
 
@@ -36,7 +37,8 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * 折扣率是比率保持 number（格内原始文本经 normRate 归一）。
  * 结算语义：实收默认=应收（现结零输入）；赊账或部分收款即时提示"挂应收差额 +
  * 该客户应收余额"（资金模块实时推导，仅选中客户后查询），未选客户红字前置拦截。
- * 整单优惠（2026-09-25，D8）：totalPreview 为折前合计，净额 = 折前 − 优惠（钳制
+ * 整单优惠（2026-09-25 D8；2026-09-26 价税口径）：grossPreview 为折前价税合计，
+ * 净额 = 折前价税 − 优惠（钳制
  * 0 ≤ 优惠 ≤ 折前，与服务端 applyOrderDiscount 同口径），结算/挂账/按钮金额全按净额；
  * 抹零 = 优惠的快捷填数（抹到角/抹到元下拉，主键单击按记忆档位直抹、已抹再点清除，
  * 一次性填数不追算——明细变化后优惠保留，砍价/人情价直接手输金额）。
@@ -65,6 +67,7 @@ const {
   totalPreview,
   qtyTotalPreview,
   taxTotalPreview,
+  grossPreview,
   onBaseChange,
   onUnitPriceChange,
   onPicked,
@@ -202,9 +205,10 @@ const columns = posLineColumns({
   onUnitPriceChange,
 });
 
-// 合计行（吸底 tfoot，文本按列落位）：数量/金额/税额三项合计，与 filled 有效行口径一致；
-// 税额为折前纯参考（不进应收）；数量 canonical 求和后最简展示（20.00 → 20，与数量格
-// minimalDecimal 同观感）；单据级金额（优惠/应收/实收）不进合计行，归结算区
+// 合计行（吸底 tfoot，文本按列落位）：数量/金额/税额三项合计，与 filled 有效行口径一致
+// （金额/税额同为折前；价税口径 2026-09-26 税额计入应收——应收见结算区 = 折前价税 − 优惠）；
+// 数量 canonical 求和后最简展示（20.00 → 20，与数量格 minimalDecimal 同观感）；
+// 单据级金额（优惠/应收/实收）不进合计行，归结算区
 const totals = computed(() => ({
   qty: String(Number(qtyTotalPreview.value)),
   amount: money(totalPreview.value),
@@ -214,31 +218,39 @@ const totals = computed(() => ({
 
 // ---------------- 整单优惠与抹零（D8，2026-09-25） ----------------
 
-// 生效优惠：非负 + 上限钳制到折前合计（与服务端 applyOrderDiscount 同口径，提交双兜底）；
-// 净额 = 折前 − 优惠即应收口径，结算栏所有数字（大字/默认实收/挂账差额/按钮）均以净额为源
+// 生效优惠：非负 + 上限钳制到折前价税合计（与服务端 applyOrderDiscount 同口径，提交双兜底）；
+// 净额 = 折前价税 − 优惠即应收口径（价税合计口径，2026-09-26），结算栏所有数字
+// （大字/默认实收/挂账差额/按钮）均以净额为源
 const discountValue = computed(() => {
   const raw = pay.discountAmount;
   if (raw == null || cmpMoney(raw, '0') <= 0) return '0.00';
-  return cmpMoney(raw, totalPreview.value) > 0 ? moneyText(totalPreview.value) : moneyText(raw);
+  return cmpMoney(raw, grossPreview.value) > 0 ? moneyText(grossPreview.value) : moneyText(raw);
 });
 const hasDiscount = computed(() => cmpMoney(discountValue.value, '0') > 0);
-const netTotal = computed(() => subText(totalPreview.value, discountValue.value));
+const netTotal = computed(() => subText(grossPreview.value, discountValue.value));
 
-// 要票价税参考（纯展示不进应收，不含税价口径）：其中税额 = Σ行税额（折前）；有整单优惠时
-// 价税合计按净额同比例折算——税额参考 = round2(净额 × Σ税额 ÷ 折前)（复用 ratioPriceText，
-// 与服务端 detail invoiceSummary 同口径），无优惠时比例恒 1 退化为直接加法
-const hasTax = computed(() => cmpMoney(taxTotalPreview.value, '0') > 0);
-const invoiceTotal = computed(() =>
-  sumText(netTotal.value, ratioPriceText(taxTotalPreview.value, netTotal.value, totalPreview.value)),
+// 开票参考（价税口径 2026-09-26，应收即价税合计，参考回答"其中多少是税"）：
+// money-core invoiceReference 与服务端 detail 同源同值——无优惠 = Σ行税额/Σ行金额直取，
+// 有优惠 = 优惠按行价税占比摊到行、行内倒挤（税基按净额）；net + tax ≡ 应收 一分不差
+const invoiceRef = computed(() =>
+  invoiceReference(
+    filled.value.map((l) => ({
+      amount: lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'),
+      taxAmount: taxText(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'), normTax(l.taxRate)),
+      taxRate: normTax(l.taxRate),
+    })),
+    discountValue.value,
+  ),
 );
+const hasTax = computed(() => cmpMoney(invoiceRef.value.tax, '0') > 0);
 
 type RoundOffTier = 'jiao' | 'yuan';
 const ROUND_OFF_LABELS: Record<RoundOffTier, string> = { jiao: '抹到角', yuan: '抹到元' };
 const roundOffTier = ref<RoundOffTier>('yuan'); // 记忆档位：主键单击直抹用，下拉选中即更新
 
-// 零头 = 折前合计 mod 档位（角 = 去分位，元 = 去角分），金额算术走 utils/money
+// 零头 = 折前价税合计 mod 档位（角 = 去分位，元 = 去角分），金额算术走 utils/money
 function roundOffCut(tier: RoundOffTier): string {
-  return modText(totalPreview.value, tier === 'jiao' ? '0.1' : '1');
+  return modText(grossPreview.value, tier === 'jiao' ? '0.1' : '1');
 }
 function applyRoundOff(tier: RoundOffTier) {
   roundOffTier.value = tier;
@@ -249,13 +261,13 @@ const roundOffOptions = computed(() =>
     const cut = roundOffCut(tier);
     return {
       key: tier,
-      label: `${ROUND_OFF_LABELS[tier]}  −${cut} → ${money(subText(totalPreview.value, cut))}`,
+      label: `${ROUND_OFF_LABELS[tier]}  −${cut} → ${money(subText(grossPreview.value, cut))}`,
       disabled: cut === '0.00',
     };
   }),
 );
 const roundOffDisabled = computed(
-  () => cmpMoney(totalPreview.value, '0') <= 0 || roundOffOptions.value.every((o) => o.disabled),
+  () => cmpMoney(grossPreview.value, '0') <= 0 || roundOffOptions.value.every((o) => o.disabled),
 );
 // 主键单击：已抹 = 清除归零（优惠格随之清空）；未抹 = 按记忆档位直抹（无零头时自然钳 0 无变化）
 function onRoundOffMain() {
@@ -508,13 +520,13 @@ function onPaidAmount(v: string) {
             v-if="hasDiscount"
             class="text-[13px] leading-[1.5] text-black/45 line-through"
           >
-            原价 {{ money(totalPreview) }}
+            原价 {{ money(grossPreview) }}
           </div>
           <div
             v-if="hasTax"
             class="text-[13px] leading-[1.5] text-black/45"
           >
-            要票价税合计 {{ money(invoiceTotal) }}（其中税额 {{ money(taxTotalPreview) }}）
+            其中税额 {{ money(invoiceRef.tax) }}（不含税 {{ money(invoiceRef.net) }}）
           </div>
           <div
             v-if="settleHint"

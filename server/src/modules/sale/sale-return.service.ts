@@ -100,9 +100,15 @@ export class SaleReturnService {
     }
     const inLines = dto.items.filter((i) => i.direction === 'in');
     const outLines = dto.items.filter((i) => i.direction === 'out');
-    // 行金额唯一取整点 lineAmount（half-up），杜绝 Math.round 浮点口径
-    const returnAmount = add(...inLines.map((i) => lineAmount(i.unitPrice, i.qty)));
-    const exchangeAmount = add(...outLines.map((i) => lineAmount(i.unitPrice, i.qty)));
+    // 行金额唯一取整点 lineAmount（half-up），杜绝 Math.round 浮点口径；税额 = round2(金额 × 税率)
+    // 价税口径（2026-09-26）：退回/换出/差价均为价税合计口径 = Σ行(金额 + 税额)——
+    // 与应收同口径（客户付过税，退回一并退；换出换入价税同基，差价即补退现款基准）
+    const grossOf = (i: (typeof dto.items)[number]) => {
+      const amount = moneyText(lineAmount(i.unitPrice, i.qty));
+      return moneyText(add(amount, moneyText(taxOf(amount, i.taxRate))));
+    };
+    const returnAmount = add(...inLines.map(grossOf));
+    const exchangeAmount = add(...outLines.map(grossOf));
     const diffAmount = sub(exchangeAmount, returnAmount);
     const type = outLines.length > 0 ? 'exchange' : 'return';
 
@@ -125,16 +131,19 @@ export class SaleReturnService {
               remark: dto.remark,
               operatorId: BigInt(operator.sub),
               items: {
-                create: dto.items.map((i) => ({
-                  direction: i.direction,
-                  productId: i.productId,
-                  qty: qtyText(i.qty),
-                  unitPrice: moneyText(i.unitPrice),
-                  amount: moneyText(lineAmount(i.unitPrice, i.qty)),
-                  // 行级税率（退回行由前端从原单行继承带出、换出行默认 13）；税额服务端算
-                  taxRate: i.taxRate.toFixed(2),
-                  taxAmount: moneyText(taxOf(lineAmount(i.unitPrice, i.qty), i.taxRate)),
-                })),
+                create: dto.items.map((i) => {
+                  const amount = moneyText(lineAmount(i.unitPrice, i.qty));
+                  return {
+                    direction: i.direction,
+                    productId: i.productId,
+                    qty: qtyText(i.qty),
+                    unitPrice: moneyText(i.unitPrice),
+                    amount,
+                    // 行级税率（退回行由前端从原单行继承带出、换出行默认 0）；税额服务端算
+                    taxRate: i.taxRate.toFixed(2),
+                    taxAmount: moneyText(taxOf(amount, i.taxRate)),
+                  };
+                }),
               },
             },
             select: { id: true },

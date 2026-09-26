@@ -31,8 +31,8 @@ export interface PosLine extends EntryRow {
   /** 折后成交单价（canonical 文本，可直改抹零）——不含税口径 */
   unitPrice: string | null;
   discountRate: number;
-  /** 行级税率（自由输入 0–100 两位小数，0 = 免税；候选下拉展示常用法定档）：要票时
-   *  价外加收的参考口径，换商品保留手改值（税率跟交易性质不跟商品档案） */
+  /** 行级税率（自由输入 0–100 两位小数，0 = 不加收；候选下拉展示常用法定档）：价外税
+   *  计入应收（填几客户多付几），换商品保留手改值（税率跟交易性质不跟商品档案） */
   taxRate: number;
   remark?: string | null;
 }
@@ -134,19 +134,22 @@ export function useSaleLines() {
       (l) => (l.productId != null || (l.name ?? '').trim() !== '') && cmpMoney(l.qty ?? '0', '0') > 0,
     ),
   );
-  const totalPreview = computed(() =>
-    sumText(...filled.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),
+  // 行金额/行税额预览（与服务端 lineAmount/taxOf 同口径）
+  const lineAmounts = computed(() =>
+    filled.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0')),
   );
+  const lineTaxes = computed(() =>
+    filled.value.map((l, i) => taxText(lineAmounts.value[i]!, normTax(l.taxRate))),
+  );
+  // 折前不含税合计 = Σ行金额（合计行"金额"列）
+  const totalPreview = computed(() => sumText(...lineAmounts.value));
   // 数量合计预览：Σ有效行数量（与金额合计同 filled 口径），合计行展示用
   const qtyTotalPreview = computed(() => sumText(...filled.value.map((l) => l.qty ?? '0')));
-  // 税额合计预览（不含税价口径）：Σ round2(行金额 × 归一税率)，与服务端 taxOf 同口径
-  const taxTotalPreview = computed(() =>
-    sumText(
-      ...filled.value.map((l) =>
-        taxText(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'), normTax(l.taxRate)),
-      ),
-    ),
-  );
+  // 税额合计预览 = Σ行税额（合计行"税额"列）
+  const taxTotalPreview = computed(() => sumText(...lineTaxes.value));
+  // 折前价税合计 = Σ行(金额 + 税额)——整单优惠的扣减基数、应收的折前源
+  // （价税口径 2026-09-26：应收 = 折前价税合计 − 优惠，税额计入应收）
+  const grossPreview = computed(() => sumText(...lineAmounts.value, ...lineTaxes.value));
 
   return {
     lines,
@@ -154,6 +157,7 @@ export function useSaleLines() {
     totalPreview,
     qtyTotalPreview,
     taxTotalPreview,
+    grossPreview,
     onBaseChange,
     onUnitPriceChange,
     onPicked,

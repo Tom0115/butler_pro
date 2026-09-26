@@ -14,12 +14,13 @@ import {
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
 // 两种开单（D1）：targetStatus=completed 即时出库扣库存；pending 存为待出库不记账。
 // 赊账/部分收款必须先选客户（D3）。最低售价拦截（D4）已于 2026-09-12 随功能移除。
-// unit_price = 折后成交单价；discount_rate 百分比存档（100 = 无折扣）。
+// unit_price = 折后成交单价（不含税口径）；discount_rate 百分比存档（100 = 无折扣）。
 // 整单优惠（2026-09-25）：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），
-// 折前合计 = totalAmount + discountAmount；服务端钳制 0 ≤ 优惠 ≤ 折前合计。
-// 价税参考（2026-09-25，不含税价口径）：成交价即不含税裸价，行级 taxRate 存档 +
-// taxAmount = round2(amount × rate/100) 服务端算落库——纯参考不进应收/FIFO/余额，
-// 要票加收仍是手改单价的事，系统不产生第二种价格。
+// 折前合计 = totalAmount + discountAmount；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计。
+// 价税口径（2026-09-26 价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 +
+// taxAmount = round2(amount × rate/100) 服务端算落库；应收 = totalAmount =
+// Σ(金额 + 税额) − 优惠（收款/现结/FIFO/余额全下游含税）；税额合计 taxTotal 单头存档。
+// 系统不判断税率合法性、不自动加价——税率填几客户就多付几。
 // ---------------------------------------------------------------------------
 
 export const SALES_ORDER_STATUS = {
@@ -79,7 +80,7 @@ export const SalesOrderItemDtoSchema = z.object({
   discountRate: z.number(),
   costPrice: costDtoSchema().nullable(), // 仅出库后有快照；product.cost 权限过滤；自定义行恒 null
   amount: moneyDtoSchema(),
-  /** 行级税率存档（0 = 免税）；不含税价口径，税额为要票价外加收的参考读数 */
+  /** 行级税率存档（0 = 不加收）；价外税，税额计入应收 */
   taxRate: z.number(),
   /** 行税额快照 = round2(amount × taxRate/100)，服务端算落库（计算收口，前端不传） */
   taxAmount: moneyDtoSchema(),
@@ -94,8 +95,11 @@ export const SalesOrderDtoSchema = z.object({
   customerId: z.number().nullable(),
   customerName: z.string().nullable(), // null = 散客
   status: z.enum(['pending', 'completed', 'cancelled']),
+  /** 应收 = Σ(金额 + 税额) − 优惠（价税合计口径，2026-09-26 含税） */
   totalAmount: moneyDtoSchema(),
-  /** 整单优惠存档（0 = 无）；折前合计 = totalAmount + discountAmount */
+  /** 税额合计快照 = Σ行税额（折前）；折前价税合计 = totalAmount + discountAmount */
+  taxTotal: moneyDtoSchema(),
+  /** 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount */
   discountAmount: moneyDtoSchema(),
   paidAmount: moneyDtoSchema(),
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
@@ -112,10 +116,12 @@ export const SalesOrderDtoSchema = z.object({
   canCancel: z.boolean(),
   /** 已退数量（退换货单聚合，direction=in，D7："已退 X 件"；仅详情返回） */
   returnedQty: moneyDtoSchema().optional(),
-  /** 开票参考（仅详情返回）：Σ行税额（折前）与要票价税合计；有整单优惠时价税合计按
-   *  净额同比例折算（净额 + round2(净额 × Σ税额 ÷ 折前)），纯展示派生不落库 */
+  /** 开票参考（仅详情返回，服务端 invoiceReference 派生不落库，前后端同源）：
+   *  netAmount + taxAmount ≡ amountWithTax（≡ 应收）；无优惠 = 行快照直取，
+   *  有优惠 = 优惠按行价税占比摊到行、行内倒挤（税基按净额，一分不差） */
   invoiceSummary: z
     .object({
+      netAmount: moneyDtoSchema(),
       taxAmount: moneyDtoSchema(),
       amountWithTax: moneyDtoSchema(),
     })
@@ -162,7 +168,7 @@ export const SalesItemInputSchema = z.object({
   unit: z.string().max(20).nullable().default(null),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
   discountRate: discountRateSchema().default(100),
-  /** 行级税率（自由输入 0–100 两位小数，默认 0 = 免税，零售常态不开票；常用候选见 TAX_RATE_OPTIONS）；退回行由原单行继承 */
+  /** 行级税率（自由输入 0–100 两位小数，默认 0 = 不加收；常用候选见 TAX_RATE_OPTIONS）；价外税计入应收——填几客户多付几；退回行由原单行继承 */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
   remark: z.string().max(200).nullable().default(null),
 });
@@ -173,7 +179,7 @@ export const SalesCreateSchema = z.object({
   saleDate: dateString,
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
-  /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前合计，应收 = 折前 − 优惠 */
+  /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
   discountAmount: amount('整单优惠必须是数字').default('0'),
   /** cash/wechat/alipay/bank 收款方式；credit = 赊账（必须选客户，D3，服务端校验） */
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
@@ -195,7 +201,7 @@ export const SalesUpdateSchema = z.object({
   saleDate: dateString,
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
-  /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前合计） */
+  /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计） */
   discountAmount: amount('整单优惠必须是数字').default('0'),
   paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   paidAmount: amount('实收金额必须是数字').default('0'),
@@ -280,8 +286,10 @@ export const salesContracts = {
 // ---------------------------------------------------------------------------
 // 销售退换货（3.3 / 5.2 / D6/D7）：一张单覆盖退货与换货（direction in/out）。
 // 单事务：退回回库存 + 换出扣库存（不足拦截）+ 差价结算 + 应收冲减。原单不改状态。
-// 差价 = 换出金额 - 退回金额：>0 客户补收 / <0 退现款 / =0 无；refund_method 一字两用
-// （差价>0 = 补收方式；<0 = 退款方式；credit = 冲减应收不给现款）。
+// 金额口径（2026-09-26 含税）：退回/换出/差价均为价税合计口径 = Σ行(金额 + 税额)，
+// 与应收同口径（客户付过税退回时一并退）。
+// 差价 = 换出价税合计 - 退回价税合计：>0 客户补收 / <0 退现款 / =0 无；
+// refund_method 一字两用（差价>0 = 补收方式；<0 = 退款方式；credit = 冲减应收不给现款）。
 // ---------------------------------------------------------------------------
 
 export const SaleReturnItemDtoSchema = z.object({
@@ -292,8 +300,9 @@ export const SaleReturnItemDtoSchema = z.object({
   qty: moneyDtoSchema(),
   unitPrice: moneyDtoSchema(),
   costPrice: costDtoSchema().nullable(),
+  /** 行不含税金额 = round2(qty × unitPrice) */
   amount: moneyDtoSchema(),
-  /** 行级税率（从原销售行继承；换出行按默认）；0 = 免税 */
+  /** 行级税率（从原销售行继承；换出行按默认）；0 = 不加收 */
   taxRate: z.number(),
   /** 行税额快照 = round2(amount × taxRate/100)，服务端算落库 */
   taxAmount: moneyDtoSchema(),
@@ -310,7 +319,9 @@ export const SaleReturnDtoSchema = z.object({
   customerId: z.number().nullable(),
   customerName: z.string().nullable(),
   status: z.enum(['completed', 'cancelled']),
+  /** 退回金额合计 = Σ退回行(金额 + 税额)，价税合计口径 */
   returnAmount: moneyDtoSchema(),
+  /** 换出金额合计 = Σ换出行(金额 + 税额)，价税合计口径 */
   exchangeAmount: moneyDtoSchema(),
   diffAmount: signedMoneyDtoSchema(), // 负 = 应退客户现款
   refundMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
@@ -334,7 +345,7 @@ export const SaleReturnItemInputSchema = z.object({
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 退回 = 原售价默认可改；换出 = 现售价 */
   unitPrice: amount('单价必须是数字'),
-  /** 行级税率（自由输入 0–100 两位小数；原单带入的退回行继承原行；换出/手选行默认 0 = 免税） */
+  /** 行级税率（自由输入 0–100 两位小数；原单带入的退回行继承原行；换出/手选行默认 0 = 不加收） */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
 });
 export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;

@@ -25,10 +25,10 @@ export interface SaleOutboundLine {
   qty: string;
   unitPrice: string;
   discountRate: number;
-  /** 行级税率存档（法定枚举，0 = 免税）；出库管道不消费，仅随建行落库 */
+  /** 行级税率存档（自由输入 0–100，0 = 不加收）；出库管道不消费，仅随建行落库 */
   taxRate: number;
   amount: string;
-  /** 行税额快照 = round2(amount × taxRate/100)；要票参考不进应收，出库管道不消费 */
+  /** 行税额快照 = round2(amount × taxRate/100)，计入应收（应收 = Σ(金额 + 税额) − 优惠）；出库管道不消费，仅随建行落库 */
   taxAmount: string;
   remark: string | null;
 }

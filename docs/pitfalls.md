@@ -242,6 +242,12 @@
 
 ## 后端与工程
 
+**㊻ 订单级金额与明细 join 聚合按行数扇出重复计数（已发生 1 次，2026-09-26）**
+
+- 症状：dashboard 今日毛利 3725.65 虚高 1470——恰等于当日一张双行单的不含税净额；同日销售报表毛利 2255.65 正确，两处对不上
+- 根因：`FROM sales_orders o JOIN sales_order_items i` 后 `SUM(o.total_amount - o.tax_total)`——订单级值在 join 结果里每行出现一次，双行单的净额被加两次；明细级聚合（`SUM(i.qty * i.cost_price)`）不受扇出影响，同查询里混用两类聚合即错
+- 处置：订单级与明细级聚合各自用**标量子查询**分开算，不在同一 join 面上混聚；教训——API 级实测对账（报表 vs 仪表盘同一数字必须逐分一致）能当场抓到纯函数单测与源码扫描都够不到的 raw SQL 形状错误
+
 **㊸ PostgreSQL VALUES 行集的列别名不能带类型标注——cast 只能写在每行 VALUES 内（已发生 1 次，2026-09-23）**
 
 - 症状：批量改价 `UPDATE ... FROM (VALUES ...) AS v(id BIGINT, sale NUMERIC(12,2))` 报 42601 `syntax error at or near "BIGINT"`；preview 端点正常、execute 炸 500

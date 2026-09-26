@@ -19,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, lineAmount, taxOf, dec, div, moneyText, mul, qtyText, costText, round2, type DecInput } from '../../common/utils/money.js';
+import { add, lineAmount, taxOf, dec, moneyText, qtyText, costText, invoiceReference, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
@@ -156,29 +156,26 @@ export class SaleService {
     });
     const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & {
       returnedQty: string;
-      invoiceSummary: { taxAmount: string; amountWithTax: string };
+      invoiceSummary: { netAmount: string; taxAmount: string; amountWithTax: string };
     };
     dto.returnedQty = qtyText(agg._sum.qty ?? '0');
-    dto.invoiceSummary = this.invoiceSummaryOf(row.items, row.totalAmount, row.discountAmount);
+    dto.invoiceSummary = this.invoiceSummaryOf(row.items, row.discountAmount);
     return dto;
   }
 
-  /** 要票价税参考（不含税价口径，纯展示派生不落库）：Σ行税额（折前存档）；有整单优惠时
-   *  按净额同比例折算——税额参考 = round2(净额 × Σ税额 ÷ 折前)，价税合计 = 净额 + 税额参考
-   *  （无优惠时比例恒 1，退化为 Σ(金额 + 税额) 直接加法，与 D8 退货按比例折算同构） */
+  /** 开票参考（2026-09-26 价税口径，纯展示派生不落库，前后端同源 money-core
+   *  invoiceReference）：应收（totalAmount）即价税合计，参考回答"其中多少是税"——
+   *  无优惠 = 行快照直取（Σ不含税 / Σ税额）；有优惠 = 税基按净额，优惠按行价税
+   *  占比摊到行、行内倒挤，net + tax ≡ amountWithTax ≡ 应收 一分不差 */
   private invoiceSummaryOf(
-    items: Array<{ taxAmount: DecInput }>,
-    totalAmount: DecInput,
+    items: Array<{ amount: DecInput; taxAmount: DecInput; taxRate: { toNumber(): number } }>,
     discountAmount: DecInput,
-  ): { taxAmount: string; amountWithTax: string } {
-    const net = dec(totalAmount);
-    const gross = add(totalAmount, discountAmount);
-    const sumTax = add(...items.map((i) => i.taxAmount));
-    const ratioTax = gross.gt(0) ? round2(div(mul(net, sumTax), gross)) : sumTax;
-    return {
-      taxAmount: moneyText(ratioTax),
-      amountWithTax: moneyText(add(net, ratioTax)),
-    };
+  ): { netAmount: string; taxAmount: string; amountWithTax: string } {
+    const ref = invoiceReference(
+      items.map((i) => ({ amount: i.amount, taxAmount: i.taxAmount, taxRate: i.taxRate.toNumber() })),
+      discountAmount,
+    );
+    return { netAmount: ref.net, taxAmount: ref.tax, amountWithTax: ref.gross };
   }
 
   /**
@@ -216,8 +213,10 @@ export class SaleService {
     );
     if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
     const lines = await this.buildLines(dto.items);
-    // 整单优惠（D8）：totalAmount 存折后净额（应收口径），优惠额存档；结算以净额为应收
-    const { discount, net } = applyOrderDiscount(this.computeTotal(lines), dto.discountAmount);
+    // 价税口径（2026-09-26）：应收 = Σ行(金额 + 税额) − 整单优惠（totalAmount 存含税净额，
+    // 收款/FIFO/余额全下游自动含税）；优惠额存档；税额合计快照
+    const { gross, taxTotal } = this.computeTotals(lines);
+    const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
     const { paidAmount, paymentStatus } = settlePayment({
       method: dto.paymentMethod,
@@ -237,6 +236,7 @@ export class SaleService {
               customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
               status: dto.targetStatus,
               totalAmount,
+              taxTotal,
               discountAmount: discount,
               paidAmount: moneyText(paidAmount),
               paymentMethod: dto.paymentMethod,
@@ -353,8 +353,9 @@ export class SaleService {
 
   async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildLines(dto.items);
-    // 整单优惠（D8）：与 create 同口径，净额为应收（冲正重出后现结流水按新净额重建）
-    const { discount, net } = applyOrderDiscount(this.computeTotal(lines), dto.discountAmount);
+    // 价税口径（2026-09-26）：与 create 同口径，含税净额为应收（冲正重出后现结流水按新净额重建）
+    const { gross, taxTotal } = this.computeTotals(lines);
+    const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
     const { paidAmount, paymentStatus } = settlePayment({
       method: dto.paymentMethod,
@@ -416,6 +417,7 @@ export class SaleService {
         data: {
           customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
           totalAmount,
+          taxTotal,
           discountAmount: discount,
           paidAmount: moneyText(paidAmount),
           paymentStatus,
@@ -572,8 +574,7 @@ export class SaleService {
   /** 折算行金额与税额（money.md：行金额唯一取整点；税额 = round2(金额 × 税率/100)，
    *  计算收口服务端算落库，前端只传税率）。qty/unitPrice 为契约 canonical 文本，出口
    *  SaleOutboundLine 金额字段均为 canonical 文本。自定义行（productId 空）：非库存
-   *  商品——名称必填（服务端校验），不出库不扣库存不记成本，名称/单位快照落库 */
-  private async buildLines(
+   *  商品——名称必填（服务端校验），不出库不扣库存不记成本，名称/单位快照落库 */  private async buildLines(
     items: Array<{
       productId: number | null;
       name: string | null;
@@ -630,8 +631,13 @@ export class SaleService {
     });
   }
 
-  private computeTotal(lines: SaleOutboundLine[]): string {
-    return moneyText(add(...lines.map((l) => l.amount)));
+  /** 单头合计（价税口径，2026-09-26）：折前价税合计 = Σ行(金额 + 税额)（两位精确加法）；
+   *  应收 = 折前价税合计 − 整单优惠；taxTotal = Σ行税额快照（表头冗余，可由明细重算校验） */
+  private computeTotals(lines: SaleOutboundLine[]): { gross: string; taxTotal: string } {
+    return {
+      gross: moneyText(add(...lines.map((l) => add(l.amount, l.taxAmount)))),
+      taxTotal: moneyText(add(...lines.map((l) => l.taxAmount))),
+    };
   }
 
   /** 单头 DTO（列表与详情共用，操作位服务端算好供前端显隐） */
@@ -642,6 +648,7 @@ export class SaleService {
     customer: { name: string } | null;
     status: string;
     totalAmount: DecInput;
+    taxTotal: DecInput;
     discountAmount: DecInput;
     paidAmount: DecInput;
     paymentMethod: string;
@@ -661,6 +668,7 @@ export class SaleService {
       customerName: r.customer?.name ?? null,
       status: r.status,
       totalAmount: moneyText(r.totalAmount),
+      taxTotal: moneyText(r.taxTotal),
       discountAmount: moneyText(r.discountAmount),
       paidAmount: moneyText(r.paidAmount),
       paymentMethod: r.paymentMethod,

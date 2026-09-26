@@ -91,16 +91,8 @@ watch(
 const gross = computed(() =>
   sumText(...lines.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),
 );
-// 整单优惠（D8）：与开单页同口径（钳制 0 ≤ 优惠 ≤ 折前）；已出库单冲正重出后现结流水按新净额重建
-const discountValue = computed(() => {
-  const raw = discountAmount.value;
-  if (raw == null || cmpMoney(raw, '0') <= 0) return '0.00';
-  return cmpMoney(raw, gross.value) > 0 ? moneyText(gross.value) : moneyText(raw);
-});
-const netTotal = computed(() => subText(gross.value, discountValue.value));
-
-// 数量/税额合计（与开单页合计行同口径）：数量 canonical 求和后最简展示（20.00 → 20），
-// 税额 = Σ round2(行金额 × 归一税率)（折前口径，纯参考不进应收）
+// 数量/税额合计（与开单页合计行同口径）：数量 canonical 求和后最简展示（20.00 → 20）；
+// 税额 = Σ round2(行金额 × 归一税率)（折前口径）
 const qtyTotal = computed(() =>
   String(Number(sumText(...lines.value.map((l) => l.qty ?? '0')))),
 );
@@ -109,6 +101,15 @@ const taxTotal = computed(() =>
     ...lines.value.map((l) => taxText(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'), normTax(l.taxRate))),
   ),
 );
+// 折前价税合计 = Σ行(金额 + 税额)——价税口径 2026-09-26：应收 = 折前价税 − 优惠（含税）
+const grossWithTax = computed(() => sumText(gross.value, taxTotal.value));
+// 整单优惠（D8）：与开单页同口径（钳制 0 ≤ 优惠 ≤ 折前价税合计）；已出库单冲正重出后现结流水按新净额重建
+const discountValue = computed(() => {
+  const raw = discountAmount.value;
+  if (raw == null || cmpMoney(raw, '0') <= 0) return '0.00';
+  return cmpMoney(raw, grossWithTax.value) > 0 ? moneyText(grossWithTax.value) : moneyText(raw);
+});
+const netTotal = computed(() => subText(grossWithTax.value, discountValue.value));
 
 function patch(key: number, part: Partial<EditLine>) {
   lines.value = lines.value.map((l) => (l.key === key ? { ...l, ...part } : l));
@@ -298,7 +299,7 @@ const lineColumns: DataTableColumn<EditLine>[] = [
       <div style="margin-top: 8px; text-align: right">
         <span style="margin-right: 12px">数量合计：{{ qtyTotal }}</span>
         <span style="margin-right: 12px">税额合计：{{ money(taxTotal) }}</span>
-        <strong style="font-size: 16px">合计（预览）：{{ money(gross) }}</strong>
+        <strong style="font-size: 16px">折前价税合计：{{ money(grossWithTax) }}</strong>
         <strong
           v-if="cmpMoney(discountValue, '0') > 0"
           style="font-size: 16px; margin-left: 12px"

@@ -101,39 +101,50 @@ export class ReportService {
     return { list };
   }
 
-  /** 销售报表：维度分组聚合；成本/毛利仅 report.profit 角色 */
+  /** 销售报表：维度分组聚合；成本/毛利仅 report.profit 角色。
+   *  价税口径（2026-09-26）：销售额 = 不含税净额 Σ(total_amount − tax_total)——税是代收
+   *  代付不是收入，毛利 = 不含税销售额 − 成本；taxAmount 列单列税额。product 维度从明细
+   *  聚合：Σ行不含税金额（折前，整单优惠无法按商品归集，维持既有口径）+ Σ行税额 */
   async salesReport(
     range: RangeQuery,
     groupBy: 'day' | 'product' | 'customer' | 'paymentMethod',
     canSeeProfit: boolean,
   ) {
     const { start, endExcl } = this.bounds(range);
-    // 分组键 + 销售额/单数（单头聚合）
-    let headRows: Array<{ k: string | null; cnt: number; total: string }> = [];
+    // 分组键 + 不含税净额/税额（单头聚合）
+    let headRows: Array<{ k: string | null; cnt: number; total: string; tax: string }> = [];
     if (groupBy === 'day') {
       headRows = await this.prisma.$queryRaw`
-        SELECT sale_date::text AS k, COUNT(*)::int AS cnt, COALESCE(SUM(total_amount),0)::text AS total
+        SELECT sale_date::text AS k, COUNT(*)::int AS cnt,
+          COALESCE(SUM(total_amount - tax_total),0)::text AS total,
+          COALESCE(SUM(tax_total),0)::text AS tax
         FROM sales_orders WHERE status = 'completed'
           AND sale_date >= ${start}::date AND sale_date < ${endExcl}::date
         GROUP BY sale_date ORDER BY sale_date ASC`;
     } else if (groupBy === 'customer') {
       headRows = await this.prisma.$queryRaw`
-        SELECT COALESCE(c.name, '散客') AS k, COUNT(*)::int AS cnt, COALESCE(SUM(o.total_amount),0)::text AS total
+        SELECT COALESCE(c.name, '散客') AS k, COUNT(*)::int AS cnt,
+          COALESCE(SUM(o.total_amount - o.tax_total),0)::text AS total,
+          COALESCE(SUM(o.tax_total),0)::text AS tax
         FROM sales_orders o LEFT JOIN customers c ON c.id = o.customer_id
         WHERE o.status = 'completed' AND o.sale_date >= ${start}::date AND o.sale_date < ${endExcl}::date
         GROUP BY c.name ORDER BY total DESC`;
     } else if (groupBy === 'paymentMethod') {
       headRows = await this.prisma.$queryRaw`
-        SELECT payment_method::text AS k, COUNT(*)::int AS cnt, COALESCE(SUM(total_amount),0)::text AS total
+        SELECT payment_method::text AS k, COUNT(*)::int AS cnt,
+          COALESCE(SUM(total_amount - tax_total),0)::text AS total,
+          COALESCE(SUM(tax_total),0)::text AS tax
         FROM sales_orders WHERE status = 'completed'
           AND sale_date >= ${start}::date AND sale_date < ${endExcl}::date
         GROUP BY payment_method ORDER BY total DESC`;
     }
-    // product 维度：从明细聚合（键 = 商品）
-    let productRows: Array<{ k: string; cnt: number; total: string }> = [];
+    // product 维度：从明细聚合（键 = 商品；不含税金额折前 + 行税额折前）
+    let productRows: Array<{ k: string; cnt: number; total: string; tax: string }> = [];
     if (groupBy === 'product') {
       productRows = await this.prisma.$queryRaw`
-        SELECT p.name AS k, COUNT(*)::int AS cnt, COALESCE(SUM(i.amount),0)::text AS total
+        SELECT p.name AS k, COUNT(*)::int AS cnt,
+          COALESCE(SUM(i.amount),0)::text AS total,
+          COALESCE(SUM(i.tax_amount),0)::text AS tax
         FROM sales_order_items i
         JOIN sales_orders o ON o.id = i.sales_order_id
         JOIN products p ON p.id = i.product_id
@@ -158,8 +169,8 @@ export class ReportService {
 
     const rows =
       groupBy === 'product'
-        ? productRows.map((r) => ({ k: r.k, cnt: r.cnt, total: r.total }))
-        : headRows.map((r) => ({ k: r.k, cnt: r.cnt, total: r.total }));
+        ? productRows.map((r) => ({ k: r.k, cnt: r.cnt, total: r.total, tax: r.tax }))
+        : headRows.map((r) => ({ k: r.k, cnt: r.cnt, total: r.total, tax: r.tax }));
 
     return {
       list: rows.map((r) => {
@@ -168,6 +179,7 @@ export class ReportService {
           key: r.k ?? '',
           orderCount: r.cnt,
           salesAmount: moneyText(r.total),
+          taxAmount: moneyText(r.tax),
           costAmount: cost,
           grossProfit: cost == null ? null : moneyText(sub(r.total, cost)),
         };
@@ -209,16 +221,26 @@ export class ReportService {
     const trendStartStr = formatDate(addDays(now, -29));
     const overdueBaseStr = formatDate(addDays(now, -7));
 
-    // 成本/毛利（快照口径 A4/A5）
-    const costFor = async (gte: string, lt: string): Promise<string | null> => {
-      if (!canSeeProfit) return null;
-      const rows = await this.prisma.$queryRaw<Array<{ cost: string | null }>>`
-        SELECT ROUND(COALESCE(SUM(i.qty * i.cost_price), 0), 2)::text AS cost
-        FROM sales_order_items i JOIN sales_orders o ON o.id = i.sales_order_id
-        WHERE o.status = 'completed' AND o.sale_date >= ${gte}::date AND o.sale_date < ${lt}::date`;
-      return moneyText(rows[0]?.cost ?? '0');
+    // 成本/毛利（快照口径 A4/A5）；毛利 = 不含税净额 − 成本（2026-09-26 价税口径：
+    // 税是代收代付不是利润）。净额与成本各用标量子查询——净额是订单级值，若与明细
+    // join 同查会按行数扇出重复计数（双行单净额算两次），必须分开聚合
+    const costAndNetFor = async (
+      gte: string,
+      lt: string,
+    ): Promise<{ net: string | null; cost: string | null }> => {
+      if (!canSeeProfit) return { net: null, cost: null };
+      const rows = await this.prisma.$queryRaw<Array<{ net: string | null; cost: string | null }>>`
+        SELECT
+          (SELECT COALESCE(SUM(o2.total_amount - o2.tax_total), 0)
+           FROM sales_orders o2
+           WHERE o2.status = 'completed' AND o2.sale_date >= ${gte}::date AND o2.sale_date < ${lt}::date)::text AS net,
+          (SELECT ROUND(COALESCE(SUM(i.qty * i.cost_price), 0), 2)
+           FROM sales_order_items i
+           JOIN sales_orders o3 ON o3.id = i.sales_order_id
+           WHERE o3.status = 'completed' AND o3.sale_date >= ${gte}::date AND o3.sale_date < ${lt}::date)::text AS cost`;
+      return { net: moneyText(rows[0]?.net ?? '0'), cost: moneyText(rows[0]?.cost ?? '0') };
     };
-    const [todayAgg, monthAgg, purchaseAgg, todayCost, monthCost] = await Promise.all([
+    const [todayAgg, monthAgg, purchaseAgg, todayPN, monthPN] = await Promise.all([
       this.prisma.$queryRaw<Array<{ cnt: number; total: string }>>`
         SELECT COUNT(*)::int AS cnt, COALESCE(SUM(total_amount),0)::text AS total
         FROM sales_orders WHERE status = 'completed'
@@ -230,8 +252,8 @@ export class ReportService {
         SELECT COALESCE(SUM(total_amount),0)::text AS total
         FROM purchase_receipts WHERE status = 'normal'
           AND created_at >= ${todayStr}::timestamp AND created_at < ${tomorrowStr}::timestamp`,
-      costFor(todayStr, tomorrowStr),
-      costFor(monthStr, tomorrowStr),
+      costAndNetFor(todayStr, tomorrowStr),
+      costAndNetFor(monthStr, tomorrowStr),
     ]);
     const [pendingCount, overdueRows] = await Promise.all([
       this.prisma.salesOrder.count({ where: { status: 'pending' } }),
@@ -307,12 +329,13 @@ export class ReportService {
     });
 
     const todaySales = moneyText(todayAgg[0]?.total ?? 0);
+    // 今日/本月销售 = 应收口径（含税净额，钱视角）；毛利 = 不含税净额 − 成本（同表双口径见注释）
     return {
       todaySales,
-      todayProfit: todayCost == null ? null : moneyText(sub(todaySales, todayCost)),
+      todayProfit: todayPN.net == null ? null : moneyText(sub(todayPN.net, todayPN.cost ?? '0')),
       todayOrderCount: todayAgg[0]?.cnt ?? 0,
       monthSales: moneyText(monthAgg[0]?.total ?? 0),
-      monthProfit: monthCost == null ? null : moneyText(sub(monthAgg[0]?.total ?? 0, monthCost)),
+      monthProfit: monthPN.net == null ? null : moneyText(sub(monthPN.net, monthPN.cost ?? '0')),
       purchaseToday: moneyText(purchaseAgg[0]?.total ?? 0),
       pendingDeliveryCount: pendingCount,
       warningCount,

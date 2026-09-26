@@ -67,6 +67,15 @@ const columns = computed<DataTableColumn<SalesReportRow>[]>(() => [
       h('span', { style: { fontWeight: 600 } }, money(p.value)),
     ),
   },
+  // 其中税额（2026-09-26 价税口径）：销售额为不含税净额，税额单列（代收代付非收入）
+  {
+    field: 'taxAmount',
+    headerName: '其中税额',
+    width: 110,
+    cellClass: R,
+    headerClass: RH,
+    valueFormatter: (p) => money(p.value),
+  },
   ...(canSeeProfit
     ? ([
         {

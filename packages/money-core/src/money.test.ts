@@ -15,7 +15,7 @@ import {
   sub,
   toCents,
 } from './engine.js';
-import { allocate, applyDiscountRate, lineAmount, taxOf } from './rules.js';
+import { allocate, applyDiscountRate, inclusiveSplit, invoiceReference, lineAmount, taxOf } from './rules.js';
 import { DEFAULT_TAX_RATE, TAX_RATE_OPTIONS } from './constants.js';
 import { MoneyError } from './money-error.js';
 
@@ -127,7 +127,7 @@ describe('lineAmount 行金额（唯一取整点）', () => {
   });
 });
 
-describe('taxOf 行税额（不含税价口径，价外加收参考）', () => {
+describe('taxOf 行税额（价外税，计入应收）', () => {
   it('默认税率必须落在候选清单内（DEFAULT_TAX_RATE 守卫）', () => {
     assert.ok((TAX_RATE_OPTIONS as readonly number[]).includes(DEFAULT_TAX_RATE));
     // 金额 100 时税额 = 税率本身，顺带验证默认值可直接参与折算
@@ -234,6 +234,122 @@ describe('allocate 最大余数法分摊（BigInt 精确整数分）', () => {
     assert.throws(() => allocate('-1', ['1']), /不能为负/);
     assert.throws(() => allocate('10', []), /不能为空/);
     assert.throws(() => allocate('10', ['0', '0']), /须为正/);
+  });
+});
+
+describe('inclusiveSplit 价税合计倒挤拆分（开票参考净额口径）', () => {
+  it('与价外正算恒等：113 ÷ 1.13 = 100.00 + 13.00；101 ÷ 1.01 = 100.00 + 1.00', () => {
+    assert.equal(inclusiveSplit('113', 13).net.toFixed(2), '100.00');
+    assert.equal(inclusiveSplit('113', 13).tax.toFixed(2), '13.00');
+    assert.equal(inclusiveSplit('101', 1).net.toFixed(2), '100.00');
+    assert.equal(inclusiveSplit('101', 1).tax.toFixed(2), '1.00');
+  });
+
+  it('倒挤恒等：net + tax ≡ 价税合计（除不尽场景无尾差）', () => {
+    for (const g of ['0.57', '100.00', '12.35', '998.77', '1.13']) {
+      const { net, tax } = inclusiveSplit(g, 13);
+      assert.equal(add(net, tax).toFixed(2), round2(g).toFixed(2), `gross=${g}`);
+    }
+  });
+
+  it('税率 0：net = 价税合计、tax = 0；金额 0 同样三零语义', () => {
+    assert.equal(inclusiveSplit('88.88', 0).net.toFixed(2), '88.88');
+    assert.equal(inclusiveSplit('88.88', 0).tax.toFixed(2), '0.00');
+    assert.equal(inclusiveSplit('0', 13).net.toFixed(2), '0.00');
+    assert.equal(inclusiveSplit('0', 13).tax.toFixed(2), '0.00');
+  });
+
+  it('负价税合计 / 非法税率 fail-fast（与 taxOf 同防线）', () => {
+    assert.throws(() => inclusiveSplit('-1', 13), /不能为负/);
+    assert.throws(() => inclusiveSplit('10', -1), MoneyError);
+    assert.throws(() => inclusiveSplit('10', 100.01), MoneyError);
+    assert.throws(() => inclusiveSplit('10', Number.NaN), MoneyError);
+  });
+});
+
+describe('invoiceReference 开票参考推导（优惠净额税基，net+tax ≡ gross）', () => {
+  it('无优惠：直接取行快照——Σ行税额 / Σ行金额 / Σ行价税', () => {
+    const r = invoiceReference(
+      [
+        { amount: '100.00', taxAmount: '13.00', taxRate: 13 },
+        { amount: '50.00', taxAmount: '0.00', taxRate: 0 },
+      ],
+      '0',
+    );
+    assert.equal(r.net, '150.00');
+    assert.equal(r.tax, '13.00');
+    assert.equal(r.gross, '163.00');
+  });
+
+  it('有优惠：优惠按行价税占比摊到行、行内倒挤，Σ(net+tax) ≡ Σ价税 − 优惠', () => {
+    // 行价税 [113, 50]、优惠 10 → 分摊 [6.93, 3.07] → 净价税 [106.07, 46.93]
+    // → 行1（13%）93.87 + 12.20，行2（0%）46.93 + 0.00
+    const r = invoiceReference(
+      [
+        { amount: '100.00', taxAmount: '13.00', taxRate: 13 },
+        { amount: '50.00', taxAmount: '0.00', taxRate: 0 },
+      ],
+      '10.00',
+    );
+    assert.equal(r.net, '140.80');
+    assert.equal(r.tax, '12.20');
+    assert.equal(r.gross, '153.00');
+  });
+
+  it('全免税有优惠：net = 净价税合计、tax 恒 0', () => {
+    const r = invoiceReference(
+      [
+        { amount: '100.00', taxAmount: '0.00', taxRate: 0 },
+        { amount: '100.00', taxAmount: '0.00', taxRate: 0 },
+      ],
+      '1.00',
+    );
+    assert.equal(r.net, '199.00');
+    assert.equal(r.tax, '0.00');
+    assert.equal(r.gross, '199.00');
+  });
+
+  it('优惠钳制：负优惠归 0（同无优惠）；优惠 ≥ Σ价税时净参考为 0', () => {
+    const items = [
+      { amount: '100.00', taxAmount: '13.00', taxRate: 13 },
+      { amount: '50.00', taxAmount: '0.00', taxRate: 0 },
+    ];
+    const neg = invoiceReference(items, '-5.00');
+    assert.equal(neg.gross, '163.00');
+    assert.equal(neg.tax, '13.00');
+    const full = invoiceReference(items, '999.00');
+    assert.equal(full.net, '0.00');
+    assert.equal(full.tax, '0.00');
+    assert.equal(full.gross, '0.00');
+  });
+
+  it('空明细 / 全零金额单返回三零', () => {
+    assert.deepEqual(invoiceReference([], '0'), { net: '0.00', tax: '0.00', gross: '0.00' });
+    assert.deepEqual(
+      invoiceReference([{ amount: '0.00', taxAmount: '0.00', taxRate: 13 }], '0'),
+      { net: '0.00', tax: '0.00', gross: '0.00' },
+    );
+  });
+
+  it('随机恒等：net + tax ≡ gross 且 gross ≡ Σ行价税 − 钳后优惠（100 组）', () => {
+    let seed = 20260926;
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let i = 0; i < 100; i++) {
+      const n = 1 + Math.floor(rand() * 5);
+      const items = Array.from({ length: n }, () => {
+        const amount = fromCents(Math.round(rand() * 500000)).toFixed(2);
+        const rate = [0, 1, 3, 6, 9, 13][Math.floor(rand() * 6)]!;
+        return { amount, taxAmount: taxOf(amount, rate).toFixed(2), taxRate: rate };
+      });
+      const sumGross = add(...items.map((it) => add(it.amount, it.taxAmount)));
+      const discount = fromCents(Math.round(rand() * toCents(sumGross))).toFixed(2);
+      const r = invoiceReference(items, discount);
+      assert.equal(add(r.net, r.tax).toFixed(2), r.gross, `items=${JSON.stringify(items)} d=${discount}`);
+      assert.equal(r.gross, sub(sumGross, discount).toFixed(2), `items=${JSON.stringify(items)} d=${discount}`);
+    }
   });
 });
 
