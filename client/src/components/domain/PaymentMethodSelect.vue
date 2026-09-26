@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NSelect } from 'naive-ui';
+import { NRadioButton, NRadioGroup, NSelect } from 'naive-ui';
 import type { PaymentMethod } from '@butler/api-contracts';
 defineOptions({ name: 'PaymentMethodSelect' });
 
@@ -18,8 +18,10 @@ const props = withDefaults(
     /** credit（赊账）选项语义：default=赊账（销售开单/编辑）；offset=冲减应收（退换差价）；exclude=不含（收付流水） */
     credit?: 'default' | 'offset' | 'exclude';
     placeholder?: string;
+    /** 平铺分段单选（收银台形态，2026-09-26 开单结算区）：高频选择一点即切，替代下拉 */
+    segmented?: boolean;
   }>(),
-  { credit: 'default' },
+  { credit: 'default', segmented: false },
 );
 
 const emit = defineEmits<{ 'update:value': [value: PaymentMethod] }>();
@@ -33,9 +35,22 @@ const options = computed(() =>
 
 <template>
   <n-select
+    v-if="!segmented"
     :value="value ?? null"
     :placeholder="placeholder"
     :options="options"
     @update:value="(v: PaymentMethod | null) => v && emit('update:value', v)"
   />
+  <n-radio-group
+    v-else
+    :value="value ?? 'cash'"
+    @update:value="(v: string | number | boolean) => emit('update:value', v as PaymentMethod)"
+  >
+    <n-radio-button
+      v-for="o in options"
+      :key="o.value"
+      :value="o.value"
+      :label="o.label"
+    />
+  </n-radio-group>
 </template>

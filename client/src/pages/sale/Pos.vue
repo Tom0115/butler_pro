@@ -26,9 +26,11 @@ import { posLineColumns } from './pos-line-columns';
 import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
 
 /**
- * 销售开单（3.3，最高频页面）——单据式三段布局（2026-09-19 版式定稿）：
+ * 销售开单（3.3，最高频页面）——单据式三段布局（2026-09-19 定稿；2026-09-26 结算区重排）：
  * 单据头（客户/日期/单号，先定"卖给谁"）→ EntryTable 明细（键盘流，表格内部滚动）
- * → 结算栏（收银式：应收大字主视觉 + 实收/支付/备注 + 动作）。
+ * → 结算区两栏（左"金额账单"：折前 → −优惠 → 应收大字竖直漏斗，优惠操作贴数字；
+ * 右"收款台"：支付方式平铺一点即切 + 实收与挂账提示同组）+ 备注收底窄条
+ * → actions 常驻底栏（存为待出库 / 立即出库主按钮自带实时应收——中间收钱、底部确认）。
  * 名称格输入回车选中商品（productSuggest 服务端混搜：编码/名称/规格/品牌）→
  * 身份字段/价格带出、焦点跳数量（数量默认 1）；单价/折扣率改动 → 折后单价 =
  * round2(单价 × 折扣率/100)；折后单价可直改（抹零，反算折扣率）；行备注随明细提交。
@@ -464,13 +466,37 @@ function onPaidAmount(v: string) {
       @delete-row="removeLine"
     />
     <template #footer>
-      <div class="my-[18px] flex flex-wrap items-start gap-x-[24px] gap-y-[12px]">
-        <div>
-          <div class="text-[13px] text-black/45">
-            整单优惠（抹零 / 砍价让利）
+      <!-- 结算区（2026-09-26 版式重排）：左"金额账单"（折前→−优惠→应收 竖直漏斗，
+           优惠操作贴它影响的数字）+ 右"收款台"（支付方式平铺一点即切、实收与挂账
+           提示一组）+ 备注收底窄条；确认按钮在 actions 常驻底栏（明细再长不离开视口，
+           主按钮自带实时应收——中间收钱、底部确认，动线一条直线） -->
+      <div class="my-[18px] flex flex-wrap items-stretch gap-x-[28px] gap-y-[12px]">
+        <div class="min-w-[280px] flex-1">
+          <div class="flex items-baseline justify-between text-[14px] text-black/65">
+            <span>折前价税合计</span>
+            <span>{{ money(grossPreview) }}</span>
           </div>
-          <div class="mt-[4px] flex items-center gap-[8px]">
-            <div class="w-[148px]">
+          <div
+            v-if="hasDiscount"
+            class="flex items-baseline justify-between text-[14px] text-black/65"
+          >
+            <span>整单优惠</span>
+            <span>− {{ money(discountValue) }}</span>
+          </div>
+          <div class="my-[8px] border-t border-[#e5e5e5]" />
+          <div class="flex items-baseline justify-between">
+            <span class="text-[15px] font-medium text-black/80">应收合计</span>
+            <span class="text-[28px] font-semibold leading-[1.2] text-black/88">{{ money(netTotal) }}</span>
+          </div>
+          <div
+            v-if="hasTax"
+            class="mt-[2px] text-right text-[12px] leading-[1.5] text-black/45"
+          >
+            其中税额 {{ money(invoiceRef.tax) }} · 不含税 {{ money(invoiceRef.net) }}
+          </div>
+          <div class="mt-[12px] flex items-center gap-[8px]">
+            <span class="flex-none text-[13px] text-black/45">优惠</span>
+            <div class="w-[128px]">
               <money-input
                 :model-value="pay.discountAmount ?? ''"
                 :precision="2"
@@ -507,93 +533,65 @@ function onPaidAmount(v: string) {
             </n-button-group>
           </div>
         </div>
-      </div>
-      <div class="flex flex-wrap items-start gap-x-[24px] gap-y-[12px]">
-        <div class="min-w-[240px]">
+        <div class="w-[300px]">
           <div class="text-[13px] text-black/45">
-            应收合计
+            支付方式
           </div>
-          <div class="text-[26px] font-semibold leading-[1.2] text-black/88">
-            {{ money(netTotal) }}
-          </div>
-          <div
-            v-if="hasDiscount"
-            class="text-[13px] leading-[1.5] text-black/45 line-through"
-          >
-            原价 {{ money(grossPreview) }}
-          </div>
-          <div
-            v-if="hasTax"
-            class="text-[13px] leading-[1.5] text-black/45"
-          >
-            其中税额 {{ money(invoiceRef.tax) }}（不含税 {{ money(invoiceRef.net) }}）
-          </div>
-          <div
-            v-if="settleHint"
-            class="mt-[2px] text-[13px] leading-[1.5]"
-            :class="settleHint.error ? 'text-[color:var(--color-error)]' : 'text-black/45'"
-          >
-            {{ settleHint.text }}
-          </div>
-        </div>
-        <div>
-          <div class="text-[13px] text-black/45">
+          <payment-method-select
+            v-model:value="pay.paymentMethod"
+            segmented
+            class="mt-[4px] w-full"
+          />
+          <div class="mt-[12px] text-[13px] text-black/45">
             实收（部分收款挂应收）
           </div>
-          <div class="mt-[4px] w-[150px]">
+          <div class="mt-[4px]">
             <money-input
               :model-value="pay.paidAmount ?? ''"
               :precision="2"
               min="0"
+              :disabled="pay.paymentMethod === 'credit'"
               :placeholder="
                 pay.paymentMethod === 'credit'
-                  ? '默认 0，全额挂应收'
+                  ? '赊账，全额挂应收'
                   : `默认 ${money(netTotal)}`
               "
               @update:model-value="onPaidAmount"
             />
           </div>
-        </div>
-        <div>
-          <div class="text-[13px] text-black/45">
-            支付方式
-          </div>
-          <div class="mt-[4px] w-[130px]">
-            <payment-method-select v-model:value="pay.paymentMethod" />
-          </div>
-        </div>
-        <div class="min-w-[180px] flex-1">
-          <div class="text-[13px] text-black/45">
-            单据备注
-          </div>
-          <div class="mt-[4px]">
-            <n-input
-              v-model:value="remark"
-              :maxlength="500"
-              placeholder="如：明天下午给张三送货"
-            />
+          <div
+            v-if="settleHint"
+            class="mt-[6px] text-[13px] leading-[1.5]"
+            :class="settleHint.error ? 'text-[color:var(--color-error)]' : 'text-black/45'"
+          >
+            {{ settleHint.text }}
           </div>
         </div>
       </div>
-      <div class="mt-[12px] flex justify-end gap-[8px]">
-        <n-button
-          :loading="submitting"
-          @click="submit('pending')"
-        >
-          存为待出库
-        </n-button>
-        <n-button
-          type="primary"
-          size="large"
-          :loading="submitting"
-          @click="submit('completed')"
-        >
-          立即出库（{{ money(netTotal) }}）
-        </n-button>
+      <div class="mb-[4px] flex items-center gap-[12px]">
+        <span class="flex-none text-[13px] text-black/45">备注</span>
+        <n-input
+          v-model:value="remark"
+          :maxlength="500"
+          placeholder="如：明天下午给张三送货"
+        />
       </div>
     </template>
     <template #actions>
-      <n-button>操作</n-button>
+      <n-button
+        :loading="submitting"
+        @click="submit('pending')"
+      >
+        存为待出库
+      </n-button>
+      <n-button
+        type="primary"
+        size="large"
+        :loading="submitting"
+        @click="submit('completed')"
+      >
+        立即出库（{{ money(netTotal) }}）
+      </n-button>
     </template>
   </doc-shell>
 </template>

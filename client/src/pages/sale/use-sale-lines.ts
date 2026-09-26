@@ -70,7 +70,10 @@ export function normTax(v: unknown): number {
  * 反算折扣率仅作显示。行金额/合计为本地预览，以服务端落库为准（money.md）。
  */
 export function useSaleLines() {
-  const INITIAL_ROWS = 9;
+  // 初始 6 行：首屏高度预算（2026-09-26 结算区重排后实测）——9 行会把账单漏斗下半/
+  // 实收/备注挤出折叠线；6 行时单据头+明细+结算区完整进首屏，录到末行自动追加空行
+  // （onPicked 机制不变，连续录入密度不受影响）
+  const INITIAL_ROWS = 6;
   const lines = ref<PosLine[]>(Array.from({ length: INITIAL_ROWS }, emptyLine));
 
   /** 单价/折扣率改动 → 折后单价重算（单价 0 = 赠品行，折后单价同样落 canonical '0.00'） */
