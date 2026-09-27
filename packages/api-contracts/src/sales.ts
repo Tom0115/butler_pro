@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { ORDER_SETTLE_METHODS } from './constants.js';
 import {
   costDtoSchema,
   discountRateSchema,
@@ -49,8 +50,9 @@ export const PAYMENT_METHODS = {
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[keyof typeof PAYMENT_METHODS];
 
+// cash 显示名 2026-09-27 起为"现结"（结算方式二态化：收到钱不问渠道）；wechat/alipay/bank 仅历史存量展示
 export const PAYMENT_METHOD_NAMES: Record<PaymentMethod, string> = {
-  cash: '现金',
+  cash: '现结',
   wechat: '微信',
   alipay: '支付宝',
   bank: '银行转账',
@@ -230,8 +232,8 @@ export const SalesCreateSchema = z.object({
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
   discountAmount: amount('整单优惠必须是数字').default('0'),
-  /** cash/wechat/alipay/bank 收款方式；credit = 赊账（必须选客户，D3，服务端校验） */
-  paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
+  /** cash=现结（不问渠道）/ credit=赊账（必须选客户，D3，服务端校验）；渠道四值为历史存量，输入不接受 */
+  paymentMethod: z.enum(ORDER_SETTLE_METHODS),
   /** 实收金额：省略 = 收清；部分收款填 0~total（差额挂应收，需选客户，服务端校验）；赊账 = 0 */
   paidAmount: amount('实收金额必须是数字').default('0'),
   /** pending = 存为待出库（不扣库存不记账）；completed = 立即出库（D1） */
@@ -252,7 +254,7 @@ export const SalesUpdateSchema = z.object({
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计） */
   discountAmount: amount('整单优惠必须是数字').default('0'),
-  paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
+  paymentMethod: z.enum(ORDER_SETTLE_METHODS),
   paidAmount: amount('实收金额必须是数字').default('0'),
   expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
 });
@@ -432,7 +434,7 @@ export const SaleReturnCreateSchema = z
   .object({
     salesOrderId: z.number().int().nullable().default(null), // 可空；无单退换货仅管理员（服务端校验）
     customerId: z.number().int().nullable().default(null), // 散客退货可为空
-    refundMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
+    refundMethod: z.enum(ORDER_SETTLE_METHODS),
     remark: z.string().max(500).nullable().default(null),
     items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退换明细'),
   })

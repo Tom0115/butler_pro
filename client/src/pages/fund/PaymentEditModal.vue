@@ -10,11 +10,10 @@ export interface PaymentEditTarget {
 import { NDatePicker, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import type { PaymentMethod, PaymentRecordDto } from '@butler/api-contracts';
+import type { PaymentRecordDto } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import SupplierSelect from '@/components/domain/SupplierSelect.vue';
-import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'PaymentEditModal' });
@@ -33,7 +32,7 @@ const emit = defineEmits<{ close: [] }>();
 
 /**
  * 登记/编辑收付款弹窗（3.5）：收款（客户付给我）/ 付款（我付给供应商）。
- * 收付款流水是实际资金，credit（冲减应收）仅存在于退换差价场景，此处不提供；
+ * 结算固定现结（2026-09-27 渠道标签退役）——流水的微信/支付宝/银行历史值照常展示，不再可选；
  * 任何变更后服务端 FIFO 重算该往来方全部单据付款状态（E5）。
  * 由父级条件渲染（creating || editing != null 才挂载），与原实现一致。
  */
@@ -45,7 +44,6 @@ const formModel = reactive<{
   customerId: number | null;
   supplierId: number | null;
   amount: string;
-  paymentMethod: PaymentMethod;
   bizDate: string;
   remark: string;
 }>({
@@ -53,12 +51,11 @@ const formModel = reactive<{
   customerId: null,
   supplierId: null,
   amount: '',
-  paymentMethod: 'cash',
   bizDate: dayjs().format('YYYY-MM-DD'),
   remark: '',
 });
 
-// 登记新流水：清残留并灌默认值（收款 / 现金 / 今天）
+// 登记新流水：清残留并灌默认值（收款 / 今天）
 watch(
   () => props.creating,
   (creating) => {
@@ -68,7 +65,6 @@ watch(
       customerId: null,
       supplierId: null,
       amount: '',
-      paymentMethod: 'cash',
       bizDate: dayjs().format('YYYY-MM-DD'),
       remark: '',
     });
@@ -77,7 +73,7 @@ watch(
   { immediate: true },
 );
 
-// 编辑：打开时灌入当前行（amount 为 canonical 文本直填）
+// 编辑：打开时灌入当前行（amount 为 canonical 文本直填；历史渠道值不回显——保存固定现结）
 watch(
   [() => props.editing, () => props.initial],
   ([editing, initial]) => {
@@ -86,7 +82,6 @@ watch(
     formModel.customerId = initial.customerId;
     formModel.supplierId = initial.supplierId;
     formModel.amount = initial.amount;
-    formModel.paymentMethod = initial.paymentMethod;
     formModel.bizDate = initial.bizDate;
     formModel.remark = initial.remark ?? '';
   },
@@ -97,8 +92,8 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   mutationFn: () => {
     const body = {
       type: formModel.type,
-      // 收付款流水是实际资金，credit（冲减应收）仅存在于退换差价场景
-      paymentMethod: formModel.paymentMethod === 'credit' ? 'cash' : formModel.paymentMethod,
+      // 结算固定现结（渠道标签退役）；编辑历史渠道流水保存后即归一
+      paymentMethod: 'cash' as const,
       customerId: formModel.type === 'receipt' ? formModel.customerId : null,
       supplierId: formModel.type === 'payment' ? formModel.supplierId : null,
       amount: formModel.amount,
@@ -200,17 +195,6 @@ async function handleOk(): Promise<boolean> {
             min="0.01"
             style="width: 140px"
             @update:model-value="(v: string) => (formModel.amount = v)"
-          />
-        </n-form-item>
-        <n-form-item
-          label="支付方式"
-          path="paymentMethod"
-          :rule="{ required: true }"
-        >
-          <payment-method-select
-            v-model:value="formModel.paymentMethod"
-            credit="exclude"
-            style="width: 130px"
           />
         </n-form-item>
         <n-form-item

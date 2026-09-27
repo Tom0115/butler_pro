@@ -5,10 +5,17 @@
 // 禁止在前后端业务代码里散写字符串字面量。
 // ---------------------------------------------------------------------------
 
-/** 收付款流水支付方式（无 credit——赊账是销售单语义，不产生资金流水；采购/销售单现结同用） */
-export const SETTLE_METHODS = ['cash', 'wechat', 'alipay', 'bank'] as const;
+// 结算方式（2026-09-27 二态化：现结/赊账，渠道标签退役）：
+// - SETTLE_METHODS：资金流水（收付款/采购初始付款）输入域——固定现结
+// - ORDER_SETTLE_METHODS：销售单/退换差价输入域——现结（收到钱不问渠道）/ 赊账（退货场景 = 冲减应收）
+// - wechat/alipay/bank 为历史存量值：DB/DTO 层照常兼容展示，输入侧不再接受（恢复渠道只需放开这两组）
+export const SETTLE_METHODS = ['cash'] as const;
 
 export type SettleMethod = (typeof SETTLE_METHODS)[number];
+
+export const ORDER_SETTLE_METHODS = ['cash', 'credit'] as const;
+
+export type OrderSettleMethod = (typeof ORDER_SETTLE_METHODS)[number];
 
 /** 用户状态（对应 Prisma enum UserStatus） */
 export const USER_STATUS = {

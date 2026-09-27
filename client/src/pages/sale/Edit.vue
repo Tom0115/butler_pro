@@ -4,7 +4,7 @@ import { NButton, NCard, NInput, NSpin } from 'naive-ui';
 import type { ICellRendererParams } from 'ag-grid-community';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
+import { DEFAULT_TAX_RATE, type OrderSettleMethod } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
@@ -44,7 +44,7 @@ const orderId = Number(route.params.id);
 
 const lines = ref<EditLine[]>([]);
 const pay = reactive<{
-  paymentMethod: 'cash' | 'wechat' | 'alipay' | 'bank' | 'credit';
+  paymentMethod: OrderSettleMethod;
   paidAmount: string | null;
 }>({ paymentMethod: 'cash', paidAmount: null });
 const remark = ref('');
@@ -77,7 +77,8 @@ watch(
       discountRate: it.discountRate,
       taxRate: it.taxRate,
     }));
-    pay.paymentMethod = d.paymentMethod;
+    // 结算方式二态化（2026-09-27）：历史渠道值（微信/支付宝/银行）归一现结——非 credit 语义等价
+    pay.paymentMethod = d.paymentMethod === 'credit' ? 'credit' : 'cash';
     pay.paidAmount = d.paidAmount;
     customerId.value = d.customerId;
     remark.value = d.remark ?? '';

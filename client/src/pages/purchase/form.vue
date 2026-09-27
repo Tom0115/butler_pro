@@ -11,10 +11,9 @@ import {
 import type { FormInst, FormItemRule } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import type { PaymentMethod, ProductDto, PurchaseInitialPaymentInput, PurchaseItemInput } from '@butler/api-contracts';
+import type { ProductDto, PurchaseInitialPaymentInput, PurchaseItemInput } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
 import SupplierSelect from '@/components/domain/SupplierSelect.vue';
-import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { AddLineButton, LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
@@ -48,7 +47,8 @@ const formModel = reactive<{
   logisticsNo: string;
   remark: string;
   items: ItemRow[];
-  initialPayment: { amount: string; paymentMethod?: PaymentMethod; remark: string };
+  // 开单登记付款（3.2）：结算固定现结（2026-09-27 渠道标签退役），只剩金额与备注
+  initialPayment: { amount: string; remark: string };
 }>({
   supplierId: null,
   orderDate: dayjs().format('YYYY-MM-DD'),
@@ -121,25 +121,15 @@ const ipAmountRule: FormItemRule = {
   message: '付款金额须大于 0',
   trigger: 'blur',
 };
-const ipMethodRule: FormItemRule = {
-  validator: (_r, v: PaymentMethod | undefined | null) => {
-    const amt = formModel.initialPayment.amount;
-    if (amt && cmpMoney(amt, '0') > 0 && !v) return false;
-    return true;
-  },
-  message: '已填付款金额时必须选择支付方式',
-  trigger: 'change',
-};
 
 async function onSubmit() {
-  // 开单登记付款（3.2 先款后货，仅新建）：填了金额且 > 0 才记付款流水
+  // 开单登记付款（3.2 先款后货，仅新建）：填了金额且 > 0 才记付款流水；结算固定现结
   const ipAmount = formModel.initialPayment.amount;
-  const ipMethod = formModel.initialPayment.paymentMethod;
   const initialPayment: PurchaseInitialPaymentInput | null =
-    ipAmount && cmpMoney(ipAmount, '0') > 0 && ipMethod
+    ipAmount && cmpMoney(ipAmount, '0') > 0
       ? {
           amount: ipAmount,
-          paymentMethod: ipMethod as PurchaseInitialPaymentInput['paymentMethod'],
+          paymentMethod: 'cash',
           remark: formModel.initialPayment.remark.trim() || null,
         }
       : null;
@@ -330,17 +320,6 @@ async function onSubmit() {
                 placeholder="如 1000.00"
                 style="width: 150px"
                 @update:model-value="(v: string) => (formModel.initialPayment.amount = v)"
-              />
-            </n-form-item>
-            <n-form-item
-              label="支付方式"
-              path="initialPayment.paymentMethod"
-              :rule="ipMethodRule"
-            >
-              <payment-method-select
-                v-model:value="formModel.initialPayment.paymentMethod"
-                credit="exclude"
-                placeholder="选择支付方式"
               />
             </n-form-item>
             <n-form-item

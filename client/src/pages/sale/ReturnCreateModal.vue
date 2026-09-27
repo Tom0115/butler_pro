@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { DEFAULT_TAX_RATE, type PaymentMethod } from '@butler/api-contracts';
+import { DEFAULT_TAX_RATE, type OrderSettleMethod } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
@@ -40,14 +40,14 @@ const formRef = ref<FormInst | null>(null);
 const initialModel = () => ({
   salesOrderId: null as number | null,
   customerId: null as number | null,
-  refundMethod: 'cash' as PaymentMethod,
+  refundMethod: 'cash' as OrderSettleMethod,
   remark: '',
   items: [{ direction: 'in' as Direction }] as ReturnItemRow[],
 });
 const formModel = reactive<{
   salesOrderId: number | null;
   customerId: number | null;
-  refundMethod: PaymentMethod;
+  refundMethod: OrderSettleMethod;
   remark: string;
   items: ReturnItemRow[];
 }>(initialModel());
@@ -118,7 +118,7 @@ const { mutateAsync: createAsync, isPending: creating } = useMutation({
   mutationFn: (values: {
     salesOrderId?: number | null;
     customerId?: number | null;
-    refundMethod: PaymentMethod;
+    refundMethod: OrderSettleMethod;
     remark?: string;
     items: ReturnItemRow[];
   }) =>
