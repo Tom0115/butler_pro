@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-defineOptions({ name: 'FieldRow' });
+defineOptions({ name: 'FieldLine' });
 
 // 通用字段行（2026-09-27，BillingRow 退役后的接棒基元）：左 label · 右插槽任意内容，
 // labelWidth 指定标签列宽（number 按 px、string 原样，缺省标签自然宽）。
