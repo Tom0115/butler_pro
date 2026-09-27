@@ -484,7 +484,7 @@ function onPaidAmount(v: string) {
         <field-line
           label="优惠"
           label-width="84px"
-          class="text-[13px] text-black/45"
+          class="text-[13px] text-black/60"
         >
           <div class="w-[128px]">
             <money-input
@@ -533,7 +533,7 @@ function onPaidAmount(v: string) {
         </field-line>
         <div
           v-if="hasTax"
-          class="mt-[2px] pl-[96px] text-[12px] leading-[1.5] text-black/45"
+          class="mt-[2px] pl-[96px] text-[12px] leading-[1.5] text-black/60"
         >
           其中税额 {{ money(invoiceRef.tax) }} · 不含税 {{ money(invoiceRef.net) }}
         </div>
@@ -547,7 +547,7 @@ function onPaidAmount(v: string) {
         <field-line
           label="实收"
           label-width="84px"
-          class="mt-[8px] text-[13px] text-black/45"
+          class="mt-[8px] text-[13px] text-black/60"
         >
           <div class="w-[160px]">
             <money-input
@@ -564,13 +564,13 @@ function onPaidAmount(v: string) {
           <div
             v-if="settleHint"
             class="leading-[1.5]"
-            :class="settleHint.error ? 'text-[color:var(--color-error)]' : 'text-black/45'"
+            :class="settleHint.error ? 'text-[color:var(--color-error)]' : 'text-black/60'"
           >
             {{ settleHint.text }}
           </div>
         </field-line>
       </div>
-      <field-line label="备注" class="mt-[12px] text-[13px] text-black/45">
+      <field-line label="备注" class="mt-[12px] text-[13px] text-black/60">
         <n-input
           v-model:value="remark"
           :maxlength="500"
