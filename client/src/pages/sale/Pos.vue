@@ -37,10 +37,12 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
 /**
  * 销售开单（3.3，最高频页面）——单据式三段布局（2026-09-19 定稿；2026-09-26 结算区重排）：
  * 单据头（客户/日期/单号，先定"卖给谁"）→ EntryTable 明细（键盘流，表格内部滚动）
- * → 结算区收据式（2026-09-27）：居中 420px 收据列与 actions 确认键同轴——
- * 折前（小字）→ 优惠（输入 + 抹零贴输入）→ 分隔线 → 应收大字（税额参考按需），
- * 金额右缘竖向对齐；整单优惠不设展示行（优惠输入框即值）；现结/赊账两态一点即切
- * （赊账禁实收）+ 实收与挂账提示同列；备注全宽收底
+ * → 结算区左对齐栏式（2026-09-27 二次收敛）：420px 栏与单据头/备注同一起点，
+ * 标签列固定 84px——折前金额 / 优惠输入 / 应收大字 / 实收输入同一竖直线；
+ * 折前（小字）→ 优惠（纯输入）→ 分隔线 → 应收大字 + 抹零贴其右（直接改变
+ * 应收，反馈最短）→ 税额参考缩进对齐金额列（按需）→ 现结/赊账两态一点即切
+ * （赊账禁实收）+ 实收与挂账提示同列；整单优惠不设展示行（优惠输入框即值）；
+ * 备注全宽收底
  * → actions 常驻底栏（存为待出库 / 立即出库主按钮自带实时应收——中间收钱、底部确认）。
  * 名称格输入回车选中商品（productSuggest 服务端混搜：编码/名称/规格/品牌）→
  * 身份字段/价格带出、焦点跳数量（数量默认 1）；单价/折扣率改动 → 折后单价 =
@@ -476,52 +478,58 @@ function onPaidAmount(v: string) {
       @delete-row="removeLine"
     />
     <template #footer>
-      <div class="mx-auto flex w-[420px] max-w-full flex-col">
-        <div class="flex items-baseline justify-between text-[13px] text-black/45">
-          <span>折前价税合计</span>
+      <div class="flex w-[420px] max-w-full flex-col">
+        <field-line label="折前价税合计" label-width="84px" class="text-[13px] text-black/45">
           <span class="tabular-nums">{{ money(grossPreview) }}</span>
-        </div>
-        <div class="mt-[8px] flex items-center justify-between text-[13px] text-black/45">
-          <span>优惠</span>
-          <div class="flex items-center gap-[8px]">
-            <div class="w-[110px]">
-              <money-input
-                :model-value="pay.discountAmount ?? ''"
-                :precision="2"
-                min="0"
-                placeholder="0.00"
-                @update:model-value="onDiscountAmount"
-              />
-            </div>
-            <n-button-group size="small">
-              <n-button
-                :type="hasDiscount ? 'primary' : 'default'"
-                :disabled="roundOffDisabled"
-                @click="onRoundOffMain"
-              >
-                {{ hasDiscount ? `已抹 ${money(discountValue)}` : '抹零' }}
-              </n-button>
-              <n-dropdown trigger="click" :options="roundOffOptions" @select="applyRoundOff">
-                <n-button
-                  :type="hasDiscount ? 'primary' : 'default'"
-                  class="px-[6px]"
-                  :disabled="roundOffDisabled"
-                  :focusable="false"
-                >
-                  <ui-icon name="chevron-down" :size="13" />
-                </n-button>
-              </n-dropdown>
-            </n-button-group>
+        </field-line>
+        <field-line
+          label="优惠"
+          label-width="84px"
+          class="mt-[8px] text-[13px] text-black/45"
+        >
+          <div class="w-[128px]">
+            <money-input
+              :model-value="pay.discountAmount ?? ''"
+              :precision="2"
+              min="0"
+              placeholder="0.00"
+              @update:model-value="onDiscountAmount"
+            />
           </div>
-        </div>
+        </field-line>
         <div class="my-[10px] border-t border-[#e5e5e5]" />
-        <div class="flex items-baseline justify-between">
-          <span class="text-[15px] font-medium text-black/80">应收合计</span>
+        <field-line
+          label="应收合计"
+          label-width="84px"
+          class="text-[15px] font-medium text-black/80"
+        >
           <span class="tabular-nums text-[28px] font-semibold leading-[1.2] text-black/88">
             {{ money(netTotal) }}
           </span>
-        </div>
-        <div v-if="hasTax" class="mt-[2px] text-right text-[12px] leading-[1.5] text-black/45">
+          <n-button-group size="small">
+            <n-button
+              :type="hasDiscount ? 'primary' : 'default'"
+              :disabled="roundOffDisabled"
+              @click="onRoundOffMain"
+            >
+              {{ hasDiscount ? `已抹 ${money(discountValue)}` : '抹零' }}
+            </n-button>
+            <n-dropdown trigger="click" :options="roundOffOptions" @select="applyRoundOff">
+              <n-button
+                :type="hasDiscount ? 'primary' : 'default'"
+                class="px-[6px]"
+                :disabled="roundOffDisabled"
+                :focusable="false"
+              >
+                <ui-icon name="chevron-down" :size="13" />
+              </n-button>
+            </n-dropdown>
+          </n-button-group>
+        </field-line>
+        <div
+          v-if="hasTax"
+          class="mt-[2px] pl-[96px] text-[12px] leading-[1.5] text-black/45"
+        >
           其中税额 {{ money(invoiceRef.tax) }} · 不含税 {{ money(invoiceRef.net) }}
         </div>
         <payment-method-select
@@ -529,7 +537,11 @@ function onPaidAmount(v: string) {
           segmented
           class="mt-[14px] w-full"
         />
-        <field-line label="实收" class="mt-[8px] text-[13px] text-black/45">
+        <field-line
+          label="实收"
+          label-width="84px"
+          class="mt-[8px] text-[13px] text-black/45"
+        >
           <div class="w-[160px]">
             <money-input
               :model-value="pay.paidAmount ?? ''"
