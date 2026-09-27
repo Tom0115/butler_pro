@@ -42,9 +42,9 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * 优惠（纯输入；折前小字内联其右——仅优惠存在时出现，让利基数贴输入框，
  * 出现/消失零跳动，无优惠时与应收恒等不展示）→ 应收大字 + 抹零贴其右（直接
  * 改变应收，反馈最短）→ 税额参考缩进对齐金额列（按需）——三者构成账单区；
- * 分隔线 = 账单区|收款台区分界（算钱 → 收钱的阶段转换）→ 现结/赊账两态一点即切
- * （赊账禁实收）+ 实收与挂账提示同列；整单优惠不设展示行（优惠输入框即值）；
- * 备注全宽收底
+ * 分隔线 = 账单区|收款台区分界（算钱 → 收钱的阶段转换）→ 收款台单行：
+ * 实收输入 + 结算方式下拉紧随其右（默认现结；赊账禁实收），挂账提示随行换行；
+ * 整单优惠不设展示行（优惠输入框即值）；备注全宽收底
  * → actions 常驻底栏（存为待出库 / 立即出库主按钮自带实时应收——中间收钱、底部确认）。
  * 名称格输入回车选中商品（productSuggest 服务端混搜：编码/名称/规格/品牌）→
  * 身份字段/价格带出、焦点跳数量（数量默认 1）；单价/折扣率改动 → 折后单价 =
@@ -480,38 +480,20 @@ function onPaidAmount(v: string) {
       @delete-row="removeLine"
     />
     <template #footer>
-      <div class="flex w-[420px] max-w-full flex-col">
-        <field-line
-          label="优惠"
-          label-width="84px"
-          class="text-[13px] text-black/60"
-        >
-          <div class="w-[128px]">
-            <money-input
-              :model-value="pay.discountAmount ?? ''"
-              :precision="2"
-              min="0"
-              placeholder="0.00"
-              @update:model-value="onDiscountAmount"
-            />
-          </div>
-          <!-- 折前 = 优惠基数，内联贴输入框：出现/消失零跳动，录入时基数就在视线旁 -->
-          <span
-            v-if="hasDiscount"
-            class="whitespace-nowrap text-[12px] tabular-nums"
-          >
-            折前 {{ money(grossPreview) }}
-          </span>
+      <div class="flex flex-col">
+        <field-line label="折前金额" label-width="84px" class="mt-[12px]">
+          {{ money(grossPreview) }}
         </field-line>
-        <field-line
-          label="应收合计"
-          label-width="84px"
-          class="mt-[10px] text-[15px] font-medium text-black/80"
-        >
-          <span class="tabular-nums text-[28px] font-semibold leading-[1.2] text-black/88">
-            {{ money(netTotal) }}
-          </span>
-          <n-button-group size="small">
+        <field-line label="优惠金额" label-width="84px" class="mt-[12px]">
+          <money-input
+            style="width: 180px"
+            :model-value="pay.discountAmount ?? ''"
+            :precision="2"
+            min="0"
+            placeholder="0.00"
+            @update:model-value="onDiscountAmount"
+          />
+          <n-button-group>
             <n-button
               :type="hasDiscount ? 'primary' : 'default'"
               :disabled="roundOffDisabled"
@@ -531,24 +513,17 @@ function onPaidAmount(v: string) {
             </n-dropdown>
           </n-button-group>
         </field-line>
-        <div
-          v-if="hasTax"
-          class="mt-[2px] pl-[96px] text-[12px] leading-[1.5] text-black/60"
-        >
-          其中税额 {{ money(invoiceRef.tax) }} · 不含税 {{ money(invoiceRef.net) }}
-        </div>
-        <!-- 分隔线 = 账单区|收款台区分界：算钱（优惠+应收一体）与收钱（支付+实收）两个阶段 -->
-        <div class="my-[14px] border-t border-[#e5e5e5]" />
-        <payment-method-select
-          v-model:value="pay.paymentMethod"
-          segmented
-          class="w-full"
-        />
-        <field-line
-          label="实收"
-          label-width="84px"
-          class="mt-[8px] text-[13px] text-black/60"
-        >
+        <n-divider />
+        <field-line label="应收合计" label-width="84px">
+          <span class="tabular-nums text-[28px] font-semibold leading-[1.2]">
+            {{ money(netTotal) }}
+          </span>
+          <div v-if="hasTax" class="leading-[1.5]">
+            （商品：{{ money(invoiceRef.net) }} ｜ 税钱：{{ money(invoiceRef.tax) }}）
+          </div>
+        </field-line>
+        <n-divider />
+        <field-line label="本次实收" label-width="84px">
           <div class="w-[160px]">
             <money-input
               :model-value="pay.paidAmount ?? ''"
@@ -561,6 +536,7 @@ function onPaidAmount(v: string) {
               @update:model-value="onPaidAmount"
             />
           </div>
+          <payment-method-select v-model:value="pay.paymentMethod" style="width: 110px" />
           <div
             v-if="settleHint"
             class="leading-[1.5]"
@@ -570,11 +546,16 @@ function onPaidAmount(v: string) {
           </div>
         </field-line>
       </div>
-      <field-line label="备注" class="mt-[12px] text-[13px] text-black/60">
+      <field-line label="备注" label-width="84px" class="mt-[12px]">
         <n-input
+          type="textarea"
+          class="!w-[610px] h-[80px]"
           v-model:value="remark"
           :maxlength="500"
-          placeholder="如：明天下午给张三送货"
+          show-count
+          clearable
+          autosize
+          placeholder="单据备注（回车换行）"
         />
       </field-line>
     </template>
