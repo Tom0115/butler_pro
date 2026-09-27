@@ -39,7 +39,8 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * 单据头（客户/日期/单号，先定"卖给谁"）→ EntryTable 明细（键盘流，表格内部滚动）
  * → 结算区左对齐栏式（2026-09-27 二次收敛）：420px 栏与单据头/备注同一起点，
  * 标签列固定 84px——折前金额 / 优惠输入 / 应收大字 / 实收输入同一竖直线；
- * 折前（小字）→ 优惠（纯输入）→ 分隔线 → 应收大字 + 抹零贴其右（直接改变
+ * 折前（小字，仅优惠存在时出现——让利基数参照，无优惠时与应收恒等不重复展示）→
+ * 优惠（纯输入）→ 分隔线 → 应收大字 + 抹零贴其右（直接改变
  * 应收，反馈最短）→ 税额参考缩进对齐金额列（按需）→ 现结/赊账两态一点即切
  * （赊账禁实收）+ 实收与挂账提示同列；整单优惠不设展示行（优惠输入框即值）；
  * 备注全宽收底
@@ -479,7 +480,12 @@ function onPaidAmount(v: string) {
     />
     <template #footer>
       <div class="flex w-[420px] max-w-full flex-col">
-        <field-line label="折前价税合计" label-width="84px" class="text-[13px] text-black/45">
+        <field-line
+          v-if="hasDiscount"
+          label="折前价税合计"
+          label-width="84px"
+          class="text-[13px] text-black/45"
+        >
           <span class="tabular-nums">{{ money(grossPreview) }}</span>
         </field-line>
         <field-line
