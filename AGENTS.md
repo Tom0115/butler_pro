@@ -39,7 +39,7 @@
 ## 命令速查
 
 ```bash
-pnpm dev              # 四包并行（money-core watch + contracts watch + server:3000 + client:5600）
+pnpm dev              # 四包并行（money-core watch + contracts watch + server:3000 + client:5700）
 pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
 pnpm e2e entry-table  # EntryTable 组件回归护栏（19 用例，自包含 webServer）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）

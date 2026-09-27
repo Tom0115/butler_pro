@@ -41,11 +41,11 @@
 - 根因：本机环境的 node 删除保护 shim（经 NODE_OPTIONS 注入）对一次删除超过阈值的目录要求确认，非交互环境下直接失败；dev 工具清自己的构建产物是正常行为，被误拦
 - 处置：后台/脚本启动 dev server 时清空 NODE_OPTIONS（`NODE_OPTIONS= pnpm dev`）绕过 shim；**仅限启动 dev server 这类目标明确为构建产物的场景，任何面向用户数据的删除不得绕过**
 
-**⑥ Windows 动态保留端口段导致端口 EACCES**
+**⑥ Windows 动态保留端口段导致端口 EACCES（已发生 3 次：2026-09-18 吞 5173~5400；2026-09-24 吞 5141~5240；2026-09-26 吞 5533~5632 含 5600/5620）**
 
-- 症状：dev server 启动即 `listen EACCES`（address ::1），netstat 却查不到占用；重启后换端口也连续撞墙
-- 根因：Hyper-V/WSL 的动态端口保留段每次重启漂移，会随机吞掉一段端口（本次吞掉 5173~5400 段）
-- 处置：`netsh interface ipv6 show excludedportrange protocol=tcp` 查保留段 → 选用段外端口（现固定 5600）；临时跑一次用 `pnpm exec vite --port <段外端口> --strictPort`
+- 症状：dev server 启动即 `listen EACCES`（address ::1），netstat 却查不到占用；pnpm dev 四包并行时一路失败会拉倒整棵树、留下游离 watch 进程
+- 根因：Hyper-V/WSL 的动态端口保留段每次重启漂移，随机吞掉一段端口；5xxx 段被吞概率高
+- 处置：`netsh interface ipv6 show excludedportrange protocol=tcp` 查保留段 → 选用段外端口（2026-09-26 起 dev 固定 5700、e2e 5720）；临时跑一次用 `pnpm exec vite --port <段外端口> --strictPort`；再撞再迁，勿恋战单端口
 
 **⑤ git CRLF 警告**
 
@@ -65,7 +65,7 @@
 
 - 症状：页面行为/内容与磁盘代码不一致（白屏、旧模块、旧文案）；HMR 日志声称已更新但 curl 模块 URL 返回旧转换产物；或进程直接崩溃（require MODULE_NOT_FOUND）
 - 根因：Windows + 频繁批量文件变更（尤其是编辑风暴 + 契约包 dist 重建）后，Vite 的文件监听/模块图失效
-- 处置：**发现"改了没生效"先重启对应 dev server**，再用 `curl http://localhost:5600/src/<文件>` 校验服务内容与磁盘一致后继续排查其他问题，避免误判为代码 bug 白耗时间
+- 处置：**发现"改了没生效"先重启对应 dev server**，再用 `curl http://localhost:5700/src/<文件>` 校验服务内容与磁盘一致后继续排查其他问题，避免误判为代码 bug 白耗时间
 - 预防：契约包重建（dist 变更）后顺手重启 server（它 require 的是编译产物）；同规则适用于 client
 
 
@@ -234,7 +234,7 @@
 
 **⑦ Vite 预构建缓存陈旧导致契约新端点 undefined（已发生 1 次）**
 
-- 症状：契约包新增端点后，前端页面调用报 TypeError（xxx is not defined / reading 'length'），页面崩溃或 mutation 静默失败；curl http://localhost:5600/src/... 服务内容与磁盘一致（易误判为组件 bug）
+- 症状：契约包新增端点后，前端页面调用报 TypeError（xxx is not defined / reading 'length'），页面崩溃或 mutation 静默失败；curl http://localhost:5700/src/... 服务内容与磁盘一致（易误判为组件 bug）
 - 根因：workspace 包 @butler/api-contracts 走 Vite 预构建缓存（node_modules/.vite/deps），dist 重建后缓存不自动失效，浏览器拿到的还是旧版契约
 - 处置：vite.config.ts 已设 optimizeDeps.exclude: ['@butler/api-contracts', '@butler/money-core'] 根治；若仍遇，删除 client/node_modules/.vite 后重启 dev server
 - 教训：排查"新端点 undefined"先在页面内验证契约对象（import('/src/api/product.ts') 后打印 keys），而非怀疑组件代码
