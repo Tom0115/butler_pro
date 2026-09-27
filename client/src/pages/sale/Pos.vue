@@ -40,8 +40,9 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * → 结算区左对齐栏式（2026-09-27 二次收敛）：420px 栏与单据头/备注同一起点，
  * 标签列固定 84px——优惠输入 / 应收大字 / 实收输入同一竖直线；
  * 优惠（纯输入；折前小字内联其右——仅优惠存在时出现，让利基数贴输入框，
- * 出现/消失零跳动，无优惠时与应收恒等不展示）→ 分隔线 → 应收大字 + 抹零贴其右
- * （直接改变应收，反馈最短）→ 税额参考缩进对齐金额列（按需）→ 现结/赊账两态一点即切
+ * 出现/消失零跳动，无优惠时与应收恒等不展示）→ 应收大字 + 抹零贴其右（直接
+ * 改变应收，反馈最短）→ 税额参考缩进对齐金额列（按需）——三者构成账单区；
+ * 分隔线 = 账单区|收款台区分界（算钱 → 收钱的阶段转换）→ 现结/赊账两态一点即切
  * （赊账禁实收）+ 实收与挂账提示同列；整单优惠不设展示行（优惠输入框即值）；
  * 备注全宽收底
  * → actions 常驻底栏（存为待出库 / 立即出库主按钮自带实时应收——中间收钱、底部确认）。
@@ -502,11 +503,10 @@ function onPaidAmount(v: string) {
             折前 {{ money(grossPreview) }}
           </span>
         </field-line>
-        <div class="my-[10px] border-t border-[#e5e5e5]" />
         <field-line
           label="应收合计"
           label-width="84px"
-          class="text-[15px] font-medium text-black/80"
+          class="mt-[10px] text-[15px] font-medium text-black/80"
         >
           <span class="tabular-nums text-[28px] font-semibold leading-[1.2] text-black/88">
             {{ money(netTotal) }}
@@ -537,10 +537,12 @@ function onPaidAmount(v: string) {
         >
           其中税额 {{ money(invoiceRef.tax) }} · 不含税 {{ money(invoiceRef.net) }}
         </div>
+        <!-- 分隔线 = 账单区|收款台区分界：算钱（优惠+应收一体）与收钱（支付+实收）两个阶段 -->
+        <div class="my-[14px] border-t border-[#e5e5e5]" />
         <payment-method-select
           v-model:value="pay.paymentMethod"
           segmented
-          class="mt-[14px] w-full"
+          class="w-full"
         />
         <field-line
           label="实收"
