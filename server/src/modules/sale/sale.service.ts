@@ -5,6 +5,7 @@ import {
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
+  PAYMENT_METHODS,
 } from '@butler/api-contracts';
 import type {
   SaleLastPriceQuery,
@@ -229,8 +230,7 @@ export class SaleService {
     const { gross, taxTotal } = this.computeTotals(lines);
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
-    const { paidAmount, paymentStatus } = settlePayment({
-      method: dto.paymentMethod,
+    const { paidAmount, paymentStatus, paymentMethod } = settlePayment({
       paidInput: dto.paidAmount,
       total: totalAmount,
       hasCustomer: dto.customerId != null,
@@ -250,7 +250,7 @@ export class SaleService {
               taxTotal,
               discountAmount: discount,
               paidAmount: moneyText(paidAmount),
-              paymentMethod: dto.paymentMethod,
+              paymentMethod,
               paymentStatus,
               saleDate: parseDate(dto.saleDate),
               completedAt: new Date(),
@@ -274,13 +274,14 @@ export class SaleService {
             },
           });
           await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
-          // 现结收款经资金记账唯一入口写入流水并 FIFO 重算（3.5/E5）
+          // 现结收款经资金记账唯一入口写入流水并 FIFO 重算（3.5/E5）；
+          // 流水 method 恒现结（实收的钱不问渠道，E3），与单据派生标记分属两口径
           if (dto.customerId != null && dec(paidAmount).gt(0)) {
             await this.ledger.recordSettlement(tx, {
               orderNo,
               customerId: dto.customerId,
               amount: paidAmount,
-              method: dto.paymentMethod,
+              method: PAYMENT_METHODS.CASH,
               bizDate: dto.saleDate,
               operatorId: Number(operator.sub),
             });
@@ -314,8 +315,7 @@ export class SaleService {
     const { gross, taxTotal } = this.computeTotals(lines);
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
-    const { paidAmount, paymentStatus } = settlePayment({
-      method: dto.paymentMethod,
+    const { paidAmount, paymentStatus, paymentMethod } = settlePayment({
       paidInput: dto.paidAmount,
       total: totalAmount,
       hasCustomer: dto.customerId != null,
@@ -375,7 +375,7 @@ export class SaleService {
           discountAmount: discount,
           paidAmount: moneyText(paidAmount),
           paymentStatus,
-          paymentMethod: dto.paymentMethod,
+          paymentMethod,
           saleDate: parseDate(dto.saleDate),
           remark: dto.remark,
           items: {
@@ -396,14 +396,14 @@ export class SaleService {
         },
       });
 
-      // 冲正后按新明细立即重新出库（写新成本快照，A4）
+      // 冲正后按新明细立即重新出库（写新成本快照，A4）；重建现结流水 method 恒现结（E3）
       await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
       if (dto.customerId != null && dec(paidAmount).gt(0)) {
         await this.ledger.recordSettlement(tx, {
           orderNo: locked.orderNo,
           customerId: dto.customerId,
           amount: paidAmount,
-          method: dto.paymentMethod,
+          method: PAYMENT_METHODS.CASH,
           bizDate: dto.saleDate,
           operatorId: Number(operator.sub),
         });

@@ -4,10 +4,9 @@ import { NButton, NCard, NInput, NSpin } from 'naive-ui';
 import type { ICellRendererParams } from 'ag-grid-community';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import { DEFAULT_TAX_RATE, type OrderSettleMethod } from '@butler/api-contracts';
+import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
-import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
@@ -18,7 +17,8 @@ import { money } from '@/utils/format';
 import { cmpMoney, lineAmountText, moneyText, subText, sumText, taxText } from '@/utils/money';
 import { normTax } from './use-sale-lines';
 
-/** 销售单编辑（3.3）：pending 自由改；已出库单保存时服务端自动冲正重出（B6/D1） */
+/** 销售单编辑（3.3）：保存时服务端自动冲正重出（B6/D1）；结算金额驱动（E3，2026-09-28
+ *  ——实收按字面入账，无方式选择，落库标记服务端派生） */
 
 interface EditLine {
   key: number;
@@ -43,12 +43,14 @@ const route = useRoute();
 const orderId = Number(route.params.id);
 
 const lines = ref<EditLine[]>([]);
-const pay = reactive<{
-  paymentMethod: OrderSettleMethod;
-  paidAmount: string | null;
-}>({ paymentMethod: 'cash', paidAmount: null });
+// 实收按字面入账（金额驱动，E3）：留空=按新净额收清、挂账 0、部分实收；
+// 散客禁用输入（D3 物理化），清客户回散客联动复位（见 customerId 声明后的 watch）
+const pay = reactive<{ paidAmount: string | null }>({ paidAmount: null });
 const remark = ref('');
 const customerId = ref<number | null>(null);
+watch(customerId, (id) => {
+  if (id == null && pay.paidAmount != null) pay.paidAmount = null;
+});
 const discountAmount = ref<string | null>(null);
 const updatedAt = ref('');
 
@@ -77,8 +79,6 @@ watch(
       discountRate: it.discountRate,
       taxRate: it.taxRate,
     }));
-    // 结算方式二态化（2026-09-27）：历史渠道值（微信/支付宝/银行）归一现结——非 credit 语义等价
-    pay.paymentMethod = d.paymentMethod === 'credit' ? 'credit' : 'cash';
     pay.paidAmount = d.paidAmount;
     customerId.value = d.customerId;
     remark.value = d.remark ?? '';
@@ -130,8 +130,8 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
       saleDate: dayjs().format('YYYY-MM-DD'),
       remark: remark.value.trim() || null,
       discountAmount: discountValue.value,
-      paymentMethod: pay.paymentMethod,
-      paidAmount: pay.paidAmount ?? '0',
+      // 金额驱动（E3）：实收按字面入账（留空兜底=新净额收清），结算标记服务端派生
+      paidAmount: pay.paidAmount ?? netTotal.value,
       expectedUpdatedAt: updatedAt.value,
       items: lines.value
         .filter((l) => cmpMoney(l.qty ?? '0', '0') > 0)
@@ -325,15 +325,6 @@ const lineColumns: DataTableColumn<EditLine>[] = [
             </div>
           </div>
           <div>
-            <span>支付方式</span>
-            <div style="margin-top: 4px">
-              <payment-method-select
-                v-model:value="pay.paymentMethod"
-                style="width: 140px"
-              />
-            </div>
-          </div>
-          <div>
             <span>整单优惠</span>
             <div style="margin-top: 4px">
               <money-input
@@ -353,6 +344,8 @@ const lineColumns: DataTableColumn<EditLine>[] = [
                 :model-value="pay.paidAmount ?? ''"
                 :precision="2"
                 min="0"
+                :disabled="customerId == null"
+                :placeholder="customerId == null ? '散客自动收清' : '默认收清；挂账填 0'"
                 style="width: 160px"
                 @update:model-value="(v: string) => (pay.paidAmount = v === '' ? null : v)"
               />

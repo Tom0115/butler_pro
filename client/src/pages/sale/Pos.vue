@@ -4,14 +4,13 @@ import DocShell from '@/components/shells/DocShell.vue';
 defineOptions({ name: 'SalePos' });
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import type { OrderSettleMethod, ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
+import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
 import { TAX_RATE_OPTIONS } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { fundApi } from '@/api/fund';
 import { partnerApi } from '@/api/partner';
 import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
-import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import FieldLine from '@/components/ui/FieldLine.vue';
 import { productSuggest } from '@/components/domain/product-suggest';
@@ -43,7 +42,8 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * 出现/消失零跳动，无优惠时与应收恒等不展示）→ 应收大字 + 抹零贴其右（直接
  * 改变应收，反馈最短）→ 税额参考缩进对齐金额列（按需）——三者构成账单区；
  * 分隔线 = 账单区|收款台区分界（算钱 → 收钱的阶段转换）→ 收款台单行：
- * 实收输入 + 结算方式下拉紧随其右（默认现结；赊账禁实收），挂账提示随行换行；
+ * 实收单输入（2026-09-28 金额驱动，结算方式下拉删除——留空=默认收清、挂账填 0、
+ * 部分填实收；散客禁用自动收清 = D3 物理化防呆，清客户联动复位），挂账提示随行换行；
  * 整单优惠不设展示行（优惠输入框即值）；备注全宽收底
  * → actions 常驻底栏三键（2026-09-28）：清空（有有效明细时确认，含结算/备注全复位，
  * 焦点回首行商品格）/ 保存并打印（成功后直达打印页——点击时同步开占位窗保住用户
@@ -55,8 +55,9 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * 行状态机见 use-sale-lines.ts，列定义见 pos-line-columns.ts。
  * 金额/数量（money.md string 模式）：行状态与提交 body 均为 canonical 文本；
  * 折扣率是比率保持 number（格内原始文本经 normRate 归一）。
- * 结算语义：实收默认=应收（现结零输入）；赊账或部分收款即时提示"挂应收差额 +
- * 该客户应收余额"（资金模块实时推导，仅选中客户后查询），未选客户红字前置拦截。
+ * 结算语义（2026-09-28 金额驱动，E3）：实收留空=默认收清（零输入）；挂账/部分收款
+ * 即时提示"挂应收差额 + 该客户应收余额"（资金模块实时推导，仅选中客户后查询），
+ * 未选客户红字前置拦截；落库结算标记由服务端按金额派生（收清=现结、未收清=赊账）。
  * 整单优惠（2026-09-25 D8；2026-09-26 价税口径）：grossPreview 为折前价税合计，
  * 净额 = 折前价税 − 优惠（钳制
  * 0 ≤ 优惠 ≤ 折前，与服务端 applyOrderDiscount 同口径），结算/挂账/按钮金额全按净额；
@@ -68,7 +69,6 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
 
 interface PayForm {
   customerId?: number | null;
-  paymentMethod: OrderSettleMethod;
   paidAmount?: string | null;
   discountAmount?: string | null;
 }
@@ -80,10 +80,18 @@ const cellErrors = ref<Record<string, string>>({});
 
 const pay = reactive<PayForm>({
   customerId: null,
-  paymentMethod: 'cash',
   paidAmount: null,
   discountAmount: null,
 });
+
+// 散客只可收清（D3 物理化：实收输入禁用）——清客户回散客时复位已输实收，
+// 防陈旧挂账/部分值带着禁用态提交被服务端拒
+watch(
+  () => pay.customerId,
+  (id) => {
+    if (id == null && pay.paidAmount != null) pay.paidAmount = null;
+  },
+);
 const remark = ref('');
 const saleDate = ref(dayjs().format('YYYY-MM-DD'));
 
@@ -310,18 +318,15 @@ function onDiscountAmount(v: string) {
   pay.discountAmount = v === '' ? null : v;
 }
 
-// 结算口径：实收输入缺省时，赊账=0（全额挂应收）、其余=全额现结（净额）；差额>0 即赊账/部分收款
-const effectivePaid = computed(
-  () => pay.paidAmount ?? (pay.paymentMethod === 'credit' ? '0' : netTotal.value),
-);
+// 结算口径（2026-09-28 金额驱动）：实收留空=默认收清（净额），挂账填 0、部分填实收；
+// 差额>0 即挂应收（须客户）——结算方式由金额派生，无人工选择（E3）
+const effectivePaid = computed(() => pay.paidAmount ?? netTotal.value);
 const shortfall = computed(() =>
   cmpMoney(netTotal.value, effectivePaid.value) > 0
     ? subText(netTotal.value, effectivePaid.value)
     : '0.00',
 );
-const needCustomer = computed(
-  () => pay.paymentMethod === 'credit' || cmpMoney(shortfall.value, '0') > 0,
-);
+const needCustomer = computed(() => cmpMoney(shortfall.value, '0') > 0);
 
 // 挂应收时的客户应收余额（资金模块实时推导）：仅"要挂应收且已选客户"时查询；
 // 未选客户的红字前置拦截不需要数据
@@ -363,14 +368,12 @@ let printWindow: Window | null = null;
 const submitMut = useMutation({
   mutationFn: (_vars: { print: boolean }) => {
     const total = netTotal.value;
-    const paidInput =
-      pay.paidAmount == null ? (pay.paymentMethod === 'credit' ? '0' : total) : pay.paidAmount;
+    const paidInput = pay.paidAmount ?? total;
     return salesApi.salesCreate({
       customerId: pay.customerId ?? null,
       saleDate: saleDate.value,
       remark: remark.value.trim() || null,
       discountAmount: discountValue.value,
-      paymentMethod: pay.paymentMethod,
       paidAmount: cmpMoney(paidInput, total) > 0 ? total : moneyText(paidInput),
       items: filled.value.map((l) => ({
         productId: l.productId ?? null,
@@ -431,7 +434,6 @@ function resetScene() {
   resetLines();
   cellErrors.value = {};
   pay.customerId = null;
-  pay.paymentMethod = 'cash';
   pay.paidAmount = null;
   pay.discountAmount = null;
   remark.value = '';
@@ -540,7 +542,7 @@ function onPaidAmount(v: string) {
         </field-line>
         <field-line label="优惠" label-width="84px" class="mt-[12px]">
           <money-input
-            style="width: 180px"
+            style="width: 180px;"
             :model-value="pay.discountAmount ?? ''"
             :precision="2"
             min="0"
@@ -578,19 +580,17 @@ function onPaidAmount(v: string) {
         </field-line>
         <n-divider />
         <field-line label="本次实收" label-width="84px">
-          <div class="w-[160px]">
-            <money-input
-              :model-value="pay.paidAmount ?? ''"
-              :precision="2"
-              min="0"
-              :disabled="pay.paymentMethod === 'credit'"
-              :placeholder="
-                pay.paymentMethod === 'credit' ? '赊账，全额挂应收' : `默认 ${money(netTotal)}`
-              "
-              @update:model-value="onPaidAmount"
-            />
-          </div>
-          <payment-method-select v-model:value="pay.paymentMethod" style="width: 110px" />
+          <money-input
+            style="width: 180px;"
+            :model-value="pay.paidAmount ?? ''"
+            :precision="2"
+            min="0"
+            :disabled="pay.customerId == null"
+            :placeholder="
+              pay.customerId == null ? '散客自动收清（挂账先选客户）' : '默认收清；挂账填 0'
+            "
+            @update:model-value="onPaidAmount"
+          />
           <div
             v-if="settleHint"
             class="leading-[1.5]"

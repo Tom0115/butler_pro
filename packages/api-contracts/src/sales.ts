@@ -14,8 +14,9 @@ import {
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
 // 开单即出库（D1，2026-09-28 两态化）：提交 = 出库扣库存 + 应收成立，一个时刻；
-// 收款是独立的资金事实，由实收输入决定（现结留空=收清/不足=部分挂应收/赊账=0）。
-// 赊账/部分收款必须先选客户（D3）。最低售价拦截（D4）已于 2026-09-12 随功能移除。
+// 收款是独立于保存的资金事实——结算方式金额驱动（E3，2026-09-28）：实收按字面入账
+// （收清传全额/赊账传 0/部分传实收），落库标记服务端派生，输入侧无方式选择。
+// 赊账/部分收款必须先选客户（D3，散客只可收清）。最低售价拦截（D4）已于 2026-09-12 随功能移除。
 // unit_price = 折后成交单价（不含税口径）；discount_rate 百分比存档（100 = 无折扣）。
 // 整单优惠（2026-09-25）：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），
 // 折前合计 = totalAmount + discountAmount；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计。
@@ -226,15 +227,14 @@ export const SalesItemInputSchema = z.object({
 export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;
 
 export const SalesCreateSchema = z.object({
-  customerId: z.number().int().nullable().default(null), // null = 散客
+  customerId: z.number().int().nullable().default(null), // null = 散客（只可收清，D3）
   saleDate: dateString,
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
   discountAmount: amount('整单优惠必须是数字').default('0'),
-  /** cash=现结（不问渠道）/ credit=赊账（必须选客户，D3，服务端校验）；渠道四值为历史存量，输入不接受 */
-  paymentMethod: z.enum(ORDER_SETTLE_METHODS),
-  /** 实收金额：省略 = 收清；部分收款填 0~total（差额挂应收，需选客户，服务端校验）；赊账 = 0 */
+  /** 实收金额按字面入账（2026-09-28 金额驱动，E3）：收清传全额 / 赊账传 0 / 部分传实收；
+   *  未收清必须选客户（D3，服务端校验）。落库结算标记服务端派生：收清=现结、未收清=赊账 */
   paidAmount: amount('实收金额必须是数字').default('0'),
 });
 
@@ -249,7 +249,7 @@ export const SalesUpdateSchema = z.object({
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计） */
   discountAmount: amount('整单优惠必须是数字').default('0'),
-  paymentMethod: z.enum(ORDER_SETTLE_METHODS),
+  /** 实收金额按字面入账（与 create 同口径，金额驱动） */
   paidAmount: amount('实收金额必须是数字').default('0'),
   expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
 });
