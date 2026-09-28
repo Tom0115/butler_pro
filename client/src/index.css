@@ -24,6 +24,17 @@
   /* 错误/危险色：与 naive 默认 errorColor 一致（App.vue 未覆盖），删行等危险操作图标取此色 */
   --color-error: #d03050;
 
+  /* 表格视觉 token（2026-09-28 统一样式源）：三种表格物种——DataTable（AG Grid 数据
+     网格）/ EntryTable（录入网格，经 --et-* 别名引用）/ .doc-table（单据渲染表）——
+     共饮此井，改一处全联动；打印表（物理墨/黑框/mm）明确不进本体系 */
+  --tbl-border: #e8e8e8; /* 表格外框与表头下缘（强线） */
+  --tbl-border-weak: #efefef; /* 数据行内格线（弱线） */
+  --tbl-header-bg: #fafafa; /* 表头底色 */
+  --tbl-row-h: 34px; /* 行高 */
+  --tbl-cell-pad-x: 8px; /* 格横向内边距 */
+  --tbl-row-hover: #f5f5f5; /* 行悬停底色 */
+  --tbl-font-size: 14px; /* 正文字号 */
+
   /* 间距基数：1 单位 = 4px（p-4 = 16px） */
   --spacing: 4px;
 
@@ -93,5 +104,51 @@
       opacity: 1;
       transform: none;
     }
+  }
+}
+
+@layer components {
+  /* 单据渲染表（2026-09-28）：只读文档表——单据详情明细、关联单据 mini 表等"读一份
+     固定文书"的场景（用户在找数据 → DataTable 网格；在读文书 → 本类）。视觉吃 --tbl-*
+     token 与另两物种同源；列宽由调用方 colgroup 指定（table-layout: fixed，未指定列均分）。
+     对齐约定：数字列加 .num（右对齐 + tabular-nums 已在表级）、序号/状态列加 .ctr、
+     文本列默认左；打印表不使用本类（物理墨规则不同） */
+  .doc-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: var(--tbl-font-size);
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--tbl-border);
+  }
+  .doc-table th,
+  .doc-table td {
+    height: var(--tbl-row-h);
+    padding: 0 var(--tbl-cell-pad-x);
+    border: 1px solid var(--tbl-border-weak);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .doc-table th {
+    background: var(--tbl-header-bg);
+    font-weight: 500;
+    border-bottom-color: var(--tbl-border);
+  }
+  .doc-table tbody tr:hover td {
+    background: var(--tbl-row-hover);
+  }
+  .doc-table .num {
+    text-align: right;
+  }
+  .doc-table .ctr {
+    text-align: center;
+  }
+  /* 焊接合计条形态（详情页表外合计条）：去底框让位给紧贴的合计条（其自带左/右/下框） */
+  .doc-table.is-flush-bottom {
+    border-bottom: none;
+  }
+  .doc-table.is-flush-bottom tbody tr:last-child td {
+    border-bottom: none;
   }
 }

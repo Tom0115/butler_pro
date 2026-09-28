@@ -524,14 +524,19 @@ defineExpose({
 /* 行高/内边距/配色收口成变量：改一处全联动。声明在组件根上，子树（含候选下拉层）经 DOM 继承；
    列配置面板 teleport 到 body 不在根子树内，其用到的变量在 ColumnSettingsPanel 内另行声明。
    --et-idx-w 不在此声明——单源在 use-column-width 的 IDX_COL_WIDTH 常量，根元素内联绑定。
-   主色/危险色/焦点浅蓝接全局 token（index.css @theme，与 naive 主题同源），行悬停灰/文本红/
-   其余中性色为组件局部值 */
+   全局色/尺寸接 index.css @theme token（主色/危险色/焦点浅蓝接品牌 token；2026-09-28 起
+   边框/表头底/行高/格距/悬停灰/字号改饮 --tbl-* 表格 token——三种表格物种统一样式源，
+   fallback 值保持组件独立自足）；文本红等语义局部值仍组件内声明 */
 .entry-table-root {
-  --et-row-h: 34px;
+  /* --tbl-* 别名（fallback = token 缺失时的等效旧值，组件可独立使用） */
+  --et-row-h: var(--tbl-row-h, 34px);
+  --et-cell-pad-x: var(--tbl-cell-pad-x, 8px);
+  --et-border: var(--tbl-border, #e8e8e8);
+  --et-border-weak: var(--tbl-border-weak, #efefef);
+  --et-row-hover: var(--tbl-row-hover, #f5f5f5);
+  --et-th-bg: var(--tbl-header-bg, #fafafa);
   /* 合计条更高一档：底部视觉锚点（行业惯例——金蝶/管家婆均强化合计） */
   --et-totals-h: 36px;
-  --et-cell-pad-x: 8px;
-  --et-border: #e8e8e8;
   --et-primary: var(--color-primary, #1677ff);
   --et-error: var(--color-error, #d03050);
   /* 零值警示的文本红比描边红深一档：红字会落在激活行浅蓝底上，#d03050 在 #e6f4ff 上仅 4.4:1
@@ -540,12 +545,10 @@ defineExpose({
   /* 行状态底色按语义分色（2026-09-22 互换旧值——旧序"蓝悬停 + 灰激活行"层级倒挂：瞬态信号
      强于持续焦点）：蓝=焦点（激活行，持续），灰=路过（行悬停，瞬态），强度阶梯单调——
      悬停灰 < 激活蓝 < 激活格白底+2px 描边 */
-  --et-row-hover: #f5f5f5;
   --et-row-active-bg: var(--color-primary-bg, #e6f4ff);
   /* 条目高亮浅蓝：候选下拉键盘高亮与列设置面板落位指示共用（同"蓝=选中/焦点"语义，与激活行
-   同源同值；面板 teleport 断链，在 ColumnSettingsPanel 内另有同名声明） */
+     同源同值；面板 teleport 断链，在 ColumnSettingsPanel 内另有同名声明） */
   --et-highlight-bg: var(--color-primary-bg, #e6f4ff);
-  --et-th-bg: #fafafa;
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
   /* 滚动条 thumb 色（主表格与候选下拉共用配方：8px 细条圆角、hover 显色、透明轨道） */
@@ -671,8 +674,10 @@ defineExpose({
   height: var(--et-row-h);
   vertical-align: middle;
   overflow: hidden;
-  border-right: 1px solid var(--et-border);
-  border-bottom: 1px solid var(--et-border);
+  /* 数据格内格线用弱线（外框/表头线保持强线）——与 doc-table/DataTable 行底弱线同口径
+     （2026-09-28 统一样式源，#e8e8e8 → #efefef 数据格线微调） */
+  border-right: 1px solid var(--et-border-weak, #efefef);
+  border-bottom: 1px solid var(--et-border-weak, #efefef);
 }
 
 .entry-table .ta-center {

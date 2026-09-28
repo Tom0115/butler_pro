@@ -1,55 +1,37 @@
-// import { useThemeVars } from 'naive-ui';
 import { themeQuartz } from 'ag-grid-community';
 import type { Theme } from 'ag-grid-community';
 
-/** hex → rgba 字符串（选中行底色用主色低透明度） */
-// function withAlpha(hex: string, alpha: number): string {
-//   if (!hex.startsWith('#') || hex.length < 7) return hex;
-//   const r = parseInt(hex.slice(1, 3), 16);
-//   const g = parseInt(hex.slice(3, 5), 16);
-//   const b = parseInt(hex.slice(5, 7), 16);
-//   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-// }
-
 /**
- * naive-ui 主题变量 → AG Grid 主题（v36 Theming API，无需引入 legacy CSS）。
- * 颜色/边框/字号/圆角全部取 naive 主题变量：App 层 NConfigProvider 换主题时表格自动跟随。
- * 依赖取变量的具体字段而非对象引用，避免无关渲染导致主题对象反复重建。
+ * AG Grid 主题（v36 Theming API）→ 全局表格 token（index.css @theme --tbl-*）。
+ * 2026-09-28 重建：此前桥被剥空跑 quartz 默认皮肤（与 EntryTable/doc-table 割裂的根源），
+ * 现按统一样式源对齐——表头底/边框/字号/悬停与另两物种同值。
+ * 取值经 getComputedStyle 读 :root 变量（token 静态：本应用无运行时换肤，非响应式可接受）。
+ * 物种级差异（有意保留）：数据网格无竖向列线（行底弱线 + 外框强线的通透列表形态，录入
+ * 网格/单据表有竖线）；行高/格距走密度档（small 38 / 默认 quartz / middle 46），不强制
+ * --tbl-row-h 34（那是录入/单据物种的行高）。
  */
-export function useDataTableTheme(): ComputedRef<Theme> {
-  // const vars = useThemeVars();
+function tblTok(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
 
+export function useDataTableTheme(): ComputedRef<Theme> {
   return computed(() =>
     themeQuartz.withParams({
-      wrapperBorder: true, // 去掉整个表格的外边框
-      // headerRowBorder: false, // 去掉表头的行边框
-      // rowBorder: true, // 去掉数据行的行边框
-      // columnBorder: false, // 去掉数据列的列边框
-      // headerColumnBorder: false, // 去掉表头列的列边框
-      // fontFamily: vars.value.fontFamily,
-      // fontSize: parseInt(vars.value.fontSizeMedium, 10) || 14,
-      // textColor: vars.value.textColor1,
-      // accentColor: vars.value.primaryColor,
-      // backgroundColor: vars.value.cardColor,
-      // chromeBackgroundColor: vars.value.cardColor,
-      // // 表头：灰底 + 加粗
-      // headerBackgroundColor: vars.value.tableHeaderColor,
-      // headerTextColor: vars.value.textColor1,
-      // headerFontWeight: 600,
-      // // 边框：无纵向分隔线，仅行底部分隔线；外壳无边框
-      // borderColor: vars.value.dividerColor,
-      // headerColumnBorder: false,
-      // columnBorder: false,
-      // rowBorder: { style: 'solid', width: 1, color: vars.value.dividerColor },
-      // // borderRadius: 3,
-      // // 行高与内边距取默认密度（单元格水平 padding 16px）
-      // rowHeight: 40,
-      // headerHeight: 54,
-      // cellHorizontalPadding: 16,
-      // // 交互反馈：悬停浅灰、选中主色底；无斑马纹
-      // rowHoverColor: vars.value.tableColorHover,
-      // selectedRowBackgroundColor: withAlpha(vars.value.primaryColor, 0.1),
-      // oddRowBackgroundColor: vars.value.cardColor,
+      wrapperBorder: true,
+      accentColor: tblTok('--color-primary', '#1677ff'),
+      // 字号统一 14（quartz 默认 13.5）
+      fontSize: parseInt(tblTok('--tbl-font-size', '14px'), 10) || 14,
+      // 表头：灰底 + 500 字重（与 doc-table th / EntryTable th 同口径）
+      headerBackgroundColor: tblTok('--tbl-header-bg', '#fafafa'),
+      headerFontWeight: '500',
+      // 边框族：强线（外框/表头下缘），数据行底线显式用弱线
+      borderColor: tblTok('--tbl-border', '#e8e8e8'),
+      rowBorder: { style: 'solid', width: 1, color: tblTok('--tbl-border-weak', '#efefef') },
+      columnBorder: false,
+      headerColumnBorder: false,
+      rowHoverColor: tblTok('--tbl-row-hover', '#f5f5f5'),
     }),
   );
 }
