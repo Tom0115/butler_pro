@@ -18,6 +18,7 @@ import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import type { EntrySuggest } from '@/components/ui/entry-table';
 import { toastSuccess, toastWarning } from '@/api/toast';
+import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { usePermission } from '@/composables/use-permission';
 import { money } from '@/utils/format';
 import { invoiceReference } from '@butler/money-core';
@@ -433,7 +434,20 @@ const submitMut = useMutation({
     // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
     void queryClient.invalidateQueries({ queryKey: ['sale', 'last-price'] });
     if (vars.print) {
-      gotoPrintWindow(`/sale/print/${data.id}`);
+      // C-Lodop 在场走静默打印（占位窗清掉防中途探测转正留下空白页）；失败降级开打印页
+      if (clodopAvailable()) {
+        closePrintWindow();
+        void printDeliveryViaClodop(data.id).then((r) => {
+          if (r === 'printed') {
+            toastSuccess(`已发送打印（${data.orderNo}）`);
+          } else {
+            toastWarning('C-Lodop 打印失败，已打开打印页');
+            gotoPrintWindow(`/sale/print/${data.id}`);
+          }
+        });
+      } else {
+        gotoPrintWindow(`/sale/print/${data.id}`);
+      }
     } else {
       toastSuccess(`已出库（${data.orderNo}）`);
     }
@@ -521,7 +535,8 @@ function submit() {
 function submitAndPrint() {
   if (!assertSubmittable()) return;
   printMode.value = true;
-  openPrintWindow();
+  // C-Lodop 静默打印不需要浏览器开窗手势；占位窗仅为降级路径备着（探测在途时按降级备）
+  if (!clodopAvailable()) openPrintWindow();
   submitMut.mutate({ print: true });
 }
 
