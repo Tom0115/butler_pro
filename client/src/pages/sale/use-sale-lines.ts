@@ -70,10 +70,8 @@ export function normTax(v: unknown): number {
  * 反算折扣率仅作显示。行金额/合计为本地预览，以服务端落库为准（money.md）。
  */
 export function useSaleLines() {
-  // 初始 6 行：首屏高度预算（2026-09-26 结算区重排后实测）——9 行会把账单漏斗下半/
-  // 实收/备注挤出折叠线；6 行时单据头+明细+结算区完整进首屏，录到末行自动追加空行
   // （onPicked 机制不变，连续录入密度不受影响）
-  const INITIAL_ROWS = 6;
+  const INITIAL_ROWS = 8;
   const lines = ref<PosLine[]>(Array.from({ length: INITIAL_ROWS }, emptyLine));
 
   /** 单价/折扣率改动 → 折后单价重算（单价 0 = 赠品行，折后单价同样落 canonical '0.00'） */
@@ -127,7 +125,9 @@ export function useSaleLines() {
   }
 
   function resetLines() {
-    lines.value = [emptyLine()];
+    // 复位回开单初始形态（INITIAL_ROWS 空行）——清空与保存成功后的连续开单共用同一起点，
+    // 与首屏一致（空行垫高明细区保证结算区完整进首屏的设计意图对每张新单同样成立）
+    lines.value = Array.from({ length: INITIAL_ROWS }, emptyLine);
   }
 
   // 有效行：标准行（已选商品）或自定义行（手打名称，非库存商品），且数量 > 0——进合计、随单提交；

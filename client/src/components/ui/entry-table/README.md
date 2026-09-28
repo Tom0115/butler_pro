@@ -187,7 +187,7 @@ interface EntryColumn {
 
 ## 9. 行增删
 
-- 组件**没有 minRows、没有补位行**：初始行数由持有 rows 的页面自定（演示页 `INITIAL_ROWS` 常量；Pos 初始 1 行）。
+- 组件**没有 minRows、没有补位行**：初始行数由持有 rows 的页面自定（演示页 `INITIAL_ROWS` 常量；Pos 初始 8 行 = use-sale-lines 的 `INITIAL_ROWS`，清空/保存成功复位同此）。
 - 行内 ⊕（主色）= 当前行**下方**插入；⊖（危险色）= 删除本行。悬停行时序号让位给按钮，平时零噪音。
 - 删行不弹确认：空行直接删，有内容的行走 `toastUndo`（5 秒撤销、原位插回）；删空后补一行空白。参考实现见演示页 `deleteRow`。
 - 消费方 splice 后**不要自己管焦点**：同步 splice 时组件按"行数变多/变少 + 新行链首"自动接管；只有异步插入才需要手动 `focusCell`。
