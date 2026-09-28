@@ -45,7 +45,8 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * 分隔线 = 账单区|收款台区分界（算钱 → 收钱的阶段转换）→ 收款台单行：
  * 实收输入 + 结算方式下拉紧随其右（默认现结；赊账禁实收），挂账提示随行换行；
  * 整单优惠不设展示行（优惠输入框即值）；备注全宽收底
- * → actions 常驻底栏（存为待出库 / 立即出库主按钮自带实时应收——中间收钱、底部确认）。
+ * → actions 常驻底栏（立即出库主按钮自带实时应收——中间收钱、底部确认，动线一条直线；
+ * 2026-09-28 两态化：提交即出库，无草稿态）。
  * 名称格输入回车选中商品（productSuggest 服务端混搜：编码/名称/规格/品牌）→
  * 身份字段/价格带出、焦点跳数量（数量默认 1）；单价/折扣率改动 → 折后单价 =
  * round2(单价 × 折扣率/100)；折后单价可直改（抹零，反算折扣率）；行备注随明细提交。
@@ -59,7 +60,7 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * 0 ≤ 优惠 ≤ 折前，与服务端 applyOrderDiscount 同口径），结算/挂账/按钮金额全按净额；
  * 抹零 = 优惠的快捷填数（抹到角/抹到元下拉，主键单击按记忆档位直抹、已抹再点清除，
  * 一次性填数不追算——明细变化后优惠保留，砍价/人情价直接手输金额）。
- * 保存成功不跳页——清空现场连续开单，toast 给"打印送货单"入口（待出库单同样可打印）。
+ * 保存成功不跳页——清空现场连续开单，toast 给"打印送货单"入口（出库后打印随货签收）。
  */
 
 interface PayForm {
@@ -352,7 +353,7 @@ const settleHint = computed(() => {
 
 const queryClient = useQueryClient();
 const submitMut = useMutation({
-  mutationFn: (targetStatus: 'pending' | 'completed') => {
+  mutationFn: () => {
     const total = netTotal.value;
     const paidInput =
       pay.paidAmount == null ? (pay.paymentMethod === 'credit' ? '0' : total) : pay.paidAmount;
@@ -363,7 +364,6 @@ const submitMut = useMutation({
       discountAmount: discountValue.value,
       paymentMethod: pay.paymentMethod,
       paidAmount: cmpMoney(paidInput, total) > 0 ? total : moneyText(paidInput),
-      targetStatus,
       items: filled.value.map((l) => ({
         productId: l.productId ?? null,
         // 自定义行（productId 空）：名称必填（服务端校验）、单位可选；标准行不传，由档案带出
@@ -377,9 +377,9 @@ const submitMut = useMutation({
       })),
     });
   },
-  onSuccess: (data, targetStatus) => {
+  onSuccess: (data) => {
     // 连续开单：留在本页清空现场（看单据去销售单列表）；打印入口随 toast 给出
-    // （3.3：待出库单同样可打印送货单随货签收）。挂应收会改客户余额，资金查询失效
+    // （出库后打印送货单随货签收）。挂应收会改客户余额，资金查询失效
     resetLines();
     cellErrors.value = {};
     pay.customerId = null;
@@ -391,12 +391,8 @@ const submitMut = useMutation({
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
     // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
     void queryClient.invalidateQueries({ queryKey: ['sale', 'last-price'] });
-    toastAction(
-      targetStatus === 'completed'
-        ? `已出库（${data.orderNo}）`
-        : `已存为待出库（${data.orderNo}）`,
-      '打印送货单',
-      () => window.open(`/sale/print/${data.id}`, '_blank'),
+    toastAction(`已出库（${data.orderNo}）`, '打印送货单', () =>
+      window.open(`/sale/print/${data.id}`, '_blank'),
     );
   },
   onError: (err) => {
@@ -425,7 +421,7 @@ const submitMut = useMutation({
 
 const submitting = computed(() => submitMut.isPending.value);
 
-function submit(targetStatus: 'pending' | 'completed') {
+function submit() {
   if (filled.value.length === 0) {
     toastWarning('请先录入商品');
     return;
@@ -434,7 +430,7 @@ function submit(targetStatus: 'pending' | 'completed') {
     toastWarning('赊账或部分收款必须先选择客户');
     return;
   }
-  submitMut.mutate(targetStatus);
+  submitMut.mutate();
 }
 
 function onPaidAmount(v: string) {
@@ -448,22 +444,22 @@ function onPaidAmount(v: string) {
       <div
         class="flex flex-none flex-wrap justify-between items-center gap-x-[15px] gap-y-[8px]"
       >
-        <n-form-item label="客户" label-placement="left" :show-feedback="false">
+        <field-line label="客户">
           <customer-select
             v-model:value="pay.customerId"
             allow-clear
             allow-create
             placeholder="散客"
           />
-        </n-form-item>
-        <n-form-item label="单据日期" label-placement="left" :show-feedback="false">
+        </field-line>
+        <field-line label="单据日期">
           <n-date-picker
             v-model:formatted-value="saleDate"
             :clearable="false"
             value-format="yyyy-MM-dd"
             type="date"
           />
-        </n-form-item>
+        </field-line>
       </div>
     </template>
     <entry-table
@@ -480,11 +476,11 @@ function onPaidAmount(v: string) {
       @delete-row="removeLine"
     />
     <template #footer>
-      <div class="flex flex-col">
-        <field-line label="折前金额" label-width="84px" class="mt-[12px]">
-          {{ money(grossPreview) }}
+      <div class="flex flex-col mt-[20px]">
+        <field-line label="原价" label-width="84px">
+          <span class="text-[16px]">{{ money(grossPreview) }}</span>
         </field-line>
-        <field-line label="优惠金额" label-width="84px" class="mt-[12px]">
+        <field-line label="优惠" label-width="84px" class="mt-[12px]">
           <money-input
             style="width: 180px"
             :model-value="pay.discountAmount ?? ''"
@@ -545,23 +541,22 @@ function onPaidAmount(v: string) {
             {{ settleHint.text }}
           </div>
         </field-line>
+        <field-line label="备注" label-width="84px" class="mt-[12px]">
+          <n-input
+            type="textarea"
+            class="!w-[610px] h-[80px]"
+            v-model:value="remark"
+            :maxlength="500"
+            show-count
+            clearable
+            autosize
+            placeholder="单据备注（回车换行）"
+          />
+        </field-line>
       </div>
-      <field-line label="备注" label-width="84px" class="mt-[12px]">
-        <n-input
-          type="textarea"
-          class="!w-[610px] h-[80px]"
-          v-model:value="remark"
-          :maxlength="500"
-          show-count
-          clearable
-          autosize
-          placeholder="单据备注（回车换行）"
-        />
-      </field-line>
     </template>
     <template #actions>
-      <n-button :loading="submitting" @click="submit('pending')"> 存为待出库 </n-button>
-      <n-button type="primary" size="large" :loading="submitting" @click="submit('completed')">
+      <n-button type="primary" :loading="submitting" @click="submit">
         立即出库（{{ money(netTotal) }}）
       </n-button>
     </template>

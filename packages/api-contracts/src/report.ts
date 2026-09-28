@@ -102,7 +102,6 @@ export const reportContracts = {
       monthSales: moneyDtoSchema(),
       monthProfit: signedMoneyDtoSchema().nullable(),
       purchaseToday: moneyDtoSchema(),
-      pendingDeliveryCount: z.number(),
       warningCount: z.number(),
       overduePoCount: z.number(),
       receivableTotal: signedMoneyDtoSchema(), // 含预付冲减，可为负

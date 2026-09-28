@@ -255,14 +255,11 @@ export class ReportService {
       costAndNetFor(todayStr, tomorrowStr),
       costAndNetFor(monthStr, tomorrowStr),
     ]);
-    const [pendingCount, overdueRows] = await Promise.all([
-      this.prisma.salesOrder.count({ where: { status: 'pending' } }),
-      this.prisma.$queryRaw<Array<{ cnt: number }>>`
-        SELECT COUNT(*)::int AS cnt FROM purchase_orders
-        WHERE status IN ('in_transit', 'partial')
-          AND (expected_arrival_date < ${todayStr}::date
-               OR (expected_arrival_date IS NULL AND order_date < ${overdueBaseStr}::date))`,
-    ]);
+    const overdueRows = await this.prisma.$queryRaw<Array<{ cnt: number }>>`
+      SELECT COUNT(*)::int AS cnt FROM purchase_orders
+      WHERE status IN ('in_transit', 'partial')
+        AND (expected_arrival_date < ${todayStr}::date
+             OR (expected_arrival_date IS NULL AND order_date < ${overdueBaseStr}::date))`;
     const overdueCount = overdueRows[0]?.cnt ?? 0;
 
     // 预警数（复用库存预警口径）
@@ -337,7 +334,6 @@ export class ReportService {
       monthSales: moneyText(monthAgg[0]?.total ?? 0),
       monthProfit: monthPN.net == null ? null : moneyText(sub(monthPN.net, monthPN.cost ?? '0')),
       purchaseToday: moneyText(purchaseAgg[0]?.total ?? 0),
-      pendingDeliveryCount: pendingCount,
       warningCount,
       overduePoCount: overdueCount,
       receivableTotal,

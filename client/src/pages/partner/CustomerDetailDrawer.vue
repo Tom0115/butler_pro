@@ -3,8 +3,10 @@ import { NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NTa
 import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import type { CustomerDto } from '@butler/api-contracts';
+import { SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { money } from '@/utils/format';
 import { partnerApi } from '@/api/partner';
+import { SALES_STATUS_COLOR } from '@/pages/sale/constants';
 defineOptions({ name: 'CustomerDetailDrawer' });
 
 /** 客户详情抽屉：档案展示 + 交易概况（360 视图，2026-09-24）+ 编辑跳独立表单页 */
@@ -169,12 +171,8 @@ const hasDebt = computed(() => agingRows.value.length > 0);
           >
             <span class="whitespace-nowrap text-black/45">{{ o.saleDate }}</span>
             <span class="whitespace-nowrap">{{ o.orderNo }}</span>
-            <n-tag
-              size="small"
-              :bordered="false"
-              :type="o.status === 'completed' ? 'success' : 'info'"
-            >
-              {{ o.status === 'completed' ? '已出库' : '待出库' }}
+            <n-tag size="small" :bordered="false" :type="SALES_STATUS_COLOR[o.status]">
+              {{ SALES_ORDER_STATUS_NAMES[o.status] }}
             </n-tag>
             <span class="ml-auto tabular-nums">{{ money(o.totalAmount) }}</span>
           </div>

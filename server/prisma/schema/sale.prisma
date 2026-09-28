@@ -1,16 +1,19 @@
 // 销售域（sale 模块，REQUIREMENTS 5.2）：
-// 两种开单（D1）——即时开单 status=completed（提交即扣库存记应收）；预开单 status=pending
-// （待出库，不扣库存不记账），执行出库时才走 B1 校验扣减。散客 = customer_id 空。
+// 开单即出库（D1，2026-09-28 两态化）：提交 = 扣库存 + 记应收，一个时刻；状态机仅
+// completed/cancelled 两态。收款是独立资金事实（实收输入决定：现结留空=收清/不足=部分
+// 挂应收/赊账=0），与保存动作解耦。散客 = customer_id 空。
 // discount_rate 百分比语义（100 = 无折扣）；unit_price 为折后成交单价（不含税口径）。
 // discount_amount = 整单优惠（抹零/砍价让利，2026-09-25）：total_amount 存折后净额
 // （应收口径，FIFO/报表/余额全下游消费净额），折前价税合计 = total_amount + discount_amount。
-// cost_price = 出库时点均价快照（A4，锁毛利）；pending 单执行出库时才写入。
+// cost_price = 出库时点均价快照（A4，锁毛利）。
 // 价税口径（2026-09-26 价外税计入应收）：成交价为不含税单价，行级 tax_rate/tax_amount
 // 为价外加收（税额 = round2(amount × rate/100)，服务端算）——应收 = total_amount =
 // Σ行(金额 + 税额) − 优惠（价税合计口径），tax_total 存 Σ行税额快照；系统不判断税率
 // 合法性，填几加收几。
 // 支付方式枚举 PaymentMethod 归资金域，定义在 fund.prisma（销售现结与退换货结算共用）。
 
+// pending 为死值（PG 无法 DROP enum value）：2026-09-28 两态化移除待出库后应用不再写入，
+// 存量 pending 单由迁移转 cancelled；新单恒 completed（创建路径显式落值，默认值仅兜底）
 enum SalesOrderStatus {
   pending
   completed
@@ -36,7 +39,7 @@ model SalesOrder {
   orderNo          String             @unique @map("order_no") @db.VarChar(32) // XS20260903-0001
   customerId       BigInt?            @map("customer_id") // 空 = 散客
   customer         Customer?          @relation(fields: [customerId], references: [id])
-  status           SalesOrderStatus   @default(pending)
+  status           SalesOrderStatus   @default(completed) // 两态：completed/cancelled（pending 死值见枚举注释）
   totalAmount      Decimal            @map("total_amount") @db.Decimal(12, 2) // 折后净额（应收 = Σ行(金额+税额) − 优惠，价税合计口径）
   taxTotal         Decimal            @default(0) @map("tax_total") @db.Decimal(12, 2) // 税额合计快照 = Σ行税额（2026-09-26；报表/开票参考免 join；可由明细重算校验）
   discountAmount   Decimal            @default(0) @map("discount_amount") @db.Decimal(12, 2) // 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount
@@ -44,7 +47,7 @@ model SalesOrder {
   paymentMethod    PaymentMethod      @default(cash) @map("payment_method")
   paymentStatus    SalesPaymentStatus @default(unpaid) @map("payment_status")
   saleDate         DateTime           @map("sale_date") @db.Date
-  completedAt      DateTime?          @map("completed_at") // 即时开单 = 提交时间；待出库 = 执行出库时间
+  completedAt      DateTime?          @map("completed_at") // 出库生效时间 = 提交时间
   cancelReason     String?            @map("cancel_reason") @db.VarChar(200)
   cancelledBy      BigInt?            @map("cancelled_by")
   cancelledAt      DateTime?          @map("cancelled_at")

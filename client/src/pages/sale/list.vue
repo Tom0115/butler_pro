@@ -26,7 +26,7 @@ import { SALES_STATUS_COLOR, SALES_TAB_ITEMS } from './constants';
 import SalesDetailDrawer from './SalesDetailDrawer.vue';
 import InvoiceModal from './InvoiceModal.vue';
 
-/** 销售单列表（3.3）：待出库可【执行出库】；作废仅管理员 */
+/** 销售单列表（3.3）：作废仅管理员 */
 const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
@@ -100,15 +100,6 @@ onMounted(() => {
     void router.replace({ query: {} });
     void listQuery.refetch();
   }
-});
-
-const { mutate: executeMutate } = useMutation({
-  mutationFn: (id: number) => salesApi.salesExecute({ id }),
-  onSuccess: () => {
-    toastSuccess('出库成功');
-    void queryClient.invalidateQueries({ queryKey: ['sale'] });
-    void queryClient.invalidateQueries({ queryKey: ['product'] });
-  },
 });
 
 const { mutate: cancelMutate } = useMutation({
@@ -233,18 +224,6 @@ const columns = computed<DataTableColumn<SalesOrderDto>[]>(() => [
       const row = p.data;
       if (!row) return h('span');
       const buttons = [] as ReturnType<typeof h>[];
-      if (row.canExecute) {
-        buttons.push(
-          h(
-            NPopconfirm,
-            { onPositiveClick: () => executeMutate(row.id) },
-            {
-              default: () => '执行出库将扣减库存，确认？',
-              trigger: () => h(NButton, { text: true, type: 'primary', size: 'small' }, () => '执行出库'),
-            },
-          ),
-        );
-      }
       if (row.canEdit) {
         buttons.push(
           h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => router.push(`/sale/edit/${row.id}`) }, () => '编辑'),

@@ -9,7 +9,8 @@ import { dec, round2, type DecInput } from '../../common/utils/money.js';
  * - 实收不足合计 → 部分收款（需选客户，差额挂应收）
  * - 实收超合计按收清处理（让利走改价，不收超出金额）
  * 结算方式二态化（2026-09-27）：新输入只有 cash/credit，method 取 PaymentMethod
- * 宽域是为 execute 流程直传 DB 存量值（历史单可能存 wechat 等渠道，非 credit 语义等价现结）。
+ * 宽域是为兼容 DB 存量值（历史单可能存 wechat 等渠道，非 credit 语义等价现结）。
+ * 唯一时点 = 提交收银（2026-09-28 两态化：开单即出库，无草稿/执行两段）。
  * 金额（money.md string 模式）：入参 DecInput（契约即 canonical 文本），
  * 比较一律 Decimal 精确比较，出口 paidAmount 为 canonical 两位文本。
  */

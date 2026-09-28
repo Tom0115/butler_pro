@@ -13,7 +13,8 @@ import {
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
-// 两种开单（D1）：targetStatus=completed 即时出库扣库存；pending 存为待出库不记账。
+// 开单即出库（D1，2026-09-28 两态化）：提交 = 出库扣库存 + 应收成立，一个时刻；
+// 收款是独立的资金事实，由实收输入决定（现结留空=收清/不足=部分挂应收/赊账=0）。
 // 赊账/部分收款必须先选客户（D3）。最低售价拦截（D4）已于 2026-09-12 随功能移除。
 // unit_price = 折后成交单价（不含税口径）；discount_rate 百分比存档（100 = 无折扣）。
 // 整单优惠（2026-09-25）：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），
@@ -159,7 +160,6 @@ export const SalesOrderDtoSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   canEdit: z.boolean(),
-  canExecute: z.boolean(),
   canCancel: z.boolean(),
   /** 已退数量（退换货单聚合，direction=in，D7："已退 X 件"；仅详情返回） */
   returnedQty: moneyDtoSchema().optional(),
@@ -236,16 +236,11 @@ export const SalesCreateSchema = z.object({
   paymentMethod: z.enum(ORDER_SETTLE_METHODS),
   /** 实收金额：省略 = 收清；部分收款填 0~total（差额挂应收，需选客户，服务端校验）；赊账 = 0 */
   paidAmount: amount('实收金额必须是数字').default('0'),
-  /** pending = 存为待出库（不扣库存不记账）；completed = 立即出库（D1） */
-  targetStatus: z.enum(['pending', 'completed']),
 });
 
 export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 
-export const SalesExecuteSchema = z.object({ id: z.number().int() });
-export type SalesExecuteDto = z.infer<typeof SalesExecuteSchema>;
-
-/** 编辑：pending 自由改；completed 自动冲正重出。乐观锁 expectedUpdatedAt（B3） */
+/** 编辑：completed 自动冲正重出。乐观锁 expectedUpdatedAt（B3） */
 export const SalesUpdateSchema = z.object({
   id: z.number().int(),
   customerId: z.number().int().nullable().default(null),
@@ -290,7 +285,7 @@ export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 
 // ---------------- 最近成交价参考（开单单价格下拉，3.3，2026-09-24） ----------------
 
-// 口径：仅 completed 单（pending 未出库可改价、cancelled 交易未发生，均不参与）；取"该客户×该商品"
+// 口径：仅 completed 单（cancelled 交易未发生不参与；两态化后无草稿态）；取"该客户×该商品"
 // 最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 为折后成交价（实付口径）。
 // 散客（customerId 空）前端不查；批量 ≤ 50 品一次拉齐开单页全部行
 export const SaleLastPriceQuerySchema = z.object({
@@ -332,16 +327,11 @@ export const salesContracts = {
     body: SalesCreateSchema,
     response: SalesOrderDtoSchema,
   }),
-  /** 待出库单执行出库：校验库存 → 扣减 → 成本快照 → 转 completed（D1） */
-  salesExecute: defineEndpoint('POST', '/sale/execute', {
-    body: SalesExecuteSchema,
-    response: SalesOrderDtoSchema,
-  }),
   salesUpdate: defineEndpoint('POST', '/sale/update', {
     body: SalesUpdateSchema,
     response: SalesOrderDtoSchema,
   }),
-  /** 作废（管理员）：completed 整单回滚库存与账款（reverse 流水），pending 直接取消 */
+  /** 作废（管理员）：整单回滚库存与账款（reverse 流水） */
   salesCancel: defineEndpoint('POST', '/sale/cancel', {
     body: SalesCancelSchema,
     response: z.object({ success: z.literal(true) }),

@@ -78,7 +78,6 @@ const quickLinks = [
 ];
 
 const todos = computed<Array<{ label: string; count: number; path: string }>>(() => [
-  { label: '待出库销售单', count: d.value?.pendingDeliveryCount ?? 0, path: '/sale/list' },
   { label: '库存预警商品', count: d.value?.warningCount ?? 0, path: '/inventory/warning' },
   { label: '在途超期采购单', count: d.value?.overduePoCount ?? 0, path: '/purchase/list' },
 ]);

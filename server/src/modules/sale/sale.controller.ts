@@ -6,7 +6,6 @@ import {
   SaleReturnListQuerySchema,
   SalesCancelSchema,
   SalesCreateSchema,
-  SalesExecuteSchema,
   SalesIdSchema,
   SalesInvoiceUpdateSchema,
   SalesItemSummaryQuerySchema,
@@ -19,7 +18,6 @@ import {
   type SaleReturnListQuery,
   type SalesCancelDto,
   type SalesCreateDto,
-  type SalesExecuteDto,
   type SalesIdDto,
   type SalesInvoiceUpdateDto,
   type SalesItemSummaryQuery,
@@ -34,7 +32,7 @@ import { SaleReturnService } from './sale-return.service.js';
 
 /**
  * 销售端点（3.3）：
- * 查看与开单/执行出库/退换货 = sale.pos；作废（单据与无单退换货）= sale.void（铁律 10）。
+ * 查看与开单/退换货 = sale.pos；作废（单据与无单退换货）= sale.void（铁律 10）。
  * 成本快照字段按 product.cost 角色过滤输出（服务层）。
  */
 @Controller('sale')
@@ -85,16 +83,6 @@ export class SaleController {
     @Req() req: Request,
   ) {
     return this.sale.create(dto, operator, req.ip ?? '');
-  }
-
-  @Post('execute')
-  @RequirePermissions('sale.pos')
-  salesExecute(
-    @Body(new ZodValidationPipe(SalesExecuteSchema)) dto: SalesExecuteDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ) {
-    return this.sale.execute(dto, operator, req.ip ?? '');
   }
 
   @Post('update')

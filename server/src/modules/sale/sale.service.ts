@@ -10,7 +10,6 @@ import type {
   SaleLastPriceQuery,
   SalesCancelDto,
   SalesCreateDto,
-  SalesExecuteDto,
   SalesInvoiceUpdateDto,
   SalesItemSummaryQuery,
   SalesListQuery,
@@ -33,14 +32,14 @@ import { lastPriceRowsSql } from './sale-last-price.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 销售模块（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）：
- * - 即时开单（completed）：单事务 = 锁单出号 → 逐商品（id 序）
- *   锁商品行读均价快照 → changeStock 扣库存（sale_out，不足拦截 D2）→ 成本快照（A4）
- * - 预开单（pending）：不动库存不记账，执行出库时走同一出库管道（D1）
+ * 销售模块（REQUIREMENTS 3.3 / 5.2 / 规则 D 组，2026-09-28 两态化）：
+ * - 开单即出库（D1）：提交 = 单事务 锁单出号 → 逐商品（id 序）锁商品行读均价快照
+ *   → changeStock 扣库存（sale_out，不足拦截 D2）→ 成本快照（A4）→ 记应收/现结流水；
+ *   状态机仅 已出库/已作废 两态，收款是独立资金事实（实收输入决定，与保存动作解耦）
  * - 赊账/部分收款必须选客户（D3，结算规则见 sale-payment.rules）；应收差额由流水推导
- * - 编辑：pending 自由改；completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出，
+ * - 编辑：completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出，
  *   新 cost 快照按重出时点，成本向前演进——与采购冲正同口径）
- * - 作废（管理员 sale.void）：completed 整单回滚库存（reverse）；pending 直接取消
+ * - 作废（管理员 sale.void）：整单回滚库存（reverse）
  * - 现结收款经资金记账唯一入口 FundLedgerService 写流水并 FIFO 重算（3.5/E5）
  */
 
@@ -246,7 +245,7 @@ export class SaleService {
             data: {
               orderNo,
               customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
-              status: dto.targetStatus,
+              status: 'completed',
               totalAmount,
               taxTotal,
               discountAmount: discount,
@@ -254,7 +253,7 @@ export class SaleService {
               paymentMethod: dto.paymentMethod,
               paymentStatus,
               saleDate: parseDate(dto.saleDate),
-              completedAt: dto.targetStatus === 'completed' ? new Date() : null,
+              completedAt: new Date(),
               remark: dto.remark,
               creatorId: BigInt(operator.sub),
               items: {
@@ -274,19 +273,17 @@ export class SaleService {
               },
             },
           });
-          if (dto.targetStatus === 'completed') {
-            await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
-            // 现结收款经资金记账唯一入口写入流水并 FIFO 重算（3.5/E5）
-            if (dto.customerId != null && dec(paidAmount).gt(0)) {
-              await this.ledger.recordSettlement(tx, {
-                orderNo,
-                customerId: dto.customerId,
-                amount: paidAmount,
-                method: dto.paymentMethod,
-                bizDate: dto.saleDate,
-                operatorId: Number(operator.sub),
-              });
-            }
+          await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
+          // 现结收款经资金记账唯一入口写入流水并 FIFO 重算（3.5/E5）
+          if (dto.customerId != null && dec(paidAmount).gt(0)) {
+            await this.ledger.recordSettlement(tx, {
+              orderNo,
+              customerId: dto.customerId,
+              amount: paidAmount,
+              method: dto.paymentMethod,
+              bizDate: dto.saleDate,
+              operatorId: Number(operator.sub),
+            });
           }
           return created;
         });
@@ -297,7 +294,7 @@ export class SaleService {
           action: LOG_ACTIONS.SALES_CREATE,
           targetId: row.id,
           targetDesc: `销售单 ${row.orderNo}`,
-          detail: { totalAmount, discountAmount: discount, paidAmount, targetStatus: dto.targetStatus, lines: lines.length },
+          detail: { totalAmount, discountAmount: discount, paidAmount, lines: lines.length },
           ip,
         });
         return this.detail(Number(row.id), this.canSeeCost(operator));
@@ -309,59 +306,7 @@ export class SaleService {
     throw lastErr;
   }
 
-  // ---------------- 执行出库（待出库 → 已出库） ----------------
-
-  async execute(dto: SalesExecuteDto, operator: JwtUserPayload, ip: string) {
-    await this.prisma.$transaction(async (tx) => {
-      const order = await this.lockOrder(tx, dto.id);
-      if (order.status !== 'pending') {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅待出库单可执行出库');
-      }
-      const items = await tx.salesOrderItem.findMany({
-        where: { salesOrderId: BigInt(dto.id) },
-        orderBy: { productId: 'asc' },
-      });
-      const lines: SaleOutboundLine[] = items.map((i) => ({
-        productId: i.productId != null ? Number(i.productId) : null,
-        qty: qtyText(i.qty),
-        unitPrice: moneyText(i.unitPrice),
-        discountRate: Number(i.discountRate),
-        taxRate: Number(i.taxRate),
-        amount: moneyText(i.amount),
-        taxAmount: moneyText(i.taxAmount),
-        remark: i.remark,
-      }));
-      await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
-      await tx.salesOrder.update({
-        where: { id: BigInt(dto.id) },
-        data: { status: 'completed', completedAt: new Date() },
-      });
-      // 执行出库产生应收与现结收款（3.5/E5）
-      if (order.customerId != null) {
-        await this.ledger.recordSettlement(tx, {
-          orderNo: order.orderNo,
-          customerId: Number(order.customerId),
-          amount: order.paidAmount,
-          method: order.paymentMethod,
-          bizDate: formatDate(order.saleDate),
-          operatorId: Number(operator.sub),
-        });
-        await this.ledger.recalcCustomerOrders(tx, Number(order.customerId));
-      }
-    });
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SALE,
-      action: LOG_ACTIONS.SALES_EXECUTE,
-      targetId: BigInt(dto.id),
-      targetDesc: `销售单 ${dto.id} 执行出库`,
-      ip,
-    });
-    return this.detail(dto.id, this.canSeeCost(operator));
-  }
-
-  // ---------------- 编辑（pending 自由改；completed 冲正重出） ----------------
+  // ---------------- 编辑（completed 冲正重出） ----------------
 
   async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildLines(dto.items);
@@ -388,8 +333,8 @@ export class SaleService {
     let reversedCount = 0;
     await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockOrder(tx, dto.id);
-      if (locked.status === 'cancelled') {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可编辑');
+      if (locked.status !== 'completed') {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可编辑');
       }
       const fresh = await tx.salesOrder.findUniqueOrThrow({
         where: { id: BigInt(dto.id) },
@@ -399,29 +344,26 @@ export class SaleService {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
 
-      // 已出库单：冲正重出（成本向前演进，reverse 回加库存后立即按新明细重出并取新成本快照）
-      const wasCompleted = locked.status === 'completed';
-      if (wasCompleted) {
-        // 旧现结流水随冲正删除，按新实收重建
-        await this.ledger.deleteSettlements(tx, locked.orderNo);
-        const items = await tx.salesOrderItem.findMany({
-          where: { salesOrderId: BigInt(dto.id) },
-          orderBy: { productId: 'asc' },
+      // 冲正重出（成本向前演进，reverse 回加库存后立即按新明细重出并取新成本快照）
+      // 旧现结流水随冲正删除，按新实收重建
+      await this.ledger.deleteSettlements(tx, locked.orderNo);
+      const items = await tx.salesOrderItem.findMany({
+        where: { salesOrderId: BigInt(dto.id) },
+        orderBy: { productId: 'asc' },
+      });
+      for (const i of items) {
+        // 自定义行（productId 空）非库存商品，冲正不出入库
+        if (i.productId == null) continue;
+        await this.inventory.changeStock(tx, {
+          productId: Number(i.productId),
+          changeQty: i.qty,
+          bizType: INVENTORY_BIZ_TYPES.REVERSE,
+          bizId: dto.id,
+          operatorId: Number(operator.sub),
+          remark: '单据修改冲正重出',
         });
-        for (const i of items) {
-          // 自定义行（productId 空）非库存商品，冲正不出入库
-          if (i.productId == null) continue;
-          await this.inventory.changeStock(tx, {
-            productId: Number(i.productId),
-            changeQty: i.qty,
-            bizType: INVENTORY_BIZ_TYPES.REVERSE,
-            bizId: dto.id,
-            operatorId: Number(operator.sub),
-            remark: '单据修改冲正重出',
-          });
-        }
-        reversedCount = items.length;
       }
+      reversedCount = items.length;
 
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: BigInt(dto.id) } });
       await tx.salesOrder.update({
@@ -454,19 +396,17 @@ export class SaleService {
         },
       });
 
-      // 已出库单冲正重出：按新明细立即重新出库（写新成本快照，A4）
-      if (wasCompleted) {
-        await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
-        if (dto.customerId != null && dec(paidAmount).gt(0)) {
-          await this.ledger.recordSettlement(tx, {
-            orderNo: locked.orderNo,
-            customerId: dto.customerId,
-            amount: paidAmount,
-            method: dto.paymentMethod,
-            bizDate: dto.saleDate,
-            operatorId: Number(operator.sub),
-          });
-        }
+      // 冲正后按新明细立即重新出库（写新成本快照，A4）
+      await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
+      if (dto.customerId != null && dec(paidAmount).gt(0)) {
+        await this.ledger.recordSettlement(tx, {
+          orderNo: locked.orderNo,
+          customerId: dto.customerId,
+          amount: paidAmount,
+          method: dto.paymentMethod,
+          bizDate: dto.saleDate,
+          operatorId: Number(operator.sub),
+        });
       }
       if (dto.customerId != null) {
         await this.ledger.recalcCustomerOrders(tx, dto.customerId);
@@ -490,26 +430,24 @@ export class SaleService {
   async cancel(dto: SalesCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockOrder(tx, dto.id);
-      if (locked.status === 'cancelled') {
+      if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该销售单已作废');
       }
-      if (locked.status === 'completed') {
-        const items = await tx.salesOrderItem.findMany({
-          where: { salesOrderId: BigInt(dto.id) },
-          orderBy: { productId: 'asc' },
+      const items = await tx.salesOrderItem.findMany({
+        where: { salesOrderId: BigInt(dto.id) },
+        orderBy: { productId: 'asc' },
+      });
+      for (const i of items) {
+        // 自定义行（productId 空）非库存商品，作废回滚不出入库
+        if (i.productId == null) continue;
+        await this.inventory.changeStock(tx, {
+          productId: Number(i.productId),
+          changeQty: i.qty,
+          bizType: INVENTORY_BIZ_TYPES.REVERSE,
+          bizId: dto.id,
+          operatorId: Number(operator.sub),
+          remark: '销售单作废回滚',
         });
-        for (const i of items) {
-          // 自定义行（productId 空）非库存商品，作废回滚不出入库
-          if (i.productId == null) continue;
-          await this.inventory.changeStock(tx, {
-            productId: Number(i.productId),
-            changeQty: i.qty,
-            bizType: INVENTORY_BIZ_TYPES.REVERSE,
-            bizId: dto.id,
-            operatorId: Number(operator.sub),
-            remark: '销售单作废回滚',
-          });
-        }
       }
       await tx.salesOrder.update({
         where: { id: BigInt(dto.id) },
@@ -781,7 +719,6 @@ export class SaleService {
       createdAt: formatDateTime(r.createdAt),
       updatedAt: formatDateTime(r.updatedAt),
       canEdit: r.status !== 'cancelled',
-      canExecute: r.status === 'pending',
       canCancel: r.status !== 'cancelled',
     };
   }

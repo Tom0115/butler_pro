@@ -9,7 +9,7 @@ import { neg } from '../../common/utils/money.js';
  * 销售出库管道（REQUIREMENTS D1/B1/A4）：
  * 逐商品（id 序）锁商品行读均价 → 扣库存（sale_out，不足拦截 D2）→ 回写该行成本快照（A4）。
  * 调用方处于自己的事务内；快照回写依赖"单据行已存在"（行 id 由调用方保证先建行）。
- * 即时出库与待出库执行出库共用本管道。
+ * 开单出库与改单冲正重出共用本管道。
  */
 
 type Tx = Prisma.TransactionClient;
