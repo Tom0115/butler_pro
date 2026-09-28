@@ -16,8 +16,11 @@ const props = withDefaults(
     includeDisabled?: boolean;
     /** 随手建（2026-09-24，开单场景）：输入无匹配时注入"新建客户「xx」"选项，选中即建并选中 */
     allowCreate?: boolean;
+    /** 置顶"零售散客"选项（2026-09-28，散客可空场景 opt-in）：选中即回散客（emit null），
+     *  空值时显示为选中态——解决"选了客户没法选回散客"。收付款等客户必选场景不传 */
+    walkin?: boolean;
   }>(),
-  { enabled: true, includeDisabled: false, allowCreate: false },
+  { enabled: true, includeDisabled: false, allowCreate: false, walkin: false },
 );
 
 const emit = defineEmits<{ 'update:value': [value: number | undefined] }>();
@@ -39,14 +42,20 @@ const baseOptions = computed(() => (data.value?.list ?? []).map((c) => ({ value:
 
 // 随手建：输入关键词无命中时置顶注入"新建"虚项（value 用 create: 前缀字符串区分真 id；
 // 选中后走 ensure 建档换回真 id）。有命中不注入——防顺手点建造成重档
+// 零售散客（walkin 前缀字符串 sentinel 同理区分真 id）：置顶常驻，n-select 本地过滤
+// 关键词不匹配"零售散客"时自动隐藏，无需手工参与
 const CREATE_PREFIX = 'create:';
+const WALKIN = 'walkin';
 const keyword = ref('');
 const options = computed(() => {
+  const base = props.walkin
+    ? [{ value: WALKIN, label: '零售散客' }, ...baseOptions.value]
+    : baseOptions.value;
   const kw = keyword.value.trim();
-  if (!props.allowCreate || !kw) return baseOptions.value;
+  if (!props.allowCreate || !kw) return base;
   const hit = baseOptions.value.some((o) => o.label.includes(kw));
-  if (hit) return baseOptions.value;
-  return [{ value: CREATE_PREFIX + kw, label: `新建客户「${kw}」` }, ...baseOptions.value];
+  if (hit) return base;
+  return [{ value: CREATE_PREFIX + kw, label: `新建客户「${kw}」` }, ...base];
 });
 
 const queryClient = useQueryClient();
@@ -59,6 +68,11 @@ const { mutateAsync: ensureAsync } = useMutation({
 });
 
 async function onUpdate(v: number | string | null) {
+  if (v === WALKIN) {
+    // 零售散客 = 散客（customerId 空语义），与 allow-clear 清空等价
+    emit('update:value', undefined);
+    return;
+  }
   if (typeof v === 'string' && v.startsWith(CREATE_PREFIX)) {
     const name = v.slice(CREATE_PREFIX.length).trim();
     if (!name) return;
@@ -77,7 +91,7 @@ async function onUpdate(v: number | string | null) {
 
 <template>
   <n-select
-    :value="value ?? null"
+    :value="value ?? (walkin ? WALKIN : null)"
     filterable
     :allow-clear="allowClear ?? false"
     :placeholder="placeholder"

@@ -17,8 +17,9 @@ import { money } from '@/utils/format';
 import { cmpMoney, lineAmountText, moneyText, subText, sumText, taxText } from '@/utils/money';
 import { normTax } from './use-sale-lines';
 
-/** 销售单编辑（3.3）：保存时服务端自动冲正重出（B6/D1）；结算金额驱动（E3，2026-09-28
- *  ——实收按字面入账，无方式选择，落库标记服务端派生） */
+/** 销售单编辑（3.3）：保存时服务端自动冲正重出（B6/D1）；结算金额驱动 + 默认翻转
+ * （E3，2026-09-28）：散客单=实收代管禁用（悬停解释）；客户单=可输、缺省 0.00 挂账、
+ * 全收一键置应收，落库标记服务端派生；客户下拉置顶"零售散客"项（walkin） */
 
 interface EditLine {
   key: number;
@@ -48,8 +49,10 @@ const lines = ref<EditLine[]>([]);
 const pay = reactive<{ paidAmount: string | null }>({ paidAmount: null });
 const remark = ref('');
 const customerId = ref<number | null>(null);
-watch(customerId, (id) => {
-  if (id == null && pay.paidAmount != null) pay.paidAmount = null;
+// 散客↔客户边界：实收回默认（→散客=应收代管；→客户=0.00 挂账，由 paidDisplay 呈现）；
+// 客户间切换保留已输值——与开单页同构（E3 默认翻转）
+watch(customerId, (id, old) => {
+  if ((id == null) !== (old == null)) pay.paidAmount = null;
 });
 const discountAmount = ref<string | null>(null);
 const updatedAt = ref('');
@@ -112,6 +115,16 @@ const discountValue = computed(() => {
 });
 const netTotal = computed(() => subText(grossWithTax.value, discountValue.value));
 
+// 展示与提交统一模型（与开单页同构，E3 默认翻转）：散客单=应收代管（禁用+悬停解释）；
+// 客户单=可输、缺省 0.00 挂账、全收一键置应收
+const paidDisplay = computed(() =>
+  customerId.value == null ? netTotal.value : (pay.paidAmount ?? '0.00'),
+);
+
+function collectFull() {
+  pay.paidAmount = moneyText(netTotal.value);
+}
+
 function patch(key: number, part: Partial<EditLine>) {
   lines.value = lines.value.map((l) => (l.key === key ? { ...l, ...part } : l));
 }
@@ -130,8 +143,11 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
       saleDate: dayjs().format('YYYY-MM-DD'),
       remark: remark.value.trim() || null,
       discountAmount: discountValue.value,
-      // 金额驱动（E3）：实收按字面入账（留空兜底=新净额收清），结算标记服务端派生
-      paidAmount: pay.paidAmount ?? netTotal.value,
+      // 金额驱动（E3）：实收按字面入账（散客=应收代管，客户=输入值），超收钳制同开单页
+      paidAmount:
+        cmpMoney(paidDisplay.value, netTotal.value) > 0
+          ? netTotal.value
+          : paidDisplay.value,
       expectedUpdatedAt: updatedAt.value,
       items: lines.value
         .filter((l) => cmpMoney(l.qty ?? '0', '0') > 0)
@@ -320,6 +336,7 @@ const lineColumns: DataTableColumn<EditLine>[] = [
               <customer-select
                 v-model:value="customerId"
                 allow-clear
+                walkin
                 placeholder="散客"
               />
             </div>
@@ -339,16 +356,23 @@ const lineColumns: DataTableColumn<EditLine>[] = [
           </div>
           <div>
             <span>实收金额</span>
-            <div style="margin-top: 4px">
-              <money-input
-                :model-value="pay.paidAmount ?? ''"
-                :precision="2"
-                min="0"
-                :disabled="customerId == null"
-                :placeholder="customerId == null ? '散客自动收清' : '默认收清；挂账填 0'"
-                style="width: 160px"
-                @update:model-value="(v: string) => (pay.paidAmount = v === '' ? null : v)"
-              />
+            <div style="margin-top: 4px; display: flex; gap: 8px; align-items: center">
+              <n-tooltip :disabled="customerId != null" trigger="hover">
+                <template #trigger>
+                  <money-input
+                    :model-value="paidDisplay"
+                    :precision="2"
+                    min="0"
+                    :disabled="customerId == null"
+                    style="width: 160px"
+                    @update:model-value="(v: string) => (pay.paidAmount = v === '' ? null : v)"
+                  />
+                </template>
+                散客现结自动收清；挂账 / 部分收款请先选客户
+              </n-tooltip>
+              <n-button v-if="customerId != null" :focusable="false" @click="collectFull">
+                全收
+              </n-button>
             </div>
           </div>
           <div style="flex: 1; min-width: 200px">

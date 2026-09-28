@@ -233,6 +233,7 @@ const poOptions = computed(() =>
             v-model:value="formModel.customerId"
             :enabled="open"
             allow-clear
+            walkin
             placeholder="散客可空"
           />
         </n-form-item>

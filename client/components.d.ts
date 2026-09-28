@@ -43,6 +43,7 @@ declare module 'vue' {
     NScrollbar: typeof import('naive-ui')['NScrollbar']
     NTag: typeof import('naive-ui')['NTag']
     NText: typeof import('naive-ui')['NText']
+    NTooltip: typeof import('naive-ui')['NTooltip']
     PaymentMethodSelect: typeof import('./src/components/domain/PaymentMethodSelect.vue')['default']
     PrintToolbar: typeof import('./src/components/ui/PrintToolbar.vue')['default']
     ProductSelect: typeof import('./src/components/domain/ProductSelect.vue')['default']
