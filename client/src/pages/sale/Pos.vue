@@ -18,7 +18,7 @@ import { productSuggest } from '@/components/domain/product-suggest';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import type { EntrySuggest } from '@/components/ui/entry-table';
-import { toastAction, toastWarning } from '@/api/toast';
+import { toastSuccess, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { money } from '@/utils/format';
 import { invoiceReference } from '@butler/money-core';
@@ -45,8 +45,10 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * 分隔线 = 账单区|收款台区分界（算钱 → 收钱的阶段转换）→ 收款台单行：
  * 实收输入 + 结算方式下拉紧随其右（默认现结；赊账禁实收），挂账提示随行换行；
  * 整单优惠不设展示行（优惠输入框即值）；备注全宽收底
- * → actions 常驻底栏（立即出库主按钮自带实时应收——中间收钱、底部确认，动线一条直线；
- * 2026-09-28 两态化：提交即出库，无草稿态）。
+ * → actions 常驻底栏三键（2026-09-28）：清空（有有效明细时确认，含结算/备注全复位，
+ * 焦点回首行商品格）/ 保存并打印（成功后直达打印页——点击时同步开占位窗保住用户
+ * 手势防弹窗拦截，失败关窗）/ 立即出库主按钮自带实时应收（中间收钱、底部确认，
+ * 动线一条直线；两态化：提交即出库，无草稿态）。
  * 名称格输入回车选中商品（productSuggest 服务端混搜：编码/名称/规格/品牌）→
  * 身份字段/价格带出、焦点跳数量（数量默认 1）；单价/折扣率改动 → 折后单价 =
  * round2(单价 × 折扣率/100)；折后单价可直改（抹零，反算折扣率）；行备注随明细提交。
@@ -60,7 +62,8 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
  * 0 ≤ 优惠 ≤ 折前，与服务端 applyOrderDiscount 同口径），结算/挂账/按钮金额全按净额；
  * 抹零 = 优惠的快捷填数（抹到角/抹到元下拉，主键单击按记忆档位直抹、已抹再点清除，
  * 一次性填数不追算——明细变化后优惠保留，砍价/人情价直接手输金额）。
- * 保存成功不跳页——清空现场连续开单，toast 给"打印送货单"入口（出库后打印随货签收）。
+ * 保存成功不跳页——清空现场连续开单（纯文字回执带单号）；打印走"保存并打印"键
+ * 直达打印页（出库后打印随货签收，占位窗防拦截见 actions 注释）。
  */
 
 interface PayForm {
@@ -352,8 +355,13 @@ const settleHint = computed(() => {
 });
 
 const queryClient = useQueryClient();
+// 保存并打印的占位窗（2026-09-28）：点击时同步开 about:blank 占位保住用户手势，请求
+// 成功后再导航到打印页——弹窗拦截器不放行"脱离手势调用栈"的 window.open，这是异步
+// 后开窗防丢的标准做法；失败即关占位窗
+let printWindow: Window | null = null;
+
 const submitMut = useMutation({
-  mutationFn: () => {
+  mutationFn: (_vars: { print: boolean }) => {
     const total = netTotal.value;
     const paidInput =
       pay.paidAmount == null ? (pay.paymentMethod === 'credit' ? '0' : total) : pay.paidAmount;
@@ -377,25 +385,20 @@ const submitMut = useMutation({
       })),
     });
   },
-  onSuccess: (data) => {
-    // 连续开单：留在本页清空现场（看单据去销售单列表）；打印入口随 toast 给出
-    // （出库后打印送货单随货签收）。挂应收会改客户余额，资金查询失效
-    resetLines();
-    cellErrors.value = {};
-    pay.customerId = null;
-    pay.paymentMethod = 'cash';
-    pay.paidAmount = null;
-    pay.discountAmount = null;
-    remark.value = '';
-    saleDate.value = dayjs().format('YYYY-MM-DD');
+  onSuccess: (data, vars) => {
+    // 连续开单：留在本页清空现场（看单据去销售单列表）。挂应收会改客户余额，资金查询失效
+    resetScene();
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
     // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
     void queryClient.invalidateQueries({ queryKey: ['sale', 'last-price'] });
-    toastAction(`已出库（${data.orderNo}）`, '打印送货单', () =>
-      window.open(`/sale/print/${data.id}`, '_blank'),
-    );
+    if (vars.print) {
+      gotoPrintWindow(`/sale/print/${data.id}`);
+    } else {
+      toastSuccess(`已出库（${data.orderNo}）`);
+    }
   },
   onError: (err) => {
+    closePrintWindow();
     // 校验失败：全部非法格标红 + 定位首个（服务端 details 字段路径 = items.N.field，N 为提交明细
     // 下标；filled 过滤后的下标 ≠ 行下标，须回查 lines 取真实行号）
     const e = err as RequestError;
@@ -420,17 +423,72 @@ const submitMut = useMutation({
 });
 
 const submitting = computed(() => submitMut.isPending.value);
+// 提交中标记点击来源：两键各自转圈、互禁用，避免双 loading 并转
+const printMode = ref(false);
 
-function submit() {
+// 清空现场（保存成功与底栏"清空"共用）：明细/结算/备注/日期全复位到初始开单态
+function resetScene() {
+  resetLines();
+  cellErrors.value = {};
+  pay.customerId = null;
+  pay.paymentMethod = 'cash';
+  pay.paidAmount = null;
+  pay.discountAmount = null;
+  remark.value = '';
+  saleDate.value = dayjs().format('YYYY-MM-DD');
+}
+
+function openPrintWindow() {
+  printWindow = window.open('', '_blank');
+}
+
+// 占位窗存在则原窗导航；被拦/被手动关闭则退回直接开窗，再失败给兜底提示（不静默丢打印）
+function gotoPrintWindow(url: string) {
+  if (printWindow && !printWindow.closed) {
+    printWindow.location.href = url;
+    printWindow = null;
+    return;
+  }
+  if (!window.open(url, '_blank')) {
+    toastWarning('打印页被浏览器拦截，请到销售单列表打印');
+  }
+}
+
+function closePrintWindow() {
+  if (printWindow && !printWindow.closed) printWindow.close();
+  printWindow = null;
+}
+
+// 提交前校验（两个出口共用）：空单与赊账/部分收款未选客户前置拦截
+function assertSubmittable(): boolean {
   if (filled.value.length === 0) {
     toastWarning('请先录入商品');
-    return;
+    return false;
   }
   if (needCustomer.value && pay.customerId == null) {
     toastWarning('赊账或部分收款必须先选择客户');
-    return;
+    return false;
   }
-  submitMut.mutate();
+  return true;
+}
+
+function submit() {
+  if (!assertSubmittable()) return;
+  printMode.value = false;
+  submitMut.mutate({ print: false });
+}
+
+function submitAndPrint() {
+  if (!assertSubmittable()) return;
+  printMode.value = true;
+  openPrintWindow();
+  submitMut.mutate({ print: true });
+}
+
+// 底栏"清空"：整单放弃重开（有有效明细时模板侧弹确认），焦点回首行商品格衔接键盘流
+function clearAll() {
+  resetScene();
+  nextTick(() => lineTableRef.value?.focusCell(0, 'name'));
 }
 
 function onPaidAmount(v: string) {
@@ -556,7 +614,28 @@ function onPaidAmount(v: string) {
       </div>
     </template>
     <template #actions>
-      <n-button type="primary" :loading="submitting" @click="submit">
+      <n-popconfirm v-if="filled.length > 0" @positive-click="clearAll">
+        <template #trigger>
+          <n-button :disabled="submitting">清空</n-button>
+        </template>
+        清空当前单据？已录明细与结算信息将被丢弃
+      </n-popconfirm>
+      <n-button v-else :disabled="submitting" @click="clearAll">清空</n-button>
+      <n-button
+        type="primary"
+        ghost
+        :loading="submitting && printMode"
+        :disabled="submitting"
+        @click="submitAndPrint"
+      >
+        保存并打印
+      </n-button>
+      <n-button
+        type="primary"
+        :loading="submitting && !printMode"
+        :disabled="submitting"
+        @click="submit"
+      >
         立即出库（{{ money(netTotal) }}）
       </n-button>
     </template>
