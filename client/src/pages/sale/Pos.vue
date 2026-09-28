@@ -35,7 +35,8 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
 
 /**
  * 销售开单（3.3，最高频页面）——单据式三段布局（2026-09-19 定稿；2026-09-26 结算区重排）：
- * 单据头（客户/日期/单号，先定"卖给谁"）→ EntryTable 明细（键盘流，表格内部滚动）
+ * 单据头（客户/日期/单号，先定"卖给谁"；客户框右侧常显当前欠款/预收小字——E1 实时
+ * 推导、超信用额度红字、零欠款不显示，全收路径的催收上下文）→ EntryTable 明细（键盘流，表格内部滚动）
  * → 结算区左对齐栏式（2026-09-27 二次收敛）：420px 栏与单据头/备注同一起点，
  * 标签列固定 84px——优惠输入 / 应收大字 / 实收输入同一竖直线；
  * 优惠（纯输入；折前小字内联其右——仅优惠存在时出现，让利基数贴输入框，
@@ -341,24 +342,47 @@ function collectFull() {
   pay.paidAmount = moneyText(netTotal.value);
 }
 
-// 挂应收时的客户应收余额（资金模块实时推导）：仅"要挂应收且已选客户"时查询；
-// 未选客户的红字前置拦截不需要数据
+// 客户应收余额（资金模块 E1 实时推导）：选中客户即查——客户框右侧欠款常显与挂账提示共用
 const { data: receivableData } = useQuery({
   queryKey: ['fund', 'receivable'],
   queryFn: () => fundApi.receivableList({}),
-  enabled: computed(() => needCustomer.value && pay.customerId != null),
+  enabled: computed(() => pay.customerId != null),
 });
 
-// 客户档案（信用额度）：赊账软提示用；随客户切换联动刷新
+// 客户档案（信用额度）：欠款红字与赊账软提示用；随客户切换联动刷新
 const { data: customerDetail } = useQuery({
   queryKey: computed(() => ['partner', 'customer', 'detail', pay.customerId]),
   queryFn: () => partnerApi.customerDetail({ id: pay.customerId as number }),
   enabled: computed(() => pay.customerId != null),
 });
+
+const customerBalanceRow = computed(() => {
+  if (pay.customerId == null) return null;
+  return (receivableData.value?.list ?? []).find((r) => r.partyId === pay.customerId) ?? null;
+});
+
+// 客户框右侧欠款小字（2026-09-28）：>0 显示"当前欠款"（超信用额度红字）；<0 显示"预收"；
+// =0 不显示——有事才说，零欠款无需宣告。全收路径的催收上下文（批发收款跨单据是常态）
+const customerArrears = computed(() => {
+  const row = customerBalanceRow.value;
+  if (row == null) return null;
+  if (cmpMoney(row.balance, '0') > 0) {
+    const limit = customerDetail.value?.creditLimit;
+    return {
+      text: `当前欠款 ${money(row.balance)}`,
+      error: limit != null && cmpMoney(row.balance, limit) > 0,
+    };
+  }
+  if (cmpMoney(row.balance, '0') < 0) {
+    return { text: `预收 ${money(subText('0.00', row.balance))}`, error: false };
+  }
+  return null;
+});
+
 const settleHint = computed(() => {
   if (!needCustomer.value || cmpMoney(netTotal.value, '0') <= 0) return null;
   if (pay.customerId == null) return { error: true, text: '赊账 / 部分收款必须先选择客户' };
-  const row = (receivableData.value?.list ?? []).find((r) => r.partyId === pay.customerId);
+  const row = customerBalanceRow.value;
   const balanceText = row ? `，该客户当前应收余额 ${money(row.balance)}` : '';
   // 信用额度软提示（2026-09-24）：余额 + 本次挂应收 > 额度 → 红字提醒；不拦截（清账/人情
   // 场景照常保存，"请确认你是有意的"——与低于进货价警示同哲学）
@@ -524,6 +548,13 @@ function onPaidAmount(v: string) {
             walkin
             placeholder="散客"
           />
+          <span
+            v-if="customerArrears"
+            class="whitespace-nowrap text-[13px]"
+            :class="customerArrears.error ? 'text-[color:var(--color-error)]' : 'text-black/60'"
+          >
+            {{ customerArrears.text }}
+          </span>
         </field-line>
         <field-line label="单据日期">
           <n-date-picker
