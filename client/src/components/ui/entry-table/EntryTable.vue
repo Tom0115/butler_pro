@@ -732,9 +732,9 @@ defineExpose({
 
 /* 表外固定合计条（2026-09-28 与列解耦）：单据级汇总不随列序/显隐/横滚移动——纵向恒在底
    （flex 列布局的 flex-none 尾段）、横向不参与滚动（不在滚动容器内）。36px 高 + 15px/600
-   数值保持"底部视觉锚点"强度（行业惯例——金蝶/管家婆均强化合计）；顶线普通 border
-   （不在滚动流内，无 sticky 叠线问题，box-shadow 技巧退役）；段标签 0.6 黑（弱于数值但达
-   AA——操作性文字不用 0.45） */
+   数值保持"底部视觉锚点"强度（行业惯例——金蝶/管家婆均强化合计）。边框左/右/下与表格
+   外框（顶线在 th、右/底在 td、左线由冻结序号列自持）闭环成整框，不画顶线——与滚动区的
+   分隔由底色差承担；段标签 0.6 黑（弱于数值但达 AA——操作性文字不用 0.45） */
 .entry-totals {
   flex: none;
   display: flex;
@@ -743,7 +743,9 @@ defineExpose({
   height: var(--et-totals-h);
   padding: 0 var(--et-cell-pad-x);
   background: var(--et-th-bg);
-  border-top: 1px solid var(--et-border);
+  border-left: 1px solid var(--et-border);
+  border-right: 1px solid var(--et-border);
+  border-bottom: 1px solid var(--et-border);
   font-size: 15px;
   white-space: nowrap;
 }
