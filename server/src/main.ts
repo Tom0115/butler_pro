@@ -2,7 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
-import { logger } from './common/logger/index.js';
+import { logger } from './common/logger';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {

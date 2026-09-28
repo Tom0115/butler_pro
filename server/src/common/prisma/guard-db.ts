@@ -1,6 +1,6 @@
 import type { ErrorCode } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
-import { logger } from '../logger/index.js';
+import { logger } from '../logger';
 import { isPrismaKnownError, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {

@@ -39,17 +39,17 @@ const labelStyle = computed(() => {
 
 <template>
   <div
-    class="flex min-w-0 gap-[12px]"
+    class="flex min-w-0"
     :class="ALIGN_CLASS[align]"
   >
     <span
-      class="flex-none truncate"
+      class="flex-none truncate pr-[12px]"
       :style="labelStyle"
       :title="label"
     >
       {{ label }}
     </span>
-    <div class="min-w-0 flex flex-1 flex-wrap items-center gap-[8px]">
+    <div class="min-w-0 flex flex-1 flex-wrap items-center gap-x-[8px] gap-y-[12px]">
       <slot />
     </div>
   </div>
