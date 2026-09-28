@@ -24,7 +24,6 @@ import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
 import { SALES_STATUS_COLOR, SALES_TAB_ITEMS } from './constants';
-import SalesDetailDrawer from './SalesDetailDrawer.vue';
 import InvoiceModal from './InvoiceModal.vue';
 
 /** 销售单列表（3.3）：作废仅管理员 */
@@ -37,7 +36,6 @@ const canVoid = has('sale.void');
 const status = ref<SalesOrderStatus | undefined>();
 const keyword = ref('');
 const hideCancelled = ref(true);
-const detailId = ref<number | null>(null);
 // 开票筛选（D11）：值域混排状态（未开票/待开票/已开票）与票种（普票/专票）——
 // 状态管"跟进清单"，票种管"专票台账"，一个下拉两条路都通
 const invoiceFilter = ref<string | null>(null);
@@ -125,8 +123,9 @@ function onCancel(id: number) {
   });
 }
 
+// 详情改整页（2026-09-28，原抽屉退役）：单号链接/详情按钮跳 /sale/detail/:id
 function openDetail(id: number) {
-  detailId.value = id;
+  router.push(`/sale/detail/${id}`);
 }
 
 // 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）
@@ -388,11 +387,6 @@ function onTabChange(k: string | number) {
         </div>
       </template>
     </data-table>
-
-    <sales-detail-drawer
-      :detail-id="detailId"
-      @close="detailId = null"
-    />
 
     <invoice-modal
       :open="invoiceModalId != null"

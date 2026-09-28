@@ -48,14 +48,18 @@ export class SaleReturnService {
   ) {}
 
   async list(query: SaleReturnListQuery) {
-    const where = query.keyword
-      ? {
-          OR: [
-            { returnNo: { contains: query.keyword } },
-            { customer: { name: { contains: query.keyword } } },
-          ],
-        }
-      : undefined;
+    // salesOrderId 精确过滤（销售单详情"关联退货单"）；keyword 模糊（退货单号/客户名）——两类条件 AND
+    const where = {
+      ...(query.salesOrderId != null ? { salesOrderId: BigInt(query.salesOrderId) } : {}),
+      ...(query.keyword
+        ? {
+            OR: [
+              { returnNo: { contains: query.keyword } },
+              { customer: { name: { contains: query.keyword } } },
+            ],
+          }
+        : {}),
+    };
     const [rows, total] = await Promise.all([
       this.prisma.saleReturnOrder.findMany({
         where,

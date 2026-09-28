@@ -406,6 +406,8 @@ export type SaleReturnDto = z.infer<typeof SaleReturnDtoSchema>;
 
 export const SaleReturnListQuerySchema = PageQuerySchema.extend({
   keyword: z.string().optional(), // 退货单号 / 客户名
+  // 按原销售单过滤（销售单详情页"关联退货单"区块）；缺省 = 全量列表
+  salesOrderId: z.number().int().optional(),
 });
 export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
 

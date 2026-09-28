@@ -12,6 +12,7 @@ defineOptions({ name: 'CustomerDetailDrawer' });
 /** 客户详情抽屉：档案展示 + 交易概况（360 视图，2026-09-24）+ 编辑跳独立表单页 */
 const props = defineProps<{ detailRow: CustomerDto | null }>();
 const emit = defineEmits<{ close: []; edit: [row: CustomerDto] }>();
+const router = useRouter();
 
 function dash(v: string | null | undefined): string {
   return v || '—';
@@ -156,7 +157,7 @@ const hasDebt = computed(() => agingRows.value.length > 0);
           </div>
         </template>
 
-        <!-- 近期单据：发现入口在画像，操作终点在销售列表/详情 -->
+        <!-- 近期单据：发现入口在画像，单号直达销售单详情页（操作终点收口） -->
         <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
           近期单据
         </h5>
@@ -167,11 +168,16 @@ const hasDebt = computed(() => agingRows.value.length > 0);
           <div
             v-for="o in stats.recentOrders"
             :key="o.id"
-            class="flex items-center gap-[10px] text-[13px]"
+            class="flex cursor-pointer items-center gap-[10px] text-[13px]"
+            @click="router.push(`/sale/detail/${o.id}`); emit('close')"
           >
             <span class="whitespace-nowrap text-black/45">{{ o.saleDate }}</span>
-            <span class="whitespace-nowrap">{{ o.orderNo }}</span>
-            <n-tag size="small" :bordered="false" :type="SALES_STATUS_COLOR[o.status]">
+            <span class="whitespace-nowrap text-[color:var(--color-primary)]">{{ o.orderNo }}</span>
+            <n-tag
+              size="small"
+              :bordered="false"
+              :type="SALES_STATUS_COLOR[o.status]"
+            >
               {{ SALES_ORDER_STATUS_NAMES[o.status] }}
             </n-tag>
             <span class="ml-auto tabular-nums">{{ money(o.totalAmount) }}</span>
