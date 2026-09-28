@@ -4,10 +4,11 @@
    - 全量引入 theme + preflight + utilities：preflight（base 层）提供
      border-box、margin/padding 清零、标题/列表/表格 reset 等基础样式；
      naive-ui / AG Grid 运行时样式未分层，优先级高于 base 层，不受影响。
-   - px 体系：@theme 把在用/近用族 token 换成 px（间距/字号/圆角/断点），工具类恒输出
-     px、与根字号解耦，其余默认 token 本就是 px 或无单位。2026-09-28 审计删除零使用族：
-     展示字号 2xl~9xl 与容器宽度档 3xs~7xl（v4 默认值与本文件等值仅单位异，将来用到
-     哪档补哪档 px 等值即可）。
+   - px 体系（2026-09-28 二次收敛）：@theme 只留两类——①项目自定义值（颜色、--tbl-*、
+     字体栈）；②有真实消费的覆盖（在用字号 text-sm/xl、动画 token）。v4 默认 rem 族
+     （间距刻度/圆角/断点/容器/未用字号）数值与旧 px 值等价，走默认；间距 px 由
+     tailwind.md ⑨ 任意值写法约定保证（数字刻度间距类已禁用，--spacing 覆盖随之删除）。
+     哪档默认真被用到时再补该档 px 等值（v4 对无消费 token 自动剪枝，补了零成本）。
    - 层叠：utilities 层 < 未分层样式（naive 运行时注入、打印 CSS 字符串、
      data-table.css 覆写）——需要压过它们时用 important 后缀（如 `p-4!`）。
    ============================================================ */
@@ -36,32 +37,9 @@
   --tbl-row-hover: #f5f5f5; /* 行悬停底色 */
   --tbl-font-size: 14px; /* 正文字号 */
 
-  /* 间距基数：1 单位 = 4px（p-4 = 16px） */
-  --spacing: 4px;
-
-  /* 字号 text-xs ~ text-xl（正文工作区；行高沿用默认无单位比例，不涉 rem） */
-  --text-xs: 12px;
+  /* 在用字号的 px 覆盖（v4 默认同数值为 rem）；未用档位走默认，用到再补 */
   --text-sm: 14px;
-  --text-base: 16px;
-  --text-lg: 18px;
   --text-xl: 20px;
-
-  /* 圆角 rounded-* */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
-  --radius-3xl: 24px;
-  --radius-4xl: 32px;
-
-  /* 响应式断点 sm ~ 2xl */
-  --breakpoint-sm: 640px;
-  --breakpoint-md: 768px;
-  --breakpoint-lg: 1024px;
-  --breakpoint-xl: 1280px;
-  --breakpoint-2xl: 1536px;
 
   /* 项目正文字体栈：preflight 的 html font-family 经 --default-font-family
      引用 --font-sans，覆盖此处即全站生效（原 body 规则的继承者） */
