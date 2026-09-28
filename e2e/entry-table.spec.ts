@@ -472,8 +472,9 @@ test('校验失败标记：红描边落格与 title、输入即消、行增删�
   await expect(price1).not.toHaveClass(/is-error/);
 });
 
-test('表头列强调与满折扣降噪：激活列表头 is-col-active、折扣率 100 浏览态显示 —', async ({ page }) => {
-  // ① 激活列表头强调（与激活行底色构成十字锚点）：随激活格切换
+test('激活列状态标记与满折扣降噪：is-col-active 随激活格切换、折扣率 100 浏览态显示 —', async ({ page }) => {
+  // ① 激活列状态标记（2026-09-28 起无视觉——蓝色指示条已移除；类保留为本断言与
+  //    activeHeader 辅助的定位契约，亦即"当前列持有激活格"的语义状态）：随激活格切换
   const name1 = await cell(page, 1, '商品名称');
   await name1.click();
   const nameTh = page.locator('.entry-table thead th', { hasText: '商品名称' });
