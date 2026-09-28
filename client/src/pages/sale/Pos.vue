@@ -12,7 +12,7 @@ import { partnerApi } from '@/api/partner';
 import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
-import FieldLine from '@/components/ui/FieldLine.vue';
+import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import { productSuggest } from '@/components/domain/product-suggest';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
@@ -410,7 +410,8 @@ const submitMut = useMutation({
       saleDate: saleDate.value,
       remark: remark.value.trim() || null,
       discountAmount: discountValue.value,
-      paidAmount: cmpMoney(paidDisplay.value, total) > 0 ? total : moneyText(paidDisplay.value),
+      paidAmount:
+        cmpMoney(paidDisplay.value, total) > 0 ? total : moneyText(paidDisplay.value),
       items: filled.value.map((l) => ({
         productId: l.productId ?? null,
         // 自定义行（productId 空）：名称必填（服务端校验）、单位可选；标准行不传，由档案带出
@@ -540,30 +541,34 @@ function onPaidAmount(v: string) {
       <div
         class="flex flex-none flex-wrap justify-between items-center gap-x-[15px] gap-y-[8px]"
       >
-        <field-line label="客户">
-          <customer-select
-            v-model:value="pay.customerId"
-            allow-clear
-            allow-create
-            walkin
-            placeholder="散客"
-          />
-          <span
-            v-if="customerArrears"
-            class="whitespace-nowrap text-[13px]"
-            :class="customerArrears.error ? 'text-[color:var(--color-error)]' : 'text-black/60'"
-          >
-            {{ customerArrears.text }}
-          </span>
-        </field-line>
-        <field-line label="单据日期">
+        <field-row label="客户">
+          <!-- 分组约定（field-row/README）：并排子项包 nowrap 组——wrap 容器固有宽度只算
+               最宽子项，不分组欠款字样会被挤到下一行；窄屏整组一起换行不拆散 -->
+          <div class="flex items-center gap-x-[8px]">
+            <customer-select
+              v-model:value="pay.customerId"
+              allow-clear
+              allow-create
+              walkin
+              placeholder="散客"
+            />
+            <span
+              v-if="customerArrears"
+              class="whitespace-nowrap text-[13px]"
+              :class="{ 'text-[color:var(--color-error)]': customerArrears.error }"
+            >
+              {{ customerArrears.text }}
+            </span>
+          </div>
+        </field-row>
+        <field-row label="单据日期">
           <n-date-picker
             v-model:formatted-value="saleDate"
             :clearable="false"
             value-format="yyyy-MM-dd"
             type="date"
           />
-        </field-line>
+        </field-row>
       </div>
     </template>
     <entry-table
@@ -581,12 +586,12 @@ function onPaidAmount(v: string) {
     />
     <template #footer>
       <div class="flex flex-col mt-[20px]">
-        <field-line label="原价" label-width="84px">
+        <field-row label="原价" label-width="84px">
           <span class="text-[16px]">{{ money(grossPreview) }}</span>
-        </field-line>
-        <field-line label="优惠" label-width="84px" class="mt-[12px]">
+        </field-row>
+        <field-row label="优惠" label-width="84px" class="mt-[12px]">
           <money-input
-            style="width: 180px;"
+            style="width: 180px"
             :model-value="pay.discountAmount ?? ''"
             :precision="2"
             min="0"
@@ -612,22 +617,22 @@ function onPaidAmount(v: string) {
               </n-button>
             </n-dropdown>
           </n-button-group>
-        </field-line>
+        </field-row>
         <n-divider />
-        <field-line label="应收合计" label-width="84px">
+        <field-row label="应收合计" label-width="84px">
           <span class="tabular-nums text-[28px] font-semibold leading-[1.2]">
             {{ money(netTotal) }}
           </span>
           <div v-if="hasTax" class="leading-[1.5]">
             （商品：{{ money(invoiceRef.net) }} ｜ 税钱：{{ money(invoiceRef.tax) }}）
           </div>
-        </field-line>
+        </field-row>
         <n-divider />
-        <field-line label="本次实收" label-width="84px">
+        <field-row label="本次实收" label-width="84px">
           <n-tooltip :disabled="pay.customerId != null" trigger="hover">
             <template #trigger>
               <money-input
-                style="width: 180px;"
+                style="width: 180px"
                 :model-value="paidDisplay"
                 :precision="2"
                 min="0"
@@ -647,8 +652,8 @@ function onPaidAmount(v: string) {
           >
             {{ settleHint.text }}
           </div>
-        </field-line>
-        <field-line label="备注" label-width="84px" class="mt-[12px]">
+        </field-row>
+        <field-row label="备注" label-width="84px" class="mt-[12px]">
           <n-input
             type="textarea"
             class="!w-[610px] h-[80px]"
@@ -659,7 +664,7 @@ function onPaidAmount(v: string) {
             autosize
             placeholder="单据备注（回车换行）"
           />
-        </field-line>
+        </field-row>
       </div>
     </template>
     <template #actions>

@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-defineOptions({ name: 'FieldLine' });
+defineOptions({ name: 'FieldRow' });
 
-// 通用字段行（2026-09-27，BillingRow 退役后的接棒基元）：左 label · 右插槽任意内容，
-// labelWidth 指定标签列宽（number 按 px、string 原样，缺省标签自然宽）。
+// 通用字段行（2026-09-27 以 FieldLine 诞生，2026-09-28 更名 FieldRow——Row 是布局
+// 本词（grid/table row），Line 属文本域；命名意图与语义契约见同目录 README）：
+// 左 label · 右插槽任意内容，labelWidth 指定标签列宽（number 按 px、string 原样，缺省标签自然宽）。
 // 只管布局不管样式——组件不预设任何字号/颜色/字重，排版语义（表单行小字灰、账单行
 // 14px、应收大字 28px…）全部由调用方 class 自带，同一基元才能同时服务输入行与展示行。
 // 对齐 align 三态：center 兜底任意内容；baseline 文字对文字（应收大字行标签贴数字
 // 基线）；start 多行内容顶对齐。槽位子项按 8px 横排可换行（一行放输入 + 按钮组 /
 // 输入 + 提示的场景免再包一层）；label 超出列宽截断并以 title 供全文。
+// ⚠ 自适应横排语境的固有宽度盲区：wrap 容器 max-content 只算最宽子项——并排子项
+// 须自行包成 nowrap 组（README 分组约定；首案例 = Pos 客户行选择器+欠款字样）。
 // 表单校验语义不在此（无 n-form 联动、无 feedback 空间）——要校验的表单仍走 n-form-item
 const props = withDefaults(
   defineProps<{

@@ -25,6 +25,7 @@ declare module 'vue' {
     EntrySuggestLayer: typeof import('./src/components/ui/entry-table/EntrySuggestLayer.vue')['default']
     EntryTable: typeof import('./src/components/ui/entry-table/EntryTable.vue')['default']
     FieldLine: typeof import('./src/components/ui/FieldLine.vue')['default']
+    FieldRow: typeof import('./src/components/ui/field-row/FieldRow.vue')['default']
     FilterBar: typeof import('./src/components/ui/FilterBar.vue')['default']
     FormShell: typeof import('./src/components/shells/FormShell.vue')['default']
     ListShell: typeof import('./src/components/shells/ListShell.vue')['default']
