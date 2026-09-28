@@ -3,6 +3,14 @@ import type { VNodeChild } from 'vue';
 // 开单表格行：键值对（列 key → 单元格值），由消费方定义行结构
 export type EntryRow = Record<string, string | number | null | undefined>;
 
+// 合计条分段（2026-09-28 表外固定合计条，与列解耦）：单据级汇总不回答"这一列加总多少"
+// 而回答"这张单总共多少"，故不随列序/显隐/横向滚动移动。label 弱化标签 + value 强化数值，
+// 均为消费方已格式化文本（组件零计算——数量不带 ¥、金额带 ¥ 由消费方格式化自带）
+export interface EntryTotalSegment {
+  label: string;
+  value: string;
+}
+
 // 单元格候选补全（如商品名称列按关键词搜商品）：
 // 表格负责下拉定位（滚动容器内的绝对定位层，随内容滚动）、键盘（↑↓ 换高亮、Enter/Tab 选中并跳格、Esc 关闭）、
 // 防抖与异步竞态；消费方只提供"搜什么、一条候选怎么画、选中后往行里填什么"。业务无关——任何列都可挂。

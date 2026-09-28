@@ -412,11 +412,11 @@ const totalAmount = computed(() =>
     0,
   ),
 );
-// 合计行：列 key → 已格式化文本，组件把它们落到对应列下（吸底 tfoot）
-const totals = computed(() => ({
-  qty: String(totalQty.value),
-  amount: money(totalAmount.value),
-}));
+// 合计条：有序段数组（表外固定，与列解耦——2026-09-28 取代列对齐 tfoot）
+const totals = computed(() => [
+  { label: '数量', value: String(totalQty.value) },
+  { label: '金额', value: money(totalAmount.value) },
+]);
 
 // 行内加号 = 在本行下方插入
 function insertRow(index: number) {

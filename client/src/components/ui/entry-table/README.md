@@ -83,8 +83,9 @@ function removeRow(index: number) { rows.value.splice(index, 1); }
 | `rows` | `Row extends EntryRow[]` | 必传 | 行数组，**消费方持有**，组件原位改值。泛型 `Row` 由数组类型推导 |
 | `caption` | `string` | `'明细'` | 表格标题，仅供读屏（sr-only） |
 | `persistence-key` | `string` | — | 列宽/列配置的持久化键。不传则只在本次挂载内有效（见第 14 节） |
-| `totals` | `Record<string, string>` | — | 合计行：列 key → **已格式化文本**。传入即渲染吸底 tfoot，数值计算与格式化归消费方 |
-| `totals-label` | `string` | `'合计'` | 合计行首格（56px 序号列）的标签，**保持 ≤2 字**，长了会省略 |
+| `totals` | `EntryTotalSegment[]` | — | 合计条：**有序段数组** `{ label, value }`（value 为消费方已格式化文本），表外固定从左到右分段展示，与列解耦（见第 10 节）；数值计算与格式化归消费方 |
+| `totals-label` | `string` | `'合计'` | 合计条首格标签 |
+| `totals-note` | `string` | — | 合计条尾部弱化备注（如"以出库后为准"的本地预览免责） |
 | `show-column-settings` | `boolean` | `true` | 序号列表头的「配置展示列」入口（显隐 + 拖拽排序面板），关闭回退显示 `#` |
 | `cell-errors` | `Record<string, string>` | — | 校验失败标记：key = `${行下标}:${列key}`、value = 悬停 title 的错误信息（空串仅描边）。红描边压过悬停/激活态（错误态 > 交互态）；**格子收到有效输入即撤下**、整行被 Ctrl+D 抄入即全清该行、行增删（长度变化）全清（下标锚定防错位）、每次保存失败传**新对象**重标、成功传空对象 |
 
@@ -191,17 +192,22 @@ interface EntryColumn {
 - 删行不弹确认：空行直接删，有内容的行走 `toastUndo`（5 秒撤销、原位插回）；删空后补一行空白。参考实现见演示页 `deleteRow`。
 - 消费方 splice 后**不要自己管焦点**：同步 splice 时组件按"行数变多/变少 + 新行链首"自动接管；只有异步插入才需要手动 `focusCell`。
 
-## 10. 合计行
+## 10. 合计条（表外固定，与列解耦）
 
 ```ts
-const totals = computed(() => ({ qty: String(totalQty.value), amount: money(totalAmount.value) }));
+const totals = computed(() => [
+  { label: '数量', value: String(totalQty.value) },   // 数量不带 ¥
+  { label: '金额', value: money(totalAmount.value) },
+  { label: '税额', value: money(totalTax.value) },
+]);
 ```
 
-- `totals` 传入即渲染吸底 `<tfoot>`，文本落在各自列下、随列宽拖拽联动；未提供的列为空。
-- 合计行强化为**底部视觉锚点**：36px 行高（`--et-totals-h` 单源，比数据行高 2px）+ 15px/600 字重——行业惯例，标签与数值同强。
-- 合计是**本地预览**，落库以服务端为准（金额展示文案惯例：备注格放"以出库后为准"）。
-- 顶线用 box-shadow 画（与末行底边在流内只叠一条）；滚动容器的 `scroll-padding-bottom` 保证聚焦不被合计行盖住。
-- 单据级金额（优惠/应收/实收）**不进合计行**，归结算区（表格外）。
+- **设计判断（2026-09-28，取代列对齐 tfoot）**：数量/金额/税额是**单据级汇总**（"这张单总共多少"），不是**列级汇总**（"这一列加总多少"）——列级才该跟着列走（AG Grid pinnedBottom 场景），单据级放表外固定条，列序/显隐/横向滚动天然与它无关；滚动区只滚明细，合计条恒在底部（root flex 列布局，wrap `flex:1 min-height:0`、合计条 `flex-none`）。
+- `totals` 为**有序段数组**从左到右分段展示（label 弱 0.6 黑 + value 15px/600 tabular-nums）；36px 行高（`--et-totals-h` 单源）保持"底部视觉锚点"强度（行业惯例——金蝶/管家婆均强化合计）。
+- `totals-note` 尾部弱化备注：合计是**本地预览**、落库以服务端为准的免责（Pos 传"以出库后为准"）。
+- 顶线普通 `border-top`（不在滚动流内，无 sticky 叠线问题；旧 box-shadow 技巧与 `scroll-padding-bottom` 避让随 tfoot 一并退役）。
+- 单据级金额（优惠/应收/实收）**不进合计条**，归结算区（表格外）。
+- 取舍备忘：失去"数值正对列逐列核对"的对位感——数值列仅三个且各带标签，对位价值低于列配置自由化后的稳定性。
 
 ## 11. 候选补全 suggest
 
@@ -316,7 +322,7 @@ EntryTable 根是 `width:100%; height:100%`，滚动容器 `overflow:auto + cont
 ## 16. 主题与样式
 
 - 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`：`--et-row-h: 34px`、`--et-border`、`--et-primary`/`--et-error`/`--et-highlight-bg`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-error-text`（零值文本红，比描边红深一档——红字会落在激活行浅蓝底上，要过文本 AA 4.5）、`--et-row-hover`（行悬停中性灰 `#f5f5f5`，瞬态「路过」）、`--et-row-active-bg`（激活行焦点浅蓝，接 `--color-primary-bg`）、`--et-th-bg`、`--et-text(-weak)`、`--et-scroll-thumb(-hover)`（主表格与候选下拉滚动条共用配方：8px 细条圆角、hover 显色、透明轨道，2026-09-22）。行状态色按语义分色（2026-09-22 互换旧值——旧序蓝悬停+灰激活行层级倒挂，瞬态信号强于持续焦点）：蓝=焦点/选中（激活行、候选键盘高亮、面板落位指示），灰=路过（行悬停），强度阶梯 悬停灰 < 激活蓝 < 激活格白底+2px 描边；悬停经 `:not(.is-row-active)` 不作用于激活行。`--et-idx-w` 单源于 use-column-width 的 `IDX_COL_WIDTH` 常量（根元素内联绑定）。**teleport 到 body 的两个浮层**——列配置面板（ColumnSettingsPanel）与候选下拉层（EntrySuggestLayer）——不在根子树内，各自用到的变量在组件内另行声明（坑㉛ 同款断链防护，两处同步改）。
-- 主表格滚动条为原生样式化（细条圆角、hover 显色，Firefox 走标准属性降级）；吸顶表头/吸底合计/序号列左冻结三段 sticky，`scroll-padding` 避让。
+- 主表格滚动条为原生样式化（细条圆角、hover 显色，Firefox 走标准属性降级）；吸顶表头/序号列左冻结两段 sticky，`scroll-padding` 避让（合计条在滚动区外，无需避让）。
 - 样式都是 scoped；对 naive 渲染的 DOM（面板里的 n-scrollbar 等）写样式必须走 attrs 内联或声明式 props（坑?）。
 - 无障碍：`caption`（sr-only）、输入框 `aria-label`=列名、suggest 格 `aria-autocomplete/aria-expanded`、下拉 `role=listbox/option`。
 

@@ -9,7 +9,7 @@ import { isStatic, useActiveCell } from './use-active-cell';
 import { useColumnSettings } from './use-column-settings';
 import { IDX_COL_WIDTH, useColumnWidth } from './use-column-width';
 import { useSuggest } from './use-suggest';
-import type { EntryColumn, EntryRow } from './types';
+import type { EntryColumn, EntryRow, EntryTotalSegment } from './types';
 
 defineOptions({ name: 'EntryTable' });
 
@@ -27,10 +27,13 @@ const props = withDefaults(
     caption?: string;
     // 列宽调整的持久化键（localStorage），不传则调整只在本次挂载内有效
     persistenceKey?: string;
-    // 合计行（列 key → 已格式化文本），传入即渲染吸底 tfoot，数字落在各自列下；数值计算与格式化归消费方
-    totals?: Record<string, string>;
-    // 合计行首格（序号列）的标签
+    // 合计条（2026-09-28 表外固定，与列解耦——单据级汇总不随列序/显隐/横滚移动，取代列对齐
+    // tfoot）：有序段数组从左到右分段展示 label+value；数值计算与格式化归消费方
+    totals?: EntryTotalSegment[];
+    // 合计条首格标签
     totalsLabel?: string;
+    // 合计条尾部弱化备注（如"以出库后为准"的本地预览免责）
+    totalsNote?: string;
     // 是否展示「配置展示列」入口（序号列表头图标），默认开；显隐/顺序持久化跟随 persistenceKey，
     // 未传则仅本次挂载有效
     showColumnSettings?: boolean;
@@ -45,6 +48,7 @@ const props = withDefaults(
     persistenceKey: undefined,
     totals: undefined,
     totalsLabel: '合计',
+    totalsNote: undefined,
     showColumnSettings: true,
   },
 );
@@ -362,7 +366,7 @@ defineExpose({
 
 <template>
   <div class="entry-table-root" :style="{ '--et-idx-w': `${IDX_COL_WIDTH}px` }">
-    <div class="entry-table-wrap" :class="{ 'has-footer': totals }">
+    <div class="entry-table-wrap">
       <table ref="tableEl" class="entry-table">
         <caption class="sr-only">
           {{
@@ -488,16 +492,6 @@ defineExpose({
             </td>
           </tr>
         </tbody>
-        <tfoot v-if="totals">
-          <tr>
-            <td class="idx">
-              {{ totalsLabel }}
-            </td>
-            <td v-for="col in visibleColumns" :key="col.key" :class="alignClass(col.align)">
-              {{ totals[col.key] ?? '' }}
-            </td>
-          </tr>
-        </tfoot>
       </table>
       <!-- 候选下拉层（子组件纯展示，Teleport 到 body 的 fixed 层）：定位样式/候选/高亮由 use-suggest
            状态驱动（视口滚动即关闭），悬停与点选外抛；模板内 mousedown.prevent 在子组件根上，保住输入框焦点 -->
@@ -514,6 +508,15 @@ defineExpose({
         @pick="pickSuggest"
       />
     </div>
+    <!-- 表外固定合计条（与列解耦）：单据级汇总不随列序/显隐/横滚移动，滚动区只滚明细 -->
+    <div v-if="totals" class="entry-totals">
+      <span class="entry-totals-label">{{ totalsLabel }}</span>
+      <span v-for="seg in totals" :key="seg.label" class="entry-totals-item">
+        <span class="seg-label">{{ seg.label }}</span>
+        <span class="seg-value">{{ seg.value }}</span>
+      </span>
+      <span v-if="totalsNote" class="entry-totals-note">{{ totalsNote }}</span>
+    </div>
   </div>
 </template>
 
@@ -525,7 +528,7 @@ defineExpose({
    其余中性色为组件局部值 */
 .entry-table-root {
   --et-row-h: 34px;
-  /* 合计行更高一档：底部视觉锚点（行业惯例——金蝶/管家婆均强化合计），亦作 scroll-padding 单源 */
+  /* 合计条更高一档：底部视觉锚点（行业惯例——金蝶/管家婆均强化合计） */
   --et-totals-h: 36px;
   --et-cell-pad-x: 8px;
   --et-border: #e8e8e8;
@@ -551,11 +554,15 @@ defineExpose({
   position: relative;
   width: 100%;
   height: 100%;
+  /* 表外固定合计条：root 分两段——滚动区（wrap）吃满剩余高，合计条 flex-none 恒在底 */
+  display: flex;
+  flex-direction: column;
 }
 
 .entry-table-wrap {
   width: 100%;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   /* 行向尺寸包含：表格被 min-width 撑开后，其宽度若作为滚动容器的内在尺寸向 flex 祖先
      （min-width: auto 的自动最小尺寸）传染，会把整条 flex 链撑到与表格同宽——滚动容器
@@ -567,11 +574,6 @@ defineExpose({
   scroll-padding-top: var(--et-row-h);
   /* 序号列冻结后同理：横向滚入视口的格避开冻结列宽 */
   scroll-padding-left: var(--et-idx-w);
-}
-
-.entry-table-wrap.has-footer {
-  /* 吸底合计行同理避让（合计行比数据行高 2px） */
-  scroll-padding-bottom: var(--et-totals-h);
 }
 
 /* 主表格原生滚动条样式化（细条圆角、悬停显色、透明轨道，Chrome 部署为主；thumb 色走
@@ -708,9 +710,9 @@ defineExpose({
   color: var(--et-text-weak);
 }
 
-/* 序号列横向冻结（sticky left）：横向滚动时配置入口/行操作/合计标签保持可达。三段声明——
-   表头在 th 规则的吸顶基础上补 left、合计在 tfoot 规则的吸底基础上补 left，两者 z-index 2
-   压过滚入其下的其余表头/合计格（z-1）；表体自声明 sticky，白底遮住滚入其下的单元格 */
+/* 序号列横向冻结（sticky left）：横向滚动时配置入口/行操作保持可达。两段声明——
+   表头在 th 规则的吸顶基础上补 left、z-index 2 压过滚入其下的其余表头（z-1）；
+   表体自声明 sticky，白底遮住滚入其下的单元格 */
 .entry-table th.idx,
 .entry-table td.idx {
   left: 0;
@@ -718,8 +720,7 @@ defineExpose({
   border-left: 1px solid var(--et-border);
 }
 
-.entry-table thead th.idx,
-.entry-table tfoot td.idx {
+.entry-table thead th.idx {
   z-index: 2;
 }
 
@@ -729,28 +730,49 @@ defineExpose({
   background: #fff;
 }
 
-/* 合计行：吸底，数字继承列对齐落在各自列下；
-   顶部 1px 线用 box-shadow 画——在流内与末行底边框重合成一条线，盖住滚动中的数据行时则成为分隔线
-   （用 border-top 会在流内与末行底边叠成 2px） */
-.entry-table tfoot td {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
+/* 表外固定合计条（2026-09-28 与列解耦）：单据级汇总不随列序/显隐/横滚移动——纵向恒在底
+   （flex 列布局的 flex-none 尾段）、横向不参与滚动（不在滚动容器内）。36px 高 + 15px/600
+   数值保持"底部视觉锚点"强度（行业惯例——金蝶/管家婆均强化合计）；顶线普通 border
+   （不在滚动流内，无 sticky 叠线问题，box-shadow 技巧退役）；段标签 0.6 黑（弱于数值但达
+   AA——操作性文字不用 0.45） */
+.entry-totals {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 28px;
   height: var(--et-totals-h);
   padding: 0 var(--et-cell-pad-x);
   background: var(--et-th-bg);
-  /* 合计强化：15px/600 + 行高 +2px——表格底部的视觉锚点，标签与数值同强 */
+  border-top: 1px solid var(--et-border);
   font-size: 15px;
-  font-weight: 600;
-  color: var(--et-text);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  box-shadow: 0 -1px 0 var(--et-border);
 }
 
-.entry-table tfoot td.idx {
+.entry-totals-label {
+  font-weight: 600;
   color: var(--et-text);
+}
+
+.entry-totals-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.entry-totals-item .seg-label {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.entry-totals-item .seg-value {
+  font-weight: 600;
+  color: var(--et-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-totals-note {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--et-text-weak);
 }
 
 /* 序号格即行把手：悬停该行时序号让位给行操作（加=下方插入、减=删除），悬停才出现，平时零噪音 */

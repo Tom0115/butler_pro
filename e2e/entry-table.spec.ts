@@ -614,7 +614,9 @@ test('候选层滚动即关闭：视口滚动关列表、输入文本保留、�
   // 滚动 = 注意力离开搜索任务（看已录行/结算/准备下一步）：关闭优于「隐藏 + 停止复现」——
   // 复现会在用户停手后把他刚要去看的内容重新盖住（POS 里层正盖在结算区上方），未经请求的
   // pop-in 劣于多打一字。关闭即清全部状态（在途响应按竞态序号丢弃）；恢复 = 打任意字符重触发
-  await page.addStyleTag({ content: '.entry-table-wrap { height: 180px !important; }' });
+  // 强制短视口注入 root（wrap 是列 flex 的 flex:1 子项，flex-basis 0% 会覆盖 height 属性——
+  // 注入 wrap 无效；消费方约束的也是根尺寸，2026-09-28 合计条改表外后 wrap 恒 flex:1）
+  await page.addStyleTag({ content: '.entry-table-root { height: 180px !important; }' });
   const name1 = await cell(page, 1, '商品名称');
   await name1.click();
   await name1.locator('input').fill('开');
@@ -653,7 +655,8 @@ test('点击即候选：滚动/Esc 关闭后点击重开、键盘落格不弹、
   // 出现时机（2026-09-22 定稿）：打字触发为主；鼠标点击非空 suggest 格 = "我要看候选"的明确
   // 手势，立即搜索展开（不走防抖）；键盘落格（跳格/↑↓）不弹——移动 ≠ 查看；空格不弹。
   // 修的缺口：此前列表关闭后（滚动/Esc）想再看必须重打一个字
-  await page.addStyleTag({ content: '.entry-table-wrap { height: 180px !important; }' });
+  // 短视口注入 root（wrap 为列 flex 的 flex:1 子项，height 注入会被 flex-basis 覆盖，见上用例注）
+  await page.addStyleTag({ content: '.entry-table-root { height: 180px !important; }' });
   const name1 = await cell(page, 1, '商品名称');
   await name1.click();
   await name1.locator('input').fill('开');

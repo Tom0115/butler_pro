@@ -35,8 +35,8 @@ import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
 
 /**
  * 销售开单（3.3，最高频页面）——单据式三段布局（2026-09-19 定稿；2026-09-26 结算区重排）：
- * 单据头（客户/日期/单号，先定"卖给谁"；客户框右侧常显当前欠款/预收小字——E1 实时
- * 推导、超信用额度红字、零欠款不显示，全收路径的催收上下文）→ EntryTable 明细（键盘流，表格内部滚动）
+ * 单据头（客户/日期/单号，先定"卖给谁"；客户框右侧常显"还欠/多收"小字——E1 实时
+ * 推导、超信用额度红字、零欠款不显示，店员陈述句文案，全收路径的催收上下文）→ EntryTable 明细（键盘流，表格内部滚动）
  * → 结算区左对齐栏式（2026-09-27 二次收敛）：420px 栏与单据头/备注同一起点，
  * 标签列固定 84px——优惠输入 / 应收大字 / 实收输入同一竖直线；
  * 优惠（纯输入；折前小字内联其右——仅优惠存在时出现，让利基数贴输入框，
@@ -247,13 +247,13 @@ const columns = posLineColumns({
 // 合计行（吸底 tfoot，文本按列落位）：数量/金额/税额三项合计，与 filled 有效行口径一致
 // （金额/税额同为折前；价税口径 2026-09-26 税额计入应收——应收见结算区 = 折前价税 − 优惠）；
 // 数量 canonical 求和后最简展示（20.00 → 20，与数量格 minimalDecimal 同观感）；
-// 单据级金额（优惠/应收/实收）不进合计行，归结算区
-const totals = computed(() => ({
-  qty: String(Number(qtyTotalPreview.value)),
-  amount: money(totalPreview.value),
-  taxAmount: money(taxTotalPreview.value),
-  remark: '以出库后为准',
-}));
+// 2026-09-28 表外固定合计条（与列解耦，列序/显隐/横滚不影响）——单据级金额
+// （优惠/应收/实收）不进合计条，归结算区；"以出库后为准"降为合计条尾部弱化备注
+const totals = computed(() => [
+  { label: '数量', value: String(Number(qtyTotalPreview.value)) },
+  { label: '金额', value: money(totalPreview.value) },
+  { label: '税额', value: money(taxTotalPreview.value) },
+]);
 
 // ---------------- 整单优惠与抹零（D8，2026-09-25） ----------------
 
@@ -361,20 +361,21 @@ const customerBalanceRow = computed(() => {
   return (receivableData.value?.list ?? []).find((r) => r.partyId === pay.customerId) ?? null;
 });
 
-// 客户框右侧欠款小字（2026-09-28）：>0 显示"当前欠款"（超信用额度红字）；<0 显示"预收"；
-// =0 不显示——有事才说，零欠款无需宣告。全收路径的催收上下文（批发收款跨单据是常态）
+// 客户框右侧欠款小字（2026-09-28）：>0 显示"还欠"（超信用额度红字）；<0 显示"多收"；
+// =0 不显示——有事才说。文案是店员陈述句而非字段名（"还欠 ¥X / 多收 ¥X"念出来就是
+// 人话；"当前欠款/预收"是记账术语，留在文档里）。全收路径的催收上下文（批发收款跨单据是常态）
 const customerArrears = computed(() => {
   const row = customerBalanceRow.value;
   if (row == null) return null;
   if (cmpMoney(row.balance, '0') > 0) {
     const limit = customerDetail.value?.creditLimit;
     return {
-      text: `当前欠款 ${money(row.balance)}`,
+      text: `还欠 ${money(row.balance)}`,
       error: limit != null && cmpMoney(row.balance, limit) > 0,
     };
   }
   if (cmpMoney(row.balance, '0') < 0) {
-    return { text: `预收 ${money(subText('0.00', row.balance))}`, error: false };
+    return { text: `多收 ${money(subText('0.00', row.balance))}`, error: false };
   }
   return null;
 });
@@ -542,8 +543,6 @@ function onPaidAmount(v: string) {
         class="flex flex-none flex-wrap justify-between items-center gap-x-[15px] gap-y-[8px]"
       >
         <field-row label="客户">
-          <!-- 分组约定（field-row/README）：并排子项包 nowrap 组——wrap 容器固有宽度只算
-               最宽子项，不分组欠款字样会被挤到下一行；窄屏整组一起换行不拆散 -->
           <div class="flex items-center gap-x-[8px]">
             <customer-select
               v-model:value="pay.customerId"
@@ -580,6 +579,7 @@ function onPaidAmount(v: string) {
       :cell-errors="cellErrors"
       :totals="totals"
       totals-label="合计"
+      totals-note="以出库后为准"
       @insert-row="insertLine"
       @copy-row-above="copyLineAbove"
       @delete-row="removeLine"
