@@ -20,7 +20,8 @@ import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { usePermission } from '@/composables/use-permission';
-import { toastSuccess } from '@/api/toast';
+import { toastSuccess, toastWarning } from '@/api/toast';
+import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
 import { SALES_STATUS_COLOR, SALES_TAB_ITEMS } from './constants';
 import SalesDetailDrawer from './SalesDetailDrawer.vue';
@@ -126,6 +127,19 @@ function onCancel(id: number) {
 
 function openDetail(id: number) {
   detailId.value = id;
+}
+
+// 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）
+async function onPrint(id: number) {
+  if (clodopAvailable()) {
+    const r = await printDeliveryViaClodop(id);
+    if (r === 'printed') {
+      toastSuccess('已发送打印');
+      return;
+    }
+    toastWarning('C-Lodop 打印失败，已打开打印页');
+  }
+  window.open(`/sale/print/${id}`, '_blank');
 }
 
 // 开票补录弹窗（D11）：非作废单随时可补录（canEdit 与编辑同口径）
@@ -234,7 +248,7 @@ const columns = computed<DataTableColumn<SalesOrderDto>[]>(() => [
       }
       if (row.status === 'completed') {
         buttons.push(
-          h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => window.open(`/sale/print/${row.id}`, '_blank') }, () => '打印'),
+          h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => onPrint(row.id) }, () => '打印'),
         );
         buttons.push(
           h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => router.push(`/sale/return?from=${row.id}`) }, () => '退换货'),
