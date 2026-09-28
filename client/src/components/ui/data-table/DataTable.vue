@@ -41,11 +41,14 @@ function showTotalText(
   return cfgTotal ? cfgTotal(total, [start, end]) : DEFAULT_SHOW_TOTAL(total);
 }
 
-/** 列默认配置：排序/筛选默认关闭——服务端分页下客户端排序只作用于当前页易误导，由业务列显式开启。 */
+/** 列默认配置：排序/筛选默认关闭——服务端分页下客户端排序只作用于当前页易误导，由业务列显式开启。
+ *  表头 ⋮ 菜单按钮全局隐藏（2026-09-28）：默认列（不可排序/无筛选）下菜单只剩通用页签，无实际用途；
+ *  哪列要菜单，在该列 colDef 里显式 suppressHeaderMenuButton: false 覆盖回来即可。 */
 const AG_TABLE_DEFAULT_COL_DEF = {
   resizable: true,
   sortable: false,
   filter: false,
+  suppressHeaderMenuButton: true,
   minWidth: 80,
 } satisfies ColDef;
 

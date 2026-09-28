@@ -7,7 +7,11 @@
    v36 DOM：.ag-cell-label-container(row-reverse) > [.ag-header-cell-menu-button, .ag-header-cell-label]
    菜单打开中（.ag-has-menu-open）必须保持按钮显示：弹层锚定在按钮上，按钮一旦
    display:none（指针移入浮层后表头失去 :hover 触发）AG Grid 立即销毁菜单，
-   表现为"菜单卡片移上去就消失"（AGENTS.md 9.9 ㉔） */
+   表现为"菜单卡片移上去就消失"（AGENTS.md 9.9 ㉔）。
+   2026-09-28 起按钮已在 API 层全局隐藏（AG_TABLE_DEFAULT_COL_DEF
+   suppressHeaderMenuButton: true，用户决策"没什么用，先隐藏"）——本段规则随之
+   休眠但保留：哪列显式 suppressHeaderMenuButton: false 重开菜单，这段防抖动 +
+   ㉔ 豁免机制立即重新承载，无需重写。 */
 [data-table] .ag-root-wrapper {
   border-radius: 3px;
 }
