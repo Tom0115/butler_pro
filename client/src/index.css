@@ -4,9 +4,10 @@
    - 全量引入 theme + preflight + utilities：preflight（base 层）提供
      border-box、margin/padding 清零、标题/列表/表格 reset 等基础样式；
      naive-ui / AG Grid 运行时样式未分层，优先级高于 base 层，不受影响。
-   - px 体系：@theme 覆盖 v4 默认主题全部 rem 族 token（间距/字号/圆角/
-     断点/容器宽度），换算基准 = html 根字号 16px 时的 rem 等效值，
-     工具类恒输出 px、与根字号解耦。其余默认 token 本就是 px 或无单位。
+   - px 体系：@theme 把在用/近用族 token 换成 px（间距/字号/圆角/断点），工具类恒输出
+     px、与根字号解耦，其余默认 token 本就是 px 或无单位。2026-09-28 审计删除零使用族：
+     展示字号 2xl~9xl 与容器宽度档 3xs~7xl（v4 默认值与本文件等值仅单位异，将来用到
+     哪档补哪档 px 等值即可）。
    - 层叠：utilities 层 < 未分层样式（naive 运行时注入、打印 CSS 字符串、
      data-table.css 覆写）——需要压过它们时用 important 后缀（如 `p-4!`）。
    ============================================================ */
@@ -38,20 +39,12 @@
   /* 间距基数：1 单位 = 4px（p-4 = 16px） */
   --spacing: 4px;
 
-  /* 字号 text-xs ~ text-9xl（行高沿用默认无单位比例，不涉 rem） */
+  /* 字号 text-xs ~ text-xl（正文工作区；行高沿用默认无单位比例，不涉 rem） */
   --text-xs: 12px;
   --text-sm: 14px;
   --text-base: 16px;
   --text-lg: 18px;
   --text-xl: 20px;
-  --text-2xl: 24px;
-  --text-3xl: 30px;
-  --text-4xl: 36px;
-  --text-5xl: 48px;
-  --text-6xl: 60px;
-  --text-7xl: 72px;
-  --text-8xl: 96px;
-  --text-9xl: 128px;
 
   /* 圆角 rounded-* */
   --radius-xs: 2px;
@@ -69,21 +62,6 @@
   --breakpoint-lg: 1024px;
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
-
-  /* 容器宽度 3xs ~ 7xl（w-* / max-w-* 的命名档位） */
-  --container-3xs: 256px;
-  --container-2xs: 288px;
-  --container-xs: 320px;
-  --container-sm: 384px;
-  --container-md: 448px;
-  --container-lg: 512px;
-  --container-xl: 576px;
-  --container-2xl: 672px;
-  --container-3xl: 768px;
-  --container-4xl: 896px;
-  --container-5xl: 1024px;
-  --container-6xl: 1152px;
-  --container-7xl: 1280px;
 
   /* 项目正文字体栈：preflight 的 html font-family 经 --default-font-family
      引用 --font-sans，覆盖此处即全站生效（原 body 规则的继承者） */
