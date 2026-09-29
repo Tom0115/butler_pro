@@ -1,6 +1,7 @@
 import type { ProductDto } from '@butler/api-contracts';
 import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import type { EntryRow } from '@/components/ui/entry-table';
+import type { RequestError } from '@/api/client';
 import {
   cmpMoney,
   discountPriceText,
@@ -62,6 +63,49 @@ export function normTax(v: unknown): number {
   return Math.min(100, Math.max(0, n));
 }
 
+// 提交明细映射（开单/编辑共用）：filled 行 → SalesItemInput。**必须与 filled 同序遍历**——
+// 服务端校验错误的 items.N 下标对 filled 而言，saleCellMarks 回查行号依赖这一对齐
+export function saleItemsOf(lines: PosLine[]) {
+  return lines.map((l) => ({
+    productId: l.productId ?? null,
+    // 自定义行（productId 空）：名称必填（服务端校验）、单位可选；标准行不传，由档案带出
+    name: l.productId == null ? (l.name ?? '').trim() || null : null,
+    unit: l.productId == null ? l.unit?.trim() || null : null,
+    qty: l.qty!,
+    unitPrice: l.unitPrice!,
+    discountRate: Number(l.discountRate),
+    taxRate: normTax(l.taxRate),
+    remark: l.remark?.trim() || null,
+  }));
+}
+
+// 校验失败 → EntryTable 标记（开单/编辑共用）：全部非法格红描边 + 首个非法格定位。
+// 服务端 details 字段路径 = items.N.field（N 为提交明细下标）；filled 过滤后的下标 ≠ 行下标，
+// 须回查 lines 取真实行号。返回 null = 非校验错误，调用方不应触碰现有标记
+export function saleCellMarks(
+  err: unknown,
+  lines: PosLine[],
+  filled: PosLine[],
+): { marks: Record<string, string>; first: { row: number; key: string } | null } | null {
+  const e = err as RequestError;
+  if (e.code !== 'VALIDATION_FAILED' || !Array.isArray(e.details)) return null;
+  const marks: Record<string, string> = {};
+  let first: { row: number; key: string } | null = null;
+  for (const d of e.details as Array<{ field?: string; message?: string }>) {
+    const m =
+      typeof d.field === 'string'
+        ? /^items\.(\d+)\.(qty|unitPrice|discountRate|taxRate|productId)$/.exec(d.field)
+        : null;
+    if (!m) continue;
+    const rowIdx = lines.indexOf(filled[Number(m[1])]);
+    if (rowIdx < 0) continue;
+    const key = m[2] === 'productId' ? 'name' : m[2];
+    marks[`${rowIdx}:${key}`] = d.message ?? '';
+    if (!first) first = { row: rowIdx, key };
+  }
+  return { marks, first };
+}
+
 /**
  * 销售开单行状态（3.3 最高频页面，键盘优先）。EntryTable 版：行对象由本模块创建、
  * 组件经 v-model 原位改值——**不做不可变替换**（行对象身份是组件激活格/编辑态的归属依据，
@@ -69,9 +113,10 @@ export function normTax(v: unknown): number {
  * round2(单价 × 折扣率/100)（与服务端 applyDiscountRate 同口径）；折后单价直改（抹零）→
  * 反算折扣率仅作显示。行金额/合计为本地预览，以服务端落库为准（money.md）。
  */
-export function useSaleLines() {
-  // （onPicked 机制不变，连续录入密度不受影响）
-  const INITIAL_ROWS = 8;
+export function useSaleLines(options?: { initialRows?: number }) {
+  // （onPicked 机制不变，连续录入密度不受影响）；编辑页传 0（空数组起步，等详情回填——
+  // 空行垫高只对"新单首屏结算区完整"有意义，编辑页行数由单据决定）
+  const INITIAL_ROWS = options?.initialRows ?? 8;
   const lines = ref<PosLine[]>(Array.from({ length: INITIAL_ROWS }, emptyLine));
 
   /** 单价/折扣率改动 → 折后单价重算（单价 0 = 赠品行，折后单价同样落 canonical '0.00'） */

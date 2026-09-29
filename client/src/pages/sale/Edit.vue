@@ -1,49 +1,55 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleEdit' });
-import { NButton, NCard, NInput, NSpin } from 'naive-ui';
-import type { ICellRendererParams } from 'ag-grid-community';
+import { NButton, NCard, NInput, NSpin, NTooltip } from 'naive-ui';
+import type { SalesOrderItemDto } from '@butler/api-contracts';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
-import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import FormShell from '@/components/shells/FormShell.vue';
-import { PosNumberCell } from './pos-cells';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
-import { cmpMoney, lineAmountText, moneyText, subText, sumText, taxText } from '@/utils/money';
-import { normTax } from './use-sale-lines';
+import { cmpMoney, moneyText, subText } from '@/utils/money';
+import { posLineColumns } from './pos-line-columns';
+import { saleCellMarks, saleItemsOf, useSaleLines, type PosLine } from './use-sale-lines';
+import { useSaleSuggests } from './sale-suggests';
 
 /** 销售单编辑（3.3）：保存时服务端自动冲正重出（B6/D1）；结算金额驱动 + 默认翻转
  * （E3，2026-09-28）：散客单=实收代管禁用（悬停解释）；客户单=可输、缺省 0.00 挂账、
- * 全收一键置应收，落库标记服务端派生；客户下拉置顶"零售散客"项（walkin） */
-
-interface EditLine {
-  key: number;
-  /** null = 自定义行（非库存商品，手打名称） */
-  productId: number | null;
-  name: string;
-  code: string | null;
-  spec: string | null;
-  unitName: string | null;
-  unit: string | null; // 自定义行手输单位（标准行由档案带出）
-  listPrice: string | null; // 档案售价快照（只读展示；服务端在保存时按档案刷新，不随提交上送）
-  qty: string | null;
-  unitPrice: string | null;
-  discountRate: number;
-  taxRate: number; // 行级税率（自由输入 0–100 两位小数，0 = 免税）；提交前 normTax 归一
-}
-
-let seq = 1;
+ * 全收一键置应收，落库标记服务端派生；客户下拉置顶"零售散客"项（walkin）。
+ * 2026-09-29 编辑岛收口：AG Grid + PosNumberCell 换 EntryTable，与开单共用
+ * pos-line-columns / sale-suggests / use-sale-lines（同域单一实现）；按 3.3"未作废
+ * 单可改商品、数量、单价"补齐换商品重搜（点绑定行名称格）、加行/复制行、行备注——
+ * 旧版仅能改四个数字列。 */
 
 const router = useRouter();
 const route = useRoute();
 const orderId = Number(route.params.id);
 
-const lines = ref<EditLine[]>([]);
+const lineTableRef = ref<{ focusCell: (row: number, key: string) => void } | null>(null);
+// 校验失败标记（EntryTable cellErrors）：全部非法格红描边 + title 错误信息；输入即消、
+// 增删行全清、每次保存失败重标（新对象）——首个非法格另经 focusCell 聚焦
+const cellErrors = ref<Record<string, string>>({});
+
+// 行状态与开单同源（use-sale-lines）：编辑页空数组起步，等详情回填——空行垫高只对
+// "新单首屏结算区完整"有意义，编辑页行数由单据决定
+const {
+  lines,
+  filled,
+  totalPreview,
+  qtyTotalPreview,
+  taxTotalPreview,
+  grossPreview,
+  onBaseChange,
+  onUnitPriceChange,
+  onPicked,
+  insertLine,
+  copyLineAbove,
+  removeLine,
+} = useSaleLines({ initialRows: 0 });
+
 // 实收按字面入账（金额驱动，E3）：留空=按新净额收清、挂账 0、部分实收；
 // 散客禁用输入（D3 物理化），清客户回散客联动复位（见 customerId 声明后的 watch）
 const pay = reactive<{ paidAmount: string | null }>({ paidAmount: null });
@@ -57,31 +63,39 @@ watch(customerId, (id, old) => {
 const discountAmount = ref<string | null>(null);
 const updatedAt = ref('');
 
+// 契约明细 → 行状态。brand 不回填（明细 DTO 无此字段，品牌列默认隐藏）；
+// 行备注带出（旧版编辑曾丢弃）；listPrice 为行落库档案售价快照（改单重建行时服务端刷新）
+let seq = 1;
+function dtoToLine(it: SalesOrderItemDto): PosLine {
+  return {
+    key: seq++,
+    // PosLine 的可选字段语义是"未选"（undefined）而非 null——自定义行/无编码经 ?? 转换
+    productId: it.productId ?? undefined,
+    name: it.productName,
+    code: it.productCode ?? undefined,
+    spec: it.spec,
+    unit: it.unitName,
+    listPrice: it.listPrice,
+    qty: it.qty,
+    unitPrice: it.unitPrice,
+    discountRate: it.discountRate,
+    taxRate: it.taxRate,
+    remark: it.remark,
+  };
+}
+
 const detailQuery = useQuery({
   queryKey: ['sale', 'detail', orderId],
   queryFn: () => salesApi.salesDetail({ id: orderId }),
 });
 const { data: detailData, isFetching } = detailQuery;
 
-// 契约明细 → 行状态（仅初始化一次：编辑页数据不随后台 refetch 回灌覆盖未保存编辑）
+// 仅初始化一次：编辑页数据不随后台 refetch 回灌覆盖未保存编辑
 watch(
   detailData,
   (d) => {
     if (!d || lines.value.length > 0) return;
-    lines.value = (d.items ?? []).map((it) => ({
-      key: seq++,
-      productId: it.productId,
-      name: it.productName,
-      code: it.productCode,
-      spec: it.spec,
-      unitName: it.unitName,
-      unit: it.unitName,
-      listPrice: it.listPrice,
-      qty: it.qty,
-      unitPrice: it.unitPrice,
-      discountRate: it.discountRate,
-      taxRate: it.taxRate,
-    }));
+    lines.value = (d.items ?? []).map(dtoToLine);
     pay.paidAmount = d.paidAmount;
     customerId.value = d.customerId;
     remark.value = d.remark ?? '';
@@ -92,28 +106,40 @@ watch(
   { immediate: true },
 );
 
-const gross = computed(() =>
-  sumText(...lines.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))),
-);
-// 数量/税额合计（与开单页合计行同口径）：数量 canonical 求和后最简展示（20.00 → 20）；
-// 税额 = Σ round2(行金额 × 归一税率)（折前口径）
-const qtyTotal = computed(() =>
-  String(Number(sumText(...lines.value.map((l) => l.qty ?? '0')))),
-);
-const taxTotal = computed(() =>
-  sumText(
-    ...lines.value.map((l) => taxText(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'), normTax(l.taxRate))),
-  ),
-);
-// 折前价税合计 = Σ行(金额 + 税额)——价税口径 2026-09-26：应收 = 折前价税 − 优惠（含税）
-const grossWithTax = computed(() => sumText(gross.value, taxTotal.value));
-// 整单优惠（D8）：与开单页同口径（钳制 0 ≤ 优惠 ≤ 折前价税合计）；已出库单冲正重出后现结流水按新净额重建
+// 候选三件套与开单共用（sale-suggests）：商品重搜换商品、单价格参考（最近成交价按
+// 当前客户查）、税率法定档
+const { nameSuggest, priceSuggest, taxRateSuggest } = useSaleSuggests({
+  lines: () => lines.value,
+  customerId: () => customerId.value,
+  onPicked,
+  onBaseChange,
+});
+
+const columns = posLineColumns({
+  suggest: nameSuggest,
+  priceSuggest,
+  taxRateSuggest,
+  onBaseChange,
+  onUnitPriceChange,
+});
+
+// 合计条（表外固定，与列解耦）：数量/金额/税额，与 filled 有效行口径一致；
+// 单据级金额（价税合计/应收）归结算卡（§10 与开单同判：单据级不进合计条）
+const totals = computed(() => [
+  { label: '数量', value: String(Number(qtyTotalPreview.value)) },
+  { label: '金额', value: money(totalPreview.value) },
+  { label: '税额', value: money(taxTotalPreview.value) },
+]);
+
+// 整单优惠（D8）：与开单页同口径（钳制 0 ≤ 优惠 ≤ 折前价税合计）；已出库单冲正重出后
+// 现结流水按新净额重建
 const discountValue = computed(() => {
   const raw = discountAmount.value;
   if (raw == null || cmpMoney(raw, '0') <= 0) return '0.00';
-  return cmpMoney(raw, grossWithTax.value) > 0 ? moneyText(grossWithTax.value) : moneyText(raw);
+  return cmpMoney(raw, grossPreview.value) > 0 ? moneyText(grossPreview.value) : moneyText(raw);
 });
-const netTotal = computed(() => subText(grossWithTax.value, discountValue.value));
+const hasDiscount = computed(() => cmpMoney(discountValue.value, '0') > 0);
+const netTotal = computed(() => subText(grossPreview.value, discountValue.value));
 
 // 展示与提交统一模型（与开单页同构，E3 默认翻转）：散客单=应收代管（禁用+悬停解释）；
 // 客户单=可输、缺省 0.00 挂账、全收一键置应收
@@ -123,16 +149,6 @@ const paidDisplay = computed(() =>
 
 function collectFull() {
   pay.paidAmount = moneyText(netTotal.value);
-}
-
-function patch(key: number, part: Partial<EditLine>) {
-  lines.value = lines.value.map((l) => (l.key === key ? { ...l, ...part } : l));
-}
-
-function removeLine(key: number) {
-  if (lines.value.length > 1) {
-    lines.value = lines.value.filter((x) => x.key !== key);
-  }
 }
 
 const { mutate: saveMutate, isPending: saving } = useMutation({
@@ -145,151 +161,23 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
       discountAmount: discountValue.value,
       // 金额驱动（E3）：实收按字面入账（散客=应收代管，客户=输入值），超收钳制同开单页
       paidAmount:
-        cmpMoney(paidDisplay.value, netTotal.value) > 0
-          ? netTotal.value
-          : paidDisplay.value,
+        cmpMoney(paidDisplay.value, netTotal.value) > 0 ? netTotal.value : paidDisplay.value,
       expectedUpdatedAt: updatedAt.value,
-      items: lines.value
-        .filter((l) => cmpMoney(l.qty ?? '0', '0') > 0)
-        .map((l) => ({
-          productId: l.productId,
-          // 自定义行（productId 空）：名称/单位随行提交；标准行由商品档案带出
-          name: l.productId == null ? (l.name.trim() || null) : null,
-          unit: l.productId == null ? (l.unit?.trim() || null) : null,
-          qty: l.qty!,
-          unitPrice: l.unitPrice!,
-          discountRate: l.discountRate,
-          taxRate: normTax(l.taxRate),
-          remark: null,
-        })),
+      items: saleItemsOf(filled.value),
     }),
   onSuccess: () => {
     toastSuccess('保存成功');
     void router.push('/sale/list');
   },
-});
-
-/** 删除行按钮格 */
-const EditDeleteCell = defineComponent({
-  name: 'EditDeleteCell',
-  props: { params: { type: Object, required: true } },
-  setup(p) {
-    return () => {
-      const line = (p.params as ICellRendererParams<EditLine>).data;
-      if (!line) return null;
-      return h(
-        NButton,
-        { text: true, size: 'small', type: 'error', onClick: () => removeLine(line.key) },
-        () => h(UiIcon, { name: 'trash', size: 14 }),
-      );
-    };
+  onError: (err) => {
+    // 校验失败：全部非法格标红 + 定位首个（与开单共用 saleCellMarks；非校验错误归全局
+    // 提示，不动现有标记）
+    const r = saleCellMarks(err, lines.value, filled.value);
+    if (!r) return;
+    cellErrors.value = r.marks;
+    if (r.first) lineTableRef.value?.focusCell(r.first.row, r.first.key);
   },
 });
-
-const lineColumns: DataTableColumn<EditLine>[] = [
-  {
-    colId: 'product',
-    headerName: '商品名称',
-    flex: 1,
-    minWidth: 180,
-    // 自定义行（productId 空）无编码，只显示手打名称
-    valueGetter: (p) => (p.data ? `${p.data.code ?? ''} ${p.data.name}`.trim() : ''),
-  },
-  {
-    field: 'spec',
-    headerName: '规格型号',
-    width: 110,
-    valueFormatter: (p) => p.value ?? '—',
-  },
-  {
-    field: 'qty',
-    headerName: '数量',
-    width: 100,
-    cellRenderer: PosNumberCell,
-    cellRendererParams: {
-      stringMode: true,
-      min: '0',
-      read: (row: EditLine) => row.qty,
-      write: (row: EditLine, v: string | number | null) => patch(row.key, { qty: v as string | null }),
-    },
-  },
-  { field: 'unitName', headerName: '单位', width: 60, valueFormatter: (p) => p.value ?? '—' },
-  {
-    field: 'listPrice',
-    headerName: '档案售价',
-    width: 90,
-    valueFormatter: (p) => p.value ?? '—',
-  },
-  {
-    field: 'unitPrice',
-    headerName: '折后单价',
-    width: 110,
-    cellRenderer: PosNumberCell,
-    cellRendererParams: {
-      stringMode: true,
-      min: '0',
-      read: (row: EditLine) => row.unitPrice,
-      write: (row: EditLine, v: string | number | null) =>
-        patch(row.key, { unitPrice: v as string | null }),
-    },
-  },
-  {
-    field: 'discountRate',
-    headerName: '折扣率',
-    width: 90,
-    cellRenderer: PosNumberCell,
-    cellRendererParams: {
-      min: 0.01,
-      max: 100,
-      read: (row: EditLine) => row.discountRate,
-      write: (row: EditLine, v: string | number | null) =>
-        patch(row.key, { discountRate: v == null ? 100 : (v as number) }),
-    },
-  },
-  {
-    colId: 'amount',
-    headerName: '金额',
-    width: 110,
-    cellClass: 'ag-right-aligned-cell',
-    headerClass: 'ag-right-aligned-header',
-    valueGetter: (p) => (p.data ? lineAmountText(p.data.unitPrice ?? '0', p.data.qty ?? '0') : '0'),
-    valueFormatter: (p) => money(p.value),
-  },
-  // 列序：金额 → 税率 → 税额（税率×金额=税额 的算式阅读序，与开单页/详情抽屉一致）
-  {
-    field: 'taxRate',
-    headerName: '税率',
-    width: 70,
-    cellRenderer: PosNumberCell,
-    cellRendererParams: {
-      min: 0,
-      max: 100,
-      read: (row: EditLine) => row.taxRate,
-      write: (row: EditLine, v: string | number | null) =>
-        patch(row.key, { taxRate: v == null ? DEFAULT_TAX_RATE : (v as number) }),
-    },
-  },
-  {
-    colId: 'taxAmount',
-    headerName: '税额',
-    width: 90,
-    cellClass: 'ag-right-aligned-cell',
-    headerClass: 'ag-right-aligned-header',
-    // normTax 归一后折算——预览与提交口径一致（预览 = 落库）
-    valueGetter: (p) =>
-      p.data
-        ? taxText(lineAmountText(p.data.unitPrice ?? '0', p.data.qty ?? '0'), normTax(p.data.taxRate))
-        : '0.00',
-    valueFormatter: (p) => money(p.value),
-  },
-  {
-    colId: 'actions',
-    headerName: '',
-    width: 40,
-    resizable: false,
-    cellRenderer: EditDeleteCell,
-  },
-];
 </script>
 
 <template>
@@ -305,31 +193,40 @@ const lineColumns: DataTableColumn<EditLine>[] = [
       <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
         编辑销售单（保存后自动冲正重出）
       </h4>
-      <data-table
-        row-key="key"
-        size="small"
-        :grid-options="{ domLayout: 'autoHeight' }"
-        :columns="lineColumns"
-        :row-data="lines"
+      <entry-table
+        ref="lineTableRef"
+        caption="销售明细"
+        persistence-key="sale-edit"
+        :columns="columns"
+        :rows="lines"
+        :cell-errors="cellErrors"
+        :totals="totals"
+        totals-label="合计"
+        @insert-row="insertLine"
+        @copy-row-above="copyLineAbove"
+        @delete-row="removeLine"
       />
-
-      <div style="margin-top: 8px; text-align: right">
-        <span style="margin-right: 12px">数量合计：{{ qtyTotal }}</span>
-        <span style="margin-right: 12px">税额合计：{{ money(taxTotal) }}</span>
-        <strong style="font-size: 16px">折前价税合计：{{ money(grossWithTax) }}</strong>
-        <strong
-          v-if="cmpMoney(discountValue, '0') > 0"
-          style="font-size: 16px; margin-left: 12px"
-        >
-          折后应收：{{ money(netTotal) }}
-        </strong>
-      </div>
 
       <n-card
         size="small"
         style="margin-top: 16px"
       >
         <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
+          <div>
+            <span>折前价税合计</span>
+            <div
+              class="text-[16px] font-semibold leading-[1.6]"
+              style="margin-top: 4px"
+            >
+              {{ money(grossPreview) }}
+              <span
+                v-if="hasDiscount"
+                class="ml-[8px]"
+              >
+                折后应收：{{ money(netTotal) }}
+              </span>
+            </div>
+          </div>
           <div>
             <span>客户（赊账/部分收款必选）</span>
             <div style="margin-top: 4px; width: 200px">

@@ -4,22 +4,16 @@ import DocShell from '@/components/shells/DocShell.vue';
 defineOptions({ name: 'SalePos' });
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
-import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
-import { TAX_RATE_OPTIONS } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { fundApi } from '@/api/fund';
 import { partnerApi } from '@/api/partner';
-import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
-import { productSuggest } from '@/components/domain/product-suggest';
 import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
-import type { EntrySuggest } from '@/components/ui/entry-table';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
-import { usePermission } from '@/composables/use-permission';
 import { money } from '@/utils/format';
 import { invoiceReference } from '@butler/money-core';
 import {
@@ -32,7 +26,8 @@ import {
   taxText,
 } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
-import { normTax, useSaleLines, type PosLine } from './use-sale-lines';
+import { saleCellMarks, saleItemsOf, useSaleLines, normTax } from './use-sale-lines';
+import { useSaleSuggests } from './sale-suggests';
 
 /**
  * 销售开单（3.3，最高频页面）——单据式三段布局（2026-09-19 定稿；2026-09-26 结算区重排）：
@@ -117,125 +112,14 @@ const {
   resetLines,
 } = useSaleLines();
 
-// 商品候选：productSuggest 标准字段写入（productId/code/brand/name/spec/unit/price、数量默认 1）
-// + Pos 语义（onPicked：档案价 → 折扣基准、折后单价重算、末行选品追加新空行）
-const baseSuggest = productSuggest({ price: 'salePrice' });
-const nameSuggest: EntrySuggest = {
-  ...baseSuggest,
-  onPick: (p, row, index) => {
-    baseSuggest.onPick?.(p, row, index);
-    onPicked(p as ProductDto, row as PosLine, index);
-  },
-};
-
-// ---------------- 最近成交价参考（3.3，2026-09-24：单价格下拉双候选，显式选用） ----------------
-
-// 批量参考价：客户已选 + 已绑商品集变化时一次拉齐（queryKey 含两者，散客/无商品不查；
-// 客户切换只换参考数据，绝不触碰已录单价——联动仅作用于下拉数据层）
-const lastPriceProductIds = computed(() => {
-  const ids = new Set<number>();
-  for (const l of lines.value) if (l.productId != null) ids.add(l.productId);
-  return [...ids].sort((a, b) => a - b);
+// 候选三件套（商品/单价格/税率，2026-09-29 抽至 sale-suggests.ts 与编辑页共用）：
+// 依赖注入本页状态——行数组、客户（最近成交价按客户查）、useSaleLines 的行联动
+const { nameSuggest, priceSuggest, taxRateSuggest } = useSaleSuggests({
+  lines: () => lines.value,
+  customerId: () => pay.customerId ?? null,
+  onPicked,
+  onBaseChange,
 });
-const { data: lastPriceData } = useQuery({
-  queryKey: computed(() => ['sale', 'last-price', pay.customerId, lastPriceProductIds.value]),
-  queryFn: () =>
-    salesApi.saleLastPrice({
-      customerId: pay.customerId as number,
-      productIds: lastPriceProductIds.value,
-    }),
-  enabled: computed(() => pay.customerId != null && lastPriceProductIds.value.length > 0),
-});
-const lastPriceByProduct = computed(() => {
-  const m = new Map<number, SaleLastPriceItem>();
-  for (const r of lastPriceData.value?.list ?? []) m.set(r.productId, r);
-  return m;
-});
-
-// 单价格候选：价格参考面板（保持项 2026-09-24 删——伪选项，当前值就在格子里）：
-// 首项 = 最近成交价（Enter 即采用，回车顺路）；无成交时首项为 0.00 展示行（onPick 无
-// 操作，Enter 等价普通跳格，天然垫底）；其后零售价/进货价（↓ 换高亮选用）。打字即关层
-// （inputTrigger:false）——看价靠落格、改价靠打字，手输后 Enter 是普通跳格不被覆盖
-type PriceSuggestItem = {
-  kind: 'last' | 'retail' | 'purchase' | 'none';
-  label: string;
-  /** null = 展示行（最近成交 0.00 / 进货价未设置），选用无意义不写值 */
-  price: string | null;
-};
-const canSeeCost = usePermission().has('product.cost');
-const priceSuggest: EntrySuggest = {
-  search: (keyword, row) => {
-    const line = row as PosLine;
-    if (line.productId == null) return [];
-    const last = lastPriceByProduct.value.get(line.productId);
-    const items: PriceSuggestItem[] = [];
-    if (last) {
-      const qty = String(Number(last.qty)); // canonical 两位 → 展示最简（20.00 → 20）
-      items.push({
-        kind: 'last',
-        label: `最近成交价：${last.unitPrice} × ${qty} ${line.unit ?? ''}（${last.saleDate.slice(5)}）`,
-        price: last.unitPrice,
-      });
-    } else {
-      items.push({ kind: 'none', label: '最近成交价：0.00', price: null });
-    }
-    items.push({
-      kind: 'retail',
-      label: `零售价：${line.salePrice ?? '0.00'}`,
-      price: line.salePrice ?? null,
-    });
-    // 进货价行按 product.cost 显隐（服务端对无权限者已把 purchasePrice 置 null，此处是第二道闸；
-    // 有权限但未设置时展示 0.00、选用不写值）
-    if (canSeeCost) {
-      items.push({
-        kind: 'purchase',
-        label: `进货价：${line.purchasePrice ?? '0.00'}`,
-        price: line.purchasePrice ?? null,
-      });
-    }
-    return items;
-  },
-  itemKey: (it) => (it as PriceSuggestItem).kind,
-  render: (it) => (it as PriceSuggestItem).label,
-  onPick: (it, row) => {
-    const item = it as PriceSuggestItem;
-    if (item.price == null) return; // 展示行（0.00）= 无操作，选中即纯跳格
-    const line = row as PosLine;
-    line.listPrice = item.price;
-    onBaseChange(line); // 联动折后单价（onPick 不走 onChange 输入通道，须手动补）
-  },
-  // 选中后统一前进跳格（折扣率）：数量在单价之前的链路上必已录好，选用后反跳数量是
-  // 倒退、且落回全选态有覆盖数量的误操作风险（pickJumpTo:'qty' 2026-09-24 移除）；
-  // 想对齐参考价的"× 20 件"回去改数量，Shift+Tab 一步即到
-  // 常驻参考面板（2026-09-24 定稿）:落格即弹 + 无预选 + 打字不关层——价格一直看得见,
-  // 但任何采用都必须显式伸手(↓+Enter 或鼠标点击);层开时 Enter/Tab = 跳过(不采用任何
-  // 价格),手输改价后回车是普通跳格不被覆盖。空行/自定义行单价为空,格值非空才弹天然过滤
-  openOnActivate: true,
-  noInitialHighlight: true,
-  emptyText: '无价格参考（散客自定义行）',
-  width: 360,
-};
-
-// 税率候选（与单价格参考面板同范式，纯展示参考）：search 无视关键词——落格/打字
-// 始终展示同一组常用法定税率，不随输入过滤；无预选——层开时 Enter/Tab 跳过不打扰
-// 键盘流，↓ 导航或点选才显式采用。税率本身自由输入（0–100 两位小数，契约把关），
-// 候选只是快捷采用常用档位。候选 0 标"0%（免税）"说明含义，浏览态由列 format 降噪
-// 显示"—"
-type TaxRateItem = { rate: number };
-const taxRateSuggest: EntrySuggest = {
-  search: () => TAX_RATE_OPTIONS.map((rate) => ({ rate })),
-  itemKey: (it) => String((it as TaxRateItem).rate),
-  render: (it) => {
-    const r = (it as TaxRateItem).rate;
-    return r === 0 ? '0%（免税）' : `${r}%`;
-  },
-  onPick: (it, row) => {
-    (row as PosLine).taxRate = (it as TaxRateItem).rate;
-  },
-  openOnActivate: true,
-  noInitialHighlight: true,
-  width: 180,
-};
 
 const columns = posLineColumns({
   suggest: nameSuggest,
@@ -414,17 +298,7 @@ const submitMut = useMutation({
       discountAmount: discountValue.value,
       paidAmount:
         cmpMoney(paidDisplay.value, total) > 0 ? total : moneyText(paidDisplay.value),
-      items: filled.value.map((l) => ({
-        productId: l.productId ?? null,
-        // 自定义行（productId 空）：名称必填（服务端校验）、单位可选；标准行不传，由档案带出
-        name: l.productId == null ? (l.name ?? '').trim() || null : null,
-        unit: l.productId == null ? l.unit?.trim() || null : null,
-        qty: l.qty!,
-        unitPrice: l.unitPrice!,
-        discountRate: Number(l.discountRate),
-        taxRate: normTax(l.taxRate),
-        remark: l.remark?.trim() || null,
-      })),
+      items: saleItemsOf(filled.value),
     });
   },
   onSuccess: (data, vars) => {
@@ -454,26 +328,12 @@ const submitMut = useMutation({
   },
   onError: (err) => {
     closePrintWindow();
-    // 校验失败：全部非法格标红 + 定位首个（服务端 details 字段路径 = items.N.field，N 为提交明细
-    // 下标；filled 过滤后的下标 ≠ 行下标，须回查 lines 取真实行号）
-    const e = err as RequestError;
-    if (e.code !== 'VALIDATION_FAILED' || !Array.isArray(e.details)) return;
-    const marks: Record<string, string> = {};
-    let first: { row: number; key: string } | null = null;
-    for (const d of e.details as Array<{ field?: string; message?: string }>) {
-      const m =
-        typeof d.field === 'string'
-          ? /^items\.(\d+)\.(qty|unitPrice|discountRate|taxRate|productId)$/.exec(d.field)
-          : null;
-      if (!m) continue;
-      const rowIdx = lines.value.indexOf(filled.value[Number(m[1])]);
-      if (rowIdx < 0) continue;
-      const key = m[2] === 'productId' ? 'name' : m[2];
-      marks[`${rowIdx}:${key}`] = d.message ?? '';
-      if (!first) first = { row: rowIdx, key };
-    }
-    cellErrors.value = marks;
-    if (first) lineTableRef.value?.focusCell(first.row, first.key);
+    // 校验失败：全部非法格标红 + 定位首个（items.N 下标对 filled，回查 lines 取真实行号——
+    // 映射与语义见 use-sale-lines 的 saleCellMarks，与编辑页共用）
+    const r = saleCellMarks(err, lines.value, filled.value);
+    if (!r) return;
+    cellErrors.value = r.marks;
+    if (r.first) lineTableRef.value?.focusCell(r.first.row, r.first.key);
   },
 });
 

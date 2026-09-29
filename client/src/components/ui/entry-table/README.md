@@ -1,7 +1,7 @@
 # EntryTable 开单表格使用文档
 
-> 键入密集型行内编辑表格（销售/采购开单、盘点录入）。2026-09-18 定稿，独立于 DataTable/AG Grid 的轻封装。
-> 演示页：`/dev/entry-table`（URL 直达，`?real=1` 走真实商品接口需登录）。生产样例：`pages/sale/Pos.vue`。
+> 键入密集型行内编辑表格（销售/采购开单、销售单编辑、盘点录入）。2026-09-18 定稿，独立于 DataTable/AG Grid 的轻封装。
+> 演示页：`/dev/entry-table`（URL 直达，`?real=1` 走真实商品接口需登录）。生产样例：`pages/sale/Pos.vue`、`pages/sale/Edit.vue`。
 
 ---
 
@@ -9,7 +9,7 @@
 
 | 场景 | 用什么 |
 |---|---|
-| 开单明细、盘点录入等**以打字为主**的行内编辑表格 | **EntryTable** |
+| 开单明细、单据编辑（销售开单/编辑）、盘点录入等**以打字为主**的行内编辑表格 | **EntryTable** |
 | 查询/列表展示（服务端分页、排序、筛选、行点击下钻） | `components/ui/data-table` 的 `<data-table>` |
 | 打印视图（送货单等，精确分页） | 原生 `<table>` + 打印 CSS |
 
@@ -370,6 +370,9 @@ entry-table/
 ```
 
 领域适配器 `components/domain/product-suggest.ts`（商品候选）；消费方私有列定义放页面目录（如 `pages/sale/pos-line-columns.ts`）。
+开单/编辑共用的候选三件套（商品/单价格/税率）在 `pages/sale/sale-suggests.ts`（useSaleSuggests，依赖注入行数组/客户/行联动）——
+"单据行"域单一实现：列定义、行状态机（use-sale-lines，编辑页传 `initialRows: 0` 空数组起步等详情回填）、
+提交映射（saleItemsOf，与 filled 同序对齐校验错误下标）、校验定位（saleCellMarks）四件全共享（2026-09-29 编辑岛收口）。
 
 ## 21. 接入 checklist（常见错误）
 
