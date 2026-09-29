@@ -550,6 +550,24 @@ test('零值警示：金额列 0 浏览态红字、非 0 即消、空白与非�
   await expect(qty3.locator('.entry-text')).not.toHaveClass(/is-zero-warn/);
 });
 
+test('弱色降噪：空行金额 0.00 弱色、录入后实色即消（weakWhen 值驱动）', async ({ page }) => {
+  // 初始空行：金额 0.00 是口径占位而非数值 → is-weak（视觉降档与折扣率 — 同族降噪）
+  const amount1 = await cell(page, 1, '金额');
+  await expect(amount1.locator('.entry-text')).toHaveText('0.00');
+  await expect(amount1.locator('.entry-text')).toHaveClass(/is-weak/);
+
+  // 录入数量/单价 → 行可计算：金额实色、is-weak 即消（值驱动无状态；demo 的 money 带 ¥ 前缀）
+  const qty1 = await cell(page, 1, '数量');
+  await qty1.click();
+  await qty1.locator('input').fill('2');
+  const price1 = await cell(page, 1, '单价');
+  await price1.click();
+  await price1.locator('input').fill('3');
+  await (await cell(page, 1, '备注')).click();
+  await expect.poll(() => cellText(page, 1, '金额')).toBe('¥6.00');
+  await expect(amount1.locator('.entry-text')).not.toHaveClass(/is-weak/);
+});
+
 test('Ctrl+D 抄入即清目标行校验标记：修复路径不残留红描边', async ({ page }) => {
   // 第 2 行单价格带校验标记（模拟保存失败的 items.1.unitPrice）
   await page.getByRole('button', { name: '模拟校验失败' }).click();

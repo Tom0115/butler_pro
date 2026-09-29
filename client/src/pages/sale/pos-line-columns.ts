@@ -14,6 +14,12 @@ function belowPurchase(line: PosLine, priceField: 'listPrice' | 'unitPrice'): st
   return cmpMoney(price, purchasePrice) < 0 ? `低于进货价 ${purchasePrice}` : null;
 }
 
+// 有效行（标准行已选商品 / 自定义行已手打名称）：金额/税额的计算与弱色降噪共用口径，
+// 与 use-sale-lines 的 filled 同源（filled 在此之上再要求数量 > 0）
+function isEffectiveLine(line: PosLine): boolean {
+  return line.productId != null || (line.name ?? '').trim() !== '';
+}
+
 export function posLineColumns(fns: {
   suggest: EntrySuggest;
   priceSuggest: EntrySuggest;
@@ -119,11 +125,12 @@ export function posLineColumns(fns: {
       width: 110,
       align: 'right',
       editable: false,
+      // 有效行才算金额（isEffectiveLine，与 filled/totalPreview 同口径）；空行 0.00 是"口径
+      // 占位"而非数值（合计锚点语义），弱色降噪（weakWhen）——有效行实色、值驱动即改即消
+      weakWhen: (row) => !isEffectiveLine(row as PosLine),
       format: (row) => {
         const l = row as PosLine;
-        // 有效行（标准行已选商品 / 自定义行已手打名称）才算金额——与 filled/totalPreview 同口径
-        const effective = l.productId != null || (l.name ?? '').trim() !== '';
-        return effective
+        return isEffectiveLine(l)
           ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))
           : '0.00';
       },
@@ -161,10 +168,11 @@ export function posLineColumns(fns: {
       width: 90,
       align: 'right',
       editable: false,
+      // 空行 0.00 同金额列：口径占位弱色降噪（有效行税额恒实色，含税率 0 的 0.00——真算出来的）
+      weakWhen: (row) => !isEffectiveLine(row as PosLine),
       format: (row) => {
         const l = row as PosLine;
-        const effective = l.productId != null || (l.name ?? '').trim() !== '';
-        return effective
+        return isEffectiveLine(l)
           ? groupDigits(taxText(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'), normTax(l.taxRate)))
           : '0.00';
       },

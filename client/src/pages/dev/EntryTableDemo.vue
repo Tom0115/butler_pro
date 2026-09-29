@@ -379,11 +379,17 @@ const columns: EntryColumn[] = [
     width: 130,
     align: 'right',
     editable: false,
+    // 不可计算时显示 0.00（对齐 POS 生产形态：口径占位）并弱色降噪——weakWhen 的演示与
+    // e2e 载体：录入数量/单价后即实色，值驱动即改即消
+    weakWhen: (row) => {
+      const r = row as DemoRow;
+      return !(toNum(r.qty) && toNum(r.price));
+    },
     format: (row) => {
       const r = row as DemoRow;
       return toNum(r.qty) && toNum(r.price)
         ? money((toNum(r.qty) * toNum(r.price) * (toNum(r.discount) || 100)) / 100)
-        : '';
+        : '0.00';
     },
   },
   // 备注不设 width = 弹性列：吃掉宽屏余量，也吸收其他列拖拽调宽的增量（见 EntryColumn.width 说明）

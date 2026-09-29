@@ -149,6 +149,10 @@ export interface EntryColumn {
   // ---- 展示与插槽 ----
   // 非编辑态展示格式化（如金额两位小数）
   format?: (row: Record<string, unknown>) => string;
+  // 浏览态弱色降噪：谓词为真时该格文本降为弱色（--et-text-weak，与序号/placeholder 同档）。
+  // 用于"有格式输出但无业务含义"的占位（如开单空行金额列的 0.00：口径要求显示、视觉降档）。
+  // 值驱动即改即消；warnZero/warnBelow 红字优先（警示 > 降噪，共配时红不丢）
+  weakWhen?: (row: Record<string, unknown>) => boolean;
   // 自定义单元格插槽名（优先于编辑/展示）
   slot?: string;
 }

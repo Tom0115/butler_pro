@@ -483,7 +483,11 @@ defineExpose({
                 <span
                   v-else
                   class="entry-text"
-                  :class="{ 'is-blank': !cellText(row, col), 'is-zero-warn': isZeroValue(row, col) || warnBelowText(row, col) != null }"
+                  :class="{
+                    'is-blank': !cellText(row, col),
+                    'is-weak': col.weakWhen?.(row) ?? false,
+                    'is-zero-warn': isZeroValue(row, col) || warnBelowText(row, col) != null,
+                  }"
                   :data-placeholder="col.placeholder ?? col.emptyDefault"
                   :title="cellErrorOf(ri, col.key) ?? warnBelowText(row, col) ?? displayTitle(row, col)"
                   >{{ cellText(row, col) }}</span
@@ -871,6 +875,13 @@ defineExpose({
    --et-error-text：红字落在激活行浅蓝底上也要过文本 AA 4.5（原 --et-error 仅 4.4） */
 .entry-table td.entry-cell .entry-text.is-zero-warn {
   color: var(--et-error-text);
+}
+
+/* 弱色降噪（weakWhen）：浏览态文本降为弱色——"有格式输出但无业务含义"的占位（开单空行
+   金额 0.00）。:not(.is-zero-warn) 让红字警示优先（警示 > 降噪）——注意 :not 的参数计入
+   特异度，本规则特异度反而高于警示规则，排除完全由 :not 自身承担，勿改成共存的写法 */
+.entry-table td.entry-cell .entry-text.is-weak:not(.is-zero-warn) {
+  color: var(--et-text-weak);
 }
 
 /* 绑定行被锁的身份格：值由商品档案带出、本单不可改——文字颜色与其他格一致（不灰显），不可编辑靠交互表达
