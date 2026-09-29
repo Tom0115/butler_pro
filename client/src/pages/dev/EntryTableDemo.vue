@@ -42,6 +42,9 @@ const INITIAL_ROWS = 5;
 const rows = reactive<DemoRow[]>(Array.from({ length: INITIAL_ROWS }, emptyRow));
 // 单元格存的是原始字符串，换算前统一转数（非法/空按 0）
 const toNum = (v: unknown): number => Number(v) || 0;
+// 有效行（打名称/选品）——"行有数据"判据，与 POS 的 isEffectiveLine 同构：金额/折扣率的
+// 显示时机门（行生效才显示，2026-09-29）
+const isEffective = (r: DemoRow) => String(r.name ?? '').trim() !== '';
 
 // ---------------- 商品候选：默认静态数据 + 150ms 模拟延迟（覆盖异步与竞态），?real=1 走商品接口 ----------------
 interface MockProduct {
@@ -357,12 +360,16 @@ const columns: EntryColumn[] = [
     minimalDecimal: true,
     // 回退基线 100（空行初始化值；显式删空离格也落 100——与 POS 折扣率同构）
     emptyDefault: '100',
-    // 满折扣弱色实显（2026-09-29 取代 — 降噪，与 POS 同款）：默认 100 弱色可读可审、
-    // 非默认实色跳出；浏览带 % 编辑裸值（此前非默认值漏 % 后缀，一并对齐 POS）
+    // 满折扣弱色 + 空行留白门（2026-09-29 二次定稿，与 POS 同款）：行生效显示基线（100 弱色），
+    // 空行基线不算数据留白（悬停提示基线），用户改过的非基线值任何时候都显示；
+    // 浏览带 % 编辑裸值
     weakWhen: (row) => String((row as DemoRow).discount ?? '').trim() === '100',
     format: (row) => {
-      const v = String((row as DemoRow).discount ?? '').trim();
-      return v === '' ? '' : `${v}%`;
+      const r = row as DemoRow;
+      const v = String(r.discount ?? '').trim();
+      if (v === '') return '';
+      if (!isEffective(r) && v === '100') return '';
+      return `${v}%`;
     },
   },
   {
@@ -384,17 +391,13 @@ const columns: EntryColumn[] = [
     width: 130,
     align: 'right',
     editable: false,
-    // 不可计算时显示 0.00（对齐 POS 生产形态：口径占位）并弱色降噪——weakWhen 的演示与
-    // e2e 载体：录入数量/单价后即实色，值驱动即改即消
-    weakWhen: (row) => {
-      const r = row as DemoRow;
-      return !(toNum(r.qty) && toNum(r.price));
-    },
+    // 派生列显示时机（与 POS 同款）：行生效（打名称/选品）才显示——空行是壳留白，
+    // 生效行真算值实色（缺数量/单价按 0 兜底）
     format: (row) => {
       const r = row as DemoRow;
-      return toNum(r.qty) && toNum(r.price)
+      return isEffective(r)
         ? money((toNum(r.qty) * toNum(r.price) * (toNum(r.discount) || 100)) / 100)
-        : '0.00';
+        : '';
     },
   },
   // 备注不设 width = 弹性列：吃掉宽屏余量，也吸收其他列拖拽调宽的增量（见 EntryColumn.width 说明）

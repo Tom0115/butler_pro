@@ -472,7 +472,7 @@ test('校验失败标记：红描边落格与 title、输入即消、行增删�
   await expect(price1).not.toHaveClass(/is-error/);
 });
 
-test('激活列状态标记与满折扣弱色：is-col-active 随激活格切换、折扣率默认 100 弱色实显', async ({ page }) => {
+test('激活列状态标记与折扣率留白门：is-col-active 随激活格切换、空行基线留白/非基线恒显', async ({ page }) => {
   // ① 激活列状态标记（2026-09-28 起无视觉——蓝色指示条已移除；类保留为本断言与
   //    activeHeader 辅助的定位契约，亦即"当前列持有激活格"的语义状态）：随激活格切换
   const name1 = await cell(page, 1, '商品名称');
@@ -483,14 +483,13 @@ test('激活列状态标记与满折扣弱色：is-col-active 随激活格切换
   await expect(nameTh).not.toHaveClass(/is-col-active/);
   await expect(page.locator('.entry-table thead th', { hasText: '数量' })).toHaveClass(/is-col-active/);
 
-  // ② 满折扣弱色实显（2026-09-29 取代 — 降噪：默认值是有语义的真实值，弱色可读可审）：
-  // 折扣率录 100 离格 → 弱色 100%（编辑态仍裸值）；录 88 → 实色 88%（默认弱色、非默认实色）
+  // ② 满折扣弱色与空行留白门（2026-09-29 二次定稿）：空行录 100（基线）→ 仍留白（基线不算
+  // 数据）；录 88（非基线）→ 实色 88%——用户改过的值任何时候都显示（用户数据永不见原则）
   const disc1 = await cell(page, 1, '折扣率');
   await disc1.click();
   await disc1.locator('input').fill('100');
   await (await cell(page, 1, '备注')).click();
-  await expect.poll(() => cellText(page, 1, '折扣率')).toBe('100%');
-  await expect(disc1.locator('.entry-text')).toHaveClass(/is-weak/);
+  await expect.poll(() => cellText(page, 1, '折扣率')).toBe('');
   await disc1.click();
   await disc1.locator('input').fill('88');
   await (await cell(page, 1, '备注')).click();
@@ -557,13 +556,18 @@ test('零值警示：金额列 0 浏览态红字、非 0 即消、空白与非�
   await expect(qty3.locator('.entry-text')).not.toHaveClass(/is-zero-warn/);
 });
 
-test('弱色降噪：空行金额 0.00 弱色、录入后实色即消（weakWhen 值驱动）', async ({ page }) => {
-  // 初始空行：金额 0.00 是口径占位而非数值 → is-weak（视觉降档与折扣率 — 同族降噪）
+test('空行留白与生效涌入：未录行金额/折扣率空白，行生效后基线弱色涌入、真算值实色', async ({ page }) => {
+  // 显示时机（2026-09-29 二次定稿"有数据才显示"）：空行是壳——基线 100 与派生 0.00 都不算
+  // 数据，留白（基线悬停可见 data-placeholder）；行生效（打名称 = 自定义行）值即涌入
   const amount1 = await cell(page, 1, '金额');
-  await expect(amount1.locator('.entry-text')).toHaveText('0.00');
-  await expect(amount1.locator('.entry-text')).toHaveClass(/is-weak/);
+  await expect(amount1.locator('.entry-text')).toHaveText('');
+  const disc1 = await cell(page, 1, '折扣率');
+  await expect(disc1.locator('.entry-text')).toHaveText('');
 
-  // 录入数量/单价 → 行可计算：金额实色、is-weak 即消（值驱动无状态；demo 的 money 带 ¥ 前缀）
+  // 行生效：打名称 + 数量 2 × 单价 3 → 金额实色 ¥6.00（真算值）、折扣率基线弱色 100%
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').fill('护套线');
   const qty1 = await cell(page, 1, '数量');
   await qty1.click();
   await qty1.locator('input').fill('2');
@@ -573,6 +577,8 @@ test('弱色降噪：空行金额 0.00 弱色、录入后实色即消（weakWhen
   await (await cell(page, 1, '备注')).click();
   await expect.poll(() => cellText(page, 1, '金额')).toBe('¥6.00');
   await expect(amount1.locator('.entry-text')).not.toHaveClass(/is-weak/);
+  await expect.poll(() => cellText(page, 1, '折扣率')).toBe('100%');
+  await expect(disc1.locator('.entry-text')).toHaveClass(/is-weak/);
 });
 
 test('Ctrl+D 抄入即清目标行校验标记：修复路径不残留红描边', async ({ page }) => {

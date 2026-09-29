@@ -14,8 +14,9 @@ function belowPurchase(line: PosLine, priceField: 'listPrice' | 'unitPrice'): st
   return cmpMoney(price, purchasePrice) < 0 ? `低于进货价 ${purchasePrice}` : null;
 }
 
-// 有效行（标准行已选商品 / 自定义行已手打名称）：金额/税额的计算与弱色降噪共用口径，
-// 与 use-sale-lines 的 filled 同源（filled 在此之上再要求数量 > 0）
+// 有效行（标准行已选商品 / 自定义行已手打名称）——"行有数据"的唯一判据：金额/税额/折扣率/
+// 税率的显示时机门（行生效才显示，2026-09-29 二次定稿），与 use-sale-lines 的 filled 同源
+// （filled 在此之上再要求数量 > 0）
 function isEffectiveLine(line: PosLine): boolean {
   return line.productId != null || (line.name ?? '').trim() !== '';
 }
@@ -96,15 +97,17 @@ export function posLineColumns(fns: {
       min: MIN_DISCOUNT_RATE,
       max: MAX_DISCOUNT_RATE,
       onChange: (row) => fns.onBaseChange(row as PosLine),
-      // 浏览态带 % 后缀、编辑态裸数值；空值显示空——"无折扣按 100 计"的兜底在 normRate，
-      // 显示层不强加。满折扣（100）弱色实显（2026-09-29 取代 — 降噪：默认值是有明确语义的
-      // 真实值而非无数据，— 会把"满折"画成"不适用"，审计须点击才能确认，且有 —→100 编辑
-      // 跳变；弱色可读可审、非默认实色跳出，与空行金额 0.00 同一弱色家族）；
-      // 存储/契约仍是裸百分比数字文本，% 也是展示糖
+      // 基线输入列显示时机（2026-09-29 二次定稿）：空行（isEffectiveLine 为假）基线不算数据
+      // ——显示空白，行生效即显示基线（弱色 100%）；用户改过的非基线值任何时候都显示
+      // （空行先录 88% 再打名称是合法流，藏用户数据是错误）。基线悬停可见——组件原生
+      // data-placeholder=emptyDefault 落格提示。浏览带 % 编辑裸值；存储/契约仍是裸百分比
       weakWhen: (row) => String((row as PosLine).discountRate ?? '').trim() === '100',
       format: (row) => {
-        const v = String((row as PosLine).discountRate ?? '').trim();
-        return v === '' ? '' : `${v}%`;
+        const l = row as PosLine;
+        const v = String(l.discountRate ?? '').trim();
+        if (v === '') return '';
+        if (!isEffectiveLine(l) && v === '100') return '';
+        return `${v}%`;
       },
     },
     {
@@ -127,21 +130,22 @@ export function posLineColumns(fns: {
       width: 110,
       align: 'right',
       editable: false,
-      // 有效行才算金额（isEffectiveLine，与 filled/totalPreview 同口径）；空行 0.00 是"口径
-      // 占位"而非数值（合计锚点语义），弱色降噪（weakWhen）——有效行实色、值驱动即改即消
-      weakWhen: (row) => !isEffectiveLine(row as PosLine),
+      // 派生列显示时机（2026-09-29 二次定稿，用户拍板"有数据才显示"）：行生效
+      // （isEffectiveLine，与 filled/合计同口径）才显示——空行是壳不算数据，留白
+      // （演进：实色 0.00 → 弱色 0.00 → 留白）；生效行恒实色（真算值，缺数量/单价按 0 兜底）
       format: (row) => {
         const l = row as PosLine;
         return isEffectiveLine(l)
           ? groupDigits(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'))
-          : '0.00';
+          : '';
       },
     },
     // 税率（2026-09-26 价外税口径）：价外加收的税率，自由输入 0–100 两位小数（候选下拉
     // 展示常用法定档，纯参考同单价格面板）；默认 0 = 不加收（DEFAULT_TAX_RATE 唯一事实源，
     // 系统不判断税率合法性——填几客户多付几）；换商品保留手改值（税率跟交易性质不跟档案）。
-    // 0 = 不加收（默认，浏览态弱色实显 0%——2026-09-29 与满折扣同款取代 —）。列序位于金额之后、
-    // 税额之前（税率×金额=税额 的算式阅读序，与详情抽屉一致）
+    // 显示时机与折扣率同款（2026-09-29 二次定稿）：空行基线 0 不算数据留白（悬停提示 0）、
+    // 行生效即弱色实显 0%；非基线值任何时候都显示。列序位于金额之后、税额之前
+    // （税率×金额=税额 的算式阅读序，与详情抽屉一致）
     {
       key: 'taxRate',
       label: '税率',
@@ -155,12 +159,15 @@ export function posLineColumns(fns: {
       min: 0,
       max: 100,
       suggest: fns.taxRateSuggest,
-      // 浏览态带 % 后缀（与折扣率同款"浏览带格式、编辑裸值"）；0 为默认不加收 → 弱色实显
-      // （有效行税额列的 0.00 是真算值、恒实色）；存储/契约是裸百分比数字
+      // 浏览态带 % 后缀（与折扣率同款"浏览带格式、编辑裸值"）；0 为默认不加收 → 弱色实显；
+      // 存储/契约是裸百分比数字
       weakWhen: (row) => String((row as PosLine).taxRate ?? '').trim() === '0',
       format: (row) => {
-        const v = String((row as PosLine).taxRate ?? '').trim();
-        return v === '' ? '' : `${v}%`;
+        const l = row as PosLine;
+        const v = String(l.taxRate ?? '').trim();
+        if (v === '') return '';
+        if (!isEffectiveLine(l) && v === '0') return '';
+        return `${v}%`;
       },
     },
     // 税额（计算列只读）：round2(行金额 × 税率/100)，与服务端 taxOf 同口径——预览 = 落库。
@@ -171,13 +178,14 @@ export function posLineColumns(fns: {
       width: 90,
       align: 'right',
       editable: false,
-      // 空行 0.00 同金额列：口径占位弱色降噪（有效行税额恒实色，含税率 0 的 0.00——真算出来的）
-      weakWhen: (row) => !isEffectiveLine(row as PosLine),
+      // 派生列显示时机同金额（行生效才显示）；免税行（税率 0）的真零税额弱色——对齐详情页
+      // （有值但无业务含义），非免税行实色
+      weakWhen: (row) => String((row as PosLine).taxRate ?? '').trim() === '0',
       format: (row) => {
         const l = row as PosLine;
         return isEffectiveLine(l)
           ? groupDigits(taxText(lineAmountText(l.unitPrice ?? '0', l.qty ?? '0'), normTax(l.taxRate)))
-          : '0.00';
+          : '';
       },
     },
     { key: 'remark', label: '备注', placeholder: '行备注' },
