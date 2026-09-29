@@ -254,17 +254,17 @@ async function onCopySheet() {
               <td class="num">
                 {{ it.listPrice == null ? '—' : money(it.listPrice) }}
               </td>
-              <td class="num">
+              <td class="num" :class="{ 'is-weak': it.discountRate === 100 }">
                 {{ it.discountRate }}%
               </td>
               <td class="num">
                 {{ money(it.unitPrice) }}
               </td>
-              <td class="num">
-                {{ it.taxRate === 0 ? '—' : `${it.taxRate}%` }}
+              <td class="num" :class="{ 'is-weak': it.taxRate === 0 }">
+                {{ it.taxRate }}%
               </td>
-              <td class="num">
-                {{ it.taxRate === 0 ? '—' : money(it.taxAmount) }}
+              <td class="num" :class="{ 'is-weak': it.taxRate === 0 }">
+                {{ money(it.taxAmount) }}
               </td>
               <td class="num">
                 {{ money(it.amount) }}

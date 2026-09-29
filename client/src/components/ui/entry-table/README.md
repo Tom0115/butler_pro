@@ -130,7 +130,7 @@ interface EntryColumn {
   max?: number;             // 上限（税率/折扣率 100）。落格即见生效值——显示/预览/落库恒等；未声明仅位宽钳制
   warnZero?: boolean;       // 零值警示：0 可疑的 decimal 列（单价/折后单价/数量）浏览态 0 染红（确认提示，红字与校验红描边两通道）
   warnBelow?: (row) => string | null; // 低于下限警示（2026-09-24）：谓词返回文案即染红（与零值同通道）+ 悬停 title；null 不警示
-  weakWhen?: (row) => boolean; // 弱色降噪（2026-09-29）：谓词为真时浏览态文本降为弱色（--et-text-weak）——"有格式输出但无业务含义"的占位（开单空行金额/税额 0.00）；值驱动即改即消、红字警示优先（warnZero/warnBelow）
+  weakWhen?: (row) => boolean; // 弱色降噪（2026-09-29）：谓词为真时浏览态文本降为弱色（--et-text-weak）——"有格式输出但无业务含义"的占位（开单空行金额/税额 0.00、满折扣 100%、免税 0%）；值驱动即改即消、红字警示优先（warnZero/warnBelow）
   suggest?: EntrySuggest;          // 候选补全（见第 11 节），仅可编辑列有效
   onChange?: (row, index) => void; // 本格输入触发的行内联动（见 7.4）
   format?: (row) => string;        // 非编辑态展示格式化

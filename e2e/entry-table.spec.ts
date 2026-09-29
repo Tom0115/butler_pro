@@ -472,7 +472,7 @@ test('校验失败标记：红描边落格与 title、输入即消、行增删�
   await expect(price1).not.toHaveClass(/is-error/);
 });
 
-test('激活列状态标记与满折扣降噪：is-col-active 随激活格切换、折扣率 100 浏览态显示 —', async ({ page }) => {
+test('激活列状态标记与满折扣弱色：is-col-active 随激活格切换、折扣率默认 100 弱色实显', async ({ page }) => {
   // ① 激活列状态标记（2026-09-28 起无视觉——蓝色指示条已移除；类保留为本断言与
   //    activeHeader 辅助的定位契约，亦即"当前列持有激活格"的语义状态）：随激活格切换
   const name1 = await cell(page, 1, '商品名称');
@@ -483,12 +483,19 @@ test('激活列状态标记与满折扣降噪：is-col-active 随激活格切换
   await expect(nameTh).not.toHaveClass(/is-col-active/);
   await expect(page.locator('.entry-table thead th', { hasText: '数量' })).toHaveClass(/is-col-active/);
 
-  // ② 满折扣降噪：折扣率录 100 离格 → 浏览态显示 —（编辑态仍裸值，存储不变）
+  // ② 满折扣弱色实显（2026-09-29 取代 — 降噪：默认值是有语义的真实值，弱色可读可审）：
+  // 折扣率录 100 离格 → 弱色 100%（编辑态仍裸值）；录 88 → 实色 88%（默认弱色、非默认实色）
   const disc1 = await cell(page, 1, '折扣率');
   await disc1.click();
   await disc1.locator('input').fill('100');
   await (await cell(page, 1, '备注')).click();
-  await expect.poll(() => cellText(page, 1, '折扣率')).toBe('—');
+  await expect.poll(() => cellText(page, 1, '折扣率')).toBe('100%');
+  await expect(disc1.locator('.entry-text')).toHaveClass(/is-weak/);
+  await disc1.click();
+  await disc1.locator('input').fill('88');
+  await (await cell(page, 1, '备注')).click();
+  await expect.poll(() => cellText(page, 1, '折扣率')).toBe('88%');
+  await expect(disc1.locator('.entry-text')).not.toHaveClass(/is-weak/);
 });
 
 test('Ctrl+D 复制上一行：空行整行抄上一行、非空/首行无操作、光标保持在原格', async ({ page }) => {

@@ -357,8 +357,13 @@ const columns: EntryColumn[] = [
     minimalDecimal: true,
     // 回退基线 100（空行初始化值；显式删空离格也落 100——与 POS 折扣率同构）
     emptyDefault: '100',
-    // 满折扣降噪：100 浏览态显示 —（每行 100 是最大噪音源，行业空值降噪惯例；编辑态仍裸值）
-    format: (row) => ((row as DemoRow).discount === '100' ? '—' : String((row as DemoRow).discount ?? '')),
+    // 满折扣弱色实显（2026-09-29 取代 — 降噪，与 POS 同款）：默认 100 弱色可读可审、
+    // 非默认实色跳出；浏览带 % 编辑裸值（此前非默认值漏 % 后缀，一并对齐 POS）
+    weakWhen: (row) => String((row as DemoRow).discount ?? '').trim() === '100',
+    format: (row) => {
+      const v = String((row as DemoRow).discount ?? '').trim();
+      return v === '' ? '' : `${v}%`;
+    },
   },
   {
     key: 'priceAfter',

@@ -97,12 +97,14 @@ export function posLineColumns(fns: {
       max: MAX_DISCOUNT_RATE,
       onChange: (row) => fns.onBaseChange(row as PosLine),
       // 浏览态带 % 后缀、编辑态裸数值；空值显示空——"无折扣按 100 计"的兜底在 normRate，
-      // 显示层不强加。满折扣（100）降噪显示 —（每行 100 是最大噪音源，与编码/品牌空值 — 同款
-      // 纯展示糖）；存储/契约仍是裸百分比数字文本，% 也是展示糖
+      // 显示层不强加。满折扣（100）弱色实显（2026-09-29 取代 — 降噪：默认值是有明确语义的
+      // 真实值而非无数据，— 会把"满折"画成"不适用"，审计须点击才能确认，且有 —→100 编辑
+      // 跳变；弱色可读可审、非默认实色跳出，与空行金额 0.00 同一弱色家族）；
+      // 存储/契约仍是裸百分比数字文本，% 也是展示糖
+      weakWhen: (row) => String((row as PosLine).discountRate ?? '').trim() === '100',
       format: (row) => {
         const v = String((row as PosLine).discountRate ?? '').trim();
-        if (v === '') return '';
-        return v === '100' ? '—' : `${v}%`;
+        return v === '' ? '' : `${v}%`;
       },
     },
     {
@@ -138,8 +140,8 @@ export function posLineColumns(fns: {
     // 税率（2026-09-26 价外税口径）：价外加收的税率，自由输入 0–100 两位小数（候选下拉
     // 展示常用法定档，纯参考同单价格面板）；默认 0 = 不加收（DEFAULT_TAX_RATE 唯一事实源，
     // 系统不判断税率合法性——填几客户多付几）；换商品保留手改值（税率跟交易性质不跟档案）。
-    // 0 = 不加收，浏览态降噪显示"—"（与折扣率满折同款）。列序位于金额之后、税额之前
-    // （税率×金额=税额 的算式阅读序，与详情抽屉一致）
+    // 0 = 不加收（默认，浏览态弱色实显 0%——2026-09-29 与满折扣同款取代 —）。列序位于金额之后、
+    // 税额之前（税率×金额=税额 的算式阅读序，与详情抽屉一致）
     {
       key: 'taxRate',
       label: '税率',
@@ -153,11 +155,12 @@ export function posLineColumns(fns: {
       min: 0,
       max: 100,
       suggest: fns.taxRateSuggest,
-      // 浏览态带 % 后缀（与折扣率同款"浏览带格式、编辑裸值"）；存储/契约是裸百分比数字
+      // 浏览态带 % 后缀（与折扣率同款"浏览带格式、编辑裸值"）；0 为默认不加收 → 弱色实显
+      // （有效行税额列的 0.00 是真算值、恒实色）；存储/契约是裸百分比数字
+      weakWhen: (row) => String((row as PosLine).taxRate ?? '').trim() === '0',
       format: (row) => {
         const v = String((row as PosLine).taxRate ?? '').trim();
-        if (v === '') return '';
-        return v === '0' ? '—' : `${v}%`;
+        return v === '' ? '' : `${v}%`;
       },
     },
     // 税额（计算列只读）：round2(行金额 × 税率/100)，与服务端 taxOf 同口径——预览 = 落库。

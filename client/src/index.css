@@ -100,6 +100,12 @@
   .doc-table .ctr {
     text-align: center;
   }
+  /* 弱色降噪（2026-09-29，与 EntryTable weakWhen 同语义）："有值但无业务含义"的默认值降档
+     （详情页满折扣 100%、免税 0% / ¥0.00）——真实可读可审、视觉退后；— 保留给 null 无数据
+     （自定义行的编码/规格等），两者不再混用 */
+  .doc-table td.is-weak {
+    color: rgba(0, 0, 0, 0.45);
+  }
   /* 焊接合计条形态（详情页表外合计条）：去底框让位给紧贴的合计条（其自带左/右/下框） */
   .doc-table.is-flush-bottom {
     border-bottom: none;
