@@ -1,8 +1,9 @@
 <script setup lang="ts">
 defineOptions({ name: 'PurchaseConfirm' });
-import { NButton, NCard, NInput } from 'naive-ui';
+import { NButton, NCard, NInput, NSpin } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { editableStringCell, DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
+import type { EntryColumn, EntryRow } from '@/components/ui/entry-table';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { purchaseApi } from '@/api/purchase';
@@ -15,9 +16,11 @@ import { cmpMoney, lineAmountText, subText, sumText } from '@/utils/money';
  * 实收数量/单价可改（允许超收赠品、到货议价）；本批运费按实收金额比例摊入成本（A6）。
  * 确认动作（服务端单事务）：加库存 + 重算移动加权均价 + 最近进价/默认供应商联动。
  * 金额/数量（money.md string 模式）：行状态与提交均为 canonical 文本。
+ * 2026-09-29 编辑岛收口：AG Grid editableStringCell 换 EntryTable（fixed-rows 固定行——
+ * 行由采购单明细定义，不可增删；行对象页面持有、组件原位写值）。
  */
 
-interface ConfirmRow {
+interface ConfirmRow extends EntryRow {
   itemId: number;
   productId: number;
   productName: string;
@@ -67,10 +70,6 @@ watch(
   { immediate: true },
 );
 
-function patch(itemId: number, part: Partial<ConfirmRow>) {
-  rows.value = rows.value.map((r) => (r.itemId === itemId ? { ...r, ...part } : r));
-}
-
 // 预览：行金额与合计（仅展示，与服务端 lineAmount/add 同口径，以落库为准）
 const subtotal = computed(() =>
   sumText(...rows.value.map((r) => lineAmountText(r.lastRecvPrice, r.lastRecvQty))),
@@ -100,53 +99,45 @@ async function submit() {
   }
 }
 
-const recvQtyCell = editableStringCell<ConfirmRow>({
-  read: (row) => row.lastRecvQty,
-  write: (row, v) => patch(row.itemId, { lastRecvQty: v || '0' }),
-  min: '0',
-  precision: 2,
-  width: 120,
-});
-const recvPriceCell = editableStringCell<ConfirmRow>({
-  read: (row) => row.lastRecvPrice,
-  write: (row, v) => patch(row.itemId, { lastRecvPrice: v || '0' }),
-  min: '0',
-  precision: 2,
-  width: 120,
-});
-
-const columns: DataTableColumn<ConfirmRow>[] = [
+// 行金额列（计算列只读）：canonical 乘算 + money 千分位，与服务端 lineAmount 同口径
+const columns: EntryColumn[] = [
+  // 商品名称 = 弹性列（不设 width，吸收宽屏余量与拖拽增量）
+  { key: 'productName', label: '商品', editable: false },
   {
-    field: 'productName',
-    headerName: '商品',
-    flex: 1,
-    minWidth: 160,
-    tooltipField: 'productName',
-  },
-  {
-    colId: 'ordered',
-    headerName: '订购 / 已收',
+    key: 'ordered',
+    label: '订购 / 已收',
     width: 120,
-    valueGetter: (p) => (p.data ? `${p.data.orderedQty} / ${p.data.receivedQty}` : ''),
+    editable: false,
+    format: (row) => `${(row as ConfirmRow).orderedQty} / ${(row as ConfirmRow).receivedQty}`,
   },
   {
-    field: 'lastRecvQty',
-    headerName: '本次实收',
-    width: 150,
-    cellRenderer: recvQtyCell,
+    key: 'lastRecvQty',
+    label: '本次实收',
+    width: 130,
+    align: 'right',
+    inputMode: 'decimal',
+    // 语义值域下限：退出激活归一钳制（负数不是实收数）；0 = 本批不收该行（分批到货合法，不设零值警示）
+    emptyDefault: '0',
+    min: 0,
   },
   {
-    field: 'lastRecvPrice',
-    headerName: '实收单价',
-    width: 150,
-    cellRenderer: recvPriceCell,
+    key: 'lastRecvPrice',
+    label: '实收单价',
+    width: 130,
+    align: 'right',
+    inputMode: 'decimal',
+    // 0 = 赠品（合法，不设零值警示）
+    emptyDefault: '0',
+    min: 0,
   },
   {
-    colId: 'amount',
-    headerName: '行金额',
+    key: 'amount',
+    label: '行金额',
     width: 110,
-    valueGetter: (p) => (p.data ? lineAmountText(p.data.lastRecvPrice, p.data.lastRecvQty) : '0'),
-    valueFormatter: (p) => money(p.value),
+    align: 'right',
+    editable: false,
+    format: (row) =>
+      money(lineAmountText((row as ConfirmRow).lastRecvPrice, (row as ConfirmRow).lastRecvQty)),
   },
 ];
 </script>
@@ -160,19 +151,24 @@ const columns: DataTableColumn<ConfirmRow>[] = [
       确认后：按实收数量加库存、按实收单价与运费摊入重算移动加权均价、更新该供应商为本批商品默认供应商。
     </p>
 
-    <data-table
-      row-key="itemId"
-      size="small"
-      :grid-options="{ domLayout: 'autoHeight' }"
-      :columns="columns"
-      :row-data="rows"
-      :loading="isFetching"
+    <n-spin
+      v-if="isFetching && rows.length === 0"
+      style="display: block; margin: 80px auto; width: fit-content"
     />
-    <div style="margin-top: 8px; display: flex; justify-content: flex-end">
-      <span>
-        本批实收金额：<strong>{{ money(subtotal) }}</strong>
-      </span>
-    </div>
+    <template v-else>
+      <entry-table
+        caption="收货明细"
+        persistence-key="purchase-confirm"
+        fixed-rows
+        :columns="columns"
+        :rows="rows"
+      />
+      <div style="margin-top: 8px; display: flex; justify-content: flex-end">
+        <span>
+          本批实收金额：<strong>{{ money(subtotal) }}</strong>
+        </span>
+      </div>
+    </template>
 
     <n-card
       size="small"
