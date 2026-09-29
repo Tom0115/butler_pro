@@ -42,6 +42,9 @@ const props = withDefaults(
     // 该格标记、行增删（长度变化）全清（下标锚定的标记在增删行后必然错位，宁可全清待重新保存
     // 再标）；保存成功传空对象即可
     cellErrors?: Record<string, string>;
+    // 固定行文档（盘点快照这类行由外部定义的单据）：隐藏行内 ⊕⊖、Ctrl+D 禁用、末行末格
+    // Enter/Tab 不请求插行——行集合不可变，键盘流只在既有行间推进（首格/末格即边界）
+    fixedRows?: boolean;
   }>(),
   {
     caption: '明细',
@@ -50,6 +53,7 @@ const props = withDefaults(
     totalsLabel: '合计',
     totalsNote: undefined,
     showColumnSettings: true,
+    fixedRows: false,
   },
 );
 
@@ -108,6 +112,7 @@ const { effectiveWidth, setColEl, onResizeStart, resetWidth } = useColumnWidth({
 const cell = useActiveCell<Row>({
   rows: () => props.rows,
   columns: () => visibleColumns.value,
+  canInsertRows: () => !props.fixedRows,
   emit: {
     activeCellChange: (c) => emit('active-cell-change', c),
     insertRow: (index) => emit('insert-row', index),
@@ -268,7 +273,8 @@ function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: EntryColumn) {
   if (e.isComposing) return;
   if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === 'd' || e.key === 'D')) {
     e.preventDefault();
-    requestCopyAbove(rowIndex);
+    // 固定行文档禁抄行：把另一商品的数抄进本行是误操作高发路径，拦截且不外抛
+    if (!props.fixedRows) requestCopyAbove(rowIndex);
     return;
   }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -365,7 +371,11 @@ defineExpose({
 </script>
 
 <template>
-  <div class="entry-table-root" :style="{ '--et-idx-w': `${IDX_COL_WIDTH}px` }">
+  <div
+    class="entry-table-root"
+    :class="{ 'is-fixed-rows': fixedRows }"
+    :style="{ '--et-idx-w': `${IDX_COL_WIDTH}px` }"
+  >
     <div class="entry-table-wrap">
       <table ref="tableEl" class="entry-table">
         <caption class="sr-only">
@@ -423,7 +433,8 @@ defineExpose({
           >
             <td class="idx">
               <span class="idx-num">{{ ri + 1 }}</span>
-              <span class="row-ops">
+              <!-- 固定行文档（fixedRows）无行操作：不渲染 .row-ops（CSS 的序号让位也随之不生效，悬停恒显序号） -->
+              <span v-if="!fixedRows" class="row-ops">
                 <button
                   type="button"
                   class="row-op is-add"
@@ -772,7 +783,8 @@ defineExpose({
   color: var(--et-text-weak);
 }
 
-/* 序号格即行把手：悬停该行时序号让位给行操作（加=下方插入、减=删除），悬停才出现，平时零噪音 */
+/* 序号格即行把手：悬停该行时序号让位给行操作（加=下方插入、减=删除），悬停才出现，平时零噪音。
+   序号让位按 .is-fixed-rows 作用域排除——固定行文档不渲染 .row-ops，悬停必须恒显序号（否则悬停成空格） */
 .row-ops {
   display: none;
   align-items: center;
@@ -781,7 +793,7 @@ defineExpose({
   height: 100%;
 }
 
-.entry-table tbody tr:hover .idx-num {
+.entry-table-root:not(.is-fixed-rows) .entry-table tbody tr:hover .idx-num {
   display: none;
 }
 

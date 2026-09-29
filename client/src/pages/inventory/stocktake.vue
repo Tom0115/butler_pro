@@ -38,7 +38,11 @@ const canAdjust = has('inventory.adjust');
 
 const detailId = ref<number | null>(null);
 const createOpen = ref(false);
-const editRows = reactive<Record<number, string>>({});
+// 盘点明细行状态归 StocktakeItemsTable（EntryTable 契约）；保存经方法协议取录入、保存成功后重灌
+const itemsTableRef = ref<{
+  editedItems: () => Array<{ itemId: number; actualQty: string }>;
+  syncFromDetail: () => void;
+} | null>(null);
 const { page, pageSize, pagination } = usePagination();
 
 const listQuery = useQuery({
@@ -66,7 +70,10 @@ const { mutate: saveMutate } = useMutation({
   onSuccess: () => {
     toastSuccess('实盘已保存');
     invalidate();
-    void queryClient.invalidateQueries({ queryKey: ['inventory', 'stocktake', 'detail', detailId] });
+    // 明细重灌等 detail 刷新到位（服务端 canonical 展示 + 脏标记清零）
+    void queryClient
+      .invalidateQueries({ queryKey: ['inventory', 'stocktake', 'detail', detailId] })
+      .then(() => itemsTableRef.value?.syncFromDetail());
   },
 });
 
@@ -87,21 +94,13 @@ const { mutate: cancelMutate } = useMutation({
   },
 });
 
-function onEditItem(itemId: number, qty: string) {
-  editRows[itemId] = qty; // 原地写入：不替换对象，避免列定义重建打断输入焦点
-}
-
 function openDetail(id: number) {
   detailId.value = id;
-  Object.keys(editRows).forEach((k) => delete editRows[Number(k)]);
 }
 
 function saveActual() {
   if (!detailData.value) return;
-  const items = Object.entries(editRows).map(([itemId, actualQty]) => ({
-    itemId: Number(itemId),
-    actualQty,
-  }));
+  const items = itemsTableRef.value?.editedItems() ?? [];
   if (items.length === 0) {
     toastWarning('请先录入实盘数量');
     return;
@@ -268,10 +267,9 @@ const drawerOpen = computed({
             </strong>
           </div>
           <stocktake-items-table
+            ref="itemsTableRef"
             :detail="detailData"
             :can-edit="detailData.canSave && canStocktake"
-            :edit-rows="editRows"
-            @edit="onEditItem"
           />
         </template>
       </n-drawer-content>

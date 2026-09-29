@@ -316,6 +316,10 @@ const nameSuggest = new URLSearchParams(window.location.search).has('real')
   ? productSuggest()
   : mockProductSuggest;
 
+// 固定行文档形态（fixedRows）：URL ?fixed=1 启用——行集合不可变（隐藏 ⊕⊖、禁 Ctrl+D、
+// 末行末格 Enter 不续行）；e2e 用例载体（生产样例：盘点明细 StocktakeItemsTable）
+const fixedRows = new URLSearchParams(window.location.search).has('fixed');
+
 // 绑定系统商品的行锁身份字段（lockedWhen 行级锁，谓词 = 已选商品）：名称格锁后有 suggest，降级为重搜入口；
 // 规格/单位硬锁（不可激活）；散客自定义行（productId 为空）全放开
 const lockIdentity = (row: Record<string, unknown>) => row.productId != null;
@@ -548,6 +552,7 @@ onMounted(() => {
         :rows="rows"
         :totals="totals"
         :cell-errors="demoCellErrors"
+        :fixed-rows="fixedRows"
         caption="开单明细"
         persistence-key="dev-entry-table"
         @insert-row="insertRow"

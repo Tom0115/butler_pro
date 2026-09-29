@@ -214,6 +214,35 @@ test('Enter 跳格链：行内逐格、静态列跳过、行尾落下一行首�
   await expect(rows).toHaveCount(5);
 });
 
+test('固定行文档（?fixed=1）：无 ⊕⊖、末行末格 Enter 不续行、Ctrl+D 禁抄、悬停序号恒显', async ({ page }) => {
+  await page.goto(`${DEMO}?fixed=1`);
+  await expect(page.locator('.entry-table-root')).toHaveClass(/is-fixed-rows/);
+  await expect(page.locator('.row-op')).toHaveCount(0);
+
+  // 末行末格（备注）Enter → 不请求插行：行数不变、编辑态驻留原格
+  const rows = page.locator('.entry-table tbody tr');
+  const count = await rows.count();
+  const lastCell = await cell(page, count - 1, '备注');
+  await lastCell.click();
+  await lastCell.locator('input').press('Enter');
+  await expect(rows).toHaveCount(count);
+  await expect.poll(() => activeHeader(page)).toBe('备注');
+
+  // Ctrl+D 禁抄：首行录名、次行空名格 Ctrl+D 不被抄入（自由行模式下该路径会复制上一行）
+  const r0name = await cell(page, 0, '商品名称');
+  await r0name.click();
+  await r0name.locator('input').fill('甲');
+  await page.locator('.entry-cell.is-active input').press('Escape'); // 关候选层
+  const r1name = await cell(page, 1, '商品名称');
+  await r1name.click();
+  await r1name.locator('input').press('Control+d');
+  await expect(r1name.locator('input')).toHaveValue('');
+
+  // 悬停序号恒显（自由行模式悬停时序号让位给 ⊕⊖，固定行无让位）
+  await rows.nth(0).hover();
+  await expect(rows.nth(0).locator('.idx-num')).toBeVisible();
+});
+
 test('面板：勾选显隐即时生效与落盘、唯一可见列禁用守卫、重置回默认集', async ({ page }) => {
   await page.locator('button[aria-label="配置展示列"]').click();
   const rows = page.locator('.col-settings-row');

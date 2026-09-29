@@ -26,6 +26,9 @@ export interface ActiveCell<Row extends EntryRow> {
 export function useActiveCell<Row extends EntryRow>(options: {
   rows: () => Row[];
   columns: () => EntryColumn[];
+  // 固定行文档（fixedRows）传 () => false：末行末格 Enter/Tab 不请求插行（行集合不可变）；
+  // 缺省恒真（自由行文档照旧续行）
+  canInsertRows?: () => boolean;
   emit: {
     activeCellChange: (cell: { row: number; key: string } | null) => void;
     insertRow: (index: number) => void;
@@ -263,8 +266,10 @@ export function useActiveCell<Row extends EntryRow>(options: {
 
   // ---------------- 行增删意图 ----------------
 
-  // 请求在 index 处插入一行；消费方若在事件里同步插入，则把焦点落到新行首个可编辑列（异步插入的场景由消费方自行 focusCell）
+  // 请求在 index 处插入一行；消费方若在事件里同步插入，则把焦点落到新行首个可编辑列（异步插入的场景由消费方自行 focusCell）。
+  // 固定行文档（canInsertRows 为假）不外抛——moveNext 末行末格的续行请求在此一并拦下（键盘流到末行即边界）
   function requestInsert(index: number) {
+    if (options.canInsertRows && !options.canInsertRows()) return;
     const before = options.rows().length;
     options.emit.insertRow(index);
     const key = navColumnsOf(rowAt(index))[0]?.key;
