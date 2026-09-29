@@ -18,7 +18,7 @@ declare module 'vue' {
     AppTabBar: typeof import('./src/components/layout/tabbar/AppTabBar.vue')['default']
     CatalogPage: typeof import('./src/components/shells/CatalogPage.vue')['default']
     CategoryCascader: typeof import('./src/components/domain/CategoryCascader.vue')['default']
-    ColumnSettingsPanel: typeof import('./src/components/ui/entry-table/ColumnSettingsPanel.vue')['default']
+    ColumnSettingsPanel: typeof import('./src/components/ui/table-kernel/ColumnSettingsPanel.vue')['default']
     CustomerSelect: typeof import('./src/components/domain/CustomerSelect.vue')['default']
     DataTable: typeof import('./src/components/ui/data-table/DataTable.vue')['default']
     DocShell: typeof import('./src/components/shells/DocShell.vue')['default']

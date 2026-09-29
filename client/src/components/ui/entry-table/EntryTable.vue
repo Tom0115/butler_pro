@@ -1,22 +1,30 @@
 <script setup lang="ts" generic="Row extends EntryRow">
 import { computed, ref, watch, watchEffect } from 'vue';
 import UiIcon from '../ui-icon/UiIcon.vue';
-import ColumnSettingsPanel from './ColumnSettingsPanel.vue';
 import EntrySuggestLayer from './EntrySuggestLayer.vue';
 import { sanitizeMoneyInput } from '@/utils/money-input';
-import { alignClass, writeCell } from './cell';
+import { writeCell } from './cell';
 import { isStatic, useActiveCell } from './use-active-cell';
-import { useColumnSettings } from './use-column-settings';
-import { IDX_COL_WIDTH, useColumnWidth } from './use-column-width';
+import {
+  ColumnSettingsPanel,
+  alignClass,
+  useColumnSettings,
+  useColumnWidth,
+} from '@/components/ui/table-kernel';
 import { useSuggest } from './use-suggest';
 import type { EntryColumn, EntryRow, EntryTotalSegment } from './types';
 
 defineOptions({ name: 'EntryTable' });
 
+// 序号列宽度（px）——与 CSS 的 --et-idx-w 单源：根元素内联绑定该 CSS 变量，
+// 样式侧只 var() 引用不再写字面量，改宽度只动这里（内核 useColumnWidth 的 leadColumnWidth 同源引用）
+const IDX_COL_WIDTH = 56;
+
 // 开单专用表格（脱离 DataTable/AG Grid 的键入密集封装）。本文件只留装配、主表格模板与骨架样式；
 // 设计决策与接入指南见同目录 README.md 与 AGENTS.md frontend.md「EntryTable」节，要点：
 // - 行数据由消费方持有（rows 传入，组件原位改值不换行对象）；增删意图经 insert-row/delete-row 外抛
-// - 编辑态/候选/列宽/列配置四个 composable 同目录，候选下拉层与列配置面板为子组件
+// - 编辑态/候选两个 composable 同目录；列宽/列配置原语在 table-kernel（与 DisplayTable 共享，
+//   2026-09-29 抽内核）；候选下拉层为子组件
 // - 序号列组件自有（配置入口 + 行操作 ⊕⊖ + 合计标签，sticky 冻结）；sticky 依赖 separate 边框
 
 const props = withDefaults(
@@ -84,7 +92,7 @@ const tableEl = ref<HTMLTableElement | null>(null);
 // ---------------- 装配：列配置（显隐/顺序） / 列宽 / 编辑态 / 候选 ----------------
 
 // 配置面板的数据面（hiddenKeys + orderKeys + 持久化），可见列派生后贯穿下方所有装配与模板；
-// 面板视图与拖拽逻辑在 ColumnSettingsPanel.vue
+// composable 与面板视图都在 table-kernel（与 DisplayTable 共享）
 const {
   hiddenKeys,
   orderedColumns,
@@ -95,6 +103,8 @@ const {
 } = useColumnSettings({
   columns: () => props.columns,
   persistenceKey: () => props.persistenceKey,
+  // 既有命名空间：老用户已存的列配置 key 一字不改（butler-entry-table-cols:<key>）
+  storageNamespace: () => 'butler-entry-table',
   emitVisibility: (keys) => emit('column-visibility-change', keys),
   emitOrder: (keys) => emit('column-order-change', keys),
 });
@@ -105,6 +115,9 @@ const visibleColumns = computed(() =>
 const { effectiveWidth, setColEl, onResizeStart, resetWidth } = useColumnWidth({
   columns: () => visibleColumns.value,
   persistenceKey: () => props.persistenceKey,
+  // 既有命名空间：老用户已拖的列宽 key 一字不改（butler-entry-table-widths:<key>）
+  storageNamespace: () => 'butler-entry-table',
+  leadColumnWidth: () => IDX_COL_WIDTH,
   tableEl,
   emit: (change) => emit('column-width-change', change),
 });
@@ -537,8 +550,8 @@ defineExpose({
 
 <style scoped>
 /* 行高/内边距/配色收口成变量：改一处全联动。声明在组件根上，子树（含候选下拉层）经 DOM 继承；
-   列配置面板 teleport 到 body 不在根子树内，其用到的变量在 ColumnSettingsPanel 内另行声明。
-   --et-idx-w 不在此声明——单源在 use-column-width 的 IDX_COL_WIDTH 常量，根元素内联绑定。
+   列配置面板在 table-kernel，token 自持声明（--tk-*）不依赖本根子树。
+   --et-idx-w 不在此声明——单源在 script 的 IDX_COL_WIDTH 常量，根元素内联绑定。
    全局色/尺寸接 index.css @theme token（主色/危险色/焦点浅蓝接品牌 token；2026-09-28 起
    边框/表头底/行高/格距/悬停灰/字号改饮 --tbl-* 表格 token——三种表格物种统一样式源，
    fallback 值保持组件独立自足）；文本红等语义局部值仍组件内声明 */

@@ -324,7 +324,7 @@ EntryTable 根是 `width:100%; height:100%`，滚动容器 `overflow:auto + cont
 
 ## 16. 主题与样式
 
-- 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`：`--et-row-h: 34px`、`--et-border`、`--et-primary`/`--et-error`/`--et-highlight-bg`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-error-text`（零值文本红，比描边红深一档——红字会落在激活行浅蓝底上，要过文本 AA 4.5）、`--et-row-hover`（行悬停中性灰 `#f5f5f5`，瞬态「路过」）、`--et-row-active-bg`（激活行焦点浅蓝，接 `--color-primary-bg`）、`--et-th-bg`、`--et-text(-weak)`、`--et-scroll-thumb(-hover)`（主表格与候选下拉滚动条共用配方：8px 细条圆角、hover 显色、透明轨道，2026-09-22）。行状态色按语义分色（2026-09-22 互换旧值——旧序蓝悬停+灰激活行层级倒挂，瞬态信号强于持续焦点）：蓝=焦点/选中（激活行、候选键盘高亮、面板落位指示），灰=路过（行悬停），强度阶梯 悬停灰 < 激活蓝 < 激活格白底+2px 描边；悬停经 `:not(.is-row-active)` 不作用于激活行。`--et-idx-w` 单源于 use-column-width 的 `IDX_COL_WIDTH` 常量（根元素内联绑定）。**teleport 到 body 的两个浮层**——列配置面板（ColumnSettingsPanel）与候选下拉层（EntrySuggestLayer）——不在根子树内，各自用到的变量在组件内另行声明（坑㉛ 同款断链防护，两处同步改）。
+- 行高/内边距/配色收口为 `--et-*` 变量，声明在 `.entry-table-root`：`--et-row-h: 34px`、`--et-border`、`--et-primary`/`--et-error`/`--et-highlight-bg`（接全局 token `--color-primary`/`--color-error`/`--color-primary-bg`，改品牌色两处同步）、`--et-error-text`（零值文本红，比描边红深一档——红字会落在激活行浅蓝底上，要过文本 AA 4.5）、`--et-row-hover`（行悬停中性灰 `#f5f5f5`，瞬态「路过」）、`--et-row-active-bg`（激活行焦点浅蓝，接 `--color-primary-bg`）、`--et-th-bg`、`--et-text(-weak)`、`--et-scroll-thumb(-hover)`（主表格与候选下拉滚动条共用配方：8px 细条圆角、hover 显色、透明轨道，2026-09-22）。行状态色按语义分色（2026-09-22 互换旧值——旧序蓝悬停+灰激活行层级倒挂，瞬态信号强于持续焦点）：蓝=焦点/选中（激活行、候选键盘高亮、面板落位指示），灰=路过（行悬停），强度阶梯 悬停灰 < 激活蓝 < 激活格白底+2px 描边；悬停经 `:not(.is-row-active)` 不作用于激活行。`--et-idx-w` 单源于 EntryTable.vue 的 `IDX_COL_WIDTH` 常量（根元素内联绑定，2026-09-29 抽内核时随装配留本体）。**teleport 到 body 的浮层**——列配置面板（table-kernel 的 ColumnSettingsPanel）变量自持 `--tk-*`（trigger 与弹层内容两处兜齐声明，坑㉛ 同款断链防护，与皮肤 token 解耦）；候选下拉层（EntrySuggestLayer）不在根子树内，用到的 `--et-*` 变量在组件内另行声明（两处同步改）。
 - 主表格滚动条为原生样式化（细条圆角、hover 显色，Firefox 走标准属性降级）；吸顶表头/序号列左冻结两段 sticky，`scroll-padding` 避让（合计条在滚动区外，无需避让）。
 - 样式都是 scoped；对 naive 渲染的 DOM（面板里的 n-scrollbar 等）写样式必须走 attrs 内联或声明式 props（坑?）。
 - 无障碍：`caption`（sr-only）、输入框 `aria-label`=列名、suggest 格 `aria-autocomplete/aria-expanded`、下拉 `role=listbox/option`。
@@ -357,18 +357,19 @@ input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }
 ```
 entry-table/
 ├── EntryTable.vue           # 装配 + 主表格模板 + 骨架样式（对外 API 全在这）
-├── ColumnSettingsPanel.vue  # 「配置展示列」面板：显隐勾选 + 行拖拽调序 + 位置墙（数据面经 props/emits 对接 useColumnSettings）
 ├── EntrySuggestLayer.vue    # 候选下拉层（纯展示，Teleport body 的 fixed 层；定位样式由上层算好传入）
-├── cell.ts                  # 共享小工具：writeCell（行值写入）/ alignClass / cssWidth
+├── cell.ts                  # 编辑域工具：writeCell（展示工具 alignClass/cssWidth 在 table-kernel）
 ├── types.ts                 # EntryRow / EntryColumn / EntrySuggest / EntrySuggestColumn
 ├── suggest.ts               # defineSuggest：带 Item 类型推导的候选配置声明（对外 API）
 ├── highlight.ts             # 候选命中词分词/高亮（splitKeywords/highlightText，EntrySuggestLayer 消费）
 ├── suggest-geometry.ts      # 候选层几何单源：行高/上限常量 + 高度估算 + fixed 视口定位纯函数（computeSuggestStyle；EntrySuggestLayer 与 use-suggest 共同依赖）
 ├── use-active-cell.ts       # 编辑态状态机：激活格快照/硬锁与重搜入口/按行跳格链 navColumnsOf
 ├── use-suggest.ts           # 候选状态机：防抖竞态/pickJumpTo/滚动退场（定位计算在 suggest-geometry.ts）
-├── use-column-width.ts      # 列宽：拖拽 rAF 直写 col + 持久化（IDX_COL_WIDTH 序号列宽单源）
-├── use-column-settings.ts   # 列显隐 + 顺序 + 持久化（位置墙谓词 canDragTo 在面板组件内）
 └── index.ts                 # 桶导出
+
+列宽拖拽+持久化 / 列显隐+顺序+持久化 / 配置面板三件在 `components/ui/table-kernel/`
+（2026-09-29 抽内核，与 DisplayTable 共享；storageNamespace 传 'butler-entry-table'，
+老用户的列宽/列配置 localStorage key 一字不改）。
 ```
 
 领域适配器 `components/domain/product-suggest.ts`（商品候选）；消费方私有列定义放页面目录（如 `pages/sale/pos-line-columns.ts`）。

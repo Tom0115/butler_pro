@@ -1,17 +1,22 @@
 import { computed, shallowRef } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
-import type { EntryColumn } from './types';
+import type { KernelColumn } from './types';
 
 type StoredCols = { order?: unknown; hidden?: unknown } | null;
 
-export function useColumnSettings(options: {
-  columns: () => EntryColumn[];
+// 列显隐 + 顺序 + 持久化（表格内核件）：数据面在 composable，面板视图在 ColumnSettingsPanel，
+// 皮肤装配两者。持久化 key = `${storageNamespace}-cols:${persistenceKey}`（未配 persistenceKey
+// 走内存，仅本次挂载有效）
+export function useColumnSettings<Col extends KernelColumn>(options: {
+  columns: () => Col[];
   persistenceKey: () => string | undefined;
+  // 持久化命名空间（皮肤传自己的，如 'butler-entry-table'）——EntryTable 传既有值保证老用户配置不丢
+  storageNamespace: () => string;
   emitVisibility: (hiddenKeys: string[]) => void;
   emitOrder: (orderKeys: string[]) => void;
 }) {
   const stored = useLocalStorage<StoredCols>(
-    () => `butler-entry-table-cols:${options.persistenceKey() ?? 'volatile'}`,
+    () => `${options.storageNamespace()}-cols:${options.persistenceKey() ?? 'volatile'}`,
     null,
     {
       listenToStorageChanges: false,
@@ -88,7 +93,7 @@ export function useColumnSettings(options: {
   }
 
   // 有效顺序：orderKeys 里的列按其排序（剔除已删列），其余按定义顺序追加
-  const orderedColumns = computed<EntryColumn[]>(() => {
+  const orderedColumns = computed<Col[]>(() => {
     const defined = options.columns();
     if (orderKeys.value.length === 0) return defined;
     const byKey = new Map(defined.map((c) => [c.key, c] as const));

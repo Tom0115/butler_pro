@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
-import { alignClass, cssWidth } from './cell';
+import { alignClass, cssWidth } from '@/components/ui/table-kernel';
 import { highlightText, splitKeywords } from './highlight';
 import { SG_ROW_H, SG_STACKED_ROW_H, SG_TH_H } from './suggest-geometry';
 import type { EntrySuggest, EntrySuggestColumn } from './types';

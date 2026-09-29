@@ -1,15 +1,11 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue';
 import { useLocalStorage } from '@vueuse/core';
 import { cssWidth } from './cell';
-import type { EntryColumn } from './types';
-
-// 序号列宽度（px）——与 CSS 的 --et-idx-w 单源：EntryTable 根元素内联绑定该 CSS 变量，
-// 样式侧只 var() 引用不再写字面量，改宽度只动这里
-export const IDX_COL_WIDTH = 56;
+import type { KernelColumn } from './types';
 
 // 一次拖拽会话的瞬时状态（不进响应式：拖拽期间直写 DOM，Vue 状态零变动）
-interface ResizeDrag {
-  col: EntryColumn;
+interface ResizeDrag<Col> {
+  col: Col;
   colEl: HTMLTableColElement;
   handle: HTMLElement;
   startX: number;
@@ -20,16 +16,21 @@ interface ResizeDrag {
   widths: Map<string, number>;
 }
 
-// 列宽（定义 + 拖拽覆盖 + 持久化）：
-// - 覆盖值（列 key → px）优先于列定义 width，按 persistenceKey 落 localStorage（butler-entry-table-widths:<key>，
-//   读写/配额异常/损坏兜底托管给 @vueuse/core useLocalStorage；未配 persistenceKey 走内存 ref 不落盘）
+// 列宽（定义 + 拖拽覆盖 + 持久化）——表格内核件，EntryTable / DisplayTable 共用：
+// - 覆盖值（列 key → px）优先于列定义 width，按 persistenceKey 落 localStorage
+//   （key = `${storageNamespace}-widths:${persistenceKey}`，未配 persistenceKey 走内存 ref 不落盘）
 // - 拖拽 = 表头右缘手柄 + Pointer Events（setPointerCapture，鼠标/触屏统一）；拖拽期间 rAF 合帧直写 <col> 宽度
 //   （原生重排，tbody 零 DOM 变动、不进 Vue 状态），松手才提交覆盖值；双击手柄重置，单击不落覆盖值
 // - 无弹性列（全部定宽）时表格总宽跟随列宽之和（横向滚动消化），拖拽才不会被浏览器按比例"回弹"；
-//   有弹性列时保持 width:100%，增量由弹性列吸收
-export function useColumnWidth(options: {
-  columns: () => EntryColumn[];
+//   有弹性列时保持 width:100%，增量由弹性列吸收（表格 min-width = 前导固定列宽 + Σ各列宽，弹性列按
+//   MIN_COL_WIDTH 下限计——min-width 只引用声明值，禁止引用渲染宽，正反馈固化是坑㊚）
+export function useColumnWidth<Col extends KernelColumn>(options: {
+  columns: () => Col[];
   persistenceKey: () => string | undefined;
+  // 持久化命名空间（皮肤传自己的，如 'butler-entry-table'）——EntryTable 传既有值保证老用户列宽不丢
+  storageNamespace: () => string;
+  // 前导固定列的像素宽（EntryTable 序号列 56；无前导固定列的皮肤不传，默认 0）
+  leadColumnWidth?: () => number;
   tableEl: Ref<HTMLTableElement | null>;
   emit: (change: { key: string; width: number | null }) => void;
 }) {
@@ -40,7 +41,7 @@ export function useColumnWidth(options: {
 
   const volatileWidths = ref<Record<string, number>>({});
   const storedWidths = useLocalStorage<Record<string, number>>(
-    () => `butler-entry-table-widths:${options.persistenceKey() ?? 'volatile'}`,
+    () => `${options.storageNamespace()}-widths:${options.persistenceKey() ?? 'volatile'}`,
     {},
     {
       listenToStorageChanges: false,
@@ -74,28 +75,28 @@ export function useColumnWidth(options: {
   // ---------------- 宽度解析 ----------------
 
   // 列实际宽度：拖拽覆盖值 > 列定义（数字按 px，字符串原样）；undefined = 弹性列，均分剩余空间
-  function effectiveWidth(col: EntryColumn): string | undefined {
+  function effectiveWidth(col: Col): string | undefined {
     const override = widthOverrides.value[col.key];
     if (override != null) return `${override}px`;
     return cssWidth(col.width);
   }
 
   // 列定义宽的 px 数值（含拖拽覆盖后的 px）；百分比/未定宽返回 undefined
-  function definedPx(col: EntryColumn): number | undefined {
+  function definedPx(col: Col): number | undefined {
     const w = effectiveWidth(col);
     const n = w?.endsWith('px') ? Number.parseFloat(w) : Number.NaN;
     return Number.isFinite(n) ? n : undefined;
   }
 
   // 列的像素宽：px 定义直接取数；百分比/未定宽从当前渲染尺寸物化
-  function pixelWidth(col: EntryColumn): number {
+  function pixelWidth(col: Col): number {
     return definedPx(col) ?? colEls.get(col.key)?.getBoundingClientRect().width ?? MIN_COL_WIDTH;
   }
 
   // 列参与"表格最小宽"计算：定宽列（含拖拽覆盖后的 px）按定义；弹性/百分比列按 MIN_COL_WIDTH 下限。
   // 弹性列的当前渲染宽是 min-width 的产物而非来源，纳入会形成正反馈把撑大的宽度固化
   // （重置缩不回、小增量拖拽不由弹性列吸收而是整表变宽）
-  function minColumnWidth(col: EntryColumn): number {
+  function minColumnWidth(col: Col): number {
     return definedPx(col) ?? MIN_COL_WIDTH;
   }
 
@@ -112,12 +113,12 @@ export function useColumnWidth(options: {
 
   // ---------------- 表格总宽同步 ----------------
 
-  let drag: ResizeDrag | null = null;
+  let drag: ResizeDrag<Col> | null = null;
 
   // 各列参与"表格最小宽"的像素和。只有拖拽中的列取实时值（此刻覆盖值还没提交），
   // 松手后覆盖值生效、表达式自然一致——其余调用点传空 Map 即全按定义/下限计
   function totalWidth(widths: Map<string, number>): number {
-    let sum = IDX_COL_WIDTH;
+    let sum = options.leadColumnWidth?.() ?? 0;
     for (const c of options.columns()) {
       const live = drag?.col.key === c.key ? widths.get(c.key) : undefined;
       sum += Math.round(live ?? minColumnWidth(c));
@@ -153,7 +154,7 @@ export function useColumnWidth(options: {
   // ---------------- 拖拽会话 ----------------
 
   // 指针事件 + setPointerCapture：鼠标/触屏统一，拖出表头仍持续跟踪；pointermove 经 rAF 合帧后直写 <col>
-  function onResizeStart(e: PointerEvent, col: EntryColumn) {
+  function onResizeStart(e: PointerEvent, col: Col) {
     if (drag || col.resizable === false || e.button !== 0) return;
     const colEl = colEls.get(col.key);
     const handle = e.currentTarget as HTMLElement | null;
@@ -205,7 +206,7 @@ export function useColumnWidth(options: {
   }
 
   // 提交拖拽结果：写覆盖值（按 persistenceKey 持久化）、同步表格总宽、外抛变更事件
-  function commitResize(d: ResizeDrag, width: number) {
+  function commitResize(d: ResizeDrag<Col>, width: number) {
     d.colEl.style.width = `${width}px`;
     d.widths.set(d.col.key, width);
     widthOverrides.value = { ...widthOverrides.value, [d.col.key]: width };
@@ -213,12 +214,12 @@ export function useColumnWidth(options: {
     options.emit({ key: d.col.key, width });
   }
 
-  function clampWidth(col: EntryColumn, width: number): number {
+  function clampWidth(col: Col, width: number): number {
     return Math.max(col.minWidth ?? MIN_COL_WIDTH, Math.round(width));
   }
 
   // 双击手柄：清除覆盖值，回到列定义宽度（弹性列回到均分）
-  function resetWidth(col: EntryColumn) {
+  function resetWidth(col: Col) {
     if (widthOverrides.value[col.key] == null) return;
     const next = { ...widthOverrides.value };
     delete next[col.key];

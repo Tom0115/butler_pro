@@ -4,16 +4,16 @@ import { NButton, NCheckbox, NPopover, NScrollbar } from 'naive-ui';
 import { VueDraggable } from 'vue-draggable-plus';
 import type { MoveEvent } from 'sortablejs';
 import UiIcon from '../ui-icon/UiIcon.vue';
-import type { EntryColumn } from './types';
+import type { KernelColumn } from './types';
 
 defineOptions({ name: 'ColumnSettingsPanel' });
 
-// 「配置展示列」面板（EntryTable 序号列表头的弹层）：入口闪电按钮 + 显隐勾选 + 行拖拽调序。
-// 视图与面板本地拖拽逻辑在本组件；数据面（hiddenKeys/orderKeys/持久化/重置）在 useColumnSettings，
-// 经 props（有序全列 + 隐藏集 + 默认态）与 emits（toggle/order/reset）对接
+// 「配置展示列」面板（表格内核件，EntryTable / DisplayTable 共用）：入口闪电按钮 + 显隐勾选 +
+// 行拖拽调序。视图与面板本地拖拽逻辑在本组件；数据面（hiddenKeys/orderKeys/持久化/重置）在
+// useColumnSettings，经 props（有序全列 + 隐藏集 + 默认态）与 emits（toggle/order/reset）对接
 const props = defineProps<{
   // 有效顺序的全部列（含隐藏列）——面板按此顺序列出
-  columns: EntryColumn[];
+  columns: KernelColumn[];
   // 当前隐藏列 key 集合
   hiddenKeys: ReadonlySet<string>;
   // 是否处于默认展示集（重置按钮禁用态的依据）
@@ -29,7 +29,7 @@ const emit = defineEmits<{
 // ---------------- 勾选谓词 ----------------
 
 // hideable:false 的列恒显（面板中列出但禁用勾选）
-function isHideable(col: EntryColumn): boolean {
+function isHideable(col: KernelColumn): boolean {
   return col.hideable !== false;
 }
 
@@ -44,23 +44,23 @@ const lastVisibleKey = computed(() => {
   return visible.length === 1 ? visible[0]!.key : null;
 });
 
-function isLastVisible(col: EntryColumn): boolean {
+function isLastVisible(col: KernelColumn): boolean {
   return lastVisibleKey.value === col.key;
 }
 
 // ---------------- 面板列表同步与拖拽 ----------------
 
 // movable:false 的列是位置墙：自身无手柄不可拖（其他列跨过它由 @move 谓词钳制，见 canDragTo）
-function isMovable(col: EntryColumn): boolean {
+function isMovable(col: KernelColumn): boolean {
   return col.movable !== false;
 }
 
 // 面板行拖拽（vue-draggable-plus / SortableJS）：手柄发起，拖拽中 SortableJS 直接搬 DOM 做预览
 // （不进 Vue 状态），松手由封装先还原 DOM 再回写 panelList（v-model），@update 提交一次重排；
 // 墙（movable:false）由 @move 谓词钳制（canDragTo）
-// forceFallback + fallbackOnBody：触屏可拖；跟随指针的克隆挂 body——克隆拿不到面板子树的 --et-*
+// forceFallback + fallbackOnBody：触屏可拖；跟随指针的克隆挂 body——克隆拿不到面板子树的 --tk-*
 // 变量（pitfalls ㉛），样式用字面量（见样式区 .is-drag-clone）
-const panelList = ref<EntryColumn[]>([]);
+const panelList = ref<KernelColumn[]>([]);
 watch(
   () => props.columns,
   (cols) => {
@@ -70,7 +70,7 @@ watch(
 );
 
 // 提交用事件负载（不能读 panelList——与 v-model 的赋值器同监听一个事件，执行顺序不保证赋值先行）
-function onPanelOrderChange(list: EntryColumn[]) {
+function onPanelOrderChange(list: KernelColumn[]) {
   emit('order', list.map((c) => c.key));
 }
 
@@ -201,15 +201,21 @@ function onPanelMove(evt: MoveEvent): boolean {
 </template>
 
 <style scoped>
-/* 面板用到的 --et-* 变量在此声明：NPopover 内容 teleport 到 body，不在表格根子树内，
-   变量断链会让 var(--et-*) 规则静默降级（pitfalls ㉛）。主色/高亮浅蓝接全局 token，中性色与
-   EntryTable 根同值；面板新增样式用到其他 --et-* 变量时须同步根声明补齐 */
+/* --tk-*（table-kernel）变量在本组件自持声明、两处兜齐：入口按钮在宿主表格子树内（popover
+   trigger 不 teleport），面板内容 teleport 到 body——两处都拿不到对方子树的变量继承链
+   （pitfalls ㉛），各自声明一份（主色/高亮浅蓝接全局 token，中性色字面量）。皮肤新增表格
+   token 时无需顾及本面板 */
+.col-settings {
+  --tk-primary: var(--color-primary, #1677ff);
+  --tk-text-weak: rgba(0, 0, 0, 0.45);
+}
+
 .col-settings-panel {
-  --et-border: #e8e8e8;
-  --et-primary: var(--color-primary, #1677ff);
-  --et-highlight-bg: var(--color-primary-bg, #e6f4ff);
-  --et-text: rgba(0, 0, 0, 0.88);
-  --et-text-weak: rgba(0, 0, 0, 0.45);
+  --tk-border: #e8e8e8;
+  --tk-primary: var(--color-primary, #1677ff);
+  --tk-highlight-bg: var(--color-primary-bg, #e6f4ff);
+  --tk-text: rgba(0, 0, 0, 0.88);
+  --tk-text-weak: rgba(0, 0, 0, 0.45);
 }
 
 /* 配置入口：居中在序号列表头（替换 #），与行操作 ⊕⊖ 同住组件自有的序号列，
@@ -223,12 +229,12 @@ function onPanelMove(evt: MoveEvent): boolean {
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--et-text-weak);
+  color: var(--tk-text-weak);
   cursor: pointer;
 }
 
 .col-settings:hover {
-  color: var(--et-primary);
+  color: var(--tk-primary);
 }
 
 .col-settings-panel {
@@ -242,9 +248,9 @@ function onPanelMove(evt: MoveEvent): boolean {
   align-items: center;
   justify-content: space-between;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--et-border);
+  border-bottom: 1px solid var(--tk-border);
   font-weight: 500;
-  color: var(--et-text);
+  color: var(--tk-text);
 }
 
 /* 面板行：拖拽手柄 + 显隐复选框；拖拽中的行不隐藏——半透明 + 主色浅底随落点游走（自身即落位指示） */
@@ -257,12 +263,12 @@ function onPanelMove(evt: MoveEvent): boolean {
 }
 
 /* 拖拽的三个 SortableJS 态（行元素与克隆都带 scoped 属性，选择器照常命中）：
-   - is-drop-slot = 列表内被拖行（落位指示）：半透明 + 主色浅底，在面板子树内 --et-* 变量可用
+   - is-drop-slot = 列表内被拖行（落位指示）：半透明 + 主色浅底，在面板子树内 --tk-* 变量可用
    - is-chosen = 手柄按下：仅光标语义
-   - is-drag-clone = 跟随指针的克隆：挂在 body 上，拿不到面板子树的 --et-* 变量继承链（pitfalls ㉛），颜色用字面量 */
+   - is-drag-clone = 跟随指针的克隆：挂在 body 上，拿不到面板子树的 --tk-* 变量继承链（pitfalls ㉛），颜色用字面量 */
 .col-settings-row.is-drop-slot {
   opacity: 0.55;
-  background: var(--et-highlight-bg);
+  background: var(--tk-highlight-bg);
 }
 
 .col-settings-row.is-chosen {
@@ -286,13 +292,13 @@ function onPanelMove(evt: MoveEvent): boolean {
   border: none;
   border-radius: 3px;
   background: transparent;
-  color: var(--et-text-weak);
+  color: var(--tk-text-weak);
   cursor: grab;
 }
 
 .drag-handle:hover,
 .drag-handle:focus-visible {
-  color: var(--et-primary);
+  color: var(--tk-primary);
 }
 
 .drag-handle:active {
