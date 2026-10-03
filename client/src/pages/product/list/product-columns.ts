@@ -29,7 +29,8 @@ function priceColumn(field: 'salePrice' | 'purchasePrice', canManage: boolean): 
 }
 
 // 商品列表列定义（ProTable display 形态）：成本列按 product.cost 权限显隐、操作列按
-// product.manage 显隐（A5）并固定在右侧。规格不设宽 = 弹性列吃余量（空值走 — 通道）
+// product.manage 显隐（A5）并固定在右侧。规格定宽（2026-10-03 用户定稿：拖列宽时其他列
+// 纹丝不动——AG Grid 默认模式，全定宽 + 填充列承接余量；不再用弹性列吃余量）
 export function buildProductColumns(
   canManage: boolean,
   canSeeCost: boolean,
@@ -45,7 +46,7 @@ export function buildProductColumns(
     { key: 'code', title: '编码', width: 90 },
     // 名称/规格超长省略，悬停 title 全文（表格展示通道自带）
     { key: 'name', title: '名称', width: 160 },
-    { key: 'spec', title: '规格', minWidth: 110 },
+    { key: 'spec', title: '规格', width: 200, minWidth: 110 },
     { key: 'categoryName', title: '分类', width: 110 },
     { key: 'brandName', title: '品牌', width: 100 },
     { key: 'unitName', title: '单位', width: 70, align: 'center' },

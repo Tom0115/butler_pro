@@ -189,8 +189,7 @@ const leadStickyCss = showSelCol
 
 // ---------------- 列宽拖拽 ----------------
 
-// 根/滚动容器/表三件 DOM 句柄：resize 的总宽不变式要读容器宽、阴影类挂在根上，
-// 声明统一放这里（useColumnResize 接线在先，避免下方再用时未定义）
+// 根/滚动容器/表三件 DOM 句柄：阴影类挂在根、滚动监听在容器，声明统一放这里
 const rootEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
@@ -199,6 +198,21 @@ const tableEl = ref<HTMLTableElement | null>(null);
 const lastColKey = computed(() => {
   const cols = displayColumns.value;
   return cols.length ? cols[cols.length - 1]!.key : null;
+});
+
+// 欠溢出填充列（AG Grid 空白区等价）：全定宽（无弹性列）时渲染一根无名 auto 列承接容器
+// 余量——数据列恒精确 px（拖谁谁动，其他列纹丝不动），右固定列恒贴右缘。有弹性列的页面
+// 由弹性列承担（页面显式声明的 flex，AG Grid flex 列同义），不渲染填充列
+const renderFiller = computed(
+  () => displayColumns.value.length > 0 && displayColumns.value.every((c) => engine.widthOf(c) != null),
+);
+// 填充列位置：首个右固定列之前（无右固定列则在行尾）——AG Grid 空白区总在滚动视口内、
+// 固定容器之外
+const fillerAfterKey = computed(() => {
+  const cols = displayColumns.value;
+  const i = cols.findIndex((c) => engine.pinOf(c.key) === 'end');
+  const idx = i < 0 ? cols.length - 1 : i - 1;
+  return idx >= 0 ? cols[idx]!.key : null;
 });
 
 // 自适应量宽的文本样本：表头 + 可见行的展示文本（slot 列消费方自理，仅表头）
@@ -215,10 +229,10 @@ const resize = useColumnResize({
   columns: () => displayColumns.value,
   leadColumnWidth: () => leadWidthPx.value,
   tableEl,
-  containerEl: wrapEl,
   widthOf: engine.widthOf,
-  overrideOf: (col) => engine.overrideWidthOf(col.key),
-  pinnedOf: (col) => engine.pinOf(col.key) !== false,
+  // auto 列在场（弹性列或填充列）：表格 width 放开、余量由它承接
+  hasAutoColumn: () =>
+    renderFiller.value || displayColumns.value.some((c) => engine.widthOf(c) == null),
   commitWidths: engine.commitWidths,
   resetWidth: engine.resetWidth,
   contentTexts,
@@ -483,9 +497,14 @@ function onPageSizeUpdate(ps: number) {
 // 行双击落点列 key（消费方豁免特定列——如行内编辑列双击不进详情）
 function rowDblclickKey(e: MouseEvent): string | undefined {
   const td = (e.target as HTMLElement).closest('td');
-  if (!td) return undefined;
+  if (!td || td.classList.contains('pt-filler')) return undefined;
   const leadCount = (showSelCol ? 1 : 0) + (showIdxCol ? 1 : 0);
-  const idx = td.cellIndex - leadCount;
+  let idx = td.cellIndex - leadCount;
+  // 填充列占一个格位（住在滚动区尾/右固定区前）：右固定列的 cellIndex 比 data 列序多 1，扣回
+  if (renderFiller.value) {
+    const centerCount = displayColumns.value.filter((c) => engine.pinOf(c.key) !== 'end').length;
+    if (idx >= centerCount) idx -= 1;
+  }
   return displayColumns.value[idx]?.key;
 }
 
@@ -588,12 +607,20 @@ defineExpose({
             v-if="showIdxCol"
             class="pt-col-idx"
           >
-          <col
+          <template
             v-for="col in displayColumns"
             :key="col.key"
-            :ref="resize.setColEl(col.key)"
-            :style="{ width: resize.colWidthOf(col) }"
           >
+            <col
+              :ref="resize.setColEl(col.key)"
+              :style="{ width: engine.widthOf(col) }"
+            >
+            <!-- 欠溢出填充列（AG Grid 空白区）：auto 宽承接容器余量，全定宽时渲染 -->
+            <col
+              v-if="renderFiller && col.key === fillerAfterKey"
+              class="pt-col-filler"
+            >
+          </template>
         </colgroup>
         <thead>
           <tr>
@@ -631,67 +658,76 @@ defineExpose({
                 #
               </template>
             </th>
-            <th
+            <template
               v-for="col in displayColumns"
               :key="col.key"
-              scope="col"
-              :class="[
-                alignClass(col.align),
-                {
-                  'is-col-active': activeColKey === col.key,
-                  'is-sortable': !isEntry && !!col.sorter,
-                  'is-sorted': sortDirOf(col) !== false,
-                  'is-pin-start': engine.pinOf(col.key) === 'start',
-                  'is-pin-end': engine.pinOf(col.key) === 'end',
-                  'is-pin-start-edge': isPinEdge(col, 'start'),
-                  'is-pin-end-edge': isPinEdge(col, 'end'),
-                },
-              ]"
-              :style="stickyStyle(col)"
-              :aria-sort="
-                sortDirOf(col) === 'asc'
-                  ? 'ascending'
-                  : sortDirOf(col) === 'desc'
-                    ? 'descending'
-                    : col.sorter
-                      ? 'none'
-                      : undefined
-              "
-              @click="toggleSort(col)"
             >
-              <span class="pt-th-label">{{ col.title }}</span>
-              <!-- 排序指示（lucide 三态） -->
-              <span
-                v-if="!isEntry && col.sorter"
-                class="pt-sort-ind"
-                :class="`is-${sortDirOf(col) || 'none'}`"
-                aria-hidden="true"
+              <th
+                scope="col"
+                :class="[
+                  alignClass(col.align),
+                  {
+                    'is-col-active': activeColKey === col.key,
+                    'is-sortable': !isEntry && !!col.sorter,
+                    'is-sorted': sortDirOf(col) !== false,
+                    'is-pin-start': engine.pinOf(col.key) === 'start',
+                    'is-pin-end': engine.pinOf(col.key) === 'end',
+                    'is-pin-start-edge': isPinEdge(col, 'start'),
+                    'is-pin-end-edge': isPinEdge(col, 'end'),
+                  },
+                ]"
+                :style="stickyStyle(col)"
+                :aria-sort="
+                  sortDirOf(col) === 'asc'
+                    ? 'ascending'
+                    : sortDirOf(col) === 'desc'
+                      ? 'descending'
+                      : col.sorter
+                        ? 'none'
+                        : undefined
+                "
+                @click="toggleSort(col)"
               >
-                <ui-icon
-                  :name="sortDirOf(col) === 'asc' ? 'arrow-up' : sortDirOf(col) === 'desc' ? 'arrow-down' : 'chevrons-up-down'"
-                  :size="12"
+                <span class="pt-th-label">{{ col.title }}</span>
+                <!-- 排序指示（lucide 三态） -->
+                <span
+                  v-if="!isEntry && col.sorter"
+                  class="pt-sort-ind"
+                  :class="`is-${sortDirOf(col) || 'none'}`"
+                  aria-hidden="true"
+                >
+                  <ui-icon
+                    :name="sortDirOf(col) === 'asc' ? 'arrow-up' : sortDirOf(col) === 'desc' ? 'arrow-down' : 'chevrons-up-down'"
+                    :size="12"
+                  />
+                </span>
+                <!-- 列宽手柄：8px 命中区，ARIA separator（可聚焦，←→ 微调）。手柄属于列间
+                     边界（拖动调本列宽）——末列右缘是表格外缘不是边界，不放手柄（MUI/antd 派） -->
+                <button
+                  v-if="col.resizable !== false && col.key !== lastColKey"
+                  type="button"
+                  class="pt-resizer"
+                  :aria-label="`调整「${col.title}」列宽（拖拽；双击自适应，Shift+双击重置）`"
+                  :aria-orientation="'vertical'"
+                  role="separator"
+                  tabindex="-1"
+                  @pointerdown="resize.onResizeStart($event, col)"
+                  @dblclick="resize.onHandleDblclick($event, col)"
+                  @keydown="resize.onHandleKeydown($event, col)"
                 />
-              </span>
-              <!-- 列宽手柄：8px 命中区，ARIA separator（可聚焦，←→ 微调）。手柄属于列间
-                   边界（拖动调本列宽）——末列右缘是表格外缘不是边界，不放手柄（MUI/antd 派） -->
-              <button
-                v-if="col.resizable !== false && col.key !== lastColKey"
-                type="button"
-                class="pt-resizer"
-                :aria-label="`调整「${col.title}」列宽（拖拽；双击自适应，Shift+双击重置）`"
-                :aria-orientation="'vertical'"
-                role="separator"
-                tabindex="-1"
-                @pointerdown="resize.onResizeStart($event, col)"
-                @dblclick="resize.onHandleDblclick($event, col)"
-                @keydown="resize.onHandleKeydown($event, col)"
+                <!-- 拖拽中的实时像素浮标（独立渲染单元：主表不因浮标每帧重渲染，见 ResizeTip.vue） -->
+                <resize-tip
+                  :state="resize.resizeState"
+                  :col-key="col.key"
+                />
+              </th>
+              <!-- 填充列表头（AG Grid 空白区）：无文案无手柄，行悬停底色照常流过 -->
+              <th
+                v-if="renderFiller && col.key === fillerAfterKey"
+                class="pt-filler"
+                aria-hidden="true"
               />
-              <!-- 拖拽中的实时像素浮标（独立渲染单元：主表不因浮标每帧重渲染，见 ResizeTip.vue） -->
-              <resize-tip
-                :state="resize.resizeState"
-                :col-key="col.key"
-              />
-            </th>
+            </template>
           </tr>
         </thead>
         <tbody>
@@ -701,7 +737,7 @@ defineExpose({
             class="pt-empty-row"
           >
             <td
-              :colspan="displayColumns.length + (showSelCol ? 1 : 0) + (showIdxCol ? 1 : 0)"
+              :colspan="displayColumns.length + (showSelCol ? 1 : 0) + (showIdxCol ? 1 : 0) + (renderFiller ? 1 : 0)"
               class="pt-empty"
             >
               <ui-icon
@@ -773,69 +809,78 @@ defineExpose({
                 </button>
               </span>
             </td>
-            <td
+            <template
               v-for="col in displayColumns"
               :key="col.key"
-              class="pt-cell"
-              :class="[
-                alignClass(col.align),
-                {
-                  'is-active': isEntry && cell.isActive(row.original, col.key),
-                  'is-static': isStatic(col) || (isEntry && cell.isLockedCell(row.original, col)),
-                  'is-locked': isEntry && cell.isLockedCell(row.original, col),
-                  'is-error': isEntry && cellErrorOf(row.index, col.key) !== undefined,
-                  'is-pin-start': engine.pinOf(col.key) === 'start',
-                  'is-pin-end': engine.pinOf(col.key) === 'end',
-                  'is-pin-start-edge': isPinEdge(col, 'start'),
-                  'is-pin-end-edge': isPinEdge(col, 'end'),
-                },
-              ]"
-              :style="stickyStyle(col)"
-              @click="onCellClick(row.original, row.index, col)"
             >
-              <div class="pt-cell-inner">
-                <slot
-                  v-if="col.slot"
-                  :name="col.slot"
-                  :row="row.original"
-                  :index="row.index"
-                />
-                <input
-                  v-else-if="isEntry && cell.isActive(row.original, col.key)"
-                  :ref="(el) => cell.setActiveInputEl(el, row.index, col.key)"
-                  :value="String(row.original[col.key] ?? '')"
-                  class="pt-input"
-                  :placeholder="col.placeholder ?? col.emptyDefault"
-                  :aria-label="col.title"
-                  :inputmode="col.inputMode === 'decimal' ? 'decimal' : col.inputMode"
-                  :aria-autocomplete="col.suggest ? 'list' : undefined"
-                  :aria-expanded="col.suggest ? sgOpen : undefined"
-                  :aria-owns="col.suggest && sgOpen ? 'pt-suggest-layer' : undefined"
-                  :aria-activedescendant="
-                    col.suggest && sgOpen && sgHighlight >= 0 ? `pt-suggest-opt-${sgHighlight}` : undefined
-                  "
-                  :aria-invalid="cellErrorOf(row.index, col.key) !== undefined ? 'true' : undefined"
-                  autocomplete="off"
-                  @input="onCellInput($event, row.original, row.index, col)"
-                  @keydown="onCellKeydown($event, row.index, col)"
-                  @keydown.esc="onCellKeydownEscape"
-                  @blur="onCellBlur($event, row.index, col)"
-                >
-                <span
-                  v-else
-                  class="pt-text"
-                  :class="{
-                    'is-blank': !cellText(row.original, col),
-                    'is-weak': col.weakWhen?.(row.original) ?? false,
-                    'is-zero-warn': isZeroValue(row.original, col) || warnBelowText(row.original, col) != null,
-                  }"
-                  :data-placeholder="col.placeholder ?? col.emptyDefault"
-                  :title="cellErrorOf(row.index, col.key) ?? warnBelowText(row.original, col) ?? displayTitle(row.original, col)"
-                >
-                  {{ isEntry ? cellText(row.original, col) : cellText(row.original, col) || '—' }}
-                </span>
-              </div>
-            </td>
+              <td
+                class="pt-cell"
+                :class="[
+                  alignClass(col.align),
+                  {
+                    'is-active': isEntry && cell.isActive(row.original, col.key),
+                    'is-static': isStatic(col) || (isEntry && cell.isLockedCell(row.original, col)),
+                    'is-locked': isEntry && cell.isLockedCell(row.original, col),
+                    'is-error': isEntry && cellErrorOf(row.index, col.key) !== undefined,
+                    'is-pin-start': engine.pinOf(col.key) === 'start',
+                    'is-pin-end': engine.pinOf(col.key) === 'end',
+                    'is-pin-start-edge': isPinEdge(col, 'start'),
+                    'is-pin-end-edge': isPinEdge(col, 'end'),
+                  },
+                ]"
+                :style="stickyStyle(col)"
+                @click="onCellClick(row.original, row.index, col)"
+              >
+                <div class="pt-cell-inner">
+                  <slot
+                    v-if="col.slot"
+                    :name="col.slot"
+                    :row="row.original"
+                    :index="row.index"
+                  />
+                  <input
+                    v-else-if="isEntry && cell.isActive(row.original, col.key)"
+                    :ref="(el) => cell.setActiveInputEl(el, row.index, col.key)"
+                    :value="String(row.original[col.key] ?? '')"
+                    class="pt-input"
+                    :placeholder="col.placeholder ?? col.emptyDefault"
+                    :aria-label="col.title"
+                    :inputmode="col.inputMode === 'decimal' ? 'decimal' : col.inputMode"
+                    :aria-autocomplete="col.suggest ? 'list' : undefined"
+                    :aria-expanded="col.suggest ? sgOpen : undefined"
+                    :aria-owns="col.suggest && sgOpen ? 'pt-suggest-layer' : undefined"
+                    :aria-activedescendant="
+                      col.suggest && sgOpen && sgHighlight >= 0 ? `pt-suggest-opt-${sgHighlight}` : undefined
+                    "
+                    :aria-invalid="cellErrorOf(row.index, col.key) !== undefined ? 'true' : undefined"
+                    autocomplete="off"
+                    @input="onCellInput($event, row.original, row.index, col)"
+                    @keydown="onCellKeydown($event, row.index, col)"
+                    @keydown.esc="onCellKeydownEscape"
+                    @blur="onCellBlur($event, row.index, col)"
+                  >
+                  <span
+                    v-else
+                    class="pt-text"
+                    :class="{
+                      'is-blank': !cellText(row.original, col),
+                      'is-weak': col.weakWhen?.(row.original) ?? false,
+                      'is-zero-warn': isZeroValue(row.original, col) || warnBelowText(row.original, col) != null,
+                    }"
+                    :data-placeholder="col.placeholder ?? col.emptyDefault"
+                    :title="cellErrorOf(row.index, col.key) ?? warnBelowText(row.original, col) ?? displayTitle(row.original, col)"
+                  >
+                    {{ isEntry ? cellText(row.original, col) : cellText(row.original, col) || '—' }}
+                  </span>
+                </div>
+              </td>
+              <!-- 填充列数据格：空白格身，行悬停/已选底色照常流过（AG Grid 空白区同款） -->
+              <td
+                v-if="renderFiller && col.key === fillerAfterKey"
+                class="pt-filler"
+                aria-hidden="true"
+              />
+            </template>
           </tr>
         </tbody>
       </table>
@@ -1103,6 +1148,14 @@ defineExpose({
   background: var(--pt-primary);
   top: 0;
   bottom: 0;
+}
+
+/* ---- 欠溢出填充列（AG Grid 空白区等价）：auto 宽承接容器余量，数据列恒精确 px ---- */
+/* 格身不画右线（相邻列已有自己的边线，0 宽塌缩时避免双线）；悬停/已选底色随行流过 */
+.pt-table th.pt-filler,
+.pt-table td.pt-filler {
+  border-right: none;
+  cursor: default;
 }
 
 /* ---- 数据格 ---- */

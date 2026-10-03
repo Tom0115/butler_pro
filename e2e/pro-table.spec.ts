@@ -276,7 +276,8 @@ test.describe('ProTable entry 形态', () => {
     for (const key of ['code', 'spec', 'unit', 'qty', 'price', 'discount', 'priceAfter', 'amount', 'remark']) {
       await page.locator(`.col-settings-row[data-key="${key}"] .n-checkbox`).click();
     }
-    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(2); // 序号 + 商品名称
+    // 只剩名称一列时全表定宽 → 填充列上线（欠溢出承接），th 计数按数据列/前导列口径排除它
+    await expect(page.locator(`${SEL.table} thead th:not(.pt-filler)`)).toHaveCount(2); // 序号 + 商品名称
     await expect(page.locator('.col-settings-row[data-key="name"] .n-checkbox')).toHaveClass(/n-checkbox--disabled/);
 
     // 重置 → 回默认集（编码/品牌收起）+ 按钮回禁用态
@@ -1028,42 +1029,81 @@ test.describe('ProTable display 形态', () => {
     expect(zs.code).toBe(2);
   });
 
-  test('总宽不变式：全定宽欠溢出时吸收列吃余量、表格撑满容器、右固定列贴死右缘', async ({ page }) => {
-    // 藏掉弹性列（规格）→ 全表定宽；容器宽（视口 1440）> Σ列宽 → 欠溢出。修复前：表格
-    // width 钉死 Σpx 窄于容器，右固定列随表格右缘脱离容器右缘
+  test('总宽不变式（AG Grid 模式）：余量归填充列、拖宽只动本列、右固定列贴死右缘', async ({ page }) => {
+    // 藏掉弹性列（规格）→ 全表定宽 → 填充列上线（首个右固定列之前）。修复前：表格 width 钉死
+    // Σpx 窄于容器，右固定列随表格右缘脱离容器右缘；上一版：余量由「状态」列弹性承接（拖别的
+    // 列它会跟着动）——现在归无名填充列（AG Grid 空白区等价），数据列恒精确 px
     await page.locator('#display-local button[aria-label="配置展示列"]').click();
     await page.locator('.col-settings-row[data-key="spec"] .n-checkbox').click();
     await expect(page.locator(`${DT} thead th`, { hasText: '规格' })).toHaveCount(0);
+    await expect(page.locator(`${DT} thead th.pt-filler`)).toHaveCount(1);
+    await expect(page.locator(`${DT} tbody td.pt-filler`)).toHaveCount(8);
 
-    const geo = await page.evaluate(() => {
-      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
-      const table = document.querySelector('#display-local .pt-table') as HTMLElement;
-      const ths = [...document.querySelectorAll('#display-local thead th')] as HTMLElement[];
-      const cols = [...document.querySelectorAll('#display-local colgroup col')] as HTMLElement[];
-      const colStyle = (label: string) => {
-        const idx = ths.findIndex((x) => x.textContent?.trim() === label);
-        return cols[idx]?.style.width ?? '(缺)';
-      };
-      const actions = ths.find((x) => x.textContent?.trim() === '操作') as HTMLElement;
-      return {
-        wrapW: wrap.clientWidth,
-        tableW: table.getBoundingClientRect().width,
-        tableWidth: table.style.width,
-        tableMinW: Number.parseFloat(table.style.minWidth),
-        actionsRight: wrap.getBoundingClientRect().left + wrap.clientWidth - actions.getBoundingClientRect().right,
-        statusCol: colStyle('状态'),
-        actionsCol: colStyle('操作'),
-      };
-    });
-    // 表格撑满容器（吸收列吃余量），width 不再钉 Σpx
-    expect(Math.abs(geo.tableW - geo.wrapW)).toBeLessThanOrEqual(1);
-    expect(geo.tableWidth).toBe('');
-    expect(geo.tableMinW).toBeLessThan(geo.wrapW);
-    // 吸收列 = 最右非固定列（状态）width:auto；固定列（操作）保持精确 px
-    expect(geo.statusCol).toBe('auto');
-    expect(geo.actionsCol).toBe('120px');
+    const read = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('#display-local .pt-root');
+        const wrap = root.querySelector('.pt-wrap');
+        const table = root.querySelector('.pt-table');
+        const ths = [...root.querySelectorAll('thead th')];
+        const cols = [...root.querySelectorAll('colgroup col')];
+        const thW = (label) =>
+          Math.round(
+            (ths.find((t) => t.textContent.trim() === label) || ths[0]).getBoundingClientRect().width,
+          );
+        const colStyle = (label) =>
+          cols[ths.findIndex((t) => t.textContent.trim() === label)].style.width;
+        const actions = ths.find((t) => t.textContent.trim() === '操作');
+        return {
+          wrapW: wrap.clientWidth,
+          tableW: Math.round(table.getBoundingClientRect().width),
+          tableWidth: table.style.width,
+          fillerThW: Math.round(
+            root.querySelector('thead th.pt-filler').getBoundingClientRect().width,
+          ),
+          codeCol: colStyle('编码'),
+          nameCol: colStyle('名称'),
+          statusCol: colStyle('状态'),
+          statusThW: thW('状态'),
+          brandCol: colStyle('品牌'),
+          actionsCol: colStyle('操作'),
+          actionsRight: Math.round(
+            wrap.getBoundingClientRect().left + wrap.clientWidth - actions.getBoundingClientRect().right,
+          ),
+        };
+      });
+    const before = await read();
+    // 表格撑满容器（填充列吃余量）、width 不钉 Σpx；数据列全部精确 px（状态不再被弹性化）
+    expect(Math.abs(before.tableW - before.wrapW)).toBeLessThanOrEqual(1);
+    expect(before.tableWidth).toBe('');
+    expect(before.statusCol).toBe('80px');
+    expect(before.actionsCol).toBe('120px');
+    expect(before.fillerThW).toBeGreaterThan(100);
     // 右固定列贴死容器右缘（脱离 = 负值）
-    expect(Math.abs(geo.actionsRight)).toBeLessThanOrEqual(1);
+    expect(Math.abs(before.actionsRight)).toBeLessThanOrEqual(1);
+
+    // 拖「编码」+60：只有编码变宽、填充列等量收缩，其余列一个像素都不动（AG Grid 语义）
+    const th = page.locator(`${DT} thead th`, { hasText: '编码' });
+    const box = await th.boundingBox();
+    expect(box).toBeTruthy();
+    const startX = box!.x + box!.width - 3;
+    const y = box!.y + box!.height / 2;
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    for (let dx = 15; dx <= 60; dx += 15) {
+      await page.mouse.move(startX + dx, y);
+    }
+    await page.mouse.up();
+
+    const after = await read();
+    expect(after.codeCol).toBe('150px');
+    expect(after.nameCol).toBe('200px');
+    expect(after.statusCol).toBe('80px');
+    expect(after.statusThW).toBe(before.statusThW);
+    expect(after.brandCol).toBe('100px');
+    // 仍撑满容器：增量由填充列消化（466 → 406）
+    expect(Math.abs(after.tableW - after.wrapW)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.fillerThW - (before.fillerThW - 60))).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.actionsRight)).toBeLessThanOrEqual(1);
   });
 
   test('拖宽跨界：增量先吃吸收列余量，耗尽出滚动条的当帧右阴影即亮（无滚动事件参与）', async ({ page }) => {

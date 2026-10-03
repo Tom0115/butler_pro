@@ -372,11 +372,6 @@ export function useTableEngine<Row extends ProRow>(options: {
     if (override != null) return `${override}px`;
     return cssWidth(col.width);
   }
-  // 列宽覆盖值（拖拽/双击提交；无覆盖为 undefined）：use-column-resize 挑吸收列时
-  // 避开用户明确调过宽的列（调过的宽度不该再被弹性化）
-  function overrideWidthOf(key: string): number | undefined {
-    return table.store.get().columnSizing[key];
-  }
   function commitWidths(entries: Record<string, number>) {
     table.setColumnSizing((prev) => ({ ...prev, ...entries }));
     for (const [key, width] of Object.entries(entries)) {
@@ -448,7 +443,6 @@ export function useTableEngine<Row extends ProRow>(options: {
     togglePin,
     pinOf,
     widthOf,
-    overrideWidthOf,
     commitWidths,
     resetWidth,
     clearSorting: () => table.setSorting([]),
