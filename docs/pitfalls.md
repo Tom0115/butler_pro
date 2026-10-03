@@ -78,7 +78,14 @@
 - 预防：契约包重建（dist 变更）后顺手重启 server（它 require 的是编译产物）；同规则适用于 client
 
 
-## 前端（Vue / naive / AG Grid / EntryTable）
+## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
+
+**㊿ 绕过状态层直写 DOM 的元素不能带响应式 :style——重渲染 patch 会把直写值拉回绑定值（2026-10-03，ProTable 列宽拖拽）**
+
+- 症状：列宽拖拽"只有像素浮标数字在动、列宽纹丝不动"。实现本是 rAF 直写 `<col>` 宽度（零状态抖动、松手才提交），设计意图实时跟手
+- 根因：像素浮标的 `resizeState` ref 住在 ProTable 模板里，每帧更新触发**整个表格重渲染**；colgroup 的 `<col>` 带 `:style="{ width: widthOf(col) }"` 绑定，Vue 3 的 patchStyle 对 style 绑定**无条件重写全部键**（不 diff 同值），直写的内联宽度每帧被拉回定义值——直写被自家浮标招来的重渲染抵消
+- 处置：高频直写期间每帧变化、又只服务视觉的附属 UI（浮标）拆**独立渲染单元**（ResizeTip.vue 小组件，接收 ref 本身、父模板不读 .value）——state 每帧更新只重渲染浮标自身，主表零重渲染，直写不被打断
+- 教训：状态层旁路直写（性能优化常见手法）与响应式绑定共存在同一元素上时，"谁会触发重渲染"要盘到每一个高频 ref——任何住在同一组件里的每帧 ref 都能唤醒 patch 把直写冲掉；附属指示器隔离渲染是通用解
 
 **㊾ TanStack Table v9 受控状态切片同 tick 竞态——burst 更新读到旧 store，selection 凭直觉合并（2026-10-03，ProTable）**
 

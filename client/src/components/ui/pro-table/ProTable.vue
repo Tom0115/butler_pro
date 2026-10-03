@@ -1,9 +1,10 @@
 <script setup lang="ts" generic="Row extends ProRow">
-import { computed, ref, watch, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { NCheckbox, NPagination } from 'naive-ui';
 import UiIcon from '../ui-icon/UiIcon.vue';
 import ProSuggestLayer from './ProSuggestLayer.vue';
 import ColumnSettingsPanel from './ColumnSettingsPanel.vue';
+import ResizeTip from './ResizeTip.vue';
 import { sanitizeMoneyInput } from '@/utils/money-input';
 import { writeCell, alignClass } from './cell';
 import { isStatic, useActiveCell } from './use-active-cell';
@@ -33,7 +34,8 @@ defineOptions({ name: 'ProTable' });
 
 // 前导列宽（px，单源；根元素内联绑定为 CSS 变量，样式侧只 var() 引用）
 const SEL_COL_WIDTH = 40;
-const IDX_ENTRY_WIDTH = 56;
+// entry 72：悬停时序号左移让出右段给 ⊕⊖（序号恒显不消失，2026-10-03 用户定稿）
+const IDX_ENTRY_WIDTH = 72;
 const IDX_DISPLAY_WIDTH = 48;
 
 const props = withDefaults(
@@ -498,14 +500,33 @@ function isPinEdge(col: ProColumn, side: 'start' | 'end'): boolean {
   return engine.pinOf(col.key) === 'end' && engine.pinOf(list[i - 1]?.key ?? '') !== 'end';
 }
 
-// ---------------- 滚动阴影（Stripe 细节：横向滚动后固定区出投影）----------------
-
+// ---------------- 滚动阴影（antd/element 语义：两侧独立开关）----------------
+// 左阴影 = scrollLeft > 0（左固定列在遮内容）；右阴影 = 未滚到最右（右固定列之下还压着
+// 内容——初始未滚动时就该亮，滚到最右端才熄灭）
 const rootEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLDivElement | null>(null);
 function onWrapScroll() {
   const el = wrapEl.value;
-  if (el) rootEl.value?.classList.toggle('is-x-scrolled', el.scrollLeft > 0);
+  if (!el || !rootEl.value) return;
+  const atStart = el.scrollLeft <= 0;
+  const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+  rootEl.value.classList.toggle('is-scroll-start', !atStart);
+  rootEl.value.classList.toggle('is-scroll-end', atEnd);
 }
+
+// 表格总宽变化（列宽拖拽/显隐/数据变化）后边界态可能漂移，ResizeObserver 兜底重算
+let wrapObserver: ResizeObserver | null = null;
+onMounted(() => {
+  onWrapScroll();
+  if (wrapEl.value && 'ResizeObserver' in window) {
+    wrapObserver = new ResizeObserver(() => onWrapScroll());
+    wrapObserver.observe(wrapEl.value);
+  }
+});
+onBeforeUnmount(() => {
+  wrapObserver?.disconnect();
+  wrapObserver = null;
+});
 
 defineExpose({
   // 编程式聚焦某个单元格（entry；供消费方做默认焦点、校验定位等）
@@ -648,14 +669,11 @@ defineExpose({
                 @dblclick="resize.onHandleDblclick($event, col)"
                 @keydown="resize.onHandleKeydown($event, col)"
               />
-              <!-- 拖拽中的实时像素浮标 -->
-              <span
-                v-if="resize.resizeState.value?.key === col.key"
-                class="pt-resize-tip"
-                aria-hidden="true"
-              >
-                {{ resize.resizeState.value.width }} px
-              </span>
+              <!-- 拖拽中的实时像素浮标（独立渲染单元：主表不因浮标每帧重渲染，见 ResizeTip.vue） -->
+              <resize-tip
+                :state="resize.resizeState"
+                :col-key="col.key"
+              />
             </th>
           </tr>
         </thead>
@@ -909,7 +927,6 @@ defineExpose({
   --pt-cell-pad-x: 12px;
   --pt-row-hover: #f9f9f9;
   --pt-hairline: #f0f0f0;
-  --pt-th-fs: 12px;
 }
 
 /* ---- 滚动容器 ---- */
@@ -959,12 +976,9 @@ defineExpose({
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
+  /* 字号 14px = antd/element/naive 数据网格共识：中文 13px 笔画发糊，靠字重分层不靠缩字号 */
   font-size: 14px;
   font-variant-numeric: tabular-nums;
-}
-
-.mode-display .pt-table {
-  font-size: 13px;
 }
 
 .pt-table .pt-col-sel {
@@ -989,6 +1003,11 @@ defineExpose({
   user-select: none;
   border-top: 1px solid var(--pt-border);
   border-bottom: 1px solid var(--pt-border);
+}
+
+/* display 表头 600/14px（antd v5 同规格）：与正文字重差一档，不缩字号 */
+.mode-display .pt-table th {
+  font-weight: 600;
 }
 
 .mode-entry .pt-table th {
@@ -1050,31 +1069,19 @@ defineExpose({
   right: 0;
   bottom: 0;
   width: 2px;
+  /* 常态弱显（element-plus 分隔线档）：给"这里能拖"的 affordance，hover 才确认 */
+  background: rgba(0, 0, 0, 0.1);
+  transition: background 0.12s ease;
 }
 
+/* hover / 键盘焦点 / 拖拽中：主色高亮确认（naive/antd 手柄同款） */
 .pt-resizer:hover::after,
 .pt-resizer.is-resizing::after,
 .pt-resizer:focus-visible::after {
   background: var(--pt-primary);
 }
 
-/* 拖拽中的实时像素浮标（AG Grid/MUI 同款）：表头右缘下方的深色小徽标 */
-.pt-resize-tip {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: 4;
-  margin-top: 2px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.75);
-  color: #fff;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
+/* 拖拽中的实时像素浮标样式随 ResizeTip.vue（独立渲染单元）走 */
 .pt-table th {
   position: sticky;
 }
@@ -1152,25 +1159,33 @@ defineExpose({
   background: #fff;
 }
 
+/* ---- entry 行操作：悬停时右侧淡入叠加，序号左移让位但不消失 ---- */
 .pt-idx-num {
   font-variant-numeric: tabular-nums;
+  transition: transform 0.15s ease;
 }
 
-/* ---- entry 行操作（序号格即行把手：悬停让位） ---- */
-.pt-row-ops {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 100%;
-}
-
+/* 序号让位 = 左移 22px（1~2 位序号与右段按钮组不重叠），绝不隐藏 */
 .pt-root:not(.is-fixed-rows) .pt-table tbody tr:hover .pt-idx-num {
-  display: none;
+  transform: translateX(-22px);
+}
+
+.pt-row-ops {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
 }
 
 .pt-table tbody tr:hover .pt-row-ops {
-  display: flex;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .pt-row-op {
@@ -1330,13 +1345,15 @@ defineExpose({
   box-shadow: inset 1px 0 0 var(--pt-hairline);
 }
 
-.pt-root.is-x-scrolled .pt-table th.is-pin-start-edge,
-.pt-root.is-x-scrolled .pt-table td.is-pin-start-edge {
+/* 左固定列阴影：滚离左端即亮（左固定列开始遮住内容） */
+.pt-root.is-scroll-start .pt-table th.is-pin-start-edge,
+.pt-root.is-scroll-start .pt-table td.is-pin-start-edge {
   box-shadow: inset -1px 0 0 var(--pt-hairline), 4px 0 8px -4px rgba(0, 0, 0, 0.12);
 }
 
-.pt-root.is-x-scrolled .pt-table th.is-pin-end-edge,
-.pt-root.is-x-scrolled .pt-table td.is-pin-end-edge {
+/* 右固定列阴影：未滚到最右就亮（初始即亮，提示右固定列之下还有内容），到最右熄灭 */
+.pt-root:not(.is-scroll-end) .pt-table th.is-pin-end-edge,
+.pt-root:not(.is-scroll-end) .pt-table td.is-pin-end-edge {
   box-shadow: inset 1px 0 0 var(--pt-hairline), -4px 0 8px -4px rgba(0, 0, 0, 0.12);
 }
 

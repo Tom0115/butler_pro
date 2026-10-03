@@ -50,6 +50,7 @@ declare module 'vue' {
     ProductSelect: typeof import('./src/components/domain/ProductSelect.vue')['default']
     ProSuggestLayer: typeof import('./src/components/ui/pro-table/ProSuggestLayer.vue')['default']
     ProTable: typeof import('./src/components/ui/pro-table/ProTable.vue')['default']
+    ResizeTip: typeof import('./src/components/ui/pro-table/ResizeTip.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SearchInput: typeof import('./src/components/ui/SearchInput.vue')['default']

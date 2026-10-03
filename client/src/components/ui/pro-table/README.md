@@ -113,13 +113,13 @@ decimal 列净化/归一与 MoneyInput 同源（`utils/money-input.ts`）；金�
 
 ## 9. 列工程（两形态通用）
 
-- 拖宽：表头右缘手柄，rAF 直写 colgroup；拖拽显示实时 px tooltip；双击 = 自适应内容宽（canvas 量宽，钳 [minWidth, 480]）；Shift+双击 = 重置回定义宽；Shift+拖拽 = 邻列补偿（总宽不变）；聚焦手柄 ←→ ±2px、Shift ±10px。
+- 拖宽：表头右缘手柄（8px 命中区），rAF 直写 colgroup、**拖拽中实时跟手**；像素浮标是独立渲染单元（ResizeTip.vue）——state 每帧更新只重渲染浮标自身，主表零重渲染（浮标若住在主表模板里，col 的 `:style` 会被每帧重 patch，把直写宽度拉回定义值）；拖拽显示实时 px 浮标；双击 = 自适应内容宽（canvas 量宽，钳 [minWidth, 480]）；Shift+双击 = 重置回定义宽；Shift+拖拽 = 邻列补偿（总宽不变）；聚焦手柄 ←→ ±2px、Shift ±10px。手柄三态可见性：常态弱线（rgba 0.1，"可拖"affordance）→ hover/键盘焦点主色 → 拖拽中主色。
 - 面板：显隐勾选（末一个可隐藏列守卫）+ 拖拽排序（movable=false 是位置墙）+ 固定侧切换（NDropdown：固定在左侧/右侧/取消）。
 - 持久化：`butler-entry-table-widths:<key>` / `butler-entry-table-cols:<key>`（**与 EntryTable 同 key 兼容**，老用户列宽无缝继承）；「重置」回到列定义默认。
 
 ## 10. 样式规格
 
-display（shadcn 底 + Stripe 细节 + antd 密度）：行高 40px、格距 12px、行分隔 hairline #f0f0f0、无竖线、悬停 #f9f9f9、已选行主色浅底、sticky 表头滚动阴影。entry（开单表单视觉）：行高 34px、格距 8px、满格线、激活格描边。token 自持 `--pt-*`（teleport 断链自声明，坑㉛ 同款防护）。
+display（shadcn 底 + Stripe 细节 + antd 密度）：行高 40px、格距 12px、**字号 14px（表头 14px/600，antd v5 同规格——不靠缩字号分层）**、行分隔 hairline #f0f0f0、无竖线、悬停 #f9f9f9、已选行主色浅底、sticky 表头滚动阴影。固定列滚动阴影双独立开关：左阴影 = 滚离左端（is-scroll-start）；右阴影 = 未滚到最右（初始即亮，到最右熄灭）——表格总宽变化由 ResizeObserver 兜底重算。entry（开单表单视觉）：行高 34px、格距 8px、满格线、激活格描边；序号列 72px，悬停行时序号**左移让位给 ⊕⊖ 但恒显**（display:none 顶替方案已废弃，2026-10-03 用户定稿）。token 自持 `--pt-*`（teleport 断链自声明，坑㉛ 同款防护）。
 
 ## 11. 接入契约
 

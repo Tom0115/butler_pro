@@ -222,6 +222,11 @@ test.describe('ProTable entry 形态', () => {
     await expect(rows).toHaveCount(6);
     await page.locator('.pt-row-op.is-del').first().click();
     await expect(rows).toHaveCount(5);
+
+    // 悬停行：⊕⊖ 浮现且序号恒显不消失（左移让位，display:none 方案已废弃）
+    await rows.nth(0).hover();
+    await expect(rows.nth(0).locator('.pt-idx-num')).toBeVisible();
+    await expect(rows.nth(0).locator('.pt-row-op.is-add')).toBeVisible();
   });
 
   test('固定行文档（fixed=1）：无 ⊕⊖、末行末格 Enter 不续行、Ctrl+D 禁抄、悬停序号恒显', async ({ page }) => {
@@ -248,9 +253,10 @@ test.describe('ProTable entry 形态', () => {
     await r1name.locator('input').press('Control+d');
     await expect(r1name.locator('input')).toHaveValue('');
 
-    // 悬停序号恒显（自由行模式悬停时序号让位给 ⊕⊖，固定行无让位）
+    // 固定行：无 ⊕⊖ 且序号无让位动画（自由行悬停时序号左移让位给 ⊕⊖，但两者恒可见）
     await rows.nth(0).hover();
     await expect(rows.nth(0).locator('.pt-idx-num')).toBeVisible();
+    await expect(rows.nth(0).locator('.pt-row-op')).toHaveCount(0);
   });
 
   test('面板：勾选显隐即时生效与落盘、唯一可见列禁用守卫、重置回默认集', async ({ page }) => {
@@ -313,8 +319,10 @@ test.describe('ProTable entry 形态', () => {
     expect(order).toHaveLength(11);
     expect(order.indexOf('unit')).not.toBe(4);
 
-    // 刷新后表头顺序 === 落盘 order 过滤隐藏列（持久化恢复一致）
+    // 刷新后表头顺序 === 落盘 order 过滤隐藏列（持久化恢复一致）。
+    // reload 后表格异步挂载，先等表头齐再读文本（allInnerTexts 无自动重试，裸读会撞空）
     await page.reload();
+    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(10);
     const headers = (await page.locator(`${SEL.table} thead th`).allInnerTexts()).slice(1).map((h) => h.trim());
     const headerOf: Record<string, string> = {
       code: '商品编码', name: '商品名称', spec: '规格型号', brand: '品牌', unit: '单位',
@@ -789,28 +797,37 @@ test.describe('ProTable entry 形态', () => {
     expect(geo.layerTop).toBeGreaterThanOrEqual(-0.5);
   });
 
-  test('列宽拖拽：加宽落盘、刷新保持、双击自适应、Shift+双击重置', async ({ page }) => {
+  test('列宽拖拽：拖拽中实时跟手、加宽落盘、刷新保持、双击自适应、Shift+双击重置', async ({ page }) => {
     // 拖「单价」列表头右缘手柄 +80px（Pointer Events + setPointerCapture，真鼠标事件）
     const th = page.locator(`${SEL.table} thead th`, { hasText: '单价' });
     const box = await th.boundingBox();
     expect(box).toBeTruthy();
     const startX = box!.x + box!.width - 3;
     const y = box!.y + box!.height / 2;
+    const colWidthOf = (header: string) =>
+      page.evaluate((h) => {
+        const ths = [...document.querySelectorAll('#entry-demo .pt-table thead th')] as HTMLElement[];
+        // 匹配 .pt-th-label：拖拽中浮标（ResizeTip）文本住在 th 内，混进 textContent 会使全等匹配失配；
+        // 查不到（瞬态重渲染窗口）返回 null 交给 expect.poll 重试，不抛异常
+        const idx = ths.findIndex((t) => t.querySelector('.pt-th-label')?.textContent?.trim() === h);
+        const col = [...document.querySelectorAll('#entry-demo .pt-table colgroup col')][idx] as
+          | HTMLElement
+          | undefined;
+        return col?.style.width ?? null;
+      }, header);
     await page.mouse.move(startX, y);
     await page.mouse.down();
-    for (let dx = 10; dx <= 80; dx += 10) {
+    // 拖到中途（不松手）：列宽必须已实时跟手（rAF 直写 <col>，未被重渲染拉回定义值）
+    for (let dx = 10; dx <= 40; dx += 10) {
+      await page.mouse.move(startX + dx, y);
+    }
+    await expect.poll(() => colWidthOf('单价')).toBe('140px');
+    for (let dx = 50; dx <= 80; dx += 10) {
       await page.mouse.move(startX + dx, y);
     }
     await page.mouse.up();
 
     // 宽度 100 → 180 + 覆盖值落盘
-    const colWidthOf = (header: string) =>
-      page.evaluate((h) => {
-        const ths = [...document.querySelectorAll('#entry-demo .pt-table thead th')] as HTMLElement[];
-        const idx = ths.findIndex((t) => t.textContent?.trim() === h);
-        const col = [...document.querySelectorAll('#entry-demo .pt-table colgroup col')][idx] as HTMLElement;
-        return col.style.width;
-      }, header);
     await expect.poll(() => colWidthOf('单价')).toBe('180px');
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-pro-table')))
@@ -947,16 +964,28 @@ test.describe('ProTable display 形态', () => {
     const left = await nameTh.evaluate((el) => getComputedStyle(el).left);
     expect(Math.round(Number.parseFloat(left))).toBe(88);
 
-    // 横向滚动：普通列滚出、固定列钉住、root 进入滚动态（投影类挂上）
+    // 先收窄容器制造横向溢出（未溢出时 is-scroll-end 本就该挂上——没有内容被固定列压住）
     await page.evaluate(() => {
       const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
       wrap.style.minWidth = '0px';
       wrap.style.width = '600px';
       wrap.scrollTop = 0;
+      wrap.scrollLeft = 0;
+    });
+    await page.waitForTimeout(100);
+    // 溢出且未滚动：右固定列阴影亮（无 is-scroll-end）、左阴影灭（无 is-scroll-start）
+    const rootCls = () => page.locator('#display-local .pt-root');
+    await expect(rootCls()).not.toHaveClass(/is-scroll-start/);
+    await expect(rootCls()).not.toHaveClass(/is-scroll-end/);
+
+    // 滚到最右：左阴影亮（is-scroll-start）、右阴影熄（is-scroll-end）
+    await page.evaluate(() => {
+      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
       wrap.scrollLeft = 999;
     });
     await page.waitForTimeout(100);
-    await expect(page.locator('#display-local .pt-root')).toHaveClass(/is-x-scrolled/);
+    await expect(rootCls()).toHaveClass(/is-scroll-start/);
+    await expect(rootCls()).toHaveClass(/is-scroll-end/);
     const geo = await page.evaluate(() => {
       const name = [...document.querySelectorAll('#display-local thead th')].find(
         (t) => t.textContent?.trim() === '名称',
