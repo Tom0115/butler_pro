@@ -1,0 +1,132 @@
+# ProTable 统一表格组件
+
+> TanStack Table v9（@tanstack/vue-table）headless 引擎 + 自有皮肤与编辑域。2026-10-03 定稿。
+> 双形态：`mode='display'`（默认，数据表格）与 `mode='entry'`（开单表格，显式传值才启用）。
+> 演示页：`/dev/pro-table`（默认 display；`?mode=entry` 开单形态；`?fixed=1` 固定行；`?real=1` 真实商品候选）。
+> 生产样例：display = `pages/product/List.vue`；entry = `pages/sale/Pos.vue`。
+
+## 1. 什么时候用
+
+| 场景 | 用什么 |
+|---|---|
+| 列表/查询展示（排序/选择/分页/固定列） | **ProTable（display）** |
+| 开单明细、单据行内录入（键盘流/候选/校验标记） | **ProTable（entry）** |
+| 尚未迁移的老页面（sale/Edit、Stocktake、purchase/Confirm、老演示页） | EntryTable（服役中，行为冻结） |
+| 只读文书（单据详情明细、mini 表） | `.doc-table` 工具类 |
+| 打印视图（精确分页/物理墨） | 原生 `<table>` + 打印 CSS |
+
+EntryTable 与 table-kernel 保持服役服务未迁移页；新页面一律 ProTable，不再新增 EntryTable 消费方。
+
+## 2. 架构分层
+
+```
+ProTable.vue          皮肤 + 编辑域（DOM 结构/样式/事件编排/键盘流装配）
+use-table-engine.ts   引擎装配：features 注册、状态桥（受控/内部切片）、持久化接线
+features.ts           PRO_FEATURES 单例：columnSizing/Visibility/Ordering/Pinning +
+                      rowSorting/Selection/Pagination（排序分页行模型）
+column-defs.ts        ProColumn → TanStack ColumnDef 转换（sortDescFirst:false 等）
+table-persistence.ts  列宽/显隐/顺序 localStorage（STORAGE_NS='butler-entry-table'，
+                      与 EntryTable 旧 key 兼容——同 persistenceKey 值共享落盘）
+use-column-resize.ts  拖宽（rAF 直写 colgroup）/双击自适应/Shift 补偿/键盘微调
+use-active-cell.ts    激活格状态与键盘流（entry）
+use-suggest.ts + suggest-geometry.ts + ProSuggestLayer.vue   候选层（Teleport body+fixed，坑㊵）
+cell.ts / highlight.ts / suggest.ts   编辑域纯函数（写格/净化/命中高亮）
+```
+
+**形态定格**：`mode` 是构造期常量（setup 一次定格），运行期切换不受支持——features 装配与编辑域挂载都按它分支。两形态共用 PRO_FEATURES 单例（静态注册表），差异全部走 options 开关（entry 关排序/分页/选择）。
+
+## 3. 心智模型（三条）
+
+1. **数据归消费方**。display 整组替换即可；entry 组件**原位写行对象**（不换身份——行对象身份是激活格归属依据，map/spread 重建即打断编辑丢焦点），增删行经 `insert-row`/`delete-row` emit、消费方同步 splice。
+2. **v-model 切片受控、内部切片自持**。sorter/selectedKeys/page/pageSize 走受控（prop 进 + update:* 出）；列宽/显隐/顺序/固定归表格自持（持久化与 `column-*-change` 事件外抛）。同 tick 连发多次受控更新有竞态防线（坑㊾，intent 合并）。
+3. **remote 开关对齐 usePagination 服务端流**。`remote` 时排序/分页只外抛不本地重排；数据/总数由服务端给（铁律 9 计算收口）。
+
+## 4. 最小示例
+
+display（商品列表范式）：
+
+```vue
+<pro-table
+  row-key="id" selectable remote :loading="isFetching"
+  :data="rows" :columns="columns"
+  :pagination="{ mode: 'remote', total }"
+  v-model:selected-keys="selectedKeys"
+  v-model:page="page" v-model:page-size="pageSize"
+  @row-dblclick="onRowDblclick"
+/>
+```
+
+entry（POS 开单范式）：
+
+```vue
+<pro-table
+  mode="entry" caption="销售明细" persistence-key="sale-pos"
+  :columns="columns" :data="lines"
+  :cell-errors="cellErrors" :summary="totals" summary-label="合计"
+  @insert-row="insertRow" @delete-row="removeRow" @copy-row-above="copyRow"
+/>
+```
+
+## 5. Props / Emits / Expose
+
+| Prop | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| mode | 'display' \| 'entry' | 'display' | 形态（构造期定格） |
+| data | Row[] | 必填 | 行数据（entry 原位写；display 整组替换） |
+| columns | ProColumn[] | 必填 | 列定义（见第 7 节） |
+| rowKey | string \| fn | 行下标 | 行主键；display 强烈建议给（选择/固定/DOM 复用） |
+| loading / empty | boolean / string | false / '暂无数据' | 加载遮罩 / display 空态文案 |
+| persistenceKey | string | — | 列宽/显隐/顺序落盘键（不传则本次挂载内有效） |
+| columnSettings | boolean | true | 「配置展示列」入口 |
+| sorter + remote | ProSorterState / boolean | — / false | v-model:sorter；remote 只外抛不重排 |
+| selectable + selectedKeys | boolean / 键数组 | false | 行选择（需 rowKey）；v-model:selected-keys |
+| pagination | {mode:'local'\|'remote', total?, pageSize?} \| false | false | 分页；remote 只渲染分页条外抛 |
+| page / pageSize | number | — | v-model:page（1 起）/ v-model:page-size |
+| showIndex | boolean | false | display 序号列（entry 恒有） |
+| fixedRows | boolean | false | entry 固定行文档（隐藏 ⊕⊖/禁 Ctrl+D/末格不插行） |
+| cellErrors | ProCellError[] | — | entry 校验标记（每次传**新数组**；输入即撤/行增删全清） |
+| summary / summaryLabel / summaryNote | 段数组 / string | — / '合计' | 表外合计条（消费方算好格式化文本） |
+
+Emits：entry 域 `active-cell-change` / `cell-change` / `insert-row` / `delete-row` / `copy-row-above`；display 域 `row-click` / `row-dblclick`（带落点列 key，可豁免操作列）；受控 `update:sorter|selected-keys|page|page-size` + `selection-change`；列工程 `column-width-change` / `column-visibility-change` / `column-order-change`。
+
+Expose：`focusCell(row, key)`（entry 编程聚焦/校验定位）、`getSelectedRows()`（display，跨页不在当前 data 的行不含）、`clearSorter()`。
+
+## 6. display 形态行为
+
+- **排序**：表头点击三态 asc → desc → 无（lucide 三态图标 + aria-sort）；本地比较默认 asc 优先（v9 对数值列默认 desc-first 已钉死为 false）；数值列**必给 sortValue**（否则按字符串排）。remote 模式点击只外抛。
+- **选择**：行首 checkbox 列 + 表头三态全选（当页全选/清空当页）；跨页保持已选（键形态 = rowKey 取值）；`selection-change` 附带当前数据内可解析的行对象。
+- **分页**：antd 惯例分页条（共 N 条 + NPagination）；local 全量在手客户端切片；remote 只外抛翻页；改 pageSize 回第 1 页。
+- **固定列**：`fixed: 'left'|'right'`（sticky；**固定列必须定宽**——偏移按列宽算）。滚动到边时固定侧阴影渐显。
+- **空值 '—' 通道**：display 空值显示占位符（format 返回空串同走 '—'）。
+
+## 7. ProColumn 字段速查
+
+身份与尺寸：`key`/`title`/`width`/`align`/`minWidth`。展示：`sorter`/`sortValue`/`sortFn`/`fixed`/`format`/`weakWhen`/`slot`。编辑（entry）：`editable`/`lockedWhen`/`placeholder`/`inputMode`('text'|'decimal'|'numeric')/`minimalDecimal`/`emptyDefault`/`min`/`max`/`warnZero`/`warnBelow`。面板：`resizable`/`hideable`/`defaultHidden`/`movable`（false = 位置墙）。候选与联动：`suggest`（见 ProSuggest）/`onChange`。
+
+decimal 列净化/归一与 MoneyInput 同源（`utils/money-input.ts`）；金额列 canonical 定宽两位小数，数量/折扣率 `minimalDecimal: true`。
+
+## 8. entry 形态行为（与 EntryTable 等价）
+
+键盘流（Enter/Tab 跳格、Shift 反向、↑↓ 换行、Home/End、Ctrl+D 抄行、Esc 回退）、候选层（Teleport body+fixed、贴锚格正下方、滚动即关、点击重开）、校验标记、锁定双形态、空行留白规则（行生效才显示派生值）——全部平移 EntryTable 既有行为，语义不变；canonical 细节看 `entry-table/README.md`（行为契约文档仍有效）。
+
+差异点：行号列宽 56 恒定；合计条改表外 summary 段（与列解耦，不随列序/横滚动）；`cell-change` 表级事件（AG Grid cellValueChanged 范式，列级联动仍走 onChange）。
+
+## 9. 列工程（两形态通用）
+
+- 拖宽：表头右缘手柄，rAF 直写 colgroup；拖拽显示实时 px tooltip；双击 = 自适应内容宽（canvas 量宽，钳 [minWidth, 480]）；Shift+双击 = 重置回定义宽；Shift+拖拽 = 邻列补偿（总宽不变）；聚焦手柄 ←→ ±2px、Shift ±10px。
+- 面板：显隐勾选（末一个可隐藏列守卫）+ 拖拽排序（movable=false 是位置墙）+ 固定侧切换（NDropdown：固定在左侧/右侧/取消）。
+- 持久化：`butler-entry-table-widths:<key>` / `butler-entry-table-cols:<key>`（**与 EntryTable 同 key 兼容**，老用户列宽无缝继承）；「重置」回到列定义默认。
+
+## 10. 样式规格
+
+display（shadcn 底 + Stripe 细节 + antd 密度）：行高 40px、格距 12px、行分隔 hairline #f0f0f0、无竖线、悬停 #f9f9f9、已选行主色浅底、sticky 表头滚动阴影。entry（开单表单视觉）：行高 34px、格距 8px、满格线、激活格描边。token 自持 `--pt-*`（teleport 断链自声明，坑㉛ 同款防护）。
+
+## 11. 接入契约
+
+- 宿主三段式骨架：`min-h-0 flex-1` 容器（坑㉟ 整页崩）。
+- data 引用稳定性：display 传 vue-query 数据直接可；entry 的 data 变更（splice）会被引擎 data 切片感知（computed 拷贝 + 身份对账）。
+- TanStack v9 注意：不要从组件外触碰 `table.store`；受控切片同 tick 连发已有竞态防线但避免故意并发写同一切片。
+
+## 12. e2e 护栏
+
+`pnpm e2e pro-table`（36 用例，自包含 webServer 5180+strictPort，免后端 mock 数据）：entry 组 27（键盘流/候选/校验/列宽持久化/固定行…）+ display 组 9（排序三态/选择跨页保持/remote 外抛/固定列阴影/面板固定/空态/加载/行双击）。旧护栏 `pnpm e2e entry-table`（27 用例）继续服役至迁移完成。

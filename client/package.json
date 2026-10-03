@@ -12,6 +12,7 @@
     "@butler/api-contracts": "workspace:*",
     "@butler/money-core": "workspace:*",
     "@tanstack/vue-query": "^5.102.8",
+    "@tanstack/vue-table": "^9.2.4",
     "@vueuse/core": "^15.0.0",
     "ag-grid-community": "^36.1.0",
     "ag-grid-enterprise": "^36.1.0",

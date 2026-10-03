@@ -40,7 +40,9 @@ export default defineConfig({
     port: 5700,
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        // 代理目标支持环境变量覆盖（坑 ⑥ 同族：server 的 3000 也可能落入保留段，
+        // 此时 server/.env 换段外端口，dev 命令带 VITE_API_TARGET=http://localhost:<port> 即可）
+        target: process.env.VITE_API_TARGET || 'http://localhost:3000',
         changeOrigin: true,
       },
     },

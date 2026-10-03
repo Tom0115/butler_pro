@@ -2,9 +2,9 @@
 import ListShell from '@/components/shells/ListShell.vue';
 
 defineOptions({ name: 'ProductList' });
-import { NButton, NCheckbox, NDropdown, NModal, NSelect } from 'naive-ui';
-import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { NButton, NCheckbox, NDropdown, NModal, NSelect, NTag } from 'naive-ui';
+import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   ProductBatchCategoryDto,
@@ -14,15 +14,16 @@ import type {
 } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
-import { DataTable, useAgGridApi } from '@/components/ui/data-table';
-import type { DataTableGridOptions } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastUndo, toastWarning } from '@/api/toast';
-import { buildProductColumns } from './list/product-columns';
+import { money } from '@/utils/format';
+import { buildProductColumns, DISABLED_TAG_COLOR } from './list/product-columns';
+import PriceEditCell from './list/PriceEditCell.vue';
 import { ALL_CATEGORY, UNCATEGORIZED } from './category/category-tree-options';
 import CategoryPanel from './category/CategoryPanel.vue';
 import ProductImportModal from './list/ImportModal.vue';
@@ -45,7 +46,7 @@ const keywords = ref('');
 const categoryId = ref<number | undefined>();
 const uncategorized = ref(false);
 const importOpen = ref(false);
-const { page, pageSize, setPage, pagination } = usePagination();
+const { page, pageSize, setPage } = usePagination();
 
 // ---- 筛选状态：品牌 / 库存 / 商品状态（筛选面板，全部即时生效） ----
 // 三个下拉默认选中"全部"选项（哨兵值），查询参数经映射归一为"不过滤"
@@ -185,6 +186,21 @@ function toggleStatus(row: ProductDto) {
   });
 }
 
+// 操作列"更多"下拉（复制/启停/删除）——原 AG Grid cellRenderer 的 h() 内联迁为模板 slot
+function moreOptionsOf(row: ProductDto): DropdownOption[] {
+  return [
+    { label: '复制', key: 'copy' },
+    { label: row.status === PRODUCT_STATUS.ENABLED ? '停用' : '启用', key: 'toggle-status' },
+    { label: '删除', key: 'delete' },
+  ];
+}
+
+function onMoreSelect(row: ProductDto, key: string | number) {
+  if (key === 'copy') openCopy(row);
+  else if (key === 'toggle-status') toggleStatus(row);
+  else if (key === 'delete') confirmDelete(row);
+}
+
 const columns = computed(() =>
   buildProductColumns(canManage, canSeeCost, {
     onView: openDetail,
@@ -192,9 +208,22 @@ const columns = computed(() =>
     onCopy: openCopy,
     onToggleStatus: toggleStatus,
     onDelete: confirmDelete,
-    onUpdatePrice,
   }),
 );
+
+// ---------------- 行选择 + 行事件（ProTable display 形态）----------------
+
+// 已选商品 id（v-model:selected-keys；rowKey=id，跨页保持）
+const selectedKeys = ref<number[]>([]);
+const selectedCount = computed(() => selectedKeys.value.length);
+
+// 行双击打开详情抽屉（单击不动作防误触）；价格列双击 = 行内改价（PriceEditCell 自持编辑态）、
+// 操作列双击无语义——按列 key 豁免（key 由 ProTable 的 row-dblclick 负载给出）
+function onRowDblclick(row: ProductDto, _index: number, key: string | undefined) {
+  if (!key || key === 'actions') return;
+  if (canManage && (key === 'salePrice' || key === 'purchasePrice')) return;
+  openDetail(row);
+}
 
 // 分类面板联动：ALL_CATEGORY = 全部（不过滤）；UNCATEGORIZED = 未分类；切换回第一页
 const panelSelected = computed(() => {
@@ -208,34 +237,15 @@ function onPanelSelect(id: number) {
 }
 
 // ---------------- 批量操作（多选行 → 移至分类 / 启用停用 / 删除） ----------------
-const apiRef = useAgGridApi<ProductDto>();
-// 模板会对顶层 ref 自动解包，这里包一层对象把 ShallowRef 本体传给 DataTable
-const gridHandle = { apiRef };
-const selectedCount = ref(0);
 
-const tableGridOptions: DataTableGridOptions<ProductDto> = {
-  rowSelection: {
-    mode: 'multiRow',
-    checkboxes: true,
-    headerCheckbox: true,
-    enableClickSelection: false,
-  },
-  onSelectionChanged: (e) => {
-    selectedCount.value = e.api.getSelectedRows().length;
-  },
-  // 行双击打开详情抽屉（单击不动作防误触）；勾选框列（无 field）与操作列不触发；
-  // 价格列双击 = 行内改价（编辑格组件自身处理），不进详情
-  onCellDoubleClicked: (e) => {
-    if (!e.colDef.field || e.colDef.colId === 'actions') return;
-    if (
-      canManage &&
-      (e.colDef.field === 'salePrice' || e.colDef.field === 'purchasePrice')
-    ) {
-      return;
-    }
-    if (e.data) detailRow.value = e.data;
-  },
-};
+// selectedKeys/selectedCount 声明在上方"行选择"区；此处仅批量动作的收口
+const selectedIds = (): number[] => selectedKeys.value;
+
+// 三个批量动作成功后的统一收尾：清多选 + 刷新商品域查询
+function afterBatch() {
+  selectedKeys.value = [];
+  void queryClient.invalidateQueries({ queryKey: ['product'] });
+}
 
 /** 批量操作菜单项：均依赖勾选行（改价是单品行内操作，不在批量菜单） */
 type BatchActionKey = 'move-to-category' | 'enable' | 'disable' | 'delete';
@@ -254,16 +264,6 @@ const batchActions = computed<Array<DropdownOption | DropdownDividerOption>>(() 
   { type: 'divider', key: 'divider' },
   { label: '删除', key: 'delete', disabled: !selectedCount.value },
 ]);
-
-function selectedIds(): number[] {
-  return (apiRef.value?.getSelectedRows() ?? []).map((r) => r.id);
-}
-
-// 三个批量动作成功后的统一收尾：清多选 + 刷新商品域查询
-function afterBatch() {
-  apiRef.value?.deselectAll();
-  void queryClient.invalidateQueries({ queryKey: ['product'] });
-}
 
 // ---- 移至分类：弹窗选目标分类 / 移至未分类 ----
 const batchOpen = ref(false);
@@ -403,9 +403,12 @@ function closeImport() {
 
 <template>
   <div class="flex w-full h-full">
-    <category-panel :selected="panelSelected" @update:selected="onPanelSelect" />
+    <category-panel
+      :selected="panelSelected"
+      @update:selected="onPanelSelect"
+    />
     <list-shell>
-      <template v-slot:filter>
+      <template #filter>
         <n-flex>
           <search-input
             v-model:value="keywordsDraft"
@@ -466,15 +469,25 @@ function closeImport() {
           </div>
         </div>
       </template>
-      <template v-slot:toolbar>
+      <template #toolbar>
         <template v-if="canManage">
-          <n-button type="primary" @click="openCreate">
+          <n-button
+            type="primary"
+            @click="openCreate"
+          >
             <template #icon>
-              <ui-icon name="plus" :size="14" />
+              <ui-icon
+                name="plus"
+                :size="14"
+              />
             </template>
             新增商品
           </n-button>
-          <n-dropdown trigger="hover" :options="batchActions" @select="onBatchAction">
+          <n-dropdown
+            trigger="hover"
+            :options="batchActions"
+            @select="onBatchAction"
+          >
             <n-button icon-placement="right">
               <template #icon>
                 <ui-icon name="chevron-down" />
@@ -484,7 +497,7 @@ function closeImport() {
           </n-dropdown>
         </template>
       </template>
-      <template v-slot:toolbar-right>
+      <template #toolbar-right>
         <n-button @click="importOpen = true">
           <template #icon>
             <ui-icon name="download" />
@@ -499,40 +512,135 @@ function closeImport() {
         </n-button>
         <n-button @click="() => refetch()">
           <template #icon>
-            <ui-icon name="refresh" :size="14" />
+            <ui-icon
+              name="refresh"
+              :size="14"
+            />
           </template>
         </n-button>
       </template>
-      <data-table
+      <pro-table
+        v-model:selected-keys="selectedKeys"
+        v-model:page="page"
         row-key="id"
+        v-model:page-size="pageSize"
         persistence-key="product.list"
-        :api-ref="gridHandle.apiRef"
-        :grid-options="tableGridOptions"
+        selectable
+        remote
         :columns="columns"
-        :row-data="listData?.list"
+        :data="listData?.list ?? []"
         :loading="isFetching"
-        :empty-text="keywords && !isFetching ? EMPTY_SEARCH_HINT : undefined"
-        :pagination="pagination(listData?.total ?? 0)"
-      />
+        :empty="keywords && !isFetching ? EMPTY_SEARCH_HINT : undefined"
+        :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+        caption="商品列表"
+        @row-dblclick="onRowDblclick"
+      >
+        <!-- 行内快速改价（双击价格格 → 输新价 → 回车/失焦保存；失败 reject 保持编辑态） -->
+        <template #salePrice="{ row }">
+          <price-edit-cell
+            :display="row.salePrice != null ? money(row.salePrice) : ''"
+            :initial="row.salePrice ?? ''"
+            min="0.01"
+            empty-text="—"
+            :submit="(v: string) => onUpdatePrice(row, 'salePrice', v)"
+          />
+        </template>
+        <template
+          v-if="canSeeCost"
+          #purchasePrice="{ row }"
+        >
+          <price-edit-cell
+            :display="row.purchasePrice != null ? money(row.purchasePrice) : ''"
+            :initial="row.purchasePrice ?? ''"
+            min="0.01"
+            empty-text="未设置"
+            :submit="(v: string) => onUpdatePrice(row, 'purchasePrice', v)"
+          />
+        </template>
+        <!-- 状态 Tag：启用绿 / 停用灰（DISABLED_TAG_COLOR 与详情抽屉共用） -->
+        <template #status="{ row }">
+          <n-tag
+            size="small"
+            :bordered="false"
+            :type="row.status === PRODUCT_STATUS.ENABLED ? 'success' : undefined"
+            :color="row.status === PRODUCT_STATUS.ENABLED ? undefined : DISABLED_TAG_COLOR"
+          >
+            {{ PRODUCT_STATUS_NAMES[row.status as keyof typeof PRODUCT_STATUS_NAMES] }}
+          </n-tag>
+        </template>
+        <!-- 操作列（固定右侧）：查看/修改 高频内联，低频动作（复制/启停/删除）收进"更多"下拉 -->
+        <template
+          v-if="canManage"
+          #actions="{ row }"
+        >
+          <span class="inline-flex gap-[12px]">
+            <n-button
+              text
+              type="primary"
+              size="small"
+              @click="openDetail(row)"
+            > 查看 </n-button>
+            <n-button
+              text
+              type="primary"
+              size="small"
+              @click="openEdit(row)"
+            > 修改 </n-button>
+            <n-dropdown
+              trigger="click"
+              :options="moreOptionsOf(row)"
+              @select="(key: string | number) => onMoreSelect(row, key)"
+            >
+              <n-button
+                text
+                type="primary"
+                size="small"
+              > 更多 </n-button>
+            </n-dropdown>
+          </span>
+        </template>
+      </pro-table>
     </list-shell>
 
-    <n-modal v-model:show="batchOpen" preset="card" title="移至分类" style="width: 440px">
+    <n-modal
+      v-model:show="batchOpen"
+      preset="card"
+      title="移至分类"
+      style="width: 440px"
+    >
       <div class="flex flex-col gap-[12px]">
         <span>已选 {{ batchIds.length }} 个商品，移动到：</span>
-        <category-cascader v-model:value="batchTarget" placeholder="选择目标分类（任意级）" />
-        <n-checkbox v-model:checked="batchToUncategorized"> 移至未分类（清空分类） </n-checkbox>
+        <category-cascader
+          v-model:value="batchTarget"
+          placeholder="选择目标分类（任意级）"
+        />
+        <n-checkbox v-model:checked="batchToUncategorized">
+          移至未分类（清空分类）
+        </n-checkbox>
       </div>
       <template #footer>
         <div class="flex justify-end gap-[8px]">
-          <n-button :disabled="batching" @click="batchOpen = false"> 取消 </n-button>
-          <n-button type="primary" :loading="batching" @click="confirmBatchCategory">
+          <n-button
+            :disabled="batching"
+            @click="batchOpen = false"
+          >
+            取消
+          </n-button>
+          <n-button
+            type="primary"
+            :loading="batching"
+            @click="confirmBatchCategory"
+          >
             确认
           </n-button>
         </div>
       </template>
     </n-modal>
 
-    <product-import-modal :open="importOpen" @close="closeImport" />
+    <product-import-modal
+      :open="importOpen"
+      @close="closeImport"
+    />
 
     <product-detail-drawer
       :detail-row="detailRow"

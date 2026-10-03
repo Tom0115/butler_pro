@@ -1,7 +1,10 @@
 # EntryTable 开单表格使用文档
 
 > 键入密集型行内编辑表格（销售/采购开单、销售单编辑、盘点录入）。2026-09-18 定稿，独立于 DataTable/AG Grid 的轻封装。
-> 演示页：`/dev/entry-table`（URL 直达，`?real=1` 走真实商品接口需登录）。生产样例：`pages/sale/Pos.vue`、`pages/sale/Edit.vue`。
+> **2026-10-03 起处于服役冻结态**：继任组件 `components/ui/pro-table`（TanStack Table v9 引擎，display/entry 双形态）
+> 已在 product/List 与 sale/Pos 上线验证；本组件继续服务未迁移页（sale/Edit、Stocktake、purchase/Confirm、老演示页），
+> 行为冻结不再加新特性，新页面一律用 ProTable。
+> 演示页：`/dev/entry-table`（URL 直达，`?real=1` 走真实商品接口需登录）。生产样例：`pages/sale/Edit.vue`。
 
 ---
 
@@ -9,9 +12,12 @@
 
 | 场景 | 用什么 |
 |---|---|
-| 开单明细、单据编辑（销售开单/编辑）、盘点录入等**以打字为主**的行内编辑表格 | **EntryTable** |
-| 查询/列表展示（服务端分页、排序、筛选、行点击下钻） | `components/ui/data-table` 的 `<data-table>` |
+| 开单明细、单据编辑、盘点录入等**以打字为主**的行内编辑表格（新页面） | **ProTable** `mode="entry"` |
+| 查询/列表展示（服务端分页、排序、筛选、行点击下钻）（新页面） | **ProTable**（display，默认形态） |
+| 已迁移页之外的存量页（sale/Edit、Stocktake、purchase/Confirm） | EntryTable（服役冻结） |
 | 打印视图（送货单等，精确分页） | 原生 `<table>` + 打印 CSS |
+
+ProTable 的 canonical 文档 = `client/src/components/ui/pro-table/README.md`。
 
 数据量按 50~100 行设计，**没有虚拟滚动**，也不需要。
 

@@ -202,8 +202,8 @@ function renderSuffix({ option }: { option: TreeOption }) {
   >
     <!-- 选中/悬停高亮改画在 .n-tree-node 整行（含缩进）上，铺满面板宽度；
          naive 默认只画在内层 content 上，故内层置透明；naive 样式未分层，需 ! 压过 -->
- <n-tree
-   class="[&_.n-tree-node]:rounded-[3px] [&_.n-tree-node--selected]:bg-[var(--n-node-color-active)]! [&_.n-tree-node--selected_.n-tree-node-content]:bg-transparent! [&_.n-tree-node:not(.n-tree-node--selected):hover]:bg-[var(--n-node-color-hover)]! [&_.n-tree-node:hover_.n-tree-node-content]:bg-transparent! [&_.n-tree-node-content\_\_text]:min-w-0! [&_.n-tree-node-content\_\_text]:whitespace-nowrap! [&_.n-tree-node-content\_\_text]:overflow-hidden! [&_.n-tree-node-content\_\_text]:text-ellipsis!"
+    <n-tree
+      class="[&_.n-tree-node]:rounded-[3px] [&_.n-tree-node--selected]:bg-[var(--n-node-color-active)]! [&_.n-tree-node--selected_.n-tree-node-content]:bg-transparent! [&_.n-tree-node:not(.n-tree-node--selected):hover]:bg-[var(--n-node-color-hover)]! [&_.n-tree-node:hover_.n-tree-node-content]:bg-transparent! [&_.n-tree-node-content\_\_text]:min-w-0! [&_.n-tree-node-content\_\_text]:whitespace-nowrap! [&_.n-tree-node-content\_\_text]:overflow-hidden! [&_.n-tree-node-content\_\_text]:text-ellipsis!"
       :data="options"
       block-node
       :indent="12"

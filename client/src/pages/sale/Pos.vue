@@ -10,7 +10,8 @@ import { partnerApi } from '@/api/partner';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
-import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProCellError, ProColumn, ProSuggest } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
@@ -75,9 +76,16 @@ interface PayForm {
 }
 
 const lineTableRef = ref<{ focusCell: (row: number, key: string) => void } | null>(null);
-// 校验失败标记（EntryTable cellErrors）：全部非法格红描边 + title 错误信息；输入即消、
-// 增删行全清、每次保存失败重标（新对象）——首个非法格另经 focusCell 聚焦
+// 校验失败标记（ProTable cellErrors）：全部非法格红描边 + title 错误信息；输入即消、
+// 增删行全清、每次保存失败重标（新数组）——首个非法格另经 focusCell 聚焦。
+// saleCellMarks 产出旧 EntryTable 的 Record 形态（与编辑页共用），此处转 ProCellError 数组
 const cellErrors = ref<Record<string, string>>({});
+const proCellErrors = computed<ProCellError[]>(() =>
+  Object.entries(cellErrors.value).map(([k, message]) => {
+    const [row, key] = k.split(':');
+    return { row: Number(row), key: key!, message };
+  }),
+);
 
 const pay = reactive<PayForm>({
   customerId: null,
@@ -128,6 +136,13 @@ const columns = posLineColumns({
   onBaseChange,
   onUnitPriceChange,
 });
+
+// ProTable 列适配：pos-line-columns 产出 EntryColumn（与仍驻留 EntryTable 的编辑页共享），
+// 此处只做 label→title 改名；suggest 形状经 defineSuggest 已擦除（EntryRow/ProRow 参数逆变
+// 差异仅类型层），结构全兼容——断言收口
+const proColumns = computed<ProColumn[]>(() =>
+  columns.map((c) => ({ ...c, title: c.label, suggest: c.suggest as ProSuggest | undefined })),
+);
 
 // 合计行（吸底 tfoot，文本按列落位）：数量/金额/税额三项合计，与 filled 有效行口径一致
 // （金额/税额同为折前；价税口径 2026-09-26 税额计入应收——应收见结算区 = 折前价税 − 优惠）；
@@ -445,26 +460,34 @@ function onPaidAmount(v: string) {
         </field-row>
       </div>
     </template>
-    <entry-table
+    <pro-table
       ref="lineTableRef"
+      mode="entry"
       caption="销售明细"
       persistence-key="sale-pos"
-      :columns="columns"
-      :rows="lines"
-      :cell-errors="cellErrors"
-      :totals="totals"
-      totals-label="合计"
-      totals-note="以出库后为准"
+      :columns="proColumns"
+      :data="lines"
+      :cell-errors="proCellErrors"
+      :summary="totals"
+      summary-label="合计"
+      summary-note="以出库后为准"
       @insert-row="insertLine"
       @copy-row-above="copyLineAbove"
       @delete-row="removeLine"
     />
     <template #footer>
       <div class="flex flex-col mt-[20px]">
-        <field-row label="原价" label-width="84px">
+        <field-row
+          label="原价"
+          label-width="84px"
+        >
           <span class="text-[16px]">{{ money(grossPreview) }}</span>
         </field-row>
-        <field-row label="优惠" label-width="84px" class="mt-[12px]">
+        <field-row
+          label="优惠"
+          label-width="84px"
+          class="mt-[12px]"
+        >
           <money-input
             style="width: 180px"
             :model-value="pay.discountAmount ?? ''"
@@ -481,30 +504,49 @@ function onPaidAmount(v: string) {
             >
               {{ hasDiscount ? `已抹 ${money(discountValue)}` : '抹零' }}
             </n-button>
-            <n-dropdown trigger="click" :options="roundOffOptions" @select="applyRoundOff">
+            <n-dropdown
+              trigger="click"
+              :options="roundOffOptions"
+              @select="applyRoundOff"
+            >
               <n-button
                 :type="hasDiscount ? 'primary' : 'default'"
                 class="px-[6px]"
                 :disabled="roundOffDisabled"
                 :focusable="false"
               >
-                <ui-icon name="chevron-down" :size="13" />
+                <ui-icon
+                  name="chevron-down"
+                  :size="13"
+                />
               </n-button>
             </n-dropdown>
           </n-button-group>
         </field-row>
         <n-divider />
-        <field-row label="应收合计" label-width="84px">
+        <field-row
+          label="应收合计"
+          label-width="84px"
+        >
           <span class="tabular-nums text-[28px] font-semibold leading-[1.2]">
             {{ money(netTotal) }}
           </span>
-          <div v-if="hasTax" class="leading-[1.5]">
+          <div
+            v-if="hasTax"
+            class="leading-[1.5]"
+          >
             （商品：{{ money(invoiceRef.net) }} ｜ 税钱：{{ money(invoiceRef.tax) }}）
           </div>
         </field-row>
         <n-divider />
-        <field-row label="本次实收" label-width="84px">
-          <n-tooltip :disabled="pay.customerId != null" trigger="hover">
+        <field-row
+          label="本次实收"
+          label-width="84px"
+        >
+          <n-tooltip
+            :disabled="pay.customerId != null"
+            trigger="hover"
+          >
             <template #trigger>
               <money-input
                 style="width: 180px"
@@ -517,7 +559,11 @@ function onPaidAmount(v: string) {
             </template>
             散客现结自动收清；挂账 / 部分收款请先选客户
           </n-tooltip>
-          <n-button v-if="pay.customerId != null" :focusable="false" @click="collectFull">
+          <n-button
+            v-if="pay.customerId != null"
+            :focusable="false"
+            @click="collectFull"
+          >
             全收
           </n-button>
           <div
@@ -528,11 +574,15 @@ function onPaidAmount(v: string) {
             {{ settleHint.text }}
           </div>
         </field-row>
-        <field-row label="备注" label-width="84px" class="mt-[12px]">
+        <field-row
+          label="备注"
+          label-width="84px"
+          class="mt-[12px]"
+        >
           <n-input
+            v-model:value="remark"
             type="textarea"
             class="!w-[610px] h-[80px]"
-            v-model:value="remark"
             :maxlength="500"
             show-count
             clearable
@@ -543,13 +593,24 @@ function onPaidAmount(v: string) {
       </div>
     </template>
     <template #actions>
-      <n-popconfirm v-if="filled.length > 0" @positive-click="clearAll">
+      <n-popconfirm
+        v-if="filled.length > 0"
+        @positive-click="clearAll"
+      >
         <template #trigger>
-          <n-button :disabled="submitting">清空</n-button>
+          <n-button :disabled="submitting">
+            清空
+          </n-button>
         </template>
         清空当前单据？已录明细与结算信息将被丢弃
       </n-popconfirm>
-      <n-button v-else :disabled="submitting" @click="clearAll">清空</n-button>
+      <n-button
+        v-else
+        :disabled="submitting"
+        @click="clearAll"
+      >
+        清空
+      </n-button>
       <n-button
         type="primary"
         ghost

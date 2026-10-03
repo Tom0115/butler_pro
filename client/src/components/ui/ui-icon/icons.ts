@@ -1,10 +1,13 @@
 import {
+  ArrowDown,
+  ArrowUp,
   CalendarDays,
   ChartColumn,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
   CircleDollarSign,
   CircleHelp,
   CircleMinus,
@@ -52,6 +55,8 @@ import {
   Funnel,
   Bolt,
   GripVertical,
+  Pin,
+  PinOff,
 } from 'lucide-vue-next';
 
 export const ICONS = {
@@ -108,6 +113,11 @@ export const ICONS = {
   funnel: markRaw(Funnel),
   bolt: markRaw(Bolt),
   'grip-vertical': markRaw(GripVertical),
+  'chevrons-up-down': markRaw(ChevronsUpDown),
+  'arrow-up': markRaw(ArrowUp),
+  'arrow-down': markRaw(ArrowDown),
+  pin: markRaw(Pin),
+  'pin-off': markRaw(PinOff),
 } satisfies Record<string, Component>;
 
 export type IconName = keyof typeof ICONS;

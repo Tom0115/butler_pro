@@ -61,11 +61,11 @@ function useBrandList(keyword: Ref<string>) {
       (v) =>
         v.id
           ? catalogApi.brandUpdate({
-              id: v.id,
-              name: v.name,
-              remark: v.remark,
-              status: v.status,
-            })
+            id: v.id,
+            name: v.name,
+            remark: v.remark,
+            status: v.status,
+          })
           : catalogApi.brandCreate({ name: v.name, remark: v.remark })
     "
     :remove="(id) => catalogApi.brandDelete({ id })"

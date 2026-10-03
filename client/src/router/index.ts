@@ -106,6 +106,7 @@ const routes: RouteRecordRaw[] = [
 
       // 开发用演示页（无菜单入口，URL 直达；迭代开单表格需求用）
       { path: '/dev/entry-table', name: 'DevEntryTable', meta: { title: '开单表格演示', hideTab: true }, component: () => import('@/pages/dev/EntryTableDemo.vue') },
+      { path: '/dev/pro-table', name: 'DevProTable', meta: { title: '统一表格演示', hideTab: true }, component: () => import('@/pages/dev/ProTableDemo.vue') },
     ],
   },
 

@@ -1,0 +1,1456 @@
+<script setup lang="ts" generic="Row extends ProRow">
+import { computed, ref, watch, watchEffect } from 'vue';
+import { NCheckbox, NPagination } from 'naive-ui';
+import UiIcon from '../ui-icon/UiIcon.vue';
+import ProSuggestLayer from './ProSuggestLayer.vue';
+import ColumnSettingsPanel from './ColumnSettingsPanel.vue';
+import { sanitizeMoneyInput } from '@/utils/money-input';
+import { writeCell, alignClass } from './cell';
+import { isStatic, useActiveCell } from './use-active-cell';
+import { useSuggest } from './use-suggest';
+import { useTableEngine } from './use-table-engine';
+import { useColumnResize } from './use-column-resize';
+import type {
+  ProCellError,
+  ProColumn,
+  ProPagination,
+  ProRow,
+  ProRowKeyValue,
+  ProSelectionKey,
+  ProSorterState,
+  ProSummarySegment,
+} from './types';
+
+defineOptions({ name: 'ProTable' });
+
+// 统一表格（TanStack Table v9 引擎 + 自有皮肤与编辑域）：
+// - display（默认）：只读数据表格——排序（客户端重排 / remote 只外抛）/ 行选择 / 分页
+//   （本地切片 / remote 分页条）/ 固定列 / 空态 / 加载遮罩
+// - entry：开单表格——键盘流跳格链/候选补全/校验标记/fixedRows 固定行，编辑域原位写行
+// 设计决策与接入契约见同目录 README.md（canonical）。分层：use-table-engine（引擎与状态桥）、
+// use-column-resize（列宽交互）、use-active-cell / use-suggest（编辑域状态机）、
+// suggest-geometry / highlight（纯函数）、table-persistence（落盘）。
+
+// 前导列宽（px，单源；根元素内联绑定为 CSS 变量，样式侧只 var() 引用）
+const SEL_COL_WIDTH = 40;
+const IDX_ENTRY_WIDTH = 56;
+const IDX_DISPLAY_WIDTH = 48;
+
+const props = withDefaults(
+  defineProps<{
+    /** 表格形态：display = 数据表格（默认）；entry = 开单表格。实例级静态选择（构造时定格） */
+    mode?: 'display' | 'entry';
+    /** 行数据。entry 形态组件原位写行对象（不换身份）；display 形态整组替换 */
+    data: Row[];
+    /** 列定义（见 ProColumn） */
+    columns: ProColumn[];
+    /** 表格标题（仅供读屏，视觉隐藏） */
+    caption?: string;
+    /** 行主键（display 强烈建议：选择/固定/排序后 DOM 复用都靠它）；缺省用行下标 */
+    rowKey?: string | ((row: Row) => ProRowKeyValue);
+    /** 加载遮罩（对接列表 isFetching 惯例） */
+    loading?: boolean;
+    /** display 空态文案（如搜索无命中的引导提示） */
+    empty?: string;
+    /** 列宽/显隐/顺序持久化键（localStorage），不传则调整只在本次挂载内有效 */
+    persistenceKey?: string;
+    /** 是否展示「配置展示列」入口，默认开 */
+    columnSettings?: boolean;
+    /** 排序（v-model:sorter）：remote 时只外抛不本地重排 */
+    sorter?: ProSorterState | null;
+    /** 远程模式总开关：排序/分页不做本地处理，只 v-model/emit（对齐 usePagination 服务端流） */
+    remote?: boolean;
+    /** 行选择（display；需配 rowKey） */
+    selectable?: boolean;
+    /** 已选键（v-model:selected-keys，键形态 = rowKey 取值） */
+    selectedKeys?: ProSelectionKey[];
+    /** 分页配置：local = 本地切片；remote = 只渲染分页条外抛翻页；false/不传 = 不分页 */
+    pagination?: ProPagination | false;
+    /** 页码（v-model:page，1 起） */
+    page?: number;
+    /** 每页条数（v-model:page-size） */
+    pageSize?: number;
+    /** display 是否显示序号列，默认 false（entry 恒有序号列 + 行操作） */
+    showIndex?: boolean;
+    /** 固定行文档（entry；盘点快照这类行由外部定义的单据）：隐藏行内 ⊕⊖、Ctrl+D 禁用、
+     * 末行末格 Enter/Tab 不请求插行 */
+    fixedRows?: boolean;
+    /** 校验失败标记（entry，受控）：每次保存失败传新数组；输入即撤、行增删全清 */
+    cellErrors?: ProCellError[];
+    /** 合计条（表外固定，与列解耦）：有序段数组从左到右 label+value；计算与格式化归消费方 */
+    summary?: ProSummarySegment[];
+    /** 合计条首格标签 */
+    summaryLabel?: string;
+    /** 合计条尾部弱化备注（如"以出库后为准"） */
+    summaryNote?: string;
+  }>(),
+  {
+    mode: 'display',
+    caption: '明细',
+    rowKey: undefined,
+    loading: false,
+    empty: '暂无数据',
+    persistenceKey: undefined,
+    columnSettings: true,
+    sorter: undefined,
+    remote: false,
+    selectable: false,
+    selectedKeys: undefined,
+    pagination: undefined,
+    page: undefined,
+    pageSize: undefined,
+    showIndex: false,
+    fixedRows: false,
+    cellErrors: undefined,
+    summary: undefined,
+    summaryLabel: '合计',
+    summaryNote: undefined,
+  },
+);
+
+const emit = defineEmits<{
+  // ---- entry 编辑域 ----
+  // 激活格变化（行下标 + 列 key）；null 表示离开表格
+  'active-cell-change': [cell: { row: number; key: string } | null];
+  // 格值变化（表级观察事件，AG Grid cellValueChanged 范式；列级联动仍用 ProColumn.onChange）
+  'cell-change': [info: { row: Row; index: number; key: string; value: unknown }];
+  // 请求在 index 处插入一行（行内加号 = 当前行下一行；末行末格 Enter/Tab = data.length）：
+  // 消费方 splice 即可，焦点由组件接管
+  'insert-row': [index: number];
+  // 请求删除某行（行内减号）：消费方 splice 即可；被删行若在编辑中，激活格身份守卫自动退出
+  'delete-row': [index: number];
+  // 请求把上一行复制进 index 行（Ctrl+D，组件已守卫空行）：抄哪些字段归消费方
+  'copy-row-above': [index: number];
+  // ---- display 行事件 ----
+  // 行点击 / 行双击（key = 双击落点列 key，消费方据此豁免特定列——如行内编辑列不进详情）
+  'row-click': [row: Row, index: number];
+  'row-dblclick': [row: Row, index: number, key: string | undefined];
+  // ---- v-model 受控 ----
+  'update:sorter': [v: ProSorterState | null];
+  'update:selected-keys': [keys: ProSelectionKey[]];
+  // 选择变化（键 + 当前数据内可解析的行对象——跨页已选行不在本次 rows 里）
+  'selection-change': [keys: ProSelectionKey[], rows: Row[]];
+  'update:page': [page: number];
+  'update:page-size': [pageSize: number];
+  // ---- 列工程可观察性 ----
+  'column-width-change': [change: { key: string; width: number | null }];
+  'column-visibility-change': [hiddenKeys: string[]];
+  'column-order-change': [keys: string[]];
+}>();
+
+// 形态定格（构造期常量——features 与编辑域装配按它分支，运行期切换 mode 不受支持）
+const mode = props.mode as 'entry' | 'display';
+const isEntry = mode === 'entry';
+
+// ---------------- 引擎 ----------------
+
+const engine = useTableEngine<Row>({
+  columns: () => props.columns,
+  data: () => props.data,
+  mode,
+  rowKey: () => props.rowKey,
+  remote: props.remote === true,
+  selectable: !isEntry && props.selectable === true,
+  pagination: () => props.pagination,
+  persistenceKey: () => props.persistenceKey,
+  propSorter: () => props.sorter,
+  propSelectedKeys: () => props.selectedKeys,
+  propPage: () => props.page,
+  propPageSize: () => props.pageSize,
+  onSorter: (v) => emit('update:sorter', v),
+  onSelectedKeys: (keys) => emit('update:selected-keys', keys),
+  onSelectionChange: (keys, rows) => emit('selection-change', keys, rows),
+  onPage: (p) => emit('update:page', p),
+  onPageSize: (ps) => emit('update:page-size', ps),
+  emitWidth: (change) => emit('column-width-change', change),
+  emitVisibility: (keys) => emit('column-visibility-change', keys),
+  emitOrder: (keys) => emit('column-order-change', keys),
+});
+
+const { table, rowModel, displayColumns, visibleColumns } = engine;
+
+// ---------------- 前导列结构（选择列 / 序号列）----------------
+
+// display 序号列默认关，但配置面板入口住在序号列表头——需要面板就得有这列
+const showSelCol = !isEntry && props.selectable === true;
+const showIdxCol = isEntry || props.showIndex === true || props.columnSettings === true;
+const idxColWidth = isEntry ? IDX_ENTRY_WIDTH : IDX_DISPLAY_WIDTH;
+const leadWidthPx = computed(() => (showSelCol ? SEL_COL_WIDTH : 0) + (showIdxCol ? idxColWidth : 0));
+// 数据列（固定在左侧）的 sticky 起点：跨过前导列
+const leadStickyCss = showSelCol
+  ? showIdxCol
+    ? `calc(${SEL_COL_WIDTH}px + ${idxColWidth}px)`
+    : `${SEL_COL_WIDTH}px`
+  : showIdxCol
+    ? `${idxColWidth}px`
+    : '0px';
+
+// ---------------- 列宽拖拽 ----------------
+
+const tableEl = ref<HTMLTableElement | null>(null);
+
+// 自适应量宽的文本样本：表头 + 可见行的展示文本（slot 列消费方自理，仅表头）
+function contentTexts(col: ProColumn): string[] {
+  const texts = [col.title];
+  for (const r of props.data) {
+    const t = cellText(r, col);
+    if (t) texts.push(t);
+  }
+  return texts;
+}
+
+const resize = useColumnResize({
+  columns: () => displayColumns.value,
+  leadColumnWidth: () => leadWidthPx.value,
+  tableEl,
+  widthOf: engine.widthOf,
+  commitWidths: engine.commitWidths,
+  resetWidth: engine.resetWidth,
+  contentTexts,
+});
+
+// ---------------- 编辑域（entry；display 下装配闲置，激活入口不渲染）----------------
+
+const cell = useActiveCell<Row>({
+  rows: () => props.data,
+  columns: () => visibleColumns.value,
+  canInsertRows: () => !props.fixedRows,
+  emit: {
+    activeCellChange: (c) => emit('active-cell-change', c),
+    insertRow: (index) => emit('insert-row', index),
+    deleteRow: (index) => emit('delete-row', index),
+  },
+});
+// 激活列 key：激活列表头强调用（与激活行底色构成十字锚点）
+const activeColKey = computed(() => cell.activeCell.value?.key ?? null);
+
+const {
+  sgOpen,
+  sgLoading,
+  sgItems,
+  sgHighlight,
+  sgKeyword,
+  sgTruncated,
+  sgStyle,
+  activeSuggest,
+  onCellInput: onSuggestCellInput,
+  onCellClick: onSuggestCellClick,
+  onSuggestKeydown,
+  isSuggestEditing,
+  pickSuggest,
+  closeSuggest,
+} = useSuggest<Row>({
+  columns: () => visibleColumns.value,
+  activeCell: cell.activeCell,
+  activeInputEl: cell.activeInputEl,
+  navColumnsOf: cell.navColumnsOf,
+  setActive: cell.setActive,
+  moveNext: cell.moveNext,
+  movePrev: cell.movePrev,
+});
+
+// 激活格最近合法值：decimal 列"纯非法字符击键拒绝"的恢复目标；激活时重置、每次接受的输入后更新
+let lastValid = '';
+watch(cell.activeCell, (a) => {
+  if (a) lastValid = String(a.rowObj[a.key] ?? '');
+});
+
+// 正在编辑的列被隐藏（面板勾掉）：立即退出编辑态——restoreValue 回填原值，候选随激活态清空关闭
+watchEffect(() => {
+  const a = cell.activeCell.value;
+  if (a && isEntry && !visibleColumns.value.some((c) => c.key === a.key)) cell.clearActive();
+});
+
+// ---------------- 校验失败标记（entry）----------------
+
+// 存活标记副本：props 是受控输入（保存失败标一批、成功清空），「输入即消」是交互衍生的显示
+// 衰减——两者不能同置一处（撤下不该让消费方买单），组件内拷贝后自行衰减
+const liveCellErrors = ref<Record<string, string>>({});
+watch(
+  () => props.cellErrors,
+  (list) => {
+    const o: Record<string, string> = {};
+    for (const e of list ?? []) o[`${e.row}:${e.key}`] = e.message ?? '';
+    liveCellErrors.value = o;
+  },
+  { immediate: true },
+);
+// 行集合长度变化（增/删行）即全清：标记按行下标锚定，增删后下标平移、错位即误导
+watch(
+  () => props.data.length,
+  () => {
+    liveCellErrors.value = {};
+  },
+);
+
+function cellErrorOf(rowIndex: number, key: string): string | undefined {
+  const k = `${rowIndex}:${key}`;
+  return k in liveCellErrors.value ? liveCellErrors.value[k] || '' : undefined;
+}
+
+// ---------------- 单元格输入 / 键盘 / 失焦（entry）----------------
+
+// decimal 列输入期净化：全角数字/千分位逗号/杂字符收敛为打字中间态（规则与 MoneyInput 同源）。
+// 纯非法字符击键（全选后敲字母）拒绝本次输入、恢复最近合法值——"本格只认数字"的标准反馈；
+// 显式删除到空是明确意图不受影响。写行无条件执行（净化结果即写入值——无 v-model 的手写值
+// 通道里，"值未被污染"也必须落行）。返回 false = 本次输入被吞（调用方即止）
+function sanitizeDecimalInput(e: Event, row: Row, col: ProColumn): boolean {
+  const el = e.target as HTMLInputElement;
+  const s = sanitizeMoneyInput(el.value);
+  if (s === '' && el.value !== '') {
+    writeCell(row, col.key, lastValid);
+    el.value = lastValid;
+    return false;
+  }
+  writeCell(row, col.key, s);
+  if (s !== el.value) el.value = s;
+  lastValid = s;
+  return true;
+}
+
+// 单元格输入统一入口（编排）：写值（input 无 v-model，写值收口在此——IME 组合中不写不触发，
+// compositionend 后浏览器补发的 input 事件落最终值）→ decimal 净化（吞键即止）→ 撤校验标记
+// → 候选搜索 → onChange 行内联动 + 表级 cell-change
+function onCellInput(e: Event, row: Row, ri: number, col: ProColumn) {
+  if ((e as InputEvent).isComposing) return;
+  if (col.inputMode === 'decimal') {
+    if (!sanitizeDecimalInput(e, row, col)) return;
+  } else {
+    writeCell(row, col.key, (e.target as HTMLInputElement).value);
+  }
+  emit('cell-change', { row, index: ri, key: col.key, value: row[col.key] });
+  // 该格收到有效输入：撤下校验失败标记（吞键拒绝/组合中不撤——值没变标记仍成立）
+  delete liveCellErrors.value[`${ri}:${col.key}`];
+  onSuggestCellInput(e, row, ri, col);
+  col.onChange?.(row, ri);
+}
+
+// Ctrl+D 复制上一行：仅空行受理——"空" = 所有可见列原值为空**或等于列声明的 emptyDefault
+// 回退基线**。已有任何实际录入/搜索词都拒绝（覆盖是危险操作），第 0 行无上一行无操作。
+// 字段级克隆归消费方（行内非列状态与行唯一键只有消费方知道）
+function requestCopyAbove(rowIndex: number) {
+  if (rowIndex <= 0) return;
+  const cur = props.data[rowIndex];
+  if (!cur) return;
+  const isEmpty = visibleColumns.value.every((c) => {
+    const v = cur[c.key];
+    if (v == null || String(v).trim() === '') return true;
+    return c.emptyDefault != null && String(v) === String(c.emptyDefault);
+  });
+  if (!isEmpty) return;
+  emit('copy-row-above', rowIndex);
+  // 整行被抄入 = 该行旧标记全部失效，同步撤下（抄入走 Object.assign 不触发单格 input；
+  // 抄来的值若仍有问题，下一次保存会重标）
+  for (const k of Object.keys(liveCellErrors.value)) {
+    if (k.startsWith(`${rowIndex}:`)) delete liveCellErrors.value[k];
+  }
+}
+
+// Enter/Tab 跳格与方向键导航（候选列表开着或搜索在途时先交给候选逻辑处理）。修饰键纪律：
+// Ctrl/Alt/Meta 不劫持（Ctrl+D 例外，须在修饰键守卫前拦截——浏览器默认是收藏书签）；
+// IME 组合态不跳格；Shift 例外（Shift+Tab 反向、←→ 选区判定依赖 Shift 语义）
+function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: ProColumn) {
+  if (e.isComposing) return;
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === 'd' || e.key === 'D')) {
+    e.preventDefault();
+    // 固定行文档禁抄行：把另一商品的数抄进本行是误操作高发路径，拦截且不外抛
+    if (!props.fixedRows) requestCopyAbove(rowIndex);
+    return;
+  }
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (col.suggest && onSuggestKeydown(e)) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    // 搜索流占用（搜索格的层开着/防抖在途）：←→ 归原生光标（用户在编辑搜索词）；
+    // openOnActivate 的常驻面板层例外（isSuggestEditing）——←→ 维持跳格
+    if (isSuggestEditing()) return;
+    const el = e.target as HTMLInputElement;
+    const left = e.key === 'ArrowLeft';
+    const hasSel = el.selectionStart !== el.selectionEnd;
+    const atEdge = hasSel || el.selectionStart === (left ? 0 : el.value.length);
+    if (!atEdge) return;
+    e.preventDefault();
+    cell.moveAdjacent(rowIndex, col.key, left ? -1 : 1);
+    return;
+  }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    cell.moveVertical(rowIndex, col.key, e.key === 'ArrowDown' ? 1 : -1);
+    return;
+  }
+  if (e.key !== 'Enter' && e.key !== 'Tab') return;
+  e.preventDefault();
+  if (e.shiftKey && e.key === 'Tab') cell.movePrev(rowIndex, col.key);
+  else cell.moveNext(rowIndex, col.key);
+}
+
+// 单元格点击统一入口（entry）：激活 + suggest 格的「点击即候选」（非空格立即搜索重开）；
+// 键盘导航不走这里——跳格/↑↓ 落格不弹（移动≠查看）
+function onCellClick(row: Row, ri: number, col: ProColumn) {
+  if (!isEntry) return;
+  cell.activate(ri, col);
+  onSuggestCellClick(row, ri, col);
+}
+
+// Escape：候选列表开着先关列表，再按一次才离开编辑态
+function onCellKeydownEscape(e: KeyboardEvent) {
+  if (e.isComposing || e.key !== 'Escape') return;
+  if (sgOpen.value) {
+    closeSuggest();
+    return;
+  }
+  cell.clearActive();
+}
+
+// 编辑态输入框失焦（点击表格外）：回归原样。跳格时 activeCell 已切到新格，旧格 blur 不清状态。
+// 切浏览器标签/最小化（relatedTarget 空 + 页面失焦）不是"把焦点移到别处"——保持编辑态
+function onCellBlur(e: FocusEvent, rowIndex: number, col: ProColumn) {
+  if (e.relatedTarget === null && !document.hasFocus()) return;
+  const a = cell.activeCell.value;
+  if (a && a.row === rowIndex && a.key === col.key) cell.clearActive();
+}
+
+// ---------------- 展示 ----------------
+
+function cellText(row: Row, col: ProColumn): string {
+  const v = row[col.key];
+  return col.format ? col.format(row) : v == null ? '' : String(v);
+}
+
+// 展示态 title：硬锁定格带归属说明；普通格全文兜底（列宽拖拽后看全）
+function displayTitle(row: Row, col: ProColumn): string | undefined {
+  const text = cellText(row, col);
+  if (isEntry && cell.isLockedCell(row, col)) {
+    return text ? `${text}\n（由档案带出，不可编辑）` : '由档案带出，不可编辑';
+  }
+  return text || undefined;
+}
+
+// 金额列零值警示（warnZero）：原值为 0 时浏览态染红（判原值不判显示文本，空白不标）
+function isZeroValue(row: Row, col: ProColumn): boolean {
+  if (!col.warnZero) return false;
+  const v = row[col.key];
+  return v != null && v !== '' && Number(v) === 0;
+}
+
+// 低于下限警示（warnBelow）：谓词返回文案即染红（与零值同视觉通道），文案进 title
+function warnBelowText(row: Row, col: ProColumn): string | null {
+  return col.warnBelow?.(row) ?? null;
+}
+
+// ---------------- 排序 / 选择 / 分页（display）----------------
+
+function sortDirOf(col: ProColumn): 'asc' | 'desc' | false {
+  return table.getColumn(col.key)?.getIsSorted() ?? false;
+}
+
+function toggleSort(col: ProColumn) {
+  if (!isEntry && col.sorter) table.getColumn(col.key)?.toggleSorting();
+}
+
+const selectAllChecked = computed(() => engine.isAllPageRowsSelected());
+const selectAllIndeterminate = computed(
+  () => !selectAllChecked.value && engine.isSomePageRowsSelected(),
+);
+
+function onSelectAllChange() {
+  engine.toggleAllPageRowsSelected(!selectAllChecked.value);
+}
+
+function onPageUpdate(p: number) {
+  engine.setPageIndex0(p - 1);
+}
+function onPageSizeUpdate(ps: number) {
+  engine.setPageSize(ps);
+}
+
+// 行双击落点列 key（消费方豁免特定列——如行内编辑列双击不进详情）
+function rowDblclickKey(e: MouseEvent): string | undefined {
+  const td = (e.target as HTMLElement).closest('td');
+  if (!td) return undefined;
+  const leadCount = (showSelCol ? 1 : 0) + (showIdxCol ? 1 : 0);
+  const idx = td.cellIndex - leadCount;
+  return displayColumns.value[idx]?.key;
+}
+
+// ---------------- 固定列 sticky ----------------
+
+// 数据列固定偏移：start = 前导列宽 + 区内前缀宽（column.getStart 读 sizing atom，渲染期响应）；
+// end = 区内后缀宽（getAfter）
+function stickyStyle(col: ProColumn): Record<string, string> | undefined {
+  const pos = engine.pinOf(col.key);
+  if (pos === 'start') {
+    const offset = table.getColumn(col.key)?.getStart('start') ?? 0;
+    return { left: `calc(${leadStickyCss} + ${Math.round(offset)}px)` };
+  }
+  if (pos === 'end') {
+    const after = table.getColumn(col.key)?.getAfter('end') ?? 0;
+    return { right: `${Math.round(after)}px` };
+  }
+  return undefined;
+}
+
+// 固定区边缘（滚动阴影挂边）：start 区最后一列 / end 区第一列
+function isPinEdge(col: ProColumn, side: 'start' | 'end'): boolean {
+  const list = displayColumns.value;
+  const i = list.findIndex((c) => c.key === col.key);
+  if (i < 0) return false;
+  if (side === 'start') return engine.pinOf(col.key) === 'start' && engine.pinOf(list[i + 1]?.key ?? '') !== 'start';
+  return engine.pinOf(col.key) === 'end' && engine.pinOf(list[i - 1]?.key ?? '') !== 'end';
+}
+
+// ---------------- 滚动阴影（Stripe 细节：横向滚动后固定区出投影）----------------
+
+const rootEl = ref<HTMLElement | null>(null);
+const wrapEl = ref<HTMLDivElement | null>(null);
+function onWrapScroll() {
+  const el = wrapEl.value;
+  if (el) rootEl.value?.classList.toggle('is-x-scrolled', el.scrollLeft > 0);
+}
+
+defineExpose({
+  // 编程式聚焦某个单元格（entry；供消费方做默认焦点、校验定位等）
+  focusCell: (row: number, key: string) => {
+    if (isEntry) cell.setActive(row, key);
+  },
+  // 已选行对象（display；跨页已选且不在当前 data 的行不含在内）
+  getSelectedRows: (): Row[] => table.getSelectedRowModel().rows.map((r) => r.original),
+  // 清空排序（回到未排序态）
+  clearSorter: () => engine.clearSorting(),
+});
+</script>
+
+<template>
+  <div
+    ref="rootEl"
+    class="pt-root"
+    :class="[isEntry ? 'mode-entry' : 'mode-display', { 'is-fixed-rows': isEntry && fixedRows }]"
+    :style="{
+      '--pt-sel-w': showSelCol ? `${SEL_COL_WIDTH}px` : undefined,
+      '--pt-idx-w': showIdxCol ? `${idxColWidth}px` : undefined,
+    }"
+  >
+    <div
+      ref="wrapEl"
+      class="pt-wrap"
+      @scroll="onWrapScroll"
+    >
+      <table
+        ref="tableEl"
+        class="pt-table"
+        :aria-busy="loading ? 'true' : undefined"
+      >
+        <caption class="sr-only">
+          {{ caption }}
+        </caption>
+        <colgroup>
+          <col
+            v-if="showSelCol"
+            class="pt-col-sel"
+          >
+          <col
+            v-if="showIdxCol"
+            class="pt-col-idx"
+          >
+          <col
+            v-for="col in displayColumns"
+            :key="col.key"
+            :ref="resize.setColEl(col.key)"
+            :style="{ width: engine.widthOf(col) }"
+          >
+        </colgroup>
+        <thead>
+          <tr>
+            <!-- 选择列表头：当前页三态全选（翻页/排序后已选保持） -->
+            <th
+              v-if="showSelCol"
+              class="pt-lead pt-sel-head"
+              scope="col"
+            >
+              <n-checkbox
+                size="small"
+                :checked="selectAllChecked"
+                :indeterminate="selectAllIndeterminate"
+                aria-label="全选当前页"
+                @update:checked="onSelectAllChange"
+              />
+            </th>
+            <!-- 序号列表头：配置面板入口（关闭入口时回退 #） -->
+            <th
+              v-if="showIdxCol"
+              class="pt-lead pt-idx"
+              scope="col"
+            >
+              <column-settings-panel
+                v-if="columnSettings"
+                :columns="engine.panelColumns.value"
+                :hidden-keys="engine.hiddenKeys.value"
+                :is-at-default="engine.isAtDefault.value"
+                @toggle="engine.toggleColumn"
+                @order="engine.setOrder"
+                @reset="engine.resetColumns"
+                @pin="engine.togglePin"
+              />
+              <template v-else>
+                #
+              </template>
+            </th>
+            <th
+              v-for="col in displayColumns"
+              :key="col.key"
+              scope="col"
+              :class="[
+                alignClass(col.align),
+                {
+                  'is-col-active': activeColKey === col.key,
+                  'is-sortable': !isEntry && !!col.sorter,
+                  'is-sorted': sortDirOf(col) !== false,
+                  'is-pin-start': engine.pinOf(col.key) === 'start',
+                  'is-pin-end': engine.pinOf(col.key) === 'end',
+                  'is-pin-start-edge': isPinEdge(col, 'start'),
+                  'is-pin-end-edge': isPinEdge(col, 'end'),
+                },
+              ]"
+              :style="stickyStyle(col)"
+              :aria-sort="
+                sortDirOf(col) === 'asc'
+                  ? 'ascending'
+                  : sortDirOf(col) === 'desc'
+                    ? 'descending'
+                    : col.sorter
+                      ? 'none'
+                      : undefined
+              "
+              @click="toggleSort(col)"
+            >
+              <span class="pt-th-label">{{ col.title }}</span>
+              <!-- 排序指示（lucide 三态） -->
+              <span
+                v-if="!isEntry && col.sorter"
+                class="pt-sort-ind"
+                :class="`is-${sortDirOf(col) || 'none'}`"
+                aria-hidden="true"
+              >
+                <ui-icon
+                  :name="sortDirOf(col) === 'asc' ? 'arrow-up' : sortDirOf(col) === 'desc' ? 'arrow-down' : 'chevrons-up-down'"
+                  :size="12"
+                />
+              </span>
+              <!-- 列宽手柄：8px 命中区，ARIA separator（可聚焦，←→ 微调） -->
+              <button
+                v-if="col.resizable !== false"
+                type="button"
+                class="pt-resizer"
+                :aria-label="`调整「${col.title}」列宽（拖拽；双击自适应，Shift+双击重置）`"
+                :aria-orientation="'vertical'"
+                role="separator"
+                tabindex="-1"
+                @pointerdown="resize.onResizeStart($event, col)"
+                @dblclick="resize.onHandleDblclick($event, col)"
+                @keydown="resize.onHandleKeydown($event, col)"
+              />
+              <!-- 拖拽中的实时像素浮标 -->
+              <span
+                v-if="resize.resizeState.value?.key === col.key"
+                class="pt-resize-tip"
+                aria-hidden="true"
+              >
+                {{ resize.resizeState.value.width }} px
+              </span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- 空态（display）：表头保留，正文一条占位行 -->
+          <tr
+            v-if="!isEntry && rowModel.rows.length === 0"
+            class="pt-empty-row"
+          >
+            <td
+              :colspan="displayColumns.length + (showSelCol ? 1 : 0) + (showIdxCol ? 1 : 0)"
+              class="pt-empty"
+            >
+              <ui-icon
+                name="inbox"
+                :size="28"
+              />
+              <span>{{ empty }}</span>
+            </td>
+          </tr>
+          <tr
+            v-for="row in rowModel.rows"
+            :key="row.id"
+            :class="{
+              'is-row-active': isEntry && cell.isActiveRow(row.original),
+              'is-selected': !isEntry && selectable && row.getIsSelected(),
+            }"
+            @click="!isEntry && emit('row-click', row.original, row.index)"
+            @dblclick="!isEntry && emit('row-dblclick', row.original, row.index, rowDblclickKey($event))"
+          >
+            <!-- 选择列 -->
+            <td
+              v-if="showSelCol"
+              class="pt-lead pt-sel-cell"
+            >
+              <n-checkbox
+                size="small"
+                :checked="row.getIsSelected()"
+                :aria-label="`选择第 ${row.getDisplayIndex() + 1} 行`"
+                @update:checked="row.toggleSelected()"
+              />
+            </td>
+            <!-- 序号列（entry 另有行内 ⊕⊖） -->
+            <td
+              v-if="showIdxCol"
+              class="pt-lead pt-idx"
+            >
+              <span class="pt-idx-num">{{ (isEntry ? row.index : row.getDisplayIndex()) + 1 }}</span>
+              <span
+                v-if="isEntry && !fixedRows"
+                class="pt-row-ops"
+              >
+                <button
+                  type="button"
+                  class="pt-row-op is-add"
+                  tabindex="-1"
+                  title="在下方插入一行"
+                  aria-label="在下方插入一行"
+                  @click="cell.requestInsert(row.index + 1)"
+                >
+                  <ui-icon
+                    name="plus"
+                    :size="12"
+                    :stroke-width="2.5"
+                  />
+                </button>
+                <button
+                  type="button"
+                  class="pt-row-op is-del"
+                  tabindex="-1"
+                  title="删除本行"
+                  aria-label="删除本行"
+                  @click="cell.requestDelete(row.index)"
+                >
+                  <ui-icon
+                    name="minus"
+                    :size="12"
+                    :stroke-width="2.5"
+                  />
+                </button>
+              </span>
+            </td>
+            <td
+              v-for="col in displayColumns"
+              :key="col.key"
+              class="pt-cell"
+              :class="[
+                alignClass(col.align),
+                {
+                  'is-active': isEntry && cell.isActive(row.original, col.key),
+                  'is-static': isStatic(col) || (isEntry && cell.isLockedCell(row.original, col)),
+                  'is-locked': isEntry && cell.isLockedCell(row.original, col),
+                  'is-error': isEntry && cellErrorOf(row.index, col.key) !== undefined,
+                  'is-pin-start': engine.pinOf(col.key) === 'start',
+                  'is-pin-end': engine.pinOf(col.key) === 'end',
+                  'is-pin-start-edge': isPinEdge(col, 'start'),
+                  'is-pin-end-edge': isPinEdge(col, 'end'),
+                },
+              ]"
+              :style="stickyStyle(col)"
+              @click="onCellClick(row.original, row.index, col)"
+            >
+              <div class="pt-cell-inner">
+                <slot
+                  v-if="col.slot"
+                  :name="col.slot"
+                  :row="row.original"
+                  :index="row.index"
+                />
+                <input
+                  v-else-if="isEntry && cell.isActive(row.original, col.key)"
+                  :ref="(el) => cell.setActiveInputEl(el, row.index, col.key)"
+                  :value="String(row.original[col.key] ?? '')"
+                  class="pt-input"
+                  :placeholder="col.placeholder ?? col.emptyDefault"
+                  :aria-label="col.title"
+                  :inputmode="col.inputMode === 'decimal' ? 'decimal' : col.inputMode"
+                  :aria-autocomplete="col.suggest ? 'list' : undefined"
+                  :aria-expanded="col.suggest ? sgOpen : undefined"
+                  :aria-owns="col.suggest && sgOpen ? 'pt-suggest-layer' : undefined"
+                  :aria-activedescendant="
+                    col.suggest && sgOpen && sgHighlight >= 0 ? `pt-suggest-opt-${sgHighlight}` : undefined
+                  "
+                  :aria-invalid="cellErrorOf(row.index, col.key) !== undefined ? 'true' : undefined"
+                  autocomplete="off"
+                  @input="onCellInput($event, row.original, row.index, col)"
+                  @keydown="onCellKeydown($event, row.index, col)"
+                  @keydown.esc="onCellKeydownEscape"
+                  @blur="onCellBlur($event, row.index, col)"
+                >
+                <span
+                  v-else
+                  class="pt-text"
+                  :class="{
+                    'is-blank': !cellText(row.original, col),
+                    'is-weak': col.weakWhen?.(row.original) ?? false,
+                    'is-zero-warn': isZeroValue(row.original, col) || warnBelowText(row.original, col) != null,
+                  }"
+                  :data-placeholder="col.placeholder ?? col.emptyDefault"
+                  :title="cellErrorOf(row.index, col.key) ?? warnBelowText(row.original, col) ?? displayTitle(row.original, col)"
+                >
+                  {{ isEntry ? cellText(row.original, col) : cellText(row.original, col) || '—' }}
+                </span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <!-- 候选下拉层（entry；子组件纯展示，Teleport 到 body 的 fixed 层） -->
+      <pro-suggest-layer
+        v-if="isEntry && sgOpen && activeSuggest"
+        :suggest="activeSuggest"
+        :items="sgItems"
+        :highlight="sgHighlight"
+        :keyword="sgKeyword"
+        :loading="sgLoading"
+        :truncated="sgTruncated"
+        :pos-style="sgStyle"
+        @hover="sgHighlight = $event"
+        @pick="pickSuggest"
+      />
+    </div>
+    <!-- 加载遮罩（对接 isFetching 惯例）：wrap 上的半透明层 + spinner，不卸载内容 -->
+    <div
+      v-if="loading"
+      class="pt-loading"
+      role="status"
+      aria-label="加载中"
+    >
+      <span class="pt-loading-spin" />
+    </div>
+    <!-- 表外固定合计条（与列解耦）：单据级/列表级汇总不随列序/显隐/横滚移动 -->
+    <div
+      v-if="summary"
+      class="pt-summary"
+    >
+      <span class="pt-summary-label">{{ summaryLabel }}</span>
+      <span
+        v-for="seg in summary"
+        :key="seg.label"
+        class="pt-summary-item"
+      >
+        <span class="seg-label">{{ seg.label }}</span>
+        <span class="seg-value">{{ seg.value }}</span>
+      </span>
+      <span
+        v-if="summaryNote"
+        class="pt-summary-note"
+      >{{ summaryNote }}</span>
+    </div>
+    <!-- 分页条（display + pagination 启用）：左"共 N 条" + 右 NPagination（naive 与应用一致） -->
+    <div
+      v-if="!isEntry && engine.pagEnabled"
+      class="pt-pager"
+    >
+      <span class="pt-pager-total">共 {{ engine.rowCount() }} 条</span>
+      <n-pagination
+        :page="engine.pageValue.value"
+        :page-size="engine.pageSizeValue.value"
+        :item-count="engine.rowCount()"
+        :show-size-picker="true"
+        :page-sizes="[10, 20, 50, 100]"
+        @update:page="onPageUpdate"
+        @update:page-size="onPageSizeUpdate"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+/* ============================================================================
+   ProTable 皮肤。token 体系（--pt-*）：
+   - 两形态共用 token 经 .mode-entry / .mode-display 分别赋值（display = 舒适规格
+     40px 行高 / 12px 格距 / hairline 分隔，对标 shadcn/Stripe 的"无线表格"；
+     entry 保持开单密度 34px / 8px / 全格线——键入效率优先）
+   - 中性色/品牌色接全局 token（--tbl-* 表格族 / --color-primary 等），fallback 保持
+     组件独立自足；候选层与配置面板 teleport 断链的自持声明见各自组件
+   ========================================================================== */
+.pt-root {
+  --pt-border: var(--tbl-border, #e8e8e8);
+  --pt-border-weak: var(--tbl-border-weak, #efefef);
+  --pt-th-bg: var(--tbl-header-bg, #fafafa);
+  --pt-primary: var(--color-primary, #1677ff);
+  --pt-error: var(--color-error, #d03050);
+  --pt-error-text: #b81e44;
+  --pt-row-active-bg: var(--color-primary-bg, #e6f4ff);
+  --pt-selected-bg: var(--color-primary-bg, #e6f4ff);
+  --pt-highlight-bg: var(--color-primary-bg, #e6f4ff);
+  --pt-text: rgba(0, 0, 0, 0.88);
+  --pt-text-weak: rgba(0, 0, 0, 0.45);
+  --pt-scroll-thumb: rgba(0, 0, 0, 0.18);
+  --pt-scroll-thumb-hover: rgba(0, 0, 0, 0.32);
+  --pt-summary-h: 36px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- 形态 token ---- */
+.mode-entry {
+  --pt-row-h: var(--tbl-row-h, 34px);
+  --pt-cell-pad-x: var(--tbl-cell-pad-x, 8px);
+  --pt-row-hover: var(--tbl-row-hover, #f5f5f5);
+  --pt-hairline: var(--pt-border-weak);
+}
+
+.mode-display {
+  --pt-row-h: 40px;
+  --pt-cell-pad-x: 12px;
+  --pt-row-hover: #f9f9f9;
+  --pt-hairline: #f0f0f0;
+  --pt-th-fs: 12px;
+}
+
+/* ---- 滚动容器 ---- */
+.pt-wrap {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  /* 表格被 min-width 撑开后其宽度作为滚动容器的内在尺寸向 flex 祖先（min-width:auto）传染，
+     溢出收敛不到本容器——contain 后行向内在尺寸按"无内容"计，横向滚动条正常出现（pitfalls ㉚） */
+  contain: inline-size;
+  background: #fff;
+  scroll-padding-top: var(--pt-row-h);
+  scroll-padding-left: calc(var(--pt-sel-w, 0px) + var(--pt-idx-w, 0px));
+  position: relative;
+}
+
+.pt-wrap::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.pt-wrap::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--pt-scroll-thumb);
+}
+
+.pt-wrap::-webkit-scrollbar-thumb:hover {
+  background: var(--pt-scroll-thumb-hover);
+}
+
+.pt-wrap::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .pt-wrap {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+  }
+}
+
+/* ---- 主表 ---- */
+.pt-table {
+  width: 100%;
+  /* separate + 零间距：sticky 表头在 collapse 下会丢边框 */
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mode-display .pt-table {
+  font-size: 13px;
+}
+
+.pt-table .pt-col-sel {
+  width: var(--pt-sel-w);
+}
+
+.pt-table .pt-col-idx {
+  width: var(--pt-idx-w);
+}
+
+.pt-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--pt-row-h);
+  padding: 0 var(--pt-cell-pad-x);
+  background: var(--pt-th-bg);
+  font-weight: 500;
+  font-size: var(--pt-th-fs, inherit);
+  color: var(--pt-text);
+  text-align: left;
+  user-select: none;
+  border-top: 1px solid var(--pt-border);
+  border-bottom: 1px solid var(--pt-border);
+}
+
+.mode-entry .pt-table th {
+  border-right: 1px solid var(--pt-border);
+}
+
+.pt-table .ta-center {
+  text-align: center;
+}
+
+.pt-table .ta-right {
+  text-align: right;
+}
+
+/* 可排序列：hover 高亮 + 指针（"看得出来能排"） */
+.pt-table th.is-sortable {
+  cursor: pointer;
+}
+
+.pt-table th.is-sortable:hover .pt-th-label {
+  color: var(--pt-primary);
+}
+
+.pt-table th.is-sortable:hover {
+  background: #f2f3f5;
+}
+
+.pt-sort-ind {
+  margin-left: 4px;
+  color: var(--pt-text-weak);
+  vertical-align: middle;
+}
+
+.pt-table th.is-sorted .pt-sort-ind {
+  color: var(--pt-primary);
+}
+
+.pt-th-label {
+  vertical-align: middle;
+}
+
+/* ---- 列宽手柄 ---- */
+.pt-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: col-resize;
+}
+
+.pt-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+}
+
+.pt-resizer:hover::after,
+.pt-resizer.is-resizing::after,
+.pt-resizer:focus-visible::after {
+  background: var(--pt-primary);
+}
+
+/* 拖拽中的实时像素浮标（AG Grid/MUI 同款）：表头右缘下方的深色小徽标 */
+.pt-resize-tip {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 4;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pt-table th {
+  position: sticky;
+}
+
+/* ---- 数据格 ---- */
+.pt-table td {
+  height: var(--pt-row-h);
+  padding: 0;
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+/* entry：数据格全格线（键入密集，视觉密度高）；display：仅行底 hairline，无竖线（无线表格） */
+.mode-entry .pt-table td {
+  border-right: 1px solid var(--pt-border-weak);
+  border-bottom: 1px solid var(--pt-border-weak);
+}
+
+.mode-display .pt-table td {
+  border-bottom: 1px solid var(--pt-hairline);
+}
+
+/* td 保持 table-cell（骨架），flex 下沉到内层 div——td 直接改 display 会脱离表格格式上下文致布局塌陷 */
+.pt-cell-inner {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.pt-table td.pt-cell:not(.is-static) {
+  cursor: text;
+}
+
+.mode-display .pt-table td.pt-cell {
+  cursor: default;
+}
+
+.pt-table td.pt-cell.is-locked {
+  cursor: not-allowed;
+}
+
+/* ---- 前导列（选择/序号）：sticky 冻结 ---- */
+.pt-table th.pt-lead,
+.pt-table td.pt-lead {
+  text-align: center;
+  color: var(--pt-text-weak);
+  position: sticky;
+  background: #fff;
+}
+
+.pt-table th.pt-lead {
+  z-index: 3;
+}
+
+.pt-table td.pt-lead {
+  z-index: 1;
+}
+
+.pt-table .pt-sel-head,
+.pt-table .pt-sel-cell {
+  left: 0;
+}
+
+.pt-table .pt-idx {
+  left: var(--pt-sel-w, 0px);
+  border-left: 1px solid var(--pt-border);
+}
+
+.pt-table th.pt-idx {
+  background: var(--pt-th-bg);
+}
+
+.pt-table td.pt-idx {
+  background: #fff;
+}
+
+.pt-idx-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- entry 行操作（序号格即行把手：悬停让位） ---- */
+.pt-row-ops {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+}
+
+.pt-root:not(.is-fixed-rows) .pt-table tbody tr:hover .pt-idx-num {
+  display: none;
+}
+
+.pt-table tbody tr:hover .pt-row-ops {
+  display: flex;
+}
+
+.pt-row-op {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+}
+
+.pt-row-op.is-add {
+  background: var(--pt-primary);
+}
+
+.pt-row-op.is-del {
+  background: var(--pt-error);
+}
+
+.pt-row-op:hover {
+  opacity: 0.85;
+}
+
+/* ---- 行状态底色（不透明——sticky 遮挡底必须不透明） ---- */
+/* 激活行（entry）：品牌浅蓝焦点锚点 */
+.mode-entry .pt-table tbody tr.is-row-active td {
+  background: var(--pt-row-active-bg);
+}
+
+.mode-entry .pt-table tbody tr.is-row-active td.pt-cell.is-active {
+  background: #fff;
+}
+
+/* 已选行（display）：主色淡染 */
+.mode-display .pt-table tbody tr.is-selected td {
+  background: var(--pt-selected-bg);
+}
+
+/* 悬停：entry 灰（瞬态路过），display 更轻一档 */
+.pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td {
+  background: var(--pt-row-hover);
+}
+
+/* entry 可编辑格自身悬停：白底 + 主色描边（与激活态同款） */
+.mode-entry .pt-table tbody tr:hover td.pt-cell:not(.is-static):hover {
+  background: #fff;
+}
+
+/* ---- 编辑态 / 校验态描边 ---- */
+.mode-entry .pt-table td.pt-cell.is-active,
+.mode-entry .pt-table tbody td.pt-cell:not(.is-static):hover {
+  box-shadow: inset 0 0 0 2px var(--pt-primary);
+}
+
+/* 校验失败格：红描边常显且压过悬停/激活的主色描边（错误态 > 交互态） */
+.mode-entry .pt-table tbody td.pt-cell.is-error,
+.mode-entry .pt-table tbody td.pt-cell.is-error:hover {
+  box-shadow: inset 0 0 0 2px var(--pt-error);
+}
+
+/* 空的可编辑格悬停时用 placeholder 提示（纯 CSS，不切换元素） */
+.mode-entry .pt-table tbody td.pt-cell:not(.is-static):hover .pt-text.is-blank::before {
+  content: attr(data-placeholder);
+  color: var(--pt-text-weak);
+}
+
+/* ---- 文本通道 ---- */
+/* 零值/下限警示红（与校验描边分属文本/描边两通道）；弱色降噪让位于红字（警示 > 降噪） */
+.pt-table td.pt-cell .pt-text.is-zero-warn {
+  color: var(--pt-error-text);
+}
+
+.pt-table td.pt-cell .pt-text.is-weak:not(.is-zero-warn) {
+  color: var(--pt-text-weak);
+}
+
+.pt-table td.pt-cell .pt-text.is-blank {
+  color: var(--pt-text-weak);
+}
+
+.pt-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--pt-cell-pad-x);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 与 .pt-text 同为 flex 居中的单行盒（高度自适应行高，不撑满单元格）：input 一旦
+   height:100%，Chrome 的内部垂直居中像素吸附低 1px，激活切换 span↔input 时文字跳动 */
+.pt-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--pt-cell-pad-x);
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  /* Chromium UA 给 input 写死 text-align:start，须显式继承 td 对齐（右对齐列否则激活即左跳） */
+  text-align: inherit;
+}
+
+.pt-input::placeholder {
+  color: var(--pt-text-weak);
+}
+
+/* ---- 固定列（display）---- */
+.pt-table th.is-pin-start,
+.pt-table td.is-pin-start {
+  position: sticky;
+  z-index: 1;
+  background: #fff;
+}
+
+.pt-table th.is-pin-start {
+  z-index: 2;
+  background: var(--pt-th-bg);
+}
+
+.pt-table th.is-pin-end,
+.pt-table td.is-pin-end {
+  position: sticky;
+  z-index: 1;
+  background: #fff;
+}
+
+.pt-table th.is-pin-end {
+  z-index: 2;
+  background: var(--pt-th-bg);
+}
+
+/* 已选/悬停行的固定列随行同色（sticky 遮挡底必须不透明） */
+.pt-table tbody tr.is-selected td.is-pin-start,
+.pt-table tbody tr.is-selected td.is-pin-end {
+  background: var(--pt-selected-bg);
+}
+
+.pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td.is-pin-start,
+.pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td.is-pin-end {
+  background: var(--pt-row-hover);
+}
+
+/* 固定区边缘 hairline（静止态）；横向滚动后升级为淡投影（Stripe 滚动反馈） */
+.pt-table th.is-pin-start-edge,
+.pt-table td.is-pin-start-edge {
+  box-shadow: inset -1px 0 0 var(--pt-hairline);
+}
+
+.pt-table th.is-pin-end-edge,
+.pt-table td.is-pin-end-edge {
+  box-shadow: inset 1px 0 0 var(--pt-hairline);
+}
+
+.pt-root.is-x-scrolled .pt-table th.is-pin-start-edge,
+.pt-root.is-x-scrolled .pt-table td.is-pin-start-edge {
+  box-shadow: inset -1px 0 0 var(--pt-hairline), 4px 0 8px -4px rgba(0, 0, 0, 0.12);
+}
+
+.pt-root.is-x-scrolled .pt-table th.is-pin-end-edge,
+.pt-root.is-x-scrolled .pt-table td.is-pin-end-edge {
+  box-shadow: inset 1px 0 0 var(--pt-hairline), -4px 0 8px -4px rgba(0, 0, 0, 0.12);
+}
+
+/* ---- 空态（display）---- */
+.pt-empty {
+  height: 160px;
+  text-align: center;
+  color: var(--pt-text-weak);
+  border-bottom: none !important;
+}
+
+.pt-empty :deep(svg) {
+  display: block;
+  margin: 28px auto 8px;
+}
+
+.pt-empty span {
+  font-size: 13px;
+}
+
+/* ---- 加载遮罩 ---- */
+.pt-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.pt-loading-spin {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--pt-border);
+  border-top-color: var(--pt-primary);
+  border-radius: 50%;
+  animation: pt-loading-spin 0.8s linear infinite;
+}
+
+@keyframes pt-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- 合计条（表外固定，与列解耦） ---- */
+.pt-summary {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: var(--pt-summary-h);
+  padding: 0 var(--pt-cell-pad-x);
+  background: var(--pt-th-bg);
+  border-left: 1px solid var(--pt-border);
+  border-right: 1px solid var(--pt-border);
+  border-bottom: 1px solid var(--pt-border);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.pt-summary-label {
+  font-weight: 600;
+  color: var(--pt-text);
+}
+
+.pt-summary-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.pt-summary-item .seg-label {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.pt-summary-item .seg-value {
+  font-weight: 600;
+  color: var(--pt-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-summary-note {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--pt-text-weak);
+}
+
+/* ---- 分页条 ---- */
+.pt-pager {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 6px 12px 0;
+}
+
+.pt-pager-total {
+  font-size: 13px;
+  color: var(--pt-text-weak);
+}
+
+/* sr-only（读屏专用视觉隐藏） */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+</style>

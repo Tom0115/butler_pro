@@ -41,7 +41,8 @@
 ```bash
 pnpm dev              # 四包并行（money-core watch + contracts watch + server:3000 + client:5700）
 pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
-pnpm e2e entry-table  # EntryTable 组件回归护栏（26 用例，自包含 webServer）
+pnpm e2e pro-table    # ProTable 统一表格回归护栏（36 用例，display+entry 双形态，自包含 webServer）
+pnpm e2e entry-table  # EntryTable 组件回归护栏（27 用例，存量页服役期间保留）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
 pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）；money-core 同理（pnpm --filter @butler/money-core build）
 cd server && pnpm exec prisma migrate dev --name xxx   # 建表/改表（非交互环境用 --create-only + deploy）
@@ -50,9 +51,9 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 
 ## 已知坑索引（症状一句话；全文与处置见 `docs/pitfalls.md`，编号沿用、组内新→旧）
 
-**环境与工具链**：㊺ prisma generate 后 watch 增量漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR→全量 nest build + 真内容变更触发重启 ｜ ㊷ pwsh 中文乱码仅显示层→od 字节级验证再动手 ｜ ㉒ IAB 内嵌浏览器对表格格点击超时→evaluate 派发事件；长命标签页 HMR 残留致组件列静默空白（文本列正常/reload 无效）→换新 tab 再怀疑代码 ｜ ⑫ pnpm 供应链校验卡死→切 npmmirror ｜ ⑨ node 删除保护拦 dev server→清 NODE_OPTIONS ｜ ⑥ Windows 保留端口 EACCES ｜ ⑤ git CRLF 警告无害 ｜ ④ pnpm 安装脚本被拦→allowBuilds ｜ ② prisma generate 后编辑器旧类型 ｜ ① Vite watch 损坏"改了没生效"→先重启再排查
+**环境与工具链**：㊽ pwsh -Command 内联字符串替换静默 no-op（引号边界被吃）→改文件一律用编辑工具、脚本改文件走临时 .ps1 ｜ ㊺ prisma generate 后 watch 增量漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR→全量 nest build + 真内容变更触发重启 ｜ ㊷ pwsh 中文乱码仅显示层→od 字节级验证再动手 ｜ ㉒ IAB 内嵌浏览器对表格格点击超时→evaluate 派发事件；fill/press 不驱动 naive 受控输入→合成 Event/KeyboardEvent 链；长命标签页 HMR 残留致组件列静默空白（文本列正常/reload 无效）→换新 tab 再怀疑代码 ｜ ⑫ pnpm 供应链校验卡死→切 npmmirror ｜ ⑨ node 删除保护拦 dev server→清 NODE_OPTIONS ｜ ⑥ Windows 保留端口 EACCES（低段 3000 也中；server 已迁 3300，proxy 逃逸口 VITE_API_TARGET）｜ ⑤ git CRLF 警告无害 ｜ ④ pnpm 安装脚本被拦→allowBuilds ｜ ② prisma generate 后编辑器旧类型 ｜ ① Vite watch 损坏"改了没生效"→先重启再排查
 
-**前端（Vue/naive/AG Grid/EntryTable）**：㊹ IAB 点不动 naive hover 下拉（teleport 菜单）→ 组件 setupState 直调兜底 ｜ ㊵ 候选层 body+fixed：锚格正下方展开、不盖锚格 + 视口滚动即关闭 + 点击非空格即重开（层内滚动要排除、teleport 断链 token 自声明）｜ ㊴ 候选层可视边界按裁剪祖先交集（旧架构，已被㊵取代）｜ ㊳ 候选下拉表头缝隙/高亮行被盖（sticky 三连：padding 天窗、collapse 丢边框、scrollIntoView 不避让）｜ ㊲ 滚动容器内浮层滚动后错位→容器 position:relative（旧架构条目，教训通用）｜ ㊱ NTFS 大小写漂移 TS1261/git add 大小写不符索引静默漏文件——add 照抄 status 路径、commit 前核 status 清空 ｜ ㉟ EntryTable 页根三段式骨架（否则整页"崩了"）｜ ㉞ naive 组件 scoped 样式不生效→attrs/props ｜ ㉝ 跳格后无焦点（函数 ref 卸载时序）｜ ㉜ SortableJS 合成事件 GUI 测试没反应 ｜ ㉛ teleport 浮层 CSS 变量断链 ｜ ㉚ 拖宽列不出滚动条→contain: inline-size ｜ ㉙ span↔input 切换文字跳动 ｜ ㉘ NSelect #action 插槽焦点塌陷 ｜ ㉗ naive 数值/数组必填校验要显式 type ｜ ㉖ NScrollbar 外置 rail 滚动失效 ｜ ㉔ 表头菜单按钮显隐须豁免 ag-has-menu-open ｜ ㉓ DataTable 视觉空白（挂载 div 无默认高）｜ ㉑ AG Grid 行内编辑 refresh 契约 ｜ ⑳ naive 日期 token 是小写 yyyy ｜ ⑲ vue-query 返回值顶层解构 ｜ ⑱ 重构后 "is not defined"→重启 dev server ｜ ⑯ AG Grid 列宽持久化须渲染期合并 ｜ ⑭ 异步候选回车选首条要兜底 ｜ ⑦ Vite 预构建缓存陈旧→新端点 undefined
+**前端（Vue/naive/AG Grid/EntryTable/ProTable）**：㊾ TanStack v9 受控切片同 tick 竞态（burst 读旧 store）→受控桥按意图差量合并（added/removed 对自己的真源应用），勿直写引擎快照 ｜ ㊹ IAB 点不动 naive hover 下拉（teleport 菜单）→ 组件 setupState 直调兜底 ｜ ㊵ 候选层 body+fixed：锚格正下方展开、不盖锚格 + 视口滚动即关闭 + 点击非空格即重开（层内滚动要排除、teleport 断链 token 自声明）｜ ㊴ 候选层可视边界按裁剪祖先交集（旧架构，已被㊵取代）｜ ㊳ 候选下拉表头缝隙/高亮行被盖（sticky 三连：padding 天窗、collapse 丢边框、scrollIntoView 不避让）｜ ㊲ 滚动容器内浮层滚动后错位→容器 position:relative（旧架构条目，教训通用）｜ ㊱ NTFS 大小写漂移 TS1261/git add 大小写不符索引静默漏文件——add 照抄 status 路径、commit 前核 status 清空 ｜ ㉟ EntryTable/ProTable 页根三段式骨架（否则整页"崩了"）｜ ㉞ naive 组件 scoped 样式不生效→attrs/props ｜ ㉝ 跳格后无焦点（函数 ref 卸载时序）｜ ㉜ SortableJS 合成事件 GUI 测试没反应 ｜ ㉛ teleport 浮层 CSS 变量断链 ｜ ㉚ 拖宽列不出滚动条→contain: inline-size ｜ ㉙ span↔input 切换文字跳动 ｜ ㉘ NSelect #action 插槽焦点塌陷 ｜ ㉗ naive 数值/数组必填校验要显式 type ｜ ㉖ NScrollbar 外置 rail 滚动失效 ｜ ㉔ 表头菜单按钮显隐须豁免 ag-has-menu-open ｜ ㉓ DataTable 视觉空白（挂载 div 无默认高）｜ ㉑ AG Grid 行内编辑 refresh 契约 ｜ ⑳ naive 日期 token 是小写 yyyy ｜ ⑲ vue-query 返回值顶层解构 ｜ ⑱ 重构后 "is not defined"→重启 dev server ｜ ⑯ AG Grid 列宽持久化须渲染期合并 ｜ ⑭ 异步候选回车选首条要兜底 ｜ ⑦ Vite 预构建缓存陈旧→新端点 undefined
 
 **后端与工程**：㊻ 订单级金额与明细 join 聚合扇出重复计数→两类聚合各用标量子查询分开 ｜ ㊸ PG VALUES 列别名禁类型标注——cast 只能写每行元组内（preview/execute 分路径要各自真发一次）｜ ㊶ 多文件 prisma schema 的 output 以 schema/ 目录为基准（比单文件深一层）｜ ⑬ SQL 乘法 scale 相加→ROUND 收口 ｜ ⑪ 报表时间窗口传字符串 ｜ ⑩ 共用 DTO 增字段核对全部引用端点 ｜ ⑧ zod refine 禁 omit/extend ｜ ③ 契约包循环导入 server 启动崩
 
@@ -71,7 +72,8 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 | docs/conventions/api.md |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / DataTable / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 | docs/conventions/tailwind.md |
-| EntryTable 开单表格（设计决策 / 列定义 / 键盘流 / 生产接入） | client/src/components/ui/entry-table/README.md（canonical） |
+| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入） | client/src/components/ui/pro-table/README.md（canonical；新页面一律用 ProTable） |
+| EntryTable 开单表格（服役冻结；entry 行为契约文档） | client/src/components/ui/entry-table/README.md（canonical） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
 | 测试约定与 e2e 护栏 | docs/conventions/testing.md |
 | 部署（compose / 备份 / 打印 / 针打坑） | docs/conventions/deployment.md |

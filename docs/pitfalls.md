@@ -7,6 +7,13 @@
 
 ## 环境与工具链
 
+**㊽ pwsh -Command 内联字符串替换静默 no-op——改文件内容一律用编辑工具（2026-10-03）**
+
+- 症状：经 `pwsh -NoProfile -Command '...'` 跑 `(Get-Content f) -replace ... | Set-Content f` 或 `.Replace()` 改代码文件，命令"成功"退出但文件一字未动；同样的替换在编辑工具里立即生效
+- 根因：外层是 Git Bash，命令文本被单引号包裹后 `$`、内嵌引号仍会在 bash→pwsh 边界被重解释——正则/替换串里的引号被吃掉后 `-replace` 的模式失配；字符串方法无匹配不报错（返回原串），pwsh 也不报错，失败完全静默。连续踩 2 次（2026-10-03，ProTable 迁移期）
+- 处置：改文件内容不走 shell——用 Edit/Write 工具（精确 old/new 串，失配会报错）。pwsh 只留给"跑命令看输出"（git/请求/构建）；确需脚本改文件时写临时 .ps1 文件再 `pwsh -File` 执行（绕开引号边界），注意 pwsh 注释符是 `#` 不是 `//`
+- 教训：静默成功比报错更危险——"命令退出码 0"不等于"改动落盘"，改完必须回读验证
+
 **㊺ prisma generate 后 nest watch 增量编译漏编 src/generated，dist 新旧混杂（2026-09-25）**
 
 - 症状：`prisma migrate + generate` 加字段后，业务代码已重编进 dist，但相关写接口一律 SYSTEM_ERROR（新服务代码往 create 传新字段，运行中 Prisma 客户端不认识 → Prisma 校验错）
@@ -27,6 +34,7 @@
 - 补充（2026-09-10）：内嵌浏览器标签页用久了渲染管线会卡死——症状是 `screenshot` 报 capture failed、naive 过渡动画停在 `*-enter-from` 类不结束、NSelect 虚拟列表 `.v-vl-visible-items` 为空（选项数已知但一项不渲染）。这是标签页问题不是代码问题，`tab.close()` 后 `tabs.new()` 重开即恢复；页面刚 `goto` 完立刻点 AG Grid 行复选框也常不生效，等表格稳定 1~2 秒再点
 - 补充（2026-09-11）：AG Grid v36 默认开列虚拟化——视口外的列连表头单元格都不在 DOM，且 `.ag-center-cols-viewport/-container` 这些旧类名已不存在；DOM 断言某列存在/取值一律全局查 `.ag-cell[col-id="x"]`（行内定位用 `.closest('.ag-row')` 的 `row-index`），不要按表头文本列表判断"列没了"，也不要给 `.ag-header-viewport` 设 scrollLeft（表头跟随的是 `.ag-body-horizontal-scroll-viewport`）
 - 补充（2026-09-17，EntryTable 走查）：内嵌浏览器对 EntryTable 单元格的 Playwright locator `click` 同样 3s 超时，走查一律用 `evaluate` 在页面内派发事件——`td.dispatchEvent(new MouseEvent('click', { bubbles: true }))` 激活、`input.value = …; input.dispatchEvent(new Event('input', { bubbles: true }))` 触发候选搜索、`KeyboardEvent('keydown', { key: 'Enter' })` 选中（演示页 `__entryBench` 同款路径，中文关键词也能进）；内嵌标签页里 setTimeout 可能被节流到 ≥1s，防抖/模拟延迟后的断言要多等一拍或以 DOM 出现为准。`screenshot` 偶发 `capture failed for guest`、或截出下拉一片空白/页面重影——DOM 查得到行数、行高、文本就是截图管线问题，等 1~2 秒重截即恢复。演示页这类不发任何请求的页面，GUI 走查不必登录：在 localStorage 写占位 `butler-auth`（`{ token: 任意, user: { id, username, name, role, permissions: [], mustChangePassword: false } }`）再 `goto`，纯前端路由守卫只判 token 存在（布局层不调 `/auth/me`）
+- 补充（2026-10-03，ProTable 双页走查）：IAB 的 Playwright `fill`/`press` 对 naive 受控输入（MoneyInput/NInput）与 ProTable 编辑格**不驱动 v-model / keydown 流**——fill 后 DOM value 变了但组件状态没动、press Enter 无响应（登录按钮 locator click 也 3s 超时）。同页原生 button 的 `evaluate` 派发 click 正常。走查一律走 evaluate 合成事件链：`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input, v)` + `new Event('input', {bubbles:true})` 驱动输入，`new KeyboardEvent('keydown', {key:'Enter', keyCode:13, ...})` 驱动键盘，`new MouseEvent('click', {bubbles:true})` 驱动按钮。另：Teleport body+fixed 的候选层**别用 `offsetParent !== null` 判可见**（fixed 元素 offsetParent 恒 null 会误报隐藏），用 `getBoundingClientRect()` 尺寸判
 - 补充（2026-09-29，渲染管线卡死的新症状）：长命标签页（跨多轮 dev server 重启/多次 HMR full-reload 存活）会出现 **AG Grid 组件列静默空白**——cellRenderer 渲染的按钮/标签列全空、文本列（valueFormatter/valueGetter）正常、pinned 容器消失、console 零报错、页面 reload 无效；与 2026-09-10 补充的渲染管线卡死同根因（tab 运行时脏状态，非代码问题）。当日实测：git stash 回滚代码无效、清 Vite 缓存重启无效、**新开 tab 立即恢复**。教训：GUI 自检发现"诡异全局回归"时，先换新标签页复测再怀疑代码（与坑①"改了没生效先重启"同款优先级——换环境比二分代码便宜得多）
 
 **⑫ pnpm 11 供应链校验连不上 npmjs 导致 install/exec 无限卡死（已发生 1 次，2026-09-04）**
@@ -42,11 +50,11 @@
 - 根因：本机环境的 node 删除保护 shim（经 NODE_OPTIONS 注入）对一次删除超过阈值的目录要求确认，非交互环境下直接失败；dev 工具清自己的构建产物是正常行为，被误拦
 - 处置：后台/脚本启动 dev server 时清空 NODE_OPTIONS（`NODE_OPTIONS= pnpm dev`）绕过 shim；**仅限启动 dev server 这类目标明确为构建产物的场景，任何面向用户数据的删除不得绕过**
 
-**⑥ Windows 动态保留端口段导致端口 EACCES（已发生 3 次：2026-09-18 吞 5173~5400；2026-09-24 吞 5141~5240；2026-09-26 吞 5533~5632 含 5600/5620）**
+**⑥ Windows 动态保留端口段导致端口 EACCES（已发生 4 次：2026-09-18 吞 5173~5400；2026-09-24 吞 5141~5240；2026-09-26 吞 5533~5632 含 5600/5620；2026-10-03 吞 2906~3005 含 server 默认 3000）**
 
 - 症状：dev server 启动即 `listen EACCES`（address ::1），netstat 却查不到占用；pnpm dev 四包并行时一路失败会拉倒整棵树、留下游离 watch 进程
-- 根因：Hyper-V/WSL 的动态端口保留段每次重启漂移，随机吞掉一段端口；5xxx 段被吞概率高
-- 处置：`netsh interface ipv6 show excludedportrange protocol=tcp` 查保留段 → 选用段外端口（2026-09-26 起 dev 固定 5700、e2e 5720）；临时跑一次用 `pnpm exec vite --port <段外端口> --strictPort`；再撞再迁，勿恋战单端口
+- 根因：Hyper-V/WSL 的动态端口保留段每次重启漂移，随机吞掉一段端口；5xxx 段被吞概率高，**低段（3000）同样会中**——不是"只有 5xxx 危险"
+- 处置：`netsh interface ipv6 show excludedportrange protocol=tcp` 查保留段 → 选用段外端口（dev 固定 5700、e2e 5720；server 于 2026-10-03 改 `server/.env` PORT=3300）；vite proxy 目标改读 `VITE_API_TARGET` 环境变量（默认仍 3000）作为逃逸口——server 挪端口时无需改代码。临时跑一次用 `pnpm exec vite --port <段外端口> --strictPort`；再撞再迁，勿恋战单端口
 
 **⑤ git CRLF 警告**
 
@@ -71,6 +79,13 @@
 
 
 ## 前端（Vue / naive / AG Grid / EntryTable）
+
+**㊾ TanStack Table v9 受控状态切片同 tick 竞态——burst 更新读到旧 store，selection 凭直觉合并（2026-10-03，ProTable）**
+
+- 症状：连点两行 checkbox（同 tick 内两次 toggle），第二次回调里 `table.store.get().rowSelection` 还是第一次之前的值——最终只选中 1 行；单次点击节奏正常，快速连点必丢
+- 根因：v9 的 vueReactivity adapter 把外部 state 经 pre-flush watch 同步进 store，同一 tick 内的第二次 functionalUpdate 读到的 store 尚未收到第一次的合并结果（watch 还没 flush），updater 基于 stale 基线算出"只含第二行"的整表快照，覆盖掉第一次的选择
+- 处置：受控桥不做"整表快照直写"——按**意图合并**：从 updater 结果相对 store 当前值求 added/removed 两个集合，再在自己的 keys 数组（受控真源）上应用（移除 removed、并入 added），拿合并后的数组回填 inner ref + emit。同 tick 多次 burst 各自的增量意图都落在最新真源上，不互相覆盖
+- 教训：受控状态桥的正确性锚点是"自己的受控真源 + 意图差量"，不是引擎内部 store 的瞬时快照——任何"读 store 算下一个值"的桥接层都要问一句：burst 下第二次读到的基线新不新
 
 **㊹ IAB 内嵌浏览器点不动 naive hover 下拉（NDropdown teleport 菜单）——组件 setupState 直调兜底（已发生 1 次，2026-09-23）**
 

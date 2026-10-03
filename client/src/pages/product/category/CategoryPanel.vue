@@ -102,8 +102,17 @@ function handleSort(parentId: number | null, ids: number[]) {
     :style="{ width: styleWidth }"
   >
     <!-- 收起态：只剩展开按钮 -->
-    <n-button v-if="collapsed" text size="tiny" title="展开分类" @click="toggle">
-      <ui-icon name="chevron-right" :size="16" />
+    <n-button
+      v-if="collapsed"
+      text
+      size="tiny"
+      title="展开分类"
+      @click="toggle"
+    >
+      <ui-icon
+        name="chevron-right"
+        :size="16"
+      />
     </n-button>
 
     <template v-else>
@@ -116,7 +125,10 @@ function handleSort(parentId: number | null, ids: number[]) {
             :title="searchOpen ? '收起搜索' : '搜索分类'"
             @click="searchOpen = !searchOpen"
           >
-            <ui-icon name="search" :size="14" />
+            <ui-icon
+              name="search"
+              :size="14"
+            />
           </n-button>
           <template v-if="canManage">
             <n-button
@@ -126,22 +138,39 @@ function handleSort(parentId: number | null, ids: number[]) {
               title="编辑分类"
               @click="mode = 'edit'"
             >
-              <ui-icon name="pencil" :size="14" />
+              <ui-icon
+                name="pencil"
+                :size="14"
+              />
             </n-button>
-            <n-button v-else text type="primary" size="tiny" @click="mode = 'view'">
+            <n-button
+              v-else
+              text
+              type="primary"
+              size="tiny"
+              @click="mode = 'view'"
+            >
               完成
             </n-button>
           </template>
-          <n-button text size="tiny" title="收起分类" @click="toggle">
-            <ui-icon name="chevron-left" :size="16" />
+          <n-button
+            text
+            size="tiny"
+            title="收起分类"
+            @click="toggle"
+          >
+            <ui-icon
+              name="chevron-left"
+              :size="16"
+            />
           </n-button>
         </span>
       </div>
 
       <search-input
-        :search-button="false"
         v-if="searchOpen"
         v-model:value="searchText"
+        :search-button="false"
         size="small"
         placeholder="名称关键字"
         class="mb-[6px] flex-none"
