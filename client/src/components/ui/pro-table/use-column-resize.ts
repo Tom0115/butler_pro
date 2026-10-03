@@ -1,4 +1,4 @@
-import { nextTick, ref, watch, type Ref } from 'vue';
+import { nextTick, watch, type Ref } from 'vue';
 import type { ProColumn } from './types';
 
 // 一次拖拽会话的瞬时状态（不进响应式：拖拽期间直写 DOM，Vue 状态零变动；松手才提交引擎）
@@ -29,7 +29,6 @@ const AUTOSIZE_MAX = 480;
 //   Shift+拖拽 = 邻列补偿（总宽不变，AG Grid colResizeDefault:'shift' 同款）
 // - 双击 = 自适应内容宽（canvas measureText 量表头 + 各行文本，AG Grid/MUI/Excel 共识）；
 //   Shift+双击 = 重置回列定义宽度
-// - 拖拽中显示实时像素浮标（AG Grid/MUI/Airtable 同款）
 // - 手柄可聚焦 + ←→ 键盘微调（±2px，Shift ±10px，WAI-ARIA separator 模式）
 // - 表格总宽不变式：总宽 = max(容器宽, Σ列宽)，min-width = Σ 托底、width 放开（CSS 100%）。
 //   余量必须落在 auto 列上——fixed 布局对"列宽和 < 表宽"的分配是实现定义行为，缺 auto 列
@@ -50,9 +49,6 @@ export function useColumnResize(options: {
   onLayoutChange?: () => void;
 }) {
   const { tableEl } = options;
-
-  // 拖拽中的实时像素（浮标显示；null = 非拖拽态）
-  const resizeState = ref<{ key: string; width: number } | null>(null);
 
   // ---------------- 宽度解析 ----------------
 
@@ -211,11 +207,9 @@ export function useColumnResize(options: {
         const neighborWidth = clampWidth(d.neighbor, d.neighborStartWidth - d.delta);
         d.neighborEl.style.width = `${neighborWidth}px`;
         d.widths.set(d.neighbor.key, neighborWidth);
-        resizeState.value = { key: d.col.key, width };
         applyTableLayout(d.widths, d.col.key);
         return;
       }
-      resizeState.value = { key: d.col.key, width };
       applyTableLayout(d.widths, d.col.key);
     });
   }
@@ -233,7 +227,6 @@ export function useColumnResize(options: {
     if (Math.abs(d.delta) < 1) {
       d.colEl.style.width = options.widthOf(d.col) ?? '';
       if (d.neighborEl) d.neighborEl.style.width = options.widthOf(d.neighbor!) ?? '';
-      resizeState.value = null;
       relayout();
       return;
     }
@@ -248,7 +241,6 @@ export function useColumnResize(options: {
       d.widths.set(d.neighbor.key, neighborWidth);
     }
     options.commitWidths(entries);
-    resizeState.value = null;
     relayout();
   }
 
@@ -318,7 +310,6 @@ export function useColumnResize(options: {
   }
 
   return {
-    resizeState,
     setColEl,
     onResizeStart,
     onHandleDblclick,

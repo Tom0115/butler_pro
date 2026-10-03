@@ -809,8 +809,8 @@ test.describe('ProTable entry 形态', () => {
     const colWidthOf = (header: string) =>
       page.evaluate((h) => {
         const ths = [...document.querySelectorAll('#entry-demo .pt-table thead th')] as HTMLElement[];
-        // 匹配 .pt-th-label：拖拽中浮标（ResizeTip）文本住在 th 内，混进 textContent 会使全等匹配失配；
-        // 查不到（瞬态重渲染窗口）返回 null 交给 expect.poll 重试，不抛异常
+        // 匹配 .pt-th-label（表头文本节点定位，避开排序图标等兄弟节点）；查不到（瞬态
+        // 重渲染窗口）返回 null 交给 expect.poll 重试，不抛异常
         const idx = ths.findIndex((t) => t.querySelector('.pt-th-label')?.textContent?.trim() === h);
         const col = [...document.querySelectorAll('#entry-demo .pt-table colgroup col')][idx] as
           | HTMLElement

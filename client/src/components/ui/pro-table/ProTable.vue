@@ -4,7 +4,6 @@ import { NCheckbox, NPagination } from 'naive-ui';
 import UiIcon from '../ui-icon/UiIcon.vue';
 import ProSuggestLayer from './ProSuggestLayer.vue';
 import ColumnSettingsPanel from './ColumnSettingsPanel.vue';
-import ResizeTip from './ResizeTip.vue';
 import { sanitizeMoneyInput } from '@/utils/money-input';
 import { writeCell, alignClass } from './cell';
 import { isStatic, useActiveCell } from './use-active-cell';
@@ -688,21 +687,26 @@ defineExpose({
                 "
                 @click="toggleSort(col)"
               >
-                <span class="pt-th-label">{{ col.title }}</span>
-                <!-- 排序指示（lucide 三态） -->
-                <span
-                  v-if="!isEntry && col.sorter"
-                  class="pt-sort-ind"
-                  :class="`is-${sortDirOf(col) || 'none'}`"
-                  aria-hidden="true"
-                >
-                  <ui-icon
-                    :name="sortDirOf(col) === 'asc' ? 'arrow-up' : sortDirOf(col) === 'desc' ? 'arrow-down' : 'chevrons-up-down'"
-                    :size="12"
-                  />
-                </span>
-                <!-- 列宽手柄：8px 命中区，ARIA separator（可聚焦，←→ 微调）。手柄属于列间
-                     边界（拖动调本列宽）——末列右缘是表格外缘不是边界，不放手柄（MUI/antd 派） -->
+                <!-- 表头内容容器（AG Grid comp-wrapper 同构）：flex 单行——列窄到容不下时
+                     标题单行截断省略号，永不换行（AG Grid .ag-header-cell-text 同款） -->
+                <div class="pt-th-comp">
+                  <span class="pt-th-label">{{ col.title }}</span>
+                  <!-- 排序指示（lucide 三态） -->
+                  <span
+                    v-if="!isEntry && col.sorter"
+                    class="pt-sort-ind"
+                    :class="`is-${sortDirOf(col) || 'none'}`"
+                    aria-hidden="true"
+                  >
+                    <ui-icon
+                      :name="sortDirOf(col) === 'asc' ? 'arrow-up' : sortDirOf(col) === 'desc' ? 'arrow-down' : 'chevrons-up-down'"
+                      :size="12"
+                    />
+                  </span>
+                </div>
+                <!-- 列宽手柄：8px 命中区骑界（AG Grid v36 同款），ARIA separator（可聚焦，
+                     ←→ 微调）。手柄属于列间边界（拖动调本列宽）——末列右缘是表格外缘不是
+                     边界，不放手柄（MUI/antd 派） -->
                 <button
                   v-if="col.resizable !== false && col.key !== lastColKey"
                   type="button"
@@ -714,11 +718,6 @@ defineExpose({
                   @pointerdown="resize.onResizeStart($event, col)"
                   @dblclick="resize.onHandleDblclick($event, col)"
                   @keydown="resize.onHandleKeydown($event, col)"
-                />
-                <!-- 拖拽中的实时像素浮标（独立渲染单元：主表不因浮标每帧重渲染，见 ResizeTip.vue） -->
-                <resize-tip
-                  :state="resize.resizeState"
-                  :col-key="col.key"
                 />
               </th>
               <!-- 填充列表头（AG Grid 空白区）：无文案无手柄，行悬停底色照常流过 -->
@@ -1084,6 +1083,15 @@ defineExpose({
   text-align: right;
 }
 
+/* 对齐列的表头内容随列对齐（flex 容器内 text-align 不作用于子项，经 justify-content 承接） */
+.pt-table th.ta-center .pt-th-comp {
+  justify-content: center;
+}
+
+.pt-table th.ta-right .pt-th-comp {
+  justify-content: flex-end;
+}
+
 /* 可排序列：hover 高亮 + 指针（"看得出来能排"） */
 .pt-table th.is-sortable {
   cursor: pointer;
@@ -1098,17 +1106,32 @@ defineExpose({
 }
 
 .pt-sort-ind {
+  flex: none;
   margin-left: 4px;
   color: var(--pt-text-weak);
-  vertical-align: middle;
 }
 
 .pt-table th.is-sorted .pt-sort-ind {
   color: var(--pt-primary);
 }
 
+/* 表头内容容器（AG Grid .ag-header-cell-comp-wrapper 同构）：flex 单行、垂直居中 */
+.pt-th-comp {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+}
+
+/* 标题单行截断省略号（AG Grid .ag-header-cell-text 同款 hidden + ellipsis + 单行）：
+   列窄容不下时显示 …，永不换行——换行会把表头与数据行高撑开，AG Grid 默认不换行、
+   wrap 是显式 opt-in */
 .pt-th-label {
-  vertical-align: middle;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---- 列宽手柄（AG Grid v36 Alpine/Quartz 同款规格，2026-10-03 用户点名） ---- */
