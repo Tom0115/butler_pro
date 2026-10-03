@@ -3,8 +3,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // ProTable 统一表格（TanStack v9 引擎）的核心行为链回归护栏：
 // - entry 组（27 例）：从 entry-table.spec.ts 移植——键盘流/候选竞态/校验标记/列宽列配置
 //   持久化等行为契约不变，选择器换 .pt-*（.entry-cell → .pt-cell 等），载体 /dev/pro-table?mode=entry
-// - display 组（10 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
-//   sticky 与滚动投影/面板固定/空态/加载遮罩/行双击豁免键
+// - display 组（12 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
+//   sticky 与滚动投影/手柄归属与层叠阶梯/总宽不变式与吸收列/拖宽跨界阴影同帧/面板固定/空态/
+//   加载遮罩/行双击豁免键
 // 自包含：mock 数据（150ms 模拟延迟覆盖 suggest 竞态）、占位 butler-auth 免登录，无需 server/数据库。
 // 演示页列名：商品名称 | 规格型号 | 单位 | 数量 | 单价 | 折扣率 | 折扣价(静态) | 金额(静态) | 备注；
 // 商品编码/品牌默认隐藏（面板可见）。mock 搜「开」首条 = 德力西小型断路器空气开关…
@@ -1002,6 +1003,125 @@ test.describe('ProTable display 形态', () => {
     });
     expect(geo.nameLeft).toBeCloseTo(88, 0); // 钉住
     expect(geo.codeRight).toBeLessThan(0); // 编码列已滚出左缘
+  });
+
+  test('手柄归属与层叠阶梯：末列（右固定操作列）外缘无手柄、固定表头显式抬层', async ({ page }) => {
+    // 手柄只住列间边界（拖动调本列宽）：可见数据列 9 根，末列（操作，固定右）右缘是表格外
+    // 缘不是边界 → 不放手柄（MUI/antd 派）→ 全表 8 颗
+    await expect(page.locator(`${DT} thead .pt-resizer`)).toHaveCount(8);
+    await expect(page.locator(`${DT} thead th`, { hasText: '操作' }).locator('.pt-resizer')).toHaveCount(0);
+    // 首列右缘是内部边界（与名称列相邻），手柄在；最外左缘天然无
+    await expect(page.locator(`${DT} thead th`, { hasText: '编码' }).locator('.pt-resizer')).toHaveCount(1);
+
+    // 层叠阶梯：固定表头 3 > 普通表头 2。渲染序把 start 固定列排在 DOM 最前，同层时后渲染
+    // 的普通表头会盖住固定表头（滚动复现的覆盖 bug 的静态断言形态）
+    const zs = await page.evaluate(() => {
+      const ths = [...document.querySelectorAll('#display-local thead th')] as HTMLElement[];
+      const z = (label: string) => {
+        const el = ths.find((x) => x.textContent?.trim() === label) as HTMLElement;
+        return Number(getComputedStyle(el).zIndex);
+      };
+      return { name: z('名称'), actions: z('操作'), code: z('编码') };
+    });
+    expect(zs.name).toBe(3);
+    expect(zs.actions).toBe(3);
+    expect(zs.code).toBe(2);
+  });
+
+  test('总宽不变式：全定宽欠溢出时吸收列吃余量、表格撑满容器、右固定列贴死右缘', async ({ page }) => {
+    // 藏掉弹性列（规格）→ 全表定宽；容器宽（视口 1440）> Σ列宽 → 欠溢出。修复前：表格
+    // width 钉死 Σpx 窄于容器，右固定列随表格右缘脱离容器右缘
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('.col-settings-row[data-key="spec"] .n-checkbox').click();
+    await expect(page.locator(`${DT} thead th`, { hasText: '规格' })).toHaveCount(0);
+
+    const geo = await page.evaluate(() => {
+      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
+      const table = document.querySelector('#display-local .pt-table') as HTMLElement;
+      const ths = [...document.querySelectorAll('#display-local thead th')] as HTMLElement[];
+      const cols = [...document.querySelectorAll('#display-local colgroup col')] as HTMLElement[];
+      const colStyle = (label: string) => {
+        const idx = ths.findIndex((x) => x.textContent?.trim() === label);
+        return cols[idx]?.style.width ?? '(缺)';
+      };
+      const actions = ths.find((x) => x.textContent?.trim() === '操作') as HTMLElement;
+      return {
+        wrapW: wrap.clientWidth,
+        tableW: table.getBoundingClientRect().width,
+        tableWidth: table.style.width,
+        tableMinW: Number.parseFloat(table.style.minWidth),
+        actionsRight: wrap.getBoundingClientRect().left + wrap.clientWidth - actions.getBoundingClientRect().right,
+        statusCol: colStyle('状态'),
+        actionsCol: colStyle('操作'),
+      };
+    });
+    // 表格撑满容器（吸收列吃余量），width 不再钉 Σpx
+    expect(Math.abs(geo.tableW - geo.wrapW)).toBeLessThanOrEqual(1);
+    expect(geo.tableWidth).toBe('');
+    expect(geo.tableMinW).toBeLessThan(geo.wrapW);
+    // 吸收列 = 最右非固定列（状态）width:auto；固定列（操作）保持精确 px
+    expect(geo.statusCol).toBe('auto');
+    expect(geo.actionsCol).toBe('120px');
+    // 右固定列贴死容器右缘（脱离 = 负值）
+    expect(Math.abs(geo.actionsRight)).toBeLessThanOrEqual(1);
+  });
+
+  test('拖宽跨界：增量先吃吸收列余量，耗尽出滚动条的当帧右阴影即亮（无滚动事件参与）', async ({ page }) => {
+    // 收窄到 1050：Σ地板（规格弹性列按 60 下限计）= 1002 < 1050 → 欠溢出无滚动条，
+    // 右阴影灭（is-scroll-end 在：未滚到最右的判定在无溢出时恒真）
+    await page.evaluate(() => {
+      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
+      wrap.style.minWidth = '0px';
+      wrap.style.width = '1050px';
+      wrap.scrollLeft = 0;
+    });
+    const rootCls = () => page.locator('#display-local .pt-root');
+    await expect(rootCls()).toHaveClass(/is-scroll-end/);
+
+    // 拖「名称」右缘手柄 +180：先吃掉规格列 48px 余量，随后 Σ 越过容器宽出滚动条——
+    // 阴影开关必须由拖拽帧内的同步重算点亮（不依赖 scroll 事件 / RO 送达时机）
+    const th = page.locator(`${DT} thead th`, { hasText: '名称' });
+    const box = await th.boundingBox();
+    expect(box).toBeTruthy();
+    const startX = box!.x + box!.width - 3;
+    const y = box!.y + box!.height / 2;
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    for (let dx = 10; dx <= 40; dx += 10) {
+      await page.mouse.move(startX + dx, y);
+    }
+    // 余量尚未耗尽（+40 < 48）：仍无溢出，阴影保持灭
+    await expect(rootCls()).toHaveClass(/is-scroll-end/);
+    for (let dx = 60; dx <= 180; dx += 20) {
+      await page.mouse.move(startX + dx, y);
+    }
+    // 越过 48：滚动条出生的当帧，右阴影亮（is-scroll-end 摘除）
+    await expect(rootCls()).not.toHaveClass(/is-scroll-end/);
+    await page.mouse.up();
+
+    const geo = await page.evaluate(() => {
+      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
+      const table = document.querySelector('#display-local .pt-table') as HTMLElement;
+      const ths = [...document.querySelectorAll('#display-local thead th')] as HTMLElement[];
+      const cols = [...document.querySelectorAll('#display-local colgroup col')] as HTMLElement[];
+      const idx = ths.findIndex((x) => x.textContent?.trim() === '名称');
+      const actions = ths.find((x) => x.textContent?.trim() === '操作') as HTMLElement;
+      return {
+        nameCol: cols[idx]?.style.width ?? '(缺)',
+        tableW: table.getBoundingClientRect().width,
+        minW: Number.parseFloat(table.style.minWidth),
+        scrollW: wrap.scrollWidth,
+        clientW: wrap.clientWidth,
+        actionsRight: wrap.getBoundingClientRect().left + wrap.clientWidth - actions.getBoundingClientRect().right,
+      };
+    });
+    // 名称 200 → 380；总宽精确 1002+180 = 1182 > 1050（溢出，规格列落回 60 地板）
+    expect(geo.nameCol).toBe('380px');
+    expect(Math.round(geo.minW)).toBe(1182);
+    expect(Math.abs(geo.tableW - 1182)).toBeLessThanOrEqual(1);
+    expect(geo.scrollW).toBeGreaterThan(geo.clientW);
+    // 右固定列仍贴死右缘（sticky 溢出态）
+    expect(Math.abs(geo.actionsRight)).toBeLessThanOrEqual(1);
   });
 
   test('面板固定列：固定到左侧 → 列头入固定区，取消固定 → 移除', async ({ page }) => {

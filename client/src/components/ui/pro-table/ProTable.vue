@@ -189,7 +189,17 @@ const leadStickyCss = showSelCol
 
 // ---------------- 列宽拖拽 ----------------
 
+// 根/滚动容器/表三件 DOM 句柄：resize 的总宽不变式要读容器宽、阴影类挂在根上，
+// 声明统一放这里（useColumnResize 接线在先，避免下方再用时未定义）
+const rootEl = ref<HTMLElement | null>(null);
+const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
+
+// 表格外缘不是列边界（MUI/antd 派）：末列右缘不放手柄——末列宽度经列定义/面板调整
+const lastColKey = computed(() => {
+  const cols = displayColumns.value;
+  return cols.length ? cols[cols.length - 1]!.key : null;
+});
 
 // 自适应量宽的文本样本：表头 + 可见行的展示文本（slot 列消费方自理，仅表头）
 function contentTexts(col: ProColumn): string[] {
@@ -205,10 +215,15 @@ const resize = useColumnResize({
   columns: () => displayColumns.value,
   leadColumnWidth: () => leadWidthPx.value,
   tableEl,
+  containerEl: wrapEl,
   widthOf: engine.widthOf,
+  overrideOf: (col) => engine.overrideWidthOf(col.key),
+  pinnedOf: (col) => engine.pinOf(col.key) !== false,
   commitWidths: engine.commitWidths,
   resetWidth: engine.resetWidth,
   contentTexts,
+  // 总宽落定后的同帧派生：滚动边界态（左右固定列阴影开关）跟着收敛，不赌 RO 送达时机
+  onLayoutChange: () => onWrapScroll(),
 });
 
 // ---------------- 编辑域（entry；display 下装配闲置，激活入口不渲染）----------------
@@ -502,9 +517,8 @@ function isPinEdge(col: ProColumn, side: 'start' | 'end'): boolean {
 
 // ---------------- 滚动阴影（antd/element 语义：两侧独立开关）----------------
 // 左阴影 = scrollLeft > 0（左固定列在遮内容）；右阴影 = 未滚到最右（右固定列之下还压着
-// 内容——初始未滚动时就该亮，滚到最右端才熄灭）
-const rootEl = ref<HTMLElement | null>(null);
-const wrapEl = ref<HTMLDivElement | null>(null);
+// 内容——初始未滚动时就该亮，滚到最右端才熄灭）。重算通道三路合围：scroll 事件、
+// use-column-resize 每次总宽落定的同步钩子（onLayoutChange，拖拽逐帧同帧）、下方 RO
 function onWrapScroll() {
   const el = wrapEl.value;
   if (!el || !rootEl.value) return;
@@ -514,14 +528,16 @@ function onWrapScroll() {
   rootEl.value.classList.toggle('is-scroll-end', atEnd);
 }
 
-// 表格总宽变化（列宽拖拽/显隐/数据变化）后边界态可能漂移，ResizeObserver 兜底重算
+// 容器与表元素双观察：容器变（窗口/布局变化）→ 总宽不变式重收敛（吸收列取舍随容器宽翻
+// 转，relayout 内含 onLayoutChange）；表元素变（宽度提交后总宽变化而容器尺寸不变——
+// "已溢出→更溢出"场景 wrap 不变尺寸）→ 边界态经 relayout 钩子重算。写入幂等，观察自收敛
 let wrapObserver: ResizeObserver | null = null;
 onMounted(() => {
   onWrapScroll();
-  if (wrapEl.value && 'ResizeObserver' in window) {
-    wrapObserver = new ResizeObserver(() => onWrapScroll());
-    wrapObserver.observe(wrapEl.value);
-  }
+  if (!('ResizeObserver' in window) || !wrapEl.value) return;
+  wrapObserver = new ResizeObserver(() => resize.relayout());
+  wrapObserver.observe(wrapEl.value);
+  if (tableEl.value) wrapObserver.observe(tableEl.value);
 });
 onBeforeUnmount(() => {
   wrapObserver?.disconnect();
@@ -576,7 +592,7 @@ defineExpose({
             v-for="col in displayColumns"
             :key="col.key"
             :ref="resize.setColEl(col.key)"
-            :style="{ width: engine.widthOf(col) }"
+            :style="{ width: resize.colWidthOf(col) }"
           >
         </colgroup>
         <thead>
@@ -656,9 +672,10 @@ defineExpose({
                   :size="12"
                 />
               </span>
-              <!-- 列宽手柄：8px 命中区，ARIA separator（可聚焦，←→ 微调） -->
+              <!-- 列宽手柄：8px 命中区，ARIA separator（可聚焦，←→ 微调）。手柄属于列间
+                   边界（拖动调本列宽）——末列右缘是表格外缘不是边界，不放手柄（MUI/antd 派） -->
               <button
-                v-if="col.resizable !== false"
+                v-if="col.resizable !== false && col.key !== lastColKey"
                 type="button"
                 class="pt-resizer"
                 :aria-label="`调整「${col.title}」列宽（拖拽；双击自适应，Shift+双击重置）`"
@@ -1049,7 +1066,7 @@ defineExpose({
   vertical-align: middle;
 }
 
-/* ---- 列宽手柄 ---- */
+/* ---- 列宽手柄（渐进披露，antd/MUI/AG Grid 共识：常态干净、hover 披露、主色确认） ---- */
 .pt-resizer {
   position: absolute;
   top: 0;
@@ -1062,28 +1079,30 @@ defineExpose({
   cursor: col-resize;
 }
 
+/* 视觉线常态透明；悬停表头时全表内部边界淡披露（短刻度，不上下通顶）——"这里有边界"的
+   affordance 由 hover 给，不靠常态满头竖线（MUI DataGrid 同款分层） */
 .pt-resizer::after {
   content: '';
   position: absolute;
-  top: 0;
+  top: 6px;
+  bottom: 6px;
   right: 0;
-  bottom: 0;
   width: 2px;
-  /* 常态弱显（element-plus 分隔线档）：给"这里能拖"的 affordance，hover 才确认 */
-  background: rgba(0, 0, 0, 0.1);
+  background: transparent;
   transition: background 0.12s ease;
 }
 
-/* hover / 键盘焦点 / 拖拽中：主色高亮确认（naive/antd 手柄同款） */
+.pt-table thead:hover .pt-resizer::after {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* 手柄 hover / 键盘焦点 / 拖拽中：主色全高确认（浮标样式随 ResizeTip.vue 独立渲染单元走） */
 .pt-resizer:hover::after,
 .pt-resizer.is-resizing::after,
 .pt-resizer:focus-visible::after {
   background: var(--pt-primary);
-}
-
-/* 拖拽中的实时像素浮标样式随 ResizeTip.vue（独立渲染单元）走 */
-.pt-table th {
-  position: sticky;
+  top: 0;
+  bottom: 0;
 }
 
 /* ---- 数据格 ---- */
@@ -1299,6 +1318,9 @@ defineExpose({
 }
 
 /* ---- 固定列（display）---- */
+/* 层叠阶梯（显式声明，禁 DOM 顺序赌运气）：tbody 普通格不定位 < tbody 固定格/前导格 1 <
+   thead 普通格 2 < thead 固定格/前导格 3 < 组件浮层（loading 5）。渲染序把 start 固定列
+   排在 DOM 最前——固定表头若与普通表头同层，滚动时后渲染的普通表头会盖住固定表头 */
 .pt-table th.is-pin-start,
 .pt-table td.is-pin-start {
   position: sticky;
@@ -1307,7 +1329,7 @@ defineExpose({
 }
 
 .pt-table th.is-pin-start {
-  z-index: 2;
+  z-index: 3;
   background: var(--pt-th-bg);
 }
 
@@ -1319,7 +1341,7 @@ defineExpose({
 }
 
 .pt-table th.is-pin-end {
-  z-index: 2;
+  z-index: 3;
   background: var(--pt-th-bg);
 }
 

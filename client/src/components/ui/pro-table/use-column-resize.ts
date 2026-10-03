@@ -29,16 +29,26 @@ const AUTOSIZE_MAX = 480;
 //   Shift+双击 = 重置回列定义宽度
 // - 拖拽中显示实时像素浮标（AG Grid/MUI/Airtable 同款）
 // - 手柄可聚焦 + ←→ 键盘微调（±2px，Shift ±10px，WAI-ARIA separator 模式）
-// - 表格总宽同步（弹性列纪律）：有弹性列 width:100% + min-width=Σ声明宽；全定宽钉住总宽
+// - 表格总宽不变式（antd 模式）：总宽 = max(容器宽, Σ列宽)。欠溢出的余量由唯一吸收列显式
+//   吃掉——fixed 布局对"列宽和 < 表宽"的分配是实现定义行为，交给浏览器摊会把实际列宽摊离
+//   声明值、sticky 偏移随之错位；弹性列在场时弹性列天然就是吸收列（width:auto）
 export function useColumnResize(options: {
   columns: () => ProColumn[];
   leadColumnWidth: () => number;
   tableEl: Ref<HTMLTableElement | null>;
+  containerEl: Ref<HTMLDivElement | null>;
   widthOf: (col: ProColumn) => string | undefined;
+  // 拖拽/双击提交的覆盖值：吸收列挑选避开用户明确调过宽的列（调过的宽度不该再被弹性化）
+  overrideOf: (col: ProColumn) => number | undefined;
+  // 固定列判定：吸收列不能是固定列——固定列宽度是 sticky 偏移的输入，不能随容器浮动
+  pinnedOf: (col: ProColumn) => boolean;
   commitWidths: (entries: Record<string, number>) => void;
   resetWidth: (key: string) => void;
   // 自适应量宽的文本样本（表头 + 当前可见行的展示文本；slot 列消费方自理时仅表头）
   contentTexts: (col: ProColumn) => string[];
+  // 表格总宽每次落定后的同步派生钩子（滚动边界态/阴影重算——谁改宽度谁负责同帧收敛，
+  // 不依赖 scroll 事件与 ResizeObserver 的送达时机）
+  onLayoutChange?: () => void;
 }) {
   const { tableEl } = options;
 
@@ -54,9 +64,11 @@ export function useColumnResize(options: {
     return Number.isFinite(n) ? n : undefined;
   }
 
-  // 列的像素宽：px 定义直接取数；百分比/未定宽从当前渲染尺寸物化
+  // 列的像素宽：px 定义直接取数；百分比/未定宽/吸收列（渲染宽含吸收的余量，定义值会小于
+  // 所见）从当前渲染尺寸物化
   function pixelWidth(col: ProColumn): number {
-    return definedPx(col) ?? colEls.get(col.key)?.getBoundingClientRect().width ?? MIN_COL_WIDTH;
+    if (definedPx(col) != null && col.key !== absorberKey.value) return definedPx(col)!;
+    return colEls.get(col.key)?.getBoundingClientRect().width ?? MIN_COL_WIDTH;
   }
 
   function clampWidth(col: ProColumn, width: number): number {
@@ -74,41 +86,117 @@ export function useColumnResize(options: {
     };
   }
 
-  // ---------------- 表格总宽同步 ----------------
+  // ---------------- 表格总宽（唯一写口 applyTableLayout）----------------
 
   let drag: ResizeDrag | null = null;
 
-  // 各列参与"表格最小宽"的像素和。只有拖拽中的列取实时值（此刻覆盖值还没提交），
-  // 松手后覆盖值生效、表达式自然一致——其余调用点传空 Map 即全按定义/下限计。
-  // 弹性/百分比列按 MIN_COL_WIDTH 下限计：弹性列的当前渲染宽是 min-width 的产物而非来源，
-  // 纳入会形成正反馈把撑大的宽度固化（重置缩不回，pitfalls ㉚）
-  function totalWidth(widths: Map<string, number>): number {
+  // 吸收列：全定宽且表格欠溢出（Σ < 容器宽）时唯一 width:auto 的列，吃掉容器余量让表格
+  // 撑满 100%——右固定列因此永不脱离容器右缘。有弹性列的页面不需要它（弹性列天然承担）。
+  // 状态进响应式：渲染的 col 宽度绑定经 colWidthOf 读它——patchStyle 对 style 属性是无条件
+  // 重写（无逐属性比对），绑定不感知吸收列的话任何重渲染都会把直写的 auto 拉回 px（坑㊿
+  // 家族）；拖拽会话中抑制 ref 变更（避免吸收列切换触发重渲染打断直写跟手），松手 relayout 补记
+  const absorberKey = ref<string | null>(null);
+
+  // 列宽绑定值（渲染唯一真源）：吸收列 'auto'，其余引擎 widthOf
+  function colWidthOf(col: ProColumn): string | undefined {
+    return col.key === absorberKey.value ? 'auto' : options.widthOf(col);
+  }
+
+  // 各列参与"表格最小宽"的像素和。拖拽中的列取实时值；吸收列与弹性列按声明值计地板
+  // （它们的渲染宽是撑开后的余量而非来源，纳入会让地板虚高——拖宽增量吃不掉余量、
+  // 重置缩不回，pitfalls ㉚）；拖拽发起列例外（它刚物化的基准值必须如实计入）
+  function totalWidth(widths: Map<string, number>, floorKey: string | null, excludeKey: string | null): number {
     let sum = options.leadColumnWidth();
     for (const c of options.columns()) {
-      const live = widths.get(c.key);
+      const asFloor =
+        c.key === absorberKey.value ||
+        c.key === floorKey ||
+        (options.widthOf(c) == null && c.key !== excludeKey);
+      const live = asFloor ? undefined : widths.get(c.key);
       sum += Math.round(live ?? definedPx(c) ?? MIN_COL_WIDTH);
     }
     return sum;
   }
 
-  // 无弹性列（全部定宽）：width = 各列之和（横向滚动消化，拖拽不被浏览器按比例"回弹"）；
-  // 有弹性列：width:100%（增量由弹性列吸收），min-width 恒等于"各列宽之和（弹性列按下限）"
-  function syncTableWidth(widths: Map<string, number>) {
-    const table = tableEl.value;
-    if (!table) return;
-    const sum = totalWidth(widths);
-    table.style.minWidth = `${sum}px`;
-    if (options.columns().some((c) => options.widthOf(c) == null)) {
-      table.style.width = '';
-      return;
+  // 吸收列挑选：从可见列尾端起倒着找，跳过固定列/排除列（拖拽中的列要精确跟手不能弹性）/
+  // 尚无 <col> 句柄的列；优先无覆盖值的列（用户没调过的宽度才适合拿去弹性）
+  function pickAbsorber(excludeKey: string | null): ProColumn | null {
+    let fallback: ProColumn | null = null;
+    const cols = options.columns();
+    for (let i = cols.length - 1; i >= 0; i--) {
+      const c = cols[i];
+      if (c.key === excludeKey || options.pinnedOf(c) || !colEls.has(c.key)) continue;
+      if (!fallback) fallback = c;
+      if (options.overrideOf(c) == null) return c;
     }
-    table.style.width = `${sum}px`;
+    return fallback;
   }
 
-  // 可见列集合变化（显隐/顺序/列定义增删）后重判定总宽的钉住/放开；immediate 兼做挂载首跑
+  // 吸收列 DOM 状态切换。protectKey = 跳过还原的列（拖拽发起列刚物化的宽度不能被声明值覆盖）
+  function restoreAbsorber(protectKey: string | null) {
+    const key = absorberKey.value;
+    if (!key || key === protectKey) return;
+    const el = colEls.get(key);
+    const col = options.columns().find((c) => c.key === key);
+    if (el && col) el.style.width = options.widthOf(col) ?? '';
+    if (!drag) absorberKey.value = null;
+  }
+
+  function setAbsorber(col: ProColumn, protectKey: string | null) {
+    const el = colEls.get(col.key);
+    if (!el) return;
+    if (absorberKey.value === col.key) {
+      el.style.width = 'auto';
+      return;
+    }
+    restoreAbsorber(protectKey);
+    el.style.width = 'auto';
+    if (!drag) absorberKey.value = col.key;
+  }
+
+  // - 弹性列在场（未被拖拽排除）：width:''（CSS 100%），余量天然由弹性列吸收
+  // - 全定宽欠溢出（容器 > Σ）：指定吸收列吃余量、表格撑满 100%；拖拽中也是如此——被拖
+  //   列始终精确 px，增量/减量先被吸收列的余量吸收，余量耗尽才出滚动条（无跳变）
+  // - 全定宽溢出，或全固定这类无吸收列的退化场景：width = Σpx 精确钉住
+  // - min-width 恒为 Σ（吸收/弹性列按声明地板计）：窗口收窄到余量耗尽即出滚动条，
+  //   吸收列永远不会被压到声明宽以下
+  function applyTableLayout(live: Map<string, number> | null, excludeKey: string | null) {
+    const table = tableEl.value;
+    if (!table) return;
+    const widths = live ?? new Map<string, number>();
+    const hasFlex = options
+      .columns()
+      .some((c) => options.widthOf(c) == null && c.key !== excludeKey);
+    let sum = totalWidth(widths, null, excludeKey);
+    let target: ProColumn | null = null;
+    if (!hasFlex) {
+      const cw = options.containerEl.value?.clientWidth ?? 0;
+      if (cw > sum + 0.5) {
+        target = pickAbsorber(excludeKey);
+        if (target) sum = totalWidth(widths, target.key, excludeKey);
+      }
+    }
+    table.style.minWidth = `${sum}px`;
+    if (target) {
+      setAbsorber(target, excludeKey);
+      table.style.width = '';
+    } else {
+      restoreAbsorber(excludeKey);
+      table.style.width = hasFlex ? '' : `${sum}px`;
+    }
+    options.onLayoutChange?.();
+  }
+
+  // 静止态重排（列集/容器尺寸/宽度提交后的收敛口）；拖拽会话中不跑（逐帧 applyTableLayout 全权负责）
+  function relayout() {
+    if (drag) return;
+    applyTableLayout(null, null);
+  }
+
+  // 可见列集合变化（显隐/顺序/列定义增删）后重收敛；immediate 兼做挂载首跑
   watch(
     options.columns,
-    () => void nextTick(() => syncTableWidth(new Map())),
+    () => void nextTick(() => relayout()),
     { immediate: true },
   );
 
@@ -136,7 +224,7 @@ export function useColumnResize(options: {
     e.preventDefault();
     const widths = new Map(options.columns().map((c) => [c.key, pixelWidth(c)] as const));
     const startWidth = widths.get(col.key) ?? MIN_COL_WIDTH;
-    // 未定宽/百分比列先物化为 px，之后的增量才有确定基准
+    // 未定宽/百分比/吸收列先物化为 px，之后的增量才有确定基准
     colEl.style.width = `${startWidth}px`;
     // Shift 补偿仅在拖拽发起时按住 Shift 才启用（会话中不切换，避免语义漂移）
     const shiftMode = e.shiftKey;
@@ -165,6 +253,8 @@ export function useColumnResize(options: {
     handle.addEventListener('pointermove', onResizeMove);
     handle.addEventListener('pointerup', onResizeEnd);
     handle.addEventListener('pointercancel', onResizeEnd);
+    // 会话首帧布局：被拖列若是吸收列，此刻把吸收职责移交给其他列（本列保持精确跟手）
+    applyTableLayout(widths, col.key);
   }
 
   function onResizeMove(e: PointerEvent) {
@@ -184,11 +274,11 @@ export function useColumnResize(options: {
         d.neighborEl.style.width = `${neighborWidth}px`;
         d.widths.set(d.neighbor.key, neighborWidth);
         resizeState.value = { key: d.col.key, width };
-        syncTableWidth(d.widths);
+        applyTableLayout(d.widths, d.col.key);
         return;
       }
       resizeState.value = { key: d.col.key, width };
-      syncTableWidth(d.widths);
+      applyTableLayout(d.widths, d.col.key);
     });
   }
 
@@ -206,7 +296,7 @@ export function useColumnResize(options: {
       d.colEl.style.width = options.widthOf(d.col) ?? '';
       if (d.neighborEl) d.neighborEl.style.width = options.widthOf(d.neighbor!) ?? '';
       resizeState.value = null;
-      syncTableWidth(d.widths);
+      relayout();
       return;
     }
     const width = clampWidth(d.col, d.startWidth + d.delta);
@@ -221,7 +311,7 @@ export function useColumnResize(options: {
     }
     options.commitWidths(entries);
     resizeState.value = null;
-    syncTableWidth(d.widths);
+    relayout();
   }
 
   // ---------------- 双击：自适应内容宽 / Shift+双击重置 ----------------
@@ -264,14 +354,14 @@ export function useColumnResize(options: {
       const colEl = colEls.get(col.key);
       if (colEl) colEl.style.width = options.widthOf(col) ?? '';
       options.resetWidth(col.key);
-      void nextTick(() => syncTableWidth(new Map()));
+      void nextTick(() => relayout());
       return;
     }
     const width = measureAutoSize(col);
     const colEl = colEls.get(col.key);
     if (colEl) colEl.style.width = `${width}px`;
     options.commitWidths({ [col.key]: width });
-    void nextTick(() => syncTableWidth(new Map()));
+    void nextTick(() => relayout());
   }
 
   // ---------------- 键盘微调（ARIA separator 模式）----------------
@@ -286,14 +376,16 @@ export function useColumnResize(options: {
     const colEl = colEls.get(col.key);
     if (colEl) colEl.style.width = `${width}px`;
     options.commitWidths({ [col.key]: width });
-    void nextTick(() => syncTableWidth(new Map()));
+    void nextTick(() => relayout());
   }
 
   return {
     resizeState,
     setColEl,
+    colWidthOf,
     onResizeStart,
     onHandleDblclick,
     onHandleKeydown,
+    relayout,
   };
 }

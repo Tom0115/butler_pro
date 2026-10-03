@@ -96,7 +96,7 @@ Expose：`focusCell(row, key)`（entry 编程聚焦/校验定位）、`getSelect
 - **排序**：表头点击三态 asc → desc → 无（lucide 三态图标 + aria-sort）；本地比较默认 asc 优先（v9 对数值列默认 desc-first 已钉死为 false）；数值列**必给 sortValue**（否则按字符串排）。remote 模式点击只外抛。
 - **选择**：行首 checkbox 列 + 表头三态全选（当页全选/清空当页）；跨页保持已选（键形态 = rowKey 取值）；`selection-change` 附带当前数据内可解析的行对象。
 - **分页**：antd 惯例分页条（共 N 条 + NPagination）；local 全量在手客户端切片；remote 只外抛翻页；改 pageSize 回第 1 页。
-- **固定列**：`fixed: 'left'|'right'`（sticky；**固定列必须定宽**——偏移按列宽算）。滚动到边时固定侧阴影渐显。
+- **固定列**：`fixed: 'left'|'right'`（sticky；**固定列必须定宽**——偏移按列宽算）。滚动到边时固定侧阴影渐显。表格总宽恒 ≥ 容器宽（欠溢出余量由吸收列吃掉，见第 9 节），右固定列永不脱离容器右缘。
 - **空值 '—' 通道**：display 空值显示占位符（format 返回空串同走 '—'）。
 
 ## 7. ProColumn 字段速查
@@ -113,13 +113,16 @@ decimal 列净化/归一与 MoneyInput 同源（`utils/money-input.ts`）；金�
 
 ## 9. 列工程（两形态通用）
 
-- 拖宽：表头右缘手柄（8px 命中区），rAF 直写 colgroup、**拖拽中实时跟手**；像素浮标是独立渲染单元（ResizeTip.vue）——state 每帧更新只重渲染浮标自身，主表零重渲染（浮标若住在主表模板里，col 的 `:style` 会被每帧重 patch，把直写宽度拉回定义值）；拖拽显示实时 px 浮标；双击 = 自适应内容宽（canvas 量宽，钳 [minWidth, 480]）；Shift+双击 = 重置回定义宽；Shift+拖拽 = 邻列补偿（总宽不变）；聚焦手柄 ←→ ±2px、Shift ±10px。手柄三态可见性：常态弱线（rgba 0.1，"可拖"affordance）→ hover/键盘焦点主色 → 拖拽中主色。
+- 拖宽：列间边界手柄（右缘 8px 命中区，拖动调**本列**宽）——**表格最外缘（首列左缘/末列右缘）不是边界、不放手柄**（MUI/antd 派；末列宽度经列定义/面板调整，AG Grid 派保留外缘手柄是有意不采的分支）。手柄视觉渐进披露四态：常态不可见 → 悬停表头全表内部边界淡披露（短刻度）→ 手柄 hover/键盘焦点主色全高 → 拖拽中主色 + 实时 px 浮标（浮标是独立渲染单元 ResizeTip.vue——state 每帧更新只重渲染浮标自身，主表零重渲染）。rAF 直写 colgroup、拖拽中实时跟手；双击 = 自适应内容宽（canvas 量宽，钳 [minWidth, 480]）；Shift+双击 = 重置回定义宽；Shift+拖拽 = 邻列补偿（总宽不变）；聚焦手柄 ←→ ±2px、Shift ±10px。
+- 表格总宽不变式：总宽 = max(容器宽, Σ列宽)。欠溢出的余量由**唯一吸收列**显式吃掉（width:auto）——fixed 布局对"列宽和 < 表宽"的分配是实现定义行为，交给浏览器摊会把实际列宽摊离声明值、sticky 偏移随之错位。吸收列 = 弹性列（未定宽列，天然承担）；无弹性列时为最右**非固定**列（优先选无拖拽覆盖值的）。溢出时各列精确 px；拖拽中被拖列恒精确跟手，增量先吃吸收列余量、耗尽才出滚动条（无跳变、右固定列不瞬态脱开）。弹性列一旦被拖宽/自适应物化为 px，全表即转全定宽路径，吸收列机制接棒。吸收列的 auto 经 `colWidthOf` 进 col 绑定真源（patchStyle 无条件重写 style 属性，纯 DOM 直写会被任何重渲染拉回，坑 51）；拖拽会话中抑制吸收列 ref 变更（吸收列切换不触发重渲染，不打断直写跟手）。
 - 面板：显隐勾选（末一个可隐藏列守卫）+ 拖拽排序（movable=false 是位置墙）+ 固定侧切换（NDropdown：固定在左侧/右侧/取消）。
 - 持久化：`butler-entry-table-widths:<key>` / `butler-entry-table-cols:<key>`（**与 EntryTable 同 key 兼容**，老用户列宽无缝继承）；「重置」回到列定义默认。
 
 ## 10. 样式规格
 
-display（shadcn 底 + Stripe 细节 + antd 密度）：行高 40px、格距 12px、**字号 14px（表头 14px/600，antd v5 同规格——不靠缩字号分层）**、行分隔 hairline #f0f0f0、无竖线、悬停 #f9f9f9、已选行主色浅底、sticky 表头滚动阴影。固定列滚动阴影双独立开关：左阴影 = 滚离左端（is-scroll-start）；右阴影 = 未滚到最右（初始即亮，到最右熄灭）——表格总宽变化由 ResizeObserver 兜底重算。entry（开单表单视觉）：行高 34px、格距 8px、满格线、激活格描边；序号列 72px，悬停行时序号**左移让位给 ⊕⊖ 但恒显**（display:none 顶替方案已废弃，2026-10-03 用户定稿）。token 自持 `--pt-*`（teleport 断链自声明，坑㉛ 同款防护）。
+display（shadcn 底 + Stripe 细节 + antd 密度）：行高 40px、格距 12px、**字号 14px（表头 14px/600，antd v5 同规格——不靠缩字号分层）**、行分隔 hairline #f0f0f0、无竖线、悬停 #f9f9f9、已选行主色浅底、sticky 表头滚动阴影。固定列滚动阴影双独立开关：左阴影 = 滚离左端（is-scroll-start）；右阴影 = 未滚到最右（初始即亮，到最右熄灭）——边界态是宽度的**同帧派生**：拖拽逐帧（onLayoutChange 钩子）、宽度提交点、容器+表元素双 ResizeObserver 三路重算，不赌单一通道送达时机。
+
+层叠阶梯（显式声明，禁 DOM 顺序赌运气——渲染序 start 固定列在 DOM 最前，固定表头与普通表头同层会被后渲染的普通表头盖住）：tbody 普通格不定位 < tbody 固定格/前导格 1 < thead 普通格 2 < thead 固定格/前导格 3 < 组件浮层（loading 5）。普通格永远不加 position+z-index（hover 描边走 box-shadow）。entry（开单表单视觉）：行高 34px、格距 8px、满格线、激活格描边；序号列 72px，悬停行时序号**左移让位给 ⊕⊖ 但恒显**（display:none 顶替方案已废弃，2026-10-03 用户定稿）。token 自持 `--pt-*`（teleport 断链自声明，坑㉛ 同款防护）。
 
 ## 11. 接入契约
 
