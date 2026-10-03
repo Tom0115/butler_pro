@@ -1111,11 +1111,14 @@ defineExpose({
   vertical-align: middle;
 }
 
-/* ---- 列宽手柄（渐进披露，antd/MUI/AG Grid 共识：常态干净、hover 披露、主色确认） ---- */
+/* ---- 列宽手柄（AG Grid v36 Alpine/Quartz 同款规格，2026-10-03 用户点名） ---- */
+/* 命中区 8px 骑界（右邻列压 3px）、col-resize；刻度常显：2px × 30% 表头高、垂直居中、
+   中性灰（前景 15%，非品牌色）。源主题零条 hover/拖拽变色规则——affordance = 常显
+   刻度 + 指针，不搞渐进披露 */
 .pt-resizer {
   position: absolute;
   top: 0;
-  right: 0;
+  right: -3px;
   width: 8px;
   height: 100%;
   padding: 0;
@@ -1124,30 +1127,22 @@ defineExpose({
   cursor: col-resize;
 }
 
-/* 视觉线常态透明；悬停表头时全表内部边界淡披露（短刻度，不上下通顶）——"这里有边界"的
-   affordance 由 hover 给，不靠常态满头竖线（MUI DataGrid 同款分层） */
+/* 刻度贴列边界内侧（AG Grid 骑界中心，1px 级差异）：sticky 表头各格自成层叠上下文，
+   跨界 1px 会被右邻表头不透明底盖住——AG Grid 靠 resize 元素 z-index:2 逃逸，此处不可得 */
 .pt-resizer::after {
   content: '';
   position: absolute;
-  top: 6px;
-  bottom: 6px;
-  right: 0;
+  right: 3px;
   width: 2px;
-  background: transparent;
-  transition: background 0.12s ease;
+  height: 30%;
+  top: calc(50% - 15%);
+  background-color: rgba(0, 0, 0, 0.15);
 }
 
-.pt-table thead:hover .pt-resizer::after {
-  background: rgba(0, 0, 0, 0.08);
-}
-
-/* 手柄 hover / 键盘焦点 / 拖拽中：主色全高确认（浮标样式随 ResizeTip.vue 独立渲染单元走） */
-.pt-resizer:hover::after,
-.pt-resizer.is-resizing::after,
+/* 键盘焦点刻度主色：超出 AG Grid 的可达性补充（本表手柄支持 ←→ 微调，焦点必须可见；
+   AG Grid 无键盘调宽故无此态）。指针态无变色（同源主题） */
 .pt-resizer:focus-visible::after {
-  background: var(--pt-primary);
-  top: 0;
-  bottom: 0;
+  background-color: var(--pt-primary);
 }
 
 /* ---- 欠溢出填充列（AG Grid 空白区等价）：auto 宽承接容器余量，数据列恒精确 px ---- */
