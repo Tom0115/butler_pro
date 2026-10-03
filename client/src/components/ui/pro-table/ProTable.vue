@@ -1427,7 +1427,7 @@ defineExpose({
   background: var(--pt-row-hover);
 }
 
-/* 固定区边缘 hairline（静止态）；横向滚动后升级为淡投影（Stripe 滚动反馈） */
+/* 固定区边缘 hairline（静止态分隔线，常显） */
 .pt-table th.is-pin-start-edge,
 .pt-table td.is-pin-start-edge {
   box-shadow: inset -1px 0 0 var(--pt-hairline);
@@ -1438,16 +1438,51 @@ defineExpose({
   box-shadow: inset 1px 0 0 var(--pt-hairline);
 }
 
+/* 固定列滚动阴影（naive-ui DataTable 同款架构，2026-10-03 用户点名替换旧 4px 外投影）：
+   固定区边缘格外挂 36px 阴影条（::after 向滚动区右伸 / ::before 左伸），激活时叠 inset
+   阴影——最浓在固定列边界、向滚动内容渐隐（naive light 原值 rgba(0,0,0,.18)，浓于旧值
+   .12）；未激活无阴影，box-shadow 过渡 .2s 淡入淡出（naive --n-bezier 同曲线） */
+.pt-table th.is-pin-start-edge::after,
+.pt-table td.is-pin-start-edge::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  right: -36px;
+  width: 36px;
+  pointer-events: none;
+  transition: box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.pt-table th.is-pin-end-edge::before,
+.pt-table td.is-pin-end-edge::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  left: -36px;
+  width: 36px;
+  pointer-events: none;
+  transition: box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
 /* 左固定列阴影：滚离左端即亮（左固定列开始遮住内容） */
-.pt-root.is-scroll-start .pt-table th.is-pin-start-edge,
-.pt-root.is-scroll-start .pt-table td.is-pin-start-edge {
-  box-shadow: inset -1px 0 0 var(--pt-hairline), 4px 0 8px -4px rgba(0, 0, 0, 0.12);
+.pt-root.is-scroll-start .pt-table th.is-pin-start-edge::after,
+.pt-root.is-scroll-start .pt-table td.is-pin-start-edge::after {
+  box-shadow: inset 12px 0 8px -12px rgba(0, 0, 0, 0.18);
 }
 
 /* 右固定列阴影：未滚到最右就亮（初始即亮，提示右固定列之下还有内容），到最右熄灭 */
-.pt-root:not(.is-scroll-end) .pt-table th.is-pin-end-edge,
-.pt-root:not(.is-scroll-end) .pt-table td.is-pin-end-edge {
-  box-shadow: inset 1px 0 0 var(--pt-hairline), -4px 0 8px -4px rgba(0, 0, 0, 0.12);
+.pt-root:not(.is-scroll-end) .pt-table th.is-pin-end-edge::before,
+.pt-root:not(.is-scroll-end) .pt-table td.is-pin-end-edge::before {
+  box-shadow: inset -12px 0 8px -12px rgba(0, 0, 0, 0.18);
+}
+
+/* 边缘格放开 overflow：阴影条要伸出格外盖在滚动内容上（naive 同款）；格内内容裁剪由
+   .pt-cell-inner/.pt-text 自行完成 */
+.pt-table td.is-pin-start-edge,
+.pt-table td.is-pin-end-edge {
+  overflow: visible;
 }
 
 /* ---- 空态（display）---- */
