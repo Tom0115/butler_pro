@@ -9,7 +9,7 @@ import { writeCell, alignClass } from './cell';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useSuggest } from './use-suggest';
 import { useTableEngine } from './use-table-engine';
-import { useColumnResize } from './use-column-resize';
+import { useColumnResize, PIN_CENTER_FLOOR } from './use-column-resize';
 import type {
   ProCellError,
   ProColumn,
@@ -193,11 +193,27 @@ const rootEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
 
-// 表格外缘不是列边界（MUI/antd 派）：末列右缘不放手柄——末列宽度经列定义/面板调整
+// 表格外缘不是列边界（AG Grid 原生语义）：首列左缘/末列右缘不放手柄
+const firstColKey = computed(() => displayColumns.value[0]?.key ?? null);
 const lastColKey = computed(() => {
   const cols = displayColumns.value;
   return cols.length ? cols[cols.length - 1]!.key : null;
 });
+
+// 手柄归属（AG Grid v36 原生语义，源码 .ag-grid-pinned-right-cells 定位规则同构）：
+// 右固定列手柄挂左缘（调的是固定列自己），其余列挂右缘；两侧表格外缘（首列左缘/末列右缘）不挂
+const isEndPinned = (col: ProColumn) => engine.pinOf(col.key) === 'end';
+
+function hasHandle(col: ProColumn): boolean {
+  if (col.resizable === false) return false;
+  return isEndPinned(col) ? col.key !== firstColKey.value : col.key !== lastColKey.value;
+}
+
+function handleAriaLabel(col: ProColumn): string {
+  return isEndPinned(col)
+    ? `调整「${col.title}」列宽（左缘手柄：向左拖加宽；双击自适应，Shift+双击重置）`
+    : `调整「${col.title}」列宽（拖拽；双击自适应，Shift+双击重置）`;
+}
 
 // 欠溢出填充列（AG Grid 空白区等价）：全定宽（无弹性列）时渲染一根无名 auto 列承接容器
 // 余量——数据列恒精确 px（拖谁谁动，其他列纹丝不动），右固定列恒贴右缘。有弹性列的页面
@@ -228,16 +244,74 @@ const resize = useColumnResize({
   columns: () => displayColumns.value,
   leadColumnWidth: () => leadWidthPx.value,
   tableEl,
+  containerEl: wrapEl,
   widthOf: engine.widthOf,
   // auto 列在场（弹性列或填充列）：表格 width 放开、余量由它承接
   hasAutoColumn: () =>
     renderFiller.value || displayColumns.value.some((c) => engine.widthOf(c) == null),
+  pinnedOf: (col) => engine.pinOf(col.key) !== false,
   commitWidths: engine.commitWidths,
   resetWidth: engine.resetWidth,
   contentTexts,
   // 总宽落定后的同帧派生：滚动边界态（左右固定列阴影开关）跟着收敛，不赌 RO 送达时机
   onLayoutChange: () => onWrapScroll(),
+  // 拖拽帧回调：同侧后续固定列 sticky 偏移实时跟随（见 syncStickyOnDragFrame）
+  onDragFrame: syncStickyOnDragFrame,
 });
+
+// 拖拽帧内同侧固定列 sticky 偏移实时跟随：引擎偏移（getStart/getAfter）读静止源，拖 pin 列
+// 期间滞后到提交才对齐（AG Grid 是容器布局、邻列实时跟走）。与列宽直写同层补齐——每帧按
+// live 宽度直写后续 start 列的 left / 前置 end 列的 right；松手提交后响应式绑定重渲染回写
+// 最终值（patchStyle 无条件重写，坑 51），无需显式清理
+function syncStickyOnDragFrame(widths: Map<string, number>) {
+  const table = tableEl.value;
+  if (!table) return;
+  const cols = displayColumns.value;
+  const lead = leadWidthPx.value;
+  const idxBase = (showSelCol ? 1 : 0) + (showIdxCol ? 1 : 0);
+  const liveW = (c: ProColumn) =>
+    widths.get(c.key) ?? (Number.parseFloat(engine.widthOf(c) ?? '') || 60);
+  const write = (colIdx: number, side: 'left' | 'right', px: number) => {
+    const value = `${Math.round(px)}px`;
+    for (const tr of table.rows) {
+      const cell = tr.cells[colIdx + idxBase];
+      if (cell) cell.style[side] = value;
+    }
+  };
+  let acc = 0;
+  cols.forEach((c, i) => {
+    if (engine.pinOf(c.key) === 'start') {
+      write(i, 'left', lead + acc);
+      acc += liveW(c);
+    }
+  });
+  acc = 0;
+  for (let i = cols.length - 1; i >= 0; i--) {
+    const c = cols[i];
+    if (engine.pinOf(c.key) === 'end') {
+      write(i, 'right', acc);
+      acc += liveW(c);
+    }
+  }
+}
+
+// 面板固定守卫（AG Grid pinned-width cap 同口径）：固定后总宽不得超过容器 − 50（中心地板），
+// 超限静默拒绝（与拖拽到上限即停同纪律）
+function onPanelPin(key: string, pos: 'start' | 'end' | null) {
+  if (pos) {
+    const cw = wrapEl.value?.clientWidth ?? 0;
+    const target = displayColumns.value.find((c) => c.key === key);
+    if (target && cw > 0) {
+      let sum = Number.parseFloat(engine.widthOf(target) ?? '') || 60;
+      for (const c of displayColumns.value) {
+        if (c.key === key || engine.pinOf(c.key) === false) continue;
+        sum += Number.parseFloat(engine.widthOf(c) ?? '') || 60;
+      }
+      if (sum > cw - PIN_CENTER_FLOOR) return;
+    }
+  }
+  engine.togglePin(key, pos);
+}
 
 // ---------------- 编辑域（entry；display 下装配闲置，激活入口不渲染）----------------
 
@@ -651,7 +725,7 @@ defineExpose({
                 @toggle="engine.toggleColumn"
                 @order="engine.setOrder"
                 @reset="engine.resetColumns"
-                @pin="engine.togglePin"
+                @pin="onPanelPin"
               />
               <template v-else>
                 #
@@ -704,20 +778,21 @@ defineExpose({
                     />
                   </span>
                 </div>
-                <!-- 列宽手柄：8px 命中区骑界（AG Grid v36 同款），ARIA separator（可聚焦，
-                     ←→ 微调）。手柄属于列间边界（拖动调本列宽）——末列右缘是表格外缘不是
-                     边界，不放手柄（MUI/antd 派） -->
+                <!-- 列宽手柄（AG Grid v36 原生语义）：中心/左固定列挂右缘；右固定列挂左缘且
+                     拖拽方向取反（拖左=加宽）；首列左缘/末列右缘（表格外缘）不挂。ARIA
+                     separator（可聚焦，←→ 微调，左缘手柄方向镜像） -->
                 <button
-                  v-if="col.resizable !== false && col.key !== lastColKey"
+                  v-if="hasHandle(col)"
                   type="button"
                   class="pt-resizer"
-                  :aria-label="`调整「${col.title}」列宽（拖拽；双击自适应，Shift+双击重置）`"
+                  :class="{ 'is-left': isEndPinned(col) }"
+                  :aria-label="handleAriaLabel(col)"
                   :aria-orientation="'vertical'"
                   role="separator"
                   tabindex="-1"
-                  @pointerdown="resize.onResizeStart($event, col)"
+                  @pointerdown="resize.onResizeStart($event, col, isEndPinned(col))"
                   @dblclick="resize.onHandleDblclick($event, col)"
-                  @keydown="resize.onHandleKeydown($event, col)"
+                  @keydown="resize.onHandleKeydown($event, col, isEndPinned(col))"
                 />
               </th>
               <!-- 填充列表头（AG Grid 空白区）：无文案无手柄，行悬停底色照常流过 -->
@@ -1150,6 +1225,13 @@ defineExpose({
   cursor: col-resize;
 }
 
+/* 右固定列的左缘手柄（AG Grid .ag-grid-pinned-right-cells 定位规则同构）：骑界压左邻 3px，
+   拖拽方向在交互层取反（拖左=加宽） */
+.pt-resizer.is-left {
+  right: auto;
+  left: -3px;
+}
+
 /* 刻度贴列边界内侧（AG Grid 骑界中心，1px 级差异）：sticky 表头各格自成层叠上下文，
    跨界 1px 会被右邻表头不透明底盖住——AG Grid 靠 resize 元素 z-index:2 逃逸，此处不可得 */
 .pt-resizer::after {
@@ -1160,6 +1242,11 @@ defineExpose({
   height: 30%;
   top: calc(50% - 15%);
   background-color: rgba(0, 0, 0, 0.15);
+}
+
+.pt-resizer.is-left::after {
+  right: auto;
+  left: 3px;
 }
 
 /* 键盘焦点刻度主色：超出 AG Grid 的可达性补充（本表手柄支持 ←→ 微调，焦点必须可见；

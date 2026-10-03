@@ -9,6 +9,8 @@ interface ResizeDrag {
   colEl: HTMLTableColElement;
   neighborEl: HTMLTableColElement | null;
   handle: HTMLElement;
+  // 右固定列的左缘手柄：拖拽方向取反（拖左=加宽，AG Grid normaliseResizeAmount 同款）
+  inverted: boolean;
   startX: number;
   startWidth: number;
   neighborStartWidth: number;
@@ -21,6 +23,8 @@ interface ResizeDrag {
 const MIN_COL_WIDTH = 60;
 // 双击自适应的宽度上限（防止超长文本把列撑到离谱；AG Grid 同款护栏）
 const AUTOSIZE_MAX = 480;
+// 固定列调宽上限的"中心区地板"（AG Grid ResizeFeature 原值）：左固定Σ+右固定Σ+增量 ≤ 容器−50
+export const PIN_CENTER_FLOOR = 50;
 
 // 列宽拖拽（Pointer Events + rAF 直写 <col>，行业最舒服基线的实现层）：
 // - 拖拽期间零 Vue 状态抖动（直写 col 元素宽度），松手提交进引擎 columnSizing（静止源）
@@ -37,9 +41,12 @@ export function useColumnResize(options: {
   columns: () => ProColumn[];
   leadColumnWidth: () => number;
   tableEl: Ref<HTMLTableElement | null>;
+  containerEl: Ref<HTMLDivElement | null>;
   widthOf: (col: ProColumn) => string | undefined;
   // 是否存在 auto 列（弹性列或填充列）= 总宽余量承接者。无（空表瞬态）时 width 钉 Σpx 防摊
   hasAutoColumn: () => boolean;
+  // 固定列判定：固定列调宽受 pinned-width cap 约束（AG Grid 原公式，见 pinnedCapFor）
+  pinnedOf: (col: ProColumn) => boolean;
   commitWidths: (entries: Record<string, number>) => void;
   resetWidth: (key: string) => void;
   // 自适应量宽的文本样本（表头 + 当前可见行的展示文本；slot 列消费方自理时仅表头）
@@ -47,6 +54,8 @@ export function useColumnResize(options: {
   // 表格总宽每次落定后的同步派生钩子（滚动边界态/阴影重算——谁改宽度谁负责同帧收敛，
   // 不依赖 scroll 事件与 ResizeObserver 的送达时机）
   onLayoutChange?: () => void;
+  // 拖拽帧回调（live 宽度快照）：皮肤用它直写同侧后续固定列的 sticky 偏移（实时跟随）
+  onDragFrame?: (widths: Map<string, number>) => void;
 }) {
   const { tableEl } = options;
 
@@ -109,6 +118,21 @@ export function useColumnResize(options: {
     return sum;
   }
 
+  // 固定列调宽上限（AG Grid ResizeFeature 原公式）：左固定Σ + 右固定Σ ≤ 容器宽 − 50。
+  // 返回本列当前可用最大宽（其余固定列按 live/定义宽计入）；非固定列不受限
+  function pinnedCapFor(col: ProColumn, widths: Map<string, number> | null): number {
+    if (!options.pinnedOf(col)) return Infinity;
+    const cw = options.containerEl.value?.clientWidth ?? 0;
+    if (cw <= 0) return Infinity;
+    let others = 0;
+    for (const c of options.columns()) {
+      if (c.key === col.key || !options.pinnedOf(c)) continue;
+      const live = widths?.get(c.key);
+      others += Math.round(live ?? definedPx(c) ?? MIN_COL_WIDTH);
+    }
+    return Math.max(MIN_COL_WIDTH, cw - PIN_CENTER_FLOOR - others);
+  }
+
   // min-width = Σ（弹性列按地板）托底：余量充足时 auto 列吃满、窗口收窄到余量耗尽即出
   // 滚动条（弹性列/填充列永远不会被压到声明地板以下）；溢出时 min-width 直接顶开总宽。
   // 有 auto 列时 width 放开（CSS 100%），无（空表瞬态）钉 Σpx 防浏览器按比例摊
@@ -150,7 +174,7 @@ export function useColumnResize(options: {
 
   // 指针事件 + setPointerCapture：鼠标/触屏统一，拖出表头仍持续跟踪；pointermove 经 rAF 合帧后
   // 直写 <col>（补偿模式双列同写，总宽恒定）
-  function onResizeStart(e: PointerEvent, col: ProColumn) {
+  function onResizeStart(e: PointerEvent, col: ProColumn, inverted = false) {
     if (drag || col.resizable === false || e.button !== 0) return;
     const colEl = colEls.get(col.key);
     const handle = e.currentTarget as HTMLElement | null;
@@ -175,6 +199,7 @@ export function useColumnResize(options: {
       colEl,
       neighborEl,
       handle,
+      inverted,
       startX: e.clientX,
       startWidth,
       neighborStartWidth,
@@ -189,28 +214,33 @@ export function useColumnResize(options: {
     handle.addEventListener('pointercancel', onResizeEnd);
     // 会话首帧布局：总宽地板换用实时快照（弹性列被拖时其物化值须如实计入）
     applyTableLayout(widths, col.key);
+    options.onDragFrame?.(widths);
   }
 
   function onResizeMove(e: PointerEvent) {
     const d = drag;
     if (!d) return;
-    d.delta = e.clientX - d.startX;
+    // 左缘手柄（右固定列）方向取反：拖左 = 加宽
+    d.delta = (e.clientX - d.startX) * (d.inverted ? -1 : 1);
     if (d.raf) return;
     d.raf = requestAnimationFrame(() => {
       d.raf = 0;
       if (drag !== d) return;
-      const width = clampWidth(d.col, d.startWidth + d.delta);
+      // 固定列受 pinned cap 钳制（AG Grid 同款：到上限即停，非固定列 Infinity 不受限）
+      const width = clampWidth(d.col, Math.min(d.startWidth + d.delta, pinnedCapFor(d.col, d.widths)));
       d.colEl.style.width = `${width}px`;
       d.widths.set(d.col.key, width);
-      // 邻列补偿：受偿列让出/收回等量宽度（各自钳下限），表格总宽不变
+      // 邻列补偿：受偿列让出/收回等量宽度（各自钳下限与 cap），表格总宽不变
       if (d.neighbor && d.neighborEl) {
-        const neighborWidth = clampWidth(d.neighbor, d.neighborStartWidth - d.delta);
+        const neighborWidth = clampWidth(
+          d.neighbor,
+          Math.min(d.neighborStartWidth - d.delta, pinnedCapFor(d.neighbor, d.widths)),
+        );
         d.neighborEl.style.width = `${neighborWidth}px`;
         d.widths.set(d.neighbor.key, neighborWidth);
-        applyTableLayout(d.widths, d.col.key);
-        return;
       }
       applyTableLayout(d.widths, d.col.key);
+      options.onDragFrame?.(d.widths);
     });
   }
 
@@ -230,12 +260,15 @@ export function useColumnResize(options: {
       relayout();
       return;
     }
-    const width = clampWidth(d.col, d.startWidth + d.delta);
+    const width = clampWidth(d.col, Math.min(d.startWidth + d.delta, pinnedCapFor(d.col, d.widths)));
     const entries: Record<string, number> = { [d.col.key]: width };
     d.colEl.style.width = `${width}px`;
     d.widths.set(d.col.key, width);
     if (d.neighbor && d.neighborEl) {
-      const neighborWidth = clampWidth(d.neighbor, d.neighborStartWidth - d.delta);
+      const neighborWidth = clampWidth(
+        d.neighbor,
+        Math.min(d.neighborStartWidth - d.delta, pinnedCapFor(d.neighbor, d.widths)),
+      );
       entries[d.neighbor.key] = neighborWidth;
       d.neighborEl.style.width = `${neighborWidth}px`;
       d.widths.set(d.neighbor.key, neighborWidth);
@@ -287,7 +320,11 @@ export function useColumnResize(options: {
       void nextTick(() => relayout());
       return;
     }
-    const width = measureAutoSize(col);
+    // 自适应量宽同样受固定区 cap 钳制（AG Grid 语义：固定总宽不得越过容器 − 50）
+    const width = clampWidth(
+      col,
+      Math.min(measureAutoSize(col), pinnedCapFor(col, null)),
+    );
     const colEl = colEls.get(col.key);
     if (colEl) colEl.style.width = `${width}px`;
     options.commitWidths({ [col.key]: width });
@@ -296,13 +333,15 @@ export function useColumnResize(options: {
 
   // ---------------- 键盘微调（ARIA separator 模式）----------------
 
-  // ←/→ 微调 ±2px（Shift ±10px）：提交进覆盖值。焦点保持在手柄上（连续调整）
-  function onHandleKeydown(e: KeyboardEvent, col: ProColumn) {
+  // ←/→ 微调 ±2px（Shift ±10px）：提交进覆盖值。焦点保持在手柄上（连续调整）。
+  // 左缘手柄（右固定列）方向镜像：← 加宽 → 收窄（与拖拽取反语义一致）
+  function onHandleKeydown(e: KeyboardEvent, col: ProColumn, inverted = false) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
-    const step = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 10 : 2);
-    const width = clampWidth(col, pixelWidth(col) + step);
+    const sign = (e.key === 'ArrowRight' ? 1 : -1) * (inverted ? -1 : 1);
+    const step = sign * (e.shiftKey ? 10 : 2);
+    const width = clampWidth(col, Math.min(pixelWidth(col) + step, pinnedCapFor(col, null)));
     const colEl = colEls.get(col.key);
     if (colEl) colEl.style.width = `${width}px`;
     options.commitWidths({ [col.key]: width });

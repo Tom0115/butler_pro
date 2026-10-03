@@ -3,9 +3,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // ProTable 统一表格（TanStack v9 引擎）的核心行为链回归护栏：
 // - entry 组（27 例）：从 entry-table.spec.ts 移植——键盘流/候选竞态/校验标记/列宽列配置
 //   持久化等行为契约不变，选择器换 .pt-*（.entry-cell → .pt-cell 等），载体 /dev/pro-table?mode=entry
-// - display 组（12 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
-//   sticky 与滚动投影/手柄归属与层叠阶梯/总宽不变式与吸收列/拖宽跨界阴影同帧/面板固定/空态/
-//   加载遮罩/行双击豁免键
+// - display 组（15 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
+//   sticky 与滚动投影/手柄归属（AG Grid 原生语义）与层叠阶梯/右固定列左缘手柄反向拖拽/
+//   固定列调宽上限 cap/同侧多列固定偏移实时跟随/总宽不变式与拖宽不动他列/拖宽跨界阴影同帧/
+//   面板固定/空态/加载遮罩/行双击豁免键
 // 自包含：mock 数据（150ms 模拟延迟覆盖 suggest 竞态）、占位 butler-auth 免登录，无需 server/数据库。
 // 演示页列名：商品名称 | 规格型号 | 单位 | 数量 | 单价 | 折扣率 | 折扣价(静态) | 金额(静态) | 备注；
 // 商品编码/品牌默认隐藏（面板可见）。mock 搜「开」首条 = 德力西小型断路器空气开关…
@@ -1006,13 +1007,17 @@ test.describe('ProTable display 形态', () => {
     expect(geo.codeRight).toBeLessThan(0); // 编码列已滚出左缘
   });
 
-  test('手柄归属与层叠阶梯：末列（右固定操作列）外缘无手柄、固定表头显式抬层', async ({ page }) => {
-    // 手柄只住列间边界（拖动调本列宽）：可见数据列 9 根，末列（操作，固定右）右缘是表格外
-    // 缘不是边界 → 不放手柄（MUI/antd 派）→ 全表 8 颗
-    await expect(page.locator(`${DT} thead .pt-resizer`)).toHaveCount(8);
-    await expect(page.locator(`${DT} thead th`, { hasText: '操作' }).locator('.pt-resizer')).toHaveCount(0);
-    // 首列右缘是内部边界（与名称列相邻），手柄在；最外左缘天然无
-    await expect(page.locator(`${DT} thead th`, { hasText: '编码' }).locator('.pt-resizer')).toHaveCount(1);
+  test('手柄归属（AG Grid 原生语义）与层叠阶梯：右固定列左缘手柄、外缘无手柄、固定表头抬层', async ({ page }) => {
+    // AG Grid v36 源码语义：中心/左固定列手柄挂右缘（末列右缘=表格外缘不挂）；右固定列
+    // 手柄挂左缘（.ag-grid-pinned-right-cells 定位规则）且调的是固定列自己 → 全表 9 颗
+    await expect(page.locator(`${DT} thead .pt-resizer`)).toHaveCount(9);
+    // 操作（右固定）：唯一手柄在左缘（is-left）；首列（名称）左缘=外缘无左缘手柄
+    const actionsHandle = page.locator(`${DT} thead th`, { hasText: '操作' }).locator('.pt-resizer');
+    await expect(actionsHandle).toHaveCount(1);
+    await expect(actionsHandle).toHaveClass(/is-left/);
+    await expect(page.locator(`${DT} thead .pt-resizer.is-left`)).toHaveCount(1);
+    // 编码（中心列）右缘手柄在（非 is-left）
+    await expect(page.locator(`${DT} thead th`, { hasText: '编码' }).locator('.pt-resizer:not(.is-left)')).toHaveCount(1);
 
     // 层叠阶梯：固定表头 3 > 普通表头 2。渲染序把 start 固定列排在 DOM 最前，同层时后渲染
     // 的普通表头会盖住固定表头（滚动复现的覆盖 bug 的静态断言形态）
@@ -1027,6 +1032,118 @@ test.describe('ProTable display 形态', () => {
     expect(zs.name).toBe(3);
     expect(zs.actions).toBe(3);
     expect(zs.code).toBe(2);
+  });
+
+  test('右固定列左缘手柄（AG Grid 语义）：向左拖加宽、只动本列、贴右缘不变', async ({ page }) => {
+    const read = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('#display-local .pt-root');
+        const wrap = root.querySelector('.pt-wrap');
+        const ths = [...root.querySelectorAll('thead th')];
+        const cols = [...root.querySelectorAll('colgroup col')];
+        const idx = (label) => ths.findIndex((t) => t.textContent.trim() === label);
+        const actions = ths[idx('操作')];
+        return {
+          actionsCol: cols[idx('操作')].style.width,
+          statusThW: Math.round(ths[idx('状态')].getBoundingClientRect().width),
+          actionsRightGap: Math.round(
+            wrap.getBoundingClientRect().left + wrap.clientWidth - actions.getBoundingClientRect().right,
+          ),
+          wrapW: wrap.clientWidth,
+          tableW: Math.round(root.querySelector('.pt-table').getBoundingClientRect().width),
+        };
+      });
+    const before = await read();
+    // 操作（右固定，demo 定义宽 120）唯一手柄在左缘且方向取反：向左拖 60 = 加宽 60；增量由
+    // 弹性列（规格）消化，其余列纹丝不动（AG Grid normaliseResizeAmount 同款）
+    const th = page.locator(`${DT} thead th`, { hasText: '操作' });
+    const box = await th.boundingBox();
+    expect(box).toBeTruthy();
+    const startX = box!.x + 3; // 左缘命中区（骑界压左邻 3px，左缘内侧 3px 在区内）
+    const y = box!.y + box!.height / 2;
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    for (let dx = -12; dx >= -60; dx -= 12) {
+      await page.mouse.move(startX + dx, y);
+    }
+    await page.mouse.up();
+    const after = await read();
+    expect(after.actionsCol).toBe('180px'); // 120 + 60
+    expect(after.statusThW).toBe(before.statusThW);
+    expect(Math.abs(after.actionsRightGap)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.tableW - after.wrapW)).toBeLessThanOrEqual(1);
+  });
+
+  test('固定列调宽上限（AG Grid cap）：固定总宽 ≤ 容器 − 50，到上限即停', async ({ page }) => {
+    // 收窄容器到 700：唯一固定列（操作）的上限 = clientWidth − 50（AG Grid ResizeFeature
+    // 原公式的中心地板）；向左拖出超量增量，宽度精确停在 cap（逐帧判定、超限忽略）
+    await page.evaluate(() => {
+      const wrap = document.querySelector('#display-local .pt-wrap');
+      wrap.style.minWidth = '0px';
+      wrap.style.width = '700px';
+      wrap.scrollLeft = 0;
+    });
+    await page.waitForTimeout(100);
+    const th = page.locator(`${DT} thead th`, { hasText: '操作' });
+    const box = await th.boundingBox();
+    expect(box).toBeTruthy();
+    const startX = box!.x + 3;
+    const y = box!.y + box!.height / 2;
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    for (let dx = -100; dx >= -700; dx -= 100) {
+      await page.mouse.move(Math.max(5, startX + dx), y);
+    }
+    await page.mouse.up();
+    const geo = await page.evaluate(() => {
+      const root = document.querySelector('#display-local .pt-root');
+      const wrap = root.querySelector('.pt-wrap');
+      const ths = [...root.querySelectorAll('thead th')];
+      const cols = [...root.querySelectorAll('colgroup col')];
+      const idx = (label) => ths.findIndex((t) => t.textContent.trim() === label);
+      // demo 还有名称固定在左（200）——期望上限 = 容器 − 50 − 左侧固定列宽
+      return {
+        actionsCol: cols[idx('操作')].style.width,
+        nameThW: Math.round(ths[idx('名称')].getBoundingClientRect().width),
+        cap: wrap.clientWidth - 50,
+      };
+    });
+    expect(Math.round(Number.parseFloat(geo.actionsCol))).toBe(Math.round(geo.cap - geo.nameThW));
+  });
+
+  test('同侧多列固定：拖首列宽时后续固定列偏移实时跟随（拖拽中即对齐，不待松手）', async ({ page }) => {
+    // 名称已声明固定左；面板把「编码」也固定到左侧 → start 区 [名称, 编码]
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    const codeRow = page.locator('.col-settings-row[data-key="code"]');
+    await codeRow.locator('.pin-btn').click();
+    await page.locator('.n-dropdown-option', { hasText: '固定在左侧' }).click();
+    await page.keyboard.press('Escape');
+    const codeTh = page.locator(`${DT} thead th`, { hasText: '编码' });
+    await expect(codeTh).toHaveClass(/is-pin-start/);
+
+    // 拖名称右缘 +60（不松手）：编码表头 left 应实时 = 前导 88 + 名称 live 宽 260 = 348
+    // （修复前引擎偏移滞后到提交，拖拽中停在 288、松手才跳）
+    const nameTh = page.locator(`${DT} thead th`, { hasText: '名称' });
+    const box = await nameTh.boundingBox();
+    expect(box).toBeTruthy();
+    const startX = box!.x + box!.width - 3;
+    const y = box!.y + box!.height / 2;
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    for (let dx = 15; dx <= 60; dx += 15) {
+      await page.mouse.move(startX + dx, y);
+    }
+    const readLeft = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('#display-local .pt-root');
+        const wrap = root.querySelector('.pt-wrap');
+        const code = [...root.querySelectorAll('thead th')].find((t) => t.textContent.trim() === '编码');
+        return Math.round(code.getBoundingClientRect().left - wrap.getBoundingClientRect().left);
+      });
+    expect(await readLeft()).toBe(348);
+    await page.mouse.up();
+    // 松手提交后绑定重渲染，偏移稳定在同一值
+    await expect.poll(readLeft).toBe(348);
   });
 
   test('总宽不变式（AG Grid 模式）：余量归填充列、拖宽只动本列、右固定列贴死右缘', async ({ page }) => {
