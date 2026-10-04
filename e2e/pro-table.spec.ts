@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // ProTable 统一表格（TanStack v9 引擎）的核心行为链回归护栏：
 // - entry 组（27 例）：从 entry-table.spec.ts 移植——键盘流/候选竞态/校验标记/列宽列配置
 //   持久化等行为契约不变，选择器换 .pt-*（.entry-cell → .pt-cell 等），载体 /dev/pro-table?mode=entry
-// - display 组（16 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
+// - display 组（17 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
 //   sticky 与滚动投影/手柄归属（AG Grid 原生语义）与层叠阶梯/右固定列左缘手柄反向拖拽/
 //   固定列调宽上限 cap/同侧多列固定偏移实时跟随/总宽不变式与拖宽不动他列/拖宽跨界阴影同帧/
 //   面板固定/空态/加载遮罩/行双击豁免键
@@ -1317,6 +1317,41 @@ test.describe('ProTable display 形态', () => {
         }),
       )
       .toContain('rgba(0, 0, 0, 0.18)');
+  });
+
+  test('取消固定后末列获得右缘手柄（无调宽死角）：可拖宽、无左缘手柄残留', async ({ page }) => {
+    // 操作列默认固定右（左缘手柄）。面板取消固定 → 变为非固定末列：按 AG Grid 真实行为
+    // （源码无末列抑制）应获得右缘手柄——修复前"末列右缘=外缘不挂"规则使其无任何调宽入口
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    const actionsRow = page.locator('.col-settings-row[data-key="actions"]');
+    await actionsRow.locator('.pin-btn').click();
+    await page.locator('.n-dropdown-option', { hasText: '取消固定' }).click();
+    await expect(page.locator(`${DT} thead th`, { hasText: '操作' })).not.toHaveClass(/is-pin-end/);
+    const actionsHandle = page.locator(`${DT} thead th`, { hasText: '操作' }).locator('.pt-resizer');
+    await expect(actionsHandle).toHaveCount(1);
+    await expect(actionsHandle).not.toHaveClass(/is-left/);
+    await expect(page.locator(`${DT} thead .pt-resizer.is-left`)).toHaveCount(0);
+    // 9 列数据列全有右缘手柄（首列左缘除外——外缘规则仅存于首列左缘）
+    await expect(page.locator(`${DT} thead .pt-resizer`)).toHaveCount(9);
+
+    // 拖右缘 +40 真调宽（demo 操作列宽 120；增量由弹性列规格消化，其他列不动）
+    const box = await page.locator(`${DT} thead th`, { hasText: '操作' }).boundingBox();
+    expect(box).toBeTruthy();
+    const startX = box!.x + box!.width - 3;
+    const y = box!.y + box!.height / 2;
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    for (let dx = 10; dx <= 40; dx += 10) {
+      await page.mouse.move(startX + dx, y);
+    }
+    await page.mouse.up();
+    const width = await page.evaluate(() => {
+      const root = document.querySelector('#display-local .pt-root');
+      const ths = [...root.querySelectorAll('thead th')];
+      const cols = [...root.querySelectorAll('colgroup col')];
+      return cols[ths.findIndex((t) => t.textContent.trim() === '操作')].style.width;
+    });
+    expect(width).toBe('160px'); // 120 + 40
   });
 
   test('面板固定列：固定到左侧 → 列头入固定区，取消固定 → 移除', async ({ page }) => {

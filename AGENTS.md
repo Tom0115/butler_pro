@@ -41,7 +41,7 @@
 ```bash
 pnpm dev              # 四包并行（money-core watch + contracts watch + server:3000 + client:5700）
 pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
-pnpm e2e pro-table    # ProTable 统一表格回归护栏（43 用例，display+entry 双形态，自包含 webServer）
+pnpm e2e pro-table    # ProTable 统一表格回归护栏（44 用例，display+entry 双形态，自包含 webServer）
 pnpm e2e entry-table  # EntryTable 组件回归护栏（27 用例，存量页服役期间保留）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
 pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）；money-core 同理（pnpm --filter @butler/money-core build）

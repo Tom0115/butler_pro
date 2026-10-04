@@ -193,20 +193,18 @@ const rootEl = ref<HTMLElement | null>(null);
 const wrapEl = ref<HTMLDivElement | null>(null);
 const tableEl = ref<HTMLTableElement | null>(null);
 
-// 表格外缘不是列边界（AG Grid 原生语义）：首列左缘/末列右缘不放手柄
+// 表格外缘（首列左缘）不是列边界，不放手柄
 const firstColKey = computed(() => displayColumns.value[0]?.key ?? null);
-const lastColKey = computed(() => {
-  const cols = displayColumns.value;
-  return cols.length ? cols[cols.length - 1]!.key : null;
-});
 
-// 手柄归属（AG Grid v36 原生语义，源码 .ag-grid-pinned-right-cells 定位规则同构）：
-// 右固定列手柄挂左缘（调的是固定列自己），其余列挂右缘；两侧表格外缘（首列左缘/末列右缘）不挂
+// 手柄归属（AG Grid v36 源码语义）：非右固定列恒有右缘手柄——末列也不例外（源码 resize
+// 元素每列都在、唯一隐藏条件 resizable:false，无末列抑制；早期"末列右缘不挂"是 MUI/antd
+// 派遗留，造成取消固定后的末列无任何调宽入口的功能死角，2026-10-03 修正）；右固定列手柄
+// 挂左缘且方向取反（.ag-grid-pinned-right-cells 定位规则同构，非首列）
 const isEndPinned = (col: ProColumn) => engine.pinOf(col.key) === 'end';
 
 function hasHandle(col: ProColumn): boolean {
   if (col.resizable === false) return false;
-  return isEndPinned(col) ? col.key !== firstColKey.value : col.key !== lastColKey.value;
+  return !isEndPinned(col) || col.key !== firstColKey.value;
 }
 
 function handleAriaLabel(col: ProColumn): string {
