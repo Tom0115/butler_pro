@@ -87,11 +87,10 @@ const latestColumns: ProColumn[] = [
 
 <template>
   <n-scrollbar class="h-full">
-    <div class="px-[20px] pt-[20px] pb-[32px]">
+    <div class="flex flex-col gap-[16px] px-[20px] pt-[20px] pb-[32px]">
       <n-card
         size="small"
         title="关键数据"
-        style="margin-bottom: 16px"
       >
         <stat-strip :items="keyStats" />
       </n-card>
@@ -99,7 +98,6 @@ const latestColumns: ProColumn[] = [
       <n-card
         size="small"
         title="常用功能"
-        style="margin-bottom: 16px"
       >
         <div class="flex flex-wrap gap-[12px]">
           <n-button
@@ -115,7 +113,6 @@ const latestColumns: ProColumn[] = [
       <n-card
         size="small"
         title="待办提醒"
-        style="margin-bottom: 16px"
       >
         <n-grid
           :cols="4"
@@ -129,11 +126,14 @@ const latestColumns: ProColumn[] = [
             <n-card
               size="small"
               hoverable
-              style="cursor: pointer"
+              class="cursor-pointer"
               @click="go(t.path)"
             >
-              <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">{{ t.label }}</span>
-              <div :style="{ fontSize: '22px', fontWeight: 700, color: t.count > 0 ? '#fa541c' : '#52c41a' }">
+              <span class="text-[14px] text-zinc-500">{{ t.label }}</span>
+              <div
+                class="text-[22px] font-bold leading-tight tabular-nums"
+                :class="t.count > 0 ? 'text-warning' : 'text-success'"
+              >
                 {{ t.count }}
               </div>
             </n-card>
@@ -144,7 +144,6 @@ const latestColumns: ProColumn[] = [
       <n-card
         size="small"
         title="近 30 天销售趋势"
-        style="margin-bottom: 16px"
       >
         <v-chart
           :option="trendOption"
@@ -156,7 +155,6 @@ const latestColumns: ProColumn[] = [
       <n-card
         size="small"
         title="今日最新销售单"
-        style="margin-top: 16px"
       >
         <!-- 迷你表（autoHeight 已随 AG Grid 退役）：定高容器内 ProTable 自持滚动 -->
         <div class="h-[240px]">

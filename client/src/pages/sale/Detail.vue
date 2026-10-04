@@ -70,9 +70,9 @@ const hasReturned = computed(
 );
 const hasInvoice = computed(() => detail.value != null && detail.value.invoiceType !== 'none');
 
-// 退换差价着色（与退货列表同惯例）：负 = 退款绿、正 = 补收橙、0 无色
+// 退换差价着色（与退货列表同惯例，语义色 token）：负 = 退款绿、正 = 补收橙、0 无色
 const diffClass = (v: string) =>
-  cmpMoney(v, '0') < 0 ? 'text-[#52c41a]' : cmpMoney(v, '0') > 0 ? 'text-[#faad14]' : '';
+  cmpMoney(v, '0') < 0 ? 'text-success' : cmpMoney(v, '0') > 0 ? 'text-warning' : '';
 
 // ---- 操作（与列表行内同口径：作废仅管理员；编辑/开票 canEdit；打印/退换货 completed） ----
 const { mutate: cancelMutate } = useMutation({

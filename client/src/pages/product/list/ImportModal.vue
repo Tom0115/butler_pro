@@ -105,12 +105,12 @@ async function onFileChange(e: Event) {
       ref="fileInput"
       type="file"
       accept=".xlsx,.xls"
-      style="display: none"
+      class="hidden"
       @change="onFileChange"
     >
 
     <template v-if="!result">
-      <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+      <div class="mb-[16px] flex flex-wrap items-center gap-[8px]">
         <n-button @click="downloadTemplate">
           <template #icon>
             <ui-icon
@@ -136,7 +136,7 @@ async function onFileChange(e: Event) {
       <n-alert
         v-if="rows"
         type="info"
-        style="margin-bottom: 12px"
+        class="mb-[12px]"
       >
         已解析「{{ fileName }}」：共 {{ rows.length }} 行数据。确认无误后点"开始导入"；单行失败不影响其他行。
       </n-alert>
@@ -154,7 +154,7 @@ async function onFileChange(e: Event) {
     <template v-else>
       <n-alert
         :type="result.failCount === 0 ? 'success' : 'warning'"
-        style="margin-bottom: 12px"
+        class="mb-[12px]"
       >
         导入完成：成功 {{ result.successCount }} 行，失败 {{ result.failCount }} 行{{
           result.failCount > 0 ? '。可修正失败原因后重新导入失败行' : ''
@@ -180,7 +180,7 @@ async function onFileChange(e: Event) {
     <template #footer>
       <div
         v-if="result"
-        style="text-align: right"
+        class="text-right"
       >
         <n-button
           type="primary"
@@ -191,7 +191,7 @@ async function onFileChange(e: Event) {
       </div>
       <div
         v-else
-        style="display: flex; justify-content: flex-end; gap: 8px"
+        class="flex justify-end gap-[8px]"
       >
         <n-button @click="close">
           取消

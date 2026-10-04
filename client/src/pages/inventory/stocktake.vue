@@ -228,7 +228,7 @@ const drawerOpen = computed({
         <template v-if="detailData">
           <div
             v-if="detailData.canConfirm && canAdjust"
-            style="display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px"
+            class="mb-[12px] flex justify-end gap-[8px]"
           >
             <n-button @click="() => cancelMutate(detailData!.id)">
               作废
@@ -243,14 +243,14 @@ const drawerOpen = computed({
               确认盘点
             </n-button>
           </div>
-          <div style="margin-bottom: 12px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center">
+          <div class="mb-[12px] flex flex-wrap items-center gap-[12px]">
             <n-tag :type="STATUS_COLOR[detailData.status]">
               {{ STOCKTAKE_STATUS_NAMES[detailData.status] }}
             </n-tag>
-            <span style="color: rgba(0, 0, 0, 0.45)">经办：{{ detailData.operatorName }}</span>
+            <span class="text-zinc-500">经办：{{ detailData.operatorName }}</span>
             <span
               v-if="detailData.confirmedByName"
-              style="color: rgba(0, 0, 0, 0.45)"
+              class="text-zinc-500"
             >
               确认人：{{ detailData.confirmedByName }}（{{ detailData.confirmedAt }}）
             </span>
