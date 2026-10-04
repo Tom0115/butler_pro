@@ -1089,8 +1089,11 @@ defineExpose({
   /* 前导列（序号/选择）文字：次级文本档（antd colorTextSecondary / element regular 同档）——
      序号是可读信息非装饰，45% 弱色档发灰（2026-10-03 用户走查），仍次级于正文 88% */
   --pt-lead-color: rgba(0, 0, 0, 0.65);
-  --pt-scroll-thumb: rgba(0, 0, 0, 0.18);
-  --pt-scroll-thumb-hover: rgba(0, 0, 0, 0.32);
+  /* 操作件色阶（滚动条拇指 + 列宽手柄刻度同阶同色，2026-10-04 用户走查定稿）：取
+     naive-ui 全站滚动条原值（alphaScrollbar 0.25 / hover 0.4）——表格滚动条与全站
+     其他滚动条（DocShell/页签/面板，均为 naive n-scrollbar）完全一致 */
+  --pt-scroll-thumb: rgba(0, 0, 0, 0.25);
+  --pt-scroll-thumb-hover: rgba(0, 0, 0, 0.4);
   --pt-summary-h: 36px;
   position: relative;
   width: 100%;
@@ -1295,7 +1298,9 @@ defineExpose({
 }
 
 /* 刻度贴列边界内侧（AG Grid 骑界中心，1px 级差异）：sticky 表头各格自成层叠上下文，
-   跨界 1px 会被右邻表头不透明底盖住——AG Grid 靠 resize 元素 z-index:2 逃逸，此处不可得 */
+   跨界 1px 会被右邻表头不透明底盖住——AG Grid 靠 resize 元素 z-index:2 逃逸，此处不可得。
+   颜色与滚动条拇指同阶（操作件色阶 0.25，naive 原值）——手柄与滚动条同为可拖拽操作件，
+   同阶同色；比 AG Grid 的 15% 深一档换协调性（2026-10-04 用户走查定稿） */
 .pt-resizer::after {
   content: '';
   position: absolute;
@@ -1303,7 +1308,7 @@ defineExpose({
   width: 2px;
   height: 30%;
   top: calc(50% - 15%);
-  background-color: rgba(0, 0, 0, 0.15);
+  background-color: var(--pt-scroll-thumb);
 }
 
 .pt-resizer.is-left::after {
