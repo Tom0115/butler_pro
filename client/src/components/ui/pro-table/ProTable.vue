@@ -230,12 +230,15 @@ function handleAriaLabel(col: ProColumn): string {
     : `调整「${col.title}」列宽（拖拽；双击自适应，Shift+双击重置）`;
 }
 
-// 欠溢出填充列（AG Grid 空白区等价）：全定宽（无弹性列）时渲染一根无名 auto 列承接容器
-// 余量——数据列恒精确 px（拖谁谁动，其他列纹丝不动），右固定列恒贴右缘。有弹性列的页面
-// 由弹性列承担（页面显式声明的 flex，AG Grid flex 列同义），不渲染填充列
-const renderFiller = computed(
-  () => displayColumns.value.length > 0 && displayColumns.value.every((c) => engine.widthOf(c) != null),
-);
+// 欠溢出填充列（AG Grid 空白区等价）：**常驻**一根无名列承接容器余量——数据列恒精确 px
+// （拖谁谁动，其他列纹丝不动），右固定列恒贴右缘。宽度由 applyTableLayout 命令式切换：
+// 弹性列在场（未被拖）时 0px 让位（弹性列是页面显式声明的 flex，AG Grid flex 同义），
+// 否则 auto 接管——含拖唯一弹性列的会话（被拖列已物化 px，填充列实时吃余量，拖拽全程
+// 满宽无空白、松手前后零跳变）。常驻 + 无 :style 绑定 = 命令式写宽不经重渲染（坑㊿/51）
+const fillerColEl = ref<HTMLTableColElement | null>(null);
+function setFillerColEl(el: unknown) {
+  fillerColEl.value = (el as HTMLTableColElement | null) ?? null;
+}
 // 填充列位置：首个右固定列之前（无右固定列则在行尾）——AG Grid 空白区总在滚动视口内、
 // 固定容器之外
 const fillerAfterKey = computed(() => {
@@ -243,6 +246,14 @@ const fillerAfterKey = computed(() => {
   const i = cols.findIndex((c) => engine.pinOf(c.key) === 'end');
   const idx = i < 0 ? cols.length - 1 : i - 1;
   return idx >= 0 ? cols[idx]!.key : null;
+});
+// 填充格在行内的槽位（displayColumns 序）：其后的列（右固定组）cellIndex 恒 +1——
+// 双击落点与拖拽帧 sticky 直写的换算都据此恒定计入（旧版按 renderFiller 条件判定，
+// 全定宽 + 右固定组合下拖拽帧直写差一格的潜伏错位一并收口）
+const fillerSlotIdx = computed(() => {
+  const cols = displayColumns.value;
+  const i = cols.findIndex((c) => c.key === fillerAfterKey.value);
+  return i;
 });
 
 // 自适应量宽的文本样本：表头 + 可见行的展示文本（slot 列消费方自理，仅表头）
@@ -261,9 +272,7 @@ const resize = useColumnResize({
   tableEl,
   containerEl: wrapEl,
   widthOf: engine.widthOf,
-  // auto 列在场（弹性列或填充列）：表格 width 放开、余量由它承接
-  hasAutoColumn: () =>
-    renderFiller.value || displayColumns.value.some((c) => engine.widthOf(c) == null),
+  fillerEl: fillerColEl,
   pinnedOf: (col) => engine.pinOf(col.key) !== false,
   commitWidths: engine.commitWidths,
   resetWidth: engine.resetWidth,
@@ -284,12 +293,15 @@ function syncStickyOnDragFrame(widths: Map<string, number>) {
   const cols = displayColumns.value;
   const lead = leadWidthPx.value;
   const idxBase = (showSelCol ? 1 : 0) + (showIdxCol ? 1 : 0);
+  const slot = fillerSlotIdx.value;
   const liveW = (c: ProColumn) =>
     widths.get(c.key) ?? (Number.parseFloat(engine.widthOf(c) ?? '') || 60);
+  // 填充格常驻行内：槽位之后的列（右固定组）实际 cellIndex 恒 +1
   const write = (colIdx: number, side: 'left' | 'right', px: number) => {
     const value = `${Math.round(px)}px`;
+    const cellIdx = colIdx + idxBase + (colIdx > slot ? 1 : 0);
     for (const tr of table.rows) {
-      const cell = tr.cells[colIdx + idxBase];
+      const cell = tr.cells[cellIdx];
       if (cell) cell.style[side] = value;
     }
   };
@@ -588,11 +600,9 @@ function rowDblclickKey(e: MouseEvent): string | undefined {
   if (!td || td.classList.contains('pt-filler')) return undefined;
   const leadCount = (showSelCol ? 1 : 0) + (showIdxCol ? 1 : 0);
   let idx = td.cellIndex - leadCount;
-  // 填充列占一个格位（住在滚动区尾/右固定区前）：右固定列的 cellIndex 比 data 列序多 1，扣回
-  if (renderFiller.value) {
-    const centerCount = displayColumns.value.filter((c) => engine.pinOf(c.key) !== 'end').length;
-    if (idx >= centerCount) idx -= 1;
-  }
+  // 填充格常驻行内（滚动区尾/右固定区前）：右固定列的 cellIndex 比 data 列序多 1，扣回
+  const centerCount = displayColumns.value.filter((c) => engine.pinOf(c.key) !== 'end').length;
+  if (idx >= centerCount) idx -= 1;
   return displayColumns.value[idx]?.key;
 }
 
@@ -712,9 +722,12 @@ defineExpose({
                 :ref="resize.setColEl(col.key)"
                 :style="{ width: engine.widthOf(col) }"
               >
-              <!-- 欠溢出填充列（AG Grid 空白区）：auto 宽承接容器余量，全定宽时渲染 -->
+              <!-- 欠溢出填充列（AG Grid 空白区）：常驻，宽度由 applyTableLayout 命令式切换
+                   （弹性列在场 0px 让位 / 否则 auto 接管）——无 :style 绑定，命令式写宽
+                   不经重渲染（坑㊿/51） -->
               <col
-                v-if="renderFiller && col.key === fillerAfterKey"
+                v-if="col.key === fillerAfterKey"
+                :ref="setFillerColEl"
                 class="pt-col-filler"
               >
             </template>
@@ -827,9 +840,9 @@ defineExpose({
                     @keydown="resize.onHandleKeydown($event, col, isEndPinned(col))"
                   />
                 </th>
-                <!-- 填充列表头（AG Grid 空白区）：无文案无手柄，行悬停底色照常流过 -->
+                <!-- 填充列表头（AG Grid 空白区）：常驻，无文案无手柄，行悬停底色照常流过 -->
                 <th
-                  v-if="renderFiller && col.key === fillerAfterKey"
+                  v-if="col.key === fillerAfterKey"
                   class="pt-filler"
                   aria-hidden="true"
                 />
@@ -966,9 +979,9 @@ defineExpose({
                     </span>
                   </div>
                 </td>
-                <!-- 填充列数据格：空白格身，行悬停/已选底色照常流过（AG Grid 空白区同款） -->
+                <!-- 填充列数据格：常驻空白格身，行悬停/已选底色照常流过（AG Grid 空白区同款） -->
                 <td
-                  v-if="renderFiller && col.key === fillerAfterKey"
+                  v-if="col.key === fillerAfterKey"
                   class="pt-filler"
                   aria-hidden="true"
                 />
@@ -1327,10 +1340,14 @@ defineExpose({
   background-color: var(--pt-primary);
 }
 
-/* ---- 欠溢出填充列（AG Grid 空白区等价）：auto 宽承接容器余量，数据列恒精确 px ---- */
-/* 格身不画右线（相邻列已有自己的边线，0 宽塌缩时避免双线）；悬停/已选底色随行流过 */
+/* ---- 欠溢出填充列（AG Grid 空白区等价，常驻 0/auto）---- */
+/* 格身不画右线（相邻列已有自己的边线，0 宽塌缩时避免双线）；悬停/已选底色随行流过。
+   entry 变体提高选择器优先级：满格线形态的 td/th 右线规则不落在 0 宽填充格上（会多画
+   1px 线） */
 .pt-table th.pt-filler,
-.pt-table td.pt-filler {
+.pt-table td.pt-filler,
+.mode-entry .pt-table th.pt-filler,
+.mode-entry .pt-table td.pt-filler {
   border-right: none;
   cursor: default;
 }

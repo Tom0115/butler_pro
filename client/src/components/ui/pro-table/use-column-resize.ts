@@ -43,8 +43,9 @@ export function useColumnResize(options: {
   tableEl: Ref<HTMLTableElement | null>;
   containerEl: Ref<HTMLDivElement | null>;
   widthOf: (col: ProColumn) => string | undefined;
-  // 是否存在 auto 列（弹性列或填充列）= 总宽余量承接者。无（空表瞬态）时 width 钉 Σpx 防摊
-  hasAutoColumn: () => boolean;
+  // 常驻填充列的 <col> 句柄：宽度由 applyTableLayout 命令式切换（0px 让位 / auto 接管），
+  // 元素无 :style 绑定、不经重渲染（坑㊿/51 防线）——吸收者恒在，拖弹性列全程无空白
+  fillerEl: Ref<HTMLTableColElement | null>;
   // 固定列判定：固定列调宽受 pinned-width cap 约束（AG Grid 原公式，见 pinnedCapFor）
   pinnedOf: (col: ProColumn) => boolean;
   commitWidths: (entries: Record<string, number>) => void;
@@ -135,28 +136,23 @@ export function useColumnResize(options: {
 
   // min-width = Σ（弹性列按地板）托底：余量充足时 auto 列吃满、窗口收窄到余量耗尽即出
   // 滚动条（弹性列/填充列永远不会被压到声明地板以下）；溢出时 min-width 直接顶开总宽。
-  // 有 auto 列时 width 放开（CSS 100%），无（空表瞬态）钉 Σpx 防浏览器按比例摊
+  //
+  // 吸收者恒在（2026-10-04 二阶段，替代会话钉宽方案）：常驻填充列由本函数命令式切换——
+  // 弹性列在场（未被拖）时 0px 让位，否则 auto 接管余量（全定宽，或拖唯一弹性列的会话：
+  // 被拖列已物化 px、填充列实时吃余量——表格全程满宽无空白，松手前后零跳变）。填充 <col>
+  // 无 :style 绑定，命令式写宽不经重渲染、不会被 patch 踩（坑㊿/51 防线）；空表瞬态无
+  // 吸收者，width 钉 Σpx 防浏览器按比例摊
   function applyTableLayout(live: Map<string, number> | null, excludeKey: string | null) {
     const table = tableEl.value;
     if (!table) return;
+    const cols = options.columns();
     const sum = totalWidth(live ?? new Map<string, number>(), excludeKey);
     table.style.minWidth = `${sum}px`;
-    table.style.width = sessionPinsWidth(excludeKey) || !options.hasAutoColumn() ? `${sum}px` : '';
+    const elasticInDom = cols.some((c) => options.widthOf(c) == null && c.key !== excludeKey);
+    const filler = options.fillerEl.value;
+    if (filler) filler.style.width = elasticInDom ? '0px' : 'auto';
+    table.style.width = cols.length > 0 ? '' : `${sum}px`;
     options.onLayoutChange?.();
-  }
-
-  // 拖弹性列的会话真空窗口：被拖列物化为 px 的那一刻起，全表无 auto 列（其他弹性列不存在、
-  // 填充列因引擎仍见"有弹性列"而不渲染），而 width 判定读引擎静止源仍放开 100%——欠溢出
-  // 时盈余被浏览器按比例摊给所有列（2026-10-04 首页复现：拖客户列中途其他列 180→185 等比
-  // 漂移，松手填充列上线才弹回）。修法 = AG Grid 拖拽冻结语义（resize wins over flex，
-  // columnFlexService 的 i > flexAfterDisplayIndex）：会话中 width 钉 Σpx——被拖列精确
-  // 跟手、其他列纹丝不动，余量留尾部空白；松手提交后填充列上线接管（空白有名有姓）
-  function sessionPinsWidth(excludeKey: string | null): boolean {
-    if (!excludeKey) return false;
-    const cols = options.columns();
-    const dragged = cols.find((c) => c.key === excludeKey);
-    if (!dragged || options.widthOf(dragged) != null) return false;
-    return !cols.some((c) => options.widthOf(c) == null && c.key !== excludeKey);
   }
 
   // 静止态重排（列集/容器尺寸/宽度提交后的收敛口）；拖拽会话中不跑（逐帧 applyTableLayout 全权负责）

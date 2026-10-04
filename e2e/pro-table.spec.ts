@@ -68,7 +68,7 @@ async function cellText(page: Page, row: number, header: string, tableSel = SEL.
 test.describe('ProTable entry 形态', () => {
   test.beforeEach(async ({ page }) => {
     await authBoot(page, DEMO_ENTRY);
-    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(10); // 序号 + 9 默认列
+    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(11); // 序号 + 9 默认列 + 常驻填充格
   });
 
   test('decimal 链路：全角净化 / 杂字符收敛 / 吞键恢复 / minimal 与 canonical 归一', async ({ page }) => {
@@ -283,7 +283,7 @@ test.describe('ProTable entry 形态', () => {
 
     // 重置 → 回默认集（编码/品牌收起）+ 按钮回禁用态
     await page.locator('.col-settings-head button', { hasText: '重置' }).click();
-    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(10);
+    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(11);
     await expect(page.locator('.col-settings-head button', { hasText: '重置' })).toBeDisabled();
   });
 
@@ -325,8 +325,12 @@ test.describe('ProTable entry 形态', () => {
     // 刷新后表头顺序 === 落盘 order 过滤隐藏列（持久化恢复一致）。
     // reload 后表格异步挂载，先等表头齐再读文本（allInnerTexts 无自动重试，裸读会撞空）
     await page.reload();
-    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(10);
-    const headers = (await page.locator(`${SEL.table} thead th`).allInnerTexts()).slice(1).map((h) => h.trim());
+    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(11);
+    // 常驻填充格表头文本为空串，filter 掉后再比对列序
+    const headers = (await page.locator(`${SEL.table} thead th`).allInnerTexts())
+      .slice(1)
+      .map((h) => h.trim())
+      .filter((h) => h);
     const headerOf: Record<string, string> = {
       code: '商品编码', name: '商品名称', spec: '规格型号', brand: '品牌', unit: '单位',
       qty: '数量', price: '单价', discount: '折扣率', priceAfter: '折扣价', amount: '金额', remark: '备注',
@@ -866,7 +870,7 @@ test.describe('ProTable display 形态', () => {
 
   test.beforeEach(async ({ page }) => {
     await authBoot(page, DEMO);
-    await expect(page.locator(`${DT} thead th`)).toHaveCount(11); // 选择 + 序号 + 9 列
+    await expect(page.locator(`${DT} thead th`)).toHaveCount(12); // 选择 + 序号 + 9 列 + 常驻填充格
     await expect(page.locator(`${DT} tbody tr`)).toHaveCount(8); // 本地分页 8/页（26 行）
   });
 
@@ -1487,10 +1491,11 @@ test.describe('ProTable display 形态', () => {
     expect(w2.status).toBe('120px'); // 纹丝不动
   });
 
-  test('拖弹性列会话钉宽（AG Grid resize-wins-over-flex）：中途其他列纹丝不动、松手填充列上线', async ({ page }) => {
+  test('拖弹性列全程满宽（常驻填充列实时接管）：中途其他列纹丝不动、无空白、松手零跳变', async ({ page }) => {
     // 根因回归（2026-10-04 首页复现）：拖唯一弹性列（demo 的规格）时它被物化为 px，全表
-    // 无 auto 列而 width 判定读引擎静止源仍放开 100%——欠溢出盈余被浏览器按比例摊，其他列
-    // 中途漂移、松手填充列上线才弹回。修法 = 会话中 width 钉 Σpx（AG Grid 拖拽冻结语义）
+    // 瞬时无 auto 列而 width 判定读引擎静止源仍放开 100%——欠溢出盈余被浏览器按比例摊，
+    // 其他列中途漂移、松手填充列上线才弹回。修法（二阶段，替代初版会话钉宽）= 填充列常驻
+    // + applyTableLayout 命令式 0/auto：拖弹性列的会话里填充列实时吃余量，表格全程满宽
     const specTh = page.locator(`${DT} thead th`, { hasText: '规格' });
     const box = await specTh.boundingBox();
     expect(box).toBeTruthy();
@@ -1508,23 +1513,28 @@ test.describe('ProTable display 形态', () => {
             rendered: Math.round(ths[i].getBoundingClientRect().width),
           };
         };
+        const fillerTh = root.querySelector('thead th.pt-filler') as HTMLElement | null;
         return {
           name: r('名称'),
           code: r('编码'),
           brand: r('品牌'),
           spec: r('规格'),
           actions: r('操作'),
-          filler: !!root.querySelector('col.pt-col-filler'),
+          fillerColW: (root.querySelector('col.pt-col-filler') as HTMLElement)?.style.width ?? null,
+          fillerRendered: fillerTh ? Math.round(fillerTh.getBoundingClientRect().width) : -1,
           tableW: Math.round(root.querySelector('.pt-table').getBoundingClientRect().width),
           wrapW: root.querySelector('.pt-wrap').clientWidth,
         };
       });
+    const before = await read();
+    expect(before.fillerColW).toBe('0px'); // 弹性列在场：填充列让位
     await page.mouse.move(startX, y);
     await page.mouse.down();
     for (let dx = -10; dx >= -40; dx -= 10) {
       await page.mouse.move(startX + dx, y);
     }
-    // 拖拽中途（不松手）：其他列渲染宽 == 定义宽（无浏览器按比例摊），被拖列精确跟手
+    // 拖拽中途（不松手）：其他列渲染宽 == 定义宽（无浏览器按比例摊），被拖列精确跟手，
+    // 填充列已实时接管余量（auto、宽 > 0）——表格全程满宽无空白
     const mid = await read();
     expect(mid.name).toEqual({ def: '200px', rendered: 200 });
     expect(mid.code).toEqual({ def: '90px', rendered: 90 });
@@ -1532,12 +1542,13 @@ test.describe('ProTable display 形态', () => {
     expect(mid.actions).toEqual({ def: '120px', rendered: 120 });
     expect(mid.spec.def).not.toBe('(auto)'); // 已物化
     expect(mid.spec.rendered).toBe(Number.parseInt(mid.spec.def)); // 写多少渲染多少
-    // 会话钉宽：表格 = Σ（余量留尾部空白），容器不被 100% 撑满
-    expect(mid.tableW).toBeLessThan(mid.wrapW);
+    expect(mid.fillerColW).toBe('auto');
+    expect(mid.fillerRendered).toBeGreaterThan(0); // 余量在填充列，不在右缘空白
+    expect(Math.abs(mid.tableW - mid.wrapW)).toBeLessThanOrEqual(1); // 满宽
     await page.mouse.up();
-    // 松手：规格提交覆盖值 → 全定宽 → 填充列上线接管余量，其他列仍精确
+    // 松手：规格提交覆盖值 → 全定宽，填充列继续接管——状态与拖拽中一致（零跳变）
     const after = await read();
-    expect(after.filler).toBe(true);
+    expect(after.fillerColW).toBe('auto');
     expect(after.name.rendered).toBe(200);
     expect(after.code.rendered).toBe(90);
     expect(after.actions.rendered).toBe(120);
@@ -1566,7 +1577,7 @@ test.describe('ProTable display 形态', () => {
 
   test('空态覆盖层（AG Grid overlay 同构）：?empty=1 无占位行、视口居中、不拦指针，表头保留', async ({ page }) => {
     await page.goto(`${DEMO}?empty=1`);
-    await expect(page.locator(`${DT} thead th`)).toHaveCount(11);
+    await expect(page.locator(`${DT} thead th`)).toHaveCount(12);
     // 无占位行（tbody 干净——旧行方案的 tr.hover 反馈随之根除）
     await expect(page.locator(`${DT} tbody tr`)).toHaveCount(0);
     // 覆盖层住在表外（wrap 内、table 的兄弟——AG Grid overlay 不占表格结构）
