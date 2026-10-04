@@ -29,6 +29,7 @@ butler-pro/
 │       ├── composables/     # 通用组合式函数（usePermission / usePagination / useDebounced / confirmWithReason 等）
 │       ├── pages/           # 页面（SFC），按菜单模块分目录；页面私有组件留在页面目录内，跨页复用才提升到 components/
 │       ├── store/           # pinia（auth，persist 到 localStorage key butler-auth）
+│       ├── styles/          # 设计 token 唯一物理源与三端桥（tokens.ts / naive-theme.ts / css-vars.ts / index.css，约定见 conventions/tailwind.md）
 │       ├── utils/           # 纯函数工具（金额格式化、大写金额转换等，框架无关）
 │       └── router/index.ts  # 路由表 + 守卫
 │   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；不建前端单测目录（质量靠 Playwright）

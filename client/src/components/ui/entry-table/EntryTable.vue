@@ -599,7 +599,7 @@ defineExpose({
   --et-totals-h: 36px;
   --et-primary: var(--bp-primary);
   --et-error: var(--bp-error);
-  /* 零值警示的文本红比描边红深一档：红字会落在激活行主色浅底上（#dc2626 约 4.4:1 差一丝到
+  /* 零值警示的文本红比描边红深一档：红字会落在激活行主色浅底上（error 描边红约 4.4:1 差一丝到
      文本 AA 4.5），描边走图形通道 3:1 即可用原值；同色相仅加深，仍读作同一"红=异常" */
   --et-error-text: var(--bp-error-text);
   /* 行状态底色按语义分档（沿用分层原则——瞬态弱于持续焦点）：焦点=激活行主色浅阶（持续），
@@ -632,7 +632,7 @@ defineExpose({
      自己永远不比表格窄，横向滚动条无从出现（内容被最外层 overflow:hidden 裁掉）。
      contain 后本元素行向内在尺寸按"无内容"计，祖先不再被撑开，溢出收敛到本容器出滚动条 */
   contain: inline-size;
-  background: #fff;
+  background: var(--bp-surface);
   /* 吸顶表头会盖住向上滚入视口的行：scrollIntoView/focus 的滚动按表头高度避让 */
   scroll-padding-top: var(--et-row-h);
   /* 序号列冻结后同理：横向滚入视口的格避开冻结列宽 */
@@ -778,7 +778,7 @@ defineExpose({
 .entry-table tbody td.idx {
   position: sticky;
   z-index: 1;
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 /* 表外固定合计条（2026-09-28 与列解耦）：单据级汇总不随列序/显隐/横滚移动——纵向恒在底
@@ -856,7 +856,7 @@ defineExpose({
   padding: 0;
   border: none;
   border-radius: 50%;
-  color: #fff;
+  color: var(--bp-text-invert);
   cursor: pointer;
 }
 
@@ -890,7 +890,7 @@ defineExpose({
 }
 
 .entry-table tbody tr.is-row-active td.entry-cell.is-active {
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 /* 行悬停高亮：中性灰（瞬态"鼠标在哪"，灰=路过，不与蓝的焦点语义打架）。:not(.is-row-active)
@@ -905,7 +905,7 @@ defineExpose({
 
 /* 可编辑格自身悬停：白底 + 主色描边（与激活态同款），静态格只跟随行高亮 */
 .entry-table tbody tr:hover td.entry-cell:not(.is-static):hover {
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 /* 编辑态 / 可编辑格悬停统一描边：inset box-shadow 即"输入框边框"，不参与布局、与 1px 边框不打架；

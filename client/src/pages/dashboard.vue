@@ -8,6 +8,7 @@ import { LineChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
 import { reportApi } from '@/api/report';
+import { semantic } from '@/styles/tokens';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import StatStrip from '@/components/ui/StatStrip.vue';
@@ -29,8 +30,8 @@ const { data: dashData } = useQuery({
 const d = dashData;
 
 // 图表主色单源 --bp-primary：canvas 渲染不吃 CSS var，运行时从 :root 读取
-// （tokens.ts 改色自动跟随；取不到时兜底当前值）
-const themePrimary = getComputedStyle(document.documentElement).getPropertyValue('--bp-primary').trim() || '#2563eb';
+// （tokens.ts 改色自动跟随；注入异常时兜底 tokens 同值）
+const themePrimary = getComputedStyle(document.documentElement).getPropertyValue('--bp-primary').trim() || semantic.primary;
 
 const trendOption = computed(() => {
   if (!d.value) return {};

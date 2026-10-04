@@ -336,7 +336,7 @@ function onPinSelect(item: PanelColumn, key: string | number) {
 }
 
 .col-settings-row.is-drag-clone {
-  background: #fff;
+  background: var(--bp-surface);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
 }
 

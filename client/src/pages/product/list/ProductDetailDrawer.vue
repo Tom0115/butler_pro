@@ -156,7 +156,7 @@ const deviationText = computed(() => {
         </h5>
         <div
           v-if="history?.list.length"
-          class="flex flex-col gap-[6px] rounded-md border border-black/10 px-[12px] py-[12px]"
+          class="flex flex-col gap-[6px] rounded-md border border-zinc-200 px-[12px] py-[12px]"
         >
           <div
             v-for="row in history.list"
@@ -179,7 +179,7 @@ const deviationText = computed(() => {
         </div>
         <div
           v-else
-          class="rounded-md border border-black/10 px-[12px] py-[12px] text-sm text-zinc-500"
+          class="rounded-md border border-zinc-200 px-[12px] py-[12px] text-sm text-zinc-500"
         >
           暂无变动记录
         </div>

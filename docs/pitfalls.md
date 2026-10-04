@@ -14,12 +14,13 @@
 - 处置：重启 dev server + 整页 reload 后实测归位（gap=16、边框 1px）；此后 GUI 核验分两轨——可量化断言（间距/尺寸/位置/色值）一律 evaluate 实测 getBoundingClientRect/computedStyle，视觉模型只做不可量化的观感判断，且提问不带预期答案
 - 教训："模型说 ✅"不是证据；验收链上凡是数值，最终裁判是 DOM 不是眼睛（无论人眼还是模型眼）
 
-**㊽ pwsh -Command 内联字符串替换静默 no-op——改文件内容一律用编辑工具（2026-10-03）**
+**㊽ pwsh 改文件的两种静默毁伤——引号边界 no-op 与嵌套数组拍平成单字符替换；改文件一律编辑工具（2026-10-03；2026-10-04 扩写）**
 
-- 症状：经 `pwsh -NoProfile -Command '...'` 跑 `(Get-Content f) -replace ... | Set-Content f` 或 `.Replace()` 改代码文件，命令"成功"退出但文件一字未动；同样的替换在编辑工具里立即生效
-- 根因：外层是 Git Bash，命令文本被单引号包裹后 `$`、内嵌引号仍会在 bash→pwsh 边界被重解释——正则/替换串里的引号被吃掉后 `-replace` 的模式失配；字符串方法无匹配不报错（返回原串），pwsh 也不报错，失败完全静默。连续踩 2 次（2026-10-03，ProTable 迁移期）
-- 处置：改文件内容不走 shell——用 Edit/Write 工具（精确 old/new 串，失配会报错）。pwsh 只留给"跑命令看输出"（git/请求/构建）；确需脚本改文件时写临时 .ps1 文件再 `pwsh -File` 执行（绕开引号边界），注意 pwsh 注释符是 `#` 不是 `//`
-- 教训：静默成功比报错更危险——"命令退出码 0"不等于"改动落盘"，改完必须回读验证
+- 症状一：经 `pwsh -NoProfile -Command '...'` 跑 `(Get-Content f) -replace ... | Set-Content f` 或 `.Replace()` 改代码文件，命令"成功"退出但文件一字未动；同样的替换在编辑工具里立即生效
+- 根因一：外层是 Git Bash，命令文本被单引号包裹后 `$`、内嵌引号仍会在 bash→pwsh 边界被重解释——正则/替换串里的引号被吃掉后 `-replace` 的模式失配；字符串方法无匹配不报错（返回原串），pwsh 也不报错，失败完全静默。连续踩 2 次（2026-10-03，ProTable 迁移期）
+- 症状二（2026-10-04，临时 .ps1 路线）：`f(@(@('old','new')))` 传"替换对数组"——**单个子数组会被 @() 拍平**，函数内 `foreach ($p in $pairs)` 迭代成字符串，`$p[0]` 取到首字符，`Replace('s','t')` 变成全文单字符替换：5 个 vue 文件被 `s→t`/`c→o` 毁容（`<tcript tetup>`）、1 个 css 被 `.`→`d` 毁容；且按"长度是否变化"判 MISS 的逻辑对等长替换（s→t）完全失灵，OK/MISS 输出双双说谎
+- 处置：改文件内容不走 shell——用 Edit/Write 工具（精确 old/new 串，失配会报错）。pwsh 只留给"跑命令看输出"（git/请求/构建）；确需批量脚本改文件时写临时 .ps1 再 `pwsh -File`（pwsh 注释符是 `#`），**替换对一律用 `'old=>new'` 字符串 + Split 解析**（结构上杜绝拍平），收尾必须删临时脚本 + `git diff` 逐文件核对 + grep 残留模式终验；毁容文件的恢复走 `git checkout --`（先确认文件内没有需保留的其他改动混入）
+- 教训：静默成功比报错更危险——"命令退出码 0"不等于"改动落盘"，更不等于"只改了想改的"；PowerShell 的数组语义（@() 拍平、单元素解包）是脚本事故放大器，凡"对的数组"下标取值处都要防一手
 
 **㊺ prisma generate 后 nest watch 增量编译漏编 src/generated，dist 新旧混杂（2026-09-25）**
 
@@ -86,6 +87,13 @@
 
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
+
+**53 CSS 注释内的 `*/` 序列会提前闭合注释、毒化后续规则——token 名连写是高危源（2026-10-04 样式架构统一期）**
+
+- 症状：ProTable 重构 token 注释后 e2e 空态用例挂（`.pt-empty` 元素在但 Playwright 判 hidden），页面其余规则全部正常；实测 `.pt-root` 基础规则整条消失（computed display:block/position:static），且该组件 scoped 样式**整体丢失 data-v 后缀**（vue 编译器放弃了 scoped 改写，全量回退原始 CSS）
+- 根因：注释里写了 `（--tbl-*/--bp-*，…）`——`-*/` 中的 `*/` 是合法注释结束符，注释在 `--tbl-*/` 处提前闭合；剩余"注释文字"变成顶层非法 token，与紧随其后的选择器拼成一个非法 qualified rule，浏览器 CSSOM 把整条规则连块吞掉（恢复点在块尾，故后续规则全部幸存）；vue 的 SFC 样式解析同源受挫，触发未改写降级。症状极其隐蔽：不报任何错、只死"注释后第一条规则"
+- 处置：CSS 注释内并列 token 名用「与」/空格分隔，禁止「星号紧跟斜杠」的连写；守护脚本 check-design-tokens.mjs（挂 pnpm lint）对 .vue `<style>` 与 .css 扫该毒序列。排查手法可复用：取注入 style 标签的 textContent 做 CSSOM 隔离解析（about:blank 注入后数 cssRules），缺失的 selector 即被吞规则
+- 教训：CSS 注释不是安全文本区——`*/` 无条件终结注释；写注释时把 token 通配（`--xx-*`）与路径分隔（`/`）的相邻视为危险组合
 
 **51 Vue patchStyle 无条件重写 style 属性（同值也写）——"低频直写"照样被重渲染拉回，状态必须并入绑定真源（2026-10-03，ProTable 吸收列）**
 

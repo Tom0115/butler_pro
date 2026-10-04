@@ -18,9 +18,11 @@ import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { tagDisabled } from '@/styles/tokens';
 import CustomerDetailDrawer from './CustomerDetailDrawer.vue';
 
-const DISABLED_TAG_COLOR = { color: 'rgba(0,0,0,.38)', textColor: '#fff', borderColor: 'transparent' };
+// 停用 Tag 专属灰：与其他列表口径统一（此前是独有的深色 chip，2026-10-04 归一）
+const DISABLED_TAG_COLOR = tagDisabled;
 
 /**
  * 客户管理（REQUIREMENTS 3.1/5.7）：筛选（搜索 + 状态）+ 批量删除 + 操作列

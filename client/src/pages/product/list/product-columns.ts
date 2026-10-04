@@ -1,6 +1,7 @@
 import type { ProductDto } from '@butler/api-contracts';
 import { money } from '@/utils/format';
 import type { ProColumn } from '@/components/ui/pro-table';
+import { tagDisabled } from '@/styles/tokens';
 
 // 列操作回调（由列表页注入）：查看 = 详情抽屉；删除的确认弹窗在 List.vue 内处理。
 // 价格列的行内改价不经此回调声明——slot 列由 List.vue 直接渲染 PriceEditCell（就近接线）
@@ -12,8 +13,8 @@ export interface ProductColumnHandlers {
   onDelete: (row: ProductDto) => void;
 }
 
-// 停用 Tag 专属灰（列表状态列与详情抽屉标题共用）：弱化表达"不可用"，文字深于占位灰以免像空值
-export const DISABLED_TAG_COLOR = { color: '#f4f4f5', textColor: '#71717a' };
+// 停用 Tag 专属灰（列表状态列与详情抽屉标题共用）：弱化表达"不可用"，口径单源在 styles/tokens.ts
+export const DISABLED_TAG_COLOR = tagDisabled;
 
 // 价格列：有 manage 权限 = slot 列（List.vue 渲染 PriceEditCell，双击行内改价，Excel 惯例）；
 // 无权限 = 纯展示 format（进货价未设置的空值走表格 — 通道）

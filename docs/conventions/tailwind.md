@@ -1,5 +1,57 @@
-# Tailwind CSS v4 使用约定
+# Tailwind CSS v4 与设计 token 约定
 
-> 原 AGENTS 9.4 Tailwind 段迁入（2026-09-22 分层拆分）。
+> 2026-10-04 样式架构统一定稿：TS 单源 token 三端消费。物理源只有一个文件——
+> `client/src/styles/tokens.ts`，改任何颜色/刻度只改它。
 
-- **Tailwind CSS v4 使用约定（2026-09-07 接入；同日启用 preflight 并完成自定义 class 全量迁移；@theme 2026-09-28 两次收敛）**：v4 无 tailwind.config.js，配置全在 `client/src/index.css` 入口——`@theme` 只留项目自定义值（颜色、--tbl-* 表格 token、字体栈）与有真实消费的 px 覆盖（在用字号 text-sm/xl、hc-in 动画 token）；v4 默认 rem 族（间距刻度/圆角/断点/容器/未用字号）数值与旧 px 值等价、走默认（v4 对无工具类消费的 theme 变量自动剪枝不进产物），哪档默认真被用到时在 @theme 补该档 px 等值即可。**preflight 已启用**（border-box、margin/padding 清零、标题/列表/表格 reset；naive-ui 与 AG Grid 运行时样式未分层不受影响，全站行高 1.5 为有意变更）。项目样式分工——①index.css 只承载入口引入与 @theme，**禁止再写自定义业务 class**；②仅存的两处 CSS：data-table.css（AG Grid 内部 DOM 覆写，作用域 = 根节点 `data-table` 属性）与打印 CSS 字符串（@page/纸张语义）；③页面级布局约定：页根 = `flex h-full flex-col`（原 .fill-page），页标题 = `mb-[16px] text-xl font-semibold leading-[1.35] text-black/88`（原 .page-title）；表单型页面（内容滚动 + 固定操作栏）统一用 `components/shells/FormShell.vue`（默认内容内边距 20/20/32，底栏 `#footer` 插槽居中，main 布局不做全局滚动；**滚动条位移 `railInset` prop（2026-09-19）**：竖向 rail 相对容器右缘的 px 位移，经 naive `verticalRailStyle` 写 rail 行内 right（声明式 prop，坑㉞/㉖ 两不沾）；**正值 = 内缩进卡片，负值 = 向外悬挂进 main 右侧灰缝贴窗口缘**——悬挂有两个前提：MainLayout 的 main 已去 `overflow-hidden`（卡片外可绘制，圆角由自身背景呈现、已扫五大代表页零真实溢出），FormShell 根常开 `overflow: visible`（naive 默认 hidden 裁外置 rail，EntryTable 面板同款）并补 `min-h-0`（overflow visible 后 flex 自动最小高度复活，坑㉖）；缺省 0 = naive 默认贴边、存量页面零变化）；列表型页面统一走 `components/shells/ListShell.vue` 的分行插槽（2026-09-13 结构对齐智慧记 5 段式：#stat 汇总条 / #filter 筛选行 / #toolbar+`#toolbar-right` 工具行 / 默认=表格；配套 `components/ui/FilterBar.vue`（内含 SearchInput）与 `StatStrip.vue` 汇总条；采购/销售列表另有合计行（list 响应 totals）与"商品明细"双视图（item-summary 端点））。要点——④工具类位于 `@layer utilities`，优先级低于未分层样式（naive-ui 运行时注入、data-table.css、打印 CSS），被压住时用 important 后缀 `p-[16px]!`；⑤类扫描按 Vite 模块图自动进行，**禁止运行时拼接类名**（`mt-${n}` 扫不到、不生成），动态值用任意值语法 `w-[72px]`；⑥父级悬停驱动的显隐用 group/group-hover（分类树操作按钮 = NTree `:node-props` 加 `group` + `hidden group-hover:inline-flex`）；⑦新用 v4 默认 rem 族的档位（如 rounded-lg、p-4）时，在 @theme 补该档 px 等值覆盖（无消费 token 会被 v4 剪枝，补了零成本；数字刻度间距类另见 ⑨ 禁令）；⑧编辑器装 Tailwind CSS IntelliSense 扩展获得类名补全与悬停预览；⑨**间距一律显式像素任意值写法**（2026-09-13 定稿：`p-[16px]`/`gap-[8px]`/`mb-[16px]`，不用 `p-4`/`gap-2` 等 rem 刻度类；0 值定位类如 `top-0` 不受此限），存量已于当日全量迁移；⑩**品牌主色 token**（2026-09-16）：`@theme` 定义 `--color-primary: #1677ff` / `--color-primary-bg: #e6f4ff`（与 App.vue naive `themeOverrides.primaryColor` 同源，改主色两处同步），组件 CSS 取主色一律 `var(--color-primary)`，不再散写 `#1677ff`
+## 架构：tokens.ts → 三消费端
+
+```
+styles/tokens.ts（唯一物理源：色板 palette + 语义层 semantic + 圆角/阴影/字号/表格刻度 + tagDisabled 常量）
+  ├─→ styles/naive-theme.ts  → buildNaiveThemeOverrides()（具体 hex——naive 对颜色做 JS 运算，
+  │                            不能传 var()；App.vue 与 api/toast.ts discrete API 共用）
+  ├─→ styles/css-vars.ts     → installThemeVars()：main.ts 在 mount 前同步注入 :root
+  │                            （--bp-* 语义层 + --tbl-* 表格族 + --font-sans + html body 字体规则）
+  └─→ styles/index.css       → @theme inline 桥：工具类编译为 var(--bp-*) 引用而非内联值
+```
+
+- **改色/改刻度流程**：只改 `tokens.ts` → Vite 全页 reload 自动三端联动。禁止再改 naive-theme/index.css 里的值（那里没有值，只有引用）。
+- 注入为**未分层**样式：压过 `@layer theme` 默认值；声明在 `:root` 沿 DOM 树继承——**teleport 到 body 的浮层同饮一源**（坑㉛ 的根治位，浮层组件不再需要自持镜像声明）。
+- 暗色模式预留位：换肤 = 加一套暗色 token 值 + naive darkTheme，架构无需再动（2026-10-04 明确不做）。
+
+## Token 速查（值见 tokens.ts，此处只列语义）
+
+| 族 | CSS 变量 | 工具类 |
+|---|---|---|
+| 交互主色链 | --bp-primary / -hover / -pressed / -bg | bg-primary、text-primary、bg-primary-bg、bg-primary/15（color-mix） |
+| 错误/状态 | --bp-error(-hover/-pressed/-text)、--bp-success、--bp-warning | text-error、text-error-text、text-success、text-warning |
+| 中性面 | --bp-bg、--bp-surface、--bp-surface-muted、--bp-surface-shade | bg-zinc 阶（模板直写 zinc 阶类） |
+| 分隔线 | --bp-line（结构线）、--bp-line-weak（内部细线） | border-zinc-200 / border-zinc-100 |
+| 文字六档 | --bp-text-strong/body/muted/weak/faint/invert | text-zinc-950/900/600/500/400 阶类 |
+| 圆角 | --bp-radius-sm/md/lg/xl = 4/6/10/12 + inner-xl 11 | rounded-sm/md/lg/xl、rounded-inner-xl（工作区主卡内径专用） |
+| 阴影 | --bp-shadow-xs/sm/md/overlay | shadow-xs（Tailwind 默认档） |
+| 字号七档 | --bp-text-xs…3xl = 12/13/14/16/20/22/28 | text-xs/sm/base/lg/xl/2xl/3xl |
+| 容器宽度 | --container-form-narrow/form/doc = 720/1040/1160 | max-w-form-narrow / max-w-form / max-w-doc |
+| 表格族 | --tbl-*（border/border-weak/header-bg/row-h/cell-pad-x/row-hover/font-size） | 仅供 CSS 消费（ProTable --pt-* / EntryTable --et-* / .doc-table 共饮） |
+
+## 使用规则
+
+- **间距一律显式 px 任意值**：`p-[16px]`/`gap-[8px]`，禁 `p-4` 等 rem 刻度类（0 值定位类如 `top-0` 除外）；节奏限 4/8/12/16/20/24/32，结构值例外（侧栏 100、头 64、页签 40/30 等）。
+- **颜色禁散写**：模板中性色用 zinc 阶类；语义色用 primary/error/success/warning 类或 `var(--bp-*)`；hex 字面量唯一合法位置是 `styles/tokens.ts`。`pnpm lint` 里的 `scripts/check-design-tokens.mjs` 守护此规则（白名单：styles/ 目录 + 打印体系）。
+- **black 透明度阶（text-black/45 等）禁用**——统一 zinc 阶；反白文字用 `--bp-text-invert`。
+- **字号只用七档命名类**，不写 `text-[15px]` 之类任意值（40px 登录 hero 例外）；节标题 text-lg、页标题 text-2xl、大数字 text-3xl。
+- **canvas 渲染（echarts 等）不吃 CSS var**：运行时 `getComputedStyle(document.documentElement).getPropertyValue('--bp-…')` 读取（样例 Dashboard.vue），兜底 import tokens 同值。
+- **类名静态可扫描**：禁运行时拼接（`mt-${n}` 扫不到），动态值用任意值语法。
+- **父级悬停显隐**用 group/group-hover。
+- **层叠**：utilities 层 < 未分层样式（naive 运行时注入、打印 CSS）——被压时用 `!` 后缀（如 `px-[16px]!`）。
+- **CSS 注释内禁写「星号紧跟斜杠」的连写**（如 token 名并列的紧凑写法）——`*/` 会提前闭合注释、毒化后续整条规则（坑 53）；多个 token 并列用「与」或空格分隔。
+- 编辑器装 Tailwind CSS IntelliSense 扩展。
+
+## 壳分型与页面骨架
+
+- 页根 = `flex h-full flex-col`；列表页走 ListShell（内容内边距 16px 档）、表单页走 FormShell（表单留白 60/30）、单据页走 DocShell（20px 档）——三壳分型是刻度定稿，不在页面里另写内容内边距。
+- 表单内容限宽 `max-w-form`（1040）/ `max-w-form-narrow`（720）；单据卡 `max-w-doc`（1160）。
+- naive 组件 DOM 不吃 scoped 样式（坑㉞）：只能声明式 props、attrs 内联样式、或其自有 `--n-*` 变量。
+
+## 打印体系豁免
+
+`print-paper-css.ts`、`utils/print/delivery-note.ts`、`Print*.vue`、`StocktakePrint.vue` 保留物理墨/宋体/mm 规则与原生色值，**不进** token 体系（守护脚本已白名单）。

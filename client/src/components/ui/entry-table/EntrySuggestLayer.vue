@@ -199,7 +199,7 @@ watch(
   --et-scroll-thumb: rgba(0, 0, 0, 0.25);
   --et-scroll-thumb-hover: rgba(0, 0, 0, 0.4);
   overflow-y: auto;
-  background: #fff;
+  background: var(--bp-surface);
   border: 1px solid var(--et-border);
   border-radius: 4px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
@@ -254,7 +254,7 @@ watch(
   padding: 6px 12px;
   color: var(--et-text-weak);
   border-top: 1px solid var(--et-border);
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 .entry-suggest-item {
@@ -340,7 +340,7 @@ watch(
 
 .entry-suggest-table tbody tr.is-highlight {
   background: var(--et-highlight-bg);
-  color: #000;
+  color: var(--bp-text-strong);
 }
 
 /* 高亮行的左缘主色竖条：画在首格 inset 上（不占布局；tr 自身的 box-shadow 在 collapsed
@@ -353,7 +353,7 @@ watch(
 /* 列表形式（无 columns）的高亮：与表格形式同款增强 */
 .entry-suggest-item.is-highlight {
   background: var(--et-highlight-bg);
-  color: #000;
+  color: var(--bp-text-strong);
   box-shadow: inset 3px 0 0 var(--et-primary);
 }
 

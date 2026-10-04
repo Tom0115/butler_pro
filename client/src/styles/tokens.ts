@@ -58,10 +58,11 @@ export const semantic = {
   success: palette.green[500],
   warning: palette.amber[500],
   // 中性面：bg = 应用画布（AppLayout 工作区底），surface = 卡片/面板/表格面，
-  // surfaceMuted = 表头底/行悬停/侧栏底
+  // surfaceMuted = 表头底/行悬停/侧栏底，surfaceShade = 比 muted 深一档的悬停底（可排序表头悬停）
   bg: palette.zinc[100],
   surface: '#ffffff',
   surfaceMuted: palette.zinc[50],
+  surfaceShade: palette.zinc[100],
   // 分隔线两档：line = 结构分隔（表格外框/卡片边/卡片下缘），lineWeak = 内部细线
   // （数据行格线/分区间 hairline，2026-10-04 灰阶归一收编 #f0f0f0/#e8e8e8/#ededf0 全族）
   line: palette.zinc[200],
@@ -73,6 +74,16 @@ export const semantic = {
   textMuted: palette.zinc[600],
   textWeak: palette.zinc[500],
   textFaint: palette.zinc[400],
+  // 反白文字：深色/彩色底上的文字（行操作圆钮图标等）
+  textInvert: '#ffffff',
+} as const;
+
+// 停用态标签配色（NTag props 用，需具体色值）：弱化表达"不可用"，文字深于占位灰以免像空值。
+// 三处消费：CatalogPage / Customer / product-columns（口径统一于此，不再各写一套）
+export const tagDisabled = {
+  color: palette.zinc[100],
+  textColor: palette.zinc[500],
+  borderColor: 'transparent',
 } as const;
 
 // 圆角刻度：sm 小件（页签关闭钮/树节点）→ md 控件默认（按钮/输入框/页签，= naive

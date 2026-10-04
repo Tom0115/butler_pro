@@ -122,7 +122,7 @@ const { data: stats } = useQuery({
         </h5>
         <div
           v-if="stats?.recentOrders.length"
-          class="flex flex-col gap-[6px] rounded-md border border-black/10 px-[12px] py-[12px]"
+          class="flex flex-col gap-[6px] rounded-md border border-zinc-200 px-[12px] py-[12px]"
         >
           <div
             v-for="o in stats.recentOrders"
@@ -144,7 +144,7 @@ const { data: stats } = useQuery({
         </div>
         <div
           v-else
-          class="rounded-md border border-black/10 px-[12px] py-[12px] text-sm text-zinc-500"
+          class="rounded-md border border-zinc-200 px-[12px] py-[12px] text-sm text-zinc-500"
         >
           暂无单据
         </div>

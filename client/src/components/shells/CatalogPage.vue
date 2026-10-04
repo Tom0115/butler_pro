@@ -28,6 +28,7 @@ import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess } from '@/api/toast';
+import { tagDisabled } from '@/styles/tokens';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import ListShell from '@/components/shells/ListShell.vue';
@@ -40,8 +41,8 @@ interface EditShape {
   status?: 'enabled' | 'disabled';
 }
 
-// 停用 Tag 专属灰（与商品列表 DISABLED_TAG_COLOR 同源：弱化表达"不可用"，文字深于占位灰）
-const DISABLED_TAG_COLOR = { color: '#f4f4f5', textColor: '#71717a' };
+// 停用 Tag 专属灰（弱化表达"不可用"，文字深于占位灰）：口径单源在 styles/tokens.ts tagDisabled
+const DISABLED_TAG_COLOR = tagDisabled;
 
 // slot 行取值（slot 负载是 ProRow/泛型 T 双形态，经中间形状一次收窄供模板消费）
 interface SlotRow {

@@ -26,6 +26,7 @@ function buildCssVarText(): string {
     ['--bp-bg', semantic.bg],
     ['--bp-surface', semantic.surface],
     ['--bp-surface-muted', semantic.surfaceMuted],
+    ['--bp-surface-shade', semantic.surfaceShade],
     ['--bp-line', semantic.line],
     ['--bp-line-weak', semantic.lineWeak],
     // 文字五档
@@ -34,6 +35,7 @@ function buildCssVarText(): string {
     ['--bp-text-muted', semantic.textMuted],
     ['--bp-text-weak', semantic.textWeak],
     ['--bp-text-faint', semantic.textFaint],
+    ['--bp-text-invert', semantic.textInvert],
     // 圆角与阴影刻度
     ['--bp-radius-sm', radius.sm],
     ['--bp-radius-md', radius.md],

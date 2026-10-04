@@ -1139,7 +1139,7 @@ defineExpose({
   /* 表格被 min-width 撑开后其宽度作为滚动容器的内在尺寸向 flex 祖先（min-width:auto）传染，
      溢出收敛不到本容器——contain 后行向内在尺寸按"无内容"计，横向滚动条正常出现（pitfalls ㉚） */
   contain: inline-size;
-  background: #fff;
+  background: var(--bp-surface);
   scroll-padding-top: var(--pt-row-h);
   scroll-padding-left: calc(var(--pt-sel-w, 0px) + var(--pt-idx-w, 0px));
   position: relative;
@@ -1242,7 +1242,7 @@ defineExpose({
 }
 
 .pt-table th.is-sortable:hover {
-  background: #f2f3f5;
+  background: var(--bp-surface-shade);
 }
 
 .pt-sort-ind {
@@ -1412,7 +1412,7 @@ defineExpose({
   text-align: center;
   color: var(--pt-lead-color);
   position: sticky;
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 /* 前导列表头与其他表头同底色（--pt-th-bg，不孤零零一块白）；数据行前导格保持白底
@@ -1442,7 +1442,7 @@ defineExpose({
 }
 
 .pt-table td.pt-idx {
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 /* ---- entry 行操作：悬停时右侧淡入叠加，序号左移让位但不消失 ---- */
@@ -1483,7 +1483,7 @@ defineExpose({
   padding: 0;
   border: none;
   border-radius: 50%;
-  color: #fff;
+  color: var(--bp-text-invert);
   cursor: pointer;
 }
 
@@ -1506,7 +1506,7 @@ defineExpose({
 }
 
 .mode-entry .pt-table tbody tr.is-row-active td.pt-cell.is-active {
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 /* 已选行（display）：主色淡染 */
@@ -1521,7 +1521,7 @@ defineExpose({
 
 /* entry 可编辑格自身悬停：白底 + 主色描边（与激活态同款） */
 .mode-entry .pt-table tbody tr:hover td.pt-cell:not(.is-static):hover {
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 /* ---- 编辑态 / 校验态描边 ---- */
@@ -1592,7 +1592,7 @@ defineExpose({
 .pt-table td.is-pin-start {
   position: sticky;
   z-index: 1;
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 .pt-table th.is-pin-start {
@@ -1604,7 +1604,7 @@ defineExpose({
 .pt-table td.is-pin-end {
   position: sticky;
   z-index: 1;
-  background: #fff;
+  background: var(--bp-surface);
 }
 
 .pt-table th.is-pin-end {
