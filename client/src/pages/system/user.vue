@@ -158,14 +158,14 @@ function onCreateUser() {
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap">
       <search-input
-        :search-button="false"
         v-model:value="search.username"
+        :search-button="false"
         placeholder="用户名"
         style="width: 160px"
       />
       <search-input
-        :search-button="false"
         v-model:value="search.name"
+        :search-button="false"
         placeholder="姓名"
         style="width: 160px"
       />

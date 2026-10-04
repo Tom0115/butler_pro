@@ -64,7 +64,10 @@ function go(path: string) {
             class="text-[19px] leading-none transition-transform duration-150 group-hover:scale-[1.12]"
             :class="m.key === openKey ? 'scale-[1.12]' : undefined"
           >
-            <ui-icon :name="m.icon" :size="18" />
+            <ui-icon
+              :name="m.icon"
+              :size="18"
+            />
           </span>
           <span class="overflow-hidden text-ellipsis whitespace-nowrap leading-none">
             {{ m.label }}

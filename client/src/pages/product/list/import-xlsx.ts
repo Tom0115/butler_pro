@@ -7,9 +7,9 @@ import { moneyText } from '@/utils/money';
 
 // 模板列（顺序即模板列序；解析按列名映射，与契约 ProductImportRowSchema 对应）
 const TEMPLATE_COLUMNS = [
-  ['编码', '名称', '别名', '分类', '品牌', '规格', '单位', '成本价', '进货价', '销售价', '期初库存', '库存下限', '库存上限'],
-  ['', '农夫山泉红盖水', '农夫,红盖水', '饮料/水', '农夫山泉', '550ml×24/箱', '箱', 28, 30, 45, 10, 5, 100],
-  ['', '康师傅方便面', '酸菜面', '食品', '', '袋', '袋', 2.5, 2.8, 4, 50, 10, 200],
+  ['编码', '名称', '别名', '分类', '品牌', '规格', '单位', '进货价', '销售价', '期初库存', '库存下限', '库存上限'],
+  ['', '农夫山泉红盖水', '农夫,红盖水', '饮料/水', '农夫山泉', '550ml×24/箱', '箱', 30, 45, 10, 5, 100],
+  ['', '康师傅方便面', '酸菜面', '食品', '', '袋', '袋', 2.8, 4, 50, 10, 200],
 ] as unknown[][];
 
 const FIELD_BY_COLUMN: Record<string, string> = {
@@ -20,7 +20,6 @@ const FIELD_BY_COLUMN: Record<string, string> = {
   品牌: 'brandName',
   规格: 'spec',
   单位: 'unitName',
-  成本价: 'costPrice',
   进货价: 'purchasePrice',
   销售价: 'salePrice',
   期初库存: 'initialQty',
@@ -51,12 +50,11 @@ export function downloadTemplate() {
     ['5. 品牌：可空；不存在会自动新建'],
     ['6. 规格：可空（如 550ml×24/箱）'],
     ['7. 单位：必填。须与单位管理中已有单位一致（如 瓶/箱/袋）'],
-    ['8. 成本价：可空。作为该商品移动加权平均成本的初始值'],
-    ['9. 进货价：可空。采购参考价，开采购单无最近进价时默认带出'],
-    ['10. 销售价：必填'],
-    ['11. 期初库存：可空。>0 时生成一笔"期初"库存流水'],
-    ['12. 库存下限/上限：可空。设值后低于下限/高于上限触发库存预警'],
-    ['13. 导入逐行独立处理：单行失败不影响其他行，完成后逐行反馈成功/失败原因'],
+    ['8. 进货价：可空。人工维护的参考价'],
+    ['9. 销售价：必填'],
+    ['10. 期初库存：可空。>0 时生成一笔"期初"库存流水'],
+    ['11. 库存下限/上限：可空。设值后低于下限/高于上限触发库存预警'],
+    ['12. 导入逐行独立处理：单行失败不影响其他行，完成后逐行反馈成功/失败原因'],
   ]);
   guide['!cols'] = [{ wch: 90 }];
   const wb = XLSX.utils.book_new();
@@ -101,7 +99,6 @@ export function toImportRows(parsed: ParsedRow[]) {
     brandName: String(r.brandName ?? ''),
     spec: String(r.spec ?? ''),
     unitName: String(r.unitName ?? ''),
-    costPrice: toMoneyText(r.costPrice),
     purchasePrice: toMoneyText(r.purchasePrice),
     salePrice: toMoneyText(r.salePrice) ?? '',
     initialQty: toMoneyText(r.initialQty),

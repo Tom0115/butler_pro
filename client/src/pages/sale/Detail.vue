@@ -8,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   SALES_INVOICE_TYPE_NAMES,
   SALES_ORDER_STATUS_NAMES,
-  SALES_PAYMENT_STATUS_NAMES,
 } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
@@ -17,7 +16,7 @@ import { toastSuccess, toastWarning } from '@/api/toast';
 import { copyText } from '@/utils/clipboard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
-import { cmpMoney, subText, sumText } from '@/utils/money';
+import { cmpMoney, sumText } from '@/utils/money';
 import DocShell from '@/components/shells/DocShell.vue';
 import { SALES_STATUS_COLOR } from './constants';
 import InvoiceModal from './InvoiceModal.vue';
@@ -66,10 +65,6 @@ const grossAmount = computed(() =>
 );
 // 全不加收单（税额 0）不展示"商品｜税钱"拆分注记，免噪音
 const hasTax = computed(() => detail.value != null && cmpMoney(taxTotalText.value, '0') > 0);
-const unpaid = computed(() => detail.value != null && detail.value.paymentStatus !== 'paid');
-const unpaidText = computed(() =>
-  detail.value != null ? subText(detail.value.totalAmount, detail.value.paidAmount) : '0.00',
-);
 const hasReturned = computed(
   () => detail.value != null && cmpMoney(detail.value.returnedQty ?? '0', '0') > 0,
 );
@@ -83,7 +78,7 @@ const diffClass = (v: string) =>
 const { mutate: cancelMutate } = useMutation({
   mutationFn: (args: { id: number; cancelReason: string }) => salesApi.salesCancel(args),
   onSuccess: () => {
-    toastSuccess('已作废（库存与账款已回滚）');
+    toastSuccess('已作废（库存已回滚）');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
   },
@@ -254,16 +249,25 @@ async function onCopySheet() {
               <td class="num">
                 {{ it.listPrice == null ? '—' : money(it.listPrice) }}
               </td>
-              <td class="num" :class="{ 'is-weak': it.discountRate === 100 }">
+              <td
+                class="num"
+                :class="{ 'is-weak': it.discountRate === 100 }"
+              >
                 {{ it.discountRate }}%
               </td>
               <td class="num">
                 {{ money(it.unitPrice) }}
               </td>
-              <td class="num" :class="{ 'is-weak': it.taxRate === 0 }">
+              <td
+                class="num"
+                :class="{ 'is-weak': it.taxRate === 0 }"
+              >
                 {{ it.taxRate }}%
               </td>
-              <td class="num" :class="{ 'is-weak': it.taxRate === 0 }">
+              <td
+                class="num"
+                :class="{ 'is-weak': it.taxRate === 0 }"
+              >
                 {{ money(it.taxAmount) }}
               </td>
               <td class="num">
@@ -322,33 +326,6 @@ async function onCopySheet() {
               class="text-[12px] text-black/60"
             >
               （商品 {{ money(netAmount) }} ｜ 税钱 {{ money(taxTotalText) }}）
-            </span>
-          </div>
-          <div class="mt-[12px] border-t border-(--tbl-border)" />
-          <div class="mt-[10px] flex items-baseline gap-[12px]">
-            <span class="w-[84px] flex-none text-[13px] text-black/60">已收</span>
-            <span class="tabular-nums">{{ money(detail.paidAmount) }}</span>
-            <span
-              v-if="unpaid"
-              class="rounded-[3px] border border-[#f4c0c8] bg-[#fdf0ef] px-[8px] text-[12px] leading-[18px] text-[color:var(--color-error)]"
-            >
-              挂账
-            </span>
-          </div>
-          <div
-            v-if="unpaid"
-            class="mt-[10px] flex items-baseline gap-[12px]"
-          >
-            <span class="w-[84px] flex-none text-[13px] text-black/60">未收</span>
-            <span class="tabular-nums text-[color:var(--color-error)]">
-              {{ money(unpaidText) }}
-            </span>
-            <span class="text-[12px] text-black/60">挂该客户应收（FIFO 核销中）</span>
-          </div>
-          <div class="mt-[10px] flex items-baseline gap-[12px]">
-            <span class="w-[84px] flex-none text-[13px] text-black/60">收款状态</span>
-            <span :class="unpaid ? 'text-[color:var(--color-error)]' : ''">
-              {{ SALES_PAYMENT_STATUS_NAMES[detail.paymentStatus] }}
             </span>
           </div>
         </div>

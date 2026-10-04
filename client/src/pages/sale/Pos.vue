@@ -2,11 +2,9 @@
 import DocShell from '@/components/shells/DocShell.vue';
 
 defineOptions({ name: 'SalePos' });
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import { salesApi } from '@/api/sales';
-import { fundApi } from '@/api/fund';
-import { partnerApi } from '@/api/partner';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
@@ -23,7 +21,6 @@ import {
   modText,
   moneyText,
   subText,
-  sumText,
   taxText,
 } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
@@ -32,37 +29,24 @@ import { useSaleSuggests } from './sale-suggests';
 
 /**
  * 销售开单（3.3，最高频页面）——单据式三段布局（2026-09-19 定稿；2026-09-26 结算区重排）：
- * 单据头（客户/日期/单号，先定"卖给谁"；客户框右侧常显"还欠/多收"小字——E1 实时
- * 推导、超信用额度红字、零欠款不显示，店员陈述句文案，全收路径的催收上下文）→ EntryTable 明细（键盘流，表格内部滚动）
- * → 结算区左对齐栏式（2026-09-27 二次收敛）：420px 栏与单据头/备注同一起点，
- * 标签列固定 84px——优惠输入 / 应收大字 / 实收输入同一竖直线；
- * 优惠（纯输入；折前小字内联其右——仅优惠存在时出现，让利基数贴输入框，
+ * 单据头（客户/日期，先定"卖给谁"）→ ProTable 明细（键盘流，表格内部滚动）
+ * → 结算区左对齐栏式：420px 栏与单据头/备注同一起点，标签列固定 84px——
+ * 优惠输入（折前小字内联其右——仅优惠存在时出现，让利基数贴输入框，
  * 出现/消失零跳动，无优惠时与应收恒等不展示）→ 应收大字 + 抹零贴其右（直接
  * 改变应收，反馈最短）→ 税额参考缩进对齐金额列（按需）——三者构成账单区；
- * 分隔线 = 账单区|收款台区分界（算钱 → 收钱的阶段转换）→ 收款台单行（2026-09-28
- * 默认翻转，结算方式下拉已删）：散客=实收由系统代管显示应收、禁用（悬停 Tooltip
- * 解释+指路选客户，D3 物理化——错误做不出来）；选客户=输入解禁、默认 0.00 挂账
- * （错得可见：忘操作只虚挂应收，客户余额立即可见可收款冲平，不虚记现金收入）、
- * "全收"一键置应收（写入当下值，明细再变由差额提示兜底）；挂账提示随行换行；
- * 整单优惠不设展示行（优惠输入框即值）；备注全宽收底
- * → actions 常驻底栏三键（2026-09-28）：清空（有有效明细时确认，含结算/备注全复位，
+ * 备注全宽收底 → actions 常驻底栏三键：清空（有有效明细时确认，含结算/备注全复位，
  * 焦点回首行商品格）/ 保存并打印（成功后直达打印页——点击时同步开占位窗保住用户
- * 手势防弹窗拦截，失败关窗）/ 保存主按钮（2026-09-28 更名：两态化后保存即出库
- * 只有一种保存，与"保存并打印"同族命名；不带金额——应收大字/实收框就在正上方，
- * 按钮金额是第四遍冗余且宽度随金额跳动；成功纯文字回执带单号）。
+ * 手势防弹窗拦截，失败关窗）/ 保存主按钮（保存即出库只有一种保存；成功纯文字回执带单号）。
+ * 恒现结（2026-10-04 精简）：资金域退役，无赊账/挂账/实收概念——客户仅为归属与
+ * 开票抬头保留；结算区只算应收（折前价税 − 优惠），收钱在系统外完成。
  * 名称格输入回车选中商品（productSuggest 服务端混搜：编码/名称/规格/品牌）→
  * 身份字段/价格带出、焦点跳数量（数量默认 1）；单价/折扣率改动 → 折后单价 =
  * round2(单价 × 折扣率/100)；折后单价可直改（抹零，反算折扣率）；行备注随明细提交。
  * 行状态机见 use-sale-lines.ts，列定义见 pos-line-columns.ts。
  * 金额/数量（money.md string 模式）：行状态与提交 body 均为 canonical 文本；
  * 折扣率是比率保持 number（格内原始文本经 normRate 归一）。
- * 结算语义（2026-09-28 金额驱动 + 默认翻转，E3）：散客=代管收清；客户=0 挂账/
- * 全收一键/部分直输，挂应收即时提示"差额 + 该客户应收余额"（资金模块实时推导）；
- * 客户下拉置顶"零售散客"项（选中即回散客，CustomerSelect walkin）；落库结算标记
- * 由服务端按金额派生（收清=现结、未收清=赊账）。
  * 整单优惠（2026-09-25 D8；2026-09-26 价税口径）：grossPreview 为折前价税合计，
- * 净额 = 折前价税 − 优惠（钳制
- * 0 ≤ 优惠 ≤ 折前，与服务端 applyOrderDiscount 同口径），结算/挂账/按钮金额全按净额；
+ * 净额 = 折前价税 − 优惠（钳制 0 ≤ 优惠 ≤ 折前，与服务端 applyOrderDiscount 同口径）；
  * 抹零 = 优惠的快捷填数（抹到角/抹到元下拉，主键单击按记忆档位直抹、已抹再点清除，
  * 一次性填数不追算——明细变化后优惠保留，砍价/人情价直接手输金额）。
  * 保存成功不跳页——清空现场连续开单（纯文字回执带单号）；打印走"保存并打印"键
@@ -71,7 +55,6 @@ import { useSaleSuggests } from './sale-suggests';
 
 interface PayForm {
   customerId?: number | null;
-  paidAmount?: string | null;
   discountAmount?: string | null;
 }
 
@@ -89,18 +72,9 @@ const proCellErrors = computed<ProCellError[]>(() =>
 
 const pay = reactive<PayForm>({
   customerId: null,
-  paidAmount: null,
   discountAmount: null,
 });
 
-// 散客↔客户边界：实收回默认（→散客 = 应收代管；→客户 = 0.00 挂账，由 paidDisplay
-// 呈现）——客户间切换保留已输值（同一筐货的实收意向不随客户名变）
-watch(
-  () => pay.customerId,
-  (id, old) => {
-    if ((id == null) !== (old == null)) pay.paidAmount = null;
-  },
-);
 const remark = ref('');
 const saleDate = ref(dayjs().format('YYYY-MM-DD'));
 
@@ -223,80 +197,6 @@ function onDiscountAmount(v: string) {
   pay.discountAmount = v === '' ? null : v;
 }
 
-// 展示与提交统一模型（2026-09-28 默认翻转）：散客=系统代管显示应收（禁用，悬停解释，
-// 忘操作不可能错）；客户=可输、缺省 0.00 挂账（错得可见：忘操作只虚挂应收——客户余额
-// 立即可见、收款即冲平，而非虚记现金收入的静默腐蚀），全收一键置应收。结算方式由金额
-// 派生，无人工选择（E3）
-const paidDisplay = computed(() =>
-  pay.customerId == null ? netTotal.value : (pay.paidAmount ?? '0.00'),
-);
-const shortfall = computed(() =>
-  cmpMoney(netTotal.value, paidDisplay.value) > 0
-    ? subText(netTotal.value, paidDisplay.value)
-    : '0.00',
-);
-const needCustomer = computed(() => cmpMoney(shortfall.value, '0') > 0);
-
-// 全收一键：实收 = 当下应收（写入的是当下值；其后明细再变由差额提示即时兜底，不做自动跟随）
-function collectFull() {
-  pay.paidAmount = moneyText(netTotal.value);
-}
-
-// 客户应收余额（资金模块 E1 实时推导）：选中客户即查——客户框右侧欠款常显与挂账提示共用
-const { data: receivableData } = useQuery({
-  queryKey: ['fund', 'receivable'],
-  queryFn: () => fundApi.receivableList({}),
-  enabled: computed(() => pay.customerId != null),
-});
-
-// 客户档案（信用额度）：欠款红字与赊账软提示用；随客户切换联动刷新
-const { data: customerDetail } = useQuery({
-  queryKey: computed(() => ['partner', 'customer', 'detail', pay.customerId]),
-  queryFn: () => partnerApi.customerDetail({ id: pay.customerId as number }),
-  enabled: computed(() => pay.customerId != null),
-});
-
-const customerBalanceRow = computed(() => {
-  if (pay.customerId == null) return null;
-  return (receivableData.value?.list ?? []).find((r) => r.partyId === pay.customerId) ?? null;
-});
-
-// 客户框右侧欠款小字（2026-09-28）：>0 显示"还欠"（超信用额度红字）；<0 显示"多收"；
-// =0 不显示——有事才说。文案是店员陈述句而非字段名（"还欠 ¥X / 多收 ¥X"念出来就是
-// 人话；"当前欠款/预收"是记账术语，留在文档里）。全收路径的催收上下文（批发收款跨单据是常态）
-const customerArrears = computed(() => {
-  const row = customerBalanceRow.value;
-  if (row == null) return null;
-  if (cmpMoney(row.balance, '0') > 0) {
-    const limit = customerDetail.value?.creditLimit;
-    return {
-      text: `还欠 ${money(row.balance)}`,
-      error: limit != null && cmpMoney(row.balance, limit) > 0,
-    };
-  }
-  if (cmpMoney(row.balance, '0') < 0) {
-    return { text: `多收 ${money(subText('0.00', row.balance))}`, error: false };
-  }
-  return null;
-});
-
-const settleHint = computed(() => {
-  if (!needCustomer.value || cmpMoney(netTotal.value, '0') <= 0) return null;
-  if (pay.customerId == null) return { error: true, text: '赊账 / 部分收款必须先选择客户' };
-  const row = customerBalanceRow.value;
-  const balanceText = row ? `，该客户当前应收余额 ${money(row.balance)}` : '';
-  // 信用额度软提示（2026-09-24）：余额 + 本次挂应收 > 额度 → 红字提醒；不拦截（清账/人情
-  // 场景照常保存，"请确认你是有意的"——与低于进货价警示同哲学）
-  const limit = customerDetail.value?.creditLimit;
-  if (limit != null && cmpMoney(sumText(row?.balance ?? '0', shortfall.value), limit) > 0) {
-    return {
-      error: true,
-      text: `将挂应收 ${money(shortfall.value)}${balanceText}，已超信用额度 ${money(limit)}`,
-    };
-  }
-  return { error: false, text: `将挂应收 ${money(shortfall.value)}${balanceText}` };
-});
-
 const queryClient = useQueryClient();
 // 保存并打印的占位窗（2026-09-28）：点击时同步开 about:blank 占位保住用户手势，请求
 // 成功后再导航到打印页——弹窗拦截器不放行"脱离手势调用栈"的 window.open，这是异步
@@ -305,21 +205,17 @@ let printWindow: Window | null = null;
 
 const submitMut = useMutation({
   mutationFn: (_vars: { print: boolean }) => {
-    const total = netTotal.value;
     return salesApi.salesCreate({
       customerId: pay.customerId ?? null,
       saleDate: saleDate.value,
       remark: remark.value.trim() || null,
       discountAmount: discountValue.value,
-      paidAmount:
-        cmpMoney(paidDisplay.value, total) > 0 ? total : moneyText(paidDisplay.value),
       items: saleItemsOf(filled.value),
     });
   },
   onSuccess: (data, vars) => {
-    // 连续开单：留在本页清空现场（看单据去销售单列表）。挂应收会改客户余额，资金查询失效
+    // 连续开单：留在本页清空现场（看单据去销售单列表）
     resetScene();
-    void queryClient.invalidateQueries({ queryKey: ['fund'] });
     // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
     void queryClient.invalidateQueries({ queryKey: ['sale', 'last-price'] });
     if (vars.print) {
@@ -361,7 +257,6 @@ function resetScene() {
   resetLines();
   cellErrors.value = {};
   pay.customerId = null;
-  pay.paidAmount = null;
   pay.discountAmount = null;
   remark.value = '';
   saleDate.value = dayjs().format('YYYY-MM-DD');
@@ -388,14 +283,10 @@ function closePrintWindow() {
   printWindow = null;
 }
 
-// 提交前校验（两个出口共用）：空单与赊账/部分收款未选客户前置拦截
+// 提交前校验（两个出口共用）：空单前置拦截
 function assertSubmittable(): boolean {
   if (filled.value.length === 0) {
     toastWarning('请先录入商品');
-    return false;
-  }
-  if (needCustomer.value && pay.customerId == null) {
-    toastWarning('赊账或部分收款必须先选择客户');
     return false;
   }
   return true;
@@ -420,10 +311,6 @@ function clearAll() {
   resetScene();
   nextTick(() => lineTableRef.value?.focusCell(0, 'name'));
 }
-
-function onPaidAmount(v: string) {
-  pay.paidAmount = v === '' ? null : v;
-}
 </script>
 
 <template>
@@ -433,22 +320,13 @@ function onPaidAmount(v: string) {
         class="flex flex-none flex-wrap justify-between items-center gap-x-[15px] gap-y-[8px]"
       >
         <field-row label="客户">
-          <div class="flex items-center gap-x-[8px]">
-            <customer-select
-              v-model:value="pay.customerId"
-              allow-clear
-              allow-create
-              walkin
-              placeholder="散客"
-            />
-            <span
-              v-if="customerArrears"
-              class="whitespace-nowrap text-[13px]"
-              :class="{ 'text-[color:var(--color-error)]': customerArrears.error }"
-            >
-              {{ customerArrears.text }}
-            </span>
-          </div>
+          <customer-select
+            v-model:value="pay.customerId"
+            allow-clear
+            allow-create
+            walkin
+            placeholder="散客"
+          />
         </field-row>
         <field-row label="单据日期">
           <n-date-picker
@@ -536,42 +414,6 @@ function onPaidAmount(v: string) {
             class="leading-[1.5]"
           >
             （商品：{{ money(invoiceRef.net) }} ｜ 税钱：{{ money(invoiceRef.tax) }}）
-          </div>
-        </field-row>
-        <n-divider />
-        <field-row
-          label="本次实收"
-          label-width="84px"
-        >
-          <n-tooltip
-            :disabled="pay.customerId != null"
-            trigger="hover"
-          >
-            <template #trigger>
-              <money-input
-                style="width: 180px"
-                :model-value="paidDisplay"
-                :precision="2"
-                min="0"
-                :disabled="pay.customerId == null"
-                @update:model-value="onPaidAmount"
-              />
-            </template>
-            散客现结自动收清；挂账 / 部分收款请先选客户
-          </n-tooltip>
-          <n-button
-            v-if="pay.customerId != null"
-            :focusable="false"
-            @click="collectFull"
-          >
-            全收
-          </n-button>
-          <div
-            v-if="settleHint"
-            class="leading-[1.5]"
-            :class="settleHint.error ? 'text-[color:var(--color-error)]' : 'text-black/60'"
-          >
-            {{ settleHint.text }}
           </div>
         </field-row>
         <field-row

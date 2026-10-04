@@ -19,7 +19,6 @@ import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
-import { money } from '@/utils/format';
 import StocktakeCreateModal from './StocktakeCreateModal.vue';
 import StocktakeItemsTable from './StocktakeItemsTable.vue';
 
@@ -79,8 +78,8 @@ const { mutate: saveMutate } = useMutation({
 
 const { mutate: confirmMutate } = useMutation({
   mutationFn: (id: number) => stocktakeApi.stocktakeConfirm({ id }),
-  onSuccess: ({ diffAmount }) => {
-    toastSuccess(`盘点已确认，盈亏金额 ${money(diffAmount)}（库存已调整）`);
+  onSuccess: () => {
+    toastSuccess('盘点已确认（库存已按差异调整）');
     invalidate();
     void queryClient.invalidateQueries({ queryKey: ['inventory', 'stocktake', 'detail', detailId] });
   },
@@ -136,12 +135,6 @@ const listColumns = computed<DataTableColumn<StocktakeListRow>[]>(() => [
     ),
   },
   { field: 'itemCount', headerName: '商品行数', width: 90 },
-  {
-    field: 'diffAmount',
-    headerName: '盈亏金额',
-    width: 120,
-    valueFormatter: (p) => (p.value == null ? '—' : money(p.value)),
-  },
   {
     field: 'remark',
     headerName: '备注',
@@ -262,9 +255,6 @@ const drawerOpen = computed({
             >
               确认人：{{ detailData.confirmedByName }}（{{ detailData.confirmedAt }}）
             </span>
-            <strong v-if="detailData.diffAmount != null">
-              盈亏金额：{{ money(detailData.diffAmount) }}
-            </strong>
           </div>
           <stocktake-items-table
             ref="itemsTableRef"

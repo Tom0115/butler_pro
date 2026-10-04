@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query';
-import { PAYMENT_METHOD_NAMES, SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
+import { SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import { toCapitalAmount } from '@/utils/capital';
 import { money } from '@/utils/format';
@@ -139,7 +139,6 @@ function doPrint() {
       </div>
       <div class="dn-footer">
         <span>经手人签字：____________</span>
-        <span>结算方式：{{ PAYMENT_METHOD_NAMES[d.paymentMethod] }}</span>
         <span>制单：{{ d.creatorName }}</span>
       </div>
     </div>

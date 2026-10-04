@@ -18,26 +18,13 @@ function dash(v: string | null | undefined): string {
   return v || '—';
 }
 
-// 交易概况：余额/账龄/累计成交/近期单据——纯读侧聚合，抽屉打开即查
+// 交易概况：累计成交/近期单据——纯读侧聚合，抽屉打开即查
+// （2026-10-04 精简：欠款/账龄/信用额度随资金域退役）
 const { data: stats } = useQuery({
   queryKey: computed(() => ['partner', 'customer', 'stats', props.detailRow?.id]),
   queryFn: () => partnerApi.customerStats({ id: props.detailRow!.id }),
   enabled: computed(() => props.detailRow != null),
 });
-
-// 账龄仅展示有金额的段（全 0 = 无欠款，整块不渲染）
-const agingRows = computed(() => {
-  const a = stats.value?.aging;
-  if (!a) return [];
-  const rows = [
-    { label: '30 天内', value: a.within30 },
-    { label: '31-60 天', value: a.d31to60 },
-    { label: '61-90 天', value: a.d61to90 },
-    { label: '90 天以上', value: a.over90 },
-  ];
-  return rows.filter((r) => Number(r.value) !== 0);
-});
-const hasDebt = computed(() => agingRows.value.length > 0);
 </script>
 
 <template>
@@ -70,12 +57,6 @@ const hasDebt = computed(() => agingRows.value.length > 0);
             >
               {{ detailRow.status === 'enabled' ? '启用' : '停用' }}
             </n-tag>
-          </n-descriptions-item>
-          <n-descriptions-item label="初始欠款">
-            {{ money(detailRow.openingBalance) }}
-          </n-descriptions-item>
-          <n-descriptions-item label="信用额度">
-            {{ detailRow.creditLimit != null ? money(detailRow.creditLimit) : '不限' }}
           </n-descriptions-item>
           <n-descriptions-item label="联系人">
             {{ dash(detailRow.contact) }}
@@ -117,7 +98,7 @@ const hasDebt = computed(() => agingRows.value.length > 0);
           </n-descriptions-item>
         </n-descriptions>
 
-        <!-- 交易概况（360 视图）：余额/账龄 + 累计成交 + 近期单据 -->
+        <!-- 交易概况：累计成交 + 近期单据 -->
         <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
           交易概况
         </h5>
@@ -127,35 +108,13 @@ const hasDebt = computed(() => agingRows.value.length > 0);
           label-placement="left"
           bordered
         >
-          <n-descriptions-item label="当前欠款">
-            <span :class="Number(stats?.aging.balance ?? 0) > 0 ? 'text-[color:var(--color-error)]' : ''">
-              {{ stats ? money(stats.aging.balance) : '…' }}
-            </span>
-          </n-descriptions-item>
           <n-descriptions-item label="累计成交">
             {{ stats ? `${stats.orderCount} 单 · ${money(stats.totalAmount)}` : '…' }}
           </n-descriptions-item>
           <n-descriptions-item label="最近成交">
             {{ stats ? (stats.lastSaleDate ?? '从未成交') : '…' }}
           </n-descriptions-item>
-          <n-descriptions-item label="信用额度">
-            {{ detailRow.creditLimit != null ? money(detailRow.creditLimit) : '不限' }}
-          </n-descriptions-item>
         </n-descriptions>
-        <template v-if="hasDebt">
-          <div class="mt-[8px] flex flex-wrap items-center gap-[8px] text-[13px]">
-            <span class="text-black/45">账龄：</span>
-            <n-tag
-              v-for="r in agingRows"
-              :key="r.label"
-              size="small"
-              :bordered="false"
-              :type="r.label === '90 天以上' ? 'error' : r.label === '61-90 天' ? 'warning' : 'default'"
-            >
-              {{ r.label }} {{ money(r.value) }}
-            </n-tag>
-          </div>
-        </template>
 
         <!-- 近期单据：发现入口在画像，单号直达销售单详情页（操作终点收口） -->
         <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">

@@ -18,9 +18,19 @@ function backHome() {
 </script>
 
 <template>
-  <n-result v-if="error" status="error" title="页面出错了" :description="error.message">
+  <n-result
+    v-if="error"
+    status="error"
+    title="页面出错了"
+    :description="error.message"
+  >
     <template #footer>
-      <n-button type="primary" @click="backHome"> 回到首页 </n-button>
+      <n-button
+        type="primary"
+        @click="backHome"
+      >
+        回到首页
+      </n-button>
     </template>
   </n-result>
   <slot v-else />

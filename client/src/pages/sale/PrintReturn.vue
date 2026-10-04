@@ -33,9 +33,7 @@ const diffText = computed(() => {
     cmpMoney(d.value.diffAmount, '0') > 0
       ? '客户补收'
       : cmpMoney(d.value.diffAmount, '0') < 0
-        ? d.value.refundMethod === 'credit'
-          ? '冲减应收'
-          : '退现款'
+        ? '退客户'
         : '无需结算'
   }）`;
 });

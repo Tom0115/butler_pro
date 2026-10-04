@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleEdit' });
-import { NButton, NCard, NInput, NSpin, NTooltip } from 'naive-ui';
+import { NButton, NCard, NInput, NSpin } from 'naive-ui';
 import type { SalesOrderItemDto } from '@butler/api-contracts';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -16,9 +16,8 @@ import { posLineColumns } from './pos-line-columns';
 import { saleCellMarks, saleItemsOf, useSaleLines, type PosLine } from './use-sale-lines';
 import { useSaleSuggests } from './sale-suggests';
 
-/** 销售单编辑（3.3）：保存时服务端自动冲正重出（B6/D1）；结算金额驱动 + 默认翻转
- * （E3，2026-09-28）：散客单=实收代管禁用（悬停解释）；客户单=可输、缺省 0.00 挂账、
- * 全收一键置应收，落库标记服务端派生；客户下拉置顶"零售散客"项（walkin）。
+/** 销售单编辑（3.3）：保存时服务端自动冲正重出（B6/D1）。恒现结（2026-10-04 精简）：
+ * 无实收/挂账概念，结算卡只算 折前价税 − 整单优惠 = 应收。
  * 2026-09-29 编辑岛收口：AG Grid + PosNumberCell 换 EntryTable，与开单共用
  * pos-line-columns / sale-suggests / use-sale-lines（同域单一实现）；按 3.3"未作废
  * 单可改商品、数量、单价"补齐换商品重搜（点绑定行名称格）、加行/复制行、行备注——
@@ -50,16 +49,8 @@ const {
   removeLine,
 } = useSaleLines({ initialRows: 0 });
 
-// 实收按字面入账（金额驱动，E3）：留空=按新净额收清、挂账 0、部分实收；
-// 散客禁用输入（D3 物理化），清客户回散客联动复位（见 customerId 声明后的 watch）
-const pay = reactive<{ paidAmount: string | null }>({ paidAmount: null });
 const remark = ref('');
 const customerId = ref<number | null>(null);
-// 散客↔客户边界：实收回默认（→散客=应收代管；→客户=0.00 挂账，由 paidDisplay 呈现）；
-// 客户间切换保留已输值——与开单页同构（E3 默认翻转）
-watch(customerId, (id, old) => {
-  if ((id == null) !== (old == null)) pay.paidAmount = null;
-});
 const discountAmount = ref<string | null>(null);
 const updatedAt = ref('');
 
@@ -96,7 +87,6 @@ watch(
   (d) => {
     if (!d || lines.value.length > 0) return;
     lines.value = (d.items ?? []).map(dtoToLine);
-    pay.paidAmount = d.paidAmount;
     customerId.value = d.customerId;
     remark.value = d.remark ?? '';
     discountAmount.value =
@@ -131,8 +121,7 @@ const totals = computed(() => [
   { label: '税额', value: money(taxTotalPreview.value) },
 ]);
 
-// 整单优惠（D8）：与开单页同口径（钳制 0 ≤ 优惠 ≤ 折前价税合计）；已出库单冲正重出后
-// 现结流水按新净额重建
+// 整单优惠（D8）：与开单页同口径（钳制 0 ≤ 优惠 ≤ 折前价税合计）
 const discountValue = computed(() => {
   const raw = discountAmount.value;
   if (raw == null || cmpMoney(raw, '0') <= 0) return '0.00';
@@ -140,16 +129,6 @@ const discountValue = computed(() => {
 });
 const hasDiscount = computed(() => cmpMoney(discountValue.value, '0') > 0);
 const netTotal = computed(() => subText(grossPreview.value, discountValue.value));
-
-// 展示与提交统一模型（与开单页同构，E3 默认翻转）：散客单=应收代管（禁用+悬停解释）；
-// 客户单=可输、缺省 0.00 挂账、全收一键置应收
-const paidDisplay = computed(() =>
-  customerId.value == null ? netTotal.value : (pay.paidAmount ?? '0.00'),
-);
-
-function collectFull() {
-  pay.paidAmount = moneyText(netTotal.value);
-}
 
 const { mutate: saveMutate, isPending: saving } = useMutation({
   mutationFn: () =>
@@ -159,9 +138,6 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
       saleDate: dayjs().format('YYYY-MM-DD'),
       remark: remark.value.trim() || null,
       discountAmount: discountValue.value,
-      // 金额驱动（E3）：实收按字面入账（散客=应收代管，客户=输入值），超收钳制同开单页
-      paidAmount:
-        cmpMoney(paidDisplay.value, netTotal.value) > 0 ? netTotal.value : paidDisplay.value,
       expectedUpdatedAt: updatedAt.value,
       items: saleItemsOf(filled.value),
     }),
@@ -228,7 +204,7 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
             </div>
           </div>
           <div>
-            <span>客户（赊账/部分收款必选）</span>
+            <span>客户</span>
             <div style="margin-top: 4px; width: 200px">
               <customer-select
                 v-model:value="customerId"
@@ -249,27 +225,6 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
                 style="width: 160px"
                 @update:model-value="(v: string) => (discountAmount = v === '' ? null : v)"
               />
-            </div>
-          </div>
-          <div>
-            <span>实收金额</span>
-            <div style="margin-top: 4px; display: flex; gap: 8px; align-items: center">
-              <n-tooltip :disabled="customerId != null" trigger="hover">
-                <template #trigger>
-                  <money-input
-                    :model-value="paidDisplay"
-                    :precision="2"
-                    min="0"
-                    :disabled="customerId == null"
-                    style="width: 160px"
-                    @update:model-value="(v: string) => (pay.paidAmount = v === '' ? null : v)"
-                  />
-                </template>
-                散客现结自动收清；挂账 / 部分收款请先选客户
-              </n-tooltip>
-              <n-button v-if="customerId != null" :focusable="false" @click="collectFull">
-                全收
-              </n-button>
             </div>
           </div>
           <div style="flex: 1; min-width: 200px">

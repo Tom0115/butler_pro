@@ -213,17 +213,24 @@ const actionColumns = computed<DataTableColumn<T>[]>(() => {
 
 <template>
   <list-shell>
-    <template v-slot:filter>
+    <template #filter>
       <search-input
         v-model:value="keyword"
         placeholder="名称关键字"
         style="width: 360px"
       />
     </template>
-    <template v-slot:toolbar>
-      <n-button v-if="canManage" type="primary" @click="setEditingNew">
+    <template #toolbar>
+      <n-button
+        v-if="canManage"
+        type="primary"
+        @click="setEditingNew"
+      >
         <template #icon>
-          <ui-icon name="plus" :size="14" />
+          <ui-icon
+            name="plus"
+            :size="14"
+          />
         </template>
         新增{{ title }}
       </n-button>
@@ -249,16 +256,34 @@ const actionColumns = computed<DataTableColumn<T>[]>(() => {
         :label-width="60"
         :show-require-mark="false"
       >
-        <n-form-item label="名称" path="name">
-          <n-input v-model:value="formModel.name" :maxlength="nameMaxLength" />
+        <n-form-item
+          label="名称"
+          path="name"
+        >
+          <n-input
+            v-model:value="formModel.name"
+            :maxlength="nameMaxLength"
+          />
         </n-form-item>
-        <n-form-item v-if="supportsStatus && editing?.id" label="状态" path="status">
+        <n-form-item
+          v-if="supportsStatus && editing?.id"
+          label="状态"
+          path="status"
+        >
           <n-radio-group v-model:value="formModel.status">
-            <n-radio value="enabled">启用</n-radio>
-            <n-radio value="disabled">停用</n-radio>
+            <n-radio value="enabled">
+              启用
+            </n-radio>
+            <n-radio value="disabled">
+              停用
+            </n-radio>
           </n-radio-group>
         </n-form-item>
-        <n-form-item v-if="supportsRemark" label="备注" path="remark">
+        <n-form-item
+          v-if="supportsRemark"
+          label="备注"
+          path="remark"
+        >
           <n-input
             v-model:value="formModel.remark"
             type="textarea"
@@ -269,8 +294,19 @@ const actionColumns = computed<DataTableColumn<T>[]>(() => {
       </n-form>
       <template #footer>
         <div class="flex justify-end gap-[8px]">
-          <n-button :disabled="saving" @click="modalOpen = false"> 取消 </n-button>
-          <n-button type="primary" :loading="saving" @click="handleOk"> 确认 </n-button>
+          <n-button
+            :disabled="saving"
+            @click="modalOpen = false"
+          >
+            取消
+          </n-button>
+          <n-button
+            type="primary"
+            :loading="saving"
+            @click="handleOk"
+          >
+            确认
+          </n-button>
         </div>
       </template>
     </n-modal>

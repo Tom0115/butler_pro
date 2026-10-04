@@ -29,7 +29,8 @@ import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
 
 /**
- * 报损报溢（3.4 库存调整）：管理员手工 ± 数量 + 原因 + 备注，adjust 流水留痕。
+ * 库存调整（3.4）：管理员手工 ± 数量 + 原因 + 备注，adjust 流水留痕。
+ * 正数 = 补货入库（采购域退役后的手动进货路径）、负数 = 报损。
  * 列表 = 出入库流水按 adjust 类型过滤（复用 records 端点）。
  */
 
@@ -112,7 +113,7 @@ const AdjustCreateModal = defineComponent({
         {
           show: props.open,
           preset: 'card',
-          title: '报损报溢（库存调整）',
+          title: '库存调整（正 = 入库 / 负 = 报损）',
           style: { width: '560px' },
           onClose: () => emit('close'),
           'onUpdate:show': (v: boolean) => !v && emit('close'),
@@ -160,7 +161,7 @@ const AdjustCreateModal = defineComponent({
                     [
                       h(
                         NFormItem,
-                        { label: '调整数量（负 = 报损 / 正 = 报溢）', path: 'changeQty', rule: qtyRules },
+                        { label: '调整数量（正 = 入库 / 负 = 报损）', path: 'changeQty', rule: qtyRules },
                         () =>
                           h(MoneyInput, {
                             modelValue: formModel.changeQty,
@@ -192,7 +193,7 @@ const AdjustCreateModal = defineComponent({
                   h(
                     'span',
                     { style: { fontSize: '12px', color: 'rgba(0, 0, 0, 0.45)' } },
-                    '报损数量超过现有库存会被拦截（禁止负库存）；调整立即生效并记入出入库流水。',
+                    '报损数量超过现有库存会被拦截（禁止负库存）；调整立即生效并记入出入库流水；无采购模块时到货补入也走此入口（正数）。',
                   ),
                 ],
               },
@@ -268,12 +269,12 @@ const columns = computed<DataTableColumn<InventoryRecordDto>[]>(() => [
 <template>
   <list-shell>
     <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      报损报溢
+      库存调整
     </h4>
     <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
       <search-input
-        :search-button="false"
         v-model:value="keyword"
+        :search-button="false"
         placeholder="商品名称 / 编码"
         style="width: 200px"
         @update:value="() => setPage(1)"

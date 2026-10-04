@@ -120,7 +120,10 @@ function onPanelMove(evt: MoveEvent): boolean {
         aria-label="配置展示列"
         title="配置展示列"
       >
-        <ui-icon name="bolt" :size="14" />
+        <ui-icon
+          name="bolt"
+          :size="14"
+        />
       </n-button>
     </template>
     <div class="col-settings-panel">
@@ -182,9 +185,15 @@ function onPanelMove(evt: MoveEvent): boolean {
               :aria-label="`调整「${col.label}」列位置（拖拽）`"
               title="拖拽调整列位置"
             >
-              <ui-icon name="grip-vertical" :size="12" />
+              <ui-icon
+                name="grip-vertical"
+                :size="12"
+              />
             </button>
-            <span v-else class="drag-handle is-placeholder" />
+            <span
+              v-else
+              class="drag-handle is-placeholder"
+            />
             <n-checkbox
               size="small"
               :checked="!isHidden(col.key)"

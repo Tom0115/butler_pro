@@ -89,7 +89,7 @@ function onTypeChange(v: string) {
       empty-text="暂无预警商品"
     />
     <span style="color: rgba(0, 0, 0, 0.45); padding-top: 8px">
-      设了库存下限/上限的商品在此预警（商品管理中设值）；金额口径：库存金额 = 库存 × 当前均价（M6 报表）。
+      设了库存下限/上限的商品在此预警（商品管理中设值）。
     </span>
   </list-shell>
 </template>

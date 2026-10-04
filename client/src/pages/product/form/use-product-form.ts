@@ -21,7 +21,6 @@ export interface ProductFormValues {
   minStock: string;
   maxStock: string;
   initialQty: string;
-  initialAvgCost: string;
   status: 'enabled' | 'disabled';
   remark: string;
 }
@@ -47,7 +46,6 @@ const emptyForm = (): ProductFormValues => ({
   minStock: '',
   maxStock: '',
   initialQty: '',
-  initialAvgCost: '',
   status: 'enabled',
   remark: '',
 });
@@ -141,7 +139,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     formModel.remark = d.remark ?? '';
     // 期初归档（编辑页只读展示；复制是新建档，期初不跟随）
     formModel.initialQty = asCopy ? '' : (d.initialQty ?? '');
-    formModel.initialAvgCost = asCopy ? '' : (d.initialAvgCost ?? '');
     warningEnabled.value = formModel.minStock !== '' || formModel.maxStock !== '';
   }
 
@@ -184,7 +181,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     return {
       ...buildBase(values),
       initialQty: values.initialQty || undefined,
-      initialAvgCost: values.initialAvgCost || undefined,
       confirmed,
     };
   }

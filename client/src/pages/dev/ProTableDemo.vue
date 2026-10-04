@@ -460,7 +460,11 @@ const remoteData = computed(() => {
     </div>
 
     <!-- entry 形态 -->
-    <div v-if="entryMode" id="entry-demo" class="flex min-h-0 flex-1 flex-col">
+    <div
+      v-if="entryMode"
+      id="entry-demo"
+      class="flex min-h-0 flex-1 flex-col"
+    >
       <div class="flex flex-none items-center gap-[12px] pb-[8px]">
         <button
           type="button"
@@ -491,9 +495,14 @@ const remoteData = computed(() => {
 
     <!-- display 形态 -->
     <template v-else>
-      <div id="display-local" class="flex min-h-[420px] flex-1 flex-col">
+      <div
+        id="display-local"
+        class="flex min-h-[420px] flex-1 flex-col"
+      >
         <div class="min-h-0 flex-1">
           <pro-table
+            v-model:selected-keys="selectedKeys"
+            v-model:sorter="localSorter"
             caption="商品列表（本地）"
             persistence-key="dev-pro-table-display"
             :columns="displayColumns"
@@ -503,8 +512,6 @@ const remoteData = computed(() => {
             :empty="emptyMode ? '未找到匹配商品，试试用空格分开关键词' : undefined"
             :loading="loading"
             :pagination="{ mode: 'local', pageSize: 8 }"
-            v-model:selected-keys="selectedKeys"
-            v-model:sorter="localSorter"
             :summary="[
               { label: '已选', value: `${selectedCount} 项` },
               { label: '库存合计', value: String(displayData.reduce((s, r) => s + Number(r.qty), 0)) },
@@ -540,7 +547,10 @@ const remoteData = computed(() => {
       </div>
 
       <!-- remote 接线样板（服务端分页 + 远程排序） -->
-      <div id="display-remote" class="flex h-[340px] flex-none flex-col">
+      <div
+        id="display-remote"
+        class="flex h-[340px] flex-none flex-col"
+      >
         <div class="flex flex-none pb-[6px] text-[12px] text-black/60">
           远程排序：<span class="remote-sorter-label">{{
             remoteSorter ? `${remoteSorter.key} ${remoteSorter.order ?? '无'}` : '未排序'
@@ -548,19 +558,23 @@ const remoteData = computed(() => {
         </div>
         <div class="min-h-0 flex-1">
           <pro-table
+            v-model:page="remotePage"
+            v-model:page-size="remotePageSize"
+            v-model:sorter="remoteSorter"
             caption="商品列表（远程）"
             :columns="displayColumns"
             :data="remoteData"
             row-key="id"
             remote
             :pagination="{ mode: 'remote', total: displayData.length }"
-            v-model:page="remotePage"
-            v-model:page-size="remotePageSize"
-            v-model:sorter="remoteSorter"
             @row-click="onRowClick"
           >
             <template #actions="{ row }">
-              <button type="button" class="text-[12px] text-[#1677ff]" @click.stop="lastClick = `查看:${row.name}`">
+              <button
+                type="button"
+                class="text-[12px] text-[#1677ff]"
+                @click.stop="lastClick = `查看:${row.name}`"
+              >
                 查看
               </button>
             </template>

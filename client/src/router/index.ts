@@ -10,7 +10,7 @@ declare module 'vue-router' {
     cacheName?: string;
     /** 不入页签、不入 KeepAlive 缓存（如 /dev 演示页） */
     hideTab?: boolean;
-    /** PartnerForm 专用：客户/供应商表单形态 */
+    /** PartnerForm 专用：客户表单形态（2026-10-04 供应商形态随采购域退役，保留联合类型兼容历史页签） */
     kind?: 'customer' | 'supplier';
   }
 }
@@ -24,12 +24,8 @@ const routes: RouteRecordRaw[] = [
   // 送货单打印：独立布局（无侧边栏，241×140 纸张）
   { path: '/sale/print/:id', component: () => import('@/pages/sale/Print.vue') },
   { path: '/sale/return/print/:id', component: () => import('@/pages/sale/PrintReturn.vue') },
-  // 采购单打印/导出长图（A4）
-  { path: '/purchase/print/:id', component: () => import('@/pages/purchase/Print.vue') },
   // 盘点表打印（A4，M5 遗留补齐）
   { path: '/inventory/stocktake/print/:id', component: () => import('@/pages/inventory/StocktakePrint.vue') },
-  // 客户对账单打印（A4，2026-09-24 客户域增强③）：window.print 输出，浏览器另存 PDF 即导出
-  { path: '/customer/statement/:id', component: () => import('@/pages/partner/Statement.vue') },
 
   {
     path: '/',
@@ -52,18 +48,6 @@ const routes: RouteRecordRaw[] = [
       { path: '/product/brand', name: 'ProductBrand', meta: { title: '品牌管理' }, component: () => import('@/pages/product/Brand.vue') },
       { path: '/product/unit', name: 'ProductUnit', meta: { title: '单位管理' }, component: () => import('@/pages/product/Unit.vue') },
 
-      // 采购（M3）
-      { path: '/purchase/list', name: 'PurchaseList', meta: { title: '采购单' }, component: () => import('@/pages/purchase/List.vue') },
-      { path: '/purchase/create', name: 'PurchaseCreate', meta: { title: '采购开单', cacheName: 'PurchaseForm' }, component: () => import('@/pages/purchase/Form.vue') },
-      { path: '/purchase/edit/:id', name: 'PurchaseEdit', meta: { title: '编辑采购单', cacheName: 'PurchaseForm' }, component: () => import('@/pages/purchase/Form.vue') },
-      { path: '/purchase/:id/confirm', name: 'PurchaseConfirm', meta: { title: '采购到货确认' }, component: () => import('@/pages/purchase/Confirm.vue') },
-      { path: '/purchase/return', name: 'PurchaseReturn', meta: { title: '采购退货' }, component: () => import('@/pages/purchase/Return.vue') },
-      // 供应商（2026-09-08 从资料菜单挪入采购；页面文件 2026-09-10 移至 pages/partner；2026-09-23 后端迁 /api/partner/* 与 partner.* 权限码）
-      { path: '/purchase/supplier', name: 'SupplierList', meta: { title: '供应商' }, component: () => import('@/pages/partner/Supplier.vue') },
-      // 供应商页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）
-      { path: '/purchase/supplier/create', name: 'SupplierCreate', meta: { title: '新增供应商', cacheName: 'PartnerForm', kind: 'supplier' }, component: () => import('@/pages/partner/PartnerForm.vue') },
-      { path: '/purchase/supplier/edit/:id', name: 'SupplierEdit', meta: { title: '编辑供应商', cacheName: 'PartnerForm', kind: 'supplier' }, component: () => import('@/pages/partner/PartnerForm.vue') },
-
       // 客户（2026-09-08 从资料/菜单独立为一级菜单；页面文件 2026-09-10 移至 pages/partner；2026-09-23 后端迁 /api/partner/* 与 partner.* 权限码）
       { path: '/customer', name: 'CustomerList', meta: { title: '客户' }, component: () => import('@/pages/partner/Customer.vue') },
       // 客户页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）
@@ -85,11 +69,6 @@ const routes: RouteRecordRaw[] = [
       { path: '/inventory/warning', name: 'InventoryWarning', meta: { title: '库存预警' }, component: () => import('@/pages/inventory/Warning.vue') },
       { path: '/inventory/adjust', name: 'InventoryAdjust', meta: { title: '库存调整' }, component: () => import('@/pages/inventory/Adjust.vue') },
 
-      // 资金（M5）
-      { path: '/fund/receivable', name: 'FundReceivable', meta: { title: '应收' }, component: () => import('@/pages/fund/Receivable.vue') },
-      { path: '/fund/payable', name: 'FundPayable', meta: { title: '应付' }, component: () => import('@/pages/fund/Payable.vue') },
-      { path: '/fund/records', name: 'FundRecords', meta: { title: '收付款记录' }, component: () => import('@/pages/fund/Records.vue') },
-
       // 报表（M6）
       {
         path: '/report/inventory-summary',
@@ -98,7 +77,6 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/report/InventorySummary.vue'),
       },
       { path: '/report/sales', name: 'ReportSales', meta: { title: '销售报表' }, component: () => import('@/pages/report/Sales.vue') },
-      { path: '/report/purchase', name: 'ReportPurchase', meta: { title: '采购报表' }, component: () => import('@/pages/report/Purchase.vue') },
 
       // 系统（M1 收尾：真实页面）
       { path: '/system/user', name: 'SystemUser', meta: { title: '用户管理' }, component: () => import('@/pages/system/User.vue') },
@@ -112,10 +90,8 @@ const routes: RouteRecordRaw[] = [
 
   // 模块根路径统一跳首个子页
   { path: '/product', redirect: '/product/list' },
-  { path: '/purchase', redirect: '/purchase/list' },
   { path: '/sale', redirect: '/sale/pos' },
   { path: '/inventory', redirect: '/inventory/stock' },
-  { path: '/fund', redirect: '/fund/receivable' },
   { path: '/report', redirect: '/report/inventory-summary' },
   { path: '/system', redirect: '/system/user' },
   { path: '/:pathMatch(.*)*', redirect: '/' },

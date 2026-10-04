@@ -203,31 +203,6 @@ const deviationText = computed(() => {
             {{ detailRow.maxStock ?? '—' }}
           </n-descriptions-item>
         </n-descriptions>
-
-        <template v-if="canSeeCost">
-          <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
-            采购信息
-          </h5>
-          <n-descriptions
-            size="small"
-            :column="2"
-            label-placement="left"
-            bordered
-          >
-            <n-descriptions-item label="移动均价">
-              {{ money(detailRow.avgCost) }}
-            </n-descriptions-item>
-            <n-descriptions-item label="最近进价">
-              {{ money(detailRow.lastCostPrice) }}
-            </n-descriptions-item>
-            <n-descriptions-item label="最近入库">
-              {{ dash(detailRow.lastPurchaseDate) }}
-            </n-descriptions-item>
-            <n-descriptions-item label="默认供应商">
-              {{ dash(detailRow.defaultSupplierName) }}
-            </n-descriptions-item>
-          </n-descriptions>
-        </template>
       </template>
       <template #footer>
         <div class="flex justify-end gap-[8px]">

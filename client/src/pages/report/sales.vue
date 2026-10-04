@@ -5,26 +5,20 @@ import { NButton, NDatePicker, NRadioButton, NRadioGroup } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { SalesReportRow } from '@butler/api-contracts';
-import { PAYMENT_METHOD_NAMES } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { money } from '@/utils/format';
-import { isNegMoney } from '@/utils/money';
-import { usePermission } from '@/composables/use-permission';
 
-type GroupBy = 'day' | 'product' | 'customer' | 'paymentMethod';
+type GroupBy = 'day' | 'product' | 'customer';
 
 const GROUP_LABELS: Record<GroupBy, string> = {
   day: '按日',
   product: '按商品',
   customer: '按客户',
-  paymentMethod: '按支付方式',
 };
 
-/** 销售报表（3.6）：日/商品/客户/支付方式维度；成本毛利仅 report.profit 角色（A5） */
-const { has } = usePermission();
-const canSeeProfit = has('report.profit');
+/** 销售报表（3.6）：日/商品/客户维度。2026-10-04 精简：成本/毛利与支付方式维度随资金域/成本体系退役。 */
 const range = ref<[string, string]>([
   dayjs().startOf('month').format('YYYY-MM-DD'),
   dayjs().format('YYYY-MM-DD'),
@@ -51,16 +45,13 @@ const columns = computed<DataTableColumn<SalesReportRow>[]>(() => [
     flex: 1,
     minWidth: 140,
     tooltipField: 'key',
-    valueFormatter: (p) =>
-      groupBy.value === 'paymentMethod'
-        ? String(PAYMENT_METHOD_NAMES[p.value as keyof typeof PAYMENT_METHOD_NAMES] ?? p.value ?? '')
-        : String(p.value ?? ''),
+    valueFormatter: (p) => String(p.value ?? ''),
   },
-  { field: 'orderCount', headerName: '销售单数', width: 100, cellClass: R, headerClass: RH },
+  { field: 'orderCount', headerName: '销售单数', width: 110, cellClass: R, headerClass: RH },
   {
     field: 'salesAmount',
     headerName: '销售额',
-    width: 120,
+    width: 130,
     cellClass: R,
     headerClass: RH,
     cellRenderer: cellRendererFn<SalesReportRow, string>((p) =>
@@ -71,37 +62,11 @@ const columns = computed<DataTableColumn<SalesReportRow>[]>(() => [
   {
     field: 'taxAmount',
     headerName: '其中税额',
-    width: 110,
+    width: 120,
     cellClass: R,
     headerClass: RH,
     valueFormatter: (p) => money(p.value),
   },
-  ...(canSeeProfit
-    ? ([
-        {
-          field: 'costAmount',
-          headerName: '销售成本',
-          width: 120,
-          cellClass: R,
-          headerClass: RH,
-          valueFormatter: (p) => money(p.value),
-        },
-        {
-          field: 'grossProfit',
-          headerName: '毛利',
-          width: 120,
-          cellClass: R,
-          headerClass: RH,
-          cellRenderer: cellRendererFn<SalesReportRow, string | null>((p) =>
-            h(
-              'span',
-              { style: { color: p.value != null && isNegMoney(p.value) ? '#ff4d4f' : undefined } },
-              money(p.value),
-            ),
-          ),
-        },
-      ] as DataTableColumn<SalesReportRow>[])
-    : []),
 ]);
 
 function onRangeChange(v: [string, string] | null) {
@@ -146,10 +111,6 @@ function onGroupChange(v: string) {
           />
         </template>
       </n-button>
-      <span
-        v-if="!canSeeProfit"
-        style="color: rgba(0, 0, 0, 0.45)"
-      >成本与毛利仅管理员可见</span>
     </div>
     <data-table
       row-key="key"

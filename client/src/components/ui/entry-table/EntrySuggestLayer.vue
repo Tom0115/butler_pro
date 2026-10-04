@@ -169,7 +169,11 @@ watch(
         </div>
       </template>
       <!-- 渲染上限提示（use-suggest 截断时）：候选场景本质是搜索过滤，引导继续打字优于千行浏览 -->
-      <div v-if="truncated" class="entry-suggest-cap" aria-hidden="true">
+      <div
+        v-if="truncated"
+        class="entry-suggest-cap"
+        aria-hidden="true"
+      >
         已显示前 {{ items.length }} 条，继续输入缩小范围
       </div>
     </div>

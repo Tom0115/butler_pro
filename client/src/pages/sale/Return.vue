@@ -2,9 +2,8 @@
 defineOptions({ name: 'SaleReturn' });
 import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NTag } from 'naive-ui';
-import type { ValueFormatterParams } from 'ag-grid-community';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { PAYMENT_METHOD_NAMES, type SaleReturnDto } from '@butler/api-contracts';
+import type { SaleReturnDto } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
 import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
@@ -79,7 +78,7 @@ const columns = computed<DataTableColumn<SaleReturnDto>[]>(() => [
   {
     field: 'diffAmount',
     headerName: '差价',
-    width: 90,
+    width: 110,
     cellRenderer: cellRendererFn<SaleReturnDto, string>((p) =>
       h(
         'span',
@@ -96,23 +95,6 @@ const columns = computed<DataTableColumn<SaleReturnDto>[]>(() => [
         money(p.value),
       ),
     ),
-  },
-  {
-    field: 'refundMethod',
-    headerName: '结算',
-    width: 130,
-    valueFormatter: (p: ValueFormatterParams<SaleReturnDto, SaleReturnDto['refundMethod']>) =>
-      p.data
-        ? `${PAYMENT_METHOD_NAMES[p.data.refundMethod]}（${
-            cmpMoney(p.data.diffAmount, '0') > 0
-              ? '补收'
-              : cmpMoney(p.data.diffAmount, '0') < 0
-                ? p.data.refundMethod === 'credit'
-                  ? '冲减应收'
-                  : '退款'
-                : '—'
-          }）`
-        : '',
   },
   {
     field: 'status',
@@ -190,8 +172,8 @@ const columns = computed<DataTableColumn<SaleReturnDto>[]>(() => [
     </h4>
     <div style="margin-bottom: 16px; display: flex; gap: 8px">
       <search-input
-        :search-button="false"
         v-model:value="keyword"
+        :search-button="false"
         placeholder="退货单号 / 客户"
         style="width: 220px"
         @update:value="() => setPage(1)"

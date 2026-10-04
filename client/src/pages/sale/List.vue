@@ -5,10 +5,7 @@ import FilterBar from '@/components/ui/FilterBar.vue';
 import { NButton, NCheckbox, NPopconfirm, NSelect, NTabPane, NTabs, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
-  PAYMENT_METHOD_NAMES,
   SALES_ORDER_STATUS_NAMES,
-  SALES_PAYMENT_STATUS_NAMES,
-  type PaymentMethod,
   type SalesItemSummaryDto,
   type SalesOrderDto,
   type SalesOrderStatus,
@@ -104,7 +101,7 @@ onMounted(() => {
 const { mutate: cancelMutate } = useMutation({
   mutationFn: (args: { id: number; cancelReason: string }) => salesApi.salesCancel(args),
   onSuccess: () => {
-    toastSuccess('已作废（库存与账款已回滚）');
+    toastSuccess('已作废（库存已回滚）');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
   },
@@ -168,26 +165,6 @@ const columns = computed<DataTableColumn<SalesOrderDto>[]>(() => [
     valueFormatter: (p) => p.value ?? '散客',
   },
   { field: 'totalAmount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
-  { field: 'paidAmount', headerName: '已收', width: 100, valueFormatter: (p) => money(p.value) },
-  {
-    field: 'paymentStatus',
-    headerName: '收款',
-    width: 90,
-    cellRenderer: cellRendererFn<SalesOrderDto, SalesOrderDto['paymentStatus']>((p) =>
-      h(
-        NTag,
-        { type: p.value === 'paid' ? 'success' : p.value === 'partial' ? 'warning' : 'error' },
-        () => (p.value != null ? SALES_PAYMENT_STATUS_NAMES[p.value] : ''),
-      ),
-    ),
-  },
-  {
-    field: 'paymentMethod',
-    headerName: '方式',
-    width: 80,
-    valueFormatter: (p) =>
-      p.value != null ? PAYMENT_METHOD_NAMES[p.value as PaymentMethod] : '',
-  },
   // 开票（D11）：未开票降噪 —；待开票 橙标"待开"（清单发会计未回的跟进清单）；已开票绿标票种。
   // 悬停显示发票号（按号追溯也可直接在搜索框输入发票号）
   {

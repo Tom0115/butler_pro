@@ -19,7 +19,10 @@ const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.per
   <div class="flex h-screen flex-col overflow-hidden">
     <app-header />
     <div class="flex min-h-0 flex-1">
-      <app-sidebar-nav :menus="menus" :permissions="permissions" />
+      <app-sidebar-nav
+        :menus="menus"
+        :permissions="permissions"
+      />
       <div
         class="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#e7eef6] pr-[16px] pb-[10px]"
       >
@@ -30,7 +33,10 @@ const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.per
         <main class="mt-[8px] flex min-h-0 flex-1 rounded-[3px] bg-white">
           <router-view v-slot="{ Component }">
             <keep-alive :include="tabbar.cachedNames">
-              <component :is="Component" :key="route.fullPath" />
+              <component
+                :is="Component"
+                :key="route.fullPath"
+              />
             </keep-alive>
           </router-view>
         </main>

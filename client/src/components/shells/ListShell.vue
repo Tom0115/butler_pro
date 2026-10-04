@@ -6,7 +6,10 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
 
 <template>
   <div class="flex-1 min-h-0 bg-white flex flex-col overflow-hidden">
-    <div v-if="$slots.stat" class="flex-none border-b border-[#EFEFF5]">
+    <div
+      v-if="$slots.stat"
+      class="flex-none border-b border-[#EFEFF5]"
+    >
       <slot name="stat" />
     </div>
 

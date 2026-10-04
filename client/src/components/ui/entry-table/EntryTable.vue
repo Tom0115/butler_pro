@@ -390,24 +390,30 @@ defineExpose({
     :style="{ '--et-idx-w': `${IDX_COL_WIDTH}px` }"
   >
     <div class="entry-table-wrap">
-      <table ref="tableEl" class="entry-table">
+      <table
+        ref="tableEl"
+        class="entry-table"
+      >
         <caption class="sr-only">
           {{
             caption
           }}
         </caption>
         <colgroup>
-          <col class="idx-col" />
+          <col class="idx-col">
           <col
             v-for="col in visibleColumns"
             :key="col.key"
             :ref="setColEl(col.key)"
             :style="{ width: effectiveWidth(col) }"
-          />
+          >
         </colgroup>
         <thead>
           <tr>
-            <th class="idx" scope="col">
+            <th
+              class="idx"
+              scope="col"
+            >
               <!-- 列显隐配置入口（面板视图与拖拽逻辑在子组件，数据面经 props/emits 对接）；
                    关闭入口时回退显示 # -->
               <column-settings-panel
@@ -419,7 +425,9 @@ defineExpose({
                 @order="setOrder"
                 @reset="resetColumns"
               />
-              <template v-else> # </template>
+              <template v-else>
+                #
+              </template>
             </th>
             <th
               v-for="col in visibleColumns"
@@ -447,7 +455,10 @@ defineExpose({
             <td class="idx">
               <span class="idx-num">{{ ri + 1 }}</span>
               <!-- 固定行文档（fixedRows）无行操作：不渲染 .row-ops（CSS 的序号让位也随之不生效，悬停恒显序号） -->
-              <span v-if="!fixedRows" class="row-ops">
+              <span
+                v-if="!fixedRows"
+                class="row-ops"
+              >
                 <button
                   type="button"
                   class="row-op is-add"
@@ -456,7 +467,11 @@ defineExpose({
                   aria-label="在下方插入一行"
                   @click="requestInsert(ri + 1)"
                 >
-                  <ui-icon name="plus" :size="12" :stroke-width="2.5" />
+                  <ui-icon
+                    name="plus"
+                    :size="12"
+                    :stroke-width="2.5"
+                  />
                 </button>
                 <button
                   type="button"
@@ -466,7 +481,11 @@ defineExpose({
                   aria-label="删除本行"
                   @click="requestDelete(ri)"
                 >
-                  <ui-icon name="minus" :size="12" :stroke-width="2.5" />
+                  <ui-icon
+                    name="minus"
+                    :size="12"
+                    :stroke-width="2.5"
+                  />
                 </button>
               </span>
             </td>
@@ -486,7 +505,12 @@ defineExpose({
               @click="onCellClick(row, ri, col)"
             >
               <div class="entry-cell-inner">
-                <slot v-if="col.slot" :name="col.slot" :row="row" :index="ri" />
+                <slot
+                  v-if="col.slot"
+                  :name="col.slot"
+                  :row="row"
+                  :index="ri"
+                />
                 <input
                   v-else-if="isActive(row, col.key)"
                   :ref="(el) => setActiveInputEl(el, ri, col.key)"
@@ -503,7 +527,7 @@ defineExpose({
                   @keydown="onCellKeydown($event, ri, col)"
                   @keydown.esc="onCellKeydownEscape"
                   @blur="onCellBlur($event, ri, col)"
-                />
+                >
                 <span
                   v-else
                   class="entry-text"
@@ -514,8 +538,7 @@ defineExpose({
                   }"
                   :data-placeholder="col.placeholder ?? col.emptyDefault"
                   :title="cellErrorOf(ri, col.key) ?? warnBelowText(row, col) ?? displayTitle(row, col)"
-                  >{{ cellText(row, col) }}</span
-                >
+                >{{ cellText(row, col) }}</span>
               </div>
             </td>
           </tr>
@@ -537,13 +560,23 @@ defineExpose({
       />
     </div>
     <!-- 表外固定合计条（与列解耦）：单据级汇总不随列序/显隐/横滚移动，滚动区只滚明细 -->
-    <div v-if="totals" class="entry-totals">
+    <div
+      v-if="totals"
+      class="entry-totals"
+    >
       <span class="entry-totals-label">{{ totalsLabel }}</span>
-      <span v-for="seg in totals" :key="seg.label" class="entry-totals-item">
+      <span
+        v-for="seg in totals"
+        :key="seg.label"
+        class="entry-totals-item"
+      >
         <span class="seg-label">{{ seg.label }}</span>
         <span class="seg-value">{{ seg.value }}</span>
       </span>
-      <span v-if="totalsNote" class="entry-totals-note">{{ totalsNote }}</span>
+      <span
+        v-if="totalsNote"
+        class="entry-totals-note"
+      >{{ totalsNote }}</span>
     </div>
   </div>
 </template>

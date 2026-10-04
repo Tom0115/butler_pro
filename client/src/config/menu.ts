@@ -64,39 +64,6 @@ export const MENU: MenuDef[] = [
     ],
   },
   {
-    key: '/purchase',
-    label: '采购',
-    icon: 'shopping-cart',
-    permission: 'purchase.view',
-    modules: [
-      {
-        title: '采购',
-        actions: [
-          {
-            label: '供应商管理',
-            path: '/purchase/supplier',
-            permission: 'partner.view',
-            plus: {
-              label: '新增供应商',
-              path: '/purchase/supplier/create',
-              permission: 'partner.manage',
-            },
-          },
-          {
-            label: '采购单列表',
-            path: '/purchase/list',
-            plus: {
-              label: '新增采购单',
-              path: '/purchase/create',
-              permission: 'purchase.manage',
-            },
-          },
-          { label: '采购退货', path: '/purchase/return', permission: 'purchase.manage' },
-        ],
-      },
-    ],
-  },
-  {
     key: '/sale',
     label: '销售',
     icon: 'store',
@@ -126,7 +93,7 @@ export const MENU: MenuDef[] = [
             path: '/inventory/stocktake',
             permission: 'inventory.stocktake',
           },
-          { label: '报损报溢', path: '/inventory/adjust', permission: 'inventory.adjust' },
+          { label: '库存调整', path: '/inventory/adjust', permission: 'inventory.adjust' },
         ],
       },
       {
@@ -140,22 +107,6 @@ export const MENU: MenuDef[] = [
     ],
   },
   {
-    key: '/fund',
-    label: '资金',
-    icon: 'dollar',
-    permission: 'fund.view',
-    modules: [
-      {
-        title: '收支',
-        actions: [
-          { label: '收款', path: '/fund/receivable' },
-          { label: '付款', path: '/fund/payable' },
-        ],
-      },
-      { title: '收付', actions: [{ label: '收付款记录', path: '/fund/records' }] },
-    ],
-  },
-  {
     key: '/report',
     label: '报表',
     icon: 'chart-column',
@@ -164,9 +115,8 @@ export const MENU: MenuDef[] = [
       {
         title: '经营',
         actions: [
-          { label: '进销存汇总', path: '/report/inventory-summary' },
+          { label: '库存汇总', path: '/report/inventory-summary' },
           { label: '销售报表', path: '/report/sales' },
-          { label: '采购报表', path: '/report/purchase' },
         ],
       },
     ],

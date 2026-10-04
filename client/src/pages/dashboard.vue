@@ -12,7 +12,6 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import StatStrip from '@/components/ui/StatStrip.vue';
 import { money } from '@/utils/format';
 import { moneyToNumber } from '@/utils/money';
-import { usePermission } from '@/composables/use-permission';
 
 // 按需注册 echarts 模块（全量注册会显著增大包体）
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
@@ -26,10 +25,9 @@ interface LatestOrder {
   createdAt: string;
 }
 
-/** 仪表盘（3.7）：指标卡 + 待办提醒 + 近 30 天销售趋势 + 今日最新销售单（M6） */
+/** 仪表盘（3.7）：指标卡 + 待办提醒 + 近 30 天销售趋势 + 今日最新销售单。
+ *  2026-10-04 精简：毛利/采购额/逾期采购/应收应付随采购域、资金域与成本体系退役。 */
 const router = useRouter();
-const { has } = usePermission();
-const canSeeProfit = has('report.profit');
 
 const { data: dashData } = useQuery({
   queryKey: ['report', 'dashboard'],
@@ -58,28 +56,22 @@ const trendOption = computed(() => {
   };
 });
 
-// 关键数据条（对标智慧记"关键数据"）：今日/本月销售额与毛利、今日采购额
+// 关键数据条（对标智慧记"关键数据"）：今日/本月销售额
 const keyStats = computed(() => [
   { label: '今日销售额', value: money(d.value?.todaySales ?? 0) },
-  ...(canSeeProfit ? [{ label: '今日毛利', value: money(d.value?.todayProfit ?? 0) }] : []),
   { label: '本月销售额', value: money(d.value?.monthSales ?? 0) },
-  ...(canSeeProfit ? [{ label: '本月毛利', value: money(d.value?.monthProfit ?? 0) }] : []),
-  { label: '今日采购额', value: money(d.value?.purchaseToday ?? 0) },
 ]);
 
 // 常用功能快捷入口（对标智慧记工作台"常用功能"）
 const quickLinks = [
   { label: '销售开单', path: '/sale/pos' },
-  { label: '采购开单', path: '/purchase/create' },
   { label: '商品列表', path: '/product/list' },
   { label: '库存查询', path: '/inventory/stock' },
-  { label: '收付款', path: '/fund/records' },
   { label: '客户', path: '/customer' },
 ];
 
 const todos = computed<Array<{ label: string; count: number; path: string }>>(() => [
   { label: '库存预警商品', count: d.value?.warningCount ?? 0, path: '/inventory/warning' },
-  { label: '在途超期采购单', count: d.value?.overduePoCount ?? 0, path: '/purchase/list' },
 ]);
 
 function go(path?: string) {
@@ -151,22 +143,6 @@ const latestColumns: DataTableColumn<LatestOrder>[] = [
               <div :style="{ fontSize: '22px', fontWeight: 700, color: t.count > 0 ? '#fa541c' : '#52c41a' }">
                 {{ t.count }}
               </div>
-            </n-card>
-          </n-grid-item>
-          <n-grid-item>
-            <n-card
-              size="small"
-              hoverable
-              style="cursor: pointer"
-              @click="go('/fund/receivable')"
-            >
-              <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">应收账款总额</span>
-              <div style="font-size: 20px; font-weight: 700">
-                {{ money(d?.receivableTotal ?? 0) }}
-              </div>
-              <span style="color: rgba(0, 0, 0, 0.45); font-size: 14px">
-                应付：{{ money(d?.payableTotal ?? 0) }}
-              </span>
             </n-card>
           </n-grid-item>
         </n-grid>

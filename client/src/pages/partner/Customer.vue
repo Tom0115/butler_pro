@@ -9,7 +9,6 @@ import {
   CUSTOMER_STATUS,
   CUSTOMER_STATUS_NAMES,
   type CustomerDto,
-  type CustomerListRowDto,
 } from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
 import { DataTable, cellRendererFn, useAgGridApi } from '@/components/ui/data-table';
@@ -18,16 +17,15 @@ import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
-import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
-import { money } from '@/utils/format';
+import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import CustomerDetailDrawer from './CustomerDetailDrawer.vue';
 
 const DISABLED_TAG_COLOR = { color: 'rgba(0,0,0,.38)', textColor: '#fff', borderColor: 'transparent' };
 
 /**
- * 客户管理（REQUIREMENTS 3.1/5.7，2026-09-15 按商品列表同款布局重写）：
- * 筛选（搜索 + 欠款 select）+ 批量删除 + 操作列（查看详情/收款/对账/更多：修改、删除）；
- * 新增/编辑跳 PartnerForm 页面表单；名称唯一由后端拦截，余额按流水实时推导。
+ * 客户管理（REQUIREMENTS 3.1/5.7）：筛选（搜索 + 状态）+ 批量删除 + 操作列
+ * （查看详情/更多：修改、删除）；新增/编辑跳 PartnerForm 页面表单；名称唯一由后端拦截。
+ * 2026-10-04 精简：欠款筛选/欠款列/收款/对账随资金域退役。
  */
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -39,14 +37,6 @@ const keywordsDraft = ref('');
 const keywords = ref('');
 const { page, pageSize, setPage, pagination } = usePagination();
 
-// 欠款筛选：全部客户 / 零欠款客户（余额 ≤ 0，含预收多收）/ 有欠款客户（余额 > 0）
-const ALL_DEBT = 'all';
-const debtFilter = ref<typeof ALL_DEBT | 'zero' | 'owe'>(ALL_DEBT);
-const debtOptions: Array<{ label: string; value: typeof ALL_DEBT | 'zero' | 'owe' }> = [
-  { label: '全部客户', value: ALL_DEBT },
-  { label: '零欠款客户', value: 'zero' },
-  { label: '有欠款客户', value: 'owe' },
-];
 // 状态筛选（2026-09-24）：默认全部（档案管理视角含停用）；停用客户退出开单候选但档案保留
 const ALL_STATUS = 'all';
 const statusFilter = ref<typeof ALL_STATUS | 'enabled' | 'disabled'>(ALL_STATUS);
@@ -65,13 +55,12 @@ function applySearch() {
 }
 
 const listQuery = useQuery({
-  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, debtFilter, statusFilter }],
+  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, statusFilter }],
   queryFn: () =>
     partnerApi.customerList({
       page: page.value,
       pageSize: pageSize.value,
       keyword: keywords.value || undefined,
-      debtFilter: debtFilter.value === ALL_DEBT ? undefined : debtFilter.value,
       status: statusFilter.value === ALL_STATUS ? undefined : statusFilter.value,
     }),
   placeholderData: (prev) => prev,
@@ -90,19 +79,6 @@ function openEdit(row: CustomerDto) {
 const detailRow = ref<CustomerDto | null>(null);
 function openDetail(row: CustomerDto) {
   detailRow.value = row;
-}
-
-// 收款：占位（M5+ 资金模块落地后接入）
-function receivePaymentPlaceholder() {
-  toastInfo('收款功能建设中，敬请期待');
-}
-/** 对账单：跳打印页（当月缺省，页内可改期间；打印/另存 PDF） */
-function openStatement(row: CustomerDto) {
-  const start = new Date();
-  start.setDate(1);
-  const fmt = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  window.open(`/customer/statement/${row.id}?start=${fmt(start)}&end=${fmt(new Date())}`, '_blank');
 }
 
 const { mutateAsync: deleteMutate } = useMutation({
@@ -124,11 +100,11 @@ function confirmDelete(row: CustomerDto) {
 }
 
 // ---------------- 批量操作（多选行 → 删除，仅此一项） ----------------
-const apiRef = useAgGridApi<CustomerListRowDto>();
+const apiRef = useAgGridApi<CustomerDto>();
 const gridHandle = { apiRef };
 const selectedCount = ref(0);
 
-const tableGridOptions: DataTableGridOptions<CustomerListRowDto> = {
+const tableGridOptions: DataTableGridOptions<CustomerDto> = {
   rowSelection: {
     mode: 'multiRow',
     checkboxes: true,
@@ -157,7 +133,7 @@ function afterBatch() {
   void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
 }
 
-// 批量删除：被销售单/收款记录引用的客户由服务端跳过并回报
+// 批量删除：被销售单/退换货单引用的客户由服务端跳过并回报
 const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
   mutationFn: (ids: number[]) => partnerApi.customerBatchDelete({ ids }),
   onSuccess: (r) => {
@@ -177,7 +153,7 @@ const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
 function confirmBatchDelete(ids: number[]) {
   dialog.warning({
     title: '批量删除客户',
-    content: `确定删除已选的 ${ids.length} 个客户？已有销售单或收款记录的客户会被跳过。`,
+    content: `确定删除已选的 ${ids.length} 个客户？已有销售单或退换货单的客户会被跳过。`,
     positiveText: '删除',
     negativeText: '取消',
     onPositiveClick: () => batchDeleteMutate(ids),
@@ -193,10 +169,10 @@ function onBatchAction(key: string | number) {
   if (key === 'delete') confirmBatchDelete(ids);
 }
 
-// ---------------- 操作列：查看详情 / 收款 / 对账 / 更多（停用、修改、删除） ----------------
+// ---------------- 操作列：查看详情 / 更多（停用、修改、删除） ----------------
 /** 行内启停（2026-09-24）：update 是全量替换语义（无 optional 缺省），行数据现成全字段原样回传 + 翻转状态 */
 const { mutateAsync: toggleStatusMutate } = useMutation({
-  mutationFn: (row: CustomerListRowDto) =>
+  mutationFn: (row: CustomerDto) =>
     partnerApi.customerUpdate({
       id: row.id,
       name: row.name,
@@ -208,8 +184,6 @@ const { mutateAsync: toggleStatusMutate } = useMutation({
       taxNo: row.taxNo,
       bankName: row.bankName,
       bankAccount: row.bankAccount,
-      openingBalance: row.openingBalance,
-      creditLimit: row.creditLimit,
       remark: row.remark,
       status: row.status === CUSTOMER_STATUS.ENABLED ? 'disabled' : 'enabled',
     }),
@@ -226,18 +200,18 @@ function rowMoreActions(row: CustomerDto): DropdownOption[] {
   ];
 }
 function onMoreAction(row: CustomerDto, key: string | number) {
-  if (key === 'toggle') toggleStatusMutate(row as CustomerListRowDto);
+  if (key === 'toggle') toggleStatusMutate(row);
   if (key === 'edit') openEdit(row);
   if (key === 'delete') confirmDelete(row);
 }
 
-const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
+const columns = computed<DataTableColumn<CustomerDto>[]>(() => [
   { field: 'name', headerName: '客户名称', width: 200, tooltipField: 'name' },
   {
     field: 'status',
     headerName: '状态',
     width: 80,
-    cellRenderer: cellRendererFn<CustomerListRowDto, string>((p) =>
+    cellRenderer: cellRendererFn<CustomerDto, string>((p) =>
       h(
         NTag,
         p.value === CUSTOMER_STATUS.ENABLED
@@ -266,12 +240,6 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
     valueFormatter: (p: { value?: string | null }) => p.value ?? '—',
   },
   {
-    field: 'balance',
-    headerName: '客户欠款',
-    width: 110,
-    valueFormatter: (p) => money(p.value),
-  },
-  {
     field: 'remark',
     headerName: '备注',
     flex: 1,
@@ -284,9 +252,9 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
         {
           colId: 'actions',
           headerName: '操作',
-          width: 280,
+          width: 190,
           pinned: 'right' as const,
-          cellRenderer: cellRendererFn<CustomerListRowDto, unknown>((p) => {
+          cellRenderer: cellRendererFn<CustomerDto, unknown>((p) => {
             const row = p.data;
             if (!row) return null;
             return h(
@@ -302,26 +270,6 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
                     onClick: () => openDetail(row),
                   },
                   () => '查看',
-                ),
-                h(
-                  NButton,
-                  {
-                    text: true,
-                    type: 'primary',
-                    size: 'small',
-                    onClick: () => receivePaymentPlaceholder(),
-                  },
-                  () => '收款',
-                ),
-                h(
-                  NButton,
-                  {
-                    text: true,
-                    type: 'primary',
-                    size: 'small',
-                    onClick: () => openStatement(row),
-                  },
-                  () => '对账',
                 ),
                 h(
                   NDropdown,
@@ -341,7 +289,7 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
             );
           }),
         },
-      ] as DataTableColumn<CustomerListRowDto>[])
+      ] as DataTableColumn<CustomerDto>[])
     : []),
 ]);
 </script>
@@ -358,15 +306,6 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
           @search="applySearch"
         />
         <div class="flex items-center gap-[8px]">
-          <span class="whitespace-nowrap text-black/65">欠款</span>
-          <n-select
-            v-model:value="debtFilter"
-            :options="debtOptions"
-            style="width: 160px"
-            @update:value="onFilterChange"
-          />
-        </div>
-        <div class="flex items-center gap-[8px]">
           <span class="whitespace-nowrap text-black/65">状态</span>
           <n-select
             v-model:value="statusFilter"
@@ -379,9 +318,15 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
     </template>
     <template #toolbar>
       <template v-if="canManage">
-        <n-button type="primary" @click="openCreate">
+        <n-button
+          type="primary"
+          @click="openCreate"
+        >
           <template #icon>
-            <ui-icon name="plus" :size="14" />
+            <ui-icon
+              name="plus"
+              :size="14"
+            />
           </template>
           新增客户
         </n-button>
@@ -391,7 +336,11 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
           :disabled="!selectedCount"
           @select="onBatchAction"
         >
-          <n-button icon-placement="right" :disabled="!selectedCount" :loading="batching">
+          <n-button
+            icon-placement="right"
+            :disabled="!selectedCount"
+            :loading="batching"
+          >
             <template #icon>
               <ui-icon name="chevron-down" />
             </template>
@@ -403,7 +352,10 @@ const columns = computed<DataTableColumn<CustomerListRowDto>[]>(() => [
     <template #toolbar-right>
       <n-button @click="() => refetch()">
         <template #icon>
-          <ui-icon name="refresh" :size="14" />
+          <ui-icon
+            name="refresh"
+            :size="14"
+          />
         </template>
       </n-button>
     </template>

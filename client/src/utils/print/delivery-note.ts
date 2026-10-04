@@ -1,5 +1,4 @@
 import type { SalesOrderDto } from '@butler/api-contracts';
-import { PAYMENT_METHOD_NAMES } from '@butler/api-contracts';
 import { toCapitalAmount } from '@/utils/capital';
 import { money } from '@/utils/format';
 import { cmpMoney, sumText } from '@/utils/money';
@@ -94,9 +93,9 @@ export function buildDeliveryNoteTask(
   pos = withOffset(PAGE_W_MM - MARGIN_X_MM - bodyW * 0.38, 116, ox, oy);
   lodop.ADD_PRINT_TEXT(pos.top, pos.left, `${bodyW * 0.38}mm`, '6mm', `大写：${toCapitalAmount(d.totalAmount)}`);
 
-  // 脚注：签字位 / 结算方式 / 制单
+  // 脚注：签字位 / 制单（2026-10-04 恒现结精简：结算方式不再落库展示）
   lodop.SET_PRINT_STYLE('Bold', 0);
   pos = withOffset(MARGIN_X_MM, 126, ox, oy);
-  const footer = `经手人签字：______________　　结算方式：${PAYMENT_METHOD_NAMES[d.paymentMethod]}　　制单：${d.creatorName}`;
+  const footer = `经手人签字：______________　　制单：${d.creatorName}`;
   lodop.ADD_PRINT_TEXT(pos.top, pos.left, `${bodyW}mm`, '6mm', footer);
 }

@@ -349,7 +349,7 @@ function cancel() {
         </n-form-item>
       </div>
 
-      <!-- 初始库存/初始成本为建档归档：新建可填，编辑只读展示（改库存走库存调整，成本由入库按 A3 重算） -->
+      <!-- 初始库存为建档归档：新建可填，编辑只读展示（改库存走库存调整） -->
       <table class="mt-[12px] w-full max-w-[1040px] border-collapse text-[14px]">
         <thead>
           <tr class="bg-[#fafafa]">
@@ -374,28 +374,7 @@ function cancel() {
                       class="cursor-help text-black/35"
                     />
                   </template>
-                  启用本软件前已有的库存，录入后成本与毛利才算得准
-                </n-tooltip>
-              </span>
-            </th>
-            <th
-              v-if="canSeeCost"
-              class="border border-[#f0f0f0] py-[10px] text-center font-semibold text-black/88"
-            >
-              <span class="inline-flex items-center justify-center gap-[4px]">
-                初始成本
-                <n-tooltip
-                  v-if="isCreate"
-                  :style="{ maxWidth: '240px' }"
-                >
-                  <template #trigger>
-                    <ui-icon
-                      name="circle-help"
-                      :size="13"
-                      class="cursor-help text-black/35"
-                    />
-                  </template>
-                  初始库存的进货单价，作为移动加权均价的初值
+                  启用本软件前已有的库存
                 </n-tooltip>
               </span>
             </th>
@@ -416,20 +395,6 @@ function cancel() {
                 class="w-full"
               />
               <span v-else>{{ formModel.initialQty || '0.00' }}</span>
-            </td>
-            <td
-              v-if="canSeeCost"
-              class="border border-[#f0f0f0] px-[12px] py-[8px]"
-            >
-              <money-input
-                v-if="isCreate"
-                v-model:model-value="formModel.initialAvgCost"
-                :precision="2"
-                min="0"
-                placeholder="作为移动加权均价初值"
-                class="w-full"
-              />
-              <span v-else>{{ formModel.initialAvgCost || '—' }}</span>
             </td>
           </tr>
         </tbody>

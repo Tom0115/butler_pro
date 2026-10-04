@@ -4,7 +4,10 @@
     align="center"
     class="h-[64px] flex-none bg-[#e7eef6] px-[20px]"
   >
-    <n-flex align="center" class="select-none gap-[10px]">
+    <n-flex
+      align="center"
+      class="select-none gap-[10px]"
+    >
       <n-flex
         justify="center"
         align="center"

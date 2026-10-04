@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { DEFAULT_TAX_RATE, type OrderSettleMethod } from '@butler/api-contracts';
+import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
-import PaymentMethodSelect from '@/components/domain/PaymentMethodSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import { LineAmountPreview, RemoveLineIcon } from '@/components/ui/line-items';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
@@ -30,7 +29,8 @@ const emit = defineEmits<{ close: [] }>();
 /**
  * 新增销售退换货弹窗（3.3 / D6）：一张单覆盖退货与换货。
  * 关联原销售单 → 带出客户与商品（退回行默认原售价）；换出行按现售价。
- * 差价 = 换出 - 退回（>0 客户补收 / <0 退现款 / credit 冲减应收）。
+ * 差价 = 换出 - 退回（>0 客户补收 / <0 退客户 / =0 无）。
+ * 恒现结（2026-10-04 精简）：不再记结算方式，差价只记金额。
  * 支持 ?from=<salesOrderId> 直达带入（销售单列表"退换货"入口）。
  */
 const route = useRoute();
@@ -40,14 +40,12 @@ const formRef = ref<FormInst | null>(null);
 const initialModel = () => ({
   salesOrderId: null as number | null,
   customerId: null as number | null,
-  refundMethod: 'cash' as OrderSettleMethod,
   remark: '',
   items: [{ direction: 'in' as Direction }] as ReturnItemRow[],
 });
 const formModel = reactive<{
   salesOrderId: number | null;
   customerId: number | null;
-  refundMethod: OrderSettleMethod;
   remark: string;
   items: ReturnItemRow[];
 }>(initialModel());
@@ -118,14 +116,12 @@ const { mutateAsync: createAsync, isPending: creating } = useMutation({
   mutationFn: (values: {
     salesOrderId?: number | null;
     customerId?: number | null;
-    refundMethod: OrderSettleMethod;
     remark?: string;
     items: ReturnItemRow[];
   }) =>
     saleReturnApi.saleReturnCreate({
       salesOrderId: values.salesOrderId ?? null,
       customerId: values.customerId ?? null,
-      refundMethod: values.refundMethod,
       remark: values.remark?.trim() || null,
       items: values.items
         .filter((i) => i.productId != null && cmpMoney(i.qty ?? '0', '0') > 0)
@@ -158,7 +154,6 @@ async function handleOk(): Promise<boolean> {
     await createAsync({
       salesOrderId: formModel.salesOrderId,
       customerId: formModel.customerId,
-      refundMethod: formModel.refundMethod,
       remark: formModel.remark,
       items: formModel.items,
     });
@@ -375,17 +370,6 @@ const poOptions = computed(() =>
             </span>
           </span>
         </div>
-        <n-form-item
-          label="差价结算方式"
-          path="refundMethod"
-          style="margin-bottom: 0"
-        >
-          <payment-method-select
-            v-model:value="formModel.refundMethod"
-            credit="offset"
-            style="width: 150px"
-          />
-        </n-form-item>
       </div>
     </n-form>
     <template #footer>
