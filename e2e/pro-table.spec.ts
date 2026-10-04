@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // ProTable 统一表格（TanStack v9 引擎）的核心行为链回归护栏：
 // - entry 组（27 例）：从 entry-table.spec.ts 移植——键盘流/候选竞态/校验标记/列宽列配置
 //   持久化等行为契约不变，选择器换 .pt-*（.entry-cell → .pt-cell 等），载体 /dev/pro-table?mode=entry
-// - display 组（19 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
+// - display 组（20 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
 //   sticky 与滚动投影/手柄归属（AG Grid 原生语义）与层叠阶梯/右固定列左缘手柄反向拖拽/
 //   固定列调宽上限 cap/同侧多列固定偏移实时跟随/总宽不变式与拖宽不动他列/拖宽跨界阴影同帧/
 //   面板固定/空态/加载遮罩/行双击豁免键
@@ -1485,6 +1485,63 @@ test.describe('ProTable display 形态', () => {
     const w2 = await wOf();
     expect(w2.actions).toBe('150px'); // 120 + 30（左缘反向）
     expect(w2.status).toBe('120px'); // 纹丝不动
+  });
+
+  test('拖弹性列会话钉宽（AG Grid resize-wins-over-flex）：中途其他列纹丝不动、松手填充列上线', async ({ page }) => {
+    // 根因回归（2026-10-04 首页复现）：拖唯一弹性列（demo 的规格）时它被物化为 px，全表
+    // 无 auto 列而 width 判定读引擎静止源仍放开 100%——欠溢出盈余被浏览器按比例摊，其他列
+    // 中途漂移、松手填充列上线才弹回。修法 = 会话中 width 钉 Σpx（AG Grid 拖拽冻结语义）
+    const specTh = page.locator(`${DT} thead th`, { hasText: '规格' });
+    const box = await specTh.boundingBox();
+    expect(box).toBeTruthy();
+    const startX = box!.x + box!.width - 3;
+    const y = box!.y + box!.height / 2;
+    const read = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('#display-local .pt-root');
+        const ths = [...root.querySelectorAll('thead th')] as HTMLElement[];
+        const cols = [...root.querySelectorAll('colgroup col')] as HTMLElement[];
+        const r = (label: string) => {
+          const i = ths.findIndex((t) => t.textContent?.trim() === label);
+          return {
+            def: cols[i].style.width || '(auto)',
+            rendered: Math.round(ths[i].getBoundingClientRect().width),
+          };
+        };
+        return {
+          name: r('名称'),
+          code: r('编码'),
+          brand: r('品牌'),
+          spec: r('规格'),
+          actions: r('操作'),
+          filler: !!root.querySelector('col.pt-col-filler'),
+          tableW: Math.round(root.querySelector('.pt-table').getBoundingClientRect().width),
+          wrapW: root.querySelector('.pt-wrap').clientWidth,
+        };
+      });
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    for (let dx = -10; dx >= -40; dx -= 10) {
+      await page.mouse.move(startX + dx, y);
+    }
+    // 拖拽中途（不松手）：其他列渲染宽 == 定义宽（无浏览器按比例摊），被拖列精确跟手
+    const mid = await read();
+    expect(mid.name).toEqual({ def: '200px', rendered: 200 });
+    expect(mid.code).toEqual({ def: '90px', rendered: 90 });
+    expect(mid.brand).toEqual({ def: '100px', rendered: 100 });
+    expect(mid.actions).toEqual({ def: '120px', rendered: 120 });
+    expect(mid.spec.def).not.toBe('(auto)'); // 已物化
+    expect(mid.spec.rendered).toBe(Number.parseInt(mid.spec.def)); // 写多少渲染多少
+    // 会话钉宽：表格 = Σ（余量留尾部空白），容器不被 100% 撑满
+    expect(mid.tableW).toBeLessThan(mid.wrapW);
+    await page.mouse.up();
+    // 松手：规格提交覆盖值 → 全定宽 → 填充列上线接管余量，其他列仍精确
+    const after = await read();
+    expect(after.filler).toBe(true);
+    expect(after.name.rendered).toBe(200);
+    expect(after.code.rendered).toBe(90);
+    expect(after.actions.rendered).toBe(120);
+    expect(Math.abs(after.tableW - after.wrapW)).toBeLessThanOrEqual(1);
   });
 
   test('面板固定列：固定到左侧 → 列头入固定区，取消固定 → 移除', async ({ page }) => {

@@ -141,8 +141,22 @@ export function useColumnResize(options: {
     if (!table) return;
     const sum = totalWidth(live ?? new Map<string, number>(), excludeKey);
     table.style.minWidth = `${sum}px`;
-    table.style.width = options.hasAutoColumn() ? '' : `${sum}px`;
+    table.style.width = sessionPinsWidth(excludeKey) || !options.hasAutoColumn() ? `${sum}px` : '';
     options.onLayoutChange?.();
+  }
+
+  // 拖弹性列的会话真空窗口：被拖列物化为 px 的那一刻起，全表无 auto 列（其他弹性列不存在、
+  // 填充列因引擎仍见"有弹性列"而不渲染），而 width 判定读引擎静止源仍放开 100%——欠溢出
+  // 时盈余被浏览器按比例摊给所有列（2026-10-04 首页复现：拖客户列中途其他列 180→185 等比
+  // 漂移，松手填充列上线才弹回）。修法 = AG Grid 拖拽冻结语义（resize wins over flex，
+  // columnFlexService 的 i > flexAfterDisplayIndex）：会话中 width 钉 Σpx——被拖列精确
+  // 跟手、其他列纹丝不动，余量留尾部空白；松手提交后填充列上线接管（空白有名有姓）
+  function sessionPinsWidth(excludeKey: string | null): boolean {
+    if (!excludeKey) return false;
+    const cols = options.columns();
+    const dragged = cols.find((c) => c.key === excludeKey);
+    if (!dragged || options.widthOf(dragged) != null) return false;
+    return !cols.some((c) => options.widthOf(c) == null && c.key !== excludeKey);
   }
 
   // 静止态重排（列集/容器尺寸/宽度提交后的收敛口）；拖拽会话中不跑（逐帧 applyTableLayout 全权负责）
