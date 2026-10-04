@@ -607,6 +607,14 @@ function isPinEdge(col: ProColumn, side: 'start' | 'end'): boolean {
   return engine.pinOf(col.key) === 'end' && engine.pinOf(list[i - 1]?.key ?? '') !== 'end';
 }
 
+// 左固定区是一个整体：前导列（checkbox+序号）+ 左固定数据列。无左固定数据列时，边缘
+// （滚动阴影）兜底到最右前导列——序号列优先、无序号列再 checkbox 列（AG Grid 的
+// selection/序号列本就是一等固定列，同吃阴影反馈；此前漏挂导致商品列表这类无左固定
+// 数据列的页面滚动时序号列下内容穿过零反馈）
+const hasPinStartData = computed(() => displayColumns.value.some((c) => engine.pinOf(c.key) === 'start'));
+const idxIsPinStartEdge = computed(() => !hasPinStartData.value && showIdxCol);
+const selIsPinStartEdge = computed(() => !hasPinStartData.value && !showIdxCol);
+
 // ---------------- 滚动阴影（antd/element 语义：两侧独立开关）----------------
 // 左阴影 = scrollLeft > 0（左固定列在遮内容）；右阴影 = 未滚到最右（右固定列之下还压着
 // 内容——初始未滚动时就该亮，滚到最右端才熄灭）。重算通道三路合围：scroll 事件、
@@ -698,10 +706,12 @@ defineExpose({
           </colgroup>
           <thead>
             <tr>
-              <!-- 选择列表头：当前页三态全选（翻页/排序后已选保持） -->
+              <!-- 选择列表头：当前页三态全选（翻页/排序后已选保持）；无序号列且无左固定
+                   数据列时兜底为左固定区边缘（承接滚动阴影） -->
               <th
                 v-if="showSelCol"
                 class="pt-lead pt-sel-head"
+                :class="{ 'is-pin-start-edge': selIsPinStartEdge }"
                 scope="col"
               >
                 <n-checkbox
@@ -712,10 +722,12 @@ defineExpose({
                   @update:checked="onSelectAllChange"
                 />
               </th>
-              <!-- 序号列表头：配置面板入口（关闭入口时回退 #） -->
+              <!-- 序号列表头：配置面板入口（关闭入口时回退 #）；无左固定数据列时兜底为
+                   左固定区边缘（承接滚动阴影） -->
               <th
                 v-if="showIdxCol"
                 class="pt-lead pt-idx"
+                :class="{ 'is-pin-start-edge': idxIsPinStartEdge }"
                 scope="col"
               >
                 <column-settings-panel
@@ -820,6 +832,7 @@ defineExpose({
               <td
                 v-if="showSelCol"
                 class="pt-lead pt-sel-cell"
+                :class="{ 'is-pin-start-edge': selIsPinStartEdge }"
               >
                 <n-checkbox
                   size="small"
@@ -832,6 +845,7 @@ defineExpose({
               <td
                 v-if="showIdxCol"
                 class="pt-lead pt-idx"
+                :class="{ 'is-pin-start-edge': idxIsPinStartEdge }"
               >
                 <span class="pt-idx-num">{{ (isEntry ? row.index : row.getDisplayIndex()) + 1 }}</span>
                 <span
@@ -1040,6 +1054,9 @@ defineExpose({
   --pt-highlight-bg: var(--color-primary-bg, #e6f4ff);
   --pt-text: rgba(0, 0, 0, 0.88);
   --pt-text-weak: rgba(0, 0, 0, 0.45);
+  /* 前导列（序号/选择）文字：次级文本档（antd colorTextSecondary / element regular 同档）——
+     序号是可读信息非装饰，45% 弱色档发灰（2026-10-03 用户走查），仍次级于正文 88% */
+  --pt-lead-color: rgba(0, 0, 0, 0.65);
   --pt-scroll-thumb: rgba(0, 0, 0, 0.18);
   --pt-scroll-thumb-hover: rgba(0, 0, 0, 0.32);
   --pt-summary-h: 36px;
@@ -1316,7 +1333,7 @@ defineExpose({
 .pt-table th.pt-lead,
 .pt-table td.pt-lead {
   text-align: center;
-  color: var(--pt-text-weak);
+  color: var(--pt-lead-color);
   position: sticky;
   background: #fff;
 }

@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // ProTable 统一表格（TanStack v9 引擎）的核心行为链回归护栏：
 // - entry 组（27 例）：从 entry-table.spec.ts 移植——键盘流/候选竞态/校验标记/列宽列配置
 //   持久化等行为契约不变，选择器换 .pt-*（.entry-cell → .pt-cell 等），载体 /dev/pro-table?mode=entry
-// - display 组（15 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
+// - display 组（16 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
 //   sticky 与滚动投影/手柄归属（AG Grid 原生语义）与层叠阶梯/右固定列左缘手柄反向拖拽/
 //   固定列调宽上限 cap/同侧多列固定偏移实时跟随/总宽不变式与拖宽不动他列/拖宽跨界阴影同帧/
 //   面板固定/空态/加载遮罩/行双击豁免键
@@ -1279,6 +1279,44 @@ test.describe('ProTable display 形态', () => {
     expect(geo.scrollW).toBeGreaterThan(geo.clientW);
     // 右固定列仍贴死右缘（sticky 溢出态）
     expect(Math.abs(geo.actionsRight)).toBeLessThanOrEqual(1);
+  });
+
+  test('前导列兜底左固定区边缘：无左固定数据列时序号列承接滚动阴影', async ({ page }) => {
+    // demo 默认名称固定左——面板取消后左固定区只剩前导列（checkbox+序号），边缘类应兜底到
+    // 序号列（修复前：商品列表这类无左固定数据列的页面滚动时序号列下内容穿过零反馈）
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    const nameRow = page.locator('.col-settings-row[data-key="name"]');
+    await nameRow.locator('.pin-btn').click();
+    await page.locator('.n-dropdown-option', { hasText: '取消固定' }).click();
+    await expect(page.locator(`${DT} thead th`, { hasText: '名称' })).not.toHaveClass(/is-pin-start/);
+    await expect(page.locator(`${DT} thead th.pt-lead.pt-idx`)).toHaveClass(/is-pin-start-edge/);
+    await expect(page.locator(`${DT} tbody td.pt-lead.pt-idx`).first()).toHaveClass(/is-pin-start-edge/);
+
+    // 收窄容器制造溢出：未滚无阴影 → 滚离左端序号列阴影亮（naive boxShadowAfter 原值）
+    await page.evaluate(() => {
+      const wrap = document.querySelector('#display-local .pt-wrap');
+      wrap.style.minWidth = '0px';
+      wrap.style.width = '600px';
+      wrap.scrollLeft = 0;
+    });
+    await page.waitForTimeout(100);
+    const rootCls = () => page.locator('#display-local .pt-root');
+    await expect(rootCls()).not.toHaveClass(/is-scroll-start/);
+    await page.evaluate(() => {
+      document.querySelector('#display-local .pt-wrap').scrollLeft = 60;
+    });
+    await expect(rootCls()).toHaveClass(/is-scroll-start/);
+    // 阴影带 0.2s 过渡（naive 同款）——轮询到过渡终值而非起始帧
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const th = [...document.querySelectorAll('#display-local thead th')].find((t) =>
+            t.classList.contains('pt-idx'),
+          );
+          return getComputedStyle(th, '::after').boxShadow;
+        }),
+      )
+      .toContain('rgba(0, 0, 0, 0.18)');
   });
 
   test('面板固定列：固定到左侧 → 列头入固定区，取消固定 → 移除', async ({ page }) => {

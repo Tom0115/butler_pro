@@ -96,7 +96,7 @@ Expose：`focusCell(row, key)`（entry 编程聚焦/校验定位）、`getSelect
 - **排序**：表头点击三态 asc → desc → 无（lucide 三态图标 + aria-sort）；本地比较默认 asc 优先（v9 对数值列默认 desc-first 已钉死为 false）；数值列**必给 sortValue**（否则按字符串排）。remote 模式点击只外抛。
 - **选择**：行首 checkbox 列 + 表头三态全选（当页全选/清空当页）；跨页保持已选（键形态 = rowKey 取值）；`selection-change` 附带当前数据内可解析的行对象。
 - **分页**：antd 惯例分页条（共 N 条 + NPagination）；local 全量在手客户端切片；remote 只外抛翻页；改 pageSize 回第 1 页。
-- **固定列**：`fixed: 'left'|'right'`（sticky；**固定列必须定宽**——偏移按列宽算）。滚动到边时固定侧阴影渐显。表格总宽恒 ≥ 容器宽（欠溢出余量由填充列/弹性列吃掉，见第 9 节），右固定列永不脱离容器右缘。
+- **固定列**：`fixed: 'left'|'right'`（sticky；**固定列必须定宽**——偏移按列宽算）。滚动到边时固定侧阴影渐显。表格总宽恒 ≥ 容器宽（欠溢出余量由填充列/弹性列吃掉，见第 9 节），右固定列永不脱离容器右缘。**左固定区是整体**（前导列 + 左固定数据列）：边缘（滚动阴影）挂在区内最后一列——有左固定数据列时为该列，无则**兜底到序号列**（无序号列再 checkbox 列），前导列与数据固定列同为一等固定公民（AG Grid selection/序号列同款）。
 - **空态**：display 无数据渲染**覆盖层**（AG Grid ag-overlay / MUI GridNoRowsOverlay 同构，2026-10-03 用户定稿替换旧占位行）：住在 `pt-body` 锚层（wrap 的定位锚父、不在滚动容器内——横/纵向滚动都不带走）、让开吸顶表头、框满剩余数据区、文案**相对视口居中**（旧占位行按整表宽居中，横向溢出时偏出视口）、`pointer-events:none`（无行 hover 反馈、不挡表头排序/手柄/面板）。**加载遮罩与空态同框**（同一矩形内各自居中，spinner 中心 = 空态图标中心，加载→空切换零跳动；分页条不入蒙层——antd Spin 同款；表头保持可见可交互）。空表时横向滚动条保留（AG Grid/MUI/antd 一致：列头可够到、手柄可用）。
 - **空值 '—' 通道**：display 空值显示占位符（format 返回空串同走 '—'）。
 
@@ -122,7 +122,7 @@ decimal 列净化/归一与 MoneyInput 同源（`utils/money-input.ts`）；金�
 
 ## 10. 样式规格
 
-display（shadcn 底 + Stripe 细节 + antd 密度）：行高 40px、格距 12px、**字号 14px（表头 14px/600，antd v5 同规格——不靠缩字号分层）**、行分隔 hairline #f0f0f0、**无竖线（贯彻到固定列边缘与前导列——checkbox 右侧与固定区边界静止态均不画竖线，2026-10-03 用户定稿；entry 保留满格线形态）**、悬停 #f9f9f9、已选行主色浅底、sticky 表头滚动阴影。固定列滚动阴影（naive-ui DataTable 同款架构）：边缘格外挂 36px 阴影条（::after 右伸/::before 左伸、pointer-events none），双独立开关——左阴影 = 滚离左端（is-scroll-start）；右阴影 = 未滚到最右（初始即亮，到最右熄灭）；激活值 inset ±12px 0 8px -12px rgba(0,0,0,.18)（naive light 原值，最浓在固定列边界向滚动区渐隐），未激活无阴影、box-shadow 过渡 .2s。边界态是宽度的**同帧派生**：拖拽逐帧（onLayoutChange 钩子）、宽度提交点、容器+表元素双 ResizeObserver 三路重算，不赌单一通道送达时机。
+display（shadcn 底 + Stripe 细节 + antd 密度）：行高 40px、格距 12px、**字号 14px（表头 14px/600，antd v5 同规格——不靠缩字号分层）**、行分隔 hairline #f0f0f0、**无竖线（贯彻到固定列边缘与前导列——checkbox 右侧与固定区边界静止态均不画竖线，2026-10-03 用户定稿；entry 保留满格线形态）**、悬停 #f9f9f9、已选行主色浅底、sticky 表头滚动阴影、前导列文字 rgba(0,0,0,0.65)（次级文本档，antd colorTextSecondary / element regular 同款——序号是可读信息非装饰，弱色档 0.45 发灰，2026-10-03 用户走查）。固定列滚动阴影（naive-ui DataTable 同款架构）：边缘格外挂 36px 阴影条（::after 右伸/::before 左伸、pointer-events none），双独立开关——左阴影 = 滚离左端（is-scroll-start）；右阴影 = 未滚到最右（初始即亮，到最右熄灭）；激活值 inset ±12px 0 8px -12px rgba(0,0,0,.18)（naive light 原值，最浓在固定列边界向滚动区渐隐），未激活无阴影、box-shadow 过渡 .2s。边界态是宽度的**同帧派生**：拖拽逐帧（onLayoutChange 钩子）、宽度提交点、容器+表元素双 ResizeObserver 三路重算，不赌单一通道送达时机。
 
 层叠阶梯（显式声明，禁 DOM 顺序赌运气——渲染序 start 固定列在 DOM 最前，固定表头与普通表头同层会被后渲染的普通表头盖住）：tbody 普通格不定位 < tbody 固定格/前导格 1 < thead 普通格 2 < thead 固定格/前导格 3 < 组件浮层（loading 5）。普通格永远不加 position+z-index（hover 描边走 box-shadow）。entry（开单表单视觉）：行高 34px、格距 8px、满格线、激活格描边；序号列 72px，悬停行时序号**左移让位给 ⊕⊖ 但恒显**（display:none 顶替方案已废弃，2026-10-03 用户定稿）。token 自持 `--pt-*`（teleport 断链自声明，坑㉛ 同款防护）。
 
