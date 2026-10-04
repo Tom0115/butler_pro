@@ -47,6 +47,8 @@ const trendOption = computed(() => {
       {
         type: 'line',
         name: '销售额',
+        // 线色同源 --color-primary（zinc-900）：canvas 渲染不吃 CSS var，写字面量并随 token 同步
+        color: '#18181b',
         data: d.value.trend30d.map((t) => moneyToNumber(t.amount)), // 仅图表展示终点转 number（money.md）
         smooth: true,
         showSymbol: false,

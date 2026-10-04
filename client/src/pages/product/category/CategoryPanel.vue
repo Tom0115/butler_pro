@@ -190,8 +190,8 @@ function handleSort(parentId: number | null, ids: number[]) {
 
       <!-- 右边框拖拽手柄：骑在边框上（6px 宽），Pointer Capture 保证拖出手柄也不丢事件 -->
       <div
-        class="absolute top-0 -right-[3px] h-full w-[6px] cursor-col-resize touch-none hover:bg-[#1677ff]/15"
-        :class="dragging ? 'bg-[#1677ff]/25' : ''"
+        class="absolute top-0 -right-[3px] h-full w-[6px] cursor-col-resize touch-none hover:bg-primary/15"
+        :class="dragging ? 'bg-primary/25' : ''"
         @pointerdown="startResize"
       />
     </template>

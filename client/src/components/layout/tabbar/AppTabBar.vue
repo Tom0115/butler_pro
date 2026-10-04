@@ -76,7 +76,7 @@ function onDragEnd() {
 </script>
 
 <template>
-  <div class="flex h-[40px] flex-none items-center gap-[4px] rounded-[3px] bg-white px-[10px] overflow-hidden">
+  <div class="flex h-[40px] flex-none items-center gap-[4px] rounded-[8px] bg-white px-[10px] overflow-hidden">
     <div
       ref="stripRef"
       class="relative flex min-w-0 flex-1 items-center gap-[6px] overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -97,8 +97,8 @@ function onDragEnd() {
         class="group flex h-[30px] flex-none cursor-pointer items-center gap-[6px] rounded-[6px] px-[12px] text-[13px] select-none"
         :class="
           tab.fullPath === route.fullPath
-            ? 'bg-[#e8edf3] font-medium text-black/88'
-            : 'text-black/60 hover:bg-black/5'
+            ? 'bg-zinc-100 font-medium text-zinc-900'
+            : 'text-zinc-500 hover:bg-zinc-100/70 hover:text-zinc-700'
         "
         :title="tab.title"
         @click="tab.fullPath !== route.fullPath && router.push(tab.fullPath)"
@@ -117,7 +117,7 @@ function onDragEnd() {
           v-if="tab.closable"
           role="button"
           aria-label="关闭页签"
-          class="flex h-[16px] w-[16px] items-center justify-center rounded-[3px] text-black/40 hover:bg-black/10 hover:text-black/88"
+          class="flex h-[16px] w-[16px] items-center justify-center rounded-[3px] text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
           @click.stop="close(tab)"
         >
           <ui-icon

@@ -13,28 +13,30 @@
      data-table.css 覆写）——需要压过它们时用 important 后缀（如 `p-4!`）。
    ============================================================ */
 @layer theme, base, components, utilities;
+@import "@fontsource-variable/inter";
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @theme {
-  /* 品牌主色 token（生成 :root CSS 变量 + text-primary/bg-primary 等工具类）：
-     与 App.vue naive themeOverrides.primaryColor 同源，改主色两处同步；
-     -bg 为其浅阶底色（antd colorPrimaryBg），供行悬停等大面积填充 */
-  --color-primary: #1677ff;
-  --color-primary-bg: #e6f4ff;
-  /* 错误/危险色：与 naive 默认 errorColor 一致（App.vue 未覆盖），删行等危险操作图标取此色 */
-  --color-error: #d03050;
+  /* 主色 token（shadcn zinc 近黑，2026-10-04 换皮）：生成 :root 变量 + text-primary/
+     bg-primary 等工具类；与 App.vue naive themeOverrides.primaryColor 同源，改色两处同步。
+     -bg 为其浅阶底（zinc-100）：选中/激活行等大面积填充，与行悬停 zinc-50 构成
+     白 < 悬停 < 激活 的单调阶梯（shadcn hover:bg-muted/50 + selected:bg-muted 同构） */
+  --color-primary: #18181b;
+  --color-primary-bg: #f4f4f5;
+  /* 错误/危险色（red-600 系）：与 App.vue naive themeOverrides.errorColor 同源，删行等危险操作取此色 */
+  --color-error: #dc2626;
 
   /* 表格视觉 token（2026-09-28 统一样式源）：三种表格物种——DataTable（AG Grid 数据
      网格）/ EntryTable（录入网格，经 --et-* 别名引用）/ .doc-table（单据渲染表）——
      共饮此井，改一处全联动；打印表（物理墨/黑框/mm）明确不进本体系 */
-  --tbl-border: #e8e8e8; /* 表格外框与表头下缘（强线） */
-  --tbl-border-weak: #efefef; /* 数据行内格线（弱线） */
-  --tbl-header-bg: #fafafa; /* 表头底色 */
+  --tbl-border: #e4e4e7; /* 表格外框与表头下缘（强线，zinc-200） */
+  --tbl-border-weak: #ededf0; /* 数据行内格线（弱线） */
+  --tbl-header-bg: #fafafa; /* 表头底色（zinc-50） */
   --tbl-row-h: 34px; /* 行高 */
   --tbl-cell-pad-x: 8px; /* 格横向内边距 */
-  --tbl-row-hover: #f5f5f5; /* 行悬停底色 */
+  --tbl-row-hover: #fafafa; /* 行悬停底色（zinc-50，弱于激活行的 zinc-100） */
   --tbl-font-size: 14px; /* 正文字号 */
 
   /* 在用字号的 px 覆盖（v4 默认同数值为 rem）；未用档位走默认，用到再补 */
@@ -42,10 +44,12 @@
   --text-xl: 20px;
 
   /* 项目正文字体栈：preflight 的 html font-family 经 --default-font-family
-     引用 --font-sans，覆盖此处即全站生效（原 body 规则的继承者） */
+     引用 --font-sans，覆盖此处即全站生效（原 body 规则的继承者）。
+     Inter Variable 经 @fontsource-variable/inter 打包注入（2026-10-04，拉丁/数字），
+     中文回退系统栈；App.vue naive common.fontFamily 与此同源 */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Microsoft YaHei', sans-serif;
+    'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
 
   /* 悬浮导航卡片入场动画（原 @keyframes hcIn → animate-hc-in 工具类） */
   --animate-hc-in: hc-in 0.15s ease;

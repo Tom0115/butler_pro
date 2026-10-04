@@ -542,7 +542,7 @@ onMounted(() => {
       </h3>
       <button
         type="button"
-        class="rounded-[4px] border border-[#e8e8e8] px-[8px] py-[2px] text-[12px] text-black/65 hover:border-[#1677ff] hover:text-[#1677ff]"
+        class="rounded-[4px] border border-[#e8e8e8] px-[8px] py-[2px] text-[12px] text-black/65 hover:border-primary hover:text-primary"
         @click="mockValidationFail"
       >
         模拟校验失败

@@ -41,7 +41,7 @@ function go(path: string) {
 </script>
 
 <template>
-  <aside class="relative z-20 flex w-[100px] flex-none flex-col bg-[#e7eef6]">
+  <aside class="relative z-20 flex w-[100px] flex-none flex-col border-r border-zinc-200 bg-zinc-50">
     <n-scrollbar
       class="min-h-0 flex-1 overflow-visible! [&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]"
     >
@@ -50,10 +50,10 @@ function go(path: string) {
           v-for="m in menus"
           :key="m.key"
           role="menuitem"
-          class="group flex h-[46px] cursor-pointer items-center justify-center gap-[5px] transition-colors duration-150 hover:bg-white/70 hover:text-[#1677ff]"
+          class="group flex h-[46px] cursor-pointer items-center justify-center gap-[5px] text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-900"
           :class="
             m.key === openKey
-              ? 'bg-white font-medium text-[#1677ff] shadow-[0_1px_2px_rgba(15,40,80,0.06)]'
+              ? 'bg-white font-medium text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.05)]'
               : undefined
           "
           @mouseenter="itemEnter(m.key, $event.currentTarget as HTMLElement)"

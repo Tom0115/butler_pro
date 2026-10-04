@@ -37,33 +37,33 @@ async function onFinish() {
   <!-- 分栏结构（对标智慧记登录页）：左品牌渐变区 + 右白色登录卡 -->
   <div class="flex min-h-screen bg-white">
     <div
-      class="hidden md:flex flex-1 flex-col justify-between bg-gradient-to-br from-[#1677ff]/10 via-[#f3f6fb] to-[#dbe7fb] p-[56px]"
+      class="hidden md:flex flex-1 flex-col justify-between bg-zinc-950 p-[56px]"
     >
       <div class="flex items-center gap-[10px]">
         <ui-icon
           name="store"
           :size="26"
-          class="text-[#1677ff]"
+          class="text-zinc-100"
         />
-        <span class="text-[18px] font-semibold text-black/88">butler-pro 进销存</span>
+        <span class="text-[18px] font-semibold text-zinc-100">butler-pro 进销存</span>
       </div>
       <div>
-        <h1 class="text-[42px] font-bold leading-[1.35] text-[#12285f]">
+        <h1 class="text-[42px] font-bold leading-[1.35] tracking-tight text-white">
           开单 · 库存 · 往来<br>
           小店生意一站管
         </h1>
-        <p class="mt-[16px] text-[16px] text-black/55">
+        <p class="mt-[16px] text-[16px] text-zinc-400">
           销售出库自动扣库存，采购入库自动算成本，报表实时生成
         </p>
       </div>
-      <p class="text-[13px] text-black/35">
+      <p class="text-[13px] text-zinc-600">
         butler-pro · 店内管理系统
       </p>
     </div>
 
-    <div class="flex w-full items-center justify-center bg-white md:w-[460px] md:border-l md:border-[#f0f0f0] px-[40px]">
+    <div class="flex w-full items-center justify-center bg-white md:w-[460px] md:border-l md:border-zinc-200 px-[40px]">
       <div class="w-full max-w-[340px]">
-        <h2 class="mb-[28px] text-[24px] font-semibold text-black/88">
+        <h2 class="mb-[28px] text-[24px] font-semibold tracking-tight text-zinc-900">
           欢迎登录
         </h2>
         <n-form
@@ -110,7 +110,7 @@ async function onFinish() {
           </n-form-item>
           <p
             v-if="error"
-            class="mb-[12px] text-[14px] text-[#ff4d4f]"
+            class="mb-[12px] text-[14px] text-error"
           >
             {{ error }}
           </p>

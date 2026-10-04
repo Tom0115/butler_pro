@@ -452,7 +452,7 @@ const remoteData = computed(() => {
         {{ entryMode ? 'ProTable 开单形态演示（开发用）' : 'ProTable 展示形态演示（开发用）' }}
       </h3>
       <a
-        class="text-[12px] text-[#1677ff]"
+        class="text-[12px] text-primary"
         :href="entryMode ? '/dev/pro-table' : '/dev/pro-table?mode=entry'"
       >
         切换到{{ entryMode ? '展示' : '开单' }}形态
@@ -468,7 +468,7 @@ const remoteData = computed(() => {
       <div class="flex flex-none items-center gap-[12px] pb-[8px]">
         <button
           type="button"
-          class="rounded-[4px] border border-[#e8e8e8] px-[8px] py-[2px] text-[12px] text-black/65 hover:border-[#1677ff] hover:text-[#1677ff]"
+          class="rounded-[4px] border border-[#e8e8e8] px-[8px] py-[2px] text-[12px] text-black/65 hover:border-primary hover:text-primary"
           @click="mockValidationFail"
         >
           模拟校验失败
@@ -523,7 +523,7 @@ const remoteData = computed(() => {
             <template #actions="{ row }">
               <button
                 type="button"
-                class="text-[12px] text-[#1677ff]"
+                class="text-[12px] text-primary"
                 @click.stop="lastClick = `查看:${row.name}`"
                 @dblclick.stop
               >
@@ -535,7 +535,7 @@ const remoteData = computed(() => {
         <div class="flex flex-none items-center gap-[12px] pt-[8px] text-[12px] text-black/60">
           <button
             type="button"
-            class="rounded-[4px] border border-[#e8e8e8] px-[8px] py-[2px] hover:border-[#1677ff] hover:text-[#1677ff]"
+            class="rounded-[4px] border border-[#e8e8e8] px-[8px] py-[2px] hover:border-primary hover:text-primary"
             @click="toggleLoading"
           >
             模拟加载
@@ -572,7 +572,7 @@ const remoteData = computed(() => {
             <template #actions="{ row }">
               <button
                 type="button"
-                class="text-[12px] text-[#1677ff]"
+                class="text-[12px] text-primary"
                 @click.stop="lastClick = `查看:${row.name}`"
               >
                 查看

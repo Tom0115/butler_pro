@@ -63,7 +63,7 @@ const columns: DataTableColumn<LogDto>[] = [
             type: 'button',
             title: '复制',
             onClick: () => copyDetail(p.value!),
-            style: { border: 'none', background: 'transparent', cursor: 'pointer', color: '#1677ff', padding: '2px' },
+            style: { border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-primary)', padding: '2px' },
           },
           '复制',
         ),

@@ -2,7 +2,7 @@
   <n-flex
     justify="space-between"
     align="center"
-    class="h-[64px] flex-none bg-[#e7eef6] px-[20px]"
+    class="h-[64px] flex-none border-b border-zinc-200 bg-white px-[20px]"
   >
     <n-flex
       align="center"
@@ -11,11 +11,11 @@
       <n-flex
         justify="center"
         align="center"
-        class=" h-[36px] w-[36px] rounded-[10px] bg-[#1677ff] text-[15px] font-bold text-white"
+        class=" h-[36px] w-[36px] rounded-[10px] bg-zinc-900 text-[15px] font-bold text-white"
       >
         BP
       </n-flex>
-      <span class="text-[17px] font-semibold tracking-[0.5px] text-black/88">
+      <span class="text-[17px] font-semibold tracking-[0.5px] text-zinc-900">
         进销存管理系统
       </span>
     </n-flex>
