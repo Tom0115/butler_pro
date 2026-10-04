@@ -209,6 +209,16 @@ const lastColKey = computed(() => {
   return cols.length ? cols[cols.length - 1]!.key : null;
 });
 
+// 缝两侧手柄各归其半（seam split，2026-10-04 用户复现拖拽冲突）：中心↔右固定的缝上住着
+// 两把手柄，两侧各骑界 ±3 → 命中区重叠 6px，右固定表头 z3 全胜致中心列仅剩 2px 有效区。
+// 修法：右邻是右固定列的右缘手柄收进本列（is-seam，右缘 left…同 is-last 的 right:0 家族），
+// 左缘手柄一律收进本列——缝处 16px 交互带左右各 8px 零重叠
+const nextColIsEndPinned = (col: ProColumn) => {
+  const cols = displayColumns.value;
+  const i = cols.findIndex((c) => c.key === col.key);
+  return i >= 0 && i + 1 < cols.length && engine.pinOf(cols[i + 1]!.key) === 'end';
+};
+
 function hasHandle(col: ProColumn): boolean {
   if (col.resizable === false) return false;
   return !isEndPinned(col) || col.key !== firstColKey.value;
@@ -806,6 +816,7 @@ defineExpose({
                     :class="{
                       'is-left': isEndPinned(col),
                       'is-last': !isEndPinned(col) && col.key === lastColKey,
+                      'is-seam': !isEndPinned(col) && nextColIsEndPinned(col),
                     }"
                     :aria-label="handleAriaLabel(col)"
                     :aria-orientation="'vertical'"
@@ -1261,11 +1272,13 @@ defineExpose({
   cursor: col-resize;
 }
 
-/* 右固定列的左缘手柄（AG Grid .ag-grid-pinned-right-cells 定位规则同构）：骑界压左邻 3px，
-   拖拽方向在交互层取反（拖左=加宽） */
+/* 右固定列的左缘手柄（AG Grid .ag-grid-pinned-right-cells 定位规则同构，拖拽方向在交互层
+   取反：拖左=加宽）。一律收进本列（left:0，不骑界压左邻）——seam split：中心↔右固定的缝
+   上两把手柄各骑界 ±3 时命中区重叠 6px、右固定 z3 全胜致中心列仅剩 2px 有效区（2026-10-04
+   用户复现拖拽冲突）；收进后缝处 16px 交互带左右各 8px 零重叠 */
 .pt-resizer.is-left {
   right: auto;
-  left: -3px;
+  left: 0;
 }
 
 /* 刻度贴列边界内侧（AG Grid 骑界中心，1px 级差异）：sticky 表头各格自成层叠上下文，
@@ -1282,7 +1295,7 @@ defineExpose({
 
 .pt-resizer.is-left::after {
   right: auto;
-  left: 3px;
+  left: 0;
 }
 
 /* 末列（非右固定）手柄钳制为全内置：单表结构里绝对定位外伸计入可滚动区域——骑界 3px 会
@@ -1294,6 +1307,17 @@ defineExpose({
 }
 
 .pt-resizer.is-last::after {
+  right: 0;
+}
+
+/* seam split（与 is-last 同属"收进本列"家族）：右邻是右固定列的右缘手柄收进本列——
+   与对侧左缘手柄（已收进其列）拼成缝处 16px 交互带，左右各 8px 零重叠，消除骑界
+   ±3 的 6px 冲突区；刻度贴缝左沿，与对侧刻度相邻成 4px 双刻度（"此缝两侧可调"） */
+.pt-resizer.is-seam {
+  right: 0;
+}
+
+.pt-resizer.is-seam::after {
   right: 0;
 }
 

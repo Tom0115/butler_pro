@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // ProTable 统一表格（TanStack v9 引擎）的核心行为链回归护栏：
 // - entry 组（27 例）：从 entry-table.spec.ts 移植——键盘流/候选竞态/校验标记/列宽列配置
 //   持久化等行为契约不变，选择器换 .pt-*（.entry-cell → .pt-cell 等），载体 /dev/pro-table?mode=entry
-// - display 组（18 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
+// - display 组（19 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
 //   sticky 与滚动投影/手柄归属（AG Grid 原生语义）与层叠阶梯/右固定列左缘手柄反向拖拽/
 //   固定列调宽上限 cap/同侧多列固定偏移实时跟随/总宽不变式与拖宽不动他列/拖宽跨界阴影同帧/
 //   面板固定/空态/加载遮罩/行双击豁免键
@@ -1426,6 +1426,65 @@ test.describe('ProTable display 形态', () => {
     expect(geo.scrollW).toBe(geo.tableW);
     expect(geo.tdGap).toBe(0);
     await page.evaluate(() => document.querySelector('[data-overflow-probe]')?.remove());
+  });
+
+  test('缝两侧手柄各归其半（seam split）：中心↔右固定缝零重叠、左右各 8px 独立可拖', async ({ page }) => {
+    // 复现：状态|操作缝上两把手柄各骑界 ±3 → 命中区重叠 6px，右固定 z3 全胜致状态列仅剩
+    // 2px 有效区（想调中心列十把有八把抓成操作列）。修法 = 两侧各收进本列拼 16px 交互带
+    const thsLoc = (label: string) => page.locator(`${DT} thead th`, { hasText: label });
+    const zones = await page.evaluate(() => {
+      const ths = [...document.querySelectorAll('#display-local thead th')] as HTMLElement[];
+      const hOf = (label: string) =>
+        ths.find((t) => t.textContent?.trim() === label)?.querySelector('.pt-resizer');
+      const r = (el: Element | null | undefined) => {
+        if (!el) return null;
+        const b = el.getBoundingClientRect();
+        return { left: b.left, right: b.right, w: b.width };
+      };
+      return { status: r(hOf('状态')), actions: r(hOf('操作')) };
+    });
+    // 命中区零交集（恰相邻），且各自完整 8px
+    expect(zones.status!.w).toBeCloseTo(8, 0);
+    expect(zones.actions!.w).toBeCloseTo(8, 0);
+    expect(zones.status!.right).toBeLessThanOrEqual(zones.actions!.left + 0.5);
+
+    // 左半（状态右缘手柄区中点）拖 +40：只动状态列
+    const sBox = await thsLoc('状态').boundingBox();
+    expect(sBox).toBeTruthy();
+    const sStart = sBox!.x + sBox!.width - 4; // 收进本列后区为 [右-8, 右]，取中点
+    const y = sBox!.y + sBox!.height / 2;
+    await page.mouse.move(sStart, y);
+    await page.mouse.down();
+    for (let dx = 10; dx <= 40; dx += 10) {
+      await page.mouse.move(sStart + dx, y);
+    }
+    await page.mouse.up();
+    const wOf = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('#display-local .pt-root');
+        const ths = [...root.querySelectorAll('thead th')] as HTMLElement[];
+        const cols = [...root.querySelectorAll('colgroup col')] as HTMLElement[];
+        const w = (label: string) =>
+          cols[ths.findIndex((t) => t.textContent?.trim() === label)].style.width;
+        return { status: w('状态'), actions: w('操作') };
+      });
+    const w1 = await wOf();
+    expect(w1.status).toBe('120px'); // 80 + 40
+    expect(w1.actions).toBe('120px'); // 纹丝不动
+
+    // 右半（操作左缘手柄区中点）向左拖 30（反向=加宽）：只动操作列
+    const aBox = await thsLoc('操作').boundingBox();
+    expect(aBox).toBeTruthy();
+    const aStart = aBox!.x + 4; // 收进本列后区为 [左, 左+8]，取中点
+    await page.mouse.move(aStart, y);
+    await page.mouse.down();
+    for (let dx = -6; dx >= -30; dx -= 6) {
+      await page.mouse.move(aStart + dx, y);
+    }
+    await page.mouse.up();
+    const w2 = await wOf();
+    expect(w2.actions).toBe('150px'); // 120 + 30（左缘反向）
+    expect(w2.status).toBe('120px'); // 纹丝不动
   });
 
   test('面板固定列：固定到左侧 → 列头入固定区，取消固定 → 移除', async ({ page }) => {
