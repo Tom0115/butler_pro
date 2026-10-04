@@ -115,7 +115,7 @@ function submitSearch() {
         >
           <code
             :title="row.detail"
-            class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[12px]"
+            class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs"
           >{{ row.detail }}</code>
           <button
             type="button"

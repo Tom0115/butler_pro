@@ -36,10 +36,10 @@ function cancel() {
       label-placement="left"
       label-width="104"
     >
-      <h3 class="mb-[16px] text-[16px] font-semibold text-zinc-900">
+      <h3 class="mb-[16px] text-lg font-semibold text-zinc-900">
         基础信息
       </h3>
-      <div class="grid max-w-[720px] grid-cols-2 gap-x-[56px]">
+      <div class="grid max-w-form-narrow grid-cols-2 gap-x-[56px]">
         <n-form-item
           :label="`${entityLabel}名称`"
           path="name"
@@ -90,10 +90,10 @@ function cancel() {
         </n-form-item>
       </div>
 
-      <h3 class="mt-[24px] mb-[16px] text-[16px] font-semibold text-zinc-900">
+      <h3 class="mt-[24px] mb-[16px] text-lg font-semibold text-zinc-900">
         辅助信息
       </h3>
-      <div class="grid max-w-[720px] grid-cols-2 gap-x-[56px]">
+      <div class="grid max-w-form-narrow grid-cols-2 gap-x-[56px]">
         <n-form-item
           label="客户税号"
           path="taxNo"

@@ -47,7 +47,7 @@ function go(path: string) {
       <n-flex
         justify="center"
         align="center"
-        class=" h-[36px] w-[36px] rounded-[10px] bg-zinc-900 text-[15px] font-bold text-white"
+        class=" h-[36px] w-[36px] rounded-lg bg-zinc-900 text-lg font-bold text-white"
       >
         BP
       </n-flex>
@@ -55,12 +55,12 @@ function go(path: string) {
     <n-scrollbar
       class="min-h-0 flex-1 overflow-visible! [&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]"
     >
-      <nav class="flex-1 py-[10px]">
+      <nav class="flex-1 py-[12px]">
         <div
           v-for="m in menus"
           :key="m.key"
           role="menuitem"
-          class="group flex h-[46px] cursor-pointer items-center justify-center gap-[5px] text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-900"
+          class="group flex h-[46px] cursor-pointer items-center justify-center gap-[4px] text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-900"
           :class="
             m.key === openKey
               ? 'bg-white font-medium text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.05)]'
@@ -71,7 +71,7 @@ function go(path: string) {
           @click="onItemClick(m.key)"
         >
           <span
-            class="text-[19px] leading-none transition-transform duration-150 group-hover:scale-[1.12]"
+            class="text-[20px] leading-none transition-transform duration-150 group-hover:scale-[1.12]"
             :class="m.key === openKey ? 'scale-[1.12]' : undefined"
           >
             <ui-icon

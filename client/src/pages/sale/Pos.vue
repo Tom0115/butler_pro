@@ -317,7 +317,7 @@ function clearAll() {
   <doc-shell :rail-inset="-8">
     <template #header>
       <div
-        class="flex flex-none flex-wrap justify-between items-center gap-x-[15px] gap-y-[8px]"
+        class="flex flex-none flex-wrap justify-between items-center gap-x-[16px] gap-y-[8px]"
       >
         <field-row label="客户">
           <customer-select
@@ -359,7 +359,7 @@ function clearAll() {
           label="原价"
           label-width="84px"
         >
-          <span class="text-[16px]">{{ money(grossPreview) }}</span>
+          <span class="text-lg">{{ money(grossPreview) }}</span>
         </field-row>
         <field-row
           label="优惠"
@@ -406,7 +406,7 @@ function clearAll() {
           label="应收合计"
           label-width="84px"
         >
-          <span class="tabular-nums text-[28px] font-semibold leading-[1.2]">
+          <span class="tabular-nums text-3xl font-semibold leading-[1.2]">
             {{ money(netTotal) }}
           </span>
           <div

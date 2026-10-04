@@ -68,7 +68,7 @@ const deviationText = computed(() => {
       </template>
       <template v-if="detailRow">
         <div class="flex items-center gap-[8px] mb-[8px]">
-          <h5 class="text-[15px] font-semibold">
+          <h5 class="text-lg font-semibold">
             基本信息
           </h5>
           <n-tag
@@ -120,7 +120,7 @@ const deviationText = computed(() => {
           </n-descriptions-item>
         </n-descriptions>
 
-        <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
+        <h5 class="mt-[16px] mb-[8px] text-lg font-semibold">
           价格
         </h5>
         <n-descriptions
@@ -151,17 +151,17 @@ const deviationText = computed(() => {
         </n-descriptions>
 
         <!-- 价格变动时间线（最近记录倒序；from 为 null = 建档首行） -->
-        <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
+        <h5 class="mt-[16px] mb-[8px] text-lg font-semibold">
           价格变动
         </h5>
         <div
           v-if="history?.list.length"
-          class="flex flex-col gap-[6px] rounded-[6px] border border-black/10 px-[12px] py-[10px]"
+          class="flex flex-col gap-[6px] rounded-md border border-black/10 px-[12px] py-[12px]"
         >
           <div
             v-for="row in history.list"
             :key="row.id"
-            class="flex items-center gap-[8px] text-[13px]"
+            class="flex items-center gap-[8px] text-sm"
           >
             <span class="whitespace-nowrap text-zinc-500">{{ row.createdAt }}</span>
             <span class="whitespace-nowrap text-zinc-500">{{ row.username ?? '—' }}</span>
@@ -179,12 +179,12 @@ const deviationText = computed(() => {
         </div>
         <div
           v-else
-          class="rounded-[6px] border border-black/10 px-[12px] py-[10px] text-[13px] text-zinc-500"
+          class="rounded-md border border-black/10 px-[12px] py-[12px] text-sm text-zinc-500"
         >
           暂无变动记录
         </div>
 
-        <h5 class="mt-[16px] mb-[8px] text-[15px] font-semibold">
+        <h5 class="mt-[16px] mb-[8px] text-lg font-semibold">
           库存
         </h5>
         <n-descriptions

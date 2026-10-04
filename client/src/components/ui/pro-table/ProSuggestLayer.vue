@@ -209,9 +209,9 @@ watch(
   border: 1px solid var(--pt-border);
   border-radius: 4px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
-  /* 字号 14 对齐主表正文：候选含决策数字且与主表同视野叠加，可读性与阅读节奏一致优先于密度
+  /* 字号对齐主表正文（base 14）：候选含决策数字且与主表同视野叠加，可读性与阅读节奏一致优先于密度
      ——层级已由边框/阴影/表头底色表达，不靠字号再表达一遍 */
-  font-size: 14px;
+  font-size: var(--bp-text-base);
   color: var(--pt-text);
 }
 

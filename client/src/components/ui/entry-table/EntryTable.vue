@@ -674,7 +674,7 @@ defineExpose({
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
-  font-size: 14px;
+  font-size: var(--bp-text-base);
   /* 等宽数字：数量/金额列键入时字形宽度稳定 */
   font-variant-numeric: tabular-nums;
   /* 顶线画在 th 上（随表头一起粘住，卷动后头顶不断线）；左线不画在表格盒子上——
@@ -797,7 +797,7 @@ defineExpose({
   border-left: 1px solid var(--et-border);
   border-right: 1px solid var(--et-border);
   border-bottom: 1px solid var(--et-border);
-  font-size: 15px;
+  font-size: var(--bp-text-lg);
   white-space: nowrap;
 }
 
@@ -824,7 +824,7 @@ defineExpose({
 
 .entry-totals-note {
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--bp-text-sm);
   color: var(--et-text-weak);
 }
 

@@ -363,7 +363,7 @@ function onTabChange(k: string | number) {
           <span
             v-for="t in listData?.totals"
             :key="t.label"
-            class="text-[13px]"
+            class="text-sm"
           >
             <span class="text-zinc-500">{{ t.label }}：</span>
             <span class="font-semibold">{{ t.value }}</span>

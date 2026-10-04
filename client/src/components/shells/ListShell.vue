@@ -12,20 +12,20 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
 </script>
 
 <template>
-  <!-- rounded-[11px]：main 卡 12px 外径 - 1px 边框的内径，白底页根与卡角严格嵌套
+  <!-- rounded-inner-xl：main 卡 12px 外径 - 1px 边框的内径，白底页根与卡角严格嵌套
        （main 不可 overflow-hidden——FormShell 悬挂轨道出界所需，角由页根自持） -->
-  <div class="flex-1 min-h-0 rounded-[11px] bg-white flex flex-col overflow-hidden">
+  <div class="flex-1 min-h-0 rounded-inner-xl bg-white flex flex-col overflow-hidden">
     <div
       v-if="hasHeader"
-      class="flex flex-none items-start justify-between gap-[16px] px-[14px] pt-[16px] pb-[14px]"
+      class="flex flex-none items-start justify-between gap-[16px] px-[16px] pt-[16px] pb-[16px]"
     >
       <div class="min-w-0">
-        <h2 class="text-[22px] font-semibold leading-tight tracking-tight text-zinc-900">
+        <h2 class="text-2xl font-semibold leading-tight tracking-tight text-zinc-900">
           {{ title }}
         </h2>
         <p
           v-if="description"
-          class="mt-[4px] text-[13px] text-zinc-500"
+          class="mt-[4px] text-sm text-zinc-500"
         >
           {{ description }}
         </p>
@@ -44,7 +44,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
 
     <div
       v-if="$slots.filter"
-      class="flex-none px-[14px] py-[12px]"
+      class="flex-none px-[16px] py-[12px]"
       :class="{ 'border-b border-zinc-100': $slots.toolbar || $slots['toolbar-right'] }"
     >
       <slot name="filter" />
@@ -53,7 +53,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
     <n-flex
       v-if="$slots.toolbar || $slots['toolbar-right']"
       justify="space-between"
-      class="px-[14px] py-[18px]"
+      class="px-[16px] py-[16px]"
     >
       <n-flex>
         <slot name="toolbar" />
@@ -68,7 +68,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
     <n-flex
       vertical
       class="flex-1 min-h-0"
-      :class="hasRows ? 'px-[14px]' : 'px-[14px] py-[12px]'"
+      :class="hasRows ? 'px-[16px]' : 'px-[16px] py-[12px]'"
     >
       <slot />
     </n-flex>

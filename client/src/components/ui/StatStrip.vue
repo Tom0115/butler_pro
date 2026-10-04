@@ -19,11 +19,11 @@ defineProps<{ items: StatStripItem[] }>();
       class="flex flex-col items-center gap-[6px] px-[24px]"
       :class="i > 0 ? 'border-l border-zinc-200' : undefined"
     >
-      <span class="text-[14px] text-zinc-500">{{ it.label }}</span>
-      <span class="text-[22px] font-semibold leading-none tabular-nums">{{ it.value }}</span>
+      <span class="text-base text-zinc-500">{{ it.label }}</span>
+      <span class="text-2xl font-semibold leading-none tabular-nums">{{ it.value }}</span>
       <span
         v-if="it.sub"
-        class="text-[12px] text-zinc-400"
+        class="text-xs text-zinc-400"
       >{{ it.sub }}</span>
     </div>
   </div>

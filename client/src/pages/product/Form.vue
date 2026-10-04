@@ -108,10 +108,10 @@ function cancel() {
       label-placement="left"
       label-width="92"
     >
-      <h3 class="mb-[16px] text-[16px] font-semibold text-zinc-900">
+      <h3 class="mb-[16px] text-lg font-semibold text-zinc-900">
         基础信息
       </h3>
-      <div class="grid max-w-[1040px] grid-cols-2 gap-x-[56px]">
+      <div class="grid max-w-form grid-cols-2 gap-x-[56px]">
         <div>
           <n-form-item
             label="商品名称"
@@ -239,25 +239,25 @@ function cancel() {
         </div>
       </div>
 
-      <h3 class="mt-[24px] mb-[12px] text-[16px] font-semibold text-zinc-900">
+      <h3 class="mt-[24px] mb-[12px] text-lg font-semibold text-zinc-900">
         商品价格
       </h3>
-      <table class="w-full max-w-[1040px] border-collapse text-[14px]">
+      <table class="w-full max-w-form border-collapse text-base">
         <thead>
           <tr class="bg-zinc-50">
             <th
-              class="w-[200px] border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
+              class="w-[200px] border border-zinc-100 py-[12px] text-center font-semibold text-zinc-900"
             >
               单位
             </th>
             <th
               v-if="canSeeCost"
-              class="border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
+              class="border border-zinc-100 py-[12px] text-center font-semibold text-zinc-900"
             >
               进货价
             </th>
             <th
-              class="border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
+              class="border border-zinc-100 py-[12px] text-center font-semibold text-zinc-900"
             >
               销售价 <span class="text-error">*</span>
             </th>
@@ -299,7 +299,7 @@ function cancel() {
         </tbody>
       </table>
 
-      <h3 class="mt-[24px] mb-[12px] text-[16px] font-semibold text-zinc-900">
+      <h3 class="mt-[24px] mb-[12px] text-lg font-semibold text-zinc-900">
         商品库存
       </h3>
       <div class="flex items-center gap-[4px]">
@@ -350,16 +350,16 @@ function cancel() {
       </div>
 
       <!-- 初始库存为建档归档：新建可填，编辑只读展示（改库存走库存调整） -->
-      <table class="mt-[12px] w-full max-w-[1040px] border-collapse text-[14px]">
+      <table class="mt-[12px] w-full max-w-form border-collapse text-base">
         <thead>
           <tr class="bg-zinc-50">
             <th
-              class="w-[200px] border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
+              class="w-[200px] border border-zinc-100 py-[12px] text-center font-semibold text-zinc-900"
             >
               单位
             </th>
             <th
-              class="border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
+              class="border border-zinc-100 py-[12px] text-center font-semibold text-zinc-900"
             >
               <span class="inline-flex items-center justify-center gap-[4px]">
                 初始库存

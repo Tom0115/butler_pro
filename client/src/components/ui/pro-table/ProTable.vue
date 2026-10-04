@@ -1177,8 +1177,8 @@ defineExpose({
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
-  /* 字号 14px = antd/element/naive 数据网格共识：中文 13px 笔画发糊，靠字重分层不靠缩字号 */
-  font-size: 14px;
+  /* 字号 = base 14px（antd/element/naive 数据网格共识：中文 13px 笔画发糊，靠字重分层不靠缩字号） */
+  font-size: var(--bp-text-base);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1691,7 +1691,7 @@ defineExpose({
 }
 
 .pt-empty span {
-  font-size: 13px;
+  font-size: var(--bp-text-sm);
 }
 
 /* ---- 加载遮罩（对接 isFetching 惯例）：与空态同框（同一矩形内居中）——圆圈中心即
@@ -1737,7 +1737,7 @@ defineExpose({
   border-left: 1px solid var(--pt-border);
   border-right: 1px solid var(--pt-border);
   border-bottom: 1px solid var(--pt-border);
-  font-size: 15px;
+  font-size: var(--bp-text-lg);
   white-space: nowrap;
 }
 
@@ -1764,7 +1764,7 @@ defineExpose({
 
 .pt-summary-note {
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--bp-text-sm);
   color: var(--pt-text-weak);
 }
 
@@ -1779,7 +1779,7 @@ defineExpose({
 }
 
 .pt-pager-total {
-  font-size: 13px;
+  font-size: var(--bp-text-sm);
   color: var(--pt-text-weak);
 }
 

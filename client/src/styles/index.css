@@ -39,6 +39,17 @@
   --text-xl: var(--bp-text-xl);
   --text-2xl: var(--bp-text-2xl);
   --text-3xl: var(--bp-text-3xl);
+  /* 圆角刻度（覆盖默认 rem 档为 px 语义档：sm 4 / md 6 / lg 10 / xl 12；
+     inner-xl = 工作区主卡 12px 内径 −1px 边框的嵌套专用档） */
+  --radius-sm: var(--bp-radius-sm);
+  --radius-md: var(--bp-radius-md);
+  --radius-lg: var(--bp-radius-lg);
+  --radius-xl: var(--bp-radius-xl);
+  --radius-inner-xl: var(--bp-radius-inner-xl);
+  /* 内容最大宽度分型（表单窄栏 720 / 表单 1040 / 单据 1160） */
+  --container-form-narrow: 720px;
+  --container-form: 1040px;
+  --container-doc: 1160px;
 }
 
 @theme {

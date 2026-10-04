@@ -45,25 +45,25 @@ async function onFinish() {
           :size="26"
           class="text-zinc-100"
         />
-        <span class="text-[18px] font-semibold text-zinc-100">butler-pro 进销存</span>
+        <span class="text-xl font-semibold text-zinc-100">butler-pro 进销存</span>
       </div>
       <div>
-        <h1 class="text-[42px] font-bold leading-[1.35] tracking-tight text-white">
+        <h1 class="text-[40px] font-bold leading-[1.35] tracking-tight text-white">
           开单 · 库存 · 往来<br>
           小店生意一站管
         </h1>
-        <p class="mt-[16px] text-[16px] text-zinc-400">
+        <p class="mt-[16px] text-lg text-zinc-400">
           销售出库自动扣库存，采购入库自动算成本，报表实时生成
         </p>
       </div>
-      <p class="text-[13px] text-zinc-600">
+      <p class="text-sm text-zinc-600">
         butler-pro · 店内管理系统
       </p>
     </div>
 
     <div class="flex w-full items-center justify-center bg-white md:w-[460px] md:border-l md:border-zinc-200 px-[40px]">
       <div class="w-full max-w-[340px]">
-        <h2 class="mb-[28px] text-[24px] font-semibold tracking-tight text-zinc-900">
+        <h2 class="mb-[28px] text-2xl font-semibold tracking-tight text-zinc-900">
           欢迎登录
         </h2>
         <n-form
@@ -110,7 +110,7 @@ async function onFinish() {
           </n-form-item>
           <p
             v-if="error"
-            class="mb-[12px] text-[14px] text-error"
+            class="mb-[12px] text-base text-error"
           >
             {{ error }}
           </p>

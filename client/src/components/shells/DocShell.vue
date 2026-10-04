@@ -8,7 +8,7 @@
       <div :class="contentClass">
         <div
           v-if="$slots.header"
-          class="py-[18px]"
+          class="py-[16px]"
         >
           <slot name="header" />
         </div>

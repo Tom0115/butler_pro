@@ -112,13 +112,13 @@ async function onSaveAndCopy() {
     :auto-focus="false"
     @update:show="(v: boolean) => !v && emit('close')"
   >
-    <div class="w-[420px] rounded-[8px] bg-white p-[20px]">
-      <h5 class="mb-[16px] text-[15px] font-semibold">
+    <div class="w-[420px] rounded-lg bg-white p-[20px]">
+      <h5 class="mb-[16px] text-lg font-semibold">
         开票补录{{ detail ? ` · ${detail.orderNo}` : '' }}
       </h5>
       <div class="flex flex-col gap-[14px]">
         <div>
-          <div class="mb-[6px] text-[13px] text-zinc-600">
+          <div class="mb-[6px] text-sm text-zinc-600">
             发票类型
           </div>
           <n-radio-group v-model:value="invoiceType">
@@ -131,7 +131,7 @@ async function onSaveAndCopy() {
           </n-radio-group>
         </div>
         <div v-if="invoiceType !== 'none'">
-          <div class="mb-[6px] text-[13px] text-zinc-600">
+          <div class="mb-[6px] text-sm text-zinc-600">
             发票号码（开出后从 PDF 回填；留空 = 待开票）
           </div>
           <n-input
@@ -141,7 +141,7 @@ async function onSaveAndCopy() {
           />
         </div>
         <div v-if="invoiceType !== 'none'">
-          <div class="mb-[6px] text-[13px] text-zinc-600">
+          <div class="mb-[6px] text-sm text-zinc-600">
             开票日期（与发票号同填同空）
           </div>
           <n-date-picker
@@ -154,7 +154,7 @@ async function onSaveAndCopy() {
             @update:formatted-value="(v: string | null) => (invoiceDate = v)"
           />
         </div>
-        <div class="text-[12px] leading-[1.6] text-zinc-500">
+        <div class="text-xs leading-[1.6] text-zinc-500">
           流程：复制开票清单发会计 → 会计开票、PDF 发群 → 回填发票号与日期。未出票前只选类型保存即为"待开票"。
         </div>
         <div class="flex justify-end gap-[8px]">

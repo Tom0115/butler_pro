@@ -31,7 +31,7 @@ const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.per
         <!-- 不加 overflow-hidden：FormShell 的滚动条轨道要悬挂到卡片右侧灰缝里（railInset 负值），
              卡片自身裁剪会把出界 rail 裁掉；圆角由 main 自身背景呈现不受影响，各页溢出由页内
              滚动容器自持（ListShell/DataTable/EntryTable wrap），最外层布局根仍有 overflow-hidden 兜底 -->
-        <main class="flex min-h-0 flex-1 rounded-[12px] border border-zinc-200 bg-white shadow-xs">
+        <main class="flex min-h-0 flex-1 rounded-xl border border-zinc-200 bg-white shadow-xs">
           <router-view v-slot="{ Component }">
             <keep-alive :include="tabbar.cachedNames">
               <component

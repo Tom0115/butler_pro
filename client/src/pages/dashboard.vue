@@ -132,9 +132,9 @@ const latestColumns: ProColumn[] = [
               class="cursor-pointer"
               @click="go(t.path)"
             >
-              <span class="text-[14px] text-zinc-500">{{ t.label }}</span>
+              <span class="text-base text-zinc-500">{{ t.label }}</span>
               <div
-                class="text-[22px] font-bold leading-tight tabular-nums"
+                class="text-2xl font-bold leading-tight tabular-nums"
                 :class="t.count > 0 ? 'text-warning' : 'text-success'"
               >
                 {{ t.count }}

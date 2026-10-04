@@ -164,9 +164,9 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
     />
     <div
       v-else
-      style="max-width: 1100px"
+      class="max-w-form"
     >
-      <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-zinc-900">
+      <h4 class="mb-[16px] text-lg font-semibold leading-[1.35] text-zinc-900">
         编辑销售单（保存后自动冲正重出）
       </h4>
       <entry-table
@@ -191,7 +191,7 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
           <div>
             <span>折前价税合计</span>
             <div
-              class="text-[16px] font-semibold leading-[1.6]"
+              class="text-lg font-semibold leading-[1.6]"
               style="margin-top: 4px"
             >
               {{ money(grossPreview) }}
