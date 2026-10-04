@@ -33,11 +33,11 @@ butler-pro/
 │       └── router/index.ts  # 路由表 + 守卫
 │   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；不建前端单测目录（质量靠 Playwright）
 └── server/                  # @butler/server：NestJS 后端
-    ├── prisma/              # schema/（按域多文件：main/system/product/partner/purchase/sale/inventory/fund，datasource+generator 仅在 main.prisma）+ migrations + seed.ts（Prisma CLI 标准位置，勿放 src/）
+    ├── prisma/              # schema/（按域多文件：main/system/product/partner/sale/inventory，datasource+generator 仅在 main.prisma；purchase/fund 已于 2026-10-04 随域退役）+ migrations + seed.ts（Prisma CLI 标准位置，勿放 src/）
     └── src/
         ├── common/          # guards / filters / interceptors / decorators / zod-pipe
         ├── config/          # @nestjs/config 类型化配置（env 解析集中于此）
-        └── modules/         # auth / product / purchase / sale / inventory / fund / report / system
+        └── modules/         # auth / product / sale / inventory / report / system
             └── <module>/    # controller + service（schema 全在 @butler/api-contracts，模块内不重复定义；模块私有内聚类型就近放模块内）
 ```
 
@@ -59,18 +59,16 @@ butler-pro/
 
 - **controller 永远薄**：只做路由/权限/管道解析与调用 service，零业务逻辑（现状已达标）
 - **一个用例 service = 一个用例聚合**，软上限约 300 行；超限按子域拆独立 service
-  （实例：purchase-inbound=入库管道、product-import=Excel 导入、product-batch=商品批量操作
-  （移至分类/启停/删除）、sale-return=退换货、
-  fund-balance=余额推导/往来下钻；品牌/单位选项归 CatalogService，商品 service 不代管）
+  （实例：product-import=Excel 导入、product-batch=商品批量操作
+  （移至分类/启停/删除）、sale-return=退换货；品牌/单位选项归 CatalogService，商品 service 不代管）
 - **纯函数下沉**：不碰 DB 的计算/规范化/规则一律独立 `<domain>-<name>.ts`
-  （实例：money、fund-fifo、sale-payment.rules、product-duplicate、purchase-calc、search-text、
+  （实例：money、product-duplicate、search-text、
   common/utils/order-items=单据明细防重），必须可独立单测
-- **领域写操作收口对称**：库存唯一入口 changeStock（B1）；资金流水唯一入口
-  FundLedgerService（recordSettlement/deleteSettlements + FIFO 重算一体）——销售/采购等
-  业务模块禁止散写 payment_records（与 B1 同构，2026-09-03 补齐）
+- **领域写操作收口对称**：库存唯一入口 changeStock（B1）——销售/库存等
+  业务模块禁止散写 inventories（资金流水唯一入口 FundLedgerService 已随资金域 2026-10-04 退役）
 - **依赖方向（模块内）**：controller → 用例 service → 领域服务/纯函数 → prisma；
   用例 service 之间禁止互引，共享逻辑下沉为纯函数或领域服务
-  （DB 触碰型共享件同模块下沉独立文件，实例：purchase-lock=采购单行锁/供应商前置校验）
+  （DB 触碰型共享件同模块下沉独立文件，实例：common/utils/order-no=单号生成与行锁辅助）
 - **跨模块引用常量**：放对方模块独立常量文件或契约包，禁止从对方 service 文件 import
 - **权限判断收口（2026-09-05）**：服务层字段过滤/业务校验用 `hasPermission(operator, code)`
   （auth.decorators），端点声明 `@RequirePermissions(...codes)` 参数已类型化为
@@ -98,11 +96,11 @@ butler-pro/
   模板内标签一律 **kebab-case**（`<category-panel />`，含 naive 组件 `<n-button>`，eslint
   `vue/component-name-in-template-casing` 强制）；**每个 SFC 必须 `defineOptions({ name: 'Xxx' })`** 且全仓唯一——
   路由页取路由 `name`（共用组件的路由用 `meta.cacheName` 指向的名，如 `ProductForm`，它是 KeepAlive 缓存钥匙）、
-  无路由 name 的打印/登录页取"模块+页"唯一驼峰名（`SalePrint` / `PurchasePrint`）、其余组件 = 文件名同名
+  无路由 name 的打印/登录页取"模块+页"唯一驼峰名（`SalePrint`）、其余组件 = 文件名同名
   PascalCase（保证全仓唯一，编辑器快速切换与全局搜索不混淆）；
   ④不建 barrel/index.ts，显式相对路径导入；
-  ⑤页面目录归属跟菜单/路由走、不跟后端模块走：客户、供应商页已从 `pages/product/` 移到
-  `pages/partner/`（路由仍为 `/customer`、`/purchase/supplier`，后端模块与权限码仍是 product.*）。
+  ⑤页面目录归属跟菜单/路由走、不跟后端模块走：客户页已从 `pages/product/` 移到
+  `pages/partner/`（路由 `/customer`；供应商页 2026-10-04 随采购域退役）。
 - **components 四桶（2026-09-15 定稿，全量迁移完成）**：全局组件按职责分四个目录，新组件按下述准入落位，
   拿不准放哪个桶 = 信号，它可能还该留在 `pages/` 里——
 ①`layout/` 应用骨架：只在 AppLayout 挂载一次的壳件，按区域分子目录（AppLayout；header/ =
@@ -113,8 +111,9 @@ tabbar/ = AppTabBar、use-tabbar-pan、use-tabbar-context-menu）+ AppErrorBound
 ③`ui/` 业务无关通用件：换一个项目理论可整包搬走（ui-icon/ = UiIcon+icons.ts、MoneyInput（单文件上提 ui 根平铺，输入规则层在 utils/money-input.ts——2026-09-21 归位，EntryTable 与组件共用且为框架无关纯函数）、SearchInput、
 pro-table/（统一表格双形态，2026-10-03）、entry-table/（服役冻结）+ table-kernel/（其列工程内核）、data-table/（AG Grid 存量数据网格）、PrintToolbar+print-paper-css.ts、line-items.ts 明细行原子、FilterBar、
 StatStrip——后两者为页面内块级展示件，Dashboard 等非骨架页也在消费）；
-  ④`domain/` 领域绑定控件：准入 = 挂 butler 领域实体 + 跨 ≥2 页复用（CustomerSelect/SupplierSelect/
-  ProductSelect/CategoryCascader/PaymentMethodSelect，以及非组件的领域适配器如 product-suggest.ts = EntryTable 商品候选）；
+  ④`domain/` 领域绑定控件：准入 = 挂 butler 领域实体 + 跨 ≥2 页复用（CustomerSelect/
+  ProductSelect/CategoryCascader，以及非组件的领域适配器如 product-suggest.ts = EntryTable 商品候选；
+  SupplierSelect/PaymentMethodSelect 已于 2026-10-04 随域退役）；
   配套规则：**单文件不建目录**（平铺在桶根，只有 data-table 这类多文件单元才配文件夹）；
   不用 `common/`/`business/` 这类无信息量桶名。
 - **数据流单向**：容器（容器组件持有服务端状态与选中契约）调 composable 发生全部 mutation；
@@ -126,8 +125,8 @@ StatStrip——后两者为页面内块级展示件，Dashboard 等非骨架页�
   category-tree-options.ts 纯映射 + ALL 哨兵 / use-category-actions.ts 服务端状态 / use-panel-layout.ts 布局态）
   + `form/`（use-product-form.ts、CreatableSelect.vue）。`CreatableSelect.vue` 与 `use-panel-layout.ts`
   本质通用，出现第二个消费方时分别升 `components/domain/`、`composables/`。
-  `pages/partner/`（2026-09-15）= 列表壳（Customer.vue / Supplier.vue 包 PartnerPage.vue 的 kind 分支）
-  + 页面表单（PartnerForm.vue + use-partner-form.ts，FormShell 模式；一个组件挂 4 条路由——
-  客户/供应商 × 新增/编辑，形态由路由 `meta.kind` 区分，`meta.cacheName: 'PartnerForm'` 共用 +
-  `:key="route.fullPath"` 保证换路由重挂载不串值）；供应商/客户编辑装载走 detail 端点。
+  `pages/partner/`（2026-09-15）= 列表页 Customer.vue + 详情抽屉 CustomerDetailDrawer.vue
+  + 页面表单（PartnerForm.vue + use-partner-form.ts，FormShell 模式；一个组件挂 2 条路由——
+  客户新增/编辑，`meta.cacheName: 'PartnerForm'` 共用 +
+  `:key="route.fullPath"` 保证换路由重挂载不串值）；编辑装载走 detail 端点。
 
