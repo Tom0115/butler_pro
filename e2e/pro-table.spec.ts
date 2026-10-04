@@ -1301,11 +1301,41 @@ test.describe('ProTable display 形态', () => {
     await expect(brandTh).not.toHaveClass(/is-pin-start/);
   });
 
-  test('空态：?empty=1 渲染空态占位与自定义文案，表头保留', async ({ page }) => {
+  test('空态覆盖层（AG Grid overlay 同构）：?empty=1 无占位行、视口居中、不拦指针，表头保留', async ({ page }) => {
     await page.goto(`${DEMO}?empty=1`);
     await expect(page.locator(`${DT} thead th`)).toHaveCount(11);
-    await expect(page.locator(`${DT} .pt-empty`)).toBeVisible();
-    await expect(page.locator(`${DT} .pt-empty`)).toContainText('未找到匹配商品，试试用空格分开关键词');
+    // 无占位行（tbody 干净——旧行方案的 tr.hover 反馈随之根除）
+    await expect(page.locator(`${DT} tbody tr`)).toHaveCount(0);
+    // 覆盖层住在表外（wrap 内、table 的兄弟——AG Grid overlay 不占表格结构）
+    const overlay = page.locator('#display-local .pt-root .pt-empty');
+    await expect(overlay).toBeVisible();
+    await expect(overlay).toContainText('未找到匹配商品，试试用空格分开关键词');
+    const geo = await page.evaluate(() => {
+      const root = document.querySelector('#display-local .pt-root');
+      const wrap = root.querySelector('.pt-wrap');
+      const emptyEl = root.querySelector('.pt-empty');
+      const cs = getComputedStyle(emptyEl);
+      const wr = wrap.getBoundingClientRect();
+      const er = emptyEl.getBoundingClientRect();
+      return {
+        pointerEvents: cs.pointerEvents,
+        position: cs.position,
+        centerDx: Math.abs(er.left + er.width / 2 - (wr.left + wrap.clientWidth / 2)),
+        width: Math.round(er.width),
+        clientW: wrap.clientWidth,
+        scrollH: wrap.scrollHeight,
+        clientH: wrap.clientHeight,
+      };
+    });
+    // pointer-events:none = 空态区域零指针反馈/零遮挡（AG Grid overlay 原样）
+    expect(geo.pointerEvents).toBe('none');
+    // sticky 钉横向：空表横向滚动查看列头时覆盖层不随内容滚走
+    expect(geo.position).toBe('sticky');
+    // 相对视口居中（旧占位行按整表宽居中，横向溢出时文案偏出视口）
+    expect(geo.centerDx).toBeLessThanOrEqual(1);
+    expect(geo.width).toBe(geo.clientW);
+    // 覆盖层自身不引入纵向溢出
+    expect(geo.scrollH).toBeLessThanOrEqual(geo.clientH + 1);
   });
 
   test('加载遮罩：开关即时出现/消失', async ({ page }) => {

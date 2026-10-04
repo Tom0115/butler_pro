@@ -805,22 +805,6 @@ defineExpose({
           </tr>
         </thead>
         <tbody>
-          <!-- 空态（display）：表头保留，正文一条占位行 -->
-          <tr
-            v-if="!isEntry && rowModel.rows.length === 0"
-            class="pt-empty-row"
-          >
-            <td
-              :colspan="displayColumns.length + (showSelCol ? 1 : 0) + (showIdxCol ? 1 : 0) + (renderFiller ? 1 : 0)"
-              class="pt-empty"
-            >
-              <ui-icon
-                name="inbox"
-                :size="28"
-              />
-              <span>{{ empty }}</span>
-            </td>
-          </tr>
           <tr
             v-for="row in rowModel.rows"
             :key="row.id"
@@ -958,6 +942,20 @@ defineExpose({
           </tr>
         </tbody>
       </table>
+      <!-- 空态覆盖层（display，表后）：AG Grid ag-overlay-no-rows / MUI GridNoRowsOverlay
+           同构——让开吸顶表头、相对视口居中（sticky 双轴钉住：横向滚动表头时不随内容滚走）、
+           pointer-events:none 永不拦截指针（无行 hover 反馈、不挡表头排序/列宽手柄）；
+           loading 遮罩优先于空态（加载中不算空） -->
+      <div
+        v-if="!isEntry && !loading && rowModel.rows.length === 0"
+        class="pt-empty"
+      >
+        <ui-icon
+          name="inbox"
+          :size="28"
+        />
+        <span>{{ empty }}</span>
+      </div>
       <!-- 候选下拉层（entry；子组件纯展示，Teleport 到 body 的 fixed 层） -->
       <pro-suggest-layer
         v-if="isEntry && sgOpen && activeSuggest"
@@ -1566,17 +1564,22 @@ defineExpose({
   overflow: visible;
 }
 
-/* ---- 空态（display）---- */
+/* ---- 空态覆盖层（display，AG Grid overlay 同构）---- */
+/* 表后自然流位 = 表头正下方，height 填满剩余视口；sticky left:0 钉住横向——空表仍可横向
+   滚动查看全部列头（行业一致，滚动条保留），覆盖层不随内容滚走；宽=视口宽（块级填充），
+   文案相对视口居中（旧占位行按整表宽居中，横向溢出时偏出视口）。pointer-events:none =
+   无 hover 反馈、不挡任何指针行为；层在表头（z2/3）之下 */
 .pt-empty {
-  height: 160px;
-  text-align: center;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: calc(100% - var(--pt-row-h));
   color: var(--pt-text-weak);
-  border-bottom: none !important;
-}
-
-.pt-empty :deep(svg) {
-  display: block;
-  margin: 28px auto 8px;
+  pointer-events: none;
 }
 
 .pt-empty span {

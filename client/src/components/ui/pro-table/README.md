@@ -97,6 +97,7 @@ Expose：`focusCell(row, key)`（entry 编程聚焦/校验定位）、`getSelect
 - **选择**：行首 checkbox 列 + 表头三态全选（当页全选/清空当页）；跨页保持已选（键形态 = rowKey 取值）；`selection-change` 附带当前数据内可解析的行对象。
 - **分页**：antd 惯例分页条（共 N 条 + NPagination）；local 全量在手客户端切片；remote 只外抛翻页；改 pageSize 回第 1 页。
 - **固定列**：`fixed: 'left'|'right'`（sticky；**固定列必须定宽**——偏移按列宽算）。滚动到边时固定侧阴影渐显。表格总宽恒 ≥ 容器宽（欠溢出余量由填充列/弹性列吃掉，见第 9 节），右固定列永不脱离容器右缘。
+- **空态**：display 无数据渲染**覆盖层**（AG Grid ag-overlay / MUI GridNoRowsOverlay 同构，2026-10-03 用户定稿替换旧占位行）：住在表外（wrap 内 table 兄弟）、让开吸顶表头、`height` 填满剩余视口、文案**相对视口居中**（旧占位行按整表宽居中，横向溢出时偏出视口）、`sticky left:0` 钉横向（空表仍可横滚查看列头，滚动条保留——行业一致，覆盖层不随内容滚走）、`pointer-events:none`（无行 hover 反馈、不挡表头排序/手柄/面板）；loading 遮罩优先于空态。空表时横向滚动条保留（AG Grid/MUI/antd 一致：列头可够到、手柄可用）。
 - **空值 '—' 通道**：display 空值显示占位符（format 返回空串同走 '—'）。
 
 ## 7. ProColumn 字段速查
