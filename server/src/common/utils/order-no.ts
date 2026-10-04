@@ -9,15 +9,11 @@ import { Prisma } from '../../generated/prisma-client/client.js';
  * 必须在事务内调用：序号读取与单据创建同事务，配合唯一索引防重号。
  */
 
-/** 允许生成单号的表（白名单，防 raw 拼接注入面） */
+/** 允许生成单号的表（白名单，防 raw 拼接注入面；2026-10-04 采购/资金表随域退役） */
 const TABLES = {
-  purchase_orders: 'order_no',
-  purchase_receipts: 'receipt_no',
   sales_orders: 'order_no',
   sale_return_orders: 'return_no',
-  purchase_return_orders: 'return_no',
   stocktakings: 'stocktake_no',
-  payment_records: 'payment_no',
 } as const;
 
 type OrderNoTable = keyof typeof TABLES;

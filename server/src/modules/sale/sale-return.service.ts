@@ -17,17 +17,17 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, sub, lineAmount, taxOf, neg, moneyText, qtyText, costText } from '../../common/utils/money.js';
+import { add, sub, lineAmount, taxOf, neg, moneyText, qtyText } from '../../common/utils/money.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 销售退换货（REQUIREMENTS 3.3 / 5.2 / D6/D7）：
- * - 单事务（D6）：退回回库存（sale_return，成本按当时均价扣回）→ 换出扣库存
- *   （exchange，不足拦截，成本快照 A4）→ 差价结算（refund_method 一字两用）
+ * - 单事务（D6）：退回回库存（sale_return）→ 换出扣库存（exchange，不足拦截）
  * - 原销售单不改状态（D7）；"已退 X 件"由本表聚合
  * - 无单退换货仅管理员（3.3）；作废（管理员）：退回扣回 / 换出回加（reverse）
+ * - 恒现结（2026-10-04 精简）：不记结算方式（refundMethod 退役）、不写成本快照
  */
 
 const returnInclude = {
@@ -98,10 +98,6 @@ export class SaleReturnService {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '原销售单已作废，不可退换');
       }
     }
-    // refund_method = credit（冲减应收）必须能定位客户
-    if (dto.refundMethod === 'credit' && dto.customerId == null) {
-      throw new BizException(ERR.VALIDATION.FAILED, '冲减应收必须选择客户');
-    }
     const inLines = dto.items.filter((i) => i.direction === 'in');
     const outLines = dto.items.filter((i) => i.direction === 'out');
     // 行金额唯一取整点 lineAmount（half-up），杜绝 Math.round 浮点口径；税额 = round2(金额 × 税率)
@@ -131,7 +127,6 @@ export class SaleReturnService {
               returnAmount: moneyText(returnAmount),
               exchangeAmount: moneyText(exchangeAmount),
               diffAmount: moneyText(diffAmount),
-              refundMethod: dto.refundMethod,
               remark: dto.remark,
               operatorId: BigInt(operator.sub),
               items: {
@@ -153,7 +148,7 @@ export class SaleReturnService {
             select: { id: true },
           });
 
-          // 退回回库存 → 换出扣库存（商品 id 序防死锁；成本快照按当时均价，A4）
+          // 退回回库存 → 换出扣库存（商品 id 序防死锁）
           const all = dto.items
             .map((i, idx) => ({
               direction: i.direction,
@@ -163,10 +158,6 @@ export class SaleReturnService {
             }))
             .sort((a, b) => a.productId - b.productId);
           for (const l of all) {
-            const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
-              SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${BigInt(l.productId)} FOR UPDATE
-            `;
-            const avgCost = pRows[0]?.avg_cost ?? null; // decimal 文本直写，避免 number 往返
             await this.inventory.changeStock(tx, {
               productId: l.productId,
               changeQty: l.direction === 'in' ? l.qty : neg(l.qty),
@@ -174,17 +165,6 @@ export class SaleReturnService {
               bizId: Number(created.id),
               operatorId: Number(operator.sub),
             });
-            // 找到该行并写成本快照
-            const itemRows = await tx.saleReturnItem.findMany({
-              where: { returnOrderId: BigInt(created.id), productId: BigInt(l.productId), direction: l.direction },
-              select: { id: true },
-            });
-            for (const ir of itemRows) {
-              await tx.saleReturnItem.update({
-                where: { id: ir.id },
-                data: { costPrice: avgCost },
-              });
-            }
           }
           return { returnNo, createdId: created.id };
         });
@@ -200,7 +180,6 @@ export class SaleReturnService {
             returnAmount: moneyText(returnAmount),
             exchangeAmount: moneyText(exchangeAmount),
             diffAmount: moneyText(diffAmount),
-            refundMethod: dto.refundMethod,
             salesOrderId: dto.salesOrderId,
           },
           ip,
@@ -274,7 +253,6 @@ export class SaleReturnService {
       returnAmount: moneyText(row.returnAmount),
       exchangeAmount: moneyText(row.exchangeAmount),
       diffAmount: moneyText(row.diffAmount),
-      refundMethod: row.refundMethod,
       remark: row.remark,
       operatorName: row.operator.name,
       createdAt: formatDateTime(row.createdAt),
@@ -286,7 +264,6 @@ export class SaleReturnService {
         productName: i.product.name,
         qty: qtyText(i.qty),
         unitPrice: moneyText(i.unitPrice),
-        costPrice: i.costPrice != null ? costText(i.costPrice) : null,
         amount: moneyText(i.amount),
         taxRate: Number(i.taxRate),
         taxAmount: moneyText(i.taxAmount),

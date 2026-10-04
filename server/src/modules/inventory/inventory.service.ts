@@ -87,7 +87,7 @@ export class InventoryService {
     return { afterQty: qtyText(after) };
   }
 
-  /** 期初入库：商品建档时随建档事务一次性写入（avg_cost 初值由商品服务处理） */
+  /** 期初入库：商品建档时随建档事务一次性写入 */
   async initStock(
     tx: Tx,
     args: { productId: number; qty: DecInput; operatorId?: number | null },

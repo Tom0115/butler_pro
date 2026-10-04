@@ -25,7 +25,7 @@ import {
   type SalesUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { RequirePermissions, CurrentUser, hasPermission } from '../auth/auth.decorators.js';
+import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { SaleService } from './sale.service.js';
 import { SaleReturnService } from './sale-return.service.js';
@@ -33,7 +33,6 @@ import { SaleReturnService } from './sale-return.service.js';
 /**
  * 销售端点（3.3）：
  * 查看与开单/退换货 = sale.pos；作废（单据与无单退换货）= sale.void（铁律 10）。
- * 成本快照字段按 product.cost 角色过滤输出（服务层）。
  */
 @Controller('sale')
 export class SaleController {
@@ -68,11 +67,8 @@ export class SaleController {
 
   @Post('detail')
   @RequirePermissions('sale.pos')
-  salesDetail(
-    @Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto,
-    @CurrentUser() operator: JwtUserPayload,
-  ) {
-    return this.sale.detail(dto.id, hasPermission(operator, 'product.cost'));
+  salesDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
+    return this.sale.detail(dto.id);
   }
 
   @Post('create')

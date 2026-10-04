@@ -46,7 +46,7 @@ export class ProductQueryService {
           brand: { select: { name: true } },
           unit: { select: { name: true } },
           inventory: { select: { qty: true } },
-          defaultSupplier: { select: { name: true } },
+          
         },
         orderBy: { id: 'desc' },
         skip: (query.page - 1) * query.pageSize,
@@ -159,7 +159,7 @@ export class ProductQueryService {
           brand: { select: { name: true } },
           unit: { select: { name: true } },
           inventory: { select: { qty: true } },
-          defaultSupplier: { select: { name: true } },
+          
         },
       })
       : [];
@@ -182,7 +182,7 @@ export class ProductQueryService {
         brand: { select: { name: true } },
         unit: { select: { name: true } },
         inventory: { select: { qty: true } },
-        defaultSupplier: { select: { name: true } },
+        
         // 期初库存来源 = INIT 流水（库存真相在流水，不在商品表）
         inventoryRecords: {
           where: { bizType: INVENTORY_BIZ_TYPES.INIT },

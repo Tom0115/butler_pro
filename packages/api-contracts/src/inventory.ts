@@ -1,24 +1,22 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { moneyDtoSchema, quantityDtoSchema, quantitySchema, signedMoneyDtoSchema } from './money.js';
+import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 库存模块契约（REQUIREMENTS 3.4 / 5.3 / A1/A8）：
 // 盘点（A8）：生成时快照账面数；录入实盘；确认时重读最新账面重算差异并调库存
-// （stocktake 流水，走 B1），盈亏金额 = Σ(diff × 当时均价)。
+// （stocktake 流水，走 B1）。2026-10-04 精简：均价退役后不再记盈亏金额，只记数量差异。
 // 预警：低于下限标红 / 高于上限标黄。出入库流水只读（A1 可追溯）。
 // ---------------------------------------------------------------------------
 
-/** 库存流水业务类型（5.3 inventory_records.biz_type；随里程碑扩充） */
+/** 库存流水业务类型（5.3 inventory_records.biz_type；2026-10-04 采购入库/采购退货随采购域退役） */
 export const INVENTORY_BIZ_TYPES = {
   INIT: 'init', // 期初
-  PURCHASE_IN: 'purchase_in', // 采购入库
-  PURCHASE_RETURN: 'purchase_return', // 采购退货
   SALE_OUT: 'sale_out', // 销售出库
   SALE_RETURN: 'sale_return', // 销售退回
   EXCHANGE: 'exchange', // 换货
   STOCKTAKE: 'stocktake', // 盘点
-  ADJUST: 'adjust', // 报损报溢
+  ADJUST: 'adjust', // 调整（报损报溢/手动入库）
   REVERSE: 'reverse', // 冲正
 } as const;
 
@@ -28,8 +26,6 @@ export type InventoryBizType =
 /** 库存流水类型中文名 */
 export const INVENTORY_BIZ_TYPE_NAMES: Record<InventoryBizType, string> = {
   init: '期初',
-  purchase_in: '采购入库',
-  purchase_return: '采购退货',
   sale_out: '销售出库',
   sale_return: '销售退回',
   exchange: '换货',
@@ -69,7 +65,6 @@ export const StocktakeDtoSchema = z.object({
   id: z.number(),
   stocktakeNo: z.string(),
   status: z.enum(['draft', 'confirmed', 'cancelled']),
-  diffAmount: signedMoneyDtoSchema().nullable(), // 负 = 盘亏金额
   remark: z.string().nullable(),
   operatorName: z.string(),
   confirmedByName: z.string().nullable().optional(), // 仅详情返回
@@ -134,10 +129,10 @@ export const stocktakeContracts = {
     body: StocktakeSaveActualSchema,
     response: z.object({ success: z.literal(true) }),
   }),
-  /** 确认：按最新账面重算差异 → 调库存（stocktake 流水）→ 盈亏金额 */
+  /** 确认：按最新账面重算差异 → 调库存（stocktake 流水） */
   stocktakeConfirm: defineEndpoint('POST', '/inventory/stocktake/confirm', {
     body: StocktakeConfirmSchema,
-    response: z.object({ diffAmount: signedMoneyDtoSchema() }),
+    response: z.object({ success: z.literal(true) }),
   }),
   stocktakeCancel: defineEndpoint('POST', '/inventory/stocktake/cancel', {
     body: StocktakeCancelSchema,

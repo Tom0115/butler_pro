@@ -12,7 +12,7 @@ import { toProductData, purchasePriceInput } from './product-data.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { maxNumericCode, nextAvailableCode } from './product-code.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { costText, dec } from '../../common/utils/money.js';
+import { dec } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 
 /**
@@ -44,7 +44,6 @@ export class ProductImportService {
       brandName: string;
       spec: string;
       unitName: string;
-      costPrice?: string;
       purchasePrice?: string;
       salePrice: string;
       initialQty?: string;
@@ -208,9 +207,6 @@ export class ProductImportService {
                     remark: null,
                   }),
                   ...purchasePriceInput(r.purchasePrice, operator),
-                  avgCost: r.costPrice != null ? costText(r.costPrice) : null,
-                  // 期初成本归档：与手工建档同口径（建档写入后不变）
-                  initialAvgCost: r.costPrice != null ? costText(r.costPrice) : null,
                   creatorId: BigInt(operator.sub),
                 },
                 select: { id: true },

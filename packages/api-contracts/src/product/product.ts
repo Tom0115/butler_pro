@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
-import { costDtoSchema, moneyDtoSchema, moneySchema } from '../money.js';
+import { moneyDtoSchema, moneySchema } from '../money.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
-// 搜索机制：search_text 多关键词 AND 全命中（5.4）；成本字段按角色过滤（铁律 12）
+// 搜索机制：search_text 多关键词 AND 全命中（5.4）；进货价按角色过滤（铁律 12）
 // 品牌联想/随手建与单位下拉的契约在 catalog/ 域（brand.ts / unit.ts）
 // 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
+// 2026-10-04 精简：移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate/
+// defaultSupplierName/initialAvgCost）随采购域退役；进货价保留为纯人工维护字段。
 // ---------------------------------------------------------------------------
 
 /** 商品状态（封闭小集合，DB 层 Prisma enum） */
@@ -42,22 +44,15 @@ export const ProductDtoSchema = z.object({
   maxStock: moneyDtoSchema().nullable(),
   status: z.enum(['enabled', 'disabled']),
   remark: z.string().nullable(),
-  /** 档案进货价（采购参考价，人工维护）；product.cost 权限，无权限为 null */
+  /** 档案进货价（人工维护的参考价）；product.cost 权限，无权限为 null */
   purchasePrice: moneyDtoSchema().nullable(),
-  // 系统自动维护只读字段（5.4）
-  avgCost: costDtoSchema().nullable(), // product.cost 权限
-  lastCostPrice: costDtoSchema().nullable(), // product.cost 权限
-  lastPurchaseDate: z.string().nullable(), // product.cost 权限（YYYY-MM-DD）
-  defaultSupplierName: z.string().nullable(), // product.cost 权限
   // 库存与成本可见性
   qty: moneyDtoSchema().nullable(), // 实时库存（product.view 可见）
-  canSeeCost: z.boolean(), // 服务端按角色下发，前端据此显隐成本列
+  canSeeCost: z.boolean(), // 服务端按角色下发，前端据此显隐进货价
   createdAt: z.string(),
   // 期初归档（编辑页只读展示；列表不返回）
   /** 期初库存：来源 = INIT 流水（库存真相在流水，不在商品表），仅详情端点返回 */
   initialQty: moneyDtoSchema().nullable().optional(),
-  /** 期初成本：建档时归档的移动均价初值，建档后永不修改；product.cost 权限，无权限/未存档为 null */
-  initialAvgCost: costDtoSchema().nullable(),
 });
 
 export type ProductDto = z.infer<typeof ProductDtoSchema>;
@@ -144,8 +139,6 @@ const ProductSaveBaseSchema = z.object({
   remark: z.string().max(500).nullable().default(null),
   /** 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略 */
   initialQty: moneySchema('期初库存须为数字').optional(),
-  /** 仅新建时有效：期初成本（作为移动加权均价的初始值） */
-  initialAvgCost: moneySchema('期初成本须为数字').optional(),
 });
 
 const minMaxRefine = (v: { minStock?: string | null; maxStock?: string | null }) =>
@@ -159,7 +152,6 @@ export type ProductSaveDto = z.infer<typeof ProductSaveBaseSchema>;
 
 export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
   initialQty: true,
-  initialAvgCost: true,
 })
   .extend({ id: z.number().int() })
   .refine(minMaxRefine, MIN_MAX_MESSAGE);

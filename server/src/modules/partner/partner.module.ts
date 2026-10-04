@@ -1,15 +1,12 @@
 import { Module } from '@nestjs/common';
 import { PartnerController } from './partner.controller.js';
 import { PartnerService } from './partner.service.js';
-import { FundModule } from '../fund/fund.module.js';
 
 /**
- * 往来单位模块（REQUIREMENTS 5.7）：供应商/客户档案，独立于商品域——
- * 商品对它仅一个可空默认供应商引用，采购/销售/资金才是强消费方。
- * 客户列表余额走 FundModule 的 FundBalanceService 推导。
+ * 客户档案模块（REQUIREMENTS 5.7）：客户只服务销售归属与开票抬头。
+ * 2026-10-04 精简：供应商随采购/资金域退役；余额/账龄/对账单随资金域退役。
  */
 @Module({
-  imports: [FundModule],
   controllers: [PartnerController],
   providers: [PartnerService],
 })

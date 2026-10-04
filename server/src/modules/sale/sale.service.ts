@@ -5,7 +5,6 @@ import {
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
-  PAYMENT_METHODS,
 } from '@butler/api-contracts';
 import type {
   SaleLastPriceQuery,
@@ -20,28 +19,23 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, lineAmount, taxOf, dec, moneyText, qtyText, costText, invoiceReference, type DecInput } from '../../common/utils/money.js';
+import { add, lineAmount, taxOf, dec, moneyText, qtyText, invoiceReference, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
-import { settlePayment } from './sale-payment.rules.js';
 import { applyOrderDiscount } from './sale-discount.rules.js';
 import { lastPriceRowsSql } from './sale-last-price.js';
-import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
+import { type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 销售模块（REQUIREMENTS 3.3 / 5.2 / 规则 D 组，2026-09-28 两态化）：
- * - 开单即出库（D1）：提交 = 单事务 锁单出号 → 逐商品（id 序）锁商品行读均价快照
- *   → changeStock 扣库存（sale_out，不足拦截 D2）→ 成本快照（A4）→ 记应收/现结流水；
- *   状态机仅 已出库/已作废 两态，收款是独立资金事实（实收输入决定，与保存动作解耦）
- * - 赊账/部分收款必须选客户（D3，结算规则见 sale-payment.rules）；应收差额由流水推导
- * - 编辑：completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出，
- *   新 cost 快照按重出时点，成本向前演进——与采购冲正同口径）
+ * - 开单即出库（D1）：提交 = 单事务 锁单出号 → 逐商品（id 序）changeStock 扣库存
+ *   （sale_out，不足拦截 D2）；状态机仅 已出库/已作废 两态
+ * - 恒现结（2026-10-04 精简）：资金域退役，无赊账/挂账——销售只记应收金额
+ * - 编辑：completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出）
  * - 作废（管理员 sale.void）：整单回滚库存（reverse）
- * - 现结收款经资金记账唯一入口 FundLedgerService 写流水并 FIFO 重算（3.5/E5）
  */
 
 type Tx = Prisma.TransactionClient;
@@ -52,7 +46,6 @@ export class SaleService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
-    private readonly ledger: FundLedgerService,
     private readonly outboundSvc: SaleOutboundService,
   ) {}
 
@@ -97,18 +90,12 @@ export class SaleService {
       }),
       this.prisma.salesOrder.count({ where }),
       // 表尾合计：当前筛选全量（非当前页）
-      this.prisma.salesOrder.aggregate({ _sum: { totalAmount: true, paidAmount: true }, where }),
+      this.prisma.salesOrder.aggregate({ _sum: { totalAmount: true }, where }),
     ]);
-    const receivable = dec(agg._sum.totalAmount ?? '0');
-    const received = dec(agg._sum.paidAmount ?? '0');
     return {
       list: rows.map((r) => ({ ...this.headDto(r), items: undefined })),
       total,
-      totals: [
-        { label: '应收合计', value: moneyText(receivable) },
-        { label: '实收合计', value: moneyText(received) },
-        { label: '待收合计', value: moneyText(receivable.sub(received)) },
-      ],
+      totals: [{ label: '金额合计', value: moneyText(dec(agg._sum.totalAmount ?? '0')) }],
     };
   }
 
@@ -145,7 +132,7 @@ export class SaleService {
     return { list };
   }
 
-  async detail(id: number, canSeeCost: boolean) {
+  async detail(id: number) {
     const row = await this.prisma.salesOrder.findUnique({
       where: { id: BigInt(id) },
       include: {
@@ -166,7 +153,7 @@ export class SaleService {
       },
       _sum: { qty: true },
     });
-    const dto = this.toDto(row, canSeeCost) as ReturnType<SaleService['toDto']> & {
+    const dto = this.toDto(row) as ReturnType<SaleService['toDto']> & {
       returnedQty: string;
       invoiceSummary: { netAmount: string; taxAmount: string; amountWithTax: string };
     };
@@ -225,16 +212,11 @@ export class SaleService {
     );
     if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
     const lines = await this.buildLines(dto.items);
-    // 价税口径（2026-09-26）：应收 = Σ行(金额 + 税额) − 整单优惠（totalAmount 存含税净额，
-    // 收款/FIFO/余额全下游自动含税）；优惠额存档；税额合计快照
+    // 价税口径（2026-09-26）：应收 = Σ行(金额 + 税额) − 整单优惠（totalAmount 存含税净额）；
+    // 优惠额存档；税额合计快照。恒现结（2026-10-04）：无实收/赊账概念
     const { gross, taxTotal } = this.computeTotals(lines);
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
-    const { paidAmount, paymentStatus, paymentMethod } = settlePayment({
-      paidInput: dto.paidAmount,
-      total: totalAmount,
-      hasCustomer: dto.customerId != null,
-    });
 
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -249,9 +231,6 @@ export class SaleService {
               totalAmount,
               taxTotal,
               discountAmount: discount,
-              paidAmount: moneyText(paidAmount),
-              paymentMethod,
-              paymentStatus,
               saleDate: parseDate(dto.saleDate),
               completedAt: new Date(),
               remark: dto.remark,
@@ -274,18 +253,6 @@ export class SaleService {
             },
           });
           await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
-          // 现结收款经资金记账唯一入口写入流水并 FIFO 重算（3.5/E5）；
-          // 流水 method 恒现结（实收的钱不问渠道，E3），与单据派生标记分属两口径
-          if (dto.customerId != null && dec(paidAmount).gt(0)) {
-            await this.ledger.recordSettlement(tx, {
-              orderNo,
-              customerId: dto.customerId,
-              amount: paidAmount,
-              method: PAYMENT_METHODS.CASH,
-              bizDate: dto.saleDate,
-              operatorId: Number(operator.sub),
-            });
-          }
           return created;
         });
         await this.opLog.log({
@@ -295,10 +262,10 @@ export class SaleService {
           action: LOG_ACTIONS.SALES_CREATE,
           targetId: row.id,
           targetDesc: `销售单 ${row.orderNo}`,
-          detail: { totalAmount, discountAmount: discount, paidAmount, lines: lines.length },
+          detail: { totalAmount, discountAmount: discount, lines: lines.length },
           ip,
         });
-        return this.detail(Number(row.id), this.canSeeCost(operator));
+        return this.detail(Number(row.id));
       } catch (e) {
         lastErr = e;
         if (!isUniqueConflict(e)) throw e;
@@ -311,15 +278,10 @@ export class SaleService {
 
   async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildLines(dto.items);
-    // 价税口径（2026-09-26）：与 create 同口径，含税净额为应收（冲正重出后现结流水按新净额重建）
+    // 价税口径（2026-09-26）：与 create 同口径，含税净额为应收
     const { gross, taxTotal } = this.computeTotals(lines);
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
-    const { paidAmount, paymentStatus, paymentMethod } = settlePayment({
-      paidInput: dto.paidAmount,
-      total: totalAmount,
-      hasCustomer: dto.customerId != null,
-    });
     // 客户校验在事务前（retained = 沿用原单客户放行：编辑挂停用客户的历史单不被拦，与品牌同构）
     if (dto.customerId != null) {
       const before = await this.prisma.salesOrder.findUnique({
@@ -344,9 +306,7 @@ export class SaleService {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
 
-      // 冲正重出（成本向前演进，reverse 回加库存后立即按新明细重出并取新成本快照）
-      // 旧现结流水随冲正删除，按新实收重建
-      await this.ledger.deleteSettlements(tx, locked.orderNo);
+      // 冲正重出（reverse 回加库存后立即按新明细重出）
       const items = await tx.salesOrderItem.findMany({
         where: { salesOrderId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
@@ -373,9 +333,6 @@ export class SaleService {
           totalAmount,
           taxTotal,
           discountAmount: discount,
-          paidAmount: moneyText(paidAmount),
-          paymentStatus,
-          paymentMethod,
           saleDate: parseDate(dto.saleDate),
           remark: dto.remark,
           items: {
@@ -396,21 +353,8 @@ export class SaleService {
         },
       });
 
-      // 冲正后按新明细立即重新出库（写新成本快照，A4）；重建现结流水 method 恒现结（E3）
+      // 冲正后按新明细立即重新出库
       await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
-      if (dto.customerId != null && dec(paidAmount).gt(0)) {
-        await this.ledger.recordSettlement(tx, {
-          orderNo: locked.orderNo,
-          customerId: dto.customerId,
-          amount: paidAmount,
-          method: PAYMENT_METHODS.CASH,
-          bizDate: dto.saleDate,
-          operatorId: Number(operator.sub),
-        });
-      }
-      if (dto.customerId != null) {
-        await this.ledger.recalcCustomerOrders(tx, dto.customerId);
-      }
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -422,7 +366,7 @@ export class SaleService {
       detail: { totalAmount, lines: lines.length, reversedLines: reversedCount },
       ip,
     });
-    return this.detail(dto.id, this.canSeeCost(operator));
+    return this.detail(dto.id);
   }
 
   // ---------------- 作废（管理员） ----------------
@@ -458,11 +402,6 @@ export class SaleService {
           cancelledAt: new Date(),
         },
       });
-      // 作废冲掉该单现结收款并重算客户其余单据（应收回滚）
-      await this.ledger.deleteSettlements(tx, locked.orderNo);
-      if (locked.customerId != null) {
-        await this.ledger.recalcCustomerOrders(tx, Number(locked.customerId));
-      }
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -513,7 +452,7 @@ export class SaleService {
       detail: { invoiceType: dto.invoiceType, invoiceNo: dto.invoiceNo, invoiceDate: dto.invoiceDate },
       ip,
     });
-    return this.detail(dto.id, this.canSeeCost(operator));
+    return this.detail(dto.id);
   }
 
   /** 开票清单（D11）：服务端组交接文本发会计——抬头四要素（客户档案）+ 明细行净额折算
@@ -574,19 +513,15 @@ export class SaleService {
     }
   }
 
-  private canSeeCost(operator: JwtUserPayload): boolean {
-    return hasPermission(operator, 'product.cost');
-  }
-
   /** 事务内行锁销售单 */
   private async lockOrder(
     tx: Tx,
     id: number,
-  ): Promise<{ status: string; orderNo: string; customerId: bigint | null; paidAmount: string; paymentMethod: string; saleDate: Date }> {
+  ): Promise<{ status: string; orderNo: string; customerId: bigint | null; saleDate: Date }> {
     const rows = await tx.$queryRaw<
-      Array<{ status: string; order_no: string; customer_id: bigint | null; paid_amount: string; payment_method: string; sale_date: Date }>
+      Array<{ status: string; order_no: string; customer_id: bigint | null; sale_date: Date }>
     >`
-      SELECT status::text AS status, order_no, customer_id, paid_amount::text AS paid_amount, payment_method::text AS payment_method, sale_date
+      SELECT status::text AS status, order_no, customer_id, sale_date
       FROM sales_orders WHERE id = ${BigInt(id)} FOR UPDATE
     `;
     if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
@@ -595,8 +530,6 @@ export class SaleService {
       status: r.status,
       orderNo: r.order_no,
       customerId: r.customer_id,
-      paidAmount: r.paid_amount,
-      paymentMethod: r.payment_method,
       saleDate: r.sale_date,
     };
   }
@@ -680,9 +613,6 @@ export class SaleService {
     totalAmount: DecInput;
     taxTotal: DecInput;
     discountAmount: DecInput;
-    paidAmount: DecInput;
-    paymentMethod: string;
-    paymentStatus: string;
     invoiceType: string;
     invoiceNo: string | null;
     invoiceDate: Date | null;
@@ -703,9 +633,6 @@ export class SaleService {
       totalAmount: moneyText(r.totalAmount),
       taxTotal: moneyText(r.taxTotal),
       discountAmount: moneyText(r.discountAmount),
-      paidAmount: moneyText(r.paidAmount),
-      paymentMethod: r.paymentMethod,
-      paymentStatus: r.paymentStatus,
       // 开票记录（D11）：状态推导不落库——未开票 / 待开票（已选类型未出票）/ 已开票
       invoiceType: r.invoiceType,
       invoiceNo: r.invoiceNo,
@@ -731,7 +658,6 @@ export class SaleService {
         items: { include: { product: { include: { unit: { select: { name: true } } } } } };
       };
     }>,
-    canSeeCost: boolean,
   ) {
     return {
       ...this.headDto(row),
@@ -746,7 +672,6 @@ export class SaleService {
         listPrice: i.listPrice != null ? moneyText(i.listPrice) : null,
         unitPrice: moneyText(i.unitPrice),
         discountRate: Number(i.discountRate),
-        costPrice: canSeeCost && i.costPrice != null ? costText(i.costPrice) : null,
         amount: moneyText(i.amount),
         taxRate: Number(i.taxRate),
         taxAmount: moneyText(i.taxAmount),

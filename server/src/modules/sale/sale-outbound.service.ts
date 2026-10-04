@@ -2,21 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { InventoryService } from '../inventory/inventory.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
 import { neg } from '../../common/utils/money.js';
 
 /**
- * 销售出库管道（REQUIREMENTS D1/B1/A4）：
- * 逐商品（id 序）锁商品行读均价 → 扣库存（sale_out，不足拦截 D2）→ 回写该行成本快照（A4）。
- * 调用方处于自己的事务内；快照回写依赖"单据行已存在"（行 id 由调用方保证先建行）。
- * 开单出库与改单冲正重出共用本管道。
+ * 销售出库管道（REQUIREMENTS D1/B1）：
+ * 逐商品（id 序）扣库存（sale_out，不足拦截 D2）。
+ * 调用方处于自己的事务内；开单出库与改单冲正重出共用本管道。
+ * 2026-10-04 精简：移动加权成本体系退役，不再锁商品行读均价、不写成本快照。
  */
 
 type Tx = Prisma.TransactionClient;
 
 /** 出库行（金额已按 money.md 口径折算：qty/unitPrice/amount/taxAmount 为 canonical 两位文本） */
 export interface SaleOutboundLine {
-  /** null = 自定义行（非库存商品，不出库不扣库存不记成本） */
+  /** null = 自定义行（非库存商品，不出库不扣库存） */
   productId: number | null;
   productName?: string | null; // 自定义行手打名称快照
   unitName?: string | null; // 自定义行手输单位快照
@@ -35,28 +34,12 @@ export interface SaleOutboundLine {
 
 @Injectable()
 export class SaleOutboundService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly inventory: InventoryService,
-  ) {}
+  constructor(private readonly inventory: InventoryService) {}
 
   async outbound(tx: Tx, orderId: number, lines: SaleOutboundLine[], operatorId: number): Promise<void> {
-    const rows = await tx.salesOrderItem.findMany({
-      where: { salesOrderId: BigInt(orderId) },
-      select: { id: true, productId: true },
-    });
-    const rowIdByProduct = new Map<number, bigint>();
-    for (const r of rows) {
-      if (r.productId != null) rowIdByProduct.set(Number(r.productId), r.id);
-    }
-
     for (const l of lines) {
-      // 自定义行（非库存商品）：不出库、不扣库存、不记成本快照
+      // 自定义行（非库存商品）：不出库、不扣库存
       if (l.productId == null) continue;
-      const pRows = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
-        SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${BigInt(l.productId)} FOR UPDATE
-      `;
-      const avgCost = pRows[0]?.avg_cost ?? null; // decimal 文本直写，避免 number 往返
       await this.inventory.changeStock(tx, {
         productId: l.productId,
         changeQty: neg(l.qty),
@@ -64,13 +47,6 @@ export class SaleOutboundService {
         bizId: orderId,
         operatorId,
       });
-      const rowId = rowIdByProduct.get(l.productId);
-      if (rowId != null) {
-        await tx.salesOrderItem.update({
-          where: { id: rowId },
-          data: { costPrice: avgCost },
-        });
-      }
     }
   }
 }

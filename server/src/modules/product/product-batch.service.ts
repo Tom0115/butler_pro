@@ -17,10 +17,9 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * 商品批量操作用例（商品列表多选 → 移至分类 / 启用停用 / 删除）：
  * - 三个动作共用契约 ProductBatchIdsSchema 的 id 上限，均只写 products 表（不碰库存数量，规则 B1 无涉）
  * - 批量删除与单个删除同口径（规则 F2）：有出入库流水 / 仍有库存 / 被单据明细引用的商品
- *   跳过并回报原因，其余在一个事务里删除。单据明细引用指尚无流水的单据——未入库采购单、
- *   盘点单、已作废销售单（收货/退货明细必然伴随流水，已被流水预检覆盖；销售开单即出库
- *   两态化后新单必有流水，2026-09-28，已作废历史单仍可能无流水故预检保留）；
- *   预检与删除之间的并发新增引用由 FK 兜底整批回滚成 409
+ *   跳过并回报原因，其余在一个事务里删除。单据明细引用指尚无流水的单据——盘点单、
+ *   已作废销售单（销售开单即出库两态化后新单必有流水，2026-09-28，已作废历史单仍可能
+ *   无流水故预检保留）；预检与删除之间的并发新增引用由 FK 兜底整批回滚成 409
  * - dto 中不存在的 id 回报"不存在或已被删除"（与客户批量删除同口径，遍历 ids 而非查到的行）
  * - 每次批量操作写一条 operation_logs，detail 带实际删除/跳过集合可追溯
  * - 改价不走批量（零售店主路径 = 单品行内改价，见 ProductService.updatePrice）
@@ -120,11 +119,6 @@ export class ProductBatchService {
       }),
       // 单据明细引用（尚无流水的单据）：预检跳过而非让 FK 整批回滚——用户拿到的是"谁被拦"而非"整批失败"
       Promise.all([
-        this.prisma.purchaseOrderItem.findMany({
-          where: { productId: { in: ids } },
-          distinct: ['productId'],
-          select: { productId: true },
-        }),
         this.prisma.salesOrderItem.findMany({
           where: { productId: { in: ids } },
           distinct: ['productId'],
@@ -157,7 +151,7 @@ export class ProductBatchService {
       } else if (hasStock.has(key)) {
         skipped.push({ id, name, reason: '仍有库存' });
       } else if (hasItemRef.has(key)) {
-        skipped.push({ id, name, reason: '已被单据明细引用（采购单/销售单/盘点单）' });
+        skipped.push({ id, name, reason: '已被单据明细引用（销售单/盘点单）' });
       } else {
         deletable.push(BigInt(id));
       }

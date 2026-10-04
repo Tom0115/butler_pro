@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { ORDER_SETTLE_METHODS } from './constants.js';
 import {
-  costDtoSchema,
   discountRateSchema,
   moneyDtoSchema,
   moneySchema,
@@ -13,16 +11,15 @@ import {
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
-// 开单即出库（D1，2026-09-28 两态化）：提交 = 出库扣库存 + 应收成立，一个时刻；
-// 收款是独立于保存的资金事实——结算方式金额驱动（E3，2026-09-28）：实收按字面入账
-// （收清传全额/赊账传 0/部分传实收），落库标记服务端派生，输入侧无方式选择。
-// 赊账/部分收款必须先选客户（D3，散客只可收清）。最低售价拦截（D4）已于 2026-09-12 随功能移除。
+// 开单即出库（D1，2026-09-28 两态化）：提交 = 出库扣库存，一个时刻。
+// 恒现结（2026-10-04 精简）：资金域退役后无赊账/挂账概念，销售只记应收金额，
+// 不再有实收/付款状态/支付方式字段。最低售价拦截（D4）已于 2026-09-12 随功能移除。
 // unit_price = 折后成交单价（不含税口径）；discount_rate 百分比存档（100 = 无折扣）。
 // 整单优惠（2026-09-25）：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），
 // 折前合计 = totalAmount + discountAmount；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计。
 // 价税口径（2026-09-26 价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 +
 // taxAmount = round2(amount × rate/100) 服务端算落库；应收 = totalAmount =
-// Σ(金额 + 税额) − 优惠（收款/现结/FIFO/余额全下游含税）；税额合计 taxTotal 单头存档。
+// Σ(金额 + 税额) − 优惠；税额合计 taxTotal 单头存档。
 // 系统不判断税率合法性、不自动加价——税率填几客户就多付几。
 // 开票记录（D11，2026-09-26）：单头 invoice_type/invoice_no/invoice_date 三字段，
 // 状态推导不落库；与金额链解耦，补录零冲正；开票清单服务端组文本供复制发会计。
@@ -42,34 +39,9 @@ export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
   cancelled: '已作废',
 };
 
-export const PAYMENT_METHODS = {
-  CASH: 'cash',
-  WECHAT: 'wechat',
-  ALIPAY: 'alipay',
-  BANK: 'bank',
-  CREDIT: 'credit',
-} as const;
-
-export type PaymentMethod = (typeof PAYMENT_METHODS)[keyof typeof PAYMENT_METHODS];
-
-// cash 显示名 2026-09-27 起为"现结"（结算方式二态化：收到钱不问渠道）；wechat/alipay/bank 仅历史存量展示
-export const PAYMENT_METHOD_NAMES: Record<PaymentMethod, string> = {
-  cash: '现结',
-  wechat: '微信',
-  alipay: '支付宝',
-  bank: '银行转账',
-  credit: '赊账',
-};
-
-export const SALES_PAYMENT_STATUS_NAMES: Record<string, string> = {
-  unpaid: '未收款',
-  partial: '部分收款',
-  paid: '已收清',
-};
-
 // 开票记录（D11，2026-09-26）：发票类型 + 发票号/日期，开票状态推导不落库——
 // 未开票（type=none）/ 待开票（已选类型未出票）/ 已开票（发票号已回填）。
-// 与金额链完全解耦（不进应收/库存/FIFO），事后补录零冲正；电子/纸质不区分（全电时代
+// 与金额链完全解耦（不进应收/库存），事后补录零冲正；电子/纸质不区分（全电时代
 // 介质差异非业务差异），发票代码无字段（全电只有 20 位号码）
 export const SALES_INVOICE_TYPES = {
   NONE: 'none',
@@ -108,7 +80,7 @@ const amount = moneySchema;
 
 export const SalesOrderItemDtoSchema = z.object({
   id: z.number(),
-  /** null = 自定义行（非库存商品，手打名称，不出库不扣库存不记成本） */
+  /** null = 自定义行（非库存商品，手打名称，不出库不扣库存） */
   productId: z.number().nullable(),
   productName: z.string(),
   productCode: z.string().nullable(), // 自定义行为 null
@@ -119,7 +91,6 @@ export const SalesOrderItemDtoSchema = z.object({
   listPrice: moneyDtoSchema().nullable(),
   unitPrice: moneyDtoSchema(), // 折后成交价（不含税口径）
   discountRate: z.number(),
-  costPrice: costDtoSchema().nullable(), // 仅出库后有快照；product.cost 权限过滤；自定义行恒 null
   amount: moneyDtoSchema(),
   /** 行级税率存档（0 = 不加收）；价外税，税额计入应收 */
   taxRate: z.number(),
@@ -136,15 +107,12 @@ export const SalesOrderDtoSchema = z.object({
   customerId: z.number().nullable(),
   customerName: z.string().nullable(), // null = 散客
   status: z.enum(['pending', 'completed', 'cancelled']),
-  /** 应收 = Σ(金额 + 税额) − 优惠（价税合计口径，2026-09-26 含税） */
+  /** 应收 = Σ(金额 + 税额) − 优惠（价税合计口径，2026-09-26 含税；恒现结即实收口径） */
   totalAmount: moneyDtoSchema(),
   /** 税额合计快照 = Σ行税额（折前）；折前价税合计 = totalAmount + discountAmount */
   taxTotal: moneyDtoSchema(),
   /** 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount */
   discountAmount: moneyDtoSchema(),
-  paidAmount: moneyDtoSchema(),
-  paymentMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
-  paymentStatus: z.enum(['unpaid', 'partial', 'paid']),
   /** 开票记录（D11）：发票类型 none=不开票（默认）/general 普票/special 专票 */
   invoiceType: z.enum(['none', 'general', 'special']),
   /** 发票号码（8–20 位数字；null = 未开出），与 invoiceDate 同填同空 */
@@ -209,7 +177,7 @@ export const SalesItemSummaryDtoSchema = z.object({
 export type SalesItemSummaryDto = z.infer<typeof SalesItemSummaryDtoSchema>;
 
 export const SalesItemInputSchema = z.object({
-  /** null = 自定义行（非库存商品，如从同行拿货代卖：手打名称、不出库不扣库存不记成本） */
+  /** null = 自定义行（非库存商品，如从同行拿货代卖：手打名称、不出库不扣库存） */
   productId: z.number().int().nullable().default(null),
   /** 自定义行名称（productId 为空时必填，服务端校验） */
   name: z.string().max(100).nullable().default(null),
@@ -227,15 +195,12 @@ export const SalesItemInputSchema = z.object({
 export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;
 
 export const SalesCreateSchema = z.object({
-  customerId: z.number().int().nullable().default(null), // null = 散客（只可收清，D3）
+  customerId: z.number().int().nullable().default(null), // null = 散客
   saleDate: dateString,
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
   discountAmount: amount('整单优惠必须是数字').default('0'),
-  /** 实收金额按字面入账（2026-09-28 金额驱动，E3）：收清传全额 / 赊账传 0 / 部分传实收；
-   *  未收清必须选客户（D3，服务端校验）。落库结算标记服务端派生：收清=现结、未收清=赊账 */
-  paidAmount: amount('实收金额必须是数字').default('0'),
 });
 
 export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
@@ -249,8 +214,6 @@ export const SalesUpdateSchema = z.object({
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计） */
   discountAmount: amount('整单优惠必须是数字').default('0'),
-  /** 实收金额按字面入账（与 create 同口径，金额驱动） */
-  paidAmount: amount('实收金额必须是数字').default('0'),
   expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
 });
 export type SalesUpdateDto = z.infer<typeof SalesUpdateSchema>;
@@ -331,7 +294,7 @@ export const salesContracts = {
     body: SalesUpdateSchema,
     response: SalesOrderDtoSchema,
   }),
-  /** 作废（管理员）：整单回滚库存与账款（reverse 流水） */
+  /** 作废（管理员）：整单回滚库存（reverse 流水） */
   salesCancel: defineEndpoint('POST', '/sale/cancel', {
     body: SalesCancelSchema,
     response: z.object({ success: z.literal(true) }),
@@ -355,11 +318,10 @@ export const salesContracts = {
 
 // ---------------------------------------------------------------------------
 // 销售退换货（3.3 / 5.2 / D6/D7）：一张单覆盖退货与换货（direction in/out）。
-// 单事务：退回回库存 + 换出扣库存（不足拦截）+ 差价结算 + 应收冲减。原单不改状态。
-// 金额口径（2026-09-26 含税）：退回/换出/差价均为价税合计口径 = Σ行(金额 + 税额)，
-// 与应收同口径（客户付过税退回时一并退）。
-// 差价 = 换出价税合计 - 退回价税合计：>0 客户补收 / <0 退现款 / =0 无；
-// refund_method 一字两用（差价>0 = 补收方式；<0 = 退款方式；credit = 冲减应收不给现款）。
+// 单事务：退回回库存 + 换出扣库存（不足拦截）。原单不改状态。
+// 金额口径（2026-09-26 含税）：退回/换出/差价均为价税合计口径 = Σ行(金额 + 税额)。
+// 差价 = 换出价税合计 - 退回价税合计：>0 客户补收 / <0 退客户 / =0 无；
+// 恒现结（2026-10-04 精简）：不再记结算方式（refundMethod 退役），差价只记金额。
 // ---------------------------------------------------------------------------
 
 export const SaleReturnItemDtoSchema = z.object({
@@ -369,7 +331,6 @@ export const SaleReturnItemDtoSchema = z.object({
   productName: z.string(),
   qty: moneyDtoSchema(),
   unitPrice: moneyDtoSchema(),
-  costPrice: costDtoSchema().nullable(),
   /** 行不含税金额 = round2(qty × unitPrice) */
   amount: moneyDtoSchema(),
   /** 行级税率（从原销售行继承；换出行按默认）；0 = 不加收 */
@@ -394,7 +355,6 @@ export const SaleReturnDtoSchema = z.object({
   /** 换出金额合计 = Σ换出行(金额 + 税额)，价税合计口径 */
   exchangeAmount: moneyDtoSchema(),
   diffAmount: signedMoneyDtoSchema(), // 负 = 应退客户现款
-  refundMethod: z.enum(['cash', 'wechat', 'alipay', 'bank', 'credit']),
   remark: z.string().nullable(),
   operatorName: z.string(),
   createdAt: z.string(),
@@ -426,7 +386,6 @@ export const SaleReturnCreateSchema = z
   .object({
     salesOrderId: z.number().int().nullable().default(null), // 可空；无单退换货仅管理员（服务端校验）
     customerId: z.number().int().nullable().default(null), // 散客退货可为空
-    refundMethod: z.enum(ORDER_SETTLE_METHODS),
     remark: z.string().max(500).nullable().default(null),
     items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退换明细'),
   })

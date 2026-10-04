@@ -17,15 +17,16 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { sub, add, mul, moneyText, qtyText } from '../../common/utils/money.js';
+import { sub, qtyText } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 库存盘点（REQUIREMENTS 3.4 / 5.3 / A8）：
  * 生成（draft）时快照账面数 → 录入实盘（可多次保存）→ 确认时重读最新账面重算差异
- * （A8"期间有变动按最新账面"）→ 逐商品调库存（stocktake 流水，走 B1）→ 盈亏金额
- * = Σ(diff × 当时均价)。draft 可作废；confirmed 不可逆（反向走新盘点）。
+ * （A8"期间有变动按最新账面"）→ 逐商品调库存（stocktake 流水，走 B1）。
+ * 2026-10-04 精简：均价退役后不再记盈亏金额，只记数量差异。
+ * draft 可作废；confirmed 不可逆（反向走新盘点）。
  */
 
 @Injectable()
@@ -51,7 +52,6 @@ export class StocktakeService {
         id: Number(r.id),
         stocktakeNo: r.stocktakeNo,
         status: r.status,
-        diffAmount: r.diffAmount != null ? moneyText(r.diffAmount) : null,
         remark: r.remark,
         operatorName: r.operator.name,
         createdAt: formatDateTime(r.createdAt),
@@ -81,7 +81,6 @@ export class StocktakeService {
       id: Number(row.id),
       stocktakeNo: row.stocktakeNo,
       status: row.status,
-      diffAmount: row.diffAmount != null ? moneyText(row.diffAmount) : null,
       remark: row.remark,
       operatorName: row.operator.name,
       confirmedByName: row.confirmer?.name ?? null,
@@ -195,11 +194,9 @@ export class StocktakeService {
 
   /**
    * 确认（A8）：重读最新账面（期间可能已变动）→ 差异 = 实盘 − 最新账面 →
-   * 逐商品调库存（stocktake 流水，B1）→ 盈亏金额 = Σ(diff × 当时均价)。
-   * 实盘为空的行视为无差异跳过。
+   * 逐商品调库存（stocktake 流水，B1）。实盘为空的行视为无差异跳过。
    */
   async confirm(dto: StocktakeConfirmDto, operator: JwtUserPayload, ip: string) {
-    let diffAmount = '0.00';
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: bigint; status: string; order_no: string }>>`
         SELECT id, status::text AS status, stocktake_no AS "orderNo"
@@ -213,7 +210,6 @@ export class StocktakeService {
         where: { stocktakeId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
       });
-      let totalDiffAmount = add('0');
       for (const item of items) {
         if (item.actualQty == null) continue; // 未盘行跳过
         // 最新账面（A8：期间有变动按最新）
@@ -223,10 +219,6 @@ export class StocktakeService {
         });
         const bookNow = inv != null ? inv.qty : '0';
         const diff = sub(item.actualQty, bookNow); // Decimal 精确差值
-        const avgRow = await tx.$queryRaw<Array<{ avg_cost: string | null }>>`
-          SELECT p.avg_cost::text AS avg_cost FROM products p WHERE p.id = ${item.productId} FOR UPDATE
-        `;
-        const avgCost = avgRow[0]?.avg_cost == null ? '0' : avgRow[0].avg_cost;
         if (!diff.isZero()) {
           await this.inventory.changeStock(tx, {
             productId: Number(item.productId),
@@ -236,7 +228,6 @@ export class StocktakeService {
             operatorId: Number(operator.sub),
             remark: '盘点调整',
           });
-          totalDiffAmount = add(totalDiffAmount, mul(diff, avgCost)); // 带符号盈亏
         }
         await tx.stocktakingItem.update({
           where: { id: item.id },
@@ -246,12 +237,10 @@ export class StocktakeService {
           },
         });
       }
-      diffAmount = moneyText(totalDiffAmount);
       await tx.stocktaking.update({
         where: { id: BigInt(dto.id) },
         data: {
           status: 'confirmed',
-          diffAmount: moneyText(totalDiffAmount),
           confirmedBy: BigInt(operator.sub),
           confirmedAt: new Date(),
         },
@@ -264,10 +253,9 @@ export class StocktakeService {
       action: LOG_ACTIONS.STOCKTAKE_CONFIRM,
       targetId: BigInt(dto.id),
       targetDesc: `盘点单 ${dto.id} 确认`,
-      detail: { diffAmount },
       ip,
     });
-    return { diffAmount };
+    return { success: true as const };
   }
 
   /** 作废（仅 draft；confirmed 已调库存不可逆，反向走新盘点） */

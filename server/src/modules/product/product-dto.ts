@@ -1,10 +1,10 @@
 import type { InventoryBizType, ProductDto } from '@butler/api-contracts';
 import type { Prisma } from '../../generated/prisma-client/client.js';
-import { formatDate, formatDateTime } from '../../common/utils/date.js';
-import { costText, moneyText, qtyText } from '../../common/utils/money.js';
+import { formatDateTime } from '../../common/utils/date.js';
+import { moneyText, qtyText } from '../../common/utils/money.js';
 
 // 商品行 → DTO 序列化（REQUIREMENTS 5.4 / 铁律 12）：Decimal → canonical 文本
-// （money.md string 模式）：金额两位/成本四位；成本可见字段按 canSeeCost 过滤后下发。
+// （money.md string 模式）；进货价按 canSeeCost 过滤后下发。
 // 列表/详情/写后回读三处共用，行类型取 Prisma.ProductGetPayload（include 即契约）。
 
 /** 列表/搜索行（含实时库存；不查期初流水 → initialQty 输出 undefined，契约允许） */
@@ -14,7 +14,6 @@ export type ProductListRow = Prisma.ProductGetPayload<{
     brand: { select: { name: true } };
     unit: { select: { name: true } };
     inventory: { select: { qty: true } };
-    defaultSupplier: { select: { name: true } };
   };
 }>;
 
@@ -25,7 +24,6 @@ export type ProductDetailRow = Prisma.ProductGetPayload<{
     brand: { select: { name: true } };
     unit: { select: { name: true } };
     inventory: { select: { qty: true } };
-    defaultSupplier: { select: { name: true } };
     inventoryRecords: {
       where: { bizType: InventoryBizType };
       orderBy: { id: 'asc' };
@@ -57,21 +55,16 @@ export function toProductDto(
     maxStock: r.maxStock != null ? moneyText(r.maxStock) : null,
     status: r.status,
     remark: r.remark,
-    // 成本相关字段：仅 product.cost 角色可见（铁律 12）——档案进货价 + 系统维护的成本四件套
+    // 档案进货价：仅 product.cost 角色可见（铁律 12；2026-10-04 成本四件套随成本体系退役）
     purchasePrice: canSeeCost && r.purchasePrice != null ? moneyText(r.purchasePrice) : null,
-    avgCost: canSeeCost && r.avgCost != null ? costText(r.avgCost) : null,
-    lastCostPrice: canSeeCost && r.lastCostPrice != null ? costText(r.lastCostPrice) : null,
-    lastPurchaseDate: canSeeCost && r.lastPurchaseDate ? formatDate(r.lastPurchaseDate) : null,
-    defaultSupplierName: canSeeCost ? (r.defaultSupplier?.name ?? null) : null,
     qty: r.inventory ? qtyText(r.inventory.qty) : '0.00',
-    // 期初归档：库存取 INIT 流水（仅详情装载），成本为建档归档列（product.cost 权限）
+    // 期初归档：库存取 INIT 流水（仅详情装载）
     initialQty:
       records == null
         ? undefined
         : records[0] != null
           ? qtyText(records[0].changeQty)
           : null,
-    initialAvgCost: canSeeCost && r.initialAvgCost != null ? costText(r.initialAvgCost) : null,
     canSeeCost,
     createdAt: formatDateTime(r.createdAt),
   };

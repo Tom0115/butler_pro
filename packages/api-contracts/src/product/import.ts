@@ -19,9 +19,7 @@ export const ProductImportRowSchema = z.object({
   brandName: z.string().trim().max(50).optional().default(''),
   spec: z.string().trim().max(50).optional().default(''),
   unitName: z.string().trim().min(1, '单位不能为空').max(20),
-  /** 期初成本（作为移动加权均价初值） */
-  costPrice: moneySchema('成本价须为数字').optional(),
-  /** 档案进货价（采购参考价） */
+  /** 档案进货价（人工维护的参考价） */
   purchasePrice: moneySchema('进货价须为数字').optional(),
   salePrice: moneySchema('销售价不能为空且须为数字'),
   initialQty: moneySchema('期初库存须为数字').optional(),

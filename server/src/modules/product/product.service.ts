@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { dec, costText, moneyText } from '../../common/utils/money.js';
+import { dec, moneyText } from '../../common/utils/money.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { ProductQueryService } from './product-query.service.js';
@@ -77,9 +77,6 @@ export class ProductService {
                 remark: dto.remark,
               }),
               ...purchasePriceInput(dto.purchasePrice, operator),
-              avgCost: dto.initialAvgCost != null ? costText(dto.initialAvgCost) : null,
-              // 期初成本归档：建档后不再修改（A3 重算只更新 avg_cost），编辑页只读展示
-              initialAvgCost: dto.initialAvgCost != null ? costText(dto.initialAvgCost) : null,
               creatorId: BigInt(operator.sub),
             },
           }),
@@ -88,7 +85,7 @@ export class ProductService {
           fk: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试' },
         },
       );
-      // 期初库存随建档事务入库（期初成本在 create data 里作为均价初值）
+      // 期初库存随建档事务入库
       if (dto.initialQty != null && dec(dto.initialQty).gt(0)) {
         await this.inventory.initStock(tx, {
           productId: Number(created.id),

@@ -30,18 +30,18 @@ model InventoryRecord {
   @@map("inventory_records")
 }
 
-// 盘点（3.4）：生成时快照账面数；确认时按最新账面重算并调库存（stocktake 流水，走 B1）
 enum StocktakeStatus {
   draft
   confirmed
   cancelled
 }
 
+// 盘点（3.4）：生成时快照账面数；确认时按最新账面重算并调库存（stocktake 流水，走 B1）。
+// 2026-10-04 精简：均价退役后不再记盈亏金额，只记数量差异。
 model Stocktaking {
   id          BigInt            @id @default(autoincrement())
   stocktakeNo String            @unique @map("stocktake_no") @db.VarChar(32) // PD20260903-0001
   status      StocktakeStatus   @default(draft)
-  diffAmount  Decimal?          @map("diff_amount") @db.Decimal(12, 2) // 盈亏金额合计（确认时写入，按当时均价）
   confirmedBy BigInt?           @map("confirmed_by")
   confirmer   User?             @relation("StocktakeConfirmer", fields: [confirmedBy], references: [id])
   confirmedAt DateTime?         @map("confirmed_at")
