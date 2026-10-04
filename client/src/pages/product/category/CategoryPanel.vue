@@ -94,7 +94,7 @@ function handleSort(parentId: number | null, ids: number[]) {
   <!-- 宽度走内联样式（可拖宽/收起持久化）；拖拽中关闭过渡以免跟手延迟。
        h-full 拉伸到内容行高：面板高度受限后树区 NScrollbar 才会出现竖向滚动条 -->
   <div
-    class="relative flex h-full flex-none flex-col border-r border-[rgb(239,239,245)] bg-white"
+    class="relative flex h-full flex-none flex-col rounded-[11px] border-r border-zinc-100 bg-white"
     :class="[
       collapsed ? 'items-center py-[6px]' : 'p-[10px]',
       dragging ? 'select-none' : 'transition-[width] duration-200',

@@ -12,7 +12,9 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
 </script>
 
 <template>
-  <div class="flex-1 min-h-0 bg-white flex flex-col overflow-hidden">
+  <!-- rounded-[11px]：main 卡 12px 外径 - 1px 边框的内径，白底页根与卡角严格嵌套
+       （main 不可 overflow-hidden——FormShell 悬挂轨道出界所需，角由页根自持） -->
+  <div class="flex-1 min-h-0 rounded-[11px] bg-white flex flex-col overflow-hidden">
     <div
       v-if="hasHeader"
       class="flex flex-none items-start justify-between gap-[16px] px-[14px] pt-[16px] pb-[14px]"
