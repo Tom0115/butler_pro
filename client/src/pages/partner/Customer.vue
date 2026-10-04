@@ -11,8 +11,8 @@ import {
   type CustomerDto,
 } from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
-import { DataTable, cellRendererFn, useAgGridApi } from '@/components/ui/data-table';
-import type { DataTableColumn, DataTableGridOptions } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { usePermission } from '@/composables/use-permission';
@@ -35,7 +35,7 @@ const canManage = has('partner.manage');
 // ---------------- 列表状态（搜索为"草稿 + 应用"两态，回车才生效） ----------------
 const keywordsDraft = ref('');
 const keywords = ref('');
-const { page, pageSize, setPage, pagination } = usePagination();
+const { page, pageSize, setPage } = usePagination();
 
 // 状态筛选（2026-09-24）：默认全部（档案管理视角含停用）；停用客户退出开单候选但档案保留
 const ALL_STATUS = 'all';
@@ -100,36 +100,14 @@ function confirmDelete(row: CustomerDto) {
 }
 
 // ---------------- 批量操作（多选行 → 删除，仅此一项） ----------------
-const apiRef = useAgGridApi<CustomerDto>();
-const gridHandle = { apiRef };
-const selectedCount = ref(0);
-
-const tableGridOptions: DataTableGridOptions<CustomerDto> = {
-  rowSelection: {
-    mode: 'multiRow',
-    checkboxes: true,
-    headerCheckbox: true,
-    enableClickSelection: false,
-  },
-  onSelectionChanged: (e) => {
-    selectedCount.value = e.api.getSelectedRows().length;
-  },
-  // 行双击打开详情抽屉（勾选框列与操作列不触发）
-  onCellDoubleClicked: (e) => {
-    if (!e.colDef.field || e.colDef.colId === 'actions') return;
-    if (e.data) detailRow.value = e.data;
-  },
-};
+// 行选择走 ProTable 原生通道：selectedKeys = rowKey(id) 取值，跨页保持
+const selectedKeys = ref<number[]>([]);
+const selectedCount = computed(() => selectedKeys.value.length);
 
 const BATCH_ACTIONS: DropdownOption[] = [{ label: '删除', key: 'delete' }];
 
-function selectedIds(): number[] {
-  return (apiRef.value?.getSelectedRows() ?? []).map((r) => r.id);
-}
-
 function afterBatch() {
-  apiRef.value?.deselectAll();
-  selectedCount.value = 0;
+  selectedKeys.value = [];
   void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
 }
 
@@ -161,12 +139,11 @@ function confirmBatchDelete(ids: number[]) {
 }
 
 function onBatchAction(key: string | number) {
-  const ids = selectedIds();
-  if (!ids.length) {
+  if (!selectedKeys.value.length) {
     toastWarning('请先勾选客户');
     return;
   }
-  if (key === 'delete') confirmBatchDelete(ids);
+  if (key === 'delete') confirmBatchDelete([...selectedKeys.value]);
 }
 
 // ---------------- 操作列：查看详情 / 更多（停用、修改、删除） ----------------
@@ -205,93 +182,23 @@ function onMoreAction(row: CustomerDto, key: string | number) {
   if (key === 'delete') confirmDelete(row);
 }
 
-const columns = computed<DataTableColumn<CustomerDto>[]>(() => [
-  { field: 'name', headerName: '客户名称', width: 200, tooltipField: 'name' },
-  {
-    field: 'status',
-    headerName: '状态',
-    width: 80,
-    cellRenderer: cellRendererFn<CustomerDto, string>((p) =>
-      h(
-        NTag,
-        p.value === CUSTOMER_STATUS.ENABLED
-          ? { type: 'success', size: 'small', bordered: false }
-          : { size: 'small', bordered: false, color: DISABLED_TAG_COLOR },
-        () => (p.value != null ? CUSTOMER_STATUS_NAMES[p.value as 'enabled' | 'disabled'] : ''),
-      ),
-    ),
-  },
-  {
-    field: 'contact',
-    headerName: '联系人',
-    width: 100,
-    valueFormatter: (p: { value?: string | null }) => p.value ?? '—',
-  },
-  {
-    field: 'phone',
-    headerName: '联系电话',
-    width: 130,
-    valueFormatter: (p: { value?: string | null }) => p.value ?? '—',
-  },
-  {
-    field: 'email',
-    headerName: '邮箱',
-    width: 170,
-    valueFormatter: (p: { value?: string | null }) => p.value ?? '—',
-  },
-  {
-    field: 'remark',
-    headerName: '备注',
-    flex: 1,
-    minWidth: 120,
-    tooltipField: 'remark',
-    valueFormatter: (p) => p.value ?? '—',
-  },
+const columns = computed<ProColumn[]>(() => [
+  { key: 'name', title: '客户名称', width: 200 },
+  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
+  { key: 'contact', title: '联系人', width: 100, format: (row) => String(row.contact ?? '') },
+  { key: 'phone', title: '联系电话', width: 130, format: (row) => String(row.phone ?? '') },
+  { key: 'email', title: '邮箱', width: 170, format: (row) => String(row.email ?? '') },
+  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   ...(canManage
-    ? ([
-        {
-          colId: 'actions',
-          headerName: '操作',
-          width: 190,
-          pinned: 'right' as const,
-          cellRenderer: cellRendererFn<CustomerDto, unknown>((p) => {
-            const row = p.data;
-            if (!row) return null;
-            return h(
-              'span',
-              { style: { display: 'inline-flex', gap: '12px', alignItems: 'center' } },
-              [
-                h(
-                  NButton,
-                  {
-                    text: true,
-                    type: 'primary',
-                    size: 'small',
-                    onClick: () => openDetail(row),
-                  },
-                  () => '查看',
-                ),
-                h(
-                  NDropdown,
-                  {
-                    trigger: 'click',
-                    options: rowMoreActions(row),
-                    onSelect: (key: string | number) => onMoreAction(row, key),
-                  },
-                  () =>
-                    h(
-                      NButton,
-                      { text: true, type: 'primary', size: 'small' },
-                      () => '更多',
-                    ),
-                ),
-              ],
-            );
-          }),
-        },
-      ] as DataTableColumn<CustomerDto>[])
+    ? [{ key: 'actions', title: '操作', width: 190, align: 'center' as const, fixed: 'right' as const, slot: 'actions' }]
     : []),
 ]);
+
+// 行双击打开详情抽屉（勾选框列与操作列不触发；key 由 ProTable 的 row-dblclick 负载给出）
+function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined) {
+  if (!key || key === 'actions') return;
+  detailRow.value = row;
+}
 </script>
 
 <template>
@@ -360,16 +267,61 @@ const columns = computed<DataTableColumn<CustomerDto>[]>(() => [
       </n-button>
     </template>
 
-    <data-table
+    <pro-table
+      v-model:selected-keys="selectedKeys"
+      v-model:page="page"
+      v-model:page-size="pageSize"
       row-key="id"
       persistence-key="customer.list"
-      :api-ref="gridHandle.apiRef"
-      :grid-options="tableGridOptions"
+      caption="客户列表"
+      selectable
+      remote
       :columns="columns"
-      :row-data="listData?.list"
+      :data="listData?.list ?? []"
       :loading="isFetching"
-      :pagination="pagination(listData?.total ?? 0)"
-    />
+      :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+      @row-dblclick="onRowDblclick"
+    >
+      <template #status="{ row }">
+        <n-tag
+          v-if="row.status != null"
+          size="small"
+          :bordered="false"
+          :type="row.status === CUSTOMER_STATUS.ENABLED ? 'success' : undefined"
+          :color="row.status === CUSTOMER_STATUS.ENABLED ? undefined : DISABLED_TAG_COLOR"
+        >
+          {{ CUSTOMER_STATUS_NAMES[row.status as 'enabled' | 'disabled'] }}
+        </n-tag>
+      </template>
+      <template
+        v-if="canManage"
+        #actions="{ row }"
+      >
+        <span class="inline-flex gap-[12px]">
+          <n-button
+            text
+            type="primary"
+            size="small"
+            @click="openDetail(row as CustomerDto)"
+          >
+            查看
+          </n-button>
+          <n-dropdown
+            trigger="click"
+            :options="rowMoreActions(row as CustomerDto)"
+            @select="(key: string | number) => onMoreAction(row as CustomerDto, key)"
+          >
+            <n-button
+              text
+              type="primary"
+              size="small"
+            >
+              更多
+            </n-button>
+          </n-dropdown>
+        </span>
+      </template>
+    </pro-table>
 
     <customer-detail-drawer
       :detail-row="detailRow"

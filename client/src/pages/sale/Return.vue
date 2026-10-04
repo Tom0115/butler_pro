@@ -5,7 +5,8 @@ import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SaleReturnDto } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
@@ -28,7 +29,7 @@ const canPos = has('sale.pos');
 
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
-const { page, pageSize, setPage, pagination } = usePagination();
+const { page, pageSize, setPage } = usePagination();
 
 const listQuery = useQuery({
   queryKey: ['sale', 'return', 'list', { page, pageSize, keyword: debouncedKeyword }],
@@ -53,112 +54,57 @@ const { mutate: cancelMutate } = useMutation({
   },
 });
 
-const columns = computed<DataTableColumn<SaleReturnDto>[]>(() => [
-  { field: 'returnNo', headerName: '退货单号', width: 150 },
-  {
-    field: 'type',
-    headerName: '类型',
-    width: 70,
-    cellRenderer: cellRendererFn<SaleReturnDto, SaleReturnDto['type']>((p) =>
-      p.value === 'exchange'
-        ? h(NTag, { type: 'info' }, () => '换货')
-        : h(NTag, { type: 'error' }, () => '退货'),
-    ),
-  },
-  {
-    field: 'customerName',
-    headerName: '客户',
-    width: 130,
-    tooltipField: 'customerName',
-    valueFormatter: (p) => p.value ?? '散客',
-  },
-  { field: 'salesOrderNo', headerName: '原销售单', width: 150, valueFormatter: (p) => p.value ?? '—' },
-  { field: 'returnAmount', headerName: '退回金额', width: 100, valueFormatter: (p) => money(p.value) },
-  { field: 'exchangeAmount', headerName: '换出金额', width: 100, valueFormatter: (p) => money(p.value) },
-  {
-    field: 'diffAmount',
-    headerName: '差价',
-    width: 110,
-    cellRenderer: cellRendererFn<SaleReturnDto, string>((p) =>
-      h(
-        'span',
-        {
-          style: {
-            color:
-              cmpMoney(p.value ?? '0', '0') > 0
-                ? '#faad14'
-                : cmpMoney(p.value ?? '0', '0') < 0
-                  ? '#52c41a'
-                  : undefined,
-          },
-        },
-        money(p.value),
-      ),
-    ),
-  },
-  {
-    field: 'status',
-    headerName: '状态',
-    width: 80,
-    cellRenderer: cellRendererFn<SaleReturnDto, SaleReturnDto['status']>((p) =>
-      p.value === 'completed'
-        ? h(NTag, { type: 'success' }, () => '已确认')
-        : h(NTag, {}, () => '已作废'),
-    ),
-  },
-  { field: 'createdAt', headerName: '时间', width: 160 },
-  {
-    colId: 'print',
-    headerName: '操作',
-    width: 80,
-    pinned: 'right',
-    cellRenderer: cellRendererFn<SaleReturnDto, unknown>((p) =>
-      h(
-        NButton,
-        {
-          text: true,
-          type: 'primary',
-          size: 'small',
-          onClick: () => p.data && window.open(`/sale/return/print/${p.data.id}`, '_blank'),
-        },
-        () => '打印',
-      ),
-    ),
-  },
+// 差价 slot 取值（沿用旧口径：客户多付琥珀、少付绿、持平中性）
+function diffViewOf(row: ProRow): { cls: string; text: string } {
+  const v = (row as SaleReturnDto).diffAmount;
+  const cmp = cmpMoney(v ?? '0', '0');
+  if (cmp > 0) return { cls: 'text-warning', text: money(v) };
+  if (cmp < 0) return { cls: 'text-success', text: money(v) };
+  return { cls: '', text: money(v) };
+}
+
+// 打印退换货单（模板里 window 不在全局白名单，经脚本函数接线）
+function openPrint(id: number) {
+  window.open(`/sale/return/print/${id}`, '_blank');
+}
+
+// 作废确认（确认原因必填，走 confirmWithReason；模板里 Promise 不在全局白名单，收口脚本函数）
+function confirmVoid(row: ProRow) {
+  const record = row as SaleReturnDto;
+  if (!record.canCancel) return;
+  confirmWithReason({
+    title: '作废退换货单',
+    placeholder: '作废原因（必填）',
+    okText: '确认作废',
+    emptyMessage: '请填写作废原因',
+    rows: 2,
+    onConfirm: () =>
+      new Promise<void>((resolve) => {
+        cancelMutate(record.id, { onSuccess: () => resolve() });
+      }),
+  });
+}
+
+const columns = computed<ProColumn[]>(() => [
+  { key: 'returnNo', title: '退货单号', width: 150 },
+  { key: 'type', title: '类型', width: 70, align: 'center', slot: 'type' },
+  { key: 'customerName', title: '客户', width: 130, format: (row) => String(row.customerName ?? '散客') },
+  { key: 'salesOrderNo', title: '原销售单', width: 150, format: (row) => String(row.salesOrderNo ?? '') },
+  { key: 'returnAmount', title: '退回金额', width: 100, align: 'right', format: (row) => money(row.returnAmount as string) },
+  { key: 'exchangeAmount', title: '换出金额', width: 100, align: 'right', format: (row) => money(row.exchangeAmount as string) },
+  { key: 'diffAmount', title: '差价', width: 110, align: 'right', slot: 'diffAmount' },
+  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
+  { key: 'createdAt', title: '时间', width: 160 },
+  { key: 'print', title: '操作', width: 80, align: 'center', fixed: 'right', slot: 'print' },
   ...(canVoid
     ? [
         {
-          colId: 'voidActions',
-          headerName: '作废',
+          key: 'voidActions',
+          title: '作废',
           width: 80,
-          pinned: 'right' as const,
-          cellRenderer: cellRendererFn<SaleReturnDto, unknown>((p) => {
-            const record = p.data;
-            if (!record) return h('span');
-            return record.canCancel
-              ? h(
-                  NButton,
-                  {
-                    text: true,
-                    type: 'error',
-                    size: 'small',
-                    onClick: () =>
-                      confirmWithReason({
-                        title: '作废退换货单',
-                        placeholder: '作废原因（必填）',
-                        okText: '确认作废',
-                        emptyMessage: '请填写作废原因',
-                        rows: 2,
-                        onConfirm: () =>
-                          new Promise<void>((resolve) => {
-                            cancelMutate(record.id, { onSuccess: () => resolve() });
-                          }),
-                      }),
-                  },
-                  () => '作废',
-                )
-              : h('span', { style: { color: 'rgba(0, 0, 0, 0.45)' } }, '已作废');
-          }),
+          align: 'center' as const,
+          fixed: 'right' as const,
+          slot: 'voidActions',
         },
       ]
     : []),
@@ -201,14 +147,65 @@ const columns = computed<DataTableColumn<SaleReturnDto>[]>(() => [
       </n-button>
     </div>
 
-    <data-table
+    <pro-table
+      v-model:page="page"
+      v-model:page-size="pageSize"
       row-key="id"
       persistence-key="sale.return"
+      caption="退换货列表"
+      remote
       :columns="columns"
-      :row-data="listData?.list"
+      :data="listData?.list ?? []"
       :loading="isFetching"
-      :pagination="pagination(listData?.total ?? 0)"
-    />
+      :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+    >
+      <template #type="{ row }">
+        <n-tag
+          size="small"
+          :bordered="false"
+          :type="row.type === 'exchange' ? 'info' : 'error'"
+        >
+          {{ row.type === 'exchange' ? '换货' : '退货' }}
+        </n-tag>
+      </template>
+      <template #diffAmount="{ row }">
+        <span :class="diffViewOf(row).cls">{{ diffViewOf(row).text }}</span>
+      </template>
+      <template #status="{ row }">
+        <n-tag
+          size="small"
+          :bordered="false"
+          :type="row.status === 'completed' ? 'success' : 'default'"
+        >
+          {{ row.status === 'completed' ? '已确认' : '已作废' }}
+        </n-tag>
+      </template>
+      <template #print="{ row }">
+        <n-button
+          text
+          type="primary"
+          size="small"
+          @click="openPrint(row.id)"
+        >
+          打印
+        </n-button>
+      </template>
+      <template #voidActions="{ row }">
+        <n-button
+          v-if="row.canCancel"
+          text
+          type="error"
+          size="small"
+          @click="confirmVoid(row)"
+        >
+          作废
+        </n-button>
+        <span
+          v-else
+          style="color: rgba(0, 0, 0, 0.45)"
+        >已作废</span>
+      </template>
+    </pro-table>
 
     <sale-return-create-modal
       :open="open"

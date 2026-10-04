@@ -19,10 +19,12 @@ import {
   NPopconfirm,
   NRadio,
   NRadioGroup,
+  NTag,
   type FormInst,
 } from 'naive-ui';
 import { useMutation, useQueryClient, type UseQueryReturnType } from '@tanstack/vue-query';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess } from '@/api/toast';
@@ -38,13 +40,27 @@ interface EditShape {
   status?: 'enabled' | 'disabled';
 }
 
+// 停用 Tag 专属灰（与商品列表 DISABLED_TAG_COLOR 同源：弱化表达"不可用"，文字深于占位灰）
+const DISABLED_TAG_COLOR = { color: '#f4f4f5', textColor: '#71717a' };
+
+// slot 行取值（slot 负载是 ProRow/泛型 T 双形态，经中间形状一次收窄供模板消费）
+interface SlotRow {
+  id: number;
+  name: string;
+  remark?: string | null;
+  status?: 'enabled' | 'disabled';
+}
+function asRow(row: ProRow): SlotRow {
+  return row as unknown as SlotRow;
+}
+
 const props = withDefaults(
   defineProps<{
     title: string;
     /** 失效域：增删改后只 invalidate ['catalog', domain] 前缀，不波及 catalog 下其他域（品牌/单位互不影响，也不牵动分类树） */
     domain: string;
     useList: (keyword: Ref<string>) => UseQueryReturnType<{ list: T[] }, Error>;
-    columns: DataTableColumn<T>[];
+    columns: ProColumn[];
     /** 名称输入上限（品牌 50 / 单位 20，与契约一致） */
     nameMaxLength: number;
     /** 是否带备注编辑（品牌有 / 单位无） */
@@ -152,60 +168,18 @@ async function handleOk(): Promise<boolean> {
   }
 }
 
-const actionColumns = computed<DataTableColumn<T>[]>(() => {
+// 操作列（管理权限可见，固定右侧）：编辑 / 启停 / 删除（Popconfirm）
+const actionColumns = computed<ProColumn[]>(() => {
   if (!canManage.value) return props.columns;
   return [
     ...props.columns,
     {
-      colId: 'actions',
-      headerName: '操作',
+      key: 'actions',
+      title: '操作',
       width: props.supportsStatus ? 180 : 150,
-      pinned: 'right',
-      cellRenderer: cellRendererFn<T, unknown>((p) => {
-        const record = p.data;
-        if (!record) return h('span');
-        const statusOf = (record as { status?: 'enabled' | 'disabled' }).status;
-        return h('span', [
-          h(
-            NButton,
-            {
-              text: true,
-              type: 'primary',
-              size: 'small',
-              onClick: () =>
-                setEditing({
-                  id: record.id,
-                  name: record.name,
-                  remark: (record as { remark?: string | null }).remark ?? undefined,
-                  status: statusOf,
-                }),
-            },
-            () => '编辑',
-          ),
-          props.supportsStatus &&
-            h(
-              NButton,
-              {
-                text: true,
-                size: 'small',
-                type: statusOf === 'disabled' ? 'primary' : 'error',
-                onClick: () => toggleStatus(record),
-              },
-              () => (statusOf === 'disabled' ? '启用' : '停用'),
-            ),
-          h(
-            NPopconfirm,
-            {
-              onPositiveClick: () => deleteMutate(record.id),
-            },
-            {
-              default: () => '删除后不可恢复，确认删除？',
-              trigger: () =>
-                h(NButton, { text: true, type: 'error', size: 'small' }, () => '删除'),
-            },
-          ),
-        ]);
-      }),
+      align: 'center',
+      fixed: 'right',
+      slot: 'actions',
     },
   ];
 });
@@ -235,14 +209,67 @@ const actionColumns = computed<DataTableColumn<T>[]>(() => {
         新增{{ title }}
       </n-button>
     </template>
-    <data-table
+    <pro-table
       row-key="id"
       :persistence-key="`catalog.${title}`"
+      :caption="`${title}列表`"
       :columns="actionColumns"
-      :row-data="data?.list"
+      :data="data?.list ?? []"
       :loading="isFetching"
-      :pagination="{ mode: 'local', pageSize: 20, showSizeChanger: true, hideOnSinglePage: false }"
-    />
+      :pagination="{ mode: 'local', pageSize: 20 }"
+    >
+      <!-- 状态列：启用绿 / 停用灰（消费方列定义带 slot: 'status' 时启用本渲染） -->
+      <template #status="{ row }">
+        <n-tag
+          size="small"
+          :bordered="false"
+          :type="asRow(row).status === 'enabled' ? 'success' : undefined"
+          :color="asRow(row).status === 'enabled' ? undefined : DISABLED_TAG_COLOR"
+        >
+          {{ asRow(row).status === 'enabled' ? '启用' : '停用' }}
+        </n-tag>
+      </template>
+      <template #actions="{ row }">
+        <span class="inline-flex gap-[12px]">
+          <n-button
+            text
+            type="primary"
+            size="small"
+            @click="
+              setEditing({
+                id: asRow(row).id,
+                name: asRow(row).name,
+                remark: asRow(row).remark ?? undefined,
+                status: asRow(row).status,
+              })
+            "
+          >
+            编辑
+          </n-button>
+          <n-button
+            v-if="supportsStatus"
+            text
+            size="small"
+            :type="asRow(row).status === 'disabled' ? 'primary' : 'error'"
+            @click="toggleStatus(asRow(row) as unknown as T)"
+          >
+            {{ asRow(row).status === 'disabled' ? '启用' : '停用' }}
+          </n-button>
+          <n-popconfirm @positive-click="deleteMutate(asRow(row).id)">
+            删除后不可恢复，确认删除？
+            <template #trigger>
+              <n-button
+                text
+                type="error"
+                size="small"
+              >
+                删除
+              </n-button>
+            </template>
+          </n-popconfirm>
+        </span>
+      </template>
+    </pro-table>
     <n-modal
       v-model:show="modalOpen"
       preset="card"

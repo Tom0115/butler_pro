@@ -8,22 +8,14 @@ import { LineChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import VChart from 'vue-echarts';
 import { reportApi } from '@/api/report';
-import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn } from '@/components/ui/pro-table';
 import StatStrip from '@/components/ui/StatStrip.vue';
 import { money } from '@/utils/format';
 import { moneyToNumber } from '@/utils/money';
 
 // 按需注册 echarts 模块（全量注册会显著增大包体）
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
-
-/** 今日最新销售单行类型（report/dashboard latestOrders 元素） */
-interface LatestOrder {
-  id: number;
-  orderNo: string;
-  customerName: string | null;
-  totalAmount: string;
-  createdAt: string;
-}
 
 /** 仪表盘（3.7）：指标卡 + 待办提醒 + 近 30 天销售趋势 + 今日最新销售单。
  *  2026-10-04 精简：毛利/采购额/逾期采购/应收应付随采购域、资金域与成本体系退役。 */
@@ -80,17 +72,16 @@ function go(path?: string) {
   if (path) void router.push(path);
 }
 
-const latestColumns: DataTableColumn<LatestOrder>[] = [
-  { field: 'orderNo', headerName: '单号', width: 180 },
+const latestColumns: ProColumn[] = [
+  { key: 'orderNo', title: '单号', width: 180 },
   {
-    field: 'customerName',
-    headerName: '客户',
-    flex: 1,
+    key: 'customerName',
+    title: '客户',
     minWidth: 120,
-    valueFormatter: (p) => p.value ?? '散客',
+    format: (row) => String(row.customerName ?? '散客'),
   },
-  { field: 'totalAmount', headerName: '金额', width: 120, valueFormatter: (p) => money(p.value) },
-  { field: 'createdAt', headerName: '出库时间', width: 180 },
+  { key: 'totalAmount', title: '金额', width: 120, align: 'right', format: (row) => money(row.totalAmount as string) },
+  { key: 'createdAt', title: '出库时间', width: 180 },
 ];
 </script>
 
@@ -167,14 +158,16 @@ const latestColumns: DataTableColumn<LatestOrder>[] = [
         title="今日最新销售单"
         style="margin-top: 16px"
       >
-        <data-table
-          row-key="id"
-          size="small"
-          :grid-options="{ domLayout: 'autoHeight' }"
-          :columns="latestColumns"
-          :row-data="d?.latestOrders ?? []"
-          empty-text="今日暂无出库单"
-        />
+        <!-- 迷你表（autoHeight 已随 AG Grid 退役）：定高容器内 ProTable 自持滚动 -->
+        <div class="h-[240px]">
+          <pro-table
+            row-key="id"
+            caption="今日最新销售单"
+            :columns="latestColumns"
+            :data="d?.latestOrders ?? []"
+            empty="今日暂无出库单"
+          />
+        </div>
       </n-card>
     </div>
   </n-scrollbar>

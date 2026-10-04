@@ -6,12 +6,12 @@ import { NButton, NCheckbox, NPopconfirm, NSelect, NTabPane, NTabs, NTag } from 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   SALES_ORDER_STATUS_NAMES,
-  type SalesItemSummaryDto,
   type SalesOrderDto,
   type SalesOrderStatus,
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
@@ -44,7 +44,7 @@ const invoiceFilterOptions = [
   { label: '专票', value: 'special' },
 ];
 const debouncedKeyword = useDebounced(keyword);
-const { page, pageSize, setPage, pagination } = usePagination();
+const { page, pageSize, setPage } = usePagination();
 
 // 底部视图切换：单据列表 ↔ 商品明细（按商品汇总）
 const view = ref<'orders' | 'items'>('orders');
@@ -81,13 +81,13 @@ const summaryQuery = useQuery({
   placeholderData: (prev) => prev,
 });
 const { data: summaryData, isFetching: summaryFetching } = summaryQuery;
-const summaryColumns: DataTableColumn<SalesItemSummaryDto>[] = [
-  { field: 'code', headerName: '编码', width: 110 },
-  { field: 'name', headerName: '商品', flex: 1, minWidth: 160, tooltipField: 'name' },
-  { field: 'spec', headerName: '规格', width: 140, valueFormatter: (p) => p.value ?? '—' },
-  { field: 'unitName', headerName: '单位', width: 70 },
-  { field: 'qty', headerName: '销售数量', width: 110 },
-  { field: 'amount', headerName: '金额', width: 120, valueFormatter: (p) => money(p.value) },
+const summaryColumns: ProColumn[] = [
+  { key: 'code', title: '编码', width: 110 },
+  { key: 'name', title: '商品', minWidth: 160 },
+  { key: 'spec', title: '规格', width: 140, format: (row) => String(row.spec ?? '') },
+  { key: 'unitName', title: '单位', width: 70, align: 'center' },
+  { key: 'qty', title: '销售数量', width: 110, align: 'right' },
+  { key: 'amount', title: '金额', width: 120, align: 'right', format: (row) => money(row.amount as string) },
 ];
 
 // 开单成功跳回列表时带 ?new=1：消费后强制刷新一次
@@ -144,110 +144,30 @@ function openInvoice(id: number) {
   invoiceModalId.value = id;
 }
 
-const columns = computed<DataTableColumn<SalesOrderDto>[]>(() => [
-  {
-    field: 'orderNo',
-    headerName: '单号',
-    width: 160,
-    cellRenderer: cellRendererFn<SalesOrderDto, string>((p) =>
-      h(
-        NButton,
-        { text: true, type: 'primary', size: 'small', style: { paddingLeft: 0 }, onClick: () => p.data && openDetail(p.data.id) },
-        () => p.value,
-      ),
-    ),
-  },
-  {
-    field: 'customerName',
-    headerName: '客户',
-    width: 140,
-    tooltipField: 'customerName',
-    valueFormatter: (p) => p.value ?? '散客',
-  },
-  { field: 'totalAmount', headerName: '金额', width: 100, valueFormatter: (p) => money(p.value) },
-  // 开票（D11）：未开票降噪 —；待开票 橙标"待开"（清单发会计未回的跟进清单）；已开票绿标票种。
-  // 悬停显示发票号（按号追溯也可直接在搜索框输入发票号）
-  {
-    field: 'invoiceStatus',
-    headerName: '开票',
-    width: 84,
-    tooltipField: 'invoiceNo',
-    cellRenderer: cellRendererFn<SalesOrderDto, SalesOrderDto['invoiceStatus']>((p) => {
-      if (p.value == null) return h('span');
-      if (p.value === 'none') return h('span', { style: { color: 'rgba(0,0,0,0.3)' } }, '—');
-      if (p.value === 'pending') {
-        return h(NTag, { type: 'warning', size: 'small', bordered: false }, () => '待开');
-      }
-      return h(
-        NTag,
-        { type: 'success', size: 'small', bordered: false },
-        () => (p.data?.invoiceType === 'special' ? '专票' : '普票'),
-      );
-    }),
-  },
-  {
-    field: 'status',
-    headerName: '状态',
-    width: 90,
-    cellRenderer: cellRendererFn<SalesOrderDto, SalesOrderStatus>((p) => {
-      if (p.value == null) return h('span');
-      const v = p.value;
-      return h(NTag, { type: SALES_STATUS_COLOR[v] }, () => SALES_ORDER_STATUS_NAMES[v]);
-    }),
-  },
-  { field: 'saleDate', headerName: '销售日期', width: 110 },
-  {
-    field: 'remark',
-    headerName: '备注',
-    flex: 1,
-    minWidth: 120,
-    tooltipField: 'remark',
-    valueFormatter: (p) => p.value ?? '—',
-  },
-  { field: 'creatorName', headerName: '开单人', width: 90 },
-  {
-    colId: 'actions',
-    headerName: '操作',
-    width: 205,
-    pinned: 'right',
-    cellRenderer: cellRendererFn<SalesOrderDto, unknown>((p) => {
-      const row = p.data;
-      if (!row) return h('span');
-      const buttons = [] as ReturnType<typeof h>[];
-      if (row.canEdit) {
-        buttons.push(
-          h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => router.push(`/sale/edit/${row.id}`) }, () => '编辑'),
-        );
-        buttons.push(
-          h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openInvoice(row.id) }, () => '开票'),
-        );
-      }
-      if (row.status === 'completed') {
-        buttons.push(
-          h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => onPrint(row.id) }, () => '打印'),
-        );
-        buttons.push(
-          h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => router.push(`/sale/return?from=${row.id}`) }, () => '退换货'),
-        );
-      }
-      if (row.canCancel && canVoid) {
-        buttons.push(
-          h(
-            NPopconfirm,
-            { onPositiveClick: () => onCancel(row.id) },
-            {
-              default: () => '作废后整单回滚，确认？',
-              trigger: () => h(NButton, { text: true, type: 'error', size: 'small' }, () => '作废'),
-            },
-          ),
-        );
-      }
-      buttons.push(
-        h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openDetail(row.id) }, () => '详情'),
-      );
-      return h('span', { style: { display: 'inline-flex', gap: '4px' } }, buttons);
-    }),
-  },
+// 开票 slot 取值：none 降噪 —；pending 橙标"待开"（清单发会计未回的跟进清单）；已开票绿标票种
+function invoiceViewOf(row: ProRow): { kind: 'none' | 'pending' | 'invoiced'; invoiceType?: string; title?: string } {
+  const r = row as SalesOrderDto;
+  if (r.invoiceStatus == null) return { kind: 'none' };
+  if (r.invoiceStatus === 'none') return { kind: 'none' };
+  if (r.invoiceStatus === 'pending') return { kind: 'pending', title: r.invoiceNo ?? undefined };
+  return { kind: 'invoiced', invoiceType: r.invoiceType === 'special' ? '专票' : '普票', title: r.invoiceNo ?? undefined };
+}
+
+function statusViewOf(row: ProRow): { type: 'default' | 'error' | 'success' | 'warning' | 'info'; text: string } {
+  const v = (row as SalesOrderDto).status;
+  return { type: SALES_STATUS_COLOR[v!], text: SALES_ORDER_STATUS_NAMES[v!] };
+}
+
+const columns = computed<ProColumn[]>(() => [
+  { key: 'orderNo', title: '单号', width: 160, slot: 'orderNo' },
+  { key: 'customerName', title: '客户', width: 140, format: (row) => String(row.customerName ?? '散客') },
+  { key: 'totalAmount', title: '金额', width: 100, align: 'right', format: (row) => money(row.totalAmount as string) },
+  { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
+  { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
+  { key: 'saleDate', title: '销售日期', width: 110 },
+  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
+  { key: 'creatorName', title: '开单人', width: 90 },
+  { key: 'actions', title: '操作', width: 205, align: 'center', fixed: 'right', slot: 'actions' },
 ]);
 
 function onTabChange(k: string | number) {
@@ -312,58 +232,176 @@ function onTabChange(k: string | number) {
       </n-button>
     </template>
 
-    <data-table
+    <!-- 表格 + 表底合计条（原 DataTable #footer 槽改表外条：合计与视图切换恒在视口底） -->
+    <div
       v-if="view === 'orders'"
-      row-key="id"
-      persistence-key="sale.list"
-      :columns="columns"
-      :row-data="listData?.list"
-      :loading="isFetching"
-      :pagination="pagination(listData?.total ?? 0)"
+      class="flex min-h-0 flex-1 flex-col"
     >
-      <template #footer>
-        <div class="flex items-center justify-between px-[16px] py-[6px]">
-          <div class="flex items-center gap-[24px]">
-            <span
-              v-for="t in listData?.totals"
-              :key="t.label"
-              class="text-[13px]"
+      <pro-table
+        v-model:page="page"
+        v-model:page-size="pageSize"
+        class="min-h-0 flex-1"
+        row-key="id"
+        persistence-key="sale.list"
+        caption="销售单列表"
+        remote
+        :columns="columns"
+        :data="listData?.list ?? []"
+        :loading="isFetching"
+        :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+      >
+        <template #orderNo="{ row }">
+          <n-button
+            text
+            type="primary"
+            size="small"
+            style="padding-left: 0"
+            @click="openDetail(row.id)"
+          >
+            {{ row.orderNo }}
+          </n-button>
+        </template>
+        <template #invoiceStatus="{ row }">
+          <span
+            v-if="invoiceViewOf(row).kind === 'none'"
+            style="color: rgba(0, 0, 0, 0.3)"
+          >—</span>
+          <n-tag
+            v-else-if="invoiceViewOf(row).kind === 'pending'"
+            type="warning"
+            size="small"
+            :bordered="false"
+            :title="invoiceViewOf(row).title"
+          >
+            待开
+          </n-tag>
+          <n-tag
+            v-else
+            type="success"
+            size="small"
+            :bordered="false"
+            :title="invoiceViewOf(row).title"
+          >
+            {{ invoiceViewOf(row).invoiceType }}
+          </n-tag>
+        </template>
+        <template #status="{ row }">
+          <n-tag
+            size="small"
+            :bordered="false"
+            :type="statusViewOf(row).type"
+          >
+            {{ statusViewOf(row).text }}
+          </n-tag>
+        </template>
+        <template #actions="{ row }">
+          <span class="inline-flex gap-[8px]">
+            <n-button
+              v-if="row.canEdit"
+              text
+              type="primary"
+              size="small"
+              @click="router.push(`/sale/edit/${row.id}`)"
             >
-              <span class="text-black/45">{{ t.label }}：</span>
-              <span class="font-semibold">{{ t.value }}</span>
-            </span>
-          </div>
-          <n-button
-            text
-            type="primary"
-            size="small"
-            @click="view = 'items'"
+              编辑
+            </n-button>
+            <n-button
+              v-if="row.canEdit"
+              text
+              type="primary"
+              size="small"
+              @click="openInvoice(row.id)"
+            >
+              开票
+            </n-button>
+            <n-button
+              v-if="row.status === 'completed'"
+              text
+              type="primary"
+              size="small"
+              @click="onPrint(row.id)"
+            >
+              打印
+            </n-button>
+            <n-button
+              v-if="row.status === 'completed'"
+              text
+              type="primary"
+              size="small"
+              @click="router.push(`/sale/return?from=${row.id}`)"
+            >
+              退换货
+            </n-button>
+            <n-popconfirm
+              v-if="row.canCancel && canVoid"
+              @positive-click="onCancel(row.id)"
+            >
+              作废后整单回滚，确认？
+              <template #trigger>
+                <n-button
+                  text
+                  type="error"
+                  size="small"
+                >
+                  作废
+                </n-button>
+              </template>
+            </n-popconfirm>
+            <n-button
+              text
+              type="primary"
+              size="small"
+              @click="openDetail(row.id)"
+            >
+              详情
+            </n-button>
+          </span>
+        </template>
+      </pro-table>
+      <div class="flex flex-none items-center justify-between px-[16px] py-[6px]">
+        <div class="flex items-center gap-[24px]">
+          <span
+            v-for="t in listData?.totals"
+            :key="t.label"
+            class="text-[13px]"
           >
-            商品明细
-          </n-button>
+            <span class="text-black/45">{{ t.label }}：</span>
+            <span class="font-semibold">{{ t.value }}</span>
+          </span>
         </div>
-      </template>
-    </data-table>
-    <data-table
+        <n-button
+          text
+          type="primary"
+          size="small"
+          @click="view = 'items'"
+        >
+          商品明细
+        </n-button>
+      </div>
+    </div>
+    <div
       v-else
-      row-key="productId"
-      :columns="summaryColumns"
-      :row-data="summaryData?.list"
-      :loading="summaryFetching"
+      class="flex min-h-0 flex-1 flex-col"
     >
-      <template #footer>
-        <div class="flex justify-center py-[6px]">
-          <n-button
-            text
-            type="primary"
-            size="small"
-            @click="view = 'orders'"
-          >
-            单据列表
-          </n-button>
-        </div>
-      </template>
-    </data-table>
+      <pro-table
+        class="min-h-0 flex-1"
+        row-key="productId"
+        caption="销售商品明细"
+        :columns="summaryColumns"
+        :data="summaryData?.list ?? []"
+        :loading="summaryFetching"
+      />
+      <div class="flex flex-none justify-center py-[6px]">
+        <n-button
+          text
+          type="primary"
+          size="small"
+          @click="view = 'orders'"
+        >
+          单据列表
+        </n-button>
+      </div>
+    </div>
 
     <invoice-modal
       :open="invoiceModalId != null"

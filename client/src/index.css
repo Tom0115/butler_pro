@@ -27,10 +27,14 @@
   --color-primary-bg: #f4f4f5;
   /* 错误/危险色（red-600 系）：与 App.vue naive themeOverrides.errorColor 同源，删行等危险操作取此色 */
   --color-error: #dc2626;
+  /* 语义状态色（2026-10-04 随 DataTable→ProTable 迁移定稿）：与 naive 默认 success/warning 同值
+     （NTag type 同源），供行内正负数/状态文本（text-success/text-warning 工具类） */
+  --color-success: #18a058;
+  --color-warning: #f0a020;
 
-  /* 表格视觉 token（2026-09-28 统一样式源）：三种表格物种——DataTable（AG Grid 数据
-     网格）/ EntryTable（录入网格，经 --et-* 别名引用）/ .doc-table（单据渲染表）——
-     共饮此井，改一处全联动；打印表（物理墨/黑框/mm）明确不进本体系 */
+  /* 表格视觉 token（2026-09-28 统一样式源；2026-10-04 AG Grid DataTable 退役后物种收窄）：
+     ProTable（统一表格双形态，经 --pt-* 别名）/ EntryTable（录入网格服役冻结，经 --et-* 别名）/
+     .doc-table（单据渲染表）——共饮此井，改一处全联动；打印表（物理墨/黑框/mm）明确不进本体系 */
   --tbl-border: #e4e4e7; /* 表格外框与表头下缘（强线，zinc-200） */
   --tbl-border-weak: #ededf0; /* 数据行内格线（弱线） */
   --tbl-header-bg: #fafafa; /* 表头底色（zinc-50） */

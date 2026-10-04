@@ -6,7 +6,8 @@ import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { InventorySummaryRow } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 
 /** 库存变动汇总（3.6，时间段 × 商品，纯数量口径）：期初/销售出库/退货净/调整盘盈亏/期末 */
@@ -21,27 +22,15 @@ const { data, isFetching, refetch } = useQuery({
     reportApi.inventorySummary({ startDate: range.value[0], endDate: range.value[1] }),
 });
 
-const R = 'ag-right-aligned-cell';
-const RH = 'ag-right-aligned-header';
-
-const columns: DataTableColumn<InventorySummaryRow>[] = [
-  { field: 'productCode', headerName: '编码', width: 90 },
-  { field: 'productName', headerName: '商品', flex: 1, minWidth: 140, tooltipField: 'productName' },
-  { field: 'unitName', headerName: '单位', width: 70, valueFormatter: (p) => p.value ?? '—' },
-  { field: 'openingQty', headerName: '期初数量', width: 100, cellClass: R, headerClass: RH },
-  { field: 'saleOut', headerName: '销售出库', width: 100, cellClass: R, headerClass: RH },
-  { field: 'returnNet', headerName: '退货净额', width: 100, cellClass: R, headerClass: RH },
-  { field: 'adjustNet', headerName: '调整盘盈亏', width: 110, cellClass: R, headerClass: RH },
-  {
-    field: 'closingQty',
-    headerName: '期末数量',
-    width: 100,
-    cellClass: R,
-    headerClass: RH,
-    cellRenderer: cellRendererFn<InventorySummaryRow, string>((p) =>
-      h('span', { style: { fontWeight: 600 } }, String(p.value ?? '')),
-    ),
-  },
+const columns: ProColumn[] = [
+  { key: 'productCode', title: '编码', width: 90 },
+  { key: 'productName', title: '商品', minWidth: 140 },
+  { key: 'unitName', title: '单位', width: 70, align: 'center', format: (row) => String(row.unitName ?? '') },
+  { key: 'openingQty', title: '期初数量', width: 100, align: 'right' },
+  { key: 'saleOut', title: '销售出库', width: 100, align: 'right' },
+  { key: 'returnNet', title: '退货净额', width: 100, align: 'right' },
+  { key: 'adjustNet', title: '调整盘盈亏', width: 110, align: 'right' },
+  { key: 'closingQty', title: '期末数量', width: 100, align: 'right', slot: 'closingQty' },
 ];
 
 function onRangeChange(v: [string, string] | null) {
@@ -73,14 +62,19 @@ function onRangeChange(v: [string, string] | null) {
       </n-button>
       <span style="color: rgba(0, 0, 0, 0.45)">纯数量口径（金额随成本体系退役，2026-10-04）</span>
     </div>
-    <data-table
+    <pro-table
       row-key="productId"
       persistence-key="report.inventory-summary"
-      size="small"
+      caption="库存变动汇总"
       :columns="columns"
-      :row-data="data?.list"
+      :data="data?.list ?? []"
       :loading="isFetching"
       :pagination="{ mode: 'local', pageSize: 20 }"
-    />
+    >
+      <!-- 期末数量：结果列加粗（沿用旧渲染口径） -->
+      <template #closingQty="{ row }">
+        <span class="font-semibold">{{ (row as InventorySummaryRow).closingQty ?? '' }}</span>
+      </template>
+    </pro-table>
   </list-shell>
 </template>

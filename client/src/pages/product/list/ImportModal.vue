@@ -2,7 +2,8 @@
 import { NAlert, NButton, NModal } from 'naive-ui';
 import { useMutation } from '@tanstack/vue-query';
 import { productApi } from '@/api/product';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { downloadTemplate, parseWorkbook, toImportRows, type ParsedRow } from './import-xlsx';
@@ -14,13 +15,14 @@ defineOptions({ name: 'ImportModal' });
  * 模板下载同样前端生成（列表导出同栈，api.md 导出约定）；解析/模板逻辑见 import-xlsx.ts。
  */
 
-interface ImportRowResult {
+// type 别名而非 interface（ProRow 索引签名兼容：接口无隐式索引签名传 ProTable data 会类型报错）
+type ImportRowResult = {
   row: number;
   name: string;
   code: string | null;
   success: boolean;
   message: string;
-}
+};
 
 defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
@@ -49,42 +51,24 @@ const { mutate: importMutate, isPending: importing } = useMutation({
   },
 });
 
-const previewColumns: DataTableColumn<ParsedRow>[] = [
-  { field: '__row', headerName: '行', width: 50 },
-  { field: 'code', headerName: '编码', width: 80, valueFormatter: (p) => p.value ?? '自动' },
-  { field: 'name', headerName: '名称', width: 160, tooltipField: 'name' },
-  { field: 'categoryPath', headerName: '分类', width: 110 },
-  { field: 'brandName', headerName: '品牌', width: 90, valueFormatter: (p) => p.value ?? '—' },
-  { field: 'spec', headerName: '规格', width: 100, valueFormatter: (p) => p.value ?? '—' },
-  { field: 'unitName', headerName: '单位', width: 60 },
-  { field: 'salePrice', headerName: '销售价', width: 80 },
-  { field: 'initialQty', headerName: '期初库存', width: 80, valueFormatter: (p) => String(p.value ?? 0) },
+const previewColumns: ProColumn[] = [
+  { key: '__row', title: '行', width: 50, align: 'center' },
+  { key: 'code', title: '编码', width: 80, format: (row) => String(row.code ?? '自动') },
+  { key: 'name', title: '名称', width: 160 },
+  { key: 'categoryPath', title: '分类', width: 110 },
+  { key: 'brandName', title: '品牌', width: 90, format: (row) => String(row.brandName ?? '') },
+  { key: 'spec', title: '规格', width: 100, format: (row) => String(row.spec ?? '') },
+  { key: 'unitName', title: '单位', width: 60, align: 'center' },
+  { key: 'salePrice', title: '销售价', width: 80, align: 'right' },
+  { key: 'initialQty', title: '期初库存', width: 80, align: 'right', format: (row) => String(row.initialQty ?? 0) },
 ];
 
-const resultColumns: DataTableColumn<ImportRowResult>[] = [
-  { field: 'row', headerName: '行', width: 50 },
-  { field: 'name', headerName: '名称', width: 150, tooltipField: 'name' },
-  { field: 'code', headerName: '编码', width: 80, valueFormatter: (p) => p.value ?? '—' },
-  {
-    colId: 'success',
-    headerName: '结果',
-    width: 70,
-    cellRenderer: cellRendererFn<ImportRowResult, boolean>((p) =>
-      h(
-        'span',
-        { style: { color: p.value ? '#52c41a' : '#ff4d4f' } },
-        p.value ? '成功' : '失败',
-      ),
-    ),
-  },
-  {
-    field: 'message',
-    headerName: '说明',
-    flex: 1,
-    minWidth: 120,
-    tooltipField: 'message',
-    valueFormatter: (p) => p.value || '—',
-  },
+const resultColumns: ProColumn[] = [
+  { key: 'row', title: '行', width: 50, align: 'center' },
+  { key: 'name', title: '名称', width: 150 },
+  { key: 'code', title: '编码', width: 80, format: (row) => String(row.code ?? '') },
+  { key: 'success', title: '结果', width: 70, align: 'center', slot: 'success' },
+  { key: 'message', title: '说明', minWidth: 120, format: (row) => String(row.message ?? '') },
 ];
 
 function pickFile() {
@@ -156,15 +140,16 @@ async function onFileChange(e: Event) {
       >
         已解析「{{ fileName }}」：共 {{ rows.length }} 行数据。确认无误后点"开始导入"；单行失败不影响其他行。
       </n-alert>
-      <data-table
-        row-key="__row"
-        size="small"
-        :grid-options="{ domLayout: 'autoHeight' }"
-        :columns="previewColumns"
-        :row-data="rows ?? []"
-        empty-text="请先下载模板并选择填好的 Excel 文件"
-        :pagination="{ mode: 'local', pageSize: 10 }"
-      />
+      <div class="h-[320px]">
+        <pro-table
+          row-key="__row"
+          caption="导入预览"
+          :columns="previewColumns"
+          :data="rows ?? []"
+          empty="请先下载模板并选择填好的 Excel 文件"
+          :pagination="{ mode: 'local', pageSize: 10 }"
+        />
+      </div>
     </template>
     <template v-else>
       <n-alert
@@ -175,14 +160,21 @@ async function onFileChange(e: Event) {
           result.failCount > 0 ? '。可修正失败原因后重新导入失败行' : ''
         }}
       </n-alert>
-      <data-table
-        row-key="row"
-        size="small"
-        :grid-options="{ domLayout: 'autoHeight' }"
-        :columns="resultColumns"
-        :row-data="result.results"
-        :pagination="{ mode: 'local', pageSize: 10 }"
-      />
+      <div class="h-[320px]">
+        <pro-table
+          row-key="row"
+          caption="导入结果"
+          :columns="resultColumns"
+          :data="result.results"
+          :pagination="{ mode: 'local', pageSize: 10 }"
+        >
+          <template #success="{ row }">
+            <span :class="row.success ? 'text-success' : 'text-error'">
+              {{ row.success ? '成功' : '失败' }}
+            </span>
+          </template>
+        </pro-table>
+      </div>
     </template>
 
     <template #footer>

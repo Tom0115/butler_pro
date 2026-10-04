@@ -7,7 +7,8 @@ import { NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
@@ -22,10 +23,17 @@ const WARNING_TAG: Record<'low' | 'high', { type: 'error' | 'warning'; text: str
   high: { type: 'warning', text: '高于上限，积压' },
 };
 
+// 预警状态 slot 渲染取值（正常 = 无预警灰标）
+function warningTagOf(row: ProRow): { type: 'error' | 'warning' | undefined; text: string } {
+  const v = row.warningType as StockItemDto['warningType'];
+  if (!v) return { type: undefined, text: '正常' };
+  return WARNING_TAG[v];
+}
+
 const categoryId = ref<number | undefined>();
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
-const { page, pageSize, setPage, pagination } = usePagination();
+const { page, pageSize, setPage } = usePagination();
 
 const { data: listData, isFetching } = useQuery({
   queryKey: ['inventory', 'stock', { page, pageSize, categoryId, keyword: debouncedKeyword }],
@@ -39,31 +47,23 @@ const { data: listData, isFetching } = useQuery({
   placeholderData: (prev) => prev,
 });
 
-const columns = computed<DataTableColumn<StockItemDto>[]>(() => [
-  { field: 'productCode', headerName: '商品编码', width: 100 },
+const columns = computed<ProColumn[]>(() => [
+  { key: 'productCode', title: '商品编码', width: 100 },
   {
-    field: 'productName',
-    headerName: '商品名称',
-    flex: 1,
+    key: 'productName',
+    title: '商品名称',
     minWidth: 160,
-    tooltipField: 'productName',
-    valueFormatter: (p) => (p.data?.spec ? `${p.value}（${p.data.spec}）` : p.value),
+    format: (row) => {
+      const r = row as StockItemDto;
+      return r.spec ? `${r.productName ?? ''}（${r.spec}）` : String(r.productName ?? '');
+    },
   },
-  { field: 'categoryName', headerName: '分类', width: 110 },
-  { field: 'unitName', headerName: '单位', width: 70, valueFormatter: (p) => p.value ?? '—' },
-  { field: 'qty', headerName: '库存数量', width: 100 },
-  { field: 'minStock', headerName: '库存下限', width: 100, valueFormatter: (p) => p.value ?? '—' },
-  { field: 'maxStock', headerName: '库存上限', width: 100, valueFormatter: (p) => p.value ?? '—' },
-  {
-    field: 'warningType',
-    headerName: '预警状态',
-    width: 150,
-    cellRenderer: cellRendererFn<StockItemDto, StockItemDto['warningType']>((p) => {
-      const v = p.value;
-      if (!v) return h(NTag, {}, () => '正常');
-      return h(NTag, { type: WARNING_TAG[v].type }, () => WARNING_TAG[v].text);
-    }),
-  },
+  { key: 'categoryName', title: '分类', width: 110 },
+  { key: 'unitName', title: '单位', width: 70, align: 'center', format: (row) => String(row.unitName ?? '') },
+  { key: 'qty', title: '库存数量', width: 100, align: 'right' },
+  { key: 'minStock', title: '库存下限', width: 100, align: 'right', format: (row) => String(row.minStock ?? '') },
+  { key: 'maxStock', title: '库存上限', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
+  { key: 'warningType', title: '预警状态', width: 150, align: 'center', slot: 'warningType' },
 ]);
 
 function onCategoryChange(v: number[] | null) {
@@ -91,13 +91,27 @@ function onCategoryChange(v: number[] | null) {
         />
       </filter-bar>
     </template>
-    <data-table
+    <pro-table
+      v-model:page="page"
+      v-model:page-size="pageSize"
       row-key="productId"
       persistence-key="inventory.stock"
+      caption="实时库存"
+      remote
       :columns="columns"
-      :row-data="listData?.list"
+      :data="listData?.list ?? []"
       :loading="isFetching"
-      :pagination="pagination(listData?.total ?? 0)"
-    />
+      :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+    >
+      <template #warningType="{ row }">
+        <n-tag
+          size="small"
+          :bordered="false"
+          :type="warningTagOf(row).type"
+        >
+          {{ warningTagOf(row).text }}
+        </n-tag>
+      </template>
+    </pro-table>
   </list-shell>
 </template>

@@ -4,9 +4,9 @@ import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NDatePicker, NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { LOG_MODULE_OPTIONS } from '@butler/api-contracts';
-import type { LogDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 
 interface ListParams {
@@ -35,41 +35,14 @@ async function copyDetail(text: string) {
   }
 }
 
-const columns: DataTableColumn<LogDto>[] = [
-  { field: 'createdAt', headerName: '时间', width: 170 },
-  { field: 'username', headerName: '操作人', width: 110 },
-  { field: 'moduleName', headerName: '模块', width: 90 },
-  { field: 'actionName', headerName: '动作', width: 120 },
-  {
-    field: 'targetDesc',
-    headerName: '对象',
-    flex: 1,
-    minWidth: 140,
-    tooltipField: 'targetDesc',
-    valueFormatter: (p) => p.value ?? '—',
-  },
-  { field: 'ip', headerName: 'IP', width: 130 },
-  {
-    field: 'detail',
-    headerName: '详情',
-    width: 110,
-    cellRenderer: cellRendererFn<LogDto, string | null>((p) => {
-      if (!p.value) return h('span', '—');
-      return h('span', { style: { display: 'inline-flex', gap: '4px', alignItems: 'center', width: '100%' } }, [
-        h('code', { title: p.value, style: { fontSize: '12px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 } }, p.value),
-        h(
-          'button',
-          {
-            type: 'button',
-            title: '复制',
-            onClick: () => copyDetail(p.value!),
-            style: { border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-primary)', padding: '2px' },
-          },
-          '复制',
-        ),
-      ]);
-    }),
-  },
+const columns: ProColumn[] = [
+  { key: 'createdAt', title: '时间', width: 170 },
+  { key: 'username', title: '操作人', width: 110 },
+  { key: 'moduleName', title: '模块', width: 90 },
+  { key: 'actionName', title: '动作', width: 120 },
+  { key: 'targetDesc', title: '对象', minWidth: 140, format: (row) => String(row.targetDesc ?? '') },
+  { key: 'ip', title: 'IP', width: 130 },
+  { key: 'detail', title: '详情', minWidth: 200, slot: 'detail' },
 ];
 
 function submitSearch() {
@@ -116,20 +89,42 @@ function submitSearch() {
       </n-button>
     </div>
 
-    <data-table
+    <pro-table
+      v-model:page="params.page"
+      v-model:page-size="params.pageSize"
       row-key="id"
       persistence-key="system.log"
+      caption="操作日志"
+      remote
       :columns="columns"
-      :row-data="listData?.list"
+      :data="listData?.list ?? []"
       :loading="isFetching"
-      :pagination="{
-        current: params.page,
-        pageSize: params.pageSize,
-        total: listData?.total ?? 0,
-        showSizeChanger: true,
-        showTotal: (t: number) => `共 ${t} 条`,
-        onChange: (p: number, ps: number) => Object.assign(params, { page: p, pageSize: ps }),
-      }"
-    />
+      :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+    >
+      <!-- 详情：长文本省略 + title 全文 + 一键复制 -->
+      <template #detail="{ row }">
+        <span
+          v-if="!row.detail"
+          style="color: rgba(0, 0, 0, 0.3)"
+        >—</span>
+        <span
+          v-else
+          class="inline-flex w-full items-center gap-[4px]"
+        >
+          <code
+            :title="row.detail"
+            class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[12px]"
+          >{{ row.detail }}</code>
+          <button
+            type="button"
+            title="复制"
+            :style="{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-primary)', padding: '2px' }"
+            @click="copyDetail(row.detail)"
+          >
+            复制
+          </button>
+        </span>
+      </template>
+    </pro-table>
   </list-shell>
 </template>

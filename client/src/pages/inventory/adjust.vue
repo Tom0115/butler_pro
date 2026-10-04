@@ -19,7 +19,8 @@ import type {
 } from '@butler/api-contracts';
 import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { inventoryAdjustApi, inventoryApi } from '@/api/inventory';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import ProductSelect from '@/components/domain/ProductSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
@@ -219,7 +220,7 @@ const AdjustCreateModal = defineComponent({
 // ---- 列表页 ----
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
-const { page, pageSize, setPage, pagination } = usePagination();
+const { page, pageSize, setPage } = usePagination();
 const modalOpen = ref(false);
 const perm = usePermission();
 const canAdjust = perm.has('inventory.adjust');
@@ -236,33 +237,23 @@ const { data: listData, isFetching } = useQuery({
   placeholderData: (prev) => prev,
 });
 
-const columns = computed<DataTableColumn<InventoryRecordDto>[]>(() => [
-  { field: 'createdAt', headerName: '时间', width: 160 },
-  { field: 'productCode', headerName: '商品编码', width: 90 },
-  { field: 'productName', headerName: '商品名称', flex: 1, minWidth: 140, tooltipField: 'productName' },
-  {
-    field: 'changeQty',
-    headerName: '调整数量',
-    width: 100,
-    cellRenderer: cellRendererFn<InventoryRecordDto, string>((p) => {
-      const v = p.value;
-      const text = v == null ? '—' : v.startsWith('-') ? v : `+${v}`;
-      return h(
-        'span',
-        { style: { fontWeight: 600, color: v == null || v.startsWith('-') ? '#ff4d4f' : '#52c41a' } },
-        text,
-      );
-    }),
-  },
-  { field: 'afterQty', headerName: '调整后结存', width: 100 },
-  {
-    field: 'remark',
-    headerName: '原因 / 说明',
-    width: 220,
-    tooltipField: 'remark',
-    valueFormatter: (p) => p.value ?? '—',
-  },
-  { field: 'operatorName', headerName: '操作人', width: 90, valueFormatter: (p) => p.value ?? '—' },
+// 调整数量 slot：补货绿 +、报损红（语义色 token）
+function changeQtyView(row: ProRow): { cls: string; text: string } {
+  const v = (row as InventoryRecordDto).changeQty;
+  if (v == null) return { cls: '', text: '—' };
+  const text = v.startsWith('-') ? v : `+${v}`;
+  const cls = v.startsWith('-') ? 'font-semibold text-error' : 'font-semibold text-success';
+  return { cls, text };
+}
+
+const columns = computed<ProColumn[]>(() => [
+  { key: 'createdAt', title: '时间', width: 160 },
+  { key: 'productCode', title: '商品编码', width: 90 },
+  { key: 'productName', title: '商品名称', minWidth: 140 },
+  { key: 'changeQty', title: '调整数量', width: 100, align: 'right', slot: 'changeQty' },
+  { key: 'afterQty', title: '调整后结存', width: 100, align: 'right' },
+  { key: 'remark', title: '原因 / 说明', width: 220, format: (row) => String(row.remark ?? '') },
+  { key: 'operatorName', title: '操作人', width: 90, format: (row) => String(row.operatorName ?? '') },
 ]);
 </script>
 
@@ -287,14 +278,22 @@ const columns = computed<DataTableColumn<InventoryRecordDto>[]>(() => [
         新增调整
       </n-button>
     </div>
-    <data-table
+    <pro-table
+      v-model:page="page"
+      v-model:page-size="pageSize"
       row-key="id"
       persistence-key="inventory.adjust"
+      caption="库存调整流水"
+      remote
       :columns="columns"
-      :row-data="listData?.list"
+      :data="listData?.list ?? []"
       :loading="isFetching"
-      :pagination="pagination(listData?.total ?? 0)"
-    />
+      :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+    >
+      <template #changeQty="{ row }">
+        <span :class="changeQtyView(row).cls">{{ changeQtyView(row).text }}</span>
+      </template>
+    </pro-table>
     <adjust-create-modal
       :open="modalOpen"
       @close="modalOpen = false"

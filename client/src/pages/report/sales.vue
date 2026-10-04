@@ -6,7 +6,8 @@ import { useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import type { SalesReportRow } from '@butler/api-contracts';
 import { reportApi } from '@/api/report';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { money } from '@/utils/format';
 
@@ -35,38 +36,12 @@ const { data, isFetching, refetch } = useQuery({
     }),
 });
 
-const R = 'ag-right-aligned-cell';
-const RH = 'ag-right-aligned-header';
-
-const columns = computed<DataTableColumn<SalesReportRow>[]>(() => [
-  {
-    field: 'key',
-    headerName: GROUP_LABELS[groupBy.value],
-    flex: 1,
-    minWidth: 140,
-    tooltipField: 'key',
-    valueFormatter: (p) => String(p.value ?? ''),
-  },
-  { field: 'orderCount', headerName: '销售单数', width: 110, cellClass: R, headerClass: RH },
-  {
-    field: 'salesAmount',
-    headerName: '销售额',
-    width: 130,
-    cellClass: R,
-    headerClass: RH,
-    cellRenderer: cellRendererFn<SalesReportRow, string>((p) =>
-      h('span', { style: { fontWeight: 600 } }, money(p.value)),
-    ),
-  },
+const columns = computed<ProColumn[]>(() => [
+  { key: 'key', title: GROUP_LABELS[groupBy.value], minWidth: 140, format: (row) => String(row.key ?? '') },
+  { key: 'orderCount', title: '销售单数', width: 110, align: 'right' },
+  { key: 'salesAmount', title: '销售额', width: 130, align: 'right', slot: 'salesAmount' },
   // 其中税额（2026-09-26 价税口径）：销售额为不含税净额，税额单列（代收代付非收入）
-  {
-    field: 'taxAmount',
-    headerName: '其中税额',
-    width: 120,
-    cellClass: R,
-    headerClass: RH,
-    valueFormatter: (p) => money(p.value),
-  },
+  { key: 'taxAmount', title: '其中税额', width: 120, align: 'right', format: (row) => money(row.taxAmount as string) },
 ]);
 
 function onRangeChange(v: [string, string] | null) {
@@ -112,13 +87,19 @@ function onGroupChange(v: string) {
         </template>
       </n-button>
     </div>
-    <data-table
+    <pro-table
       row-key="key"
       persistence-key="report.sales"
+      caption="销售报表"
       :columns="columns"
-      :row-data="data?.list"
+      :data="data?.list ?? []"
       :loading="isFetching"
-      :pagination="{ mode: 'local', pageSize: 20, showTotal: (t: number) => `共 ${t} 行` }"
-    />
+      :pagination="{ mode: 'local', pageSize: 20 }"
+    >
+      <!-- 销售额：主指标列加粗（沿用旧渲染口径） -->
+      <template #salesAmount="{ row }">
+        <span class="font-semibold">{{ money((row as SalesReportRow).salesAmount) }}</span>
+      </template>
+    </pro-table>
   </list-shell>
 </template>

@@ -11,11 +11,11 @@
 |---|---|
 | 列表/查询展示（排序/选择/分页/固定列） | **ProTable（display）** |
 | 开单明细、单据行内录入（键盘流/候选/校验标记） | **ProTable（entry）** |
-| 尚未迁移的老页面（sale/Edit、Stocktake、purchase/Confirm、老演示页） | EntryTable（服役中，行为冻结） |
+| 盘点明细等存量录入页（StocktakeItemsTable） | EntryTable（服役中，行为冻结） |
 | 只读文书（单据详情明细、mini 表） | `.doc-table` 工具类 |
 | 打印视图（精确分页/物理墨） | 原生 `<table>` + 打印 CSS |
 
-EntryTable 与 table-kernel 保持服役服务未迁移页；新页面一律 ProTable，不再新增 EntryTable 消费方。
+EntryTable 与 table-kernel 保持服役服务未迁移页；新页面一律 ProTable，不再新增 EntryTable 消费方。AG Grid DataTable 已于 2026-10-04 整体退役（用户决策），全部存量列表页归一 ProTable display 形态。
 
 ## 2. 架构分层
 
@@ -134,4 +134,4 @@ display（shadcn 底 + Stripe 细节 + antd 密度）：行高 40px、格距 12p
 
 ## 12. e2e 护栏
 
-`pnpm e2e pro-table`（36 用例，自包含 webServer 5180+strictPort，免后端 mock 数据）：entry 组 27（键盘流/候选/校验/列宽持久化/固定行…）+ display 组 9（排序三态/选择跨页保持/remote 外抛/固定列阴影/面板固定/空态/加载/行双击）。旧护栏 `pnpm e2e entry-table`（27 用例）继续服役至迁移完成。
+`pnpm e2e pro-table`（45 用例，自包含 webServer 5180+strictPort，免后端 mock 数据）：entry 组 27（键盘流/候选/校验/列宽持久化/固定行…）+ display 组 18（排序三态/选择跨页保持/remote 外抛/固定列阴影/面板固定/空态/加载/行双击/填充列/裁剪）。旧护栏 `pnpm e2e entry-table`（27 用例）随 EntryTable 存量页（盘点明细等）继续服役。

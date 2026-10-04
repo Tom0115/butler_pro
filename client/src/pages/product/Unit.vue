@@ -1,35 +1,15 @@
 <script setup lang="ts">
 defineOptions({ name: 'ProductUnit' });
-import { NTag } from 'naive-ui';
-import {
-  UNIT_STATUS,
-  UNIT_STATUS_NAMES,
-  type UnitDto,
-  type UnitStatus,
-} from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
 import CatalogPage from '@/components/shells/CatalogPage.vue';
-import { cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import { DISABLED_TAG_COLOR } from './list/product-columns';
+import type { ProColumn } from '@/components/ui/pro-table';
 
-const unitColumns: DataTableColumn<UnitDto>[] = [
-  { field: 'name', headerName: '名称', flex: 1 },
-  {
-    field: 'status',
-    headerName: '状态',
-    width: 80,
-    cellRenderer: cellRendererFn<UnitDto, UnitStatus>((p) =>
-      h(
-        NTag,
-        p.value === UNIT_STATUS.ENABLED
-          ? { type: 'success', size: 'small', bordered: false }
-          : { size: 'small', bordered: false, color: DISABLED_TAG_COLOR },
-        () => (p.value != null ? UNIT_STATUS_NAMES[p.value] : ''),
-      ),
-    ),
-  },
-  { field: 'createdAt', headerName: '创建时间', flex: 1 },
+// 状态列渲染在 CatalogPage 的 #status slot（slot: 'status' 声明）；名称弹性列吃余量
+const unitColumns: ProColumn[] = [
+  { key: 'name', title: '名称' },
+  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
+  { key: 'createdAt', title: '创建时间', width: 170 },
 ];
 
 function useUnitList(keyword: Ref<string>) {

@@ -1,43 +1,16 @@
 <script setup lang="ts">
 defineOptions({ name: 'ProductBrand' });
-import { NTag } from 'naive-ui';
-import {
-  BRAND_STATUS,
-  BRAND_STATUS_NAMES,
-  type BrandDto,
-  type BrandStatus,
-} from '@butler/api-contracts';
 import { useQuery } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
 import CatalogPage from '@/components/shells/CatalogPage.vue';
-import { cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
-import { DISABLED_TAG_COLOR } from './list/product-columns';
+import type { ProColumn } from '@/components/ui/pro-table';
 
-const brandColumns: DataTableColumn<BrandDto>[] = [
-  { field: 'name', headerName: '名称', flex: 1 },
-  {
-    field: 'status',
-    headerName: '状态',
-    width: 80,
-    cellRenderer: cellRendererFn<BrandDto, BrandStatus>((p) =>
-      h(
-        NTag,
-        p.value === BRAND_STATUS.ENABLED
-          ? { type: 'success', size: 'small', bordered: false }
-          : { size: 'small', bordered: false, color: DISABLED_TAG_COLOR },
-        () => (p.value != null ? BRAND_STATUS_NAMES[p.value] : ''),
-      ),
-    ),
-  },
-  {
-    field: 'remark',
-    headerName: '备注',
-    flex: 1,
-    minWidth: 120,
-    tooltipField: 'remark',
-    valueFormatter: (p) => p.value ?? '—',
-  },
-  { field: 'createdAt', headerName: '创建时间', flex: 1 },
+// 状态列渲染在 CatalogPage 的 #status slot（slot: 'status' 声明）；名称弹性列吃余量
+const brandColumns: ProColumn[] = [
+  { key: 'name', title: '名称' },
+  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
+  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
+  { key: 'createdAt', title: '创建时间', width: 170 },
 ];
 
 function useBrandList(keyword: Ref<string>) {

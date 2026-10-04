@@ -3,10 +3,10 @@ defineOptions({ name: 'SystemUser' });
 import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { USER_STATUS } from '@butler/api-contracts';
-import type { UserDto } from '@butler/api-contracts';
+import { USER_STATUS, type UserDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useAuthStore } from '@/store/auth';
@@ -63,91 +63,23 @@ const roleOptions = computed(() =>
   (roleQuery.data.value?.list ?? []).map((r) => ({ value: r.id, label: r.name })),
 );
 
-const columns = computed<DataTableColumn<UserDto>[]>(() => [
-  { field: 'username', headerName: '用户名', width: 120 },
-  { field: 'name', headerName: '姓名', width: 120 },
-  { field: 'roleName', headerName: '角色', width: 100 },
-  {
-    field: 'status',
-    headerName: '状态',
-    width: 90,
-    cellRenderer: cellRendererFn<UserDto, UserDto['status']>((p) =>
-      p.value === USER_STATUS.ENABLED
-        ? h(NTag, { type: 'success' }, () => '启用')
-        : h(NTag, { type: 'error' }, () => '停用'),
-    ),
-  },
-  {
-    field: 'lastLoginAt',
-    headerName: '最近登录',
-    width: 170,
-    valueFormatter: (p) => p.value ?? '—',
-  },
-  { field: 'remark', headerName: '备注', flex: 1, minWidth: 120, tooltipField: 'remark' },
-  {
-    colId: 'actions',
-    headerName: '操作',
-    width: 210,
-    pinned: 'right',
-    cellRenderer: cellRendererFn<UserDto, unknown>((p) => {
-      const record = p.data;
-      if (!record) return h('span');
-      const buttons: ReturnType<typeof h>[] = [
-        h(
-          NButton,
-          {
-            text: true,
-            type: 'primary',
-            size: 'small',
-            onClick: () =>
-              (editing.value = {
-                id: record.id,
-                username: record.username,
-                name: record.name,
-                roleId: record.roleId,
-                remark: record.remark ?? undefined,
-              }),
-          },
-          () => '编辑',
-        ),
-        h(
-          NButton,
-          { text: true, type: 'primary', size: 'small', onClick: () => (resetTarget.value = record) },
-          () => '重置密码',
-        ),
-      ];
-      if (record.id !== me.value?.id) {
-        if (record.status === USER_STATUS.ENABLED) {
-          buttons.push(
-            h(
-              NPopconfirm,
-              { onPositiveClick: () => toggleMutate(record.id) },
-              {
-                default: () => '停用后该账号将无法登录，确认停用？',
-                trigger: () => h(NButton, { text: true, type: 'error', size: 'small' }, () => '停用'),
-              },
-            ),
-          );
-        } else {
-          buttons.push(
-            h(
-              NPopconfirm,
-              { onPositiveClick: () => toggleMutate(record.id) },
-              {
-                default: () => '确认恢复启用该账号？',
-                trigger: () => h(NButton, { text: true, type: 'primary', size: 'small' }, () => '启用'),
-              },
-            ),
-          );
-        }
-      }
-      return h('span', { style: { display: 'inline-flex', gap: '4px' } }, buttons);
-    }),
-  },
+const columns = computed<ProColumn[]>(() => [
+  { key: 'username', title: '用户名', width: 120 },
+  { key: 'name', title: '姓名', width: 120 },
+  { key: 'roleName', title: '角色', width: 100 },
+  { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
+  { key: 'lastLoginAt', title: '最近登录', width: 170, format: (row) => String(row.lastLoginAt ?? '') },
+  { key: 'remark', title: '备注', minWidth: 120 },
+  { key: 'actions', title: '操作', width: 210, align: 'center', fixed: 'right', slot: 'actions' },
 ]);
 
 function onCreateUser() {
   editing.value = { id: 0, username: '', name: '', roleId: roleOptions.value[0]?.value ?? 0 };
+}
+
+// slot 行取值（ProRow → UserDto 一次收窄供模板消费）
+function asUser(row: ProRow): UserDto {
+  return row as UserDto;
 }
 </script>
 
@@ -205,21 +137,87 @@ function onCreateUser() {
       </n-button>
     </div>
 
-    <data-table
+    <pro-table
+      v-model:page="params.page"
+      v-model:page-size="params.pageSize"
       row-key="id"
       persistence-key="system.user"
+      caption="用户列表"
+      remote
       :columns="columns"
-      :row-data="listData?.list"
+      :data="listData?.list ?? []"
       :loading="isFetching"
-      :pagination="{
-        current: params.page,
-        pageSize: params.pageSize,
-        total: listData?.total ?? 0,
-        showSizeChanger: true,
-        showTotal: (t: number) => `共 ${t} 条`,
-        onChange: (p: number, ps: number) => Object.assign(params, { page: p, pageSize: ps }),
-      }"
-    />
+      :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+    >
+      <template #status="{ row }">
+        <n-tag
+          size="small"
+          :bordered="false"
+          :type="asUser(row).status === USER_STATUS.ENABLED ? 'success' : 'error'"
+        >
+          {{ asUser(row).status === USER_STATUS.ENABLED ? '启用' : '停用' }}
+        </n-tag>
+      </template>
+      <template #actions="{ row }">
+        <span class="inline-flex gap-[8px]">
+          <n-button
+            text
+            type="primary"
+            size="small"
+            @click="
+              editing = {
+                id: asUser(row).id,
+                username: asUser(row).username,
+                name: asUser(row).name,
+                roleId: asUser(row).roleId,
+                remark: asUser(row).remark ?? undefined,
+              }
+            "
+          >
+            编辑
+          </n-button>
+          <n-button
+            text
+            type="primary"
+            size="small"
+            @click="resetTarget = asUser(row)"
+          >
+            重置密码
+          </n-button>
+          <!-- 本人不可停用/启用（后端同口径拦截，前端直接不渲染） -->
+          <n-popconfirm
+            v-if="asUser(row).id !== me?.id && asUser(row).status === USER_STATUS.ENABLED"
+            @positive-click="toggleMutate(asUser(row).id)"
+          >
+            停用后该账号将无法登录，确认停用？
+            <template #trigger>
+              <n-button
+                text
+                type="error"
+                size="small"
+              >
+                停用
+              </n-button>
+            </template>
+          </n-popconfirm>
+          <n-popconfirm
+            v-else-if="asUser(row).id !== me?.id"
+            @positive-click="toggleMutate(asUser(row).id)"
+          >
+            确认恢复启用该账号？
+            <template #trigger>
+              <n-button
+                text
+                type="primary"
+                size="small"
+              >
+                启用
+              </n-button>
+            </template>
+          </n-popconfirm>
+        </span>
+      </template>
+    </pro-table>
 
     <user-edit-modal
       :editing="editing"

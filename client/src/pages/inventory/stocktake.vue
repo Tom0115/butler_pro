@@ -14,7 +14,8 @@ import {
   type StocktakeStatus,
 } from '@butler/api-contracts';
 import { stocktakeApi } from '@/api/inventory';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
@@ -27,6 +28,12 @@ const STATUS_COLOR: Record<StocktakeStatus, 'warning' | 'success' | 'default'> =
   confirmed: 'success',
   cancelled: 'default',
 };
+
+// 状态 slot 取值（颜色映射沿用旧口径）
+function statusOf(row: ProRow): { type: 'warning' | 'success' | 'default'; text: string } {
+  const v = (row as Omit<StocktakeDto, 'items'>).status;
+  return { type: v != null ? STATUS_COLOR[v] : 'default', text: v != null ? STOCKTAKE_STATUS_NAMES[v] : '' };
+}
 
 /** 库存盘点（3.4/A8）：生成快照 → 录实盘 → 确认调库存（确认=管理员） */
 const router = useRouter();
@@ -42,7 +49,7 @@ const itemsTableRef = ref<{
   editedItems: () => Array<{ itemId: number; actualQty: string }>;
   syncFromDetail: () => void;
 } | null>(null);
-const { page, pageSize, pagination } = usePagination();
+const { page, pageSize } = usePagination();
 
 const listQuery = useQuery({
   queryKey: ['inventory', 'stocktake', 'list', { page, pageSize }],
@@ -117,57 +124,14 @@ function confirmStocktake() {
   });
 }
 
-/** 列表行 = 完整 DTO 去掉 items（仅详情返回） */
-type StocktakeListRow = Omit<StocktakeDto, 'items'>;
-
-const listColumns = computed<DataTableColumn<StocktakeListRow>[]>(() => [
-  { field: 'stocktakeNo', headerName: '盘点单号', width: 160 },
-  {
-    field: 'status',
-    headerName: '状态',
-    width: 90,
-    cellRenderer: cellRendererFn<StocktakeListRow, StocktakeStatus>((p) =>
-      h(
-        NTag,
-        { type: p.value != null ? STATUS_COLOR[p.value] : 'default' },
-        () => (p.value != null ? STOCKTAKE_STATUS_NAMES[p.value] : ''),
-      ),
-    ),
-  },
-  { field: 'itemCount', headerName: '商品行数', width: 90 },
-  {
-    field: 'remark',
-    headerName: '备注',
-    flex: 1,
-    minWidth: 120,
-    tooltipField: 'remark',
-    valueFormatter: (p) => p.value ?? '—',
-  },
-  { field: 'operatorName', headerName: '经办人', width: 90 },
-  { field: 'createdAt', headerName: '创建时间', width: 160 },
-  {
-    colId: 'actions',
-    headerName: '操作',
-    width: 130,
-    pinned: 'right',
-    cellRenderer: cellRendererFn<StocktakeListRow, unknown>((p) => {
-      const record = p.data;
-      if (!record) return null;
-      const buttons: ReturnType<typeof h>[] = [
-        h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openDetail(record.id) }, () => '打开'),
-      ];
-      if (record.status !== 'cancelled') {
-        buttons.push(
-          h(
-            NButton,
-            { text: true, type: 'primary', size: 'small', onClick: () => router.push(`/inventory/stocktake/print/${record.id}`) },
-            () => '打印',
-          ),
-        );
-      }
-      return h('span', { style: { display: 'inline-flex', gap: '4px' } }, buttons);
-    }),
-  },
+const listColumns = computed<ProColumn[]>(() => [
+  { key: 'stocktakeNo', title: '盘点单号', width: 160 },
+  { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
+  { key: 'itemCount', title: '商品行数', width: 90, align: 'right' },
+  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
+  { key: 'operatorName', title: '经办人', width: 90 },
+  { key: 'createdAt', title: '创建时间', width: 160 },
+  { key: 'actions', title: '操作', width: 130, align: 'center', fixed: 'right', slot: 'actions' },
 ]);
 
 const drawerOpen = computed({
@@ -207,14 +171,49 @@ const drawerOpen = computed({
       </n-button>
     </div>
 
-    <data-table
+    <pro-table
+      v-model:page="page"
+      v-model:page-size="pageSize"
       row-key="id"
       persistence-key="inventory.stocktake"
+      caption="盘点单列表"
+      remote
       :columns="listColumns"
-      :row-data="listData?.list"
+      :data="listData?.list ?? []"
       :loading="isFetching"
-      :pagination="pagination(listData?.total ?? 0)"
-    />
+      :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+    >
+      <template #status="{ row }">
+        <n-tag
+          size="small"
+          :bordered="false"
+          :type="statusOf(row).type"
+        >
+          {{ statusOf(row).text }}
+        </n-tag>
+      </template>
+      <template #actions="{ row }">
+        <span class="inline-flex gap-[8px]">
+          <n-button
+            text
+            type="primary"
+            size="small"
+            @click="openDetail(row.id)"
+          >
+            打开
+          </n-button>
+          <n-button
+            v-if="row.status !== 'cancelled'"
+            text
+            type="primary"
+            size="small"
+            @click="router.push(`/inventory/stocktake/print/${row.id}`)"
+          >
+            打印
+          </n-button>
+        </span>
+      </template>
+    </pro-table>
 
     <stocktake-create-modal
       :open="createOpen"

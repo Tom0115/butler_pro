@@ -5,7 +5,8 @@ import { NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { INVENTORY_BIZ_TYPE_NAMES, type InventoryRecordDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
-import { DataTable, cellRendererFn, type DataTableColumn } from '@/components/ui/data-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
@@ -15,7 +16,7 @@ const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) 
 const bizType = ref<string | null>(null);
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
-const { page, pageSize, setPage, pagination } = usePagination();
+const { page, pageSize, setPage } = usePagination();
 
 const { data: listData, isFetching } = useQuery({
   queryKey: ['inventory', 'records', { page, pageSize, bizType, keyword: debouncedKeyword }],
@@ -29,37 +30,24 @@ const { data: listData, isFetching } = useQuery({
   placeholderData: (prev) => prev,
 });
 
-const columns: DataTableColumn<InventoryRecordDto>[] = [
-  { field: 'createdAt', headerName: '时间', width: 160 },
-  { field: 'productCode', headerName: '商品编码', width: 90 },
-  { field: 'productName', headerName: '商品名称', flex: 1, minWidth: 140, tooltipField: 'productName' },
-  {
-    field: 'changeQty',
-    headerName: '变动数量',
-    width: 90,
-    cellRenderer: cellRendererFn<InventoryRecordDto, number>((p) =>
-      h(
-        'span',
-        {
-          style: {
-            fontWeight: 600,
-            color: p.value != null && p.value > 0 ? '#52c41a' : '#ff4d4f',
-          },
-        },
-        p.value != null ? (p.value > 0 ? `+${p.value}` : String(p.value)) : '—',
-      ),
-    ),
-  },
-  { field: 'afterQty', headerName: '结存', width: 90 },
-  { field: 'bizTypeName', headerName: '类型', width: 90 },
-  {
-    field: 'remark',
-    headerName: '说明',
-    width: 220,
-    tooltipField: 'remark',
-    valueFormatter: (p) => p.value ?? '—',
-  },
-  { field: 'operatorName', headerName: '操作人', width: 90, valueFormatter: (p) => p.value ?? '—' },
+// 变动数量 slot：入库绿 +、出库红（语义色 token，与 NTag success 同源）；changeQty 是 wire 字符串，比较先转数
+function changeQtyView(row: ProRow): { cls: string; text: string } {
+  const v = (row as InventoryRecordDto).changeQty;
+  if (v == null) return { cls: '', text: '—' };
+  return Number(v) > 0
+    ? { cls: 'font-semibold text-success', text: `+${v}` }
+    : { cls: 'font-semibold text-error', text: String(v) };
+}
+
+const columns: ProColumn[] = [
+  { key: 'createdAt', title: '时间', width: 160 },
+  { key: 'productCode', title: '商品编码', width: 90 },
+  { key: 'productName', title: '商品名称', minWidth: 140 },
+  { key: 'changeQty', title: '变动数量', width: 90, align: 'right', slot: 'changeQty' },
+  { key: 'afterQty', title: '结存', width: 90, align: 'right' },
+  { key: 'bizTypeName', title: '类型', width: 90, align: 'center' },
+  { key: 'remark', title: '说明', width: 220, format: (row) => String(row.remark ?? '') },
+  { key: 'operatorName', title: '操作人', width: 90, format: (row) => String(row.operatorName ?? '') },
 ];
 
 function onBizTypeChange(v: string | null) {
@@ -90,13 +78,21 @@ function onBizTypeChange(v: string | null) {
         @update:value="onBizTypeChange"
       />
     </div>
-    <data-table
+    <pro-table
+      v-model:page="page"
+      v-model:page-size="pageSize"
       row-key="id"
       persistence-key="inventory.records"
+      caption="出入库流水"
+      remote
       :columns="columns"
-      :row-data="listData?.list"
+      :data="listData?.list ?? []"
       :loading="isFetching"
-      :pagination="pagination(listData?.total ?? 0)"
-    />
+      :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+    >
+      <template #changeQty="{ row }">
+        <span :class="changeQtyView(row).cls">{{ changeQtyView(row).text }}</span>
+      </template>
+    </pro-table>
   </list-shell>
 </template>
