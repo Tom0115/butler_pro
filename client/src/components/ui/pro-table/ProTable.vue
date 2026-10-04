@@ -1087,10 +1087,10 @@ defineExpose({
   --pt-selected-bg: var(--bp-primary-bg);
   --pt-highlight-bg: var(--bp-primary-bg);
   --pt-text: var(--bp-text-body);
-  --pt-text-weak: rgba(0, 0, 0, 0.45);
+  --pt-text-weak: var(--bp-text-weak);
   /* 前导列（序号/选择）文字：次级文本档（antd colorTextSecondary / element regular 同档）——
      序号是可读信息非装饰，45% 弱色档发灰（2026-10-03 用户走查），仍次级于正文 */
-  --pt-lead-color: rgba(0, 0, 0, 0.65);
+  --pt-lead-color: var(--bp-text-muted);
   /* 操作件色阶（滚动条拇指 + 列宽手柄刻度同阶同色，2026-10-04 用户走查定稿）：取
      naive-ui 全站滚动条原值（alphaScrollbar 0.25 / hover 0.4）——表格滚动条与全站
      其他滚动条（DocShell/页签/面板，均为 naive n-scrollbar）完全一致 */
@@ -1115,8 +1115,8 @@ defineExpose({
 .mode-display {
   --pt-row-h: 40px;
   --pt-cell-pad-x: 12px;
-  --pt-row-hover: #f9f9f9;
-  --pt-hairline: #f0f0f0;
+  --pt-row-hover: var(--bp-surface-muted);
+  --pt-hairline: var(--bp-line-weak);
 }
 
 /* ---- 数据区（滚动容器 + 覆盖层锚）---- */
@@ -1753,7 +1753,7 @@ defineExpose({
 }
 
 .pt-summary-item .seg-label {
-  color: rgba(0, 0, 0, 0.6);
+  color: var(--bp-text-muted);
 }
 
 .pt-summary-item .seg-value {

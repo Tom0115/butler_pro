@@ -37,7 +37,7 @@ const railStyle = computed(() => (props.railInset ? { right: `${props.railInset}
     </n-scrollbar>
     <div
       v-if="$slots.footer"
-      class="flex flex-none items-center justify-center gap-[12px] border-t border-[#f0f0f0] bg-white px-[20px] py-[12px]"
+      class="flex flex-none items-center justify-center gap-[12px] border-t border-zinc-100 bg-white px-[20px] py-[12px]"
     >
       <slot name="footer" />
     </div>

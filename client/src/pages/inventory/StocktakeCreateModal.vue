@@ -111,7 +111,7 @@ const scopeOptions = [
         />
       </n-form-item>
     </n-form>
-    <span style="color: rgba(0, 0, 0, 0.45)">
+    <span style="color: var(--bp-text-weak)">
       生成时快照当前账面数；期间发生出入库的，确认时按最新账面重算差异。
     </span>
     <template #footer>

@@ -147,7 +147,7 @@ const AdjustCreateModal = defineComponent({
                         'span',
                         {
                           style: {
-                            color: 'rgba(0, 0, 0, 0.45)',
+                            color: 'var(--bp-text-weak)',
                             display: 'block',
                             marginTop: -16,
                             marginBottom: 12,
@@ -193,7 +193,7 @@ const AdjustCreateModal = defineComponent({
                   ),
                   h(
                     'span',
-                    { style: { fontSize: '12px', color: 'rgba(0, 0, 0, 0.45)' } },
+                    { style: { fontSize: '12px', color: 'var(--bp-text-weak)' } },
                     '报损数量超过现有库存会被拦截（禁止负库存）；调整立即生效并记入出入库流水；无采购模块时到货补入也走此入口（正数）。',
                   ),
                 ],

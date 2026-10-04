@@ -206,7 +206,7 @@ const columns = computed<ProColumn[]>(() => [
         </n-button>
         <span
           v-else
-          style="color: rgba(0, 0, 0, 0.45)"
+          style="color: var(--bp-text-weak)"
         >已作废</span>
       </template>
     </pro-table>

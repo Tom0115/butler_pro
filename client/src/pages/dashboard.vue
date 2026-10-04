@@ -28,6 +28,10 @@ const { data: dashData } = useQuery({
 });
 const d = dashData;
 
+// 图表主色单源 --bp-primary：canvas 渲染不吃 CSS var，运行时从 :root 读取
+// （tokens.ts 改色自动跟随；取不到时兜底当前值）
+const themePrimary = getComputedStyle(document.documentElement).getPropertyValue('--bp-primary').trim() || '#2563eb';
+
 const trendOption = computed(() => {
   if (!d.value) return {};
   return {
@@ -39,8 +43,7 @@ const trendOption = computed(() => {
       {
         type: 'line',
         name: '销售额',
-        // 线色同源 --color-primary（blue-600）：canvas 渲染不吃 CSS var，写字面量并随 token 同步
-        color: '#2563eb',
+        color: themePrimary,
         data: d.value.trend30d.map((t) => moneyToNumber(t.amount)), // 仅图表展示终点转 number（money.md）
         smooth: true,
         showSymbol: false,

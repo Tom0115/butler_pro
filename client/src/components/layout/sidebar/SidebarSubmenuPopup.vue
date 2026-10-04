@@ -90,7 +90,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
           >{{ mod.title }}</span>
           <span
             v-if="mod.badge"
-            class="flex items-center gap-[2px] text-[12px] text-[#fa8c16]"
+            class="flex items-center gap-[2px] text-[12px] text-warning"
           >
             <ui-icon
               name="route"

@@ -63,7 +63,7 @@ async function handleOk(): Promise<boolean> {
     style="width: 420px"
     @update:show="(v: boolean) => !v && emit('close')"
   >
-    <p style="color: #faad14; margin: 0 0 12px">
+    <p style="color: var(--bp-warning); margin: 0 0 12px">
       重置后用户下次登录须修改密码。
     </p>
     <n-form

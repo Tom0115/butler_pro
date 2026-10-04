@@ -215,7 +215,7 @@ function onPanelMove(evt: MoveEvent): boolean {
    DOM 树继承不断链，坑 ㉛ 根治位），与宿主表格同值同源 */
 .col-settings {
   --tk-primary: var(--bp-primary);
-  --tk-text-weak: rgba(0, 0, 0, 0.45);
+  --tk-text-weak: var(--bp-text-weak);
 }
 
 .col-settings-panel {
@@ -223,7 +223,7 @@ function onPanelMove(evt: MoveEvent): boolean {
   --tk-primary: var(--bp-primary);
   --tk-highlight-bg: var(--bp-primary-bg);
   --tk-text: var(--bp-text-body);
-  --tk-text-weak: rgba(0, 0, 0, 0.45);
+  --tk-text-weak: var(--bp-text-weak);
 }
 
 /* 配置入口：居中在序号列表头（替换 #），与行操作 ⊕⊖ 同住组件自有的序号列，

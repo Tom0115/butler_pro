@@ -117,7 +117,7 @@ function handleSort(parentId: number | null, ids: number[]) {
 
     <template v-else>
       <div class="flex flex-none items-center justify-between pb-[8px]">
-        <span class="text-[14px] font-medium text-black/88">商品分类</span>
+        <span class="text-[14px] font-medium text-zinc-900">商品分类</span>
         <span class="inline-flex items-center gap-[2px]">
           <n-button
             text

@@ -609,7 +609,7 @@ defineExpose({
      （同"主色浅阶=选中/焦点"语义，与激活行同源同值；面板 teleport 后仍经 :root 同源可达） */
   --et-highlight-bg: var(--bp-primary-bg);
   --et-text: var(--bp-text-body);
-  --et-text-weak: rgba(0, 0, 0, 0.45);
+  --et-text-weak: var(--bp-text-weak);
   /* 滚动条 thumb 色（主表格与候选下拉共用配方：8px 细条圆角、hover 显色、透明轨道）。
      0.25/0.40 = naive alphaScrollbar 原值（pro-table README §10 定稿，与全站滚动条一致） */
   --et-scroll-thumb: rgba(0, 0, 0, 0.25);
@@ -734,10 +734,10 @@ defineExpose({
   height: var(--et-row-h);
   vertical-align: middle;
   overflow: hidden;
-  /* 数据格内格线用弱线（外框/表头线保持强线）——与 doc-table/DataTable 行底弱线同口径
-     （2026-09-28 统一样式源，#e8e8e8 → #efefef 数据格线微调） */
-  border-right: 1px solid var(--et-border-weak, #efefef);
-  border-bottom: 1px solid var(--et-border-weak, #efefef);
+  /* 数据格内格线用弱线（外框/表头线保持强线）——与 doc-table/ProTable 行底弱线同口径，
+     统一走 --et-border-weak → --bp-line-weak（zinc-100） */
+  border-right: 1px solid var(--et-border-weak);
+  border-bottom: 1px solid var(--et-border-weak);
 }
 
 .entry-table .ta-center {
@@ -813,7 +813,7 @@ defineExpose({
 }
 
 .entry-totals-item .seg-label {
-  color: rgba(0, 0, 0, 0.6);
+  color: var(--bp-text-muted);
 }
 
 .entry-totals-item .seg-value {
@@ -897,7 +897,8 @@ defineExpose({
    把优先级写进选择器——激活行是焦点、不需要"找行"的悬停反馈（可编辑格的白底+描边预告仍生效）；
    旧序（悬停特异性压过激活行）是蓝 hover > 灰激活行的妥协，两色互换后沿用会把焦点行洗灰，故反转。
    选 td 全量与激活行规则同构：冻结序号格也随行同色——它持有不透明白底遮 sticky 滚入格，若只刷
-   td.entry-cell 则悬停行整行灰而序号格独白；#f5f5f5 不透明，满足遮挡底要求（同激活行规则依据） */
+   td.entry-cell 则悬停行整行灰而序号格独白；悬停灰（--bp-surface-muted，zinc-50）不透明，
+   满足遮挡底要求（同激活行规则依据） */
 .entry-table tbody tr:not(.is-row-active):hover td {
   background: var(--et-row-hover);
 }

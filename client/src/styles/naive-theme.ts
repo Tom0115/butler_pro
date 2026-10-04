@@ -31,8 +31,7 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       tableHeaderColor: semantic.surfaceMuted,
       textColorBase: semantic.textStrong,
       textColor1: semantic.textStrong,
-      // naive 次级文字：暂留现网值 zinc-700，颜色口径归一时并入 semantic.textMuted
-      textColor2: palette.zinc[700],
+      textColor2: semantic.textMuted,
       textColor3: semantic.textFaint,
       placeholderColor: semantic.textFaint,
       iconColor: palette.zinc[500],

@@ -25,7 +25,7 @@ export const LineAmountPreview = defineComponent({
           style: {
             width: `${props.width}px`,
             display: 'inline-block',
-            color: 'rgba(0, 0, 0, 0.45)',
+            color: 'var(--bp-text-weak)',
           },
         },
         money(lineAmountText(props.unitPrice ?? '0', props.qty ?? '0')),
@@ -45,7 +45,7 @@ export const RemoveLineIcon = defineComponent({
       h(UiIcon, {
         name: 'minus-circle',
         size: 16,
-        style: { color: '#999', cursor: 'pointer' },
+        style: { color: 'var(--bp-text-weak)', cursor: 'pointer' },
         onClick: () => (props.canRemove ? emit('remove') : toastWarning('至少保留一条明细')),
       });
   },
@@ -65,11 +65,11 @@ export const AddLineButton = defineComponent({
           style: {
             width: '100%',
             padding: '7px 0',
-            border: '1px dashed #d9d9d9',
+            border: '1px dashed var(--bp-line)',
             borderRadius: '6px',
             background: 'transparent',
             cursor: 'pointer',
-            color: '#666',
+            color: 'var(--bp-text-muted)',
             fontSize: '13px',
             display: 'flex',
             alignItems: 'center',

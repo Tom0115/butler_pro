@@ -201,7 +201,7 @@ watch(
   --pt-highlight-bg: var(--bp-primary-bg);
   --pt-th-bg: var(--tbl-header-bg);
   --pt-text: var(--bp-text-body);
-  --pt-text-weak: rgba(0, 0, 0, 0.45);
+  --pt-text-weak: var(--bp-text-weak);
   --pt-scroll-thumb: rgba(0, 0, 0, 0.25);
   --pt-scroll-thumb-hover: rgba(0, 0, 0, 0.4);
   overflow-y: auto;

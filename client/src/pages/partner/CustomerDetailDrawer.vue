@@ -130,7 +130,7 @@ const { data: stats } = useQuery({
             class="flex cursor-pointer items-center gap-[10px] text-[13px]"
             @click="router.push(`/sale/detail/${o.id}`); emit('close')"
           >
-            <span class="whitespace-nowrap text-black/45">{{ o.saleDate }}</span>
+            <span class="whitespace-nowrap text-zinc-500">{{ o.saleDate }}</span>
             <span class="whitespace-nowrap text-primary">{{ o.orderNo }}</span>
             <n-tag
               size="small"
@@ -144,7 +144,7 @@ const { data: stats } = useQuery({
         </div>
         <div
           v-else
-          class="rounded-[6px] border border-black/10 px-[12px] py-[10px] text-[13px] text-black/45"
+          class="rounded-[6px] border border-black/10 px-[12px] py-[10px] text-[13px] text-zinc-500"
         >
           暂无单据
         </div>

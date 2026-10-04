@@ -351,7 +351,7 @@ const poOptions = computed(() =>
       >
         <div style="display: flex; gap: 16px; align-items: center">
           <span>
-            退回：<span style="color: #ff4d4f">{{ money(returnAmount) }}</span>
+            退回：<span style="color: var(--bp-error)">{{ money(returnAmount) }}</span>
           </span>
           <span>换出：{{ money(exchangeAmount) }}</span>
           <span>
@@ -360,9 +360,9 @@ const poOptions = computed(() =>
               :style="{
                 color:
                   cmpMoney(diffAmount, '0') > 0
-                    ? '#faad14'
+                    ? 'var(--bp-warning)'
                     : cmpMoney(diffAmount, '0') < 0
-                      ? '#52c41a'
+                      ? 'var(--bp-success)'
                       : undefined,
               }"
             >

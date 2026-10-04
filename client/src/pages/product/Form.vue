@@ -108,7 +108,7 @@ function cancel() {
       label-placement="left"
       label-width="92"
     >
-      <h3 class="mb-[16px] text-[16px] font-semibold text-black/88">
+      <h3 class="mb-[16px] text-[16px] font-semibold text-zinc-900">
         基础信息
       </h3>
       <div class="grid max-w-[1040px] grid-cols-2 gap-x-[56px]">
@@ -239,38 +239,38 @@ function cancel() {
         </div>
       </div>
 
-      <h3 class="mt-[24px] mb-[12px] text-[16px] font-semibold text-black/88">
+      <h3 class="mt-[24px] mb-[12px] text-[16px] font-semibold text-zinc-900">
         商品价格
       </h3>
       <table class="w-full max-w-[1040px] border-collapse text-[14px]">
         <thead>
-          <tr class="bg-[#fafafa]">
+          <tr class="bg-zinc-50">
             <th
-              class="w-[200px] border border-[#f0f0f0] py-[10px] text-center font-semibold text-black/88"
+              class="w-[200px] border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
             >
               单位
             </th>
             <th
               v-if="canSeeCost"
-              class="border border-[#f0f0f0] py-[10px] text-center font-semibold text-black/88"
+              class="border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
             >
               进货价
             </th>
             <th
-              class="border border-[#f0f0f0] py-[10px] text-center font-semibold text-black/88"
+              class="border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
             >
-              销售价 <span class="text-[#d03050]">*</span>
+              销售价 <span class="text-error">*</span>
             </th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td class="border border-[#f0f0f0] px-[12px] py-[8px] text-center">
+            <td class="border border-zinc-100 px-[12px] py-[8px] text-center">
               {{ unitName }}
             </td>
             <td
               v-if="canSeeCost"
-              class="border border-[#f0f0f0] px-[12px] py-[8px]"
+              class="border border-zinc-100 px-[12px] py-[8px]"
             >
               <money-input
                 v-model:model-value="formModel.purchasePrice"
@@ -279,7 +279,7 @@ function cancel() {
                 class="w-full"
               />
             </td>
-            <td class="border border-[#f0f0f0] px-[12px] py-[8px]">
+            <td class="border border-zinc-100 px-[12px] py-[8px]">
               <n-form-item
                 path="salePrice"
                 :rule="salePriceRule"
@@ -299,7 +299,7 @@ function cancel() {
         </tbody>
       </table>
 
-      <h3 class="mt-[24px] mb-[12px] text-[16px] font-semibold text-black/88">
+      <h3 class="mt-[24px] mb-[12px] text-[16px] font-semibold text-zinc-900">
         商品库存
       </h3>
       <div class="flex items-center gap-[4px]">
@@ -311,7 +311,7 @@ function cancel() {
             <ui-icon
               name="circle-help"
               :size="14"
-              class="cursor-help text-black/35"
+              class="cursor-help text-zinc-400"
             />
           </template>
           开启后可设库存下限/上限，越界的商品会在库存预警页提示
@@ -352,14 +352,14 @@ function cancel() {
       <!-- 初始库存为建档归档：新建可填，编辑只读展示（改库存走库存调整） -->
       <table class="mt-[12px] w-full max-w-[1040px] border-collapse text-[14px]">
         <thead>
-          <tr class="bg-[#fafafa]">
+          <tr class="bg-zinc-50">
             <th
-              class="w-[200px] border border-[#f0f0f0] py-[10px] text-center font-semibold text-black/88"
+              class="w-[200px] border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
             >
               单位
             </th>
             <th
-              class="border border-[#f0f0f0] py-[10px] text-center font-semibold text-black/88"
+              class="border border-zinc-100 py-[10px] text-center font-semibold text-zinc-900"
             >
               <span class="inline-flex items-center justify-center gap-[4px]">
                 初始库存
@@ -371,7 +371,7 @@ function cancel() {
                     <ui-icon
                       name="circle-help"
                       :size="13"
-                      class="cursor-help text-black/35"
+                      class="cursor-help text-zinc-400"
                     />
                   </template>
                   启用本软件前已有的库存
@@ -382,10 +382,10 @@ function cancel() {
         </thead>
         <tbody>
           <tr>
-            <td class="border border-[#f0f0f0] px-[12px] py-[8px] text-center">
+            <td class="border border-zinc-100 px-[12px] py-[8px] text-center">
               {{ unitName }}
             </td>
-            <td class="border border-[#f0f0f0] px-[12px] py-[8px]">
+            <td class="border border-zinc-100 px-[12px] py-[8px]">
               <money-input
                 v-if="isCreate"
                 v-model:model-value="formModel.initialQty"

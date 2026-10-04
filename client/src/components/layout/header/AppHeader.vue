@@ -17,4 +17,3 @@ import UserDropdown from './UserDropdown.vue';
 defineOptions({ name: 'AppHeader' });
 </script>
 
-<style scoped></style>

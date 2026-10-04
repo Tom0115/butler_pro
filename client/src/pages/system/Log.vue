@@ -107,7 +107,7 @@ function submitSearch() {
       <template #detail="{ row }">
         <span
           v-if="!row.detail"
-          style="color: rgba(0, 0, 0, 0.3)"
+          style="color: var(--bp-text-faint)"
         >—</span>
         <span
           v-else

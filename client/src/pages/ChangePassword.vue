@@ -66,12 +66,12 @@ async function onFinish() {
 <template>
   <div style="max-width: 420px; margin: 80px auto; padding: 0 16px">
     <n-card>
-      <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-black/88">
+      <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-zinc-900">
         修改密码
       </h4>
       <p
         v-if="user?.mustChangePassword"
-        style="color: #faad14; margin: 0 0 12px"
+        style="color: var(--bp-warning); margin: 0 0 12px"
       >
         首次登录（或密码已被重置），请先设置新密码。
       </p>

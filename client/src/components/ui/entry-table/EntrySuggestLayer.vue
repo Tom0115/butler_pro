@@ -195,7 +195,7 @@ watch(
   --et-highlight-bg: var(--bp-primary-bg);
   --et-th-bg: var(--tbl-header-bg);
   --et-text: var(--bp-text-body);
-  --et-text-weak: rgba(0, 0, 0, 0.45);
+  --et-text-weak: var(--bp-text-weak);
   --et-scroll-thumb: rgba(0, 0, 0, 0.25);
   --et-scroll-thumb-hover: rgba(0, 0, 0, 0.4);
   overflow-y: auto;

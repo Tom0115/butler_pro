@@ -537,12 +537,12 @@ onMounted(() => {
 <template>
   <div class="flex h-full w-full flex-col gap-[12px] p-[16px]">
     <div class="flex items-center gap-[12px]">
-      <h3 class="text-[16px] font-semibold text-black/88">
+      <h3 class="text-[16px] font-semibold text-zinc-900">
         开单表格演示（开发用）
       </h3>
       <button
         type="button"
-        class="rounded-[4px] border border-[#e8e8e8] px-[8px] py-[2px] text-[12px] text-black/65 hover:border-primary hover:text-primary"
+        class="rounded-[4px] border border-zinc-200 px-[8px] py-[2px] text-[12px] text-zinc-600 hover:border-primary hover:text-primary"
         @click="mockValidationFail"
       >
         模拟校验失败

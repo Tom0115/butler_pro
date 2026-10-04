@@ -145,32 +145,32 @@ async function onCopySheet() {
           </n-tag>
           <span
             v-if="detail.completedAt"
-            class="ml-auto text-[13px] text-black/45"
+            class="ml-auto text-[13px] text-zinc-500"
           >
             出库时间 {{ detail.completedAt }}
           </span>
         </div>
         <div class="mt-[12px] flex flex-wrap gap-x-[36px] gap-y-[8px] text-[13px]">
           <span>
-            <span class="mr-[8px] text-black/45">客户</span>
+            <span class="mr-[8px] text-zinc-500">客户</span>
             <span class="tabular-nums">{{ detail.customerName ?? '散客' }}</span>
           </span>
           <span>
-            <span class="mr-[8px] text-black/45">销售日期</span>
+            <span class="mr-[8px] text-zinc-500">销售日期</span>
             <span class="tabular-nums">{{ detail.saleDate }}</span>
           </span>
           <span>
-            <span class="mr-[8px] text-black/45">开单人</span>{{ detail.creatorName }}
+            <span class="mr-[8px] text-zinc-500">开单人</span>{{ detail.creatorName }}
           </span>
           <span>
-            <span class="mr-[8px] text-black/45">创建时间</span>
+            <span class="mr-[8px] text-zinc-500">创建时间</span>
             <span class="tabular-nums">{{ detail.createdAt }}</span>
           </span>
           <span v-if="detail.remark">
-            <span class="mr-[8px] text-black/45">备注</span>{{ detail.remark }}
+            <span class="mr-[8px] text-zinc-500">备注</span>{{ detail.remark }}
           </span>
           <span v-if="detail.cancelReason">
-            <span class="mr-[8px] text-black/45">作废原因</span>
+            <span class="mr-[8px] text-zinc-500">作废原因</span>
             <span class="text-error">{{ detail.cancelReason }}</span>
           </span>
         </div>
@@ -279,20 +279,20 @@ async function onCopySheet() {
         <div class="flex h-[36px] items-center gap-[28px] border border-t-0 border-(--tbl-border) bg-(--tbl-header-bg) px-[8px] text-[15px]">
           <span class="font-semibold">合计</span>
           <span class="inline-flex items-baseline gap-[6px]">
-            <span class="text-[14px] text-black/60">数量</span>
+            <span class="text-[14px] text-zinc-600">数量</span>
             <span class="font-semibold tabular-nums">{{ qtyText(qtyTotal) }}</span>
           </span>
           <span class="inline-flex items-baseline gap-[6px]">
-            <span class="text-[14px] text-black/60">金额</span>
+            <span class="text-[14px] text-zinc-600">金额</span>
             <span class="font-semibold tabular-nums">{{ money(netAmount) }}</span>
           </span>
           <span class="inline-flex items-baseline gap-[6px]">
-            <span class="text-[14px] text-black/60">税额</span>
+            <span class="text-[14px] text-zinc-600">税额</span>
             <span class="font-semibold tabular-nums">{{ money(taxTotalText) }}</span>
           </span>
           <span
             v-if="hasReturned"
-            class="ml-auto text-[13px] text-black/45"
+            class="ml-auto text-[13px] text-zinc-500"
           >
             已退 {{ qtyText(detail.returnedQty!) }} 件
           </span>
@@ -306,24 +306,24 @@ async function onCopySheet() {
             v-if="hasDiscount"
             class="mt-[10px] flex items-baseline gap-[12px]"
           >
-            <span class="w-[84px] flex-none text-[13px] text-black/60">折前价税合计</span>
+            <span class="w-[84px] flex-none text-[13px] text-zinc-600">折前价税合计</span>
             <span class="tabular-nums">{{ money(grossAmount) }}</span>
           </div>
           <div
             v-if="hasDiscount"
             class="mt-[10px] flex items-baseline gap-[12px]"
           >
-            <span class="w-[84px] flex-none text-[13px] text-black/60">整单优惠</span>
+            <span class="w-[84px] flex-none text-[13px] text-zinc-600">整单优惠</span>
             <span class="tabular-nums">−{{ money(detail.discountAmount) }}</span>
           </div>
           <div class="mt-[10px] flex items-baseline gap-[12px]">
-            <span class="w-[84px] flex-none text-[13px] text-black/60">应收合计</span>
+            <span class="w-[84px] flex-none text-[13px] text-zinc-600">应收合计</span>
             <span class="text-[28px] font-semibold leading-[1.2] tabular-nums">
               {{ money(detail.totalAmount) }}
             </span>
             <span
               v-if="hasTax"
-              class="text-[12px] text-black/60"
+              class="text-[12px] text-zinc-600"
             >
               （商品 {{ money(netAmount) }} ｜ 税钱 {{ money(taxTotalText) }}）
             </span>
@@ -346,11 +346,11 @@ async function onCopySheet() {
           </h4>
           <div class="flex flex-wrap gap-x-[28px] gap-y-[6px] text-[13px]">
             <span>
-              <span class="mr-[6px] text-black/45">发票类型</span>
+              <span class="mr-[6px] text-zinc-500">发票类型</span>
               {{ SALES_INVOICE_TYPE_NAMES[detail.invoiceType] }}
             </span>
             <span class="inline-flex items-center gap-[6px]">
-              <span class="text-black/45">状态</span>
+              <span class="text-zinc-500">状态</span>
               <n-tag
                 v-if="detail.invoiceStatus === 'pending'"
                 type="warning"
@@ -369,17 +369,17 @@ async function onCopySheet() {
               </n-tag>
               <span
                 v-else
-                class="text-black/45"
+                class="text-zinc-500"
               >未开票</span>
             </span>
           </div>
           <div class="mt-[8px] flex flex-wrap gap-x-[28px] gap-y-[6px] text-[13px]">
             <span>
-              <span class="mr-[6px] text-black/45">发票号</span>
+              <span class="mr-[6px] text-zinc-500">发票号</span>
               <span class="tabular-nums">{{ detail.invoiceNo ?? '—' }}</span>
             </span>
             <span>
-              <span class="mr-[6px] text-black/45">开票日期</span>
+              <span class="mr-[6px] text-zinc-500">开票日期</span>
               <span class="tabular-nums">{{ detail.invoiceDate ?? '—' }}</span>
             </span>
           </div>
@@ -448,7 +448,7 @@ async function onCopySheet() {
           </table>
           <span
             v-else
-            class="block py-[8px] text-[13px] text-black/45"
+            class="block py-[8px] text-[13px] text-zinc-500"
           >暂无</span>
         </div>
       </section>
@@ -456,7 +456,7 @@ async function onCopySheet() {
 
     <div
       v-else-if="isError"
-      class="flex items-center justify-center gap-[12px] py-[80px] text-[14px] text-black/45"
+      class="flex items-center justify-center gap-[12px] py-[80px] text-[14px] text-zinc-500"
     >
       单据不存在或已被删除
       <n-button

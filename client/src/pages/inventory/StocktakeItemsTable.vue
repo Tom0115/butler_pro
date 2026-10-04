@@ -71,8 +71,8 @@ function diffText(line: StocktakeLine): string {
 function diffStyle(line: StocktakeLine): Record<string, string> | undefined {
   const d = diffOf(line);
   if (d == null) return { color: 'var(--et-text-weak)' };
-  if (cmpMoney(d, '0') > 0) return { color: '#faad14' };
-  if (cmpMoney(d, '0') < 0) return { color: '#ff4d4f' };
+  if (cmpMoney(d, '0') > 0) return { color: 'var(--bp-warning)' };
+  if (cmpMoney(d, '0') < 0) return { color: 'var(--bp-error)' };
   return undefined;
 }
 

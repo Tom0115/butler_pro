@@ -264,7 +264,7 @@ function onTabChange(k: string | number) {
         <template #invoiceStatus="{ row }">
           <span
             v-if="invoiceViewOf(row).kind === 'none'"
-            style="color: rgba(0, 0, 0, 0.3)"
+            style="color: var(--bp-text-faint)"
           >—</span>
           <n-tag
             v-else-if="invoiceViewOf(row).kind === 'pending'"
@@ -365,7 +365,7 @@ function onTabChange(k: string | number) {
             :key="t.label"
             class="text-[13px]"
           >
-            <span class="text-black/45">{{ t.label }}：</span>
+            <span class="text-zinc-500">{{ t.label }}：</span>
             <span class="font-semibold">{{ t.value }}</span>
           </span>
         </div>

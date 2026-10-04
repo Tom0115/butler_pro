@@ -63,9 +63,9 @@ export const semantic = {
   surface: '#ffffff',
   surfaceMuted: palette.zinc[50],
   // 分隔线两档：line = 结构分隔（表格外框/卡片边/卡片下缘），lineWeak = 内部细线
-  // （数据行格线/分区间 hairline）。#ededf0 为现网弱线值，灰阶归一时收编为 zinc-100
+  // （数据行格线/分区间 hairline，2026-10-04 灰阶归一收编 #f0f0f0/#e8e8e8/#ededf0 全族）
   line: palette.zinc[200],
-  lineWeak: '#ededf0',
+  lineWeak: palette.zinc[100],
   // 文字五档（zinc 阶）：strong 标题 → body 正文 → muted 次级说明 → weak 弱文本/meta
   // → faint 占位/禁用/帮助。表格正文取 body，前导列/标签取 muted，"—"空值取 weak
   textStrong: palette.zinc[950],

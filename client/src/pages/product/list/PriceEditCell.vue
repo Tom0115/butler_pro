@@ -103,6 +103,6 @@ async function commit() {
 }
 
 .price-edit.is-display:hover {
-  background: rgba(22, 119, 255, 0.08);
+  background: var(--bp-primary-bg);
 }
 </style>

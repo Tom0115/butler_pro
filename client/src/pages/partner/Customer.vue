@@ -213,7 +213,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
           @search="applySearch"
         />
         <div class="flex items-center gap-[8px]">
-          <span class="whitespace-nowrap text-black/65">状态</span>
+          <span class="whitespace-nowrap text-zinc-600">状态</span>
           <n-select
             v-model:value="statusFilter"
             :options="statusOptions"

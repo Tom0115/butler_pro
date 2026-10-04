@@ -260,7 +260,7 @@ function onPinSelect(item: PanelColumn, key: string | number) {
    继承不断链，坑 ㉛ 根治位），与宿主表格同值同源 */
 .col-settings {
   --pt-primary: var(--bp-primary);
-  --pt-text-weak: rgba(0, 0, 0, 0.45);
+  --pt-text-weak: var(--bp-text-weak);
 }
 
 .col-settings-panel {
@@ -268,7 +268,7 @@ function onPinSelect(item: PanelColumn, key: string | number) {
   --pt-primary: var(--bp-primary);
   --pt-highlight-bg: var(--bp-primary-bg);
   --pt-text: var(--bp-text-body);
-  --pt-text-weak: rgba(0, 0, 0, 0.45);
+  --pt-text-weak: var(--bp-text-weak);
 }
 
 /* 配置入口：居中在序号列表头（替换 #），与行操作 ⊕⊖ 同住组件自有的序号列，
