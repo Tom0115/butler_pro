@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // ProTable 统一表格（TanStack v9 引擎）的核心行为链回归护栏：
 // - entry 组（27 例）：从 entry-table.spec.ts 移植——键盘流/候选竞态/校验标记/列宽列配置
 //   持久化等行为契约不变，选择器换 .pt-*（.entry-cell → .pt-cell 等），载体 /dev/pro-table?mode=entry
-// - display 组（17 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
+// - display 组（18 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
 //   sticky 与滚动投影/手柄归属（AG Grid 原生语义）与层叠阶梯/右固定列左缘手柄反向拖拽/
 //   固定列调宽上限 cap/同侧多列固定偏移实时跟随/总宽不变式与拖宽不动他列/拖宽跨界阴影同帧/
 //   面板固定/空态/加载遮罩/行双击豁免键
@@ -1372,6 +1372,60 @@ test.describe('ProTable display 形态', () => {
       return Math.round(wr.left + wrap.clientWidth - table.getBoundingClientRect().right);
     });
     expect(gap).toBe(0);
+  });
+
+  test('display 单元格内容格内裁剪：固定列窄于内容不产生幽灵滚动区间、滚到最右恒贴右', async ({ page }) => {
+    // 根因回归（2026-10-04 商品列表复现）：列窄于 slot 内容时内容逃出表格右缘会计入
+    // scrollWidth，多出的幽灵滚动区间使 sticky 越过行缘被钳制、固定列随滚动位移
+    // （60px 列 + 108px 按钮实测：scrollW +48、滚到最右固定列左移 48px）。
+    // 修法 = .pt-cell-inner 格内裁剪（AG Grid 固定容器同款）。demo 按钮内容较窄不会自然
+    // 溢出，注入一段超宽内容作确定性的机制回归向量
+    await page.evaluate(() => {
+      const wrap = document.querySelector('#display-local .pt-wrap');
+      wrap.style.minWidth = '0px';
+      wrap.style.width = '800px';
+      wrap.scrollLeft = 0;
+    });
+    const th = page.locator(`${DT} thead th`, { hasText: '操作' });
+    const box = await th.boundingBox();
+    expect(box).toBeTruthy();
+    const startX = box!.x + 3; // 左缘手柄（右固定）
+    const y = box!.y + box!.height / 2;
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    for (let dx = 10; dx <= 60; dx += 10) {
+      await page.mouse.move(startX + dx, y); // 左缘手柄向右拖 = 收窄至 60
+    }
+    await page.mouse.up();
+
+    // 注入 300px 超宽内容进首个操作格（模拟列窄于内容），滚到最右
+    await page.evaluate(() => {
+      const td = document.querySelector('#display-local tbody td.is-pin-end');
+      const probe = document.createElement('span');
+      probe.style.cssText = 'display:inline-block;width:300px;white-space:nowrap;';
+      probe.textContent = 'x'.repeat(80);
+      probe.setAttribute('data-overflow-probe', '');
+      td.querySelector('.pt-cell-inner').appendChild(probe);
+      const wrap = document.querySelector('#display-local .pt-wrap');
+      wrap.scrollLeft = 99999;
+    });
+    await page.waitForTimeout(100);
+    const geo = await page.evaluate(() => {
+      const root = document.querySelector('#display-local .pt-root');
+      const wrap = root.querySelector('.pt-wrap');
+      const table = root.querySelector('.pt-table');
+      const td = root.querySelector('tbody td.is-pin-end');
+      const wr = wrap.getBoundingClientRect();
+      return {
+        scrollW: wrap.scrollWidth,
+        tableW: Math.round(table.getBoundingClientRect().width),
+        tdGap: Math.round(wr.left + wrap.clientWidth - td.getBoundingClientRect().right),
+      };
+    });
+    // 格内裁剪生效：内容不逃出表格（无幽灵区间），滚到最右固定列仍贴右（修复前 +240/+0）
+    expect(geo.scrollW).toBe(geo.tableW);
+    expect(geo.tdGap).toBe(0);
+    await page.evaluate(() => document.querySelector('[data-overflow-probe]')?.remove());
   });
 
   test('面板固定列：固定到左侧 → 列头入固定区，取消固定 → 移除', async ({ page }) => {

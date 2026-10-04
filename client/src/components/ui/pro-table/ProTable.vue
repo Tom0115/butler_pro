@@ -1337,6 +1337,15 @@ defineExpose({
   height: 100%;
 }
 
+/* display：slot 内容在格内裁剪（列窄于内容时不逃出表格）。逃出内容会计入滚动容器的
+   可滚动区域——固定列场景下多出的幽灵滚动区间使 sticky 目标越过行缘被 containing
+   block 钳制，固定列随滚动位移（2026-10-04 用户复现：操作列 60px < 按钮自然宽
+   108px，scrollWidth +48、滚到最右固定列左移 48px）。AG Grid 固定容器 / antd 固定列
+   同款裁剪行为；entry 不动（无 slot 溢出场景） */
+.mode-display .pt-table td.pt-cell .pt-cell-inner {
+  overflow: hidden;
+}
+
 .pt-table td.pt-cell:not(.is-static) {
   cursor: text;
 }
