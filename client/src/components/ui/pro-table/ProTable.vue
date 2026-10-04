@@ -1310,8 +1310,11 @@ defineExpose({
   background: #fff;
 }
 
+/* 前导列表头与其他表头同底色（--pt-th-bg，不孤零零一块白）；数据行前导格保持白底
+   （sticky 遮挡底必须不透明） */
 .pt-table th.pt-lead {
   z-index: 3;
+  background: var(--pt-th-bg);
 }
 
 .pt-table td.pt-lead {
@@ -1331,10 +1334,6 @@ defineExpose({
 /* display：前导列之间无竖线（checkbox 右侧的 border-left 不画）；entry 保留（满格线形态） */
 .mode-display .pt-table .pt-idx {
   border-left: none;
-}
-
-.pt-table th.pt-idx {
-  background: var(--pt-th-bg);
 }
 
 .pt-table td.pt-idx {
