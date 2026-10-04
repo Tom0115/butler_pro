@@ -2,23 +2,12 @@
   <n-flex
     justify="space-between"
     align="center"
-    class="h-[64px] flex-none border-b border-zinc-200 bg-white px-[20px]"
+    class="h-[64px] flex-none border-b border-zinc-200 bg-white px-[16px]"
   >
-    <n-flex
-      align="center"
-      class="select-none gap-[10px]"
-    >
-      <n-flex
-        justify="center"
-        align="center"
-        class=" h-[36px] w-[36px] rounded-[10px] bg-zinc-900 text-[15px] font-bold text-white"
-      >
-        BP
-      </n-flex>
-      <span class="text-[17px] font-semibold tracking-[0.5px] text-zinc-900">
-        进销存管理系统
-      </span>
-    </n-flex>
+    <!-- 品牌已入驻侧栏头（BP 徽标）；顶栏留系统名作上下文锚点，左缘与工作区卡片对齐（16px） -->
+    <span class="select-none px-[6px] text-[15px] font-medium tracking-[0.3px] text-zinc-900">
+      进销存管理系统
+    </span>
     <user-dropdown />
   </n-flex>
 </template>

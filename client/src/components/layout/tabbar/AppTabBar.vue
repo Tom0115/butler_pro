@@ -76,7 +76,7 @@ function onDragEnd() {
 </script>
 
 <template>
-  <div class="flex h-[40px] flex-none items-center gap-[4px] rounded-[8px] bg-white px-[10px] overflow-hidden">
+  <div class="flex h-[40px] flex-none items-center gap-[4px] rounded-[12px] bg-white px-[10px] overflow-hidden">
     <div
       ref="stripRef"
       class="relative flex min-w-0 flex-1 items-center gap-[6px] overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

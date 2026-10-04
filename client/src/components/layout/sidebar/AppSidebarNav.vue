@@ -42,6 +42,16 @@ function go(path: string) {
 
 <template>
   <aside class="relative z-20 flex w-[100px] flex-none flex-col border-r border-zinc-200 bg-zinc-50">
+    <!-- 品牌头（shadcn SidebarHeader 模式）：侧栏通到顶，64px 与顶栏同高、下缘线对齐顶栏分隔线 -->
+    <div class="flex h-[64px] flex-none items-center justify-center border-b border-zinc-200">
+      <n-flex
+        justify="center"
+        align="center"
+        class=" h-[36px] w-[36px] rounded-[10px] bg-zinc-900 text-[15px] font-bold text-white"
+      >
+        BP
+      </n-flex>
+    </div>
     <n-scrollbar
       class="min-h-0 flex-1 overflow-visible! [&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]"
     >
