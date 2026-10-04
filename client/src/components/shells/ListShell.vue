@@ -31,7 +31,13 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
       </n-flex>
     </n-flex>
 
-    <n-flex vertical class="flex-1" :class="hasRows ? 'px-[14px]' : 'px-[14px] py-[12px]'">
+    <!-- min-h-0 必须有：flex 子项默认 min-height:auto 不肯缩到内容以下，窗口变矮时内容区
+         会撑破外层 overflow-hidden 被裁、且无处出滚动条（坑㉟ 家族，2026-10-03 商品列表实测） -->
+    <n-flex
+      vertical
+      class="flex-1 min-h-0"
+      :class="hasRows ? 'px-[14px]' : 'px-[14px] py-[12px]'"
+    >
       <slot />
     </n-flex>
   </div>

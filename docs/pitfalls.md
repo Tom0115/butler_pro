@@ -153,6 +153,7 @@
 - 根因：MainLayout 的 `<main>` 是**定高的 row-flex + overflow-hidden**，页组件根是它的 flex 子项——①根 div 没接 `h-full` 却被 align-items:stretch 拉到全高，EntryTable 根是 `height:100%`（表头吸顶/合计吸底依赖），撑满后被推出的兄弟节点（结算卡）被 overflow:hidden 裁掉，那片"空白"就是表格滚动容器的白底；②没接 `w-full` 时 row-flex 子项按内容收缩，wrap 又有 `contain: inline-size`（内在宽度按无内容计，坑㉚），表格宽没有任何来源。旧 AG Grid 版表格是自然高度组件，同样的页根侥幸能看，换 EntryTable 即崩——**组件隐式高度契约迁移时必须逐个核对消费页布局**
 - 处置：按 frontend.md 开单页布局骨架重写页根——`flex h-full w-full flex-col`（上限宽 `max-w-[1180px]`），标题 `flex-none` → 表格区 `min-h-[340px] flex-1`（表格内部滚动）→ 结算卡 `flex-none`；`min-h-[340px]`（≈8 行）兼作小屏兜底，页根 `overflow-y-auto` 在高度不足时整体滚动、正常屏幕不触发
 - 教训：EntryTable（及一切 `height:100%` 链的封装表格）对宿主有两条隐式要求——**一条到挂载点的确定高度链**（坑㉓同源）与**显式的宽度来源**（w-full；contain:inline-size 之后组件不再自发撑开）。消费页必须照 frontend.md 骨架三段式接线，"表格区一个组件裸放在页根里"就是崩溃配方
+- 补充（2026-10-03，ListShell 实例）：高度链的**每一层 flex 子项**都要带 `min-h-0`，不只是页根——ListShell 内容区 `n-flex` 挂了 `flex-1` 却漏 `min-h-0`，flex 子项默认 `min-height: auto` 不肯缩到内容以下：窗口高度充足一切正常，缩小后内容区反而撑破外层 `overflow-hidden`，表格下半截 + 分页条被静默裁掉且无处出滚动条（症状"内容不全、无滚动条"）。修在 shell 源头一处、17 个列表页全家族受益
 
 **㉞ naive 组件渲染的 DOM 拿不到 scoped 属性——scoped 规则与 :deep 全部失效，class 却在（2026-09-18 发现，EntryTable 面板换 n-scrollbar）**
 

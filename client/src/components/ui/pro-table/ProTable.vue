@@ -1328,6 +1328,11 @@ defineExpose({
   border-left: 1px solid var(--pt-border);
 }
 
+/* display：前导列之间无竖线（checkbox 右侧的 border-left 不画）；entry 保留（满格线形态） */
+.mode-display .pt-table .pt-idx {
+  border-left: none;
+}
+
 .pt-table th.pt-idx {
   background: var(--pt-th-bg);
 }
@@ -1514,21 +1519,11 @@ defineExpose({
   background: var(--pt-row-hover);
 }
 
-/* 固定区边缘 hairline（静止态分隔线，常显） */
-.pt-table th.is-pin-start-edge,
-.pt-table td.is-pin-start-edge {
-  box-shadow: inset -1px 0 0 var(--pt-hairline);
-}
-
-.pt-table th.is-pin-end-edge,
-.pt-table td.is-pin-end-edge {
-  box-shadow: inset 1px 0 0 var(--pt-hairline);
-}
-
 /* 固定列滚动阴影（naive-ui DataTable 同款架构，2026-10-03 用户点名替换旧 4px 外投影）：
    固定区边缘格外挂 36px 阴影条（::after 向滚动区右伸 / ::before 左伸），激活时叠 inset
    阴影——最浓在固定列边界、向滚动内容渐隐（naive light 原值 rgba(0,0,0,.18)，浓于旧值
-   .12）；未激活无阴影，box-shadow 过渡 .2s 淡入淡出（naive --n-bezier 同曲线） */
+   .12）；未激活无阴影，box-shadow 过渡 .2s 淡入淡出（naive --n-bezier 同曲线）。
+   静止态无竖线（2026-10-03 用户定稿：display 无竖线设计贯彻到固定列边缘与前导列） */
 .pt-table th.is-pin-start-edge::after,
 .pt-table td.is-pin-start-edge::after {
   content: '';
