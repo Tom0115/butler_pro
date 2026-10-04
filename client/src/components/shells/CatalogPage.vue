@@ -186,7 +186,10 @@ const actionColumns = computed<ProColumn[]>(() => {
 </script>
 
 <template>
-  <list-shell>
+  <list-shell
+    :title="`${title}管理`"
+    description="名称唯一；停用后退出新单选择，历史单据不受影响"
+  >
     <template #filter>
       <search-input
         v-model:value="keyword"

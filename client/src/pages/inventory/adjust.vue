@@ -258,18 +258,11 @@ const columns = computed<ProColumn[]>(() => [
 </script>
 
 <template>
-  <list-shell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      库存调整
-    </h4>
-    <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <search-input
-        v-model:value="keyword"
-        :search-button="false"
-        placeholder="商品名称 / 编码"
-        style="width: 200px"
-        @update:value="() => setPage(1)"
-      />
+  <list-shell
+    title="库存调整"
+    description="正数 = 补货入库，负数 = 报损；调整立即生效并记入流水"
+  >
+    <template #actions>
       <n-button
         v-if="canAdjust"
         type="primary"
@@ -277,7 +270,16 @@ const columns = computed<ProColumn[]>(() => [
       >
         新增调整
       </n-button>
-    </div>
+    </template>
+    <template #filter>
+      <search-input
+        v-model:value="keyword"
+        :search-button="false"
+        placeholder="商品名称 / 编码"
+        style="width: 200px"
+        @update:value="() => setPage(1)"
+      />
+    </template>
     <pro-table
       v-model:page="page"
       v-model:page-size="pageSize"

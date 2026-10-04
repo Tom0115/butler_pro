@@ -57,27 +57,29 @@ function onBizTypeChange(v: string | null) {
 </script>
 
 <template>
-  <list-shell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      出入库流水
-    </h4>
-    <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <search-input
-        v-model:value="keyword"
-        :search-button="false"
-        placeholder="商品名称 / 编码"
-        style="width: 200px"
-        @update:value="() => setPage(1)"
-      />
-      <n-select
-        :value="bizType"
-        placeholder="类型"
-        style="width: 120px"
-        clearable
-        :options="BIZ_TYPES"
-        @update:value="onBizTypeChange"
-      />
-    </div>
+  <list-shell
+    title="出入库流水"
+    description="全部库存变动明细，每一笔可追溯"
+  >
+    <template #filter>
+      <div class="flex flex-wrap items-center gap-[8px]">
+        <search-input
+          v-model:value="keyword"
+          :search-button="false"
+          placeholder="商品名称 / 编码"
+          style="width: 200px"
+          @update:value="() => setPage(1)"
+        />
+        <n-select
+          :value="bizType"
+          placeholder="类型"
+          style="width: 120px"
+          clearable
+          :options="BIZ_TYPES"
+          @update:value="onBizTypeChange"
+        />
+      </div>
+    </template>
     <pro-table
       v-model:page="page"
       v-model:page-size="pageSize"

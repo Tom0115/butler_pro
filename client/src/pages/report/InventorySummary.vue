@@ -39,29 +39,30 @@ function onRangeChange(v: [string, string] | null) {
 </script>
 
 <template>
-  <list-shell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      库存变动汇总
-    </h4>
-    <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <n-date-picker
-        :formatted-value="range"
-        type="daterange"
-        value-format="yyyy-MM-dd"
-        formatted-value-format="yyyy-MM-dd"
-        clearable
-        @update:formatted-value="onRangeChange"
-      />
-      <n-button @click="() => refetch()">
-        <template #icon>
-          <ui-icon
-            name="refresh"
-            :size="14"
-          />
-        </template>
-      </n-button>
-      <span style="color: rgba(0, 0, 0, 0.45)">纯数量口径（金额随成本体系退役，2026-10-04）</span>
-    </div>
+  <list-shell
+    title="库存变动汇总"
+    description="期初 / 销售出库 / 退货净 / 调整盘盈亏 / 期末——纯数量口径（金额随成本体系退役）"
+  >
+    <template #filter>
+      <div class="flex flex-wrap items-center gap-[8px]">
+        <n-date-picker
+          :formatted-value="range"
+          type="daterange"
+          value-format="yyyy-MM-dd"
+          formatted-value-format="yyyy-MM-dd"
+          clearable
+          @update:formatted-value="onRangeChange"
+        />
+        <n-button @click="() => refetch()">
+          <template #icon>
+            <ui-icon
+              name="refresh"
+              :size="14"
+            />
+          </template>
+        </n-button>
+      </div>
+    </template>
     <pro-table
       row-key="productId"
       persistence-key="report.inventory-summary"

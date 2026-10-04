@@ -56,38 +56,40 @@ function submitSearch() {
 </script>
 
 <template>
-  <list-shell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      操作日志
-    </h4>
-    <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap">
-      <n-select
-        v-model:value="moduleValue"
-        placeholder="模块"
-        style="width: 140px"
-        clearable
-        :options="LOG_MODULE_OPTIONS"
-      />
-      <n-date-picker
-        v-model:formatted-value="range"
-        type="daterange"
-        value-format="yyyy-MM-dd"
-        formatted-value-format="yyyy-MM-dd"
-        clearable
-      />
-      <n-button
-        type="primary"
-        @click="submitSearch"
-      >
-        <template #icon>
-          <ui-icon
-            name="refresh"
-            :size="14"
-          />
-        </template>
-        查询
-      </n-button>
-    </div>
+  <list-shell
+    title="操作日志"
+    description="全部操作留痕，可按模块与时间检索"
+  >
+    <template #filter>
+      <div class="flex flex-wrap items-center gap-[8px]">
+        <n-select
+          v-model:value="moduleValue"
+          placeholder="模块"
+          style="width: 140px"
+          clearable
+          :options="LOG_MODULE_OPTIONS"
+        />
+        <n-date-picker
+          v-model:formatted-value="range"
+          type="daterange"
+          value-format="yyyy-MM-dd"
+          formatted-value-format="yyyy-MM-dd"
+          clearable
+        />
+        <n-button
+          type="primary"
+          @click="submitSearch"
+        >
+          <template #icon>
+            <ui-icon
+              name="refresh"
+              :size="14"
+            />
+          </template>
+          查询
+        </n-button>
+      </div>
+    </template>
 
     <pro-table
       v-model:page="params.page"

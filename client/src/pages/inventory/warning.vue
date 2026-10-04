@@ -39,37 +39,39 @@ function onTypeChange(v: string) {
 </script>
 
 <template>
-  <list-shell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      库存预警
-    </h4>
-    <div style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center">
-      <n-radio-group
-        :value="type ?? 'all'"
-        @update:value="onTypeChange"
-      >
-        <n-radio-button
-          value="all"
-          label="全部"
-        />
-        <n-radio-button
-          value="low"
-          label="低于下限"
-        />
-        <n-radio-button
-          value="high"
-          label="高于上限"
-        />
-      </n-radio-group>
-      <n-button @click="() => refetch()">
-        <template #icon>
-          <ui-icon
-            name="refresh"
-            :size="14"
+  <list-shell
+    title="库存预警"
+    description="设了库存下限/上限的商品在此预警（商品管理中设值）"
+  >
+    <template #filter>
+      <div class="flex items-center gap-[8px]">
+        <n-radio-group
+          :value="type ?? 'all'"
+          @update:value="onTypeChange"
+        >
+          <n-radio-button
+            value="all"
+            label="全部"
           />
-        </template>
-      </n-button>
-    </div>
+          <n-radio-button
+            value="low"
+            label="低于下限"
+          />
+          <n-radio-button
+            value="high"
+            label="高于上限"
+          />
+        </n-radio-group>
+        <n-button @click="() => refetch()">
+          <template #icon>
+            <ui-icon
+              name="refresh"
+              :size="14"
+            />
+          </template>
+        </n-button>
+      </div>
+    </template>
     <pro-table
       row-key="productId"
       persistence-key="inventory.warning"
@@ -87,8 +89,5 @@ function onTypeChange(v: string) {
         <span :class="warningTextOf(row).cls">{{ warningTextOf(row).text }}</span>
       </template>
     </pro-table>
-    <span style="color: rgba(0, 0, 0, 0.45); padding-top: 8px">
-      设了库存下限/上限的商品在此预警（商品管理中设值）。
-    </span>
   </list-shell>
 </template>

@@ -112,26 +112,11 @@ const columns = computed<ProColumn[]>(() => [
 </script>
 
 <template>
-  <list-shell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      销售退换货
-    </h4>
-    <div style="margin-bottom: 16px; display: flex; gap: 8px">
-      <search-input
-        v-model:value="keyword"
-        :search-button="false"
-        placeholder="退货单号 / 客户"
-        style="width: 220px"
-        @update:value="() => setPage(1)"
-      />
-      <n-button @click="() => refetch()">
-        <template #icon>
-          <ui-icon
-            name="refresh"
-            :size="14"
-          />
-        </template>
-      </n-button>
+  <list-shell
+    title="销售退换货"
+    description="退货 / 换货处理，作废自动回滚库存"
+  >
+    <template #actions>
       <n-button
         v-if="canPos"
         type="primary"
@@ -145,7 +130,26 @@ const columns = computed<ProColumn[]>(() => [
         </template>
         新增退换货
       </n-button>
-    </div>
+    </template>
+    <template #filter>
+      <div class="flex items-center gap-[8px]">
+        <search-input
+          v-model:value="keyword"
+          :search-button="false"
+          placeholder="退货单号 / 客户"
+          style="width: 220px"
+          @update:value="() => setPage(1)"
+        />
+        <n-button @click="() => refetch()">
+          <template #icon>
+            <ui-icon
+              name="refresh"
+              :size="14"
+            />
+          </template>
+        </n-button>
+      </div>
+    </template>
 
     <pro-table
       v-model:page="page"

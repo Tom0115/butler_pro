@@ -84,45 +84,11 @@ function asUser(row: ProRow): UserDto {
 </script>
 
 <template>
-  <list-shell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      用户管理
-    </h4>
-    <div style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap">
-      <search-input
-        v-model:value="search.username"
-        :search-button="false"
-        placeholder="用户名"
-        style="width: 160px"
-      />
-      <search-input
-        v-model:value="search.name"
-        :search-button="false"
-        placeholder="姓名"
-        style="width: 160px"
-      />
-      <n-select
-        v-model:value="search.status"
-        placeholder="状态"
-        style="width: 120px"
-        clearable
-        :options="[
-          { value: USER_STATUS.ENABLED, label: '启用' },
-          { value: USER_STATUS.DISABLED, label: '停用' },
-        ]"
-      />
-      <n-button
-        type="primary"
-        @click="submitSearch"
-      >
-        <template #icon>
-          <ui-icon
-            name="refresh"
-            :size="14"
-          />
-        </template>
-        查询
-      </n-button>
+  <list-shell
+    title="用户管理"
+    description="账号启停与角色分配（本人不可停用）"
+  >
+    <template #actions>
       <n-button
         type="primary"
         @click="onCreateUser"
@@ -135,7 +101,45 @@ function asUser(row: ProRow): UserDto {
         </template>
         新增用户
       </n-button>
-    </div>
+    </template>
+    <template #filter>
+      <div class="flex flex-wrap items-center gap-[8px]">
+        <search-input
+          v-model:value="search.username"
+          :search-button="false"
+          placeholder="用户名"
+          style="width: 160px"
+        />
+        <search-input
+          v-model:value="search.name"
+          :search-button="false"
+          placeholder="姓名"
+          style="width: 160px"
+        />
+        <n-select
+          v-model:value="search.status"
+          placeholder="状态"
+          style="width: 120px"
+          clearable
+          :options="[
+            { value: USER_STATUS.ENABLED, label: '启用' },
+            { value: USER_STATUS.DISABLED, label: '停用' },
+          ]"
+        />
+        <n-button
+          type="primary"
+          @click="submitSearch"
+        >
+          <template #icon>
+            <ui-icon
+              name="refresh"
+              :size="14"
+            />
+          </template>
+          查询
+        </n-button>
+      </div>
+    </template>
 
     <pro-table
       v-model:page="params.page"

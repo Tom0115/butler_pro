@@ -54,39 +54,41 @@ function onGroupChange(v: string) {
 </script>
 
 <template>
-  <list-shell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      销售报表
-    </h4>
-    <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-      <n-date-picker
-        :formatted-value="range"
-        type="daterange"
-        value-format="yyyy-MM-dd"
-        formatted-value-format="yyyy-MM-dd"
-        clearable
-        @update:formatted-value="onRangeChange"
-      />
-      <n-radio-group
-        :value="groupBy"
-        @update:value="onGroupChange"
-      >
-        <n-radio-button
-          v-for="(label, value) in GROUP_LABELS"
-          :key="value"
-          :value="value"
-          :label="label"
+  <list-shell
+    title="销售报表"
+    description="按日 / 商品 / 客户维度查看销售额与税额"
+  >
+    <template #filter>
+      <div class="flex flex-wrap items-center gap-[8px]">
+        <n-date-picker
+          :formatted-value="range"
+          type="daterange"
+          value-format="yyyy-MM-dd"
+          formatted-value-format="yyyy-MM-dd"
+          clearable
+          @update:formatted-value="onRangeChange"
         />
-      </n-radio-group>
-      <n-button @click="() => refetch()">
-        <template #icon>
-          <ui-icon
-            name="refresh"
-            :size="14"
+        <n-radio-group
+          :value="groupBy"
+          @update:value="onGroupChange"
+        >
+          <n-radio-button
+            v-for="(label, value) in GROUP_LABELS"
+            :key="value"
+            :value="value"
+            :label="label"
           />
-        </template>
-      </n-button>
-    </div>
+        </n-radio-group>
+        <n-button @click="() => refetch()">
+          <template #icon>
+            <ui-icon
+              name="refresh"
+              :size="14"
+            />
+          </template>
+        </n-button>
+      </div>
+    </template>
     <pro-table
       row-key="key"
       persistence-key="report.sales"

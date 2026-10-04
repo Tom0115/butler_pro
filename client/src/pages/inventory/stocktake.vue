@@ -143,11 +143,11 @@ const drawerOpen = computed({
 </script>
 
 <template>
-  <list-shell>
-    <h4 class="text-xl font-semibold leading-[1.35] text-black/88">
-      库存盘点
-    </h4>
-    <div style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center">
+  <list-shell
+    title="库存盘点"
+    description="生成快照 → 录实盘 → 确认调库存（确认需管理员）"
+  >
+    <template #actions>
       <n-button @click="() => refetch()">
         <template #icon>
           <ui-icon
@@ -169,7 +169,7 @@ const drawerOpen = computed({
         </template>
         新建盘点单
       </n-button>
-    </div>
+    </template>
 
     <pro-table
       v-model:page="page"

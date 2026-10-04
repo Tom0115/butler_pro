@@ -1,14 +1,41 @@
 <script setup lang="ts">
 defineOptions({ name: 'ListShell' });
+
+// 页头（可选，shadcn 页头模式）：大标题 + 一句话说明 + 右侧主操作；不传 title 且无 actions 时不占位
+const props = withDefaults(defineProps<{ title?: string; description?: string }>(), {
+  title: '',
+  description: '',
+});
 const slots = useSlots();
+const hasHeader = computed(() => !!props.title || !!slots.actions);
 const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
 </script>
 
 <template>
   <div class="flex-1 min-h-0 bg-white flex flex-col overflow-hidden">
     <div
+      v-if="hasHeader"
+      class="flex flex-none items-start justify-between gap-[16px] px-[14px] pt-[16px] pb-[14px]"
+    >
+      <div class="min-w-0">
+        <h2 class="text-[22px] font-semibold leading-tight tracking-tight text-zinc-900">
+          {{ title }}
+        </h2>
+        <p
+          v-if="description"
+          class="mt-[4px] text-[13px] text-zinc-500"
+        >
+          {{ description }}
+        </p>
+      </div>
+      <div class="flex flex-none items-center gap-[8px] pt-[4px]">
+        <slot name="actions" />
+      </div>
+    </div>
+
+    <div
       v-if="$slots.stat"
-      class="flex-none border-b border-[#EFEFF5]"
+      class="flex-none border-b border-zinc-100"
     >
       <slot name="stat" />
     </div>
@@ -16,7 +43,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
     <div
       v-if="$slots.filter"
       class="flex-none px-[14px] py-[12px]"
-      :class="{ 'border-b border-[#EFEFF5]': $slots.toolbar || $slots['toolbar-right'] }"
+      :class="{ 'border-b border-zinc-100': $slots.toolbar || $slots['toolbar-right'] }"
     >
       <slot name="filter" />
     </div>
