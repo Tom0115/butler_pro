@@ -598,18 +598,17 @@ defineExpose({
   --et-th-bg: var(--tbl-header-bg, #fafafa);
   /* 合计条更高一档：底部视觉锚点（行业惯例——金蝶/管家婆均强化合计） */
   --et-totals-h: 36px;
-  --et-primary: var(--color-primary, #18181b);
+  --et-primary: var(--color-primary, #2563eb);
   --et-error: var(--color-error, #dc2626);
-  /* 零值警示的文本红比描边红深一档：红字会落在激活行 zinc-100 底上，#dc2626 在 #f4f4f5 上
-     仅 4.4:1 差一丝到文本 AA（4.5），描边走图形通道 3:1 即可用原值；同色相仅加深，仍读作同一"红=异常" */
+  /* 零值警示的文本红比描边红深一档：红字会落在激活行主色浅底上（#dc2626 约 4.4:1 差一丝到
+     文本 AA 4.5），描边走图形通道 3:1 即可用原值；同色相仅加深，仍读作同一"红=异常" */
   --et-error-text: #b91c1c;
-  /* 行状态底色按语义分档（2026-10-04 换锌灰体系，沿用分层原则——瞬态弱于持续焦点）：
-     焦点=激活行 zinc-100（持续），路过=行悬停 zinc-50（瞬态），强度阶梯单调——
-     悬停灰 < 激活灰 < 激活格白底+2px 近黑描边 */
-  --et-row-active-bg: var(--color-primary-bg, #f4f4f5);
-  /* 条目高亮浅灰（原浅蓝，2026-10-04 随主色换锌）：候选下拉键盘高亮与列设置面板落位指示共用
+  /* 行状态底色按语义分档（沿用分层原则——瞬态弱于持续焦点）：焦点=激活行主色浅阶（持续），
+     路过=行悬停 zinc-50（瞬态）；主色为 accent 后激活带色相，与悬停灰的区分度更强 */
+  --et-row-active-bg: var(--color-primary-bg, #eff6ff);
+  /* 条目高亮浅底（主色浅阶，随 accent 联动）：候选下拉键盘高亮与列设置面板落位指示共用
      （同"主色浅阶=选中/焦点"语义，与激活行同源同值；面板 teleport 断链，在 ColumnSettingsPanel 内另有同名声明） */
-  --et-highlight-bg: var(--color-primary-bg, #f4f4f5);
+  --et-highlight-bg: var(--color-primary-bg, #eff6ff);
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
   /* 滚动条 thumb 色（主表格与候选下拉共用配方：8px 细条圆角、hover 显色、透明轨道） */

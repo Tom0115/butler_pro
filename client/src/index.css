@@ -19,12 +19,13 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @theme {
-  /* 主色 token（shadcn zinc 近黑，2026-10-04 换皮）：生成 :root 变量 + text-primary/
-     bg-primary 等工具类；与 App.vue naive themeOverrides.primaryColor 同源，改色两处同步。
-     -bg 为其浅阶底（zinc-100）：选中/激活行等大面积填充，与行悬停 zinc-50 构成
-     白 < 悬停 < 激活 的单调阶梯（shadcn hover:bg-muted/50 + selected:bg-muted 同构） */
-  --color-primary: #18181b;
-  --color-primary-bg: #f4f4f5;
+  /* 主色 token（zinc 骨架 + 蓝 accent，2026-10-04 用户评审近黑后切换）：交互 accent 负责
+     "可点/选中"辨识（近黑版链接与正文难分、选中与悬停仅两阶灰差），中性骨架（边框/灰阶/圆角）
+     不变仍扛观感主力；生成 :root 变量 + text-primary/bg-primary 等工具类，与 App.vue naive
+     themeOverrides.primaryColor 同源，改色两处同步。-bg 为其浅阶底（blue-50）：选中/激活行等
+     大面积填充，白 < 悬停 zinc-50 < 激活带色相——亮度单调且色相分离 */
+  --color-primary: #2563eb;
+  --color-primary-bg: #eff6ff;
   /* 错误/危险色（red-600 系）：与 App.vue naive themeOverrides.errorColor 同源，删行等危险操作取此色 */
   --color-error: #dc2626;
   /* 语义状态色（2026-10-04 随 DataTable→ProTable 迁移定稿）：与 naive 默认 success/warning 同值

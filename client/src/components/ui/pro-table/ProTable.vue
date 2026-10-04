@@ -1054,12 +1054,12 @@ defineExpose({
   --pt-border: var(--tbl-border, #e8e8e8);
   --pt-border-weak: var(--tbl-border-weak, #efefef);
   --pt-th-bg: var(--tbl-header-bg, #fafafa);
-  --pt-primary: var(--color-primary, #18181b);
+  --pt-primary: var(--color-primary, #2563eb);
   --pt-error: var(--color-error, #dc2626);
   --pt-error-text: #b91c1c;
-  --pt-row-active-bg: var(--color-primary-bg, #f4f4f5);
-  --pt-selected-bg: var(--color-primary-bg, #f4f4f5);
-  --pt-highlight-bg: var(--color-primary-bg, #f4f4f5);
+  --pt-row-active-bg: var(--color-primary-bg, #eff6ff);
+  --pt-selected-bg: var(--color-primary-bg, #eff6ff);
+  --pt-highlight-bg: var(--color-primary-bg, #eff6ff);
   --pt-text: rgba(0, 0, 0, 0.88);
   --pt-text-weak: rgba(0, 0, 0, 0.45);
   /* 前导列（序号/选择）文字：次级文本档（antd colorTextSecondary / element regular 同档）——

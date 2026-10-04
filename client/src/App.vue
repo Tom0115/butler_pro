@@ -3,15 +3,16 @@ import { NConfigProvider, dateZhCN, zhCN, type GlobalThemeOverrides } from 'naiv
 import AppErrorBoundary from './components/layout/AppErrorBoundary.vue';
 defineOptions({ name: 'App' });
 
-// shadcn zinc 主题（2026-10-04 全局换皮）：主色近黑（zinc-900 系）、错误 red-600 系，
-// 边框/文字三档/圆角/阴影全量覆盖 naive 默认。CSS 侧同源 token 在 index.css @theme
-// （--color-primary/--color-error），改色须两处同步
+// shadcn zinc 主题（2026-10-04 换皮；同日用户评审近黑后主色改蓝 accent）：zinc 中性骨架不变，
+// 主色 = 交互 accent（blue-600 系，负责"可点/选中"辨识）、错误 red-600 系，边框/文字三档/圆角/
+// 阴影全量覆盖 naive 默认。CSS 侧同源 token 在 index.css @theme（--color-primary/--color-error），
+// 改色须两处同步
 const themeOverrides: GlobalThemeOverrides = {
   common: {
-    primaryColor: '#18181b',
-    primaryColorHover: '#27272a',
-    primaryColorPressed: '#09090b',
-    primaryColorSuppl: '#27272a',
+    primaryColor: '#2563eb',
+    primaryColorHover: '#3b82f6',
+    primaryColorPressed: '#1d4ed8',
+    primaryColorSuppl: '#3b82f6',
     errorColor: '#dc2626',
     errorColorHover: '#ef4444',
     errorColorPressed: '#b91c1c',

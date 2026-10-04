@@ -259,14 +259,14 @@ function onPinSelect(item: PanelColumn, key: string | number) {
    teleport），面板内容 teleport 到 body——两处都拿不到对方子树的变量继承链（pitfalls ㉛），
    各自声明一份（主色/高亮浅蓝接全局 token，中性色字面量）。皮肤新增表格 token 时无需顾及本面板 */
 .col-settings {
-  --pt-primary: var(--color-primary, #18181b);
+  --pt-primary: var(--color-primary, #2563eb);
   --pt-text-weak: rgba(0, 0, 0, 0.45);
 }
 
 .col-settings-panel {
   --pt-border: #e8e8e8;
-  --pt-primary: var(--color-primary, #18181b);
-  --pt-highlight-bg: var(--color-primary-bg, #f4f4f5);
+  --pt-primary: var(--color-primary, #2563eb);
+  --pt-highlight-bg: var(--color-primary-bg, #eff6ff);
   --pt-text: rgba(0, 0, 0, 0.88);
   --pt-text-weak: rgba(0, 0, 0, 0.45);
 }

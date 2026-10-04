@@ -215,14 +215,14 @@ function onPanelMove(evt: MoveEvent): boolean {
    （pitfalls ㉛），各自声明一份（主色/高亮浅蓝接全局 token，中性色字面量）。皮肤新增表格
    token 时无需顾及本面板 */
 .col-settings {
-  --tk-primary: var(--color-primary, #18181b);
+  --tk-primary: var(--color-primary, #2563eb);
   --tk-text-weak: rgba(0, 0, 0, 0.45);
 }
 
 .col-settings-panel {
   --tk-border: #e8e8e8;
-  --tk-primary: var(--color-primary, #18181b);
-  --tk-highlight-bg: var(--color-primary-bg, #f4f4f5);
+  --tk-primary: var(--color-primary, #2563eb);
+  --tk-highlight-bg: var(--color-primary-bg, #eff6ff);
   --tk-text: rgba(0, 0, 0, 0.88);
   --tk-text-weak: rgba(0, 0, 0, 0.45);
 }

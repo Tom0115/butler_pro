@@ -192,8 +192,8 @@ watch(
      naive 的 message/toast 按实例递增落在其上，不打架 */
   z-index: 2000;
   --et-border: #e8e8e8;
-  --et-primary: var(--color-primary, #18181b);
-  --et-highlight-bg: var(--color-primary-bg, #f4f4f5);
+  --et-primary: var(--color-primary, #2563eb);
+  --et-highlight-bg: var(--color-primary-bg, #eff6ff);
   --et-th-bg: #fafafa;
   --et-text: rgba(0, 0, 0, 0.88);
   --et-text-weak: rgba(0, 0, 0, 0.45);
