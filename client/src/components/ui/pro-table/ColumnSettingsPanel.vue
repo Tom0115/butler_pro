@@ -255,19 +255,19 @@ function onPinSelect(item: PanelColumn, key: string | number) {
 </template>
 
 <style scoped>
-/* --pt-* 变量在本组件自持声明、两处兜齐：入口按钮在宿主表格子树内（popover trigger 不
-   teleport），面板内容 teleport 到 body——两处都拿不到对方子树的变量继承链（pitfalls ㉛），
-   各自声明一份（主色/高亮浅蓝接全局 token，中性色字面量）。皮肤新增表格 token 时无需顾及本面板 */
+/* --pt-* 别名：入口按钮在宿主表格子树内（popover trigger 不 teleport），面板内容
+   teleport 到 body——两处都直引 :root 全局源（styles/css-vars.ts 注入，沿 DOM 树
+   继承不断链，坑 ㉛ 根治位），与宿主表格同值同源 */
 .col-settings {
-  --pt-primary: var(--color-primary, #2563eb);
+  --pt-primary: var(--bp-primary);
   --pt-text-weak: rgba(0, 0, 0, 0.45);
 }
 
 .col-settings-panel {
-  --pt-border: #e8e8e8;
-  --pt-primary: var(--color-primary, #2563eb);
-  --pt-highlight-bg: var(--color-primary-bg, #eff6ff);
-  --pt-text: rgba(0, 0, 0, 0.88);
+  --pt-border: var(--tbl-border);
+  --pt-primary: var(--bp-primary);
+  --pt-highlight-bg: var(--bp-primary-bg);
+  --pt-text: var(--bp-text-body);
   --pt-text-weak: rgba(0, 0, 0, 0.45);
 }
 

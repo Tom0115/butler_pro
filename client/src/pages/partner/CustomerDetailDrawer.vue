@@ -131,7 +131,7 @@ const { data: stats } = useQuery({
             @click="router.push(`/sale/detail/${o.id}`); emit('close')"
           >
             <span class="whitespace-nowrap text-black/45">{{ o.saleDate }}</span>
-            <span class="whitespace-nowrap text-[color:var(--color-primary)]">{{ o.orderNo }}</span>
+            <span class="whitespace-nowrap text-primary">{{ o.orderNo }}</span>
             <n-tag
               size="small"
               :bordered="false"

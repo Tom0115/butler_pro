@@ -171,7 +171,7 @@ async function onCopySheet() {
           </span>
           <span v-if="detail.cancelReason">
             <span class="mr-[8px] text-black/45">作废原因</span>
-            <span class="text-[color:var(--color-error)]">{{ detail.cancelReason }}</span>
+            <span class="text-error">{{ detail.cancelReason }}</span>
           </span>
         </div>
       </section>
@@ -338,7 +338,7 @@ async function onCopySheet() {
             开票信息
             <span
               v-if="detail.canEdit"
-              class="ml-[12px] cursor-pointer text-[13px] font-normal text-[color:var(--color-primary)]"
+              class="ml-[12px] cursor-pointer text-[13px] font-normal text-primary"
               @click="invoiceModalOpen = true"
             >
               {{ hasInvoice ? '补录 / 修改开票' : '补录开票' }}
@@ -384,7 +384,7 @@ async function onCopySheet() {
             </span>
           </div>
           <span
-            class="mt-[10px] block cursor-pointer text-[13px] text-[color:var(--color-primary)]"
+            class="mt-[10px] block cursor-pointer text-[13px] text-primary"
             @click="onCopySheet"
           >
             复制开票清单

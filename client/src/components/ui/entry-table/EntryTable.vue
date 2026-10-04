@@ -585,35 +585,35 @@ defineExpose({
 /* 行高/内边距/配色收口成变量：改一处全联动。声明在组件根上，子树（含候选下拉层）经 DOM 继承；
    列配置面板在 table-kernel，token 自持声明（--tk-*）不依赖本根子树。
    --et-idx-w 不在此声明——单源在 script 的 IDX_COL_WIDTH 常量，根元素内联绑定。
-   全局色/尺寸接 index.css @theme token（主色/危险色/焦点浅蓝接品牌 token；2026-09-28 起
-   边框/表头底/行高/格距/悬停灰/字号改饮 --tbl-* 表格 token——三种表格物种统一样式源，
-   fallback 值保持组件独立自足）；文本红等语义局部值仍组件内声明 */
+   全局色/尺寸直引 :root token（--tbl-* 表格族 / --bp-* 语义层，styles/css-vars.ts
+   注入——三种表格物种统一样式源）；文本红等语义局部值经 --bp-error-text 同源 */
 .entry-table-root {
-  /* --tbl-* 别名（fallback = token 缺失时的等效旧值，组件可独立使用） */
-  --et-row-h: var(--tbl-row-h, 34px);
-  --et-cell-pad-x: var(--tbl-cell-pad-x, 8px);
-  --et-border: var(--tbl-border, #e8e8e8);
-  --et-border-weak: var(--tbl-border-weak, #efefef);
-  --et-row-hover: var(--tbl-row-hover, #f5f5f5);
-  --et-th-bg: var(--tbl-header-bg, #fafafa);
+  /* --tbl-* 别名（:root 单源注入，无需字面量 fallback） */
+  --et-row-h: var(--tbl-row-h);
+  --et-cell-pad-x: var(--tbl-cell-pad-x);
+  --et-border: var(--tbl-border);
+  --et-border-weak: var(--tbl-border-weak);
+  --et-row-hover: var(--tbl-row-hover);
+  --et-th-bg: var(--tbl-header-bg);
   /* 合计条更高一档：底部视觉锚点（行业惯例——金蝶/管家婆均强化合计） */
   --et-totals-h: 36px;
-  --et-primary: var(--color-primary, #2563eb);
-  --et-error: var(--color-error, #dc2626);
+  --et-primary: var(--bp-primary);
+  --et-error: var(--bp-error);
   /* 零值警示的文本红比描边红深一档：红字会落在激活行主色浅底上（#dc2626 约 4.4:1 差一丝到
      文本 AA 4.5），描边走图形通道 3:1 即可用原值；同色相仅加深，仍读作同一"红=异常" */
-  --et-error-text: #b91c1c;
+  --et-error-text: var(--bp-error-text);
   /* 行状态底色按语义分档（沿用分层原则——瞬态弱于持续焦点）：焦点=激活行主色浅阶（持续），
      路过=行悬停 zinc-50（瞬态）；主色为 accent 后激活带色相，与悬停灰的区分度更强 */
-  --et-row-active-bg: var(--color-primary-bg, #eff6ff);
+  --et-row-active-bg: var(--bp-primary-bg);
   /* 条目高亮浅底（主色浅阶，随 accent 联动）：候选下拉键盘高亮与列设置面板落位指示共用
-     （同"主色浅阶=选中/焦点"语义，与激活行同源同值；面板 teleport 断链，在 ColumnSettingsPanel 内另有同名声明） */
-  --et-highlight-bg: var(--color-primary-bg, #eff6ff);
-  --et-text: rgba(0, 0, 0, 0.88);
+     （同"主色浅阶=选中/焦点"语义，与激活行同源同值；面板 teleport 后仍经 :root 同源可达） */
+  --et-highlight-bg: var(--bp-primary-bg);
+  --et-text: var(--bp-text-body);
   --et-text-weak: rgba(0, 0, 0, 0.45);
-  /* 滚动条 thumb 色（主表格与候选下拉共用配方：8px 细条圆角、hover 显色、透明轨道） */
-  --et-scroll-thumb: rgba(0, 0, 0, 0.18);
-  --et-scroll-thumb-hover: rgba(0, 0, 0, 0.32);
+  /* 滚动条 thumb 色（主表格与候选下拉共用配方：8px 细条圆角、hover 显色、透明轨道）。
+     0.25/0.40 = naive alphaScrollbar 原值（pro-table README §10 定稿，与全站滚动条一致） */
+  --et-scroll-thumb: rgba(0, 0, 0, 0.25);
+  --et-scroll-thumb-hover: rgba(0, 0, 0, 0.4);
   position: relative;
   width: 100%;
   height: 100%;

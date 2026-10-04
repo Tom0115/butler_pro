@@ -188,22 +188,22 @@ watch(
 
 <style scoped>
 /* 候选下拉：Teleport 到 body 的 fixed 层（位置由 use-suggest 按锚格算成视口坐标）。
-   不受 wrap 的 overflow 裁剪与高度钳制。--pt-* 变量在 body 下断链（teleport 出 .pt-root
-   子树，pitfalls ㉛），此处自声明（主色/高亮浅蓝接全局 token，中性色与表格根同值；
-   层内新增样式用到其他 --pt-* 变量时须同步此处补齐） */
+   不受 wrap 的 overflow 裁剪与高度钳制。token 直引 :root 全局源（styles/css-vars.ts
+   注入——沿 DOM 树继承，teleport 出 .pt-root 子树也不断链，坑 ㉛ 的根治位），
+   与主表格同值同源 */
 .pt-suggest {
   position: fixed;
   /* body 层级：与 naive 弹层同档（序号列配置面板的 n-popover 同层），压过表格与结算卡；
      naive 的 message/toast 按实例递增落在其上，不打架 */
   z-index: 2000;
-  --pt-border: #e8e8e8;
-  --pt-primary: var(--color-primary, #2563eb);
-  --pt-highlight-bg: var(--color-primary-bg, #eff6ff);
-  --pt-th-bg: #fafafa;
-  --pt-text: rgba(0, 0, 0, 0.88);
+  --pt-border: var(--tbl-border);
+  --pt-primary: var(--bp-primary);
+  --pt-highlight-bg: var(--bp-primary-bg);
+  --pt-th-bg: var(--tbl-header-bg);
+  --pt-text: var(--bp-text-body);
   --pt-text-weak: rgba(0, 0, 0, 0.45);
-  --pt-scroll-thumb: rgba(0, 0, 0, 0.18);
-  --pt-scroll-thumb-hover: rgba(0, 0, 0, 0.32);
+  --pt-scroll-thumb: rgba(0, 0, 0, 0.25);
+  --pt-scroll-thumb-hover: rgba(0, 0, 0, 0.4);
   overflow-y: auto;
   background: #fff;
   border: 1px solid var(--pt-border);

@@ -183,22 +183,21 @@ watch(
 <style scoped>
 /* 候选下拉：Teleport 到 body 的 fixed 层（位置由 useSuggest 按锚格算成视口坐标）。
    不受 wrap 的 overflow 裁剪与高度钳制——少行页面级宿主（POS）下旧架构会被钳进表格盒里盖住锚行。
-   --et-* 变量在 body 下断链（teleport 出 .entry-table-root 子树，pitfalls ㉛），此处自声明
-   （ColumnSettingsPanel 同款配方：主色/高亮浅蓝接全局 token，中性色与表格根同值；
-   层内新增样式用到其他 --et-* 变量时须同步此处补齐） */
+   token 直引 :root 全局源（styles/css-vars.ts 注入——沿 DOM 树继承，teleport 出
+   .entry-table-root 子树也不断链，坑 ㉛ 的根治位），与主表格同值同源 */
 .entry-suggest {
   position: fixed;
   /* body 层级：与 naive 弹层同档（序号列配置面板的 n-popover 同层），压过表格与结算卡；
      naive 的 message/toast 按实例递增落在其上，不打架 */
   z-index: 2000;
-  --et-border: #e8e8e8;
-  --et-primary: var(--color-primary, #2563eb);
-  --et-highlight-bg: var(--color-primary-bg, #eff6ff);
-  --et-th-bg: #fafafa;
-  --et-text: rgba(0, 0, 0, 0.88);
+  --et-border: var(--tbl-border);
+  --et-primary: var(--bp-primary);
+  --et-highlight-bg: var(--bp-primary-bg);
+  --et-th-bg: var(--tbl-header-bg);
+  --et-text: var(--bp-text-body);
   --et-text-weak: rgba(0, 0, 0, 0.45);
-  --et-scroll-thumb: rgba(0, 0, 0, 0.18);
-  --et-scroll-thumb-hover: rgba(0, 0, 0, 0.32);
+  --et-scroll-thumb: rgba(0, 0, 0, 0.25);
+  --et-scroll-thumb-hover: rgba(0, 0, 0, 0.4);
   overflow-y: auto;
   background: #fff;
   border: 1px solid var(--et-border);

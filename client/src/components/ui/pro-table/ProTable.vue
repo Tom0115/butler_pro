@@ -1071,23 +1071,25 @@ defineExpose({
    - 两形态共用 token 经 .mode-entry / .mode-display 分别赋值（display = 舒适规格
      40px 行高 / 12px 格距 / hairline 分隔，对标 shadcn/Stripe 的"无线表格"；
      entry 保持开单密度 34px / 8px / 全格线——键入效率优先）
-   - 中性色/品牌色接全局 token（--tbl-* 表格族 / --color-primary 等），fallback 保持
-     组件独立自足；候选层与配置面板 teleport 断链的自持声明见各自组件
+   - 中性色/品牌色直引 :root 全局 token（--tbl-* 与 --bp-*，styles/css-vars.ts
+     注入）：挂 :root 即沿 DOM 树继承，teleport 浮层同饮一源，不再需要字面量
+     fallback 自持（CSS 注释内写 token 名禁止「星号后紧跟斜杠」的连写——那会
+     提前闭合注释、毒化后续规则）
    ========================================================================== */
 .pt-root {
-  --pt-border: var(--tbl-border, #e8e8e8);
-  --pt-border-weak: var(--tbl-border-weak, #efefef);
-  --pt-th-bg: var(--tbl-header-bg, #fafafa);
-  --pt-primary: var(--color-primary, #2563eb);
-  --pt-error: var(--color-error, #dc2626);
-  --pt-error-text: #b91c1c;
-  --pt-row-active-bg: var(--color-primary-bg, #eff6ff);
-  --pt-selected-bg: var(--color-primary-bg, #eff6ff);
-  --pt-highlight-bg: var(--color-primary-bg, #eff6ff);
-  --pt-text: rgba(0, 0, 0, 0.88);
+  --pt-border: var(--tbl-border);
+  --pt-border-weak: var(--tbl-border-weak);
+  --pt-th-bg: var(--tbl-header-bg);
+  --pt-primary: var(--bp-primary);
+  --pt-error: var(--bp-error);
+  --pt-error-text: var(--bp-error-text);
+  --pt-row-active-bg: var(--bp-primary-bg);
+  --pt-selected-bg: var(--bp-primary-bg);
+  --pt-highlight-bg: var(--bp-primary-bg);
+  --pt-text: var(--bp-text-body);
   --pt-text-weak: rgba(0, 0, 0, 0.45);
   /* 前导列（序号/选择）文字：次级文本档（antd colorTextSecondary / element regular 同档）——
-     序号是可读信息非装饰，45% 弱色档发灰（2026-10-03 用户走查），仍次级于正文 88% */
+     序号是可读信息非装饰，45% 弱色档发灰（2026-10-03 用户走查），仍次级于正文 */
   --pt-lead-color: rgba(0, 0, 0, 0.65);
   /* 操作件色阶（滚动条拇指 + 列宽手柄刻度同阶同色，2026-10-04 用户走查定稿）：取
      naive-ui 全站滚动条原值（alphaScrollbar 0.25 / hover 0.4）——表格滚动条与全站
@@ -1104,9 +1106,9 @@ defineExpose({
 
 /* ---- 形态 token ---- */
 .mode-entry {
-  --pt-row-h: var(--tbl-row-h, 34px);
-  --pt-cell-pad-x: var(--tbl-cell-pad-x, 8px);
-  --pt-row-hover: var(--tbl-row-hover, #f5f5f5);
+  --pt-row-h: var(--tbl-row-h);
+  --pt-cell-pad-x: var(--tbl-cell-pad-x);
+  --pt-row-hover: var(--tbl-row-hover);
   --pt-hairline: var(--pt-border-weak);
 }
 

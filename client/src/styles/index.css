@@ -1,0 +1,112 @@
+/* ============================================================================
+   Tailwind CSS v4 入口 + 语义 token 桥（2026-10-04 样式架构统一）
+   物理源 = styles/tokens.ts，本文件不再写任何字面量值：
+   - styles/css-vars.ts 在 mount 前把 --bp-* 与 --tbl-* 与 --font-sans 注入 :root
+     （未分层，压过 @layer theme 默认值；沿 DOM 树继承，teleport 浮层可达）
+   - 下方 @theme inline 让工具类编译为 var(--bp-*) 引用而非内联值——bg-primary 与
+     text-error 等语义类、bg-primary/15 透明度修饰（color-mix）运行时解析
+   - naive 侧覆盖在 styles/naive-theme.ts（需具体 hex 做 JS 色彩运算，故走 TS 单源
+     而非 var()）
+   - px 体系：v4 默认 rem 族数值与旧 px 值等价走默认；间距按 tailwind.md ⑨ 一律
+     px 任意值写法（p-[16px]），数字刻度间距类禁用
+   - 层叠：utilities 层 < 未分层样式（naive 运行时注入、打印 CSS）——被压时用
+     important 后缀（如 `p-4!`）
+   - 注意：CSS 注释内写 token 名时禁止「星号后紧跟斜杠」的连写——那会提前闭合
+     注释、毒化后续规则；多个 token 并列用「与」或空格分隔
+   ============================================================ */
+@layer theme, base, components, utilities;
+@import "@fontsource-variable/inter";
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* 语义桥：Tailwind 工具类名 → --bp-* token（值源 styles/tokens.ts）。
+   未列的档位（--color-error-text 等纯 CSS 消费 token）不出工具类 */
+@theme inline {
+  /* 语义色（bg-primary / text-primary / bg-primary-bg / text-error / text-success /
+     text-warning；透明度修饰 bg-primary/15 走 color-mix） */
+  --color-primary: var(--bp-primary);
+  --color-primary-bg: var(--bp-primary-bg);
+  --color-error: var(--bp-error);
+  --color-error-text: var(--bp-error-text);
+  --color-success: var(--bp-success);
+  --color-warning: var(--bp-warning);
+  /* 字号刻度（text-xs…text-3xl = 12/13/14/16/20/22/28） */
+  --text-xs: var(--bp-text-xs);
+  --text-sm: var(--bp-text-sm);
+  --text-base: var(--bp-text-base);
+  --text-lg: var(--bp-text-lg);
+  --text-xl: var(--bp-text-xl);
+  --text-2xl: var(--bp-text-2xl);
+  --text-3xl: var(--bp-text-3xl);
+}
+
+@theme {
+  /* 悬浮导航卡片入场动画（原 @keyframes hcIn → animate-hc-in 工具类）；
+     动画非跨端消费 token，留在静态层 */
+  --animate-hc-in: hc-in 0.15s ease;
+
+  @keyframes hc-in {
+    from {
+      opacity: 0;
+      transform: translateX(-6px);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@layer components {
+  /* 单据渲染表（2026-09-28）：只读文档表——单据详情明细、关联单据 mini 表等"读一份
+     固定文书"的场景（用户在找数据 → ProTable 网格；在读文书 → 本类）。视觉吃 --tbl-*
+     token 与另两物种同源；列宽由调用方 colgroup 指定（table-layout: fixed，未指定列均分）。
+     对齐约定：数字列加 .num（右对齐 + tabular-nums 已在表级）、序号/状态列加 .ctr、
+     文本列默认左；打印表不使用本类（物理墨规则不同） */
+  .doc-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: var(--tbl-font-size);
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--tbl-border);
+  }
+  .doc-table th,
+  .doc-table td {
+    height: var(--tbl-row-h);
+    padding: 0 var(--tbl-cell-pad-x);
+    border: 1px solid var(--tbl-border-weak);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .doc-table th {
+    background: var(--tbl-header-bg);
+    font-weight: 500;
+    border-bottom-color: var(--tbl-border);
+  }
+  .doc-table tbody tr:hover td {
+    background: var(--tbl-row-hover);
+  }
+  .doc-table .num {
+    text-align: right;
+  }
+  .doc-table .ctr {
+    text-align: center;
+  }
+  /* 弱色降噪（2026-09-29，与 EntryTable weakWhen 同语义）："有值但无业务含义"的默认值降档
+     （详情页满折扣 100%、免税 0% / ¥0.00）——真实可读可审、视觉退后；— 保留给 null 无数据
+     （自定义行的编码/规格等），两者不再混用 */
+  .doc-table td.is-weak {
+    color: rgba(0, 0, 0, 0.45);
+  }
+  /* 焊接合计条形态（详情页表外合计条）：去底框让位给紧贴的合计条（其自带左/右/下框） */
+  .doc-table.is-flush-bottom {
+    border-bottom: none;
+  }
+  .doc-table.is-flush-bottom tbody tr:last-child td {
+    border-bottom: none;
+  }
+}

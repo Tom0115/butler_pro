@@ -1,0 +1,54 @@
+import type { GlobalThemeOverrides } from 'naive-ui';
+import { fontFamily, palette, radius, semantic, shadow } from './tokens';
+
+// naive-ui 主题覆盖：App.vue 的 n-config-provider 与 api/toast.ts 的 discrete API 共用
+// （discrete 实例在组件树外，此前主题覆盖对它失效——toast 一直是 naive 默认皮）。
+// 全部取值自 styles/tokens.ts 单源；naive 对颜色做 JS 运算（hover 态合成等），
+// 因此这里必须是具体 hex 而非 var()
+export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
+  return {
+    common: {
+      // 交互 accent（blue-600 系）与错误链（red-600 系）
+      primaryColor: semantic.primary,
+      primaryColorHover: semantic.primaryHover,
+      primaryColorPressed: semantic.primaryPressed,
+      primaryColorSuppl: semantic.primarySuppl,
+      errorColor: semantic.error,
+      errorColorHover: semantic.errorHover,
+      errorColorPressed: semantic.errorPressed,
+      errorColorSuppl: semantic.errorHover,
+      // 圆角：md = 控件默认，sm = 小件（tag 等）
+      borderRadius: radius.md,
+      borderRadiusSmall: radius.sm,
+      // 中性骨架：边框/分隔线/各面底色/文字三档（zinc 阶）
+      borderColor: semantic.line,
+      dividerColor: palette.zinc[100],
+      bodyColor: semantic.surface,
+      cardColor: semantic.surface,
+      modalColor: semantic.surface,
+      popoverColor: semantic.surface,
+      tableColor: semantic.surface,
+      tableHeaderColor: semantic.surfaceMuted,
+      textColorBase: semantic.textStrong,
+      textColor1: semantic.textStrong,
+      // naive 次级文字：暂留现网值 zinc-700，颜色口径归一时并入 semantic.textMuted
+      textColor2: palette.zinc[700],
+      textColor3: semantic.textFaint,
+      placeholderColor: semantic.textFaint,
+      iconColor: palette.zinc[500],
+      iconColorHover: palette.zinc[900],
+      iconColorPressed: semantic.textStrong,
+      iconColorDisabled: palette.zinc[300],
+      fontFamily,
+      // 三档阴影与 --bp-shadow-xs/sm/md 同源（naive 弹层默认吃这三档）
+      boxShadow1: shadow.xs,
+      boxShadow2: shadow.sm,
+      boxShadow3: shadow.md,
+    },
+    // 组件级：卡片/弹层走 lg（10px），Tag 走 md（6px）
+    Card: { borderRadius: radius.lg },
+    Dialog: { borderRadius: radius.lg },
+    Modal: { borderRadius: radius.lg },
+    Tag: { borderRadius: radius.md },
+  };
+}

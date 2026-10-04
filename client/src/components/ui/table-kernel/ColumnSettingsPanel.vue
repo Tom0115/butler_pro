@@ -210,20 +210,19 @@ function onPanelMove(evt: MoveEvent): boolean {
 </template>
 
 <style scoped>
-/* --tk-*（table-kernel）变量在本组件自持声明、两处兜齐：入口按钮在宿主表格子树内（popover
-   trigger 不 teleport），面板内容 teleport 到 body——两处都拿不到对方子树的变量继承链
-   （pitfalls ㉛），各自声明一份（主色/高亮浅蓝接全局 token，中性色字面量）。皮肤新增表格
-   token 时无需顾及本面板 */
+/* --tk-*（table-kernel）别名：入口按钮在宿主表格子树内（popover trigger 不 teleport），
+   面板内容 teleport 到 body——两处都直引 :root 全局源（styles/css-vars.ts 注入，沿
+   DOM 树继承不断链，坑 ㉛ 根治位），与宿主表格同值同源 */
 .col-settings {
-  --tk-primary: var(--color-primary, #2563eb);
+  --tk-primary: var(--bp-primary);
   --tk-text-weak: rgba(0, 0, 0, 0.45);
 }
 
 .col-settings-panel {
-  --tk-border: #e8e8e8;
-  --tk-primary: var(--color-primary, #2563eb);
-  --tk-highlight-bg: var(--color-primary-bg, #eff6ff);
-  --tk-text: rgba(0, 0, 0, 0.88);
+  --tk-border: var(--tbl-border);
+  --tk-primary: var(--bp-primary);
+  --tk-highlight-bg: var(--bp-primary-bg);
+  --tk-text: var(--bp-text-body);
   --tk-text-weak: rgba(0, 0, 0, 0.45);
 }
 

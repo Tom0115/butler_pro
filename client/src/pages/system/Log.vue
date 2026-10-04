@@ -120,7 +120,7 @@ function submitSearch() {
           <button
             type="button"
             title="复制"
-            :style="{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-primary)', padding: '2px' }"
+            :style="{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--bp-primary)', padding: '2px' }"
             @click="copyDetail(row.detail)"
           >
             复制

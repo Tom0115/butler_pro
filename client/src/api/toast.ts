@@ -1,6 +1,7 @@
 import { h } from 'vue';
 import { NButton, createDiscreteApi } from 'naive-ui';
 import { dateZhCN, zhCN } from 'naive-ui';
+import { buildNaiveThemeOverrides } from '../styles/naive-theme';
 
 /**
  * B2 错误提示桥（Vue 版）：message/dialog 统一经这里创建的 discrete 实例弹出，
@@ -8,7 +9,13 @@ import { dateZhCN, zhCN } from 'naive-ui';
  * 拦截器"唯一弹点"约定（frontend.md）的落地件。
  */
 const { message, dialog } = createDiscreteApi(['message', 'dialog'], {
-  configProviderProps: { locale: zhCN, dateLocale: dateZhCN },
+  // discrete 实例在 n-config-provider 组件树外，此前主题覆盖对它失效（一直跑 naive
+  // 默认皮）——补传 themeOverrides 收编进主题单源（styles/tokens.ts）
+  configProviderProps: {
+    locale: zhCN,
+    dateLocale: dateZhCN,
+    themeOverrides: buildNaiveThemeOverrides(),
+  },
 });
 
 /** 命令式 dialog（作废/取消单据确认等），组件内请优先使用 confirmWithReason */
