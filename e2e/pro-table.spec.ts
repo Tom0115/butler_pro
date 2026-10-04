@@ -1329,8 +1329,8 @@ test.describe('ProTable display 形态', () => {
     });
     // pointer-events:none = 空态区域零指针反馈/零遮挡（AG Grid overlay 原样）
     expect(geo.pointerEvents).toBe('none');
-    // sticky 钉横向：空表横向滚动查看列头时覆盖层不随内容滚走
-    expect(geo.position).toBe('sticky');
+    // body 层绝对定位（不在滚动容器内：横/纵向滚动都不带走覆盖层）
+    expect(geo.position).toBe('absolute');
     // 相对视口居中（旧占位行按整表宽居中，横向溢出时文案偏出视口）
     expect(geo.centerDx).toBeLessThanOrEqual(1);
     expect(geo.width).toBe(geo.clientW);

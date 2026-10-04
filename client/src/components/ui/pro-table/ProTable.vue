@@ -658,294 +658,308 @@ defineExpose({
       '--pt-idx-w': showIdxCol ? `${idxColWidth}px` : undefined,
     }"
   >
-    <div
-      ref="wrapEl"
-      class="pt-wrap"
-      @scroll="onWrapScroll"
-    >
-      <table
-        ref="tableEl"
-        class="pt-table"
-        :aria-busy="loading ? 'true' : undefined"
+    <div class="pt-body">
+      <div
+        ref="wrapEl"
+        class="pt-wrap"
+        @scroll="onWrapScroll"
       >
-        <caption class="sr-only">
-          {{ caption }}
-        </caption>
-        <colgroup>
-          <col
-            v-if="showSelCol"
-            class="pt-col-sel"
-          >
-          <col
-            v-if="showIdxCol"
-            class="pt-col-idx"
-          >
-          <template
-            v-for="col in displayColumns"
-            :key="col.key"
-          >
+        <table
+          ref="tableEl"
+          class="pt-table"
+          :aria-busy="loading ? 'true' : undefined"
+        >
+          <caption class="sr-only">
+            {{ caption }}
+          </caption>
+          <colgroup>
             <col
-              :ref="resize.setColEl(col.key)"
-              :style="{ width: engine.widthOf(col) }"
-            >
-            <!-- 欠溢出填充列（AG Grid 空白区）：auto 宽承接容器余量，全定宽时渲染 -->
-            <col
-              v-if="renderFiller && col.key === fillerAfterKey"
-              class="pt-col-filler"
-            >
-          </template>
-        </colgroup>
-        <thead>
-          <tr>
-            <!-- 选择列表头：当前页三态全选（翻页/排序后已选保持） -->
-            <th
               v-if="showSelCol"
-              class="pt-lead pt-sel-head"
-              scope="col"
+              class="pt-col-sel"
             >
-              <n-checkbox
-                size="small"
-                :checked="selectAllChecked"
-                :indeterminate="selectAllIndeterminate"
-                aria-label="全选当前页"
-                @update:checked="onSelectAllChange"
-              />
-            </th>
-            <!-- 序号列表头：配置面板入口（关闭入口时回退 #） -->
-            <th
+            <col
               v-if="showIdxCol"
-              class="pt-lead pt-idx"
-              scope="col"
+              class="pt-col-idx"
             >
-              <column-settings-panel
-                v-if="columnSettings"
-                :columns="engine.panelColumns.value"
-                :hidden-keys="engine.hiddenKeys.value"
-                :is-at-default="engine.isAtDefault.value"
-                @toggle="engine.toggleColumn"
-                @order="engine.setOrder"
-                @reset="engine.resetColumns"
-                @pin="onPanelPin"
-              />
-              <template v-else>
-                #
-              </template>
-            </th>
             <template
               v-for="col in displayColumns"
               :key="col.key"
             >
-              <th
-                scope="col"
-                :class="[
-                  alignClass(col.align),
-                  {
-                    'is-col-active': activeColKey === col.key,
-                    'is-sortable': !isEntry && !!col.sorter,
-                    'is-sorted': sortDirOf(col) !== false,
-                    'is-pin-start': engine.pinOf(col.key) === 'start',
-                    'is-pin-end': engine.pinOf(col.key) === 'end',
-                    'is-pin-start-edge': isPinEdge(col, 'start'),
-                    'is-pin-end-edge': isPinEdge(col, 'end'),
-                  },
-                ]"
-                :style="stickyStyle(col)"
-                :aria-sort="
-                  sortDirOf(col) === 'asc'
-                    ? 'ascending'
-                    : sortDirOf(col) === 'desc'
-                      ? 'descending'
-                      : col.sorter
-                        ? 'none'
-                        : undefined
-                "
-                @click="toggleSort(col)"
+              <col
+                :ref="resize.setColEl(col.key)"
+                :style="{ width: engine.widthOf(col) }"
               >
-                <!-- 表头内容容器（AG Grid comp-wrapper 同构）：flex 单行——列窄到容不下时
-                     标题单行截断省略号，永不换行（AG Grid .ag-header-cell-text 同款） -->
-                <div class="pt-th-comp">
-                  <span class="pt-th-label">{{ col.title }}</span>
-                  <!-- 排序指示（lucide 三态） -->
-                  <span
-                    v-if="!isEntry && col.sorter"
-                    class="pt-sort-ind"
-                    :class="`is-${sortDirOf(col) || 'none'}`"
-                    aria-hidden="true"
-                  >
-                    <ui-icon
-                      :name="sortDirOf(col) === 'asc' ? 'arrow-up' : sortDirOf(col) === 'desc' ? 'arrow-down' : 'chevrons-up-down'"
-                      :size="12"
-                    />
-                  </span>
-                </div>
-                <!-- 列宽手柄（AG Grid v36 原生语义）：中心/左固定列挂右缘；右固定列挂左缘且
-                     拖拽方向取反（拖左=加宽）；首列左缘/末列右缘（表格外缘）不挂。ARIA
-                     separator（可聚焦，←→ 微调，左缘手柄方向镜像） -->
-                <button
-                  v-if="hasHandle(col)"
-                  type="button"
-                  class="pt-resizer"
-                  :class="{ 'is-left': isEndPinned(col) }"
-                  :aria-label="handleAriaLabel(col)"
-                  :aria-orientation="'vertical'"
-                  role="separator"
-                  tabindex="-1"
-                  @pointerdown="resize.onResizeStart($event, col, isEndPinned(col))"
-                  @dblclick="resize.onHandleDblclick($event, col)"
-                  @keydown="resize.onHandleKeydown($event, col, isEndPinned(col))"
+              <!-- 欠溢出填充列（AG Grid 空白区）：auto 宽承接容器余量，全定宽时渲染 -->
+              <col
+                v-if="renderFiller && col.key === fillerAfterKey"
+                class="pt-col-filler"
+              >
+            </template>
+          </colgroup>
+          <thead>
+            <tr>
+              <!-- 选择列表头：当前页三态全选（翻页/排序后已选保持） -->
+              <th
+                v-if="showSelCol"
+                class="pt-lead pt-sel-head"
+                scope="col"
+              >
+                <n-checkbox
+                  size="small"
+                  :checked="selectAllChecked"
+                  :indeterminate="selectAllIndeterminate"
+                  aria-label="全选当前页"
+                  @update:checked="onSelectAllChange"
                 />
               </th>
-              <!-- 填充列表头（AG Grid 空白区）：无文案无手柄，行悬停底色照常流过 -->
+              <!-- 序号列表头：配置面板入口（关闭入口时回退 #） -->
               <th
-                v-if="renderFiller && col.key === fillerAfterKey"
-                class="pt-filler"
-                aria-hidden="true"
-              />
-            </template>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="row in rowModel.rows"
-            :key="row.id"
-            :class="{
-              'is-row-active': isEntry && cell.isActiveRow(row.original),
-              'is-selected': !isEntry && selectable && row.getIsSelected(),
-            }"
-            @click="!isEntry && emit('row-click', row.original, row.index)"
-            @dblclick="!isEntry && emit('row-dblclick', row.original, row.index, rowDblclickKey($event))"
-          >
-            <!-- 选择列 -->
-            <td
-              v-if="showSelCol"
-              class="pt-lead pt-sel-cell"
-            >
-              <n-checkbox
-                size="small"
-                :checked="row.getIsSelected()"
-                :aria-label="`选择第 ${row.getDisplayIndex() + 1} 行`"
-                @update:checked="row.toggleSelected()"
-              />
-            </td>
-            <!-- 序号列（entry 另有行内 ⊕⊖） -->
-            <td
-              v-if="showIdxCol"
-              class="pt-lead pt-idx"
-            >
-              <span class="pt-idx-num">{{ (isEntry ? row.index : row.getDisplayIndex()) + 1 }}</span>
-              <span
-                v-if="isEntry && !fixedRows"
-                class="pt-row-ops"
+                v-if="showIdxCol"
+                class="pt-lead pt-idx"
+                scope="col"
               >
-                <button
-                  type="button"
-                  class="pt-row-op is-add"
-                  tabindex="-1"
-                  title="在下方插入一行"
-                  aria-label="在下方插入一行"
-                  @click="cell.requestInsert(row.index + 1)"
+                <column-settings-panel
+                  v-if="columnSettings"
+                  :columns="engine.panelColumns.value"
+                  :hidden-keys="engine.hiddenKeys.value"
+                  :is-at-default="engine.isAtDefault.value"
+                  @toggle="engine.toggleColumn"
+                  @order="engine.setOrder"
+                  @reset="engine.resetColumns"
+                  @pin="onPanelPin"
+                />
+                <template v-else>
+                  #
+                </template>
+              </th>
+              <template
+                v-for="col in displayColumns"
+                :key="col.key"
+              >
+                <th
+                  scope="col"
+                  :class="[
+                    alignClass(col.align),
+                    {
+                      'is-col-active': activeColKey === col.key,
+                      'is-sortable': !isEntry && !!col.sorter,
+                      'is-sorted': sortDirOf(col) !== false,
+                      'is-pin-start': engine.pinOf(col.key) === 'start',
+                      'is-pin-end': engine.pinOf(col.key) === 'end',
+                      'is-pin-start-edge': isPinEdge(col, 'start'),
+                      'is-pin-end-edge': isPinEdge(col, 'end'),
+                    },
+                  ]"
+                  :style="stickyStyle(col)"
+                  :aria-sort="
+                    sortDirOf(col) === 'asc'
+                      ? 'ascending'
+                      : sortDirOf(col) === 'desc'
+                        ? 'descending'
+                        : col.sorter
+                          ? 'none'
+                          : undefined
+                  "
+                  @click="toggleSort(col)"
                 >
-                  <ui-icon
-                    name="plus"
-                    :size="12"
-                    :stroke-width="2.5"
+                  <!-- 表头内容容器（AG Grid comp-wrapper 同构）：flex 单行——列窄到容不下时
+                     标题单行截断省略号，永不换行（AG Grid .ag-header-cell-text 同款） -->
+                  <div class="pt-th-comp">
+                    <span class="pt-th-label">{{ col.title }}</span>
+                    <!-- 排序指示（lucide 三态） -->
+                    <span
+                      v-if="!isEntry && col.sorter"
+                      class="pt-sort-ind"
+                      :class="`is-${sortDirOf(col) || 'none'}`"
+                      aria-hidden="true"
+                    >
+                      <ui-icon
+                        :name="sortDirOf(col) === 'asc' ? 'arrow-up' : sortDirOf(col) === 'desc' ? 'arrow-down' : 'chevrons-up-down'"
+                        :size="12"
+                      />
+                    </span>
+                  </div>
+                  <!-- 列宽手柄（AG Grid v36 原生语义）：中心/左固定列挂右缘；右固定列挂左缘且
+                     拖拽方向取反（拖左=加宽）；首列左缘/末列右缘（表格外缘）不挂。ARIA
+                     separator（可聚焦，←→ 微调，左缘手柄方向镜像） -->
+                  <button
+                    v-if="hasHandle(col)"
+                    type="button"
+                    class="pt-resizer"
+                    :class="{ 'is-left': isEndPinned(col) }"
+                    :aria-label="handleAriaLabel(col)"
+                    :aria-orientation="'vertical'"
+                    role="separator"
+                    tabindex="-1"
+                    @pointerdown="resize.onResizeStart($event, col, isEndPinned(col))"
+                    @dblclick="resize.onHandleDblclick($event, col)"
+                    @keydown="resize.onHandleKeydown($event, col, isEndPinned(col))"
                   />
-                </button>
-                <button
-                  type="button"
-                  class="pt-row-op is-del"
-                  tabindex="-1"
-                  title="删除本行"
-                  aria-label="删除本行"
-                  @click="cell.requestDelete(row.index)"
-                >
-                  <ui-icon
-                    name="minus"
-                    :size="12"
-                    :stroke-width="2.5"
-                  />
-                </button>
-              </span>
-            </td>
-            <template
-              v-for="col in displayColumns"
-              :key="col.key"
+                </th>
+                <!-- 填充列表头（AG Grid 空白区）：无文案无手柄，行悬停底色照常流过 -->
+                <th
+                  v-if="renderFiller && col.key === fillerAfterKey"
+                  class="pt-filler"
+                  aria-hidden="true"
+                />
+              </template>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in rowModel.rows"
+              :key="row.id"
+              :class="{
+                'is-row-active': isEntry && cell.isActiveRow(row.original),
+                'is-selected': !isEntry && selectable && row.getIsSelected(),
+              }"
+              @click="!isEntry && emit('row-click', row.original, row.index)"
+              @dblclick="!isEntry && emit('row-dblclick', row.original, row.index, rowDblclickKey($event))"
             >
+              <!-- 选择列 -->
               <td
-                class="pt-cell"
-                :class="[
-                  alignClass(col.align),
-                  {
-                    'is-active': isEntry && cell.isActive(row.original, col.key),
-                    'is-static': isStatic(col) || (isEntry && cell.isLockedCell(row.original, col)),
-                    'is-locked': isEntry && cell.isLockedCell(row.original, col),
-                    'is-error': isEntry && cellErrorOf(row.index, col.key) !== undefined,
-                    'is-pin-start': engine.pinOf(col.key) === 'start',
-                    'is-pin-end': engine.pinOf(col.key) === 'end',
-                    'is-pin-start-edge': isPinEdge(col, 'start'),
-                    'is-pin-end-edge': isPinEdge(col, 'end'),
-                  },
-                ]"
-                :style="stickyStyle(col)"
-                @click="onCellClick(row.original, row.index, col)"
+                v-if="showSelCol"
+                class="pt-lead pt-sel-cell"
               >
-                <div class="pt-cell-inner">
-                  <slot
-                    v-if="col.slot"
-                    :name="col.slot"
-                    :row="row.original"
-                    :index="row.index"
-                  />
-                  <input
-                    v-else-if="isEntry && cell.isActive(row.original, col.key)"
-                    :ref="(el) => cell.setActiveInputEl(el, row.index, col.key)"
-                    :value="String(row.original[col.key] ?? '')"
-                    class="pt-input"
-                    :placeholder="col.placeholder ?? col.emptyDefault"
-                    :aria-label="col.title"
-                    :inputmode="col.inputMode === 'decimal' ? 'decimal' : col.inputMode"
-                    :aria-autocomplete="col.suggest ? 'list' : undefined"
-                    :aria-expanded="col.suggest ? sgOpen : undefined"
-                    :aria-owns="col.suggest && sgOpen ? 'pt-suggest-layer' : undefined"
-                    :aria-activedescendant="
-                      col.suggest && sgOpen && sgHighlight >= 0 ? `pt-suggest-opt-${sgHighlight}` : undefined
-                    "
-                    :aria-invalid="cellErrorOf(row.index, col.key) !== undefined ? 'true' : undefined"
-                    autocomplete="off"
-                    @input="onCellInput($event, row.original, row.index, col)"
-                    @keydown="onCellKeydown($event, row.index, col)"
-                    @keydown.esc="onCellKeydownEscape"
-                    @blur="onCellBlur($event, row.index, col)"
-                  >
-                  <span
-                    v-else
-                    class="pt-text"
-                    :class="{
-                      'is-blank': !cellText(row.original, col),
-                      'is-weak': col.weakWhen?.(row.original) ?? false,
-                      'is-zero-warn': isZeroValue(row.original, col) || warnBelowText(row.original, col) != null,
-                    }"
-                    :data-placeholder="col.placeholder ?? col.emptyDefault"
-                    :title="cellErrorOf(row.index, col.key) ?? warnBelowText(row.original, col) ?? displayTitle(row.original, col)"
-                  >
-                    {{ isEntry ? cellText(row.original, col) : cellText(row.original, col) || '—' }}
-                  </span>
-                </div>
+                <n-checkbox
+                  size="small"
+                  :checked="row.getIsSelected()"
+                  :aria-label="`选择第 ${row.getDisplayIndex() + 1} 行`"
+                  @update:checked="row.toggleSelected()"
+                />
               </td>
-              <!-- 填充列数据格：空白格身，行悬停/已选底色照常流过（AG Grid 空白区同款） -->
+              <!-- 序号列（entry 另有行内 ⊕⊖） -->
               <td
-                v-if="renderFiller && col.key === fillerAfterKey"
-                class="pt-filler"
-                aria-hidden="true"
-              />
-            </template>
-          </tr>
-        </tbody>
-      </table>
-      <!-- 空态覆盖层（display，表后）：AG Grid ag-overlay-no-rows / MUI GridNoRowsOverlay
-           同构——让开吸顶表头、相对视口居中（sticky 双轴钉住：横向滚动表头时不随内容滚走）、
-           pointer-events:none 永不拦截指针（无行 hover 反馈、不挡表头排序/列宽手柄）；
-           loading 遮罩优先于空态（加载中不算空） -->
+                v-if="showIdxCol"
+                class="pt-lead pt-idx"
+              >
+                <span class="pt-idx-num">{{ (isEntry ? row.index : row.getDisplayIndex()) + 1 }}</span>
+                <span
+                  v-if="isEntry && !fixedRows"
+                  class="pt-row-ops"
+                >
+                  <button
+                    type="button"
+                    class="pt-row-op is-add"
+                    tabindex="-1"
+                    title="在下方插入一行"
+                    aria-label="在下方插入一行"
+                    @click="cell.requestInsert(row.index + 1)"
+                  >
+                    <ui-icon
+                      name="plus"
+                      :size="12"
+                      :stroke-width="2.5"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    class="pt-row-op is-del"
+                    tabindex="-1"
+                    title="删除本行"
+                    aria-label="删除本行"
+                    @click="cell.requestDelete(row.index)"
+                  >
+                    <ui-icon
+                      name="minus"
+                      :size="12"
+                      :stroke-width="2.5"
+                    />
+                  </button>
+                </span>
+              </td>
+              <template
+                v-for="col in displayColumns"
+                :key="col.key"
+              >
+                <td
+                  class="pt-cell"
+                  :class="[
+                    alignClass(col.align),
+                    {
+                      'is-active': isEntry && cell.isActive(row.original, col.key),
+                      'is-static': isStatic(col) || (isEntry && cell.isLockedCell(row.original, col)),
+                      'is-locked': isEntry && cell.isLockedCell(row.original, col),
+                      'is-error': isEntry && cellErrorOf(row.index, col.key) !== undefined,
+                      'is-pin-start': engine.pinOf(col.key) === 'start',
+                      'is-pin-end': engine.pinOf(col.key) === 'end',
+                      'is-pin-start-edge': isPinEdge(col, 'start'),
+                      'is-pin-end-edge': isPinEdge(col, 'end'),
+                    },
+                  ]"
+                  :style="stickyStyle(col)"
+                  @click="onCellClick(row.original, row.index, col)"
+                >
+                  <div class="pt-cell-inner">
+                    <slot
+                      v-if="col.slot"
+                      :name="col.slot"
+                      :row="row.original"
+                      :index="row.index"
+                    />
+                    <input
+                      v-else-if="isEntry && cell.isActive(row.original, col.key)"
+                      :ref="(el) => cell.setActiveInputEl(el, row.index, col.key)"
+                      :value="String(row.original[col.key] ?? '')"
+                      class="pt-input"
+                      :placeholder="col.placeholder ?? col.emptyDefault"
+                      :aria-label="col.title"
+                      :inputmode="col.inputMode === 'decimal' ? 'decimal' : col.inputMode"
+                      :aria-autocomplete="col.suggest ? 'list' : undefined"
+                      :aria-expanded="col.suggest ? sgOpen : undefined"
+                      :aria-owns="col.suggest && sgOpen ? 'pt-suggest-layer' : undefined"
+                      :aria-activedescendant="
+                        col.suggest && sgOpen && sgHighlight >= 0 ? `pt-suggest-opt-${sgHighlight}` : undefined
+                      "
+                      :aria-invalid="cellErrorOf(row.index, col.key) !== undefined ? 'true' : undefined"
+                      autocomplete="off"
+                      @input="onCellInput($event, row.original, row.index, col)"
+                      @keydown="onCellKeydown($event, row.index, col)"
+                      @keydown.esc="onCellKeydownEscape"
+                      @blur="onCellBlur($event, row.index, col)"
+                    >
+                    <span
+                      v-else
+                      class="pt-text"
+                      :class="{
+                        'is-blank': !cellText(row.original, col),
+                        'is-weak': col.weakWhen?.(row.original) ?? false,
+                        'is-zero-warn': isZeroValue(row.original, col) || warnBelowText(row.original, col) != null,
+                      }"
+                      :data-placeholder="col.placeholder ?? col.emptyDefault"
+                      :title="cellErrorOf(row.index, col.key) ?? warnBelowText(row.original, col) ?? displayTitle(row.original, col)"
+                    >
+                      {{ isEntry ? cellText(row.original, col) : cellText(row.original, col) || '—' }}
+                    </span>
+                  </div>
+                </td>
+                <!-- 填充列数据格：空白格身，行悬停/已选底色照常流过（AG Grid 空白区同款） -->
+                <td
+                  v-if="renderFiller && col.key === fillerAfterKey"
+                  class="pt-filler"
+                  aria-hidden="true"
+                />
+              </template>
+            </tr>
+          </tbody>
+        </table>
+        <!-- 候选下拉层（entry；子组件纯展示，Teleport 到 body 的 fixed 层） -->
+        <pro-suggest-layer
+          v-if="isEntry && sgOpen && activeSuggest"
+          :suggest="activeSuggest"
+          :items="sgItems"
+          :highlight="sgHighlight"
+          :keyword="sgKeyword"
+          :loading="sgLoading"
+          :truncated="sgTruncated"
+          :pos-style="sgStyle"
+          @hover="sgHighlight = $event"
+          @pick="pickSuggest"
+        />
+      </div>
+      <!-- 空态覆盖层（display，数据区锚定）：AG Grid ag-overlay-no-rows / MUI GridNoRowsOverlay
+           同构——住在 body 层（wrap 的兄弟，不在滚动容器内：横向/纵向滚动都不带走它）、
+           让开吸顶表头、与数据区同框居中（非表格宽居中）、pointer-events:none 永不拦截指针 -->
       <div
         v-if="!isEntry && !loading && rowModel.rows.length === 0"
         class="pt-empty"
@@ -956,28 +970,16 @@ defineExpose({
         />
         <span>{{ empty }}</span>
       </div>
-      <!-- 候选下拉层（entry；子组件纯展示，Teleport 到 body 的 fixed 层） -->
-      <pro-suggest-layer
-        v-if="isEntry && sgOpen && activeSuggest"
-        :suggest="activeSuggest"
-        :items="sgItems"
-        :highlight="sgHighlight"
-        :keyword="sgKeyword"
-        :loading="sgLoading"
-        :truncated="sgTruncated"
-        :pos-style="sgStyle"
-        @hover="sgHighlight = $event"
-        @pick="pickSuggest"
-      />
-    </div>
-    <!-- 加载遮罩（对接 isFetching 惯例）：wrap 上的半透明层 + spinner，不卸载内容 -->
-    <div
-      v-if="loading"
-      class="pt-loading"
-      role="status"
-      aria-label="加载中"
-    >
-      <span class="pt-loading-spin" />
+      <!-- 加载遮罩（数据区锚定，分页条不入蒙层——antd Spin 同款）：与空态同框，
+           spinner 中心即空态图标中心（加载→空切换零跳动） -->
+      <div
+        v-if="loading"
+        class="pt-loading"
+        role="status"
+        aria-label="加载中"
+      >
+        <span class="pt-loading-spin" />
+      </div>
     </div>
     <!-- 表外固定合计条（与列解耦）：单据级/列表级汇总不随列序/显隐/横滚移动 -->
     <div
@@ -1061,6 +1063,17 @@ defineExpose({
   --pt-cell-pad-x: 12px;
   --pt-row-hover: #f9f9f9;
   --pt-hairline: #f0f0f0;
+}
+
+/* ---- 数据区（滚动容器 + 覆盖层锚）---- */
+/* body 是 wrap 的定位锚父（antd Spin 包裹层同构）：空态/加载遮罩作为它的绝对定位子级，
+   不在滚动容器内——横/纵向滚动都不带走，且天然只框数据区（分页条/合计条不入镜） */
+.pt-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ---- 滚动容器 ---- */
@@ -1565,19 +1578,20 @@ defineExpose({
 }
 
 /* ---- 空态覆盖层（display，AG Grid overlay 同构）---- */
-/* 表后自然流位 = 表头正下方，height 填满剩余视口；sticky left:0 钉住横向——空表仍可横向
-   滚动查看全部列头（行业一致，滚动条保留），覆盖层不随内容滚走；宽=视口宽（块级填充），
+/* body 层绝对定位（不在滚动容器内，横/纵向滚动都不带走）；让开吸顶表头、框满剩余数据区，
    文案相对视口居中（旧占位行按整表宽居中，横向溢出时偏出视口）。pointer-events:none =
    无 hover 反馈、不挡任何指针行为；层在表头（z2/3）之下 */
 .pt-empty {
-  position: sticky;
+  position: absolute;
+  top: var(--pt-row-h);
   left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: calc(100% - var(--pt-row-h));
   color: var(--pt-text-weak);
   pointer-events: none;
 }
@@ -1586,10 +1600,15 @@ defineExpose({
   font-size: 13px;
 }
 
-/* ---- 加载遮罩 ---- */
+/* ---- 加载遮罩（对接 isFetching 惯例）：与空态同框（同一矩形内居中）——圆圈中心即
+   空态图标中心，加载→空切换零跳动；数据区锚定，分页条不入蒙层（antd Spin 同款），
+   表头保持可见可交互（AG Grid overlay 居表头之下同款） ---- */
 .pt-loading {
   position: absolute;
-  inset: 0;
+  top: var(--pt-row-h);
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 5;
   display: flex;
   align-items: center;
