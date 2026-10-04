@@ -202,6 +202,13 @@ const firstColKey = computed(() => displayColumns.value[0]?.key ?? null);
 // 挂左缘且方向取反（.ag-grid-pinned-right-cells 定位规则同构，非首列）
 const isEndPinned = (col: ProColumn) => engine.pinOf(col.key) === 'end';
 
+// 末列（非右固定）：手柄钳制为全内置（is-last）——单表结构里绝对定位外伸会计入可滚动
+// 区域，骑界 3px 会把 scrollWidth 撑大、滚到最右时表格右缘与滚动条间留 3px 白缝
+const lastColKey = computed(() => {
+  const cols = displayColumns.value;
+  return cols.length ? cols[cols.length - 1]!.key : null;
+});
+
 function hasHandle(col: ProColumn): boolean {
   if (col.resizable === false) return false;
   return !isEndPinned(col) || col.key !== firstColKey.value;
@@ -796,7 +803,10 @@ defineExpose({
                     v-if="hasHandle(col)"
                     type="button"
                     class="pt-resizer"
-                    :class="{ 'is-left': isEndPinned(col) }"
+                    :class="{
+                      'is-left': isEndPinned(col),
+                      'is-last': !isEndPinned(col) && col.key === lastColKey,
+                    }"
                     :aria-label="handleAriaLabel(col)"
                     :aria-orientation="'vertical'"
                     role="separator"
@@ -1273,6 +1283,18 @@ defineExpose({
 .pt-resizer.is-left::after {
   right: auto;
   left: 3px;
+}
+
+/* 末列（非右固定）手柄钳制为全内置：单表结构里绝对定位外伸计入可滚动区域——骑界 3px 会
+   把 scrollWidth 撑大，滚到最右时表格右缘与滚动条间留 3px 白缝（AG Grid 多容器结构手柄
+   不在滚动元素内、不付此代价）。命中区等宽 8px 整体内移、刻度贴边界位置不变，外伸那 3px
+   本就压在滚动条 gutter 上无可抓实处，钳掉零损失 */
+.pt-resizer.is-last {
+  right: 0;
+}
+
+.pt-resizer.is-last::after {
+  right: 0;
 }
 
 /* 键盘焦点刻度主色：超出 AG Grid 的可达性补充（本表手柄支持 ←→ 微调，焦点必须可见；

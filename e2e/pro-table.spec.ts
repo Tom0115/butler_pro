@@ -1330,6 +1330,8 @@ test.describe('ProTable display 形态', () => {
     const actionsHandle = page.locator(`${DT} thead th`, { hasText: '操作' }).locator('.pt-resizer');
     await expect(actionsHandle).toHaveCount(1);
     await expect(actionsHandle).not.toHaveClass(/is-left/);
+    // 末列手柄全内置（is-last）：外伸不撑 scrollWidth
+    await expect(actionsHandle).toHaveClass(/is-last/);
     await expect(page.locator(`${DT} thead .pt-resizer.is-left`)).toHaveCount(0);
     // 9 列数据列全有右缘手柄（首列左缘除外——外缘规则仅存于首列左缘）
     await expect(page.locator(`${DT} thead .pt-resizer`)).toHaveCount(9);
@@ -1352,6 +1354,24 @@ test.describe('ProTable display 形态', () => {
       return cols[ths.findIndex((t) => t.textContent.trim() === '操作')].style.width;
     });
     expect(width).toBe('160px'); // 120 + 40
+
+    // 3px 缝隙根除：收窄制造溢出、滚到最右——表格右缘与滚动条零缝隙（修复前骑界外伸
+    // 计入可滚动区域，scrollWidth 多 3px、滚到最右留 3px 白缝）
+    await page.evaluate(() => {
+      const wrap = document.querySelector('#display-local .pt-wrap');
+      wrap.style.minWidth = '0px';
+      wrap.style.width = '600px';
+      wrap.scrollLeft = 99999;
+    });
+    await page.waitForTimeout(100);
+    const gap = await page.evaluate(() => {
+      const root = document.querySelector('#display-local .pt-root');
+      const wrap = root.querySelector('.pt-wrap');
+      const table = root.querySelector('.pt-table');
+      const wr = wrap.getBoundingClientRect();
+      return Math.round(wr.left + wrap.clientWidth - table.getBoundingClientRect().right);
+    });
+    expect(gap).toBe(0);
   });
 
   test('面板固定列：固定到左侧 → 列头入固定区，取消固定 → 移除', async ({ page }) => {
