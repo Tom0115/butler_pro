@@ -76,11 +76,11 @@ function onDragEnd() {
 </script>
 
 <template>
-  <!-- shadcn 扁平页签（shadcn-admin 浏览器页签同款语言）：单层结构——浮岛卡上直接铺
-       rounded-md 页签，不做嵌套轨道（双层圆角矩形叠加是上一版"显小显乱"的根源，2026-10-05
-       用户走查否决轨道方案）；激活/悬停同用主色浅底配方（bg-primary/10 + text-primary，
-       与侧栏同一 accent 语言），尺寸放大一档（卡 44 / 页签 32 / 正文 14px） -->
-  <div class="flex h-[44px] flex-none items-center rounded-lg border border-zinc-200 bg-white px-[10px] shadow-xs overflow-hidden">
+  <!-- 岛头模式（2026-10-05 单岛结构）：不再是一张独立浮岛卡，而是主岛的头——去自带
+       border/shadow/rounded-lg，换成 border-b 弱线与内容一体（浏览器/VS Code 页签同构，
+       消除两卡间的灰河分离感）；顶部圆角自持 rounded-t-inner-xl（嵌岛 12px 内径）。
+       页签仍是 shadcn 扁平药丸：激活/悬停 = bg-primary/10 + 主色文字（与侧栏同一 accent 语言） -->
+  <div class="flex h-[44px] flex-none items-center rounded-t-inner-xl border-b border-zinc-100 bg-white px-[10px]">
     <div
       ref="stripRef"
       class="relative flex min-w-0 flex-1 items-center gap-[4px] overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

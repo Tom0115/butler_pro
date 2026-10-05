@@ -16,9 +16,13 @@ const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.per
 </script>
 
 <template>
-  <!-- shadcn 框架模式（2026-10-04）：侧栏通到顶（品牌入驻侧栏头，SidebarHeader 模式），
-       顶栏只跨内容区；工作区 12px 环衬 + gap-12 统一刻度（用户走查后自 16px 收紧），
-       页签条与主区皆为浮岛卡片（rounded-xl + 边框 + shadow-xs，dashboard-01 同构） -->
+  <!-- shadcn 框架模式（2026-10-04）：侧栏通到顶（品牌入驻侧栏头，SidebarHeader 模式），顶栏只跨内容区；
+       工作区 12px 环衬。单岛结构（2026-10-05 用户走查：页签条与内容两张浮岛间的灰河有分离感）：
+       行业惯例（浏览器/VS Code/shadcn-admin）页签直接贴内容容器——岛本体（rounded-xl + 边框 +
+       shadow-xs）承载全部 chrome，页签条 = 岛头（自带 border-b 弱线），main 填充岛身，页签与内容
+       零间距一体。岛不加 overflow-hidden：FormShell 的滚动条轨道要悬挂出岛入右侧灰缝（railInset
+       负值）；顶部圆角由页签条自持 rounded-t-inner-xl，底角由各页白根自持（8c1c187 配方），
+       最外层布局根仍有 overflow-hidden 兜底 -->
   <div class="flex h-screen overflow-hidden">
     <app-sidebar-nav
       :menus="menus"
@@ -26,21 +30,20 @@ const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.per
     />
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden bg-zinc-100">
       <app-header />
-      <div class="flex min-h-0 flex-1 flex-col gap-[12px] overflow-hidden p-[12px]">
-        <app-tab-bar />
-        <!-- 不加 overflow-hidden：FormShell 的滚动条轨道要悬挂到卡片右侧灰缝里（railInset 负值），
-             卡片自身裁剪会把出界 rail 裁掉；圆角由 main 自身背景呈现不受影响，各页溢出由页内
-             滚动容器自持（ListShell/DataTable/EntryTable wrap），最外层布局根仍有 overflow-hidden 兜底 -->
-        <main class="flex min-h-0 flex-1 rounded-xl border border-zinc-200 bg-white shadow-xs">
-          <router-view v-slot="{ Component }">
-            <keep-alive :include="tabbar.cachedNames">
-              <component
-                :is="Component"
-                :key="route.fullPath"
-              />
-            </keep-alive>
-          </router-view>
-        </main>
+      <div class="flex min-h-0 flex-1 flex-col p-[12px]">
+        <div class="flex min-h-0 flex-1 flex-col rounded-xl border border-zinc-200 bg-white shadow-xs">
+          <app-tab-bar />
+          <main class="flex min-h-0 flex-1">
+            <router-view v-slot="{ Component }">
+              <keep-alive :include="tabbar.cachedNames">
+                <component
+                  :is="Component"
+                  :key="route.fullPath"
+                />
+              </keep-alive>
+            </router-view>
+          </main>
+        </div>
       </div>
     </div>
   </div>
