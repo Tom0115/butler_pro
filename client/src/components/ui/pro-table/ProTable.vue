@@ -1446,28 +1446,29 @@ defineExpose({
   background: var(--bp-surface);
 }
 
-/* ---- entry 行操作：悬停时右侧淡入叠加，序号左移让位但不消失 ---- */
+/* ---- entry 行操作：悬停时居中换位（序号隐藏、⊕⊖ 居中现身），零过渡动画 ----
+   （2026-10-05 用户走查：右置按钮组 + 序号左移滑移 + 淡入淡出"显得难受"——撤动画、
+   换回居中换位的瞬时交互；固定行形态无 ⊕⊖，序号恒显） */
 .pt-idx-num {
   font-variant-numeric: tabular-nums;
-  transition: transform 0.15s ease;
 }
 
-/* 序号让位 = 左移 22px（1~2 位序号与右段按钮组不重叠），绝不隐藏 */
 .pt-root:not(.is-fixed-rows) .pt-table tbody tr:hover .pt-idx-num {
-  transform: translateX(-22px);
+  opacity: 0;
 }
 
 .pt-row-ops {
   position: absolute;
   top: 0;
-  right: 4px;
+  right: 0;
   bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s ease;
 }
 
 .pt-table tbody tr:hover .pt-row-ops {
