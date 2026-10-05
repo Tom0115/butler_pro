@@ -66,7 +66,7 @@ async function onFinish() {
 <template>
   <div style="max-width: 420px; margin: 80px auto; padding: 0 16px">
     <!-- shadcn Card 原生配方（与仪表盘卡同构）：rounded-xl + border + py-24 + 区块 px-24 + shadow-sm -->
-    <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+    <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
       <div class="flex flex-col gap-[8px] px-[24px]">
         <h4 class="text-lg font-semibold leading-none">
           修改密码

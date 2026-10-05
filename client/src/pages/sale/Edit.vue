@@ -193,7 +193,7 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
       />
 
       <!-- shadcn Card 配方（无标题卡：仅内容区块，p-24） -->
-      <div class="mt-[16px] rounded-xl border border-zinc-200 bg-white p-[24px] shadow-sm">
+      <div class="mt-[16px] rounded-xl border border-zinc-200 bg-white p-[24px]">
         <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
           <div>
             <span>折前价税合计</span>

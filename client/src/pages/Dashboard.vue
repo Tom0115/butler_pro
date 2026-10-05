@@ -91,11 +91,12 @@ const latestColumns: ProColumn[] = [
 
 <template>
   <n-scrollbar class="h-full">
-    <!-- 卡片 = shadcn Card 原生配方（2026-10-05 用户点名对齐）：rounded-xl + border +
-         py-24 + 区块 px-24 + 标题/内容 gap-24 + shadow-sm，无分隔线的留白驱动层次
-         （naive NCard 小卡是紧凑 antd 风，已整体退役） -->
+    <!-- 卡片 = shadcn Card 配方（2026-10-05 用户点名对齐）：rounded-xl + border +
+         py-24 + 区块 px-24 + 标题/内容 gap-24，无分隔线的留白驱动层次；
+         阴影规则（同日用户走查"阴影太重"定稿）：岛内嵌套面不带 shadow（岛 = 全站唯一
+         浮层，多层堆叠显重），瓦片悬停微升 shadow-sm（elevation on demand） -->
     <div class="flex flex-col gap-[16px] px-[20px] pt-[20px] pb-[32px]">
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           关键数据
         </div>
@@ -104,7 +105,7 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           常用功能
         </div>
@@ -119,17 +120,17 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           待办提醒
         </div>
         <!-- 统计瓦片 = shadcn stat card：label text-sm muted + 数值 text-2xl bold，
-             hover 阴影升档（transition-shadow hover:shadow-md，shadcn 可点卡惯例） -->
+             静止态仅边框，悬停微升 shadow-sm -->
         <div class="grid grid-cols-4 gap-[16px] px-[24px]">
           <div
             v-for="t in todos"
             :key="t.label"
-            class="flex cursor-pointer flex-col gap-[8px] rounded-xl border border-zinc-200 bg-white p-[24px] shadow-sm transition-shadow hover:shadow-md"
+            class="flex cursor-pointer flex-col gap-[8px] rounded-xl border border-zinc-200 bg-white p-[24px] transition-shadow hover:shadow-sm"
             @click="go(t.path)"
           >
             <span class="text-sm text-zinc-500">{{ t.label }}</span>
@@ -143,7 +144,7 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           近 30 天销售趋势
         </div>
@@ -156,7 +157,7 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           今日最新销售单
         </div>
