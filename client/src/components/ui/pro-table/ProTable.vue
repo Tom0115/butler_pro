@@ -1509,14 +1509,11 @@ defineExpose({
   left: 0;
 }
 
+/* 序号列左缘不画线：岛框即表格左缘（2026-10-05 岛化前此线是 entry 的表左框，与岛框
+   同色相邻成 2px 叠带——用户指认"左边 border 很深"；display 无 sel 列时它也在左缘、
+   原本就是 none；两形态统一由岛框接管） */
 .pt-table .pt-idx {
   left: var(--pt-sel-w, 0px);
-  border-left: 1px solid var(--pt-border);
-}
-
-/* display：前导列之间无竖线（checkbox 右侧的 border-left 不画）；entry 保留（满格线形态） */
-.mode-display .pt-table .pt-idx {
-  border-left: none;
 }
 
 .pt-table td.pt-idx {
@@ -1715,7 +1712,10 @@ defineExpose({
   content: '';
   position: absolute;
   top: 0;
-  bottom: -1px;
+  /* bottom 不外伸：-1px 会在末行戳出表底 1px 计入 scrollHeight，岛化吃掉旧 2px 余量后
+     暴露成幽灵竖向滚动条（2026-10-05 开单页实测 scrollH 307 vs 内容 306，二分定位
+     至本伪元素）；inset 阴影横向渐隐，底缘 1px 无视觉意义 */
+  bottom: 0;
   right: -36px;
   width: 36px;
   pointer-events: none;
@@ -1727,7 +1727,7 @@ defineExpose({
   content: '';
   position: absolute;
   top: 0;
-  bottom: -1px;
+  bottom: 0;
   left: -36px;
   width: 36px;
   pointer-events: none;
