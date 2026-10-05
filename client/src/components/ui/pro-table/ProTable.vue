@@ -718,7 +718,10 @@ defineExpose({
   <div
     ref="rootEl"
     class="pt-root"
-    :class="[isEntry ? 'mode-entry' : 'mode-display', { 'is-fixed-rows': isEntry && fixedRows }]"
+    :class="[
+      isEntry ? 'mode-entry' : 'mode-display',
+      { 'is-fixed-rows': isEntry && fixedRows, 'has-summary': summary != null },
+    ]"
     :style="{
       '--pt-sel-w': showSelCol ? `${SEL_COL_WIDTH}px` : undefined,
       '--pt-idx-w': showIdxCol ? `${idxColWidth}px` : undefined, }"
@@ -1238,25 +1241,31 @@ defineExpose({
   color: var(--pt-text);
   text-align: left;
   user-select: none;
-  border-top: 1px solid var(--pt-border);
   border-bottom: 1px solid var(--pt-border);
 }
 
-/* display 表格岛（2026-10-05 用户预览效果）：shadcn 官方 data-table 容器定式
-   overflow-hidden + rounded-md + border——body 层即岛（含滚动条/空态/加载层），表头带
-   zinc-50 被裁出圆角；嵌套递减：main 14 → 页根 13 → 表格岛 8（token --bp-radius-md） */
-.mode-display .pt-body {
+/* 表格岛（2026-10-05 双形态定稿：display 先行、销售开单随后点名对齐）——shadcn 官方
+   data-table 容器定式 overflow-hidden + rounded-md + border，body 层即岛（含滚动条/
+   空态/加载层），表头带 zinc-50 被裁出圆角；嵌套递减：main 14 → 页根 13 → 表格岛 8
+   （token --bp-radius-md）。entry 保留开单必备（满格线/激活格描边/34 行密度），外缘
+   格线让位岛框（见 mode-entry 外缘规则）；焊接合计条时岛收上圆角、合计条收底圆角拼合 */
+.pt-body {
   overflow: hidden;
   border: 1px solid var(--pt-border);
   border-radius: var(--bp-radius-md);
   background: var(--bp-surface);
 }
 
-/* display 表头 500/14px：shadcn TableHead 源码 font-medium，与正文同字重靠行高与底色分层；
-   th 自绘顶部框线退役（框职责移交岛边框），表头下缘线保留 */
+/* 焊接合计条时的岛拼合：岛去底框、底角让位（合计条侧框续岛侧框、自收底圆角） */
+.pt-root.has-summary .pt-body {
+  border-bottom: none;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* display 表头 500/14px：shadcn TableHead 源码 font-medium，与正文同字重靠行高与底色分层 */
 .mode-display .pt-table th {
   font-weight: 500;
-  border-top: none;
 }
 
 .mode-entry .pt-table th {
@@ -1428,6 +1437,18 @@ defineExpose({
 .mode-entry .pt-table td {
   border-right: 1px solid var(--pt-border-weak);
   border-bottom: 1px solid var(--pt-border-weak);
+}
+
+/* entry 外缘格线让位岛框（2026-10-05 岛化）：末列右线/末行底线紧贴岛边框成双线
+  （表头末列右线是强线、与岛框同色最明显）——岛框即外缘，内部格线照常；填充列
+   （无右线）为 last-child 时规则落其上属无害空转 */
+.mode-entry .pt-table th:last-child,
+.mode-entry .pt-table td:last-child {
+  border-right: none;
+}
+
+.mode-entry .pt-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 .mode-display .pt-table td {
@@ -1798,6 +1819,8 @@ defineExpose({
   border-left: 1px solid var(--pt-border);
   border-right: 1px solid var(--pt-border);
   border-bottom: 1px solid var(--pt-border);
+  /* 与岛拼合的底角（2026-10-05 岛化）：侧框续岛侧框、底角收岛同值圆角 */
+  border-radius: 0 0 var(--bp-radius-md) var(--bp-radius-md);
   font-size: var(--bp-text-lg);
   white-space: nowrap;
 }
