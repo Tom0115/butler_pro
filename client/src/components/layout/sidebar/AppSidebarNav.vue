@@ -41,7 +41,7 @@ function go(path: string) {
 </script>
 
 <template>
-  <aside class="relative z-20 flex w-[100px] flex-none flex-col border-r border-zinc-200 bg-zinc-50">
+  <aside class="relative z-20 flex w-[100px] flex-none flex-col border-r border-zinc-200 bg-white">
     <!-- 品牌头（shadcn SidebarHeader 模式）：侧栏通到顶，64px 与顶栏同高、下缘线对齐顶栏分隔线；
          品牌章用主色（bg-primary）承接 accent -->
     <div class="flex h-[64px] flex-none items-center justify-center border-b border-zinc-200">
@@ -56,7 +56,9 @@ function go(path: string) {
     <n-scrollbar
       class="min-h-0 flex-1 overflow-visible! [&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]"
     >
-      <nav class="flex-1 py-[12px]">
+      <!-- shadcn SidebarMenu 原生配方：项不贴边——容器 px-[8px] 让圆角药丸与侧栏两缘留白，
+           项间 gap-[4px] 呼吸缝（通栏贴边 + 圆角是"贴边不好看"的根源，2026-10-05 用户走查） -->
+      <nav class="flex flex-1 flex-col gap-[4px] px-[8px] py-[12px]">
         <!-- shadcn Sidebar 菜单语言：rounded-md 项；悬停与展开态（openKey）同用主色浅底 +
              主色文字承 accent（bg-primary/10 走 color-mix 随 token 联动）——直达项（首页）
              无弹卡激活态，悬停主色是它唯一的 accent 反馈（2026-10-05 用户走查定稿），无缩放动效 -->
