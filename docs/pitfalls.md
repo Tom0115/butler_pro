@@ -88,6 +88,14 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
 
+**54 伪元素外伸计入 scrollHeight——"幽灵滚动条"靠余量遮丑，包裹层吃掉余量即暴露（2026-10-05 ProTable 岛化）**
+
+- 症状：开单表格收圆角岛（border 2px）后，内容明明一屏放得下却出现竖向滚动条；实测 wrap scrollHeight 307 vs 全部后代 maxBottom 306——多出的 1px 不属于任何元素盒
+- 根因：`is-pin-start-edge::after` 外挂阴影条 `bottom: -1px` 向下外伸 1px——中间行被下一行盖住无害，末行戳出表底计入可滚动溢出。岛化前 wrap 恰有 2px 富余（306+1=307 ≤ 308）遮丑；岛边框吃掉 2px 后 clientHeight 306 < 307 溢出暴露。1px 的 UI 外伸代码零成本潜伏，直到任何布局收紧（加边框/改密度/换字号）才引爆
+- 排查路径（本次可复用）：scrollH 与内容高差值定位"隐形溢出"→ 逐后代 maxBottom 扫描无果（伪元素不在 querySelectorAll 里）→ 转 display:none 二分：藏 thead/tbody/逐行/逐格收网到具体元素，再对元素逐属性旋钮（position/height/overflow 全无效而藏盒子有效 = 伪元素嫌疑）→ 读伪元素规则见 bottom:-1px。注意二分实验要隔离恢复（逐次还原），累积式隐藏会误读（本次 noTd12 实为全格藏空）
+- 处置：bottom 归 0（inset 阴影横向渐隐，底缘 1px 无视觉作用），is-pin-end-edge::before 同款同修；阴影激活机制（is-scroll-start 类 + 双帧后才可读）复测正常
+- 教训：绝对定位元素的"外伸"（负 inset/负 margin）都计入滚动容器的可滚动区域，即便 overflow:hidden 剪掉其视觉；滚动条的真伪判据 = scrollHeight 对比内容实际高度，而"实际高度"要扫伪元素
+
 **53 CSS 注释内的 `*/` 序列会提前闭合注释、毒化后续规则——token 名连写是高危源（2026-10-04 样式架构统一期）**
 
 - 症状：ProTable 重构 token 注释后 e2e 空态用例挂（`.pt-empty` 元素在但 Playwright 判 hidden），页面其余规则全部正常；实测 `.pt-root` 基础规则整条消失（computed display:block/position:static），且该组件 scoped 样式**整体丢失 data-v 后缀**（vue 编译器放弃了 scoped 改写，全量回退原始 CSS）
