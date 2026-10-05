@@ -1379,6 +1379,35 @@ defineExpose({
   background-color: var(--pt-primary);
 }
 
+/* ---- display 形态手柄（2026-10-05 用户走查"与表格不搭"重设计；entry 暂保留常驻刻度）----
+   AG Grid Quartz / TanStack shadcn 官方例同语言：静止隐形，表头悬停显 1px 发丝线
+   （贴列边界、上下内缩 20%），拖拽中主色加高。原常驻深色刻度（2px×30% @rgba.25）在
+   已 shadcn 化的无线表头（无竖线 + medium 字重 + zinc-50 底）上是一排突兀的浮珠 */
+.mode-display .pt-resizer::after {
+  width: 1px;
+  height: 60%;
+  top: 20%;
+  background-color: var(--pt-scroll-thumb);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.mode-display .pt-table th:hover .pt-resizer::after {
+  opacity: 1;
+}
+
+.mode-display .pt-resizer:focus-visible::after {
+  opacity: 1;
+}
+
+/* 拖拽中：主色 + 加高（AG Grid 抓取态同款强调） */
+.mode-display .pt-resizer.is-resizing::after {
+  opacity: 1;
+  background-color: var(--pt-primary);
+  height: 80%;
+  top: 10%;
+}
+
 /* ---- 欠溢出填充列（AG Grid 空白区等价，常驻 0/auto）---- */
 /* 格身不画右线（相邻列已有自己的边线，0 宽塌缩时避免双线）；悬停/已选底色随行流过。
    entry 变体提高选择器优先级：满格线形态的 td/th 右线规则不落在 0 宽填充格上（会多画
