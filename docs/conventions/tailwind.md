@@ -24,7 +24,7 @@ styles/tokens.ts（唯一物理源：色板 palette + 语义层 semantic + 圆�
 > 派生 **sm = ×0.6 = 6 / md = ×0.8 = 8 / lg = ×1.0 = 10 / xl = ×1.4 = 14**（inner-xl = xl−1 边框内径）。
 > 其他 shadcn 源码映射：控件高度 36/32/40（Button/Input 的 h-9/h-8/h-10）→ naive heightMedium/Small；
 > 控件圆角 8（rounded-md）→ naive borderRadius；Dialog 内距 24（p-6）+ 圆角 10（rounded-lg）；divider = zinc-200（Separator bg-border）；
-> Table display 格距 8（px-2）/ 表头 500（font-medium）。有意差异保留：正文 14px（CJK 决策）、主色蓝、页签贴片式、**输入焦点环 naive 默认 2px@30%**（shadcn 3px@50% 观感偏重）、**Tag 圆角 sm 档 6px**（shadcn Badge rounded-full 药丸在全站状态签上过圆，2026-10-05 用户定稿均不跟随）。
+> Table display 格距 12（2026-10-05 刻度走廊所需从 px-2 8px 上调，AG Grid 同值 16px 参照）/ 表头 500（font-medium）。有意差异保留：正文 14px（CJK 决策）、主色蓝、页签贴片式、**输入焦点环 naive 默认 2px@30%**（shadcn 3px@50% 观感偏重）、**Tag 圆角 xs 固定档 4px**（shadcn Badge rounded-full 药丸在全站状态签上过圆、6px 仍不协调，2026-10-05 用户两连走查定稿不跟随）。
 
 | 族 | CSS 变量 | 工具类 |
 |---|---|---|
