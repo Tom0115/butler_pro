@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // ProTable 统一表格（TanStack v9 引擎）的核心行为链回归护栏：
-// - entry 组（27 例）：从 entry-table.spec.ts 移植——键盘流/候选竞态/校验标记/列宽列配置
+// - entry 组（28 例）：从 entry-table.spec.ts 移植——键盘流/候选竞态/校验标记/列宽列配置
 //   持久化等行为契约不变，选择器换 .pt-*（.entry-cell → .pt-cell 等），载体 /dev/pro-table?mode=entry
 // - display 组（20 例）：排序三态/数值排序/选择与翻页保持/本地分页/远程分页排序外抛/固定列
 //   sticky 与滚动投影/手柄归属（AG Grid 原生语义）与层叠阶梯/右固定列左缘手柄反向拖拽/
@@ -114,6 +114,48 @@ test.describe('ProTable entry 形态', () => {
     await expect(page.locator(SEL.suggest)).toHaveCount(0);
     // 选品写入：单位带出（onPick 写行）
     await expect.poll(async () => (await cellText(page, 0, '单位')).length).toBeGreaterThan(0);
+  });
+
+  test('IME 组合存活：候选结果回包重渲染不掐断打字中的中文组合（2026-10-05 POS 复现修复回归）', async ({ page }) => {
+    // 根因：单元格输入用 :value + 手写 @input（ProTable 迁移时改写），无 Vue v-model 的组合
+    // 守卫——第一字上屏触发防抖候选搜索，结果回包重渲染把 el.value 重置为行旧值，第二字的
+    // 拼音组合被摧毁（"输入不了中文"）。修复 = v-model（Vue beforeUpdate 的 el.composing 守卫）。
+    // fill() 只派发单个非组合 input 事件，对这类 bug 全盲——本用例走真实 IME 事件序列
+    const name = await cell(page, 0, '商品名称');
+    await name.click();
+    const input = name.locator('input');
+    await input.evaluate((el) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      const fire = (v: string, composing: boolean) => {
+        setter.call(el, v);
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: composing }));
+      };
+      // 第一字"德"：组合 → 提交（写行 + 触发防抖候选搜索）
+      el.dispatchEvent(new CompositionEvent('compositionstart'));
+      fire('de', true);
+      fire('德', true);
+      el.dispatchEvent(new CompositionEvent('compositionend'));
+      fire('德', false);
+      // 立刻开第二段组合（连续打"德力西"的常态）
+      el.dispatchEvent(new CompositionEvent('compositionstart'));
+      fire('德li', true);
+    });
+    // 等候选搜索结果回包（防抖 200ms + mock 150ms），重渲染发生
+    await page.waitForTimeout(600);
+    // 组合必须存活：DOM 值仍是"德li"而非被重置回"德"（修复前此断言失败）
+    const domValue = await input.inputValue();
+    expect(domValue).toBe('德li');
+    // 第二段提交成功上屏"力"（编辑态 cellText 恒空——断输入框值）
+    await input.evaluate((el) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(el, '德力');
+      el.dispatchEvent(new CompositionEvent('compositionend'));
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: false }));
+    });
+    await expect(input).toHaveValue('德力');
+    // 候选层随提交的重搜正常开着（组合存活不等于候选失效），且检索词完整
+    await expect(page.locator(SEL.suggest)).toHaveCount(1);
+    await expect(page.locator('.pt-suggest-hint, .pt-suggest')).toContainText(/德力|德力西/);
   });
 
   test('候选层表格形态：层内滚动后表头贴顶无缝隙、高亮行不被吸顶表头遮挡', async ({ page }) => {

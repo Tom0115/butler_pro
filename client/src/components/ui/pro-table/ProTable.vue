@@ -944,7 +944,7 @@ defineExpose({
                     <input
                       v-else-if="isEntry && cell.isActive(row.original, col.key)"
                       :ref="(el) => cell.setActiveInputEl(el, row.index, col.key)"
-                      :value="String(row.original[col.key] ?? '')"
+                      v-model="row.original[col.key]"
                       class="pt-input"
                       :placeholder="col.placeholder ?? col.emptyDefault"
                       :aria-label="col.title"
