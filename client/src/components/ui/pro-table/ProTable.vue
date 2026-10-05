@@ -33,9 +33,29 @@ defineOptions({ name: 'ProTable' });
 
 // 前导列宽（px，单源；根元素内联绑定为 CSS 变量，样式侧只 var() 引用）
 const SEL_COL_WIDTH = 40;
-// entry 72：悬停时序号左移让出右段给 ⊕⊖（序号恒显不消失，2026-10-03 用户定稿）
+// entry 72 基线：悬停 ⊕⊖ 居中换位的从容宽（序号列恒显，2026-10-05 定稿）；display 48 基线
 const IDX_ENTRY_WIDTH = 72;
 const IDX_DISPLAY_WIDTH = 48;
+
+// 序号列内容自适应（2026-10-05 大序号防溢出；AG Grid auto-size / element-plus index 列
+// 同思路）：tabular-nums 数字等宽 → 列宽 = 两侧内距 + 位数 × 字宽（canvas 量 "0"-"9" 取
+// 最宽，字体加载后缓存），4px 网格向上取整；基线之下不缩（≤4 位维持形态默认宽），
+// 999999 级序号按 6-7 位自动撑宽不再压字。宽度经 --pt-idx-w 单源流经列宽/粘滞偏移/
+// scroll-padding 全链。entry 按数据总量、display 按当前渲染行的最大序号取位数
+//（remote/global 或 per-page 两种序号语义都自然成立，位数变化才触发宽度档位切换）
+const IDX_PAD_X = 8;
+let idxDigitWidthCache: number | null = null;
+function idxDigitWidth(): number {
+  if (idxDigitWidthCache == null) {
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return 8;
+    ctx.font = `14px ${getComputedStyle(document.documentElement).fontFamily}`;
+    let w = 8;
+    for (const ch of '0123456789') w = Math.max(w, ctx.measureText(ch).width);
+    idxDigitWidthCache = w;
+  }
+  return idxDigitWidthCache;
+}
 
 const props = withDefaults(
   defineProps<{
@@ -175,16 +195,27 @@ const { table, rowModel, displayColumns, visibleColumns } = engine;
 // display 序号列默认关，但配置面板入口住在序号列表头——需要面板就得有这列
 const showSelCol = !isEntry && props.selectable === true;
 const showIdxCol = isEntry || props.showIndex === true || props.columnSettings === true;
-const idxColWidth = isEntry ? IDX_ENTRY_WIDTH : IDX_DISPLAY_WIDTH;
-const leadWidthPx = computed(() => (showSelCol ? SEL_COL_WIDTH : 0) + (showIdxCol ? idxColWidth : 0));
+// 序号列自适应宽（见常量区注释）：display 按当前渲染行的最大序号位数、entry 按数据总量
+const idxColWidth = computed(() => {
+  const base = isEntry ? IDX_ENTRY_WIDTH : IDX_DISPLAY_WIDTH;
+  const maxValue = isEntry
+    ? props.data.length
+    : rowModel.value.rows.reduce((m, r) => Math.max(m, r.getDisplayIndex() + 1), 0);
+  const digits = String(Math.max(1, maxValue)).length;
+  const needed = IDX_PAD_X * 2 + digits * idxDigitWidth();
+  return Math.max(base, Math.ceil(needed / 4) * 4);
+});
+const leadWidthPx = computed(() => (showSelCol ? SEL_COL_WIDTH : 0) + (showIdxCol ? idxColWidth.value : 0));
 // 数据列（固定在左侧）的 sticky 起点：跨过前导列
-const leadStickyCss = showSelCol
-  ? showIdxCol
-    ? `calc(${SEL_COL_WIDTH}px + ${idxColWidth}px)`
-    : `${SEL_COL_WIDTH}px`
-  : showIdxCol
-    ? `${idxColWidth}px`
-    : '0px';
+const leadStickyCss = computed(() =>
+  showSelCol
+    ? showIdxCol
+      ? `calc(${SEL_COL_WIDTH}px + ${idxColWidth.value}px)`
+      : `${SEL_COL_WIDTH}px`
+    : showIdxCol
+      ? `${idxColWidth.value}px`
+      : '0px',
+);
 
 // ---------------- 列宽拖拽 ----------------
 
@@ -614,7 +645,7 @@ function stickyStyle(col: ProColumn): Record<string, string> | undefined {
   const pos = engine.pinOf(col.key);
   if (pos === 'start') {
     const offset = table.getColumn(col.key)?.getStart('start') ?? 0;
-    return { left: `calc(${leadStickyCss} + ${Math.round(offset)}px)` };
+    return { left: `calc(${leadStickyCss.value} + ${Math.round(offset)}px)` };
   }
   if (pos === 'end') {
     const after = table.getColumn(col.key)?.getAfter('end') ?? 0;
@@ -688,8 +719,7 @@ defineExpose({
     :class="[isEntry ? 'mode-entry' : 'mode-display', { 'is-fixed-rows': isEntry && fixedRows }]"
     :style="{
       '--pt-sel-w': showSelCol ? `${SEL_COL_WIDTH}px` : undefined,
-      '--pt-idx-w': showIdxCol ? `${idxColWidth}px` : undefined,
-    }"
+      '--pt-idx-w': showIdxCol ? `${idxColWidth}px` : undefined, }"
   >
     <div class="pt-body">
       <div
@@ -1451,6 +1481,7 @@ defineExpose({
    换回居中换位的瞬时交互；固定行形态无 ⊕⊖，序号恒显） */
 .pt-idx-num {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .pt-root:not(.is-fixed-rows) .pt-table tbody tr:hover .pt-idx-num {
