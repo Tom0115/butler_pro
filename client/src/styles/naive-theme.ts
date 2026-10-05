@@ -58,5 +58,9 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     Dialog: { borderRadius: radius.lg, padding: '24px' },
     Modal: { borderRadius: radius.lg },
     Tag: { borderRadius: '9999px' },
+    // checkbox 圆角单独指固定档：naive 的 checkbox 圆角取 borderRadiusSmall（随全局
+    // 刻度缩放），但 shadcn Checkbox 源码 = rounded-[4px] 固定值不随 --radius 缩放
+    // （2026-10-05 用户走查：14px 方框配 6px 过圆）
+    Checkbox: { borderRadius: radius.xs },
   };
 }

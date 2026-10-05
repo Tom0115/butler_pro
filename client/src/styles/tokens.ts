@@ -90,9 +90,12 @@ export const tagDisabled = {
 // 派生 sm = ×0.6 = 6、md = ×0.8 = 8、lg = ×1.0 = 10、xl = ×1.4 = 14）：
 // sm 小件（页签关闭钮/树节点）→ md 控件默认（按钮/输入框/页签/菜单项，= naive borderRadius）
 // → lg 卡片弹层（Dialog/Modal/Popover/悬浮卡）→ xl 大卡（Card/工作区主岛）。
+// xs 是**固定值档**（不随公式缩放）：checkbox 等独立小控件——shadcn Checkbox 源码
+// 即 rounded-[4px] 固定值（14-16px 小方框配 6px 会过圆，2026-10-05 用户走查）。
 // innerXl = xl − 1px 边框的内径：白底页根/底栏/岛头嵌进 14px 圆角卡的直角盖角问题——
 // 派生关系，禁止在别处手写别的值
 export const radius = {
+  xs: '4px',
   sm: '6px',
   md: '8px',
   lg: '10px',
