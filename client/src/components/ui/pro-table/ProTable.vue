@@ -1345,8 +1345,9 @@ defineExpose({
 
 /* 刻度贴列边界内侧（AG Grid 骑界中心，1px 级差异）：sticky 表头各格自成层叠上下文，
    跨界 1px 会被右邻表头不透明底盖住——AG Grid 靠 resize 元素 z-index:2 逃逸，此处不可得。
-   颜色与滚动条拇指同阶（操作件色阶 0.25，naive 原值）——手柄与滚动条同为可拖拽操作件，
-   同阶同色；比 AG Grid 的 15% 深一档换协调性（2026-10-04 用户走查定稿） */
+   颜色 = AG Grid v36 Quartz 原值（实抓 ag-theme-quartz.css：handle-color 链到
+   secondary-border-color 链到 前景色 15% 混色；2026-10-05 用户点名回归原样式，
+   2026-10-04 的"与滚动条拇指同阶 0.25"决策作废——滚动条拇指自身仍 0.25 不动） */
 .pt-resizer::after {
   content: '';
   position: absolute;
@@ -1354,7 +1355,7 @@ defineExpose({
   width: 2px;
   height: 30%;
   top: calc(50% - 15%);
-  background-color: var(--pt-scroll-thumb);
+  background-color: color-mix(in srgb, transparent, var(--pt-text) 15%);
 }
 
 .pt-resizer.is-left::after {
@@ -1391,31 +1392,9 @@ defineExpose({
   background-color: var(--pt-primary);
 }
 
-/* ---- display 形态手柄（2026-10-05 二次走查定稿：常驻结构线；entry 暂保留刻度形态）----
-   hover 渐进披露被用户否决（操作不方便）——回到常驻，但形态重造：TanStack Table 官方
-   resizing 示例同方案（手柄常驻可见、悬停/拖拽加深；示例为 5px 全高黑块命中视觉一体，
-   此处命中区与视觉分离取 1px 更精致）。形态从"2px×30% 浮珠刻度"改为"1px 全高结构线"
-   ——与表头下缘边线连成完整格盘（Excel/Airtable 表头分隔线语言），读作表头结构而非
-   一排悬浮小部件；色阶不变仍是操作件灰（0.25），悬停加深一阶示可抓，拖拽/键盘焦点主色 */
-.mode-display .pt-resizer::after {
-  width: 1px;
-  height: 100%;
-  top: 0;
-  background-color: var(--pt-scroll-thumb);
-  transition: background-color 0.12s ease;
-}
-
-/* 仅命中区（8px 骑界带）悬停时加深——常驻线已给足 affordance，无需整列 hover 放大 */
-.mode-display .pt-resizer:hover::after {
-  background-color: var(--pt-scroll-thumb-hover);
-}
-
-/* 基础 focus-visible 规则（主色）与 .mode-display 覆盖块同特异度，须在此重申才不被
-   后者盖掉；拖拽中同色（几何不变，色即态） */
-.mode-display .pt-resizer:focus-visible::after,
-.mode-display .pt-resizer.is-resizing::after {
-  background-color: var(--pt-primary);
-}
+/* ---- display 形态手柄：2026-10-05 用户点名"和 AG Grid 样式一样"，双形态统一回
+   v36 原规格刻度（2px×30% 常驻、零交互态规则）——display 专属覆盖块（hover 披露、
+   全高结构线两轮）退役，见 git 历史；颜色同步回归 AG Grid 原值（见下方刻度规则注） ---- */
 
 /* ---- 欠溢出填充列（AG Grid 空白区等价，常驻 0/auto）---- */
 /* 格身不画右线（相邻列已有自己的边线，0 宽塌缩时避免双线）；悬停/已选底色随行流过。
