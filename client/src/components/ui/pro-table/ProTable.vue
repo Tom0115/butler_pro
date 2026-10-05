@@ -1464,16 +1464,14 @@ defineExpose({
   border-bottom: 1px solid var(--pt-border-weak);
 }
 
-/* entry 外缘格线让位岛框（2026-10-05 岛化）：末列右线/末行底线紧贴岛边框成双线
-  （表头末列右线是强线、与岛框同色最明显）——岛框即外缘，内部格线照常；填充列
-   （无右线）为 last-child 时规则落其上属无害空转 */
+/* entry 外缘格线让位岛框（2026-10-05 岛化）：末列右线紧贴岛边框成双线（表头末列右线
+   是强线、与岛框同色最显）——岛框即右缘，内部格线照常；填充列（无右线）为
+   last-child 时规则落其上属无害空转。末行底线不参与让位：弱线与岛框/合计条相邻
+   共存（display 同款、历来无碍），且单行明细即末行——抑制会让唯一一行失去底线
+   （2026-10-05 用户单行场景指认后恢复，两形态对齐） */
 .mode-entry .pt-table th:last-child,
 .mode-entry .pt-table td:last-child {
   border-right: none;
-}
-
-.mode-entry .pt-table tbody tr:last-child td {
-  border-bottom: none;
 }
 
 .mode-display .pt-table td {
