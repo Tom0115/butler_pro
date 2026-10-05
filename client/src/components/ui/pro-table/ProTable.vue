@@ -1238,9 +1238,21 @@ defineExpose({
   border-bottom: 1px solid var(--pt-border);
 }
 
-/* display 表头 500/14px：shadcn TableHead 源码 font-medium，与正文同字重靠行高与底色分层 */
+/* display 表格岛（2026-10-05 用户预览效果）：shadcn 官方 data-table 容器定式
+   overflow-hidden + rounded-md + border——body 层即岛（含滚动条/空态/加载层），表头带
+   zinc-50 被裁出圆角；嵌套递减：main 14 → 页根 13 → 表格岛 8（token --bp-radius-md） */
+.mode-display .pt-body {
+  overflow: hidden;
+  border: 1px solid var(--pt-border);
+  border-radius: var(--bp-radius-md);
+  background: var(--bp-surface);
+}
+
+/* display 表头 500/14px：shadcn TableHead 源码 font-medium，与正文同字重靠行高与底色分层；
+   th 自绘顶部框线退役（框职责移交岛边框），表头下缘线保留 */
 .mode-display .pt-table th {
   font-weight: 500;
+  border-top: none;
 }
 
 .mode-entry .pt-table th {

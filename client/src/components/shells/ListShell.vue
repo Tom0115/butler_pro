@@ -68,7 +68,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
     <n-flex
       vertical
       class="flex-1 min-h-0"
-      :class="hasRows ? 'px-[16px]' : 'px-[16px] py-[12px]'"
+      :class="hasRows ? 'px-[16px] pb-[16px]' : 'px-[16px] pt-[12px] pb-[16px]'"
     >
       <slot />
     </n-flex>
