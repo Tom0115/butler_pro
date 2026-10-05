@@ -44,7 +44,6 @@ const IDX_DISPLAY_WIDTH = 48;
 // 维持形态默认宽），大序号按位数自动撑宽不再压字。宽度经 --pt-idx-w 单源流经列宽/粘滞偏移/
 // scroll-padding 全链。entry 按数据总量、display 按当前渲染行的最大序号取位数
 //（remote/global 或 per-page 两种序号语义都自然成立，位数变化才触发宽度档位切换）
-const IDX_PAD_X = 8;
 let idxDigitWidthCache: number | null = null;
 function idxDigitWidth(): number {
   if (idxDigitWidthCache == null) {
@@ -203,7 +202,9 @@ const idxColWidth = computed(() => {
     ? props.data.length
     : rowModel.value.rows.reduce((m, r) => Math.max(m, r.getDisplayIndex() + 1), 0);
   const digits = String(Math.max(1, maxValue)).length;
-  const needed = IDX_PAD_X * 2 + digits * idxDigitWidth();
+  // 内距随形态分档（display 格距 2026-10-05 起 12px，entry 维持 8）
+  const idxPadX = isEntry ? 8 : 12;
+  const needed = idxPadX * 2 + digits * idxDigitWidth();
   return Math.max(base, Math.ceil(needed / 4) * 4);
 });
 const leadWidthPx = computed(() => (showSelCol ? SEL_COL_WIDTH : 0) + (showIdxCol ? idxColWidth.value : 0));
@@ -1141,12 +1142,15 @@ defineExpose({
   --pt-hairline: var(--pt-border-weak);
 }
 
-/* display 形态对齐 shadcn Table 源码（2026-10-05）：行 h-10 = 40px ✓、格距 px-2 = 8px
-   （原 12px 收敛）、表头 font-medium = 500（原 600）、行悬停 muted@50% 叠白恰为原
-   surface-muted 值零改动 */
+/* display 形态对齐 shadcn Table 源码（2026-10-05）：行 h-10 = 40px ✓、表头
+   font-medium = 500（原 600）、行悬停 muted@50% 叠白恰为原 surface-muted 值零改动。
+   格距 12px（2026-10-05 用户走查"手柄与表头标题太挤"）：shadcn 的 8px（px-2）是无
+   刻度表格的规格，贴界常驻刻度需要更宽的文字走廊——AG Grid v36 源码表头/数据格同值
+   16px（cell-horizontal-padding = grid-size 8 × 2，同值保文本对齐是硬约束），取 12
+   保我们的紧凑密度（4px 网格）；刻度两侧文字走廊 18px → 26px（AG 34px） */
 .mode-display {
   --pt-row-h: 40px;
-  --pt-cell-pad-x: 8px;
+  --pt-cell-pad-x: 12px;
   --pt-row-hover: var(--bp-surface-muted);
   --pt-hairline: var(--bp-line-weak);
 }
