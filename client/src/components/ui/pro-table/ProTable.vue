@@ -33,14 +33,15 @@ defineOptions({ name: 'ProTable' });
 
 // 前导列宽（px，单源；根元素内联绑定为 CSS 变量，样式侧只 var() 引用）
 const SEL_COL_WIDTH = 40;
-// entry 72 基线：悬停 ⊕⊖ 居中换位的从容宽（序号列恒显，2026-10-05 定稿）；display 48 基线
-const IDX_ENTRY_WIDTH = 72;
+// entry 56 基线（2026-10-05 用户走查收窄，原 72 是"序号左移 + ⊕⊖ 右置"老设计的遗留——
+// 居中换位后只需容纳 ⊕⊖ 组 42px（18+6+18）+ 呼吸边）；display 48 基线
+const IDX_ENTRY_WIDTH = 56;
 const IDX_DISPLAY_WIDTH = 48;
 
 // 序号列内容自适应（2026-10-05 大序号防溢出；AG Grid auto-size / element-plus index 列
 // 同思路）：tabular-nums 数字等宽 → 列宽 = 两侧内距 + 位数 × 字宽（canvas 量 "0"-"9" 取
-// 最宽，字体加载后缓存），4px 网格向上取整；基线之下不缩（≤4 位维持形态默认宽），
-// 999999 级序号按 6-7 位自动撑宽不再压字。宽度经 --pt-idx-w 单源流经列宽/粘滞偏移/
+// 最宽，字体加载后缓存），4px 网格向上取整；基线之下不缩（entry ≤4 位 / display ≤3 位
+// 维持形态默认宽），大序号按位数自动撑宽不再压字。宽度经 --pt-idx-w 单源流经列宽/粘滞偏移/
 // scroll-padding 全链。entry 按数据总量、display 按当前渲染行的最大序号取位数
 //（remote/global 或 per-page 两种序号语义都自然成立，位数变化才触发宽度档位切换）
 const IDX_PAD_X = 8;
