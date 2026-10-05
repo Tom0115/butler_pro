@@ -743,7 +743,6 @@ defineExpose({
                 scope="col"
               >
                 <n-checkbox
-                  size="small"
                   :checked="selectAllChecked"
                   :indeterminate="selectAllIndeterminate"
                   aria-label="全选当前页"
@@ -867,7 +866,6 @@ defineExpose({
                 :class="{ 'is-pin-start-edge': selIsPinStartEdge }"
               >
                 <n-checkbox
-                  size="small"
                   :checked="row.getIsSelected()"
                   :aria-label="`选择第 ${row.getDisplayIndex() + 1} 行`"
                   @update:checked="row.toggleSelected()"
