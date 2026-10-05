@@ -1,8 +1,7 @@
 # 前端通用约定
 
 > 原 AGENTS 9.4 迁入（2026-09-22 分层拆分）。ProTable 的 canonical 文档在
-> client/src/components/ui/pro-table/README.md；EntryTable 的 canonical 文档在
-> client/src/components/ui/entry-table/README.md；Tailwind 约定见 tailwind.md。
+> client/src/components/ui/pro-table/README.md；Tailwind 约定见 tailwind.md。
 
 
 - **请求封装**：Axios 实例统一注入 `Authorization: Bearer <token>`（token 存 localStorage）、全部 POST + JSON body、timeout 统一 30s；响应拦截器按序处理——HTTP 401 → 清登录态跳登录页；403 → 提示无权限；500 → 提示系统繁忙；超时 → 提示"请求超时，请重试"；`code !== 'OK'` → 默认 `message.error(message)`（特殊错误码按契约联合类型分支处理）；成功返回 `data`

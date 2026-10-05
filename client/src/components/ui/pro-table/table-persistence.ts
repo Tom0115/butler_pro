@@ -4,7 +4,8 @@ import type { ProColumn } from './types';
 // 列宽 / 显隐 / 顺序持久化（纯函数，无 Vue/DOM 依赖）：
 // - 落盘 key 沿用历史命名空间（老 EntryTable 用户数据零丢失）：
 //   `${STORAGE_NS}-widths:${persistenceKey}` 与 `${STORAGE_NS}-cols:${persistenceKey}`
-// - cols 存储形状 { order: string[], hidden: string[] }（与 table-kernel 时代逐字节兼容）
+// - cols 存储形状 { order: string[], hidden: string[] }（沿用 EntryTable/table-kernel 时代的
+//   落盘格式，老用户数据零丢失）
 // - 读取净化：剔除已删列与恒显列、"可藏列全被藏"按无隐藏处理（防空表）；宽只收正数
 // - 未配 persistenceKey 仅内存（volatile 键只读不写）
 export const STORAGE_NS = 'butler-entry-table';

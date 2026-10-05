@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { StocktakeDto } from '@butler/api-contracts';
-import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
-import type { EntryColumn, EntryRow } from '@/components/ui/entry-table';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import { money } from '@/utils/format';
 import { cmpMoney, subText } from '@/utils/money';
 
@@ -15,11 +15,12 @@ interface StocktakeItemsTableProps {
 
 const props = defineProps<StocktakeItemsTableProps>();
 
-/** 盘点明细表（EntryTable，固定行文档）：账面数 / 实盘录入 / 差异预览（差异 = 实盘 − 账面，正盘盈负盘亏）。
- * 行模型内部持有（EntryTable 契约：行对象宿主持有、组件原位写值）；仅 detail.id 变化时重建——
- * 同 id 的后台 refetch 不回灌（冲掉未保存录入、打断编辑焦点），保存成功后宿主调 syncFromDetail 重灌 */
+/** 盘点明细表（ProTable entry，固定行文档）：账面数 / 实盘录入 / 差异预览（差异 = 实盘 − 账面，正盘盈负盘亏）。
+ * 行模型内部持有（ProTable 契约：行对象宿主持有、组件原位写值）；仅 detail.id 变化时重建——
+ * 同 id 的后台 refetch 不回灌（冲掉未保存录入、打断编辑焦点），保存成功后宿主调 syncFromDetail 重灌。
+ * 2026-10-04 表格大统一收尾：EntryTable 退役改 ProTable entry（fixedRows 形态当初即为它造）。 */
 
-interface StocktakeLine extends EntryRow {
+interface StocktakeLine extends ProRow {
   itemId: number;
   name: string;
   code: string | null;
@@ -57,7 +58,7 @@ watch(
 );
 
 // 差异预览（本地计算，与服务端同式）：实盘 − 账面；未盘无差异。染色沿用旧版口径：
-// 盘盈琥珀 +、盘亏红、未盘弱色 —（与 EntryTable 文本通道（format/weakWhen）相比多一档正色，走 slot 自渲染）
+// 盘盈琥珀 +、盘亏红、未盘弱色 —（与 ProTable 文本通道（format/weakWhen）相比多一档正色，走 slot 自渲染）
 function diffOf(line: StocktakeLine): string | null {
   return line.actualQty != null ? subText(line.actualQty, line.bookQty) : null;
 }
@@ -70,25 +71,25 @@ function diffText(line: StocktakeLine): string {
 
 function diffStyle(line: StocktakeLine): Record<string, string> | undefined {
   const d = diffOf(line);
-  if (d == null) return { color: 'var(--et-text-weak)' };
+  if (d == null) return { color: 'var(--pt-text-weak)' };
   if (cmpMoney(d, '0') > 0) return { color: 'var(--bp-warning)' };
   if (cmpMoney(d, '0') < 0) return { color: 'var(--bp-error)' };
   return undefined;
 }
 
-const columns = computed<EntryColumn[]>(() => [
+const columns = computed<ProColumn[]>(() => [
   // 商品名称 = 弹性列（不设 width，吸收宽屏余量与拖拽增量）
-  { key: 'name', label: '商品', editable: false, format: (row) => (row as StocktakeLine).name },
+  { key: 'name', title: '商品', editable: false, format: (row) => (row as StocktakeLine).name },
   {
     key: 'code',
-    label: '编码',
+    title: '编码',
     width: 80,
     editable: false,
     format: (row) => (row as StocktakeLine).code || '—',
   },
   {
     key: 'unit',
-    label: '单位',
+    title: '单位',
     width: 60,
     align: 'center',
     editable: false,
@@ -96,7 +97,7 @@ const columns = computed<EntryColumn[]>(() => [
   },
   {
     key: 'bookQty',
-    label: '账面数',
+    title: '账面数',
     width: 90,
     align: 'right',
     editable: false,
@@ -104,7 +105,7 @@ const columns = computed<EntryColumn[]>(() => [
   },
   {
     key: 'actualQty',
-    label: '实盘数',
+    title: '实盘数',
     width: 110,
     align: 'right',
     inputMode: 'decimal',
@@ -119,7 +120,7 @@ const columns = computed<EntryColumn[]>(() => [
     onChange: (row) => dirtyIds.add((row as StocktakeLine).itemId),
   },
   // 差异列走 slot（正负染色超出 format 文本通道；纯展示列不进跳格链，slot 列天然如此）
-  { key: 'diff', label: '差异', width: 100, align: 'right', slot: 'diff' },
+  { key: 'diff', title: '差异', width: 100, align: 'right', slot: 'diff' },
 ]);
 
 defineExpose({
@@ -140,15 +141,16 @@ defineExpose({
 </script>
 
 <template>
-  <entry-table
+  <pro-table
+    mode="entry"
     caption="盘点明细"
     persistence-key="inventory-stocktake-items"
     fixed-rows
     :columns="columns"
-    :rows="lines"
+    :data="lines"
   >
     <template #diff="{ row }">
       <span :style="diffStyle(row as StocktakeLine)">{{ diffText(row as StocktakeLine) }}</span>
     </template>
-  </entry-table>
+  </pro-table>
 </template>

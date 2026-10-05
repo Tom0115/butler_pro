@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/vue-query';
 import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
 import { TAX_RATE_OPTIONS } from '@butler/api-contracts';
 import { productSuggest } from '@/components/domain/product-suggest';
-import type { EntrySuggest } from '@/components/ui/entry-table';
+import type { ProSuggest } from '@/components/ui/pro-table';
 import { salesApi } from '@/api/sales';
 import { usePermission } from '@/composables/use-permission';
 import type { PosLine } from './use-sale-lines';
@@ -26,14 +26,14 @@ export function useSaleSuggests(deps: {
   onPicked: (p: ProductDto, line: PosLine, index: number) => void;
   onBaseChange: (line: PosLine) => void;
 }): {
-  nameSuggest: EntrySuggest;
-  priceSuggest: EntrySuggest;
-  taxRateSuggest: EntrySuggest;
+  nameSuggest: ProSuggest;
+  priceSuggest: ProSuggest;
+  taxRateSuggest: ProSuggest;
 } {
   // 商品候选：productSuggest 标准字段写入（productId/code/brand/name/spec/unit/price、数量默认 1）
   // + 页面语义（onPicked：档案价 → 折扣基准、折后单价重算、末行选品追加新空行）
   const baseSuggest = productSuggest({ price: 'salePrice' });
-  const nameSuggest: EntrySuggest = {
+  const nameSuggest: ProSuggest = {
     ...baseSuggest,
     onPick: (p, row, index) => {
       baseSuggest.onPick?.(p, row, index);
@@ -70,7 +70,7 @@ export function useSaleSuggests(deps: {
   // 跳格，天然垫底）；其后零售价/进货价（↓ 换高亮选用）。打字即关层（inputTrigger:false）
   // ——看价靠落格、改价靠打字，手输后 Enter 是普通跳格不被覆盖
   const canSeeCost = usePermission().has('product.cost');
-  const priceSuggest: EntrySuggest = {
+  const priceSuggest: ProSuggest = {
     search: (_keyword, row) => {
       const line = row as PosLine;
       if (line.productId == null) return [];
@@ -127,7 +127,7 @@ export function useSaleSuggests(deps: {
   // 键盘流，↓ 导航或点选才显式采用。税率本身自由输入（0–100 两位小数，契约把关），
   // 候选只是快捷采用常用档位。候选 0 标"0%（免税）"说明含义
   type TaxRateItem = { rate: number };
-  const taxRateSuggest: EntrySuggest = {
+  const taxRateSuggest: ProSuggest = {
     search: () => TAX_RATE_OPTIONS.map((rate) => ({ rate })),
     itemKey: (it) => String((it as TaxRateItem).rate),
     render: (it) => {

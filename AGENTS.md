@@ -42,7 +42,6 @@
 pnpm dev              # 四包并行（money-core watch + contracts watch + server:3000 + client:5700）
 pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
 pnpm e2e pro-table    # ProTable 统一表格回归护栏（47 用例，display+entry 双形态，自包含 webServer）
-pnpm e2e entry-table  # EntryTable 组件回归护栏（27 用例，存量页服役期间保留）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
 pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）；money-core 同理（pnpm --filter @butler/money-core build）
 cd server && pnpm exec prisma migrate dev --name xxx   # 建表/改表（非交互环境用 --create-only + deploy）
@@ -72,8 +71,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 | docs/conventions/api.md |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / DataTable / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 与设计 token（单源 tokens.ts / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/tailwind.md |
-| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入） | client/src/components/ui/pro-table/README.md（canonical；新页面一律用 ProTable） |
-| EntryTable 开单表格（服役冻结；entry 行为契约文档） | client/src/components/ui/entry-table/README.md（canonical） |
+| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，2026-10-04 起 EntryTable/table-kernel 已退役删除） | client/src/components/ui/pro-table/README.md（canonical） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
 | 测试约定与 e2e 护栏 | docs/conventions/testing.md |
 | 部署（compose / 备份 / 打印 / 针打坑） | docs/conventions/deployment.md |

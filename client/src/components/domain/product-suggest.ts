@@ -1,6 +1,6 @@
 import type { ProductDto } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
-import { defineSuggest, type EntrySuggestColumn } from '@/components/ui/entry-table';
+import { defineSuggest, type ProSuggestColumn } from '@/components/ui/pro-table';
 import { usePermission } from '@/composables/use-permission';
 import { money } from '@/utils/format';
 
@@ -37,7 +37,7 @@ const PURCHASE_PRICE_COL_WIDTH = 84;
 export function productSuggest(options: ProductSuggestOptions = {}) {
   const priceField = options.price ?? 'salePrice';
   const canSeeCost = usePermission().has('product.cost');
-  const purchasePriceColumn: EntrySuggestColumn<ProductDto>[] = canSeeCost
+  const purchasePriceColumn: ProSuggestColumn<ProductDto>[] = canSeeCost
     ? [
         {
           key: 'purchasePrice',

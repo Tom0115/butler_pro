@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'Dashboard' });
-import { NButton, NCard, NGrid, NGridItem, NScrollbar } from 'naive-ui';
+import { NButton, NScrollbar } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
@@ -91,19 +91,24 @@ const latestColumns: ProColumn[] = [
 
 <template>
   <n-scrollbar class="h-full">
+    <!-- 卡片 = shadcn Card 原生配方（2026-10-05 用户点名对齐）：rounded-xl + border +
+         py-24 + 区块 px-24 + 标题/内容 gap-24 + shadow-sm，无分隔线的留白驱动层次
+         （naive NCard 小卡是紧凑 antd 风，已整体退役） -->
     <div class="flex flex-col gap-[16px] px-[20px] pt-[20px] pb-[32px]">
-      <n-card
-        size="small"
-        title="关键数据"
-      >
-        <stat-strip :items="keyStats" />
-      </n-card>
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+        <div class="px-[24px] text-lg font-semibold leading-none">
+          关键数据
+        </div>
+        <div class="px-[24px]">
+          <stat-strip :items="keyStats" />
+        </div>
+      </div>
 
-      <n-card
-        size="small"
-        title="常用功能"
-      >
-        <div class="flex flex-wrap gap-[12px]">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+        <div class="px-[24px] text-lg font-semibold leading-none">
+          常用功能
+        </div>
+        <div class="flex flex-wrap gap-[12px] px-[24px]">
           <n-button
             v-for="l in quickLinks"
             :key="l.path"
@@ -112,56 +117,51 @@ const latestColumns: ProColumn[] = [
             {{ l.label }}
           </n-button>
         </div>
-      </n-card>
+      </div>
 
-      <n-card
-        size="small"
-        title="待办提醒"
-      >
-        <n-grid
-          :cols="4"
-          :x-gap="16"
-          :y-gap="16"
-        >
-          <n-grid-item
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+        <div class="px-[24px] text-lg font-semibold leading-none">
+          待办提醒
+        </div>
+        <!-- 统计瓦片 = shadcn stat card：label text-sm muted + 数值 text-2xl bold，
+             hover 阴影升档（transition-shadow hover:shadow-md，shadcn 可点卡惯例） -->
+        <div class="grid grid-cols-4 gap-[16px] px-[24px]">
+          <div
             v-for="t in todos"
             :key="t.label"
+            class="flex cursor-pointer flex-col gap-[8px] rounded-xl border border-zinc-200 bg-white p-[24px] shadow-sm transition-shadow hover:shadow-md"
+            @click="go(t.path)"
           >
-            <n-card
-              size="small"
-              hoverable
-              class="cursor-pointer"
-              @click="go(t.path)"
+            <span class="text-sm text-zinc-500">{{ t.label }}</span>
+            <div
+              class="text-2xl font-bold leading-tight tabular-nums"
+              :class="t.count > 0 ? 'text-warning' : 'text-success'"
             >
-              <span class="text-base text-zinc-500">{{ t.label }}</span>
-              <div
-                class="text-2xl font-bold leading-tight tabular-nums"
-                :class="t.count > 0 ? 'text-warning' : 'text-success'"
-              >
-                {{ t.count }}
-              </div>
-            </n-card>
-          </n-grid-item>
-        </n-grid>
-      </n-card>
+              {{ t.count }}
+            </div>
+          </div>
+        </div>
+      </div>
 
-      <n-card
-        size="small"
-        title="近 30 天销售趋势"
-      >
-        <v-chart
-          :option="trendOption"
-          autoresize
-          style="height: 260px"
-        />
-      </n-card>
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+        <div class="px-[24px] text-lg font-semibold leading-none">
+          近 30 天销售趋势
+        </div>
+        <div class="px-[24px]">
+          <v-chart
+            :option="trendOption"
+            autoresize
+            style="height: 260px"
+          />
+        </div>
+      </div>
 
-      <n-card
-        size="small"
-        title="今日最新销售单"
-      >
+      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+        <div class="px-[24px] text-lg font-semibold leading-none">
+          今日最新销售单
+        </div>
         <!-- 迷你表（autoHeight 已随 AG Grid 退役）：定高容器内 ProTable 自持滚动 -->
-        <div class="h-[240px]">
+        <div class="h-[240px] px-[24px]">
           <pro-table
             row-key="id"
             caption="今日最新销售单"
@@ -170,7 +170,7 @@ const latestColumns: ProColumn[] = [
             empty="今日暂无出库单"
           />
         </div>
-      </n-card>
+      </div>
     </div>
   </n-scrollbar>
 </template>

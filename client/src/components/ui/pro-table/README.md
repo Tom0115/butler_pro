@@ -10,12 +10,11 @@
 | 场景 | 用什么 |
 |---|---|
 | 列表/查询展示（排序/选择/分页/固定列） | **ProTable（display）** |
-| 开单明细、单据行内录入（键盘流/候选/校验标记） | **ProTable（entry）** |
-| 盘点明细等存量录入页（StocktakeItemsTable） | EntryTable（服役中，行为冻结） |
+| 开单明细、单据行内录入（键盘流/候选/校验标记/固定行文档） | **ProTable（entry）** |
 | 只读文书（单据详情明细、mini 表） | `.doc-table` 工具类 |
 | 打印视图（精确分页/物理墨） | 原生 `<table>` + 打印 CSS |
 
-EntryTable 与 table-kernel 保持服役服务未迁移页；新页面一律 ProTable，不再新增 EntryTable 消费方。AG Grid DataTable 已于 2026-10-04 整体退役（用户决策），全部存量列表页归一 ProTable display 形态。
+**唯一表格物种**（2026-10-04 大统一完成）：AG Grid DataTable、EntryTable、table-kernel 已全部退役删除（用户决策），一切页面归一 ProTable。
 
 ## 2. 架构分层
 
@@ -106,9 +105,9 @@ Expose：`focusCell(row, key)`（entry 编程聚焦/校验定位）、`getSelect
 
 decimal 列净化/归一与 MoneyInput 同源（`utils/money-input.ts`）；金额列 canonical 定宽两位小数，数量/折扣率 `minimalDecimal: true`。
 
-## 8. entry 形态行为（与 EntryTable 等价）
+## 8. entry 形态行为
 
-键盘流（Enter/Tab 跳格、Shift 反向、↑↓ 换行、Home/End、Ctrl+D 抄行、Esc 回退）、候选层（Teleport body+fixed、贴锚格正下方、滚动即关、点击重开）、校验标记、锁定双形态、空行留白规则（行生效才显示派生值）——全部平移 EntryTable 既有行为，语义不变；canonical 细节看 `entry-table/README.md`（行为契约文档仍有效）。
+键盘流（Enter/Tab 跳格、Shift 反向、↑↓ 换行、Home/End、Ctrl+D 抄行、Esc 回退）、候选层（Teleport body+fixed、贴锚格正下方、滚动即关、点击重开）、校验标记、锁定双形态、空行留白规则（行生效才显示派生值）——语义全部承继 EntryTable 时代的行为契约（该组件已于 2026-10-04 退役删除，本 README 即唯一 canonical）。
 
 差异点：行号列宽 56 恒定；合计条改表外 summary 段（与列解耦，不随列序/横滚动）；`cell-change` 表级事件（AG Grid cellValueChanged 范式，列级联动仍走 onChange）。
 
@@ -134,4 +133,4 @@ display（规格对齐 shadcn Table 源码，2026-10-05 实抓映射）：行高
 
 ## 12. e2e 护栏
 
-`pnpm e2e pro-table`（45 用例，自包含 webServer 5180+strictPort，免后端 mock 数据）：entry 组 27（键盘流/候选/校验/列宽持久化/固定行…）+ display 组 18（排序三态/选择跨页保持/remote 外抛/固定列阴影/面板固定/空态/加载/行双击/填充列/裁剪）。旧护栏 `pnpm e2e entry-table`（27 用例）随 EntryTable 存量页（盘点明细等）继续服役。
+`pnpm e2e pro-table`（47 用例，自包含 webServer 5720+strictPort，免后端 mock 数据）：entry 组 27（键盘流/候选/校验/列宽持久化/固定行…）+ display 组 20（排序三态/选择跨页保持/remote 外抛/固定列阴影/面板固定/空态/加载/行双击/填充列/裁剪/缝split/弹性拖拽满宽）。`pnpm e2e entry-table` 已随 EntryTable 退役删除（2026-10-04，其 27 用例早已平移在本文件 entry 组）。

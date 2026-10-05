@@ -1,4 +1,4 @@
-import type { EntryColumn, EntrySuggest } from '@/components/ui/entry-table';
+import type { ProColumn, ProSuggest } from '@/components/ui/pro-table';
 import { DEFAULT_TAX_RATE, MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE } from '@butler/api-contracts';
 import { groupDigits } from '@/utils/format';
 import { cmpMoney, lineAmountText, taxText } from '@/utils/money';
@@ -22,16 +22,16 @@ function isEffectiveLine(line: PosLine): boolean {
 }
 
 export function posLineColumns(fns: {
-  suggest: EntrySuggest;
-  priceSuggest: EntrySuggest;
-  taxRateSuggest: EntrySuggest;
+  suggest: ProSuggest;
+  priceSuggest: ProSuggest;
+  taxRateSuggest: ProSuggest;
   onBaseChange: (line: PosLine) => void;
   onUnitPriceChange: (line: PosLine) => void;
-}): EntryColumn[] {
+}): ProColumn[] {
   return [
     {
       key: 'name',
-      label: '商品名称',
+      title: '商品名称',
       width: 260,
       movable: false,
       placeholder: '输入编码/名称/规格/品牌',
@@ -44,20 +44,20 @@ export function posLineColumns(fns: {
     // 规格/单位：自定义行手输（空白即空白，无占位符）；绑定行由档案带出并锁定（3.3 字段锁定）
     {
       key: 'spec',
-      label: '规格型号',
+      title: '规格型号',
       width: 130,
       lockedWhen: (row) => (row as PosLine).productId != null,
     },
     {
       key: 'unit',
-      label: '单位',
+      title: '单位',
       width: 60,
       align: 'center',
       lockedWhen: (row) => (row as PosLine).productId != null,
     },
     {
       key: 'qty',
-      label: '数量',
+      title: '数量',
       width: 100,
       align: 'right',
       inputMode: 'decimal',
@@ -68,7 +68,7 @@ export function posLineColumns(fns: {
     },
     {
       key: 'listPrice',
-      label: '单价',
+      title: '单价',
       width: 110,
       align: 'right',
       inputMode: 'decimal',
@@ -86,7 +86,7 @@ export function posLineColumns(fns: {
     },
     {
       key: 'discountRate',
-      label: '折扣率',
+      title: '折扣率',
       width: 90,
       align: 'right',
       inputMode: 'decimal',
@@ -112,7 +112,7 @@ export function posLineColumns(fns: {
     },
     {
       key: 'unitPrice',
-      label: '折后单价',
+      title: '折后单价',
       width: 110,
       align: 'right',
       inputMode: 'decimal',
@@ -126,7 +126,7 @@ export function posLineColumns(fns: {
     },
     {
       key: 'amount',
-      label: '金额',
+      title: '金额',
       width: 110,
       align: 'right',
       editable: false,
@@ -148,7 +148,7 @@ export function posLineColumns(fns: {
     // （税率×金额=税额 的算式阅读序，与详情抽屉一致）
     {
       key: 'taxRate',
-      label: '税率',
+      title: '税率',
       width: 72,
       align: 'right',
       inputMode: 'decimal',
@@ -174,7 +174,7 @@ export function posLineColumns(fns: {
     // 价外税计入应收（应收 = Σ行(金额 + 税额) − 优惠），口径与金额列同为折前
     {
       key: 'taxAmount',
-      label: '税额',
+      title: '税额',
       width: 90,
       align: 'right',
       editable: false,
@@ -188,10 +188,10 @@ export function posLineColumns(fns: {
           : '';
       },
     },
-    { key: 'remark', label: '备注', placeholder: '行备注' },
+    { key: 'remark', title: '备注', placeholder: '行备注' },
     {
       key: 'code',
-      label: '商品编码',
+      title: '商品编码',
       width: 100,
       editable: false,
       format: (row) => (row as PosLine).code || '—',
@@ -199,7 +199,7 @@ export function posLineColumns(fns: {
     },
     {
       key: 'brand',
-      label: '品牌',
+      title: '品牌',
       width: 90,
       editable: false,
       format: (row) => (row as PosLine).brand || '—',

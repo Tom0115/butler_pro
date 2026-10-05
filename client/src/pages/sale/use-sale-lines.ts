@@ -1,6 +1,6 @@
 import type { ProductDto } from '@butler/api-contracts';
 import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
-import type { EntryRow } from '@/components/ui/entry-table';
+import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import {
   cmpMoney,
@@ -13,8 +13,8 @@ import {
 
 /** 开单行状态（金额/数量为 canonical 文本，money.md string 模式；折扣率/税率为百分比
  *  number，格子里存的是原始输入文本，计算与提交前分别经 normRate/normTax 归一）。
- *  extends EntryRow = 行对象即表格行 */
-export interface PosLine extends EntryRow {
+ *  extends ProRow = 行对象即表格行 */
+export interface PosLine extends ProRow {
   key: number;
   productId?: number;
   name?: string;

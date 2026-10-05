@@ -9,7 +9,7 @@ import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
-import type { ProCellError, ProColumn, ProSuggest } from '@/components/ui/pro-table';
+import type { ProCellError } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
@@ -111,12 +111,7 @@ const columns = posLineColumns({
   onUnitPriceChange,
 });
 
-// ProTable 列适配：pos-line-columns 产出 EntryColumn（与仍驻留 EntryTable 的编辑页共享），
-// 此处只做 label→title 改名；suggest 形状经 defineSuggest 已擦除（EntryRow/ProRow 参数逆变
-// 差异仅类型层），结构全兼容——断言收口
-const proColumns = computed<ProColumn[]>(() =>
-  columns.map((c) => ({ ...c, title: c.label, suggest: c.suggest as ProSuggest | undefined })),
-);
+// pos-line-columns 产出 ProColumn（2026-10-04 编辑页迁移后同域单源直供，label→title 映射层退役）
 
 // 合计行（吸底 tfoot，文本按列落位）：数量/金额/税额三项合计，与 filled 有效行口径一致
 // （金额/税额同为折前；价税口径 2026-09-26 税额计入应收——应收见结算区 = 折前价税 − 优惠）；
@@ -343,7 +338,7 @@ function clearAll() {
       mode="entry"
       caption="销售明细"
       persistence-key="sale-pos"
-      :columns="proColumns"
+      :columns="columns"
       :data="lines"
       :cell-errors="proCellErrors"
       :summary="totals"
@@ -416,10 +411,10 @@ function clearAll() {
             （商品：{{ money(invoiceRef.net) }} ｜ 税钱：{{ money(invoiceRef.tax) }}）
           </div>
         </field-row>
+        <n-divider />
         <field-row
           label="备注"
           label-width="84px"
-          class="mt-[12px]"
         >
           <n-input
             v-model:value="remark"

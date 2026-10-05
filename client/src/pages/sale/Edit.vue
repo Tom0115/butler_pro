@@ -7,7 +7,8 @@ import dayjs from 'dayjs';
 import { salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
-import EntryTable from '@/components/ui/entry-table/EntryTable.vue';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProCellError } from '@/components/ui/pro-table';
 import FormShell from '@/components/shells/FormShell.vue';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
@@ -21,16 +22,23 @@ import { useSaleSuggests } from './sale-suggests';
  * 2026-09-29 编辑岛收口：AG Grid + PosNumberCell 换 EntryTable，与开单共用
  * pos-line-columns / sale-suggests / use-sale-lines（同域单一实现）；按 3.3"未作废
  * 单可改商品、数量、单价"补齐换商品重搜（点绑定行名称格）、加行/复制行、行备注——
- * 旧版仅能改四个数字列。 */
+ * 旧版仅能改四个数字列。2026-10-04 表格大统一收尾：EntryTable 退役，改 ProTable entry。 */
 
 const router = useRouter();
 const route = useRoute();
 const orderId = Number(route.params.id);
 
 const lineTableRef = ref<{ focusCell: (row: number, key: string) => void } | null>(null);
-// 校验失败标记（EntryTable cellErrors）：全部非法格红描边 + title 错误信息；输入即消、
-// 增删行全清、每次保存失败重标（新对象）——首个非法格另经 focusCell 聚焦
+// 校验失败标记（ProTable cellErrors）：全部非法格红描边 + title 错误信息；输入即消、
+// 增删行全清、每次保存失败重标（新数组）——首个非法格另经 focusCell 聚焦。
+// saleCellMarks 产出 Record 形态（与开单同源），转 ProCellError 数组（与 Pos 同款）
 const cellErrors = ref<Record<string, string>>({});
+const proCellErrors = computed<ProCellError[]>(() =>
+  Object.entries(cellErrors.value).map(([k, message]) => {
+    const [row, key] = k.split(':');
+    return { row: Number(row), key, message };
+  }),
+);
 
 // 行状态与开单同源（use-sale-lines）：编辑页空数组起步，等详情回填——空行垫高只对
 // "新单首屏结算区完整"有意义，编辑页行数由单据决定
@@ -169,15 +177,16 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
       <h4 class="mb-[16px] text-lg font-semibold leading-[1.35] text-zinc-900">
         编辑销售单（保存后自动冲正重出）
       </h4>
-      <entry-table
+      <pro-table
         ref="lineTableRef"
+        mode="entry"
         caption="销售明细"
         persistence-key="sale-edit"
         :columns="columns"
-        :rows="lines"
-        :cell-errors="cellErrors"
-        :totals="totals"
-        totals-label="合计"
+        :data="lines"
+        :cell-errors="proCellErrors"
+        :summary="totals"
+        summary-label="合计"
         @insert-row="insertLine"
         @copy-row-above="copyLineAbove"
         @delete-row="removeLine"
