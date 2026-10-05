@@ -807,12 +807,14 @@ test('在途按键无匹配不落空：结果到达为空即按原方向普通�
 
 test('候选层视口钳高：下方摆不下完整高度时钳高展开，不盖锚格不出视口', async ({ page }) => {
   // 下方优先 + 高度钳制的常态护栏：视口余量 < 完整候选高（360）时，层仍从锚格底展开、
-  // maxHeight 钳到视口（内部滚动看其余候选），锚格永不被盖、层不出视口
-  // （演示页含 MainLayout 头部，锚格底 ≈302px：视口 500 时下方余量 ~194px——钳高分支成立）
+  // maxHeight 钳到视口（内部滚动看其余候选），锚格永不被盖、层不出视口。
+  // 取第 2 行：锚格底 ≈266px，视口 500 下方余量 ~226px（< 360 钳高成立），且距上翻边界
+  // （下方 + 2 行偏置 104px）留有 ≥100px 裕量——第 3 行曾骑在上翻判定边界上（两侧余量
+  // 差恰好 ±几 px），布局微调（2026-10-05 tabbar 40→44）即漂移翻层，用例意图失焦
   await page.setViewportSize({ width: 1440, height: 500 });
-  const name2 = await cell(page, 2, '商品名称');
-  await name2.click();
-  await name2.locator('input').fill('开'); // 命中 7 条（完整高 360 ≫ 视口余量）
+  const name1 = await cell(page, 1, '商品名称');
+  await name1.click();
+  await name1.locator('input').fill('开'); // 命中 7 条（完整高 360 ≫ 视口余量）
   await expect(page.locator('.entry-suggest-table tbody tr').first()).toBeVisible();
   const geo = await page.evaluate(() => {
     const layer = document.querySelector('.entry-suggest') as HTMLElement;

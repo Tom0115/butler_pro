@@ -76,13 +76,14 @@ function onDragEnd() {
 </script>
 
 <template>
-  <!-- shadcn Tabs 语言：浮岛卡（与 main 同款 border + shadow-xs）内嵌 muted 轨道，页签 = 药丸
-       ——激活态白底 + shadow-xs + 主色文字。轨道取 zinc-200/60（比 zinc-100 深半档）：
-       白药丸与轨道的亮度差 ~5%，zinc-100 仅 ~2% 肉眼读不出药丸形（2026-10-05 用户走查） -->
-  <div class="flex h-[40px] flex-none items-center rounded-lg border border-zinc-200 bg-white px-[8px] shadow-xs overflow-hidden">
+  <!-- shadcn 扁平页签（shadcn-admin 浏览器页签同款语言）：单层结构——浮岛卡上直接铺
+       rounded-md 页签，不做嵌套轨道（双层圆角矩形叠加是上一版"显小显乱"的根源，2026-10-05
+       用户走查否决轨道方案）；激活/悬停同用主色浅底配方（bg-primary/10 + text-primary，
+       与侧栏同一 accent 语言），尺寸放大一档（卡 44 / 页签 32 / 正文 14px） -->
+  <div class="flex h-[44px] flex-none items-center rounded-lg border border-zinc-200 bg-white px-[10px] shadow-xs overflow-hidden">
     <div
       ref="stripRef"
-      class="relative flex min-w-0 flex-1 items-center gap-[2px] overflow-x-auto rounded-md bg-zinc-200/60 p-[3px] select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      class="relative flex min-w-0 flex-1 items-center gap-[4px] overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       :class="panning ? 'cursor-grabbing' : undefined"
       @pointerdown="onPanPointerdown"
       @pointermove="onPanPointermove"
@@ -97,11 +98,11 @@ function onDragEnd() {
         :key="tab.fullPath"
         draggable="true"
         :data-active="tab.fullPath === route.fullPath ? 'true' : 'false'"
-        class="flex h-[28px] flex-none cursor-pointer items-center gap-[6px] rounded-sm px-[12px] text-sm select-none"
+        class="flex h-[32px] flex-none cursor-pointer items-center gap-[8px] rounded-md px-[14px] text-base select-none"
         :class="
           tab.fullPath === route.fullPath
-            ? 'bg-white font-medium text-primary shadow-xs'
-            : 'text-zinc-500 hover:text-zinc-800'
+            ? 'bg-primary/10 font-medium text-primary'
+            : 'text-zinc-500 hover:bg-primary/10 hover:text-primary'
         "
         :title="tab.title"
         @click="tab.fullPath !== route.fullPath && router.push(tab.fullPath)"
@@ -113,19 +114,19 @@ function onDragEnd() {
         <ui-icon
           v-if="index === 0"
           name="home"
-          :size="13"
+          :size="14"
         />
         <span class="max-w-[160px] truncate">{{ tab.title }}</span>
         <span
           v-if="tab.closable"
           role="button"
           aria-label="关闭页签"
-          class="flex h-[16px] w-[16px] items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700"
+          class="flex h-[18px] w-[18px] items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700"
           @click.stop="close(tab)"
         >
           <ui-icon
             name="x"
-            :size="11"
+            :size="12"
           />
         </span>
       </div>
