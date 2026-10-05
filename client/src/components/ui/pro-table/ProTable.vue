@@ -1379,33 +1379,30 @@ defineExpose({
   background-color: var(--pt-primary);
 }
 
-/* ---- display 形态手柄（2026-10-05 用户走查"与表格不搭"重设计；entry 暂保留常驻刻度）----
-   AG Grid Quartz / TanStack shadcn 官方例同语言：静止隐形，表头悬停显 1px 发丝线
-   （贴列边界、上下内缩 20%），拖拽中主色加高。原常驻深色刻度（2px×30% @rgba.25）在
-   已 shadcn 化的无线表头（无竖线 + medium 字重 + zinc-50 底）上是一排突兀的浮珠 */
+/* ---- display 形态手柄（2026-10-05 二次走查定稿：常驻结构线；entry 暂保留刻度形态）----
+   hover 渐进披露被用户否决（操作不方便）——回到常驻，但形态重造：TanStack Table 官方
+   resizing 示例同方案（手柄常驻可见、悬停/拖拽加深；示例为 5px 全高黑块命中视觉一体，
+   此处命中区与视觉分离取 1px 更精致）。形态从"2px×30% 浮珠刻度"改为"1px 全高结构线"
+   ——与表头下缘边线连成完整格盘（Excel/Airtable 表头分隔线语言），读作表头结构而非
+   一排悬浮小部件；色阶不变仍是操作件灰（0.25），悬停加深一阶示可抓，拖拽/键盘焦点主色 */
 .mode-display .pt-resizer::after {
   width: 1px;
-  height: 60%;
-  top: 20%;
+  height: 100%;
+  top: 0;
   background-color: var(--pt-scroll-thumb);
-  opacity: 0;
-  transition: opacity 0.12s ease;
+  transition: background-color 0.12s ease;
 }
 
-.mode-display .pt-table th:hover .pt-resizer::after {
-  opacity: 1;
+/* 仅命中区（8px 骑界带）悬停时加深——常驻线已给足 affordance，无需整列 hover 放大 */
+.mode-display .pt-resizer:hover::after {
+  background-color: var(--pt-scroll-thumb-hover);
 }
 
-.mode-display .pt-resizer:focus-visible::after {
-  opacity: 1;
-}
-
-/* 拖拽中：主色 + 加高（AG Grid 抓取态同款强调） */
+/* 基础 focus-visible 规则（主色）与 .mode-display 覆盖块同特异度，须在此重申才不被
+   后者盖掉；拖拽中同色（几何不变，色即态） */
+.mode-display .pt-resizer:focus-visible::after,
 .mode-display .pt-resizer.is-resizing::after {
-  opacity: 1;
   background-color: var(--pt-primary);
-  height: 80%;
-  top: 10%;
 }
 
 /* ---- 欠溢出填充列（AG Grid 空白区等价，常驻 0/auto）---- */
