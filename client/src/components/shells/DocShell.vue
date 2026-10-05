@@ -20,9 +20,10 @@
         </div>
       </div>
     </n-scrollbar>
+    <!-- rounded-b-inner-xl 同 FormShell footer：白底直角会盖掉 main 卡的底角，自持内径圆弧 -->
     <div
       v-if="$slots.actions"
-      class="flex flex-none items-center gap-[12px] border-t border-zinc-100 bg-white px-[20px] py-[12px]"
+      class="flex flex-none items-center gap-[12px] rounded-b-inner-xl border-t border-zinc-100 bg-white px-[20px] py-[12px]"
       :class="{ 'justify-center': actionsAlign === 'center', 'justify-start': actionsAlign === 'start', 'justify-end': actionsAlign === 'end' }"
     >
       <slot name="actions" />

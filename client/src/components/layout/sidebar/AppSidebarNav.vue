@@ -42,12 +42,13 @@ function go(path: string) {
 
 <template>
   <aside class="relative z-20 flex w-[100px] flex-none flex-col border-r border-zinc-200 bg-zinc-50">
-    <!-- 品牌头（shadcn SidebarHeader 模式）：侧栏通到顶，64px 与顶栏同高、下缘线对齐顶栏分隔线 -->
+    <!-- 品牌头（shadcn SidebarHeader 模式）：侧栏通到顶，64px 与顶栏同高、下缘线对齐顶栏分隔线；
+         品牌章用主色（bg-primary）承接 accent -->
     <div class="flex h-[64px] flex-none items-center justify-center border-b border-zinc-200">
       <n-flex
         justify="center"
         align="center"
-        class=" h-[36px] w-[36px] rounded-lg bg-zinc-900 text-lg font-bold text-white"
+        class=" h-[36px] w-[36px] rounded-lg bg-primary text-lg font-bold text-white"
       >
         BP
       </n-flex>
@@ -56,24 +57,23 @@ function go(path: string) {
       class="min-h-0 flex-1 overflow-visible! [&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]"
     >
       <nav class="flex-1 py-[12px]">
+        <!-- shadcn Sidebar 菜单语言：rounded-md 项 + 克制的悬停灰；展开态（openKey）用主色
+             浅底 + 主色文字承 accent（bg-primary/10 走 color-mix，随 token 联动），无缩放动效 -->
         <div
           v-for="m in menus"
           :key="m.key"
           role="menuitem"
-          class="group flex h-[46px] cursor-pointer items-center justify-center gap-[4px] text-zinc-600 transition-colors duration-150 hover:bg-zinc-200/60 hover:text-zinc-900"
+          class="flex h-[46px] cursor-pointer items-center justify-center gap-[4px] rounded-md transition-colors duration-150"
           :class="
             m.key === openKey
-              ? 'bg-white font-medium text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.05)]'
-              : undefined
+              ? 'bg-primary/10 font-medium text-primary'
+              : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
           "
           @mouseenter="itemEnter(m.key, $event.currentTarget as HTMLElement)"
           @mouseleave="itemLeave"
           @click="onItemClick(m.key)"
         >
-          <span
-            class="text-[20px] leading-none transition-transform duration-150 group-hover:scale-[1.12]"
-            :class="m.key === openKey ? 'scale-[1.12]' : undefined"
-          >
+          <span class="text-[20px] leading-none">
             <ui-icon
               :name="m.icon"
               :size="18"

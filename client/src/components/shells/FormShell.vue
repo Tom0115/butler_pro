@@ -35,9 +35,11 @@ const railStyle = computed(() => (props.railInset ? { right: `${props.railInset}
         <slot />
       </div>
     </n-scrollbar>
+    <!-- rounded-b-inner-xl：footer 白底直角会盖掉 main 卡 rounded-xl 的底角（main 不可
+         overflow-hidden——悬挂滚动条所需），由 footer 自持内径圆弧（= 12 − 1px 边框） -->
     <div
       v-if="$slots.footer"
-      class="flex flex-none items-center justify-center gap-[12px] border-t border-zinc-100 bg-white px-[20px] py-[12px]"
+      class="flex flex-none items-center justify-center gap-[12px] rounded-b-inner-xl border-t border-zinc-100 bg-white px-[20px] py-[12px]"
     >
       <slot name="footer" />
     </div>

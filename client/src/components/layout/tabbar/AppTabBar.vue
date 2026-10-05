@@ -76,10 +76,12 @@ function onDragEnd() {
 </script>
 
 <template>
-  <div class="flex h-[40px] flex-none items-center gap-[4px] rounded-md bg-white px-[12px] overflow-hidden">
+  <!-- shadcn Tabs 语言：浮岛卡（与 main 同款 border + shadow-xs）内嵌 muted 轨道
+       （rounded-md bg-zinc-100），页签 = 药丸——激活态白底 + shadow-xs + 主色文字 -->
+  <div class="flex h-[40px] flex-none items-center rounded-lg border border-zinc-200 bg-white px-[8px] shadow-xs overflow-hidden">
     <div
       ref="stripRef"
-      class="relative flex min-w-0 flex-1 items-center gap-[6px] overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      class="relative flex min-w-0 flex-1 items-center gap-[2px] overflow-x-auto rounded-md bg-zinc-100 p-[3px] select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       :class="panning ? 'cursor-grabbing' : undefined"
       @pointerdown="onPanPointerdown"
       @pointermove="onPanPointermove"
@@ -94,11 +96,11 @@ function onDragEnd() {
         :key="tab.fullPath"
         draggable="true"
         :data-active="tab.fullPath === route.fullPath ? 'true' : 'false'"
-        class="group flex h-[30px] flex-none cursor-pointer items-center gap-[6px] rounded-md px-[12px] text-sm select-none"
+        class="flex h-[28px] flex-none cursor-pointer items-center gap-[6px] rounded-sm px-[12px] text-sm select-none"
         :class="
           tab.fullPath === route.fullPath
-            ? 'bg-zinc-100 font-medium text-zinc-900'
-            : 'text-zinc-500 hover:bg-zinc-100/70 hover:text-zinc-700'
+            ? 'bg-white font-medium text-primary shadow-xs'
+            : 'text-zinc-500 hover:text-zinc-800'
         "
         :title="tab.title"
         @click="tab.fullPath !== route.fullPath && router.push(tab.fullPath)"
@@ -117,7 +119,7 @@ function onDragEnd() {
           v-if="tab.closable"
           role="button"
           aria-label="关闭页签"
-          class="flex h-[16px] w-[16px] items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+          class="flex h-[16px] w-[16px] items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700"
           @click.stop="close(tab)"
         >
           <ui-icon
