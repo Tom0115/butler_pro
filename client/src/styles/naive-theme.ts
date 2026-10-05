@@ -1,12 +1,6 @@
 import type { GlobalThemeOverrides } from 'naive-ui';
 import { fontFamily, palette, radius, semantic, shadow } from './tokens';
 
-// hex → rgba（焦点环取 50% 透明度用；shadcn 源码 ring-ring/50 同语义）
-function rgba(hex: string, alpha: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-}
-
 // naive-ui 主题覆盖：App.vue 的 n-config-provider 与 api/toast.ts 的 discrete API 共用
 // （discrete 实例在组件树外，此前主题覆盖对它失效——toast 一直是 naive 默认皮）。
 // 全部取值自 styles/tokens.ts 单源；naive 对颜色做 JS 运算（hover 态合成等），
@@ -57,20 +51,12 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
     },
     // 组件级：弹层走 lg（10px）= shadcn Dialog 档；Dialog 内容内距 p-6 = 24px（shadcn
     // DialogContent 源码）；Tag = 药丸（shadcn Badge rounded-full）；Card 覆盖保留 xl 与
-    // 页面卡（shadcn Card rounded-xl）同档（存量 NCard 已退役，防回潮）
+    // 页面卡（shadcn Card rounded-xl）同档（存量 NCard 已退役，防回潮）。
+    // 输入焦点环保留 naive 默认（2px@30% 浅环，2026-10-05 用户定稿——shadcn 的 3px@50%
+    // 深环在本应用观感偏重，不跟随）
     Card: { borderRadius: radius.xl },
     Dialog: { borderRadius: radius.lg, padding: '24px' },
     Modal: { borderRadius: radius.lg },
     Tag: { borderRadius: '9999px' },
-    // 输入焦点环（shadcn Input 源码：focus-visible:border-ring + ring-[3px] ring-ring/50；
-    // ring 取主色，warning/error 态同款各配一色）
-    Input: {
-      borderFocus: `1px solid ${semantic.primary}`,
-      boxShadowFocus: `0 0 0 3px ${rgba(semantic.primary, 0.5)}`,
-      borderFocusWarning: `1px solid ${semantic.warning}`,
-      boxShadowFocusWarning: `0 0 0 3px ${rgba(semantic.warning, 0.5)}`,
-      borderFocusError: `1px solid ${semantic.error}`,
-      boxShadowFocusError: `0 0 0 3px ${rgba(semantic.error, 0.5)}`,
-    },
   };
 }
