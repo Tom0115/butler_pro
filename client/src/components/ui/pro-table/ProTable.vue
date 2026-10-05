@@ -1434,6 +1434,18 @@ defineExpose({
   background-color: var(--pt-primary);
 }
 
+/* entry 满格线形态不画刻度（2026-10-05 用户定稿：竖线即 affordance，刻度冗余）——
+   AG Grid 同款取舍：结构层默认 handle-display:none，Quartz 无竖线主题才开 block。
+   命中区与拖拽/双击/键盘交互全保留（指针 col-resize + 实时跟手即反馈）；点击手柄
+   ←→ 微调时恢复显示主色刻度作在场反馈（排在 display:none 之后靠源序取胜） */
+.mode-entry .pt-resizer::after {
+  display: none;
+}
+
+.mode-entry .pt-resizer:focus-visible::after {
+  display: block;
+}
+
 /* ---- display 形态手柄：2026-10-05 用户点名"和 AG Grid 样式一样"，双形态统一回
    v36 原规格刻度（2px×30% 常驻、零交互态规则）——display 专属覆盖块（hover 披露、
    全高结构线两轮）退役，见 git 历史；颜色同步回归 AG Grid 原值（见下方刻度规则注） ---- */
