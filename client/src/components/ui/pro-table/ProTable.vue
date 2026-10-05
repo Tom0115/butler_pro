@@ -381,7 +381,14 @@ const cell = useActiveCell<Row>({
   canInsertRows: () => !props.fixedRows,
   emit: {
     activeCellChange: (c) => emit('active-cell-change', c),
-    insertRow: (index) => emit('insert-row', index),
+    insertRow: (index) => {
+      emit('insert-row', index);
+      // 新行滚入视野（明细超上限后的内部滚动场景）：scroll-padding 已避让 sticky 表头；
+      // 消费方 splice 位置即 emit 的 index（use-sale-lines 语义），DOM 更新后定位该行
+      nextTick(() => {
+        wrapEl.value?.querySelectorAll('.pt-table tbody tr')[index]?.scrollIntoView({ block: 'nearest' });
+      });
+    },
     deleteRow: (index) => emit('delete-row', index),
   },
 });
@@ -1143,6 +1150,24 @@ defineExpose({
   --pt-cell-pad-x: var(--tbl-cell-pad-x);
   --pt-row-hover: var(--tbl-row-hover);
   --pt-hairline: var(--pt-border-weak);
+}
+
+/* entry 明细上限内部滚动（2026-10-05 用户定稿，录入网格最佳实践：网格自管滚动、
+   页面在录入会话中静止）：max-height 视口推导——开单页实测上方固定件（顶栏/页签/
+   DocShell 头部字段区）约 193px、下方（折扣卡 + 提交栏 + 环衬）约 187px，取 380px
+   留安全余量，效果 = 滚到最深时合计条与提交栏仍在屏内；下限 = 表头 + 3 行 + 合计
+   （矮视口时宁可页面滚也不把表压残——60px 级的 cap 会令点击行触发自动滚动、锚格
+   漂移）。sticky 表头与表外合计条是既有地基。min-height 保底 8 数据行 + 表头（空单
+   不塌成一条线，录入区保持在场），短视口时让位于 cap（min() 保证 min ≤ max）。
+   antd scroll.y / AG Grid 默认 / ERP 开单惯例同构 */
+.pt-root.mode-entry {
+  --pt-entry-cap: max(calc(100dvh - 380px), calc(var(--pt-row-h) * 4 + var(--pt-summary-h) + 2px));
+  max-height: var(--pt-entry-cap);
+  min-height: min(calc(var(--pt-row-h) * 9 + 2px), var(--pt-entry-cap));
+}
+
+.pt-root.mode-entry.has-summary {
+  min-height: min(calc(var(--pt-row-h) * 9 + var(--pt-summary-h) + 2px), var(--pt-entry-cap));
 }
 
 /* display 形态对齐 shadcn Table 源码（2026-10-05）：行 h-10 = 40px ✓、表头

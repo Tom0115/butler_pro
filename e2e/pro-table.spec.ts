@@ -697,7 +697,11 @@ test.describe('ProTable entry 形态', () => {
   });
 
   test('候选层滚动即关闭：视口滚动关列表、输入文本保留、再打字重开贴锚格底', async ({ page }) => {
-    await page.addStyleTag({ content: '#entry-demo .pt-root { height: 180px !important; }' });
+    // min/max 高度是 used-value 层约束（min-height 压过 !important 的 height）——
+    // 强制矮表须同时解除 entry 的上限滚动约束（2026-10-05 明细上限特性加入后补）
+    await page.addStyleTag({
+      content: '#entry-demo .pt-root { height: 180px !important; min-height: 0 !important; max-height: none !important; }',
+    });
     const name1 = await cell(page, 1, '商品名称');
     await name1.click();
     await name1.locator('input').fill('开');
@@ -729,7 +733,10 @@ test.describe('ProTable entry 形态', () => {
   });
 
   test('点击即候选：滚动/Esc 关闭后点击重开、键盘落格不弹、空格点击不弹', async ({ page }) => {
-    await page.addStyleTag({ content: '#entry-demo .pt-root { height: 180px !important; }' });
+    // 同上：强制矮表须解除 entry 的 min/max 高度约束
+    await page.addStyleTag({
+      content: '#entry-demo .pt-root { height: 180px !important; min-height: 0 !important; max-height: none !important; }',
+    });
     const name1 = await cell(page, 1, '商品名称');
     await name1.click();
     await name1.locator('input').fill('开');
