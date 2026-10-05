@@ -1484,7 +1484,9 @@ defineExpose({
   white-space: nowrap;
 }
 
-.pt-root:not(.is-fixed-rows) .pt-table tbody tr:hover .pt-idx-num {
+/* 序号换位只在 entry 生效（display 无 ⊕⊖ 可换，悬停藏序号 = 凭空消失，2026-10-05
+   用户在 display 演示页指认）；固定行形态同样恒显 */
+.pt-root.mode-entry:not(.is-fixed-rows) .pt-table tbody tr:hover .pt-idx-num {
   opacity: 0;
 }
 
