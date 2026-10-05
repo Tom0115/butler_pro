@@ -1069,8 +1069,8 @@ defineExpose({
 /* ============================================================================
    ProTable 皮肤。token 体系（--pt-*）：
    - 两形态共用 token 经 .mode-entry / .mode-display 分别赋值（display = 舒适规格
-     40px 行高 / 12px 格距 / hairline 分隔，对标 shadcn/Stripe 的"无线表格"；
-     entry 保持开单密度 34px / 8px / 全格线——键入效率优先）
+     40px 行高 / 8px 格距 / hairline 分隔，规格对齐 shadcn Table 源码（h-10 / px-2 /
+     font-medium，2026-10-05 实抓映射）；entry 保持开单密度 34px / 8px / 全格线——键入效率优先）
    - 中性色/品牌色直引 :root 全局 token（--tbl-* 与 --bp-*，styles/css-vars.ts
      注入）：挂 :root 即沿 DOM 树继承，teleport 浮层同饮一源，不再需要字面量
      fallback 自持（CSS 注释内写 token 名禁止「星号后紧跟斜杠」的连写——那会
@@ -1112,9 +1112,12 @@ defineExpose({
   --pt-hairline: var(--pt-border-weak);
 }
 
+/* display 形态对齐 shadcn Table 源码（2026-10-05）：行 h-10 = 40px ✓、格距 px-2 = 8px
+   （原 12px 收敛）、表头 font-medium = 500（原 600）、行悬停 muted@50% 叠白恰为原
+   surface-muted 值零改动 */
 .mode-display {
   --pt-row-h: 40px;
-  --pt-cell-pad-x: 12px;
+  --pt-cell-pad-x: 8px;
   --pt-row-hover: var(--bp-surface-muted);
   --pt-hairline: var(--bp-line-weak);
 }
@@ -1206,9 +1209,9 @@ defineExpose({
   border-bottom: 1px solid var(--pt-border);
 }
 
-/* display 表头 600/14px（antd v5 同规格）：与正文字重差一档，不缩字号 */
+/* display 表头 500/14px：shadcn TableHead 源码 font-medium，与正文同字重靠行高与底色分层 */
 .mode-display .pt-table th {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .mode-entry .pt-table th {

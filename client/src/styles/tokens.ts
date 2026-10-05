@@ -86,16 +86,18 @@ export const tagDisabled = {
   borderColor: 'transparent',
 } as const;
 
-// 圆角刻度：sm 小件（页签关闭钮/树节点）→ md 控件默认（按钮/输入框/页签，= naive
-// borderRadius）→ lg 卡片弹层（Card/Dialog/Modal/悬浮卡）→ xl 工作区主卡（main 浮岛）。
-// innerXl = xl − 1px 边框的内径：ListShell/CategoryPanel 等白底页根嵌进 main 12px 圆角
-// 卡时的直角盖角问题——派生关系，禁止在别处手写 11px
+// 圆角刻度（公式来源 = shadcn v4 globals.css 实抓：--radius 基准 10px，
+// 派生 sm = ×0.6 = 6、md = ×0.8 = 8、lg = ×1.0 = 10、xl = ×1.4 = 14）：
+// sm 小件（页签关闭钮/树节点）→ md 控件默认（按钮/输入框/页签/菜单项，= naive borderRadius）
+// → lg 卡片弹层（Dialog/Modal/Popover/悬浮卡）→ xl 大卡（Card/工作区主岛）。
+// innerXl = xl − 1px 边框的内径：白底页根/底栏/岛头嵌进 14px 圆角卡的直角盖角问题——
+// 派生关系，禁止在别处手写别的值
 export const radius = {
-  sm: '4px',
-  md: '6px',
+  sm: '6px',
+  md: '8px',
   lg: '10px',
-  xl: '12px',
-  innerXl: '11px',
+  xl: '14px',
+  innerXl: '13px',
 } as const;
 
 // 阴影刻度：xs/sm/md 与 naive boxShadow1/2/3 同源（naive 弹层默认吃这三档），

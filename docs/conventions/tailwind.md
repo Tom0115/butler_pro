@@ -20,6 +20,13 @@ styles/tokens.ts（唯一物理源：色板 palette + 语义层 semantic + 圆�
 
 ## Token 速查（值见 tokens.ts，此处只列语义）
 
+> 圆角公式（2026-10-05 对齐 shadcn v4 globals.css 源码，实抓）：基准 `--radius: 10px`，
+> 派生 **sm = ×0.6 = 6 / md = ×0.8 = 8 / lg = ×1.0 = 10 / xl = ×1.4 = 14**（inner-xl = xl−1 边框内径）。
+> 其他 shadcn 源码映射：控件高度 36/32/40（Button/Input 的 h-9/h-8/h-10）→ naive heightMedium/Small；
+> 控件圆角 8（rounded-md）→ naive borderRadius；焦点环 3px@50%（ring-[3px] ring-ring/50）→ Input boxShadowFocus；
+> Dialog 内距 24（p-6）+ 圆角 10（rounded-lg）；Tag 药丸（Badge rounded-full）；divider = zinc-200（Separator bg-border）；
+> Table display 格距 8（px-2）/ 表头 500（font-medium）。有意差异保留：正文 14px（CJK 决策）、主色蓝、页签贴片式。
+
 | 族 | CSS 变量 | 工具类 |
 |---|---|---|
 | 交互主色链 | --bp-primary / -hover / -pressed / -bg | bg-primary、text-primary、bg-primary-bg、bg-primary/15（color-mix） |
