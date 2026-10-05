@@ -44,8 +44,9 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       boxShadow2: shadow.sm,
       boxShadow3: shadow.md,
     },
-    // 组件级：卡片/弹层走 lg（10px），Tag 走 md（6px）
-    Card: { borderRadius: radius.lg },
+    // 组件级：弹层走 lg（10px）= shadcn Dialog 档，Tag 走 md（6px）；
+    // Card 覆盖保留 xl 与页面卡（shadcn Card rounded-xl）同档（存量 NCard 已退役，防回潮）
+    Card: { borderRadius: radius.xl },
     Dialog: { borderRadius: radius.lg },
     Modal: { borderRadius: radius.lg },
     Tag: { borderRadius: radius.md },

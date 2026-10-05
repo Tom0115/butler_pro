@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleEdit' });
-import { NButton, NCard, NInput, NSpin } from 'naive-ui';
+import { NButton, NInput, NSpin } from 'naive-ui';
 import type { SalesOrderItemDto } from '@butler/api-contracts';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -183,10 +183,8 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
         @delete-row="removeLine"
       />
 
-      <n-card
-        size="small"
-        style="margin-top: 16px"
-      >
+      <!-- shadcn Card 配方（无标题卡：仅内容区块，p-24） -->
+      <div class="mt-[16px] rounded-xl border border-zinc-200 bg-white p-[24px] shadow-sm">
         <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
           <div>
             <span>折前价税合计</span>
@@ -237,7 +235,7 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
             </div>
           </div>
         </div>
-      </n-card>
+      </div>
     </div>
     <template #footer>
       <n-button @click="router.push('/sale/list')">

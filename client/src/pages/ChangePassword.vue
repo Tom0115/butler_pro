@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'ChangePassword' });
-import { NButton, NCard, NForm, NFormItem, NInput, type FormInst, type FormRules } from 'naive-ui';
+import { NButton, NForm, NFormItem, NInput, type FormInst, type FormRules } from 'naive-ui';
 import { ChangePasswordSchema, type ChangePasswordDto } from '@butler/api-contracts';
 import { authApi } from '@/api/auth';
 import { useAuthStore } from '@/store/auth';
@@ -65,63 +65,68 @@ async function onFinish() {
 
 <template>
   <div style="max-width: 420px; margin: 80px auto; padding: 0 16px">
-    <n-card>
-      <h4 class="mb-[16px] text-xl font-semibold leading-[1.35] text-zinc-900">
-        修改密码
-      </h4>
-      <p
-        v-if="user?.mustChangePassword"
-        style="color: var(--bp-warning); margin: 0 0 12px"
-      >
-        首次登录（或密码已被重置），请先设置新密码。
-      </p>
-      <n-form
-        ref="formRef"
-        :model="formModel"
-        :rules="rules"
-        label-placement="top"
-        :show-require-mark="true"
-      >
-        <n-form-item
-          label="原密码"
-          path="oldPassword"
+    <!-- shadcn Card 原生配方（与仪表盘卡同构）：rounded-xl + border + py-24 + 区块 px-24 + shadow-sm -->
+    <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px] shadow-sm">
+      <div class="flex flex-col gap-[8px] px-[24px]">
+        <h4 class="text-lg font-semibold leading-none">
+          修改密码
+        </h4>
+        <p
+          v-if="user?.mustChangePassword"
+          class="text-sm text-warning"
         >
-          <n-input
-            v-model:value="formModel.oldPassword"
-            type="password"
-            show-password-on="click"
-            :input-props="{ autofocus: true }"
-          />
-        </n-form-item>
-        <n-form-item
-          label="新密码"
-          path="newPassword"
+          首次登录（或密码已被重置），请先设置新密码。
+        </p>
+      </div>
+      <div class="px-[24px]">
+        <n-form
+          ref="formRef"
+          :model="formModel"
+          :rules="rules"
+          label-placement="top"
+          :show-require-mark="true"
         >
-          <n-input
-            v-model:value="formModel.newPassword"
-            type="password"
-            show-password-on="click"
-          />
-        </n-form-item>
-        <n-form-item
-          label="确认新密码"
-          path="confirm"
-        >
-          <n-input
-            v-model:value="formModel.confirm"
-            type="password"
-            show-password-on="click"
-          />
-        </n-form-item>
-        <n-button
-          type="primary"
-          block
-          :loading="loading"
-          @click="onFinish"
-        >
-          保存新密码
-        </n-button>
-      </n-form>
-    </n-card>
+          <n-form-item
+            label="原密码"
+            path="oldPassword"
+          >
+            <n-input
+              v-model:value="formModel.oldPassword"
+              type="password"
+              show-password-on="click"
+              :input-props="{ autofocus: true }"
+            />
+          </n-form-item>
+          <n-form-item
+            label="新密码"
+            path="newPassword"
+          >
+            <n-input
+              v-model:value="formModel.newPassword"
+              type="password"
+              show-password-on="click"
+            />
+          </n-form-item>
+          <n-form-item
+            label="确认新密码"
+            path="confirm"
+          >
+            <n-input
+              v-model:value="formModel.confirm"
+              type="password"
+              show-password-on="click"
+            />
+          </n-form-item>
+          <n-button
+            type="primary"
+            block
+            :loading="loading"
+            @click="onFinish"
+          >
+            保存新密码
+          </n-button>
+        </n-form>
+      </div>
+    </div>
   </div>
 </template>
