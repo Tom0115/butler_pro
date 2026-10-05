@@ -78,9 +78,11 @@ function onDragEnd() {
 <template>
   <!-- 岛头模式（2026-10-05 单岛结构）：不再是一张独立浮岛卡，而是主岛的头——去自带
        border/shadow/rounded-lg，换成 border-b 弱线与内容一体（浏览器/VS Code 页签同构，
-       消除两卡间的灰河分离感）；顶部圆角自持 rounded-t-inner-xl（嵌岛 12px 内径）。
-       页签仍是 shadcn 扁平药丸：激活/悬停 = bg-primary/10 + 主色文字（与侧栏同一 accent 语言） -->
-  <div class="flex h-[44px] flex-none items-center rounded-t-inner-xl border-b border-zinc-100 bg-white px-[10px]">
+       消除两卡间的灰河分离感）；顶部圆角自持 rounded-t-inner-xl（嵌岛 14px 内径）。
+       页签仍是 shadcn 扁平药丸：激活/悬停 = bg-primary/10 + 主色文字（与侧栏同一 accent 语言）。
+       纵向呼吸白（2026-10-05 用户走查"太挤"定稿）：条 48 / 药丸 32 = 上下各 8px——shadcn
+       TabsList/Vercel 页签行的从容档（原 44/32 的 6px 偏紧，8px 有呼吸不空旷） -->
+  <div class="flex h-[48px] flex-none items-center rounded-t-inner-xl border-b border-zinc-100 bg-white px-[10px]">
     <div
       ref="stripRef"
       class="relative flex min-w-0 flex-1 items-center gap-[4px] overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
