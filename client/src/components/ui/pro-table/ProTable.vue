@@ -252,6 +252,16 @@ const nextColIsEndPinned = (col: ProColumn) => {
   return i >= 0 && i + 1 < cols.length && engine.pinOf(cols[i + 1]!.key) === 'end';
 };
 
+// 缝的固定侧首位（is-seam-left）：首个右固定列——其左缘刻度与中心侧 is-seam 刻度隔缝配对，
+// 双刻度各退 4px 进自己的列留呼吸（2026-10-05 用户走查：缝上双刻度紧贴难受）；固定列之间
+// 的左缘无对侧刻度，不退
+const isFirstEndPinned = (col: ProColumn) => {
+  if (!isEndPinned(col)) return false;
+  const cols = displayColumns.value;
+  const i = cols.findIndex((c) => c.key === col.key);
+  return i <= 0 || engine.pinOf(cols[i - 1]!.key) !== 'end';
+};
+
 function hasHandle(col: ProColumn): boolean {
   if (col.resizable === false) return false;
   return !isEndPinned(col) || col.key !== firstColKey.value;
@@ -861,6 +871,7 @@ defineExpose({
                       'is-left': isEndPinned(col),
                       'is-last': !isEndPinned(col) && col.key === lastColKey,
                       'is-seam': !isEndPinned(col) && nextColIsEndPinned(col),
+                      'is-seam-left': isFirstEndPinned(col),
                     }"
                     :aria-label="handleAriaLabel(col)"
                     :aria-orientation="'vertical'"
@@ -1351,20 +1362,31 @@ defineExpose({
    跨界 1px 会被右邻表头不透明底盖住——AG Grid 靠 resize 元素 z-index:2 逃逸，此处不可得。
    颜色 = AG Grid v36 Quartz 原值（实抓 ag-theme-quartz.css：handle-color 链到
    secondary-border-color 链到 前景色 15% 混色；2026-10-05 用户点名回归原样式，
-   2026-10-04 的"与滚动条拇指同阶 0.25"决策作废——滚动条拇指自身仍 0.25 不动） */
+   2026-10-04 的"与滚动条拇指同阶 0.25"决策作废——滚动条拇指自身仍 0.25 不动）。
+   长度 40%（2026-10-05 用户走查"有点短"）：AG Grid 比例 30% 是其 48px 表头的绝对
+   14.4px，我们 40px 表头等比只有 12px 偏短——40% 回到 AG 绝对长度档
+   （display 16px / entry 13.6px） */
 .pt-resizer::after {
   content: '';
   position: absolute;
   right: 3px;
   width: 2px;
-  height: 30%;
-  top: calc(50% - 15%);
+  height: 40%;
+  top: calc(50% - 20%);
   background-color: color-mix(in srgb, transparent, var(--pt-text) 15%);
 }
 
 .pt-resizer.is-left::after {
   right: auto;
   left: 0;
+}
+
+/* 缝的固定侧首位左缘手柄（is-seam-left）：刻度退 4px 进本列——与中心侧 is-seam 刻度
+   （同样退 4px）隔缝配对成 2px + 8px 间隔 + 2px 的双刻度，标识"此缝两侧可调"且留
+   呼吸（2026-10-05 用户走查：原相邻 4px 双刻度紧贴难受）；固定列之间的左缘无对侧
+   刻度，维持贴边界 left:0。须排在其 is-left::after 之后（同特异度靠源序取胜） */
+.pt-resizer.is-seam-left::after {
+  left: 4px;
 }
 
 /* 末列（非右固定）手柄钳制为全内置：单表结构里绝对定位外伸计入可滚动区域——骑界 3px 会
@@ -1381,13 +1403,13 @@ defineExpose({
 
 /* seam split（与 is-last 同属"收进本列"家族）：右邻是右固定列的右缘手柄收进本列——
    与对侧左缘手柄（已收进其列）拼成缝处 16px 交互带，左右各 8px 零重叠，消除骑界
-   ±3 的 6px 冲突区；刻度贴缝左沿，与对侧刻度相邻成 4px 双刻度（"此缝两侧可调"） */
+   ±3 的 6px 冲突区；刻度退 4px 进本列（is-seam-left 同款），双刻度间 8px 呼吸 */
 .pt-resizer.is-seam {
   right: 0;
 }
 
 .pt-resizer.is-seam::after {
-  right: 0;
+  right: 4px;
 }
 
 /* 键盘焦点刻度主色：超出 AG Grid 的可达性补充（本表手柄支持 ←→ 微调，焦点必须可见；
