@@ -50,14 +50,15 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       boxShadow3: shadow.md,
     },
     // 组件级：弹层走 lg（10px）= shadcn Dialog 档；Dialog 内容内距 p-6 = 24px（shadcn
-    // DialogContent 源码）；Tag = 药丸（shadcn Badge rounded-full）；Card 覆盖保留 xl 与
-    // 页面卡（shadcn Card rounded-xl）同档（存量 NCard 已退役，防回潮）。
+    // DialogContent 源码）；Card 覆盖保留 xl 与页面卡同档（存量 NCard 已退役，防回潮）。
     // 输入焦点环保留 naive 默认（2px@30% 浅环，2026-10-05 用户定稿——shadcn 的 3px@50%
-    // 深环在本应用观感偏重，不跟随）
+    // 深环在本应用观感偏重，不跟随）。
+    // Tag 圆角用 sm 档（6px，2026-10-05 用户定稿——shadcn Badge 的 rounded-full 药丸
+    // 在全站状态签上观感过圆，弃用；与页签关闭钮/树节点同档）
     Card: { borderRadius: radius.xl },
     Dialog: { borderRadius: radius.lg, padding: '24px' },
     Modal: { borderRadius: radius.lg },
-    Tag: { borderRadius: '9999px' },
+    Tag: { borderRadius: radius.sm },
     // checkbox 圆角单独指固定档：naive 的 checkbox 圆角取 borderRadiusSmall（随全局
     // 刻度缩放），但 shadcn Checkbox 源码 = rounded-[4px] 固定值不随 --radius 缩放
     // （2026-10-05 用户走查：14px 方框配 6px 过圆）
