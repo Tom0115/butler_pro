@@ -76,12 +76,13 @@ function onDragEnd() {
 </script>
 
 <template>
-  <!-- shadcn Tabs 语言：浮岛卡（与 main 同款 border + shadow-xs）内嵌 muted 轨道
-       （rounded-md bg-zinc-100），页签 = 药丸——激活态白底 + shadow-xs + 主色文字 -->
+  <!-- shadcn Tabs 语言：浮岛卡（与 main 同款 border + shadow-xs）内嵌 muted 轨道，页签 = 药丸
+       ——激活态白底 + shadow-xs + 主色文字。轨道取 zinc-200/60（比 zinc-100 深半档）：
+       白药丸与轨道的亮度差 ~5%，zinc-100 仅 ~2% 肉眼读不出药丸形（2026-10-05 用户走查） -->
   <div class="flex h-[40px] flex-none items-center rounded-lg border border-zinc-200 bg-white px-[8px] shadow-xs overflow-hidden">
     <div
       ref="stripRef"
-      class="relative flex min-w-0 flex-1 items-center gap-[2px] overflow-x-auto rounded-md bg-zinc-100 p-[3px] select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      class="relative flex min-w-0 flex-1 items-center gap-[2px] overflow-x-auto rounded-md bg-zinc-200/60 p-[3px] select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       :class="panning ? 'cursor-grabbing' : undefined"
       @pointerdown="onPanPointerdown"
       @pointermove="onPanPointermove"

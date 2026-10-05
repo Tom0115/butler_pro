@@ -57,8 +57,9 @@ function go(path: string) {
       class="min-h-0 flex-1 overflow-visible! [&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]"
     >
       <nav class="flex-1 py-[12px]">
-        <!-- shadcn Sidebar 菜单语言：rounded-md 项 + 克制的悬停灰；展开态（openKey）用主色
-             浅底 + 主色文字承 accent（bg-primary/10 走 color-mix，随 token 联动），无缩放动效 -->
+        <!-- shadcn Sidebar 菜单语言：rounded-md 项；悬停与展开态（openKey）同用主色浅底 +
+             主色文字承 accent（bg-primary/10 走 color-mix 随 token 联动）——直达项（首页）
+             无弹卡激活态，悬停主色是它唯一的 accent 反馈（2026-10-05 用户走查定稿），无缩放动效 -->
         <div
           v-for="m in menus"
           :key="m.key"
@@ -67,7 +68,7 @@ function go(path: string) {
           :class="
             m.key === openKey
               ? 'bg-primary/10 font-medium text-primary'
-              : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
+              : 'text-zinc-600 hover:bg-primary/10 hover:text-primary'
           "
           @mouseenter="itemEnter(m.key, $event.currentTarget as HTMLElement)"
           @mouseleave="itemLeave"
