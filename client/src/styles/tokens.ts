@@ -41,13 +41,16 @@ export const palette = {
 // 语义层：--bp-* 的值源（CSS 消费）兼 naive themeOverrides 的取值处
 export const semantic = {
   // 交互主色链（blue-600 系 accent，2026-10-04 用户评审定稿）：accent 负责"可点/选中"
-  // 辨识，中性骨架扛观感主力；-bg 为其浅阶底（blue-50），选中/激活行等大面积填充用，
-  // 亮度单调（白 < 悬停 zinc-50 < 激活带色相）且色相分离
+  // 辨识，中性骨架扛观感主力；-bg 为其浅阶底，选中/激活行等大面积填充用，
+  // 亮度单调（白 < 悬停 zinc-50 < 激活带色相）且色相分离。取值从色阶浅档改为
+  // 主色 10% 混白（2026-10-05 用户指认 blue-50 色相偏青）：Tailwind 色阶跨档有色相
+  // 漂移（50 档 214° ≠ 600 档 221°），派生混色色相严格随主色，与导航系 bg-primary/10
+  // 同源——全站"主色浅底"归一（表格激活/选中行/高亮经 --bp-primary-bg 全联动）
   primary: palette.blue[600],
   primaryHover: palette.blue[500],
   primaryPressed: palette.blue[700],
   primarySuppl: palette.blue[500],
-  primaryBg: palette.blue[50],
+  primaryBg: `color-mix(in srgb, ${palette.blue[600]} 10%, #fff)`,
   // 错误/危险链（red-600 系），删行等危险操作取此色
   error: palette.red[600],
   errorHover: palette.red[500],
