@@ -25,7 +25,9 @@ export function posLineColumns(fns: {
     {
       key: 'name',
       title: '商品名称',
-      width: 260,
+      // 名称比规格低一级（2026-10-06 用户定稿列宽分配：规格内容一般更长，名称收窄让位；
+      // 候选面板锚本格，165 仍容纳约 11 字品名 + 搜索占位）
+      width: 165,
       movable: false,
       placeholder: '输入编码/名称/规格/品牌',
       suggest: fns.suggest,
@@ -38,7 +40,9 @@ export function posLineColumns(fns: {
     {
       key: 'spec',
       title: '规格型号',
-      width: 130,
+      // 规格一级高于名称（2026-10-06 用户定稿）：建材规格串普遍长于品名
+      // （如"BV-2.5mm² 单股铜线 100米/卷"），自定义行手输也吃宽度
+      width: 190,
       lockedWhen: (row) => (row as PosLine).productId != null,
     },
     {
@@ -184,7 +188,9 @@ export function posLineColumns(fns: {
           : '';
       },
     },
-    { key: 'remark', title: '备注', placeholder: '行备注' },
+    // 备注定宽（2026-10-06 用户定稿）：此前唯一无宽列 = 弹性列，吃掉全部余量宽屏下
+    // 胀到数百像素；收窄后余量交给合成填充列（ProTable 表格总宽不变式）
+    { key: 'remark', title: '备注', width: 110, placeholder: '行备注' },
     {
       key: 'code',
       title: '商品编码',
