@@ -778,6 +778,67 @@ test.describe('ProTable entry 形态', () => {
     await expect(page.locator(SEL.suggest)).toHaveCount(0);
   });
 
+  // openOnActivate 决策格（税率孪生，2026-10-05 开单页税率弹窗偏移复现）：落格即弹 +
+  // 同步 search 的层在激活帧定位，而激活结算（input 挂载 → focus 揭示滚动）可能后至——
+  // fixed 层不跟锚格就留空隙。统一几何 = 任何开法（打字/点击/落格）都贴锚格底
+  const anchorGap = (page: Page) =>
+    page.evaluate(() => {
+      const layer = document.querySelector('.pt-suggest') as HTMLElement | null;
+      const td = document.querySelector('.pt-cell.is-active') as HTMLElement | null;
+      if (!layer || !td) return null;
+      const lr = layer.getBoundingClientRect();
+      const ar = td.getBoundingClientRect();
+      // 两个合法槽位：下方贴锚格底（combobox 自然向）或比较制上翻贴锚格顶（-4 视觉间隙），
+      // 取两者最小——锚格被位移推进视口底时上翻是几何正确行为，不能按"下方贴合"误判
+      const below = Math.abs(lr.top - ar.bottom);
+      const above = Math.abs(lr.bottom - (ar.top - 4));
+      return Math.min(below, above);
+    });
+
+  test('openOnActivate 决策格：落格即弹贴锚格——常态与 wrap 底缘半裁剪态（激活结算后仍贴合）', async ({ page }) => {
+    await page.goto(`${DEMO_ENTRY}&rows=20`);
+    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(11);
+
+    // ① 常态：点击折扣率格（行默认值 100）→ 层即开且贴锚格底
+    // （无 columns 配置的预设列表走 .pt-suggest-item 简单列表分支，非商品那种 .pt-suggest-table）
+    const d1 = await cell(page, 1, '折扣率');
+    await d1.click();
+    await expect(page.locator('.pt-suggest .pt-suggest-item').first()).toBeVisible();
+    await expect.poll(() => anchorGap(page)).toBeLessThanOrEqual(2);
+    await page.keyboard.press('Escape');
+    await expect(page.locator(SEL.suggest)).toHaveCount(0);
+
+    // ② 底缘半裁剪态：滚 wrap 使行 10 的折扣率格探出 wrap 底缘 6px → 点击激活 →
+    // focus 揭示滚动把格子上移，层必须跟到新位置（结算复测），不得停留在旧坐标留空隙
+    await page.evaluate(() => {
+      const wrap = document.querySelector('#entry-demo .pt-wrap') as HTMLElement;
+      const headers = [...wrap.querySelectorAll('.pt-table thead th')].map((t) => t.textContent!.trim());
+      const idx = headers.indexOf('折扣率');
+      const td = wrap.querySelectorAll('.pt-table tbody tr')[10]!.children[idx] as HTMLElement;
+      const over = td.getBoundingClientRect().bottom - wrap.getBoundingClientRect().bottom + 6;
+      wrap.scrollTop += Math.max(0, over);
+    });
+    const d2 = await cell(page, 10, '折扣率');
+    await d2.click();
+    await expect(page.locator('.pt-suggest .pt-suggest-item').first()).toBeVisible();
+    await expect.poll(() => anchorGap(page), { timeout: 3000 }).toBeLessThanOrEqual(2);
+
+    // ③ 无滚动事件的位移（布局位移 / n-scrollbar transform 滚动一族）：层开着时在表格
+    // 上方插入撑高元素把锚格顶下去（无 scroll 事件、关层监听不触发）——层必须逐帧跟随
+    // 锚格（2026-10-05 开单页税率弹窗偏移的统一解：跟随而非补触发点）
+    await page.evaluate(() => {
+      const div = document.createElement('div');
+      div.id = 'e2e-shift-probe';
+      div.style.height = '120px';
+      const host = document.querySelector('#entry-demo')!;
+      host.parentElement!.insertBefore(div, host);
+    });
+    await expect.poll(() => anchorGap(page), { timeout: 3000 }).toBeLessThanOrEqual(2);
+    await expect(page.locator(SEL.suggest)).toHaveCount(1);
+    await page.evaluate(() => document.getElementById('e2e-shift-probe')?.remove());
+    await expect.poll(() => anchorGap(page), { timeout: 3000 }).toBeLessThanOrEqual(2);
+  });
+
   test('候选层 Shift+Tab：同样选中但方向反转（跳上一格、pickJumpTo 不生效）；无匹配时不选只反向', async ({ page }) => {
     const activeRowIdx = () =>
       page

@@ -29,12 +29,15 @@ export const SUGGEST_LAYER_ID = 'pt-suggest-layer';
 // 定位样式（fixed 视口坐标，直接喂给 :style；由 computeSuggestStyle 构造）
 export type SuggestStyle = Record<string, string>;
 
-// 候选层高度估算：表头 + N 行 + 余量，钳到形态上限；loading/空态预留提示层高度。宁高估不裁剪
-function estimateHeight(stacked: boolean, itemCount: number): number {
+// 候选层高度估算：表头（仅多列表格形态有——简单列表无 thead，2026-10-05 修正：恒加 34
+// 会让上翻/钳高按虚高定位、层底距锚格留出假空隙）+ N 行 + 余量，钳到形态上限；
+// loading/空态预留提示层高度。宁高估不裁剪
+function estimateHeight(stacked: boolean, itemCount: number, hasColumns: boolean): number {
+  const head = hasColumns ? SG_TH_H : 0;
   return Math.min(
     stacked ? SG_STACKED_MAX_H : SG_MAX_H,
     itemCount
-      ? SG_TH_H + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + SG_PADDING_Y
+      ? head + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + SG_PADDING_Y
       : SG_HINT_H,
   );
 }
@@ -68,9 +71,10 @@ function suggestVertical(
   vh: number,
 ): { top: number; maxHeight: number } {
   const stacked = !!cfg.columns?.some((c) => c.secondary);
-  const estHeight = estimateHeight(stacked, itemCount);
+  const hasColumns = !!cfg.columns?.length;
+  const estHeight = estimateHeight(stacked, itemCount, hasColumns);
   const rowH = stacked ? SG_STACKED_ROW_H : SG_ROW_H;
-  const minUsableH = SG_TH_H + 2 * rowH + SG_PADDING_Y;
+  const minUsableH = (hasColumns ? SG_TH_H : 0) + 2 * rowH + SG_PADDING_Y;
   const availBelow = vh - GAP - tdR.bottom;
   const availAbove = tdR.top - GAP;
   if (availBelow >= estHeight) {

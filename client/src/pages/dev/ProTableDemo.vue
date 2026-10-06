@@ -168,6 +168,20 @@ const entryColumns: ProColumn[] = [
     inputMode: 'decimal',
     minimalDecimal: true,
     emptyDefault: '100',
+    // 税率孪生（2026-10-05 定位时序回归载体）：openOnActivate + 同步 search + 无预选——
+    // 与真实开单 taxRateSuggest（sale-suggests.ts）同范式，落格即弹的决策格路径靠它锁
+    // "任何开法都贴锚格"的统一几何（e2e pro-table 折扣率用例）
+    suggest: defineSuggest<{ rate: number }>({
+      search: () => [100, 95, 90, 88, 85].map((rate) => ({ rate })),
+      itemKey: (it) => String(it.rate),
+      render: (it) => `${it.rate}%`,
+      onPick: (it, row) => {
+        (row as DemoRow).discount = it.rate;
+      },
+      openOnActivate: true,
+      noInitialHighlight: true,
+      width: 180,
+    }),
     weakWhen: (row) => String((row as DemoRow).discount ?? '').trim() === '100',
     format: (row) => {
       const r = row as DemoRow;

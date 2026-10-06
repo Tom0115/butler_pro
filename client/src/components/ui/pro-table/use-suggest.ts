@@ -84,6 +84,33 @@ export function useSuggest<Row extends ProRow>(options: {
     sgStyle.value = computeSuggestStyle(td, cfg, sgItems.value.length);
   }
 
+  // 逐帧跟随锚格（2026-10-05 开单页税率弹窗偏移的统一解）：fixed 层不在任何滚动/布局流里，
+  // 锚格的位移来源很多且互不相同——激活结算帧内的 focus 揭示滚动、布局位移（插行/缩放）、
+  // n-scrollbar 一族 transform 滚动（不派发 scroll 事件，关层监听天然收不到）。逐触发点补
+  // 定位永远追不全，统一解 = 层开着就每帧比对锚格 rect，变了就重定位（值相同不写，静止零
+  // 开销）；原生滚动事件仍然关层（用户注意力信号，见 onViewportScroll），跟随只兜无事件的位移
+  let followRaf = 0;
+  function startFollow() {
+    cancelAnimationFrame(followRaf);
+    const tick = () => {
+      followRaf = 0;
+      if (!sgOpen.value) return;
+      const td = anchorTd();
+      const cfg = activeSuggest.value;
+      if (td && cfg) {
+        const next = computeSuggestStyle(td, cfg, sgItems.value.length);
+        const cur = sgStyle.value;
+        if (Object.keys(next).some((k) => next[k] !== cur[k])) sgStyle.value = next;
+      }
+      followRaf = requestAnimationFrame(tick);
+    };
+    followRaf = requestAnimationFrame(tick);
+  }
+  function stopFollow() {
+    cancelAnimationFrame(followRaf);
+    followRaf = 0;
+  }
+
   // ---------------- 搜索流 ----------------
 
   // 输入即防抖搜索。关键词直接读 input 值（不依赖写值监听顺序）；输入法组合中不搜，Vue 在
@@ -272,6 +299,7 @@ export function useSuggest<Row extends ProRow>(options: {
     if (sgOpen.value) return;
     sgOpen.value = true;
     updateSuggestPos();
+    startFollow();
     window.addEventListener('resize', updateSuggestPos);
     // capture：scroll 不冒泡，捕获阶段才能在 window 上收齐 wrap 滚/页面级宿主滚/任何容器滚
     window.addEventListener('scroll', onViewportScroll, { capture: true, passive: true });
@@ -283,6 +311,7 @@ export function useSuggest<Row extends ProRow>(options: {
     sgPickOnArrive = null;
     sgSeq++;
     sgLoading.value = false;
+    stopFollow();
     if (!sgOpen.value) return;
     sgOpen.value = false;
     sgItems.value = [];
@@ -324,7 +353,10 @@ export function useSuggest<Row extends ProRow>(options: {
     void runSearch();
   });
 
-  onBeforeUnmount(closeSuggest);
+  onBeforeUnmount(() => {
+    stopFollow();
+    closeSuggest();
+  });
 
   return {
     sgOpen,

@@ -107,7 +107,7 @@ decimal 列净化/归一与 MoneyInput 同源（`utils/money-input.ts`）；金�
 
 ## 8. entry 形态行为
 
-键盘流（Enter/Tab 跳格、Shift 反向、↑↓ 换行、Home/End、Ctrl+D 抄行、Esc 回退）、候选层（Teleport body+fixed、贴锚格正下方、滚动即关、点击重开）、校验标记、锁定双形态、空行留白规则（行生效才显示派生值）——语义全部承继 EntryTable 时代的行为契约（该组件已于 2026-10-04 退役删除，本 README 即唯一 canonical）。
+键盘流（Enter/Tab 跳格、Shift 反向、↑↓ 换行、Home/End、Ctrl+D 抄行、Esc 回退）、候选层（Teleport body+fixed、贴锚格正下方、滚动即关、点击重开；**统一逐帧跟随锚格（2026-10-05 开单页税率弹窗偏移定稿）**——层开着每帧比对锚格 rect，任何位移来源（激活结算帧的 focus 揭示滚动、布局位移、n-scrollbar 一族 transform 滚动不派发 scroll 事件）都重定位贴合，值相同零写入；原生滚动事件仍关层（注意力信号），跟随只兜无事件位移。同批修正：estimateHeight 表头高仅计多列表格形态（简单列表无 thead，恒加 34 曾令上翻按虚高定位留假空隙）、演示页折扣率列配 openOnActivate 税率孪生做回归载体）、校验标记、锁定双形态、空行留白规则（行生效才显示派生值）——语义全部承继 EntryTable 时代的行为契约（该组件已于 2026-10-04 退役删除，本 README 即唯一 canonical）。
 
 差异点：行号列宽 56 恒定；合计条改表外 summary 段（与列解耦，不随列序/横滚动）；`cell-change` 表级事件（AG Grid cellValueChanged 范式，列级联动仍走 onChange）。
 
