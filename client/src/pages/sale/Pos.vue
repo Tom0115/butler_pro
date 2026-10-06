@@ -24,7 +24,13 @@ import {
   taxText,
 } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
-import { saleCellMarks, saleItemsOf, useSaleLines, normTax } from './use-sale-lines';
+import {
+  isEffectiveLine,
+  normTax,
+  saleCellMarks,
+  saleItemsOf,
+  useSaleLines,
+} from './use-sale-lines';
 import { useSaleSuggests } from './sale-suggests';
 import BatchRateHeader from './BatchRateHeader.vue';
 
@@ -55,6 +61,9 @@ import BatchRateHeader from './BatchRateHeader.vue';
  * 批量涂刷（2026-10-06 二次定稿）：入口 = 折扣率/税率列头的涂刷图标（BatchRateHeader
  * 弹层，回车即刷、值有页面会话记忆），仅刷行生效行——与列显示时机门同判据，看得见的
  * 率才被刷、空行不写；折扣率对有基准价的被刷行重算折后单价；逻辑见 use-sale-lines。
+ * 开票列开关（2026-10-06 定稿）：单据头"开票"意图按钮（点亮主色 ghost + ✓）切换税率/
+ * 税额列显隐——纯视图裁列，税率数据/税额/应收/开票参考不受影响恒走；默认收起、随页签
+ * 存活；收起时有非零税行 toast 提醒"税率保留生效，应收仍含税"。
  */
 
 interface PayForm {
@@ -110,7 +119,7 @@ const { nameSuggest, priceSuggest, taxRateSuggest } = useSaleSuggests({
   onBaseChange,
 });
 
-const columns = posLineColumns({
+const allColumns = posLineColumns({
   suggest: nameSuggest,
   priceSuggest,
   taxRateSuggest,
@@ -119,6 +128,29 @@ const columns = posLineColumns({
 });
 
 // pos-line-columns 产出 ProColumn（2026-10-04 编辑页迁移后同域单源直供，label→title 映射层退役）
+
+// ---------------- 开票列开关（2026-10-06 定稿：意图按钮纯视图裁列） ----------------
+
+// 客户要开票才点亮：税率/税额两列成组进表/出表（引擎 columns 走 getter 响应式读取，
+// 持久化按已知列过滤——显隐切换不残留状态；税率列头涂刷图标随列同进退）。纯视图开关：
+// 行税率数据、税额合计、应收（价税口径）、开票参考全部不受显隐影响恒走——钱的可见性
+// 永不收走。默认每次进页面收起；随页签 KeepAlive 存活、不落 localStorage、不随保存/清空
+// 复位（连开数张开票单不被打断，散客单点一下关掉即可）
+const taxVisible = ref(false);
+const columns = computed(() =>
+  taxVisible.value
+    ? allColumns
+    : allColumns.filter((c) => c.key !== 'taxRate' && c.key !== 'taxAmount'),
+);
+
+// 收起时若有非零税行 toast 一次（税率保留生效、应收仍含税）——防"关了 = 不算了"的意图
+// 错位；打开无提示。"这单不收税"的显式路径 = 开 → 涂 0 → 关，全程看得见
+function toggleTaxCols() {
+  taxVisible.value = !taxVisible.value;
+  if (taxVisible.value) return;
+  const n = lines.value.filter((l) => isEffectiveLine(l) && normTax(l.taxRate) > 0).length;
+  if (n > 0) toastWarning(`已录税率保留生效，应收仍含税（当前 ${n} 行计税）`);
+}
 
 // ---------------- 批量涂刷（2026-10-06 二次定稿：列头图标 + 弹层，仅刷行生效行） ----------------
 
@@ -364,6 +396,24 @@ function clearAll() {
             type="date"
           />
         </field-row>
+        <!-- 开票列开关（意图按钮）：二态 = 常态白底描边 / 点亮主色 ghost + ✓ 常亮 -->
+        <n-button
+          :type="taxVisible ? 'primary' : 'default'"
+          :ghost="taxVisible"
+          title="客户要开票时点亮：显示税率/税额列"
+          @click="toggleTaxCols"
+        >
+          <template
+            v-if="taxVisible"
+            #icon
+          >
+            <ui-icon
+              name="check"
+              :size="14"
+            />
+          </template>
+          开票
+        </n-button>
       </div>
     </template>
     <pro-table
@@ -385,7 +435,7 @@ function clearAll() {
       <template #header-discountRate>
         <batch-rate-header
           label="批量设置折扣率"
-          placeholder="如 75"
+          placeholder="如 25"
           :count="effectiveCount"
           :apply="applyBatchDiscount"
         />
