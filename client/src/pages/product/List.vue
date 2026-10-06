@@ -56,6 +56,8 @@ const ALL_STATUS = 'all';
 const brandId = ref<number>(ALL_BRAND);
 const stock = ref<'in' | 'zero' | typeof ALL_STOCK>(ALL_STOCK);
 const status = ref<'enabled' | 'disabled' | typeof ALL_STATUS>(ALL_STATUS);
+// 筛选展开态页面持有（行为归组件、布局归页面：SearchBar 只出开关，展开区本页渲染）
+const advOpen = ref(false);
 // 已激活的高级条件数（非"全部"哨兵值即算）——SearchBar 折叠态徽标
 const activeFilterCount = computed(
   () =>
@@ -415,46 +417,52 @@ function closeImport() {
     />
     <list-shell>
       <template #filter>
+        <!-- 行为归组件、布局归页面（2026-10-06 三轮定稿）：SearchBar = 搜索 + 筛选开关
+             （v-model:open 本页持有），展开区本页渲染在筛选容器层 = 全宽推挤表格 -->
         <search-bar
           v-model:value="keywordsDraft"
+          v-model:open="advOpen"
+          filterable
           placeholder="商品名称 / 编码 / 简拼 / 规格"
           title="支持多关键词空格分隔"
           search-width="360px"
           :active-count="activeFilterCount"
           @search="applySearch"
+        />
+        <div
+          v-show="advOpen"
+          class="mt-[12px] flex flex-wrap items-center gap-x-[32px] gap-y-[10px]"
         >
-          <template #advanced>
-            <div class="flex items-center gap-[8px]">
-              <span class="whitespace-nowrap text-zinc-600">品牌</span>
-              <n-select
-                v-model:value="brandId"
-                :options="brandOptions"
-                :loading="brandsLoading"
-                filterable
-                style="width: 200px"
-                @update:value="onFilterChange"
-              />
-            </div>
-            <div class="flex items-center gap-[8px]">
-              <span class="whitespace-nowrap text-zinc-600">库存</span>
-              <n-select
-                v-model:value="stock"
-                :options="stockOptions"
-                style="width: 160px"
-                @update:value="onFilterChange"
-              />
-            </div>
-            <div class="flex items-center gap-[8px]">
-              <span class="whitespace-nowrap text-zinc-600">状态</span>
-              <n-select
-                v-model:value="status"
-                :options="statusOptions"
-                style="width: 160px"
-                @update:value="onFilterChange"
-              />
-            </div>
-          </template>
-        </search-bar>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">品牌</span>
+            <n-select
+              v-model:value="brandId"
+              :options="brandOptions"
+              :loading="brandsLoading"
+              filterable
+              style="width: 200px"
+              @update:value="onFilterChange"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">库存</span>
+            <n-select
+              v-model:value="stock"
+              :options="stockOptions"
+              style="width: 160px"
+              @update:value="onFilterChange"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">状态</span>
+            <n-select
+              v-model:value="status"
+              :options="statusOptions"
+              style="width: 160px"
+              @update:value="onFilterChange"
+            />
+          </div>
+        </div>
       </template>
       <template #toolbar>
         <template v-if="canManage">

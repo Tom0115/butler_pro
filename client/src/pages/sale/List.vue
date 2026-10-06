@@ -8,7 +8,6 @@ import {
   NButton,
   NDatePicker,
   NDropdown,
-  NFlex,
   NRadioButton,
   NRadioGroup,
   NSelect,
@@ -104,6 +103,8 @@ const dateQuery = computed(() =>
 // 开票筛选（D11）：值域混排状态（未开票/待开票/已开票）与票种（普票/专票）——
 // 状态管"跟进清单"，票种管"专票台账"，一个下拉两条路都通
 const invoiceFilter = ref<string | null>(null);
+// 筛选展开态页面持有（行为归组件、布局归页面：SearchBar 只出开关，展开区本页渲染）
+const advOpen = ref(false);
 const invoiceFilterOptions = [
   { label: '未开票', value: 'none' },
   { label: '待开票', value: 'pending' },
@@ -328,10 +329,11 @@ function onTabChange(k: string | number) {
 <template>
   <list-shell>
     <template #filter>
-      <!-- 检索区（2026-10-06）：SearchBar（原 FilterBar 更名）不承载页面控件——
-           日期字段行（高频对账窗口）独立左侧，SearchBar 拥有搜索 + 筛选折叠（开票进
-           #advanced 低频收纳，折叠态亮 primary + 计数） -->
-      <n-flex justify="space-between">
+      <!-- 检索区（2026-10-06 三轮定稿：行为归组件、布局归页面）——SearchBar 拥有
+           搜索 + 筛选开关行为（v-model:open 页面持有）；日期字段行独立左侧；
+           展开区（开票筛选，低频收纳）由本页渲染在筛选容器层 = 全宽 + 文档流推挤
+           表格，不困在 SearchBar 盒宽里也不走定位 -->
+      <div class="flex flex-wrap justify-between gap-[12px]">
         <field-row label="单据日期">
           <n-date-picker
             :formatted-value="dateRange"
@@ -351,30 +353,34 @@ function onTabChange(k: string | number) {
         </field-row>
         <search-bar
           v-model:value="keyword"
+          v-model:open="advOpen"
+          filterable
           placeholder="单号 / 客户 / 发票号"
           :active-count="invoiceFilter != null ? 1 : 0"
           @update:value="() => setPage(1)"
-        >
-          <template #advanced>
-            <div class="flex items-center gap-[8px]">
-              <span class="whitespace-nowrap text-zinc-600">开票</span>
-              <n-select
-                :value="invoiceFilter"
-                :options="invoiceFilterOptions"
-                placeholder="不限"
-                clearable
-                style="width: 200px"
-                @update:value="
-                  (v: string | null) => {
-                    invoiceFilter = v;
-                    setPage(1);
-                  }
-                "
-              />
-            </div>
-          </template>
-        </search-bar>
-      </n-flex>
+        />
+      </div>
+      <div
+        v-show="advOpen"
+        class="mt-[12px] flex flex-wrap items-center gap-x-[32px] gap-y-[10px]"
+      >
+        <div class="flex items-center gap-[8px]">
+          <span class="whitespace-nowrap text-zinc-600">开票</span>
+          <n-select
+            :value="invoiceFilter"
+            :options="invoiceFilterOptions"
+            placeholder="不限"
+            clearable
+            style="width: 200px"
+            @update:value="
+              (v: string | null) => {
+                invoiceFilter = v;
+                setPage(1);
+              }
+            "
+          />
+        </div>
+      </div>
     </template>
     <template #toolbar>
       <n-tabs
