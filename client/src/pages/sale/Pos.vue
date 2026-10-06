@@ -51,6 +51,9 @@ import { useSaleSuggests } from './sale-suggests';
  * 一次性填数不追算——明细变化后优惠保留，砍价/人情价直接手输金额）。
  * 保存成功不跳页——清空现场连续开单（纯文字回执带单号）；打印走"保存并打印"键
  * 直达打印页（出库后打印随货签收，占位窗防拦截见 actions 注释）。
+ * 批量涂刷（2026-10-06）：明细表上方工具行——批量折扣率/批量税率输入一个值一键
+ * 覆盖全部行（含空行，后续选品按新率承接；折扣率重算有基准价行的折后单价），
+ * 回车同效；入口在明细区不进结算栏（结算栏保持纯金额语义），逻辑见 use-sale-lines。
  */
 
 interface PayForm {
@@ -92,6 +95,8 @@ const {
   copyLineAbove,
   removeLine,
   resetLines,
+  batchSetDiscountRate,
+  batchSetTaxRate,
 } = useSaleLines();
 
 // 候选三件套（商品/单价格/税率，2026-09-29 抽至 sale-suggests.ts 与编辑页共用）：
@@ -112,6 +117,35 @@ const columns = posLineColumns({
 });
 
 // pos-line-columns 产出 ProColumn（2026-10-04 编辑页迁移后同域单源直供，label→title 映射层退役）
+
+// ---------------- 批量涂刷（2026-10-06，明细表上方工具行） ----------------
+
+// 输入一个值一键覆盖全部明细行（折扣率/税率共用一套：scratch 输入 + 应用按钮，回车同效）。
+// 入口放明细区不进结算栏——结算栏保持纯金额语义（率是涂刷工具、金额是让利事实）。
+// 非法输入（空/非数）toast 拦截不落格；合法值钳制后回写输入框（显示=生效，与格内
+// min/max 落格钳制同哲学）
+const batchDiscountRate = ref('');
+const batchTaxRate = ref('');
+
+function applyBatchDiscount() {
+  const applied = batchSetDiscountRate(batchDiscountRate.value);
+  if (applied == null) {
+    toastWarning('请输入折扣率（0.01–100，如 75 = 七五折）');
+    return;
+  }
+  batchDiscountRate.value = String(applied);
+  toastSuccess(`折扣率已批量设为 ${applied}%`);
+}
+
+function applyBatchTax() {
+  const applied = batchSetTaxRate(batchTaxRate.value);
+  if (applied == null) {
+    toastWarning('请输入税率（0–100，如 13）');
+    return;
+  }
+  batchTaxRate.value = String(applied);
+  toastSuccess(`税率已批量设为 ${applied}%`);
+}
 
 // 合计行（吸底 tfoot，文本按列落位）：数量/金额/税额三项合计，与 filled 有效行口径一致
 // （金额/税额同为折前；价税口径 2026-09-26 税额计入应收——应收见结算区 = 折前价税 − 优惠）；
@@ -333,6 +367,50 @@ function clearAll() {
         </field-row>
       </div>
     </template>
+    <div class="mb-[12px] flex flex-none flex-wrap items-center justify-end gap-x-[24px] gap-y-[8px]">
+      <div class="flex items-center gap-[8px]">
+        <span class="text-zinc-500">批量折扣率</span>
+        <n-input
+          v-model:value="batchDiscountRate"
+          class="w-[88px]"
+          size="small"
+          placeholder="如 75"
+          :input-props="{ inputmode: 'decimal' }"
+          @keyup.enter="applyBatchDiscount"
+        >
+          <template #suffix>
+            %
+          </template>
+        </n-input>
+        <n-button
+          size="small"
+          @click="applyBatchDiscount"
+        >
+          应用
+        </n-button>
+      </div>
+      <div class="flex items-center gap-[8px]">
+        <span class="text-zinc-500">批量税率</span>
+        <n-input
+          v-model:value="batchTaxRate"
+          class="w-[88px]"
+          size="small"
+          placeholder="如 13"
+          :input-props="{ inputmode: 'decimal' }"
+          @keyup.enter="applyBatchTax"
+        >
+          <template #suffix>
+            %
+          </template>
+        </n-input>
+        <n-button
+          size="small"
+          @click="applyBatchTax"
+        >
+          应用
+        </n-button>
+      </div>
+    </div>
     <pro-table
       ref="lineTableRef"
       mode="entry"
@@ -396,10 +474,10 @@ function clearAll() {
             </n-dropdown>
           </n-button-group>
         </field-row>
-        <n-divider />
         <field-row
           label="应收合计"
           label-width="84px"
+          class="py-[24px]"
         >
           <span class="tabular-nums text-3xl font-semibold leading-[1.2]">
             {{ money(netTotal) }}
@@ -411,7 +489,6 @@ function clearAll() {
             （商品：{{ money(invoiceRef.net) }} ｜ 税钱：{{ money(invoiceRef.tax) }}）
           </div>
         </field-row>
-        <n-divider />
         <field-row
           label="备注"
           label-width="84px"

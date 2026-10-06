@@ -175,6 +175,42 @@ export function useSaleLines(options?: { initialRows?: number }) {
     lines.value = Array.from({ length: INITIAL_ROWS }, emptyLine);
   }
 
+  // 批量涂刷输入归一：空串显式拒绝（Number('') === 0 坑 55，先判串再 Number）、非数拒绝；
+  // 两位小数四舍五入对齐契约 discountRateSchema/taxRateSchema 精度——格内路径越精度由
+  // 服务端拒，批量路径落格前一次到位，涂出来的值必能提交
+  function parseBatchRate(raw: string): number | null {
+    const t = raw.trim();
+    if (t === '') return null;
+    const n = Number(t);
+    return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+  }
+
+  /** 批量涂刷折扣率（2026-10-06 定稿：一键覆盖全部行，无跳过/确认护栏——批量即显式
+   *  覆盖意图）：全部行（含空行——非基线值空行也实显，后续选品按新率算折后单价，
+   *  "先涂后录"自然承接）写 normRate 钳后值；有基准价的行重算折后单价（直改折后单价
+   *  的抹零值被新率覆盖 = 覆盖语义），未录单价的行无从计算不动折后价。
+   *  返回落格值，入参非法返回 null 交调用方提示 */
+  function batchSetDiscountRate(raw: string): number | null {
+    const n = parseBatchRate(raw);
+    if (n == null) return null;
+    const applied = normRate(n);
+    for (const line of lines.value) {
+      line.discountRate = applied;
+      if (line.listPrice != null && cmpMoney(line.listPrice, 0) > 0) onBaseChange(line);
+    }
+    return applied;
+  }
+
+  /** 批量涂刷税率：全部行写 normTax 钳后值，无行内联动（税率不参与单价链）——
+   *  合计/税额/应收/开票参考全为 computed 自动重算 */
+  function batchSetTaxRate(raw: string): number | null {
+    const n = parseBatchRate(raw);
+    if (n == null) return null;
+    const applied = normTax(n);
+    for (const line of lines.value) line.taxRate = applied;
+    return applied;
+  }
+
   // 有效行：标准行（已选商品）或自定义行（手打名称，非库存商品），且数量 > 0——进合计、随单提交；
   // 未完成行（没选商品也没打名称）只是草稿，不参与
   const filled = computed(() =>
@@ -213,5 +249,7 @@ export function useSaleLines(options?: { initialRows?: number }) {
     copyLineAbove,
     removeLine,
     resetLines,
+    batchSetDiscountRate,
+    batchSetTaxRate,
   };
 }
