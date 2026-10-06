@@ -160,6 +160,14 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   dateTo: dateString.optional(),
   /** 隐藏已作废单据（未指定 status 时生效） */
   hideCancelled: z.boolean().optional(),
+  /** 客户（精确；null = 不限含散客单） */
+  customerId: z.number().int().optional(),
+  /** 商品名称模糊（明细行子查询：行快照 product_name 优先、历史空快照回退档案名） */
+  productName: z.string().optional(),
+  /** 商品编码模糊（明细行子查询：行快照 product_code 优先、历史空快照回退档案编码） */
+  productCode: z.string().optional(),
+  /** 开单人（业务员；轻端点 /sale/creator-options 出选项） */
+  creatorId: z.number().int().optional(),
   /** 按发票类型筛（专票台账 = special） */
   invoiceType: z.enum(['none', 'general', 'special']).optional(),
   /** 按开票状态筛（推导口径：待开票 = 已选类型未出票，跟进"发会计未回"清单） */
@@ -167,20 +175,12 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
 });
 export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 
-/** 商品明细视图：当前筛选下按商品汇总（对标智慧记"商品明细"切换视图） */
-export const SalesItemSummaryQuerySchema = SalesListQuerySchema.omit({ page: true, pageSize: true });
-export type SalesItemSummaryQuery = z.infer<typeof SalesItemSummaryQuerySchema>;
-
-export const SalesItemSummaryDtoSchema = z.object({
-  productId: z.number(),
-  code: z.string(),
+/** 开单人选项（业务员筛选用）：销售单创建者去重——数据来自单据本身，无需系统用户管理权限 */
+export const SalesCreatorOptionsDtoSchema = z.object({
+  id: z.number(),
   name: z.string(),
-  spec: z.string().nullable(),
-  unitName: z.string(),
-  qty: moneyDtoSchema(),
-  amount: moneyDtoSchema(),
 });
-export type SalesItemSummaryDto = z.infer<typeof SalesItemSummaryDtoSchema>;
+export type SalesCreatorOptionsDto = z.infer<typeof SalesCreatorOptionsDtoSchema>;
 
 export const SalesItemInputSchema = z.object({
   /** null = 自定义行（非库存商品，如从同行拿货代卖：手打名称、不出库不扣库存） */
@@ -285,10 +285,9 @@ export const salesContracts = {
       totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
     }),
   }),
-  /** 商品明细视图：按商品汇总当前筛选的全部明细 */
-  salesItemSummary: defineEndpoint('POST', '/sale/item-summary', {
-    body: SalesItemSummaryQuerySchema,
-    response: z.object({ list: z.array(SalesItemSummaryDtoSchema) }),
+  /** 开单人选项（业务员筛选用）：销售单创建者去重 */
+  salesCreatorOptions: defineEndpoint('POST', '/sale/creator-options', {
+    response: z.object({ list: z.array(SalesCreatorOptionsDtoSchema) }),
   }),
   salesDetail: defineEndpoint('POST', '/sale/detail', {
     body: SalesIdSchema,

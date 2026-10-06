@@ -8,7 +8,6 @@ import {
   SalesCreateSchema,
   SalesIdSchema,
   SalesInvoiceUpdateSchema,
-  SalesItemSummaryQuerySchema,
   SalesListQuerySchema,
   SalesUpdateSchema,
   SaleLastPriceQuerySchema,
@@ -20,7 +19,6 @@ import {
   type SalesCreateDto,
   type SalesIdDto,
   type SalesInvoiceUpdateDto,
-  type SalesItemSummaryQuery,
   type SalesListQuery,
   type SalesUpdateDto,
 } from '@butler/api-contracts';
@@ -47,12 +45,11 @@ export class SaleController {
     return this.sale.list(query);
   }
 
-  @Post('item-summary')
+  // 开单人选项（业务员筛选）：数据来自单据本身，读侧随列表走 sale.pos
+  @Post('creator-options')
   @RequirePermissions('sale.pos')
-  salesItemSummary(
-    @Body(new ZodValidationPipe(SalesItemSummaryQuerySchema)) query: SalesItemSummaryQuery,
-  ) {
-    return this.sale.itemSummary(query);
+  salesCreatorOptions() {
+    return this.sale.creatorOptions();
   }
 
   // 最近成交价参考（开单单价格下拉，3.3）：读侧随开单走 sale.pos；消费的是售价非成本，无 cost 过滤

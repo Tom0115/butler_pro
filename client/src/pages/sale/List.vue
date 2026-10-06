@@ -8,11 +8,8 @@ import {
   NButton,
   NDatePicker,
   NDropdown,
-  NRadioButton,
-  NRadioGroup,
+  NInput,
   NSelect,
-  NTabPane,
-  NTabs,
   NTag,
   type DropdownOption,
 } from 'naive-ui';
@@ -34,7 +31,8 @@ import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
-import { SALES_STATUS_COLOR, SALES_TAB_ITEMS } from './constants';
+import CustomerSelect from '@/components/domain/CustomerSelect.vue';
+import { SALES_STATUS_COLOR, SALES_STATUS_OPTIONS } from './constants';
 import InvoiceModal from './InvoiceModal.vue';
 
 /** 销售单列表（3.3）：作废仅管理员 */
@@ -112,17 +110,63 @@ const invoiceFilterOptions = [
   { label: '普票', value: 'general' },
   { label: '专票', value: 'special' },
 ];
-const debouncedKeyword = useDebounced(keyword);
-const { page, pageSize, setPage } = usePagination();
 
-// 底部视图切换：单据列表 ↔ 商品明细（按商品汇总）
-const view = ref<'orders' | 'items'>('orders');
+// 折叠区结构化筛选（2026-10-06 筛选定稿：状态/客户/商品名称/商品编号/业务员，与开票同区）：
+// 客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到停用的存量往来客户）；
+// 业务员 = creator-options 轻端点（单据创建者去重，免系统用户管理权限、天然只列开过单的人）；
+// 商品名称/编号文本模糊走明细行子查询（快照优先、历史空快照回退档案值），300ms 防抖进查询
+const filterCustomerId = ref<number | null>(null);
+const productNameDraft = ref('');
+const productCodeDraft = ref('');
+const filterCreatorId = ref<number | null>(null);
+const debouncedKeyword = useDebounced(keyword);
+const debouncedProductName = useDebounced(productNameDraft);
+const debouncedProductCode = useDebounced(productCodeDraft);
+const { data: creatorOptionsData } = useQuery({
+  queryKey: ['sale', 'creator-options'],
+  queryFn: () => salesApi.salesCreatorOptions(),
+});
+const creatorOptions = computed(() =>
+  (creatorOptionsData.value?.list ?? []).map((c) => ({ label: c.name, value: c.id })),
+);
+const statusOptions = SALES_STATUS_OPTIONS.map((s) => ({ label: s.label, value: s.key }));
+
+// 激活条件数（SearchBar 折叠态徽标）：非默认即算——页面定义，组件不猜
+const activeCount = computed(
+  () =>
+    [
+      status.value != null,
+      filterCustomerId.value != null,
+      debouncedProductName.value.trim() !== '',
+      debouncedProductCode.value.trim() !== '',
+      filterCreatorId.value != null,
+      invoiceFilter.value != null,
+    ].filter(Boolean).length,
+);
+
+function onStatusSelect(v: string) {
+  status.value = v === 'all' ? undefined : (v as SalesOrderStatus);
+  setPage(1);
+}
+
+const { page, pageSize, setPage } = usePagination();
 
 const listQuery = useQuery({
   queryKey: [
     'sale',
     'list',
-    { page, pageSize, status, keyword: debouncedKeyword, dateRange, invoiceFilter },
+    {
+      page,
+      pageSize,
+      status,
+      keyword: debouncedKeyword,
+      dateRange,
+      invoiceFilter,
+      customerId: filterCustomerId,
+      productName: debouncedProductName,
+      productCode: debouncedProductCode,
+      creatorId: filterCreatorId,
+    },
   ],
   queryFn: () =>
     salesApi.salesList({
@@ -130,6 +174,10 @@ const listQuery = useQuery({
       pageSize: pageSize.value,
       status: status.value,
       keyword: debouncedKeyword.value || undefined,
+      customerId: filterCustomerId.value ?? undefined,
+      creatorId: filterCreatorId.value ?? undefined,
+      productName: debouncedProductName.value.trim() || undefined,
+      productCode: debouncedProductCode.value.trim() || undefined,
       invoiceType:
         invoiceFilter.value === 'general' || invoiceFilter.value === 'special'
           ? invoiceFilter.value
@@ -145,34 +193,6 @@ const listQuery = useQuery({
   placeholderData: (prev) => prev,
 });
 const { data: listData, isFetching, refetch } = listQuery;
-
-// 商品明细视图（仅切换到该视图时查询；日期窗口与单据视图同筛——对账两视图同口径）
-const summaryQuery = useQuery({
-  queryKey: ['sale', 'item-summary', { status, keyword: debouncedKeyword, dateRange }],
-  queryFn: () =>
-    salesApi.salesItemSummary({
-      status: status.value,
-      keyword: debouncedKeyword.value || undefined,
-      ...dateQuery.value,
-    }),
-  enabled: computed(() => view.value === 'items'),
-  placeholderData: (prev) => prev,
-});
-const { data: summaryData, isFetching: summaryFetching } = summaryQuery;
-const summaryColumns: ProColumn[] = [
-  { key: 'code', title: '编码', width: 110 },
-  { key: 'name', title: '商品', minWidth: 160 },
-  { key: 'spec', title: '规格', width: 140, format: (row) => String(row.spec ?? '') },
-  { key: 'unitName', title: '单位', width: 70, align: 'center' },
-  { key: 'qty', title: '销售数量', width: 110, align: 'right' },
-  {
-    key: 'amount',
-    title: '金额',
-    width: 120,
-    align: 'right',
-    format: (row) => money(row.amount as string),
-  },
-];
 
 // 开单成功跳回列表时带 ?new=1：消费后强制刷新一次
 onMounted(() => {
@@ -319,11 +339,6 @@ const columns = computed<ProColumn[]>(() => [
     slot: 'actions',
   },
 ]);
-
-function onTabChange(k: string | number) {
-  status.value = k === 'all' ? undefined : (k as SalesOrderStatus);
-  setPage(1);
-}
 </script>
 
 <template>
@@ -356,7 +371,7 @@ function onTabChange(k: string | number) {
           v-model:open="advOpen"
           filterable
           placeholder="单号 / 客户 / 发票号"
-          :active-count="invoiceFilter != null ? 1 : 0"
+          :active-count="activeCount"
           @update:value="() => setPage(1)"
         />
       </div>
@@ -365,13 +380,64 @@ function onTabChange(k: string | number) {
         class="mt-[12px] flex flex-wrap items-center gap-x-[32px] gap-y-[10px]"
       >
         <div class="flex items-center gap-[8px]">
+          <span class="whitespace-nowrap text-zinc-600">状态</span>
+          <n-select
+            :value="status ?? 'all'"
+            :options="statusOptions"
+            style="width: 120px"
+            @update:value="onStatusSelect"
+          />
+        </div>
+        <div class="flex items-center gap-[8px]">
+          <span class="whitespace-nowrap text-zinc-600">客户</span>
+          <customer-select
+            v-model:value="filterCustomerId"
+            allow-clear
+            include-disabled
+            placeholder="全部客户"
+            style="width: 200px"
+            @update:value="() => setPage(1)"
+          />
+        </div>
+        <div class="flex items-center gap-[8px]">
+          <span class="whitespace-nowrap text-zinc-600">商品名称</span>
+          <n-input
+            v-model:value="productNameDraft"
+            clearable
+            placeholder="模糊匹配"
+            style="width: 160px"
+            @update:value="() => setPage(1)"
+          />
+        </div>
+        <div class="flex items-center gap-[8px]">
+          <span class="whitespace-nowrap text-zinc-600">商品编号</span>
+          <n-input
+            v-model:value="productCodeDraft"
+            clearable
+            placeholder="模糊匹配"
+            style="width: 140px"
+            @update:value="() => setPage(1)"
+          />
+        </div>
+        <div class="flex items-center gap-[8px]">
+          <span class="whitespace-nowrap text-zinc-600">业务员</span>
+          <n-select
+            v-model:value="filterCreatorId"
+            :options="creatorOptions"
+            clearable
+            placeholder="不限"
+            style="width: 120px"
+            @update:value="() => setPage(1)"
+          />
+        </div>
+        <div class="flex items-center gap-[8px]">
           <span class="whitespace-nowrap text-zinc-600">开票</span>
           <n-select
             :value="invoiceFilter"
             :options="invoiceFilterOptions"
             placeholder="不限"
             clearable
-            style="width: 200px"
+            style="width: 160px"
             @update:value="
               (v: string | null) => {
                 invoiceFilter = v;
@@ -383,18 +449,6 @@ function onTabChange(k: string | number) {
       </div>
     </template>
     <template #toolbar>
-      <n-tabs
-        :value="status ?? 'all'"
-        type="line"
-        @update:value="onTabChange"
-      >
-        <n-tab-pane
-          v-for="t in SALES_TAB_ITEMS"
-          :key="t.key"
-          :name="t.key"
-          :tab="t.label"
-        />
-      </n-tabs>
       <n-button
         type="primary"
         @click="router.push('/sale/pos')"
@@ -403,21 +457,6 @@ function onTabChange(k: string | number) {
       </n-button>
     </template>
     <template #toolbar-right>
-      <!-- 视图切换（2026-10-06 自表底右下角上提）：低频但可发现 -->
-      <n-radio-group
-        :value="view"
-        size="small"
-        @update:value="(v: string) => (view = v as 'orders' | 'items')"
-      >
-        <n-radio-button
-          value="orders"
-          label="单据"
-        />
-        <n-radio-button
-          value="items"
-          label="商品明细"
-        />
-      </n-radio-group>
       <n-button @click="() => refetch()">
         <template #icon>
           <ui-icon
@@ -428,11 +467,8 @@ function onTabChange(k: string | number) {
       </n-button>
     </template>
 
-    <!-- 表格 + 表底合计条（原 DataTable #footer 槽改表外条：合计与视图切换恒在视口底） -->
-    <div
-      v-if="view === 'orders'"
-      class="flex min-h-0 flex-1 flex-col"
-    >
+    <!-- 表格 + 表底合计条（合计恒在视口底） -->
+    <div class="flex min-h-0 flex-1 flex-col">
       <pro-table
         v-model:page="page"
         v-model:page-size="pageSize"
@@ -531,7 +567,7 @@ function onTabChange(k: string | number) {
           </span>
         </template>
       </pro-table>
-      <!-- 表底合计条：合计恒在视口底（视图切换已上提工具行，右区让位） -->
+      <!-- 表底合计条：合计恒在视口底 -->
       <div class="flex flex-none items-center px-[16px] py-[6px]">
         <div class="flex items-center gap-[24px]">
           <span
@@ -544,19 +580,6 @@ function onTabChange(k: string | number) {
           </span>
         </div>
       </div>
-    </div>
-    <div
-      v-else
-      class="flex min-h-0 flex-1 flex-col"
-    >
-      <pro-table
-        class="min-h-0 flex-1"
-        row-key="productId"
-        caption="销售商品明细"
-        :columns="summaryColumns"
-        :data="summaryData?.list ?? []"
-        :loading="summaryFetching"
-      />
     </div>
 
     <invoice-modal

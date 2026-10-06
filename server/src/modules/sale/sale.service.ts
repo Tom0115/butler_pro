@@ -11,7 +11,6 @@ import type {
   SalesCancelDto,
   SalesCreateDto,
   SalesInvoiceUpdateDto,
-  SalesItemSummaryQuery,
   SalesListQuery,
   SalesUpdateDto,
 } from '@butler/api-contracts';
@@ -53,16 +52,39 @@ export class SaleService {
 
   /** 列表/明细汇总共用的筛选项（hideCancelled 仅在未显式筛状态时生效；itemSummary 契约
    *  继承 ListQuery 仅去分页，开票筛选同样可用） */
-  private listWhere(query: SalesListQuery | SalesItemSummaryQuery) {
+  private listWhere(query: SalesListQuery) {
     // 销售日期窗口（YYYY-MM-DD 闭区间；saleDate 是 @db.Date 纯日期列，无时分秒边界问题）
     const saleDateRange = {
       ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
       ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
     };
+    // 商品维度走明细行子查询（2026-10-06 筛选定稿）：快照优先、历史空快照回退档案值——
+    // 商品改名/改码后按旧名仍能搜到历史单（身份快照哲学的检索面）
+    const itemCond = {
+      ...(query.productName
+        ? {
+            OR: [
+              { productName: { contains: query.productName } },
+              { product: { name: { contains: query.productName } } },
+            ],
+          }
+        : {}),
+      ...(query.productCode
+        ? {
+            OR: [
+              { productCode: { contains: query.productCode } },
+              { product: { code: { contains: query.productCode } } },
+            ],
+          }
+        : {}),
+    };
     return {
       ...(query.status ? { status: query.status } : {}),
       ...(query.hideCancelled && !query.status ? { status: { not: 'cancelled' as const } } : {}),
       ...(Object.keys(saleDateRange).length > 0 ? { saleDate: saleDateRange } : {}),
+      ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
+      ...(query.creatorId != null ? { creatorId: BigInt(query.creatorId) } : {}),
+      ...(Object.keys(itemCond).length > 0 ? { items: { some: itemCond } } : {}),
       ...(query.keyword
         ? {
             OR: [
@@ -105,37 +127,15 @@ export class SaleService {
     };
   }
 
-  /** 商品明细视图：当前筛选下按商品汇总数量/金额（自定义行无商品维度，不参与汇总） */
-  async itemSummary(query: SalesItemSummaryQuery) {
-    const grouped = await this.prisma.salesOrderItem.groupBy({
-      by: ['productId'],
-      _sum: { qty: true, amount: true },
-      where: { salesOrder: this.listWhere(query), productId: { not: null } },
-      orderBy: { _sum: { amount: 'desc' } },
+  /** 开单人选项（业务员筛选，2026-10-06 筛选定稿）：销售单创建者去重——数据来自单据
+   *  本身（distinct creatorId），无需系统用户管理权限，且天然只列真正开过单的人 */
+  async creatorOptions() {
+    const rows = await this.prisma.salesOrder.findMany({
+      distinct: ['creatorId'],
+      select: { creator: { select: { id: true, name: true } } },
+      orderBy: { creatorId: 'asc' },
     });
-    const products = await this.prisma.product.findMany({
-      where: {
-        id: { in: grouped.map((g) => g.productId).filter((id): id is bigint => id !== null) },
-      },
-      select: { id: true, code: true, name: true, spec: true, unit: { select: { name: true } } },
-    });
-    const byId = new Map(products.map((p) => [Number(p.id), p]));
-    const list = grouped
-      .map((g) => {
-        const p = g.productId != null ? byId.get(Number(g.productId)) : undefined;
-        if (!p) return null;
-        return {
-          productId: Number(g.productId),
-          code: p.code,
-          name: p.name,
-          spec: p.spec,
-          unitName: p.unit.name,
-          qty: qtyText(g._sum?.qty ?? '0'),
-          amount: moneyText(g._sum?.amount ?? '0'),
-        };
-      })
-      .filter((r) => r != null);
-    return { list };
+    return { list: rows.map((r) => ({ id: Number(r.creator.id), name: r.creator.name })) };
   }
 
   async detail(id: number) {
