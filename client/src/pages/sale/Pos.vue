@@ -61,9 +61,9 @@ import BatchRateHeader from './BatchRateHeader.vue';
  * 批量涂刷（2026-10-06 二次定稿）：入口 = 折扣率/税率列头的涂刷图标（BatchRateHeader
  * 弹层，回车即刷、值有页面会话记忆），仅刷行生效行——与列显示时机门同判据，看得见的
  * 率才被刷、空行不写；折扣率对有基准价的被刷行重算折后单价；逻辑见 use-sale-lines。
- * 开票列开关（2026-10-06 定稿）：单据头"开票"意图按钮（点亮主色 ghost + ✓）切换税率/
- * 税额列显隐——纯视图裁列，税率数据/税额/应收/开票参考不受影响恒走；默认收起、随页签
- * 存活；收起时有非零税行 toast 提醒"税率保留生效，应收仍含税"。
+ * 开票列开关（2026-10-06 定稿，三次修订关闭即清税）：单据头"开票"意图按钮（点亮主色
+ * ghost + ✓）= 本单开票模式——税与开票绑定（税点跟发票走），关闭时非零税行经确认弹层
+ * 显式清零（应收即时回落，金额影响写进文案）、无非零税行直通收列；默认收起、随页签存活。
  */
 
 interface PayForm {
@@ -129,13 +129,15 @@ const allColumns = posLineColumns({
 
 // pos-line-columns 产出 ProColumn（2026-10-04 编辑页迁移后同域单源直供，label→title 映射层退役）
 
-// ---------------- 开票列开关（2026-10-06 定稿：意图按钮纯视图裁列） ----------------
+// ---------------- 开票列开关（2026-10-06 定稿；同日三次修订：关闭即清税） ----------------
 
 // 客户要开票才点亮：税率/税额两列成组进表/出表（引擎 columns 走 getter 响应式读取，
-// 持久化按已知列过滤——显隐切换不残留状态；税率列头涂刷图标随列同进退）。纯视图开关：
-// 行税率数据、税额合计、应收（价税口径）、开票参考全部不受显隐影响恒走——钱的可见性
-// 永不收走。默认每次进页面收起；随页签 KeepAlive 存活、不落 localStorage、不随保存/清空
-// 复位（连开数张开票单不被打断，散客单点一下关掉即可）
+// 持久化按已知列过滤——显隐切换不残留状态；税率列头涂刷图标随列同进退）。
+// 语义 = 本单开票模式（税与开票绑定：税点跟发票走，不开票不加收——税率 > 0 ⟺ 模式开着，
+// 不存在"列收起却仍在计税"的隐藏态）：点亮只显列（各行走基线 0）；关闭且无非零税行 =
+// 直接收列零打扰；关闭且有非零税行 = 确认弹层显式清零（钱的变更发生在列表头还看得见的
+// 那一刻 + 应收即时回落，全程可见——禁止静默清）。默认每次进页面收起；随页签 KeepAlive
+// 存活、不落 localStorage、不随保存/清空复位（连开数张开票单不被打断）
 const taxVisible = ref(false);
 const columns = computed(() =>
   taxVisible.value
@@ -143,13 +145,22 @@ const columns = computed(() =>
     : allColumns.filter((c) => c.key !== 'taxRate' && c.key !== 'taxAmount'),
 );
 
-// 收起时若有非零税行 toast 一次（税率保留生效、应收仍含税）——防"关了 = 不算了"的意图
-// 错位；打开无提示。"这单不收税"的显式路径 = 开 → 涂 0 → 关，全程看得见
+// 非零税行数（确认弹层的触发条件与文案数据；normTax 数值比较，坑 55）
+const taxedLineCount = computed(
+  () => lines.value.filter((l) => isEffectiveLine(l) && normTax(l.taxRate) > 0).length,
+);
+
+// 直通分支：关→开（纯显列），或 开→关 但无非零税行（纯收列）。有非零税行的关闭不走这里
+// ——模板侧渲染成 popconfirm 触发钮，确认后走 onCloseTaxConfirm
 function toggleTaxCols() {
   taxVisible.value = !taxVisible.value;
-  if (taxVisible.value) return;
-  const n = lines.value.filter((l) => isEffectiveLine(l) && normTax(l.taxRate) > 0).length;
-  if (n > 0) toastWarning(`已录税率保留生效，应收仍含税（当前 ${n} 行计税）`);
+}
+
+// 确认清零：全部行生效行税率归 0（复用批量涂刷 '0'——同一语义同一归一链），列随开关收起、
+// 应收即时回落税额合计；无回执 toast——列收起 + 金额变化即反馈（与"清空"同哲学）
+function onCloseTaxConfirm() {
+  taxVisible.value = false;
+  batchSetTaxRate('0');
 }
 
 // ---------------- 批量涂刷（2026-10-06 二次定稿：列头图标 + 弹层，仅刷行生效行） ----------------
@@ -396,8 +407,33 @@ function clearAll() {
             type="date"
           />
         </field-row>
-        <!-- 开票列开关（意图按钮）：二态 = 常态白底描边 / 点亮主色 ghost + ✓ 常亮 -->
+        <!-- 开票列开关（意图按钮，二态：常态白底描边 / 点亮主色 ghost + ✓ 常亮）。
+             有非零税行的关闭 = 破坏性动作（税率清零、应收回落）→ 走确认弹层，金额影响
+             写进文案；其余分支直通 toggleTaxCols（与底栏"清空"同款两态渲染模式） -->
+        <n-popconfirm
+          v-if="taxVisible && taxedLineCount > 0"
+          @positive-click="onCloseTaxConfirm"
+        >
+          <template #trigger>
+            <n-button
+              type="primary"
+              ghost
+              title="客户要开票时点亮：显示税率/税额列"
+            >
+              <template #icon>
+                <ui-icon
+                  name="check"
+                  :size="14"
+                />
+              </template>
+              开票
+            </n-button>
+          </template>
+          关闭开票将把 {{ taxedLineCount }} 行税率清零，应收 {{ money(netTotal) }} →
+          {{ money(subText(netTotal, taxTotalPreview)) }}（税额 −{{ money(taxTotalPreview) }}）
+        </n-popconfirm>
         <n-button
+          v-else
           :type="taxVisible ? 'primary' : 'default'"
           :ghost="taxVisible"
           title="客户要开票时点亮：显示税率/税额列"
