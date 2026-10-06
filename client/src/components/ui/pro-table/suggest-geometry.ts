@@ -11,9 +11,12 @@ import type { ProSuggest } from './types';
 export const SG_ROW_H = 34;
 export const SG_STACKED_ROW_H = 52;
 export const SG_TH_H = 34;
-// 空态/加载态高度预算（2026-10-05 弹层级规格化）：骨架加载态 = 表头 + 2 行（真表头 +
+// 空态/加载态内容高（2026-10-05 弹层级规格化）：骨架加载态 = 表头 + 2 行（真表头 +
 // 占位行，形状即语言），空态图标区同高——两态互切零跳动；比旧值 68（文字时代）更贴近
-// 首屏结果高，加载→到达的跳动也更小。导出供 ProSuggestLayer 绑定 --pt-sg-hint-h
+// 首屏结果高，加载→到达的跳动也更小。注意这是**内容高**：容器的纵向预算（简单列表
+// padding 8 + 边框 2）在 estimateHeight 的 hint 分支同样要加——漏加曾令空态面板恒溢出
+// 8px 现幽灵滚动条（2026-10-05 单价格"无价格参考"面板实测 110 > 102）。导出供
+// ProSuggestLayer 绑定 --pt-sg-hint-h（.pt-suggest-hint 的 min-height）
 export const SG_HINT_H = 102;
 const SG_PADDING_Y = 8;
 // 层自身上下边框（border-box 计入预算——漏算曾令可用内容恰小于需求 2px、简单列表恒现
@@ -48,9 +51,7 @@ function estimateHeight(stacked: boolean, itemCount: number, hasColumns: boolean
   const budgetY = hasColumns ? SG_PADDING_Y : SG_PADDING_Y + SG_BORDER_Y;
   return Math.min(
     stacked ? SG_STACKED_MAX_H : SG_MAX_H,
-    itemCount
-      ? head + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + budgetY
-      : SG_HINT_H,
+    (itemCount ? head + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) : SG_HINT_H) + budgetY,
   );
 }
 
