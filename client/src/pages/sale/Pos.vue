@@ -15,14 +15,7 @@ import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
 import { invoiceReference } from '@butler/money-core';
-import {
-  cmpMoney,
-  lineAmountText,
-  modText,
-  moneyText,
-  subText,
-  taxText,
-} from '@/utils/money';
+import { cmpMoney, lineAmountText, modText, moneyText, subText, taxText } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
 import {
   isEffectiveLine,
@@ -388,7 +381,7 @@ function clearAll() {
   <doc-shell :rail-inset="-8">
     <template #header>
       <div
-        class="flex flex-none flex-wrap justify-between items-center gap-x-[16px] gap-y-[8px]"
+        class="flex flex-none flex-wrap items-center gap-x-[16px] gap-y-[8px]"
       >
         <field-row label="客户">
           <customer-select
@@ -412,6 +405,7 @@ function clearAll() {
              写进文案；其余分支直通 toggleTaxCols（与底栏"清空"同款两态渲染模式） -->
         <n-popconfirm
           v-if="taxVisible && taxedLineCount > 0"
+          placement="bottom-start"
           @positive-click="onCloseTaxConfirm"
         >
           <template #trigger>
