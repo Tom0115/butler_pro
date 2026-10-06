@@ -77,6 +77,14 @@ export class SaleService {
             ],
           }
         : {}),
+      ...(query.spec
+        ? {
+            OR: [
+              { spec: { contains: query.spec } },
+              { product: { spec: { contains: query.spec } } },
+            ],
+          }
+        : {}),
     };
     return {
       ...(query.status ? { status: query.status } : {}),

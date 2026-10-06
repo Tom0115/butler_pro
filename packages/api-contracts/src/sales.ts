@@ -166,6 +166,8 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   productName: z.string().optional(),
   /** 商品编码模糊（明细行子查询：行快照 product_code 优先、历史空快照回退档案编码） */
   productCode: z.string().optional(),
+  /** 规格型号模糊（明细行子查询：行快照 spec 优先、历史空快照回退档案规格） */
+  spec: z.string().optional(),
   /** 开单人（业务员；轻端点 /sale/creator-options 出选项） */
   creatorId: z.number().int().optional(),
   /** 按发票类型筛（专票台账 = special） */

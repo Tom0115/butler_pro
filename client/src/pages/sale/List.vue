@@ -111,17 +111,19 @@ const invoiceFilterOptions = [
   { label: '专票', value: 'special' },
 ];
 
-// 折叠区结构化筛选（2026-10-06 筛选定稿：状态/客户/商品名称/商品编号/业务员，与开票同区）：
+// 折叠区结构化筛选（2026-10-06 筛选定稿：状态/客户/商品名称/商品编号/规格型号/业务员，与开票同区）：
 // 客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到停用的存量往来客户）；
 // 业务员 = creator-options 轻端点（单据创建者去重，免系统用户管理权限、天然只列开过单的人）；
-// 商品名称/编号文本模糊走明细行子查询（快照优先、历史空快照回退档案值），300ms 防抖进查询
+// 商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史空快照回退档案值），300ms 防抖进查询
 const filterCustomerId = ref<number | null>(null);
 const productNameDraft = ref('');
 const productCodeDraft = ref('');
+const specDraft = ref('');
 const filterCreatorId = ref<number | null>(null);
 const debouncedKeyword = useDebounced(keyword);
 const debouncedProductName = useDebounced(productNameDraft);
 const debouncedProductCode = useDebounced(productCodeDraft);
+const debouncedSpec = useDebounced(specDraft);
 const { data: creatorOptionsData } = useQuery({
   queryKey: ['sale', 'creator-options'],
   queryFn: () => salesApi.salesCreatorOptions(),
@@ -139,6 +141,7 @@ const activeCount = computed(
       filterCustomerId.value != null,
       debouncedProductName.value.trim() !== '',
       debouncedProductCode.value.trim() !== '',
+      debouncedSpec.value.trim() !== '',
       filterCreatorId.value != null,
       invoiceFilter.value != null,
     ].filter(Boolean).length,
@@ -165,6 +168,7 @@ const listQuery = useQuery({
       customerId: filterCustomerId,
       productName: debouncedProductName,
       productCode: debouncedProductCode,
+      spec: debouncedSpec,
       creatorId: filterCreatorId,
     },
   ],
@@ -178,6 +182,7 @@ const listQuery = useQuery({
       creatorId: filterCreatorId.value ?? undefined,
       productName: debouncedProductName.value.trim() || undefined,
       productCode: debouncedProductCode.value.trim() || undefined,
+      spec: debouncedSpec.value.trim() || undefined,
       invoiceType:
         invoiceFilter.value === 'general' || invoiceFilter.value === 'special'
           ? invoiceFilter.value
@@ -416,6 +421,16 @@ const columns = computed<ProColumn[]>(() => [
             clearable
             placeholder="模糊匹配"
             style="width: 140px"
+            @update:value="() => setPage(1)"
+          />
+        </div>
+        <div class="flex items-center gap-[8px]">
+          <span class="whitespace-nowrap text-zinc-600">规格型号</span>
+          <n-input
+            v-model:value="specDraft"
+            clearable
+            placeholder="模糊匹配"
+            style="width: 160px"
             @update:value="() => setPage(1)"
           />
         </div>
