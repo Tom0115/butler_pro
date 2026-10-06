@@ -24,7 +24,6 @@ import { salesApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
-import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { usePermission } from '@/composables/use-permission';
@@ -88,16 +87,11 @@ const shortcut = ref<DateShortcut | null>('thisMonth');
 function onShortcut(v: DateShortcut) {
   shortcut.value = v;
   dateRange.value = rangeOf(v);
-  setPage(1);
 }
 function onDateRange(v: [string, string] | null) {
   dateRange.value = v;
   shortcut.value = matchShortcut(v);
-  setPage(1);
 }
-const dateQuery = computed(() =>
-  dateRange.value ? { dateFrom: dateRange.value[0], dateTo: dateRange.value[1] } : {},
-);
 // 开票筛选（D11）：值域混排状态（未开票/待开票/已开票）与票种（普票/专票）——
 // 状态管"跟进清单"，票种管"专票台账"，一个下拉两条路都通
 const invoiceFilter = ref<string | null>(null);
@@ -111,19 +105,16 @@ const invoiceFilterOptions = [
   { label: '专票', value: 'special' },
 ];
 
-// 折叠区结构化筛选（2026-10-06 筛选定稿：状态/客户/商品名称/商品编号/规格型号/业务员，与开票同区）：
+// 折叠区结构化筛选（2026-10-06 终版七件：状态/客户/商品名称/商品编号/规格型号/业务员/开票）：
 // 客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到停用的存量往来客户）；
 // 业务员 = creator-options 轻端点（单据创建者去重，免系统用户管理权限、天然只列开过单的人）；
-// 商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史空快照回退档案值），300ms 防抖进查询
+// 商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史空快照回退档案值）。
+// 以上全部为**草稿**——表单模式（同日用户定稿）：填条件不触发查询，点"查询"一次性应用
 const filterCustomerId = ref<number | null>(null);
 const productNameDraft = ref('');
 const productCodeDraft = ref('');
 const specDraft = ref('');
 const filterCreatorId = ref<number | null>(null);
-const debouncedKeyword = useDebounced(keyword);
-const debouncedProductName = useDebounced(productNameDraft);
-const debouncedProductCode = useDebounced(productCodeDraft);
-const debouncedSpec = useDebounced(specDraft);
 const { data: creatorOptionsData } = useQuery({
   queryKey: ['sale', 'creator-options'],
   queryFn: () => salesApi.salesCreatorOptions(),
@@ -133,67 +124,85 @@ const creatorOptions = computed(() =>
 );
 const statusOptions = SALES_STATUS_OPTIONS.map((s) => ({ label: s.label, value: s.key }));
 
-// 激活条件数（SearchBar 折叠态徽标）：非默认即算——页面定义，组件不猜
-const activeCount = computed(
-  () =>
-    [
-      status.value != null,
-      filterCustomerId.value != null,
-      debouncedProductName.value.trim() !== '',
-      debouncedProductCode.value.trim() !== '',
-      debouncedSpec.value.trim() !== '',
-      filterCreatorId.value != null,
-      invoiceFilter.value != null,
-    ].filter(Boolean).length,
-);
+// ---- 表单模式：草稿层（控件绑定）→ 应用快照（唯一进 queryKey 的筛选事实）----
+// 查询 = 草稿拷贝进快照 + 回第 1 页；清空 = 草稿全部回默认并立即应用（清空即生效）；
+// 徽标从快照算（显示列表真被什么筛着，不显示填到一半的草稿）
+function snapshot() {
+  return {
+    keyword: keyword.value.trim(),
+    dateRange: dateRange.value,
+    status: status.value,
+    customerId: filterCustomerId.value,
+    productName: productNameDraft.value.trim(),
+    productCode: productCodeDraft.value.trim(),
+    spec: specDraft.value.trim(),
+    creatorId: filterCreatorId.value,
+    invoiceFilter: invoiceFilter.value,
+  };
+}
+const applied = ref(snapshot());
+function applyFilters() {
+  applied.value = snapshot();
+  setPage(1);
+}
+function clearFilters() {
+  keyword.value = '';
+  dateRange.value = rangeOf('thisMonth');
+  shortcut.value = 'thisMonth';
+  status.value = undefined;
+  filterCustomerId.value = null;
+  productNameDraft.value = '';
+  productCodeDraft.value = '';
+  specDraft.value = '';
+  filterCreatorId.value = null;
+  invoiceFilter.value = null;
+  applyFilters();
+}
+const activeCount = computed(() => {
+  const a = applied.value;
+  return [
+    a.status != null,
+    a.customerId != null,
+    a.productName !== '',
+    a.productCode !== '',
+    a.spec !== '',
+    a.creatorId != null,
+    a.invoiceFilter != null,
+  ].filter(Boolean).length;
+});
 
 function onStatusSelect(v: string) {
   status.value = v === 'all' ? undefined : (v as SalesOrderStatus);
-  setPage(1);
 }
 
 const { page, pageSize, setPage } = usePagination();
 
 const listQuery = useQuery({
-  queryKey: [
-    'sale',
-    'list',
-    {
-      page,
-      pageSize,
-      status,
-      keyword: debouncedKeyword,
-      dateRange,
-      invoiceFilter,
-      customerId: filterCustomerId,
-      productName: debouncedProductName,
-      productCode: debouncedProductCode,
-      spec: debouncedSpec,
-      creatorId: filterCreatorId,
-    },
-  ],
+  queryKey: ['sale', 'list', { page, pageSize, applied }],
   queryFn: () =>
     salesApi.salesList({
       page: page.value,
       pageSize: pageSize.value,
-      status: status.value,
-      keyword: debouncedKeyword.value || undefined,
-      customerId: filterCustomerId.value ?? undefined,
-      creatorId: filterCreatorId.value ?? undefined,
-      productName: debouncedProductName.value.trim() || undefined,
-      productCode: debouncedProductCode.value.trim() || undefined,
-      spec: debouncedSpec.value.trim() || undefined,
+      status: applied.value.status,
+      keyword: applied.value.keyword || undefined,
+      customerId: applied.value.customerId ?? undefined,
+      creatorId: applied.value.creatorId ?? undefined,
+      productName: applied.value.productName || undefined,
+      productCode: applied.value.productCode || undefined,
+      spec: applied.value.spec || undefined,
       invoiceType:
-        invoiceFilter.value === 'general' || invoiceFilter.value === 'special'
-          ? invoiceFilter.value
+        applied.value.invoiceFilter === 'general' || applied.value.invoiceFilter === 'special'
+          ? applied.value.invoiceFilter
           : undefined,
       invoiceStatus:
-        invoiceFilter.value === 'none' ||
-        invoiceFilter.value === 'pending' ||
-        invoiceFilter.value === 'invoiced'
-          ? (invoiceFilter.value as 'none' | 'pending' | 'invoiced')
+        applied.value.invoiceFilter === 'none' ||
+        applied.value.invoiceFilter === 'pending' ||
+        applied.value.invoiceFilter === 'invoiced'
+          ? (applied.value.invoiceFilter as 'none' | 'pending' | 'invoiced')
           : undefined,
-      ...dateQuery.value,
+      ...(applied.value.dateRange
+        ? { dateFrom: applied.value.dateRange[0], dateTo: applied.value.dateRange[1] }
+        : {}),
     }),
   placeholderData: (prev) => prev,
 });
@@ -371,14 +380,29 @@ const columns = computed<ProColumn[]>(() => [
             @update:value="onShortcut"
           />
         </field-row>
-        <search-bar
-          v-model:value="keyword"
-          v-model:open="advOpen"
-          filterable
-          placeholder="单号 / 客户 / 发票号"
-          :active-count="activeCount"
-          @update:value="() => setPage(1)"
-        />
+        <!-- 表单模式（2026-10-06 定稿）：条件全为草稿不即时查询，查询/清空显式应用——
+             按钮常驻首行右端（条件分布在首行与折叠区两处，按钮不依赖展开状态）；
+             查询 = 应用草稿回第 1 页（loading 随请求转圈）；清空 = 回默认并立即生效 -->
+        <div class="flex flex-wrap items-center gap-[12px]">
+          <search-bar
+            v-model:value="keyword"
+            v-model:open="advOpen"
+            filterable
+            placeholder="单号 / 客户 / 发票号"
+            :active-count="activeCount"
+            @search="applyFilters"
+          />
+          <n-button
+            type="primary"
+            :loading="isFetching"
+            @click="applyFilters"
+          >
+            查询
+          </n-button>
+          <n-button @click="clearFilters">
+            清空
+          </n-button>
+        </div>
       </div>
       <div
         v-show="advOpen"
@@ -401,7 +425,6 @@ const columns = computed<ProColumn[]>(() => [
             include-disabled
             placeholder="全部客户"
             style="width: 200px"
-            @update:value="() => setPage(1)"
           />
         </div>
         <div class="flex items-center gap-[8px]">
@@ -411,7 +434,7 @@ const columns = computed<ProColumn[]>(() => [
             clearable
             placeholder="模糊匹配"
             style="width: 160px"
-            @update:value="() => setPage(1)"
+            @keyup.enter="applyFilters"
           />
         </div>
         <div class="flex items-center gap-[8px]">
@@ -421,7 +444,7 @@ const columns = computed<ProColumn[]>(() => [
             clearable
             placeholder="模糊匹配"
             style="width: 140px"
-            @update:value="() => setPage(1)"
+            @keyup.enter="applyFilters"
           />
         </div>
         <div class="flex items-center gap-[8px]">
@@ -431,7 +454,7 @@ const columns = computed<ProColumn[]>(() => [
             clearable
             placeholder="模糊匹配"
             style="width: 160px"
-            @update:value="() => setPage(1)"
+            @keyup.enter="applyFilters"
           />
         </div>
         <div class="flex items-center gap-[8px]">
@@ -442,23 +465,16 @@ const columns = computed<ProColumn[]>(() => [
             clearable
             placeholder="不限"
             style="width: 120px"
-            @update:value="() => setPage(1)"
           />
         </div>
         <div class="flex items-center gap-[8px]">
           <span class="whitespace-nowrap text-zinc-600">开票</span>
           <n-select
-            :value="invoiceFilter"
+            v-model:value="invoiceFilter"
             :options="invoiceFilterOptions"
             placeholder="不限"
             clearable
             style="width: 160px"
-            @update:value="
-              (v: string | null) => {
-                invoiceFilter = v;
-                setPage(1);
-              }
-            "
           />
         </div>
       </div>
