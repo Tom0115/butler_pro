@@ -183,13 +183,11 @@ const entryColumns: ProColumn[] = [
       noInitialHighlight: true,
       width: 180,
     }),
+    baselineBlankWhen: (row) => !isEffective(row as DemoRow),
     weakWhen: (row) => String((row as DemoRow).discount ?? '').trim() === '100',
     format: (row) => {
-      const r = row as DemoRow;
-      const v = String(r.discount ?? '').trim();
-      if (v === '') return '';
-      if (!isEffective(r) && v === '100') return '';
-      return `${v}%`;
+      const v = String((row as DemoRow).discount ?? '').trim();
+      return v === '' ? '' : `${v}%`;
     },
   },
   {

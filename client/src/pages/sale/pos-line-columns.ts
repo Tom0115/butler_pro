@@ -63,18 +63,11 @@ export function posLineColumns(fns: {
       inputMode: 'decimal',
       minimalDecimal: true,
       emptyDefault: '1',
+      // 基线视同空（2026-10-05 第四面对齐定稿）：无效行（未填商品）基线 1 不算数据——
+      // 浏览留白/警示不触发/编辑从空开始，组件三面单源（cell.ts isBaselineBlank）
+      baselineBlankWhen: (row) => !isEffectiveLine(row as PosLine),
       // 零值红字警示：数量 0 的行不进合计、不随单提交（filled 过滤 qty > 0）——幽灵行信号
       warnZero: true,
-      // 基线显示时机（2026-10-05 用户指认推广折扣率定稿）：空行（未填商品）基线 1 不算
-      // 数据留白，行生效即显示；手打值任何时候都显示。值层口径不动（空数量按 1 参与
-      // 计算、Ctrl+D 空行判定、blur 落基线照旧）
-      format: (row) => {
-        const l = row as PosLine;
-        const v = String(l.qty ?? '').trim();
-        if (v === '') return '';
-        if (!isEffectiveLine(l) && v === '1') return '';
-        return v;
-      },
     },
     {
       key: 'listPrice',
@@ -83,6 +76,7 @@ export function posLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       emptyDefault: '0',
+      baselineBlankWhen: (row) => !isEffectiveLine(row as PosLine),
       // 零值红字警示：0 = 赠品 or 漏录价的确认提示（合法不拦截，与校验红描边两个通道）
       warnZero: true,
       // 低于进货价红字（warnBelow）：原价就低于进货——折后必然更亏，红在源头
@@ -91,15 +85,8 @@ export function posLineColumns(fns: {
       // 最近成交价参考（3.3）：点击单价格弹出四档价格参考（保持当前/最近成交价/零售价/进货价）——
       // 显式选用，绝不自动带入；键盘流零破坏（默认高亮"保持当前"，Enter 即普通跳格）
       suggest: fns.priceSuggest,
-      // 浏览态千分位（编辑态裸值，与折扣率 % 同款"浏览带格式、编辑裸值"哲学）；空行基线 0
-      // 不算数据留白（2026-10-05 基线显示时机推广，行生效即显示）
-      format: (row) => {
-        const l = row as PosLine;
-        const v = String(l.listPrice ?? '').trim();
-        if (v === '') return '';
-        if (!isEffectiveLine(l) && v === '0') return '';
-        return groupDigits(v);
-      },
+      // 浏览态千分位（编辑态裸值，与折扣率 % 同款"浏览带格式、编辑裸值"哲学）
+      format: (row) => groupDigits(String((row as PosLine).listPrice ?? '')),
     },
     {
       key: 'discountRate',
@@ -109,6 +96,7 @@ export function posLineColumns(fns: {
       inputMode: 'decimal',
       minimalDecimal: true,
       emptyDefault: '100',
+      baselineBlankWhen: (row) => !isEffectiveLine(row as PosLine),
       // 语义值域落格钳制（与 normRate/契约 discountRateSchema 同口径 0.01–100）：显示=生效，
       // 消除"输 150% 显示 150、生效 100"的分裂
       min: MIN_DISCOUNT_RATE,
@@ -120,11 +108,8 @@ export function posLineColumns(fns: {
       // data-placeholder=emptyDefault 落格提示。浏览带 % 编辑裸值；存储/契约仍是裸百分比
       weakWhen: (row) => String((row as PosLine).discountRate ?? '').trim() === '100',
       format: (row) => {
-        const l = row as PosLine;
-        const v = String(l.discountRate ?? '').trim();
-        if (v === '') return '';
-        if (!isEffectiveLine(l) && v === '100') return '';
-        return `${v}%`;
+        const v = String((row as PosLine).discountRate ?? '').trim();
+        return v === '' ? '' : `${v}%`;
       },
     },
     {
@@ -134,19 +119,13 @@ export function posLineColumns(fns: {
       align: 'right',
       inputMode: 'decimal',
       emptyDefault: '0',
+      baselineBlankWhen: (row) => !isEffectiveLine(row as PosLine),
       warnZero: true,
       // 低于进货价红字（warnBelow）：实际成交价口径——单价看着正常、折扣打穿照样红
       // （单价 10 × 折扣 50% = 折后 5 < 进货 6）
       warnBelow: (row) => belowPurchase(row as PosLine, 'unitPrice'),
       onChange: (row) => fns.onUnitPriceChange(row as PosLine),
-      // 空行基线 0 不算数据留白（2026-10-05 基线显示时机推广，行生效即显示）
-      format: (row) => {
-        const l = row as PosLine;
-        const v = String(l.unitPrice ?? '').trim();
-        if (v === '') return '';
-        if (!isEffectiveLine(l) && v === '0') return '';
-        return groupDigits(v);
-      },
+      format: (row) => groupDigits(String((row as PosLine).unitPrice ?? '')),
     },
     {
       key: 'amount',

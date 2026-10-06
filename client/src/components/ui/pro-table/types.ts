@@ -151,6 +151,12 @@ export interface ProColumn {
   // decimal 列显式删空后的离格落值（各字段业务基线：数量 '1'、单价 '0'、折扣率 '100'）；
   // 编辑态 placeholder 灰字自动回退本值；未声明的列显式删空后维持空（提交 zod 兜底）
   emptyDefault?: string;
+  // 基线视同空的行谓词（entry 列级，2026-10-05 第四面对齐定稿）：谓词为真且值 =
+  // emptyDefault（含 blur 归一形态）→ 该格按空呈现，组件三面单源处理——浏览文本留白、
+  // 零值/下限警示不触发、编辑初值从空开始。值层不动（blur 落基线/参与计算照旧）。
+  // 勿在 format 里手写基线守卫（归一形态陷阱两度咬人，比较统一走组件）。无效行基线
+  // 噪声的列启用（数量/单价/折后单价/折扣率）；税率不用（基线 0 与"0%（免税）"面板配套可见）
+  baselineBlankWhen?: (row: ProRow) => boolean;
   // decimal 列的语义值域：退出激活归一时把值钳制进 [min, max]（先舍入后钳制）
   min?: number;
   max?: number;

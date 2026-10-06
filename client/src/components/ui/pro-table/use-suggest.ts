@@ -1,6 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch, type Ref } from 'vue';
-import { MAX_MONEY_2 } from '@butler/money-core';
-import { normalizeMoneyBlurValue } from '@/utils/money-input';
+import { colBaselineForms } from './cell';
 import type { ActiveCell } from './use-active-cell';
 import { computeSuggestStyle, type SuggestStyle } from './suggest-geometry';
 import type { ProColumn, ProRow, ProSuggest } from './types';
@@ -141,25 +140,15 @@ export function useSuggest<Row extends ProRow>(options: {
   }
 
   // 非打字入口（落格即弹 openOnActivate / 点击即候选）共用的"有值"判定：值非空且非
-  // 基线——emptyDefault 基线视同空，与显示门控（空行基线留白）、Ctrl+D 空行判定
-  //（值=基线视同空）同一原则的第三处对齐（2026-10-05 单价格实测链路：blur 落基线 0
-  // 骗过有值判定弹出"无价格参考"空面板）。基线比较必须对齐归一形态——commitActive
-  // 落基线走金额归一管线（'0' 落库为 '0.00'），裸比声明原值会被归一形态骗过。基线态
-  // 也该弹的列（税率：法定档速选在基线态同样有用）显式声明 activateOnBaseline，例外
-  // 语义归列配置单一来源；打字入口不走本判定（输入的是真实文本）
+  // 基线——emptyDefault 基线视同空，与显示门控、Ctrl+D 空行判定同一原则（2026-10-05
+  // 单价格实测链路：blur 落基线 0 骗过有值判定弹出"无价格参考"空面板）。基线双形态
+  // 比较走 cell.ts 单源（colBaselineForms）。基线态也该弹的列（税率：法定档速选在
+  // 基线态同样有用）显式声明 activateOnBaseline，例外语义归列配置单一来源；打字入口
+  // 不走本判定（输入的是真实文本）
   function hasActivatableValue(col: ProColumn, cfg: ProSuggest, row: Row): string | null {
     const keyword = String(row[col.key] ?? '').trim();
     if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return null;
-    if (!cfg.activateOnBaseline && col.emptyDefault != null) {
-      const raw = String(col.emptyDefault).trim();
-      const norm = normalizeMoneyBlurValue(raw, {
-        precision: 2,
-        min: col.min != null ? String(col.min) : `-${MAX_MONEY_2}`,
-        max: col.max != null ? String(col.max) : MAX_MONEY_2,
-        minimalDecimal: col.minimalDecimal === true,
-      });
-      if (keyword === raw || (norm != null && keyword === norm)) return null;
-    }
+    if (!cfg.activateOnBaseline && colBaselineForms(col)?.has(keyword)) return null;
     return keyword;
   }
 

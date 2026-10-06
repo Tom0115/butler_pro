@@ -797,11 +797,14 @@ test.describe('ProTable entry 形态', () => {
 
   test('openOnActivate 决策格：落格即弹贴锚格——基线不弹、常态与 wrap 底缘半裁剪态（激活结算后仍贴合）', async ({ page }) => {
     // ⓪ 基线视同空（2026-10-05 与显示门控/Ctrl+D 口径对齐）：plain 模式行折扣率全为
-    // 基线 100（= emptyDefault）→ 点击/落格都不弹——blur 落基线不该骗出无内容面板
+    // 基线 100（= emptyDefault）→ 点击/落格都不弹——blur 落基线不该骗出无内容面板；
+    // 编辑初值也从空开始（三面单源：浏览留白/警示不触发/编辑空初值）
     await page.goto(DEMO_ENTRY);
     await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(11);
     const d0 = await cell(page, 1, '折扣率');
     await d0.click();
+    await expect(d0.locator('input')).toHaveValue('');
+    await expect(d0.locator('input')).toBeFocused();
     await page.waitForTimeout(400);
     await expect(page.locator(SEL.suggest)).toHaveCount(0);
     await page.keyboard.press('Escape');
