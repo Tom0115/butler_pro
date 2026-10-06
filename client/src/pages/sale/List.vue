@@ -8,6 +8,7 @@ import {
   NButton,
   NDatePicker,
   NDropdown,
+  NFlex,
   NRadioButton,
   NRadioGroup,
   NSelect,
@@ -327,15 +328,10 @@ function onTabChange(k: string | number) {
 <template>
   <list-shell>
     <template #filter>
-      <!-- 检索区单源集成（2026-10-06）：日期字段行进 #default 左区（高频对账窗口常驻），
-           开票筛选进 #advanced 折叠区（低频：跟进清单/专票台账才用）——筛选按钮折叠态
-           亮 primary + 计数，一眼可见列表被筛过 -->
-      <filter-bar
-        v-model:value="keyword"
-        placeholder="单号 / 客户 / 发票号"
-        :active-count="invoiceFilter != null ? 1 : 0"
-        @update:value="() => setPage(1)"
-      >
+      <!-- 检索区（2026-10-06）：FilterBar 无左区槽（页面控件一律组件外自布局）——
+           日期字段行（高频对账窗口）独立左侧，FilterBar 拥有搜索 + 筛选折叠（开票进
+           #advanced 低频收纳，折叠态亮 primary + 计数） -->
+      <n-flex justify="space-between">
         <field-row label="单据日期">
           <n-date-picker
             :formatted-value="dateRange"
@@ -353,25 +349,32 @@ function onTabChange(k: string | number) {
             @update:value="onShortcut"
           />
         </field-row>
-        <template #advanced>
-          <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">开票</span>
-            <n-select
-              :value="invoiceFilter"
-              :options="invoiceFilterOptions"
-              placeholder="不限"
-              clearable
-              style="width: 200px"
-              @update:value="
-                (v: string | null) => {
-                  invoiceFilter = v;
-                  setPage(1);
-                }
-              "
-            />
-          </div>
-        </template>
-      </filter-bar>
+        <filter-bar
+          v-model:value="keyword"
+          placeholder="单号 / 客户 / 发票号"
+          :active-count="invoiceFilter != null ? 1 : 0"
+          @update:value="() => setPage(1)"
+        >
+          <template #advanced>
+            <div class="flex items-center gap-[8px]">
+              <span class="whitespace-nowrap text-zinc-600">开票</span>
+              <n-select
+                :value="invoiceFilter"
+                :options="invoiceFilterOptions"
+                placeholder="不限"
+                clearable
+                style="width: 200px"
+                @update:value="
+                  (v: string | null) => {
+                    invoiceFilter = v;
+                    setPage(1);
+                  }
+                "
+              />
+            </div>
+          </template>
+        </filter-bar>
+      </n-flex>
     </template>
     <template #toolbar>
       <n-tabs

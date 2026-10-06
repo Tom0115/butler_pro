@@ -5,11 +5,11 @@ import SearchInput from '@/components/ui/SearchInput.vue';
 defineOptions({ name: 'FilterBar' });
 
 /**
- * 列表筛选行（站点级模式单源，2026-10-06 收编"筛选折叠区"）：一行 = 左 #default 页面
- * 自定义控件 + 右 #before-search + 关键词搜索（草稿值，回车/点搜索 emit search 由父级
- * apply）+ 可选"筛选"折叠开关；#advanced 槽存在才出开关（无槽页面零变化），展开区渲染
- * 在行下方（结构化条件即时生效，商品列表 2026-10-06 起同源）。activeCount = 已激活的
- * 高级条件数——"哪些算非默认"由页面定义（组件不猜），折叠态按钮亮 primary + 计数，
+ * 列表筛选行（站点级模式单源，2026-10-06 收编"筛选折叠区"；同日按用户定稿去 #default
+ * 左区槽——页面自定义控件一律放组件外自行布局，FilterBar 只拥有检索职责：搜索 + 筛选
+ * 折叠）。关键词草稿值回车/点搜索 emit search 由父级 apply；#advanced 槽存在才出"筛选"
+ * 开关（无槽页面零变化），展开区渲染在行下方（结构化条件即时生效）。activeCount = 已激活
+ * 的高级条件数——"哪些算非默认"由页面定义（组件不猜），折叠态按钮亮 primary + 计数，
  * 一眼可见"列表被筛过"
  */
 withDefaults(
@@ -34,39 +34,34 @@ const open = ref(false);
 
 <template>
   <div class="flex flex-col">
-    <div class="flex flex-wrap items-center justify-between gap-[12px]">
-      <div class="flex flex-wrap items-center gap-[16px]">
-        <slot />
-      </div>
-      <div class="flex items-center gap-[12px]">
-        <slot name="before-search" />
-        <search-input
-          :value="value"
-          :placeholder="placeholder"
-          :title="title"
-          :style="{ width: searchWidth }"
-          @update:value="(v: string) => emit('update:value', v)"
-          @keyup.enter="emit('search')"
-          @search="emit('search')"
-        />
-        <n-button
-          v-if="slots.advanced"
-          text
-          icon-placement="right"
-          :type="open || activeCount > 0 ? 'primary' : 'default'"
-          @click="open = !open"
-        >
-          筛选{{ activeCount > 0 ? ` ·${activeCount}` : '' }}
-          <template #icon>
-            <ui-icon
-              name="chevron-down"
-              :size="14"
-              class="transition-transform duration-200"
-              :class="open ? 'rotate-180' : undefined"
-            />
-          </template>
-        </n-button>
-      </div>
+    <div class="flex flex-wrap items-center gap-[12px]">
+      <slot name="before-search" />
+      <search-input
+        :value="value"
+        :placeholder="placeholder"
+        :title="title"
+        :style="{ width: searchWidth }"
+        @update:value="(v: string) => emit('update:value', v)"
+        @keyup.enter="emit('search')"
+        @search="emit('search')"
+      />
+      <n-button
+        v-if="slots.advanced"
+        text
+        icon-placement="right"
+        :type="open || activeCount > 0 ? 'primary' : 'default'"
+        @click="open = !open"
+      >
+        筛选{{ activeCount > 0 ? ` ·${activeCount}` : '' }}
+        <template #icon>
+          <ui-icon
+            name="chevron-down"
+            :size="14"
+            class="transition-transform duration-200"
+            :class="open ? 'rotate-180' : undefined"
+          />
+        </template>
+      </n-button>
     </div>
     <!-- 展开区：结构化条件即时生效（v-show 保挂载不闪重渲染，输入控件状态不丢） -->
     <div

@@ -79,18 +79,20 @@ function onCategoryChange(v: number[] | null) {
       <stat-strip :items="[{ label: '库存总数量', value: listData?.totals?.totalQty ?? '0.00' }]" />
     </template>
     <template #filter>
-      <filter-bar
-        v-model:value="keyword"
-        placeholder="商品名称 / 编码"
-        @update:value="() => setPage(1)"
-      >
+      <!-- FilterBar 无左区槽（2026-10-06 用户定稿）：分类筛选组件外独立左侧自布局 -->
+      <div class="flex flex-wrap items-center justify-between gap-[12px]">
         <category-cascader
           placeholder="按分类筛选"
           :value="categoryId != null ? [categoryId] : null"
           style="width: 220px"
           @update:value="onCategoryChange"
         />
-      </filter-bar>
+        <filter-bar
+          v-model:value="keyword"
+          placeholder="商品名称 / 编码"
+          @update:value="() => setPage(1)"
+        />
+      </div>
     </template>
     <pro-table
       v-model:page="page"
