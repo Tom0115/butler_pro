@@ -55,7 +55,10 @@ export class InventoryController {
 
   @Post('warning/list')
   @RequirePermissions('inventory.view')
-  warningList(@Body(new ZodValidationPipe(StockWarningListQuerySchema)) body: { type?: 'low' | 'high' }) {
+  warningList(
+    @Body(new ZodValidationPipe(StockWarningListQuerySchema))
+    body: { type?: 'negative' | 'low' | 'high' },
+  ) {
     return this.inventory.warningList(body?.type);
   }
 

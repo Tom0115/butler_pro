@@ -17,8 +17,14 @@ type Tx = Prisma.TransactionClient;
 export interface SaleOutboundLine {
   /** null = 自定义行（非库存商品，不出库不扣库存） */
   productId: number | null;
-  productName?: string | null; // 自定义行手打名称快照
-  unitName?: string | null; // 自定义行手输单位快照
+  productName?: string | null; // 名称快照（标准行=行创建时点档案名；自定义行手打名称）
+  unitName?: string | null; // 单位快照（同上）
+  /** 规格快照（2026-10-06：标准行=行创建时点档案 spec，自定义行手输值；出库管道不消费，仅随建行落库） */
+  spec?: string | null;
+  /** 品牌名快照（行创建时点档案品牌名；自定义行 null；出库管道不消费） */
+  brandName?: string | null;
+  /** 商品编码快照（行创建时点档案编码；自定义行 null；出库管道不消费） */
+  productCode?: string | null;
   /** 档案售价快照（行创建时点 sale_price；自定义行 null）——仅建行时落库，出库管道不消费 */
   listPrice?: string | null;
   qty: string;

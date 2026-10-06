@@ -27,7 +27,7 @@ export function posLineColumns(fns: {
       title: '商品名称',
       // 名称 = 规格基准的一半（2026-10-06 二次定稿：规格弹性占满、名称让位；本格承载
       // 搜索键入，95px 约 6 字关键词可视，嫌窄随手拖宽即存）
-      width: 95,
+      width: 250,
       movable: false,
       placeholder: '输入编码/名称/规格/品牌',
       suggest: fns.suggest,

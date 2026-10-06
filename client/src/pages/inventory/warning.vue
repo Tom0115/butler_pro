@@ -8,19 +8,23 @@ import { inventoryApi } from '@/api/inventory';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
-/** 库存预警（3.4）：低于下限红（该进货）/ 高于上限黄（积压） */
-const type = ref<'low' | 'high' | undefined>();
+/** 库存预警（3.4）：负库存红（待补录入库，2026-10-06）/ 低于下限红（该进货）/ 高于上限黄（积压） */
+const type = ref<'negative' | 'low' | 'high' | undefined>();
 
 const { data: listData, isFetching, refetch } = useQuery({
   queryKey: ['inventory', 'warning', type],
   queryFn: () => inventoryApi.warningList({ type: type.value }),
 });
 
-// 预警文本 slot 取值（语义色 token：低 = error 红、高 = warning 黄）
+// 预警文本 slot 取值（语义色 token：负/低 = error 红、高 = warning 黄）
+const WARNING_TEXT: Record<'negative' | 'low' | 'high', { cls: string; text: string }> = {
+  negative: { cls: 'text-error', text: '负库存，待补录入库' },
+  low: { cls: 'text-error', text: '低于下限，该进货' },
+  high: { cls: 'text-warning', text: '高于上限，积压' },
+};
+
 function warningTextOf(row: ProRow): { cls: string; text: string } {
-  return (row as StockWarningDto).warningType === 'low'
-    ? { cls: 'text-error', text: '低于下限，该进货' }
-    : { cls: 'text-warning', text: '高于上限，积压' };
+  return WARNING_TEXT[(row as StockWarningDto).warningType];
 }
 
 const columns: ProColumn[] = [
@@ -34,7 +38,7 @@ const columns: ProColumn[] = [
 ];
 
 function onTypeChange(v: string) {
-  type.value = v === 'all' ? undefined : (v as 'low' | 'high');
+  type.value = v === 'all' ? undefined : (v as 'negative' | 'low' | 'high');
 }
 </script>
 
@@ -52,6 +56,10 @@ function onTypeChange(v: string) {
           <n-radio-button
             value="all"
             label="全部"
+          />
+          <n-radio-button
+            value="negative"
+            label="负库存"
           />
           <n-radio-button
             value="low"

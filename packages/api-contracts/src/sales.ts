@@ -84,6 +84,9 @@ export const SalesOrderItemDtoSchema = z.object({
   productId: z.number().nullable(),
   productName: z.string(),
   productCode: z.string().nullable(), // 自定义行为 null
+  /** 品牌名快照（2026-10-06：行创建时点定格；存量历史行回退当前档案值） */
+  brand: z.string().nullable(),
+  /** 规格型号快照（自定义行手输值；存量历史行回退当前档案值） */
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
   qty: moneyDtoSchema(),
@@ -186,6 +189,8 @@ export const SalesItemInputSchema = z.object({
   unitPrice: amount('单价必须是数字'),
   /** 自定义行单位（可选，如 个/台/米；标准行由商品档案带出，此字段忽略） */
   unit: z.string().max(20).nullable().default(null),
+  /** 自定义行规格型号（可选；标准行忽略此字段——服务端从商品档案定格快照） */
+  spec: z.string().max(50).nullable().default(null),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
   discountRate: discountRateSchema().default(100),
   /** 行级税率（自由输入 0–100 两位小数，默认 0 = 不加收；常用候选见 TAX_RATE_OPTIONS）；价外税计入应收——填几客户多付几；退回行由原单行继承 */

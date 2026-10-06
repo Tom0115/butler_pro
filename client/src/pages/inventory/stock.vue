@@ -15,10 +15,11 @@ import { usePagination } from '@/composables/use-pagination';
 
 /**
  * 实时库存（3.4）：库存是单据的副产品，本页只读展示——
- * 按分类筛选，列：商品、库存数量、库存下限、预警状态（低红高黄）。
+ * 按分类筛选，列：商品、库存数量、库存下限、预警状态（负红低红高黄）。
  */
 
-const WARNING_TAG: Record<'low' | 'high', { type: 'error' | 'warning'; text: string }> = {
+const WARNING_TAG: Record<'negative' | 'low' | 'high', { type: 'error' | 'warning'; text: string }> = {
+  negative: { type: 'error', text: '负库存，待补录入库' },
   low: { type: 'error', text: '低于下限，该进货' },
   high: { type: 'warning', text: '高于上限，积压' },
 };

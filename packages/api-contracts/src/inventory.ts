@@ -186,7 +186,8 @@ export const StockListQuerySchema = PageQuerySchema.extend({
 });
 export type StockListQuery = z.infer<typeof StockListQuerySchema>;
 
-/** 实时库存行（一个商品一行）：warningType low=低于下限（红，该进货）/ high=高于上限（黄，积压）/ null=正常或未设阈值 */
+/** 实时库存行（一个商品一行）：warningType negative=负库存（红，待补录入库——2026-10-06
+ *  负库存放开：实物已出账未入的台账信号）/ low=低于下限（红，该进货）/ high=高于上限（黄，积压）/ null=正常或未设阈值 */
 export const StockItemDtoSchema = z.object({
   productId: z.number(),
   productCode: z.string(),
@@ -197,7 +198,7 @@ export const StockItemDtoSchema = z.object({
   qty: quantityDtoSchema(),
   minStock: quantityDtoSchema().nullable(),
   maxStock: quantityDtoSchema().nullable(),
-  warningType: z.enum(['low', 'high']).nullable(),
+  warningType: z.enum(['negative', 'low', 'high']).nullable(),
 });
 export type StockItemDto = z.infer<typeof StockItemDtoSchema>;
 
@@ -225,7 +226,7 @@ export const InventoryRecordListQuerySchema = PageQuerySchema.extend({
 });
 export type InventoryRecordListQuery = z.infer<typeof InventoryRecordListQuerySchema>;
 
-/** 预警行：status low=低于下限（红）/ high=高于上限（黄） */
+/** 预警行：warningType negative=负库存（红，待补录入库）/ low=低于下限（红）/ high=高于上限（黄） */
 export const StockWarningDtoSchema = z.object({
   productId: z.number(),
   productCode: z.string(),
@@ -234,13 +235,15 @@ export const StockWarningDtoSchema = z.object({
   qty: moneyDtoSchema(),
   minStock: moneyDtoSchema(),
   maxStock: moneyDtoSchema().nullable(),
-  warningType: z.enum(['low', 'high']),
+  warningType: z.enum(['negative', 'low', 'high']),
 });
 
 export type StockWarningDto = z.infer<typeof StockWarningDtoSchema>;
 
+// 不分页（服务端全量返回 { list }，无 total）——body 只有筛选，不继承分页基座
+// （分页基座的 default 字段在 InferBody 的 output 类型下会变必填，逼调用方传无意义的 page）
 export const StockWarningListQuerySchema = z.object({
-  type: z.enum(['low', 'high']).optional(),
+  type: z.enum(['negative', 'low', 'high']).optional(),
 });
 export type StockWarningListQuery = z.infer<typeof StockWarningListQuerySchema>;
 

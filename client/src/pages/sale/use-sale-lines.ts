@@ -75,9 +75,11 @@ export function isEffectiveLine(line: PosLine): boolean {
 export function saleItemsOf(lines: PosLine[]) {
   return lines.map((l) => ({
     productId: l.productId ?? null,
-    // 自定义行（productId 空）：名称必填（服务端校验）、单位可选；标准行不传，由档案带出
+    // 自定义行（productId 空）：名称必填（服务端校验）、单位/规格可选（2026-10-06 规格随行
+    // 快照落库）；标准行不传，由服务端从档案定格快照
     name: l.productId == null ? (l.name ?? '').trim() || null : null,
     unit: l.productId == null ? l.unit?.trim() || null : null,
+    spec: l.productId == null ? l.spec?.trim() || null : null,
     qty: l.qty!,
     unitPrice: l.unitPrice!,
     discountRate: Number(l.discountRate),

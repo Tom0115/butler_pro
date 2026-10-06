@@ -1,20 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES, ERR } from '@butler/api-contracts';
+import { INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES } from '@butler/api-contracts';
 import type { InventoryBizType } from '@butler/api-contracts';
 import type Decimal from 'decimal.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 
 /**
  * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：
- * 事务内 SELECT ... FOR UPDATE 锁 inventories 行 → 校验充足 → 更新库存 →
- * 写 inventory_records 流水 → 提交，任一步失败整体回滚。
- * 其他模块（采购/销售/盘点/冲正）一律通过本服务变更库存，禁止直写 inventories。
+ * 事务内 SELECT ... FOR UPDATE 锁 inventories 行 → 更新库存 → 写 inventory_records 流水
+ * → 提交，任一步失败整体回滚。其他模块（采购/销售/盘点/冲正）一律通过本服务变更库存，
+ * 禁止直写 inventories。
  * 数量（money.md string 模式）：changeQty 接受 DecInput，锁内读数与落库全程 canonical 文本。
+ * 负库存允许（2026-10-06 定稿，撤销 v1 禁止超卖）：库存是台账非实物计数——负数 = 实物
+ * 已出、账未入（先卖后补采/漏入库），是"待补录入库"的运营信号不是数据错误，流水/预警
+ * 如实呈现负值，补采购入库即回正。
  */
 
 /** 交互式事务客户端：调用方在自己的 $transaction 内传入 */
@@ -29,8 +31,6 @@ export interface StockChangeInput {
   bizId?: number | null;
   operatorId?: number | null;
   remark?: string | null;
-  /** v1 固定禁止超卖（规则 D2）；盘点调增等合法场景由调用方确认后放行 */
-  allowNegative?: boolean;
 }
 
 @Injectable()
@@ -63,11 +63,9 @@ export class InventoryService {
       currentQty = dec(rows[0].qty);
     }
 
-    // 锁内读数推导 after_qty（规则 A1 恒等式）；Decimal 运算，杜绝浮点尾差
+    // 锁内读数推导 after_qty（规则 A1 恒等式）；Decimal 运算，杜绝浮点尾差。
+    // 负数照记（2026-10-06 负库存放开）——不拦截不归零，台账如实
     const after = add(currentQty, input.changeQty);
-    if (after.isNegative() && !input.allowNegative) {
-      throw new BizException(ERR.STOCK.INSUFFICIENT, '库存不足，禁止出库');
-    }
 
     await tx.inventory.update({
       where: { id: inventoryId },
@@ -150,7 +148,14 @@ export class InventoryService {
         const qty = dec(p.inventory?.qty ?? '0');
         const min = p.minStock != null ? dec(p.minStock) : null;
         const max = p.maxStock != null ? dec(p.maxStock) : null;
-        const warningType = min != null && qty.lt(min) ? 'low' : max != null && qty.gt(max) ? 'high' : null;
+        // 预警三态：负库存（红，待补录入库）优先于低/高——账面为负时它是最强信号
+        const warningType = qty.lt(0)
+          ? 'negative'
+          : min != null && qty.lt(min)
+            ? 'low'
+            : max != null && qty.gt(max)
+              ? 'high'
+              : null;
         return {
           productId: Number(p.id),
           productCode: p.code,
@@ -234,10 +239,14 @@ export class InventoryService {
     };
   }
 
-  /** 库存预警（3.4）：低于下限 low（红，该进货）/ 高于上限 high（黄，积压） */
-  async warningList(kind: 'low' | 'high' | undefined) {
+  /** 库存预警（3.4）：negative=负库存（红，待补录入库，2026-10-06）/ low=低于下限（红，该进货）/ high=高于上限（黄，积压） */
+  async warningList(kind: 'negative' | 'low' | 'high' | undefined) {
+    // 负库存不受阈值门槛——未设阈值的商品账面为负同样要进预警清单
     const products = await this.prisma.product.findMany({
-      where: { status: 'enabled', OR: [{ minStock: { not: null } }, { maxStock: { not: null } }] },
+      where: {
+        status: 'enabled',
+        OR: [{ minStock: { not: null } }, { maxStock: { not: null } }, { inventory: { qty: { lt: 0 } } }],
+      },
       include: { inventory: { select: { qty: true } } },
     });
     const out: Array<{
@@ -248,22 +257,38 @@ export class InventoryService {
       qty: string;
       minStock: string;
       maxStock: string | null;
-      warningType: 'low' | 'high';
+      warningType: 'negative' | 'low' | 'high';
     }> = [];
     for (const p of products) {
       const qty = dec(p.inventory?.qty ?? '0');
       const min = p.minStock != null ? dec(p.minStock) : null;
       const max = p.maxStock != null ? dec(p.maxStock) : null;
-      if (min != null && qty.lt(min)) {
+      const base = {
+        productId: Number(p.id),
+        productCode: p.code,
+        productName: p.name,
+        spec: p.spec,
+        qty: qtyText(qty),
+      };
+      if (qty.lt(0)) {
         out.push({
-          productId: Number(p.id), productCode: p.code, productName: p.name, spec: p.spec,
-          qty: qtyText(qty), minStock: qtyText(min), maxStock: max != null ? qtyText(max) : null,
+          ...base,
+          minStock: min != null ? qtyText(min) : '0.00',
+          maxStock: max != null ? qtyText(max) : null,
+          warningType: 'negative',
+        });
+      } else if (min != null && qty.lt(min)) {
+        out.push({
+          ...base,
+          minStock: qtyText(min),
+          maxStock: max != null ? qtyText(max) : null,
           warningType: 'low',
         });
       } else if (max != null && qty.gt(max)) {
         out.push({
-          productId: Number(p.id), productCode: p.code, productName: p.name, spec: p.spec,
-          qty: qtyText(qty), minStock: min != null ? qtyText(min) : '0.00', maxStock: qtyText(max),
+          ...base,
+          minStock: min != null ? qtyText(min) : '0.00',
+          maxStock: qtyText(max),
           warningType: 'high',
         });
       }

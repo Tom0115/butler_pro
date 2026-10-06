@@ -62,8 +62,9 @@ const customerId = ref<number | null>(null);
 const discountAmount = ref<string | null>(null);
 const updatedAt = ref('');
 
-// 契约明细 → 行状态。brand 不回填（明细 DTO 无此字段，品牌列默认隐藏）；
-// 行备注带出（旧版编辑曾丢弃）；listPrice 为行落库档案售价快照（改单重建行时服务端刷新）
+// 契约明细 → 行状态。身份字段（code/spec/brand）读行快照（2026-10-06 起服务端行创建时点
+// 定格，存量历史行回退档案值）；brand 列默认隐藏、回填备查；行备注带出（旧版编辑曾丢弃）；
+// listPrice 为行落库档案售价快照（改单重建行时服务端刷新）
 let seq = 1;
 function dtoToLine(it: SalesOrderItemDto): PosLine {
   return {
@@ -73,6 +74,7 @@ function dtoToLine(it: SalesOrderItemDto): PosLine {
     name: it.productName,
     code: it.productCode ?? undefined,
     spec: it.spec,
+    brand: it.brand,
     unit: it.unitName,
     listPrice: it.listPrice,
     qty: it.qty,

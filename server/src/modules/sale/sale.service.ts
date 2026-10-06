@@ -139,7 +139,9 @@ export class SaleService {
         customer: { select: { name: true } },
         creator: { select: { name: true } },
         items: {
-          include: { product: { include: { unit: { select: { name: true } } } } },
+          include: {
+            product: { include: { unit: { select: { name: true } }, brand: { select: { name: true } } } },
+          },
           orderBy: { id: 'asc' },
         },
       },
@@ -240,6 +242,9 @@ export class SaleService {
                   productId: l.productId != null ? BigInt(l.productId) : null,
                   productName: l.productName ?? null,
                   unitName: l.unitName ?? null,
+                  spec: l.spec ?? null,
+                  brandName: l.brandName ?? null,
+                  productCode: l.productCode ?? null,
                   listPrice: l.listPrice ?? null,
                   qty: qtyText(l.qty),
                   unitPrice: moneyText(l.unitPrice),
@@ -340,6 +345,9 @@ export class SaleService {
               productId: l.productId != null ? BigInt(l.productId) : null,
               productName: l.productName ?? null,
               unitName: l.unitName ?? null,
+              spec: l.spec ?? null,
+              brandName: l.brandName ?? null,
+              productCode: l.productCode ?? null,
               listPrice: l.listPrice ?? null,
               qty: qtyText(l.qty),
               unitPrice: moneyText(l.unitPrice),
@@ -542,6 +550,7 @@ export class SaleService {
       productId: number | null;
       name: string | null;
       unit: string | null;
+      spec: string | null;
       qty: string;
       unitPrice: string;
       discountRate: number;
@@ -553,7 +562,15 @@ export class SaleService {
     assertNoDuplicateProductIds(standard.map((i) => i.productId as number));
     const products = await this.prisma.product.findMany({
       where: { id: { in: standard.map((i) => BigInt(i.productId as number)) } },
-      select: { id: true, name: true, salePrice: true },
+      select: {
+        id: true,
+        name: true,
+        salePrice: true,
+        spec: true,
+        code: true,
+        brand: { select: { name: true } },
+        unit: { select: { name: true } },
+      },
     });
     const byId = new Map(products.map((p) => [Number(p.id), p]));
     return items.map((i) => {
@@ -566,6 +583,9 @@ export class SaleService {
           productId: null,
           productName: name,
           unitName: (i.unit ?? '').trim() || null,
+          spec: (i.spec ?? '').trim() || null,
+          brandName: null,
+          productCode: null,
           listPrice: null,
           qty: i.qty,
           unitPrice: i.unitPrice,
@@ -578,10 +598,15 @@ export class SaleService {
       }
       const p = byId.get(i.productId);
       if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
+      // 商品身份快照（2026-10-06 定稿：名称+规格=完整商品）——行创建时点定格，档案后改
+      // 不影响历史单；改单重建行时随 list_price 同步刷新
       return {
         productId: i.productId,
-        productName: null,
-        unitName: null,
+        productName: p.name,
+        unitName: p.unit?.name ?? null,
+        spec: p.spec,
+        brandName: p.brand?.name ?? null,
+        productCode: p.code,
         listPrice: moneyText(p.salePrice),
         qty: i.qty,
         unitPrice: i.unitPrice,
@@ -655,7 +680,13 @@ export class SaleService {
       include: {
         customer: { select: { name: true } };
         creator: { select: { name: true } };
-        items: { include: { product: { include: { unit: { select: { name: true } } } } } };
+        items: {
+          include: {
+            product: {
+              include: { unit: { select: { name: true } }, brand: { select: { name: true } } },
+            },
+          };
+        };
       };
     }>,
   ) {
@@ -664,10 +695,13 @@ export class SaleService {
       items: row.items.map((i) => ({
         id: Number(i.id),
         productId: i.productId != null ? Number(i.productId) : null,
-        productName: i.productId != null ? (i.product?.name ?? '') : (i.productName ?? ''),
-        productCode: i.product?.code ?? null,
-        spec: i.product?.spec ?? null,
-        unitName: i.productId != null ? (i.product?.unit?.name ?? null) : (i.unitName ?? null),
+        // 身份快照优先（2026-10-06 spec/brand/code/名称/单位行创建时点定格），
+        // 存量历史行快照为空 → 回退当前档案值，不回填数据
+        productName: i.productName ?? i.product?.name ?? '',
+        productCode: i.productCode ?? i.product?.code ?? null,
+        brand: i.brandName ?? i.product?.brand?.name ?? null,
+        spec: i.spec ?? i.product?.spec ?? null,
+        unitName: i.unitName ?? i.product?.unit?.name ?? null,
         qty: qtyText(i.qty),
         listPrice: i.listPrice != null ? moneyText(i.listPrice) : null,
         unitPrice: moneyText(i.unitPrice),
