@@ -26,6 +26,7 @@ import {
 import { posLineColumns } from './pos-line-columns';
 import { saleCellMarks, saleItemsOf, useSaleLines, normTax } from './use-sale-lines';
 import { useSaleSuggests } from './sale-suggests';
+import BatchRateHeader from './BatchRateHeader.vue';
 
 /**
  * 销售开单（3.3，最高频页面）——单据式三段布局（2026-09-19 定稿；2026-09-26 结算区重排）：
@@ -51,9 +52,9 @@ import { useSaleSuggests } from './sale-suggests';
  * 一次性填数不追算——明细变化后优惠保留，砍价/人情价直接手输金额）。
  * 保存成功不跳页——清空现场连续开单（纯文字回执带单号）；打印走"保存并打印"键
  * 直达打印页（出库后打印随货签收，占位窗防拦截见 actions 注释）。
- * 批量涂刷（2026-10-06）：明细表上方工具行——批量折扣率/批量税率输入一个值一键
- * 覆盖全部行（含空行，后续选品按新率承接；折扣率重算有基准价行的折后单价），
- * 回车同效；入口在明细区不进结算栏（结算栏保持纯金额语义），逻辑见 use-sale-lines。
+ * 批量涂刷（2026-10-06 二次定稿）：入口 = 折扣率/税率列头的涂刷图标（BatchRateHeader
+ * 弹层，回车即刷、值有页面会话记忆），仅刷行生效行——与列显示时机门同判据，看得见的
+ * 率才被刷、空行不写；折扣率对有基准价的被刷行重算折后单价；逻辑见 use-sale-lines。
  */
 
 interface PayForm {
@@ -84,6 +85,7 @@ const saleDate = ref(dayjs().format('YYYY-MM-DD'));
 const {
   lines,
   filled,
+  effectiveCount,
   totalPreview,
   qtyTotalPreview,
   taxTotalPreview,
@@ -118,33 +120,30 @@ const columns = posLineColumns({
 
 // pos-line-columns 产出 ProColumn（2026-10-04 编辑页迁移后同域单源直供，label→title 映射层退役）
 
-// ---------------- 批量涂刷（2026-10-06，明细表上方工具行） ----------------
+// ---------------- 批量涂刷（2026-10-06 二次定稿：列头图标 + 弹层，仅刷行生效行） ----------------
 
-// 输入一个值一键覆盖全部明细行（折扣率/税率共用一套：scratch 输入 + 应用按钮，回车同效）。
-// 入口放明细区不进结算栏——结算栏保持纯金额语义（率是涂刷工具、金额是让利事实）。
-// 非法输入（空/非数）toast 拦截不落格；合法值钳制后回写输入框（显示=生效，与格内
-// min/max 落格钳制同哲学）
-const batchDiscountRate = ref('');
-const batchTaxRate = ref('');
-
-function applyBatchDiscount() {
-  const applied = batchSetDiscountRate(batchDiscountRate.value);
+// 入口 = 折扣率/税率列头的涂刷图标（BatchRateHeader：弹层输入 + 回车/应用，值有页面会话
+// 记忆——补录行后重开弹层回车即补刷）；作用域 = 行生效行（已选商品/已打名称，与列显示
+// 时机门同判据——看得见的率才被刷），空行不写值。本处只裁校验与回执：非法 toast 拦截
+// （弹层保持开着等改），成功 toast 带行数并返回落格值供弹层回写（显示=生效）并关闭
+function applyBatchDiscount(raw: string): number | null {
+  const applied = batchSetDiscountRate(raw);
   if (applied == null) {
     toastWarning('请输入折扣率（0.01–100，如 75 = 七五折）');
-    return;
+    return null;
   }
-  batchDiscountRate.value = String(applied);
-  toastSuccess(`折扣率已批量设为 ${applied}%`);
+  toastSuccess(`折扣率已设为 ${applied}%（${effectiveCount.value} 行）`);
+  return applied;
 }
 
-function applyBatchTax() {
-  const applied = batchSetTaxRate(batchTaxRate.value);
+function applyBatchTax(raw: string): number | null {
+  const applied = batchSetTaxRate(raw);
   if (applied == null) {
     toastWarning('请输入税率（0–100，如 13）');
-    return;
+    return null;
   }
-  batchTaxRate.value = String(applied);
-  toastSuccess(`税率已批量设为 ${applied}%`);
+  toastSuccess(`税率已设为 ${applied}%（${effectiveCount.value} 行）`);
+  return applied;
 }
 
 // 合计行（吸底 tfoot，文本按列落位）：数量/金额/税额三项合计，与 filled 有效行口径一致
@@ -367,50 +366,6 @@ function clearAll() {
         </field-row>
       </div>
     </template>
-    <div class="mb-[12px] flex flex-none flex-wrap items-center justify-end gap-x-[24px] gap-y-[8px]">
-      <div class="flex items-center gap-[8px]">
-        <span class="text-zinc-500">批量折扣率</span>
-        <n-input
-          v-model:value="batchDiscountRate"
-          class="w-[88px]"
-          size="small"
-          placeholder="如 75"
-          :input-props="{ inputmode: 'decimal' }"
-          @keyup.enter="applyBatchDiscount"
-        >
-          <template #suffix>
-            %
-          </template>
-        </n-input>
-        <n-button
-          size="small"
-          @click="applyBatchDiscount"
-        >
-          应用
-        </n-button>
-      </div>
-      <div class="flex items-center gap-[8px]">
-        <span class="text-zinc-500">批量税率</span>
-        <n-input
-          v-model:value="batchTaxRate"
-          class="w-[88px]"
-          size="small"
-          placeholder="如 13"
-          :input-props="{ inputmode: 'decimal' }"
-          @keyup.enter="applyBatchTax"
-        >
-          <template #suffix>
-            %
-          </template>
-        </n-input>
-        <n-button
-          size="small"
-          @click="applyBatchTax"
-        >
-          应用
-        </n-button>
-      </div>
-    </div>
     <pro-table
       ref="lineTableRef"
       mode="entry"
@@ -425,7 +380,25 @@ function clearAll() {
       @insert-row="insertLine"
       @copy-row-above="copyLineAbove"
       @delete-row="removeLine"
-    />
+    >
+      <!-- 列头批量涂刷入口（BatchRateHeader：图标 + 弹层，仅折扣率/税率两列） -->
+      <template #header-discountRate>
+        <batch-rate-header
+          label="批量设置折扣率"
+          placeholder="如 75"
+          :count="effectiveCount"
+          :apply="applyBatchDiscount"
+        />
+      </template>
+      <template #header-taxRate>
+        <batch-rate-header
+          label="批量设置税率"
+          placeholder="如 13"
+          :count="effectiveCount"
+          :apply="applyBatchTax"
+        />
+      </template>
+    </pro-table>
     <template #footer>
       <div class="flex flex-col mt-[20px]">
         <field-row

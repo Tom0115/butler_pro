@@ -2,7 +2,7 @@ import type { ProColumn, ProSuggest } from '@/components/ui/pro-table';
 import { DEFAULT_TAX_RATE, MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE } from '@butler/api-contracts';
 import { groupDigits } from '@/utils/format';
 import { cmpMoney, lineAmountText, taxText } from '@/utils/money';
-import { normTax, type PosLine } from './use-sale-lines';
+import { isEffectiveLine, normTax, type PosLine } from './use-sale-lines';
 
 // 低于进货价软警示（2026-09-24，warnBelow）：卖价 < 进货 = 亏本卖——清仓/人情/搭赠是合法
 // 场景所以只红不拦（"请确认你是有意的"，与零值警示同哲学）；快照来自选品（无 cost 权限者
@@ -12,13 +12,6 @@ function belowPurchase(line: PosLine, priceField: 'listPrice' | 'unitPrice'): st
   const price = line[priceField];
   if (purchasePrice == null || price == null || price === '') return null;
   return cmpMoney(price, purchasePrice) < 0 ? `低于进货价 ${purchasePrice}` : null;
-}
-
-// 有效行（标准行已选商品 / 自定义行已手打名称）——"行有数据"的唯一判据：金额/税额/折扣率/
-// 税率的显示时机门（行生效才显示，2026-09-29 二次定稿），与 use-sale-lines 的 filled 同源
-// （filled 在此之上再要求数量 > 0）
-function isEffectiveLine(line: PosLine): boolean {
-  return line.productId != null || (line.name ?? '').trim() !== '';
 }
 
 export function posLineColumns(fns: {

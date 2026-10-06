@@ -870,6 +870,12 @@ defineExpose({
                      标题单行截断省略号，永不换行（AG Grid .ag-header-cell-text 同款） -->
                   <div class="pt-th-comp">
                     <span class="pt-th-label">{{ col.title }}</span>
+                    <!-- 列头扩展槽（header-<key>）：列头挂轻量工具入口（如批量涂刷图标）；
+                         不提供该槽的列零开销——渲染内容自担 flex-none，不参与标题截断 -->
+                    <slot
+                      v-if="$slots[`header-${col.key}`]"
+                      :name="`header-${col.key}`"
+                    />
                     <!-- 排序指示（lucide 三态） -->
                     <span
                       v-if="!isEntry && col.sorter"

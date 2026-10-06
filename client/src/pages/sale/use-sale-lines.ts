@@ -63,6 +63,13 @@ export function normTax(v: unknown): number {
   return Math.min(100, Math.max(0, n));
 }
 
+/** 行生效（"行有数据"的唯一判据）：标准行已选商品 / 自定义行已手打名称。列显示时机门
+ *  （pos-line-columns）与批量涂刷作用域（2026-10-06 二次定稿）共用——列里看得见的率
+ *  才会被刷；filled 在此之上再要求数量 > 0 */
+export function isEffectiveLine(line: PosLine): boolean {
+  return line.productId != null || (line.name ?? '').trim() !== '';
+}
+
 // 提交明细映射（开单/编辑共用）：filled 行 → SalesItemInput。**必须与 filled 同序遍历**——
 // 服务端校验错误的 items.N 下标对 filled 而言，saleCellMarks 回查行号依赖这一对齐
 export function saleItemsOf(lines: PosLine[]) {
@@ -185,29 +192,31 @@ export function useSaleLines(options?: { initialRows?: number }) {
     return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
   }
 
-  /** 批量涂刷折扣率（2026-10-06 定稿：一键覆盖全部行，无跳过/确认护栏——批量即显式
-   *  覆盖意图）：全部行（含空行——非基线值空行也实显，后续选品按新率算折后单价，
-   *  "先涂后录"自然承接）写 normRate 钳后值；有基准价的行重算折后单价（直改折后单价
-   *  的抹零值被新率覆盖 = 覆盖语义），未录单价的行无从计算不动折后价。
-   *  返回落格值，入参非法返回 null 交调用方提示 */
+  /** 批量涂刷折扣率（2026-10-06 定稿：一键覆盖、无护栏；二次定稿：仅刷行生效行——
+   *  已选商品或已手打名称的行，空行/未生效行不写值回基线，后录入的行需重开弹层补刷）：
+   *  有基准价的被刷行重算折后单价（直改折后单价的抹零值被新率覆盖 = 覆盖语义），
+   *  无基准价（未录单价）的行无从计算只落率。返回落格值，入参非法返回 null 交调用方提示 */
   function batchSetDiscountRate(raw: string): number | null {
     const n = parseBatchRate(raw);
     if (n == null) return null;
     const applied = normRate(n);
     for (const line of lines.value) {
+      if (!isEffectiveLine(line)) continue;
       line.discountRate = applied;
       if (line.listPrice != null && cmpMoney(line.listPrice, 0) > 0) onBaseChange(line);
     }
     return applied;
   }
 
-  /** 批量涂刷税率：全部行写 normTax 钳后值，无行内联动（税率不参与单价链）——
+  /** 批量涂刷税率：仅刷行生效行写 normTax 钳后值，无行内联动（税率不参与单价链）——
    *  合计/税额/应收/开票参考全为 computed 自动重算 */
   function batchSetTaxRate(raw: string): number | null {
     const n = parseBatchRate(raw);
     if (n == null) return null;
     const applied = normTax(n);
-    for (const line of lines.value) line.taxRate = applied;
+    for (const line of lines.value) {
+      if (isEffectiveLine(line)) line.taxRate = applied;
+    }
     return applied;
   }
 
@@ -215,9 +224,11 @@ export function useSaleLines(options?: { initialRows?: number }) {
   // 未完成行（没选商品也没打名称）只是草稿，不参与
   const filled = computed(() =>
     lines.value.filter(
-      (l) => (l.productId != null || (l.name ?? '').trim() !== '') && cmpMoney(l.qty ?? '0', '0') > 0,
+      (l) => isEffectiveLine(l) && cmpMoney(l.qty ?? '0', '0') > 0,
     ),
   );
+  // 行生效行数：批量涂刷弹层的作用范围提示（与涂刷判据同源）
+  const effectiveCount = computed(() => lines.value.filter(isEffectiveLine).length);
   // 行金额/行税额预览（与服务端 lineAmount/taxOf 同口径）
   const lineAmounts = computed(() =>
     filled.value.map((l) => lineAmountText(l.unitPrice ?? '0', l.qty ?? '0')),
@@ -238,6 +249,7 @@ export function useSaleLines(options?: { initialRows?: number }) {
   return {
     lines,
     filled,
+    effectiveCount,
     totalPreview,
     qtyTotalPreview,
     taxTotalPreview,
