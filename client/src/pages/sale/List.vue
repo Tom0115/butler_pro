@@ -2,7 +2,19 @@
 defineOptions({ name: 'SaleList' });
 import ListShell from '@/components/shells/ListShell.vue';
 import FilterBar from '@/components/ui/FilterBar.vue';
-import { NButton, NCheckbox, NPopconfirm, NSelect, NTabPane, NTabs, NTag } from 'naive-ui';
+import {
+  NButton,
+  NDatePicker,
+  NDropdown,
+  NRadioButton,
+  NRadioGroup,
+  NSelect,
+  NTabPane,
+  NTabs,
+  NTag,
+  type DropdownOption,
+} from 'naive-ui';
+import dayjs from 'dayjs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   SALES_ORDER_STATUS_NAMES,
@@ -32,7 +44,13 @@ const canVoid = has('sale.void');
 
 const status = ref<SalesOrderStatus | undefined>();
 const keyword = ref('');
-const hideCancelled = ref(true);
+// 日期窗口（2026-10-06 布局定稿）：默认本月可清空（空 = 全部时期），按月对账拉清单；
+// saleDate 纯日期列闭区间无边界问题。同日移除"隐藏作废单据"勾选——状态页签已管该维度，
+// 勾着不生效的控件是认知噪音；"全部"页签含作废靠状态 tag 区分
+const dateRange = ref<[string, string] | null>([dayjs().format('YYYY-MM-01'), dayjs().format('YYYY-MM-DD')]);
+const dateQuery = computed(() =>
+  dateRange.value ? { dateFrom: dateRange.value[0], dateTo: dateRange.value[1] } : {},
+);
 // 开票筛选（D11）：值域混排状态（未开票/待开票/已开票）与票种（普票/专票）——
 // 状态管"跟进清单"，票种管"专票台账"，一个下拉两条路都通
 const invoiceFilter = ref<string | null>(null);
@@ -50,32 +68,32 @@ const { page, pageSize, setPage } = usePagination();
 const view = ref<'orders' | 'items'>('orders');
 
 const listQuery = useQuery({
-  queryKey: ['sale', 'list', { page, pageSize, status, keyword: debouncedKeyword, hideCancelled, invoiceFilter }],
+  queryKey: ['sale', 'list', { page, pageSize, status, keyword: debouncedKeyword, dateRange, invoiceFilter }],
   queryFn: () =>
     salesApi.salesList({
       page: page.value,
       pageSize: pageSize.value,
       status: status.value,
       keyword: debouncedKeyword.value || undefined,
-      hideCancelled: hideCancelled.value,
       invoiceType: invoiceFilter.value === 'general' || invoiceFilter.value === 'special' ? invoiceFilter.value : undefined,
       invoiceStatus:
         invoiceFilter.value === 'none' || invoiceFilter.value === 'pending' || invoiceFilter.value === 'invoiced'
           ? (invoiceFilter.value as 'none' | 'pending' | 'invoiced')
           : undefined,
+      ...dateQuery.value,
     }),
   placeholderData: (prev) => prev,
 });
 const { data: listData, isFetching, refetch } = listQuery;
 
-// 商品明细视图（仅切换到该视图时查询）
+// 商品明细视图（仅切换到该视图时查询；日期窗口与单据视图同筛——对账两视图同口径）
 const summaryQuery = useQuery({
-  queryKey: ['sale', 'item-summary', { status, keyword: debouncedKeyword, hideCancelled }],
+  queryKey: ['sale', 'item-summary', { status, keyword: debouncedKeyword, dateRange }],
   queryFn: () =>
     salesApi.salesItemSummary({
       status: status.value,
       keyword: debouncedKeyword.value || undefined,
-      hideCancelled: hideCancelled.value,
+      ...dateQuery.value,
     }),
   enabled: computed(() => view.value === 'items'),
   placeholderData: (prev) => prev,
@@ -158,6 +176,32 @@ function statusViewOf(row: ProRow): { type: 'default' | 'error' | 'success' | 'w
   return { type: SALES_STATUS_COLOR[v!], text: SALES_ORDER_STATUS_NAMES[v!] };
 }
 
+// ⋯ 收纳菜单（2026-10-06 布局定稿）：行内只留高频 编辑/打印，低频与危险动作进菜单——
+// 危险项（作废）红字 + 分隔线隔开；作废的确认即 confirmWithReason 原因弹窗（带必填
+// 原因的确认，旧版外面还套一层 popconfirm 属双重确认，随迁移一并收敛）
+function menuOptionsOf(row: ProRow): DropdownOption[] {
+  const r = row as SalesOrderDto;
+  const opts: DropdownOption[] = [];
+  if (r.canEdit) opts.push({ key: 'invoice', label: '开票补录' });
+  if (r.status === 'completed') opts.push({ key: 'return', label: '退换货' });
+  if (r.canCancel && canVoid) {
+    if (opts.length > 0) opts.push({ key: 'divider', type: 'divider' });
+    // 危险项红字走函数式 label 自绘 span——naive 选项体不透传 props.class，主题色规则盖继承色
+    opts.push({
+      key: 'void',
+      label: () => h('span', { class: 'text-error' }, '作废'),
+    });
+  }
+  return opts;
+}
+
+function onMenuSelect(key: string | number, row: ProRow) {
+  const id = (row as SalesOrderDto).id;
+  if (key === 'invoice') openInvoice(id);
+  else if (key === 'return') router.push(`/sale/return?from=${id}`);
+  else if (key === 'void') onCancel(id);
+}
+
 const columns = computed<ProColumn[]>(() => [
   { key: 'orderNo', title: '单号', width: 160, slot: 'orderNo' },
   { key: 'customerName', title: '客户', width: 140, format: (row) => String(row.customerName ?? '散客') },
@@ -165,9 +209,13 @@ const columns = computed<ProColumn[]>(() => [
   { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
   { key: 'saleDate', title: '销售日期', width: 110 },
+  // 出库时间（系统事实，对账用）默认隐藏——列配置面板随时开（2026-10-06 布局定稿：
+  // 默认视图让位数据列，销售日期是人工可补录值）
+  { key: 'completedAt', title: '出库时间', width: 150, defaultHidden: true, format: (row) => String((row as SalesOrderDto).completedAt ?? '') },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
-  { key: 'creatorName', title: '开单人', width: 90 },
-  { key: 'actions', title: '操作', width: 205, align: 'center', fixed: 'right', slot: 'actions' },
+  { key: 'creatorName', title: '开单人', width: 90, defaultHidden: true },
+  // 高频 编辑/打印 行内 + 低频/危险收 ⋯ 菜单；详情靠单号链接（唯一入口）
+  { key: 'actions', title: '操作', width: 120, align: 'center', fixed: 'right', slot: 'actions' },
 ]);
 
 function onTabChange(k: string | number) {
@@ -193,12 +241,15 @@ function onTabChange(k: string | number) {
           class="w-[96px]"
           @update:value="(v: string | null) => { invoiceFilter = v; setPage(1); }"
         />
-        <n-checkbox
-          v-model:checked="hideCancelled"
-          @update:checked="() => setPage(1)"
-        >
-          隐藏作废单据
-        </n-checkbox>
+        <n-date-picker
+          v-model:formatted-value="dateRange"
+          type="daterange"
+          clearable
+          size="small"
+          class="w-[250px]"
+          value-format="yyyy-MM-dd"
+          @update:formatted-value="() => setPage(1)"
+        />
       </filter-bar>
     </template>
     <template #toolbar>
@@ -222,6 +273,21 @@ function onTabChange(k: string | number) {
       </n-button>
     </template>
     <template #toolbar-right>
+      <!-- 视图切换（2026-10-06 自表底右下角上提）：低频但可发现 -->
+      <n-radio-group
+        :value="view"
+        size="small"
+        @update:value="(v: string) => (view = v as 'orders' | 'items')"
+      >
+        <n-radio-button
+          value="orders"
+          label="单据"
+        />
+        <n-radio-button
+          value="items"
+          label="商品明细"
+        />
+      </n-radio-group>
       <n-button @click="() => refetch()">
         <template #icon>
           <ui-icon
@@ -295,7 +361,7 @@ function onTabChange(k: string | number) {
           </n-tag>
         </template>
         <template #actions="{ row }">
-          <span class="inline-flex gap-[8px]">
+          <span class="inline-flex items-center gap-[8px]">
             <n-button
               v-if="row.canEdit"
               text
@@ -306,15 +372,6 @@ function onTabChange(k: string | number) {
               编辑
             </n-button>
             <n-button
-              v-if="row.canEdit"
-              text
-              type="primary"
-              size="small"
-              @click="openInvoice(row.id)"
-            >
-              开票
-            </n-button>
-            <n-button
               v-if="row.status === 'completed'"
               text
               type="primary"
@@ -323,42 +380,29 @@ function onTabChange(k: string | number) {
             >
               打印
             </n-button>
-            <n-button
-              v-if="row.status === 'completed'"
-              text
-              type="primary"
-              size="small"
-              @click="router.push(`/sale/return?from=${row.id}`)"
+            <n-dropdown
+              v-if="menuOptionsOf(row).length > 0"
+              trigger="click"
+              :options="menuOptionsOf(row)"
+              @select="(key: string | number) => onMenuSelect(key, row)"
             >
-              退换货
-            </n-button>
-            <n-popconfirm
-              v-if="row.canCancel && canVoid"
-              @positive-click="onCancel(row.id)"
-            >
-              作废后整单回滚，确认？
-              <template #trigger>
-                <n-button
-                  text
-                  type="error"
-                  size="small"
-                >
-                  作废
-                </n-button>
-              </template>
-            </n-popconfirm>
-            <n-button
-              text
-              type="primary"
-              size="small"
-              @click="openDetail(row.id)"
-            >
-              详情
-            </n-button>
+              <n-button
+                text
+                type="primary"
+                size="small"
+                aria-label="更多操作"
+              >
+                <ui-icon
+                  name="more-horizontal"
+                  :size="14"
+                />
+              </n-button>
+            </n-dropdown>
           </span>
         </template>
       </pro-table>
-      <div class="flex flex-none items-center justify-between px-[16px] py-[6px]">
+      <!-- 表底合计条：合计恒在视口底（视图切换已上提工具行，右区让位） -->
+      <div class="flex flex-none items-center px-[16px] py-[6px]">
         <div class="flex items-center gap-[24px]">
           <span
             v-for="t in listData?.totals"
@@ -369,14 +413,6 @@ function onTabChange(k: string | number) {
             <span class="font-semibold">{{ t.value }}</span>
           </span>
         </div>
-        <n-button
-          text
-          type="primary"
-          size="small"
-          @click="view = 'items'"
-        >
-          商品明细
-        </n-button>
       </div>
     </div>
     <div
@@ -391,16 +427,6 @@ function onTabChange(k: string | number) {
         :data="summaryData?.list ?? []"
         :loading="summaryFetching"
       />
-      <div class="flex flex-none justify-center py-[6px]">
-        <n-button
-          text
-          type="primary"
-          size="small"
-          @click="view = 'orders'"
-        >
-          单据列表
-        </n-button>
-      </div>
     </div>
 
     <invoice-modal

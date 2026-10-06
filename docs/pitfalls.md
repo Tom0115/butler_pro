@@ -88,6 +88,12 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
 
+**56 naive NDropdown 选项体不吃外部类——props.class 不落 DOM、继承色被主题规则盖掉（2026-10-06 销售列表操作收纳）**
+
+- 症状：菜单危险项（作废）想要红字，`props: { class: 'text-error' }` 静默无效（DOM 检查类压根不在选项体上）；改挂父级再靠继承也不行——naive 对 `.n-dropdown-option-body__label` 有自己的颜色规则，盖过继承色；`render` 字段同名但不被选项体消费（实测 DOM 仍输出标准 label 结构）
+- 处置：**函数式 label 自绘**：`{ key, label: () => h('span', { class: 'text-error' }, '作废') }`——span 是自己的元素，工具类直接作用于文本节点，实测 rgb(220,38,38) 生效
+- 教训：naive 组件的定制渲染入口以官方文档为准（label 支持函数），"塞 attrs 进去"这条路在 teleport 浮层组件上不可靠（与坑 ㉞ scoped 样式不生效→attrs/props 同族：浮层结构不受你控制，颜色定制要么自绘节点要么全局选择器）
+
 **55 数值域相等判断禁用字符串形态枚举——枚举不全就漏判，数值比较 + 防空串（2026-10-05 用户质询定稿）**
 
 - 症状：基线（emptyDefault '0'）与落库值（blur 归一 '0.00'）的相等判断连漏两次——首版裸比声明原值、二版白名单 {'0','0.00'} 枚举形态，同一陷阱（'0.00' !== '0'）两度咬人：suggest 有值判定、显示门控先后失守

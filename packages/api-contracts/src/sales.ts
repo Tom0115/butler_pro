@@ -155,6 +155,9 @@ export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
 export const SalesListQuerySchema = PageQuerySchema.extend({
   status: z.enum(['pending', 'completed', 'cancelled']).optional(),
   keyword: z.string().optional(), // 单号 / 客户名 / 发票号（服务端 OR 匹配）
+  /** 销售日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——按月对账拉清单 */
+  dateFrom: dateString.optional(),
+  dateTo: dateString.optional(),
   /** 隐藏已作废单据（未指定 status 时生效） */
   hideCancelled: z.boolean().optional(),
   /** 按发票类型筛（专票台账 = special） */

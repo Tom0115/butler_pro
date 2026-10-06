@@ -54,9 +54,15 @@ export class SaleService {
   /** 列表/明细汇总共用的筛选项（hideCancelled 仅在未显式筛状态时生效；itemSummary 契约
    *  继承 ListQuery 仅去分页，开票筛选同样可用） */
   private listWhere(query: SalesListQuery | SalesItemSummaryQuery) {
+    // 销售日期窗口（YYYY-MM-DD 闭区间；saleDate 是 @db.Date 纯日期列，无时分秒边界问题）
+    const saleDateRange = {
+      ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
+      ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
+    };
     return {
       ...(query.status ? { status: query.status } : {}),
       ...(query.hideCancelled && !query.status ? { status: { not: 'cancelled' as const } } : {}),
+      ...(Object.keys(saleDateRange).length > 0 ? { saleDate: saleDateRange } : {}),
       ...(query.keyword
         ? {
             OR: [
