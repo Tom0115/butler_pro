@@ -848,6 +848,7 @@ defineExpose({
                       'is-col-active': activeColKey === col.key,
                       'is-sortable': !isEntry && !!col.sorter,
                       'is-sorted': sortDirOf(col) !== false,
+                      'is-last': col.key === lastColKey,
                       'is-pin-start': engine.pinOf(col.key) === 'start',
                       'is-pin-end': engine.pinOf(col.key) === 'end',
                       'is-pin-start-edge': isPinEdge(col, 'start'),
@@ -996,6 +997,7 @@ defineExpose({
                       'is-static': isStatic(col) || (isEntry && cell.isLockedCell(row.original, col)),
                       'is-locked': isEntry && cell.isLockedCell(row.original, col),
                       'is-error': isEntry && cellErrorOf(row.index, col.key) !== undefined,
+                      'is-last': col.key === lastColKey,
                       'is-pin-start': engine.pinOf(col.key) === 'start',
                       'is-pin-end': engine.pinOf(col.key) === 'end',
                       'is-pin-start-edge': isPinEdge(col, 'start'),
@@ -1505,11 +1507,13 @@ defineExpose({
   border-bottom: 1px solid var(--pt-border-weak);
 }
 
-/* entry 外缘格线让位岛框（2026-10-05 岛化）：末列右线紧贴岛边框成双线（表头末列右线
-   是强线、与岛框同色最显）——岛框即右缘，内部格线照常；填充列（无右线）为
-   last-child 时规则落其上属无害空转。末行右缘同理；末行底线的处理见下方归零规则 */
-.mode-entry .pt-table th:last-child,
-.mode-entry .pt-table td:last-child {
+/* entry 外缘格线让位岛框（2026-10-05 岛化；2026-10-06 修判定单源化）：末数据列右线恒归零、
+   岛框独挑右缘——无论填充列 0 宽贴边（弹性列独吃余量时）还是 auto 留白，都不出双线。
+   判定用 .is-last 类（模板由 lastColKey 派生，与手柄同源）：:last-child 恒落在合成填充列上，
+   弹性列在场填充 0 宽时末数据列右线贴岛框成 2px 深线（开单页备注列复现）；末行右缘同理；
+   末行底线的处理见下方归零规则 */
+.mode-entry .pt-table th.is-last,
+.mode-entry .pt-table td.is-last {
   border-right: none;
 }
 
