@@ -1,5 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch, type Ref } from 'vue';
-import { colBaselineForms } from './cell';
+import { isBaselineValue } from './cell';
 import type { ActiveCell } from './use-active-cell';
 import { computeSuggestStyle, type SuggestStyle } from './suggest-geometry';
 import type { ProColumn, ProRow, ProSuggest } from './types';
@@ -141,14 +141,14 @@ export function useSuggest<Row extends ProRow>(options: {
 
   // 非打字入口（落格即弹 openOnActivate / 点击即候选）共用的"有值"判定：值非空且非
   // 基线——emptyDefault 基线视同空，与显示门控、Ctrl+D 空行判定同一原则（2026-10-05
-  // 单价格实测链路：blur 落基线 0 骗过有值判定弹出"无价格参考"空面板）。基线双形态
-  // 比较走 cell.ts 单源（colBaselineForms）。基线态也该弹的列（税率：法定档速选在
+  // 单价格实测链路：blur 落基线 0 骗过有值判定弹出"无价格参考"空面板）。基线相等走
+  // cell.ts 单源 isBaselineValue（数值比较）。基线态也该弹的列（税率：法定档速选在
   // 基线态同样有用）显式声明 activateOnBaseline，例外语义归列配置单一来源；打字入口
   // 不走本判定（输入的是真实文本）
   function hasActivatableValue(col: ProColumn, cfg: ProSuggest, row: Row): string | null {
     const keyword = String(row[col.key] ?? '').trim();
     if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return null;
-    if (!cfg.activateOnBaseline && colBaselineForms(col)?.has(keyword)) return null;
+    if (!cfg.activateOnBaseline && isBaselineValue(col, keyword)) return null;
     return keyword;
   }
 

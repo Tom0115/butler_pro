@@ -5,7 +5,7 @@ import UiIcon from '../ui-icon/UiIcon.vue';
 import ProSuggestLayer from './ProSuggestLayer.vue';
 import ColumnSettingsPanel from './ColumnSettingsPanel.vue';
 import { sanitizeMoneyInput } from '@/utils/money-input';
-import { writeCell, alignClass, isBaselineBlank } from './cell';
+import { writeCell, alignClass, isBaselineBlank, isBaselineValue } from './cell';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useSuggest } from './use-suggest';
 import { useTableEngine } from './use-table-engine';
@@ -497,8 +497,9 @@ function onCellInput(e: Event, row: Row, ri: number, col: ProColumn) {
 }
 
 // Ctrl+D 复制上一行：仅空行受理——"空" = 所有可见列原值为空**或等于列声明的 emptyDefault
-// 回退基线**。已有任何实际录入/搜索词都拒绝（覆盖是危险操作），第 0 行无上一行无操作。
-// 字段级克隆归消费方（行内非列状态与行唯一键只有消费方知道）
+// 回退基线**（基线相等走 isBaselineValue 数值比较，与基线视同空家族同源——字符串裸比
+// 会被归一形态骗过漏判）。已有任何实际录入/搜索词都拒绝（覆盖是危险操作），第 0 行无
+// 上一行无操作。字段级克隆归消费方（行内非列状态与行唯一键只有消费方知道）
 function requestCopyAbove(rowIndex: number) {
   if (rowIndex <= 0) return;
   const cur = props.data[rowIndex];
@@ -506,7 +507,7 @@ function requestCopyAbove(rowIndex: number) {
   const isEmpty = visibleColumns.value.every((c) => {
     const v = cur[c.key];
     if (v == null || String(v).trim() === '') return true;
-    return c.emptyDefault != null && String(v) === String(c.emptyDefault);
+    return isBaselineValue(c, String(v));
   });
   if (!isEmpty) return;
   emit('copy-row-above', rowIndex);

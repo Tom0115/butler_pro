@@ -1,5 +1,3 @@
-import { MAX_MONEY_2 } from '@butler/money-core';
-import { normalizeMoneyBlurValue } from '@/utils/money-input';
 import type { ProColumn, ProRow } from './types';
 
 // 单元格小工具（写入 + 对齐/宽度展示映射 + 基线视同空判定）
@@ -27,30 +25,23 @@ export function cssWidth(width?: number | string): string | undefined {
 
 // ---- 基线视同空（2026-10-05「基线不算数据」原则的判定单源）----
 
-// 列基线（emptyDefault）的全部存储形态：声明原值 + blur 归一形态。blur 落基线走金额
-// 归一管线（'0' 落库为 '0.00'），任何"值 = 基线？"的比较两种形态都必须认——裸比声明
-// 原值会被归一形态骗过（单价格链路两度实证：suggest 触发判定、显示门控先后踩坑）
-export function colBaselineForms(col: ProColumn): Set<string> | null {
-  if (col.emptyDefault == null) return null;
-  const raw = String(col.emptyDefault).trim();
-  const norm = normalizeMoneyBlurValue(raw, {
-    precision: 2,
-    min: col.min != null ? String(col.min) : `-${MAX_MONEY_2}`,
-    max: col.max != null ? String(col.max) : MAX_MONEY_2,
-    minimalDecimal: col.minimalDecimal === true,
-  });
-  const forms = new Set([raw]);
-  if (norm != null && norm !== raw) forms.add(norm);
-  return forms;
+// 基线相等判定：数值比较（2026-10-05 用户质询定稿——此前是字符串形态枚举白名单
+// {'0','0.00'}，本质在枚举文本形态，枚举不全就漏判：'0.00' !== '0' 同一陷阱两度咬人
+// 即此因；数值域一律比数值，'0'/'0.00'/'0.0' 任何文本形态全部命中）。空串显式不等
+// ——Number('') 是 0，不防会把空值误判成基线 0；非数值基线兜底字符串全等（当前无
+// 此形态，防御性收口）
+export function isBaselineValue(col: ProColumn, v: string): boolean {
+  if (col.emptyDefault == null) return false;
+  const t = v.trim();
+  if (t === '') return false;
+  const base = Number(col.emptyDefault);
+  return Number.isNaN(base) ? t === String(col.emptyDefault).trim() : Number(t) === base;
 }
 
 // 基线视同空：列声明 baselineBlankWhen 且谓词对该行为真时，值=基线 → 该格按空呈现。
-// 三处消费（浏览文本 cellText、零值/下限警示、编辑初值代理）与 use-suggest 的有值
-// 判定共用本源
+// 消费方：浏览文本 cellText、零值/下限警示、编辑初值代理（ProTable 三面）与
+// use-suggest 的有值判定、Ctrl+D 空行判定共用本源
 export function isBaselineBlank(col: ProColumn, row: ProRow): boolean {
   if (!col.baselineBlankWhen?.(row)) return false;
-  const forms = colBaselineForms(col);
-  if (!forms) return false;
-  const v = String(row[col.key] ?? '').trim();
-  return v !== '' && forms.has(v);
+  return isBaselineValue(col, String(row[col.key] ?? ''));
 }
