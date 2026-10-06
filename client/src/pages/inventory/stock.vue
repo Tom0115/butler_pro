@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStock' });
 import ListShell from '@/components/shells/ListShell.vue';
-import FilterBar from '@/components/ui/FilterBar.vue';
+import SearchBar from '@/components/ui/SearchBar.vue';
 import StatStrip from '@/components/ui/StatStrip.vue';
 import { NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -79,7 +79,7 @@ function onCategoryChange(v: number[] | null) {
       <stat-strip :items="[{ label: '库存总数量', value: listData?.totals?.totalQty ?? '0.00' }]" />
     </template>
     <template #filter>
-      <!-- FilterBar 无左区槽（2026-10-06 用户定稿）：分类筛选组件外独立左侧自布局 -->
+      <!-- SearchBar（原 FilterBar 更名）不承载页面控件：分类筛选组件外独立左侧自布局 -->
       <div class="flex flex-wrap items-center justify-between gap-[12px]">
         <category-cascader
           placeholder="按分类筛选"
@@ -87,7 +87,7 @@ function onCategoryChange(v: number[] | null) {
           style="width: 220px"
           @update:value="onCategoryChange"
         />
-        <filter-bar
+        <search-bar
           v-model:value="keyword"
           placeholder="商品名称 / 编码"
           @update:value="() => setPage(1)"

@@ -53,6 +53,7 @@ declare module 'vue' {
     ResizeTip: typeof import('./src/components/ui/pro-table/ResizeTip.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SearchBar: typeof import('./src/components/ui/SearchBar.vue')['default']
     SearchInput: typeof import('./src/components/ui/SearchInput.vue')['default']
     SidebarSubmenuPopup: typeof import('./src/components/layout/sidebar/SidebarSubmenuPopup.vue')['default']
     StatStrip: typeof import('./src/components/ui/StatStrip.vue')['default']

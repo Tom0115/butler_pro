@@ -110,7 +110,7 @@ tabbar/ = AppTabBar、use-tabbar-pan、use-tabbar-context-menu）+ AppErrorBound
 ②`shells/` 页面骨架（原 `page/` 桶，2026-09-20 更名——解除与 `pages/` 的撞名）：整页级骨架与成品
 模板（ListShell/FormShell/DocShell/CatalogPage）；
 ③`ui/` 业务无关通用件：换一个项目理论可整包搬走（ui-icon/ = UiIcon+icons.ts、MoneyInput（单文件上提 ui 根平铺，输入规则层在 utils/money-input.ts——2026-09-21 归位，表格组件与组件共用且为框架无关纯函数）、SearchInput、
-pro-table/（统一表格双形态，2026-10-03 定稿；**唯一表格物种**——AG Grid DataTable、EntryTable、table-kernel 已于 2026-10-04 大统一后退役删除）、PrintToolbar+print-paper-css.ts、line-items.ts 明细行原子、FilterBar、
+pro-table/（统一表格双形态，2026-10-03 定稿；**唯一表格物种**——AG Grid DataTable、EntryTable、table-kernel 已于 2026-10-04 大统一后退役删除）、PrintToolbar+print-paper-css.ts、line-items.ts 明细行原子、SearchBar（原 FilterBar，2026-10-06 两轮瘦身后更名——职责收敛为搜索 + 筛选折叠，不再承载页面筛选控件）、
 StatStrip——后两者为页面内块级展示件，Dashboard 等非骨架页也在消费）；
   ④`domain/` 领域绑定控件：准入 = 挂 butler 领域实体 + 跨 ≥2 页复用（CustomerSelect/
   ProductSelect/CategoryCascader，以及非组件的领域适配器如 product-suggest.ts = ProTable 商品候选；

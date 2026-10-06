@@ -15,7 +15,7 @@ import type {
 import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
-import FilterBar from '@/components/ui/FilterBar.vue';
+import SearchBar from '@/components/ui/SearchBar.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { usePermission } from '@/composables/use-permission';
@@ -56,7 +56,7 @@ const ALL_STATUS = 'all';
 const brandId = ref<number>(ALL_BRAND);
 const stock = ref<'in' | 'zero' | typeof ALL_STOCK>(ALL_STOCK);
 const status = ref<'enabled' | 'disabled' | typeof ALL_STATUS>(ALL_STATUS);
-// 已激活的高级条件数（非"全部"哨兵值即算）——FilterBar 折叠态徽标
+// 已激活的高级条件数（非"全部"哨兵值即算）——SearchBar 折叠态徽标
 const activeFilterCount = computed(
   () =>
     [brandId.value !== ALL_BRAND, stock.value !== ALL_STOCK, status.value !== ALL_STATUS].filter(
@@ -415,9 +415,7 @@ function closeImport() {
     />
     <list-shell>
       <template #filter>
-        <!-- 检索区 2026-10-06 迁 FilterBar 同源（此前手搓搜索+筛选按钮+v-show 行）：
-             交互形态不变（筛选折叠、条件即时生效），新增折叠态激活计数 -->
-        <filter-bar
+        <search-bar
           v-model:value="keywordsDraft"
           placeholder="商品名称 / 编码 / 简拼 / 规格"
           title="支持多关键词空格分隔"
@@ -456,7 +454,7 @@ function closeImport() {
               />
             </div>
           </template>
-        </filter-bar>
+        </search-bar>
       </template>
       <template #toolbar>
         <template v-if="canManage">

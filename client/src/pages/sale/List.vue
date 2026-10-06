@@ -3,7 +3,7 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 
 defineOptions({ name: 'SaleList' });
 import ListShell from '@/components/shells/ListShell.vue';
-import FilterBar from '@/components/ui/FilterBar.vue';
+import SearchBar from '@/components/ui/SearchBar.vue';
 import {
   NButton,
   NDatePicker,
@@ -328,8 +328,8 @@ function onTabChange(k: string | number) {
 <template>
   <list-shell>
     <template #filter>
-      <!-- 检索区（2026-10-06）：FilterBar 无左区槽（页面控件一律组件外自布局）——
-           日期字段行（高频对账窗口）独立左侧，FilterBar 拥有搜索 + 筛选折叠（开票进
+      <!-- 检索区（2026-10-06）：SearchBar（原 FilterBar 更名）不承载页面控件——
+           日期字段行（高频对账窗口）独立左侧，SearchBar 拥有搜索 + 筛选折叠（开票进
            #advanced 低频收纳，折叠态亮 primary + 计数） -->
       <n-flex justify="space-between">
         <field-row label="单据日期">
@@ -349,7 +349,7 @@ function onTabChange(k: string | number) {
             @update:value="onShortcut"
           />
         </field-row>
-        <filter-bar
+        <search-bar
           v-model:value="keyword"
           placeholder="单号 / 客户 / 发票号"
           :active-count="invoiceFilter != null ? 1 : 0"
@@ -373,7 +373,7 @@ function onTabChange(k: string | number) {
               />
             </div>
           </template>
-        </filter-bar>
+        </search-bar>
       </n-flex>
     </template>
     <template #toolbar>

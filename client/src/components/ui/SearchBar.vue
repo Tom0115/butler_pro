@@ -2,15 +2,17 @@
 import { NButton } from 'naive-ui';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
-defineOptions({ name: 'FilterBar' });
+defineOptions({ name: 'UiSearchBar' });
 
 /**
- * 列表筛选行（站点级模式单源，2026-10-06 收编"筛选折叠区"；同日按用户定稿去 #default
- * 左区槽——页面自定义控件一律放组件外自行布局，FilterBar 只拥有检索职责：搜索 + 筛选
- * 折叠）。关键词草稿值回车/点搜索 emit search 由父级 apply；#advanced 槽存在才出"筛选"
- * 开关（无槽页面零变化），展开区渲染在行下方（结构化条件即时生效）。activeCount = 已激活
- * 的高级条件数——"哪些算非默认"由页面定义（组件不猜），折叠态按钮亮 primary + 计数，
- * 一眼可见"列表被筛过"
+ * 列表检索行（站点级模式单源；2026-10-06 定稿现形态并自 FilterBar 更名——两轮瘦身去
+ * #default 左区槽与 #before-search 槽后组件不再承载任何页面筛选控件，职责收敛为
+ * 搜索为主、筛选折叠为辅，旧名会误导往里塞筛选控件）。命名层级：SearchInput = 裸输入
+ * 控件（原子），SearchBar = 检索行（组合）。关键词草稿值回车/点搜索 emit search 由父级
+ * apply；#advanced 槽存在才出"筛选"开关（无槽页面零变化），展开区渲染在行下方（结构化
+ * 条件即时生效，页面筛选控件一律放本组件外自布局）。activeCount = 已激活的高级条件数
+ * ——"哪些算非默认"由页面定义（组件不猜），折叠态按钮亮 primary + 计数，一眼可见
+ * "列表被筛过"
  */
 withDefaults(
   defineProps<{
@@ -35,7 +37,6 @@ const open = ref(false);
 <template>
   <div class="flex flex-col">
     <div class="flex flex-wrap items-center gap-[12px]">
-      <slot name="before-search" />
       <search-input
         :value="value"
         :placeholder="placeholder"
