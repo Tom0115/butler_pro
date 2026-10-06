@@ -73,8 +73,14 @@ export interface ProSuggest<Item = unknown> {
   // 无匹配时的提示文案，默认"无匹配，回车跳下一格"（空态兼教键盘流）
   emptyText?: string;
   // 激活即展开（列级，默认 false）：落格（鼠标点击或键盘跳格激活）且格值 ≥ minLength 时直接
-  // 展开候选——给"落到就要用"的决策格（如开单单价格：价格参考不请自来）；搜索格勿开
+  // 展开候选——给"落到就要用"的决策格（如开单单价格：价格参考不请自来）；搜索格勿开。
+  // "有值"判定基线视同空（值 = 列 emptyDefault 不触发，2026-10-05 对齐显示门控/Ctrl+D
+  // 口径——blur 落基线不该骗出无内容面板）；基线态也该弹的列显式开 activateOnBaseline
   openOnActivate?: boolean;
+  // 基线值也触发非打字入口（落格即弹/点击即候选，列级，默认 false）：基线态面板内容
+  // 同样有用的列开此项——如税率（法定档速选在默认 0 时就该看得见）；单价这类"基线 =
+  // 还没有可参考信息"的列勿开
+  activateOnBaseline?: boolean;
   // 结果到达不预选首项（列级，默认 false）：无高亮——层开时 Enter/Tab 是跳过，↓ 才开始导航；
   // 参考面板形态（openOnActivate 配套）。搜索格勿开——"回车选首条"是搜索的核心流
   noInitialHighlight?: boolean;

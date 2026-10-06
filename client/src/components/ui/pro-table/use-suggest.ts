@@ -1,4 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch, type Ref } from 'vue';
+import { MAX_MONEY_2 } from '@butler/money-core';
+import { normalizeMoneyBlurValue } from '@/utils/money-input';
 import type { ActiveCell } from './use-active-cell';
 import { computeSuggestStyle, type SuggestStyle } from './suggest-geometry';
 import type { ProColumn, ProRow, ProSuggest } from './types';
@@ -138,6 +140,29 @@ export function useSuggest<Row extends ProRow>(options: {
     }
   }
 
+  // 非打字入口（落格即弹 openOnActivate / 点击即候选）共用的"有值"判定：值非空且非
+  // 基线——emptyDefault 基线视同空，与显示门控（空行基线留白）、Ctrl+D 空行判定
+  //（值=基线视同空）同一原则的第三处对齐（2026-10-05 单价格实测链路：blur 落基线 0
+  // 骗过有值判定弹出"无价格参考"空面板）。基线比较必须对齐归一形态——commitActive
+  // 落基线走金额归一管线（'0' 落库为 '0.00'），裸比声明原值会被归一形态骗过。基线态
+  // 也该弹的列（税率：法定档速选在基线态同样有用）显式声明 activateOnBaseline，例外
+  // 语义归列配置单一来源；打字入口不走本判定（输入的是真实文本）
+  function hasActivatableValue(col: ProColumn, cfg: ProSuggest, row: Row): string | null {
+    const keyword = String(row[col.key] ?? '').trim();
+    if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return null;
+    if (!cfg.activateOnBaseline && col.emptyDefault != null) {
+      const raw = String(col.emptyDefault).trim();
+      const norm = normalizeMoneyBlurValue(raw, {
+        precision: 2,
+        min: col.min != null ? String(col.min) : `-${MAX_MONEY_2}`,
+        max: col.max != null ? String(col.max) : MAX_MONEY_2,
+        minimalDecimal: col.minimalDecimal === true,
+      });
+      if (keyword === raw || (norm != null && keyword === norm)) return null;
+    }
+    return keyword;
+  }
+
   // 点击即候选：鼠标点击 suggest 格（新激活或已激活但列表已关——滚动/Esc 关闭后回来、换商品
   // 重搜入口点入）且格内文本 ≥ minLength 时立即搜索展开，不走防抖（明确的点击手势等同回车的
   // "立即搜"）。修的缺口：列表关闭后想再看必须重打一个字。
@@ -151,8 +176,8 @@ export function useSuggest<Row extends ProRow>(options: {
     // 误杀本次在途搜索（竞态序号在 close 时自增）
     void nextTick(() => {
       if (sgOpen.value) return;
-      const keyword = String(row[col.key] ?? '').trim();
-      if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return;
+      const keyword = hasActivatableValue(col, cfg, row);
+      if (keyword == null) return;
       clearSuggestTimer();
       sgReq = { cfg, keyword, row, rowIndex: ri, key: col.key };
       void runSearch();
@@ -338,17 +363,18 @@ export function useSuggest<Row extends ProRow>(options: {
 
   // 激活格切换：关掉上一格的候选列表（聚焦由 useActiveCell 自行 watch activeCell）。
   // openOnActivate 的列（决策格，如开单单价格）在新格有值时落格即弹——落到它就是要用，
-  // 参考价不请自来；搜索格不开此项，跳格路过不弹幕（移动 ≠ 查看）。同步 runSearch 会先
-  // openSuggest，点击路径 onCellClick 的 nextTick 判定"已开即跳过"——鼠标点击的单次展开
-  // 由本分支兜住，双信号不双发；空值/未配置仍维持"移动不弹"
+  // 参考价不请自来；搜索格不开此项，跳格路过不弹幕（移动 ≠ 查看）。有值判定走
+  // hasActivatableValue（基线视同空）。同步 runSearch 会先 openSuggest，点击路径
+  // onCellClick 的 nextTick 判定"已开即跳过"——鼠标点击的单次展开由本分支兜住，
+  // 双信号不双发；空值/未配置仍维持"移动不弹"
   watch(options.activeCell, (a) => {
     closeSuggest();
     if (!a) return;
     const col = options.columns().find((c) => c.key === a.key);
     const cfg = col?.suggest;
     if (!cfg?.openOnActivate) return;
-    const keyword = String(a.rowObj[col!.key] ?? '').trim();
-    if (keyword.length < (cfg.minLength ?? DEFAULT_MIN_LENGTH)) return;
+    const keyword = hasActivatableValue(col!, cfg, a.rowObj);
+    if (keyword == null) return;
     sgReq = { cfg, keyword, row: a.rowObj, rowIndex: a.row, key: col!.key };
     void runSearch();
   });

@@ -795,11 +795,21 @@ test.describe('ProTable entry 形态', () => {
       return Math.min(below, above);
     });
 
-  test('openOnActivate 决策格：落格即弹贴锚格——常态与 wrap 底缘半裁剪态（激活结算后仍贴合）', async ({ page }) => {
+  test('openOnActivate 决策格：落格即弹贴锚格——基线不弹、常态与 wrap 底缘半裁剪态（激活结算后仍贴合）', async ({ page }) => {
+    // ⓪ 基线视同空（2026-10-05 与显示门控/Ctrl+D 口径对齐）：plain 模式行折扣率全为
+    // 基线 100（= emptyDefault）→ 点击/落格都不弹——blur 落基线不该骗出无内容面板
+    await page.goto(DEMO_ENTRY);
+    await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(11);
+    const d0 = await cell(page, 1, '折扣率');
+    await d0.click();
+    await page.waitForTimeout(400);
+    await expect(page.locator(SEL.suggest)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
     await page.goto(`${DEMO_ENTRY}&rows=20`);
     await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(11);
 
-    // ① 常态：点击折扣率格（行默认值 100）→ 层即开且贴锚格底
+    // ① 常态：点击折扣率格（mock 行值 90，真值非基线）→ 层即开且贴锚格底
     // （无 columns 配置的预设列表走 .pt-suggest-item:not(.is-skel) 简单列表分支，非商品那种 .pt-suggest-table）
     const d1 = await cell(page, 1, '折扣率');
     await d1.click();

@@ -138,6 +138,10 @@ export function useSaleSuggests(deps: {
       (row as PosLine).taxRate = (it as TaxRateItem).rate;
     },
     openOnActivate: true,
+    // 基线态（默认 0 不加收）也弹：法定档速选在基线态同样有用——2026-10-05 非打字入口
+    // 「基线视同空」定稿后税率的既有行为经此声明显式保留（单价那类基线=无参考信息的
+    // 列不声明，blur 落基线不再骗出空面板）
+    activateOnBaseline: true,
     noInitialHighlight: true,
     width: 180,
   };
