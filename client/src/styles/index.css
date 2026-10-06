@@ -70,6 +70,15 @@
   }
 }
 
+/* 候选层骨架 shimmer（2026-10-05 弹层级加载态）：顶层声明不走 @theme——@theme 动画
+   token 随工具类消费剪枝，纯 CSS 消费（ProSuggestLayer 骨架条 ::after 的 animation）
+   不计数会被剪掉 */
+@keyframes sg-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 @layer components {
   /* 单据渲染表（2026-09-28）：只读文档表——单据详情明细、关联单据 mini 表等"读一份
      固定文书"的场景（用户在找数据 → ProTable 网格；在读文书 → 本类）。视觉吃 --tbl-*

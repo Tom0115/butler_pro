@@ -11,7 +11,10 @@ import type { ProSuggest } from './types';
 export const SG_ROW_H = 34;
 export const SG_STACKED_ROW_H = 52;
 export const SG_TH_H = 34;
-const SG_HINT_H = 68;
+// 空态/加载态高度预算（2026-10-05 弹层级规格化）：骨架加载态 = 表头 + 2 行（真表头 +
+// 占位行，形状即语言），空态图标区同高——两态互切零跳动；比旧值 68（文字时代）更贴近
+// 首屏结果高，加载→到达的跳动也更小。导出供 ProSuggestLayer 绑定 --pt-sg-hint-h
+export const SG_HINT_H = 102;
 const SG_PADDING_Y = 8;
 // 层自身上下边框（border-box 计入预算——漏算曾令可用内容恰小于需求 2px、简单列表恒现
 // 幽灵滚动条，2026-10-05 修正）与滚动门槛安全余量（maxHeight 宁松 2px：内容放得下

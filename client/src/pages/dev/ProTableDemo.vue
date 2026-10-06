@@ -129,7 +129,8 @@ const mockProductSuggest = defineSuggest<MockProduct>({
   },
   pickJumpTo: 'qty',
   width: 800,
-  emptyText: '无匹配商品，回车跳下一格',
+  // 空态主行单句（次行"回车跳下一格"由层统一附加，2026-10-05 弹层级空态规格）
+  emptyText: '无匹配商品',
 });
 // real 模式复用领域适配器 product-suggest（EntrySuggest 形状）；行参数型 EntryRow 比 ProRow 窄，
 // 经 defineSuggest 擦除后结构全兼容——演示页直接断言（领域适配器正式迁移时统一换 ProSuggest）

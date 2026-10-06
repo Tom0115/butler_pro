@@ -163,8 +163,8 @@ test.describe('ProTable entry 形态', () => {
     await name.click();
     await name.locator('input').fill('开');
     // 「开」命中 7 条（两行形态最大高 360 ≈ 表头 + 6 行），等待结果到达
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
-    const count = await page.locator('.pt-suggest-table tbody tr').count();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
+    const count = await page.locator('.pt-suggest-table tbody tr:not(.is-skel)').count();
     expect(count).toBeGreaterThanOrEqual(7);
 
     // ↓ 逐步走到末条：触发层内滚动（scrollIntoView 按 scroll-padding 避让吸顶表头）
@@ -208,7 +208,7 @@ test.describe('ProTable entry 形态', () => {
     const anchor = rows.nth(n - 1).locator('td.pt-cell').nth(0);
     await anchor.click();
     await anchor.locator('input').fill('开');
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
     await page.waitForTimeout(300);
 
     const geo = await page.evaluate(() => {
@@ -432,7 +432,7 @@ test.describe('ProTable entry 形态', () => {
     const name2 = await cell(page, 2, '商品名称');
     await name2.click();
     await name2.locator('input').fill('开');
-    await expect(page.locator('.pt-suggest-table tbody tr, .pt-suggest-item').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel), .pt-suggest-item:not(.is-skel)').first()).toBeVisible();
     await expect.poll(activeRowIdx).toBe(2);
     await name2.locator('input').press('ArrowUp');
     await page.waitForTimeout(300);
@@ -477,7 +477,7 @@ test.describe('ProTable entry 形态', () => {
     const name2 = await cell(page, 2, '商品名称');
     await name2.click();
     await name2.locator('input').fill('开');
-    await expect(page.locator('.pt-suggest-table tbody tr, .pt-suggest-item').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel), .pt-suggest-item:not(.is-skel)').first()).toBeVisible();
     await name2.locator('input').press('ArrowRight');
     await expect.poll(() => activeHeader(page)).toBe('商品名称');
   });
@@ -500,7 +500,7 @@ test.describe('ProTable entry 形态', () => {
     await name1.locator('input').press('ArrowRight');
     await expect.poll(() => activeHeader(page)).toBe('商品名称');
 
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
     await name1.locator('input').press('Escape');
     await name1.locator('input').press('ArrowDown');
     await expect.poll(activeRowIdx).toBe(2);
@@ -674,7 +674,7 @@ test.describe('ProTable entry 形态', () => {
       const rows = page.locator(`${SEL.table} tbody tr`);
       await rows.nth(rowIdx).locator('td.pt-cell').nth(0).click();
       await rows.nth(rowIdx).locator('input').fill('开');
-      await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+      await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
       return page.evaluate(() => {
         const layer = document.querySelector('.pt-suggest') as HTMLElement;
         const td = document.querySelector('.pt-cell.is-active') as HTMLElement;
@@ -705,7 +705,7 @@ test.describe('ProTable entry 形态', () => {
     const name1 = await cell(page, 1, '商品名称');
     await name1.click();
     await name1.locator('input').fill('开');
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
 
     // wrap 滚动 → 层即关闭；输入框文本与焦点保留
     await page.evaluate(() => {
@@ -717,7 +717,7 @@ test.describe('ProTable entry 形态', () => {
 
     // 再打一个字符 → 防抖后列表重开，贴锚格正下方
     await name1.locator('input').fill('空气');
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
     const geo = await page.evaluate(() => {
       const layer = document.querySelector('.pt-suggest') as HTMLElement;
       const td = document.querySelector('.pt-cell.is-active') as HTMLElement;
@@ -740,7 +740,7 @@ test.describe('ProTable entry 形态', () => {
     const name1 = await cell(page, 1, '商品名称');
     await name1.click();
     await name1.locator('input').fill('开');
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
 
     // ① 滚动关闭 → 点击同格重开：文本不变、贴锚格正下方
     await page.evaluate(() => {
@@ -748,7 +748,7 @@ test.describe('ProTable entry 形态', () => {
     });
     await expect(page.locator(SEL.suggest)).toHaveCount(0);
     await name1.click();
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
     const geo = await page.evaluate(() => {
       const layer = document.querySelector('.pt-suggest') as HTMLElement;
       const td = document.querySelector('.pt-cell.is-active') as HTMLElement;
@@ -760,7 +760,7 @@ test.describe('ProTable entry 形态', () => {
 
     // ② Esc 关闭 → 点击重开（再 Esc 收起）
     await name1.click();
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
     await name1.locator('input').press('Escape');
     await expect(page.locator(SEL.suggest)).toHaveCount(0);
 
@@ -800,10 +800,10 @@ test.describe('ProTable entry 形态', () => {
     await expect(page.locator(`${SEL.table} thead th`)).toHaveCount(11);
 
     // ① 常态：点击折扣率格（行默认值 100）→ 层即开且贴锚格底
-    // （无 columns 配置的预设列表走 .pt-suggest-item 简单列表分支，非商品那种 .pt-suggest-table）
+    // （无 columns 配置的预设列表走 .pt-suggest-item:not(.is-skel) 简单列表分支，非商品那种 .pt-suggest-table）
     const d1 = await cell(page, 1, '折扣率');
     await d1.click();
-    await expect(page.locator('.pt-suggest .pt-suggest-item').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest .pt-suggest-item:not(.is-skel)').first()).toBeVisible();
     await expect.poll(() => anchorGap(page)).toBeLessThanOrEqual(2);
     await page.keyboard.press('Escape');
     await expect(page.locator(SEL.suggest)).toHaveCount(0);
@@ -820,7 +820,7 @@ test.describe('ProTable entry 形态', () => {
     });
     const d2 = await cell(page, 10, '折扣率');
     await d2.click();
-    await expect(page.locator('.pt-suggest .pt-suggest-item').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest .pt-suggest-item:not(.is-skel)').first()).toBeVisible();
     await expect.poll(() => anchorGap(page), { timeout: 3000 }).toBeLessThanOrEqual(2);
 
     // ③ 无滚动事件的位移（布局位移 / n-scrollbar transform 滚动一族）：层开着时在表格
@@ -850,7 +850,7 @@ test.describe('ProTable entry 形态', () => {
     const name2 = await cell(page, 2, '商品名称');
     await name2.click();
     await name2.locator('input').fill('开');
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
     await name2.locator('input').press('Shift+Tab');
     await expect.poll(() => cellText(page, 2, '商品名称')).toContain('德力西');
     await expect.poll(() => activeHeader(page)).toBe('备注');
@@ -884,7 +884,7 @@ test.describe('ProTable entry 形态', () => {
     const name2 = await cell(page, 2, '商品名称');
     await name2.click();
     await name2.locator('input').fill('开'); // 命中 7 条（完整高 360 ≫ 视口余量）
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
     const geo = await page.evaluate(() => {
       const layer = document.querySelector('.pt-suggest') as HTMLElement;
       const td = document.querySelector('.pt-cell.is-active') as HTMLElement;
@@ -902,7 +902,7 @@ test.describe('ProTable entry 形态', () => {
     const name2 = await cell(page, 2, '商品名称');
     await name2.click();
     await name2.locator('input').fill('开');
-    await expect(page.locator('.pt-suggest-table tbody tr').first()).toBeVisible();
+    await expect(page.locator('.pt-suggest-table tbody tr:not(.is-skel)').first()).toBeVisible();
     const geo = await page.evaluate(() => {
       const layer = document.querySelector('.pt-suggest') as HTMLElement;
       const td = document.querySelector('.pt-cell.is-active') as HTMLElement;

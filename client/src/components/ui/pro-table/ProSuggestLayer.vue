@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, h, nextTick, ref, watch, type FunctionalComponent } from 'vue';
+import UiIcon from '../ui-icon/UiIcon.vue';
 import { alignClass, cssWidth } from './cell';
 import { highlightText, splitKeywords } from './highlight';
-import { SG_ROW_H, SG_STACKED_ROW_H, SG_TH_H, SUGGEST_LAYER_ID } from './suggest-geometry';
+import { SG_HINT_H, SG_ROW_H, SG_STACKED_ROW_H, SG_TH_H, SUGGEST_LAYER_ID } from './suggest-geometry';
 import type { ProSuggest, ProSuggestColumn } from './types';
 
 defineOptions({ name: 'ProSuggestLayer' });
@@ -73,6 +74,13 @@ function sgCellTitle(col: ProSuggestColumn, item: unknown): string | undefined {
   return text || undefined;
 }
 
+// 骨架条宽（加载态占位行）：定宽列统一 72%，自适应主列两行错落（62%/86%）——形状示意
+// "结果正在来"，不追求逐列仿真
+function skelBarWidth(col: ProSuggestColumn, row: number): string {
+  if (col.width) return '72%';
+  return row === 1 ? '86%' : '58%';
+}
+
 // ---------------- 行为 ----------------
 
 // 高亮项随键盘滚入列表可视区
@@ -93,23 +101,26 @@ watch(
       ref="rootEl"
       class="pt-suggest"
       :class="{ 'has-thead': !!suggest?.columns }"
-      :style="[posStyle, { '--pt-sg-th-h': `${SG_TH_H}px`, '--pt-sg-row-h': `${SG_ROW_H}px`, '--pt-sg-stack-h': `${SG_STACKED_ROW_H}px` }]"
+      :style="[posStyle, { '--pt-sg-th-h': `${SG_TH_H}px`, '--pt-sg-row-h': `${SG_ROW_H}px`, '--pt-sg-stack-h': `${SG_STACKED_ROW_H}px`, '--pt-sg-hint-h': `${SG_HINT_H}px` }]"
       role="listbox"
       @mousedown.prevent
     >
+      <!-- 空态（弹层级规格，2026-10-05）：与面级空态（.pt-empty）同语言的缩小版——图标 +
+           主次双行居中；主行 = emptyText 单句，次行 = 键盘流教学（无匹配时回车转普通跳格
+           是状态机固定行为，全 suggest 通用）。类名 .pt-suggest-hint 沿用（e2e 契约） -->
       <div
-        v-if="loading && !items.length"
-        class="pt-suggest-hint is-loading"
-      >
-        搜索中…
-      </div>
-      <div
-        v-else-if="!items.length"
+        v-if="!loading && !items.length"
         class="pt-suggest-hint"
       >
-        {{ suggest?.emptyText ?? '无匹配，回车跳下一格' }}
+        <ui-icon
+          name="inbox"
+          :size="16"
+        />
+        <span class="hint-main">{{ suggest?.emptyText ?? '无匹配' }}</span>
+        <span class="hint-sub">回车跳下一格</span>
       </div>
-      <!-- 表格形式：表头 + 列对齐的 mini 表格（列由 suggest.columns 定义） -->
+      <!-- 表格形式：表头 + 列对齐的 mini 表格（列由 suggest.columns 定义）；加载态 = 真表头 +
+           2 条骨架占位行（shimmer 微光扫过，形状即语言——与结果行同形，到达逐行替换零跳动） -->
       <table
         v-else-if="suggest?.columns"
         class="pt-suggest-table"
@@ -134,6 +145,25 @@ watch(
           </tr>
         </thead>
         <tbody>
+          <template v-if="loading && !items.length">
+            <tr
+              v-for="i in 2"
+              :key="`skel-${i}`"
+              class="is-skel"
+              aria-hidden="true"
+            >
+              <td
+                v-for="c in suggest.columns"
+                :key="c.key"
+                :class="alignClass(c.align)"
+              >
+                <span
+                  class="pt-sg-skel"
+                  :style="{ width: skelBarWidth(c, i) }"
+                />
+              </td>
+            </tr>
+          </template>
           <tr
             v-for="(item, i) in items"
             :id="`pt-suggest-opt-${i}`"
@@ -158,8 +188,21 @@ watch(
           </tr>
         </tbody>
       </table>
-      <!-- 列表形式：无 columns 时的简单行 -->
+      <!-- 列表形式：无 columns 时的简单行；加载态同款骨架（2 条错落宽度的占位行） -->
       <template v-else>
+        <template v-if="loading && !items.length">
+          <div
+            v-for="i in 2"
+            :key="`skel-${i}`"
+            class="pt-suggest-item is-skel"
+            aria-hidden="true"
+          >
+            <span
+              class="pt-sg-skel"
+              :style="{ width: i === 1 ? '62%' : '44%' }"
+            />
+          </div>
+        </template>
         <div
           v-for="(item, i) in items"
           :id="`pt-suggest-opt-${i}`"
@@ -373,32 +416,52 @@ watch(
   text-align: right;
 }
 
-/* 搜索中/无匹配提示：预留 68px（≈ 表头 + 1 行候选）并垂直居中——结果到达时的高度跳动从
-   68→结果高 收敛；文案同时承担键盘流教学（回车跳下一格） */
+/* 空态（弹层级规格，2026-10-05）：与面级空态（.pt-empty）同语言的缩小版——图标 +
+   主次双行双向居中；高度预算 SG_HINT_H（--pt-sg-hint-h 单源，骨架加载态同高，两态互切
+   零跳动）；主行 = emptyText 单句、次行 = 键盘流教学 */
 .pt-suggest-hint {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  min-height: 68px;
-  padding: 6px 12px;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--pt-sg-hint-h, 102px);
+  padding: 0 12px;
+  text-align: center;
   color: var(--pt-text-weak);
 }
 
-/* 加载 spinner：12px 主色顶弧旋转（纯 CSS，无依赖） */
-.pt-suggest-hint.is-loading::before {
-  content: '';
-  flex: none;
-  width: 12px;
-  height: 12px;
-  margin-right: 8px;
-  border: 2px solid var(--pt-border);
-  border-top-color: var(--pt-primary);
-  border-radius: 50%;
-  animation: pt-suggest-spin 0.8s linear infinite;
+.pt-suggest-hint .hint-main {
+  font-size: var(--bp-text-sm);
 }
 
-@keyframes pt-suggest-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.pt-suggest-hint .hint-sub {
+  font-size: var(--bp-text-xs);
+  color: color-mix(in srgb, var(--pt-text-weak) 72%, transparent);
+}
+
+/* 骨架条（加载态，2026-10-05 弹层级规格）：与结果行同形的占位条 + shimmer 微光扫过
+  （GitHub/Linear 搜索下拉通行语言），结果到达逐行替换；底色 muted 档、扫光极淡 */
+.pt-sg-skel {
+  display: inline-block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--bp-surface-muted);
+  position: relative;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.pt-sg-skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.06), transparent);
+  animation: sg-shimmer 1.4s ease-in-out infinite;
+}
+
+.pt-suggest-item.is-skel {
+  cursor: default;
 }
 </style>
