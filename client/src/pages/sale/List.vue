@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FieldRow from '@/components/ui/field-row/FieldRow.vue';
+
 defineOptions({ name: 'SaleList' });
 import ListShell from '@/components/shells/ListShell.vue';
 import FilterBar from '@/components/ui/FilterBar.vue';
@@ -44,10 +46,57 @@ const canVoid = has('sale.void');
 
 const status = ref<SalesOrderStatus | undefined>();
 const keyword = ref('');
-// 日期窗口（2026-10-06 布局定稿）：默认本月可清空（空 = 全部时期），按月对账拉清单；
-// saleDate 纯日期列闭区间无边界问题。同日移除"隐藏作废单据"勾选——状态页签已管该维度，
-// 勾着不生效的控件是认知噪音；"全部"页签含作废靠状态 tag 区分
-const dateRange = ref<[string, string] | null>([dayjs().format('YYYY-MM-01'), dayjs().format('YYYY-MM-DD')]);
+// 日期窗口（2026-10-06 布局定稿）：快捷下拉 ↔ 日期选择器双向联动——两个控件都只写
+// dateRange，快捷选中态由区间反推（matchShortcut），单数据源零回环：选快捷项立即切对应
+// 窗口（滚动窗终点恒为今天——未来无数据；上月固定闭窗）；手改/清空日期快捷项自动脱选回
+// "自定义区间"。选项集按本店节奏定制（日结=天、对账=月、资金安排=滚动周）——不设
+// 本周/自定义/季度：周概念是办公室节奏、选择器本身就是自定义、季度频率不值占位
+type DateShortcut = 'today' | 'yesterday' | 'last7' | 'thisMonth' | 'lastMonth' | 'all';
+const DATE_F = 'YYYY-MM-DD';
+const SHORTCUT_OPTIONS: Array<{ label: string; value: DateShortcut }> = [
+  { label: '今天', value: 'today' },
+  { label: '昨天', value: 'yesterday' },
+  { label: '近 7 天', value: 'last7' },
+  { label: '本月', value: 'thisMonth' },
+  { label: '上月', value: 'lastMonth' },
+  { label: '全部', value: 'all' },
+];
+function rangeOf(s: DateShortcut): [string, string] | null {
+  const today = dayjs();
+  if (s === 'today') return [today.format(DATE_F), today.format(DATE_F)];
+  if (s === 'yesterday') {
+    const y = today.add(-1, 'day');
+    return [y.format(DATE_F), y.format(DATE_F)];
+  }
+  if (s === 'last7') return [today.add(-6, 'day').format(DATE_F), today.format(DATE_F)];
+  if (s === 'thisMonth') return [today.format('YYYY-MM-01'), today.format(DATE_F)];
+  if (s === 'lastMonth') {
+    const m = today.add(-1, 'month');
+    return [m.format('YYYY-MM-01'), m.endOf('month').format(DATE_F)];
+  }
+  return null; // all = 清空窗口（跨月查旧单）
+}
+function matchShortcut(r: [string, string] | null): DateShortcut | null {
+  if (r == null) return 'all';
+  for (const s of SHORTCUT_OPTIONS) {
+    if (s.value === 'all') continue;
+    const p = rangeOf(s.value);
+    if (p != null && p[0] === r[0] && p[1] === r[1]) return s.value;
+  }
+  return null; // 自定义区间
+}
+const dateRange = ref<[string, string] | null>(rangeOf('thisMonth'));
+const shortcut = ref<DateShortcut | null>('thisMonth');
+function onShortcut(v: DateShortcut) {
+  shortcut.value = v;
+  dateRange.value = rangeOf(v);
+  setPage(1);
+}
+function onDateRange(v: [string, string] | null) {
+  dateRange.value = v;
+  shortcut.value = matchShortcut(v);
+  setPage(1);
+}
 const dateQuery = computed(() =>
   dateRange.value ? { dateFrom: dateRange.value[0], dateTo: dateRange.value[1] } : {},
 );
@@ -68,16 +117,25 @@ const { page, pageSize, setPage } = usePagination();
 const view = ref<'orders' | 'items'>('orders');
 
 const listQuery = useQuery({
-  queryKey: ['sale', 'list', { page, pageSize, status, keyword: debouncedKeyword, dateRange, invoiceFilter }],
+  queryKey: [
+    'sale',
+    'list',
+    { page, pageSize, status, keyword: debouncedKeyword, dateRange, invoiceFilter },
+  ],
   queryFn: () =>
     salesApi.salesList({
       page: page.value,
       pageSize: pageSize.value,
       status: status.value,
       keyword: debouncedKeyword.value || undefined,
-      invoiceType: invoiceFilter.value === 'general' || invoiceFilter.value === 'special' ? invoiceFilter.value : undefined,
+      invoiceType:
+        invoiceFilter.value === 'general' || invoiceFilter.value === 'special'
+          ? invoiceFilter.value
+          : undefined,
       invoiceStatus:
-        invoiceFilter.value === 'none' || invoiceFilter.value === 'pending' || invoiceFilter.value === 'invoiced'
+        invoiceFilter.value === 'none' ||
+        invoiceFilter.value === 'pending' ||
+        invoiceFilter.value === 'invoiced'
           ? (invoiceFilter.value as 'none' | 'pending' | 'invoiced')
           : undefined,
       ...dateQuery.value,
@@ -105,7 +163,13 @@ const summaryColumns: ProColumn[] = [
   { key: 'spec', title: '规格', width: 140, format: (row) => String(row.spec ?? '') },
   { key: 'unitName', title: '单位', width: 70, align: 'center' },
   { key: 'qty', title: '销售数量', width: 110, align: 'right' },
-  { key: 'amount', title: '金额', width: 120, align: 'right', format: (row) => money(row.amount as string) },
+  {
+    key: 'amount',
+    title: '金额',
+    width: 120,
+    align: 'right',
+    format: (row) => money(row.amount as string),
+  },
 ];
 
 // 开单成功跳回列表时带 ?new=1：消费后强制刷新一次
@@ -163,15 +227,27 @@ function openInvoice(id: number) {
 }
 
 // 开票 slot 取值：none 降噪 —；pending 橙标"待开"（清单发会计未回的跟进清单）；已开票绿标票种
-function invoiceViewOf(row: ProRow): { kind: 'none' | 'pending' | 'invoiced'; invoiceType?: string; title?: string } {
+function invoiceViewOf(row: ProRow): {
+  kind: 'none' | 'pending' | 'invoiced';
+  invoiceType?: string;
+  title?: string;
+} {
   const r = row as SalesOrderDto;
   if (r.invoiceStatus == null) return { kind: 'none' };
   if (r.invoiceStatus === 'none') return { kind: 'none' };
-  if (r.invoiceStatus === 'pending') return { kind: 'pending', title: r.invoiceNo ?? undefined };
-  return { kind: 'invoiced', invoiceType: r.invoiceType === 'special' ? '专票' : '普票', title: r.invoiceNo ?? undefined };
+  if (r.invoiceStatus === 'pending')
+    return { kind: 'pending', title: r.invoiceNo ?? undefined };
+  return {
+    kind: 'invoiced',
+    invoiceType: r.invoiceType === 'special' ? '专票' : '普票',
+    title: r.invoiceNo ?? undefined,
+  };
 }
 
-function statusViewOf(row: ProRow): { type: 'default' | 'error' | 'success' | 'warning' | 'info'; text: string } {
+function statusViewOf(row: ProRow): {
+  type: 'default' | 'error' | 'success' | 'warning' | 'info';
+  text: string;
+} {
   const v = (row as SalesOrderDto).status;
   return { type: SALES_STATUS_COLOR[v!], text: SALES_ORDER_STATUS_NAMES[v!] };
 }
@@ -204,18 +280,42 @@ function onMenuSelect(key: string | number, row: ProRow) {
 
 const columns = computed<ProColumn[]>(() => [
   { key: 'orderNo', title: '单号', width: 160, slot: 'orderNo' },
-  { key: 'customerName', title: '客户', width: 140, format: (row) => String(row.customerName ?? '散客') },
-  { key: 'totalAmount', title: '金额', width: 100, align: 'right', format: (row) => money(row.totalAmount as string) },
+  {
+    key: 'customerName',
+    title: '客户',
+    width: 140,
+    format: (row) => String(row.customerName ?? '散客'),
+  },
+  {
+    key: 'totalAmount',
+    title: '金额',
+    width: 100,
+    align: 'right',
+    format: (row) => money(row.totalAmount as string),
+  },
   { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
   { key: 'saleDate', title: '销售日期', width: 110 },
   // 出库时间（系统事实，对账用）默认隐藏——列配置面板随时开（2026-10-06 布局定稿：
   // 默认视图让位数据列，销售日期是人工可补录值）
-  { key: 'completedAt', title: '出库时间', width: 150, defaultHidden: true, format: (row) => String((row as SalesOrderDto).completedAt ?? '') },
+  {
+    key: 'completedAt',
+    title: '出库时间',
+    width: 150,
+    defaultHidden: true,
+    format: (row) => String((row as SalesOrderDto).completedAt ?? ''),
+  },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'creatorName', title: '开单人', width: 90, defaultHidden: true },
   // 高频 编辑/打印 行内 + 低频/危险收 ⋯ 菜单；详情靠单号链接（唯一入口）
-  { key: 'actions', title: '操作', width: 120, align: 'center', fixed: 'right', slot: 'actions' },
+  {
+    key: 'actions',
+    title: '操作',
+    width: 120,
+    align: 'center',
+    fixed: 'right',
+    slot: 'actions',
+  },
 ]);
 
 function onTabChange(k: string | number) {
@@ -227,6 +327,25 @@ function onTabChange(k: string | number) {
 <template>
   <list-shell>
     <template #filter>
+      <field-row label="单据日期">
+        <!-- 快捷窗口下拉（左）↔ 日期范围（右）联动：选快捷项切窗口；手改/清空范围
+             快捷项自动脱选回"自定义区间"；"全部" = 清空窗口的显式入口 -->
+        <n-select
+          :value="shortcut"
+          :options="SHORTCUT_OPTIONS"
+          placeholder="自定义区间"
+          class="w-[110px]"
+          @update:value="onShortcut"
+        />
+        <n-date-picker
+          :formatted-value="dateRange"
+          type="daterange"
+          clearable
+          class="w-[260px]"
+          value-format="yyyy-MM-dd"
+          @update:formatted-value="onDateRange"
+        />
+      </field-row>
       <filter-bar
         v-model:value="keyword"
         placeholder="单号 / 客户 / 发票号"
@@ -237,18 +356,13 @@ function onTabChange(k: string | number) {
           :options="invoiceFilterOptions"
           placeholder="开票"
           clearable
-          size="small"
           class="w-[96px]"
-          @update:value="(v: string | null) => { invoiceFilter = v; setPage(1); }"
-        />
-        <n-date-picker
-          v-model:formatted-value="dateRange"
-          type="daterange"
-          clearable
-          size="small"
-          class="w-[250px]"
-          value-format="yyyy-MM-dd"
-          @update:formatted-value="() => setPage(1)"
+          @update:value="
+            (v: string | null) => {
+              invoiceFilter = v;
+              setPage(1);
+            }
+          "
         />
       </filter-bar>
     </template>
