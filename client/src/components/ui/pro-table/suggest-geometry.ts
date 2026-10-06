@@ -13,6 +13,11 @@ export const SG_STACKED_ROW_H = 52;
 export const SG_TH_H = 34;
 const SG_HINT_H = 68;
 const SG_PADDING_Y = 8;
+// 层自身上下边框（border-box 计入预算——漏算曾令可用内容恰小于需求 2px、简单列表恒现
+// 幽灵滚动条，2026-10-05 修正）与滚动门槛安全余量（maxHeight 宁松 2px：内容放得下
+// 绝不弹滚动条，真滚动只在视口钳高/截断的真溢出出现——定位仍用精确值贴锚格）
+const SG_BORDER_Y = 2;
+const SG_SCROLL_SLACK = 2;
 // 下拉最大高度：两形态均约 6 条可见，不至于刚展开就出滚动条
 const SG_MAX_H = 250;
 const SG_STACKED_MAX_H = 360;
@@ -30,14 +35,18 @@ export const SUGGEST_LAYER_ID = 'pt-suggest-layer';
 export type SuggestStyle = Record<string, string>;
 
 // 候选层高度估算：表头（仅多列表格形态有——简单列表无 thead，2026-10-05 修正：恒加 34
-// 会让上翻/钳高按虚高定位、层底距锚格留出假空隙）+ N 行 + 余量，钳到形态上限；
-// loading/空态预留提示层高度。宁高估不裁剪
+// 会让上翻/钳高按虚高定位、层底距锚格留出假空隙）+ N 行 + 纵向预算，钳到形态上限；
+// loading/空态预留提示层高度。宁高估不裁剪。纵向预算按形态：表格形态 padding 实为 0、
+// SG_PADDING_Y 即历史缓冲垫（已覆盖 2px 边框，再叠会把上翻贴合推出亚像素级假空隙）；
+// 简单列表 padding 4+4 恰好 = SG_PADDING_Y，边框 2px 必须显式计（漏算曾令可用内容恰小
+// 于需求 2px、恒现幽灵滚动条）——两层实测渲染高 180 = 170 + 8 + 2 分毫不差
 function estimateHeight(stacked: boolean, itemCount: number, hasColumns: boolean): number {
   const head = hasColumns ? SG_TH_H : 0;
+  const budgetY = hasColumns ? SG_PADDING_Y : SG_PADDING_Y + SG_BORDER_Y;
   return Math.min(
     stacked ? SG_STACKED_MAX_H : SG_MAX_H,
     itemCount
-      ? head + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + SG_PADDING_Y
+      ? head + itemCount * (stacked ? SG_STACKED_ROW_H : SG_ROW_H) + budgetY
       : SG_HINT_H,
   );
 }
@@ -75,29 +84,35 @@ function suggestVertical(
   const estHeight = estimateHeight(stacked, itemCount, hasColumns);
   const rowH = stacked ? SG_STACKED_ROW_H : SG_ROW_H;
   const minUsableH = (hasColumns ? SG_TH_H : 0) + 2 * rowH + SG_PADDING_Y;
+  // 滚动门槛余量只给"内容放得下"（maxHeight = est 未被视口钳）的分支——防 border-box
+  // 取整级的亚像素差恒弹滚动条；被视口/空间钳高的分支是真溢出真滚动，加余量会让层
+  // 多渲染 2px、上翻底缘下探吃掉 4px 视觉间隙的贴合容差（440 矮视口用例实测 2.125）
+  const withSlack = (mh: number) => (mh >= estHeight ? mh + SG_SCROLL_SLACK : mh);
   const availBelow = vh - GAP - tdR.bottom;
   const availAbove = tdR.top - GAP;
   if (availBelow >= estHeight) {
-    return { top: tdR.bottom, maxHeight: estHeight };
+    return { top: tdR.bottom, maxHeight: withSlack(estHeight) };
   }
   // 比较制上翻：纯"完整放不下就翻"太激进，纯比例在小数值区误翻——量化偏置两头都稳
   if (availAbove >= minUsableH && availAbove >= availBelow + FLIP_BIAS_ROWS * rowH) {
-    const maxHeight = Math.min(estHeight, availAbove);
-    return { top: tdR.top - maxHeight - GAP, maxHeight };
+    const h = Math.min(estHeight, availAbove);
+    return { top: tdR.top - h - GAP, maxHeight: withSlack(h) };
   }
   if (availBelow >= minUsableH) {
-    return { top: tdR.bottom, maxHeight: Math.min(estHeight, availBelow) };
+    const h = Math.min(estHeight, availBelow);
+    return { top: tdR.bottom, maxHeight: withSlack(h) };
   }
   if (availAbove >= minUsableH) {
-    const maxHeight = Math.min(estHeight, availAbove);
-    return { top: tdR.top - maxHeight - GAP, maxHeight };
+    const h = Math.min(estHeight, availAbove);
+    return { top: tdR.top - h - GAP, maxHeight: withSlack(h) };
   }
   // 两侧都摆不下最低可视（极矮视口）：整层放空间大的一侧，宁可层矮内部滚动也不骑上锚格
   if (availBelow >= availAbove) {
-    return { top: tdR.bottom, maxHeight: Math.max(0, Math.min(estHeight, availBelow)) };
+    const h = Math.max(0, Math.min(estHeight, availBelow));
+    return { top: tdR.bottom, maxHeight: h };
   }
-  const maxHeight = Math.max(0, Math.min(estHeight, availAbove));
-  return { top: Math.max(0, tdR.top - maxHeight - GAP), maxHeight };
+  const h = Math.max(0, Math.min(estHeight, availAbove));
+  return { top: Math.max(0, tdR.top - h - GAP), maxHeight: h };
 }
 
 // 候选下拉的定位样式（fixed 视口坐标，纯计算）：横向对齐锚格钳进视口 + 纵向五段判定。

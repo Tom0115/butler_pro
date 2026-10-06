@@ -207,8 +207,10 @@ watch(
   overflow-y: auto;
   background: var(--bp-surface);
   border: 1px solid var(--pt-border);
-  border-radius: 4px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  /* 2026-10-05 对齐表格家族刻度：圆角归 md 8px 档（岛/弹层同阶，旧值 4 是阶梯定稿前
+     遗留）；阴影归 token 浮层档 --bp-shadow-overlay（旧值硬编码且偏重，绕过了影级单源） */
+  border-radius: var(--bp-radius-md);
+  box-shadow: var(--bp-shadow-overlay);
   /* 字号对齐主表正文（base 14）：候选含决策数字且与主表同视野叠加，可读性与阅读节奏一致优先于密度
      ——层级已由边框/阴影/表头底色表达，不靠字号再表达一遍 */
   font-size: var(--bp-text-base);
@@ -264,7 +266,9 @@ watch(
 }
 
 .pt-suggest-item {
-  padding: 0 12px;
+  /* 横距与表格形态格距、主表 entry 格距同源 8px（2026-10-05 统一，旧值 12 是层内两形态
+     互不一致的遗留） */
+  padding: 0 8px;
   height: var(--pt-sg-row-h);
   line-height: var(--pt-sg-row-h);
   white-space: nowrap;
