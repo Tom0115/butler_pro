@@ -245,6 +245,7 @@ watch(
   --pt-th-bg: var(--tbl-header-bg);
   --pt-text: var(--bp-text-body);
   --pt-text-weak: var(--bp-text-weak);
+  --pt-hairline: var(--bp-line-weak);
   --pt-scroll-thumb: rgba(0, 0, 0, 0.25);
   --pt-scroll-thumb-hover: rgba(0, 0, 0, 0.4);
   overflow-y: auto;
@@ -353,6 +354,15 @@ watch(
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* 行 hairline（2026-10-05 用户指认缺行线）：表格形态是"表"——与 display 主表同构的
+     多列扫描阅读，行线锚定行追踪（52px 两行主列尤其需要）；简单列表是"菜单"不画。
+     border-box 下 1px 计入 34/52 行高，高度预算零变化；末行归零（容器框收尾，
+     naive cM('last-row') 同款 + 主表同规则） */
+  border-bottom: 1px solid var(--pt-hairline);
+}
+
+.pt-suggest-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 /* 两行主列（列声明 secondary）：高度走 --pt-sg-stack-h（SG_STACKED_ROW_H 单源）。两行同为
