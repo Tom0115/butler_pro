@@ -327,43 +327,50 @@ function onTabChange(k: string | number) {
 <template>
   <list-shell>
     <template #filter>
-      <field-row label="单据日期">
-        <!-- 快捷窗口下拉（左）↔ 日期范围（右）联动：选快捷项切窗口；手改/清空范围
-             快捷项自动脱选回"自定义区间"；"全部" = 清空窗口的显式入口 -->
-        <n-select
-          :value="shortcut"
-          :options="SHORTCUT_OPTIONS"
-          placeholder="自定义区间"
-          class="w-[110px]"
-          @update:value="onShortcut"
-        />
-        <n-date-picker
-          :formatted-value="dateRange"
-          type="daterange"
-          clearable
-          class="w-[260px]"
-          value-format="yyyy-MM-dd"
-          @update:formatted-value="onDateRange"
-        />
-      </field-row>
+      <!-- 检索区单源集成（2026-10-06）：日期字段行进 #default 左区（高频对账窗口常驻），
+           开票筛选进 #advanced 折叠区（低频：跟进清单/专票台账才用）——筛选按钮折叠态
+           亮 primary + 计数，一眼可见列表被筛过 -->
       <filter-bar
         v-model:value="keyword"
         placeholder="单号 / 客户 / 发票号"
+        :active-count="invoiceFilter != null ? 1 : 0"
         @update:value="() => setPage(1)"
       >
-        <n-select
-          :value="invoiceFilter"
-          :options="invoiceFilterOptions"
-          placeholder="开票"
-          clearable
-          class="w-[96px]"
-          @update:value="
-            (v: string | null) => {
-              invoiceFilter = v;
-              setPage(1);
-            }
-          "
-        />
+        <field-row label="单据日期">
+          <n-date-picker
+            :formatted-value="dateRange"
+            type="daterange"
+            clearable
+            class="w-[260px]"
+            value-format="yyyy-MM-dd"
+            @update:formatted-value="onDateRange"
+          />
+          <n-select
+            :value="shortcut"
+            :options="SHORTCUT_OPTIONS"
+            placeholder="自定义区间"
+            style="width: 110px"
+            @update:value="onShortcut"
+          />
+        </field-row>
+        <template #advanced>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">开票</span>
+            <n-select
+              :value="invoiceFilter"
+              :options="invoiceFilterOptions"
+              placeholder="不限"
+              clearable
+              style="width: 200px"
+              @update:value="
+                (v: string | null) => {
+                  invoiceFilter = v;
+                  setPage(1);
+                }
+              "
+            />
+          </div>
+        </template>
       </filter-bar>
     </template>
     <template #toolbar>
