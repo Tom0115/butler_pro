@@ -1647,15 +1647,18 @@ defineExpose({
 }
 
 /* ---- 编辑态 / 校验态描边 ---- */
+/* 描边粗细 1px（2026-10-05 用户走查"2px 有点粗"）：表格全线语言本就是 1px（hairline/
+   格线/岛框），34px 行高上 2px inset 占 6% 偏重；1px + 高饱和主色/错误色照样醒目——
+   靠颜色做辨识不靠粗细（AG Grid 格焦点同款 1px）。激活/悬停/错误三态同刻度 */
 .mode-entry .pt-table td.pt-cell.is-active,
 .mode-entry .pt-table tbody td.pt-cell:not(.is-static):hover {
-  box-shadow: inset 0 0 0 2px var(--pt-primary);
+  box-shadow: inset 0 0 0 1px var(--pt-primary);
 }
 
 /* 校验失败格：红描边常显且压过悬停/激活的主色描边（错误态 > 交互态） */
 .mode-entry .pt-table tbody td.pt-cell.is-error,
 .mode-entry .pt-table tbody td.pt-cell.is-error:hover {
-  box-shadow: inset 0 0 0 2px var(--pt-error);
+  box-shadow: inset 0 0 0 1px var(--pt-error);
 }
 
 /* 空的可编辑格悬停时用 placeholder 提示（纯 CSS，不切换元素） */
