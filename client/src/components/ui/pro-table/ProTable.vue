@@ -1478,9 +1478,7 @@ defineExpose({
 
 /* entry 外缘格线让位岛框（2026-10-05 岛化）：末列右线紧贴岛边框成双线（表头末列右线
    是强线、与岛框同色最显）——岛框即右缘，内部格线照常；填充列（无右线）为
-   last-child 时规则落其上属无害空转。末行底线不参与让位：弱线与岛框/合计条相邻
-   共存（display 同款、历来无碍），且单行明细即末行——抑制会让唯一一行失去底线
-   （2026-10-05 用户单行场景指认后恢复，两形态对齐） */
+   last-child 时规则落其上属无害空转。末行右缘同理；末行底线的处理见下方归零规则 */
 .mode-entry .pt-table th:last-child,
 .mode-entry .pt-table td:last-child {
   border-right: none;
@@ -1488,6 +1486,16 @@ defineExpose({
 
 .mode-display .pt-table td {
   border-bottom: 1px solid var(--pt-hairline);
+}
+
+/* 末行底线归零（2026-10-05 用户定稿"下方是岛框"结构规则，naive DataTable 同款——
+   cM('last-row') border-bottom: 0）：末行下方是岛框时（display 恒如此；entry 无合计条
+   同构），岛框即末行收尾线——贴底态 hairline 与岛框相邻成双线带（用户指认颜色加重），
+   空白态末行悬空白收笔（naive/AG Grid 同长相）。entry 有合计条时保留：那是数据与
+   合计的分缝线，岛框不在那条边上（此前单行场景恢复的即是它） */
+.mode-display .pt-table tbody tr:last-child td,
+.mode-entry:not(.has-summary) .pt-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 /* td 保持 table-cell（骨架），flex 下沉到内层 div——td 直接改 display 会脱离表格格式上下文致布局塌陷 */
