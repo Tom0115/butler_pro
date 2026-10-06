@@ -65,6 +65,16 @@ export function posLineColumns(fns: {
       emptyDefault: '1',
       // 零值红字警示：数量 0 的行不进合计、不随单提交（filled 过滤 qty > 0）——幽灵行信号
       warnZero: true,
+      // 基线显示时机（2026-10-05 用户指认推广折扣率定稿）：空行（未填商品）基线 1 不算
+      // 数据留白，行生效即显示；手打值任何时候都显示。值层口径不动（空数量按 1 参与
+      // 计算、Ctrl+D 空行判定、blur 落基线照旧）
+      format: (row) => {
+        const l = row as PosLine;
+        const v = String(l.qty ?? '').trim();
+        if (v === '') return '';
+        if (!isEffectiveLine(l) && v === '1') return '';
+        return v;
+      },
     },
     {
       key: 'listPrice',
@@ -81,8 +91,15 @@ export function posLineColumns(fns: {
       // 最近成交价参考（3.3）：点击单价格弹出四档价格参考（保持当前/最近成交价/零售价/进货价）——
       // 显式选用，绝不自动带入；键盘流零破坏（默认高亮"保持当前"，Enter 即普通跳格）
       suggest: fns.priceSuggest,
-      // 浏览态千分位（编辑态裸值，与折扣率 % 同款"浏览带格式、编辑裸值"哲学）
-      format: (row) => groupDigits(String((row as PosLine).listPrice ?? '')),
+      // 浏览态千分位（编辑态裸值，与折扣率 % 同款"浏览带格式、编辑裸值"哲学）；空行基线 0
+      // 不算数据留白（2026-10-05 基线显示时机推广，行生效即显示）
+      format: (row) => {
+        const l = row as PosLine;
+        const v = String(l.listPrice ?? '').trim();
+        if (v === '') return '';
+        if (!isEffectiveLine(l) && v === '0') return '';
+        return groupDigits(v);
+      },
     },
     {
       key: 'discountRate',
@@ -122,7 +139,14 @@ export function posLineColumns(fns: {
       // （单价 10 × 折扣 50% = 折后 5 < 进货 6）
       warnBelow: (row) => belowPurchase(row as PosLine, 'unitPrice'),
       onChange: (row) => fns.onUnitPriceChange(row as PosLine),
-      format: (row) => groupDigits(String((row as PosLine).unitPrice ?? '')),
+      // 空行基线 0 不算数据留白（2026-10-05 基线显示时机推广，行生效即显示）
+      format: (row) => {
+        const l = row as PosLine;
+        const v = String(l.unitPrice ?? '').trim();
+        if (v === '') return '';
+        if (!isEffectiveLine(l) && v === '0') return '';
+        return groupDigits(v);
+      },
     },
     {
       key: 'amount',
