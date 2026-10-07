@@ -7,6 +7,13 @@
 
 ## 环境与工具链
 
+**58 vite 长跑实例删除/重组源文件后解析缓存咬住旧路径——404 白屏（2026-10-07 样式架构重立 P1）**
+
+- 症状：tokens.ts 删除、tokens/ 目录新增（`'@/styles/tokens'` 解析目标由文件变目录 index）后整页白屏；console 无 JS 异常，仅一条 requestfailed：GET /src/styles/tokens.ts?t=… 404——启动链断在 import 上
+- 根因：vite 模块解析结果在 server 生命周期内缓存，删除文件不会使"曾解析到它"的缓存条目失效（坑 ① watch 损坏家族的删除变体，症状比"改了没生效"烈：整页白屏而非样式陈旧）
+- 处置：重启 client dev server 即愈（实测重启后零 console 错误）。诊断路径可复用：playwright probe 监听 pageerror/requestfailed——白屏但无 JS 报错时先看网络层哪个模块 404
+- 教训：文件结构重组（删 + 增同名语义路径）后必须重启 dev 再下结论；"代码明明对但页面白"先查网络层
+
 **52 视觉模型核验有附和性假阳性——布局/数值断言必须 DOM 实测兜底（2026-10-04）**
 
 - 症状：AppLayout 重构后截图交视觉模型核对（"是否 16px 环衬/卡片浮岛"），模型逐项回答 ✅；用户随即指认侧栏与内容无间距，evaluate 实测 gap=0——浏览器里跑的是旧 AppLayout 模块（工作区类还是 pr-16/pb-10 旧沟槽），同页侧栏/页签却是新代码，半旧半新
@@ -87,6 +94,13 @@
 
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
+
+**57 @theme 键名即工具类后缀——文字色键名带 text- 前缀生成 text-text-* 静默空类（2026-10-07 样式架构重立 P2）**
+
+- 症状：语义收口 codemod（161 处 zinc/white → 语义类）后 e2e/visual 全挂，但每页仅 ~1% 像素差异——bg/border 族新类（bg-surface-dark 等）规则正常生成，唯独文字色族（text-strong/text-invert…）全族没有规则，暗面板文字回退继承色变黑
+- 根因：Tailwind v4 @theme 的键名去掉 `--color-` 前缀后就是工具类**后缀**：`--color-surface-dark`→`bg-surface-dark` ✓；而 `--color-text-strong` 生成的类是 `text-text-strong`（text- 工具前缀 + 键名本身）——模板里写的 `text-strong` 静默不存在，无报错无样式
+- 处置：文字色键名裸名（--color-strong/--color-body/--color-sub/--color-muted/--color-weak/--color-faint/--color-invert）；index.css @theme inline 处留注释防回潮
+- 教训：@theme 定义的是"后缀词汇表"不是"CSS 变量名表"，从想要的类名倒推键名；新语义词汇上线先探测供应 CSS（dev 下 GET /src/styles/index.css）确认 `.类名 ` 规则真存在——子串探测要带点号，否则被 `--bp-*` 变量声明干扰误判
 
 **56 naive NDropdown 选项体不吃外部类——props.class 不落 DOM、继承色被主题规则盖掉（2026-10-06 销售列表操作收纳）**
 
