@@ -101,11 +101,15 @@ function applyDate() {
   setPage(1);
 }
 // 开票筛选（D11）：值域混排状态（未开票/待开票/已开票）与票种（普票/专票）——
-// 状态管"跟进清单"，票种管"专票台账"，一个下拉两条路都通
-const invoiceFilter = ref<string | null>(null);
+// 状态管"跟进清单"，票种管"专票台账"，一个下拉两条路都通。
+// 筛选下拉"无筛选"态惯例（2026-10-07 用户定稿）：显式"全部"选项（value 'all'，
+// formSnapshot 出口折叠为 undefined），不用"不限"占位符 + clearable——空态语义
+// 可见可点击；客户例外（远程搜索型，选项区被搜索结果占据，保留"全部客户"占位 + 清除）
+const invoiceFilter = ref<string | 'all'>('all');
 // 筛选展开态页面持有（行为归组件、布局归页面：SearchBar 只出开关，展开区本页渲染）
 const advOpen = ref(false);
 const invoiceFilterOptions = [
+  { label: '全部', value: 'all' },
   { label: '未开票', value: 'none' },
   { label: '待开票', value: 'pending' },
   { label: '已开票', value: 'invoiced' },
@@ -122,14 +126,15 @@ const filterCustomerId = ref<number | null>(null);
 const productNameDraft = ref('');
 const productCodeDraft = ref('');
 const specDraft = ref('');
-const filterCreatorId = ref<number | null>(null);
+const filterCreatorId = ref<number | 'all'>('all');
 const { data: creatorOptionsData } = useQuery({
   queryKey: ['sale', 'creator-options'],
   queryFn: () => salesApi.salesCreatorOptions(),
 });
-const creatorOptions = computed(() =>
-  (creatorOptionsData.value?.list ?? []).map((c) => ({ label: c.name, value: c.id })),
-);
+const creatorOptions = computed(() => [
+  { label: '全部', value: 'all' },
+  ...(creatorOptionsData.value?.list ?? []).map((c) => ({ label: c.name, value: c.id })),
+]);
 const statusOptions = SALES_STATUS_OPTIONS.map((s) => ({ label: s.label, value: s.key }));
 
 // ---- 表单模式：草稿层（控件绑定）→ 应用快照（唯一进 queryKey 的筛选事实）----
@@ -143,8 +148,8 @@ function formSnapshot() {
     productName: productNameDraft.value.trim(),
     productCode: productCodeDraft.value.trim(),
     spec: specDraft.value.trim(),
-    creatorId: filterCreatorId.value,
-    invoiceFilter: invoiceFilter.value,
+    creatorId: filterCreatorId.value === 'all' ? undefined : filterCreatorId.value,
+    invoiceFilter: invoiceFilter.value === 'all' ? undefined : invoiceFilter.value,
   };
 }
 function snapshot() {
@@ -164,8 +169,8 @@ function clearFilters() {
   productNameDraft.value = '';
   productCodeDraft.value = '';
   specDraft.value = '';
-  filterCreatorId.value = null;
-  invoiceFilter.value = null;
+  filterCreatorId.value = 'all';
+  invoiceFilter.value = 'all';
   applyFilters();
 }
 const activeCount = computed(() => {
@@ -488,8 +493,6 @@ const columns = computed<ProColumn[]>(() => [
             <n-select
               v-model:value="filterCreatorId"
               :options="creatorOptions"
-              clearable
-              placeholder="不限"
               class="w-[160px]!"
             />
           </field-row>
@@ -513,8 +516,6 @@ const columns = computed<ProColumn[]>(() => [
             <n-select
               v-model:value="invoiceFilter"
               :options="invoiceFilterOptions"
-              placeholder="不限"
-              clearable
               class="w-[160px]!"
             />
           </field-row>
