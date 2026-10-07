@@ -7,7 +7,7 @@
 // 改本文件 + 全站走查，不再引用任何外部体系的公式。
 // ============================================================================
 
-import { withWhite } from './derive.ts';
+import { withAlpha, withWhite } from './derive.ts';
 import { palette } from './palette.ts';
 import { seed } from './seed.ts';
 
@@ -29,21 +29,31 @@ export const semantic = {
   errorText: palette.red[700],
   success: seed.success,
   warning: seed.warning,
-  // 中性面：bg = 应用画布（AppLayout 工作区底），surface = 卡片/面板/表格面，
+  // 状态浅底族（2026-10-07 语义收口补全）：与 primaryBg 同公式（状态色 10% 混白），
+  // 状态签浅底/状态面板底归一，不再各自手选色阶
+  successBg: withWhite(seed.success, 10),
+  warningBg: withWhite(seed.warning, 10),
+  // 中性面：bgCanvas = 应用画布（AppLayout 工作区底），surface = 卡片/面板/表格面，
   // surfaceMuted = 表头底/行悬停/侧栏底，surfaceShade = 比 muted 深一档的悬停底
-  // （可排序表头悬停）。bg 与 surfaceShade 当前同值不同义——语义分位允许将来分道
-  bg: palette.zinc[100],
+  // （可排序表头悬停），surfaceShadeStrong = 图标钮/小件悬停的强档罩灰（zinc-200 @70%），
+  // surfaceDark = 暗面（登录品牌区；未来暗色模式的锚点之一）。
+  // bgCanvas 与 surfaceShade 当前同值不同义——语义分位允许将来分道
+  bgCanvas: palette.zinc[100],
   surface: '#ffffff',
   surfaceMuted: palette.zinc[50],
   surfaceShade: palette.zinc[100],
+  surfaceShadeStrong: withAlpha(palette.zinc[200], 70),
+  surfaceDark: palette.zinc[950],
   // 分隔线两档：line = 结构分隔（表格外框/卡片边/卡片下缘），lineWeak = 内部细线
   // （数据行格线/分区间 hairline，2026-10-04 灰阶归一收编 #f0f0f0/#e8e8e8/#ededf0 全族）
   line: palette.zinc[200],
   lineWeak: palette.zinc[100],
-  // 文字五档（zinc 阶）：strong 标题 → body 正文 → muted 次级说明 → weak 弱文本/meta
-  // → faint 占位/禁用/帮助。表格正文取 body，前导列/标签取 muted，"—"空值取 weak
+  // 文字六档（zinc 阶）：strong 标题 → body 正文 → sub 次级交互文字（菜单项/图标
+  // 悬停加深目标）→ muted 次级说明（表单标签/前导列）→ weak 弱文本/meta → faint
+  // 占位/禁用/帮助。表格正文取 body，前导列/标签取 muted，"—"空值取 weak
   textStrong: palette.zinc[950],
   textBody: palette.zinc[900],
+  textSub: palette.zinc[700],
   textMuted: palette.zinc[600],
   textWeak: palette.zinc[500],
   textFaint: palette.zinc[400],

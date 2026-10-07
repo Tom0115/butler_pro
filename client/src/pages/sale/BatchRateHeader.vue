@@ -63,8 +63,8 @@ function onApply() {
     <template #trigger>
       <button
         type="button"
-        class="ml-[4px] flex flex-none cursor-pointer items-center rounded px-[2px] py-[2px] text-zinc-400 transition-colors hover:text-zinc-600"
-        :class="{ 'text-zinc-600': show }"
+        class="ml-[4px] flex flex-none cursor-pointer items-center rounded px-[2px] py-[2px] text-faint transition-colors hover:text-muted"
+        :class="{ 'text-muted': show }"
         :title="label"
         :aria-label="label"
         @click.stop
@@ -77,7 +77,7 @@ function onApply() {
     </template>
     <div class="flex w-[236px] flex-col gap-[8px]">
       <div class="flex items-center gap-[8px]">
-        <span class="flex-none text-zinc-500">批量设为</span>
+        <span class="flex-none text-weak">批量设为</span>
         <n-input
           ref="inputRef"
           v-model:value="value"
@@ -102,7 +102,7 @@ function onApply() {
           应用
         </n-button>
       </div>
-      <div class="text-xs text-zinc-400">
+      <div class="text-xs text-faint">
         {{ count > 0 ? `仅刷已录商品的行 · 当前 ${count} 行` : '先录入商品，再批量设置' }}
       </div>
     </div>

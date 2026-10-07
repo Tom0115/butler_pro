@@ -14,18 +14,18 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
 <template>
   <!-- rounded-inner-xl：main 卡 12px 外径 - 1px 边框的内径，白底页根与卡角严格嵌套
        （main 不可 overflow-hidden——FormShell 悬挂轨道出界所需，角由页根自持） -->
-  <div class="flex-1 min-h-0 rounded-inner-xl bg-white flex flex-col overflow-hidden">
+  <div class="flex-1 min-h-0 rounded-inner-xl bg-surface flex flex-col overflow-hidden">
     <div
       v-if="hasHeader"
       class="flex flex-none items-start justify-between gap-[16px] px-[16px] pt-[16px] pb-[16px]"
     >
       <div class="min-w-0">
-        <h2 class="text-2xl font-semibold leading-tight tracking-tight text-zinc-900">
+        <h2 class="text-2xl font-semibold leading-tight tracking-tight text-strong">
           {{ title }}
         </h2>
         <p
           v-if="description"
-          class="mt-[4px] text-sm text-zinc-500"
+          class="mt-[4px] text-sm text-weak"
         >
           {{ description }}
         </p>
@@ -37,7 +37,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
 
     <div
       v-if="$slots.stat"
-      class="flex-none border-b border-zinc-100"
+      class="flex-none border-b border-line-weak"
     >
       <slot name="stat" />
     </div>
@@ -45,7 +45,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
     <div
       v-if="$slots.filter"
       class="flex-none px-[16px] py-[12px]"
-      :class="{ 'border-b border-zinc-100': $slots.toolbar || $slots['toolbar-right'] }"
+      :class="{ 'border-b border-line-weak': $slots.toolbar || $slots['toolbar-right'] }"
     >
       <slot name="filter" />
     </div>

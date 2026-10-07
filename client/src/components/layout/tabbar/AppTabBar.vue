@@ -82,7 +82,7 @@ function onDragEnd() {
        页签仍是 shadcn 扁平药丸：激活/悬停 = bg-primary/10 + 主色文字（与侧栏同一 accent 语言）。
        纵向呼吸白（2026-10-05 用户走查"太挤"定稿）：条 48 / 药丸 32 = 上下各 8px——shadcn
        TabsList/Vercel 页签行的从容档（原 44/32 的 6px 偏紧，8px 有呼吸不空旷） -->
-  <div class="flex h-[48px] flex-none items-center rounded-t-inner-xl border-b border-zinc-100 bg-white px-[10px]">
+  <div class="flex h-[48px] flex-none items-center rounded-t-inner-xl border-b border-line-weak bg-surface px-[10px]">
     <div
       ref="stripRef"
       class="relative flex min-w-0 flex-1 items-center gap-[4px] overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -104,7 +104,7 @@ function onDragEnd() {
         :class="
           tab.fullPath === route.fullPath
             ? 'bg-primary/10 font-medium text-primary'
-            : 'text-zinc-500 hover:bg-primary/10 hover:text-primary'
+            : 'text-weak hover:bg-primary/10 hover:text-primary'
         "
         :title="tab.title"
         @click="tab.fullPath !== route.fullPath && router.push(tab.fullPath)"
@@ -123,7 +123,7 @@ function onDragEnd() {
           v-if="tab.closable"
           role="button"
           aria-label="关闭页签"
-          class="flex h-[18px] w-[18px] items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700"
+          class="flex h-[18px] w-[18px] items-center justify-center rounded-sm text-faint hover:bg-surface-shade-strong hover:text-sub"
           @click.stop="close(tab)"
         >
           <ui-icon

@@ -35,35 +35,35 @@ async function onFinish() {
 
 <template>
   <!-- 分栏结构（对标智慧记登录页）：左品牌渐变区 + 右白色登录卡 -->
-  <div class="flex min-h-screen bg-white">
+  <div class="flex min-h-screen bg-surface">
     <div
-      class="hidden md:flex flex-1 flex-col justify-between bg-zinc-950 p-[56px]"
+      class="hidden md:flex flex-1 flex-col justify-between bg-surface-dark p-[56px]"
     >
       <div class="flex items-center gap-[10px]">
         <ui-icon
           name="store"
           :size="26"
-          class="text-zinc-100"
+          class="text-invert"
         />
-        <span class="text-xl font-semibold text-zinc-100">butler-pro 进销存</span>
+        <span class="text-xl font-semibold text-invert">butler-pro 进销存</span>
       </div>
       <div>
-        <h1 class="text-[40px] font-bold leading-[1.35] tracking-tight text-white">
+        <h1 class="text-[40px] font-bold leading-[1.35] tracking-tight text-invert">
           开单 · 库存 · 往来<br>
           小店生意一站管
         </h1>
-        <p class="mt-[16px] text-lg text-zinc-400">
+        <p class="mt-[16px] text-lg text-faint">
           销售出库自动扣库存，采购入库自动算成本，报表实时生成
         </p>
       </div>
-      <p class="text-sm text-zinc-600">
+      <p class="text-sm text-muted">
         butler-pro · 店内管理系统
       </p>
     </div>
 
-    <div class="flex w-full items-center justify-center bg-white md:w-[460px] md:border-l md:border-zinc-200 px-[40px]">
+    <div class="flex w-full items-center justify-center bg-surface md:w-[460px] md:border-l md:border-line px-[40px]">
       <div class="w-full max-w-[340px]">
-        <h2 class="mb-[28px] text-2xl font-semibold tracking-tight text-zinc-900">
+        <h2 class="mb-[28px] text-2xl font-semibold tracking-tight text-strong">
           欢迎登录
         </h2>
         <n-form

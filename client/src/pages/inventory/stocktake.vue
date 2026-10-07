@@ -247,10 +247,10 @@ const drawerOpen = computed({
             <n-tag :type="STATUS_COLOR[detailData.status]">
               {{ STOCKTAKE_STATUS_NAMES[detailData.status] }}
             </n-tag>
-            <span class="text-zinc-500">经办：{{ detailData.operatorName }}</span>
+            <span class="text-weak">经办：{{ detailData.operatorName }}</span>
             <span
               v-if="detailData.confirmedByName"
-              class="text-zinc-500"
+              class="text-weak"
             >
               确认人：{{ detailData.confirmedByName }}（{{ detailData.confirmedAt }}）
             </span>

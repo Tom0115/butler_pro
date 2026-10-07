@@ -41,14 +41,14 @@ function go(path: string) {
 </script>
 
 <template>
-  <aside class="relative z-20 flex w-[100px] flex-none flex-col border-r border-zinc-200 bg-white">
+  <aside class="relative z-20 flex w-[100px] flex-none flex-col border-r border-line bg-surface">
     <!-- 品牌头（shadcn SidebarHeader 模式）：侧栏通到顶，64px 与顶栏同高、下缘线对齐顶栏分隔线；
          品牌章用主色（bg-primary）承接 accent -->
-    <div class="flex h-[64px] flex-none items-center justify-center border-b border-zinc-200">
+    <div class="flex h-[64px] flex-none items-center justify-center border-b border-line">
       <n-flex
         justify="center"
         align="center"
-        class=" h-[36px] w-[36px] rounded-lg bg-primary text-lg font-bold text-white"
+        class=" h-[36px] w-[36px] rounded-lg bg-primary text-lg font-bold text-invert"
       >
         BP
       </n-flex>
@@ -70,7 +70,7 @@ function go(path: string) {
           :class="
             m.key === openKey
               ? 'bg-primary/10 font-medium text-primary'
-              : 'text-zinc-600 hover:bg-primary/10 hover:text-primary'
+              : 'text-muted hover:bg-primary/10 hover:text-primary'
           "
           @mouseenter="itemEnter(m.key, $event.currentTarget as HTMLElement)"
           @mouseleave="itemLeave"

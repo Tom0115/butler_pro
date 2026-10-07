@@ -142,10 +142,10 @@ const deviationText = computed(() => {
           <n-descriptions-item label="近30天成交">
             <template v-if="saleAvg?.avgUnitPrice != null && deviationText">
               <span class="tabular-nums">{{ money(saleAvg.avgUnitPrice) }}</span>
-              <span class="ml-[6px] text-zinc-500">（{{ deviationText }} · {{ Number(saleAvg.qty) }} {{ detailRow.unitName }}）</span>
+              <span class="ml-[6px] text-weak">（{{ deviationText }} · {{ Number(saleAvg.qty) }} {{ detailRow.unitName }}）</span>
             </template>
             <template v-else>
-              <span class="text-zinc-500">近 30 天无成交</span>
+              <span class="text-weak">近 30 天无成交</span>
             </template>
           </n-descriptions-item>
         </n-descriptions>
@@ -156,15 +156,15 @@ const deviationText = computed(() => {
         </h5>
         <div
           v-if="history?.list.length"
-          class="flex flex-col gap-[6px] rounded-md border border-zinc-200 px-[12px] py-[12px]"
+          class="flex flex-col gap-[6px] rounded-md border border-line px-[12px] py-[12px]"
         >
           <div
             v-for="row in history.list"
             :key="row.id"
             class="flex items-center gap-[8px] text-sm"
           >
-            <span class="whitespace-nowrap text-zinc-500">{{ row.createdAt }}</span>
-            <span class="whitespace-nowrap text-zinc-500">{{ row.username ?? '—' }}</span>
+            <span class="whitespace-nowrap text-weak">{{ row.createdAt }}</span>
+            <span class="whitespace-nowrap text-weak">{{ row.username ?? '—' }}</span>
             <n-tag
               size="small"
               :bordered="false"
@@ -179,7 +179,7 @@ const deviationText = computed(() => {
         </div>
         <div
           v-else
-          class="rounded-md border border-zinc-200 px-[12px] py-[12px] text-sm text-zinc-500"
+          class="rounded-md border border-line px-[12px] py-[12px] text-sm text-weak"
         >
           暂无变动记录
         </div>

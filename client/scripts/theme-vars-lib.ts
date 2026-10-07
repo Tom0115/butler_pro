@@ -23,23 +23,28 @@ function buildVarPairs(): Array<[string, string]> {
     ['--bp-primary-pressed', semantic.primaryPressed],
     ['--bp-primary-suppl', semantic.primarySuppl],
     ['--bp-primary-bg', semantic.primaryBg],
-    // 错误/状态色
+    // 错误/状态色（含状态浅底族：与主色浅底同公式）
     ['--bp-error', semantic.error],
     ['--bp-error-hover', semantic.errorHover],
     ['--bp-error-pressed', semantic.errorPressed],
     ['--bp-error-text', semantic.errorText],
     ['--bp-success', semantic.success],
+    ['--bp-success-bg', semantic.successBg],
     ['--bp-warning', semantic.warning],
+    ['--bp-warning-bg', semantic.warningBg],
     // 中性面与分隔线
-    ['--bp-bg', semantic.bg],
+    ['--bp-bg-canvas', semantic.bgCanvas],
     ['--bp-surface', semantic.surface],
     ['--bp-surface-muted', semantic.surfaceMuted],
     ['--bp-surface-shade', semantic.surfaceShade],
+    ['--bp-surface-shade-strong', semantic.surfaceShadeStrong],
+    ['--bp-surface-dark', semantic.surfaceDark],
     ['--bp-line', semantic.line],
     ['--bp-line-weak', semantic.lineWeak],
-    // 文字五档
+    // 文字六档
     ['--bp-text-strong', semantic.textStrong],
     ['--bp-text-body', semantic.textBody],
+    ['--bp-text-sub', semantic.textSub],
     ['--bp-text-muted', semantic.textMuted],
     ['--bp-text-weak', semantic.textWeak],
     ['--bp-text-faint', semantic.textFaint],

@@ -17,13 +17,13 @@ defineProps<{ items: StatStripItem[] }>();
       v-for="(it, i) in items"
       :key="it.label"
       class="flex flex-col items-center gap-[6px] px-[24px]"
-      :class="i > 0 ? 'border-l border-zinc-200' : undefined"
+      :class="i > 0 ? 'border-l border-line' : undefined"
     >
-      <span class="text-base text-zinc-500">{{ it.label }}</span>
+      <span class="text-base text-weak">{{ it.label }}</span>
       <span class="text-2xl font-semibold leading-none tabular-nums">{{ it.value }}</span>
       <span
         v-if="it.sub"
-        class="text-xs text-zinc-400"
+        class="text-xs text-faint"
       >{{ it.sub }}</span>
     </div>
   </div>

@@ -434,7 +434,7 @@ function closeImport() {
           class="mt-[12px] flex flex-wrap items-center gap-x-[32px] gap-y-[10px]"
         >
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">品牌</span>
+            <span class="whitespace-nowrap text-muted">品牌</span>
             <n-select
               v-model:value="brandId"
               :options="brandOptions"
@@ -445,7 +445,7 @@ function closeImport() {
             />
           </div>
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">库存</span>
+            <span class="whitespace-nowrap text-muted">库存</span>
             <n-select
               v-model:value="stock"
               :options="stockOptions"
@@ -454,7 +454,7 @@ function closeImport() {
             />
           </div>
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">状态</span>
+            <span class="whitespace-nowrap text-muted">状态</span>
             <n-select
               v-model:value="status"
               :options="statusOptions"

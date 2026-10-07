@@ -75,7 +75,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
 <template>
   <div
     ref="rootRef"
-    class="nav-hover-card fixed left-[99px] z-[1000] max-h-[calc(100vh-32px)] p-[24px] rounded-lg border border-zinc-200 bg-white shadow-[0_4px_16px_rgba(0,0,0,0.08)] animate-hc-in"
+    class="nav-hover-card fixed left-[99px] z-[1000] max-h-[calc(100vh-32px)] p-[24px] rounded-lg border border-line bg-surface shadow-[0_4px_16px_rgba(0,0,0,0.08)] animate-hc-in"
     :style="{ top: `${top}px` }"
   >
     <div class="grid grid-flow-col grid-rows-[auto_auto] auto-cols-[160px] gap-x-[24px]">
@@ -86,7 +86,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
         <div class="flex items-center gap-[6px] px-[12px] pb-[10px]">
           <span
             v-if="mod.title"
-            class="text-lg text-zinc-900"
+            class="text-lg text-strong"
           >{{ mod.title }}</span>
           <span
             v-if="mod.badge"
@@ -103,15 +103,15 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
           <div
             v-for="action in visibleActions(mod)"
             :key="action.path"
-            class="flex w-full h-[36px] items-center justify-between rounded-md overflow-hidden text-zinc-700 cursor-pointer"
+            class="flex w-full h-[36px] items-center justify-between rounded-md overflow-hidden text-sub cursor-pointer"
             @click="go(action.path)"
           >
             <div
-              class="w-full h-full leading-[36px] pl-[12px] transition-colors duration-[120ms] bg-zinc-50 hover:text-zinc-900"
+              class="w-full h-full leading-[36px] pl-[12px] transition-colors duration-[120ms] bg-surface-muted hover:text-strong"
               :class="
                 plusVisible(action)
-                  ? 'hover:bg-zinc-200/70'
-                  : 'hover:bg-zinc-100'
+                  ? 'hover:bg-surface-shade-strong'
+                  : 'hover:bg-surface-shade'
               "
             >
               {{ action.label }}
@@ -121,7 +121,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
               role="button"
               :title="action.plus!.label"
               :aria-label="action.plus!.label"
-              class="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-r-md text-zinc-400 transition-colors duration-[120ms] bg-zinc-50 hover:bg-zinc-200/70 hover:text-zinc-900"
+              class="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-r-md text-faint transition-colors duration-[120ms] bg-surface-muted hover:bg-surface-shade-strong hover:text-strong"
               @click.stop="go(action.plus!.path)"
             >
               <ui-icon

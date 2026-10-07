@@ -7,6 +7,9 @@
 //          （改 tokens 忘了 pnpm tokens:build = 红；dev 下 vite 插件会自动再生成）
 // 规则五：var 名白名单——src 引用的 var(--bp-…) 与 var(--tbl-…) 必须在
 //          theme-vars.css 声明清单内（拼写错 = 静默失效、错色/错刻度难查）
+// 规则六：禁色板类与 white/black 亮色类——中性/状态一律语义类（bg-surface、
+//          text-body、border-line…）；色板是 tokens/ 的内部件，模板直写 = 绕过
+//          语义层，换肤/暗色时会全站漏改（2026-10-07 语义收口，142 处 zinc 裸类清退）
 // 白名单：styles/ 目录（token 源头）；打印体系（物理墨/宋体有独立色彩规则，文档明确豁免）
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -26,6 +29,14 @@ const WHITELIST = [
 const HEX_RE = /(?<![0-9a-zA-Z])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![0-9a-zA-Z])/;
 const BLACK_ALPHA_RE = /(?:text|bg|border|ring|shadow|divide|from|to|via)-black\/\d+/;
 const POISON_COMMENT_RE = /-\*\//;
+// 色板类：任意 tailwind 色系族名（含 zinc 中性与冷暖色）带阶数；变体前缀（hover: 等）
+// 与透明度修饰一并命中。white/black 亮色类单列（bg-white→bg-surface、text-white→text-invert）
+const PALETTE_FAMILIES =
+  'zinc|slate|gray|stone|neutral|blue|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|indigo|violet|purple|fuchsia|pink|rose';
+const PALETTE_CLASS_RE = new RegExp(
+  `(?<![\\w:-])(?:bg|text|border|border-t|border-b|border-l|border-r|ring|shadow|divide|from|to|via|fill|stroke|outline|decoration|accent|caret)-(?:${PALETTE_FAMILIES})-\\d{2,3}(?:\\/\\d+)?(?![\\w-])`,
+);
+const WB_CLASS_RE = /(?<![\w:-])(?:bg|text|border|divide|ring)-(?:white|black)(?![\w-])/;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -61,6 +72,10 @@ for (const file of walk(SRC)) {
   text.split(/\r?\n/).forEach((line, i) => {
     if (HEX_RE.test(line)) violations.push(`${rel}:${i + 1} 散写颜色 hex（颜色唯一源 = styles/tokens/）: ${line.trim().slice(0, 90)}`);
     if (BLACK_ALPHA_RE.test(line)) violations.push(`${rel}:${i + 1} black 透明度阶（应使用语义 token）: ${line.trim().slice(0, 90)}`);
+    const pal = line.match(PALETTE_CLASS_RE);
+    if (pal) violations.push(`${rel}:${i + 1} 色板类 ${pal[0]}（中性/状态一律语义类，色板是 tokens/ 内部件）: ${line.trim().slice(0, 90)}`);
+    const wb = line.match(WB_CLASS_RE);
+    if (wb) violations.push(`${rel}:${i + 1} 亮色类 ${wb[0]}（bg-white→bg-surface、text-white→text-invert）: ${line.trim().slice(0, 90)}`);
     for (const m of line.matchAll(VAR_REF_RE)) {
       if (!declaredVars.has(m[1])) {
         violations.push(`${rel}:${i + 1} 未声明的语义变量 var(${m[1]})（不在 theme-vars.css 清单内，拼写错会静默失效）`);

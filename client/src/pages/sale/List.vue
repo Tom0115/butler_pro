@@ -418,7 +418,7 @@ const columns = computed<ProColumn[]>(() => [
       >
         <div class="flex flex-wrap items-center gap-x-[32px] gap-y-[10px]">
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">状态</span>
+            <span class="whitespace-nowrap text-muted">状态</span>
             <n-select
               :value="status ?? 'all'"
               :options="statusOptions"
@@ -427,7 +427,7 @@ const columns = computed<ProColumn[]>(() => [
             />
           </div>
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">客户</span>
+            <span class="whitespace-nowrap text-muted">客户</span>
             <customer-select
               v-model:value="filterCustomerId"
               allow-clear
@@ -437,7 +437,7 @@ const columns = computed<ProColumn[]>(() => [
             />
           </div>
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">商品名称</span>
+            <span class="whitespace-nowrap text-muted">商品名称</span>
             <n-input
               v-model:value="productNameDraft"
               clearable
@@ -447,7 +447,7 @@ const columns = computed<ProColumn[]>(() => [
             />
           </div>
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">商品编号</span>
+            <span class="whitespace-nowrap text-muted">商品编号</span>
             <n-input
               v-model:value="productCodeDraft"
               clearable
@@ -457,7 +457,7 @@ const columns = computed<ProColumn[]>(() => [
             />
           </div>
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">规格型号</span>
+            <span class="whitespace-nowrap text-muted">规格型号</span>
             <n-input
               v-model:value="specDraft"
               clearable
@@ -467,7 +467,7 @@ const columns = computed<ProColumn[]>(() => [
             />
           </div>
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">业务员</span>
+            <span class="whitespace-nowrap text-muted">业务员</span>
             <n-select
               v-model:value="filterCreatorId"
               :options="creatorOptions"
@@ -477,7 +477,7 @@ const columns = computed<ProColumn[]>(() => [
             />
           </div>
           <div class="flex items-center gap-[8px]">
-            <span class="whitespace-nowrap text-zinc-600">开票</span>
+            <span class="whitespace-nowrap text-muted">开票</span>
             <n-select
               v-model:value="invoiceFilter"
               :options="invoiceFilterOptions"
@@ -629,7 +629,7 @@ const columns = computed<ProColumn[]>(() => [
             :key="t.label"
             class="text-sm"
           >
-            <span class="text-zinc-500">{{ t.label }}：</span>
+            <span class="text-weak">{{ t.label }}：</span>
             <span class="font-semibold">{{ t.value }}</span>
           </span>
         </div>

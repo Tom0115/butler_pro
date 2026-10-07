@@ -96,7 +96,7 @@ const latestColumns: ProColumn[] = [
          阴影规则（同日用户走查"阴影太重"定稿）：岛内嵌套面不带 shadow（岛 = 全站唯一
          浮层，多层堆叠显重），瓦片悬停微升 shadow-sm（elevation on demand） -->
     <div class="flex flex-col gap-[16px] px-[20px] pt-[20px] pb-[32px]">
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           关键数据
         </div>
@@ -105,7 +105,7 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           常用功能
         </div>
@@ -120,7 +120,7 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           待办提醒
         </div>
@@ -130,10 +130,10 @@ const latestColumns: ProColumn[] = [
           <div
             v-for="t in todos"
             :key="t.label"
-            class="flex cursor-pointer flex-col gap-[8px] rounded-xl border border-zinc-200 bg-white p-[24px] transition-shadow hover:shadow-sm"
+            class="flex cursor-pointer flex-col gap-[8px] rounded-xl border border-line bg-surface p-[24px] transition-shadow hover:shadow-sm"
             @click="go(t.path)"
           >
-            <span class="text-sm text-zinc-500">{{ t.label }}</span>
+            <span class="text-sm text-weak">{{ t.label }}</span>
             <div
               class="text-2xl font-bold leading-tight tabular-nums"
               :class="t.count > 0 ? 'text-warning' : 'text-success'"
@@ -144,7 +144,7 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           近 30 天销售趋势
         </div>
@@ -157,7 +157,7 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-zinc-200 bg-white py-[24px]">
+      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
         <div class="px-[24px] text-lg font-semibold leading-none">
           今日最新销售单
         </div>
