@@ -8,7 +8,6 @@ import {
   NButton,
   NDatePicker,
   NDropdown,
-  NInput,
   NSelect,
   NTag,
   type DropdownOption,
@@ -35,7 +34,8 @@ import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { SALES_STATUS_COLOR, SALES_STATUS_OPTIONS } from './constants';
 import InvoiceModal from './InvoiceModal.vue';
-import OrderPeekDrawer from './OrderPeekDrawer.vue';
+import OrderItemsPane from './OrderItemsPane.vue';
+import ProductSelect from '@/components/domain/ProductSelect.vue';
 
 /** 销售单列表（3.3）：作废仅管理员 */
 const router = useRouter();
@@ -128,15 +128,14 @@ const PRINT_FILTER_OPTIONS = [
 ];
 const printedFilter = ref<'all' | 'yes' | 'no'>('all');
 
-// 折叠区结构化筛选（2026-10-06 终版七件：状态/客户/商品名称/商品编号/规格型号/业务员/开票）：
+// 折叠区结构化筛选（2026-10-07 六件：客户/商品/业务员/状态/开票/打印）：
 // 客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到停用的存量往来客户）；
-// 业务员 = creator-options 轻端点（单据创建者去重，免系统用户管理权限、天然只列开过单的人）；
-// 商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史空快照回退档案值）。
-// 以上全部为**草稿**——表单模式（同日用户定稿）：填条件不触发查询，点"查询"一次性应用
+// 商品 = 身份匹配（ProductSelect 远程搜编码/名称/拼音选中商品，替代原三文本筛选——
+// 标准行按 product_id 命中穿透改名历史，手输代卖行按档案名兜底，服务端口径）；
+// 业务员 = creator-options 轻端点（单据创建者去重，免系统用户管理权限、天然只列开过单的人）。
+// 以上全部为**草稿**——表单模式：填条件不触发查询，点"查询"一次性应用
 const filterCustomerId = ref<number | null>(null);
-const productNameDraft = ref('');
-const productCodeDraft = ref('');
-const specDraft = ref('');
+const filterProductId = ref<number | undefined>(undefined);
 const filterCreatorId = ref<number | 'all'>('all');
 const { data: creatorOptionsData } = useQuery({
   queryKey: ['sale', 'creator-options'],
@@ -156,9 +155,7 @@ function formSnapshot() {
     keyword: keyword.value.trim(),
     status: status.value,
     customerId: filterCustomerId.value,
-    productName: productNameDraft.value.trim(),
-    productCode: productCodeDraft.value.trim(),
-    spec: specDraft.value.trim(),
+    productId: filterProductId.value,
     creatorId: filterCreatorId.value === 'all' ? undefined : filterCreatorId.value,
     invoiceFilter: invoiceFilter.value === 'all' ? undefined : invoiceFilter.value,
     printed: printedFilter.value === 'all' ? undefined : printedFilter.value === 'yes',
@@ -178,9 +175,7 @@ function clearFilters() {
   shortcut.value = 'thisMonth';
   status.value = undefined;
   filterCustomerId.value = null;
-  productNameDraft.value = '';
-  productCodeDraft.value = '';
-  specDraft.value = '';
+  filterProductId.value = undefined;
   filterCreatorId.value = 'all';
   invoiceFilter.value = 'all';
   printedFilter.value = 'all';
@@ -191,9 +186,7 @@ const activeCount = computed(() => {
   return [
     a.status != null,
     a.customerId != null,
-    a.productName !== '',
-    a.productCode !== '',
-    a.spec !== '',
+    a.productId != null,
     a.creatorId != null,
     a.invoiceFilter != null,
     a.printed != null,
@@ -221,10 +214,8 @@ const listQuery = useQuery({
       status: applied.value.status,
       keyword: applied.value.keyword || undefined,
       customerId: applied.value.customerId ?? undefined,
+      productId: applied.value.productId ?? undefined,
       creatorId: applied.value.creatorId ?? undefined,
-      productName: applied.value.productName || undefined,
-      productCode: applied.value.productCode || undefined,
-      spec: applied.value.spec || undefined,
       invoiceType:
         applied.value.invoiceFilter === 'general' || applied.value.invoiceFilter === 'special'
           ? applied.value.invoiceFilter
@@ -279,11 +270,13 @@ function openDetail(id: number) {
   router.push(`/sale/detail/${id}`);
 }
 
-// 明细速览抽屉（2026-10-07 定稿）：行点击联动主从——开着时点其他行即时切换；
-// 单号链接（整页详情）与操作列已 .stop 防误开
-const peekOrder = ref<{ id: number; orderNo: string } | null>(null);
+// 商品明细底窗（2026-10-07 定稿：主从联动，底窗跟着选中单走）：行点击打开/切换、
+// 收起后行点击重新展开；单号链接（整页详情）与操作列已 .stop 防误开
+const paneOrder = ref<{ id: number; orderNo: string } | null>(null);
+const paneOpen = ref(false);
 function onRowClick(row: ProRow) {
-  peekOrder.value = { id: row.id as number, orderNo: row.orderNo as string };
+  paneOrder.value = { id: row.id as number, orderNo: row.orderNo as string };
+  paneOpen.value = true;
 }
 
 // 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）。
@@ -445,7 +438,11 @@ const columns = computed<ProColumn[]>(() => [
            展开区（开票筛选，低频收纳）由本页渲染在筛选容器层 = 全宽 + 文档流推挤
            表格，不困在 SearchBar 盒宽里也不走定位 -->
       <div class="flex flex-wrap justify-between gap-3">
-        <field-row label="单据日期" label-width="72px" label-align="right">
+        <field-row
+          label="单据日期"
+          label-width="72px"
+          label-align="right"
+        >
           <n-date-picker
             :formatted-value="dateRange"
             type="daterange"
@@ -478,7 +475,10 @@ const columns = computed<ProColumn[]>(() => [
           />
         </div>
       </div>
-      <div v-show="advOpen" class="mt-3 flex flex-col gap-3">
+      <div
+        v-show="advOpen"
+        class="mt-3 flex flex-col gap-3"
+      >
         <!-- 条件组（2026-10-07 用户定稿）：field-row 化——label 列 72px 统一宽 +
              右对齐贴控件（行内条件组通行式），控件一律 160px 等宽整齐；日期行同参同轴。
              排序三层原则：语义块（实体→商品→管理）→ 块间块内按频率（左上黄金位 =
@@ -487,7 +487,11 @@ const columns = computed<ProColumn[]>(() => [
              宽度类带 ! 后缀：naive 组件根有未分层 width 声明，压过 utilities 层的
              普通类（家规：utilities 层 < 未分层样式，被压用 !） -->
         <div class="flex flex-wrap items-center gap-x-8 gap-y-2.5">
-          <field-row label="客户" label-width="72px" label-align="right">
+          <field-row
+            label="客户"
+            label-width="72px"
+            label-align="right"
+          >
             <customer-select
               v-model:value="filterCustomerId"
               allow-clear
@@ -496,41 +500,35 @@ const columns = computed<ProColumn[]>(() => [
               class="w-[160px]!"
             />
           </field-row>
-          <field-row label="商品名称" label-width="72px" label-align="right">
-            <n-input
-              v-model:value="productNameDraft"
-              clearable
-              placeholder="商品名称"
+          <!-- 商品身份搜索（2026-10-07 替代三文本筛选）：编码/名称/拼音候选式选中，
+               清除回全部——命中口径（身份 + 手输行兜底）在服务端 -->
+          <field-row
+            label="商品"
+            label-width="72px"
+            label-align="right"
+          >
+            <product-select
+              v-model:value="filterProductId"
+              placeholder="全部商品"
               class="w-[160px]!"
-              @keyup.enter="applyFilters"
             />
           </field-row>
-          <field-row label="商品编码" label-width="72px" label-align="right">
-            <n-input
-              v-model:value="productCodeDraft"
-              clearable
-              placeholder="商品编码"
-              class="w-[160px]!"
-              @keyup.enter="applyFilters"
-            />
-          </field-row>
-          <field-row label="规格型号" label-width="72px" label-align="right">
-            <n-input
-              v-model:value="specDraft"
-              clearable
-              placeholder="规格型号"
-              class="w-[160px]!"
-              @keyup.enter="applyFilters"
-            />
-          </field-row>
-          <field-row label="业务员" label-width="72px" label-align="right">
+          <field-row
+            label="业务员"
+            label-width="72px"
+            label-align="right"
+          >
             <n-select
               v-model:value="filterCreatorId"
               :options="creatorOptions"
               class="w-[160px]!"
             />
           </field-row>
-          <field-row label="状态" label-width="72px" label-align="right">
+          <field-row
+            label="状态"
+            label-width="72px"
+            label-align="right"
+          >
             <n-select
               :value="status ?? 'all'"
               :options="statusOptions"
@@ -538,14 +536,22 @@ const columns = computed<ProColumn[]>(() => [
               @update:value="onStatusSelect"
             />
           </field-row>
-          <field-row label="开票" label-width="72px" label-align="right">
+          <field-row
+            label="开票"
+            label-width="72px"
+            label-align="right"
+          >
             <n-select
               v-model:value="invoiceFilter"
               :options="invoiceFilterOptions"
               class="w-[160px]!"
             />
           </field-row>
-          <field-row label="打印" label-width="72px" label-align="right">
+          <field-row
+            label="打印"
+            label-width="72px"
+            label-align="right"
+          >
             <n-select
               v-model:value="printedFilter"
               :options="PRINT_FILTER_OPTIONS"
@@ -556,8 +562,14 @@ const columns = computed<ProColumn[]>(() => [
                条件行末尾（ml-auto 右锚），放不下自动另起一行仍右对齐；表单 footer
                范式不变：清空在前、查询 primary 收尾最右 -->
           <div class="ml-auto flex items-center gap-2">
-            <n-button @click="clearFilters"> 清空 </n-button>
-            <n-button type="primary" :loading="isFetching" @click="applyFilters">
+            <n-button @click="clearFilters">
+              清空
+            </n-button>
+            <n-button
+              type="primary"
+              :loading="isFetching"
+              @click="applyFilters"
+            >
               查询
             </n-button>
           </div>
@@ -565,12 +577,20 @@ const columns = computed<ProColumn[]>(() => [
       </div>
     </template>
     <template #toolbar>
-      <n-button type="primary" @click="router.push('/sale/pos')"> 去开单 </n-button>
+      <n-button
+        type="primary"
+        @click="router.push('/sale/pos')"
+      >
+        去开单
+      </n-button>
     </template>
     <template #toolbar-right>
       <n-button @click="() => refetch()">
         <template #icon>
-          <ui-icon name="refresh" :size="14" />
+          <ui-icon
+            name="refresh"
+            :size="14"
+          />
         </template>
       </n-button>
     </template>
@@ -606,9 +626,10 @@ const columns = computed<ProColumn[]>(() => [
         </n-button>
       </template>
       <template #invoiceStatus="{ row }">
-        <span v-if="invoiceViewOf(row).kind === 'none'" style="color: var(--bp-text-faint)"
-          >—</span
-        >
+        <span
+          v-if="invoiceViewOf(row).kind === 'none'"
+          style="color: var(--bp-text-faint)"
+        >—</span>
         <n-tag
           v-else-if="invoiceViewOf(row).kind === 'pending'"
           type="warning"
@@ -629,13 +650,20 @@ const columns = computed<ProColumn[]>(() => [
         </n-tag>
       </template>
       <template #status="{ row }">
-        <n-tag size="small" :bordered="false" :type="statusViewOf(row).type">
+        <n-tag
+          size="small"
+          :bordered="false"
+          :type="statusViewOf(row).type"
+        >
           {{ statusViewOf(row).text }}
         </n-tag>
       </template>
       <template #actions="{ row }">
         <!-- .stop：操作列按钮（编辑/打印/⋯）不触发行点击速览抽屉 -->
-        <span class="inline-flex items-center gap-2" @click.stop>
+        <span
+          class="inline-flex items-center gap-2"
+          @click.stop
+        >
           <n-button
             v-if="row.canEdit"
             text
@@ -660,18 +688,27 @@ const columns = computed<ProColumn[]>(() => [
             :options="menuOptionsOf(row)"
             @select="(key: string | number) => onMenuSelect(key, row)"
           >
-            <n-button text type="primary" size="small" aria-label="更多操作">
-              <ui-icon name="more-horizontal" :size="14" />
+            <n-button
+              text
+              type="primary"
+              size="small"
+              aria-label="更多操作"
+            >
+              <ui-icon
+                name="more-horizontal"
+                :size="14"
+              />
             </n-button>
           </n-dropdown>
         </span>
       </template>
     </pro-table>
 
-    <!-- 明细速览抽屉：行点击主从联动（开着切行即时换内容） -->
-    <order-peek-drawer
-      :order="peekOrder"
-      @close="peekOrder = null"
+    <!-- 商品明细底窗：主从联动（行点击选中单，底窗显其明细；可拖高可收起） -->
+    <order-items-pane
+      :order="paneOrder"
+      :open="paneOpen"
+      @close="paneOpen = false"
     />
 
     <invoice-modal

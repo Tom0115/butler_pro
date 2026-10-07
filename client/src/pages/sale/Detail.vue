@@ -23,6 +23,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProSummarySegment } from '@/components/ui/pro-table';
 import { SALES_STATUS_COLOR } from './constants';
 import InvoiceModal from './InvoiceModal.vue';
+import { qtyText, saleItemColumns } from './item-columns';
 
 const router = useRouter();
 const route = useRoute();
@@ -51,8 +52,7 @@ const relatedReturns = computed(() =>
   (returnData.value?.list ?? []).filter((r) => r.status === 'completed'),
 );
 
-// 数量最简展示（20.00 → 20，与开单页合计条同观感）
-const qtyText = (q: string) => String(Number(q));
+// 数量合计（明细 12 列与合计条取共享 item-columns 的 qtyText）
 const qtyTotal = computed(() => sumText(...(detail.value?.items ?? []).map((i) => i.qty)));
 // 合计条金额/税额取开票参考同源拆分（不含税净额 / 税额），amountWithTax 即应收
 const netAmount = computed(() => detail.value?.invoiceSummary?.netAmount ?? '0.00');
@@ -60,27 +60,9 @@ const taxTotalText = computed(
   () => detail.value?.invoiceSummary?.taxAmount ?? detail.value?.taxTotal ?? '0.00',
 );
 
-// 明细列（doc-table 退役统一 ProTable display；弱值降噪经槽位降档：折扣率 100/税率 0/
-// 税额 0 是"有值但无业务含义"的默认值——真实可读可审、视觉退后，与速览抽屉同族）
-const itemColumns: ProColumn[] = [
-  { key: 'productName', title: '商品名称', minWidth: 200, format: (row) => String(row.productName ?? '') },
-  { key: 'productCode', title: '编码', width: 100, format: (row) => String(row.productCode ?? '—') },
-  { key: 'spec', title: '规格型号', width: 130, format: (row) => String(row.spec ?? '—') },
-  { key: 'unitName', title: '单位', width: 56, align: 'center', format: (row) => String(row.unitName ?? '—') },
-  { key: 'qty', title: '数量', width: 80, align: 'right', format: (row) => qtyText(row.qty as string) },
-  {
-    key: 'listPrice',
-    title: '单价',
-    width: 96,
-    align: 'right',
-    format: (row) => (row.listPrice == null ? '—' : money(row.listPrice as string)),
-  },
-  { key: 'discountRate', title: '折扣率', width: 80, align: 'right', slot: 'discountRate' },
-  { key: 'unitPrice', title: '折后单价', width: 100, align: 'right', format: (row) => money(row.unitPrice as string) },
-  { key: 'taxRate', title: '税率', width: 72, align: 'right', slot: 'taxRate' },
-  { key: 'taxAmount', title: '税额', width: 92, align: 'right', slot: 'taxAmount' },
-  { key: 'amount', title: '金额', width: 110, align: 'right', format: (row) => money(row.amount as string) },
-];
+// 明细 12 列（2026-10-07 提为共享 item-columns——与列表底窗同族同源；弱值降噪
+// 经槽位降档：折扣率 100/税率 0/税额 0 是"有值但无业务含义"的默认值）
+const itemColumns = saleItemColumns();
 const itemSummary = computed<ProSummarySegment[]>(() => [
   { label: '数量', value: qtyText(qtyTotal.value) },
   { label: '金额', value: money(netAmount.value) },

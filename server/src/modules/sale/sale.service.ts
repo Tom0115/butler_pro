@@ -52,39 +52,11 @@ export class SaleService {
 
   /** 列表/明细汇总共用的筛选项（hideCancelled 仅在未显式筛状态时生效；itemSummary 契约
    *  继承 ListQuery 仅去分页，开票筛选同样可用） */
-  private listWhere(query: SalesListQuery) {
+  private listWhere(query: SalesListQuery, customLineName?: string) {
     // 销售日期窗口（YYYY-MM-DD 闭区间；saleDate 是 @db.Date 纯日期列，无时分秒边界问题）
     const saleDateRange = {
       ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
       ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
-    };
-    // 商品维度走明细行子查询（2026-10-06 筛选定稿）：快照优先、历史空快照回退档案值——
-    // 商品改名/改码后按旧名仍能搜到历史单（身份快照哲学的检索面）
-    const itemCond = {
-      ...(query.productName
-        ? {
-            OR: [
-              { productName: { contains: query.productName } },
-              { product: { name: { contains: query.productName } } },
-            ],
-          }
-        : {}),
-      ...(query.productCode
-        ? {
-            OR: [
-              { productCode: { contains: query.productCode } },
-              { product: { code: { contains: query.productCode } } },
-            ],
-          }
-        : {}),
-      ...(query.spec
-        ? {
-            OR: [
-              { spec: { contains: query.spec } },
-              { product: { spec: { contains: query.spec } } },
-            ],
-          }
-        : {}),
     };
     return {
       ...(query.status ? { status: query.status } : {}),
@@ -92,7 +64,22 @@ export class SaleService {
       ...(Object.keys(saleDateRange).length > 0 ? { saleDate: saleDateRange } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.creatorId != null ? { creatorId: BigInt(query.creatorId) } : {}),
-      ...(Object.keys(itemCond).length > 0 ? { items: { some: itemCond } } : {}),
+      // 商品身份筛选（2026-10-07，替代三文本筛选）：标准行按 product_id 精确命中
+      // （穿透改名改码历史）；手输自定义行按档案名文本兜底——对账不漏代卖行
+      ...(query.productId != null
+        ? {
+            items: {
+              some: {
+                OR: [
+                  { productId: BigInt(query.productId) },
+                  ...(customLineName
+                    ? [{ productId: null, productName: { contains: customLineName } }]
+                    : []),
+                ],
+              },
+            },
+          }
+        : {}),
       ...(query.keyword
         ? {
             OR: [
@@ -117,7 +104,17 @@ export class SaleService {
   }
 
   async list(query: SalesListQuery) {
-    const where = this.listWhere(query);
+    // 商品身份筛选的手输行兜底名（档案当前名，一次查询；商品不存在则退纯身份匹配）
+    const customLineName =
+      query.productId != null
+        ? (
+            await this.prisma.product.findUnique({
+              where: { id: BigInt(query.productId) },
+              select: { name: true },
+            })
+          )?.name
+        : undefined;
+    const where = this.listWhere(query, customLineName);
     const [rows, total, agg] = await Promise.all([
       this.prisma.salesOrder.findMany({
         where,
