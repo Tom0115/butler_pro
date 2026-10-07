@@ -24,10 +24,12 @@ export const seed = {
   warning: palette.amber[500],
 
   // ---- 密度组 ----
-  // 控件高度三档：默认档 36 = 表单主力触控刻度，整站语言锚点；small 档 28 =
-  // naive 原生 small（2026-10-05 用户走查"组件都变大了"定稿——与默认档保持
-  // 8px 差才有密度层次，工具栏/筛选区靠它还密度）；large 40
-  controlHeightMedium: '36px',
+  // 控件高度三档：28 / 34 / 40（2026-10-07 品类定标）。桌面数据系统默认控件高带
+  // 32-34（antd/Element/Arco/TDesign/Semi 默认 32，naive 原生 34，Fluent/Primer 32）；
+  // 本系统 small 已定稿 28，档差 ≥6 才保密度层级（2026-10-05 走查否决 32："与 28
+  // 只差 4 层级难辨"）；34 又与表格录入行等高——POS/编辑页单据头字段与行网格
+  // 节奏归一。28/34/40 = naive 原生阶梯（等距 6px）。large 40 仅强调型独立场景
+  controlHeightMedium: '34px',
   controlHeightSmall: '28px',
   controlHeightLarge: '40px',
   // 表格密度：行高 34 / 横向格距 8（2026-10-05 刻度走廊定稿）

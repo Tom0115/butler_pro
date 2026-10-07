@@ -17,12 +17,11 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       errorColorHover: semantic.errorHover,
       errorColorPressed: semantic.errorPressed,
       errorColorSuppl: semantic.errorHover,
-      // 圆角：md = 控件默认，sm = 小件（档位清单见 tokens/semantic.ts radius）
+      // 圆角：md 6 = 控件默认（品类带 2-6 的中心值，antd 同值）；xs 4 = 小方件
+      // （checkbox/Tag 等，档位清单见 tokens/semantic.ts radius）
       borderRadius: radius.md,
-      borderRadiusSmall: radius.sm,
-      // 控件高度三档（密度种子归口 seed：默认 36 表单主力，small 28 =
-      // naive 原生 small——2026-10-05 用户走查"组件都变大了"定稿回退：与默认档
-      // 保持 8px 差才有密度层次，工具栏/筛选区靠它还密度；large 40 不动）
+      borderRadiusSmall: radius.xs,
+      // 控件高度三档（密度种子归口 seed，品类定标依据见其注释）
       heightMedium: seed.controlHeightMedium,
       heightSmall: seed.controlHeightSmall,
       // 中性骨架：边框/分隔线/各面底色/文字三档（zinc 阶）。

@@ -481,7 +481,7 @@ const remoteData = computed(() => {
       <div class="flex flex-none items-center gap-3 pb-2">
         <button
           type="button"
-          class="rounded-sm border border-line px-2 py-0.5 text-xs text-muted hover:border-primary hover:text-primary"
+          class="rounded-xs border border-line px-2 py-0.5 text-xs text-muted hover:border-primary hover:text-primary"
           @click="mockValidationFail"
         >
           模拟校验失败
@@ -548,7 +548,7 @@ const remoteData = computed(() => {
         <div class="flex flex-none items-center gap-3 pt-2 text-xs text-muted">
           <button
             type="button"
-            class="rounded-sm border border-line px-2 py-0.5 hover:border-primary hover:text-primary"
+            class="rounded-xs border border-line px-2 py-0.5 hover:border-primary hover:text-primary"
             @click="toggleLoading"
           >
             模拟加载

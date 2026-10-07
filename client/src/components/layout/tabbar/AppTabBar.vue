@@ -123,7 +123,7 @@ function onDragEnd() {
           v-if="tab.closable"
           role="button"
           aria-label="关闭页签"
-          class="flex h-[18px] w-[18px] items-center justify-center rounded-sm text-faint hover:bg-surface-shade-strong hover:text-sub"
+          class="flex h-[18px] w-[18px] items-center justify-center rounded-xs text-faint hover:bg-surface-shade-strong hover:text-sub"
           @click.stop="close(tab)"
         >
           <ui-icon

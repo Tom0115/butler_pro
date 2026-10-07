@@ -103,11 +103,11 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
           <div
             v-for="action in visibleActions(mod)"
             :key="action.path"
-            class="flex w-full h-[36px] items-center justify-between rounded-md overflow-hidden text-sub cursor-pointer"
+            class="flex w-full h-[34px] items-center justify-between rounded-md overflow-hidden text-sub cursor-pointer"
             @click="go(action.path)"
           >
             <div
-              class="w-full h-full leading-[36px] pl-3 transition-colors duration-[120ms] bg-surface-muted hover:text-strong"
+              class="w-full h-full leading-[34px] pl-3 transition-colors duration-[120ms] bg-surface-muted hover:text-strong"
               :class="
                 plusVisible(action)
                   ? 'hover:bg-surface-shade-strong'
@@ -121,7 +121,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
               role="button"
               :title="action.plus!.label"
               :aria-label="action.plus!.label"
-              class="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-r-md text-faint transition-colors duration-[120ms] bg-surface-muted hover:bg-surface-shade-strong hover:text-strong"
+              class="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-r-md text-faint transition-colors duration-[120ms] bg-surface-muted hover:bg-surface-shade-strong hover:text-strong"
               @click.stop="go(action.plus!.path)"
             >
               <ui-icon

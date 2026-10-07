@@ -69,18 +69,17 @@ export const tagDisabled = {
   borderColor: 'transparent',
 } as const;
 
-// 圆角刻度：封闭档位清单（2026-10-05 走查定稿，不再用公式派生）——
-// xs 固定值档（checkbox 等独立小方件与 Tag：14-16px 小方框配 6px 过圆、
-// 药丸全站状态签过圆，4px 是行业方角标签通行值）
-// → sm 小件（页签关闭钮/树节点）→ md 控件默认（按钮/输入框/页签/菜单项，
-// = naive borderRadius）→ lg 卡片弹层（Dialog/Modal/Popover/悬浮卡）
-// → xl 大卡（Card/工作区主岛）。
+// 圆角刻度：四档 + 派生（2026-10-07 品类定标）。桌面数据系统控件圆角带 2-6
+// （antd 6 / Element 4 / TDesign 3 / Arco 2 / naive 原生 3）；本系统方角品味
+// （Tag/Checkbox 走查定稿 4）→ 小方件 4 与控件 6 成阶，容器反向放柔制造层次：
+// 弹层 10、岛 14——"控件方正、容器柔和"（antd 控件 6/卡片 8+ 同款配方）。
+// xs 是固定值档（不随全局缩放）：checkbox/Tag 独立小方件、页签关闭钮、树节点、
+// 小片 chip。
 // innerXl = xl − 1px 边框的内径：白底页根/底栏/岛头嵌进 14px 圆角卡的直角盖角
 // 问题——派生关系，禁止在别处手写别的值
 export const radius = {
   xs: '4px',
-  sm: '6px',
-  md: '8px',
+  md: '6px',
   lg: '10px',
   xl: '14px',
   innerXl: '13px',

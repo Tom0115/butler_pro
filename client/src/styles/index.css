@@ -64,9 +64,9 @@
   --text-xl: var(--bp-text-xl);
   --text-2xl: var(--bp-text-2xl);
   --text-3xl: var(--bp-text-3xl);
-  /* 圆角刻度（覆盖默认 rem 档为 px 语义档：sm 4 / md 6 / lg 10 / xl 12；
-     inner-xl = 工作区主卡 12px 内径 −1px 边框的嵌套专用档） */
-  --radius-sm: var(--bp-radius-sm);
+  /* 圆角四档 + 派生（xs 4 小方件 / md 6 控件 / lg 10 弹层 / xl 14 岛；
+     inner-xl = 岛内径 −1px 的嵌套专用档） */
+  --radius-xs: var(--bp-radius-xs);
   --radius-md: var(--bp-radius-md);
   --radius-lg: var(--bp-radius-lg);
   --radius-xl: var(--bp-radius-xl);

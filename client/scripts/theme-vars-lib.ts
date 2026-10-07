@@ -49,8 +49,8 @@ function buildVarPairs(): Array<[string, string]> {
     ['--bp-text-weak', semantic.textWeak],
     ['--bp-text-faint', semantic.textFaint],
     ['--bp-text-invert', semantic.textInvert],
-    // 圆角与阴影刻度
-    ['--bp-radius-sm', radius.sm],
+    // 圆角与阴影刻度（圆角四档 + 派生）
+    ['--bp-radius-xs', radius.xs],
     ['--bp-radius-md', radius.md],
     ['--bp-radius-lg', radius.lg],
     ['--bp-radius-xl', radius.xl],

@@ -35,7 +35,7 @@ styles/tokens/
 | 字 | text-strong/body/sub/muted/weak/faint/invert | text-strong、text-body、text-sub、text-muted、text-weak、text-faint、text-invert |
 | 交互 | primary(-hover/-pressed/-bg) | bg-primary、bg-primary-bg、bg-primary/15（color-mix 修饰） |
 | 状态 | error(-hover/-pressed/-text)、success(-bg)、warning(-bg) | text-error、text-error-text、bg-success-bg、bg-warning-bg |
-| 圆角 | radius-xs/sm/md/lg/xl/inner-xl = 4/6/8/10/14/13 | rounded-xs…（封闭档位清单，无公式；xs 固定档=checkbox/tag 小方件） |
+| 圆角 | radius-xs/md/lg/xl/inner-xl = 4/6/10/14/13 | rounded-xs…（四档：4 小方件 / 6 控件 / 10 弹层 / 14 岛 + 岛内径派生档；xs 为固定值档不随全局缩放） |
 | 阴影 | shadow-xs/sm/md/overlay | shadow-xs…（xs/sm/md 与 naive boxShadow1/2/3 同源） |
 | 字号 | text-xs…3xl = 12/13/14/16/20/22/28 | text-xs…text-3xl（节标题 lg、页标题 2xl、大数字 3xl） |
 | 表格 | --tbl-*（border/border-weak/header-bg/row-h/cell-pad-x/row-hover/font-size） | 仅 CSS 消费（ProTable --pt-* 别名与 .doc-table 共饮） |
