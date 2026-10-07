@@ -459,8 +459,8 @@ const remoteData = computed(() => {
 </script>
 
 <template>
-  <div class="flex h-full w-full flex-col gap-[12px] p-[16px]">
-    <div class="flex items-center gap-[12px]">
+  <div class="flex h-full w-full flex-col gap-3 p-4">
+    <div class="flex items-center gap-3">
       <h3 class="text-lg font-semibold text-strong">
         {{ entryMode ? 'ProTable 开单形态演示（开发用）' : 'ProTable 展示形态演示（开发用）' }}
       </h3>
@@ -478,10 +478,10 @@ const remoteData = computed(() => {
       id="entry-demo"
       class="flex min-h-0 flex-1 flex-col"
     >
-      <div class="flex flex-none items-center gap-[12px] pb-[8px]">
+      <div class="flex flex-none items-center gap-3 pb-2">
         <button
           type="button"
-          class="rounded-sm border border-line px-[8px] py-[2px] text-xs text-muted hover:border-primary hover:text-primary"
+          class="rounded-sm border border-line px-2 py-0.5 text-xs text-muted hover:border-primary hover:text-primary"
           @click="mockValidationFail"
         >
           模拟校验失败
@@ -545,10 +545,10 @@ const remoteData = computed(() => {
             </template>
           </pro-table>
         </div>
-        <div class="flex flex-none items-center gap-[12px] pt-[8px] text-xs text-muted">
+        <div class="flex flex-none items-center gap-3 pt-2 text-xs text-muted">
           <button
             type="button"
-            class="rounded-sm border border-line px-[8px] py-[2px] hover:border-primary hover:text-primary"
+            class="rounded-sm border border-line px-2 py-0.5 hover:border-primary hover:text-primary"
             @click="toggleLoading"
           >
             模拟加载
@@ -564,7 +564,7 @@ const remoteData = computed(() => {
         id="display-remote"
         class="flex h-[340px] flex-none flex-col"
       >
-        <div class="flex flex-none pb-[6px] text-xs text-muted">
+        <div class="flex flex-none pb-1.5 text-xs text-muted">
           远程排序：<span class="remote-sorter-label">{{
             remoteSorter ? `${remoteSorter.key} ${remoteSorter.order ?? '无'}` : '未排序'
           }}</span>

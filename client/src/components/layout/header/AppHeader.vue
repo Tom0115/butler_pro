@@ -2,10 +2,10 @@
   <n-flex
     justify="space-between"
     align="center"
-    class="h-[64px] flex-none border-b border-line bg-surface px-[12px]"
+    class="h-[64px] flex-none border-b border-line bg-surface px-3"
   >
     <!-- 品牌已入驻侧栏头（BP 徽标）；顶栏留系统名作上下文锚点，左缘与工作区卡片对齐（12px） -->
-    <span class="select-none px-[6px] text-lg font-medium tracking-[0.3px] text-strong">
+    <span class="select-none px-1.5 text-lg font-medium tracking-[0.3px] text-strong">
       进销存管理系统
     </span>
     <user-dropdown />

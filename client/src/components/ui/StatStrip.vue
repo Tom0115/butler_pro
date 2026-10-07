@@ -12,11 +12,11 @@ defineProps<{ items: StatStripItem[] }>();
 </script>
 
 <template>
-  <div class="flex items-stretch justify-around py-[16px]">
+  <div class="flex items-stretch justify-around py-4">
     <div
       v-for="(it, i) in items"
       :key="it.label"
-      class="flex flex-col items-center gap-[6px] px-[24px]"
+      class="flex flex-col items-center gap-1.5 px-6"
       :class="i > 0 ? 'border-l border-line' : undefined"
     >
       <span class="text-base text-weak">{{ it.label }}</span>

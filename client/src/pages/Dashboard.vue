@@ -95,21 +95,21 @@ const latestColumns: ProColumn[] = [
          py-24 + 区块 px-24 + 标题/内容 gap-24，无分隔线的留白驱动层次；
          阴影规则（同日用户走查"阴影太重"定稿）：岛内嵌套面不带 shadow（岛 = 全站唯一
          浮层，多层堆叠显重），瓦片悬停微升 shadow-sm（elevation on demand） -->
-    <div class="flex flex-col gap-[16px] px-[20px] pt-[20px] pb-[32px]">
-      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
-        <div class="px-[24px] text-lg font-semibold leading-none">
+    <div class="flex flex-col gap-4 px-5 pt-5 pb-8">
+      <div class="flex flex-col gap-6 rounded-xl border border-line bg-surface py-6">
+        <div class="px-6 text-lg font-semibold leading-none">
           关键数据
         </div>
-        <div class="px-[24px]">
+        <div class="px-6">
           <stat-strip :items="keyStats" />
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
-        <div class="px-[24px] text-lg font-semibold leading-none">
+      <div class="flex flex-col gap-6 rounded-xl border border-line bg-surface py-6">
+        <div class="px-6 text-lg font-semibold leading-none">
           常用功能
         </div>
-        <div class="flex flex-wrap gap-[12px] px-[24px]">
+        <div class="flex flex-wrap gap-3 px-6">
           <n-button
             v-for="l in quickLinks"
             :key="l.path"
@@ -120,17 +120,17 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
-        <div class="px-[24px] text-lg font-semibold leading-none">
+      <div class="flex flex-col gap-6 rounded-xl border border-line bg-surface py-6">
+        <div class="px-6 text-lg font-semibold leading-none">
           待办提醒
         </div>
         <!-- 统计瓦片 = shadcn stat card：label text-sm muted + 数值 text-2xl bold，
              静止态仅边框，悬停微升 shadow-sm -->
-        <div class="grid grid-cols-4 gap-[16px] px-[24px]">
+        <div class="grid grid-cols-4 gap-4 px-6">
           <div
             v-for="t in todos"
             :key="t.label"
-            class="flex cursor-pointer flex-col gap-[8px] rounded-xl border border-line bg-surface p-[24px] transition-shadow hover:shadow-sm"
+            class="flex cursor-pointer flex-col gap-2 rounded-xl border border-line bg-surface p-6 transition-shadow hover:shadow-sm"
             @click="go(t.path)"
           >
             <span class="text-sm text-weak">{{ t.label }}</span>
@@ -144,11 +144,11 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
-        <div class="px-[24px] text-lg font-semibold leading-none">
+      <div class="flex flex-col gap-6 rounded-xl border border-line bg-surface py-6">
+        <div class="px-6 text-lg font-semibold leading-none">
           近 30 天销售趋势
         </div>
-        <div class="px-[24px]">
+        <div class="px-6">
           <v-chart
             :option="trendOption"
             autoresize
@@ -157,12 +157,12 @@ const latestColumns: ProColumn[] = [
         </div>
       </div>
 
-      <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
-        <div class="px-[24px] text-lg font-semibold leading-none">
+      <div class="flex flex-col gap-6 rounded-xl border border-line bg-surface py-6">
+        <div class="px-6 text-lg font-semibold leading-none">
           今日最新销售单
         </div>
         <!-- 迷你表（autoHeight 已随 AG Grid 退役）：定高容器内 ProTable 自持滚动 -->
-        <div class="h-[240px] px-[24px]">
+        <div class="h-[240px] px-6">
           <pro-table
             row-key="id"
             caption="今日最新销售单"

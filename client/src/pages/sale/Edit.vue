@@ -176,7 +176,7 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
       v-else
       class="max-w-form"
     >
-      <h4 class="mb-[16px] text-lg font-semibold leading-[1.35] text-strong">
+      <h4 class="mb-4 text-lg font-semibold leading-[1.35] text-strong">
         编辑销售单（保存后自动冲正重出）
       </h4>
       <pro-table
@@ -195,7 +195,7 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
       />
 
       <!-- shadcn Card 配方（无标题卡：仅内容区块，p-24） -->
-      <div class="mt-[16px] rounded-xl border border-line bg-surface p-[24px]">
+      <div class="mt-4 rounded-xl border border-line bg-surface p-6">
         <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
           <div>
             <span>折前价税合计</span>
@@ -206,7 +206,7 @@ const { mutate: saveMutate, isPending: saving } = useMutation({
               {{ money(grossPreview) }}
               <span
                 v-if="hasDiscount"
-                class="ml-[8px]"
+                class="ml-2"
               >
                 折后应收：{{ money(netTotal) }}
               </span>

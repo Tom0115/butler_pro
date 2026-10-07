@@ -381,7 +381,7 @@ function clearAll() {
   <doc-shell :rail-inset="-8">
     <template #header>
       <div
-        class="flex flex-none flex-wrap items-center gap-x-[16px] gap-y-[8px]"
+        class="flex flex-none flex-wrap items-center gap-x-4 gap-y-2"
       >
         <field-row label="客户">
           <customer-select
@@ -480,7 +480,7 @@ function clearAll() {
       </template>
     </pro-table>
     <template #footer>
-      <div class="flex flex-col mt-[20px]">
+      <div class="flex flex-col mt-5">
         <field-row
           label="原价"
           label-width="84px"
@@ -490,7 +490,7 @@ function clearAll() {
         <field-row
           label="优惠"
           label-width="84px"
-          class="mt-[12px]"
+          class="mt-3"
         >
           <money-input
             style="width: 180px"
@@ -515,7 +515,7 @@ function clearAll() {
             >
               <n-button
                 :type="hasDiscount ? 'primary' : 'default'"
-                class="px-[6px]"
+                class="px-1.5"
                 :disabled="roundOffDisabled"
                 :focusable="false"
               >
@@ -530,7 +530,7 @@ function clearAll() {
         <field-row
           label="应收合计"
           label-width="84px"
-          class="py-[24px]"
+          class="py-6"
         >
           <span class="tabular-nums text-3xl font-semibold leading-[1.2]">
             {{ money(netTotal) }}

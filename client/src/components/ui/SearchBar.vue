@@ -49,7 +49,7 @@ const emit = defineEmits<{ search: []; 'update:value': [v: string]; 'update:open
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-[12px]">
+  <div class="flex flex-wrap items-center gap-3">
     <search-input
       :value="value"
       :placeholder="placeholder"

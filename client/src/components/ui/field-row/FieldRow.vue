@@ -46,13 +46,13 @@ const labelStyle = computed(() => {
     :class="ALIGN_CLASS[align]"
   >
     <span
-      class="flex-none truncate pr-[12px]"
+      class="flex-none truncate pr-3"
       :style="labelStyle"
       :title="label"
     >
       {{ label }}
     </span>
-    <div class="min-w-0 flex flex-1 flex-wrap items-center gap-x-[8px] gap-y-[12px]">
+    <div class="min-w-0 flex flex-1 flex-wrap items-center gap-x-2 gap-y-3">
       <slot />
     </div>
   </div>

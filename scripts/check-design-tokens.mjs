@@ -10,6 +10,9 @@
 // 规则六：禁色板类与 white/black 亮色类——中性/状态一律语义类（bg-surface、
 //          text-body、border-line…）；色板是 tokens/ 的内部件，模板直写 = 绕过
 //          语义层，换肤/暗色时会全站漏改（2026-10-07 语义收口，142 处 zinc 裸类清退）
+// 规则七：间距节奏值禁任意值写法——--spacing: 4px 基准下刻度类（p-4=16px、py-0.5=2px）
+//          即精确 px 且可读；节奏值（2/4/6/8/10/12/16/20/24/32）必须写刻度类，
+//          任意值只留给结构常量（侧栏 100、头 64 等）（2026-10-07 P3 刻度对齐）
 // 白名单：styles/ 目录（token 源头）；打印体系（物理墨/宋体有独立色彩规则，文档明确豁免）
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -37,6 +40,12 @@ const PALETTE_CLASS_RE = new RegExp(
   `(?<![\\w:-])(?:bg|text|border|border-t|border-b|border-l|border-r|ring|shadow|divide|from|to|via|fill|stroke|outline|decoration|accent|caret)-(?:${PALETTE_FAMILIES})-\\d{2,3}(?:\\/\\d+)?(?![\\w-])`,
 );
 const WB_CLASS_RE = /(?<![\w:-])(?:bg|text|border|divide|ring)-(?:white|black)(?![\w-])/;
+// 间距族任意值（节奏值集）：与 P3 codemod 同源的替换对
+const SPACING_PREFIXES =
+  'gap-x|gap-y|space-x|space-y|px|py|pt|pr|pb|pl|mx|my|mt|mr|mb|ml|gap|p|m';
+const SPACING_ARBITRARY_RE = new RegExp(
+  `(?<![\\w-])((?:${SPACING_PREFIXES})-)\\[(2|4|6|8|10|12|16|20|24|32)px\\]`,
+);
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -76,6 +85,8 @@ for (const file of walk(SRC)) {
     if (pal) violations.push(`${rel}:${i + 1} 色板类 ${pal[0]}（中性/状态一律语义类，色板是 tokens/ 内部件）: ${line.trim().slice(0, 90)}`);
     const wb = line.match(WB_CLASS_RE);
     if (wb) violations.push(`${rel}:${i + 1} 亮色类 ${wb[0]}（bg-white→bg-surface、text-white→text-invert）: ${line.trim().slice(0, 90)}`);
+    const spa = line.match(SPACING_ARBITRARY_RE);
+    if (spa) violations.push(`${rel}:${i + 1} 间距节奏值任意值 ${spa[0]}（--spacing:4px 下写刻度类，如 p-[16px]→p-4；任意值只留结构常量）: ${line.trim().slice(0, 90)}`);
     for (const m of line.matchAll(VAR_REF_RE)) {
       if (!declaredVars.has(m[1])) {
         violations.push(`${rel}:${i + 1} 未声明的语义变量 var(${m[1]})（不在 theme-vars.css 清单内，拼写错会静默失效）`);

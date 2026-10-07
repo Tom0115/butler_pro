@@ -373,7 +373,7 @@ const poOptions = computed(() =>
       </div>
     </n-form>
     <template #footer>
-      <div class="flex justify-end gap-[8px]">
+      <div class="flex justify-end gap-2">
         <n-button
           :disabled="creating"
           @click="emit('close')"

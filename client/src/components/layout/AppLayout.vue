@@ -33,7 +33,7 @@ const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.per
     />
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
       <app-header />
-      <div class="flex min-h-0 flex-1 flex-col p-[12px]">
+      <div class="flex min-h-0 flex-1 flex-col p-3">
         <div class="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface shadow-xs">
           <app-tab-bar />
           <main class="flex min-h-0 flex-1">

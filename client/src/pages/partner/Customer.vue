@@ -206,7 +206,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
 <template>
   <list-shell>
     <template #filter>
-      <div class="flex flex-wrap items-center gap-[12px]">
+      <div class="flex flex-wrap items-center gap-3">
         <search-input
           v-model:value="keywordsDraft"
           placeholder="名称 / 联系人 / 电话"
@@ -214,7 +214,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
           @keyup.enter="applySearch"
           @search="applySearch"
         />
-        <div class="flex items-center gap-[8px]">
+        <div class="flex items-center gap-2">
           <span class="whitespace-nowrap text-muted">状态</span>
           <n-select
             v-model:value="statusFilter"
@@ -299,7 +299,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
         v-if="canManage"
         #actions="{ row }"
       >
-        <span class="inline-flex gap-[12px]">
+        <span class="inline-flex gap-3">
           <n-button
             text
             type="primary"

@@ -103,7 +103,7 @@ function asUser(row: ProRow): UserDto {
       </n-button>
     </template>
     <template #filter>
-      <div class="flex flex-wrap items-center gap-[8px]">
+      <div class="flex flex-wrap items-center gap-2">
         <search-input
           v-model:value="search.username"
           :search-button="false"
@@ -163,7 +163,7 @@ function asUser(row: ProRow): UserDto {
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <span class="inline-flex gap-[8px]">
+        <span class="inline-flex gap-2">
           <n-button
             text
             type="primary"

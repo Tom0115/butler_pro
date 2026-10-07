@@ -82,10 +82,10 @@ function onDragEnd() {
        页签仍是 shadcn 扁平药丸：激活/悬停 = bg-primary/10 + 主色文字（与侧栏同一 accent 语言）。
        纵向呼吸白（2026-10-05 用户走查"太挤"定稿）：条 48 / 药丸 32 = 上下各 8px——shadcn
        TabsList/Vercel 页签行的从容档（原 44/32 的 6px 偏紧，8px 有呼吸不空旷） -->
-  <div class="flex h-[48px] flex-none items-center rounded-t-inner-xl border-b border-line-weak bg-surface px-[10px]">
+  <div class="flex h-[48px] flex-none items-center rounded-t-inner-xl border-b border-line-weak bg-surface px-2.5">
     <div
       ref="stripRef"
-      class="relative flex min-w-0 flex-1 items-center gap-[4px] overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      class="relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       :class="panning ? 'cursor-grabbing' : undefined"
       @pointerdown="onPanPointerdown"
       @pointermove="onPanPointermove"
@@ -100,7 +100,7 @@ function onDragEnd() {
         :key="tab.fullPath"
         draggable="true"
         :data-active="tab.fullPath === route.fullPath ? 'true' : 'false'"
-        class="flex h-[32px] flex-none cursor-pointer items-center gap-[8px] rounded-md px-[14px] text-base select-none"
+        class="flex h-[32px] flex-none cursor-pointer items-center gap-2 rounded-md px-[14px] text-base select-none"
         :class="
           tab.fullPath === route.fullPath
             ? 'bg-primary/10 font-medium text-primary'

@@ -17,7 +17,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
   <div class="flex-1 min-h-0 rounded-inner-xl bg-surface flex flex-col overflow-hidden">
     <div
       v-if="hasHeader"
-      class="flex flex-none items-start justify-between gap-[16px] px-[16px] pt-[16px] pb-[16px]"
+      class="flex flex-none items-start justify-between gap-4 px-4 pt-4 pb-4"
     >
       <div class="min-w-0">
         <h2 class="text-2xl font-semibold leading-tight tracking-tight text-strong">
@@ -25,12 +25,12 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
         </h2>
         <p
           v-if="description"
-          class="mt-[4px] text-sm text-weak"
+          class="mt-1 text-sm text-weak"
         >
           {{ description }}
         </p>
       </div>
-      <div class="flex flex-none items-center gap-[8px] pt-[4px]">
+      <div class="flex flex-none items-center gap-2 pt-1">
         <slot name="actions" />
       </div>
     </div>
@@ -44,7 +44,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
 
     <div
       v-if="$slots.filter"
-      class="flex-none px-[16px] py-[12px]"
+      class="flex-none px-4 py-3"
       :class="{ 'border-b border-line-weak': $slots.toolbar || $slots['toolbar-right'] }"
     >
       <slot name="filter" />
@@ -53,7 +53,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
     <n-flex
       v-if="$slots.toolbar || $slots['toolbar-right']"
       justify="space-between"
-      class="px-[16px] py-[16px]"
+      class="px-4 py-4"
     >
       <n-flex>
         <slot name="toolbar" />
@@ -68,7 +68,7 @@ const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
     <n-flex
       vertical
       class="flex-1 min-h-0"
-      :class="hasRows ? 'px-[16px] pb-[16px]' : 'px-[16px] pt-[12px] pb-[16px]'"
+      :class="hasRows ? 'px-4 pb-4' : 'px-4 pt-3 pb-4'"
     >
       <slot />
     </n-flex>

@@ -59,7 +59,7 @@ function onGroupChange(v: string) {
     description="按日 / 商品 / 客户维度查看销售额与税额"
   >
     <template #filter>
-      <div class="flex flex-wrap items-center gap-[8px]">
+      <div class="flex flex-wrap items-center gap-2">
         <n-date-picker
           :formatted-value="range"
           type="daterange"

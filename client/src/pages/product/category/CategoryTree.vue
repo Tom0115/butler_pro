@@ -186,7 +186,7 @@ function renderSuffix({ option }: { option: TreeOption }) {
   ].filter(Boolean);
   return h(
     'span',
-    { class: 'hidden group-hover:inline-flex items-center gap-[4px]' },
+    { class: 'hidden group-hover:inline-flex items-center gap-1' },
     actions as never[],
   );
 }

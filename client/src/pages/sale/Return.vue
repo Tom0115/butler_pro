@@ -132,7 +132,7 @@ const columns = computed<ProColumn[]>(() => [
       </n-button>
     </template>
     <template #filter>
-      <div class="flex items-center gap-[8px]">
+      <div class="flex items-center gap-2">
         <search-input
           v-model:value="keyword"
           :search-button="false"

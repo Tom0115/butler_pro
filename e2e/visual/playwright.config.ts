@@ -1,11 +1,17 @@
 import { defineConfig } from '@playwright/test';
+import { join } from 'node:path';
 
-// 视觉回归护栏（2026-10-07 样式架构重构 P1/P2 验收）：关键路由像素级截图比对。
+// 视觉回归护栏（2026-10-07 样式架构重立 P1/P2/P3 验收）：关键路由像素级截图比对。
 // 与 pro-table 护栏分工：那边自包含 mock 数据测行为，这边测真实页面的视觉形态。
 // 前置：真实 dev 环境（client:5700 + server:3300 + PostgreSQL）已在跑——本 config
 // 不自起 webServer，直接复用开发中的服务（跑前 docker ps 确认库在线）。
+// 登录：setup 项目一次性建立 storageState（visual-auth.json，含凭据已 gitignore），
+// visual 项目复用——整轮仅 1 次登录（收敛 API 偶发抖动下的挂起面）。
 // 基线更新：pnpm e2e:visual --update-snapshots——仅在有意变更时，等价重构的
 // 验收标准 = 不更新基线全绿（diff 零）。
+// __dirname 而非 import.meta：playwright 按包类型把 config 转译为 CJS，import.meta 不可用
+const STATE_PATH = join(__dirname, 'visual-auth.json');
+
 export default defineConfig({
   testDir: '.',
   outputDir: '../out-visual',
@@ -13,8 +19,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   fullyParallel: false,
   workers: 1,
-  // 真实 dev 环境偶发请求抖动（登录/API 瞬时挂起）重试一次；像素 diff 属确定性失败，
-  // 重试不会掩盖真差异
+  // 真实 dev 环境偶发请求抖动重试一次；像素 diff 属确定性失败，重试不会掩盖真差异
   retries: 1,
   reporter: [['list']],
   use: {
@@ -22,4 +27,16 @@ export default defineConfig({
     trace: 'retain-on-failure',
     viewport: { width: 1440, height: 900 },
   },
+  // 基线路径模板：去掉默认的 {projectName} 段——引入 setup/visual 双项目后默认名会
+  // 变成 login-visual-win32.png，与既有基线（login-win32.png）脱节
+  snapshotPathTemplate: '{testDir}/visual.spec.ts-snapshots/{arg}-{platform}{ext}',
+  projects: [
+    { name: 'setup', testMatch: /auth\.setup\.ts/ },
+    {
+      name: 'visual',
+      testMatch: /visual\.spec\.ts/,
+      dependencies: ['setup'],
+      use: { storageState: STATE_PATH },
+    },
+  ],
 });

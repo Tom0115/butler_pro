@@ -431,9 +431,9 @@ function closeImport() {
         />
         <div
           v-show="advOpen"
-          class="mt-[12px] flex flex-wrap items-center gap-x-[32px] gap-y-[10px]"
+          class="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2.5"
         >
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">品牌</span>
             <n-select
               v-model:value="brandId"
@@ -444,7 +444,7 @@ function closeImport() {
               @update:value="onFilterChange"
             />
           </div>
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">库存</span>
             <n-select
               v-model:value="stock"
@@ -453,7 +453,7 @@ function closeImport() {
               @update:value="onFilterChange"
             />
           </div>
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">状态</span>
             <n-select
               v-model:value="status"
@@ -568,7 +568,7 @@ function closeImport() {
           v-if="canManage"
           #actions="{ row }"
         >
-          <span class="inline-flex gap-[12px] px-[12px]">
+          <span class="inline-flex gap-3 px-3">
             <n-button
               text
               type="primary"
@@ -603,7 +603,7 @@ function closeImport() {
       title="移至分类"
       style="width: 440px"
     >
-      <div class="flex flex-col gap-[12px]">
+      <div class="flex flex-col gap-3">
         <span>已选 {{ batchIds.length }} 个商品，移动到：</span>
         <category-cascader
           v-model:value="batchTarget"
@@ -614,7 +614,7 @@ function closeImport() {
         </n-checkbox>
       </div>
       <template #footer>
-        <div class="flex justify-end gap-[8px]">
+        <div class="flex justify-end gap-2">
           <n-button
             :disabled="batching"
             @click="batchOpen = false"

@@ -39,7 +39,7 @@ const railStyle = computed(() => (props.railInset ? { right: `${props.railInset}
          overflow-hidden——悬挂滚动条所需），由 footer 自持内径圆弧（= 12 − 1px 边框） -->
     <div
       v-if="$slots.footer"
-      class="flex flex-none items-center justify-center gap-[12px] rounded-b-inner-xl border-t border-line-weak bg-surface px-[20px] py-[12px]"
+      class="flex flex-none items-center justify-center gap-3 rounded-b-inner-xl border-t border-line-weak bg-surface px-5 py-3"
     >
       <slot name="footer" />
     </div>

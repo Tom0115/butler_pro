@@ -115,7 +115,7 @@ const scopeOptions = [
       生成时快照当前账面数；期间发生出入库的，确认时按最新账面重算差异。
     </span>
     <template #footer>
-      <div class="flex justify-end gap-[8px]">
+      <div class="flex justify-end gap-2">
         <n-button
           :disabled="submitting"
           @click="emit('close')"

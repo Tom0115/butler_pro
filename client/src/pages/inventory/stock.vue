@@ -80,7 +80,7 @@ function onCategoryChange(v: number[] | null) {
     </template>
     <template #filter>
       <!-- SearchBar（原 FilterBar 更名）不承载页面控件：分类筛选组件外独立左侧自布局 -->
-      <div class="flex flex-wrap items-center justify-between gap-[12px]">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <category-cascader
           placeholder="按分类筛选"
           :value="categoryId != null ? [categoryId] : null"

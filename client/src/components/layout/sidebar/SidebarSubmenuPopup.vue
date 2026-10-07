@@ -75,22 +75,22 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
 <template>
   <div
     ref="rootRef"
-    class="nav-hover-card fixed left-[99px] z-[1000] max-h-[calc(100vh-32px)] p-[24px] rounded-lg border border-line bg-surface shadow-[0_4px_16px_rgba(0,0,0,0.08)] animate-hc-in"
+    class="nav-hover-card fixed left-[99px] z-[1000] max-h-[calc(100vh-32px)] p-6 rounded-lg border border-line bg-surface shadow-[0_4px_16px_rgba(0,0,0,0.08)] animate-hc-in"
     :style="{ top: `${top}px` }"
   >
-    <div class="grid grid-flow-col grid-rows-[auto_auto] auto-cols-[160px] gap-x-[24px]">
+    <div class="grid grid-flow-col grid-rows-[auto_auto] auto-cols-[160px] gap-x-6">
       <template
         v-for="(mod, modIndex) in menu.modules"
         :key="modIndex"
       >
-        <div class="flex items-center gap-[6px] px-[12px] pb-[10px]">
+        <div class="flex items-center gap-1.5 px-3 pb-2.5">
           <span
             v-if="mod.title"
             class="text-lg text-strong"
           >{{ mod.title }}</span>
           <span
             v-if="mod.badge"
-            class="flex items-center gap-[2px] text-xs text-warning"
+            class="flex items-center gap-0.5 text-xs text-warning"
           >
             <ui-icon
               name="route"
@@ -99,7 +99,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
             {{ mod.badge }}
           </span>
         </div>
-        <div class="flex flex-col gap-[8px]">
+        <div class="flex flex-col gap-2">
           <div
             v-for="action in visibleActions(mod)"
             :key="action.path"
@@ -107,7 +107,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
             @click="go(action.path)"
           >
             <div
-              class="w-full h-full leading-[36px] pl-[12px] transition-colors duration-[120ms] bg-surface-muted hover:text-strong"
+              class="w-full h-full leading-[36px] pl-3 transition-colors duration-[120ms] bg-surface-muted hover:text-strong"
               :class="
                 plusVisible(action)
                   ? 'hover:bg-surface-shade-strong'

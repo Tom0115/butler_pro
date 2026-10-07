@@ -48,7 +48,7 @@ function onTypeChange(v: string) {
     description="设了库存下限/上限的商品在此预警（商品管理中设值）"
   >
     <template #filter>
-      <div class="flex items-center gap-[8px]">
+      <div class="flex items-center gap-2">
         <n-radio-group
           :value="type ?? 'all'"
           @update:value="onTypeChange"

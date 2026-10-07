@@ -44,7 +44,7 @@ function onRangeChange(v: [string, string] | null) {
     description="期初 / 销售出库 / 退货净 / 调整盘盈亏 / 期末——纯数量口径（金额随成本体系退役）"
   >
     <template #filter>
-      <div class="flex flex-wrap items-center gap-[8px]">
+      <div class="flex flex-wrap items-center gap-2">
         <n-date-picker
           :formatted-value="range"
           type="daterange"

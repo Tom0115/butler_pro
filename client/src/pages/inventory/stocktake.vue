@@ -193,7 +193,7 @@ const drawerOpen = computed({
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <span class="inline-flex gap-[8px]">
+        <span class="inline-flex gap-2">
           <n-button
             text
             type="primary"
@@ -228,7 +228,7 @@ const drawerOpen = computed({
         <template v-if="detailData">
           <div
             v-if="detailData.canConfirm && canAdjust"
-            class="mb-[12px] flex justify-end gap-[8px]"
+            class="mb-3 flex justify-end gap-2"
           >
             <n-button @click="() => cancelMutate(detailData!.id)">
               作废
@@ -243,7 +243,7 @@ const drawerOpen = computed({
               确认盘点
             </n-button>
           </div>
-          <div class="mb-[12px] flex flex-wrap items-center gap-[12px]">
+          <div class="mb-3 flex flex-wrap items-center gap-3">
             <n-tag :type="STATUS_COLOR[detailData.status]">
               {{ STOCKTAKE_STATUS_NAMES[detailData.status] }}
             </n-tag>

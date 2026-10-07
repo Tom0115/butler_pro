@@ -96,7 +96,7 @@ function handleSort(parentId: number | null, ids: number[]) {
   <div
     class="relative flex h-full flex-none flex-col border-r border-line-weak bg-surface"
     :class="[
-      collapsed ? 'items-center py-[6px]' : 'p-[10px]',
+      collapsed ? 'items-center py-1.5' : 'p-2.5',
       dragging ? 'select-none' : 'transition-[width] duration-200',
     ]"
     :style="{ width: styleWidth }"
@@ -116,9 +116,9 @@ function handleSort(parentId: number | null, ids: number[]) {
     </n-button>
 
     <template v-else>
-      <div class="flex flex-none items-center justify-between pb-[8px]">
+      <div class="flex flex-none items-center justify-between pb-2">
         <span class="text-base font-medium text-strong">商品分类</span>
-        <span class="inline-flex items-center gap-[2px]">
+        <span class="inline-flex items-center gap-0.5">
           <n-button
             text
             size="tiny"
@@ -173,7 +173,7 @@ function handleSort(parentId: number | null, ids: number[]) {
         :search-button="false"
         size="small"
         placeholder="名称关键字"
-        class="mb-[6px] flex-none"
+        class="mb-1.5 flex-none"
       />
 
       <category-tree

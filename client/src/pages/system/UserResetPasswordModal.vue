@@ -86,7 +86,7 @@ async function handleOk(): Promise<boolean> {
       </n-form-item>
     </n-form>
     <template #footer>
-      <div class="flex justify-end gap-[8px]">
+      <div class="flex justify-end gap-2">
         <n-button
           :disabled="submitting"
           @click="emit('close')"

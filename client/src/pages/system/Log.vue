@@ -61,7 +61,7 @@ function submitSearch() {
     description="全部操作留痕，可按模块与时间检索"
   >
     <template #filter>
-      <div class="flex flex-wrap items-center gap-[8px]">
+      <div class="flex flex-wrap items-center gap-2">
         <n-select
           v-model:value="moduleValue"
           placeholder="模块"
@@ -111,7 +111,7 @@ function submitSearch() {
         >—</span>
         <span
           v-else
-          class="inline-flex w-full items-center gap-[4px]"
+          class="inline-flex w-full items-center gap-1"
         >
           <code
             :title="row.detail"

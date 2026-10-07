@@ -62,12 +62,12 @@ const deviationText = computed(() => {
     <n-drawer-content>
       <!-- 状态是整条档案的标志位，放标题行一眼可见 -->
       <template #header>
-        <div class="flex items-center gap-[8px]">
+        <div class="flex items-center gap-2">
           <span>商品详情</span>
         </div>
       </template>
       <template v-if="detailRow">
-        <div class="flex items-center gap-[8px] mb-[8px]">
+        <div class="flex items-center gap-2 mb-2">
           <h5 class="text-lg font-semibold">
             基本信息
           </h5>
@@ -120,7 +120,7 @@ const deviationText = computed(() => {
           </n-descriptions-item>
         </n-descriptions>
 
-        <h5 class="mt-[16px] mb-[8px] text-lg font-semibold">
+        <h5 class="mt-4 mb-2 text-lg font-semibold">
           价格
         </h5>
         <n-descriptions
@@ -142,7 +142,7 @@ const deviationText = computed(() => {
           <n-descriptions-item label="近30天成交">
             <template v-if="saleAvg?.avgUnitPrice != null && deviationText">
               <span class="tabular-nums">{{ money(saleAvg.avgUnitPrice) }}</span>
-              <span class="ml-[6px] text-weak">（{{ deviationText }} · {{ Number(saleAvg.qty) }} {{ detailRow.unitName }}）</span>
+              <span class="ml-1.5 text-weak">（{{ deviationText }} · {{ Number(saleAvg.qty) }} {{ detailRow.unitName }}）</span>
             </template>
             <template v-else>
               <span class="text-weak">近 30 天无成交</span>
@@ -151,17 +151,17 @@ const deviationText = computed(() => {
         </n-descriptions>
 
         <!-- 价格变动时间线（最近记录倒序；from 为 null = 建档首行） -->
-        <h5 class="mt-[16px] mb-[8px] text-lg font-semibold">
+        <h5 class="mt-4 mb-2 text-lg font-semibold">
           价格变动
         </h5>
         <div
           v-if="history?.list.length"
-          class="flex flex-col gap-[6px] rounded-md border border-line px-[12px] py-[12px]"
+          class="flex flex-col gap-1.5 rounded-md border border-line px-3 py-3"
         >
           <div
             v-for="row in history.list"
             :key="row.id"
-            class="flex items-center gap-[8px] text-sm"
+            class="flex items-center gap-2 text-sm"
           >
             <span class="whitespace-nowrap text-weak">{{ row.createdAt }}</span>
             <span class="whitespace-nowrap text-weak">{{ row.username ?? '—' }}</span>
@@ -179,12 +179,12 @@ const deviationText = computed(() => {
         </div>
         <div
           v-else
-          class="rounded-md border border-line px-[12px] py-[12px] text-sm text-weak"
+          class="rounded-md border border-line px-3 py-3 text-sm text-weak"
         >
           暂无变动记录
         </div>
 
-        <h5 class="mt-[16px] mb-[8px] text-lg font-semibold">
+        <h5 class="mt-4 mb-2 text-lg font-semibold">
           库存
         </h5>
         <n-descriptions
@@ -205,7 +205,7 @@ const deviationText = computed(() => {
         </n-descriptions>
       </template>
       <template #footer>
-        <div class="flex justify-end gap-[8px]">
+        <div class="flex justify-end gap-2">
           <n-button @click="emit('close')">
             关闭
           </n-button>

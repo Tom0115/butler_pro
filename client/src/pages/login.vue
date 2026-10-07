@@ -39,7 +39,7 @@ async function onFinish() {
     <div
       class="hidden md:flex flex-1 flex-col justify-between bg-surface-dark p-[56px]"
     >
-      <div class="flex items-center gap-[10px]">
+      <div class="flex items-center gap-2.5">
         <ui-icon
           name="store"
           :size="26"
@@ -52,7 +52,7 @@ async function onFinish() {
           开单 · 库存 · 往来<br>
           小店生意一站管
         </h1>
-        <p class="mt-[16px] text-lg text-faint">
+        <p class="mt-4 text-lg text-faint">
           销售出库自动扣库存，采购入库自动算成本，报表实时生成
         </p>
       </div>
@@ -110,7 +110,7 @@ async function onFinish() {
           </n-form-item>
           <p
             v-if="error"
-            class="mb-[12px] text-base text-error"
+            class="mb-3 text-base text-error"
           >
             {{ error }}
           </p>

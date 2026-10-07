@@ -378,7 +378,7 @@ const columns = computed<ProColumn[]>(() => [
            搜索 + 筛选开关行为（v-model:open 页面持有）；日期字段行独立左侧；
            展开区（开票筛选，低频收纳）由本页渲染在筛选容器层 = 全宽 + 文档流推挤
            表格，不困在 SearchBar 盒宽里也不走定位 -->
-      <div class="flex flex-wrap justify-between gap-[12px]">
+      <div class="flex flex-wrap justify-between gap-3">
         <field-row label="单据日期">
           <n-date-picker
             :formatted-value="dateRange"
@@ -400,7 +400,7 @@ const columns = computed<ProColumn[]>(() => [
              查询/清空在筛选展开区右下角（表单 footer 范式：条件左起填完，右下角是操作落点，
              查询主按钮收尾最右）——按钮住表单内，首行只留开关；草稿待应用时开关点亮（pending）
              引导点开查询 -->
-        <div class="flex flex-wrap items-center gap-[12px]">
+        <div class="flex flex-wrap items-center gap-3">
           <search-bar
             v-model:value="keyword"
             v-model:open="advOpen"
@@ -414,10 +414,10 @@ const columns = computed<ProColumn[]>(() => [
       </div>
       <div
         v-show="advOpen"
-        class="mt-[12px] flex flex-col gap-[12px]"
+        class="mt-3 flex flex-col gap-3"
       >
-        <div class="flex flex-wrap items-center gap-x-[32px] gap-y-[10px]">
-          <div class="flex items-center gap-[8px]">
+        <div class="flex flex-wrap items-center gap-x-8 gap-y-2.5">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">状态</span>
             <n-select
               :value="status ?? 'all'"
@@ -426,7 +426,7 @@ const columns = computed<ProColumn[]>(() => [
               @update:value="onStatusSelect"
             />
           </div>
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">客户</span>
             <customer-select
               v-model:value="filterCustomerId"
@@ -436,7 +436,7 @@ const columns = computed<ProColumn[]>(() => [
               style="width: 200px"
             />
           </div>
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">商品名称</span>
             <n-input
               v-model:value="productNameDraft"
@@ -446,7 +446,7 @@ const columns = computed<ProColumn[]>(() => [
               @keyup.enter="applyFilters"
             />
           </div>
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">商品编号</span>
             <n-input
               v-model:value="productCodeDraft"
@@ -456,7 +456,7 @@ const columns = computed<ProColumn[]>(() => [
               @keyup.enter="applyFilters"
             />
           </div>
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">规格型号</span>
             <n-input
               v-model:value="specDraft"
@@ -466,7 +466,7 @@ const columns = computed<ProColumn[]>(() => [
               @keyup.enter="applyFilters"
             />
           </div>
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">业务员</span>
             <n-select
               v-model:value="filterCreatorId"
@@ -476,7 +476,7 @@ const columns = computed<ProColumn[]>(() => [
               style="width: 120px"
             />
           </div>
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">开票</span>
             <n-select
               v-model:value="invoiceFilter"
@@ -488,7 +488,7 @@ const columns = computed<ProColumn[]>(() => [
           </div>
         </div>
         <!-- 表单 footer：清空在前、查询主按钮收尾最右（表单终点即主操作） -->
-        <div class="flex justify-end gap-[8px]">
+        <div class="flex justify-end gap-2">
           <n-button @click="clearFilters">
             清空
           </n-button>
@@ -581,7 +581,7 @@ const columns = computed<ProColumn[]>(() => [
           </n-tag>
         </template>
         <template #actions="{ row }">
-          <span class="inline-flex items-center gap-[8px]">
+          <span class="inline-flex items-center gap-2">
             <n-button
               v-if="row.canEdit"
               text
@@ -622,8 +622,8 @@ const columns = computed<ProColumn[]>(() => [
         </template>
       </pro-table>
       <!-- 表底合计条：合计恒在视口底 -->
-      <div class="flex flex-none items-center px-[16px] py-[6px]">
-        <div class="flex items-center gap-[24px]">
+      <div class="flex flex-none items-center px-4 py-1.5">
+        <div class="flex items-center gap-6">
           <span
             v-for="t in listData?.totals"
             :key="t.label"

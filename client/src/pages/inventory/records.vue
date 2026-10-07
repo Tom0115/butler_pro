@@ -62,7 +62,7 @@ function onBizTypeChange(v: string | null) {
     description="全部库存变动明细，每一笔可追溯"
   >
     <template #filter>
-      <div class="flex flex-wrap items-center gap-[8px]">
+      <div class="flex flex-wrap items-center gap-2">
         <search-input
           v-model:value="keyword"
           :search-button="false"

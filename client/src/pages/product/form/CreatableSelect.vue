@@ -111,7 +111,7 @@ function onNameKeydown(e: KeyboardEvent) {
       <div @keydown.stop>
         <div
           v-if="adding"
-          class="flex items-center gap-[6px]"
+          class="flex items-center gap-1.5"
         >
           <n-input
             ref="inputRef"

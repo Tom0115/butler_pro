@@ -66,8 +66,8 @@ async function onFinish() {
 <template>
   <div style="max-width: 420px; margin: 80px auto; padding: 0 16px">
     <!-- shadcn Card 原生配方（与仪表盘卡同构）：rounded-xl + border + py-24 + 区块 px-24 + shadow-sm -->
-    <div class="flex flex-col gap-[24px] rounded-xl border border-line bg-surface py-[24px]">
-      <div class="flex flex-col gap-[8px] px-[24px]">
+    <div class="flex flex-col gap-6 rounded-xl border border-line bg-surface py-6">
+      <div class="flex flex-col gap-2 px-6">
         <h4 class="text-lg font-semibold leading-none">
           修改密码
         </h4>
@@ -78,7 +78,7 @@ async function onFinish() {
           首次登录（或密码已被重置），请先设置新密码。
         </p>
       </div>
-      <div class="px-[24px]">
+      <div class="px-6">
         <n-form
           ref="formRef"
           :model="formModel"

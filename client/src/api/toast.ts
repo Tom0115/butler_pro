@@ -42,7 +42,7 @@ export function toastInfo(text: string) {
 export function toastAction(text: string, actionLabel: string, onAction: () => void, duration = 8000) {
   const inst = message.success(
     () =>
-      h('span', { class: 'inline-flex items-center gap-[12px]' }, [
+      h('span', { class: 'inline-flex items-center gap-3' }, [
         text,
         h(
           NButton,

@@ -110,7 +110,7 @@ async function onFileChange(e: Event) {
     >
 
     <template v-if="!result">
-      <div class="mb-[16px] flex flex-wrap items-center gap-[8px]">
+      <div class="mb-4 flex flex-wrap items-center gap-2">
         <n-button @click="downloadTemplate">
           <template #icon>
             <ui-icon
@@ -136,7 +136,7 @@ async function onFileChange(e: Event) {
       <n-alert
         v-if="rows"
         type="info"
-        class="mb-[12px]"
+        class="mb-3"
       >
         已解析「{{ fileName }}」：共 {{ rows.length }} 行数据。确认无误后点"开始导入"；单行失败不影响其他行。
       </n-alert>
@@ -154,7 +154,7 @@ async function onFileChange(e: Event) {
     <template v-else>
       <n-alert
         :type="result.failCount === 0 ? 'success' : 'warning'"
-        class="mb-[12px]"
+        class="mb-3"
       >
         导入完成：成功 {{ result.successCount }} 行，失败 {{ result.failCount }} 行{{
           result.failCount > 0 ? '。可修正失败原因后重新导入失败行' : ''
@@ -191,7 +191,7 @@ async function onFileChange(e: Event) {
       </div>
       <div
         v-else
-        class="flex justify-end gap-[8px]"
+        class="flex justify-end gap-2"
       >
         <n-button @click="close">
           取消

@@ -108,7 +108,7 @@ function cancel() {
       label-placement="left"
       label-width="92"
     >
-      <h3 class="mb-[16px] text-lg font-semibold text-strong">
+      <h3 class="mb-4 text-lg font-semibold text-strong">
         基础信息
       </h3>
       <div class="grid max-w-form grid-cols-2 gap-x-[56px]">
@@ -190,7 +190,7 @@ function cancel() {
             <n-button
               text
               type="primary"
-              class="ml-[10px]! flex-none"
+              class="ml-2.5! flex-none"
               @click="fillCode"
             >
               自动生成
@@ -205,7 +205,7 @@ function cancel() {
               v-if="canManageCategory"
               text
               type="primary"
-              class="ml-[8px]! flex-none"
+              class="ml-2! flex-none"
               @click="openCategoryModal"
             >
               新增分类
@@ -239,25 +239,25 @@ function cancel() {
         </div>
       </div>
 
-      <h3 class="mt-[24px] mb-[12px] text-lg font-semibold text-strong">
+      <h3 class="mt-6 mb-3 text-lg font-semibold text-strong">
         商品价格
       </h3>
       <table class="w-full max-w-form border-collapse text-base">
         <thead>
           <tr class="bg-surface-muted">
             <th
-              class="w-[200px] border border-line-weak py-[12px] text-center font-semibold text-strong"
+              class="w-[200px] border border-line-weak py-3 text-center font-semibold text-strong"
             >
               单位
             </th>
             <th
               v-if="canSeeCost"
-              class="border border-line-weak py-[12px] text-center font-semibold text-strong"
+              class="border border-line-weak py-3 text-center font-semibold text-strong"
             >
               进货价
             </th>
             <th
-              class="border border-line-weak py-[12px] text-center font-semibold text-strong"
+              class="border border-line-weak py-3 text-center font-semibold text-strong"
             >
               销售价 <span class="text-error">*</span>
             </th>
@@ -265,12 +265,12 @@ function cancel() {
         </thead>
         <tbody>
           <tr>
-            <td class="border border-line-weak px-[12px] py-[8px] text-center">
+            <td class="border border-line-weak px-3 py-2 text-center">
               {{ unitName }}
             </td>
             <td
               v-if="canSeeCost"
-              class="border border-line-weak px-[12px] py-[8px]"
+              class="border border-line-weak px-3 py-2"
             >
               <money-input
                 v-model:model-value="formModel.purchasePrice"
@@ -279,7 +279,7 @@ function cancel() {
                 class="w-full"
               />
             </td>
-            <td class="border border-line-weak px-[12px] py-[8px]">
+            <td class="border border-line-weak px-3 py-2">
               <n-form-item
                 path="salePrice"
                 :rule="salePriceRule"
@@ -299,10 +299,10 @@ function cancel() {
         </tbody>
       </table>
 
-      <h3 class="mt-[24px] mb-[12px] text-lg font-semibold text-strong">
+      <h3 class="mt-6 mb-3 text-lg font-semibold text-strong">
         商品库存
       </h3>
-      <div class="flex items-center gap-[4px]">
+      <div class="flex items-center gap-1">
         <n-checkbox v-model:checked="warningEnabled">
           启用库存预警
         </n-checkbox>
@@ -319,7 +319,7 @@ function cancel() {
       </div>
       <div
         v-if="warningEnabled"
-        class="mt-[10px] flex gap-[24px]"
+        class="mt-2.5 flex gap-6"
       >
         <n-form-item
           label="库存下限"
@@ -350,18 +350,18 @@ function cancel() {
       </div>
 
       <!-- 初始库存为建档归档：新建可填，编辑只读展示（改库存走库存调整） -->
-      <table class="mt-[12px] w-full max-w-form border-collapse text-base">
+      <table class="mt-3 w-full max-w-form border-collapse text-base">
         <thead>
           <tr class="bg-surface-muted">
             <th
-              class="w-[200px] border border-line-weak py-[12px] text-center font-semibold text-strong"
+              class="w-[200px] border border-line-weak py-3 text-center font-semibold text-strong"
             >
               单位
             </th>
             <th
-              class="border border-line-weak py-[12px] text-center font-semibold text-strong"
+              class="border border-line-weak py-3 text-center font-semibold text-strong"
             >
-              <span class="inline-flex items-center justify-center gap-[4px]">
+              <span class="inline-flex items-center justify-center gap-1">
                 初始库存
                 <n-tooltip
                   v-if="isCreate"
@@ -382,10 +382,10 @@ function cancel() {
         </thead>
         <tbody>
           <tr>
-            <td class="border border-line-weak px-[12px] py-[8px] text-center">
+            <td class="border border-line-weak px-3 py-2 text-center">
               {{ unitName }}
             </td>
-            <td class="border border-line-weak px-[12px] py-[8px]">
+            <td class="border border-line-weak px-3 py-2">
               <money-input
                 v-if="isCreate"
                 v-model:model-value="formModel.initialQty"

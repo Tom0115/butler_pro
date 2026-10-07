@@ -234,7 +234,7 @@ const actionColumns = computed<ProColumn[]>(() => {
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <span class="inline-flex gap-[12px]">
+        <span class="inline-flex gap-3">
           <n-button
             text
             type="primary"
@@ -324,7 +324,7 @@ const actionColumns = computed<ProColumn[]>(() => {
         </n-form-item>
       </n-form>
       <template #footer>
-        <div class="flex justify-end gap-[8px]">
+        <div class="flex justify-end gap-2">
           <n-button
             :disabled="saving"
             @click="modalOpen = false"

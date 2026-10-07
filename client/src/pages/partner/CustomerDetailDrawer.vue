@@ -38,7 +38,7 @@ const { data: stats } = useQuery({
         <span>客户详情</span>
       </template>
       <template v-if="detailRow">
-        <h5 class="mb-[8px] text-lg font-semibold">
+        <h5 class="mb-2 text-lg font-semibold">
           基础信息
         </h5>
         <n-descriptions
@@ -53,7 +53,7 @@ const { data: stats } = useQuery({
               size="small"
               :bordered="false"
               :type="detailRow.status === 'enabled' ? 'success' : 'default'"
-              class="ml-[8px]"
+              class="ml-2"
             >
               {{ detailRow.status === 'enabled' ? '启用' : '停用' }}
             </n-tag>
@@ -72,7 +72,7 @@ const { data: stats } = useQuery({
           </n-descriptions-item>
         </n-descriptions>
 
-        <h5 class="mt-[16px] mb-[8px] text-lg font-semibold">
+        <h5 class="mt-4 mb-2 text-lg font-semibold">
           辅助信息
         </h5>
         <n-descriptions
@@ -99,7 +99,7 @@ const { data: stats } = useQuery({
         </n-descriptions>
 
         <!-- 交易概况：累计成交 + 近期单据 -->
-        <h5 class="mt-[16px] mb-[8px] text-lg font-semibold">
+        <h5 class="mt-4 mb-2 text-lg font-semibold">
           交易概况
         </h5>
         <n-descriptions
@@ -117,17 +117,17 @@ const { data: stats } = useQuery({
         </n-descriptions>
 
         <!-- 近期单据：发现入口在画像，单号直达销售单详情页（操作终点收口） -->
-        <h5 class="mt-[16px] mb-[8px] text-lg font-semibold">
+        <h5 class="mt-4 mb-2 text-lg font-semibold">
           近期单据
         </h5>
         <div
           v-if="stats?.recentOrders.length"
-          class="flex flex-col gap-[6px] rounded-md border border-line px-[12px] py-[12px]"
+          class="flex flex-col gap-1.5 rounded-md border border-line px-3 py-3"
         >
           <div
             v-for="o in stats.recentOrders"
             :key="o.id"
-            class="flex cursor-pointer items-center gap-[10px] text-sm"
+            class="flex cursor-pointer items-center gap-2.5 text-sm"
             @click="router.push(`/sale/detail/${o.id}`); emit('close')"
           >
             <span class="whitespace-nowrap text-weak">{{ o.saleDate }}</span>
@@ -144,13 +144,13 @@ const { data: stats } = useQuery({
         </div>
         <div
           v-else
-          class="rounded-md border border-line px-[12px] py-[12px] text-sm text-weak"
+          class="rounded-md border border-line px-3 py-3 text-sm text-weak"
         >
           暂无单据
         </div>
       </template>
       <template #footer>
-        <div class="flex justify-end gap-[8px]">
+        <div class="flex justify-end gap-2">
           <n-button @click="emit('close')">
             关闭
           </n-button>

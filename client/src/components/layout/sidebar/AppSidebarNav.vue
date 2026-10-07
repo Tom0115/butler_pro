@@ -56,9 +56,9 @@ function go(path: string) {
     <n-scrollbar
       class="min-h-0 flex-1 overflow-visible! [&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]"
     >
-      <!-- shadcn SidebarMenu 原生配方：项不贴边——容器 px-[8px] 让圆角药丸与侧栏两缘留白，
-           项间 gap-[4px] 呼吸缝（通栏贴边 + 圆角是"贴边不好看"的根源，2026-10-05 用户走查） -->
-      <nav class="flex flex-1 flex-col gap-[4px] px-[8px] py-[12px]">
+      <!-- shadcn SidebarMenu 原生配方：项不贴边——容器 px-2 让圆角药丸与侧栏两缘留白，
+           项间 gap-1 呼吸缝（通栏贴边 + 圆角是"贴边不好看"的根源，2026-10-05 用户走查） -->
+      <nav class="flex flex-1 flex-col gap-1 px-2 py-3">
         <!-- shadcn Sidebar 菜单语言：rounded-md 项；悬停与展开态（openKey）同用主色浅底 +
              主色文字承 accent（bg-primary/10 走 color-mix 随 token 联动）——直达项（首页）
              无弹卡激活态，悬停主色是它唯一的 accent 反馈（2026-10-05 用户走查定稿），无缩放动效 -->
@@ -66,7 +66,7 @@ function go(path: string) {
           v-for="m in menus"
           :key="m.key"
           role="menuitem"
-          class="flex h-[46px] cursor-pointer items-center justify-center gap-[4px] rounded-md transition-colors duration-150"
+          class="flex h-[46px] cursor-pointer items-center justify-center gap-1 rounded-md transition-colors duration-150"
           :class="
             m.key === openKey
               ? 'bg-primary/10 font-medium text-primary'

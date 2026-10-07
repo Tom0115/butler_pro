@@ -78,6 +78,10 @@
 }
 
 @theme {
+  /* 间距基准：4px——刻度类（p-4/gap-2/py-0.5）即精确 px，与任意值 [16px] 数值恒等
+     （P3 刻度对齐，2026-10-07）；px 体系是本系统 CJK 密度决策，不随浏览器字号缩放 */
+  --spacing: 4px;
+
   /* 悬浮导航卡片入场动画（原 @keyframes hcIn → animate-hc-in 工具类）；
      动画非跨端消费 token，留在静态层 */
   --animate-hc-in: hc-in 0.15s ease;

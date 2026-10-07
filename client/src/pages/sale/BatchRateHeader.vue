@@ -63,7 +63,7 @@ function onApply() {
     <template #trigger>
       <button
         type="button"
-        class="ml-[4px] flex flex-none cursor-pointer items-center rounded px-[2px] py-[2px] text-faint transition-colors hover:text-muted"
+        class="ml-1 flex flex-none cursor-pointer items-center rounded px-0.5 py-0.5 text-faint transition-colors hover:text-muted"
         :class="{ 'text-muted': show }"
         :title="label"
         :aria-label="label"
@@ -75,8 +75,8 @@ function onApply() {
         />
       </button>
     </template>
-    <div class="flex w-[236px] flex-col gap-[8px]">
-      <div class="flex items-center gap-[8px]">
+    <div class="flex w-[236px] flex-col gap-2">
+      <div class="flex items-center gap-2">
         <span class="flex-none text-weak">批量设为</span>
         <n-input
           ref="inputRef"
