@@ -392,7 +392,7 @@ function clearAll() {
             placeholder="散客"
           />
         </field-row>
-        <field-row label="单据日期">
+        <field-row label="销售日期">
           <n-date-picker
             v-model:formatted-value="saleDate"
             :clearable="false"
