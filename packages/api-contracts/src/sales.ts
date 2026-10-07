@@ -165,10 +165,12 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   hideCancelled: z.boolean().optional(),
   /** 客户（精确；null = 不限含散客单） */
   customerId: z.number().int().optional(),
-  /** 商品（2026-10-07 身份匹配替代原 商品名称/编号/规格 三文本筛选）：标准行按
-   *  product_id 精确命中（穿透改名改码历史）；手输自定义行按该商品档案名文本兜底
-   *  ——对账不漏代卖行 */
-  productId: z.number().int().optional(),
+  /** 商品名称模糊（明细行子查询：行快照 product_name 优先、历史空快照回退档案名） */
+  productName: z.string().optional(),
+  /** 商品编码模糊（明细行子查询：行快照 product_code 优先、历史空快照回退档案编码） */
+  productCode: z.string().optional(),
+  /** 规格型号模糊（明细行子查询：行快照 spec 优先、历史空快照回退档案规格） */
+  spec: z.string().optional(),
   /** 开单人（业务员；轻端点 /sale/creator-options 出选项） */
   creatorId: z.number().int().optional(),
   /** 按发票类型筛（专票台账 = special） */

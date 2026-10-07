@@ -8,6 +8,7 @@ import {
   NButton,
   NDatePicker,
   NDropdown,
+  NInput,
   NSelect,
   NTag,
   type DropdownOption,
@@ -35,7 +36,6 @@ import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { SALES_STATUS_COLOR, SALES_STATUS_OPTIONS } from './constants';
 import InvoiceModal from './InvoiceModal.vue';
 import OrderItemsPane from './OrderItemsPane.vue';
-import ProductSelect from '@/components/domain/ProductSelect.vue';
 
 /** 销售单列表（3.3）：作废仅管理员 */
 const router = useRouter();
@@ -128,14 +128,14 @@ const PRINT_FILTER_OPTIONS = [
 ];
 const printedFilter = ref<'all' | 'yes' | 'no'>('all');
 
-// 折叠区结构化筛选（2026-10-07 六件：客户/商品/业务员/状态/开票/打印）：
+// 折叠区结构化筛选（2026-10-07 终版：客户/商品名称/商品编号/规格型号/业务员/状态/开票/打印）：
 // 客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到停用的存量往来客户）；
-// 商品 = 身份匹配（ProductSelect 远程搜编码/名称/拼音选中商品，替代原三文本筛选——
-// 标准行按 product_id 命中穿透改名历史，手输代卖行按档案名兜底，服务端口径）；
-// 业务员 = creator-options 轻端点（单据创建者去重，免系统用户管理权限、天然只列开过单的人）。
+// 商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史空快照回退档案值）。
 // 以上全部为**草稿**——表单模式：填条件不触发查询，点"查询"一次性应用
 const filterCustomerId = ref<number | null>(null);
-const filterProductId = ref<number | undefined>(undefined);
+const productNameDraft = ref('');
+const productCodeDraft = ref('');
+const specDraft = ref('');
 const filterCreatorId = ref<number | 'all'>('all');
 const { data: creatorOptionsData } = useQuery({
   queryKey: ['sale', 'creator-options'],
@@ -155,7 +155,9 @@ function formSnapshot() {
     keyword: keyword.value.trim(),
     status: status.value,
     customerId: filterCustomerId.value,
-    productId: filterProductId.value,
+    productName: productNameDraft.value.trim(),
+    productCode: productCodeDraft.value.trim(),
+    spec: specDraft.value.trim(),
     creatorId: filterCreatorId.value === 'all' ? undefined : filterCreatorId.value,
     invoiceFilter: invoiceFilter.value === 'all' ? undefined : invoiceFilter.value,
     printed: printedFilter.value === 'all' ? undefined : printedFilter.value === 'yes',
@@ -175,7 +177,9 @@ function clearFilters() {
   shortcut.value = 'thisMonth';
   status.value = undefined;
   filterCustomerId.value = null;
-  filterProductId.value = undefined;
+  productNameDraft.value = '';
+  productCodeDraft.value = '';
+  specDraft.value = '';
   filterCreatorId.value = 'all';
   invoiceFilter.value = 'all';
   printedFilter.value = 'all';
@@ -186,7 +190,9 @@ const activeCount = computed(() => {
   return [
     a.status != null,
     a.customerId != null,
-    a.productId != null,
+    a.productName !== '',
+    a.productCode !== '',
+    a.spec !== '',
     a.creatorId != null,
     a.invoiceFilter != null,
     a.printed != null,
@@ -214,8 +220,10 @@ const listQuery = useQuery({
       status: applied.value.status,
       keyword: applied.value.keyword || undefined,
       customerId: applied.value.customerId ?? undefined,
-      productId: applied.value.productId ?? undefined,
       creatorId: applied.value.creatorId ?? undefined,
+      productName: applied.value.productName || undefined,
+      productCode: applied.value.productCode || undefined,
+      spec: applied.value.spec || undefined,
       invoiceType:
         applied.value.invoiceFilter === 'general' || applied.value.invoiceFilter === 'special'
           ? applied.value.invoiceFilter
@@ -500,17 +508,43 @@ const columns = computed<ProColumn[]>(() => [
               class="w-[160px]!"
             />
           </field-row>
-          <!-- 商品身份搜索（2026-10-07 替代三文本筛选）：编码/名称/拼音候选式选中，
-               清除回全部——命中口径（身份 + 手输行兜底）在服务端 -->
           <field-row
-            label="商品"
+            label="商品名称"
             label-width="72px"
             label-align="right"
           >
-            <product-select
-              v-model:value="filterProductId"
-              placeholder="全部商品"
+            <n-input
+              v-model:value="productNameDraft"
+              clearable
+              placeholder="模糊匹配"
               class="w-[160px]!"
+              @keyup.enter="applyFilters"
+            />
+          </field-row>
+          <field-row
+            label="商品编号"
+            label-width="72px"
+            label-align="right"
+          >
+            <n-input
+              v-model:value="productCodeDraft"
+              clearable
+              placeholder="模糊匹配"
+              class="w-[160px]!"
+              @keyup.enter="applyFilters"
+            />
+          </field-row>
+          <field-row
+            label="规格型号"
+            label-width="72px"
+            label-align="right"
+          >
+            <n-input
+              v-model:value="specDraft"
+              clearable
+              placeholder="模糊匹配"
+              class="w-[160px]!"
+              @keyup.enter="applyFilters"
             />
           </field-row>
           <field-row
