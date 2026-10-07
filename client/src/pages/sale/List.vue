@@ -397,9 +397,9 @@ const columns = computed<ProColumn[]>(() => [
           />
         </field-row>
         <!-- 表单模式（2026-10-06 终版）：日期即改即查（高频窗口不进草稿）；其余条件草稿态，
-             查询/清空在筛选展开区右下角（表单 footer 范式：条件左起填完，右下角是操作落点，
-             查询主按钮收尾最右）——按钮住表单内，首行只留开关；草稿待应用时开关点亮（pending）
-             引导点开查询 -->
+             查询/清空与条件同住一个 wrap 行——放得下落在行末右端、放不下另起一行右对齐
+             （2026-10-07 定稿；表单 footer 范式：清空在前、查询 primary 收尾最右）；
+             草稿待应用时开关点亮（pending）引导点开查询 -->
         <div class="flex flex-wrap items-center gap-3">
           <search-bar
             v-model:value="keyword"
@@ -486,19 +486,21 @@ const columns = computed<ProColumn[]>(() => [
               style="width: 160px"
             />
           </div>
-        </div>
-        <!-- 表单 footer：清空在前、查询主按钮收尾最右（表单终点即主操作） -->
-        <div class="flex justify-end gap-2">
-          <n-button @click="clearFilters">
-            清空
-          </n-button>
-          <n-button
-            type="primary"
-            :loading="isFetching"
-            @click="applyFilters"
-          >
-            查询
-          </n-button>
+          <!-- 操作落点（2026-10-07 用户定稿）：与条件同住一个 wrap 行——放得下就落在
+               条件行末尾（ml-auto 右锚），放不下自动另起一行仍右对齐；表单 footer
+               范式不变：清空在前、查询 primary 收尾最右 -->
+          <div class="ml-auto flex items-center gap-2">
+            <n-button @click="clearFilters">
+              清空
+            </n-button>
+            <n-button
+              type="primary"
+              :loading="isFetching"
+              @click="applyFilters"
+            >
+              查询
+            </n-button>
+          </div>
         </div>
       </div>
     </template>
