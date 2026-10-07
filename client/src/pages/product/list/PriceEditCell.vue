@@ -99,7 +99,7 @@ async function commit() {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-radius: 3px;
+  border-radius: var(--bp-radius-xs);
 }
 
 .price-edit.is-display:hover {

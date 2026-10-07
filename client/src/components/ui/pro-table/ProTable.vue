@@ -1246,7 +1246,8 @@ defineExpose({
 }
 
 .pt-wrap::-webkit-scrollbar-thumb {
-  border-radius: 4px;
+  /* 拇指圆头 = 宽度之半的几何值，恰与 xs 档同值——归源 token */
+  border-radius: var(--bp-radius-xs);
   background: var(--pt-scroll-thumb);
 }
 

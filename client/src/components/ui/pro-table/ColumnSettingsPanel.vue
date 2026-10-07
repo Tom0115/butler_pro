@@ -313,7 +313,7 @@ function onPinSelect(item: PanelColumn, key: string | number) {
   align-items: center;
   gap: 2px;
   padding: 2px 4px;
-  border-radius: 3px;
+  border-radius: var(--bp-radius-xs);
 }
 
 .col-settings-row .n-checkbox {
@@ -350,7 +350,7 @@ function onPinSelect(item: PanelColumn, key: string | number) {
   margin-left: -6px;
   padding: 0;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--bp-radius-xs);
   background: transparent;
   color: var(--pt-text-weak);
   cursor: grab;
