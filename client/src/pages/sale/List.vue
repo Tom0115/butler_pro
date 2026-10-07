@@ -35,6 +35,7 @@ import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { SALES_STATUS_COLOR, SALES_STATUS_OPTIONS } from './constants';
 import InvoiceModal from './InvoiceModal.vue';
+import OrderPeekDrawer from './OrderPeekDrawer.vue';
 
 /** 销售单列表（3.3）：作废仅管理员 */
 const router = useRouter();
@@ -278,6 +279,13 @@ function openDetail(id: number) {
   router.push(`/sale/detail/${id}`);
 }
 
+// 明细速览抽屉（2026-10-07 定稿）：行点击联动主从——开着时点其他行即时切换；
+// 单号链接（整页详情）与操作列已 .stop 防误开
+const peekOrder = ref<{ id: number; orderNo: string } | null>(null);
+function onRowClick(row: ProRow) {
+  peekOrder.value = { id: row.id as number, orderNo: row.orderNo as string };
+}
+
 // 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）。
 // 两条路径都回写打印状态（意图口径，mark-printed 注释）
 async function onPrint(id: number) {
@@ -437,11 +445,7 @@ const columns = computed<ProColumn[]>(() => [
            展开区（开票筛选，低频收纳）由本页渲染在筛选容器层 = 全宽 + 文档流推挤
            表格，不困在 SearchBar 盒宽里也不走定位 -->
       <div class="flex flex-wrap justify-between gap-3">
-        <field-row
-          label="单据日期"
-          label-width="72px"
-          label-align="right"
-        >
+        <field-row label="单据日期" label-width="72px" label-align="right">
           <n-date-picker
             :formatted-value="dateRange"
             type="daterange"
@@ -474,10 +478,7 @@ const columns = computed<ProColumn[]>(() => [
           />
         </div>
       </div>
-      <div
-        v-show="advOpen"
-        class="mt-3 flex flex-col gap-3"
-      >
+      <div v-show="advOpen" class="mt-3 flex flex-col gap-3">
         <!-- 条件组（2026-10-07 用户定稿）：field-row 化——label 列 72px 统一宽 +
              右对齐贴控件（行内条件组通行式），控件一律 160px 等宽整齐；日期行同参同轴。
              排序三层原则：语义块（实体→商品→管理）→ 块间块内按频率（左上黄金位 =
@@ -486,11 +487,7 @@ const columns = computed<ProColumn[]>(() => [
              宽度类带 ! 后缀：naive 组件根有未分层 width 声明，压过 utilities 层的
              普通类（家规：utilities 层 < 未分层样式，被压用 !） -->
         <div class="flex flex-wrap items-center gap-x-8 gap-y-2.5">
-          <field-row
-            label="客户"
-            label-width="72px"
-            label-align="right"
-          >
+          <field-row label="客户" label-width="72px" label-align="right">
             <customer-select
               v-model:value="filterCustomerId"
               allow-clear
@@ -499,61 +496,41 @@ const columns = computed<ProColumn[]>(() => [
               class="w-[160px]!"
             />
           </field-row>
-          <field-row
-            label="商品名称"
-            label-width="72px"
-            label-align="right"
-          >
+          <field-row label="商品名称" label-width="72px" label-align="right">
             <n-input
               v-model:value="productNameDraft"
               clearable
-              placeholder="模糊匹配"
+              placeholder="商品名称"
               class="w-[160px]!"
               @keyup.enter="applyFilters"
             />
           </field-row>
-          <field-row
-            label="商品编号"
-            label-width="72px"
-            label-align="right"
-          >
+          <field-row label="商品编码" label-width="72px" label-align="right">
             <n-input
               v-model:value="productCodeDraft"
               clearable
-              placeholder="模糊匹配"
+              placeholder="商品编码"
               class="w-[160px]!"
               @keyup.enter="applyFilters"
             />
           </field-row>
-          <field-row
-            label="规格型号"
-            label-width="72px"
-            label-align="right"
-          >
+          <field-row label="规格型号" label-width="72px" label-align="right">
             <n-input
               v-model:value="specDraft"
               clearable
-              placeholder="模糊匹配"
+              placeholder="规格型号"
               class="w-[160px]!"
               @keyup.enter="applyFilters"
             />
           </field-row>
-          <field-row
-            label="业务员"
-            label-width="72px"
-            label-align="right"
-          >
+          <field-row label="业务员" label-width="72px" label-align="right">
             <n-select
               v-model:value="filterCreatorId"
               :options="creatorOptions"
               class="w-[160px]!"
             />
           </field-row>
-          <field-row
-            label="状态"
-            label-width="72px"
-            label-align="right"
-          >
+          <field-row label="状态" label-width="72px" label-align="right">
             <n-select
               :value="status ?? 'all'"
               :options="statusOptions"
@@ -561,22 +538,14 @@ const columns = computed<ProColumn[]>(() => [
               @update:value="onStatusSelect"
             />
           </field-row>
-          <field-row
-            label="开票"
-            label-width="72px"
-            label-align="right"
-          >
+          <field-row label="开票" label-width="72px" label-align="right">
             <n-select
               v-model:value="invoiceFilter"
               :options="invoiceFilterOptions"
               class="w-[160px]!"
             />
           </field-row>
-          <field-row
-            label="打印"
-            label-width="72px"
-            label-align="right"
-          >
+          <field-row label="打印" label-width="72px" label-align="right">
             <n-select
               v-model:value="printedFilter"
               :options="PRINT_FILTER_OPTIONS"
@@ -587,14 +556,8 @@ const columns = computed<ProColumn[]>(() => [
                条件行末尾（ml-auto 右锚），放不下自动另起一行仍右对齐；表单 footer
                范式不变：清空在前、查询 primary 收尾最右 -->
           <div class="ml-auto flex items-center gap-2">
-            <n-button @click="clearFilters">
-              清空
-            </n-button>
-            <n-button
-              type="primary"
-              :loading="isFetching"
-              @click="applyFilters"
-            >
+            <n-button @click="clearFilters"> 清空 </n-button>
+            <n-button type="primary" :loading="isFetching" @click="applyFilters">
               查询
             </n-button>
           </div>
@@ -602,20 +565,12 @@ const columns = computed<ProColumn[]>(() => [
       </div>
     </template>
     <template #toolbar>
-      <n-button
-        type="primary"
-        @click="router.push('/sale/pos')"
-      >
-        去开单
-      </n-button>
+      <n-button type="primary" @click="router.push('/sale/pos')"> 去开单 </n-button>
     </template>
     <template #toolbar-right>
       <n-button @click="() => refetch()">
         <template #icon>
-          <ui-icon
-            name="refresh"
-            :size="14"
-          />
+          <ui-icon name="refresh" :size="14" />
         </template>
       </n-button>
     </template>
@@ -636,23 +591,24 @@ const columns = computed<ProColumn[]>(() => [
       :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
       :summary="listData?.totals ?? []"
       summary-label="合计"
+      @row-click="onRowClick"
     >
       <template #orderNo="{ row }">
+        <!-- .stop：单号链接是整页详情入口，不让行点击速览抽屉叠开 -->
         <n-button
           text
           type="primary"
           size="small"
           style="padding-left: 0"
-          @click="openDetail(row.id)"
+          @click.stop="openDetail(row.id)"
         >
           {{ row.orderNo }}
         </n-button>
       </template>
       <template #invoiceStatus="{ row }">
-        <span
-          v-if="invoiceViewOf(row).kind === 'none'"
-          style="color: var(--bp-text-faint)"
-        >—</span>
+        <span v-if="invoiceViewOf(row).kind === 'none'" style="color: var(--bp-text-faint)"
+          >—</span
+        >
         <n-tag
           v-else-if="invoiceViewOf(row).kind === 'pending'"
           type="warning"
@@ -673,16 +629,13 @@ const columns = computed<ProColumn[]>(() => [
         </n-tag>
       </template>
       <template #status="{ row }">
-        <n-tag
-          size="small"
-          :bordered="false"
-          :type="statusViewOf(row).type"
-        >
+        <n-tag size="small" :bordered="false" :type="statusViewOf(row).type">
           {{ statusViewOf(row).text }}
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <span class="inline-flex items-center gap-2">
+        <!-- .stop：操作列按钮（编辑/打印/⋯）不触发行点击速览抽屉 -->
+        <span class="inline-flex items-center gap-2" @click.stop>
           <n-button
             v-if="row.canEdit"
             text
@@ -707,21 +660,19 @@ const columns = computed<ProColumn[]>(() => [
             :options="menuOptionsOf(row)"
             @select="(key: string | number) => onMenuSelect(key, row)"
           >
-            <n-button
-              text
-              type="primary"
-              size="small"
-              aria-label="更多操作"
-            >
-              <ui-icon
-                name="more-horizontal"
-                :size="14"
-              />
+            <n-button text type="primary" size="small" aria-label="更多操作">
+              <ui-icon name="more-horizontal" :size="14" />
             </n-button>
           </n-dropdown>
         </span>
       </template>
     </pro-table>
+
+    <!-- 明细速览抽屉：行点击主从联动（开着切行即时换内容） -->
+    <order-peek-drawer
+      :order="peekOrder"
+      @close="peekOrder = null"
+    />
 
     <invoice-modal
       :open="invoiceModalId != null"

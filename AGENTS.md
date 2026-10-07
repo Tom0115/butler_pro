@@ -73,7 +73,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 | docs/conventions/api.md |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / DataTable / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 与设计 token（单源 tokens.ts / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/tailwind.md |
-| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，2026-10-04 起 EntryTable/table-kernel 已退役删除） | client/src/components/ui/pro-table/README.md（canonical） |
+| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，2026-10-04 起 EntryTable/table-kernel 退役，2026-10-07 doc-table 退役——只读文书/mini 表走 display 最小配置） | client/src/components/ui/pro-table/README.md（canonical） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
 | 测试约定与 e2e 护栏 | docs/conventions/testing.md |
 | 部署（compose / 备份 / 打印 / 针打坑） | docs/conventions/deployment.md |

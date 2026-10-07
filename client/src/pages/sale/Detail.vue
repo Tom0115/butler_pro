@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 销售单详情页（3.3，2026-09-28 落地，替代 SalesDetailDrawer 窄抽屉）：单 sheet + 分割线分区——
-// ①单头 ②明细 doc-table + 表外焊接合计条 ③金额区（收据式左 420px，与开单页结算区同起点）
+// ①单头 ②明细 ProTable + 合计条（2026-10-07 doc-table 退役，统一唯一表格物种） ③金额区（收据式左 420px，与开单页结算区同起点）
 // ④双栏（开票信息｜关联退货单）+ 底部操作栏（编辑/打印/开票/退换货/作废，口径与列表行内一致）
 defineOptions({ name: 'SaleDetail' });
 import { NButton, NTag, NSpin } from 'naive-ui';
@@ -19,6 +19,8 @@ import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
 import { cmpMoney, sumText } from '@/utils/money';
 import DocShell from '@/components/shells/DocShell.vue';
+import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProSummarySegment } from '@/components/ui/pro-table';
 import { SALES_STATUS_COLOR } from './constants';
 import InvoiceModal from './InvoiceModal.vue';
 
@@ -57,6 +59,42 @@ const netAmount = computed(() => detail.value?.invoiceSummary?.netAmount ?? '0.0
 const taxTotalText = computed(
   () => detail.value?.invoiceSummary?.taxAmount ?? detail.value?.taxTotal ?? '0.00',
 );
+
+// 明细列（doc-table 退役统一 ProTable display；弱值降噪经槽位降档：折扣率 100/税率 0/
+// 税额 0 是"有值但无业务含义"的默认值——真实可读可审、视觉退后，与速览抽屉同族）
+const itemColumns: ProColumn[] = [
+  { key: 'productName', title: '商品名称', minWidth: 200, format: (row) => String(row.productName ?? '') },
+  { key: 'productCode', title: '编码', width: 100, format: (row) => String(row.productCode ?? '—') },
+  { key: 'spec', title: '规格型号', width: 130, format: (row) => String(row.spec ?? '—') },
+  { key: 'unitName', title: '单位', width: 56, align: 'center', format: (row) => String(row.unitName ?? '—') },
+  { key: 'qty', title: '数量', width: 80, align: 'right', format: (row) => qtyText(row.qty as string) },
+  {
+    key: 'listPrice',
+    title: '单价',
+    width: 96,
+    align: 'right',
+    format: (row) => (row.listPrice == null ? '—' : money(row.listPrice as string)),
+  },
+  { key: 'discountRate', title: '折扣率', width: 80, align: 'right', slot: 'discountRate' },
+  { key: 'unitPrice', title: '折后单价', width: 100, align: 'right', format: (row) => money(row.unitPrice as string) },
+  { key: 'taxRate', title: '税率', width: 72, align: 'right', slot: 'taxRate' },
+  { key: 'taxAmount', title: '税额', width: 92, align: 'right', slot: 'taxAmount' },
+  { key: 'amount', title: '金额', width: 110, align: 'right', format: (row) => money(row.amount as string) },
+];
+const itemSummary = computed<ProSummarySegment[]>(() => [
+  { label: '数量', value: qtyText(qtyTotal.value) },
+  { label: '金额', value: money(netAmount.value) },
+  { label: '税额', value: money(taxTotalText.value) },
+]);
+
+// 关联退货 mini 表列（display 最小配置：无序号/无面板/无分页）
+const returnColumns: ProColumn[] = [
+  { key: 'returnNo', title: '退货单号', minWidth: 140, format: (row) => String(row.returnNo ?? '') },
+  { key: 'createdAt', title: '日期', width: 104, format: (row) => String(row.createdAt ?? '').slice(0, 10) },
+  { key: 'returnAmount', title: '退回', width: 90, align: 'right', format: (row) => money(row.returnAmount as string) },
+  { key: 'exchangeAmount', title: '换出', width: 90, align: 'right', format: (row) => money(row.exchangeAmount as string) },
+  { key: 'diffAmount', title: '差价', width: 100, align: 'right', slot: 'diffAmount' },
+];
 
 // 整单优惠（D8）：totalAmount 为折后净额（应收 = Σ行(金额+税额) − 优惠），折前 = 净额 + 优惠；
 // 无优惠时两行不展示（与应收恒等，纯噪音）
@@ -180,127 +218,40 @@ async function onCopySheet() {
         </div>
       </section>
 
-      <!-- ② 明细 + 表外焊接合计条 -->
+      <!-- ② 明细 + 合计条（ProTable display 最小配置；合计与旧焊接条同值：数量/金额/税额 + 已退 X 件注记） -->
       <section class="border-t border-(--tbl-border) px-6 py-4">
-        <table class="doc-table is-flush-bottom">
-          <colgroup>
-            <col style="width: 5%">
-            <col style="width: 17%">
-            <col style="width: 7%">
-            <col style="width: 10%">
-            <col style="width: 5%">
-            <col style="width: 8%">
-            <col style="width: 9%">
-            <col style="width: 8%">
-            <col style="width: 9%">
-            <col style="width: 8%">
-            <col style="width: 9%">
-            <col style="width: 12%">
-          </colgroup>
-          <thead>
-            <tr>
-              <th class="ctr">
-                #
-              </th>
-              <th>商品名称</th>
-              <th>编码</th>
-              <th>规格型号</th>
-              <th class="ctr">
-                单位
-              </th>
-              <th class="num">
-                数量
-              </th>
-              <th class="num">
-                单价
-              </th>
-              <th class="num">
-                折扣率
-              </th>
-              <th class="num">
-                折后单价
-              </th>
-              <th class="num">
-                税率
-              </th>
-              <th class="num">
-                税额
-              </th>
-              <th class="num">
-                金额
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(it, idx) in detail.items"
-              :key="it.id"
-            >
-              <td class="ctr">
-                {{ idx + 1 }}
-              </td>
-              <td :title="it.productName">
-                {{ it.productName }}
-              </td>
-              <td>{{ it.productCode ?? '—' }}</td>
-              <td>{{ it.spec ?? '—' }}</td>
-              <td class="ctr">
-                {{ it.unitName ?? '—' }}
-              </td>
-              <td class="num">
-                {{ qtyText(it.qty) }}
-              </td>
-              <td class="num">
-                {{ it.listPrice == null ? '—' : money(it.listPrice) }}
-              </td>
-              <td
-                class="num"
-                :class="{ 'is-weak': it.discountRate === 100 }"
-              >
-                {{ it.discountRate }}%
-              </td>
-              <td class="num">
-                {{ money(it.unitPrice) }}
-              </td>
-              <td
-                class="num"
-                :class="{ 'is-weak': it.taxRate === 0 }"
-              >
-                {{ it.taxRate }}%
-              </td>
-              <td
-                class="num"
-                :class="{ 'is-weak': it.taxRate === 0 }"
-              >
-                {{ money(it.taxAmount) }}
-              </td>
-              <td class="num">
-                {{ money(it.amount) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="flex h-[36px] items-center gap-[28px] border border-t-0 border-(--tbl-border) bg-(--tbl-header-bg) px-2 text-lg">
-          <span class="font-semibold">合计</span>
-          <span class="inline-flex items-baseline gap-1.5">
-            <span class="text-base text-muted">数量</span>
-            <span class="font-semibold tabular-nums">{{ qtyText(qtyTotal) }}</span>
-          </span>
-          <span class="inline-flex items-baseline gap-1.5">
-            <span class="text-base text-muted">金额</span>
-            <span class="font-semibold tabular-nums">{{ money(netAmount) }}</span>
-          </span>
-          <span class="inline-flex items-baseline gap-1.5">
-            <span class="text-base text-muted">税额</span>
-            <span class="font-semibold tabular-nums">{{ money(taxTotalText) }}</span>
-          </span>
-          <span
-            v-if="hasReturned"
-            class="ml-auto text-sm text-weak"
-          >
-            已退 {{ qtyText(detail.returnedQty!) }} 件
-          </span>
-        </div>
+        <pro-table
+          row-key="id"
+          caption="销售明细"
+          :columns="itemColumns"
+          :data="detail.items ?? []"
+          :loading="isFetching"
+          :column-settings="false"
+          :show-index="true"
+          :pagination="false"
+          :summary="itemSummary"
+          summary-label="合计"
+          :summary-note="hasReturned ? `已退 ${qtyText(detail.returnedQty!)} 件` : undefined"
+        >
+          <template #discountRate="{ row }">
+            <span
+              class="tabular-nums"
+              :class="{ 'text-weak': row.discountRate === 100 }"
+            >{{ row.discountRate }}%</span>
+          </template>
+          <template #taxRate="{ row }">
+            <span
+              class="tabular-nums"
+              :class="{ 'text-weak': row.taxRate === 0 }"
+            >{{ row.taxRate }}%</span>
+          </template>
+          <template #taxAmount="{ row }">
+            <span
+              class="tabular-nums"
+              :class="{ 'text-weak': row.taxRate === 0 }"
+            >{{ money(row.taxAmount) }}</span>
+          </template>
+        </pro-table>
       </section>
 
       <!-- ③ 金额区（收据式，左 420px 与开单页结算区同起点） -->
@@ -398,58 +349,22 @@ async function onCopySheet() {
           <h4 class="mb-2.5 text-base font-semibold">
             关联退货单
           </h4>
-          <table
+          <pro-table
             v-if="relatedReturns.length"
-            class="doc-table"
+            row-key="id"
+            caption="关联退货单"
+            :columns="returnColumns"
+            :data="relatedReturns"
+            :column-settings="false"
+            :pagination="false"
           >
-            <colgroup>
-              <col style="width: 34%">
-              <col style="width: 22%">
-              <col style="width: 15%">
-              <col style="width: 15%">
-              <col style="width: 14%">
-            </colgroup>
-            <thead>
-              <tr>
-                <th>退货单号</th>
-                <th>日期</th>
-                <th class="num">
-                  退回
-                </th>
-                <th class="num">
-                  换出
-                </th>
-                <th class="num">
-                  差价
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="r in relatedReturns"
-                :key="r.id"
-              >
-                <td class="tabular-nums">
-                  {{ r.returnNo }}
-                </td>
-                <td class="tabular-nums">
-                  {{ r.createdAt.slice(0, 10) }}
-                </td>
-                <td class="num">
-                  {{ money(r.returnAmount) }}
-                </td>
-                <td class="num">
-                  {{ money(r.exchangeAmount) }}
-                </td>
-                <td
-                  class="num"
-                  :class="diffClass(r.diffAmount)"
-                >
-                  {{ money(r.diffAmount) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+            <template #diffAmount="{ row }">
+              <span
+                class="tabular-nums"
+                :class="diffClass(row.diffAmount)"
+              >{{ money(row.diffAmount) }}</span>
+            </template>
+          </pro-table>
           <span
             v-else
             class="block py-2 text-sm text-weak"

@@ -108,7 +108,8 @@ export const fontSize = {
   xxxl: '28px',
 } as const;
 
-// 表格族刻度（--tbl-* 的值源）：ProTable（--pt-* 别名）与 .doc-table 共饮；
+// 表格族刻度（--tbl-* 的值源）：ProTable（--pt-* 别名）唯一消费（2026-10-07 doc-table
+// 退役，唯一表格物种）；
 // 密度种子在此归口（seed 控制密度全档）。颜色类 token 不在此重复，直接引 semantic
 export const table = {
   rowHeight: seed.tableRowHeight,

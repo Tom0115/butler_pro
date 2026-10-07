@@ -11,10 +11,10 @@
 |---|---|
 | 列表/查询展示（排序/选择/分页/固定列） | **ProTable（display）** |
 | 开单明细、单据行内录入（键盘流/候选/校验标记/固定行文档） | **ProTable（entry）** |
-| 只读文书（单据详情明细、mini 表） | `.doc-table` 工具类 |
+| 只读文书 / mini 表（单据详情明细、关联单据、抽屉速览） | **ProTable（display 最小配置）**：`:column-settings="false"` + `:pagination="false"`（序号按需 `:show-index`）；弱值降噪走槽位 `text-weak` |
 | 打印视图（精确分页/物理墨） | 原生 `<table>` + 打印 CSS |
 
-**唯一表格物种**（2026-10-04 大统一完成）：AG Grid DataTable、EntryTable、table-kernel 已全部退役删除（用户决策），一切页面归一 ProTable。
+**唯一表格物种**（2026-10-04 大统一；2026-10-07 `.doc-table` 工具类退役补全）：AG Grid DataTable、EntryTable、table-kernel 已全部退役删除，只读文书类也随之归一——一切页面（除打印豁免）归一 ProTable。
 
 ## 2. 架构分层
 

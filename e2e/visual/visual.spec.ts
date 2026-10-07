@@ -58,6 +58,16 @@ test('销售单详情（经列表单号链接进入）', async ({ page }) => {
   await expect(page).toHaveScreenshot('sale-detail.png');
 });
 
+test('销售明细速览抽屉（行点击主从联动）', async ({ page }) => {
+  await page.goto('/sale/list');
+  await settle(page);
+  // 点状态格（非链接非操作列）触发行点击——单号链接会进整页详情
+  await page.getByText('已出库', { exact: true }).first().click();
+  await page.waitForSelector('.n-drawer');
+  await settle(page, 600);
+  await expect(page).toHaveScreenshot('sale-peek-drawer.png');
+});
+
 test('商品列表（分类面板 + 表格）', async ({ page }) => {
   await page.goto('/product/list');
   await settle(page);
