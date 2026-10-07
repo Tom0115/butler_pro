@@ -22,7 +22,7 @@ styles/tokens.ts（唯一物理源：色板 palette + 语义层 semantic + 圆�
 
 > 圆角公式（2026-10-05 对齐 shadcn v4 globals.css 源码，实抓）：基准 `--radius: 10px`，
 > 派生 **sm = ×0.6 = 6 / md = ×0.8 = 8 / lg = ×1.0 = 10 / xl = ×1.4 = 14**（inner-xl = xl−1 边框内径）。
-> 其他 shadcn 源码映射：控件高度 36/32/40（Button/Input 的 h-9/h-8/h-10）→ naive heightMedium/Small；
+> 其他 shadcn 源码映射：控件高度 36/28/40（默认 36 = shadcn h-9；small 28 = naive 原生回退，2026-10-05 用户走查"组件变大"定稿——shadcn 32 令 small 失密度语义且与默认档层级只差 4px；large 40 同两家）→ naive heightMedium/Small；
 > 控件圆角 8（rounded-md）→ naive borderRadius；Dialog 内距 24（p-6）+ 圆角 10（rounded-lg）；divider = zinc-200（Separator bg-border）；
 > Table display 格距 12（2026-10-05 刻度走廊所需从 px-2 8px 上调，AG Grid 同值 16px 参照）/ 表头 500（font-medium）。有意差异保留：正文 14px（CJK 决策）、主色蓝、页签贴片式、**输入焦点环 naive 默认 2px@30%**（shadcn 3px@50% 观感偏重）、**Tag 圆角 xs 固定档 4px**（shadcn Badge rounded-full 药丸在全站状态签上过圆、6px 仍不协调，2026-10-05 用户两连走查定稿不跟随）。
 

@@ -20,10 +20,12 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       // 圆角：md = 控件默认（shadcn rounded-md = 8），sm = 小件（shadcn rounded-sm = 6）
       borderRadius: radius.md,
       borderRadiusSmall: radius.sm,
-      // 控件高度（shadcn Button/Input 源码：h-9 = 36 默认 / h-8 = 32 sm / h-10 = 40 lg，
-      // heightLarge 40 与 naive 默认一致不动）
+      // 控件高度：默认档 36（shadcn Button/Input h-9，表单主力触控刻度，整站语言锚点）；
+      // small 档 28（naive 原生 small——2026-10-05 用户走查"组件都变大了"定稿回退：
+      // shadcn 的 32 令 small 失去密度语义且与默认档只差 4px 层级难辨，回 8px 差的
+      // 28 = 有出处（naive 默认）+ 工具栏/筛选区还密度；heightLarge 40 同两家不动）
       heightMedium: '36px',
-      heightSmall: '32px',
+      heightSmall: '28px',
       // 中性骨架：边框/分隔线/各面底色/文字三档（zinc 阶）。
       // divider 归强线档（shadcn Separator = bg-border = zinc-200，结构性分隔）
       borderColor: semantic.line,
