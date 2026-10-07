@@ -379,7 +379,11 @@ const columns = computed<ProColumn[]>(() => [
            展开区（开票筛选，低频收纳）由本页渲染在筛选容器层 = 全宽 + 文档流推挤
            表格，不困在 SearchBar 盒宽里也不走定位 -->
       <div class="flex flex-wrap justify-between gap-3">
-        <field-row label="单据日期">
+        <field-row
+          label="单据日期"
+          label-width="72px"
+          label-align="right"
+        >
           <n-date-picker
             :formatted-value="dateRange"
             type="daterange"
@@ -416,76 +420,101 @@ const columns = computed<ProColumn[]>(() => [
         v-show="advOpen"
         class="mt-3 flex flex-col gap-3"
       >
+        <!-- 条件组（2026-10-07 用户定稿）：field-row 化——label 列 72px 统一宽 +
+             右对齐贴控件（行内条件组通行式），控件一律 160px 等宽整齐；日期行同参同轴。
+             宽度类带 ! 后缀：naive 组件根有未分层 width 声明，压过 utilities 层的
+             普通类（家规：utilities 层 < 未分层样式，被压用 !） -->
         <div class="flex flex-wrap items-center gap-x-8 gap-y-2.5">
-          <div class="flex items-center gap-2">
-            <span class="whitespace-nowrap text-muted">状态</span>
+          <field-row
+            label="状态"
+            label-width="72px"
+            label-align="right"
+          >
             <n-select
               :value="status ?? 'all'"
               :options="statusOptions"
-              style="width: 120px"
+              class="w-[160px]!"
               @update:value="onStatusSelect"
             />
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="whitespace-nowrap text-muted">客户</span>
+          </field-row>
+          <field-row
+            label="客户"
+            label-width="72px"
+            label-align="right"
+          >
             <customer-select
               v-model:value="filterCustomerId"
               allow-clear
               include-disabled
               placeholder="全部客户"
-              style="width: 200px"
+              class="w-[160px]!"
             />
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="whitespace-nowrap text-muted">商品名称</span>
+          </field-row>
+          <field-row
+            label="商品名称"
+            label-width="72px"
+            label-align="right"
+          >
             <n-input
               v-model:value="productNameDraft"
               clearable
               placeholder="模糊匹配"
-              style="width: 160px"
+              class="w-[160px]!"
               @keyup.enter="applyFilters"
             />
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="whitespace-nowrap text-muted">商品编号</span>
+          </field-row>
+          <field-row
+            label="商品编号"
+            label-width="72px"
+            label-align="right"
+          >
             <n-input
               v-model:value="productCodeDraft"
               clearable
               placeholder="模糊匹配"
-              style="width: 140px"
+              class="w-[160px]!"
               @keyup.enter="applyFilters"
             />
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="whitespace-nowrap text-muted">规格型号</span>
+          </field-row>
+          <field-row
+            label="规格型号"
+            label-width="72px"
+            label-align="right"
+          >
             <n-input
               v-model:value="specDraft"
               clearable
               placeholder="模糊匹配"
-              style="width: 160px"
+              class="w-[160px]!"
               @keyup.enter="applyFilters"
             />
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="whitespace-nowrap text-muted">业务员</span>
+          </field-row>
+          <field-row
+            label="业务员"
+            label-width="72px"
+            label-align="right"
+          >
             <n-select
               v-model:value="filterCreatorId"
               :options="creatorOptions"
               clearable
               placeholder="不限"
-              style="width: 120px"
+              class="w-[160px]!"
             />
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="whitespace-nowrap text-muted">开票</span>
+          </field-row>
+          <field-row
+            label="开票"
+            label-width="72px"
+            label-align="right"
+          >
             <n-select
               v-model:value="invoiceFilter"
               :options="invoiceFilterOptions"
               placeholder="不限"
               clearable
-              style="width: 160px"
+              class="w-[160px]!"
             />
-          </div>
+          </field-row>
           <!-- 操作落点（2026-10-07 用户定稿）：与条件同住一个 wrap 行——放得下就落在
                条件行末尾（ml-auto 右锚），放不下自动另起一行仍右对齐；表单 footer
                范式不变：清空在前、查询 primary 收尾最右 -->
