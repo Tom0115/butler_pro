@@ -1,10 +1,10 @@
 import type { GlobalThemeOverrides } from 'naive-ui';
-import { fontFamily, palette, radius, semantic, shadow } from './tokens';
+import { fontFamily, palette, radius, seed, semantic, shadow } from './tokens';
 
 // naive-ui 主题覆盖：App.vue 的 n-config-provider 与 api/toast.ts 的 discrete API 共用
 // （discrete 实例在组件树外，此前主题覆盖对它失效——toast 一直是 naive 默认皮）。
-// 全部取值自 styles/tokens.ts 单源；naive 对颜色做 JS 运算（hover 态合成等），
-// 因此这里必须是具体 hex 而非 var()
+// 全部取值自 styles/tokens/（seed 种子 + semantic 语义层）；naive 对颜色做 JS 运算
+// （hover 态合成等），因此这里必须是具体 hex 而非 var()
 export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
   return {
     common: {
@@ -17,15 +17,14 @@ export function buildNaiveThemeOverrides(): GlobalThemeOverrides {
       errorColorHover: semantic.errorHover,
       errorColorPressed: semantic.errorPressed,
       errorColorSuppl: semantic.errorHover,
-      // 圆角：md = 控件默认（shadcn rounded-md = 8），sm = 小件（shadcn rounded-sm = 6）
+      // 圆角：md = 控件默认，sm = 小件（档位清单见 tokens/semantic.ts radius）
       borderRadius: radius.md,
       borderRadiusSmall: radius.sm,
-      // 控件高度：默认档 36（shadcn Button/Input h-9，表单主力触控刻度，整站语言锚点）；
-      // small 档 28（naive 原生 small——2026-10-05 用户走查"组件都变大了"定稿回退：
-      // shadcn 的 32 令 small 失去密度语义且与默认档只差 4px 层级难辨，回 8px 差的
-      // 28 = 有出处（naive 默认）+ 工具栏/筛选区还密度；heightLarge 40 同两家不动）
-      heightMedium: '36px',
-      heightSmall: '28px',
+      // 控件高度三档（密度种子归口 seed：默认 36 表单主力，small 28 =
+      // naive 原生 small——2026-10-05 用户走查"组件都变大了"定稿回退：与默认档
+      // 保持 8px 差才有密度层次，工具栏/筛选区靠它还密度；large 40 不动）
+      heightMedium: seed.controlHeightMedium,
+      heightSmall: seed.controlHeightSmall,
       // 中性骨架：边框/分隔线/各面底色/文字三档（zinc 阶）。
       // divider 归强线档（shadcn Separator = bg-border = zinc-200，结构性分隔）
       borderColor: semantic.line,

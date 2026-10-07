@@ -1,0 +1,105 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// 关键路由视觉基线（路由清单见 config 注释）。数据取自开发库（今日/本月视图），
+// 同一自然日内基线稳定；跨天日期位漂移属预期，届时更新基线。
+// admin 密码为用户自设（AGENTS 约定 123456），测试只读不改。
+
+async function login(page: Page) {
+  await page.goto('/login');
+  await page.getByPlaceholder('用户名').fill('admin');
+  await page.getByPlaceholder('密码').fill('123456');
+  await page.getByRole('button', { name: '登 录' }).click();
+  await page.waitForURL('/');
+}
+
+// 通用收尾等待：网络静默 + 字体就绪（fontsource 可变字重加载影响字形抗锯齿）+ 少量渲染缓冲
+async function settle(page: Page, ms = 400) {
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.waitForTimeout(ms);
+}
+
+test.beforeEach(async ({ page }) => {
+  // 冻结动画与光标：过渡/闪烁（骨架 shimmer、naive 过渡、输入光标）都是像素级
+  // 非确定性来源，冻结在终态后同一页面两次截图恒等
+  await page.addInitScript(() => {
+    const style = document.createElement('style');
+    style.textContent =
+      '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}';
+    document.documentElement.append(style);
+  });
+});
+
+test('登录页', async ({ page }) => {
+  await page.goto('/login');
+  await settle(page);
+  await expect(page).toHaveScreenshot('login.png');
+});
+
+test('首页 Dashboard（echarts）', async ({ page }) => {
+  await login(page);
+  await page.waitForSelector('canvas');
+  await page.waitForTimeout(800);
+  await expect(page).toHaveScreenshot('dashboard.png');
+});
+
+test('销售开单 POS', async ({ page }) => {
+  await login(page);
+  await page.goto('/sale/pos');
+  await settle(page, 600);
+  await expect(page).toHaveScreenshot('sale-pos.png');
+});
+
+test('销售单列表', async ({ page }) => {
+  await login(page);
+  await page.goto('/sale/list');
+  await settle(page);
+  await expect(page).toHaveScreenshot('sale-list.png');
+});
+
+test('销售单详情（经列表单号链接进入）', async ({ page }) => {
+  await login(page);
+  await page.goto('/sale/list');
+  await settle(page);
+  await page.getByText(/^XS\d{8}-\d+$/).first().click();
+  await page.waitForURL(/\/sale\/detail\/\d+/);
+  await settle(page);
+  await expect(page).toHaveScreenshot('sale-detail.png');
+});
+
+test('商品列表（分类面板 + 表格）', async ({ page }) => {
+  await login(page);
+  await page.goto('/product/list');
+  await settle(page);
+  await expect(page).toHaveScreenshot('product-list.png');
+});
+
+test('商品导入弹层', async ({ page }) => {
+  await login(page);
+  await page.goto('/product/list');
+  await settle(page);
+  await page.getByRole('button', { name: '导入' }).first().click();
+  await settle(page, 300);
+  await expect(page).toHaveScreenshot('product-import-modal.png');
+});
+
+test('实时库存', async ({ page }) => {
+  await login(page);
+  await page.goto('/inventory/stock');
+  await settle(page);
+  await expect(page).toHaveScreenshot('inventory-stock.png');
+});
+
+test('销售报表', async ({ page }) => {
+  await login(page);
+  await page.goto('/report/sales');
+  await settle(page);
+  await expect(page).toHaveScreenshot('report-sales.png');
+});
+
+test('统一表格演示页（token 密度最高）', async ({ page }) => {
+  await login(page);
+  await page.goto('/dev/pro-table');
+  await settle(page, 600);
+  await expect(page).toHaveScreenshot('dev-pro-table.png');
+});

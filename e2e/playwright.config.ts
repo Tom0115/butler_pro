@@ -9,6 +9,8 @@ import { defineConfig } from '@playwright/test';
 //   PostgreSQL + client dev server，webServer 配置按需调整（2026-09-22 删除旧框架遗留的 full-flow.spec.ts）
 export default defineConfig({
   testDir: '.',
+  // visual/ 是独立 config 的另一套护栏（真实 dev 环境视觉回归），不归本 config 管
+  testIgnore: /visual/,
   outputDir: 'out',
   timeout: 120_000,
   expect: { timeout: 10_000 },

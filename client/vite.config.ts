@@ -5,9 +5,12 @@ import tailwindcss from '@tailwindcss/vite';
 import AutoImport from 'unplugin-auto-import/vite';
 import Components from 'unplugin-vue-components/vite';
 import { NaiveUiResolver } from 'unplugin-vue-components/resolvers';
+import { butlerThemeVars } from './scripts/theme-vars-plugin.ts';
 
 export default defineConfig({
   plugins: [
+    // tokens → theme-vars.css 的 dev 联动（启动生成 + tokens 变更时重生成）
+    butlerThemeVars(),
     tailwindcss(),
     vue(),
     AutoImport({

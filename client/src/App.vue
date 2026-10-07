@@ -4,9 +4,9 @@ import AppErrorBoundary from './components/layout/AppErrorBoundary.vue';
 import { buildNaiveThemeOverrides } from './styles/naive-theme';
 defineOptions({ name: 'App' });
 
-// shadcn zinc 主题 + 蓝 accent：zinc 中性骨架 + blue-600 交互 accent（2026-10-04 定稿）。
-// 覆盖面与取值单源在 styles/tokens.ts（naive-theme.ts 组装、css-vars.ts 注入 :root），
-// 改色只改 tokens.ts 一处
+// zinc 中性骨架 + blue-600 交互 accent（2026-10-04 定稿）。覆盖面与取值单源在
+// styles/tokens/（naive-theme.ts 组装 themeOverrides、theme-vars.css 生成 :root
+// 值集），改色只改 tokens 一处
 const themeOverrides = buildNaiveThemeOverrides();
 </script>
 

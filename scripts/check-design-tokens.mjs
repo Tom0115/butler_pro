@@ -1,9 +1,14 @@
-// 设计 token 守护（挂 pnpm lint，2026-10-04 样式架构统一的防回潮闸）
-// 规则一：client/src 禁散写颜色 hex 与 black-alpha 阶——颜色唯一物理源是 styles/tokens.ts
-// 规则二：client/src 禁 black 透明度阶工具类（text-black/45 等，应使用 zinc 阶）
+// 设计 token 守护（挂 pnpm lint，防回潮闸；2026-10-07 架构重立后升 v2）
+// 规则一：client/src 禁散写颜色 hex 与 black-alpha 阶——颜色唯一物理源是 styles/tokens/
+// 规则二：client/src 禁 black 透明度阶工具类（text-black/45 等，应使用语义 token）
 // 规则三：.vue <style> 与 .css 禁「星号紧跟斜杠」的注释毒序列（提前闭合 CSS 注释、
 //          毒化后续整条规则——坑 53，e2e 空态用例曾靠它抓获）
+// 规则四：生成物新鲜度——styles/theme-vars.css 必须与 styles/tokens/ 派生结果一致
+//          （改 tokens 忘了 pnpm tokens:build = 红；dev 下 vite 插件会自动再生成）
+// 规则五：var 名白名单——src 引用的 var(--bp-…) 与 var(--tbl-…) 必须在
+//          theme-vars.css 声明清单内（拼写错 = 静默失效、错色/错刻度难查）
 // 白名单：styles/ 目录（token 源头）；打印体系（物理墨/宋体有独立色彩规则，文档明确豁免）
+import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -32,13 +37,35 @@ function walk(dir, out = []) {
 }
 
 const violations = [];
+
+// 规则四：生成物新鲜度（先跑——生成器失败时后续白名单校验无意义）
+const fresh = spawnSync(process.execPath, ['client/scripts/generate-theme-vars.ts', '--check'], {
+  cwd: ROOT,
+  encoding: 'utf8',
+});
+if (fresh.status !== 0) {
+  violations.push(String(fresh.stderr || fresh.stdout || '生成器运行失败').trim());
+}
+
+// 规则五的数据：从 theme-vars.css 的 :root 行提取已声明变量名
+const themeVarsCss = readFileSync(join(SRC, 'styles', 'theme-vars.css'), 'utf8');
+const rootLine = themeVarsCss.split(/\r?\n/).find((l) => l.startsWith(':root{')) ?? '';
+const declaredVars = new Set([...rootLine.matchAll(/(--[a-z][a-z0-9-]*):/g)].map((m) => m[1]));
+// src 引用的 var(--bp-…/--tbl-…) 名（--pt-* 是 ProTable 组件内部命名空间，不在辖内）
+const VAR_REF_RE = /var\(\s*(--(?:bp|tbl)-[a-z0-9-]+)/g;
+
 for (const file of walk(SRC)) {
   if (WHITELIST.some((w) => file === w || file.startsWith(w + '\\') || file.startsWith(w + '/'))) continue;
   const text = readFileSync(file, 'utf8');
   const rel = relative(ROOT, file);
   text.split(/\r?\n/).forEach((line, i) => {
-    if (HEX_RE.test(line)) violations.push(`${rel}:${i + 1} 散写颜色 hex（颜色唯一源 = styles/tokens.ts）: ${line.trim().slice(0, 90)}`);
-    if (BLACK_ALPHA_RE.test(line)) violations.push(`${rel}:${i + 1} black 透明度阶（应使用 zinc 阶）: ${line.trim().slice(0, 90)}`);
+    if (HEX_RE.test(line)) violations.push(`${rel}:${i + 1} 散写颜色 hex（颜色唯一源 = styles/tokens/）: ${line.trim().slice(0, 90)}`);
+    if (BLACK_ALPHA_RE.test(line)) violations.push(`${rel}:${i + 1} black 透明度阶（应使用语义 token）: ${line.trim().slice(0, 90)}`);
+    for (const m of line.matchAll(VAR_REF_RE)) {
+      if (!declaredVars.has(m[1])) {
+        violations.push(`${rel}:${i + 1} 未声明的语义变量 var(${m[1]})（不在 theme-vars.css 清单内，拼写错会静默失效）`);
+      }
+    }
   });
   // 注释毒序列只查样式区（模板/script 里的正则量词 -*/ 是合法语法）
   if (file.endsWith('.css')) {

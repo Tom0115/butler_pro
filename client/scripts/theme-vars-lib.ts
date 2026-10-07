@@ -1,14 +1,22 @@
-import { fontFamily, fontSize, radius, semantic, shadow, table } from './tokens';
+// ============================================================================
+// tokens → theme-vars.css 的构建库（2026-10-07 样式架构重立）：
+// 旧 css-vars.ts 运行时注入退役，改为构建期生成静态 CSS（committed 生成物）——
+// 值在 CSS 文件里可见可 diff、层叠走正统规则（未分层 @import 压过 @layer theme
+// 默认值）、暗色模式届时是纯 CSS 块（.dark 值集）而非运行时重注入。
+// 变量清单与旧注入逐项等价（P1 承诺零视觉变化）；声明在 :root 沿 DOM 树继承，
+// teleport 到 body 的浮层同饮一源（坑 ㉛ 根治位保持）。
+// 消费方：generate-theme-vars.ts（CLI，node 原生 strip-types）与
+// theme-vars-plugin.ts（vite dev 联动）。
+// ============================================================================
 
-// :root CSS 变量注入（--bp-*/--tbl-*/--font-sans 一口井）。
-// 为什么运行时注入而非静态 CSS：物理源在 tokens.ts（naive 侧需要 JS 值做色彩运算），
-// CSS 文件无法 import TS——注入是唯一不做双写的桥。
-// 作用域：注入为未分层样式，层叠上压过 @layer theme 的默认值；声明在 :root，
-// 沿 DOM 树继承可达一切子树——teleport 到 body 的浮层也吃得到（坑 ㉛ 的根治位，
-// 浮层组件不再需要自持镜像声明）。
-// tokens.ts 变更后 Vite 走全页 reload（无 HMR 边界接受），重注无半旧半新态
-function buildCssVarText(): string {
-  const vars: Array<[string, string]> = [
+import { fileURLToPath } from 'node:url';
+import { writeFileSync } from 'node:fs';
+import { fontFamily, fontSize, radius, semantic, shadow, table } from '../src/styles/tokens/index.ts';
+
+export const OUTPUT_PATH = fileURLToPath(new URL('../src/styles/theme-vars.css', import.meta.url));
+
+function buildVarPairs(): Array<[string, string]> {
+  return [
     // 交互色链
     ['--bp-primary', semantic.primary],
     ['--bp-primary-hover', semantic.primaryHover],
@@ -66,8 +74,19 @@ function buildCssVarText(): string {
     ['--tbl-row-hover', 'var(--bp-surface-muted)'],
     ['--tbl-font-size', 'var(--bp-text-base)'],
   ];
+}
+
+export function buildThemeVarsCss(): string {
   return [
-    `:root{${vars.map(([name, value]) => `${name}:${value}`).join(';')}}`,
+    '/* ===========================================================================',
+    '   本文件是生成物（GENERATED）——由 client/scripts/generate-theme-vars.ts 从',
+    '   src/styles/tokens/ 产出，勿手改：改 tokens 后跑 pnpm tokens:build（dev 下',
+    '   vite 插件已自动重生成，pre-commit 有新鲜度守护）。',
+    '   为什么是静态文件而非运行时注入：值在 CSS 里可见可 diff；未分层声明压过',
+    '   @layer theme 默认值；:root 沿 DOM 树继承，teleport 浮层同饮一源（坑 ㉛）。',
+    '   暗色模式预留：届时在 .dark {} 块生成第二套值集 + naive darkTheme，架构不动。',
+    '   =========================================================================== */',
+    `:root{${buildVarPairs().map(([name, value]) => `${name}:${value}`).join(';')}}`,
     // naive 的 discrete API（toast）挂载 _styles/global 静态样式表给 body 写死默认栈
     // （v-sans…，不看 themeOverrides）——v-sans 系统不存在一直回退 system-ui，Inter
     // 从未真正落到正文。html body 高优先级压过它（同为无层级样式，特异性取胜且不怕重挂载）
@@ -75,12 +94,6 @@ function buildCssVarText(): string {
   ].join('\n');
 }
 
-// main.ts 在 mount 前同步调用一次；幂等（热启动/重复调用先移除旧标签）
-export function installThemeVars() {
-  const id = 'bp-theme-vars';
-  document.getElementById(id)?.remove();
-  const style = document.createElement('style');
-  style.id = id;
-  style.textContent = buildCssVarText();
-  document.head.prepend(style);
+export function writeThemeVars(): void {
+  writeFileSync(OUTPUT_PATH, buildThemeVarsCss() + '\n', 'utf8');
 }

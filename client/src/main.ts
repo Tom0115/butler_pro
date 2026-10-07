@@ -2,12 +2,10 @@ import piniaPluginPersistedstate from 'pinia-plugin-persistedstate';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import App from './App.vue';
 import router from './router';
-import { installThemeVars } from './styles/css-vars';
 import './styles/index.css';
 
-// 语义 token（--bp-*/--tbl-*）mount 前注入 :root——工具类经 @theme inline 编译为
-// var() 引用，晚于首帧注入会闪无样式；必须先于 createApp 执行
-installThemeVars();
+// 语义 token（--bp-*/--tbl-*）经 styles/theme-vars.css 静态注入（生成物随构建
+// 打包，构建期已就位——无运行时注入时序问题）
 
 const queryClient = new QueryClient({
   defaultOptions: {
