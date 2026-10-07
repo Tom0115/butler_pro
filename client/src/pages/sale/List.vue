@@ -620,120 +620,108 @@ const columns = computed<ProColumn[]>(() => [
       </n-button>
     </template>
 
-    <!-- 表格 + 表底合计条（合计恒在视口底） -->
-    <div class="flex min-h-0 flex-1 flex-col">
-      <pro-table
-        v-model:page="page"
-        v-model:page-size="pageSize"
-        class="min-h-0 flex-1"
-        row-key="id"
-        persistence-key="sale.list"
-        caption="销售单列表"
-        remote
-        :columns="columns"
-        :data="listData?.list ?? []"
-        :loading="isFetching"
-        :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
-      >
-        <template #orderNo="{ row }">
+    <!-- 表格：合计走 ProTable 内建表外合计条（与列解耦，恒在分页条上方），
+         totals 由服务端聚合（筛选全量口径，非当前页） -->
+    <pro-table
+      v-model:page="page"
+      v-model:page-size="pageSize"
+      class="min-h-0 flex-1"
+      row-key="id"
+      persistence-key="sale.list"
+      caption="销售单列表"
+      remote
+      :columns="columns"
+      :data="listData?.list ?? []"
+      :loading="isFetching"
+      :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+      :summary="listData?.totals ?? []"
+      summary-label="合计"
+    >
+      <template #orderNo="{ row }">
+        <n-button
+          text
+          type="primary"
+          size="small"
+          style="padding-left: 0"
+          @click="openDetail(row.id)"
+        >
+          {{ row.orderNo }}
+        </n-button>
+      </template>
+      <template #invoiceStatus="{ row }">
+        <span
+          v-if="invoiceViewOf(row).kind === 'none'"
+          style="color: var(--bp-text-faint)"
+        >—</span>
+        <n-tag
+          v-else-if="invoiceViewOf(row).kind === 'pending'"
+          type="warning"
+          size="small"
+          :bordered="false"
+          :title="invoiceViewOf(row).title"
+        >
+          待开
+        </n-tag>
+        <n-tag
+          v-else
+          type="success"
+          size="small"
+          :bordered="false"
+          :title="invoiceViewOf(row).title"
+        >
+          {{ invoiceViewOf(row).invoiceType }}
+        </n-tag>
+      </template>
+      <template #status="{ row }">
+        <n-tag
+          size="small"
+          :bordered="false"
+          :type="statusViewOf(row).type"
+        >
+          {{ statusViewOf(row).text }}
+        </n-tag>
+      </template>
+      <template #actions="{ row }">
+        <span class="inline-flex items-center gap-2">
           <n-button
+            v-if="row.canEdit"
             text
             type="primary"
             size="small"
-            style="padding-left: 0"
-            @click="openDetail(row.id)"
+            @click="router.push(`/sale/edit/${row.id}`)"
           >
-            {{ row.orderNo }}
+            编辑
           </n-button>
-        </template>
-        <template #invoiceStatus="{ row }">
-          <span
-            v-if="invoiceViewOf(row).kind === 'none'"
-            style="color: var(--bp-text-faint)"
-          >—</span>
-          <n-tag
-            v-else-if="invoiceViewOf(row).kind === 'pending'"
-            type="warning"
+          <n-button
+            v-if="row.status === 'completed'"
+            text
+            type="primary"
             size="small"
-            :bordered="false"
-            :title="invoiceViewOf(row).title"
+            @click="onPrint(row.id)"
           >
-            待开
-          </n-tag>
-          <n-tag
-            v-else
-            type="success"
-            size="small"
-            :bordered="false"
-            :title="invoiceViewOf(row).title"
+            打印
+          </n-button>
+          <n-dropdown
+            v-if="menuOptionsOf(row).length > 0"
+            trigger="click"
+            :options="menuOptionsOf(row)"
+            @select="(key: string | number) => onMenuSelect(key, row)"
           >
-            {{ invoiceViewOf(row).invoiceType }}
-          </n-tag>
-        </template>
-        <template #status="{ row }">
-          <n-tag
-            size="small"
-            :bordered="false"
-            :type="statusViewOf(row).type"
-          >
-            {{ statusViewOf(row).text }}
-          </n-tag>
-        </template>
-        <template #actions="{ row }">
-          <span class="inline-flex items-center gap-2">
             <n-button
-              v-if="row.canEdit"
               text
               type="primary"
               size="small"
-              @click="router.push(`/sale/edit/${row.id}`)"
+              aria-label="更多操作"
             >
-              编辑
+              <ui-icon
+                name="more-horizontal"
+                :size="14"
+              />
             </n-button>
-            <n-button
-              v-if="row.status === 'completed'"
-              text
-              type="primary"
-              size="small"
-              @click="onPrint(row.id)"
-            >
-              打印
-            </n-button>
-            <n-dropdown
-              v-if="menuOptionsOf(row).length > 0"
-              trigger="click"
-              :options="menuOptionsOf(row)"
-              @select="(key: string | number) => onMenuSelect(key, row)"
-            >
-              <n-button
-                text
-                type="primary"
-                size="small"
-                aria-label="更多操作"
-              >
-                <ui-icon
-                  name="more-horizontal"
-                  :size="14"
-                />
-              </n-button>
-            </n-dropdown>
-          </span>
-        </template>
-      </pro-table>
-      <!-- 表底合计条：合计恒在视口底 -->
-      <div class="flex flex-none items-center px-4 py-1.5">
-        <div class="flex items-center gap-6">
-          <span
-            v-for="t in listData?.totals"
-            :key="t.label"
-            class="text-sm"
-          >
-            <span class="text-weak">{{ t.label }}：</span>
-            <span class="font-semibold">{{ t.value }}</span>
-          </span>
-        </div>
-      </div>
-    </div>
+          </n-dropdown>
+        </span>
+      </template>
+    </pro-table>
 
     <invoice-modal
       :open="invoiceModalId != null"

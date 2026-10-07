@@ -127,13 +127,18 @@ export class SaleService {
         take: query.pageSize,
       }),
       this.prisma.salesOrder.count({ where }),
-      // 表尾合计：当前筛选全量（非当前页）
-      this.prisma.salesOrder.aggregate({ _sum: { totalAmount: true }, where }),
+      // 合计（当前筛选全量，非当前页）：应收 + 优惠一次聚合；折前 ≡ 应收 + 优惠
+      // 恒等式冗余不单列；单数即 total——对账结论区自含，不依赖分页器元数据
+      this.prisma.salesOrder.aggregate({ _sum: { totalAmount: true, discountAmount: true }, where }),
     ]);
     return {
       list: rows.map((r) => ({ ...this.headDto(r), items: undefined })),
       total,
-      totals: [{ label: '金额合计', value: moneyText(dec(agg._sum.totalAmount ?? '0')) }],
+      totals: [
+        { label: '单数', value: String(total) },
+        { label: '应收', value: moneyText(dec(agg._sum.totalAmount ?? '0')) },
+        { label: '优惠', value: moneyText(dec(agg._sum.discountAmount ?? '0')) },
+      ],
     };
   }
 
