@@ -87,10 +87,18 @@ const shortcut = ref<DateShortcut | null>('thisMonth');
 function onShortcut(v: DateShortcut) {
   shortcut.value = v;
   dateRange.value = rangeOf(v);
+  applyDate();
 }
 function onDateRange(v: [string, string] | null) {
   dateRange.value = v;
   shortcut.value = matchShortcut(v);
+  applyDate();
+}
+// 日期即改即查（2026-10-06 用户定稿）：日期是高频对账窗口，不进表单草稿——变更只补丁
+// 应用快照的日期位（其他已应用条件保持原样，不扫入半填草稿），立即回第 1 页
+function applyDate() {
+  applied.value = { ...applied.value, dateRange: dateRange.value };
+  setPage(1);
 }
 // 开票筛选（D11）：值域混排状态（未开票/待开票/已开票）与票种（普票/专票）——
 // 状态管"跟进清单"，票种管"专票台账"，一个下拉两条路都通
@@ -126,11 +134,10 @@ const statusOptions = SALES_STATUS_OPTIONS.map((s) => ({ label: s.label, value: 
 
 // ---- 表单模式：草稿层（控件绑定）→ 应用快照（唯一进 queryKey 的筛选事实）----
 // 查询 = 草稿拷贝进快照 + 回第 1 页；清空 = 草稿全部回默认并立即应用（清空即生效）；
-// 徽标从快照算（显示列表真被什么筛着，不显示填到一半的草稿）
-function snapshot() {
+// 徽标从快照算（显示列表真被什么筛着，不显示填到一半的草稿）；日期例外即改即查（见 applyDate）
+function formSnapshot() {
   return {
     keyword: keyword.value.trim(),
-    dateRange: dateRange.value,
     status: status.value,
     customerId: filterCustomerId.value,
     productName: productNameDraft.value.trim(),
@@ -139,6 +146,9 @@ function snapshot() {
     creatorId: filterCreatorId.value,
     invoiceFilter: invoiceFilter.value,
   };
+}
+function snapshot() {
+  return { ...formSnapshot(), dateRange: dateRange.value };
 }
 const applied = ref(snapshot());
 function applyFilters() {
@@ -169,6 +179,12 @@ const activeCount = computed(() => {
     a.creatorId != null,
     a.invoiceFilter != null,
   ].filter(Boolean).length;
+});
+// 草稿待应用（不含日期——日期即改即查无待应用态）：筛选开关点亮提示"有条件填了还没查"
+const draftPending = computed(() => {
+  const f = formSnapshot();
+  const a = applied.value;
+  return (Object.keys(f) as Array<keyof typeof f>).some((k) => f[k] !== a[k]);
 });
 
 function onStatusSelect(v: string) {
@@ -380,18 +396,102 @@ const columns = computed<ProColumn[]>(() => [
             @update:value="onShortcut"
           />
         </field-row>
-        <!-- 表单模式（2026-10-06 定稿）：条件全为草稿不即时查询，查询/清空显式应用——
-             按钮常驻首行右端（条件分布在首行与折叠区两处，按钮不依赖展开状态）；
-             查询 = 应用草稿回第 1 页（loading 随请求转圈）；清空 = 回默认并立即生效 -->
+        <!-- 表单模式（2026-10-06 终版）：日期即改即查（高频窗口不进草稿）；其余条件草稿态，
+             查询/清空在筛选展开区右下角（表单 footer 范式：条件左起填完，右下角是操作落点，
+             查询主按钮收尾最右）——按钮住表单内，首行只留开关；草稿待应用时开关点亮（pending）
+             引导点开查询 -->
         <div class="flex flex-wrap items-center gap-[12px]">
           <search-bar
             v-model:value="keyword"
             v-model:open="advOpen"
             filterable
+            :pending="draftPending"
             placeholder="单号 / 客户 / 发票号"
             :active-count="activeCount"
             @search="applyFilters"
           />
+        </div>
+      </div>
+      <div
+        v-show="advOpen"
+        class="mt-[12px] flex flex-col gap-[12px]"
+      >
+        <div class="flex flex-wrap items-center gap-x-[32px] gap-y-[10px]">
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">状态</span>
+            <n-select
+              :value="status ?? 'all'"
+              :options="statusOptions"
+              style="width: 120px"
+              @update:value="onStatusSelect"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">客户</span>
+            <customer-select
+              v-model:value="filterCustomerId"
+              allow-clear
+              include-disabled
+              placeholder="全部客户"
+              style="width: 200px"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">商品名称</span>
+            <n-input
+              v-model:value="productNameDraft"
+              clearable
+              placeholder="模糊匹配"
+              style="width: 160px"
+              @keyup.enter="applyFilters"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">商品编号</span>
+            <n-input
+              v-model:value="productCodeDraft"
+              clearable
+              placeholder="模糊匹配"
+              style="width: 140px"
+              @keyup.enter="applyFilters"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">规格型号</span>
+            <n-input
+              v-model:value="specDraft"
+              clearable
+              placeholder="模糊匹配"
+              style="width: 160px"
+              @keyup.enter="applyFilters"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">业务员</span>
+            <n-select
+              v-model:value="filterCreatorId"
+              :options="creatorOptions"
+              clearable
+              placeholder="不限"
+              style="width: 120px"
+            />
+          </div>
+          <div class="flex items-center gap-[8px]">
+            <span class="whitespace-nowrap text-zinc-600">开票</span>
+            <n-select
+              v-model:value="invoiceFilter"
+              :options="invoiceFilterOptions"
+              placeholder="不限"
+              clearable
+              style="width: 160px"
+            />
+          </div>
+        </div>
+        <!-- 表单 footer：清空在前、查询主按钮收尾最右（表单终点即主操作） -->
+        <div class="flex justify-end gap-[8px]">
+          <n-button @click="clearFilters">
+            清空
+          </n-button>
           <n-button
             type="primary"
             :loading="isFetching"
@@ -399,83 +499,6 @@ const columns = computed<ProColumn[]>(() => [
           >
             查询
           </n-button>
-          <n-button @click="clearFilters">
-            清空
-          </n-button>
-        </div>
-      </div>
-      <div
-        v-show="advOpen"
-        class="mt-[12px] flex flex-wrap items-center gap-x-[32px] gap-y-[10px]"
-      >
-        <div class="flex items-center gap-[8px]">
-          <span class="whitespace-nowrap text-zinc-600">状态</span>
-          <n-select
-            :value="status ?? 'all'"
-            :options="statusOptions"
-            style="width: 120px"
-            @update:value="onStatusSelect"
-          />
-        </div>
-        <div class="flex items-center gap-[8px]">
-          <span class="whitespace-nowrap text-zinc-600">客户</span>
-          <customer-select
-            v-model:value="filterCustomerId"
-            allow-clear
-            include-disabled
-            placeholder="全部客户"
-            style="width: 200px"
-          />
-        </div>
-        <div class="flex items-center gap-[8px]">
-          <span class="whitespace-nowrap text-zinc-600">商品名称</span>
-          <n-input
-            v-model:value="productNameDraft"
-            clearable
-            placeholder="模糊匹配"
-            style="width: 160px"
-            @keyup.enter="applyFilters"
-          />
-        </div>
-        <div class="flex items-center gap-[8px]">
-          <span class="whitespace-nowrap text-zinc-600">商品编号</span>
-          <n-input
-            v-model:value="productCodeDraft"
-            clearable
-            placeholder="模糊匹配"
-            style="width: 140px"
-            @keyup.enter="applyFilters"
-          />
-        </div>
-        <div class="flex items-center gap-[8px]">
-          <span class="whitespace-nowrap text-zinc-600">规格型号</span>
-          <n-input
-            v-model:value="specDraft"
-            clearable
-            placeholder="模糊匹配"
-            style="width: 160px"
-            @keyup.enter="applyFilters"
-          />
-        </div>
-        <div class="flex items-center gap-[8px]">
-          <span class="whitespace-nowrap text-zinc-600">业务员</span>
-          <n-select
-            v-model:value="filterCreatorId"
-            :options="creatorOptions"
-            clearable
-            placeholder="不限"
-            style="width: 120px"
-          />
-        </div>
-        <div class="flex items-center gap-[8px]">
-          <span class="whitespace-nowrap text-zinc-600">开票</span>
-          <n-select
-            v-model:value="invoiceFilter"
-            :options="invoiceFilterOptions"
-            placeholder="不限"
-            clearable
-            style="width: 160px"
-          />
         </div>
       </div>
     </template>

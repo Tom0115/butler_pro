@@ -13,7 +13,8 @@ defineOptions({ name: 'UiSearchBar' });
  * 表格、零定位；不放进组件内部（组件盒宽随所处 flex 项收窄，展开区会被困在
  * 搜索框下方窄盒里换行，且全宽定位方案必然脱离文档流盖内容）。activeCount = 已
  * 激活的高级条件数——"哪些算非默认"由页面定义（组件不猜），折叠态按钮亮
- * primary + 计数，一眼可见"列表被筛过"
+ * primary + 计数，一眼可见"列表被筛过"；`pending` = 页面表单模式下的待应用草稿
+ * 提示（填了还没查），开关点亮引导点开筛选区
  */
 withDefaults(
   defineProps<{
@@ -30,6 +31,8 @@ withDefaults(
     open?: boolean;
     /** 已激活的高级条件数（折叠态按钮 primary + 计数徽标） */
     activeCount?: number;
+    /** 有待应用的草稿条件（表单模式页面传：折叠态开关点亮提示"填了还没查"，日期即时类不适用） */
+    pending?: boolean;
   }>(),
   {
     value: '',
@@ -39,6 +42,7 @@ withDefaults(
     filterable: false,
     open: false,
     activeCount: 0,
+    pending: false,
   },
 );
 const emit = defineEmits<{ search: []; 'update:value': [v: string]; 'update:open': [v: boolean] }>();
@@ -59,7 +63,7 @@ const emit = defineEmits<{ search: []; 'update:value': [v: string]; 'update:open
       v-if="filterable"
       text
       icon-placement="right"
-      :type="open || activeCount > 0 ? 'primary' : 'default'"
+      :type="open || activeCount > 0 || pending ? 'primary' : 'default'"
       @click="emit('update:open', !open)"
     >
       筛选{{ activeCount > 0 ? ` ·${activeCount}` : '' }}
