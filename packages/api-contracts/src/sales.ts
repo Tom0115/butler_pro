@@ -128,6 +128,9 @@ export const SalesOrderDtoSchema = z.object({
   completedAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
   remark: z.string().nullable(),
+  /** 送货单打印状态（2026-10-07）：打印动作回写 true——C-Lodop 成功与降级开打印页均记
+   *  （浏览器打印无回执，按意图口径）；编辑重出复位 false（内容变更需重打）；作废单不可标记 */
+  printed: z.boolean(),
   creatorName: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -174,6 +177,8 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   invoiceType: z.enum(['none', 'general', 'special']).optional(),
   /** 按开票状态筛（推导口径：待开票 = 已选类型未出票，跟进"发会计未回"清单） */
   invoiceStatus: z.enum(['none', 'pending', 'invoiced']).optional(),
+  /** 按打印状态筛（送货单"未打印"清单，2026-10-07） */
+  printed: z.boolean().optional(),
 });
 export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 
@@ -322,6 +327,11 @@ export const salesContracts = {
   saleLastPrice: defineEndpoint('POST', '/sale/last-price', {
     body: SaleLastPriceQuerySchema,
     response: z.object({ list: z.array(SaleLastPriceItemSchema) }),
+  }),
+  /** 标记已打印（2026-10-07）：打印动作回写；幂等（重复标记恒 true）；已作废单不可标记 */
+  salesMarkPrinted: defineEndpoint('POST', '/sale/mark-printed', {
+    body: SalesIdSchema,
+    response: SalesOrderDtoSchema,
   }),
 };
 

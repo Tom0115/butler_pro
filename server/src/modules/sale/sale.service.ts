@@ -111,6 +111,8 @@ export class SaleService {
           : query.invoiceStatus === 'invoiced'
             ? { invoiceNo: { not: null } }
             : {}),
+      // 打印状态（送货单"未打印"清单，2026-10-07）
+      ...(query.printed != null ? { printed: query.printed } : {}),
     };
   }
 
@@ -354,6 +356,8 @@ export class SaleService {
           discountAmount: discount,
           saleDate: parseDate(dto.saleDate),
           remark: dto.remark,
+          // 编辑重出复位打印状态（2026-10-07）：单据内容已变，旧送货单作废需重打
+          printed: false,
           items: {
             create: lines.map((l) => ({
               productId: l.productId != null ? BigInt(l.productId) : null,
@@ -475,6 +479,28 @@ export class SaleService {
       ip,
     });
     return this.detail(dto.id);
+  }
+
+  /** 标记已打印（2026-10-07）：打印动作回写（C-Lodop 成功与降级开打印页均记——浏览器打印
+   *  无回执，按意图口径）；幂等（重复标记恒 true，不再记操作日志）；作废单不可标记。
+   *  单布尔位无并发危害（check-then-act 窗口内最坏情况 = 已作废单被标 true，展示位失真
+   *  无业务后果），不引事务锁 */
+  async markPrinted(id: number) {
+    const row = await this.prisma.salesOrder.findUnique({
+      where: { id: BigInt(id) },
+      include: { customer: { select: { name: true } }, creator: { select: { name: true } } },
+    });
+    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
+    if (row.status === 'cancelled') {
+      throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记打印');
+    }
+    if (!row.printed) {
+      await this.prisma.salesOrder.update({
+        where: { id: BigInt(id) },
+        data: { printed: true },
+      });
+    }
+    return this.headDto({ ...row, printed: true });
   }
 
   /** 开票清单（D11）：服务端组交接文本发会计——抬头四要素（客户档案）+ 明细行净额折算
@@ -659,6 +685,7 @@ export class SaleService {
     completedAt: Date | null;
     cancelReason: string | null;
     remark: string | null;
+    printed: boolean;
     creator: { name: string };
     createdAt: Date;
     updatedAt: Date;
@@ -681,6 +708,7 @@ export class SaleService {
       completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
       cancelReason: r.cancelReason,
       remark: r.remark,
+      printed: r.printed,
       creatorName: r.creator.name,
       createdAt: formatDateTime(r.createdAt),
       updatedAt: formatDateTime(r.updatedAt),

@@ -116,6 +116,13 @@ export class SaleController {
     return this.sale.invoiceSheet(dto.id);
   }
 
+  // 标记已打印（2026-10-07 送货单打印状态）：随打印动作，店员可打（与开单/编辑同权）
+  @Post('mark-printed')
+  @RequirePermissions('sale.pos')
+  salesMarkPrinted(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
+    return this.sale.markPrinted(dto.id);
+  }
+
   // ---------------- 销售退换货 ----------------
 
   @Post('return/list')

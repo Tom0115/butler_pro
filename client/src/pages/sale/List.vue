@@ -29,7 +29,9 @@ import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
+import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
+import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { SALES_STATUS_COLOR, SALES_STATUS_OPTIONS } from './constants';
 import InvoiceModal from './InvoiceModal.vue';
@@ -116,6 +118,14 @@ const invoiceFilterOptions = [
   { label: '普票', value: 'general' },
   { label: '专票', value: 'special' },
 ];
+// 打印状态筛选（2026-10-07）：送货单"未打印"清单——显式"全部"选项惯例；选项值用字符串
+// 哨兵（naive Select 值域不含 boolean），快照出口折叠为布尔
+const PRINT_FILTER_OPTIONS = [
+  { label: '全部', value: 'all' },
+  { label: '已打印', value: 'yes' },
+  { label: '未打印', value: 'no' },
+];
+const printedFilter = ref<'all' | 'yes' | 'no'>('all');
 
 // 折叠区结构化筛选（2026-10-06 终版七件：状态/客户/商品名称/商品编号/规格型号/业务员/开票）：
 // 客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到停用的存量往来客户）；
@@ -150,6 +160,7 @@ function formSnapshot() {
     spec: specDraft.value.trim(),
     creatorId: filterCreatorId.value === 'all' ? undefined : filterCreatorId.value,
     invoiceFilter: invoiceFilter.value === 'all' ? undefined : invoiceFilter.value,
+    printed: printedFilter.value === 'all' ? undefined : printedFilter.value === 'yes',
   };
 }
 function snapshot() {
@@ -171,6 +182,7 @@ function clearFilters() {
   specDraft.value = '';
   filterCreatorId.value = 'all';
   invoiceFilter.value = 'all';
+  printedFilter.value = 'all';
   applyFilters();
 }
 const activeCount = computed(() => {
@@ -183,6 +195,7 @@ const activeCount = computed(() => {
     a.spec !== '',
     a.creatorId != null,
     a.invoiceFilter != null,
+    a.printed != null,
   ].filter(Boolean).length;
 });
 // 草稿待应用（不含日期——日期即改即查无待应用态）：筛选开关点亮提示"有条件填了还没查"
@@ -221,6 +234,7 @@ const listQuery = useQuery({
         applied.value.invoiceFilter === 'invoiced'
           ? (applied.value.invoiceFilter as 'none' | 'pending' | 'invoiced')
           : undefined,
+      printed: applied.value.printed,
       ...(applied.value.dateRange
         ? { dateFrom: applied.value.dateRange[0], dateTo: applied.value.dateRange[1] }
         : {}),
@@ -264,17 +278,20 @@ function openDetail(id: number) {
   router.push(`/sale/detail/${id}`);
 }
 
-// 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）
+// 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）。
+// 两条路径都回写打印状态（意图口径，mark-printed 注释）
 async function onPrint(id: number) {
   if (clodopAvailable()) {
     const r = await printDeliveryViaClodop(id);
     if (r === 'printed') {
       toastSuccess('已发送打印');
+      markSalePrinted(id);
       return;
     }
     toastWarning('C-Lodop 打印失败，已打开打印页');
   }
   window.open(`/sale/print/${id}`, '_blank');
+  markSalePrinted(id);
 }
 
 // 开票补录弹窗（D11）：非作废单随时可补录（canEdit 与编辑同口径）
@@ -343,15 +360,43 @@ const columns = computed<ProColumn[]>(() => [
     width: 140,
     format: (row) => String(row.customerName ?? '散客'),
   },
+  // 金额三连（2026-10-07 列补齐）：应收 = 折后净额（恒现结即实收口径）；折前 = 应收 +
+  // 优惠（契约口径 totalAmount + discountAmount，展示层派生）；优惠 = 整单优惠存档
+  // （抹零/砍价让利）。折前/优惠默认隐藏（列面板随时开）
   {
     key: 'totalAmount',
-    title: '金额',
-    width: 100,
+    title: '应收金额',
+    width: 110,
     align: 'right',
     format: (row) => money(row.totalAmount as string),
   },
+  {
+    key: 'grossAmount',
+    title: '折前金额',
+    width: 110,
+    align: 'right',
+    defaultHidden: true,
+    format: (row) => sumText(row.totalAmount as string, row.discountAmount as string),
+  },
+  {
+    key: 'discountAmount',
+    title: '优惠金额',
+    width: 110,
+    align: 'right',
+    defaultHidden: true,
+    format: (row) => money(row.discountAmount as string),
+  },
   { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
+  // 打印状态（2026-10-07）：打印动作回写；编辑重出自动复位——默认隐藏，配"打印"筛选用
+  {
+    key: 'printed',
+    title: '打印',
+    width: 84,
+    align: 'center',
+    defaultHidden: true,
+    format: (row) => ((row as SalesOrderDto).printed ? '已打印' : '未打印'),
+  },
   { key: 'saleDate', title: '销售日期', width: 110 },
   // 出库时间（系统事实，对账用）默认隐藏——列配置面板随时开（2026-10-06 布局定稿：
   // 默认视图让位数据列，销售日期是人工可补录值）
@@ -361,6 +406,14 @@ const columns = computed<ProColumn[]>(() => [
     width: 150,
     defaultHidden: true,
     format: (row) => String((row as SalesOrderDto).completedAt ?? ''),
+  },
+  // 制单时间（2026-10-07 列补齐）：与出库时间（业务事实）互补的系统事实
+  {
+    key: 'createdAt',
+    title: '制单时间',
+    width: 150,
+    defaultHidden: true,
+    format: (row) => String((row as SalesOrderDto).createdAt ?? ''),
   },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'creatorName', title: '开单人', width: 90, defaultHidden: true },
@@ -516,6 +569,17 @@ const columns = computed<ProColumn[]>(() => [
             <n-select
               v-model:value="invoiceFilter"
               :options="invoiceFilterOptions"
+              class="w-[160px]!"
+            />
+          </field-row>
+          <field-row
+            label="打印"
+            label-width="72px"
+            label-align="right"
+          >
+            <n-select
+              v-model:value="printedFilter"
+              :options="PRINT_FILTER_OPTIONS"
               class="w-[160px]!"
             />
           </field-row>

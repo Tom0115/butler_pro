@@ -13,6 +13,7 @@ import type { ProCellError } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
+import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
 import { invoiceReference } from '@butler/money-core';
 import { cmpMoney, lineAmountText, modText, moneyText, subText, taxText } from '@/utils/money';
@@ -283,7 +284,8 @@ const submitMut = useMutation({
     // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
     void queryClient.invalidateQueries({ queryKey: ['sale', 'last-price'] });
     if (vars.print) {
-      // C-Lodop 在场走静默打印（占位窗清掉防中途探测转正留下空白页）；失败降级开打印页
+      // C-Lodop 在场走静默打印（占位窗清掉防中途探测转正留下空白页）；失败降级开打印页。
+      // 三条路径都回写打印状态（意图口径，mark-printed 注释）
       if (clodopAvailable()) {
         closePrintWindow();
         void printDeliveryViaClodop(data.id).then((r) => {
@@ -293,9 +295,11 @@ const submitMut = useMutation({
             toastWarning('C-Lodop 打印失败，已打开打印页');
             gotoPrintWindow(`/sale/print/${data.id}`);
           }
+          markSalePrinted(data.id);
         });
       } else {
         gotoPrintWindow(`/sale/print/${data.id}`);
+        markSalePrinted(data.id);
       }
     } else {
       toastSuccess(`已出库（${data.orderNo}）`);

@@ -41,6 +41,7 @@ model SalesOrder {
   cancelledBy    BigInt?          @map("cancelled_by")
   cancelledAt    DateTime?        @map("cancelled_at")
   remark         String?          @db.VarChar(500)
+  printed        Boolean          @default(false) // 送货单打印状态（2026-10-07）：打印动作回写；编辑重出复位（内容变更需重打）
   invoiceType    SalesInvoiceType @default(none) @map("invoice_type") // 开票类型（D11，2026-09-26）：与金额链解耦，补录零冲正；状态推导不落库
   invoiceNo      String?          @map("invoice_no") @db.VarChar(20) // 发票号码（全电 20 位/旧纸质 8 位纯数字；空 = 未开出），与 invoice_date 同填同空
   invoiceDate    DateTime?        @map("invoice_date") @db.Date // 开票日期；与 invoice_no 同填同空
