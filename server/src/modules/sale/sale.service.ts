@@ -66,15 +66,6 @@ export class SaleService {
       ...(Object.keys(saleDateRange).length > 0 ? { saleDate: saleDateRange } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.creatorId != null ? { creatorId: BigInt(query.creatorId) } : {}),
-      ...(query.keyword
-        ? {
-            OR: [
-              { orderNo: { contains: query.keyword } },
-              { customer: { name: { contains: query.keyword } } },
-              { invoiceNo: { contains: query.keyword } }, // 按发票号追溯（D11）
-            ],
-          }
-        : {}),
       ...(query.invoiceType ? { invoiceType: query.invoiceType } : {}),
       // 开票状态为推导口径（不落库），SQL 用字段组合表达：待开票 = 已选类型且未出票
       ...(query.invoiceStatus === 'none'
@@ -91,16 +82,32 @@ export class SaleService {
 
   async list(query: SalesListQuery) {
     const base = this.listWhere(query);
-    // 商品关键词（2026-10-08 定稿）：两段式——raw SQL 反查命中单 id 集再并入 where
-    //（IN 形状吃 trgm GIN）；极宽词命中单过多（>2 万）时降级 Prisma some 形状（跨表
-    // OR 废索引但正确性不变）。纯符号输入分词为空 = 不约束
+    // 全文检索（2026-10-08 定稿：融合商品维度，原 keyword + productKeyword 双框并一）：
+    // 空格分词多词 AND，每词命中 = 单头（单号/客户/发票号）OR 明细（行级/档案
+    // searchText）——同单全词满足（跨词可跨行，"客户名 商品"交叉检索自然成立）。
+    // 明细维度走两段式反查拿词命中单 id 集（IN 形状吃 trgm GIN）；极宽词降级
+    // Prisma some 形状（慢而正确）。纯符号输入分词为空 = 不约束
     let where: Prisma.SalesOrderWhereInput = base;
-    const words = query.productKeyword?.trim() ? splitKeywords(query.productKeyword) : [];
+    const words = query.keyword?.trim() ? splitKeywords(query.keyword) : [];
     if (words.length > 0) {
-      const ids = await this.productOrderIds(words);
-      const productFilter: Prisma.SalesOrderWhereInput =
-        ids === null ? this.productFallbackWhere(words) : { id: { in: ids } };
-      where = { AND: [base, productFilter] };
+      const perWord = await Promise.all(
+        words.map(async (w) => {
+          const headerArm: Prisma.SalesOrderWhereInput = {
+            OR: [
+              // 词经 splitKeywords 已统一小写，单头字段存原大小写（XS…）——contains
+              // 必须 insensitive（坑 55 同族：形态归一后的跨形态比较要显式声明）
+              { orderNo: { contains: w, mode: 'insensitive' } },
+              { customer: { name: { contains: w, mode: 'insensitive' } } },
+              { invoiceNo: { contains: w, mode: 'insensitive' } }, // 按发票号追溯（D11）
+            ],
+          };
+          const ids = await this.productOrderIds([w]);
+          const itemArm: Prisma.SalesOrderWhereInput =
+            ids === null ? this.productFallbackWhere([w]) : { id: { in: ids } };
+          return { OR: [headerArm, itemArm] } satisfies Prisma.SalesOrderWhereInput;
+        }),
+      );
+      where = { AND: [base, ...perWord] };
     }
     const [rows, total, agg] = await Promise.all([
       this.prisma.salesOrder.findMany({

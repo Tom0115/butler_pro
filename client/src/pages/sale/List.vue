@@ -9,7 +9,6 @@ import {
   NCheckbox,
   NDatePicker,
   NDropdown,
-  NInput,
   NSelect,
   NTag,
   type DropdownOption,
@@ -133,7 +132,6 @@ const printedFilter = ref<'all' | 'yes' | 'no'>('all');
 // 商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史空快照回退档案值）。
 // 以上全部为**草稿**——表单模式：填条件不触发查询，点"查询"一次性应用
 const filterCustomerId = ref<number | null>(null);
-const productKeywordDraft = ref('');
 const filterCreatorId = ref<number | 'all'>('all');
 const { data: creatorOptionsData } = useQuery({
   queryKey: ['sale', 'creator-options'],
@@ -152,7 +150,6 @@ function formSnapshot() {
     keyword: keyword.value.trim(),
     hideCancelled: hideCancelled.value,
     customerId: filterCustomerId.value,
-    productKeyword: productKeywordDraft.value.trim(),
     creatorId: filterCreatorId.value === 'all' ? undefined : filterCreatorId.value,
     invoiceFilter: invoiceFilter.value === 'all' ? undefined : invoiceFilter.value,
     printed: printedFilter.value === 'all' ? undefined : printedFilter.value === 'yes',
@@ -172,7 +169,6 @@ function clearFilters() {
   shortcut.value = 'thisMonth';
   hideCancelled.value = true;
   filterCustomerId.value = null;
-    productKeywordDraft.value = '';
   filterCreatorId.value = 'all';
   invoiceFilter.value = 'all';
   printedFilter.value = 'all';
@@ -183,7 +179,6 @@ const activeCount = computed(() => {
   return [
     // hideCancelled 不计：选中是默认视图态（非收窄条件），反选（看全部含作废）也不算"筛着"
     a.customerId != null,
-    a.productKeyword !== '',
     a.creatorId != null,
     a.invoiceFilter != null,
     a.printed != null,
@@ -214,7 +209,6 @@ const listQuery = useQuery({
       keyword: applied.value.keyword || undefined,
       customerId: applied.value.customerId ?? undefined,
       creatorId: applied.value.creatorId ?? undefined,
-      productKeyword: applied.value.productKeyword || undefined,
       invoiceType:
         applied.value.invoiceFilter === 'general' || applied.value.invoiceFilter === 'special'
           ? applied.value.invoiceFilter
@@ -488,7 +482,7 @@ const columns = computed<ProColumn[]>(() => [
             v-model:open="advOpen"
             filterable
             :pending="draftPending"
-            placeholder="单号 / 客户 / 发票号"
+            placeholder="单号 / 客户 / 发票号 / 商品（拼音，空格分词）"
             :active-count="activeCount"
             @search="applyFilters"
           />
@@ -510,21 +504,6 @@ const columns = computed<ProColumn[]>(() => [
               include-disabled
               placeholder="全部客户"
               class="w-[160px]!"
-            />
-          </field-row>
-          <!-- 商品关键词（2026-10-08 定稿，三字段框合并）：空格分词多词 AND，命中
-               名称/编码/规格/品牌/别名 + 拼音（行级当时形态 OR 档案现在形态） -->
-          <field-row
-            label="商品"
-            label-width="72px"
-            label-align="right"
-          >
-            <n-input
-              v-model:value="productKeywordDraft"
-              clearable
-              placeholder="名称 / 编号 / 规格 / 拼音，空格分词"
-              class="w-[280px]!"
-              @keyup.enter="applyFilters"
             />
           </field-row>
           <field-row

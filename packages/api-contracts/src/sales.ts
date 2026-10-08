@@ -157,7 +157,11 @@ export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
 
 export const SalesListQuerySchema = PageQuerySchema.extend({
   status: z.enum(['pending', 'completed', 'cancelled']).optional(),
-  keyword: z.string().optional(), // 单号 / 客户名 / 发票号（服务端 OR 匹配）
+  /** 全文检索（2026-10-08 定稿：融合商品维度——原 单号/客户/发票号 keyword 与 商品
+   *  productKeyword 双框并一，用户记忆不按维度组织）：空格分词多词 AND，每词命中 =
+   *  单头（单号/客户名/发票号 contains）或任意明细行（行级/档案 search_text，含拼音）
+   *  ——同单全词满足（跨词可跨行，"客户名 商品"交叉检索自然成立） */
+  keyword: z.string().optional(),
   /** 销售日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——按月对账拉清单 */
   dateFrom: dateString.optional(),
   dateTo: dateString.optional(),
@@ -165,10 +169,6 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   hideCancelled: z.boolean().optional(),
   /** 客户（精确；null = 不限含散客单） */
   customerId: z.number().int().optional(),
-  /** 商品关键词（2026-10-08 定稿，替代 productName/productCode/spec 三参数）：空格分词
-   *  多词 AND，每词命中 = 明细行 search_text（行创建时点形态，含拼音首字母）OR 商品档案
-   *  search_text（现在形态，含全拼/别名/品牌）——命中语义为"同单包含全部词" */
-  productKeyword: z.string().optional(),
   /** 开单人（业务员；轻端点 /sale/creator-options 出选项） */
   creatorId: z.number().int().optional(),
   /** 按发票类型筛（专票台账 = special） */
