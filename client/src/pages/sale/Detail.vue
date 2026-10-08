@@ -307,7 +307,17 @@ async function onCopySheet() {
       <n-spin />
     </div>
 
-    <template #actions>
+    <!-- 底部操作栏（2026-10-08 修正）：容器级显隐——五按钮条件取或，作废单全 false 时
+         整个 actions 区域不出（此前按钮各自 v-if，作废单留一条空横带） -->
+    <template
+      v-if="
+        detail &&
+          ((detail.canCancel && canVoid) ||
+            detail.status === 'completed' ||
+            detail.canEdit)
+      "
+      #actions
+    >
       <n-button
         v-if="detail?.canCancel && canVoid"
         type="error"
