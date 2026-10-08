@@ -748,6 +748,8 @@ defineExpose({
   },
   // 已选行对象（display；跨页已选且不在当前 data 的行不含在内）
   getSelectedRows: (): Row[] => table.getSelectedRowModel().rows.map((r) => r.original),
+  // 当前可见列定义（display 序，含显隐/顺序用户调整后的事实；供导出列等只读消费）
+  getVisibleColumns: (): ProColumn[] => [...visibleColumns.value],
   // 清空排序（回到未排序态）
   clearSorter: () => engine.clearSorting(),
 });

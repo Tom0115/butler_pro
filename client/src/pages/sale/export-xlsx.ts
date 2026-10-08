@@ -1,0 +1,19 @@
+import * as XLSX from 'xlsx';
+
+// 销售单列表导出的落盘层（2026-10-08，REQUIREMENTS 3.6"列表通用导出"首个接入）：
+// 行集 → 工作簿写盘的纯机械层；列选择与单元格文本化归页面（它拥有列定义与
+// slot 列的取值函数）。aoa 首行 = 表头。
+
+/** aoa（含表头首行）→ 单工作表 xlsx 下载；colsWidth 按内容长度自适应（中文双宽） */
+export function downloadSalesXlsx(aoa: (string | number)[][], filename: string): void {
+  const sheet = XLSX.utils.aoa_to_sheet(aoa);
+  sheet['!cols'] = (aoa[0] ?? []).map((_, col) => {
+    const width = Math.max(...aoa.map((row) => String(row[col] ?? '').length), 6);
+    // 中文按双宽折算 + 2 余量，封顶 40 防单列吞屏
+    const wide = Math.min(40, width * 1.6 + 2);
+    return { wch: wide };
+  });
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, '销售单');
+  XLSX.writeFile(book, filename);
+}

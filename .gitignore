@@ -19,4 +19,6 @@ test-results/
 playwright-report/
 e2e/out/
 e2e/out-visual/
+e2e/out-sale-search/
 e2e/visual/visual-auth.json
+e2e/sale-search/sale-search-auth.json

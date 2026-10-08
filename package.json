@@ -13,7 +13,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "e2e": "playwright test -c e2e/playwright.config.ts",
-    "e2e:visual": "playwright test -c e2e/visual/playwright.config.ts"
+    "e2e:visual": "playwright test -c e2e/visual/playwright.config.ts",
+    "e2e:sale-search": "playwright test -c e2e/sale-search/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   SALES_ORDER_STATUS_NAMES,
   type SalesOrderDto,
+  type SalesListQuery,
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -33,6 +34,7 @@ import { money } from '@/utils/format';
 import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { SALES_STATUS_COLOR } from './constants';
+import { downloadSalesXlsx } from './export-xlsx';
 import InvoiceModal from './InvoiceModal.vue';
 import OrderItemsPane from './OrderItemsPane.vue';
 
@@ -199,31 +201,35 @@ function onHideCancelled(v: boolean) {
 
 const { page, pageSize, setPage } = usePagination();
 
+// 列表查询参数（应用快照 → 契约）：列表查询与导出共用一份，防两处漂移（坑⑩同构）
+function listQueryParams(p: number, ps: number): SalesListQuery {
+  return {
+    page: p,
+    pageSize: ps,
+    hideCancelled: applied.value.hideCancelled || undefined,
+    keyword: applied.value.keyword || undefined,
+    customerId: applied.value.customerId ?? undefined,
+    creatorId: applied.value.creatorId ?? undefined,
+    invoiceType:
+      applied.value.invoiceFilter === 'general' || applied.value.invoiceFilter === 'special'
+        ? applied.value.invoiceFilter
+        : undefined,
+    invoiceStatus:
+      applied.value.invoiceFilter === 'none' ||
+      applied.value.invoiceFilter === 'pending' ||
+      applied.value.invoiceFilter === 'invoiced'
+        ? (applied.value.invoiceFilter as 'none' | 'pending' | 'invoiced')
+        : undefined,
+    printed: applied.value.printed,
+    ...(applied.value.dateRange
+      ? { dateFrom: applied.value.dateRange[0], dateTo: applied.value.dateRange[1] }
+      : {}),
+  };
+}
+
 const listQuery = useQuery({
   queryKey: ['sale', 'list', { page, pageSize, applied }],
-  queryFn: () =>
-    salesApi.salesList({
-      page: page.value,
-      pageSize: pageSize.value,
-      hideCancelled: applied.value.hideCancelled || undefined,
-      keyword: applied.value.keyword || undefined,
-      customerId: applied.value.customerId ?? undefined,
-      creatorId: applied.value.creatorId ?? undefined,
-      invoiceType:
-        applied.value.invoiceFilter === 'general' || applied.value.invoiceFilter === 'special'
-          ? applied.value.invoiceFilter
-          : undefined,
-      invoiceStatus:
-        applied.value.invoiceFilter === 'none' ||
-        applied.value.invoiceFilter === 'pending' ||
-        applied.value.invoiceFilter === 'invoiced'
-          ? (applied.value.invoiceFilter as 'none' | 'pending' | 'invoiced')
-          : undefined,
-      printed: applied.value.printed,
-      ...(applied.value.dateRange
-        ? { dateFrom: applied.value.dateRange[0], dateTo: applied.value.dateRange[1] }
-        : {}),
-    }),
+  queryFn: () => salesApi.salesList(listQueryParams(page.value, pageSize.value)),
   placeholderData: (prev) => prev,
 });
 const { data: listData, isFetching, refetch } = listQuery;
@@ -309,6 +315,63 @@ async function onPrint(id: number) {
 const invoiceModalId = ref<number | null>(null);
 function openInvoice(id: number) {
   invoiceModalId.value = id;
+}
+
+// ---- 导出 Excel（2026-10-08，REQUIREMENTS 3.6"列表通用导出"首个接入）----
+// 当前筛选全量（非当页）分页拉取；列跟表格可见列走（用户显隐调整即时生效，操作列
+// 除外）；金额列出数值单元格（会计在 Excel 里可直接加总），其余按列 format 文本化。
+const EXPORT_PAGE = 100; // 契约 pageSize 上限
+const EXPORT_LIMIT = 5000; // 上限保护：超了提示收窄（对账按月窗天然远小于此）
+const exporting = ref(false);
+// 结构类型而非 InstanceType<typeof ProTable>——SFC 泛型组件不满足构造器约束
+const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
+// 金额列出数值：totalAmount 应收 / grossAmount 折前 / discountAmount 优惠
+const AMOUNT_KEYS = new Set(['totalAmount', 'grossAmount', 'discountAmount']);
+
+function exportCellText(row: ProRow, col: { key: string; format?: (row: ProRow) => string }): string | number {
+  const r = row as SalesOrderDto;
+  if (AMOUNT_KEYS.has(col.key)) {
+    if (col.key === 'grossAmount') return Number(sumText(r.totalAmount, r.discountAmount).replace(/[^\d.-]/g, ''));
+    return Number(String(r[col.key as keyof SalesOrderDto] ?? '0'));
+  }
+  if (col.key === 'orderNo') return r.orderNo;
+  if (col.key === 'status') return statusViewOf(row).text;
+  if (col.key === 'invoiceStatus') {
+    const v = invoiceViewOf(row);
+    if (v.kind === 'pending') return '待开';
+    if (v.kind === 'invoiced') return v.invoiceType === 'special' ? '专票' : '普票';
+    return '—';
+  }
+  if (col.format) return col.format(row);
+  return String(r[col.key as keyof SalesOrderDto] ?? '');
+}
+
+async function onExport() {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const first = await salesApi.salesList(listQueryParams(1, EXPORT_PAGE));
+    if (first.total === 0) {
+      toastWarning('当前筛选没有可导出的单据');
+      return;
+    }
+    if (first.total > EXPORT_LIMIT) {
+      toastWarning(`命中 ${first.total} 单，超出导出上限 ${EXPORT_LIMIT}——请收窄条件（如按月导出）`);
+      return;
+    }
+    const all = [...first.list];
+    for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
+      all.push(...(await salesApi.salesList(listQueryParams(p, EXPORT_PAGE))).list);
+    }
+    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter((c) => c.key !== 'actions');
+    const aoa: (string | number)[][] = [cols.map((c) => c.title)];
+    for (const row of all) aoa.push(cols.map((c) => exportCellText(row, c)));
+    const range = applied.value.dateRange ? `${applied.value.dateRange[0]}~${applied.value.dateRange[1]}` : '全部';
+    downloadSalesXlsx(aoa, `销售单_${range}.xlsx`);
+    toastSuccess(`已导出 ${all.length} 单`);
+  } finally {
+    exporting.value = false;
+  }
 }
 
 // 开票 slot 取值：none 降噪 —；pending 橙标"待开"（清单发会计未回的跟进清单）；已开票绿标票种
@@ -566,6 +629,19 @@ const columns = computed<ProColumn[]>(() => [
       </n-button>
     </template>
     <template #toolbar-right>
+      <!-- 导出 Excel：当前筛选全量、列跟表格可见列（3.6 列表通用导出，2026-10-08） -->
+      <n-button
+        :loading="exporting"
+        title="导出 Excel（当前筛选全部单据）"
+        @click="onExport"
+      >
+        <template #icon>
+          <ui-icon
+            name="download"
+            :size="14"
+          />
+        </template>
+      </n-button>
       <n-button @click="() => refetch()">
         <template #icon>
           <ui-icon
@@ -576,6 +652,7 @@ const columns = computed<ProColumn[]>(() => [
       </n-button>
     </template>
     <pro-table
+      ref="tableRef"
       v-model:page="page"
       v-model:page-size="pageSize"
       class="min-h-0 flex-1"
