@@ -104,8 +104,8 @@ function applyDate() {
   applied.value = { ...applied.value, dateRange: dateRange.value };
   setPage(1);
 }
-// 开票筛选（D11）：值域混排状态（未开票/待开票/已开票）与票种（普票/专票）——
-// 状态管"跟进清单"，票种管"专票台账"，一个下拉两条路都通。
+// 开票筛选（D11，2026-10-08 最简化）：三态——待开票 = 无号有税（跟进清单：清单发
+// 会计未回）、已开票 = 有号（对账拉清单）。未开票（无号无税）是没人问的问题，不设。
 // 筛选下拉"无筛选"态惯例（2026-10-07 用户定稿）：显式"全部"选项（value 'all'，
 // formSnapshot 出口折叠为 undefined），不用"不限"占位符 + clearable——空态语义
 // 可见可点击；客户例外（远程搜索型，选项区被搜索结果占据，保留"全部客户"占位 + 清除）
@@ -114,11 +114,8 @@ const invoiceFilter = ref<string | 'all'>('all');
 const advOpen = ref(false);
 const invoiceFilterOptions = [
   { label: '全部', value: 'all' },
-  { label: '未开票', value: 'none' },
   { label: '待开票', value: 'pending' },
   { label: '已开票', value: 'invoiced' },
-  { label: '普票', value: 'general' },
-  { label: '专票', value: 'special' },
 ];
 // 打印状态筛选（2026-10-07）：送货单"未打印"清单——显式"全部"选项惯例；选项值用字符串
 // 哨兵（naive Select 值域不含 boolean），快照出口折叠为布尔
@@ -210,15 +207,9 @@ function listQueryParams(p: number, ps: number): SalesListQuery {
     keyword: applied.value.keyword || undefined,
     customerId: applied.value.customerId ?? undefined,
     creatorId: applied.value.creatorId ?? undefined,
-    invoiceType:
-      applied.value.invoiceFilter === 'general' || applied.value.invoiceFilter === 'special'
-        ? applied.value.invoiceFilter
-        : undefined,
     invoiceStatus:
-      applied.value.invoiceFilter === 'none' ||
-      applied.value.invoiceFilter === 'pending' ||
-      applied.value.invoiceFilter === 'invoiced'
-        ? (applied.value.invoiceFilter as 'none' | 'pending' | 'invoiced')
+      applied.value.invoiceFilter === 'pending' || applied.value.invoiceFilter === 'invoiced'
+        ? (applied.value.invoiceFilter as 'pending' | 'invoiced')
         : undefined,
     printed: applied.value.printed,
     ...(applied.value.dateRange
@@ -345,7 +336,7 @@ function exportCellText(
   if (col.key === 'invoiceStatus') {
     const v = invoiceViewOf(row);
     if (v.kind === 'pending') return '待开';
-    if (v.kind === 'invoiced') return v.invoiceType === 'special' ? '专票' : '普票';
+    if (v.kind === 'invoiced') return '已开';
     return '—';
   }
   if (col.format) return col.format(row);
@@ -386,22 +377,16 @@ async function onExport() {
   }
 }
 
-// 开票 slot 取值：none 降噪 —；pending 橙标"待开"（清单发会计未回的跟进清单）；已开票绿标票种
+// 开票 slot 取值（2026-10-08 最简化）：none 降噪 —；pending 橙标"待开"（无号有税，
+// 清单发会计未回的跟进队列）；invoiced 绿标"已开"（悬浮显号码）
 function invoiceViewOf(row: ProRow): {
   kind: 'none' | 'pending' | 'invoiced';
-  invoiceType?: string;
   title?: string;
 } {
   const r = row as SalesOrderDto;
-  if (r.invoiceStatus == null) return { kind: 'none' };
-  if (r.invoiceStatus === 'none') return { kind: 'none' };
-  if (r.invoiceStatus === 'pending')
-    return { kind: 'pending', title: r.invoiceNo ?? undefined };
-  return {
-    kind: 'invoiced',
-    invoiceType: r.invoiceType === 'special' ? '专票' : '普票',
-    title: r.invoiceNo ?? undefined,
-  };
+  if (r.invoiceStatus === 'pending') return { kind: 'pending' };
+  if (r.invoiceStatus === 'invoiced') return { kind: 'invoiced', title: r.invoiceNo ?? undefined };
+  return { kind: 'none' };
 }
 
 function statusViewOf(row: ProRow): {
@@ -690,7 +675,6 @@ const columns = computed<ProColumn[]>(() => [
           type="warning"
           size="small"
           :bordered="false"
-          :title="invoiceViewOf(row).title"
         >
           待开
         </n-tag>
@@ -701,7 +685,7 @@ const columns = computed<ProColumn[]>(() => [
           :bordered="false"
           :title="invoiceViewOf(row).title"
         >
-          {{ invoiceViewOf(row).invoiceType }}
+          已开
         </n-tag>
       </template>
       <template #status="{ row }">

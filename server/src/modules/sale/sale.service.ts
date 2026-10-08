@@ -66,12 +66,12 @@ export class SaleService {
       ...(Object.keys(saleDateRange).length > 0 ? { saleDate: saleDateRange } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.creatorId != null ? { creatorId: BigInt(query.creatorId) } : {}),
-      ...(query.invoiceType ? { invoiceType: query.invoiceType } : {}),
-      // 开票状态为推导口径（不落库），SQL 用字段组合表达：待开票 = 已选类型且未出票
+      // 开票状态为推导口径（不落库，2026-10-08 最简化）：已开 = 有号；待开 = 无号有税
+      //（价外税跟发票走）；未开 = 无号无税
       ...(query.invoiceStatus === 'none'
-        ? { invoiceType: 'none' as const }
+        ? { invoiceNo: null, taxTotal: { lte: 0 } }
         : query.invoiceStatus === 'pending'
-          ? { invoiceType: { not: 'none' as const }, invoiceNo: null }
+          ? { invoiceNo: null, taxTotal: { gt: 0 } }
           : query.invoiceStatus === 'invoiced'
             ? { invoiceNo: { not: null } }
             : {}),
@@ -481,8 +481,9 @@ export class SaleService {
 
   // ---------------- 开票补录 / 开票清单（D11，2026-09-26） ----------------
 
-  /** 开票补录：轻量专径——只改发票三字段（联动校验契约层把关），不动单据其余内容、
-   *  不冲正不重出（开票记录与金额链完全解耦）；乐观锁与编辑同款（B3） */
+  /** 开票补录：轻量专径——只改发票号（唯一可编辑事实），不动单据其余内容、不冲正不重出
+   *  （开票记录与金额链完全解耦）；类型/日期 UI 已退役，内部自动记 普票+当天（DB 列
+   *  留档，契约不暴露）；乐观锁与编辑同款（B3） */
   async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockOrder(tx, dto.id);
@@ -499,9 +500,9 @@ export class SaleService {
       await tx.salesOrder.update({
         where: { id: BigInt(dto.id) },
         data: {
-          invoiceType: dto.invoiceType,
+          invoiceType: dto.invoiceNo != null ? 'general' : 'none',
           invoiceNo: dto.invoiceNo,
-          invoiceDate: dto.invoiceDate != null ? parseDate(dto.invoiceDate) : null,
+          invoiceDate: dto.invoiceNo != null ? new Date() : null,
         },
       });
     });
@@ -512,7 +513,7 @@ export class SaleService {
       action: LOG_ACTIONS.SALES_UPDATE,
       targetId: BigInt(dto.id),
       targetDesc: `销售单 ${dto.id} 开票补录`,
-      detail: { invoiceType: dto.invoiceType, invoiceNo: dto.invoiceNo, invoiceDate: dto.invoiceDate },
+      detail: { invoiceNo: dto.invoiceNo },
       ip,
     });
     return this.detail(dto.id);
@@ -556,8 +557,6 @@ export class SaleService {
       row.items.map((i) => ({ amount: i.amount, taxAmount: i.taxAmount, taxRate: i.taxRate.toNumber() })),
       row.discountAmount,
     );
-    const typeName =
-      row.invoiceType === 'general' ? '普票' : row.invoiceType === 'special' ? '专票' : '专票/普票（票种未选）';
     const c = row.customer;
     const detailLines = row.items.map((i, idx) => {
       const name = i.productId != null ? (i.product?.name ?? '') : (i.productName ?? '');
@@ -567,7 +566,7 @@ export class SaleService {
     });
     const hasDiscount = dec(row.discountAmount).gt(0);
     const text = [
-      `【开票清单】${row.orderNo} · ${formatDate(row.saleDate)} · ${typeName}`,
+      `【开票清单】${row.orderNo} · ${formatDate(row.saleDate)}`,
       `抬头：${c?.name ?? '散客'}`,
       `税号：${c?.taxNo ?? '—'}`,
       `地址：${c?.address ?? '—'}`,
@@ -730,9 +729,7 @@ export class SaleService {
     totalAmount: DecInput;
     taxTotal: DecInput;
     discountAmount: DecInput;
-    invoiceType: string;
     invoiceNo: string | null;
-    invoiceDate: Date | null;
     saleDate: Date;
     completedAt: Date | null;
     cancelReason: string | null;
@@ -751,11 +748,11 @@ export class SaleService {
       totalAmount: moneyText(r.totalAmount),
       taxTotal: moneyText(r.taxTotal),
       discountAmount: moneyText(r.discountAmount),
-      // 开票记录（D11）：状态推导不落库——未开票 / 待开票（已选类型未出票）/ 已开票
-      invoiceType: r.invoiceType,
+      // 开票状态推导（2026-10-08 最简化）：已开 = 有号；待开 = 无号有税（价外税跟发票
+      // 走的既有不变式——开单点亮开票填了税即"清单发会计"的意图记录）；未开 = 无号无税
       invoiceNo: r.invoiceNo,
-      invoiceDate: r.invoiceDate != null ? formatDate(r.invoiceDate) : null,
-      invoiceStatus: r.invoiceType === 'none' ? 'none' : r.invoiceNo != null ? 'invoiced' : 'pending',
+      invoiceStatus:
+        r.invoiceNo != null ? 'invoiced' : dec(r.taxTotal).gt(0) ? 'pending' : 'none',
       saleDate: formatDate(r.saleDate),
       completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
       cancelReason: r.cancelReason,

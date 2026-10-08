@@ -39,24 +39,10 @@ export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
   cancelled: '已作废',
 };
 
-// 开票记录（D11，2026-09-26）：发票类型 + 发票号/日期，开票状态推导不落库——
-// 未开票（type=none）/ 待开票（已选类型未出票）/ 已开票（发票号已回填）。
-// 与金额链完全解耦（不进应收/库存），事后补录零冲正；电子/纸质不区分（全电时代
-// 介质差异非业务差异），发票代码无字段（全电只有 20 位号码）
-export const SALES_INVOICE_TYPES = {
-  NONE: 'none',
-  GENERAL: 'general',
-  SPECIAL: 'special',
-} as const;
-
-export type SalesInvoiceType = (typeof SALES_INVOICE_TYPES)[keyof typeof SALES_INVOICE_TYPES];
-
-export const SALES_INVOICE_TYPE_NAMES: Record<SalesInvoiceType, string> = {
-  none: '不开票',
-  general: '普票',
-  special: '专票',
-};
-
+// 开票记录（D11，2026-09-26；2026-10-08 最简化定稿）：用户心智只剩"发票号填了没"——
+// 填了 = 已开票；空且单据有税（taxTotal > 0，价外税跟发票走的既有不变式）= 待开票
+// （清单已发会计未回的跟进队列）；空且无税 = 未开票。发票类型/开票日期从契约与 UI
+// 全退役（DB 列留档不删，服务端补录时内部记 普票+当天）；与金额链解耦，补录零冲正
 export const SALES_INVOICE_STATUSES = {
   NONE: 'none',
   PENDING: 'pending',
@@ -117,12 +103,10 @@ export const SalesOrderDtoSchema = z.object({
   /** 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount */
   discountAmount: moneyDtoSchema(),
   /** 开票记录（D11）：发票类型 none=不开票（默认）/general 普票/special 专票 */
-  invoiceType: z.enum(['none', 'general', 'special']),
-  /** 发票号码（8–20 位数字；null = 未开出），与 invoiceDate 同填同空 */
+  /** 发票号码（8–20 位数字；null = 未开出） */
   invoiceNo: z.string().nullable(),
-  /** 开票日期 YYYY-MM-DD；与 invoiceNo 同填同空 */
-  invoiceDate: z.string().nullable(),
-  /** 开票状态（推导不落库）：none 未开票 / pending 待开票（已选类型未出票）/ invoiced 已开票 */
+  /** 开票状态（推导不落库）：none 未开票（无号无税）/ pending 待开票（无号有税——清单
+   *  已发会计未回）/ invoiced 已开票（发票号已回填） */
   invoiceStatus: z.enum(['none', 'pending', 'invoiced']),
   saleDate: z.string(),
   completedAt: z.string().nullable(),
@@ -171,9 +155,7 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   customerId: z.number().int().optional(),
   /** 开单人（业务员；轻端点 /sale/creator-options 出选项） */
   creatorId: z.number().int().optional(),
-  /** 按发票类型筛（专票台账 = special） */
-  invoiceType: z.enum(['none', 'general', 'special']).optional(),
-  /** 按开票状态筛（推导口径：待开票 = 已选类型未出票，跟进"发会计未回"清单） */
+  /** 按开票状态筛（推导口径：待开票 = 无号有税，跟进"发会计未回"清单） */
   invoiceStatus: z.enum(['none', 'pending', 'invoiced']).optional(),
   /** 按打印状态筛（送货单"未打印"清单，2026-10-07） */
   printed: z.boolean().optional(),
@@ -237,23 +219,13 @@ export const SalesCancelSchema = z.object({
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 
-// 开票补录（D11）：轻量专径，不动单据其余字段（与金额链解耦，改单不冲正不重出）。
-// 联动规则：none → 号码/日期必须空；普票/专票 → 号码与日期同填（已开票）或同空（待开票）
-export const SalesInvoiceUpdateSchema = z
-  .object({
-    id: z.number().int(),
-    invoiceType: z.enum(['none', 'general', 'special']),
-    invoiceNo: z.string().regex(INVOICE_NO_PATTERN, '发票号码须为 8–20 位数字').nullable().default(null),
-    invoiceDate: dateString.nullable().default(null),
-    expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
-  })
-  .refine((v) => {
-    if (v.invoiceType === 'none') return v.invoiceNo == null && v.invoiceDate == null;
-    return (v.invoiceNo == null) === (v.invoiceDate == null);
-  }, {
-    message: '选"不开票"时发票号/日期须为空；选普票/专票时发票号与日期要么全空（待开票）要么齐全',
-    path: ['invoiceNo'],
-  });
+// 开票补录（D11 最简化，2026-10-08）：唯一可编辑事实 = 发票号——填了即已开票、清空即
+// 未开。轻量专径不动单据其余字段（与金额链解耦，改单不冲正不重出）
+export const SalesInvoiceUpdateSchema = z.object({
+  id: z.number().int(),
+  invoiceNo: z.string().regex(INVOICE_NO_PATTERN, '发票号码须为 8–20 位数字').nullable().default(null),
+  expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+});
 export type SalesInvoiceUpdateDto = z.infer<typeof SalesInvoiceUpdateSchema>;
 
 export const SalesIdSchema = z.object({ id: z.number().int() });

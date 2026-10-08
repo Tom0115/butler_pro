@@ -6,7 +6,6 @@ defineOptions({ name: 'SaleDetail' });
 import { NButton, NTag, NSpin } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
-  SALES_INVOICE_TYPE_NAMES,
   SALES_ORDER_STATUS_NAMES,
 } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
@@ -89,7 +88,10 @@ const hasTax = computed(() => detail.value != null && cmpMoney(taxTotalText.valu
 const hasReturned = computed(
   () => detail.value != null && cmpMoney(detail.value.returnedQty ?? '0', '0') > 0,
 );
-const hasInvoice = computed(() => detail.value != null && detail.value.invoiceType !== 'none');
+// 开票区显隐（2026-10-08 最简化）：有开票事实（已回填号码）或有跟进态（待开）才亮区
+const hasInvoice = computed(
+  () => detail.value != null && detail.value.invoiceStatus !== 'none',
+);
 
 // 退换差价着色（与退货列表同惯例，语义色 token）：负 = 退款绿、正 = 补收橙、0 无色
 const diffClass = (v: string) =>
@@ -278,10 +280,6 @@ async function onCopySheet() {
             </span>
           </h4>
           <div class="flex flex-wrap gap-x-[28px] gap-y-1.5 text-sm">
-            <span>
-              <span class="mr-1.5 text-weak">发票类型</span>
-              {{ SALES_INVOICE_TYPE_NAMES[detail.invoiceType] }}
-            </span>
             <span class="inline-flex items-center gap-1.5">
               <span class="text-weak">状态</span>
               <n-tag
@@ -305,15 +303,9 @@ async function onCopySheet() {
                 class="text-weak"
               >未开票</span>
             </span>
-          </div>
-          <div class="mt-2 flex flex-wrap gap-x-[28px] gap-y-1.5 text-sm">
             <span>
               <span class="mr-1.5 text-weak">发票号</span>
               <span class="tabular-nums">{{ detail.invoiceNo ?? '—' }}</span>
-            </span>
-            <span>
-              <span class="mr-1.5 text-weak">开票日期</span>
-              <span class="tabular-nums">{{ detail.invoiceDate ?? '—' }}</span>
             </span>
           </div>
           <span
