@@ -8,10 +8,8 @@ import {
   NButton,
   NCheckbox,
   NDatePicker,
-  NDropdown,
   NSelect,
   NTag,
-  type DropdownOption,
 } from 'naive-ui';
 import dayjs from 'dayjs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -112,8 +110,8 @@ const invoiceFilter = ref<string | 'all'>('all');
 const advOpen = ref(false);
 const invoiceFilterOptions = [
   { label: '全部', value: 'all' },
-  { label: '未开票', value: 'none' },
   { label: '已开票', value: 'invoiced' },
+  { label: '未开票', value: 'none' },
 ];
 // 打印状态筛选（2026-10-07）：送货单"未打印"清单——显式"全部"选项惯例；选项值用字符串
 // 哨兵（naive Select 值域不含 boolean），快照出口折叠为布尔
@@ -395,36 +393,16 @@ function statusViewOf(row: ProRow): {
   return { type: SALES_STATUS_COLOR[v!], text: SALES_ORDER_STATUS_NAMES[v!] };
 }
 
-// ⋯ 收纳菜单（2026-10-06 布局定稿）：行内只留高频 编辑/打印，低频与危险动作进菜单——
-// 危险项（作废）红字 + 分隔线隔开；作废的确认即 confirmWithReason 原因弹窗（带必填
-// 原因的确认，旧版外面还套一层 popconfirm 属双重确认，随迁移一并收敛）
-function menuOptionsOf(row: ProRow): DropdownOption[] {
+// 行内动作（2026-10-08 定稿：⋯ 菜单退役、四键平铺）：编辑/打印/开票标记（短文案，
+// title 全义：未开 → "开票"，已开 → "撤销"）/作废（红，仅管理员）。
+// 退换货入口收敛到详情页（低频且要挑商品明细，列表行点击心智留给主从联动）
+function onInvoiceToggle(row: ProRow) {
   const r = row as SalesOrderDto;
-  const opts: DropdownOption[] = [];
-  // 开票标记（2026-10-08 标记终版）：一个布尔位即点即生效——无弹窗无确认
-  if (r.canEdit)
-    opts.push({
-      key: 'invoice',
-      label: r.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记已开票',
-    });
-  if (r.status === 'completed') opts.push({ key: 'return', label: '退换货' });
-  if (r.canCancel && canVoid) {
-    if (opts.length > 0) opts.push({ key: 'divider', type: 'divider' });
-    // 危险项红字走函数式 label 自绘 span——naive 选项体不透传 props.class，主题色规则盖继承色
-    opts.push({
-      key: 'void',
-      label: () => h('span', { class: 'text-error' }, '作废'),
-    });
-  }
-  return opts;
-}
-
-function onMenuSelect(key: string | number, row: ProRow) {
-  const r = row as SalesOrderDto;
-  const id = r.id;
-  if (key === 'invoice') invoiceMutate({ id, invoiced: r.invoiceStatus !== 'invoiced', expectedUpdatedAt: r.updatedAt });
-  else if (key === 'return') router.push(`/sale/return?from=${id}`);
-  else if (key === 'void') onCancel(id);
+  invoiceMutate({
+    id: r.id,
+    invoiced: r.invoiceStatus !== 'invoiced',
+    expectedUpdatedAt: r.updatedAt,
+  });
 }
 
 const columns = computed<ProColumn[]>(() => [
@@ -486,11 +464,11 @@ const columns = computed<ProColumn[]>(() => [
   },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'creatorName', title: '开单人', width: 90, defaultHidden: true },
-  // 高频 编辑/打印 行内 + 低频/危险收 ⋯ 菜单；详情靠单号链接（唯一入口）
+  // 行内四键平铺（2026-10-08 ⋯ 菜单退役）：编辑/打印/开票/作废；退换货入口在详情页
   {
     key: 'actions',
     title: '操作',
-    width: 120,
+    width: 170,
     align: 'center',
     fixed: 'right',
     slot: 'actions',
@@ -717,7 +695,8 @@ const columns = computed<ProColumn[]>(() => [
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <!-- .stop：操作列按钮（编辑/打印/⋯）不触发行点击速览抽屉 -->
+        <!-- .stop：操作列按钮不触发行点击主从；四键平铺（编辑/打印/开票/作废，2026-10-08
+             ⋯ 菜单退役）——开票短文案（未开→开票 / 已开→撤销），title 悬浮全义 -->
         <span
           class="inline-flex items-center gap-2"
           @click.stop
@@ -740,24 +719,25 @@ const columns = computed<ProColumn[]>(() => [
           >
             打印
           </n-button>
-          <n-dropdown
-            v-if="menuOptionsOf(row).length > 0"
-            trigger="click"
-            :options="menuOptionsOf(row)"
-            @select="(key: string | number) => onMenuSelect(key, row)"
+          <n-button
+            v-if="row.canEdit"
+            text
+            type="primary"
+            size="small"
+            :title="row.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记已开票'"
+            @click="onInvoiceToggle(row)"
           >
-            <n-button
-              text
-              type="primary"
-              size="small"
-              aria-label="更多操作"
-            >
-              <ui-icon
-                name="more-horizontal"
-                :size="14"
-              />
-            </n-button>
-          </n-dropdown>
+            {{ row.invoiceStatus === 'invoiced' ? '撤销' : '开票' }}
+          </n-button>
+          <n-button
+            v-if="row.canCancel && canVoid"
+            text
+            type="error"
+            size="small"
+            @click="onCancel(row.id)"
+          >
+            作废
+          </n-button>
         </span>
       </template>
     </pro-table>
