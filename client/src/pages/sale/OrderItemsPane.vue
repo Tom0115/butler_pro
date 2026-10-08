@@ -15,10 +15,10 @@ defineOptions({ name: 'OrderItemsPane' });
 // 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）。高度双模式：默认贴内容
 //（高度=min(内容,上限)；换单/收起重开自动进入）；拖拽把面板钉到指定高度（可以比
 // 内容高；单击零变化、拖动 1:1 跟手，180–470 夹取落 localStorage，顶 = 正好塞下
-// 9 行）。表格内容区永不摆布高度：表格框自然贴行数、合计条焊接表底跟随内容（与
-// 销售详情页同构），装不下时滚动条在面板层（整面板即滚动容器，无恒定头结构）。
-// 头部极简：单号锚定（切行跟手反馈）+ 右上角收起——状态/客户/日期/应收与列表行
-// 重复，全退役。
+// 9 行）。表格框三形态（面板自身永不出滚动条）：装得下 = 顺排到底、合计贴明细、
+// 无空白；装不下 = 行区内滚、合计吸面板底；拖大超内容 = 表格框不拉伸、合计贴明细、
+// 空白沉面板底（物理源见下方 scoped :deep）。头部极简：单号锚定（切行跟手反馈）+
+// 右上角收起——状态/客户/日期/应收与列表行重复，全退役。
 const props = defineProps<{ order: { id: number; orderNo: string } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -113,12 +113,11 @@ function onDragEnd() {
 }
 onBeforeUnmount(onDragEnd);
 
-// 切换单据/收起重开：解除钉住回贴内容态，滚动位置归顶（避免新单从旧滚动处开始）
+// 切换单据/收起重开：解除钉住回贴内容态
 watch(
   () => [props.order?.id, props.open] as const,
   () => {
     pinnedH.value = null;
-    paneEl.value?.scrollTo({ top: 0 });
   },
 );
 
@@ -138,7 +137,7 @@ const paneStyle = computed(() => {
   <div
     v-if="order && open"
     ref="paneEl"
-    class="sale-items-pane flex flex-none flex-col overflow-x-hidden overflow-y-auto bg-surface"
+    class="sale-items-pane flex flex-none flex-col overflow-hidden bg-surface"
     :style="paneStyle"
   >
     <!-- 分割线（拖高把手）：视觉与布局恒 1px，命中区由 before 伪元素向下放宽（1+8px）
@@ -173,10 +172,11 @@ const paneStyle = computed(() => {
         />
       </n-button>
     </div>
-    <!-- 明细 12 列（与详情页同族）：flex-none 自然长不被拉伸——表格框贴行数、合计条
-         焊接表底跟随内容（与详情页同构）；装不下时滚动条在面板层（表格自身不内滚） -->
+    <!-- 明细 12 列（与详情页同族）：宿主不生长只收缩（min-h-0 无 grow）——内容小则贴
+         内容（合计贴明细、空白沉面板底）；空间小则被压缩（pt-root 封顶于宿主 → 行区
+         内滚、合计吸面板底）。面板自身永不出滚动条 -->
     <pro-table
-      class="flex-none"
+      class="min-h-0"
       row-key="id"
       caption="商品明细"
       :columns="columns"
@@ -212,10 +212,12 @@ const paneStyle = computed(() => {
 </template>
 
 <style scoped>
-/* 表格内容区自然长（2026-10-08 用户定稿）：撤 ProTable 根的 height:100%（那是
-   "容器给多高填多高"形态的高度锚，百分比在自然高宿主下解析异常）——本页表格框
-   贴行数、合计条焊接表底、装不下时滚动条在面板层 */
+/* 表格框三形态的物理源（2026-10-08 终版）：pt-root 恒自然高（撤 ProTable"容器给多高
+   填多高"的 height:100% 锚），但封顶于宿主——宿主不生长只收缩：内容小 = 贴内容（合计
+   贴明细、空白沉面板底）；空间小 = 宿主被压缩，pt-root 随之封顶 → pt-wrap 内滚、
+   合计吸面板底 */
 .sale-items-pane :deep(.pt-root) {
   height: auto;
+  max-height: 100%;
 }
 </style>
