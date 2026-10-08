@@ -90,10 +90,18 @@
 - 症状：页面行为/内容与磁盘代码不一致（白屏、旧模块、旧文案）；HMR 日志声称已更新但 curl 模块 URL 返回旧转换产物；或进程直接崩溃（require MODULE_NOT_FOUND）
 - 根因：Windows + 频繁批量文件变更（尤其是编辑风暴 + 契约包 dist 重建）后，Vite 的文件监听/模块图失效
 - 处置：**发现"改了没生效"先重启对应 dev server**，再用 `curl http://localhost:5700/src/<文件>` 校验服务内容与磁盘一致后继续排查其他问题，避免误判为代码 bug 白耗时间
+- 补充（2026-10-08）：轻症可先试免重启——watcher 单次漏事件（编辑落盘但整页 reload 仍喂旧 transform）时，pwsh 改 mtime（`(Get-Item f).LastWriteTime = Get-Date`）补发一次文件事件即可唤醒，curl 复验新旧标记词；无效再重启（与㊺ nest watch "mtime 不触发"相反，Vite/chokidar 吃 mtime 事件）
 - 预防：契约包重建（dist 变更）后顺手重启 server（它 require 的是编译产物）；同规则适用于 client
 
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
+
+**59 隐藏/后台页面的 CSS 过渡时钟冻结——getComputedStyle 对过渡中属性返回起点值，样式断言假阴性（2026-10-08 OrderItemsPane 分割线自检）**
+
+- 症状：IAB 标签页非前台时验证「拖拽中分割线高亮 bg-primary」——classList 已切到 bg-primary、`.bg-primary` 规则存在、同文档探针元素变蓝，唯独目标元素 computedStyle 背景一直读到旧值（线灰），且事后摘 `transition-colors` 类再读也仍旧值，表现自相矛盾
+- 根因：页面不可见时渲染节流，CSS transition 动画时钟冻结在起点（实锤：`getAnimations()` 显示 background-color 过渡 running 且 currentTime 恒 0）——getComputedStyle 对"正在过渡的属性"返回冻结的当前帧值（起点色）而非目标值；类切换触发的 150ms 过渡在隐藏页永远停在 t=0，摘类 cancel-snap 亦受节流影响不可靠
+- 处置：断言带 transition 的样式状态，在**状态切换之前**先摘过渡类（`classList.remove('transition-colors')`）再触发状态变化，读即时值才是真值（本例零过渡终验拖拽中 rgb(39,100,235)=--bp-primary ✓）；或干脆不读过渡中的 computed 值，改断言类名切换 + 规则存在性（探针元素）
+- 教训：坑 52 的补全——evaluate 实测也有介质盲区，computedStyle 在隐藏页面对过渡中属性失真；量化断言要选不被测量介质污染的量（类名/几何/零过渡即时值）
 
 **57 @theme 键名即工具类后缀——文字色键名带 text- 前缀生成 text-text-* 静默空类（2026-10-07 样式架构重立 P2）**
 

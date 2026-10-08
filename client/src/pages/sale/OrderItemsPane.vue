@@ -64,9 +64,12 @@ let dragStartH = 0;
 const dragging = ref(false);
 
 function onDragStart(e: MouseEvent) {
+  e.preventDefault();
   dragging.value = true;
   dragStartY = e.clientY;
   dragStartH = paneHeight.value;
+  // 拖动中指针常越过分割线到上方表格，body 层锁 resize 光标避免中途变箭头
+  document.body.style.cursor = 'row-resize';
   window.addEventListener('mousemove', onDragMove);
   window.addEventListener('mouseup', onDragEnd);
 }
@@ -77,6 +80,7 @@ function onDragMove(e: MouseEvent) {
 }
 function onDragEnd() {
   dragging.value = false;
+  document.body.style.cursor = '';
   window.removeEventListener('mousemove', onDragMove);
   window.removeEventListener('mouseup', onDragEnd);
   localStorage.setItem(PANE_KEY, JSON.stringify({ height: paneHeight.value }));
@@ -87,20 +91,18 @@ onBeforeUnmount(onDragEnd);
 <template>
   <div
     v-if="order && open"
-    class="sale-items-pane flex flex flex-none flex-col overflow-hidden rounded-md border border-line bg-surface"
+    class="sale-items-pane flex flex-none flex-col overflow-hidden bg-surface"
     :style="{ height: `${paneHeight}px` }"
   >
-    <!-- 分割条（拖高把手）：细条本体 + 放宽命中区 -->
+    <!-- 分割线（拖高把手）：视觉与布局恒 1px，命中区由 before 伪元素向下放宽（1+8px）
+         ——伪元素命中即宿主命中，mousedown/cursor/hover 全挂宿主；不向上伸：pane 根
+         overflow-hidden 会裁掉上缘外的部分（裁剪区不参与命中），且上方表格行点击不该被抢 -->
     <div
-      class="group relative flex-none cursor-row-resize"
-      style="height: 6px"
+      class="group relative flex-none h-px cursor-row-resize touch-none transition-colors before:absolute before:inset-x-0 before:top-0 before:-bottom-2 before:content-[''] group-hover:bg-primary"
+      :class="dragging ? 'bg-primary' : 'bg-line'"
       title="拖动调整高度"
       @mousedown="onDragStart"
-    >
-      <div
-        class="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 bg-line transition-colors group-hover:bg-primary/40"
-      />
-    </div>
+    />
     <!-- 头：选中单的元信息 + 收起 -->
     <div class="flex flex-none items-center gap-x-5 gap-y-1 px-3 py-1.5 text-sm">
       <span class="text-base font-semibold">{{ order.orderNo }}</span>
