@@ -59,7 +59,8 @@ const routes: RouteRecordRaw[] = [
       { path: '/sale/list', name: 'SaleList', meta: { title: '销售单' }, component: () => import('@/pages/sale/List.vue') },
       // 销售单详情（2026-09-28 由抽屉改整页）：页签以 fullPath 成签，KeepAlive 共享组件实例、路由参数变化重取
       { path: '/sale/detail/:id', name: 'SaleDetail', meta: { title: '销售单详情' }, component: () => import('@/pages/sale/Detail.vue') },
-      { path: '/sale/edit/:id', name: 'SaleEdit', meta: { title: '编辑销售单' }, component: () => import('@/pages/sale/Edit.vue') },
+      // 编辑随 Edit.vue 退役（2026-10-08 单据工作台定稿）：编辑/复制都走 POS 三模式
+      { path: '/sale/edit/:id', redirect: (to) => ({ path: '/sale/pos', query: { edit: to.params.id } }) },
       { path: '/sale/return', name: 'SaleReturn', meta: { title: '销售退货' }, component: () => import('@/pages/sale/Return.vue') },
 
       // 库存（M5）

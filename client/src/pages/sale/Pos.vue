@@ -2,7 +2,7 @@
 import DocShell from '@/components/shells/DocShell.vue';
 
 defineOptions({ name: 'SalePos' });
-import { useMutation, useQueryClient } from '@tanstack/vue-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import { salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
@@ -26,6 +26,7 @@ import {
   useSaleLines,
 } from './use-sale-lines';
 import { useSaleSuggests } from './sale-suggests';
+import { orderBackfill } from './use-order-source';
 import BatchRateHeader from './BatchRateHeader.vue';
 
 /**
@@ -64,6 +65,34 @@ interface PayForm {
   customerId?: number | null;
   discountAmount?: string | null;
 }
+
+const router = useRouter();
+const route = useRoute();
+// ---------------- 三模式（2026-10-08 定稿：单据工作台）----------------
+// /sale/pos 新单（默认，保存=create 连开）；?copyFrom={id} 复制开新单（回填明细/
+// 客户/优惠/备注，日期=今天，保存=create 新单号）；?edit={id} 编辑（全量回填含原日期
+// + 乐观锁，保存=update 冲正重出，成功跳详情——修单语义不适用连开）。Edit.vue 随之退役。
+// 回填装配在下方 resetScene 就位后（TDZ），此处只放模式解析与装载键
+type PosMode = 'new' | 'copy' | 'edit';
+const sourceMode = computed<PosMode>(() => {
+  if (route.query.edit != null) return 'edit';
+  if (route.query.copyFrom != null) return 'copy';
+  return 'new';
+});
+const sourceId = computed(() => {
+  const raw = route.query.edit ?? route.query.copyFrom;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+});
+// 页签以 fullPath 成签——同组件 KeepAlive 共享一个实例，切页签 = route.query 变化：
+// 装载键守卫现场（同键不重灌防覆盖未保存编辑；换键先整场复位再等回填，防编辑页签的
+// 单据残留到新单页签冒充草稿）
+const editOrderNo = ref<string | null>(null);
+const expectedUpdatedAt = ref('');
+const sourceKey = computed(() =>
+  sourceMode.value === 'new' ? 'new' : `${sourceMode.value}:${sourceId.value}`,
+);
+let loadedKey = '';
 
 const lineTableRef = ref<{ focusCell: (row: number, key: string) => void } | null>(null);
 // 校验失败标记（ProTable cellErrors）：全部非法格红描边 + title 错误信息；输入即消、
@@ -270,15 +299,26 @@ let printWindow: Window | null = null;
 
 const submitMut = useMutation({
   mutationFn: (_vars: { print: boolean }) => {
-    return salesApi.salesCreate({
+    const body = {
       customerId: pay.customerId ?? null,
       saleDate: saleDate.value,
       remark: remark.value.trim() || null,
       discountAmount: discountValue.value,
       items: saleItemsOf(filled.value),
-    });
+    };
+    // 编辑模式走 update（冲正重出 + 乐观锁），其余（新单/复制）一律 create
+    return sourceMode.value === 'edit'
+      ? salesApi.salesUpdate({ ...body, id: sourceId.value!, expectedUpdatedAt: expectedUpdatedAt.value })
+      : salesApi.salesCreate(body);
   },
   onSuccess: (data, vars) => {
+    void queryClient.invalidateQueries({ queryKey: ['sale'] });
+    if (sourceMode.value === 'edit') {
+      // 修单语义：成功后看单据去详情页（连续开单不适用）；打印走详情/列表既有入口
+      toastSuccess(`已保存修改（${data.orderNo}，库存已冲正重出）`);
+      void router.push(`/sale/detail/${data.id}`);
+      return;
+    }
     // 连续开单：留在本页清空现场（看单据去销售单列表）
     resetScene();
     // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
@@ -329,6 +369,42 @@ function resetScene() {
   remark.value = '';
   saleDate.value = dayjs().format('YYYY-MM-DD');
 }
+
+// ---------------- 既有单回填装配（copy/edit；置于 resetScene/useSaleLines 就位后）----------------
+const sourceQuery = useQuery({
+  queryKey: ['sale', 'detail', sourceId],
+  queryFn: () => salesApi.salesDetail({ id: sourceId.value! }),
+  enabled: computed(() => sourceId.value != null),
+});
+const sourceLoading = computed(
+  () => sourceId.value != null && sourceQuery.isFetching.value && loadedKey !== sourceKey.value,
+);
+watch(sourceKey, (k) => {
+  if (k === loadedKey) return;
+  loadedKey = '';
+  resetScene();
+  editOrderNo.value = null;
+  expectedUpdatedAt.value = '';
+});
+watch(
+  sourceQuery.data,
+  (d) => {
+    if (!d || loadedKey === sourceKey.value) return;
+    loadedKey = sourceKey.value;
+    const fill = orderBackfill(d);
+    lines.value = fill.lines;
+    pay.customerId = fill.customerId;
+    pay.discountAmount = fill.discountAmount;
+    remark.value = fill.remark;
+    taxVisible.value = fill.taxVisible;
+    if (sourceMode.value === 'edit') {
+      saleDate.value = d.saleDate;
+      editOrderNo.value = d.orderNo;
+      expectedUpdatedAt.value = d.updatedAt;
+    }
+  },
+  { immediate: true },
+);
 
 function openPrintWindow() {
   printWindow = window.open('', '_blank');
@@ -387,6 +463,13 @@ function clearAll() {
       <div
         class="flex flex-none flex-wrap items-center gap-x-4 gap-y-2"
       >
+        <!-- 编辑模式标识（2026-10-08）：让"改的是哪张单"始终在视野，保存走冲正重出 -->
+        <span
+          v-if="sourceMode === 'edit'"
+          class="flex-none rounded-xs border border-line bg-surface px-2 py-0.5 text-sm text-muted"
+        >
+          编辑 <span class="font-semibold tabular-nums text-body">{{ editOrderNo ?? '…' }}</span>（保存后冲正重出）
+        </span>
         <field-row label="客户">
           <customer-select
             v-model:value="pay.customerId"
@@ -450,7 +533,15 @@ function clearAll() {
         </n-button>
       </div>
     </template>
+    <!-- 既有单回填中（copy/edit 首帧）：表格不渲染防空表闪现，行就位即出 -->
+    <div
+      v-if="sourceLoading"
+      class="flex justify-center py-[80px]"
+    >
+      <n-spin />
+    </div>
     <pro-table
+      v-else
       ref="lineTableRef"
       mode="entry"
       caption="销售明细"
@@ -564,8 +655,10 @@ function clearAll() {
       </div>
     </template>
     <template #actions>
+      <!-- 清空/保存并打印是新单与复制的动作（连开语义）；编辑模式不出——取消编辑 =
+           离开页面（页签关闭/返回），修单成功后跳详情 -->
       <n-popconfirm
-        v-if="filled.length > 0"
+        v-if="sourceMode !== 'edit' && filled.length > 0"
         @positive-click="clearAll"
       >
         <template #trigger>
@@ -576,13 +669,14 @@ function clearAll() {
         清空当前单据？已录明细与结算信息将被丢弃
       </n-popconfirm>
       <n-button
-        v-else
+        v-else-if="sourceMode !== 'edit'"
         :disabled="submitting"
         @click="clearAll"
       >
         清空
       </n-button>
       <n-button
+        v-if="sourceMode !== 'edit'"
         type="primary"
         ghost
         :loading="submitting && printMode"
@@ -597,7 +691,7 @@ function clearAll() {
         :disabled="submitting"
         @click="submit"
       >
-        保存
+        {{ sourceMode === 'edit' ? '保存修改' : '保存' }}
       </n-button>
     </template>
   </doc-shell>

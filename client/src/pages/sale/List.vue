@@ -706,7 +706,7 @@ const columns = computed<ProColumn[]>(() => [
             text
             type="primary"
             size="small"
-            @click="router.push(`/sale/edit/${row.id}`)"
+            @click="router.push(`/sale/pos?edit=${row.id}`)"
           >
             编辑
           </n-button>

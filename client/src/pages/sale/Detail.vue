@@ -332,6 +332,13 @@ async function onCopySheet() {
       >
         发起退换货
       </n-button>
+      <!-- 复制开单（2026-10-08 定稿）：老客重复购买同款货，明细/客户/优惠带入开单页成新单 -->
+      <n-button
+        v-if="detail?.status === 'completed'"
+        @click="router.push(`/sale/pos?copyFrom=${detail!.id}`)"
+      >
+        复制开单
+      </n-button>
       <n-button
         v-if="detail?.canEdit"
         @click="invoiceMutate({ invoiced: detail!.invoiceStatus !== 'invoiced' })"
@@ -347,7 +354,7 @@ async function onCopySheet() {
       <n-button
         v-if="detail?.canEdit"
         type="primary"
-        @click="router.push(`/sale/edit/${detail!.id}`)"
+        @click="router.push(`/sale/pos?edit=${detail!.id}`)"
       >
         编辑
       </n-button>
