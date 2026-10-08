@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { NButton } from 'naive-ui';
 import { salesApi } from '@/api/sales';
@@ -12,11 +12,12 @@ import { qtyText, saleItemColumns } from './item-columns';
 defineOptions({ name: 'OrderItemsPane' });
 
 // 销售单列表·商品明细底窗（智慧记式主从，2026-10-07 定稿；2026-10-08 形态定稿）：
-// 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）。高度自适应——面板装得
-// 下全部明细时无滚动条、高度=内容；装不下（明细超出拖拽设定的上限，或超 9 行天花
-// 板）时表格内滚、高度停增。拖拽设定上限（180–470 夹取落 localStorage，顶 = 正好
-// 塞下 9 行；拖动预览 = min(上限, 内容高)，单击零跳动）。头部极简：单号锚定（切行
-// 跟手反馈）+ 右上角收起——状态/客户/日期/应收与列表行重复，全退役。
+// 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）。高度双模式：默认贴内容
+//（面板装得下全部明细时无滚动条、高度=内容；装不下——超出上次拖拽上限或 9 行天花
+// 板——时表格内滚、高度停增）；拖拽把面板钉到指定高度（可以比内容高，表格下方留
+// 白；单击零变化、拖动 1:1 跟手，180–470 夹取落 localStorage），换单/收起重开回贴
+// 内容态。头部极简：单号锚定（切行跟手反馈）+ 右上角收起——状态/客户/日期/应收与
+// 列表行重复，全退役。
 const props = defineProps<{ order: { id: number; orderNo: string } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -67,53 +68,66 @@ const summary = computed<ProSummarySegment[]>(() => {
   ];
 });
 
-// ---- 拖高（分割线 mousedown → window move/up；改的是上限，夹取并落盘） ----
+// ---- 拖高（分割线 mousedown → window move/up）----
+// 按下以面板当前实际高为基准（先量再进拖拽态）——单击（未拖）零视觉变化；拖动
+// 1:1 跟手把面板钉到目标高度（可以比内容高，表格下方留白）。地板 180 在低于基准
+// 高时让位基准高（防"下拖反跳 180"），天花板 470（9 行）。真拖过才把钉住高落盘
+// 为贴内容态的上限；换单/收起重开由下方 watch 解除钉住。
 let dragStartY = 0;
-let dragStartCap = 0;
-let dragNaturalH = 0;
+let dragBaseH = 0;
+let dragFloor = 0;
+let dragMoved = false;
 const dragging = ref(false);
+// null = 贴内容态；数值 = 钉住态（面板高度恒为该值）
+const pinnedH = ref<number | null>(null);
 const paneEl = ref<HTMLElement | null>(null);
 
 function onDragStart(e: MouseEvent) {
   e.preventDefault();
-  dragging.value = true;
+  dragBaseH = Math.round(paneEl.value?.getBoundingClientRect().height ?? capHeight.value);
+  dragFloor = Math.min(H_MIN, dragBaseH);
+  dragMoved = false;
   dragStartY = e.clientY;
-  dragStartCap = capHeight.value;
-  // 内容自然高按下时量一次（拖动期间内容不变）：拖动预览 = min(上限, 内容高)，
-  // 单击（未拖）零视觉变化——预览永不把 pane 撑超过内容（点击突增 bug 修复）
-  dragNaturalH = paneEl.value?.scrollHeight ?? dragStartCap;
+  dragging.value = true;
+  pinnedH.value = dragBaseH;
   // 拖动中指针常越过分割线到上方表格，body 层锁 resize 光标避免中途变箭头
   document.body.style.cursor = 'row-resize';
   window.addEventListener('mousemove', onDragMove);
   window.addEventListener('mouseup', onDragEnd);
 }
 function onDragMove(e: MouseEvent) {
-  // 底窗在下、分割线在上缘：向上拖（dy 负）增大上限
-  const next = dragStartCap + (dragStartY - e.clientY);
-  capHeight.value = Math.min(H_MAX, Math.max(H_MIN, next));
+  dragMoved = true;
+  // 底窗在下、分割线在上缘：向上拖（dy 负）增高
+  pinnedH.value = Math.min(H_MAX, Math.max(dragFloor, dragBaseH + (dragStartY - e.clientY)));
 }
 function onDragEnd() {
   dragging.value = false;
   document.body.style.cursor = '';
   window.removeEventListener('mousemove', onDragMove);
   window.removeEventListener('mouseup', onDragEnd);
-  localStorage.setItem(PANE_KEY, JSON.stringify({ height: capHeight.value }));
+  if (dragMoved && pinnedH.value != null) {
+    capHeight.value = Math.min(H_MAX, Math.max(H_MIN, pinnedH.value));
+    localStorage.setItem(PANE_KEY, JSON.stringify({ height: capHeight.value }));
+  }
 }
 onBeforeUnmount(onDragEnd);
 
-// 平时高度交给内容（maxHeight 夹取，明细少时 pane 自然矮）；固定高只有两种情况——
-// 拖动中预览 = min(上限, 内容高)（跟手但不超内容，单击零跳动）、首载无数据时撑
-// 稳定帧（min(上限, 默认)，防"表头条带→弹出"抖动）
+// 切换单据/收起重开：解除钉住，回贴内容态
+watch(
+  () => [props.order?.id, props.open] as const,
+  () => {
+    pinnedH.value = null;
+  },
+);
+
+// 钉住态 = 面板高恒为钉住值；贴内容态 = 高度交给内容（maxHeight 夹取），首载无
+// 数据时撑稳定帧（min(上限, 默认)，防"表头条带→弹出"抖动）
 const paneStyle = computed(() => {
-  const fixed =
-    dragging.value
-      ? Math.min(capHeight.value, dragNaturalH)
-      : isFetching.value && !detail.value
-        ? Math.min(capHeight.value, H_DEFAULT)
-        : 0;
+  if (pinnedH.value != null) return { height: `${pinnedH.value}px` };
+  const frame = isFetching.value && !detail.value ? Math.min(capHeight.value, H_DEFAULT) : 0;
   return {
     maxHeight: `${capHeight.value}px`,
-    ...(fixed ? { height: `${fixed}px` } : {}),
+    ...(frame ? { height: `${frame}px` } : {}),
   };
 });
 </script>
