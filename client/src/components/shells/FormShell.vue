@@ -10,11 +10,12 @@ const props = withDefaults(
     /** 内容区内边距等类 */
     contentClass?: string;
     // 竖向滚动条轨道相对容器右缘的位移 px：正值 = 向卡片内缩，负值 = 向外悬挂进 main 右侧的灰缝
-    // （贴窗口缘方向，MainLayout 的 main 已为此放开 overflow-hidden）；缺省 0 = naive 默认贴容器右缘。
+    // （贴窗口缘方向，MainLayout 的 main 已为此放开 overflow-hidden）。缺省 -8 = 悬挂出卡片外 8px
+    // （2026-10-08 全站统一外挂定稿，首例商品表单）；0 = naive 默认贴容器右缘（要内嵌时显式传 0）。
     // 纯绘制层平移：轨道元素整体平移、可点区域随动，滚动几何与 footer 布局零改动
     railInset?: number;
   }>(),
-  { contentClass: 'px-[60px] py-[30px]', railInset: 0 },
+  { contentClass: 'px-[60px] py-[30px]', railInset: -8 },
 );
 
 // rail 位移经 naive 的 verticalRailStyle 下发（内部 Scrollbar 声明并合并进 rail 行内 style，公开层经

@@ -1059,7 +1059,7 @@ defineExpose({
                       :data-placeholder="col.placeholder ?? col.emptyDefault"
                       :title="cellErrorOf(row.index, col.key) ?? warnBelowText(row.original, col) ?? displayTitle(row.original, col)"
                     >
-                      {{ isEntry ? cellText(row.original, col) : cellText(row.original, col) || '—' }}
+                      {{ cellText(row.original, col) }}
                     </span>
                   </div>
                 </td>

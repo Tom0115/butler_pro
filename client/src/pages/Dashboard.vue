@@ -90,7 +90,11 @@ const latestColumns: ProColumn[] = [
 </script>
 
 <template>
-  <n-scrollbar class="h-full">
+  <!-- rail 外挂同壳类统一（2026-10-08）：悬挂出岛外 8px 贴窗口灰缝 -->
+  <n-scrollbar
+    class="h-full"
+    :vertical-rail-style="{ right: '-8px' }"
+  >
     <!-- 卡片 = shadcn Card 配方（2026-10-05 用户点名对齐）：rounded-xl + border +
          py-24 + 区块 px-24 + 标题/内容 gap-24，无分隔线的留白驱动层次；
          阴影规则（同日用户走查"阴影太重"定稿）：岛内嵌套面不带 shadow（岛 = 全站唯一

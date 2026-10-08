@@ -458,7 +458,7 @@ function clearAll() {
 </script>
 
 <template>
-  <doc-shell :rail-inset="-8">
+  <doc-shell>
     <template #header>
       <div
         class="flex flex-none flex-wrap items-center gap-x-4 gap-y-2"

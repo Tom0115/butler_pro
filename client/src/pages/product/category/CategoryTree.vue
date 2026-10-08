@@ -194,11 +194,13 @@ function renderSuffix({ option }: { option: TreeOption }) {
 
 <template>
   <!-- NScrollbar 竖向滚动；trigger="none" = 滚动条常显（默认 hover 才显形）；
-       flex 子项须 min-h-0，否则 flex 最小高度回到内容高度导致不收缩（pitfalls.md ㉖） -->
+       flex 子项须 min-h-0，否则 flex 最小高度回到内容高度导致不收缩（pitfalls.md ㉖）；
+       rail 外挂 -8 悬挂出面板贴列表区灰缝（2026-10-08 壳类统一外挂定稿） -->
   <n-scrollbar
     ref="scrollbarRef"
     class="min-h-0 flex-1"
     trigger="none"
+    :vertical-rail-style="{ right: '-8px' }"
   >
     <!-- 选中/悬停高亮改画在 .n-tree-node 整行（含缩进）上，铺满面板宽度；
          naive 默认只画在内层 content 上，故内层置透明；naive 样式未分层，需 ! 压过 -->

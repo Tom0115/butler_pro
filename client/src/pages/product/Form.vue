@@ -100,8 +100,7 @@ function cancel() {
 </script>
 
 <template>
-  <!-- rail-inset 负值：滚动条悬挂到卡片右侧灰缝（贴窗口缘），不占卡片内空间 -->
-  <form-shell :rail-inset="-8">
+  <form-shell>
     <n-form
       ref="formRef"
       :model="formModel"

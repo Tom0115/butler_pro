@@ -19,14 +19,14 @@ export function saleItemColumns(): ProColumn[] {
       minWidth: 200,
       format: (row) => String(row.productName ?? ''),
     },
-    { key: 'productCode', title: '编码', width: 100, format: (row) => String(row.productCode ?? '—') },
-    { key: 'spec', title: '规格型号', width: 130, format: (row) => String(row.spec ?? '—') },
+    { key: 'productCode', title: '编码', width: 100, format: (row) => String(row.productCode ?? '') },
+    { key: 'spec', title: '规格型号', width: 130, format: (row) => String(row.spec ?? '') },
     {
       key: 'unitName',
       title: '单位',
       width: 56,
       align: 'center',
-      format: (row) => String(row.unitName ?? '—'),
+      format: (row) => String(row.unitName ?? ''),
     },
     { key: 'qty', title: '数量', width: 80, align: 'right', format: (row) => qtyText(row.qty as string) },
     {
@@ -34,7 +34,7 @@ export function saleItemColumns(): ProColumn[] {
       title: '单价',
       width: 96,
       align: 'right',
-      format: (row) => (row.listPrice == null ? '—' : money(row.listPrice as string)),
+      format: (row) => (row.listPrice == null ? '' : money(row.listPrice as string)),
     },
     { key: 'discountRate', title: '折扣率', width: 80, align: 'right', slot: 'discountRate' },
     {

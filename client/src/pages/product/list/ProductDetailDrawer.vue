@@ -164,7 +164,7 @@ const deviationText = computed(() => {
             class="flex items-center gap-2 text-sm"
           >
             <span class="whitespace-nowrap text-weak">{{ row.createdAt }}</span>
-            <span class="whitespace-nowrap text-weak">{{ row.username ?? '—' }}</span>
+            <span class="whitespace-nowrap text-weak">{{ row.username ?? '' }}</span>
             <n-tag
               size="small"
               :bordered="false"
@@ -197,10 +197,10 @@ const deviationText = computed(() => {
             {{ detailRow.qty ?? '0' }}
           </n-descriptions-item>
           <n-descriptions-item label="库存下限">
-            {{ detailRow.minStock ?? '—' }}
+            {{ detailRow.minStock ?? '' }}
           </n-descriptions-item>
           <n-descriptions-item label="库存上限">
-            {{ detailRow.maxStock ?? '—' }}
+            {{ detailRow.maxStock ?? '' }}
           </n-descriptions-item>
         </n-descriptions>
       </template>

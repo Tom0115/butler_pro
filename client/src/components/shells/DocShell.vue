@@ -38,11 +38,13 @@ const props = withDefaults(
   defineProps<{
     /** 内容区内边距等类 */
     contentClass?: string;
+    // 竖向滚动条轨道位移：缺省 -8 = 悬挂出卡片外 8px 贴窗口灰缝（2026-10-08 全站统一
+    // 外挂定稿，与 FormShell 同款）；0 = naive 默认贴容器右缘
     railInset?: number;
     /** 底部操作栏对齐：居中（开单页保存组）/ 起始 / 结束（单据详情页操作组） */
     actionsAlign?: 'center' | 'start' | 'end';
   }>(),
-  { contentClass: 'px-5 pb-5', railInset: 0, actionsAlign: 'center' },
+  { contentClass: 'px-5 pb-5', railInset: -8, actionsAlign: 'center' },
 );
 
 const railStyle = computed(() =>
