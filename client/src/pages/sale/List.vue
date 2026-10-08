@@ -6,6 +6,7 @@ import ListShell from '@/components/shells/ListShell.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import {
   NButton,
+  NCheckbox,
   NDatePicker,
   NDropdown,
   NInput,
@@ -18,7 +19,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   SALES_ORDER_STATUS_NAMES,
   type SalesOrderDto,
-  type SalesOrderStatus,
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -33,7 +33,7 @@ import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
 import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
-import { SALES_STATUS_COLOR, SALES_STATUS_OPTIONS } from './constants';
+import { SALES_STATUS_COLOR } from './constants';
 import InvoiceModal from './InvoiceModal.vue';
 import OrderItemsPane from './OrderItemsPane.vue';
 
@@ -44,7 +44,7 @@ const queryClient = useQueryClient();
 const { has } = usePermission();
 const canVoid = has('sale.void');
 
-const status = ref<SalesOrderStatus | undefined>();
+const hideCancelled = ref(true);
 const keyword = ref('');
 // 日期窗口（2026-10-06 布局定稿）：快捷下拉 ↔ 日期选择器双向联动——两个控件都只写
 // dateRange，快捷选中态由区间反推（matchShortcut），单数据源零回环：选快捷项立即切对应
@@ -145,7 +145,6 @@ const creatorOptions = computed(() => [
   { label: '全部', value: 'all' },
   ...(creatorOptionsData.value?.list ?? []).map((c) => ({ label: c.name, value: c.id })),
 ]);
-const statusOptions = SALES_STATUS_OPTIONS.map((s) => ({ label: s.label, value: s.key }));
 
 // ---- 表单模式：草稿层（控件绑定）→ 应用快照（唯一进 queryKey 的筛选事实）----
 // 查询 = 草稿拷贝进快照 + 回第 1 页；清空 = 草稿全部回默认并立即应用（清空即生效）；
@@ -153,7 +152,7 @@ const statusOptions = SALES_STATUS_OPTIONS.map((s) => ({ label: s.label, value: 
 function formSnapshot() {
   return {
     keyword: keyword.value.trim(),
-    status: status.value,
+    hideCancelled: hideCancelled.value,
     customerId: filterCustomerId.value,
     productName: productNameDraft.value.trim(),
     productCode: productCodeDraft.value.trim(),
@@ -175,7 +174,7 @@ function clearFilters() {
   keyword.value = '';
   dateRange.value = rangeOf('thisMonth');
   shortcut.value = 'thisMonth';
-  status.value = undefined;
+  hideCancelled.value = true;
   filterCustomerId.value = null;
   productNameDraft.value = '';
   productCodeDraft.value = '';
@@ -188,7 +187,7 @@ function clearFilters() {
 const activeCount = computed(() => {
   const a = applied.value;
   return [
-    a.status != null,
+    // hideCancelled 不计：选中是默认视图态（非收窄条件），反选（看全部含作废）也不算"筛着"
     a.customerId != null,
     a.productName !== '',
     a.productCode !== '',
@@ -205,8 +204,10 @@ const draftPending = computed(() => {
   return (Object.keys(f) as Array<keyof typeof f>).some((k) => f[k] !== a[k]);
 });
 
-function onStatusSelect(v: string) {
-  status.value = v === 'all' ? undefined : (v as SalesOrderStatus);
+// 隐藏作废单据（2026-10-08 用户定稿，替代状态 select）：勾选默认态；即改即查（与日期同款）
+function onHideCancelled(v: boolean) {
+  hideCancelled.value = v;
+  applyFilters();
 }
 
 const { page, pageSize, setPage } = usePagination();
@@ -217,7 +218,7 @@ const listQuery = useQuery({
     salesApi.salesList({
       page: page.value,
       pageSize: pageSize.value,
-      status: applied.value.status,
+      hideCancelled: applied.value.hideCancelled || undefined,
       keyword: applied.value.keyword || undefined,
       customerId: applied.value.customerId ?? undefined,
       creatorId: applied.value.creatorId ?? undefined,
@@ -483,6 +484,13 @@ const columns = computed<ProColumn[]>(() => [
             style="width: 110px"
             @update:value="onShortcut"
           />
+          <n-checkbox
+            :checked="hideCancelled"
+            class="ml-2"
+            @update:checked="onHideCancelled"
+          >
+            隐藏作废单据
+          </n-checkbox>
         </field-row>
         <div class="flex flex-wrap items-center gap-3">
           <search-bar
@@ -562,18 +570,6 @@ const columns = computed<ProColumn[]>(() => [
               v-model:value="filterCreatorId"
               :options="creatorOptions"
               class="w-[160px]!"
-            />
-          </field-row>
-          <field-row
-            label="状态"
-            label-width="72px"
-            label-align="right"
-          >
-            <n-select
-              :value="status ?? 'all'"
-              :options="statusOptions"
-              class="w-[160px]!"
-              @update:value="onStatusSelect"
             />
           </field-row>
           <field-row
