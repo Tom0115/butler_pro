@@ -283,15 +283,7 @@ async function onCopySheet() {
             <span class="inline-flex items-center gap-1.5">
               <span class="text-weak">状态</span>
               <n-tag
-                v-if="detail.invoiceStatus === 'pending'"
-                type="warning"
-                size="small"
-                :bordered="false"
-              >
-                待开票
-              </n-tag>
-              <n-tag
-                v-else-if="detail.invoiceStatus === 'invoiced'"
+                v-if="detail.invoiceStatus === 'invoiced'"
                 type="success"
                 size="small"
                 :bordered="false"

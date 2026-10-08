@@ -66,15 +66,12 @@ export class SaleService {
       ...(Object.keys(saleDateRange).length > 0 ? { saleDate: saleDateRange } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.creatorId != null ? { creatorId: BigInt(query.creatorId) } : {}),
-      // 开票状态为推导口径（不落库，2026-10-08 最简化）：已开 = 有号；待开 = 无号有税
-      //（价外税跟发票走）；未开 = 无号无税
+      // 开票状态为推导口径（不落库，2026-10-08 两态）：已开 = 有号，未开 = 无号
       ...(query.invoiceStatus === 'none'
-        ? { invoiceNo: null, taxTotal: { lte: 0 } }
-        : query.invoiceStatus === 'pending'
-          ? { invoiceNo: null, taxTotal: { gt: 0 } }
-          : query.invoiceStatus === 'invoiced'
-            ? { invoiceNo: { not: null } }
-            : {}),
+        ? { invoiceNo: null }
+        : query.invoiceStatus === 'invoiced'
+          ? { invoiceNo: { not: null } }
+          : {}),
       // 打印状态（送货单"未打印"清单，2026-10-07）
       ...(query.printed != null ? { printed: query.printed } : {}),
     };
@@ -748,11 +745,9 @@ export class SaleService {
       totalAmount: moneyText(r.totalAmount),
       taxTotal: moneyText(r.taxTotal),
       discountAmount: moneyText(r.discountAmount),
-      // 开票状态推导（2026-10-08 最简化）：已开 = 有号；待开 = 无号有税（价外税跟发票
-      // 走的既有不变式——开单点亮开票填了税即"清单发会计"的意图记录）；未开 = 无号无税
+      // 开票状态推导（2026-10-08 两态定稿）：已开 = 有号，未开 = 无号——别无第三态
       invoiceNo: r.invoiceNo,
-      invoiceStatus:
-        r.invoiceNo != null ? 'invoiced' : dec(r.taxTotal).gt(0) ? 'pending' : 'none',
+      invoiceStatus: r.invoiceNo != null ? 'invoiced' : 'none',
       saleDate: formatDate(r.saleDate),
       completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
       cancelReason: r.cancelReason,

@@ -104,8 +104,7 @@ function applyDate() {
   applied.value = { ...applied.value, dateRange: dateRange.value };
   setPage(1);
 }
-// 开票筛选（D11，2026-10-08 最简化）：三态——待开票 = 无号有税（跟进清单：清单发
-// 会计未回）、已开票 = 有号（对账拉清单）。未开票（无号无税）是没人问的问题，不设。
+// 开票筛选（D11，2026-10-08 两态定稿）：全部 / 已开票（对账拉清单）。
 // 筛选下拉"无筛选"态惯例（2026-10-07 用户定稿）：显式"全部"选项（value 'all'，
 // formSnapshot 出口折叠为 undefined），不用"不限"占位符 + clearable——空态语义
 // 可见可点击；客户例外（远程搜索型，选项区被搜索结果占据，保留"全部客户"占位 + 清除）
@@ -114,7 +113,6 @@ const invoiceFilter = ref<string | 'all'>('all');
 const advOpen = ref(false);
 const invoiceFilterOptions = [
   { label: '全部', value: 'all' },
-  { label: '待开票', value: 'pending' },
   { label: '已开票', value: 'invoiced' },
 ];
 // 打印状态筛选（2026-10-07）：送货单"未打印"清单——显式"全部"选项惯例；选项值用字符串
@@ -208,9 +206,7 @@ function listQueryParams(p: number, ps: number): SalesListQuery {
     customerId: applied.value.customerId ?? undefined,
     creatorId: applied.value.creatorId ?? undefined,
     invoiceStatus:
-      applied.value.invoiceFilter === 'pending' || applied.value.invoiceFilter === 'invoiced'
-        ? (applied.value.invoiceFilter as 'pending' | 'invoiced')
-        : undefined,
+      applied.value.invoiceFilter === 'invoiced' ? ('invoiced' as const) : undefined,
     printed: applied.value.printed,
     ...(applied.value.dateRange
       ? { dateFrom: applied.value.dateRange[0], dateTo: applied.value.dateRange[1] }
@@ -335,9 +331,8 @@ function exportCellText(
   if (col.key === 'status') return statusViewOf(row).text;
   if (col.key === 'invoiceStatus') {
     const v = invoiceViewOf(row);
-    if (v.kind === 'pending') return '待开';
-    if (v.kind === 'invoiced') return '已开';
-    return '—';
+    if (v.kind === 'invoiced') return '已开票';
+    return '未开票';
   }
   if (col.format) return col.format(row);
   return String(r[col.key as keyof SalesOrderDto] ?? '');
@@ -377,14 +372,12 @@ async function onExport() {
   }
 }
 
-// 开票 slot 取值（2026-10-08 最简化）：none 降噪 —；pending 橙标"待开"（无号有税，
-// 清单发会计未回的跟进队列）；invoiced 绿标"已开"（悬浮显号码）
+// 开票 slot 取值（2026-10-08 两态定稿）：未开票 灰 / 已开票 绿（悬浮显号码）
 function invoiceViewOf(row: ProRow): {
-  kind: 'none' | 'pending' | 'invoiced';
+  kind: 'none' | 'invoiced';
   title?: string;
 } {
   const r = row as SalesOrderDto;
-  if (r.invoiceStatus === 'pending') return { kind: 'pending' };
   if (r.invoiceStatus === 'invoiced') return { kind: 'invoiced', title: r.invoiceNo ?? undefined };
   return { kind: 'none' };
 }
@@ -668,21 +661,13 @@ const columns = computed<ProColumn[]>(() => [
         </n-button>
       </template>
       <template #invoiceStatus="{ row }">
-        <!-- 开票三态 tag（2026-10-08 用户定稿：与状态列同语言）——未开=灰/待开=橙/已开=绿 -->
+        <!-- 开票两态 tag（2026-10-08 用户定稿）：未开票=灰 / 已开票=绿（悬浮显号） -->
         <n-tag
           v-if="invoiceViewOf(row).kind === 'none'"
           size="small"
           :bordered="false"
         >
-          未开
-        </n-tag>
-        <n-tag
-          v-else-if="invoiceViewOf(row).kind === 'pending'"
-          type="warning"
-          size="small"
-          :bordered="false"
-        >
-          待开
+          未开票
         </n-tag>
         <n-tag
           v-else
@@ -691,7 +676,7 @@ const columns = computed<ProColumn[]>(() => [
           :bordered="false"
           :title="invoiceViewOf(row).title"
         >
-          已开
+          已开票
         </n-tag>
       </template>
       <template #printed="{ row }">

@@ -39,13 +39,11 @@ export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
   cancelled: '已作废',
 };
 
-// 开票记录（D11，2026-09-26；2026-10-08 最简化定稿）：用户心智只剩"发票号填了没"——
-// 填了 = 已开票；空且单据有税（taxTotal > 0，价外税跟发票走的既有不变式）= 待开票
-// （清单已发会计未回的跟进队列）；空且无税 = 未开票。发票类型/开票日期从契约与 UI
-// 全退役（DB 列留档不删，服务端补录时内部记 普票+当天）；与金额链解耦，补录零冲正
+// 开票记录（D11，2026-09-26；2026-10-08 两态定稿）：用户心智只有"发票号填了没"——
+// 填了 = 已开票，空 = 未开票，别无第三态。发票类型/开票日期已从契约与 UI 全退役
+//（DB 列留档不删，服务端补录时内部记 普票+当天）；与金额链解耦，补录零冲正
 export const SALES_INVOICE_STATUSES = {
   NONE: 'none',
-  PENDING: 'pending',
   INVOICED: 'invoiced',
 } as const;
 
@@ -53,7 +51,6 @@ export type SalesInvoiceStatus = (typeof SALES_INVOICE_STATUSES)[keyof typeof SA
 
 export const SALES_INVOICE_STATUS_NAMES: Record<SalesInvoiceStatus, string> = {
   none: '未开票',
-  pending: '待开票',
   invoiced: '已开票',
 };
 
@@ -105,9 +102,8 @@ export const SalesOrderDtoSchema = z.object({
   /** 开票记录（D11）：发票类型 none=不开票（默认）/general 普票/special 专票 */
   /** 发票号码（8–20 位数字；null = 未开出） */
   invoiceNo: z.string().nullable(),
-  /** 开票状态（推导不落库）：none 未开票（无号无税）/ pending 待开票（无号有税——清单
-   *  已发会计未回）/ invoiced 已开票（发票号已回填） */
-  invoiceStatus: z.enum(['none', 'pending', 'invoiced']),
+  /** 开票状态（推导不落库，两态）：none 未开票 / invoiced 已开票（发票号已回填） */
+  invoiceStatus: z.enum(['none', 'invoiced']),
   saleDate: z.string(),
   completedAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
@@ -155,8 +151,8 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   customerId: z.number().int().optional(),
   /** 开单人（业务员；轻端点 /sale/creator-options 出选项） */
   creatorId: z.number().int().optional(),
-  /** 按开票状态筛（推导口径：待开票 = 无号有税，跟进"发会计未回"清单） */
-  invoiceStatus: z.enum(['none', 'pending', 'invoiced']).optional(),
+  /** 按开票状态筛（两态：已开 = 有号） */
+  invoiceStatus: z.enum(['none', 'invoiced']).optional(),
   /** 按打印状态筛（送货单"未打印"清单，2026-10-07） */
   printed: z.boolean().optional(),
 });

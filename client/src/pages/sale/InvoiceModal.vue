@@ -105,8 +105,7 @@ async function onSaveAndCopy() {
           />
         </div>
         <div class="text-xs leading-[1.6] text-weak">
-          流程：复制开票清单发会计 → 会计开票、PDF 发群 → 回填发票号。填了税还没回号的单
-          在列表筛"待开票"跟进。
+          流程：复制开票清单发会计 → 会计开票、PDF 发群 → 回填发票号。
         </div>
         <div class="flex justify-end gap-2">
           <n-button
