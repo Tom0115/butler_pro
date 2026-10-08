@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { salesApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -15,37 +15,27 @@ defineOptions({ name: 'OrderItemsPane' });
 // 列表行高亮承担（ProTable activeRowKey），面板自身零元信息：1px 分割线（可拖 +
 // 线下居中「明细 ⌄」收起 tab，贴表格头不留缝）+ 表格即全部。高度双模式：默认贴
 // 内容（高度=min(内容,上限)；换单/收起重开自动进入）；拖拽把面板钉到指定高度
-//（可以比内容高；单击零变化、拖动 1:1 跟手，180–473 夹取落 localStorage，顶 =
-// 正好塞下 9 行）。表格框三形态（面板自身永不出滚动条）：装得下 = 顺排到底、
-// 合计贴明细、无空白；装不下 = 行区内滚、合计吸面板底；拖大超内容 = 表格框不拉
-// 伸、合计贴明细、空白沉面板底。
+//（可以比内容高；单击零变化、拖动 1:1 跟手，180–474 夹取，顶 = 正好塞下 9 行）
+//——上限不做跨会话记忆（2026-10-08 用户定稿），每次从满容量 474 起步，本会话内
+// 拖过的上限自然保留。高度变化 100ms ease-out 缓动（换单/首开顺滑收敛），拖拽中
+// 禁用保跟手。表格框三形态（面板自身永不出滚动条）：装得下 = 顺排到底、合计贴
+// 明细、无空白；装不下 = 行区内滚、合计吸面板底；拖大超内容 = 表格框不拉伸、
+// 合计贴明细、空白沉面板底。
 const props = defineProps<{ order: { id: number } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
-const PANE_KEY = 'sale.items-pane';
-const H_MIN = 180;
-// 上限天花板（2026-10-08 用户定稿）：正好塞下 9 行明细——(表头 + 9 行) × 40
-//（display 行高档）+ 面板杂项 74（分割线 1 + tab 行 27（h-7 28 − 遮线 mb-px 1）
-// + 表格岛边框 2 + 合计条 36 + 底部呼吸位 8）= 474。超过 9 行出滚动条、面板高度
-// 停增；行高档/间距调整时同步（行高档源头 ProTable --pt-row-h）
+// 面板杂项（单源）：分割线 1 + tab 行 27（h-7 28 − 遮线 mb-px 1）+ 表格岛边框 2
+// + 合计条 36 + 底部呼吸位 8 = 74；行高档/间距调整时同步（行高档源头 ProTable --pt-row-h）
+const PANE_CHROME = 74;
+// 上限天花板（2026-10-08 用户定稿）：正好塞下 9 行明细——(表头 + 9 行) × 40（display
+// 行高档）+ PANE_CHROME = 474。超过 9 行出滚动条、面板高度停增。默认上限即满容量
+//——上限只在明细超 9 行时生效，起步给足
 const MAX_VISIBLE_ROWS = 9;
-const H_MAX = (MAX_VISIBLE_ROWS + 1) * 40 + 74;
+const H_MAX = (MAX_VISIBLE_ROWS + 1) * 40 + PANE_CHROME;
+const H_MIN = 180;
 const H_DEFAULT = 300;
 
-function loadCap(): number {
-  try {
-    const raw = localStorage.getItem(PANE_KEY);
-    if (raw) {
-      const h = Number(JSON.parse(raw).height);
-      if (Number.isFinite(h)) return Math.min(H_MAX, Math.max(H_MIN, h));
-    }
-  } catch {
-    // 坏数据回默认
-  }
-  return H_DEFAULT;
-}
-
-const capHeight = ref(loadCap());
+const capHeight = ref(H_MAX);
 
 const { data: detail, isFetching } = useQuery({
   queryKey: computed(() => ['sale', 'detail', props.order?.id]),
@@ -73,8 +63,8 @@ const summary = computed<ProSummarySegment[]>(() => {
 // ---- 拖高（分割线 mousedown → window move/up）----
 // 按下以面板当前实际高为基准（先量再进拖拽态）——单击（未拖）零视觉变化；拖动
 // 1:1 跟手把面板钉到目标高度（可以比内容高，表格下方留白）。地板 180 在低于基准
-// 高时让位基准高（防"下拖反跳 180"），天花板 470（9 行）。真拖过才把钉住高落盘
-// 为贴内容态的上限；换单/收起重开由下方 watch 解除钉住。
+// 高时让位基准高（防"下拖反跳"），天花板 474（9 行）。不落盘——上限只在本次
+// 会话内有效（2026-10-08 用户定稿），换单/收起重开由下方 watch 解除钉住。
 let dragStartY = 0;
 let dragBaseH = 0;
 let dragFloor = 0;
@@ -107,30 +97,43 @@ function onDragEnd() {
   document.body.style.cursor = '';
   window.removeEventListener('mousemove', onDragMove);
   window.removeEventListener('mouseup', onDragEnd);
-  if (dragMoved && pinnedH.value != null) {
-    capHeight.value = Math.min(H_MAX, Math.max(H_MIN, pinnedH.value));
-    localStorage.setItem(PANE_KEY, JSON.stringify({ height: capHeight.value }));
-  }
+  // 真拖过才更新会话内上限（单击零副作用，不偷改大单的展开容量）
+  if (dragMoved && pinnedH.value != null) capHeight.value = pinnedH.value;
 }
 onBeforeUnmount(onDragEnd);
 
-// 切换单据/收起重开：解除钉住回贴内容态
+// 切换单据/收起重开：解除钉住回贴内容态；量测值清零让重开从稳定帧起步（不闪旧高）
 watch(
   () => [props.order?.id, props.open] as const,
   () => {
     pinnedH.value = null;
+    contentH.value = 0;
   },
 );
 
-// 钉住态 = 面板高恒为钉住值；贴内容态 = 高度交给内容（maxHeight 夹取），首载无
-// 数据时撑稳定帧（min(上限, 默认)，防"表头条带→弹出"抖动）
+// 高度显式量测驱动（2026-10-08 定稿）：CSS 过渡只插值显式高度、auto↔auto 不可插值
+//——量 pt-wrap（overflow:auto）的滚动区：它不受面板/宿主任何显式高影响（pane 自身
+// 的 scrollHeight 会被显式高垫底成 max(client, content)，自指量不准）。横向滚动条
+// 占位 8px（ProTable 滚动条规格）在滚动区外另计。换单/首开/松手回落走模板 100ms
+// ease-out 缓动，拖拽中摘除过渡保 1:1 跟手
+const contentH = ref(0);
+watch(
+  () => [props.order?.id, props.open, detail.value] as const,
+  async () => {
+    await nextTick();
+    const wrap = paneEl.value?.querySelector<HTMLElement>('.pt-wrap');
+    if (!wrap) return;
+    const hScroll = wrap.scrollWidth > wrap.clientWidth + 1 ? 8 : 0;
+    contentH.value = PANE_CHROME + wrap.scrollHeight + hScroll;
+  },
+);
+
 const paneStyle = computed(() => {
+  // 钉住态 = 面板高恒为钉住值；首载无数据（无上一单可 keep）= 稳定帧防
+  // "表头条带→弹出"抖动；其余 = min(内容, 上限) 贴内容
   if (pinnedH.value != null) return { height: `${pinnedH.value}px` };
-  const frame = isFetching.value && !detail.value ? Math.min(capHeight.value, H_DEFAULT) : 0;
-  return {
-    maxHeight: `${capHeight.value}px`,
-    ...(frame ? { height: `${frame}px` } : {}),
-  };
+  if (isFetching.value && !detail.value) return { height: `${Math.min(capHeight.value, H_DEFAULT)}px` };
+  return { height: `${Math.min(contentH.value || H_DEFAULT, capHeight.value)}px` };
 });
 </script>
 
@@ -139,6 +142,7 @@ const paneStyle = computed(() => {
     v-if="order && open"
     ref="paneEl"
     class="sale-items-pane flex flex-none flex-col overflow-hidden bg-surface pb-2"
+    :class="dragging ? 'transition-none' : 'transition-[height] duration-100 ease-out'"
     :style="paneStyle"
   >
     <!-- 分割线（拖高把手）：视觉与布局恒 1px，命中区由 before 伪元素向下放宽（1+8px）
