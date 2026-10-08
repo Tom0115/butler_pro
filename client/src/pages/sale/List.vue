@@ -459,13 +459,15 @@ const columns = computed<ProColumn[]>(() => [
   },
   { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
-  // 打印状态（2026-10-07）：打印动作回写；编辑重出自动复位——默认隐藏，配"打印"筛选用
+  // 打印状态（2026-10-07）：打印动作回写；编辑重出自动复位——默认隐藏，配"打印"筛选用；
+  // 展示走 slot tag（format 留给导出复用）
   {
     key: 'printed',
     title: '打印',
     width: 84,
     align: 'center',
     defaultHidden: true,
+    slot: 'printed',
     format: (row) => ((row as SalesOrderDto).printed ? '已打印' : '未打印'),
   },
   { key: 'saleDate', title: '销售日期', width: 110 },
@@ -666,10 +668,14 @@ const columns = computed<ProColumn[]>(() => [
         </n-button>
       </template>
       <template #invoiceStatus="{ row }">
-        <span
+        <!-- 开票三态 tag（2026-10-08 用户定稿：与状态列同语言）——未开=灰/待开=橙/已开=绿 -->
+        <n-tag
           v-if="invoiceViewOf(row).kind === 'none'"
-          style="color: var(--bp-text-faint)"
-        >—</span>
+          size="small"
+          :bordered="false"
+        >
+          未开
+        </n-tag>
         <n-tag
           v-else-if="invoiceViewOf(row).kind === 'pending'"
           type="warning"
@@ -686,6 +692,24 @@ const columns = computed<ProColumn[]>(() => [
           :title="invoiceViewOf(row).title"
         >
           已开
+        </n-tag>
+      </template>
+      <template #printed="{ row }">
+        <!-- 打印两态 tag：已打印=绿 / 未打印=灰（中性事实，非待办不加橙） -->
+        <n-tag
+          v-if="row.printed"
+          type="success"
+          size="small"
+          :bordered="false"
+        >
+          已打印
+        </n-tag>
+        <n-tag
+          v-else
+          size="small"
+          :bordered="false"
+        >
+          未打印
         </n-tag>
       </template>
       <template #status="{ row }">
