@@ -293,6 +293,17 @@ function onRowClick(row: ProRow) {
   paneOpen.value = true;
 }
 
+// 数据集换集规则（2026-10-08 定稿）：筛选/翻页/排序/重取后，选中单还在当前页则
+// 底窗与高亮原样保持；不在（被滤掉/翻走）则自动收起——选择属于可见数据集
+watch(
+  () => listData.value?.list,
+  (rows) => {
+    if (paneOpen.value && rows && !rows.some((r) => r.id === paneOrder.value?.id)) {
+      paneOpen.value = false;
+    }
+  },
+);
+
 // 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）。
 // 两条路径都回写打印状态（意图口径，mark-printed 注释）
 async function onPrint(id: number) {
