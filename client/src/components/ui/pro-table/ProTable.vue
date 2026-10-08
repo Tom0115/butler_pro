@@ -85,6 +85,9 @@ const props = withDefaults(
     selectable?: boolean;
     /** 已选键（v-model:selected-keys，键形态 = rowKey 取值） */
     selectedKeys?: ProSelectionKey[];
+    /** 当前行（display 主从联动，2026-10-08）：外部驱动的单选高亮行（键形态 = rowKey 取值）。
+     *  主色浅底与 entry 激活行/已选行同源 token，悬停不覆盖、固定列随行同色 */
+    activeRowKey?: ProSelectionKey | null;
     /** 分页配置：local = 本地切片；remote = 只渲染分页条外抛翻页；false/不传 = 不分页 */
     pagination?: ProPagination | false;
     /** 页码（v-model:page，1 起） */
@@ -117,6 +120,7 @@ const props = withDefaults(
     remote: false,
     selectable: false,
     selectedKeys: undefined,
+    activeRowKey: undefined,
     pagination: undefined,
     page: undefined,
     pageSize: undefined,
@@ -162,6 +166,11 @@ const emit = defineEmits<{
 // 形态定格（构造期常量——features 与编辑域装配按它分支，运行期切换 mode 不受支持）
 const mode = props.mode as 'entry' | 'display';
 const isEntry = mode === 'entry';
+
+// 当前行判定（display 主从联动）：键比较 String 归一——rowKey 取值形态由消费方定，
+// 行 id 是引擎侧的字符串化键，宽松归一防 number/string 两形态漏配
+const isActiveRow = (rowId: string) =>
+  !isEntry && props.activeRowKey != null && String(rowId) === String(props.activeRowKey);
 
 // ---------------- 引擎 ----------------
 
@@ -925,7 +934,7 @@ defineExpose({
               v-for="row in rowModel.rows"
               :key="row.id"
               :class="{
-                'is-row-active': isEntry && cell.isActiveRow(row.original),
+                'is-row-active': isEntry ? cell.isActiveRow(row.original) : isActiveRow(row.id),
                 'is-selected': !isEntry && selectable && row.getIsSelected(),
               }"
               @click="!isEntry && emit('row-click', row.original, row.index)"
@@ -1670,6 +1679,12 @@ defineExpose({
   background: var(--pt-selected-bg);
 }
 
+/* 当前行（display 主从联动，2026-10-08）：主色浅底（与 entry 激活行同源 token），
+   排在已选行之后——同行兼态时当前行优先（单行焦点 > 多行集合成员） */
+.mode-display .pt-table tbody tr.is-row-active td {
+  background: var(--pt-row-active-bg);
+}
+
 /* 悬停：entry 灰（瞬态路过），display 更轻一档 */
 .pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td {
   background: var(--pt-row-hover);
@@ -1775,6 +1790,12 @@ defineExpose({
 .pt-table tbody tr.is-selected td.is-pin-start,
 .pt-table tbody tr.is-selected td.is-pin-end {
   background: var(--pt-selected-bg);
+}
+
+/* 当前行固定列随行同色 */
+.pt-table tbody tr.is-row-active td.is-pin-start,
+.pt-table tbody tr.is-row-active td.is-pin-end {
+  background: var(--pt-row-active-bg);
 }
 
 .pt-table tbody tr:not(.is-row-active):not(.is-selected):hover td.is-pin-start,

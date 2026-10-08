@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { keepPreviousData, useQuery } from '@tanstack/vue-query';
-import { NButton } from 'naive-ui';
 import { salesApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProSummarySegment } from '@/components/ui/pro-table';
@@ -12,23 +11,23 @@ import { qtyText, saleItemColumns } from './item-columns';
 defineOptions({ name: 'OrderItemsPane' });
 
 // 销售单列表·商品明细底窗（智慧记式主从，2026-10-07 定稿；2026-10-08 形态定稿）：
-// 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）。高度双模式：默认贴内容
-//（高度=min(内容,上限)；换单/收起重开自动进入）；拖拽把面板钉到指定高度（可以比
-// 内容高；单击零变化、拖动 1:1 跟手，180–470 夹取落 localStorage，顶 = 正好塞下
-// 9 行）。表格框三形态（面板自身永不出滚动条）：装得下 = 顺排到底、合计贴明细、
-// 无空白；装不下 = 行区内滚、合计吸面板底；拖大超内容 = 表格框不拉伸、合计贴明细、
-// 空白沉面板底（物理源见下方 scoped :deep）。头部极简：单号锚定（切行跟手反馈）+
-// 右上角收起——状态/客户/日期/应收与列表行重复，全退役。
-const props = defineProps<{ order: { id: number; orderNo: string } | null; open: boolean }>();
+// 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）——"选中了哪单"的反馈由
+// 列表行高亮承担（ProTable activeRowKey），面板自身零元信息：1px 分割线（可拖 +
+// 线右下角收起角标）+ 表格即全部。高度双模式：默认贴内容（高度=min(内容,上限)；
+// 换单/收起重开自动进入）；拖拽把面板钉到指定高度（可以比内容高；单击零变化、拖
+// 动 1:1 跟手，180–439 夹取落 localStorage，顶 = 正好塞下 9 行）。表格框三形态
+//（面板自身永不出滚动条）：装得下 = 顺排到底、合计贴明细、无空白；装不下 = 行区
+// 内滚、合计吸面板底；拖大超内容 = 表格框不拉伸、合计贴明细、空白沉面板底。
+const props = defineProps<{ order: { id: number } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const PANE_KEY = 'sale.items-pane';
 const H_MIN = 180;
 // 上限天花板（2026-10-08 用户定稿）：正好塞下 9 行明细——(表头 + 9 行) × 40
-//（display 行高档）+ 面板杂项 70（分割线 1 + 头部行 31 + 表格岛边框 2 + 合计条 36）
-//= 470。超过 9 行出滚动条、面板高度停增；行高档调整时同步（源头 ProTable --pt-row-h）
+//（display 行高档）+ 面板杂项 39（分割线 1 + 表格岛边框 2 + 合计条 36）= 439。
+// 超过 9 行出滚动条、面板高度停增；行高档调整时同步（源头 ProTable --pt-row-h）
 const MAX_VISIBLE_ROWS = 9;
-const H_MAX = (MAX_VISIBLE_ROWS + 1) * 40 + 70;
+const H_MAX = (MAX_VISIBLE_ROWS + 1) * 40 + 39;
 const H_DEFAULT = 300;
 
 function loadCap(): number {
@@ -143,7 +142,8 @@ const paneStyle = computed(() => {
     <!-- 分割线（拖高把手）：视觉与布局恒 1px，命中区由 before 伪元素向下放宽（1+8px）
          ——伪元素命中即宿主命中；不向上伸：pane 根 overflow-hidden 会裁掉上缘外的
          部分（裁剪区不参与命中），且上方表格行点击不该被抢。hover/拖拽中线亮主色
-         + 中央 grip 短杠示能（常态零噪音）；拖拽改的是高度上限 -->
+         + 中央 grip 短杠示能（常态零噪音）；拖拽改的是高度上限。线右下角收起角标
+        （mousedown.stop 与拖拽起手隔离） -->
     <div
       class="group relative flex-none h-px cursor-row-resize touch-none transition-colors before:absolute before:inset-x-0 before:top-0 before:-bottom-2 before:content-[''] group-hover:bg-primary"
       :class="dragging ? 'bg-primary' : 'bg-line'"
@@ -154,23 +154,19 @@ const paneStyle = computed(() => {
         class="pointer-events-none absolute left-1/2 top-1/2 h-1 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary opacity-0 transition-opacity group-hover:opacity-100"
         :class="{ 'opacity-100!': dragging }"
       />
-    </div>
-    <!-- 头：单号锚定（切行跟手反馈）+ 右上角收起；其余元信息与列表行重复，已退役 -->
-    <div class="flex flex-none items-center px-3 py-1.5">
-      <span class="text-sm font-semibold">{{ order.orderNo }}</span>
-      <n-button
-        text
-        size="tiny"
-        class="ml-auto"
+      <button
+        type="button"
+        class="absolute right-1 top-0.5 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-xs border border-line bg-surface text-muted transition-colors hover:border-primary hover:text-strong"
         title="收起明细"
         aria-label="收起明细"
+        @mousedown.stop
         @click="emit('close')"
       >
         <ui-icon
           name="chevron-down"
           :size="14"
         />
-      </n-button>
+      </button>
     </div>
     <!-- 明细 12 列（与详情页同族）：宿主不生长只收缩（min-h-0 无 grow）——内容小则贴
          内容（合计贴明细、空白沉面板底）；空间小则被压缩（pt-root 封顶于宿主 → 行区

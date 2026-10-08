@@ -79,6 +79,7 @@ entry（POS 开单范式）：
 | columnSettings | boolean | true | 「配置展示列」入口 |
 | sorter + remote | ProSorterState / boolean | — / false | v-model:sorter；remote 只外抛不重排 |
 | selectable + selectedKeys | boolean / 键数组 | false | 行选择（需 rowKey）；v-model:selected-keys |
+| activeRowKey | 键值 \| null | — | 当前行（display 主从联动，2026-10-08）：外部驱动单选高亮（键形态 = rowKey 取值，String 归一比较）；主色浅底与 entry 激活行/已选行同源 token，悬停不覆盖、固定列随行同色；点行开合归消费方（配 row-click），再点同行 = 收起是消费方语义 |
 | pagination | {mode:'local'\|'remote', total?, pageSize?} \| false | false | 分页；remote 只渲染分页条外抛 |
 | page / pageSize | number | — | v-model:page（1 起）/ v-model:page-size |
 | showIndex | boolean | false | display 序号列（entry 恒有） |
