@@ -1938,8 +1938,7 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 48px;
-  padding: 6px 12px 0;
+  padding: 8px 0 8px 0;
 }
 
 .pt-pager-total {
