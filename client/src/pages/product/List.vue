@@ -509,7 +509,6 @@ function closeImport() {
           <template #icon>
             <ui-icon
               name="refresh"
-              :size="14"
             />
           </template>
         </n-button>

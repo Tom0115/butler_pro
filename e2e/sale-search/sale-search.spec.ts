@@ -42,7 +42,9 @@ async function createAnchor(page: Page, token: string): Promise<{ id: number; or
 }
 
 async function searchMainBox(page: Page, text: string): Promise<void> {
-  const input = page.getByPlaceholder(/商品（拼音/);
+  // 主搜索框定位用 /商品/ 子串——placeholder 文案会随手改（如"单号/客户/商品/编码/发票号"），
+  // 锚定语义词比锚定全文稳
+  const input = page.getByPlaceholder(/商品/);
   await input.fill(text);
   await input.press('Enter');
 }

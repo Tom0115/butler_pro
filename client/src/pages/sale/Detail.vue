@@ -171,7 +171,7 @@ async function onCopySheet() {
             v-if="detail.completedAt"
             class="ml-auto text-sm text-weak"
           >
-            出库时间 {{ detail.completedAt }}
+            制单时间 {{ detail.createdAt }}
           </span>
         </div>
         <div class="mt-3 flex flex-wrap gap-x-[36px] gap-y-2 text-sm">
@@ -185,10 +185,6 @@ async function onCopySheet() {
           </span>
           <span>
             <span class="mr-2 text-weak">开单人</span>{{ detail.creatorName }}
-          </span>
-          <span>
-            <span class="mr-2 text-weak">创建时间</span>
-            <span class="tabular-nums">{{ detail.createdAt }}</span>
           </span>
           <span v-if="detail.remark">
             <span class="mr-2 text-weak">备注</span>{{ detail.remark }}

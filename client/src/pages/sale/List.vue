@@ -274,7 +274,9 @@ function openDetail(id: number) {
 // 收起并清高亮；单号链接（整页详情）与操作列已 .stop 防误触
 const paneOrder = ref<{ id: number; orderNo: string } | null>(null);
 const paneOpen = ref(false);
-const activeRowKey = computed(() => (paneOpen.value && paneOrder.value ? paneOrder.value.id : null));
+const activeRowKey = computed(() =>
+  paneOpen.value && paneOrder.value ? paneOrder.value.id : null,
+);
 function onRowClick(row: ProRow) {
   if (paneOpen.value && paneOrder.value?.id === row.id) {
     paneOpen.value = false;
@@ -328,10 +330,14 @@ const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
 // 金额列出数值：totalAmount 应收 / grossAmount 折前 / discountAmount 优惠
 const AMOUNT_KEYS = new Set(['totalAmount', 'grossAmount', 'discountAmount']);
 
-function exportCellText(row: ProRow, col: { key: string; format?: (row: ProRow) => string }): string | number {
+function exportCellText(
+  row: ProRow,
+  col: { key: string; format?: (row: ProRow) => string },
+): string | number {
   const r = row as SalesOrderDto;
   if (AMOUNT_KEYS.has(col.key)) {
-    if (col.key === 'grossAmount') return Number(sumText(r.totalAmount, r.discountAmount).replace(/[^\d.-]/g, ''));
+    if (col.key === 'grossAmount')
+      return Number(sumText(r.totalAmount, r.discountAmount).replace(/[^\d.-]/g, ''));
     return Number(String(r[col.key as keyof SalesOrderDto] ?? '0'));
   }
   if (col.key === 'orderNo') return r.orderNo;
@@ -356,17 +362,23 @@ async function onExport() {
       return;
     }
     if (first.total > EXPORT_LIMIT) {
-      toastWarning(`命中 ${first.total} 单，超出导出上限 ${EXPORT_LIMIT}——请收窄条件（如按月导出）`);
+      toastWarning(
+        `命中 ${first.total} 单，超出导出上限 ${EXPORT_LIMIT}——请收窄条件（如按月导出）`,
+      );
       return;
     }
     const all = [...first.list];
     for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
       all.push(...(await salesApi.salesList(listQueryParams(p, EXPORT_PAGE))).list);
     }
-    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter((c) => c.key !== 'actions');
+    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter(
+      (c) => c.key !== 'actions',
+    );
     const aoa: (string | number)[][] = [cols.map((c) => c.title)];
     for (const row of all) aoa.push(cols.map((c) => exportCellText(row, c)));
-    const range = applied.value.dateRange ? `${applied.value.dateRange[0]}~${applied.value.dateRange[1]}` : '全部';
+    const range = applied.value.dateRange
+      ? `${applied.value.dateRange[0]}~${applied.value.dateRange[1]}`
+      : '全部';
     downloadSalesXlsx(aoa, `销售单_${range}.xlsx`);
     toastSuccess(`已导出 ${all.length} 单`);
   } finally {
@@ -472,16 +484,8 @@ const columns = computed<ProColumn[]>(() => [
     format: (row) => ((row as SalesOrderDto).printed ? '已打印' : '未打印'),
   },
   { key: 'saleDate', title: '销售日期', width: 110 },
-  // 出库时间（系统事实，对账用）默认隐藏——列配置面板随时开（2026-10-06 布局定稿：
-  // 默认视图让位数据列，销售日期是人工可补录值）
-  {
-    key: 'completedAt',
-    title: '出库时间',
-    width: 150,
-    defaultHidden: true,
-    format: (row) => String((row as SalesOrderDto).completedAt ?? ''),
-  },
-  // 制单时间（2026-10-07 列补齐）：与出库时间（业务事实）互补的系统事实
+  // 制单时间（2026-10-08 定稿：出库时间列退役——两态化后 completedAt ≡ createdAt 恒同刻，
+  // 展示二选一留系统事实源；completedAt 底层字段留档不删）
   {
     key: 'createdAt',
     title: '制单时间',
@@ -545,7 +549,7 @@ const columns = computed<ProColumn[]>(() => [
             v-model:open="advOpen"
             filterable
             :pending="draftPending"
-            placeholder="单号 / 客户 / 发票号 / 商品（拼音，空格分词）"
+            placeholder="单号/客户/商品/编码/发票号"
             :active-count="activeCount"
             @search="applyFilters"
           />
@@ -636,18 +640,13 @@ const columns = computed<ProColumn[]>(() => [
         @click="onExport"
       >
         <template #icon>
-          <ui-icon
-            name="download"
-            :size="14"
-          />
+          <ui-icon name="upload" />
         </template>
+        导出
       </n-button>
       <n-button @click="() => refetch()">
         <template #icon>
-          <ui-icon
-            name="refresh"
-            :size="14"
-          />
+          <ui-icon name="refresh" />
         </template>
       </n-button>
     </template>
