@@ -160,10 +160,9 @@ async function onCopySheet() {
     content-class="px-5 pt-5 pb-6"
     actions-align="end"
   >
-    <div
-      v-if="detail"
-      class="mx-auto max-w-doc rounded-md border border-(--tbl-border) bg-surface"
-    >
+    <!-- 全幅单据页（2026-10-08 用户定稿：居中卡片 max-w-doc 退役，内容撑满内容区，
+         分区靠分割线不再靠卡片框） -->
+    <div v-if="detail">
       <!-- ① 单头 -->
       <section class="px-6 py-4">
         <div class="flex flex-wrap items-center gap-x-[36px] gap-y-2.5">
