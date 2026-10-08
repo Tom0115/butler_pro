@@ -37,7 +37,7 @@ styles/tokens/
 | 状态 | error(-hover/-pressed/-text)、success(-bg)、warning(-bg) | text-error、text-error-text、bg-success-bg、bg-warning-bg |
 | 圆角 | radius-xs/md/lg/xl/inner-xl = 4/6/10/14/13 | rounded-xs…（四档：4 小方件 / 6 控件 / 10 弹层 / 14 岛 + 岛内径派生档；xs 为固定值档不随全局缩放） |
 | 阴影 | shadow-xs/sm/md/overlay | shadow-xs…（xs/sm/md 与 naive boxShadow1/2/3 同源） |
-| 字号 | text-xs…3xl = 12/13/14/16/20/22/28 | text-xs…text-3xl（节标题 lg、页标题 2xl、大数字 3xl） |
+| 字号 | text-xs…3xl = 12/13/14/16/20/22/28 | text-xs…text-3xl（节标题 lg、2xl 登录等大标题——ListShell 页头 2026-10-07 退役、大数字 3xl） |
 | 表格 | --tbl-*（border/border-weak/header-bg/row-h/cell-pad-x/row-hover/font-size） | 仅 CSS 消费（ProTable --pt-* 别名；2026-10-07 doc-table 退役，ProTable 唯一表格物种） |
 
 ## 使用规则

@@ -467,10 +467,6 @@ const columns = computed<ProColumn[]>(() => [
             @update:value="onShortcut"
           />
         </field-row>
-        <!-- 表单模式（2026-10-06 终版）：日期即改即查（高频窗口不进草稿）；其余条件草稿态，
-             查询/清空与条件同住一个 wrap 行——放得下落在行末右端、放不下另起一行右对齐
-             （2026-10-07 定稿；表单 footer 范式：清空在前、查询 primary 收尾最右）；
-             草稿待应用时开关点亮（pending）引导点开查询 -->
         <div class="flex flex-wrap items-center gap-3">
           <search-bar
             v-model:value="keyword"
@@ -487,13 +483,6 @@ const columns = computed<ProColumn[]>(() => [
         v-show="advOpen"
         class="mt-3 flex flex-col gap-3"
       >
-        <!-- 条件组（2026-10-07 用户定稿）：field-row 化——label 列 72px 统一宽 +
-             右对齐贴控件（行内条件组通行式），控件一律 160px 等宽整齐；日期行同参同轴。
-             排序三层原则：语义块（实体→商品→管理）→ 块间块内按频率（左上黄金位 =
-             响应式优先级，窄窗低频先换行）→ 块内从粗到细；状态从页签退役继承的
-             首位撤销（默认"全部"证明它是筛选不是视图开关），与开票成对收尾。
-             宽度类带 ! 后缀：naive 组件根有未分层 width 声明，压过 utilities 层的
-             普通类（家规：utilities 层 < 未分层样式，被压用 !） -->
         <div class="flex flex-wrap items-center gap-x-8 gap-y-2.5">
           <field-row
             label="客户"
@@ -628,9 +617,6 @@ const columns = computed<ProColumn[]>(() => [
         </template>
       </n-button>
     </template>
-
-    <!-- 表格：合计走 ProTable 内建表外合计条（与列解耦，恒在分页条上方），
-         totals 由服务端聚合（筛选全量口径，非当前页） -->
     <pro-table
       v-model:page="page"
       v-model:page-size="pageSize"

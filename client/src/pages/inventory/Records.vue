@@ -57,10 +57,7 @@ function onBizTypeChange(v: string | null) {
 </script>
 
 <template>
-  <list-shell
-    title="出入库流水"
-    description="全部库存变动明细，每一笔可追溯"
-  >
+  <list-shell>
     <template #filter>
       <div class="flex flex-wrap items-center gap-2">
         <search-input

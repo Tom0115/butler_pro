@@ -54,10 +54,7 @@ function onGroupChange(v: string) {
 </script>
 
 <template>
-  <list-shell
-    title="销售报表"
-    description="按日 / 商品 / 客户维度查看销售额与税额"
-  >
+  <list-shell>
     <template #filter>
       <div class="flex flex-wrap items-center gap-2">
         <n-date-picker

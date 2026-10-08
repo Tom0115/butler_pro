@@ -56,10 +56,7 @@ function submitSearch() {
 </script>
 
 <template>
-  <list-shell
-    title="操作日志"
-    description="全部操作留痕，可按模块与时间检索"
-  >
+  <list-shell>
     <template #filter>
       <div class="flex flex-wrap items-center gap-2">
         <n-select

@@ -1,40 +1,17 @@
 <script setup lang="ts">
 defineOptions({ name: 'ListShell' });
 
-// 页头（可选，shadcn 页头模式）：大标题 + 一句话说明 + 右侧主操作；不传 title 且无 actions 时不占位
-const props = withDefaults(defineProps<{ title?: string; description?: string }>(), {
-  title: '',
-  description: '',
-});
+// 列表壳（2026-10-07 header 退役——页标题职责移交全局页签/菜单，主操作走 toolbar 右区）：
+// stat（统计带）→ filter（检索带）→ toolbar（动作带：左 toolbar / 右 toolbar-right）→ 内容。
+// hasRows = 上方有任一横带时内容区免上内边距（横带自带分隔），一条不占时补 pt-3 做呼吸位
 const slots = useSlots();
-const hasHeader = computed(() => !!props.title || !!slots.actions);
-const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar));
+const hasRows = computed(() => !!(slots.stat || slots.filter || slots.toolbar || slots['toolbar-right']));
 </script>
 
 <template>
   <!-- rounded-inner-xl：main 卡 12px 外径 - 1px 边框的内径，白底页根与卡角严格嵌套
        （main 不可 overflow-hidden——FormShell 悬挂轨道出界所需，角由页根自持） -->
   <div class="flex-1 min-h-0 rounded-inner-xl bg-surface flex flex-col overflow-hidden">
-    <div
-      v-if="hasHeader"
-      class="flex flex-none items-start justify-between gap-4 px-4 pt-4 pb-4"
-    >
-      <div class="min-w-0">
-        <h2 class="text-2xl font-semibold leading-tight tracking-tight text-strong">
-          {{ title }}
-        </h2>
-        <p
-          v-if="description"
-          class="mt-1 text-sm text-weak"
-        >
-          {{ description }}
-        </p>
-      </div>
-      <div class="flex flex-none items-center gap-2 pt-1">
-        <slot name="actions" />
-      </div>
-    </div>
-
     <div
       v-if="$slots.stat"
       class="flex-none border-b border-line-weak"

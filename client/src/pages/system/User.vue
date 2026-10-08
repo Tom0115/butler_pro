@@ -84,11 +84,8 @@ function asUser(row: ProRow): UserDto {
 </script>
 
 <template>
-  <list-shell
-    title="用户管理"
-    description="账号启停与角色分配（本人不可停用）"
-  >
-    <template #actions>
+  <list-shell>
+    <template #toolbar-right>
       <n-button
         type="primary"
         @click="onCreateUser"

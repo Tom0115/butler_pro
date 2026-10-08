@@ -43,10 +43,7 @@ function onTypeChange(v: string) {
 </script>
 
 <template>
-  <list-shell
-    title="库存预警"
-    description="设了库存下限/上限的商品在此预警（商品管理中设值）"
-  >
+  <list-shell>
     <template #filter>
       <div class="flex items-center gap-2">
         <n-radio-group

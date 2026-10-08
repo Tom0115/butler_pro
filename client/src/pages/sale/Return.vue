@@ -112,11 +112,8 @@ const columns = computed<ProColumn[]>(() => [
 </script>
 
 <template>
-  <list-shell
-    title="销售退换货"
-    description="退货 / 换货处理，作废自动回滚库存"
-  >
-    <template #actions>
+  <list-shell>
+    <template #toolbar-right>
       <n-button
         v-if="canPos"
         type="primary"

@@ -258,11 +258,8 @@ const columns = computed<ProColumn[]>(() => [
 </script>
 
 <template>
-  <list-shell
-    title="库存调整"
-    description="正数 = 补货入库，负数 = 报损；调整立即生效并记入流水"
-  >
-    <template #actions>
+  <list-shell>
+    <template #toolbar-right>
       <n-button
         v-if="canAdjust"
         type="primary"

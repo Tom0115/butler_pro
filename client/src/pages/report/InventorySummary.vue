@@ -39,10 +39,7 @@ function onRangeChange(v: [string, string] | null) {
 </script>
 
 <template>
-  <list-shell
-    title="库存变动汇总"
-    description="期初 / 销售出库 / 退货净 / 调整盘盈亏 / 期末——纯数量口径（金额随成本体系退役）"
-  >
+  <list-shell>
     <template #filter>
       <div class="flex flex-wrap items-center gap-2">
         <n-date-picker

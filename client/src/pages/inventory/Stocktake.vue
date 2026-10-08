@@ -143,11 +143,8 @@ const drawerOpen = computed({
 </script>
 
 <template>
-  <list-shell
-    title="库存盘点"
-    description="生成快照 → 录实盘 → 确认调库存（确认需管理员）"
-  >
-    <template #actions>
+  <list-shell>
+    <template #toolbar-right>
       <n-button @click="() => refetch()">
         <template #icon>
           <ui-icon
