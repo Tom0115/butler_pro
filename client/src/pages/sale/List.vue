@@ -133,9 +133,7 @@ const printedFilter = ref<'all' | 'yes' | 'no'>('all');
 // 商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史空快照回退档案值）。
 // 以上全部为**草稿**——表单模式：填条件不触发查询，点"查询"一次性应用
 const filterCustomerId = ref<number | null>(null);
-const productNameDraft = ref('');
-const productCodeDraft = ref('');
-const specDraft = ref('');
+const productKeywordDraft = ref('');
 const filterCreatorId = ref<number | 'all'>('all');
 const { data: creatorOptionsData } = useQuery({
   queryKey: ['sale', 'creator-options'],
@@ -154,9 +152,7 @@ function formSnapshot() {
     keyword: keyword.value.trim(),
     hideCancelled: hideCancelled.value,
     customerId: filterCustomerId.value,
-    productName: productNameDraft.value.trim(),
-    productCode: productCodeDraft.value.trim(),
-    spec: specDraft.value.trim(),
+    productKeyword: productKeywordDraft.value.trim(),
     creatorId: filterCreatorId.value === 'all' ? undefined : filterCreatorId.value,
     invoiceFilter: invoiceFilter.value === 'all' ? undefined : invoiceFilter.value,
     printed: printedFilter.value === 'all' ? undefined : printedFilter.value === 'yes',
@@ -176,9 +172,7 @@ function clearFilters() {
   shortcut.value = 'thisMonth';
   hideCancelled.value = true;
   filterCustomerId.value = null;
-  productNameDraft.value = '';
-  productCodeDraft.value = '';
-  specDraft.value = '';
+    productKeywordDraft.value = '';
   filterCreatorId.value = 'all';
   invoiceFilter.value = 'all';
   printedFilter.value = 'all';
@@ -189,9 +183,7 @@ const activeCount = computed(() => {
   return [
     // hideCancelled 不计：选中是默认视图态（非收窄条件），反选（看全部含作废）也不算"筛着"
     a.customerId != null,
-    a.productName !== '',
-    a.productCode !== '',
-    a.spec !== '',
+    a.productKeyword !== '',
     a.creatorId != null,
     a.invoiceFilter != null,
     a.printed != null,
@@ -222,9 +214,7 @@ const listQuery = useQuery({
       keyword: applied.value.keyword || undefined,
       customerId: applied.value.customerId ?? undefined,
       creatorId: applied.value.creatorId ?? undefined,
-      productName: applied.value.productName || undefined,
-      productCode: applied.value.productCode || undefined,
-      spec: applied.value.spec || undefined,
+      productKeyword: applied.value.productKeyword || undefined,
       invoiceType:
         applied.value.invoiceFilter === 'general' || applied.value.invoiceFilter === 'special'
           ? applied.value.invoiceFilter
@@ -522,42 +512,18 @@ const columns = computed<ProColumn[]>(() => [
               class="w-[160px]!"
             />
           </field-row>
+          <!-- 商品关键词（2026-10-08 定稿，三字段框合并）：空格分词多词 AND，命中
+               名称/编码/规格/品牌/别名 + 拼音（行级当时形态 OR 档案现在形态） -->
           <field-row
-            label="商品名称"
+            label="商品"
             label-width="72px"
             label-align="right"
           >
             <n-input
-              v-model:value="productNameDraft"
+              v-model:value="productKeywordDraft"
               clearable
-              placeholder="模糊匹配"
-              class="w-[160px]!"
-              @keyup.enter="applyFilters"
-            />
-          </field-row>
-          <field-row
-            label="商品编号"
-            label-width="72px"
-            label-align="right"
-          >
-            <n-input
-              v-model:value="productCodeDraft"
-              clearable
-              placeholder="模糊匹配"
-              class="w-[160px]!"
-              @keyup.enter="applyFilters"
-            />
-          </field-row>
-          <field-row
-            label="规格型号"
-            label-width="72px"
-            label-align="right"
-          >
-            <n-input
-              v-model:value="specDraft"
-              clearable
-              placeholder="模糊匹配"
-              class="w-[160px]!"
+              placeholder="名称 / 编号 / 规格 / 拼音，空格分词"
+              class="w-[280px]!"
               @keyup.enter="applyFilters"
             />
           </field-row>

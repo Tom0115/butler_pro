@@ -13,7 +13,7 @@ import { collectDescendantIds } from '../../common/utils/category-descendants.js
 import { formatDateTime } from '../../common/utils/date.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 import { moneyText } from '../../common/utils/money.js';
-import { splitKeywords } from './search-text.js';
+import { splitKeywords } from '../../common/utils/search-text.js';
 import { relevanceOrderSql } from './product-search-rank.js';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 import { findDuplicates } from './product-duplicate.js';

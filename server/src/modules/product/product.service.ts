@@ -141,6 +141,20 @@ export class ProductService {
         ? await this.brandNameOf(dto.brandId, BigInt(dto.brandId) === before.brandId)
         : null;
     await this.assertUnitExists(dto.unitId, BigInt(dto.unitId) === before.unitId);
+    // 单位是库存度量衡（2026-10-08 定稿）：有库存或流水的商品换单位 = 存量数量语义
+    // 静默漂移，拦截；需要换单位请先清零库存走调整，或新建商品
+    if (BigInt(dto.unitId) !== before.unitId) {
+      const [stock, records] = await Promise.all([
+        this.prisma.inventory.count({ where: { productId: BigInt(id), qty: { not: 0 } } }),
+        this.prisma.inventoryRecord.count({ where: { productId: BigInt(id) }, take: 1 }),
+      ]);
+      if (stock > 0 || records > 0) {
+        throw new BizException(
+          ERR.PRODUCT.HAS_STOCK,
+          '商品已有库存或出入库流水，单位不可修改；请先清零库存走调整，或新建商品',
+        );
+      }
+    }
     if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
     const row = await guardDb(

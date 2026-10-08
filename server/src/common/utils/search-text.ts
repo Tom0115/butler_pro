@@ -1,14 +1,15 @@
 import { pinyin } from 'pinyin-pro';
 
 /**
- * search_text 生成（REQUIREMENTS 5.4 搜索机制）：
+ * search_text 生成（REQUIREMENTS 5.4 搜索机制；2026-10-08 上提 common——商品档案与
+ * 销售明细行两处消费，生成与查询分词必须同源同规范）：
  * 把 名称/编码/规格/品牌/各别名 及各自拼音全拼、拼音首字母拼成一个字段，
  * 统一小写、空格分隔。搜索时输入按空格分词逐词 LIKE，多词 AND 全命中。
  *
  * 规则：
  * - 汉字 → 拼音全拼 + 首字母两种形态都保留（"农心" → nongxin nx）
  * - 非汉字原样保留（字母转小写）；去掉标点符号（仅保留字母数字与 CJK）
- * - 输入/数据任一变化时由商品服务重算，本函数是纯函数
+ * - 输入/数据任一变化时由消费方重算，本文件全部为纯函数
  */
 
 /** 去符号：仅保留字母、数字与 CJK，其余替换为空格（保证词边界清晰） */
@@ -34,6 +35,19 @@ function expandTerm(term: string): string[] {
   return [...results];
 }
 
+/** 单个词条 → [原词(小写), 首字母]（行级版：不含全拼——2026-10-08 定稿，全拼由商品
+ *  档案路承接，行级省约三成索引与存储） */
+function expandTermInitials(term: string): string[] {
+  const results = new Set<string>();
+  const clean = normalize(term);
+  if (clean) results.add(clean);
+  if (/[\p{Script=Han}]/u.test(term)) {
+    const abbr = normalize(pinyin(term, { pattern: 'first', toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(''));
+    if (abbr) results.add(abbr);
+  }
+  return [...results];
+}
+
 export function buildSearchText(parts: {
   name: string;
   code: string;
@@ -52,6 +66,41 @@ export function buildSearchText(parts: {
     for (const t of expandTerm(term)) expanded.add(t);
   }
   return [...expanded].join(' ');
+}
+
+/** 销售明细行级聚合搜索快照（2026-10-08 定稿）：行创建时点定格的"当时可检索形态"
+ *  ——标准行 = 档案 名/码/规格/品牌/别名 + 单位，自定义行 = 手打名/规格/单位；
+ *  每词 原词 + 拼音首字母（无全拼）。冻结派生：商品档案后续改名不加别名均不回填 */
+export function buildItemSearchText(parts: {
+  name: string;
+  code?: string | null;
+  spec?: string | null;
+  brandName?: string | null;
+  aliases?: string[];
+  unit?: string | null;
+}): string {
+  const terms: string[] = [parts.name];
+  if (parts.code) terms.push(parts.code);
+  if (parts.spec) terms.push(parts.spec);
+  if (parts.brandName) terms.push(parts.brandName);
+  if (parts.aliases?.length) terms.push(...parts.aliases);
+  if (parts.unit) terms.push(parts.unit);
+
+  const expanded = new Set<string>();
+  for (const term of terms) {
+    if (!term) continue;
+    for (const t of expandTermInitials(term)) expanded.add(t);
+  }
+  return [...expanded].join(' ');
+}
+
+/** 档案别名列拆分（varchar 逗号分隔，单项不含逗号——契约层校验） */
+export function splitAliasText(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[,，]/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
 }
 
 /** 查询关键词分词：与 buildSearchText 同一套规范化，保证词形一致 */

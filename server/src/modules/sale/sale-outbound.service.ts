@@ -25,6 +25,9 @@ export interface SaleOutboundLine {
   brandName?: string | null;
   /** 商品编码快照（行创建时点档案编码；自定义行 null；出库管道不消费） */
   productCode?: string | null;
+  /** 聚合搜索快照（2026-10-08）：名/码/规格/品牌/别名/单位 + 拼音首字母，冻结派生
+   *  （档案后续改名不回填）；出库管道不消费，仅随建行落库 */
+  searchText?: string | null;
   /** 档案售价快照（行创建时点 sale_price；自定义行 null）——仅建行时落库，出库管道不消费 */
   listPrice?: string | null;
   qty: string;

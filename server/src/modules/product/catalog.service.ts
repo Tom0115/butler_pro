@@ -19,7 +19,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../common/utils/date.js';
-import { buildSearchText } from './search-text.js';
+import { buildSearchText } from '../../common/utils/search-text.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 

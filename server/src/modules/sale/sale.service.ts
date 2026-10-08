@@ -22,6 +22,7 @@ import { add, lineAmount, taxOf, dec, moneyText, qtyText, invoiceReference, type
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
+import { buildItemSearchText, splitAliasText, splitKeywords } from '../../common/utils/search-text.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
 import { applyOrderDiscount } from './sale-discount.rules.js';
@@ -51,40 +52,13 @@ export class SaleService {
   // ---------------- 查询 ----------------
 
   /** 列表/明细汇总共用的筛选项（hideCancelled 仅在未显式筛状态时生效；itemSummary 契约
-   *  继承 ListQuery 仅去分页，开票筛选同样可用） */
+   *  继承 ListQuery 仅去分页，开票筛选同样可用。productKeyword 不在此列——两段式反查
+   *  见 list() 与 productOrderIds） */
   private listWhere(query: SalesListQuery) {
     // 销售日期窗口（YYYY-MM-DD 闭区间；saleDate 是 @db.Date 纯日期列，无时分秒边界问题）
     const saleDateRange = {
       ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
       ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
-    };
-    // 商品维度走明细行子查询：快照优先、历史空快照回退档案值——商品改名/改码后
-    // 按旧名仍能搜到历史单（身份快照哲学的检索面）
-    const itemCond = {
-      ...(query.productName
-        ? {
-            OR: [
-              { productName: { contains: query.productName } },
-              { product: { name: { contains: query.productName } } },
-            ],
-          }
-        : {}),
-      ...(query.productCode
-        ? {
-            OR: [
-              { productCode: { contains: query.productCode } },
-              { product: { code: { contains: query.productCode } } },
-            ],
-          }
-        : {}),
-      ...(query.spec
-        ? {
-            OR: [
-              { spec: { contains: query.spec } },
-              { product: { spec: { contains: query.spec } } },
-            ],
-          }
-        : {}),
     };
     return {
       ...(query.status ? { status: query.status } : {}),
@@ -92,7 +66,6 @@ export class SaleService {
       ...(Object.keys(saleDateRange).length > 0 ? { saleDate: saleDateRange } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.creatorId != null ? { creatorId: BigInt(query.creatorId) } : {}),
-      ...(Object.keys(itemCond).length > 0 ? { items: { some: itemCond } } : {}),
       ...(query.keyword
         ? {
             OR: [
@@ -117,7 +90,18 @@ export class SaleService {
   }
 
   async list(query: SalesListQuery) {
-    const where = this.listWhere(query);
+    const base = this.listWhere(query);
+    // 商品关键词（2026-10-08 定稿）：两段式——raw SQL 反查命中单 id 集再并入 where
+    //（IN 形状吃 trgm GIN）；极宽词命中单过多（>2 万）时降级 Prisma some 形状（跨表
+    // OR 废索引但正确性不变）。纯符号输入分词为空 = 不约束
+    let where: Prisma.SalesOrderWhereInput = base;
+    const words = query.productKeyword?.trim() ? splitKeywords(query.productKeyword) : [];
+    if (words.length > 0) {
+      const ids = await this.productOrderIds(words);
+      const productFilter: Prisma.SalesOrderWhereInput =
+        ids === null ? this.productFallbackWhere(words) : { id: { in: ids } };
+      where = { AND: [base, productFilter] };
+    }
     const [rows, total, agg] = await Promise.all([
       this.prisma.salesOrder.findMany({
         where,
@@ -139,6 +123,45 @@ export class SaleService {
         { label: '应收', value: moneyText(dec(agg._sum.totalAmount ?? '0')) },
         { label: '优惠', value: moneyText(dec(agg._sum.discountAmount ?? '0')) },
       ],
+    };
+  }
+
+  /** 商品关键词反查（两段式第一段）：INTERSECT(每词 UNION(行级支, 档案支))——每支
+   *  单字段 LIKE 才能吃 trgm GIN（基准实测 100 万行窄词 8ms vs Prisma items.some 跨表
+   *  OR 形状 ~142ms 废索引）。命中语义"同单包含全部词"（跨行命中亦算——搜的是这单
+   *  有没有这些货，不关心哪一行）；行级支 = 当时形态（原词+首字母），档案支 = 现在
+   *  形态（全拼/别名/品牌）。词经 splitKeywords 归一（符号已除，无 LIKE 通配注入）。
+   *  返回 null = 命中单过多（IN 列表失真），调用方降级 */
+  private async productOrderIds(words: string[]): Promise<bigint[] | null> {
+    const TOO_MANY = 20000;
+    const arms = words.map((w) => {
+      const like = `%${w}%`;
+      return Prisma.sql`(
+        SELECT sales_order_id FROM sales_order_items WHERE search_text LIKE ${like}
+        UNION
+        SELECT i.sales_order_id FROM sales_order_items i
+        JOIN products p ON p.id = i.product_id WHERE p.search_text LIKE ${like}
+      )`;
+    });
+    let combined = arms[0];
+    for (let k = 1; k < arms.length; k++) combined = Prisma.sql`${combined} INTERSECT ${arms[k]}`;
+    const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
+      Prisma.sql`SELECT DISTINCT sales_order_id AS id FROM (${combined}) t`,
+    );
+    return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
+  }
+
+  /** 降级路径（极宽词）：Prisma some 形状，同行逐词跨路 OR——语义与反查版一致仅收窄到
+   *  同行（退化场景差异可忽略），慢而正确 */
+  private productFallbackWhere(words: string[]): Prisma.SalesOrderWhereInput {
+    return {
+      items: {
+        some: {
+          AND: words.map((w) => ({
+            OR: [{ searchText: { contains: w } }, { product: { searchText: { contains: w } } }],
+          })),
+        },
+      },
     };
   }
 
@@ -266,6 +289,7 @@ export class SaleService {
                   spec: l.spec ?? null,
                   brandName: l.brandName ?? null,
                   productCode: l.productCode ?? null,
+                  searchText: l.searchText ?? null,
                   listPrice: l.listPrice ?? null,
                   qty: qtyText(l.qty),
                   unitPrice: moneyText(l.unitPrice),
@@ -371,6 +395,7 @@ export class SaleService {
               spec: l.spec ?? null,
               brandName: l.brandName ?? null,
               productCode: l.productCode ?? null,
+              searchText: l.searchText ?? null,
               listPrice: l.listPrice ?? null,
               qty: qtyText(l.qty),
               unitPrice: moneyText(l.unitPrice),
@@ -613,6 +638,7 @@ export class SaleService {
         salePrice: true,
         spec: true,
         code: true,
+        aliases: true,
         brand: { select: { name: true } },
         unit: { select: { name: true } },
       },
@@ -624,13 +650,17 @@ export class SaleService {
       if (i.productId == null) {
         const name = (i.name ?? '').trim();
         if (name === '') throw new BizException(ERR.VALIDATION.FAILED, '自定义商品需填写名称');
+        const unitName = (i.unit ?? '').trim() || null;
+        const spec = (i.spec ?? '').trim() || null;
         return {
           productId: null,
           productName: name,
-          unitName: (i.unit ?? '').trim() || null,
-          spec: (i.spec ?? '').trim() || null,
+          unitName,
+          spec,
           brandName: null,
           productCode: null,
+          // 行级搜索快照：手打名/规格/单位 + 首字母（品牌词打进名称即可搜，2026-10-08 定稿）
+          searchText: buildItemSearchText({ name, spec, unit: unitName }),
           listPrice: null,
           qty: i.qty,
           unitPrice: i.unitPrice,
@@ -652,6 +682,16 @@ export class SaleService {
         spec: p.spec,
         brandName: p.brand?.name ?? null,
         productCode: p.code,
+        // 行级搜索快照（2026-10-08）：当时的 名/码/规格/品牌/别名/单位 + 首字母，与身份
+        // 快照同点定格（冻结派生，档案后改不回填）；改单重建行时同步刷新
+        searchText: buildItemSearchText({
+          name: p.name,
+          code: p.code,
+          spec: p.spec,
+          brandName: p.brand?.name ?? null,
+          aliases: splitAliasText(p.aliases),
+          unit: p.unit?.name ?? null,
+        }),
         listPrice: moneyText(p.salePrice),
         qty: i.qty,
         unitPrice: i.unitPrice,

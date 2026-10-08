@@ -165,12 +165,10 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   hideCancelled: z.boolean().optional(),
   /** 客户（精确；null = 不限含散客单） */
   customerId: z.number().int().optional(),
-  /** 商品名称模糊（明细行子查询：行快照 product_name 优先、历史空快照回退档案名） */
-  productName: z.string().optional(),
-  /** 商品编码模糊（明细行子查询：行快照 product_code 优先、历史空快照回退档案编码） */
-  productCode: z.string().optional(),
-  /** 规格型号模糊（明细行子查询：行快照 spec 优先、历史空快照回退档案规格） */
-  spec: z.string().optional(),
+  /** 商品关键词（2026-10-08 定稿，替代 productName/productCode/spec 三参数）：空格分词
+   *  多词 AND，每词命中 = 明细行 search_text（行创建时点形态，含拼音首字母）OR 商品档案
+   *  search_text（现在形态，含全拼/别名/品牌）——命中语义为"同单包含全部词" */
+  productKeyword: z.string().optional(),
   /** 开单人（业务员；轻端点 /sale/creator-options 出选项） */
   creatorId: z.number().int().optional(),
   /** 按发票类型筛（专票台账 = special） */
