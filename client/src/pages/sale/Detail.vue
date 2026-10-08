@@ -9,9 +9,8 @@ import {
   SALES_ORDER_STATUS_NAMES,
 } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
-import { confirmWithReason } from '@/composables/confirm-with-reason';
+import { confirmWarning, toastSuccess, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
-import { toastSuccess, toastWarning } from '@/api/toast';
 import { copyText } from '@/utils/clipboard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
@@ -93,7 +92,7 @@ const diffClass = (v: string) =>
 
 // ---- 操作（与列表行内同口径：作废仅管理员；编辑/开票 canEdit；打印/退换货 completed） ----
 const { mutate: cancelMutate } = useMutation({
-  mutationFn: (args: { id: number; cancelReason: string }) => salesApi.salesCancel(args),
+  mutationFn: (args: { id: number; cancelReason: string | null }) => salesApi.salesCancel(args),
   onSuccess: () => {
     toastSuccess('已作废（库存已回滚）');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
@@ -101,16 +100,17 @@ const { mutate: cancelMutate } = useMutation({
   },
 });
 
+// 作废（2026-10-08 定稿：原因录入退役——警告确认即执行，留痕在操作日志）
 function onCancel() {
   if (detail.value == null) return;
-  confirmWithReason({
+  const id = detail.value.id;
+  confirmWarning({
     title: '作废销售单',
-    placeholder: '请填写作废原因（必填）',
+    content: '作废后整单回滚库存，不可恢复。确认作废？',
     okText: '确认作废',
-    emptyMessage: '请填写作废原因',
-    onConfirm: (reason) =>
-      new Promise<void>((resolve) => {
-        cancelMutate({ id: detail.value!.id, cancelReason: reason }, { onSuccess: () => resolve() });
+    onConfirm: () =>
+      new Promise<void>((resolve, reject) => {
+        cancelMutate({ id, cancelReason: null }, { onSuccess: () => resolve(), onError: reject });
       }),
   });
 }

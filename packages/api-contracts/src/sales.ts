@@ -203,9 +203,10 @@ export const SalesUpdateSchema = z.object({
 });
 export type SalesUpdateDto = z.infer<typeof SalesUpdateSchema>;
 
+// 作废（2026-10-08 定稿：原因录入退役，警告确认即执行；原因留操作日志不占字段语义）
 export const SalesCancelSchema = z.object({
   id: z.number().int(),
-  cancelReason: z.string().min(1, '请填写作废原因').max(200),
+  cancelReason: z.string().max(200).nullable().default(null),
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 

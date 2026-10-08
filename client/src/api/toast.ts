@@ -18,8 +18,35 @@ const { message, dialog } = createDiscreteApi(['message', 'dialog'], {
   },
 });
 
-/** 命令式 dialog（作废/取消单据确认等），组件内请优先使用 confirmWithReason */
+/** 命令式 dialog（作废/取消单据确认等），组件内请优先使用 confirmWarning / confirmWithReason */
 export { dialog };
+
+/**
+ * 警告型确认弹窗（2026-10-08，作废类"警告即确认"范式）：无输入、正键即执行。
+ * onPositiveClick 返回 Promise 时 naive 自管 loading（resolve 关闭 / reject 保持），
+ * 与 confirmWithReason 的行为契约一致——业务错误 toast 由拦截器统一弹出。
+ */
+export function confirmWarning({
+  title,
+  content,
+  okText = '确认',
+  cancelText = '返回',
+  onConfirm,
+}: {
+  title: string;
+  content?: string;
+  okText?: string;
+  cancelText?: string;
+  onConfirm: () => Promise<unknown>;
+}) {
+  dialog.warning({
+    title,
+    content,
+    positiveText: okText,
+    negativeText: cancelText,
+    onPositiveClick: () => onConfirm(),
+  });
+}
 
 export function toastError(text: string) {
   message.error(text);

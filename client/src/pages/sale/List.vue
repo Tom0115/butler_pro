@@ -23,7 +23,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { usePagination } from '@/composables/use-pagination';
-import { confirmWithReason } from '@/composables/confirm-with-reason';
+import { confirmWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
@@ -230,7 +230,7 @@ onMounted(() => {
 });
 
 const { mutate: cancelMutate } = useMutation({
-  mutationFn: (args: { id: number; cancelReason: string }) => salesApi.salesCancel(args),
+  mutationFn: (args: { id: number; cancelReason: string | null }) => salesApi.salesCancel(args),
   onSuccess: () => {
     toastSuccess('已作废（库存已回滚）');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
@@ -238,15 +238,15 @@ const { mutate: cancelMutate } = useMutation({
   },
 });
 
+// 作废（2026-10-08 定稿：原因录入退役——警告确认即执行，留痕在操作日志）
 function onCancel(id: number) {
-  confirmWithReason({
+  confirmWarning({
     title: '作废销售单',
-    placeholder: '请填写作废原因（必填）',
+    content: '作废后整单回滚库存，不可恢复。确认作废？',
     okText: '确认作废',
-    emptyMessage: '请填写作废原因',
-    onConfirm: (reason) =>
-      new Promise<void>((resolve) => {
-        cancelMutate({ id, cancelReason: reason }, { onSuccess: () => resolve() });
+    onConfirm: () =>
+      new Promise<void>((resolve, reject) => {
+        cancelMutate({ id, cancelReason: null }, { onSuccess: () => resolve(), onError: reject });
       }),
   });
 }
