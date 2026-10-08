@@ -12,16 +12,21 @@ import { qtyText, saleItemColumns } from './item-columns';
 defineOptions({ name: 'OrderItemsPane' });
 
 // 销售单列表·商品明细底窗（智慧记式主从，2026-10-07 定稿；2026-10-08 形态定稿）：
-// 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）。高度自适应——有多少
-// 明细占多高，拖拽设定的是上限（180–560 夹取，落 localStorage；拖动中按上限跟手
-// 预览、松手回落内容高），超限表格内滚。头部极简：单号锚定（切行跟手反馈）+ 右上
-// 角收起——状态/客户/日期/应收与列表行重复，全退役（2026-10-08 用户定稿）。
+// 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）。高度自适应——面板装得
+// 下全部明细时无滚动条、高度=内容；装不下（明细超出拖拽设定的上限，或超 9 行天花
+// 板）时表格内滚、高度停增。拖拽设定上限（180–470 夹取落 localStorage，顶 = 正好
+// 塞下 9 行；拖动预览 = min(上限, 内容高)，单击零跳动）。头部极简：单号锚定（切行
+// 跟手反馈）+ 右上角收起——状态/客户/日期/应收与列表行重复，全退役。
 const props = defineProps<{ order: { id: number; orderNo: string } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const PANE_KEY = 'sale.items-pane';
 const H_MIN = 180;
-const H_MAX = 560;
+// 上限天花板（2026-10-08 用户定稿）：正好塞下 9 行明细——(表头 + 9 行) × 40
+//（display 行高档）+ 面板杂项 70（分割线 1 + 头部行 31 + 表格岛边框 2 + 合计条 36）
+//= 470。超过 9 行出滚动条、面板高度停增；行高档调整时同步（源头 ProTable --pt-row-h）
+const MAX_VISIBLE_ROWS = 9;
+const H_MAX = (MAX_VISIBLE_ROWS + 1) * 40 + 70;
 const H_DEFAULT = 300;
 
 function loadCap(): number {
@@ -65,13 +70,18 @@ const summary = computed<ProSummarySegment[]>(() => {
 // ---- 拖高（分割线 mousedown → window move/up；改的是上限，夹取并落盘） ----
 let dragStartY = 0;
 let dragStartCap = 0;
+let dragNaturalH = 0;
 const dragging = ref(false);
+const paneEl = ref<HTMLElement | null>(null);
 
 function onDragStart(e: MouseEvent) {
   e.preventDefault();
   dragging.value = true;
   dragStartY = e.clientY;
   dragStartCap = capHeight.value;
+  // 内容自然高按下时量一次（拖动期间内容不变）：拖动预览 = min(上限, 内容高)，
+  // 单击（未拖）零视觉变化——预览永不把 pane 撑超过内容（点击突增 bug 修复）
+  dragNaturalH = paneEl.value?.scrollHeight ?? dragStartCap;
   // 拖动中指针常越过分割线到上方表格，body 层锁 resize 光标避免中途变箭头
   document.body.style.cursor = 'row-resize';
   window.addEventListener('mousemove', onDragMove);
@@ -91,12 +101,16 @@ function onDragEnd() {
 }
 onBeforeUnmount(onDragEnd);
 
-// 平时高度交给内容（maxHeight 夹取，明细少时 pane 自然矮）；两种情况给固定高——
-// 拖动中按上限跟手预览（松手回落内容高）、首载无数据时撑稳定帧（min(上限, 默认)，
-// 防止"表头条带→弹出"抖动）
+// 平时高度交给内容（maxHeight 夹取，明细少时 pane 自然矮）；固定高只有两种情况——
+// 拖动中预览 = min(上限, 内容高)（跟手但不超内容，单击零跳动）、首载无数据时撑
+// 稳定帧（min(上限, 默认)，防"表头条带→弹出"抖动）
 const paneStyle = computed(() => {
   const fixed =
-    dragging.value ? capHeight.value : isFetching.value && !detail.value ? Math.min(capHeight.value, H_DEFAULT) : 0;
+    dragging.value
+      ? Math.min(capHeight.value, dragNaturalH)
+      : isFetching.value && !detail.value
+        ? Math.min(capHeight.value, H_DEFAULT)
+        : 0;
   return {
     maxHeight: `${capHeight.value}px`,
     ...(fixed ? { height: `${fixed}px` } : {}),
@@ -107,6 +121,7 @@ const paneStyle = computed(() => {
 <template>
   <div
     v-if="order && open"
+    ref="paneEl"
     class="sale-items-pane flex flex-none flex-col overflow-hidden bg-surface"
     :style="paneStyle"
   >
