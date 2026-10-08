@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { useQuery } from '@tanstack/vue-query';
-import { NButton, NTag } from 'naive-ui';
+import { keepPreviousData, useQuery } from '@tanstack/vue-query';
+import { NButton } from 'naive-ui';
 import { salesApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProSummarySegment } from '@/components/ui/pro-table';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { money } from '@/utils/format';
 import { qtyText, saleItemColumns } from './item-columns';
 
 defineOptions({ name: 'OrderItemsPane' });
 
-// 销售单列表·商品明细底窗（2026-10-07 用户定稿：智慧记式主从——底窗跟着选中单走，
-// 自己不做查询）：列表行点击 → 底窗显示该单明细（12 列与详情页同族同源，取自共享
-// item-columns）；开着时点其他行即时切换；可拖高（180–560 夹取）+ 可收起，开合与
-// 高度落 localStorage（列宽持久化同款惯例）。速览层语义：这单卖了什么、钱的拆解。
+// 销售单列表·商品明细底窗（智慧记式主从，2026-10-07 定稿；2026-10-08 形态定稿）：
+// 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）。高度自适应——有多少
+// 明细占多高，拖拽设定的是上限（180–560 夹取，落 localStorage；拖动中按上限跟手
+// 预览、松手回落内容高），超限表格内滚。头部极简：单号锚定（切行跟手反馈）+ 右上
+// 角收起——状态/客户/日期/应收与列表行重复，全退役（2026-10-08 用户定稿）。
 const props = defineProps<{ order: { id: number; orderNo: string } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -22,20 +24,20 @@ const H_MIN = 180;
 const H_MAX = 560;
 const H_DEFAULT = 300;
 
-function loadPaneState(): { height: number } {
+function loadCap(): number {
   try {
     const raw = localStorage.getItem(PANE_KEY);
     if (raw) {
       const h = Number(JSON.parse(raw).height);
-      if (Number.isFinite(h)) return { height: Math.min(H_MAX, Math.max(H_MIN, h)) };
+      if (Number.isFinite(h)) return Math.min(H_MAX, Math.max(H_MIN, h));
     }
   } catch {
     // 坏数据回默认
   }
-  return { height: H_DEFAULT };
+  return H_DEFAULT;
 }
 
-const paneHeight = ref(loadPaneState().height);
+const capHeight = ref(loadCap());
 
 const { data: detail, isFetching } = useQuery({
   queryKey: computed(() => ['sale', 'detail', props.order?.id]),
@@ -43,6 +45,8 @@ const { data: detail, isFetching } = useQuery({
   enabled: computed(() => props.order != null && props.open),
   // 已看过的单切回秒出（主从连续浏览），模块级失效仍会刷新
   staleTime: 60_000,
+  // 切行时保留上一单明细撑住高度（主从惯例），避免 pane 塌缩再弹起
+  placeholderData: keepPreviousData,
 });
 
 const columns = saleItemColumns();
@@ -58,74 +62,84 @@ const summary = computed<ProSummarySegment[]>(() => {
   ];
 });
 
-// ---- 拖高（分割条 mousedown → window move/up；高度夹取并落盘） ----
+// ---- 拖高（分割线 mousedown → window move/up；改的是上限，夹取并落盘） ----
 let dragStartY = 0;
-let dragStartH = 0;
+let dragStartCap = 0;
 const dragging = ref(false);
 
 function onDragStart(e: MouseEvent) {
   e.preventDefault();
   dragging.value = true;
   dragStartY = e.clientY;
-  dragStartH = paneHeight.value;
+  dragStartCap = capHeight.value;
   // 拖动中指针常越过分割线到上方表格，body 层锁 resize 光标避免中途变箭头
   document.body.style.cursor = 'row-resize';
   window.addEventListener('mousemove', onDragMove);
   window.addEventListener('mouseup', onDragEnd);
 }
 function onDragMove(e: MouseEvent) {
-  // 底窗在下、分割条在上缘：向上拖（dy 负）增高
-  const next = dragStartH + (dragStartY - e.clientY);
-  paneHeight.value = Math.min(H_MAX, Math.max(H_MIN, next));
+  // 底窗在下、分割线在上缘：向上拖（dy 负）增大上限
+  const next = dragStartCap + (dragStartY - e.clientY);
+  capHeight.value = Math.min(H_MAX, Math.max(H_MIN, next));
 }
 function onDragEnd() {
   dragging.value = false;
   document.body.style.cursor = '';
   window.removeEventListener('mousemove', onDragMove);
   window.removeEventListener('mouseup', onDragEnd);
-  localStorage.setItem(PANE_KEY, JSON.stringify({ height: paneHeight.value }));
+  localStorage.setItem(PANE_KEY, JSON.stringify({ height: capHeight.value }));
 }
 onBeforeUnmount(onDragEnd);
+
+// 平时高度交给内容（maxHeight 夹取，明细少时 pane 自然矮）；两种情况给固定高——
+// 拖动中按上限跟手预览（松手回落内容高）、首载无数据时撑稳定帧（min(上限, 默认)，
+// 防止"表头条带→弹出"抖动）
+const paneStyle = computed(() => {
+  const fixed =
+    dragging.value ? capHeight.value : isFetching.value && !detail.value ? Math.min(capHeight.value, H_DEFAULT) : 0;
+  return {
+    maxHeight: `${capHeight.value}px`,
+    ...(fixed ? { height: `${fixed}px` } : {}),
+  };
+});
 </script>
 
 <template>
   <div
     v-if="order && open"
     class="sale-items-pane flex flex-none flex-col overflow-hidden bg-surface"
-    :style="{ height: `${paneHeight}px` }"
+    :style="paneStyle"
   >
     <!-- 分割线（拖高把手）：视觉与布局恒 1px，命中区由 before 伪元素向下放宽（1+8px）
-         ——伪元素命中即宿主命中，mousedown/cursor/hover 全挂宿主；不向上伸：pane 根
-         overflow-hidden 会裁掉上缘外的部分（裁剪区不参与命中），且上方表格行点击不该被抢 -->
+         ——伪元素命中即宿主命中；不向上伸：pane 根 overflow-hidden 会裁掉上缘外的
+         部分（裁剪区不参与命中），且上方表格行点击不该被抢。hover/拖拽中线亮主色
+         + 中央 grip 短杠示能（常态零噪音）；拖拽改的是高度上限 -->
     <div
       class="group relative flex-none h-px cursor-row-resize touch-none transition-colors before:absolute before:inset-x-0 before:top-0 before:-bottom-2 before:content-[''] group-hover:bg-primary"
       :class="dragging ? 'bg-primary' : 'bg-line'"
-      title="拖动调整高度"
+      title="拖动调整高度上限"
       @mousedown="onDragStart"
-    />
-    <!-- 头：选中单的元信息 + 收起 -->
-    <div class="flex flex-none items-center gap-x-5 gap-y-1 px-3 py-1.5 text-sm">
-      <span class="text-base font-semibold">{{ order.orderNo }}</span>
-      <n-tag
-        v-if="detail"
-        size="small"
-        :bordered="false"
-        :type="detail.status === 'completed' ? 'success' : detail.status === 'cancelled' ? 'error' : 'warning'"
-      >
-        {{ detail.status === 'completed' ? '已出库' : detail.status === 'cancelled' ? '已作废' : '草稿' }}
-      </n-tag>
-      <template v-if="detail">
-        <span class="text-muted">客户：</span>{{ detail.customerName ?? '散客' }}
-        <span class="text-muted">日期：</span>{{ detail.saleDate }}
-        <span class="ml-auto font-semibold tabular-nums">应收 {{ money(detail.totalAmount) }}</span>
-      </template>
+    >
+      <span
+        class="pointer-events-none absolute left-1/2 top-1/2 h-1 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary opacity-0 transition-opacity group-hover:opacity-100"
+        :class="{ 'opacity-100!': dragging }"
+      />
+    </div>
+    <!-- 头：单号锚定（切行跟手反馈）+ 右上角收起；其余元信息与列表行重复，已退役 -->
+    <div class="flex flex-none items-center px-3 py-1.5">
+      <span class="text-sm font-semibold">{{ order.orderNo }}</span>
       <n-button
         text
         size="tiny"
-        class="ml-2 flex-none"
+        class="ml-auto"
+        title="收起明细"
+        aria-label="收起明细"
         @click="emit('close')"
       >
-        收起
+        <ui-icon
+          name="chevron-down"
+          :size="14"
+        />
       </n-button>
     </div>
     <!-- 明细 12 列（与详情页同族） -->
