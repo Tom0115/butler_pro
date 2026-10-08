@@ -695,12 +695,24 @@ const columns = computed<ProColumn[]>(() => [
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <!-- .stop：操作列按钮不触发行点击主从；四键平铺（编辑/打印/开票/作废，2026-10-08
-             ⋯ 菜单退役）——开票短文案（未开→开票 / 已开→撤销），title 悬浮全义 -->
+        <!-- .stop：操作列按钮不触发行点击主从。已出库四键（编辑/打印/开票/作废，2026-10-08
+             ⋯ 菜单退役）；作废行一键"复制开单"（2026-10-08 定稿：错单作废重开场景——空格
+             别扭的解法是给死单一个真实动作，而非置灰/占位）；开票短文案（未开→开票 /
+             已开→撤销），title 悬浮全义 -->
         <span
           class="inline-flex items-center gap-2"
           @click.stop
         >
+          <n-button
+            v-if="row.status === 'cancelled'"
+            text
+            type="primary"
+            size="small"
+            title="按此单明细重开一张新单"
+            @click="router.push(`/sale/pos?copyFrom=${row.id}`)"
+          >
+            复制开单
+          </n-button>
           <n-button
             v-if="row.canEdit"
             text

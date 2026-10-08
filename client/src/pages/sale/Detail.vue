@@ -307,13 +307,14 @@ async function onCopySheet() {
       <n-spin />
     </div>
 
-    <!-- 底部操作栏（2026-10-08 修正）：容器级显隐——五按钮条件取或，作废单全 false 时
-         整个 actions 区域不出（此前按钮各自 v-if，作废单留一条空横带） -->
+    <!-- 底部操作栏（2026-10-08 修正）：容器级显隐——按钮条件取或（作废行的复制开单
+         2026-10-08 起也在其内），无任何可显按钮则整个 actions 区域不出 -->
     <template
       v-if="
         detail &&
           ((detail.canCancel && canVoid) ||
             detail.status === 'completed' ||
+            detail.status === 'cancelled' ||
             detail.canEdit)
       "
       #actions
@@ -332,9 +333,10 @@ async function onCopySheet() {
       >
         发起退换货
       </n-button>
-      <!-- 复制开单（2026-10-08 定稿）：老客重复购买同款货，明细/客户/优惠带入开单页成新单 -->
+      <!-- 复制开单（2026-10-08 定稿）：老客重复购买同款货 / 错单作废重开——作废单也放行
+           （与列表操作列同口径，作废行的唯一动作） -->
       <n-button
-        v-if="detail?.status === 'completed'"
+        v-if="detail?.status === 'completed' || detail?.status === 'cancelled'"
         @click="router.push(`/sale/pos?copyFrom=${detail!.id}`)"
       >
         复制开单
