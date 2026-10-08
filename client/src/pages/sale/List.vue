@@ -35,7 +35,6 @@ import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { SALES_STATUS_COLOR } from './constants';
 import { downloadSalesXlsx } from './export-xlsx';
-import InvoiceModal from './InvoiceModal.vue';
 import OrderItemsPane from './OrderItemsPane.vue';
 
 /** 销售单列表（3.3）：作废仅管理员 */
@@ -104,7 +103,7 @@ function applyDate() {
   applied.value = { ...applied.value, dateRange: dateRange.value };
   setPage(1);
 }
-// 开票筛选（D11，2026-10-08 两态定稿）：全部 / 已开票（对账拉清单）。
+// 开票筛选（D11，2026-10-08 标记终版）：全部 / 未开票 / 已开票。
 // 筛选下拉"无筛选"态惯例（2026-10-07 用户定稿）：显式"全部"选项（value 'all'，
 // formSnapshot 出口折叠为 undefined），不用"不限"占位符 + clearable——空态语义
 // 可见可点击；客户例外（远程搜索型，选项区被搜索结果占据，保留"全部客户"占位 + 清除）
@@ -113,6 +112,7 @@ const invoiceFilter = ref<string | 'all'>('all');
 const advOpen = ref(false);
 const invoiceFilterOptions = [
   { label: '全部', value: 'all' },
+  { label: '未开票', value: 'none' },
   { label: '已开票', value: 'invoiced' },
 ];
 // 打印状态筛选（2026-10-07）：送货单"未打印"清单——显式"全部"选项惯例；选项值用字符串
@@ -206,7 +206,9 @@ function listQueryParams(p: number, ps: number): SalesListQuery {
     customerId: applied.value.customerId ?? undefined,
     creatorId: applied.value.creatorId ?? undefined,
     invoiceStatus:
-      applied.value.invoiceFilter === 'invoiced' ? ('invoiced' as const) : undefined,
+      applied.value.invoiceFilter === 'none' || applied.value.invoiceFilter === 'invoiced'
+        ? (applied.value.invoiceFilter as 'none' | 'invoiced')
+        : undefined,
     printed: applied.value.printed,
     ...(applied.value.dateRange
       ? { dateFrom: applied.value.dateRange[0], dateTo: applied.value.dateRange[1] }
@@ -300,11 +302,15 @@ async function onPrint(id: number) {
   markSalePrinted(id);
 }
 
-// 开票补录弹窗（D11）：非作废单随时可补录（canEdit 与编辑同口径）
-const invoiceModalId = ref<number | null>(null);
-function openInvoice(id: number) {
-  invoiceModalId.value = id;
-}
+// 开票标记（2026-10-08 标记终版）：菜单点即生效，成功后失效销售域查询刷新列 tag 与详情
+const { mutate: invoiceMutate } = useMutation({
+  mutationFn: (args: { id: number; invoiced: boolean; expectedUpdatedAt: string }) =>
+    salesApi.salesInvoiceUpdate(args),
+  onSuccess: (d) => {
+    toastSuccess(d.invoiceStatus === 'invoiced' ? '已标记开票' : '已取消开票标记');
+    void queryClient.invalidateQueries({ queryKey: ['sale'] });
+  },
+});
 
 // ---- 导出 Excel（2026-10-08，REQUIREMENTS 3.6"列表通用导出"首个接入）----
 // 当前筛选全量（非当页）分页拉取；列跟表格可见列走（用户显隐调整即时生效，操作列
@@ -372,13 +378,12 @@ async function onExport() {
   }
 }
 
-// 开票 slot 取值（2026-10-08 两态定稿）：未开票 灰 / 已开票 绿（悬浮显号码）
+// 开票 slot 取值（2026-10-08 标记终版）：未开票 灰 / 已开票 绿
 function invoiceViewOf(row: ProRow): {
   kind: 'none' | 'invoiced';
-  title?: string;
 } {
   const r = row as SalesOrderDto;
-  if (r.invoiceStatus === 'invoiced') return { kind: 'invoiced', title: r.invoiceNo ?? undefined };
+  if (r.invoiceStatus === 'invoiced') return { kind: 'invoiced' };
   return { kind: 'none' };
 }
 
@@ -396,7 +401,12 @@ function statusViewOf(row: ProRow): {
 function menuOptionsOf(row: ProRow): DropdownOption[] {
   const r = row as SalesOrderDto;
   const opts: DropdownOption[] = [];
-  if (r.canEdit) opts.push({ key: 'invoice', label: '开票补录' });
+  // 开票标记（2026-10-08 标记终版）：一个布尔位即点即生效——无弹窗无确认
+  if (r.canEdit)
+    opts.push({
+      key: 'invoice',
+      label: r.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记已开票',
+    });
   if (r.status === 'completed') opts.push({ key: 'return', label: '退换货' });
   if (r.canCancel && canVoid) {
     if (opts.length > 0) opts.push({ key: 'divider', type: 'divider' });
@@ -410,8 +420,9 @@ function menuOptionsOf(row: ProRow): DropdownOption[] {
 }
 
 function onMenuSelect(key: string | number, row: ProRow) {
-  const id = (row as SalesOrderDto).id;
-  if (key === 'invoice') openInvoice(id);
+  const r = row as SalesOrderDto;
+  const id = r.id;
+  if (key === 'invoice') invoiceMutate({ id, invoiced: r.invoiceStatus !== 'invoiced', expectedUpdatedAt: r.updatedAt });
   else if (key === 'return') router.push(`/sale/return?from=${id}`);
   else if (key === 'void') onCancel(id);
 }
@@ -661,7 +672,7 @@ const columns = computed<ProColumn[]>(() => [
         </n-button>
       </template>
       <template #invoiceStatus="{ row }">
-        <!-- 开票两态 tag（2026-10-08 用户定稿）：未开票=灰 / 已开票=绿（悬浮显号） -->
+        <!-- 开票标记两态 tag（2026-10-08 标记终版）：未开票=灰 / 已开票=绿 -->
         <n-tag
           v-if="invoiceViewOf(row).kind === 'none'"
           size="small"
@@ -674,7 +685,6 @@ const columns = computed<ProColumn[]>(() => [
           type="success"
           size="small"
           :bordered="false"
-          :title="invoiceViewOf(row).title"
         >
           已开票
         </n-tag>
@@ -757,12 +767,6 @@ const columns = computed<ProColumn[]>(() => [
       :order="paneOrder"
       :open="paneOpen"
       @close="paneOpen = false"
-    />
-
-    <invoice-modal
-      :open="invoiceModalId != null"
-      :order-id="invoiceModalId"
-      @close="invoiceModalId = null"
     />
   </list-shell>
 </template>

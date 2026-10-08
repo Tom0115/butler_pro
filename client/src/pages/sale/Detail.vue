@@ -21,7 +21,6 @@ import DocShell from '@/components/shells/DocShell.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProSummarySegment } from '@/components/ui/pro-table';
 import { SALES_STATUS_COLOR } from './constants';
-import InvoiceModal from './InvoiceModal.vue';
 import { qtyText, saleItemColumns } from './item-columns';
 
 const router = useRouter();
@@ -88,11 +87,6 @@ const hasTax = computed(() => detail.value != null && cmpMoney(taxTotalText.valu
 const hasReturned = computed(
   () => detail.value != null && cmpMoney(detail.value.returnedQty ?? '0', '0') > 0,
 );
-// 开票区显隐（2026-10-08 最简化）：有开票事实（已回填号码）或有跟进态（待开）才亮区
-const hasInvoice = computed(
-  () => detail.value != null && detail.value.invoiceStatus !== 'none',
-);
-
 // 退换差价着色（与退货列表同惯例，语义色 token）：负 = 退款绿、正 = 补收橙、0 无色
 const diffClass = (v: string) =>
   cmpMoney(v, '0') < 0 ? 'text-success' : cmpMoney(v, '0') > 0 ? 'text-warning' : '';
@@ -138,8 +132,20 @@ async function onPrint() {
   markSalePrinted(detail.value.id);
 }
 
-// 开票补录弹窗（D11）：非作废单随时可补录；复制清单 = 服务端组好的交接文本发会计
-const invoiceModalOpen = ref(false);
+// 开票标记（2026-10-08 标记终版）：链接点即切换（布尔位不值得弹窗）；复制清单 = 服务端
+// 组好的交接文本发会计
+const { mutate: invoiceMutate } = useMutation({
+  mutationFn: (args: { invoiced: boolean }) =>
+    salesApi.salesInvoiceUpdate({
+      id: detail.value!.id,
+      invoiced: args.invoiced,
+      expectedUpdatedAt: detail.value!.updatedAt,
+    }),
+  onSuccess: (d) => {
+    toastSuccess(d.invoiceStatus === 'invoiced' ? '已标记开票' : '已取消开票标记');
+    void queryClient.invalidateQueries({ queryKey: ['sale'] });
+  },
+});
 async function onCopySheet() {
   if (detail.value == null) return;
   const sheet = await salesApi.salesInvoiceSheet({ id: detail.value.id });
@@ -274,9 +280,9 @@ async function onCopySheet() {
             <span
               v-if="detail.canEdit"
               class="ml-3 cursor-pointer text-sm font-normal text-primary"
-              @click="invoiceModalOpen = true"
+              @click="invoiceMutate({ invoiced: detail.invoiceStatus !== 'invoiced' })"
             >
-              {{ hasInvoice ? '补录 / 修改开票' : '补录开票' }}
+              {{ detail.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记已开票' }}
             </span>
           </h4>
           <div class="flex flex-wrap gap-x-[28px] gap-y-1.5 text-sm">
@@ -294,10 +300,6 @@ async function onCopySheet() {
                 v-else
                 class="text-weak"
               >未开票</span>
-            </span>
-            <span>
-              <span class="mr-1.5 text-weak">发票号</span>
-              <span class="tabular-nums">{{ detail.invoiceNo ?? '—' }}</span>
             </span>
           </div>
           <span
@@ -371,9 +373,9 @@ async function onCopySheet() {
       </n-button>
       <n-button
         v-if="detail?.canEdit"
-        @click="invoiceModalOpen = true"
+        @click="invoiceMutate({ invoiced: detail!.invoiceStatus !== 'invoiced' })"
       >
-        {{ hasInvoice ? '修改开票信息' : '补录开票' }}
+        {{ detail!.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记已开票' }}
       </n-button>
       <n-button
         v-if="detail?.status === 'completed'"
@@ -390,10 +392,4 @@ async function onCopySheet() {
       </n-button>
     </template>
   </doc-shell>
-
-  <invoice-modal
-    :open="invoiceModalOpen && idValid"
-    :order-id="orderId"
-    @close="invoiceModalOpen = false"
-  />
 </template>

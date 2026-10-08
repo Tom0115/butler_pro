@@ -21,8 +21,8 @@ import {
 // taxAmount = round2(amount × rate/100) 服务端算落库；应收 = totalAmount =
 // Σ(金额 + 税额) − 优惠；税额合计 taxTotal 单头存档。
 // 系统不判断税率合法性、不自动加价——税率填几客户就多付几。
-// 开票记录（D11，2026-09-26）：单头 invoice_type/invoice_no/invoice_date 三字段，
-// 状态推导不落库；与金额链解耦，补录零冲正；开票清单服务端组文本供复制发会计。
+// 开票记录（D11，2026-09-26；2026-10-08 标记终版）：单头仅一个开票标记（内部复用
+// invoice_type 列存储）；状态推导不落库；与金额链解耦，标记零冲正；开票清单服务端组文本供复制发会计。
 // ---------------------------------------------------------------------------
 
 export const SALES_ORDER_STATUS = {
@@ -39,9 +39,9 @@ export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
   cancelled: '已作废',
 };
 
-// 开票记录（D11，2026-09-26；2026-10-08 两态定稿）：用户心智只有"发票号填了没"——
-// 填了 = 已开票，空 = 未开票，别无第三态。发票类型/开票日期已从契约与 UI 全退役
-//（DB 列留档不删，服务端补录时内部记 普票+当天）；与金额链解耦，补录零冲正
+// 开票记录（D11，2026-09-26；2026-10-08 标记终版）：一个布尔位——已开票/未开票，
+// 别无其他（发票号录入退役，老数据号码在 DB 封存不再暴露）。内部存储复用 invoice_type
+// 列（none ↔ general，零迁移；历史有号单天然已开）；与金额链解耦，标记零冲正
 export const SALES_INVOICE_STATUSES = {
   NONE: 'none',
   INVOICED: 'invoiced',
@@ -53,9 +53,6 @@ export const SALES_INVOICE_STATUS_NAMES: Record<SalesInvoiceStatus, string> = {
   none: '未开票',
   invoiced: '已开票',
 };
-
-// 发票号码：全电 20 位 / 旧纸质 8 位，纯数字
-const INVOICE_NO_PATTERN = /^\d{8,20}$/;
 
 const amount = moneySchema;
 
@@ -99,10 +96,7 @@ export const SalesOrderDtoSchema = z.object({
   taxTotal: moneyDtoSchema(),
   /** 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount */
   discountAmount: moneyDtoSchema(),
-  /** 开票记录（D11）：发票类型 none=不开票（默认）/general 普票/special 专票 */
-  /** 发票号码（8–20 位数字；null = 未开出） */
-  invoiceNo: z.string().nullable(),
-  /** 开票状态（推导不落库，两态）：none 未开票 / invoiced 已开票（发票号已回填） */
+  /** 开票状态（推导不落库，2026-10-08 标记终版）：none 未开票 / invoiced 已开票 */
   invoiceStatus: z.enum(['none', 'invoiced']),
   saleDate: z.string(),
   completedAt: z.string().nullable(),
@@ -215,11 +209,11 @@ export const SalesCancelSchema = z.object({
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 
-// 开票补录（D11 最简化，2026-10-08）：唯一可编辑事实 = 发票号——填了即已开票、清空即
-// 未开。轻量专径不动单据其余字段（与金额链解耦，改单不冲正不重出）
+// 开票标记（D11 标记终版，2026-10-08）：一个布尔位即全部——true 已开票 / false 未开票。
+// 轻量专径不动单据其余字段（与金额链解耦，改单不冲正不重出）
 export const SalesInvoiceUpdateSchema = z.object({
   id: z.number().int(),
-  invoiceNo: z.string().regex(INVOICE_NO_PATTERN, '发票号码须为 8–20 位数字').nullable().default(null),
+  invoiced: z.boolean(),
   expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
 });
 export type SalesInvoiceUpdateDto = z.infer<typeof SalesInvoiceUpdateSchema>;

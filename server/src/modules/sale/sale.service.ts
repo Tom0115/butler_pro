@@ -66,11 +66,11 @@ export class SaleService {
       ...(Object.keys(saleDateRange).length > 0 ? { saleDate: saleDateRange } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.creatorId != null ? { creatorId: BigInt(query.creatorId) } : {}),
-      // 开票状态为推导口径（不落库，2026-10-08 两态）：已开 = 有号，未开 = 无号
+      // 开票标记筛选（2026-10-08 标记终版）：内部 invoice_type 列即布尔位
       ...(query.invoiceStatus === 'none'
-        ? { invoiceNo: null }
+        ? { invoiceType: 'none' as const }
         : query.invoiceStatus === 'invoiced'
-          ? { invoiceNo: { not: null } }
+          ? { invoiceType: { not: 'none' as const } }
           : {}),
       // 打印状态（送货单"未打印"清单，2026-10-07）
       ...(query.printed != null ? { printed: query.printed } : {}),
@@ -80,7 +80,7 @@ export class SaleService {
   async list(query: SalesListQuery) {
     const base = this.listWhere(query);
     // 全文检索（2026-10-08 定稿：融合商品维度，原 keyword + productKeyword 双框并一）：
-    // 空格分词多词 AND，每词命中 = 单头（单号/客户/发票号）OR 明细（行级/档案
+    // 空格分词多词 AND，每词命中 = 单头（单号/客户名）OR 明细（行级/档案
     // searchText）——同单全词满足（跨词可跨行，"客户名 商品"交叉检索自然成立）。
     // 明细维度走两段式反查拿词命中单 id 集（IN 形状吃 trgm GIN）；极宽词降级
     // Prisma some 形状（慢而正确）。纯符号输入分词为空 = 不约束
@@ -95,7 +95,6 @@ export class SaleService {
               // 必须 insensitive（坑 55 同族：形态归一后的跨形态比较要显式声明）
               { orderNo: { contains: w, mode: 'insensitive' } },
               { customer: { name: { contains: w, mode: 'insensitive' } } },
-              { invoiceNo: { contains: w, mode: 'insensitive' } }, // 按发票号追溯（D11）
             ],
           };
           const ids = await this.productOrderIds([w]);
@@ -478,14 +477,15 @@ export class SaleService {
 
   // ---------------- 开票补录 / 开票清单（D11，2026-09-26） ----------------
 
-  /** 开票补录：轻量专径——只改发票号（唯一可编辑事实），不动单据其余内容、不冲正不重出
-   *  （开票记录与金额链完全解耦）；类型/日期 UI 已退役，内部自动记 普票+当天（DB 列
-   *  留档，契约不暴露）；乐观锁与编辑同款（B3） */
+  /** 开票标记（2026-10-08 标记终版）：一个布尔位即全部——点即生效，无弹窗无确认
+   *  （布尔位不值得对话框）。内部存储复用 invoice_type（none ↔ general，零迁移，
+   *  历史有号单天然已开）；号码/日期不再维护（老数据 DB 封存）；不动单据其余内容、
+   *  不冲正不重出（与金额链完全解耦）；乐观锁与编辑同款（B3） */
   async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status === 'cancelled') {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可补录开票');
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记开票');
       }
       const fresh = await tx.salesOrder.findUniqueOrThrow({
         where: { id: BigInt(dto.id) },
@@ -497,9 +497,9 @@ export class SaleService {
       await tx.salesOrder.update({
         where: { id: BigInt(dto.id) },
         data: {
-          invoiceType: dto.invoiceNo != null ? 'general' : 'none',
-          invoiceNo: dto.invoiceNo,
-          invoiceDate: dto.invoiceNo != null ? new Date() : null,
+          invoiceType: dto.invoiced ? 'general' : 'none',
+          invoiceNo: null,
+          invoiceDate: null,
         },
       });
     });
@@ -509,8 +509,8 @@ export class SaleService {
       module: LOG_MODULES.SALE,
       action: LOG_ACTIONS.SALES_UPDATE,
       targetId: BigInt(dto.id),
-      targetDesc: `销售单 ${dto.id} 开票补录`,
-      detail: { invoiceNo: dto.invoiceNo },
+      targetDesc: `销售单 ${dto.id} ${dto.invoiced ? '标记已开票' : '取消开票标记'}`,
+      detail: { invoiced: dto.invoiced },
       ip,
     });
     return this.detail(dto.id);
@@ -726,7 +726,7 @@ export class SaleService {
     totalAmount: DecInput;
     taxTotal: DecInput;
     discountAmount: DecInput;
-    invoiceNo: string | null;
+    invoiceType: string;
     saleDate: Date;
     completedAt: Date | null;
     cancelReason: string | null;
@@ -745,9 +745,8 @@ export class SaleService {
       totalAmount: moneyText(r.totalAmount),
       taxTotal: moneyText(r.taxTotal),
       discountAmount: moneyText(r.discountAmount),
-      // 开票状态推导（2026-10-08 两态定稿）：已开 = 有号，未开 = 无号——别无第三态
-      invoiceNo: r.invoiceNo,
-      invoiceStatus: r.invoiceNo != null ? 'invoiced' : 'none',
+      // 开票状态推导（2026-10-08 标记终版）：内部 invoice_type 列即布尔位（none ↔ general）
+      invoiceStatus: r.invoiceType !== 'none' ? 'invoiced' : 'none',
       saleDate: formatDate(r.saleDate),
       completedAt: r.completedAt ? formatDateTime(r.completedAt) : null,
       cancelReason: r.cancelReason,
