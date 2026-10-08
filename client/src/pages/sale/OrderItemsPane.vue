@@ -13,11 +13,12 @@ defineOptions({ name: 'OrderItemsPane' });
 
 // 销售单列表·商品明细底窗（智慧记式主从，2026-10-07 定稿；2026-10-08 形态定稿）：
 // 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）。高度双模式：默认贴内容
-//（面板装得下全部明细时无滚动条、高度=内容；装不下——超出上次拖拽上限或 9 行天花
-// 板——时表格内滚、高度停增）；拖拽把面板钉到指定高度（可以比内容高，表格下方留
-// 白；单击零变化、拖动 1:1 跟手，180–470 夹取落 localStorage），换单/收起重开回贴
-// 内容态。头部极简：单号锚定（切行跟手反馈）+ 右上角收起——状态/客户/日期/应收与
-// 列表行重复，全退役。
+//（高度=min(内容,上限)；换单/收起重开自动进入）；拖拽把面板钉到指定高度（可以比
+// 内容高；单击零变化、拖动 1:1 跟手，180–470 夹取落 localStorage，顶 = 正好塞下
+// 9 行）。表格内容区永不摆布高度：表格框自然贴行数、合计条焊接表底跟随内容（与
+// 销售详情页同构），装不下时滚动条在面板层（整面板即滚动容器，无恒定头结构）。
+// 头部极简：单号锚定（切行跟手反馈）+ 右上角收起——状态/客户/日期/应收与列表行
+// 重复，全退役。
 const props = defineProps<{ order: { id: number; orderNo: string } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -112,11 +113,12 @@ function onDragEnd() {
 }
 onBeforeUnmount(onDragEnd);
 
-// 切换单据/收起重开：解除钉住，回贴内容态
+// 切换单据/收起重开：解除钉住回贴内容态，滚动位置归顶（避免新单从旧滚动处开始）
 watch(
   () => [props.order?.id, props.open] as const,
   () => {
     pinnedH.value = null;
+    paneEl.value?.scrollTo({ top: 0 });
   },
 );
 
@@ -136,7 +138,7 @@ const paneStyle = computed(() => {
   <div
     v-if="order && open"
     ref="paneEl"
-    class="sale-items-pane flex flex-none flex-col overflow-hidden bg-surface"
+    class="sale-items-pane flex flex-none flex-col overflow-x-hidden overflow-y-auto bg-surface"
     :style="paneStyle"
   >
     <!-- 分割线（拖高把手）：视觉与布局恒 1px，命中区由 before 伪元素向下放宽（1+8px）
@@ -171,9 +173,10 @@ const paneStyle = computed(() => {
         />
       </n-button>
     </div>
-    <!-- 明细 12 列（与详情页同族） -->
+    <!-- 明细 12 列（与详情页同族）：flex-none 自然长不被拉伸——表格框贴行数、合计条
+         焊接表底跟随内容（与详情页同构）；装不下时滚动条在面板层（表格自身不内滚） -->
     <pro-table
-      class="min-h-0 flex-1"
+      class="flex-none"
       row-key="id"
       caption="商品明细"
       :columns="columns"
@@ -207,3 +210,12 @@ const paneStyle = computed(() => {
     </pro-table>
   </div>
 </template>
+
+<style scoped>
+/* 表格内容区自然长（2026-10-08 用户定稿）：撤 ProTable 根的 height:100%（那是
+   "容器给多高填多高"形态的高度锚，百分比在自然高宿主下解析异常）——本页表格框
+   贴行数、合计条焊接表底、装不下时滚动条在面板层 */
+.sale-items-pane :deep(.pt-root) {
+  height: auto;
+}
+</style>
