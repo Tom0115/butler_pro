@@ -133,6 +133,9 @@ export interface ProColumn {
   weakWhen?: (row: Record<string, unknown>) => boolean;
   // 自定义单元格插槽名（优先于编辑/展示；slot 列不参与 entry 跳格链）
   slot?: string;
+  // slot 格贴边自理（默认 false：slot 格吃与文本格同 token 的格内衬，操作列等不再
+  // 手工补 padding 且与相邻文本列基线对齐；整格自绘背景/满格交互时声明 true 退出）
+  bleed?: boolean;
 
   // ---- 编辑行为（entry 形态）----
   // 是否可编辑（点击出输入框），默认 true

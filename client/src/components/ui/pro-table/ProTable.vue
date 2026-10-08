@@ -1009,6 +1009,8 @@ defineExpose({
                       'is-locked': isEntry && cell.isLockedCell(row.original, col),
                       'is-error': isEntry && cellErrorOf(row.index, col.key) !== undefined,
                       'is-last': col.key === lastColKey,
+                      // slot 格默认吃格内衬（与 .pt-text/.pt-input 同 token）；bleed 列声明贴边自理
+                      'is-slot': col.slot != null && col.bleed !== true,
                       'is-pin-start': engine.pinOf(col.key) === 'start',
                       'is-pin-end': engine.pinOf(col.key) === 'end',
                       'is-pin-start-edge': isPinEdge(col, 'start'),
@@ -1357,6 +1359,17 @@ defineExpose({
   justify-content: flex-end;
 }
 
+/* 对齐列的格内容同理承接（2026-10-08 随 slot 格内衬一并补齐：slot 内容是 flex 子项，
+   td 的 text-align 对它无效——此前 slot 格的 center/right 实际不生效靠内容自宽遮丑）；
+   .pt-text 是 flex:1 满宽子项、其内联文本走 td 的 text-align，不受影响 */
+.pt-table td.ta-center .pt-cell-inner {
+  justify-content: center;
+}
+
+.pt-table td.ta-right .pt-cell-inner {
+  justify-content: flex-end;
+}
+
 /* 可排序列：hover 高亮 + 指针（"看得出来能排"） */
 .pt-table th.is-sortable {
   cursor: pointer;
@@ -1549,6 +1562,13 @@ defineExpose({
   align-items: center;
   width: 100%;
   height: 100%;
+}
+
+/* slot 格默认格内衬（2026-10-08 定稿）：与 .pt-text/.pt-input 同 token 单源——操作列等
+   slot 内容不再贴边、且与相邻文本列值基线对齐（此前 slot 值贴格缘 vs 文本值 12px 的
+   隐性错位一并修正）；贴边自理（整格自绘背景/满格交互）由 ProColumn.bleed 显式退出 */
+.pt-table td.pt-cell.is-slot .pt-cell-inner {
+  padding: 0 var(--pt-cell-pad-x);
 }
 
 /* display：slot 内容在格内裁剪（列窄于内容时不逃出表格）。逃出内容会计入滚动容器的

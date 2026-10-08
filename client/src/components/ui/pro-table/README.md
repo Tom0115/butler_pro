@@ -102,7 +102,9 @@ Expose：`focusCell(row, key)`（entry 编程聚焦/校验定位）、`getSelect
 
 ## 7. ProColumn 字段速查
 
-身份与尺寸：`key`/`title`/`width`/`align`/`minWidth`。展示：`sorter`/`sortValue`/`sortFn`/`fixed`/`format`/`weakWhen`/`slot`。编辑（entry）：`editable`/`lockedWhen`/`placeholder`/`inputMode`('text'|'decimal'|'numeric')/`minimalDecimal`/`emptyDefault`/`min`/`max`/`warnZero`/`warnBelow`。面板：`resizable`/`hideable`/`defaultHidden`/`movable`（false = 位置墙）。候选与联动：`suggest`（见 ProSuggest）/`onChange`。
+身份与尺寸：`key`/`title`/`width`/`align`/`minWidth`。展示：`sorter`/`sortValue`/`sortFn`/`fixed`/`format`/`weakWhen`/`slot`/`bleed`。编辑（entry）：`editable`/`lockedWhen`/`placeholder`/`inputMode`('text'|'decimal'|'numeric')/`minimalDecimal`/`emptyDefault`/`min`/`max`/`warnZero`/`warnBelow`。面板：`resizable`/`hideable`/`defaultHidden`/`movable`（false = 位置墙）。候选与联动：`suggest`（见 ProSuggest）/`onChange`。
+
+**slot 格默认格内衬（2026-10-08 定稿）**：slot 单元格默认吃与文本格同 token 的左右内衬（`--pt-cell-pad-x`，display 12px / entry 8px 随密度自动）——操作列等内容不再贴边，且与相邻文本列值基线对齐（此前 slot 值贴格缘 vs 文本值 12px 的隐性错位一并修正）；整格自绘背景/满格交互等贴边自理场景声明 `bleed: true` 退出。消费方 slot 内容不要再自带左右 padding。
 
 decimal 列净化/归一与 MoneyInput 同源（`utils/money-input.ts`）；金额列 canonical 定宽两位小数，数量/折扣率 `minimalDecimal: true`。
 

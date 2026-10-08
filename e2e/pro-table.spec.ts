@@ -1746,8 +1746,15 @@ test.describe('ProTable display 形态', () => {
     // 双击第 1 行名称格（固定列渲染在数据区首位）→ lastDblclick 带 #name
     await page.locator(`${DT} tbody tr`).nth(0).locator('td.pt-cell').nth(0).dblclick();
     await expect(page.locator('#display-local span', { hasText: '双击：' })).toContainText('#name');
-    // 双击操作列（固定在尾）→ #actions（消费方按 key 豁免行内编辑列不进详情的样板）
-    await page.locator(`${DT} tbody tr`).nth(0).locator('td.pt-cell').last().dblclick();
+    // 双击操作列（固定在尾）→ #actions（消费方按 key 豁免行内编辑列不进详情的样板）。
+    // 落点取格内左上空白区（2026-10-08 slot 格默认内衬后内容居中，td 中心正落在
+    // 按钮上会被其 @dblclick.stop 截走——落 padding 区证明"格"级双击仍带 key）
+    await page
+      .locator(`${DT} tbody tr`)
+      .nth(0)
+      .locator('td.pt-cell')
+      .last()
+      .dblclick({ position: { x: 6, y: 20 } });
     await expect(page.locator('#display-local span', { hasText: '双击：' })).toContainText('#actions');
   });
 });
