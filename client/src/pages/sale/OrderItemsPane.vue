@@ -13,23 +13,23 @@ defineOptions({ name: 'OrderItemsPane' });
 // 销售单列表·商品明细底窗（智慧记式主从，2026-10-07 定稿；2026-10-08 形态定稿）：
 // 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）——"选中了哪单"的反馈由
 // 列表行高亮承担（ProTable activeRowKey），面板自身零元信息：1px 分割线（可拖 +
-// 线下居中「明细 ⌄」收起胶囊）+ 表格即全部。高度双模式：默认贴内容（高度=min(
-// 内容,上限)；换单/收起重开自动进入）；拖拽把面板钉到指定高度（可以比内容高；
-// 单击零变化、拖动 1:1 跟手，180–475 夹取落 localStorage，顶 = 正好塞下 9 行）。
-// 表格框三形态（面板自身永不出滚动条）：装得下 = 顺排到底、合计贴明细、无空白；
-// 装不下 = 行区内滚、合计吸面板底；拖大超内容 = 表格框不拉伸、合计贴明细、空白
-// 沉面板底。
+// 线下居中「明细 ⌄」收起 tab，贴表格头不留缝）+ 表格即全部。高度双模式：默认贴
+// 内容（高度=min(内容,上限)；换单/收起重开自动进入）；拖拽把面板钉到指定高度
+//（可以比内容高；单击零变化、拖动 1:1 跟手，180–473 夹取落 localStorage，顶 =
+// 正好塞下 9 行）。表格框三形态（面板自身永不出滚动条）：装得下 = 顺排到底、
+// 合计贴明细、无空白；装不下 = 行区内滚、合计吸面板底；拖大超内容 = 表格框不拉
+// 伸、合计贴明细、空白沉面板底。
 const props = defineProps<{ order: { id: number } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const PANE_KEY = 'sale.items-pane';
 const H_MIN = 180;
 // 上限天花板（2026-10-08 用户定稿）：正好塞下 9 行明细——(表头 + 9 行) × 40
-//（display 行高档）+ 面板杂项 75（分割线 1 + 胶囊区 28 + 表格岛边框 2 + 合计条 36
-// + 底部呼吸位 8）= 475。超过 9 行出滚动条、面板高度停增；行高档/间距调整时同步
+//（display 行高档）+ 面板杂项 73（分割线 1 + tab 区 26 + 表格岛边框 2 + 合计条 36
+// + 底部呼吸位 8）= 473。超过 9 行出滚动条、面板高度停增；行高档/间距调整时同步
 //（行高档源头 ProTable --pt-row-h）
 const MAX_VISIBLE_ROWS = 9;
-const H_MAX = (MAX_VISIBLE_ROWS + 1) * 40 + 75;
+const H_MAX = (MAX_VISIBLE_ROWS + 1) * 40 + 73;
 const H_DEFAULT = 300;
 
 function loadCap(): number {
@@ -144,9 +144,10 @@ const paneStyle = computed(() => {
     <!-- 分割线（拖高把手）：视觉与布局恒 1px，命中区由 before 伪元素向下放宽（1+8px）
          ——伪元素命中即宿主命中；不向上伸：pane 根 overflow-hidden 会裁掉上缘外的
          部分（裁剪区不参与命中），且上方表格行点击不该被抢。hover/拖拽中线亮主色；
-         线下居中挂「明细 ⌄」胶囊（点击收起、底色遮线，参考软件同款位置；mousedown
-         与拖拽起手隔离）——胶囊即视觉锚，grip 短杠不再需要。表格整体下移让出胶囊区
-        （线与表格岛不重合成双线），底部留呼吸位 -->
+         线下居中挂「明细 ⌄」tab（浏览器标签式：顶平融合于线、左右+底描边、仅底部
+         圆角 8px 与表格岛同档、底缘压住表格岛上框 1px 遮线防双线、高度正好从线到
+         表头不留空隙——2026-10-08 用户截图定稿；点击收起，mousedown 与拖拽起手
+         隔离，tab 即视觉锚） -->
     <div
       class="group relative flex-none h-px cursor-row-resize touch-none transition-colors before:absolute before:inset-x-0 before:top-0 before:-bottom-2 before:content-[''] group-hover:bg-primary"
       :class="dragging ? 'bg-primary' : 'bg-line'"
@@ -155,7 +156,7 @@ const paneStyle = computed(() => {
     >
       <button
         type="button"
-        class="absolute left-1/2 top-0.5 z-10 flex h-6 -translate-x-1/2 cursor-pointer items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-xs text-muted transition-colors hover:border-primary hover:text-strong"
+        class="absolute left-1/2 top-0 z-10 flex h-7 -translate-x-1/2 cursor-pointer items-center gap-1 rounded-b-md border border-line border-t-0 bg-surface px-2.5 text-xs text-muted transition-colors hover:border-primary hover:text-strong"
         title="收起明细"
         aria-label="收起明细"
         @mousedown.stop
@@ -170,10 +171,10 @@ const paneStyle = computed(() => {
     </div>
     <!-- 明细 12 列（与详情页同族）：宿主不生长只收缩（min-h-0 无 grow）——内容小则贴
          内容（合计贴明细、空白沉面板底）；空间小则被压缩（pt-root 封顶于宿主 → 行区
-         内滚、合计吸面板底）。面板自身永不出滚动条；mt-7 让出线下胶囊区（防与表格
-         岛上框重合成双线） -->
+         内滚、合计吸面板底）。面板自身永不出滚动条；mt-[26px] 让 tab（线起 28px 高）
+         底缘恰好压过表格岛上框 1px——遮线贴合不留缝（2026-10-08 用户定稿） -->
     <pro-table
-      class="min-h-0 mt-7"
+      class="min-h-0 mt-[26px]"
       row-key="id"
       caption="商品明细"
       :columns="columns"
