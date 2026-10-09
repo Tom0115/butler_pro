@@ -2,13 +2,15 @@ import type { IconName } from '@/components/ui/ui-icon/icons';
 
 /** 侧边栏导航项（config/menu.ts 定义，见需求文档第 4 节页面清单） */
 export interface MenuAction {
-  /** 操作名（小卡片文字） */
-  label: string;
+  /** 操作名（小卡片文字）。缺省 = 按 path 派生路由 meta.title（页面名单一事实源，
+   *  2026-10-09 定稿——菜单与页签/浏览器标签永不漂移）；显式写入仅限入口文案确实
+   *  要不同于页面名的场景（dev 下与路由 title 不一致会告警） */
+  label?: string;
   path: string;
   /** 进入该页所需权限码（缺省跟随所属菜单的顶层权限） */
   permission?: string;
-  /** 小卡片右侧的"新增"快捷操作（如 新增商品） */
-  plus?: { label: string; path: string; permission?: string };
+  /** 小卡片右侧的"新增"快捷操作（如 新增商品）；label 同样缺省派生（create 路由 title） */
+  plus?: { label?: string; path: string; permission?: string };
 }
 
 /** 悬浮卡片内的模块标题分组（如 商品 / 客户） */

@@ -8,11 +8,53 @@ import AppHeader from '@/components/layout/header/AppHeader.vue';
 defineOptions({ name: 'AppLayout' });
 
 const route = useRoute();
+const router = useRouter();
 const store = useAuthStore();
 const tabbar = useTabbarStore();
 
 const permissions = computed(() => store.user?.permissions ?? []);
-const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.permission)));
+
+// 页面名单一事实源 = 路由 meta.title（2026-10-09 定稿）：菜单 action/plus 的 label 缺省
+// 按 path 派生（菜单与页签/浏览器标签同源永不漂移）；显式 label 仅限入口文案确实要不同
+// 于页面名的场景（dev 下与路由 title 不一致会告警）；派生不到（path 拼错/路由改名）
+// fallback 显示 path 原文，错一眼可见而非静默空白
+const titleByPath = new Map(router.getRoutes().map((r) => [r.path, r.meta.title ?? '']));
+
+function labelOf(def: { label?: string; path: string }): string {
+  if (def.label) {
+    if (import.meta.env.DEV && def.label !== titleByPath.get(def.path)) {
+      console.warn(
+        `[menu] 显式 label「${def.label}」与路由 meta.title「${titleByPath.get(def.path) || '(无)'}」不一致（${def.path}）`,
+      );
+    }
+    return def.label;
+  }
+  return titleByPath.get(def.path) || def.path;
+}
+
+const menus = computed(() =>
+  MENU.filter((m) => permissions.value.includes(m.permission)).map((m) => ({
+    ...m,
+    modules: m.modules.map((mod) => ({
+      ...mod,
+      actions: mod.actions.map((a) => ({
+        ...a,
+        label: labelOf(a),
+        ...(a.plus ? { plus: { ...a.plus, label: labelOf(a.plus) } } : {}),
+      })),
+    })),
+  })),
+);
+
+// 浏览器标签页跟随当前页面（此前恒显 index.html 的 "butler-pro"，多系统标签不可分辨）；
+// 无 title 的路由（登录页等）回基名
+watch(
+  () => route.meta.title,
+  (t) => {
+    document.title = t ? `${t} · butler-pro` : 'butler-pro';
+  },
+  { immediate: true },
+);
 </script>
 
 <template>

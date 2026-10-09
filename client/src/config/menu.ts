@@ -1,6 +1,9 @@
 import type { MenuDef } from './menu-types';
 
-/** 侧边栏 + 悬浮卡片导航配置（页面清单见需求文档第 4 节，权限码见 5.7 矩阵） */
+/** 侧边栏 + 悬浮卡片导航配置（页面清单见需求文档第 4 节，权限码见 5.7 矩阵）。
+ *  页面文案不在此维护（2026-10-09 定稿）：action/plus 的 label 缺省按 path 派生路由
+ *  meta.title（AppLayout 解析），菜单与页签/浏览器标签同源永不漂移；此处只管导航
+ *  结构——分组、排序、图标、权限、直达形态 */
 export const MENU: MenuDef[] = [
   {
     key: '/',
@@ -11,7 +14,7 @@ export const MENU: MenuDef[] = [
     modules: [
       {
         title: '概览',
-        actions: [{ label: '仪表盘', path: '/' }],
+        actions: [{ path: '/' }],
       },
     ],
   },
@@ -25,13 +28,8 @@ export const MENU: MenuDef[] = [
         title: '客户',
         actions: [
           {
-            label: '客户管理',
             path: '/customer',
-            plus: {
-              label: '新增客户',
-              path: '/customer/create',
-              permission: 'partner.manage',
-            },
+            plus: { path: '/customer/create', permission: 'partner.manage' },
           },
         ],
       },
@@ -47,9 +45,8 @@ export const MENU: MenuDef[] = [
         title: '商品',
         actions: [
           {
-            label: '商品',
             path: '/product/list',
-            plus: { label: '新增商品', path: '/product/create', permission: 'product.manage' },
+            plus: { path: '/product/create', permission: 'product.manage' },
           },
         ],
       },
@@ -57,8 +54,8 @@ export const MENU: MenuDef[] = [
         title: '归类',
         actions: [
           // 商品分类维护已并入商品列表页左栏（category-panel），独立页面移除
-          { label: '品牌管理', path: '/product/brand' },
-          { label: '单位管理', path: '/product/unit' },
+          { path: '/product/brand' },
+          { path: '/product/unit' },
         ],
       },
     ],
@@ -72,9 +69,9 @@ export const MENU: MenuDef[] = [
       {
         title: '销售',
         actions: [
-          { label: '销售开单', path: '/sale/pos' },
-          { label: '销售单列表', path: '/sale/list' },
-          { label: '销售退换货', path: '/sale/return' },
+          { path: '/sale/pos' },
+          { path: '/sale/list' },
+          { path: '/sale/return' },
         ],
       },
     ],
@@ -88,20 +85,16 @@ export const MENU: MenuDef[] = [
       {
         title: '库存',
         actions: [
-          {
-            label: '库存盘点',
-            path: '/inventory/stocktake',
-            permission: 'inventory.stocktake',
-          },
-          { label: '库存调整', path: '/inventory/adjust', permission: 'inventory.adjust' },
+          { path: '/inventory/stocktake', permission: 'inventory.stocktake' },
+          { path: '/inventory/adjust', permission: 'inventory.adjust' },
         ],
       },
       {
         title: '查询',
         actions: [
-          { label: '实时库存', path: '/inventory/stock' },
-          { label: '库存预警', path: '/inventory/warning' },
-          { label: '出入库流水', path: '/inventory/records' },
+          { path: '/inventory/stock' },
+          { path: '/inventory/warning' },
+          { path: '/inventory/records' },
         ],
       },
     ],
@@ -115,8 +108,8 @@ export const MENU: MenuDef[] = [
       {
         title: '经营',
         actions: [
-          { label: '库存汇总', path: '/report/inventory-summary' },
-          { label: '销售报表', path: '/report/sales' },
+          { path: '/report/inventory-summary' },
+          { path: '/report/sales' },
         ],
       },
     ],
@@ -127,8 +120,8 @@ export const MENU: MenuDef[] = [
     icon: 'settings',
     permission: 'system.user',
     modules: [
-      { title: '账号', actions: [{ label: '用户管理', path: '/system/user' }] },
-      { title: '审计', actions: [{ label: '操作日志', path: '/system/log' }] },
+      { title: '账号', actions: [{ path: '/system/user' }] },
+      { title: '审计', actions: [{ path: '/system/log' }] },
     ],
   },
 ];
