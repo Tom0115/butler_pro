@@ -330,14 +330,40 @@ export function useColumnResize(options: {
       void nextTick(() => relayout());
       return;
     }
-    // 自适应量宽同样受固定区 cap 钳制（AG Grid 语义：固定总宽不得越过容器 − 50）
-    const width = clampWidth(
-      col,
-      Math.min(measureAutoSize(col), pinnedCapFor(col, null)),
-    );
+    autosizeColumn(col);
+  }
+
+  // 单列自适应终值：量宽受固定区 cap 钳制（AG Grid 语义：固定总宽不得越过容器 − 50）；
+  // slot 列只放不收——文本量宽量不到自绘内容（按钮/链接），下限 = 当前实际渲染宽，防收窄
+  // 裁内容（双击/面板菜单/全部自适应/首启基线同一保护）
+  function autosizeValueOf(col: ProColumn, widths: Map<string, number> | null): number {
+    let width = Math.min(measureAutoSize(col), pinnedCapFor(col, widths));
+    if (col.slot) width = Math.max(width, pixelWidth(col));
+    return clampWidth(col, width);
+  }
+
+  // 单列自适应（面板行菜单入口；与双击手柄同语义同钳制同落盘）
+  function autosizeColumn(col: ProColumn): void {
+    const width = autosizeValueOf(col, null);
     const colEl = colEls.get(col.key);
     if (colEl) colEl.style.width = `${width}px`;
     options.commitWidths({ [col.key]: width });
+    void nextTick(() => relayout());
+  }
+
+  // 全部可见列自适应（面板头部入口，AG Grid autosizeAllColumns 同款）：先中心列后固定列
+  // 两遍——固定列的 cap 须按其他列的**新宽**判定（逐列独立判会共同越过固定区上限）
+  function autosizeAll(): void {
+    const widths = new Map<string, number>();
+    for (const col of options.columns()) {
+      if (options.pinnedOf(col)) continue;
+      widths.set(col.key, autosizeValueOf(col, widths));
+    }
+    for (const col of options.columns()) {
+      if (widths.has(col.key)) continue;
+      widths.set(col.key, autosizeValueOf(col, widths));
+    }
+    options.commitWidths(Object.fromEntries(widths));
     void nextTick(() => relayout());
   }
 
@@ -364,5 +390,9 @@ export function useColumnResize(options: {
     onHandleDblclick,
     onHandleKeydown,
     relayout,
+    // 面板入口（行菜单/头部按钮）与首启基线复用（量宽同源：双击/菜单/全部/基线一条链）
+    autosizeValueOf,
+    autosizeColumn,
+    autosizeAll,
   };
 }

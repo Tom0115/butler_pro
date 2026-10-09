@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref } from 'vue';
+import { computed, onScopeDispose, ref, shallowReactive } from 'vue';
 import {
   functionalUpdate,
   useTable,
@@ -304,15 +304,26 @@ export function useTableEngine<Row extends ProRow>(options: {
     return false;
   }
 
-  // 面板列清单（含隐藏列，展示顺序 = start 固定 → 中间 → end 固定）
+  // 面板列清单——三分区稳定序（2026-10-09 定稿：显隐不改变面板行位置）：start/end 桶按
+  // pinning 数组序（= 渲染序），center 桶按 columnOrder 生效序——隐藏列插回原位（旧构造
+  // "可见列渲染序 + 隐藏列全局追尾"随勾选漂移，重新勾选又跳回，用户否决）。隐藏的固定列
+  // 也在其固定分区原位（重新勾选即回渲染）
   const panelColumns = computed<Array<{ col: ProColumn; pinned: ColumnPinningPosition }>>(() => {
-    const withPin = displayColumns.value.map((col) => ({ col, pinned: pinOf(col.key) }));
-    const shown = new Set(withPin.map((x) => x.col.key));
-    const hidden = orderedAllColumns.value
-      .filter((c) => !shown.has(c.key))
-      .map((col) => ({ col, pinned: pinOf(col.key) }));
-    // 隐藏列归入尾部（固定态保留，重新勾选即回固定区）
-    return [...withPin, ...hidden];
+    const pinning = table.store.get().columnPinning;
+    const byKey = new Map(orderedAllColumns.value.map((c) => [c.key, c] as const));
+    const pinnedIn = new Set([...pinning.start, ...pinning.end]);
+    const withPin = (keys: string[], pinned: ColumnPinningPosition) =>
+      keys
+        .map((k) => byKey.get(k))
+        .filter((c): c is ProColumn => !!c)
+        .map((col) => ({ col, pinned }));
+    return [
+      ...withPin(pinning.start, 'start'),
+      ...orderedAllColumns.value
+        .filter((c) => !pinnedIn.has(c.key))
+        .map((col) => ({ col, pinned: false as const })),
+      ...withPin(pinning.end, 'end'),
+    ];
   });
 
   // ---------------- 列工程动作（面板/拖拽宽度提交的落点）----------------
@@ -379,7 +390,7 @@ export function useTableEngine<Row extends ProRow>(options: {
     });
   }
 
-  // 默认态判定含固定列（声明式 fixed 集）——面板重置按钮的亮灭覆盖 pin 维度
+  // 默认态判定含固定列（声明式 fixed 集）与列宽覆盖值——面板重置按钮的亮灭覆盖全维度
   function isPinningAtDefault(): boolean {
     const init = initialPinning();
     const cur = table.store.get().columnPinning;
@@ -393,11 +404,13 @@ export function useTableEngine<Row extends ProRow>(options: {
         table.store.get().columnOrder,
         table.store.get().columnVisibility,
         columnsOf(),
-      ) && isPinningAtDefault(),
+      ) &&
+      isPinningAtDefault() &&
+      Object.keys(table.store.get().columnSizing).length === 0,
   );
 
-  // 重置 = 恢复默认展示集（defaultHidden + 定义顺序 + 声明式固定）；列宽不动（宽度有独立
-  // 的拖拽/双击通道）
+  // 重置 = 恢复出厂默认（显隐 defaultHidden + 定义顺序 + 声明式固定 + 定义列宽 + 清基线）；
+  // 基线随会话清除（重置语义 = 纯定义宽），下次挂载数据到手后重新计算
   function resetColumns() {
     if (isAtDefault.value) return;
     table.setColumnVisibility(() => {
@@ -407,14 +420,32 @@ export function useTableEngine<Row extends ProRow>(options: {
     });
     table.setColumnOrder([]);
     table.setColumnPinning(initialPinning());
+    table.setColumnSizing({});
+    baselineWidths.clear();
   }
 
   // 列宽：TanStack columnSizing 为静止源（初值 = 持久化覆盖值）；拖拽/双击经 use-column-resize
-  // 提交进来。渲染宽度 = 覆盖值 > 列定义（数字 px/字符串原样/undefined 弹性）
+  // 提交进来。渲染宽度 = 覆盖值 > 首启基线 > 列定义（数字 px/字符串原样/undefined 弹性）。
+  // 首启基线（2026-10-09）：display 首次数据到手后按内容算的内存层默认宽——不落盘（不污染
+  // 用户定制判定，刷新后随数据形态重算），仅对从未定制过的列生效（用户意愿绝对优先）
+  const baselineWidths = shallowReactive(new Map<string, number>());
+
   function widthOf(col: ProColumn): string | undefined {
     const override = table.store.get().columnSizing[col.key];
     if (override != null) return `${override}px`;
+    const base = baselineWidths.get(col.key);
+    if (base != null) return `${base}px`;
     return cssWidth(col.width);
+  }
+
+  // 基线写入（浅合并）：有宽度覆盖值的列跳过——用户意愿绝对优先（渲染链上覆盖值本来
+  // 也压过基线，此处过滤保持基线集纯净，重置清基线后语义一致）
+  function setBaselineWidths(entries: Record<string, number>) {
+    const sizing = table.store.get().columnSizing;
+    for (const [k, v] of Object.entries(entries)) {
+      if (sizing[k] != null) continue;
+      baselineWidths.set(k, v);
+    }
   }
   function commitWidths(entries: Record<string, number>) {
     table.setColumnSizing((prev) => ({ ...prev, ...entries }));
@@ -487,6 +518,7 @@ export function useTableEngine<Row extends ProRow>(options: {
     togglePin,
     applyPanelLayout,
     setHiddenColumns,
+    setBaselineWidths,
     pinOf,
     widthOf,
     commitWidths,

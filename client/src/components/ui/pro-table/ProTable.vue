@@ -77,6 +77,10 @@ const props = withDefaults(
     persistenceKey?: string;
     /** 是否展示「配置展示列」入口，默认开 */
     columnSettings?: boolean;
+    /** 首启自适应基线（display，默认开，2026-10-09）：首次数据到手后对从未定制过宽度
+     *  的定宽列按内容定默认宽（内存层不落盘、刷新随数据重算；弹性列不参与——它本来
+     *  就按余量自适应；有宽度覆盖值的列用户意愿绝对优先）。demo 回归载体显式关闭 */
+    autoBaseline?: boolean;
     /** 排序（v-model:sorter）：remote 时只外抛不本地重排 */
     sorter?: ProSorterState | null;
     /** 远程模式总开关：排序/分页不做本地处理，只 v-model/emit（对齐 usePagination 服务端流） */
@@ -116,6 +120,7 @@ const props = withDefaults(
     empty: '暂无数据',
     persistenceKey: undefined,
     columnSettings: true,
+    autoBaseline: true,
     sorter: undefined,
     remote: false,
     selectable: false,
@@ -324,6 +329,45 @@ const resize = useColumnResize({
   // 拖拽帧回调：同侧后续固定列 sticky 偏移实时跟随（见 syncStickyOnDragFrame）
   onDragFrame: syncStickyOnDragFrame,
 });
+
+// 首启自适应基线（display，2026-10-09）：首次数据到手后一次性计算——对定宽列（弹性列
+// 本来就按余量自适应，不物化）走 autosizeValueOf 同一条量宽链（slot 只放不收、固定区
+// cap 同守卫）。引擎侧再兜一层"有覆盖值的列跳过"（用户意愿绝对优先）；基线是内存层，
+// 不落盘不污染 isAtDefault，刷新后随数据形态重算。时机 = 挂载后（量宽链要读 tableEl 的
+// 计算样式，setup 期 immediate 跑会降级回定义宽）+ 数据首非空（异步数据 watch 兜）
+let baselineApplied = false;
+if (!isEntry && props.autoBaseline) {
+  const applyBaseline = () => {
+    if (baselineApplied || !props.data.length) return;
+    baselineApplied = true;
+    const entries: Record<string, number> = {};
+    for (const col of displayColumns.value) {
+      if (col.width == null || col.width === '') continue;
+      entries[col.key] = resize.autosizeValueOf(col, null);
+    }
+    if (Object.keys(entries).length) {
+      engine.setBaselineWidths(entries);
+      void nextTick(() => resize.relayout());
+    }
+  };
+  onMounted(() => {
+    applyBaseline();
+    watch(() => props.data, applyBaseline);
+  });
+}
+
+// 面板列宽入口：单列/全部自适应（与双击手柄同一条链）
+function onPanelAutosize(key: string) {
+  const col = displayColumns.value.find((c) => c.key === key);
+  if (col) resize.autosizeColumn(col);
+}
+
+// 面板重置：四维度（显隐/顺序/固定/列宽覆盖+基线）回出厂后重收敛布局（弹性列回均分、
+// min-width/填充列随新宽度链重算——relayout 不依赖列集变化的 watch）
+function onPanelReset() {
+  engine.resetColumns();
+  void nextTick(() => resize.relayout());
+}
 
 // 拖拽帧内同侧固定列 sticky 偏移实时跟随：引擎偏移（getStart/getAfter）读静止源，拖 pin 列
 // 期间滞后到提交才对齐（AG Grid 是容器布局、邻列实时跟走）。与列宽直写同层补齐——每帧按
@@ -864,8 +908,10 @@ defineExpose({
                   @toggle="engine.toggleColumn"
                   @layout="onPanelLayout"
                   @hidden="engine.setHiddenColumns"
-                  @reset="engine.resetColumns"
+                  @reset="onPanelReset"
                   @pin="onPanelPin"
+                  @autosize="onPanelAutosize"
+                  @autosize-all="() => resize.autosizeAll()"
                 />
                 <template v-else>
                   #

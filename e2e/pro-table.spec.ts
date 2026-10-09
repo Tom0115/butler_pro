@@ -1029,6 +1029,17 @@ test.describe('ProTable display 形态', () => {
     await page.mouse.up();
   }
 
+  // 某列 <col> 的 style.width（覆盖值/基线提交后的生效宽；th 文本与 col 下标同位对齐）
+  async function colStyleWidth(page: Page, header: string): Promise<string> {
+    return page.evaluate((h) => {
+      const root = document.querySelector('#display-local .pt-root');
+      const ths = [...root.querySelectorAll('thead th')];
+      const cols = [...root.querySelectorAll('colgroup col')];
+      const i = ths.findIndex((t) => t.textContent?.trim().includes(h));
+      return i >= 0 ? (cols[i] as HTMLElement).style.width : '';
+    }, header);
+  }
+
   test('排序三态：asc → desc → 无，数值列按值排序（非字符串）', async ({ page }) => {
     const th = page.locator(`${DT} thead th`, { hasText: '库存数量' });
     await expect(th).toHaveAttribute('aria-sort', 'none');
@@ -1831,6 +1842,96 @@ test.describe('ProTable display 形态', () => {
     await expect(page.locator(`${DT} thead th`, { hasText: '名称' })).toHaveClass(/is-pin-start/);
     await expect(page.locator(`${DT} thead th`, { hasText: '操作' })).toHaveClass(/is-pin-end/);
     await expect(resetBtn).toBeDisabled();
+  });
+
+  test('面板行序稳定：取消勾选/恢复勾选，行在分区内位置不动（显隐是视角不动结构）', async ({ page }) => {
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    const idxInCenter = (key: string) =>
+      page.evaluate((k) => {
+        const zone = document.querySelector('.col-zone-list[data-zone="center"]');
+        const rows = [...(zone?.querySelectorAll(':scope > .col-settings-row') ?? [])];
+        return rows.findIndex((r) => r.dataset.key === k);
+      }, key);
+    const before = await idxInCenter('brand'); // center = [code, spec, brand, unit, qty, price, status]
+    expect(before).toBe(2);
+
+    // 取消勾选 → 列出表，但面板行仍在原 index（旧构造会掉到分区内末尾）
+    await page.locator('.col-settings-row[data-key="brand"] .n-checkbox').click();
+    await expect(page.locator(`${DT} thead th`, { hasText: '品牌' })).toHaveCount(0);
+    expect(await idxInCenter('brand')).toBe(before);
+
+    // 恢复勾选 → 列回表，行位置依旧
+    await page.locator('.col-settings-row[data-key="brand"] .n-checkbox').click();
+    await expect(page.locator(`${DT} thead th`, { hasText: '品牌' })).toHaveCount(1);
+    expect(await idxInCenter('brand')).toBe(before);
+  });
+
+  test('面板行菜单「自动调整列宽」：单列按内容收放（与双击手柄同链同钳制）', async ({ page }) => {
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    // 品牌 demo 定义宽 100，mock 数据最长「可口可乐」量宽更窄 → 菜单自适应收窄（≥ 最小宽 60）
+    expect(await colStyleWidth(page, '品牌')).toBe('100px');
+    await page.locator('.col-settings-row[data-key="brand"] .row-menu').click();
+    await page.locator('.n-dropdown-option', { hasText: '自动调整列宽' }).click();
+    await expect
+      .poll(async () => Number.parseFloat(await colStyleWidth(page, '品牌')))
+      .toBeLessThan(100);
+    // 提交为覆盖值落盘（与双击手柄同一条链）
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-pro-table-display')))
+      .toContain('"brand"');
+  });
+
+  test('面板头部「自适应全部列宽」：一次收放全部可见列、slot 列只放不收', async ({ page }) => {
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await page.locator('.col-settings-head-actions button[aria-label="自适应全部列宽"]').click();
+    // 品牌（定义 100，内容更窄）收窄；操作列（slot，定义 120，表头量宽更窄）只放不收保持 120
+    await expect
+      .poll(async () => Number.parseFloat(await colStyleWidth(page, '品牌')))
+      .toBeLessThan(100);
+    await expect.poll(() => colStyleWidth(page, '操作')).toBe('120px');
+    // 多列覆盖值一次落盘
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-pro-table-display')))
+      .toContain('"brand"');
+  });
+
+  test('面板重置含列宽：自适应产生覆盖值后重置回定义宽、宽度落盘清空', async ({ page }) => {
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    const resetBtn = page.locator('.col-settings-head button', { hasText: '重置' });
+    await expect(resetBtn).toBeDisabled();
+    // 自适应品牌产生覆盖值（宽度维度非默认 → 重置按钮亮）
+    await page.locator('.col-settings-row[data-key="brand"] .row-menu').click();
+    await page.locator('.n-dropdown-option', { hasText: '自动调整列宽' }).click();
+    await expect(resetBtn).toBeEnabled();
+    // 重置（四维度）→ 品牌回定义宽 100px、宽度覆盖全清
+    await resetBtn.click();
+    await expect.poll(() => colStyleWidth(page, '品牌')).toBe('100px');
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-pro-table-display')))
+      .toBe('{}');
+    await expect(resetBtn).toBeDisabled();
+  });
+
+  test('首启自适应基线（?bl=1）：未定制定宽列按内容定默认宽，slot 列与用户覆盖不受动', async ({ page }) => {
+    await page.goto(`${DEMO}?bl=1`);
+    await expect(page.locator(`${DT} thead th`)).toHaveCount(12);
+    // 品牌按内容收窄（≠ 定义 100）；操作（slot）只放不收保持 120；规格（无宽弹性列）不物化
+    await expect
+      .poll(async () => Number.parseFloat(await colStyleWidth(page, '品牌')))
+      .toBeLessThan(100);
+    await expect.poll(() => colStyleWidth(page, '操作')).toBe('120px');
+    expect(await colStyleWidth(page, '规格')).toBe('');
+    // 基线是内存层：不落宽度盘、不点亮重置按钮（isAtDefault 不受基线影响）
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-pro-table-display')))
+      .toBe(null);
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    await expect(page.locator('.col-settings-head button', { hasText: '重置' })).toBeDisabled();
+    // 用户意愿优先：对品牌手动自适应（覆盖值）后重置 → 回定义宽（重置清基线，纯出厂）
+    await page.locator('.col-settings-row[data-key="brand"] .row-menu').click();
+    await page.locator('.n-dropdown-option', { hasText: '自动调整列宽' }).click();
+    await page.locator('.col-settings-head button', { hasText: '重置' }).click();
+    await expect.poll(() => colStyleWidth(page, '品牌')).toBe('100px');
   });
 
   test('空态覆盖层（AG Grid overlay 同构）：?empty=1 无占位行、视口居中、不拦指针，表头保留', async ({ page }) => {

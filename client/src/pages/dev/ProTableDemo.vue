@@ -24,6 +24,9 @@ const params = new URLSearchParams(window.location.search);
 const entryMode = params.get('mode') === 'entry';
 const fixedRows = params.has('fixed');
 const emptyMode = params.has('empty');
+// 首启自适应基线默认关（e2e 宽度断言锚定定义宽——基线引入数据依赖宽度会让回归脆弱），
+// ?bl=1 显式开（基线行为用例载体）
+const baselineMode = params.has('bl');
 
 // ============================================================================
 // entry 形态（移植自 EntryTableDemo，列名/行为对齐——e2e 断言锚点）
@@ -520,6 +523,7 @@ const remoteData = computed(() => {
             v-model:sorter="localSorter"
             caption="商品列表（本地）"
             persistence-key="dev-pro-table-display"
+            :auto-baseline="baselineMode"
             :columns="displayColumns"
             :data="displayEmptyData"
             row-key="id"
@@ -577,6 +581,7 @@ const remoteData = computed(() => {
             v-model:page-size="remotePageSize"
             v-model:sorter="remoteSorter"
             caption="商品列表（远程）"
+            :auto-baseline="baselineMode"
             :columns="displayColumns"
             :data="remoteData"
             row-key="id"

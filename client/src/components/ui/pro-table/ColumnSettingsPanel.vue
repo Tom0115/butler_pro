@@ -55,6 +55,9 @@ const emit = defineEmits<{
   pin: [key: string, pos: 'start' | 'end' | null];
   hidden: [keys: string[]];
   reset: [];
+  // 列宽域（与双击手柄同语义同钳制同落盘）：单列自适应（行菜单）/ 全部自适应（头部按钮）
+  autosize: [key: string];
+  autosizeAll: [];
 }>();
 
 // ---------------- 勾选谓词 ----------------
@@ -338,9 +341,17 @@ function rowMenuOptions(item: PanelColumn, zone: ZoneKey): DropdownOption[] {
       disabled: idx < 0 || idx >= list.length - 1 || !isMovable(list[idx + 1]!),
     },
   ];
-  if (!props.pinEnabled) return move;
+  if (!props.pinEnabled) {
+    return [
+      ...move,
+      { type: 'divider', key: 'd-size' },
+      { label: '自动调整列宽', key: 'autosize' },
+    ];
+  }
   return [
     ...move,
+    { type: 'divider', key: 'd-size' },
+    { label: '自动调整列宽', key: 'autosize' },
     { type: 'divider', key: 'd-pin' },
     { label: '固定在左侧', key: 'start', disabled: item.pinned === 'start' || !canPinOf(item.col.key, 'start') },
     { label: '固定在右侧', key: 'end', disabled: item.pinned === 'end' || !canPinOf(item.col.key, 'end') },
@@ -358,6 +369,10 @@ function onRowMenuSelect(item: PanelColumn, zone: ZoneKey, key: string | number)
     list.splice(to, 0, ...list.splice(idx, 1));
     zones.value[zone] = list;
     scheduleCommit();
+    return;
+  }
+  if (key === 'autosize') {
+    emit('autosize', item.col.key);
     return;
   }
   if (key === 'start' || key === 'end') emit('pin', item.col.key, key);
@@ -396,15 +411,32 @@ function zoneEmptyText(zone: ZoneKey): string {
     <div class="col-settings-panel">
       <div class="col-settings-head">
         <span>展示列</span>
-        <n-button
-          text
-          type="primary"
-          size="tiny"
-          :disabled="isAtDefault"
-          @click="emit('reset')"
-        >
-          重置
-        </n-button>
+        <span class="col-settings-head-actions">
+          <!-- 全部列自适应（AG Grid autosizeAllColumns 同款入口）：对全部可见列按内容
+               收放（同钳制同落盘，与双击手柄/行菜单一条链） -->
+          <n-button
+            text
+            size="tiny"
+            class="head-action"
+            aria-label="自适应全部列宽"
+            title="自适应全部列宽"
+            @click="emit('autosizeAll')"
+          >
+            <ui-icon
+              name="chevrons-left-right"
+              :size="12"
+            />
+          </n-button>
+          <n-button
+            text
+            type="primary"
+            size="tiny"
+            :disabled="isAtDefault"
+            @click="emit('reset')"
+          >
+            重置
+          </n-button>
+        </span>
       </div>
       <n-input
         v-if="showSearch"
@@ -587,6 +619,20 @@ function zoneEmptyText(zone: ZoneKey): string {
   border-bottom: 1px solid var(--pt-border);
   font-weight: 500;
   color: var(--pt-text);
+}
+
+.col-settings-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.head-action {
+  color: var(--pt-text-weak);
+}
+
+.head-action:hover {
+  color: var(--pt-primary);
 }
 
 .col-settings-search {
