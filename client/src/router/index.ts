@@ -1,13 +1,20 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '@/store/auth';
+import { useTabbarStore } from '@/store/tabbar';
+import { tabGuardOf } from '@/composables/tab-guard';
 import MainLayout from '@/components/layout/AppLayout.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
-    /** 页签标题（tab-bar 展示） */
+    /** 页签标题（tab-bar 展示）；原则 = 与菜单入口标题一致（认知连续） */
     title?: string;
     /** 同一组件挂多条路由（新增/编辑）时指明组件名作缓存钥匙；缺省 = 路由 name */
     cacheName?: string;
+    /** 页签归一键（2026-10-09 编辑类页面单实例定稿）：同键路由共享一个页签与一个 KeepAlive
+     *  实例——换路由参数 = 原位替换内容不新开签（tab-bar.openTab 归一 + AppLayout 渲染键）。
+     *  适用 = 编辑/工作台类页面（编辑商品、编辑客户、销售开单）；只读详情页保持 fullPath
+     *  多签（对比场景成立）。组件须自行响应路由参数变化重装载（表单回填 watch route） */
+    tabKey?: string;
     /** 不入页签、不入 KeepAlive 缓存（如 /dev 演示页） */
     hideTab?: boolean;
     /** PartnerForm 专用：客户表单形态（2026-10-04 供应商形态随采购域退役，保留联合类型兼容历史页签） */
@@ -41,27 +48,29 @@ const routes: RouteRecordRaw[] = [
 
       // 基础资料（M2）
       { path: '/product/list', name: 'ProductList', meta: { title: '商品列表' }, component: () => import('@/pages/product/List.vue') },
-      // 商品新建/编辑/复制为独立页面（2026-09-09 由抽屉改为整页；复制经 ?copy=<id>）
-      { path: '/product/create', name: 'ProductCreate', meta: { title: '新增商品', cacheName: 'ProductForm' }, component: () => import('@/pages/product/Form.vue') },
-      { path: '/product/edit/:id', name: 'ProductEdit', meta: { title: '编辑商品', cacheName: 'ProductForm' }, component: () => import('@/pages/product/Form.vue') },
+      // 商品新建/编辑/复制为独立页面（2026-09-09 由抽屉改为整页；复制经 ?copy=<id>）；
+      // tabKey 单实例（2026-10-09）：新增（含复制）与编辑各一个签，换商品 = 原签替换内容
+      { path: '/product/create', name: 'ProductCreate', meta: { title: '新增商品', cacheName: 'ProductForm', tabKey: 'ProductCreate' }, component: () => import('@/pages/product/Form.vue') },
+      { path: '/product/edit/:id', name: 'ProductEdit', meta: { title: '编辑商品', cacheName: 'ProductForm', tabKey: 'ProductEdit' }, component: () => import('@/pages/product/Form.vue') },
       // 商品分类维护并入商品列表页左栏 category-panel（2026-09-09，独立分类页已移除）
       { path: '/product/brand', name: 'ProductBrand', meta: { title: '品牌管理' }, component: () => import('@/pages/product/Brand.vue') },
       { path: '/product/unit', name: 'ProductUnit', meta: { title: '单位管理' }, component: () => import('@/pages/product/Unit.vue') },
 
       // 客户（2026-09-08 从资料/菜单独立为一级菜单；页面文件 2026-09-10 移至 pages/partner；2026-09-23 后端迁 /api/partner/* 与 partner.* 权限码）
-      { path: '/customer', name: 'CustomerList', meta: { title: '客户' }, component: () => import('@/pages/partner/Customer.vue') },
-      // 客户页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）
-      { path: '/customer/create', name: 'CustomerCreate', meta: { title: '新增客户', cacheName: 'PartnerForm', kind: 'customer' }, component: () => import('@/pages/partner/PartnerForm.vue') },
-      { path: '/customer/edit/:id', name: 'CustomerEdit', meta: { title: '编辑客户', cacheName: 'PartnerForm', kind: 'customer' }, component: () => import('@/pages/partner/PartnerForm.vue') },
+      { path: '/customer', name: 'CustomerList', meta: { title: '客户管理' }, component: () => import('@/pages/partner/Customer.vue') },
+      // 客户页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）；tabKey 单实例同商品表单
+      { path: '/customer/create', name: 'CustomerCreate', meta: { title: '新增客户', cacheName: 'PartnerForm', kind: 'customer', tabKey: 'CustomerCreate' }, component: () => import('@/pages/partner/PartnerForm.vue') },
+      { path: '/customer/edit/:id', name: 'CustomerEdit', meta: { title: '编辑客户', cacheName: 'PartnerForm', kind: 'customer', tabKey: 'CustomerEdit' }, component: () => import('@/pages/partner/PartnerForm.vue') },
 
-      // 销售（M4）
-      { path: '/sale/pos', name: 'SalePos', meta: { title: '销售开单' }, component: () => import('@/pages/sale/Pos.vue') },
-      { path: '/sale/list', name: 'SaleList', meta: { title: '销售单' }, component: () => import('@/pages/sale/List.vue') },
+      // 销售（M4）：POS 页签归一（tabKey）——新单/复制/编辑三模式共享「销售开单」一个签
+      //（此前 /sale/pos、?copyFrom=51、?edit=52 各成一签，签栏拥挤；换单走装载键守卫复位重灌）
+      { path: '/sale/pos', name: 'SalePos', meta: { title: '销售开单', tabKey: 'SalePos' }, component: () => import('@/pages/sale/Pos.vue') },
+      { path: '/sale/list', name: 'SaleList', meta: { title: '销售单列表' }, component: () => import('@/pages/sale/List.vue') },
       // 销售单详情（2026-09-28 由抽屉改整页）：页签以 fullPath 成签，KeepAlive 共享组件实例、路由参数变化重取
       { path: '/sale/detail/:id', name: 'SaleDetail', meta: { title: '销售单详情' }, component: () => import('@/pages/sale/Detail.vue') },
       // 编辑随 Edit.vue 退役（2026-10-08 单据工作台定稿）：编辑/复制都走 POS 三模式
       { path: '/sale/edit/:id', redirect: (to) => ({ path: '/sale/pos', query: { edit: to.params.id } }) },
-      { path: '/sale/return', name: 'SaleReturn', meta: { title: '销售退货' }, component: () => import('@/pages/sale/Return.vue') },
+      { path: '/sale/return', name: 'SaleReturn', meta: { title: '销售退换货' }, component: () => import('@/pages/sale/Return.vue') },
 
       // 库存（M5）
       { path: '/inventory/stock', name: 'InventoryStock', meta: { title: '实时库存' }, component: () => import('@/pages/inventory/Stock.vue') },
@@ -108,6 +117,20 @@ router.beforeEach((to) => {
   if (to.path !== '/login' && !auth.token) {
     return { path: '/login', replace: true };
   }
+});
+
+// 归一签换单守卫（2026-10-09）：目标为 tabKey 路由且该键现场有未保存内容时弹确认
+//（导航可能从任何页发起——列表点修改/复制，组件内守卫覆盖不了；检查器由页面组件
+// 经 registerTabGuard 上报，见 composables/tab-guard.ts）。回访自己的归一签
+//（to === 该签当前 fullPath，如点签回来看现场）无替换语义，直接放行
+router.beforeEach(async (to) => {
+  const key = to.meta.tabKey;
+  if (!key) return true;
+  const tabbar = useTabbarStore();
+  if (tabbar.tabs.some((t) => t.tabKey === key && t.fullPath === to.fullPath)) return true;
+  const check = tabGuardOf(key);
+  if (!check) return true;
+  return await check();
 });
 
 export default router;

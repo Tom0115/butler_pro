@@ -38,10 +38,13 @@ const menus = computed(() => MENU.filter((m) => permissions.value.includes(m.per
           <app-tab-bar />
           <main class="flex min-h-0 flex-1">
             <router-view v-slot="{ Component }">
+              <!-- 渲染键 = tabKey ?? fullPath（2026-10-09 编辑类单实例）：归一签共享一个
+                   KeepAlive 实例（组件响应参数变化重装载），普通签（详情页）保持每 fullPath
+                   一实例（真多开，参数重访恢复现场） -->
               <keep-alive :include="tabbar.cachedNames">
                 <component
                   :is="Component"
-                  :key="route.fullPath"
+                  :key="route.meta.tabKey ?? route.fullPath"
                 />
               </keep-alive>
             </router-view>

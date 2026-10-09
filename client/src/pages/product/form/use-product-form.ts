@@ -61,15 +61,25 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   const { has } = usePermission();
   const canSeeCost = has('product.cost');
 
-  /** 编辑态 id；null = 新建 / 复制 */
-  const editingId = route.params.id ? Number(route.params.id) : null;
-  /** 复制来源商品 id（仅新建态消费 ?copy=xx） */
-  const copyId = editingId == null && route.query.copy ? Number(route.query.copy) : null;
+  /** 编辑态 id（ref：tabKey 单实例下路由参数变化重装载，2026-10-09）；null = 新建 / 复制 */
+  const editingId = ref<number | null>(route.params.id ? Number(route.params.id) : null);
 
   const formRef = ref<FormInst | null>(null);
   const formModel = reactive<ProductFormValues>(emptyForm());
   /** 库存预警开关：勾选才提交下限/上限 */
   const warningEnabled = ref(false);
+
+  // ---- 脏判定（换单守卫用）：装载/保存成功后的表单快照，偏离即未保存 ----
+  let cleanSnapshot = '';
+  function snapshotOf(): string {
+    return JSON.stringify({ ...formModel, warning: warningEnabled.value });
+  }
+  function markClean() {
+    cleanSnapshot = snapshotOf();
+  }
+  function isDirty(): boolean {
+    return snapshotOf() !== cleanSnapshot;
+  }
 
   // 品牌/单位的查询统一挂 ['catalog', <域>] 前缀——品牌/单位管理页（CatalogPage）
   // 增删改后 invalidateQueries(['catalog'])，本表单选项随之刷新（单位被删后不再残留旧选项）
@@ -142,17 +152,39 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     warningEnabled.value = formModel.minStock !== '' || formModel.maxStock !== '';
   }
 
-  // 初始装载
-  if (editingId != null) {
-    void productApi.productDetail({ id: editingId }).then((d) => fillFrom(d, false));
-  } else if (copyId != null) {
-    void productApi.productDetail({ id: copyId }).then((d) => {
-      fillFrom(d, true);
-      void fillCode();
-    });
-  } else {
-    void fillCode();
+  // 装载（tabKey 单实例换单重入，2026-10-09）：编辑拉详情回填；复制（仅新建态 ?copy=xx）带值
+  // 取新编码；纯新建回空白表单。装载完成记干净快照
+  async function loadFor() {
+    const id = route.params.id ? Number(route.params.id) : null;
+    const copy = id == null && route.query.copy ? Number(route.query.copy) : null;
+    editingId.value = id;
+    if (id != null) {
+      fillFrom(await productApi.productDetail({ id }), false);
+    } else if (copy != null) {
+      fillFrom(await productApi.productDetail({ id: copy }), true);
+      await fillCode();
+    } else {
+      Object.assign(formModel, emptyForm());
+      warningEnabled.value = false;
+      await fillCode();
+    }
+    markClean();
   }
+
+  void loadFor();
+  // 失活导航（离开本表单去别页）不触发重装载——KeepAlive 现场保留（改一半去列表查东西
+  // 不丢）；回签时键恢复 === 装载键，不重灌；只有真换单（同路由内参数变化）才重装载
+  let loadedRouteKey = `${String(route.name)}|${String(route.params.id ?? '')}|${String(route.query.copy ?? '')}`;
+  watch(
+    () => [route.name, route.params.id, route.query.copy] as const,
+    ([name, id, copy]) => {
+      if (name !== 'ProductCreate' && name !== 'ProductEdit') return;
+      const key = `${String(name)}|${String(id ?? '')}|${String(copy ?? '')}`;
+      if (key === loadedRouteKey) return;
+      loadedRouteKey = key;
+      void loadFor();
+    },
+  );
 
   /** 表单值 → 契约保存体（新建/编辑/防重重发共用，防字段漂移） */
   function buildBase(values: ProductFormValues): ProductSaveDto {
@@ -187,8 +219,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
 
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     mutationFn: (values: ProductFormValues) =>
-      editingId != null
-        ? productApi.productUpdate({ id: editingId, ...buildBase(values) })
+      editingId.value != null
+        ? productApi.productUpdate({ id: editingId.value, ...buildBase(values) })
         : productApi.productCreate(createPayload(values, false)),
   });
 
@@ -201,6 +233,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       warningEnabled.value = false;
       formRef.value?.restoreValidation();
       await fillCode();
+      markClean();
     } else {
       opts.onSavedToList();
     }
@@ -261,7 +294,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       await saveAsync(values);
     } catch (err) {
       const e = err as DuplicateError;
-      if (e?.code === 'PRODUCT_DUPLICATE_SUSPECT' && e.details && editingId == null) {
+      if (e?.code === 'PRODUCT_DUPLICATE_SUSPECT' && e.details && editingId.value == null) {
         confirmDuplicate(e, values, mode);
       }
       return; // 其余错误已由拦截器 toast
@@ -285,11 +318,12 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
 
   return {
     editingId,
-    isCreate: editingId == null,
+    isCreate: computed(() => editingId.value == null),
     canSeeCost,
     formRef,
     formModel,
     warningEnabled,
+    isDirty,
     saving,
     unitOptions,
     unitsLoading,

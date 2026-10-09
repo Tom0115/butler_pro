@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { NButton, NForm, NFormItem, NInput } from 'naive-ui';
 import FormShell from '@/components/shells/FormShell.vue';
+import { dialog } from '@/api/toast';
+import { registerTabGuard } from '@/composables/tab-guard';
 import { usePartnerForm } from './use-partner-form';
 
 defineOptions({ name: 'PartnerForm' });
@@ -11,16 +13,34 @@ defineOptions({ name: 'PartnerForm' });
  * 2026-10-04 精简：供应商形态与初始欠款/信用额度随采购/资金域退役。
  */
 const router = useRouter();
+const route = useRoute();
 const {
   isCreate,
   entityLabel,
   formRef,
   formModel,
+  isDirty,
   saving,
   nameRule,
   submit,
 } = usePartnerForm({
   onSavedToList: () => void router.push('/customer'),
+});
+
+// tabKey 单实例换单守卫（2026-10-09，与商品表单同模式）：导航可从任何页发起，守卫走全局
+// 注册表；确认放行后 use-partner-form 的路由 watch 重装载
+registerTabGuard(route.meta.tabKey ?? 'PartnerForm', async () => {
+  if (!isDirty()) return true;
+  return new Promise<boolean>((resolve) => {
+    dialog.warning({
+      title: '放弃未保存的修改？',
+      content: '当前表单有未保存的修改，切换后将丢失。',
+      positiveText: '放弃修改并切换',
+      negativeText: '留在本页',
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+    });
+  });
 });
 
 function cancel() {

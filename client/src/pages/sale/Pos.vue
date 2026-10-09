@@ -11,7 +11,8 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
-import { toastSuccess, toastWarning } from '@/api/toast';
+import { toastSuccess, toastWarning, dialog } from '@/api/toast';
+import { registerTabGuard } from '@/composables/tab-guard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
@@ -370,6 +371,33 @@ function resetScene() {
   saleDate.value = dayjs().format('YYYY-MM-DD');
 }
 
+// tabKey 单实例换单守卫（2026-10-09 页签归一定稿）：页签归一后新单/复制/编辑三模式共享
+// 一个现场，换单（query 变化）= 装载键复位重灌丢弃当前草稿——导航可从任何页发起（列表
+// 复制开单/编辑），守卫走全局注册表（composables/tab-guard.ts）。判据宽于"清空"的有效
+// 明细：表头任何已填项也算——半张单也是单
+function hasDraft(): boolean {
+  return (
+    lines.value.some(isEffectiveLine) ||
+    pay.customerId != null ||
+    (pay.discountAmount != null && pay.discountAmount !== '' && pay.discountAmount !== '0') ||
+    remark.value.trim() !== ''
+  );
+}
+
+registerTabGuard('SalePos', async () => {
+  if (!hasDraft()) return true;
+  return new Promise<boolean>((resolve) => {
+    dialog.warning({
+      title: '放弃当前开单现场？',
+      content: '当前单据有未保存的内容，切换后将丢失。',
+      positiveText: '放弃并切换',
+      negativeText: '留在本页',
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+    });
+  });
+});
+
 // ---------------- 既有单回填装配（copy/edit；置于 resetScene/useSaleLines 就位后）----------------
 const sourceQuery = useQuery({
   queryKey: ['sale', 'detail', sourceId],
@@ -380,6 +408,9 @@ const sourceLoading = computed(
   () => sourceId.value != null && sourceQuery.isFetching.value && loadedKey !== sourceKey.value,
 );
 watch(sourceKey, (k) => {
+  // 失活导航（开单中途去别页查东西）不触发复位——KeepAlive 现场保留，回签时键恢复 ===
+  // loadedKey 不重灌（2026-10-09 页签归一定稿配套：此前离开即清场，现场保护形同虚设）
+  if (route.name !== 'SalePos') return;
   if (k === loadedKey) return;
   loadedKey = '';
   resetScene();

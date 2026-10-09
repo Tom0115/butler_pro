@@ -41,11 +41,20 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
   const queryClient = useQueryClient();
   const entityLabel = '客户';
 
-  /** 编辑态 id；null = 新建 */
-  const editingId = route.params.id ? Number(route.params.id) : null;
+  /** 编辑态 id（ref：tabKey 单实例下路由参数变化重装载，2026-10-09）；null = 新建 */
+  const editingId = ref<number | null>(route.params.id ? Number(route.params.id) : null);
 
   const formRef = ref<FormInst | null>(null);
   const formModel = reactive<PartnerFormValues>(emptyForm());
+
+  // ---- 脏判定（换单守卫用）：装载/保存成功后的表单快照，偏离即未保存 ----
+  let cleanSnapshot = '';
+  function markClean() {
+    cleanSnapshot = JSON.stringify({ ...formModel });
+  }
+  function isDirty(): boolean {
+    return JSON.stringify({ ...formModel }) !== cleanSnapshot;
+  }
 
   /** 详情 → 表单 */
   function fillFrom(d: {
@@ -72,10 +81,31 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
     formModel.remark = d.remark ?? '';
   }
 
-  // 初始装载：编辑拉详情回填
-  if (editingId != null) {
-    void partnerApi.customerDetail({ id: editingId }).then(fillFrom);
+  // 装载（tabKey 单实例换单重入，2026-10-09）：编辑拉详情回填；纯新建回空白表单
+  async function loadFor() {
+    const id = route.params.id ? Number(route.params.id) : null;
+    editingId.value = id;
+    if (id != null) {
+      fillFrom(await partnerApi.customerDetail({ id }));
+    } else {
+      Object.assign(formModel, emptyForm());
+    }
+    markClean();
   }
+
+  void loadFor();
+  // 失活导航（离开本表单去别页）不触发重装载——现场保留；回签键恢复不重灌；真换单才重装载
+  let loadedRouteKey = `${String(route.name)}|${String(route.params.id ?? '')}`;
+  watch(
+    () => [route.name, route.params.id] as const,
+    ([name, id]) => {
+      if (name !== 'CustomerCreate' && name !== 'CustomerEdit') return;
+      const key = `${String(name)}|${String(id ?? '')}`;
+      if (key === loadedRouteKey) return;
+      loadedRouteKey = key;
+      void loadFor();
+    },
+  );
 
   /** 表单值 → 契约保存体（新建/编辑共用，防字段漂移） */
   function buildSave(values: PartnerFormValues): CustomerSaveDto {
@@ -95,8 +125,8 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
 
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     mutationFn: (values: PartnerFormValues) =>
-      editingId != null
-        ? partnerApi.customerUpdate({ id: editingId, ...buildSave(values) })
+      editingId.value != null
+        ? partnerApi.customerUpdate({ id: editingId.value, ...buildSave(values) })
         : partnerApi.customerCreate(buildSave(values)),
   });
 
@@ -107,6 +137,7 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
     if (mode === 'saveAndNew') {
       Object.assign(formModel, emptyForm());
       formRef.value?.restoreValidation();
+      markClean();
     } else {
       opts.onSavedToList();
     }
@@ -134,10 +165,11 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
   };
 
   return {
-    isCreate: editingId == null,
+    isCreate: computed(() => editingId.value == null),
     entityLabel,
     formRef,
     formModel,
+    isDirty,
     saving,
     nameRule,
     submit,

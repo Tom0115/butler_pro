@@ -14,6 +14,7 @@ import {
 } from 'naive-ui';
 import { useQueryClient } from '@tanstack/vue-query';
 import { catalogApi } from '@/api/catalog';
+import { dialog } from '@/api/toast';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import FormShell from '@/components/shells/FormShell.vue';
@@ -21,6 +22,7 @@ import CategoryEditModal, { type CategoryEditing } from './category/CategoryEdit
 import { useCategoryActions, type CategorySavePayload } from './category/use-category-actions';
 import { parentCandidates } from './category/category-tree-options';
 import { usePermission } from '@/composables/use-permission';
+import { registerTabGuard } from '@/composables/tab-guard';
 import { toastSuccess } from '@/api/toast';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import CreatableSelect from './form/CreatableSelect.vue';
@@ -31,6 +33,7 @@ import { useProductForm } from './form/use-product-form';
  * 表单逻辑（装载/校验/防重确认/提交）在 use-product-form；品牌/单位下拉支持底部随手新建。
  */
 const router = useRouter();
+const route = useRoute();
 const queryClient = useQueryClient();
 
 const {
@@ -39,6 +42,7 @@ const {
   formRef,
   formModel,
   warningEnabled,
+  isDirty,
   saving,
   unitOptions,
   unitsLoading,
@@ -51,6 +55,22 @@ const {
   submit,
   fillCode,
 } = useProductForm({ onSavedToList: () => void router.push('/product/list') });
+
+// tabKey 单实例换单守卫（2026-10-09）：导航可从任何页发起（列表点修改/复制），守卫走全局
+// 注册表（composables/tab-guard.ts）；确认放行后 use-product-form 的路由 watch 重装载新对象
+registerTabGuard(route.meta.tabKey ?? 'ProductForm', async () => {
+  if (!isDirty()) return true;
+  return new Promise<boolean>((resolve) => {
+    dialog.warning({
+      title: '放弃未保存的修改？',
+      content: '当前表单有未保存的修改，切换后将丢失。',
+      positiveText: '放弃修改并切换',
+      negativeText: '留在本页',
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+    });
+  });
+});
 
 // ---- 新增分类：复用分类面板的弹窗与服务端状态收口（保存后树查询级联刷新，本页级联下拉随之更新） ----
 const { has } = usePermission();
