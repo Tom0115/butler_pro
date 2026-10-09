@@ -70,7 +70,12 @@ const routes: RouteRecordRaw[] = [
       { path: '/sale/detail/:id', name: 'SaleDetail', meta: { title: '销售单详情' }, component: () => import('@/pages/sale/Detail.vue') },
       // 编辑随 Edit.vue 退役（2026-10-08 单据工作台定稿）：编辑/复制都走 POS 三模式
       { path: '/sale/edit/:id', redirect: (to) => ({ path: '/sale/pos', query: { edit: to.params.id } }) },
-      { path: '/sale/return', name: 'SaleReturn', meta: { title: '销售退换货' }, component: () => import('@/pages/sale/Return.vue') },
+      // 销售退货（2026-10-09 换货退役定稿：纯退货单，换货 = 退货 + 重开销售单）——
+      // 三件套对齐销售模块形态：列表 / 开单（整页 POS 形态，tabKey 归一——?from= 换原单
+      // 原位替换不裂签）/ 详情（fullPath 成签多单并行）
+      { path: '/sale/return', name: 'SaleReturn', meta: { title: '销售退货' }, component: () => import('@/pages/sale/Return.vue') },
+      { path: '/sale/return/create', name: 'SaleReturnCreate', meta: { title: '退货开单', tabKey: 'SaleReturnCreate' }, component: () => import('@/pages/sale/ReturnCreate.vue') },
+      { path: '/sale/return/detail/:id', name: 'SaleReturnDetail', meta: { title: '退货单详情' }, component: () => import('@/pages/sale/ReturnDetail.vue') },
 
       // 库存（M5）
       { path: '/inventory/stock', name: 'InventoryStock', meta: { title: '实时库存' }, component: () => import('@/pages/inventory/Stock.vue') },

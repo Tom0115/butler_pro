@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 销售单详情页（3.3，2026-09-28 落地，替代 SalesDetailDrawer 窄抽屉）：单 sheet + 分割线分区——
 // ①单头 ②明细 ProTable + 合计条（2026-10-07 doc-table 退役，统一唯一表格物种） ③金额区（收据式左 420px，与开单页结算区同起点）
-// ④双栏（开票信息｜关联退货单）+ 底部操作栏（编辑/打印/开票/退换货/作废，口径与列表行内一致）
+// ④双栏（开票信息｜关联退货单）+ 底部操作栏（编辑/打印/开票/退货/作废，口径与列表行内一致）
 defineOptions({ name: 'SaleDetail' });
 import { NButton, NTag, NSpin } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -40,7 +40,7 @@ const { data: detail, isFetching, isError } = useQuery({
 });
 
 // 已退数量走 detail.returnedQty（"已退 X 件"注记，与合计条同框）；关联退货单列表区域
-// 已下线（2026-10-08 用户定稿——退货台账在退换货页，详情页不重复）
+// 已下线（2026-10-08 用户定稿——退货台账在销售退货页，详情页不重复）
 
 // 数量合计（明细 12 列与合计条取共享 item-columns 的 qtyText）
 const qtyTotal = computed(() => sumText(...(detail.value?.items ?? []).map((i) => i.qty)));
@@ -71,7 +71,7 @@ const hasReturned = computed(
   () => detail.value != null && cmpMoney(detail.value.returnedQty ?? '0', '0') > 0,
 );
 
-// ---- 操作（与列表行内同口径：作废仅管理员；编辑/开票 canEdit；打印/退换货 completed） ----
+// ---- 操作（与列表行内同口径：作废仅管理员；编辑/开票 canEdit；打印/退货 completed） ----
 const { mutate: cancelMutate } = useMutation({
   mutationFn: (args: { id: number; cancelReason: string | null }) => salesApi.salesCancel(args),
   onSuccess: () => {
@@ -329,9 +329,9 @@ async function onCopySheet() {
       </n-button>
       <n-button
         v-if="detail?.status === 'completed'"
-        @click="router.push(`/sale/return?from=${detail!.id}`)"
+        @click="router.push(`/sale/return/create?from=${detail!.id}`)"
       >
-        发起退换货
+        退货
       </n-button>
       <!-- 复制开单（2026-10-08 定稿）：老客重复购买同款货 / 错单作废重开——作废单也放行
            （与列表操作列同口径，作废行的唯一动作） -->

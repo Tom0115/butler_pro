@@ -1,7 +1,7 @@
 /**
  * 打印纸张公共样式（deployment.md 打印部署）：屏幕预览 = 白底卡片阴影；打印 = @page 自定义纸张、
  * 页边距 0、隐藏控制条。noteClass 为单据容器类名（如 delivery-note）。
- * size: delivery = 241mm×140mm 针式压感纸（送货单/退换货凭证）；a4 = A4（采购单/盘点表）。
+ * size: delivery = 241mm×140mm 针式压感纸（送货单/退货凭证）；a4 = A4（盘点表）。
  */
 export const PrintPaperCss = defineComponent({
   name: 'PrintPaperCss',

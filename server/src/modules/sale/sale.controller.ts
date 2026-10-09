@@ -30,7 +30,7 @@ import { SaleReturnService } from './sale-return.service.js';
 
 /**
  * 销售端点（3.3）：
- * 查看与开单/退换货 = sale.pos；作废（单据与无单退换货）= sale.void（铁律 10）。
+ * 查看与开单/退货 = sale.pos；作废（单据与无单退货）= sale.void（铁律 10）。
  */
 @Controller('sale')
 export class SaleController {
@@ -123,7 +123,7 @@ export class SaleController {
     return this.sale.markPrinted(dto.id);
   }
 
-  // ---------------- 销售退换货 ----------------
+  // ---------------- 销售退货（2026-10-09 换货退役） ----------------
 
   @Post('return/list')
   @RequirePermissions('sale.pos')

@@ -17,17 +17,21 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { add, sub, lineAmount, taxOf, neg, moneyText, qtyText } from '../../common/utils/money.js';
-import { formatDateTime } from '../../common/utils/date.js';
+import { add, lineAmount, taxOf, neg, dec, moneyText, qtyText } from '../../common/utils/money.js';
+import { formatDateTime, parseDate, addDays } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 销售退换货（REQUIREMENTS 3.3 / 5.2 / D6/D7）：
- * - 单事务（D6）：退回回库存（sale_return）→ 换出扣库存（exchange，不足拦截）
- * - 原销售单不改状态（D7）；"已退 X 件"由本表聚合
- * - 无单退换货仅管理员（3.3）；作废（管理员）：退回扣回 / 换出回加（reverse）
- * - 恒现结（2026-10-04 精简）：不记结算方式（refundMethod 退役）、不写成本快照
+ * 销售退货（REQUIREMENTS 3.3 / 5.2 / D6/D7；2026-10-09 换货退役定稿）：
+ * - 纯退货单：退回商品库存回增（sale_return 流水），退款金额记账（价税合计口径）；
+ *   换货业务 = 退货单 + 重开销售单两步表达
+ * - 单事务（D6）：建单 + 逐品回库存（商品 id 序防死锁）；原销售单不改状态（D7），
+ *   "已退 X 件"由本表聚合
+ * - 超退拦截：关联原单时按商品校验 可退余量 = 原售量 − 已退量（仅 completed 退货计入）；
+ *   原单行 FOR UPDATE 锁串行化同单并发退货（B7：check-then-act 需要锁防线）
+ * - 无单退货仅管理员（3.3）；作废（管理员）：全部退回行反向扣回（reverse）
+ * - 恒现结（2026-10-04 精简）：退款在系统外完成，系统只记金额
  */
 
 const returnInclude = {
@@ -48,19 +52,27 @@ export class SaleReturnService {
   ) {}
 
   async list(query: SaleReturnListQuery) {
-    // salesOrderId 精确过滤（销售单详情"关联退货单"）；keyword 模糊（退货单号/客户名）——两类条件 AND
+    // keyword 模糊（退货单号/客户名/原销售单号）+ salesOrderId 精确（超退追溯）——AND 组合；
+    // 制单时间窗（YYYY-MM-DD 闭区间，createdAt 是 timestamp：终点转次日零点开区间）
+    const createdAtRange = {
+      ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
+      ...(query.dateTo ? { lt: addDays(parseDate(query.dateTo), 1) } : {}),
+    };
     const where = {
       ...(query.salesOrderId != null ? { salesOrderId: BigInt(query.salesOrderId) } : {}),
+      ...(query.hideCancelled ? { status: { not: 'cancelled' as const } } : {}),
+      ...(Object.keys(createdAtRange).length > 0 ? { createdAt: createdAtRange } : {}),
       ...(query.keyword
         ? {
             OR: [
               { returnNo: { contains: query.keyword } },
               { customer: { name: { contains: query.keyword } } },
+              { salesOrder: { orderNo: { contains: query.keyword } } },
             ],
           }
         : {}),
     };
-    const [rows, total] = await Promise.all([
+    const [rows, total, agg] = await Promise.all([
       this.prisma.saleReturnOrder.findMany({
         where,
         include: returnInclude,
@@ -69,8 +81,17 @@ export class SaleReturnService {
         take: query.pageSize,
       }),
       this.prisma.saleReturnOrder.count({ where }),
+      // 表尾合计（当前筛选全量，非当前页）：单数 / 退款金额
+      this.prisma.saleReturnOrder.aggregate({ where, _sum: { returnAmount: true } }),
     ]);
-    return { list: rows.map((r) => this.toDto(r)), total };
+    return {
+      list: rows.map((r) => this.toDto(r)),
+      total,
+      totals: [
+        { label: '单数', value: String(total) },
+        { label: '退款金额', value: moneyText(agg._sum.returnAmount ?? '0') },
+      ],
+    };
   }
 
   async detail(id: number) {
@@ -78,67 +99,76 @@ export class SaleReturnService {
       where: { id: BigInt(id) },
       include: returnInclude,
     });
-    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退换货单不存在或已被删除');
+    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
     return this.toDto(row);
+  }
+
+  /** 按商品聚合 dto 明细数量（同品多行合并校验），Decimal 比较防字符串形态坑 */
+  private requestedQtyByProduct(dto: SaleReturnCreateDto): Map<number, ReturnType<typeof add>> {
+    const m = new Map<number, ReturnType<typeof add>>();
+    for (const i of dto.items) {
+      m.set(i.productId, add(m.get(i.productId) ?? '0', i.qty));
+    }
+    return m;
   }
 
   async create(dto: SaleReturnCreateDto, operator: JwtUserPayload, ip: string) {
     await assertProductsExist(this.prisma, dto.items.map((i) => i.productId));
-    // 无单退换货仅管理员（3.3）
+    // 无单退货仅管理员（3.3）：无原单即无超退防线，仅管理员可信
     if (dto.salesOrderId == null && !hasPermission(operator, 'sale.void')) {
-      throw new BizException(ERR.AUTH.FORBIDDEN, '无原单退换货仅管理员可操作');
+      throw new BizException(ERR.AUTH.FORBIDDEN, '无原单退货仅管理员可操作');
     }
-    if (dto.salesOrderId != null) {
-      const so = await this.prisma.salesOrder.findUnique({
-        where: { id: BigInt(dto.salesOrderId) },
-        select: { id: true, status: true },
-      });
-      if (!so) throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的原销售单不存在');
-      if (so.status === SALES_ORDER_STATUS.CANCELLED) {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '原销售单已作废，不可退换');
-      }
-    }
-    const inLines = dto.items.filter((i) => i.direction === 'in');
-    const outLines = dto.items.filter((i) => i.direction === 'out');
-    // 行金额唯一取整点 lineAmount（half-up），杜绝 Math.round 浮点口径；税额 = round2(金额 × 税率)
-    // 价税口径（2026-09-26）：退回/换出/差价均为价税合计口径 = Σ行(金额 + 税额)——
-    // 与应收同口径（客户付过税，退回一并退；换出换入价税同基，差价即补退现款基准）
-    const grossOf = (i: (typeof dto.items)[number]) => {
+    // 错误文案用的商品名（assertProductsExist 已保证齐全）
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: dto.items.map((i) => BigInt(i.productId)) } },
+      select: { id: true, name: true },
+    });
+    const nameOf = new Map(products.map((p) => [Number(p.id), p.name]));
+    const requested = this.requestedQtyByProduct(dto);
+    // 退款金额（价税合计口径，2026-09-26）= Σ行(金额 + 税额)——客户付过税退回一并退；
+    // 行金额唯一取整点 lineAmount（half-up），税额 = round2(金额 × 税率)
+    const lineGross = (i: (typeof dto.items)[number]) => {
       const amount = moneyText(lineAmount(i.unitPrice, i.qty));
-      return moneyText(add(amount, moneyText(taxOf(amount, i.taxRate))));
+      return add(amount, moneyText(taxOf(amount, i.taxRate)));
     };
-    const returnAmount = add(...inLines.map(grossOf));
-    const exchangeAmount = add(...outLines.map(grossOf));
-    const diffAmount = sub(exchangeAmount, returnAmount);
-    const type = outLines.length > 0 ? 'exchange' : 'return';
+    const returnAmount = add(...dto.items.map(lineGross));
 
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const { returnNo, createdId } = await this.prisma.$transaction(async (tx) => {
+          if (dto.salesOrderId != null) {
+            // 原单行锁：串行化同一原单的并发退货（超退校验的 check-then-act 防线，B7）
+            const soRows = await tx.$queryRaw<Array<{ id: bigint; status: string }>>`
+              SELECT id, status::text AS status FROM sales_orders WHERE id = ${BigInt(dto.salesOrderId!)} FOR UPDATE
+            `;
+            if (soRows.length === 0) {
+              throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的原销售单不存在');
+            }
+            if (soRows[0].status === SALES_ORDER_STATUS.CANCELLED) {
+              throw new BizException(ERR.ORDER.NOT_EDITABLE, '原销售单已作废，不可退货');
+            }
+            await this.assertReturnableQty(tx, dto.salesOrderId!, requested, nameOf);
+          }
           const returnNo = await nextOrderNo(tx, 'sale_return_orders', 'TH');
           const created = await tx.saleReturnOrder.create({
             data: {
               returnNo,
-              type,
               salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
               customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
               status: 'completed',
               returnAmount: moneyText(returnAmount),
-              exchangeAmount: moneyText(exchangeAmount),
-              diffAmount: moneyText(diffAmount),
               remark: dto.remark,
               operatorId: BigInt(operator.sub),
               items: {
                 create: dto.items.map((i) => {
                   const amount = moneyText(lineAmount(i.unitPrice, i.qty));
                   return {
-                    direction: i.direction,
                     productId: i.productId,
                     qty: qtyText(i.qty),
                     unitPrice: moneyText(i.unitPrice),
                     amount,
-                    // 行级税率（退回行由前端从原单行继承带出、换出行默认 0）；税额服务端算
+                    // 行级税率（原单带入的行继承原行、手选行默认 0）；税额服务端算
                     taxRate: i.taxRate.toFixed(2),
                     taxAmount: moneyText(taxOf(amount, i.taxRate)),
                   };
@@ -148,20 +178,13 @@ export class SaleReturnService {
             select: { id: true },
           });
 
-          // 退回回库存 → 换出扣库存（商品 id 序防死锁）
-          const all = dto.items
-            .map((i, idx) => ({
-              direction: i.direction,
-              productId: i.productId,
-              qty: i.qty,
-              idx,
-            }))
-            .sort((a, b) => a.productId - b.productId);
-          for (const l of all) {
+          // 退回回库存（sale_return 流水；商品 id 序防死锁）
+          const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
+          for (const [productId, qty] of ordered) {
             await this.inventory.changeStock(tx, {
-              productId: l.productId,
-              changeQty: l.direction === 'in' ? l.qty : neg(l.qty),
-              bizType: l.direction === 'in' ? INVENTORY_BIZ_TYPES.SALE_RETURN : INVENTORY_BIZ_TYPES.EXCHANGE,
+              productId,
+              changeQty: qty,
+              bizType: INVENTORY_BIZ_TYPES.SALE_RETURN,
               bizId: Number(created.id),
               operatorId: Number(operator.sub),
             });
@@ -174,17 +197,14 @@ export class SaleReturnService {
           module: LOG_MODULES.SALE,
           action: LOG_ACTIONS.SALES_RETURN_CREATE,
           targetId: createdId,
-          targetDesc: `退换货单 ${returnNo}`,
+          targetDesc: `退货单 ${returnNo}`,
           detail: {
-            type,
             returnAmount: moneyText(returnAmount),
-            exchangeAmount: moneyText(exchangeAmount),
-            diffAmount: moneyText(diffAmount),
             salesOrderId: dto.salesOrderId,
           },
           ip,
         });
-        return { returnNo };
+        return { returnNo, id: Number(createdId) };
       } catch (e) {
         lastErr = e;
         if (!isUniqueConflict(e)) throw e;
@@ -193,15 +213,52 @@ export class SaleReturnService {
     throw lastErr;
   }
 
-  /** 作废（管理员）：退回行扣回、换出行回加（reverse 流水），状态 cancelled */
+  /** 超退拦截：本次退回 + 已退 > 原售 即拒（已退仅计 completed 退货单——作废单的回滚
+   *  已反向冲正，其数量不占余量）。原单上的自定义行（productId 空）无库存语义，
+   *  天然不在 sold 集合里 = 不可退 */
+  private async assertReturnableQty(
+    tx: Prisma.TransactionClient,
+    salesOrderId: number,
+    requested: Map<number, ReturnType<typeof add>>,
+    nameOf: Map<number, string>,
+  ) {
+    const [soldRows, returnedRows] = await Promise.all([
+      tx.salesOrderItem.groupBy({
+        by: ['productId'],
+        where: { salesOrderId: BigInt(salesOrderId), productId: { not: null } },
+        _sum: { qty: true },
+      }),
+      tx.saleReturnItem.groupBy({
+        by: ['productId'],
+        where: { returnOrder: { salesOrderId: BigInt(salesOrderId), status: 'completed' } },
+        _sum: { qty: true },
+      }),
+    ]);
+    const sold = new Map(soldRows.map((r) => [Number(r.productId), dec(r._sum.qty ?? '0')]));
+    const returned = new Map(returnedRows.map((r) => [Number(r.productId), dec(r._sum.qty ?? '0')]));
+    for (const [productId, qty] of requested) {
+      const soldQty = sold.get(productId) ?? dec('0');
+      const returnedQty = returned.get(productId) ?? dec('0');
+      const remainQty = soldQty.minus(returnedQty);
+      if (qty.gt(remainQty)) {
+        const name = nameOf.get(productId) ?? `商品 ${productId}`;
+        throw new BizException(
+          ERR.ORDER.RETURN_QTY_EXCEEDED,
+          `${name} 超出可退余量：原售 ${qtyText(soldQty)}，已退 ${qtyText(returnedQty)}，本次最多可退 ${qtyText(remainQty)}`,
+        );
+      }
+    }
+  }
+
+  /** 作废（管理员）：全部退回行反向扣回（reverse 流水），状态 cancelled */
   async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<Array<{ id: bigint; status: string }>>`
         SELECT id, status::text AS status FROM sale_return_orders WHERE id = ${BigInt(dto.id)} FOR UPDATE
       `;
-      if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退换货单不存在或已被删除');
+      if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
       if (rows[0].status !== 'completed') {
-        throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该退换货单已作废');
+        throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该退货单已作废');
       }
       const items = await tx.saleReturnItem.findMany({
         where: { returnOrderId: BigInt(dto.id) },
@@ -210,11 +267,11 @@ export class SaleReturnService {
       for (const item of items) {
         await this.inventory.changeStock(tx, {
           productId: Number(item.productId),
-          changeQty: item.direction === 'in' ? neg(item.qty) : item.qty,
+          changeQty: neg(item.qty),
           bizType: INVENTORY_BIZ_TYPES.REVERSE,
           bizId: dto.id,
           operatorId: Number(operator.sub),
-          remark: '作废退换货回滚',
+          remark: '作废退货回滚',
         });
       }
       await tx.saleReturnOrder.update({
@@ -233,7 +290,7 @@ export class SaleReturnService {
       module: LOG_MODULES.SALE,
       action: LOG_ACTIONS.SALES_RETURN_CANCEL,
       targetId: BigInt(dto.id),
-      targetDesc: `退换货单 ${dto.id}`,
+      targetDesc: `退货单 ${dto.id}`,
       detail: { cancelReason: dto.cancelReason },
       ip,
     });
@@ -244,22 +301,18 @@ export class SaleReturnService {
     return {
       id: Number(row.id),
       returnNo: row.returnNo,
-      type: row.type,
       salesOrderId: row.salesOrderId != null ? Number(row.salesOrderId) : null,
       salesOrderNo: row.salesOrder?.orderNo ?? null,
       customerId: row.customerId != null ? Number(row.customerId) : null,
       customerName: row.customer?.name ?? null,
       status: row.status,
       returnAmount: moneyText(row.returnAmount),
-      exchangeAmount: moneyText(row.exchangeAmount),
-      diffAmount: moneyText(row.diffAmount),
       remark: row.remark,
       operatorName: row.operator.name,
       createdAt: formatDateTime(row.createdAt),
       canCancel: row.status === 'completed',
       items: row.items.map((i) => ({
         id: Number(i.id),
-        direction: i.direction as 'in' | 'out',
         productId: Number(i.productId),
         productName: i.product.name,
         qty: qtyText(i.qty),

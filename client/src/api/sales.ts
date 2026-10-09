@@ -15,7 +15,7 @@ export const salesApi = {
   saleLastPrice: defineApi(salesContracts.saleLastPrice),
 };
 
-/** 销售退换货 API */
+/** 销售退货 API（2026-10-09 换货退役：纯退货单，换货 = 退货 + 重开销售单） */
 export const saleReturnApi = {
   saleReturnList: defineApi(saleReturnContracts.saleReturnList),
   saleReturnDetail: defineApi(saleReturnContracts.saleReturnDetail),

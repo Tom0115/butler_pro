@@ -11,7 +11,6 @@ import {
   NSelect,
   NTag,
 } from 'naive-ui';
-import dayjs from 'dayjs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   SALES_ORDER_STATUS_NAMES,
@@ -23,6 +22,11 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { usePagination } from '@/composables/use-pagination';
+import {
+  DATE_SHORTCUT_OPTIONS,
+  useDateWindow,
+  type DateShortcut,
+} from '@/composables/use-date-shortcuts';
 import { confirmWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
@@ -44,55 +48,17 @@ const canVoid = has('sale.void');
 
 const hideCancelled = ref(true);
 const keyword = ref('');
-// 日期窗口（2026-10-06 布局定稿）：快捷下拉 ↔ 日期选择器双向联动——两个控件都只写
-// dateRange，快捷选中态由区间反推（matchShortcut），单数据源零回环：选快捷项立即切对应
-// 窗口（滚动窗终点恒为今天——未来无数据；上月固定闭窗）；手改/清空日期快捷项自动脱选回
-// "自定义区间"。选项集按本店节奏定制（日结=天、对账=月、资金安排=滚动周）——不设
-// 本周/自定义/季度：周概念是办公室节奏、选择器本身就是自定义、季度频率不值占位
-type DateShortcut = 'today' | 'yesterday' | 'last7' | 'thisMonth' | 'lastMonth' | 'all';
-const DATE_F = 'YYYY-MM-DD';
-const SHORTCUT_OPTIONS: Array<{ label: string; value: DateShortcut }> = [
-  { label: '今天', value: 'today' },
-  { label: '昨天', value: 'yesterday' },
-  { label: '近 7 天', value: 'last7' },
-  { label: '本月', value: 'thisMonth' },
-  { label: '上月', value: 'lastMonth' },
-  { label: '全部', value: 'all' },
-];
-function rangeOf(s: DateShortcut): [string, string] | null {
-  const today = dayjs();
-  if (s === 'today') return [today.format(DATE_F), today.format(DATE_F)];
-  if (s === 'yesterday') {
-    const y = today.add(-1, 'day');
-    return [y.format(DATE_F), y.format(DATE_F)];
-  }
-  if (s === 'last7') return [today.add(-6, 'day').format(DATE_F), today.format(DATE_F)];
-  if (s === 'thisMonth') return [today.format('YYYY-MM-01'), today.format(DATE_F)];
-  if (s === 'lastMonth') {
-    const m = today.add(-1, 'month');
-    return [m.format('YYYY-MM-01'), m.endOf('month').format(DATE_F)];
-  }
-  return null; // all = 清空窗口（跨月查旧单）
-}
-function matchShortcut(r: [string, string] | null): DateShortcut | null {
-  if (r == null) return 'all';
-  for (const s of SHORTCUT_OPTIONS) {
-    if (s.value === 'all') continue;
-    const p = rangeOf(s.value);
-    if (p != null && p[0] === r[0] && p[1] === r[1]) return s.value;
-  }
-  return null; // 自定义区间
-}
-const dateRange = ref<[string, string] | null>(rangeOf('thisMonth'));
-const shortcut = ref<DateShortcut | null>('thisMonth');
+// 日期窗口（2026-10-06 布局定稿；2026-10-09 抽共用 composable/退货列表同形态）：
+// 快捷下拉 ↔ 日期选择器双向联动——dateRange 单数据源，快捷选中态由区间反推；
+// 日期即改即查（对账高频窗口不进表单草稿）——本页在联动后接 applyDate
+const { dateRange, shortcut, onShortcut: setShortcut, onDateRange: setDateRange, reset: resetDateWindow } =
+  useDateWindow('thisMonth');
 function onShortcut(v: DateShortcut) {
-  shortcut.value = v;
-  dateRange.value = rangeOf(v);
+  setShortcut(v);
   applyDate();
 }
 function onDateRange(v: [string, string] | null) {
-  dateRange.value = v;
-  shortcut.value = matchShortcut(v);
+  setDateRange(v);
   applyDate();
 }
 // 日期即改即查（2026-10-06 用户定稿）：日期是高频对账窗口，不进表单草稿——变更只补丁
@@ -161,8 +127,7 @@ function applyFilters() {
 }
 function clearFilters() {
   keyword.value = '';
-  dateRange.value = rangeOf('thisMonth');
-  shortcut.value = 'thisMonth';
+  resetDateWindow();
   hideCancelled.value = true;
   filterCustomerId.value = null;
   filterCreatorId.value = 'all';
@@ -396,7 +361,7 @@ function statusViewOf(row: ProRow): {
 
 // 行内动作（2026-10-08 定稿：⋯ 菜单退役、四键平铺）：编辑/打印/开票标记（短文案，
 // title 全义：未开 → "开票"，已开 → "撤销"）/作废（红，仅管理员）。
-// 退换货入口收敛到详情页（低频且要挑商品明细，列表行点击心智留给主从联动）
+// 退货入口收敛到详情页（低频且要挑商品明细，列表行点击心智留给主从联动）
 function onInvoiceToggle(row: ProRow) {
   const r = row as SalesOrderDto;
   invoiceMutate({
@@ -465,7 +430,7 @@ const columns = computed<ProColumn[]>(() => [
   },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'creatorName', title: '开单人', width: 90, defaultHidden: true },
-  // 行内四键平铺（2026-10-08 ⋯ 菜单退役）：编辑/打印/开票/作废；退换货入口在详情页
+  // 行内四键平铺（2026-10-08 ⋯ 菜单退役）：编辑/打印/开票/作废；退货入口在详情页
   {
     key: 'actions',
     title: '操作',
@@ -500,7 +465,7 @@ const columns = computed<ProColumn[]>(() => [
           />
           <n-select
             :value="shortcut"
-            :options="SHORTCUT_OPTIONS"
+            :options="DATE_SHORTCUT_OPTIONS"
             placeholder="自定义区间"
             style="width: 110px"
             @update:value="onShortcut"

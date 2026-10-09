@@ -1,52 +1,90 @@
 <script setup lang="ts">
 defineOptions({ name: 'SaleReturn' });
 import ListShell from '@/components/shells/ListShell.vue';
-import { NButton, NTag } from 'naive-ui';
+import SearchBar from '@/components/ui/SearchBar.vue';
+import FieldRow from '@/components/ui/field-row/FieldRow.vue';
+import { NButton, NCheckbox, NDatePicker, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SaleReturnDto } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
-import type { ProColumn, ProRow } from '@/components/ui/pro-table';
+import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
-import SearchInput from '@/components/ui/SearchInput.vue';
-import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
-import { confirmWithReason } from '@/composables/confirm-with-reason';
+import {
+  DATE_SHORTCUT_OPTIONS,
+  useDateWindow,
+  type DateShortcut,
+} from '@/composables/use-date-shortcuts';
+import { confirmWarning, toastSuccess } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
-import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
-import { cmpMoney } from '@/utils/money';
-import SaleReturnCreateModal from './ReturnCreateModal.vue';
 
 /**
- * 销售退换货（3.3 / D6）：列表 + 新建弹窗（见 ReturnCreateModal.vue）。
- * 作废（管理员）：库存回滚。
+ * 销售退货列表（3.3；2026-10-09 换货退役 + 对齐销售列表形态定稿）：SearchBar +
+ * 日期快捷窗（即改即查）+ 隐藏作废勾选（默认勾选）+ 表尾合计（单数/退款金额，
+ * 服务端按筛选全量聚合）。退货低频页无折叠筛选区——关键词（退货单号/客户/原销售单号）
+ * 一框够用。作废（管理员，2026-10-09 对齐销售单：警告确认即执行，原因留操作日志）。
  */
+const router = useRouter();
 const queryClient = useQueryClient();
 const { has } = usePermission();
 const canVoid = has('sale.void');
 const canPos = has('sale.pos');
 
+// ---- 检索态：日期窗 + 隐藏作废 即改即查；关键词 回车/点搜索 应用 ----
+const { dateRange, shortcut, onShortcut: setShortcut, onDateRange: setDateRange } =
+  useDateWindow('thisMonth');
+const hideCancelled = ref(true);
 const keyword = ref('');
-const debouncedKeyword = useDebounced(keyword);
+const appliedKeyword = ref('');
+
 const { page, pageSize, setPage } = usePagination();
 
+function applyDate() {
+  setPage(1);
+}
+function onShortcut(v: DateShortcut) {
+  setShortcut(v);
+  applyDate();
+}
+function onDateRange(v: [string, string] | null) {
+  setDateRange(v);
+  applyDate();
+}
+function onSearch() {
+  appliedKeyword.value = keyword.value.trim();
+  setPage(1);
+}
+function onHideCancelled(v: boolean) {
+  hideCancelled.value = v;
+  setPage(1);
+}
+
 const listQuery = useQuery({
-  queryKey: ['sale', 'return', 'list', { page, pageSize, keyword: debouncedKeyword }],
+  queryKey: [
+    'sale',
+    'return',
+    'list',
+    { page, pageSize, keyword: appliedKeyword, dateRange, hideCancelled },
+  ],
   queryFn: () =>
     saleReturnApi.saleReturnList({
       page: page.value,
       pageSize: pageSize.value,
-      keyword: debouncedKeyword.value || undefined,
+      keyword: appliedKeyword.value || undefined,
+      hideCancelled: hideCancelled.value || undefined,
+      ...(dateRange.value
+        ? { dateFrom: dateRange.value[0], dateTo: dateRange.value[1] }
+        : {}),
     }),
   placeholderData: (prev) => prev,
 });
 const { data: listData, isFetching, refetch } = listQuery;
 
-const open = ref(false);
-
+// ---- 作废（管理员）：确认即执行，库存反向扣回 ----
 const { mutate: cancelMutate } = useMutation({
-  mutationFn: (id: number) => saleReturnApi.saleReturnCancel({ id, cancelReason: '作废退货' }),
+  mutationFn: (id: number) => saleReturnApi.saleReturnCancel({ id, cancelReason: null }),
   onSuccess: () => {
     toastSuccess('已作废（库存已回滚）');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
@@ -54,70 +92,105 @@ const { mutate: cancelMutate } = useMutation({
   },
 });
 
-// 差价 slot 取值（沿用旧口径：客户多付琥珀、少付绿、持平中性）
-function diffViewOf(row: ProRow): { cls: string; text: string } {
-  const v = (row as SaleReturnDto).diffAmount;
-  const cmp = cmpMoney(v ?? '0', '0');
-  if (cmp > 0) return { cls: 'text-warning', text: money(v) };
-  if (cmp < 0) return { cls: 'text-success', text: money(v) };
-  return { cls: '', text: money(v) };
-}
-
-// 打印退换货单（模板里 window 不在全局白名单，经脚本函数接线）
-function openPrint(id: number) {
-  window.open(`/sale/return/print/${id}`, '_blank');
-}
-
-// 作废确认（确认原因必填，走 confirmWithReason；模板里 Promise 不在全局白名单，收口脚本函数）
-function confirmVoid(row: ProRow) {
-  const record = row as SaleReturnDto;
-  if (!record.canCancel) return;
-  confirmWithReason({
-    title: '作废退换货单',
-    placeholder: '作废原因（必填）',
+function onVoid(row: SaleReturnDto) {
+  if (!row.canCancel) return;
+  confirmWarning({
+    title: '作废退货单',
+    content: '作废后已回增的库存将被反向扣回，不可恢复。确认作废？',
     okText: '确认作废',
-    emptyMessage: '请填写作废原因',
-    rows: 2,
     onConfirm: () =>
-      new Promise<void>((resolve) => {
-        cancelMutate(record.id, { onSuccess: () => resolve() });
+      new Promise<void>((resolve, reject) => {
+        cancelMutate(row.id, { onSuccess: () => resolve(), onError: reject });
       }),
   });
 }
 
+// 打印退货凭证（241×140，独立打印页）
+function openPrint(id: number) {
+  window.open(`/sale/return/print/${id}`, '_blank');
+}
+
+function openDetail(id: number) {
+  router.push(`/sale/return/detail/${id}`);
+}
+
 const columns = computed<ProColumn[]>(() => [
-  { key: 'returnNo', title: '退货单号', width: 150 },
-  { key: 'type', title: '类型', width: 70, align: 'center', slot: 'type' },
-  { key: 'customerName', title: '客户', width: 130, format: (row) => String(row.customerName ?? '散客') },
-  { key: 'salesOrderNo', title: '原销售单', width: 150, format: (row) => String(row.salesOrderNo ?? '') },
-  { key: 'returnAmount', title: '退回金额', width: 100, align: 'right', format: (row) => money(row.returnAmount as string) },
-  { key: 'exchangeAmount', title: '换出金额', width: 100, align: 'right', format: (row) => money(row.exchangeAmount as string) },
-  { key: 'diffAmount', title: '差价', width: 110, align: 'right', slot: 'diffAmount' },
-  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
-  { key: 'createdAt', title: '时间', width: 160 },
-  { key: 'print', title: '操作', width: 80, align: 'center', fixed: 'right', slot: 'print' },
-  ...(canVoid
-    ? [
-        {
-          key: 'voidActions',
-          title: '作废',
-          width: 80,
-          align: 'center' as const,
-          fixed: 'right' as const,
-          slot: 'voidActions',
-        },
-      ]
-    : []),
+  { key: 'returnNo', title: '退货单号', width: 150, slot: 'returnNo' },
+  {
+    key: 'customerName',
+    title: '客户',
+    width: 130,
+    format: (row) => String((row as SaleReturnDto).customerName ?? '散客'),
+  },
+  { key: 'salesOrderNo', title: '原销售单', width: 150, slot: 'salesOrderNo' },
+  {
+    key: 'returnAmount',
+    title: '退款金额',
+    width: 110,
+    align: 'right',
+    format: (row) => money((row as SaleReturnDto).returnAmount),
+  },
+  { key: 'status', title: '状态', width: 84, align: 'center', slot: 'status' },
+  { key: 'createdAt', title: '制单时间', width: 150 },
+  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String((row as SaleReturnDto).remark ?? '') },
+  { key: 'operatorName', title: '经办人', width: 90, defaultHidden: true },
+  {
+    key: 'actions',
+    title: '操作',
+    width: 110,
+    align: 'center',
+    fixed: 'right',
+    slot: 'actions',
+  },
 ]);
 </script>
 
 <template>
   <list-shell>
+    <template #filter>
+      <!-- 检索区（对齐销售列表形态）：日期行左侧常驻（快捷窗 + 隐藏作废，即改即查），
+           SearchBar 右置（关键词回车/点搜索应用）；退货低频无折叠筛选区 -->
+      <div class="flex flex-wrap justify-between gap-3">
+        <field-row
+          label="单据日期"
+          label-width="72px"
+          label-align="right"
+        >
+          <n-date-picker
+            :formatted-value="dateRange"
+            type="daterange"
+            clearable
+            class="w-[260px]"
+            value-format="yyyy-MM-dd"
+            @update:formatted-value="onDateRange"
+          />
+          <n-select
+            :value="shortcut"
+            :options="DATE_SHORTCUT_OPTIONS"
+            placeholder="自定义区间"
+            style="width: 110px"
+            @update:value="onShortcut"
+          />
+          <n-checkbox
+            :checked="hideCancelled"
+            class="ml-2"
+            @update:checked="onHideCancelled"
+          >
+            隐藏作废单据
+          </n-checkbox>
+        </field-row>
+        <search-bar
+          v-model:value="keyword"
+          placeholder="退货单号 / 客户 / 原销售单号"
+          @search="onSearch"
+        />
+      </div>
+    </template>
     <template #toolbar-right>
       <n-button
         v-if="canPos"
         type="primary"
-        @click="open = true"
+        @click="router.push('/sale/return/create')"
       >
         <template #icon>
           <ui-icon
@@ -125,52 +198,55 @@ const columns = computed<ProColumn[]>(() => [
             :size="14"
           />
         </template>
-        新增退换货
+        新建退货
+      </n-button>
+      <n-button @click="() => refetch()">
+        <template #icon>
+          <ui-icon name="refresh" />
+        </template>
       </n-button>
     </template>
-    <template #filter>
-      <div class="flex items-center gap-2">
-        <search-input
-          v-model:value="keyword"
-          :search-button="false"
-          placeholder="退货单号 / 客户"
-          style="width: 220px"
-          @update:value="() => setPage(1)"
-        />
-        <n-button @click="() => refetch()">
-          <template #icon>
-            <ui-icon
-              name="refresh"
-              :size="14"
-            />
-          </template>
-        </n-button>
-      </div>
-    </template>
-
     <pro-table
       v-model:page="page"
       v-model:page-size="pageSize"
+      class="min-h-0 flex-1"
       row-key="id"
       persistence-key="sale.return"
-      caption="退换货列表"
+      caption="退货单列表"
       remote
       :columns="columns"
       :data="listData?.list ?? []"
       :loading="isFetching"
       :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+      :summary="listData?.totals ?? []"
+      summary-label="合计"
     >
-      <template #type="{ row }">
-        <n-tag
+      <template #returnNo="{ row }">
+        <n-button
+          text
+          type="primary"
           size="small"
-          :bordered="false"
-          :type="row.type === 'exchange' ? 'info' : 'error'"
+          style="padding-left: 0"
+          @click="openDetail(row.id)"
         >
-          {{ row.type === 'exchange' ? '换货' : '退货' }}
-        </n-tag>
+          {{ row.returnNo }}
+        </n-button>
       </template>
-      <template #diffAmount="{ row }">
-        <span :class="diffViewOf(row).cls">{{ diffViewOf(row).text }}</span>
+      <template #salesOrderNo="{ row }">
+        <n-button
+          v-if="row.salesOrderId != null"
+          text
+          type="primary"
+          size="small"
+          style="padding-left: 0"
+          @click="router.push(`/sale/detail/${row.salesOrderId}`)"
+        >
+          {{ row.salesOrderNo }}
+        </n-button>
+        <span
+          v-else
+          class="text-weak"
+        >—</span>
       </template>
       <template #status="{ row }">
         <n-tag
@@ -181,36 +257,28 @@ const columns = computed<ProColumn[]>(() => [
           {{ row.status === 'completed' ? '已确认' : '已作废' }}
         </n-tag>
       </template>
-      <template #print="{ row }">
-        <n-button
-          text
-          type="primary"
-          size="small"
-          @click="openPrint(row.id)"
-        >
-          打印
-        </n-button>
-      </template>
-      <template #voidActions="{ row }">
-        <n-button
-          v-if="row.canCancel"
-          text
-          type="error"
-          size="small"
-          @click="confirmVoid(row)"
-        >
-          作废
-        </n-button>
-        <span
-          v-else
-          style="color: var(--bp-text-weak)"
-        >已作废</span>
+      <template #actions="{ row }">
+        <span class="inline-flex items-center gap-2">
+          <n-button
+            v-if="row.status === 'completed'"
+            text
+            type="primary"
+            size="small"
+            @click="openPrint(row.id)"
+          >
+            打印
+          </n-button>
+          <n-button
+            v-if="row.canCancel && canVoid"
+            text
+            type="error"
+            size="small"
+            @click="onVoid(row)"
+          >
+            作废
+          </n-button>
+        </span>
       </template>
     </pro-table>
-
-    <sale-return-create-modal
-      :open="open"
-      @close="open = false"
-    />
   </list-shell>
 </template>

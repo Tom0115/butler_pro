@@ -65,7 +65,7 @@ export class PartnerService {
 
   /**
    * 客户批量删除（客户列表多选 → 删除，与商品批量删除同口径）：
-   * 已有销售单/退换货单的客户跳过并回报原因，其余在一个事务里删除；
+   * 已有销售单/退货单的客户跳过并回报原因，其余在一个事务里删除；
    * 并发插入单据导致的外键冲突由 guardDb 整批兜底。
    */
   async customerBatchDelete(
@@ -100,7 +100,7 @@ export class PartnerService {
       if (!found.has(key)) {
         skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
       } else if (referenced.has(key)) {
-        skipped.push({ id, name: row!.name, reason: '已有销售单或退换货单' });
+        skipped.push({ id, name: row!.name, reason: '已有销售单或退货单' });
       } else {
         deletable.push(BigInt(id));
       }
@@ -288,7 +288,7 @@ export class PartnerService {
       () => this.prisma.customer.delete({ where: { id: BigInt(id) } }),
       {
         notFound: { code: ERR.PARTNER.CUSTOMER_NOT_FOUND, message: '客户不存在或已被删除' },
-        // M4 起被销售单/退换货单引用（FK Restrict）
+        // M4 起被销售单/退货单引用（FK Restrict）
         fk: { code: ERR.PARTNER.CUSTOMER_IN_USE, message: '该客户已被单据引用，无法删除' },
       },
     );

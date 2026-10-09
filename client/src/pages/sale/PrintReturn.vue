@@ -4,12 +4,13 @@ import { saleReturnApi } from '@/api/sales';
 import { toCapitalAmount } from '@/utils/capital';
 import { cmpMoney } from '@/utils/money';
 import { money } from '@/utils/format';
+import { sumText } from '@/utils/money';
 import { usePrintOffset } from '@/composables/use-print-offset';
 import PrintToolbar from '@/components/ui/PrintToolbar.vue';
 import { PrintPaperCss } from '@/components/ui/print-paper-css';
 defineOptions({ name: 'PrintReturn' });
 
-/** 退换货凭证打印（3.3）：纸张口径与送货单一致（241×140），偏移存 localStorage */
+/** 退货凭证打印（3.3；2026-10-09 换货退役）：纸张口径与送货单一致（241×140），偏移存 localStorage */
 const OFFSET_KEY = 'return-print-offset';
 
 const route = useRoute();
@@ -24,19 +25,9 @@ const { offsetY, offsetX } = usePrintOffset(OFFSET_KEY);
 
 const d = detailData;
 const hasData = computed(() => d.value != null && d.value.status === 'completed');
-const inItems = computed(() => d.value?.items.filter((i) => i.direction === 'in') ?? []);
-const outItems = computed(() => d.value?.items.filter((i) => i.direction === 'out') ?? []);
-
-const diffText = computed(() => {
-  if (!d.value) return '';
-  return `差价：${money(d.value.diffAmount)}（${
-    cmpMoney(d.value.diffAmount, '0') > 0
-      ? '客户补收'
-      : cmpMoney(d.value.diffAmount, '0') < 0
-        ? '退客户'
-        : '无需结算'
-  }）`;
-});
+// 退款金额 = 价税合计口径；税额拆分仅含税时现（窄纸降噪）
+const taxTotal = computed(() => sumText(...(d.value?.items ?? []).map((i) => i.taxAmount)));
+const hasTax = computed(() => cmpMoney(taxTotal.value, '0') > 0);
 
 const rnCss = `
   .rn-title { text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 4px; margin: 2mm 0; }
@@ -69,7 +60,7 @@ function doPrint() {
       :style="{ transform: `translate(${offsetX}mm, ${offsetY}mm)` }"
     >
       <div class="rn-title">
-        销 售 退 换 货 凭 证
+        销 售 退 货 凭 证
       </div>
       <div class="rn-meta">
         <span>单号：{{ d.returnNo }}</span>
@@ -82,9 +73,6 @@ function doPrint() {
           <tr>
             <th style="width: 30px">
               #
-            </th>
-            <th style="width: 50px">
-              方向
             </th>
             <th>品名</th>
             <th style="width: 60px">
@@ -100,35 +88,11 @@ function doPrint() {
         </thead>
         <tbody>
           <tr
-            v-for="(it, idx) in inItems"
+            v-for="(it, idx) in d.items"
             :key="it.id"
           >
             <td style="text-align: center">
               {{ idx + 1 }}
-            </td>
-            <td style="text-align: center; color: #c00">
-              退回
-            </td>
-            <td>{{ it.productName }}</td>
-            <td style="text-align: right">
-              {{ it.qty }}
-            </td>
-            <td style="text-align: right">
-              {{ it.unitPrice }}
-            </td>
-            <td style="text-align: right">
-              {{ it.amount }}
-            </td>
-          </tr>
-          <tr
-            v-for="(it, idx) in outItems"
-            :key="it.id"
-          >
-            <td style="text-align: center">
-              {{ inItems.length + idx + 1 }}
-            </td>
-            <td style="text-align: center">
-              换出
             </td>
             <td>{{ it.productName }}</td>
             <td style="text-align: right">
@@ -144,12 +108,11 @@ function doPrint() {
         </tbody>
       </table>
       <div class="rn-amounts">
-        <span>退回：{{ money(d.returnAmount) }}</span>
-        <span>换出：{{ money(d.exchangeAmount) }}</span>
-        <span>{{ diffText }}</span>
+        <span>退款：{{ money(d.returnAmount) }}</span>
+        <span v-if="hasTax">其中税额：{{ money(taxTotal) }}</span>
       </div>
       <div class="rn-capital">
-        差价大写：{{ toCapitalAmount(d.diffAmount) }}
+        退款大写：{{ toCapitalAmount(d.returnAmount) }}
       </div>
       <div class="rn-footer">
         <span>客户签字：____________</span>

@@ -113,7 +113,7 @@ function afterBatch() {
   void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
 }
 
-// 批量删除：被销售单/退换货单引用的客户由服务端跳过并回报
+// 批量删除：被销售单/退货单引用的客户由服务端跳过并回报
 const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
   mutationFn: (ids: number[]) => partnerApi.customerBatchDelete({ ids }),
   onSuccess: (r) => {
@@ -133,7 +133,7 @@ const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
 function confirmBatchDelete(ids: number[]) {
   dialog.warning({
     title: '批量删除客户',
-    content: `确定删除已选的 ${ids.length} 个客户？已有销售单或退换货单的客户会被跳过。`,
+    content: `确定删除已选的 ${ids.length} 个客户？已有销售单或退货单的客户会被跳过。`,
     positiveText: '删除',
     negativeText: '取消',
     onPositiveClick: () => batchDeleteMutate(ids),

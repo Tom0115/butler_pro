@@ -1,6 +1,6 @@
 /**
  * 打印偏移校准（毫米，正 = 下/右）：读写 localStorage，同 key 全局共享上次校准值。
- * 送货单 / 退换货凭证打印页共用（纸张 241×140）。
+ * 送货单 / 退货凭证打印页共用（纸张 241×140）。
  */
 export function usePrintOffset(storageKey: string) {
   const offsetY = ref(0);

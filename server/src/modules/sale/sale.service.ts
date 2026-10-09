@@ -194,10 +194,9 @@ export class SaleService {
       },
     });
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-    // 已退数量（D7：原单不改状态，"已退 X 件"由退换货单聚合；仅计有效单）
+    // 已退数量（D7：原单不改状态，"已退 X 件"由退货单聚合；仅计有效单）
     const agg = await this.prisma.saleReturnItem.aggregate({
       where: {
-        direction: 'in',
         returnOrder: { salesOrderId: BigInt(id), status: 'completed' },
       },
       _sum: { qty: true },

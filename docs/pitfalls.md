@@ -7,6 +7,13 @@
 
 ## 环境与工具链
 
+**61 prisma migrate dev 的 diff 会把 schema 外手工建的索引当漂移要 DROP——迁移 SQL 必须人工审查（2026-10-09 退货换货退役迁移）**
+
+- 症状：删列迁移 `--create-only` 后查看 SQL，头部多出两条 `DROP INDEX "products_search_text_trgm_idx" / "sales_order_items_search_text_trgm_idx"`——trgm GIN 索引是上个迁移（sale_item_search_text）里 raw SQL 建的，prisma schema 不建模，diff 视为"库里多出来的漂移"
+- 根因：schema-first 工作流里凡是不经 schema 声明的库对象（raw SQL 索引/扩展/触发器），migrate diff 一律按漂移处理生成反向 DDL；直接 deploy 会静默废掉全文检索（sale-search 护栏才会暴露）
+- 处置：`--create-only` 后逐行审查 migration.sql，删掉误报 DROP 再 deploy（本次已按此处理）；涉及检索/性能索引的迁移后顺手跑对应 e2e 护栏
+- 教训：迁移永远先 create-only 看全文再 deploy——diff 工具不懂"schema 外的手工资产"
+
 **58 vite 长跑实例删除/重组源文件后解析缓存咬住旧路径——404 白屏（2026-10-07 样式架构重立 P1）**
 
 - 症状：tokens.ts 删除、tokens/ 目录新增（`'@/styles/tokens'` 解析目标由文件变目录 index）后整页白屏；console 无 JS 异常，仅一条 requestfailed：GET /src/styles/tokens.ts?t=… 404——启动链断在 import 上
@@ -95,6 +102,13 @@
 
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
+
+**62 tabKey 归一路由的页面内 router.replace 到同 key 不同 query，会被自己的换单守卫拦截（2026-10-09 退货开单页）**
+
+- 症状：退货开单页（tabKey）手选原销售单后 `router.replace({ query: { from: id } })` 想同步 URL，弹出了「放弃当前退货现场？」确认——用户正在构建现场却被告知"放弃"
+- 根因：全局换单守卫对**任何**到 tabKey 路由的导航都查草稿（to ≠ 该签当前 fullPath 即拦），页面内 replace 也不例外；且选单回调里 replace 与异步 loadOrder 并行，loadOrder 先带入明细使草稿成立 → 守卫竞态触发。守卫的"回访自己签放行"只认 fullPath 相等，cover 不了"同页想改 query"的意图
+- 处置：tabKey 页面的**页面内**换单/选单一律不走 router.replace 改 query——直接登记装载键（与 ?from= 直达同源语义），URL query 只作入口直达参数（POS 的 ?copyFrom/?edit 同款惯例）；URL 与现场允许脱钩，回签按签 fullPath 的代表单复位重装，行为确定
+- 教训：归一签守卫拦的是"路由参数变化 = 换单现场"，页面内凡不是用户主动"换单"语义的 query 写入都会被误伤——改数据别改 URL
 
 **60 vue-draggable-plus 跨列表 group 拖拽的 v-model 回写错位——被拖项落源列表头部、目标列表不收（2026-10-08 ProTable 三分区面板）**
 

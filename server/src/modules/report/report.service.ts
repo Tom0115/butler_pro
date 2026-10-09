@@ -52,7 +52,7 @@ export class ReportService {
       SELECT p.id, p.code, p.name, u.name AS unit_name,
         COALESCE(SUM(CASE WHEN r.created_at < ${start}::timestamp THEN r.change_qty ELSE 0 END), 0)::text AS opening_before,
         COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'init' THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type IN ('sale_out', 'exchange') THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'sale_out' THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
         COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
         COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
         COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'adjust' THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
@@ -67,7 +67,7 @@ export class ReportService {
 
     const list = rows.map((r) => {
       const openingQty = add(r.opening_before, r.init_in_range);
-      // sale_out 流水自带负号（含 exchange）
+      // sale_out 流水自带负号（2026-10-09 换货退役：换出不再有独立 biz_type，换货 = 退货单 + 新销售单）
       const saleOutQty = round2(r.sale_out); // 带符号流水（负 = 出库）
       const saleOut = saleOutQty.neg(); // 出库量（正数展示）
       const returnNet = add(r.sale_return, '0');

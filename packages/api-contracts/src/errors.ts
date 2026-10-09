@@ -74,6 +74,8 @@ export const ERR = {
   ORDER: {
     NOT_EDITABLE: 'ORDER_NOT_EDITABLE',
     NOT_CANCELLABLE: 'ORDER_NOT_CANCELLABLE',
+    // 退货数量超出可退余量（原售量 − 已退量，2026-10-09 纯退货定稿新增拦截）
+    RETURN_QTY_EXCEEDED: 'ORDER_RETURN_QTY_EXCEEDED',
   },
   MONEY: {
     INVALID: 'MONEY_INVALID', // 金额/折扣率输入非法（money.ts fail-fast，服务层转业务错误）

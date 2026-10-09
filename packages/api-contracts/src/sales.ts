@@ -4,7 +4,6 @@ import {
   discountRateSchema,
   moneyDtoSchema,
   moneySchema,
-  signedMoneyDtoSchema,
   taxRateSchema,
   DEFAULT_TAX_RATE,
 } from './money.js';
@@ -110,7 +109,7 @@ export const SalesOrderDtoSchema = z.object({
   updatedAt: z.string(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
-  /** 已退数量（退换货单聚合，direction=in，D7："已退 X 件"；仅详情返回） */
+  /** 已退数量（退货单聚合，D7："已退 X 件"；仅详情返回） */
   returnedQty: moneyDtoSchema().optional(),
   /** 开票参考（仅详情返回，服务端 invoiceReference 派生不落库，前后端同源）：
    *  netAmount + taxAmount ≡ amountWithTax（≡ 应收）；无优惠 = 行快照直取，
@@ -297,23 +296,25 @@ export const salesContracts = {
 };
 
 // ---------------------------------------------------------------------------
-// 销售退换货（3.3 / 5.2 / D6/D7）：一张单覆盖退货与换货（direction in/out）。
-// 单事务：退回回库存 + 换出扣库存（不足拦截）。原单不改状态。
-// 金额口径（2026-09-26 含税）：退回/换出/差价均为价税合计口径 = Σ行(金额 + 税额)。
-// 差价 = 换出价税合计 - 退回价税合计：>0 客户补收 / <0 退客户 / =0 无；
-// 恒现结（2026-10-04 精简）：不再记结算方式（refundMethod 退役），差价只记金额。
+// 销售退货（3.3 / 5.2 / D6/D7；2026-10-09 换货退役定稿）：纯退货单——退回商品
+// 库存回增、退款金额记账；换货业务 = 退货单 + 重开销售单两步表达（恒现结下差价
+// 本就线下结算，系统记两笔真单据比记一笔差价更贴近钱的流动）。
+// 单事务：退回回库存（sale_return 流水）。原单不改状态，"已退 X 件"由本表聚合；
+// 关联原单时按商品校验可退余量（原售量 − 已退量）拦截超退。
+// 金额口径（价税合计，2026-09-26）：退款金额 = Σ行(金额 + 税额)——客户付过税，
+// 退回一并退；退回行税率继承原销售行。
 // ---------------------------------------------------------------------------
 
 export const SaleReturnItemDtoSchema = z.object({
   id: z.number(),
-  direction: z.enum(['in', 'out']),
   productId: z.number(),
   productName: z.string(),
   qty: moneyDtoSchema(),
+  /** 退回单价（默认原售价按整单优惠比例折算，可改） */
   unitPrice: moneyDtoSchema(),
   /** 行不含税金额 = round2(qty × unitPrice) */
   amount: moneyDtoSchema(),
-  /** 行级税率（从原销售行继承；换出行按默认）；0 = 不加收 */
+  /** 行级税率（从原销售行继承；0 = 不加收） */
   taxRate: z.number(),
   /** 行税额快照 = round2(amount × taxRate/100)，服务端算落库 */
   taxAmount: moneyDtoSchema(),
@@ -324,17 +325,13 @@ export type SaleReturnItemDto = z.infer<typeof SaleReturnItemDtoSchema>;
 export const SaleReturnDtoSchema = z.object({
   id: z.number(),
   returnNo: z.string(),
-  type: z.enum(['return', 'exchange']),
   salesOrderId: z.number().nullable(),
   salesOrderNo: z.string().nullable(),
   customerId: z.number().nullable(),
   customerName: z.string().nullable(),
   status: z.enum(['completed', 'cancelled']),
-  /** 退回金额合计 = Σ退回行(金额 + 税额)，价税合计口径 */
+  /** 退款金额合计 = Σ行(金额 + 税额)，价税合计口径（恒现结：收退款在系统外完成，系统只记金额） */
   returnAmount: moneyDtoSchema(),
-  /** 换出金额合计 = Σ换出行(金额 + 税额)，价税合计口径 */
-  exchangeAmount: moneyDtoSchema(),
-  diffAmount: signedMoneyDtoSchema(), // 负 = 应退客户现款
   remark: z.string().nullable(),
   operatorName: z.string(),
   createdAt: z.string(),
@@ -345,46 +342,50 @@ export const SaleReturnDtoSchema = z.object({
 export type SaleReturnDto = z.infer<typeof SaleReturnDtoSchema>;
 
 export const SaleReturnListQuerySchema = PageQuerySchema.extend({
-  keyword: z.string().optional(), // 退货单号 / 客户名
-  // 按原销售单过滤（销售单详情页"关联退货单"区块）；缺省 = 全量列表
+  /** 关键词（退货单号 / 客户名 / 原销售单号 contains） */
+  keyword: z.string().optional(),
+  /** 按原销售单过滤（超退校验/单据追溯）；缺省 = 全量列表 */
   salesOrderId: z.number().int().optional(),
+  /** 隐藏已作废单据（未指定 status 时生效，默认视图态） */
+  hideCancelled: z.boolean().optional(),
+  /** 制单日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——与销售列表同款对账窗 */
+  dateFrom: dateString.optional(),
+  dateTo: dateString.optional(),
 });
 export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
 
 export const SaleReturnItemInputSchema = z.object({
-  direction: z.enum(['in', 'out']),
   productId: z.number().int({ message: '请选择商品' }),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
-  /** 退回 = 原售价默认可改；换出 = 现售价 */
+  /** 退回单价（默认 = 原售价按整单优惠 净额/折前 比例折算，可改） */
   unitPrice: amount('单价必须是数字'),
-  /** 行级税率（自由输入 0–100 两位小数；原单带入的退回行继承原行；换出/手选行默认 0 = 不加收） */
+  /** 行级税率（自由输入 0–100 两位小数；原单带入的行继承原行；手选行默认 0 = 不加收） */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
 });
 export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
 
-export const SaleReturnCreateSchema = z
-  .object({
-    salesOrderId: z.number().int().nullable().default(null), // 可空；无单退换货仅管理员（服务端校验）
-    customerId: z.number().int().nullable().default(null), // 散客退货可为空
-    remark: z.string().max(500).nullable().default(null),
-    items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退换明细'),
-  })
-  .refine((v) => v.items.some((i) => i.direction === 'in'), {
-    message: '至少一条退回明细',
-    path: ['items'],
-  });
+export const SaleReturnCreateSchema = z.object({
+  salesOrderId: z.number().int().nullable().default(null), // 可空；无原单退货仅管理员（服务端校验）
+  customerId: z.number().int().nullable().default(null), // 散客退货可为空
+  remark: z.string().max(500).nullable().default(null),
+  items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退货明细'),
+});
 export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
 
+// 作废（2026-10-09 对齐销售单作废定稿：警告确认即执行，原因录入退役——留痕走操作日志）
 export const SaleReturnCancelSchema = z.object({
   id: z.number().int(),
-  cancelReason: z.string().min(1, '请填写作废原因').max(200),
+  cancelReason: z.string().max(200).nullable().default(null),
 });
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 
 export const saleReturnContracts = {
   saleReturnList: defineEndpoint('POST', '/sale/return/list', {
     body: SaleReturnListQuerySchema,
-    response: PageResultSchema(SaleReturnDtoSchema),
+    response: PageResultSchema(SaleReturnDtoSchema).extend({
+      /** 表尾合计（当前筛选全量，非当前页）：单数 / 退款金额 */
+      totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
+    }),
   }),
   saleReturnDetail: defineEndpoint('POST', '/sale/return/detail', {
     body: SalesIdSchema,
@@ -392,9 +393,9 @@ export const saleReturnContracts = {
   }),
   saleReturnCreate: defineEndpoint('POST', '/sale/return/create', {
     body: SaleReturnCreateSchema,
-    response: z.object({ returnNo: z.string() }),
+    response: z.object({ returnNo: z.string(), id: z.number() }),
   }),
-  /** 作废（管理员）：退回行扣回、换出行回加（reverse 流水） */
+  /** 作废（管理员）：退回库存扣回（reverse 流水） */
   saleReturnCancel: defineEndpoint('POST', '/sale/return/cancel', {
     body: SaleReturnCancelSchema,
     response: z.object({ success: z.literal(true) }),
