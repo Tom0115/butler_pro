@@ -126,30 +126,36 @@ function ensureOrderOption(id: number, label: string) {
 
 // 选单（手动或 ?from 直达）：带出客户与明细——退回价默认原售价，原单有整单优惠时按
 // 净额/折前 比例折算（对齐实际应收）；税率继承原销售行（退客户一并退税）；数量带原售量
-// 由用户核对改小。原单自定义行（非库存商品）无库存可回滚，过滤不带
+// 由用户核对改小。原单自定义行（非库存商品）无库存可回滚，过滤不带——全滤空时保一条
+// 空行垫底防表体空白（ProTable 对空 data 不渲染任何行，2026-10-09 用户复现的空白 bug）
 let loadedKey = '';
 async function loadOrder(id: number) {
   const d = await salesApi.salesDetail({ id });
   salesOrderId.value = id;
   customerId.value = d.customerId;
   ensureOrderOption(id, `${d.orderNo}（${d.customerName ?? '散客'}）`);
+  const returnable = (d.items ?? []).filter((it) => it.productId != null);
+  if (returnable.length === 0) {
+    lines.value = [makeReturnLine()];
+    cellErrors.value = {};
+    toastInfo(`原单 ${d.orderNo} 全部为非库存商品（无库存可回滚），无可退明细——可手动添加商品`);
+    return;
+  }
   const hasDiscount = cmpMoney(d.discountAmount, '0') > 0;
   const grossTotal = sumText(d.totalAmount, d.discountAmount);
-  lines.value = (d.items ?? [])
-    .filter((it) => it.productId != null)
-    .map((it) =>
-      makeReturnLine({
-        productId: it.productId!,
-        name: it.productName,
-        code: it.productCode ?? '',
-        brand: it.brand ?? '',
-        spec: it.spec ?? '',
-        unit: it.unitName ?? '',
-        qty: it.qty,
-        unitPrice: ratioPriceText(it.unitPrice, d.totalAmount, grossTotal),
-        taxRate: it.taxRate,
-      }),
-    );
+  lines.value = returnable.map((it) =>
+    makeReturnLine({
+      productId: it.productId!,
+      name: it.productName,
+      code: it.productCode ?? '',
+      brand: it.brand ?? '',
+      spec: it.spec ?? '',
+      unit: it.unitName ?? '',
+      qty: it.qty,
+      unitPrice: ratioPriceText(it.unitPrice, d.totalAmount, grossTotal),
+      taxRate: it.taxRate,
+    }),
+  );
   cellErrors.value = {};
   toastInfo(
     hasDiscount
