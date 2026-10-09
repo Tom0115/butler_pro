@@ -153,6 +153,10 @@ export function posLineColumns(fns: {
       title: '税率',
       width: 72,
       align: 'right',
+      // 显隐归开票模式独占（columns 增删通道）：面板勾掉税列会把 columnVisibility 落盘，
+      // 压住之后每次模式点亮（2026-10-09 用户复现的"开票失效"）——hideable:false 关闭
+      // 偏好通道，存量坏 hidden 由 loadCols 读取过滤自动愈合
+      hideable: false,
       inputMode: 'decimal',
       minimalDecimal: true,
       emptyDefault: String(DEFAULT_TAX_RATE),
@@ -179,6 +183,8 @@ export function posLineColumns(fns: {
       title: '税额',
       width: 90,
       align: 'right',
+      // 同税率列：显隐归开票模式独占，不进面板偏好通道（hideable:false）
+      hideable: false,
       editable: false,
       // 派生列显示时机同金额（行生效才显示）；免税行（税率 0）的真零税额弱色——对齐详情页
       // （有值但无业务含义），非免税行实色

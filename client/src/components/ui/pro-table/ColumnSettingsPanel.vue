@@ -492,6 +492,7 @@ function zoneEmptyText(zone: ZoneKey): string {
                   size="small"
                   :checked="!isHidden(item.col.key)"
                   :disabled="!isHideable(item.col) || isLastVisible(item.col)"
+                  :title="!isHideable(item.col) ? '此列由业务控制显隐，不支持手动隐藏' : undefined"
                   @update:checked="() => emit('toggle', item.col.key)"
                 >
                   {{ item.col.title }}

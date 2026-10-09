@@ -44,6 +44,7 @@ pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
 pnpm e2e pro-table    # ProTable 统一表格回归护栏（48 用例，display+entry 双形态，自包含 webServer）
 pnpm e2e:visual       # 视觉回归护栏（10 关键路由像素基线，复用真实 dev 环境 5700/3300/PG）
 pnpm e2e:sale-search  # 销售列表检索语义护栏（8 用例：全文多词/大小写/跨维交叉/隐藏作废联动，复用真实 dev 环境，锚点单自建自清）
+pnpm e2e:pos-tax     # POS 开票列开关护栏（2 用例：税列面板禁勾不落盘/存量坏 hidden 自动愈合，复用真实 dev 环境，空表零数据）
 pnpm tokens:build     # tokens/ → theme-vars.css 生成（dev 下 vite 插件已自动跑；忘跑会被 lint 拦）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
 pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）；money-core 同理（pnpm --filter @butler/money-core build）
