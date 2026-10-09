@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { saleReturnApi } from '@/api/sales';
 import { confirmWarning, toastSuccess } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
+import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
 import { cmpMoney, subText, sumText } from '@/utils/money';
 import DocShell from '@/components/shells/DocShell.vue';
@@ -29,10 +30,15 @@ const { data: detail, isFetching, isError } = useQuery({
   enabled: idValid,
 });
 
-// 明细列（退货行无折扣率/自定义行：#/商品名称/数量/单价/税率/税额/金额；弱值降噪
-// 经槽位降档——税率 0/税额 0 是"有值但无业务含义"的默认值）
+// 明细列（2026-10-09 快照落地后与销售明细同族：#/商品名称/编码/规格/单位/数量/退回单价/
+// 税率/税额/金额；空快照由服务端回退档案值，空位显示 —；弱值降噪经槽位降档——税率 0/
+// 税额 0 是"有值但无业务含义"的默认值）
+const dash = (v: unknown) => (v == null || v === '' ? '—' : String(v));
 const itemColumns: ProColumn[] = [
-  { key: 'productName', title: '商品名称', minWidth: 200 },
+  { key: 'productName', title: '商品名称', minWidth: 180 },
+  { key: 'productCode', title: '编码', width: 100, format: (r) => dash(r.productCode) },
+  { key: 'spec', title: '规格型号', width: 130, format: (r) => dash(r.spec) },
+  { key: 'unitName', title: '单位', width: 60, align: 'center', format: (r) => dash(r.unitName) },
   { key: 'qty', title: '数量', width: 90, align: 'right' },
   { key: 'unitPrice', title: '退回单价', width: 100, align: 'right', format: (r) => money(r.unitPrice as string) },
   { key: 'taxRate', title: '税率', width: 80, align: 'right', slot: 'taxRate' },
@@ -54,10 +60,11 @@ const itemSummary = computed<ProSummarySegment[]>(() => [
   { label: '税额', value: money(taxTotal.value) },
 ]);
 
-// ---- 操作：打印（completed 才有凭证意义）/ 作废（管理员，确认即执行——反向扣回库存） ----
+// ---- 操作：打印（completed 才有凭证意义；开页即回写打印状态，意图口径）/ 作废（管理员） ----
 function onPrint() {
   if (detail.value == null) return;
   window.open(`/sale/return/print/${detail.value.id}`, '_blank');
+  markReturnPrinted(detail.value.id);
 }
 
 const { mutate: cancelMutate } = useMutation({
@@ -106,6 +113,10 @@ function onCancel() {
           <span>
             <span class="mr-2 text-weak">客户</span>
             <span class="tabular-nums">{{ detail.customerName ?? '散客' }}</span>
+          </span>
+          <span>
+            <span class="mr-2 text-weak">退货日期</span>
+            <span class="tabular-nums">{{ detail.returnDate }}</span>
           </span>
           <span v-if="detail.salesOrderNo != null">
             <span class="mr-2 text-weak">原销售单</span>
@@ -195,7 +206,7 @@ function onCancel() {
       单据不存在或已被删除
       <n-button
         size="small"
-        @click="router.push('/sale/return')"
+        @click="router.push('/sale/return-list')"
       >
         返回列表
       </n-button>

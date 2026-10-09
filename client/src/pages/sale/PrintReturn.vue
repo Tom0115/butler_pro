@@ -64,7 +64,7 @@ function doPrint() {
       </div>
       <div class="rn-meta">
         <span>单号：{{ d.returnNo }}</span>
-        <span>日期：{{ d.createdAt.slice(0, 10) }}</span>
+        <span>日期：{{ d.returnDate }}</span>
         <span>客户：{{ d.customerName ?? '散客' }}</span>
         <span>原销售单：{{ d.salesOrderNo ?? '—' }}</span>
       </div>
@@ -94,7 +94,8 @@ function doPrint() {
             <td style="text-align: center">
               {{ idx + 1 }}
             </td>
-            <td>{{ it.productName }}</td>
+            <!-- 品名 = 行快照（名称 + 规格并列，与销售明细快照同源；空快照服务端已回退档案值） -->
+            <td>{{ it.productName }}{{ it.spec ? `（${it.spec}）` : '' }}</td>
             <td style="text-align: right">
               {{ it.qty }}
             </td>

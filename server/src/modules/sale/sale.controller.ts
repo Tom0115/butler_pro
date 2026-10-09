@@ -158,4 +158,18 @@ export class SaleController {
   ) {
     return this.saleReturn.cancel(dto, operator, req.ip ?? '');
   }
+
+  // 退货经办人选项（筛选用，2026-10-09）：数据来自单据本身，读侧随列表走 sale.pos
+  @Post('return/operator-options')
+  @RequirePermissions('sale.pos')
+  saleReturnOperatorOptions() {
+    return this.saleReturn.operatorOptions();
+  }
+
+  // 标记凭证已打印（2026-10-09）：随打印动作，店员可打（与销售 mark-printed 同权）
+  @Post('return/mark-printed')
+  @RequirePermissions('sale.pos')
+  saleReturnMarkPrinted(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
+    return this.saleReturn.markPrinted(dto.id);
+  }
 }

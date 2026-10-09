@@ -4,7 +4,8 @@
 // 换货业务 = 本页退一张 + 销售开单重开一张（恒现结下差价线下结算，系统记两笔真单据）。
 defineOptions({ name: 'SaleReturnCreate' });
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import { NButton, NSelect } from 'naive-ui';
+import dayjs from 'dayjs';
+import { NButton, NDatePicker, NSelect } from 'naive-ui';
 import { TAX_RATE_OPTIONS } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
@@ -92,6 +93,9 @@ const columns = returnLineColumns({ suggest: nameSuggest, taxRateSuggest });
 const salesOrderId = ref<number | null>(null);
 const customerId = ref<number | null>(null);
 const remark = ref('');
+// 退货日期（业务日期，2026-10-09 对齐销售 saleDate）：默认今天，可补录昨天退的单；
+// 不算草稿判据（默认值即合法值，与 POS 的 saleDate 同口径）
+const returnDate = ref(dayjs().format('YYYY-MM-DD'));
 
 const orderOptions = ref<Array<{ label: string; value: number }>>([]);
 const orderSearching = ref(false);
@@ -208,6 +212,7 @@ const submitMut = useMutation({
     saleReturnApi.saleReturnCreate({
       salesOrderId: salesOrderId.value,
       customerId: customerId.value,
+      returnDate: returnDate.value,
       remark: remark.value.trim() || null,
       items: returnItemsOf(filled.value),
     }),
@@ -216,7 +221,7 @@ const submitMut = useMutation({
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
     // 退货低频无连开语义：跳详情看单据（打印凭证入口在详情）
-    void router.push(`/sale/return/detail/${data.id}`);
+    void router.push(`/sale/return-detail/${data.id}`);
   },
   onError: (err) => {
     const r = returnCellMarks(err, lines.value, filled.value);
@@ -243,6 +248,7 @@ function resetScene() {
   salesOrderId.value = null;
   customerId.value = null;
   remark.value = '';
+  returnDate.value = dayjs().format('YYYY-MM-DD');
 }
 
 function clearAll() {
@@ -303,6 +309,14 @@ onMounted(() => void searchOrders(''));
             allow-clear
             walkin
             placeholder="散客"
+          />
+        </field-row>
+        <field-row label="退货日期">
+          <n-date-picker
+            v-model:formatted-value="returnDate"
+            :clearable="false"
+            value-format="yyyy-MM-dd"
+            type="date"
           />
         </field-row>
         <span

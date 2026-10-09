@@ -329,7 +329,7 @@ async function onCopySheet() {
       </n-button>
       <n-button
         v-if="detail?.status === 'completed'"
-        @click="router.push(`/sale/return/create?from=${detail!.id}`)"
+        @click="router.push(`/sale/return-create?from=${detail!.id}`)"
       >
         退货
       </n-button>

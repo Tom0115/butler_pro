@@ -308,7 +308,12 @@ export const salesContracts = {
 export const SaleReturnItemDtoSchema = z.object({
   id: z.number(),
   productId: z.number(),
+  /** 商品名称（行快照优先，存量空快照回退当前档案值——服务端解析后输出，前端纯展示） */
   productName: z.string(),
+  productCode: z.string().nullable(),
+  brand: z.string().nullable(),
+  spec: z.string().nullable(),
+  unitName: z.string().nullable(),
   qty: moneyDtoSchema(),
   /** 退回单价（默认原售价按整单优惠比例折算，可改） */
   unitPrice: moneyDtoSchema(),
@@ -332,6 +337,10 @@ export const SaleReturnDtoSchema = z.object({
   status: z.enum(['completed', 'cancelled']),
   /** 退款金额合计 = Σ行(金额 + 税额)，价税合计口径（恒现结：收退款在系统外完成，系统只记金额） */
   returnAmount: moneyDtoSchema(),
+  /** 退货日期（业务日期可补录，2026-10-09 对齐销售 saleDate；列表日期窗按此过滤） */
+  returnDate: z.string(),
+  /** 凭证打印状态（2026-10-09）：打印动作回写（开打印页按意图口径）；作废单不可标记；幂等 */
+  printed: z.boolean(),
   remark: z.string().nullable(),
   operatorName: z.string(),
   createdAt: z.string(),
@@ -348,9 +357,15 @@ export const SaleReturnListQuerySchema = PageQuerySchema.extend({
   salesOrderId: z.number().int().optional(),
   /** 隐藏已作废单据（未指定 status 时生效，默认视图态） */
   hideCancelled: z.boolean().optional(),
-  /** 制单日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——与销售列表同款对账窗 */
+  /** 退货日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——业务日期口径，与销售列表对账窗同款 */
   dateFrom: dateString.optional(),
   dateTo: dateString.optional(),
+  /** 客户（精确；含停用存量往来） */
+  customerId: z.number().int().optional(),
+  /** 经办人（轻端点 /sale/return/operator-options 出选项） */
+  operatorId: z.number().int().optional(),
+  /** 按打印状态筛（退货凭证"未打印"清单） */
+  printed: z.boolean().optional(),
 });
 export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
 
@@ -367,6 +382,8 @@ export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
 export const SaleReturnCreateSchema = z.object({
   salesOrderId: z.number().int().nullable().default(null), // 可空；无原单退货仅管理员（服务端校验）
   customerId: z.number().int().nullable().default(null), // 散客退货可为空
+  /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
+  returnDate: dateString,
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退货明细'),
 });
@@ -378,6 +395,13 @@ export const SaleReturnCancelSchema = z.object({
   cancelReason: z.string().max(200).nullable().default(null),
 });
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
+
+/** 退货经办人选项（筛选用）：退货单经办人去重——数据来自单据本身，无需系统用户管理权限 */
+export const SaleReturnOperatorDtoSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+});
+export type SaleReturnOperatorDto = z.infer<typeof SaleReturnOperatorDtoSchema>;
 
 export const saleReturnContracts = {
   saleReturnList: defineEndpoint('POST', '/sale/return/list', {
@@ -399,5 +423,14 @@ export const saleReturnContracts = {
   saleReturnCancel: defineEndpoint('POST', '/sale/return/cancel', {
     body: SaleReturnCancelSchema,
     response: z.object({ success: z.literal(true) }),
+  }),
+  /** 退货经办人选项（筛选用）：退货单经办人去重 */
+  saleReturnOperatorOptions: defineEndpoint('POST', '/sale/return/operator-options', {
+    response: z.object({ list: z.array(SaleReturnOperatorDtoSchema) }),
+  }),
+  /** 标记凭证已打印（2026-10-09）：打印动作回写；幂等（重复标记恒 true）；作废单不可标记 */
+  saleReturnMarkPrinted: defineEndpoint('POST', '/sale/return/mark-printed', {
+    body: SalesIdSchema,
+    response: SaleReturnDtoSchema,
   }),
 };

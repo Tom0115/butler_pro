@@ -21,4 +21,6 @@ export const saleReturnApi = {
   saleReturnDetail: defineApi(saleReturnContracts.saleReturnDetail),
   saleReturnCreate: defineApi(saleReturnContracts.saleReturnCreate),
   saleReturnCancel: defineApi(saleReturnContracts.saleReturnCancel),
+  saleReturnOperatorOptions: defineApi(saleReturnContracts.saleReturnOperatorOptions),
+  saleReturnMarkPrinted: defineApi(saleReturnContracts.saleReturnMarkPrinted),
 };

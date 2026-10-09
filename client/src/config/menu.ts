@@ -71,7 +71,7 @@ export const MENU: MenuDef[] = [
         actions: [
           { path: '/sale/pos' },
           { path: '/sale/list' },
-          { path: '/sale/return' },
+          { path: '/sale/return-list' },
         ],
       },
     ],
