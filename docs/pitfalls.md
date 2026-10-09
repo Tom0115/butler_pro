@@ -96,6 +96,13 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
 
+**60 vue-draggable-plus 跨列表 group 拖拽的 v-model 回写错位——被拖项落源列表头部、目标列表不收（2026-10-08 ProTable 三分区面板）**
+
+- 症状：三个 VueDraggable 共享 `group="pt-col-zones"`，真实鼠标跨容器拖拽松手后被拖项不出现在目标列表 v-model，反而被 move 到**源列表 index 0**；SortableJS 事件层完全正常（拖拽中 ghost 已进目标容器、`add@目标/remove@源` CustomEvent 都派发了）——纯回写层缺陷
+- 定案方式（可复用）：脱离业务代码做最小复现——本地 vue.global + vue-draggable-plus IIFE 注入 `page.setContent`，两个列表共享 group 跑同款分步拖拽，同样症状即锁死库缺陷（排除自身用法）；同时用 document 捕获段监听 SortableJS 的 add/remove/update 事件序列，证明事件层无辜
+- 处置：跨容器拖拽场景弃用 vue-draggable-plus，改**裸 SortableJS 实例自管**（依赖本就有 @types/sortablejs）：onEnd 读三容器 DOM 终态重建数据（跨列表项经全量 byKey 解析），Vue keyed 重渲染与 SortableJS 搬好的 DOM 同序零跳动。同容器 v-model 正常不受影响。另两处配套雷：裸实例装配时机 = 容器 ref 回调（容器住 popover 内容 display-directive:if，外层 onMounted 时不存在）；v-for 内联 ref 函数每次渲染变引用会被 Vue 以 null→el 重调导致销毁重建——按区预生成稳定引用
+- 教训：第三方封装的"跨"路径（跨列表/跨树/跨容器）先最小复现再上生产；自管 DOM 与 Vue 共存时，数据真源选"读 DOM 终态"而非"算事件差量"，keyed 渲染天然对账
+
 **59 隐藏/后台页面的 CSS 过渡时钟冻结——getComputedStyle 对过渡中属性返回起点值，样式断言假阴性（2026-10-08 OrderItemsPane 分割线自检）**
 
 - 症状：IAB 标签页非前台时验证「拖拽中分割线高亮 bg-primary」——classList 已切到 bg-primary、`.bg-primary` 规则存在、同文档探针元素变蓝，唯独目标元素 computedStyle 背景一直读到旧值（线灰），且事后摘 `transition-colors` 类再读也仍旧值，表现自相矛盾

@@ -1009,6 +1009,26 @@ test.describe('ProTable display 形态', () => {
     return out;
   }
 
+  // 面板行拖拽（SortableJS forceFallback 须分步移动且每步留间隔——与 entry 组拖序用例同打法）：
+  // 从 fromKey 行手柄拖到 toKey 行；after=true 落点在该行底部（触发"插到其后"意图）
+  async function dragPanelRow(page: Page, fromKey: string, toKey: string, after = false) {
+    const from = await page.locator(`.col-settings-row[data-key="${fromKey}"] .drag-handle`).boundingBox();
+    const to = await page.locator(`.col-settings-row[data-key="${toKey}"]`).boundingBox();
+    expect(from && to).toBeTruthy();
+    const startY = from!.y + from!.height / 2;
+    const targetY = after ? to!.y + to!.height - 2 : to!.y + to!.height / 2;
+    await page.mouse.move(from!.x + 8, startY);
+    await page.mouse.down();
+    await page.waitForTimeout(50);
+    const step = startY <= targetY ? 6 : -6;
+    for (let y = startY; step > 0 ? y <= targetY : y >= targetY; y += step) {
+      await page.mouse.move(from!.x + 8, y);
+      await page.waitForTimeout(40);
+    }
+    await page.mouse.move(from!.x + 8, targetY);
+    await page.mouse.up();
+  }
+
   test('排序三态：asc → desc → 无，数值列按值排序（非字符串）', async ({ page }) => {
     const th = page.locator(`${DT} thead th`, { hasText: '库存数量' });
     await expect(th).toHaveAttribute('aria-sort', 'none');
@@ -1242,7 +1262,7 @@ test.describe('ProTable display 形态', () => {
     // 名称已声明固定左；面板把「编码」也固定到左侧 → start 区 [名称, 编码]
     await page.locator('#display-local button[aria-label="配置展示列"]').click();
     const codeRow = page.locator('.col-settings-row[data-key="code"]');
-    await codeRow.locator('.pin-btn').click();
+    await codeRow.locator('.row-menu').click();
     await page.locator('.n-dropdown-option', { hasText: '固定在左侧' }).click();
     await page.keyboard.press('Escape');
     const codeTh = page.locator(`${DT} thead th`, { hasText: '编码' });
@@ -1413,7 +1433,7 @@ test.describe('ProTable display 形态', () => {
     // 序号列（修复前：商品列表这类无左固定数据列的页面滚动时序号列下内容穿过零反馈）
     await page.locator('#display-local button[aria-label="配置展示列"]').click();
     const nameRow = page.locator('.col-settings-row[data-key="name"]');
-    await nameRow.locator('.pin-btn').click();
+    await nameRow.locator('.row-menu').click();
     await page.locator('.n-dropdown-option', { hasText: '取消固定' }).click();
     await expect(page.locator(`${DT} thead th`, { hasText: '名称' })).not.toHaveClass(/is-pin-start/);
     await expect(page.locator(`${DT} thead th.pt-lead.pt-idx`)).toHaveClass(/is-pin-start-edge/);
@@ -1451,7 +1471,7 @@ test.describe('ProTable display 形态', () => {
     // （源码无末列抑制）应获得右缘手柄——修复前"末列右缘=外缘不挂"规则使其无任何调宽入口
     await page.locator('#display-local button[aria-label="配置展示列"]').click();
     const actionsRow = page.locator('.col-settings-row[data-key="actions"]');
-    await actionsRow.locator('.pin-btn').click();
+    await actionsRow.locator('.row-menu').click();
     await page.locator('.n-dropdown-option', { hasText: '取消固定' }).click();
     await expect(page.locator(`${DT} thead th`, { hasText: '操作' })).not.toHaveClass(/is-pin-end/);
     const actionsHandle = page.locator(`${DT} thead th`, { hasText: '操作' }).locator('.pt-resizer');
@@ -1684,18 +1704,133 @@ test.describe('ProTable display 形态', () => {
     await expect(brandRow).toHaveCount(1);
 
     // 打开品牌行的固定菜单 → 固定在左侧
-    await brandRow.locator('.pin-btn').click();
+    await brandRow.locator('.row-menu').click();
     await page.locator('.n-dropdown-option', { hasText: '固定在左侧' }).click();
     const brandTh = page.locator(`${DT} thead th`, { hasText: '品牌' });
     await expect(brandTh).toHaveClass(/is-pin-start/);
 
-    // 固定列在面板中不可拖（位置墙语义）
-    await expect(brandRow.locator('.drag-handle')).toHaveClass(/is-placeholder/);
+    // 固定列在面板中仍有真手柄（三分区模型：区内可调序、跨区拖出 = 取消固定；
+    // 旧单列表"固定列不可拖"规则已退役，只有 movable:false 的列是墙）
+    await expect(brandRow.locator('.drag-handle')).not.toHaveClass(/is-placeholder/);
 
     // 取消固定 → 移除固定类
-    await brandRow.locator('.pin-btn').click();
+    await brandRow.locator('.row-menu').click();
     await page.locator('.n-dropdown-option', { hasText: '取消固定' }).click();
     await expect(brandTh).not.toHaveClass(/is-pin-start/);
+  });
+
+  test('面板三分区（AG Grid 范式）：拖入固定区即固定、拖回未固定区取消', async ({ page }) => {
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    // 三分区头可见且计数正确（声明集：名称左 1 / 未固定 7 / 操作右 1）
+    await expect(page.locator('.col-zone-head', { hasText: '固定在左侧' })).toContainText('（1）');
+    await expect(page.locator('.col-zone-head', { hasText: '未固定' })).toContainText('（7）');
+    await expect(page.locator('.col-zone-head', { hasText: '固定在右侧' })).toContainText('（1）');
+
+    // 拖「品牌」行到「固定在左侧」分区的名称行上 → 品牌列固定左（th 类 + 面板分区归属）。
+    // 拖拽带重试轮询：forceFallback 负载下偶发不提交（与 entry 组拖序用例同款策略）
+    const brandTh = page.locator(`${DT} thead th`, { hasText: '品牌' });
+    const brandPinnedStart = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('#display-local thead th')].some(
+          (t) => t.textContent?.includes('品牌') && t.classList.contains('is-pin-start'),
+        ),
+      );
+    for (let attempt = 0; attempt < 3 && !(await brandPinnedStart()); attempt++) {
+      await dragPanelRow(page, 'brand', 'name');
+      const deadline = Date.now() + 2000;
+      while (!(await brandPinnedStart()) && Date.now() < deadline) await page.waitForTimeout(150);
+    }
+    await expect(brandTh).toHaveClass(/is-pin-start/);
+    await expect(
+      page.locator('.col-zone-list[data-zone="start"] .col-settings-row[data-key="brand"]'),
+    ).toHaveCount(1);
+    // 固定列仍有真手柄（区内可调固定顺序、跨区拖出 = 取消固定；旧"固定列不可拖"规则退役）
+    await expect(page.locator('.col-settings-row[data-key="brand"] .drag-handle')).not.toHaveClass(/is-placeholder/);
+    await expect(page.locator('.col-zone-head', { hasText: '固定在左侧' })).toContainText('（2）');
+
+    // 拖回「未固定」分区的规格行上 → 取消固定（分区归属回中）
+    for (let attempt = 0; attempt < 3 && (await brandPinnedStart()); attempt++) {
+      await dragPanelRow(page, 'brand', 'spec');
+      const deadline = Date.now() + 2000;
+      while ((await brandPinnedStart()) && Date.now() < deadline) await page.waitForTimeout(150);
+    }
+    await expect(brandTh).not.toHaveClass(/is-pin-start/);
+    await expect(
+      page.locator('.col-zone-list[data-zone="center"] .col-settings-row[data-key="brand"]'),
+    ).toHaveCount(1);
+  });
+
+  test('面板全选三态：尽藏保一列（引擎防线）、全显恢复；搜索按标题过滤定位列', async ({ page }) => {
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    const count = page.locator('.col-settings-count');
+    await expect(count).toHaveText('9/9'); // demo display 无默认隐藏列
+    const dataTh = `${DT} thead th:not(.pt-filler)`;
+
+    // 藏两列 → 部分态（indeterminate）+ 计数 7/9
+    await page.locator('.col-settings-row[data-key="brand"] .n-checkbox').click();
+    await page.locator('.col-settings-row[data-key="unit"] .n-checkbox').click();
+    await expect(count).toHaveText('7/9');
+    await expect(page.locator('.col-settings-all .n-checkbox')).toHaveClass(/n-checkbox--indeterminate/);
+    await expect(page.locator(dataTh)).toHaveCount(9); // 前导 2 + 数据 7
+
+    // 点全选 → 全显恢复
+    await page.locator('.col-settings-all .n-checkbox').click();
+    await expect(count).toHaveText('9/9');
+    await expect(page.locator(dataTh)).toHaveCount(11); // 前导 2 + 数据 9
+
+    // 再点全选（尽藏）→ 只保显示序首个可见列（固定左的名称），该列 checkbox 禁用（唯一可见守卫）
+    await page.locator('.col-settings-all .n-checkbox').click();
+    await expect(count).toHaveText('1/9');
+    await expect(page.locator(dataTh)).toHaveCount(3); // 前导 2 + 名称
+    await expect(page.locator('.col-settings-row[data-key="name"] .n-checkbox')).toHaveClass(/n-checkbox--disabled/);
+
+    // 搜索：按标题过滤（「价」→ 销售价 1 行；「名称」→ 名称 1 行；过滤不清空隐藏语义）
+    const search = page.locator('.col-settings-search input');
+    await search.fill('价');
+    await expect(page.locator('.col-settings-row')).toHaveCount(1);
+    await expect(page.locator('.col-settings-row').first()).toHaveAttribute('data-key', 'price');
+    await search.fill('名称');
+    await expect(page.locator('.col-settings-row')).toHaveCount(1);
+    await expect(page.locator('.col-settings-row').first()).toHaveAttribute('data-key', 'name');
+  });
+
+  test('面板位置墙（movable:false）：墙列不可拖、跨墙换位被拒（表头序不变）、菜单下移禁用', async ({ page }) => {
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    // 状态列是墙（demo 声明 movable:false）：手柄占位不可拖
+    const statusRow = page.locator('.col-settings-row[data-key="status"]');
+    await expect(statusRow.locator('.drag-handle')).toHaveClass(/is-placeholder/);
+
+    // 销售价行菜单：下移禁用（换位会挤动墙列状态）；上移可用（前一位库存数量可动）。
+    // naive 的 disabled 修饰类在 option-body 上（n-dropdown-option-body--disabled）
+    await page.locator('.col-settings-row[data-key="price"] .row-menu').click();
+    await expect(page.locator('.n-dropdown-option-body--disabled', { hasText: '下移' })).toHaveCount(1);
+    await expect(page.locator('.n-dropdown-option-body--disabled', { hasText: '上移' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // 拖「销售价」到状态列之后（跨墙意图）：@move 拖入即拒——松手还原，表头顺序不变
+    const before = await page.locator(`${DT} thead th`).allInnerTexts();
+    await dragPanelRow(page, 'price', 'status', true);
+    await expect(page.locator(`${DT} thead th`)).toHaveText(before);
+  });
+
+  test('面板重置含固定态：固定品牌后重置回声明固定集，按钮亮灭覆盖 pin 维度', async ({ page }) => {
+    await page.locator('#display-local button[aria-label="配置展示列"]').click();
+    const resetBtn = page.locator('.col-settings-head button', { hasText: '重置' });
+    await expect(resetBtn).toBeDisabled(); // 声明默认态（isAtDefault 现含 pin 维度）
+
+    // 菜单固定品牌到左侧 → 重置按钮亮
+    await page.locator('.col-settings-row[data-key="brand"] .row-menu').click();
+    await page.locator('.n-dropdown-option', { hasText: '固定在左侧' }).click();
+    const brandTh = page.locator(`${DT} thead th`, { hasText: '品牌' });
+    await expect(brandTh).toHaveClass(/is-pin-start/);
+    await expect(resetBtn).toBeEnabled();
+
+    // 重置 → 固定态回声明集（品牌回中心、名称左/操作右恢复）
+    await resetBtn.click();
+    await expect(brandTh).not.toHaveClass(/is-pin-start/);
+    await expect(page.locator(`${DT} thead th`, { hasText: '名称' })).toHaveClass(/is-pin-start/);
+    await expect(page.locator(`${DT} thead th`, { hasText: '操作' })).toHaveClass(/is-pin-end/);
+    await expect(resetBtn).toBeDisabled();
   });
 
   test('空态覆盖层（AG Grid overlay 同构）：?empty=1 无占位行、视口居中、不拦指针，表头保留', async ({ page }) => {

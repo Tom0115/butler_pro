@@ -399,6 +399,8 @@ const displayColumns: ProColumn[] = [
     title: '状态',
     width: 80,
     align: 'center',
+    // 位置墙载体（e2e）：状态列钉在中心区尾部，验证其他列拖拽/菜单移动不得挤动墙列
+    movable: false,
     format: (row) => (row.status === 'enabled' ? '启用' : '停用'),
   },
   // 操作列固定在右侧（slot：e2e 的 row-dblclick 豁免样板）

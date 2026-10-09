@@ -346,15 +346,58 @@ export function useTableEngine<Row extends ProRow>(options: {
     }));
   }
 
-  const isAtDefault = computed(() =>
-    isColumnsAtDefault(
-      table.store.get().columnOrder,
-      table.store.get().columnVisibility,
-      columnsOf(),
-    ),
+  // 面板三分区拖拽的全量提交（AG Grid Columns Tool Panel 范式）：order 与 pinning 必须一次
+  // 应用——固定列渲染序由 pinning 数组决定（displayColumns 的 take(pinning.start)），拆两个
+  // 写入会有半状态窗口（顺序已变、固定未变的瞬时渲染）。去重 + 未知 key 过滤作输入防线
+  function applyPanelLayout(zones: {
+    start: readonly string[];
+    center: readonly string[];
+    end: readonly string[];
+  }) {
+    const known = new Set(columnsOf().map((c) => c.key));
+    const clean = (keys: readonly string[]) => [...new Set(keys.filter((k) => known.has(k)))];
+    const start = clean(zones.start);
+    const end = clean(zones.end);
+    table.setColumnOrder([...start, ...clean(zones.center), ...end]);
+    table.setColumnPinning(() => ({ start, end }));
+  }
+
+  // 批量显隐（面板全选/尽藏）：整组替换 columnVisibility（隐藏集全量，含 defaultHidden 列的
+  // 解除）。至少一列可见防线与 toggleColumn 同口径——全藏请求保住当前首个可见列
+  function setHiddenColumns(keys: readonly string[]) {
+    const cols = orderedAllColumns.value;
+    const hideable = new Set(cols.filter((c) => c.hideable !== false).map((c) => c.key));
+    const next = new Set(keys.filter((k) => hideable.has(k)));
+    if (cols.every((c) => next.has(c.key))) {
+      const keep = visibleColumns.value[0]?.key ?? cols.find((c) => c.hideable !== false)?.key;
+      if (keep) next.delete(keep);
+    }
+    table.setColumnVisibility(() => {
+      const o: ColumnVisibilityState = {};
+      for (const k of next) o[k] = false;
+      return o;
+    });
+  }
+
+  // 默认态判定含固定列（声明式 fixed 集）——面板重置按钮的亮灭覆盖 pin 维度
+  function isPinningAtDefault(): boolean {
+    const init = initialPinning();
+    const cur = table.store.get().columnPinning;
+    return cur.start.join('\u0000') === init.start.join('\u0000') &&
+      cur.end.join('\u0000') === init.end.join('\u0000');
+  }
+
+  const isAtDefault = computed(
+    () =>
+      isColumnsAtDefault(
+        table.store.get().columnOrder,
+        table.store.get().columnVisibility,
+        columnsOf(),
+      ) && isPinningAtDefault(),
   );
 
-  // 重置 = 恢复默认展示集（defaultHidden + 定义顺序）；列宽不动（宽度有独立的拖拽/双击通道）
+  // 重置 = 恢复默认展示集（defaultHidden + 定义顺序 + 声明式固定）；列宽不动（宽度有独立
+  // 的拖拽/双击通道）
   function resetColumns() {
     if (isAtDefault.value) return;
     table.setColumnVisibility(() => {
@@ -363,6 +406,7 @@ export function useTableEngine<Row extends ProRow>(options: {
       return o;
     });
     table.setColumnOrder([]);
+    table.setColumnPinning(initialPinning());
   }
 
   // 列宽：TanStack columnSizing 为静止源（初值 = 持久化覆盖值）；拖拽/双击经 use-column-resize
@@ -441,6 +485,8 @@ export function useTableEngine<Row extends ProRow>(options: {
     setOrder,
     resetColumns,
     togglePin,
+    applyPanelLayout,
+    setHiddenColumns,
     pinOf,
     widthOf,
     commitWidths,

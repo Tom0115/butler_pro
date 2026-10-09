@@ -364,22 +364,43 @@ function syncStickyOnDragFrame(widths: Map<string, number>) {
   }
 }
 
-// 面板固定守卫（AG Grid pinned-width cap 同口径）：固定后总宽不得超过容器 − 50（中心地板），
-// 超限静默拒绝（与拖拽到上限即停同纪律）
-function onPanelPin(key: string, pos: 'start' | 'end' | null) {
-  if (pos) {
-    const cw = wrapEl.value?.clientWidth ?? 0;
-    const target = displayColumns.value.find((c) => c.key === key);
-    if (target && cw > 0) {
-      let sum = Number.parseFloat(engine.widthOf(target) ?? '') || 60;
-      for (const c of displayColumns.value) {
-        if (c.key === key || engine.pinOf(c.key) === false) continue;
-        sum += Number.parseFloat(engine.widthOf(c) ?? '') || 60;
-      }
-      if (sum > cw - PIN_CENTER_FLOOR) return;
-    }
+// 面板固定守卫谓词（AG Grid pinned-width cap 同口径）：固定后总宽不得超过容器 − 50
+//（中心地板）。面板 @move 阶段拖入即拒与行菜单禁用态共用本谓词；隐藏列/无容器宽时无从
+// 判定则放行（与旧 onPanelPin 行为一致）
+function canPinColumn(key: string, _pos: 'start' | 'end'): boolean {
+  const cw = wrapEl.value?.clientWidth ?? 0;
+  const target = displayColumns.value.find((c) => c.key === key);
+  if (!target || cw <= 0) return true;
+  let sum = Number.parseFloat(engine.widthOf(target) ?? '') || 60;
+  for (const c of displayColumns.value) {
+    if (c.key === key || engine.pinOf(c.key) === false) continue;
+    sum += Number.parseFloat(engine.widthOf(c) ?? '') || 60;
   }
+  return sum <= cw - PIN_CENTER_FLOOR;
+}
+
+// 面板单列固定（行菜单通道）：cap 超限静默拒绝（与拖拽到上限即停同纪律）
+function onPanelPin(key: string, pos: 'start' | 'end' | null) {
+  if (pos && !canPinColumn(key, pos)) return;
   engine.togglePin(key, pos);
+}
+
+// 面板三分区拖拽提交：@move 阶段 canPin 已拦，这里只兜拖拽途中容器收窄的竞态——pin 变化列
+// 复检 cap，超限者退回 center 尾（与 @move 拒绝的落点一致：留在未固定区）
+function onPanelLayout(zones: { start: string[]; center: string[]; end: string[] }) {
+  const curPin = new Map(engine.panelColumns.value.map((c) => [c.col.key, c.pinned] as const));
+  const start: string[] = [];
+  const end: string[] = [];
+  const bounced: string[] = [];
+  for (const k of zones.start) {
+    if (curPin.get(k) === 'start' || canPinColumn(k, 'start')) start.push(k);
+    else bounced.push(k);
+  }
+  for (const k of zones.end) {
+    if (curPin.get(k) === 'end' || canPinColumn(k, 'end')) end.push(k);
+    else bounced.push(k);
+  }
+  engine.applyPanelLayout({ start, center: [...zones.center, ...bounced], end });
 }
 
 // ---------------- 编辑域（entry；display 下装配闲置，激活入口不渲染）----------------
@@ -838,8 +859,11 @@ defineExpose({
                   :columns="engine.panelColumns.value"
                   :hidden-keys="engine.hiddenKeys.value"
                   :is-at-default="engine.isAtDefault.value"
+                  :can-pin="canPinColumn"
+                  :pin-enabled="!isEntry"
                   @toggle="engine.toggleColumn"
-                  @order="engine.setOrder"
+                  @layout="onPanelLayout"
+                  @hidden="engine.setHiddenColumns"
                   @reset="engine.resetColumns"
                   @pin="onPanelPin"
                 />

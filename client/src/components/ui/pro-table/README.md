@@ -26,6 +26,7 @@ features.ts           PRO_FEATURES 单例：columnSizing/Visibility/Ordering/Pin
 column-defs.ts        ProColumn → TanStack ColumnDef 转换（sortDescFirst:false 等）
 table-persistence.ts  列宽/显隐/顺序 localStorage（STORAGE_NS='butler-entry-table'，
                       与 EntryTable 旧 key 兼容——同 persistenceKey 值共享落盘）
+ColumnSettingsPanel.vue  「配置展示列」三分区面板（裸 SortableJS，见第 9 节）
 use-column-resize.ts  拖宽（rAF 直写 colgroup）/双击自适应/Shift 补偿/键盘微调
 use-active-cell.ts    激活格状态与键盘流（entry）
 use-suggest.ts + suggest-geometry.ts + ProSuggestLayer.vue   候选层（Teleport body+fixed，坑㊵）
@@ -121,8 +122,9 @@ decimal 列净化/归一与 MoneyInput 同源（`utils/money-input.ts`）；金�
 - 拖宽（AG Grid v36 源码语义）：手柄规格 8px 命中区、col-resize、刻度常显 2px × 35% 表头高/垂直居中/中性灰（前景 15% 混色，v36 原值；长度两轮走查定稿 35%——display 40px 表头 × 35% = 14px 恰为标题字高）、无 hover 变色（源主题零条交互态规则）——**display 画刻度；entry 满格线形态不画（2026-10-05 用户定稿：竖线即 affordance，AG Grid 结构层默认同款取舍），命中区与交互全保留，focus-visible 时恢复主色刻度**；键盘焦点刻度主色是超出 AG Grid 的可达性补充（手柄支持 ←→ 微调）。**末列（非右固定）手柄钳制为全内置**（is-last，right:0）：单表结构里绝对定位外伸计入可滚动区域，骑界 3px 会撑大 scrollWidth、滚到最右表格右缘与滚动条间留 3px 白缝（AG Grid 多容器手柄不在滚动元素内不付此代价）——命中区等宽整体内移、刻度贴边界位置不变，零损失。**手柄归属**：非右固定列**恒有**右缘手柄——末列也不例外（源码 resize 元素每列都在、唯一隐藏条件 resizable:false，无末列抑制；早期"末列右缘不挂"是 MUI/antd 派遗留，造成取消固定后的末列无任何调宽入口的功能死角，2026-10-03 修正）；**右固定列挂左缘**（.ag-grid-pinned-right-cells 定位规则同构，左缘手柄调的是固定列自己）且**拖拽方向取反**——拖左=加宽（normaliseResizeAmount 同款），键盘 ←→ 随侧镜像；首列左缘（表格外缘）不挂。**缝两侧手柄各归其半（seam split，2026-10-04）**：中心↔右固定的缝上两把手柄各骑界 ±3 会重叠 6px、右固定 z3 全胜致中心列仅剩 2px 有效区（用户复现拖拽冲突）——右邻是右固定列的右缘手柄收进本列（is-seam）、左缘手柄一律收进本列（left:0），缝处 16px 交互带左右各 8px 零重叠，两颗刻度相邻成 4px 双刻度（"此缝两侧可调"；2026-10-05 曾试各退 4px 留呼吸，用户否决回归连体）；中心列之间维持单柄骑界（一缝一柄无冲突，骑界给最大命中）。拖拽中无浮标（2026-10-03 移除）。rAF 直写 colgroup、实时跟手；双击 = 自适应内容宽（钳 [minWidth, 480]）；Shift+双击 = 重置回定义宽；Shift+拖拽 = 邻列补偿（总宽不变）。**固定列调宽上限**（AG Grid ResizeFeature 原公式）：左固定Σ+右固定Σ ≤ 容器宽 − 50（50 = 中心地板原值），拖拽逐帧判定超限忽略（到上限即停），键盘/双击自适应/面板固定切换同守卫。**同侧后续固定列 sticky 偏移拖拽帧实时跟随**（引擎偏移读静止源滞后到提交；onDragFrame 直写补齐，松手后绑定重渲染回写终值）。
 - 表头文字永不换行（AG Grid 同款）：`.pt-th-comp` flex 单行容器（.ag-header-cell-comp-wrapper 同构）+ `.pt-th-label` 单行截断省略号（hidden + ellipsis，.ag-header-cell-text 同款）——列窄容不下时显示 …，wrap 在 AG Grid 是显式 opt-in，默认不做；对齐列经 justify-content 承接（flex 子项不理 text-align）。正文 `.pt-text` 同为单行省略号。
 - 表格总宽不变式（AG Grid 模式，2026-10-03 用户定稿）：总宽 = max(容器宽, Σ列宽)，min-width = Σ 托底、width 放开。余量承接者是 **auto 列**——弹性列（页面显式声明，AG Grid flex 列同义）或**合成填充列**（皮肤在滚动区尾/首个右固定列前渲染的无名 auto 列，AG Grid 空白区等价；Vue 渲染、无 DOM 旁路），二者必居其一——fixed 布局对"列宽和 < 表宽"的分配是实现定义行为，缺 auto 列时浏览器按比例摊会把实际列宽摊离声明值、sticky 偏移随之错位。**拖拽只动本列，其他列纹丝不动**：增量/减量先由填充列（或弹性列）余量消化、耗尽才出滚动条（无跳变、右固定列永不脱离容器右缘）。组件绝不悄悄把数据列弹性化（上一版"最右非固定列当吸收列"已废弃——拖别的列它会跟着动，用户否决）。弹性列被拖宽/自适应物化为 px 后全表转全定宽，填充列自动上线；拖弹性列的物化基准 = 表头单元格实宽（`<col>` 无布局盒，rect 恒 0）。**填充列常驻 + 命令式 0/auto**（2026-10-04 首页复现修复，二阶段定稿）：填充格恒在行内（滚动区尾/右固定区前），宽度由 applyTableLayout 命令式切换——弹性列在场（未被拖）时 0px 让位，否则 auto 接管余量；拖唯一弹性列的会话里填充列实时吃余量（被拖列已物化 px），**拖拽全程满宽无空白、其他列纹丝不动、松手前后零跳变**。初版"会话钉宽"（width 钉 Σpx + 尾部空白）已退役。填充 <col> 无 :style 绑定 = 命令式写宽不经重渲染（坑㊿/51 防线）；行内格序换算（双击落点 / 拖拽帧 sticky 直写）恒定计入填充槽位（顺带收口"全定宽+右固定"组合下直写差一格的潜伏错位）；entry 满格线不落在 0 宽填充格（防 1px 双线）。
-- 面板：显隐勾选（末一个可隐藏列守卫）+ 拖拽排序（movable=false 是位置墙）+ 固定侧切换（NDropdown：固定在左侧/右侧/取消）。
-- 持久化：`butler-entry-table-widths:<key>` / `butler-entry-table-cols:<key>`（**与 EntryTable 同 key 兼容**，老用户列宽无缝继承）；「重置」回到列定义默认。
+- 面板（AG Grid Columns Tool Panel 三分区范式，2026-10-08 重构）：固定在左侧 / 未固定 / 固定在右侧三个可见分区，分区边界即固定语义——**拖列跨分区 = 固定切换**（AG Grid 同款一气呵成，替代旧"每行 pin 下拉两击"）、区内拖 = 调序。固定可行性由宿主 `canPin` 谓词（ProTable 的 pinned-width cap）在 onMove 阶段**拖入即拒**，行菜单的固定项同源禁用。**movable:false 才是位置墙**（自身无手柄、区内换位不得挤动它——闭区间检查，跨区插入不改变现有相对序无墙约束）；旧「固定列不可拖」规则随三分区退役（固定列区内可调固定顺序、拖回中分区 = 取消固定）。其余能力：显隐勾选（唯一可见列守卫）+ **全选三态**（尽藏保显示序首个可见列，引擎 `setHiddenColumns` 兜至少一列）+ **搜索**（列 ≥8 才出现，过滤态禁拖）+ **行选项菜单**（上移/下移 = 拖拽的键盘等价通道、固定三项 = 跨区拖的等价通道，entry 形态仅移动项——`pin-enabled` 接线）。拖拽层 = **裸 SortableJS 实例**（vue-draggable-plus 0.6.1 跨容器 v-model 回写缺陷，坑 60）：松手 onEnd 读 DOM 终态重建分区、Vue keyed 重渲染同序零跳动；分区容器住 popover 内容（display-directive:if），装配时机 = 分区容器 ref 回调（外层 onMounted 时容器不存在）、ref 函数按区预生成稳定引用。
+- 提交协议：跨区/调序统一走 `layout` 聚合事件（三区 keys 全量），引擎 `applyPanelLayout` **原子应用 order+pinning**（固定列渲染序由 pinning 数组决定，拆两个事件有半状态窗口）；宿主 onPanelLayout 对 pin 变化列复检 cap 兜拖拽中容器收窄的竞态（超限退回 center 尾）。
+- 持久化：`butler-entry-table-widths:<key>` / `butler-entry-table-cols:<key>`（**与 EntryTable 同 key 兼容**，老用户列宽无缝继承）；「重置」回到列定义默认（显隐 + 顺序 + 固定回声明集；`isAtDefault` 覆盖 order/显隐/固定三维度）。
 
 ## 10. 样式规格
 
@@ -138,4 +140,4 @@ display（规格对齐 shadcn Table 源码，2026-10-05 实抓映射）：**表�
 
 ## 12. e2e 护栏
 
-`pnpm e2e pro-table`（47 用例，自包含 webServer 5720+strictPort，免后端 mock 数据）：entry 组 27（键盘流/候选/校验/列宽持久化/固定行…）+ display 组 20（排序三态/选择跨页保持/remote 外抛/固定列阴影/面板固定/空态/加载/行双击/填充列/裁剪/缝split/弹性拖拽满宽）。`pnpm e2e entry-table` 已随 EntryTable 退役删除（2026-10-04，其 27 用例早已平移在本文件 entry 组）。
+`pnpm e2e pro-table`（53 用例，自包含 webServer 5720+strictPort，免后端 mock 数据）：entry 组 27（键盘流/候选/校验/列宽持久化/固定行…）+ display 组 26（排序三态/选择跨页保持/remote 外抛/固定列阴影/面板三分区拖入固定/全选尽藏/搜索过滤/位置墙/重置含固定态/空态/加载/行双击/填充列/裁剪/缝split/弹性拖拽满宽）。`pnpm e2e entry-table` 已随 EntryTable 退役删除（2026-10-04，其 27 用例早已平移在本文件 entry 组）。
