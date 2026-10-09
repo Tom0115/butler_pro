@@ -19,8 +19,12 @@ const props = withDefaults(
     /** 置顶"零售散客"选项（2026-09-28，散客可空场景 opt-in）：选中即回散客（emit null），
      *  空值时显示为选中态——解决"选了客户没法选回散客"。收付款等客户必选场景不传 */
     walkin?: boolean;
+    /** 置顶"全部"选项（2026-10-09，筛选场景 opt-in）：选中即回 null（不筛），空值显示为
+     *  选中态——筛选下拉"无筛选"态惯例（frontend.md：显式"全部"选项，替代占位符 + 清除）；
+     *  与 walkin 同改空值回显，不同时使用 */
+    allOption?: boolean;
   }>(),
-  { enabled: true, includeDisabled: false, allowCreate: false, walkin: false },
+  { enabled: true, includeDisabled: false, allowCreate: false, walkin: false, allOption: false },
 );
 
 const emit = defineEmits<{ 'update:value': [value: number | undefined] }>();
@@ -46,11 +50,12 @@ const baseOptions = computed(() => (data.value?.list ?? []).map((c) => ({ value:
 // 关键词不匹配"零售散客"时自动隐藏，无需手工参与
 const CREATE_PREFIX = 'create:';
 const WALKIN = 'walkin';
+const ALL = 'all';
 const keyword = ref('');
 const options = computed(() => {
-  const base = props.walkin
-    ? [{ value: WALKIN, label: '零售散客' }, ...baseOptions.value]
-    : baseOptions.value;
+  let base: Array<{ value: number | string; label: string }> = baseOptions.value;
+  if (props.walkin) base = [{ value: WALKIN, label: '零售散客' }, ...base];
+  if (props.allOption) base = [{ value: ALL, label: '全部' }, ...base];
   const kw = keyword.value.trim();
   if (!props.allowCreate || !kw) return base;
   const hit = baseOptions.value.some((o) => o.label.includes(kw));
@@ -68,8 +73,8 @@ const { mutateAsync: ensureAsync } = useMutation({
 });
 
 async function onUpdate(v: number | string | null) {
-  if (v === WALKIN) {
-    // 零售散客 = 散客（customerId 空语义），与 allow-clear 清空等价
+  if (v === WALKIN || v === ALL) {
+    // 零售散客 = 散客（customerId 空语义），与 allow-clear 清空等价；全部 = 不筛（同空语义）
     emit('update:value', undefined);
     return;
   }
@@ -91,7 +96,7 @@ async function onUpdate(v: number | string | null) {
 
 <template>
   <n-select
-    :value="value ?? (walkin ? WALKIN : null)"
+    :value="value ?? (walkin ? WALKIN : allOption ? ALL : null)"
     filterable
     :allow-clear="allowClear ?? false"
     :placeholder="placeholder"

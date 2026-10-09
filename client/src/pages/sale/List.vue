@@ -104,7 +104,8 @@ function applyDate() {
 // 开票筛选（D11，2026-10-08 标记终版）：全部 / 未开票 / 已开票。
 // 筛选下拉"无筛选"态惯例（2026-10-07 用户定稿）：显式"全部"选项（value 'all'，
 // formSnapshot 出口折叠为 undefined），不用"不限"占位符 + clearable——空态语义
-// 可见可点击；客户例外（远程搜索型，选项区被搜索结果占据，保留"全部客户"占位 + 清除）
+// 可见可点击；客户曾按"远程搜索型例外"走占位 + 清除，2026-10-09 用户点名回归显式
+// "全部"选项（CustomerSelect allOption 置顶哨兵，选中 = null 不筛，搜索时随过滤显隐）
 const invoiceFilter = ref<string | 'all'>('all');
 // 筛选展开态页面持有（行为归组件、布局归页面：SearchBar 只出开关，展开区本页渲染）
 const advOpen = ref(false);
@@ -536,9 +537,8 @@ const columns = computed<ProColumn[]>(() => [
           >
             <customer-select
               v-model:value="filterCustomerId"
-              allow-clear
+              all-option
               include-disabled
-              placeholder="全部客户"
               class="w-[160px]!"
             />
           </field-row>
