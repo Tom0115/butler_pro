@@ -9,7 +9,8 @@ import {
   SALES_ORDER_STATUS_NAMES,
 } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
-import { confirmWarning, toastSuccess, toastWarning } from '@/api/toast';
+import { confirmWithReason } from '@/composables/confirm-with-reason';
+import { toastSuccess, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { copyText } from '@/utils/clipboard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
@@ -82,17 +83,19 @@ const { mutate: cancelMutate } = useMutation({
   },
 });
 
-// 作废（2026-10-08 定稿：原因录入退役——警告确认即执行，留痕在操作日志）
+// 作废（2026-10-10 定稿：理由恢复为可填可不填——填了随操作日志留痕并在单头展示）
 function onCancel() {
   if (detail.value == null) return;
   const id = detail.value.id;
-  confirmWarning({
+  confirmWithReason({
     title: '作废销售单',
-    content: '作废后整单回滚库存，不可恢复。确认作废？',
+    content: '作废后整单回滚库存，不可恢复。',
+    placeholder: '作废理由（可不填）',
     okText: '确认作废',
-    onConfirm: () =>
+    required: false,
+    onConfirm: (reason) =>
       new Promise<void>((resolve, reject) => {
-        cancelMutate({ id, cancelReason: null }, { onSuccess: () => resolve(), onError: reject });
+        cancelMutate({ id, cancelReason: reason || null }, { onSuccess: () => resolve(), onError: reject });
       }),
   });
 }
@@ -156,6 +159,11 @@ async function onCopySheet() {
           >
             {{ SALES_ORDER_STATUS_NAMES[detail.status] }}
           </n-tag>
+          <!-- 作废原因（2026-10-10 理由恢复可选填，有值才展示） -->
+          <span
+            v-if="detail.status === 'cancelled' && detail.cancelReason"
+            class="text-sm text-error"
+          >作废原因：{{ detail.cancelReason }}</span>
         </div>
         <div class="mt-3 flex flex-wrap gap-x-[36px] gap-y-2 text-sm">
           <span>

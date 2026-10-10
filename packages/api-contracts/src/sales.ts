@@ -347,6 +347,8 @@ export const SaleReturnDtoSchema = z.object({
   remark: z.string().nullable(),
   operatorName: z.string(),
   createdAt: z.string(),
+  /** 作废原因（cancelled 单且有值时展示，2026-10-10 理由恢复可选填） */
+  cancelReason: z.string().nullable(),
   /** 编辑冲正重出的乐观锁版本（B3，对齐销售单） */
   updatedAt: z.string(),
   canCancel: z.boolean(),

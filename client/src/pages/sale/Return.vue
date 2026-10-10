@@ -19,7 +19,8 @@ import {
   useDateWindow,
   type DateShortcut,
 } from '@/composables/use-date-shortcuts';
-import { confirmWarning, toastSuccess, toastWarning } from '@/api/toast';
+import { toastSuccess, toastWarning } from '@/api/toast';
+import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { usePermission } from '@/composables/use-permission';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
@@ -164,9 +165,10 @@ function onMoreSelect(row: SaleReturnDto, key: string | number) {
   if (key === 'void') onVoid(row);
 }
 
-// ---- 作废（管理员，2026-10-09 对齐销售单：确认即执行，原因留操作日志） ----
+// ---- 作废（管理员，2026-10-10 定稿：理由恢复为可填可不填——填了随操作日志留痕，详情单头展示） ----
 const { mutate: cancelMutate } = useMutation({
-  mutationFn: (id: number) => saleReturnApi.saleReturnCancel({ id, cancelReason: null }),
+  mutationFn: (args: { id: number; cancelReason: string | null }) =>
+    saleReturnApi.saleReturnCancel(args),
   onSuccess: () => {
     toastSuccess('已作废（库存已回滚）');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
@@ -176,13 +178,15 @@ const { mutate: cancelMutate } = useMutation({
 
 function onVoid(row: SaleReturnDto) {
   if (!row.canCancel) return;
-  confirmWarning({
+  confirmWithReason({
     title: '作废退货单',
-    content: '作废后已回增的库存将被反向扣回，不可恢复。确认作废？',
+    content: '作废后已回增的库存将被反向扣回，不可恢复。',
+    placeholder: '作废理由（可不填）',
     okText: '确认作废',
-    onConfirm: () =>
+    required: false,
+    onConfirm: (reason) =>
       new Promise<void>((resolve, reject) => {
-        cancelMutate(row.id, { onSuccess: () => resolve(), onError: reject });
+        cancelMutate({ id: row.id, cancelReason: reason || null }, { onSuccess: () => resolve(), onError: reject });
       }),
   });
 }

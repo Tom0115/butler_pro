@@ -666,6 +666,8 @@ export class SaleReturnService {
       remark: row.remark,
       operatorName: row.operator.name,
       createdAt: formatDateTime(row.createdAt),
+      // 作废原因（cancelled 单展示用，2026-10-10 理由恢复可选填）
+      cancelReason: row.cancelReason,
       // 编辑冲正重出的乐观锁版本（B3）+ 编辑开关（铁律 10：未作废随时可改）
       updatedAt: formatDateTime(row.updatedAt),
       canCancel: row.status === 'completed',

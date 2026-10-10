@@ -8,10 +8,13 @@ import { isEffectiveLine, normTaxRate, type ReturnLine } from './use-return-line
  *  （退回单价即成交口径），列序 数量→单价→金额→税率→税额 与开单算式阅读序一致。
  *  税率/税额恒显（退货税率继承原单，无开票开关——退多少税是事实回滚不是本单意图）。
  *  自定义行（2026-10-10 灵活退货模型）：名称/规格/单位格只锁绑定行（productId 判据），
- *  手打名称行三格保持可编辑——只退钱不动库存 */
+ *  手打名称行三格保持可编辑——只退钱不动库存。
+ *  单价格参考（2026-10-10 对齐销售）：该客户上次价/零售价面板（priceSuggest），落格即弹
+ *  显式选用；进货价不进面板——退货定价参照卖出价不参照成本 */
 export function returnLineColumns(fns: {
   suggest: ProSuggest;
   taxRateSuggest: ProSuggest;
+  priceSuggest: ProSuggest;
 }): ProColumn[] {
   return [
     {
@@ -59,6 +62,8 @@ export function returnLineColumns(fns: {
       baselineBlankWhen: (row) => !isEffectiveLine(row as ReturnLine),
       warnZero: true,
       format: (row) => groupDigits(String((row as ReturnLine).unitPrice ?? '')),
+      // 单价格参考面板（2026-10-10 对齐销售）：该客户上次价/零售价，落格即弹、显式选用
+      suggest: fns.priceSuggest,
     },
     {
       key: 'amount',

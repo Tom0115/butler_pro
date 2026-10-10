@@ -6,7 +6,8 @@ defineOptions({ name: 'SaleReturnDetail' });
 import { NButton, NTag, NSpin } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { saleReturnApi } from '@/api/sales';
-import { confirmWarning, toastSuccess, toastWarning } from '@/api/toast';
+import { toastSuccess, toastWarning } from '@/api/toast';
+import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { usePermission } from '@/composables/use-permission';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
@@ -70,7 +71,8 @@ async function onPrint() {
 }
 
 const { mutate: cancelMutate } = useMutation({
-  mutationFn: (id: number) => saleReturnApi.saleReturnCancel({ id, cancelReason: null }),
+  mutationFn: (args: { id: number; cancelReason: string | null }) =>
+    saleReturnApi.saleReturnCancel(args),
   onSuccess: () => {
     toastSuccess('已作废（库存已回滚）');
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
@@ -81,13 +83,15 @@ const { mutate: cancelMutate } = useMutation({
 function onCancel() {
   if (detail.value == null) return;
   const id = detail.value.id;
-  confirmWarning({
+  confirmWithReason({
     title: '作废退货单',
-    content: '作废后已回增的库存将被反向扣回，不可恢复。确认作废？',
+    content: '作废后已回增的库存将被反向扣回，不可恢复。',
+    placeholder: '作废理由（可不填）',
     okText: '确认作废',
-    onConfirm: () =>
+    required: false,
+    onConfirm: (reason) =>
       new Promise<void>((resolve, reject) => {
-        cancelMutate(id, { onSuccess: () => resolve(), onError: reject });
+        cancelMutate({ id, cancelReason: reason || null }, { onSuccess: () => resolve(), onError: reject });
       }),
   });
 }
@@ -110,6 +114,11 @@ function onCancel() {
           >
             {{ detail.status === 'completed' ? '已确认' : '已作废' }}
           </n-tag>
+          <!-- 作废原因（2026-10-10 理由恢复可选填，有值才展示） -->
+          <span
+            v-if="detail.status === 'cancelled' && detail.cancelReason"
+            class="text-sm text-error"
+          >作废原因：{{ detail.cancelReason }}</span>
         </div>
         <div class="mt-3 flex flex-wrap gap-x-[36px] gap-y-2 text-sm">
           <span>

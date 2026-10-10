@@ -10,10 +10,11 @@
 // 自定义行（非库存商品）只退钱不动库存。tabKey 归一：四模式共用一签，页面内换单登记
 // 装载键不改 URL（坑 62 惯例，?from 直达与手选共用一签）。
 defineOptions({ name: 'SaleReturnCreate' });
-import { useMutation, useQueryClient } from '@tanstack/vue-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import { NButton, NDatePicker, NSelect } from 'naive-ui';
 import { ERR, TAX_RATE_OPTIONS } from '@butler/api-contracts';
+import type { SaleLastPriceItem } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
@@ -92,8 +93,6 @@ const taxRateSuggest: ProSuggest = {
   width: 180,
 };
 
-const columns = returnLineColumns({ suggest: nameSuggest, taxRateSuggest });
-
 // ---------------- 单据头：原销售单（远程搜索）+ 客户 ----------------
 const salesOrderId = ref<number | null>(null);
 const customerId = ref<number | null>(null);
@@ -101,6 +100,66 @@ const remark = ref('');
 // 退货日期（业务日期，2026-10-09 对齐销售 saleDate）：默认今天，可补录昨天退的单；
 // 不算草稿判据（默认值即合法值，与 POS 的 saleDate 同口径）
 const returnDate = ref(dayjs().format('YYYY-MM-DD'));
+
+// ---------------- 退回单价参考（2026-10-10 对齐销售单价格面板范式） ----------------
+// 该客户上次价（选客户才查，与 POS 同源 last-price 端点、同 key 共享缓存）+ 零售价；
+// 不放进货价——退货定价参照的是卖出价不是进货成本。显式选用直写 unitPrice（退货无
+// 折扣率，无折后联动）。散客/客户无成交时只余零售价参考行。
+// 【位置约束】本块消费 customerId（上 方声明）——勿上移到单据头之前（TDZ）
+const lastPriceProductIds = computed(() => {
+  const ids = new Set<number>();
+  for (const l of lines.value) if (l.productId != null) ids.add(l.productId);
+  return [...ids].sort((a, b) => a - b);
+});
+const { data: lastPriceData } = useQuery({
+  queryKey: computed(() => ['sale', 'last-price', customerId.value, lastPriceProductIds.value]),
+  queryFn: () =>
+    salesApi.saleLastPrice({
+      customerId: customerId.value as number,
+      productIds: lastPriceProductIds.value,
+    }),
+  enabled: computed(() => customerId.value != null && lastPriceProductIds.value.length > 0),
+});
+type UnitPriceSuggestItem = { kind: 'cust-last' | 'retail' | 'none'; label: string; price: string | null };
+const unitPriceSuggest: ProSuggest = {
+  search: (_keyword, row) => {
+    const line = row as ReturnLine;
+    if (line.productId == null) return [];
+    const items: UnitPriceSuggestItem[] = [];
+    const last =
+      customerId.value != null
+        ? (lastPriceData.value?.list ?? []).find((r: SaleLastPriceItem) => r.productId === line.productId)
+        : undefined;
+    if (last) {
+      items.push({
+        kind: 'cust-last',
+        label: `该客户上次价：${last.unitPrice} × ${String(Number(last.qty))} ${line.unit ?? ''}（${last.saleDate.slice(5)}）`,
+        price: last.unitPrice,
+      });
+    } else if (customerId.value != null) {
+      items.push({ kind: 'none', label: '该客户上次价：无成交', price: null });
+    }
+    items.push({
+      kind: 'retail',
+      label: `零售价：${line.price ?? '0.00'}`,
+      price: line.price ?? null,
+    });
+    return items;
+  },
+  itemKey: (it) => (it as UnitPriceSuggestItem).kind,
+  render: (it) => (it as UnitPriceSuggestItem).label,
+  onPick: (it, row) => {
+    const item = it as UnitPriceSuggestItem;
+    if (item.price == null) return; // 展示行（无成交）= 无操作，选中即纯跳格
+    (row as ReturnLine).unitPrice = item.price;
+  },
+  openOnActivate: true,
+  noInitialHighlight: true,
+  emptyText: '无价格参考（自定义行）',
+  width: 360,
+};
+
+const columns = returnLineColumns({ suggest: nameSuggest, taxRateSuggest, priceSuggest: unitPriceSuggest });
 
 const orderOptions = ref<Array<{ label: string; value: number }>>([]);
 const orderSearching = ref(false);
