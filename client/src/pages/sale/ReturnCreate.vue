@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import { NButton, NDatePicker, NSelect } from 'naive-ui';
 import { ERR, TAX_RATE_OPTIONS } from '@butler/api-contracts';
-import type { SaleLastPriceItem } from '@butler/api-contracts';
+import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
@@ -24,6 +24,7 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError, ProSuggest } from '@/components/ui/pro-table';
 import { registerTabGuard } from '@/composables/tab-guard';
+import { usePermission } from '@/composables/use-permission';
 import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney } from '@/utils/money';
@@ -77,6 +78,8 @@ const nameSuggest: ProSuggest = {
       line.listPrice = line.price;
       onReturnBaseChange(line);
     }
+    // 进货价快照：单价参考"进货价"行数据源（productSuggest 不写该字段，此处补捕获）
+    line.purchasePrice = (p as ProductDto).purchasePrice ?? null;
     if (index === lines.value.length - 1) lines.value.push(makeReturnLine());
   },
 };
@@ -106,11 +109,12 @@ const remark = ref('');
 // 不算草稿判据（默认值即合法值，与 POS 的 saleDate 同口径）
 const returnDate = ref(dayjs().format('YYYY-MM-DD'));
 
-// ---------------- 退回单价参考（挂单价格，2026-10-10 对齐销售单价格面板范式） ----------------
-// 该客户上次价（选客户才查，与 POS 同源 last-price 端点、同 key 共享缓存）→ 选用写入
-// 折后单价并反推折扣率；零售价 → 写入单价并按当前折扣率重算折后。不放进货价——
-// 退货定价参照的是卖出价不是进货成本。散客/客户无成交时只余零售价参考行。
+// ---------------- 退回单价参考（挂单价格，2026-10-10 对齐销售单价格面板三档范式） ----------------
+// 三档与销售开单完全一致：最近成交价（该客户维度，与 POS 同源 last-price 端点、同 key
+// 共享缓存；散客不查展示 0.00 展示行）/ 零售价（档案价）/ 进货价（product.cost 可见）。
+// 显式选用写入单价并按当前折扣率重算折后。散客/客户无成交时成交价行为 0.00 展示行。
 // 【位置约束】本块消费 customerId（上方声明）——勿上移到单据头之前（TDZ）
+const canSeeCost = usePermission().has('product.cost');
 const lastPriceProductIds = computed(() => {
   const ids = new Set<number>();
   for (const l of lines.value) if (l.productId != null) ids.add(l.productId);
@@ -125,45 +129,49 @@ const { data: lastPriceData } = useQuery({
     }),
   enabled: computed(() => customerId.value != null && lastPriceProductIds.value.length > 0),
 });
-type UnitPriceSuggestItem = { kind: 'cust-last' | 'retail' | 'none'; label: string; price: string | null };
-const unitPriceSuggest: ProSuggest = {
+type PriceSuggestItem = { kind: 'last' | 'retail' | 'purchase' | 'none'; label: string; price: string | null };
+const priceSuggest: ProSuggest = {
   search: (_keyword, row) => {
     const line = row as ReturnLine;
     if (line.productId == null) return [];
-    const items: UnitPriceSuggestItem[] = [];
+    const items: PriceSuggestItem[] = [];
     const last =
       customerId.value != null
         ? (lastPriceData.value?.list ?? []).find((r: SaleLastPriceItem) => r.productId === line.productId)
         : undefined;
     if (last) {
       items.push({
-        kind: 'cust-last',
-        label: `该客户上次价：${last.unitPrice} × ${String(Number(last.qty))} ${line.unit ?? ''}（${last.saleDate.slice(5)}）`,
+        kind: 'last',
+        label: `最近成交价：${last.unitPrice} × ${String(Number(last.qty))} ${line.unit ?? ''}（${last.saleDate.slice(5)}）`,
         price: last.unitPrice,
       });
-    } else if (customerId.value != null) {
-      items.push({ kind: 'none', label: '该客户上次价：无成交', price: null });
+    } else {
+      items.push({ kind: 'none', label: '最近成交价：0.00', price: null });
     }
     items.push({
       kind: 'retail',
       label: `零售价：${line.price ?? '0.00'}`,
       price: line.price ?? null,
     });
+    // 进货价行按 product.cost 显隐（服务端对无权限者已把 purchasePrice 置 null，此处第二道闸；
+    // 有权限但未设置时展示 0.00、选用不写值）——退货定价参照卖出价，进货价仅作对照
+    if (canSeeCost) {
+      items.push({
+        kind: 'purchase',
+        label: `进货价：${line.purchasePrice ?? '0.00'}`,
+        price: line.purchasePrice ?? null,
+      });
+    }
     return items;
   },
-  itemKey: (it) => (it as UnitPriceSuggestItem).kind,
-  render: (it) => (it as UnitPriceSuggestItem).label,
+  itemKey: (it) => (it as PriceSuggestItem).kind,
+  render: (it) => (it as PriceSuggestItem).label,
   onPick: (it, row) => {
-    const item = it as UnitPriceSuggestItem;
-    if (item.price == null) return; // 展示行（无成交）= 无操作，选中即纯跳格
+    const item = it as PriceSuggestItem;
+    if (item.price == null) return; // 展示行（0.00）= 无操作，选中即纯跳格
     const line = row as ReturnLine;
-    if (item.kind === 'retail') {
-      line.listPrice = item.price; // 零售价 = 单价锚
-      onReturnBaseChange(line);
-    } else {
-      line.unitPrice = item.price; // 上次价 = 折后锚，反推折扣率
-      onReturnUnitPriceChange(line);
-    }
+    line.listPrice = item.price; // 参考价写入单价（面价锚），折后按当前折扣率重算
+    onReturnBaseChange(line);
   },
   openOnActivate: true,
   noInitialHighlight: true,
@@ -174,7 +182,7 @@ const unitPriceSuggest: ProSuggest = {
 const columns = returnLineColumns({
   suggest: nameSuggest,
   taxRateSuggest,
-  priceSuggest: unitPriceSuggest,
+  priceSuggest,
   onBaseChange: onReturnBaseChange,
   onUnitPriceChange: onReturnUnitPriceChange,
 });
