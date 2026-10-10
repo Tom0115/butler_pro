@@ -359,7 +359,7 @@ async function onCopySheet() {
         type="primary"
         @click="router.push(`/sale/pos?edit=${detail!.id}`)"
       >
-        编辑
+        修改
       </n-button>
     </template>
   </doc-shell>

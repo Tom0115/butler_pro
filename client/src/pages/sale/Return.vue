@@ -3,7 +3,9 @@ defineOptions({ name: 'SaleReturn' });
 import ListShell from '@/components/shells/ListShell.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
-import { NButton, NCheckbox, NDatePicker, NSelect, NTag } from 'naive-ui';
+import { NButton, NCheckbox, NDatePicker, NDropdown, NSelect, NTag } from 'naive-ui';
+import type { DropdownOption } from 'naive-ui';
+import { h } from 'vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { SaleReturnDto, SaleReturnListQuery } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
@@ -146,6 +148,20 @@ function listQueryParams(p: number, ps: number): SaleReturnListQuery {
       ? { dateFrom: applied.value.dateRange[0], dateTo: applied.value.dateRange[1] }
       : {}),
   };
+}
+
+// 操作列（2026-10-10 对齐商品列表分层模式，与销售列表同构）：查看/修改/打印 高频内联
+//（顺序固定：查看、修改、打印），作废收「更多」下拉；作废行 = 查看/复制退货 平铺。
+// 「更多」按行动态生成：已确认行 = 作废（仅管理员，红字——坑 56：NDropdown 选项体
+// 不吃外部 class，函数式 label 自绘）；作废行无菜单项（复制退货已内联平铺）
+function moreOptionsOf(row: SaleReturnDto): DropdownOption[] {
+  if (row.status !== 'completed') return [];
+  if (!canVoid) return [];
+  return [{ label: () => h('span', { class: 'text-error' }, '作废'), key: 'void' }];
+}
+
+function onMoreSelect(row: SaleReturnDto, key: string | number) {
+  if (key === 'void') onVoid(row);
 }
 
 // ---- 作废（管理员，2026-10-09 对齐销售单：确认即执行，原因留操作日志） ----
@@ -308,7 +324,7 @@ const columns = computed<ProColumn[]>(() => [
   {
     key: 'actions',
     title: '操作',
-    width: 110,
+    width: 150,
     align: 'center',
     fixed: 'right',
     slot: 'actions',
@@ -520,21 +536,28 @@ const columns = computed<ProColumn[]>(() => [
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <!-- .stop：操作列按钮不触发行点击主从。已确认 = 打印/编辑/作废；作废行一键
-             「复制退货」（2026-10-10 对齐销售"复制开单"：错单作废重开场景给死单真实动作） -->
+        <!-- .stop：操作列按钮不触发行点击主从。已确认 = 查看/修改/打印 + 更多（作废）；
+             作废行 = 查看/复制退货 平铺（错单作废重开场景——真实动作不藏菜单） -->
         <span
           class="inline-flex items-center gap-2"
           @click.stop
         >
           <n-button
-            v-if="row.status === 'cancelled'"
             text
             type="primary"
             size="small"
-            title="按此单明细重开一张退货单"
-            @click="router.push(`/sale/return-create?copyFrom=${row.id}`)"
+            @click="openDetail(row.id)"
           >
-            复制退货
+            查看
+          </n-button>
+          <n-button
+            v-if="row.canEdit"
+            text
+            type="primary"
+            size="small"
+            @click="router.push(`/sale/return-create?edit=${row.id}`)"
+          >
+            修改
           </n-button>
           <n-button
             v-if="row.status === 'completed'"
@@ -546,23 +569,29 @@ const columns = computed<ProColumn[]>(() => [
             打印
           </n-button>
           <n-button
-            v-if="row.canEdit"
+            v-if="row.status === 'cancelled'"
             text
             type="primary"
             size="small"
-            @click="router.push(`/sale/return-create?edit=${row.id}`)"
+            title="按此单明细重开一张退货单"
+            @click="router.push(`/sale/return-create?copyFrom=${row.id}`)"
           >
-            编辑
+            复制退货
           </n-button>
-          <n-button
-            v-if="row.canCancel && canVoid"
-            text
-            type="error"
-            size="small"
-            @click="onVoid(row)"
+          <n-dropdown
+            v-if="moreOptionsOf(row).length > 0"
+            trigger="click"
+            :options="moreOptionsOf(row)"
+            @select="(key: string | number) => onMoreSelect(row, key)"
           >
-            作废
-          </n-button>
+            <n-button
+              text
+              type="primary"
+              size="small"
+            >
+              更多
+            </n-button>
+          </n-dropdown>
         </span>
       </template>
     </pro-table>

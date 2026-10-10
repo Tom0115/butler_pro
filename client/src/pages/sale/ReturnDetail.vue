@@ -236,7 +236,7 @@ function onCancel() {
         v-if="detail?.canEdit"
         @click="router.push(`/sale/return-create?edit=${detail.id}`)"
       >
-        编辑
+        修改
       </n-button>
       <n-button
         v-if="detail?.status === 'completed'"

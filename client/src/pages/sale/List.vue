@@ -8,9 +8,12 @@ import {
   NButton,
   NCheckbox,
   NDatePicker,
+  NDropdown,
   NSelect,
   NTag,
 } from 'naive-ui';
+import type { DropdownOption } from 'naive-ui';
+import { h } from 'vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   SALES_ORDER_STATUS_NAMES,
@@ -359,9 +362,31 @@ function statusViewOf(row: ProRow): {
   return { type: SALES_STATUS_COLOR[v!], text: SALES_ORDER_STATUS_NAMES[v!] };
 }
 
-// 行内动作（2026-10-08 定稿：⋯ 菜单退役、四键平铺）：编辑/打印/开票标记（短文案，
-// title 全义：未开 → "开票"，已开 → "撤销"）/作废（红，仅管理员）。
-// 退货入口收敛到详情页（低频且要挑商品明细，列表行点击心智留给主从联动）
+// 行内动作（2026-10-10 对齐商品列表分层模式，推翻同日四键平铺）：查看/修改/打印 高频
+// 内联（顺序固定：查看、修改、打印；"编辑"更名"修改"对齐商品语义），低频（开票标记/
+// 作废）收「更多」下拉按行动态生成；作废行 = 查看/复制开单 平铺（真实动作不藏菜单）
+// 操作列「更多」下拉：已出库行 = 标记开票/取消开票标记（全义）+ 作废（仅管理员，红字
+// ——坑 56：NDropdown 选项体不吃外部 class，函数式 label 自绘节点）；作废行无菜单项
+function moreOptionsOf(row: ProRow): DropdownOption[] {
+  const r = row as SalesOrderDto;
+  if (r.status !== 'completed') return [];
+  const options: DropdownOption[] = [
+    {
+      label: r.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记开票',
+      key: 'invoice',
+    },
+  ];
+  if (canVoid) {
+    options.push({ label: () => h('span', { class: 'text-error' }, '作废'), key: 'void' });
+  }
+  return options;
+}
+
+function onMoreSelect(row: ProRow, key: string | number) {
+  if (key === 'invoice') onInvoiceToggle(row);
+  else if (key === 'void') onCancel(row.id as number);
+}
+
 function onInvoiceToggle(row: ProRow) {
   const r = row as SalesOrderDto;
   invoiceMutate({
@@ -430,11 +455,11 @@ const columns = computed<ProColumn[]>(() => [
   },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'creatorName', title: '开单人', width: 90, defaultHidden: true },
-  // 行内四键平铺（2026-10-08 ⋯ 菜单退役）：编辑/打印/开票/作废；退货入口在详情页
+  // 行内操作列（固定右侧）：内联高频 + 「更多」下拉低频，见 moreOptionsOf 注释
   {
     key: 'actions',
     title: '操作',
-    width: 170,
+    width: 150,
     align: 'center',
     fixed: 'right',
     slot: 'actions',
@@ -660,23 +685,20 @@ const columns = computed<ProColumn[]>(() => [
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <!-- .stop：操作列按钮不触发行点击主从。已出库四键（编辑/打印/开票/作废，2026-10-08
-             ⋯ 菜单退役）；作废行一键"复制开单"（2026-10-08 定稿：错单作废重开场景——空格
-             别扭的解法是给死单一个真实动作，而非置灰/占位）；开票短文案（未开→开票 /
-             已开→撤销），title 悬浮全义 -->
+        <!-- .stop：操作列按钮不触发行点击主从。已出库 = 查看/修改/打印 + 更多（开票/作废）；
+             作废行 = 查看/复制开单（错单作废重开场景——真实动作平铺不藏菜单；详情页
+             复制开单同口径放行作废单） -->
         <span
           class="inline-flex items-center gap-2"
           @click.stop
         >
           <n-button
-            v-if="row.status === 'cancelled'"
             text
             type="primary"
             size="small"
-            title="按此单明细重开一张新单"
-            @click="router.push(`/sale/pos?copyFrom=${row.id}`)"
+            @click="openDetail(row.id)"
           >
-            复制开单
+            查看
           </n-button>
           <n-button
             v-if="row.canEdit"
@@ -685,7 +707,7 @@ const columns = computed<ProColumn[]>(() => [
             size="small"
             @click="router.push(`/sale/pos?edit=${row.id}`)"
           >
-            编辑
+            修改
           </n-button>
           <n-button
             v-if="row.status === 'completed'"
@@ -697,24 +719,29 @@ const columns = computed<ProColumn[]>(() => [
             打印
           </n-button>
           <n-button
-            v-if="row.canEdit"
+            v-if="row.status === 'cancelled'"
             text
             type="primary"
             size="small"
-            :title="row.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记已开票'"
-            @click="onInvoiceToggle(row)"
+            title="按此单明细重开一张新单"
+            @click="router.push(`/sale/pos?copyFrom=${row.id}`)"
           >
-            {{ row.invoiceStatus === 'invoiced' ? '撤销' : '开票' }}
+            复制开单
           </n-button>
-          <n-button
-            v-if="row.canCancel && canVoid"
-            text
-            type="error"
-            size="small"
-            @click="onCancel(row.id)"
+          <n-dropdown
+            v-if="moreOptionsOf(row).length > 0"
+            trigger="click"
+            :options="moreOptionsOf(row)"
+            @select="(key: string | number) => onMoreSelect(row, key)"
           >
-            作废
-          </n-button>
+            <n-button
+              text
+              type="primary"
+              size="small"
+            >
+              更多
+            </n-button>
+          </n-dropdown>
         </span>
       </template>
     </pro-table>
