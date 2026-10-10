@@ -155,12 +155,14 @@ test.describe.serial('退货流程业务契约', () => {
       remark: 'e2e 编辑冲正 40→10',
       confirmOverReturn: true, // 余量按最新账面算，编辑自己被剔除后 40 仍超 30 → 直接确认态
       expectedUpdatedAt: d.data.updatedAt,
-      items: [{ productId, name: null, unit: null, spec: null, qty: '10', unitPrice: UNIT_PRICE, taxRate: 0 }],
+      // 计算器结构：unitPrice 提交折后价（10）、折扣率 80 仅存档（服务端金额 = qty × 折后）
+      items: [{ productId, name: null, unit: null, spec: null, qty: '10', unitPrice: '10', discountRate: 80, taxRate: 0 }],
     };
     const u = await api(page, '/sale/return/update', updateBody);
     expect(u.code).toBe('OK');
     expect(u.data.returnAmount).toBe('100.00');
     expect(u.data.printed).toBe(false); // 编辑重出复位
+    expect(u.data.items[0].discountRate).toBe(80); // 折扣率存档
     // 库存：115 − 40（冲正）+ 10（重出）= 85
     await expect(stockOf(page)).resolves.toBe('85.00');
     // 原单"本单已退"= 10

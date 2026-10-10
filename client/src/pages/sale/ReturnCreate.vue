@@ -26,10 +26,12 @@ import type { ProCellError, ProSuggest } from '@/components/ui/pro-table';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
-import { cmpMoney, ratioPriceText, sumText } from '@/utils/money';
+import { cmpMoney } from '@/utils/money';
 import { returnLineColumns } from './return-line-columns';
 import {
   makeReturnLine,
+  onReturnBaseChange,
+  onReturnUnitPriceChange,
   returnCellMarks,
   returnItemsOf,
   useReturnLines,
@@ -63,15 +65,18 @@ const proCellErrors = computed<ProCellError[]>(() =>
   }),
 );
 
-// 商品候选：productSuggest 标准字段写入 + 退货语义（现售价 → 退回单价的兜底起点——
-// 仅手选行走到这里；原单带入行的退回价走整单优惠折算）；末行选品追加空行续录
+// 商品候选：productSuggest 标准字段写入 + 退货语义（档案零售价 → 面价；末行选品追加空行续录）
 const baseSuggest = productSuggest({ price: 'salePrice' });
 const nameSuggest: ProSuggest = {
   ...baseSuggest,
   onPick: (p, row, index) => {
     baseSuggest.onPick?.(p, row, index);
     const line = row as ReturnLine;
-    if (line.price != null && line.price !== '') line.unitPrice = line.price;
+    // 面价 = 档案零售价（计算器输入），折后 = 面价 × 当前折扣率（默认 100）
+    if (line.price != null && line.price !== '') {
+      line.listPrice = line.price;
+      onReturnBaseChange(line);
+    }
     if (index === lines.value.length - 1) lines.value.push(makeReturnLine());
   },
 };
@@ -101,11 +106,11 @@ const remark = ref('');
 // 不算草稿判据（默认值即合法值，与 POS 的 saleDate 同口径）
 const returnDate = ref(dayjs().format('YYYY-MM-DD'));
 
-// ---------------- 退回单价参考（2026-10-10 对齐销售单价格面板范式） ----------------
-// 该客户上次价（选客户才查，与 POS 同源 last-price 端点、同 key 共享缓存）+ 零售价；
-// 不放进货价——退货定价参照的是卖出价不是进货成本。显式选用直写 unitPrice（退货无
-// 折扣率，无折后联动）。散客/客户无成交时只余零售价参考行。
-// 【位置约束】本块消费 customerId（上 方声明）——勿上移到单据头之前（TDZ）
+// ---------------- 退回单价参考（挂面价格，2026-10-10 对齐销售单价格面板范式） ----------------
+// 该客户上次价（选客户才查，与 POS 同源 last-price 端点、同 key 共享缓存）→ 选用写入
+// 折后单价并反推折扣率；零售价（面价）→ 写入面价并按当前折扣率重算折后。不放进货价——
+// 退货定价参照的是卖出价不是进货成本。散客/客户无成交时只余零售价参考行。
+// 【位置约束】本块消费 customerId（上方声明）——勿上移到单据头之前（TDZ）
 const lastPriceProductIds = computed(() => {
   const ids = new Set<number>();
   for (const l of lines.value) if (l.productId != null) ids.add(l.productId);
@@ -141,7 +146,7 @@ const unitPriceSuggest: ProSuggest = {
     }
     items.push({
       kind: 'retail',
-      label: `零售价：${line.price ?? '0.00'}`,
+      label: `零售价（面价）：${line.price ?? '0.00'}`,
       price: line.price ?? null,
     });
     return items;
@@ -151,7 +156,14 @@ const unitPriceSuggest: ProSuggest = {
   onPick: (it, row) => {
     const item = it as UnitPriceSuggestItem;
     if (item.price == null) return; // 展示行（无成交）= 无操作，选中即纯跳格
-    (row as ReturnLine).unitPrice = item.price;
+    const line = row as ReturnLine;
+    if (item.kind === 'retail') {
+      line.listPrice = item.price; // 零售价 = 面价锚
+      onReturnBaseChange(line);
+    } else {
+      line.unitPrice = item.price; // 上次价 = 折后锚，反推折扣率
+      onReturnUnitPriceChange(line);
+    }
   },
   openOnActivate: true,
   noInitialHighlight: true,
@@ -159,7 +171,13 @@ const unitPriceSuggest: ProSuggest = {
   width: 360,
 };
 
-const columns = returnLineColumns({ suggest: nameSuggest, taxRateSuggest, priceSuggest: unitPriceSuggest });
+const columns = returnLineColumns({
+  suggest: nameSuggest,
+  taxRateSuggest,
+  priceSuggest: unitPriceSuggest,
+  onBaseChange: onReturnBaseChange,
+  onUnitPriceChange: onReturnUnitPriceChange,
+});
 
 const orderOptions = ref<Array<{ label: string; value: number }>>([]);
 const orderSearching = ref(false);
@@ -189,8 +207,9 @@ function ensureOrderOption(id: number, label: string) {
 }
 
 // 选单（手动或 ?from 直达）：带出客户与全部明细（含自定义行——非库存商品行只退钱不动
-// 库存，2026-10-10 起不再过滤）——退回价默认原售价，原单有整单优惠时按 净额/折前 比例
-// 折算（对齐实际应收）；税率继承原销售行；数量带原售量由用户核对改小。带出后行可删可改
+// 库存）——价格三段按原行条款带出（面价 = 原行面价快照、折扣率 = 原行折扣率、折后 =
+// 原行折后价）；原单有整单优惠时**不自动摊销**（2026-10-10 定稿：系统做计算器人做判断，
+// 是否让出优惠份额由开单员参照原单实付自定折扣率）；税率继承原销售行。带出后行可删可改
 // 可再加行（原单关联纯辅助，不是退货范围边界）。全空明细保一条空行垫底防表体空白
 // （ProTable 对空 data 不渲染任何行）
 let loadedKey = '';
@@ -206,8 +225,6 @@ async function loadOrder(id: number) {
     toastInfo(`原单 ${d.orderNo} 无明细，可手动添加商品`);
     return;
   }
-  const hasDiscount = cmpMoney(d.discountAmount, '0') > 0;
-  const grossTotal = sumText(d.totalAmount, d.discountAmount);
   const hasCustom = items.some((it) => it.productId == null);
   lines.value = items.map((it) =>
     makeReturnLine({
@@ -218,13 +235,15 @@ async function loadOrder(id: number) {
       spec: it.spec ?? '',
       unit: it.unitName ?? '',
       qty: it.qty,
-      unitPrice: ratioPriceText(it.unitPrice, d.totalAmount, grossTotal),
+      listPrice: it.listPrice ?? it.unitPrice,
+      discountRate: it.discountRate,
+      unitPrice: it.unitPrice,
       taxRate: it.taxRate,
     }),
   );
   cellErrors.value = {};
   toastInfo(
-    `${hasDiscount ? `已带入原单 ${d.orderNo} 的明细（退回价已按整单优惠 ${money(d.discountAmount)} 折算）` : `已带入原单 ${d.orderNo} 的明细`}${hasCustom ? '，含非库存商品行（只退钱不动库存）' : ''}，请核对退回数量`,
+    `已带入原单 ${d.orderNo} 的明细${hasCustom ? '，含非库存商品行（只退钱不动库存）' : ''}，请核对退回数量与折扣率`,
   );
 }
 
@@ -319,6 +338,9 @@ function applyReturnDetail(d: Awaited<ReturnType<typeof saleReturnApi.saleReturn
       spec: it.spec ?? '',
       unit: it.unitName ?? '',
       qty: it.qty,
+      // 面价 = 折后价、折扣率 100：金额数学等价且零漂移（退货明细不存面价，编辑从折后重构）
+      listPrice: it.unitPrice,
+      discountRate: 100,
       unitPrice: it.unitPrice,
       taxRate: it.taxRate,
     }),

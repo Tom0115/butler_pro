@@ -318,8 +318,10 @@ export const SaleReturnItemDtoSchema = z.object({
   spec: z.string().nullable(),
   unitName: z.string().nullable(),
   qty: moneyDtoSchema(),
-  /** 退回单价（默认原售价按整单优惠比例折算，可改） */
+  /** 折后退回单价（= 面价 × 折扣率，最终退回口径；canonical 两位文本） */
   unitPrice: moneyDtoSchema(),
+  /** 折扣率存档（0.01–100，默认 100 = 无折扣；计算器结构对齐销售明细） */
+  discountRate: z.number(),
   /** 行不含税金额 = round2(qty × unitPrice) */
   amount: moneyDtoSchema(),
   /** 行级税率（从原销售行继承；0 = 不加收） */
@@ -386,8 +388,10 @@ export const SaleReturnItemInputSchema = z.object({
   /** 自定义行名称（productId 为空时必填，服务端校验；标准行忽略） */
   name: z.string().max(100).nullable().default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
-  /** 退回单价（默认 = 原售价按整单优惠 净额/折前 比例折算；手选行 = 现售价；可改） */
+  /** 折后退回单价（= 面价 × 折扣率 的计算结果，最终退回口径，可改；开单端计算器联动） */
   unitPrice: amount('单价必须是数字'),
+  /** 折扣率存档（0.01–100，默认 100 = 无折扣；面价×折扣率=折后 的计算器结构对齐销售明细） */
+  discountRate: discountRateSchema().default(100),
   /** 自定义行单位（可选；标准行忽略） */
   unit: z.string().max(20).nullable().default(null),
   /** 自定义行规格型号（可选；标准行忽略） */

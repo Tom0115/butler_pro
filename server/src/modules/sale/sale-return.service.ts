@@ -82,7 +82,10 @@ interface ReturnLine {
   /** 行级聚合搜索快照（行创建时点定格，冻结派生） */
   searchText: string;
   qty: string;
+  /** 折后退回单价（面价×折扣率的结果，最终退回口径） */
   unitPrice: string;
+  /** 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣） */
+  discountRate: string;
   taxRate: string;
   amount: string;
   taxAmount: string;
@@ -240,6 +243,7 @@ export class SaleReturnService {
       const qty = qtyText(i.qty);
       const unitPrice = moneyText(i.unitPrice);
       const taxRate = i.taxRate.toFixed(2);
+      const discountRate = i.discountRate.toFixed(2);
       if (i.productId == null) {
         const name = (i.name ?? '').trim();
         const unitName = i.unit?.trim() || null;
@@ -255,6 +259,7 @@ export class SaleReturnService {
           searchText: buildItemSearchText({ name, spec, unit: unitName }),
           qty,
           unitPrice,
+          discountRate,
           taxRate,
           amount,
           taxAmount,
@@ -280,6 +285,7 @@ export class SaleReturnService {
         }),
         qty,
         unitPrice,
+        discountRate,
         taxRate,
         amount,
         taxAmount,
@@ -357,6 +363,8 @@ export class SaleReturnService {
                   searchText: l.searchText,
                   qty: l.qty,
                   unitPrice: l.unitPrice,
+                  // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
+                  discountRate: l.discountRate,
                   amount: l.amount,
                   // 行级税率（原单带入的行继承原行、手选/自定义行默认 0）；税额服务端算
                   taxRate: l.taxRate,
@@ -489,6 +497,8 @@ export class SaleReturnService {
               searchText: l.searchText,
               qty: l.qty,
               unitPrice: l.unitPrice,
+              // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
+              discountRate: l.discountRate,
               amount: l.amount,
               taxRate: l.taxRate,
               taxAmount: l.taxAmount,
@@ -684,6 +694,8 @@ export class SaleReturnService {
         unitName: i.unitName ?? i.product?.unit?.name ?? null,
         qty: qtyText(i.qty),
         unitPrice: moneyText(i.unitPrice),
+        // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
+        discountRate: Number(i.discountRate),
         amount: moneyText(i.amount),
         taxRate: Number(i.taxRate),
         taxAmount: moneyText(i.taxAmount),

@@ -143,8 +143,11 @@ model SaleReturnItem {
   // 自定义行 = 手打名/规格/单位。冻结派生——档案后续改名不回填，编辑重建行时刷新
   searchText    String?         @map("search_text")
   qty           Decimal         @db.Decimal(12, 2)
-  unitPrice     Decimal         @map("unit_price") @db.Decimal(12, 2) // 退回单价（默认原售价按整单优惠比例折算，可改）
-  amount        Decimal         @db.Decimal(12, 2) // = round2(qty × unitPrice)（不含税口径）
+  unitPrice     Decimal         @map("unit_price") @db.Decimal(12, 2) // 退回单价（面价×折扣率的折后价，最终退回口径，可改）
+  // 折扣率存档（2026-10-10 对齐销售明细：面价×折扣率=折后的计算器结构）；默认 100 = 无折扣，
+  // 存量行默认 100 数学等价（原退回单价即折后价）
+  discountRate  Decimal         @default(100) @map("discount_rate") @db.Decimal(5, 2)
+  amount        Decimal         @db.Decimal(12, 2) // = round2(qty × unitPrice)（折后口径，不含税）
   taxRate       Decimal         @default(0) @map("tax_rate") @db.Decimal(5, 2) // 行级税率（自由输入 0–100 两位小数；退回行继承原销售行；0 = 不加收）
   taxAmount     Decimal         @default(0) @map("tax_amount") @db.Decimal(12, 2) // 行税额快照 = round2(amount × rate/100)；退款金额合计为价税合计口径（2026-09-26）
 

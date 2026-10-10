@@ -1,11 +1,13 @@
 import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
-import { cmpMoney, lineAmountText, sumText, taxText } from '@/utils/money';
+import { cmpMoney, discountPriceText, discountRateOf, lineAmountText, sumText, taxText } from '@/utils/money';
 
-/** 退货行状态（金额/数量为 canonical 文本，money.md string 模式；税率为百分比 number）。
- *  extends ProRow = 行对象即表格行。price 是商品候选 onPick 的写入位（ProductLineFields
- *  契约），退回单价权威字段是 unitPrice——onPick 包装层搬运 */
+/** 退货行状态（金额/数量为 canonical 文本，money.md string 模式；税率/折扣率为百分比 number）。
+ *  价格三段计算器（2026-10-10 对齐销售开单）：listPrice = 面价（档案价/原单面价，可改）、
+ *  discountRate = 折扣率（原条款，默认 100 = 无折扣）、unitPrice = 折后退回单价（= 面价×率，
+ *  最终退回口径）。price 是商品候选 onPick 的写入位（ProductLineFields 契约），装载时搬运
+ *  到 listPrice */
 export interface ReturnLine extends ProRow {
   key: number;
   productId?: number;
@@ -15,20 +17,32 @@ export interface ReturnLine extends ProRow {
   spec?: string | null;
   unit?: string | null;
   price?: string;
+  /** 面价（档案价/原单面价，计算器输入） */
+  listPrice?: string | null;
+  /** 折扣率（原条款，100 = 无折扣） */
+  discountRate: number;
   qty: string | null;
-  /** 退回单价（原单带入 = 原售价按整单优惠比例折算；手选行 = 现售价；可改） */
+  /** 折后退回单价（= 面价 × 折扣率，最终退回口径，可改） */
   unitPrice: string | null;
-  /** 行级税率（原单带入行继承原销售行；手选行默认 0 = 不加收——退客户一并退税） */
+  /** 行级税率（原单带入行继承原销售行；手选/自定义行默认 0 = 不加收） */
   taxRate: number;
 }
 
 let lineKeySeq = 1;
 const emptyLine = (): ReturnLine => ({
   key: lineKeySeq++,
+  listPrice: null,
+  discountRate: 100,
   qty: null,
   unitPrice: null,
   taxRate: DEFAULT_TAX_RATE,
 });
+
+/** 折扣率归一（与 use-sale-lines normRate 同口径）：格内原始输入钳进 [0.01, 100]；非法按无折扣 100 */
+export function normRate(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0.01, n)) : 100;
+}
 
 /** 造行（原单带入回填用）：空行打底 + 部分字段覆写，key 唯一 */
 export function makeReturnLine(init?: Partial<Omit<ReturnLine, 'key'>>): ReturnLine {
@@ -48,10 +62,28 @@ export function isEffectiveLine(line: ReturnLine): boolean {
   return line.productId != null || (line.name ?? '').trim() !== '';
 }
 
+/** 折后单价直改 → 反推折扣率（面价 0/空按无折扣 100）；与 use-sale-lines 同款规则 */
+export function onReturnUnitPriceChange(line: ReturnLine) {
+  const listPrice = line.listPrice || '0';
+  line.discountRate =
+    line.unitPrice != null && cmpMoney(listPrice, 0) > 0
+      ? discountRateOf(listPrice, line.unitPrice)
+      : 100;
+}
+
+/** 面价/折扣率改动 → 折后退回单价重算（面价 0 = 赠品行，折后同样落 canonical '0.00'） */
+export function onReturnBaseChange(line: ReturnLine) {
+  const listPrice = line.listPrice || '0';
+  line.unitPrice =
+    cmpMoney(listPrice, 0) > 0
+      ? discountPriceText(listPrice, normRate(line.discountRate))
+      : '0.00';
+}
+
 /** 提交明细映射：filled 行 → SaleReturnItemInput（与 filled 同序——服务端校验错误
- *  items.N 下标回查行号依赖这一对齐）。标准行发商品引用（name/unit/spec 恒 null——
- *  服务端忽略）；自定义行（productId 空）发手打名称/单位/规格——只退钱不动库存
- *  （2026-10-10 灵活退货模型） */
+ *  items.N 下标回查行号依赖这一对齐）。标准行发商品引用 + 折扣率存档（unitPrice = 折后
+ *  计算结果）；自定义行（productId 空）发手打名称/单位/规格——只退钱不动库存（折扣率
+ *  无面价基准，恒 100） */
 export function returnItemsOf(lines: ReturnLine[]) {
   const isStd = (l: ReturnLine) => l.productId != null;
   return lines.map((l) => ({
@@ -61,6 +93,7 @@ export function returnItemsOf(lines: ReturnLine[]) {
     spec: isStd(l) ? null : l.spec?.trim() || null,
     qty: l.qty!,
     unitPrice: l.unitPrice!,
+    discountRate: normRate(l.discountRate),
     taxRate: normTaxRate(l.taxRate),
   }));
 }
@@ -78,7 +111,7 @@ export function returnCellMarks(
   for (const d of e.details as Array<{ field?: string; message?: string }>) {
     const m =
       typeof d.field === 'string'
-        ? /^items\.(\d+)\.(qty|unitPrice|taxRate|productId|name|unit|spec)$/.exec(d.field)
+        ? /^items\.(\d+)\.(qty|unitPrice|discountRate|taxRate|productId|name|unit|spec)$/.exec(d.field)
         : null;
     if (!m) continue;
     const rowIdx = lines.indexOf(filled[Number(m[1])]);
