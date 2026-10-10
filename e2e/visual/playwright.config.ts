@@ -26,6 +26,10 @@ export default defineConfig({
     baseURL: 'http://localhost:5700',
     trace: 'retain-on-failure',
     viewport: { width: 1440, height: 900 },
+    // 渲染确定化（2026-10-10）：禁 LCD 子像素抗锯齿 + 固定色彩配置 + 禁 GPU——Windows 下
+    // GPU/进程差异会让同字体同布局的文本 AA 逐像素漂移（肉眼不可见、0.01 比例随机翻面，
+    // 曾致 sale-list 7829px 级 flake）。灰度 AA 后同帧恒等；基线须在此参数下重采
+    launchOptions: { args: ['--disable-lcd-text', '--force-color-profile=srgb', '--disable-gpu'] },
   },
   // 基线路径模板：去掉默认的 {projectName} 段——引入 setup/visual 双项目后默认名会
   // 变成 login-visual-win32.png，与既有基线（login-win32.png）脱节

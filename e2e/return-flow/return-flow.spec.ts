@@ -1,0 +1,230 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// 退货流程业务契约护栏（2026-10-10）：锁灵活退货模型的端到端不变量。锚点商品/单据
+// 自建自清（收尾作废全部单据，库存复原 = 期初恒等式收口），token 每轮唯一防残留串数。
+// 断言以 API + 库存数量为准（业务契约层），页面交互已由开发期 GUI 走查覆盖。
+
+// 锚点商品用固定名称/编码（非每轮唯一）：商品被流水引用不可删，若每轮换名会在
+// 实时库存/商品列表等基线视图持续制造新行——固定身份 + 复用 + 收尾恢复固定位，
+// 跑一次基线刷新后视觉恒定。订单作废后默认视图不可见，不污染单据类基线
+const PRODUCT_CODE = 'RA-E2E';
+const PRODUCT_NAME = 'e2e 退货流程锚点品';
+const token = PRODUCT_NAME; // 检索用例的关键词 = 锚点品名（行级 searchText 命中）
+const INITIAL = '100'; // 锚点期初库存（收尾复原到该值）
+const UNIT_PRICE = '10';
+
+// 页内带登录态调 API（token 在 localStorage，storageState 已恢复）
+async function api(page: Page, path: string, body: unknown): Promise<{ code: string; data: any; message?: string }> {
+  return page.evaluate(
+    async ({ p, b }) => {
+      const auth = JSON.parse(localStorage.getItem('butler-auth') || '{}');
+      const res = await fetch(`/api${p}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+        body: JSON.stringify(b),
+      });
+      return res.json();
+    },
+    { p: path, b: body },
+  );
+}
+
+/** 锚点商品当前库存（product/list 关键词 = token 精确命中锚点品） */
+async function stockOf(page: Page): Promise<string> {
+  const r = await api(page, '/product/list', { page: 1, pageSize: 5, keywords: token });
+  expect(r.code).toBe('OK');
+  expect(r.data.total).toBe(1);
+  return r.data.list[0].qty as string;
+}
+
+test.describe.serial('退货流程业务契约', () => {
+  let productId: number;
+  let saleOrderId: number;
+  const returnIds: number[] = [];
+
+  test('c1 锚点准备：建商品 + 库存调整 +100 + 销售单卖出 30', async ({ page }) => {
+    await page.goto('/sale/list');
+    await page.waitForLoadState('networkidle');
+    // 重试/跨轮幂等：锚点品按固定编码找到即复用（上一轮收尾已把库存复原到期初）
+    const existing = await api(page, '/product/list', { page: 1, pageSize: 1, keywords: token });
+    if (existing.data.total === 0) {
+      const units = await api(page, '/product/unit/list', { page: 1, pageSize: 1 });
+      const unitId = units.data.list[0].id;
+      const p = await api(page, '/product/create', {
+        code: PRODUCT_CODE,
+        name: PRODUCT_NAME,
+        unitId,
+        salePrice: UNIT_PRICE,
+        initialQty: INITIAL,
+      });
+      expect(p.code).toBe('OK');
+      productId = p.data.id;
+    } else {
+      productId = existing.data.list[0].id;
+    }
+    // 重试清场：作废上一轮尝试残留的锚点退货单与销售单（keyword=token 经行级检索命中），
+    // 库存回到期初 100——c1 从此幂等，重试不继承残局
+    const staleReturns = await api(page, '/sale/return/list', { page: 1, pageSize: 50, keyword: token });
+    for (const r of staleReturns.data.list) {
+      if (r.status === 'completed') {
+        await api(page, '/sale/return/cancel', { id: r.id, cancelReason: 'e2e 重试清场' });
+      }
+    }
+    const staleSales = await api(page, '/sale/list', { page: 1, pageSize: 50, keyword: token });
+    for (const s of staleSales.data.list) {
+      if (s.status === 'completed') {
+        await api(page, '/sale/cancel', { id: s.id, cancelReason: 'e2e 重试清场' });
+      }
+    }
+    await expect(stockOf(page)).resolves.toBe('100.00');
+
+    const s = await api(page, '/sale/create', {
+      customerId: null,
+      saleDate: new Date().toISOString().slice(0, 10),
+      remark: 'e2e 退货流程锚点单（自动清理）',
+      discountAmount: '0',
+      items: [{ productId, name: null, qty: '30', unitPrice: UNIT_PRICE, discountRate: 100, taxRate: 0, remark: null }],
+    });
+    expect(s.code).toBe('OK');
+    saleOrderId = s.data.id;
+    await expect(stockOf(page)).resolves.toBe('70.00');
+  });
+
+  test('c2 无关联退货退 5：库存回增', async ({ page }) => {
+    await page.goto('/sale/list');
+    await page.waitForLoadState('networkidle');
+    const r = await api(page, '/sale/return/create', {
+      salesOrderId: null,
+      customerId: null,
+      returnDate: new Date().toISOString().slice(0, 10),
+      remark: 'e2e 无关联退货锚点',
+      confirmOverReturn: false,
+      items: [{ productId, name: null, unit: null, spec: null, qty: '5', unitPrice: UNIT_PRICE, taxRate: 0 }],
+    });
+    expect(r.code).toBe('OK');
+    returnIds.push(r.data.id);
+    await expect(stockOf(page)).resolves.toBe('75.00');
+  });
+
+  test('c3 超退两段式：首提被拒（文案含原售/已退/本次退）→ 确认后放行', async ({ page }) => {
+    await page.goto('/sale/list');
+    await page.waitForLoadState('networkidle');
+    // 原售 30，已退（关联单）0 → 退 40 超余量；首提拒 + 文案明细
+    const first = await api(page, '/sale/return/create', {
+      salesOrderId: saleOrderId,
+      customerId: null,
+      returnDate: new Date().toISOString().slice(0, 10),
+      remark: 'e2e 超退首提',
+      confirmOverReturn: false,
+      items: [{ productId, name: null, unit: null, spec: null, qty: '40', unitPrice: UNIT_PRICE, taxRate: 0 }],
+    });
+    expect(first.code).toBe('ORDER_RETURN_QTY_EXCEEDED');
+    expect(first.message).toContain('原售 30.00');
+    expect(first.message).toContain('已退 0.00');
+    expect(first.message).toContain('本次退 40.00');
+    // 确认放行：库存 75 + 40 = 115
+    const confirmed = await api(page, '/sale/return/create', {
+      salesOrderId: saleOrderId,
+      customerId: null,
+      returnDate: new Date().toISOString().slice(0, 10),
+      remark: 'e2e 超退确认放行',
+      confirmOverReturn: true,
+      items: [{ productId, name: null, unit: null, spec: null, qty: '40', unitPrice: UNIT_PRICE, taxRate: 0 }],
+    });
+    expect(confirmed.code).toBe('OK');
+    returnIds.push(confirmed.data.id);
+    await expect(stockOf(page)).resolves.toBe('115.00');
+  });
+
+  test('c4 编辑冲正重出：40 → 10 库存逐步吻合 + 乐观锁过期拒 + printed 复位', async ({ page }) => {
+    await page.goto('/sale/list');
+    await page.waitForLoadState('networkidle');
+    const rid = returnIds[1]!;
+    // 先标记打印，编辑后应复位
+    const marked = await api(page, '/sale/return/mark-printed', { id: rid });
+    expect(marked.data.printed).toBe(true);
+    const d = await api(page, '/sale/return/detail', { id: rid });
+    expect(d.data.canEdit).toBe(true);
+    // 乐观锁版本为秒级精度（与销售编辑同口径）——版本串（detail 时刻）与 update 时刻须
+    // 落在不同秒，否则过期版本与当前版本格式化后相同不可分辨；隔 1.5s 再提交
+    await page.waitForTimeout(1500);
+    const updateBody = {
+      id: rid,
+      customerId: null,
+      returnDate: d.data.returnDate,
+      remark: 'e2e 编辑冲正 40→10',
+      confirmOverReturn: true, // 余量按最新账面算，编辑自己被剔除后 40 仍超 30 → 直接确认态
+      expectedUpdatedAt: d.data.updatedAt,
+      items: [{ productId, name: null, unit: null, spec: null, qty: '10', unitPrice: UNIT_PRICE, taxRate: 0 }],
+    };
+    const u = await api(page, '/sale/return/update', updateBody);
+    expect(u.code).toBe('OK');
+    expect(u.data.returnAmount).toBe('100.00');
+    expect(u.data.printed).toBe(false); // 编辑重出复位
+    // 库存：115 − 40（冲正）+ 10（重出）= 85
+    await expect(stockOf(page)).resolves.toBe('85.00');
+    // 原单"本单已退"= 10
+    const sd = await api(page, '/sale/detail', { id: saleOrderId });
+    expect(sd.data.returnedQty).toBe('10.00');
+    // 乐观锁：旧版本（update 前取的版本串）提交被拒
+    const stale = await api(page, '/sale/return/update', { ...updateBody, remark: 'e2e 过期版本' });
+    expect(stale.code).toBe('ORDER_NOT_EDITABLE');
+    await expect(stockOf(page)).resolves.toBe('85.00');
+  });
+
+  test('c5 自定义行退货：只退钱不动库存', async ({ page }) => {
+    await page.goto('/sale/list');
+    await page.waitForLoadState('networkidle');
+    const r = await api(page, '/sale/return/create', {
+      salesOrderId: null,
+      customerId: null,
+      returnDate: new Date().toISOString().slice(0, 10),
+      remark: 'e2e 自定义行退货锚点',
+      confirmOverReturn: false,
+      items: [{ productId: null, name: `${token}自定义退品`, unit: '个', spec: null, qty: '2', unitPrice: '3.5', taxRate: 0 }],
+    });
+    expect(r.code).toBe('OK');
+    returnIds.push(r.data.id);
+    const d = await api(page, '/sale/return/detail', { id: r.data.id });
+    expect(d.data.returnAmount).toBe('7.00');
+    expect(d.data.items[0].productId).toBeNull();
+    expect(d.data.items[0].productName).toBe(`${token}自定义退品`);
+    await expect(stockOf(page)).resolves.toBe('85.00'); // 库存纹丝不动
+  });
+
+  test('c6 退货全文检索：商品词命中全部锚点单 + 多词 AND + 零命中', async ({ page }) => {
+    await page.goto('/sale/return-list');
+    await page.waitForLoadState('networkidle');
+    // hideCancelled：历史轮次作废的锚点单不计入——只数本轮 3 张 completed，跨轮确定性
+    // 商品词（行级 searchText）：c2/c3 的标准行 + c5 自定义行名内嵌 token → 3 张全中
+    const hit = await api(page, '/sale/return/list', { page: 1, pageSize: 20, keyword: token, hideCancelled: true });
+    expect(hit.data.total).toBe(3);
+    // 多词 AND：商品词 × 退货单号词（取锚点单之一）同单
+    const first = await api(page, '/sale/return/detail', { id: returnIds[0] });
+    const two = await api(page, '/sale/return/list', {
+      page: 1,
+      pageSize: 20,
+      keyword: `${token} ${first.data.returnNo.toLowerCase()}`,
+      hideCancelled: true,
+    });
+    expect(two.data.total).toBe(1);
+    // 零命中
+    const zero = await api(page, '/sale/return/list', { page: 1, pageSize: 20, keyword: 'zzz不存在q9', hideCancelled: true });
+    expect(zero.data.total).toBe(0);
+  });
+
+  test('c7 收尾：作废全部锚点单，库存复原 = 期初（恒等式收口）', async ({ page }) => {
+    await page.goto('/sale/list');
+    await page.waitForLoadState('networkidle');
+    for (const id of returnIds) {
+      const r = await api(page, '/sale/return/cancel', { id, cancelReason: 'e2e 退货流程锚点清理' });
+      expect(r.code).toBe('OK');
+    }
+    // 退货全作废后：85 − 5（c2）− 10（c3）= 70；自定义行（c5）作废不动库存
+    await expect(stockOf(page)).resolves.toBe('70.00');
+    const s = await api(page, '/sale/cancel', { id: saleOrderId, cancelReason: 'e2e 退货流程锚点清理' });
+    expect(s.code).toBe('OK');
+    // 销售单作废回滚 +30 → 期初 100
+    await expect(stockOf(page)).resolves.toBe('100.00');
+  });
+});
