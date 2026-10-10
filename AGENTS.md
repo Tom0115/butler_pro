@@ -70,7 +70,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | 表结构 / 字段设计 | docs/REQUIREMENTS.md 第 5 节 |
 | 业务规则与公式（库存/成本/资金/并发） | docs/REQUIREMENTS.md 第 6 节（A~F 六组） |
 | 里程碑与验收标准 | docs/REQUIREMENTS.md 第 7 节 |
-| 里程碑 GUI 验收清单（自检用） | docs/acceptance/M2.md、M3.md、M4.md |
+| 里程碑 GUI 验收清单（自检用） | docs/acceptance/M7.md |
 | 技术栈 / 工程结构 / monorepo 规则 / 模块与页面代码组织 | docs/conventions/structure.md |
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 | docs/conventions/api.md |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / DataTable / MoneyInput） | docs/conventions/frontend.md |
