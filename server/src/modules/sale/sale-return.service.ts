@@ -10,12 +10,15 @@ import {
 import type {
   SaleReturnCancelDto,
   SaleReturnCreateDto,
+  SaleReturnItemInput,
   SaleReturnListQuery,
+  SaleReturnUpdateDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
+import { buildItemSearchText, splitAliasText, splitKeywords } from '../../common/utils/search-text.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, neg, dec, moneyText, qtyText } from '../../common/utils/money.js';
 import { formatDateTime, formatDate, parseDate } from '../../common/utils/date.js';
@@ -23,7 +26,7 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 销售退货（REQUIREMENTS 3.3 / 5.2 / C5；2026-10-10 灵活退货模型定稿）：
+ * 销售退货（REQUIREMENTS 3.3 / 5.2 / C5；2026-10-10 灵活退货模型 + 列表对齐销售定稿）：
  * - 退货单是完全独立单据：原单关联纯辅助（带数快捷方式），原售/已退余量不再是硬拦截——
  *   首提超退返回 RETURN_QTY_EXCEEDED 业务码，前端确认后带 confirmOverReturn 重提放行，
  *   操作日志留痕"超额退货"。依据：库存 = Σ流水 与 退款 = Σ行金额 两条守恒律都不依赖
@@ -31,9 +34,14 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  *   （B7：无硬拦即无 check-then-act 需要锁防线）
  * - 无单退货不限管理员（sale.pos 即开）；原单已作废仍硬拦（挂作废单无业务语义）
  * - 明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，与销售自定义行
- *   对称；作废时自定义行跳过库存反向扣回
- * - 单事务：建单 + 逐品回库存（商品 id 序防死锁）；原销售单不改状态，"本单已退 X 件"
- *   由本表按商品聚合（自定义行不计件）
+ *   对称；作废/编辑冲正时自定义行跳过库存出入
+ * - 编辑（2026-10-10 对齐销售单，铁律 10）：未作废随时可改，单事务冲正重出——原标准行
+ *   reverse 扣回 → 重建明细（快照/searchText 重新定格）→ 新标准行 sale_return 回增；
+ *   printed 复位；乐观锁 expectedUpdatedAt（B3）；超退提示的已退剔除本单自身旧明细
+ * - 整单全文检索（对齐销售列表）：空格分词多词 AND，每词命中单头或明细行（行级
+ *   searchText 当时形态 + 档案 searchText 现在形态含拼音），两段式反查吃 trgm GIN
+ * - 单事务：建单/编辑 + 逐品回库存（商品 id 序防死锁）；原销售单不改状态，"本单已退
+ *   X 件"由本表按商品聚合（自定义行不计件）
  * - 恒现结（2026-10-04 精简）：退款在系统外完成，系统只记金额
  * - 字段对齐销售单（2026-10-09）：returnDate 业务日期可补录、printed 凭证打印状态、
  *   明细商品身份快照（行创建时点定格，档案改名不回填）
@@ -62,6 +70,24 @@ const returnInclude = {
 
 type ReturnRow = Prisma.SaleReturnOrderGetPayload<{ include: typeof returnInclude }>;
 
+/** 退货行（create/update 单源构建产物；金额/税额/数量/单价为 canonical 两位文本） */
+interface ReturnLine {
+  /** null = 自定义行（非库存商品，只退钱不动库存） */
+  productId: number | null;
+  productName: string;
+  productCode: string | null;
+  brandName: string | null;
+  spec: string | null;
+  unitName: string | null;
+  /** 行级聚合搜索快照（行创建时点定格，冻结派生） */
+  searchText: string;
+  qty: string;
+  unitPrice: string;
+  taxRate: string;
+  amount: string;
+  taxAmount: string;
+}
+
 @Injectable()
 export class SaleReturnService {
   constructor(
@@ -71,30 +97,47 @@ export class SaleReturnService {
   ) {}
 
   async list(query: SaleReturnListQuery) {
-    // keyword 模糊（退货单号/客户名/原销售单号）+ salesOrderId 精确（超退追溯）+ 折叠区
-    // 结构化筛选（客户精确/经办人/打印状态）——AND 组合；退货日期窗（YYYY-MM-DD 闭区间，
-    // returnDate 是 @db.Date 纯日期列与销售 saleDate 同口径，无时分秒边界问题）
+    // salesOrderId 精确（超退追溯）+ 折叠区结构化筛选（客户精确/经办人/打印状态）——AND
+    // 组合；退货日期窗（YYYY-MM-DD 闭区间，returnDate 是 @db.Date 纯日期列与销售
+    // saleDate 同口径，无时分秒边界问题）
     const returnDateRange = {
       ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
       ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
     };
-    const where = {
+    const base = {
       ...(query.salesOrderId != null ? { salesOrderId: BigInt(query.salesOrderId) } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.operatorId != null ? { operatorId: BigInt(query.operatorId) } : {}),
       ...(query.printed != null ? { printed: query.printed } : {}),
       ...(query.hideCancelled ? { status: { not: 'cancelled' as const } } : {}),
       ...(Object.keys(returnDateRange).length > 0 ? { returnDate: returnDateRange } : {}),
-      ...(query.keyword
-        ? {
-            OR: [
-              { returnNo: { contains: query.keyword } },
-              { customer: { name: { contains: query.keyword } } },
-              { salesOrder: { orderNo: { contains: query.keyword } } },
-            ],
-          }
-        : {}),
     };
+    // 整单全文检索（2026-10-10 对齐销售列表）：空格分词多词 AND，每词命中 = 单头
+    //（退货单号/客户/原销售单号）OR 明细（行级 searchText 当时形态 + 档案 searchText
+    // 现在形态，含拼音首字母）——同单全词满足（跨词可跨行）。明细维度走两段式反查拿
+    // 词命中单 id 集（IN 形状吃 trgm GIN）；极宽词降级 Prisma some 形状（慢而正确）
+    let where: Prisma.SaleReturnOrderWhereInput = base;
+    const words = query.keyword?.trim() ? splitKeywords(query.keyword) : [];
+    if (words.length > 0) {
+      const perWord = await Promise.all(
+        words.map(async (w) => {
+          const headerArm: Prisma.SaleReturnOrderWhereInput = {
+            OR: [
+              // 词经 splitKeywords 已统一小写，单头字段存原大小写（TH…）——contains
+              // 必须 insensitive（形态归一后的跨形态比较要显式声明，坑 55 同族）
+              { returnNo: { contains: w, mode: 'insensitive' } },
+              { customer: { name: { contains: w, mode: 'insensitive' } } },
+              { salesOrder: { orderNo: { contains: w, mode: 'insensitive' } } },
+            ],
+          };
+          const ids = await this.productReturnIds([w]);
+          const itemArm: Prisma.SaleReturnOrderWhereInput =
+            ids === null ? this.productFallbackWhere([w]) : { id: { in: ids } };
+          return { OR: [headerArm, itemArm] } satisfies Prisma.SaleReturnOrderWhereInput;
+        }),
+      );
+      where = { AND: [base, ...perWord] };
+    }
     const [rows, total, agg] = await Promise.all([
       this.prisma.saleReturnOrder.findMany({
         where,
@@ -117,6 +160,42 @@ export class SaleReturnService {
     };
   }
 
+  /** 商品关键词反查（两段式第一段，与销售列表同构）：INTERSECT(每词 UNION(行级支,
+   *  档案支))——每支单字段 LIKE 才能吃 trgm GIN。命中语义"同单包含全部词"；返回
+   *  null = 命中单过多（IN 列表失真），调用方降级 */
+  private async productReturnIds(words: string[]): Promise<bigint[] | null> {
+    const TOO_MANY = 20000;
+    const arms = words.map((w) => {
+      const like = `%${w}%`;
+      return Prisma.sql`(
+        SELECT return_order_id FROM sale_return_items WHERE search_text LIKE ${like}
+        UNION
+        SELECT i.return_order_id FROM sale_return_items i
+        JOIN products p ON p.id = i.product_id WHERE p.search_text LIKE ${like}
+      )`;
+    });
+    let combined = arms[0]!;
+    for (let k = 1; k < arms.length; k++) combined = Prisma.sql`${combined} INTERSECT ${arms[k]}`;
+    const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
+      Prisma.sql`SELECT DISTINCT return_order_id AS id FROM (${combined}) t`,
+    );
+    return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
+  }
+
+  /** 降级路径（极宽词）：Prisma some 形状，同行逐词跨路 OR——语义与反查版一致仅收窄到
+   *  同行（退化场景差异可忽略），慢而正确 */
+  private productFallbackWhere(words: string[]): Prisma.SaleReturnOrderWhereInput {
+    return {
+      items: {
+        some: {
+          AND: words.map((w) => ({
+            OR: [{ searchText: { contains: w } }, { product: { searchText: { contains: w } } }],
+          })),
+        },
+      },
+    };
+  }
+
   async detail(id: number) {
     const row = await this.prisma.saleReturnOrder.findUnique({
       where: { id: BigInt(id) },
@@ -126,74 +205,113 @@ export class SaleReturnService {
     return this.toDto(row);
   }
 
-  /** 按商品聚合 dto 明细数量（同品多行合并；自定义行 productId 空不入集合——无库存语义），
-   *  Decimal 比较防字符串形态坑 */
-  private requestedQtyByProduct(dto: SaleReturnCreateDto): Map<number, ReturnType<typeof add>> {
-    const m = new Map<number, ReturnType<typeof add>>();
-    for (const i of dto.items) {
-      if (i.productId == null) continue;
-      m.set(i.productId, add(m.get(i.productId) ?? '0', i.qty));
-    }
-    return m;
-  }
-
-  /** 自定义行名称必填（与销售明细同款服务端校验）：字段级错误带 items.N 下标供前端格标记 */
-  private assertCustomRowNames(dto: SaleReturnCreateDto) {
-    dto.items.forEach((i, idx) => {
+  /** 退货行构建（create/update 单源，对齐销售 buildLines）：自定义行名称必填（字段级
+   *  错误带 items.N 下标供前端格标记）；身份快照 + 行级 searchText 行创建时点定格
+   *  （冻结派生，档案后改不回填，编辑重建行时刷新）；金额唯一取整点 lineAmount
+   *  （half-up），税额 = round2(金额 × 税率) */
+  private async buildReturnLines(items: SaleReturnItemInput[]): Promise<ReturnLine[]> {
+    items.forEach((i, idx) => {
       if (i.productId == null && (i.name ?? '').trim() === '') {
         throw new BizException(ERR.VALIDATION.FAILED, `第 ${idx + 1} 行自定义商品名称必填`, [
           { field: `items.${idx}.name`, message: '请输入名称' },
         ]);
       }
     });
-  }
-
-  async create(dto: SaleReturnCreateDto, operator: JwtUserPayload, ip: string) {
-    this.assertCustomRowNames(dto);
-    await assertProductsExist(this.prisma, dto.items.map((i) => i.productId));
-    // 明细快照数据源（错误文案 + 行身份快照共用；assertProductsExist 已保证齐全）——
-    // 行创建时点的档案形态定格，与销售行快照同款行为（档案后续改名不回填）；
+    await assertProductsExist(this.prisma, items.map((i) => i.productId));
+    // 标准行档案数据源（身份快照 + searchText 共用；assertProductsExist 已保证齐全）；
     // 自定义行（productId 空）无档案，不入查询
-    const stdProductIds = dto.items
-      .map((i) => i.productId)
-      .filter((v): v is number => v != null);
+    const stdIds = items.map((i) => i.productId).filter((v): v is number => v != null);
     const products = await this.prisma.product.findMany({
-      where: { id: { in: stdProductIds.map((v) => BigInt(v)) } },
+      where: { id: { in: stdIds.map((v) => BigInt(v)) } },
       select: {
         id: true,
         name: true,
         code: true,
         spec: true,
+        aliases: true,
         brand: { select: { name: true } },
         unit: { select: { name: true } },
       },
     });
-    const productOf = new Map(
-      products.map((p) => [
-        Number(p.id),
-        {
+    const byId = new Map(products.map((p) => [Number(p.id), p]));
+    return items.map((i) => {
+      const amount = moneyText(lineAmount(i.unitPrice, i.qty));
+      const taxAmount = moneyText(taxOf(amount, i.taxRate));
+      const qty = qtyText(i.qty);
+      const unitPrice = moneyText(i.unitPrice);
+      const taxRate = i.taxRate.toFixed(2);
+      if (i.productId == null) {
+        const name = (i.name ?? '').trim();
+        const unitName = i.unit?.trim() || null;
+        const spec = i.spec?.trim() || null;
+        // 行级搜索快照：手打名/规格/单位 + 首字母（品牌词打进名称即可搜，对齐销售）
+        return {
+          productId: null,
+          productName: name,
+          productCode: null,
+          brandName: null,
+          spec,
+          unitName,
+          searchText: buildItemSearchText({ name, spec, unit: unitName }),
+          qty,
+          unitPrice,
+          taxRate,
+          amount,
+          taxAmount,
+        };
+      }
+      const p = byId.get(i.productId);
+      if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
+      return {
+        productId: i.productId,
+        productName: p.name,
+        productCode: p.code,
+        brandName: p.brand?.name ?? null,
+        spec: p.spec,
+        unitName: p.unit?.name ?? null,
+        // 行级搜索快照（2026-10-10 对齐销售明细）：当时的 名/码/规格/品牌/别名/单位 + 首字母
+        searchText: buildItemSearchText({
           name: p.name,
           code: p.code,
           spec: p.spec,
           brandName: p.brand?.name ?? null,
-          unitName: p.unit?.name ?? null,
-        },
-      ]),
+          aliases: splitAliasText(p.aliases),
+          unit: p.unit?.name ?? null,
+        }),
+        qty,
+        unitPrice,
+        taxRate,
+        amount,
+        taxAmount,
+      };
+    });
+  }
+
+  /** 按商品合并行数量（标准行；自定义行 productId 空不入——无库存语义），Decimal 防
+   *  字符串形态坑；回增/冲正循环按商品 id 序消费防死锁 */
+  private mergeQtyByProduct(lines: ReturnLine[]): Map<number, ReturnType<typeof add>> {
+    const m = new Map<number, ReturnType<typeof add>>();
+    for (const l of lines) {
+      if (l.productId == null) continue;
+      m.set(l.productId, add(m.get(l.productId) ?? '0', l.qty));
+    }
+    return m;
+  }
+
+  async create(dto: SaleReturnCreateDto, operator: JwtUserPayload, ip: string) {
+    const lines = await this.buildReturnLines(dto.items);
+    const requested = this.mergeQtyByProduct(lines);
+    const nameOf = new Map(
+      lines.filter((l) => l.productId != null).map((l) => [l.productId as number, l.productName]),
     );
-    const requested = this.requestedQtyByProduct(dto);
-    // 退款金额（价税合计口径，2026-09-26）= Σ行(金额 + 税额)——客户付过税退回一并退；
-    // 行金额唯一取整点 lineAmount（half-up），税额 = round2(金额 × 税率)
-    const lineGross = (i: (typeof dto.items)[number]) => {
-      const amount = moneyText(lineAmount(i.unitPrice, i.qty));
-      return add(amount, moneyText(taxOf(amount, i.taxRate)));
-    };
-    const returnAmount = add(...dto.items.map(lineGross));
+    // 退款金额（价税合计口径，2026-09-26）= Σ行(金额 + 税额)——客户付过税退回一并退
+    const returnAmount = add(...lines.map((l) => add(l.amount, l.taxAmount)));
 
     // 超退提示（advisory，不再硬拦）：首提超退返回业务码供前端弹确认，带 confirmOverReturn
     // 重提即放行；检查在事务外（advisory 数据无需一致性快照，并发下提示过期无害——
     // 放行是用户显式意图）。原单行锁随硬拦退役（B7：无 check-then-act 正确性依赖）
     if (dto.salesOrderId != null && !dto.confirmOverReturn) {
-      const overMsg = await this.overReturnSummary(dto.salesOrderId, requested, productOf);
+      const overMsg = await this.overReturnSummary(dto.salesOrderId, requested, nameOf);
       if (overMsg != null) {
         throw new BizException(ERR.ORDER.RETURN_QTY_EXCEEDED, overMsg);
       }
@@ -229,42 +347,21 @@ export class SaleReturnService {
               remark: dto.remark,
               operatorId: BigInt(operator.sub),
               items: {
-                create: dto.items.map((i) => {
-                  const amount = moneyText(lineAmount(i.unitPrice, i.qty));
-                  const taxAmount = moneyText(taxOf(amount, i.taxRate));
-                  // 自定义行（productId 空）：手打名称/单位/规格定格快照，无商品引用——
-                  // 只退钱不动库存（库存回增循环只吃 requested，天然不含自定义行）
-                  if (i.productId == null) {
-                    return {
-                      productId: null,
-                      productName: i.name!.trim(),
-                      productCode: null,
-                      brandName: null,
-                      spec: i.spec?.trim() || null,
-                      unitName: i.unit?.trim() || null,
-                      qty: qtyText(i.qty),
-                      unitPrice: moneyText(i.unitPrice),
-                      amount,
-                      taxRate: i.taxRate.toFixed(2),
-                      taxAmount,
-                    };
-                  }
-                  const snap = productOf.get(i.productId)!;
-                  return {
-                    productId: i.productId,
-                    productName: snap.name,
-                    productCode: snap.code,
-                    brandName: snap.brandName,
-                    spec: snap.spec,
-                    unitName: snap.unitName,
-                    qty: qtyText(i.qty),
-                    unitPrice: moneyText(i.unitPrice),
-                    amount,
-                    // 行级税率（原单带入的行继承原行、手选/自定义行默认 0）；税额服务端算
-                    taxRate: i.taxRate.toFixed(2),
-                    taxAmount,
-                  };
-                }),
+                create: lines.map((l) => ({
+                  productId: l.productId,
+                  productName: l.productName,
+                  productCode: l.productCode,
+                  brandName: l.brandName,
+                  spec: l.spec,
+                  unitName: l.unitName,
+                  searchText: l.searchText,
+                  qty: l.qty,
+                  unitPrice: l.unitPrice,
+                  amount: l.amount,
+                  // 行级税率（原单带入的行继承原行、手选/自定义行默认 0）；税额服务端算
+                  taxRate: l.taxRate,
+                  taxAmount: l.taxAmount,
+                })),
               },
             },
             select: { id: true },
@@ -308,13 +405,137 @@ export class SaleReturnService {
     throw lastErr;
   }
 
+  // ---------------- 编辑（2026-10-10 对齐销售单：未作废随时可改，冲正重出） ----------------
+
+  async update(dto: SaleReturnUpdateDto, operator: JwtUserPayload, ip: string) {
+    const lines = await this.buildReturnLines(dto.items);
+    const requested = this.mergeQtyByProduct(lines);
+    const nameOf = new Map(
+      lines.filter((l) => l.productId != null).map((l) => [l.productId as number, l.productName]),
+    );
+    const returnAmount = add(...lines.map((l) => add(l.amount, l.taxAmount)));
+
+    // 关联关系不随编辑变（换原单 = 作废重开，避免余量账被挪单打乱）；超退提示的"已退"
+    // 剔除本单自身旧明细——旧明细即将被整体替换，不剔除会把"改自己"误判成超退
+    const current = await this.prisma.saleReturnOrder.findUnique({
+      where: { id: BigInt(dto.id) },
+      select: { salesOrderId: true },
+    });
+    if (!current) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
+    if (current.salesOrderId != null && !dto.confirmOverReturn) {
+      const overMsg = await this.overReturnSummary(
+        Number(current.salesOrderId),
+        requested,
+        nameOf,
+        dto.id,
+      );
+      if (overMsg != null) {
+        throw new BizException(ERR.ORDER.RETURN_QTY_EXCEEDED, overMsg);
+      }
+    }
+
+    let reversedCount = 0;
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.saleReturnOrder.findUnique({
+        where: { id: BigInt(dto.id) },
+        select: { status: true, updatedAt: true },
+      });
+      if (!order) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
+      if (order.status !== 'completed') {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已确认的退货单可编辑');
+      }
+      // 乐观锁（B3，与销售编辑同口径）：expectedUpdatedAt 不一致即拒绝
+      if (formatDateTime(order.updatedAt) !== dto.expectedUpdatedAt) {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
+      }
+
+      // 冲正：原标准行 reverse 扣回（退货回增的反向）；自定义行无库存语义跳过
+      const oldItems = await tx.saleReturnItem.findMany({
+        where: { returnOrderId: BigInt(dto.id) },
+        orderBy: { productId: 'asc' },
+      });
+      for (const i of oldItems) {
+        if (i.productId == null) continue;
+        await this.inventory.changeStock(tx, {
+          productId: Number(i.productId),
+          changeQty: neg(i.qty),
+          bizType: INVENTORY_BIZ_TYPES.REVERSE,
+          bizId: dto.id,
+          operatorId: Number(operator.sub),
+          remark: '退货单修改冲正重出',
+        });
+      }
+      reversedCount = oldItems.filter((i) => i.productId != null).length;
+
+      // 重建明细（身份快照 + searchText 行创建时点重新定格）并复位打印状态
+      //（2026-10-07 销售同口径：单据内容已变，旧凭证作废需重打）
+      await tx.saleReturnItem.deleteMany({ where: { returnOrderId: BigInt(dto.id) } });
+      await tx.saleReturnOrder.update({
+        where: { id: BigInt(dto.id) },
+        data: {
+          customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+          returnAmount: moneyText(returnAmount),
+          returnDate: parseDate(dto.returnDate),
+          remark: dto.remark,
+          printed: false,
+          items: {
+            create: lines.map((l) => ({
+              productId: l.productId,
+              productName: l.productName,
+              productCode: l.productCode,
+              brandName: l.brandName,
+              spec: l.spec,
+              unitName: l.unitName,
+              searchText: l.searchText,
+              qty: l.qty,
+              unitPrice: l.unitPrice,
+              amount: l.amount,
+              taxRate: l.taxRate,
+              taxAmount: l.taxAmount,
+            })),
+          },
+        },
+      });
+
+      // 重出：新标准行按商品 id 序回增库存（sale_return 流水）
+      const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
+      for (const [productId, qty] of ordered) {
+        await this.inventory.changeStock(tx, {
+          productId,
+          changeQty: qty,
+          bizType: INVENTORY_BIZ_TYPES.SALE_RETURN,
+          bizId: dto.id,
+          operatorId: Number(operator.sub),
+        });
+      }
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.SALE,
+      action: LOG_ACTIONS.SALES_RETURN_UPDATE,
+      targetId: BigInt(dto.id),
+      targetDesc: `退货单 ${dto.id}`,
+      detail: {
+        returnAmount: moneyText(returnAmount),
+        returnDate: dto.returnDate,
+        lines: lines.length,
+        reversedLines: reversedCount,
+        confirmOverReturn: dto.confirmOverReturn || undefined,
+      },
+      ip,
+    });
+    return this.detail(dto.id);
+  }
+
   /** 超退提示（advisory）：返回超出余量商品的一句话摘要；null = 无超退。已退仅计
-   *  completed 退货单（作废单已反向冲正不占余量）。原单自定义行不在 sold 集合，
-   *  手选同品退货按超退提示走（不硬拦） */
+   *  completed 退货单（作废单已反向冲正不占余量）；excludeReturnOrderId 供编辑路径
+   *  剔除本单自身旧明细。原单自定义行不在 sold 集合，手选同品退货按超退提示走（不硬拦） */
   private async overReturnSummary(
     salesOrderId: number,
     requested: Map<number, ReturnType<typeof add>>,
-    productOf: Map<number, { name: string }>,
+    nameOf: Map<number, string>,
+    excludeReturnOrderId?: number,
   ): Promise<string | null> {
     const [soldRows, returnedRows] = await Promise.all([
       this.prisma.salesOrderItem.groupBy({
@@ -324,7 +545,13 @@ export class SaleReturnService {
       }),
       this.prisma.saleReturnItem.groupBy({
         by: ['productId'],
-        where: { returnOrder: { salesOrderId: BigInt(salesOrderId), status: 'completed' } },
+        where: {
+          returnOrder: {
+            salesOrderId: BigInt(salesOrderId),
+            status: 'completed',
+            ...(excludeReturnOrderId != null ? { id: { not: BigInt(excludeReturnOrderId) } } : {}),
+          },
+        },
         _sum: { qty: true },
       }),
     ]);
@@ -335,7 +562,7 @@ export class SaleReturnService {
       const soldQty = sold.get(productId) ?? dec('0');
       const returnedQty = returned.get(productId) ?? dec('0');
       if (qty.gt(soldQty.minus(returnedQty))) {
-        const name = productOf.get(productId)?.name ?? `商品 ${productId}`;
+        const name = nameOf.get(productId) ?? `商品 ${productId}`;
         overs.push(
           `${name}（原售 ${qtyText(soldQty)}，已退 ${qtyText(returnedQty)}，本次退 ${qtyText(qty)}）`,
         );
@@ -439,7 +666,10 @@ export class SaleReturnService {
       remark: row.remark,
       operatorName: row.operator.name,
       createdAt: formatDateTime(row.createdAt),
+      // 编辑冲正重出的乐观锁版本（B3）+ 编辑开关（铁律 10：未作废随时可改）
+      updatedAt: formatDateTime(row.updatedAt),
       canCancel: row.status === 'completed',
+      canEdit: row.status === 'completed',
       items: row.items.map((i) => ({
         id: Number(i.id),
         // null = 自定义行（只退钱不动库存）

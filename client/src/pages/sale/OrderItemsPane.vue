@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { salesApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -7,35 +7,21 @@ import type { ProSummarySegment } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { money } from '@/utils/format';
 import { qtyText, saleItemColumns } from './item-columns';
+import { usePaneHeight } from './use-pane-height';
 
 defineOptions({ name: 'OrderItemsPane' });
 
 // 销售单列表·商品明细底窗（智慧记式主从，2026-10-07 定稿；2026-10-08 形态定稿）：
 // 底窗跟着选中单走、自身不做查询（12 列与详情页同族同源）——"选中了哪单"的反馈由
 // 列表行高亮承担（ProTable activeRowKey），面板自身零元信息：1px 分割线（可拖 +
-// 线下居中「明细 ⌄」收起 tab，贴表格头不留缝）+ 表格即全部。高度双模式：默认贴
-// 内容（高度=min(内容,上限)；换单/收起重开自动进入）；拖拽把面板钉到指定高度
-//（可以比内容高；单击零变化、拖动 1:1 跟手，180–474 夹取，顶 = 正好塞下 9 行）
-//——上限不做跨会话记忆（2026-10-08 用户定稿），每次从满容量 474 起步，本会话内
-// 拖过的上限自然保留。高度变化 100ms ease-out 缓动（换单/首开顺滑收敛），拖拽中
-// 禁用保跟手。表格框三形态（面板自身永不出滚动条）：装得下 = 顺排到底、合计贴
+// 线下居中「明细 ⌄」收起 tab，贴表格头不留缝）+ 表格即全部。高度机构（拖高/量测/
+// 上限/钉住/缓动）走 use-pane-height 共用单源（2026-10-10 上提，退货底窗同构复用）：
+// 默认贴内容，拖拽钉住可高于内容，180–474 夹取（顶 = 正好塞下 9 行），上限不做
+// 跨会话记忆。表格框三形态（面板自身永不出滚动条）：装得下 = 顺排到底、合计贴
 // 明细、无空白；装不下 = 行区内滚、合计吸面板底；拖大超内容 = 表格框不拉伸、
 // 合计贴明细、空白沉面板底。
 const props = defineProps<{ order: { id: number } | null; open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
-
-// 面板杂项（单源）：分割线 1 + tab 行 27（h-7 28 − 遮线 mb-px 1）+ 表格岛边框 2
-// + 合计条 36 + 底部呼吸位 8 = 74；行高档/间距调整时同步（行高档源头 ProTable --pt-row-h）
-const PANE_CHROME = 74;
-// 上限天花板（2026-10-08 用户定稿）：正好塞下 9 行明细——(表头 + 9 行) × 40（display
-// 行高档）+ PANE_CHROME = 474。超过 9 行出滚动条、面板高度停增。默认上限即满容量
-//——上限只在明细超 9 行时生效，起步给足
-const MAX_VISIBLE_ROWS = 9;
-const H_MAX = (MAX_VISIBLE_ROWS + 1) * 40 + PANE_CHROME;
-const H_MIN = 180;
-const H_DEFAULT = 300;
-
-const capHeight = ref(H_MAX);
 
 const { data: detail, isFetching } = useQuery({
   queryKey: computed(() => ['sale', 'detail', props.order?.id]),
@@ -60,80 +46,12 @@ const summary = computed<ProSummarySegment[]>(() => {
   ];
 });
 
-// ---- 拖高（分割线 mousedown → window move/up）----
-// 按下以面板当前实际高为基准（先量再进拖拽态）——单击（未拖）零视觉变化；拖动
-// 1:1 跟手把面板钉到目标高度（可以比内容高，表格下方留白）。地板 180 在低于基准
-// 高时让位基准高（防"下拖反跳"），天花板 474（9 行）。不落盘——上限只在本次
-// 会话内有效（2026-10-08 用户定稿），换单/收起重开由下方 watch 解除钉住。
-let dragStartY = 0;
-let dragBaseH = 0;
-let dragFloor = 0;
-let dragMoved = false;
-const dragging = ref(false);
-// null = 贴内容态；数值 = 钉住态（面板高度恒为该值）
-const pinnedH = ref<number | null>(null);
 const paneEl = ref<HTMLElement | null>(null);
-
-function onDragStart(e: MouseEvent) {
-  e.preventDefault();
-  dragBaseH = Math.round(paneEl.value?.getBoundingClientRect().height ?? capHeight.value);
-  dragFloor = Math.min(H_MIN, dragBaseH);
-  dragMoved = false;
-  dragStartY = e.clientY;
-  dragging.value = true;
-  pinnedH.value = dragBaseH;
-  // 拖动中指针常越过分割线到上方表格，body 层锁 resize 光标避免中途变箭头
-  document.body.style.cursor = 'row-resize';
-  window.addEventListener('mousemove', onDragMove);
-  window.addEventListener('mouseup', onDragEnd);
-}
-function onDragMove(e: MouseEvent) {
-  dragMoved = true;
-  // 底窗在下、分割线在上缘：向上拖（dy 负）增高
-  pinnedH.value = Math.min(H_MAX, Math.max(dragFloor, dragBaseH + (dragStartY - e.clientY)));
-}
-function onDragEnd() {
-  dragging.value = false;
-  document.body.style.cursor = '';
-  window.removeEventListener('mousemove', onDragMove);
-  window.removeEventListener('mouseup', onDragEnd);
-  // 真拖过才更新会话内上限（单击零副作用，不偷改大单的展开容量）
-  if (dragMoved && pinnedH.value != null) capHeight.value = pinnedH.value;
-}
-onBeforeUnmount(onDragEnd);
-
-// 切换单据/收起重开：解除钉住回贴内容态；量测值清零让重开从稳定帧起步（不闪旧高）
-watch(
-  () => [props.order?.id, props.open] as const,
-  () => {
-    pinnedH.value = null;
-    contentH.value = 0;
-  },
-);
-
-// 高度显式量测驱动（2026-10-08 定稿）：CSS 过渡只插值显式高度、auto↔auto 不可插值
-//——量 pt-wrap（overflow:auto）的滚动区：它不受面板/宿主任何显式高影响（pane 自身
-// 的 scrollHeight 会被显式高垫底成 max(client, content)，自指量不准）。横向滚动条
-// 占位 8px（ProTable 滚动条规格）在滚动区外另计。换单/首开/松手回落走模板 100ms
-// ease-out 缓动，拖拽中摘除过渡保 1:1 跟手
-const contentH = ref(0);
-watch(
-  () => [props.order?.id, props.open, detail.value] as const,
-  async () => {
-    await nextTick();
-    const wrap = paneEl.value?.querySelector<HTMLElement>('.pt-wrap');
-    if (!wrap) return;
-    const hScroll = wrap.scrollWidth > wrap.clientWidth + 1 ? 8 : 0;
-    contentH.value = PANE_CHROME + wrap.scrollHeight + hScroll;
-  },
-);
-
-const paneStyle = computed(() => {
-  // 钉住态 = 面板高恒为钉住值；首载无数据（无上一单可 keep）= 稳定帧防
-  // "表头条带→弹出"抖动；其余 = min(内容, 上限) 贴内容
-  if (pinnedH.value != null) return { height: `${pinnedH.value}px` };
-  if (isFetching.value && !detail.value) return { height: `${Math.min(capHeight.value, H_DEFAULT)}px` };
-  return { height: `${Math.min(contentH.value || H_DEFAULT, capHeight.value)}px` };
+const { dragging, paneStyle, onDragStart } = usePaneHeight({
+  paneEl,
+  initialLoading: computed(() => isFetching.value && !detail.value),
+  resetSource: () => [props.order?.id, props.open] as const,
+  measureSource: () => [props.order?.id, props.open, detail.value] as const,
 });
 </script>
 

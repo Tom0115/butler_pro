@@ -9,7 +9,7 @@ import type { SaleReturnDto, SaleReturnListQuery } from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
-import type { ProColumn } from '@/components/ui/pro-table';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { usePagination } from '@/composables/use-pagination';
 import {
@@ -17,16 +17,21 @@ import {
   useDateWindow,
   type DateShortcut,
 } from '@/composables/use-date-shortcuts';
-import { confirmWarning, toastSuccess } from '@/api/toast';
+import { confirmWarning, toastSuccess, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
+import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
+import { downloadSalesXlsx } from './export-xlsx';
+import ReturnItemsPane from './ReturnItemsPane.vue';
 import { money } from '@/utils/format';
 
 /**
- * 销售退货单列表（3.3；2026-10-09 换货退役 + 对齐销售列表形态定稿，同日路由平迁
- * /sale/return-list + 折叠筛选区）：日期快捷窗（按退货日期 returnDate 业务口径）+
- * 隐藏作废即改即查；折叠区结构化筛选（客户/经办人/打印）为草稿表单模式——填完点查询
- * 一次性应用；表尾合计（单数/退款金额，服务端按筛选全量聚合）。作废（管理员，确认即执行）。
+ * 销售退货单列表（3.3；2026-10-09 对齐销售列表形态 + 2026-10-10 补齐四件套）：
+ * 日期快捷窗（按退货日期 returnDate 业务口径）+ 隐藏作废即改即查；折叠区结构化筛选
+ * （客户/经办人/打印）草稿表单模式；主搜索框整单全文检索（单头三字段 + 明细行级/
+ * 档案 searchText 含拼音，多词 AND）；表尾合计；行点击主从联动明细底窗；导出 Excel
+ *（当前筛选全量、列跟可见列）；打印 C-Lodop 双引擎；操作列 = 打印/编辑/作废 +
+ * 作废行「复制退货」。
  */
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -166,14 +171,108 @@ function onVoid(row: SaleReturnDto) {
   });
 }
 
-// 打印退货凭证（241×140 独立打印页）：开页即回写打印状态（意图口径，mark-printed 注释）
-function openPrint(id: number) {
+// 打印退货凭证（241×140）：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页
+//（降级渲染器 PrintReturn.vue）。两条路径都回写打印状态（意图口径，mark-printed 注释）
+async function onPrint(id: number) {
+  if (clodopAvailable()) {
+    const r = await printReturnViaClodop(id);
+    if (r === 'printed') {
+      toastSuccess('已发送打印');
+      markReturnPrinted(id);
+      return;
+    }
+    toastWarning('C-Lodop 打印失败，已打开打印页');
+  }
   window.open(`/sale/return/print/${id}`, '_blank');
   markReturnPrinted(id);
 }
 
 function openDetail(id: number) {
   router.push(`/sale/return-detail/${id}`);
+}
+
+// 明细底窗（2026-10-10 对齐销售列表主从联动）：行点击 = 选中该单（activeRowKey 主色
+// 浅底高亮）+ 底窗展开；再点同一行 = 收起并清高亮。单号/原单链接与操作列 .stop 防误触
+const paneOrder = ref<{ id: number; orderNo: string } | null>(null);
+const paneOpen = ref(false);
+const activeRowKey = computed(() =>
+  paneOpen.value && paneOrder.value ? paneOrder.value.id : null,
+);
+function onRowClick(row: ProRow) {
+  if (paneOpen.value && paneOrder.value?.id === row.id) {
+    paneOpen.value = false;
+    return;
+  }
+  paneOrder.value = { id: row.id as number, orderNo: row.returnNo as string };
+  paneOpen.value = true;
+}
+
+// 数据集换集规则（与销售列表同款）：筛选/翻页/重取后，选中单不在当前页则底窗与高亮
+// 自动收起——选择属于可见数据集
+watch(
+  () => listData.value?.list,
+  (rows) => {
+    if (paneOpen.value && rows && !rows.some((r) => r.id === paneOrder.value?.id)) {
+      paneOpen.value = false;
+    }
+  },
+);
+
+// ---- 导出 Excel（2026-10-10 对齐销售列表，REQUIREMENTS 3.6 列表通用导出第二个接入）----
+// 当前筛选全量（非当页）分页拉取；列跟表格可见列走（操作列除外）；退款金额出数值
+// 单元格（Excel 可直接加总），slot 列（状态/打印）与原单空值文本化
+const EXPORT_PAGE = 100; // 契约 pageSize 上限
+const EXPORT_LIMIT = 5000; // 上限保护：超了提示收窄
+const exporting = ref(false);
+const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
+const AMOUNT_KEYS = new Set(['returnAmount']);
+
+function exportCellText(
+  row: ProRow,
+  col: { key: string; format?: (row: ProRow) => string },
+): string | number {
+  const r = row as SaleReturnDto;
+  if (AMOUNT_KEYS.has(col.key)) return Number(String(r[col.key as keyof SaleReturnDto] ?? '0'));
+  if (col.key === 'returnNo') return r.returnNo;
+  if (col.key === 'customerName') return r.customerName ?? '散客';
+  if (col.key === 'salesOrderNo') return r.salesOrderNo ?? '';
+  if (col.key === 'status') return r.status === 'completed' ? '已确认' : '已作废';
+  if (col.key === 'printed') return r.printed ? '已打印' : '未打印';
+  if (col.format) return col.format(row);
+  return String(r[col.key as keyof SaleReturnDto] ?? '');
+}
+
+async function onExport() {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const first = await saleReturnApi.saleReturnList(listQueryParams(1, EXPORT_PAGE));
+    if (first.total === 0) {
+      toastWarning('当前筛选没有可导出的单据');
+      return;
+    }
+    if (first.total > EXPORT_LIMIT) {
+      toastWarning(
+        `命中 ${first.total} 单，超出导出上限 ${EXPORT_LIMIT}——请收窄条件（如按月导出）`,
+      );
+      return;
+    }
+    const all = [first.list];
+    for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
+      all.push((await saleReturnApi.saleReturnList(listQueryParams(p, EXPORT_PAGE))).list);
+    }
+    const rows = all.flat();
+    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter((c) => c.key !== 'actions');
+    const aoa: (string | number)[][] = [cols.map((c) => c.title)];
+    for (const row of rows) aoa.push(cols.map((c) => exportCellText(row, c)));
+    const range = applied.value.dateRange
+      ? `${applied.value.dateRange[0]}~${applied.value.dateRange[1]}`
+      : '全部';
+    downloadSalesXlsx(aoa, `退货单_${range}.xlsx`, '退货单');
+    toastSuccess(`已导出 ${rows.length} 单`);
+  } finally {
+    exporting.value = false;
+  }
 }
 
 const columns = computed<ProColumn[]>(() => [
@@ -256,7 +355,7 @@ const columns = computed<ProColumn[]>(() => [
           v-model:open="advOpen"
           filterable
           :pending="draftPending"
-          placeholder="退货单号 / 客户 / 原销售单号"
+          placeholder="退货单号/客户/原单/商品"
           :active-count="activeCount"
           @search="applyFilters"
         />
@@ -330,6 +429,17 @@ const columns = computed<ProColumn[]>(() => [
         </template>
         新建退货
       </n-button>
+      <!-- 导出 Excel：当前筛选全部退货单（3.6 列表通用导出，2026-10-10 对齐销售列表） -->
+      <n-button
+        :loading="exporting"
+        title="导出 Excel（当前筛选全部退货单）"
+        @click="onExport"
+      >
+        <template #icon>
+          <ui-icon name="upload" />
+        </template>
+        导出
+      </n-button>
       <n-button @click="() => refetch()">
         <template #icon>
           <ui-icon name="refresh" />
@@ -337,6 +447,7 @@ const columns = computed<ProColumn[]>(() => [
       </n-button>
     </template>
     <pro-table
+      ref="tableRef"
       v-model:page="page"
       v-model:page-size="pageSize"
       class="min-h-0 flex-1"
@@ -350,14 +461,17 @@ const columns = computed<ProColumn[]>(() => [
       :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
       :summary="listData?.totals ?? []"
       summary-label="合计"
+      :active-row-key="activeRowKey"
+      @row-click="onRowClick"
     >
       <template #returnNo="{ row }">
+        <!-- .stop：单号链接是整页详情入口，不让行点击主从联动叠开 -->
         <n-button
           text
           type="primary"
           size="small"
           style="padding-left: 0"
-          @click="openDetail(row.id)"
+          @click.stop="openDetail(row.id)"
         >
           {{ row.returnNo }}
         </n-button>
@@ -369,7 +483,7 @@ const columns = computed<ProColumn[]>(() => [
           type="primary"
           size="small"
           style="padding-left: 0"
-          @click="router.push(`/sale/detail/${row.salesOrderId}`)"
+          @click.stop="router.push(`/sale/detail/${row.salesOrderId}`)"
         >
           {{ row.salesOrderNo }}
         </n-button>
@@ -406,15 +520,39 @@ const columns = computed<ProColumn[]>(() => [
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <span class="inline-flex items-center gap-2">
+        <!-- .stop：操作列按钮不触发行点击主从。已确认 = 打印/编辑/作废；作废行一键
+             「复制退货」（2026-10-10 对齐销售"复制开单"：错单作废重开场景给死单真实动作） -->
+        <span
+          class="inline-flex items-center gap-2"
+          @click.stop
+        >
+          <n-button
+            v-if="row.status === 'cancelled'"
+            text
+            type="primary"
+            size="small"
+            title="按此单明细重开一张退货单"
+            @click="router.push(`/sale/return-create?copyFrom=${row.id}`)"
+          >
+            复制退货
+          </n-button>
           <n-button
             v-if="row.status === 'completed'"
             text
             type="primary"
             size="small"
-            @click="openPrint(row.id)"
+            @click="onPrint(row.id)"
           >
             打印
+          </n-button>
+          <n-button
+            v-if="row.canEdit"
+            text
+            type="primary"
+            size="small"
+            @click="router.push(`/sale/return-create?edit=${row.id}`)"
+          >
+            编辑
           </n-button>
           <n-button
             v-if="row.canCancel && canVoid"
@@ -428,5 +566,12 @@ const columns = computed<ProColumn[]>(() => [
         </span>
       </template>
     </pro-table>
+
+    <!-- 明细底窗：主从联动（行点击选中退货单，底窗显其明细；可拖高可收起） -->
+    <return-items-pane
+      :order="paneOrder"
+      :open="paneOpen"
+      @close="paneOpen = false"
+    />
   </list-shell>
 </template>

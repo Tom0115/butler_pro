@@ -4,6 +4,7 @@ import {
   SaleReturnCancelSchema,
   SaleReturnCreateSchema,
   SaleReturnListQuerySchema,
+  SaleReturnUpdateSchema,
   SalesCancelSchema,
   SalesCreateSchema,
   SalesIdSchema,
@@ -15,6 +16,7 @@ import {
   type SaleReturnCancelDto,
   type SaleReturnCreateDto,
   type SaleReturnListQuery,
+  type SaleReturnUpdateDto,
   type SalesCancelDto,
   type SalesCreateDto,
   type SalesIdDto,
@@ -123,7 +125,7 @@ export class SaleController {
     return this.sale.markPrinted(dto.id);
   }
 
-  // ---------------- 销售退货（2026-10-09 换货退役） ----------------
+  // ---------------- 销售退货（2026-10-09 换货退役；2026-10-10 灵活模型 + 编辑对齐） ----------------
 
   @Post('return/list')
   @RequirePermissions('sale.pos')
@@ -147,6 +149,17 @@ export class SaleController {
     @Req() req: Request,
   ) {
     return this.saleReturn.create(dto, operator, req.ip ?? '');
+  }
+
+  // 编辑（2026-10-10 对齐销售单）：未作废随时可改冲正重出，店员可操作（与 create 同权）
+  @Post('return/update')
+  @RequirePermissions('sale.pos')
+  saleReturnUpdate(
+    @Body(new ZodValidationPipe(SaleReturnUpdateSchema)) dto: SaleReturnUpdateDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.saleReturn.update(dto, operator, req.ip ?? '');
   }
 
   @Post('return/cancel')

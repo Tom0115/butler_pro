@@ -1,9 +1,14 @@
 <script setup lang="ts">
-// 退货开单（3.3；2026-10-10 灵活退货模型定稿）：单据式三段布局与销售开单同构——
-// 单据头（原销售单/客户）→ ProTable 明细（键盘流）→ 结算区（退款金额大字）。
-// 退货单是完全独立单据：原单关联纯辅助（带出明细可删可改可增），支持手选商品与
-// 自定义行（非库存商品只退钱不动库存）；超退（超出原售-已退余量）服务端返回确认码，
-// 弹确认后放行留痕。换货业务 = 本页退一张 + 销售开单重开一张。
+// 退货开单工作台（3.3；2026-10-10 对齐 POS 升级四模式单据工作台）：
+// 【new】新单（默认）；【?from={销售单id}】原单带出（明细可删可改可增，保存 = create）；
+// 【?copyFrom={退货单id}】复制退货（错单作废重开场景——明细/客户/原单关联回填、
+// 日期 = 今天、保存 = create 新单号，对齐销售"复制开单"语义）；
+// 【?edit={退货单id}】编辑（全量回填含原日期 + 乐观锁版本，保存 = update 冲正重出：
+// 原标准行 reverse 扣回 → 新明细回增，printed 复位需重打——对齐销售编辑）。
+// 单据式三段布局与销售开单同构——单据头（原销售单/客户）→ ProTable 明细（键盘流）→
+// 结算区（退款金额大字）。超退（超出原售-已退余量）服务端返回确认码，弹确认后放行留痕；
+// 自定义行（非库存商品）只退钱不动库存。tabKey 归一：四模式共用一签，页面内换单登记
+// 装载键不改 URL（坑 62 惯例，?from 直达与手选共用一签）。
 defineOptions({ name: 'SaleReturnCreate' });
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
@@ -178,11 +183,38 @@ function onOrderClear() {
   salesOrderId.value = null;
 }
 
-// ?from=<salesOrderId> 直达带入（销售单详情"退货"入口）；页签归一（tabKey）下换单 =
-// 装载键复位重灌丢弃当前草稿，回访自己（键恢复）不重灌
+// 装载键（tabKey 归一）：四模式共用一签，页面内换单 = 装载键复位重灌丢弃当前草稿，
+// 回访自己（键恢复）不重灌；失活导航（中途去别页查东西）不触发复位——KeepAlive 现场
+// 保留。手选/装载都不改写 URL（坑 62：router.replace 到同 key 不同 query 会被自己的
+// 换单守卫拦截，POS ?copyFrom/?edit 同惯例）
+type ReturnSourceMode = 'new' | 'from' | 'copy' | 'edit';
+const sourceMode = computed<ReturnSourceMode>(() => {
+  if (route.query.edit != null) return 'edit';
+  if (route.query.copyFrom != null) return 'copy';
+  if (route.query.from != null) return 'from';
+  return 'new';
+});
+const queryId = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
 const sourceKey = computed(() => {
-  const n = Number(route.query.from);
-  return Number.isFinite(n) && n > 0 ? `from:${n}` : 'blank';
+  switch (sourceMode.value) {
+    case 'edit': {
+      const id = queryId(route.query.edit);
+      return id ? `edit:${id}` : 'blank';
+    }
+    case 'copy': {
+      const id = queryId(route.query.copyFrom);
+      return id ? `copy:${id}` : 'blank';
+    }
+    case 'from': {
+      const id = queryId(route.query.from);
+      return id ? `from:${id}` : 'blank';
+    }
+    default:
+      return 'blank';
+  }
 });
 watch(sourceKey, (k) => {
   // 失活导航（中途去别页查东西）不触发复位——KeepAlive 现场保留
@@ -196,10 +228,61 @@ watch(
   (k) => {
     if (k === 'blank' || k === loadedKey) return;
     loadedKey = k;
-    void loadOrder(Number(k.slice('from:'.length)));
+    const sep = k.indexOf(':');
+    const kind = k.slice(0, sep);
+    const id = Number(k.slice(sep + 1));
+    if (kind === 'from') void loadOrder(id);
+    else if (kind === 'copy') void loadReturnCopy(id);
+    else void loadReturnEdit(id);
   },
   { immediate: true },
 );
+
+// 复制退货（?copyFrom={退货单id}，作废行「复制退货」入口）：明细/客户/原单关联回填、
+// 日期 = 今天、备注保留——保存 = create 新单号（对齐销售"复制开单"：给死单一个真实
+// 动作而非置灰）。编辑态判据（行草稿成立）：返回行对象由 items 直接映射
+// 编辑态目标（乐观锁版本随编辑装载定格，保存时校验并发；loadedKey 声明在 loadOrder 处）
+const editTarget = ref<{ id: number; returnNo: string; updatedAt: string } | null>(null);
+
+function applyReturnDetail(d: Awaited<ReturnType<typeof saleReturnApi.saleReturnDetail>>) {
+  customerId.value = d.customerId;
+  remark.value = d.remark ?? '';
+  if (d.salesOrderId != null) {
+    salesOrderId.value = d.salesOrderId;
+    ensureOrderOption(d.salesOrderId, `${d.salesOrderNo ?? d.salesOrderId}（${d.customerName ?? '散客'}）`);
+  }
+  lines.value = (d.items ?? []).map((it) =>
+    makeReturnLine({
+      productId: it.productId ?? undefined,
+      name: it.productName,
+      code: it.productCode ?? '',
+      brand: it.brand ?? '',
+      spec: it.spec ?? '',
+      unit: it.unitName ?? '',
+      qty: it.qty,
+      unitPrice: it.unitPrice,
+      taxRate: it.taxRate,
+    }),
+  );
+  cellErrors.value = {};
+}
+
+// 复制：日期回今天（新单新日期），单据关系不动（原单关联原样保留）
+async function loadReturnCopy(id: number) {
+  const d = await saleReturnApi.saleReturnDetail({ id });
+  applyReturnDetail(d);
+  returnDate.value = dayjs().format('YYYY-MM-DD');
+  toastInfo(`已带入退货单 ${d.returnNo} 的明细，保存后生成新单`);
+}
+
+// 编辑：全量回填含原日期（与 POS 编辑同口径——修单不改业务日期由用户显式改）+
+// 乐观锁版本快照；保存 = update 冲正重出
+async function loadReturnEdit(id: number) {
+  const d = await saleReturnApi.saleReturnDetail({ id });
+  applyReturnDetail(d);
+  returnDate.value = d.returnDate;
+  editTarget.value = { id: d.id, returnNo: d.returnNo, updatedAt: d.updatedAt };
+}
 
 // ---------------- 合计与结算区 ----------------
 // 退款金额 = Σ行(金额 + 税额) 价税合计口径（与服务端同源）：客户付过税退回一并退；
@@ -213,21 +296,37 @@ const totals = computed(() => [
 ]);
 
 // ---------------- 保存 ----------------
-// 超退两段式（2026-10-10 灵活退货模型）：首提不带确认——服务端算可退余量（原售-已退），
-// 超出返回 RETURN_QTY_EXCEEDED + 明细文案，弹确认后带 confirmOverReturn 重提放行
-// （操作日志留痕"超额退货"）；不超余量的提交恒一次直达
+// 超退两段式（2026-10-10 灵活退货模型）：首提不带确认——服务端算可退余量（原售-已退，
+// 编辑路径自动剔除本单自身旧明细），超出返回 RETURN_QTY_EXCEEDED + 明细文案，弹确认后
+// 带 confirmOverReturn 重提放行（操作日志留痕"超额退货"）；不超余量的提交恒一次直达。
+// 保存分叉：edit 模式 = update 冲正重出（乐观锁版本随装载定格），其余 = create
 const submitMut = useMutation({
-  mutationFn: (confirmOverReturn: boolean) =>
-    saleReturnApi.saleReturnCreate({
-      salesOrderId: salesOrderId.value,
+  mutationFn: (confirmOverReturn: boolean) => {
+    const common = {
       customerId: customerId.value,
       returnDate: returnDate.value,
       remark: remark.value.trim() || null,
       confirmOverReturn,
       items: returnItemsOf(filled.value),
-    }),
+    };
+    if (sourceMode.value === 'edit' && editTarget.value != null) {
+      return saleReturnApi.saleReturnUpdate({
+        id: editTarget.value.id,
+        expectedUpdatedAt: editTarget.value.updatedAt,
+        ...common,
+      });
+    }
+    return saleReturnApi.saleReturnCreate({
+      salesOrderId: salesOrderId.value,
+      ...common,
+    });
+  },
   onSuccess: (data) => {
-    toastSuccess(`退货已确认（${data.returnNo}）`);
+    toastSuccess(
+      sourceMode.value === 'edit'
+        ? `退货单已更新（${data.returnNo}，库存已冲正重出）`
+        : `退货已确认（${data.returnNo}）`,
+    );
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
     // 退货低频无连开语义：跳详情看单据（打印凭证入口在详情）
@@ -244,6 +343,7 @@ const submitMut = useMutation({
       });
       return;
     }
+    // 编辑并发冲突（expectedUpdatedAt 不一致）提示后留在本页，重新装载即拿到新版本
     const r = returnCellMarks(err, lines.value, filled.value);
     if (!r) return;
     cellErrors.value = r.marks;
@@ -261,13 +361,15 @@ function submit() {
 
 const submitting = computed(() => submitMut.isPending.value);
 
-// 清空现场（底栏"清空"与换单复位共用）
+// 清空现场（底栏"清空"与换单复位共用；edit 模式无清空——修单没有"放弃重开"语义，
+// 离开页签走换单守卫确认）
 function resetScene() {
   resetLines();
   cellErrors.value = {};
   salesOrderId.value = null;
   customerId.value = null;
   remark.value = '';
+  editTarget.value = null;
   returnDate.value = dayjs().format('YYYY-MM-DD');
 }
 
@@ -339,6 +441,15 @@ onMounted(() => void searchOrders(''));
             type="date"
           />
         </field-row>
+        <!-- 编辑横幅（对齐 POS 编辑态）：单号徽标 + 修单语义提示 -->
+        <span
+          v-if="sourceMode === 'edit'"
+          class="inline-flex items-center gap-1 text-sm text-warning"
+        >
+          编辑
+          <span class="font-semibold tabular-nums">{{ editTarget?.returnNo ?? '—' }}</span>
+          （保存后冲正重出，原凭证作废需重打）
+        </span>
       </div>
     </template>
     <pro-table
@@ -390,8 +501,9 @@ onMounted(() => void searchOrders(''));
       </div>
     </template>
     <template #actions>
+      <!-- 编辑态无清空：修单没有"放弃重开"语义（离开页签走换单守卫确认） -->
       <n-popconfirm
-        v-if="filled.length > 0"
+        v-if="sourceMode !== 'edit' && filled.length > 0"
         @positive-click="clearAll"
       >
         <template #trigger>
@@ -402,7 +514,7 @@ onMounted(() => void searchOrders(''));
         清空当前单据？已录明细与单据头将被丢弃
       </n-popconfirm>
       <n-button
-        v-else
+        v-else-if="sourceMode !== 'edit'"
         :disabled="submitting"
         @click="clearAll"
       >
@@ -413,7 +525,7 @@ onMounted(() => void searchOrders(''));
         :loading="submitting"
         @click="submit"
       >
-        保存
+        {{ sourceMode === 'edit' ? '保存修改' : '保存' }}
       </n-button>
     </template>
   </doc-shell>

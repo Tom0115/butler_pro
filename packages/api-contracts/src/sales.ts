@@ -347,14 +347,20 @@ export const SaleReturnDtoSchema = z.object({
   remark: z.string().nullable(),
   operatorName: z.string(),
   createdAt: z.string(),
+  /** 编辑冲正重出的乐观锁版本（B3，对齐销售单） */
+  updatedAt: z.string(),
   canCancel: z.boolean(),
+  /** 未作废随时可编辑（铁律 10，2026-10-10 对齐销售单） */
+  canEdit: z.boolean(),
   items: z.array(SaleReturnItemDtoSchema),
 });
 
 export type SaleReturnDto = z.infer<typeof SaleReturnDtoSchema>;
 
 export const SaleReturnListQuerySchema = PageQuerySchema.extend({
-  /** 关键词（退货单号 / 客户名 / 原销售单号 contains） */
+  /** 关键词（整单全文检索，2026-10-10 对齐销售列表：空格分词多词 AND，每词命中
+   *  单头（退货单号/客户/原销售单号）或任意明细行（行级 searchText + 商品档案
+   *  searchText 含拼音）——同单全词满足，跨词可跨行） */
   keyword: z.string().optional(),
   /** 按原销售单过滤（超退追溯/单据追溯）；缺省 = 全量列表 */
   salesOrderId: z.number().int().optional(),
@@ -409,6 +415,21 @@ export const SaleReturnCancelSchema = z.object({
 });
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 
+// 编辑（2026-10-10 对齐销售单：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回
+// → 新明细 sale_return 回增 → 重算退款金额；printed 复位；乐观锁 expectedUpdatedAt（B3）。
+// 超退确认同 create（编辑的已退量剔除本单自身旧明细，避免"改自己"被旧数量误判超退）
+export const SaleReturnUpdateSchema = z.object({
+  id: z.number().int(),
+  customerId: z.number().int().nullable().default(null),
+  /** 退货日期（业务日期，可补录） */
+  returnDate: dateString,
+  remark: z.string().max(500).nullable().default(null),
+  items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退货明细'),
+  confirmOverReturn: z.boolean().default(false),
+  expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+});
+export type SaleReturnUpdateDto = z.infer<typeof SaleReturnUpdateSchema>;
+
 /** 退货经办人选项（筛选用）：退货单经办人去重——数据来自单据本身，无需系统用户管理权限 */
 export const SaleReturnOperatorDtoSchema = z.object({
   id: z.number(),
@@ -431,6 +452,11 @@ export const saleReturnContracts = {
   saleReturnCreate: defineEndpoint('POST', '/sale/return/create', {
     body: SaleReturnCreateSchema,
     response: z.object({ returnNo: z.string(), id: z.number() }),
+  }),
+  /** 编辑（2026-10-10 对齐销售单）：冲正重出，返回编辑后详情 */
+  saleReturnUpdate: defineEndpoint('POST', '/sale/return/update', {
+    body: SaleReturnUpdateSchema,
+    response: SaleReturnDtoSchema,
   }),
   /** 作废（管理员）：退回库存扣回（reverse 流水） */
   saleReturnCancel: defineEndpoint('POST', '/sale/return/cancel', {

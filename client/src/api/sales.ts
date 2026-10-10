@@ -15,11 +15,12 @@ export const salesApi = {
   saleLastPrice: defineApi(salesContracts.saleLastPrice),
 };
 
-/** 销售退货 API（2026-10-09 换货退役：纯退货单，换货 = 退货 + 重开销售单） */
+/** 销售退货 API（2026-10-09 换货退役：纯退货单；2026-10-10 灵活模型 + 编辑对齐销售） */
 export const saleReturnApi = {
   saleReturnList: defineApi(saleReturnContracts.saleReturnList),
   saleReturnDetail: defineApi(saleReturnContracts.saleReturnDetail),
   saleReturnCreate: defineApi(saleReturnContracts.saleReturnCreate),
+  saleReturnUpdate: defineApi(saleReturnContracts.saleReturnUpdate),
   saleReturnCancel: defineApi(saleReturnContracts.saleReturnCancel),
   saleReturnOperatorOptions: defineApi(saleReturnContracts.saleReturnOperatorOptions),
   saleReturnMarkPrinted: defineApi(saleReturnContracts.saleReturnMarkPrinted),

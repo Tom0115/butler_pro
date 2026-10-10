@@ -6,14 +6,16 @@ defineOptions({ name: 'SaleReturnDetail' });
 import { NButton, NTag, NSpin } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { saleReturnApi } from '@/api/sales';
-import { confirmWarning, toastSuccess } from '@/api/toast';
+import { confirmWarning, toastSuccess, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
+import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
 import { cmpMoney, subText, sumText } from '@/utils/money';
 import DocShell from '@/components/shells/DocShell.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
-import type { ProColumn, ProSummarySegment } from '@/components/ui/pro-table';
+import type { ProSummarySegment } from '@/components/ui/pro-table';
+import { returnItemColumns } from './return-item-columns';
 
 const router = useRouter();
 const route = useRoute();
@@ -30,21 +32,10 @@ const { data: detail, isFetching, isError } = useQuery({
   enabled: idValid,
 });
 
-// 明细列（2026-10-09 快照落地后与销售明细同族：#/商品名称/编码/规格/单位/数量/退回单价/
-// 税率/税额/金额；空快照由服务端回退档案值，空位显示 —；弱值降噪经槽位降档——税率 0/
-// 税额 0 是"有值但无业务含义"的默认值）
-const dash = (v: unknown) => (v == null || v === '' ? '—' : String(v));
-const itemColumns: ProColumn[] = [
-  { key: 'productName', title: '商品名称', minWidth: 180 },
-  { key: 'productCode', title: '编码', width: 100, format: (r) => dash(r.productCode) },
-  { key: 'spec', title: '规格型号', width: 130, format: (r) => dash(r.spec) },
-  { key: 'unitName', title: '单位', width: 60, align: 'center', format: (r) => dash(r.unitName) },
-  { key: 'qty', title: '数量', width: 90, align: 'right' },
-  { key: 'unitPrice', title: '退回单价', width: 100, align: 'right', format: (r) => money(r.unitPrice as string) },
-  { key: 'taxRate', title: '税率', width: 80, align: 'right', slot: 'taxRate' },
-  { key: 'taxAmount', title: '税额', width: 100, align: 'right', slot: 'taxAmount' },
-  { key: 'amount', title: '金额', width: 110, align: 'right', format: (r) => money(r.amount as string) },
-];
+// 明细列（单源 return-item-columns，与列表明细底窗同族同源——2026-10-10 上提）：
+// #/商品名称/编码/规格/单位/数量/退回单价/税率/税额/金额；空快照由服务端回退档案值，
+// 空位显示 —；弱值降噪经槽位降档
+const itemColumns = returnItemColumns();
 
 // 退款金额拆分（开票参考同源口径的展示派生）：不含税净额 = 退款 − Σ行税额
 const taxTotal = computed(() => sumText(...(detail.value?.items ?? []).map((i) => i.taxAmount)));
@@ -60,11 +51,22 @@ const itemSummary = computed<ProSummarySegment[]>(() => [
   { label: '税额', value: money(taxTotal.value) },
 ]);
 
-// ---- 操作：打印（completed 才有凭证意义；开页即回写打印状态，意图口径）/ 作废（管理员） ----
-function onPrint() {
+// ---- 操作：打印（completed 才有凭证意义；C-Lodop 双引擎对齐送货单，失败/不在降级
+// 开打印页，两条路径都回写打印状态）/ 编辑（2026-10-10 冲正重出）/ 作废（管理员） ----
+async function onPrint() {
   if (detail.value == null) return;
-  window.open(`/sale/return/print/${detail.value.id}`, '_blank');
-  markReturnPrinted(detail.value.id);
+  const id = detail.value.id;
+  if (clodopAvailable()) {
+    const r = await printReturnViaClodop(id);
+    if (r === 'printed') {
+      toastSuccess('已发送打印');
+      markReturnPrinted(id);
+      return;
+    }
+    toastWarning('C-Lodop 打印失败，已打开打印页');
+  }
+  window.open(`/sale/return/print/${id}`, '_blank');
+  markReturnPrinted(id);
 }
 
 const { mutate: cancelMutate } = useMutation({
@@ -219,7 +221,7 @@ function onCancel() {
     </div>
 
     <template
-      v-if="detail && (detail.canCancel || detail.status === 'completed')"
+      v-if="detail && (detail.canCancel || detail.canEdit || detail.status === 'completed')"
       #actions
     >
       <n-button
@@ -229,6 +231,12 @@ function onCancel() {
         @click="onCancel"
       >
         作废
+      </n-button>
+      <n-button
+        v-if="detail?.canEdit"
+        @click="router.push(`/sale/return-create?edit=${detail.id}`)"
+      >
+        编辑
       </n-button>
       <n-button
         v-if="detail?.status === 'completed'"
