@@ -5,11 +5,11 @@ import { lineAmountText, taxText } from '@/utils/money';
 import { isEffectiveLine, normTaxRate, type ReturnLine } from './use-return-lines';
 
 /** 退货明细列（2026-10-09 开单页整页化；2026-10-10 价格改三段计算器对齐销售开单）：
- *  数量 → 面价 → 折扣率 → 折后单价（退回单价）→ 金额 → 税率 → 税额——面价×折扣率=折后
- *  的计算器结构与销售开单完全对称（改面价/折扣率联动折后，直改折后反推率）。
+ *  数量 → 单价 → 折扣率 → 折后单价 → 金额 → 税率 → 税额——单价×折扣率=折后 的计算器
+ *  结构与销售开单完全对称（改单价/折扣率联动折后，直改折后反推率）。
  *  税率/税额恒显（退货税率继承原单，无开票开关——退多少税是事实回滚不是本单意图）。
- *  自定义行：名称/规格/单位格只锁绑定行（productId 判据），折扣率无面价基准恒 100。
- *  面价价格参考（该客户上次价/零售价面板）挂面价格 */
+ *  自定义行：名称/规格/单位格只锁绑定行（productId 判据），折扣率无基准价恒 100。
+ *  单价价格参考（该客户上次价/零售价面板）挂单价格 */
 export function returnLineColumns(fns: {
   suggest: ProSuggest;
   taxRateSuggest: ProSuggest;
@@ -54,9 +54,9 @@ export function returnLineColumns(fns: {
       warnZero: true,
     },
     {
-      // 面价（计算器输入一）：档案价/原单面价，改它联动折后；价格参考面板挂在面价格
+      // 单价（录入的销售价，计算器输入一）：改它联动折后；价格参考面板挂在单价格
       key: 'listPrice',
-      title: '面价',
+      title: '单价',
       width: 100,
       align: 'right',
       inputMode: 'decimal',
@@ -87,7 +87,7 @@ export function returnLineColumns(fns: {
       },
     },
     {
-      // 折后单价 = 面价 × 折扣率（计算器输出，最终退回口径）——直改反推折扣率
+      // 折后单价 = 单价 × 折扣率（计算器输出，最终退回口径）——直改反推折扣率
       key: 'unitPrice',
       title: '折后单价',
       width: 100,

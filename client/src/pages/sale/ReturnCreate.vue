@@ -65,14 +65,14 @@ const proCellErrors = computed<ProCellError[]>(() =>
   }),
 );
 
-// 商品候选：productSuggest 标准字段写入 + 退货语义（档案零售价 → 面价；末行选品追加空行续录）
+// 商品候选：productSuggest 标准字段写入 + 退货语义（档案零售价 → 单价；末行选品追加空行续录）
 const baseSuggest = productSuggest({ price: 'salePrice' });
 const nameSuggest: ProSuggest = {
   ...baseSuggest,
   onPick: (p, row, index) => {
     baseSuggest.onPick?.(p, row, index);
     const line = row as ReturnLine;
-    // 面价 = 档案零售价（计算器输入），折后 = 面价 × 当前折扣率（默认 100）
+    // 单价 = 档案零售价（计算器输入），折后 = 单价 × 当前折扣率（默认 100）
     if (line.price != null && line.price !== '') {
       line.listPrice = line.price;
       onReturnBaseChange(line);
@@ -106,9 +106,9 @@ const remark = ref('');
 // 不算草稿判据（默认值即合法值，与 POS 的 saleDate 同口径）
 const returnDate = ref(dayjs().format('YYYY-MM-DD'));
 
-// ---------------- 退回单价参考（挂面价格，2026-10-10 对齐销售单价格面板范式） ----------------
+// ---------------- 退回单价参考（挂单价格，2026-10-10 对齐销售单价格面板范式） ----------------
 // 该客户上次价（选客户才查，与 POS 同源 last-price 端点、同 key 共享缓存）→ 选用写入
-// 折后单价并反推折扣率；零售价（面价）→ 写入面价并按当前折扣率重算折后。不放进货价——
+// 折后单价并反推折扣率；零售价 → 写入单价并按当前折扣率重算折后。不放进货价——
 // 退货定价参照的是卖出价不是进货成本。散客/客户无成交时只余零售价参考行。
 // 【位置约束】本块消费 customerId（上方声明）——勿上移到单据头之前（TDZ）
 const lastPriceProductIds = computed(() => {
@@ -146,7 +146,7 @@ const unitPriceSuggest: ProSuggest = {
     }
     items.push({
       kind: 'retail',
-      label: `零售价（面价）：${line.price ?? '0.00'}`,
+      label: `零售价：${line.price ?? '0.00'}`,
       price: line.price ?? null,
     });
     return items;
@@ -158,7 +158,7 @@ const unitPriceSuggest: ProSuggest = {
     if (item.price == null) return; // 展示行（无成交）= 无操作，选中即纯跳格
     const line = row as ReturnLine;
     if (item.kind === 'retail') {
-      line.listPrice = item.price; // 零售价 = 面价锚
+      line.listPrice = item.price; // 零售价 = 单价锚
       onReturnBaseChange(line);
     } else {
       line.unitPrice = item.price; // 上次价 = 折后锚，反推折扣率
@@ -207,7 +207,7 @@ function ensureOrderOption(id: number, label: string) {
 }
 
 // 选单（手动或 ?from 直达）：带出客户与全部明细（含自定义行——非库存商品行只退钱不动
-// 库存）——价格三段按原行条款带出（面价 = 原行面价快照、折扣率 = 原行折扣率、折后 =
+// 库存）——价格三段按原行条款带出（单价 = 原行档案价快照、折扣率 = 原行折扣率、折后 =
 // 原行折后价）；原单有整单优惠时**不自动摊销**（2026-10-10 定稿：系统做计算器人做判断，
 // 是否让出优惠份额由开单员参照原单实付自定折扣率）；税率继承原销售行。带出后行可删可改
 // 可再加行（原单关联纯辅助，不是退货范围边界）。全空明细保一条空行垫底防表体空白
@@ -338,7 +338,7 @@ function applyReturnDetail(d: Awaited<ReturnType<typeof saleReturnApi.saleReturn
       spec: it.spec ?? '',
       unit: it.unitName ?? '',
       qty: it.qty,
-      // 面价 = 折后价、折扣率 100：金额数学等价且零漂移（退货明细不存面价，编辑从折后重构）
+      // 单价 = 折后价、折扣率 100：金额数学等价且零漂移（编辑从折后重构）
       listPrice: it.unitPrice,
       discountRate: 100,
       unitPrice: it.unitPrice,

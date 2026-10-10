@@ -4,8 +4,8 @@ import type { RequestError } from '@/api/client';
 import { cmpMoney, discountPriceText, discountRateOf, lineAmountText, sumText, taxText } from '@/utils/money';
 
 /** 退货行状态（金额/数量为 canonical 文本，money.md string 模式；税率/折扣率为百分比 number）。
- *  价格三段计算器（2026-10-10 对齐销售开单）：listPrice = 面价（档案价/原单面价，可改）、
- *  discountRate = 折扣率（原条款，默认 100 = 无折扣）、unitPrice = 折后退回单价（= 面价×率，
+ *  价格三段计算器（2026-10-10 对齐销售开单）：listPrice = 单价（录入的销售价，可改）、
+ *  discountRate = 折扣率（默认 100 = 无折扣）、unitPrice = 折后退回单价（= 单价×率，
  *  最终退回口径）。price 是商品候选 onPick 的写入位（ProductLineFields 契约），装载时搬运
  *  到 listPrice */
 export interface ReturnLine extends ProRow {
@@ -17,12 +17,12 @@ export interface ReturnLine extends ProRow {
   spec?: string | null;
   unit?: string | null;
   price?: string;
-  /** 面价（档案价/原单面价，计算器输入） */
+  /** 单价（录入的销售价，计算器输入） */
   listPrice?: string | null;
-  /** 折扣率（原条款，100 = 无折扣） */
+  /** 折扣率（默认 100 = 无折扣） */
   discountRate: number;
   qty: string | null;
-  /** 折后退回单价（= 面价 × 折扣率，最终退回口径，可改） */
+  /** 折后退回单价（= 单价 × 折扣率，最终退回口径，可改） */
   unitPrice: string | null;
   /** 行级税率（原单带入行继承原销售行；手选/自定义行默认 0 = 不加收） */
   taxRate: number;
@@ -62,7 +62,7 @@ export function isEffectiveLine(line: ReturnLine): boolean {
   return line.productId != null || (line.name ?? '').trim() !== '';
 }
 
-/** 折后单价直改 → 反推折扣率（面价 0/空按无折扣 100）；与 use-sale-lines 同款规则 */
+/** 折后单价直改 → 反推折扣率（单价 0/空按无折扣 100）；与 use-sale-lines 同款规则 */
 export function onReturnUnitPriceChange(line: ReturnLine) {
   const listPrice = line.listPrice || '0';
   line.discountRate =
@@ -71,7 +71,7 @@ export function onReturnUnitPriceChange(line: ReturnLine) {
       : 100;
 }
 
-/** 面价/折扣率改动 → 折后退回单价重算（面价 0 = 赠品行，折后同样落 canonical '0.00'） */
+/** 单价/折扣率改动 → 折后退回单价重算（单价 0 = 赠品行，折后同样落 canonical '0.00'） */
 export function onReturnBaseChange(line: ReturnLine) {
   const listPrice = line.listPrice || '0';
   line.unitPrice =
@@ -83,7 +83,7 @@ export function onReturnBaseChange(line: ReturnLine) {
 /** 提交明细映射：filled 行 → SaleReturnItemInput（与 filled 同序——服务端校验错误
  *  items.N 下标回查行号依赖这一对齐）。标准行发商品引用 + 折扣率存档（unitPrice = 折后
  *  计算结果）；自定义行（productId 空）发手打名称/单位/规格——只退钱不动库存（折扣率
- *  无面价基准，恒 100） */
+ *  无基准价，恒 100） */
 export function returnItemsOf(lines: ReturnLine[]) {
   const isStd = (l: ReturnLine) => l.productId != null;
   return lines.map((l) => ({
