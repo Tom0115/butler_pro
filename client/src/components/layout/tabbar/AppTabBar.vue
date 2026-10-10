@@ -10,8 +10,8 @@ defineOptions({ name: 'AppTabBar' });
 /**
  * 页签栏（浏览器式多标签）：打开页面即建签、已开跳转、KeepAlive 保活。
  * 缓存契约见 store/tabbar.ts —— 路由 name = 页面组件 defineOptions name = 缓存钥匙。
- * 交互：单击跳转 / × 关闭（激活签关闭后就近跳转）/ 拖拽换位（首页钉死首位）/
- * 右键卡片（关闭当前、关闭其他、全部关闭）；激活签变化自动滚入视野。
+ * 交互：单击跳转 / × 关闭（激活签关闭后按 MRU 访问序回上一个访问的签，空序退化右邻→左邻）/
+ * 拖拽换位（首页钉死首位）/ 右键卡片（关闭当前、关闭其他、全部关闭）；激活签变化自动滚入视野。
  * 行为件：溢出横移手势 use-tabbar-pan、右键菜单 use-tabbar-context-menu（同目录）。
  * 状态与持久化全在 tabbar store，这里只做展示与业务接线。
  */
@@ -46,11 +46,11 @@ watch(
   { immediate: true, flush: 'post' },
 );
 
-// ---- 右键菜单（动作分发在 use-tabbar-context-menu）："关闭当前"复用下方 close 的就近跳转 ----
+// ---- 右键菜单（动作分发在 use-tabbar-context-menu）："关闭当前"复用下方 close 的 MRU 跳转 ----
 const { menu, options: contextOptions, open: openContextMenu, select, onClickoutside, onUpdateShow } =
   useTabbarContextMenu(close);
 
-// ---- 关闭：激活签关闭后由 store 给出就近目标并跳转 ----
+// ---- 关闭：激活签关闭后由 store 给出 MRU 目标（从哪来回哪去，空序退化位置邻接）并跳转 ----
 function close(tab: TabRecord) {
   const next = store.closeTab(tab.fullPath);
   if (next) void router.push(next.fullPath);

@@ -3,6 +3,10 @@ import { useAuthStore } from './auth';
 
 /**
  * 页签栏状态（浏览器式多标签）：打开页面即建签、已开跳转、可关可拖、localStorage 持久化。
+ * 关闭激活签的跳转目标 = MRU 访问序里最近的幸存签（2026-10-10 定稿"从哪来回哪去"）——
+ * 打开是追加式、位置与来源脱钩，位置邻接会把人丢进无关上下文（末位签关闭必落左邻）；
+ * 访问序不持久化：MRU 只在一次工作会话内有意义，刷新后由路由同步自然重建，空序退化
+ * 位置邻接（右 → 左）→ 调用方兜底首页。
  *
  * 与 KeepAlive 的契约（frontend.md 约定）：
  * - 缓存钥匙 cacheName = 路由 meta.cacheName ?? 路由 name，必须等于页面组件 defineOptions 的 name
@@ -38,12 +42,28 @@ export const useTabbarStore = defineStore(
     const cachedNames = ref<string[]>([HOME_TAB.cacheName]);
     /** 当前激活页签（从路由同步，不持久化） */
     const activeFullPath = ref(HOME_TAB.fullPath);
+    /** MRU 访问序（最近激活在前，存 fullPath，不持久化）：关闭激活签时回"上一个访问
+     *  的签"。归一签原位换 fullPath 时同键旧路径在压序时一并摘除，防失效引用堆积 */
+    const visitOrder = ref<string[]>([]);
+
+    /** 激活压序（去重；同 tabKey 的旧 fullPath 视为同一签摘除） */
+    function touchVisit(fullPath: string, tabKey?: string) {
+      visitOrder.value = visitOrder.value.filter((f) => {
+        if (f === fullPath) return false;
+        if (tabKey) {
+          const same = tabs.value.find((t) => t.fullPath === f);
+          if (same?.tabKey === tabKey) return false;
+        }
+        return true;
+      });
+      visitOrder.value.unshift(fullPath);
+    }
 
     function syncCache() {
       cachedNames.value = [...new Set(tabs.value.map((t) => t.cacheName))];
     }
 
-    /** 布局在路由变化时调用；hideTab 路由（如 /dev 演示页）不入签 */
+    /** 布局在路由变化时调用；hideTab 路由（如 /dev 演示页）不入签也不入访问序 */
     function openTab(route: RouteLocationNormalized) {
       activeFullPath.value = route.fullPath;
       // 无条件回填：缓存名始终与页签集合对齐（含持久化水合后的重同步）
@@ -58,10 +78,14 @@ export const useTabbarStore = defineStore(
         const exist = tabs.value.find((t) => t.tabKey === tabKey);
         if (exist) {
           exist.fullPath = route.fullPath;
+          touchVisit(route.fullPath, tabKey);
           return;
         }
       }
-      if (tabs.value.some((t) => t.fullPath === route.fullPath)) return;
+      if (tabs.value.some((t) => t.fullPath === route.fullPath)) {
+        touchVisit(route.fullPath);
+        return;
+      }
       tabs.value.push({
         fullPath: route.fullPath,
         cacheName,
@@ -69,26 +93,38 @@ export const useTabbarStore = defineStore(
         closable: route.name !== HOME_ROUTE_NAME,
         ...(tabKey ? { tabKey } : {}),
       });
+      touchVisit(route.fullPath, tabKey);
     }
 
-    /** 关闭页签；若关的是激活签，返回应跳转的邻近签（右 → 左），由调用方 push */
+    /** 关闭页签；若关的是激活签，返回跳转目标——MRU 访问序里最近的幸存签（从哪来
+     *  回哪去），空序（如刷新后直接关）退化位置邻接（右 → 左），调用方兜底首页；
+     *  关非激活签激活不动 */
     function closeTab(fullPath: string): TabRecord | null {
       const index = tabs.value.findIndex((t) => t.fullPath === fullPath);
       if (index < 0 || !tabs.value[index]?.closable) return null;
       const isActive = fullPath === activeFullPath.value;
       tabs.value.splice(index, 1);
+      // 访问序摘除被关签并修剪失效引用（归一签换路径等）
+      visitOrder.value = visitOrder.value.filter(
+        (f) => f !== fullPath && tabs.value.some((t) => t.fullPath === f),
+      );
       if (!isActive) return null;
-      return tabs.value[index] ?? tabs.value[index - 1] ?? null;
+      const mru = visitOrder.value
+        .map((f) => tabs.value.find((t) => t.fullPath === f))
+        .find((t) => t != null);
+      return mru ?? tabs.value[index] ?? tabs.value[index - 1] ?? null;
     }
 
-    /** 关闭其他：保留首页与目标签 */
+    /** 关闭其他：保留首页与目标签（访问序同步修剪） */
     function closeOthers(fullPath: string) {
       tabs.value = tabs.value.filter((t) => !t.closable || t.fullPath === fullPath);
+      visitOrder.value = visitOrder.value.filter((f) => tabs.value.some((t) => t.fullPath === f));
     }
 
-    /** 全部关闭：仅留首页 */
+    /** 全部关闭：仅留首页（访问序清空，首页由路由同步自然入序） */
     function closeAll() {
       tabs.value = tabs.value.filter((t) => !t.closable);
+      visitOrder.value = [];
     }
 
     /** 拖拽换位；首页钉在首位 */

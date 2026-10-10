@@ -4,10 +4,17 @@ import { test, expect } from '@playwright/test';
 // 跨天日期位漂移属预期，届时更新基线。登录态由 auth.setup.ts 建立（见其注释），
 // 本文件不登录——token 经 storageState 注入，admin 密码只在 setup 中只读使用。
 
-// 通用收尾等待：网络静默 + 字体就绪（fontsource 可变字重加载影响字形抗锯齿）+ 少量渲染缓冲
+// 通用收尾等待：网络静默 + 字体确定态（fontsource 可变字重加载影响字形抗锯齿）+ 少量渲染缓冲
 async function settle(page: import('@playwright/test').Page, ms = 400) {
   await page.waitForLoadState('networkidle');
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  // webfont 竞态兜底（2026-10-10，sale-list 7829px 翻面 flake 根因）：fonts.ready 只等
+  // "采样时刻已挂起"的加载——Inter Variable（拉数字体，数字宽度与回退栈差 ~7%）首帧后才
+  // 发起请求时 ready 已空跑解析，截图落在回退字体帧（销售日期截断位漂移一个字符）。显式
+  // load() 全部声明面再等 ready，把字体从竞态变成确定态
+  await page.evaluate(async () => {
+    await Promise.all([...document.fonts].map((f) => f.load().catch(() => undefined)));
+    await document.fonts.ready;
+  });
   await page.waitForTimeout(ms);
 }
 
