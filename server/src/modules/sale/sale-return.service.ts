@@ -20,20 +20,23 @@ import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, neg, dec, moneyText, qtyText } from '../../common/utils/money.js';
 import { formatDateTime, formatDate, parseDate } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
-import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
+import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 销售退货（REQUIREMENTS 3.3 / 5.2 / D6/D7；2026-10-09 换货退役定稿）：
- * - 纯退货单：退回商品库存回增（sale_return 流水），退款金额记账（价税合计口径）；
- *   换货业务 = 退货单 + 重开销售单两步表达
- * - 单事务（D6）：建单 + 逐品回库存（商品 id 序防死锁）；原销售单不改状态（D7），
- *   "已退 X 件"由本表聚合
- * - 超退拦截：关联原单时按商品校验 可退余量 = 原售量 − 已退量（仅 completed 退货计入）；
- *   原单行 FOR UPDATE 锁串行化同单并发退货（B7：check-then-act 需要锁防线）
- * - 无单退货仅管理员（3.3）；作废（管理员）：全部退回行反向扣回（reverse）
+ * 销售退货（REQUIREMENTS 3.3 / 5.2 / C5；2026-10-10 灵活退货模型定稿）：
+ * - 退货单是完全独立单据：原单关联纯辅助（带数快捷方式），原售/已退余量不再是硬拦截——
+ *   首提超退返回 RETURN_QTY_EXCEEDED 业务码，前端确认后带 confirmOverReturn 重提放行，
+ *   操作日志留痕"超额退货"。依据：库存 = Σ流水 与 退款 = Σ行金额 两条守恒律都不依赖
+ *   原单（退了就是事实，账跟着事实走）；原单行 FOR UPDATE 锁随硬拦一并退役
+ *   （B7：无硬拦即无 check-then-act 需要锁防线）
+ * - 无单退货不限管理员（sale.pos 即开）；原单已作废仍硬拦（挂作废单无业务语义）
+ * - 明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，与销售自定义行
+ *   对称；作废时自定义行跳过库存反向扣回
+ * - 单事务：建单 + 逐品回库存（商品 id 序防死锁）；原销售单不改状态，"本单已退 X 件"
+ *   由本表按商品聚合（自定义行不计件）
  * - 恒现结（2026-10-04 精简）：退款在系统外完成，系统只记金额
- * - 字段对齐销售单（2026-10-09）：returnDate 业务日期可补录（列表日期窗按此过滤）、
- *   printed 凭证打印状态（打印动作回写）、明细商品身份快照（行创建时点定格，档案改名不回填）
+ * - 字段对齐销售单（2026-10-09）：returnDate 业务日期可补录、printed 凭证打印状态、
+ *   明细商品身份快照（行创建时点定格，档案改名不回填）
  */
 
 const returnInclude = {
@@ -123,25 +126,39 @@ export class SaleReturnService {
     return this.toDto(row);
   }
 
-  /** 按商品聚合 dto 明细数量（同品多行合并校验），Decimal 比较防字符串形态坑 */
+  /** 按商品聚合 dto 明细数量（同品多行合并；自定义行 productId 空不入集合——无库存语义），
+   *  Decimal 比较防字符串形态坑 */
   private requestedQtyByProduct(dto: SaleReturnCreateDto): Map<number, ReturnType<typeof add>> {
     const m = new Map<number, ReturnType<typeof add>>();
     for (const i of dto.items) {
+      if (i.productId == null) continue;
       m.set(i.productId, add(m.get(i.productId) ?? '0', i.qty));
     }
     return m;
   }
 
+  /** 自定义行名称必填（与销售明细同款服务端校验）：字段级错误带 items.N 下标供前端格标记 */
+  private assertCustomRowNames(dto: SaleReturnCreateDto) {
+    dto.items.forEach((i, idx) => {
+      if (i.productId == null && (i.name ?? '').trim() === '') {
+        throw new BizException(ERR.VALIDATION.FAILED, `第 ${idx + 1} 行自定义商品名称必填`, [
+          { field: `items.${idx}.name`, message: '请输入名称' },
+        ]);
+      }
+    });
+  }
+
   async create(dto: SaleReturnCreateDto, operator: JwtUserPayload, ip: string) {
+    this.assertCustomRowNames(dto);
     await assertProductsExist(this.prisma, dto.items.map((i) => i.productId));
-    // 无单退货仅管理员（3.3）：无原单即无超退防线，仅管理员可信
-    if (dto.salesOrderId == null && !hasPermission(operator, 'sale.void')) {
-      throw new BizException(ERR.AUTH.FORBIDDEN, '无原单退货仅管理员可操作');
-    }
     // 明细快照数据源（错误文案 + 行身份快照共用；assertProductsExist 已保证齐全）——
-    // 行创建时点的档案形态定格，与销售行快照同款行为（档案后续改名不回填）
+    // 行创建时点的档案形态定格，与销售行快照同款行为（档案后续改名不回填）；
+    // 自定义行（productId 空）无档案，不入查询
+    const stdProductIds = dto.items
+      .map((i) => i.productId)
+      .filter((v): v is number => v != null);
     const products = await this.prisma.product.findMany({
-      where: { id: { in: dto.items.map((i) => BigInt(i.productId)) } },
+      where: { id: { in: stdProductIds.map((v) => BigInt(v)) } },
       select: {
         id: true,
         name: true,
@@ -172,22 +189,33 @@ export class SaleReturnService {
     };
     const returnAmount = add(...dto.items.map(lineGross));
 
+    // 超退提示（advisory，不再硬拦）：首提超退返回业务码供前端弹确认，带 confirmOverReturn
+    // 重提即放行；检查在事务外（advisory 数据无需一致性快照，并发下提示过期无害——
+    // 放行是用户显式意图）。原单行锁随硬拦退役（B7：无 check-then-act 正确性依赖）
+    if (dto.salesOrderId != null && !dto.confirmOverReturn) {
+      const overMsg = await this.overReturnSummary(dto.salesOrderId, requested, productOf);
+      if (overMsg != null) {
+        throw new BizException(ERR.ORDER.RETURN_QTY_EXCEEDED, overMsg);
+      }
+    }
+
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const { returnNo, createdId } = await this.prisma.$transaction(async (tx) => {
           if (dto.salesOrderId != null) {
-            // 原单行锁：串行化同一原单的并发退货（超退校验的 check-then-act 防线，B7）
-            const soRows = await tx.$queryRaw<Array<{ id: bigint; status: string }>>`
-              SELECT id, status::text AS status FROM sales_orders WHERE id = ${BigInt(dto.salesOrderId!)} FOR UPDATE
-            `;
-            if (soRows.length === 0) {
+            // 原单存在且未作废（硬拦：挂作废单无业务语义）；普通读即可——超退已降级为提示，
+            // 此处不再承担正确性防线
+            const so = await tx.salesOrder.findUnique({
+              where: { id: BigInt(dto.salesOrderId) },
+              select: { status: true },
+            });
+            if (!so) {
               throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的原销售单不存在');
             }
-            if (soRows[0].status === SALES_ORDER_STATUS.CANCELLED) {
+            if (so.status === SALES_ORDER_STATUS.CANCELLED) {
               throw new BizException(ERR.ORDER.NOT_EDITABLE, '原销售单已作废，不可退货');
             }
-            await this.assertReturnableQty(tx, dto.salesOrderId!, requested, productOf);
           }
           const returnNo = await nextOrderNo(tx, 'sale_return_orders', 'TH');
           const created = await tx.saleReturnOrder.create({
@@ -203,6 +231,24 @@ export class SaleReturnService {
               items: {
                 create: dto.items.map((i) => {
                   const amount = moneyText(lineAmount(i.unitPrice, i.qty));
+                  const taxAmount = moneyText(taxOf(amount, i.taxRate));
+                  // 自定义行（productId 空）：手打名称/单位/规格定格快照，无商品引用——
+                  // 只退钱不动库存（库存回增循环只吃 requested，天然不含自定义行）
+                  if (i.productId == null) {
+                    return {
+                      productId: null,
+                      productName: i.name!.trim(),
+                      productCode: null,
+                      brandName: null,
+                      spec: i.spec?.trim() || null,
+                      unitName: i.unit?.trim() || null,
+                      qty: qtyText(i.qty),
+                      unitPrice: moneyText(i.unitPrice),
+                      amount,
+                      taxRate: i.taxRate.toFixed(2),
+                      taxAmount,
+                    };
+                  }
                   const snap = productOf.get(i.productId)!;
                   return {
                     productId: i.productId,
@@ -214,9 +260,9 @@ export class SaleReturnService {
                     qty: qtyText(i.qty),
                     unitPrice: moneyText(i.unitPrice),
                     amount,
-                    // 行级税率（原单带入的行继承原行、手选行默认 0）；税额服务端算
+                    // 行级税率（原单带入的行继承原行、手选/自定义行默认 0）；税额服务端算
                     taxRate: i.taxRate.toFixed(2),
-                    taxAmount: moneyText(taxOf(amount, i.taxRate)),
+                    taxAmount,
                   };
                 }),
               },
@@ -248,6 +294,8 @@ export class SaleReturnService {
             returnAmount: moneyText(returnAmount),
             returnDate: dto.returnDate,
             salesOrderId: dto.salesOrderId,
+            // 超退放行痕迹（灵活退货模型 2026-10-10）：确认弹层后的提交恒 true
+            confirmOverReturn: dto.confirmOverReturn || undefined,
           },
           ip,
         });
@@ -260,22 +308,21 @@ export class SaleReturnService {
     throw lastErr;
   }
 
-  /** 超退拦截：本次退回 + 已退 > 原售 即拒（已退仅计 completed 退货单——作废单的回滚
-   *  已反向冲正，其数量不占余量）。原单上的自定义行（productId 空）无库存语义，
-   *  天然不在 sold 集合里 = 不可退 */
-  private async assertReturnableQty(
-    tx: Prisma.TransactionClient,
+  /** 超退提示（advisory）：返回超出余量商品的一句话摘要；null = 无超退。已退仅计
+   *  completed 退货单（作废单已反向冲正不占余量）。原单自定义行不在 sold 集合，
+   *  手选同品退货按超退提示走（不硬拦） */
+  private async overReturnSummary(
     salesOrderId: number,
     requested: Map<number, ReturnType<typeof add>>,
     productOf: Map<number, { name: string }>,
-  ) {
+  ): Promise<string | null> {
     const [soldRows, returnedRows] = await Promise.all([
-      tx.salesOrderItem.groupBy({
+      this.prisma.salesOrderItem.groupBy({
         by: ['productId'],
         where: { salesOrderId: BigInt(salesOrderId), productId: { not: null } },
         _sum: { qty: true },
       }),
-      tx.saleReturnItem.groupBy({
+      this.prisma.saleReturnItem.groupBy({
         by: ['productId'],
         where: { returnOrder: { salesOrderId: BigInt(salesOrderId), status: 'completed' } },
         _sum: { qty: true },
@@ -283,18 +330,18 @@ export class SaleReturnService {
     ]);
     const sold = new Map(soldRows.map((r) => [Number(r.productId), dec(r._sum.qty ?? '0')]));
     const returned = new Map(returnedRows.map((r) => [Number(r.productId), dec(r._sum.qty ?? '0')]));
+    const overs: string[] = [];
     for (const [productId, qty] of requested) {
       const soldQty = sold.get(productId) ?? dec('0');
       const returnedQty = returned.get(productId) ?? dec('0');
-      const remainQty = soldQty.minus(returnedQty);
-      if (qty.gt(remainQty)) {
+      if (qty.gt(soldQty.minus(returnedQty))) {
         const name = productOf.get(productId)?.name ?? `商品 ${productId}`;
-        throw new BizException(
-          ERR.ORDER.RETURN_QTY_EXCEEDED,
-          `${name} 超出可退余量：原售 ${qtyText(soldQty)}，已退 ${qtyText(returnedQty)}，本次最多可退 ${qtyText(remainQty)}`,
+        overs.push(
+          `${name}（原售 ${qtyText(soldQty)}，已退 ${qtyText(returnedQty)}，本次退 ${qtyText(qty)}）`,
         );
       }
     }
+    return overs.length > 0 ? `超出可退余量：${overs.join('；')}` : null;
   }
 
   /** 作废（管理员）：全部退回行反向扣回（reverse 流水），状态 cancelled */
@@ -312,6 +359,7 @@ export class SaleReturnService {
         orderBy: { productId: 'asc' },
       });
       for (const item of items) {
+        if (item.productId == null) continue; // 自定义行无库存语义，作废只退回金额记账（单据状态翻转即回滚）
         await this.inventory.changeStock(tx, {
           productId: Number(item.productId),
           changeQty: neg(item.qty),
@@ -394,13 +442,14 @@ export class SaleReturnService {
       canCancel: row.status === 'completed',
       items: row.items.map((i) => ({
         id: Number(i.id),
-        productId: Number(i.productId),
-        // 快照优先，存量空快照回退当前档案值（展示兜底，不回填数据）
-        productName: i.productName ?? i.product.name,
-        productCode: i.productCode ?? i.product.code,
-        brand: i.brandName ?? i.product.brand?.name ?? null,
-        spec: i.spec ?? i.product.spec,
-        unitName: i.unitName ?? i.product.unit?.name ?? null,
+        // null = 自定义行（只退钱不动库存）
+        productId: i.productId != null ? Number(i.productId) : null,
+        // 快照优先，存量空快照回退当前档案值（展示兜底，不回填数据）；自定义行 = 手打名称
+        productName: i.productName ?? i.product?.name ?? '',
+        productCode: i.productCode ?? i.product?.code ?? null,
+        brand: i.brandName ?? i.product?.brand?.name ?? null,
+        spec: i.spec ?? i.product?.spec ?? null,
+        unitName: i.unitName ?? i.product?.unit?.name ?? null,
         qty: qtyText(i.qty),
         unitPrice: moneyText(i.unitPrice),
         amount: moneyText(i.amount),

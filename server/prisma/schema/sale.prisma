@@ -127,8 +127,10 @@ model SaleReturnItem {
   id            BigInt          @id @default(autoincrement())
   returnOrderId BigInt          @map("return_order_id")
   returnOrder   SaleReturnOrder @relation(fields: [returnOrderId], references: [id])
-  productId     BigInt          @map("product_id")
-  product       Product         @relation(fields: [productId], references: [id])
+  // null = 自定义行（非库存商品，只退钱不动库存——2026-10-10 灵活退货模型，与销售明细对称）；
+  // onDelete: Restrict 显式钉住（可空关系 Prisma 默认 SetNull，会破坏"被引用商品不可删"）
+  productId     BigInt?         @map("product_id")
+  product       Product?        @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   // 商品身份快照（2026-10-09 对齐销售明细定稿）：行创建时点定格，档案改名不回填；
   // 存量行为空，详情/打印回退当前档案值展示（与服务端 toDto 回退同口径）
   productName   String?         @map("product_name") @db.VarChar(200)

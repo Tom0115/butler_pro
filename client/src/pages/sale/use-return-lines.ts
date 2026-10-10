@@ -42,16 +42,23 @@ export function normTaxRate(v: unknown): number {
   return Math.min(100, Math.max(0, n));
 }
 
-/** 行生效（"行有数据"的唯一判据，与列显示时机门/派生列共用）：已选商品 */
+/** 行生效（"行有数据"的唯一判据，与列显示时机门/派生列共用）：标准行已选商品 /
+ *  自定义行已手打名称（2026-10-10 灵活退货模型，与 use-sale-lines 同口径） */
 export function isEffectiveLine(line: ReturnLine): boolean {
-  return line.productId != null;
+  return line.productId != null || (line.name ?? '').trim() !== '';
 }
 
 /** 提交明细映射：filled 行 → SaleReturnItemInput（与 filled 同序——服务端校验错误
- *  items.N 下标回查行号依赖这一对齐） */
+ *  items.N 下标回查行号依赖这一对齐）。标准行发商品引用（name/unit/spec 恒 null——
+ *  服务端忽略）；自定义行（productId 空）发手打名称/单位/规格——只退钱不动库存
+ *  （2026-10-10 灵活退货模型） */
 export function returnItemsOf(lines: ReturnLine[]) {
+  const isStd = (l: ReturnLine) => l.productId != null;
   return lines.map((l) => ({
-    productId: l.productId!,
+    productId: l.productId ?? null,
+    name: isStd(l) ? null : (l.name ?? '').trim() || null,
+    unit: isStd(l) ? null : l.unit?.trim() || null,
+    spec: isStd(l) ? null : l.spec?.trim() || null,
     qty: l.qty!,
     unitPrice: l.unitPrice!,
     taxRate: normTaxRate(l.taxRate),
@@ -71,7 +78,7 @@ export function returnCellMarks(
   for (const d of e.details as Array<{ field?: string; message?: string }>) {
     const m =
       typeof d.field === 'string'
-        ? /^items\.(\d+)\.(qty|unitPrice|taxRate|productId)$/.exec(d.field)
+        ? /^items\.(\d+)\.(qty|unitPrice|taxRate|productId|name|unit|spec)$/.exec(d.field)
         : null;
     if (!m) continue;
     const rowIdx = lines.indexOf(filled[Number(m[1])]);
@@ -86,8 +93,8 @@ export function returnCellMarks(
 /**
  * 退货开单行状态（开单页整页化 2026-10-09）。行对象由本模块创建、组件经 v-model 原位
  * 改值——不做不可变替换（行身份是激活格/编辑态的归属依据，替换即打断编辑）。
- * 与 use-sale-lines 同哲学的退货裁剪版：无折扣率/无自定义行（退货必须有库存可回滚，
- * 原单上的自定义行由带入层过滤），金额预览以服务端落库为准
+ * 与 use-sale-lines 同哲学的退货裁剪版：无折扣率；支持自定义行（productId 空 + 手打名称，
+ * 只退钱不动库存——2026-10-10 灵活退货模型），金额预览以服务端落库为准
  */
 export function useReturnLines(options?: { initialRows?: number }) {
   const INITIAL_ROWS = options?.initialRows ?? 5;

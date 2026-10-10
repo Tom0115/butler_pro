@@ -39,8 +39,9 @@ const { data: detail, isFetching, isError } = useQuery({
   enabled: idValid,
 });
 
-// 已退数量走 detail.returnedQty（"已退 X 件"注记，与合计条同框）；关联退货单列表区域
-// 已下线（2026-10-08 用户定稿——退货台账在销售退货页，详情页不重复）
+// 已退数量走 detail.returnedQty（"本单已退 X 件"注记，与合计条同框——只统计关联本单的
+// 退货，散退（不关联原单）不计入，是参考值非全量，2026-10-10 灵活退货模型口径）；
+// 关联退货单列表区域已下线（2026-10-08 用户定稿——退货台账在销售退货页，详情页不重复）
 
 // 数量合计（明细 12 列与合计条取共享 item-columns 的 qtyText）
 const qtyTotal = computed(() => sumText(...(detail.value?.items ?? []).map((i) => i.qty)));
@@ -175,7 +176,7 @@ async function onCopySheet() {
         </div>
       </section>
 
-      <!-- ② 明细 + 合计条（ProTable display 最小配置；合计与旧焊接条同值：数量/金额/税额 + 已退 X 件注记）。
+      <!-- ② 明细 + 合计条（ProTable display 最小配置；合计与旧焊接条同值：数量/金额/税额 + 本单已退 X 件注记）。
            表区封顶正好 9 行（同列表底窗口径）——超长单金额区/开票信息仍一屏可达，表内滚动 -->
       <section class="border-t border-(--tbl-border) px-6 py-4">
         <div class="detail-items-cap">
@@ -190,7 +191,7 @@ async function onCopySheet() {
             :pagination="false"
             :summary="itemSummary"
             summary-label="合计"
-            :summary-note="hasReturned ? `已退 ${qtyText(detail.returnedQty!)} 件` : undefined"
+            :summary-note="hasReturned ? `本单已退 ${qtyText(detail.returnedQty!)} 件` : undefined"
           >
             <template #discountRate="{ row }">
               <span

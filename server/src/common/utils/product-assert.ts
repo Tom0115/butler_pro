@@ -13,7 +13,10 @@ import type { Prisma } from '../../generated/prisma-client/client.js';
 /** 事务客户端或 Prisma 服务本身（事务外前置检查传 prisma，事务内传 tx） */
 type Db = Prisma.TransactionClient | PrismaService;
 
-export async function assertProductsExist(db: Db, productIds: Array<number | undefined>): Promise<void> {
+export async function assertProductsExist(
+  db: Db,
+  productIds: Array<number | null | undefined>,
+): Promise<void> {
   const ids = [...new Set(productIds.filter((v): v is number => v != null))];
   if (ids.length === 0) return;
   const found = await db.product.findMany({

@@ -296,19 +296,22 @@ export const salesContracts = {
 };
 
 // ---------------------------------------------------------------------------
-// 销售退货（3.3 / 5.2 / D6/D7；2026-10-09 换货退役定稿）：纯退货单——退回商品
-// 库存回增、退款金额记账；换货业务 = 退货单 + 重开销售单两步表达（恒现结下差价
-// 本就线下结算，系统记两笔真单据比记一笔差价更贴近钱的流动）。
-// 单事务：退回回库存（sale_return 流水）。原单不改状态，"已退 X 件"由本表聚合；
-// 关联原单时按商品校验可退余量（原售量 − 已退量）拦截超退。
+// 销售退货（3.3 / 5.2 / C5；2026-10-10 灵活退货模型定稿）：退货单是完全独立单据，
+// 原单关联纯辅助（带数快捷方式，带出后行可删可改可增）——原售/已退余量不再是硬拦截，
+// 超出时服务端返回 RETURN_QTY_EXCEEDED 业务码、前端确认后带 confirmOverReturn 重提，
+// 放行 + 操作日志留痕"超额退货"（库存/钱两条守恒律不依赖原单：退了就是事实，账跟着
+// 事实走）。明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，
+// 与销售自定义行对称。无单退货不再限管理员（sale.pos 即开）。
+// 单事务：标准行回库存（sale_return 流水）。原单不改状态；原单已作废仍硬拦（无业务语义）。
 // 金额口径（价税合计，2026-09-26）：退款金额 = Σ行(金额 + 税额)——客户付过税，
-// 退回一并退；退回行税率继承原销售行。
+// 退回一并退；退回行税率继承原销售行（手选/自定义行默认 0）。
 // ---------------------------------------------------------------------------
 
 export const SaleReturnItemDtoSchema = z.object({
   id: z.number(),
-  productId: z.number(),
-  /** 商品名称（行快照优先，存量空快照回退当前档案值——服务端解析后输出，前端纯展示） */
+  /** null = 自定义行（非库存商品，只退钱不动库存） */
+  productId: z.number().nullable(),
+  /** 行名称（标准行快照优先，存量空快照回退当前档案值——服务端解析后输出；自定义行手打名称） */
   productName: z.string(),
   productCode: z.string().nullable(),
   brand: z.string().nullable(),
@@ -353,7 +356,7 @@ export type SaleReturnDto = z.infer<typeof SaleReturnDtoSchema>;
 export const SaleReturnListQuerySchema = PageQuerySchema.extend({
   /** 关键词（退货单号 / 客户名 / 原销售单号 contains） */
   keyword: z.string().optional(),
-  /** 按原销售单过滤（超退校验/单据追溯）；缺省 = 全量列表 */
+  /** 按原销售单过滤（超退追溯/单据追溯）；缺省 = 全量列表 */
   salesOrderId: z.number().int().optional(),
   /** 隐藏已作废单据（未指定 status 时生效，默认视图态） */
   hideCancelled: z.boolean().optional(),
@@ -370,22 +373,32 @@ export const SaleReturnListQuerySchema = PageQuerySchema.extend({
 export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
 
 export const SaleReturnItemInputSchema = z.object({
-  productId: z.number().int({ message: '请选择商品' }),
+  /** null = 自定义行（非库存商品：只退钱不动库存，手打名称必填——服务端校验） */
+  productId: z.number().int().nullable().default(null),
+  /** 自定义行名称（productId 为空时必填，服务端校验；标准行忽略） */
+  name: z.string().max(100).nullable().default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
-  /** 退回单价（默认 = 原售价按整单优惠 净额/折前 比例折算，可改） */
+  /** 退回单价（默认 = 原售价按整单优惠 净额/折前 比例折算；手选行 = 现售价；可改） */
   unitPrice: amount('单价必须是数字'),
-  /** 行级税率（自由输入 0–100 两位小数；原单带入的行继承原行；手选行默认 0 = 不加收） */
+  /** 自定义行单位（可选；标准行忽略） */
+  unit: z.string().max(20).nullable().default(null),
+  /** 自定义行规格型号（可选；标准行忽略） */
+  spec: z.string().max(50).nullable().default(null),
+  /** 行级税率（自由输入 0–100 两位小数；原单带入的行继承原行；手选/自定义行默认 0 = 不加收） */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
 });
 export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
 
 export const SaleReturnCreateSchema = z.object({
-  salesOrderId: z.number().int().nullable().default(null), // 可空；无原单退货仅管理员（服务端校验）
+  salesOrderId: z.number().int().nullable().default(null), // 可空 = 无关联退货（与关联退货同一形态，原单仅是带数快捷方式）
   customerId: z.number().int().nullable().default(null), // 散客退货可为空
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
   returnDate: dateString,
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退货明细'),
+  /** 超退确认：关联原单且超出 可退余量 = 原售量 − 已退量 时，首提被 RETURN_QTY_EXCEEDED
+   *  拒回，前端确认后置 true 重提放行（操作日志留痕"超额退货"） */
+  confirmOverReturn: z.boolean().default(false),
 });
 export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
 

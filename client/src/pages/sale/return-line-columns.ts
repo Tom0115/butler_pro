@@ -6,7 +6,9 @@ import { isEffectiveLine, normTaxRate, type ReturnLine } from './use-return-line
 
 /** 退货明细列（2026-10-09 开单页整页化）：POS 明细的退货裁剪版——无折扣率/无折后单价
  *  （退回单价即成交口径），列序 数量→单价→金额→税率→税额 与开单算式阅读序一致。
- *  税率/税额恒显（退货税率继承原单，无开票开关——退多少税是事实回滚不是本单意图） */
+ *  税率/税额恒显（退货税率继承原单，无开票开关——退多少税是事实回滚不是本单意图）。
+ *  自定义行（2026-10-10 灵活退货模型）：名称/规格/单位格只锁绑定行（productId 判据），
+ *  手打名称行三格保持可编辑——只退钱不动库存 */
 export function returnLineColumns(fns: {
   suggest: ProSuggest;
   taxRateSuggest: ProSuggest;
@@ -17,7 +19,7 @@ export function returnLineColumns(fns: {
       title: '商品名称',
       width: 250,
       movable: false,
-      placeholder: '输入编码/名称/规格/品牌',
+      placeholder: '选商品；非库存商品直接手打名称',
       suggest: fns.suggest,
       // 绑定行的名称格降级为重搜入口：仍可激活搜索，输入是暂态——选中候选整组重写
       lockedWhen: (row) => (row as ReturnLine).productId != null,

@@ -1,13 +1,16 @@
 <script setup lang="ts">
-// 退货开单（3.3；2026-10-09 换货退役 + 开单页整页化定稿）：单据式三段布局与销售开单
-// 同构——单据头（原销售单/客户）→ ProTable 明细（键盘流）→ 结算区（退款金额大字）。
-// 换货业务 = 本页退一张 + 销售开单重开一张（恒现结下差价线下结算，系统记两笔真单据）。
+// 退货开单（3.3；2026-10-10 灵活退货模型定稿）：单据式三段布局与销售开单同构——
+// 单据头（原销售单/客户）→ ProTable 明细（键盘流）→ 结算区（退款金额大字）。
+// 退货单是完全独立单据：原单关联纯辅助（带出明细可删可改可增），支持手选商品与
+// 自定义行（非库存商品只退钱不动库存）；超退（超出原售-已退余量）服务端返回确认码，
+// 弹确认后放行留痕。换货业务 = 本页退一张 + 销售开单重开一张。
 defineOptions({ name: 'SaleReturnCreate' });
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import { NButton, NDatePicker, NSelect } from 'naive-ui';
-import { TAX_RATE_OPTIONS } from '@butler/api-contracts';
+import { ERR, TAX_RATE_OPTIONS } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
+import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { productSuggest } from '@/components/domain/product-suggest';
 import DocShell from '@/components/shells/DocShell.vue';
@@ -15,7 +18,6 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError, ProSuggest } from '@/components/ui/pro-table';
 import { registerTabGuard } from '@/composables/tab-guard';
-import { usePermission } from '@/composables/use-permission';
 import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney, ratioPriceText, sumText } from '@/utils/money';
@@ -31,8 +33,6 @@ import {
 const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canVoid = has('sale.void');
 
 // ---------------- 行状态与列 ----------------
 const {
@@ -124,28 +124,30 @@ function ensureOrderOption(id: number, label: string) {
   }
 }
 
-// 选单（手动或 ?from 直达）：带出客户与明细——退回价默认原售价，原单有整单优惠时按
-// 净额/折前 比例折算（对齐实际应收）；税率继承原销售行（退客户一并退税）；数量带原售量
-// 由用户核对改小。原单自定义行（非库存商品）无库存可回滚，过滤不带——全滤空时保一条
-// 空行垫底防表体空白（ProTable 对空 data 不渲染任何行，2026-10-09 用户复现的空白 bug）
+// 选单（手动或 ?from 直达）：带出客户与全部明细（含自定义行——非库存商品行只退钱不动
+// 库存，2026-10-10 起不再过滤）——退回价默认原售价，原单有整单优惠时按 净额/折前 比例
+// 折算（对齐实际应收）；税率继承原销售行；数量带原售量由用户核对改小。带出后行可删可改
+// 可再加行（原单关联纯辅助，不是退货范围边界）。全空明细保一条空行垫底防表体空白
+// （ProTable 对空 data 不渲染任何行）
 let loadedKey = '';
 async function loadOrder(id: number) {
   const d = await salesApi.salesDetail({ id });
   salesOrderId.value = id;
   customerId.value = d.customerId;
   ensureOrderOption(id, `${d.orderNo}（${d.customerName ?? '散客'}）`);
-  const returnable = (d.items ?? []).filter((it) => it.productId != null);
-  if (returnable.length === 0) {
+  const items = d.items ?? [];
+  if (items.length === 0) {
     lines.value = [makeReturnLine()];
     cellErrors.value = {};
-    toastInfo(`原单 ${d.orderNo} 全部为非库存商品（无库存可回滚），无可退明细——可手动添加商品`);
+    toastInfo(`原单 ${d.orderNo} 无明细，可手动添加商品`);
     return;
   }
   const hasDiscount = cmpMoney(d.discountAmount, '0') > 0;
   const grossTotal = sumText(d.totalAmount, d.discountAmount);
-  lines.value = returnable.map((it) =>
+  const hasCustom = items.some((it) => it.productId == null);
+  lines.value = items.map((it) =>
     makeReturnLine({
-      productId: it.productId!,
+      productId: it.productId ?? undefined,
       name: it.productName,
       code: it.productCode ?? '',
       brand: it.brand ?? '',
@@ -158,9 +160,7 @@ async function loadOrder(id: number) {
   );
   cellErrors.value = {};
   toastInfo(
-    hasDiscount
-      ? `已带入原单 ${d.orderNo} 的明细（退回价已按整单优惠 ${money(d.discountAmount)} 折算），请核对退回数量`
-      : `已带入原单 ${d.orderNo} 的明细，请核对退回数量`,
+    `${hasDiscount ? `已带入原单 ${d.orderNo} 的明细（退回价已按整单优惠 ${money(d.discountAmount)} 折算）` : `已带入原单 ${d.orderNo} 的明细`}${hasCustom ? '，含非库存商品行（只退钱不动库存）' : ''}，请核对退回数量`,
   );
 }
 
@@ -213,23 +213,37 @@ const totals = computed(() => [
 ]);
 
 // ---------------- 保存 ----------------
+// 超退两段式（2026-10-10 灵活退货模型）：首提不带确认——服务端算可退余量（原售-已退），
+// 超出返回 RETURN_QTY_EXCEEDED + 明细文案，弹确认后带 confirmOverReturn 重提放行
+// （操作日志留痕"超额退货"）；不超余量的提交恒一次直达
 const submitMut = useMutation({
-  mutationFn: () =>
+  mutationFn: (confirmOverReturn: boolean) =>
     saleReturnApi.saleReturnCreate({
       salesOrderId: salesOrderId.value,
       customerId: customerId.value,
       returnDate: returnDate.value,
       remark: remark.value.trim() || null,
+      confirmOverReturn,
       items: returnItemsOf(filled.value),
     }),
   onSuccess: (data) => {
-    toastSuccess(`退货已确认（${data.returnNo}，库存已回增）`);
+    toastSuccess(`退货已确认（${data.returnNo}）`);
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
     // 退货低频无连开语义：跳详情看单据（打印凭证入口在详情）
     void router.push(`/sale/return-detail/${data.id}`);
   },
   onError: (err) => {
+    if ((err as RequestError).code === ERR.ORDER.RETURN_QTY_EXCEEDED) {
+      dialog.warning({
+        title: '超出可退余量',
+        content: (err as RequestError).message,
+        positiveText: '仍要退货',
+        negativeText: '取消',
+        onPositiveClick: () => submitMut.mutate(true),
+      });
+      return;
+    }
     const r = returnCellMarks(err, lines.value, filled.value);
     if (!r) return;
     cellErrors.value = r.marks;
@@ -242,7 +256,7 @@ function submit() {
     toastWarning('请先录入退货商品');
     return;
   }
-  submitMut.mutate();
+  submitMut.mutate(false);
 }
 
 const submitting = computed(() => submitMut.isPending.value);
@@ -325,10 +339,6 @@ onMounted(() => void searchOrders(''));
             type="date"
           />
         </field-row>
-        <span
-          v-if="salesOrderId == null && !canVoid"
-          class="text-sm text-weak"
-        >不关联原单的退货仅管理员可保存</span>
       </div>
     </template>
     <pro-table
