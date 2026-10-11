@@ -58,8 +58,8 @@ const warningFilter = ref<
 >(ALL_WARNING);
 const brandId = ref<number>(ALL_BRAND);
 // ---- 视图开关（checkbox，即改即查；视图模式不计入筛选徽标，同销售「隐藏作废单据」口径） ----
-const hideDisabled = ref(false); // 隐藏停用商品：勾选 = 只看启用；停用残货取消勾选即可见
-const hideZero = ref(false); // 隐藏零库存：勾选 = 只看账面非零（负库存行照常显示——强信号不藏）
+const hideDisabled = ref(true); // 隐藏停用商品：默认勾选（停用 = 不再卖，默认视图只在售台账；残货清理取消勾选可见）——预警计数口径随其对齐（report 只数启用）
+const hideZero = ref(false); // 隐藏零库存：默认不勾（qty=0 是低于补货线的最重档，默认藏会吞掉最急的补货信号；勾选 = 只看账面非零，负库存行照常显示）
 function onHideDisabled(v: boolean) {
   hideDisabled.value = v;
   setPage(1);
