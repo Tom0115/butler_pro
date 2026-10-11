@@ -20,18 +20,18 @@ import { usePermission } from '@/composables/use-permission';
 
 /**
  * 实时库存（3.4）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
- * 管理员点「库存数量」格弹出迷你调整条（StockQuickAdjust，inventory.adjust 权限守卫，
+ * 管理员点「库存」格弹出迷你调整条（StockQuickAdjust，inventory.adjust 权限守卫，
  * 店员无入口纯只读）；检索对齐商品列表（search_text 多词 AND：名称/编码/规格/品牌/
- * 别名/拼音，草稿+应用两态，分类/预警/品牌/状态收筛选展开区）；列（栏头两字以内，
- * 2026-10-11 定稿）：编码、名称、规格、分类、品牌、单位、库存、下限、上限、预警、
- * 状态——名称/规格独立列（拼接与弱化均为反模式），预警（负红低红高黄），状态
- * 启用绿/停用灰（停用残货默认可见，靠状态列辨识）。
+ * 别名/拼音，草稿+应用两态，分类/预警/品牌/状态收筛选展开区）；列：编码、名称、
+ * 规格、分类、品牌、单位、库存、补货线、压货线、预警、状态（栏头口语化定稿
+ * 2026-10-11）——名称/规格独立列（拼接与弱化均为反模式），预警（负红低红高黄），
+ * 状态启用绿/停用灰（停用残货默认可见，靠状态列辨识）。
  */
 
 const WARNING_TAG: Record<'negative' | 'low' | 'high', { type: 'error' | 'warning'; text: string }> = {
   negative: { type: 'error', text: '负库存，待补录入库' },
-  low: { type: 'error', text: '低于下限，该进货' },
-  high: { type: 'warning', text: '高于上限，积压' },
+  low: { type: 'error', text: '低于补货线，该进货' },
+  high: { type: 'warning', text: '高过压货线，别再进' },
 };
 
 // 预警状态 slot 渲染取值（正常 = 无预警灰标）
@@ -75,8 +75,8 @@ const warningOptions: Array<{
   { label: '全部', value: ALL_WARNING },
   { label: '预警中', value: 'warned' },
   { label: '负库存', value: 'negative' },
-  { label: '低于下限', value: 'low' },
-  { label: '高于上限', value: 'high' },
+  { label: '低于补货线', value: 'low' },
+  { label: '高于压货线', value: 'high' },
   { label: '正常', value: 'normal' },
 ];
 const statusOptions: Array<{
@@ -171,8 +171,9 @@ const columns = computed<ProColumn[]>(() => [
   },
   { key: 'unitName', title: '单位', width: 70, align: 'center', format: (row) => String(row.unitName ?? '') },
   { key: 'qty', title: '库存', width: 100, align: 'right', slot: 'qty' },
-  { key: 'minStock', title: '库存下限', width: 100, align: 'right', format: (row) => String(row.minStock ?? '') },
-  { key: 'maxStock', title: '库存上限', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
+  // 补货线/压货线（2026-10-11 用户定稿口语化叫法，建档表单/详情抽屉/预警标签同词单源）
+  { key: 'minStock', title: '补货线', width: 100, align: 'right', format: (row) => String(row.minStock ?? '') },
+  { key: 'maxStock', title: '压货线', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
   { key: 'warningType', title: '预警', width: 150, align: 'center', slot: 'warningType' },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
 ]);

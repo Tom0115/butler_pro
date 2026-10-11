@@ -196,10 +196,10 @@ const deviationText = computed(() => {
           <n-descriptions-item label="当前库存">
             {{ detailRow.qty ?? '0' }}
           </n-descriptions-item>
-          <n-descriptions-item label="库存下限">
+          <n-descriptions-item label="补货线">
             {{ detailRow.minStock ?? '' }}
           </n-descriptions-item>
-          <n-descriptions-item label="库存上限">
+          <n-descriptions-item label="压货线">
             {{ detailRow.maxStock ?? '' }}
           </n-descriptions-item>
         </n-descriptions>

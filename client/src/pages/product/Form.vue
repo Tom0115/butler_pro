@@ -333,7 +333,7 @@ function cancel() {
               class="cursor-help text-faint"
             />
           </template>
-          开启后可设库存下限/上限，越界的商品会在实时库存的预警列标出
+          开启后可设补货线/压货线，越界的商品会在实时库存的预警列标出
         </n-tooltip>
       </div>
       <div
@@ -341,7 +341,7 @@ function cancel() {
         class="mt-2.5 flex gap-6"
       >
         <n-form-item
-          label="库存下限"
+          label="补货线"
           path="minStock"
           label-width="72"
         >
@@ -354,7 +354,7 @@ function cancel() {
           />
         </n-form-item>
         <n-form-item
-          label="库存上限"
+          label="压货线"
           path="maxStock"
           label-width="72"
         >
