@@ -19,7 +19,9 @@ import { usePermission } from '@/composables/use-permission';
 /**
  * 实时库存（3.4）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
  * 管理员点「库存数量」格弹出迷你调整条（StockQuickAdjust，inventory.adjust 权限守卫，
- * 店员无入口纯只读）；按分类筛选，列：商品、库存数量、库存下限、预警状态（负红低红高黄）。
+ * 店员无入口纯只读）；列：商品编码、商品名称、规格型号（名称/规格独立列，对齐商品列表
+ * 2026-10-03 定稿——拼接与弱化均为反模式）、库存数量、库存下限、库存上限、预警状态
+ * （负红低红高黄）。
  */
 
 const WARNING_TAG: Record<'negative' | 'low' | 'high', { type: 'error' | 'warning'; text: string }> = {
@@ -54,14 +56,15 @@ const { data: listData, isFetching } = useQuery({
 
 const columns = computed<ProColumn[]>(() => [
   { key: 'productCode', title: '商品编码', width: 100 },
+  // 名称/规格独立列（一等公民，对齐商品列表 product-columns 2026-10-03 定稿：规格 200/110
+  // 定宽待遇）；超长省略 + 悬停 title 走表格展示通道
+  { key: 'productName', title: '商品名称', width: 160 },
   {
-    key: 'productName',
-    title: '商品名称',
-    minWidth: 160,
-    format: (row) => {
-      const r = row as StockItemDto;
-      return r.spec ? `${r.productName ?? ''}（${r.spec}）` : String(r.productName ?? '');
-    },
+    key: 'spec',
+    title: '规格型号',
+    width: 200,
+    minWidth: 110,
+    format: (row) => String((row as StockItemDto).spec ?? ''),
   },
   { key: 'categoryName', title: '分类', width: 110 },
   { key: 'unitName', title: '单位', width: 70, align: 'center', format: (row) => String(row.unitName ?? '') },
