@@ -10,12 +10,16 @@ import { inventoryApi } from '@/api/inventory';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
+import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
+import StockQuickAdjust from './StockQuickAdjust.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
+import { usePermission } from '@/composables/use-permission';
 
 /**
- * 实时库存（3.4）：库存是单据的副产品，本页只读展示——
- * 按分类筛选，列：商品、库存数量、库存下限、预警状态（负红低红高黄）。
+ * 实时库存（3.4）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
+ * 管理员点「库存数量」格弹出迷你调整条（StockQuickAdjust，inventory.adjust 权限守卫，
+ * 店员无入口纯只读）；按分类筛选，列：商品、库存数量、库存下限、预警状态（负红低红高黄）。
  */
 
 const WARNING_TAG: Record<'negative' | 'low' | 'high', { type: 'error' | 'warning'; text: string }> = {
@@ -61,7 +65,7 @@ const columns = computed<ProColumn[]>(() => [
   },
   { key: 'categoryName', title: '分类', width: 110 },
   { key: 'unitName', title: '单位', width: 70, align: 'center', format: (row) => String(row.unitName ?? '') },
-  { key: 'qty', title: '库存数量', width: 100, align: 'right' },
+  { key: 'qty', title: '库存数量', width: 100, align: 'right', slot: 'qty' },
   { key: 'minStock', title: '库存下限', width: 100, align: 'right', format: (row) => String(row.minStock ?? '') },
   { key: 'maxStock', title: '库存上限', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
   { key: 'warningType', title: '预警状态', width: 150, align: 'center', slot: 'warningType' },
@@ -70,6 +74,23 @@ const columns = computed<ProColumn[]>(() => [
 function onCategoryChange(v: number[] | null) {
   categoryId.value = v?.length ? (v[v.length - 1] as number) : undefined;
   setPage(1);
+}
+
+// ---- 行内快捷调整（3.4 库存调整唯一入口；台账 = 出入库流水按类型「调整」筛选） ----
+const perm = usePermission();
+const canAdjust = perm.has('inventory.adjust');
+const adjustTarget = ref<{ row: StockItemDto; anchor: HTMLElement } | null>(null);
+
+// 数量格点击：同格再点 = 收起，异格 = 浮条按新锚点重开；触发器 class .qty-adjust-trigger
+// 同时是浮条「点外关闭」逻辑的豁免选择器（否则异格切换会先被关一次），改名须两处同步
+function toggleAdjust(row: StockItemDto, e: MouseEvent) {
+  const anchor = (e.currentTarget as HTMLElement).closest('td');
+  if (!anchor) return;
+  if (adjustTarget.value?.row.productId === row.productId) {
+    adjustTarget.value = null;
+    return;
+  }
+  adjustTarget.value = { row, anchor };
 }
 </script>
 
@@ -106,6 +127,26 @@ function onCategoryChange(v: number[] | null) {
       :loading="isFetching"
       :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
     >
+      <template #qty="{ row }">
+        <button
+          v-if="canAdjust"
+          type="button"
+          class="qty-adjust-trigger"
+          :class="{ 'is-open': adjustTarget?.row.productId === (row as StockItemDto).productId }"
+          title="点击调整库存"
+          @click="toggleAdjust(row as StockItemDto, $event)"
+        >
+          <span class="qty-text tabular-nums">{{ (row as StockItemDto).qty }}</span>
+          <ui-icon
+            name="pencil"
+            :size="13"
+          />
+        </button>
+        <span
+          v-else
+          class="tabular-nums"
+        >{{ (row as StockItemDto).qty }}</span>
+      </template>
       <template #warningType="{ row }">
         <n-tag
           size="small"
@@ -116,5 +157,54 @@ function onCategoryChange(v: number[] | null) {
         </n-tag>
       </template>
     </pro-table>
+    <stock-quick-adjust
+      :target="adjustTarget"
+      @close="adjustTarget = null"
+      @adjusted="adjustTarget = null"
+    />
   </list-shell>
 </template>
+
+<style scoped>
+/* 数量格调整入口（inventory.adjust 权限可见）：数量虚线下划线 = 可点暗示，铅笔随行悬停
+   显主色（accent 词汇与侧栏 plus 钮 hover 同源）；开启态数量转主色 = 浮条锚点的回指信号 */
+.qty-adjust-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--bp-text-body);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.qty-adjust-trigger .qty-text {
+  border-bottom: 1px dashed var(--bp-text-faint);
+  padding-bottom: 1px;
+}
+
+.qty-adjust-trigger :deep(svg) {
+  color: var(--bp-text-faint);
+  transition: color 120ms;
+}
+
+.qty-adjust-trigger:hover {
+  color: var(--bp-text-strong);
+}
+
+.qty-adjust-trigger:hover .qty-text {
+  border-bottom-color: var(--bp-primary);
+}
+
+.qty-adjust-trigger:hover :deep(svg),
+.qty-adjust-trigger.is-open :deep(svg) {
+  color: var(--bp-primary);
+}
+
+.qty-adjust-trigger.is-open .qty-text {
+  color: var(--bp-primary);
+  border-bottom-color: var(--bp-primary);
+}
+</style>

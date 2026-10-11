@@ -86,7 +86,6 @@ const routes: RouteRecordRaw[] = [
       { path: '/inventory/records', name: 'InventoryRecords', meta: { title: '出入库流水' }, component: () => import('@/pages/inventory/Records.vue') },
       { path: '/inventory/stocktake', name: 'InventoryStocktake', meta: { title: '库存盘点' }, component: () => import('@/pages/inventory/Stocktake.vue') },
       { path: '/inventory/warning', name: 'InventoryWarning', meta: { title: '库存预警' }, component: () => import('@/pages/inventory/Warning.vue') },
-      { path: '/inventory/adjust', name: 'InventoryAdjust', meta: { title: '库存调整' }, component: () => import('@/pages/inventory/Adjust.vue') },
 
       // 报表（M6）
       {

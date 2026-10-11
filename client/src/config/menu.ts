@@ -86,8 +86,9 @@ export const MENU: MenuDef[] = [
       {
         title: '库存',
         actions: [
+          // 库存调整不再设独立页（2026-10-11 用户定稿）：入口收编进实时库存列表的
+          // 行内快捷调整（点库存数量格），台账 = 出入库流水按类型「调整」筛选
           { path: '/inventory/stocktake', permission: 'inventory.stocktake' },
-          { path: '/inventory/adjust', permission: 'inventory.adjust' },
         ],
       },
       {
