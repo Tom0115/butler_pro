@@ -336,6 +336,8 @@ const resize = useColumnResize({
 // 不落盘不污染 isAtDefault，刷新后随数据形态重算。时机 = 挂载后（量宽链要读 tableEl 的
 // 计算样式，setup 期 immediate 跑会降级回定义宽）+ 数据首非空（异步数据 watch 兜）
 let baselineApplied = false;
+// 面板重置后的基线重建入口（仅 display+autoBaseline 有基线层；entry 表重置=纯定义宽即出厂态）
+let rebuildBaseline: (() => void) | null = null;
 if (!isEntry && props.autoBaseline) {
   const applyBaseline = () => {
     if (baselineApplied || !props.data.length) return;
@@ -350,6 +352,11 @@ if (!isEntry && props.autoBaseline) {
       void nextTick(() => resize.relayout());
     }
   };
+  // 重置后重建基线：解除一次性标志立即重算（出厂态 = 基线态，防重置/刷新两种模式）
+  rebuildBaseline = () => {
+    baselineApplied = false;
+    applyBaseline();
+  };
   onMounted(() => {
     applyBaseline();
     watch(() => props.data, applyBaseline);
@@ -362,10 +369,13 @@ function onPanelAutosize(key: string) {
   if (col) resize.autosizeColumn(col);
 }
 
-// 面板重置：四维度（显隐/顺序/固定/列宽覆盖+基线）回出厂后重收敛布局（弹性列回均分、
-// min-width/填充列随新宽度链重算——relayout 不依赖列集变化的 watch）
+// 面板重置：四维度（显隐/顺序/固定/列宽覆盖）回出厂后**重建首启基线**再重收敛布局。
+// 重置的语义是"回到出厂态"，而出厂态 = 首启基线量宽（首次访问看到的就是它）而非纯
+// 定义宽——只清基线不重建会出现两种模式（重置=定义宽、刷新=基线量宽）。entry 表无
+// 基线层（rebuildBaseline 为 null）不受影响；min-width/填充列随新宽度链重算
 function onPanelReset() {
   engine.resetColumns();
+  rebuildBaseline?.();
   void nextTick(() => resize.relayout());
 }
 

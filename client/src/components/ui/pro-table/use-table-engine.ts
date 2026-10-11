@@ -409,8 +409,9 @@ export function useTableEngine<Row extends ProRow>(options: {
       Object.keys(table.store.get().columnSizing).length === 0,
   );
 
-  // 重置 = 恢复出厂默认（显隐 defaultHidden + 定义顺序 + 声明式固定 + 定义列宽 + 清基线）；
-  // 基线随会话清除（重置语义 = 纯定义宽），下次挂载数据到手后重新计算
+  // 重置 = 恢复出厂默认（显隐 defaultHidden + 定义顺序 + 声明式固定 + 定义列宽 + 清旧基线）；
+  // 出厂态 = 首启基线量宽而非纯定义宽——基线由皮肤层在重置后立即重建（ProTable
+  // onPanelReset），此处只清旧基线防隐藏/已删列残留
   function resetColumns() {
     if (isAtDefault.value) return;
     table.setColumnVisibility(() => {

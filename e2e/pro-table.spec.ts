@@ -1927,11 +1927,20 @@ test.describe('ProTable display 形态', () => {
       .toBe(null);
     await page.locator('#display-local button[aria-label="配置展示列"]').click();
     await expect(page.locator('.col-settings-head button', { hasText: '重置' })).toBeDisabled();
-    // 用户意愿优先：对品牌手动自适应（覆盖值）后重置 → 回定义宽（重置清基线，纯出厂）
+    // 用户意愿优先：对品牌手动自适应（覆盖值落盘）后重置 → 回出厂基线态（与刷新一致；
+    // 2026-10-11 修复：重置曾只回定义宽 100px，刷新后基线重算呈现另一种模式）
     await page.locator('.col-settings-row[data-key="brand"] .row-menu').click();
     await page.locator('.n-dropdown-option', { hasText: '自动调整列宽' }).click();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-pro-table-display')))
+      .toContain('brand');
     await page.locator('.col-settings-head button', { hasText: '重置' }).click();
-    await expect.poll(() => colStyleWidth(page, '品牌')).toBe('100px');
+    await expect
+      .poll(async () => Number.parseFloat(await colStyleWidth(page, '品牌')))
+      .toBeLessThan(100);
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('butler-entry-table-widths:dev-pro-table-display')))
+      .toBe('{}');
   });
 
   test('空态覆盖层（AG Grid overlay 同构）：?empty=1 无占位行、视口居中、不拦指针，表头保留', async ({ page }) => {
