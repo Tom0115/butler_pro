@@ -69,10 +69,11 @@ export const MENU: MenuDef[] = [
       {
         title: '销售',
         actions: [
-          // 销售开单收进两个列表项的 plus 快捷钮（2026-10-10 用户定稿：侧栏只留两张单据
-          // 列表）；入口文案与页面名不同（销售单/销售退货单），显式 label 走例外通道
-          { path: '/sale/list', label: '销售单', plus: { path: '/sale/pos' } },
-          { path: '/sale/return-list', label: '销售退货单', plus: { path: '/sale/return-create' } },
+          { path: '/sale/list', plus: { path: '/sale/pos' } },
+          {
+            path: '/sale/return-list',
+            plus: { path: '/sale/return-create' },
+          },
         ],
       },
     ],
@@ -106,10 +107,7 @@ export const MENU: MenuDef[] = [
     modules: [
       {
         title: '经营',
-        actions: [
-          { path: '/report/inventory-summary' },
-          { path: '/report/sales' },
-        ],
+        actions: [{ path: '/report/inventory-summary' }, { path: '/report/sales' }],
       },
     ],
   },

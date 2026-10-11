@@ -106,7 +106,6 @@ function onDragEnd() {
             ? 'bg-primary/10 font-medium text-primary'
             : 'text-weak hover:bg-primary/10 hover:text-primary'
         "
-        :title="tab.title"
         @click="tab.fullPath !== route.fullPath && router.push(tab.fullPath)"
         @contextmenu.prevent="openContextMenu($event, tab)"
         @dragstart="onDragStart(index, $event)"

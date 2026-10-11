@@ -567,7 +567,7 @@ function closeImport() {
           v-if="canManage"
           #actions="{ row }"
         >
-          <span class="inline-flex gap-3 px-3">
+          <span class="inline-flex gap-3">
             <n-button
               text
               type="primary"
