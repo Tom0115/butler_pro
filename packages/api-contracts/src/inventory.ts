@@ -181,7 +181,11 @@ export const inventoryAdjustContracts = {
 
 export const StockListQuerySchema = PageQuerySchema.extend({
   categoryId: z.number().int().optional(), // 选大类连带子类
-  keyword: z.string().optional(), // 商品名/编码
+  keyword: z.string().optional(), // search_text 多词 AND（名称/编码/规格/品牌/别名/拼音）
+  /** 预警状态筛选：行内 warningType 三态 + normal（正常或未设阈值，含无库存行按 0 计） */
+  warning: z.enum(['negative', 'low', 'high', 'normal']).optional(),
+  brandId: z.number().int().optional(),
+  status: z.enum(['enabled', 'disabled']).optional(), // 默认不过滤（停用残货仍需可见可清）
 });
 export type StockListQuery = z.infer<typeof StockListQuerySchema>;
 

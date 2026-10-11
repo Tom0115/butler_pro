@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES } from '@butler/api-contracts';
-import type { InventoryBizType } from '@butler/api-contracts';
+import type { InventoryBizType, StockListQuery } from '@butler/api-contracts';
 import type Decimal from 'decimal.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -123,8 +123,8 @@ export class InventoryService {
 
   // ---------------- 查询（M5：实时库存 / 出入库流水 / 库存预警） ----------------
 
-  /** 实时库存（3.4）：商品 × 库存一行一条，分类连带子级筛选 + 关键词，预警状态随行 */
-  async stockList(query: { page: number; pageSize: number; categoryId?: number; keyword?: string }) {
+  /** 实时库存（3.4）：商品 × 库存一行一条，分类连带子级筛选 + 关键词 + 预警/品牌/状态，预警状态随行 */
+  async stockList(query: StockListQuery) {
     let categoryIds: bigint[] | undefined;
     if (query.categoryId != null) {
       const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
@@ -132,13 +132,16 @@ export class InventoryService {
       categoryIds = collectDescendantIds(rows, BigInt(query.categoryId));
     }
     // 关键词路径对齐商品列表检索（2026-10-11 用户定稿）：search_text 多词 AND + 词级
-    // 相关性排序——名称/编码/规格/品牌/别名/拼音全命中；非关键词路径保持 id 序
+    // 相关性排序——名称/编码/规格/品牌/别名/拼音全命中；预警筛选是列间比较（qty vs
+    // min/max），Prisma where 表达不了，随关键词一起走 raw 路径；其余保持 id 序 Prisma 路径
     const keyword = query.keyword?.trim() ?? '';
-    if (keyword) {
-      return this.searchStock(keyword, categoryIds, query);
+    if (keyword || query.warning) {
+      return this.searchStock(query, categoryIds, keyword);
     }
     const where = {
       ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
+      ...(query.brandId != null ? { brandId: BigInt(query.brandId) } : {}),
+      ...(query.status ? { status: query.status } : {}),
     };
     const [rows, total, qtyAgg] = await Promise.all([
       this.prisma.product.findMany({
@@ -160,36 +163,62 @@ export class InventoryService {
   }
 
   /**
-   * 库存关键词搜索（两段式，与商品列表 searchWithOrder 同口径）：raw SQL 圈定 id
+   * 库存关键词/预警搜索（两段式，与商品列表 searchWithOrder 同口径）：raw SQL 圈定 id
    * （splitKeywords 多词 AND 逐词 search_text LIKE——分词已 normalize 无通配符 +
-   * relevanceOrderSql 词级相关性）→ findMany 回填。汇总条跟随筛选：同 where 下
-   * inventories SUM（join products 限定集合；products 不取别名保证 whereSql 直用）。
+   * relevanceOrderSql 词级相关性；无词时按 id 序与 Prisma 路径同语义）→ findMany 回填。
+   * 预警筛选为列间比较（qty vs min/max），LEFT JOIN inventories 后按有效数量（无行按 0）
+   * 判，口径与 toStockItem 行内三态同式（负优先，其次低/高，guard qty>=0）；汇总条跟随
+   * 筛选（同 where 下 inventories SUM；products 不取别名保证 whereSql 直用）。
    */
-  private async searchStock(
-    keyword: string,
-    categoryIds: bigint[] | undefined,
-    query: { page: number; pageSize: number },
-  ) {
-    const words = splitKeywords(keyword);
+  private async searchStock(query: StockListQuery, categoryIds: bigint[] | undefined, keyword: string) {
+    const words = keyword ? splitKeywords(keyword) : [];
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (categoryIds?.length) {
       conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
     }
+    if (query.brandId != null) {
+      conditions.push(Prisma.sql`"brand_id" = ${BigInt(query.brandId)}`);
+    }
+    if (query.status) {
+      conditions.push(Prisma.sql`status::text = ${query.status}`);
+    }
     for (const w of words) {
       conditions.push(Prisma.sql`search_text LIKE ${`%${w}%`}`);
     }
+    if (query.warning) {
+      const eff = Prisma.sql`COALESCE(i.qty, 0)`;
+      const negative = Prisma.sql`(${eff} < 0)`;
+      const low = Prisma.sql`(${eff} >= 0 AND products.min_stock IS NOT NULL AND ${eff} < products.min_stock)`;
+      const high = Prisma.sql`(${eff} >= 0 AND products.max_stock IS NOT NULL AND ${eff} > products.max_stock)`;
+      conditions.push(
+        query.warning === 'negative'
+          ? negative
+          : query.warning === 'low'
+            ? low
+            : query.warning === 'high'
+              ? high
+              : Prisma.sql`NOT (${negative} OR ${low} OR ${high})`,
+      );
+    }
     const whereSql = Prisma.join(conditions, ' AND ');
-    const likePattern = `${keyword.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    const likePattern = keyword ? `${keyword.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%` : '';
+    const orderSql = words.length
+      ? relevanceOrderSql(keyword, likePattern, words)
+      : Prisma.sql`id`;
 
+    // 预警条件需要 inventories 列：LEFT JOIN（单库存池 productId 唯一，无扇出）
     const [idRows, countRows, sumRows] = await Promise.all([
       this.prisma.$queryRaw<Array<{ id: bigint }>>`
-        SELECT id FROM products
+        SELECT products.id FROM products
+        LEFT JOIN inventories i ON i.product_id = products.id
         WHERE ${whereSql}
-        ORDER BY ${relevanceOrderSql(keyword, likePattern, words)}
+        ORDER BY ${orderSql}
         LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
       `,
       this.prisma.$queryRaw<Array<{ count: bigint }>>`
-        SELECT COUNT(*)::bigint AS count FROM products WHERE ${whereSql}
+        SELECT COUNT(*)::bigint AS count FROM products
+        LEFT JOIN inventories i ON i.product_id = products.id
+        WHERE ${whereSql}
       `,
       this.prisma.$queryRaw<Array<{ total: string | null }>>`
         SELECT SUM(i.qty)::text AS total FROM inventories i

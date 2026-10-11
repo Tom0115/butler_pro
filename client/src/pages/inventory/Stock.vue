@@ -3,10 +3,11 @@ defineOptions({ name: 'InventoryStock' });
 import ListShell from '@/components/shells/ListShell.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import StatStrip from '@/components/ui/StatStrip.vue';
-import { NTag } from 'naive-ui';
+import { NSelect, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
+import { catalogApi } from '@/api/catalog';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
@@ -40,11 +41,69 @@ function warningTagOf(row: ProRow): { type: 'error' | 'warning' | undefined; tex
 const keywordsDraft = ref('');
 const keywords = ref('');
 const categoryId = ref<number | undefined>();
-// 筛选展开态页面持有（行为归组件、布局归页面：SearchBar 只出开关，展开区本页渲染）；
-// 已激活高级条件数（分类非空即算）——SearchBar 折叠态徽标
 const advOpen = ref(false);
-const activeFilterCount = computed(() => (categoryId.value != null ? 1 : 0));
 const { page, pageSize, setPage } = usePagination();
+
+// ---- 筛选状态：预警 / 品牌 / 商品状态（筛选面板，全部即时生效，商品列表同款词汇） ----
+// 下拉默认选中"全部"（哨兵值），查询参数经映射归一为"不过滤"；状态默认不过滤——
+// 停用残货仍需可见可清（2026-10-11 定稿）
+const ALL_WARNING = 'all';
+const ALL_BRAND = -1;
+const ALL_STATUS = 'all';
+const warningFilter = ref<'negative' | 'low' | 'high' | 'normal' | typeof ALL_WARNING>(ALL_WARNING);
+const brandId = ref<number>(ALL_BRAND);
+const statusFilter = ref<'enabled' | 'disabled' | typeof ALL_STATUS>(ALL_STATUS);
+// 已激活高级条件数（非"全部"哨兵值即算）——SearchBar 折叠态徽标
+const activeFilterCount = computed(
+  () =>
+    [
+      categoryId.value != null,
+      warningFilter.value !== ALL_WARNING,
+      brandId.value !== ALL_BRAND,
+      statusFilter.value !== ALL_STATUS,
+    ].filter(Boolean).length,
+);
+const warningOptions: Array<{
+  label: string;
+  value: typeof ALL_WARNING | 'negative' | 'low' | 'high' | 'normal';
+}> = [
+  { label: '全部', value: ALL_WARNING },
+  { label: '负库存', value: 'negative' },
+  { label: '低于下限', value: 'low' },
+  { label: '高于上限', value: 'high' },
+  { label: '正常', value: 'normal' },
+];
+const statusOptions: Array<{
+  label: string;
+  value: typeof ALL_STATUS | 'enabled' | 'disabled';
+}> = [
+  { label: '全部', value: ALL_STATUS },
+  { label: '启用', value: 'enabled' },
+  { label: '停用', value: 'disabled' },
+];
+const { data: brandList, isFetching: brandsLoading } = useQuery({
+  queryKey: ['catalog', 'brand', 'options'],
+  queryFn: () => catalogApi.brandOptions({}),
+});
+const brandOptions = computed(() => [
+  { label: '全部', value: ALL_BRAND },
+  ...(brandList.value?.list ?? []).map((b) => ({ value: b.id, label: b.name })),
+]);
+// 品牌在管理页被删除后，筛选残留的 id 无匹配选项（naive 显示裸数字），自动清回"全部"
+watch([brandList, brandId], ([list]) => {
+  if (
+    brandId.value !== ALL_BRAND &&
+    brandId.value != null &&
+    list &&
+    !list.list.some((b) => b.id === brandId.value)
+  ) {
+    brandId.value = ALL_BRAND;
+    setPage(1);
+  }
+});
+function onFilterChange() {
+  setPage(1);
+}
 
 /** 顶部搜索为"草稿 + 应用"两态（对齐商品列表，2026-10-11）：输入只改草稿，回车应用 */
 function applySearch() {
@@ -57,13 +116,16 @@ function onCategoryChange(v: number[] | null) {
 }
 
 const { data: listData, isFetching } = useQuery({
-  queryKey: ['inventory', 'stock', { page, pageSize, categoryId, keyword: keywords }],
+  queryKey: ['inventory', 'stock', { page, pageSize, categoryId, keyword: keywords, warningFilter, brandId, statusFilter }],
   queryFn: () =>
     inventoryApi.stockList({
       page: page.value,
       pageSize: pageSize.value,
       categoryId: categoryId.value,
       keyword: keywords.value || undefined,
+      warning: warningFilter.value === ALL_WARNING ? undefined : warningFilter.value,
+      brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,
+      status: statusFilter.value === ALL_STATUS ? undefined : statusFilter.value,
     }),
   placeholderData: (prev) => prev,
 });
@@ -139,6 +201,35 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
             :value="categoryId != null ? [categoryId] : null"
             style="width: 220px"
             @update:value="onCategoryChange"
+          />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="whitespace-nowrap text-muted">预警</span>
+          <n-select
+            v-model:value="warningFilter"
+            :options="warningOptions"
+            style="width: 140px"
+            @update:value="onFilterChange"
+          />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="whitespace-nowrap text-muted">品牌</span>
+          <n-select
+            v-model:value="brandId"
+            :options="brandOptions"
+            :loading="brandsLoading"
+            filterable
+            style="width: 200px"
+            @update:value="onFilterChange"
+          />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="whitespace-nowrap text-muted">状态</span>
+          <n-select
+            v-model:value="statusFilter"
+            :options="statusOptions"
+            style="width: 120px"
+            @update:value="onFilterChange"
           />
         </div>
       </div>
