@@ -28,6 +28,7 @@ type Tx = Prisma.TransactionClient;
 /** 实时库存行 include（关键词/非关键词两条查询路径共用，toStockItem 载荷契约） */
 const stockInclude = {
   category: { select: { name: true } },
+  brand: { select: { name: true } },
   unit: { select: { name: true } },
   inventory: { select: { qty: true } },
 } as const;
@@ -263,8 +264,10 @@ export class InventoryService {
       productCode: p.code,
       productName: p.name,
       spec: p.spec,
+      brandName: p.brand?.name ?? null,
       categoryName: p.category?.name ?? null,
       unitName: p.unit?.name ?? null,
+      status: p.status,
       qty: qtyText(qty),
       minStock: min != null ? qtyText(min) : null,
       maxStock: max != null ? qtyText(max) : null,

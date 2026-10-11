@@ -6,8 +6,10 @@ import StatStrip from '@/components/ui/StatStrip.vue';
 import { NSelect, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
+import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import { catalogApi } from '@/api/catalog';
+import { tagDisabled } from '@/styles/tokens';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
@@ -20,9 +22,10 @@ import { usePermission } from '@/composables/use-permission';
  * 实时库存（3.4）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
  * 管理员点「库存数量」格弹出迷你调整条（StockQuickAdjust，inventory.adjust 权限守卫，
  * 店员无入口纯只读）；检索对齐商品列表（search_text 多词 AND：名称/编码/规格/品牌/
- * 别名/拼音，草稿+应用两态，分类收筛选展开区）；列：商品编码、商品名称、规格型号
- * （名称/规格独立列，对齐商品列表 2026-10-03 定稿——拼接与弱化均为反模式）、库存数量、
- * 库存下限、库存上限、预警状态（负红低红高黄）。
+ * 别名/拼音，草稿+应用两态，分类/预警/品牌/状态收筛选展开区）；列（栏头两字以内，
+ * 2026-10-11 定稿）：编码、名称、规格、分类、品牌、单位、库存、下限、上限、预警、
+ * 状态——名称/规格独立列（拼接与弱化均为反模式），预警（负红低红高黄），状态
+ * 启用绿/停用灰（停用残货默认可见，靠状态列辨识）。
  */
 
 const WARNING_TAG: Record<'negative' | 'low' | 'high', { type: 'error' | 'warning'; text: string }> = {
@@ -134,23 +137,30 @@ const { data: listData, isFetching } = useQuery({
 const EMPTY_SEARCH_HINT = '未找到匹配商品，试试用空格分开关键词';
 
 const columns = computed<ProColumn[]>(() => [
-  { key: 'productCode', title: '商品编码', width: 100 },
+  { key: 'productCode', title: '编码', width: 100 },
   // 名称/规格独立列（一等公民，对齐商品列表 product-columns 2026-10-03 定稿：规格 200/110
-  // 定宽待遇）；超长省略 + 悬停 title 走表格展示通道
-  { key: 'productName', title: '商品名称', width: 160 },
+  // 定宽待遇）；超长省略 + 悬停 title 走表格展示通道；栏头两字以内（2026-10-11 定稿）
+  { key: 'productName', title: '名称', width: 160 },
   {
     key: 'spec',
-    title: '规格型号',
+    title: '规格',
     width: 200,
     minWidth: 110,
     format: (row) => String((row as StockItemDto).spec ?? ''),
   },
   { key: 'categoryName', title: '分类', width: 110 },
+  {
+    key: 'brandName',
+    title: '品牌',
+    width: 100,
+    format: (row) => String((row as StockItemDto).brandName ?? ''),
+  },
   { key: 'unitName', title: '单位', width: 70, align: 'center', format: (row) => String(row.unitName ?? '') },
-  { key: 'qty', title: '库存数量', width: 100, align: 'right', slot: 'qty' },
-  { key: 'minStock', title: '库存下限', width: 100, align: 'right', format: (row) => String(row.minStock ?? '') },
-  { key: 'maxStock', title: '库存上限', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
-  { key: 'warningType', title: '预警状态', width: 150, align: 'center', slot: 'warningType' },
+  { key: 'qty', title: '库存', width: 100, align: 'right', slot: 'qty' },
+  { key: 'minStock', title: '下限', width: 100, align: 'right', format: (row) => String(row.minStock ?? '') },
+  { key: 'maxStock', title: '上限', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
+  { key: 'warningType', title: '预警', width: 150, align: 'center', slot: 'warningType' },
+  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
 ]);
 
 // ---- 行内快捷调整（3.4 库存调整唯一入口；台账 = 出入库流水按类型「调整」筛选） ----
@@ -274,6 +284,17 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
           :type="warningTagOf(row).type"
         >
           {{ warningTagOf(row).text }}
+        </n-tag>
+      </template>
+      <!-- 状态 Tag：启用绿 / 停用灰（与商品列表状态列同源同款） -->
+      <template #status="{ row }">
+        <n-tag
+          size="small"
+          :bordered="false"
+          :type="(row as StockItemDto).status === PRODUCT_STATUS.ENABLED ? 'success' : undefined"
+          :color="(row as StockItemDto).status === PRODUCT_STATUS.ENABLED ? undefined : tagDisabled"
+        >
+          {{ PRODUCT_STATUS_NAMES[(row as StockItemDto).status as keyof typeof PRODUCT_STATUS_NAMES] }}
         </n-tag>
       </template>
     </pro-table>
