@@ -17,7 +17,9 @@ defineOptions({ name: 'StockQuickAdjust' });
  * 正下方、不盖锚格，底部放不下整体上翻；视口滚动/缩放/点击浮条外/Esc 即关闭，点击其他
  * 行数量格直接切换锚点（触点选择器 .qty-adjust-trigger 由宿主页持有）。
  * 语义只有 ± 增量（正入/负出）：整批账实对齐归盘点单，两入口不重叠——不做"改成实盘数"
- * 模式，防 set-to 把建单到确认期间的账面变动抹掉。
+ * 模式，防 set-to 把建单到确认期间的账面变动抹掉。头部防调错：名称段可截断、规格段永不
+ * 截断（相似商品的区分信息在规格尾缀），病理长规格截半幅 + title 看全文；「调整后」常显
+ * 投影值（空输入 = 当前账面，无死态）；备注常驻。
  * 原因 chips 默认记忆上次选择（localStorage 跨会话，值域校验后才采用）；±1 快捷钮只填入
  * 不即发（误触产生真流水的成本不对称），Enter 统一提交；提交数量经 moneyText 收敛为
  * canonical 两位文本再出线。失败浮条保持现场（错误 toast 由请求层统一出），可改可重提。
@@ -31,8 +33,14 @@ const emit = defineEmits<{ close: []; adjusted: [] }>();
 // ---------------- 表单状态 ----------------
 const changeQty = ref('');
 const remark = ref('');
-const remarkOpen = ref(false);
 const err = ref('');
+
+// 头部防调错全名（title 兜底）：名称段可截断，规格段永不截断——相似商品的区分信息在规格尾缀
+const fullTitle = computed(() => {
+  const t = props.target;
+  if (!t) return '';
+  return t.row.spec ? `${t.row.productName}（${t.row.spec}）` : String(t.row.productName ?? '');
+});
 
 const REASON_KEY = 'butler-quick-adjust-reason';
 // 首次使用默认「其他」（不预设损耗事实）；存档值经值域校验才采用（常量演进后旧值失效）
@@ -78,7 +86,6 @@ watch(
     // 换商品重开：数量与备注清空，原因保持会话级习惯
     changeQty.value = '';
     remark.value = '';
-    remarkOpen.value = false;
     err.value = '';
     void nextTick(() => {
       layout();
@@ -123,16 +130,13 @@ function step(delta: number) {
 }
 
 // ---------------- 预览：调整后结存（展示层预览，落库以服务端为准） ----------------
-const afterQty = computed(() => {
-  const q = changeQty.value;
-  if (q === '' || !/\d/.test(q)) return null;
-  return sumText(props.target?.row.qty ?? '0', q);
-});
-// 方向着色与调整流水台账同语言：负（报损）红 / 正（报溢）绿 / 零灰
-const afterDir = computed(() => {
-  if (afterQty.value == null) return 0;
-  return cmpMoney(afterQty.value, props.target?.row.qty ?? '0');
-});
+// 常显投影值（2026-10-11 用户定稿）：空输入 = 当前账面，无"—"死态；中间态垃圾输入
+// （'-'/'.'）经 dec 宽容归 0 = 投影回当前值；方向着色与调整流水台账同语言：负红 / 正绿 /
+// 无增减用正文字色（"没动过的数"不上语义色）
+const afterQty = computed(() =>
+  sumText(props.target?.row.qty ?? '0', changeQty.value === '' ? '0' : changeQty.value),
+);
+const afterDir = computed(() => cmpMoney(afterQty.value, props.target?.row.qty ?? '0'));
 
 // ---------------- 提交 ----------------
 const queryClient = useQueryClient();
@@ -197,14 +201,15 @@ function submit() {
       class="qa-pop"
       :style="{ top: `${pos.top}px`, left: `${pos.left}px` }"
     >
-      <div class="mb-2.5 flex items-baseline justify-between gap-3">
-        <span class="truncate text-sm font-semibold text-strong">
-          {{ target.row.productName }}<span
-            v-if="target.row.spec"
-            class="font-normal text-faint"
-          >（{{ target.row.spec }}）</span>
-        </span>
-        <span class="flex-none text-xs text-muted tabular-nums">当前 {{ target.row.qty }}</span>
+      <div
+        class="mb-2.5 flex items-baseline gap-1.5"
+        :title="fullTitle"
+      >
+        <span class="min-w-0 truncate text-sm font-semibold text-strong">{{ target.row.productName }}</span>
+        <span
+          v-if="target.row.spec"
+          class="max-w-[50%] flex-none truncate text-xs text-faint"
+        >（{{ target.row.spec }}）</span>
       </div>
       <div
         class="mb-2.5 flex items-center gap-2"
@@ -251,10 +256,7 @@ function submit() {
           @click="reason = o.value"
         >{{ o.label }}</button>
       </div>
-      <div
-        v-if="remarkOpen"
-        class="mb-2.5"
-      >
+      <div class="mb-2.5">
         <n-input
           v-model:value="remark"
           size="small"
@@ -263,19 +265,12 @@ function submit() {
         />
       </div>
       <div class="flex items-center justify-between border-t border-line-weak pt-2.5">
-        <div class="flex items-center gap-3">
-          <span class="text-xs text-muted">
-            调整后<b
-              class="ml-0.5 text-sm tabular-nums"
-              :class="afterDir > 0 ? 'text-success' : afterDir < 0 ? 'text-error' : 'text-weak'"
-            >{{ afterQty ?? '—' }}</b>
-          </span>
-          <button
-            type="button"
-            class="qa-remark-link"
-            @click="remarkOpen = !remarkOpen"
-          >{{ remarkOpen ? '收起备注' : '+ 备注' }}</button>
-        </div>
+        <span class="text-xs text-muted">
+          调整后<b
+            class="ml-0.5 text-sm tabular-nums"
+            :class="afterDir > 0 ? 'text-success' : afterDir < 0 ? 'text-error' : 'text-strong'"
+          >{{ afterQty }}</b>
+        </span>
         <div class="flex items-center gap-2">
           <span class="qa-kbd">Enter</span>
           <button
@@ -354,20 +349,6 @@ function submit() {
   border-color: transparent;
   color: var(--bp-primary);
   font-weight: 500;
-}
-
-.qa-remark-link {
-  border: none;
-  background: none;
-  padding: 0;
-  color: var(--bp-text-weak);
-  font-size: 12px;
-  border-bottom: 1px dashed var(--bp-text-faint);
-  cursor: pointer;
-}
-
-.qa-remark-link:hover {
-  color: var(--bp-text-strong);
 }
 
 .qa-kbd {
