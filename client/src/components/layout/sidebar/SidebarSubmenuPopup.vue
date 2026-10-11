@@ -107,12 +107,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
             @click="go(action.path)"
           >
             <div
-              class="w-full h-full leading-[34px] pl-3 transition-colors duration-[120ms] bg-surface-muted hover:text-strong"
-              :class="
-                plusVisible(action)
-                  ? 'hover:bg-surface-shade-strong'
-                  : 'hover:bg-surface-shade'
-              "
+              class="w-full h-full leading-[34px] pl-3 transition-colors duration-[120ms] bg-surface-muted hover:bg-surface-shade hover:text-strong"
             >
               {{ action.label }}
             </div>
@@ -121,7 +116,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
               role="button"
               :title="action.plus!.label"
               :aria-label="action.plus!.label"
-              class="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-r-md text-faint transition-colors duration-[120ms] bg-surface-muted hover:bg-surface-shade-strong hover:text-strong"
+              class="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-r-md text-faint transition-colors duration-[120ms] bg-surface-muted hover:bg-primary/10 hover:text-primary"
               @click.stop="go(action.plus!.path)"
             >
               <ui-icon
