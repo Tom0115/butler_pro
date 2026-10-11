@@ -171,8 +171,8 @@ const columns = computed<ProColumn[]>(() => [
   },
   { key: 'unitName', title: '单位', width: 70, align: 'center', format: (row) => String(row.unitName ?? '') },
   { key: 'qty', title: '库存', width: 100, align: 'right', slot: 'qty' },
-  { key: 'minStock', title: '下限', width: 100, align: 'right', format: (row) => String(row.minStock ?? '') },
-  { key: 'maxStock', title: '上限', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
+  { key: 'minStock', title: '库存下限', width: 100, align: 'right', format: (row) => String(row.minStock ?? '') },
+  { key: 'maxStock', title: '库存上限', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
   { key: 'warningType', title: '预警', width: 150, align: 'center', slot: 'warningType' },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
 ]);

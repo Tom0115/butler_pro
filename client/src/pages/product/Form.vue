@@ -333,7 +333,7 @@ function cancel() {
               class="cursor-help text-faint"
             />
           </template>
-          开启后可设库存下限/上限，越界的商品会在库存预警页提示
+          开启后可设库存下限/上限，越界的商品会在实时库存的预警列标出
         </n-tooltip>
       </div>
       <div
