@@ -182,8 +182,9 @@ export const inventoryAdjustContracts = {
 export const StockListQuerySchema = PageQuerySchema.extend({
   categoryId: z.number().int().optional(), // 选大类连带子类
   keyword: z.string().optional(), // search_text 多词 AND（名称/编码/规格/品牌/别名/拼音）
-  /** 预警状态筛选：行内 warningType 三态 + normal（正常或未设阈值，含无库存行按 0 计） */
-  warning: z.enum(['negative', 'low', 'high', 'normal']).optional(),
+  /** 预警状态筛选：warned=预警中（负/低/高三态并集）+ 行内 warningType 三态 + normal
+   *  （正常或未设阈值，含无库存行按 0 计） */
+  warning: z.enum(['warned', 'negative', 'low', 'high', 'normal']).optional(),
   brandId: z.number().int().optional(),
   status: z.enum(['enabled', 'disabled']).optional(), // 默认不过滤（停用残货仍需可见可清）
 });
@@ -232,27 +233,6 @@ export const InventoryRecordListQuerySchema = PageQuerySchema.extend({
 });
 export type InventoryRecordListQuery = z.infer<typeof InventoryRecordListQuerySchema>;
 
-/** 预警行：warningType negative=负库存（红，待补录入库）/ low=低于下限（红）/ high=高于上限（黄） */
-export const StockWarningDtoSchema = z.object({
-  productId: z.number(),
-  productCode: z.string(),
-  productName: z.string(),
-  spec: z.string().nullable(),
-  qty: moneyDtoSchema(),
-  minStock: moneyDtoSchema(),
-  maxStock: moneyDtoSchema().nullable(),
-  warningType: z.enum(['negative', 'low', 'high']),
-});
-
-export type StockWarningDto = z.infer<typeof StockWarningDtoSchema>;
-
-// 不分页（服务端全量返回 { list }，无 total）——body 只有筛选，不继承分页基座
-// （分页基座的 default 字段在 InferBody 的 output 类型下会变必填，逼调用方传无意义的 page）
-export const StockWarningListQuerySchema = z.object({
-  type: z.enum(['negative', 'low', 'high']).optional(),
-});
-export type StockWarningListQuery = z.infer<typeof StockWarningListQuerySchema>;
-
 export const inventoryContracts = {
   /** 实时库存（商品 × 库存一行一条，含预警状态） */
   stockList: defineEndpoint('POST', '/inventory/stock/list', {
@@ -266,10 +246,5 @@ export const inventoryContracts = {
   recordList: defineEndpoint('POST', '/inventory/records/list', {
     body: InventoryRecordListQuerySchema,
     response: PageResultSchema(InventoryRecordDtoSchema),
-  }),
-  /** 库存预警清单 */
-  warningList: defineEndpoint('POST', '/inventory/warning/list', {
-    body: StockWarningListQuerySchema,
-    response: z.object({ list: z.array(StockWarningDtoSchema) }),
   }),
 };

@@ -53,7 +53,9 @@ const { page, pageSize, setPage } = usePagination();
 const ALL_WARNING = 'all';
 const ALL_BRAND = -1;
 const ALL_STATUS = 'all';
-const warningFilter = ref<'negative' | 'low' | 'high' | 'normal' | typeof ALL_WARNING>(ALL_WARNING);
+const warningFilter = ref<
+  'warned' | 'negative' | 'low' | 'high' | 'normal' | typeof ALL_WARNING
+>(ALL_WARNING);
 const brandId = ref<number>(ALL_BRAND);
 const statusFilter = ref<'enabled' | 'disabled' | typeof ALL_STATUS>(ALL_STATUS);
 // 已激活高级条件数（非"全部"哨兵值即算）——SearchBar 折叠态徽标
@@ -68,9 +70,10 @@ const activeFilterCount = computed(
 );
 const warningOptions: Array<{
   label: string;
-  value: typeof ALL_WARNING | 'negative' | 'low' | 'high' | 'normal';
+  value: typeof ALL_WARNING | 'warned' | 'negative' | 'low' | 'high' | 'normal';
 }> = [
   { label: '全部', value: ALL_WARNING },
+  { label: '预警中', value: 'warned' },
   { label: '负库存', value: 'negative' },
   { label: '低于下限', value: 'low' },
   { label: '高于上限', value: 'high' },
@@ -117,6 +120,17 @@ function onCategoryChange(v: number[] | null) {
   categoryId.value = v?.length ? (v[v.length - 1] as number) : undefined;
   setPage(1);
 }
+
+// 待办深链预载（首页「库存预警商品」→ /inventory/stock?warning=…）：读一次路由参数初始化
+// 预警筛选并展开面板让筛选状态可发现；值域校验，非法参数忽略
+const route = useRoute();
+onMounted(() => {
+  const w = route.query.warning;
+  if (typeof w === 'string' && ['warned', 'negative', 'low', 'high', 'normal'].includes(w)) {
+    warningFilter.value = w as 'warned' | 'negative' | 'low' | 'high' | 'normal';
+    advOpen.value = true;
+  }
+});
 
 const { data: listData, isFetching } = useQuery({
   queryKey: ['inventory', 'stock', { page, pageSize, categoryId, keyword: keywords, warningFilter, brandId, statusFilter }],

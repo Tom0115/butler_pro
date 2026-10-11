@@ -198,14 +198,20 @@ export class InventoryService {
             ? low
             : query.warning === 'high'
               ? high
-              : Prisma.sql`NOT (${negative} OR ${low} OR ${high})`,
+              : query.warning === 'warned'
+                ? Prisma.sql`(${negative} OR ${low} OR ${high})`
+                : Prisma.sql`NOT (${negative} OR ${low} OR ${high})`,
       );
     }
     const whereSql = Prisma.join(conditions, ' AND ');
     const likePattern = keyword ? `${keyword.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%` : '';
+    // 预警筛选激活且无关键词时按有效数量升序（最缺的排最上）——库存预警页排序语义平移
+    // （2026-10-11 预警页下线收编）；纯关键词走词级相关性；其余按 id 序
     const orderSql = words.length
       ? relevanceOrderSql(keyword, likePattern, words)
-      : Prisma.sql`id`;
+      : query.warning
+        ? Prisma.sql`COALESCE(i.qty, 0) ASC, products.id`
+        : Prisma.sql`id`;
 
     // 预警条件需要 inventories 列：LEFT JOIN（单库存池 productId 唯一，无扇出）
     const [idRows, countRows, sumRows] = await Promise.all([
@@ -339,64 +345,5 @@ export class InventoryService {
       operatorName: r.operator?.name ?? null,
       createdAt: formatDateTime(r.createdAt),
     };
-  }
-
-  /** 库存预警（3.4）：negative=负库存（红，待补录入库，2026-10-06）/ low=低于下限（红，该进货）/ high=高于上限（黄，积压） */
-  async warningList(kind: 'negative' | 'low' | 'high' | undefined) {
-    // 负库存不受阈值门槛——未设阈值的商品账面为负同样要进预警清单
-    const products = await this.prisma.product.findMany({
-      where: {
-        status: 'enabled',
-        OR: [{ minStock: { not: null } }, { maxStock: { not: null } }, { inventory: { qty: { lt: 0 } } }],
-      },
-      include: { inventory: { select: { qty: true } } },
-    });
-    const out: Array<{
-      productId: number;
-      productCode: string;
-      productName: string;
-      spec: string | null;
-      qty: string;
-      minStock: string;
-      maxStock: string | null;
-      warningType: 'negative' | 'low' | 'high';
-    }> = [];
-    for (const p of products) {
-      const qty = dec(p.inventory?.qty ?? '0');
-      const min = p.minStock != null ? dec(p.minStock) : null;
-      const max = p.maxStock != null ? dec(p.maxStock) : null;
-      const base = {
-        productId: Number(p.id),
-        productCode: p.code,
-        productName: p.name,
-        spec: p.spec,
-        qty: qtyText(qty),
-      };
-      if (qty.lt(0)) {
-        out.push({
-          ...base,
-          minStock: min != null ? qtyText(min) : '0.00',
-          maxStock: max != null ? qtyText(max) : null,
-          warningType: 'negative',
-        });
-      } else if (min != null && qty.lt(min)) {
-        out.push({
-          ...base,
-          minStock: qtyText(min),
-          maxStock: max != null ? qtyText(max) : null,
-          warningType: 'low',
-        });
-      } else if (max != null && qty.gt(max)) {
-        out.push({
-          ...base,
-          minStock: min != null ? qtyText(min) : '0.00',
-          maxStock: qtyText(max),
-          warningType: 'high',
-        });
-      }
-    }
-    const filtered = kind ? out.filter((w) => w.warningType === kind) : out;
-    filtered.sort((a, b) => dec(a.qty).cmp(dec(b.qty)));
-    return { list: filtered };
   }
 }

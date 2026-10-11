@@ -10,7 +10,6 @@ import {
   StocktakeCreateSchema,
   StocktakeIdSchema,
   StocktakeSaveActualSchema,
-  StockWarningListQuerySchema,
   type InventoryAdjustCreateDto,
   type InventoryRecordListQuery,
   type PageQuery,
@@ -51,15 +50,6 @@ export class InventoryController {
   @RequirePermissions('inventory.view')
   recordList(@Body(new ZodValidationPipe(InventoryRecordListQuerySchema)) query: InventoryRecordListQuery) {
     return this.inventory.recordList(query);
-  }
-
-  @Post('warning/list')
-  @RequirePermissions('inventory.view')
-  warningList(
-    @Body(new ZodValidationPipe(StockWarningListQuerySchema))
-    body: { type?: 'negative' | 'low' | 'high' },
-  ) {
-    return this.inventory.warningList(body?.type);
   }
 
   @Post('stocktake/list')

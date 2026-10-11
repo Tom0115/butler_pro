@@ -69,7 +69,9 @@ const quickLinks = [
 ];
 
 const todos = computed<Array<{ label: string; count: number; path: string }>>(() => [
-  { label: '库存预警商品', count: d.value?.warningCount ?? 0, path: '/inventory/warning' },
+  // 库存预警页已下线（2026-10-11）：跳实时库存深链预载「预警中」筛选（负/低/高并集，
+  // 与计数口径低+高基本对齐）
+  { label: '库存预警商品', count: d.value?.warningCount ?? 0, path: '/inventory/stock?warning=warned' },
 ]);
 
 function go(path?: string) {
