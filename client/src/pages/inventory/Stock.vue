@@ -175,7 +175,8 @@ const columns = computed<ProColumn[]>(() => [
   { key: 'minStock', title: '补货线', width: 100, align: 'right', format: (row) => String(row.minStock ?? '') },
   { key: 'maxStock', title: '压货线', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
   { key: 'warningType', title: '预警', width: 150, align: 'center', slot: 'warningType' },
-  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
+  // 商品状态（非裸「状态」）：旁边就是预警列，裸状态会被读成库存/预警状态
+  { key: 'status', title: '商品状态', width: 90, align: 'center', slot: 'status' },
 ]);
 
 // ---- 行内快捷调整（3.4 库存调整唯一入口；台账 = 出入库流水按类型「调整」筛选） ----
@@ -249,7 +250,7 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
           />
         </div>
         <div class="flex items-center gap-2">
-          <span class="whitespace-nowrap text-muted">状态</span>
+          <span class="whitespace-nowrap text-muted">商品状态</span>
           <n-select
             v-model:value="statusFilter"
             :options="statusOptions"
