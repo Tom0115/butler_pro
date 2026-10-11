@@ -191,7 +191,7 @@ export class InventoryService {
         this.prisma.inventoryRecord.findMany({
           where: kwWhere,
           include: {
-            product: { select: { code: true, name: true } },
+            product: { select: { code: true, name: true, spec: true } },
             operator: { select: { name: true } },
           },
           orderBy: { id: 'desc' },
@@ -210,7 +210,7 @@ export class InventoryService {
       this.prisma.inventoryRecord.findMany({
         where,
         include: {
-          product: { select: { code: true, name: true } },
+          product: { select: { code: true, name: true, spec: true } },
           operator: { select: { name: true } },
         },
         orderBy: { id: 'desc' },
@@ -223,12 +223,13 @@ export class InventoryService {
   }
 
   private toRecordDto(r: Prisma.InventoryRecordGetPayload<{
-    include: { product: { select: { code: true; name: true } }; operator: { select: { name: true } } };
+    include: { product: { select: { code: true, name: true, spec: true } }; operator: { select: { name: true } } };
   }>) {
     return {
       id: Number(r.id),
       productCode: r.product.code,
       productName: r.product.name,
+      spec: r.product.spec ?? null,
       changeQty: qtyText(r.changeQty),
       afterQty: qtyText(r.afterQty),
       bizType: r.bizType,

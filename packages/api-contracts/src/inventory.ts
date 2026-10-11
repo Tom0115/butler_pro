@@ -207,6 +207,7 @@ export const InventoryRecordDtoSchema = z.object({
   id: z.number(),
   productCode: z.string(),
   productName: z.string(),
+  spec: z.string().nullable(), // 规格型号（商品档案现读；名称/规格平权，独立列）
   changeQty: quantityDtoSchema(), // 负 = 出库/退货方向
   afterQty: quantityDtoSchema(),
   bizType: z.string(),

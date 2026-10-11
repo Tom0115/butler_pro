@@ -43,6 +43,8 @@ const columns: ProColumn[] = [
   { key: 'createdAt', title: '时间', width: 160 },
   { key: 'productCode', title: '商品编码', width: 90 },
   { key: 'productName', title: '商品名称', minWidth: 140 },
+  // 规格型号独立列（名称/规格平权，对齐实时库存/商品列表；服务端 DTO 2026-10-11 补 spec）
+  { key: 'spec', title: '规格型号', width: 200, minWidth: 110, format: (row) => String((row as InventoryRecordDto).spec ?? '') },
   { key: 'changeQty', title: '变动数量', width: 90, align: 'right', slot: 'changeQty' },
   { key: 'afterQty', title: '结存', width: 90, align: 'right' },
   { key: 'bizTypeName', title: '类型', width: 90, align: 'center' },
