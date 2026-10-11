@@ -20,7 +20,8 @@ defineOptions({ name: 'StockQuickAdjust' });
  * 模式，防 set-to 把建单到确认期间的账面变动抹掉。头部名称/规格两行平权（2026-10-11 用户
  * 定稿：一等公民相辅相成，拼接与弱化均为反模式）——同字号同色同字重、各自截断各自 title；
  * 「调整后」常显投影值（空输入 = 当前账面，无死态）；备注常驻。
- * 原因 chips 默认记忆上次选择（localStorage 跨会话，值域校验后才采用）；±1 快捷钮只填入
+ * 原因 chips 固定默认「其他」（2026-10-11 用户定稿：原因是事实属性不是操作偏好，不记忆
+ * 上次，防上次的事实带进今天这笔台账）；±1 快捷钮只填入
  * 不即发（误触产生真流水的成本不对称），Enter 统一提交；提交数量经 moneyText 收敛为
  * canonical 两位文本再出线。失败浮条保持现场（错误 toast 由请求层统一出），可改可重提。
  */
@@ -35,20 +36,9 @@ const changeQty = ref('');
 const remark = ref('');
 const err = ref('');
 
-const REASON_KEY = 'butler-quick-adjust-reason';
-// 首次使用默认「其他」（不预设损耗事实）；存档值经值域校验才采用（常量演进后旧值失效）
-function loadSavedReason(): InventoryAdjustReason {
-  try {
-    const v = localStorage.getItem(REASON_KEY);
-    if (v && INVENTORY_ADJUST_REASON_OPTIONS.some((o) => o.value === v)) {
-      return v as InventoryAdjustReason;
-    }
-  } catch {
-    /* 存储不可用时走默认 */
-  }
-  return INVENTORY_ADJUST_REASONS.OTHER;
-}
-const reason = ref<InventoryAdjustReason>(loadSavedReason());
+// 原因固定默认「其他」（2026-10-11 用户定稿）：原因是事实属性不是操作偏好，不记忆上次，
+// 防上次的事实带进今天这笔台账；每笔由用户显式点选
+const reason = ref<InventoryAdjustReason>(INVENTORY_ADJUST_REASONS.OTHER);
 
 const qtyInput = ref<InstanceType<typeof MoneyInput> | null>(null);
 
@@ -76,9 +66,10 @@ watch(
   () => props.target,
   (t) => {
     if (!t) return;
-    // 换商品重开：数量与备注清空，原因保持会话级习惯
+    // 每次打开都从固定默认起步：数量/备注清空，原因回「其他」（事实属性不带惯性）
     changeQty.value = '';
     remark.value = '';
+    reason.value = INVENTORY_ADJUST_REASONS.OTHER;
     err.value = '';
     void nextTick(() => {
       layout();
@@ -148,11 +139,6 @@ const { mutateAsync: adjustAsync, isPending: submitting } = useMutation({
     }),
   onSuccess: ({ afterQty: after }) => {
     toastSuccess(`已调整，调整后库存 ${after}`);
-    try {
-      localStorage.setItem(REASON_KEY, reason.value);
-    } catch {
-      /* 存储不可用时仅失去记忆能力 */
-    }
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
     emit('adjusted');
