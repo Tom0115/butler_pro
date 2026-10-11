@@ -7,6 +7,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
+import { splitKeywords } from '../../common/utils/search-text.js';
+// 跨模块纯函数引用（无 DI 依赖）：库存关键词检索与商品列表共用同一颗排序引擎
+import { relevanceOrderSql } from '../product/product-search-rank.js';
 
 /**
  * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：
@@ -21,6 +24,13 @@ import { collectDescendantIds } from '../../common/utils/category-descendants.js
 
 /** 交互式事务客户端：调用方在自己的 $transaction 内传入 */
 type Tx = Prisma.TransactionClient;
+
+/** 实时库存行 include（关键词/非关键词两条查询路径共用，toStockItem 载荷契约） */
+const stockInclude = {
+  category: { select: { name: true } },
+  unit: { select: { name: true } },
+  inventory: { select: { qty: true } },
+} as const;
 
 export interface StockChangeInput {
   productId: number;
@@ -121,20 +131,19 @@ export class InventoryService {
       // 多级树：连带全部子孙
       categoryIds = collectDescendantIds(rows, BigInt(query.categoryId));
     }
+    // 关键词路径对齐商品列表检索（2026-10-11 用户定稿）：search_text 多词 AND + 词级
+    // 相关性排序——名称/编码/规格/品牌/别名/拼音全命中；非关键词路径保持 id 序
+    const keyword = query.keyword?.trim() ?? '';
+    if (keyword) {
+      return this.searchStock(keyword, categoryIds, query);
+    }
     const where = {
       ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
-      ...(query.keyword?.trim()
-        ? { OR: [{ name: { contains: query.keyword } }, { code: { contains: query.keyword } }] }
-        : {}),
     };
     const [rows, total, qtyAgg] = await Promise.all([
       this.prisma.product.findMany({
         where,
-        include: {
-          inventory: { select: { qty: true } },
-          category: { select: { name: true } },
-          unit: { select: { name: true } },
-        },
+        include: stockInclude,
         orderBy: { id: 'asc' },
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
@@ -144,33 +153,93 @@ export class InventoryService {
       this.prisma.inventory.aggregate({ _sum: { qty: true }, where: { product: where } }),
     ]);
     return {
-      list: rows.map((p) => {
-        const qty = dec(p.inventory?.qty ?? '0');
-        const min = p.minStock != null ? dec(p.minStock) : null;
-        const max = p.maxStock != null ? dec(p.maxStock) : null;
-        // 预警三态：负库存（红，待补录入库）优先于低/高——账面为负时它是最强信号
-        const warningType = qty.lt(0)
-          ? 'negative'
-          : min != null && qty.lt(min)
-            ? 'low'
-            : max != null && qty.gt(max)
-              ? 'high'
-              : null;
-        return {
-          productId: Number(p.id),
-          productCode: p.code,
-          productName: p.name,
-          spec: p.spec,
-          categoryName: p.category?.name ?? null,
-          unitName: p.unit?.name ?? null,
-          qty: qtyText(qty),
-          minStock: min != null ? qtyText(min) : null,
-          maxStock: max != null ? qtyText(max) : null,
-          warningType,
-        };
-      }),
+      list: rows.map((p) => this.toStockItem(p)),
       total,
       totals: { totalQty: qtyText(qtyAgg._sum.qty ?? '0') },
+    };
+  }
+
+  /**
+   * 库存关键词搜索（两段式，与商品列表 searchWithOrder 同口径）：raw SQL 圈定 id
+   * （splitKeywords 多词 AND 逐词 search_text LIKE——分词已 normalize 无通配符 +
+   * relevanceOrderSql 词级相关性）→ findMany 回填。汇总条跟随筛选：同 where 下
+   * inventories SUM（join products 限定集合；products 不取别名保证 whereSql 直用）。
+   */
+  private async searchStock(
+    keyword: string,
+    categoryIds: bigint[] | undefined,
+    query: { page: number; pageSize: number },
+  ) {
+    const words = splitKeywords(keyword);
+    const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
+    if (categoryIds?.length) {
+      conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
+    }
+    for (const w of words) {
+      conditions.push(Prisma.sql`search_text LIKE ${`%${w}%`}`);
+    }
+    const whereSql = Prisma.join(conditions, ' AND ');
+    const likePattern = `${keyword.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+
+    const [idRows, countRows, sumRows] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ id: bigint }>>`
+        SELECT id FROM products
+        WHERE ${whereSql}
+        ORDER BY ${relevanceOrderSql(keyword, likePattern, words)}
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+      `,
+      this.prisma.$queryRaw<Array<{ count: bigint }>>`
+        SELECT COUNT(*)::bigint AS count FROM products WHERE ${whereSql}
+      `,
+      this.prisma.$queryRaw<Array<{ total: string | null }>>`
+        SELECT SUM(i.qty)::text AS total FROM inventories i
+        JOIN products ON products.id = i.product_id
+        WHERE ${whereSql}
+      `,
+    ]);
+
+    const ids = idRows.map((r) => r.id);
+    const rows = ids.length
+      ? await this.prisma.product.findMany({
+        where: { id: { in: ids } },
+        include: stockInclude,
+      })
+      : [];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return {
+      list: ids
+        .map((id) => byId.get(id))
+        .filter((r) => r != null)
+        .map((p) => this.toStockItem(p)),
+      total: Number(countRows[0]?.count ?? 0),
+      totals: { totalQty: qtyText(sumRows[0]?.total ?? '0') },
+    };
+  }
+
+  /** 实时库存行 DTO：warningType 三态（负库存红优先于低/高），两条查询路径共用 */
+  private toStockItem(p: Prisma.ProductGetPayload<{ include: typeof stockInclude }>) {
+    const qty = dec(p.inventory?.qty ?? '0');
+    const min = p.minStock != null ? dec(p.minStock) : null;
+    const max = p.maxStock != null ? dec(p.maxStock) : null;
+    // 预警三态：负库存（红，待补录入库）优先于低/高——账面为负时它是最强信号
+    const warningType = qty.lt(0)
+      ? 'negative'
+      : min != null && qty.lt(min)
+        ? 'low'
+        : max != null && qty.gt(max)
+          ? 'high'
+          : null;
+    return {
+      productId: Number(p.id),
+      productCode: p.code,
+      productName: p.name,
+      spec: p.spec,
+      categoryName: p.category?.name ?? null,
+      unitName: p.unit?.name ?? null,
+      qty: qtyText(qty),
+      minStock: min != null ? qtyText(min) : null,
+      maxStock: max != null ? qtyText(max) : null,
+      warningType,
     };
   }
 

@@ -12,16 +12,16 @@ import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import StockQuickAdjust from './StockQuickAdjust.vue';
-import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 
 /**
  * 实时库存（3.4）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
  * 管理员点「库存数量」格弹出迷你调整条（StockQuickAdjust，inventory.adjust 权限守卫，
- * 店员无入口纯只读）；列：商品编码、商品名称、规格型号（名称/规格独立列，对齐商品列表
- * 2026-10-03 定稿——拼接与弱化均为反模式）、库存数量、库存下限、库存上限、预警状态
- * （负红低红高黄）。
+ * 店员无入口纯只读）；检索对齐商品列表（search_text 多词 AND：名称/编码/规格/品牌/
+ * 别名/拼音，草稿+应用两态，分类收筛选展开区）；列：商品编码、商品名称、规格型号
+ * （名称/规格独立列，对齐商品列表 2026-10-03 定稿——拼接与弱化均为反模式）、库存数量、
+ * 库存下限、库存上限、预警状态（负红低红高黄）。
  */
 
 const WARNING_TAG: Record<'negative' | 'low' | 'high', { type: 'error' | 'warning'; text: string }> = {
@@ -37,22 +37,39 @@ function warningTagOf(row: ProRow): { type: 'error' | 'warning' | undefined; tex
   return WARNING_TAG[v];
 }
 
+const keywordsDraft = ref('');
+const keywords = ref('');
 const categoryId = ref<number | undefined>();
-const keyword = ref('');
-const debouncedKeyword = useDebounced(keyword);
+// 筛选展开态页面持有（行为归组件、布局归页面：SearchBar 只出开关，展开区本页渲染）；
+// 已激活高级条件数（分类非空即算）——SearchBar 折叠态徽标
+const advOpen = ref(false);
+const activeFilterCount = computed(() => (categoryId.value != null ? 1 : 0));
 const { page, pageSize, setPage } = usePagination();
 
+/** 顶部搜索为"草稿 + 应用"两态（对齐商品列表，2026-10-11）：输入只改草稿，回车应用 */
+function applySearch() {
+  keywords.value = keywordsDraft.value.trim();
+  setPage(1);
+}
+function onCategoryChange(v: number[] | null) {
+  categoryId.value = v?.length ? (v[v.length - 1] as number) : undefined;
+  setPage(1);
+}
+
 const { data: listData, isFetching } = useQuery({
-  queryKey: ['inventory', 'stock', { page, pageSize, categoryId, keyword: debouncedKeyword }],
+  queryKey: ['inventory', 'stock', { page, pageSize, categoryId, keyword: keywords }],
   queryFn: () =>
     inventoryApi.stockList({
       page: page.value,
       pageSize: pageSize.value,
       categoryId: categoryId.value,
-      keyword: debouncedKeyword.value || undefined,
+      keyword: keywords.value || undefined,
     }),
   placeholderData: (prev) => prev,
 });
+
+// 空态提示（对齐商品列表）：有关键词且无结果时引导换词
+const EMPTY_SEARCH_HINT = '未找到匹配商品，试试用空格分开关键词';
 
 const columns = computed<ProColumn[]>(() => [
   { key: 'productCode', title: '商品编码', width: 100 },
@@ -73,11 +90,6 @@ const columns = computed<ProColumn[]>(() => [
   { key: 'maxStock', title: '库存上限', width: 100, align: 'right', format: (row) => String(row.maxStock ?? '') },
   { key: 'warningType', title: '预警状态', width: 150, align: 'center', slot: 'warningType' },
 ]);
-
-function onCategoryChange(v: number[] | null) {
-  categoryId.value = v?.length ? (v[v.length - 1] as number) : undefined;
-  setPage(1);
-}
 
 // ---- 行内快捷调整（3.4 库存调整唯一入口；台账 = 出入库流水按类型「调整」筛选） ----
 const perm = usePermission();
@@ -103,19 +115,32 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
       <stat-strip :items="[{ label: '库存总数量', value: listData?.totals?.totalQty ?? '0.00' }]" />
     </template>
     <template #filter>
-      <!-- SearchBar（原 FilterBar 更名）不承载页面控件：分类筛选组件外独立左侧自布局 -->
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <category-cascader
-          placeholder="按分类筛选"
-          :value="categoryId != null ? [categoryId] : null"
-          style="width: 220px"
-          @update:value="onCategoryChange"
-        />
-        <search-bar
-          v-model:value="keyword"
-          placeholder="商品名称 / 编码"
-          @update:value="() => setPage(1)"
-        />
+      <!-- 行为归组件、布局归页面（对齐商品列表 2026-10-06 定稿）：SearchBar = 搜索 +
+           筛选开关，展开区本页渲染在筛选容器层 = 全宽推挤表格；检索语义对齐商品
+           search_text（名称/编码/规格/品牌/别名/拼音，多词 AND 空格分隔） -->
+      <search-bar
+        v-model:value="keywordsDraft"
+        v-model:open="advOpen"
+        filterable
+        placeholder="商品名称 / 编码 / 简拼 / 规格"
+        title="支持多关键词空格分隔"
+        search-width="360px"
+        :active-count="activeFilterCount"
+        @search="applySearch"
+      />
+      <div
+        v-show="advOpen"
+        class="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2.5"
+      >
+        <div class="flex items-center gap-2">
+          <span class="whitespace-nowrap text-muted">分类</span>
+          <category-cascader
+            placeholder="按分类筛选"
+            :value="categoryId != null ? [categoryId] : null"
+            style="width: 220px"
+            @update:value="onCategoryChange"
+          />
+        </div>
       </div>
     </template>
     <pro-table
@@ -128,6 +153,7 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
       :columns="columns"
       :data="listData?.list ?? []"
       :loading="isFetching"
+      :empty="keywords && !isFetching ? EMPTY_SEARCH_HINT : undefined"
       :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
     >
       <template #qty="{ row }">
