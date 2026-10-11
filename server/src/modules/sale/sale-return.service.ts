@@ -89,6 +89,8 @@ interface ReturnLine {
   taxRate: string;
   amount: string;
   taxAmount: string;
+  /** 行备注（对齐销售明细行备注） */
+  remark: string | null;
 }
 
 @Injectable()
@@ -263,6 +265,7 @@ export class SaleReturnService {
           taxRate,
           amount,
           taxAmount,
+          remark: i.remark?.trim() || null,
         };
       }
       const p = byId.get(i.productId);
@@ -289,6 +292,7 @@ export class SaleReturnService {
         taxRate,
         amount,
         taxAmount,
+        remark: i.remark?.trim() || null,
       };
     });
   }
@@ -369,6 +373,7 @@ export class SaleReturnService {
                   // 行级税率（原单带入的行继承原行、手选/自定义行默认 0）；税额服务端算
                   taxRate: l.taxRate,
                   taxAmount: l.taxAmount,
+                  remark: l.remark,
                 })),
               },
             },
@@ -502,6 +507,7 @@ export class SaleReturnService {
               amount: l.amount,
               taxRate: l.taxRate,
               taxAmount: l.taxAmount,
+              remark: l.remark,
             })),
           },
         },
@@ -697,6 +703,8 @@ export class SaleReturnService {
         // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
         discountRate: Number(i.discountRate),
         amount: moneyText(i.amount),
+        // 行备注（对齐销售明细行备注）
+        remark: i.remark,
         taxRate: Number(i.taxRate),
         taxAmount: moneyText(i.taxAmount),
       })),

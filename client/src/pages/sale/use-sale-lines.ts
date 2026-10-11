@@ -4,12 +4,15 @@ import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import {
   cmpMoney,
-  discountPriceText,
-  discountRateOf,
   lineAmountText,
   sumText,
   taxText,
 } from '@/utils/money';
+import {
+  deriveRateFromUnitPrice,
+  normRate,
+  recalcDiscountedPrice,
+} from './trade-line';
 
 /** 开单行状态（金额/数量为 canonical 文本，money.md string 模式；折扣率/税率为百分比
  *  number，格子里存的是原始输入文本，计算与提交前分别经 normRate/normTax 归一）。
@@ -48,12 +51,6 @@ const emptyLine = (): PosLine => ({
   taxRate: DEFAULT_TAX_RATE,
   remark: null,
 });
-
-/** 折扣率归一：格内是原始输入文本，计算/提交前钳进 [0.01, 100]；非法按无折扣 100 */
-function normRate(v: unknown): number {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(100, Math.max(0.01, n)) : 100;
-}
 
 /** 税率归一：自由输入钳进 [0, 100]（两位小数精度由契约 taxRateSchema 把关，与 normRate
  *  同哲学——兜底在提交前，非法值回默认税率 0）；供列定义与提交映射共用 */
@@ -128,22 +125,15 @@ export function useSaleLines(options?: { initialRows?: number }) {
   const INITIAL_ROWS = options?.initialRows ?? 8;
   const lines = ref<PosLine[]>(Array.from({ length: INITIAL_ROWS }, emptyLine));
 
-  /** 单价/折扣率改动 → 折后单价重算（单价 0 = 赠品行，折后单价同样落 canonical '0.00'） */
+  /** 单价/折扣率改动 → 折后单价重算（单价 0 = 赠品行，折后单价同样落 canonical '0.00'）；
+   *  算式单源 trade-line（与退货开单共用） */
   function onBaseChange(line: PosLine) {
-    const listPrice = line.listPrice || '0';
-    line.unitPrice =
-      cmpMoney(listPrice, 0) > 0
-        ? discountPriceText(listPrice, normRate(line.discountRate))
-        : '0.00';
+    recalcDiscountedPrice(line);
   }
 
   /** 折后单价直改（抹零）→ 反算折扣率仅作显示；无基准价按无折扣 */
   function onUnitPriceChange(line: PosLine) {
-    const listPrice = line.listPrice || '0';
-    line.discountRate =
-      line.unitPrice != null && cmpMoney(listPrice, 0) > 0
-        ? discountRateOf(listPrice, line.unitPrice)
-        : 100;
+    deriveRateFromUnitPrice(line);
   }
 
   /** 选中商品（productSuggest 标准字段写入后的 Pos 语义，3.3 换商品规则）：
@@ -151,7 +141,7 @@ export function useSaleLines(options?: { initialRows?: number }) {
    *  末行选品 → 追加一条新空行（录完即备好下一行） */
   function onPicked(p: ProductDto, line: PosLine, index: number) {
     line.listPrice = p.salePrice;
-    line.unitPrice = discountPriceText(p.salePrice, normRate(line.discountRate));
+    recalcDiscountedPrice(line);
     // 档案价快照：单价格下拉的零售价/进货价参考行（改单价不动快照；进货价无权限时为 null）
     line.salePrice = p.salePrice;
     line.purchasePrice = p.purchasePrice ?? null;

@@ -1,7 +1,17 @@
 import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
-import { cmpMoney, discountPriceText, discountRateOf, lineAmountText, sumText, taxText } from '@/utils/money';
+import {
+  cmpMoney,
+  lineAmountText,
+  sumText,
+  taxText,
+} from '@/utils/money';
+import {
+  deriveRateFromUnitPrice,
+  normRate,
+  recalcDiscountedPrice,
+} from './trade-line';
 
 /** 退货行状态（金额/数量为 canonical 文本，money.md string 模式；税率/折扣率为百分比 number）。
  *  价格三段计算器（2026-10-10 对齐销售开单）：listPrice = 单价（录入的销售价，可改）、
@@ -28,6 +38,8 @@ export interface ReturnLine extends ProRow {
   unitPrice: string | null;
   /** 行级税率（原单带入行继承原销售行；手选/自定义行默认 0 = 不加收） */
   taxRate: number;
+  /** 行备注（对齐销售明细行备注，2026-10-10） */
+  remark?: string | null;
 }
 
 let lineKeySeq = 1;
@@ -38,13 +50,11 @@ const emptyLine = (): ReturnLine => ({
   qty: null,
   unitPrice: null,
   taxRate: DEFAULT_TAX_RATE,
+  remark: null,
 });
 
-/** 折扣率归一（与 use-sale-lines normRate 同口径）：格内原始输入钳进 [0.01, 100]；非法按无折扣 100 */
-export function normRate(v: unknown): number {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(100, Math.max(0.01, n)) : 100;
-}
+/** 折扣率归一 → 见 trade-line 的 normRate（此处 re-export 供提交映射/涂刷共用） */
+export { normRate };
 
 /** 造行（原单带入回填用）：空行打底 + 部分字段覆写，key 唯一 */
 export function makeReturnLine(init?: Partial<Omit<ReturnLine, 'key'>>): ReturnLine {
@@ -64,22 +74,14 @@ export function isEffectiveLine(line: ReturnLine): boolean {
   return line.productId != null || (line.name ?? '').trim() !== '';
 }
 
-/** 折后单价直改 → 反推折扣率（单价 0/空按无折扣 100）；与 use-sale-lines 同款规则 */
+/** 折后单价直改 → 反推折扣率（单价 0/空按无折扣 100）；算式单源 trade-line（与销售开单共用） */
 export function onReturnUnitPriceChange(line: ReturnLine) {
-  const listPrice = line.listPrice || '0';
-  line.discountRate =
-    line.unitPrice != null && cmpMoney(listPrice, 0) > 0
-      ? discountRateOf(listPrice, line.unitPrice)
-      : 100;
+  deriveRateFromUnitPrice(line);
 }
 
 /** 单价/折扣率改动 → 折后退回单价重算（单价 0 = 赠品行，折后同样落 canonical '0.00'） */
 export function onReturnBaseChange(line: ReturnLine) {
-  const listPrice = line.listPrice || '0';
-  line.unitPrice =
-    cmpMoney(listPrice, 0) > 0
-      ? discountPriceText(listPrice, normRate(line.discountRate))
-      : '0.00';
+  recalcDiscountedPrice(line);
 }
 
 /** 提交明细映射：filled 行 → SaleReturnItemInput（与 filled 同序——服务端校验错误
@@ -97,6 +99,7 @@ export function returnItemsOf(lines: ReturnLine[]) {
     unitPrice: l.unitPrice!,
     discountRate: normRate(l.discountRate),
     taxRate: normTaxRate(l.taxRate),
+    remark: l.remark?.trim() || null,
   }));
 }
 
@@ -113,7 +116,7 @@ export function returnCellMarks(
   for (const d of e.details as Array<{ field?: string; message?: string }>) {
     const m =
       typeof d.field === 'string'
-        ? /^items\.(\d+)\.(qty|unitPrice|discountRate|taxRate|productId|name|unit|spec)$/.exec(d.field)
+        ? /^items\.(\d+)\.(qty|unitPrice|discountRate|taxRate|productId|name|unit|spec|remark)$/.exec(d.field)
         : null;
     if (!m) continue;
     const rowIdx = lines.indexOf(filled[Number(m[1])]);
@@ -157,6 +160,43 @@ export function useReturnLines(options?: { initialRows?: number }) {
     lines.value = Array.from({ length: INITIAL_ROWS }, emptyLine);
   }
 
+  /** 行生效行数：批量涂刷弹层的作用范围提示（与涂刷判据同源，对齐销售） */
+  const effectiveCount = computed(() => lines.value.filter(isEffectiveLine).length);
+
+  // 批量涂刷输入归一（与销售 useSaleLines 同款）：空串显式拒绝、非数拒绝；两位小数
+  // 四舍五入对齐契约精度——涂出来的值必能提交
+  function parseBatchRate(raw: string): number | null {
+    const t = raw.trim();
+    if (t === '') return null;
+    const n = Number(t);
+    return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+  }
+
+  /** 批量涂刷折扣率：仅刷行生效行；有面价的被刷行重算折后（直改折后的抹零值被新率
+   *  覆盖 = 覆盖语义）。返回落格值，入参非法返回 null 交调用方提示 */
+  function batchSetDiscountRate(raw: string): number | null {
+    const n = parseBatchRate(raw);
+    if (n == null) return null;
+    const applied = normRate(n);
+    for (const line of lines.value) {
+      if (!isEffectiveLine(line)) continue;
+      line.discountRate = applied;
+      if (line.listPrice != null && cmpMoney(line.listPrice, '0') > 0) onReturnBaseChange(line);
+    }
+    return applied;
+  }
+
+  /** 批量涂刷税率：仅刷行生效行写 normTaxRate 钳后值，无行内联动 */
+  function batchSetTaxRate(raw: string): number | null {
+    const n = parseBatchRate(raw);
+    if (n == null) return null;
+    const applied = normTaxRate(n);
+    for (const line of lines.value) {
+      if (isEffectiveLine(line)) line.taxRate = applied;
+    }
+    return applied;
+  }
+
   /** 有效行：已选商品且数量 > 0——进合计、随单提交 */
   const filled = computed(() =>
     lines.value.filter((l) => isEffectiveLine(l) && cmpMoney(l.qty ?? '0', '0') > 0),
@@ -177,6 +217,7 @@ export function useReturnLines(options?: { initialRows?: number }) {
   return {
     lines,
     filled,
+    effectiveCount,
     amountTotalPreview,
     qtyTotalPreview,
     taxTotalPreview,
@@ -185,5 +226,7 @@ export function useReturnLines(options?: { initialRows?: number }) {
     copyLineAbove,
     removeLine,
     resetLines,
+    batchSetDiscountRate,
+    batchSetTaxRate,
   };
 }

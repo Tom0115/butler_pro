@@ -147,6 +147,8 @@ export function returnLineColumns(fns: {
           : '';
       },
     },
+    // 行备注（2026-10-10 对齐销售明细行备注）：随单提交/入库存档
+    { key: 'remark', title: '备注', width: 110, placeholder: '行备注' },
     {
       key: 'code',
       title: '商品编码',

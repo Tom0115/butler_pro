@@ -20,5 +20,6 @@ export function returnItemColumns(): ProColumn[] {
     { key: 'taxRate', title: '税率', width: 80, align: 'right', slot: 'taxRate' },
     { key: 'taxAmount', title: '税额', width: 100, align: 'right', slot: 'taxAmount' },
     { key: 'amount', title: '金额', width: 110, align: 'right', format: (r) => money((r as ReturnItem).amount as string) },
+    { key: 'remark', title: '备注', width: 120, format: (r) => dash((r as ReturnItem).remark) },
   ];
 }

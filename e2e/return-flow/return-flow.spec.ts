@@ -90,7 +90,7 @@ test.describe.serial('退货流程业务契约', () => {
     await expect(stockOf(page)).resolves.toBe('70.00');
   });
 
-  test('c2 无关联退货退 5：库存回增', async ({ page }) => {
+  test('c2 无关联退货退 5：库存回增 + 行备注存档', async ({ page }) => {
     await page.goto('/sale/list');
     await page.waitForLoadState('networkidle');
     const r = await api(page, '/sale/return/create', {
@@ -99,10 +99,12 @@ test.describe.serial('退货流程业务契约', () => {
       returnDate: new Date().toISOString().slice(0, 10),
       remark: 'e2e 无关联退货锚点',
       confirmOverReturn: false,
-      items: [{ productId, name: null, unit: null, spec: null, qty: '5', unitPrice: UNIT_PRICE, taxRate: 0 }],
+      items: [{ productId, name: null, unit: null, spec: null, qty: '5', unitPrice: UNIT_PRICE, discountRate: 100, taxRate: 0, remark: '行备注锚点（磨损）' }],
     });
     expect(r.code).toBe('OK');
     returnIds.push(r.data.id);
+    const d = await api(page, '/sale/return/detail', { id: r.data.id });
+    expect(d.data.items[0].remark).toBe('行备注锚点（磨损）'); // 行备注存档（对齐销售明细）
     await expect(stockOf(page)).resolves.toBe('75.00');
   });
 

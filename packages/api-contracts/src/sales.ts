@@ -328,6 +328,8 @@ export const SaleReturnItemDtoSchema = z.object({
   taxRate: z.number(),
   /** 行税额快照 = round2(amount × taxRate/100)，服务端算落库 */
   taxAmount: moneyDtoSchema(),
+  /** 行备注（对齐销售明细行备注，可空） */
+  remark: z.string().nullable(),
 });
 
 export type SaleReturnItemDto = z.infer<typeof SaleReturnItemDtoSchema>;
@@ -398,6 +400,8 @@ export const SaleReturnItemInputSchema = z.object({
   spec: z.string().max(50).nullable().default(null),
   /** 行级税率（自由输入 0–100 两位小数；原单带入的行继承原行；手选/自定义行默认 0 = 不加收） */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
+  /** 行备注（对齐销售明细行备注，可空） */
+  remark: z.string().max(200).nullable().default(null),
 });
 export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
 

@@ -10,14 +10,15 @@
 // 自定义行（非库存商品）只退钱不动库存。tabKey 归一：四模式共用一签，页面内换单登记
 // 装载键不改 URL（坑 62 惯例，?from 直达与手选共用一签）。
 defineOptions({ name: 'SaleReturnCreate' });
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import dayjs from 'dayjs';
 import { NButton, NDatePicker, NSelect } from 'naive-ui';
-import { ERR, TAX_RATE_OPTIONS } from '@butler/api-contracts';
-import type { ProductDto, SaleLastPriceItem } from '@butler/api-contracts';
+import { ERR } from '@butler/api-contracts';
+import type { ProductDto } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
+import BatchRateHeader from './BatchRateHeader.vue';
 import { productSuggest } from '@/components/domain/product-suggest';
 import DocShell from '@/components/shells/DocShell.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
@@ -28,6 +29,9 @@ import { usePermission } from '@/composables/use-permission';
 import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney } from '@/utils/money';
+import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
+import { markReturnPrinted } from '@/utils/print/mark-printed';
+import { tradePriceSuggest, tradeTaxSuggest, useTradeLastPriceQuery } from './sale-suggests';
 import { returnLineColumns } from './return-line-columns';
 import {
   makeReturnLine,
@@ -47,6 +51,7 @@ const queryClient = useQueryClient();
 const {
   lines,
   filled,
+  effectiveCount,
   qtyTotalPreview,
   amountTotalPreview,
   taxTotalPreview,
@@ -55,6 +60,8 @@ const {
   copyLineAbove,
   removeLine,
   resetLines,
+  batchSetDiscountRate,
+  batchSetTaxRate,
 } = useReturnLines();
 
 const lineTableRef = ref<{ focusCell: (row: number, key: string) => void } | null>(null);
@@ -84,22 +91,8 @@ const nameSuggest: ProSuggest = {
   },
 };
 
-// 税率候选（与开单同范式）：常用法定档纯展示参考，落格即弹、无预选、Enter 跳过
-const taxRateSuggest: ProSuggest = {
-  search: () => TAX_RATE_OPTIONS.map((rate) => ({ rate })),
-  itemKey: (it) => String((it as { rate: number }).rate),
-  render: (it) => {
-    const r = (it as { rate: number }).rate;
-    return r === 0 ? '0%（免税）' : `${r}%`;
-  },
-  onPick: (it, row) => {
-    (row as ReturnLine).taxRate = (it as { rate: number }).rate;
-  },
-  openOnActivate: true,
-  activateOnBaseline: true,
-  noInitialHighlight: true,
-  width: 180,
-};
+// 税率/单价参考面板（trade* 共享工厂——与销售开单同源复用，2026-10-10）
+const taxRateSuggest = tradeTaxSuggest();
 
 // ---------------- 单据头：原销售单（远程搜索）+ 客户 ----------------
 const salesOrderId = ref<number | null>(null);
@@ -109,75 +102,24 @@ const remark = ref('');
 // 不算草稿判据（默认值即合法值，与 POS 的 saleDate 同口径）
 const returnDate = ref(dayjs().format('YYYY-MM-DD'));
 
-// ---------------- 退回单价参考（挂单价格，2026-10-10 对齐销售单价格面板三档范式） ----------------
-// 三档与销售开单完全一致：最近成交价（该客户维度，与 POS 同源 last-price 端点、同 key
-// 共享缓存；散客不查展示 0.00 展示行）/ 零售价（档案价）/ 进货价（product.cost 可见）。
-// 显式选用写入单价并按当前折扣率重算折后。散客/客户无成交时成交价行为 0.00 展示行。
+// ---------------- 单价参考（挂单价格，trade* 共享工厂——销售/退货同源复用） ----------------
+// 三档与销售开单完全一致：最近成交价（该客户维度，同源 last-price 端点、同 key 共享缓存；
+// 散客不查展示 0.00 展示行）/ 零售价（档案价）/ 进货价（product.cost 可见，仅作对照）。
+// 显式选用写入单价并按当前折扣率重算折后。
 // 【位置约束】本块消费 customerId（上方声明）——勿上移到单据头之前（TDZ）
 const canSeeCost = usePermission().has('product.cost');
-const lastPriceProductIds = computed(() => {
-  const ids = new Set<number>();
-  for (const l of lines.value) if (l.productId != null) ids.add(l.productId);
-  return [...ids].sort((a, b) => a - b);
+const { lastPriceList } = useTradeLastPriceQuery({
+  customerId: () => customerId.value,
+  lines: () => lines.value,
 });
-const { data: lastPriceData } = useQuery({
-  queryKey: computed(() => ['sale', 'last-price', customerId.value, lastPriceProductIds.value]),
-  queryFn: () =>
-    salesApi.saleLastPrice({
-      customerId: customerId.value as number,
-      productIds: lastPriceProductIds.value,
-    }),
-  enabled: computed(() => customerId.value != null && lastPriceProductIds.value.length > 0),
-});
-type PriceSuggestItem = { kind: 'last' | 'retail' | 'purchase' | 'none'; label: string; price: string | null };
-const priceSuggest: ProSuggest = {
-  search: (_keyword, row) => {
-    const line = row as ReturnLine;
-    if (line.productId == null) return [];
-    const items: PriceSuggestItem[] = [];
-    const last =
-      customerId.value != null
-        ? (lastPriceData.value?.list ?? []).find((r: SaleLastPriceItem) => r.productId === line.productId)
-        : undefined;
-    if (last) {
-      items.push({
-        kind: 'last',
-        label: `最近成交价：${last.unitPrice} × ${String(Number(last.qty))} ${line.unit ?? ''}（${last.saleDate.slice(5)}）`,
-        price: last.unitPrice,
-      });
-    } else {
-      items.push({ kind: 'none', label: '最近成交价：0.00', price: null });
-    }
-    items.push({
-      kind: 'retail',
-      label: `零售价：${line.price ?? '0.00'}`,
-      price: line.price ?? null,
-    });
-    // 进货价行按 product.cost 显隐（服务端对无权限者已把 purchasePrice 置 null，此处第二道闸；
-    // 有权限但未设置时展示 0.00、选用不写值）——退货定价参照卖出价，进货价仅作对照
-    if (canSeeCost) {
-      items.push({
-        kind: 'purchase',
-        label: `进货价：${line.purchasePrice ?? '0.00'}`,
-        price: line.purchasePrice ?? null,
-      });
-    }
-    return items;
-  },
-  itemKey: (it) => (it as PriceSuggestItem).kind,
-  render: (it) => (it as PriceSuggestItem).label,
-  onPick: (it, row) => {
-    const item = it as PriceSuggestItem;
-    if (item.price == null) return; // 展示行（0.00）= 无操作，选中即纯跳格
-    const line = row as ReturnLine;
-    line.listPrice = item.price; // 参考价写入单价（面价锚），折后按当前折扣率重算
-    onReturnBaseChange(line);
-  },
-  openOnActivate: true,
-  noInitialHighlight: true,
+const priceSuggest = tradePriceSuggest({
+  lines: () => lines.value,
+  customerId: () => customerId.value,
+  lastPriceList: () => lastPriceList.value,
+  canSeeCost,
   emptyText: '无价格参考（自定义行）',
-  width: 360,
-};
+  onBaseChange: (row) => onReturnBaseChange(row as ReturnLine),
+});
 
 const columns = returnLineColumns({
   suggest: nameSuggest,
@@ -186,6 +128,29 @@ const columns = returnLineColumns({
   onBaseChange: onReturnBaseChange,
   onUnitPriceChange: onReturnUnitPriceChange,
 });
+
+// ---------------- 批量涂刷（2026-10-10 对齐销售开单列头涂刷） ----------------
+// 入口 = 折扣率/税率列头的涂刷图标（BatchRateHeader 弹层），作用域 = 行生效行——
+// 只裁校验与回执：非法 toast 拦截（弹层保持开着等改），成功 toast 带行数并返回落格值
+function applyBatchDiscount(raw: string): number | null {
+  const applied = batchSetDiscountRate(raw);
+  if (applied == null) {
+    toastWarning('请输入折扣率（0.01–100，如 75 = 七五折）');
+    return null;
+  }
+  toastSuccess(`折扣率已设为 ${applied}%（${effectiveCount.value} 行）`);
+  return applied;
+}
+
+function applyBatchTax(raw: string): number | null {
+  const applied = batchSetTaxRate(raw);
+  if (applied == null) {
+    toastWarning('请输入税率（0–100，如 13）');
+    return null;
+  }
+  toastSuccess(`税率已设为 ${applied}%（${effectiveCount.value} 行）`);
+  return applied;
+}
 
 const orderOptions = ref<Array<{ label: string; value: number }>>([]);
 const orderSearching = ref(false);
@@ -247,6 +212,7 @@ async function loadOrder(id: number) {
       discountRate: it.discountRate,
       unitPrice: it.unitPrice,
       taxRate: it.taxRate,
+      remark: it.remark ?? null,
     }),
   );
   cellErrors.value = {};
@@ -351,6 +317,7 @@ function applyReturnDetail(d: Awaited<ReturnType<typeof saleReturnApi.saleReturn
       discountRate: 100,
       unitPrice: it.unitPrice,
       taxRate: it.taxRate,
+      remark: it.remark ?? null,
     }),
   );
   cellErrors.value = {};
@@ -384,18 +351,45 @@ const totals = computed(() => [
   { label: '税额', value: money(taxTotalPreview.value) },
 ]);
 
-// ---------------- 保存 ----------------
+// ---------------- 保存 / 保存并打印 ----------------
 // 超退两段式（2026-10-10 灵活退货模型）：首提不带确认——服务端算可退余量（原售-已退，
 // 编辑路径自动剔除本单自身旧明细），超出返回 RETURN_QTY_EXCEEDED + 明细文案，弹确认后
 // 带 confirmOverReturn 重提放行（操作日志留痕"超额退货"）；不超余量的提交恒一次直达。
-// 保存分叉：edit 模式 = update 冲正重出（乐观锁版本随装载定格），其余 = create
+// 保存分叉：edit 模式 = update 冲正重出（乐观锁版本随装载定格，打印忽略——打印入口在
+// 详情，与销售编辑同口径），其余 = create。
+// 保存并打印（2026-10-10 对齐销售开单）：点击时同步开 about:blank 占位窗保住用户手势
+// （异步后开窗防丢的标准做法），成功后 C-Lodop 静默打印（占位窗清掉防转正空白页），
+// 失败/不在降级占位窗导航到打印页；三路径都回写打印状态（意图口径，mark-printed 注释）
+let printWindow: Window | null = null;
+
+function openPrintWindow() {
+  printWindow = window.open('', '_blank');
+}
+
+// 占位窗存在则原窗导航；被拦/被手动关闭则退回直接开窗，再失败给兜底提示（不静默丢打印）
+function gotoPrintWindow(url: string) {
+  if (printWindow && !printWindow.closed) {
+    printWindow.location.href = url;
+    printWindow = null;
+    return;
+  }
+  if (!window.open(url, '_blank')) {
+    toastWarning('打印页被浏览器拦截，请到退货单列表打印');
+  }
+}
+
+function closePrintWindow() {
+  if (printWindow && !printWindow.closed) printWindow.close();
+  printWindow = null;
+}
+
 const submitMut = useMutation({
-  mutationFn: (confirmOverReturn: boolean) => {
+  mutationFn: (vars: { print: boolean; confirmOverReturn: boolean }) => {
     const common = {
       customerId: customerId.value,
       returnDate: returnDate.value,
       remark: remark.value.trim() || null,
-      confirmOverReturn,
+      confirmOverReturn: vars.confirmOverReturn,
       items: returnItemsOf(filled.value),
     };
     if (sourceMode.value === 'edit' && editTarget.value != null) {
@@ -410,25 +404,48 @@ const submitMut = useMutation({
       ...common,
     });
   },
-  onSuccess: (data) => {
-    toastSuccess(
-      sourceMode.value === 'edit'
-        ? `退货单已更新（${data.returnNo}，库存已冲正重出）`
-        : `退货已确认（${data.returnNo}）`,
-    );
+  onSuccess: (data, vars) => {
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
+    if (sourceMode.value === 'edit') {
+      toastSuccess(`退货单已更新（${data.returnNo}，库存已冲正重出）`);
+      void router.push(`/sale/return-detail/${data.id}`);
+      return;
+    }
+    if (vars.print) {
+      // 保存并打印：留在本页出凭证（现场已清空）；C-Lodop 在场静默打印（占位窗清掉防
+      // 中途探测转正留下空白页），失败/不在降级开打印页；三路径都回写打印状态
+      resetScene();
+      if (clodopAvailable()) {
+        closePrintWindow();
+        void printReturnViaClodop(data.id).then((r) => {
+          if (r === 'printed') {
+            toastSuccess(`退货已确认，已发送打印（${data.returnNo}）`);
+          } else {
+            toastWarning('C-Lodop 打印失败，已打开打印页');
+            gotoPrintWindow(`/sale/return/print/${data.id}`);
+          }
+          markReturnPrinted(data.id);
+        });
+      } else {
+        gotoPrintWindow(`/sale/return/print/${data.id}`);
+        markReturnPrinted(data.id);
+      }
+      return;
+    }
+    toastSuccess(`退货已确认（${data.returnNo}）`);
     // 退货低频无连开语义：跳详情看单据（打印凭证入口在详情）
     void router.push(`/sale/return-detail/${data.id}`);
   },
   onError: (err) => {
+    closePrintWindow();
     if ((err as RequestError).code === ERR.ORDER.RETURN_QTY_EXCEEDED) {
       dialog.warning({
         title: '超出可退余量',
         content: (err as RequestError).message,
         positiveText: '仍要退货',
         negativeText: '取消',
-        onPositiveClick: () => submitMut.mutate(true),
+        onPositiveClick: () => submitMut.mutate({ print: false, confirmOverReturn: true }),
       });
       return;
     }
@@ -445,7 +462,17 @@ function submit() {
     toastWarning('请先录入退货商品');
     return;
   }
-  submitMut.mutate(false);
+  submitMut.mutate({ print: false, confirmOverReturn: false });
+}
+
+function submitAndPrint() {
+  if (filled.value.length === 0) {
+    toastWarning('请先录入退货商品');
+    return;
+  }
+  // C-Lodop 静默打印不需要浏览器开窗手势；占位窗仅为降级路径备着
+  if (!clodopAvailable()) openPrintWindow();
+  submitMut.mutate({ print: true, confirmOverReturn: false });
 }
 
 const submitting = computed(() => submitMut.isPending.value);
@@ -519,6 +546,7 @@ onMounted(() => void searchOrders(''));
             v-model:value="customerId"
             allow-clear
             walkin
+            allow-create
             placeholder="散客"
           />
         </field-row>
@@ -554,7 +582,25 @@ onMounted(() => void searchOrders(''));
       @insert-row="insertLine"
       @copy-row-above="copyLineAbove"
       @delete-row="removeLine"
-    />
+    >
+      <!-- 列头批量涂刷（2026-10-10 对齐销售开单）：仅折扣率/税率两列，作用域=行生效行 -->
+      <template #header-discountRate>
+        <batch-rate-header
+          label="批量设置折扣率"
+          placeholder="如 75 = 七五折"
+          :count="effectiveCount"
+          :apply="applyBatchDiscount"
+        />
+      </template>
+      <template #header-taxRate>
+        <batch-rate-header
+          label="批量设置税率"
+          placeholder="如 13"
+          :count="effectiveCount"
+          :apply="applyBatchTax"
+        />
+      </template>
+    </pro-table>
     <template #footer>
       <div class="flex flex-col mt-5">
         <field-row
@@ -608,6 +654,15 @@ onMounted(() => void searchOrders(''));
         @click="clearAll"
       >
         清空
+      </n-button>
+      <n-button
+        v-if="sourceMode !== 'edit'"
+        ghost
+        type="primary"
+        :disabled="submitting"
+        @click="submitAndPrint"
+      >
+        保存并打印
       </n-button>
       <n-button
         type="primary"
