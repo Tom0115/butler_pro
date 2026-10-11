@@ -293,6 +293,11 @@ function onDiscountAmount(v: string) {
 }
 
 const queryClient = useQueryClient();
+// 保存去向偏好（2026-10-10 checkbox 定稿）：勾选「保存后继续开单」= 保存后留在本页清空
+// 现场连续开单；默认不勾 = 跳单据详情核单。偏好存 localStorage 跟随浏览器（同打印偏移
+// 惯例），跨会话记忆
+const continueAfterSave = ref(localStorage.getItem('butler-pos-continue-save') === '1');
+watch(continueAfterSave, (v) => localStorage.setItem('butler-pos-continue-save', v ? '1' : '0'));
 // 保存并打印的占位窗（2026-09-28）：点击时同步开 about:blank 占位保住用户手势，请求
 // 成功后再导航到打印页——弹窗拦截器不放行"脱离手势调用栈"的 window.open，这是异步
 // 后开窗防丢的标准做法；失败即关占位窗
@@ -320,7 +325,9 @@ const submitMut = useMutation({
       void router.push(`/sale/detail/${data.id}`);
       return;
     }
-    // 连续开单：留在本页清空现场（看单据去销售单列表）
+    // 保存去向（2026-10-10 checkbox 定稿）：勾选「保存后继续开单」= 留在本页清空现场
+    // 连续开单；默认跳单据详情核单。保存并打印不受影响（出凭证即目的地，留下打印）
+    const stayAndContinue = vars.print || continueAfterSave.value;
     resetScene();
     // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
     void queryClient.invalidateQueries({ queryKey: ['sale', 'last-price'] });
@@ -342,8 +349,12 @@ const submitMut = useMutation({
         gotoPrintWindow(`/sale/print/${data.id}`);
         markSalePrinted(data.id);
       }
+    } else if (stayAndContinue) {
+      toastSuccess(`已出库（${data.orderNo}）`);
     } else {
       toastSuccess(`已出库（${data.orderNo}）`);
+      // 默认跳单据详情核单（新页签，本页签 KeepAlive 保留现场已清空）
+      void router.push(`/sale/detail/${data.id}`);
     }
   },
   onError: (err) => {
@@ -686,6 +697,18 @@ function clearAll() {
       </div>
     </template>
     <template #actions>
+      <!-- 保存去向开关（2026-10-10 checkbox 定稿）：勾选 = 连续开单；默认跳详情核单。
+           编辑模式不出（修单保存后跳详情不受开关影响） -->
+      <label
+        v-if="sourceMode !== 'edit'"
+        class="mr-1 flex cursor-pointer select-none items-center gap-1.5 text-sm text-muted"
+      >
+        <n-checkbox
+          v-model:checked="continueAfterSave"
+          size="small"
+        />
+        保存后继续开单
+      </label>
       <!-- 清空/保存并打印是新单与复制的动作（连开语义）；编辑模式不出——取消编辑 =
            离开页面（页签关闭/返回），修单成功后跳详情 -->
       <n-popconfirm
