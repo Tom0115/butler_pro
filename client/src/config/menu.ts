@@ -85,16 +85,13 @@ export const MENU: MenuDef[] = [
     modules: [
       {
         title: '库存',
-        actions: [
-          // 库存调整不再设独立页（2026-10-11 用户定稿）：入口收编进实时库存列表的
-          // 行内快捷调整（点库存数量格），台账 = 出入库流水按类型「调整」筛选
-          { path: '/inventory/stocktake', permission: 'inventory.stocktake' },
-        ],
-      },
-      {
-        title: '查询',
+        // 单模块平铺（2026-10-11 用户定稿）：四项按使用动线排序——现状（实时库存，
+        // 看+改一体工作台）→ 操作（盘点）→ 监控（预警）→ 追溯（流水）；「查询」能力
+        // 标签罩住工作台页是语义错位，四项小域平铺不再分组。库存调整无独立页：入口
+        // 收编进实时库存列表行内快捷调整（点库存数量格），台账=流水按类型「调整」筛选
         actions: [
           { path: '/inventory/stock' },
+          { path: '/inventory/stocktake', permission: 'inventory.stocktake' },
           { path: '/inventory/warning' },
           { path: '/inventory/records' },
         ],
