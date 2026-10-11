@@ -187,6 +187,8 @@ export const StockListQuerySchema = PageQuerySchema.extend({
   warning: z.enum(['warned', 'negative', 'low', 'high', 'normal']).optional(),
   brandId: z.number().int().optional(),
   status: z.enum(['enabled', 'disabled']).optional(), // 默认不过滤（停用残货仍需可见可清）
+  /** 隐藏零库存行（qty = 0；负库存行不受本项影响恒显示——待补录入库强信号不藏） */
+  hideZero: z.boolean().optional(),
 });
 export type StockListQuery = z.infer<typeof StockListQuerySchema>;
 

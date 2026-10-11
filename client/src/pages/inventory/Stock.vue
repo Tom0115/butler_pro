@@ -3,7 +3,7 @@ defineOptions({ name: 'InventoryStock' });
 import ListShell from '@/components/shells/ListShell.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import StatStrip from '@/components/ui/StatStrip.vue';
-import { NSelect, NTag } from 'naive-ui';
+import { NCheckbox, NSelect, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
@@ -22,8 +22,9 @@ import { usePermission } from '@/composables/use-permission';
  * 实时库存（3.4）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
  * 管理员点「库存」格弹出迷你调整条（StockQuickAdjust，inventory.adjust 权限守卫，
  * 店员无入口纯只读）；检索对齐商品列表（search_text 多词 AND：名称/编码/规格/品牌/
- * 别名/拼音，草稿+应用两态，分类/预警/品牌/状态收筛选展开区）；列：编码、名称、
- * 规格、分类、品牌、单位、库存、补货线、压货线、预警、状态（栏头口语化定稿
+ * 别名/拼音，草稿+应用两态，分类/预警/品牌收筛选展开区，隐藏停用商品/隐藏零库存为
+ * 视图开关 checkbox（销售「隐藏作废单据」同款范式）；列：编码、名称、
+ * 规格、分类、品牌、单位、库存、补货线、压货线、预警、商品状态（栏头口语化定稿
  * 2026-10-11）——名称/规格独立列（拼接与弱化均为反模式），预警（负红低红高黄），
  * 状态启用绿/停用灰（停用残货默认可见，靠状态列辨识）。
  */
@@ -52,21 +53,27 @@ const { page, pageSize, setPage } = usePagination();
 // 停用残货仍需可见可清（2026-10-11 定稿）
 const ALL_WARNING = 'all';
 const ALL_BRAND = -1;
-const ALL_STATUS = 'all';
 const warningFilter = ref<
   'warned' | 'negative' | 'low' | 'high' | 'normal' | typeof ALL_WARNING
 >(ALL_WARNING);
 const brandId = ref<number>(ALL_BRAND);
-const statusFilter = ref<'enabled' | 'disabled' | typeof ALL_STATUS>(ALL_STATUS);
-// 已激活高级条件数（非"全部"哨兵值即算）——SearchBar 折叠态徽标
+// ---- 视图开关（checkbox，即改即查；视图模式不计入筛选徽标，同销售「隐藏作废单据」口径） ----
+const hideDisabled = ref(false); // 隐藏停用商品：勾选 = 只看启用；停用残货取消勾选即可见
+const hideZero = ref(false); // 隐藏零库存：勾选 = 只看账面非零（负库存行照常显示——强信号不藏）
+function onHideDisabled(v: boolean) {
+  hideDisabled.value = v;
+  setPage(1);
+}
+function onHideZero(v: boolean) {
+  hideZero.value = v;
+  setPage(1);
+}
+// 已激活高级条件数（非"全部"哨兵值即算）——SearchBar 折叠态徽标（视图开关不计）
 const activeFilterCount = computed(
   () =>
-    [
-      categoryId.value != null,
-      warningFilter.value !== ALL_WARNING,
-      brandId.value !== ALL_BRAND,
-      statusFilter.value !== ALL_STATUS,
-    ].filter(Boolean).length,
+    [categoryId.value != null, warningFilter.value !== ALL_WARNING, brandId.value !== ALL_BRAND].filter(
+      Boolean,
+    ).length,
 );
 const warningOptions: Array<{
   label: string;
@@ -78,14 +85,6 @@ const warningOptions: Array<{
   { label: '低于补货线', value: 'low' },
   { label: '高于压货线', value: 'high' },
   { label: '正常', value: 'normal' },
-];
-const statusOptions: Array<{
-  label: string;
-  value: typeof ALL_STATUS | 'enabled' | 'disabled';
-}> = [
-  { label: '全部', value: ALL_STATUS },
-  { label: '启用', value: 'enabled' },
-  { label: '停用', value: 'disabled' },
 ];
 const { data: brandList, isFetching: brandsLoading } = useQuery({
   queryKey: ['catalog', 'brand', 'options'],
@@ -133,7 +132,7 @@ onMounted(() => {
 });
 
 const { data: listData, isFetching } = useQuery({
-  queryKey: ['inventory', 'stock', { page, pageSize, categoryId, keyword: keywords, warningFilter, brandId, statusFilter }],
+  queryKey: ['inventory', 'stock', { page, pageSize, categoryId, keyword: keywords, warningFilter, brandId, hideDisabled, hideZero }],
   queryFn: () =>
     inventoryApi.stockList({
       page: page.value,
@@ -142,7 +141,8 @@ const { data: listData, isFetching } = useQuery({
       keyword: keywords.value || undefined,
       warning: warningFilter.value === ALL_WARNING ? undefined : warningFilter.value,
       brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,
-      status: statusFilter.value === ALL_STATUS ? undefined : statusFilter.value,
+      status: hideDisabled.value ? 'enabled' : undefined,
+      hideZero: hideZero.value || undefined,
     }),
   placeholderData: (prev) => prev,
 });
@@ -206,16 +206,33 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
       <!-- 行为归组件、布局归页面（对齐商品列表 2026-10-06 定稿）：SearchBar = 搜索 +
            筛选开关，展开区本页渲染在筛选容器层 = 全宽推挤表格；检索语义对齐商品
            search_text（名称/编码/规格/品牌/别名/拼音，多词 AND 空格分隔） -->
-      <search-bar
-        v-model:value="keywordsDraft"
-        v-model:open="advOpen"
-        filterable
-        placeholder="商品名称 / 编码 / 简拼 / 规格"
-        title="支持多关键词空格分隔"
-        search-width="360px"
-        :active-count="activeFilterCount"
-        @search="applySearch"
-      />
+      <div class="flex flex-wrap items-center gap-3">
+        <search-bar
+          v-model:value="keywordsDraft"
+          v-model:open="advOpen"
+          filterable
+          placeholder="商品名称 / 编码 / 简拼 / 规格"
+          title="支持多关键词空格分隔"
+          search-width="360px"
+          :active-count="activeFilterCount"
+          @search="applySearch"
+        />
+        <!-- 视图开关（销售「隐藏作废单据」同款范式）：常驻搜索旁、即改即查、不计入筛选徽标 -->
+        <n-checkbox
+          :checked="hideDisabled"
+          class="ml-2"
+          @update:checked="onHideDisabled"
+        >
+          隐藏停用商品
+        </n-checkbox>
+        <n-checkbox
+          :checked="hideZero"
+          class="ml-2"
+          @update:checked="onHideZero"
+        >
+          隐藏零库存
+        </n-checkbox>
+      </div>
       <div
         v-show="advOpen"
         class="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2.5"
@@ -246,15 +263,6 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
             :loading="brandsLoading"
             filterable
             style="width: 200px"
-            @update:value="onFilterChange"
-          />
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="whitespace-nowrap text-muted">商品状态</span>
-          <n-select
-            v-model:value="statusFilter"
-            :options="statusOptions"
-            style="width: 120px"
             @update:value="onFilterChange"
           />
         </div>

@@ -143,6 +143,10 @@ export class InventoryService {
       ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
       ...(query.brandId != null ? { brandId: BigInt(query.brandId) } : {}),
       ...(query.status ? { status: query.status } : {}),
+      // 隐藏零库存（qty ≠ 0；无库存行按 0 计同样隐藏；负库存行照常显示——强信号不藏）
+      ...(query.hideZero
+        ? { OR: [{ inventory: { qty: { gt: 0 } } }, { inventory: { qty: { lt: 0 } } }] }
+        : {}),
     };
     const [rows, total, qtyAgg] = await Promise.all([
       this.prisma.product.findMany({
@@ -182,6 +186,10 @@ export class InventoryService {
     }
     if (query.status) {
       conditions.push(Prisma.sql`status::text = ${query.status}`);
+    }
+    if (query.hideZero) {
+      // 隐藏零库存（qty ≠ 0；无库存行 LEFT JOIN 出 NULL 按 0 计同样隐藏）
+      conditions.push(Prisma.sql`COALESCE(i.qty, 0) <> 0`);
     }
     for (const w of words) {
       conditions.push(Prisma.sql`search_text LIKE ${`%${w}%`}`);
