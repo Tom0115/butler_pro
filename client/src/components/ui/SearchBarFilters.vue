@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-defineOptions({ name: 'UiSearchBarFilters' });
+defineOptions({ name: 'SearchBarFilters' });
 
 /**
  * SearchBar 配对组件（展开区容器，2026-10-11 组件化定稿）：渲染 v-show 容器与标准布局，

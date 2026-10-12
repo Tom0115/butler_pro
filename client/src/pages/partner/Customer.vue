@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ListShell from '@/components/shells/ListShell.vue';
+import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 
 defineOptions({ name: 'CustomerList' });
 import { NButton, NDropdown, NSelect, NTag } from 'naive-ui';
@@ -214,15 +215,17 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
           @keyup.enter="applySearch"
           @search="applySearch"
         />
-        <div class="flex items-center gap-2">
-          <span class="whitespace-nowrap text-muted">状态</span>
+        <field-row
+          label="状态"
+          class="text-muted"
+        >
           <n-select
             v-model:value="statusFilter"
             :options="statusOptions"
             style="width: 130px"
             @update:value="onFilterChange"
           />
-        </div>
+        </field-row>
       </div>
     </template>
     <template #toolbar>

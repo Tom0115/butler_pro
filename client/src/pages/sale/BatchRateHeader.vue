@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
+import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import { useSelectAllOnFocus } from '@/components/ui/use-select-all-on-focus';
 
 /**
@@ -76,12 +77,15 @@ function onApply() {
       </button>
     </template>
     <div class="flex w-[236px] flex-col gap-2">
-      <div class="flex items-center gap-2">
-        <span class="flex-none text-weak">批量设为</span>
+      <field-row
+        label="批量设为"
+        class="text-weak"
+      >
         <n-input
           ref="inputRef"
           v-model:value="value"
           size="small"
+          class="min-w-0 flex-1"
           :placeholder="placeholder"
           :input-props="{ inputmode: 'decimal' }"
           @focus="handleFocus"
@@ -101,7 +105,7 @@ function onApply() {
         >
           应用
         </n-button>
-      </div>
+      </field-row>
       <div class="text-xs text-faint">
         {{ count > 0 ? `仅刷已录商品的行 · 当前 ${count} 行` : '先录入商品，再批量设置' }}
       </div>

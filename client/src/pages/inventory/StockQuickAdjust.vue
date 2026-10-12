@@ -5,6 +5,7 @@ import type { InventoryAdjustReason, StockItemDto } from '@butler/api-contracts'
 import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_ADJUST_REASONS } from '@butler/api-contracts';
 import { inventoryAdjustApi } from '@/api/inventory';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
+import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import { cmpMoney, moneyText, sumText } from '@/utils/money';
 import { toastSuccess } from '@/api/toast';
 
@@ -191,11 +192,11 @@ function submit() {
           :title="target.row.spec"
         >{{ target.row.spec }}</div>
       </div>
-      <div
-        class="mb-2.5 flex items-center gap-2"
+      <field-row
+        label="调整"
+        class="mb-2.5 text-xs text-muted"
         @keydown.enter.prevent="submit"
       >
-        <span class="flex-none text-xs text-muted">调整</span>
         <money-input
           ref="qtyInput"
           :model-value="changeQty"
@@ -218,7 +219,7 @@ function submit() {
           @click="step(1)"
         >+1</button>
         <span class="flex-none whitespace-nowrap text-xs text-faint">正入 / 负出</span>
-      </div>
+      </field-row>
       <div
         v-if="err"
         class="mb-2 text-xs text-error"

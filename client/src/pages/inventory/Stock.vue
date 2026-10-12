@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStock' });
 import ListShell from '@/components/shells/ListShell.vue';
+import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import StatStrip from '@/components/ui/StatStrip.vue';
@@ -204,9 +205,6 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
       <stat-strip :items="[{ label: '库存总数量', value: listData?.totals?.totalQty ?? '0.00' }]" />
     </template>
     <template #filter>
-      <!-- 行为归页面、结构归组件（2026-10-11 成对组件范式）：展开区容器由
-           SearchBarFilters 渲染（inject 展开态零 props，兄弟节点全宽推挤表格）；
-           检索语义对齐商品 search_text（名称/编码/规格/品牌/别名/拼音，多词 AND 空格分隔） -->
       <search-bar
         v-model:value="keywordsDraft"
         v-model:open="advOpen"
@@ -236,26 +234,32 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
         </template>
       </search-bar>
       <search-bar-filters :open="advOpen">
-        <div class="flex items-center gap-2">
-          <span class="whitespace-nowrap text-muted">分类</span>
+        <field-row
+          label="分类"
+          class="text-muted"
+        >
           <category-cascader
             placeholder="按分类筛选"
             :value="categoryId != null ? [categoryId] : null"
             style="width: 220px"
             @update:value="onCategoryChange"
           />
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="whitespace-nowrap text-muted">预警</span>
+        </field-row>
+        <field-row
+          label="预警"
+          class="text-muted"
+        >
           <n-select
             v-model:value="warningFilter"
             :options="warningOptions"
             style="width: 140px"
             @update:value="onFilterChange"
           />
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="whitespace-nowrap text-muted">品牌</span>
+        </field-row>
+        <field-row
+          label="品牌"
+          class="text-muted"
+        >
           <n-select
             v-model:value="brandId"
             :options="brandOptions"
@@ -264,7 +268,7 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
             style="width: 200px"
             @update:value="onFilterChange"
           />
-        </div>
+        </field-row>
       </search-bar-filters>
     </template>
     <pro-table

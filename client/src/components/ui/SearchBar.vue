@@ -2,7 +2,7 @@
 import { NButton } from 'naive-ui';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
-defineOptions({ name: 'UiSearchBar' });
+defineOptions({ name: 'SearchBar' });
 
 /**
  * 列表检索行（站点级模式单源；2026-10-11 修订为「行为归页面、结构归组件」成对组件范式）——组件 = 搜索 + 筛选开关行为：关键词草稿回车/点搜索 emit search 由父级 apply；`filterable` 才渲染“筛选”开关（箭头动画、开放/激活态亮 primary，`:aria-expanded` 可达性），开关状态经 `v-model:open` 页面持有并经 `:open` 显式传给配对组件 SearchBarFilters（兄弟组件不能注入传态，显式受控）。**展开区容器由 SearchBarFilters 渲染**（本组件的兄弟节点，默认插槽供条件控件、`#append` 插槽放第一行常驻件如视图开关）——筛选容器块级文档流，全宽推挤表格、零定位；容器不收进本组件内部（组件盒宽随所处 flex 项收窄，展开区会被困在搜索框下方窄盒里换行，且全宽定位方案必然脱离文档流盖内容——2026-10-06 复现过的否决理由，成对组件正是为绕开它）。activeCount = 已激活的高级条件数（哪些算非默认由页面定义——组件不猜，折叠态按钮亮 primary + 计数，一眼可见“列表被筛过”）；`pending` = 页面表单模式下的待应用草稿提示（填了还没查），开关点亮引导点开筛选区
