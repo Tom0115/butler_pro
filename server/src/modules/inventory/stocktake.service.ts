@@ -94,6 +94,7 @@ export class StocktakeService {
         productId: Number(i.productId),
         productName: i.product.name,
         productCode: i.product.code,
+        spec: i.product.spec ?? null,
         unitName: i.product.unit?.name ?? null,
         bookQty: qtyText(i.bookQty),
         actualQty: i.actualQty != null ? qtyText(i.actualQty) : null,

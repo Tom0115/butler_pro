@@ -52,6 +52,7 @@ export const StocktakeItemDtoSchema = z.object({
   productId: z.number(),
   productName: z.string(),
   productCode: z.string(),
+  spec: z.string().nullable(), // 规格走商品档案关联（静态属性不快照），详情/打印页辨认商品用
   unitName: z.string().nullable(),
   bookQty: moneyDtoSchema(),
   actualQty: moneyDtoSchema().nullable(),

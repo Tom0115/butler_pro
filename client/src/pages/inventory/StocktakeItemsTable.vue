@@ -24,6 +24,7 @@ interface StocktakeLine extends ProRow {
   itemId: number;
   name: string;
   code: string | null;
+  spec: string | null;
   unit: string | null;
   bookQty: string;
   /** null = 未盘；录入后为 canonical 文本 */
@@ -42,6 +43,7 @@ function initLines(detail: StocktakeDto) {
     itemId: it.id,
     name: it.productName,
     code: it.productCode,
+    spec: it.spec,
     unit: it.unitName,
     bookQty: it.bookQty,
     actualQty: it.actualQty,
@@ -80,14 +82,18 @@ function diffStyle(line: StocktakeLine): Record<string, string> | undefined {
 }
 
 const columns = computed<ProColumn[]>(() => [
-  // 商品名称 = 弹性列（不设 width，吸收宽屏余量与拖拽增量）
-  { key: 'name', title: '商品', editable: false, format: (row) => (row as StocktakeLine).name },
+  // 列序与列头对齐实时库存惯例（2026-10-12 用户定稿：编码/名称/规格/单位/账面数/实盘数/
+  // 差异——「商品」更名「名称」平权；无备注列：行级原因低频，单头备注 + 操作日志承接，
+  // 迁移成本不匹配，规格走档案关联不快照）
+  { key: 'code', title: '编码', width: 80, editable: false, format: (row) => (row as StocktakeLine).code || '—' },
+  // 名称 = 弹性列（不设 width，吸收宽屏余量与拖拽增量）
+  { key: 'name', title: '名称', editable: false, format: (row) => (row as StocktakeLine).name },
   {
-    key: 'code',
-    title: '编码',
-    width: 80,
+    key: 'spec',
+    title: '规格',
+    width: 120,
     editable: false,
-    format: (row) => (row as StocktakeLine).code || '—',
+    format: (row) => (row as StocktakeLine).spec || '—',
   },
   {
     key: 'unit',

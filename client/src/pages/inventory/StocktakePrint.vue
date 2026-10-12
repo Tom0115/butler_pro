@@ -34,7 +34,8 @@ function doPrint() {
 }
 
 const cellStyle = { border: '1px solid #000', padding: '1.5mm 2mm' };
-const HEADERS = ['编码', '品名', '单位', '账面数', '实盘数', '差异'] as const;
+// 列序与详情整页对齐（2026-10-12：加规格——纸面数货辨认同名称不同规格商品的刚需）
+const HEADERS = ['编码', '名称', '规格', '单位', '账面数', '实盘数', '差异'] as const;
 </script>
 
 <template>
@@ -93,7 +94,13 @@ const HEADERS = ['编码', '品名', '单位', '账面数', '实盘数', '差异
               {{ i.productCode }}
             </td>
             <td :style="cellStyle">
-              {{ i.productName }}{{ i.unitName ? `（${i.unitName}）` : '' }}
+              {{ i.productName }}
+            </td>
+            <td :style="cellStyle">
+              {{ i.spec ?? '' }}
+            </td>
+            <td :style="cellStyle">
+              {{ i.unitName ?? '' }}
             </td>
             <td :style="{ ...cellStyle, textAlign: 'right' }">
               {{ i.bookQty }}
