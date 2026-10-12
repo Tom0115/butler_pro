@@ -78,12 +78,14 @@ function onCreated(id: number) {
 }
 
 const listColumns = computed<ProColumn[]>(() => [
-  { key: 'stocktakeNo', title: '盘点单号', width: 160 },
+  // 列序对齐销售列表惯例（2026-10-12）：标识 → 状态 → 规模 → 时间 → 备注（弹性靠后
+  // 吸收宽屏余量，夹中间会把经办人/时间推离操作列）；单号链接跳详情（双入口，销售同款）
+  { key: 'stocktakeNo', title: '盘点单号', width: 160, slot: 'stocktakeNo' },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
   { key: 'itemCount', title: '商品行数', width: 90, align: 'right' },
-  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'operatorName', title: '经办人', width: 90 },
   { key: 'createdAt', title: '创建时间', width: 160 },
+  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'actions', title: '操作', width: 130, align: 'center', fixed: 'right', slot: 'actions' },
 ]);
 </script>
@@ -150,6 +152,17 @@ const listColumns = computed<ProColumn[]>(() => [
       :loading="isFetching"
       :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
     >
+      <template #stocktakeNo="{ row }">
+        <n-button
+          text
+          type="primary"
+          size="small"
+          style="padding-left: 0"
+          @click="router.push(`/inventory/stocktake/${row.id}`)"
+        >
+          {{ row.stocktakeNo }}
+        </n-button>
+      </template>
       <template #status="{ row }">
         <n-tag
           size="small"
