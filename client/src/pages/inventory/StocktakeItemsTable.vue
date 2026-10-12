@@ -27,7 +27,7 @@ interface StocktakeLine extends ProRow {
   spec: string | null;
   unit: string | null;
   bookQty: string;
-  /** null = 未盘；录入后为 canonical 文本 */
+  /** null = 未盘；运行时清空退出残留 '' 同视（2026-10-12 移除 emptyDefault 后不再落基线值） */
   actualQty: string | null;
 }
 
@@ -59,15 +59,21 @@ watch(
   { immediate: true },
 );
 
-// 差异预览（本地计算，与服务端同式）：实盘 − 账面；未盘无差异。染色沿用旧版口径：
-// 盘盈琥珀 +、盘亏红、未盘弱色 —（与 ProTable 文本通道（format/weakWhen）相比多一档正色，走 slot 自渲染）
+// 未盘判定（三处显示与提交过滤共用）：无数据（null）或清空退出残留（''）。0 与空是
+// 两回事——显式录 0 = 货架空了，空 = 没盘；差异列不显示 0 的原因：0 会把"漏盘"伪装成
+// "盘了相符"（确认跳过未盘行不记差异，服务端口径一致），留空才能暴露漏盘
+function isUntaken(line: StocktakeLine): boolean {
+  return line.actualQty == null || line.actualQty === '';
+}
+
+// 差异预览（本地计算，与服务端同式）：实盘 − 账面；未盘无差异（留空不用 —，见上）
 function diffOf(line: StocktakeLine): string | null {
-  return line.actualQty != null ? subText(line.actualQty, line.bookQty) : null;
+  return isUntaken(line) ? null : subText(line.actualQty!, line.bookQty);
 }
 
 function diffText(line: StocktakeLine): string {
   const d = diffOf(line);
-  if (d == null) return '—';
+  if (d == null) return '';
   // 盘点只记数量差异：剥掉 money() 的货币符号（正 +2.00 / 负 -2.00 同构，2026-10-12
   // 修负数分支漏 slice 的不对称——盘亏曾显示"¥-2.00"）
   return cmpMoney(d, '0') > 0 ? `+${money(d).slice(1)}` : money(d).slice(1);
@@ -93,7 +99,8 @@ const columns = computed<ProColumn[]>(() => [
     title: '规格',
     width: 120,
     editable: false,
-    format: (row) => (row as StocktakeLine).spec || '—',
+    // 无规格留空（2026-10-12 用户定稿，不用 — 占位）
+    format: (row) => (row as StocktakeLine).spec || '',
   },
   {
     key: 'unit',
@@ -117,14 +124,16 @@ const columns = computed<ProColumn[]>(() => [
     width: 110,
     align: 'right',
     inputMode: 'decimal',
-    emptyDefault: '0',
+    // 无 emptyDefault（2026-10-12 移除 '0' 基线）：清空退出 = 未盘（保持原值、不落 0、
+    // 不标脏）——原基线把误触清空兜成 0，保存确认后即清库存（差异 = −账面数）；
+    // 显式录 0 仍合法（货架空了），与清空未盘严格区分
     // 语义值域下限：退出激活归一钳制（负数不是实盘数）
     min: 0,
     editable: props.canEdit,
     placeholder: '实盘数',
     // 未盘 = 无数据语义，弱色降噪
-    weakWhen: (row) => (row as StocktakeLine).actualQty == null,
-    format: (row) => (row as StocktakeLine).actualQty ?? '未盘',
+    weakWhen: (row) => isUntaken(row as StocktakeLine),
+    format: (row) => (isUntaken(row as StocktakeLine) ? '未盘' : String((row as StocktakeLine).actualQty)),
     onChange: (row) => dirtyIds.add((row as StocktakeLine).itemId),
   },
   // 差异列走 slot（正负染色超出 format 文本通道；纯展示列不进跳格链，slot 列天然如此）
@@ -132,12 +141,13 @@ const columns = computed<ProColumn[]>(() => [
 ]);
 
 defineExpose({
-  /** 未保存的实盘录入（写入过的行）；提交用 */
+  /** 未保存的实盘录入（写入过的行）；提交用。清空过的行（脏标记已挂但值已空）视同未盘
+   *  不提交——emptyDefault 移除后这里堵死"误清空落 0 清库存"的最后一道通道 */
   editedItems: (): Array<{ itemId: number; actualQty: string }> => {
     const out: Array<{ itemId: number; actualQty: string }> = [];
     for (const itemId of dirtyIds) {
       const line = lines.value.find((l) => l.itemId === itemId);
-      if (line) out.push({ itemId, actualQty: line.actualQty ?? '0' });
+      if (line && !isUntaken(line)) out.push({ itemId, actualQty: line.actualQty! });
     }
     return out;
   },
