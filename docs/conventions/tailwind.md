@@ -36,7 +36,7 @@ styles/tokens/
 | 交互 | primary(-hover/-pressed/-bg) | bg-primary、bg-primary-bg、bg-primary/15（color-mix 修饰） |
 | 状态 | error(-hover/-pressed/-text)、success(-bg)、warning(-bg) | text-error、text-error-text、bg-success-bg、bg-warning-bg |
 | 圆角 | radius-xs/md/lg/xl/inner-xl = 4/6/10/14/13 | rounded-xs…（四档：4 小方件 / 6 控件 / 10 弹层 / 14 岛 + 岛内径派生档；xs 为固定值档不随全局缩放） |
-| 阴影 | shadow-xs/sm/md/overlay | shadow-xs…（xs/sm/md 与 naive boxShadow1/2/3 同源） |
+| 阴影 | shadow-xs/sm/md/overlay | shadow-xs…、shadow-overlay（xs/sm/md 与 naive boxShadow1/2/3 同源；overlay 弹层深投影——悬浮卡/拖拽克隆同饮此档） |
 | 字号 | text-xs…3xl = 12/13/14/16/20/22/28 | text-xs…text-3xl（节标题 lg、2xl 登录等大标题——ListShell 页头 2026-10-07 退役、大数字 3xl） |
 | 表格 | --tbl-*（border/border-weak/header-bg/row-h/cell-pad-x/row-hover/font-size） | 仅 CSS 消费（ProTable --pt-* 别名；2026-10-07 doc-table 退役，ProTable 唯一表格物种） |
 
@@ -45,6 +45,7 @@ styles/tokens/
 - **颜色禁散写**：模板只写语义类或 `var(--bp-*)`。色板类（zinc-* 等 tailwind 全色系族）与 bg-white/text-white **禁用**（守护规则六）——色板是 tokens/ 内部件，直写即绕过语义层，暗色/换肤会全站漏改。hex 唯一合法位置 `styles/tokens/`。
 - **间距一律刻度类**：`--spacing: 4px` 基准下刻度类即精确 px（p-4=16、gap-2=8、py-0.5=2；2026-10-07 P3 对齐）——节奏值（2/4/6/8/10/12/16/20/24/32）禁任意值写法（守护规则七）；结构常量（侧栏 100、头 64、页签 40/30 等）用任意值 `w-[100px]` 并注释用途。
 - **字号只用七档命名类**，不写 `text-[15px]` 任意值（40px 登录 hero 例外）；black 透明度阶（text-black/45）禁用。
+- **阴影禁字面量**（守护规则九）：影四档封闭（xs/sm/md 微影三级 + overlay 弹层深投影），模板写 `shadow-xs…shadow-overlay` 语义类、CSS 写 `var(--bp-shadow-*)`；`shadow-[0 4px…]` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（`shadow-(--bp-*)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免——几何私有不属影档语义。工具类同名同源靠 @theme inline 映射（2026-10-12 补齐：此前漏映射使 shadow-xs/sm 静默回落 Tailwind 默认值）。
 - **canvas 渲染（echarts 等）不吃 CSS var**：运行时 `getComputedStyle` 读取（样例 Dashboard.vue），兜底 import tokens 同值。
 - 类名静态可扫描（禁运行时拼接）；父级悬停显显隐用 group/group-hover；被未分层样式（naive 运行时注入/打印 CSS）压制时用 `!` 后缀。
 - **CSS 注释内禁「星号紧跟斜杠」连写**（坑 53）；编辑器装 Tailwind CSS IntelliSense。

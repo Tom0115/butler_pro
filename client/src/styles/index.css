@@ -71,6 +71,14 @@
   --radius-lg: var(--bp-radius-lg);
   --radius-xl: var(--bp-radius-xl);
   --radius-inner-xl: var(--bp-radius-inner-xl);
+  /* 阴影四档（xs/sm/md 微影三级与 naive boxShadow1/2/3 同源、overlay 弹层深投影）——
+     2026-10-12 补映射：此前 @theme 漏了影族，模板 shadow-xs/sm 静默回落 Tailwind
+     默认值（同名不同值，与速查表「与 naive 同源」的声明脱节），overlay 无档可写
+     逼出 SidebarSubmenuPopup 硬编码任意值 */
+  --shadow-xs: var(--bp-shadow-xs);
+  --shadow-sm: var(--bp-shadow-sm);
+  --shadow-md: var(--bp-shadow-md);
+  --shadow-overlay: var(--bp-shadow-overlay);
   /* 内容最大宽度分型（表单窄栏 720 / 表单 1040 / 单据 1160） */
   --container-form-narrow: 720px;
   --container-form: 1040px;

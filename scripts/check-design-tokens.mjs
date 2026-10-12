@@ -16,6 +16,10 @@
 // 规则八：CSS border-radius 禁字面量——圆角四档是封闭清单（xs4/md6/lg10/xl14），
 //          组件 CSS 一律 var(--bp-radius-*)；50% 圆形与 0 豁免（2026-10-07 圆角审计
 //          抓到 6 处孤儿字面量：3px 不在任何档、4/6px 纯靠巧合等值）
+// 规则九：阴影字面量禁写——影四档封闭（xs/sm/md 微影三级 + overlay 弹层深投影），
+//          模板只写 shadow-* 语义类（任意值括号只许 var 消费），CSS box-shadow 一律
+//          var(--bp-shadow-*)；inset 结构性绘制（选中环/固定列渐隐缘——几何私有，
+//          不属影档语义）与 none 豁免（2026-10-12 收编悬浮卡硬编码与拖拽克隆 0.16）
 // 白名单：styles/ 目录（token 源头）；打印体系（物理墨/宋体有独立色彩规则，文档明确豁免）
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -51,6 +55,11 @@ const SPACING_ARBITRARY_RE = new RegExp(
 );
 // 圆角字面量：纯 px 值（不含 var()；50% 圆形与 0 起手的复合值不命中）
 const RADIUS_LITERAL_RE = /border-radius:\s*[\d.]+px/;
+// 阴影字面量：模板任意值 shadow-[…]（var 消费放行）+ CSS 外投影字面量（var/inset/none
+// 放行——inset 是结构性绘制不属影档语义；transition: box-shadow 无冒号天然不命中）。
+// 豁免词前保留 \s*（前瞻内吃空白）——否则 \s* 回溯到零宽位置会把 " inset" 当字面量
+const SHADOW_ARBITRARY_RE = /shadow-\[(?!\s*var\()[^\]]+\]/;
+const SHADOW_LITERAL_RE = /box-shadow:\s*(?!\s*(?:var\(|inset|none))/;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -94,6 +103,10 @@ for (const file of walk(SRC)) {
     if (spa) violations.push(`${rel}:${i + 1} 间距节奏值任意值 ${spa[0]}（--spacing:4px 下写刻度类，如 p-[16px]→p-4；任意值只留结构常量）: ${line.trim().slice(0, 90)}`);
     const rad = line.match(RADIUS_LITERAL_RE);
     if (rad && !line.includes('var(')) violations.push(`${rel}:${i + 1} 圆角字面量（圆角四档封闭清单，组件 CSS 一律 var(--bp-radius-*)；50% 圆形豁免）: ${line.trim().slice(0, 90)}`);
+    const shArb = line.match(SHADOW_ARBITRARY_RE);
+    if (shArb) violations.push(`${rel}:${i + 1} 阴影任意值字面量 ${shArb[0]}（影四档封闭，写 shadow-xs/sm/md/overlay 语义类；任意值括号只许 var 消费）: ${line.trim().slice(0, 90)}`);
+    const shLit = line.match(SHADOW_LITERAL_RE);
+    if (shLit) violations.push(`${rel}:${i + 1} 阴影字面量（影四档封闭，CSS 一律 var(--bp-shadow-*)；inset 结构性绘制豁免）: ${line.trim().slice(0, 90)}`);
     for (const m of line.matchAll(VAR_REF_RE)) {
       if (!declaredVars.has(m[1])) {
         violations.push(`${rel}:${i + 1} 未声明的语义变量 var(${m[1]})（不在 theme-vars.css 清单内，拼写错会静默失效）`);

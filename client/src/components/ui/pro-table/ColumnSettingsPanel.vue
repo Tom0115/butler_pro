@@ -725,7 +725,7 @@ function zoneEmptyText(zone: ZoneKey): string {
    - is-drop-slot = 分区内被拖行（落位指示）：半透明 + 主色浅底
    - is-chosen = 手柄按下：仅光标语义
    - is-drag-clone = 跟随指针的克隆：挂在 body 上，拿不到面板子树的 --pt-* 变量继承链
-    （pitfalls ㉛），颜色用字面量 */
+    （pitfalls ㉛），组件内部色用字面量；--bp-* 走 :root 全局源不受影响 */
 .col-settings-row.is-drop-slot {
   opacity: 0.55;
   background: var(--pt-highlight-bg);
@@ -737,7 +737,7 @@ function zoneEmptyText(zone: ZoneKey): string {
 
 .col-settings-row.is-drag-clone {
   background: var(--bp-surface);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--bp-shadow-overlay);
 }
 
 .drag-handle {

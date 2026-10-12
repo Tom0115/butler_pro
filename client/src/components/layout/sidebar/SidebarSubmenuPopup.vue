@@ -75,7 +75,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
 <template>
   <div
     ref="rootRef"
-    class="nav-hover-card fixed left-[99px] z-[1000] max-h-[calc(100vh-32px)] p-6 rounded-lg border border-line bg-surface shadow-[0_4px_16px_rgba(0,0,0,0.08)] animate-hc-in"
+    class="nav-hover-card fixed left-[99px] z-[1000] max-h-[calc(100vh-32px)] p-6 rounded-lg border border-line bg-surface shadow-overlay animate-hc-in"
     :style="{ top: `${top}px` }"
   >
     <div class="grid grid-flow-col grid-rows-[auto_auto] auto-cols-[160px] gap-x-6">
