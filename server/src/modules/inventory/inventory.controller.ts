@@ -3,21 +3,21 @@ import type { Request } from 'express';
 import {
   InventoryAdjustCreateSchema,
   InventoryRecordListQuerySchema,
-  PageQuerySchema,
   StockListQuerySchema,
   StocktakeCancelSchema,
   StocktakeConfirmSchema,
   StocktakeCreateSchema,
   StocktakeIdSchema,
+  StocktakeListQuerySchema,
   StocktakeSaveActualSchema,
   type InventoryAdjustCreateDto,
   type InventoryRecordListQuery,
-  type PageQuery,
   type StockListQuery,
   type StocktakeCancelDto,
   type StocktakeConfirmDto,
   type StocktakeCreateDto,
   type StocktakeIdDto,
+  type StocktakeListQuery,
   type StocktakeSaveActualDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -54,7 +54,7 @@ export class InventoryController {
 
   @Post('stocktake/list')
   @RequirePermissions('inventory.stocktake')
-  stocktakeList(@Body(new ZodValidationPipe(PageQuerySchema)) query: PageQuery) {
+  stocktakeList(@Body(new ZodValidationPipe(StocktakeListQuerySchema)) query: StocktakeListQuery) {
     return this.stocktake.list(query);
   }
 

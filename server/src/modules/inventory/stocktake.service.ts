@@ -16,10 +16,11 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { formatDateTime } from '../../common/utils/date.js';
+import { addDays, formatDateTime } from '../../common/utils/date.js';
 import { sub, qtyText } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { StocktakeListQuery } from '@butler/api-contracts';
 
 /**
  * 库存盘点（REQUIREMENTS 3.4 / 5.3 / A8）：
@@ -29,6 +30,13 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  * draft 可作废；confirmed 不可逆（反向走新盘点）。
  */
 
+// 本地日历日语义（new Date('yyyy-MM-dd') 被 ISO 解析为 UTC——显式本地构造，避免边界
+// 早 8 小时漏单；dateTo 上界 = 次日本地零点严格小于，含 dateTo 全天）
+function parseLocalDate(s: string): Date {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
 @Injectable()
 export class StocktakeService {
   constructor(
@@ -37,15 +45,30 @@ export class StocktakeService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async list(query: { page: number; pageSize: number }) {
+  async list(query: StocktakeListQuery) {
+    // 轻筛选（2026-10-12）：创建时间窗口 + 隐藏作废（视图开关，默认视图不含作废）
+    const dateRange =
+      query.dateFrom || query.dateTo
+        ? {
+            createdAt: {
+              ...(query.dateFrom ? { gte: parseLocalDate(query.dateFrom) } : {}),
+              ...(query.dateTo ? { lt: addDays(parseLocalDate(query.dateTo), 1) } : {}),
+            },
+          }
+        : {};
+    const where = {
+      ...(query.hideCancelled ? { status: { not: 'cancelled' as const } } : {}),
+      ...dateRange,
+    };
     const [rows, total] = await Promise.all([
       this.prisma.stocktaking.findMany({
+        where,
         include: { operator: { select: { name: true } }, _count: { select: { items: true } } },
         orderBy: { id: 'desc' },
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
-      this.prisma.stocktaking.count(),
+      this.prisma.stocktaking.count({ where }),
     ]);
     return {
       list: rows.map((r) => ({

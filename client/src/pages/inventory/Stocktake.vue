@@ -1,8 +1,11 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStocktake' });
 import ListShell from '@/components/shells/ListShell.vue';
+import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import {
   NButton,
+  NCheckbox,
+  NDatePicker,
   NTag,
 } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -40,9 +43,31 @@ const canStocktake = has('inventory.stocktake');
 const createOpen = ref(false);
 const { page, pageSize } = usePagination();
 
+// 轻筛选（2026-10-12）：即改即查（单条件 + 视图开关，不用草稿模式——那是多条件组合的
+// 形态）；「隐藏作废单据」对齐销售列表终版范式——checkbox 替代状态下拉，作废单是查错/
+// 审计才反选看的噪音，录入中在时间倒序下黄 tag 一眼可见不做冗余筛选
+const dateRange = ref<[string, string] | null>(null);
+const hideCancelled = ref(true);
+
+function onDateRange(v: [string, string] | null) {
+  dateRange.value = v;
+  page.value = 1;
+}
+function onHideCancelled(v: boolean) {
+  hideCancelled.value = v;
+  page.value = 1;
+}
+
 const { data: listData, isFetching, refetch } = useQuery({
-  queryKey: ['inventory', 'stocktake', 'list', { page, pageSize }],
-  queryFn: () => stocktakeApi.stocktakeList({ page: page.value, pageSize: pageSize.value }),
+  queryKey: ['inventory', 'stocktake', 'list', { page, pageSize, dateRange, hideCancelled }],
+  queryFn: () =>
+    stocktakeApi.stocktakeList({
+      page: page.value,
+      pageSize: pageSize.value,
+      dateFrom: dateRange.value?.[0],
+      dateTo: dateRange.value?.[1],
+      hideCancelled: hideCancelled.value,
+    }),
   placeholderData: (prev) => prev,
 });
 
@@ -65,6 +90,30 @@ const listColumns = computed<ProColumn[]>(() => [
 
 <template>
   <list-shell>
+    <template #filter>
+      <field-row
+        label="盘点日期"
+        label-width="72px"
+        label-align="right"
+        class="text-muted"
+      >
+        <n-date-picker
+          :formatted-value="dateRange"
+          type="daterange"
+          clearable
+          class="w-[260px]"
+          value-format="yyyy-MM-dd"
+          @update:formatted-value="onDateRange"
+        />
+        <n-checkbox
+          :checked="hideCancelled"
+          class="ml-2"
+          @update:checked="onHideCancelled"
+        >
+          隐藏作废单据
+        </n-checkbox>
+      </field-row>
+    </template>
     <template #toolbar-right>
       <n-button @click="() => refetch()">
         <template #icon>
