@@ -66,7 +66,9 @@ function diffOf(line: StocktakeLine): string | null {
 function diffText(line: StocktakeLine): string {
   const d = diffOf(line);
   if (d == null) return '—';
-  return cmpMoney(d, '0') > 0 ? `+${money(d).slice(1)}` : money(d);
+  // 盘点只记数量差异：剥掉 money() 的货币符号（正 +2.00 / 负 -2.00 同构，2026-10-12
+  // 修负数分支漏 slice 的不对称——盘亏曾显示"¥-2.00"）
+  return cmpMoney(d, '0') > 0 ? `+${money(d).slice(1)}` : money(d).slice(1);
 }
 
 function diffStyle(line: StocktakeLine): Record<string, string> | undefined {

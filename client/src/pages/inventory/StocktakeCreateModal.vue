@@ -6,9 +6,10 @@ import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'StocktakeCreateModal' });
 
-/** 新建盘点单弹窗（3.4/A8）：范围 = 全部启用商品 / 按分类 */
+/** 新建盘点单弹窗（3.4/A8）：范围 = 全部启用商品 / 按分类。确认生成后 emit created(id)
+ *  供宿主直达详情整页（2026-10-12 建单直达动线） */
 defineProps<{ open: boolean }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; created: [id: number] }>();
 
 const queryClient = useQueryClient();
 const formRef = ref<FormInst | null>(null);
@@ -26,11 +27,11 @@ const { mutateAsync: createAsync, isPending: submitting } = useMutation({
       categoryId: values.scope === 'category' ? values.categoryId : undefined,
       remark: values.remark?.trim() || null,
     }),
-  onSuccess: ({ stocktakeNo }) => {
+  onSuccess: ({ id, stocktakeNo }) => {
     toastSuccess(`盘点单已生成（${stocktakeNo}）`);
-    emit('close');
     Object.assign(formModel, { scope: 'all', categoryId: null, remark: '' });
     formRef.value?.restoreValidation();
+    emit('created', id);
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
   },

@@ -154,7 +154,7 @@ export class StocktakeService {
           detail: { scope: dto.scope, categoryId: dto.categoryId ?? null },
           ip,
         });
-        return { stocktakeNo };
+        return { id: Number(stocktakeId), stocktakeNo };
       } catch (e) {
         lastErr = e;
         if (!isUniqueConflict(e)) throw e;

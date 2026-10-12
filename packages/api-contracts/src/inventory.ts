@@ -121,7 +121,8 @@ export const stocktakeContracts = {
   }),
   stocktakeCreate: defineEndpoint('POST', '/inventory/stocktake/create', {
     body: StocktakeCreateSchema,
-    response: z.object({ stocktakeNo: z.string() }),
+    // id 供前端建单直达详情整页（2026-10-12 动线定稿：确认生成即跳 /inventory/stocktake/:id）
+    response: z.object({ id: z.number().int(), stocktakeNo: z.string() }),
   }),
   /** 录入/保存实盘数（draft 状态，可多次保存） */
   stocktakeSaveActual: defineEndpoint('POST', '/inventory/stocktake/save-actual', {
