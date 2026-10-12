@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { StocktakeDto } from '@butler/api-contracts';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
-import type { ProColumn, ProRow } from '@/components/ui/pro-table';
+import type { ProColumn, ProRow, ProSummarySegment } from '@/components/ui/pro-table';
 import { money } from '@/utils/format';
-import { cmpMoney, subText } from '@/utils/money';
+import { cmpMoney, subText, sumText } from '@/utils/money';
 
 defineOptions({ name: 'StocktakeItemsTable' });
 
@@ -140,6 +140,26 @@ const columns = computed<ProColumn[]>(() => [
   { key: 'diff', title: '差异', width: 100, align: 'right', slot: 'diff' },
 ]);
 
+// 表底汇总条（行业盘点单标配的盘盈盘亏总览，2026-10-12）：行数/已盘/盘盈/盘亏随录入
+// 实时跳；盘盈盘亏同时给行数与件数合计，正负与差异列同构（+ 剥符号 / 负带号），0 行显 '0'
+const summary = computed<ProSummarySegment[]>(() => {
+  const diffs = lines.value.filter((l) => !isUntaken(l)).map((l) => diffOf(l)!);
+  const surplus = diffs.filter((d) => cmpMoney(d, '0') > 0);
+  const shortage = diffs.filter((d) => cmpMoney(d, '0') < 0);
+  return [
+    { label: '商品', value: String(lines.value.length) },
+    { label: '已盘', value: `${diffs.length}` },
+    {
+      label: '盘盈',
+      value: surplus.length ? `${surplus.length} 行 +${sumText(...surplus)}` : '0',
+    },
+    {
+      label: '盘亏',
+      value: shortage.length ? `${shortage.length} 行 ${sumText(...shortage)}` : '0',
+    },
+  ];
+});
+
 defineExpose({
   /** 未保存的实盘录入（写入过的行）；提交用。清空过的行（脏标记已挂但值已空）视同未盘
    *  不提交——emptyDefault 移除后这里堵死"误清空落 0 清库存"的最后一道通道 */
@@ -166,6 +186,8 @@ defineExpose({
     fixed-rows
     :columns="columns"
     :data="lines"
+    :summary="summary"
+    summary-label="汇总"
   >
     <template #diff="{ row }">
       <span :style="diffStyle(row as StocktakeLine)">{{ diffText(row as StocktakeLine) }}</span>

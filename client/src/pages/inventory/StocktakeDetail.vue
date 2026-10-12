@@ -93,9 +93,18 @@ function saveActual() {
 
 function confirmStocktake() {
   if (!detail.value) return;
+  // 进度防漏盘（行业确认弹窗标配，2026-10-12）：已盘 = 已保存有值 ∪ 录入中未保存——
+  // 录了没保存也算已盘，清空未保存的仍算未盘；未盘行确认后服务端跳过（视同账实相符
+  // 不调整库存），弹窗明示数量防手滑漏盘
+  const editedIds = new Set(itemsTableRef.value?.editedItems().map((e) => e.itemId) ?? []);
+  const items = detail.value.items ?? [];
+  const untaken = items.filter((i) => i.actualQty == null && !editedIds.has(i.id)).length;
+  const progress = untaken
+    ? `已盘 ${items.length - untaken} / ${items.length}，未盘 ${untaken} 行将视同账实相符（不调整库存）。`
+    : `已盘 ${items.length} / ${items.length}。`;
   dialog.warning({
     title: '确认盘点',
-    content: '确认后按最新账面重算差异并调整库存（不可逆），继续？',
+    content: `${progress}按最新账面重算差异并调整库存（不可逆），继续？`,
     positiveText: '确认盘点',
     onPositiveClick: () => confirmMutate(detail.value!.id),
   });
