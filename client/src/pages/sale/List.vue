@@ -457,7 +457,7 @@ const columns = computed<ProColumn[]>(() => [
     format: (row) => String((row as SalesOrderDto).createdAt ?? ''),
   },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
-  { key: 'creatorName', title: '开单人', width: 90, defaultHidden: true },
+  { key: 'creatorName', title: '业务员', width: 90, defaultHidden: true },
   // 行内操作列（固定右侧）：内联高频 + 「更多」下拉低频，见 moreOptionsOf 注释
   {
     key: 'actions',

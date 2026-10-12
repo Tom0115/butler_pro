@@ -175,7 +175,7 @@ async function onCopySheet() {
             <span class="tabular-nums">{{ detail.saleDate }}</span>
           </span>
           <span>
-            <span class="mr-2 text-weak">开单人</span>{{ detail.creatorName }}
+            <span class="mr-2 text-weak">业务员</span>{{ detail.creatorName }}
           </span>
           <span>
             <span class="mr-2 text-weak">制单时间</span>

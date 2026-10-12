@@ -69,7 +69,7 @@ const HEADERS = ['编码', '名称', '规格', '单位', '账面数', '实盘数
         <span>状态：{{ STOCKTAKE_STATUS_NAMES[d.status] }}</span>
       </div>
       <div style="display: flex; justify-content: space-between; margin-bottom: 2mm">
-        <span>制表：{{ d.operatorName }}</span>
+        <span>经办：{{ d.operatorName }}</span>
         <span>创建时间：{{ d.createdAt }}</span>
         <span>盘点日期：____________</span>
       </div>

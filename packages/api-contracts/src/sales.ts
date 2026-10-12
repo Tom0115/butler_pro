@@ -104,6 +104,7 @@ export const SalesOrderDtoSchema = z.object({
   /** 送货单打印状态（2026-10-07）：打印动作回写 true——C-Lodop 成功与降级开打印页均记
    *  （浏览器打印无回执，按意图口径）；编辑重出复位 false（内容变更需重打）；作废单不可标记 */
   printed: z.boolean(),
+  /** 业务员（开单人署名，users.name；2026-10-12 称谓统一——UI 原「开单人」并轨） */
   creatorName: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -142,7 +143,7 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   hideCancelled: z.boolean().optional(),
   /** 客户（精确；null = 不限含散客单） */
   customerId: z.number().int().optional(),
-  /** 开单人（业务员；轻端点 /sale/creator-options 出选项） */
+  /** 业务员（轻端点 /sale/creator-options 出选项；2026-10-12 称谓统一——原「开单人」并轨） */
   creatorId: z.number().int().optional(),
   /** 按开票状态筛（两态：已开 = 有号） */
   invoiceStatus: z.enum(['none', 'invoiced']).optional(),
@@ -151,7 +152,7 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
 });
 export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 
-/** 开单人选项（业务员筛选用）：销售单创建者去重——数据来自单据本身，无需系统用户管理权限 */
+/** 业务员选项（筛选用）：销售单创建者去重——数据来自单据本身，无需系统用户管理权限 */
 export const SalesCreatorOptionsDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
@@ -252,7 +253,7 @@ export const salesContracts = {
       totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
     }),
   }),
-  /** 开单人选项（业务员筛选用）：销售单创建者去重 */
+  /** 业务员选项（筛选用）：销售单创建者去重 */
   salesCreatorOptions: defineEndpoint('POST', '/sale/creator-options', {
     response: z.object({ list: z.array(SalesCreatorOptionsDtoSchema) }),
   }),

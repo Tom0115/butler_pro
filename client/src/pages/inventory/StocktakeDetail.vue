@@ -122,7 +122,7 @@ function routeToPrint(id: number) {
     actions-align="end"
   >
     <div v-if="detail">
-      <!-- ① 单头：单号大字 + 状态标；信息行（经办/创建时间/确认人）+ 备注（有值才展示） -->
+      <!-- ① 单头：单号大字 + 状态标；信息行（经办人/创建时间/确认人）+ 备注（有值才展示） -->
       <section class="px-6 py-4">
         <div class="flex flex-wrap items-center gap-x-[36px] gap-y-2.5">
           <span class="text-[20px] font-semibold leading-none tabular-nums">{{ detail.stocktakeNo }}</span>
@@ -140,7 +140,7 @@ function routeToPrint(id: number) {
         </div>
         <div class="mt-3 flex flex-wrap gap-x-[36px] gap-y-2 text-sm">
           <span>
-            <span class="mr-2 text-weak">经办</span>{{ detail.operatorName }}
+            <span class="mr-2 text-weak">经办人</span>{{ detail.operatorName }}
           </span>
           <span>
             <span class="mr-2 text-weak">创建时间</span>
