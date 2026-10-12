@@ -1,32 +1,26 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue';
-import { SEARCH_BAR_OPEN_KEY } from './search-bar-context';
+import { computed } from 'vue';
 
 defineOptions({ name: 'UiSearchBarFilters' });
 
 /**
  * SearchBar 配对组件（展开区容器，2026-10-11 组件化定稿）：渲染 v-show 容器与标准布局，
- * 条件控件经默认插槽由页面供给；展开态 inject 自配对的 SearchBar（零 props 零失联，
- * 找不到配对时开发态告警并恒显示兜底——坏配对立刻可见而非静默吞内容）。
+ * 条件控件经默认插槽由页面供给；展开态由页面显式传入（与 SearchBar 的 `v-model:open`
+ * 同源页面状态）——兄弟组件无法 provide/inject 传态（注入只沿祖先链向下），显式受控
+ * 是成对组件的正确姿势。
  * 布局两档：row = 条件并排单行（默认）/ col = 纵向堆叠（销售 field-row 分组场景）。
  * 容器 DOM = SearchBar 的兄弟节点（筛选容器块级文档流，全宽推挤表格零定位）——
  * 不收进 SearchBar 内部：组件盒宽随所处 flex 项收窄，会困于搜索框窄盒（2026-10-06
  * 复现过的否决理由），配对组件方案正是为绕开它而结构归组件、落位归文档流。
  */
-const props = withDefaults(
-  defineProps<{
-    /** 布局档位：row = 条件并排单行 / col = 纵向堆叠 */
-    layout?: 'row' | 'col';
-  }>(),
-  { layout: 'row' },
-);
+const props = defineProps<{
+  /** 展开态（与 SearchBar 的 v-model:open 绑定同一页面状态） */
+  open: boolean;
+  /** 布局档位：row = 条件并排单行 / col = 纵向堆叠 */
+  layout?: 'row' | 'col';
+}>();
 
-const open = inject(SEARCH_BAR_OPEN_KEY, null);
-if (!open && import.meta.env.DEV) {
-  console.warn('[SearchBarFilters] 未找到配对的 SearchBar（展开态缺失），容器恒显示');
-}
-
-const isOpen = computed(() => open?.value ?? true);
+const isOpen = computed(() => props.open);
 const layoutClass = computed(() =>
   props.layout === 'col'
     ? 'mt-3 flex flex-col gap-3'

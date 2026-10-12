@@ -235,7 +235,7 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
           </n-checkbox>
         </template>
       </search-bar>
-      <search-bar-filters>
+      <search-bar-filters :open="advOpen">
         <div class="flex items-center gap-2">
           <span class="whitespace-nowrap text-muted">分类</span>
           <category-cascader

@@ -430,7 +430,7 @@ function closeImport() {
           :active-count="activeFilterCount"
           @search="applySearch"
         />
-        <search-bar-filters>
+        <search-bar-filters :open="advOpen">
           <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">品牌</span>
             <n-select
