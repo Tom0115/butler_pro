@@ -2,6 +2,7 @@
 defineOptions({ name: 'InventoryStock' });
 import ListShell from '@/components/shells/ListShell.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
+import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import StatStrip from '@/components/ui/StatStrip.vue';
 import { NCheckbox, NSelect, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -203,40 +204,38 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
       <stat-strip :items="[{ label: '库存总数量', value: listData?.totals?.totalQty ?? '0.00' }]" />
     </template>
     <template #filter>
-      <!-- 行为归组件、布局归页面（对齐商品列表 2026-10-06 定稿）：SearchBar = 搜索 +
-           筛选开关，展开区本页渲染在筛选容器层 = 全宽推挤表格；检索语义对齐商品
-           search_text（名称/编码/规格/品牌/别名/拼音，多词 AND 空格分隔） -->
-      <div class="flex flex-wrap items-center gap-3">
-        <search-bar
-          v-model:value="keywordsDraft"
-          v-model:open="advOpen"
-          filterable
-          placeholder="商品名称 / 编码 / 简拼 / 规格"
-          title="支持多关键词空格分隔"
-          search-width="360px"
-          :active-count="activeFilterCount"
-          @search="applySearch"
-        />
-        <!-- 视图开关（销售「隐藏作废单据」同款范式）：常驻搜索旁、即改即查、不计入筛选徽标 -->
-        <n-checkbox
-          :checked="hideDisabled"
-          class="ml-2"
-          @update:checked="onHideDisabled"
-        >
-          隐藏停用商品
-        </n-checkbox>
-        <n-checkbox
-          :checked="hideZero"
-          class="ml-2"
-          @update:checked="onHideZero"
-        >
-          隐藏零库存
-        </n-checkbox>
-      </div>
-      <div
-        v-show="advOpen"
-        class="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2.5"
+      <!-- 行为归页面、结构归组件（2026-10-11 成对组件范式）：展开区容器由
+           SearchBarFilters 渲染（inject 展开态零 props，兄弟节点全宽推挤表格）；
+           检索语义对齐商品 search_text（名称/编码/规格/品牌/别名/拼音，多词 AND 空格分隔） -->
+      <search-bar
+        v-model:value="keywordsDraft"
+        v-model:open="advOpen"
+        filterable
+        placeholder="商品名称 / 编码 / 简拼 / 规格"
+        title="支持多关键词空格分隔"
+        search-width="360px"
+        :active-count="activeFilterCount"
+        @search="applySearch"
       >
+        <!-- 视图开关（销售「隐藏作废单据」同款范式）：常驻搜索旁、即改即查、不计入筛选徽标 -->
+        <template #append>
+          <n-checkbox
+            :checked="hideDisabled"
+            class="ml-2"
+            @update:checked="onHideDisabled"
+          >
+            隐藏停用商品
+          </n-checkbox>
+          <n-checkbox
+            :checked="hideZero"
+            class="ml-2"
+            @update:checked="onHideZero"
+          >
+            隐藏零库存
+          </n-checkbox>
+        </template>
+      </search-bar>
+      <search-bar-filters>
         <div class="flex items-center gap-2">
           <span class="whitespace-nowrap text-muted">分类</span>
           <category-cascader
@@ -266,7 +265,7 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
             @update:value="onFilterChange"
           />
         </div>
-      </div>
+      </search-bar-filters>
     </template>
     <pro-table
       v-model:page="page"

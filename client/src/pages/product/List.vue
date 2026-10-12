@@ -16,6 +16,7 @@ import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
+import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { usePermission } from '@/composables/use-permission';
@@ -417,8 +418,8 @@ function closeImport() {
     />
     <list-shell>
       <template #filter>
-        <!-- 行为归组件、布局归页面（2026-10-06 三轮定稿）：SearchBar = 搜索 + 筛选开关
-             （v-model:open 本页持有），展开区本页渲染在筛选容器层 = 全宽推挤表格 -->
+        <!-- 行为归页面、结构归组件（2026-10-11 成对组件范式修订）：展开区容器由
+             SearchBarFilters 渲染（inject 展开态，兄弟节点全宽推挤表格） -->
         <search-bar
           v-model:value="keywordsDraft"
           v-model:open="advOpen"
@@ -429,10 +430,7 @@ function closeImport() {
           :active-count="activeFilterCount"
           @search="applySearch"
         />
-        <div
-          v-show="advOpen"
-          class="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2.5"
-        >
+        <search-bar-filters>
           <div class="flex items-center gap-2">
             <span class="whitespace-nowrap text-muted">品牌</span>
             <n-select
@@ -462,7 +460,7 @@ function closeImport() {
               @update:value="onFilterChange"
             />
           </div>
-        </div>
+        </search-bar-filters>
       </template>
       <template #toolbar>
         <template v-if="canManage">

@@ -4,6 +4,7 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 defineOptions({ name: 'SaleList' });
 import ListShell from '@/components/shells/ListShell.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
+import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import {
   NButton,
   NCheckbox,
@@ -505,22 +506,17 @@ const columns = computed<ProColumn[]>(() => [
             隐藏作废单据
           </n-checkbox>
         </field-row>
-        <div class="flex flex-wrap items-center gap-3">
-          <search-bar
-            v-model:value="keyword"
-            v-model:open="advOpen"
-            filterable
-            :pending="draftPending"
-            placeholder="单号/客户/商品/编码/发票号"
-            :active-count="activeCount"
-            @search="applyFilters"
-          />
-        </div>
+        <search-bar
+          v-model:value="keyword"
+          v-model:open="advOpen"
+          filterable
+          :pending="draftPending"
+          placeholder="单号/客户/商品/编码/发票号"
+          :active-count="activeCount"
+          @search="applyFilters"
+        />
       </div>
-      <div
-        v-show="advOpen"
-        class="mt-3 flex flex-col gap-3"
-      >
+      <search-bar-filters layout="col">
         <div class="flex flex-wrap items-center gap-x-8 gap-y-2.5">
           <field-row
             label="客户"
@@ -583,7 +579,7 @@ const columns = computed<ProColumn[]>(() => [
             </n-button>
           </div>
         </div>
-      </div>
+      </search-bar-filters>
     </template>
     <template #toolbar>
       <n-button

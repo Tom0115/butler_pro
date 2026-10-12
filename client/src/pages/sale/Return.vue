@@ -2,6 +2,7 @@
 defineOptions({ name: 'SaleReturn' });
 import ListShell from '@/components/shells/ListShell.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
+import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import { NButton, NCheckbox, NDatePicker, NDropdown, NSelect, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
@@ -380,10 +381,7 @@ const columns = computed<ProColumn[]>(() => [
           @search="applyFilters"
         />
       </div>
-      <div
-        v-show="advOpen"
-        class="mt-3 flex flex-col gap-3"
-      >
+      <search-bar-filters layout="col">
         <div class="flex flex-wrap items-center gap-x-8 gap-y-2.5">
           <field-row
             label="客户"
@@ -433,7 +431,7 @@ const columns = computed<ProColumn[]>(() => [
             </n-button>
           </div>
         </div>
-      </div>
+      </search-bar-filters>
     </template>
     <template #toolbar-right>
       <n-button
