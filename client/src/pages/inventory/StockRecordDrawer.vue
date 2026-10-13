@@ -59,17 +59,22 @@ const columns: ProColumn[] = [
 <template>
   <n-drawer
     :show="show"
-    :width="680"
+    :width="860"
     @update:show="(v: boolean) => !v && emit('close')"
   >
     <n-drawer-content :title="product ? `${product.name} 的出入库流水` : '出入库流水'">
+      <!-- 商品身份区：名称在标题位（一等公民），规格独立行正常色平权，编码才弱色 -->
       <div
         v-if="product"
-        class="mb-3 text-sm text-weak tabular-nums"
-      >{{ product.code || '—' }}<span v-if="product.spec"> · {{ product.spec }}</span></div>
+        class="mb-3 shrink-0"
+      >
+        <div class="text-sm text-body">规格：{{ product.spec ?? '—' }}</div>
+        <div class="mt-0.5 text-xs text-faint tabular-nums">编码：{{ product.code || '—' }}</div>
+      </div>
       <pro-table
         v-model:page="page"
         v-model:page-size="pageSize"
+        class="min-h-0 flex-1"
         row-key="id"
         caption="出入库流水"
         remote
@@ -85,3 +90,21 @@ const columns: ProColumn[] = [
     </n-drawer-content>
   </n-drawer>
 </template>
+
+<style scoped>
+/* 表格高度自适应抽屉（商品列表同款高度链）：body 弹性列，pt-root（自带 height 100%
+   + flex col）flex-1 填满，pt-wrap 行区内滚、表头/汇总条固定——抽屉 body 不再整体滚动 */
+:deep(.n-drawer-body-content-wrapper) {
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.n-drawer-body) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+</style>
