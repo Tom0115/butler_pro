@@ -1,6 +1,18 @@
 <template>
   <div class="flex h-full min-h-0 w-full flex-col">
+    <!-- fill 工作台布局（2026-10-12，盘点单详情首个使用）：内容区不吃页面滚动（无
+         n-scrollbar），改由页面内部的表格等弹性容器自行内滚——单头/统计/操作栏恒定
+         可见，适配行数不确定的录入型详情；min-h-0 高度链由使用方页面闭合（坑 ㉟）。
+         文档流详情仍走默认滚动，两模式经 fill 显式选择互不影响 -->
+    <div
+      v-if="fill"
+      class="flex min-h-0 flex-1 flex-col"
+      :class="contentClass"
+    >
+      <slot />
+    </div>
     <n-scrollbar
+      v-else
       class="min-h-0 flex-1"
       style="overflow: visible"
       :vertical-rail-style="railStyle"
@@ -43,8 +55,11 @@ const props = withDefaults(
     railInset?: number;
     /** 底部操作栏对齐：居中（开单页保存组）/ 起始 / 结束（单据详情页操作组） */
     actionsAlign?: 'center' | 'start' | 'end';
+    /** fill 工作台布局：内容区不吃页面滚动，弹性高度由使用方内部容器内滚闭合
+     *  （min-h-0 高度链）；fill 模式不支持 header/footer 插槽（当前无使用方） */
+    fill?: boolean;
   }>(),
-  { contentClass: 'px-5 pb-5', railInset: -8, actionsAlign: 'center' },
+  { contentClass: 'px-5 pb-5', railInset: -8, actionsAlign: 'center', fill: false },
 );
 
 const railStyle = computed(() =>

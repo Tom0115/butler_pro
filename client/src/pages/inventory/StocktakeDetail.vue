@@ -118,12 +118,16 @@ function routeToPrint(id: number) {
 
 <template>
   <doc-shell
-    content-class="px-5 pt-5 pb-6"
+    fill
+    content-class="px-5 pt-4 pb-4"
     actions-align="end"
   >
-    <div v-if="detail">
+    <div
+      v-if="detail"
+      class="flex min-h-0 flex-1 flex-col"
+    >
       <!-- ① 单头：单号大字 + 状态标；信息行（经办人/创建时间/确认人）+ 备注（有值才展示） -->
-      <section class="px-6 py-4">
+      <section class="shrink-0 px-6 pb-4 pt-2">
         <div class="flex flex-wrap items-center gap-x-[36px] gap-y-2.5">
           <span class="text-[20px] font-semibold leading-none tabular-nums">{{ detail.stocktakeNo }}</span>
           <n-tag
@@ -154,8 +158,9 @@ function routeToPrint(id: number) {
         </div>
       </section>
 
-      <!-- ② 明细（ProTable entry 固定行：账面数/实盘录入/差异预览，整页全宽） -->
-      <section class="border-t border-(--tbl-border) px-6 py-4">
+      <!-- ② 明细（fill 布局的弹性主体：统计/工具固定，表格吃剩余高度内部滚动，
+           单头/统计/操作栏恒定可见——页面永不出现滚动条） -->
+      <section class="flex min-h-0 flex-1 flex-col border-t border-(--tbl-border) px-6 pb-2 pt-3">
         <stocktake-items-table
           ref="itemsTableRef"
           :detail="detail"
