@@ -91,110 +91,118 @@ function handleSort(parentId: number | null, ids: number[]) {
 </script>
 
 <template>
-  <!-- 宽度走内联样式（可拖宽/收起持久化）；拖拽中关闭过渡以免跟手延迟。
-       h-full 拉伸到内容行高：面板高度受限后树区 NScrollbar 才会出现竖向滚动条 -->
+  <!-- 收起 = 完全隐藏（2026-10-13 用户定稿）：尺寸层宽度归零零布局占位，面板内容在
+       overflow-hidden 定宽层里"帘式"收合；展开拉手贴最左缘悬浮（absolute 不占布局），
+       展开后与原面板一致（树/搜索/拖宽/持久化）。拖拽中关闭过渡以免跟手延迟 -->
   <div
-    class="relative flex h-full flex-none flex-col border-r border-line-weak bg-surface"
-    :class="[
-      collapsed ? 'items-center py-1.5' : 'p-2.5',
-      dragging ? 'select-none' : 'transition-[width] duration-200',
-    ]"
-    :style="{ width: styleWidth }"
+    class="relative h-full flex-none"
+    :class="dragging ? 'select-none' : ''"
   >
-    <!-- 收起态：只剩展开按钮 -->
-    <n-button
+    <div
+      class="h-full overflow-hidden"
+      :class="dragging ? '' : 'transition-[width] duration-200'"
+      :style="{ width: collapsed ? '0px' : styleWidth }"
+    >
+      <div
+        v-show="!collapsed"
+        class="relative flex h-full flex-col border-r border-line-weak bg-surface p-2.5"
+        :style="{ width: styleWidth }"
+      >
+        <div class="flex flex-none items-center justify-between pb-2">
+          <span class="text-base font-medium text-strong">商品分类</span>
+          <span class="inline-flex items-center gap-0.5">
+            <n-button
+              text
+              size="tiny"
+              :title="searchOpen ? '收起搜索' : '搜索分类'"
+              @click="searchOpen = !searchOpen"
+            >
+              <ui-icon
+                name="search"
+                :size="14"
+              />
+            </n-button>
+            <template v-if="canManage">
+              <n-button
+                v-if="mode === 'view'"
+                text
+                size="tiny"
+                title="编辑分类"
+                @click="mode = 'edit'"
+              >
+                <ui-icon
+                  name="pencil"
+                  :size="14"
+                />
+              </n-button>
+              <n-button
+                v-else
+                text
+                type="primary"
+                size="tiny"
+                @click="mode = 'view'"
+              >
+                完成
+              </n-button>
+            </template>
+            <n-button
+              text
+              size="tiny"
+              title="收起分类"
+              @click="toggle"
+            >
+              <ui-icon
+                name="chevron-left"
+                :size="16"
+              />
+            </n-button>
+          </span>
+        </div>
+
+        <search-input
+          v-if="searchOpen"
+          v-model:value="searchText"
+          :search-button="false"
+          size="small"
+          placeholder="名称关键字"
+          class="mb-1.5 flex-none"
+        />
+
+        <category-tree
+          :options="treeOptions"
+          :selected="selected"
+          :editable="editable"
+          :pattern="searchOpen ? searchText : undefined"
+          @select="onSelect"
+          @create="openCreate"
+          @edit="openEdit"
+          @remove="handleRemove"
+          @sort="handleSort"
+        />
+
+        <!-- 右边框拖拽手柄：骑在边框上（6px 宽），Pointer Capture 保证拖出手柄也不丢事件 -->
+        <div
+          class="absolute top-0 -right-[3px] h-full w-[6px] cursor-col-resize touch-none hover:bg-primary/15"
+          :class="dragging ? 'bg-primary/25' : ''"
+          @pointerdown="startResize"
+        />
+      </div>
+    </div>
+
+    <!-- 收起态：贴最左缘的竖排拉手（悬浮在内容区上，零布局占位） -->
+    <button
       v-if="collapsed"
-      text
-      size="tiny"
+      type="button"
       title="展开分类"
+      class="absolute left-0 top-20 z-10 flex flex-col items-center gap-1.5 rounded-r-md border border-l-0 border-line-weak bg-surface px-1 py-2.5 text-muted shadow-sm hover:text-primary"
       @click="toggle"
     >
       <ui-icon
         name="chevron-right"
-        :size="16"
+        :size="14"
       />
-    </n-button>
-
-    <template v-else>
-      <div class="flex flex-none items-center justify-between pb-2">
-        <span class="text-base font-medium text-strong">商品分类</span>
-        <span class="inline-flex items-center gap-0.5">
-          <n-button
-            text
-            size="tiny"
-            :title="searchOpen ? '收起搜索' : '搜索分类'"
-            @click="searchOpen = !searchOpen"
-          >
-            <ui-icon
-              name="search"
-              :size="14"
-            />
-          </n-button>
-          <template v-if="canManage">
-            <n-button
-              v-if="mode === 'view'"
-              text
-              size="tiny"
-              title="编辑分类"
-              @click="mode = 'edit'"
-            >
-              <ui-icon
-                name="pencil"
-                :size="14"
-              />
-            </n-button>
-            <n-button
-              v-else
-              text
-              type="primary"
-              size="tiny"
-              @click="mode = 'view'"
-            >
-              完成
-            </n-button>
-          </template>
-          <n-button
-            text
-            size="tiny"
-            title="收起分类"
-            @click="toggle"
-          >
-            <ui-icon
-              name="chevron-left"
-              :size="16"
-            />
-          </n-button>
-        </span>
-      </div>
-
-      <search-input
-        v-if="searchOpen"
-        v-model:value="searchText"
-        :search-button="false"
-        size="small"
-        placeholder="名称关键字"
-        class="mb-1.5 flex-none"
-      />
-
-      <category-tree
-        :options="treeOptions"
-        :selected="selected"
-        :editable="editable"
-        :pattern="searchOpen ? searchText : undefined"
-        @select="onSelect"
-        @create="openCreate"
-        @edit="openEdit"
-        @remove="handleRemove"
-        @sort="handleSort"
-      />
-
-      <!-- 右边框拖拽手柄：骑在边框上（6px 宽），Pointer Capture 保证拖出手柄也不丢事件 -->
-      <div
-        class="absolute top-0 -right-[3px] h-full w-[6px] cursor-col-resize touch-none hover:bg-primary/15"
-        :class="dragging ? 'bg-primary/25' : ''"
-        @pointerdown="startResize"
-      />
-    </template>
+      <span class="text-xs [writing-mode:vertical-lr] tracking-widest">分类</span>
+    </button>
 
     <category-edit-modal
       :editing="editing"

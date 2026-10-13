@@ -4,8 +4,6 @@ const DEFAULT_WIDTH = 220;
 /** 最小宽度与默认一致：面板不设横向滚动，拖窄会让分类名被裁，故下限即默认宽 */
 const MIN_WIDTH = 220;
 const MAX_WIDTH = 480;
-/** 收起后只剩展开按钮的窄条宽度 */
-const COLLAPSED_WIDTH = 32;
 
 interface PanelLayout {
   width: number;
@@ -73,8 +71,8 @@ export function usePanelLayout() {
     e.preventDefault(); // 阻止拖动时选中文本
   }
 
-  /** 供根元素内联 width 使用（收起态固定为窄条宽度） */
-  const styleWidth = computed(() => `${collapsed.value ? COLLAPSED_WIDTH : width.value}px`);
+  /** 供面板内联 width 使用（收起态由消费方归零，收起 = 完全隐藏零占位） */
+  const styleWidth = computed(() => `${width.value}px`);
 
   return { width, collapsed, dragging, styleWidth, toggle, startResize };
 }
