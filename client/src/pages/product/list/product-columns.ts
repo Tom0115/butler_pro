@@ -48,7 +48,6 @@ export function buildProductColumns(
     // 名称/规格超长省略，悬停 title 全文（表格展示通道自带）
     { key: 'name', title: '名称', width: 160 },
     { key: 'spec', title: '规格', width: 200, minWidth: 110 },
-    { key: 'categoryName', title: '分类', width: 110 },
     { key: 'brandName', title: '品牌', width: 100 },
     { key: 'unitName', title: '单位', width: 70, align: 'center' },
     priceColumn('salePrice', canManage),
