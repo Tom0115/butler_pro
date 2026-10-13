@@ -437,6 +437,22 @@ export class SaleService {
       if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该销售单已作废');
       }
+      // 作废是按原明细全量 reverse 回增——已被退货单回增过的部分会二次回增（账实
+      // 漂移），且留下有效退货单引用已作废原单的悬空引用。与"退货挂作废原单硬拦"
+      // 对称：先作废退货单（管理员可作废，留痕），冲正链才闭合（2026-10-13）
+      const linkedReturns = await tx.saleReturnOrder.findMany({
+        where: { salesOrderId: BigInt(dto.id), status: 'completed' },
+        select: { returnNo: true },
+        orderBy: { id: 'asc' },
+      });
+      if (linkedReturns.length > 0) {
+        const heads = linkedReturns.map((r) => r.returnNo).slice(0, 3).join('、');
+        const more = linkedReturns.length > 3 ? ` 等 ${linkedReturns.length} 张` : '';
+        throw new BizException(
+          ERR.ORDER.NOT_CANCELLABLE,
+          `该销售单已有有效退货单（${heads}${more}），请先作废退货单`,
+        );
+      }
       const items = await tx.salesOrderItem.findMany({
         where: { salesOrderId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
