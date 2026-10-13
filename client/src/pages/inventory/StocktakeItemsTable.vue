@@ -236,10 +236,10 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div class="flex min-w-0 flex-col">
     <!-- 差异结论统计区（2026-10-12 重设计）：整单结论提到表格前，打开即见盘盈盘亏；
          进度按事实比例（确认后存在漏盘时进度条不满，诚实暴露）；盘盈/盘亏 0 行中性色不染色 -->
-    <div class="flex shrink-0 items-stretch border-b border-line-weak pb-3.5">
+    <div class="flex items-stretch border-b border-line-weak pb-3.5">
       <div class="min-w-0 flex-1">
         <div class="text-xs text-muted">商品行数</div>
         <div class="mt-1 text-2xl font-semibold leading-tight text-strong tabular-nums">{{ counts.all }}</div>
@@ -274,7 +274,7 @@ defineExpose({
     </div>
     <!-- 行定位工具行：chips 计数恒为全量口径（整单事实），搜索即输即滤（编码/名称/规格
          contains）；过滤把编辑行滤走时 ProTable 行集合校正自动退出编辑，值已写行对象不丢 -->
-    <div class="mb-2.5 flex shrink-0 flex-wrap items-center gap-2">
+    <div class="mb-2.5 flex flex-wrap items-center gap-2">
       <div class="flex items-center gap-1.5">
         <n-tag
           checkable
@@ -317,30 +317,28 @@ defineExpose({
         class="ml-auto w-[220px]"
       />
     </div>
-    <!-- 表格弹性内滚容器：吃剩余高度（视口越高可见行越多），页面永不出现滚动条；
-         pt-root height auto 防默认高度在有界容器内裁切（销售 detail-items-cap 同款） -->
-    <div class="min-h-0 flex-1 overflow-y-auto">
-      <pro-table
-        mode="entry"
-        caption="盘点明细"
-        persistence-key="inventory-stocktake-items"
-        fixed-rows
-        :columns="columns"
-        :data="visibleLines"
-        :summary="summary"
-        summary-label="汇总"
-      >
-        <template #diff="{ row }">
-          <span :style="diffStyle(row as StocktakeLine)">{{ diffText(row as StocktakeLine) }}</span>
-        </template>
-      </pro-table>
-    </div>
+    <pro-table
+      mode="entry"
+      caption="盘点明细"
+      persistence-key="inventory-stocktake-items"
+      fixed-rows
+      :columns="columns"
+      :data="visibleLines"
+      :summary="summary"
+      summary-label="汇总"
+    >
+      <template #diff="{ row }">
+        <span :style="diffStyle(row as StocktakeLine)">{{ diffText(row as StocktakeLine) }}</span>
+      </template>
+    </pro-table>
   </div>
 </template>
 
 <style scoped>
-/* entry 固定行表在有界内滚容器中按内容自然高（容器负责滚动边界） */
-:deep(.pt-root) {
-  height: auto;
+/* entry 自带视口封顶（--pt-entry-cap = 100dvh − 380 页框预算），但该预算按标准 entry
+   页框（开单页）定——盘点详情页框含差异结论统计区（约 +100px），使用方按实际页框
+   覆盖预算：表 = 视口剩余高自适应（与商品列表同一机制），页面不出现滚动条 */
+:deep(.pt-root.mode-entry) {
+  --pt-entry-cap: max(calc(100dvh - 480px), calc(var(--pt-row-h) * 4 + var(--pt-summary-h) + 2px));
 }
 </style>
