@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryRecords' });
 import ListShell from '@/components/shells/ListShell.vue';
-import { NSelect } from 'naive-ui';
+import { NButton, NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { INVENTORY_BIZ_TYPE_NAMES, type InventoryRecordDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
@@ -10,9 +10,11 @@ import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
+import { recordLinkOf } from './record-link';
 const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) => ({ value, label }));
 
-/** 出入库流水（3.4，只读）：全部库存变动明细，A1 可追溯 */
+/** 出入库流水（3.4，只读）：全部库存变动明细，A1 可追溯；单号链接按类型分派跳对应单据详情 */
+const router = useRouter();
 const bizType = ref<string | null>(null);
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
@@ -42,7 +44,8 @@ function changeQtyView(row: ProRow): { cls: string; text: string } {
 const columns: ProColumn[] = [
   { key: 'createdAt', title: '时间', width: 160 },
   // 单据/客户（2026-10-12，智慧记商品流水对标）：来源单据号与客户随流水带出；期初/调整无单据显 —
-  { key: 'orderNo', title: '单据', width: 140, format: (row) => String((row as InventoryRecordDto).orderNo ?? '—') },
+  // 单号链接按类型分派跳对应单据详情（共享 record-link 分派）
+  { key: 'orderNo', title: '单据', width: 140, slot: 'orderNo' },
   { key: 'productCode', title: '商品编码', width: 90 },
   { key: 'productName', title: '商品名称', minWidth: 140 },
   // 规格型号独立列（名称/规格平权，对齐实时库存/商品列表；服务端 DTO 2026-10-11 补 spec）
@@ -96,6 +99,23 @@ function onBizTypeChange(v: string | null) {
     >
       <template #changeQty="{ row }">
         <span :class="changeQtyView(row).cls">{{ changeQtyView(row).text }}</span>
+      </template>
+      <template #orderNo="{ row }">
+        <!-- 单号链接按类型分派跳对应单据详情；无单据纯文本 — -->
+        <n-button
+          v-if="recordLinkOf(row as InventoryRecordDto)"
+          text
+          type="primary"
+          size="small"
+          style="padding-left: 0"
+          @click="router.push(recordLinkOf(row as InventoryRecordDto)!)"
+        >
+          {{ (row as InventoryRecordDto).orderNo }}
+        </n-button>
+        <span
+          v-else
+          class="text-faint"
+        >—</span>
       </template>
     </pro-table>
   </list-shell>

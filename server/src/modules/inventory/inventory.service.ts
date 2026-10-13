@@ -339,18 +339,27 @@ export class InventoryService {
     return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
   }
 
-  /** 按来源单据批量补单号/客户（2026-10-12 商品流水下钻，智慧记对标）：biz_id 是
-   *  多态引用（无 FK relation），按类型分组批量反查——销售出库/退货/冲正 → 销售单
-   *  （连带客户）；盘点 → 盘点单；期初/调整无单据。本页一次分组两查询，无 N+1 */
+  /** 按来源单据批量补单号/客户（2026-10-12 商品流水下钻，智慧记对标；同日修正退货分组——
+   *  sale_return 的 biz_id 指向退货单而非销售单，混入销售单反查会在 id 撞车时串单号/客户）：
+   *  biz_id 是多态引用（无 FK relation），按类型分三组批量反查——销售出库/冲正 → 销售单
+   *  （连带客户）；退货 → 退货单（连带客户）；盘点 → 盘点单；期初/调整无单据。本页一次
+   *  分组三查询，无 N+1 */
   private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null }>) {
-    const isSaleRef = (t: string) => t === 'sale_out' || t === 'sale_return' || t === 'reverse';
+    const isSaleRef = (t: string) => t === 'sale_out' || t === 'reverse';
     const saleIds = rows.filter((r) => isSaleRef(r.bizType) && r.bizId != null).map((r) => r.bizId!);
+    const returnIds = rows.filter((r) => r.bizType === 'sale_return' && r.bizId != null).map((r) => r.bizId!);
     const stocktakeIds = rows.filter((r) => r.bizType === 'stocktake' && r.bizId != null).map((r) => r.bizId!);
-    const [sales, stocktakings] = await Promise.all([
+    const [sales, returns, stocktakings] = await Promise.all([
       saleIds.length
         ? this.prisma.salesOrder.findMany({
             where: { id: { in: saleIds } },
             select: { id: true, orderNo: true, customer: { select: { name: true } } },
+          })
+        : [],
+      returnIds.length
+        ? this.prisma.saleReturnOrder.findMany({
+            where: { id: { in: returnIds } },
+            select: { id: true, returnNo: true, customer: { select: { name: true } } },
           })
         : [],
       stocktakeIds.length
@@ -359,6 +368,7 @@ export class InventoryService {
     ]);
     return {
       sales: new Map(sales.map((s) => [String(s.id), s])),
+      returns: new Map(returns.map((r) => [String(r.id), r])),
       stocktakings: new Map(stocktakings.map((s) => [String(s.id), s])),
     };
   }
@@ -369,12 +379,14 @@ export class InventoryService {
     }>,
     sourceDocs: {
       sales: Map<string, { orderNo: string; customer: { name: string } | null }>;
+      returns: Map<string, { returnNo: string; customer: { name: string } | null }>;
       stocktakings: Map<string, { stocktakeNo: string }>;
     },
   ) {
-    const sale = r.bizId != null && ['sale_out', 'sale_return', 'reverse'].includes(r.bizType)
+    const sale = r.bizId != null && ['sale_out', 'reverse'].includes(r.bizType)
       ? sourceDocs.sales.get(String(r.bizId))
       : undefined;
+    const returnOrder = r.bizType === 'sale_return' && r.bizId != null ? sourceDocs.returns.get(String(r.bizId)) : undefined;
     const stocktake = r.bizType === 'stocktake' && r.bizId != null ? sourceDocs.stocktakings.get(String(r.bizId)) : undefined;
     return {
       id: Number(r.id),
@@ -385,8 +397,9 @@ export class InventoryService {
       afterQty: qtyText(r.afterQty),
       bizType: r.bizType,
       bizTypeName: INVENTORY_BIZ_TYPE_NAMES[r.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? r.bizType,
-      orderNo: sale?.orderNo ?? stocktake?.stocktakeNo ?? null,
-      customerName: sale?.customer?.name ?? null,
+      bizId: r.bizId != null ? Number(r.bizId) : null,
+      orderNo: sale?.orderNo ?? returnOrder?.returnNo ?? stocktake?.stocktakeNo ?? null,
+      customerName: sale?.customer?.name ?? returnOrder?.customer?.name ?? null,
       remark: r.remark,
       operatorName: r.operator?.name ?? null,
       createdAt: formatDateTime(r.createdAt),

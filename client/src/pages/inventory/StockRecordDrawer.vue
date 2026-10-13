@@ -1,16 +1,19 @@
 <script setup lang="ts">
 defineOptions({ name: 'StockRecordDrawer' });
-import { NDrawer, NDrawerContent } from 'naive-ui';
+import { NButton, NDrawer, NDrawerContent } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import { type InventoryRecordDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import { usePagination } from '@/composables/use-pagination';
+import { recordLinkOf } from './record-link';
 
 /** 商品流水抽屉（3.4，2026-10-12 定稿）：实时库存操作列下钻单商品出入库流水——
  *  库存行的核心追问「这个数怎么来的」就地回答，免跨页查；流水列表页保留全局审计
- *  视角（跨商品查一类动作），两视角并存。只读查看走抽屉形态（需求通用规范）。 */
+ *  视角（跨商品查一类动作），两视角并存。只读查看走抽屉形态（需求通用规范）。
+ *  单号链接跳对应单据详情整页（新页签，抽屉保持开合不动）。 */
+const router = useRouter();
 const props = defineProps<{
   show: boolean;
   product: { id: number; name: string; code: string | null; spec: string | null } | null;
@@ -46,10 +49,10 @@ function changeQtyView(row: ProRow): { cls: string; text: string } {
 }
 
 // 商品上下文内省去商品三列（标题即商品），列序 = 时间序追溯动线：单据/客户对齐
-// 智慧记商品流水（无单据的动作——期初/调整——单据/客户列显 —）
+// 智慧记商品流水（无单据的动作——期初/调整——单据/客户列显 —）；单号链接跳对应单据详情
 const columns: ProColumn[] = [
   { key: 'createdAt', title: '时间', width: 150 },
-  { key: 'orderNo', title: '单据', width: 140, format: (row) => String((row as InventoryRecordDto).orderNo ?? '—') },
+  { key: 'orderNo', title: '单据', width: 140, slot: 'orderNo' },
   { key: 'bizTypeName', title: '类型', width: 90, align: 'center' },
   { key: 'customerName', title: '客户', width: 100, format: (row) => String((row as InventoryRecordDto).customerName ?? '—') },
   { key: 'changeQty', title: '变动数量', width: 90, align: 'right', slot: 'changeQty' },
@@ -88,6 +91,23 @@ const columns: ProColumn[] = [
       >
         <template #changeQty="{ row }">
           <span :class="changeQtyView(row).cls">{{ changeQtyView(row).text }}</span>
+        </template>
+        <template #orderNo="{ row }">
+          <!-- 单号链接跳对应单据详情（新页签，抽屉保持）；无单据纯文本 — -->
+          <n-button
+            v-if="recordLinkOf(row as InventoryRecordDto)"
+            text
+            type="primary"
+            size="small"
+            style="padding-left: 0"
+            @click="router.push(recordLinkOf(row as InventoryRecordDto)!)"
+          >
+            {{ (row as InventoryRecordDto).orderNo }}
+          </n-button>
+          <span
+            v-else
+            class="text-faint"
+          >—</span>
         </template>
       </pro-table>
     </n-drawer-content>
