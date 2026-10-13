@@ -41,6 +41,8 @@ function changeQtyView(row: ProRow): { cls: string; text: string } {
 
 const columns: ProColumn[] = [
   { key: 'createdAt', title: '时间', width: 160 },
+  // 单据/客户（2026-10-12，智慧记商品流水对标）：来源单据号与客户随流水带出；期初/调整无单据显 —
+  { key: 'orderNo', title: '单据', width: 140, format: (row) => String((row as InventoryRecordDto).orderNo ?? '—') },
   { key: 'productCode', title: '商品编码', width: 90 },
   { key: 'productName', title: '商品名称', minWidth: 140 },
   // 规格型号独立列（名称/规格平权，对齐实时库存/商品列表；服务端 DTO 2026-10-11 补 spec）
@@ -48,6 +50,7 @@ const columns: ProColumn[] = [
   { key: 'changeQty', title: '变动数量', width: 90, align: 'right', slot: 'changeQty' },
   { key: 'afterQty', title: '结存', width: 90, align: 'right' },
   { key: 'bizTypeName', title: '类型', width: 90, align: 'center' },
+  { key: 'customerName', title: '客户', width: 100, format: (row) => String((row as InventoryRecordDto).customerName ?? '—') },
   { key: 'remark', title: '说明', width: 220, format: (row) => String(row.remark ?? '') },
   { key: 'operatorName', title: '操作人', width: 90, format: (row) => String(row.operatorName ?? '') },
 ];

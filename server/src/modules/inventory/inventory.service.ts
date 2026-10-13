@@ -315,7 +315,8 @@ export class InventoryService {
         }),
         this.prisma.inventoryRecord.count({ where: kwWhere }),
       ]);
-      return { list: rows.map((r) => this.toRecordDto(r)), total };
+      const sourceDocs = await this.enrichSourceDocs(rows);
+      return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
     }
     const where = {
       ...(query.productId != null ? { productId: BigInt(query.productId) } : {}),
@@ -334,12 +335,47 @@ export class InventoryService {
       }),
       this.prisma.inventoryRecord.count({ where }),
     ]);
-    return { list: rows.map((r) => this.toRecordDto(r)), total };
+    const sourceDocs = await this.enrichSourceDocs(rows);
+    return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
   }
 
-  private toRecordDto(r: Prisma.InventoryRecordGetPayload<{
-    include: { product: { select: { code: true, name: true, spec: true } }; operator: { select: { name: true } } };
-  }>) {
+  /** 按来源单据批量补单号/客户（2026-10-12 商品流水下钻，智慧记对标）：biz_id 是
+   *  多态引用（无 FK relation），按类型分组批量反查——销售出库/退货/冲正 → 销售单
+   *  （连带客户）；盘点 → 盘点单；期初/调整无单据。本页一次分组两查询，无 N+1 */
+  private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null }>) {
+    const isSaleRef = (t: string) => t === 'sale_out' || t === 'sale_return' || t === 'reverse';
+    const saleIds = rows.filter((r) => isSaleRef(r.bizType) && r.bizId != null).map((r) => r.bizId!);
+    const stocktakeIds = rows.filter((r) => r.bizType === 'stocktake' && r.bizId != null).map((r) => r.bizId!);
+    const [sales, stocktakings] = await Promise.all([
+      saleIds.length
+        ? this.prisma.salesOrder.findMany({
+            where: { id: { in: saleIds } },
+            select: { id: true, orderNo: true, customer: { select: { name: true } } },
+          })
+        : [],
+      stocktakeIds.length
+        ? this.prisma.stocktaking.findMany({ where: { id: { in: stocktakeIds } }, select: { id: true, stocktakeNo: true } })
+        : [],
+    ]);
+    return {
+      sales: new Map(sales.map((s) => [String(s.id), s])),
+      stocktakings: new Map(stocktakings.map((s) => [String(s.id), s])),
+    };
+  }
+
+  private toRecordDto(
+    r: Prisma.InventoryRecordGetPayload<{
+      include: { product: { select: { code: true, name: true, spec: true } }; operator: { select: { name: true } } };
+    }>,
+    sourceDocs: {
+      sales: Map<string, { orderNo: string; customer: { name: string } | null }>;
+      stocktakings: Map<string, { stocktakeNo: string }>;
+    },
+  ) {
+    const sale = r.bizId != null && ['sale_out', 'sale_return', 'reverse'].includes(r.bizType)
+      ? sourceDocs.sales.get(String(r.bizId))
+      : undefined;
+    const stocktake = r.bizType === 'stocktake' && r.bizId != null ? sourceDocs.stocktakings.get(String(r.bizId)) : undefined;
     return {
       id: Number(r.id),
       productCode: r.product.code,
@@ -349,6 +385,8 @@ export class InventoryService {
       afterQty: qtyText(r.afterQty),
       bizType: r.bizType,
       bizTypeName: INVENTORY_BIZ_TYPE_NAMES[r.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? r.bizType,
+      orderNo: sale?.orderNo ?? stocktake?.stocktakeNo ?? null,
+      customerName: sale?.customer?.name ?? null,
       remark: r.remark,
       operatorName: r.operator?.name ?? null,
       createdAt: formatDateTime(r.createdAt),

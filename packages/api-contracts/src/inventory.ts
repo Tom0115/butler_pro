@@ -235,6 +235,10 @@ export const InventoryRecordDtoSchema = z.object({
   afterQty: quantityDtoSchema(),
   bizType: z.string(),
   bizTypeName: z.string(),
+  /** 来源单据号（销售出库/退货/冲正 = 销售单号；盘点 = 盘点单号；期初/调整无单据为空） */
+  orderNo: z.string().nullable(),
+  /** 客户（仅销售出库/退货/冲正；散客/其他类型为空） */
+  customerName: z.string().nullable(),
   remark: z.string().nullable(),
   operatorName: z.string().nullable(),
   createdAt: z.string(),

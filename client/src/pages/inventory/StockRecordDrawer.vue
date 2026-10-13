@@ -45,10 +45,13 @@ function changeQtyView(row: ProRow): { cls: string; text: string } {
     : { cls: 'font-semibold text-error', text: String(v) };
 }
 
-// 商品上下文内省去商品三列（标题即商品），列序 = 时间序追溯动线
+// 商品上下文内省去商品三列（标题即商品），列序 = 时间序追溯动线：单据/客户对齐
+// 智慧记商品流水（无单据的动作——期初/调整——单据/客户列显 —）
 const columns: ProColumn[] = [
   { key: 'createdAt', title: '时间', width: 150 },
+  { key: 'orderNo', title: '单据', width: 140, format: (row) => String((row as InventoryRecordDto).orderNo ?? '—') },
   { key: 'bizTypeName', title: '类型', width: 90, align: 'center' },
+  { key: 'customerName', title: '客户', width: 100, format: (row) => String((row as InventoryRecordDto).customerName ?? '—') },
   { key: 'changeQty', title: '变动数量', width: 90, align: 'right', slot: 'changeQty' },
   { key: 'afterQty', title: '结存', width: 90, align: 'right' },
   { key: 'remark', title: '说明', minWidth: 130, format: (row) => String(row.remark ?? '') },
