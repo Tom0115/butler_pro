@@ -5,7 +5,7 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import StatStrip from '@/components/ui/StatStrip.vue';
-import { NCheckbox, NSelect, NTag } from 'naive-ui';
+import { NButton, NCheckbox, NSelect, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
@@ -17,6 +17,7 @@ import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import StockQuickAdjust from './StockQuickAdjust.vue';
+import StockRecordDrawer from './StockRecordDrawer.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 
@@ -179,12 +180,26 @@ const columns = computed<ProColumn[]>(() => [
   { key: 'warningType', title: '预警', width: 150, align: 'center', slot: 'warningType' },
   // 商品状态（非裸「状态」）：旁边就是预警列，裸状态会被读成库存/预警状态
   { key: 'status', title: '商品状态', width: 90, align: 'center', slot: 'status' },
+  // 操作列（2026-10-12）：流水下钻——库存行的核心追问「这个数怎么来的」就地回答；
+  // 流水列表页保留全局审计视角（跨商品查一类动作），两视角并存
+  { key: 'actions', title: '操作', width: 80, align: 'center', fixed: 'right', slot: 'actions' },
 ]);
 
 // ---- 行内快捷调整（3.4 库存调整唯一入口；台账 = 出入库流水按类型「调整」筛选） ----
 const perm = usePermission();
 const canAdjust = perm.has('inventory.adjust');
 const adjustTarget = ref<{ row: StockItemDto; anchor: HTMLElement } | null>(null);
+
+// ---- 流水下钻（2026-10-12）：操作列打开单商品出入库流水抽屉 ----
+const recordTarget = ref<{ id: number; name: string; code: string | null; spec: string | null } | null>(null);
+function openRecordDrawer(row: StockItemDto) {
+  recordTarget.value = {
+    id: row.productId,
+    name: row.productName,
+    code: row.productCode,
+    spec: row.spec,
+  };
+}
 
 // 数量格点击：同格再点 = 收起，异格 = 浮条按新锚点重开；触发器 class .qty-adjust-trigger
 // 同时是浮条「点外关闭」逻辑的豁免选择器（否则异格切换会先被关一次），改名须两处同步
@@ -324,11 +339,26 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
           {{ PRODUCT_STATUS_NAMES[(row as StockItemDto).status as keyof typeof PRODUCT_STATUS_NAMES] }}
         </n-tag>
       </template>
+      <template #actions="{ row }">
+        <n-button
+          text
+          type="primary"
+          size="small"
+          @click="openRecordDrawer(row as StockItemDto)"
+        >
+          流水
+        </n-button>
+      </template>
     </pro-table>
     <stock-quick-adjust
       :target="adjustTarget"
       @close="adjustTarget = null"
       @adjusted="adjustTarget = null"
+    />
+    <stock-record-drawer
+      :show="recordTarget != null"
+      :product="recordTarget"
+      @close="recordTarget = null"
     />
   </list-shell>
 </template>
