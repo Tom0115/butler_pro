@@ -131,6 +131,19 @@ export class StocktakeService {
     if (dto.scope === 'category' && dto.categoryId == null) {
       throw new BizException(ERR.VALIDATION.FAILED, '请选择盘点分类');
     }
+    // 唯一 draft 防线（2026-10-12 双重调整根治）：同时只允许一张录入中盘点单——范围
+    // 重叠的并行单确认时会按各自旧实盘对最新账面重复调库存；分区盘顺序化即可
+    //（A 确认后 B 的快照账面即最新值，各自准确）
+    const draft = await this.prisma.stocktaking.findFirst({
+      where: { status: 'draft' },
+      select: { stocktakeNo: true },
+    });
+    if (draft) {
+      throw new BizException(
+        ERR.ORDER.DRAFT_EXISTS,
+        `已有录入中的盘点单 ${draft.stocktakeNo}，请先确认或作废后再新建`,
+      );
+    }
     let categoryIds: bigint[] | undefined;
     if (dto.scope === 'category' && dto.categoryId != null) {
       const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });

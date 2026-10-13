@@ -160,6 +160,42 @@ const summary = computed<ProSummarySegment[]>(() => {
   ];
 });
 
+// ---- 行定位（2026-10-12，商品上量的核心摩擦）：搜索 + 状态 chips 纯显示层过滤——
+// 行对象引用不动，已录值/脏标记/保存提交/确认进度全部全量口径不受影响；汇总条恒为
+// 整单事实（过滤是"找行工具"，不改变数字）
+type RowState = 'all' | 'untaken' | 'taken' | 'diff';
+const rowState = ref<RowState>('all');
+const keyword = ref('');
+
+const counts = computed(() => {
+  const untaken = lines.value.filter((l) => isUntaken(l)).length;
+  const diff = lines.value.filter((l) => {
+    const d = diffOf(l);
+    return d != null && cmpMoney(d, '0') !== 0;
+  }).length;
+  return { all: lines.value.length, untaken, taken: lines.value.length - untaken, diff };
+});
+
+const visibleLines = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  return lines.value.filter((l) => {
+    if (kw && !`${l.code ?? ''} ${l.name} ${l.spec ?? ''}`.toLowerCase().includes(kw)) return false;
+    if (rowState.value === 'untaken' && !isUntaken(l)) return false;
+    if (rowState.value === 'taken' && isUntaken(l)) return false;
+    if (rowState.value === 'diff') {
+      const d = diffOf(l);
+      if (d == null || cmpMoney(d, '0') === 0) return false;
+    }
+    return true;
+  });
+});
+
+// checkable tag 单选：忽略取消勾选（定位态恒有一个激活档）
+function setRowState(s: RowState, checked: boolean) {
+  if (!checked) return;
+  rowState.value = s;
+}
+
 defineExpose({
   /** 未保存的实盘录入（写入过的行）；提交用。清空过的行（脏标记已挂但值已空）视同未盘
    *  不提交——emptyDefault 移除后这里堵死"误清空落 0 清库存"的最后一道通道 */
@@ -179,18 +215,65 @@ defineExpose({
 </script>
 
 <template>
-  <pro-table
-    mode="entry"
-    caption="盘点明细"
-    persistence-key="inventory-stocktake-items"
-    fixed-rows
-    :columns="columns"
-    :data="lines"
-    :summary="summary"
-    summary-label="汇总"
-  >
-    <template #diff="{ row }">
-      <span :style="diffStyle(row as StocktakeLine)">{{ diffText(row as StocktakeLine) }}</span>
-    </template>
-  </pro-table>
+  <div class="min-w-0">
+    <!-- 行定位工具行：chips 计数恒为全量口径（整单事实），搜索即输即滤（编码/名称/规格
+         contains）；过滤把编辑行滤走时 ProTable 行集合校正自动退出编辑，值已写行对象不丢 -->
+    <div class="mb-2.5 flex flex-wrap items-center gap-2">
+      <div class="flex items-center gap-1.5">
+        <n-tag
+          checkable
+          size="small"
+          :checked="rowState === 'all'"
+          @update:checked="(v: boolean) => setRowState('all', v)"
+        >
+          全部 {{ counts.all }}
+        </n-tag>
+        <n-tag
+          checkable
+          size="small"
+          :checked="rowState === 'untaken'"
+          @update:checked="(v: boolean) => setRowState('untaken', v)"
+        >
+          未盘 {{ counts.untaken }}
+        </n-tag>
+        <n-tag
+          checkable
+          size="small"
+          :checked="rowState === 'taken'"
+          @update:checked="(v: boolean) => setRowState('taken', v)"
+        >
+          已盘 {{ counts.taken }}
+        </n-tag>
+        <n-tag
+          checkable
+          size="small"
+          :checked="rowState === 'diff'"
+          @update:checked="(v: boolean) => setRowState('diff', v)"
+        >
+          有差异 {{ counts.diff }}
+        </n-tag>
+      </div>
+      <n-input
+        v-model:value="keyword"
+        size="small"
+        clearable
+        placeholder="搜索编码 / 名称 / 规格定位行"
+        class="ml-auto w-[220px]"
+      />
+    </div>
+    <pro-table
+      mode="entry"
+      caption="盘点明细"
+      persistence-key="inventory-stocktake-items"
+      fixed-rows
+      :columns="columns"
+      :data="visibleLines"
+      :summary="summary"
+      summary-label="汇总"
+    >
+      <template #diff="{ row }">
+        <span :style="diffStyle(row as StocktakeLine)">{{ diffText(row as StocktakeLine) }}</span>
+      </template>
+    </pro-table>
+  </div>
 </template>
