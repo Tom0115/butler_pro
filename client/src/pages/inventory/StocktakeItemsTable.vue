@@ -196,6 +196,27 @@ function setRowState(s: RowState, checked: boolean) {
   rowState.value = s;
 }
 
+// ---- 差异结论统计区（2026-10-12 重设计：整单结论提到表格前，打开即见盘盈盘亏）----
+// 与汇总条同源（lines 实时口径）；进度按事实比例——确认后若存在漏盘，进度条不满会
+// 诚实暴露（与差异留空同一设计语言）；盘盈/盘亏 0 行时中性色不染色
+const surplusAgg = computed(() => {
+  const arr = lines.value
+    .filter((l) => !isUntaken(l))
+    .map((l) => diffOf(l)!)
+    .filter((d) => cmpMoney(d, '0') > 0);
+  return { count: arr.length, text: arr.length ? sumText(...arr) : '0.00' };
+});
+const shortageAgg = computed(() => {
+  const arr = lines.value
+    .filter((l) => !isUntaken(l))
+    .map((l) => diffOf(l)!)
+    .filter((d) => cmpMoney(d, '0') < 0);
+  return { count: arr.length, text: arr.length ? sumText(...arr) : '0.00' };
+});
+const progressPct = computed(() =>
+  counts.value.all ? Math.round((counts.value.taken / counts.value.all) * 100) : 0,
+);
+
 defineExpose({
   /** 未保存的实盘录入（写入过的行）；提交用。清空过的行（脏标记已挂但值已空）视同未盘
    *  不提交——emptyDefault 移除后这里堵死"误清空落 0 清库存"的最后一道通道 */
@@ -216,6 +237,41 @@ defineExpose({
 
 <template>
   <div class="min-w-0">
+    <!-- 差异结论统计区（2026-10-12 重设计）：整单结论提到表格前，打开即见盘盈盘亏；
+         进度按事实比例（确认后存在漏盘时进度条不满，诚实暴露）；盘盈/盘亏 0 行中性不染色 -->
+    <div class="mb-4 flex items-stretch border-b border-line-weak pb-3.5">
+      <div class="min-w-0 flex-1">
+        <div class="text-xs text-muted">商品行数</div>
+        <div class="mt-1 text-2xl font-semibold leading-tight text-strong tabular-nums">{{ counts.all }}</div>
+        <div class="mt-1.5 text-xs text-faint">全部启用商品</div>
+      </div>
+      <div class="min-w-0 flex-1 border-l border-line-weak pl-6">
+        <div class="text-xs text-muted">实盘进度</div>
+        <div class="mt-1 text-2xl font-semibold leading-tight text-strong tabular-nums">{{ counts.taken }} / {{ counts.all }}</div>
+        <div class="mt-2 h-1 w-full max-w-[160px] overflow-hidden rounded-full bg-line">
+          <div
+            class="h-full rounded-full bg-primary"
+            :style="{ width: progressPct + '%' }"
+          ></div>
+        </div>
+      </div>
+      <div class="min-w-0 flex-1 border-l border-line-weak pl-6">
+        <div class="text-xs text-muted">盘盈</div>
+        <div
+          class="mt-1 text-2xl font-semibold leading-tight tabular-nums"
+          :class="surplusAgg.count ? 'text-warning' : 'text-strong'"
+        >{{ surplusAgg.count ? '+' + surplusAgg.text : '0.00' }}</div>
+        <div class="mt-1.5 text-xs text-faint">{{ surplusAgg.count }} 行</div>
+      </div>
+      <div class="min-w-0 flex-1 border-l border-line-weak pl-6">
+        <div class="text-xs text-muted">盘亏</div>
+        <div
+          class="mt-1 text-2xl font-semibold leading-tight tabular-nums"
+          :class="shortageAgg.count ? 'text-error' : 'text-strong'"
+        >{{ shortageAgg.count ? shortageAgg.text : '0.00' }}</div>
+        <div class="mt-1.5 text-xs text-faint">{{ shortageAgg.count }} 行</div>
+      </div>
+    </div>
     <!-- 行定位工具行：chips 计数恒为全量口径（整单事实），搜索即输即滤（编码/名称/规格
          contains）；过滤把编辑行滤走时 ProTable 行集合校正自动退出编辑，值已写行对象不丢 -->
     <div class="mb-2.5 flex flex-wrap items-center gap-2">
