@@ -105,15 +105,16 @@ function handleSort(parentId: number | null, ids: number[]) {
     >
       <div
         v-show="!collapsed"
-        class="relative flex h-full flex-col border-r border-line-weak bg-surface p-2.5"
+        class="relative flex h-full flex-col border-r border-line-weak bg-surface"
         :style="{ width: styleWidth }"
       >
-        <div class="flex flex-none items-center justify-between pb-2">
-          <span class="text-base font-medium text-strong">商品分类</span>
+        <div class="flex flex-none items-center justify-between border-b border-line-weak px-3 py-2">
+          <span class="text-sm font-medium text-strong">商品分类</span>
           <span class="inline-flex items-center gap-0.5">
             <n-button
               text
               size="tiny"
+              class="rounded-md hover:bg-surface-muted!"
               :title="searchOpen ? '收起搜索' : '搜索分类'"
               @click="searchOpen = !searchOpen"
             >
@@ -127,6 +128,7 @@ function handleSort(parentId: number | null, ids: number[]) {
                 v-if="mode === 'view'"
                 text
                 size="tiny"
+                class="rounded-md hover:bg-surface-muted!"
                 title="编辑分类"
                 @click="mode = 'edit'"
               >
@@ -140,6 +142,7 @@ function handleSort(parentId: number | null, ids: number[]) {
                 text
                 type="primary"
                 size="tiny"
+                class="rounded-md hover:bg-surface-muted!"
                 @click="mode = 'view'"
               >
                 完成
@@ -148,6 +151,7 @@ function handleSort(parentId: number | null, ids: number[]) {
             <n-button
               text
               size="tiny"
+              class="rounded-md hover:bg-surface-muted!"
               title="收起分类"
               @click="toggle"
             >
@@ -159,26 +163,33 @@ function handleSort(parentId: number | null, ids: number[]) {
           </span>
         </div>
 
-        <search-input
-          v-if="searchOpen"
-          v-model:value="searchText"
-          :search-button="false"
-          size="small"
-          placeholder="名称关键字"
-          class="mb-1.5 flex-none"
-        />
+        <div class="flex min-h-0 flex-1 flex-col px-2 py-2">
+          <search-input
+            v-if="searchOpen"
+            v-model:value="searchText"
+            :search-button="false"
+            size="small"
+            placeholder="名称关键字"
+            class="mb-1.5 flex-none"
+          />
 
-        <category-tree
-          :options="treeOptions"
-          :selected="selected"
-          :editable="editable"
-          :pattern="searchOpen ? searchText : undefined"
-          @select="onSelect"
-          @create="openCreate"
-          @edit="openEdit"
-          @remove="handleRemove"
-          @sort="handleSort"
-        />
+          <category-tree
+            :options="treeOptions"
+            :selected="selected"
+            :editable="editable"
+            :pattern="searchOpen ? searchText : undefined"
+            @select="onSelect"
+            @create="openCreate"
+            @edit="openEdit"
+            @remove="handleRemove"
+            @sort="handleSort"
+          />
+        </div>
+
+        <div class="flex flex-none items-center justify-between border-t border-line-weak px-3 py-1.5 text-xs text-faint">
+          <span>{{ tree.length }} 个分类</span>
+          <span>拖右缘调宽</span>
+        </div>
 
         <!-- 右边框拖拽手柄：骑在边框上（6px 宽），Pointer Capture 保证拖出手柄也不丢事件 -->
         <div
