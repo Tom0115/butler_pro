@@ -110,11 +110,11 @@ function handleSort(parentId: number | null, ids: number[]) {
       >
         <div class="flex flex-none items-center justify-between border-b border-line-weak px-3 py-2">
           <span class="text-sm font-medium text-strong">商品分类</span>
-          <span class="inline-flex items-center gap-0.5">
+          <span class="inline-flex items-center gap-1">
             <n-button
               text
               size="tiny"
-              class="rounded-md hover:bg-surface-muted!"
+              class="h-6! w-6! rounded-md hover:bg-surface-muted!"
               :title="searchOpen ? '收起搜索' : '搜索分类'"
               @click="searchOpen = !searchOpen"
             >
@@ -128,7 +128,7 @@ function handleSort(parentId: number | null, ids: number[]) {
                 v-if="mode === 'view'"
                 text
                 size="tiny"
-                class="rounded-md hover:bg-surface-muted!"
+                class="h-6! w-6! rounded-md hover:bg-surface-muted!"
                 title="编辑分类"
                 @click="mode = 'edit'"
               >
@@ -142,7 +142,7 @@ function handleSort(parentId: number | null, ids: number[]) {
                 text
                 type="primary"
                 size="tiny"
-                class="rounded-md hover:bg-surface-muted!"
+                class="h-6! w-6! rounded-md hover:bg-surface-muted!"
                 @click="mode = 'view'"
               >
                 完成
@@ -151,13 +151,13 @@ function handleSort(parentId: number | null, ids: number[]) {
             <n-button
               text
               size="tiny"
-              class="rounded-md hover:bg-surface-muted!"
+              class="h-6! w-6! rounded-md hover:bg-surface-muted!"
               title="收起分类"
               @click="toggle"
             >
               <ui-icon
                 name="chevron-left"
-                :size="16"
+                :size="14"
               />
             </n-button>
           </span>
