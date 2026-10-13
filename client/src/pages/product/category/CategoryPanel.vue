@@ -189,12 +189,12 @@ function handleSort(parentId: number | null, ids: number[]) {
       </div>
     </div>
 
-    <!-- 收起态：贴最左缘的竖排拉手（悬浮在内容区上，零布局占位） -->
+    <!-- 收起态：贴最左缘垂直居中的竖排拉手（抽屉拉手惯例位；悬浮在页面左缘留白槽内，零布局占位） -->
     <button
       v-if="collapsed"
       type="button"
       title="展开分类"
-      class="absolute left-0 top-20 z-10 flex flex-col items-center gap-1.5 rounded-r-md border border-l-0 border-line-weak bg-surface px-1 py-2.5 text-muted shadow-sm hover:text-primary"
+      class="absolute left-0 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-r-md border border-l-0 border-line-weak bg-surface px-1 py-2.5 text-muted shadow-sm hover:text-primary"
       @click="toggle"
     >
       <ui-icon
