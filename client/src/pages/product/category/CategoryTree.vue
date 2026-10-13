@@ -203,10 +203,9 @@ function renderSuffix({ option }: { option: TreeOption }) {
     :vertical-rail-style="{ right: '-8px' }"
   >
     <!-- 选中/悬停高亮改画在 .n-tree-node 整行（含缩进）上，铺满面板宽度；
-         naive 默认只画在内层 content 上，故内层置透明；naive 样式未分层，需 ! 压过。
-         选中 = 主色浅底 + 主色字 + 左缘 3px 指示条（样式见底部 scoped）-->
+         naive 默认只画在内层 content 上，故内层置透明；naive 样式未分层，需 ! 压过 -->
     <n-tree
-      class="[&_.n-tree-node]:relative [&_.n-tree-node]:rounded-md [&_.n-tree-node]:min-h-[34px] [&_.n-tree-node--selected]:bg-primary-bg! [&_.n-tree-node--selected_.n-tree-node-content]:bg-transparent! [&_.n-tree-node--selected_.n-tree-node-content\_\_text]:text-primary! [&_.n-tree-node--selected_.n-tree-node-content\_\_text]:font-medium! [&_.n-tree-node:not(.n-tree-node--selected):hover]:bg-surface-muted! [&_.n-tree-node:hover_.n-tree-node-content]:bg-transparent! [&_.n-tree-node-content\_\_text]:min-w-0! [&_.n-tree-node-content\_\_text]:whitespace-nowrap! [&_.n-tree-node-content\_\_text]:overflow-hidden! [&_.n-tree-node-content\_\_text]:text-ellipsis!"
+      class="[&_.n-tree-node]:rounded-md [&_.n-tree-node]:min-h-[34px] [&_.n-tree-node--selected]:bg-primary-bg! [&_.n-tree-node--selected_.n-tree-node-content]:bg-transparent! [&_.n-tree-node--selected_.n-tree-node-content\_\_text]:text-primary! [&_.n-tree-node--selected_.n-tree-node-content\_\_text]:font-medium! [&_.n-tree-node:not(.n-tree-node--selected):hover]:bg-surface-muted! [&_.n-tree-node:hover_.n-tree-node-content]:bg-transparent! [&_.n-tree-node-content\_\_text]:min-w-0! [&_.n-tree-node-content\_\_text]:whitespace-nowrap! [&_.n-tree-node-content\_\_text]:overflow-hidden! [&_.n-tree-node-content\_\_text]:text-ellipsis!"
       :data="options"
       block-node
       :indent="12"
@@ -225,17 +224,3 @@ function renderSuffix({ option }: { option: TreeOption }) {
     />
   </n-scrollbar>
 </template>
-
-<style scoped>
-/* 选中行左缘 3px 主色指示条（.n-tree-node 已在变体链上置 relative） */
-:deep(.n-tree-node--selected)::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: var(--bp-radius-xs);
-  background: var(--color-primary);
-}
-</style>
