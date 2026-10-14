@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { signedMoneyDtoSchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 客户（REQUIREMENTS 3.1 / 5.7）：
 // 名称唯一防重；删除保护：被销售单/退换货单引用 → FK 兜底。
-// 2026-10-04 精简：供应商半边随采购/资金域退役；客户不再有期初欠款/信用额度/
-// 实时余额（资金域推导）与账龄/对账单——客户档案只服务销售归属与开票抬头。
+// 2026-10-04 精简：供应商半边随采购/资金域退役。
+// 2026-10-13 资金往来回归：列表行带欠款余额（赊账应收 − 退货 − 收款，全流水推导
+// 零存储，见 fund.ts）+ 「有欠款」筛选。
 // ---------------------------------------------------------------------------
 
 // ---------------- 客户 ----------------
@@ -37,12 +39,17 @@ export const CustomerDtoSchema = z.object({
   bankAccount: z.string().nullable(),
   remark: z.string().nullable(),
   createdAt: z.string(),
+  /** 欠款余额（2026-10-13 资金往来回归）：赊账应收 − 退货 − 收款，全流水推导零存储；
+   *  可负（预收/多收）→ 带符号 DTO。仅列表返回（详情走 /fund/customer-ledger） */
+  balance: signedMoneyDtoSchema().optional(),
 });
 
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
 export const CustomerListQuerySchema = PageQuerySchema.extend({
   keyword: z.string().optional(),
+  /** 有欠款（2026-10-13 资金往来回归）：余额 > 0 的客户（催账清单一键拉出） */
+  hasDebt: z.boolean().optional(),
   /** 状态筛选：开单候选下拉等"新引用"场景传 enabled；缺省 = 全部（含停用，档案管理视角） */
   status: z.enum(['enabled', 'disabled']).optional(),
 });

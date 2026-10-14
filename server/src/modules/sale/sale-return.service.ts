@@ -330,13 +330,16 @@ export class SaleReturnService {
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const { returnNo, createdId } = await this.prisma.$transaction(async (tx) => {
+        const { returnNo, createdId, settlement } = await this.prisma.$transaction(async (tx) => {
+          // 结算方式（2026-10-13 资金往来回归）：关联原单继承原单结算（赊账退货冲减
+          // 客户往来余额）；无关联默认现结，散客钳制现结（无主之债不设）
+          let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
           if (dto.salesOrderId != null) {
             // 原单存在且未作废（硬拦：挂作废单无业务语义）；普通读即可——超退已降级为提示，
             // 此处不再承担正确性防线
             const so = await tx.salesOrder.findUnique({
               where: { id: BigInt(dto.salesOrderId) },
-              select: { status: true },
+              select: { status: true, settlement: true },
             });
             if (!so) {
               throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的原销售单不存在');
@@ -344,6 +347,7 @@ export class SaleReturnService {
             if (so.status === SALES_ORDER_STATUS.CANCELLED) {
               throw new BizException(ERR.ORDER.NOT_EDITABLE, '原销售单已作废，不可退货');
             }
+            settlement = so.settlement;
           }
           const returnNo = await nextOrderNo(tx, 'sale_return_orders', 'TH');
           const created = await tx.saleReturnOrder.create({
@@ -352,6 +356,7 @@ export class SaleReturnService {
               salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
               customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
               status: 'completed',
+              settlement,
               returnAmount: moneyText(returnAmount),
               returnDate: parseDate(dto.returnDate),
               remark: dto.remark,
@@ -391,25 +396,26 @@ export class SaleReturnService {
               operatorId: Number(operator.sub),
             });
           }
-          return { returnNo, createdId: created.id };
+          return { returnNo, createdId: created.id, settlement };
         });
-        await this.opLog.log({
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.SALE,
-          action: LOG_ACTIONS.SALES_RETURN_CREATE,
-          targetId: createdId,
-          targetDesc: `退货单 ${returnNo}`,
-          detail: {
-            returnAmount: moneyText(returnAmount),
-            returnDate: dto.returnDate,
-            salesOrderId: dto.salesOrderId,
-            // 超退放行痕迹（灵活退货模型 2026-10-10）：确认弹层后的提交恒 true
-            confirmOverReturn: dto.confirmOverReturn || undefined,
-          },
-          ip,
-        });
-        return { returnNo, id: Number(createdId) };
+          await this.opLog.log({
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.SALE,
+            action: LOG_ACTIONS.SALES_RETURN_CREATE,
+            targetId: createdId,
+            targetDesc: `退货单 ${returnNo}`,
+            detail: {
+              returnAmount: moneyText(returnAmount),
+              returnDate: dto.returnDate,
+              salesOrderId: dto.salesOrderId,
+              settlement,
+              // 超退放行痕迹（灵活退货模型 2026-10-10）：确认弹层后的提交恒 true
+              confirmOverReturn: dto.confirmOverReturn || undefined,
+            },
+            ip,
+          });
+          return { returnNo, id: Number(createdId), settlement };
       } catch (e) {
         lastErr = e;
         if (!isUniqueConflict(e)) throw e;
@@ -487,6 +493,8 @@ export class SaleReturnService {
         where: { id: BigInt(dto.id) },
         data: {
           customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+          // 结算方式可编辑纠错（事实修正）；散客钳制现结
+          settlement: dto.customerId == null ? 'cash' : dto.settlement,
           returnAmount: moneyText(returnAmount),
           returnDate: parseDate(dto.returnDate),
           remark: dto.remark,
@@ -676,6 +684,8 @@ export class SaleReturnService {
       customerId: row.customerId != null ? Number(row.customerId) : null,
       customerName: row.customer?.name ?? null,
       status: row.status,
+      // 结算方式（2026-10-13 资金往来回归）：赊账退货冲减客户往来余额
+      settlement: row.settlement,
       returnAmount: moneyText(row.returnAmount),
       returnDate: formatDate(row.returnDate),
       printed: row.printed,

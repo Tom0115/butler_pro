@@ -15,7 +15,7 @@ export const USER_STATUS = {
 export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
 
 /** 操作日志模块（开放集合：随里程碑扩充；2026-10-04 资金随域退役历史日志行仍可展示；
- *  2026-10-13 采购随采购域最小回归恢复） */
+ *  2026-10-13 采购/资金往来随域最小回归恢复） */
 export const LOG_MODULES = {
   AUTH: 'auth',
   SYSTEM: 'system',
@@ -23,6 +23,7 @@ export const LOG_MODULES = {
   PARTNER: 'partner',
   SALE: 'sale',
   PURCHASE: 'purchase',
+  FUND: 'fund',
   INVENTORY: 'inventory',
 } as const;
 
@@ -35,6 +36,7 @@ export const LOG_MODULE_NAMES: Record<LogModule, string> = {
   partner: '往来单位',
   sale: '销售',
   purchase: '进货',
+  fund: '资金',
   inventory: '库存',
 };
 
@@ -84,6 +86,8 @@ export const LOG_ACTIONS = {
   PURCHASE_CREATE: 'purchase_create',
   PURCHASE_UPDATE: 'purchase_update',
   PURCHASE_CANCEL: 'purchase_cancel',
+  FUND_PAYMENT_CREATE: 'fund_payment_create',
+  FUND_PAYMENT_CANCEL: 'fund_payment_cancel',
   STOCKTAKE_CREATE: 'stocktake_create',
   STOCKTAKE_SAVE: 'stocktake_save',
   STOCKTAKE_CONFIRM: 'stocktake_confirm',
@@ -133,6 +137,8 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   purchase_create: '新建进货单',
   purchase_update: '编辑进货单',
   purchase_cancel: '作废进货单',
+  fund_payment_create: '录收款',
+  fund_payment_cancel: '作废收款',
   stocktake_create: '新建盘点单',
   stocktake_save: '录入实盘',
   stocktake_confirm: '确认盘点',

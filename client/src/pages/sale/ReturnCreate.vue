@@ -97,6 +97,9 @@ const taxRateSuggest = tradeTaxSuggest();
 // ---------------- 单据头：原销售单（远程搜索）+ 客户 ----------------
 const salesOrderId = ref<number | null>(null);
 const customerId = ref<number | null>(null);
+// 结算方式（2026-10-13 资金往来回归）：关联原单时继承原单结算（赊账退货冲减客户往来
+// 余额），无关联默认现结；散客钳制现结
+const settlement = ref<'cash' | 'credit'>('cash');
 const remark = ref('');
 // 退货日期（业务日期，2026-10-09 对齐销售 saleDate）：默认今天，可补录昨天退的单；
 // 不算草稿判据（默认值即合法值，与 POS 的 saleDate 同口径）
@@ -190,6 +193,7 @@ async function loadOrder(id: number) {
   const d = await salesApi.salesDetail({ id });
   salesOrderId.value = id;
   customerId.value = d.customerId;
+  settlement.value = d.settlement ?? 'cash';
   ensureOrderOption(id, `${d.orderNo}（${d.customerName ?? '散客'}）`);
   const items = d.items ?? [];
   if (items.length === 0) {
@@ -298,6 +302,7 @@ const editTarget = ref<{ id: number; returnNo: string; updatedAt: string } | nul
 
 function applyReturnDetail(d: Awaited<ReturnType<typeof saleReturnApi.saleReturnDetail>>) {
   customerId.value = d.customerId;
+  settlement.value = d.settlement ?? 'cash';
   remark.value = d.remark ?? '';
   if (d.salesOrderId != null) {
     salesOrderId.value = d.salesOrderId;
@@ -391,6 +396,7 @@ const submitMut = useMutation({
       remark: remark.value.trim() || null,
       confirmOverReturn: vars.confirmOverReturn,
       items: returnItemsOf(filled.value),
+      settlement: customerId.value == null ? 'cash' : settlement.value,
     };
     if (sourceMode.value === 'edit' && editTarget.value != null) {
       return saleReturnApi.saleReturnUpdate({
@@ -487,6 +493,7 @@ function resetScene() {
   remark.value = '';
   editTarget.value = null;
   returnDate.value = dayjs().format('YYYY-MM-DD');
+  settlement.value = 'cash';
 }
 
 function clearAll() {
@@ -557,6 +564,15 @@ onMounted(() => void searchOrders(''));
             value-format="yyyy-MM-dd"
             type="date"
           />
+        </field-row>
+        <field-row label="结算">
+          <span
+            class="inline-flex items-center rounded-xs px-2 py-0.5 text-xs"
+            :class="settlement === 'credit' ? 'bg-warning/10 text-warning' : 'bg-surface-muted text-muted'"
+            title="赊账退货冲减客户往来余额（关联原单自动继承）"
+          >
+            {{ settlement === 'credit' ? '赊账（冲减往来）' : '现结' }}
+          </span>
         </field-row>
         <!-- 编辑横幅（对齐 POS 编辑态）：单号徽标 + 修单语义提示 -->
         <span

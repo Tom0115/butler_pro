@@ -5,6 +5,7 @@ import {
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
+  type Settlement,
 } from '@butler/api-contracts';
 import type {
   SaleLastPriceQuery,
@@ -278,6 +279,8 @@ export class SaleService {
               orderNo,
               customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
               status: 'completed',
+              // 结算方式（2026-10-13 资金往来回归）：散客服务端钳制现结——无主之债不设
+              settlement: dto.customerId == null ? 'cash' : dto.settlement,
               totalAmount,
               taxTotal,
               discountAmount: discount,
@@ -384,6 +387,8 @@ export class SaleService {
         where: { id: BigInt(dto.id) },
         data: {
           customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+          // 结算方式可编辑纠错（事实修正）；散客钳制现结
+          settlement: dto.customerId == null ? 'cash' : dto.settlement,
           totalAmount,
           taxTotal,
           discountAmount: discount,
@@ -740,6 +745,7 @@ export class SaleService {
     customerId: bigint | null;
     customer: { name: string } | null;
     status: string;
+    settlement: Settlement;
     totalAmount: DecInput;
     taxTotal: DecInput;
     discountAmount: DecInput;
@@ -759,6 +765,7 @@ export class SaleService {
       customerId: r.customerId != null ? Number(r.customerId) : null,
       customerName: r.customer?.name ?? null,
       status: r.status,
+      settlement: r.settlement,
       totalAmount: moneyText(r.totalAmount),
       taxTotal: moneyText(r.taxTotal),
       discountAmount: moneyText(r.discountAmount),

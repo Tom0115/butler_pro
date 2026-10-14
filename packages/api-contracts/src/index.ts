@@ -24,6 +24,7 @@ export * from './product/index.js';
 export * from './partner.js';
 export * from './sales.js';
 export * from './purchase.js';
+export * from './fund.js';
 export * from './inventory.js';
 export * from './report.js';
 export * from './health.js';

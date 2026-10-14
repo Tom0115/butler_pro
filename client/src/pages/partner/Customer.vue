@@ -20,20 +20,24 @@ import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { tagDisabled } from '@/styles/tokens';
+import { money } from '@/utils/format';
 import CustomerDetailDrawer from './CustomerDetailDrawer.vue';
+import FundPaymentModal from './FundPaymentModal.vue';
 
 // 停用 Tag 专属灰：与其他列表口径统一（此前是独有的深色 chip，2026-10-04 归一）
 const DISABLED_TAG_COLOR = tagDisabled;
 
 /**
- * 客户管理（REQUIREMENTS 3.1/5.7）：筛选（搜索 + 状态）+ 批量删除 + 操作列
+ * 客户管理（REQUIREMENTS 3.1/5.7）：筛选（搜索 + 状态 + 有欠款）+ 批量删除 + 操作列
  * （查看详情/更多：修改、删除）；新增/编辑跳 PartnerForm 页面表单；名称唯一由后端拦截。
- * 2026-10-04 精简：欠款筛选/欠款列/收款/对账随资金域退役。
+ * 2026-10-13 资金往来回归：欠款余额列/有欠款筛选/收款入口（收款按客户记总数不核销，
+ * 余额全流水推导零存储）。
  */
 const router = useRouter();
 const queryClient = useQueryClient();
 const { has } = usePermission();
 const canManage = has('partner.manage');
+const canFund = has('fund.manage');
 
 // ---------------- 列表状态（搜索为"草稿 + 应用"两态，回车才生效） ----------------
 const keywordsDraft = ref('');
@@ -48,6 +52,12 @@ const statusOptions = [
   { label: '启用', value: 'enabled' },
   { label: '停用', value: 'disabled' },
 ];
+// 有欠款筛选（2026-10-13 资金往来回归）：余额 > 0 的客户（催账清单一键拉出），即改即查
+const hasDebt = ref(false);
+function onHasDebt(v: boolean) {
+  hasDebt.value = v;
+  setPage(1);
+}
 function onFilterChange() {
   setPage(1);
 }
@@ -58,17 +68,27 @@ function applySearch() {
 }
 
 const listQuery = useQuery({
-  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, statusFilter }],
+  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, statusFilter, hasDebt }],
   queryFn: () =>
     partnerApi.customerList({
       page: page.value,
       pageSize: pageSize.value,
       keyword: keywords.value || undefined,
       status: statusFilter.value === ALL_STATUS ? undefined : statusFilter.value,
+      hasDebt: hasDebt.value || undefined,
     }),
   placeholderData: (prev) => prev,
 });
 const { data: listData, isFetching, refetch } = listQuery;
+
+// ---------------- 收款（fund.manage）：客户级事实，不做单据核销 ----------------
+
+const paymentTarget = ref<CustomerDto | null>(null);
+const paymentModalShow = ref(false);
+function openPayment(row: CustomerDto) {
+  paymentTarget.value = row;
+  paymentModalShow.value = true;
+}
 
 // ---------------- 新增 / 编辑：跳独立页面表单 ----------------
 function openCreate() {
@@ -188,12 +208,14 @@ function onMoreAction(row: CustomerDto, key: string | number) {
 const columns = computed<ProColumn[]>(() => [
   { key: 'name', title: '客户名称', width: 200 },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
+  // 欠款余额（2026-10-13 资金往来回归）：正红=客户欠 / 负=预收 / 0 弱色
+  { key: 'balance', title: '欠款余额', width: 110, align: 'right', slot: 'balance' },
   { key: 'contact', title: '联系人', width: 100, format: (row) => String(row.contact ?? '') },
   { key: 'phone', title: '联系电话', width: 130, format: (row) => String(row.phone ?? '') },
   { key: 'email', title: '邮箱', width: 170, format: (row) => String(row.email ?? '') },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   ...(canManage
-    ? [{ key: 'actions', title: '操作', width: 190, align: 'center' as const, fixed: 'right' as const, slot: 'actions' }]
+    ? [{ key: 'actions', title: '操作', width: 230, align: 'center' as const, fixed: 'right' as const, slot: 'actions' }]
     : []),
 ]);
 
@@ -226,6 +248,12 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
             @update:value="onFilterChange"
           />
         </field-row>
+        <n-checkbox
+          :checked="hasDebt"
+          @update:checked="onHasDebt"
+        >
+          有欠款
+        </n-checkbox>
       </div>
     </template>
     <template #toolbar>
@@ -298,11 +326,28 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
           {{ CUSTOMER_STATUS_NAMES[row.status as 'enabled' | 'disabled'] }}
         </n-tag>
       </template>
+      <template #balance="{ row }">
+        <span
+          class="tabular-nums"
+          :class="Number((row as CustomerDto).balance ?? 0) > 0 ? 'font-medium text-error' : 'text-weak'"
+        >
+          {{ money((row as CustomerDto).balance ?? '0.00') }}
+        </span>
+      </template>
       <template
         v-if="canManage"
         #actions="{ row }"
       >
         <span class="inline-flex gap-3">
+          <n-button
+            v-if="canFund"
+            text
+            type="primary"
+            size="small"
+            @click="openPayment(row as CustomerDto)"
+          >
+            收款
+          </n-button>
           <n-button
             text
             type="primary"
@@ -332,6 +377,16 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
       :detail-row="detailRow"
       @close="detailRow = null"
       @edit="openEdit"
+    />
+
+    <fund-payment-modal
+      v-model:show="paymentModalShow"
+      :customer-id="paymentTarget?.id ?? null"
+      :customer-name="paymentTarget?.name ?? null"
+      @saved="() => {
+        queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+        queryClient.invalidateQueries({ queryKey: ['fund'] });
+      }"
     />
   </list-shell>
 </template>

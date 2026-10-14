@@ -26,12 +26,21 @@ enum SalesInvoiceType {
   special
 }
 
+// 结算方式（2026-10-13 资金往来回归）：cash 现结（当场两清，不进客户往来余额）/
+// credit 赊账（进客户往来余额等收款冲抵）。标记是成交方式的事实，可编辑纠错，
+// 不随收款自动变化（收款在客户往来账冲抵，与单据解耦）
+enum SettlementType {
+  cash
+  credit
+}
+
 model SalesOrder {
   id             BigInt           @id @default(autoincrement())
   orderNo        String           @unique @map("order_no") @db.VarChar(32) // XS20260903-0001
   customerId     BigInt?          @map("customer_id") // 空 = 散客
   customer       Customer?        @relation(fields: [customerId], references: [id])
   status         SalesOrderStatus @default(completed) // 两态：completed/cancelled（pending 死值见枚举注释）
+  settlement     SettlementType   @default(cash) // 结算方式（2026-10-13 资金往来回归）：赊账进客户往来余额
   totalAmount    Decimal          @map("total_amount") @db.Decimal(12, 2) // 折后净额（应收 = Σ行(金额+税额) − 优惠，价税合计口径）
   taxTotal       Decimal          @default(0) @map("tax_total") @db.Decimal(12, 2) // 税额合计快照 = Σ行税额（2026-09-26；报表/开票参考免 join；可由明细重算校验）
   discountAmount Decimal          @default(0) @map("discount_amount") @db.Decimal(12, 2) // 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount
@@ -104,6 +113,7 @@ model SaleReturnOrder {
   customerId     BigInt?          @map("customer_id") // 散客退货可为空
   customer       Customer?        @relation(fields: [customerId], references: [id])
   status         SaleReturnStatus @default(completed)
+  settlement     SettlementType   @default(cash) // 结算方式（2026-10-13 资金往来回归）：赊账退货冲减客户往来余额（关联原单继承）
   returnAmount   Decimal          @map("return_amount") @db.Decimal(12, 2) // 退款金额合计 = Σ行(金额 + 税额)，价税合计口径
   returnDate     DateTime         @map("return_date") @db.Date // 退货日期（业务日期可补录，2026-10-09 对齐销售 saleDate；列表日期窗按此过滤）
   printed        Boolean          @default(false) // 凭证打印状态（2026-10-09）：打印动作回写；作废单不可标记；幂等

@@ -26,6 +26,7 @@ model Customer {
   updatedAt        DateTime          @updatedAt @map("updated_at")
   salesOrders      SalesOrder[]
   saleReturnOrders SaleReturnOrder[]
+  payments         Payment[]
 
   @@map("customers")
 }

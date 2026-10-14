@@ -114,6 +114,15 @@ const pay = reactive<PayForm>({
 
 const remark = ref('');
 const saleDate = ref(dayjs().format('YYYY-MM-DD'));
+// 结算方式（2026-10-13 资金往来回归）：现结（默认，当场两清不进往来）/ 赊账（进客户
+// 往来余额等收款冲抵）。散客禁赊账（无主之债不设，切回散客自动复位现结）
+const settlement = ref<'cash' | 'credit'>('cash');
+watch(
+  () => pay.customerId,
+  (v) => {
+    if (v == null) settlement.value = 'cash';
+  },
+);
 
 const {
   lines,
@@ -311,6 +320,7 @@ const submitMut = useMutation({
       remark: remark.value.trim() || null,
       discountAmount: discountValue.value,
       items: saleItemsOf(filled.value),
+      settlement: pay.customerId == null ? 'cash' : settlement.value,
     };
     // 编辑模式走 update（冲正重出 + 乐观锁），其余（新单/复制）一律 create
     return sourceMode.value === 'edit'
@@ -380,6 +390,7 @@ function resetScene() {
   pay.discountAmount = null;
   remark.value = '';
   saleDate.value = dayjs().format('YYYY-MM-DD');
+  settlement.value = 'cash';
 }
 
 // tabKey 单实例换单守卫（2026-10-09 页签归一定稿）：页签归一后新单/复制/编辑三模式共享
@@ -439,6 +450,7 @@ watch(
     pay.discountAmount = fill.discountAmount;
     remark.value = fill.remark;
     taxVisible.value = fill.taxVisible;
+    settlement.value = d.settlement ?? 'cash';
     if (sourceMode.value === 'edit') {
       saleDate.value = d.saleDate;
       editOrderNo.value = d.orderNo;
@@ -678,6 +690,30 @@ function clearAll() {
           >
             （商品：{{ money(invoiceRef.net) }} ｜ 税钱：{{ money(invoiceRef.tax) }}）
           </div>
+        </field-row>
+        <field-row
+          label="结算"
+          label-width="84px"
+        >
+          <n-button-group size="small">
+            <n-button
+              :type="settlement === 'cash' ? 'primary' : 'default'"
+              @click="settlement = 'cash'"
+            >
+              现结
+            </n-button>
+            <n-button
+              :type="settlement === 'credit' ? 'primary' : 'default'"
+              :disabled="pay.customerId == null"
+              :title="pay.customerId == null ? '散客不支持赊账，选客户后可挂账' : '挂账待收，进客户往来余额'"
+              @click="settlement = 'credit'"
+            >
+              赊账
+            </n-button>
+          </n-button-group>
+          <span class="ml-2 text-xs text-muted">
+            {{ settlement === 'credit' ? '挂账待收，进客户往来余额' : '当场两清，不进往来' }}
+          </span>
         </field-row>
         <field-row
           label="备注"

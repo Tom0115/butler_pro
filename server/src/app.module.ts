@@ -11,6 +11,7 @@ import { ProductModule } from './modules/product/product.module.js';
 import { PartnerModule } from './modules/partner/partner.module.js';
 import { SaleModule } from './modules/sale/sale.module.js';
 import { PurchaseModule } from './modules/purchase/purchase.module.js';
+import { FundModule } from './modules/fund/fund.module.js';
 import { ReportModule } from './modules/report/report.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard.js';
@@ -26,6 +27,7 @@ import { HealthController } from './modules/health/health.controller.js';
     PartnerModule,
     SaleModule,
     PurchaseModule,
+    FundModule,
     ReportModule,
   ],
   controllers: [HealthController],

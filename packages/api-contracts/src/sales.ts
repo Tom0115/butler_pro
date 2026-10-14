@@ -7,6 +7,7 @@ import {
   taxRateSchema,
   DEFAULT_TAX_RATE,
 } from './money.js';
+import { settlementSchema } from './fund.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
@@ -97,6 +98,9 @@ export const SalesOrderDtoSchema = z.object({
   discountAmount: moneyDtoSchema(),
   /** 开票状态（推导不落库，2026-10-08 标记终版）：none 未开票 / invoiced 已开票 */
   invoiceStatus: z.enum(['none', 'invoiced']),
+  /** 结算方式（2026-10-13 资金往来回归：现结/赊账二分——赊账进客户往来余额等收款
+   *  冲抵，现结当场两清不进余额。标记是成交方式的事实，可编辑纠错，不随收款自动变化） */
+  settlement: settlementSchema(),
   saleDate: z.string(),
   completedAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
@@ -186,6 +190,8 @@ export const SalesCreateSchema = z.object({
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
   discountAmount: amount('整单优惠必须是数字').default('0'),
+  /** 结算方式（2026-10-13 资金往来回归，默认现结；散客服务端钳制现结——无主之债不设） */
+  settlement: settlementSchema().default('cash'),
 });
 
 export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
@@ -199,6 +205,7 @@ export const SalesUpdateSchema = z.object({
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计） */
   discountAmount: amount('整单优惠必须是数字').default('0'),
+  settlement: settlementSchema().default('cash'),
   expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
 });
 export type SalesUpdateDto = z.infer<typeof SalesUpdateSchema>;
@@ -359,6 +366,8 @@ export const SaleReturnDtoSchema = z.object({
   canCancel: z.boolean(),
   /** 未作废随时可编辑（铁律 10，2026-10-10 对齐销售单） */
   canEdit: z.boolean(),
+  /** 结算方式（2026-10-13 资金往来回归）：赊账退货冲减客户往来余额 */
+  settlement: settlementSchema(),
   items: z.array(SaleReturnItemDtoSchema),
 });
 
@@ -416,6 +425,9 @@ export const SaleReturnCreateSchema = z.object({
   /** 超退确认：关联原单且超出 可退余量 = 原售量 − 已退量 时，首提被 RETURN_QTY_EXCEEDED
    *  拒回，前端确认后置 true 重提放行（操作日志留痕"超额退货"） */
   confirmOverReturn: z.boolean().default(false),
+  /** 结算方式（2026-10-13 资金往来回归）：关联原单时前端带出原单结算（服务端兜底继承），
+   *  无关联默认现结；赊账退货冲减客户往来余额 */
+  settlement: settlementSchema().default('cash'),
 });
 export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
 
@@ -437,6 +449,8 @@ export const SaleReturnUpdateSchema = z.object({
   remark: z.string().max(500).nullable().default(null),
   items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退货明细'),
   confirmOverReturn: z.boolean().default(false),
+  /** 结算方式（资金往来回归）：编辑可纠错，缺省保持现结（服务端保留已有值优先） */
+  settlement: settlementSchema().default('cash'),
   expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
 });
 export type SaleReturnUpdateDto = z.infer<typeof SaleReturnUpdateSchema>;

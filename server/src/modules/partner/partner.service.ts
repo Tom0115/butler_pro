@@ -14,6 +14,7 @@ import type {
   CustomerSaveDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FundService } from '../fund/fund.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -33,14 +34,20 @@ export class PartnerService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
+    private readonly fund: FundService,
   ) {}
 
   // ---------------- 客户 ----------------
 
-  /** 客户列表：关键词/状态走 SQL，标准分页 */
+  /** 客户列表：关键词/状态走 SQL，标准分页；
+   *  「有欠款」筛选（2026-10-13 资金往来回归）= 余额（赊账应收−退货−收款）> 0 的客户；
+   *  行余额经 fund.balancesOf 批量推导（零存储，详见 fund-aggregates.ts） */
   async customerList(query: CustomerListQuery) {
+    const hasDebt = query.hasDebt === true;
+    const debtIds = hasDebt ? await this.fund.debtCustomerIds() : null;
     const where = {
       ...(query.status ? { status: query.status } : {}),
+      ...(debtIds ? { id: { in: debtIds.map((v) => BigInt(v)) } } : {}),
       ...(query.keyword
         ? {
             OR: [
@@ -60,7 +67,12 @@ export class PartnerService {
       }),
       this.prisma.customer.count({ where }),
     ]);
-    return { list: rows.map((r) => this.toCustomerDto(r)), total };
+    // 余额批量推导（仅本页行，三次分组查询无 N+1）
+    const balances = await this.fund.balancesOf(rows.map((r) => r.id));
+    return {
+      list: rows.map((r) => this.toCustomerDto(r, balances.get(Number(r.id)))),
+      total,
+    };
   }
 
   /**
@@ -336,7 +348,7 @@ export class PartnerService {
     bankAccount: string | null;
     remark: string | null;
     createdAt: Date;
-  }): CustomerDto {
+  }, balance?: string): CustomerDto {
     return {
       id: Number(r.id),
       name: r.name,
@@ -351,6 +363,8 @@ export class PartnerService {
       bankAccount: r.bankAccount,
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),
+      // 欠款余额（2026-10-13 资金往来回归）：仅列表返回（详情走 /fund/customer-ledger）
+      balance,
     };
   }
 }
