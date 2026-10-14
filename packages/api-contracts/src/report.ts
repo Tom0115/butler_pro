@@ -5,8 +5,9 @@ import { moneyDtoSchema, quantityDtoSchema } from './money.js';
 
 // ---------------------------------------------------------------------------
 // 报表契约（REQUIREMENTS 3.6 / A1）：
-// - 库存变动汇总（时间段 × 商品，纯数量口径）：期初/销售出库/退货净/调整盘盈亏/期末
-//   （2026-10-04 精简：采购域与均价估值退役，金额列删除）
+// - 库存变动汇总（时间段 × 商品，纯数量口径）：期初/采购入库/销售出库/退货净/调整盘盈亏/
+//   期末（2026-10-04 精简采购域退役金额列删除；2026-10-13 采购域最小回归恢复"采购入库"
+//   数量列——purchase_in 流水不进报表则期末恒等式破，必联动机口）
 // - 销售报表（日/商品/客户）：单数/销售额/其中税额
 //   （成本/毛利与支付方式维度随资金域/成本体系退役）
 // 日期入参均为 YYYY-MM-DD，含当天（end 以 < end+1day 计算）。
@@ -19,6 +20,8 @@ export const InventorySummaryRowSchema = z.object({
   productName: z.string(),
   unitName: z.string().nullable(),
   openingQty: quantityDtoSchema(),
+  /** 采购入库（2026-10-13 采购域最小回归）：purchase_in 流水带符号合计（恒正数展示） */
+  purchaseIn: quantityDtoSchema(),
   saleOut: quantityDtoSchema(),
   returnNet: quantityDtoSchema(),
   adjustNet: quantityDtoSchema(), // 负 = 盘亏/报损为主

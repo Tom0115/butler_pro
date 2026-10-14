@@ -1,7 +1,9 @@
 // ---------------------------------------------------------------------------
 // 权限码（见需求文档 5.7 权限矩阵）
-// 2026-10-04 精简：删采购/资金域与成本毛利报表（purchase.view/manage、fund.view/pay、
-// report.profit 五码随域退役）；product.cost 保留——继续守商品进货价的可见与可写。
+// 2026-10-04 精简：删采购/资金域与成本毛利报表（fund.view/pay、report.profit 三码随域
+// 退役）；product.cost 保留——继续守商品进货价的可见与可写。
+// 2026-10-13 采购域最小回归：purchase.view/manage 两码回归（进货单开单/编辑/作废/查看，
+// 仅管理员——进货金额即成本信息，店员默认不开放）。
 // ---------------------------------------------------------------------------
 
 export const PERMISSION_CODES = [
@@ -13,6 +15,8 @@ export const PERMISSION_CODES = [
   'partner.manage',
   'sale.pos',
   'sale.void',
+  'purchase.view',
+  'purchase.manage',
   'inventory.view',
   'inventory.stocktake',
   'inventory.adjust',

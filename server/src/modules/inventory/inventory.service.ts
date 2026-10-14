@@ -349,7 +349,9 @@ export class InventoryService {
     const saleIds = rows.filter((r) => isSaleRef(r.bizType) && r.bizId != null).map((r) => r.bizId!);
     const returnIds = rows.filter((r) => r.bizType === 'sale_return' && r.bizId != null).map((r) => r.bizId!);
     const stocktakeIds = rows.filter((r) => r.bizType === 'stocktake' && r.bizId != null).map((r) => r.bizId!);
-    const [sales, returns, stocktakings] = await Promise.all([
+    // 采购入库（2026-10-13 采购域最小回归）：带出进货单号（供应商不进客户列——列语义是客户）
+    const purchaseIds = rows.filter((r) => r.bizType === 'purchase_in' && r.bizId != null).map((r) => r.bizId!);
+    const [sales, returns, stocktakings, purchases] = await Promise.all([
       saleIds.length
         ? this.prisma.salesOrder.findMany({
             where: { id: { in: saleIds } },
@@ -365,11 +367,15 @@ export class InventoryService {
       stocktakeIds.length
         ? this.prisma.stocktaking.findMany({ where: { id: { in: stocktakeIds } }, select: { id: true, stocktakeNo: true } })
         : [],
+      purchaseIds.length
+        ? this.prisma.purchaseOrder.findMany({ where: { id: { in: purchaseIds } }, select: { id: true, orderNo: true } })
+        : [],
     ]);
     return {
       sales: new Map(sales.map((s) => [String(s.id), s])),
       returns: new Map(returns.map((r) => [String(r.id), r])),
       stocktakings: new Map(stocktakings.map((s) => [String(s.id), s])),
+      purchases: new Map(purchases.map((p) => [String(p.id), p])),
     };
   }
 
@@ -381,6 +387,7 @@ export class InventoryService {
       sales: Map<string, { orderNo: string; customer: { name: string } | null }>;
       returns: Map<string, { returnNo: string; customer: { name: string } | null }>;
       stocktakings: Map<string, { stocktakeNo: string }>;
+      purchases: Map<string, { orderNo: string }>;
     },
   ) {
     const sale = r.bizId != null && ['sale_out', 'reverse'].includes(r.bizType)
@@ -388,6 +395,7 @@ export class InventoryService {
       : undefined;
     const returnOrder = r.bizType === 'sale_return' && r.bizId != null ? sourceDocs.returns.get(String(r.bizId)) : undefined;
     const stocktake = r.bizType === 'stocktake' && r.bizId != null ? sourceDocs.stocktakings.get(String(r.bizId)) : undefined;
+    const purchase = r.bizType === 'purchase_in' && r.bizId != null ? sourceDocs.purchases.get(String(r.bizId)) : undefined;
     return {
       id: Number(r.id),
       productCode: r.product.code,
@@ -398,7 +406,7 @@ export class InventoryService {
       bizType: r.bizType,
       bizTypeName: INVENTORY_BIZ_TYPE_NAMES[r.bizType as keyof typeof INVENTORY_BIZ_TYPE_NAMES] ?? r.bizType,
       bizId: r.bizId != null ? Number(r.bizId) : null,
-      orderNo: sale?.orderNo ?? returnOrder?.returnNo ?? stocktake?.stocktakeNo ?? null,
+      orderNo: sale?.orderNo ?? returnOrder?.returnNo ?? stocktake?.stocktakeNo ?? purchase?.orderNo ?? null,
       customerName: sale?.customer?.name ?? returnOrder?.customer?.name ?? null,
       remark: r.remark,
       operatorName: r.operator?.name ?? null,

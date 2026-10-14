@@ -79,6 +79,20 @@ export const MENU: MenuDef[] = [
     ],
   },
   {
+    key: '/purchase',
+    label: '进货',
+    icon: 'package-plus',
+    permission: 'purchase.view',
+    modules: [
+      {
+        title: '进货',
+        actions: [
+          { path: '/purchase/list', plus: { path: '/purchase/create', permission: 'purchase.manage' } },
+        ],
+      },
+    ],
+  },
+  {
     key: '/inventory',
     label: '库存',
     icon: 'inbox',

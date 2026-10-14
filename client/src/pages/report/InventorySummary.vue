@@ -10,7 +10,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 
-/** 库存变动汇总（3.6，时间段 × 商品，纯数量口径）：期初/销售出库/退货净/调整盘盈亏/期末 */
+/** 库存变动汇总（3.6，时间段 × 商品，纯数量口径）：期初/采购入库/销售出库/退货净/调整盘盈亏/期末 */
 const range = ref<[string, string]>([
   dayjs().startOf('month').format('YYYY-MM-DD'),
   dayjs().format('YYYY-MM-DD'),
@@ -27,6 +27,7 @@ const columns: ProColumn[] = [
   { key: 'productName', title: '商品', minWidth: 140 },
   { key: 'unitName', title: '单位', width: 70, align: 'center', format: (row) => String(row.unitName ?? '') },
   { key: 'openingQty', title: '期初数量', width: 100, align: 'right' },
+  { key: 'purchaseIn', title: '采购入库', width: 100, align: 'right' },
   { key: 'saleOut', title: '销售出库', width: 100, align: 'right' },
   { key: 'returnNet', title: '退货净额', width: 100, align: 'right' },
   { key: 'adjustNet', title: '调整盘盈亏', width: 110, align: 'right' },

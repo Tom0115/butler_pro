@@ -9,10 +9,12 @@ import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
 // 预警：低于下限标红 / 高于上限标黄。出入库流水只读（A1 可追溯）。
 // ---------------------------------------------------------------------------
 
-/** 库存流水业务类型（5.3 inventory_records.biz_type；2026-10-04 采购入库/采购退货随采购域退役；
- *  2026-10-09 换货随退换货复合单退役——换货 = 退货单(sale_return) + 新销售单(sale_out)） */
+/** 库存流水业务类型（5.3 inventory_records.biz_type；2026-10-04 采购入库随采购域退役、
+ *  2026-10-13 随采购域最小回归恢复；2026-10-09 换货随退换货复合单退役——换货 =
+ *  退货单(sale_return) + 新销售单(sale_out)） */
 export const INVENTORY_BIZ_TYPES = {
   INIT: 'init', // 期初
+  PURCHASE_IN: 'purchase_in', // 采购入库（2026-10-13 采购域最小回归）
   SALE_OUT: 'sale_out', // 销售出库
   SALE_RETURN: 'sale_return', // 销售退回
   STOCKTAKE: 'stocktake', // 盘点
@@ -26,6 +28,7 @@ export type InventoryBizType =
 /** 库存流水类型中文名 */
 export const INVENTORY_BIZ_TYPE_NAMES: Record<InventoryBizType, string> = {
   init: '期初',
+  purchase_in: '采购入库',
   sale_out: '销售出库',
   sale_return: '销售退回',
   stocktake: '盘点',

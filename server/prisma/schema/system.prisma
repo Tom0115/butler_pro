@@ -34,6 +34,7 @@ model User {
   products              Product[]
   salesOrders           SalesOrder[]
   saleReturnOrders      SaleReturnOrder[]
+  purchaseOrders        PurchaseOrder[]
   createdAt             DateTime              @default(now()) @map("created_at")
   updatedAt             DateTime              @updatedAt @map("updated_at")
   stocktakings          Stocktaking[]

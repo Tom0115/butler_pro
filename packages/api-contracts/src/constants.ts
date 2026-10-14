@@ -14,13 +14,15 @@ export const USER_STATUS = {
 
 export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
 
-/** 操作日志模块（开放集合：随里程碑扩充；2026-10-04 采购/资金随域退役，历史日志行仍可展示） */
+/** 操作日志模块（开放集合：随里程碑扩充；2026-10-04 资金随域退役历史日志行仍可展示；
+ *  2026-10-13 采购随采购域最小回归恢复） */
 export const LOG_MODULES = {
   AUTH: 'auth',
   SYSTEM: 'system',
   PRODUCT: 'product',
   PARTNER: 'partner',
   SALE: 'sale',
+  PURCHASE: 'purchase',
   INVENTORY: 'inventory',
 } as const;
 
@@ -32,6 +34,7 @@ export const LOG_MODULE_NAMES: Record<LogModule, string> = {
   product: '基础资料',
   partner: '往来单位',
   sale: '销售',
+  purchase: '进货',
   inventory: '库存',
 };
 
@@ -78,6 +81,9 @@ export const LOG_ACTIONS = {
   SALES_RETURN_CREATE: 'sale_return_create',
   SALES_RETURN_UPDATE: 'sale_return_update',
   SALES_RETURN_CANCEL: 'sale_return_cancel',
+  PURCHASE_CREATE: 'purchase_create',
+  PURCHASE_UPDATE: 'purchase_update',
+  PURCHASE_CANCEL: 'purchase_cancel',
   STOCKTAKE_CREATE: 'stocktake_create',
   STOCKTAKE_SAVE: 'stocktake_save',
   STOCKTAKE_CONFIRM: 'stocktake_confirm',
@@ -124,6 +130,9 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   sale_return_create: '新增销售退换货',
   sale_return_update: '编辑销售退货单',
   sale_return_cancel: '作废销售退换货',
+  purchase_create: '新建进货单',
+  purchase_update: '编辑进货单',
+  purchase_cancel: '作废进货单',
   stocktake_create: '新建盘点单',
   stocktake_save: '录入实盘',
   stocktake_confirm: '确认盘点',

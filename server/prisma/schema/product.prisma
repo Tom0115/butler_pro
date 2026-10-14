@@ -93,6 +93,7 @@ model Product {
   inventoryRecords InventoryRecord[]
   salesOrderItems  SalesOrderItem[]
   saleReturnItems  SaleReturnItem[]
+  purchaseItems    PurchaseItem[]
   createdAt        DateTime    @default(now()) @map("created_at")
   updatedAt        DateTime    @updatedAt @map("updated_at")
   stocktakingItems StocktakingItem[]
