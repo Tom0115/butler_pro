@@ -103,6 +103,13 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
 
+**63 @tanstack/vue-query v5 useQuery 返回「普通对象 + 自定义 ref」——模板嵌套取 `query.data` 不自动解包，表格静默空表（2026-10-13 采购域列表页）**
+
+- 症状：列表页查询成功（缓存里 data.total=1、无 error），但 ProTable 收到的 props.data 是 `[]`，表格渲染零行、表尾合计恒 0——无任何报错，静默空表
+- 根因：v5 的 useQuery 返回**普通对象**（非 Vue reactive），每个字段（data/isFetching/…）是自带 `__v_isRef` 的自定义 ref。Vue 的"嵌套 ref 自动解包"只发生在 **reactive 代理**上——普通对象属性访问拿到的是 ref 壳本身；模板里 `query.data?.list` = 壳上取 `.list` = undefined → `?? []` 恒空。**顶层解构后的 ref 会被模板自动解包**——库存/盘点页幸存纯因它们用的是解构风格 `const { data } = useQuery()`
+- 处置：useQuery 结果**一律解构取顶层 ref**（`const { data } = useQuery(...)`），模板/binding 只用解构后的名字；诊断手法 = 模板裸插值 `{{ JSON.stringify(query.data) }}` 对比缓存真值（壳序列化出 `_object/_key` 即实锤），或塞对照表（硬编码数据能渲染 → 数据源问题）
+- 教训：新页面抄列表范式时**连解构风格一起抄**——两种写法在别的页都能跑、混用只炸新页，且炸得无声无息
+
 **62 tabKey 归一路由的页面内 router.replace 到同 key 不同 query，会被自己的换单守卫拦截（2026-10-09 退货开单页）**
 
 - 症状：退货开单页（tabKey）手选原销售单后 `router.replace({ query: { from: id } })` 想同步 URL，弹出了「放弃当前退货现场？」确认——用户正在构建现场却被告知"放弃"
