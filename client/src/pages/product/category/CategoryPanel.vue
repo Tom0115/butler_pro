@@ -99,7 +99,7 @@ function handleSort(parentId: number | null, ids: number[]) {
     :class="dragging ? 'select-none' : ''"
   >
     <div
-      class="h-full overflow-hidden"
+      class="h-full overflow-hidden rounded-bl-inner-xl"
       :class="dragging ? '' : 'transition-[width] duration-200'"
       :style="{ width: collapsed ? '0px' : styleWidth }"
     >
@@ -200,19 +200,19 @@ function handleSort(parentId: number | null, ids: number[]) {
       </div>
     </div>
 
-    <!-- 收起态：贴最左缘垂直居中的竖排拉手（抽屉拉手惯例位；悬浮在页面左缘留白槽内，零布局占位） -->
+    <!-- 收起态：骑线圆钮（圆心压在面板/内容交界的边线上，translateX(-50%) 半出半入；
+         内容区内边距 14px > 入浸半径 12px，表格零遮挡） -->
     <button
       v-if="collapsed"
       type="button"
       title="展开分类"
-      class="absolute left-0 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-r-md border border-l-0 border-line-weak bg-surface px-1 py-2.5 text-muted shadow-sm hover:text-primary"
+      class="absolute left-0 top-1/2 z-10 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface text-muted shadow-xs hover:border-primary hover:text-primary"
       @click="toggle"
     >
       <ui-icon
         name="chevron-right"
-        :size="14"
+        :size="13"
       />
-      <span class="text-xs [writing-mode:vertical-lr] tracking-widest">分类</span>
     </button>
 
     <category-edit-modal
