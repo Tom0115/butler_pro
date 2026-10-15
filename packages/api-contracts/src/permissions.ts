@@ -6,6 +6,8 @@
 // 仅管理员——进货金额即成本信息，店员默认不开放）。
 // 2026-10-13 资金往来回归：fund.view/manage 店员同权（录款的人就是知道钱的人），
 // fund.void 仅管理员（收款作废影响客户余额，需谨慎）。
+// 2026-10-15 上生产补齐：fund.opening 仅管理员（期初欠款建账——存量老账录入影响
+// 客户余额起点，属建账敏感操作，店员不开放）。
 // ---------------------------------------------------------------------------
 
 export const PERMISSION_CODES = [
@@ -22,6 +24,7 @@ export const PERMISSION_CODES = [
   'fund.view',
   'fund.manage',
   'fund.void',
+  'fund.opening',
   'inventory.view',
   'inventory.stocktake',
   'inventory.adjust',

@@ -34,6 +34,7 @@ const auth = useAuthStore();
 const customerId = ref<number | null>(null);
 const paymentDate = ref(dayjs().format('YYYY-MM-DD'));
 const amount = ref<string>('');
+const writeOffAmount = ref<string>('');
 const method = ref<string | null>(null);
 const remark = ref<string | null>(null);
 
@@ -53,6 +54,7 @@ const orderNo = ref<string | null>(null);
 function resetFields() {
   customerId.value = null;
   amount.value = '';
+  writeOffAmount.value = '';
   method.value = null;
   remark.value = null;
   paymentDate.value = dayjs().format('YYYY-MM-DD');
@@ -79,6 +81,7 @@ watch(editDetail, (d) => {
   orderNo.value = d.paymentNo;
   customerId.value = d.customerId;
   amount.value = d.amount;
+  writeOffAmount.value = Number(d.writeOffAmount) > 0 ? d.writeOffAmount : '';
   paymentDate.value = d.paymentDate;
   method.value = d.method;
   remark.value = d.remark;
@@ -112,6 +115,7 @@ function unreceivedOf(o: { totalAmount: string; covered: string }): string {
 function validate(): {
   customerId: number;
   amount: string;
+  writeOffAmount: string;
   paymentDate: string;
   method: string | null;
   remark: string | null;
@@ -120,14 +124,20 @@ function validate(): {
     toastWarning('请先选择客户');
     return null;
   }
-  const amt = amount.value.trim();
-  if (!amt || Number(amt) === 0) {
-    toastWarning('请填写收款金额（正收负退，不能为 0）');
+  const amt = amount.value.trim() === '' ? '0' : Number(amount.value).toFixed(2);
+  const off = writeOffAmount.value.trim() === '' ? '0' : Number(writeOffAmount.value).toFixed(2);
+  if (Number(amt) < 0 && Number(off) > 0) {
+    toastWarning('退款单（负收款）不可带优惠');
+    return null;
+  }
+  if (Number(amt) === 0 && Number(off) === 0) {
+    toastWarning('收款金额与优惠不能同时为 0（纯减免单：金额 0 + 优惠 > 0）');
     return null;
   }
   return {
     customerId: customerId.value,
-    amount: Number(amt).toFixed(2),
+    amount: amt,
+    writeOffAmount: off,
     paymentDate: paymentDate.value,
     method: method.value,
     remark: remark.value,
@@ -147,9 +157,10 @@ async function onSave(keepHere: boolean) {
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
     void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
     if (keepHere && editId.value == null) {
-      // 同一客户连续收几笔是常见动线：保留客户与日期，清空金额/方式/备注
+      // 同一客户连续收几笔是常见动线：保留客户与日期，清空金额/优惠/方式/备注
       toastSuccess(`已记收款 ${d.paymentNo}，可继续录入`);
       amount.value = '';
+      writeOffAmount.value = '';
       method.value = null;
       remark.value = null;
     } else {
@@ -244,6 +255,14 @@ async function onSave(keepHere: boolean) {
             <span class="text-muted">累计收款：</span>
             <span class="tabular-nums">{{ ledger ? money(ledger.received) : '…' }}</span>
           </span>
+          <span>
+            <span class="text-muted">累计优惠：</span>
+            <span class="tabular-nums">{{ ledger ? money(ledger.totalWriteOff) : '…' }}</span>
+          </span>
+          <span>
+            <span class="text-muted">期初欠款：</span>
+            <span class="tabular-nums">{{ ledger ? money(ledger.totalOpening) : '…' }}</span>
+          </span>
         </div>
 
         <div
@@ -303,7 +322,20 @@ async function onSave(keepHere: boolean) {
         <money-input
           v-model:model-value="amount"
           placeholder="正收负退，两位小数"
-          class="w-[180px]"
+          class="w-[160px]"
+          @keydown.enter="onSave(false)"
+        />
+      </field-row>
+      <field-row
+        label="优惠"
+        label-width="72px"
+        label-align="right"
+        class="text-muted"
+      >
+        <money-input
+          v-model:model-value="writeOffAmount"
+          placeholder="可空，抹零/让利减免"
+          class="w-[160px]"
           @keydown.enter="onSave(false)"
         />
       </field-row>

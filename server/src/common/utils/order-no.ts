@@ -16,6 +16,7 @@ const TABLES = {
   stocktakings: 'stocktake_no',
   purchase_orders: 'order_no',
   payments: 'payment_no',
+  opening_debts: 'debt_no',
 } as const;
 
 type OrderNoTable = keyof typeof TABLES;

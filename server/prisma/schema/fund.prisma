@@ -12,24 +12,54 @@ enum PaymentStatus {
   cancelled
 }
 
+enum OpeningDebtStatus {
+  completed
+  cancelled
+}
+
 model Payment {
-  id           BigInt        @id @default(autoincrement())
-  paymentNo    String        @unique @map("payment_no") @db.VarChar(32) // SK20261013-0001
-  customerId   BigInt        @map("customer_id")
-  customer     Customer      @relation(fields: [customerId], references: [id])
-  status       PaymentStatus @default(completed)
-  amount       Decimal       @db.Decimal(12, 2) // 带符号：正 = 收客户款 / 负 = 退客户款（预收/多收调整）
-  paymentDate  DateTime      @map("payment_date") @db.Date // 收款日期（业务日期可补录）
-  method       String?       @db.VarChar(50) // 收款方式文本快照（现金/微信/转账…，可空不建档）
-  cancelReason String?       @map("cancel_reason") @db.VarChar(200)
-  cancelledBy  BigInt?       @map("cancelled_by")
-  cancelledAt  DateTime?     @map("cancelled_at")
-  remark       String?       @db.VarChar(200)
-  creatorId    BigInt        @map("creator_id")
-  creator      User          @relation(fields: [creatorId], references: [id])
-  createdAt    DateTime      @default(now()) @map("created_at")
-  updatedAt    DateTime      @updatedAt @map("updated_at")
+  id             BigInt        @id @default(autoincrement())
+  paymentNo      String        @unique @map("payment_no") @db.VarChar(32) // SK20261013-0001
+  customerId     BigInt        @map("customer_id")
+  customer       Customer      @relation(fields: [customerId], references: [id])
+  status         PaymentStatus @default(completed)
+  amount         Decimal       @db.Decimal(12, 2) // 带符号：正 = 收客户款 / 负 = 退客户款（预收/多收调整）；纯减免单为 0
+  writeOffAmount Decimal       @default(0) @map("write_off_amount") @db.Decimal(12, 2) // 优惠/减免（非负）：抹零、整单让利清账——余额恒等式独立冲减项
+  paymentDate    DateTime      @map("payment_date") @db.Date // 收款日期（业务日期可补录）
+  method         String?       @db.VarChar(50) // 收款方式文本快照（现金/微信/转账…，可空不建档）
+  cancelReason   String?       @map("cancel_reason") @db.VarChar(200)
+  cancelledBy    BigInt?       @map("cancelled_by")
+  cancelledAt    DateTime?     @map("cancelled_at")
+  remark         String?       @db.VarChar(200)
+  creatorId      BigInt        @map("creator_id")
+  creator        User          @relation(fields: [creatorId], references: [id])
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
 
   @@index([customerId, paymentDate])
   @@map("payments")
+}
+
+// 期初欠款（2026-10-15 上生产补齐）：系统上线时存量客户的老账建账——QC 单号、
+// 只增不改、作废留痕（与收款单同范式）；余额恒等式的正项（客户欠款起点）。
+// 同一客户可多条（分批补录），业务日期填老账口径日期；仅管理员（fund.opening）。
+model OpeningDebt {
+  id           BigInt            @id @default(autoincrement())
+  debtNo       String            @unique @map("debt_no") @db.VarChar(32) // QC20261015-0001
+  customerId   BigInt            @map("customer_id")
+  customer     Customer          @relation(fields: [customerId], references: [id])
+  status       OpeningDebtStatus @default(completed)
+  amount       Decimal           @db.Decimal(12, 2) // 期初欠款（非负，> 0；客户预付老账走负收款单不在此）
+  debtDate     DateTime          @map("debt_date") @db.Date // 老账口径日期（可补录）
+  cancelReason String?           @map("cancel_reason") @db.VarChar(200)
+  cancelledBy  BigInt?           @map("cancelled_by")
+  cancelledAt  DateTime?         @map("cancelled_at")
+  remark       String?           @db.VarChar(200)
+  creatorId    BigInt            @map("creator_id")
+  creator      User              @relation(fields: [creatorId], references: [id])
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  @@index([customerId, debtDate])
+  @@map("opening_debts")
 }

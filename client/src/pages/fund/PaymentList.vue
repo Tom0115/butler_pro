@@ -20,11 +20,13 @@ import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
+import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
-import { toastSuccess } from '@/api/toast';
+import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
+import { downloadFundXlsx } from './export-xlsx';
 import PaymentDetailDrawer from './PaymentDetailDrawer.vue';
 
 defineOptions({ name: 'PaymentList' });
@@ -39,10 +41,10 @@ function statusOf(row: ProRow): { type: 'success' | 'default'; text: string } {
 }
 
 /**
- * 收款单列表（2026-10-15 收款单页面化）：收款单 = 客户级资金流水（正收负退），与销售
- * 单解耦不做核销——赊账单结清状态只在客户往来账按 FIFO 推定展示。筛选（关键词 + 日期
- * 窗 + 隐藏作废）；开单/编辑跳 Form（tabKey 归一）；作废仅管理员（fund.void），留痕
- * 不删、客户余额随之回滚。
+ * 收款单列表（2026-10-15 收款单页面化；同日上生产补齐）：收款单 = 客户级资金流水
+ * （正收负退 + 单上优惠），与销售单解耦不做核销。筛选（关键词/客户/日期窗/隐藏作废）；
+ * 表尾合计 = 当前筛选全量（笔数/收款/退款/优惠 + 按方式日结段，服务端给段前端透传）；
+ * 导出当前筛选全量（上限 5000）；作废仅管理员（fund.void）。
  */
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -52,6 +54,7 @@ const canVoid = has('fund.void');
 
 const keywordsDraft = ref('');
 const keywords = ref('');
+const customerId = ref<number | undefined>();
 const dateRange = ref<[string, string] | null>(null);
 const hideCancelled = ref(true);
 const advOpen = ref(false);
@@ -59,6 +62,10 @@ const { page, pageSize, setPage } = usePagination();
 
 function applySearch() {
   keywords.value = keywordsDraft.value.trim();
+  setPage(1);
+}
+function onCustomer(v: number | undefined) {
+  customerId.value = v;
   setPage(1);
 }
 function onDateRange(v: [string, string] | null) {
@@ -70,21 +77,73 @@ function onHideCancelled(v: boolean) {
   setPage(1);
 }
 
+// 列表查询参数（查询与导出共用一份，防两处漂移——销售列表同款）
+function listQueryParams(p: number, ps: number) {
+  return {
+    page: p,
+    pageSize: ps,
+    keyword: keywords.value || undefined,
+    customerId: customerId.value,
+    dateFrom: dateRange.value?.[0],
+    dateTo: dateRange.value?.[1],
+    hideCancelled: hideCancelled.value,
+  };
+}
+
 // 注意：@tanstack/vue-query v5 的 useQuery 返回「普通对象 + 自定义 ref」——模板/绑定里
 // 嵌套取 `listQuery.data` 不会自动解包（拿到 ref 壳），必须解构成顶层 ref 再用（坑 63）
 const { data: listData, isFetching: listFetching, refetch: refetchList } = useQuery({
-  queryKey: ['fund', 'payment-list', { page, pageSize, keywords, dateRange, hideCancelled }],
-  queryFn: () =>
-    fundApi.paymentList({
-      page: page.value,
-      pageSize: pageSize.value,
-      keyword: keywords.value || undefined,
-      dateFrom: dateRange.value?.[0],
-      dateTo: dateRange.value?.[1],
-      hideCancelled: hideCancelled.value,
-    }),
+  queryKey: ['fund', 'payment-list', { page, pageSize, keywords, customerId, dateRange, hideCancelled }],
+  queryFn: () => fundApi.paymentList(listQueryParams(page.value, pageSize.value)),
   placeholderData: (prev) => prev,
 });
+
+// ---------------- 导出 Excel（当前筛选全量，照销售列表范式；上限 5000） ----------------
+
+const EXPORT_PAGE = 100;
+const EXPORT_LIMIT = 5000;
+const exporting = ref(false);
+// 结构类型而非 InstanceType<typeof ProTable>——SFC 泛型组件不满足构造器约束
+const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
+// 金额列出数值单元格（对账在 Excel 里可直接加总）
+const AMOUNT_KEYS = new Set(['amount', 'writeOffAmount']);
+
+function exportCellText(row: ProRow, col: { key: string; format?: (row: ProRow) => string }): string | number {
+  const r = row as PaymentDto;
+  if (AMOUNT_KEYS.has(col.key)) return Number(String(r[col.key as keyof PaymentDto] ?? '0'));
+  if (col.key === 'paymentNo') return r.paymentNo;
+  if (col.key === 'status') return statusOf(row).text;
+  if (col.format) return col.format(row);
+  return String(r[col.key as keyof PaymentDto] ?? '');
+}
+
+async function onExport() {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const first = await fundApi.paymentList(listQueryParams(1, EXPORT_PAGE));
+    if (first.total === 0) {
+      toastWarning('当前筛选没有可导出的单据');
+      return;
+    }
+    if (first.total > EXPORT_LIMIT) {
+      toastWarning(`命中 ${first.total} 笔，超出导出上限 ${EXPORT_LIMIT}——请收窄条件（如按月导出）`);
+      return;
+    }
+    const all = [...first.list];
+    for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
+      all.push(...(await fundApi.paymentList(listQueryParams(p, EXPORT_PAGE))).list);
+    }
+    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter((c) => c.key !== 'actions');
+    const aoa: (string | number)[][] = [cols.map((c) => c.title)];
+    for (const row of all) aoa.push(cols.map((c) => exportCellText(row, c)));
+    const range = dateRange.value ? `${dateRange.value[0]}~${dateRange.value[1]}` : '全部';
+    downloadFundXlsx(aoa, `收款单_${range}.xlsx`);
+    toastSuccess(`已导出 ${all.length} 笔`);
+  } finally {
+    exporting.value = false;
+  }
+}
 
 // ---------------- 作废（管理员）：留痕不删，客户余额随之回滚 ----------------
 
@@ -143,7 +202,17 @@ function openDetail(row: PaymentDto) {
 const listColumns = computed<ProColumn[]>(() => [
   { key: 'paymentNo', title: '收款单号', width: 160, slot: 'paymentNo' },
   { key: 'customerName', title: '客户', width: 160 },
-  { key: 'amount', title: '收款金额', width: 120, align: 'right', slot: 'amount' },
+  { key: 'amount', title: '收款金额', width: 110, align: 'right', slot: 'amount' },
+  {
+    key: 'writeOffAmount',
+    title: '优惠',
+    width: 90,
+    align: 'right',
+    format: (row) => {
+      const v = (row as PaymentDto).writeOffAmount;
+      return Number(v) > 0 ? money(v) : '—';
+    },
+  },
   { key: 'method', title: '收款方式', width: 100, format: (row) => String((row as PaymentDto).method ?? '—') },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
   { key: 'paymentDate', title: '收款日期', width: 110 },
@@ -172,6 +241,15 @@ function onMoreSelect(row: PaymentDto, key: string | number) {
         @search="applySearch"
       >
         <template #append>
+          <span class="ml-2 inline-block w-[170px] align-middle">
+            <customer-select
+              :value="customerId ?? null"
+              all-option
+              include-disabled
+              placeholder="全部客户"
+              @update:value="onCustomer"
+            />
+          </span>
           <n-checkbox
             :checked="hideCancelled"
             class="ml-2"
@@ -227,6 +305,19 @@ function onMoreSelect(row: PaymentDto, key: string | number) {
         </template>
         新增收款单
       </n-button>
+      <n-button
+        secondary
+        :loading="exporting"
+        @click="onExport"
+      >
+        <template #icon>
+          <ui-icon
+            name="download"
+            :size="14"
+          />
+        </template>
+        导出 Excel
+      </n-button>
     </template>
     <template #toolbar-right>
       <n-button @click="() => refetchList()">
@@ -240,6 +331,7 @@ function onMoreSelect(row: PaymentDto, key: string | number) {
     </template>
 
     <pro-table
+      ref="tableRef"
       v-model:page="page"
       v-model:page-size="pageSize"
       row-key="id"
@@ -250,11 +342,7 @@ function onMoreSelect(row: PaymentDto, key: string | number) {
       :data="listData?.list ?? []"
       :loading="listFetching"
       :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
-      :summary="[
-        { label: '笔数', value: listData?.totals?.find((t) => t.label === '笔数')?.value ?? '0' },
-        { label: '收款', value: listData?.totals?.find((t) => t.label === '收款')?.value ?? '0.00' },
-        { label: '退款', value: listData?.totals?.find((t) => t.label === '退款')?.value ?? '0.00' },
-      ]"
+      :summary="listData?.totals ?? []"
       summary-label="合计"
     >
       <template #paymentNo="{ row }">

@@ -27,6 +27,7 @@ model Customer {
   salesOrders      SalesOrder[]
   saleReturnOrders SaleReturnOrder[]
   payments         Payment[]
+  openingDebts     OpeningDebt[]
 
   @@map("customers")
 }

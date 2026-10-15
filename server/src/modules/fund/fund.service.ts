@@ -4,10 +4,14 @@ import {
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
+  OPENING_DEBT_STATUS,
   PAYMENT_STATUS,
 } from '@butler/api-contracts';
 import type {
   FundLedgerQuery,
+  OpeningDebtCancelDto,
+  OpeningDebtCreateDto,
+  OpeningDebtListQuery,
   PaymentCancelDto,
   PaymentCreateDto,
   PaymentListQuery,
@@ -22,19 +26,21 @@ import {
   creditReturnsSumSql,
   creditSalesSumSql,
   debtCustomerIdsSql,
+  openingDebtsSumSql,
   paymentsSumSql,
 } from './fund-aggregates.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 资金往来（2026-10-13 最小回归——客户往来账；2026-10-15 收款单页面化）：
+ * 资金往来（2026-10-13 最小回归——客户往来账；2026-10-15 页面化 + 上生产补齐）：
  * 现实：钱由老板在系统外收，赊账客户按"给一部分"的方式还款，单据级核销不存在。
- * 收款单只记"某客户某日给了多少钱"（客户级事实），与销售单解耦——不核销；
- * 客户余额 = Σ(赊账销售应收) − Σ(赊账退货退款) − Σ(有效收款)，全流水推导零存储
- * （与"库存 = Σ流水"同构）。未作废随时可编辑（铁律 10；改即生效无需冲正——
- * 余额全流水推导自动纠偏，无衍生数据需要回滚）；作废留痕不删（cancelled 行
- * 永不修改不删除）。乐观锁 B3 与进货/销售编辑同口径。
+ * 收款单只记"某客户某日给了多少钱、让利多少"（客户级事实），与销售单解耦——不核销；
+ * 客户余额 = Σ(赊账销售应收) − Σ(赊账退货退款) − Σ(收款 + 收款优惠) + Σ(期初欠款)，
+ * 全流水推导零存储（与"库存 = Σ流水"同构）。未作废随时可编辑（铁律 10；改即生效
+ * 无需冲正——余额全流水推导自动纠偏）；作废留痕不删。乐观锁 B3。
+ * 收款单 writeOffAmount = 优惠/减免（抹零/让利清账，非负；退款单不带）；
+ * 期初欠款（QC 单号）= 系统上线时存量老账建账，仅管理员。
  * 赊账单的"已结清/部分收款"为按收款先后（FIFO）的展示推定——总额永远正确，
  * 单据级状态是记账惯例不是事实（用户定稿：推定标签 + 权威余额并存）。
  */
@@ -73,6 +79,7 @@ export class FundService {
               paymentNo,
               customerId: BigInt(dto.customerId),
               amount: moneyText(dto.amount),
+              writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
               paymentDate: parseDate(dto.paymentDate),
               method: dto.method,
               remark: dto.remark,
@@ -92,6 +99,7 @@ export class FundService {
           detail: {
             customerName: customer.name,
             amount: moneyText(dto.amount),
+            writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
             paymentDate: dto.paymentDate,
           },
           ip,
@@ -163,6 +171,7 @@ export class FundService {
         data: {
           customerId: BigInt(dto.customerId),
           amount: moneyText(dto.amount),
+          writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
           paymentDate: parseDate(dto.paymentDate),
           method: dto.method,
           remark: dto.remark,
@@ -180,6 +189,7 @@ export class FundService {
       detail: {
         customerName: customer.name,
         amount: moneyText(dto.amount),
+        writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
         paymentDate: dto.paymentDate,
         expectedUpdatedAt: dto.expectedUpdatedAt,
       },
@@ -221,7 +231,7 @@ export class FundService {
           }
         : {}),
     };
-    const [rows, total, incomeAgg, refundAgg] = await Promise.all([
+    const [rows, total, incomeAgg, refundAgg, writeOffAgg, methodGroups] = await Promise.all([
       this.prisma.payment.findMany({
         where,
         include: paymentInclude,
@@ -232,7 +242,19 @@ export class FundService {
       this.prisma.payment.count({ where }),
       this.prisma.payment.aggregate({ where: { ...where, amount: { gt: 0 } }, _sum: { amount: true } }),
       this.prisma.payment.aggregate({ where: { ...where, amount: { lt: 0 } }, _sum: { amount: true } }),
+      // 优惠合计不限收款方向：纯减免单（amount=0）的让利也是真减免；负收款单校验层禁带优惠
+      this.prisma.payment.aggregate({ where: { ...where, amount: { gte: 0 } }, _sum: { writeOffAmount: true } }),
+      // 按方式日结（2026-10-15）：当前筛选集的正收款按方式文本分组（方式是录入快照，
+      // 口径靠开单页预设下拉保证；金额降序）
+      this.prisma.payment.groupBy({
+        by: ['method'],
+        where: { ...where, amount: { gt: 0 } },
+        _sum: { amount: true },
+      }),
     ]);
+    const byMethod = methodGroups
+      .map((g) => ({ method: g.method, sum: g._sum.amount ?? new Prisma.Decimal(0) }))
+      .sort((a, b) => (a.sum.gt(b.sum) ? -1 : 1));
     return {
       list: rows.map((r) => this.toDto(r)),
       total,
@@ -240,6 +262,8 @@ export class FundService {
         { label: '笔数', value: String(total) },
         { label: '收款', value: moneyText(incomeAgg._sum.amount ?? '0') },
         { label: '退款', value: moneyText(neg(refundAgg._sum.amount ?? '0')) },
+        { label: '优惠', value: moneyText(writeOffAgg._sum.writeOffAmount ?? '0') },
+        ...byMethod.map((g) => ({ label: g.method ?? '未注明', value: moneyText(g.sum) })),
       ],
     };
   }
@@ -252,6 +276,7 @@ export class FundService {
       customerName: row.customer.name,
       status: row.status,
       amount: moneyText(row.amount),
+      writeOffAmount: moneyText(row.writeOffAmount),
       paymentDate: formatDate(row.paymentDate),
       method: row.method,
       cancelReason: row.cancelReason,
@@ -269,7 +294,7 @@ export class FundService {
   /** 单客户资金合计（canonical 文本）；customerIds 供列表批量取余额 */
   async balancesOf(customerIds: bigint[]): Promise<Map<number, string>> {
     if (customerIds.length === 0) return new Map();
-    const [sales, returns, payments] = await Promise.all([
+    const [sales, returns, payments, openings] = await Promise.all([
       this.prisma.$queryRaw<Array<{ customer_id: bigint; total: string }>>(
         creditSalesSumSql(customerIds),
       ),
@@ -279,13 +304,21 @@ export class FundService {
       this.prisma.$queryRaw<Array<{ customer_id: bigint; total: string }>>(
         paymentsSumSql(customerIds),
       ),
+      this.prisma.$queryRaw<Array<{ customer_id: bigint; total: string }>>(
+        openingDebtsSumSql(customerIds),
+      ),
     ]);
     const sMap = new Map(sales.map((r) => [Number(r.customer_id), r.total]));
     const rMap = new Map(returns.map((r) => [Number(r.customer_id), r.total]));
     const pMap = new Map(payments.map((r) => [Number(r.customer_id), r.total]));
+    const oMap = new Map(openings.map((r) => [Number(r.customer_id), r.total]));
     const out = new Map<number, string>();
     for (const id of customerIds.map((v) => Number(v))) {
-      const balance = sub(sub(sMap.get(id) ?? '0', rMap.get(id) ?? '0'), pMap.get(id) ?? '0');
+      // 余额 = (应收 − 退货 − 收款−优惠) + 期初
+      const balance = add(
+        sub(sub(sMap.get(id) ?? '0', rMap.get(id) ?? '0'), pMap.get(id) ?? '0'),
+        oMap.get(id) ?? '0',
+      );
       out.set(id, moneyText(balance));
     }
     return out;
@@ -307,7 +340,7 @@ export class FundService {
     });
     if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
 
-    const [creditSales, creditReturns, payments] = await Promise.all([
+    const [creditSales, creditReturns, payments, openings] = await Promise.all([
       this.prisma.salesOrder.findMany({
         where: { customerId, status: 'completed', settlement: 'credit' },
         select: { id: true, orderNo: true, saleDate: true, totalAmount: true },
@@ -320,17 +353,24 @@ export class FundService {
       }),
       this.prisma.payment.findMany({
         where: { customerId, status: 'completed' },
-        select: { id: true, paymentNo: true, paymentDate: true, amount: true },
+        select: { id: true, paymentNo: true, paymentDate: true, amount: true, writeOffAmount: true },
+        orderBy: { id: 'asc' },
+      }),
+      this.prisma.openingDebt.findMany({
+        where: { customerId, status: 'completed' },
+        select: { id: true, debtNo: true, debtDate: true, amount: true },
         orderBy: { id: 'asc' },
       }),
     ]);
 
-    // 事件合并（时间升序，id 决同日序）+ 余额递推
-    type Ev = { date: Date; id: bigint; kind: 'sale' | 'saleReturn' | 'payment'; refNo: string; amount: string };
+    // 事件合并（时间升序，id 决同日序）+ 余额递推。
+    // 收款事件金额 = −(amount + writeOffAmount)：真金与让利合并冲抵，refNo 同单可溯
+    type Ev = { date: Date; id: bigint; kind: 'sale' | 'saleReturn' | 'payment' | 'opening'; refNo: string; amount: string };
     const events: Ev[] = [
       ...creditSales.map((s) => ({ date: s.saleDate, id: s.id, kind: 'sale' as const, refNo: s.orderNo, amount: moneyText(s.totalAmount) })),
       ...creditReturns.map((r) => ({ date: r.returnDate, id: r.id, kind: 'saleReturn' as const, refNo: r.returnNo, amount: moneyText(neg(r.returnAmount)) })),
-      ...payments.map((p) => ({ date: p.paymentDate, id: p.id, kind: 'payment' as const, refNo: p.paymentNo, amount: moneyText(neg(p.amount)) })),
+      ...payments.map((p) => ({ date: p.paymentDate, id: p.id, kind: 'payment' as const, refNo: p.paymentNo, amount: moneyText(neg(p.amount.add(p.writeOffAmount))) })),
+      ...openings.map((o) => ({ date: o.debtDate, id: o.id, kind: 'opening' as const, refNo: o.debtNo, amount: moneyText(o.amount) })),
     ].sort((a, b) => (a.date.getTime() !== b.date.getTime() ? a.date.getTime() - b.date.getTime() : a.id > b.id ? 1 : -1));
 
     let running = '0';
@@ -346,7 +386,8 @@ export class FundService {
       };
     });
 
-    // FIFO 推定：负向事件按时间序抵最早未清赊账单（Decimal 全程方法运算，杜绝引用比较）
+    // FIFO 推定：负向事件按时间序抵最早未清赊账单（Decimal 全程方法运算，杜绝引用比较）。
+    // 收款的抵扣力度 = amount + writeOffAmount（真金与让利都冲欠款）
     const creditSalesAsc = [...creditSales].sort(
       (a, b) => (a.saleDate.getTime() !== b.saleDate.getTime() ? a.saleDate.getTime() - b.saleDate.getTime() : a.id > b.id ? 1 : -1),
     );
@@ -354,7 +395,7 @@ export class FundService {
     const coverOf = new Map<string, Prisma.Decimal>();
     const negatives: Array<{ date: Date; magnitude: Prisma.Decimal }> = [
       ...creditReturns.map((r) => ({ date: r.returnDate, magnitude: r.returnAmount })),
-      ...payments.map((p) => ({ date: p.paymentDate, magnitude: p.amount })),
+      ...payments.map((p) => ({ date: p.paymentDate, magnitude: p.amount.add(p.writeOffAmount) })),
     ].sort((a, b) => a.date.getTime() - b.date.getTime());
     const zero = new Prisma.Decimal(0);
     for (const n of negatives) {
@@ -384,7 +425,10 @@ export class FundService {
     const creditSalesSum = creditSales.reduce((acc, s) => add(acc, s.totalAmount), '0' as string);
     const creditReturnsSum = creditReturns.reduce((acc, r) => add(acc, r.returnAmount), '0' as string);
     const receivedSum = payments.reduce((acc, p) => add(acc, p.amount), '0' as string);
-    const balance = sub(sub(creditSalesSum, creditReturnsSum), receivedSum);
+    const writeOffSum = payments.reduce((acc, p) => add(acc, p.writeOffAmount), '0' as string);
+    const openingSum = openings.reduce((acc, o) => add(acc, o.amount), '0' as string);
+    // 余额 = 应收 − 退货 − 收款 − 优惠 + 期初
+    const balance = add(sub(sub(sub(creditSalesSum, creditReturnsSum), receivedSum), writeOffSum), openingSum);
 
     return {
       customerId: Number(customerId),
@@ -393,8 +437,138 @@ export class FundService {
       creditSales: moneyText(creditSalesSum),
       creditReturns: moneyText(creditReturnsSum),
       received: moneyText(receivedSum),
+      totalWriteOff: moneyText(writeOffSum),
+      totalOpening: moneyText(openingSum),
       orders,
       events: timeline,
+    };
+  }
+
+  // ---------------- 期初欠款（QC 单号，仅管理员 fund.opening） ----------------
+
+  /** 录期初欠款：存量老账建账（余额恒等式正项）；停用客户也放行（老账客户多已停用） */
+  async openingCreate(dto: OpeningDebtCreateDto, operator: JwtUserPayload, ip: string) {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: BigInt(dto.customerId) },
+      select: { id: true, name: true },
+    });
+    if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const { debtNo, createdId } = await this.prisma.$transaction(async (tx) => {
+          const debtNo = await nextOrderNo(tx, 'opening_debts', 'QC');
+          const created = await tx.openingDebt.create({
+            data: {
+              debtNo,
+              customerId: BigInt(dto.customerId),
+              amount: moneyText(dto.amount),
+              debtDate: parseDate(dto.debtDate),
+              remark: dto.remark,
+              creatorId: BigInt(operator.sub),
+            },
+            select: { id: true },
+          });
+          return { debtNo, createdId: created.id };
+        });
+        await this.opLog.log({
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.FUND,
+          action: LOG_ACTIONS.FUND_OPENING_CREATE,
+          targetId: createdId,
+          targetDesc: `期初欠款 ${debtNo}`,
+          detail: { customerName: customer.name, amount: moneyText(dto.amount), debtDate: dto.debtDate },
+          ip,
+        });
+        return this.openingDetail(Number(createdId));
+      } catch (e) {
+        lastErr = e;
+        if (!isUniqueConflict(e)) throw e;
+      }
+    }
+    throw lastErr;
+  }
+
+  /** 作废期初（管理员）：留痕不删，余额随之回滚 */
+  async openingCancel(dto: OpeningDebtCancelDto, operator: JwtUserPayload, ip: string) {
+    const row = await this.prisma.openingDebt.findUnique({
+      where: { id: BigInt(dto.id) },
+      select: { status: true, debtNo: true },
+    });
+    if (!row) throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '期初欠款不存在或已被删除');
+    if (row.status !== OPENING_DEBT_STATUS.COMPLETED) {
+      throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该期初欠款已作废');
+    }
+    await this.prisma.openingDebt.update({
+      where: { id: BigInt(dto.id) },
+      data: {
+        status: OPENING_DEBT_STATUS.CANCELLED,
+        cancelReason: dto.cancelReason,
+        cancelledBy: BigInt(operator.sub),
+        cancelledAt: new Date(),
+      },
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.FUND,
+      action: LOG_ACTIONS.FUND_OPENING_CANCEL,
+      targetId: BigInt(dto.id),
+      targetDesc: `期初欠款 ${row.debtNo}`,
+      detail: { cancelReason: dto.cancelReason },
+      ip,
+    });
+    return { success: true as const };
+  }
+
+  /** 按客户的期初欠款记录（客户抽屉期初子区；含作废——有迹可循） */
+  async openingList(query: OpeningDebtListQuery) {
+    const rows = await this.prisma.openingDebt.findMany({
+      where: { customerId: BigInt(query.customerId) },
+      include: { creator: { select: { name: true } }, customer: { select: { name: true } } },
+      orderBy: [{ debtDate: 'desc' }, { id: 'desc' }],
+    });
+    return {
+      list: rows.map((r) => ({
+        id: Number(r.id),
+        debtNo: r.debtNo,
+        customerId: Number(r.customerId),
+        customerName: r.customer.name,
+        status: r.status,
+        amount: moneyText(r.amount),
+        debtDate: formatDate(r.debtDate),
+        remark: r.remark,
+        cancelReason: r.cancelReason,
+        creatorName: r.creator.name,
+        createdAt: formatDateTime(r.createdAt),
+        updatedAt: formatDateTime(r.updatedAt),
+        canCancel: r.status === OPENING_DEBT_STATUS.COMPLETED,
+      })),
+    };
+  }
+
+  private async openingDetail(id: number) {
+    const row = await this.prisma.openingDebt.findUnique({
+      where: { id: BigInt(id) },
+      include: { creator: { select: { name: true } }, customer: { select: { name: true } } },
+    });
+    if (!row) throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '期初欠款不存在或已被删除');
+    return {
+      id: Number(row.id),
+      debtNo: row.debtNo,
+      customerId: Number(row.customerId),
+      customerName: row.customer.name,
+      status: row.status,
+      amount: moneyText(row.amount),
+      debtDate: formatDate(row.debtDate),
+      remark: row.remark,
+      cancelReason: row.cancelReason,
+      creatorName: row.creator.name,
+      createdAt: formatDateTime(row.createdAt),
+      updatedAt: formatDateTime(row.updatedAt),
+      canCancel: row.status === OPENING_DEBT_STATUS.COMPLETED,
     };
   }
 }

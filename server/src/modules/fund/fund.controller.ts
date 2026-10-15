@@ -2,12 +2,18 @@ import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   FundLedgerQuerySchema,
+  OpeningDebtCancelSchema,
+  OpeningDebtCreateSchema,
+  OpeningDebtListQuerySchema,
   PaymentCancelSchema,
   PaymentCreateSchema,
   PaymentIdSchema,
   PaymentListQuerySchema,
   PaymentUpdateSchema,
   type FundLedgerQuery,
+  type OpeningDebtCancelDto,
+  type OpeningDebtCreateDto,
+  type OpeningDebtListQuery,
   type PaymentCancelDto,
   type PaymentCreateDto,
   type PaymentIdDto,
@@ -20,9 +26,10 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { FundService } from './fund.service.js';
 
 /**
- * 资金往来端点（2026-10-13 客户往来账；2026-10-15 收款单页面化）：
+ * 资金往来端点（2026-10-13 客户往来账；2026-10-15 页面化 + 上生产补齐）：
  * 查看与录收款/编辑 = fund.view / fund.manage（店员同权——录款的人就是知道钱的人）；
- * 作废收款 = fund.void（仅管理员——作废影响客户余额，需谨慎）。
+ * 作废收款 = fund.void（仅管理员——作废影响客户余额，需谨慎）；
+ * 期初欠款 = fund.opening（仅管理员——存量老账建账影响余额起点，建账敏感操作）。
  */
 @Controller('fund')
 export class FundController {
@@ -74,5 +81,31 @@ export class FundController {
   @RequirePermissions('fund.view')
   customerLedger(@Body(new ZodValidationPipe(FundLedgerQuerySchema)) query: FundLedgerQuery) {
     return this.fund.customerLedger(query);
+  }
+
+  @Post('opening/create')
+  @RequirePermissions('fund.opening')
+  openingCreate(
+    @Body(new ZodValidationPipe(OpeningDebtCreateSchema)) dto: OpeningDebtCreateDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.fund.openingCreate(dto, operator, req.ip ?? '');
+  }
+
+  @Post('opening/cancel')
+  @RequirePermissions('fund.opening')
+  openingCancel(
+    @Body(new ZodValidationPipe(OpeningDebtCancelSchema)) dto: OpeningDebtCancelDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.fund.openingCancel(dto, operator, req.ip ?? '');
+  }
+
+  @Post('opening/list')
+  @RequirePermissions('fund.view')
+  openingList(@Body(new ZodValidationPipe(OpeningDebtListQuerySchema)) query: OpeningDebtListQuery) {
+    return this.fund.openingList(query);
   }
 }

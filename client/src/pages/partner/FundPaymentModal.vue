@@ -18,9 +18,11 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ 'update:show': [v: boolean]; saved: [row: PaymentDto] }>();
 
-/** 收款弹层（2026-10-13 资金往来回归）：金额可负（退客户钱/预收调整）——正收负退，
- *  0 无意义拒绝；客户级事实不做单据核销（赊账单的"已结清"是 FIFO 展示推定） */
+/** 收款弹层（2026-10-13 资金往来回归；2026-10-15 加优惠/减免）：金额可负（退客户钱/
+ *  预收调整）——正收负退；优惠 = 抹零/让利（非负，退款单不可带；两项不能同时为 0）；
+ *  客户级事实不做单据核销（赊账单的"已结清"是 FIFO 展示推定） */
 const amount = ref<string>('');
+const writeOffAmount = ref<string>('');
 const paymentDate = ref(dayjs().format('YYYY-MM-DD'));
 const method = ref<string | null>(null);
 const remark = ref<string | null>(null);
@@ -28,6 +30,7 @@ const saving = ref(false);
 
 function reset() {
   amount.value = '';
+  writeOffAmount.value = '';
   paymentDate.value = dayjs().format('YYYY-MM-DD');
   method.value = null;
   remark.value = null;
@@ -39,14 +42,17 @@ function onShowChange(v: boolean) {
 }
 
 async function onSave() {
-  const amt = amount.value.trim();
-  if (!amt || amt === '0.00' || amt === '0' || Number(amt) === 0) return;
+  const amt = amount.value.trim() === '' ? '0' : Number(amount.value).toFixed(2);
+  const off = writeOffAmount.value.trim() === '' ? '0' : Number(writeOffAmount.value).toFixed(2);
+  if (Number(amt) < 0 && Number(off) > 0) return; // 退款单不带优惠
+  if (Number(amt) === 0 && Number(off) === 0) return; // 两项全 0 无意义
   if (props.customerId == null) return;
   saving.value = true;
   try {
     const created = await fundApi.paymentCreate({
       customerId: props.customerId,
-      amount: Number(amt).toFixed(2),
+      amount: amt,
+      writeOffAmount: off,
       paymentDate: paymentDate.value,
       method: method.value,
       remark: remark.value,
@@ -80,6 +86,19 @@ async function onSave() {
           <money-input
             v-model:model-value="amount"
             placeholder="正收负退，两位小数"
+            class="w-[200px]"
+            @keydown.enter="onSave"
+          />
+        </field-row>
+        <field-row
+          label="优惠"
+          label-width="72px"
+          label-align="right"
+          class="text-muted"
+        >
+          <money-input
+            v-model:model-value="writeOffAmount"
+            placeholder="可空，抹零/让利减免"
             class="w-[200px]"
             @keydown.enter="onSave"
           />
