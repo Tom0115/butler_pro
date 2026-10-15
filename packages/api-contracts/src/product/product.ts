@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
-import { moneyDtoSchema, moneySchema } from '../money.js';
+import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../money.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -47,7 +47,9 @@ export const ProductDtoSchema = z.object({
   /** 档案进货价（人工维护的参考价）；product.cost 权限，无权限为 null */
   purchasePrice: moneyDtoSchema().nullable(),
   // 库存与成本可见性
-  qty: moneyDtoSchema().nullable(), // 实时库存（product.view 可见）
+  // 实时库存可负（2026-10-06 库存允许为负定稿：负数 = 待补录入库信号）——带符号数量 DTO，
+  // 非负 canonical 校验会让一条负库存品炸掉整个列表响应（坑 64 第二例，2026-10-15）
+  qty: quantityDtoSchema().nullable(),
   canSeeCost: z.boolean(), // 服务端按角色下发，前端据此显隐进货价
   createdAt: z.string(),
   // 期初归档（编辑页只读展示；列表不返回）

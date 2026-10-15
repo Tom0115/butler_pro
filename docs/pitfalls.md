@@ -359,12 +359,13 @@
 
 ## 后端与工程
 
-**64 带符号金额字段误用非负 moneyDtoSchema——一条负值单让整个列表 zod parse 失败静默空表（已发生 1 次，2026-10-15 修复）**
+**64 带符号金额字段误用非负 moneyDtoSchema——一条负值单让整个列表 zod parse 失败静默空表（已发生 2 次，2026-10-15 全部修复）**
 
-- 症状：PaymentDtoSchema.amount 注释写明"正收负退"，却用的非负 `moneyDtoSchema()`（拒绝 `-` 前缀）；库里存在负退款单时 `paymentList` 响应整体 parse 失败、页面静默空表——接口直调返回正常（坑⑩同款表象），且录入端不触发、只在读列表端爆炸，潜伏 2 天才被页面化任务翻出
-- 根因：带符号语义字段（正收负退/余额可负）在 DTO 侧错配非负 canonical 校验；录入端 signedMoneySchema 管住了输入，输出端没人管符号
-- 处置：带符号语义字段**两端必须成对**——输入 `signedMoneySchema()` / 输出 `signedMoneyDtoSchema()`；新增可负字段时 grep 该 schema 全部引用端点并各自验证一条负值记录（坑⑩的处置叠加）
-- 教训：金额字段的"符号语义"是契约的一部分，注释声明带符号而 schema 非负即是 bug；review 金额字段先看符号
+- 症状（例一·资金域）：PaymentDtoSchema.amount 注释写明"正收负退"，却用的非负 `moneyDtoSchema()`（拒绝 `-` 前缀）；库里存在负退款单时 `paymentList` 响应整体 parse 失败、页面静默空表——接口直调返回正常（坑⑩同款表象），且录入端不触发、只在读列表端爆炸，潜伏 2 天才被页面化任务翻出
+- 症状（例二·商品域，同日用户报障）：商品列表勾「隐藏停用商品」后整表空（`status=enabled` 过滤把负库存启用品拉进响应页），`ProductDtoSchema.qty`（实时库存）配的非负 `moneyDtoSchema()` 拒掉 `-30.00` 一条即炸全表；不勾选时该品恰不在分页窗口内、parse 巧合通过——**时有时无的空表**是此坑的典型迷惑形态。诊断路径：接口直调正常 → 页面 XHR 抓包 200 且数据齐全 → vue-query 重试 4 次（失败特征）→ Node 用契约 dist 对同一响应 safeParse 拿到精确 path
+- 根因：可负语义字段在 DTO 侧错配非负 canonical 校验；录入端管住了输入，输出端没人管符号。**可负的不只金额——数量也会负**（2026-10-06 库存允许为负：负数 = 待补录入库信号）；库存域自己早有 `quantityDtoSchema`（= signedMoneyDtoSchema 别名），商品域漏配，同仓库同语义两套口径
+- 处置：可负字段**两端必须成对**——金额输入 `signedMoneySchema()` / 输出 `signedMoneyDtoSchema()`；数量（库存/盘点差/流水）用 `quantitySchema` / `quantityDtoSchema()`；新增可负字段时 grep 该 schema 全部引用端点并各自验证一条负值记录（坑⑩的处置叠加）
+- 教训：字段的"符号语义"是契约的一部分，注释声明带符号（或业务允许负值）而 schema 非负即是 bug；review 带 qty/amount 字段的 DTO 先问一句"这列能是负的吗"
 
 **㊻ 订单级金额与明细 join 聚合按行数扇出重复计数（已发生 1 次，2026-09-26）**
 
