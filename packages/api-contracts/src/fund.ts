@@ -11,6 +11,9 @@ import { moneyDtoSchema, signedMoneyDtoSchema, signedMoneySchema } from './money
 // 部分收款"是按收款先后（FIFO）的展示推定，余额才是唯一权威数字。
 // 恒现结升级为"现结/赊账"二分：开单时操作员标记结算方式（这是只有操作员知道的
  // 事实），现结不进余额（当场两清），赊账进余额等收款冲抵。
+// 2026-10-15 页面化：收款单列表 + 开单页升级为一等页面；编辑按铁律 10 放开——
+// 未作废收款单随时可改（余额全流水推导自动纠偏，无衍生数据需要冲正），
+// 作废留痕不变（cancelled 行永不修改不删除）。
 // ---------------------------------------------------------------------------
 
 export const SETTLEMENT = {
@@ -51,7 +54,7 @@ export const PaymentDtoSchema = z.object({
   customerName: z.string(),
   status: z.enum(['completed', 'cancelled']),
   /** 带符号金额：正 = 收客户款 / 负 = 退客户款（预收/多收调整） */
-  amount: moneyDtoSchema(),
+  amount: signedMoneyDtoSchema(),
   paymentDate: z.string(),
   /** 收款方式文本快照（现金/微信/转账…，可空） */
   method: z.string().nullable(),
@@ -59,6 +62,9 @@ export const PaymentDtoSchema = z.object({
   remark: z.string().nullable(),
   creatorName: z.string(),
   createdAt: z.string(),
+  updatedAt: z.string(),
+  canEdit: z.boolean(),
+  canCancel: z.boolean(),
 });
 
 export type PaymentDto = z.infer<typeof PaymentDtoSchema>;
@@ -73,15 +79,38 @@ export const PaymentCreateSchema = z.object({
 });
 export type PaymentCreateDto = z.infer<typeof PaymentCreateSchema>;
 
+/** 编辑（铁律 10）：未作废随时可改，含改挂客户（记错客户的纠错）；
+ *  乐观锁 expectedUpdatedAt（B3，与进货/销售编辑同口径） */
+export const PaymentUpdateSchema = z.object({
+  id: z.number().int(),
+  customerId: z.number().int(),
+  amount: signedMoneySchema('收款金额必须是数字').refine((v) => !/^-?0+(\.0+)?$/.test(v), '收款金额不能为 0'),
+  paymentDate: dateString,
+  method: z.string().max(50).nullable().default(null),
+  remark: z.string().max(200).nullable().default(null),
+  expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+});
+export type PaymentUpdateDto = z.infer<typeof PaymentUpdateSchema>;
+
 export const PaymentCancelSchema = z.object({
   id: z.number().int(),
   cancelReason: z.string().max(200).nullable().default(null),
 });
 export type PaymentCancelDto = z.infer<typeof PaymentCancelSchema>;
 
-/** 按客户的收款记录分页（详情抽屉往来区） */
+export const PaymentIdSchema = z.object({ id: z.number().int() });
+export type PaymentIdDto = z.infer<typeof PaymentIdSchema>;
+
+/** 收款单流水分页（2026-10-15 页面化：全店流水；customerId 可选按客户过滤） */
 export const PaymentListQuerySchema = PageQuerySchema.extend({
-  customerId: z.number().int(),
+  customerId: z.number().int().optional(),
+  /** 关键词：单号/客户名称/备注/方式 contains */
+  keyword: z.string().optional(),
+  /** 收款日期窗口（YYYY-MM-DD 闭区间；空 = 不限） */
+  dateFrom: dateString.optional(),
+  dateTo: dateString.optional(),
+  /** 隐藏已作废单据（默认视图态，不计入筛选徽标） */
+  hideCancelled: z.boolean().optional(),
 });
 export type PaymentListQuery = z.infer<typeof PaymentListQuerySchema>;
 
@@ -144,17 +173,29 @@ export const fundContracts = {
     body: PaymentCreateSchema,
     response: PaymentDtoSchema,
   }),
+  /** 编辑收款（铁律 10：未作废随时可改；乐观锁 B3） */
+  paymentUpdate: defineEndpoint('POST', '/fund/payment/update', {
+    body: PaymentUpdateSchema,
+    response: PaymentDtoSchema,
+  }),
   /** 作废收款（管理员）：留痕不删，余额随之回滚 */
   paymentCancel: defineEndpoint('POST', '/fund/payment/cancel', {
     body: PaymentCancelSchema,
     response: z.object({ success: z.literal(true) }),
   }),
-  /** 按客户的收款记录（往来区时序/台账） */
+  /** 收款单流水（2026-10-15 页面化：全店流水 + 筛选；列表/详情抽屉/开单页回填共用） */
   paymentList: defineEndpoint('POST', '/fund/payment/list', {
     body: PaymentListQuerySchema,
-    response: PageResultSchema(PaymentDtoSchema),
+    response: PageResultSchema(PaymentDtoSchema).extend({
+      /** 表尾合计（当前筛选全量，非当前页）：笔数/收款/退款 */
+      totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
+    }),
   }),
-  /** 客户往来账：余额 + 赊账单 FIFO 推定 + 时序（抽屉资金区一次拉齐） */
+  paymentDetail: defineEndpoint('POST', '/fund/payment/detail', {
+    body: PaymentIdSchema,
+    response: PaymentDtoSchema,
+  }),
+  /** 客户往来账：余额 + 赊账单 FIFO 推定 + 时序（抽屉资金区/开单页欠款参考区共用） */
   customerLedger: defineEndpoint('POST', '/fund/customer-ledger', {
     body: FundLedgerQuerySchema,
     response: FundLedgerDtoSchema,

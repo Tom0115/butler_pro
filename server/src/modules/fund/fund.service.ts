@@ -11,6 +11,7 @@ import type {
   PaymentCancelDto,
   PaymentCreateDto,
   PaymentListQuery,
+  PaymentUpdateDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -27,15 +28,23 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 资金往来（2026-10-13 最小回归——客户往来账）：
+ * 资金往来（2026-10-13 最小回归——客户往来账；2026-10-15 收款单页面化）：
  * 现实：钱由老板在系统外收，赊账客户按"给一部分"的方式还款，单据级核销不存在。
  * 收款单只记"某客户某日给了多少钱"（客户级事实），与销售单解耦——不核销；
  * 客户余额 = Σ(赊账销售应收) − Σ(赊账退货退款) − Σ(有效收款)，全流水推导零存储
- * （与"库存 = Σ流水"同构）。只增不改：作废留痕不删。
+ * （与"库存 = Σ流水"同构）。未作废随时可编辑（铁律 10；改即生效无需冲正——
+ * 余额全流水推导自动纠偏，无衍生数据需要回滚）；作废留痕不删（cancelled 行
+ * 永不修改不删除）。乐观锁 B3 与进货/销售编辑同口径。
  * 赊账单的"已结清/部分收款"为按收款先后（FIFO）的展示推定——总额永远正确，
  * 单据级状态是记账惯例不是事实（用户定稿：推定标签 + 权威余额并存）。
  */
 
+const paymentInclude = {
+  creator: { select: { name: true } },
+  customer: { select: { name: true } },
+} satisfies Prisma.PaymentInclude;
+
+type PaymentRow = Prisma.PaymentGetPayload<{ include: typeof paymentInclude }>;
 
 @Injectable()
 export class FundService {
@@ -87,20 +96,7 @@ export class FundService {
           },
           ip,
         });
-        return {
-          id: Number(createdId),
-          paymentNo,
-          customerId: dto.customerId,
-          customerName: customer.name,
-          status: 'completed' as const,
-          amount: moneyText(dto.amount),
-          paymentDate: dto.paymentDate,
-          method: dto.method,
-          cancelReason: null,
-          remark: dto.remark,
-          creatorName: operator.username,
-          createdAt: formatDateTime(new Date()),
-        };
+        return this.paymentDetail(Number(createdId));
       } catch (e) {
         lastErr = e;
         if (!isUniqueConflict(e)) throw e;
@@ -141,34 +137,130 @@ export class FundService {
     return { success: true as const };
   }
 
-  /** 按客户的收款记录（往来区展示；含作废——有迹可循） */
+  /** 编辑收款（铁律 10：未作废随时可改，改即生效——余额全流水推导自动纠偏；
+   *  可改挂客户 = 记错客户的纠错场景。乐观锁 B3 与进货/销售编辑同口径） */
+  async paymentUpdate(dto: PaymentUpdateDto, operator: JwtUserPayload, ip: string) {
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: BigInt(dto.customerId) },
+      select: { id: true, name: true },
+    });
+    if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.payment.findUnique({
+        where: { id: BigInt(dto.id) },
+        select: { status: true, updatedAt: true, paymentNo: true },
+      });
+      if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '收款单不存在或已被删除');
+      if (row.status !== PAYMENT_STATUS.COMPLETED) {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅未作废的收款单可编辑');
+      }
+      if (formatDateTime(row.updatedAt) !== dto.expectedUpdatedAt) {
+        throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
+      }
+      return tx.payment.update({
+        where: { id: BigInt(dto.id) },
+        data: {
+          customerId: BigInt(dto.customerId),
+          amount: moneyText(dto.amount),
+          paymentDate: parseDate(dto.paymentDate),
+          method: dto.method,
+          remark: dto.remark,
+        },
+        include: paymentInclude,
+      });
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.FUND,
+      action: LOG_ACTIONS.FUND_PAYMENT_UPDATE,
+      targetId: BigInt(dto.id),
+      targetDesc: `收款单 ${updated.paymentNo}`,
+      detail: {
+        customerName: customer.name,
+        amount: moneyText(dto.amount),
+        paymentDate: dto.paymentDate,
+        expectedUpdatedAt: dto.expectedUpdatedAt,
+      },
+      ip,
+    });
+    return this.toDto(updated);
+  }
+
+  /** 收款单详情（列表/抽屉/开单页编辑回填共用；create 亦经此单源返回） */
+  async paymentDetail(id: number) {
+    const row = await this.prisma.payment.findUnique({
+      where: { id: BigInt(id) },
+      include: paymentInclude,
+    });
+    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '收款单不存在或已被删除');
+    return this.toDto(row);
+  }
+
+  /** 收款单流水分页（2026-10-15 页面化：全店流水 + 客户/关键词/日期窗/隐藏作废筛选；
+   *  含作废单——有迹可循；表尾合计 = 当前筛选全量，非当前页） */
   async paymentList(query: PaymentListQuery) {
-    const [rows, total] = await Promise.all([
+    const dateRange = {
+      ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
+      ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
+    };
+    const keyword = query.keyword?.trim();
+    const where = {
+      ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
+      ...(query.hideCancelled ? { status: { not: PAYMENT_STATUS.CANCELLED } } : {}),
+      ...(Object.keys(dateRange).length > 0 ? { paymentDate: dateRange } : {}),
+      ...(keyword
+        ? {
+            OR: [
+              { paymentNo: { contains: keyword, mode: 'insensitive' as const } },
+              { customer: { name: { contains: keyword, mode: 'insensitive' as const } } },
+              { remark: { contains: keyword, mode: 'insensitive' as const } },
+              { method: { contains: keyword, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
+    const [rows, total, incomeAgg, refundAgg] = await Promise.all([
       this.prisma.payment.findMany({
-        where: { customerId: BigInt(query.customerId) },
-        include: { creator: { select: { name: true } } },
+        where,
+        include: paymentInclude,
         orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
-      this.prisma.payment.count({ where: { customerId: BigInt(query.customerId) } }),
+      this.prisma.payment.count({ where }),
+      this.prisma.payment.aggregate({ where: { ...where, amount: { gt: 0 } }, _sum: { amount: true } }),
+      this.prisma.payment.aggregate({ where: { ...where, amount: { lt: 0 } }, _sum: { amount: true } }),
     ]);
     return {
-      list: rows.map((r) => ({
-        id: Number(r.id),
-        paymentNo: r.paymentNo,
-        customerId: Number(r.customerId),
-        customerName: '',
-        status: r.status,
-        amount: moneyText(r.amount),
-        paymentDate: formatDate(r.paymentDate),
-        method: r.method,
-        cancelReason: r.cancelReason,
-        remark: r.remark,
-        creatorName: r.creator.name,
-        createdAt: formatDateTime(r.createdAt),
-      })),
+      list: rows.map((r) => this.toDto(r)),
       total,
+      totals: [
+        { label: '笔数', value: String(total) },
+        { label: '收款', value: moneyText(incomeAgg._sum.amount ?? '0') },
+        { label: '退款', value: moneyText(neg(refundAgg._sum.amount ?? '0')) },
+      ],
+    };
+  }
+
+  private toDto(row: PaymentRow) {
+    return {
+      id: Number(row.id),
+      paymentNo: row.paymentNo,
+      customerId: Number(row.customerId),
+      customerName: row.customer.name,
+      status: row.status,
+      amount: moneyText(row.amount),
+      paymentDate: formatDate(row.paymentDate),
+      method: row.method,
+      cancelReason: row.cancelReason,
+      remark: row.remark,
+      creatorName: row.creator.name,
+      createdAt: formatDateTime(row.createdAt),
+      updatedAt: formatDateTime(row.updatedAt),
+      canEdit: row.status === PAYMENT_STATUS.COMPLETED,
+      canCancel: row.status === PAYMENT_STATUS.COMPLETED,
     };
   }
 

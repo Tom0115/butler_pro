@@ -377,6 +377,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
       :detail-row="detailRow"
       @close="detailRow = null"
       @edit="openEdit"
+      @payment="openPayment"
     />
 
     <fund-payment-modal

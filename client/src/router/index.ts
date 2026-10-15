@@ -87,6 +87,12 @@ const routes: RouteRecordRaw[] = [
       { path: '/purchase/list', name: 'PurchaseList', meta: { title: '进货单列表' }, component: () => import('@/pages/purchase/List.vue') },
       { path: '/purchase/create', name: 'PurchaseCreate', meta: { title: '进货开单', tabKey: 'PurchaseCreate' }, component: () => import('@/pages/purchase/Form.vue') },
 
+      // 资金往来（2026-10-15 收款单页面化）：列表 + 开单两页；开单 tabKey 归一——
+      // 新增（?customerId= 预选客户）与编辑（?edit=<id>）共享「收款开单」一个签
+      //（进货开单同款惯例）；收款单只增不改已放开为未作废可编辑，作废留痕不变
+      { path: '/fund/payment/list', name: 'PaymentList', meta: { title: '收款单列表' }, component: () => import('@/pages/fund/PaymentList.vue') },
+      { path: '/fund/payment/create', name: 'PaymentCreate', meta: { title: '收款开单', tabKey: 'PaymentCreate' }, component: () => import('@/pages/fund/PaymentForm.vue') },
+
       // 库存（M5）
       { path: '/inventory/stock', name: 'InventoryStock', meta: { title: '实时库存' }, component: () => import('@/pages/inventory/Stock.vue') },
       { path: '/inventory/records', name: 'InventoryRecords', meta: { title: '出入库流水' }, component: () => import('@/pages/inventory/Records.vue') },
@@ -116,6 +122,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/product', redirect: '/product/list' },
   { path: '/sale', redirect: '/sale/pos' },
   { path: '/purchase', redirect: '/purchase/list' },
+  { path: '/fund', redirect: '/fund/payment/list' },
   { path: '/inventory', redirect: '/inventory/stock' },
   { path: '/report', redirect: '/report/inventory-summary' },
   { path: '/system', redirect: '/system/user' },
