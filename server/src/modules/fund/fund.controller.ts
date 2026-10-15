@@ -2,6 +2,7 @@ import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   FundLedgerQuerySchema,
+  FundStatementQuerySchema,
   OpeningDebtCancelSchema,
   OpeningDebtCreateSchema,
   OpeningDebtListQuerySchema,
@@ -11,6 +12,7 @@ import {
   PaymentListQuerySchema,
   PaymentUpdateSchema,
   type FundLedgerQuery,
+  type FundStatementQuery,
   type OpeningDebtCancelDto,
   type OpeningDebtCreateDto,
   type OpeningDebtListQuery,
@@ -81,6 +83,12 @@ export class FundController {
   @RequirePermissions('fund.view')
   customerLedger(@Body(new ZodValidationPipe(FundLedgerQuerySchema)) query: FundLedgerQuery) {
     return this.fund.customerLedger(query);
+  }
+
+  @Post('customer-statement')
+  @RequirePermissions('fund.view')
+  customerStatement(@Body(new ZodValidationPipe(FundStatementQuerySchema)) query: FundStatementQuery) {
+    return this.fund.customerStatement(query);
   }
 
   @Post('opening/create')

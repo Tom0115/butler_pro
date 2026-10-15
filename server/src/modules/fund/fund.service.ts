@@ -9,6 +9,7 @@ import {
 } from '@butler/api-contracts';
 import type {
   FundLedgerQuery,
+  FundStatementQuery,
   OpeningDebtCancelDto,
   OpeningDebtCreateDto,
   OpeningDebtListQuery,
@@ -330,16 +331,9 @@ export class FundService {
     return rows.map((r) => Number(r.id));
   }
 
-  /** 客户往来账：余额 + 赊账单 FIFO 推定状态 + 时序（抽屉资金区一次拉齐）。
-   *  FIFO：退货与收款按时间先后抵最早未清的赊账单——记账惯例非事实，总额永远正确 */
-  async customerLedger(query: FundLedgerQuery) {
-    const customerId = BigInt(query.customerId);
-    const customer = await this.prisma.customer.findUnique({
-      where: { id: customerId },
-      select: { name: true },
-    });
-    if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
-
+  /** 往来事件统一收集（customerLedger / customerStatement 共用；时间升序、id 决同日序）。
+   *  带符号发生额：赊账销售 + / 赊账退货 − / 收款 −(实收+优惠) / 期初 + */
+  private async collectFundsEvents(customerId: bigint) {
     const [creditSales, creditReturns, payments, openings] = await Promise.all([
       this.prisma.salesOrder.findMany({
         where: { customerId, status: 'completed', settlement: 'credit' },
@@ -353,7 +347,7 @@ export class FundService {
       }),
       this.prisma.payment.findMany({
         where: { customerId, status: 'completed' },
-        select: { id: true, paymentNo: true, paymentDate: true, amount: true, writeOffAmount: true },
+        select: { id: true, paymentNo: true, paymentDate: true, amount: true, writeOffAmount: true, method: true },
         orderBy: { id: 'asc' },
       }),
       this.prisma.openingDebt.findMany({
@@ -362,41 +356,63 @@ export class FundService {
         orderBy: { id: 'asc' },
       }),
     ]);
-
-    // 事件合并（时间升序，id 决同日序）+ 余额递推。
-    // 收款事件金额 = −(amount + writeOffAmount)：真金与让利合并冲抵，refNo 同单可溯
-    type Ev = { date: Date; id: bigint; kind: 'sale' | 'saleReturn' | 'payment' | 'opening'; refNo: string; amount: string };
+    type Ev = {
+      date: Date;
+      id: bigint;
+      kind: 'sale' | 'saleReturn' | 'payment' | 'opening';
+      refNo: string;
+      refId: number;
+      amount: Prisma.Decimal;
+      /** 收款实收（不含优惠；仅 payment 有值） */
+      payAmount: Prisma.Decimal | null;
+      /** 收款优惠（仅 payment 有值） */
+      off: Prisma.Decimal | null;
+      /** 收款方式文本快照（仅 payment） */
+      method: string | null;
+    };
     const events: Ev[] = [
-      ...creditSales.map((s) => ({ date: s.saleDate, id: s.id, kind: 'sale' as const, refNo: s.orderNo, amount: moneyText(s.totalAmount) })),
-      ...creditReturns.map((r) => ({ date: r.returnDate, id: r.id, kind: 'saleReturn' as const, refNo: r.returnNo, amount: moneyText(neg(r.returnAmount)) })),
-      ...payments.map((p) => ({ date: p.paymentDate, id: p.id, kind: 'payment' as const, refNo: p.paymentNo, amount: moneyText(neg(p.amount.add(p.writeOffAmount))) })),
-      ...openings.map((o) => ({ date: o.debtDate, id: o.id, kind: 'opening' as const, refNo: o.debtNo, amount: moneyText(o.amount) })),
+      ...creditSales.map((s) => ({ date: s.saleDate, id: s.id, kind: 'sale' as const, refNo: s.orderNo, refId: Number(s.id), amount: s.totalAmount, payAmount: null, off: null, method: null })),
+      ...creditReturns.map((r) => ({ date: r.returnDate, id: r.id, kind: 'saleReturn' as const, refNo: r.returnNo, refId: Number(r.id), amount: neg(r.returnAmount), payAmount: null, off: null, method: null })),
+      ...payments.map((p) => ({ date: p.paymentDate, id: p.id, kind: 'payment' as const, refNo: p.paymentNo, refId: Number(p.id), amount: neg(p.amount.add(p.writeOffAmount)), payAmount: p.amount, off: p.writeOffAmount, method: p.method })),
+      ...openings.map((o) => ({ date: o.debtDate, id: o.id, kind: 'opening' as const, refNo: o.debtNo, refId: Number(o.id), amount: o.amount, payAmount: null, off: null, method: null })),
     ].sort((a, b) => (a.date.getTime() !== b.date.getTime() ? a.date.getTime() - b.date.getTime() : a.id > b.id ? 1 : -1));
+    return events;
+  }
+
+  /** 客户往来账：余额 + 赊账单 FIFO 推定状态 + 时序（抽屉资金区一次拉齐）。
+   *  FIFO：退货与收款按时间先后抵最早未清的赊账单——记账惯例非事实，总额永远正确 */
+  async customerLedger(query: FundLedgerQuery) {
+    const customerId = BigInt(query.customerId);
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { name: true },
+    });
+    if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+
+    const events = await this.collectFundsEvents(customerId);
 
     let running = '0';
     const timeline = events.map((e) => {
-      running = add(running, e.amount);
+      running = add(running, moneyText(e.amount));
       return {
         date: formatDate(e.date),
         kind: e.kind,
         refNo: e.refNo,
-        amount: e.amount,
+        amount: moneyText(e.amount),
         runningBalance: moneyText(running),
-        refId: Number(e.id),
+        refId: e.refId,
       };
     });
 
     // FIFO 推定：负向事件按时间序抵最早未清赊账单（Decimal 全程方法运算，杜绝引用比较）。
-    // 收款的抵扣力度 = amount + writeOffAmount（真金与让利都冲欠款）
-    const creditSalesAsc = [...creditSales].sort(
-      (a, b) => (a.saleDate.getTime() !== b.saleDate.getTime() ? a.saleDate.getTime() - b.saleDate.getTime() : a.id > b.id ? 1 : -1),
-    );
-    const remaining = creditSalesAsc.map((s) => ({ id: s.id, total: s.totalAmount, rest: s.totalAmount }));
+    // 收款的抵扣力度 = 实收 + 优惠（真金与让利都冲欠款）
+    const saleEvents = events.filter((e) => e.kind === 'sale');
+    const remaining = saleEvents.map((e) => ({ id: e.id, total: e.amount, rest: e.amount }));
     const coverOf = new Map<string, Prisma.Decimal>();
-    const negatives: Array<{ date: Date; magnitude: Prisma.Decimal }> = [
-      ...creditReturns.map((r) => ({ date: r.returnDate, magnitude: r.returnAmount })),
-      ...payments.map((p) => ({ date: p.paymentDate, magnitude: p.amount.add(p.writeOffAmount) })),
-    ].sort((a, b) => a.date.getTime() - b.date.getTime());
+    const negatives = events
+      .filter((e) => e.amount.lt(0))
+      .map((e) => ({ date: e.date, magnitude: e.amount.neg() }))
+      .sort((a, b) => a.date.getTime() - b.date.getTime());
     const zero = new Prisma.Decimal(0);
     for (const n of negatives) {
       let left = n.magnitude;
@@ -408,25 +424,33 @@ export class FundService {
         coverOf.set(String(s.id), (coverOf.get(String(s.id)) ?? zero).plus(use));
       }
     }
-    const orders = creditSalesAsc.map((s) => {
-      const coveredRaw = coverOf.get(String(s.id)) ?? zero;
-      const covered = coveredRaw.gt(s.totalAmount) ? s.totalAmount : coveredRaw;
-      const status = covered.gte(s.totalAmount) ? 'settled' : covered.gt(0) ? 'partial' : 'unpaid';
+    const orders = saleEvents.map((e) => {
+      const coveredRaw = coverOf.get(String(e.id)) ?? zero;
+      const covered = coveredRaw.gt(e.amount) ? e.amount : coveredRaw;
+      const status = covered.gte(e.amount) ? 'settled' : covered.gt(0) ? 'partial' : 'unpaid';
       return {
-        id: Number(s.id),
-        orderNo: s.orderNo,
-        saleDate: formatDate(s.saleDate),
-        totalAmount: moneyText(s.totalAmount),
+        id: Number(e.id),
+        orderNo: e.refNo,
+        saleDate: formatDate(e.date),
+        totalAmount: moneyText(e.amount),
         covered: moneyText(covered),
         status,
       };
     });
 
-    const creditSalesSum = creditSales.reduce((acc, s) => add(acc, s.totalAmount), '0' as string);
-    const creditReturnsSum = creditReturns.reduce((acc, r) => add(acc, r.returnAmount), '0' as string);
-    const receivedSum = payments.reduce((acc, p) => add(acc, p.amount), '0' as string);
-    const writeOffSum = payments.reduce((acc, p) => add(acc, p.writeOffAmount), '0' as string);
-    const openingSum = openings.reduce((acc, o) => add(acc, o.amount), '0' as string);
+    const creditSalesSum = saleEvents.reduce((acc, e) => add(acc, moneyText(e.amount)), '0' as string);
+    const creditReturnsSum = events
+      .filter((e) => e.kind === 'saleReturn')
+      .reduce((acc, e) => add(acc, moneyText(e.amount.neg())), '0' as string);
+    const receivedSum = events
+      .filter((e) => e.kind === 'payment')
+      .reduce((acc, e) => add(acc, moneyText(e.payAmount ?? '0')), '0' as string);
+    const writeOffSum = events
+      .filter((e) => e.kind === 'payment')
+      .reduce((acc, e) => add(acc, moneyText(e.off ?? '0')), '0' as string);
+    const openingSum = events
+      .filter((e) => e.kind === 'opening')
+      .reduce((acc, e) => add(acc, moneyText(e.amount)), '0' as string);
     // 余额 = 应收 − 退货 − 收款 − 优惠 + 期初
     const balance = add(sub(sub(sub(creditSalesSum, creditReturnsSum), receivedSum), writeOffSum), openingSum);
 
@@ -441,6 +465,80 @@ export class FundService {
       totalOpening: moneyText(openingSum),
       orders,
       events: timeline,
+    };
+  }
+
+  /** 客户对账单（期间对账打印）：期初 = 窗前全部流水 + 窗内期初欠款并入（不进明细行，
+   *  保证任意窗口六格恒等式闭合）；明细 = 窗内赊账销售/退货/收款单据级行 + 逐笔递推；
+   *  期末 = 期初 + 赊账 − 退货 − 收款 − 优惠。分项小计非负，方向由版式表达 */
+  async customerStatement(query: FundStatementQuery) {
+    const customerId = BigInt(query.customerId);
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { name: true },
+    });
+    if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+
+    const events = await this.collectFundsEvents(customerId);
+    let opening = new Prisma.Decimal(0);
+    const inWindow: Array<{ date: Date; id: bigint; kind: 'sale' | 'saleReturn' | 'payment'; refNo: string; refId: number; amount: Prisma.Decimal; payAmount: Prisma.Decimal | null; off: Prisma.Decimal | null; method: string | null }> = [];
+    for (const e of events) {
+      const d = formatDate(e.date);
+      if (d < query.dateFrom) {
+        opening = opening.add(e.amount);
+      } else if (d <= query.dateTo) {
+        // 窗内期初欠款并入期初余额（明细不单列），其余进明细
+        if (e.kind === 'opening') {
+          opening = opening.add(e.amount);
+        } else {
+          inWindow.push({ date: e.date, id: e.id, kind: e.kind, refNo: e.refNo, refId: e.refId, amount: e.amount, payAmount: e.payAmount, off: e.off, method: e.method });
+        }
+      }
+    }
+
+    let totalSale = new Prisma.Decimal(0);
+    let totalReturn = new Prisma.Decimal(0);
+    let totalPay = new Prisma.Decimal(0);
+    let totalOff = new Prisma.Decimal(0);
+    let running = opening;
+    const rows = inWindow.map((e) => {
+      running = running.add(e.amount);
+      if (e.kind === 'sale') totalSale = totalSale.add(e.amount);
+      if (e.kind === 'saleReturn') totalReturn = totalReturn.add(e.amount.neg());
+      if (e.kind === 'payment') {
+        totalPay = totalPay.add(e.payAmount ?? new Prisma.Decimal(0));
+        totalOff = totalOff.add(e.off ?? new Prisma.Decimal(0));
+      }
+      const abstract =
+        e.kind === 'payment'
+          ? (e.method ? `${e.method}收款` : '收款') + (e.off && e.off.gt(0) ? `（含优惠 ${moneyText(e.off)}）` : '')
+          : e.kind === 'sale'
+            ? '销售单赊账应收'
+            : '退货冲减';
+      return {
+        date: formatDate(e.date),
+        kind: e.kind,
+        refNo: e.refNo,
+        abstract,
+        amount: moneyText(e.amount),
+        balance: moneyText(running),
+        refId: e.refId,
+      };
+    });
+    const closing = opening.add(totalSale).sub(totalReturn).sub(totalPay).sub(totalOff);
+
+    return {
+      customerId: Number(customerId),
+      customerName: customer.name,
+      dateFrom: query.dateFrom,
+      dateTo: query.dateTo,
+      openingBalance: moneyText(opening),
+      totalSale: moneyText(totalSale),
+      totalReturn: moneyText(totalReturn),
+      totalPay: moneyText(totalPay),
+      totalWriteOff: moneyText(totalOff),
+      closingBalance: moneyText(closing),
+      rows,
     };
   }
 

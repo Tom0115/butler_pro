@@ -33,6 +33,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/sale/return/print/:id', component: () => import('@/pages/sale/PrintReturn.vue') },
   // 盘点表打印（A4，M5 遗留补齐）
   { path: '/inventory/stocktake/print/:id', component: () => import('@/pages/inventory/StocktakePrint.vue') },
+  // 客户对账单打印（A4，2026-10-15 资金第 1 期）：query 带 customerId/from/to，入口在客户抽屉
+  { path: '/customer/statement', component: () => import('@/pages/fund/Statement.vue') },
 
   {
     path: '/',

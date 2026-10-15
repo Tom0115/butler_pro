@@ -9,6 +9,7 @@ import { partnerApi } from '@/api/partner';
 import { fundApi } from '@/api/fund';
 import { SALES_STATUS_COLOR } from '@/pages/sale/constants';
 import { usePermission } from '@/composables/use-permission';
+import dayjs from 'dayjs';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess } from '@/api/toast';
 import OpeningDebtModal from './OpeningDebtModal.vue';
@@ -53,6 +54,15 @@ const { data: openingList } = useQuery({
 const openingModalShow = ref(false);
 function openOpeningModal() {
   openingModalShow.value = true;
+}
+
+/** 对账单（2026-10-15）：跳 A4 打印页，默认带本月期间 */
+function openStatement() {
+  if (!props.detailRow) return;
+  const from = dayjs().startOf('month').format('YYYY-MM-DD');
+  const to = dayjs().format('YYYY-MM-DD');
+  router.push({ path: '/customer/statement', query: { customerId: String(props.detailRow.id), from, to } });
+  emit('close');
 }
 const { mutate: cancelOpeningMutate } = useMutation({
   mutationFn: (input: { id: number; cancelReason: string | null }) => fundApi.openingCancel(input),
@@ -208,14 +218,23 @@ function statusTag(status: string): { type: 'success' | 'warning' | 'default'; t
         <!-- 资金往来（2026-10-13）：余额权威 + 赊账单 FIFO 推定 + 时序 -->
         <h5 class="mt-4 mb-2 flex items-center justify-between text-lg font-semibold">
           <span>资金往来</span>
-          <n-button
-            v-if="canFund && detailRow.status === 'enabled'"
-            size="tiny"
-            type="primary"
-            @click="emit('payment', detailRow)"
-          >
-            记收款
-          </n-button>
+          <span class="inline-flex gap-1.5">
+            <n-button
+              size="tiny"
+              secondary
+              @click="openStatement"
+            >
+              对账单
+            </n-button>
+            <n-button
+              v-if="canFund && detailRow.status === 'enabled'"
+              size="tiny"
+              type="primary"
+              @click="emit('payment', detailRow)"
+            >
+              记收款
+            </n-button>
+          </span>
         </h5>
         <n-descriptions
           size="small"

@@ -245,6 +245,48 @@ export type OpeningDebtListQuery = z.infer<typeof OpeningDebtListQuerySchema>;
 
 export type FundLedgerDto = z.infer<typeof FundLedgerDtoSchema>;
 
+// ---------------- 客户对账单（期间对账，打印/另存 PDF） ----------------
+
+export const FundStatementQuerySchema = z.object({
+  customerId: z.number().int(),
+  dateFrom: dateString,
+  dateTo: dateString,
+});
+export type FundStatementQuery = z.infer<typeof FundStatementQuerySchema>;
+
+/** 对账单明细行（单据级；期初欠款不单列——并入期初余额） */
+export const FundStatementRowSchema = z.object({
+  date: z.string(),
+  kind: z.enum(['sale', 'saleReturn', 'payment']),
+  refNo: z.string(),
+  /** 摘要（收款式："现金收款（含优惠 17.60）"） */
+  abstract: z.string(),
+  /** 带符号发生额：赊账销售 + / 退货 − / 收款(含优惠) − */
+  amount: signedMoneyDtoSchema(),
+  /** 逐笔递推余额 */
+  balance: signedMoneyDtoSchema(),
+  refId: z.number(),
+});
+export type FundStatementRow = z.infer<typeof FundStatementRowSchema>;
+
+/** 客户对账单（2026-10-15）：期初 = 窗前全部流水 + 窗内期初欠款并入；
+ *  期末 = 期初 + 赊账 − 退货 − 收款 − 优惠；分项小计非负、方向由版式定 */
+export const FundStatementDtoSchema = z.object({
+  customerId: z.number(),
+  customerName: z.string(),
+  dateFrom: z.string(),
+  dateTo: z.string(),
+  openingBalance: signedMoneyDtoSchema(),
+  totalSale: moneyDtoSchema(),
+  totalReturn: moneyDtoSchema(),
+  totalPay: moneyDtoSchema(),
+  totalWriteOff: moneyDtoSchema(),
+  closingBalance: signedMoneyDtoSchema(),
+  rows: z.array(FundStatementRowSchema),
+});
+
+export type FundStatementDto = z.infer<typeof FundStatementDtoSchema>;
+
 // ---------------- 端点 ----------------
 
 export const fundContracts = {
@@ -280,6 +322,11 @@ export const fundContracts = {
   customerLedger: defineEndpoint('POST', '/fund/customer-ledger', {
     body: FundLedgerQuerySchema,
     response: FundLedgerDtoSchema,
+  }),
+  /** 客户对账单（期间对账打印；fund.view） */
+  customerStatement: defineEndpoint('POST', '/fund/customer-statement', {
+    body: FundStatementQuerySchema,
+    response: FundStatementDtoSchema,
   }),
 
   // ---------------- 期初欠款（仅管理员 fund.opening） ----------------

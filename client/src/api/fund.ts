@@ -10,6 +10,7 @@ export const fundApi = {
   paymentList: defineApi(fundContracts.paymentList),
   paymentDetail: defineApi(fundContracts.paymentDetail),
   customerLedger: defineApi(fundContracts.customerLedger),
+  customerStatement: defineApi(fundContracts.customerStatement),
   openingCreate: defineApi(fundContracts.openingCreate),
   openingCancel: defineApi(fundContracts.openingCancel),
   openingList: defineApi(fundContracts.openingList),

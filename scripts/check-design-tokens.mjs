@@ -34,6 +34,7 @@ const WHITELIST = [
   join(SRC, 'pages', 'sale', 'Print.vue'),
   join(SRC, 'pages', 'sale', 'PrintReturn.vue'),
   join(SRC, 'pages', 'inventory', 'StocktakePrint.vue'),
+  join(SRC, 'pages', 'fund', 'Statement.vue'), // 客户对账单打印（2026-10-15，同打印体系豁免）
 ];
 // hex 颜色：#rgb/#rgba/#rrggbb/#rrggbbaa（边界限定，避免误伤 #name 之类列 key）
 const HEX_RE = /(?<![0-9a-zA-Z])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![0-9a-zA-Z])/;
