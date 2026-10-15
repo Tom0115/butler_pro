@@ -33,8 +33,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/sale/return/print/:id', component: () => import('@/pages/sale/PrintReturn.vue') },
   // 盘点表打印（A4，M5 遗留补齐）
   { path: '/inventory/stocktake/print/:id', component: () => import('@/pages/inventory/StocktakePrint.vue') },
-  // 客户对账单打印（A4，2026-10-15 资金第 1 期）：query 带 customerId/from/to，入口在客户抽屉
-  { path: '/customer/statement', component: () => import('@/pages/fund/Statement.vue') },
+  // 客户对账单打印票样（A4，2026-10-15）：由对账单工作台「打印 / 导出 PDF」按钮唤起
+  { path: '/customer/statement/print', component: () => import('@/pages/fund/StatementPrint.vue') },
 
   {
     path: '/',
@@ -63,6 +63,9 @@ const routes: RouteRecordRaw[] = [
       // 客户页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）；tabKey 单实例同商品表单
       { path: '/customer/create', name: 'CustomerCreate', meta: { title: '新增客户', cacheName: 'PartnerForm', kind: 'customer', tabKey: 'CustomerCreate' }, component: () => import('@/pages/partner/PartnerForm.vue') },
       { path: '/customer/edit/:id', name: 'CustomerEdit', meta: { title: '编辑客户', cacheName: 'PartnerForm', kind: 'customer', tabKey: 'CustomerEdit' }, component: () => import('@/pages/partner/PartnerForm.vue') },
+      // 客户对账单工作台（2026-10-15 二轮，管家婆式查询页）：期间/客户/显示明细筛选 +
+      // 单据级分页表格（期初首行+商品明细展开）+ 收款/打印票样/导出；抽屉/菜单双入口
+      { path: '/customer/statement', name: 'CustomerStatement', meta: { title: '客户对账单' }, component: () => import('@/pages/fund/Statement.vue') },
 
       // 销售（M4）：POS 页签归一（tabKey）——新单/复制/编辑三模式共享「销售开单」一个签
       //（此前 /sale/pos、?copyFrom=51、?edit=52 各成一签，签栏拥挤；换单走装载键守卫复位重灌）

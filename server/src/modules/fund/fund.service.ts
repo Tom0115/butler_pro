@@ -468,9 +468,10 @@ export class FundService {
     };
   }
 
-  /** 客户对账单（期间对账打印）：期初 = 窗前全部流水 + 窗内期初欠款并入（不进明细行，
-   *  保证任意窗口六格恒等式闭合）；明细 = 窗内赊账销售/退货/收款单据级行 + 逐笔递推；
-   *  期末 = 期初 + 赊账 − 退货 − 收款 − 优惠。分项小计非负，方向由版式表达 */
+  /** 客户对账单（期间对账工作台/打印票样）：期初 = 窗前全部流水 + 窗内期初欠款并入（不进
+   *  明细行，保证任意窗口六格恒等式闭合）；rows = 窗内单据行分页切片（管家婆式列：应收/
+   *  实收/优惠/欠款增量 + 逐笔递推），includeItems 时装配商品明细行（退货行数量/金额为负）；
+   *  汇总分项 = 全窗口径（非当前页），期末 = 期初 + 赊账 − 退货 − 收款 − 优惠 */
   async customerStatement(query: FundStatementQuery) {
     const customerId = BigInt(query.customerId);
     const customer = await this.prisma.customer.findUnique({
@@ -481,7 +482,7 @@ export class FundService {
 
     const events = await this.collectFundsEvents(customerId);
     let opening = new Prisma.Decimal(0);
-    const inWindow: Array<{ date: Date; id: bigint; kind: 'sale' | 'saleReturn' | 'payment'; refNo: string; refId: number; amount: Prisma.Decimal; payAmount: Prisma.Decimal | null; off: Prisma.Decimal | null; method: string | null }> = [];
+    const inWindow: Array<{ date: Date; id: bigint; kind: 'sale' | 'saleReturn' | 'payment'; refNo: string; refId: number; amount: Prisma.Decimal; payAmount: Prisma.Decimal | null; off: Prisma.Decimal | null; method: string | null; receivable: Prisma.Decimal }> = [];
     for (const e of events) {
       const d = formatDate(e.date);
       if (d < query.dateFrom) {
@@ -491,7 +492,9 @@ export class FundService {
         if (e.kind === 'opening') {
           opening = opening.add(e.amount);
         } else {
-          inWindow.push({ date: e.date, id: e.id, kind: e.kind, refNo: e.refNo, refId: e.refId, amount: e.amount, payAmount: e.payAmount, off: e.off, method: e.method });
+          // 应收金额：销售 = 价税合计应收（事件金额即 totalAmount）/ 退货 = 退款金额 / 收款 = 0
+          const receivable = e.kind === 'sale' ? e.amount : e.kind === 'saleReturn' ? e.amount.neg() : new Prisma.Decimal(0);
+          inWindow.push({ date: e.date, id: e.id, kind: e.kind, refNo: e.refNo, refId: e.refId, amount: e.amount, payAmount: e.payAmount, off: e.off, method: e.method, receivable });
         }
       }
     }
@@ -501,7 +504,7 @@ export class FundService {
     let totalPay = new Prisma.Decimal(0);
     let totalOff = new Prisma.Decimal(0);
     let running = opening;
-    const rows = inWindow.map((e) => {
+    const allRows = inWindow.map((e) => {
       running = running.add(e.amount);
       if (e.kind === 'sale') totalSale = totalSale.add(e.amount);
       if (e.kind === 'saleReturn') totalReturn = totalReturn.add(e.amount.neg());
@@ -520,11 +523,67 @@ export class FundService {
         kind: e.kind,
         refNo: e.refNo,
         abstract,
+        receivable: moneyText(e.receivable),
+        received: moneyText(e.kind === 'payment' ? (e.payAmount ?? new Prisma.Decimal(0)) : new Prisma.Decimal(0)),
+        writeOff: moneyText(e.kind === 'payment' ? (e.off ?? new Prisma.Decimal(0)) : new Prisma.Decimal(0)),
         amount: moneyText(e.amount),
         balance: moneyText(running),
         refId: e.refId,
       };
     });
+
+    const total = allRows.length;
+    const pageRows = allRows.slice((query.page - 1) * query.pageSize, (query.page - 1) * query.pageSize + query.pageSize);
+
+    // 商品明细装配（includeItems）：页内销售/退货行批量取明细快照；退货行数量/金额为负
+    let itemMap: Map<string, Array<{ productName: string; spec: string | null; unitName: string | null; qty: string; price: string; amount: string }>> | undefined;
+    if (query.includeItems) {
+      const saleIds = pageRows.filter((e) => e.kind === 'sale').map((e) => BigInt(e.refId));
+      const returnIds = pageRows.filter((e) => e.kind === 'saleReturn').map((e) => BigInt(e.refId));
+      const [saleItems, returnItems] = await Promise.all([
+        saleIds.length > 0
+          ? this.prisma.salesOrderItem.findMany({
+              where: { salesOrderId: { in: saleIds } },
+              select: { salesOrderId: true, productName: true, spec: true, unitName: true, qty: true, unitPrice: true, amount: true, taxAmount: true },
+              orderBy: { id: 'asc' },
+            })
+          : Promise.resolve([]),
+        returnIds.length > 0
+          ? this.prisma.saleReturnItem.findMany({
+              where: { returnOrderId: { in: returnIds } },
+              select: { returnOrderId: true, productName: true, spec: true, unitName: true, qty: true, unitPrice: true, amount: true, taxAmount: true },
+              orderBy: { id: 'asc' },
+            })
+          : Promise.resolve([]),
+      ]);
+      itemMap = new Map();
+      for (const i of saleItems) {
+        const key = `sale-${i.salesOrderId}`;
+        const list = itemMap.get(key) ?? [];
+        list.push({ productName: i.productName ?? '', spec: i.spec, unitName: i.unitName, qty: moneyText(i.qty), price: moneyText(i.unitPrice), amount: moneyText(i.amount.add(i.taxAmount)) });
+        itemMap.set(key, list);
+      }
+      for (const i of returnItems) {
+        const key = `saleReturn-${i.returnOrderId}`;
+        const list = itemMap.get(key) ?? [];
+        list.push({ productName: i.productName ?? '', spec: i.spec, unitName: i.unitName, qty: moneyText(neg(i.qty)), price: moneyText(i.unitPrice), amount: moneyText(neg(i.amount.add(i.taxAmount))) });
+        itemMap.set(key, list);
+      }
+    }
+
+    const rows = pageRows.map((e) => ({
+      date: e.date,
+      kind: e.kind,
+      refNo: e.refNo,
+      abstract: e.abstract,
+      receivable: e.receivable,
+      received: e.received,
+      writeOff: e.writeOff,
+      amount: e.amount,
+      balance: e.balance,
+      refId: e.refId,
+      ...(itemMap ? { items: itemMap.get(`${e.kind}-${e.refId}`) ?? [] } : {}),
+    }));
     const closing = opening.add(totalSale).sub(totalReturn).sub(totalPay).sub(totalOff);
 
     return {
@@ -538,6 +597,7 @@ export class FundService {
       totalPay: moneyText(totalPay),
       totalWriteOff: moneyText(totalOff),
       closingBalance: moneyText(closing),
+      total,
       rows,
     };
   }

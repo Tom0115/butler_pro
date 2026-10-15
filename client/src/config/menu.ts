@@ -125,6 +125,7 @@ export const MENU: MenuDef[] = [
         title: '资金',
         actions: [
           { path: '/fund/payment/list', plus: { path: '/fund/payment/create', permission: 'fund.manage' } },
+          { path: '/customer/statement' },
         ],
       },
     ],
