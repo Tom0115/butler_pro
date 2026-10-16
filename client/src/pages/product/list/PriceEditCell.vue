@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 
 defineOptions({ name: 'PriceEditCell' });
@@ -20,12 +20,30 @@ const props = defineProps<{
   min?: string;
   // 空值占位文本（如"未设置"）
   emptyText?: string;
+  // 编辑态参考行（如「上次调价 39.00→45.00 · 10-02 张三」）：popover 浮于格上方——
+  // 格内不涨高（ProTable 行高固定），且 .pt-cell-inner 裁剪格外定位，必须 teleport
+  reference?: string;
+  // 非阻断警示阈值（canonical 金额文本）：draft 低于该值时 popover 追加警示行，不拦提交
+  // （售价低于进货价提示，2026-10-16 用户定稿：提示但不强制——引流品亏本卖是合法决策）
+  warnBelow?: string;
 }>();
+
+const emit = defineEmits<{ editStart: []; editEnd: [] }>();
 
 const editing = ref(false);
 const saving = ref(false);
 const draft = ref('');
 const inputRef = ref<InstanceType<typeof MoneyInput> | null>(null);
+
+watch(editing, (v) => {
+  if (v) emit('editStart');
+  else emit('editEnd');
+});
+
+const warnBelowCost = computed(() => {
+  if (!props.warnBelow || draft.value.trim() === '') return false;
+  return Number(draft.value) < Number(props.warnBelow);
+});
 
 function startEdit() {
   if (saving.value) return;
@@ -59,31 +77,51 @@ async function commit() {
 </script>
 
 <template>
-  <!-- focusout（blur 冒泡版）：点出输入框即提交；宽 104 与 MoneyInput 行内形态同款 -->
-  <span
-    v-if="editing"
-    class="price-edit is-editing"
-    @focusout="commit()"
+  <!-- focusout（blur 冒泡版）：点出输入框即提交；宽 104 与 MoneyInput 行内形态同款。
+       vueuc/follower 要求 trigger 插槽恒恰好一个子节点——两态 v-if/v-else 同置槽内 -->
+  <n-popover
+    trigger="manual"
+    :show="editing && (!!reference || warnBelowCost)"
+    placement="top"
+    :show-arrow="true"
   >
-    <money-input
-      ref="inputRef"
-      v-model="draft"
-      style="width: 104px"
-      :min="min"
-      :disabled="saving"
-      size="small"
-      @keydown.enter.prevent="commit()"
-      @keydown.esc.prevent="cancel()"
-    />
-  </span>
-  <span
-    v-else
-    class="price-edit is-display tabular-nums"
-    title="双击修改价格"
-    @dblclick.stop="startEdit()"
-  >
-    {{ display || emptyText || '—' }}
-  </span>
+    <template #trigger>
+      <span
+        v-if="editing"
+        class="price-edit is-editing"
+        @focusout="commit()"
+      >
+        <money-input
+          ref="inputRef"
+          v-model="draft"
+          style="width: 104px"
+          :min="min"
+          :disabled="saving"
+          size="small"
+          @keydown.enter.prevent="commit()"
+          @keydown.esc.prevent="cancel()"
+        />
+      </span>
+      <span
+        v-else
+        class="price-edit is-display tabular-nums"
+        title="双击修改价格"
+        @dblclick.stop="startEdit()"
+      >
+        {{ display || emptyText || '—' }}
+      </span>
+    </template>
+    <div class="price-ref">
+      <span
+        v-if="reference"
+        class="price-ref-line"
+      >{{ reference }}</span>
+      <span
+        v-if="warnBelowCost"
+        class="price-ref-line text-warning"
+      >低于进货价 ¥{{ warnBelow }}，确认无误可保存</span>
+    </div>
+  </n-popover>
 </template>
 
 <style scoped>
@@ -104,5 +142,17 @@ async function commit() {
 
 .price-edit.is-display:hover {
   background: var(--bp-primary-bg);
+}
+
+.price-ref {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.price-ref-line {
+  white-space: nowrap;
 }
 </style>

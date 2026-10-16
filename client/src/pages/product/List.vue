@@ -399,6 +399,26 @@ async function onUpdatePrice(
   await updatePriceAsync({ id: row.id, field, from: row[field], value });
 }
 
+// ---- 编辑态参考（2026-10-16）：进入编辑态拉价格历史（与详情抽屉同 queryKey 共享缓存），
+// popover 展示该字段最近一次调价；成交参考用「上次调价」而非成本/毛利（成本体系已退役） ----
+const editingPrice = ref<{ rowId: number; field: 'sale' | 'purchase' } | null>(null);
+const priceHistoryQuery = useQuery({
+  queryKey: computed(() => ['product', 'price-history', editingPrice.value?.rowId ?? null]),
+  queryFn: () => productApi.productPriceHistory({ id: editingPrice.value!.rowId }),
+  enabled: computed(() => editingPrice.value != null),
+});
+const priceReference = computed(() => {
+  const q = editingPrice.value;
+  if (!q) return '';
+  const latest = (priceHistoryQuery.data.value?.list ?? []).find((r) => r.target === q.field);
+  if (!latest) return '暂无调价记录';
+  const day = latest.createdAt.slice(5, 10);
+  const who = latest.username ? ` ${latest.username}` : '';
+  return latest.fromPrice == null
+    ? `建档价 ${latest.toPrice} · ${day}${who}`
+    : `上次调价 ${latest.fromPrice}→${latest.toPrice} · ${day}${who}`;
+});
+
 function closeImport() {
   importOpen.value = false;
   void queryClient.invalidateQueries({ queryKey: ['product'] });
@@ -526,14 +546,19 @@ function closeImport() {
         caption="商品列表"
         @row-dblclick="onRowDblclick"
       >
-        <!-- 行内快速改价（双击价格格 → 输新价 → 回车/失焦保存；失败 reject 保持编辑态） -->
+        <!-- 行内快速改价（双击价格格 → 输新价 → 回车/失焦保存；失败 reject 保持编辑态）。
+             编辑态参考行 = 最近一次调价（popover 浮格上方）；售价低于进货价警示但不拦提交 -->
         <template #salePrice="{ row }">
           <price-edit-cell
             :display="row.salePrice != null ? money(row.salePrice) : ''"
             :initial="row.salePrice ?? ''"
             min="0.01"
             empty-text="—"
+            :reference="editingPrice?.rowId === row.id && editingPrice?.field === 'sale' ? priceReference : undefined"
+            :warn-below="canSeeCost && row.purchasePrice != null ? String(row.purchasePrice) : undefined"
             :submit="(v: string) => onUpdatePrice(row, 'salePrice', v)"
+            @edit-start="editingPrice = { rowId: row.id, field: 'sale' }"
+            @edit-end="editingPrice = null"
           />
         </template>
         <template
@@ -545,7 +570,10 @@ function closeImport() {
             :initial="row.purchasePrice ?? ''"
             min="0.01"
             empty-text="未设置"
+            :reference="editingPrice?.rowId === row.id && editingPrice?.field === 'purchase' ? priceReference : undefined"
             :submit="(v: string) => onUpdatePrice(row, 'purchasePrice', v)"
+            @edit-start="editingPrice = { rowId: row.id, field: 'purchase' }"
+            @edit-end="editingPrice = null"
           />
         </template>
         <!-- 状态 Tag：启用绿 / 停用灰（DISABLED_TAG_COLOR 与详情抽屉共用） -->
