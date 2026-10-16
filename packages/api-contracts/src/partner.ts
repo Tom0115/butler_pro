@@ -141,7 +141,10 @@ export type CustomerEnsureResult = z.infer<typeof CustomerEnsureResultSchema>;
 export const partnerContracts = {
   customerList: defineEndpoint('POST', '/partner/customer/list', {
     body: CustomerListQuerySchema,
-    response: PageResultSchema(CustomerDtoSchema),
+    response: PageResultSchema(CustomerDtoSchema).extend({
+      /** 表尾合计（当前筛选全量，非当前页）：欠款合计（净额可负=预收），前端 summary 透传 */
+      totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
+    }),
   }),
   customerCreate: defineEndpoint('POST', '/partner/customer/create', {
     body: CustomerSaveSchema,

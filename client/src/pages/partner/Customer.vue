@@ -316,6 +316,8 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
       :data="listData?.list ?? []"
       :loading="isFetching"
       :pagination="{ mode: 'remote', total: listData?.total ?? 0 }"
+      :summary="listData?.totals ?? []"
+      summary-label="合计"
       @row-dblclick="onRowDblclick"
     >
       <template #status="{ row }">

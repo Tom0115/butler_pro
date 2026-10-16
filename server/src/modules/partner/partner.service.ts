@@ -70,7 +70,7 @@ export class PartnerService {
         })),
       };
     }
-    const [rows, total] = await Promise.all([
+    const [rows, total, matchedIds] = await Promise.all([
       this.prisma.customer.findMany({
         where,
         orderBy: { id: 'asc' },
@@ -78,12 +78,17 @@ export class PartnerService {
         take: query.pageSize,
       }),
       this.prisma.customer.count({ where }),
+      this.prisma.customer.findMany({ where, select: { id: true } }),
     ]);
-    // 余额批量推导（仅本页行，三次分组查询无 N+1）
-    const balances = await this.fund.balancesOf(rows.map((r) => r.id));
+    // 余额批量推导（四次分组查询无 N+1）：取当前筛选全量客户——页行余额与表尾欠款
+    // 合计同源一张映射、一次聚合两处消费（合计=筛选全量非当前页，销售/资金列表同口径）
+    const balances = await this.fund.balancesOf(matchedIds.map((r) => r.id));
+    let balanceSum = new Prisma.Decimal(0);
+    for (const v of balances.values()) balanceSum = balanceSum.add(v);
     return {
       list: rows.map((r) => this.toCustomerDto(r, balances.get(Number(r.id)))),
       total,
+      totals: [{ label: '欠款', value: moneyText(balanceSum) }],
     };
   }
 
