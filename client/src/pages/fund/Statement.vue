@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ListShell from '@/components/shells/ListShell.vue';
-import { NButton, NCheckbox, NDatePicker } from 'naive-ui';
+import { NButton, NCheckbox, NDatePicker, NSelect } from 'naive-ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { FundStatementDto, FundStatementRow } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
@@ -14,7 +14,11 @@ import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { downloadFundXlsx } from './export-xlsx';
-import dayjs from 'dayjs';
+import {
+  DATE_SHORTCUT_OPTIONS,
+  useDateWindow,
+  type DateShortcut,
+} from '@/composables/use-date-shortcuts';
 
 defineOptions({ name: 'CustomerStatement' });
 
@@ -22,7 +26,8 @@ defineOptions({ name: 'CustomerStatement' });
  *  单据级分页表格（期初固定首行；显示明细 = 单据行下展开商品明细行）+ 收款（弹层预选
  *  客户）/ 打印票样 / 导出 Excel。口径见 /fund/customer-statement：期初 = 窗前全部
  *  流水 + 窗内期初欠款并入（不进明细行）；汇总分项 = 全窗口径；现结单不进对账单。
- *  打印/导出 PDF 走 /customer/statement/print 票样页（另存 PDF 由浏览器承接）。 */
+ *  打印/导出 PDF 走 /customer/statement/print 票样页（另存 PDF 由浏览器承接）。
+ *  2026-10-16 期间筛选改 useDateWindow 日期窗（快捷下拉↔区间反推，无「全部」），替代 pill+双单日期。 */
 
 const KIND_LABEL: Record<string, string> = {
   opening: '期初欠款',
@@ -39,26 +44,28 @@ const canManage = has('fund.manage');
 // ---------------- 筛选（即改即查） ----------------
 
 const customerId = ref<number | null>(Number(router.currentRoute.value.query.customerId) || null);
-const dateFrom = ref<string>(String(router.currentRoute.value.query.from ?? '') || dayjs().startOf('month').format('YYYY-MM-DD'));
-const dateTo = ref<string>(String(router.currentRoute.value.query.to ?? '') || dayjs().format('YYYY-MM-DD'));
+// 对账期间 = 日期窗（2026-10-16 对齐销售列表 useDateWindow：daterange+快捷下拉双向联动，
+// 快捷选中态由区间反推永不说谎——替代旧 pill 手工同步高亮）。无「全部」：对账语义是闭合
+// 期间，期初/期末/票样期间抬头都依赖有界窗口
+const { dateRange, shortcut, onShortcut: onShortcutPick, onDateRange: onDateRangePick } =
+  useDateWindow('thisMonth');
+// 带参跳转（抽屉/客户列表对账按钮）：区间走反推——本月区间自动亮「本月」，自定义显示占位
+const queryFrom = String(router.currentRoute.value.query.from ?? '');
+const queryTo = String(router.currentRoute.value.query.to ?? '');
+if (queryFrom && queryTo) onDateRangePick([queryFrom, queryTo]);
+// 快捷集裁掉「全部」（期间必选语义，见上）
+const shortcutOptions = DATE_SHORTCUT_OPTIONS.filter((o) => o.value !== 'all');
 const includeItems = ref(false);
-const pill = ref<'month' | 'last' | ''>('month');
 const { page, pageSize, setPage } = usePagination();
 
-function pickRange(which: 'month' | 'last') {
-  dateFrom.value = which === 'month' ? dayjs().startOf('month').format('YYYY-MM-DD') : dayjs().subtract(1, 'month').startOf('month').format('YYYY-MM-DD');
-  dateTo.value = which === 'month' ? dayjs().format('YYYY-MM-DD') : dayjs().subtract(1, 'month').endOf('month').format('YYYY-MM-DD');
-  pill.value = which;
+function onShortcut(v: DateShortcut) {
+  onShortcutPick(v);
   setPage(1);
 }
-function onFrom(v: string | null) {
-  dateFrom.value = v ?? dateFrom.value;
-  pill.value = '';
-  setPage(1);
-}
-function onTo(v: string | null) {
-  dateTo.value = v ?? dateTo.value;
-  pill.value = '';
+function onDateRange(v: [string, string] | null) {
+  // 期间必选（选择器不可清空），null 防御性忽略
+  if (!v) return;
+  onDateRangePick(v);
   setPage(1);
 }
 function onCustomer(v: number | undefined) {
@@ -71,17 +78,20 @@ function onIncludeItems(v: boolean) {
 
 // ---------------- 查询（remote 分页；汇总分项 = 全窗口径） ----------------
 
+const periodFrom = computed(() => dateRange.value?.[0] ?? '');
+const periodTo = computed(() => dateRange.value?.[1] ?? '');
+
 const queryParams = computed(() => ({
   customerId: customerId.value,
-  dateFrom: dateFrom.value,
-  dateTo: dateTo.value,
+  dateFrom: periodFrom.value,
+  dateTo: periodTo.value,
   includeItems: includeItems.value,
 }));
 
 // 注意：@tanstack/vue-query v5 的 useQuery 返回「普通对象 + 自定义 ref」——必须解构成
 // 顶层 ref 再用（坑 63）
 const { data: statementData, isFetching: listFetching, refetch: refetchList } = useQuery({
-  queryKey: ['fund', 'statement', customerId, dateFrom, dateTo, includeItems, page, pageSize],
+  queryKey: ['fund', 'statement', customerId, periodFrom, periodTo, includeItems, page, pageSize],
   queryFn: () =>
     fundApi.customerStatement({
       ...(queryParams.value as { customerId: number; dateFrom: string; dateTo: string; includeItems: boolean }),
@@ -189,7 +199,7 @@ function openPrint() {
     return;
   }
   // 新窗打开打印票样（A4），导出 PDF = 票样页浏览器"另存 PDF"
-  window.open(`/customer/statement/print?customerId=${customerId.value}&from=${dateFrom.value}&to=${dateTo.value}`, '_blank');
+  window.open(`/customer/statement/print?customerId=${customerId.value}&from=${periodFrom.value}&to=${periodTo.value}`, '_blank');
 }
 
 const EXPORT_PAGE = 100;
@@ -217,7 +227,7 @@ async function onExport() {
   if (exporting.value) return;
   exporting.value = true;
   try {
-    const base = { customerId: customerId.value, dateFrom: dateFrom.value, dateTo: dateTo.value, includeItems: includeItems.value };
+    const base = { customerId: customerId.value, dateFrom: periodFrom.value, dateTo: periodTo.value, includeItems: includeItems.value };
     const first = await fundApi.customerStatement({ ...base, page: 1, pageSize: EXPORT_PAGE });
     if (first.total === 0) {
       toastWarning('当前期间没有对账数据');
@@ -247,7 +257,7 @@ async function onExport() {
       if (k === 'amount') return Number(first.closingBalance) - Number(first.openingBalance);
       return k === 'date' ? `合计（期末 ${first.closingBalance}）` : '';
     }));
-    downloadFundXlsx(aoa, `客户对账单_${first.customerName}_${dateFrom.value}~${dateTo.value}.xlsx`);
+    downloadFundXlsx(aoa, `客户对账单_${first.customerName}_${periodFrom.value}~${periodTo.value}.xlsx`);
     toastSuccess(`已导出 ${first.total} 笔`);
   } finally {
     exporting.value = false;
@@ -264,38 +274,20 @@ async function onExport() {
           class="text-muted"
         >
           <span class="inline-flex items-center gap-2">
-            <n-button
-              size="small"
-              :type="pill === 'month' ? 'primary' : 'default'"
-              secondary
-              @click="pickRange('month')"
-            >
-              本月
-            </n-button>
-            <n-button
-              size="small"
-              :type="pill === 'last' ? 'primary' : 'default'"
-              secondary
-              @click="pickRange('last')"
-            >
-              上月
-            </n-button>
             <n-date-picker
-              :value="dateFrom ? dayjs(dateFrom).valueOf() : null"
-              type="date"
-              size="small"
+              :formatted-value="dateRange"
+              type="daterange"
               :clearable="false"
-              style="width: 130px"
-              @update:value="(v: number) => onFrom(dayjs(v).format('YYYY-MM-DD'))"
+              class="w-[260px]"
+              value-format="yyyy-MM-dd"
+              @update:formatted-value="onDateRange"
             />
-            <span class="text-muted">~</span>
-            <n-date-picker
-              :value="dateTo ? dayjs(dateTo).valueOf() : null"
-              type="date"
-              size="small"
-              :clearable="false"
-              style="width: 130px"
-              @update:value="(v: number) => onTo(dayjs(v).format('YYYY-MM-DD'))"
+            <n-select
+              :value="shortcut"
+              :options="shortcutOptions"
+              placeholder="自定义区间"
+              style="width: 110px"
+              @update:value="onShortcut"
             />
           </span>
         </field-row>
