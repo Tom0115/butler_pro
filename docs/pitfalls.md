@@ -103,6 +103,13 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
 
+**66 naive 浮层组件（NPopover/NTooltip/NDropdown）trigger 插槽恒须恰好一个子节点——v-if 无 v-else 留空槽崩整页（2026-10-16 商品改价 popover）**
+
+- 症状：页面整体落 ErrorBoundary「[vueuc/follower]: slot[default] should have exactly one child」，无堆栈指向业务组件；本地 typecheck/lint 全绿——编译期完全看不出
+- 根因：浮层触发器走 vueuc VBinder/VFollower 定位，`#trigger` 插槽展开后必须是**单个元素**（要量锚点 rect）；v-if 分支为 false 时插槽零子节点、或多根 fragment 都直接 throw——是运行时硬约束不是告警
+- 处置：trigger 内两态内容用 **v-if/v-else 配对**（恒一子节点）或外包一个恒存在的单一 span；受控显隐（`:show`）的空态也要算进子节点数
+- 教训：popover 包"按条件出现的内容"时，trigger 的空态就是崩溃态——凡改浮层 trigger 结构必须跑一次真实渲染（GUI 自检兜住了这单）
+
 **65 naive-ui NCheckbox 无原生 `<input>`——GUI 断言读 `input.checked` 得假阴性「未勾选」（2026-10-16 客户列表筛选自检）**
 
 - 症状：GUI 自检勾选 checkbox 后列表纹丝不动，回读状态 `querySelector('input')?.checked` 恒 undefined、`!!` 后恒 false——像「点击没生效」，实则是这个版本的 NCheckbox 里根本没有 input 元素可读，断言从头就是空转
