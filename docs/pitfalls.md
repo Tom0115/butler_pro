@@ -103,6 +103,13 @@
 
 ## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
 
+**65 naive-ui NCheckbox 无原生 `<input>`——GUI 断言读 `input.checked` 得假阴性「未勾选」（2026-10-16 客户列表筛选自检）**
+
+- 症状：GUI 自检勾选 checkbox 后列表纹丝不动，回读状态 `querySelector('input')?.checked` 恒 undefined、`!!` 后恒 false——像「点击没生效」，实则是这个版本的 NCheckbox 里根本没有 input 元素可读，断言从头就是空转
+- 根因：当前 naive-ui 的 NCheckbox 渲染为纯 `div[role=checkbox][aria-checked][tabindex=0]`（box 图标 + label span，无任何隐藏原生 input），点击监听就在根 div 上——「组件里能 querySelector 到 input」的默认预期不成立
+- 处置：读状态一律 `el.getAttribute('aria-checked')`（'true'/'false' 字符串，坑 55 同款：非数值域禁形态枚举联想）；IAB locator click 照例超时走 evaluate，根元素 `el.click()` 即生效，无需合成事件链
+- 教训：`!!input?.checked` 这种可选链兜底会把「元素不存在」和「未勾选」压成同一个 false——GUI 断言先 outerHTML 证实选择器命中的结构，再写断言
+
 **63 @tanstack/vue-query v5 useQuery 返回「普通对象 + 自定义 ref」——模板嵌套取 `query.data` 不自动解包，表格静默空表（2026-10-13 采购域列表页）**
 
 - 症状：列表页查询成功（缓存里 data.total=1、无 error），但 ProTable 收到的 props.data 是 `[]`，表格渲染零行、表尾合计恒 0——无任何报错，静默空表
