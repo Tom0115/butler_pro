@@ -4,6 +4,7 @@ import ListShell from '@/components/shells/ListShell.vue';
 defineOptions({ name: 'CustomerList' });
 import { NButton, NDropdown, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
+import dayjs from 'dayjs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   CUSTOMER_STATUS,
@@ -28,7 +29,8 @@ const DISABLED_TAG_COLOR = tagDisabled;
 
 /**
  * 客户管理（REQUIREMENTS 3.1/5.7）：筛选（搜索 + 隐藏停用 + 有欠款）+ 批量删除 + 操作列
- * （查看详情/更多：修改、删除）；新增/编辑跳 PartnerForm 页面表单；名称唯一由后端拦截。
+ * （查看/收款/对账/更多：修改、停用、删除；对账跳对账单工作台带客户+本月期间）；
+ * 新增/编辑跳 PartnerForm 页面表单；名称唯一由后端拦截。
  * 2026-10-13 资金往来回归：欠款余额列/有欠款筛选/收款入口（收款按客户记总数不核销，
  * 余额全流水推导零存储）。
  * 2026-10-16 状态 select 改「隐藏停用客户」checkbox（销售「隐藏作废单据」同款范式）：
@@ -39,6 +41,7 @@ const queryClient = useQueryClient();
 const { has } = usePermission();
 const canManage = has('partner.manage');
 const canFund = has('fund.manage');
+const canFundView = has('fund.view');
 
 // ---------------- 列表状态（搜索为"草稿 + 应用"两态，回车才生效） ----------------
 const keywordsDraft = ref('');
@@ -94,6 +97,13 @@ function openCreate() {
 }
 function openEdit(row: CustomerDto) {
   void router.push(`/customer/edit/${row.id}`);
+}
+
+// ---------------- 对账（2026-10-16 列表行内直达）：跳客户对账单工作台，预设该客户 + 本月期间（抽屉入口同款） ----------------
+function openStatement(row: CustomerDto) {
+  const from = dayjs().startOf('month').format('YYYY-MM-DD');
+  const to = dayjs().format('YYYY-MM-DD');
+  void router.push({ path: '/customer/statement', query: { customerId: String(row.id), from, to } });
 }
 
 // ---------------- 详情抽屉：行双击或操作列"查看详情"打开 ----------------
@@ -192,8 +202,8 @@ const { mutateAsync: toggleStatusMutate } = useMutation({
 });
 function rowMoreActions(row: CustomerDto): DropdownOption[] {
   return [
-    { label: row.status === CUSTOMER_STATUS.ENABLED ? '停用' : '启用', key: 'toggle' },
     { label: '修改', key: 'edit' },
+    { label: row.status === CUSTOMER_STATUS.ENABLED ? '停用' : '启用', key: 'toggle' },
     { label: '删除', key: 'delete' },
   ];
 }
@@ -205,15 +215,15 @@ function onMoreAction(row: CustomerDto, key: string | number) {
 
 const columns = computed<ProColumn[]>(() => [
   { key: 'name', title: '客户名称', width: 200 },
-  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
-  // 欠款余额（2026-10-13 资金往来回归）：正红=客户欠 / 负=预收 / 0 弱色
-  { key: 'balance', title: '欠款余额', width: 110, align: 'right', slot: 'balance' },
   { key: 'contact', title: '联系人', width: 100, format: (row) => String(row.contact ?? '') },
   { key: 'phone', title: '联系电话', width: 130, format: (row) => String(row.phone ?? '') },
   { key: 'email', title: '邮箱', width: 170, format: (row) => String(row.email ?? '') },
+  // 欠款（2026-10-13 资金往来回归；2026-10-16 用户定稿去「余额」口语化）：正红=客户欠 / 负=预收 / 0 弱色
+  { key: 'balance', title: '欠款', width: 110, align: 'right', slot: 'balance' },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
+  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
   ...(canManage
-    ? [{ key: 'actions', title: '操作', width: 230, align: 'center' as const, fixed: 'right' as const, slot: 'actions' }]
+    ? [{ key: 'actions', title: '操作', width: 240, align: 'center' as const, fixed: 'right' as const, slot: 'actions' }]
     : []),
 ]);
 
@@ -333,6 +343,14 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
       >
         <span class="inline-flex gap-3">
           <n-button
+            text
+            type="primary"
+            size="small"
+            @click="openDetail(row as CustomerDto)"
+          >
+            查看
+          </n-button>
+          <n-button
             v-if="canFund"
             text
             type="primary"
@@ -342,12 +360,13 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
             收款
           </n-button>
           <n-button
+            v-if="canFundView"
             text
             type="primary"
             size="small"
-            @click="openDetail(row as CustomerDto)"
+            @click="openStatement(row as CustomerDto)"
           >
-            查看
+            对账
           </n-button>
           <n-dropdown
             trigger="click"
