@@ -230,7 +230,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
       <div class="flex flex-wrap items-center gap-3">
         <search-input
           v-model:value="keywordsDraft"
-          placeholder="名称 / 联系人 / 电话"
+          placeholder="名称 / 联系人 / 电话 / 备注"
           style="width: 300px"
           @keyup.enter="applySearch"
           @search="applySearch"

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   ERR,
   LOG_ACTIONS,
@@ -20,6 +21,7 @@ import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-cod
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime, formatDate } from '../../common/utils/date.js';
 import { moneyText } from '../../common/utils/money.js';
+import { splitKeywords } from '../../common/utils/search-text.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -45,19 +47,29 @@ export class PartnerService {
   async customerList(query: CustomerListQuery) {
     const hasDebt = query.hasDebt === true;
     const debtIds = hasDebt ? await this.fund.debtCustomerIds() : null;
-    const where = {
+    // 全文检索（2026-10-16 对齐销售列表定稿口径）：空格分词多词 AND，每词命中 =
+    // 名称/联系人/电话/备注 任意字段（跨词可跨字段，"张三 138" 交叉成立）。字段口径 =
+    // 身份线索：备注是用户免费别名区，进；bankName 公共值是噪音、email 填充率低，不进。
+    // 词经 splitKeywords 已归一小写，档案字段存原大小写——contains 必须 insensitive
+    // （坑 55 同族）；纯符号输入分词为空 = 不约束
+    let where: Prisma.CustomerWhereInput = {
       ...(query.status ? { status: query.status } : {}),
       ...(debtIds ? { id: { in: debtIds.map((v) => BigInt(v)) } } : {}),
-      ...(query.keyword
-        ? {
-            OR: [
-              { name: { contains: query.keyword } },
-              { contact: { contains: query.keyword } },
-              { phone: { contains: query.keyword } },
-            ],
-          }
-        : {}),
     };
+    const words = query.keyword?.trim() ? splitKeywords(query.keyword) : [];
+    if (words.length > 0) {
+      where = {
+        ...where,
+        AND: words.map((w) => ({
+          OR: [
+            { name: { contains: w, mode: 'insensitive' } },
+            { contact: { contains: w, mode: 'insensitive' } },
+            { phone: { contains: w, mode: 'insensitive' } },
+            { remark: { contains: w, mode: 'insensitive' } },
+          ],
+        })),
+      };
+    }
     const [rows, total] = await Promise.all([
       this.prisma.customer.findMany({
         where,
