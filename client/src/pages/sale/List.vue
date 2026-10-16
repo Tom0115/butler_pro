@@ -400,7 +400,20 @@ function onInvoiceToggle(row: ProRow) {
 }
 
 const columns = computed<ProColumn[]>(() => [
+  // 列序（2026-10-16 用户定稿）：身份三件套（单号/日期/客户）→ 钱（应收+折前/优惠）→
+  // 跟进状态（状态/开票/打印）→ 经手与便签（业务员/制单时间/备注）→ 操作。销售日期
+  // 紧跟单号：列表按日期倒序排，日期是浏览主轴
   { key: 'orderNo', title: '单号', width: 160, slot: 'orderNo' },
+  { key: 'saleDate', title: '销售日期', width: 110 },
+  // 制单时间（2026-10-08 定稿：出库时间列退役——两态化后 completedAt ≡ createdAt 恒同刻，
+  // 展示二选一留系统事实源；completedAt 底层字段留档不删）——时间族与销售日期相邻
+  {
+    key: 'createdAt',
+    title: '制单时间',
+    width: 150,
+    defaultHidden: true,
+    format: (row) => String((row as SalesOrderDto).createdAt ?? ''),
+  },
   {
     key: 'customerName',
     title: '客户',
@@ -433,8 +446,8 @@ const columns = computed<ProColumn[]>(() => [
     defaultHidden: true,
     format: (row) => money(row.discountAmount as string),
   },
-  { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
   { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
+  { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
   // 打印状态（2026-10-07）：打印动作回写；编辑重出自动复位——默认隐藏，配"打印"筛选用；
   // 展示走 slot tag（format 留给导出复用）
   {
@@ -446,18 +459,8 @@ const columns = computed<ProColumn[]>(() => [
     slot: 'printed',
     format: (row) => ((row as SalesOrderDto).printed ? '已打印' : '未打印'),
   },
-  { key: 'saleDate', title: '销售日期', width: 110 },
-  // 制单时间（2026-10-08 定稿：出库时间列退役——两态化后 completedAt ≡ createdAt 恒同刻，
-  // 展示二选一留系统事实源；completedAt 底层字段留档不删）
-  {
-    key: 'createdAt',
-    title: '制单时间',
-    width: 150,
-    defaultHidden: true,
-    format: (row) => String((row as SalesOrderDto).createdAt ?? ''),
-  },
-  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'creatorName', title: '业务员', width: 90, defaultHidden: true },
+  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   // 行内操作列（固定右侧）：内联高频 + 「更多」下拉低频，见 moreOptionsOf 注释
   {
     key: 'actions',
