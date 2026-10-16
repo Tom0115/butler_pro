@@ -79,6 +79,8 @@ export const ERR = {
     // 已存在录入中的盘点单（2026-10-12 唯一 draft 防线：范围重叠的并行单确认会按
     // 各自旧实盘对最新账面重复调库存——盘点是整批对账动作，真相必须唯一）
     DRAFT_EXISTS: 'ORDER_DRAFT_EXISTS',
+    // 挂单已被取回提交或已删除（2026-10-16 挂单并发闸门：开单事务内先删挂单命中 0）
+    HOLD_GONE: 'ORDER_HOLD_GONE',
   },
   MONEY: {
     INVALID: 'MONEY_INVALID', // 金额/折扣率输入非法（money.ts fail-fast，服务层转业务错误）

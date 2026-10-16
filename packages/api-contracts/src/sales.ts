@@ -196,6 +196,71 @@ export const SalesCreateSchema = z.object({
 
 export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 
+/** 创建请求体 = 创建字段 + 挂单转化（可选）：holdId 传了就在开单事务内先删该挂单
+ *  （并发闸门：命中 0 = 已被取回提交/删除，回滚报 ORDER_HOLD_GONE） */
+export const SalesCreateBodySchema = SalesCreateSchema.extend({
+  holdId: z.number().int().optional(),
+});
+export type SalesCreateBodyDto = z.infer<typeof SalesCreateBodySchema>;
+
+// ---------------- 挂单（2026-10-16）：未提交开单现场的共享暂存 ----------------
+// 挂单是购物车不是单据：无单号、不占库存、不记应收，独立于 sales_orders 两态模型。
+// 共享池 sale.pos 全员可见（老板挂、员工取），上限 20 张服务端拒挂；取回提交那一刻
+// 才走创建流程出库记账。快照含档案价（listPrice 折扣基准）等行展示字段。
+
+export const SaleHoldItemSchema = z.object({
+  productId: z.number().int().nullable().default(null),
+  name: z.string().max(100).nullable().default(null),
+  code: z.string().max(32).nullable().default(null),
+  brand: z.string().max(50).nullable().default(null),
+  spec: z.string().max(50).nullable().default(null),
+  unit: z.string().max(20).nullable().default(null),
+  /** 档案售价快照（折扣基准），null = 未定 */
+  listPrice: z.string().nullable().default(null),
+  /** 档案售价/进货价快照（单价格下拉参考行数据源），可空 */
+  salePrice: z.string().nullable().default(null),
+  purchasePrice: z.string().nullable().default(null),
+  qty: amount('数量必须是数字'),
+  unitPrice: amount('单价必须是数字'),
+  discountRate: discountRateSchema().default(100),
+  taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
+  remark: z.string().max(200).nullable().default(null),
+});
+export type SaleHoldItemDto = z.infer<typeof SaleHoldItemSchema>;
+
+export const SaleHoldSaveSchema = z.object({
+  /** 传 id = 更新该挂单（取回后重挂回原槽），缺省 = 新挂一张 */
+  id: z.number().int().optional(),
+  name: z.string().min(1, '挂单名必填').max(60),
+  customerId: z.number().int().nullable().default(null),
+  saleDate: dateString,
+  remark: z.string().max(500).nullable().default(null),
+  items: z.array(SaleHoldItemSchema).min(1, '至少一条销售明细'),
+  discountAmount: amount('整单优惠必须是数字').default('0'),
+  settlement: settlementSchema().default('cash'),
+});
+export type SaleHoldSaveDto = z.infer<typeof SaleHoldSaveSchema>;
+
+export const SaleHoldRowSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  itemCount: z.number().int(),
+  amountText: z.string(),
+  creatorName: z.string(),
+  createdAt: z.string(),
+});
+export type SaleHoldRowDto = z.infer<typeof SaleHoldRowSchema>;
+
+export const SaleHoldDetailSchema = SaleHoldSaveSchema.extend({
+  id: z.number().int(),
+  creatorName: z.string(),
+  createdAt: z.string(),
+});
+export type SaleHoldDetailDto = z.infer<typeof SaleHoldDetailSchema>;
+
+export const SaleHoldIdSchema = z.object({ id: z.number().int() });
+export type SaleHoldIdDto = z.infer<typeof SaleHoldIdSchema>;
+
 /** 编辑：completed 自动冲正重出。乐观锁 expectedUpdatedAt（B3） */
 export const SalesUpdateSchema = z.object({
   id: z.number().int(),
@@ -269,8 +334,24 @@ export const salesContracts = {
     response: SalesOrderDtoSchema,
   }),
   salesCreate: defineEndpoint('POST', '/sale/create', {
-    body: SalesCreateSchema,
+    body: SalesCreateBodySchema,
     response: SalesOrderDtoSchema,
+  }),
+  /** 挂单四径（2026-10-16）：共享池，权限 sale.pos；创建上限 20 张服务端拒挂 */
+  saleHoldCreate: defineEndpoint('POST', '/sale/hold/create', {
+    body: SaleHoldSaveSchema,
+    response: z.object({ id: z.number().int() }),
+  }),
+  saleHoldList: defineEndpoint('POST', '/sale/hold/list', {
+    response: z.object({ list: z.array(SaleHoldRowSchema) }),
+  }),
+  saleHoldDetail: defineEndpoint('POST', '/sale/hold/detail', {
+    body: SaleHoldIdSchema,
+    response: SaleHoldDetailSchema,
+  }),
+  saleHoldDelete: defineEndpoint('POST', '/sale/hold/delete', {
+    body: SaleHoldIdSchema,
+    response: z.object({ success: z.literal(true) }),
   }),
   salesUpdate: defineEndpoint('POST', '/sale/update', {
     body: SalesUpdateSchema,

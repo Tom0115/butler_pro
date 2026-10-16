@@ -1,4 +1,4 @@
-import type { ProductDto } from '@butler/api-contracts';
+import type { ProductDto, SaleHoldItemDto } from '@butler/api-contracts';
 import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
@@ -174,6 +174,29 @@ export function useSaleLines(options?: { initialRows?: number }) {
     lines.value = Array.from({ length: INITIAL_ROWS }, emptyLine);
   }
 
+  /** 挂单取回回填（2026-10-16）：快照行 → PosLine（新 key；档案价/参考价快照原样带回，
+   *  折扣基准与单价格下拉数据源不丢） */
+  function loadHoldLines(items: SaleHoldItemDto[]) {
+    lines.value = items.map((i) => ({
+      key: lineKeySeq++,
+      productId: i.productId ?? undefined,
+      name: i.name ?? undefined,
+      code: i.code ?? undefined,
+      brand: i.brand ?? undefined,
+      spec: i.spec ?? undefined,
+      unit: i.unit ?? undefined,
+      listPrice: i.listPrice,
+      salePrice: i.salePrice ?? undefined,
+      purchasePrice: i.purchasePrice ?? undefined,
+      qty: i.qty,
+      unitPrice: i.unitPrice,
+      discountRate: i.discountRate,
+      taxRate: i.taxRate,
+      remark: i.remark ?? undefined,
+    }));
+    if (lines.value.length === 0) lines.value = Array.from({ length: INITIAL_ROWS }, emptyLine);
+  }
+
   // 批量涂刷输入归一：空串显式拒绝（Number('') === 0 坑 55，先判串再 Number）、非数拒绝；
   // 两位小数四舍五入对齐契约 discountRateSchema/taxRateSchema 精度——格内路径越精度由
   // 服务端拒，批量路径落格前一次到位，涂出来的值必能提交
@@ -253,6 +276,7 @@ export function useSaleLines(options?: { initialRows?: number }) {
     copyLineAbove,
     removeLine,
     resetLines,
+    loadHoldLines,
     batchSetDiscountRate,
     batchSetTaxRate,
   };

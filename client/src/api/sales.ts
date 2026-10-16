@@ -13,6 +13,11 @@ export const salesApi = {
   salesInvoiceSheet: defineApi(salesContracts.salesInvoiceSheet),
   salesMarkPrinted: defineApi(salesContracts.salesMarkPrinted),
   saleLastPrice: defineApi(salesContracts.saleLastPrice),
+  // 挂单（2026-10-16）：未提交现场的共享暂存
+  saleHoldCreate: defineApi(salesContracts.saleHoldCreate),
+  saleHoldList: defineApi(salesContracts.saleHoldList),
+  saleHoldDetail: defineApi(salesContracts.saleHoldDetail),
+  saleHoldDelete: defineApi(salesContracts.saleHoldDelete),
 };
 
 /** 销售退货 API（2026-10-09 换货退役：纯退货单；2026-10-10 灵活模型 + 编辑对齐销售） */

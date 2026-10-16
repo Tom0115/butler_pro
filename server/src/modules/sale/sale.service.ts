@@ -10,7 +10,7 @@ import {
 import type {
   SaleLastPriceQuery,
   SalesCancelDto,
-  SalesCreateDto,
+  SalesCreateBodyDto,
   SalesInvoiceUpdateDto,
   SalesListQuery,
   SalesUpdateDto,
@@ -256,7 +256,7 @@ export class SaleService {
 
   // ---------------- 开单 ----------------
 
-  async create(dto: SalesCreateDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: SalesCreateBodyDto, operator: JwtUserPayload, ip: string) {
     await assertProductsExist(
       this.prisma,
       dto.items.filter((i) => i.productId != null).map((i) => i.productId as number),
@@ -273,6 +273,14 @@ export class SaleService {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const row = await this.prisma.$transaction(async (tx) => {
+          // 挂单并发闸门（2026-10-16）：先删挂单再建单（同事务，命中 0 = 已被取回提交/
+          // 删除即回滚报 HOLD_GONE）——一张挂单恰好变成一张销售单，无重复出库窗口
+          if (dto.holdId != null) {
+            const gone = await tx.saleHold.deleteMany({ where: { id: BigInt(dto.holdId) } });
+            if (gone.count === 0) {
+              throw new BizException(ERR.ORDER.HOLD_GONE, '挂单已被取回提交或已删除');
+            }
+          }
           const orderNo = await nextOrderNo(tx, 'sales_orders', 'XS');
           const created = await tx.salesOrder.create({
             data: {

@@ -167,3 +167,22 @@ model SaleReturnItem {
   @@index([productId])
   @@map("sale_return_items")
 }
+
+// 挂单（2026-10-16）：未提交开单现场的共享暂存——购物车不是单据：无单号、不占库存、
+// 不记应收，独立于 SalesOrder 两态模型（两态化定稿的隔离层）。payload 为开单现场快照
+// JSON（客户/明细行/结算/日期/备注/优惠，明细含档案价快照供折扣基准还原）；冗余
+// item_count/amount_text 供列表免解 JSON。共享池 sale.pos 全员可见（老板挂、员工取），
+// 上限 20 张应用层拒挂；取回提交时在开单事务内先删（并发闸门：命中 0 = 已被处理）。
+model SaleHold {
+  id         BigInt   @id @default(autoincrement())
+  name       String   @db.VarChar(60)
+  payload    String   @db.Text
+  itemCount  Int      @map("item_count")
+  amountText String   @map("amount_text") @db.VarChar(20)
+  creatorId  BigInt   @map("creator_id")
+  creator    User     @relation(fields: [creatorId], references: [id])
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("sale_holds")
+}

@@ -13,6 +13,7 @@ import type { ProCellError } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning, dialog } from '@/api/toast';
 import { registerTabGuard } from '@/composables/tab-guard';
+import type { SaleHoldDetailDto, SaleHoldRowDto } from '@butler/api-contracts';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
@@ -139,6 +140,7 @@ const {
   copyLineAbove,
   removeLine,
   resetLines,
+  loadHoldLines,
   batchSetDiscountRate,
   batchSetTaxRate,
 } = useSaleLines();
@@ -301,6 +303,18 @@ function onDiscountAmount(v: string) {
   pay.discountAmount = v === '' ? null : v;
 }
 
+// ---------------- 挂单（2026-10-16）：未提交现场的共享暂存（服务端共享池）----------------
+// 挂单是购物车不是单据：无单号、不占库存、不记应收，取回提交那一刻才走创建出库记账。
+// 共享池 sale.pos 全员可见（老板挂、员工取，跨设备）；取回只读不删，提交成功才由开单
+// 事务删除（并发闸门见 SaleService.create）——取回后被打断单不丢。
+const holdId = ref<number | null>(null);
+const holdListOpen = ref(false);
+const holdSaveOpen = ref(false);
+const holdSaving = ref(false);
+const holdName = ref('');
+const holdCount = ref(0);
+const holdList = ref<SaleHoldRowDto[]>([]);
+
 const queryClient = useQueryClient();
 // 保存去向偏好（2026-10-10 checkbox 定稿）：勾选「保存后继续开单」= 保存后留在本页清空
 // 现场连续开单；默认不勾 = 跳单据详情核单。偏好存 localStorage 跟随浏览器（同打印偏移
@@ -321,6 +335,8 @@ const submitMut = useMutation({
       discountAmount: discountValue.value,
       items: saleItemsOf(filled.value),
       settlement: pay.customerId == null ? 'cash' : settlement.value,
+      // 取回提交：开单事务内删除对应挂单（并发闸门），提交成功挂单消失
+      ...(sourceMode.value !== 'edit' && holdId.value != null ? { holdId: holdId.value } : {}),
     };
     // 编辑模式走 update（冲正重出 + 乐观锁），其余（新单/复制）一律 create
     return sourceMode.value === 'edit'
@@ -339,6 +355,11 @@ const submitMut = useMutation({
     // 连续开单；默认跳单据详情核单。保存并打印不受影响（出凭证即目的地，留下打印）
     const stayAndContinue = vars.print || continueAfterSave.value;
     resetScene();
+    if (holdId.value != null) {
+      // 取回提交成功：挂单已被开单事务删除，清关联并刷新共享池
+      holdId.value = null;
+      void refreshHolds();
+    }
     // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
     void queryClient.invalidateQueries({ queryKey: ['sale', 'last-price'] });
     if (vars.print) {
@@ -438,6 +459,8 @@ watch(sourceKey, (k) => {
   resetScene();
   editOrderNo.value = null;
   expectedUpdatedAt.value = '';
+  // 换单重灌：挂单关联断开（挂单本体留在共享池，可再取回/删除）
+  holdId.value = null;
 });
 watch(
   sourceQuery.data,
@@ -507,7 +530,114 @@ function submitAndPrint() {
 // 底栏"清空"：整单放弃重开（有有效明细时模板侧弹确认），焦点回首行商品格衔接键盘流
 function clearAll() {
   resetScene();
+  // 放弃现场 ≠ 删挂单：挂过的单留在共享池（可再取回/删除），只断开与现场的关联
+  holdId.value = null;
   nextTick(() => lineTableRef.value?.focusCell(0, 'name'));
+}
+
+function holdItemsOf() {
+  return filled.value.map((l) => ({
+    productId: l.productId ?? null,
+    name: l.name ?? null,
+    code: l.code ?? null,
+    brand: l.brand ?? null,
+    spec: l.spec ?? null,
+    unit: l.unit ?? null,
+    listPrice: l.listPrice,
+    salePrice: l.salePrice ?? null,
+    purchasePrice: l.purchasePrice ?? null,
+    qty: l.qty!,
+    unitPrice: l.unitPrice!,
+    discountRate: Number(l.discountRate),
+    taxRate: normTax(l.taxRate),
+    remark: l.remark ?? null,
+  }));
+}
+
+function onHoldPopoverOpen() {
+  holdName.value = dayjs().format('MM-DD HH:mm');
+}
+
+async function refreshHolds() {
+  try {
+    const r = await salesApi.saleHoldList();
+    holdList.value = r.list;
+    holdCount.value = r.list.length;
+  } catch {
+    // 错误已由拦截器统一 toast
+  }
+}
+
+async function onHoldSave() {
+  if (holdSaving.value) return;
+  const name = holdName.value.trim();
+  if (!name) {
+    toastWarning('请填写挂单名');
+    return;
+  }
+  holdSaving.value = true;
+  try {
+    await salesApi.saleHoldCreate({
+      ...(holdId.value != null ? { id: holdId.value } : {}),
+      name,
+      customerId: pay.customerId ?? null,
+      saleDate: saleDate.value,
+      remark: remark.value.trim() || null,
+      items: holdItemsOf(),
+      discountAmount: discountValue.value,
+      settlement: pay.customerId == null ? 'cash' : settlement.value,
+    });
+    toastSuccess(holdId.value != null ? '挂单已更新' : '已挂单');
+    holdId.value = null;
+    holdSaveOpen.value = false;
+    resetScene();
+    void refreshHolds();
+  } catch {
+    // 上限/已被处理等错误已由拦截器统一 toast
+  } finally {
+    holdSaving.value = false;
+  }
+}
+
+async function onRecallHold(id: number) {
+  try {
+    const d: SaleHoldDetailDto = await salesApi.saleHoldDetail({ id });
+    const load = () => {
+      pay.customerId = d.customerId;
+      pay.discountAmount = d.discountAmount === '0' ? null : d.discountAmount;
+      remark.value = d.remark ?? '';
+      saleDate.value = d.saleDate;
+      settlement.value = d.customerId == null ? 'cash' : d.settlement;
+      cellErrors.value = {};
+      holdId.value = d.id;
+      loadHoldLines(d.items);
+      holdListOpen.value = false;
+    };
+    if (hasDraft()) {
+      dialog.warning({
+        title: '取回挂单',
+        content: `取回「${d.name}」将替换当前未保存的开单内容`,
+        positiveText: '替换并取回',
+        negativeText: '取消',
+        onPositiveClick: load,
+      });
+    } else {
+      load();
+    }
+  } catch {
+    // 已被取回提交/删除等错误已由拦截器统一 toast
+  }
+}
+
+async function onDeleteHold(id: number) {
+  try {
+    await salesApi.saleHoldDelete({ id });
+    if (holdId.value === id) holdId.value = null;
+    toastSuccess('挂单已删除');
+    void refreshHolds();
+  } catch {
+    // 已被处理等错误已由拦截器统一 toast
+  }
 }
 </script>
 
@@ -747,6 +877,89 @@ function clearAll() {
       </label>
       <!-- 清空/保存并打印是新单与复制的动作（连开语义）；编辑模式不出——取消编辑 =
            离开页面（页签关闭/返回），修单成功后跳详情 -->
+      <!-- 挂单（2026-10-16）：未提交现场存服务端共享池（跨设备、员工可取回）；
+           取回 = 整场替换（有草稿先守卫确认），提交成功挂单自动消失 -->
+      <n-popover
+        v-if="sourceMode !== 'edit'"
+        trigger="click"
+        :show="holdSaveOpen"
+        placement="bottom"
+        @update:show="(v: boolean) => (holdSaveOpen = v)"
+      >
+        <template #trigger>
+          <n-button
+            :disabled="submitting || filled.length === 0"
+            @click="onHoldPopoverOpen"
+          >
+            挂单
+          </n-button>
+        </template>
+        <div class="flex flex-col gap-2 p-1">
+          <n-input
+            v-model:value="holdName"
+            size="small"
+            :maxlength="60"
+            placeholder="挂单名（默认时间，可改客户名）"
+            class="!w-[220px]"
+            @keydown.enter.prevent="onHoldSave"
+          />
+          <n-button
+            size="small"
+            type="primary"
+            :loading="holdSaving"
+            @click="onHoldSave"
+          >
+            确认挂单
+          </n-button>
+        </div>
+      </n-popover>
+      <n-popover
+        v-if="sourceMode !== 'edit'"
+        trigger="click"
+        placement="bottom"
+        @update:show="(v: boolean) => { holdListOpen = v; if (v) void refreshHolds(); }"
+      >
+        <template #trigger>
+          <n-button :disabled="submitting">
+            取回挂单{{ holdCount ? `（${holdCount}）` : '' }}
+          </n-button>
+        </template>
+        <div class="flex max-h-[320px] w-[360px] flex-col gap-1 overflow-y-auto">
+          <div
+            v-if="holdList.length === 0"
+            class="py-2 text-center text-xs text-muted"
+          >
+            暂无挂单
+          </div>
+          <div
+            v-for="h in holdList"
+            :key="h.id"
+            class="flex items-center gap-2 rounded px-1 py-1.5 hover:bg-zinc-100"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm">
+                {{ h.name }}
+              </div>
+              <div class="text-xs text-muted">
+                {{ h.itemCount }} 行 · {{ money(h.amountText) }} · {{ h.creatorName }} · {{ h.createdAt }}
+              </div>
+            </div>
+            <n-button
+              size="tiny"
+              type="primary"
+              @click="onRecallHold(h.id)"
+            >
+              取回
+            </n-button>
+            <n-button
+              size="tiny"
+              @click="onDeleteHold(h.id)"
+            >
+              删除
+            </n-button>
+          </div>
+        </div>
+      </n-popover>
       <n-popconfirm
         v-if="sourceMode !== 'edit' && filled.length > 0"
         @positive-click="clearAll"

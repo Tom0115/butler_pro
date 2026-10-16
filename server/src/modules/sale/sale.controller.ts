@@ -1,24 +1,28 @@
 import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  SaleHoldIdSchema,
+  SaleHoldSaveSchema,
   SaleReturnCancelSchema,
   SaleReturnCreateSchema,
   SaleReturnListQuerySchema,
   SaleReturnUpdateSchema,
   SalesCancelSchema,
-  SalesCreateSchema,
+  SalesCreateBodySchema,
   SalesIdSchema,
   SalesInvoiceUpdateSchema,
   SalesListQuerySchema,
   SalesUpdateSchema,
   SaleLastPriceQuerySchema,
+  type SaleHoldIdDto,
+  type SaleHoldSaveDto,
   type SaleLastPriceQuery,
   type SaleReturnCancelDto,
   type SaleReturnCreateDto,
   type SaleReturnListQuery,
   type SaleReturnUpdateDto,
   type SalesCancelDto,
-  type SalesCreateDto,
+  type SalesCreateBodyDto,
   type SalesIdDto,
   type SalesInvoiceUpdateDto,
   type SalesListQuery,
@@ -28,16 +32,19 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { SaleService } from './sale.service.js';
+import { SaleHoldService } from './sale-hold.service.js';
 import { SaleReturnService } from './sale-return.service.js';
 
 /**
  * 销售端点（3.3）：
  * 查看与开单/退货 = sale.pos；作废（单据与无单退货）= sale.void（铁律 10）。
+ * 挂单四径（2026-10-16）= sale.pos 共享池（老板挂、员工取）。
  */
 @Controller('sale')
 export class SaleController {
   constructor(
     private readonly sale: SaleService,
+    private readonly hold: SaleHoldService,
     private readonly saleReturn: SaleReturnService,
   ) {}
 
@@ -73,11 +80,44 @@ export class SaleController {
   @Post('create')
   @RequirePermissions('sale.pos')
   salesCreate(
-    @Body(new ZodValidationPipe(SalesCreateSchema)) dto: SalesCreateDto,
+    @Body(new ZodValidationPipe(SalesCreateBodySchema)) dto: SalesCreateBodyDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
     return this.sale.create(dto, operator, req.ip ?? '');
+  }
+
+  // ---------------- 挂单（2026-10-16）：未提交现场的共享暂存，购物车不是单据 ----------------
+
+  @Post('hold/create')
+  @RequirePermissions('sale.pos')
+  holdCreate(
+    @Body(new ZodValidationPipe(SaleHoldSaveSchema)) dto: SaleHoldSaveDto,
+    @CurrentUser() operator: JwtUserPayload,
+  ) {
+    return this.hold.save(dto, operator);
+  }
+
+  @Post('hold/list')
+  @RequirePermissions('sale.pos')
+  holdList() {
+    return this.hold.list();
+  }
+
+  @Post('hold/detail')
+  @RequirePermissions('sale.pos')
+  holdDetail(@Body(new ZodValidationPipe(SaleHoldIdSchema)) dto: SaleHoldIdDto) {
+    return this.hold.detail(dto.id);
+  }
+
+  @Post('hold/delete')
+  @RequirePermissions('sale.pos')
+  holdDelete(
+    @Body(new ZodValidationPipe(SaleHoldIdSchema)) dto: SaleHoldIdDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.hold.remove(dto.id, operator, req.ip ?? '');
   }
 
   @Post('update')
