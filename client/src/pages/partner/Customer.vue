@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import ListShell from '@/components/shells/ListShell.vue';
-import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 
 defineOptions({ name: 'CustomerList' });
-import { NButton, NDropdown, NSelect, NTag } from 'naive-ui';
+import { NButton, NDropdown, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
@@ -28,10 +27,12 @@ import FundPaymentModal from './FundPaymentModal.vue';
 const DISABLED_TAG_COLOR = tagDisabled;
 
 /**
- * 客户管理（REQUIREMENTS 3.1/5.7）：筛选（搜索 + 状态 + 有欠款）+ 批量删除 + 操作列
+ * 客户管理（REQUIREMENTS 3.1/5.7）：筛选（搜索 + 隐藏停用 + 有欠款）+ 批量删除 + 操作列
  * （查看详情/更多：修改、删除）；新增/编辑跳 PartnerForm 页面表单；名称唯一由后端拦截。
  * 2026-10-13 资金往来回归：欠款余额列/有欠款筛选/收款入口（收款按客户记总数不核销，
  * 余额全流水推导零存储）。
+ * 2026-10-16 状态 select 改「隐藏停用客户」checkbox（销售「隐藏作废单据」同款范式）：
+ * 默认不勾——停用客户仍可能有欠款，默认隐藏会让催账对象从默认视图消失。
  */
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -44,21 +45,18 @@ const keywordsDraft = ref('');
 const keywords = ref('');
 const { page, pageSize, setPage } = usePagination();
 
-// 状态筛选（2026-09-24）：默认全部（档案管理视角含停用）；停用客户退出开单候选但档案保留
-const ALL_STATUS = 'all';
-const statusFilter = ref<typeof ALL_STATUS | 'enabled' | 'disabled'>(ALL_STATUS);
-const statusOptions = [
-  { label: '全部状态', value: ALL_STATUS },
-  { label: '启用', value: 'enabled' },
-  { label: '停用', value: 'disabled' },
-];
+// 视图开关（checkbox，即改即查；销售「隐藏作废单据」同款范式；2026-10-16 替代状态 select）：
+// 默认不勾，档案管理视角含停用——停用客户只是退出开单候选，仍可能有欠款，默认隐藏会让
+// 催账对象从默认视图消失（与商品/库存「默认隐藏」相反是有意为之）
+const hideDisabled = ref(false);
+function onHideDisabled(v: boolean) {
+  hideDisabled.value = v;
+  setPage(1);
+}
 // 有欠款筛选（2026-10-13 资金往来回归）：余额 > 0 的客户（催账清单一键拉出），即改即查
 const hasDebt = ref(false);
 function onHasDebt(v: boolean) {
   hasDebt.value = v;
-  setPage(1);
-}
-function onFilterChange() {
   setPage(1);
 }
 /** 顶部搜索：回车应用草稿 */
@@ -68,13 +66,13 @@ function applySearch() {
 }
 
 const listQuery = useQuery({
-  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, statusFilter, hasDebt }],
+  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, hideDisabled, hasDebt }],
   queryFn: () =>
     partnerApi.customerList({
       page: page.value,
       pageSize: pageSize.value,
       keyword: keywords.value || undefined,
-      status: statusFilter.value === ALL_STATUS ? undefined : statusFilter.value,
+      status: hideDisabled.value ? 'enabled' : undefined,
       hasDebt: hasDebt.value || undefined,
     }),
   placeholderData: (prev) => prev,
@@ -237,17 +235,12 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
           @keyup.enter="applySearch"
           @search="applySearch"
         />
-        <field-row
-          label="状态"
-          class="text-muted"
+        <n-checkbox
+          :checked="hideDisabled"
+          @update:checked="onHideDisabled"
         >
-          <n-select
-            v-model:value="statusFilter"
-            :options="statusOptions"
-            style="width: 130px"
-            @update:value="onFilterChange"
-          />
-        </field-row>
+          隐藏停用客户
+        </n-checkbox>
         <n-checkbox
           :checked="hasDebt"
           @update:checked="onHasDebt"
