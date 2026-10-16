@@ -8,12 +8,14 @@ import {
 import type {
   CustomerBatchDeleteResult,
   CustomerBatchIdsDto,
+  CustomerBatchStatusDto,
   CustomerDto,
   CustomerEnsureDto,
   CustomerEnsureResult,
   CustomerListQuery,
   CustomerSaveDto,
 } from '@butler/api-contracts';
+import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FundService } from '../fund/fund.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
@@ -161,6 +163,33 @@ export class PartnerService {
       ip,
     });
     return { deleted, skipped };
+  }
+
+  /**
+   * 客户批量启停（列表多选 → 启用/停用，商品批量启停同口径）：
+   * status 为枚举（契约 zod 锁定），updateMany 无唯一/FK 约束路径（guardDb 豁免同商品），
+   * 重复置位幂等无害；停用只影响开单候选，历史单据不受影响。每次写一条 operation_logs。
+   */
+  async customerBatchStatus(
+    dto: CustomerBatchStatusDto,
+    operator: JwtUserPayload,
+    ip: string,
+  ): Promise<{ updated: number }> {
+    const ids = dto.ids.map((n) => BigInt(n));
+    const result = await this.prisma.customer.updateMany({
+      where: { id: { in: ids } },
+      data: { status: dto.status },
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PARTNER,
+      action: LOG_ACTIONS.CUSTOMER_BATCH_STATUS,
+      targetDesc: `客户批量${CUSTOMER_STATUS_NAMES[dto.status]}（${result.count} 个）`,
+      detail: { count: result.count, status: dto.status, ids: dto.ids },
+      ip,
+    });
+    return { updated: result.count };
   }
 
   async customerDetail(id: number): Promise<CustomerDto> {

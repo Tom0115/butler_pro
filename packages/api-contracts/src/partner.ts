@@ -63,6 +63,14 @@ export const CustomerBatchIdsSchema = z.object({
 
 export type CustomerBatchIdsDto = z.infer<typeof CustomerBatchIdsSchema>;
 
+/** 客户批量启停（列表多选 → 启用/停用，商品批量启停同口径；停用=退出开单候选，历史单据不受影响） */
+export const CustomerBatchStatusSchema = z.object({
+  ids: z.array(z.number().int()).min(1, '请先勾选客户').max(200, '单次最多 200 个客户'),
+  status: z.enum(['enabled', 'disabled']),
+});
+
+export type CustomerBatchStatusDto = z.infer<typeof CustomerBatchStatusSchema>;
+
 export const CustomerBatchDeleteResultSchema = z.object({
   deleted: z.number().int(),
   skipped: z.array(
@@ -171,6 +179,10 @@ export const partnerContracts = {
   customerBatchDelete: defineEndpoint('POST', '/partner/customer/batch-delete', {
     body: CustomerBatchIdsSchema,
     response: CustomerBatchDeleteResultSchema,
+  }),
+  customerBatchStatus: defineEndpoint('POST', '/partner/customer/batch-status', {
+    body: CustomerBatchStatusSchema,
+    response: z.object({ updated: z.number().int() }),
   }),
   customerDetail: defineEndpoint('POST', '/partner/customer/detail', {
     body: CustomerIdSchema,

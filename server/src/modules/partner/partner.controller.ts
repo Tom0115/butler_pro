@@ -5,9 +5,11 @@ import {
   CustomerSaveSchema,
   CustomerIdSchema,
   CustomerBatchIdsSchema,
+  CustomerBatchStatusSchema,
   CustomerEnsureSchema,
   type CustomerBatchDeleteResult,
   type CustomerBatchIdsDto,
+  type CustomerBatchStatusDto,
   type CustomerDto,
   type CustomerEnsureDto,
   type CustomerEnsureResult,
@@ -103,5 +105,15 @@ export class PartnerController {
     @Req() req: Request,
   ): Promise<CustomerBatchDeleteResult> {
     return this.partner.customerBatchDelete(dto, operator, req.ip ?? '');
+  }
+
+  @Post('customer/batch-status')
+  @RequirePermissions('partner.manage')
+  customerBatchStatus(
+    @Body(new ZodValidationPipe(CustomerBatchStatusSchema)) dto: CustomerBatchStatusDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<{ updated: number }> {
+    return this.partner.customerBatchStatus(dto, operator, req.ip ?? '');
   }
 }

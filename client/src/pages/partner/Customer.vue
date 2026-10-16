@@ -135,7 +135,11 @@ function confirmDelete(row: CustomerDto) {
 const selectedKeys = ref<number[]>([]);
 const selectedCount = computed(() => selectedKeys.value.length);
 
-const BATCH_ACTIONS: DropdownOption[] = [{ label: '删除', key: 'delete' }];
+const BATCH_ACTIONS: DropdownOption[] = [
+  { label: '启用', key: 'enable' },
+  { label: '停用', key: 'disable' },
+  { label: '删除', key: 'delete' },
+];
 
 function afterBatch() {
   selectedKeys.value = [];
@@ -159,6 +163,20 @@ const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
   },
 });
 
+// 批量启停（商品批量启停同口径）：updateMany 幂等可逆，不设确认；停用=退出开单候选
+const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
+  mutationFn: (input: { ids: number[]; status: 'enabled' | 'disabled' }) =>
+    partnerApi.customerBatchStatus(input),
+  onSuccess: (r, input) => {
+    toastSuccess(
+      input.status === CUSTOMER_STATUS.ENABLED
+        ? `已启用 ${r.updated} 个客户`
+        : `已停用 ${r.updated} 个客户（退出开单候选，历史单据不受影响）`,
+    );
+    afterBatch();
+  },
+});
+
 function confirmBatchDelete(ids: number[]) {
   dialog.warning({
     title: '批量删除客户',
@@ -174,6 +192,8 @@ function onBatchAction(key: string | number) {
     toastWarning('请先勾选客户');
     return;
   }
+  if (key === 'enable') batchStatusMutate({ ids: [...selectedKeys.value], status: 'enabled' });
+  if (key === 'disable') batchStatusMutate({ ids: [...selectedKeys.value], status: 'disabled' });
   if (key === 'delete') confirmBatchDelete([...selectedKeys.value]);
 }
 
@@ -282,7 +302,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
           <n-button
             icon-placement="right"
             :disabled="!selectedCount"
-            :loading="batching"
+            :loading="batching || statusBatching"
           >
             <template #icon>
               <ui-icon name="chevron-down" />

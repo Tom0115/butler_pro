@@ -8,6 +8,7 @@ export const partnerApi = {
   customerUpdate: defineApi(partnerContracts.customerUpdate),
   customerDelete: defineApi(partnerContracts.customerDelete),
   customerBatchDelete: defineApi(partnerContracts.customerBatchDelete),
+  customerBatchStatus: defineApi(partnerContracts.customerBatchStatus),
   customerDetail: defineApi(partnerContracts.customerDetail),
   customerStats: defineApi(partnerContracts.customerStats),
   customerEnsure: defineApi(partnerContracts.customerEnsure),
