@@ -26,6 +26,21 @@ const AUTOSIZE_MAX = 480;
 // 固定列调宽上限的"中心区地板"（AG Grid ResizeFeature 原值）：左固定Σ+右固定Σ+增量 ≤ 容器−50
 export const PIN_CENTER_FLOOR = 50;
 
+// canvas 量宽（measureAutoSize）的字体串取自计算样式，但 webfont 未就绪时 canvas 会**静默**
+// 回退后备字体：Inter 与回退栈的数字宽差 ~10%（实测 "2026-10-08" 14px：Inter 79.49 / 回退
+// 71.57），量出的列宽因此差 8px 档。首启列宽基线落在回退窗口时，整表文字横移、同码跨跑像素
+// 漂移（sale-list 34032px 视觉 flake 根因，2026-10-17 定位：把字体响应推迟 2.5s 即 100% 复现）。
+// 故量宽前显式按同一字体串 load 一次并等 fonts.ready——字体缺失/加载失败时 ready 同样 resolve
+// （量宽落回后备字体），不会永久挂起。量宽入口只此一条链（首启基线/双击/面板自适应），
+// 双击与面板路径天然发生在字体就绪之后，故只需首启基线前置。
+export async function whenFontReady(el: Element | null): Promise<void> {
+  const fonts = document.fonts;
+  if (!fonts || !el) return;
+  const style = getComputedStyle(el);
+  const spec = `${style.fontSize} ${style.fontFamily}`;
+  await Promise.all([fonts.load(spec).catch(() => undefined), fonts.ready]);
+}
+
 // 列宽拖拽（Pointer Events + rAF 直写 <col>，行业最舒服基线的实现层）：
 // - 拖拽期间零 Vue 状态抖动（直写 col 元素宽度），松手提交进引擎 columnSizing（静止源）
 // - AG Grid 默认模式：拖拽只动本列，其他列纹丝不动——总宽增减由容器余量与横向滚动条消化

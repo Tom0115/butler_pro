@@ -9,7 +9,7 @@ import { writeCell, alignClass, isBaselineBlank, isBaselineValue } from './cell'
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useSuggest } from './use-suggest';
 import { useTableEngine } from './use-table-engine';
-import { useColumnResize, PIN_CENTER_FLOOR } from './use-column-resize';
+import { useColumnResize, whenFontReady, PIN_CENTER_FLOOR } from './use-column-resize';
 import type {
   ProCellError,
   ProColumn,
@@ -334,23 +334,29 @@ const resize = useColumnResize({
 // 本来就按余量自适应，不物化）走 autosizeValueOf 同一条量宽链（slot 只放不收、固定区
 // cap 同守卫）。引擎侧再兜一层"有覆盖值的列跳过"（用户意愿绝对优先）；基线是内存层，
 // 不落盘不污染 isAtDefault，刷新后随数据形态重算。时机 = 挂载后（量宽链要读 tableEl 的
-// 计算样式，setup 期 immediate 跑会降级回定义宽）+ 数据首非空（异步数据 watch 兜）
+// 计算样式，setup 期 immediate 跑会降级回定义宽）+ 数据首非空（异步数据 watch 兜），
+// 且**字体就绪后**才量宽（回退字体量出的列宽会固化，见 whenFontReady）
 let baselineApplied = false;
+// 卸载标志：首启基线改为等字体就绪后量宽，回调可能落在卸载之后
+let disposed = false;
 // 面板重置后的基线重建入口（仅 display+autoBaseline 有基线层；entry 表重置=纯定义宽即出厂态）
 let rebuildBaseline: (() => void) | null = null;
 if (!isEntry && props.autoBaseline) {
   const applyBaseline = () => {
     if (baselineApplied || !props.data.length) return;
     baselineApplied = true;
-    const entries: Record<string, number> = {};
-    for (const col of displayColumns.value) {
-      if (col.width == null || col.width === '') continue;
-      entries[col.key] = resize.autosizeValueOf(col, null);
-    }
-    if (Object.keys(entries).length) {
-      engine.setBaselineWidths(entries);
-      void nextTick(() => resize.relayout());
-    }
+    void whenFontReady(tableEl.value).then(() => {
+      if (disposed) return;
+      const entries: Record<string, number> = {};
+      for (const col of displayColumns.value) {
+        if (col.width == null || col.width === '') continue;
+        entries[col.key] = resize.autosizeValueOf(col, null);
+      }
+      if (Object.keys(entries).length) {
+        engine.setBaselineWidths(entries);
+        void nextTick(() => resize.relayout());
+      }
+    });
   };
   // 重置后重建基线：解除一次性标志立即重算（出厂态 = 基线态，防重置/刷新两种模式）
   rebuildBaseline = () => {
@@ -812,6 +818,7 @@ onMounted(() => {
   if (tableEl.value) wrapObserver.observe(tableEl.value);
 });
 onBeforeUnmount(() => {
+  disposed = true;
   wrapObserver?.disconnect();
   wrapObserver = null;
 });

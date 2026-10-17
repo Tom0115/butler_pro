@@ -29,7 +29,17 @@ export default defineConfig({
     // 渲染确定化（2026-10-10）：禁 LCD 子像素抗锯齿 + 固定色彩配置 + 禁 GPU——Windows 下
     // GPU/进程差异会让同字体同布局的文本 AA 逐像素漂移（肉眼不可见、0.01 比例随机翻面，
     // 曾致 sale-list 7829px 级 flake）。灰度 AA 后同帧恒等；基线须在此参数下重采
-    launchOptions: { args: ['--disable-lcd-text', '--force-color-profile=srgb', '--disable-gpu'] },
+    launchOptions: {
+      args: [
+        '--disable-lcd-text',
+        '--force-color-profile=srgb',
+        '--disable-gpu',
+        // 禁局部光栅（2026-10-17 补）：数据到手时机不同 → 重绘区域不同 → 跨该区域的弧边
+        // 覆盖率取整差 1/255（实测 sale-items-pane 圆角 44px、product-import-modal 37px、
+        // sale-pos 线交 37px 级同码跨跑漂移；其余页恒等）。禁局部光栅后弧边覆盖逐跑一致。
+        '--disable-partial-raster',
+      ],
+    },
   },
   // 基线路径模板：去掉默认的 {projectName} 段——引入 setup/visual 双项目后默认名会
   // 变成 login-visual-win32.png，与既有基线（login-win32.png）脱节
