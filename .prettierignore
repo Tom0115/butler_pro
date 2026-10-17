@@ -2,3 +2,7 @@ node_modules/
 dist/
 generated/
 pnpm-lock.yaml
+# 生成物：字节级新鲜度守护（check-design-tokens 规则四）比对生成器输出，
+# 被 Prettier 重排即误判为"手改生成物"。
+client/src/styles/theme-vars.css
+client/src/styles/theme-bridge.css

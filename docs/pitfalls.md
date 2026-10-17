@@ -7,6 +7,13 @@
 
 ## 环境与工具链
 
+**67 Tailwind v4 内容扫描器连注释里的「类名形态字面量」都吃——凭空编译出无人使用的工具类（2026-10-17 样式架构登记表化 A/B 比对）**
+
+- 症状：改完 tokens 生成器做 A/B 产物比对，CSS 里多出一条谁也没用过的 `.shadow-xs\/sm` 规则（类名里的斜杠被转义），全项目模板搜不到这个类名——像幽灵
+- 根因：v4 的内容扫描是「按文件全文抽候选字符串」，不看语境（注释/字符串/TS 文件同等对待）——registry.ts 头部注释里写了「shadow-xs/sm 静默回落…」这一串，扫描器当成候选类名编译成真规则。docs/*.md 不在扫描面（同一串文字早就在 tailwind.md 里却没触发，误导排查方向），但 src 下任何 .ts/.vue/.css 的注释都会进
+- 处置：源码注释里并列列举类名不要写「斜杠连写」形态（`shadow-xs/sm`），改用「与」分隔或写全称（shadow-xs 与 shadow-sm）；本次已改 registry.ts 注释。验证手法 = 在产物 CSS 里搜该串
+- 教训：等价重构的验收不能只跑视觉基线——多一条无用规则不改任何像素。A/B 产物字节比对（git stash 前后各构建一次、去空白后比声明多重集）是这类「源码无害、产物有害」的唯一探针
+
 **61 prisma migrate dev 的 diff 会把 schema 外手工建的索引当漂移要 DROP——迁移 SQL 必须人工审查（2026-10-09 退货换货退役迁移）**
 
 - 症状：删列迁移 `--create-only` 后查看 SQL，头部多出两条 `DROP INDEX "products_search_text_trgm_idx" / "sales_order_items_search_text_trgm_idx"`——trgm GIN 索引是上个迁移（sale_item_search_text）里 raw SQL 建的，prisma schema 不建模，diff 视为"库里多出来的漂移"

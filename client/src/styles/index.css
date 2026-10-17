@@ -1,12 +1,14 @@
 /* ============================================================================
-   Tailwind CSS v4 入口 + 语义 token 桥（2026-10-07 样式架构重立：构建期生成）
-   物理源 = src/styles/tokens/（palette → seed → derive → semantic 三层），本文件
-   不写任何字面量值：
+   Tailwind CSS v4 入口（2026-10-07 样式架构重立：构建期生成；2026-10-17 登记表化）
+   物理源 = src/styles/tokens/（palette → seed → derive → semantic）+ registry.ts
+   （唯一登记表），本文件不写任何字面量值：
    - theme-vars.css（生成物）承载 --bp-* 与 --tbl-* 与 --font-sans 的 :root 值集；
      下方无 layer() 的 @import 使其成为未分层样式——压过 @layer theme 默认值，
      沿 DOM 树继承，teleport 浮层可达。dev 下 tokens 变更由 vite 插件自动再生成。
-   - @theme inline 让工具类编译为 var(--bp-*) 引用而非内联值——bg-primary 与
-     text-error 等语义类、bg-primary/15 透明度修饰（color-mix）运行时解析
+   - theme-bridge.css（生成物）承载 @theme inline 语义桥——工具类编译为
+     var(--bp-*) 引用而非内联值：bg-primary / text-error 等语义类、bg-primary/15
+     透明度修饰（color-mix）运行时解析。中性面/线/文字全部有语义类；色板类
+     （zinc-* 等）与 bg-white/text-white 在模板里禁用（守护规则六）。
    - naive 侧覆盖在 styles/naive-theme.ts（需具体 hex 做 JS 色彩运算，故走 TS 单源
      而非 var()）
    - px 体系：v4 默认 rem 族数值与旧 px 值等价走默认；间距一律 px 任意值写法
@@ -21,74 +23,21 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
-/* 语义 token 值集（生成物，勿手改）：不带 layer() = 未分层，压过 @layer theme */
+/* 语义 token 值集与 @theme inline 桥（均为生成物，勿手改；值源 tokens/registry.ts）：
+   前者不带 layer() = 未分层，压过 @layer theme 默认值 */
 @import "./theme-vars.css";
-
-/* 语义桥：Tailwind 工具类名 → --bp-* token（值源 styles/tokens/）。
-   中性面/线/文字全部有语义类（bg-canvas、bg-surface、border-line、text-body…）——
-   色板类（zinc-* 等）与 bg-white/text-white 在模板里禁用（守护规则六） */
-@theme inline {
-  /* 语义色（bg-primary / text-primary / bg-primary-bg / text-error / text-success /
-     text-warning；透明度修饰 bg-primary/15 走 color-mix） */
-  --color-primary: var(--bp-primary);
-  --color-primary-bg: var(--bp-primary-bg);
-  --color-error: var(--bp-error);
-  --color-error-text: var(--bp-error-text);
-  --color-success: var(--bp-success);
-  --color-success-bg: var(--bp-success-bg);
-  --color-warning: var(--bp-warning);
-  --color-warning-bg: var(--bp-warning-bg);
-  /* 中性面（画布/卡面/弱底/悬停两档/暗面）与分隔线两档 */
-  --color-canvas: var(--bp-bg-canvas);
-  --color-surface: var(--bp-surface);
-  --color-surface-muted: var(--bp-surface-muted);
-  --color-surface-shade: var(--bp-surface-shade);
-  --color-surface-shade-strong: var(--bp-surface-shade-strong);
-  --color-surface-dark: var(--bp-surface-dark);
-  --color-line: var(--bp-line);
-  --color-line-weak: var(--bp-line-weak);
-  /* 文字六档 + 反白。键名不带 text- 前缀——@theme 键名去掉 --color- 后即工具类
-     后缀，写 --color-text-strong 会生成 text-text-strong 而非模板要的 text-strong */
-  --color-strong: var(--bp-text-strong);
-  --color-body: var(--bp-text-body);
-  --color-sub: var(--bp-text-sub);
-  --color-muted: var(--bp-text-muted);
-  --color-weak: var(--bp-text-weak);
-  --color-faint: var(--bp-text-faint);
-  --color-invert: var(--bp-text-invert);
-  /* 字号刻度（text-xs…text-3xl = 12/13/14/16/20/22/28） */
-  --text-xs: var(--bp-text-xs);
-  --text-sm: var(--bp-text-sm);
-  --text-base: var(--bp-text-base);
-  --text-lg: var(--bp-text-lg);
-  --text-xl: var(--bp-text-xl);
-  --text-2xl: var(--bp-text-2xl);
-  --text-3xl: var(--bp-text-3xl);
-  /* 圆角四档 + 派生（xs 4 小方件 / md 6 控件 / lg 10 弹层 / xl 14 岛；
-     inner-xl = 岛内径 −1px 的嵌套专用档） */
-  --radius-xs: var(--bp-radius-xs);
-  --radius-md: var(--bp-radius-md);
-  --radius-lg: var(--bp-radius-lg);
-  --radius-xl: var(--bp-radius-xl);
-  --radius-inner-xl: var(--bp-radius-inner-xl);
-  /* 阴影四档（xs/sm/md 微影三级与 naive boxShadow1/2/3 同源、overlay 弹层深投影）——
-     2026-10-12 补映射：此前 @theme 漏了影族，模板 shadow-xs/sm 静默回落 Tailwind
-     默认值（同名不同值，与速查表「与 naive 同源」的声明脱节），overlay 无档可写
-     逼出 SidebarSubmenuPopup 硬编码任意值 */
-  --shadow-xs: var(--bp-shadow-xs);
-  --shadow-sm: var(--bp-shadow-sm);
-  --shadow-md: var(--bp-shadow-md);
-  --shadow-overlay: var(--bp-shadow-overlay);
-  /* 内容最大宽度分型（表单窄栏 720 / 表单 1040 / 单据 1160） */
-  --container-form-narrow: 720px;
-  --container-form: 1040px;
-  --container-doc: 1160px;
-}
+@import "./theme-bridge.css";
 
 @theme {
   /* 间距基准：4px——刻度类（p-4/gap-2/py-0.5）即精确 px，与任意值 [16px] 数值恒等
      （P3 刻度对齐，2026-10-07）；px 体系是本系统 CJK 密度决策，不随浏览器字号缩放 */
   --spacing: 4px;
+
+  /* 内容最大宽度分型（表单窄栏 720 / 表单 1040 / 单据 1160）——字面量而非 token：
+     结构常量，不入色/刻度语义层 */
+  --container-form-narrow: 720px;
+  --container-form: 1040px;
+  --container-doc: 1160px;
 
   /* 悬浮导航卡片入场动画（原 @keyframes hcIn → animate-hc-in 工具类）；
      动画非跨端消费 token，留在静态层 */

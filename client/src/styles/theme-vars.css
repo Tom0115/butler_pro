@@ -1,10 +1,91 @@
 /* ===========================================================================
-   本文件是生成物（GENERATED）——由 client/scripts/generate-theme-vars.ts 从
-   src/styles/tokens/ 产出，勿手改：改 tokens 后跑 pnpm tokens:build（dev 下
-   vite 插件已自动重生成，pre-commit 有新鲜度守护）。
-   为什么是静态文件而非运行时注入：值在 CSS 里可见可 diff；未分层声明压过
-   @layer theme 默认值；:root 沿 DOM 树继承，teleport 浮层同饮一源（坑 ㉛）。
-   暗色模式预留：届时在 .dark {} 块生成第二套值集 + naive darkTheme，架构不动。
+   本文件是生成物（GENERATED）——值源 src/styles/tokens/registry.ts，渲染器
+   client/scripts/theme-vars-lib.ts。勿手改：改 token 后跑 pnpm tokens:build
+   （dev 下 vite 插件已自动重生成，pre-commit 有新鲜度守护）。
+   每 var 单行输出是为了 git diff 可读（改一个色只动一行）；压缩回单行会同时
+   打断守护脚本规则五的变量清单解析。
+   暗色模式预留：届时在此追加 .dark {} 值集 + naive darkTheme，架构不动。
    =========================================================================== */
-:root{--bp-primary:#2563eb;--bp-primary-hover:#3b82f6;--bp-primary-pressed:#1d4ed8;--bp-primary-suppl:#3b82f6;--bp-primary-bg:color-mix(in srgb, #2563eb 10%, #fff);--bp-error:#dc2626;--bp-error-hover:#ef4444;--bp-error-pressed:#b91c1c;--bp-error-text:#b91c1c;--bp-success:#18a058;--bp-success-bg:color-mix(in srgb, #18a058 10%, #fff);--bp-warning:#f0a020;--bp-warning-bg:color-mix(in srgb, #f0a020 10%, #fff);--bp-bg-canvas:#f4f4f5;--bp-surface:#ffffff;--bp-surface-muted:#fafafa;--bp-surface-shade:#f4f4f5;--bp-surface-shade-strong:color-mix(in srgb, #e4e4e7 70%, transparent);--bp-surface-dark:#09090b;--bp-line:#e4e4e7;--bp-line-weak:#f4f4f5;--bp-text-strong:#09090b;--bp-text-body:#18181b;--bp-text-sub:#3f3f46;--bp-text-muted:#52525b;--bp-text-weak:#71717a;--bp-text-faint:#a1a1aa;--bp-text-invert:#ffffff;--bp-radius-xs:4px;--bp-radius-md:6px;--bp-radius-lg:10px;--bp-radius-xl:14px;--bp-radius-inner-xl:13px;--bp-shadow-xs:0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);--bp-shadow-sm:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);--bp-shadow-md:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--bp-shadow-overlay:0 4px 16px rgba(0, 0, 0, 0.08);--bp-font-sans:'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;--font-sans:'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;--bp-text-xs:12px;--bp-text-sm:13px;--bp-text-base:14px;--bp-text-lg:16px;--bp-text-xl:20px;--bp-text-2xl:22px;--bp-text-3xl:28px;--tbl-border:var(--bp-line);--tbl-border-weak:var(--bp-line-weak);--tbl-header-bg:var(--bp-surface-muted);--tbl-row-h:34px;--tbl-cell-pad-x:8px;--tbl-row-hover:var(--bp-surface-muted);--tbl-font-size:var(--bp-text-base)}
-html body{font-family:var(--font-sans);}
+
+:root {
+  /* 交互色链（-hover/-pressed/-suppl 供 naive 与 CSS 直消，不薄出工具类） */
+  --bp-primary: #2563eb;
+  --bp-primary-hover: #3b82f6;
+  --bp-primary-pressed: #1d4ed8;
+  --bp-primary-suppl: #3b82f6;
+  --bp-primary-bg: color-mix(in srgb, #2563eb 10%, #fff);
+
+  /* 错误与状态色（状态浅底与主色浅底同公式，见 semantic.ts） */
+  --bp-error: #dc2626;
+  --bp-error-hover: #ef4444;
+  --bp-error-pressed: #b91c1c;
+  --bp-error-text: #b91c1c;
+  --bp-success: #18a058;
+  --bp-success-bg: color-mix(in srgb, #18a058 10%, #fff);
+  --bp-warning: #f0a020;
+  --bp-warning-bg: color-mix(in srgb, #f0a020 10%, #fff);
+
+  /* 中性面（画布/卡面/弱底/悬停两档/暗面） */
+  --bp-bg-canvas: #f4f4f5;
+  --bp-surface: #ffffff;
+  --bp-surface-muted: #fafafa;
+  --bp-surface-shade: #f4f4f5;
+  --bp-surface-shade-strong: color-mix(in srgb, #e4e4e7 70%, transparent);
+  --bp-surface-dark: #09090b;
+
+  /* 分隔线两档（结构分隔 / 内部细线） */
+  --bp-line: #e4e4e7;
+  --bp-line-weak: #f4f4f5;
+
+  /* 文字色六档 + 反白（util 裸名——坑 57） */
+  --bp-text-strong: #09090b;
+  --bp-text-body: #18181b;
+  --bp-text-sub: #3f3f46;
+  --bp-text-muted: #52525b;
+  --bp-text-weak: #71717a;
+  --bp-text-faint: #a1a1aa;
+  --bp-text-invert: #ffffff;
+
+  /* 字体栈（--bp-font-sans 给 var 消费；--font-sans 未分层落地压 @layer theme 默认栈） */
+  --bp-font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  /* 字号刻度（12/13/14/16/20/22/28，px 体系见 semantic.ts） */
+  --bp-text-xs: 12px;
+  --bp-text-sm: 13px;
+  --bp-text-base: 14px;
+  --bp-text-lg: 16px;
+  --bp-text-xl: 20px;
+  --bp-text-2xl: 22px;
+  --bp-text-3xl: 28px;
+
+  /* 圆角刻度（xs 小方件 / md 控件 / lg 弹层 / xl 岛 + 岛内径派生档） */
+  --bp-radius-xs: 4px;
+  --bp-radius-md: 6px;
+  --bp-radius-lg: 10px;
+  --bp-radius-xl: 14px;
+  --bp-radius-inner-xl: 13px;
+
+  /* 阴影刻度（xs/sm/md 与 naive boxShadow1/2/3 同源；overlay 弹层深投影） */
+  --bp-shadow-xs: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --bp-shadow-sm: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --bp-shadow-md: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --bp-shadow-overlay: 0 4px 16px rgba(0, 0, 0, 0.08);
+
+  /* 表格族（仅 CSS 消费，ProTable --pt-* 别名；颜色类不重复，直引 --bp-*） */
+  --tbl-border: var(--bp-line);
+  --tbl-border-weak: var(--bp-line-weak);
+  --tbl-header-bg: var(--bp-surface-muted);
+  --tbl-row-h: 34px;
+  --tbl-cell-pad-x: 8px;
+  --tbl-row-hover: var(--bp-surface-muted);
+  --tbl-font-size: var(--bp-text-base);
+}
+
+/* naive 的 discrete API（toast）挂载 _styles/global 静态样式表给 body 写死默认栈
+   （v-sans…，不看 themeOverrides）——v-sans 系统不存在一直回退 system-ui，
+   Inter 从未真正落到正文。html body 同为无层级样式，特异性取胜压过它，且
+   不怕样式表重挂载。 */
+html body {
+  font-family: var(--font-sans);
+}

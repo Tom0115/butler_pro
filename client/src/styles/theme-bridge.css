@@ -1,0 +1,65 @@
+/* ===========================================================================
+   本文件是生成物（GENERATED）——值源 src/styles/tokens/registry.ts，渲染器
+   client/scripts/theme-vars-lib.ts。勿手改：改 token 后跑 pnpm tokens:build。
+   @theme inline：工具类编译为 var(--bp-*) 引用而非内联值（bg-primary、
+   text-error、bg-primary/15 的 color-mix 修饰都靠它运行时解析）。
+   工具类名 = 键名去掉 --color- 前缀（坑 57：文字色键必须裸名，写 --color-text-
+   strong 只会生成不存在的 text-text-strong）。
+   =========================================================================== */
+
+@theme inline {
+  /* 交互色链（-hover/-pressed/-suppl 供 naive 与 CSS 直消，不薄出工具类） */
+  --color-primary: var(--bp-primary);
+  --color-primary-bg: var(--bp-primary-bg);
+
+  /* 错误与状态色（状态浅底与主色浅底同公式，见 semantic.ts） */
+  --color-error: var(--bp-error);
+  --color-error-text: var(--bp-error-text);
+  --color-success: var(--bp-success);
+  --color-success-bg: var(--bp-success-bg);
+  --color-warning: var(--bp-warning);
+  --color-warning-bg: var(--bp-warning-bg);
+
+  /* 中性面（画布/卡面/弱底/悬停两档/暗面） */
+  --color-canvas: var(--bp-bg-canvas);
+  --color-surface: var(--bp-surface);
+  --color-surface-muted: var(--bp-surface-muted);
+  --color-surface-shade: var(--bp-surface-shade);
+  --color-surface-shade-strong: var(--bp-surface-shade-strong);
+  --color-surface-dark: var(--bp-surface-dark);
+
+  /* 分隔线两档（结构分隔 / 内部细线） */
+  --color-line: var(--bp-line);
+  --color-line-weak: var(--bp-line-weak);
+
+  /* 文字色六档 + 反白（util 裸名——坑 57） */
+  --color-strong: var(--bp-text-strong);
+  --color-body: var(--bp-text-body);
+  --color-sub: var(--bp-text-sub);
+  --color-muted: var(--bp-text-muted);
+  --color-weak: var(--bp-text-weak);
+  --color-faint: var(--bp-text-faint);
+  --color-invert: var(--bp-text-invert);
+
+  /* 字号刻度（12/13/14/16/20/22/28，px 体系见 semantic.ts） */
+  --text-xs: var(--bp-text-xs);
+  --text-sm: var(--bp-text-sm);
+  --text-base: var(--bp-text-base);
+  --text-lg: var(--bp-text-lg);
+  --text-xl: var(--bp-text-xl);
+  --text-2xl: var(--bp-text-2xl);
+  --text-3xl: var(--bp-text-3xl);
+
+  /* 圆角刻度（xs 小方件 / md 控件 / lg 弹层 / xl 岛 + 岛内径派生档） */
+  --radius-xs: var(--bp-radius-xs);
+  --radius-md: var(--bp-radius-md);
+  --radius-lg: var(--bp-radius-lg);
+  --radius-xl: var(--bp-radius-xl);
+  --radius-inner-xl: var(--bp-radius-inner-xl);
+
+  /* 阴影刻度（xs/sm/md 与 naive boxShadow1/2/3 同源；overlay 弹层深投影） */
+  --shadow-xs: var(--bp-shadow-xs);
+  --shadow-sm: var(--bp-shadow-sm);
+  --shadow-md: var(--bp-shadow-md);
+  --shadow-overlay: var(--bp-shadow-overlay);
+}

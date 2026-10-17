@@ -1,104 +1,94 @@
 // ============================================================================
-// tokens → theme-vars.css 的构建库（2026-10-07 样式架构重立）：
-// 旧 css-vars.ts 运行时注入退役，改为构建期生成静态 CSS（committed 生成物）——
-// 值在 CSS 文件里可见可 diff、层叠走正统规则（未分层 @import 压过 @layer theme
-// 默认值）、暗色模式届时是纯 CSS 块（.dark 值集）而非运行时重注入。
-// 变量清单与旧注入逐项等价（P1 承诺零视觉变化）；声明在 :root 沿 DOM 树继承，
-// teleport 到 body 的浮层同饮一源（坑 ㉛ 根治位保持）。
+// tokens → 生成物（2026-10-07 样式架构重立；2026-10-17 登记表化）：值源一律取
+// src/styles/tokens/registry.ts（唯一登记处），本文件只负责渲染两个产物：
+//   styles/theme-vars.css    :root 值集——未分层声明压过 @layer theme 默认值；
+//                            :root 沿 DOM 树继承，teleport 浮层同饮一源（坑 ㉛）
+//   styles/theme-bridge.css  @theme inline 桥——工具类编译为 var(--bp-*) 引用而
+//                            非内联值，透明度修饰走 color-mix
+// 为什么是静态文件而非运行时注入：值在 CSS 里可见可 diff——故每 var 单行输出，
+// 勿退回单行压缩（文件头的"可 diff"承诺靠排版兑现）。暗色模式届时是 .dark {} 值集
+// + naive darkTheme，架构不动。
 // 消费方：generate-theme-vars.ts（CLI，node 原生 strip-types）与
 // theme-vars-plugin.ts（vite dev 联动）。
+// 排版耦合提醒：守护脚本 check-design-tokens.mjs 规则五从 theme-vars.css 解析已声明
+// 变量清单，其解析器与下面 :root 块的排版格式绑定——改格式必须同步改解析器。
 // ============================================================================
 
-import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
-import { fontFamily, fontSize, radius, semantic, shadow, table } from '../src/styles/tokens/index.ts';
+import { fileURLToPath } from 'node:url';
+import { themeVarGroups, type ThemeVar } from '../src/styles/tokens/registry.ts';
 
 export const OUTPUT_PATH = fileURLToPath(new URL('../src/styles/theme-vars.css', import.meta.url));
+export const BRIDGE_OUTPUT_PATH = fileURLToPath(
+  new URL('../src/styles/theme-bridge.css', import.meta.url),
+);
 
-function buildVarPairs(): Array<[string, string]> {
-  return [
-    // 交互色链
-    ['--bp-primary', semantic.primary],
-    ['--bp-primary-hover', semantic.primaryHover],
-    ['--bp-primary-pressed', semantic.primaryPressed],
-    ['--bp-primary-suppl', semantic.primarySuppl],
-    ['--bp-primary-bg', semantic.primaryBg],
-    // 错误/状态色（含状态浅底族：与主色浅底同公式）
-    ['--bp-error', semantic.error],
-    ['--bp-error-hover', semantic.errorHover],
-    ['--bp-error-pressed', semantic.errorPressed],
-    ['--bp-error-text', semantic.errorText],
-    ['--bp-success', semantic.success],
-    ['--bp-success-bg', semantic.successBg],
-    ['--bp-warning', semantic.warning],
-    ['--bp-warning-bg', semantic.warningBg],
-    // 中性面与分隔线
-    ['--bp-bg-canvas', semantic.bgCanvas],
-    ['--bp-surface', semantic.surface],
-    ['--bp-surface-muted', semantic.surfaceMuted],
-    ['--bp-surface-shade', semantic.surfaceShade],
-    ['--bp-surface-shade-strong', semantic.surfaceShadeStrong],
-    ['--bp-surface-dark', semantic.surfaceDark],
-    ['--bp-line', semantic.line],
-    ['--bp-line-weak', semantic.lineWeak],
-    // 文字六档
-    ['--bp-text-strong', semantic.textStrong],
-    ['--bp-text-body', semantic.textBody],
-    ['--bp-text-sub', semantic.textSub],
-    ['--bp-text-muted', semantic.textMuted],
-    ['--bp-text-weak', semantic.textWeak],
-    ['--bp-text-faint', semantic.textFaint],
-    ['--bp-text-invert', semantic.textInvert],
-    // 圆角与阴影刻度（圆角四档 + 派生）
-    ['--bp-radius-xs', radius.xs],
-    ['--bp-radius-md', radius.md],
-    ['--bp-radius-lg', radius.lg],
-    ['--bp-radius-xl', radius.xl],
-    ['--bp-radius-inner-xl', radius.innerXl],
-    ['--bp-shadow-xs', shadow.xs],
-    ['--bp-shadow-sm', shadow.sm],
-    ['--bp-shadow-md', shadow.md],
-    ['--bp-shadow-overlay', shadow.overlay],
-    // 字体与字号刻度（--bp-font-sans 必须发射：@theme inline 把 --font-sans 的引用
-    // 内联成 var(--bp-font-sans)，preflight 的 --default-font-family 链最终落到这里）
-    ['--bp-font-sans', fontFamily],
-    ['--font-sans', fontFamily],
-    ['--bp-text-xs', fontSize.xs],
-    ['--bp-text-sm', fontSize.sm],
-    ['--bp-text-base', fontSize.base],
-    ['--bp-text-lg', fontSize.lg],
-    ['--bp-text-xl', fontSize.xl],
-    ['--bp-text-2xl', fontSize.xxl],
-    ['--bp-text-3xl', fontSize.xxxl],
-    // 表格族 token（名字沿用 --tbl-*，值改引 --bp-*/刻度常量）
-    ['--tbl-border', 'var(--bp-line)'],
-    ['--tbl-border-weak', 'var(--bp-line-weak)'],
-    ['--tbl-header-bg', 'var(--bp-surface-muted)'],
-    ['--tbl-row-h', table.rowHeight],
-    ['--tbl-cell-pad-x', table.cellPadX],
-    ['--tbl-row-hover', 'var(--bp-surface-muted)'],
-    ['--tbl-font-size', 'var(--bp-text-base)'],
-  ];
+const VARS_HEADER = [
+  '/* ===========================================================================',
+  '   本文件是生成物（GENERATED）——值源 src/styles/tokens/registry.ts，渲染器',
+  '   client/scripts/theme-vars-lib.ts。勿手改：改 token 后跑 pnpm tokens:build',
+  '   （dev 下 vite 插件已自动重生成，pre-commit 有新鲜度守护）。',
+  '   每 var 单行输出是为了 git diff 可读（改一个色只动一行）；压缩回单行会同时',
+  '   打断守护脚本规则五的变量清单解析。',
+  '   暗色模式预留：届时在此追加 .dark {} 值集 + naive darkTheme，架构不动。',
+  '   =========================================================================== */',
+].join('\n');
+
+const BRIDGE_HEADER = [
+  '/* ===========================================================================',
+  '   本文件是生成物（GENERATED）——值源 src/styles/tokens/registry.ts，渲染器',
+  '   client/scripts/theme-vars-lib.ts。勿手改：改 token 后跑 pnpm tokens:build。',
+  '   @theme inline：工具类编译为 var(--bp-*) 引用而非内联值（bg-primary、',
+  '   text-error、bg-primary/15 的 color-mix 修饰都靠它运行时解析）。',
+  '   工具类名 = 键名去掉 --color- 前缀（坑 57：文字色键必须裸名，写 --color-text-',
+  '   strong 只会生成不存在的 text-text-strong）。',
+  '   =========================================================================== */',
+].join('\n');
+
+// 按注册表分组渲染块（每组一个标题注释 + 若干行），全空组不输出——桥里表格族/字体族
+// 这类"仅 CSS 消费"的组会自然消失
+function renderGroups(render: (v: ThemeVar) => string | null): string {
+  return themeVarGroups
+    .map((g) => ({
+      title: g.title,
+      lines: g.vars.map(render).filter((l): l is string => l !== null),
+    }))
+    .filter((g) => g.lines.length > 0)
+    .map((g) => [`  /* ${g.title} */`, ...g.lines].join('\n'))
+    .join('\n\n');
 }
 
+/** theme-vars.css：:root 值集（每个 var 一行，按注册表分组） */
 export function buildThemeVarsCss(): string {
   return [
-    '/* ===========================================================================',
-    '   本文件是生成物（GENERATED）——由 client/scripts/generate-theme-vars.ts 从',
-    '   src/styles/tokens/ 产出，勿手改：改 tokens 后跑 pnpm tokens:build（dev 下',
-    '   vite 插件已自动重生成，pre-commit 有新鲜度守护）。',
-    '   为什么是静态文件而非运行时注入：值在 CSS 里可见可 diff；未分层声明压过',
-    '   @layer theme 默认值；:root 沿 DOM 树继承，teleport 浮层同饮一源（坑 ㉛）。',
-    '   暗色模式预留：届时在 .dark {} 块生成第二套值集 + naive darkTheme，架构不动。',
-    '   =========================================================================== */',
-    `:root{${buildVarPairs().map(([name, value]) => `${name}:${value}`).join(';')}}`,
-    // naive 的 discrete API（toast）挂载 _styles/global 静态样式表给 body 写死默认栈
-    // （v-sans…，不看 themeOverrides）——v-sans 系统不存在一直回退 system-ui，Inter
-    // 从未真正落到正文。html body 高优先级压过它（同为无层级样式，特异性取胜且不怕重挂载）
-    'html body{font-family:var(--font-sans);}',
+    VARS_HEADER,
+    '',
+    [':root {', renderGroups((v) => `  ${v.name}: ${v.value};`), '}'].join('\n'),
+    '',
+    '/* naive 的 discrete API（toast）挂载 _styles/global 静态样式表给 body 写死默认栈',
+    '   （v-sans…，不看 themeOverrides）——v-sans 系统不存在一直回退 system-ui，',
+    '   Inter 从未真正落到正文。html body 同为无层级样式，特异性取胜压过它，且',
+    '   不怕样式表重挂载。 */',
+    'html body {',
+    '  font-family: var(--font-sans);',
+    '}',
+  ].join('\n');
+}
+
+/** theme-bridge.css：@theme inline 桥（只有薄出工具类的项，util 缺省者不出现） */
+export function buildThemeBridgeCss(): string {
+  return [
+    BRIDGE_HEADER,
+    '',
+    [
+      '@theme inline {',
+      renderGroups((v) => (v.util ? `  ${v.util}: var(${v.name});` : null)),
+      '}',
+    ].join('\n'),
   ].join('\n');
 }
 
 export function writeThemeVars(): void {
   writeFileSync(OUTPUT_PATH, buildThemeVarsCss() + '\n', 'utf8');
+  writeFileSync(BRIDGE_OUTPUT_PATH, buildThemeBridgeCss() + '\n', 'utf8');
 }

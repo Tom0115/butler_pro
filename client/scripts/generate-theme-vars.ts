@@ -1,6 +1,6 @@
 // ============================================================================
-// theme-vars.css 生成器 CLI：
-//   node client/scripts/generate-theme-vars.ts           生成（写入 + 源头落盘）
+// 主题生成物 CLI（theme-vars.css + theme-bridge.css，值源 tokens/registry.ts）：
+//   node client/scripts/generate-theme-vars.ts           生成（写入）
 //   node client/scripts/generate-theme-vars.ts --check   只校验不落盘（挂 pnpm lint
 //     的新鲜度守护：改了 tokens 忘了生成 = 红）
 // node ≥ 24 原生 strip-types 直接跑（tokens 目录内 import 一律 .ts 后缀的原因）。
@@ -8,17 +8,32 @@
 // ============================================================================
 
 import { readFileSync } from 'node:fs';
-import { buildThemeVarsCss, writeThemeVars, OUTPUT_PATH } from './theme-vars-lib.ts';
+import {
+  BRIDGE_OUTPUT_PATH,
+  buildThemeBridgeCss,
+  buildThemeVarsCss,
+  OUTPUT_PATH,
+  writeThemeVars,
+} from './theme-vars-lib.ts';
+
+const TARGETS = [
+  { label: 'theme-vars.css', path: OUTPUT_PATH, build: buildThemeVarsCss },
+  { label: 'theme-bridge.css', path: BRIDGE_OUTPUT_PATH, build: buildThemeBridgeCss },
+];
 
 if (process.argv.includes('--check')) {
-  const current = readFileSync(OUTPUT_PATH, 'utf8');
-  const expected = buildThemeVarsCss() + '\n';
-  if (current !== expected) {
-    console.error('[tokens] theme-vars.css 与 tokens 源不一致（改了 tokens 没重生成？跑 pnpm tokens:build）');
-    process.exit(1);
+  let stale = false;
+  for (const t of TARGETS) {
+    if (readFileSync(t.path, 'utf8') !== t.build() + '\n') {
+      console.error(
+        `[tokens] ${t.label} 与 tokens 源不一致（改了 tokens 没重生成？跑 pnpm tokens:build）`,
+      );
+      stale = true;
+    }
   }
-  console.log('[tokens] theme-vars.css fresh');
+  if (stale) process.exit(1);
+  console.log('[tokens] theme-vars.css / theme-bridge.css fresh');
 } else {
   writeThemeVars();
-  console.log('[tokens] theme-vars.css written:', OUTPUT_PATH);
+  for (const t of TARGETS) console.log('[tokens] written:', t.path);
 }

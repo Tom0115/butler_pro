@@ -20,10 +20,16 @@
 //          模板只写 shadow-* 语义类（任意值括号只许 var 消费），CSS box-shadow 一律
 //          var(--bp-shadow-*)；inset 结构性绘制（选中环/固定列渐隐缘——几何私有，
 //          不属影档语义）与 none 豁免（2026-10-12 收编悬浮卡硬编码与拖拽克隆 0.16）
+// 规则十：tokens 登记完备性（2026-10-17）——registry.ts 是 --bp-*/--tbl-* 的唯一登记
+//          处（2026-10-12 影族漏映射事故：语义键存在、工具类静默缺失）。断言 tokens
+//          各模块导出全部在注册表有 key 引用、key 可反向解析、var 名与工具类名不重复、
+//          文字色键禁 --color-text-* 前缀（坑 57）。注：styles/ 在下方模式规则里整体
+//          豁免（色值是合法内容），本规则显式读它，不受豁免影响。
 // 白名单：styles/ 目录（token 源头）；打印体系（物理墨/宋体有独立色彩规则，文档明确豁免）
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const ROOT = join(import.meta.dirname, '..');
 const SRC = join(ROOT, 'client', 'src');
@@ -83,10 +89,70 @@ if (fresh.status !== 0) {
   violations.push(String(fresh.stderr || fresh.stdout || '生成器运行失败').trim());
 }
 
-// 规则五的数据：从 theme-vars.css 的 :root 行提取已声明变量名
+// 规则五的数据：从 theme-vars.css 的 :root 块提取已声明变量名。解析器与生成物排版
+// 绑定（块首 `:root {`、每 var 单行）——改生成器格式必须同步改这里，否则清单为空
+// 会让规则五对每处 var() 引用全量假阳性（2026-10-17 生成物转多行时踩过）。
 const themeVarsCss = readFileSync(join(SRC, 'styles', 'theme-vars.css'), 'utf8');
-const rootLine = themeVarsCss.split(/\r?\n/).find((l) => l.startsWith(':root{')) ?? '';
-const declaredVars = new Set([...rootLine.matchAll(/(--[a-z][a-z0-9-]*):/g)].map((m) => m[1]));
+const rootBlock = /:root\s*\{([\s\S]*?)\n\}/.exec(themeVarsCss)?.[1];
+if (!rootBlock) {
+  violations.push('theme-vars.css 解析不到 :root 块（生成物排版变了？同步改本脚本规则五解析器）');
+}
+const declaredVars = new Set(
+  [...(rootBlock ?? '').matchAll(/(--[a-z][a-z0-9-]*)\s*:/g)].map((m) => m[1]),
+);
+
+// 规则十的数据：注册表 + tokens 导出（node 原生 strip-types，与生成器同一加载方式）
+const registryMod = await import(
+  pathToFileURL(join(SRC, 'styles', 'tokens', 'registry.ts')).href
+);
+const tokensMod = await import(pathToFileURL(join(SRC, 'styles', 'tokens', 'semantic.ts')).href);
+// tagDisabled 是 NTag props 用的组件常量，不进 var 体系（semantic.ts 内注释已声明）
+const REGISTRY_EXCLUDED = new Set(['tagDisabled']);
+
+const registeredKeys = new Set();
+const seenVarNames = new Map();
+const seenUtils = new Map();
+for (const group of registryMod.themeVarGroups) {
+  for (const v of group.vars) {
+    registeredKeys.add(v.key);
+    if (seenVarNames.has(v.name)) {
+      violations.push(`registry.ts 变量名重复：${v.name}（组「${group.title}」）`);
+    }
+    seenVarNames.set(v.name, true);
+    if (v.util) {
+      if (seenUtils.has(v.util)) {
+        violations.push(`registry.ts 工具类名重复：${v.util}（组「${group.title}」）`);
+      }
+      seenUtils.set(v.util, true);
+      if (v.util.startsWith('--color-text-')) {
+        violations.push(
+          `registry.ts ${v.name} 的工具类键 ${v.util} 会让类名变成 text-${v.util.slice(8)}（坑 57：文字色键必须裸名）`,
+        );
+      }
+    }
+  }
+}
+// 正向：tokens 每个导出都要有登记（漏登记 = 语义键加了却静默不发射）
+for (const [name, value] of Object.entries(tokensMod)) {
+  if (REGISTRY_EXCLUDED.has(name)) continue;
+  if (value !== null && typeof value === 'object') {
+    for (const sub of Object.keys(value)) {
+      if (!registeredKeys.has(`${name}.${sub}`)) {
+        violations.push(`tokens/semantic.ts 的 ${name}.${sub} 未登记进 registry.ts（var 不会发射）`);
+      }
+    }
+  } else if (!registeredKeys.has(name)) {
+    violations.push(`tokens/semantic.ts 的 ${name} 未登记进 registry.ts（var 不会发射）`);
+  }
+}
+// 反向：每个 key 都要能解析（防手写 key 打错）
+for (const key of registeredKeys) {
+  const [head, tail] = key.split('.');
+  const resolved = tail === undefined ? tokensMod[head] : tokensMod[head]?.[tail];
+  if (resolved === undefined) {
+    violations.push(`registry.ts 的 key「${key}」在 tokens 里解析不到（拼写错？值会静默变 undefined）`);
+  }
+}
 // src 引用的 var(--bp-…/--tbl-…) 名（--pt-* 是 ProTable 组件内部命名空间，不在辖内）
 const VAR_REF_RE = /var\(\s*(--(?:bp|tbl)-[a-z0-9-]+)/g;
 
