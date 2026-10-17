@@ -16,7 +16,7 @@ export const salesApi = {
   // 挂单（2026-10-16）：未提交现场的共享暂存
   saleHoldCreate: defineApi(salesContracts.saleHoldCreate),
   saleHoldList: defineApi(salesContracts.saleHoldList),
-  saleHoldDetail: defineApi(salesContracts.saleHoldDetail),
+  saleHoldTake: defineApi(salesContracts.saleHoldTake),
   saleHoldDelete: defineApi(salesContracts.saleHoldDelete),
 };
 

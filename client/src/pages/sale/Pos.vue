@@ -13,7 +13,7 @@ import type { ProCellError } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning, dialog } from '@/api/toast';
 import { registerTabGuard } from '@/composables/tab-guard';
-import type { SaleHoldDetailDto, SaleHoldRowDto } from '@butler/api-contracts';
+import type { SaleHoldDetailDto } from '@butler/api-contracts';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
@@ -304,16 +304,14 @@ function onDiscountAmount(v: string) {
 }
 
 // ---------------- 挂单（2026-10-16）：未提交现场的共享暂存（服务端共享池）----------------
-// 挂单是购物车不是单据：无单号、不占库存、不记应收，取回提交那一刻才走创建出库记账。
-// 共享池 sale.pos 全员可见（老板挂、员工取，跨设备）；取回只读不删，提交成功才由开单
-// 事务删除（并发闸门见 SaleService.create）——取回后被打断单不丢。
-const holdId = ref<number | null>(null);
+// 挂单是购物车不是单据：无单号、不占库存、不记应收，独立于 sales_orders 两态模型。
+// 共享池 sale.pos 全员可见（老板挂、员工取，跨设备）；取单 = 原子消费（从池中删除并
+// 回填，badge 立减；并发取单先到先得），提交走普通创建流程。
 const holdDrawer = ref(false);
 const holdDetails = ref<SaleHoldDetailDto[]>([]);
 const holdDetailsLoading = ref(false);
 const holdSaving = ref(false);
 const holdCount = ref(0);
-const holdList = ref<SaleHoldRowDto[]>([]);
 
 const queryClient = useQueryClient();
 // 保存去向偏好（2026-10-10 checkbox 定稿）：勾选「保存后继续开单」= 保存后留在本页清空
@@ -335,8 +333,6 @@ const submitMut = useMutation({
       discountAmount: discountValue.value,
       items: saleItemsOf(filled.value),
       settlement: pay.customerId == null ? 'cash' : settlement.value,
-      // 取回提交：开单事务内删除对应挂单（并发闸门），提交成功挂单消失
-      ...(sourceMode.value !== 'edit' && holdId.value != null ? { holdId: holdId.value } : {}),
     };
     // 编辑模式走 update（冲正重出 + 乐观锁），其余（新单/复制）一律 create
     return sourceMode.value === 'edit'
@@ -355,11 +351,6 @@ const submitMut = useMutation({
     // 连续开单；默认跳单据详情核单。保存并打印不受影响（出凭证即目的地，留下打印）
     const stayAndContinue = vars.print || continueAfterSave.value;
     resetScene();
-    if (holdId.value != null) {
-      // 取回提交成功：挂单已被开单事务删除，清关联并刷新共享池
-      holdId.value = null;
-      void refreshHolds();
-    }
     // 本单成交即成为下次的参考价（最近成交价实时推导，刷新参考缓存）
     void queryClient.invalidateQueries({ queryKey: ['sale', 'last-price'] });
     if (vars.print) {
@@ -459,8 +450,6 @@ watch(sourceKey, (k) => {
   resetScene();
   editOrderNo.value = null;
   expectedUpdatedAt.value = '';
-  // 换单重灌：挂单关联断开（挂单本体留在共享池，可再取回/删除）
-  holdId.value = null;
 });
 watch(
   sourceQuery.data,
@@ -530,8 +519,6 @@ function submitAndPrint() {
 // 底栏"清空"：整单放弃重开（有有效明细时模板侧弹确认），焦点回首行商品格衔接键盘流
 function clearAll() {
   resetScene();
-  // 放弃现场 ≠ 删挂单：挂过的单留在共享池（可再取回/删除），只断开与现场的关联
-  holdId.value = null;
   nextTick(() => lineTableRef.value?.focusCell(0, 'name'));
 }
 
@@ -557,13 +544,12 @@ function holdItemsOf() {
 async function refreshHolds() {
   try {
     const r = await salesApi.saleHoldList();
-    holdList.value = r.list;
     holdCount.value = r.list.length;
   } catch {
     // 错误已由拦截器统一 toast
   }
 }
-// 进页拉一次池存量（badge 初始值）；此后挂单/提交/删除各自增量刷新
+// 进页拉一次池存量（badge 初始值）；此后挂单 +1、取单/删除由本地同步
 void refreshHolds();
 
 /** 挂单/取单单按钮分派：有有效明细=挂单，空现场=开取单抽屉 */
@@ -578,7 +564,6 @@ async function onHold() {
   holdSaving.value = true;
   try {
     await salesApi.saleHoldCreate({
-      ...(holdId.value != null ? { id: holdId.value } : {}),
       name: dayjs().format('MM-DD HH:mm'),
       customerId: pay.customerId ?? null,
       saleDate: saleDate.value,
@@ -587,26 +572,24 @@ async function onHold() {
       discountAmount: discountValue.value,
       settlement: pay.customerId == null ? 'cash' : settlement.value,
     });
-    toastSuccess(holdId.value != null ? '挂单已更新' : '已挂单');
-    holdId.value = null;
+    toastSuccess('已挂单');
     resetScene();
     void refreshHolds();
   } catch {
-    // 上限/已被处理等错误已由拦截器统一 toast
+    // 上限等错误已由拦截器统一 toast
   } finally {
     holdSaving.value = false;
   }
 }
 
-/** 取单抽屉：并行拉取各挂单完整快照（卡片展示逐行明细可核对） */
+/** 取单抽屉：列表即全量快照（卡片展示逐行明细可核对） */
 async function openHoldDrawer() {
   holdDrawer.value = true;
   holdDetailsLoading.value = true;
   try {
     const r = await salesApi.saleHoldList();
-    holdList.value = r.list;
+    holdDetails.value = r.list;
     holdCount.value = r.list.length;
-    holdDetails.value = await Promise.all(r.list.map((h) => salesApi.saleHoldDetail({ id: h.id })));
   } catch {
     // 错误已由拦截器统一 toast
   } finally {
@@ -614,41 +597,51 @@ async function openHoldDrawer() {
   }
 }
 
-/** 取单 = 挂单快照整场回填（取单按钮只在空现场出现，守卫仅作兜底） */
-function recallHold(d: SaleHoldDetailDto) {
-  const load = () => {
-    pay.customerId = d.customerId;
-    pay.discountAmount = d.discountAmount === '0' ? null : d.discountAmount;
-    remark.value = d.remark ?? '';
-    saleDate.value = d.saleDate;
-    settlement.value = d.customerId == null ? 'cash' : d.settlement;
+/** 取单 = 原子消费：take 删除并返回快照（并发取单先到先得），整场回填、badge 立减 */
+async function onTakeHold(d: SaleHoldDetailDto) {
+  const load = (taken: SaleHoldDetailDto) => {
+    pay.customerId = taken.customerId;
+    pay.discountAmount = taken.discountAmount === '0' ? null : taken.discountAmount;
+    remark.value = taken.remark ?? '';
+    saleDate.value = taken.saleDate;
+    settlement.value = taken.customerId == null ? 'cash' : taken.settlement;
     cellErrors.value = {};
-    holdId.value = d.id;
-    loadHoldLines(d.items);
+    loadHoldLines(taken.items);
     holdDrawer.value = false;
+    holdDetails.value = holdDetails.value.filter((x) => x.id !== taken.id);
+    holdCount.value = holdDetails.value.length;
   };
   if (hasDraft()) {
     dialog.warning({
-      title: '取回挂单',
+      title: '取单',
       content: `取回「${d.name}」将替换当前未保存的开单内容`,
-      positiveText: '替换并取回',
+      positiveText: '替换并取单',
       negativeText: '取消',
-      onPositiveClick: load,
+      onPositiveClick: async () => {
+        try {
+          load(await salesApi.saleHoldTake({ id: d.id }));
+        } catch {
+          // 已被取单等错误由拦截器统一 toast
+        }
+      },
     });
   } else {
-    load();
+    try {
+      load(await salesApi.saleHoldTake({ id: d.id }));
+    } catch {
+      // 已被取单等错误由拦截器统一 toast
+    }
   }
 }
 
 async function onDeleteHold(id: number) {
   try {
     await salesApi.saleHoldDelete({ id });
-    if (holdId.value === id) holdId.value = null;
     holdDetails.value = holdDetails.value.filter((d) => d.id !== id);
     holdCount.value = holdDetails.value.length;
     toastSuccess('挂单已删除');
   } catch {
-    // 已被处理等错误已由拦截器统一 toast
+    // 已被取单等错误由拦截器统一 toast
   }
 }
 </script>
@@ -1014,7 +1007,7 @@ async function onDeleteHold(id: number) {
                 size="small"
                 type="primary"
                 :disabled="holdDetailsLoading"
-                @click="recallHold(d)"
+                @click="onTakeHold(d)"
               >
                 取单
               </n-button>

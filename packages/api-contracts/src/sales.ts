@@ -196,13 +196,6 @@ export const SalesCreateSchema = z.object({
 
 export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 
-/** 创建请求体 = 创建字段 + 挂单转化（可选）：holdId 传了就在开单事务内先删该挂单
- *  （并发闸门：命中 0 = 已被取回提交/删除，回滚报 ORDER_HOLD_GONE） */
-export const SalesCreateBodySchema = SalesCreateSchema.extend({
-  holdId: z.number().int().optional(),
-});
-export type SalesCreateBodyDto = z.infer<typeof SalesCreateBodySchema>;
-
 // ---------------- 挂单（2026-10-16）：未提交开单现场的共享暂存 ----------------
 // 挂单是购物车不是单据：无单号、不占库存、不记应收，独立于 sales_orders 两态模型。
 // 共享池 sale.pos 全员可见（老板挂、员工取），上限 20 张服务端拒挂；取回提交那一刻
@@ -241,26 +234,19 @@ export const SaleHoldSaveSchema = z.object({
 });
 export type SaleHoldSaveDto = z.infer<typeof SaleHoldSaveSchema>;
 
-export const SaleHoldRowSchema = z.object({
+/** 挂单完整行（list/take 共用）：Save 全字段 + 元数据 */
+export const SaleHoldDetailSchema = SaleHoldSaveSchema.extend({
   id: z.number().int(),
-  name: z.string(),
-  itemCount: z.number().int(),
   amountText: z.string(),
   /** 客户名（快照 customerId 反查；null = 散客），抽屉卡片展示 */
   customerName: z.string(),
   creatorName: z.string(),
   createdAt: z.string(),
 });
-export type SaleHoldRowDto = z.infer<typeof SaleHoldRowSchema>;
-
-export const SaleHoldDetailSchema = SaleHoldSaveSchema.extend({
-  id: z.number().int(),
-  amountText: z.string(),
-  customerName: z.string(),
-  creatorName: z.string(),
-  createdAt: z.string(),
-});
 export type SaleHoldDetailDto = z.infer<typeof SaleHoldDetailSchema>;
+
+export const SaleHoldRowSchema = SaleHoldDetailSchema;
+export type SaleHoldRowDto = z.infer<typeof SaleHoldRowSchema>;
 
 export const SaleHoldIdSchema = z.object({ id: z.number().int() });
 export type SaleHoldIdDto = z.infer<typeof SaleHoldIdSchema>;
@@ -338,7 +324,7 @@ export const salesContracts = {
     response: SalesOrderDtoSchema,
   }),
   salesCreate: defineEndpoint('POST', '/sale/create', {
-    body: SalesCreateBodySchema,
+    body: SalesCreateSchema,
     response: SalesOrderDtoSchema,
   }),
   /** 挂单四径（2026-10-16）：共享池，权限 sale.pos；创建上限 20 张服务端拒挂 */
@@ -349,7 +335,9 @@ export const salesContracts = {
   saleHoldList: defineEndpoint('POST', '/sale/hold/list', {
     response: z.object({ list: z.array(SaleHoldRowSchema) }),
   }),
-  saleHoldDetail: defineEndpoint('POST', '/sale/hold/detail', {
+  /** 取单 = 原子消费：删除并返回快照（2026-10-16 定稿取单即消费，badge 立减）；
+   *  并发取单先到先得，后者报 ORDER_HOLD_GONE */
+  saleHoldTake: defineEndpoint('POST', '/sale/hold/take', {
     body: SaleHoldIdSchema,
     response: SaleHoldDetailSchema,
   }),

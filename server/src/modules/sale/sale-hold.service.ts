@@ -101,7 +101,7 @@ export class SaleHoldService {
     return new Map(rows.map((r) => [Number(r.id), r.name]));
   }
 
-  /** 共享池列表（倒序）：名称/件数/金额/客户名/挂单人/时间，免解明细 */
+  /** 共享池列表（倒序）：全量快照行（抽屉卡片展示逐行明细，免二次请求） */
   async list() {
     const rows = await this.prisma.saleHold.findMany({
       orderBy: { updatedAt: 'desc' },
@@ -118,17 +118,26 @@ export class SaleHoldService {
         customerName: payload.customerId != null ? names.get(payload.customerId) ?? '散客' : '散客',
         creatorName: row.creator.name,
         createdAt: formatDateTime(row.createdAt),
+        customerId: payload.customerId,
+        saleDate: payload.saleDate,
+        remark: payload.remark,
+        discountAmount: payload.discountAmount,
+        settlement: payload.settlement,
+        items: payload.items,
       })),
     };
   }
 
-  /** 取回明细：只读不删（取回后被打断单不丢；提交成功才由开单事务删除） */
-  async detail(id: number) {
+  /** 取单 = 原子消费：删除并返回快照（2026-10-16 定稿取单即消费，badge 立减）；
+   *  并发取单先到先得（deleteMany 命中 0 = 已被取走，报 HOLD_GONE） */
+  async take(id: number) {
     const r = await this.prisma.saleHold.findUnique({
       where: { id: BigInt(id) },
       include: { creator: { select: { name: true } } },
     });
-    if (!r) throw new BizException(ERR.ORDER.HOLD_GONE, '挂单已被取回提交或已删除');
+    if (!r) throw new BizException(ERR.ORDER.HOLD_GONE, '挂单已被取单或已删除');
+    const gone = await this.prisma.saleHold.deleteMany({ where: { id: BigInt(id) } });
+    if (gone.count === 0) throw new BizException(ERR.ORDER.HOLD_GONE, '挂单已被取单或已删除');
     const payload = parsePayload(r.payload);
     let customerName = '散客';
     if (payload.customerId != null) {

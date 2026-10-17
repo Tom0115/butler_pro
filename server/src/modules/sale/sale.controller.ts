@@ -8,7 +8,7 @@ import {
   SaleReturnListQuerySchema,
   SaleReturnUpdateSchema,
   SalesCancelSchema,
-  SalesCreateBodySchema,
+  SalesCreateSchema,
   SalesIdSchema,
   SalesInvoiceUpdateSchema,
   SalesListQuerySchema,
@@ -22,7 +22,7 @@ import {
   type SaleReturnListQuery,
   type SaleReturnUpdateDto,
   type SalesCancelDto,
-  type SalesCreateBodyDto,
+  type SalesCreateDto,
   type SalesIdDto,
   type SalesInvoiceUpdateDto,
   type SalesListQuery,
@@ -80,7 +80,7 @@ export class SaleController {
   @Post('create')
   @RequirePermissions('sale.pos')
   salesCreate(
-    @Body(new ZodValidationPipe(SalesCreateBodySchema)) dto: SalesCreateBodyDto,
+    @Body(new ZodValidationPipe(SalesCreateSchema)) dto: SalesCreateDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
@@ -104,10 +104,10 @@ export class SaleController {
     return this.hold.list();
   }
 
-  @Post('hold/detail')
+  @Post('hold/take')
   @RequirePermissions('sale.pos')
-  holdDetail(@Body(new ZodValidationPipe(SaleHoldIdSchema)) dto: SaleHoldIdDto) {
-    return this.hold.detail(dto.id);
+  holdTake(@Body(new ZodValidationPipe(SaleHoldIdSchema)) dto: SaleHoldIdDto) {
+    return this.hold.take(dto.id);
   }
 
   @Post('hold/delete')
