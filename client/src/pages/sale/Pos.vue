@@ -563,6 +563,14 @@ async function refreshHolds() {
     // 错误已由拦截器统一 toast
   }
 }
+// 进页拉一次池存量（badge 初始值）；此后挂单/提交/删除各自增量刷新
+void refreshHolds();
+
+/** 挂单/取单单按钮分派：有有效明细=挂单，空现场=开取单抽屉 */
+function onHoldButton() {
+  if (filled.value.length > 0) void onHold();
+  else void openHoldDrawer();
+}
 
 /** 挂单（智慧记式单按钮）：现场有内容一键挂入共享池，名 = 时间（卡片头本就展示客户/时间） */
 async function onHold() {
@@ -881,23 +889,24 @@ async function onDeleteHold(id: number) {
       </label>
       <!-- 清空/保存并打印是新单与复制的动作（连开语义）；编辑模式不出——取消编辑 =
            离开页面（页签关闭/返回），修单成功后跳详情 -->
-      <!-- 挂单/取单（2026-10-16 智慧记式单按钮）：现场有内容=挂单（一键存共享池），
-           现场为空=取单（右侧抽屉展示挂单卡片，逐行明细可核对后再回填） -->
-      <n-button
-        v-if="sourceMode !== 'edit' && filled.length > 0"
-        :loading="holdSaving"
-        :disabled="submitting"
-        @click="onHold"
+      <!-- 挂单/取单（2026-10-16 智慧记式单按钮 + badge）：单按钮按现场状态分派——
+           有有效明细=挂单（一键存共享池），空现场=取单（右抽屉核对后回填）；
+           NBadge 常驻显示共享池挂单数（两种状态下都可见，上限 99） -->
+      <n-badge
+        v-if="sourceMode !== 'edit'"
+        :value="holdCount"
+        :max="99"
+        :show="holdCount > 0"
+        type="info"
       >
-        挂单
-      </n-button>
-      <n-button
-        v-else-if="sourceMode !== 'edit'"
-        :disabled="submitting"
-        @click="openHoldDrawer"
-      >
-        取单{{ holdCount ? `（${holdCount}）` : '' }}
-      </n-button>
+        <n-button
+          :loading="holdSaving && filled.length > 0"
+          :disabled="submitting"
+          @click="onHoldButton"
+        >
+          {{ filled.length > 0 ? '挂单' : `取单${holdCount ? `（${holdCount}）` : ''}` }}
+        </n-button>
+      </n-badge>
       <n-popconfirm
         v-if="sourceMode !== 'edit' && filled.length > 0"
         @positive-click="clearAll"
