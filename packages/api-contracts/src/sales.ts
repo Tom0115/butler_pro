@@ -246,6 +246,8 @@ export const SaleHoldRowSchema = z.object({
   name: z.string(),
   itemCount: z.number().int(),
   amountText: z.string(),
+  /** 客户名（快照 customerId 反查；null = 散客），抽屉卡片展示 */
+  customerName: z.string(),
   creatorName: z.string(),
   createdAt: z.string(),
 });
@@ -253,6 +255,8 @@ export type SaleHoldRowDto = z.infer<typeof SaleHoldRowSchema>;
 
 export const SaleHoldDetailSchema = SaleHoldSaveSchema.extend({
   id: z.number().int(),
+  amountText: z.string(),
+  customerName: z.string(),
   creatorName: z.string(),
   createdAt: z.string(),
 });

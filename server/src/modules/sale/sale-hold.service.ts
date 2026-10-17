@@ -32,6 +32,19 @@ function amountTextOf(dto: SaleHoldSaveDto): string {
   return moneyText(sub(sum, dec(dto.discountAmount)));
 }
 
+interface HoldPayload {
+  customerId: number | null;
+  saleDate: string;
+  remark: string | null;
+  items: SaleHoldSaveDto['items'];
+  discountAmount: string;
+  settlement: 'cash' | 'credit';
+}
+
+function parsePayload(raw: string): HoldPayload {
+  return JSON.parse(raw) as HoldPayload;
+}
+
 @Injectable()
 export class SaleHoldService {
   constructor(
@@ -77,20 +90,34 @@ export class SaleHoldService {
     return { id: Number(row.id) };
   }
 
-  /** 共享池列表（倒序）：名称/件数/金额/挂单人/时间，免解 payload */
+  /** 客户名反查（快照 customerId → 名称；null = 散客）：共享池卡片展示用 */
+  private async customerNamesOf(customerIds: Array<number | null>): Promise<Map<number, string>> {
+    const ids = [...new Set(customerIds.filter((v): v is number => v != null))];
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.customer.findMany({
+      where: { id: { in: ids.map((v) => BigInt(v)) } },
+      select: { id: true, name: true },
+    });
+    return new Map(rows.map((r) => [Number(r.id), r.name]));
+  }
+
+  /** 共享池列表（倒序）：名称/件数/金额/客户名/挂单人/时间，免解明细 */
   async list() {
     const rows = await this.prisma.saleHold.findMany({
       orderBy: { updatedAt: 'desc' },
       include: { creator: { select: { name: true } } },
     });
+    const payloads = rows.map((r) => ({ row: r, payload: parsePayload(r.payload) }));
+    const names = await this.customerNamesOf(payloads.map((p) => p.payload.customerId));
     return {
-      list: rows.map((r) => ({
-        id: Number(r.id),
-        name: r.name,
-        itemCount: r.itemCount,
-        amountText: r.amountText,
-        creatorName: r.creator.name,
-        createdAt: formatDateTime(r.createdAt),
+      list: payloads.map(({ row, payload }) => ({
+        id: Number(row.id),
+        name: row.name,
+        itemCount: row.itemCount,
+        amountText: row.amountText,
+        customerName: payload.customerId != null ? names.get(payload.customerId) ?? '散客' : '散客',
+        creatorName: row.creator.name,
+        createdAt: formatDateTime(row.createdAt),
       })),
     };
   }
@@ -102,17 +129,20 @@ export class SaleHoldService {
       include: { creator: { select: { name: true } } },
     });
     if (!r) throw new BizException(ERR.ORDER.HOLD_GONE, '挂单已被取回提交或已删除');
-    const payload = JSON.parse(r.payload) as {
-      customerId: number | null;
-      saleDate: string;
-      remark: string | null;
-      items: SaleHoldSaveDto['items'];
-      discountAmount: string;
-      settlement: 'cash' | 'credit';
-    };
+    const payload = parsePayload(r.payload);
+    let customerName = '散客';
+    if (payload.customerId != null) {
+      const c = await this.prisma.customer.findUnique({
+        where: { id: BigInt(payload.customerId) },
+        select: { name: true },
+      });
+      customerName = c?.name ?? '散客';
+    }
     return {
       id: Number(r.id),
       name: r.name,
+      amountText: r.amountText,
+      customerName,
       creatorName: r.creator.name,
       createdAt: formatDateTime(r.createdAt),
       ...payload,

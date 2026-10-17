@@ -308,10 +308,10 @@ function onDiscountAmount(v: string) {
 // 共享池 sale.pos 全员可见（老板挂、员工取，跨设备）；取回只读不删，提交成功才由开单
 // 事务删除（并发闸门见 SaleService.create）——取回后被打断单不丢。
 const holdId = ref<number | null>(null);
-const holdListOpen = ref(false);
-const holdSaveOpen = ref(false);
+const holdDrawer = ref(false);
+const holdDetails = ref<SaleHoldDetailDto[]>([]);
+const holdDetailsLoading = ref(false);
 const holdSaving = ref(false);
-const holdName = ref('');
 const holdCount = ref(0);
 const holdList = ref<SaleHoldRowDto[]>([]);
 
@@ -554,10 +554,6 @@ function holdItemsOf() {
   }));
 }
 
-function onHoldPopoverOpen() {
-  holdName.value = dayjs().format('MM-DD HH:mm');
-}
-
 async function refreshHolds() {
   try {
     const r = await salesApi.saleHoldList();
@@ -568,18 +564,14 @@ async function refreshHolds() {
   }
 }
 
-async function onHoldSave() {
-  if (holdSaving.value) return;
-  const name = holdName.value.trim();
-  if (!name) {
-    toastWarning('请填写挂单名');
-    return;
-  }
+/** 挂单（智慧记式单按钮）：现场有内容一键挂入共享池，名 = 时间（卡片头本就展示客户/时间） */
+async function onHold() {
+  if (holdSaving.value || filled.value.length === 0) return;
   holdSaving.value = true;
   try {
     await salesApi.saleHoldCreate({
       ...(holdId.value != null ? { id: holdId.value } : {}),
-      name,
+      name: dayjs().format('MM-DD HH:mm'),
       customerId: pay.customerId ?? null,
       saleDate: saleDate.value,
       remark: remark.value.trim() || null,
@@ -589,7 +581,6 @@ async function onHoldSave() {
     });
     toastSuccess(holdId.value != null ? '挂单已更新' : '已挂单');
     holdId.value = null;
-    holdSaveOpen.value = false;
     resetScene();
     void refreshHolds();
   } catch {
@@ -599,33 +590,45 @@ async function onHoldSave() {
   }
 }
 
-async function onRecallHold(id: number) {
+/** 取单抽屉：并行拉取各挂单完整快照（卡片展示逐行明细可核对） */
+async function openHoldDrawer() {
+  holdDrawer.value = true;
+  holdDetailsLoading.value = true;
   try {
-    const d: SaleHoldDetailDto = await salesApi.saleHoldDetail({ id });
-    const load = () => {
-      pay.customerId = d.customerId;
-      pay.discountAmount = d.discountAmount === '0' ? null : d.discountAmount;
-      remark.value = d.remark ?? '';
-      saleDate.value = d.saleDate;
-      settlement.value = d.customerId == null ? 'cash' : d.settlement;
-      cellErrors.value = {};
-      holdId.value = d.id;
-      loadHoldLines(d.items);
-      holdListOpen.value = false;
-    };
-    if (hasDraft()) {
-      dialog.warning({
-        title: '取回挂单',
-        content: `取回「${d.name}」将替换当前未保存的开单内容`,
-        positiveText: '替换并取回',
-        negativeText: '取消',
-        onPositiveClick: load,
-      });
-    } else {
-      load();
-    }
+    const r = await salesApi.saleHoldList();
+    holdList.value = r.list;
+    holdCount.value = r.list.length;
+    holdDetails.value = await Promise.all(r.list.map((h) => salesApi.saleHoldDetail({ id: h.id })));
   } catch {
-    // 已被取回提交/删除等错误已由拦截器统一 toast
+    // 错误已由拦截器统一 toast
+  } finally {
+    holdDetailsLoading.value = false;
+  }
+}
+
+/** 取单 = 挂单快照整场回填（取单按钮只在空现场出现，守卫仅作兜底） */
+function recallHold(d: SaleHoldDetailDto) {
+  const load = () => {
+    pay.customerId = d.customerId;
+    pay.discountAmount = d.discountAmount === '0' ? null : d.discountAmount;
+    remark.value = d.remark ?? '';
+    saleDate.value = d.saleDate;
+    settlement.value = d.customerId == null ? 'cash' : d.settlement;
+    cellErrors.value = {};
+    holdId.value = d.id;
+    loadHoldLines(d.items);
+    holdDrawer.value = false;
+  };
+  if (hasDraft()) {
+    dialog.warning({
+      title: '取回挂单',
+      content: `取回「${d.name}」将替换当前未保存的开单内容`,
+      positiveText: '替换并取回',
+      negativeText: '取消',
+      onPositiveClick: load,
+    });
+  } else {
+    load();
   }
 }
 
@@ -633,8 +636,9 @@ async function onDeleteHold(id: number) {
   try {
     await salesApi.saleHoldDelete({ id });
     if (holdId.value === id) holdId.value = null;
+    holdDetails.value = holdDetails.value.filter((d) => d.id !== id);
+    holdCount.value = holdDetails.value.length;
     toastSuccess('挂单已删除');
-    void refreshHolds();
   } catch {
     // 已被处理等错误已由拦截器统一 toast
   }
@@ -877,89 +881,23 @@ async function onDeleteHold(id: number) {
       </label>
       <!-- 清空/保存并打印是新单与复制的动作（连开语义）；编辑模式不出——取消编辑 =
            离开页面（页签关闭/返回），修单成功后跳详情 -->
-      <!-- 挂单（2026-10-16）：未提交现场存服务端共享池（跨设备、员工可取回）；
-           取回 = 整场替换（有草稿先守卫确认），提交成功挂单自动消失 -->
-      <n-popover
-        v-if="sourceMode !== 'edit'"
-        trigger="click"
-        :show="holdSaveOpen"
-        placement="bottom"
-        @update:show="(v: boolean) => (holdSaveOpen = v)"
+      <!-- 挂单/取单（2026-10-16 智慧记式单按钮）：现场有内容=挂单（一键存共享池），
+           现场为空=取单（右侧抽屉展示挂单卡片，逐行明细可核对后再回填） -->
+      <n-button
+        v-if="sourceMode !== 'edit' && filled.length > 0"
+        :loading="holdSaving"
+        :disabled="submitting"
+        @click="onHold"
       >
-        <template #trigger>
-          <n-button
-            :disabled="submitting || filled.length === 0"
-            @click="onHoldPopoverOpen"
-          >
-            挂单
-          </n-button>
-        </template>
-        <div class="flex flex-col gap-2 p-1">
-          <n-input
-            v-model:value="holdName"
-            size="small"
-            :maxlength="60"
-            placeholder="挂单名（默认时间，可改客户名）"
-            class="!w-[220px]"
-            @keydown.enter.prevent="onHoldSave"
-          />
-          <n-button
-            size="small"
-            type="primary"
-            :loading="holdSaving"
-            @click="onHoldSave"
-          >
-            确认挂单
-          </n-button>
-        </div>
-      </n-popover>
-      <n-popover
-        v-if="sourceMode !== 'edit'"
-        trigger="click"
-        placement="bottom"
-        @update:show="(v: boolean) => { holdListOpen = v; if (v) void refreshHolds(); }"
+        挂单
+      </n-button>
+      <n-button
+        v-else-if="sourceMode !== 'edit'"
+        :disabled="submitting"
+        @click="openHoldDrawer"
       >
-        <template #trigger>
-          <n-button :disabled="submitting">
-            取回挂单{{ holdCount ? `（${holdCount}）` : '' }}
-          </n-button>
-        </template>
-        <div class="flex max-h-[320px] w-[360px] flex-col gap-1 overflow-y-auto">
-          <div
-            v-if="holdList.length === 0"
-            class="py-2 text-center text-xs text-muted"
-          >
-            暂无挂单
-          </div>
-          <div
-            v-for="h in holdList"
-            :key="h.id"
-            class="flex items-center gap-2 rounded px-1 py-1.5 hover:bg-zinc-100"
-          >
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-sm">
-                {{ h.name }}
-              </div>
-              <div class="text-xs text-muted">
-                {{ h.itemCount }} 行 · {{ money(h.amountText) }} · {{ h.creatorName }} · {{ h.createdAt }}
-              </div>
-            </div>
-            <n-button
-              size="tiny"
-              type="primary"
-              @click="onRecallHold(h.id)"
-            >
-              取回
-            </n-button>
-            <n-button
-              size="tiny"
-              @click="onDeleteHold(h.id)"
-            >
-              删除
-            </n-button>
-          </div>
-        </div>
-      </n-popover>
+        取单{{ holdCount ? `（${holdCount}）` : '' }}
+      </n-button>
       <n-popconfirm
         v-if="sourceMode !== 'edit' && filled.length > 0"
         @positive-click="clearAll"
@@ -997,5 +935,84 @@ async function onDeleteHold(id: number) {
         {{ sourceMode === 'edit' ? '保存修改' : '保存' }}
       </n-button>
     </template>
+    <!-- 取单抽屉（智慧记式）：挂单卡片含逐行明细可核对，取单=整场回填 -->
+    <n-drawer
+      v-model:show="holdDrawer"
+      :width="430"
+      placement="right"
+    >
+      <n-drawer-content
+        :title="`取单（${holdCount}）`"
+        closable
+      >
+        <div
+          v-if="holdDetailsLoading"
+          class="flex justify-center py-10"
+        >
+          <n-spin />
+        </div>
+        <div
+          v-else-if="holdDetails.length === 0"
+          class="py-6 text-center text-sm text-muted"
+        >
+          暂无挂单
+        </div>
+        <div
+          v-else
+          class="flex flex-col gap-3"
+        >
+          <div
+            v-for="d in holdDetails"
+            :key="d.id"
+            class="rounded-md border p-3"
+          >
+            <div class="flex items-baseline justify-between">
+              <span class="text-sm font-medium">{{ d.customerName }}</span>
+              <span class="text-xs text-muted">挂单 {{ d.createdAt }}</span>
+            </div>
+            <div class="mt-1 text-right text-xs text-muted">
+              单据总价：<span class="tabular-nums">{{ money(d.amountText) }}</span>
+            </div>
+            <div class="mt-2 flex flex-col gap-1.5">
+              <div
+                v-for="(it, idx) in d.items"
+                :key="idx"
+                class="flex items-start justify-between gap-2 text-sm"
+              >
+                <div class="min-w-0">
+                  <div class="truncate">
+                    {{ it.name ?? '--' }}
+                  </div>
+                  <div class="text-xs text-muted">
+                    {{ [it.spec, it.unit].filter(Boolean).join(' / ') || '--' }}
+                  </div>
+                </div>
+                <div class="whitespace-nowrap text-right text-xs tabular-nums">
+                  <div>{{ it.qty }} × {{ it.unitPrice }}</div>
+                  <div>{{ lineAmountText(it.unitPrice, it.qty) }}</div>
+                </div>
+              </div>
+            </div>
+            <div class="mt-3 flex justify-end gap-2">
+              <n-button
+                size="small"
+                :disabled="holdDetailsLoading"
+                @click="onDeleteHold(d.id)"
+              >
+                删除
+              </n-button>
+              <n-button
+                size="small"
+                type="primary"
+                :disabled="holdDetailsLoading"
+                @click="recallHold(d)"
+              >
+                取单
+              </n-button>
+            </div>
+          </div>
+        </div>
+      </n-drawer-content>
+    </n-drawer>
   </doc-shell>
 </template>
