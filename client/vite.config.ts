@@ -38,9 +38,6 @@ export default defineConfig({
     exclude: ['@butler/api-contracts', '@butler/money-core'],
   },
   server: {
-    // 5700（2026-09-26 自 5600 迁移：5600/5620 落入 Hyper-V 动态保留段 5533-5632，启动即
-    // EACCES，见 AGENTS.md 坑 ⑥——保留段每次重启漂移，撞上时 netsh 查段后换段外端口）
-    port: 5700,
     proxy: {
       '/api': {
         // 代理目标支持环境变量覆盖（坑 ⑥ 同族：server 的 3000 也可能落入保留段，
