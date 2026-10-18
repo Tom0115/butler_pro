@@ -21,10 +21,14 @@ const TARGETS = [
   { label: 'theme-bridge.css', path: BRIDGE_OUTPUT_PATH, build: buildThemeBridgeCss },
 ];
 
+// 行尾归一：生成物是 LF，但 Windows 工作区（core.autocrlf=true）会检出为 CRLF，
+// 逐字节比较便假报"不一致"（坑⑤）。只归一 EOL，内容差异照旧拦。
+const normalizeEol = (css: string) => css.replace(/\r\n/g, '\n');
+
 if (process.argv.includes('--check')) {
   let stale = false;
   for (const t of TARGETS) {
-    if (readFileSync(t.path, 'utf8') !== t.build() + '\n') {
+    if (normalizeEol(readFileSync(t.path, 'utf8')) !== normalizeEol(t.build() + '\n')) {
       console.error(
         `[tokens] ${t.label} 与 tokens 源不一致（改了 tokens 没重生成？跑 pnpm tokens:build）`,
       );

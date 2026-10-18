@@ -1,0 +1,5 @@
+# token 生成物按 LF 检出：新鲜度守护（generate-theme-vars.ts --check）比较生成结果，
+# Windows 上 core.autocrlf=true 会把检出转成 CRLF，导致假报"不一致"（坑⑤）。
+# 比较侧已做 EOL 归一兜底，这里再钉死检出形态，避免 git status 出现 EOL 假脏。
+client/src/styles/theme-vars.css text eol=lf
+client/src/styles/theme-bridge.css text eol=lf
