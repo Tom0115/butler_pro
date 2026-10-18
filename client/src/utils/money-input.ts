@@ -8,7 +8,7 @@ import type { Decimal } from 'decimal.js';
 // - 输入净化：把任意输入（粘贴 / IME 提交）收敛为可停留的打字中间态
 // - 失焦归一：half-up 舍入 → min/max 钳制 → 固定位数文本，解析不了归空串、绝不抛异常
 // 口径唯一来源 = @butler/money-core（共享 Decimal 实例，half-up + precision 50）。
-// 验证走 GUI 回归（净化/吞键/归一链路，/dev/entry-table 与表单页走查）。
+// 验证走 GUI 回归（净化/吞键/归一链路，/dev/pro-table 与表单页走查）。
 // ---------------------------------------------------------------------------
 
 // canonical 边界文本白名单：可选负号 + 整数 + 可选小数（至少一位数字，'.5'/'5.' 不算 canonical）。

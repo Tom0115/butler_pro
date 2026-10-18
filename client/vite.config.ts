@@ -15,7 +15,7 @@ export default defineConfig({
     vue(),
     AutoImport({
       // naive-ui 不进预设：组件经 unplugin-vue-components 自动注册，
-      // message/dialog 等按约定只走 discrete API（9.4），业务代码零使用
+      // message/dialog 等按约定只走 discrete API（docs/conventions/frontend.md），业务代码零使用
       imports: ['vue', 'pinia', 'vue-router'],
       // 默认 append 模式对旧声明做并集、永不清理过期条目，改为按当前配置全量重写
       dtsMode: 'overwrite',
@@ -32,7 +32,7 @@ export default defineConfig({
     },
   },
   // workspace 契约包的 dist 重建频繁，排除出预构建缓存——
-  // 否则 deps 缓存陈旧会导致新端点 undefined（见 AGENTS.md 9.9 ⑦）；
+  // 否则 deps 缓存陈旧会导致新端点 undefined（见 docs/pitfalls.md ⑦）；
   // money-core 同理（契约包依赖它，前端展示适配层也直接消费）
   optimizeDeps: {
     exclude: ['@butler/api-contracts', '@butler/money-core'],
