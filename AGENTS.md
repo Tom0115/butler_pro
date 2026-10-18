@@ -4,7 +4,7 @@
 > 专题约定在 `docs/conventions/*.md`、踩坑全文在 `docs/pitfalls.md`、组件文档就近在组件目录——按文档地图按需加载。
 > 产品需求（功能、页面、表结构、业务规则公式、里程碑）见 `docs/REQUIREMENTS.md`。
 
-## 文档维护规则（防膨胀，2026-09-22 定稿——本文件从 649 行/73KB 瘦身为分层架构）
+## 文档维护规则（防膨胀）
 
 1. **新知识先分层**：组件级设计决策 → 组件目录 README（canonical）；全局且"不先知会出错" → 本文件；全局但按需 → `docs/conventions/`；踩坑 → `docs/pitfalls.md` 对应组顶部 + 本文件坑索引补一行。判断标准就一条：这条知识是否需要在看任何代码之前就存在于脑子里。
 2. **修订即重写**：更新规则必须删掉被取代的旧文，禁止"（日期 改为…）"式内联修订链；历史进 commit message。
@@ -33,19 +33,20 @@
 9. **计算收口**：库存/金额合计由服务层计算，前端不传不存计算结果
 10. **作废仅管理员**；未作废单据随时可编辑（系统自动冲正修正）
 11. **时间序列化**：后端输出格式化字符串（`YYYY-MM-DD HH:mm:ss`），前端纯展示不转换
-12. **权限**：接口层 Guard 按权限码校验，不信任前端；商品进货价按角色过滤输出（2026-10-04 起成本/毛利随成本体系退役）
+12. **权限**：接口层 Guard 按权限码校验，不信任前端；商品进货价按角色过滤输出
 13. **竞态防线（B7）**：check-then-act 不是正确性保证——Prisma 写操作包 guardDb() 兜 P2002/P2025，唯一性交给 DB 唯一索引，业务路径禁用 findUniqueOrThrow
 
 ## 命令速查
 
 ```bash
-pnpm dev              # 四包并行（money-core watch + contracts watch + server:3000 + client:5700）
+pnpm dev              # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
 pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
-pnpm e2e pro-table    # ProTable 统一表格回归护栏（58 用例，display+entry 双形态，自包含 webServer）
-pnpm e2e:visual       # 视觉回归护栏（10 关键路由像素基线，复用真实 dev 环境 5700/3300/PG）
-pnpm e2e:sale-search  # 销售列表检索语义护栏（8 用例：全文多词/大小写/跨维交叉/隐藏作废联动，复用真实 dev 环境，锚点单自建自清）
-pnpm e2e:return-flow # 退货流程业务契约护栏（9 用例：无关联退货/超退两段式/编辑冲正/自定义行/全文检索/作废防线/库存复原收口，复用真实 dev 环境，锚点自建自清）
-pnpm e2e:pos-tax     # POS 开票列开关护栏（2 用例：税列面板禁勾不落盘/存量坏 hidden 自动愈合，复用真实 dev 环境，空表零数据）
+pnpm e2e pro-table    # ProTable 回归护栏（display+entry 双形态，自包含 webServer）
+pnpm e2e:visual       # 视觉回归护栏（像素基线）
+pnpm e2e:sale-search  # 销售列表检索语义护栏
+pnpm e2e:return-flow  # 退货流程业务契约护栏
+pnpm e2e:pos-tax      # POS 开票列开关护栏
+# 护栏族用例数与前置条件见 docs/conventions/testing.md；除 pro-table 外均复用真实 dev 环境（5700/3300/PG）
 pnpm tokens:build     # tokens/registry.ts → theme-vars.css + theme-bridge.css（dev 下 vite 插件已自动跑；忘跑会被 lint 拦）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
 pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）；money-core 同理（pnpm --filter @butler/money-core build）
@@ -61,8 +62,6 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 
 **后端与工程**：64 可负字段误配非负 canonical 校验（金额/数量同理）——一条负值记录让整个列表响应 zod parse 失败静默空表，时有时无（恰出分页窗口）最迷惑（坑⑩表象、只炸读端）→金额成对 signedMoneySchema/signedMoneyDtoSchema、数量用 quantitySchema/quantityDtoSchema ｜ ㊻ 订单级金额与明细 join 聚合扇出重复计数→两类聚合各用标量子查询分开 ｜ ㊸ PG VALUES 列别名禁类型标注——cast 只能写每行元组内（preview/execute 分路径要各自真发一次）｜ ㊶ 多文件 prisma schema 的 output 以 schema/ 目录为基准（比单文件深一层）｜ ⑬ SQL 乘法 scale 相加→ROUND 收口 ｜ ⑪ 报表时间窗口传字符串 ｜ ⑩ 共用 DTO 增字段核对全部引用端点 ｜ ⑧ zod refine 禁 omit/extend ｜ ③ 契约包循环导入 server 启动崩
 
-（⑮⑰ 为旧框架时期条目已删；⑭ 已改写为框架无关教训）
-
 ## 文档地图
 
 | 要做什么 | 读哪里 |
@@ -76,7 +75,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 | docs/conventions/api.md |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / DataTable / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 与设计 token（唯一登记表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/tailwind.md |
-| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，2026-10-04 起 EntryTable/table-kernel 退役，2026-10-07 doc-table 退役——只读文书/mini 表走 display 最小配置） | client/src/components/ui/pro-table/README.md（canonical） |
+| ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，只读文书/mini 表走 display 最小配置） | client/src/components/ui/pro-table/README.md（canonical） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
 | 测试约定与 e2e 护栏 | docs/conventions/testing.md |
 | 部署（compose / 备份 / 打印 / 针打坑） | docs/conventions/deployment.md |
