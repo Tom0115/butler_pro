@@ -56,12 +56,16 @@
 
 ## 对账防线（主动校验）
 
-对账能力（只读 SQL，上线后每日定时跑并写日志）校验恒等式；**已落地 `server/scripts/money-reconcile.sql`**（psql 直跑，差异必须全为 0 行），现存两式：
+对账能力（只读 SQL，上线后每日定时跑并写日志）校验恒等式；**已落地 `server/scripts/money-reconcile.sql`**（psql 直跑，差异必须全为 0 行），现存六式：
 
 1. 库存 = Σ该商品全部流水（A1）
 2. 销售价税恒等：`tax_total = Σ明细 tax_amount` 且 `total_amount + discount_amount = Σ明细(amount + tax_amount)`——任一状态单据都必须满足
+3. 退货退款恒等：`return_amount = Σ明细(amount + tax_amount)`
+4. 进货金额恒等：`total_amount = Σ明细 amount`
+5. 流水结存链：每条 `inventory_records.after_qty` = 该商品按 id 升序的 change_qty 累计（① 只守端点）
+6. 散客恒现结：`customer_id` 为空则 `settlement = cash`
 
-任一不满足返回差异清单。往来账余额恒等式尚未纳入该脚本。
+任一不满足返回差异清单。**客户往来余额恒等式不纳入**：余额无存储字段，本身即四类流水聚合的定义，SQL 重算等于与自己比对（恒真）；其防线是全流水推导零存储（改即生效自动纠偏）。
 
 ## 契约与前端边界
 
