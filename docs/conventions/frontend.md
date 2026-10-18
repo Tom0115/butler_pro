@@ -1,22 +1,68 @@
 # 前端通用约定
 
-> 原 AGENTS 9.4 迁入（2026-09-22 分层拆分）。ProTable 的 canonical 文档在
-> client/src/components/ui/pro-table/README.md；Tailwind 约定见 tailwind.md。
+> 只放"前端通用、不看就出错"的横切约定。领域 canonical 各归其位，此处只留指针：
+> 表格 → `client/src/components/ui/pro-table/README.md`；样式/token → `tailwind.md`；
+> 金额口径 → `money.md`；结构分层 → `structure.md`；表格类踩坑 → `../pitfalls.md`。
 
+## 请求层
 
-- **请求封装**：Axios 实例统一注入 `Authorization: Bearer <token>`（token 存 localStorage）、全部 POST + JSON body、timeout 统一 30s；响应拦截器按序处理——HTTP 401 → 清登录态跳登录页；403 → 提示无权限；500 → 提示系统繁忙；超时 → 提示"请求超时，请重试"；`code !== 'OK'` → 默认 `message.error(message)`（特殊错误码按契约联合类型分支处理）；成功返回 `data`
-- **重试策略**：mutation（开单/改库存等写操作）**绝不自动重试**（防重复开单，防重靠按钮 loading + 单号唯一兜底）；query 自动重试 1 次
-- **vue-query 约定**：queryKey 首位 = 模块名（如 `['product', 'list', params]`），响应式参数放 ref/computed 进 queryKey；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）；**错误 toast 由拦截器唯一弹出**，业务代码 catch 内不重复弹；列表 loading 统一由 isFetching 驱动 DataTable。**useQuery/useMutation 返回值一律在 setup 顶层解构**（`const { data, isFetching } = useQuery(...)`）——脚本内读 `.value`，模板内直接用；`enabled` 等响应式选项传 `computed(() => ...)`
-- **路由守卫**：`router.beforeEach` 统一判 token（未登录跳 `/login`）；按权限码（见 5.7 矩阵）控制菜单显隐与页面可达，前端隐藏仅为体验，后端才是真校验
-- **权限消费**：`usePermission()` composable（composables/use-permission.ts）——`has('code')` 判断权限码，按钮级（作废、库存调整入口）与列级（进货价列）显隐统一走它，不散写 `role === 'admin'` 判断
-- **路由与 auth store**：路由树 = `/login` + 主布局嵌套路由（各模块页面懒加载）；pinia + persist 插件持久化 token/用户（localStorage key `butler-auth`）；路由守卫：无 token 跳登录、登录后按 `mustChangePassword` 引导改密
-- **错误提示（唯一弹点）**：`api/toast.ts` 用 naive-ui `createDiscreteApi(['message','dialog'])` 创建组件树外实例——axios 拦截器统一弹 `toastError`，业务代码用 `toastSuccess/toastWarning/toastInfo`，可撤销的高频操作（如开单删行）用 `toastUndo(text, onUndo)`（文案 + 撤销按钮，替代打断节奏的确认框），作废/取消类确认弹窗统一 `confirmWithReason`（composables/confirm-with-reason.ts，原因必填）；不装 message/dialog Provider，组件内禁止直接 `useMessage()`
-- **错误兜底**：AppErrorBoundary（onErrorCaptured）包裹路由树，组件异常显示 NResult 兜底错误页而非白屏
-- **金额与日期展示**：金额统一 `money()`（utils/format，两位小数 + 千分位）；金额/数量**输入**一律 `MoneyInput`（字符串受控、出参恒为 string（空即 ''）；2026-09-20 生产化定稿：输入期净化——全角数字/千分位逗号/杂字符收敛为打字中间态并 nextTick 强制回写原生 input（DOM 与状态永不失同步），失焦归一——half-up 舍入→min/max 钳制→-0 归一，无数字中间态（`'-'`/`'.'`）归空串、全程不抛异常，聚焦全选（地址栏模式，2026-09-20 二次定稿：任何方式聚焦均全选以支持替换型直改——跳格/键盘/程序化 focus 在 focus 事件内选、鼠标/触屏点击在 mouseup 补选规避塌缩闪烁，仅"按下前不在本框且选区塌缩"才选；全选态内再点击才塌缩为光标定位，拖选/双击选词原生手势不受影响），非法 min/max 忽略钳制；纯逻辑在 `utils/money-input.ts`（MoneyInput 表单格与 EntryTable decimal 列共用同一套净化与归一，2026-09-21 自 money-input 组件目录归位 utils——框架无关纯函数按 structure.md 落 utils、消除 EntryTable 跨组件深路径引用；组件本体上提 components/ui 根平铺）；**定位（2026-09-20 裁剪定稿）= 表单单格金额输入，开单/明细录入一律 EntryTable**——blur 事件外抛/clearable/inputProps 透传/dev 告警已删（均零消费方），focus() 句柄暂留（仅剩 sale/Edit AG Grid 键盘流在用，该页迁 EntryTable 后随删）；n-input-number 的 number 值违反 strict string 契约禁用）；前端金额计算一律经 `utils/money.ts`（2026-09-20 起为 @butler/money-core 的宽容展示适配层：Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术，见 structure.md）；**大写金额转换工具函数**（送货单打印用）；日期展示走 dayjs 工具，**日期选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——注意 naive 的格式 token 是 date-fns 风格（`yyyy-MM-dd` 小写），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错
-- **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——按需注册用到的 chart/components/renderer
-- **开单页键盘流**：搜索格回车 = 选中首个结果填充行 → 焦点跳数量框可直改，全程可不碰鼠标（高频页面键盘优先）；异步候选未高亮时的"回车选首条"兜底见 pitfalls.md ⑭
-- **表单**：naive NForm/NFormItem（`:model` + `:rules`，提交前 `formRef.validate()`，reject 即校验失败保持弹窗）；规则与后端 zod schema 保持一致（人肉对照，后端为准）；**明细行数组每行独立 `NFormItem :model="item" path="..."`**（见 sale/ReturnCreateModal.vue）；**筛选下拉的"无筛选"态一律显式"全部"选项**（value `'all'`，快照/查询构建出口折叠为 undefined——样板 sale/List 业务员与开票、product/List 品牌库存状态），禁"不限"占位符 + clearable（空态语义要可见可点）；远程搜索型选择器例外（如客户——选项区被搜索结果占据），保留"全部××"占位 + allow-clear（2026-10-07 定稿）
-- **页签栏与 KeepAlive（2026-09-10）**：`components/layout/TabBar.vue` + `store/tabbar.ts`（localStorage key `butler-tabbar`，只持久化 tabs）。打开页面即建签（身份 = fullPath）、已开跳转、按签保活（KeepAlive include 随签增删）、可拖拽换位（首页钉首位）、右键卡片（关闭当前/其他/全部）。**关闭激活签 = MRU（2026-10-10 定稿）**：跳转目标 = 访问序里最近的幸存签（从哪来回哪去——打开是追加式、位置与来源脱钩，位置邻接会把人丢进无关上下文）；访问序 store 内存态不持久化（刷新后由路由同步重建），空序退化位置邻接（右 → 左）→ 调用方兜底首页；关闭后台签激活不动。**"刷新当前页"按钮已移除（2026-09-20）**：数据新鲜度由 vue-query 层解决（写后按模块失效 + 默认 staleTime=0 下切回页签即重拉），状态复位走关签重开；`/redirect` 中转路由与 RedirectView、store.evict 一并拆除（隐藏页签的 `meta.hideTab` 保留，/dev 演示页仍在用）。**新增路由页两件套**：①路由 `name` 全局唯一（vue-router 同名会顶掉先注册的）+ `meta.title` 页面名（**页面名单一事实源**，2026-10-09 定稿：页签/侧栏菜单/悬浮卡片/浏览器标签 document.title 全部从此派生——menu.ts 的 action/plus 不写 label 自动取路由 title，永不漂移；显式 label 仅限入口文案确实要不同于页面名的场景，dev 下与 title 不一致会告警）；②页面组件 `defineOptions({ name })` = 缓存钥匙，默认取路由 name，同一组件挂多条路由（如新增/编辑）时组件只用一个名、各路由用 `meta.cacheName` 指向它。缺 ② 页面可开但不保活。**页签归一 `meta.tabKey`（2026-10-09 编辑类单实例定稿）**：声明了 tabKey 的路由（编辑商品/客户、销售开单）以 tabKey 为页签身份与 KeepAlive 渲染键（`AppLayout` 的 component key = `tabKey ?? fullPath`）——同键换路由参数 = **原位替换内容不裂签**（改多个商品/开多张单不再签栏爆炸、实例不滞留）；组件须自行 watch 路由参数重装载（表单回填样板 use-product-form 的 loadFor），换单前有未保存修改走 `onBeforeRouteUpdate` 确认（样板 product/Form.vue）。只读详情页**不声明** tabKey（fullPath 多签保留——对比场景成立）。
-- **组件复用**：列表页（搜索区 + 表格 + 分页）模式复用 CatalogPage 等通用件；所有打印/导出视图独立组件，不复用页面布局；**搜索框统一 `components/ui/SearchInput.vue` 的 `<search-input v-model:value>`**（**按钮形态为默认（2026-09-20 起）**：NInputGroup 无缝拼接主色"搜索"按钮，点击触发 `@search` 与回车等效——用于"草稿 + 按钮应用"制搜索页；**即输即搜 / 内联小搜索场景显式传 `:search-button="false"`** 退回放大镜图标形态（clearable × 在图标左侧）。宽度经 class/style 透传，防抖与 `@update:value="() => setPage(1)"` 翻页复位仍由页面接线），页面禁止再裸写搜索用 NInput；**"左 label + 右任意内容"的字段行统一 `components/ui/field-row/FieldRow.vue` 的 `<field-row label label-width align>`（2026-09-27；2026-09-28 更名 FieldLine→FieldRow——Row 是布局本词，语义契约见组件目录 README canonical）**：纯布局基元不预设字号/颜色（排版语义由调用方 class 自带，输入行与账单金额展示行同用），`label-width` number 按 px/string 原样/缺省自然宽（同组行传同值金额列才竖向对齐；超宽截断且 title 供全文），`align` center 默认/baseline 大数字行/start 多行内容；槽位子项 8px 横排可换行，**并排子项在自适应横排语境须自行包 nowrap 组（wrap 容器固有宽度只算最宽子项，README 分组约定）**；校验语义（feedback 空间/表单联动）不在此，走 n-form-item
-- **表格新页面一律 ProTable（2026-10-03 定稿）**：`components/ui/pro-table` 的 `<pro-table>`——TanStack Table v9 headless 引擎 + 自有皮肤，**双形态**：默认 `mode='display'`（数据表格：排序三态/行选择跨页保持/分页 local+remote/固定列/空态/加载），显式 `mode="entry"`（开单表格：键盘流/候选层/校验标记/fixedRows，行为与 EntryTable 等价）。API 对齐 naive/antd 惯例（`data`/`rowKey`/`title`/`sorter`/`fixed`/`v-model:sorter|selected-keys|page|page-size`）；`remote` 开关对齐 usePagination 服务端流。列工程（拖宽/自适应/Shift 补偿/显隐/顺序/固定面板）双形态通用，localStorage 键与 EntryTable 兼容（`butler-entry-table-*`，老用户列定制无缝继承）。生产样例：display = product/List.vue、entry = sale/Pos.vue；演示页 `/dev/pro-table`；e2e `pnpm e2e pro-table`（45 用例）。**canonical 文档 = `client/src/components/ui/pro-table/README.md`**（分层/状态桥/持久化/样式规格/接入契约）
-- **DataTable（AG Grid 内核）已整体退役（2026-10-04，用户决策"AG Grid 彻底不用了"）**：`components/ui/data-table` 与 `ag-grid-community/enterprise/vue3` 三依赖已删除，全部存量列表页（商品档案类 CatalogPage、库存四页、盘点列表、销售单/退换货、客户、用户、日志、两报表、导入弹窗、仪表盘迷你表）迁至 ProTable display 形态。统一样式源口径随之收窄：**ProTable（display/entry 双形态，经 `--pt-*` 别名）与 EntryTable（录入网格服役冻结，经 `--et-*` 别名）共饮 `--tbl-*` 一口井**（2026-10-04 样式架构统一后井口在 `styles/css-vars.ts` 注入的 :root，值源自 `styles/tokens.ts` 单源，见 tailwind.md），`.doc-table`（单据渲染表，`<table class="doc-table">`，数字列 `.num`、序号/状态列 `.ctr`、焊接合计条 `.is-flush-bottom`）直接消费同一井。对齐规则不变：数字右对齐 + tabular-nums、表头 500 字重、空值降噪"—"；判据：找数据 → ProTable，读固定文书 → `.doc-table`；**打印表明确豁免**（物理墨/黑框/mm 规则不同，sale/print 等保留原生 table）。要点——①分页一律 ProTable `v-model:page/page-size` + `{ mode: 'remote', total }`（服务端）或 `{ mode: 'local', pageSize }`（客户端切片），服务端分页必须同时传 `remote`（否则本地再切片）；②行内正负数/状态色用语义 token（`--bp-success/--bp-warning/--bp-error` → `text-success` 等工具类，与 NTag type 同源）；③`cellRendererFn`/`gridOptions`/`apiRef` 等旧通道已无——自定义格一律 `slot` 列 + 模板 slot（样例 product/List.vue 的操作列/状态列/改价格）；④图标一律 `<ui-icon name="..." :size="n" />`（注册表 components/ui/icons.ts，禁止直接 import lucide）。迁移样板：product/List.vue（2026-10-04）
+- **请求封装**：Axios 实例统一注入 `Authorization: Bearer <token>`（token 存 localStorage）、全部 POST + JSON body、timeout 30s；成功响应直接解出 `data`。落地件 `api/client.ts`。
+- **响应拦截器（按序）**：HTTP 401 → 清登录态跳登录页；403 → 提示无权限；500 → 提示系统繁忙；超时 → 提示"请求超时，请重试"；`code !== 'OK'` → 默认 `message.error(message)`（特殊错误码按契约联合类型分支处理）。落地件 `api/client.ts`。
+- **重试策略**：mutation（开单/改库存等写操作）**绝不自动重试**——防重复开单，防重靠按钮 loading + 单号唯一兜底；query 自动重试 1 次。落地件 `api/query-client.ts`。
+
+## 状态层（vue-query）
+
+- **queryKey**：首位 = 模块名（如 `['product', 'list', params]`），响应式参数放 ref/computed 进 queryKey；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）。落地件 `api/query-client.ts`。
+- **返回值一律在 setup 顶层解构**：`const { data, isFetching } = useQuery(...)`——脚本读 `.value`、模板直接用；响应式选项（如 `enabled`）传 `computed(() => ...)`。v5 返回普通对象 + 自定义 ref，嵌套取 `query.data` 拿到的是 ref 壳（表格静默空表），详见 `../pitfalls.md` 63/⑲。
+- **loading**：列表 loading 统一由 `isFetching` 驱动 ProTable。
+
+## 权限与路由
+
+- **路由守卫**：`router.beforeEach` 统一判 token（未登录跳 `/login`）；按权限码（见 `../REQUIREMENTS.md` 第 2 节用户与权限）控制菜单显隐与页面可达——前端隐藏仅为体验，后端才是真校验。落地件 `router/index.ts`。
+- **权限消费**：`usePermission()` composable（`composables/use-permission.ts`）——`has('code')` 判权限码，按钮级（作废、库存调整入口）与列级（进货价列）显隐统一走它，不散写 `role === 'admin'`。
+- **路由树与 auth store**：`/login` + 主布局嵌套路由（各模块懒加载）；pinia + persist 持久化 token/用户（localStorage key `butler-auth`）；登录后按 `mustChangePassword` 引导改密（`pages/Login.vue` → `/change-password`）。
+
+## 提示与兜底
+
+- **错误提示唯一弹点**：`api/toast.ts` 用 naive-ui `createDiscreteApi(['message','dialog'])` 建组件树外实例——axios 拦截器统一弹 `toastError`，业务代码用 `toastSuccess/toastWarning/toastInfo`；可撤销的高频操作（如开单删行）用 `toastUndo(text, onUndo)`（替代打断节奏的确认框）；作废/取消类确认统一 `confirmWithReason`（`composables/confirm-with-reason.ts`，原因必填）。**不装 message/dialog Provider，组件内禁止直接 `useMessage()`**。
+- **错误兜底**：AppErrorBoundary（onErrorCaptured）包裹路由树，组件异常显示 NResult 兜底错误页而非白屏。
+
+## 金额与日期
+
+- **金额展示**：统一 `money()`（`utils/format.ts`，两位小数 + 千分位；空值显示 —）。
+- **金额/数量输入**：一律 `MoneyInput`（字符串受控、出参恒 string、空即 `''`）——输入期净化（全角数字/千分位逗号/杂字符收敛为打字中间态并 nextTick 强制回写原生 input，DOM 与状态永不失同步）；失焦归一（half-up 舍入 → min/max 钳制 → -0 归一；`'-'`/`'.'` 中间态归空串，全程不抛异常）；聚焦全选（地址栏模式，支持替换型直改，非法 min/max 忽略钳制）。`n-input-number` 的 number 值违反 strict string 契约，禁用。
+- **定位**：`MoneyInput` = 表单单格金额输入；开单/明细录入一律 ProTable（entry 形态）。
+- **纯逻辑归位**：`utils/money-input.ts`（框架无关纯函数，按 `structure.md` 落 utils）；组件本体在 `components/ui/MoneyInput.vue` 平铺。
+- **前端金额计算**：一律经 `utils/money.ts`（@butler/money-core 的宽容展示适配层）——Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术（见 `money.md`）；大写金额转换工具函数供送货单打印。
+- **日期**：展示走 dayjs 工具；**选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——naive 的格式 token 是 date-fns 风格（小写 `yyyy`），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错。
+
+## 组件复用
+
+- **列表页骨架**：搜索区 + 表格 + 分页的模式复用 `components/shells/CatalogPage.vue` 等通用件。
+- **打印/导出**：一律独立组件，不复用页面布局。
+- **搜索框**：统一 `components/ui/SearchInput.vue` 的 `<search-input v-model:value>`——默认按钮形态（NInputGroup 拼接主色"搜索"按钮，点击与回车等效，用于"草稿 + 按钮应用"制搜索页）；即输即搜 / 内联小搜索显式传 `:search-button="false"` 退回放大镜图标形态（clearable × 在图标左侧）。宽度经 class/style 透传；防抖与 `@update:value="() => setPage(1)"` 翻页复位由页面接线；页面禁止裸写 NInput 做搜索。
+- **字段行**：统一 `components/ui/field-row/FieldRow.vue` 的 `<field-row label label-width align>`——纯布局基元不预设字号/颜色（排版语义由调用方 class 自带，输入行与账单金额展示行同用）；`label-width` number 按 px / string 原样 / 缺省自然宽（同组行传同值，金额列才竖向对齐；超宽截断且 title 供全文）；`align` center 默认 / baseline 大数字行 / start 多行内容；槽位子项 8px 横排可换行。语义契约见 `components/ui/field-row/README.md`（canonical）。
+- **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——只注册用到的 chart/components/renderer。
+
+## 表单
+
+- **基础**：naive NForm/NFormItem（`:model` + `:rules`，提交前 `formRef.validate()`，reject 即校验失败保持弹窗）；规则与后端 zod schema 保持一致（人肉对照，**后端为准**）。
+- **明细行录入**：走 ProTable（entry/display），不再用"表单 + 逐行 NFormItem"承载明细——表格统一后全仓已无逐行 `:model="item"` 用法。
+- **筛选下拉的"无筛选"态**：一律显式"全部"选项（value `'all'`，查询构建出口折叠为 undefined——样板 sale/List 业务员与开票、product/List 品牌库存状态），禁"不限"占位符 + clearable（空态语义要可见可点）；远程搜索型选择器例外（如客户——选项区被搜索结果占据），保留"全部××"占位 + allow-clear。
+
+## 页签栏与 KeepAlive
+
+- **机制**：`components/layout/tabbar/AppTabBar.vue` + `store/tabbar.ts`（localStorage key `butler-tabbar`，只持久化 tabs）——打开页面即建签（身份 = fullPath）、已开跳转、按签保活（KeepAlive include 随签增删）、可拖拽换位（首页钉首位）、右键卡片（关闭当前/其他/全部）。
+- **关闭激活签 = MRU**：跳转目标 = 访问序里最近的幸存签（从哪来回哪去——位置邻接会把人丢进无关上下文）；访问序是内存态不持久化（刷新后由路由同步重建），空序退化位置邻接（右 → 左）→ 调用方兜底首页；关闭后台签激活不动。数据新鲜度由 vue-query 层解决（写后按模块失效 + 切回页签重拉），状态复位走关签重开。
+- **新增路由页两件套**：①路由 `name` 全局唯一（同名会顶掉先注册的）+ `meta.title` 页面名（**页面名单一事实源**：页签/侧栏菜单/悬浮卡片/document.title 全从此派生——menu.ts 的 action/plus 不写 label 自动取路由 title；显式 label 仅限入口文案确需不同于页面名的场景，dev 下不一致会告警）；②页面组件 `defineOptions({ name })` = 缓存钥匙（默认取路由 name；同一组件挂多条路由时各路由用 `meta.cacheName` 指向它）。缺 ② 页面可开但不保活。隐藏页签用 `meta.hideTab`（/dev 演示页在用）。
+- **页签归一 `meta.tabKey`**：声明了 tabKey 的路由（编辑商品/客户、销售开单）以 tabKey 为页签身份与 KeepAlive 渲染键（`tabKey ?? fullPath`）——同键换参数 = **原位替换内容不裂签**；组件须自行 watch 路由参数重装载（样板 `pages/product/form/use-product-form.ts` 的 loadFor），换单前有未保存修改走 `onBeforeRouteUpdate` 确认（样板 `pages/product/Form.vue`）。只读详情页**不声明** tabKey（fullPath 多签保留，对比场景成立）。
+
+## 表格
+
+- **一律 ProTable**：`components/ui/pro-table` 的 `<pro-table>`（TanStack Table v9 headless + 自有皮肤），**双形态** `mode='display'`（默认，数据表格）/ `mode="entry"`（开单表格：键盘流/候选层/校验标记/fixedRows）；只读文书 / mini 表走 display 最小配置。**canonical 文档 = `client/src/components/ui/pro-table/README.md`**（分层/状态桥/列工程/持久化/样式规格/接入契约）；演示页 `/dev/pro-table`，护栏 `pnpm e2e pro-table`。
+- **分页**：一律 `v-model:page/page-size` + `{ mode: 'remote', total }`（服务端）或 `{ mode: 'local', pageSize }`（客户端切片）；**服务端分页必须同时传 `remote`**，否则本地再切一刀。
+- **自定义格**：一律 `slot` 列 + 模板 slot（`cellRendererFn`/`gridOptions`/`apiRef` 等旧通道已无；样例 `pages/product/List.vue` 的操作列/状态列/改价格）。
+- **行内色与对齐**：正负数/状态色用语义 token（`--bp-success/--bp-warning/--bp-error` → `text-success` 等工具类，与 NTag type 同源）；数字列右对齐 + `tabular-nums`、表头 500 字重、空值降噪"—"。token 刻度见 `tailwind.md`。
+- **图标**：一律 `<ui-icon name="..." :size="n" />`（注册表 `components/ui/ui-icon/icons.ts`，禁止直接 import lucide）。
+- **开单页键盘流**：搜索格回车 = 选中首个结果填充行 → 焦点跳数量框可直改，全程可不碰鼠标；异步候选未高亮时的"回车选首条"兜底见 `../pitfalls.md` ⑭。
+- **打印表豁免**：打印视图保留原生 table（物理墨/黑框/mm 规则不同）。
