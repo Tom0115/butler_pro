@@ -1,6 +1,5 @@
 # 前端通用约定
 
-> 旧编号：AGENTS 9.4（代码注释里的「9.4」指本文件）。
 > 只放"前端通用、不看就出错"的横切约定。领域 canonical 各归其位，此处只留指针：
 > 表格 → `client/src/components/ui/pro-table/README.md`；样式/token → `tailwind.md`；
 > 金额口径 → `money.md`；结构分层 → `structure.md`；表格类踩坑 → `../pitfalls.md`。

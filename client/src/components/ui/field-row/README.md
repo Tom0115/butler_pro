@@ -1,12 +1,11 @@
 # FieldRow 通用字段行
 
 > 左 label · 右插槽任意内容的纯布局基元（`<field-row label label-width align>`）。
-> 2026-09-27 以 FieldLine 诞生（BillingRow 退役接棒），2026-09-28 更名 FieldRow。
 
 ## 命名意图
 
 - **Field 而非 Form**：刻意不带表单机械（无 n-form 联动、无校验、无 feedback 空间、无边距）——要校验的表单走 n-form-item；本组件是轻量排版行。
-- **Row 而非 Line**：Row 是布局本词（grid/table row）；Line 属文本域（line-height）。此前 FieldLine 的"与 line-items 同用 Line"并不成立——line-items 的 Line 是 ERP 领域术语 line item（单据明细项），与布局词不同源。
+- **Row 而非 Line**：Row 是布局本词（grid/table row）；Line 属文本域（line-height），line-items 的 Line 是 ERP 领域术语 line item（单据明细项），与布局词不同源。
 
 ## 设计语境：宽度由父容器给定的表单流
 
@@ -14,7 +13,7 @@
 
 ## 语义契约（踩坑沉淀，改布局前必读）
 
-1. **内容容器 `flex-wrap` 的固有宽度只算最宽子项**（CSS 规范对换行容器的 max-content 定义）。后果：在自适应横排语境里，多个并排子项不会体现在行的固有宽度上——行拿不到足够空间，第二个子项被换到下一行（实例：2026-09-28 Pos 客户行，头部行尚余 624px 空闲，欠款字样仍被挤下去）。
+1. **内容容器 `flex-wrap` 的固有宽度只算最宽子项**（CSS 规范对换行容器的 max-content 定义）。后果：在自适应横排语境里，多个并排子项不会体现在行的固有宽度上——行拿不到足够空间，第二个子项被换到下一行（实例：Pos 客户行头部尚余 624px 空闲，欠款字样仍被挤下去）。
 2. **分组约定（解法）**：必须并排的元素自行包一层 `flex items-center gap-x-[8px]` 的 nowrap 组，作为插槽唯一子项——组的固有宽度 = 子项之和（修复固有宽度），窄屏时整组一起换行（语义更对：绑定元素不拆散）。哪些元素绑一起只有调用方知道，组件不内建分组 API。
 3. **提示文本换行模式（勿改 nowrap）**：长文本提示（如挂账差额提示）作为普通子项放进插槽，靠 wrap 自然换行占整行——这是既定行为（REQUIREMENTS 3.3"挂账提示随行换行"）；内容容器改 nowrap 会把提示挤成竖窄条。
 4. 根不生长（`0 1 auto`）：行按内容定宽、可被压缩，不主动扩张占空闲——页头横排时靠 justify-between 分配，不靠行自身 grow。
@@ -25,7 +24,7 @@
 |---|---|
 | `label` | 左侧标签文本；超出列宽截断，title 供全文 |
 | `label-width` | 标签列宽：number 按 px / string 原样（'84px'/'8em'/'20%'）；缺省自然宽。**同组行传同值，金额列才竖向对齐** |
-| `label-align` | `left` 默认（左缘成列，宽表单/标签列独占视觉轴）/ `right`（右缘贴控件列，行内并排条件组的通行式）；需配 `label-width`，自然宽时两态等效（2026-10-07） |
+| `label-align` | `left` 默认（左缘成列，宽表单/标签列独占视觉轴）/ `right`（右缘贴控件列，行内并排条件组的通行式）；需配 `label-width`，自然宽时两态等效 |
 | `align` | `center` 默认（控件行兜底）/ `baseline`（文字基线，大数字展示行）/ `start`（多行内容） |
 
 槽位子项 8px 横排可换行（gap-x 8 / gap-y 12）。只管布局不管样式：不预设字号/颜色/字重，排版语义由调用方 class 自带——同一基元同时服务输入行与展示行。

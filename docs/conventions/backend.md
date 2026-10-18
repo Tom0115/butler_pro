@@ -1,6 +1,6 @@
 # 后端约定
 
-> 旧编号：AGENTS 9.5——铁律速查（AGENTS.md）是底线摘要，细则在此。
+> 铁律速查（AGENTS.md）是底线摘要，细则在此。
 
 
 - 所有入参经 zod schema 校验（全局 ZodValidationPipe）：schema 同时是 DTO 的 TS 类型来源（z.infer）；校验失败返回 `code: 'VALIDATION_FAILED'` + `details: [{ field, message }]`（字段级，供前端表单定位）；**不用 class-validator**（维护长期停滞、嵌套校验依赖装饰器易静默失效）；前端 naive Form rules 与后端 schema 规则保持一致（双重校验）

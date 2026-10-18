@@ -1,6 +1,6 @@
 # butler-pro 部署与运维（M7）
 
-> 部署形态（AGENTS 9.7）：三容器 `postgres + server + nginx`，对外仅暴露 80；
+> 部署形态：三容器 `postgres + server + nginx`，对外仅暴露 80；
 > 店内局域网用内网 IP + 80 即可；公网部署再加域名 + HTTPS（Let's Encrypt），
 > PostgreSQL 端口永不对外暴露。
 

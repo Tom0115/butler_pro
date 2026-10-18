@@ -1,6 +1,6 @@
 # API 契约与端到端类型安全
 
-> 旧编号：AGENTS 9.3——铁律速查（AGENTS.md）是底线摘要，细则在此。
+> 铁律速查（AGENTS.md）是底线摘要，细则在此。
 
 
 - **全 POST + RPC 风格路径**：所有请求统一 `POST /api/<模块>/<动作>`（如 `/api/product/list`、`/api/sale/create`），参数一律放 body——内部系统无缓存/第三方对接需求，统一格式换取最低出错率；**防重复提交**：提交类按钮点击后立即 loading 置灰，关键单据由单号唯一约束兜底。**GET 例外清单（协议端点，非业务端点）：仅 `GET /api/health`**（探活需被 compose healthcheck/浏览器直开/运维 curl 天然消费）；任何新增业务端点（含只读查询）一律 POST，不设其他例外

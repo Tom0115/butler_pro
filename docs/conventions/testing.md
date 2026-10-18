@@ -1,6 +1,6 @@
 # 测试约定
 
-> 旧编号：AGENTS 9.6（新增护栏族写这里，并回写 AGENTS.md 命令速查）。
+> 新增护栏族写这里，并回写 AGENTS.md 命令速查。
 > 除 `pro-table` 外，护栏一律**复用真实 dev 环境**（client:5700 + server:3300 + PostgreSQL 在线，config 不自起 webServer）。
 
 ## 测试分层
