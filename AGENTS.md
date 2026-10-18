@@ -16,7 +16,7 @@
 ```
 1. 开工：读本文件（自动加载）→ 按文档地图加载本任务相关章节
 2. 编码：严格遵守铁律与各 conventions 文件
-3. 完成：pnpm lint && pnpm typecheck 全绿 → 按清单 GUI 自检 → git commit（pre-commit 钩子自动复检）
+3. 完成：pnpm lint && pnpm typecheck 全绿 → 按清单 GUI 自检 → git commit（提交前手动跑绿，无钩子兜底）
 4. 沉淀：踩到新坑 → 回写 docs/pitfalls.md 对应组顶部 + 本文件坑索引补一行；新决策 → 回写对应层文档；两者都不许只留在对话里
 ```
 
@@ -40,7 +40,7 @@
 
 ```bash
 pnpm dev              # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
-pnpm lint / typecheck # 全 workspace 检查（pre-commit 也会跑）
+pnpm lint / typecheck # 全 workspace 检查（提交前必跑）
 pnpm e2e pro-table    # ProTable 回归护栏（display+entry 双形态，自包含 webServer）
 pnpm e2e:visual       # 视觉回归护栏（像素基线）
 pnpm e2e:sale-search  # 销售列表检索语义护栏
