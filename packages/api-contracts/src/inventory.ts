@@ -3,15 +3,15 @@ import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from '.
 import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
 
 // ---------------------------------------------------------------------------
-// 库存模块契约（REQUIREMENTS 3.4 / 5.3 / A1/A8）：
-// 盘点（A8）：生成时快照账面数；录入实盘；确认时重读最新账面重算差异并调库存
-// （stocktake 流水，走 B1）。2026-10-04 精简：均价退役后不再记盈亏金额，只记数量差异。
+// 库存模块契约（REQUIREMENTS 3.3 / 5.3 / A1/A2）：
+// 盘点（A2）：生成时快照账面数；录入实盘；确认时重读最新账面重算差异并调库存
+// （stocktake 流水，走 B1）。盘点只记数量差异，不记盈亏金额。
 // 预警：低于下限标红 / 高于上限标黄。出入库流水只读（A1 可追溯）。
 // ---------------------------------------------------------------------------
 
-/** 库存流水业务类型（5.3 inventory_records.biz_type；2026-10-04 采购入库随采购域退役、
- *  2026-10-13 随采购域最小回归恢复；2026-10-09 换货随退换货复合单退役——换货 =
- *  退货单(sale_return) + 新销售单(sale_out)） */
+/** 库存流水业务类型（5.3 inventory_records.biz_type）：init 期初 / purchase_in 采购入库 /
+ *  sale_out 销售出库 / sale_return 销售退回 / stocktake 盘点 / adjust 调整 / reverse 冲正；
+ *  无 purchase_return / exchange——换货 = 退货单(sale_return) + 新销售单(sale_out) */
 export const INVENTORY_BIZ_TYPES = {
   INIT: 'init', // 期初
   PURCHASE_IN: 'purchase_in', // 采购入库（2026-10-13 采购域最小回归）
@@ -156,9 +156,9 @@ export const stocktakeContracts = {
   }),
 };
 
-// ---------------- 报损报溢（库存调整，3.4） ----------------
+// ---------------- 报损报溢（库存调整，3.3） ----------------
 
-/** 报损报溢原因（3.4 封闭集合；额外说明走 remark，值即中文标签） */
+/** 报损报溢原因（3.3 封闭集合；额外说明走 remark，值即中文标签） */
 export const INVENTORY_ADJUST_REASONS = {
   DAMAGE: '破损',
   EXPIRED: '过期',
@@ -175,7 +175,7 @@ export const INVENTORY_ADJUST_REASON_OPTIONS = Object.values(INVENTORY_ADJUST_RE
 );
 
 /** 报损报溢（库存调整）：管理员手工 ± 数量 + 原因 + 备注，adjust 流水留痕（B1 唯一入口）。
- *  changeQty 带符号：负 = 报损（库存不足即拦，禁止负库存）/ 正 = 报溢；不设调整单表（5.3），
+ *  changeQty 带符号：负 = 报损 / 正 = 报溢（允许负库存，见 C2——负数即待补录入库信号）；不设调整单表（5.3），
  *  原因与说明由服务端合并写入流水 remark。 */
 export const InventoryAdjustCreateSchema = z.object({
   productId: z.number().int(),
@@ -194,7 +194,7 @@ export const inventoryAdjustContracts = {
   }),
 };
 
-// ---------------- 实时库存（3.4） ----------------
+// ---------------- 实时库存（3.3） ----------------
 
 export const StockListQuerySchema = PageQuerySchema.extend({
   categoryId: z.number().int().optional(), // 选大类连带子类

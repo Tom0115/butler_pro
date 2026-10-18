@@ -56,7 +56,7 @@ export function sumText(...vals: MoneyInput[]): string {
   return moneyText(total);
 }
 
-// 差值 a − b，canonical 文本（换货差价、默认实收等）
+// 差值 a − b，canonical 文本（差额类派生：抹零反算、余额变动等）
 export function subText(a: MoneyInput, b: MoneyInput): string {
   return moneyText(dec(a).minus(dec(b)));
 }
@@ -107,7 +107,7 @@ export function cmpMoney(a: MoneyInput, b: MoneyInput): -1 | 0 | 1 {
   return dec(a).cmp(dec(b)) as -1 | 0 | 1;
 }
 
-// 是否为负（负毛利标红、负余额着色等展示分支）
+// 是否为负（负库存/负余额等着色分支）
 export function isNegMoney(v: MoneyInput): boolean {
   return dec(v).isNegative();
 }

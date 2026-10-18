@@ -31,10 +31,10 @@ import { lastPriceRowsSql } from './sale-last-price.js';
 import { type JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 销售模块（REQUIREMENTS 3.3 / 5.2 / 规则 D 组，2026-09-28 两态化）：
- * - 开单即出库（D1）：提交 = 单事务 锁单出号 → 逐商品（id 序）changeStock 扣库存
- *   （sale_out，不足拦截 D2）；状态机仅 已出库/已作废 两态
- * - 恒现结（2026-10-04 精简）：资金域退役，无赊账/挂账——销售只记应收金额
+ * 销售模块（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：
+ * - 开单即出库（C1）：提交 = 单事务 锁单出号 → 逐商品（id 序）changeStock 扣库存
+ *   （sale_out；库存允许为负不拦截，见 C2）；状态机仅 已出库/已作废 两态
+ * - 结算分现结/赊账（settlement）：销售只记应收金额，赊账进客户往来余额（见 fund）
  * - 编辑：completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出）
  * - 作废（管理员 sale.void）：整单回滚库存（reverse）
  */
@@ -195,7 +195,7 @@ export class SaleService {
       },
     });
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-    // 已退数量（C5：原单不改状态，"本单已退 X 件"由退货单按商品聚合；仅计有效单；
+    // 已退数量（C6：原单不改状态，"本单已退 X 件"由退货单按商品聚合；仅计有效单；
     // 自定义行 productId 空——只退钱不动库存，不计件）
     const agg = await this.prisma.saleReturnItem.aggregate({
       where: {
@@ -229,7 +229,7 @@ export class SaleService {
   }
 
   /**
-   * 最近成交价参考（开单单价格下拉，3.3）：客户×商品集 → 每品最近一行成交。
+   * 最近成交价参考（开单单价格下拉，3.2）：客户×商品集 → 每品最近一行成交。
    * 口径与性能锚点见 sale-last-price.ts 头注释（仅 completed、明细行倒序、折后价）；
    * 格式化在服务端完成（铁律 11 / money 口径），前端纯展示。
    */
@@ -263,8 +263,8 @@ export class SaleService {
     );
     if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
     const lines = await this.buildLines(dto.items);
-    // 价税口径（2026-09-26）：应收 = Σ行(金额 + 税额) − 整单优惠（totalAmount 存含税净额）；
-    // 优惠额存档；税额合计快照。恒现结（2026-10-04）：无实收/赊账概念
+    // 价税口径：应收 = Σ行(金额 + 税额) − 整单优惠（totalAmount 存含税净额）；
+    // 优惠额存档；税额合计快照。无实收字段——收钱在系统外，赊账进客户往来余额
     const { gross, taxTotal } = this.computeTotals(lines);
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
@@ -497,7 +497,7 @@ export class SaleService {
     return { success: true as const };
   }
 
-  // ---------------- 开票补录 / 开票清单（D11，2026-09-26） ----------------
+  // ---------------- 开票补录 / 开票清单（C8） ----------------
 
   /** 开票标记（2026-10-08 标记终版）：一个布尔位即全部——点即生效，无弹窗无确认
    *  （布尔位不值得对话框）。内部存储复用 invoice_type（none ↔ general，零迁移，
@@ -560,7 +560,7 @@ export class SaleService {
     return this.headDto({ ...row, printed: true });
   }
 
-  /** 开票清单（D11）：服务端组交接文本发会计——抬头四要素（客户档案）+ 明细行净额折算
+  /** 开票清单（C8）：服务端组交接文本发会计——抬头四要素（客户档案）+ 明细行净额折算
    *  （整单优惠按行价税占比摊、行内倒挤，与 detail invoiceSummary 同源）+ 合计核对行。
    *  格式化在服务端完成（铁律 11 同哲学），前端只负责复制粘贴；税额 0 行税率显示 0% */
   async invoiceSheet(id: number) {

@@ -1,4 +1,4 @@
-// 剪贴板复制（2026-09-26，D11 开票清单）：navigator.clipboard 仅安全上下文可用
+// 剪贴板复制（开票清单，见 C8）：navigator.clipboard 仅安全上下文可用
 // （https / localhost），局域网 http 部署下不存在——降级 textarea + execCommand 兜底，
 // 两条路径都不通才报失败（调用方 toast）
 export async function copyText(text: string): Promise<boolean> {

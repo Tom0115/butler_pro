@@ -30,14 +30,14 @@ function priceColumn(field: 'salePrice' | 'purchasePrice', canManage: boolean): 
 }
 
 // 商品列表列定义（ProTable display 形态）：成本列按 product.cost 权限显隐、操作列按
-// product.manage 显隐（A5）并固定在右侧。规格定宽（2026-10-03 用户定稿：拖列宽时其他列
-// 纹丝不动——AG Grid 默认模式，全定宽 + 填充列承接余量；不再用弹性列吃余量）
+// product.manage 显隐并固定在右侧。规格定宽（拖列宽时其他列纹丝不动——全定宽 + 填充列
+// 承接余量，不用弹性列吃余量）
 export function buildProductColumns(
   canManage: boolean,
   canSeeCost: boolean,
   _handlers: ProductColumnHandlers,
 ): ProColumn[] {
-  // 成本列只留人工维护的进货价（采购流程不保证每单都走系统，自动维护的均价/最近进价在详情抽屉查看）
+  // 成本列只留人工维护的进货价（无自动维护的均价；最近进价参考走 /purchase/last-price 与详情抽屉）
   const costColumns: ProColumn[] = canSeeCost ? [priceColumn('purchasePrice', canManage)] : [];
   // 操作列（固定右侧）。经显式类型变量承载条件数组——三元展开里的字面量不受上下文类型约束会拓宽
   const actionColumns: ProColumn[] = canManage

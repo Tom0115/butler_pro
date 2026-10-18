@@ -4,7 +4,7 @@
 
 
 - 所有入参经 zod schema 校验（全局 ZodValidationPipe）：schema 同时是 DTO 的 TS 类型来源（z.infer）；校验失败返回 `code: 'VALIDATION_FAILED'` + `details: [{ field, message }]`（字段级，供前端表单定位）；**不用 class-validator**（维护长期停滞、嵌套校验依赖装饰器易静默失效）；前端 naive Form rules 与后端 schema 规则保持一致（双重校验）
-- **库存扣减**：统一走库存服务，事务 + `SELECT ... FOR UPDATE` 行锁，杜绝并发负库存；所有库存变动必须产生 inventory_records 流水；**其他代码禁止直接写 inventories 表**（规则 B1）
+- **库存扣减**：统一走库存服务，事务 + `SELECT ... FOR UPDATE` 行锁（并发同一商品串行化），**负库存照记不拦截**（台账如实，负数 = 待补录入库信号，见规则 C2）；所有库存变动必须产生 inventory_records 流水；**其他代码禁止直接写 inventories 表**（规则 B1）
 - **成本体系未采用**：无均价/成本快照/毛利计算；商品进货价为人工维护参考价（product.cost 权限守读写，开单低于进货价软警示用——采购单只记事实台账，不回写商品档案价）
 - **权限**：接口层角色 Guard 按权限码校验（不信任前端）；敏感字段（商品进货价）按角色过滤输出
 - **日志**：登录、作废、删除、修改已生效单据、库存调整、盘点确认、角色变更等关键操作写 operation_logs

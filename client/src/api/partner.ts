@@ -1,7 +1,7 @@
 import { defineApi } from './define-api';
 import { partnerContracts } from '@butler/api-contracts';
 
-/** 客户 API（契约见 @butler/api-contracts partner.ts；2026-10-04 供应商随采购/资金域退役） */
+/** 客户 API（契约见 @butler/api-contracts partner.ts；供应商不建档） */
 export const partnerApi = {
   customerList: defineApi(partnerContracts.customerList),
   customerCreate: defineApi(partnerContracts.customerCreate),

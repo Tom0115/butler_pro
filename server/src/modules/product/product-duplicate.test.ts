@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { dupKeyOf, findDuplicates, normalizeForDup } from './product-duplicate.js';
 
-// 建档防重（REQUIREMENTS 3.1 / F5）：规范化与两级判定的唯一口径源——
+// 建档防重（REQUIREMENTS 3.1 / D5）：规范化与两级判定的唯一口径源——
 // duplicateCheck（读端点）与 Excel 导入防重索引都走这里，本文件锁死其行为。
 
 const op = (over: Partial<Parameters<typeof findDuplicates>[1]> = {}) => ({

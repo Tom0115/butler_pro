@@ -43,7 +43,7 @@ import { SALES_STATUS_COLOR } from './constants';
 import { downloadSalesXlsx } from './export-xlsx';
 import OrderItemsPane from './OrderItemsPane.vue';
 
-/** 销售单列表（3.3）：作废仅管理员 */
+/** 销售单列表（3.2）：作废仅管理员 */
 const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
@@ -71,7 +71,7 @@ function applyDate() {
   applied.value = { ...applied.value, dateRange: dateRange.value };
   setPage(1);
 }
-// 开票筛选（D11，2026-10-08 标记终版）：全部 / 未开票 / 已开票。
+// 开票筛选（C8 开票参考）：全部 / 未开票 / 已开票。
 // 筛选下拉"无筛选"态惯例（2026-10-07 用户定稿）：显式"全部"选项（value 'all'，
 // formSnapshot 出口折叠为 undefined），不用"不限"占位符 + clearable——空态语义
 // 可见可点击；客户曾按"远程搜索型例外"走占位 + 清除，2026-10-09 用户点名回归显式
@@ -420,7 +420,7 @@ const columns = computed<ProColumn[]>(() => [
     width: 140,
     format: (row) => String(row.customerName ?? '散客'),
   },
-  // 金额三连（2026-10-07 列补齐）：应收 = 折后净额（恒现结即实收口径）；折前 = 应收 +
+  // 金额三连：应收 = 折后净额（现结即实收口径，赊账计往来余额）；折前 = 应收 +
   // 优惠（契约口径 totalAmount + discountAmount，展示层派生）；优惠 = 整单优惠存档
   // （抹零/砍价让利）。折前/优惠默认隐藏（列面板随时开）
   {

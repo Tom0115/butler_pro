@@ -9,7 +9,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions } from '../auth/auth.decorators.js';
 import { ReportService } from './report.service.js';
 
-/** 报表端点（3.6/3.7）：全部 report.view；2026-10-04 精简：采购报表/毛利过滤随域退役 */
+/** 报表端点（3.6/3.7）：全部 report.view；无采购报表/毛利端点 */
 @Controller('report')
 export class ReportController {
   constructor(private readonly report: ReportService) {}

@@ -23,10 +23,10 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import type { StocktakeListQuery } from '@butler/api-contracts';
 
 /**
- * 库存盘点（REQUIREMENTS 3.4 / 5.3 / A8）：
+ * 库存盘点（REQUIREMENTS 3.3 / 5.3 / A2）：
  * 生成（draft）时快照账面数 → 录入实盘（可多次保存）→ 确认时重读最新账面重算差异
- * （A8"期间有变动按最新账面"）→ 逐商品调库存（stocktake 流水，走 B1）。
- * 2026-10-04 精简：均价退役后不再记盈亏金额，只记数量差异。
+ * （A2"期间有变动按最新账面"）→ 逐商品调库存（stocktake 流水，走 B1）。
+ * 只记数量差异，不记盈亏金额（不做成本体系）。
  * draft 可作废；confirmed 不可逆（反向走新盘点）。
  */
 
@@ -230,7 +230,7 @@ export class StocktakeService {
   }
 
   /**
-   * 确认（A8）：重读最新账面（期间可能已变动）→ 差异 = 实盘 − 最新账面 →
+   * 确认（A2）：重读最新账面（期间可能已变动）→ 差异 = 实盘 − 最新账面 →
    * 逐商品调库存（stocktake 流水，B1）。实盘为空的行视为无差异跳过。
    */
   async confirm(dto: StocktakeConfirmDto, operator: JwtUserPayload, ip: string) {
@@ -249,7 +249,7 @@ export class StocktakeService {
       });
       for (const item of items) {
         if (item.actualQty == null) continue; // 未盘行跳过
-        // 最新账面（A8：期间有变动按最新）
+        // 最新账面（A2：期间有变动按最新）
         const inv = await tx.inventory.findUnique({
           where: { productId: item.productId },
           select: { qty: true },

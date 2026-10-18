@@ -10,7 +10,7 @@ defineOptions({ name: 'PartnerForm' });
 /**
  * 客户新建 / 编辑页（5.7，与商品表单同模式）：基础信息 / 辅助信息两段 + 底部固定操作栏。
  * 表单逻辑（装载/校验/提交）在 use-partner-form。
- * 2026-10-04 精简：供应商形态与初始欠款/信用额度随采购/资金域退役。
+ * 无供应商形态；无初始欠款/信用额度（期初欠款在资金域录入，见 REQUIREMENTS 3.5）。
  */
 const router = useRouter();
 const route = useRoute();

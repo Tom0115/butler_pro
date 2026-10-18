@@ -7,8 +7,8 @@ import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../money.js';
 // 搜索机制：search_text 多关键词 AND 全命中（5.4）；进货价按角色过滤（铁律 12）
 // 品牌联想/随手建与单位下拉的契约在 catalog/ 域（brand.ts / unit.ts）
 // 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
-// 2026-10-04 精简：移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate/
-// defaultSupplierName/initialAvgCost）随采购域退役；进货价保留为纯人工维护字段。
+// 无移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate/defaultSupplierName/
+// initialAvgCost 等字段不存在）；进货价为纯人工维护字段。
 // ---------------------------------------------------------------------------
 
 /** 商品状态（封闭小集合，DB 层 Prisma enum） */
@@ -189,7 +189,7 @@ export const ProductBatchStatusSchema = ProductBatchIdsSchema.extend({
 
 export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;
 
-/** 批量删除结果：有流水/库存的商品按删除保护规则（F2，与单个删除同口径）跳过并回报原因 */
+/** 批量删除结果：有流水/库存的商品按删除保护规则（D2，与单个删除同口径）跳过并回报原因 */
 export const ProductBatchDeleteResultSchema = z.object({
   deleted: z.number().int(),
   skipped: z.array(

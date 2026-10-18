@@ -17,7 +17,7 @@ import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
  * - 建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截（读侧 ProductQueryService）
  * - 编码任意字符组合（自动生成为纯数字流水，1001 起），唯一性由 DB unique + guardDb 兜底（规则 B7）
  * - 进货价写侧只认 product.cost（铁律 12，过滤在 product-data.ts）；期初库存随建档事务走库存服务（规则 B1）
- * - 删除保护：有库存/有流水不可删，只能停用（规则 F2）；检查后的并发引用由 FK 兜成 409
+ * - 删除保护：有库存/有流水不可删，只能停用（规则 D2）；检查后的并发引用由 FK 兜成 409
  */
 
 @Injectable()

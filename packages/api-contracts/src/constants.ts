@@ -3,7 +3,7 @@
 // 规则：封闭小集合（如用户状态）在 DB 层用 Prisma enum 加约束；
 //       开放增长集合（如日志模块/动作）DB 层用 varchar，本文件是取值与中文名的唯一来源。
 // 禁止在前后端业务代码里散写字符串字面量。
-// 2026-10-04 精简：结算方式常量（SETTLE_METHODS/ORDER_SETTLE_METHODS）随资金域退役。
+// 结算方式常量（SETTLEMENT / settlementSchema / SETTLEMENT_NAMES）在 fund.ts（资金往来域）。
 // ---------------------------------------------------------------------------
 
 /** 用户状态（对应 Prisma enum UserStatus） */
@@ -14,8 +14,7 @@ export const USER_STATUS = {
 
 export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
 
-/** 操作日志模块（开放集合：随里程碑扩充；2026-10-04 资金随域退役历史日志行仍可展示；
- *  2026-10-13 采购/资金往来随域最小回归恢复） */
+/** 操作日志模块（8 个，封闭集合；日志表 module 用 varchar，取值唯一来源在此） */
 export const LOG_MODULES = {
   AUTH: 'auth',
   SYSTEM: 'system',

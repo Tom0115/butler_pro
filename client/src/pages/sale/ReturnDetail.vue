@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 退货单详情页（3.3；2026-10-09 随退货三件套落地，形态对齐销售单详情）：单 sheet +
+// 退货单详情页（3.2；2026-10-09 随退货三件套落地，形态对齐销售单详情）：单 sheet +
 // 分割线分区——①单头 ②明细 ProTable + 合计条 ③金额区（退款金额大字 + 税钱拆分注记）
 // + 底部操作栏（打印退货凭证/作废）。页签以 fullPath 成签，KeepAlive 共享实例按路由参数重取
 defineOptions({ name: 'SaleReturnDetail' });

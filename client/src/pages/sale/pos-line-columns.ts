@@ -36,7 +36,7 @@ export function posLineColumns(fns: {
       // productId 绑定身份脱钩（出库/库存/成本按旧商品，界面与打印却是手打字）
       lockedWhen: (row) => (row as PosLine).productId != null,
     },
-    // 规格/单位：自定义行手输（空白即空白，无占位符）；绑定行由档案带出并锁定（3.3 字段锁定）
+    // 规格/单位：自定义行手输（空白即空白，无占位符）；绑定行由档案带出并锁定（3.2 字段锁定）
     {
       key: 'spec',
       title: '规格型号',
@@ -81,7 +81,7 @@ export function posLineColumns(fns: {
       // 低于进货价红字（warnBelow）：原价就低于进货——折后必然更亏，红在源头
       warnBelow: (row) => belowPurchase(row as PosLine, 'listPrice'),
       onChange: (row) => fns.onBaseChange(row as PosLine),
-      // 最近成交价参考（3.3）：点击单价格弹出四档价格参考（保持当前/最近成交价/零售价/进货价）——
+      // 最近成交价参考（3.2）：点击单价格弹出四档价格参考（保持当前/最近成交价/零售价/进货价）——
       // 显式选用，绝不自动带入；键盘流零破坏（默认高亮"保持当前"，Enter 即普通跳格）
       suggest: fns.priceSuggest,
       // 浏览态千分位（编辑态裸值，与折扣率 % 同款"浏览带格式、编辑裸值"哲学）

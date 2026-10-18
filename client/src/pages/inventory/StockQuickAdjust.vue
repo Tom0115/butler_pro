@@ -12,7 +12,7 @@ import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'StockQuickAdjust' });
 
 /**
- * 实时库存行内快捷调整浮条（3.4 库存调整的唯一入口，2026-10-11 定稿——替代独立调整页 +
+ * 实时库存行内快捷调整浮条（3.3 库存调整的唯一入口，2026-10-11 定稿——替代独立调整页 +
  * 弹窗；调整台账 = 出入库流水按类型「调整」筛选）。候选层架构与 ProSuggestLayer 同款：
  * Teleport body + fixed 视口坐标（token 走 :root 全局源，teleport 不断链），锚在数量格
  * 正下方、不盖锚格，底部放不下整体上翻；视口滚动/缩放/点击浮条外/Esc 即关闭，点击其他

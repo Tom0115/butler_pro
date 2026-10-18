@@ -11,7 +11,7 @@ import type { JwtUserPayload } from './auth.decorators.js';
 
 const JWT_EXPIRES = '7d';
 
-/** 登录限流（C3，单实例内存版）：同 IP 15 分钟内最多 10 次失败 */
+/** 登录限流（单实例内存版）：同 IP 15 分钟内最多 10 次失败 */
 const MAX_FAILS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
 /** Map 尺寸上限，超过触发一次惰性清扫 */
@@ -181,7 +181,7 @@ export class AuthService {
     }
   }
 
-  /** 惰性清理：Map 超阈值时一次性剔除过期窗口（C5，防慢泄漏），无定时器 */
+  /** 惰性清理：Map 超阈值时一次性剔除过期窗口（防慢泄漏），无定时器 */
   private sweepStaleEntries() {
     if (this.failCounts.size < MAX_MAP_ENTRIES) return;
     const now = Date.now();

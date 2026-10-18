@@ -23,8 +23,8 @@ import { PartnerService } from './partner.service.js';
 
 /**
  * 客户档案端点，契约见 api-contracts/partner.ts。
- * 查看 = partner.view；建档/编辑/删除 = partner.manage（2026-09-23 自 product.* 迁移）。
- * 2026-10-04 精简：供应商端点与对账单端点随域退役。
+ * 查看 = partner.view；建档/编辑/删除 = partner.manage。
+ * 无供应商端点；对账单端点归资金域（fund 模块）。
  */
 @Controller('partner')
 export class PartnerController {

@@ -113,7 +113,7 @@ export function saleCellMarks(
 }
 
 /**
- * 销售开单行状态（3.3 最高频页面，键盘优先）。EntryTable 版：行对象由本模块创建、
+ * 销售开单行状态（3.2 最高频页面，键盘优先）。EntryTable 版：行对象由本模块创建、
  * 组件经 v-model 原位改值——**不做不可变替换**（行对象身份是组件激活格/编辑态的归属依据，
  * 替换即打断编辑）。行内联动走列定义 onChange 回调：单价/折扣率改动 → 折后单价 =
  * round2(单价 × 折扣率/100)（与服务端 applyDiscountRate 同口径）；折后单价直改（抹零）→
@@ -136,7 +136,7 @@ export function useSaleLines(options?: { initialRows?: number }) {
     deriveRateFromUnitPrice(line);
   }
 
-  /** 选中商品（productSuggest 标准字段写入后的 Pos 语义，3.3 换商品规则）：
+  /** 选中商品（productSuggest 标准字段写入后的 Pos 语义，3.2 换商品规则）：
    *  档案售价 → 折扣基准，折后单价 = 档案价 × 保留的折扣率（单价刷新、数量/折扣/备注保留）；
    *  末行选品 → 追加一条新空行（录完即备好下一行） */
   function onPicked(p: ProductDto, line: PosLine, index: number) {

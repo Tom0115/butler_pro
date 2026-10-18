@@ -124,7 +124,7 @@ export class InventoryService {
 
   // ---------------- 查询（M5：实时库存 / 出入库流水 / 库存预警） ----------------
 
-  /** 实时库存（3.4）：商品 × 库存一行一条，分类连带子级筛选 + 关键词 + 预警/品牌/状态，预警状态随行 */
+  /** 实时库存（3.3）：商品 × 库存一行一条，分类连带子级筛选 + 关键词 + 预警/品牌/状态，预警状态随行 */
   async stockList(query: StockListQuery) {
     let categoryIds: bigint[] | undefined;
     if (query.categoryId != null) {

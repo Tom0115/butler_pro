@@ -82,7 +82,7 @@ export class ProductQueryService {
     return {
       ...(query.status ? { status: query.status } : {}),
       ...(query.brandId != null ? { brandId: BigInt(query.brandId) } : {}),
-      // 库存过滤（有库存 = qty > 0；零库存 = 无库存记录或 qty ≤ 0，负库存已被 B1 拦截、常态为 0）
+      // 库存过滤（有库存 = qty > 0；零库存 = 无库存记录或 qty ≤ 0——负库存行归此档，见 C2）
       ...(query.stock === 'in' ? { inventory: { qty: { gt: 0 } } } : {}),
       ...(query.stock === 'zero'
         ? { OR: [{ inventory: null }, { inventory: { qty: { lte: 0 } } }] }

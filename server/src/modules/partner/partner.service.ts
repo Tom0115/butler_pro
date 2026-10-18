@@ -30,7 +30,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 /**
  * 客户 CRUD（REQUIREMENTS 5.7）。
  * 名称唯一由 DB unique + guardDb 兜底（规则 B7）；删除引用保护见各方法注释。
- * 2026-10-04 精简：供应商与余额/账龄/对账单随采购/资金域退役。
+ * 无供应商表；余额/账龄/对账单归资金域（fund 模块）。
  */
 
 @Injectable()
@@ -203,7 +203,7 @@ export class PartnerService {
   /**
    * 客户 360 视图（2026-09-24，客户域增强②）：累计成交（completed 聚合，lastSaleDate
    * 为流失判断锚点）+ 近期单据（8 张，id 供跳转销售详情——发现入口在画像、操作终点在列表）。
-   * 2026-10-04 精简：账龄随资金域退役。
+   * 纯销售侧推导；余额/账龄归资金域。
    */
   async customerStats(id: number) {
     const exists = await this.prisma.customer.findUnique({

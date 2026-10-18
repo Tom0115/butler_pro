@@ -27,13 +27,13 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 采购进货（2026-10-13 最小回归，翻转 2026-10-04 采购域退役决定）：
+ * 采购进货（REQUIREMENTS 3.4 / 5.8）：
  * - 进货单 = 开单即入库（销售"开单即出库"的镜像）：提交 = purchase_in 流水入库（B1
  *   单事务：锁行→改库存→写流水→写单据），两态 completed/cancelled，无草稿无在途
- * - 恒现结立场不变：只记"进了什么货、成本多少"的事实，钱在系统外付——无应付/账期
+ * - 结算在系统外：只记"进了什么货、成本多少"的事实，钱在系统外付——无应付/账期
  * - 供应商不建档：supplier_name 自由文本快照（可空）
- * - 进货价纯事实台账：不回写商品档案 purchase_price（档案价纯人工，2026-10-13 用户
- *   定稿）；录价参考走 last-price 查"最近进货价"事实
+ * - 进货价纯事实台账：不回写商品档案 purchase_price（档案价纯人工）；
+ *   录价参考走 last-price 查"最近进货价"事实
  * - 编辑（铁律 10 对齐销售单）：未作废随时可改，单事务冲正重出——原明细 reverse 扣回
  *   → 重建明细（身份快照重新定格）→ 新明细 purchase_in 重新入库；乐观锁 B3
  * - 作废（管理员，权限矩阵 purchase.manage 仅管理员可配）：整单 reverse 回滚

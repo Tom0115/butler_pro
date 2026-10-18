@@ -13,7 +13,7 @@ import { usePagination } from '@/composables/use-pagination';
 import { recordLinkOf } from './record-link';
 const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) => ({ value, label }));
 
-/** 出入库流水（3.4，只读）：全部库存变动明细，A1 可追溯；单号链接按类型分派跳对应单据详情 */
+/** 出入库流水（3.3，只读）：全部库存变动明细，A1 可追溯；单号链接按类型分派跳对应单据详情 */
 const router = useRouter();
 const bizType = ref<string | null>(null);
 const keyword = ref('');

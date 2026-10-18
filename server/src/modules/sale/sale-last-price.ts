@@ -1,7 +1,7 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 
 /**
- * 最近成交价查询（REQUIREMENTS 3.3，2026-09-24）：客户×商品集 → 每品最近一行成交明细。
+ * 最近成交价查询（REQUIREMENTS 3.2，2026-09-24）：客户×商品集 → 每品最近一行成交明细。
  *
  * 口径（契约 SaleLastPriceQuerySchema 头注释同源）：
  * - 仅 completed 单：cancelled 交易未发生不算成交（两态化后无草稿态，2026-09-28）

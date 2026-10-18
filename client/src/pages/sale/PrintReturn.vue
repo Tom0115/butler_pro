@@ -10,7 +10,7 @@ import PrintToolbar from '@/components/ui/PrintToolbar.vue';
 import { PrintPaperCss } from '@/components/ui/print-paper-css';
 defineOptions({ name: 'PrintReturn' });
 
-/** 退货凭证打印（3.3；2026-10-09 换货退役）：纸张口径与送货单一致（241×140），偏移存 localStorage */
+/** 退货凭证打印（3.2；2026-10-09 换货退役）：纸张口径与送货单一致（241×140），偏移存 localStorage */
 const OFFSET_KEY = 'return-print-offset';
 
 const route = useRoute();

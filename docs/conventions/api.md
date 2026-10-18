@@ -17,5 +17,5 @@
 - **导出**：列表/报表导出由前端生成（xlsx 库，取当前筛选条件全量数据），单次导出上限 10000 条，超出提示缩窄条件
 - **文件流接口**：Excel 导入的前端交互 = xlsx 库在浏览器端解析为 JSON rows 后走 JSON 契约上传（`POST /product/import`，前端预览行 + 后端逐行反馈成功/失败原因；模板下载同为前端 xlsx 生成）——**不走 multipart**（multipart 仅在需要服务端解析原始文件时才启用，v1 未用到）；下载/导出返回二进制流（`responseType: 'blob'`）不走 JSON 契约；文件流接口的业务错误仍是 JSON 响应体（code/message），前端按 content-type 区分处理
 - **时区**：本项目仅服务东八区——数据库存本地时间（timestamp 无时区），全链路不做时区换算；业务日期（单据日期）与创建时间分离，允许补录
-- **Prisma 约定**：schema 为表结构唯一事实源（与第 5 节一致）；开发用 `prisma migrate dev`，部署用 `prisma migrate deploy`；**外键一律 RESTRICT 不级联删除**（删除保护由应用层按规则 F2 校验）；复杂业务操作（出入库、冲正、退换货）必须包在 `$transaction` 中
+- **Prisma 约定**：schema 为表结构唯一事实源（与第 5 节一致）；开发用 `prisma migrate dev`，部署用 `prisma migrate deploy`；**外键一律 RESTRICT 不级联删除**（删除保护由应用层按规则 D2 校验）；复杂业务操作（出入库、冲正、退换货）必须包在 `$transaction` 中
 

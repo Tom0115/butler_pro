@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 销售单详情页（3.3，2026-09-28 落地，替代 SalesDetailDrawer 窄抽屉）：单 sheet + 分割线分区——
+// 销售单详情页（3.2，2026-09-28 落地，替代 SalesDetailDrawer 窄抽屉）：单 sheet + 分割线分区——
 // ①单头 ②明细 ProTable + 合计条（2026-10-07 doc-table 退役，统一唯一表格物种） ③金额区（收据式左 420px，与开单页结算区同起点）
 // ④双栏（开票信息｜关联退货单）+ 底部操作栏（编辑/打印/开票/退货/作废，口径与列表行内一致）
 defineOptions({ name: 'SaleDetail' });
@@ -61,7 +61,7 @@ const itemSummary = computed<ProSummarySegment[]>(() => [
   { label: '税额', value: money(taxTotalText.value) },
 ]);
 
-// 整单优惠（D8）：totalAmount 为折后净额（应收 = Σ行(金额+税额) − 优惠），折前 = 净额 + 优惠；
+// 整单优惠（C7）：totalAmount 为折后净额（应收 = Σ行(金额+税额) − 优惠），折前 = 净额 + 优惠；
 // 无优惠时两行不展示（与应收恒等，纯噪音）
 const hasDiscount = computed(() => detail.value != null && cmpMoney(detail.value.discountAmount, '0') > 0);
 const grossAmount = computed(() =>

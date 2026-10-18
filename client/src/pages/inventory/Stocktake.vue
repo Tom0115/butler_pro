@@ -34,7 +34,7 @@ function statusOf(row: ProRow): { type: 'warning' | 'success' | 'default'; text:
   return { type: v != null ? STATUS_COLOR[v] : 'default', text: v != null ? STOCKTAKE_STATUS_NAMES[v] : '' };
 }
 
-/** 库存盘点（3.4/A8）：生成快照 → 录实盘 → 确认调库存。明细走整页详情（2026-10-12 由
+/** 库存盘点（3.3/A2）：生成快照 → 录实盘 → 确认调库存。明细走整页详情（2026-10-12 由
  *  抽屉改整页）——新建经弹窗选范围，确认生成即跳详情页录实盘（建单直达，免断流） */
 const router = useRouter();
 const { has } = usePermission();

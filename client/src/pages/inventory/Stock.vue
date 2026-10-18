@@ -22,7 +22,7 @@ import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 
 /**
- * 实时库存（3.4）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
+ * 实时库存（3.3）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
  * 管理员点「库存」格弹出迷你调整条（StockQuickAdjust，inventory.adjust 权限守卫，
  * 店员无入口纯只读）；检索对齐商品列表（search_text 多词 AND：名称/编码/规格/品牌/
  * 别名/拼音，草稿+应用两态，分类/预警/品牌收筛选展开区，隐藏停用商品/隐藏零库存为
@@ -185,7 +185,7 @@ const columns = computed<ProColumn[]>(() => [
   { key: 'actions', title: '操作', width: 80, align: 'center', fixed: 'right', slot: 'actions' },
 ]);
 
-// ---- 行内快捷调整（3.4 库存调整唯一入口；台账 = 出入库流水按类型「调整」筛选） ----
+// ---- 行内快捷调整（3.3 库存调整唯一入口；台账 = 出入库流水按类型「调整」筛选） ----
 const perm = usePermission();
 const canAdjust = perm.has('inventory.adjust');
 const adjustTarget = ref<{ row: StockItemDto; anchor: HTMLElement } | null>(null);

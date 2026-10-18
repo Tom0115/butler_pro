@@ -19,7 +19,7 @@ import { moneyToNumber } from '@/utils/money';
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
 
 /** 仪表盘（3.7）：指标卡 + 待办提醒 + 近 30 天销售趋势 + 今日最新销售单。
- *  2026-10-04 精简：毛利/采购额/逾期采购/应收应付随采购域、资金域与成本体系退役。 */
+ *  不含：毛利/成本分析/采购额/应收应付（成本体系不做；应收在资金域客户往来账，不在仪表盘）。 */
 const router = useRouter();
 
 const { data: dashData } = useQuery({

@@ -9,8 +9,8 @@ import { formatDateTime, formatDate, addDays } from '../../common/utils/date.js'
 /**
  * 报表模块（REQUIREMENTS 3.6 / 3.7）：
  * - 全部数字由单据与流水实时推导
- * - 2026-10-04 精简：采购域/资金域/移动加权成本退役——库存变动汇总改纯数量口径
- *   （金额估值列删除）；销售报表删成本/毛利与支付方式维度；仪表盘删毛利/采购/应收应付
+ * - 无成本/毛利/采购维度：库存变动汇总为纯数量口径；销售报表无成本/毛利与
+ *   支付方式维度；仪表盘无毛利/采购/应收应付
  *
  * 时间窗口（api.md 时区约定）：与 @db.Date / timestamp 列比较一律传 'YYYY-MM-DD'
  * 字符串参数并在 SQL 里显式 ::date / ::timestamp 收口——禁止把 JS Date 对象交给

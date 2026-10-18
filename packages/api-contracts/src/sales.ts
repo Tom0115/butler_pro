@@ -10,10 +10,10 @@ import {
 import { settlementSchema } from './fund.js';
 
 // ---------------------------------------------------------------------------
-// 销售模块契约（REQUIREMENTS 3.3 / 5.2 / 规则 D 组）
-// 开单即出库（D1，2026-09-28 两态化）：提交 = 出库扣库存，一个时刻。
-// 恒现结（2026-10-04 精简）：资金域退役后无赊账/挂账概念，销售只记应收金额，
-// 不再有实收/付款状态/支付方式字段。最低售价拦截（D4）已于 2026-09-12 随功能移除。
+// 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）
+// 开单即出库（C1 两态化）：提交 = 出库扣库存，一个时刻。
+// 结算分现结/赊账（settlement，见 fund.ts）：销售只记应收金额，无实收/付款状态/
+// 支付方式字段；赊账进客户往来余额。明细改价不设下限（低于进货价软警示不拦截）。
 // unit_price = 折后成交单价（不含税口径）；discount_rate 百分比存档（100 = 无折扣）。
 // 整单优惠（2026-09-25）：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），
 // 折前合计 = totalAmount + discountAmount；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计。
@@ -21,7 +21,7 @@ import { settlementSchema } from './fund.js';
 // taxAmount = round2(amount × rate/100) 服务端算落库；应收 = totalAmount =
 // Σ(金额 + 税额) − 优惠；税额合计 taxTotal 单头存档。
 // 系统不判断税率合法性、不自动加价——税率填几客户就多付几。
-// 开票记录（D11，2026-09-26；2026-10-08 标记终版）：单头仅一个开票标记（内部复用
+// 开票记录（C8 开票参考）：单头仅一个开票标记（内部复用
 // invoice_type 列存储）；状态推导不落库；与金额链解耦，标记零冲正；开票清单服务端组文本供复制发会计。
 // ---------------------------------------------------------------------------
 
@@ -39,7 +39,7 @@ export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
   cancelled: '已作废',
 };
 
-// 开票记录（D11，2026-09-26；2026-10-08 标记终版）：一个布尔位——已开票/未开票，
+// 开票记录（C8 开票参考）：一个布尔位——已开票/未开票，
 // 别无其他（发票号录入退役，老数据号码在 DB 封存不再暴露）。内部存储复用 invoice_type
 // 列（none ↔ general，零迁移；历史有号单天然已开）；与金额链解耦，标记零冲正
 export const SALES_INVOICE_STATUSES = {
@@ -90,7 +90,7 @@ export const SalesOrderDtoSchema = z.object({
   customerId: z.number().nullable(),
   customerName: z.string().nullable(), // null = 散客
   status: z.enum(['pending', 'completed', 'cancelled']),
-  /** 应收 = Σ(金额 + 税额) − 优惠（价税合计口径，2026-09-26 含税；恒现结即实收口径） */
+  /** 应收 = Σ(金额 + 税额) − 优惠（价税合计口径；现结即实收口径，赊账计往来余额） */
   totalAmount: moneyDtoSchema(),
   /** 税额合计快照 = Σ行税额（折前）；折前价税合计 = totalAmount + discountAmount */
   taxTotal: moneyDtoSchema(),
@@ -114,7 +114,7 @@ export const SalesOrderDtoSchema = z.object({
   updatedAt: z.string(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
-  /** 已退数量（退货单聚合，D7："已退 X 件"；仅详情返回） */
+  /** 已退数量（退货单聚合，C6："已退 X 件"；仅详情返回） */
   returnedQty: moneyDtoSchema().optional(),
   /** 开票参考（仅详情返回，服务端 invoiceReference 派生不落库，前后端同源）：
    *  netAmount + taxAmount ≡ amountWithTax（≡ 应收）；无优惠 = 行快照直取，
@@ -272,7 +272,7 @@ export const SalesCancelSchema = z.object({
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 
-// 开票标记（D11 标记终版，2026-10-08）：一个布尔位即全部——true 已开票 / false 未开票。
+// 开票标记（C8 开票参考）：一个布尔位即全部——true 已开票 / false 未开票。
 // 轻量专径不动单据其余字段（与金额链解耦，改单不冲正不重出）
 export const SalesInvoiceUpdateSchema = z.object({
   id: z.number().int(),
@@ -284,7 +284,7 @@ export type SalesInvoiceUpdateDto = z.infer<typeof SalesInvoiceUpdateSchema>;
 export const SalesIdSchema = z.object({ id: z.number().int() });
 export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 
-// ---------------- 最近成交价参考（开单单价格下拉，3.3，2026-09-24） ----------------
+// ---------------- 最近成交价参考（开单单价格下拉，3.2，2026-09-24） ----------------
 
 // 口径：仅 completed 单（cancelled 交易未发生不参与；两态化后无草稿态）；取"该客户×该商品"
 // 最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 为折后成交价（实付口径）。
@@ -354,12 +354,12 @@ export const salesContracts = {
     body: SalesCancelSchema,
     response: z.object({ success: z.literal(true) }),
   }),
-  /** 开票补录（D11）：只改发票三字段，乐观锁防并发；作废单不可补录 */
+  /** 开票补录（C8）：只改发票三字段，乐观锁防并发；作废单不可补录 */
   salesInvoiceUpdate: defineEndpoint('POST', '/sale/invoice-update', {
     body: SalesInvoiceUpdateSchema,
     response: SalesOrderDtoSchema,
   }),
-  /** 开票清单（D11）：服务端组好的交接文本（明细行净额折算 + 抬头四要素 + 合计核对），前端复制发会计 */
+  /** 开票清单（C8）：服务端组好的交接文本（明细行净额折算 + 抬头四要素 + 合计核对），前端复制发会计 */
   salesInvoiceSheet: defineEndpoint('POST', '/sale/invoice-sheet', {
     body: SalesIdSchema,
     response: z.object({ text: z.string() }),
@@ -377,7 +377,7 @@ export const salesContracts = {
 };
 
 // ---------------------------------------------------------------------------
-// 销售退货（3.3 / 5.2 / C5；2026-10-10 灵活退货模型定稿）：退货单是完全独立单据，
+// 销售退货（3.2 / 5.2 / C5；2026-10-10 灵活退货模型定稿）：退货单是完全独立单据，
 // 原单关联纯辅助（带数快捷方式，带出后行可删可改可增）——原售/已退余量不再是硬拦截，
 // 超出时服务端返回 RETURN_QTY_EXCEEDED 业务码、前端确认后带 confirmOverReturn 重提，
 // 放行 + 操作日志留痕"超额退货"（库存/钱两条守恒律不依赖原单：退了就是事实，账跟着
@@ -423,7 +423,7 @@ export const SaleReturnDtoSchema = z.object({
   customerId: z.number().nullable(),
   customerName: z.string().nullable(),
   status: z.enum(['completed', 'cancelled']),
-  /** 退款金额合计 = Σ行(金额 + 税额)，价税合计口径（恒现结：收退款在系统外完成，系统只记金额） */
+  /** 退款金额合计 = Σ行(金额 + 税额)，价税合计口径（收退款在系统外完成，系统只记金额） */
   returnAmount: moneyDtoSchema(),
   /** 退货日期（业务日期可补录，2026-10-09 对齐销售 saleDate；列表日期窗按此过滤） */
   returnDate: z.string(),

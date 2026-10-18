@@ -170,7 +170,7 @@ export class CatalogService {
   }
 
   async brandDelete(id: number, operator: JwtUserPayload, ip: string) {
-    // 规则 F2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）
+    // 规则 D2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）
     const refCount = await this.prisma.product.count({ where: { brandId: BigInt(id) } });
     if (refCount > 0) {
       throw new BizException(
@@ -266,7 +266,7 @@ export class CatalogService {
   }
 
   async unitDelete(id: number, operator: JwtUserPayload, ip: string) {
-    // 规则 F2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）
+    // 规则 D2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）
     const refCount = await this.prisma.product.count({ where: { unitId: BigInt(id) } });
     if (refCount > 0) {
       throw new BizException(

@@ -82,7 +82,7 @@ export function buildDeliveryNoteTask(
   pos = withOffset(MARGIN_X_MM, 21, ox, oy);
   lodop.ADD_PRINT_TABLE(pos.top, pos.left, `${bodyW}mm`, '94mm', lineTableHtml(d));
 
-  // 合计行：有整单优惠三段（货款合计→优惠→应收）、无优惠单段；大写按应收（D8 同口径）
+  // 合计行：有整单优惠三段（货款合计→优惠→应收）、无优惠单段；大写按应收（C7 同口径）
   lodop.SET_PRINT_STYLE('Bold', 1);
   pos = withOffset(MARGIN_X_MM, 116, ox, oy);
   const totalLeft =
@@ -93,7 +93,7 @@ export function buildDeliveryNoteTask(
   pos = withOffset(PAGE_W_MM - MARGIN_X_MM - bodyW * 0.38, 116, ox, oy);
   lodop.ADD_PRINT_TEXT(pos.top, pos.left, `${bodyW * 0.38}mm`, '6mm', `大写：${toCapitalAmount(d.totalAmount)}`);
 
-  // 脚注：签字位 / 制单（2026-10-04 恒现结精简：结算方式不再落库展示）
+  // 脚注：签字位 / 制单（结算方式不在此单据展示）
   lodop.SET_PRINT_STYLE('Bold', 0);
   pos = withOffset(MARGIN_X_MM, 126, ox, oy);
   const footer = `经手人签字：______________　　制单：${d.creatorName}`;

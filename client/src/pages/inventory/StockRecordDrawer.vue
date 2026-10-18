@@ -9,7 +9,7 @@ import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import { usePagination } from '@/composables/use-pagination';
 import { recordLinkOf } from './record-link';
 
-/** 商品流水抽屉（3.4，2026-10-12 定稿）：实时库存操作列下钻单商品出入库流水——
+/** 商品流水抽屉（3.3，2026-10-12 定稿）：实时库存操作列下钻单商品出入库流水——
  *  库存行的核心追问「这个数怎么来的」就地回答，免跨页查；流水列表页保留全局审计
  *  视角（跨商品查一类动作），两视角并存。只读查看走抽屉形态（需求通用规范）。
  *  单号链接跳对应单据详情整页（新页签，抽屉保持开合不动）。 */

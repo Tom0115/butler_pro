@@ -19,7 +19,7 @@ const GROUP_LABELS: Record<GroupBy, string> = {
   customer: '按客户',
 };
 
-/** 销售报表（3.6）：日/商品/客户维度。2026-10-04 精简：成本/毛利与支付方式维度随资金域/成本体系退役。 */
+/** 销售报表（3.6）：日/商品/客户维度；无成本/毛利/支付方式维度。 */
 const range = ref<[string, string]>([
   dayjs().startOf('month').format('YYYY-MM-DD'),
   dayjs().format('YYYY-MM-DD'),

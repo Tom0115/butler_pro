@@ -14,10 +14,9 @@ import { dec } from '../../common/utils/money.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 报损报溢（REQUIREMENTS 3.4 库存调整）：管理员手工 ± 数量 + 原因（破损/过期/赠品/失窃）
+ * 报损报溢（REQUIREMENTS 3.3 库存调整）：管理员手工 ± 数量 + 原因（破损/过期/赠品/失窃）
  * + 备注，走 changeStock（B1 唯一入口）产生 adjust 流水，无独立调整单表（5.3 未设）。
- * 原因与说明合并写入流水 remark 便于追溯；报损超现有库存被 changeStock 默认拦截
- * （v1 禁止负库存，规则 D2）。
+ * 原因与说明合并写入流水 remark 便于追溯；报损致负库存不拦截（允许为负，见 C2）。
  */
 @Injectable()
 export class InventoryAdjustService {

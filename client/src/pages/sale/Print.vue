@@ -12,7 +12,7 @@ import { DELIVERY_OFFSET_KEY } from '@/utils/print/print';
 defineOptions({ name: 'SalePrint' });
 
 /**
- * 送货单打印（3.3）：二联二等分压感纸 241mm×140mm，浏览器打印（@page 自定义纸张，
+ * 送货单打印（3.2）：二联二等分压感纸 241mm×140mm，浏览器打印（@page 自定义纸张，
  * 页边距 0），支持上下/左右偏移微调（存 localStorage）。二次击击由打印机完成。
  * 打开自动弹出打印对话框；未出库的单据不可打印。
  * 2026-09-28 起本页为打印降级渲染器（C-Lodop 服务在时入口走静默打印不经此页）；
@@ -127,7 +127,7 @@ function doPrint() {
           </tr>
         </tbody>
       </table>
-      <!-- 整单优惠单（D8）：货款合计（折前）→ 优惠 → 应收（折后净额），大写按应收；无优惠保持单段 -->
+      <!-- 整单优惠单（C7）：货款合计（折前）→ 优惠 → 应收（折后净额），大写按应收；无优惠保持单段 -->
       <div class="dn-total">
         <span v-if="cmpMoney(d.discountAmount, '0') > 0">
           货款合计：{{ money(sumText(d.totalAmount, d.discountAmount)) }}　优惠：-{{

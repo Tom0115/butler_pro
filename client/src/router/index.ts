@@ -17,7 +17,7 @@ declare module 'vue-router' {
     tabKey?: string;
     /** 不入页签、不入 KeepAlive 缓存（如 /dev 演示页） */
     hideTab?: boolean;
-    /** PartnerForm 专用：客户表单形态（2026-10-04 供应商形态随采购域退役，保留联合类型兼容历史页签） */
+    /** PartnerForm 专用：客户表单形态（无供应商形态，保留联合类型兼容历史页签） */
     kind?: 'customer' | 'supplier';
   }
 }

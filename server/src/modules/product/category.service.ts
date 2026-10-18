@@ -20,7 +20,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 /**
  * 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6）。
  * 唯一性由 DB 部分唯一索引兜底（一级名全局唯一 / 非一级名同父唯一）；
- * 深度封顶与防环由服务层在建档/移动时强校验；删除保护：有子分类不可删（F2）。
+ * 深度封顶与防环由服务层在建档/移动时强校验；删除保护：有子分类不可删（D2）。
  */
 @Injectable()
 export class CategoryService {
@@ -223,7 +223,7 @@ export class CategoryService {
   }
 
   async delete(id: number, operator: JwtUserPayload, ip: string) {
-    // 规则 F2：有子分类不可删（先清子类）；被商品引用不可删（DB 外键 RESTRICT 兜底）
+    // 规则 D2：有子分类不可删（先清子类）；被商品引用不可删（DB 外键 RESTRICT 兜底）
     const childCount = await this.prisma.category.count({ where: { parentId: BigInt(id) } });
     if (childCount > 0) {
       throw new BizException(

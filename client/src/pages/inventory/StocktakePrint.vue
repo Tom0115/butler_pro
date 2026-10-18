@@ -8,7 +8,7 @@ import { PrintPaperCss } from '@/components/ui/print-paper-css';
 defineOptions({ name: 'StocktakePrint' });
 
 /**
- * 盘点表打印（3.4，M5 遗留补齐）：A4 版式，带出账面数，实盘/差异列留白供纸面手工填写；
+ * 盘点表打印（3.3，M5 遗留补齐）：A4 版式，带出账面数，实盘/差异列留白供纸面手工填写；
  * 已确认的盘点单打印后实盘/差异列为记录值。
  */
 

@@ -5,7 +5,7 @@ import { partnerApi } from '@/api/partner';
 import { toastSuccess } from '@/api/toast';
 
 /** 客户表单值（除名称外全部可空，见 REQUIREMENTS 5.7 customers 表）
- *  2026-10-04 精简：初始欠款/信用额度随资金域退役；供应商形态随采购域退役。 */
+ *  无供应商形态；无初始欠款/信用额度（期初欠款在资金域录入）。 */
 export interface PartnerFormValues {
   name: string;
   contact: string;

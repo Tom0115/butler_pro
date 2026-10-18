@@ -316,7 +316,7 @@ const { mutate: batchStatusMutate } = useMutation({
   },
 });
 
-// ---- 删除：确认后提交；有流水/库存的商品由服务端按 F2 跳过并回报 ----
+// ---- 删除：确认后提交；有流水/库存的商品由服务端按 D2 跳过并回报 ----
 const { mutate: batchDeleteMutate } = useMutation({
   mutationFn: (input: ProductBatchIdsDto) => productApi.productBatchDelete(input),
   onSuccess: (r) => {
@@ -399,8 +399,8 @@ async function onUpdatePrice(
   await updatePriceAsync({ id: row.id, field, from: row[field], value });
 }
 
-// ---- 编辑态参考（2026-10-16）：进入编辑态拉价格历史（与详情抽屉同 queryKey 共享缓存），
-// popover 展示该字段最近一次调价；成交参考用「上次调价」而非成本/毛利（成本体系已退役） ----
+// ---- 编辑态参考：进入编辑态拉价格历史（与详情抽屉同 queryKey 共享缓存），
+// popover 展示该字段最近一次调价；成交参考用「上次调价」而非成本/毛利（不做成本体系） ----
 const editingPrice = ref<{ rowId: number; field: 'sale' | 'purchase' } | null>(null);
 const priceHistoryQuery = useQuery({
   queryKey: computed(() => ['product', 'price-history', editingPrice.value?.rowId ?? null]),

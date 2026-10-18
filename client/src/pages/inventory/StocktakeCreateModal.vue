@@ -6,7 +6,7 @@ import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'StocktakeCreateModal' });
 
-/** 新建盘点单弹窗（3.4/A8）：范围 = 全部启用商品 / 按分类。确认生成后 emit created(id)
+/** 新建盘点单弹窗（3.3/A2）：范围 = 全部启用商品 / 按分类。确认生成后 emit created(id)
  *  供宿主直达详情整页（2026-10-12 建单直达动线） */
 defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: []; created: [id: number] }>();

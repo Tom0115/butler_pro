@@ -36,7 +36,7 @@ import { SaleHoldService } from './sale-hold.service.js';
 import { SaleReturnService } from './sale-return.service.js';
 
 /**
- * 销售端点（3.3）：
+ * 销售端点（3.2）：
  * 查看与开单/退货 = sale.pos；作废（单据与无单退货）= sale.void（铁律 10）。
  * 挂单四径（2026-10-16）= sale.pos 共享池（老板挂、员工取）。
  */
@@ -61,7 +61,7 @@ export class SaleController {
     return this.sale.creatorOptions();
   }
 
-  // 最近成交价参考（开单单价格下拉，3.3）：读侧随开单走 sale.pos；消费的是售价非成本，无 cost 过滤
+  // 最近成交价参考（开单单价格下拉，3.2）：读侧随开单走 sale.pos；消费的是售价非成本，无 cost 过滤
 
   @Post('last-price')
   @RequirePermissions('sale.pos')
@@ -140,7 +140,7 @@ export class SaleController {
     return this.sale.cancel(dto, operator, req.ip ?? '');
   }
 
-  // 开票补录 / 开票清单（D11）：随单据编辑走 sale.pos（店员可录，与编辑单据同权）
+  // 开票补录 / 开票清单（C8）：随单据编辑走 sale.pos（店员可录，与编辑单据同权）
 
   @Post('invoice-update')
   @RequirePermissions('sale.pos')

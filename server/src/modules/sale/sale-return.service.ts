@@ -26,11 +26,11 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 销售退货（REQUIREMENTS 3.3 / 5.2 / C5；2026-10-10 灵活退货模型 + 列表对齐销售定稿）：
+ * 销售退货（REQUIREMENTS 3.2 / 5.2 / C5；灵活退货模型，列表对齐销售）：
  * - 退货单是完全独立单据：原单关联纯辅助（带数快捷方式），原售/已退余量不再是硬拦截——
  *   首提超退返回 RETURN_QTY_EXCEEDED 业务码，前端确认后带 confirmOverReturn 重提放行，
  *   操作日志留痕"超额退货"。依据：库存 = Σ流水 与 退款 = Σ行金额 两条守恒律都不依赖
- *   原单（退了就是事实，账跟着事实走）；原单行 FOR UPDATE 锁随硬拦一并退役
+ *   原单（退了就是事实，账跟着事实走）；原单行 FOR UPDATE 锁随硬拦一并取消
  *   （B7：无硬拦即无 check-then-act 需要锁防线）
  * - 无单退货不限管理员（sale.pos 即开）；原单已作废仍硬拦（挂作废单无业务语义）
  * - 明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，与销售自定义行
@@ -42,7 +42,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  *   searchText 当时形态 + 档案 searchText 现在形态含拼音），两段式反查吃 trgm GIN
  * - 单事务：建单/编辑 + 逐品回库存（商品 id 序防死锁）；原销售单不改状态，"本单已退
  *   X 件"由本表按商品聚合（自定义行不计件）
- * - 恒现结（2026-10-04 精简）：退款在系统外完成，系统只记金额
+ * - 退款在系统外完成，系统只记金额（结算方式取 settlement，赊账计客户往来余额）
  * - 字段对齐销售单（2026-10-09）：returnDate 业务日期可补录、printed 凭证打印状态、
  *   明细商品身份快照（行创建时点定格，档案改名不回填）
  */

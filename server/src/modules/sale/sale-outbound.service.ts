@@ -5,10 +5,10 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { neg } from '../../common/utils/money.js';
 
 /**
- * 销售出库管道（REQUIREMENTS D1/B1）：
- * 逐商品（id 序）扣库存（sale_out，不足拦截 D2）。
+ * 销售出库管道（REQUIREMENTS C1/B1）：
+ * 逐商品（id 序）扣库存（sale_out；库存允许为负不拦截，见 C2）。
  * 调用方处于自己的事务内；开单出库与改单冲正重出共用本管道。
- * 2026-10-04 精简：移动加权成本体系退役，不再锁商品行读均价、不写成本快照。
+ * 无成本体系：不锁商品行读均价、不写成本快照。
  */
 
 type Tx = Prisma.TransactionClient;
