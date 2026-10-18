@@ -2,6 +2,7 @@
 
 > 原 AGENTS 9.9 全文迁入（2026-09-22 分层拆分）。**编号沿用旧制**——代码注释里的「坑⑳ / 9.9 ㉛」
 > 即本文件对应编号（9.9 = 本文件）；⑮⑰ 为旧框架时期条目已删、⑭ 已改写为框架无关教训。
+> 标题带「已退役」标记 = 消费面（组件/依赖）已从代码删除、或根因已结构性根治——保留供考古，但不进 AGENTS 坑索引。
 > 按域分组、组内新→旧；踩新坑回写到对应组**顶部**，并在 AGENTS.md 坑索引补一行。
 > 回写格式：症状 / 根因 / 处置（/ 教训）四段式，说清「什么信号 → 什么根因 → 怎么处置」。
 
@@ -63,7 +64,7 @@
 - 根因：pwsh 捕获/回显子进程 stdout 时按控制台代码页（GBK）解码 UTF-8 字节，错位只发生在显示/管道层；git 对象库里存的字节不受影响（实测 `-m` 中文提交落库为正确 UTF-8）
 - 处置：判断数据是否真坏用字节级验证——Git Bash 原生管道 `git log -1 --format=%s | od -A x -t x1z`（不经 pwsh，字节原样通过）；确认显示乱码后直接忽略，禁止据此 amend/重写本来就好的提交
 
-**㉒ ZCode 内嵌浏览器（IAB）无法对 AG Grid 单元格做 locator 点击/键入（2026-09-06，冒烟工具限制）**
+**㉒ 自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）——一律走 evaluate 合成事件链（2026-09-06 起多次复现，冒烟工具限制；下方补充含 AG Grid/EntryTable 时期原始记录，物种已退役）**
 
 - 症状：Playwright locator 对 AG Grid 内 input 的 click/fill/type 全部 3s 超时（登录页普通输入框正常）；cua.type 对中文无效（IME 组合）
 - 处置：GUI 冒烟用 URL 直跳 + `domSnapshot()` 验证渲染与数据；点击用 `cua.click` 坐标路径（配合截图定位）；POS 键盘流（回车选首条、行内打字）的自动化验证交给项目 Playwright（e2e/，跑真 Chromium），内嵌浏览器只做"页面可达 + 数据渲染"级冒烟
@@ -115,7 +116,7 @@
 - 预防：契约包重建（dist 变更）后顺手重启 server（它 require 的是编译产物）；同规则适用于 client
 
 
-## 前端（Vue / naive / AG Grid / EntryTable / ProTable）
+## 前端（Vue / naive / ProTable）
 
 **68 ProTable 首启列宽基线用 canvas 量宽却不校验字体是否可用——webfont 未就绪时静默回退后备字体，同码跨跑列宽差 8px、整表文字重影（2026-10-17 sale-list 34032px 视觉 flake 定位）**
 
@@ -235,7 +236,7 @@
 - 处置：EntrySuggestLayer Teleport 到 body + fixed（坐标 = 锚格视口 rect，无容器换算，useSuggest 删掉 wrapEl 选项与 scrollTop 换算）；纵向「锚格正下方优先 + 比较制上翻」——下方放得下完整候选高即下方展开；放不下且上方显著更宽（≥ 最低可视高 且 ≥ 下方 + FLIP_BIAS_ROWS=2 行高）才上翻（层底贴锚格顶）——绝对阈值版只在「下方连表头+2 行都放不下」才翻，"下方挤成两三行缝、上方完整 6 条"不翻，层内滚动画廊体验差（用户实测反馈）；两侧都极矮整层放空间大的一侧、绝不骑上锚格；capture 监听 window scroll，**层内滚动（↑↓ 的 scrollIntoView）必须排除**否则每次方向键层被关掉，滚动命中即 closeSuggest（在途响应按竞态序号丢弃）；关闭后的重开走「点击即候选」——鼠标点击非空 suggest 格立即重搜展开（onCellClick 等 nextTick 让激活落定，键盘落格不触发：移动 ≠ 查看意图）；--et-* token 断链在层内自声明（㉛ 同款）；wrap 的 position:relative 与 visibleBoundsOf 随旧架构删除
 - 教训：①需求里「不覆盖」要先问清覆盖的宾语——「不盖锚格」与「不盖任何格」是两个量级的约束（前者 classic combobox 即可满足，后者要改空间来源）；②fixed 浮层的滚动滞后不必硬追，退场是零成本标准解；③teleport 出组件子树的浮层，token/继承链逐项核对，且 e2e 里 offsetTop 等容器坐标断言全部作废、改视口 rect 差值断言
 
-**㊴ 候选层可视边界按裁剪祖先交集计——页面级滚动宿主下 wrap 会膨胀越界（2026-09-22，POS 实测「只容一行 + 挡格」）**
+**㊴ 候选层可视边界按裁剪祖先交集计——页面级滚动宿主下 wrap 会膨胀越界（2026-09-22，POS 实测「只容一行 + 挡格」；已退役 2026-10-18：visibleBoundsOf 随㊵旧架构移除）**
 
 - 症状：POS 滚到下部后末行搜商品，候选层只露一行高的缝、且压住下方行；另一形态是上翻后层顶伸进视口外被裁掉一截
 - 根因：EntryTable 布局契约是「表格内滚」（wrap 即可视边界），但 POS 经 DocShell 把表格放进了页面级滚动容器（n-scrollbar）——height:100% 链断、wrap 随内容膨胀（= 340 + 行数×34），rect 底端远在折线外；computeSuggestStyle 拿 wrap rect 当边界，把屏幕外空间算进「下方/上方可用」，层被放进折线外由 n-scrollbar 裁掉
@@ -243,14 +244,14 @@
 - 教训：绝对定位浮层的「可用空间」永远按真实裁剪链算，不能假设宿主遵循布局契约——交集是通用式：契约宿主退化成 wrap 自身，非契约宿主自动正确
 - 注（2026-09-22 晚）：候选层已迁移 body+fixed 架构（㊵），本条的 visibleBoundsOf 随旧架构退役；「可用空间按真实裁剪链算」的教训由㊵的视口钳制语义延续
 
-**㊳ 候选下拉吸顶表头三连坑：padding 天窗漏行、collapse 丢边框、scrollIntoView 不避让 sticky（2026-09-22，EntrySuggestLayer 修复）**
+**㊳ 候选层吸顶表头三连坑：padding 天窗漏行、collapse 丢边框、scrollIntoView 不避让 sticky（2026-09-22，EntrySuggestLayer 修复；2026-10-18 措辞去物种化，修复码现存 ProSuggestLayer）**
 
 - 症状：候选下拉层内滚动时行从表头上方的缝里透出来（「表头有缝隙」）；表头下无分隔线、行滚入后糊成一片；键盘 ↑↓ 后高亮行滚进表头底下被盖住看不见
 - 根因：三个独立缺陷叠加——①滚动容器自带 `padding: 4px 0` 而 th 是 `sticky; top: 0`，sticky 参照滚动视口边框盒，padding 顶带就是「天窗」，行从缝里穿出；②`border-collapse: collapse` 下 sticky 表头丢边框（主表坑同源——separate + border-spacing: 0 才保），且 th 根本没写 border-bottom；③`scrollIntoView({ block: 'nearest' })` 不感知 sticky 元素，高亮行停进表头底下——主表自己的滚动容器早有 `scroll-padding` 避让，候选层漏设
 - 处置：滚动容器表格形态零 padding（列表形态无 sticky 不受影响、保留呼吸感）；`separate + border-spacing: 0` + th 底线；`scroll-padding-top: var(--et-sg-th-h)`——表头高走 TS 常量 SG_TH_H 内联绑定为 CSS 变量单源（主表 IDX_COL_WIDTH → --et-idx-w 同款配方），use-suggest 高度估算同源
 - 教训：凡「sticky 表头 + 层内滚动」的容器，三项检查缺一不可——滚动容器零纵向 padding、separate 边框、scroll-padding 避让；主表格的骨架纪律要跟着每个新滚动容器走，复制了表格样式不等于复制了骨架
 
-**㊲ 滚动容器内的绝对定位层滚动后整体错位 scrollTop、溢出不被裁剪、不随内容滚动（2026-09-21 发现，EntryTable 候选下拉）**
+**㊲ 滚动容器内的绝对定位层滚动后整体错位 scrollTop、溢出不被裁剪、不随内容滚动（2026-09-21 发现，EntryTable 候选下拉；已退役 2026-10-18：wrap 绝对定位层随㊵旧架构移除，教训通用）**
 
 - 症状：候选下拉在表格滚动后位置整体偏移一个 scrollTop（判定说上翻/下方展开、画出来却在别处），层底溢出滚动容器可视区不被裁剪（盖到表格外区域或被页面层容器裁掉），滚动表格时层钉死原地不跟随输入格；scrollTop=0 时一切正常——所有不滚动的走查与 e2e 全绿掩盖了它（d67c421 对同症状修的是上翻判定数学，没修中，真根因在此）
 - 根因：层是 `.entry-table-wrap`（overflow:auto）内的 `position:absolute`，但 wrap 没声明 `position:relative`——绝对定位的包含块取"最近的 positioned 祖先"，实际落在外层 `.entry-table-root`（relative）上。use-suggest 的 top/left 按"视口坐标 + 滚动量"的内容坐标计算，这套数学以包含块 = 滚动容器为前提；包含块在外时内容坐标被按根坐标解释（差值恰为 scrollTop/scrollLeft），且 CSS 规则上包含块在滚动容器之外的 abs 后代不参与该容器的滚动与裁剪
@@ -297,21 +298,21 @@
 - 另：被拖行的坐标必须在滚动容器的**可视区**内——折叠区里的行真实事件与合成事件都打不到（elementFromPoint 返回的是盖在上面的其他元素），先 `scrollTop=0` 或 `scrollIntoView`
 - 排查利器：给实例 options 的 onUpdate/onEnd/onSort/onMove 包一层计数日志，一次拖拽立刻看出断在哪一环
 
-**㉛ NPopover teleport 浮层拿不到组件根上的 CSS 变量 + var() 引用拼错变量名，同症"静默透明"（2026-09-18 发现，EntryTable 配置面板）**
+**㉛ NPopover teleport 浮层拿不到组件根上的 CSS 变量 + var() 引用拼错变量名，同症"静默透明"（2026-09-18 发现，EntryTable 配置面板；已退役 2026-10-18：token 上提 :root 静态注入已根治，--et-* 消费面消失）**
 
 - 症状：面板里引用 `var(--et-*)` 的样式全部静默降级——分隔线显示为黑色（border-color 落到 currentColor）、拖拽高亮底色透明（背景消失）、悬停变色失效；全程无报错、typecheck/lint 全绿
 - 根因（两层叠加）：①CSS 自定义属性沿 **DOM 树**继承、与组件树无关——NPopover 内容 teleport 到 body，面板子树不在组件根（`.entry-table-root`）之内，根上声明的 `--et-*` 全部不可见；旧实现的主色插入线 `background: var(--et-primary)`（无 fallback）因此一直是透明的，此前无人发现。②新加的拖拽高亮写了 `var(--et-primary-bg)`，而组件当时声明的浅主色 token 是 `--et-row-hover`（该变量 2026-09-22 起更名 `--et-highlight-bg`——主表行悬停换中性灰新语义，浅蓝高亮语义归新名）——拼错变量名与 teleport 断链是同一种表现（guaranteed-invalid → initial 值）
 - 处置：变量声明选择器写成 `.entry-table-root, .col-settings-panel` 两根共享（面板内容是本组件模板节点，teleport 后仍带 scoped 属性，规则与变量都生效）；浮层内引用优先给字面量 fallback（`var(--color-primary, #1677ff)` 形态）
 - 教训：往 teleport 类组件（popover/modal/drawer 浮层）里写样式，先问"这个 DOM 节点的祖先链上有没有变量声明者"，没有就把声明提升/共享到浮层根节点；排查"颜色没生效"先 `getComputedStyle(el).getPropertyValue('--var')` 看 computed 值、再 dump `document.styleSheets` 里解析后的 rule cssText，比反复改样式猜快
 
-**㉚ EntryTable 拖宽列后表格不出横向滚动条、重置缩不回——min-width 沿 flex 链传染撑大滚动容器（2026-09-18 修复）**
+**㉚ 拖宽列后表格不出横向滚动条、重置缩不回——min-width 沿 flex 链传染撑大滚动容器（2026-09-18 EntryTable 发现并修复；2026-10-18 措辞去物种化，修复码 contain: inline-size 现存 ProTable）**
 
 - 症状：表头手柄把任一列拖宽到超出容器后，表格不出横向滚动条，超宽内容被最外层 `overflow:hidden` 静默裁掉；双击重置后表格也缩不回去；宽屏下刚拖一点整表就变宽（弹性列不吸收增量）
 - 根因（两层叠加，DOM 逐级测量实锤）：①表格 min-width（8ad5130 引入）成为滚动容器 `.entry-table-wrap` 的内在宽度来源，沿"页面根 = main（row flex）的 flex item（`min-width:auto`，自动最小尺寸 = 内容 min-content）"链把整条 flex 链撑到与表格同宽——wrap 自己永远不比表格窄，`overflow:auto` 无从生效；演示页根节点缺全站页根宽度契约（`w-full`/`flex-1`，product List/ListShell/FormShell 都有）时必现。②`minColumnWidth` 对弹性列取"当前渲染宽"回灌进 min-width 形成正反馈：渲染宽本身是被 min-width 撑出来的产物，再喂回去就把撑大的宽度固化（重置失效）
 - 处置：滚动容器加 **`contain: inline-size`**（行向尺寸包含，内在宽度按"无内容"计，不再向祖先传染；附带 layout containment 不影响容器内 absolute 定位的候选下拉，wrap 本就 `position:relative`）；min-width 语义改为"各列定义宽之和，弹性/百分比列按 60px 下限，仅拖拽中的列取实时值"（无回路、幂等）；演示页根节点补 `w-full`
 - 教训：给 `overflow:auto` 滚动容器的内容设 min-width 时，必须确认容器的内在宽度不参与祖先布局——flex item 的自动最小尺寸会把内容宽度一路传染到布局根，链上任一环 `min-width:0`（或容器 `contain: inline-size`）可断；阻断点选在组件自身而非要求每个消费方记得补 `min-w-0`。min-width 这类"下界"计算只允许引用声明值（列定义宽/覆盖值/常量下限），禁止引用会被它自己影响的测量值（渲染宽）——下界算式引用输出即正反馈
 
-**㉙ EntryTable 悬停/激活切换 span ↔ input 时文字跳动（2026-09-16 修复）**
+**㉙ EntryTable 悬停/激活切换 span ↔ input 时文字跳动（2026-09-16 修复；已退役 2026-10-18：EntryTable 退役且 ProTable 无 span↔input 切换，留作通用教训）**
 
 - 症状：鼠标移入/移出可编辑格，文字上下跳 1px；右对齐的数量/单价列更明显——悬停时文字从右侧跳到左侧，修了对齐后又整段"消失"
 - 根因（三个独立问题叠加，均由截图像素级比对实锤）：①**`<input height:100%>` 的文字比同字体同行高的 span/div 低 1px**——Chrome 对输入框内部再做一次垂直居中，其像素吸附与普通块不同，且与 line-height 设成多少无关（22.4/33/34/normal 全部低 1px）；只有 `height:auto`（输入框高度 = 自身行盒，交给外层 flex 居中）才与 span 逐像素重合；②Chromium UA 样式给 `input/textarea/select/button` 写死 **`text-align: start`**，td 上的 `text-align:right` 不会被继承；③input 作 flex 子项的**自动最小宽度 = 固有宽度（size=20，约 170px）**，`flex:1` 在 100px 窄列里照样溢出 td 被 `overflow:hidden` 裁掉——文字左对齐时只表现为"往左跳"，右对齐后直接推出可视区
@@ -339,14 +340,14 @@
 - 处置（SideNav.vue）：NScrollbar 上补 `flex-1 min-h-0` 显式约束在剩余空间；rail 外移用 Tailwind 任意变体设 CSS 变量 `[&_.n-scrollbar-rail--vertical--right]:[--n-scrollbar-rail-right-vertical-right:-6px]`（rail 定位/宽度全走 `--n-scrollbar-*` 变量，元素自身变量优先于从 wrapper 内联样式继承的值，无需 important；公开 NScrollbar 不声明 `verticalRailStyle` prop，传了只会落到 wrapper 的 HTML 属性上）
 - 教训：改 flex 子项 overflow 时先想 flexbox 隐式最小尺寸（min-height: auto 只在 visible 时生效）；定制 naive 内部元素优先找它暴露的 CSS 变量而不是 hard-cover 类选择器
 
-**㉓ DataTable 表格 DOM 完整但视觉一片空白——ag-grid-vue3 不给挂载 div 默认宽高（2026-09-06，商品列表发现）**
+**㉓ DataTable 表格 DOM 完整但视觉一片空白——ag-grid-vue3 不给挂载 div 默认宽高（2026-09-06，商品列表发现；已退役 2026-10-18：DataTable 组件与 ag-grid 三依赖已删）**
 
 - 症状：商品列表（及所有用 DataTable 的页面）表格区域空白，但 `domSnapshot()` 里表头/行/分页全在、数据正常；测量 `.ag-root-wrapper` 高度为 0——v33+ Theming API 布局里表头与行容器都是绝对定位内容，被 `overflow: hidden` 的零高度根节点整体裁掉
 - 根因：主题 CSS `.ag-root-wrapper.ag-layout-normal { height: 100% }` 依赖挂载 div 有确定高度，内部无任何在流内容可撑开；**ag-grid-vue3 封装不给挂载 div 任何默认宽高**——`<ag-grid-vue>` 不传样式则挂载 div 高度塌陷为 0
 - 处置：DataTable.vue 模板给 `<ag-grid-vue>` 显式 `style="width: 100%; height: 100%"`（Vue 默认 inheritAttrs 透传到挂载 div；autoHeight 模式不受影响——100% 相对 auto 高度父级解析为内容高度）
 - 教训：跨框架封装层迁移时，框架包的隐式行为（封装组件默认样式/默认 props）必须用"渲染产物对比"验证，不能只对照自家 CSS；AG Grid v33+ Theming API 的高度契约 = 必须有一条到挂载 div 的确定高度链
 
-**㉑ AG Grid Vue 行内可编辑控件必须 Options API `methods.refresh` 返回 true（2026-09-06）**
+**㉑ AG Grid Vue 行内可编辑控件必须 Options API `methods.refresh` 返回 true（2026-09-06；已退役 2026-10-18：AG Grid 三依赖已删）**
 
 - 症状：可编辑行表格（POS 开单等）里函数式 renderer 渲染的输入框，任意格 patch 触发行刷新后被销毁重建，打字丢焦点
 - 根因：AG Grid 对无 refresh 的 cell renderer 一律销毁重建；Vue SFC `<script setup>` 组件的方法不在 options 上，AG Grid 包装层探测不到
@@ -370,7 +371,7 @@
 - 根因：仍是坑①的 Vite 模块图损坏；HMR 增量更新把新旧模块拼出不一致的依赖图，运行时缺标识符
 - 处置：重启 client dev server 即愈（必要时删 node_modules/.vite）。**重构 import 之后页面报"xxx is not defined"而静态检查全绿 = 先重启 dev server，不要排查代码**
 
-**⑯ AG Grid 新 columnDefs 会重置运行时列宽，持久化必须渲染期合并（2026-09-06，DataTable 落地时发现）**
+**⑯ AG Grid 新 columnDefs 会重置运行时列宽，持久化必须渲染期合并（2026-09-06，DataTable 落地时发现；已退役 2026-10-18：AG Grid 三依赖已删）**
 
 - 症状：gridReady 时 `applyColumnState` 恢复的列宽，在任意一次父组件重渲染（TanStack Query refetch → 业务列数组重建）后被静默重置回列定义值；且重置本身触发 `columnResized(finished=true)` 事件，把重置后的宽度**回写 localStorage 污染持久化数据**（首次复验时 140 被打回 90 并落盘）
 - 根因：AG Grid 应用新 columnDefs 时按列定义重建列状态，此前经 api/事件设置的运行时宽度不保留；"ready 时点一次性应用 + 每次渲染重建配置对象"天然冲突
