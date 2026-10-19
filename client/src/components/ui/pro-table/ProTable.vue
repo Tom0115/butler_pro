@@ -1,15 +1,16 @@
 <script setup lang="ts" generic="Row extends ProRow">
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
 import { NCheckbox, NPagination } from 'naive-ui';
 import UiIcon from '../ui-icon/UiIcon.vue';
 import ProSuggestLayer from './ProSuggestLayer.vue';
 import ColumnSettingsPanel from './ColumnSettingsPanel.vue';
-import { sanitizeMoneyInput } from '@/utils/money-input';
-import { writeCell, alignClass, isBaselineBlank, isBaselineValue } from './cell';
+import { alignClass } from './cell';
 import { isStatic, useActiveCell } from './use-active-cell';
 import { useSuggest } from './use-suggest';
 import { useTableEngine } from './use-table-engine';
 import { useColumnLayout } from './use-column-layout';
+import { useCellEditing } from './use-cell-editing';
+import { createCellView } from './cell-view';
 import type {
   ProCellError,
   ProColumn,
@@ -269,7 +270,7 @@ const {
     resetColumns: engine.resetColumns,
   },
   data: () => props.data,
-  cellText,
+  cellText: () => cellText,
   tableEl,
   wrapEl,
   leadWidthPx,
@@ -327,216 +328,52 @@ const {
   movePrev: cell.movePrev,
 });
 
-// 激活格最近合法值：decimal 列"纯非法字符击键拒绝"的恢复目标；激活时重置、每次接受的输入后更新
-let lastValid = '';
-watch(cell.activeCell, (a) => {
-  if (a) lastValid = String(a.rowObj[a.key] ?? '');
-});
-
 // 正在编辑的列被隐藏（面板勾掉）：立即退出编辑态——restoreValue 回填原值，候选随激活态清空关闭
 watchEffect(() => {
   const a = cell.activeCell.value;
   if (a && isEntry && !visibleColumns.value.some((c) => c.key === a.key)) cell.clearActive();
 });
 
-// ---------------- 校验失败标记（entry）----------------
+// ---------------- 校验与编辑域（entry；状态机/键盘流走 use-cell-editing）----------------
 
-// 存活标记副本：props 是受控输入（保存失败标一批、成功清空），「输入即消」是交互衍生的显示
-// 衰减——两者不能同置一处（撤下不该让消费方买单），组件内拷贝后自行衰减
-const liveCellErrors = ref<Record<string, string>>({});
-watch(
-  () => props.cellErrors,
-  (list) => {
-    const o: Record<string, string> = {};
-    for (const e of list ?? []) o[`${e.row}:${e.key}`] = e.message ?? '';
-    liveCellErrors.value = o;
+const {
+  cellErrorOf,
+  onCellInput,
+  onCellKeydown,
+  onCellClick,
+  onCellKeydownEscape,
+  onCellBlur,
+} = useCellEditing<Row>({
+  data: () => props.data,
+  visibleColumns: () => visibleColumns.value,
+  fixedRows: props.fixedRows === true,
+  cellErrors: () => props.cellErrors,
+  cell: {
+    activeCell: cell.activeCell,
+    activate: cell.activate,
+    clearActive: cell.clearActive,
+    moveNext: cell.moveNext,
+    movePrev: cell.movePrev,
+    moveVertical: cell.moveVertical,
+    moveAdjacent: cell.moveAdjacent,
   },
-  { immediate: true },
-);
-// 行集合长度变化（增/删行）即全清：标记按行下标锚定，增删后下标平移、错位即误导
-watch(
-  () => props.data.length,
-  () => {
-    liveCellErrors.value = {};
+  suggest: {
+    sgOpen,
+    onCellInput: onSuggestCellInput,
+    onCellClick: onSuggestCellClick,
+    onSuggestKeydown,
+    isSuggestEditing,
+    closeSuggest,
   },
-);
+  emitCellChange: (info) => emit('cell-change', info),
+  emitCopyRowAbove: (index) => emit('copy-row-above', index),
+});
 
-function cellErrorOf(rowIndex: number, key: string): string | undefined {
-  const k = `${rowIndex}:${key}`;
-  return k in liveCellErrors.value ? liveCellErrors.value[k] || '' : undefined;
-}
-
-// ---------------- 单元格输入 / 键盘 / 失焦（entry）----------------
-
-// decimal 列输入期净化：全角数字/千分位逗号/杂字符收敛为打字中间态（规则与 MoneyInput 同源）。
-// 纯非法字符击键（全选后敲字母）拒绝本次输入、恢复最近合法值——"本格只认数字"的标准反馈；
-// 显式删除到空是明确意图不受影响。写行无条件执行（净化结果即写入值——无 v-model 的手写值
-// 通道里，"值未被污染"也必须落行）。返回 false = 本次输入被吞（调用方即止）
-function sanitizeDecimalInput(e: Event, row: Row, col: ProColumn): boolean {
-  const el = e.target as HTMLInputElement;
-  const s = sanitizeMoneyInput(el.value);
-  if (s === '' && el.value !== '') {
-    writeCell(row, col.key, lastValid);
-    el.value = lastValid;
-    return false;
-  }
-  writeCell(row, col.key, s);
-  if (s !== el.value) el.value = s;
-  lastValid = s;
-  return true;
-}
-
-// 单元格输入统一入口（编排）：写值（input 无 v-model，写值收口在此——IME 组合中不写不触发，
-// compositionend 后浏览器补发的 input 事件落最终值）→ decimal 净化（吞键即止）→ 撤校验标记
-// → 候选搜索 → onChange 行内联动 + 表级 cell-change
-function onCellInput(e: Event, row: Row, ri: number, col: ProColumn) {
-  if ((e as InputEvent).isComposing) return;
-  if (col.inputMode === 'decimal') {
-    if (!sanitizeDecimalInput(e, row, col)) return;
-  } else {
-    writeCell(row, col.key, (e.target as HTMLInputElement).value);
-  }
-  emit('cell-change', { row, index: ri, key: col.key, value: row[col.key] });
-  // 该格收到有效输入：撤下校验失败标记（吞键拒绝/组合中不撤——值没变标记仍成立）
-  delete liveCellErrors.value[`${ri}:${col.key}`];
-  onSuggestCellInput(e, row, ri, col);
-  col.onChange?.(row, ri);
-}
-
-// Ctrl+D 复制上一行：仅空行受理——"空" = 所有可见列原值为空**或等于列声明的 emptyDefault
-// 回退基线**（基线相等走 isBaselineValue 数值比较，与基线视同空家族同源——字符串裸比
-// 会被归一形态骗过漏判）。已有任何实际录入/搜索词都拒绝（覆盖是危险操作），第 0 行无
-// 上一行无操作。字段级克隆归消费方（行内非列状态与行唯一键只有消费方知道）
-function requestCopyAbove(rowIndex: number) {
-  if (rowIndex <= 0) return;
-  const cur = props.data[rowIndex];
-  if (!cur) return;
-  const isEmpty = visibleColumns.value.every((c) => {
-    const v = cur[c.key];
-    if (v == null || String(v).trim() === '') return true;
-    return isBaselineValue(c, String(v));
-  });
-  if (!isEmpty) return;
-  emit('copy-row-above', rowIndex);
-  // 整行被抄入 = 该行旧标记全部失效，同步撤下（抄入走 Object.assign 不触发单格 input；
-  // 抄来的值若仍有问题，下一次保存会重标）
-  for (const k of Object.keys(liveCellErrors.value)) {
-    if (k.startsWith(`${rowIndex}:`)) delete liveCellErrors.value[k];
-  }
-}
-
-// Enter/Tab 跳格与方向键导航（候选列表开着或搜索在途时先交给候选逻辑处理）。修饰键纪律：
-// Ctrl/Alt/Meta 不劫持（Ctrl+D 例外，须在修饰键守卫前拦截——浏览器默认是收藏书签）；
-// IME 组合态不跳格；Shift 例外（Shift+Tab 反向、←→ 选区判定依赖 Shift 语义）
-function onCellKeydown(e: KeyboardEvent, rowIndex: number, col: ProColumn) {
-  if (e.isComposing) return;
-  if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === 'd' || e.key === 'D')) {
-    e.preventDefault();
-    // 固定行文档禁抄行：把另一商品的数抄进本行是误操作高发路径，拦截且不外抛
-    if (!props.fixedRows) requestCopyAbove(rowIndex);
-    return;
-  }
-  if (e.ctrlKey || e.altKey || e.metaKey) return;
-  if (col.suggest && onSuggestKeydown(e)) return;
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    // 搜索流占用（搜索格的层开着/防抖在途）：←→ 归原生光标（用户在编辑搜索词）；
-    // openOnActivate 的常驻面板层例外（isSuggestEditing）——←→ 维持跳格
-    if (isSuggestEditing()) return;
-    const el = e.target as HTMLInputElement;
-    const left = e.key === 'ArrowLeft';
-    const hasSel = el.selectionStart !== el.selectionEnd;
-    const atEdge = hasSel || el.selectionStart === (left ? 0 : el.value.length);
-    if (!atEdge) return;
-    e.preventDefault();
-    cell.moveAdjacent(rowIndex, col.key, left ? -1 : 1);
-    return;
-  }
-  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-    e.preventDefault();
-    cell.moveVertical(rowIndex, col.key, e.key === 'ArrowDown' ? 1 : -1);
-    return;
-  }
-  if (e.key !== 'Enter' && e.key !== 'Tab') return;
-  e.preventDefault();
-  if (e.shiftKey && e.key === 'Tab') cell.movePrev(rowIndex, col.key);
-  else cell.moveNext(rowIndex, col.key);
-}
-
-// 单元格点击统一入口（entry）：激活 + suggest 格的「点击即候选」（非空格立即搜索重开）；
-// 键盘导航不走这里——跳格/↑↓ 落格不弹（移动≠查看）
-function onCellClick(row: Row, ri: number, col: ProColumn) {
-  if (!isEntry) return;
-  cell.activate(ri, col);
-  onSuggestCellClick(row, ri, col);
-}
-
-// Escape：候选列表开着先关列表，再按一次才离开编辑态
-function onCellKeydownEscape(e: KeyboardEvent) {
-  if (e.isComposing || e.key !== 'Escape') return;
-  if (sgOpen.value) {
-    closeSuggest();
-    return;
-  }
-  cell.clearActive();
-}
-
-// 编辑态输入框失焦（点击表格外）：回归原样。跳格时 activeCell 已切到新格，旧格 blur 不清状态。
-// 切浏览器标签/最小化（relatedTarget 空 + 页面失焦）不是"把焦点移到别处"——保持编辑态
-function onCellBlur(e: FocusEvent, rowIndex: number, col: ProColumn) {
-  if (e.relatedTarget === null && !document.hasFocus()) return;
-  const a = cell.activeCell.value;
-  if (a && a.row === rowIndex && a.key === col.key) cell.clearActive();
-}
-
-// ---------------- 展示 ----------------
-
-// 基线视同空（2026-10-05 第四面对齐）：列声明 baselineBlankWhen 的行上值=基线 → 按
-// 空呈现。三面在此收口：浏览文本、警示（零值/下限）、编辑初值（editValue 代理）；
-// 值层不动。比较含归一形态（cell.ts 单源）
-function cellText(row: Row, col: ProColumn): string {
-  if (isEntry && isBaselineBlank(col, row)) return '';
-  const v = row[col.key];
-  return col.format ? col.format(row) : v == null ? '' : String(v);
-}
-
-// 编辑初值对齐基线视同空：无效行的基线值进编辑态从空开始（假数据不上输入框）。
-// 代理对象走原生 v-model 语法（保留 IME 组合守卫）：读 = 门控值，写 = 直写行真值
-function editValue(row: Row, col: ProColumn): { value: string | null } {
-  const blank = isEntry && isBaselineBlank(col, row);
-  return {
-    get value() {
-      return blank ? '' : ((row[col.key] as string | null) ?? null);
-    },
-    set value(v: string | null) {
-      writeCell(row, col.key, v);
-    },
-  };
-}
-
-// 展示态 title：硬锁定格带归属说明；普通格全文兜底（列宽拖拽后看全）
-function displayTitle(row: Row, col: ProColumn): string | undefined {
-  const text = cellText(row, col);
-  if (isEntry && cell.isLockedCell(row, col)) {
-    return text ? `${text}\n（由档案带出，不可编辑）` : '由档案带出，不可编辑';
-  }
-  return text || undefined;
-}
-
-// 金额列零值警示（warnZero）：原值为 0 时浏览态染红（判原值不判显示文本，空白不标）；
-// 基线视同空不触发——红 0 是"真实录了 0"（赠品/漏价）的确认提示，无效行的基线不是决定
-function isZeroValue(row: Row, col: ProColumn): boolean {
-  if (!col.warnZero) return false;
-  if (isEntry && isBaselineBlank(col, row)) return false;
-  const v = row[col.key];
-  return v != null && v !== '' && Number(v) === 0;
-}
-
-// 低于下限警示（warnBelow）：谓词返回文案即染红（与零值同视觉通道），文案进 title；
-// 基线视同空同样豁免
-function warnBelowText(row: Row, col: ProColumn): string | null {
-  if (isEntry && isBaselineBlank(col, row)) return null;
-  return col.warnBelow?.(row) ?? null;
-}
+// 单元格展示派生（业务无关纯函数，见 cell-view.ts）
+const { cellText, editValue, displayTitle, isZeroValue, warnBelowText } = createCellView({
+  isEntry,
+  isLockedCell: (row, col) => cell.isLockedCell(row as Row, col),
+});
 
 // ---------------- 排序 / 选择 / 分页（display）----------------
 

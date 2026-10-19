@@ -22,7 +22,8 @@ export function useColumnLayout(options: {
   columns: ComputedRef<ProColumn[]>;
   engine: ColumnLayoutEngine;
   data: () => readonly unknown[];
-  cellText: (row: never, col: ProColumn) => string;
+  /** 取展示文本（惰性——调用点在拖宽/自适应期，晚于 setup） */
+  cellText: () => (row: never, col: ProColumn) => string;
   tableEl: Ref<HTMLTableElement | null>;
   wrapEl: Ref<HTMLDivElement | null>;
   leadWidthPx: ComputedRef<number>;
@@ -100,8 +101,9 @@ export function useColumnLayout(options: {
   // 自适应量宽的文本样本：表头 + 可见行的展示文本（slot 列消费方自理，仅表头）
   function contentTexts(col: ProColumn): string[] {
     const texts = [col.title];
+    const read = options.cellText();
     for (const r of options.data()) {
-      const t = options.cellText(r as never, col);
+      const t = read(r as never, col);
       if (t) texts.push(t);
     }
     return texts;
