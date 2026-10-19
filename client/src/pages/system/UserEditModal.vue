@@ -10,9 +10,10 @@ export interface UserEditTarget {
 </script>
 
 <script setup lang="ts">
-import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst, type FormItemRule } from 'naive-ui';
+import { NFormItem, NInput, NSelect, type FormItemRule } from 'naive-ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { systemApi } from '@/api/system';
+import ModalForm from '@/components/ui/ModalForm.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'UserEditModal' });
 
@@ -21,7 +22,6 @@ const props = defineProps<{ editing: UserEditTarget | null }>();
 const emit = defineEmits<{ close: [] }>();
 
 const queryClient = useQueryClient();
-const formRef = ref<FormInst | null>(null);
 const submitting = ref(false);
 
 const roleQuery = useQuery({
@@ -50,7 +50,6 @@ watch(
     formModel.password = '';
     formModel.roleId = editing.roleId;
     formModel.remark = editing.remark ?? '';
-    formRef.value?.restoreValidation();
   },
   { immediate: true },
 );
@@ -66,13 +65,8 @@ const passwordRules: FormItemRule[] = [
 ];
 const roleRule: FormItemRule = { required: true, type: 'number', message: '请选择角色', trigger: 'change' };
 
-async function handleOk(): Promise<boolean> {
-  if (!props.editing) return false;
-  try {
-    await formRef.value?.validate();
-  } catch {
-    return false;
-  }
+async function handleOk(): Promise<void> {
+  if (!props.editing) return;
   submitting.value = true;
   try {
     if (props.editing.id) {
@@ -95,9 +89,8 @@ async function handleOk(): Promise<boolean> {
     }
     emit('close');
     void queryClient.invalidateQueries({ queryKey: ['system', 'users'] });
-    return true;
   } catch {
-    return false; // 业务错误已由拦截器统一提示
+    // 业务错误已由拦截器统一提示
   } finally {
     submitting.value = false;
   }
@@ -105,98 +98,76 @@ async function handleOk(): Promise<boolean> {
 </script>
 
 <template>
-  <n-modal
+  <modal-form
     :show="!!editing"
-    preset="card"
     :title="editing?.id ? `编辑用户：${editing.username}` : '新增用户'"
-    style="width: 460px"
+    :width="460"
+    :label-width="76"
+    :model="formModel"
+    :loading="submitting"
     @update:show="(v: boolean) => !v && emit('close')"
+    @confirm="handleOk"
   >
-    <n-form
-      ref="formRef"
-      :model="formModel"
-      label-placement="left"
-      :label-width="76"
-      :show-require-mark="true"
+    <n-form-item
+      v-if="editing?.id"
+      label="用户名"
     >
-      <n-form-item
-        v-if="editing?.id"
-        label="用户名"
-      >
-        <n-input
-          :value="editing.username"
-          disabled
-        />
-      </n-form-item>
-      <n-form-item
-        v-else
-        label="用户名"
-        path="username"
-        :rule="usernameRules"
-      >
-        <n-input
-          v-model:value="formModel.username"
-          placeholder="登录账号"
-        />
-      </n-form-item>
-      <n-form-item
-        label="姓名"
-        path="name"
-        :rule="nameRule"
-      >
-        <n-input v-model:value="formModel.name" />
-      </n-form-item>
-      <n-form-item
-        v-if="!editing?.id"
-        label="初始密码"
-        path="password"
-        :rule="passwordRules"
-      >
-        <n-input
-          v-model:value="formModel.password"
-          type="password"
-          show-password-on="click"
-        />
-      </n-form-item>
-      <n-form-item
-        label="角色"
-        path="roleId"
-        :rule="roleRule"
-      >
-        <n-select
-          v-model:value="formModel.roleId"
-          :options="roleOptions"
-          placeholder="选择角色"
-        />
-      </n-form-item>
-      <n-form-item
-        label="备注"
-        path="remark"
-      >
-        <n-input
-          v-model:value="formModel.remark"
-          type="textarea"
-          :rows="2"
-          :maxlength="200"
-        />
-      </n-form-item>
-    </n-form>
-    <template #footer>
-      <div class="flex justify-end gap-2">
-        <n-button
-          :disabled="submitting"
-          @click="emit('close')"
-        >
-          取消
-        </n-button>
-        <n-button
-          type="primary"
-          :loading="submitting"
-          @click="handleOk"
-        >
-          确认
-        </n-button>
-      </div>
-    </template>
-  </n-modal>
+      <n-input
+        :value="editing.username"
+        disabled
+      />
+    </n-form-item>
+    <n-form-item
+      v-else
+      label="用户名"
+      path="username"
+      :rule="usernameRules"
+    >
+      <n-input
+        v-model:value="formModel.username"
+        placeholder="登录账号"
+      />
+    </n-form-item>
+    <n-form-item
+      label="姓名"
+      path="name"
+      :rule="nameRule"
+    >
+      <n-input v-model:value="formModel.name" />
+    </n-form-item>
+    <n-form-item
+      v-if="!editing?.id"
+      label="初始密码"
+      path="password"
+      :rule="passwordRules"
+    >
+      <n-input
+        v-model:value="formModel.password"
+        type="password"
+        show-password-on="click"
+      />
+    </n-form-item>
+    <n-form-item
+      label="角色"
+      path="roleId"
+      :rule="roleRule"
+    >
+      <n-select
+        v-model:value="formModel.roleId"
+        :options="roleOptions"
+        placeholder="选择角色"
+      />
+    </n-form-item>
+    <n-form-item
+      label="备注"
+      path="remark"
+    >
+      <n-input
+        v-model:value="formModel.remark"
+        type="textarea"
+        :rows="2"
+        :maxlength="200"
+      />
+    </n-form-item>
+  </modal-form>
 </template>

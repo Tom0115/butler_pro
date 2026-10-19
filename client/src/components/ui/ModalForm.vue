@@ -55,7 +55,9 @@ watch(
   },
   { immediate: true },
 );
-const displayTitle = computed(() => props.title || cachedTitle.value);
+// show 为 false 时始终用缓存标题：宿主常在关闭瞬间把 editing 置 null，title 会回落成
+// 别的文案（如"新增用户"）或空串；离场动画期间必须保持打开时的标题。
+const displayTitle = computed(() => (props.show ? props.title : cachedTitle.value));
 
 // 每次打开复位校验态：宿主不必再持 formRef 手写 restoreValidation
 watch(

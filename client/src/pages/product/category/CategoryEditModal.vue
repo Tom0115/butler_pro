@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
+import { NFormItem, NInput, NSelect } from 'naive-ui';
+import ModalForm from '@/components/ui/ModalForm.vue';
 import type { CategorySavePayload } from './use-category-actions';
 defineOptions({ name: 'CategoryEditModal' });
 
@@ -28,20 +29,18 @@ const emit = defineEmits<{
 /** 上级下拉的哨兵值：0 = 无（作为一级大类） */
 const NO_PARENT = 0;
 
-const formRef = ref<FormInst | null>(null);
 const formModel = reactive<{ name: string; parentSelect: number }>({
   name: '',
   parentSelect: NO_PARENT,
 });
 
-// 打开时灌入当前行
+// 打开时灌入当前行（校验态由 ModalForm 打开时复位）
 watch(
   () => props.editing,
   (e) => {
     if (!e) return;
     formModel.name = e.name;
     formModel.parentSelect = e.parentId ?? NO_PARENT;
-    formRef.value?.restoreValidation();
   },
 );
 
@@ -50,85 +49,49 @@ const parentSelectOptions = computed(() => [
   ...props.parentOptions.map((p) => ({ label: p.name, value: p.id })),
 ]);
 
-// 关闭离场动画期间 editing 已变 null，title 若随之清空会让 card header 高度塌陷；
-// 缓存最近一次非空载荷供 title 使用
-const lastEditing = ref<CategoryEditing>(null);
-watch(
-  () => props.editing,
-  (e) => {
-    if (e) lastEditing.value = e;
-  },
-  { immediate: true },
-);
-const title = computed(() => (lastEditing.value?.id ? '编辑分类' : '新建分类'));
+// 关闭离场动画期间 title 由 ModalForm 缓存，宿主不再维护 lastEditing
+const title = computed(() => (props.editing?.id ? '编辑分类' : '新建分类'));
 
-async function handleOk(): Promise<boolean> {
-  if (!props.editing) return false;
-  try {
-    await formRef.value?.validate();
-  } catch {
-    return false; // 校验失败保持弹窗
-  }
+function handleOk() {
+  if (!props.editing) return;
   emit('confirm', {
     id: props.editing.id,
     parentId: formModel.parentSelect === NO_PARENT ? null : formModel.parentSelect,
     name: formModel.name,
   });
-  return true;
 }
 </script>
 
 <template>
-  <n-modal
+  <modal-form
     :show="!!editing"
-    preset="card"
     :title="title"
-    style="width: 420px"
+    :width="420"
+    :label-width="88"
+    :model="formModel"
+    :loading="saving"
+    :confirm-text="confirmText"
     @update:show="(v: boolean) => !v && emit('cancel')"
+    @confirm="handleOk"
   >
-    <n-form
-      ref="formRef"
-      :model="formModel"
-      label-placement="left"
-      :label-width="88"
-      :show-require-mark="true"
+    <n-form-item
+      label="分类名称"
+      path="name"
+      :rule="{ required: true, message: '请输入分类名称', trigger: 'blur' }"
     >
-      <n-form-item
-        label="分类名称"
-        path="name"
-        :rule="{ required: true, message: '请输入分类名称', trigger: 'blur' }"
-      >
-        <n-input
-          v-model:value="formModel.name"
-          :maxlength="50"
-        />
-      </n-form-item>
-      <n-form-item
-        label="上级分类"
-        path="parentSelect"
-      >
-        <n-select
-          v-model:value="formModel.parentSelect"
-          :options="parentSelectOptions"
-        />
-      </n-form-item>
-    </n-form>
-    <template #footer>
-      <div class="flex justify-end gap-2">
-        <n-button
-          :disabled="saving"
-          @click="emit('cancel')"
-        >
-          取消
-        </n-button>
-        <n-button
-          type="primary"
-          :loading="saving"
-          @click="handleOk"
-        >
-          {{ confirmText }}
-        </n-button>
-      </div>
-    </template>
-  </n-modal>
+      <n-input
+        v-model:value="formModel.name"
+        :maxlength="50"
+      />
+    </n-form-item>
+    <n-form-item
+      label="上级分类"
+      path="parentSelect"
+    >
+      <n-select
+        v-model:value="formModel.parentSelect"
+        :options="parentSelectOptions"
+      />
+    </n-form-item>
+  </modal-form>
 </template>

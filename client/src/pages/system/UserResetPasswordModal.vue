@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { NButton, NForm, NFormItem, NInput, NModal, type FormInst, type FormItemRule } from 'naive-ui';
+import { NFormItem, NInput, type FormItemRule } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { UserDto } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
+import ModalForm from '@/components/ui/ModalForm.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'UserResetPasswordModal' });
 
@@ -11,16 +12,14 @@ const props = defineProps<{ target: UserDto | null }>();
 const emit = defineEmits<{ close: [] }>();
 
 const queryClient = useQueryClient();
-const formRef = ref<FormInst | null>(null);
 const newPassword = ref('');
 
-// 重置密码弹窗：不清理会残留上一次输入的密码
+// 重置密码弹窗：不清理会残留上一次输入的密码（校验态由 ModalForm 打开时复位）
 watch(
   () => props.target,
   (target) => {
     if (!target) return;
     newPassword.value = '';
-    formRef.value?.restoreValidation();
   },
   { immediate: true },
 );
@@ -39,68 +38,40 @@ const { mutateAsync: resetAsync, isPending: submitting } = useMutation({
   },
 });
 
-async function handleOk(): Promise<boolean> {
-  if (!props.target) return false;
-  try {
-    await formRef.value?.validate();
-  } catch {
-    return false;
-  }
+async function handleOk(): Promise<void> {
+  if (!props.target) return;
   try {
     await resetAsync({ id: props.target.id, newPassword: newPassword.value });
-    return true;
   } catch {
-    return false;
+    // 业务错误已由拦截器统一提示
   }
 }
 </script>
 
 <template>
-  <n-modal
+  <modal-form
     :show="!!target"
-    preset="card"
     :title="`重置密码：${target?.username ?? ''}`"
-    style="width: 420px"
+    :width="420"
+    :label-width="64"
+    :model="{ newPassword }"
+    :loading="submitting"
     @update:show="(v: boolean) => !v && emit('close')"
+    @confirm="handleOk"
   >
     <p style="color: var(--bp-warning); margin: 0 0 12px">
       重置后用户下次登录须修改密码。
     </p>
-    <n-form
-      ref="formRef"
-      :model="{ newPassword }"
-      label-placement="left"
-      :label-width="64"
-      :show-require-mark="true"
+    <n-form-item
+      label="新密码"
+      path="newPassword"
+      :rule="passwordRules"
     >
-      <n-form-item
-        label="新密码"
-        path="newPassword"
-        :rule="passwordRules"
-      >
-        <n-input
-          v-model:value="newPassword"
-          type="password"
-          show-password-on="click"
-        />
-      </n-form-item>
-    </n-form>
-    <template #footer>
-      <div class="flex justify-end gap-2">
-        <n-button
-          :disabled="submitting"
-          @click="emit('close')"
-        >
-          取消
-        </n-button>
-        <n-button
-          type="primary"
-          :loading="submitting"
-          @click="handleOk"
-        >
-          确认
-        </n-button>
-      </div>
-    </template>
-  </n-modal>
+      <n-input
+        v-model:value="newPassword"
+        type="password"
+        show-password-on="click"
+      />
+    </n-form-item>
+  </modal-form>
 </template>
