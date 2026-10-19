@@ -48,6 +48,7 @@ declare module 'vue' {
     ProTable: typeof import('./src/components/ui/pro-table/ProTable.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    RowActions: typeof import('./src/components/ui/RowActions.vue')['default']
     SearchBar: typeof import('./src/components/ui/SearchBar.vue')['default']
     SearchBarFilters: typeof import('./src/components/ui/SearchBarFilters.vue')['default']
     SearchInput: typeof import('./src/components/ui/SearchInput.vue')['default']

@@ -9,7 +9,6 @@ import {
   NButton,
   NCheckbox,
   NDatePicker,
-  NDropdown,
   NSelect,
   NTag,
 } from 'naive-ui';
@@ -25,6 +24,7 @@ import { salesApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
+import RowActions from '@/components/ui/RowActions.vue';
 import { usePagination } from '@/composables/use-pagination';
 import {
   DATE_SHORTCUT_OPTIONS,
@@ -390,6 +390,22 @@ function onMoreSelect(row: ProRow, key: string | number) {
   else if (key === 'void') onCancel(row.id as number);
 }
 
+function rowActionsOf(row: ProRow) {
+  const r = row as SalesOrderDto;
+  return [
+    { key: 'view', label: '查看', onClick: () => openDetail(r.id) },
+    { key: 'edit', label: '修改', show: r.canEdit, onClick: () => router.push(`/sale/pos?edit=${r.id}`) },
+    { key: 'print', label: '打印', show: r.status === 'completed', onClick: () => onPrint(r.id) },
+    {
+      key: 'copy',
+      label: '复制开单',
+      show: r.status === 'cancelled',
+      title: '按此单明细重开一张新单',
+      onClick: () => router.push(`/sale/pos?copyFrom=${r.id}`),
+    },
+  ];
+}
+
 function onInvoiceToggle(row: ProRow) {
   const r = row as SalesOrderDto;
   invoiceMutate({
@@ -689,61 +705,11 @@ const columns = computed<ProColumn[]>(() => [
         <!-- .stop：操作列按钮不触发行点击主从。已出库 = 查看/修改/打印 + 更多（开票/作废）；
              作废行 = 查看/复制开单（错单作废重开场景——真实动作平铺不藏菜单；详情页
              复制开单同口径放行作废单） -->
-        <span
-          class="inline-flex items-center gap-2"
-          @click.stop
-        >
-          <n-button
-            text
-            type="primary"
-            size="small"
-            @click="openDetail(row.id)"
-          >
-            查看
-          </n-button>
-          <n-button
-            v-if="row.canEdit"
-            text
-            type="primary"
-            size="small"
-            @click="router.push(`/sale/pos?edit=${row.id}`)"
-          >
-            修改
-          </n-button>
-          <n-button
-            v-if="row.status === 'completed'"
-            text
-            type="primary"
-            size="small"
-            @click="onPrint(row.id)"
-          >
-            打印
-          </n-button>
-          <n-button
-            v-if="row.status === 'cancelled'"
-            text
-            type="primary"
-            size="small"
-            title="按此单明细重开一张新单"
-            @click="router.push(`/sale/pos?copyFrom=${row.id}`)"
-          >
-            复制开单
-          </n-button>
-          <n-dropdown
-            v-if="moreOptionsOf(row).length > 0"
-            trigger="click"
-            :options="moreOptionsOf(row)"
-            @select="(key: string | number) => onMoreSelect(row, key)"
-          >
-            <n-button
-              text
-              type="primary"
-              size="small"
-            >
-              更多
-            </n-button>
-          </n-dropdown>
-        </span>
+        <row-actions
+          :actions="rowActionsOf(row)"
+          :more="moreOptionsOf(row)"
+          @more-select="(key: string | number) => onMoreSelect(row, key)"
+        />
       </template>
     </pro-table>
 
