@@ -3,7 +3,7 @@
 // ①单头 ②明细 ProTable + 合计条（2026-10-07 doc-table 退役，统一唯一表格物种） ③金额区（收据式左 420px，与开单页结算区同起点）
 // ④双栏（开票信息｜关联退货单）+ 底部操作栏（编辑/打印/开票/退货/作废，口径与列表行内一致）
 defineOptions({ name: 'SaleDetail' });
-import { NButton, NTag, NSpin } from 'naive-ui';
+import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   SALES_ORDER_STATUS_NAMES,
@@ -17,7 +17,7 @@ import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
 import { cmpMoney, sumText } from '@/utils/money';
-import DocShell from '@/components/shells/DocShell.vue';
+import DocDetailShell from '@/components/shells/DocDetailShell.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProSummarySegment } from '@/components/ui/pro-table';
 import { SALES_STATUS_COLOR } from './constants';
@@ -71,6 +71,15 @@ const grossAmount = computed(() =>
 const hasTax = computed(() => detail.value != null && cmpMoney(taxTotalText.value, '0') > 0);
 const hasReturned = computed(
   () => detail.value != null && cmpMoney(detail.value.returnedQty ?? '0', '0') > 0,
+);
+
+const showActions = computed(
+  () =>
+    detail.value != null &&
+    ((detail.value.canCancel && canVoid) ||
+      detail.value.status === 'completed' ||
+      detail.value.status === 'cancelled' ||
+      detail.value.canEdit),
 );
 
 // ---- 操作（与列表行内同口径：作废仅管理员；编辑/开票 canEdit；打印/退货 completed） ----
@@ -141,15 +150,14 @@ async function onCopySheet() {
 </script>
 
 <template>
-  <doc-shell
-    content-class="px-5 pt-5 pb-6"
-    actions-align="end"
+  <doc-detail-shell
+    :loading="isFetching"
+    :error="isError"
+    back-path="/sale/list"
+    :actions-visible="showActions"
   >
-    <!-- 全幅单据页（2026-10-08 用户定稿：居中卡片 max-w-doc 退役，内容撑满内容区，
-         分区靠分割线不再靠卡片框） -->
-    <div v-if="detail">
-      <!-- ① 单头（2026-10-08 定稿：制单时间并入信息行、作废原因展示随原因录入退役） -->
-      <section class="px-6 py-4">
+    <template #header>
+      <template v-if="detail">
         <div class="flex flex-wrap items-center gap-x-[36px] gap-y-2.5">
           <span class="text-[20px] font-semibold leading-none tabular-nums">{{ detail.orderNo }}</span>
           <n-tag
@@ -182,85 +190,80 @@ async function onCopySheet() {
             <span class="tabular-nums">{{ detail.createdAt }}</span>
           </span>
         </div>
-      </section>
-
-      <!-- ② 明细 + 合计条（ProTable display 最小配置；合计与旧焊接条同值：数量/金额/税额 + 本单已退 X 件注记）。
-           表区封顶正好 9 行（同列表底窗口径）——超长单金额区/开票信息仍一屏可达，表内滚动 -->
-      <section class="border-t border-(--tbl-border) px-6 py-4">
-        <div class="detail-items-cap">
-          <pro-table
-            row-key="id"
-            caption="销售明细"
-            :columns="itemColumns"
-            :data="detail.items ?? []"
-            :loading="isFetching"
-            :column-settings="false"
-            :show-index="true"
-            :pagination="false"
-            :summary="itemSummary"
-            summary-label="合计"
-            :summary-note="hasReturned ? `本单已退 ${qtyText(detail.returnedQty!)} 件` : undefined"
-          >
-            <template #discountRate="{ row }">
-              <span
-                class="tabular-nums"
-                :class="{ 'text-weak': row.discountRate === 100 }"
-              >{{ row.discountRate }}%</span>
-            </template>
-            <template #taxRate="{ row }">
-              <span
-                class="tabular-nums"
-                :class="{ 'text-weak': row.taxRate === 0 }"
-              >{{ row.taxRate }}%</span>
-            </template>
-            <template #taxAmount="{ row }">
-              <span
-                class="tabular-nums"
-                :class="{ 'text-weak': row.taxRate === 0 }"
-              >{{ money(row.taxAmount) }}</span>
-            </template>
-          </pro-table>
-        </div>
-      </section>
-
-      <!-- ③ 金额区（2026-10-08 定稿：与开单页同序 原价→优惠→应收合计→备注） -->
-      <section class="border-t border-(--tbl-border) px-6 py-4">
-        <div class="w-[420px]">
-          <div class="mt-2.5 flex items-baseline gap-3">
-            <span class="w-[84px] flex-none text-sm text-muted">原价</span>
-            <span class="tabular-nums">{{ money(grossAmount) }}</span>
-          </div>
-          <div
-            v-if="hasDiscount"
-            class="mt-2.5 flex items-baseline gap-3"
-          >
-            <span class="w-[84px] flex-none text-sm text-muted">优惠</span>
-            <span class="tabular-nums">−{{ money(detail.discountAmount) }}</span>
-          </div>
-          <div class="mt-2.5 flex items-baseline gap-3">
-            <span class="w-[84px] flex-none text-sm text-muted">应收合计</span>
-            <span class="text-3xl font-semibold leading-[1.2] tabular-nums">
-              {{ money(detail.totalAmount) }}
-            </span>
+      </template>
+    </template>
+    <template #items>
+      <template v-if="detail">
+        <pro-table
+          row-key="id"
+          caption="销售明细"
+          :columns="itemColumns"
+          :data="detail.items ?? []"
+          :loading="isFetching"
+          :column-settings="false"
+          :show-index="true"
+          :pagination="false"
+          :summary="itemSummary"
+          summary-label="合计"
+          :summary-note="hasReturned ? `本单已退 ${qtyText(detail.returnedQty!)} 件` : undefined"
+        >
+          <template #discountRate="{ row }">
             <span
-              v-if="hasTax"
-              class="text-xs text-muted"
-            >
-              （商品 {{ money(netAmount) }} ｜ 税钱 {{ money(taxTotalText) }}）
-            </span>
-          </div>
-          <div
-            v-if="detail.remark"
-            class="mt-2.5 flex items-baseline gap-3"
-          >
-            <span class="w-[84px] flex-none text-sm text-muted">备注</span>
-            <span>{{ detail.remark }}</span>
-          </div>
+              class="tabular-nums"
+              :class="{ 'text-weak': row.discountRate === 100 }"
+            >{{ row.discountRate }}%</span>
+          </template>
+          <template #taxRate="{ row }">
+            <span
+              class="tabular-nums"
+              :class="{ 'text-weak': row.taxRate === 0 }"
+            >{{ row.taxRate }}%</span>
+          </template>
+          <template #taxAmount="{ row }">
+            <span
+              class="tabular-nums"
+              :class="{ 'text-weak': row.taxRate === 0 }"
+            >{{ money(row.taxAmount) }}</span>
+          </template>
+        </pro-table>
+      </template>
+    </template>
+    <template #amount>
+      <template v-if="detail">
+        <div class="mt-2.5 flex items-baseline gap-3">
+          <span class="w-[84px] flex-none text-sm text-muted">原价</span>
+          <span class="tabular-nums">{{ money(grossAmount) }}</span>
         </div>
-      </section>
-
-      <!-- ④ 开票信息（2026-10-08 定稿：关联退货单区域下线，独占一行） -->
-      <section class="border-t border-(--tbl-border) px-6 py-4">
+        <div
+          v-if="hasDiscount"
+          class="mt-2.5 flex items-baseline gap-3"
+        >
+          <span class="w-[84px] flex-none text-sm text-muted">优惠</span>
+          <span class="tabular-nums">−{{ money(detail.discountAmount) }}</span>
+        </div>
+        <div class="mt-2.5 flex items-baseline gap-3">
+          <span class="w-[84px] flex-none text-sm text-muted">应收合计</span>
+          <span class="text-3xl font-semibold leading-[1.2] tabular-nums">
+            {{ money(detail.totalAmount) }}
+          </span>
+          <span
+            v-if="hasTax"
+            class="text-xs text-muted"
+          >
+            （商品 {{ money(netAmount) }} ｜ 税钱 {{ money(taxTotalText) }}）
+          </span>
+        </div>
+        <div
+          v-if="detail.remark"
+          class="mt-2.5 flex items-baseline gap-3"
+        >
+          <span class="w-[84px] flex-none text-sm text-muted">备注</span>
+          <span>{{ detail.remark }}</span>
+        </div>
+      </template>
+    </template>
+    <template #extra>
+      <template v-if="detail">
         <h4 class="mb-2.5 text-base font-semibold">
           开票信息
           <span
@@ -294,40 +297,9 @@ async function onCopySheet() {
             复制开票清单
           </span>
         </div>
-      </section>
-    </div>
-
-    <div
-      v-else-if="isError"
-      class="flex items-center justify-center gap-3 py-[80px] text-base text-weak"
-    >
-      单据不存在或已被删除
-      <n-button
-        size="small"
-        @click="router.push('/sale/list')"
-      >
-        返回列表
-      </n-button>
-    </div>
-    <div
-      v-else-if="isFetching"
-      class="flex justify-center py-[80px]"
-    >
-      <n-spin />
-    </div>
-
-    <!-- 底部操作栏（2026-10-08 修正）：容器级显隐——按钮条件取或（作废行的复制开单
-         2026-10-08 起也在其内），无任何可显按钮则整个 actions 区域不出 -->
-    <template
-      v-if="
-        detail &&
-          ((detail.canCancel && canVoid) ||
-            detail.status === 'completed' ||
-            detail.status === 'cancelled' ||
-            detail.canEdit)
-      "
-      #actions
-    >
+      </template>
+    </template>
+    <template #actions>
       <n-button
         v-if="detail?.canCancel && canVoid"
         type="error"
@@ -370,17 +342,5 @@ async function onCopySheet() {
         修改
       </n-button>
     </template>
-  </doc-shell>
+  </doc-detail-shell>
 </template>
-
-<style scoped>
-/* 明细表封顶（2026-10-08 定稿）：正好 9 行，与列表底窗同一口径——超长单（如 50 行
-   大单）金额区/开票信息仍一屏可达，表内滚动；直接给定值在 pt-root 上（撤它默认的
-   height:100%"容器给多高填多高"锚——宿主自身不定高时百分比封顶无效，内容会被
-   裁剪而非滚动，实测踩过） */
-.detail-items-cap :deep(.pt-root) {
-  height: auto;
-  /* (表头 + 9 行) × 40 + 合计条 36 + 表格岛边框 2 = 438 */
-  max-height: 438px;
-}
-</style>

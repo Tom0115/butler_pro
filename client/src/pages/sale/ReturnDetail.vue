@@ -3,7 +3,7 @@
 // 分割线分区——①单头 ②明细 ProTable + 合计条 ③金额区（退款金额大字 + 税钱拆分注记）
 // + 底部操作栏（打印退货凭证/作废）。页签以 fullPath 成签，KeepAlive 共享实例按路由参数重取
 defineOptions({ name: 'SaleReturnDetail' });
-import { NButton, NTag, NSpin } from 'naive-ui';
+import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { saleReturnApi } from '@/api/sales';
 import { toastSuccess, toastWarning } from '@/api/toast';
@@ -13,7 +13,7 @@ import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
 import { cmpMoney, subText, sumText } from '@/utils/money';
-import DocShell from '@/components/shells/DocShell.vue';
+import DocDetailShell from '@/components/shells/DocDetailShell.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProSummarySegment } from '@/components/ui/pro-table';
 import { returnItemColumns } from './panes/return-item-columns';
@@ -51,6 +51,12 @@ const itemSummary = computed<ProSummarySegment[]>(() => [
   { label: '金额', value: money(sumText(...(detail.value?.items ?? []).map((i) => i.amount))) },
   { label: '税额', value: money(taxTotal.value) },
 ]);
+
+const showActions = computed(
+  () =>
+    detail.value != null &&
+    (detail.value.canCancel || detail.value.canEdit || detail.value.status === 'completed'),
+);
 
 // ---- 操作：打印（completed 才有凭证意义；C-Lodop 双引擎对齐送货单，失败/不在降级
 // 开打印页，两条路径都回写打印状态）/ 编辑（2026-10-10 冲正重出）/ 作废（管理员） ----
@@ -98,13 +104,14 @@ function onCancel() {
 </script>
 
 <template>
-  <doc-shell
-    content-class="px-5 pt-5 pb-6"
-    actions-align="end"
+  <doc-detail-shell
+    :loading="isFetching"
+    :error="isError"
+    back-path="/sale/return-list"
+    :actions-visible="showActions"
   >
-    <div v-if="detail">
-      <!-- ① 单头 -->
-      <section class="px-6 py-4">
+    <template #header>
+      <template v-if="detail">
         <div class="flex flex-wrap items-center gap-x-[36px] gap-y-2.5">
           <span class="text-[20px] font-semibold leading-none tabular-nums">{{ detail.returnNo }}</span>
           <n-tag
@@ -151,88 +158,61 @@ function onCancel() {
             <span class="tabular-nums">{{ detail.createdAt }}</span>
           </span>
         </div>
-      </section>
-
-      <!-- ② 明细 + 合计条（display 最小配置；表区封顶 9 行同销售详情口径，表内滚动） -->
-      <section class="border-t border-(--tbl-border) px-6 py-4">
-        <div class="detail-items-cap">
-          <pro-table
-            row-key="id"
-            caption="退货明细"
-            :columns="itemColumns"
-            :data="detail.items"
-            :loading="isFetching"
-            :column-settings="false"
-            :show-index="true"
-            :pagination="false"
-            :summary="itemSummary"
-            summary-label="合计"
-          >
-            <template #taxRate="{ row }">
-              <span
-                class="tabular-nums"
-                :class="{ 'text-weak': row.taxRate === 0 }"
-              >{{ row.taxRate }}%</span>
-            </template>
-            <template #taxAmount="{ row }">
-              <span
-                class="tabular-nums"
-                :class="{ 'text-weak': row.taxRate === 0 }"
-              >{{ money(row.taxAmount) }}</span>
-            </template>
-          </pro-table>
-        </div>
-      </section>
-
-      <!-- ③ 金额区（与销售详情同构：退款金额大字 + 税钱拆分注记 + 备注） -->
-      <section class="border-t border-(--tbl-border) px-6 py-4">
-        <div class="w-[420px]">
-          <div class="mt-2.5 flex items-baseline gap-3">
-            <span class="w-[84px] flex-none text-sm text-muted">退款金额</span>
-            <span class="text-3xl font-semibold leading-[1.2] tabular-nums">
-              {{ money(detail.returnAmount) }}
-            </span>
+      </template>
+    </template>
+    <template #items>
+      <template v-if="detail">
+        <pro-table
+          row-key="id"
+          caption="退货明细"
+          :columns="itemColumns"
+          :data="detail.items"
+          :loading="isFetching"
+          :column-settings="false"
+          :show-index="true"
+          :pagination="false"
+          :summary="itemSummary"
+          summary-label="合计"
+        >
+          <template #taxRate="{ row }">
             <span
-              v-if="hasTax"
-              class="text-xs text-muted"
-            >
-              （商品 {{ money(netTotal) }} ｜ 税钱 {{ money(taxTotal) }}）
-            </span>
-          </div>
-          <div
-            v-if="detail.remark"
-            class="mt-2.5 flex items-baseline gap-3"
+              class="tabular-nums"
+              :class="{ 'text-weak': row.taxRate === 0 }"
+            >{{ row.taxRate }}%</span>
+          </template>
+          <template #taxAmount="{ row }">
+            <span
+              class="tabular-nums"
+              :class="{ 'text-weak': row.taxRate === 0 }"
+            >{{ money(row.taxAmount) }}</span>
+          </template>
+        </pro-table>
+      </template>
+    </template>
+    <template #amount>
+      <template v-if="detail">
+        <div class="mt-2.5 flex items-baseline gap-3">
+          <span class="w-[84px] flex-none text-sm text-muted">退款金额</span>
+          <span class="text-3xl font-semibold leading-[1.2] tabular-nums">
+            {{ money(detail.returnAmount) }}
+          </span>
+          <span
+            v-if="hasTax"
+            class="text-xs text-muted"
           >
-            <span class="w-[84px] flex-none text-sm text-muted">备注</span>
-            <span>{{ detail.remark }}</span>
-          </div>
+            （商品 {{ money(netTotal) }} ｜ 税钱 {{ money(taxTotal) }}）
+          </span>
         </div>
-      </section>
-    </div>
-
-    <div
-      v-else-if="isError"
-      class="flex items-center justify-center gap-3 py-[80px] text-base text-weak"
-    >
-      单据不存在或已被删除
-      <n-button
-        size="small"
-        @click="router.push('/sale/return-list')"
-      >
-        返回列表
-      </n-button>
-    </div>
-    <div
-      v-else-if="isFetching"
-      class="flex justify-center py-[80px]"
-    >
-      <n-spin />
-    </div>
-
-    <template
-      v-if="detail && (detail.canCancel || detail.canEdit || detail.status === 'completed')"
-      #actions
-    >
+        <div
+          v-if="detail.remark"
+          class="mt-2.5 flex items-baseline gap-3"
+        >
+          <span class="w-[84px] flex-none text-sm text-muted">备注</span>
+          <span>{{ detail.remark }}</span>
+        </div>
+      </template>
+    </template>
+    <template #actions>
       <n-button
         v-if="detail?.canCancel && canVoid"
         type="error"
@@ -254,14 +234,5 @@ function onCancel() {
         打印退货凭证
       </n-button>
     </template>
-  </doc-shell>
+  </doc-detail-shell>
 </template>
-
-<style scoped>
-/* 明细表封顶（与销售详情同一口径）：正好 9 行，超长单金额区仍一屏可达，表内滚动 */
-.detail-items-cap :deep(.pt-root) {
-  height: auto;
-  /* (表头 + 9 行) × 40 + 合计条 36 + 表格岛边框 2 = 438 */
-  max-height: 438px;
-}
-</style>

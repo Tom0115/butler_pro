@@ -21,6 +21,7 @@ declare module 'vue' {
     ColumnSettingsPanel: typeof import('./src/components/ui/pro-table/ColumnSettingsPanel.vue')['default']
     CustomerSelect: typeof import('./src/components/domain/CustomerSelect.vue')['default']
     DateRangeFilter: typeof import('./src/components/ui/DateRangeFilter.vue')['default']
+    DocDetailShell: typeof import('./src/components/shells/DocDetailShell.vue')['default']
     DocShell: typeof import('./src/components/shells/DocShell.vue')['default']
     FieldRow: typeof import('./src/components/ui/field-row/FieldRow.vue')['default']
     FormShell: typeof import('./src/components/shells/FormShell.vue')['default']
