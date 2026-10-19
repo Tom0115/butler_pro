@@ -528,7 +528,10 @@ const columns = computed<ProColumn[]>(() => [
           @search="applyFilters"
         />
       </div>
-      <search-bar-filters :open="advOpen" layout="col">
+      <search-bar-filters
+        :open="advOpen"
+        layout="col"
+      >
         <div class="flex flex-wrap items-center gap-x-8 gap-y-2.5">
           <field-row
             label="客户"

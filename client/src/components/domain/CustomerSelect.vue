@@ -24,7 +24,15 @@ const props = withDefaults(
      *  与 walkin 同改空值回显，不同时使用 */
     allOption?: boolean;
   }>(),
-  { enabled: true, includeDisabled: false, allowCreate: false, walkin: false, allOption: false },
+  {
+    value: undefined,
+    placeholder: undefined,
+    enabled: true,
+    includeDisabled: false,
+    allowCreate: false,
+    walkin: false,
+    allOption: false,
+  },
 );
 
 const emit = defineEmits<{ 'update:value': [value: number | undefined] }>();

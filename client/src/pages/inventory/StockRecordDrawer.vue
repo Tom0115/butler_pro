@@ -74,8 +74,12 @@ const columns: ProColumn[] = [
         v-if="product"
         class="mb-3 shrink-0"
       >
-        <div class="text-sm text-body">规格：{{ product.spec ?? '—' }}</div>
-        <div class="mt-0.5 text-xs text-faint tabular-nums">编码：{{ product.code || '—' }}</div>
+        <div class="text-sm text-body">
+          规格：{{ product.spec ?? '—' }}
+        </div>
+        <div class="mt-0.5 text-xs text-faint tabular-nums">
+          编码：{{ product.code || '—' }}
+        </div>
       </div>
       <pro-table
         v-model:page="page"

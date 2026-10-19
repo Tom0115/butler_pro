@@ -13,7 +13,7 @@ const props = withDefaults(
     /** 弹窗场景传 false，避免弹窗未开就请求；默认挂载即拉 */
     enabled?: boolean;
   }>(),
-  { allowClear: true, enabled: true },
+  { value: undefined, placeholder: undefined, allowClear: true, enabled: true },
 );
 
 const emit = defineEmits<{ 'update:value': [value: number[] | null] }>();

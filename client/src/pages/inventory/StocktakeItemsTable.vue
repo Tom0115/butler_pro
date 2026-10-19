@@ -241,35 +241,57 @@ defineExpose({
          进度按事实比例（确认后存在漏盘时进度条不满，诚实暴露）；盘盈/盘亏 0 行中性色不染色 -->
     <div class="flex items-stretch border-b border-line-weak pb-3.5">
       <div class="min-w-0 flex-1">
-        <div class="text-xs text-muted">商品行数</div>
-        <div class="mt-1 text-2xl font-semibold leading-tight text-strong tabular-nums">{{ counts.all }}</div>
-        <div class="mt-1.5 text-xs text-faint">全部启用商品</div>
+        <div class="text-xs text-muted">
+          商品行数
+        </div>
+        <div class="mt-1 text-2xl font-semibold leading-tight text-strong tabular-nums">
+          {{ counts.all }}
+        </div>
+        <div class="mt-1.5 text-xs text-faint">
+          全部启用商品
+        </div>
       </div>
       <div class="min-w-0 flex-1 border-l border-line-weak pl-6">
-        <div class="text-xs text-muted">实盘进度</div>
-        <div class="mt-1 text-2xl font-semibold leading-tight text-strong tabular-nums">{{ counts.taken }} / {{ counts.all }}</div>
+        <div class="text-xs text-muted">
+          实盘进度
+        </div>
+        <div class="mt-1 text-2xl font-semibold leading-tight text-strong tabular-nums">
+          {{ counts.taken }} / {{ counts.all }}
+        </div>
         <div class="mt-2 h-1 w-full max-w-[160px] overflow-hidden rounded-full bg-line">
           <div
             class="h-full rounded-full bg-primary"
             :style="{ width: progressPct + '%' }"
-          ></div>
+          />
         </div>
       </div>
       <div class="min-w-0 flex-1 border-l border-line-weak pl-6">
-        <div class="text-xs text-muted">盘盈</div>
+        <div class="text-xs text-muted">
+          盘盈
+        </div>
         <div
           class="mt-1 text-2xl font-semibold leading-tight tabular-nums"
           :class="surplusAgg.count ? 'text-warning' : 'text-strong'"
-        >{{ surplusAgg.count ? '+' + surplusAgg.text : '0.00' }}</div>
-        <div class="mt-1.5 text-xs text-faint">{{ surplusAgg.count }} 行</div>
+        >
+          {{ surplusAgg.count ? '+' + surplusAgg.text : '0.00' }}
+        </div>
+        <div class="mt-1.5 text-xs text-faint">
+          {{ surplusAgg.count }} 行
+        </div>
       </div>
       <div class="min-w-0 flex-1 border-l border-line-weak pl-6">
-        <div class="text-xs text-muted">盘亏</div>
+        <div class="text-xs text-muted">
+          盘亏
+        </div>
         <div
           class="mt-1 text-2xl font-semibold leading-tight tabular-nums"
           :class="shortageAgg.count ? 'text-error' : 'text-strong'"
-        >{{ shortageAgg.count ? shortageAgg.text : '0.00' }}</div>
-        <div class="mt-1.5 text-xs text-faint">{{ shortageAgg.count }} 行</div>
+        >
+          {{ shortageAgg.count ? shortageAgg.text : '0.00' }}
+        </div>
+        <div class="mt-1.5 text-xs text-faint">
+          {{ shortageAgg.count }} 行
+        </div>
       </div>
     </div>
     <!-- 行定位工具行：chips 计数恒为全量口径（整单事实），搜索即输即滤（编码/名称/规格

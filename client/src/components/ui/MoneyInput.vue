@@ -33,7 +33,14 @@ const props = withDefaults(
     max?: string;
     size?: 'small' | 'medium' | 'large';
   }>(),
-  { precision: 2 },
+  {
+    modelValue: undefined,
+    placeholder: undefined,
+    min: undefined,
+    max: undefined,
+    size: 'medium',
+    precision: 2,
+  },
 );
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();

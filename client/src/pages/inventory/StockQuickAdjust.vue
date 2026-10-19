@@ -185,12 +185,16 @@ function submit() {
         <div
           class="truncate text-sm text-body"
           :title="target.row.productName ?? undefined"
-        >{{ target.row.productName }}</div>
+        >
+          {{ target.row.productName }}
+        </div>
         <div
           v-if="target.row.spec"
           class="truncate text-sm text-body"
           :title="target.row.spec"
-        >{{ target.row.spec }}</div>
+        >
+          {{ target.row.spec }}
+        </div>
       </div>
       <field-row
         label="调整"
@@ -211,13 +215,17 @@ function submit() {
           class="qa-step"
           title="填入 -1"
           @click="step(-1)"
-        >−1</button>
+        >
+          −1
+        </button>
         <button
           type="button"
           class="qa-step"
           title="填入 +1"
           @click="step(1)"
-        >+1</button>
+        >
+          +1
+        </button>
         <span class="flex-none whitespace-nowrap text-xs text-faint">正入 / 负出</span>
       </field-row>
       <div
@@ -235,7 +243,9 @@ function submit() {
           class="qa-chip"
           :class="{ on: reason === o.value }"
           @click="reason = o.value"
-        >{{ o.label }}</button>
+        >
+          {{ o.label }}
+        </button>
       </div>
       <div class="mb-2.5">
         <n-input
@@ -259,7 +269,9 @@ function submit() {
             class="qa-save"
             :disabled="submitting"
             @click="submit"
-          >{{ submitting ? '保存中…' : '保存' }}</button>
+          >
+            {{ submitting ? '保存中…' : '保存' }}
+          </button>
         </div>
       </div>
     </div>

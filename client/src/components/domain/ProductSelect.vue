@@ -30,6 +30,9 @@ const props = withDefaults(
     }>;
   }>(),
   {
+    value: null,
+    onPick: undefined,
+    extraOptions: undefined,
     enabled: true,
     onlyEnabled: false,
     placeholder: '输入编码/名称/拼音搜索商品',
