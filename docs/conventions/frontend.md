@@ -38,7 +38,7 @@
 
 ## 组件复用
 
-- **列表页骨架**：搜索区 + 表格 + 分页的模式复用 `components/shells/CatalogPage.vue` 等通用件。
+- **列表页骨架**：搜索区 + 表格 + 分页的模式复用 `components/shells/CatalogPage.vue` 等通用件；动作带语义固定为**主操作（新建/批量）在 `#toolbar` 左、刷新/导出在 `#toolbar-right` 右**（B5 已全量归一）。
 - **打印/导出**：一律独立组件，不复用页面布局。
 - **搜索框**：统一 `components/ui/SearchInput.vue` 的 `<search-input v-model:value>`——默认按钮形态（NInputGroup 拼接主色"搜索"按钮，点击与回车等效，用于"草稿 + 按钮应用"制搜索页）；即输即搜 / 内联小搜索显式传 `:search-button="false"` 退回放大镜图标形态（clearable × 在图标左侧）。宽度经 class/style 透传；防抖与 `@update:value="() => setPage(1)"` 翻页复位由页面接线；页面禁止裸写 NInput 做搜索。
 - **字段行**：统一 `components/ui/field-row/FieldRow.vue` 的 `<field-row label label-width align>`——纯布局基元不预设字号/颜色（排版语义由调用方 class 自带，输入行与账单金额展示行同用）；`label-width` number 按 px / string 原样 / 缺省自然宽（同组行传同值，金额列才竖向对齐；超宽截断且 title 供全文）；`align` center 默认 / baseline 大数字行 / start 多行内容；槽位子项 8px 横排可换行。语义契约见 `components/ui/field-row/README.md`（canonical）。

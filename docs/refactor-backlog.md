@@ -14,7 +14,7 @@
 | 2 | B2 违规清理 | V1–V3：金额内核直引 ×2 + 裸 NInput 搜索 ×2 | — | `pnpm lint && pnpm typecheck` | 已完成（28eb9f7） |
 | 3 | B3 抽象补齐 | ModalForm / DateRangeFilter / RowActions 三件 + 样板 | B1 | typecheck + GUI 自检 + 视觉 | 已完成（cc4a4e0） |
 | 4 | B4 sale 目录收拢 | `pages/sale/` 23 文件分组（纯移动） | B1 | typecheck + visual + sale 三族 e2e | 已完成（1a69d3c） |
-| 5 | B5 列表页族收口 | B5.1 批量替换（6 页日期 / 8 页行操作）；B5.2 工具栏主操作左移（Return / Stocktake / User）待办 | B3 | 逐页视觉 | 进行中（B5.1: 2b3b8f4） |
+| 5 | B5 列表页族收口 | 15 页对齐：DateRangeFilter 6 页 / RowActions 8 页 + 工具栏主操作左移 3 页 | B3 | 逐页视觉 | 已完成（24f90de） |
 | 6 | B6 单据/开单页拆分 | `Pos` / `ReturnCreate` / 单据详情四页（含详情壳 + 明细面板） | B3 | pos-tax / return-flow / sale-search | 待办 |
 | 7 | B7 ProTable 主文件拆分 | 1911 行按 README 第 2 节再下沉 | B3 | `pnpm e2e pro-table` + 全部视觉 | 待办 |
 | 8 | B8 性能与体验 | 量化优先，可选 | 前七块 | 量化脚本 | 待办 |
@@ -24,7 +24,7 @@
 
 ## 2. 现状快照（`client/src`）
 
-- **规模**：171 个 `.vue`/`.ts`，25,640 行；83 个 SFC 中 **24 个超 250 有效行**（`structure.md` 拆分触发线）。
+- **规模**：171 个 `.vue`/`.ts`，25,644 行；83 个 SFC 中 **24 个超 250 有效行**（`structure.md` 拆分触发线）。
 - **目录**：`pages/sale/` 已收拢（8 路由页 + `line/` / `pos/` / `return/` / `panes/`）；`pages/product/`、`pages/partner/` 同为先例。
 - **超大件 top5**：`pro-table/ProTable.vue` 1911、`sale/Pos.vue` 971、`pro-table/ColumnSettingsPanel.vue` 709、
   `sale/List.vue` 687、`sale/ReturnCreate.vue` 657。TS 侧最大 `pro-table/use-table-engine.ts` 492。
