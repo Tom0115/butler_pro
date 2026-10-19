@@ -9,7 +9,8 @@
 
 | 序 | 块 | 内容 | 前置 | 验收判据 | 状态 |
 |---|---|---|---|---|---|
-| 1 | B1 护栏扩面 | 给主干盲区路由补视觉基线 | — | `pnpm e2e:visual` 全绿 | 待办 |
+| 1-pre | B1-pre 视觉族固件化 | 固件数据集 + 冻结浏览器时钟，视觉族脱离「库里恰好有数据」 | — | 连跑 ≥2 轮逐字节恒等（21 条） | 已完成 |
+| 1 | B1 护栏扩面 | 给主干盲区路由补视觉基线（新增 10 条） | 1-pre | `pnpm e2e:visual` 全绿 | 已完成 |
 | 2 | B2 违规清理 | §3 的 V1–V3 | — | `pnpm lint && pnpm typecheck` | 待办 |
 | 3 | B3 抽象补齐 | §4 的 4–5 个共享件，**先单页样板** | B1 | typecheck + GUI 自检 + 视觉 | 待办 |
 | 4 | B4 sale 目录收拢 | `pages/sale/` 23 文件分组（纯移动） | B1 | typecheck + visual + sale 三族 e2e | 待办 |
@@ -50,20 +51,22 @@
 
 最后一行为**平行实现**：`sale/Detail.vue` ↔ `sale/ReturnDetail.vue`、`OrderItemsPane.vue` ↔ `ReturnItemsPane.vue`。
 
-## 5. 护栏盲区（20/30 页面路由无视觉基线）
+## 5. 护栏盲区（B1 后剩余；另 2 条明确排除）
 
 | 模块 | 盲区路由 |
 |---|---|
-| system | `/system/user`、`/system/log` |
-| fund | `/customer/statement`、`/fund/payment/list`、`/fund/payment/create` |
-| purchase | `/purchase/list`、`/purchase/create` |
-| partner | `/customer`、`/customer/create`、`/customer/edit/:id` |
+| fund | `/fund/payment/create` |
+| purchase | `/purchase/create` |
+| partner | `/customer/create`、`/customer/edit/:id` |
 | product | `/product/create`、`/product/edit/:id`、`/product/brand`、`/product/unit` |
-| inventory | `/inventory/records`、`/inventory/stocktake`、`/inventory/stocktake/:id` |
-| sale | `/sale/return-list`、`/sale/return-create`、`/sale/return-detail/:id` |
-| 其他 | `/report/inventory-summary`、`/change-password` |
+| sale | `/sale/return-create` |
+| 其他 | `/change-password` |
 
-已有基线：登录、首页、POS、销售列表、销售详情、商品列表（+导入弹层）、实时库存、销售报表、dev 演示页。
+明确排除（不试图立基线，同因：**运行期才确定的内容**落在参与量宽的列里 → 像素基线必翻面；详见 `e2e/visual/visual.spec.ts` 注释与坑 70）：
+`/system/log`（每轮新增服务端打点行 + 按时间倒序 → 顶部行恒变）、`/system/user`（「最近登录」= 逐轮变化的登录时间戳 → 定宽列实宽逐轮差 → 其后弹性列整体位移 3px）。
+
+现有基线（21 条）：登录、首页、POS、dev 演示页、销售列表/详情/明细底窗、退货列表/详情、商品列表、商品导入弹层、实时库存、库存流水、盘点列表/详情、进货列表、收款单列表、客户列表、客户对账单、销售报表、库存变动汇总。
+B1 新增 10 条：退货列表/详情、库存流水、盘点列表/详情、进货列表、收款单列表、客户列表、客户对账单、库存变动汇总（数据全部由视觉固件提供，见 testing.md）。
 另有行为护栏覆盖退货全流程、销售检索、POS 开票列——这三族的页面**不算完全盲区**，但缺像素基线。
 
 ## 6. 已达标（重构时不要动）

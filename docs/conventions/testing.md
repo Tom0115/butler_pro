@@ -15,7 +15,9 @@
 
 - **前置**：新机器先 `pnpm exec playwright install chromium --only-shell`（护栏全走 headless，装 shell 足矣；headed 调试 / `--ui` / `codegen` 才需完整 chromium）。
 - **组件回归 `pnpm e2e pro-table`（58 用例）**：经演示页 `/dev/pro-table` 自包含（同款 mock 数据免后端、占位 auth 免登录、独立 vite 5720 + strictPort）。entry 组 29 覆盖 decimal 净化吞键 / 候选竞态与 pickJumpTo / 锁定与重搜回填 / 跳格链与行增删 / 键盘回退与在途守卫 / Ctrl+D 抄行 / 面板勾选重置 / 拖拽排序与列宽持久化 / 候选层定位几何与表头避让 / 激活行与空态 / 校验失败标记 / 固定行 / IME 组合存活；display 组 29 覆盖排序三态 / 跨页选择 / remote 排序分页外抛 / 固定列与手柄归属 / 调宽上限与不变式 / 幽灵滚动裁剪 / 面板固定侧切换 / 空态与加载遮罩 / 行双击落点。逐条用例名见 `e2e/pro-table.spec.ts`。
-- **视觉 `pnpm e2e:visual`（11 关键路由）**：登录/首页/POS/销售列表/销售详情/销售明细底窗/商品列表/商品导入弹层/库存/报表/dev 演示页（`e2e/visual/`，独立 config）。**验收语义：等价重构 = 不更新基线全绿；有意视觉变更才 `--update-snapshots` 且 commit message 给理由**；跨天日期位漂移属预期更新。
+- **视觉 `pnpm e2e:visual`（21 关键路由）**：登录/首页/POS/dev 演示页 + 销售（列表/详情/明细底窗/退货列表/退货详情）+ 商品（列表/导入弹层）+ 库存（实时/流水/盘点列表/盘点详情）+ 进货列表 + 资金（收款单/客户列表/客户对账单）+ 报表（销售/库存变动汇总）（`e2e/visual/`，独立 config）。**验收语义：等价重构 = 不更新基线全绿；有意视觉变更才 `--update-snapshots` 且 commit message 给理由**。
+- **视觉数据自给自足（2026-10-19 起）**：`fixtures` 项目（`fixtures.setup.ts` → `visual-fixtures.ts`）按固定编码/名称/业务日期**幂等**建固件（走应用 API，守库存唯一入口铁律）；spec 侧 `page.clock.setFixedTime` 把浏览器「今天」钉在 2026-01-15 → 基线不再依赖「开发库里恰好有数据」，也不再逐天漂移。
+- **两条明确不立基线**：`/system/log`（每轮新增服务端打点行、按时间倒序 → 顶部行恒变）；`/system/user`（「最近登录」逐轮变 → ProTable 按内容量宽 → 其后弹性列整体位移 3px，遮罩也救不了，见坑 70）。
 - **检索语义 `pnpm e2e:sale-search`（7 用例）**：锁销售列表全文检索端到端契约——明细行唯一词（行级 searchText）、单号小写命中（**大小写不敏感回归位**：splitKeywords 归一 vs 单头原大小写曾静默漏配）、跨维交叉（单号词 × 商品词同单 AND）、零命中、隐藏作废联动、锚点自建与清理。
 - **退货流程 `pnpm e2e:return-flow`（8 用例）**：锁灵活退货模型——锚点自建、无关联退货回增、超退两段式（首提拒 + 确认放行）、编辑冲正重出（库存逐步断言 + 乐观锁过期拒 + printed 复位）、自定义行只退钱零库存流水、退货全文检索、作废收口库存复原。
 - **POS 开票列 `pnpm e2e:pos-tax`（2 用例）**。
@@ -26,6 +28,7 @@
 - **动画与光标**：addInitScript 冻结；收尾 networkidle + `document.fonts.ready`；echarts 是 JS 驱动 canvas 冻结不到，Dashboard 等足动画时长再截。
 - **像素重绘（坑 69）**：launchOptions 加 `--disable-partial-raster`（与 `--disable-lcd-text` / `--force-color-profile` / `--disable-gpu` 同块）——Chromium 局部光栅按失效区域重绘，圆角弧边/线交的覆盖率取整差 1/255（肉眼不可见但逐字节恒不等，实测 37-44px/页）；`--num-raster-threads=1` 无效。
 - **字体量宽（坑 68）**：display 表首启列宽基线在数据到手时用 canvas 量宽，回退字体量出的宽（差 8px、数字宽差 ~7%）会被固化成基线且 settle 救不了——源码侧 whenFontReady 已根治；`fonts.ready` 只等采样时刻已挂起的加载，须先显式 `load()` 全部声明面再等 ready。
+- **日期窗**：`page.clock.setFixedTime(2026-01-15)` 钉死前端「今天」——日期窗/快捷项默认值逐轮恒等，且冻结窗取**过去月**，真实时间的业务数据不会漏进基线。服务端戳（`created_at`）不受影响：按服务端戳过滤的页面（`report/inventory-summary`）各变动列恒为 0，基线只锁结构/对齐，不锁数值。
 - **重试**：`retries: 1` 只兜真实环境瞬时请求抖动——像素 diff 是确定性失败，重试不会掩盖真差异。
 - **基线重采前置**：先连跑 ≥2 轮逐字节比对全部 actual 确认恒等，再 `--update-snapshots`，采完立即复跑确认全绿。
 - **API 验收探针的数据卫生**：自建临时单据要挪出默认可见窗口再跑视觉（如 sale_date 改往月）——作废留档的单仍会出现在列表基线里。
@@ -33,6 +36,7 @@
 ## 页面自动化编写要点
 
 - addInitScript 每次导航（含用例内 reload）都会重跑，**勿在其中清理持久化键**——会自毁用例中途落盘的数据；每 test 本就全新 context，无需清理。
+- 视觉固件是**持久**数据集（基线拍的就是它），与行为族「锚点自建自清」相反：只确保存在、不清理；隔离靠统一前缀「视觉基线」+ 固定业务日期。开发库被重置后：重跑固件 → 重采一次基线（单号与 `created_at` 属固有变化，不试图抹平）。
 - SortableJS forceFallback 拖拽需分步 move 且每步留 ~40ms 间隔（零间隔瞬时序列不启动），负载下偶发不提交要带重试。
 - 锚点自建自清的护栏：Playwright 的 page 是 per-test fixture、进不了 beforeAll——建单/清场各占一个用例位（serial 保序）；token 每轮 `Date.now()` 唯一，防上轮崩溃残留串数。
 - 写「带 token 的页内 API 调用」前先导航到应用域（about:blank 下 localStorage 拒绝访问）。

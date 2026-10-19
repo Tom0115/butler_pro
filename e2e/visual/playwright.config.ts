@@ -5,9 +5,11 @@ import { join } from 'node:path';
 // 与 pro-table 护栏分工：那边自包含 mock 数据测行为，这边测真实页面的视觉形态。
 // 前置：真实 dev 环境（client:5700 + server:3300 + PostgreSQL）已在跑——本 config
 // 不自起 webServer，直接复用开发中的服务（跑前 docker ps 确认库在线）。
+// 数据来源（2026-10-19）：固件项目幂等建好数据集（visual-fixtures.ts，固定标识 + 固定业务日期），
+// spec 侧把浏览器时钟钉死在 2026-01-15——初始时把视觉族从「依赖库里恰好有数据」改造成自给自足。
 // 登录：setup 项目一次性建立 storageState（visual-auth.json，含凭据已 gitignore），
-// visual 项目复用——整轮仅 1 次登录（收敛 API 偶发抖动下的挂起面）。
-// 基线更新：pnpm e2e:visual --update-snapshots——仅在有意变更时，等价重构的
+// 后续项目复用——整轮仅 1 次登录（收敛 API 偶发抖动下的挂起面）。
+// 基线更新：pnpm e2e:visual --update-snapshots——仅在有意变更或开发库被重置时，等价重构的
 // 验收标准 = 不更新基线全绿（diff 零）。
 // __dirname 而非 import.meta：playwright 按包类型把 config 转译为 CJS，import.meta 不可用
 const STATE_PATH = join(__dirname, 'visual-auth.json');
@@ -46,10 +48,18 @@ export default defineConfig({
   snapshotPathTemplate: '{testDir}/visual.spec.ts-snapshots/{arg}-{platform}{ext}',
   projects: [
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
+    // 固件项目：在基线之前确保数据集存在（幂等）。与基线分项目而非并入 setup 的原因——
+    // 登录失败与造数据失败是两类问题，分开报错定位更快
+    {
+      name: 'fixtures',
+      testMatch: /fixtures\.setup\.ts/,
+      dependencies: ['setup'],
+      use: { storageState: STATE_PATH },
+    },
     {
       name: 'visual',
       testMatch: /visual\.spec\.ts/,
-      dependencies: ['setup'],
+      dependencies: ['fixtures'],
       use: { storageState: STATE_PATH },
     },
   ],
