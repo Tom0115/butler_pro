@@ -449,7 +449,7 @@ const columns = computed<ProColumn[]>(() => [
         </div>
       </search-bar-filters>
     </template>
-    <template #toolbar-right>
+    <template #toolbar>
       <n-button
         v-if="canPos"
         type="primary"
@@ -463,6 +463,8 @@ const columns = computed<ProColumn[]>(() => [
         </template>
         新建退货
       </n-button>
+    </template>
+    <template #toolbar-right>
       <!-- 导出 Excel：当前筛选全部退货单（3.6 列表通用导出，2026-10-10 对齐销售列表） -->
       <n-button
         :loading="exporting"

@@ -122,15 +122,7 @@ const listColumns = computed<ProColumn[]>(() => [
         </n-checkbox>
       </date-range-filter>
     </template>
-    <template #toolbar-right>
-      <n-button @click="() => refetch()">
-        <template #icon>
-          <ui-icon
-            name="refresh"
-            :size="14"
-          />
-        </template>
-      </n-button>
+    <template #toolbar>
       <n-button
         v-if="canStocktake"
         type="primary"
@@ -143,6 +135,16 @@ const listColumns = computed<ProColumn[]>(() => [
           />
         </template>
         新建盘点单
+      </n-button>
+    </template>
+    <template #toolbar-right>
+      <n-button @click="() => refetch()">
+        <template #icon>
+          <ui-icon
+            name="refresh"
+            :size="14"
+          />
+        </template>
       </n-button>
     </template>
 

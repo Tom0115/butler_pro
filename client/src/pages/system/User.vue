@@ -85,7 +85,7 @@ function asUser(row: ProRow): UserDto {
 
 <template>
   <list-shell>
-    <template #toolbar-right>
+    <template #toolbar>
       <n-button
         type="primary"
         @click="onCreateUser"
