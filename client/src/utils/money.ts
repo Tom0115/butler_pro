@@ -19,6 +19,9 @@ import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/mone
 // - 经 MoneyDecimal 而非自行 clone 的实例：内核改舍入配置时本层自动跟随
 // ---------------------------------------------------------------------------
 
+// 开票参考公式：页面经本层消费，禁止直引内核（structure.md 60）；契约包未再导出此公式
+export { invoiceReference } from '@butler/money-core';
+
 export type MoneyInput = Decimal | number | string | null | undefined;
 
 function dec(v: MoneyInput): Decimal {

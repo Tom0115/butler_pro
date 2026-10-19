@@ -17,8 +17,7 @@ import type { SaleHoldDetailDto } from '@butler/api-contracts';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
-import { invoiceReference } from '@butler/money-core';
-import { cmpMoney, lineAmountText, modText, moneyText, subText, taxText } from '@/utils/money';
+import { cmpMoney, invoiceReference, lineAmountText, modText, moneyText, subText, taxText } from '@/utils/money';
 import { posLineColumns } from './pos-line-columns';
 import {
   isEffectiveLine,

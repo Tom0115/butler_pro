@@ -5,7 +5,6 @@ import {
   NCheckbox,
   NDatePicker,
   NDropdown,
-  NInput,
   NTag,
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -19,6 +18,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { usePagination } from '@/composables/use-pagination';
@@ -281,12 +281,12 @@ function onMoreSelect(row: PaymentDto, key: string | number) {
           label-align="right"
           class="text-muted"
         >
-          <n-input
+          <search-input
             v-model:value="keywordsDraft"
             placeholder="与顶部搜索一致，回车查询"
-            clearable
-            style="width: 220px"
-            @keydown.enter="applySearch"
+            style="width: 300px"
+            @keyup.enter="applySearch"
+            @search="applySearch"
           />
         </field-row>
       </search-bar-filters>

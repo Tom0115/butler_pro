@@ -1,5 +1,5 @@
 import { nextTick, ref, shallowRef, toRaw, watch, watchEffect } from 'vue';
-import { MAX_MONEY_2 } from '@butler/money-core';
+import { MAX_MONEY_2 } from '@butler/api-contracts';
 import { normalizeMoneyBlurValue } from '@/utils/money-input';
 import { writeCell } from './cell';
 import type { ProColumn, ProRow } from './types';
