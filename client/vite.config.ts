@@ -38,6 +38,12 @@ export default defineConfig({
     exclude: ['@butler/api-contracts', '@butler/money-core'],
   },
   server: {
+    // dev 固定 5700（自 5600 迁移）：5600/5620 曾落入 Hyper-V 动态保留段 5533-5632，启动即
+    // EACCES，见 docs/pitfalls.md 坑 ⑥；保留段每次重启漂移，撞上时 netsh 查段后换段外端口。
+    // strictPort：撞段时启动即失败而非静默漂到别的端口——5 个 e2e config 的 baseURL 钉死
+    // 5700，静默漂移会让整个护栏族指向无人监听的端口，且只表现为「连不上」不像启动错误。
+    port: 5700,
+    strictPort: true,
     proxy: {
       '/api': {
         // 代理目标支持环境变量覆盖（坑 ⑥ 同族：server 的 3000 也可能落入保留段，
