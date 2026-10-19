@@ -139,6 +139,11 @@ test('实时库存', async ({ page }) => {
 
 test('出入库流水', async ({ page }) => {
   await page.goto('/inventory/records');
+  // 该页无日期窗、默认列全量行 → 开发库任何新增流水都会顶翻基线（refactor-backlog §4
+  // 残余暴露）。按固件商品名前缀收窄后再截图：只列视觉固件自己的流水，对"库里多出来
+  // 的东西"免疫；断言面仍是完整的列结构/合计/交互外观
+  await page.getByPlaceholder('商品名称 / 编码').fill('视觉基线');
+  await page.waitForTimeout(700); // 300ms 防抖 + 一次请求
   await settle(page);
   await expect(page).toHaveScreenshot('inventory-records.png');
 });
