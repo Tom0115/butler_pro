@@ -264,6 +264,7 @@ function onMoreSelect(row: PaymentDto, key: string | number) {
           :value="dateRange"
           label="收款日期"
           label-width="72px"
+          class="text-muted"
           @update:value="onDateRange"
         />
         <field-row

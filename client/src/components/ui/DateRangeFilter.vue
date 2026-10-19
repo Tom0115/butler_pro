@@ -45,7 +45,6 @@ function onUpdate(value: [string, string] | null) {
     :label="label"
     :label-width="labelWidth"
     label-align="right"
-    class="text-muted"
   >
     <n-date-picker
       :formatted-value="value"

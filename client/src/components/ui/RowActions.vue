@@ -26,9 +26,11 @@ const props = withDefaults(
     /** 已按行算好的下拉项；空数组 = 不渲染「更多」 */
     more?: DropdownOption[];
     moreLabel?: string;
+    /** 「更多」触发器色；default 保留个别页现状（对齐留到体验轮） */
+    moreType?: 'primary' | 'default';
     gap?: 2 | 3;
   }>(),
-  { more: () => [], moreLabel: '更多', gap: 2 },
+  { more: () => [], moreLabel: '更多', moreType: 'primary', gap: 2 },
 );
 
 const emit = defineEmits<{ moreSelect: [key: string | number] }>();
@@ -67,7 +69,7 @@ function onMoreSelect(key: string | number) {
     >
       <n-button
         text
-        type="primary"
+        :type="moreType"
         size="small"
       >
         {{ moreLabel }}
