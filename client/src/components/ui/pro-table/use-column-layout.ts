@@ -31,8 +31,8 @@ export function useColumnLayout(options: {
   showIdxCol: boolean;
   isEntry: boolean;
   autoBaseline: boolean;
-  /** 总宽落定后的同帧派生（滚动边界态） */
-  onLayoutChange: () => void;
+  /** 总宽落定后的同帧派生（滚动边界态）——惰性取用：hook 晚于本模块完成装配 */
+  onLayoutChange: () => () => void;
 }) {
   const { columns, engine, tableEl, wrapEl, leadWidthPx } = options;
 
@@ -121,7 +121,7 @@ export function useColumnLayout(options: {
     resetWidth: engine.resetWidth,
     contentTexts,
     // 总宽落定后的同帧派生：滚动边界态（左右固定列阴影开关）跟着收敛，不赌 RO 送达时机
-    onLayoutChange: options.onLayoutChange,
+    onLayoutChange: () => options.onLayoutChange()(),
     // 拖拽帧回调：同侧后续固定列 sticky 偏移实时跟随（见 syncStickyOnDragFrame）
     onDragFrame: syncStickyOnDragFrame,
   });
