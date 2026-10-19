@@ -12,36 +12,30 @@
 | 1-pre | B1-pre 视觉族固件化 | 固件数据集 + 冻结浏览器时钟，视觉族脱离「库里恰好有数据」 | — | 连跑 ≥2 轮逐字节恒等（21 条） | 已完成（700bd2c） |
 | 1 | B1 护栏扩面 | 给主干盲区路由补视觉基线（新增 10 条） | 1-pre | `pnpm e2e:visual` 全绿 | 已完成（700bd2c） |
 | 2 | B2 违规清理 | V1–V3：金额内核直引 ×2 + 裸 NInput 搜索 ×2 | — | `pnpm lint && pnpm typecheck` | 已完成（28eb9f7） |
-| 3 | B3 抽象补齐 | §3 的 4–5 个共享件，**先单页样板** | B1 | typecheck + GUI 自检 + 视觉 | 待办 |
+| 3 | B3 抽象补齐 | ModalForm / DateRangeFilter / RowActions 三件 + 样板 | B1 | typecheck + GUI 自检 + 视觉 | 已完成（cc4a4e0） |
 | 4 | B4 sale 目录收拢 | `pages/sale/` 23 文件分组（纯移动） | B1 | typecheck + visual + sale 三族 e2e | 待办 |
-| 5 | B5 列表页族收口 | 15 个 ListShell 页对齐样板 + 换 B3 抽象 | B3 | 逐页视觉 | 待办 |
-| 6 | B6 单据/开单页拆分 | `Pos` / `ReturnCreate` / 单据详情四页并行实现 | B3 | pos-tax / return-flow / sale-search | 待办 |
-| 7 | B7 ProTable 主文件拆分 | 1650 行按 README 第 2 节再下沉 | B3 | `pnpm e2e pro-table` + 全部视觉 | 待办 |
+| 5 | B5 列表页族收口 | 15 个 ListShell 页对齐样板 + 批量替换 DateRangeFilter / RowActions | B3 | 逐页视觉 | 待办 |
+| 6 | B6 单据/开单页拆分 | `Pos` / `ReturnCreate` / 单据详情四页（含详情壳 + 明细面板） | B3 | pos-tax / return-flow / sale-search | 待办 |
+| 7 | B7 ProTable 主文件拆分 | 1911 行按 README 第 2 节再下沉 | B3 | `pnpm e2e pro-table` + 全部视觉 | 待办 |
 | 8 | B8 性能与体验 | 量化优先，可选 | 前七块 | 量化脚本 | 待办 |
 
-**排序依据**：B1 是唯一能让后续各块"有安全网"的投入；B3 一次消除 4 类重复，收益乘以 20+ 消费页。
+**排序依据**：B1 是唯一能让后续各块"有安全网"的投入；B3 一次消除 3 类重复，覆盖 19 个消费页。
 **B7 刻意靠后**：ProTable 是护栏最厚但结构最复杂的物种，先让消费侧稳定，回归半径最小。
 
 ## 2. 现状快照（`client/src`）
 
-- **规模**：168 个 `.vue`/`.ts`，25,680 行；80 个 SFC 中 **23 个超 250 有效行**（`structure.md` 拆分触发线）。
+- **规模**：171 个 `.vue`/`.ts`，25,781 行；83 个 SFC 中 **24 个超 250 有效行**（`structure.md` 拆分触发线）。
 - **目录**：`pages/sale/` **23 文件全平铺**（阈值 ~10）；`pages/product/`、`pages/partner/` 已收拢，可作先例。
-- **超大件 top5**：`pro-table/ProTable.vue` 1650、`sale/Pos.vue` 849、`sale/List.vue` 671、
-  `pro-table/ColumnSettingsPanel.vue` 643、`product/List.vue` 599。TS 侧最大 `pro-table/use-table-engine.ts` 427。
+- **超大件 top5**：`pro-table/ProTable.vue` 1911、`sale/Pos.vue` 971、`pro-table/ColumnSettingsPanel.vue` 709、
+  `sale/List.vue` 694、`sale/ReturnCreate.vue` 657。TS 侧最大 `pro-table/use-table-engine.ts` 492。
 - **规律**：盲区里的大文件占多数——先扩护栏再拆，否则等于盲改。
 
-## 3. 缺失的共享抽象（重复块实测，10 行归一化窗口 ≥3 文件命中）
+## 3. 抽象补齐结论（B3）
 
-| 重复块 | 命中页数 | 应造的抽象 |
-|---|---|---|
-| `n-modal + n-form + footer 按钮组` | 5–6 | ModalForm 外壳 |
-| 日期区间筛选器 | 5 | 日期区间筛选（或 ListShell 槽位标准化） |
-| 列表行操作列（查看 + `<ui-icon>`） | 6 | 行操作列工厂，收进 `<域>-columns.ts` |
-| ProTable 分页 / `remote` 接线 | 7–9 | 接线收口进 ListShell |
-| 金额表单行（`field-row` + `MoneyInput`） | 4–6 | 金额表单行块 |
-| 单据详情 + 明细面板 | 4 | 单据详情壳 + 明细面板 |
-
-最后一行为**平行实现**：`sale/Detail.vue` ↔ `sale/ReturnDetail.vue`、`OrderItemsPane.vue` ↔ `ReturnItemsPane.vue`。
+- **已沉淀**：`ModalForm`（4 个表单弹窗全量迁移）、`DateRangeFilter`（收款单样板）、`RowActions`（销售列表样板）；用法见 `frontend.md`。
+- **刻意不做**：金额表单行（`field-row` + `MoneyInput` 已够薄）、分页 / `remote` 接线（13 页均单行，真正重复在查询组装）。
+- **移交 B5**：`DateRangeFilter` / `RowActions` 的剩余页面批量替换（与列表页对齐同一轮完成，避免二次迁移）。
+- **移交 B6**：单据详情壳 + 明细面板——`sale/Detail.vue` ↔ `sale/ReturnDetail.vue`、`OrderItemsPane.vue` ↔ `ReturnItemsPane.vue` 的平行实现随四页重写一并收拢。
 
 ## 4. 护栏盲区（B1 后剩余；另 2 条明确排除）
 
