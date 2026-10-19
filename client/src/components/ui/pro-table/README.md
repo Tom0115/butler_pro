@@ -19,9 +19,14 @@
 ## 2. 架构分层
 
 ```
-ProTable.vue          结构与事件编排（DOM 骨架/装配/键盘流接线）
+ProTable.vue          结构与事件编排（DOM 骨架/props 与 emits/装配/模板）
 pro-table.css         皮肤（.pt-* 全量样式与两形态 token；`<style scoped src>` 引用）
 use-table-engine.ts   引擎装配：features 注册、状态桥（受控/内部切片）、持久化接线
+use-column-layout.ts  列工程：手柄归属/填充列/拖宽装配/首启基线/拖拽帧直写/面板三分区与 cap
+use-cell-editing.ts   编辑域编排：校验标记存活/净化写入/键盘流/Ctrl+D/点击激活/Esc/失焦
+cell-view.ts          展示派生纯函数：浏览文本/编辑初值代理/title/零值/低于下限
+use-display-controls.ts  display 域：排序三态/全选/翻页/双击落点
+use-sticky-shadow.ts  固定列 sticky 偏移 + 两侧滚动阴影（scroll/拖宽帧/双 RO 三路重算）
 features.ts           PRO_FEATURES 单例：columnSizing/Visibility/Ordering/Pinning +
                       rowSorting/Selection/Pagination（排序分页行模型）
 column-defs.ts        ProColumn → TanStack ColumnDef 转换（sortDescFirst:false 等）
