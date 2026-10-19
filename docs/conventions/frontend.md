@@ -45,6 +45,8 @@
 - **弹窗表单**：统一 `components/ui/ModalForm.vue` 的 `<modal-form>`——受控 `show` + `title/width`，传 `model` 才渲染 NForm 并在确认前校验（失败保持弹窗），默认取消/确认 footer（`loading` / `confirmText`），关闭动画标题由壳缓存；`hint` / `footer` 插槽扩展。样板：盘点建单、用户新增/编辑/重置密码、分类编辑。
 - **日期区间**：统一 `components/ui/DateRangeFilter.vue` 的 `<date-range-filter>`——`label` 可选（传了才套 `field-row`），默认 260px，统一 `formatted-value` 与两个日期格式（坑⑳）；快捷项/复选框等附加控件走默认插槽；选择/清空后的 `setPage(1)` 由页面在 `@update:value` 接线。
 - **行操作列**：统一 `components/ui/RowActions.vue` 的 `<row-actions :actions :more @more-select>`——`actions` 声明 `label/show/disabled/title/onClick`；`more` 直接透传 NDropdown options（保留函数式 label），只外抛 key；壳统一 text/primary/small 与 `@click.stop`。
+- **单据详情页**：统一 `components/shells/DocDetailShell.vue` 的 `<doc-detail-shell>`——`loading/error/backPath/actionsVisible` + `header/items/amount/extra/actions` 五槽；三段间距、分割线、错误/加载态、9 行封顶都在壳内，页面只供内容与按钮条件。
+- **明细底窗**：统一 `pages/sale/panes/DocItemsPane.vue` 的 `<doc-items-pane>`——`orderId/open/caption/columns/data/loading/summary/initialLoading`；面板 chrome、拖高、收起 tab、高度机构在壳内，页面只做查询与合计（槽位可按列降档）。
 - **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——只注册用到的 chart/components/renderer。
 
 ## 表单

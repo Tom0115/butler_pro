@@ -15,7 +15,7 @@
 | 3 | B3 抽象补齐 | ModalForm / DateRangeFilter / RowActions 三件 + 样板 | B1 | typecheck + GUI 自检 + 视觉 | 已完成（cc4a4e0） |
 | 4 | B4 sale 目录收拢 | `pages/sale/` 23 文件分组（纯移动） | B1 | typecheck + visual + sale 三族 e2e | 已完成（1a69d3c） |
 | 5 | B5 列表页族收口 | 15 页对齐：DateRangeFilter 6 页 / RowActions 8 页 + 工具栏主操作左移 3 页 | B3 | 逐页视觉 | 已完成（24f90de） |
-| 6 | B6 单据/开单页拆分 | `Pos` / `ReturnCreate` / 单据详情四页（含详情壳 + 明细面板） | B3 | pos-tax / return-flow / sale-search | 待办 |
+| 6 | B6 单据/开单页拆分 | 详情壳 DocDetailShell、退货开单四件 + useReturnCreate、POS 表现层 + usePosCheckout、明细底窗壳 DocItemsPane | B3 | pos-tax / return-flow / sale-search | 已完成（bb81a47） |
 | 7 | B7 ProTable 主文件拆分 | 1911 行按 README 第 2 节再下沉 | B3 | `pnpm e2e pro-table` + 全部视觉 | 待办 |
 | 8 | B8 性能与体验 | 量化优先，可选 | 前七块 | 量化脚本 | 待办 |
 
@@ -24,10 +24,10 @@
 
 ## 2. 现状快照（`client/src`）
 
-- **规模**：171 个 `.vue`/`.ts`，25,644 行；83 个 SFC 中 **24 个超 250 有效行**（`structure.md` 拆分触发线）。
+- **规模**：182 个 `.vue`/`.ts`，25,850 行；92 个 SFC 中 **22 个超 250 有效行**（`structure.md` 拆分触发线）。
 - **目录**：`pages/sale/` 已收拢（8 路由页 + `line/` / `pos/` / `return/` / `panes/`）；`pages/product/`、`pages/partner/` 同为先例。
-- **超大件 top5**：`pro-table/ProTable.vue` 1911、`sale/Pos.vue` 971、`pro-table/ColumnSettingsPanel.vue` 709、
-  `sale/List.vue` 687、`sale/ReturnCreate.vue` 657。TS 侧最大 `pro-table/use-table-engine.ts` 492。
+- **超大件 top5**：`pro-table/ProTable.vue` 1911、`pro-table/ColumnSettingsPanel.vue` 709、`sale/List.vue` 687、
+  `product/List.vue` 620、`dev/ProTableDemo.vue` 572。TS 侧最大 `pro-table/use-table-engine.ts` 492。
 - **规律**：盲区里的大文件占多数——先扩护栏再拆，否则等于盲改。
 
 ## 3. 抽象补齐结论（B3）
@@ -35,7 +35,7 @@
 - **已沉淀**：`ModalForm`（4 个表单弹窗全量迁移）、`DateRangeFilter` / `RowActions`（已批量接入，见下）；用法见 `frontend.md`。
 - **刻意不做**：金额表单行（`field-row` + `MoneyInput` 已够薄）、分页 / `remote` 接线（13 页均单行，真正重复在查询组装）。
 - **已批量接入**：DateRangeFilter 6 页（销售/退货/进货/收款/盘点/对账）、RowActions 8 页（销售/退货/进货/收款/客户/商品/库存/盘点）；User 的「停用」是 popconfirm，保留自定义。
-- **移交 B6**：单据详情壳 + 明细面板——`sale/Detail.vue` ↔ `sale/ReturnDetail.vue`、`OrderItemsPane.vue` ↔ `ReturnItemsPane.vue` 的平行实现随四页重写一并收拢。
+- **已移交 B6 并完成**：详情壳 `DocDetailShell`、明细底窗壳 `DocItemsPane`；`sale/Detail.vue` ↔ `sale/ReturnDetail.vue`、`OrderItemsPane.vue` ↔ `ReturnItemsPane.vue` 的平行实现已收拢。
 
 ## 4. 护栏盲区（B1 后剩余；另 2 条明确排除）
 
