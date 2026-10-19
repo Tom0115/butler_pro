@@ -7,7 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 //   与滚动投影/手柄归属与层叠阶梯/右固定列左缘手柄反向拖拽/固定列调宽上限 cap/同侧多列固定偏移
 //   实时跟随/总宽不变式与拖宽不动他列/拖宽跨界阴影同帧/面板固定与三分区/全选三态与位置墙/
 //   重置与行序稳定/列宽自适应与首启基线/空态与加载遮罩/行双击豁免键
-// 自包含：mock 数据（150ms 模拟延迟覆盖 suggest 竞态）、占位 butler-auth 免登录，无需 server/数据库。
+// 自包含：mock 数据（150ms 模拟延迟覆盖 suggest 竞态）、占位 auth + mock /auth/me 免登录，无需 server/数据库。
 // 演示页列名：商品名称 | 规格型号 | 单位 | 数量 | 单价 | 折扣率 | 折扣价(静态) | 金额(静态) | 备注；
 // 商品编码/品牌默认隐藏（面板可见）。mock 搜「开」首条 = 德力西小型断路器空气开关…
 
@@ -25,17 +25,27 @@ const SEL = {
   suggest: '.pt-suggest',
 };
 
+const E2E_USER = {
+  id: 1,
+  username: 'e2e',
+  name: 'e2e',
+  role: 'admin',
+  permissions: [] as string[],
+  mustChangePassword: false,
+};
+
 async function authBoot(page: Page, url: string) {
-  // 占位登录态过纯前端守卫；Playwright 每 test 全新 context，storage 天然为空
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'butler-auth',
-      JSON.stringify({
-        token: 'e2e-placeholder',
-        user: { id: 1, username: 'e2e', name: 'e2e', role: 'admin', permissions: [], mustChangePassword: false },
-      }),
-    );
-  });
+  // 占位登录态过纯前端守卫；Playwright 每 test 全新 context，storage 天然为空。
+  // App.vue 启动会静默调 /auth/me 刷新权限快照——占位 token 在真实后端必 401，
+  // 拦截器会清登录态跳 /login，故把该端点 mock 成成功响应（自包含，不依赖 server）。
+  await page.addInitScript((user) => {
+    localStorage.setItem('butler-auth', JSON.stringify({ token: 'e2e-placeholder', user }));
+  }, E2E_USER);
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({
+      json: { code: 'OK', message: 'OK', data: E2E_USER },
+    }),
+  );
   await page.goto(url);
 }
 
