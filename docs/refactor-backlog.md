@@ -16,17 +16,17 @@
 | 4 | B4 sale 目录收拢 | `pages/sale/` 23 文件分组（纯移动） | B1 | typecheck + visual + sale 三族 e2e | 已完成（1a69d3c） |
 | 5 | B5 列表页族收口 | 15 页对齐：DateRangeFilter 6 页 / RowActions 8 页 + 工具栏主操作左移 3 页 | B3 | 逐页视觉 | 已完成（24f90de） |
 | 6 | B6 单据/开单页拆分 | 详情壳 DocDetailShell、退货开单四件 + useReturnCreate、POS 表现层 + usePosCheckout、明细底窗壳 DocItemsPane | B3 | pos-tax / return-flow / sale-search | 已完成（bb81a47） |
-| 7 | B7 ProTable 主文件拆分 | 1911 行按 README 第 2 节再下沉 | B3 | `pnpm e2e pro-table` + 全部视觉 | 待办 |
+| 7 | B7 ProTable 主文件拆分 | 2091 → 800 行：皮肤外置 `pro-table.css` + 四个 hook（列工程/编辑域/展示域/sticky 阴影）+ `cell-view.ts` | B3 | `pnpm e2e pro-table` + 全部视觉 | 已完成（4bdfa5e） |
 | 8 | B8 性能与体验 | 量化优先，可选 | 前七块 | 量化脚本 | 待办 |
 
 **排序依据**：B1 是唯一能让后续各块"有安全网"的投入；B3 一次消除 3 类重复，覆盖 19 个消费页。
-**B7 刻意靠后**：ProTable 是护栏最厚但结构最复杂的物种，先让消费侧稳定，回归半径最小。
+**B7 刻意靠后**：ProTable 是护栏最厚但结构最复杂的物种，先让消费侧稳定，回归半径最小——四步拆分全程靠 58 例护栏 + 全量视觉兜底，每步均 0 diff。
 
 ## 2. 现状快照（`client/src`）
 
-- **规模**：182 个 `.vue`/`.ts`，25,850 行；92 个 SFC 中 **22 个超 250 有效行**（`structure.md` 拆分触发线）。
+- **规模**：187 个 `.vue`/`.ts`，25,344 行；92 个 SFC 中 **22 个超 250 有效行**（`structure.md` 拆分触发线）。
 - **目录**：`pages/sale/` 已收拢（8 路由页 + `line/` / `pos/` / `return/` / `panes/`）；`pages/product/`、`pages/partner/` 同为先例。
-- **超大件 top5**：`pro-table/ProTable.vue` 1911、`pro-table/ColumnSettingsPanel.vue` 709、`sale/List.vue` 687、
+- **超大件 top5**：`pro-table/ProTable.vue` 800、`pro-table/ColumnSettingsPanel.vue` 709、`sale/List.vue` 687、
   `product/List.vue` 620、`dev/ProTableDemo.vue` 572。TS 侧最大 `pro-table/use-table-engine.ts` 492。
 - **规律**：盲区里的大文件占多数——先扩护栏再拆，否则等于盲改。
 
