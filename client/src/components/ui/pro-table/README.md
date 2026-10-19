@@ -19,7 +19,8 @@
 ## 2. 架构分层
 
 ```
-ProTable.vue          皮肤 + 编辑域（DOM 结构/样式/事件编排/键盘流装配）
+ProTable.vue          结构与事件编排（DOM 骨架/装配/键盘流接线）
+pro-table.css         皮肤（.pt-* 全量样式与两形态 token；`<style scoped src>` 引用）
 use-table-engine.ts   引擎装配：features 注册、状态桥（受控/内部切片）、持久化接线
 features.ts           PRO_FEATURES 单例：columnSizing/Visibility/Ordering/Pinning +
                       rowSorting/Selection/Pagination（排序分页行模型）
