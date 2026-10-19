@@ -4,7 +4,9 @@ import ListShell from '@/components/shells/ListShell.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
-import { NButton, NCheckbox, NDatePicker, NDropdown, NSelect, NTag } from 'naive-ui';
+import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
+import RowActions from '@/components/ui/RowActions.vue';
+import { NButton, NCheckbox, NSelect, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { h } from 'vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -164,6 +166,27 @@ function moreOptionsOf(row: SaleReturnDto): DropdownOption[] {
 
 function onMoreSelect(row: SaleReturnDto, key: string | number) {
   if (key === 'void') onVoid(row);
+}
+
+function rowActionsOf(row: ProRow) {
+  const r = row as SaleReturnDto;
+  return [
+    { key: 'view', label: '查看', onClick: () => openDetail(r.id) },
+    {
+      key: 'edit',
+      label: '修改',
+      show: r.canEdit,
+      onClick: () => router.push(`/sale/return-create?edit=${r.id}`),
+    },
+    { key: 'print', label: '打印', show: r.status === 'completed', onClick: () => onPrint(r.id) },
+    {
+      key: 'copy',
+      label: '复制退货',
+      show: r.status === 'cancelled',
+      title: '按此单明细重开一张退货单',
+      onClick: () => router.push(`/sale/return-create?copyFrom=${r.id}`),
+    },
+  ];
 }
 
 // ---- 作废（管理员，2026-10-10 定稿：理由恢复为可填可不填——填了随操作日志留痕，详情单头展示） ----
@@ -343,19 +366,12 @@ const columns = computed<ProColumn[]>(() => [
       <!-- 检索区（对齐销售列表形态）：日期行左侧常驻（快捷窗 + 隐藏作废，即改即查），
            SearchBar 右置（filterable 出筛选开关，展开区本页渲染在筛选容器层） -->
       <div class="flex flex-wrap justify-between gap-3">
-        <field-row
+        <date-range-filter
+          :value="dateRange"
           label="单据日期"
           label-width="72px"
-          label-align="right"
+          @update:value="onDateRange"
         >
-          <n-date-picker
-            :formatted-value="dateRange"
-            type="daterange"
-            clearable
-            class="w-[260px]"
-            value-format="yyyy-MM-dd"
-            @update:formatted-value="onDateRange"
-          />
           <n-select
             :value="shortcut"
             :options="DATE_SHORTCUT_OPTIONS"
@@ -370,7 +386,7 @@ const columns = computed<ProColumn[]>(() => [
           >
             隐藏作废单据
           </n-checkbox>
-        </field-row>
+        </date-range-filter>
         <search-bar
           v-model:value="keyword"
           v-model:open="advOpen"
@@ -540,61 +556,11 @@ const columns = computed<ProColumn[]>(() => [
       <template #actions="{ row }">
         <!-- .stop：操作列按钮不触发行点击主从。已确认 = 查看/修改/打印 + 更多（作废）；
              作废行 = 查看/复制退货 平铺（错单作废重开场景——真实动作不藏菜单） -->
-        <span
-          class="inline-flex items-center gap-2"
-          @click.stop
-        >
-          <n-button
-            text
-            type="primary"
-            size="small"
-            @click="openDetail(row.id)"
-          >
-            查看
-          </n-button>
-          <n-button
-            v-if="row.canEdit"
-            text
-            type="primary"
-            size="small"
-            @click="router.push(`/sale/return-create?edit=${row.id}`)"
-          >
-            修改
-          </n-button>
-          <n-button
-            v-if="row.status === 'completed'"
-            text
-            type="primary"
-            size="small"
-            @click="onPrint(row.id)"
-          >
-            打印
-          </n-button>
-          <n-button
-            v-if="row.status === 'cancelled'"
-            text
-            type="primary"
-            size="small"
-            title="按此单明细重开一张退货单"
-            @click="router.push(`/sale/return-create?copyFrom=${row.id}`)"
-          >
-            复制退货
-          </n-button>
-          <n-dropdown
-            v-if="moreOptionsOf(row).length > 0"
-            trigger="click"
-            :options="moreOptionsOf(row)"
-            @select="(key: string | number) => onMoreSelect(row, key)"
-          >
-            <n-button
-              text
-              type="primary"
-              size="small"
-            >
-              更多
-            </n-button>
-          </n-dropdown>
-        </span>
+        <row-actions
+          :actions="rowActionsOf(row)"
+          :more="moreOptionsOf(row)"
+          @more-select="(key: string | number) => onMoreSelect(row, key)"
+        />
       </template>
     </pro-table>
 

@@ -3,7 +3,7 @@ import ListShell from '@/components/shells/ListShell.vue';
 
 defineOptions({ name: 'ProductList' });
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { NButton, NCheckbox, NDropdown, NModal, NSelect, NTag } from 'naive-ui';
+import { NButton, NCheckbox, NModal, NSelect, NTag } from 'naive-ui';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
@@ -20,6 +20,7 @@ import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
+import RowActions from '@/components/ui/RowActions.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastUndo, toastWarning } from '@/api/toast';
@@ -203,6 +204,13 @@ function onMoreSelect(row: ProductDto, key: string | number) {
   if (key === 'copy') openCopy(row);
   else if (key === 'toggle-status') toggleStatus(row);
   else if (key === 'delete') confirmDelete(row);
+}
+
+function rowActionsOf(row: ProductDto) {
+  return [
+    { key: 'view', label: '查看', onClick: () => openDetail(row) },
+    { key: 'edit', label: '修改', onClick: () => openEdit(row) },
+  ];
 }
 
 const columns = computed(() =>
@@ -592,31 +600,12 @@ function closeImport() {
           v-if="canManage"
           #actions="{ row }"
         >
-          <span class="inline-flex gap-3">
-            <n-button
-              text
-              type="primary"
-              size="small"
-              @click="openDetail(row)"
-            > 查看 </n-button>
-            <n-button
-              text
-              type="primary"
-              size="small"
-              @click="openEdit(row)"
-            > 修改 </n-button>
-            <n-dropdown
-              trigger="click"
-              :options="moreOptionsOf(row)"
-              @select="(key: string | number) => onMoreSelect(row, key)"
-            >
-              <n-button
-                text
-                type="primary"
-                size="small"
-              > 更多 </n-button>
-            </n-dropdown>
-          </span>
+          <row-actions
+            :actions="rowActionsOf(row as ProductDto)"
+            :more="moreOptionsOf(row as ProductDto)"
+            :gap="3"
+            @more-select="(key: string | number) => onMoreSelect(row as ProductDto, key)"
+          />
         </template>
       </pro-table>
     </list-shell>

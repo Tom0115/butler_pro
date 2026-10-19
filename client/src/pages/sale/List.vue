@@ -8,7 +8,6 @@ import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import {
   NButton,
   NCheckbox,
-  NDatePicker,
   NSelect,
   NTag,
 } from 'naive-ui';
@@ -25,6 +24,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import RowActions from '@/components/ui/RowActions.vue';
+import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
 import { usePagination } from '@/composables/use-pagination';
 import {
   DATE_SHORTCUT_OPTIONS,
@@ -497,19 +497,12 @@ const columns = computed<ProColumn[]>(() => [
            展开区（开票筛选，低频收纳）由本页渲染在筛选容器层 = 全宽 + 文档流推挤
            表格，不困在 SearchBar 盒宽里也不走定位 -->
       <div class="flex flex-wrap justify-between gap-3">
-        <field-row
+        <date-range-filter
+          :value="dateRange"
           label="单据日期"
           label-width="72px"
-          label-align="right"
+          @update:value="onDateRange"
         >
-          <n-date-picker
-            :formatted-value="dateRange"
-            type="daterange"
-            clearable
-            class="w-[260px]"
-            value-format="yyyy-MM-dd"
-            @update:formatted-value="onDateRange"
-          />
           <n-select
             :value="shortcut"
             :options="DATE_SHORTCUT_OPTIONS"
@@ -524,7 +517,7 @@ const columns = computed<ProColumn[]>(() => [
           >
             隐藏作废单据
           </n-checkbox>
-        </field-row>
+        </date-range-filter>
         <search-bar
           v-model:value="keyword"
           v-model:open="advOpen"

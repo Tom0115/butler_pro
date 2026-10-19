@@ -5,7 +5,7 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import StatStrip from '@/components/ui/StatStrip.vue';
-import { NButton, NCheckbox, NSelect, NTag } from 'naive-ui';
+import { NCheckbox, NSelect, NTag } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
@@ -16,6 +16,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
+import RowActions from '@/components/ui/RowActions.vue';
 import StockQuickAdjust from './StockQuickAdjust.vue';
 import StockRecordDrawer from './StockRecordDrawer.vue';
 import { usePagination } from '@/composables/use-pagination';
@@ -201,6 +202,10 @@ function openRecordDrawer(row: StockItemDto) {
   };
 }
 
+function rowActionsOf(row: StockItemDto) {
+  return [{ key: 'record', label: '流水', onClick: () => openRecordDrawer(row) }];
+}
+
 // 数量格点击：同格再点 = 收起，异格 = 浮条按新锚点重开；触发器 class .qty-adjust-trigger
 // 同时是浮条「点外关闭」逻辑的豁免选择器（否则异格切换会先被关一次），改名须两处同步
 function toggleAdjust(row: StockItemDto, e: MouseEvent) {
@@ -340,14 +345,7 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <n-button
-          text
-          type="primary"
-          size="small"
-          @click="openRecordDrawer(row as StockItemDto)"
-        >
-          流水
-        </n-button>
+        <row-actions :actions="rowActionsOf(row as StockItemDto)" />
       </template>
     </pro-table>
     <stock-quick-adjust

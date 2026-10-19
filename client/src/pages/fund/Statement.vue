@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ListShell from '@/components/shells/ListShell.vue';
-import { NButton, NCheckbox, NDatePicker, NSelect } from 'naive-ui';
+import { NButton, NCheckbox, NSelect } from 'naive-ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { FundStatementDto, FundStatementRow } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
@@ -8,6 +8,7 @@ import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import FundPaymentModal from '@/pages/partner/FundPaymentModal.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
+import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import { usePagination } from '@/composables/use-pagination';
@@ -269,28 +270,21 @@ async function onExport() {
   <list-shell>
     <template #filter>
       <div class="flex flex-wrap items-center gap-3">
-        <field-row
+        <date-range-filter
+          :value="dateRange"
           label="对账期间"
           class="text-muted"
+          :clearable="false"
+          @update:value="onDateRange"
         >
-          <span class="inline-flex items-center gap-2">
-            <n-date-picker
-              :formatted-value="dateRange"
-              type="daterange"
-              :clearable="false"
-              class="w-[260px]"
-              value-format="yyyy-MM-dd"
-              @update:formatted-value="onDateRange"
-            />
-            <n-select
-              :value="shortcut"
-              :options="shortcutOptions"
-              placeholder="自定义区间"
-              style="width: 110px"
-              @update:value="onShortcut"
-            />
-          </span>
-        </field-row>
+          <n-select
+            :value="shortcut"
+            :options="shortcutOptions"
+            placeholder="自定义区间"
+            style="width: 110px"
+            @update:value="onShortcut"
+          />
+        </date-range-filter>
         <field-row
           label="客户名称"
           class="text-muted"

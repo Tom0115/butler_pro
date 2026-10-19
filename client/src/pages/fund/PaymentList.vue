@@ -3,7 +3,6 @@ import ListShell from '@/components/shells/ListShell.vue';
 import {
   NButton,
   NCheckbox,
-  NDropdown,
   NTag,
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -19,6 +18,7 @@ import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
+import RowActions from '@/components/ui/RowActions.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { usePagination } from '@/composables/use-pagination';
@@ -227,6 +227,13 @@ const moreOptionsOf = (row: PaymentDto) =>
 function onMoreSelect(row: PaymentDto, key: string | number) {
   if (key === 'void') onCancel(row);
 }
+
+function rowActionsOf(row: PaymentDto) {
+  return [
+    { key: 'view', label: '查看', onClick: () => openDetail(row) },
+    { key: 'edit', label: '修改', show: row.canEdit && canManage, onClick: () => onEdit(row) },
+  ];
+}
 </script>
 
 <template>
@@ -366,38 +373,12 @@ function onMoreSelect(row: PaymentDto, key: string | number) {
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <span class="inline-flex items-center gap-2">
-          <n-button
-            text
-            type="primary"
-            size="small"
-            @click="openDetail(row as PaymentDto)"
-          >
-            查看
-          </n-button>
-          <n-button
-            v-if="(row as PaymentDto).canEdit && canManage"
-            text
-            type="primary"
-            size="small"
-            @click="onEdit(row as PaymentDto)"
-          >
-            修改
-          </n-button>
-          <n-dropdown
-            v-if="moreOptionsOf(row as PaymentDto).length"
-            trigger="click"
-            :options="moreOptionsOf(row as PaymentDto)"
-            @select="(key: string | number) => onMoreSelect(row as PaymentDto, key)"
-          >
-            <n-button
-              text
-              size="small"
-            >
-              更多
-            </n-button>
-          </n-dropdown>
-        </span>
+        <row-actions
+          :actions="rowActionsOf(row as PaymentDto)"
+          :more="moreOptionsOf(row as PaymentDto)"
+          more-type="default"
+          @more-select="(key: string | number) => onMoreSelect(row as PaymentDto, key)"
+        />
       </template>
     </pro-table>
 

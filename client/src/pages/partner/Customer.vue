@@ -2,7 +2,7 @@
 import ListShell from '@/components/shells/ListShell.vue';
 
 defineOptions({ name: 'CustomerList' });
-import { NButton, NDropdown, NTag } from 'naive-ui';
+import { NButton, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import dayjs from 'dayjs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -16,6 +16,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
+import RowActions from '@/components/ui/RowActions.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
@@ -233,6 +234,14 @@ function onMoreAction(row: CustomerDto, key: string | number) {
   if (key === 'delete') confirmDelete(row);
 }
 
+function rowActionsOf(row: CustomerDto) {
+  return [
+    { key: 'view', label: '查看', onClick: () => openDetail(row) },
+    { key: 'payment', label: '收款', show: canFund, onClick: () => openPayment(row) },
+    { key: 'statement', label: '对账', show: canFundView, onClick: () => openStatement(row) },
+  ];
+}
+
 const columns = computed<ProColumn[]>(() => [
   { key: 'name', title: '客户名称', width: 200 },
   { key: 'contact', title: '联系人', width: 100, format: (row) => String(row.contact ?? '') },
@@ -363,47 +372,12 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
         v-if="canManage"
         #actions="{ row }"
       >
-        <span class="inline-flex gap-3">
-          <n-button
-            text
-            type="primary"
-            size="small"
-            @click="openDetail(row as CustomerDto)"
-          >
-            查看
-          </n-button>
-          <n-button
-            v-if="canFund"
-            text
-            type="primary"
-            size="small"
-            @click="openPayment(row as CustomerDto)"
-          >
-            收款
-          </n-button>
-          <n-button
-            v-if="canFundView"
-            text
-            type="primary"
-            size="small"
-            @click="openStatement(row as CustomerDto)"
-          >
-            对账
-          </n-button>
-          <n-dropdown
-            trigger="click"
-            :options="rowMoreActions(row as CustomerDto)"
-            @select="(key: string | number) => onMoreAction(row as CustomerDto, key)"
-          >
-            <n-button
-              text
-              type="primary"
-              size="small"
-            >
-              更多
-            </n-button>
-          </n-dropdown>
-        </span>
+        <row-actions
+          :actions="rowActionsOf(row as CustomerDto)"
+          :more="rowMoreActions(row as CustomerDto)"
+          :gap="3"
+          @more-select="(key: string | number) => onMoreAction(row as CustomerDto, key)"
+        />
       </template>
     </pro-table>
 

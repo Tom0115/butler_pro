@@ -1,11 +1,9 @@
 <script setup lang="ts">
 defineOptions({ name: 'InventoryStocktake' });
 import ListShell from '@/components/shells/ListShell.vue';
-import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import {
   NButton,
   NCheckbox,
-  NDatePicker,
   NTag,
 } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
@@ -18,6 +16,8 @@ import { stocktakeApi } from '@/api/inventory';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
+import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
+import RowActions from '@/components/ui/RowActions.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import StocktakeCreateModal from './StocktakeCreateModal.vue';
@@ -58,6 +58,19 @@ function onHideCancelled(v: boolean) {
   page.value = 1;
 }
 
+function rowActionsOf(row: ProRow) {
+  const r = row as StocktakeDto;
+  return [
+    { key: 'view', label: '查看', onClick: () => router.push(`/inventory/stocktake/${r.id}`) },
+    {
+      key: 'print',
+      label: '打印',
+      show: r.status !== 'cancelled',
+      onClick: () => router.push(`/inventory/stocktake/print/${r.id}`),
+    },
+  ];
+}
+
 const { data: listData, isFetching, refetch } = useQuery({
   queryKey: ['inventory', 'stocktake', 'list', { page, pageSize, dateRange, hideCancelled }],
   queryFn: () =>
@@ -93,20 +106,13 @@ const listColumns = computed<ProColumn[]>(() => [
 <template>
   <list-shell>
     <template #filter>
-      <field-row
+      <date-range-filter
+        :value="dateRange"
         label="盘点日期"
         label-width="72px"
-        label-align="right"
         class="text-muted"
+        @update:value="onDateRange"
       >
-        <n-date-picker
-          :formatted-value="dateRange"
-          type="daterange"
-          clearable
-          class="w-[260px]"
-          value-format="yyyy-MM-dd"
-          @update:formatted-value="onDateRange"
-        />
         <n-checkbox
           :checked="hideCancelled"
           class="ml-2"
@@ -114,7 +120,7 @@ const listColumns = computed<ProColumn[]>(() => [
         >
           隐藏作废单据
         </n-checkbox>
-      </field-row>
+      </date-range-filter>
     </template>
     <template #toolbar-right>
       <n-button @click="() => refetch()">
@@ -173,25 +179,9 @@ const listColumns = computed<ProColumn[]>(() => [
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <span class="inline-flex gap-2">
-          <n-button
-            text
-            type="primary"
-            size="small"
-            @click="router.push(`/inventory/stocktake/${row.id}`)"
-          >
-            查看
-          </n-button>
-          <n-button
-            v-if="row.status !== 'cancelled'"
-            text
-            type="primary"
-            size="small"
-            @click="router.push(`/inventory/stocktake/print/${row.id}`)"
-          >
-            打印
-          </n-button>
-        </span>
+        <row-actions
+          :actions="rowActionsOf(row)"
+        />
       </template>
     </pro-table>
 
