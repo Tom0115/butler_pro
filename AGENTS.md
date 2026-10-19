@@ -57,6 +57,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 ## 已知坑索引（每条一行：编号 症状 → 处置；全文见 `docs/pitfalls.md`，编号沿用、组内新→旧。只收录现行有效条目，消费面已退役的留在 pitfalls 并标「已退役」）
 
 **环境与工具链**
+- 71 自包含 e2e 的占位登录态被 App 启动 me() 的 401 打穿（58 例全跳 /login）→ authBoot 内 mock /api/auth/me，再 goto
 - 69 视觉护栏跨跑 37-44px「弧边/线交」噪声=Chromium 局部光栅（单通道差 1、逐字节恒不等，肉眼不可见）→ launchOptions 加 --disable-partial-raster（--num-raster-threads=1 无效）
 - 67 Tailwind v4 扫描器把注释里的「类名形态字面量」也编译成真工具类（产物凭空多规则、模板里搜不到）→ 注释里并列类名用「与」分隔；等价重构验收要 A/B 产物字节比对
 - 61 prisma migrate diff 把 schema 外手工建的索引当漂移要 DROP（trgm GIN 来自 raw SQL 迁移，deploy 即废全文检索）→ 迁移先 --create-only 人工审查 SQL 再 deploy

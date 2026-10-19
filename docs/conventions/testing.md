@@ -14,11 +14,11 @@
 ## 护栏族（`pnpm e2e*`）
 
 - **前置**：新机器先 `pnpm exec playwright install chromium --only-shell`（护栏全走 headless，装 shell 足矣；headed 调试 / `--ui` / `codegen` 才需完整 chromium）。
-- **组件回归 `pnpm e2e pro-table`（58 用例）**：经演示页 `/dev/pro-table` 自包含（同款 mock 数据免后端、占位 auth 免登录、独立 vite 5720 + strictPort）。entry 组 29 覆盖 decimal 净化吞键 / 候选竞态与 pickJumpTo / 锁定与重搜回填 / 跳格链与行增删 / 键盘回退与在途守卫 / Ctrl+D 抄行 / 面板勾选重置 / 拖拽排序与列宽持久化 / 候选层定位几何与表头避让 / 激活行与空态 / 校验失败标记 / 固定行 / IME 组合存活；display 组 29 覆盖排序三态 / 跨页选择 / remote 排序分页外抛 / 固定列与手柄归属 / 调宽上限与不变式 / 幽灵滚动裁剪 / 面板固定侧切换 / 空态与加载遮罩 / 行双击落点。逐条用例名见 `e2e/pro-table.spec.ts`。
+- **组件回归 `pnpm e2e pro-table`（58 用例）**：经演示页 `/dev/pro-table` 自包含（同款 mock 数据免后端、占位 auth + mock `/auth/me` 免登录、独立 vite 5720 + strictPort）。entry 组 29 覆盖 decimal 净化吞键 / 候选竞态与 pickJumpTo / 锁定与重搜回填 / 跳格链与行增删 / 键盘回退与在途守卫 / Ctrl+D 抄行 / 面板勾选重置 / 拖拽排序与列宽持久化 / 候选层定位几何与表头避让 / 激活行与空态 / 校验失败标记 / 固定行 / IME 组合存活；display 组 29 覆盖排序三态 / 跨页选择 / remote 排序分页外抛 / 固定列与手柄归属 / 调宽上限与不变式 / 幽灵滚动裁剪 / 面板固定侧切换 / 空态与加载遮罩 / 行双击落点。逐条用例名见 `e2e/pro-table.spec.ts`。
 - **视觉 `pnpm e2e:visual`（21 关键路由）**：登录/首页/POS/dev 演示页 + 销售（列表/详情/明细底窗/退货列表/退货详情）+ 商品（列表/导入弹层）+ 库存（实时/流水/盘点列表/盘点详情）+ 进货列表 + 资金（收款单/客户列表/客户对账单）+ 报表（销售/库存变动汇总）（`e2e/visual/`，独立 config）。**验收语义：等价重构 = 不更新基线全绿；有意视觉变更才 `--update-snapshots` 且 commit message 给理由**。
 - **视觉数据自给自足（2026-10-19 起）**：`fixtures` 项目（`fixtures.setup.ts` → `visual-fixtures.ts`）按固定编码/名称/业务日期**幂等**建固件（走应用 API，守库存唯一入口铁律）；spec 侧 `page.clock.setFixedTime` 把浏览器「今天」钉在 2026-01-15 → 基线不再依赖「开发库里恰好有数据」，也不再逐天漂移。
 - **两条明确不立基线**：`/system/log`（每轮新增服务端打点行、按时间倒序 → 顶部行恒变）；`/system/user`（「最近登录」逐轮变 → ProTable 按内容量宽 → 其后弹性列整体位移 3px，遮罩也救不了，见坑 70）。
-- **残余暴露（「库里多出来东西」方向）**：带日期窗的页面由冻结时钟隔离（真实时间的单据/流水落在窗外，不进基线）；但无日期窗的三页——`/inventory/records`、`/customer`、`/product/list`——列的是全量行，开发库**新增**记录会顶翻基线，此时重采这几条即可（后续可改为按固件前缀筛选后截图，见 refactor-backlog.md §5）。
+- **残余暴露（「库里多出来东西」方向）**：带日期窗的页面由冻结时钟隔离（真实时间的单据/流水落在窗外，不进基线）；但无日期窗的三页——`/inventory/records`、`/customer`、`/product/list`——列的是全量行，开发库**新增**记录会顶翻基线，此时重采这几条即可（后续可改为按固件前缀筛选后截图，见 refactor-backlog.md §4）。
 - **检索语义 `pnpm e2e:sale-search`（7 用例）**：锁销售列表全文检索端到端契约——明细行唯一词（行级 searchText）、单号小写命中（**大小写不敏感回归位**：splitKeywords 归一 vs 单头原大小写曾静默漏配）、跨维交叉（单号词 × 商品词同单 AND）、零命中、隐藏作废联动、锚点自建与清理。
 - **退货流程 `pnpm e2e:return-flow`（8 用例）**：锁灵活退货模型——锚点自建、无关联退货回增、超退两段式（首提拒 + 确认放行）、编辑冲正重出（库存逐步断言 + 乐观锁过期拒 + printed 复位）、自定义行只退钱零库存流水、退货全文检索、作废收口库存复原。
 - **POS 开票列 `pnpm e2e:pos-tax`（2 用例）**。

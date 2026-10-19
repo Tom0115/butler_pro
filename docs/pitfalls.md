@@ -8,6 +8,13 @@
 
 ## 环境与工具链
 
+**71 自包含 e2e 的占位登录态被 App 启动 `me()` 打穿——58 例全跳登录页（2026-10-19）**
+
+- 症状：`pnpm e2e pro-table` 58 例在 beforeEach 全倒，报 `#entry-demo .pt-table thead th` 数不到 11；call log 显示页面已导航到 `/login`。单跑一条同样复现
+- 根因：`App.vue` 启动时对已登录用户静默调 `authApi.me()` 刷新权限快照（44935ea）；pro-table 注入的 `e2e-placeholder` 是假 token，真实 server 返回 401 → axios 拦截器 `handle401()` 清登录态并 `location.assign('/login')` → 路由守卫放行登录页。护栏"占位 auth 免登录"只挡了纯前端守卫，没挡启动期真实请求
+- 处置：`authBoot` 在 `goto` 前 `page.route('**/api/auth/me', route => route.fulfill({ json: { code: 'OK', data: E2E_USER } }))`；`pnpm e2e pro-table` 58 passed（4.2m）。`testing.md` 的护栏说明同步为「占位 auth + mock `/auth/me`」
+- 教训：自包含 e2e 注入假登录态时，要连同**启动期会打的真实端点**一起 mock；"免登录"不等于"免后端"，任何 boot-time 请求都可能把假 token 打穿
+
 **69 视觉护栏跨跑 37-44px「弧边/线交」噪声来自 Chromium 局部光栅——`--disable-partial-raster`（2026-10-17 视觉基线重采）**
 
 - 症状：钉死字体竞态（坑 68）后护栏仍有 2-3 页跨跑不字节恒等，逐像素比对差异全落在**圆角外沿与线交**（实测单通道差 1，如 `7ea3f3` vs `7ea2f3`），直边与文字一字不差；肉眼不可见、DOM 几何逐跑恒等（rect 全等），却让 `toHaveScreenshot` 逐字节比对恒失败
