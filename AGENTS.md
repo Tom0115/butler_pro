@@ -135,7 +135,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，只读文书/mini 表走 display 最小配置） | client/src/components/ui/pro-table/README.md（canonical） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
 | 测试约定与 e2e 护栏 | docs/conventions/testing.md |
-| 前端重构分块 / 现状快照 / 验收判据（要做重构优化时先读） | docs/refactor-backlog.md |
+| 前端重构结论 / 抽象层复用入口 / 剩余待办（再动前端结构时先读） | docs/refactor-backlog.md |
 | 部署（compose / 备份 / 打印 / 针打坑） | docs/conventions/deployment.md |
 | 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/money.md（实现层 @butler/money-core） |
 | 踩坑全文（症状 / 根因 / 处置 / 教训） | docs/pitfalls.md |
