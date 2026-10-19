@@ -24,6 +24,7 @@ declare module 'vue' {
     FieldRow: typeof import('./src/components/ui/field-row/FieldRow.vue')['default']
     FormShell: typeof import('./src/components/shells/FormShell.vue')['default']
     ListShell: typeof import('./src/components/shells/ListShell.vue')['default']
+    ModalForm: typeof import('./src/components/ui/ModalForm.vue')['default']
     MoneyInput: typeof import('./src/components/ui/MoneyInput.vue')['default']
     NBadge: typeof import('naive-ui')['NBadge']
     NButton: typeof import('naive-ui')['NButton']

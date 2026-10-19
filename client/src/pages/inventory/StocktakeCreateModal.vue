@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { NButton, NForm, NFormItem, NInput, NModal, NSelect, type FormInst } from 'naive-ui';
+import { NFormItem, NInput, NSelect } from 'naive-ui';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { stocktakeApi } from '@/api/inventory';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
+import ModalForm from '@/components/ui/ModalForm.vue';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'StocktakeCreateModal' });
 
@@ -12,7 +13,6 @@ defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: []; created: [id: number] }>();
 
 const queryClient = useQueryClient();
-const formRef = ref<FormInst | null>(null);
 
 const formModel = reactive<{
   scope: 'all' | 'category';
@@ -30,16 +30,15 @@ const { mutateAsync: createAsync, isPending: submitting } = useMutation({
   onSuccess: ({ id, stocktakeNo }) => {
     toastSuccess(`盘点单已生成（${stocktakeNo}）`);
     Object.assign(formModel, { scope: 'all', categoryId: null, remark: '' });
-    formRef.value?.restoreValidation();
     emit('created', id);
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
   },
 });
 
-async function handleOk(): Promise<boolean> {
+async function handleOk(): Promise<void> {
   if (formModel.scope === 'category' && !formModel.categoryId?.length) {
-    return false; // 分类必选（NFormItem rule 拦截）
+    return; // 分类必选（NFormItem rule 拦截）
   }
   try {
     await createAsync({
@@ -47,9 +46,8 @@ async function handleOk(): Promise<boolean> {
       categoryId: formModel.categoryId?.[formModel.categoryId.length - 1],
       remark: formModel.remark,
     });
-    return true;
   } catch {
-    return false;
+    // 业务错误已由拦截器统一提示
   }
 }
 
@@ -65,72 +63,52 @@ const scopeOptions = [
 </script>
 
 <template>
-  <n-modal
+  <modal-form
     :show="open"
-    preset="card"
     title="新建盘点单"
-    style="width: 480px"
+    :width="480"
+    :label-width="76"
+    :model="formModel"
+    :loading="submitting"
     @update:show="(v: boolean) => !v && emit('close')"
+    @confirm="handleOk"
   >
-    <n-form
-      ref="formRef"
-      :model="formModel"
-      label-placement="left"
-      :label-width="76"
-      :show-require-mark="true"
+    <n-form-item
+      label="盘点范围"
+      path="scope"
     >
-      <n-form-item
-        label="盘点范围"
-        path="scope"
-      >
-        <n-select
-          :value="formModel.scope"
-          :options="scopeOptions"
-          @update:value="onScopeChange"
-        />
-      </n-form-item>
-      <n-form-item
-        v-if="formModel.scope === 'category'"
-        label="盘点分类"
-        path="categoryId"
-        :rule="{ required: true, type: 'array', message: '请选择分类', trigger: 'change' }"
-      >
-        <category-cascader
-          v-model:value="formModel.categoryId"
-          placeholder="选择分类"
-          :enabled="open"
-        />
-      </n-form-item>
-      <n-form-item
-        label="备注"
-        path="remark"
-      >
-        <n-input
-          v-model:value="formModel.remark"
-          :maxlength="500"
-          placeholder="如：月末盘点"
-        />
-      </n-form-item>
-    </n-form>
-    <span style="color: var(--bp-text-weak)">
-      生成时快照当前账面数；期间发生出入库的，确认时按最新账面重算差异。
-    </span>
-    <template #footer>
-      <div class="flex justify-end gap-2">
-        <n-button
-          :disabled="submitting"
-          @click="emit('close')"
-        >
-          取消
-        </n-button>
-        <n-button
-          type="primary"
-          :loading="submitting"
-          @click="handleOk"
-        >
-          确认
-        </n-button>
-      </div>
+      <n-select
+        :value="formModel.scope"
+        :options="scopeOptions"
+        @update:value="onScopeChange"
+      />
+    </n-form-item>
+    <n-form-item
+      v-if="formModel.scope === 'category'"
+      label="盘点分类"
+      path="categoryId"
+      :rule="{ required: true, type: 'array', message: '请选择分类', trigger: 'change' }"
+    >
+      <category-cascader
+        v-model:value="formModel.categoryId"
+        placeholder="选择分类"
+        :enabled="open"
+      />
+    </n-form-item>
+    <n-form-item
+      label="备注"
+      path="remark"
+    >
+      <n-input
+        v-model:value="formModel.remark"
+        :maxlength="500"
+        placeholder="如：月末盘点"
+      />
+    </n-form-item>
+    <template #hint>
+      <span style="color: var(--bp-text-weak)">
+        生成时快照当前账面数；期间发生出入库的，确认时按最新账面重算差异。
+      </span>
     </template>
-  </n-modal>
+  </modal-form>
 </template>
