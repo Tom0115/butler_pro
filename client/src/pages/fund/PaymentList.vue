@@ -3,7 +3,6 @@ import ListShell from '@/components/shells/ListShell.vue';
 import {
   NButton,
   NCheckbox,
-  NDatePicker,
   NDropdown,
   NTag,
 } from 'naive-ui';
@@ -19,6 +18,7 @@ import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
+import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { usePagination } from '@/composables/use-pagination';
@@ -260,21 +260,12 @@ function onMoreSelect(row: PaymentDto, key: string | number) {
         </template>
       </search-bar>
       <search-bar-filters :open="advOpen">
-        <field-row
+        <date-range-filter
+          :value="dateRange"
           label="收款日期"
           label-width="72px"
-          label-align="right"
-          class="text-muted"
-        >
-          <n-date-picker
-            :formatted-value="dateRange"
-            type="daterange"
-            clearable
-            class="w-[260px]"
-            value-format="yyyy-MM-dd"
-            @update:formatted-value="onDateRange"
-          />
-        </field-row>
+          @update:value="onDateRange"
+        />
         <field-row
           label="关键词"
           label-width="72px"
