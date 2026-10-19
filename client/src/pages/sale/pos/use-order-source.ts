@@ -1,6 +1,6 @@
 import type { SalesOrderDto, SalesOrderItemDto } from '@butler/api-contracts';
 import { cmpMoney } from '@/utils/money';
-import type { PosLine } from './use-sale-lines';
+import type { PosLine } from '../line/use-sale-lines';
 
 /**
  * 单据工作台的既有单回填层（2026-10-08 定稿：POS 三模式——新单/复制开新单(copyFrom)/

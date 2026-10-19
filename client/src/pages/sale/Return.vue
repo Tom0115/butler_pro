@@ -26,7 +26,7 @@ import { usePermission } from '@/composables/use-permission';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { downloadSalesXlsx } from './export-xlsx';
-import ReturnItemsPane from './ReturnItemsPane.vue';
+import ReturnItemsPane from './panes/ReturnItemsPane.vue';
 import { money } from '@/utils/format';
 
 /**

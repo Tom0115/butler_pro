@@ -18,7 +18,7 @@ import type { ProductDto } from '@butler/api-contracts';
 import { saleReturnApi, salesApi } from '@/api/sales';
 import type { RequestError } from '@/api/client';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
-import BatchRateHeader from './BatchRateHeader.vue';
+import BatchRateHeader from './line/BatchRateHeader.vue';
 import { productSuggest } from '@/components/domain/product-suggest';
 import DocShell from '@/components/shells/DocShell.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
@@ -31,8 +31,8 @@ import { money } from '@/utils/format';
 import { cmpMoney } from '@/utils/money';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
-import { tradePriceSuggest, tradeTaxSuggest, useTradeLastPriceQuery } from './sale-suggests';
-import { returnLineColumns } from './return-line-columns';
+import { tradePriceSuggest, tradeTaxSuggest, useTradeLastPriceQuery } from './line/sale-suggests';
+import { returnLineColumns } from './return/return-line-columns';
 import {
   makeReturnLine,
   onReturnBaseChange,
@@ -41,7 +41,7 @@ import {
   returnItemsOf,
   useReturnLines,
   type ReturnLine,
-} from './use-return-lines';
+} from './return/use-return-lines';
 
 const router = useRouter();
 const route = useRoute();

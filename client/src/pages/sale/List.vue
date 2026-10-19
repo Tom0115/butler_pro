@@ -41,7 +41,7 @@ import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { SALES_STATUS_COLOR } from './constants';
 import { downloadSalesXlsx } from './export-xlsx';
-import OrderItemsPane from './OrderItemsPane.vue';
+import OrderItemsPane from './panes/OrderItemsPane.vue';
 
 /** 销售单列表（3.2）：作废仅管理员 */
 const router = useRouter();

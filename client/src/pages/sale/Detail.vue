@@ -21,7 +21,7 @@ import DocShell from '@/components/shells/DocShell.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProSummarySegment } from '@/components/ui/pro-table';
 import { SALES_STATUS_COLOR } from './constants';
-import { qtyText, saleItemColumns } from './item-columns';
+import { qtyText, saleItemColumns } from './panes/item-columns';
 
 const router = useRouter();
 const route = useRoute();

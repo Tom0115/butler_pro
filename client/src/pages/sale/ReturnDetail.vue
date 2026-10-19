@@ -16,7 +16,7 @@ import { cmpMoney, subText, sumText } from '@/utils/money';
 import DocShell from '@/components/shells/DocShell.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProSummarySegment } from '@/components/ui/pro-table';
-import { returnItemColumns } from './return-item-columns';
+import { returnItemColumns } from './panes/return-item-columns';
 
 const router = useRouter();
 const route = useRoute();

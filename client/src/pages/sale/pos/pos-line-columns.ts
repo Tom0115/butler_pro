@@ -2,7 +2,7 @@ import type { ProColumn, ProSuggest } from '@/components/ui/pro-table';
 import { DEFAULT_TAX_RATE, MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE } from '@butler/api-contracts';
 import { groupDigits } from '@/utils/format';
 import { cmpMoney, lineAmountText, taxText } from '@/utils/money';
-import { isEffectiveLine, normTax, type PosLine } from './use-sale-lines';
+import { isEffectiveLine, normTax, type PosLine } from '../line/use-sale-lines';
 
 // 低于进货价软警示（2026-09-24，warnBelow）：卖价 < 进货 = 亏本卖——清仓/人情/搭赠是合法
 // 场景所以只红不拦（"请确认你是有意的"，与零值警示同哲学）；快照来自选品（无 cost 权限者

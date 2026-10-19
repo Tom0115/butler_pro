@@ -18,17 +18,17 @@ import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
 import { cmpMoney, invoiceReference, lineAmountText, modText, moneyText, subText, taxText } from '@/utils/money';
-import { posLineColumns } from './pos-line-columns';
+import { posLineColumns } from './pos/pos-line-columns';
 import {
   isEffectiveLine,
   normTax,
   saleCellMarks,
   saleItemsOf,
   useSaleLines,
-} from './use-sale-lines';
-import { useSaleSuggests } from './sale-suggests';
-import { orderBackfill } from './use-order-source';
-import BatchRateHeader from './BatchRateHeader.vue';
+} from './line/use-sale-lines';
+import { useSaleSuggests } from './line/sale-suggests';
+import { orderBackfill } from './pos/use-order-source';
+import BatchRateHeader from './line/BatchRateHeader.vue';
 
 /**
  * 销售开单（3.2，最高频页面）——单据式三段布局（2026-09-19 定稿；2026-09-26 结算区重排）：
