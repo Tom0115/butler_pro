@@ -15,6 +15,7 @@ import type {
 import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
+import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
@@ -25,6 +26,7 @@ import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastUndo, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
+import { downloadXlsx } from '@/utils/export-xlsx';
 import { buildProductColumns, DISABLED_TAG_COLOR } from './list/product-columns';
 import PriceEditCell from './list/PriceEditCell.vue';
 import { ALL_CATEGORY, UNCATEGORIZED } from './category/category-tree-options';
@@ -104,32 +106,32 @@ function applySearch() {
   setPage(1);
 }
 
+// 查询参数组装（列表查询与导出共用同一口径——导出不能自成一套筛选）
+function listQueryParams(page: number, pageSize: number) {
+  return {
+    page,
+    pageSize,
+    keywords: keywords.value || undefined,
+    categoryId: categoryId.value,
+    uncategorized: uncategorized.value || undefined,
+    brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,
+    stock: stock.value === ALL_STOCK ? undefined : stock.value,
+    status: hideDisabled.value ? ('enabled' as const) : undefined,
+  };
+}
+
 const listQuery = useQuery({
-  queryKey: [
-    'product',
-    'list',
-    {
-      page,
-      pageSize,
-      keywords,
-      categoryId,
-      uncategorized,
-      brandId,
-      stock,
-      hideDisabled,
-    },
-  ],
-  queryFn: () =>
-    productApi.productList({
-      page: page.value,
-      pageSize: pageSize.value,
-      keywords: keywords.value || undefined,
-      categoryId: categoryId.value,
-      uncategorized: uncategorized.value || undefined,
-      brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,
-      stock: stock.value === ALL_STOCK ? undefined : stock.value,
-      status: hideDisabled.value ? 'enabled' : undefined,
-    }),
+  queryKey: ['product', 'list', {
+    page,
+    pageSize,
+    keywords,
+    categoryId,
+    uncategorized,
+    brandId,
+    stock,
+    hideDisabled,
+  }],
+  queryFn: () => productApi.productList(listQueryParams(page.value, pageSize.value)),
   placeholderData: (prev) => prev,
 });
 const { data: listData, isFetching, refetch } = listQuery;
@@ -431,6 +433,52 @@ function closeImport() {
   importOpen.value = false;
   void queryClient.invalidateQueries({ queryKey: ['product'] });
 }
+
+// ---------------- 导出 Excel（对齐销售/退货单列表：当前筛选全部行 + 当前可见列） ----------------
+const EXPORT_PAGE = 100; // 契约 pageSize 上限
+const EXPORT_LIMIT = 5000; // 上限保护：超了提示收窄条件
+const exporting = ref(false);
+// 结构类型而非 InstanceType<typeof ProTable>——SFC 泛型组件不满足构造器约束
+const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
+
+// 价格列导出为数值（Excel 可算），状态列导出中文名，其余走列 format 或原值
+function exportCellText(row: ProRow, col: { key: string; format?: (row: ProRow) => string }): string | number {
+  const r = row as ProductDto;
+  if (col.key === 'salePrice' || col.key === 'purchasePrice') {
+    const v = r[col.key];
+    return v == null ? '' : Number(v);
+  }
+  if (col.key === 'status') return PRODUCT_STATUS_NAMES[r.status];
+  if (col.format) return col.format(row);
+  return String(r[col.key as keyof ProductDto] ?? '');
+}
+
+async function onExport() {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const first = await productApi.productList(listQueryParams(1, EXPORT_PAGE));
+    if (first.total === 0) {
+      toastWarning('当前筛选没有可导出的商品');
+      return;
+    }
+    if (first.total > EXPORT_LIMIT) {
+      toastWarning(`命中 ${first.total} 个商品，超出导出上限 ${EXPORT_LIMIT}——请收窄条件`);
+      return;
+    }
+    const all = [...first.list];
+    for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
+      all.push(...(await productApi.productList(listQueryParams(p, EXPORT_PAGE))).list);
+    }
+    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter((c) => c.key !== 'actions');
+    const aoa: (string | number)[][] = [cols.map((c) => c.title)];
+    for (const row of all) aoa.push(cols.map((c) => exportCellText(row, c)));
+    downloadXlsx(aoa, '商品列表.xlsx', '商品');
+    toastSuccess(`已导出 ${all.length} 个商品`);
+  } finally {
+    exporting.value = false;
+  }
+}
 </script>
 
 <template>
@@ -524,7 +572,11 @@ function closeImport() {
           </template>
           导入
         </n-button>
-        <n-button @click="importOpen = true">
+        <n-button
+          :loading="exporting"
+          title="导出 Excel（当前筛选全部商品）"
+          @click="onExport"
+        >
           <template #icon>
             <ui-icon name="upload" />
           </template>
@@ -539,6 +591,7 @@ function closeImport() {
         </n-button>
       </template>
       <pro-table
+        ref="tableRef"
         v-model:selected-keys="selectedKeys"
         v-model:page="page"
         v-model:page-size="pageSize"
