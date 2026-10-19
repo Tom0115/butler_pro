@@ -3,8 +3,6 @@ import ListShell from '@/components/shells/ListShell.vue';
 import {
   NButton,
   NCheckbox,
-  NDatePicker,
-  NDropdown,
   NTag,
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -19,6 +17,8 @@ import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
+import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
+import RowActions from '@/components/ui/RowActions.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
@@ -143,6 +143,19 @@ const moreOptionsOf = (row: PurchaseDto) =>
 function onMoreSelect(row: PurchaseDto, key: string | number) {
   if (key === 'void') onCancel(row);
 }
+
+function rowActionsOf(row: ProRow) {
+  const r = row as PurchaseDto;
+  return [
+    { key: 'view', label: '查看', onClick: () => openDetail(r) },
+    {
+      key: 'edit',
+      label: '修改',
+      show: r.canEdit,
+      onClick: () => router.push({ path: '/purchase/create', query: { edit: String(r.id) } }),
+    },
+  ];
+}
 </script>
 
 <template>
@@ -167,21 +180,13 @@ function onMoreSelect(row: PurchaseDto, key: string | number) {
         </template>
       </search-bar>
       <search-bar-filters :open="advOpen">
-        <field-row
+        <date-range-filter
+          :value="dateRange"
           label="进货日期"
           label-width="72px"
-          label-align="right"
           class="text-muted"
-        >
-          <n-date-picker
-            :formatted-value="dateRange"
-            type="daterange"
-            clearable
-            class="w-[260px]"
-            value-format="yyyy-MM-dd"
-            @update:formatted-value="onDateRange"
-          />
-        </field-row>
+          @update:value="onDateRange"
+        />
         <field-row
           label="单号/供应商"
           label-width="72px"
@@ -262,38 +267,12 @@ function onMoreSelect(row: PurchaseDto, key: string | number) {
         </n-tag>
       </template>
       <template #actions="{ row }">
-        <span class="inline-flex items-center gap-2">
-          <n-button
-            text
-            type="primary"
-            size="small"
-            @click="openDetail(row as PurchaseDto)"
-          >
-            查看
-          </n-button>
-          <n-button
-            v-if="(row as PurchaseDto).canEdit"
-            text
-            type="primary"
-            size="small"
-            @click="router.push({ path: '/purchase/create', query: { edit: String((row as PurchaseDto).id) } })"
-          >
-            修改
-          </n-button>
-          <n-dropdown
-            v-if="moreOptionsOf(row as PurchaseDto).length"
-            trigger="click"
-            :options="moreOptionsOf(row as PurchaseDto)"
-            @select="(key: string | number) => onMoreSelect(row as PurchaseDto, key)"
-          >
-            <n-button
-              text
-              size="small"
-            >
-              更多
-            </n-button>
-          </n-dropdown>
-        </span>
+        <row-actions
+          :actions="rowActionsOf(row)"
+          :more="moreOptionsOf(row as PurchaseDto)"
+          more-type="default"
+          @more-select="(key: string | number) => onMoreSelect(row as PurchaseDto, key)"
+        />
       </template>
     </pro-table>
 
