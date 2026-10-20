@@ -7,7 +7,9 @@
     "start:prod": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "test": "node --import tsx --test \"src/**/*.test.ts\""
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "test:tz": "node scripts/test-both-tz.mjs",
+    "probe:tz": "node --import tsx scripts/time-boundary-probe.ts"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",

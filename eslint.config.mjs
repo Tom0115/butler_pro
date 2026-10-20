@@ -59,4 +59,23 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'off',
     },
   },
+  {
+    // 机器强制（坑 72）：业务代码禁读进程本地时区——本地 getter / toLocale* 渲染随进程 TZ
+    // 漂移，生产容器默认 UTC 即全员慢 8 小时。时刻→东八区字符串、日历日推算一律走
+    // server common/utils/date.ts（UTC getter + 固定偏移，date.test.ts 双时区锚定）
+    files: ['server/src/**/*.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...['getDate', 'getDay', 'getFullYear', 'getHours', 'getMilliseconds', 'getMinutes', 'getMonth', 'getSeconds', 'getTimezoneOffset'].map((property) => ({
+          property,
+          message: '进程本地时区 getter 禁用（坑 72），一律走 common/utils/date.ts',
+        })),
+        ...['toLocaleDateString', 'toLocaleString', 'toLocaleTimeString'].map((property) => ({
+          property,
+          message: '本地化渲染随进程 TZ 漂移（坑 72），一律走 common/utils/date.ts',
+        })),
+      ],
+    },
+  },
 );

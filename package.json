@@ -12,6 +12,8 @@
     "tokens:build": "node client/scripts/generate-theme-vars.ts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:tz": "pnpm --filter @butler/server test:tz",
+    "probe:tz": "pnpm --filter @butler/server probe:tz",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "e2e": "playwright test -c e2e/playwright.config.ts",
