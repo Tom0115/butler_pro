@@ -27,7 +27,7 @@ import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { usePermission } from '@/composables/use-permission';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
-import { downloadSalesXlsx } from './export-xlsx';
+import { downloadXlsx } from '@/utils/export-xlsx';
 import ReturnItemsPane from './panes/ReturnItemsPane.vue';
 import { money } from '@/utils/format';
 
@@ -312,7 +312,7 @@ async function onExport() {
     const range = applied.value.dateRange
       ? `${applied.value.dateRange[0]}~${applied.value.dateRange[1]}`
       : '全部';
-    downloadSalesXlsx(aoa, `退货单_${range}.xlsx`, '退货单');
+    await downloadXlsx(aoa, `退货单_${range}.xlsx`, '退货单');
     toastSuccess(`已导出 ${rows.length} 单`);
   } finally {
     exporting.value = false;

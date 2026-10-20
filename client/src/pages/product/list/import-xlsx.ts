@@ -1,9 +1,10 @@
-import * as XLSX from 'xlsx';
 import { moneyText } from '@/utils/money';
 
 // 商品 Excel 导入的纯函数层（3.1，M2 附带）：
 // 模板生成与工作簿解析不碰 UI/网络，供 import-modal 视图调用；
 // 解析出的行不定字段类型，交契约 zod 校验收口。
+// xlsx（419kB）改动态 import（2026-10-20）：本模块被商品列表静态依赖，
+// 顶层 import 会让「打开商品列表即拉 xlsx」；改为两处入口内按需拉 chunk。
 
 // 模板列（顺序即模板列序；解析按列名映射，与契约 ProductImportRowSchema 对应）
 const TEMPLATE_COLUMNS = [
@@ -38,7 +39,8 @@ function toMoneyText(v: string | number | undefined): string | undefined {
   return /^-?\d+(\.\d{1,2})?$/.test(raw) ? moneyText(raw) : undefined;
 }
 
-export function downloadTemplate() {
+export async function downloadTemplate(): Promise<void> {
+  const XLSX = await import('xlsx');
   const ws = XLSX.utils.aoa_to_sheet(TEMPLATE_COLUMNS);
   ws['!cols'] = TEMPLATE_COLUMNS[0].map(() => ({ wch: 14 }));
   const guide = XLSX.utils.aoa_to_sheet([
@@ -65,6 +67,7 @@ export function downloadTemplate() {
 
 // 前端解析工作簿为行数组（第一行为表头，按列名映射；数字单元格直取，其余转字符串）
 export async function parseWorkbook(file: File): Promise<ParsedRow[]> {
+  const XLSX = await import('xlsx');
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array' });
   const ws = wb.Sheets[wb.SheetNames[0]];

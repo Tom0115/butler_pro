@@ -473,7 +473,7 @@ async function onExport() {
     const cols = (tableRef.value?.getVisibleColumns() ?? []).filter((c) => c.key !== 'actions');
     const aoa: (string | number)[][] = [cols.map((c) => c.title)];
     for (const row of all) aoa.push(cols.map((c) => exportCellText(row, c)));
-    downloadXlsx(aoa, '商品列表.xlsx', '商品');
+    await downloadXlsx(aoa, '商品列表.xlsx', '商品');
     toastSuccess(`已导出 ${all.length} 个商品`);
   } finally {
     exporting.value = false;

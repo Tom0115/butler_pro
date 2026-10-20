@@ -83,7 +83,7 @@ butler-pro/
 - **页面目录归属跟菜单/路由走、不跟后端模块走**：客户页在 `pages/partner/`，路由 `/customer`。
 - **components 四桶**（新组件按此准入；拿不准放哪个桶 = 信号，它可能该留在 `pages/`）：①`layout/` 应用骨架——只在 AppLayout 挂载一次的壳件（AppLayout、header/、sidebar/、tabbar/ + AppErrorBoundary）；②`shells/` 页面骨架——整页级骨架与成品模板（ListShell / FormShell / DocShell / DocDetailShell / CatalogPage）。
 - ③`ui/` 业务无关通用件（换一个项目理论可整包搬走）：ui-icon/、MoneyInput、field-row/、pro-table/、SearchInput、SearchBar + SearchBarFilters、ModalForm、DateRangeFilter、RowActions、StatStrip、PrintToolbar + print-paper-css.ts、use-select-all-on-focus.ts。
-- ④`domain/` 领域绑定控件（挂 butler 领域实体 + 跨 ≥2 页复用）：CustomerSelect / ProductSelect / CategoryCascader + 非组件适配器 product-suggest.ts。
+- ④`domain/` 领域绑定控件（挂 butler 领域实体 + 跨 ≥2 页复用）：CustomerSelect / CategoryCascader + 非组件适配器 product-suggest.ts。
 - **四桶配套规则**：**单文件不建目录**（平铺在桶根，只有 pro-table / field-row 这类多文件单元才配文件夹）；不用 `common/` / `business/` 这类无信息量桶名。
 - **数据流单向**：容器（持有服务端状态与选中契约）调 composable 发生全部 mutation；子组件哑化——UI 态自查、服务端动作 emit 外抛；权限判断容器一次 `has()` 后以 `editable` 之类 props 下传，子组件不各自调 `usePermission`。
 - **先例 `pages/product/`**：根目录 4 个路由页（List / Form / Brand / Unit）+ `list/`（product-columns.ts 列定义、ImportModal.vue + import-xlsx.ts 导入、PriceEditCell.vue 双击改价）+ `category/`（CategoryPanel.vue 容器 / CategoryTree.vue 树视图 / CategoryEditModal.vue 哑弹窗 / category-tree-options.ts 纯映射 + ALL 哨兵 / use-category-actions.ts 服务端状态 / use-panel-layout.ts 布局态）+ `form/`（use-product-form.ts、CreatableSelect.vue）。

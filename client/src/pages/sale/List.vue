@@ -40,7 +40,7 @@ import { money } from '@/utils/format';
 import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { SALES_STATUS_COLOR } from './constants';
-import { downloadSalesXlsx } from './export-xlsx';
+import { downloadXlsx } from '@/utils/export-xlsx';
 import OrderItemsPane from './panes/OrderItemsPane.vue';
 
 /** 销售单列表（3.2）：作废仅管理员 */
@@ -341,7 +341,7 @@ async function onExport() {
     const range = applied.value.dateRange
       ? `${applied.value.dateRange[0]}~${applied.value.dateRange[1]}`
       : '全部';
-    downloadSalesXlsx(aoa, `销售单_${range}.xlsx`);
+    await downloadXlsx(aoa, `销售单_${range}.xlsx`, '销售单');
     toastSuccess(`已导出 ${all.length} 单`);
   } finally {
     exporting.value = false;

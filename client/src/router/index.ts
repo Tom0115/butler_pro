@@ -119,7 +119,18 @@ const routes: RouteRecordRaw[] = [
       { path: '/system/log', name: 'SystemLog', meta: { title: '操作日志' }, component: () => import('@/pages/system/Log.vue') },
 
       // 开发用演示页（无菜单入口，URL 直达；迭代统一表格需求用）
-      { path: '/dev/pro-table', name: 'DevProTable', meta: { title: '统一表格演示', hideTab: true }, component: () => import('@/pages/dev/ProTableDemo.vue') },
+      // 仅 dev 注册（2026-10-20）：生产包不再产出 ProTableDemo chunk；e2e pro-table
+      // 走独立 vite dev 实例（5720），DEV=true 仍可达，护栏不受影响。
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: '/dev/pro-table',
+              name: 'DevProTable',
+              meta: { title: '统一表格演示', hideTab: true },
+              component: () => import('@/pages/dev/ProTableDemo.vue'),
+            } satisfies RouteRecordRaw,
+          ]
+        : []),
     ],
   },
 

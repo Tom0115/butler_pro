@@ -14,7 +14,7 @@ import type { ProColumn } from '@/components/ui/pro-table';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
-import { downloadFundXlsx } from './export-xlsx';
+import { downloadXlsx } from '@/utils/export-xlsx';
 import {
   DATE_SHORTCUT_OPTIONS,
   useDateWindow,
@@ -258,7 +258,12 @@ async function onExport() {
       if (k === 'amount') return Number(first.closingBalance) - Number(first.openingBalance);
       return k === 'date' ? `合计（期末 ${first.closingBalance}）` : '';
     }));
-    downloadFundXlsx(aoa, `客户对账单_${first.customerName}_${periodFrom.value}~${periodTo.value}.xlsx`);
+    // 工作表名沿用重构前的「收款单」（原 downloadFundXlsx 默认值），本批不改行为
+    await downloadXlsx(
+      aoa,
+      `客户对账单_${first.customerName}_${periodFrom.value}~${periodTo.value}.xlsx`,
+      '收款单',
+    );
     toastSuccess(`已导出 ${first.total} 笔`);
   } finally {
     exporting.value = false;

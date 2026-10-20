@@ -26,7 +26,7 @@ import { usePermission } from '@/composables/use-permission';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
-import { downloadFundXlsx } from './export-xlsx';
+import { downloadXlsx } from '@/utils/export-xlsx';
 import PaymentDetailDrawer from './PaymentDetailDrawer.vue';
 
 defineOptions({ name: 'PaymentList' });
@@ -138,7 +138,7 @@ async function onExport() {
     const aoa: (string | number)[][] = [cols.map((c) => c.title)];
     for (const row of all) aoa.push(cols.map((c) => exportCellText(row, c)));
     const range = dateRange.value ? `${dateRange.value[0]}~${dateRange.value[1]}` : '全部';
-    downloadFundXlsx(aoa, `收款单_${range}.xlsx`);
+    await downloadXlsx(aoa, `收款单_${range}.xlsx`, '收款单');
     toastSuccess(`已导出 ${all.length} 笔`);
   } finally {
     exporting.value = false;
