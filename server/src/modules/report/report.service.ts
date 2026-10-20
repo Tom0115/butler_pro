@@ -12,25 +12,27 @@ import { formatDateTime, formatDate, addDays, beijingDayStart } from '../../comm
  * - 无成本/毛利/采购维度：库存变动汇总为纯数量口径；销售报表无成本/毛利与
  *   支付方式维度；仪表盘无毛利/采购/应收应付
  *
- * 时间窗口（api.md 时区约定，坑 447/72）：时刻列（timestamp，存 UTC 墙钟）与
- * 业务日期列（@db.Date）是两种比较形态——前者传东八区零点折算成 UTC 墙钟的
- * 时间戳串（beijingDayStart → formatDateTime），后者传 'YYYY-MM-DD' 字符串；
- * 两类都禁止把 JS Date 直接交给驱动序列化、禁止用进程本地时区推日界。
+ * 时间窗口（api.md 时区约定，坑 447/72/73）：时刻列（timestamptz，瞬间语义）与
+ * 业务日期列（@db.Date）是两种比较形态——前者传东八区零点折算的瞬间
+ * （beijingDayStart，raw SQL 以 ISO 带 Z 串 + ::timestamptz 收口），后者传
+ * 'YYYY-MM-DD' 字符串；禁止用进程本地时区推日界，raw SQL 禁用 ::timestamp
+ * （裸 timestamp 字面量按会话时区解释，日界漂移 8 小时）。
  */
 @Injectable()
 export class ReportService {
   constructor(private readonly prisma: PrismaService) {}
 
   // 业务日界（入参为东八区业务日）：date 形态与 @db.Date 列比较；ts 形态
-  // （UTC 墙钟串）与 timestamp 列比较——裸日期串会把日界推迟到北京时间 8 点
+  // （ISO 8601 带 Z 串）+ SQL 侧 ::timestamptz 与 timestamptz 列比较——带 Z
+  // 的串解释为绝对瞬间，会话时区无关（坑 73）
   private bounds(range: RangeQuery) {
     const start0 = beijingDayStart(range.startDate);
     const end0 = addDays(beijingDayStart(range.endDate), 1);
     return {
       dateStart: range.startDate,
       dateEndExcl: formatDate(end0),
-      tsStart: formatDateTime(start0),
-      tsEndExcl: formatDateTime(end0),
+      tsStart: start0.toISOString(),
+      tsEndExcl: end0.toISOString(),
     };
   }
 
@@ -59,14 +61,14 @@ export class ReportService {
       reverse: string;
     }>>`
       SELECT p.id, p.code, p.name, u.name AS unit_name,
-        COALESCE(SUM(CASE WHEN r.created_at < ${tsStart}::timestamp THEN r.change_qty ELSE 0 END), 0)::text AS opening_before,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'init' THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'purchase_in' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_in,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'sale_out' THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'adjust' THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'reverse' THEN r.change_qty ELSE 0 END), 0)::text AS reverse
+        COALESCE(SUM(CASE WHEN r.created_at < ${tsStart}::timestamptz THEN r.change_qty ELSE 0 END), 0)::text AS opening_before,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'init' THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'purchase_in' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_in,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'sale_out' THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'adjust' THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'reverse' THEN r.change_qty ELSE 0 END), 0)::text AS reverse
       FROM products p
       LEFT JOIN inventory_records r ON r.product_id = p.id
       LEFT JOIN units u ON u.id = p.unit_id

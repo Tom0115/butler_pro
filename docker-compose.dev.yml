@@ -3,11 +3,13 @@ services:
   postgres:
     image: postgres:17
     container_name: butler-postgres
+    # 会话时区钉死 UTC（坑 73，与生产 compose 同口径）：Prisma Date 参数是不带偏移的
+    # UTC 墙钟文本，timestamptz 列按会话时区解释——非 UTC 会话即错 8 小时
+    command: ["postgres", "-c", "timezone=Etc/UTC", "-c", "log_timezone=Etc/UTC"]
     environment:
       POSTGRES_USER: butler
       POSTGRES_PASSWORD: butler_dev_pwd
       POSTGRES_DB: butler
-      TZ: Asia/Shanghai
     ports:
       - '5432:5432'
     volumes:

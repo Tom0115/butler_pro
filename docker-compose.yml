@@ -3,11 +3,15 @@
 services:
   postgres:
     image: postgres:17-alpine
+    # 会话时区钉死 UTC（坑 73）：Prisma driver adapter 的 Date 参数是不带偏移的
+    # UTC 墙钟文本，timestamptz 列按会话时区解释——会话非 UTC 即错 8 小时；
+    # 钉死后全链路（Prisma 读写 / DB 默认值 / 手工 SQL）瞬间语义恒正确。
+    # log_timezone 随之 UTC（PG 日志时间戳）；列类型已强制瞬间，此处是参数解释层的兜底
+    command: ["postgres", "-c", "timezone=Etc/UTC", "-c", "log_timezone=Etc/UTC"]
     environment:
       POSTGRES_USER: butler
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 配置 POSTGRES_PASSWORD}
       POSTGRES_DB: butler
-      TZ: Asia/Shanghai
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -27,7 +31,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?请在 .env 配置 JWT_SECRET（≥16 字符随机串）}
       PORT: 3000
       TRUST_PROXY: "true"
-      # 进程时钟本地化（日志/psql 观感）；时区正确性不依赖它（date.ts 固定 +08，坑 72）
+      # 进程时钟本地化（server 自身日志观感）；时区正确性不依赖它（date.ts 固定 +08，坑 72）
       TZ: Asia/Shanghai
     depends_on:
       postgres:

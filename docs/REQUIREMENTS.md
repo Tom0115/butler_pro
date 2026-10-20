@@ -234,15 +234,15 @@
 | tax_total | decimal(12,2) | 税额合计快照 = Σ行税额（报表/开票参考免 join） |
 | discount_amount | decimal(12,2) | 整单优惠存档（抹零/砍价让利，0 = 无；折前价税合计 = total + discount） |
 | sale_date | date | 业务日期 |
-| completed_at | timestamp 可空 | 出库生效时间 = 提交时间 |
+| completed_at | timestamptz 可空 | 出库生效时间 = 提交时间 |
 | cancel_reason | varchar(200) 可空 | 作废原因 |
-| cancelled_by / cancelled_at | bigint / timestamp 可空 | 作废人 / 作废时间 |
+| cancelled_by / cancelled_at | bigint / timestamptz 可空 | 作废人 / 作废时间 |
 | printed | boolean | 送货单打印状态（打印动作回写；作废单不可标记；幂等） |
 | invoice_type | varchar(10) | 开票标记：none 未开票（默认）/ general 已开票（历史遗留值 special 仅存量，UI 不再产生；电子纸质不区分） |
 | invoice_no / invoice_date | varchar(20) / date 可空 | 历史已录票号/日期：**DB 封存不再暴露**（票号不进系统的终版决定，见 3.2 开票管理） |
 | remark | varchar(500) 可空 | 备注（如"明天下午给张三送货"） |
 | creator_id | bigint FK | 业务员 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 **sales_order_items · 销售单明细**
 
@@ -304,7 +304,7 @@
 | payload | text | 明细 JSON 快照（行含 listPrice/售价/进货价参考等展示字段） |
 | item_count | int | 行数 |
 | amount_text | varchar | 应收文本快照（展示用） |
-| creator_id / created_at / updated_at | bigint / timestamp | 创建人与时间戳 |
+| creator_id / created_at / updated_at | bigint / timestamptz | 创建人与时间戳 |
 
 - 挂单是购物车不是单据：无单号、不占库存、不记应收，独立于 sales_orders 两态模型；共享池 sale.pos 全员可见（老板挂、员工取），上限 20 张；取回提交那一刻才走创建流程出库记账（并发取单先到先得）；挂单删除记操作日志（LOG_ACTIONS.SALE_HOLD_DELETE）。
 
@@ -317,7 +317,7 @@
 | id | bigint PK | 主键 |
 | product_id | bigint FK 唯一 | 一个商品一行（无仓库维度） |
 | qty | decimal(12,2) | 当前库存数量（恒等于流水累计，可审计） |
-| updated_at | timestamp | 最后变动时间 |
+| updated_at | timestamptz | 最后变动时间 |
 
 **inventory_records · 出入库流水（只增不改）**
 
@@ -331,7 +331,7 @@
 | biz_id | bigint | 来源单据 id（流水页可点击跳转原单） |
 | operator_id | bigint FK | 操作人 |
 | remark | varchar(200) 可空 | 说明（如"月末盘点盘亏 2"） |
-| created_at | timestamp | 变动时间 |
+| created_at | timestamptz | 变动时间 |
 
 **stocktakings · 盘点单主表**
 
@@ -340,7 +340,7 @@
 | id | bigint PK | 主键 |
 | stocktake_no | varchar(32) 唯一 | 单号 `PD20260831-0001` |
 | status | varchar(20) | draft 录入中 / confirmed 已确认 / cancelled 已作废 |
-| confirmed_by / confirmed_at | bigint / timestamp 可空 | 确认人 / 确认时间 |
+| confirmed_by / confirmed_at | bigint / timestamptz 可空 | 确认人 / 确认时间 |
 | remark / operator_id / created_at / updated_at | | 备注、经办人、时间戳 |
 
 **stocktaking_items · 盘点明细**
@@ -376,7 +376,7 @@
 | status | varchar(20) | enabled 启用 / disabled 停用 |
 | remark | varchar(500) 可空 | 备注 |
 | creator_id | bigint FK 可空 | 创建人 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 - 期初库存不在本表：新建商品可填期初数量，系统生成"期初"流水，库存仍由流水推导
 - **search_text 搜索机制**：保存商品时把 name/code/spec/品牌名/各别名及其拼音首字母（pinyin-pro 生成，非汉字原样保留、小写、去符号）拼成一个字段，统一小写、空格分隔；搜索时输入按空格分词，每个关键词 `search_text LIKE '%词%'`，**多词 AND 全命中才返回**，词序无关；输入/数据任一变化自动重算 search_text；关键词含 % _ 时转义；空结果提示"试试用空格分开关键词"
@@ -395,7 +395,7 @@
 | from_price | decimal(12,2) 可空 | 原价；null = 建档首行 |
 | to_price | decimal(12,2) | 新价 |
 | username | varchar(50) 可空 | 操作人快照（与 operation_logs 同构，免 join） |
-| created_at | timestamp | 变动时间 |
+| created_at | timestamptz | 变动时间 |
 
 - 索引：(product_id, created_at desc)——详情抽屉时间线主查询路径
 - **只增不改**（铁律 8 同构）；建档/Excel 导入/编辑表单/行内改价四路径经 `recordPriceHistory` 收口写入（服务层同事务原子，数值未变不落行；清空进货价不落行，完整追溯在操作日志）
@@ -412,7 +412,7 @@
 | status | enum | 启用/停用：停用 = 退出新建商品的品牌候选与随手建，历史商品引用不受影响 |
 | remark | varchar(200) 可空 | 备注 |
 | creator_id | bigint FK 可空 | 创建人 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 **units · 单位表**
 
@@ -421,7 +421,7 @@
 | id | bigint PK | 主键 |
 | name | varchar(20) 唯一 | 单位名称（保存时 trim + 忽略大小写查重，kg/KG 视为同名） |
 | status | enum | 启用/停用：停用 = 退出新建商品的单位候选，历史商品引用不受影响 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 - 初始化预置常用单位：瓶、箱、个、袋、盒、包、桶、卷、双、套、kg、g、L、ml
 - 品牌/分类/单位**均设 status**：被商品引用即不可删（D2 Restrict），只增不删会让候选列表堆积死项，停用是唯一干净退出（"改名纠错"在被引用场景会撞唯一约束，不成立）——停用品牌/单位退出新建商品候选（随手建撞到停用项时拦截并提示先启用），停用分类在级联候选中灰显禁选；三者的历史商品展示均不受影响
@@ -437,7 +437,7 @@
 | name | varchar(50) | 分类名称 |
 | parent_id | bigint FK 可空 | 父分类（空 = 一级大类），多级树 5 级封顶 |
 | sort_order | int | 同级内显示排序（新建默认追加同级末位） |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 - 同一父级下 name 唯一（不同大类下允许同名小类）
 - 5 级封顶：深度超限时禁止再建子级/移入子树（后端校验，防环同校验）
@@ -458,9 +458,9 @@
 | status | varchar(20) | enabled / disabled（离职停用：不能登录，历史单据保留署名） |
 | must_change_password | boolean | 首次/重置后强制改密标记（登录后引导改密；默认 false） |
 | token_version | int | 会话失效版本号（改密/停用即自增，旧 token 失效；默认 0） |
-| last_login_at | timestamp 可空 | 最后登录时间 |
+| last_login_at | timestamptz 可空 | 最后登录时间 |
 | remark | varchar(200) 可空 | 备注 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 - v1 无手机号/邮箱（不做找回密码、不做短信通知）；首个账号 admin 由系统初始化创建（见 docs/conventions/backend.md 系统初始化）
 
@@ -472,7 +472,7 @@
 | name | varchar(50) 唯一 | 角色名 |
 | permissions | jsonb | 权限码数组（见下方矩阵） |
 | remark | varchar(200) 可空 | 备注 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 - v1 预置「管理员/店员」两角色，**不提供角色管理页面**（表结构支持，v2 需要再加）
 
@@ -516,7 +516,7 @@
 | bank_name | varchar(100) 可空 | 开户银行 |
 | bank_account | varchar(50) 可空 | 银行账号 |
 | remark | varchar(200) 可空 | 备注 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 - 散客不建档（销售单 customer_id 为空即散客）；客户档案承载销售归属、开票抬头与往来账（见 3.5）——无 opening_balance/credit_limit 字段（期初欠款走 opening_debts 表），供应商不建档。
 - 开单/编辑时后端校验客户存在且未停用（**retained 放行**：编辑挂停用客户的历史单不拦，与品牌口径同构）
@@ -536,7 +536,7 @@
 | target_desc | varchar(200) | 对象描述（如"销售单 XS20260830-0001"） |
 | detail | jsonb | 变更前后快照（修改已生效单据时记录前后明细） |
 | ip | varchar(50) 可空 | 登录日志记录来源 |
-| created_at | timestamp | 操作时间 |
+| created_at | timestamptz | 操作时间 |
 
 - 只增不改不删（应用层 + 数据库权限双重保证，与库存流水同策略）
 
@@ -555,7 +555,7 @@
 | cancel_reason / cancelled_by / cancelled_at | 可空 | 作废信息 |
 | remark | varchar(500) 可空 | 备注 |
 | creator_id | bigint FK | 制单人 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 **purchase_items · 进货单明细**
 
@@ -587,7 +587,7 @@
 | cancel_reason / cancelled_by / cancelled_at | 可空 | 作废信息 |
 | remark | varchar(200) 可空 | 备注 |
 | creator_id | bigint FK | 录款人 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 - **客户余额零存储**：余额 = Σ(赊账销售应收) − Σ(赊账退货退款) − Σ(收款 + 收款优惠) + Σ(期初欠款)，全流水推导（与库存恒等式同构）；销售/退货单 settlement=credit 者进余额，现结不进
 - **不做单据级核销**：赊账客户"给一部分"的付款按客户冲抵总额；赊账单"已结清/部分收款"为 FIFO 展示推定零存储
@@ -606,7 +606,7 @@
 | cancel_reason / cancelled_by / cancelled_at | 可空 | 作废信息 |
 | remark | varchar(200) 可空 | 备注 |
 | creator_id | bigint FK | 录入人 |
-| created_at / updated_at | timestamp | 时间戳 |
+| created_at / updated_at | timestamptz | 时间戳 |
 
 - 同一客户可分批多条；不挂销售单、不参与赊账单 FIFO 推定；余额恒等式正项
 

@@ -7,7 +7,7 @@ model Inventory {
   productId BigInt   @unique @map("product_id")
   product   Product  @relation(fields: [productId], references: [id])
   qty       Decimal  @db.Decimal(12, 2)
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("inventories")
 }
@@ -24,7 +24,7 @@ model InventoryRecord {
   operatorId BigInt?  @map("operator_id")
   operator   User?    @relation(fields: [operatorId], references: [id])
   remark     String?  @db.VarChar(200)
-  createdAt  DateTime @default(now()) @map("created_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([productId, createdAt])
   @@map("inventory_records")
@@ -44,13 +44,13 @@ model Stocktaking {
   status      StocktakeStatus   @default(draft)
   confirmedBy BigInt?           @map("confirmed_by")
   confirmer   User?             @relation("StocktakeConfirmer", fields: [confirmedBy], references: [id])
-  confirmedAt DateTime?         @map("confirmed_at")
+  confirmedAt DateTime?         @map("confirmed_at") @db.Timestamptz(3)
   remark      String?           @db.VarChar(500)
   operatorId  BigInt            @map("operator_id")
   operator    User              @relation(fields: [operatorId], references: [id])
   items       StocktakingItem[]
-  createdAt   DateTime          @default(now()) @map("created_at")
-  updatedAt   DateTime          @updatedAt @map("updated_at")
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("stocktakings")
 }

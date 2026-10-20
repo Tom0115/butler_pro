@@ -40,7 +40,7 @@ export class StocktakeService {
 
   async list(query: StocktakeListQuery) {
     // 轻筛选（2026-10-12）：创建时间窗口 + 隐藏作废（视图开关，默认视图不含作废）。
-    // createdAt（timestamp，UTC 墙钟）窗口：东八区日历日 → beijingDayStart 折算；
+    // createdAt（timestamptz）窗口：东八区日历日 → beijingDayStart 折算瞬间；
     // dateTo 上界 = 次日零点严格小于，含 dateTo 全天
     const dateRange =
       query.dateFrom || query.dateTo

@@ -4,7 +4,7 @@
 - **环境变量**（.env，不进仓库）：`DATABASE_URL`、`JWT_SECRET`、`PORT`；dev/prod 各一份
 - **备份**：宿主机 cron 每日 02:00 `pg_dump` 到备份目录，保留 30 天；恢复流程写进部署文档
 - **首次上线 checklist（按序）**：`compose up`（含 PostgreSQL）→ `prisma migrate deploy` → 系统初始化（admin/角色/单位自动创建）→ Excel 导入商品与期初库存 → 修改 admin 密码 → 手动触发一次备份验证 cron 生效
-- **开发库**：根目录 `docker-compose.dev.yml` —— postgres:17 容器（数据卷持久化、TZ=Asia/Shanghai、账号与 server/.env 的 DATABASE_URL 一致），`pnpm db:up` / `pnpm db:down` 管理
+- **开发库**：根目录 `docker-compose.dev.yml` —— postgres:17 容器（数据卷持久化、PG 会话时区钉死 Etc/UTC——Prisma Date 参数为不带偏移的 UTC 墙钟文本，见坑 73、账号与 server/.env 的 DATABASE_URL 一致），`pnpm db:up` / `pnpm db:down` 管理
 - **代码规范落地**：ESLint 9（flat config，typescript-eslint）+ Prettier 配置于根目录，各包 `lint` script 真实生效
 - **网络形态**：公网部署 = 域名 + HTTPS（Let's Encrypt 或云商免费证书）；**纯店内局域网使用 = 内网 IP + 80 端口即可**（免域名免证书），但两种形态下 PostgreSQL 端口绝不对外暴露（仅容器内网互通）
 - **打印部署（C-Lodop 主 + 浏览器降级）**：打印电脑安装针打驱动 + 自定义纸张"送货单 241×140"，另装 **C-Lodop 打印服务**（本机 127.0.0.1:8000，官网下载安装）——适配层 `client/src/utils/print/`：页面预探测服务（`clodop.ts`，2.5s 超时会话缓存），在场走静默打印（`delivery-note.ts` 代码模板：241×140 单页、mm 坐标、偏移施加为坐标平移；宋体点阵字——针打原生字体快于浏览器栅格化），不在/失败自动降级 **Print.vue 浏览器打印**（`@page` 自定义纸张，原链路原样保留为兜底）；偏移校准两引擎共用同一存储键（一次校准两处生效），C-Lodop 侧另可指定打印机名（localStorage `butler-print-clodop`）。

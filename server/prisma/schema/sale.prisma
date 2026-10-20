@@ -45,10 +45,10 @@ model SalesOrder {
   taxTotal       Decimal          @default(0) @map("tax_total") @db.Decimal(12, 2) // 税额合计快照 = Σ行税额（2026-09-26；报表/开票参考免 join；可由明细重算校验）
   discountAmount Decimal          @default(0) @map("discount_amount") @db.Decimal(12, 2) // 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount
   saleDate       DateTime         @map("sale_date") @db.Date
-  completedAt    DateTime?        @map("completed_at") // 出库生效时间 = 提交时间
+  completedAt    DateTime?        @map("completed_at") @db.Timestamptz(3) // 出库生效时间 = 提交时间
   cancelReason   String?          @map("cancel_reason") @db.VarChar(200)
   cancelledBy    BigInt?          @map("cancelled_by")
-  cancelledAt    DateTime?        @map("cancelled_at")
+  cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)
   remark         String?          @db.VarChar(500)
   printed        Boolean          @default(false) // 送货单打印状态（2026-10-07）：打印动作回写；编辑重出复位（内容变更需重打）
   invoiceType    SalesInvoiceType @default(none) @map("invoice_type") // 开票类型（D11，2026-09-26）：与金额链解耦，补录零冲正；状态推导不落库
@@ -57,8 +57,8 @@ model SalesOrder {
   creatorId      BigInt           @map("creator_id")
   creator        User             @relation(fields: [creatorId], references: [id])
   items          SalesOrderItem[]
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   saleReturnOrders SaleReturnOrder[]
 
   @@index([customerId])
@@ -119,13 +119,13 @@ model SaleReturnOrder {
   printed        Boolean          @default(false) // 凭证打印状态（2026-10-09）：打印动作回写；作废单不可标记；幂等
   cancelReason   String?          @map("cancel_reason") @db.VarChar(200)
   cancelledBy    BigInt?          @map("cancelled_by")
-  cancelledAt    DateTime?        @map("cancelled_at")
+  cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)
   remark         String?          @db.VarChar(500)
   operatorId     BigInt           @map("operator_id")
   operator       User             @relation(fields: [operatorId], references: [id])
   items          SaleReturnItem[]
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([salesOrderId])
   @@index([customerId])
@@ -181,8 +181,8 @@ model SaleHold {
   amountText String   @map("amount_text") @db.VarChar(20)
   creatorId  BigInt   @map("creator_id")
   creator    User     @relation(fields: [creatorId], references: [id])
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("sale_holds")
 }

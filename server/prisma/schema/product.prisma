@@ -15,8 +15,8 @@ model Brand {
   creatorId BigInt?     @map("creator_id")
   creator   User?       @relation(fields: [creatorId], references: [id])
   products  Product[]
-  createdAt DateTime    @default(now()) @map("created_at")
-  updatedAt DateTime    @updatedAt @map("updated_at")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([creatorId])
   @@map("brands")
@@ -32,8 +32,8 @@ model Unit {
   id        BigInt     @id @default(autoincrement())
   name      String     @unique @db.VarChar(20)
   status    UnitStatus @default(enabled)
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
   products  Product[]
 
   @@map("units")
@@ -49,8 +49,8 @@ model Category {
   parent    Category?      @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   children  Category[]     @relation("CategoryTree")
   sortOrder Int            @default(0) @map("sort_order")
-  createdAt DateTime       @default(now()) @map("created_at")
-  updatedAt DateTime       @updatedAt @map("updated_at")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   products  Product[]
 
   @@index([parentId])
@@ -94,8 +94,8 @@ model Product {
   salesOrderItems  SalesOrderItem[]
   saleReturnItems  SaleReturnItem[]
   purchaseItems    PurchaseItem[]
-  createdAt        DateTime    @default(now()) @map("created_at")
-  updatedAt        DateTime    @updatedAt @map("updated_at")
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
   stocktakingItems StocktakingItem[]
   priceHistory     ProductPriceHistory[]
 
@@ -124,7 +124,7 @@ model ProductPriceHistory {
   fromPrice Decimal?    @map("from_price") @db.Decimal(12, 2)
   toPrice   Decimal     @map("to_price") @db.Decimal(12, 2)
   username  String?     @db.VarChar(50)
-  createdAt DateTime    @default(now()) @map("created_at")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([productId, createdAt(sort: Desc)])
   @@map("product_price_history")

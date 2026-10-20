@@ -22,8 +22,8 @@ model Customer {
   bankName         String?           @map("bank_name") @db.VarChar(100)
   bankAccount      String?           @map("bank_account") @db.VarChar(50)
   remark           String?           @db.VarChar(200)
-  createdAt        DateTime          @default(now()) @map("created_at")
-  updatedAt        DateTime          @updatedAt @map("updated_at")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
   salesOrders      SalesOrder[]
   saleReturnOrders SaleReturnOrder[]
   payments         Payment[]

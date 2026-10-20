@@ -8,11 +8,11 @@
 
 ## 环境与工具链
 
-**72 时区正确性隐式依赖进程本地时区——生产 server 容器（alpine 默认 UTC）全员时间慢 8 小时（2026-10-20 时区收口）**
+**72 时区正确性隐式依赖进程本地时区——生产 server 容器（alpine 默认 UTC）全员时间慢 8 小时（2026-10-20 收口，存储侧已随坑 73 类型级根治）**
 
 - 症状：开发机（Windows +08）一切正常；按 docker-compose.yml 部署后 API 时间字段全体慢 8 小时、凌晨单号日期段退一天、仪表盘"今日"按 UTC 归日
-- 根因：时刻列（timestamp 无时区）实际按 Prisma 驱动约定存 **UTC 墙钟**（只读探针实测：JS Date 参数以 UTC 墙钟落列、无时区列文本按 UTC 解析回 Date），而 formatDateTime 渲染、单号日期段、dashboard 日历推算全走进程本地 getter——等于把业务时区寄托在进程 TZ 上；生产镜像 node:24-alpine 默认 UTC，compose 原本未给 server 设 TZ
-- 处置：`common/utils/date.ts` 固定 +08 渲染（UTC getter + 常量偏移，中国无夏令时）+ `beijingDayStart` 显式日界折算，代码不读进程时区；compose 的 server 服务补 TZ=Asia/Shanghai（仅日志/psql 观感，正确性不再依赖）；date.test.ts 在 TZ=UTC 与 TZ=Asia/Shanghai 双跑锚定
+- 根因（两层）：①存储层——时刻列曾是裸 timestamp，实存 UTC 墙钟纯靠写入方约定（DB 默认值/手工 SQL 都可能破坏）；②渲染层——formatDateTime 渲染、单号日期段、dashboard 日历推算走进程本地 getter，把业务时区寄托在进程 TZ 上；生产镜像默认 UTC 即全体慢 8h
+- 处置：①存储层 2026-10-20 全量切 **timestamptz（瞬间语义，类型强制）**+ compose 钉死 PG 会话时区 Etc/UTC（坑 73），正确性不再依赖任何约定；②渲染层 `common/utils/date.ts` 固定 +08（UTC getter + 常量偏移，中国无夏令时）+ `beijingDayStart` 显式日界折算，代码不读进程时区；date.test.ts 在 TZ=UTC 与 TZ=Asia/Shanghai 双跑锚定
 - 教训：容器的 TZ 是环境变量不是约定；任何「给人看的时间」必须显式声明业务时区，正确性不得依赖部署环境
 
 **71 自包含 e2e 的占位登录态被 App 启动 `me()` 打穿——58 例全跳登录页（2026-10-19）**
@@ -416,6 +416,13 @@
 
 ## 后端与工程
 
+**73 Prisma 的 Date 参数是不带偏移的 UTC 墙钟文本——切 timestamptz 后会话非 UTC 即整体错 8 小时（2026-10-20 时刻列类型升级实测）**
+
+- 症状：40 列切 timestamptz + compose 保持 TZ=Asia/Shanghai 后，真库探针实测登录写入整体 -8h（真实 12:55:02 UTC 落库 04:49:02 UTC）；同理任何 Date 参数（beijingDayStart 窗口、@updatedAt）都会错位
+- 根因：Prisma driver adapter（@prisma/adapter-pg）把 JS Date 序列化为**不带偏移的 UTC 墙钟文本**（对裸 timestamp 列无损，正是坑 72「UTC 墙钟存储」的成因）；timestamptz 列收裸文本时按**会话 TimeZone** 解释——会话是 Asia/Shanghai 即 -8h；`ALTER TYPE timestamp→timestamptz` 与 `::timestamp` 字面量同走会话时区
+- 处置：两个 compose 的 postgres 以 command 钉死 `-c timezone=Etc/UTC -c log_timezone=Etc/UTC`（命令行参数优先于 conf，新老数据卷都生效），会话时区从此只剩显示观感；raw SQL 比较时刻列一律 ISO 带 Z 串 + `::timestamptz`（report.service bounds 已改），禁 `::timestamp`；迁移 20261020123840 每列带 `USING col AT TIME ZONE 'UTC'`（生产 deploy 前不得删）；修复后真库复测写入瞬间毫秒级精确、psql 报表对账一致
+- 教训：驱动的参数序列化形态（带不带偏移）决定列类型的正确性前提；换列类型先探针实测参数文本，别信「驱动肯定发 ISO-Z」的想当然
+
 **64 带符号金额字段误用非负 moneyDtoSchema——一条负值单让整个列表 zod parse 失败静默空表（已发生 2 次，2026-10-15 全部修复）**
 
 - 症状（例一·资金域）：PaymentDtoSchema.amount 注释写明"正收负退"，却用的非负 `moneyDtoSchema()`（拒绝 `-` 前缀）；库里存在负退款单时 `paymentList` 响应整体 parse 失败、页面静默空表——接口直调返回正常（坑⑩同款表象），且录入端不触发、只在读列表端爆炸，潜伏 2 天才被页面化任务翻出
@@ -448,11 +455,11 @@
 - 根因：Postgres numeric 乘法**小数位相加**——qty decimal(12,2) × cost_price decimal(12,4) 乘积 scale=6，`SUM(...)::text` 原样输出 6 位小数文本，被 `dec()` 契约同源形态预检（≤4 位）拒绝；纯函数单测测不到 raw SQL 链路
 - 处置：乘法聚合一律 `ROUND(..., 2)` 收口再 `::text`（Postgres ROUND 半远离零，与 HALF_UP 同口径）；report-sql.test.ts 源码扫描哨兵兜底；testing.md 集成测试落地后补真库用例
 
-**⑪ 时间窗口参数形态与列类型错配——"今日"变"昨日"、报表日界退到早 8 点（已发生 2 次：2026-09-04；2026-10-20 收口为双形态规则）**
+**⑪ 时间窗口参数形态与列类型错配——"今日"变"昨日"、报表日界错 8 小时（已发生 2 次：2026-09-04；2026-10-20 随 timestamptz 收口为双形态规则）**
 
-- 症状：仪表盘"今日销售额"显示昨天的数字；销售报表按日分组缺今天这一行（第一类，@db.Date 列）；库存汇总"期初/期间"错位、商品"近 30 天成交"把当日成交整个排除（第二类，timestamp 列）
-- 根因：链路是「时刻列存 UTC 墙钟（Prisma 驱动约定）+ 业务日按东八区」，参数形态必须跟列类型配对——JS Date 交给驱动序列化成 UTC 墙钟后拿去跟 @db.Date 列比，整体前移一天；反过来裸 'YYYY-MM-DD' 串 `::timestamp` 收口后跟 timestamp 列比，日界退到北京时间早 8 点（开发+生产都错，白天造数测不出）
-- 处置：两种形态收口在 `server/src/common/utils/date.ts`——@db.Date 列用 parseDate（date-only → UTC 零点瞬间，零点对零点）或裸日期串 `::date`；timestamp 列用 beijingDayStart（'YYYY-MM-DD' → 东八区零点瞬间）→ formatDateTime 出 UTC 墙钟串 `::timestamp`。report/stocktake/log/saleAvg 已全量对齐，date.test.ts 锚定口径；2026-09-04 的旧处置「一律传字符串」只对了 @db.Date 一半，已按本条重写
+- 症状：仪表盘"今日销售额"显示昨天的数字；销售报表按日分组缺今天这一行（第一类，@db.Date 列）；库存汇总"期初/期间"错位、商品"近 30 天成交"把当日成交整个排除（第二类，时刻列）
+- 根因：参数形态必须跟列类型配对——@db.Date 列与"东八区零点瞬间"比整体错位一天；时刻列（timestamptz）与不带偏移的裸文本比，PG 按会话时区解释（会话非 UTC 即错 8 小时/日界漂移，坑 73），白天造数测不出
+- 处置：两种形态收口在 `server/src/common/utils/date.ts`——@db.Date 列用 parseDate（date-only → UTC 零点瞬间，零点对零点）或裸日期串 `::date`；时刻列 ORM 传 beijingDayStart 瞬间（'YYYY-MM-DD' → 东八区零点），raw SQL 传 ISO 带 Z 串 + `::timestamptz` 收口（report.service bounds），**禁 `::timestamp`**（坑 73）。report/stocktake/log/saleAvg 已全量对齐，date.test.ts 锚定口径；2026-09-04 的旧处置「一律传字符串」只对了 @db.Date 一半，2026-10-20 起时刻列侧同步改为 ISO 带 Z 串
 - 教训：与时间列比较先问「这列存的是什么形态」；涉及"今日"的数字用 psql 按原始墙钟交叉验证，别信白天造的测试数据
 
 **⑩ 共用响应 DTO 增删字段导致其他端点前端校验拒绝（已发生 1 次，2026-09-03）**

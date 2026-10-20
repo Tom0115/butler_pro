@@ -74,7 +74,7 @@
 - **公共校验面用扁平具名导出**（与 `ERR`/`xxxContracts` 的对象聚合分工：领域契约用对象、公共校验物用具名导出）——不引入命名空间双轨（同一事物两种写法即歧义）。契约消费面显著扩大（多端/多人）时再评估。
 - 前端金额预览统一走 `client/src/utils/money.ts`（decimal.js，与服务端 half-up 同口径的 `moneyText`/`lineAmountText`/`sumText`/`subText`/`discountPriceText`/`discountRateOf`/`cmpMoney`/`isNegMoney`），保证「预览 = 落库」；金额/数量输入一律 `MoneyInput` 或 ProTable entry 形态的 decimal 列（字符串受控、出参恒为 string——`n-input-number` 的 number 值违反 strict string 契约禁用，min/max 用字符串字面量）；金额比较只用 `cmpMoney`，禁止文本直接 `<` 比较（字典序会错）或 `Number()` 后算术；`moneyToNumber` 仅限图表等展示终点。计算结果不提交，落库仍以服务端为准。
 - 大写金额转换（送货单打印）收口 `client/src/utils/capital.ts`，输入 canonical 文本、按字符串位取角分，与展示共用同一舍入口径。
-- **报表/仪表盘时间窗口禁止 JS Date 参数**：与 `@db.Date`/timestamp 列比较一律传 `'YYYY-MM-DD'` 字符串并在 SQL 显式 `::date`/`::timestamp` 收口——东八区零点的 Date 经驱动 UTC 序列化后日期退回一天，「今日」会静默变成「昨日」（坑 ⑪）。
+- **报表/仪表盘时间窗口参数形态配列类型**：`@db.Date` 列传 `'YYYY-MM-DD'` 字符串并显式 `::date` 收口；时刻列（timestamptz）raw SQL 传 beijingDayStart 折算的 ISO 带 Z 串 + `::timestamptz` 收口，**禁 `::timestamp`**（裸文本按会话时区解释，坑 ⑪/73）。两类都禁止把 JS Date 直接交给 raw SQL——东八区零点的 Date 经驱动序列化后日期退回一天，「今日」会静默变成「昨日」（坑 ⑪）。
 - **raw SQL 文本出口纪律（坑 ⑬）**：`::text` 输出直接喂 money 链路的，乘法聚合一律 `ROUND(..., 2)` 收口——Postgres numeric 乘法 scale 相加（12,2 × 12,4 = 6 位小数），裸文本会被 `dec()` 形态预检拒绝；Postgres `ROUND(numeric)` 半远离零与 HALF_UP 同口径。`report-sql.test.ts` 以源码扫描兜底。
 
 ## 改动纪律

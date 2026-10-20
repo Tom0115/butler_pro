@@ -34,8 +34,8 @@ describe('parseDate（@db.Date 列口径）', () => {
   });
 });
 
-describe('beijingDayStart（timestamp 列窗口口径）', () => {
-  it('东八区零点瞬间 = 前一日 16:00 UTC（库里 UTC 墙钟形态）', () => {
+describe('beijingDayStart（时刻列窗口口径）', () => {
+  it('东八区零点瞬间 = 前一日 16:00 UTC（同一瞬间，timestamptz 直存）', () => {
     assert.equal(beijingDayStart('2026-10-21').toISOString(), '2026-10-20T16:00:00.000Z');
   });
 

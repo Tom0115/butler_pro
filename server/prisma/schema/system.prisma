@@ -12,8 +12,8 @@ model Role {
   permissions Json
   remark      String?  @db.VarChar(200)
   users       User[]
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("roles")
 }
@@ -27,7 +27,7 @@ model User {
   status                UserStatus            @default(enabled)
   mustChangePassword    Boolean               @default(false) @map("must_change_password")
   tokenVersion          Int                   @default(0) @map("token_version")
-  lastLoginAt           DateTime?             @map("last_login_at")
+  lastLoginAt           DateTime?             @map("last_login_at") @db.Timestamptz(3)
   remark                String?               @db.VarChar(200)
   role                  Role                  @relation(fields: [roleId], references: [id])
   brands                Brand[]
@@ -38,8 +38,8 @@ model User {
   purchaseOrders        PurchaseOrder[]
   payments              Payment[]
   openingDebts          OpeningDebt[]
-  createdAt             DateTime              @default(now()) @map("created_at")
-  updatedAt             DateTime              @updatedAt @map("updated_at")
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
   stocktakings          Stocktaking[]
   stocktakingsConfirmed Stocktaking[]         @relation("StocktakeConfirmer")
   inventoryRecords      InventoryRecord[]
@@ -59,7 +59,7 @@ model OperationLog {
   targetDesc String?  @map("target_desc") @db.VarChar(200)
   detail     Json?
   ip         String?  @db.VarChar(50)
-  createdAt  DateTime @default(now()) @map("created_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([userId, createdAt])
   @@index([module, createdAt])

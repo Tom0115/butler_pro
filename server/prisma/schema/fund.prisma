@@ -29,12 +29,12 @@ model Payment {
   method         String?       @db.VarChar(50) // 收款方式文本快照（现金/微信/转账…，可空不建档）
   cancelReason   String?       @map("cancel_reason") @db.VarChar(200)
   cancelledBy    BigInt?       @map("cancelled_by")
-  cancelledAt    DateTime?     @map("cancelled_at")
+  cancelledAt    DateTime?     @map("cancelled_at") @db.Timestamptz(3)
   remark         String?       @db.VarChar(200)
   creatorId      BigInt        @map("creator_id")
   creator        User          @relation(fields: [creatorId], references: [id])
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([customerId, paymentDate])
   @@map("payments")
@@ -53,12 +53,12 @@ model OpeningDebt {
   debtDate     DateTime          @map("debt_date") @db.Date // 老账口径日期（可补录）
   cancelReason String?           @map("cancel_reason") @db.VarChar(200)
   cancelledBy  BigInt?           @map("cancelled_by")
-  cancelledAt  DateTime?         @map("cancelled_at")
+  cancelledAt  DateTime?         @map("cancelled_at") @db.Timestamptz(3)
   remark       String?           @db.VarChar(200)
   creatorId    BigInt            @map("creator_id")
   creator      User              @relation(fields: [creatorId], references: [id])
-  createdAt    DateTime          @default(now()) @map("created_at")
-  updatedAt    DateTime          @updatedAt @map("updated_at")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([customerId, debtDate])
   @@map("opening_debts")
