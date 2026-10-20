@@ -39,7 +39,7 @@
 ## 组件复用
 
 - **列表页骨架**：搜索区 + 表格 + 分页的模式复用 `components/shells/CatalogPage.vue` 等通用件；动作带语义固定为**主操作（新建/批量）在 `#toolbar` 左、刷新/导出在 `#toolbar-right` 右**（B5 已全量归一）。
-- **打印/导出**：一律独立组件，不复用页面布局。
+- **打印/导出**：打印一律独立组件，不复用页面布局；导出唯一落盘层是 `utils/export-xlsx.ts` 的 `downloadXlsx(aoa, filename, sheetName)`（**async**，内部惰性 `await import('xlsx')`，调用方必须 `await`；页面禁止各自复制一份包装）。
 - **搜索框**：统一 `components/ui/SearchInput.vue` 的 `<search-input v-model:value>`——默认按钮形态（NInputGroup 拼接主色"搜索"按钮，点击与回车等效，用于"草稿 + 按钮应用"制搜索页）；即输即搜 / 内联小搜索显式传 `:search-button="false"` 退回放大镜图标形态（clearable × 在图标左侧）。宽度经 class/style 透传；防抖与 `@update:value="() => setPage(1)"` 翻页复位由页面接线；页面禁止裸写 NInput 做搜索。
 - **字段行**：统一 `components/ui/field-row/FieldRow.vue` 的 `<field-row label label-width align>`——纯布局基元不预设字号/颜色（排版语义由调用方 class 自带，输入行与账单金额展示行同用）；`label-width` number 按 px / string 原样 / 缺省自然宽（同组行传同值，金额列才竖向对齐；超宽截断且 title 供全文）；`align` center 默认 / baseline 大数字行 / start 多行内容；槽位子项 8px 横排可换行。语义契约见 `components/ui/field-row/README.md`（canonical）。
 - **弹窗表单**：统一 `components/ui/ModalForm.vue` 的 `<modal-form>`——受控 `show` + `title/width`，传 `model` 才渲染 NForm 并在确认前校验（失败保持弹窗），默认取消/确认 footer（`loading` / `confirmText`），关闭动画标题由壳缓存；`hint` / `footer` 插槽扩展。样板：盘点建单、用户新增/编辑/重置密码、分类编辑。
@@ -64,7 +64,7 @@
 
 ## 表格
 
-- **一律 ProTable**：`components/ui/pro-table` 的 `<pro-table>`（TanStack Table v9 headless + 自有皮肤），**双形态** `mode='display'`（默认，数据表格）/ `mode="entry"`（开单表格：键盘流/候选层/校验标记/fixedRows）；只读文书 / mini 表走 display 最小配置。**canonical 文档 = `client/src/components/ui/pro-table/README.md`**（分层/状态桥/列工程/持久化/样式规格/接入契约）；演示页 `/dev/pro-table`，护栏 `pnpm e2e pro-table`。
+- **一律 ProTable**：`components/ui/pro-table` 的 `<pro-table>`（TanStack Table v9 headless + 自有皮肤），**双形态** `mode='display'`（默认，数据表格）/ `mode="entry"`（开单表格：键盘流/候选层/校验标记/fixedRows）；只读文书 / mini 表走 display 最小配置。**canonical 文档 = `client/src/components/ui/pro-table/README.md`**（分层/状态桥/列工程/持久化/样式规格/接入契约）；演示页 `/dev/pro-table`（**仅 dev 注册**，生产包不产出该 chunk），护栏 `pnpm e2e pro-table`。
 - **分页**：一律 `v-model:page/page-size` + `{ mode: 'remote', total }`（服务端）或 `{ mode: 'local', pageSize }`（客户端切片）；**服务端分页必须同时传 `remote`**，否则本地再切一刀。
 - **自定义格**：一律 `slot` 列 + 模板 slot（`cellRendererFn`/`gridOptions`/`apiRef` 等旧通道已无；样例 `pages/product/List.vue` 的操作列/状态列/改价格）。
 - **行内色与对齐**：正负数/状态色用语义 token（`--bp-success/--bp-warning/--bp-error` → `text-success` 等工具类，与 NTag type 同源）；数字列右对齐 + `tabular-nums`、表头 500 字重、空值降噪"—"。token 刻度见 `tailwind.md`。

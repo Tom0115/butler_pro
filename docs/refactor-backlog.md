@@ -2,7 +2,8 @@
 
 > 本文是**结果台账**，不是规范：记录分块结论、最终快照、剩余待办与协作协议。
 > 规范本身在各 `docs/conventions/*.md`；踩坑仍写 `docs/pitfalls.md`。
-> **状态**：B1–B7 全部完成并于 2026-10-20 结项，主干 `c159a91` 已推送、工作区干净。B8 不做，理由见 §6。
+> **状态**：B1–B7 全部完成并于 2026-10-20 结项，主干 `43f4f65` 已推送、工作区干净。B8 不做，理由见 §6。
+> 结项后另做了一批「L1 卫生批」（`43f4f65`）：删死组件、清未用依赖、xlsx 惰性化、dev 路由守卫，见 §6。
 > **快照基线**：`main@9379bae`（2026-10-19），扫描范围 `client/src`（188 文件 / 25,463 行）。
 
 ## 1. 分块结论（B1–B7 全部完成）
@@ -37,7 +38,7 @@
 | `RowActions` | `components/ui/RowActions.vue` | 8 页接入；actions 数组 + more 透传 DropdownOption |
 | `DocDetailShell` | `components/shells/DocDetailShell.vue` | 销售/退货详情共用；header/items/amount/extra/actions 五槽 |
 | `DocItemsPane` | `pages/sale/panes/DocItemsPane.vue` | 明细底窗壳（拖高 + 收起 + 量宽重算）；**必须传 pane-class**，视觉 spec 依赖该选择器 |
-| `downloadXlsx` | `utils/export-xlsx.ts` | 销售/退货/商品三处导出共用落盘层 |
+| `downloadXlsx` | `utils/export-xlsx.ts` | 销售/退货/收款/对账单/商品五处导出唯一落盘层；**async**，内部惰性 `await import('xlsx')`，调用方须 await |
 
 **刻意不做**：金额表单行（`field-row` + `MoneyInput` 已够薄）、分页 / `remote` 接线（13 页均单行，真重复在查询组装）、POS holds/submit 再抽（无 UI 级 e2e，风险收益不匹配）。
 
@@ -68,13 +69,25 @@
 **B8 不做**。前七块每块都有客观闸门（lint / typecheck / e2e / 视觉基线），B8 三项指标
 （首屏 JS 与 LCP、POS 逐键延迟、1000 行滚动 FPS）要先建测量设施才谈得上验收，当前收益不确定，故不单独开块。
 
-`pnpm build` exit 0，包体告警留档：`xlsx` 419 kB / `client-t` 480 kB / `Dashboard` 511 kB（gzip 后 140/154/174）。
+`pnpm build` exit 0，包体告警留档：`client-t` 480 kB / `Dashboard` 511 kB（gzip 后 154/174）。
+`xlsx` 419 kB 已于 L1 卫生批惰性化（静态边 3 → 0，只在点导出时拉 chunk），不再首屏计入。
+
+**L1 卫生批（结项后，2026-10-20，`43f4f65`）**，零行为变更：
+
+| 项 | 处置 | 收益 |
+|---|---|---|
+| 死组件 | 删 `components/domain/ProductSelect.vue`（107 行，2026-10-09 后零引用） | 少一个物种；`structure.md` domain 桶同步 |
+| 未用依赖 | 移除 `@vueuse/core`、`html2canvas-pro` | lock 减 44 行 |
+| xlsx | `utils/export-xlsx.ts` 内部 `await import('xlsx')`；退役 `sale/` `fund/` 两个同构复制层；`import-xlsx.ts` 同步惰性 | 首屏不再拉 419 kB；导出层三份合一 |
+| 生产路由 | `/dev/pro-table` 仅 `import.meta.env.DEV` 注册 | `ProTableDemo` 12.53 kB 移出生产包 |
+
+**L1 判据**：静态边指向 xlsx chunk 3 → **0**、动态引用 0 → **2**；`dist` 2,878,582 → **2,869,916** bytes；e2e pro-table 58 passed；
+GUI 实测五处导出（销售单/退货单/收款单/客户对账单/商品列表）文件名、工作表名、表头与末行不变，商品导入模板下载 + 解析 2 行正常。
 
 留作后续、谁动到那块时顺手做（不单独立项）：
 
 | 项 | 内容 | 触发时机 |
 |---|---|---|
-| 包体 | `xlsx` 改动态 `import()`——三处导出启用时按需加载，收益/风险比最好的一处 | 下次动导出功能时 |
 | 护栏 | `/customer`、`/product/list` 改「按固件前缀筛选后再截图」，对库新增免疫（`/inventory/records` 已如此做） | 这两条基线翻面时 |
 | 大件 | `ColumnSettingsPanel.vue` 709 行（列宽/显隐/固定/顺序四维 UI，未拆） | 列工程需求变更时 |
 
