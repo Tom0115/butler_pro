@@ -42,6 +42,7 @@
 pnpm dev              # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
 pnpm lint / typecheck # 全 workspace 检查（提交前必跑）
 pnpm test:tz / probe:tz # 时区防线：双时区跑 server 单测 / 真库日界探针（需 dev PG；testing.md 时区防线段）
+pnpm ci # 全量门禁：build 契约/金额包 + prisma generate → lint/typecheck/test:tz/probe:tz（推库前必跑）
 pnpm e2e pro-table / e2e:visual / e2e:sale-search / e2e:return-flow / e2e:pos-tax # 护栏族（组件回归 / 视觉基线 / 销售检索语义 / 退货流程 / POS 开票列）；用例数与前置条件见 testing.md，除 pro-table 自包含外均复用真实 dev 环境（5700/3300/PG）
 pnpm tokens:build     # tokens/registry.ts → theme-vars.css + theme-bridge.css（dev 下 vite 插件已自动跑；忘跑会被 lint 拦）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）

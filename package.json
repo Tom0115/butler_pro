@@ -14,6 +14,7 @@
     "test": "pnpm -r test",
     "test:tz": "pnpm --filter @butler/server test:tz",
     "probe:tz": "pnpm --filter @butler/server probe:tz",
+    "ci": "pnpm --filter @butler/api-contracts --filter @butler/money-core build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:tz && pnpm probe:tz",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "e2e": "playwright test -c e2e/playwright.config.ts",

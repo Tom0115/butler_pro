@@ -1,0 +1,54 @@
+# 最小 CI 门禁（与根 package.json `pnpm ci` 同口径）：构建契约/金额包 → prisma generate
+# （generated 不入库）→ lint → typecheck → 双时区单测 → 真库时区探针。
+# 仓库现托管 Gitee（Gitee Go 未启用），本文件在镜像到 GitHub 时自动生效；
+# e2e 护栏族仍按 testing.md 在真实 dev 环境手动跑（需 5700/3300 全栈，未纳入最小门禁）。
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://butler:butler_ci@localhost:5432/butler?schema=public
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm 版本取自 package.json packageManager 字段
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # 生产同款 command（坑 73）：会话时区钉死 Etc/UTC，探针按此口径断言
+      - name: PostgreSQL 17（会话时区 Etc/UTC）
+        run: |
+          docker run -d --name butler-pg \
+            -e POSTGRES_USER=butler -e POSTGRES_PASSWORD=butler_ci -e POSTGRES_DB=butler \
+            -p 5432:5432 \
+            postgres:17-alpine \
+            -c timezone=Etc/UTC -c log_timezone=Etc/UTC
+          for i in $(seq 1 30); do
+            docker exec butler-pg pg_isready -U butler -d butler && break
+            sleep 2
+          done
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: 构建契约/金额包 + prisma generate
+        run: |
+          pnpm --filter @butler/api-contracts --filter @butler/money-core build
+          pnpm --filter @butler/server exec prisma generate
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test:tz
+      - run: pnpm probe:tz
