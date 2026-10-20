@@ -8,6 +8,13 @@
 
 ## 环境与工具链
 
+**72 时区正确性隐式依赖进程本地时区——生产 server 容器（alpine 默认 UTC）全员时间慢 8 小时（2026-10-20 时区收口）**
+
+- 症状：开发机（Windows +08）一切正常；按 docker-compose.yml 部署后 API 时间字段全体慢 8 小时、凌晨单号日期段退一天、仪表盘"今日"按 UTC 归日
+- 根因：时刻列（timestamp 无时区）实际按 Prisma 驱动约定存 **UTC 墙钟**（只读探针实测：JS Date 参数以 UTC 墙钟落列、无时区列文本按 UTC 解析回 Date），而 formatDateTime 渲染、单号日期段、dashboard 日历推算全走进程本地 getter——等于把业务时区寄托在进程 TZ 上；生产镜像 node:24-alpine 默认 UTC，compose 原本未给 server 设 TZ
+- 处置：`common/utils/date.ts` 固定 +08 渲染（UTC getter + 常量偏移，中国无夏令时）+ `beijingDayStart` 显式日界折算，代码不读进程时区；compose 的 server 服务补 TZ=Asia/Shanghai（仅日志/psql 观感，正确性不再依赖）；date.test.ts 在 TZ=UTC 与 TZ=Asia/Shanghai 双跑锚定
+- 教训：容器的 TZ 是环境变量不是约定；任何「给人看的时间」必须显式声明业务时区，正确性不得依赖部署环境
+
 **71 自包含 e2e 的占位登录态被 App 启动 `me()` 打穿——58 例全跳登录页（2026-10-19）**
 
 - 症状：`pnpm e2e pro-table` 58 例在 beforeEach 全倒，报 `#entry-demo .pt-table thead th` 数不到 11；call log 显示页面已导航到 `/login`。单跑一条同样复现
@@ -441,12 +448,12 @@
 - 根因：Postgres numeric 乘法**小数位相加**——qty decimal(12,2) × cost_price decimal(12,4) 乘积 scale=6，`SUM(...)::text` 原样输出 6 位小数文本，被 `dec()` 契约同源形态预检（≤4 位）拒绝；纯函数单测测不到 raw SQL 链路
 - 处置：乘法聚合一律 `ROUND(..., 2)` 收口再 `::text`（Postgres ROUND 半远离零，与 HALF_UP 同口径）；report-sql.test.ts 源码扫描哨兵兜底；testing.md 集成测试落地后补真库用例
 
-**⑪ 报表/仪表盘时间窗口用 JS Date 参数导致"今日"变"昨日"（已发生 1 次，2026-09-04 修复）**
+**⑪ 时间窗口参数形态与列类型错配——"今日"变"昨日"、报表日界退到早 8 点（已发生 2 次：2026-09-04；2026-10-20 收口为双形态规则）**
 
-- 症状：仪表盘"今日销售额"显示的是昨天的数字；销售报表按日分组缺今天这一行；趋势图却正确
-- 根因：`new Date('YYYY-MM-DDT00:00:00')`（东八区零点）作为参数传给 `$queryRaw`/Prisma filter 与 `@db.Date` 列比较时，经驱动序列化（UTC 往返）后日期部分退回一天——所有"今日/本月"窗口整体前移一天；白天使用时 `trend`（窗口宽 30 天）看不出，单日窗口全错。属存量 bug，金额 string 重构的 GUI 走查暴露
-- 处置：报表时间窗口一律传 'YYYY-MM-DD' **字符串**参数并在 SQL 显式 `::date`/`::timestamp` 收口（report.service.ts 已全量改写），money.md「契约与前端边界」已沉淀为规则
-- 教训：与日期列比较永远不用 Date 对象参数；涉及"今日"的数字要用 psql `GROUP BY sale_date` 交叉验证
+- 症状：仪表盘"今日销售额"显示昨天的数字；销售报表按日分组缺今天这一行（第一类，@db.Date 列）；库存汇总"期初/期间"错位、商品"近 30 天成交"把当日成交整个排除（第二类，timestamp 列）
+- 根因：链路是「时刻列存 UTC 墙钟（Prisma 驱动约定）+ 业务日按东八区」，参数形态必须跟列类型配对——JS Date 交给驱动序列化成 UTC 墙钟后拿去跟 @db.Date 列比，整体前移一天；反过来裸 'YYYY-MM-DD' 串 `::timestamp` 收口后跟 timestamp 列比，日界退到北京时间早 8 点（开发+生产都错，白天造数测不出）
+- 处置：两种形态收口在 `server/src/common/utils/date.ts`——@db.Date 列用 parseDate（date-only → UTC 零点瞬间，零点对零点）或裸日期串 `::date`；timestamp 列用 beijingDayStart（'YYYY-MM-DD' → 东八区零点瞬间）→ formatDateTime 出 UTC 墙钟串 `::timestamp`。report/stocktake/log/saleAvg 已全量对齐，date.test.ts 锚定口径；2026-09-04 的旧处置「一律传字符串」只对了 @db.Date 一半，已按本条重写
+- 教训：与时间列比较先问「这列存的是什么形态」；涉及"今日"的数字用 psql 按原始墙钟交叉验证，别信白天造的测试数据
 
 **⑩ 共用响应 DTO 增删字段导致其他端点前端校验拒绝（已发生 1 次，2026-09-03）**
 

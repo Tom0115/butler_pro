@@ -16,7 +16,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
-import { addDays, formatDateTime } from '../../common/utils/date.js';
+import { addDays, beijingDayStart, formatDateTime } from '../../common/utils/date.js';
 import { sub, qtyText } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -30,13 +30,6 @@ import type { StocktakeListQuery } from '@butler/api-contracts';
  * draft 可作废；confirmed 不可逆（反向走新盘点）。
  */
 
-// 本地日历日语义（new Date('yyyy-MM-dd') 被 ISO 解析为 UTC——显式本地构造，避免边界
-// 早 8 小时漏单；dateTo 上界 = 次日本地零点严格小于，含 dateTo 全天）
-function parseLocalDate(s: string): Date {
-  const [y, m, d] = s.split('-').map(Number);
-  return new Date(y, m - 1, d);
-}
-
 @Injectable()
 export class StocktakeService {
   constructor(
@@ -46,13 +39,15 @@ export class StocktakeService {
   ) {}
 
   async list(query: StocktakeListQuery) {
-    // 轻筛选（2026-10-12）：创建时间窗口 + 隐藏作废（视图开关，默认视图不含作废）
+    // 轻筛选（2026-10-12）：创建时间窗口 + 隐藏作废（视图开关，默认视图不含作废）。
+    // createdAt（timestamp，UTC 墙钟）窗口：东八区日历日 → beijingDayStart 折算；
+    // dateTo 上界 = 次日零点严格小于，含 dateTo 全天
     const dateRange =
       query.dateFrom || query.dateTo
         ? {
             createdAt: {
-              ...(query.dateFrom ? { gte: parseLocalDate(query.dateFrom) } : {}),
-              ...(query.dateTo ? { lt: addDays(parseLocalDate(query.dateTo), 1) } : {}),
+              ...(query.dateFrom ? { gte: beijingDayStart(query.dateFrom) } : {}),
+              ...(query.dateTo ? { lt: addDays(beijingDayStart(query.dateTo), 1) } : {}),
             },
           }
         : {};

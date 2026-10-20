@@ -1,4 +1,5 @@
 import { dec, round2, moneyText } from '../../common/utils/money.js';
+import { addDays, formatDate, parseDate } from '../../common/utils/date.js';
 
 /**
  * 近 30 天成交统计的计算纯函数（REQUIREMENTS 3.1 成交偏差分析，价格闭环第 3 层）：
@@ -9,14 +10,13 @@ import { dec, round2, moneyText } from '../../common/utils/money.js';
  * money.md 唯一取整点，Σ÷ 复用其口径，两次 round 的累积误差在两位小数下可忽略）。
  */
 
-/** 时间窗（近 30 天，sale_date 业务日期闭区间，与报表口径一致坑⑪）：今天算第 1 天，
- * 两端归一当天零点（@db.Date 列按日比较，归一消除时刻分量） */
+// 时间窗（近 30 天，sale_date 业务日期闭区间，与报表口径一致坑⑪）：今天算第 1 天。
+// "今天"按东八区日历日取（formatDate 固定 +08，坑 72）；两端为该日历日的 UTC 零点
+// 瞬间（parseDate 口径）——@db.Date 列与 timestamp 参数按零点对零点比较，传
+// 东八区零点经驱动序列化后 gte/lte 双端各错半天，会把当日成交整个排除（坑 447）
 export function saleAvgWindow(now: Date): { start: Date; end: Date } {
-  const end = new Date(now);
-  end.setHours(0, 0, 0, 0);
-  const start = new Date(end);
-  start.setDate(start.getDate() - 29);
-  return { start, end };
+  const today = parseDate(formatDate(now));
+  return { start: addDays(today, -29), end: today };
 }
 
 export function computeSaleAvg(args: {

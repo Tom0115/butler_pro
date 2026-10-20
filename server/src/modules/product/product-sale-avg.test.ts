@@ -35,13 +35,16 @@ describe('computeSaleAvg', () => {
 });
 
 describe('saleAvgWindow', () => {
-  it('近 30 天闭区间，今天算第 1 天，两端零点归一', () => {
-    const w = saleAvgWindow(new Date(2026, 8, 24, 16, 30));
-    assert.equal(w.end.getFullYear(), 2026);
-    assert.equal(w.end.getMonth(), 8);
-    assert.equal(w.end.getDate(), 24);
-    assert.equal(w.end.getHours(), 0);
-    assert.equal(w.start.getMonth(), 7);
-    assert.equal(w.start.getDate(), 26);
+  it('近 30 天闭区间，今天算第 1 天；两端 = 东八区今日的 UTC 零点瞬间', () => {
+    // 东八区 2026-09-24 16:30（UTC 08:30）；期望以 UTC 绝对时刻书写，进程时区免疫
+    const w = saleAvgWindow(new Date('2026-09-24T08:30:00Z'));
+    assert.equal(w.end.toISOString(), '2026-09-24T00:00:00.000Z');
+    assert.equal(w.start.toISOString(), '2026-08-26T00:00:00.000Z');
+  });
+
+  it('跨日界：UTC 已次日但东八区仍属当日，按东八区归日', () => {
+    const w = saleAvgWindow(new Date('2026-09-30T17:00:00Z')); // 东八区 10-01 01:00
+    assert.equal(w.end.toISOString(), '2026-10-01T00:00:00.000Z');
+    assert.equal(w.start.toISOString(), '2026-09-02T00:00:00.000Z');
   });
 });

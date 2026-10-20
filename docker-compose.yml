@@ -27,6 +27,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?请在 .env 配置 JWT_SECRET（≥16 字符随机串）}
       PORT: 3000
       TRUST_PROXY: "true"
+      # 进程时钟本地化（日志/psql 观感）；时区正确性不依赖它（date.ts 固定 +08，坑 72）
+      TZ: Asia/Shanghai
     depends_on:
       postgres:
         condition: service_healthy

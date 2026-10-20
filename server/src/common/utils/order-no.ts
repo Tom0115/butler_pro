@@ -1,4 +1,5 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
+import { formatDate } from './date.js';
 
 /**
  * 单据编号生成（REQUIREMENTS 规则 B2）：
@@ -42,9 +43,9 @@ export async function nextOrderNo(
   prefix: string,
 ): Promise<string> {
   const column = TABLES[table];
-  const today = new Date();
-  const ymd =
-    `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
+  // 日期段取东八区日历日（formatDate 固定 +08，坑 72：进程 TZ=UTC 的容器里
+  // 用本地 getter 会把凌晨单据的日期段退一天）
+  const ymd = formatDate(new Date()).replace(/-/g, '');
   const like = `${prefix}${ymd}%`;
 
   const rows = await tx.$queryRaw<Array<{ no: string }>>`

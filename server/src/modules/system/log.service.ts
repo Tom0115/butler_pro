@@ -3,7 +3,7 @@ import type { Prisma } from '../../generated/prisma-client/client.js';
 import { LOG_ACTION_NAMES, LOG_MODULE_NAMES } from '@butler/api-contracts';
 import type { LogAction, LogDto, LogListQuery, LogModule } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { formatDateTime } from '../../common/utils/date.js';
+import { addDays, beijingDayStart, formatDateTime } from '../../common/utils/date.js';
 
 @Injectable()
 export class LogService {
@@ -13,9 +13,11 @@ export class LogService {
     const where: Prisma.OperationLogWhereInput = {
       module: query.module,
       userId: query.userId ? BigInt(query.userId) : undefined,
+      // createdAt（timestamp，UTC 墙钟）窗口：东八区日界折算（beijingDayStart）；
+      // 上界 = 次日零点严格小于，含 end 当天全天（旧 lte 23:59:59 会漏尾秒，坑 72）
       createdAt: {
-        gte: query.startDate ? new Date(`${query.startDate}T00:00:00`) : undefined,
-        lte: query.endDate ? new Date(`${query.endDate}T23:59:59`) : undefined,
+        gte: query.startDate ? beijingDayStart(query.startDate) : undefined,
+        lt: query.endDate ? addDays(beijingDayStart(query.endDate), 1) : undefined,
       },
     };
     const [rows, total] = await Promise.all([

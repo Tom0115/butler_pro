@@ -4,7 +4,7 @@ import type { RangeQuery } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { round2, add, moneyText, qtyText, dec } from '../../common/utils/money.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
-import { formatDateTime, formatDate, addDays } from '../../common/utils/date.js';
+import { formatDateTime, formatDate, addDays, beijingDayStart } from '../../common/utils/date.js';
 
 /**
  * 报表模块（REQUIREMENTS 3.6 / 3.7）：
@@ -12,23 +12,31 @@ import { formatDateTime, formatDate, addDays } from '../../common/utils/date.js'
  * - 无成本/毛利/采购维度：库存变动汇总为纯数量口径；销售报表无成本/毛利与
  *   支付方式维度；仪表盘无毛利/采购/应收应付
  *
- * 时间窗口（api.md 时区约定）：与 @db.Date / timestamp 列比较一律传 'YYYY-MM-DD'
- * 字符串参数并在 SQL 里显式 ::date / ::timestamp 收口——禁止把 JS Date 对象交给
- * 驱动序列化（东八区零点经 UTC 往返后日期退回一天，"今日"会变成"昨日"）。
+ * 时间窗口（api.md 时区约定，坑 447/72）：时刻列（timestamp，存 UTC 墙钟）与
+ * 业务日期列（@db.Date）是两种比较形态——前者传东八区零点折算成 UTC 墙钟的
+ * 时间戳串（beijingDayStart → formatDateTime），后者传 'YYYY-MM-DD' 字符串；
+ * 两类都禁止把 JS Date 直接交给驱动序列化、禁止用进程本地时区推日界。
  */
 @Injectable()
 export class ReportService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** 时间段起止（字符串日期；end 含当天：列值 < endDate + 1day） */
+  // 业务日界（入参为东八区业务日）：date 形态与 @db.Date 列比较；ts 形态
+  // （UTC 墙钟串）与 timestamp 列比较——裸日期串会把日界推迟到北京时间 8 点
   private bounds(range: RangeQuery) {
-    const endExcl = formatDate(addDays(new Date(`${range.endDate}T00:00:00`), 1));
-    return { start: range.startDate, endExcl };
+    const start0 = beijingDayStart(range.startDate);
+    const end0 = addDays(beijingDayStart(range.endDate), 1);
+    return {
+      dateStart: range.startDate,
+      dateEndExcl: formatDate(end0),
+      tsStart: formatDateTime(start0),
+      tsEndExcl: formatDateTime(end0),
+    };
   }
 
   /** 库存变动汇总（时间段 × 商品）：流水分列聚合，纯数量口径 */
   async inventorySummary(range: RangeQuery, categoryId: number | undefined) {
-    const { start, endExcl } = this.bounds(range);
+    const { tsStart, tsEndExcl } = this.bounds(range);
     let categoryIds: bigint[] | undefined;
     if (categoryId != null) {
       const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
@@ -51,14 +59,14 @@ export class ReportService {
       reverse: string;
     }>>`
       SELECT p.id, p.code, p.name, u.name AS unit_name,
-        COALESCE(SUM(CASE WHEN r.created_at < ${start}::timestamp THEN r.change_qty ELSE 0 END), 0)::text AS opening_before,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'init' THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'purchase_in' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_in,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'sale_out' THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'adjust' THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${start}::timestamp AND r.created_at < ${endExcl}::timestamp AND r.biz_type = 'reverse' THEN r.change_qty ELSE 0 END), 0)::text AS reverse
+        COALESCE(SUM(CASE WHEN r.created_at < ${tsStart}::timestamp THEN r.change_qty ELSE 0 END), 0)::text AS opening_before,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'init' THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'purchase_in' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_in,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'sale_out' THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'adjust' THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamp AND r.created_at < ${tsEndExcl}::timestamp AND r.biz_type = 'reverse' THEN r.change_qty ELSE 0 END), 0)::text AS reverse
       FROM products p
       LEFT JOIN inventory_records r ON r.product_id = p.id
       LEFT JOIN units u ON u.id = p.unit_id
@@ -98,7 +106,7 @@ export class ReportService {
    *  代付不是收入；taxAmount 列单列税额。product 维度从明细聚合：Σ行不含税金额（折前，
    *  整单优惠无法按商品归集，维持既有口径）+ Σ行税额 */
   async salesReport(range: RangeQuery, groupBy: 'day' | 'product' | 'customer') {
-    const { start, endExcl } = this.bounds(range);
+    const { dateStart, dateEndExcl } = this.bounds(range);
     // 分组键 + 不含税净额/税额（单头聚合）
     let headRows: Array<{ k: string | null; cnt: number; total: string; tax: string }> = [];
     if (groupBy === 'day') {
@@ -107,7 +115,7 @@ export class ReportService {
           COALESCE(SUM(total_amount - tax_total),0)::text AS total,
           COALESCE(SUM(tax_total),0)::text AS tax
         FROM sales_orders WHERE status = 'completed'
-          AND sale_date >= ${start}::date AND sale_date < ${endExcl}::date
+          AND sale_date >= ${dateStart}::date AND sale_date < ${dateEndExcl}::date
         GROUP BY sale_date ORDER BY sale_date ASC`;
     } else if (groupBy === 'customer') {
       headRows = await this.prisma.$queryRaw`
@@ -115,7 +123,7 @@ export class ReportService {
           COALESCE(SUM(o.total_amount - o.tax_total),0)::text AS total,
           COALESCE(SUM(o.tax_total),0)::text AS tax
         FROM sales_orders o LEFT JOIN customers c ON c.id = o.customer_id
-        WHERE o.status = 'completed' AND o.sale_date >= ${start}::date AND o.sale_date < ${endExcl}::date
+        WHERE o.status = 'completed' AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
         GROUP BY c.name ORDER BY total DESC`;
     }
     // product 维度：从明细聚合（键 = 商品；不含税金额折前 + 行税额折前）
@@ -128,7 +136,7 @@ export class ReportService {
         FROM sales_order_items i
         JOIN sales_orders o ON o.id = i.sales_order_id
         JOIN products p ON p.id = i.product_id
-        WHERE o.status = 'completed' AND o.sale_date >= ${start}::date AND o.sale_date < ${endExcl}::date
+        WHERE o.status = 'completed' AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
         GROUP BY p.name ORDER BY total DESC`;
     }
 
@@ -147,12 +155,13 @@ export class ReportService {
     };
   }
 
-  /** 仪表盘（3.7）：今日/本月窗口一律字符串日期收口（见类注释） */
+  // 仪表盘（3.7）：业务日一律东八区日历日（formatDate 固定 +08，坑 72），
+  // 与 sale_date（@db.Date）按裸日期串比较
   async dashboard() {
     const now = new Date();
     const todayStr = formatDate(now);
     const tomorrowStr = formatDate(addDays(now, 1));
-    const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const monthStr = `${todayStr.slice(0, 8)}01`;
     const trendStartStr = formatDate(addDays(now, -29));
 
     const [todayAgg, monthAgg] = await Promise.all([
