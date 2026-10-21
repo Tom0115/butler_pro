@@ -30,18 +30,23 @@
   ```
   schtasks /Create /TN "butler-backup" /SC DAILY /ST 02:00 /TR "pwsh -NoProfile -File D:\my-project\butler-pro\scripts\backup.ps1"
   ```
-- 备份产物：`backups/butler-YYYYMMDD-HHMMSS.sql.gz`（pg_dump 自定义压缩格式），超 30 天自动清理。
+- 备份产物：`backups/butler-YYYYMMDD-HHMMSS.dump`（**PostgreSQL custom format**，
+  用 `pg_restore` 恢复、不能 `gunzip`），超 30 天自动清理。
+  备份脚本会校验产物非空且魔数为 `PGDMP`，任一不满足即 `exit 1` 并删除半成品
+  （`.partial`），**绝不会打印 "backup ok"**；排查时看 cron 日志即可。
 
 ## 三、恢复流程
 
 1. 停写入端：`docker compose stop server nginx`
 2. 恢复到库（会整库覆盖目标库，谨慎执行）：
    ```
-   docker compose exec -T postgres pg_restore -U butler -d butler --clean --if-exists < backups/butler-YYYYMMDD-HHMMSS.sql.gz
+   docker compose exec -T postgres pg_restore -U butler -d butler --clean --if-exists < backups/butler-YYYYMMDD-HHMMSS.dump
    ```
 3. 重启：`docker compose start server nginx`
 4. 验证：登录系统 → 仪表盘/进销存汇总数字与最近流水核对一致（对账脚本
    `server/scripts/money-reconcile.sql` 六组差异必须全为 0 行）。
+5. 健康检查：`curl http://<host>/api/health` 应返回 `db:"ok"` 且 HTTP 200；
+   若为 503 `db:"down"` 说明数据库未就绪。
 
 ## 四、升级发布
 

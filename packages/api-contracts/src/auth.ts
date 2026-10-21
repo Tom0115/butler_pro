@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from './endpoint.js';
+import { newPasswordSchema } from './password-policy.js';
 
 // ---------------------------------------------------------------------------
 // Auth 契约
@@ -42,7 +43,8 @@ export type JwtPayload = z.infer<typeof JwtPayloadSchema>;
 
 export const ChangePasswordSchema = z.object({
   oldPassword: z.string().min(1, '请输入原密码'),
-  newPassword: z.string().min(6, '新密码至少 6 位'),
+  // 新密码走统一策略（≥8 位、非纯数字）；原密码只校验非空——存量短密码不受影响
+  newPassword: newPasswordSchema,
 });
 
 export type ChangePasswordDto = z.infer<typeof ChangePasswordSchema>;

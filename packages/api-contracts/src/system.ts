@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { newPasswordSchema } from './password-policy.js';
 
 // ---------------------------------------------------------------------------
 // 系统管理契约：用户管理 + 操作日志（权限码 system.user）
@@ -34,7 +35,7 @@ export type RoleOption = z.infer<typeof RoleOptionSchema>;
 export const UserCreateSchema = z.object({
   username: z.string().min(2, '用户名至少 2 位').max(50),
   name: z.string().min(1, '请输入姓名').max(50),
-  password: z.string().min(6, '初始密码至少 6 位'),
+  password: newPasswordSchema,
   roleId: z.number().int(),
   remark: z.string().max(200).optional(),
 });
@@ -52,7 +53,7 @@ export type UserUpdateDto = z.infer<typeof UserUpdateSchema>;
 
 export const UserResetPasswordSchema = z.object({
   id: z.number().int(),
-  newPassword: z.string().min(6, '新密码至少 6 位'),
+  newPassword: newPasswordSchema,
 });
 
 export type UserResetPasswordDto = z.infer<typeof UserResetPasswordSchema>;

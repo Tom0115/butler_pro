@@ -1,25 +1,31 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ERR, LOG_ACTIONS, LOG_MODULES, USER_STATUS } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, USER_STATUS, WEAK_PASSWORDS } from '@butler/api-contracts';
 import type { UserInfo } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { passwordCrypto } from '../../common/utils/crypto.js';
+import { logger } from '../../common/logger/index.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from './auth.decorators.js';
+import { LoginRateLimiter } from '../../common/security/login-rate-limiter.js';
 
 const JWT_EXPIRES = '7d';
 
-/** 登录限流（单实例内存版）：同 IP 15 分钟内最多 10 次失败 */
+/** 登录限流：同 IP 15 分钟内最多 10 次失败（存储与淘汰策略见 login-rate-limiter.ts） */
 const MAX_FAILS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
-/** Map 尺寸上限，超过触发一次惰性清扫 */
-const MAX_MAP_ENTRIES = 1000;
+/** 条目硬上限：超出按最早窗口强制淘汰（内存永不无界增长） */
+const MAX_MAP_ENTRIES = 10_000;
 
 @Injectable()
 export class AuthService {
-  private readonly failCounts = new Map<string, { count: number; windowStart: number }>();
+  private readonly limiter = new LoginRateLimiter({
+    maxFails: MAX_FAILS,
+    windowMs: WINDOW_MS,
+    maxEntries: MAX_MAP_ENTRIES,
+  });
 
   constructor(
     private readonly prisma: PrismaService,
@@ -39,7 +45,7 @@ export class AuthService {
         ? await passwordCrypto.compare(password, user.passwordHash)
         : false;
     if (!user || !valid) {
-      this.recordFail(ip);
+      this.limiter.recordFailure(ip);
       await this.opLog.log({
         userId: user?.id ?? null,
         username,
@@ -51,11 +57,24 @@ export class AuthService {
       throw new BizException(ERR.AUTH.BAD_CREDENTIALS, '用户名或密码错误');
     }
 
-    this.failCounts.delete(ip);
+    this.limiter.reset(ip);
     // 收尾记账容忍竞态：用户恰好此刻被停用/删除时跳过记账（不抛错影响登录结果）
     await this.prisma.user
       .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
       .catch(() => undefined);
+
+    // 弱密码强制改密（2026-10-21 审计）：密码策略只约束「新设密码」，存量短密码照常
+    // 能登录（迁移窗口，不锁死用户）；但一旦发现当前密码属于公开已知弱口令，就把它
+    // 标记进 mustChangePassword——复用既有机制，前端登录后强制跳改密页。
+    // 成功登录时手里有明文，这是唯一能精确判断"是不是弱口令"的时机。
+    const weak = WEAK_PASSWORDS.includes(password);
+    if (weak && !user.mustChangePassword) {
+      await this.prisma.user
+        .update({ where: { id: user.id }, data: { mustChangePassword: true } })
+        .catch(() => undefined);
+      logger.warn(`用户 ${user.username} 使用已知弱密码，已标记强制改密`);
+    }
+
     await this.opLog.log({
       userId: user.id,
       username: user.username,
@@ -72,7 +91,10 @@ export class AuthService {
       tokenVersion: user.tokenVersion,
     };
     const token = await this.jwt.signAsync(payload, { expiresIn: JWT_EXPIRES });
-    return { token, user: this.toUserInfo(user, user.role.permissions as string[]) };
+    return {
+      token,
+      user: this.toUserInfo(user, user.role.permissions as string[], weak || user.mustChangePassword),
+    };
   }
 
   async me(userId: string): Promise<UserInfo> {
@@ -144,6 +166,8 @@ export class AuthService {
   private toUserInfo(
     user: { id: bigint; username: string; name: string; mustChangePassword: boolean; role: { name: string } },
     permissions: string[],
+    /** 覆盖 mustChangePassword（登录时若检测到弱口令，即便 DB 未标也强制改密） */
+    forceChangePassword = false,
   ): UserInfo {
     return {
       id: Number(user.id),
@@ -151,42 +175,16 @@ export class AuthService {
       name: user.name,
       role: user.role.name,
       permissions,
-      mustChangePassword: user.mustChangePassword,
+      mustChangePassword: forceChangePassword || user.mustChangePassword,
     };
   }
 
   private assertNotRateLimited(ip: string) {
-    this.sweepStaleEntries();
-    const rec = this.failCounts.get(ip);
-    if (!rec) return;
-    if (Date.now() - rec.windowStart > WINDOW_MS) {
-      this.failCounts.delete(ip);
-      return;
-    }
-    if (rec.count >= MAX_FAILS) {
+    if (this.limiter.isLimited(ip)) {
       throw new BizException(
         ERR.AUTH.TOO_MANY_ATTEMPTS,
         '尝试次数过多，请 15 分钟后再试',
       );
-    }
-  }
-
-  private recordFail(ip: string) {
-    const now = Date.now();
-    const rec = this.failCounts.get(ip);
-    if (!rec || now - rec.windowStart > WINDOW_MS) {
-      this.failCounts.set(ip, { count: 1, windowStart: now });
-    } else {
-      rec.count += 1;
-    }
-  }
-
-  /** 惰性清理：Map 超阈值时一次性剔除过期窗口（防慢泄漏），无定时器 */
-  private sweepStaleEntries() {
-    if (this.failCounts.size < MAX_MAP_ENTRIES) return;
-    const now = Date.now();
-    for (const [ip, rec] of this.failCounts) {
-      if (now - rec.windowStart > WINDOW_MS) this.failCounts.delete(ip);
     }
   }
 }

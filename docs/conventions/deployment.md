@@ -1,10 +1,16 @@
 # 部署约定
 
 - **Docker Compose** 三服务：`postgres`（数据卷持久化）+ `server`（NestJS，`prisma migrate deploy` 后启动）+ `nginx`（托管 client 静态文件，`/api` 反代到 server）；对外仅暴露 80/443
-- **环境变量**（.env，不进仓库）：`DATABASE_URL`、`JWT_SECRET`、`PORT`；dev/prod 各一份
+- **环境变量**（.env，不进仓库）：`DATABASE_URL`、`JWT_SECRET`、`PORT`、`HTTPS_ENABLED`（站点是否走 TLS，默认 false）；dev/prod 各一份
 - **备份**：宿主机 cron 每日 02:00 `pg_dump` 到备份目录，保留 30 天；恢复流程写进部署文档
 - **首次上线 checklist（按序）**：`compose up`（含 PostgreSQL）→ `prisma migrate deploy` → `pnpm probe:tz` + `pnpm probe:lock`（DATABASE_URL 指向生产库：前者断言会话时区与日界分桶、后者断言 version CAS 互斥——换任何 PG 实例必跑，坑 73/74）→ 系统初始化（admin/角色/单位自动创建）→ Excel 导入商品与期初库存 → 修改 admin 密码 → 手动触发一次备份验证 cron 生效
 - **会话时区三层防线（2026-10-21 加固，坑 73）**：① compose postgres `command: -c timezone=Etc/UTC`（部署层）；② `PrismaService` 连接参数 `options: '-c timezone=UTC'`（连接层——托管 PG / 恢复演练库 / 手工实例都生效，已实测在服务端默认上海时仍强制 UTC）；③ 启动断言 `SHOW TimeZone` 非 UTC 即**拒绝启动**（静默偏移比启动失败危险得多）。三者同值时幂等，不冲突
+- **安全响应头两侧都要配（2026-10-21 审计加固）**：生产前端 HTML/静态资源由 **nginx 直接返回、不经 NestJS**，所以只在 server 侧（helmet）加头等于页面裸奔。分工：NestJS 管 `/api`、nginx 管页面与静态资源，`deploy/nginx.conf` 已配 `X-Content-Type-Options` / `X-Frame-Options` / `Referrer-Policy` / `CSP`。**CSP 与 HSTS 必须按 HTTP/HTTPS 分流**：默认「内网 IP + 80 纯 HTTP」部署下**不得**发 HSTS 或 CSP 的 `upgrade-insecure-requests`（浏览器会把同源子资源升级到 https://，而这台机器没有 TLS → 整站加载失败）。公网 + TLS 时置 `HTTPS_ENABLED=true`，并同步解开 nginx 里的 HSTS 注释与 CSP 末尾的 upgrade 指令——**两侧同时开**，避免半开状态
+- **nginx `add_header` 继承陷阱**：`location` 内只要出现任何 `add_header`，就不再继承 server 级的全部 `add_header`。因此每个带 `add_header` 的 location 都必须重复声明安全头，并统一加 `always`（否则 4xx/5xx 不带）。`index.html` 另需 `Cache-Control: no-cache`，否则发版后旧 HTML 引用已删除的 hash 资源 → 白屏
+- **健康检查（2026-10-21 审计加固）**：`/api/health` 已真实探 DB（`SELECT 1`），DB 不可达返回 **503**；`docker-compose.yml` 的 server 服务配了指向它的 healthcheck，nginx 以 `condition: service_healthy` 依赖 server——DB 挂掉时容器被标 unhealthy、nginx 不启动/不转发，而不是"页面全部报系统繁忙但无人发现"。仍为 `@Public()`（探活不能被鉴权挡住）
+- **日志轮转**：compose 的 server/nginx 均配 `logging.options`（`max-size: 10m` / `max-file: 3`）。默认 json-file 驱动无上限，长期运行会写满磁盘
+- **请求体上限**：NestJS `bodyParser` 显式设 2MB（默认 100KB 会让商品导入 480 行以上必然失败）；nginx `client_max_body_size 10m` 放宽在上层，**413 的文案由应用给出**（可操作的"请减少行数"提示），不是 nginx 默认错误页
+- **登录限流的状态边界（已知限制）**：`LoginRateLimiter` 默认实现是**单实例内存**（有硬上限、按最早窗口淘汰，内存不会无界增长），但**重启即清零、多实例不共享**。当前单实例部署下可接受；若将来水平扩容，必须实现 `RateLimitStore` 接口换成 Redis 等共享存储（`AuthService` 零改动），否则限流形同虚设
 - **开发库**：根目录 `docker-compose.dev.yml` —— postgres:17 容器（数据卷持久化、PG 会话时区钉死 Etc/UTC——Prisma Date 参数为不带偏移的 UTC 墙钟文本，见坑 73、账号与 server/.env 的 DATABASE_URL 一致），`pnpm db:up` / `pnpm db:down` 管理
 - **代码规范落地**：ESLint 9（flat config，typescript-eslint）+ Prettier 配置于根目录，各包 `lint` script 真实生效
 - **网络形态**：公网部署 = 域名 + HTTPS（Let's Encrypt 或云商免费证书）；**纯店内局域网使用 = 内网 IP + 80 端口即可**（免域名免证书），但两种形态下 PostgreSQL 端口绝不对外暴露（仅容器内网互通）

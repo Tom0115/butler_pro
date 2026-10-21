@@ -118,6 +118,21 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     }
 
+    // 请求体超限（2026-10-21 审计）：body-parser 抛的 PayloadTooLargeError 来自 http-errors，
+    // 是**纯 Error 子类**（带 status/statusCode 数值），不继承 Nest 的 HttpException——
+    // 不加这一支就会漏到最底下的 500"系统繁忙"，用户既不知道是自己传太大、也不知道要分批。
+    const errStatus = (exception as { status?: unknown; statusCode?: unknown })?.status
+      ?? (exception as { statusCode?: unknown })?.statusCode;
+    if (errStatus === HttpStatus.PAYLOAD_TOO_LARGE) {
+      logger.warn(`请求体超限: ${exception instanceof Error ? exception.message : String(exception)}`);
+      res.status(HttpStatus.PAYLOAD_TOO_LARGE).json({
+        code: ERR.SYSTEM.REQUEST_INVALID,
+        message: '提交的数据过大，请减少单次提交的行数后重试',
+        data: null,
+      });
+      return;
+    }
+
     logger.error(
       `Unhandled exception: ${exception instanceof Error ? exception.stack : String(exception)}`,
     );

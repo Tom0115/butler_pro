@@ -416,6 +416,20 @@
 
 ## 后端与工程
 
+**77 请求体默认上限 100KB 卡死「契约允许 1000 行」的导入，且超限被误报成 500（2026-10-21 审计实测）**
+
+- 症状：商品 Excel 导入约 480 行以上必失败，用户看到「系统繁忙」（500），运维日志里是一条 `PayloadTooLargeError` + 错误级堆栈
+- 根因：两处默认值叠加——① Nest/body-parser 默认 `limit: '100kb'`，而导入契约 `.max(1000)` 行、按字段上限估算最坏合法体积 1.26MB；② `PayloadTooLargeError` 来自 `http-errors`，是**纯 Error 子类**（只有 `status`/`statusCode` 数值，**不继承 Nest 的 HttpException**），全局过滤器认不出来 → 落到兜底 500
+- 处置：`app.useBodyParser` 显式设 2MB；全局过滤器增加按 `status === 413` 的独立分支（回「数据过大，请减少行次」可操作文案）。同时修出配套的第二个坑：数组入参校验失败会逐行报 issue，3000 行产 6000+ 条、响应体 470KB → `ZodValidationPipe` 截断到 20 条并附「另有 N 处」
+- 教训：**默认值是有语义的**——框架默认 100KB 与业务契约的 1000 行是两套互相不知道的假设，接入「批量/导入」类端点时必须先把两侧对齐；另：不是所有"HTTP 风格错误"都继承框架异常基类，按属性（status）识别比按类型更稳
+
+**78 安全头只加在 NestJS 上，生产页面仍裸奔（2026-10-21 审计）**
+
+- 症状：给 `main.ts` 加 helmet 后 `/api` 响应头齐全，但生产环境的页面本身（HTML 与静态资源）一个安全头都没有
+- 根因：生产前端由 **nginx 直接托管**，根本不经 NestJS；而 nginx 的 `add_header` 还有继承陷阱——`location` 内只要出现任何 `add_header`，就不再继承 server 级的全部 `add_header`（`/assets/` 那条 `Cache-Control` 正好触发）
+- 处置：两侧都配——NestJS 管 `/api`，`deploy/nginx.conf` 管页面与静态资源，且每个带 `add_header` 的 location 都重复声明并统一 `always`。另注意 **CSP 的 `upgrade-insecure-requests` 与 HSTS 在纯 HTTP 内网部署下必须关闭**：浏览器会把同源子资源升级到 https://，而服务端没有 TLS → 整站加载失败（故由 `HTTPS_ENABLED` 开关控制，nginx 侧同步注释）
+- 教训：想清楚"这个响应是谁发的"再决定在哪层加头；CSP/HSTS 不是"越安全越好"的开关，它们隐含"站点已启用 HTTPS"的前提
+
 **76 同一事件的两个时刻列取时点不同源——completed_at 比 created_at 早 1~19ms（2026-10-21 审计实测）**
 
 - 症状：148 行销售单里 89 行的 `completed_at < created_at`，"出库时间"早于"制单时间"。业务上无可见后果（都渲染到秒、绝大多数还同秒），但它破坏了「完成 ≥ 创建」这条本该成立的不变量，也让"按 id 序 ≈ 按 completed_at 序"的注释变成近似成立

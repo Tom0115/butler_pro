@@ -15,6 +15,7 @@ export {
 export * from './endpoint.js';
 export * from './errors.js';
 export * from './permissions.js';
+export * from './password-policy.js';
 export * from './auth.js';
 export * from './system.js';
 export * from './constants.js';

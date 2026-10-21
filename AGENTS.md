@@ -104,6 +104,8 @@ pnpm ci       # 全量门禁（推库前必跑；含真库探针，需 dev PG �
 - ⑦ Vite 预构建缓存陈旧 → 新端点 undefined
 
 **后端与工程**
+- 77 框架默认与业务契约的隐含假设打架（body 默认 100KB vs 导入契约 1000 行）→ 批量端点先对齐两侧上限；非 HttpException 的 HTTP 风格错误（http-errors 的 413）按 `status` 属性识别，不按类型
+- 78 安全头只加在 NestJS，生产页面（nginx 直接托管）仍裸奔；且 HTTP 站点发 CSP `upgrade-insecure-requests`/HSTS 会让子资源被升级到不存在的 https:// → 两侧都配、按 `HTTPS_ENABLED` 分流
 - 76 同一事务的两个时刻列取时点不同源（一个 DB `now()`、一个 JS `new Date()`）→ `completed_at` 早于 `created_at` 1~19ms；同一时刻多列要么都交 DB `transaction_timestamp()`、要么都传同一个 Date
 - 74 乐观锁令牌用秒级 updated_at 渲染串 → 同秒两次编辑都"成功"、后写覆盖前写；令牌用 `version` 整型列 + CAS（`where:{id,version}` + `version:{increment:1}`），时间戳只做展示
 - 75 日期入参只校验字形不校验日历 → `'2026-02-31'` 在 JS 里宽松进位成 3/3（静默改日）、在 raw SQL 里 500；`dateString` 已带日历 refine、`parseDate`/`beijingDayStart` 已带守卫，新端点直接用 dateString

@@ -11,12 +11,17 @@
 - **模块依赖方向**：模块间只通过对方 service 调用、禁止循环依赖；跨模块常量放对方模块独立常量文件或契约包，禁止从对方 service 文件 import；**common 不反向依赖任何 module**（只允许 type-only import）。库存唯一入口 = inventory 服务的 `changeStock`（规则 B1），sale / purchase / inventory / 商品导入一律经它改库存
 - **数据库入口（PrismaService）**：Prisma 7 经 driver adapter 连接（`@prisma/adapter-pg` + `pg`，连接串取自 ConfigService）；`PrismaModule` 为 `@Global()` 全局模块，PrismaService 是全系统唯一数据库入口，随优雅停机断连
 - **认证体系**：`@nestjs/jwt` + `bcryptjs`（Windows 无原生编译风险）；JwtModule 有效期 7 天，payload 仅身份标识（userId/username/name/tokenVersion），**权限不入 payload**——`JwtAuthGuard` 每请求从 DB 实时读取（角色调整即时生效，DB 是权限唯一真相源）并校验 `tokenVersion`（改密/重置密码递增，旧 token 立即失效；改密响应换发新 token 由前端替换）；**手写 Guard 不用 passport**——`JwtAuthGuard`（全局，`@Public()` 豁免 login/health）+ `PermissionsGuard`（消费 `@RequirePermissions()` 元数据，用 Guard 注入的 DB 实时权限）；`@CurrentUser()` 取请求用户
-- **登录限流**：内存限流（单实例够用），同 IP 15 分钟内最多 10 次失败尝试
+- **登录限流**：`common/security/login-rate-limiter.ts`——同 IP 15 分钟内最多 10 次失败；内存实现有**硬上限**（按最早窗口强制淘汰，海量 IP 不会把内存撑爆）。**已知限制：单实例语义——重启清零、多实例不共享**；水平扩容时实现 `RateLimitStore` 接口换共享存储（Redis 等），`AuthService` 零改动
+- **密码策略**：`api-contracts/password-policy.ts` 是唯一事实源——新设密码 **≥8 位且非纯数字**；**登录侧只校验非空**（迁移窗口：存量短密码照常登录，不被锁死）；登录成功时若明文命中 `WEAK_PASSWORDS`（含 seed 初始密码）则置 `mustChangePassword` 强制改密——这是唯一能精确判断"是否为已知弱口令"的时机
+- **安全响应头（helmet）**：`main.ts` 启用——`nosniff` / `frame-ancestors 'none'` / 自定义 CSP。**HSTS 与 CSP 的 `upgrade-insecure-requests` 由 `HTTPS_ENABLED` 控制**：默认「内网 IP + 80 纯 HTTP」部署下发这两项会让浏览器把同源子资源升级到 https:// 而服务端无 TLS → 整站加载失败。生产环境页面由 nginx 直接返回、不经 NestJS，故 nginx 侧另配同一套头（两侧分工见 deployment.md）
+- **请求体上限**：`app.useBodyParser('json'|'urlencoded', { limit: '2mb' })` 显式设置（默认 100KB 会让商品导入 480 行以上必然失败）。body-parser 的 `PayloadTooLargeError` 源自 http-errors、是**纯 Error 子类（不继承 HttpException）**，全局过滤器按 `status === 413` 单独识别并回可操作文案
+- **校验错误详情截断**：`ZodValidationPipe` 只回前 20 条 issue（数组入参校验失败逐行报错，3000 行可产 6000+ 条、响应体 470KB），message 附"另有 N 处未列出"
 - **竞态兜底（guardDb）**：Prisma 写操作一律包 `guardDb()`（见规则 B7）。当前各表均只有一个唯一索引，调用点传单一 unique message 即可；**升级触发点：当某表出现第二个唯一索引（首个将是商品表 barcode 唯一）时，须按 `e.meta.target` 解析冲突字段并细分 message**（guardDb.ts 注释已记此限制）
 - **CORS 关闭**：dev 走 Vite 代理、prod 走 nginx 反代均为同源，不开 CORS
+- **健康检查**：`GET /api/health` 真实探 DB（`SELECT 1`），不可达返回 **503** + `db:"down"`；compose 的 server healthcheck 指向它、nginx 以 `service_healthy` 依赖 server——避免"进程活着但 DB 断了却报健康"
 - **优雅停机**：`enableShutdownHooks()`，PrismaService `onModuleDestroy` 断开连接
-- **日志**：统一 Logger 封装（继承 NestJS ConsoleLogger）注入 requestId context（AsyncLocalStorage 贯穿请求），禁止业务代码散用 console；关键操作照旧写 operation_logs
-- **配置读取**：@nestjs/config 全局 ConfigModule 统一注入，业务代码禁止散读 process.env；configuration.ts 启动期 fail-fast 校验（JWT_SECRET ≥16 字符、DATABASE_URL 合法，缺失拒绝启动）；生产反代时设 TRUST_PROXY=true 使 req.ip 还原真实客户端（限流/日志依赖）
+- **日志**：统一 Logger 封装（继承 NestJS ConsoleLogger）注入 requestId context（AsyncLocalStorage 贯穿请求），禁止业务代码散用 console；关键操作照旧写 operation_logs。**输出走 console、由容器 json-file 驱动收集**——compose 已配轮转（`max-size 10m` / `max-file 3`），无轮转会写满磁盘
+- **配置读取**：@nestjs/config 全局 ConfigModule 统一注入，业务代码禁止散读 process.env；configuration.ts 启动期 fail-fast 校验（JWT_SECRET ≥16 字符、DATABASE_URL 合法，缺失拒绝启动）；生产反代时设 TRUST_PROXY=true 使 req.ip 还原真实客户端（限流/日志依赖）；`HTTPS_ENABLED=true` 才发 HSTS 与 upgrade-insecure-requests
 - **索引约定**：所有外键列建索引；大表组合索引——`inventory_records(product_id, created_at)`、`sales_orders(customer_id, sale_date)`；products 的 search_text 不建索引（千级 LIKE 全表扫毫秒级）
 - **系统初始化**（首次部署自动执行）：管理员账号 admin（首登强制改密）、管理员/店员两角色及权限矩阵、预置常用单位 14 个
 
