@@ -11,7 +11,8 @@
     "test:tz": "node scripts/test-both-tz.mjs",
     "probe:tz": "node --import tsx scripts/time-boundary-probe.ts",
     "probe:lock": "node --import tsx scripts/optimistic-lock-probe.ts",
-    "probe:time": "node --import tsx scripts/timestamp-order-probe.ts"
+    "probe:time": "node --import tsx scripts/timestamp-order-probe.ts",
+    "probe:orderno": "node --import tsx scripts/order-no-probe.ts"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",
@@ -43,3 +44,4 @@
     "typescript": "^5.9.3"
   }
 }
+

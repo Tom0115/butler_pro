@@ -21,7 +21,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { isUniqueConflict, nextOrderNo } from '../../common/utils/order-no.js';
+import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
 import { add, moneyText, neg, sub } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import {
@@ -71,11 +71,10 @@ export class FundService {
     });
     if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
 
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const { paymentNo, createdId } = await this.prisma.$transaction(async (tx) => {
-          const paymentNo = await nextOrderNo(tx, 'payments', 'SK');
+    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
+    const createdId = await retryOnOrderNoConflict(async () => {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const paymentNo = await nextOrderNo(tx, 'payments', 'SK');
           const created = await tx.payment.create({
             data: {
               paymentNo,
@@ -91,28 +90,24 @@ export class FundService {
           });
           return { paymentNo, createdId: created.id };
         });
-        await this.opLog.log({
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.FUND,
-          action: LOG_ACTIONS.FUND_PAYMENT_CREATE,
-          targetId: createdId,
-          targetDesc: `收款单 ${paymentNo}`,
-          detail: {
-            customerName: customer.name,
-            amount: moneyText(dto.amount),
-            writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
-            paymentDate: dto.paymentDate,
-          },
-          ip,
-        });
-        return this.paymentDetail(Number(createdId));
-      } catch (e) {
-        lastErr = e;
-        if (!isUniqueConflict(e)) throw e;
-      }
-    }
-    throw lastErr;
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.FUND,
+        action: LOG_ACTIONS.FUND_PAYMENT_CREATE,
+        targetId: result.createdId,
+        targetDesc: `收款单 ${result.paymentNo}`,
+        detail: {
+          customerName: customer.name,
+          amount: moneyText(dto.amount),
+          writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
+          paymentDate: dto.paymentDate,
+        },
+        ip,
+      });
+      return result.createdId;
+    });
+    return this.paymentDetail(Number(createdId));
   }
 
   /** 作废收款（管理员）：留痕不删，余额随之回滚（零存储推导自动生效） */
@@ -638,41 +633,36 @@ export class FundService {
     });
     if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
 
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const { debtNo, createdId } = await this.prisma.$transaction(async (tx) => {
-          const debtNo = await nextOrderNo(tx, 'opening_debts', 'QC');
-          const created = await tx.openingDebt.create({
-            data: {
-              debtNo,
-              customerId: BigInt(dto.customerId),
-              amount: moneyText(dto.amount),
-              debtDate: parseDate(dto.debtDate),
-              remark: dto.remark,
-              creatorId: BigInt(operator.sub),
-            },
-            select: { id: true },
-          });
-          return { debtNo, createdId: created.id };
+    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
+    const createdId = await retryOnOrderNoConflict(async () => {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const debtNo = await nextOrderNo(tx, 'opening_debts', 'QC');
+        const created = await tx.openingDebt.create({
+          data: {
+            debtNo,
+            customerId: BigInt(dto.customerId),
+            amount: moneyText(dto.amount),
+            debtDate: parseDate(dto.debtDate),
+            remark: dto.remark,
+            creatorId: BigInt(operator.sub),
+          },
+          select: { id: true },
         });
-        await this.opLog.log({
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.FUND,
-          action: LOG_ACTIONS.FUND_OPENING_CREATE,
-          targetId: createdId,
-          targetDesc: `期初欠款 ${debtNo}`,
-          detail: { customerName: customer.name, amount: moneyText(dto.amount), debtDate: dto.debtDate },
-          ip,
-        });
-        return this.openingDetail(Number(createdId));
-      } catch (e) {
-        lastErr = e;
-        if (!isUniqueConflict(e)) throw e;
-      }
-    }
-    throw lastErr;
+        return { debtNo, createdId: created.id };
+      });
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.FUND,
+        action: LOG_ACTIONS.FUND_OPENING_CREATE,
+        targetId: result.createdId,
+        targetDesc: `期初欠款 ${result.debtNo}`,
+        detail: { customerName: customer.name, amount: moneyText(dto.amount), debtDate: dto.debtDate },
+        ip,
+      });
+      return result.createdId;
+    });
+    return this.openingDetail(Number(createdId));
   }
 
   /** 作废期初（管理员）：留痕不删，余额随之回滚 */
@@ -756,3 +746,4 @@ export class FundService {
     };
   }
 }
+

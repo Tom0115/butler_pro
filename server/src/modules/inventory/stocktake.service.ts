@@ -15,7 +15,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
-import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
+import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
 import { addDays, beijingDayStart, formatDateTime } from '../../common/utils/date.js';
 import { sub, qtyText } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -146,11 +146,10 @@ export class StocktakeService {
       categoryIds = collectDescendantIds(rows, BigInt(dto.categoryId));
     }
 
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const { stocktakeNo, stocktakeId } = await this.prisma.$transaction(async (tx) => {
-          const stocktakeNo = await nextOrderNo(tx, 'stocktakings', 'PD');
+    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
+    const { stocktakeNo, stocktakeId } = await retryOnOrderNoConflict(async () => {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const stocktakeNo = await nextOrderNo(tx, 'stocktakings', 'PD');
           const products = await tx.product.findMany({
             where: {
               status: 'enabled',
@@ -176,23 +175,19 @@ export class StocktakeService {
           });
           return { stocktakeNo, stocktakeId: created.id };
         });
-        await this.opLog.log({
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.INVENTORY,
-          action: LOG_ACTIONS.STOCKTAKE_CREATE,
-          targetId: stocktakeId,
-          targetDesc: `盘点单 ${stocktakeNo}`,
-          detail: { scope: dto.scope, categoryId: dto.categoryId ?? null },
-          ip,
-        });
-        return { id: Number(stocktakeId), stocktakeNo };
-      } catch (e) {
-        lastErr = e;
-        if (!isUniqueConflict(e)) throw e;
-      }
-    }
-    throw lastErr;
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.INVENTORY,
+        action: LOG_ACTIONS.STOCKTAKE_CREATE,
+        targetId: result.stocktakeId,
+        targetDesc: `盘点单 ${result.stocktakeNo}`,
+        detail: { scope: dto.scope, categoryId: dto.categoryId ?? null },
+        ip,
+      });
+      return result;
+    });
+    return { id: Number(stocktakeId), stocktakeNo };
   }
 
   /** 保存实盘数（draft，可多次覆盖保存） */
@@ -310,4 +305,5 @@ export class StocktakeService {
     return { success: true as const };
   }
 }
+
 

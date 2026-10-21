@@ -416,6 +416,14 @@
 
 ## 后端与工程
 
+**80 单号 `MAX+1` 并发撞号只重试 3 次且无退避——10 并发 6 个失败并被误报成"数据冲突"（2026-10-21 审计实测）**
+
+- 症状：同一 payload 并发提交 10 次，只有 3~4 个成功，其余返回 `SYSTEM_DATA_CONFLICT`「数据已存在或与现有数据冲突，请刷新后重试」。用户并没有撞任何数据——只是系统没在 3 次内挤出一个唯一单号
+- 根因：单号 = `SELECT MAX(no)+1`，并发事务读到同一个 MAX 算出同一个号，靠唯一索引 + 重试兜底。但 ① 重试只有 **3 次**；② **无退避**——所有失败事务几乎同时重试，继续抢同一个号，等于在同一条队列上反复碰撞
+- 处置：收口成 `retryOnOrderNoConflict`（`common/utils/order-no.ts`），10 次尝试 + **线性退避带抖动**（`attempt*25 + jitter(25)`）。实测标定：3 次无退避 4/10 → 10 次+jitter10 时 20 并发 16/20 → **10 次+jitter25 时 20 并发 20/20、50 并发 50/50**
+- 另一处必须记住的差异：**`$executeRaw` 的唯一冲突抛 P2010（封装在 driverAdapterError 里），只有 ORM `create` 才抛 P2002**。`isUniqueConflict` 认 P2002，所以 write 路径必须走 ORM；写探针时若用 raw 制造冲突，会得到"重试没生效"的假阴性（本轮实测踩过）
+- 教训：**串行测试永远通过**——这个缺陷存在很久是因为所有验收都是顺序调用。并发类问题必须用真并发探针（`pnpm probe:orderno`，24 并发）守，且探针本身要用独立连接（共享一个 PrismaClient 会被连接池串行化，同样假阴性）
+
 **79 文档承诺的「数据库层不可篡改」从未实现——superuser 与表属主双重绕过 ACL（2026-10-21 审计实测）**
 
 - 症状：`REQUIREMENTS` 第 6 节 B4 写着只增表「应用层 + 数据库账号不授予 UPDATE/DELETE 权限（双重保证）」，但实测 `butler` 对 `operation_logs`/`inventory_records` 的 DELETE/UPDATE/TRUNCATE 全为 `true`，全仓迁移里 `GRANT`/`REVOKE` 出现 0 次。审计日志的"不可篡改"实际只有应用层自觉

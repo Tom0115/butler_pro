@@ -20,7 +20,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
-import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
+import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount, moneyText, neg, qtyText } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
@@ -170,11 +170,10 @@ export class PurchaseService {
     const lines = await this.buildLines(dto.items);
     const total = this.totalOf(lines);
 
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const { orderNo, createdId } = await this.prisma.$transaction(async (tx) => {
-          const orderNo = await nextOrderNo(tx, 'purchase_orders', 'CG');
+    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
+    const { createdId } = await retryOnOrderNoConflict(async () => {
+      const result = await this.prisma.$transaction(async (tx) => {
+        const orderNo = await nextOrderNo(tx, 'purchase_orders', 'CG');
           const created = await tx.purchaseOrder.create({
             data: {
               orderNo,
@@ -214,23 +213,19 @@ export class PurchaseService {
           }
           return { orderNo, createdId: created.id };
         });
-        await this.opLog.log({
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.PURCHASE,
-          action: LOG_ACTIONS.PURCHASE_CREATE,
-          targetId: createdId,
-          targetDesc: `进货单 ${orderNo}`,
-          detail: { totalAmount: moneyText(total), purchaseDate: dto.purchaseDate, supplierName: dto.supplierName },
-          ip,
-        });
-        return this.detail(Number(createdId));
-      } catch (e) {
-        lastErr = e;
-        if (!isUniqueConflict(e)) throw e;
-      }
-    }
-    throw lastErr;
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.PURCHASE,
+        action: LOG_ACTIONS.PURCHASE_CREATE,
+        targetId: result.createdId,
+        targetDesc: `进货单 ${result.orderNo}`,
+        detail: { totalAmount: moneyText(total), purchaseDate: dto.purchaseDate, supplierName: dto.supplierName },
+        ip,
+      });
+      return result;
+    });
+    return this.detail(Number(createdId));
   }
 
   // ---------------- 编辑（铁律 10 对齐销售单：未作废随时可改，冲正重出） ----------------
@@ -460,3 +455,4 @@ export class PurchaseService {
     };
   }
 }
+

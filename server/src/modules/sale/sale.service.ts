@@ -19,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
+import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, dec, moneyText, qtyText, invoiceReference, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
@@ -270,11 +270,11 @@ export class SaleService {
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
 
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const row = await this.prisma.$transaction(async (tx) => {
-          const orderNo = await nextOrderNo(tx, 'sales_orders', 'XS');
+    // 单号冲突自动重试（2026-10-21 审计加固）：统一走 retryOnOrderNoConflict，
+    // 10 次尝试 + 退避抖动（原实现 3 次无退避，10 并发下 7 个失败并被误报成"数据冲突"）
+    const row = await retryOnOrderNoConflict(async () => {
+      const created = await this.prisma.$transaction(async (tx) => {
+        const orderNo = await nextOrderNo(tx, 'sales_orders', 'XS');
           const created = await tx.salesOrder.create({
             data: {
               orderNo,
@@ -315,23 +315,20 @@ export class SaleService {
           await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
           return created;
         });
-        await this.opLog.log({
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.SALE,
-          action: LOG_ACTIONS.SALES_CREATE,
-          targetId: row.id,
-          targetDesc: `销售单 ${row.orderNo}`,
-          detail: { totalAmount, discountAmount: discount, lines: lines.length },
-          ip,
-        });
-        return this.detail(Number(row.id));
-      } catch (e) {
-        lastErr = e;
-        if (!isUniqueConflict(e)) throw e;
-      }
-    }
-    throw lastErr;
+      // 操作日志在事务外（重试只重放建单；日志写失败不影响主流程）
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.SALE,
+        action: LOG_ACTIONS.SALES_CREATE,
+        targetId: created.id,
+        targetDesc: `销售单 ${created.orderNo}`,
+        detail: { totalAmount, discountAmount: discount, lines: lines.length },
+        ip,
+      });
+      return created;
+    });
+    return this.detail(Number(row.id));
   }
 
   // ---------------- 编辑（completed 冲正重出） ----------------
@@ -868,3 +865,4 @@ export class SaleService {
     };
   }
 }
+

@@ -20,7 +20,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText, splitKeywords } from '../../common/utils/search-text.js';
-import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
+import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, neg, dec, moneyText, qtyText } from '../../common/utils/money.js';
 import { formatDateTime, formatDate, parseDate } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -328,10 +328,9 @@ export class SaleReturnService {
       }
     }
 
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const { returnNo, createdId, settlement } = await this.prisma.$transaction(async (tx) => {
+    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
+    const { returnNo, createdId, settlement } = await retryOnOrderNoConflict(async () => {
+      const result = await this.prisma.$transaction(async (tx) => {
           // 结算方式（2026-10-13 资金往来回归）：关联原单继承原单结算（赊账退货冲减
           // 客户往来余额）；无关联默认现结，散客钳制现结（无主之债不设）
           let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
@@ -399,30 +398,26 @@ export class SaleReturnService {
           }
           return { returnNo, createdId: created.id, settlement };
         });
-          await this.opLog.log({
-            userId: BigInt(operator.sub),
-            username: operator.username,
-            module: LOG_MODULES.SALE,
-            action: LOG_ACTIONS.SALES_RETURN_CREATE,
-            targetId: createdId,
-            targetDesc: `退货单 ${returnNo}`,
-            detail: {
-              returnAmount: moneyText(returnAmount),
-              returnDate: dto.returnDate,
-              salesOrderId: dto.salesOrderId,
-              settlement,
-              // 超退放行痕迹（灵活退货模型 2026-10-10）：确认弹层后的提交恒 true
-              confirmOverReturn: dto.confirmOverReturn || undefined,
-            },
-            ip,
-          });
-          return { returnNo, id: Number(createdId), settlement };
-      } catch (e) {
-        lastErr = e;
-        if (!isUniqueConflict(e)) throw e;
-      }
-    }
-    throw lastErr;
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.SALE,
+        action: LOG_ACTIONS.SALES_RETURN_CREATE,
+        targetId: result.createdId,
+        targetDesc: `退货单 ${result.returnNo}`,
+        detail: {
+          returnAmount: moneyText(returnAmount),
+          returnDate: dto.returnDate,
+          salesOrderId: dto.salesOrderId,
+          settlement: result.settlement,
+          // 超退放行痕迹（灵活退货模型 2026-10-10）：确认弹层后的提交恒 true
+          confirmOverReturn: dto.confirmOverReturn || undefined,
+        },
+        ip,
+      });
+      return result;
+    });
+    return { returnNo, id: Number(createdId), settlement };
   }
 
   // ---------------- 编辑（2026-10-10 对齐销售单：未作废随时可改，冲正重出） ----------------
@@ -750,3 +745,4 @@ export class SaleReturnService {
     };
   }
 }
+

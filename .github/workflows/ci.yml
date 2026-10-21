@@ -56,3 +56,5 @@ jobs:
       - run: pnpm probe:lock
       # 时刻列语义探针（坑 76）：completed_at ≡ created_at + schema 默认值在位
       - run: pnpm probe:time
+      # 单号并发探针（坑 80）：24 并发取号全部成功 + 单号唯一 + 零残留
+      - run: pnpm probe:orderno

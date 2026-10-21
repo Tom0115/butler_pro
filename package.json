@@ -16,7 +16,8 @@
     "probe:tz": "pnpm --filter @butler/server probe:tz",
     "probe:lock": "pnpm --filter @butler/server probe:lock",
     "probe:time": "pnpm --filter @butler/server probe:time",
-    "ci": "pnpm --filter @butler/api-contracts --filter @butler/money-core build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:tz && pnpm probe:tz && pnpm probe:lock && pnpm probe:time",
+    "probe:orderno": "pnpm --filter @butler/server probe:orderno",
+    "ci": "pnpm --filter @butler/api-contracts --filter @butler/money-core build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:tz && pnpm probe:tz && pnpm probe:lock && pnpm probe:time && pnpm probe:orderno",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "e2e": "playwright test -c e2e/playwright.config.ts",
@@ -35,3 +36,4 @@
     "eslint-plugin-vue": "^10.11.0"
   }
 }
+
