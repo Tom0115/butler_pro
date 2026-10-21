@@ -115,6 +115,42 @@ async function main() {
       WHERE id = 1 AND version = 0`;
     check('持过期令牌重放：0 行受影响（拒绝而不是静默覆盖）', replay === 0, `影响 ${replay} 行`);
 
+    // ---- 3b) 编辑 vs 作废 并发：两者必须串在同一条 version 链上 ----
+    // 这是 2026-10-21 审计补口前的真实缺口：作废只翻 status 不推进 version，编辑方的
+    // CAS 看不到作废，会把新内容写进已作废的单据（真库实测两者都"成功"）。
+    await a.$executeRaw`DELETE FROM lock_probe_audit`;
+    await a.$executeRaw`INSERT INTO lock_probe_audit VALUES (1, '原始', 0, now())`;
+
+    const editTx = a.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<Array<{ version: number }>>`
+        SELECT version FROM lock_probe_audit WHERE id = 1`;
+      await sleep(350); // 模拟冲正/重建明细的业务耗时
+      return tx.$executeRaw`
+        UPDATE lock_probe_audit SET note = '编辑内容', version = version + 1, updated_at = now()
+        WHERE id = 1 AND version = ${row.version}`;
+    });
+    const cancelTx = (async () => {
+      await sleep(80);
+      return b.$transaction(async (tx) => {
+        const [row] = await tx.$queryRaw<Array<{ version: number }>>`
+          SELECT version FROM lock_probe_audit WHERE id = 1`;
+        await sleep(100);
+        // 作废同款：带 version 谓词 + 自增
+        return tx.$executeRaw`
+          UPDATE lock_probe_audit SET note = '已作废', version = version + 1, updated_at = now()
+          WHERE id = 1 AND version = ${row.version}`;
+      });
+    })();
+    const [editAff, cancelAff] = await Promise.all([editTx, cancelTx]);
+    check(
+      '编辑 vs 作废 并发：恰好一人生效（作废已并入同一条 version 链）',
+      editAff + cancelAff === 1,
+      `编辑影响 ${editAff} 行、作废影响 ${cancelAff} 行`,
+    );
+    const [after34] = await a.$queryRaw<Array<{ version: number }>>`
+      SELECT version FROM lock_probe_audit WHERE id = 1`;
+    check('编辑/作废并发后 version 只前进一步', after34.version === 1, `version=${after34.version}`);
+
     // ---- 4) 真实 Prisma 模型上的 CAS 形态（业务表，全程回滚，不留痕） ----
     // 这是 service 层的实际写法：update({ where: { id, version }, data: { version: { increment } } })。
     // 谓词不命中 → Prisma 抛 P2025 → guardDb 翻译成"单据已被他人修改"。

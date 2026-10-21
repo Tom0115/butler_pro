@@ -485,15 +485,26 @@ export class SaleService {
           remark: '销售单作废回滚',
         });
       }
-      await tx.salesOrder.update({
-        where: { id: BigInt(dto.id) },
-        data: {
-          status: 'cancelled',
-          cancelReason: dto.cancelReason,
-          cancelledBy: BigInt(operator.sub),
-          cancelledAt: new Date(),
+      // 作废也推进 version（2026-10-21 审计补口，与 purchase/return/payment 同口径）：
+      // 本路径有 FOR UPDATE 串行化，但 version 是跨路径的统一并发令牌——开票标记、
+      // 编辑都持它做 CAS，作废若不推进，其他路径的令牌就会在"单据已被作废"之后仍然有效。
+      await guardDb(
+        () =>
+          tx.salesOrder.update({
+            where: { id: BigInt(dto.id), version: locked.version },
+            data: {
+              status: 'cancelled',
+              cancelReason: dto.cancelReason,
+              cancelledBy: BigInt(operator.sub),
+              cancelledAt: new Date(),
+              version: { increment: 1 },
+            },
+          }),
+        {
+          context: 'salesCancel',
+          notFound: { code: ERR.ORDER.NOT_CANCELLABLE, message: '单据已被他人修改，请刷新后重试' },
         },
-      });
+      );
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),

@@ -612,8 +612,8 @@ export class SaleReturnService {
   /** 作废（管理员）：全部退回行反向扣回（reverse 流水），状态 cancelled */
   async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<{ id: bigint; status: string }>>`
-        SELECT id, status::text AS status FROM sale_return_orders WHERE id = ${BigInt(dto.id)} FOR UPDATE
+      const rows = await tx.$queryRaw<Array<{ id: bigint; status: string; version: number }>>`
+        SELECT id, status::text AS status, version FROM sale_return_orders WHERE id = ${BigInt(dto.id)} FOR UPDATE
       `;
       if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
       if (rows[0].status !== 'completed') {
@@ -634,15 +634,28 @@ export class SaleReturnService {
           remark: '作废退货回滚',
         });
       }
-      await tx.saleReturnOrder.update({
-        where: { id: BigInt(dto.id) },
-        data: {
-          status: 'cancelled',
-          cancelReason: dto.cancelReason,
-          cancelledBy: BigInt(operator.sub),
-          cancelledAt: new Date(),
+      // 作废也要推进 version（2026-10-21 审计补口，见 purchase.cancel 同款注释）：
+      // 编辑与作废并发时，编辑方 CAS 必须能感知作废；两者共用同一条 version 链。
+      await guardDb(
+        () =>
+          tx.saleReturnOrder.update({
+            where: { id: BigInt(dto.id), version: rows[0].version },
+            data: {
+              status: 'cancelled',
+              cancelReason: dto.cancelReason,
+              cancelledBy: BigInt(operator.sub),
+              cancelledAt: new Date(),
+              version: { increment: 1 },
+            },
+          }),
+        {
+          context: 'saleReturnCancel',
+          notFound: {
+            code: ERR.ORDER.NOT_CANCELLABLE,
+            message: '单据已被他人修改，请刷新后重试',
+          },
         },
-      });
+      );
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),

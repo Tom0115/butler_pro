@@ -346,7 +346,7 @@ export class PurchaseService {
     await this.prisma.$transaction(async (tx) => {
       const order = await tx.purchaseOrder.findUnique({
         where: { id: BigInt(dto.id) },
-        select: { status: true, orderNo: true },
+        select: { status: true, version: true, orderNo: true },
       });
       if (!order) throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '进货单不存在或已被删除');
       if (order.status !== PURCHASE_STATUS.COMPLETED) {
@@ -367,15 +367,26 @@ export class PurchaseService {
           remark: '进货单作废回滚',
         });
       }
-      await tx.purchaseOrder.update({
-        where: { id: BigInt(dto.id) },
-        data: {
-          status: PURCHASE_STATUS.CANCELLED,
-          cancelReason: dto.cancelReason,
-          cancelledBy: BigInt(operator.sub),
-          cancelledAt: new Date(),
+      // 作废也要推进 version（2026-10-21 审计补口）：否则「编辑」与「作废」并发时，
+      // 编辑方的 CAS 看不到作废（version 未变），会把新内容写进已作废的单据。
+      // 状态条件更新 + version 自增：两者都要命中同一条 CAS 链。
+      await guardDb(
+        () =>
+          tx.purchaseOrder.update({
+            where: { id: BigInt(dto.id), version: order.version },
+            data: {
+              status: PURCHASE_STATUS.CANCELLED,
+              cancelReason: dto.cancelReason,
+              cancelledBy: BigInt(operator.sub),
+              cancelledAt: new Date(),
+              version: { increment: 1 },
+            },
+          }),
+        {
+          context: 'purchaseCancel',
+          notFound: { code: ERR.ORDER.NOT_CANCELLABLE, message: '单据已被他人修改，请刷新后重试' },
         },
-      });
+      );
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),

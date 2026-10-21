@@ -119,21 +119,31 @@ export class FundService {
   async paymentCancel(dto: PaymentCancelDto, operator: JwtUserPayload, ip: string) {
     const row = await this.prisma.payment.findUnique({
       where: { id: BigInt(dto.id) },
-      select: { status: true, paymentNo: true },
+      select: { status: true, version: true, paymentNo: true },
     });
     if (!row) throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '收款单不存在或已被删除');
     if (row.status !== PAYMENT_STATUS.COMPLETED) {
       throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该收款单已作废');
     }
-    await this.prisma.payment.update({
-      where: { id: BigInt(dto.id) },
-      data: {
-        status: PAYMENT_STATUS.CANCELLED,
-        cancelReason: dto.cancelReason,
-        cancelledBy: BigInt(operator.sub),
-        cancelledAt: new Date(),
+    // 作废也要推进 version（2026-10-21 审计补口）：编辑与作废并发时编辑方 CAS 必须能感知
+    // 作废，两者共用同一条 version 链（否则新内容会写进已作废的单据）。
+    await guardDb(
+      () =>
+        this.prisma.payment.update({
+          where: { id: BigInt(dto.id), version: row.version },
+          data: {
+            status: PAYMENT_STATUS.CANCELLED,
+            cancelReason: dto.cancelReason,
+            cancelledBy: BigInt(operator.sub),
+            cancelledAt: new Date(),
+            version: { increment: 1 },
+          },
+        }),
+      {
+        context: 'paymentCancel',
+        notFound: { code: ERR.ORDER.NOT_CANCELLABLE, message: '单据已被他人修改，请刷新后重试' },
       },
-    });
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
