@@ -41,8 +41,8 @@
 ```bash
 pnpm dev              # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
 pnpm lint / typecheck # 全 workspace 检查（提交前必跑）
-pnpm test:tz / probe:tz # 时区防线：双时区跑 server 单测 / 真库日界探针（需 dev PG；testing.md 时区防线段）
-pnpm ci # 全量门禁：build 契约/金额包 + prisma generate → lint/typecheck/test:tz/probe:tz（推库前必跑）
+pnpm test:tz / probe:tz / probe:lock / probe:time # 时区双跑单测 / 真库日界 / 乐观锁 CAS / 时刻列语义（后三者需 dev PG）
+pnpm ci # 全量门禁：build 契约/金额包 + prisma generate → lint/typecheck/test:tz/probe:tz/probe:lock/probe:time（推库前必跑）
 pnpm e2e pro-table / e2e:visual / e2e:sale-search / e2e:return-flow / e2e:pos-tax # 护栏族（组件回归 / 视觉基线 / 销售检索语义 / 退货流程 / POS 开票列）；用例数与前置条件见 testing.md，除 pro-table 自包含外均复用真实 dev 环境（5700/3300/PG）
 pnpm tokens:build     # tokens/registry.ts → theme-vars.css + theme-bridge.css（dev 下 vite 插件已自动跑；忘跑会被 lint 拦）
 pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
@@ -107,7 +107,8 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 - ⑦ Vite 预构建缓存陈旧 → 新端点 undefined
 
 **后端与工程**
-- 74 乐观锁令牌用秒级 updated_at 渲染串 → 同秒两次编辑都"成功"、后写覆盖前写；令牌一律用 `version` 整型列 + CAS（`where:{id,version}` + `version:{increment:1}`），时间戳只做展示
+- 76 同一事务的两个时刻列取时点不同源（一个 DB `now()`、一个 JS `new Date()`）→ `completed_at` 早于 `created_at` 1~19ms；同一时刻多列要么都交 DB `transaction_timestamp()`、要么都传同一个 Date
+- 74 乐观锁令牌用秒级 updated_at 渲染串 → 同秒两次编辑都"成功"、后写覆盖前写；令牌用 `version` 整型列 + CAS（`where:{id,version}` + `version:{increment:1}`），时间戳只做展示
 - 75 日期入参只校验字形不校验日历 → `'2026-02-31'` 在 JS 里宽松进位成 3/3（静默改日）、在 raw SQL 里 500；`dateString` 已带日历 refine、`parseDate`/`beijingDayStart` 已带守卫，新端点直接用 dateString
 - 73 Prisma Date 参数是不带偏移的 UTC 墙钟文本，timestamptz 列按会话时区解释（非 UTC 即错 8h）→ 会话时区三层钉死（compose command / 连接参数 options / 启动断言非 UTC 拒启）；raw SQL 用 ISO 带 Z 串 + ::timestamptz、禁 ::timestamp；ALTER timestamp→timestamptz 必带 USING AT TIME ZONE 'UTC'
 - 64 可负字段误配非负 canonical 校验（金额/数量同理）→ 一条负值记录让整个列表 zod parse 失败静默空表（只炸读端）→ 金额用 signedMoneySchema/DtoSchema、数量用 quantitySchema/DtoSchema

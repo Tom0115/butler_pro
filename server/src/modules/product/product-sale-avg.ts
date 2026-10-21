@@ -13,7 +13,7 @@ import { addDays, formatDate, parseDate } from '../../common/utils/date.js';
 // 时间窗（近 30 天，sale_date 业务日期闭区间，与报表口径一致坑⑪）：今天算第 1 天。
 // "今天"按东八区日历日取（formatDate 固定 +08，坑 72）；两端为该日历日的 UTC 零点
 // 瞬间（parseDate 口径）——@db.Date 列与 timestamp 参数按零点对零点比较，传
-// 东八区零点经驱动序列化后 gte/lte 双端各错半天，会把当日成交整个排除（坑 447）
+// 东八区零点经驱动序列化后 gte/lte 双端各错半天，会把当日成交整个排除（坑 ⑪）
 export function saleAvgWindow(now: Date): { start: Date; end: Date } {
   const today = parseDate(formatDate(now));
   return { start: addDays(today, -29), end: today };

@@ -16,10 +16,11 @@
 - **ESLint**（根 config，server/src）：禁 `getHours`/`getDate` 等本地时区 getter 与 `toLocale*` 渲染——时刻→东八区字符串、日历日推算只许走 `common/utils/date.ts`，读进程时区即 lint 红。
 - **哨兵测试**（`raw-sql-time-sentinel.test.ts`，随 `pnpm test`）：全 src 扫 `::timestamp` 裸 cast 与 `CURRENT_DATE`/`LOCALTIMESTAMP`——timestamptz 列 raw 比较一律 ISO 带 Z 串 + `::timestamptz`（坑 73），业务日界一律 JS 侧折算后传参（坑 ⑪）。
 - **双时区单测 `pnpm test:tz`**：TZ=Asia/Shanghai 与 TZ=UTC 各跑一遍 server 单测，期望值必须逐字节一致（Windows 下 Node 响应 TZ 环境变量，已实测生效）。
-- **真库日界探针 `pnpm probe:tz`**（需 dev PG 在线）：建临时表造北京零点整边界记录，断言会话时区 = Etc/UTC、ORM 写入读回瞬间无损、时刻列 ORM 窗/raw 窗与 @db.Date 列窗「当日命中 1、前日命中 0」——坑 73（写入整体 -8h）与坑 447（日界退一天）类回归在这里爆掉；只造审计表并在 finally 强删，不碰业务表。
-- **并发锁探针 `pnpm probe:lock`**（需 dev PG 在线，坑 74）：断言三件事——秒级 `updated_at` 令牌在快速连续写入下**失去区分力**（反例，锁死"为什么不能用时间戳"）、`version` CAS 并发**恰好一人成功**、过期令牌重放被拒（0 行）；再用真实 Prisma 模型（sales_orders）验证谓词不命中抛 P2025（guardDb 的翻译入口）且事务回滚后业务表零改动。
+- **真库日界探针 `pnpm probe:tz`**（需 dev PG 在线）：建临时表造北京零点整边界记录，断言会话时区 = Etc/UTC、ORM 写入读回瞬间无损、时刻列 ORM 窗/raw 窗与 @db.Date 列窗「当日命中 1、前日命中 0」——坑 73（写入整体 -8h）与坑 ⑪（日界退一天）类回归在这里爆掉；只造审计表并在 finally 强删，不碰业务表。
+- **并发锁探针 `pnpm probe:lock`**（需 dev PG 在线，坑 74）：断言四件事——秒级 `updated_at` 令牌在快速连续写入下**失去区分力**（反例，锁死"为什么不能用时间戳"）、`version` CAS 并发**恰好一人成功**、过期令牌重放被拒（0 行）、**编辑 vs 作废并发恰好一人生效**（作废也并入同一条 version 链）；再用真实 Prisma 模型（sales_orders）验证谓词不命中抛 P2025（guardDb 的翻译入口）且事务回滚后业务表零改动。
+- **时刻列语义探针 `pnpm probe:time`**（需 dev PG 在线，坑 76）：新建单 `completed_at` 必须**恰等于** `created_at`（不是约等——两者都取 DB `transaction_timestamp()`）、`completed_at` 的 DB 默认值必须仍在位（防回退成 JS 赋值）、`updated_at` 不早于 `created_at`；历史存量里的倒挂行只报告不判失败（不篡改历史）。在真实表上插入后强制回滚，业务表零改动。
 - **日历日契约测试**（`api-contracts/src/date-string.test.ts`，随 `pnpm test`）：`dateString` 必须拒绝 `2026-02-31`/非闰年 `2026-02-29`/`2026-04-31`/`0000-00-00`/`2026-13-01`，并保留 `.optional()` 与对象级 `.extend()`/`.omit()` 能力（坑 75）；server `date.test.ts` 同步锚定 `parseDate`/`beijingDayStart` 的守卫行为。
-- **CI 门禁 `pnpm ci`**：构建契约/金额包 + prisma generate（generated 不入库）→ lint → typecheck → test:tz → probe:tz → probe:lock 一条链。`.github/workflows/ci.yml` 在 GitHub 跑同链（PG 以生产同款 command 起容器）；仓库现托管 Gitee、云 CI 休眠——推库前本地手动跑 `pnpm ci`（PG 需在线）。
+- **CI 门禁 `pnpm ci`**：构建契约/金额包 + prisma generate（generated 不入库）→ lint → typecheck → test:tz → probe:tz → probe:lock → probe:time 一条链。`.github/workflows/ci.yml` 在 GitHub 跑同链（PG 以生产同款 command 起容器）；仓库现托管 Gitee、云 CI 休眠——推库前本地手动跑 `pnpm ci`（PG 需在线）。
 
 ## 护栏族（`pnpm e2e*`）
 

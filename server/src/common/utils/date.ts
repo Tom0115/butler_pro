@@ -15,7 +15,10 @@ function cstParts(date: Date) {
   };
 }
 
-// 时间输出统一格式（api.md：API 时间字段由后端输出格式化字符串，前端纯展示）
+// 时间输出统一格式（api.md：API 时间字段由后端输出格式化字符串，前端纯展示）。
+// **精度契约 = 秒**（`YYYY-MM-DD HH:mm:ss`），毫秒在渲染层被截掉——这是展示约定，不是缺陷。
+// 因此它**只能用于展示**：不得拿它的输出做任何比较/相等判断/并发令牌。曾经踩过的坑是把它
+// 的输出当乐观锁令牌，同秒两次编辑互相看不见（坑 74）；并发令牌一律用整型 `version` 列。
 export function formatDateTime(date: Date): string {
   const { ymd, hms } = cstParts(date);
   return `${ymd} ${hms}`;
@@ -26,7 +29,7 @@ export function formatDate(date: Date): string {
 }
 
 // date-only 输入转 Date（@db.Date 列口径：该日历日 UTC 零点瞬间，与 date 列
-// 比较零点对零点不错位；东八区零点瞬间反而会错位一天，坑 447）。
+// 比较零点对零点不错位；东八区零点瞬间反而会错位一天，坑 ⑪）。
 // 严格模式：非法日抛错，不做宽松进位——new Date('2026-02-31') 被 V8 改写成 3 月 3 日，
 // 静默改日（契约层 dateString 已拦，此守卫覆盖绕过契约的调用路径与未来新入口）。
 export function parseDate(s: string): Date {

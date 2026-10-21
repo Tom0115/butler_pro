@@ -45,7 +45,12 @@ model SalesOrder {
   taxTotal       Decimal          @default(0) @map("tax_total") @db.Decimal(12, 2) // 税额合计快照 = Σ行税额（2026-09-26；报表/开票参考免 join；可由明细重算校验）
   discountAmount Decimal          @default(0) @map("discount_amount") @db.Decimal(12, 2) // 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount
   saleDate       DateTime         @map("sale_date") @db.Date
-  completedAt    DateTime?        @map("completed_at") @db.Timestamptz(3) // 出库生效时间 = 提交时间
+  // 出库生效时间 = 提交时间。@default(now()) 而非 JS new Date()：PostgreSQL 的 now() 是
+  // transaction_timestamp()，同一事务内恒定，故与 created_at 的同款默认值**逐字节相等**；
+  // 用 JS Date 则取的是请求到达时刻，早于 INSERT，实测会出现 completed_at 比 created_at
+  // 早 1~19ms 的"完成早于创建"倒挂（2026-10-21 审计）。两态模型下新建单恒 completed，
+  // 故该默认值不会给"未完成单"带来错误语义（历史 pending 存量行的 NULL 不受影响）。
+  completedAt    DateTime?        @default(now()) @map("completed_at") @db.Timestamptz(3)
   cancelReason   String?          @map("cancel_reason") @db.VarChar(200)
   cancelledBy    BigInt?          @map("cancelled_by")
   cancelledAt    DateTime?        @map("cancelled_at") @db.Timestamptz(3)

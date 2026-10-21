@@ -286,7 +286,9 @@ export class SaleService {
               taxTotal,
               discountAmount: discount,
               saleDate: parseDate(dto.saleDate),
-              completedAt: new Date(),
+              // 不显式传 completedAt：让 DB 默认 now()（= transaction_timestamp()）与
+              // created_at 取同一事务时刻，两列逐字节相等。传 JS new Date() 会早于 INSERT，
+              // 产生"完成早于创建"的毫秒倒挂（2026-10-21 审计）。
               remark: dto.remark,
               creatorId: BigInt(operator.sub),
               items: {

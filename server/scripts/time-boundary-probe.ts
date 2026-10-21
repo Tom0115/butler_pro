@@ -62,7 +62,7 @@ async function main() {
       row.ts_col.toISOString() === '2026-10-19T16:00:00.000Z',
     );
 
-    // 3a) 时刻列 ORM 窗（beijingDayStart）：当日命中 1、前日 0（前日 0 拦「整体退一天」，坑 447）
+    // 3a) 时刻列 ORM 窗（beijingDayStart）：当日命中 1、前日 0（前日 0 拦「整体退一天」，坑 ⑪）
     const tsDayCount = async (ymd: string) => {
       const start = beijingDayStart(ymd);
       const [r] = await prisma.$queryRaw<Array<{ n: number }>>`
@@ -80,7 +80,7 @@ async function main() {
         AND ts_col < ${'2026-10-20T16:00:00.000Z'}::timestamptz`;
     check('时刻列 raw 窗（ISO 带 Z + ::timestamptz）：当日命中 1', rawN.n === 1);
 
-    // 3c) @db.Date 列窗（parseDate：零点对零点，坑 447）
+    // 3c) @db.Date 列窗（parseDate：零点对零点，坑 ⑪）
     const dateDayCount = async (ymd: string) => {
       const start = parseDate(ymd);
       const [r] = await prisma.$queryRaw<Array<{ n: number }>>`

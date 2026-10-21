@@ -12,7 +12,7 @@ import { formatDateTime, formatDate, addDays, beijingDayStart } from '../../comm
  * - 无成本/毛利/采购维度：库存变动汇总为纯数量口径；销售报表无成本/毛利与
  *   支付方式维度；仪表盘无毛利/采购/应收应付
  *
- * 时间窗口（api.md 时区约定，坑 447/72/73）：时刻列（timestamptz，瞬间语义）与
+ * 时间窗口（api.md 时区约定，坑 ⑪/72/73）：时刻列（timestamptz，瞬间语义）与
  * 业务日期列（@db.Date）是两种比较形态——前者传东八区零点折算的瞬间
  * （beijingDayStart，raw SQL 以 ISO 带 Z 串 + ::timestamptz 收口），后者传
  * 'YYYY-MM-DD' 字符串；禁止用进程本地时区推日界，raw SQL 禁用 ::timestamp

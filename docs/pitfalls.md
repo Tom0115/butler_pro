@@ -416,6 +416,13 @@
 
 ## 后端与工程
 
+**76 同一事件的两个时刻列取时点不同源——completed_at 比 created_at 早 1~19ms（2026-10-21 审计实测）**
+
+- 症状：148 行销售单里 89 行的 `completed_at < created_at`，"出库时间"早于"制单时间"。业务上无可见后果（都渲染到秒、绝大多数还同秒），但它破坏了「完成 ≥ 创建」这条本该成立的不变量，也让"按 id 序 ≈ 按 completed_at 序"的注释变成近似成立
+- 根因：`completed_at` 由 JS `new Date()` 赋值（取的是**请求到达**时刻，早于 INSERT），而 `created_at` 是 DB 端 `@default(now())`（取的是**语句执行**时刻）。两者本就不同源，差值可达数十毫秒
+- 处置：`completed_at` 改为 `@default(now())` 并在服务层**不再显式传值**——PostgreSQL 的 `now()` 等价 `transaction_timestamp()`，同一事务内恒定，故与 `created_at` 逐字节相等（真库实测 delta = 0.000ms，连插 5 行全部相等）。历史 89 行**不修正**（"不篡改历史"原则：那是修复前真实写入的事实）；`pnpm probe:time` 锁死新建单两列恒等 + schema 默认值在位，历史倒挂只报告不判失败
+- 教训：同一事务里想表达"同一时刻"的多个列，要么都交给 DB 的 `transaction_timestamp()`，要么都显式传同一个 JS Date——**不能一个 DB 默认、一个 JS 取值**，那是两个不同的时间点
+
 **74 乐观锁令牌用秒级 updated_at 渲染串——同秒两次编辑都"成功"，后写覆盖前写（2026-10-21 审计实测）**
 
 - 症状：两个客户端先后（同一秒内）编辑同一张单，双方都收到"保存成功"，最终只剩最后一人的修改；`expectedUpdatedAt` 校验形同虚设
@@ -475,6 +482,7 @@
 - 根因：参数形态必须跟列类型配对——@db.Date 列与"东八区零点瞬间"比整体错位一天；时刻列（timestamptz）与不带偏移的裸文本比，PG 按会话时区解释（会话非 UTC 即错 8 小时/日界漂移，坑 73），白天造数测不出
 - 处置：两种形态收口在 `server/src/common/utils/date.ts`——@db.Date 列用 parseDate（date-only → UTC 零点瞬间，零点对零点）或裸日期串 `::date`；时刻列 ORM 传 beijingDayStart 瞬间（'YYYY-MM-DD' → 东八区零点），raw SQL 传 ISO 带 Z 串 + `::timestamptz` 收口（report.service bounds），**禁 `::timestamp`**（坑 73）。report/stocktake/log/saleAvg 已全量对齐，date.test.ts 锚定口径；2026-09-04 的旧处置「一律传字符串」只对了 @db.Date 一半，2026-10-20 起时刻列侧同步改为 ISO 带 Z 串
 - 教训：与时间列比较先问「这列存的是什么形态」；涉及"今日"的数字用 psql 按原始墙钟交叉验证，别信白天造的测试数据
+- 编号说明：代码/文档里曾以「坑 447」引用本条的第一类（@db.Date 错位一天），系编号笔误，2026-10-21 已全量改回 ⑪，全仓再无 447 引用
 
 **⑩ 共用响应 DTO 增删字段导致其他端点前端校验拒绝（已发生 1 次，2026-09-03）**
 
