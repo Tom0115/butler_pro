@@ -39,17 +39,14 @@
 ## 命令速查
 
 ```bash
-pnpm dev              # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
-pnpm lint / typecheck # 全 workspace 检查（提交前必跑）
-pnpm test:tz / probe:tz / probe:lock / probe:time # 时区双跑单测 / 真库日界 / 乐观锁 CAS / 时刻列语义（后三者需 dev PG）
-pnpm ci # 全量门禁：build 契约/金额包 + prisma generate → lint/typecheck/test:tz/probe:tz/probe:lock/probe:time（推库前必跑）
-pnpm e2e pro-table / e2e:visual / e2e:sale-search / e2e:return-flow / e2e:pos-tax # 护栏族（组件回归 / 视觉基线 / 销售检索语义 / 退货流程 / POS 开票列）；用例数与前置条件见 testing.md，除 pro-table 自包含外均复用真实 dev 环境（5700/3300/PG）
-pnpm tokens:build     # tokens/registry.ts → theme-vars.css + theme-bridge.css（dev 下 vite 插件已自动跑；忘跑会被 lint 拦）
-pnpm db:up / db:down  # 开发库 PostgreSQL 17（docker-compose.dev.yml）
-pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）；money-core 同理（pnpm --filter @butler/money-core build）
-cd server && pnpm exec prisma migrate dev --name xxx   # 建表/改表（非交互环境用 --create-only + deploy）
-cd server && pnpm exec prisma db seed                   # 系统初始化数据（角色/admin）
+pnpm dev      # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
+pnpm lint     # 全 workspace lint（提交前必跑）
+pnpm ci       # 全量门禁（推库前必跑；含真库探针，需 dev PG 在线）
 ```
+
+**完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见
+`docs/conventions/structure.md` 的「命令速查」段（canonical）。**
+改表先读那里的迁移铁律：`migrate dev` 产物必须 `--create-only` 人工审查再 deploy（坑 61）。
 
 ## 已知坑索引（每条一行：编号 症状 → 处置；全文见 `docs/pitfalls.md`，编号沿用、组内新→旧。只收录现行有效条目，消费面已退役的留在 pitfalls 并标「已退役」）
 
@@ -130,7 +127,7 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 | 业务规则与公式（库存/采购/销售/并发/一致性） | docs/REQUIREMENTS.md 第 6 节（A~E 五组） |
 | 里程碑与验收标准 | docs/REQUIREMENTS.md 第 7 节 |
 | 里程碑 GUI 验收清单（自检用） | docs/acceptance/M7.md |
-| 技术栈 / 工程结构 / monorepo 规则 / 模块与页面代码组织 | docs/conventions/structure.md |
+| 技术栈 / 工程结构 / monorepo 规则 / 模块与页面代码组织 / **完整命令表** | docs/conventions/structure.md |
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 | docs/conventions/api.md |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 与设计 token（唯一登记表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/tailwind.md |

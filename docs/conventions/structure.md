@@ -1,7 +1,8 @@
 # 工程结构与技术栈
 
-> 只放「改技术选型 / 加目录 / 挪文件」之前必须先知道的结构规则。领域规则各归其位：
+> 只放「改技术选型 / 加目录 / 挪文件 / 跑哪条命令」之前必须先知道的结构规则。领域规则各归其位：
 > API → `api.md`、前端横切 → `frontend.md`、样式 token → `tailwind.md`、金额口径 → `money.md`。
+> **完整命令表在本文件「命令速查」段**（canonical）——AGENTS.md 只留三条高频命令与指向。
 
 ## 技术栈（版本以 package.json 实查为准）
 
@@ -13,6 +14,61 @@
 - **认证**：JWT（有效期 7 天，payload 含 userId/username/name/tokenVersion）+ bcrypt 密码哈希。
 - **版本策略**：开工时锁定以上大版本，v1 期间不主动升级大版本；选型原则 = 框架跟当前主流稳定版（API 模式不落伍），基础设施（数据库/ORM）取上一个大版本（生产验证最充分）。
 - **NestJS 12 评估备忘**：v12（全包 ESM 迁移 + Standard Schema + CLI 重构）生产验证不足，v1 不采用；待沉淀约半年（≥12.3 且生态兼容报告稳定）或需要其特性时再评估。
+
+## 命令速查（canonical；AGENTS.md 只留指针）
+
+> 归属说明：命令属于「工程编排」，与目录/包规则同层，故放本文件。AGENTS.md 每会话自动加载、
+> 有 150 行预算，只保留三条高频命令（dev / lint+typecheck / ci）与指向此处的一句话。
+
+### 开发与检查
+
+```bash
+pnpm dev              # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
+pnpm lint             # 全 workspace lint（提交前必跑）
+pnpm typecheck        # 全 workspace 类型检查（提交前必跑）
+pnpm build            # 全量构建（拓扑序：money-core → api-contracts → server/client）
+pnpm test             # 各包单测（server 用 node --test，api-contracts 含契约测试）
+```
+
+### 质量门禁与真库探针（需 dev PG 在线）
+
+```bash
+pnpm test:tz    # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=UTC，期望值逐字节一致）
+pnpm probe:tz   # 真库日界探针：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
+pnpm probe:lock # 真库并发探针：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
+pnpm probe:time # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）
+pnpm ci         # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
+                #            → test:tz → probe:tz → probe:lock → probe:time（推库前必跑）
+```
+
+### e2e 护栏族
+
+```bash
+pnpm e2e pro-table    # ProTable 组件回归（自包含，不依赖 dev 环境）
+pnpm e2e:visual       # 视觉基线
+pnpm e2e:sale-search  # 销售检索语义
+pnpm e2e:return-flow  # 退货流程
+pnpm e2e:pos-tax      # POS 开票列
+```
+
+除 `pro-table` 自包含外，其余均复用真实 dev 环境（5700 / 3300 / PG 全栈在线）；用例数与前置条件见 `testing.md`。
+
+### 数据与生成物
+
+```bash
+pnpm db:up            # 起开发库 PostgreSQL 17（docker-compose.dev.yml）
+pnpm db:down          # 停开发库
+pnpm tokens:build     # tokens/registry.ts → theme-vars.css + theme-bridge.css
+                      #（dev 下 vite 插件已自动跑；忘跑会被 lint 拦）
+pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 需重启）
+pnpm --filter @butler/money-core build      # 金额内核改动后构建（同上）
+cd server && pnpm exec prisma migrate dev --name xxx   # 建表/改表
+                                                       #（非交互环境用 --create-only + deploy）
+cd server && pnpm exec prisma db seed                  # 系统初始化数据（角色/admin）
+```
+
+**迁移铁律（坑 61）**：`migrate dev` 生成的 SQL 必须 `--create-only` 后人工审查再 deploy——
+Prisma 会把 schema 外手工建的 trgm GIN 索引当漂移生成 `DROP INDEX`，直接 deploy 即废全文检索。
 
 ## 目录结构
 
