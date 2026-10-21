@@ -15,7 +15,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
-import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
+import { nextOrderNo } from '../../common/utils/order-no.js';
 import { addDays, beijingDayStart, formatDateTime } from '../../common/utils/date.js';
 import { sub, qtyText } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -146,46 +146,45 @@ export class StocktakeService {
       categoryIds = collectDescendantIds(rows, BigInt(dto.categoryId));
     }
 
-    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
-    const { stocktakeNo, stocktakeId } = await retryOnOrderNoConflict(async () => {
-      const result = await this.prisma.$transaction(async (tx) => {
-        const stocktakeNo = await nextOrderNo(tx, 'stocktakings', 'PD');
-          const products = await tx.product.findMany({
-            where: {
-              status: 'enabled',
-              ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
-            },
-            include: { inventory: { select: { qty: true } } },
-            orderBy: { id: 'asc' },
-          });
-          const created = await tx.stocktaking.create({
-            data: {
-              stocktakeNo,
-              status: 'draft',
-              remark: dto.remark,
-              operatorId: BigInt(operator.sub),
-              items: {
-                create: products.map((p) => ({
-                  productId: p.id,
-                  bookQty: qtyText(p.inventory?.qty ?? '0'),
-                })),
-              },
-            },
-            select: { id: true },
-          });
-          return { stocktakeNo, stocktakeId: created.id };
-        });
-      await this.opLog.log({
-        userId: BigInt(operator.sub),
-        username: operator.username,
-        module: LOG_MODULES.INVENTORY,
-        action: LOG_ACTIONS.STOCKTAKE_CREATE,
-        targetId: result.stocktakeId,
-        targetDesc: `盘点单 ${result.stocktakeNo}`,
-        detail: { scope: dto.scope, categoryId: dto.categoryId ?? null },
-        ip,
+    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外——计数器行锁会持有到
+    // 事务提交，放进事务内会让同一天的开单串行化。代价：业务回滚时该号作废（允许跳号）。
+    const stocktakeNo = await nextOrderNo(this.prisma, 'stocktakings');
+
+    const stocktakeId = await this.prisma.$transaction(async (tx) => {
+      const products = await tx.product.findMany({
+        where: {
+          status: 'enabled',
+          ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
+        },
+        include: { inventory: { select: { qty: true } } },
+        orderBy: { id: 'asc' },
       });
-      return result;
+      const created = await tx.stocktaking.create({
+        data: {
+          stocktakeNo,
+          status: 'draft',
+          remark: dto.remark,
+          operatorId: BigInt(operator.sub),
+          items: {
+            create: products.map((p) => ({
+              productId: p.id,
+              bookQty: qtyText(p.inventory?.qty ?? '0'),
+            })),
+          },
+        },
+        select: { id: true },
+      });
+      return created.id;
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.INVENTORY,
+      action: LOG_ACTIONS.STOCKTAKE_CREATE,
+      targetId: stocktakeId,
+      targetDesc: `盘点单 ${stocktakeNo}`,
+      detail: { scope: dto.scope, categoryId: dto.categoryId ?? null },
+      ip,
     });
     return { id: Number(stocktakeId), stocktakeNo };
   }
@@ -305,5 +304,6 @@ export class StocktakeService {
     return { success: true as const };
   }
 }
+
 
 

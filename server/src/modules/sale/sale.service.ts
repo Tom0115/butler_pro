@@ -19,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
+import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, dec, moneyText, qtyText, invoiceReference, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
@@ -270,31 +270,32 @@ export class SaleService {
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
 
-    // 单号冲突自动重试（2026-10-21 审计加固）：统一走 retryOnOrderNoConflict，
-    // 10 次尝试 + 退避抖动（原实现 3 次无退避，10 并发下 7 个失败并被误报成"数据冲突"）
-    const row = await retryOnOrderNoConflict(async () => {
-      const created = await this.prisma.$transaction(async (tx) => {
-        const orderNo = await nextOrderNo(tx, 'sales_orders', 'XS');
-          const created = await tx.salesOrder.create({
-            data: {
-              orderNo,
-              customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
-              status: 'completed',
-              // 结算方式（2026-10-13 资金往来回归）：散客服务端钳制现结——无主之债不设
-              settlement: dto.customerId == null ? 'cash' : dto.settlement,
-              totalAmount,
-              taxTotal,
-              discountAmount: discount,
-              saleDate: parseDate(dto.saleDate),
-              // 不显式传 completedAt：让 DB 默认 now()（= transaction_timestamp()）与
-              // created_at 取同一事务时刻，两列逐字节相等。传 JS new Date() 会早于 INSERT，
-              // 产生"完成早于创建"的毫秒倒挂（2026-10-21 审计）。
-              remark: dto.remark,
-              creatorId: BigInt(operator.sub),
-              items: {
-                create: lines.map((l) => ({
-                  productId: l.productId != null ? BigInt(l.productId) : null,
-                  productName: l.productName ?? null,
+    // 单号：计数器原子取号（2026-10-21 加固）。
+    // **必须在事务外取**——计数器行锁会持有到事务提交，放进事务内会让同一天的开单
+    // 全部串行化（实测 20 并发：事务内 851ms vs 事务外 44ms）。代价是业务回滚时该号作废（允许跳号）。
+    const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.salesOrder.create({
+        data: {
+          orderNo,
+          customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+          status: 'completed',
+          // 结算方式（2026-10-13 资金往来回归）：散客服务端钳制现结——无主之债不设
+          settlement: dto.customerId == null ? 'cash' : dto.settlement,
+          totalAmount,
+          taxTotal,
+          discountAmount: discount,
+          saleDate: parseDate(dto.saleDate),
+          // 不显式传 completedAt：让 DB 默认 now()（= transaction_timestamp()）与
+          // created_at 取同一事务时刻，两列逐字节相等。传 JS new Date() 会早于 INSERT，
+          // 产生"完成早于创建"的毫秒倒挂（2026-10-21 审计）。
+          remark: dto.remark,
+          creatorId: BigInt(operator.sub),
+          items: {
+            create: lines.map((l) => ({
+              productId: l.productId != null ? BigInt(l.productId) : null,
+              productName: l.productName ?? null,
                   unitName: l.unitName ?? null,
                   spec: l.spec ?? null,
                   brandName: l.brandName ?? null,
@@ -315,20 +316,17 @@ export class SaleService {
           await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
           return created;
         });
-      // 操作日志在事务外（重试只重放建单；日志写失败不影响主流程）
-      await this.opLog.log({
-        userId: BigInt(operator.sub),
-        username: operator.username,
-        module: LOG_MODULES.SALE,
-        action: LOG_ACTIONS.SALES_CREATE,
-        targetId: created.id,
-        targetDesc: `销售单 ${created.orderNo}`,
-        detail: { totalAmount, discountAmount: discount, lines: lines.length },
-        ip,
-      });
-      return created;
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.SALE,
+      action: LOG_ACTIONS.SALES_CREATE,
+      targetId: created.id,
+      targetDesc: `销售单 ${created.orderNo}`,
+      detail: { totalAmount, discountAmount: discount, lines: lines.length },
+      ip,
     });
-    return this.detail(Number(row.id));
+    return this.detail(Number(created.id));
   }
 
   // ---------------- 编辑（completed 冲正重出） ----------------
@@ -865,4 +863,5 @@ export class SaleService {
     };
   }
 }
+
 

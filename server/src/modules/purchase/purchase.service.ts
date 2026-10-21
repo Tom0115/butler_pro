@@ -20,7 +20,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
-import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
+import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, moneyText, neg, qtyText } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
@@ -170,26 +170,27 @@ export class PurchaseService {
     const lines = await this.buildLines(dto.items);
     const total = this.totalOf(lines);
 
-    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
-    const { createdId } = await retryOnOrderNoConflict(async () => {
-      const result = await this.prisma.$transaction(async (tx) => {
-        const orderNo = await nextOrderNo(tx, 'purchase_orders', 'CG');
-          const created = await tx.purchaseOrder.create({
-            data: {
-              orderNo,
-              supplierName: dto.supplierName,
-              status: PURCHASE_STATUS.COMPLETED,
-              totalAmount: moneyText(total),
-              purchaseDate: parseDate(dto.purchaseDate),
-              remark: dto.remark,
-              creatorId: BigInt(operator.sub),
-              items: {
-                create: lines.map((l) => ({
-                  productId: BigInt(l.productId),
-                  productName: l.productName,
-                  productCode: l.productCode,
-                  brandName: l.brandName,
-                  spec: l.spec,
+    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外——计数器行锁会持有到
+    // 事务提交，放进事务内会让同一天的开单串行化。代价：业务回滚时该号作废（允许跳号）。
+    const orderNo = await nextOrderNo(this.prisma, 'purchase_orders');
+
+    const { createdId } = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.purchaseOrder.create({
+        data: {
+          orderNo,
+          supplierName: dto.supplierName,
+          status: PURCHASE_STATUS.COMPLETED,
+          totalAmount: moneyText(total),
+          purchaseDate: parseDate(dto.purchaseDate),
+          remark: dto.remark,
+          creatorId: BigInt(operator.sub),
+          items: {
+            create: lines.map((l) => ({
+              productId: BigInt(l.productId),
+              productName: l.productName,
+              productCode: l.productCode,
+              brandName: l.brandName,
+              spec: l.spec,
                   unitName: l.unitName,
                   qty: l.qty,
                   unitPrice: l.unitPrice,
@@ -211,19 +212,17 @@ export class PurchaseService {
               operatorId: Number(operator.sub),
             });
           }
-          return { orderNo, createdId: created.id };
+          return { createdId: created.id };
         });
-      await this.opLog.log({
-        userId: BigInt(operator.sub),
-        username: operator.username,
-        module: LOG_MODULES.PURCHASE,
-        action: LOG_ACTIONS.PURCHASE_CREATE,
-        targetId: result.createdId,
-        targetDesc: `进货单 ${result.orderNo}`,
-        detail: { totalAmount: moneyText(total), purchaseDate: dto.purchaseDate, supplierName: dto.supplierName },
-        ip,
-      });
-      return result;
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PURCHASE,
+      action: LOG_ACTIONS.PURCHASE_CREATE,
+      targetId: createdId,
+      targetDesc: `进货单 ${orderNo}`,
+      detail: { totalAmount: moneyText(total), purchaseDate: dto.purchaseDate, supplierName: dto.supplierName },
+      ip,
     });
     return this.detail(Number(createdId));
   }
@@ -455,4 +454,5 @@ export class PurchaseService {
     };
   }
 }
+
 

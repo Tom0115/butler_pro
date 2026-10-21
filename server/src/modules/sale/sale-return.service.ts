@@ -20,7 +20,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText, splitKeywords } from '../../common/utils/search-text.js';
-import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
+import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, neg, dec, moneyText, qtyText } from '../../common/utils/money.js';
 import { formatDateTime, formatDate, parseDate } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -328,9 +328,11 @@ export class SaleReturnService {
       }
     }
 
-    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
-    const { returnNo, createdId, settlement } = await retryOnOrderNoConflict(async () => {
-      const result = await this.prisma.$transaction(async (tx) => {
+    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外——计数器行锁会持有到
+    // 事务提交，放进事务内会让同一天的开单串行化。代价：业务回滚时该号作废（允许跳号）。
+    const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
+
+    const { createdId, settlement } = await this.prisma.$transaction(async (tx) => {
           // 结算方式（2026-10-13 资金往来回归）：关联原单继承原单结算（赊账退货冲减
           // 客户往来余额）；无关联默认现结，散客钳制现结（无主之债不设）
           let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
@@ -349,7 +351,6 @@ export class SaleReturnService {
             }
             settlement = so.settlement;
           }
-          const returnNo = await nextOrderNo(tx, 'sale_return_orders', 'TH');
           const created = await tx.saleReturnOrder.create({
             data: {
               returnNo,
@@ -396,26 +397,24 @@ export class SaleReturnService {
               operatorId: Number(operator.sub),
             });
           }
-          return { returnNo, createdId: created.id, settlement };
+          return { createdId: created.id, settlement };
         });
-      await this.opLog.log({
-        userId: BigInt(operator.sub),
-        username: operator.username,
-        module: LOG_MODULES.SALE,
-        action: LOG_ACTIONS.SALES_RETURN_CREATE,
-        targetId: result.createdId,
-        targetDesc: `退货单 ${result.returnNo}`,
-        detail: {
-          returnAmount: moneyText(returnAmount),
-          returnDate: dto.returnDate,
-          salesOrderId: dto.salesOrderId,
-          settlement: result.settlement,
-          // 超退放行痕迹（灵活退货模型 2026-10-10）：确认弹层后的提交恒 true
-          confirmOverReturn: dto.confirmOverReturn || undefined,
-        },
-        ip,
-      });
-      return result;
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.SALE,
+      action: LOG_ACTIONS.SALES_RETURN_CREATE,
+      targetId: createdId,
+      targetDesc: `退货单 ${returnNo}`,
+      detail: {
+        returnAmount: moneyText(returnAmount),
+        returnDate: dto.returnDate,
+        salesOrderId: dto.salesOrderId,
+        settlement,
+        // 超退放行痕迹（灵活退货模型 2026-10-10）：确认弹层后的提交恒 true
+        confirmOverReturn: dto.confirmOverReturn || undefined,
+      },
+      ip,
     });
     return { returnNo, id: Number(createdId), settlement };
   }
@@ -745,4 +744,5 @@ export class SaleReturnService {
     };
   }
 }
+
 

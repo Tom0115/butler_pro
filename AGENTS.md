@@ -102,9 +102,9 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ⑦ Vite 预构建缓存陈旧 → 新端点 undefined
 
 **后端与工程**
+- 83 单号「MAX+1 + 撞了重试」= 把冲突留给运行时（50 并发重试 247 次、46/50）→ 正解是计数器表原子取号（`ON CONFLICT DO UPDATE RETURNING`）；取号**必须在业务事务外**（否则行锁持到 commit、同天开单串行化近 20 倍），代价是允许跳号
 - 82 「防重复提交」只靠前端置灰=体验层概率防重，不是契约保证（绕过 UI/响应丢失重试必产生双单）→ 服务端 `X-Idempotency-Key` + `(scope,key)` 原子占位（Guard 非 Interceptor、`ON CONFLICT DO NOTHING` 非先查后插）
 - 81 限流/配额/计数状态放内存 → 重启清零、多实例各算各的；落库且 `increment` 用单条原子 SQL（读-改-写并发丢计数=悄悄放宽阈值）
-- 80 单号 `MAX+1` 并发撞号重试不足（原 3 次无退避，10 并发 6 个误报"数据冲突"）→ 走 `retryOnOrderNoConflict`（10 次+退避抖动）；`$executeRaw` 冲突抛 P2010、仅 ORM create 抛 P2002，写路径必须走 ORM
 - 79 只增表的"数据库层不可篡改"：superuser 与**表属主**都绕过 ACL（REVOKE 后 has_table_privilege 仍 true）→ 唯一有效形态是应用用**非属主普通角色**连接；验证要用真实 DELETE 试权限，不信 has_table_privilege
 - 77 框架默认与业务契约的隐含假设打架（body 默认 100KB vs 导入契约 1000 行）→ 批量端点先对齐两侧上限；非 HttpException 的 HTTP 风格错误（http-errors 的 413）按 `status` 属性识别，不按类型
 - 78 安全头只加在 NestJS，生产页面（nginx 直接托管）仍裸奔；且 HTTP 站点发 CSP `upgrade-insecure-requests`/HSTS 会让子资源被升级到不存在的 https:// → 两侧都配、按 `HTTPS_ENABLED` 分流

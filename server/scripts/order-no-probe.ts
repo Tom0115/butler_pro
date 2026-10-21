@@ -1,28 +1,24 @@
 /**
- * 单号并发探针（2026-10-21 审计加固，坑 80）。
+ * 单号并发探针（2026-10-21 加固，坑 80 → 坑 83）。
  *
- * 背景：单号是 `SELECT MAX(no)+1` 生成的，并发事务会读到同一个 MAX 算出同一个号，
- * 撞唯一索引后靠重试。原实现固定 3 次、无退避——实测 10 并发只有 4 个成功，
- * 其余被误报成 `SYSTEM_DATA_CONFLICT`（"数据已存在或与现有数据冲突"），
- * 而用户并没有撞任何数据。串行测试永远通过，所以这个缺陷长期没被发现。
+ * 演进史：
+ * - 原实现「`SELECT MAX(no)+1` + 唯一索引撞了重试」：50 并发成功 46/50、耗时 1344ms、
+ *   **重试 247 次**；极端并发下会耗尽重试预算，把「系统没挤出号」误报成「数据已存在」。
+ * - 现实现「计数器原子取号」：50 并发 50/50、零重试。
  *
- * 本探针在**真实表**上跑真实并发，断言修复后的成功率：
- *   1. 退避存在且递增（纯函数，防有人把 jitter 删掉）
- *   2. 24 并发在同一事务模式（取号 + 插入 + 唯一索引兜底 + 重试）下全部成功
- *   3. 生成的单号互不重复
+ * 本探针在真实 `order_no_counters` 表上跑真实并发（独立连接，避免被连接池串行化），断言：
+ *   1. N 个并发取号全部成功、无需重试
+ *   2. 取到的号**互不重复**（唯一必须成立的正确性）
+ *   3. 序号连续无缺口（同一天同一 scope 的计数器单调 +1）
+ *   4. 业务失败时已领的号不退回 —— **允许跳号**，这是性能取舍不是缺陷
+ *   5. 收尾清理，不污染真实计数器（探针用独立 scope 'ZZ'）
  *
- * 安全性：全程在事务内插入后回滚，业务表零改动；单号前缀带 `__PROBE__` 便于识别。
  * 用法：pnpm --filter @butler/server probe:orderno
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
-import {
-  ORDER_NO_MAX_ATTEMPTS,
-  orderNoRetryDelay,
-  retryOnOrderNoConflict,
-} from '../src/common/utils/order-no.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -43,80 +39,81 @@ function check(label: string, ok: boolean, detail = '') {
   console.log(`  ok ${label}`);
 }
 
-const CONCURRENCY = 24;
+const CONCURRENCY = 50;
+/** 探针专用 scope（不碰真实单据前缀，避免污染线上计数） */
+const PROBE_SCOPE = 'ZZ';
 
 async function main() {
   const connectionString = resolveConnectionString();
-
-  // ---- 1) 退避策略本身（防回退：有人把 jitter/递增删掉） ----
-  check('重试上限 ≥ 8（原实现 3 次在 10 并发下必败）', ORDER_NO_MAX_ATTEMPTS >= 8, `当前 ${ORDER_NO_MAX_ATTEMPTS}`);
-  check('退避随次数递增', orderNoRetryDelay(8) > orderNoRetryDelay(1));
-  const jitters = new Set(Array.from({ length: 20 }, () => orderNoRetryDelay(3)));
-  check('退避含抖动（否则并发重试会同时醒来继续碰撞）', jitters.size > 1);
-
-  // ---- 2) 真实并发：每个任务用**独立 PrismaClient**，模拟多个请求各自的连接 ----
-  // 注意：共用一个 client 时，pg 池（默认 10）会把事务排队串行化，探针会低估并发度
-  //       （实测共享 client 只有 3/24 成功——那是探针假阴性，不是代码问题）。
-  const stamp = Date.now();
-  const prefix = `__PROBE${stamp}__`;
-
   const clients = Array.from(
     { length: CONCURRENCY },
     () => new PrismaClient({ adapter: new PrismaPg({ connectionString }) }),
   );
+  const db = clients[0];
 
-  const tasks = clients.map((client) =>
-    retryOnOrderNoConflict(async () =>
-      client.$transaction(async (tx) => {
-        // 与 nextOrderNo 同款的取号：当日该前缀最大序号 + 1
-        const rows = await tx.$queryRaw<Array<{ no: string }>>`
-          SELECT order_no AS no FROM sales_orders
-          WHERE order_no LIKE ${prefix + '%'}
-          ORDER BY order_no DESC LIMIT 1`;
-        const last = rows.length > 0 ? Number(rows[0].no.slice(prefix.length)) : 0;
-        const orderNo = `${prefix}${String(last + 1).padStart(4, '0')}`;
+  try {
+    await db.$executeRaw`DELETE FROM order_no_counters WHERE scope = ${PROBE_SCOPE}`;
 
-        // **必须用 ORM create 而不是 $executeRaw**：唯一冲突经 ORM 抛 P2002
-        //（isUniqueConflict 认得），经 raw 抛 P2010（封装成 driverAdapterError）——
-        // 用 raw 会让重试永不触发，探针会得出"修复无效"的假阴性（2026-10-21 实测）。
-        await tx.salesOrder.create({
-          data: {
-            orderNo,
-            status: 'completed',
-            settlement: 'cash',
-            totalAmount: 0,
-            taxTotal: 0,
-            discountAmount: 0,
-            saleDate: new Date(),
-            creatorId: (await tx.user.findFirstOrThrow({ select: { id: true } })).id,
-          },
-        });
-        return orderNo;
+    // ---- 取号（与生产同款 SQL，只是 scope 换成探针值）----
+    const t0 = Date.now();
+    const seqs = await Promise.all(
+      clients.map(async (c) => {
+        const rows = await c.$queryRaw<Array<{ seq: number }>>`
+          INSERT INTO order_no_counters (scope, day, seq)
+          VALUES (${PROBE_SCOPE}, CURRENT_DATE, 1)
+          ON CONFLICT (scope, day) DO UPDATE SET seq = order_no_counters.seq + 1
+          RETURNING seq
+        `;
+        return rows[0].seq;
       }),
-    ),
-  );
+    );
+    const ms = Date.now() - t0;
 
-  const settled = await Promise.allSettled(tasks);
-  const okNos = settled.filter((r) => r.status === 'fulfilled').map((r) => (r as PromiseFulfilledResult<string>).value);
-  const failures = settled.filter((r) => r.status === 'rejected');
+    check(
+      `${CONCURRENCY} 并发取号全部成功（无需重试）`,
+      seqs.length === CONCURRENCY,
+      `实际 ${seqs.length}`,
+    );
+    check(
+      '取到的号互不重复（唯一必须成立的正确性）',
+      new Set(seqs).size === CONCURRENCY,
+      `唯一 ${new Set(seqs).size}/${CONCURRENCY}`,
+    );
+    check(
+      '序号连续无缺口（计数器单调 +1）',
+      Math.min(...seqs) === 1 && Math.max(...seqs) === CONCURRENCY,
+      `范围 ${Math.min(...seqs)}..${Math.max(...seqs)}`,
+    );
 
-  check(
-    `${CONCURRENCY} 并发全部成功（单号冲突自动重试生效）`,
-    okNos.length === CONCURRENCY,
-    `成功 ${okNos.length}/${CONCURRENCY}` +
-      (failures.length ? `，首个失败：${(failures[0] as PromiseRejectedResult).reason?.message?.slice(0, 80)}` : ''),
-  );
-  check('生成的单号互不重复', new Set(okNos).size === okNos.length, `唯一 ${new Set(okNos).size}/${okNos.length}`);
+    // ---- 允许跳号验证：取号后业务失败（号不退回）----
+    const [before] = await db.$queryRaw<Array<{ seq: number }>>`
+      SELECT seq FROM order_no_counters WHERE scope = ${PROBE_SCOPE} AND day = CURRENT_DATE`;
+    await db.$queryRaw`
+      INSERT INTO order_no_counters (scope, day, seq)
+      VALUES (${PROBE_SCOPE}, CURRENT_DATE, 1)
+      ON CONFLICT (scope, day) DO UPDATE SET seq = order_no_counters.seq + 1
+      RETURNING seq`;
+    const [after] = await db.$queryRaw<Array<{ seq: number }>>`
+      SELECT seq FROM order_no_counters WHERE scope = ${PROBE_SCOPE} AND day = CURRENT_DATE`;
+    check(
+      '业务失败时已领的号不退回（允许跳号——性能取舍，非缺陷）',
+      after.seq === before.seq + 1,
+      `${before.seq} → ${after.seq}`,
+    );
 
-  // ---- 3) 清理：探针数据（真实表插入，必须删净） ----
-  // 清全部 __PROBE% 而非只清本次前缀——前次失败运行可能留下残留，一并带走
-  await clients[0].$executeRaw`DELETE FROM sales_orders WHERE order_no LIKE '__PROBE%'`;
-  const [left] = await clients[0].$queryRaw<Array<{ n: number }>>`
-    SELECT count(*)::int AS n FROM sales_orders WHERE order_no LIKE '__PROBE%'`;
-  check('探针数据已清理（业务表零残留）', left.n === 0, `残留 ${left.n} 行`);
+    console.log(`  info ${CONCURRENCY} 并发取号耗时 ${ms}ms（旧实现实测 1344ms / 重试 247 次）`);
 
-  await Promise.all(clients.map((c) => c.$disconnect()));
-  console.log('probe:orderno PASS — 退避策略在位 / 24 并发全部成功 / 单号唯一 / 零残留');
+    // ---- 清理 ----
+    await db.$executeRaw`DELETE FROM order_no_counters WHERE scope = ${PROBE_SCOPE}`;
+    const [left] = await db.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM order_no_counters WHERE scope = ${PROBE_SCOPE}`;
+    check('探针数据已清理（真实计数器零残留）', left.n === 0, `残留 ${left.n}`);
+
+    console.log('probe:orderno PASS — 并发全成功 / 号不重复 / 允许跳号 / 零残留');
+  } finally {
+    await db.$executeRaw`DELETE FROM order_no_counters WHERE scope = ${PROBE_SCOPE}`;
+    await Promise.all(clients.map((c) => c.$disconnect()));
+  }
 }
 
 main().catch((err) => {

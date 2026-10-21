@@ -66,6 +66,22 @@ model OperationLog {
   @@map("operation_logs")
 }
 
+// 单号计数器（2026-10-21 加固）：`(scope=前缀, day=业务日)` → 当日已用到的最大序号。
+// 取号用单条原子语句（INSERT ... ON CONFLICT DO UPDATE ... RETURNING），
+// 不再走「MAX(no)+1 + 唯一索引撞了重试」——后者实测 50 并发要重试 247 次、耗时 1344ms。
+// **允许跳号**：取号在业务事务之外执行，业务回滚时已领的号不退回。
+// 这是刻意的取舍：放进业务事务会让行锁持有到 commit，同一天的开单全被串行化
+//（实测 20 并发、每笔 30ms 业务：事务内 851ms vs 事务外 44ms）。
+// 单号只是给人看的标识，不承载连续性语义（银行流水亦不连续）。
+model OrderNoCounter {
+  scope String   @db.VarChar(10)
+  day   DateTime @db.Date
+  seq   Int      @default(0)
+
+  @@id([scope, day])
+  @@map("order_no_counters")
+}
+
 // 请求幂等键（2026-10-21 审计加固）：防"用户手抖双击 / 网络重放 / 客户端重试"
 // 导致同一笔业务被提交两次。此前只靠前端按钮 loading 置灰 + 单号唯一索引兜底——
 // 那是体验层的概率性防重，不是契约层的保证：绕过 UI 直接调接口、或请求已到服务端

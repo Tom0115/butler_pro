@@ -21,7 +21,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { nextOrderNo, retryOnOrderNoConflict } from '../../common/utils/order-no.js';
+import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, moneyText, neg, sub } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import {
@@ -71,41 +71,40 @@ export class FundService {
     });
     if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
 
-    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
-    const createdId = await retryOnOrderNoConflict(async () => {
-      const result = await this.prisma.$transaction(async (tx) => {
-        const paymentNo = await nextOrderNo(tx, 'payments', 'SK');
-          const created = await tx.payment.create({
-            data: {
-              paymentNo,
-              customerId: BigInt(dto.customerId),
-              amount: moneyText(dto.amount),
-              writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
-              paymentDate: parseDate(dto.paymentDate),
-              method: dto.method,
-              remark: dto.remark,
-              creatorId: BigInt(operator.sub),
-            },
-            select: { id: true },
-          });
-          return { paymentNo, createdId: created.id };
-        });
-      await this.opLog.log({
-        userId: BigInt(operator.sub),
-        username: operator.username,
-        module: LOG_MODULES.FUND,
-        action: LOG_ACTIONS.FUND_PAYMENT_CREATE,
-        targetId: result.createdId,
-        targetDesc: `收款单 ${result.paymentNo}`,
-        detail: {
-          customerName: customer.name,
+    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外——计数器行锁会持有到
+    // 事务提交，放进事务内会让同一天的开单串行化。代价：业务回滚时该号作废（允许跳号）。
+    const paymentNo = await nextOrderNo(this.prisma, 'payments');
+
+    const createdId = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.payment.create({
+        data: {
+          paymentNo,
+          customerId: BigInt(dto.customerId),
           amount: moneyText(dto.amount),
           writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
-          paymentDate: dto.paymentDate,
+          paymentDate: parseDate(dto.paymentDate),
+          method: dto.method,
+          remark: dto.remark,
+          creatorId: BigInt(operator.sub),
         },
-        ip,
+        select: { id: true },
       });
-      return result.createdId;
+      return created.id;
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.FUND,
+      action: LOG_ACTIONS.FUND_PAYMENT_CREATE,
+      targetId: createdId,
+      targetDesc: `收款单 ${paymentNo}`,
+      detail: {
+        customerName: customer.name,
+        amount: moneyText(dto.amount),
+        writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
+        paymentDate: dto.paymentDate,
+      },
+      ip,
     });
     return this.paymentDetail(Number(createdId));
   }
@@ -633,34 +632,32 @@ export class FundService {
     });
     if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
 
-    // 单号冲突自动重试（2026-10-21 审计加固）：见 order-no.ts 的 retryOnOrderNoConflict
-    const createdId = await retryOnOrderNoConflict(async () => {
-      const result = await this.prisma.$transaction(async (tx) => {
-        const debtNo = await nextOrderNo(tx, 'opening_debts', 'QC');
-        const created = await tx.openingDebt.create({
-          data: {
-            debtNo,
-            customerId: BigInt(dto.customerId),
-            amount: moneyText(dto.amount),
-            debtDate: parseDate(dto.debtDate),
-            remark: dto.remark,
-            creatorId: BigInt(operator.sub),
-          },
-          select: { id: true },
-        });
-        return { debtNo, createdId: created.id };
+    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外（计数器行锁持有到 commit）
+    const debtNo = await nextOrderNo(this.prisma, 'opening_debts');
+
+    const createdId = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.openingDebt.create({
+        data: {
+          debtNo,
+          customerId: BigInt(dto.customerId),
+          amount: moneyText(dto.amount),
+          debtDate: parseDate(dto.debtDate),
+          remark: dto.remark,
+          creatorId: BigInt(operator.sub),
+        },
+        select: { id: true },
       });
-      await this.opLog.log({
-        userId: BigInt(operator.sub),
-        username: operator.username,
-        module: LOG_MODULES.FUND,
-        action: LOG_ACTIONS.FUND_OPENING_CREATE,
-        targetId: result.createdId,
-        targetDesc: `期初欠款 ${result.debtNo}`,
-        detail: { customerName: customer.name, amount: moneyText(dto.amount), debtDate: dto.debtDate },
-        ip,
-      });
-      return result.createdId;
+      return created.id;
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.FUND,
+      action: LOG_ACTIONS.FUND_OPENING_CREATE,
+      targetId: createdId,
+      targetDesc: `期初欠款 ${debtNo}`,
+      detail: { customerName: customer.name, amount: moneyText(dto.amount), debtDate: dto.debtDate },
+      ip,
     });
     return this.openingDetail(Number(createdId));
   }
@@ -746,4 +743,5 @@ export class FundService {
     };
   }
 }
+
 

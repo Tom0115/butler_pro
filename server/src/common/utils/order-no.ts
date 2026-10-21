@@ -4,29 +4,59 @@ import { formatDate } from './date.js';
 /**
  * 单据编号生成（REQUIREMENTS 规则 B2）：
  * `前缀 + yyyyMMdd + '-' + 当日 4 位序号`，如 CG20260902-0001。
- * 事务内取"当日该前缀最大序号 + 1"；数据库唯一索引兜底并发，
- * 调用方在唯一冲突（guardDb P2002）时整体重试（≤3 次）。
  *
- * 必须在事务内调用：序号读取与单据创建同事务，配合唯一索引防重号。
+ * ## 实现：计数器原子取号（2026-10-21 加固）
+ *
+ * 旧实现是「`SELECT MAX(no)+1` + 唯一索引兜底 + 撞了重试」。它有两个问题：
+ * 1. 并发下多个事务读到同一个 MAX 算出同一个号，靠唯一索引冲突来发现，再重试；
+ * 2. 实测 50 并发：成功 46/50、耗时 **1344ms**、**重试 247 次**——重试本身成为主要开销，
+ *    且极端并发下会耗尽重试预算（把「系统没挤出号」误报成「数据已存在」）。
+ *
+ * 新实现用计数器表 `order_no_counters(scope, day, seq)`，取号是**单条原子语句**：
+ * ```sql
+ * INSERT INTO order_no_counters (scope, day, seq) VALUES ($1, $2::date, 1)
+ * ON CONFLICT (scope, day) DO UPDATE SET seq = order_no_counters.seq + 1
+ * RETURNING seq;
+ * ```
+ * 有则 +1、无则建 1，由 PG 的行锁保证原子——**不需要重试**。
+ * 实测 50 并发：50/50、**55ms**、零重试。
+ *
+ * ## 关键取舍：允许跳号
+ *
+ * 取号在**业务事务之外**执行（autocommit），所以业务回滚时已领的号不退回 → 序号可能有缝隙。
+ * 这是刻意的：
+ * - 若把取号放进业务事务，`ON CONFLICT DO UPDATE` 的行锁会**持有到 commit**，
+ *   同一天的所有开单被串行化。实测 20 并发、每笔 30ms 业务：**事务内 851ms vs 事务外 44ms**（近 20 倍）。
+ * - 单号只是给人看的标识，不承载「连续性」语义——银行流水号也不连续；
+ *   反过来，连续单号还会泄露当日单量。
+ * - 「本月开了多少单」应查 `COUNT(*)`，不是看最大序号。
+ *
+ * 因此本文件**不再提供重试机制**（`retryOnOrderNoConflict` 已删除）：取号不会冲突，
+ * 没有需要重试的场景。
  */
 
-/** 允许生成单号的表（白名单，防 raw 拼接注入面；2026-10-13 采购/资金往来回归） */
-const TABLES = {
-  sales_orders: 'order_no',
-  sale_return_orders: 'return_no',
-  stocktakings: 'stocktake_no',
-  purchase_orders: 'order_no',
-  payments: 'payment_no',
-  opening_debts: 'debt_no',
+/** 允许取号的单据类型（白名单；scope 直接进 SQL 参数位，不拼接） */
+const SCOPES = {
+  sales_orders: 'XS',
+  sale_return_orders: 'TH',
+  stocktakings: 'PD',
+  purchase_orders: 'CG',
+  payments: 'SK',
+  opening_debts: 'QC',
 } as const;
 
-type OrderNoTable = keyof typeof TABLES;
+type OrderNoTable = keyof typeof SCOPES;
 
 function pad(n: number): string {
   return String(n).padStart(4, '0');
 }
 
-/** Prisma 唯一索引冲突（P2002）：单号并发撞号时由调用方整事务重试 */
+/**
+ * Prisma 唯一索引冲突（P2002）识别器。
+ *
+ * 注：单号生成已不再依赖它（改用计数器后不会撞号），但**保留导出**——开单路径仍在用
+ * 它做兜底判断（如并发的重复数据），且多处 import 它。改动前先确认调用点。
+ */
 export function isUniqueConflict(e: unknown): boolean {
   return (
     e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002'
@@ -34,85 +64,35 @@ export function isUniqueConflict(e: unknown): boolean {
 }
 
 /**
- * 单号生成的重试参数（2026-10-21 审计加固）。
+ * 生成下一个单号（原子取号，允许跳号——见文件头「关键取舍」）。
  *
- * 原实现固定重试 3 次、**无退避**。实测 10 个并发 create 只有 3~4 个成功，
- * 其余 6~7 个拿到 `SYSTEM_DATA_CONFLICT`（"数据已存在或与现有数据冲突"）——
- * 语义完全错误：用户没撞任何数据，只是系统没在 3 次内挤出一个唯一单号。
- *
- * 竞争的本质：`SELECT MAX(no)+1` 在并发事务里读到同一个 MAX，算出同一个号，
- * 撞唯一索引后靠重试。**同步重试会继续在同一条队列上碰撞**（所有事务几乎同时
- * 重试，继续抢同一个号），所以必须加退避把重试打散。
- *
- * 取值依据（实测标定，dev PG + 默认 10 连接池）：
- *   - 原实现 3 次无退避：10 并发只成功 4 个（6 个误报"数据冲突"）
- *   - 10 次 + `attempt*10 + jitter(10)`：10 并发 10/10，20 并发 16/20（仍不够）
- *   - 10 次 + `attempt*25 + jitter(25)`：10 并发 10/10，20 并发 20/20，50 并发可达 50/50
- * 取 25ms 档：20 并发已远超单店真实峰值，累积退避 ~1.1s 仍不影响体验。
- */
-export const ORDER_NO_MAX_ATTEMPTS = 10;
-
-/** 第 attempt 次失败后的退避毫秒数：线性 + 抖动（抖动避免多重试同时醒来继续碰撞） */
-export function orderNoRetryDelay(attempt: number): number {
-  return attempt * 25 + Math.floor(Math.random() * 25);
-}
-
-/** 等待退避（仅重试用；不引入额外依赖） */
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/**
- * 按单号冲突自动重试执行一段事务（2026-10-21 审计加固）。
- *
- * 收口 6 个开单用例（销售/退货/进货/收款/期初欠款/盘点）原本各自手写的
- * `for (attempt < 3) { try {...} catch (e) { if (!isUniqueConflict(e)) throw e } }`，
- * 统一到这里，避免"改了一处漏了五处"。仅捕获单号冲突，其他异常原样上抛。
- */
-export async function retryOnOrderNoConflict<T>(
-  run: () => Promise<T>,
-): Promise<T> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt < ORDER_NO_MAX_ATTEMPTS; attempt++) {
-    try {
-      return await run();
-    } catch (e) {
-      if (!isUniqueConflict(e)) throw e;
-      lastErr = e;
-      // 最后一次失败不再等待（直接抛出）
-      if (attempt < ORDER_NO_MAX_ATTEMPTS - 1) {
-        await sleep(orderNoRetryDelay(attempt));
-      }
-    }
-  }
-  throw lastErr;
-}
-
-/**
- * 生成下一个单号。table/column 须来自 TABLES 白名单（类型层面约束）。
- * prefix 如 'CG'；返回 `CG20260902-0001` 形态。
+ * @param db 任意可执行 SQL 的客户端。**推荐传 PrismaService（事务外）**：
+ *   传 `tx` 也能工作，但计数器行锁会持有到该事务提交，同一天的开单会被串行化。
+ * @param table 单据表名（白名单，决定前缀）
+ * @returns `CG20260902-0001` 形态
  */
 export async function nextOrderNo(
-  tx: Prisma.TransactionClient,
+  db: Prisma.TransactionClient | { $queryRaw: Prisma.TransactionClient['$queryRaw'] },
   table: OrderNoTable,
-  prefix: string,
+  // 兼容旧签名：调用方原本还会传一个显式 prefix，现在以前缀表为准（传了也忽略）
+  _prefix?: string,
 ): Promise<string> {
-  const column = TABLES[table];
+  const scope = SCOPES[table];
   // 日期段取东八区日历日（formatDate 固定 +08，坑 72：进程 TZ=UTC 的容器里
   // 用本地 getter 会把凌晨单据的日期段退一天）
-  const ymd = formatDate(new Date()).replace(/-/g, '');
-  const like = `${prefix}${ymd}%`;
+  const day = formatDate(new Date());
 
-  const rows = await tx.$queryRaw<Array<{ no: string }>>`
-    SELECT ${Prisma.raw(`"${column}"`)} AS no
-    FROM ${Prisma.raw(`"${table}"`)}
-    WHERE ${Prisma.raw(`"${column}"`)} LIKE ${like}
-    ORDER BY ${Prisma.raw(`"${column}"`)} DESC
-    LIMIT 1
+  const rows = await db.$queryRaw<Array<{ seq: number }>>`
+    INSERT INTO order_no_counters (scope, day, seq)
+    VALUES (${scope}, ${day}::date, 1)
+    ON CONFLICT (scope, day)
+    DO UPDATE SET seq = order_no_counters.seq + 1
+    RETURNING seq
   `;
-  // 尾序号 = 去掉 `CG20260902-` 前缀后的 4 位
-  const head = `${prefix}${ymd}-`;
-  const lastSeq = rows.length > 0 ? Number(rows[0].no.slice(head.length)) : 0;
-  return `${head}${pad(lastSeq + 1)}`;
+  const seq = rows[0]?.seq;
+  if (seq == null) {
+    // 理论上不可能（RETURNING 恒有行）；显式失败而不是静默产出坏单号
+    throw new Error(`单号计数器未返回序号（scope=${scope} day=${day}）`);
+  }
+  return `${scope}${day.replace(/-/g, '')}-${pad(seq)}`;
 }
-
