@@ -2,12 +2,17 @@ import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
+import { PrismaService } from './modules/prisma/prisma.service.js';
 import { logger } from './common/logger';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     logger: ['log', 'warn', 'error'],
   });
+
+  // 启动自检（2026-10-21 审计）：会话时区必须是 UTC，否则拒绝启动。
+  // 时区错位的表现是"数据整体错 8 小时但界面看不出来"，静默错误的代价远高于启动失败。
+  await app.get(PrismaService).assertSessionTimezone();
 
   app.setGlobalPrefix('api');
   // 不开 CORS：dev 走 Vite 代理、prod 走 nginx 反代均为同源

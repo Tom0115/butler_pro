@@ -18,6 +18,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../common/prisma/guard-db.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount, moneyText, neg, qtyText } from '../../common/utils/money.js';
@@ -242,14 +243,16 @@ export class PurchaseService {
     const updated = await this.prisma.$transaction(async (tx) => {
       const order = await tx.purchaseOrder.findUnique({
         where: { id: BigInt(dto.id) },
-        select: { status: true, updatedAt: true, orderNo: true },
+        select: { status: true, version: true, orderNo: true },
       });
       if (!order) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
       if (order.status !== PURCHASE_STATUS.COMPLETED) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已入库的进货单可编辑');
       }
-      // 乐观锁（B3，与销售编辑同口径）：expectedUpdatedAt 不一致即拒绝
-      if (formatDateTime(order.updatedAt) !== dto.expectedUpdatedAt) {
+      // 乐观锁 = version CAS（2026-10-21 审计收口，与销售编辑同口径）：比较单调自增整型，
+      // 不比较秒级 updated_at 渲染串（同秒两次编辑会互相看不见）。
+      // 注意：本路径没有 FOR UPDATE，快路径比对仅用于文案，正确性由下方 CAS 写入保证（铁律 13）。
+      if (order.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
 
@@ -272,29 +275,41 @@ export class PurchaseService {
 
       // 重建明细（身份快照行创建时点重新定格）并重新入库
       await tx.purchaseItem.deleteMany({ where: { purchaseId: BigInt(dto.id) } });
-      const row = await tx.purchaseOrder.update({
-        where: { id: BigInt(dto.id) },
-        data: {
-          supplierName: dto.supplierName,
-          totalAmount: moneyText(total),
-          purchaseDate: parseDate(dto.purchaseDate),
-          remark: dto.remark,
-          items: {
-            create: lines.map((l) => ({
-              productId: BigInt(l.productId),
-              productName: l.productName,
-              productCode: l.productCode,
-              brandName: l.brandName,
-              spec: l.spec,
-              unitName: l.unitName,
-              qty: l.qty,
-              unitPrice: l.unitPrice,
-              amount: l.amount,
-            })),
+      // CAS 写入：version 谓词不命中 = 并发者已改过 → P2025 → guardDb 翻译为"已被他人修改"
+      const row = await guardDb(
+        () =>
+          tx.purchaseOrder.update({
+            where: { id: BigInt(dto.id), version: dto.expectedVersion },
+            data: {
+              supplierName: dto.supplierName,
+              totalAmount: moneyText(total),
+              purchaseDate: parseDate(dto.purchaseDate),
+              remark: dto.remark,
+              version: { increment: 1 },
+              items: {
+                create: lines.map((l) => ({
+                  productId: BigInt(l.productId),
+                  productName: l.productName,
+                  productCode: l.productCode,
+                  brandName: l.brandName,
+                  spec: l.spec,
+                  unitName: l.unitName,
+                  qty: l.qty,
+                  unitPrice: l.unitPrice,
+                  amount: l.amount,
+                })),
+              },
+            },
+            include: purchaseInclude,
+          }),
+        {
+          context: 'purchaseUpdate',
+          notFound: {
+            code: ERR.ORDER.NOT_EDITABLE,
+            message: '单据已被他人修改，请刷新后重试',
           },
         },
-        include: purchaseInclude,
-      });
+      );
 
       const ordered = [...this.mergeQtyByProduct(lines).entries()].sort((a, b) => a[0] - b[0]);
       for (const [productId, qty] of ordered) {
@@ -318,7 +333,7 @@ export class PurchaseService {
       detail: {
         totalAmount: moneyText(total),
         reversedLines: reversedCount,
-        expectedUpdatedAt: dto.expectedUpdatedAt,
+        expectedVersion: dto.expectedVersion,
       },
       ip,
     });
@@ -415,6 +430,8 @@ export class PurchaseService {
       creatorName: row.creator.name,
       createdAt: formatDateTime(row.createdAt),
       updatedAt: formatDateTime(row.updatedAt),
+      // 并发令牌原样下发（不格式化）：前端编辑时回传，服务端 CAS 比较
+      version: row.version,
       canEdit: row.status === PURCHASE_STATUS.COMPLETED,
       canCancel: row.status === PURCHASE_STATUS.COMPLETED,
       items: row.items.map((i) => ({

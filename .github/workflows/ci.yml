@@ -52,3 +52,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test:tz
       - run: pnpm probe:tz
+      # 并发锁探针（坑 74）：version CAS 互斥 + 秒级令牌反例 + 真实模型 P2025
+      - run: pnpm probe:lock

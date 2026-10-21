@@ -18,6 +18,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../common/prisma/guard-db.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, dec, moneyText, qtyText, invoiceReference, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
@@ -355,11 +356,11 @@ export class SaleService {
       if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可编辑');
       }
-      const fresh = await tx.salesOrder.findUniqueOrThrow({
-        where: { id: BigInt(dto.id) },
-        select: { updatedAt: true },
-      });
-      if (formatDateTime(fresh.updatedAt) !== dto.expectedUpdatedAt) {
+      // 乐观锁 = version CAS（2026-10-21 审计收口）：令牌是单调自增的整型，不是秒级时间戳。
+      // 旧实现比 updatedAt 的秒级渲染串——同秒两次编辑互相看不见（真库实测两次都"成功"）。
+      // 行锁带来串行化，这里先比一次给出精确文案；下面的写入仍带 version 谓词做最后兜底
+      //（并发者可能在本事务完成前提交，check-then-act 不能作为正确性保证，铁律 13）。
+      if (locked.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
 
@@ -383,40 +384,50 @@ export class SaleService {
       reversedCount = items.length;
 
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: BigInt(dto.id) } });
-      await tx.salesOrder.update({
-        where: { id: BigInt(dto.id) },
-        data: {
-          customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
-          // 结算方式可编辑纠错（事实修正）；散客钳制现结
-          settlement: dto.customerId == null ? 'cash' : dto.settlement,
-          totalAmount,
-          taxTotal,
-          discountAmount: discount,
-          saleDate: parseDate(dto.saleDate),
-          remark: dto.remark,
-          // 编辑重出复位打印状态（2026-10-07）：单据内容已变，旧送货单作废需重打
-          printed: false,
-          items: {
-            create: lines.map((l) => ({
-              productId: l.productId != null ? BigInt(l.productId) : null,
-              productName: l.productName ?? null,
-              unitName: l.unitName ?? null,
-              spec: l.spec ?? null,
-              brandName: l.brandName ?? null,
-              productCode: l.productCode ?? null,
-              searchText: l.searchText ?? null,
-              listPrice: l.listPrice ?? null,
-              qty: qtyText(l.qty),
-              unitPrice: moneyText(l.unitPrice),
-              discountRate: l.discountRate.toFixed(2),
-              taxRate: l.taxRate.toFixed(2),
-              amount: l.amount,
-              taxAmount: l.taxAmount,
-              remark: l.remark,
-            })),
-          },
+      // 写入仍带 version 谓词（CAS）+ 自增：谓词不命中 = 并发者已改过 → P2025 → guardDb 翻译。
+      // 行锁已串行化本路径，此处是纵深防御，不是唯一防线。
+      await guardDb(
+        () =>
+          tx.salesOrder.update({
+            where: { id: BigInt(dto.id), version: dto.expectedVersion },
+            data: {
+              customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+              // 结算方式可编辑纠错（事实修正）；散客钳制现结
+              settlement: dto.customerId == null ? 'cash' : dto.settlement,
+              totalAmount,
+              taxTotal,
+              discountAmount: discount,
+              saleDate: parseDate(dto.saleDate),
+              remark: dto.remark,
+              // 编辑重出复位打印状态（2026-10-07）：单据内容已变，旧送货单作废需重打
+              printed: false,
+              version: { increment: 1 },
+              items: {
+                create: lines.map((l) => ({
+                  productId: l.productId != null ? BigInt(l.productId) : null,
+                  productName: l.productName ?? null,
+                  unitName: l.unitName ?? null,
+                  spec: l.spec ?? null,
+                  brandName: l.brandName ?? null,
+                  productCode: l.productCode ?? null,
+                  searchText: l.searchText ?? null,
+                  listPrice: l.listPrice ?? null,
+                  qty: qtyText(l.qty),
+                  unitPrice: moneyText(l.unitPrice),
+                  discountRate: l.discountRate.toFixed(2),
+                  taxRate: l.taxRate.toFixed(2),
+                  amount: l.amount,
+                  taxAmount: l.taxAmount,
+                  remark: l.remark,
+                })),
+              },
+            },
+          }),
+        {
+          context: 'salesUpdate',
+          notFound: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
         },
-      });
+      );
 
       // 冲正后按新明细立即重新出库
       await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
@@ -509,21 +520,26 @@ export class SaleService {
       if (locked.status === 'cancelled') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记开票');
       }
-      const fresh = await tx.salesOrder.findUniqueOrThrow({
-        where: { id: BigInt(dto.id) },
-        select: { updatedAt: true },
-      });
-      if (formatDateTime(fresh.updatedAt) !== dto.expectedUpdatedAt) {
+      // 乐观锁 = version CAS（2026-10-21 审计收口，与编辑同口径）
+      if (locked.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
-      await tx.salesOrder.update({
-        where: { id: BigInt(dto.id) },
-        data: {
-          invoiceType: dto.invoiced ? 'general' : 'none',
-          invoiceNo: null,
-          invoiceDate: null,
+      await guardDb(
+        () =>
+          tx.salesOrder.update({
+            where: { id: BigInt(dto.id), version: dto.expectedVersion },
+            data: {
+              invoiceType: dto.invoiced ? 'general' : 'none',
+              invoiceNo: null,
+              invoiceDate: null,
+              version: { increment: 1 },
+            },
+          }),
+        {
+          context: 'salesInvoiceUpdate',
+          notFound: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
         },
-      });
+      );
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -616,15 +632,27 @@ export class SaleService {
     }
   }
 
-  /** 事务内行锁销售单 */
+  /** 事务内行锁销售单（含并发令牌 version：锁内比对是快路径，写入仍走 CAS 兜底） */
   private async lockOrder(
     tx: Tx,
     id: number,
-  ): Promise<{ status: string; orderNo: string; customerId: bigint | null; saleDate: Date }> {
+  ): Promise<{
+    status: string;
+    orderNo: string;
+    customerId: bigint | null;
+    saleDate: Date;
+    version: number;
+  }> {
     const rows = await tx.$queryRaw<
-      Array<{ status: string; order_no: string; customer_id: bigint | null; sale_date: Date }>
+      Array<{
+        status: string;
+        order_no: string;
+        customer_id: bigint | null;
+        sale_date: Date;
+        version: number;
+      }>
     >`
-      SELECT status::text AS status, order_no, customer_id, sale_date
+      SELECT status::text AS status, order_no, customer_id, sale_date, version
       FROM sales_orders WHERE id = ${BigInt(id)} FOR UPDATE
     `;
     if (rows.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
@@ -634,6 +662,7 @@ export class SaleService {
       orderNo: r.order_no,
       customerId: r.customer_id,
       saleDate: r.sale_date,
+      version: r.version,
     };
   }
 
@@ -758,6 +787,7 @@ export class SaleService {
     creator: { name: string };
     createdAt: Date;
     updatedAt: Date;
+    version: number;
   }) {
     return {
       id: Number(r.id),
@@ -779,6 +809,8 @@ export class SaleService {
       creatorName: r.creator.name,
       createdAt: formatDateTime(r.createdAt),
       updatedAt: formatDateTime(r.updatedAt),
+      // 并发令牌原样下发（不格式化）：前端编辑时回传，服务端 CAS 比较
+      version: r.version,
       canEdit: r.status !== 'cancelled',
       canCancel: r.status !== 'cancelled',
     };

@@ -112,6 +112,9 @@ export const SalesOrderDtoSchema = z.object({
   creatorName: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** 并发令牌（2026-10-21）：编辑/开票标记时原样回传，服务端 CAS 比较。
+   *  与 updatedAt（展示用，秒级字符串）解耦——秒级时间戳做令牌会在同秒内失去区分力。 */
+  version: z.number().int(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
   /** 已退数量（退货单聚合，C6："已退 X 件"；仅详情返回） */
@@ -251,7 +254,7 @@ export type SaleHoldRowDto = z.infer<typeof SaleHoldRowSchema>;
 export const SaleHoldIdSchema = z.object({ id: z.number().int() });
 export type SaleHoldIdDto = z.infer<typeof SaleHoldIdSchema>;
 
-/** 编辑：completed 自动冲正重出。乐观锁 expectedUpdatedAt（B3） */
+/** 编辑：completed 自动冲正重出。乐观锁 = version CAS（B3） */
 export const SalesUpdateSchema = z.object({
   id: z.number().int(),
   customerId: z.number().int().nullable().default(null),
@@ -261,7 +264,8 @@ export const SalesUpdateSchema = z.object({
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计） */
   discountAmount: amount('整单优惠必须是数字').default('0'),
   settlement: settlementSchema().default('cash'),
-  expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+  /** 并发令牌：详情读到的 version 原样回传；不一致 = 单据已被他人修改 */
+  expectedVersion: z.number().int().min(0, '缺少版本信息'),
 });
 export type SalesUpdateDto = z.infer<typeof SalesUpdateSchema>;
 
@@ -277,7 +281,7 @@ export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 export const SalesInvoiceUpdateSchema = z.object({
   id: z.number().int(),
   invoiced: z.boolean(),
-  expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+  expectedVersion: z.number().int().min(0, '缺少版本信息'),
 });
 export type SalesInvoiceUpdateDto = z.infer<typeof SalesInvoiceUpdateSchema>;
 
@@ -436,6 +440,8 @@ export const SaleReturnDtoSchema = z.object({
   cancelReason: z.string().nullable(),
   /** 编辑冲正重出的乐观锁版本（B3，对齐销售单） */
   updatedAt: z.string(),
+  /** 并发令牌（2026-10-21，对齐销售单）：编辑时原样回传，服务端 CAS 比较 */
+  version: z.number().int(),
   canCancel: z.boolean(),
   /** 未作废随时可编辑（铁律 10，2026-10-10 对齐销售单） */
   canEdit: z.boolean(),
@@ -512,7 +518,7 @@ export const SaleReturnCancelSchema = z.object({
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 
 // 编辑（2026-10-10 对齐销售单：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回
-// → 新明细 sale_return 回增 → 重算退款金额；printed 复位；乐观锁 expectedUpdatedAt（B3）。
+// → 新明细 sale_return 回增 → 重算退款金额；printed 复位；乐观锁 = version CAS（B3）。
 // 超退确认同 create（编辑的已退量剔除本单自身旧明细，避免"改自己"被旧数量误判超退）
 export const SaleReturnUpdateSchema = z.object({
   id: z.number().int(),
@@ -524,7 +530,8 @@ export const SaleReturnUpdateSchema = z.object({
   confirmOverReturn: z.boolean().default(false),
   /** 结算方式（资金往来回归）：编辑可纠错，缺省保持现结（服务端保留已有值优先） */
   settlement: settlementSchema().default('cash'),
-  expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+  /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
+  expectedVersion: z.number().int().min(0, '缺少版本信息'),
 });
 export type SaleReturnUpdateDto = z.infer<typeof SaleReturnUpdateSchema>;
 

@@ -72,6 +72,8 @@ export const PaymentDtoSchema = z.object({
   creatorName: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** 并发令牌（2026-10-21）：编辑时原样回传，服务端 CAS 比较 */
+  version: z.number().int(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
 });
@@ -105,7 +107,7 @@ export const PaymentCreateSchema = z
 export type PaymentCreateDto = z.infer<typeof PaymentCreateSchema>;
 
 /** 编辑（铁律 10）：未作废随时可改，含改挂客户（记错客户的纠错）；
- *  乐观锁 expectedUpdatedAt（B3，与进货/销售编辑同口径） */
+ *  乐观锁 = version CAS（B3，与进货/销售编辑同口径） */
 export const PaymentUpdateSchema = z
   .object({
     id: z.number().int(),
@@ -115,7 +117,8 @@ export const PaymentUpdateSchema = z
     paymentDate: dateString,
     method: z.string().max(50).nullable().default(null),
     remark: z.string().max(200).nullable().default(null),
-    expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+    /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
+    expectedVersion: z.number().int().min(0, '缺少版本信息'),
   })
   .refine(paymentAmountComboRefine, '收款金额与优惠不能同时为 0；退款单不可带优惠');
 export type PaymentUpdateDto = z.infer<typeof PaymentUpdateSchema>;

@@ -46,4 +46,21 @@ export type InferResponse<E> = E extends { responseSchema?: infer R }
     : unknown
   : unknown;
 
-export const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD');
+// 日历日入参（两条约束缺一不可）：
+// ① 字形——必须是 YYYY-MM-DD 零填充形态；
+// ② 日历存在性——2 月 31 日、非闰年 2 月 29 日、4 月 31 日这类「字形合法但日期不存在」的串
+//    必须在此拒绝。放过去会在两侧各自出事：服务端 new Date('2026-02-31') 宽松进位成 3 月 3 日
+//    （静默改日，财务数据看着正常却是错的）；raw SQL 侧 PG 直接抛 22008 → 500。
+// 实现用 UTC 构造回读比对（不是本地时区，进程 TZ 免疫——坑 72）。
+function isRealCalendarDay(s: string): boolean {
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+  );
+}
+
+export const dateString = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD')
+  .refine(isRealCalendarDay, '日期不存在');

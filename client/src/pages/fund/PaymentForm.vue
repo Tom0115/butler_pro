@@ -48,7 +48,7 @@ const editId = computed(() => (route.query.edit ? Number(route.query.edit) : nul
 const sourceKey = computed(() =>
   route.query.edit ? `edit:${route.query.edit}` : route.query.customerId ? `customer:${route.query.customerId}` : 'new',
 );
-const expectedUpdatedAt = ref<string | null>(null);
+const expectedVersion = ref<number | null>(null);
 const orderNo = ref<string | null>(null);
 
 function resetFields() {
@@ -59,7 +59,7 @@ function resetFields() {
   remark.value = null;
   paymentDate.value = dayjs().format('YYYY-MM-DD');
   orderNo.value = null;
-  expectedUpdatedAt.value = null;
+  expectedVersion.value = null;
 }
 watch(sourceKey, (k) => {
   resetFields();
@@ -85,7 +85,7 @@ watch(editDetail, (d) => {
   paymentDate.value = d.paymentDate;
   method.value = d.method;
   remark.value = d.remark;
-  expectedUpdatedAt.value = d.updatedAt;
+  expectedVersion.value = d.version;
 }, { immediate: true });
 
 // ---------------- 往来参考区（客户往来账只读推定，不做单据核销） ----------------
@@ -152,7 +152,7 @@ async function onSave(keepHere: boolean) {
   try {
     const d: PaymentDto =
       editId.value != null
-        ? await fundApi.paymentUpdate({ ...body, id: editId.value, expectedUpdatedAt: expectedUpdatedAt.value! })
+        ? await fundApi.paymentUpdate({ ...body, id: editId.value, expectedVersion: expectedVersion.value! })
         : await fundApi.paymentCreate(body);
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
     void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });

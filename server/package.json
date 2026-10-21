@@ -9,7 +9,8 @@
     "lint": "eslint src",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "test:tz": "node scripts/test-both-tz.mjs",
-    "probe:tz": "node --import tsx scripts/time-boundary-probe.ts"
+    "probe:tz": "node --import tsx scripts/time-boundary-probe.ts",
+    "probe:lock": "node --import tsx scripts/optimistic-lock-probe.ts"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",

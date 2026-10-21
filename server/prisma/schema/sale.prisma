@@ -57,6 +57,10 @@ model SalesOrder {
   creatorId      BigInt           @map("creator_id")
   creator        User             @relation(fields: [creatorId], references: [id])
   items          SalesOrderItem[]
+  // 并发令牌（2026-10-21 审计收口）：乐观锁比较它，不再比较 updated_at——@updatedAt 是
+  // 展示字段，秒级渲染会丢失毫秒（同秒两次编辑互相看不见），且 DB 时钟非单调时会误判。
+  // 写路径一律 CAS：update({ where: { id, version }, data: { version: { increment: 1 } } })
+  version        Int              @default(0)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   saleReturnOrders SaleReturnOrder[]
@@ -124,6 +128,8 @@ model SaleReturnOrder {
   operatorId     BigInt           @map("operator_id")
   operator       User             @relation(fields: [operatorId], references: [id])
   items          SaleReturnItem[]
+  // 并发令牌（2026-10-21 审计收口）：见 SalesOrder.version 注释；退货编辑走同一 CAS 口径
+  version        Int              @default(0)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 

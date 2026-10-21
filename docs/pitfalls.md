@@ -416,6 +416,20 @@
 
 ## 后端与工程
 
+**74 乐观锁令牌用秒级 updated_at 渲染串——同秒两次编辑都"成功"，后写覆盖前写（2026-10-21 审计实测）**
+
+- 症状：两个客户端先后（同一秒内）编辑同一张单，双方都收到"保存成功"，最终只剩最后一人的修改；`expectedUpdatedAt` 校验形同虚设
+- 根因：令牌由 `formatDateTime(updatedAt)` 生成，而它按 api.md 的时间序列化约定只输出到**秒**——库里 `timestamptz(3)` 的毫秒在渲染时被截掉，同一秒内的前后两次写入产生**相同令牌**；且进货/退货/收款三条路径根本没有 `FOR UPDATE`，先读后比再写本身就不互斥
+- 处置：四张可编辑单据表加 `version Int @default(0)` 并发令牌，DTO 下发 `version`、入参回传 `expectedVersion`，写入一律 **CAS**（`update({ where: { id, version }, data: { version: { increment: 1 } } })`，不命中 → P2025 → guardDb 翻业务错误）；`updatedAt` 回归纯展示字段。`pnpm probe:lock` 真库探针锁死三件事：秒级令牌确会撞、CAS 并发恰好一人成功、过期令牌重放被拒（0 行）
+- 教训：**时间戳不是序列号**。展示格式化（截断到秒）与并发控制共用一个函数，就等于把正确性建立在显示精度上；令牌要用单调整数或独立列，与展示解耦
+
+**75 日期入参只校验字形不校验日历——'2026-02-31' 静默变成 3 月 3 日，或 raw SQL 侧 500（2026-10-21 审计实测）**
+
+- 症状：两条互不一致的失败路径——ORM 路径 `parseDate('2026-02-31')` 被 V8 宽松进位成 `2026-03-03`，单据日期被静默改写（界面看不出来，报表按"用户以为的那天"查不到）；raw SQL 路径（报表）同一入参经 PG 抛 `22008 date/time field value out of range` → HTTP 500
+- 根因：`dateString` 只有 `^\d{4}-\d{2}-\d{2}$` 正则，管住了字形没管日历存在性；`new Date('2026-02-31')` 在 JS 里不报错而是进位
+- 处置：`dateString` 加 `.refine(isRealCalendarDay)`（UTC 三元组回读比对，进程 TZ 免疫）；`parseDate` / `beijingDayStart` 加 `assertCalendarDay` 守卫兜住绕过契约的调用；日志列表契约原本用裸 `z.string()`（`'abc'` 直接 500）一并对齐。反例用例锁死：2 月 31 日 / 非闰年 2 月 29 日 / 4 月 31 日 / `0000-00-00` / `2026-13-01`
+- 教训：「格式对」≠「存在」。凡是人填的日历日，正则只是第一道；契约层要管语义，服务层要管兜底，两层都不能靠"前端有日期选择器"来免除
+
 **73 Prisma 的 Date 参数是不带偏移的 UTC 墙钟文本——切 timestamptz 后会话非 UTC 即整体错 8 小时（2026-10-20 时刻列类型升级实测）**
 
 - 症状：40 列切 timestamptz + compose 保持 TZ=Asia/Shanghai 后，真库探针实测登录写入整体 -8h（真实 12:55:02 UTC 落库 04:49:02 UTC）；同理任何 Date 参数（beijingDayStart 窗口、@updatedAt）都会错位

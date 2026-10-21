@@ -26,6 +26,8 @@ model PurchaseOrder {
   creatorId    BigInt         @map("creator_id")
   creator      User           @relation(fields: [creatorId], references: [id])
   items        PurchaseItem[]
+  // 并发令牌（2026-10-21 审计收口）：乐观锁比较它，不比较 updated_at（见 SalesOrder.version）
+  version      Int            @default(0)
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 

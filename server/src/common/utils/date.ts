@@ -26,17 +26,44 @@ export function formatDate(date: Date): string {
 }
 
 // date-only 输入转 Date（@db.Date 列口径：该日历日 UTC 零点瞬间，与 date 列
-// 比较零点对零点不错位；东八区零点瞬间反而会错位一天，坑 447）
+// 比较零点对零点不错位；东八区零点瞬间反而会错位一天，坑 447）。
+// 严格模式：非法日抛错，不做宽松进位——new Date('2026-02-31') 被 V8 改写成 3 月 3 日，
+// 静默改日（契约层 dateString 已拦，此守卫覆盖绕过契约的调用路径与未来新入口）。
 export function parseDate(s: string): Date {
-  return new Date(s);
+  const d = new Date(s);
+  assertCalendarDay(d, s);
+  return d;
 }
 
 // 业务日期（'YYYY-MM-DD'，东八区日历日）→ 当日零点瞬间。与时刻列（timestamptz）
 // 窗口比较的唯一正确入参形态（ORM 直传瞬间；raw SQL 以 ISO 带 Z 串 + ::timestamptz
 // 收口，禁 ::timestamp——裸 timestamp 字面量按会话时区解释，坑 73）；与 @db.Date
-// 列比较请用 parseDate
+// 列比较请用 parseDate。同样严格拒绝不存在的日历日：'2026-02-31T00:00:00+08:00'
+// 在 V8 里进位成 3 月 3 日，窗口整体漂移一天而报表"看起来有数"。
 export function beijingDayStart(s: string): Date {
-  return new Date(`${s}T00:00:00+08:00`);
+  const d = new Date(`${s}T00:00:00+08:00`);
+  assertCalendarDay(d, s);
+  return d;
+}
+
+// 日历日守卫：把入参串按 UTC 三元组与解析结果回读比对（**不用**本地时区 getter，进程 TZ 免疫）。
+// 非法/越界日期一律抛错，绝不静默进位——错误的「日」在财务数据里看起来完全正常。
+// 只对 'YYYY-MM-DD' 形态做日历断言（其他形态交给调用方的契约层；此处仅保证不返回 Invalid Date）。
+function assertCalendarDay(d: Date, s: string): void {
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`非法日期：${s}`);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return;
+  const [y, m, day] = s.split('-').map(Number);
+  const expected = new Date(Date.UTC(y as number, (m as number) - 1, day as number));
+  if (
+    Number.isNaN(expected.getTime()) ||
+    expected.getUTCFullYear() !== y ||
+    expected.getUTCMonth() !== (m as number) - 1 ||
+    expected.getUTCDate() !== day
+  ) {
+    throw new Error(`日期不存在：${s}`);
+  }
 }
 
 // 日期加减天数（毫秒算术，进程 TZ 免疫）

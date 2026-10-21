@@ -34,6 +34,36 @@ describe('parseDate（@db.Date 列口径）', () => {
   });
 });
 
+// 日历日守卫（2026-10-21 审计）：不存在的日历日必须抛错，绝不宽松进位。
+// 反例锚定：new Date('2026-02-31') 在 V8 里静默变成 2026-03-03——财务数据"看着正常"的错日。
+describe('日期守卫（拒绝不存在的日历日）', () => {
+  const rejects = (fn: (s: string) => Date, s: string) =>
+    assert.throws(() => fn(s), /日期不存在|非法日期/, `应当拒绝 ${s}`);
+
+  it('parseDate 拒绝 2 月 31 日 / 非闰年 2 月 29 日 / 4 月 31 日', () => {
+    for (const s of ['2026-02-31', '2026-02-29', '2026-02-30', '2026-04-31', '2026-06-31']) {
+      rejects(parseDate, s);
+    }
+  });
+
+  it('parseDate 拒绝越界月份与彻底非法的串', () => {
+    for (const s of ['2026-13-01', '2026-00-10', '0000-00-00', 'abc']) {
+      rejects(parseDate, s);
+    }
+  });
+
+  it('beijingDayStart 同样拒绝（窗口折算漂一天会让报表看起来有数）', () => {
+    for (const s of ['2026-02-31', '2026-02-29', '2026-04-31', '2026-13-01', 'abc']) {
+      rejects(beijingDayStart, s);
+    }
+  });
+
+  it('合法闰日仍然放行（2024-02-29 是真实日期）', () => {
+    assert.equal(parseDate('2024-02-29').toISOString(), '2024-02-29T00:00:00.000Z');
+    assert.equal(formatDate(beijingDayStart('2024-02-29')), '2024-02-29');
+  });
+});
+
 describe('beijingDayStart（时刻列窗口口径）', () => {
   it('东八区零点瞬间 = 前一日 16:00 UTC（同一瞬间，timestamptz 直存）', () => {
     assert.equal(beijingDayStart('2026-10-21').toISOString(), '2026-10-20T16:00:00.000Z');

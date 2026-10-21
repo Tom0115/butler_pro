@@ -57,6 +57,8 @@ export const PurchaseDtoSchema = z.object({
   creatorName: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** 并发令牌（2026-10-21）：编辑时原样回传，服务端 CAS 比较 */
+  version: z.number().int(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
   items: z.array(PurchaseItemDtoSchema).optional(), // 仅详情返回（已知坑⑩）
@@ -94,14 +96,15 @@ export const PurchaseCreateSchema = z.object({
 export type PurchaseCreateDto = z.infer<typeof PurchaseCreateSchema>;
 
 /** 编辑：completed 冲正重出（原明细 reverse 扣回 → 新明细 purchase_in 重新入库）。
- *  乐观锁 expectedUpdatedAt（B3） */
+ *  乐观锁 = version CAS（B3） */
 export const PurchaseUpdateSchema = z.object({
   id: z.number().int(),
   supplierName: z.string().max(100).nullable().default(null),
   purchaseDate: dateString,
   remark: z.string().max(500).nullable().default(null),
   items: z.array(PurchaseItemInputSchema).min(1, '至少一条进货明细'),
-  expectedUpdatedAt: z.string().min(1, '缺少版本信息'),
+  /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
+  expectedVersion: z.number().int().min(0, '缺少版本信息'),
 });
 export type PurchaseUpdateDto = z.infer<typeof PurchaseUpdateSchema>;
 

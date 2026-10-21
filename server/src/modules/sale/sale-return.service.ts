@@ -17,6 +17,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../common/prisma/guard-db.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText, splitKeywords } from '../../common/utils/search-text.js';
 import { nextOrderNo, isUniqueConflict } from '../../common/utils/order-no.js';
@@ -37,7 +38,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  *   对称；作废/编辑冲正时自定义行跳过库存出入
  * - 编辑（2026-10-10 对齐销售单，铁律 10）：未作废随时可改，单事务冲正重出——原标准行
  *   reverse 扣回 → 重建明细（快照/searchText 重新定格）→ 新标准行 sale_return 回增；
- *   printed 复位；乐观锁 expectedUpdatedAt（B3）；超退提示的已退剔除本单自身旧明细
+ *   printed 复位；乐观锁 = version CAS（B3）；超退提示的已退剔除本单自身旧明细
  * - 整单全文检索（对齐销售列表）：空格分词多词 AND，每词命中单头或明细行（行级
  *   searchText 当时形态 + 档案 searchText 现在形态含拼音），两段式反查吃 trgm GIN
  * - 单事务：建单/编辑 + 逐品回库存（商品 id 序防死锁）；原销售单不改状态，"本单已退
@@ -457,14 +458,15 @@ export class SaleReturnService {
     await this.prisma.$transaction(async (tx) => {
       const order = await tx.saleReturnOrder.findUnique({
         where: { id: BigInt(dto.id) },
-        select: { status: true, updatedAt: true },
+        select: { status: true, version: true },
       });
       if (!order) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
       if (order.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已确认的退货单可编辑');
       }
-      // 乐观锁（B3，与销售编辑同口径）：expectedUpdatedAt 不一致即拒绝
-      if (formatDateTime(order.updatedAt) !== dto.expectedUpdatedAt) {
+      // 乐观锁 = version CAS（2026-10-21 审计收口，与销售编辑同口径）。
+      // 本路径无 FOR UPDATE：快路径比对只为文案，正确性由下方 CAS 写入保证（铁律 13）。
+      if (order.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
 
@@ -489,37 +491,49 @@ export class SaleReturnService {
       // 重建明细（身份快照 + searchText 行创建时点重新定格）并复位打印状态
       //（2026-10-07 销售同口径：单据内容已变，旧凭证作废需重打）
       await tx.saleReturnItem.deleteMany({ where: { returnOrderId: BigInt(dto.id) } });
-      await tx.saleReturnOrder.update({
-        where: { id: BigInt(dto.id) },
-        data: {
-          customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
-          // 结算方式可编辑纠错（事实修正）；散客钳制现结
-          settlement: dto.customerId == null ? 'cash' : dto.settlement,
-          returnAmount: moneyText(returnAmount),
-          returnDate: parseDate(dto.returnDate),
-          remark: dto.remark,
-          printed: false,
-          items: {
-            create: lines.map((l) => ({
-              productId: l.productId,
-              productName: l.productName,
-              productCode: l.productCode,
-              brandName: l.brandName,
-              spec: l.spec,
-              unitName: l.unitName,
-              searchText: l.searchText,
-              qty: l.qty,
-              unitPrice: l.unitPrice,
-              // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
-              discountRate: l.discountRate,
-              amount: l.amount,
-              taxRate: l.taxRate,
-              taxAmount: l.taxAmount,
-              remark: l.remark,
-            })),
+      // CAS 写入：version 谓词不命中 = 并发者已改过 → P2025 → guardDb 翻译
+      await guardDb(
+        () =>
+          tx.saleReturnOrder.update({
+            where: { id: BigInt(dto.id), version: dto.expectedVersion },
+            data: {
+              customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+              // 结算方式可编辑纠错（事实修正）；散客钳制现结
+              settlement: dto.customerId == null ? 'cash' : dto.settlement,
+              returnAmount: moneyText(returnAmount),
+              returnDate: parseDate(dto.returnDate),
+              remark: dto.remark,
+              printed: false,
+              version: { increment: 1 },
+              items: {
+                create: lines.map((l) => ({
+                  productId: l.productId,
+                  productName: l.productName,
+                  productCode: l.productCode,
+                  brandName: l.brandName,
+                  spec: l.spec,
+                  unitName: l.unitName,
+                  searchText: l.searchText,
+                  qty: l.qty,
+                  unitPrice: l.unitPrice,
+                  // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
+                  discountRate: l.discountRate,
+                  amount: l.amount,
+                  taxRate: l.taxRate,
+                  taxAmount: l.taxAmount,
+                  remark: l.remark,
+                })),
+              },
+            },
+          }),
+        {
+          context: 'saleReturnUpdate',
+          notFound: {
+            code: ERR.ORDER.NOT_EDITABLE,
+            message: '单据已被他人修改，请刷新后重试',
           },
         },
-      });
+      );
 
       // 重出：新标准行按商品 id 序回增库存（sale_return 流水）
       const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
@@ -696,6 +710,8 @@ export class SaleReturnService {
       cancelReason: row.cancelReason,
       // 编辑冲正重出的乐观锁版本（B3）+ 编辑开关（铁律 10：未作废随时可改）
       updatedAt: formatDateTime(row.updatedAt),
+      // 并发令牌原样下发（不格式化）：前端编辑时回传，服务端 CAS 比较
+      version: row.version,
       canCancel: row.status === 'completed',
       canEdit: row.status === 'completed',
       items: row.items.map((i) => ({

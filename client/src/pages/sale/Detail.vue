@@ -133,7 +133,7 @@ const { mutate: invoiceMutate } = useMutation({
     salesApi.salesInvoiceUpdate({
       id: detail.value!.id,
       invoiced: args.invoiced,
-      expectedUpdatedAt: detail.value!.updatedAt,
+      expectedVersion: detail.value!.version,
     }),
   onSuccess: (d) => {
     toastSuccess(d.invoiceStatus === 'invoiced' ? '已标记开票' : '已取消开票标记');

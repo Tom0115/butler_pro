@@ -5,7 +5,8 @@ import {
   NDatePicker,
   NInput,
 } from 'naive-ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query';
+import dayjs from 'dayjs';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError, ProColumn, ProRow, ProSuggest } from '@/components/ui/pro-table';
@@ -56,7 +57,10 @@ const toNum = (v: unknown): number => Number(v) || 0;
 const isEffective = (r: PurchaseRow) => String(r.name ?? '').trim() !== '' && r.productId != null;
 
 const supplierName = ref<string | null>(null);
-const purchaseDate = ref<string>(new Date().toISOString().slice(0, 10));
+// 默认日期取**本地日历日**（dayjs 本地口径，与全仓其余单据页一致）。
+// 2026-10-21 修正：原写法 new Date().toISOString().slice(0,10) 取的是 UTC 日历日，
+// 凌晨 0–8 点（东八区）会默认成"昨天"，夜里补录进货静默错一天并进 purchase_date 报表。
+const purchaseDate = ref<string>(dayjs().format('YYYY-MM-DD'));
 const remark = ref<string | null>(null);
 
 // ---------------- 商品候选：档案进货价作录价起点（可改，进货价主权在用户） ----------------
@@ -135,9 +139,8 @@ function deleteRow(index: number) {
 }
 
 // ---------------- 装载（编辑模式 ?edit=<id>）/ 保存 ----------------
-
 const editId = computed(() => (route.query.edit ? Number(route.query.edit) : null));
-const expectedUpdatedAt = ref<string | null>(null);
+const expectedVersion = ref<number | null>(null);
 const orderNo = ref<string | null>(null);
 
 const { data: editDetail } = useQuery({
@@ -156,7 +159,7 @@ watch(editDetail, (d) => {
   supplierName.value = d.supplierName;
   purchaseDate.value = d.purchaseDate;
   remark.value = d.remark;
-  expectedUpdatedAt.value = d.updatedAt;
+  expectedVersion.value = d.version;
   rows.value = (d.items ?? []).map((i) => ({
     productId: i.productId,
     code: i.productCode ?? '',
@@ -175,7 +178,7 @@ const cellErrors = ref<ProCellError[]>([]);
 const saveMutate = useMutation({
   mutationFn: (input: Record<string, unknown>) =>
     editId.value != null
-      ? purchaseApi.purchaseUpdate({ ...(input as object), id: editId.value, expectedUpdatedAt: expectedUpdatedAt.value! } as never)
+      ? purchaseApi.purchaseUpdate({ ...(input as object), id: editId.value, expectedVersion: expectedVersion.value! } as never)
       : purchaseApi.purchaseCreate(input as never),
   onSuccess: (d: PurchaseDto) => {
     void queryClient.invalidateQueries({ queryKey: ['purchase'] });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 
 // ---------------------------------------------------------------------------
 // 系统管理契约：用户管理 + 操作日志（权限码 system.user）
@@ -63,8 +63,8 @@ export type UserIdDto = z.infer<typeof UserIdSchema>;
 export const LogListQuerySchema = PageQuerySchema.extend({
   module: z.string().optional(),
   userId: z.number().int().optional(),
-  startDate: z.string().optional(), // 'YYYY-MM-DD'
-  endDate: z.string().optional(),
+  startDate: dateString.optional(), // 'YYYY-MM-DD'
+  endDate: dateString.optional(),
 });
 
 export type LogListQuery = z.infer<typeof LogListQuerySchema>;

@@ -161,7 +161,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     { immediate: true },
   );
 
-  const editTarget = ref<{ id: number; returnNo: string; updatedAt: string } | null>(null);
+  const editTarget = ref<{ id: number; returnNo: string; version: number } | null>(null);
 
   function applyReturnDetail(d: Awaited<ReturnType<typeof saleReturnApi.saleReturnDetail>>) {
     customerId.value = d.customerId;
@@ -201,7 +201,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     const d = await saleReturnApi.saleReturnDetail({ id });
     applyReturnDetail(d);
     returnDate.value = d.returnDate;
-    editTarget.value = { id: d.id, returnNo: d.returnNo, updatedAt: d.updatedAt };
+    editTarget.value = { id: d.id, returnNo: d.returnNo, version: d.version };
   }
 
   // ---------------- 保存 / 保存并打印 ----------------
@@ -240,7 +240,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
       if (sourceMode.value === 'edit' && editTarget.value != null) {
         return saleReturnApi.saleReturnUpdate({
           id: editTarget.value.id,
-          expectedUpdatedAt: editTarget.value.updatedAt,
+          expectedVersion: editTarget.value.version,
           ...common,
         });
       }

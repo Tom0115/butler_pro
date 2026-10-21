@@ -274,7 +274,7 @@ async function onPrint(id: number) {
 
 // 开票标记（2026-10-08 标记终版）：菜单点即生效，成功后失效销售域查询刷新列 tag 与详情
 const { mutate: invoiceMutate } = useMutation({
-  mutationFn: (args: { id: number; invoiced: boolean; expectedUpdatedAt: string }) =>
+  mutationFn: (args: { id: number; invoiced: boolean; expectedVersion: number }) =>
     salesApi.salesInvoiceUpdate(args),
   onSuccess: (d) => {
     toastSuccess(d.invoiceStatus === 'invoiced' ? '已标记开票' : '已取消开票标记');
@@ -411,7 +411,7 @@ function onInvoiceToggle(row: ProRow) {
   invoiceMutate({
     id: r.id,
     invoiced: r.invoiceStatus !== 'invoiced',
-    expectedUpdatedAt: r.updatedAt,
+    expectedVersion: r.version,
   });
 }
 

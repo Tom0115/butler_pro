@@ -107,7 +107,9 @@ cd server && pnpm exec prisma db seed                   # 系统初始化数据�
 - ⑦ Vite 预构建缓存陈旧 → 新端点 undefined
 
 **后端与工程**
-- 73 Prisma Date 参数是不带偏移的 UTC 墙钟文本，timestamptz 列按会话时区解释（非 UTC 即错 8h）→ PG 会话已 compose 钉死 Etc/UTC；raw SQL 用 ISO 带 Z 串 + ::timestamptz、禁 ::timestamp；ALTER timestamp→timestamptz 必带 USING AT TIME ZONE 'UTC'
+- 74 乐观锁令牌用秒级 updated_at 渲染串 → 同秒两次编辑都"成功"、后写覆盖前写；令牌一律用 `version` 整型列 + CAS（`where:{id,version}` + `version:{increment:1}`），时间戳只做展示
+- 75 日期入参只校验字形不校验日历 → `'2026-02-31'` 在 JS 里宽松进位成 3/3（静默改日）、在 raw SQL 里 500；`dateString` 已带日历 refine、`parseDate`/`beijingDayStart` 已带守卫，新端点直接用 dateString
+- 73 Prisma Date 参数是不带偏移的 UTC 墙钟文本，timestamptz 列按会话时区解释（非 UTC 即错 8h）→ 会话时区三层钉死（compose command / 连接参数 options / 启动断言非 UTC 拒启）；raw SQL 用 ISO 带 Z 串 + ::timestamptz、禁 ::timestamp；ALTER timestamp→timestamptz 必带 USING AT TIME ZONE 'UTC'
 - 64 可负字段误配非负 canonical 校验（金额/数量同理）→ 一条负值记录让整个列表 zod parse 失败静默空表（只炸读端）→ 金额用 signedMoneySchema/DtoSchema、数量用 quantitySchema/DtoSchema
 - ㊻ 订单级金额与明细 join 聚合扇出重复计数 → 两类聚合各用标量子查询分开
 - ㊸ PG VALUES 列别名禁类型标注 → cast 只能写每行元组内（preview/execute 分路径要各自真发一次）

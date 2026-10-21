@@ -20,6 +20,7 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../common/prisma/guard-db.js';
 import { isUniqueConflict, nextOrderNo } from '../../common/utils/order-no.js';
 import { add, moneyText, neg, sub } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
@@ -158,27 +159,40 @@ export class FundService {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.payment.findUnique({
         where: { id: BigInt(dto.id) },
-        select: { status: true, updatedAt: true, paymentNo: true },
+        select: { status: true, version: true, paymentNo: true },
       });
       if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '收款单不存在或已被删除');
       if (row.status !== PAYMENT_STATUS.COMPLETED) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅未作废的收款单可编辑');
       }
-      if (formatDateTime(row.updatedAt) !== dto.expectedUpdatedAt) {
+      // 乐观锁 = version CAS（2026-10-21 审计收口，与销售/进货编辑同口径）。
+      // 本路径无 FOR UPDATE：快路径比对只为文案，正确性由下方 CAS 写入保证（铁律 13）。
+      if (row.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
-      return tx.payment.update({
-        where: { id: BigInt(dto.id) },
-        data: {
-          customerId: BigInt(dto.customerId),
-          amount: moneyText(dto.amount),
-          writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
-          paymentDate: parseDate(dto.paymentDate),
-          method: dto.method,
-          remark: dto.remark,
+      return guardDb(
+        () =>
+          tx.payment.update({
+            where: { id: BigInt(dto.id), version: dto.expectedVersion },
+            data: {
+              customerId: BigInt(dto.customerId),
+              amount: moneyText(dto.amount),
+              writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
+              paymentDate: parseDate(dto.paymentDate),
+              method: dto.method,
+              remark: dto.remark,
+              version: { increment: 1 },
+            },
+            include: paymentInclude,
+          }),
+        {
+          context: 'paymentUpdate',
+          notFound: {
+            code: ERR.ORDER.NOT_EDITABLE,
+            message: '单据已被他人修改，请刷新后重试',
+          },
         },
-        include: paymentInclude,
-      });
+      );
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -192,7 +206,7 @@ export class FundService {
         amount: moneyText(dto.amount),
         writeOffAmount: moneyText(dto.writeOffAmount ?? '0'),
         paymentDate: dto.paymentDate,
-        expectedUpdatedAt: dto.expectedUpdatedAt,
+        expectedVersion: dto.expectedVersion,
       },
       ip,
     });
@@ -285,6 +299,8 @@ export class FundService {
       creatorName: row.creator.name,
       createdAt: formatDateTime(row.createdAt),
       updatedAt: formatDateTime(row.updatedAt),
+      // 并发令牌原样下发（不格式化）：编辑时回传，服务端 CAS 比较
+      version: row.version,
       canEdit: row.status === PAYMENT_STATUS.COMPLETED,
       canCancel: row.status === PAYMENT_STATUS.COMPLETED,
     };

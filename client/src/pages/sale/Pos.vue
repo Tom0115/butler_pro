@@ -38,7 +38,7 @@ const sourceId = computed(() => {
   return Number.isFinite(n) && n > 0 ? n : null;
 });
 const editOrderNo = ref<string | null>(null);
-const expectedUpdatedAt = ref('');
+const expectedVersion = ref<number | null>(null);
 const sourceKey = computed(() =>
   sourceMode.value === 'new' ? 'new' : `${sourceMode.value}:${sourceId.value}`,
 );
@@ -153,7 +153,7 @@ const submitMut = useMutation({
       settlement: pay.customerId == null ? 'cash' : settlement.value,
     };
     return sourceMode.value === 'edit'
-      ? salesApi.salesUpdate({ ...body, id: sourceId.value!, expectedUpdatedAt: expectedUpdatedAt.value })
+      ? salesApi.salesUpdate({ ...body, id: sourceId.value!, expectedVersion: expectedVersion.value! })
       : salesApi.salesCreate(body);
   },
   onSuccess: (data, vars) => {
@@ -249,7 +249,7 @@ watch(sourceKey, (k) => {
   loadedKey = '';
   resetScene();
   editOrderNo.value = null;
-  expectedUpdatedAt.value = '';
+  expectedVersion.value = null;
 });
 watch(
   sourceQuery.data,
@@ -266,7 +266,7 @@ watch(
     if (sourceMode.value === 'edit') {
       saleDate.value = d.saleDate;
       editOrderNo.value = d.orderNo;
-      expectedUpdatedAt.value = d.updatedAt;
+      expectedVersion.value = d.version;
     }
   },
   { immediate: true },
