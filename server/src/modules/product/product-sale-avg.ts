@@ -34,8 +34,14 @@ export function computeSaleAvg(args: {
   }
   const avg = round2(dec(args.totalAmount).div(qty));
   const sale = dec(args.salePrice);
-  const pct = sale.gt(0) ? round2(avg.minus(sale).div(sale).times(100)) : dec(0);
+  // 偏差是**百分数**不是金额：只用 Decimal 自身舍入，**不能走 round2**——
+  // round2 内含 guard2（decimal(12,2) 金额值域封顶），而偏差可以远超该范围
+  // （均价接近上限时 (均价−零售价)/零售价×100 可达 1e10 量级），会误抛 MONEY_OUT_OF_RANGE。
+  // 零售价为 0 时偏差无定义，按 0 处理。
+  const pct = sale.gt(0) ? avg.minus(sale).div(sale).times(100).toDecimalPlaces(2) : dec('0');
   // 带符号两位：-0 会归一成 0.00；正数补 +（前端按符号方向拼"低/高"文案）
   const pctText = pct.isZero() ? '0.00' : `${pct.gt(0) ? '+' : ''}${pct.toFixed(2)}`;
-  return { avgUnitPrice: avg.toFixed(2), qty: moneyText(args.totalQty), deviationPct: pctText };
+  // 均价走 moneyText（含值域护栏与 -0 归一），不裸用 toFixed
+  return { avgUnitPrice: moneyText(avg), qty: moneyText(args.totalQty), deviationPct: pctText };
 }
+

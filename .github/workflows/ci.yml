@@ -50,6 +50,9 @@ jobs:
 
       - run: pnpm lint
       - run: pnpm typecheck
+      # 包级单测（money-core 十进制运算 / api-contracts 契约校验）：test:tz 只跑 server，
+      # 这两个包的测试曾长期不在门禁内（2026-10-21 补）
+      - run: pnpm test:packages
       - run: pnpm test:tz
       - run: pnpm probe:tz
       # 并发锁探针（坑 74）：version CAS 互斥 + 秒级令牌反例 + 真实模型 P2025

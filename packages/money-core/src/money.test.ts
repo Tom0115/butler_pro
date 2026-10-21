@@ -268,6 +268,15 @@ describe('inclusiveSplit 价税合计倒挤拆分（开票参考净额口径）'
 });
 
 describe('invoiceReference 开票参考推导（优惠净额税基，net+tax ≡ gross）', () => {
+  // 回归（2026-10-21 审计）：非法税率必须在**两条分支**都被拒绝。
+  // 原来「无优惠」分支直接取行快照、从不调用 assertTaxRate，于是同一个函数对
+  // 同一非法输入（101）视优惠是否为 0 而报错或不报错——防御不一致。
+  it('非法税率在「无优惠」与「有优惠」两条分支一致报错', () => {
+    const bad = [{ amount: '10.00', taxAmount: '1.30', taxRate: 101 }];
+    assert.throws(() => invoiceReference(bad, '0'), /税率须在 0–100 之间/);
+    assert.throws(() => invoiceReference(bad, '5.00'), /税率须在 0–100 之间/);
+  });
+
   it('无优惠：直接取行快照——Σ行税额 / Σ行金额 / Σ行价税，行级输出同快照', () => {
     const r = invoiceReference(
       [

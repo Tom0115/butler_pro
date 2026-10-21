@@ -96,6 +96,11 @@ export function invoiceReference(
   if (items.length === 0) {
     return { net: '0.00', tax: '0.00', gross: '0.00', lines: [] };
   }
+  // 税率前置校验（2026-10-21 审计）：两条分支必须**一致**地拒绝非法税率。
+  // 原来只有「有优惠」分支经 inclusiveSplit 触发 assertTaxRate，而「无优惠」分支
+  // 直接取行快照、从不校验——同一函数对同一非法输入（如 101）视优惠是否为 0 而
+  // 报错或不报错，属防御不一致。这里统一前置，两个分支行为一致。
+  for (const item of items) assertTaxRate(item.taxRate);
   const grosses = items.map((i) => add(i.amount, i.taxAmount));
   const sumGross = add(...grosses);
   if (sumGross.isZero()) {

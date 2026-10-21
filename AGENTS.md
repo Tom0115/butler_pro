@@ -56,9 +56,8 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - 61 prisma migrate diff 把 schema 外手工建的索引当漂移要 DROP（trgm GIN 来自 raw SQL 迁移，deploy 即废全文检索）→ 迁移先 --create-only 人工审查 SQL 再 deploy
 - 58 vite 长跑实例删除源文件后解析缓存咬旧路径 → 404 白屏（白屏无 JS 报错先查网络层，重启 client dev 即愈）
 - 52 视觉模型核验有附和性假阳性（Vite 增量漏更致半旧半新）→ 可量化断言一律 evaluate 实测，视觉模型只判观感
-- ㊽ pwsh 改文件两种静默毁伤（引号边界 no-op；嵌套数组拍平成单字符替换）→ 改文件一律用编辑工具；批量脚本走临时 .ps1，替换对按「old=>new」字符串解析
+- ㊽/㊷ pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证
 - ㊺ prisma generate 后 watch 增量漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR → 全量 nest build + 真内容变更触发重启
-- ㊷ pwsh 中文乱码仅显示层（存储无损）→ od 字节级验证再动手
 - ㉒ 自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
 - ⑫ pnpm 供应链校验卡死 → 切 npmmirror
 - ⑨ node 删除保护拦 dev server → 清 NODE_OPTIONS
@@ -102,13 +101,14 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ⑦ Vite 预构建缓存陈旧 → 新端点 undefined
 
 **后端与工程**
+- 85/84 金额内核两处误用：`round2` 带 DB 位宽语义（内含 guard2）只配金额，比率/百分数用 `toDecimalPlaces`；`dec(0)` 传 number 会抛（全域禁 number），兜底常量用 `dec('0')`
 - 83 单号「MAX+1 + 撞了重试」= 把冲突留给运行时（50 并发重试 247 次、46/50）→ 正解是计数器表原子取号（`ON CONFLICT DO UPDATE RETURNING`）；取号**必须在业务事务外**（否则行锁持到 commit、同天开单串行化近 20 倍），代价是允许跳号
 - 82 「防重复提交」只靠前端置灰=体验层概率防重，不是契约保证（绕过 UI/响应丢失重试必产生双单）→ 服务端 `X-Idempotency-Key` + `(scope,key)` 原子占位（Guard 非 Interceptor、`ON CONFLICT DO NOTHING` 非先查后插）
 - 81 限流/配额/计数状态放内存 → 重启清零、多实例各算各的；落库且 `increment` 用单条原子 SQL（读-改-写并发丢计数=悄悄放宽阈值）
 - 79 只增表的"数据库层不可篡改"：superuser 与**表属主**都绕过 ACL（REVOKE 后 has_table_privilege 仍 true）→ 唯一有效形态是应用用**非属主普通角色**连接；验证要用真实 DELETE 试权限，不信 has_table_privilege
 - 77 框架默认与业务契约的隐含假设打架（body 默认 100KB vs 导入契约 1000 行）→ 批量端点先对齐两侧上限；非 HttpException 的 HTTP 风格错误（http-errors 的 413）按 `status` 属性识别，不按类型
-- 78 安全头只加在 NestJS，生产页面（nginx 直接托管）仍裸奔；且 HTTP 站点发 CSP `upgrade-insecure-requests`/HSTS 会让子资源被升级到不存在的 https:// → 两侧都配、按 `HTTPS_ENABLED` 分流
-- 76/74 时刻列与并发令牌：同一事务多列取时点须同源（都交 DB `transaction_timestamp()` 或都传同一 Date）；乐观锁令牌禁用秒级 `updated_at` 渲染串，用 `version` 整型 + CAS
+- 78 安全头两侧都要配：只加 NestJS 时生产页面（nginx 直接托管）仍裸奔；且 HTTP 站点发 CSP `upgrade-insecure-requests`/HSTS 会让子资源被升级到不存在的 https:// → 按 `HTTPS_ENABLED` 分流
+- 76/74 时刻列与并发令牌：同一事务多列取时点须同源；乐观锁令牌禁用秒级 `updated_at` 渲染串，用 `version` 整型 + CAS
 - 75 日期入参只校验字形不校验日历 → `'2026-02-31'` 在 JS 里宽松进位成 3/3（静默改日）、raw SQL 里 500；新端点直接用 `dateString`（已含日历 refine）
 - 73 Prisma Date 参数是不带偏移的 UTC 墙钟文本，timestamptz 列按会话时区解释（非 UTC 即错 8h）→ 会话时区三层钉死（compose command / 连接参数 options / 启动断言非 UTC 拒启）；raw SQL 用 ISO 带 Z 串 + ::timestamptz、禁 ::timestamp；ALTER timestamp→timestamptz 必带 USING AT TIME ZONE 'UTC'
 - 64 可负字段误配非负 canonical 校验（金额/数量同理）→ 一条负值记录让整个列表 zod parse 失败静默空表（只炸读端）→ 金额用 signedMoneySchema/DtoSchema、数量用 quantitySchema/DtoSchema

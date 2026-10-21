@@ -32,6 +32,37 @@ describe('computeSaleAvg', () => {
     const r = computeSaleAvg({ totalAmount: '100.00', totalQty: '10', salePrice: '10.00' });
     assert.equal(r.deviationPct, '0.00');
   });
+
+  // 回归（2026-10-21 审计）：零售价为 0 时曾直接崩溃——
+  // `sale.gt(0) ? ... : dec(0)` 把 **number** 0 传给 dec，而 dec 全域禁 number，
+  // 于是抛「非法金额入参」。走不到"偏差无定义"的兜底分支，整个接口 500。
+  it('零售价为 0：偏差按 0 处理，不崩（dec 禁 number 的回归）', () => {
+    const r = computeSaleAvg({ totalAmount: '100.00', totalQty: '10', salePrice: '0.00' });
+    assert.equal(r.deviationPct, '0.00');
+    assert.equal(r.avgUnitPrice, '10.00');
+  });
+
+  // 回归（2026-10-21 审计）：偏差是**百分数**不是金额，曾误用 round2（内含 guard2
+  // 按 decimal(12,2) 金额值域封顶）。均价接近上限时偏差可达 1e10 量级，
+  // 被误拦成 MONEY_OUT_OF_RANGE，接口报「金额超出允许范围」——语义完全错位。
+  it('偏差超金额值域时不误抛（百分数不走 guard2 的回归）', () => {
+    const r = computeSaleAvg({
+      totalAmount: '9999999999.99',
+      totalQty: '1',
+      salePrice: '1.00',
+    });
+    assert.equal(r.avgUnitPrice, '9999999999.99');
+    // (9999999999.99 − 1) / 1 × 100 = 999999999899.00，远超 decimal(12,2) 上限
+    assert.equal(r.deviationPct, '+999999999899.00');
+  });
+
+  it('均价走 moneyText 出口（值域护栏 + -0 归一在位）', () => {
+    // 均价超 decimal(12,2) 上限时仍应抛错（护栏不能被 toFixed 绕过）
+    assert.throws(
+      () => computeSaleAvg({ totalAmount: '9999999999.99', totalQty: '0.01', salePrice: '1.00' }),
+      /超出允许范围/,
+    );
+  });
 });
 
 describe('saleAvgWindow', () => {

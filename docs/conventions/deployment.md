@@ -14,7 +14,7 @@
 - **健康检查（2026-10-21 审计加固）**：`/api/health` 已真实探 DB（`SELECT 1`），DB 不可达返回 **503**；`docker-compose.yml` 的 server 服务配了指向它的 healthcheck，nginx 以 `condition: service_healthy` 依赖 server——DB 挂掉时容器被标 unhealthy、nginx 不启动/不转发，而不是"页面全部报系统繁忙但无人发现"。仍为 `@Public()`（探活不能被鉴权挡住）
 - **日志轮转**：compose 的 server/nginx 均配 `logging.options`（`max-size: 10m` / `max-file: 3`）。默认 json-file 驱动无上限，长期运行会写满磁盘
 - **请求体上限**：NestJS `bodyParser` 显式设 2MB（默认 100KB 会让商品导入 480 行以上必然失败）；nginx `client_max_body_size 10m` 放宽在上层，**413 的文案由应用给出**（可操作的"请减少行数"提示），不是 nginx 默认错误页
-- **登录限流的状态边界（已知限制）**：`LoginRateLimiter` 默认实现是**单实例内存**（有硬上限、按最早窗口淘汰，内存不会无界增长），但**重启即清零、多实例不共享**。当前单实例部署下可接受；若将来水平扩容，必须实现 `RateLimitStore` 接口换成 Redis 等共享存储（`AuthService` 零改动），否则限流形同虚设
+- **登录限流的存储**：`LoginRateLimiter` + `DbRateLimitStore`——计数落 `login_attempts` 表，**重启不清零、多实例共享**（此前是进程内存，两者都不成立；2026-10-21 改）。`increment` 用单条原子 SQL（`INSERT ... ON CONFLICT DO UPDATE`），不是读-改-写。过期行由每小时 unref 定时器清理。多实例部署无需额外配置（共享同一张表即可）
 - **开发库**：根目录 `docker-compose.dev.yml` —— postgres:17 容器（数据卷持久化、PG 会话时区钉死 Etc/UTC——Prisma Date 参数为不带偏移的 UTC 墙钟文本，见坑 73、账号与 server/.env 的 DATABASE_URL 一致），`pnpm db:up` / `pnpm db:down` 管理
 - **代码规范落地**：ESLint 9（flat config，typescript-eslint）+ Prettier 配置于根目录，各包 `lint` script 真实生效
 - **网络形态**：公网部署 = 域名 + HTTPS（Let's Encrypt 或云商免费证书）；**纯店内局域网使用 = 内网 IP + 80 端口即可**（免域名免证书），但两种形态下 PostgreSQL 端口绝不对外暴露（仅容器内网互通）
