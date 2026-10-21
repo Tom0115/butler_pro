@@ -27,7 +27,11 @@ services:
       context: .
       dockerfile: server/Dockerfile
     environment:
-      DATABASE_URL: postgresql://butler:${POSTGRES_PASSWORD}@postgres:5432/butler?schema=public
+      # 应用运行时账号（butler_app）：对 operation_logs / inventory_records 无 UPDATE/DELETE 权限
+      # ——只增表的"数据库层不可篡改"靠这条连接生效（2026-10-21 审计加固）
+      DATABASE_URL: postgresql://butler_app:${BUTLER_APP_PASSWORD:?请在 .env 配置 BUTLER_APP_PASSWORD}@postgres:5432/butler?schema=public
+      # 迁移/种子专用（butler_migrate，是两张只增表的属主）；Dockerfile 的启动命令用它
+      MIGRATE_DATABASE_URL: postgresql://butler_migrate:${BUTLER_MIGRATE_PASSWORD:?请在 .env 配置 BUTLER_MIGRATE_PASSWORD}@postgres:5432/butler?schema=public
       JWT_SECRET: ${JWT_SECRET:?请在 .env 配置 JWT_SECRET（≥16 字符随机串）}
       PORT: 3000
       TRUST_PROXY: "true"

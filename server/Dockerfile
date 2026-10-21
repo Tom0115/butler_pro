@@ -34,5 +34,8 @@ COPY --from=build /app/server/dist server/dist
 COPY server/prisma server/prisma
 WORKDIR /app/server
 EXPOSE 3000
-# 启动前先执行数据库迁移（9.7 部署约定：prisma migrate deploy 后启动）
-CMD ["sh", "-c", "pnpm exec prisma migrate deploy && node dist/main.js"]
+# 启动前先执行数据库迁移（9.7 部署约定：prisma migrate deploy 后启动）。
+# 迁移必须用 MIGRATE_DATABASE_URL（butler_migrate：两张只增表的属主，有 DDL 权限）；
+# 应用本身用 DATABASE_URL（butler_app：只增表无 UPDATE/DELETE，数据库层保证不可篡改）。
+# 迁移结束后 node 进程继承 DATABASE_URL —— 两者必须同时存在，缺一即启动失败。
+CMD ["sh", "-c", "DATABASE_URL=\"$MIGRATE_DATABASE_URL\" pnpm exec prisma migrate deploy && node dist/main.js"]

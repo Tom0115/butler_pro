@@ -1,8 +1,12 @@
 # 部署约定
 
 - **Docker Compose** 三服务：`postgres`（数据卷持久化）+ `server`（NestJS，`prisma migrate deploy` 后启动）+ `nginx`（托管 client 静态文件，`/api` 反代到 server）；对外仅暴露 80/443
-- **环境变量**（.env，不进仓库）：`DATABASE_URL`、`JWT_SECRET`、`PORT`、`HTTPS_ENABLED`（站点是否走 TLS，默认 false）；dev/prod 各一份
-- **备份**：宿主机 cron 每日 02:00 `pg_dump` 到备份目录，保留 30 天；恢复流程写进部署文档
+- **环境变量**（.env，不进仓库）：`DATABASE_URL`（应用运行时，用 `butler_app`）、`MIGRATE_DATABASE_URL`（仅迁移/备份用 `butler_migrate`）、`JWT_SECRET`、`POSTGRES_PASSWORD`、`PORT`、`HTTPS_ENABLED`（站点是否走 TLS，默认 false）；dev/prod 各一份
+- **只增表的数据级不可篡改（2026-10-21 审计加固，兑现 B4 的"双重保证"）**：`operation_logs` / `inventory_records` 除应用层禁改外，**数据库层也禁止** UPDATE/DELETE/TRUNCATE。三个前提必须理解：① `butler` 是 superuser，**superuser 无条件绕过 ACL**（实测 REVOKE 后 `has_table_privilege` 仍 true）；② **表属主同样绕过 ACL**（实测属主 DELETE 成功、非属主被拒）；③ 所以唯一有效形态 = **应用用非属主的普通角色 `butler_app` 连接**，属主保留给迁移账号。迁移 `20261021080000_append_only_grants` 已把两张表属主转给 `butler_migrate` 并授好权限
+  - 部署侧必须做：`ALTER ROLE butler_app PASSWORD '<强口令>'` + `ALTER ROLE butler_migrate PASSWORD '<强口令>'`，并把 `DATABASE_URL` 指向 `butler_app`、迁移命令用 `MIGRATE_DATABASE_URL`
+  - 验证方式（上线后必做一次）：用 `butler_app` 执行 `DELETE FROM operation_logs WHERE id=1` 应返回 `permission denied`
+  - **未切换账号则本约束不生效**（`butler` 是 superuser 且曾为属主）
+- **备份**：宿主机 cron 每日 02:00 `pg_dump` 到备份目录，保留 30 天；恢复流程写进部署文档。备份与恢复需用 `butler_migrate`（`butler_app` 无 `pg_dump` 所需的全表权限）
 - **首次上线 checklist（按序）**：`compose up`（含 PostgreSQL）→ `prisma migrate deploy` → `pnpm probe:tz` + `pnpm probe:lock`（DATABASE_URL 指向生产库：前者断言会话时区与日界分桶、后者断言 version CAS 互斥——换任何 PG 实例必跑，坑 73/74）→ 系统初始化（admin/角色/单位自动创建）→ Excel 导入商品与期初库存 → 修改 admin 密码 → 手动触发一次备份验证 cron 生效
 - **会话时区三层防线（2026-10-21 加固，坑 73）**：① compose postgres `command: -c timezone=Etc/UTC`（部署层）；② `PrismaService` 连接参数 `options: '-c timezone=UTC'`（连接层——托管 PG / 恢复演练库 / 手工实例都生效，已实测在服务端默认上海时仍强制 UTC）；③ 启动断言 `SHOW TimeZone` 非 UTC 即**拒绝启动**（静默偏移比启动失败危险得多）。三者同值时幂等，不冲突
 - **安全响应头两侧都要配（2026-10-21 审计加固）**：生产前端 HTML/静态资源由 **nginx 直接返回、不经 NestJS**，所以只在 server 侧（helmet）加头等于页面裸奔。分工：NestJS 管 `/api`、nginx 管页面与静态资源，`deploy/nginx.conf` 已配 `X-Content-Type-Options` / `X-Frame-Options` / `Referrer-Policy` / `CSP`。**CSP 与 HSTS 必须按 HTTP/HTTPS 分流**：默认「内网 IP + 80 纯 HTTP」部署下**不得**发 HSTS 或 CSP 的 `upgrade-insecure-requests`（浏览器会把同源子资源升级到 https://，而这台机器没有 TLS → 整站加载失败）。公网 + TLS 时置 `HTTPS_ENABLED=true`，并同步解开 nginx 里的 HSTS 注释与 CSP 末尾的 upgrade 指令——**两侧同时开**，避免半开状态

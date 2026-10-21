@@ -7,17 +7,32 @@
 ## 一、首次上线 checklist（按序）
 
 1. **准备配置**：仓库根目录 `cp .env.example .env`，修改：
-   - `POSTGRES_PASSWORD`：强口令
+   - `POSTGRES_PASSWORD`：强口令（建库/superuser）
+   - `BUTLER_APP_PASSWORD` / `BUTLER_MIGRATE_PASSWORD`：两个强口令（应用账号 / 迁移账号）
    - `JWT_SECRET`：随机 ≥16 字符（如 `openssl rand -hex 32`）
+   - `HTTPS_ENABLED`：内网 HTTP 部署保持 `false`
 2. **构建并启动**：`docker compose up -d --build`
    - server 容器启动前自动执行 `prisma migrate deploy`（建全量表结构）
-3. **系统初始化**（角色/管理员/预置单位，幂等可重复执行）：
+3. **设置数据库账号口令**（迁移只建了角色、未设口令，首次必做）：
    ```
-   docker compose exec server pnpm exec tsx prisma/seed.ts
+   docker compose exec postgres psql -U butler -d butler \
+     -c "ALTER ROLE butler_app PASSWORD '$BUTLER_APP_PASSWORD'" \
+     -c "ALTER ROLE butler_migrate PASSWORD '$BUTLER_MIGRATE_PASSWORD'"
+   ```
+   ⚠️ compose 里 `DATABASE_URL` 已指向 `butler_app`，**跳过这步应用会连不上库**。
+4. **验证只增表约束真实生效**（应返回 `permission denied`）：
+   ```
+   docker compose exec postgres psql -U butler_app -d butler \
+     -c "DELETE FROM operation_logs WHERE id=1"
+   ```
+   若这条**删除成功**，说明应用仍在用 superuser 或属主账号，约束未生效，须回查第 3 步。
+5. **系统初始化**（角色/管理员/预置单位，幂等可重复执行）：
+   ```
+   docker compose exec -e DATABASE_URL="$MIGRATE_DATABASE_URL" server pnpm exec tsx prisma/seed.ts
    ```
    初始管理员 `admin / admin123456`，**首次登录强制改密**。
-4. **修改 admin 密码**（登录后按引导修改，或登录页改密）。
-5. **录入期初数据**：Excel 批量导入商品（含期初库存）；客户期初欠款在资金域录入（opening_debts，见 REQUIREMENTS 3.5）；供应商不建档、无供应商期初。
+6. **修改 admin 密码**（登录后按引导修改，或登录页改密）。
+7. **录入期初数据**：Excel 批量导入商品（含期初库存）；客户期初欠款在资金域录入（opening_debts，见 REQUIREMENTS 3.5）；供应商不建档、无供应商期初。
 6. **验证备份 cron 生效**（见下节）：手动触发一次，确认 `backups/` 出现当日文件。
 
 ## 二、每日自动备份

@@ -416,6 +416,16 @@
 
 ## 后端与工程
 
+**79 文档承诺的「数据库层不可篡改」从未实现——superuser 与表属主双重绕过 ACL（2026-10-21 审计实测）**
+
+- 症状：`REQUIREMENTS` 第 6 节 B4 写着只增表「应用层 + 数据库账号不授予 UPDATE/DELETE 权限（双重保证）」，但实测 `butler` 对 `operation_logs`/`inventory_records` 的 DELETE/UPDATE/TRUNCATE 全为 `true`，全仓迁移里 `GRANT`/`REVOKE` 出现 0 次。审计日志的"不可篡改"实际只有应用层自觉
+- 根因（两条都反直觉，必须一起理解）：
+  1. **superuser 绕过一切 ACL**——`REVOKE DELETE ON operation_logs FROM butler` 之后 `has_table_privilege` 仍返回 `true`（实测）。所以"只加 REVOKE"是假动作
+  2. **表属主同样绕过 ACL**——即便降了 superuser，只要它还是表属主就依然能 DELETE（实测：属主 `DELETE 0` 成功、非属主 `permission denied`）。而 `POSTGRES_USER` 建的库，所有表默认都归它
+- 处置：唯一有效形态 = **应用用非属主普通角色连接**。迁移 `20261021080000_append_only_grants` 建 `butler_app`（只增表仅 SELECT/INSERT）与 `butler_migrate`（属主+DDL），把两张表属主转给后者，并配 `ALTER DEFAULT PRIVILEGES` 兜未来新表；部署侧把 `DATABASE_URL` 指向 `butler_app`、迁移用 `MIGRATE_DATABASE_URL`
+- 验证姿势：**不要信 `has_table_privilege`**（属主/superuser 下恒 true），要用真实连接执行 `DELETE FROM operation_logs WHERE id=1` 看是否 `permission denied`
+- 教训：**"角色权限"与"属主身份"是两套机制**，Superuser / Owner / ACL 三层里前两层都盖过 ACL。写安全承诺前先实测一遍——这条承诺在文档里躺了很久，一直是假的
+
 **77 请求体默认上限 100KB 卡死「契约允许 1000 行」的导入，且超限被误报成 500（2026-10-21 审计实测）**
 
 - 症状：商品 Excel 导入约 480 行以上必失败，用户看到「系统繁忙」（500），运维日志里是一条 `PayloadTooLargeError` + 错误级堆栈
