@@ -12,6 +12,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError, ProColumn, ProRow, ProSuggest } from '@/components/ui/pro-table';
 import { productSuggest } from '@/components/domain/product-suggest';
 import { purchaseApi } from '@/api/purchase';
+import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import type { PurchaseDto } from '@butler/api-contracts';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
@@ -175,12 +176,19 @@ watch(editDetail, (d) => {
 
 const cellErrors = ref<ProCellError[]>([]);
 
+// 幂等键（2026-10-21 审计加固）：新建进货单的一次提交意图一个键，重试沿用 → 只入库一次
+const submitIntent = ref<SubmitIntent | null>(null);
+
 const saveMutate = useMutation({
-  mutationFn: (input: Record<string, unknown>) =>
-    editId.value != null
-      ? purchaseApi.purchaseUpdate({ ...(input as object), id: editId.value, expectedVersion: expectedVersion.value! } as never)
-      : purchaseApi.purchaseCreate(input as never),
+  mutationFn: (input: Record<string, unknown>) => {
+    if (editId.value != null) {
+      return purchaseApi.purchaseUpdate({ ...(input as object), id: editId.value, expectedVersion: expectedVersion.value! } as never);
+    }
+    if (!submitIntent.value) submitIntent.value = newSubmitIntent();
+    return purchaseApi.purchaseCreate(input as never, { idempotencyKey: submitIntent.value.key });
+  },
   onSuccess: (d: PurchaseDto) => {
+    submitIntent.value = null; // 成功后作废本次意图，下次保存用新键
     void queryClient.invalidateQueries({ queryKey: ['purchase'] });
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     toastSuccess(editId.value != null ? `已保存 ${d.orderNo}` : `已入库 ${d.orderNo}，金额 ${money(d.totalAmount)}`);
@@ -335,3 +343,4 @@ async function onSave(keepHere: boolean) {
     </div>
   </div>
 </template>
+

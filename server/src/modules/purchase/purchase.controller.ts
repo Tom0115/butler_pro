@@ -15,6 +15,7 @@ import {
   type PurchaseUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PurchaseService } from './purchase.service.js';
@@ -41,6 +42,7 @@ export class PurchaseController {
   }
 
   @Post('create')
+  @Idempotent()
   @RequirePermissions('purchase.manage')
   purchaseCreate(
     @Body(new ZodValidationPipe(PurchaseCreateSchema)) dto: PurchaseCreateDto,
@@ -79,3 +81,5 @@ export class PurchaseController {
     return this.purchase.lastPrice(query);
   }
 }
+
+

@@ -12,7 +12,9 @@
     "probe:tz": "node --import tsx scripts/time-boundary-probe.ts",
     "probe:lock": "node --import tsx scripts/optimistic-lock-probe.ts",
     "probe:time": "node --import tsx scripts/timestamp-order-probe.ts",
-    "probe:orderno": "node --import tsx scripts/order-no-probe.ts"
+    "probe:orderno": "node --import tsx scripts/order-no-probe.ts",
+    "probe:ratelimit": "node --import tsx scripts/rate-limit-probe.ts",
+    "probe:idempotency": "node --import tsx scripts/idempotency-probe.ts"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",
@@ -44,4 +46,5 @@
     "typescript": "^5.9.3"
   }
 }
+
 

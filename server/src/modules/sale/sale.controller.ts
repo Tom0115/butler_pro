@@ -29,6 +29,7 @@ import {
   type SalesUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { SaleService } from './sale.service.js';
@@ -77,7 +78,11 @@ export class SaleController {
     return this.sale.detail(dto.id);
   }
 
+  // 幂等保护（2026-10-21 审计加固）：开单是"会产生库存流水与应收"的写操作，
+  // 必须防手抖双击/网络重放/客户端重试导致的双单。客户端每次提交意图生成一个
+  // X-Idempotency-Key，重试沿用同一个 → 重复请求回放首次响应。
   @Post('create')
+  @Idempotent()
   @RequirePermissions('sale.pos')
   salesCreate(
     @Body(new ZodValidationPipe(SalesCreateSchema)) dto: SalesCreateDto,
@@ -182,6 +187,7 @@ export class SaleController {
   }
 
   @Post('return/create')
+  @Idempotent()
   @RequirePermissions('sale.pos')
   saleReturnCreate(
     @Body(new ZodValidationPipe(SaleReturnCreateSchema)) dto: SaleReturnCreateDto,
@@ -226,3 +232,4 @@ export class SaleController {
     return this.saleReturn.markPrinted(dto.id);
   }
 }
+

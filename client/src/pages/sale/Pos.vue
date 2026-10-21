@@ -10,6 +10,7 @@ import { registerTabGuard } from '@/composables/tab-guard';
 import type { SaleHoldDetailDto } from '@butler/api-contracts';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
+import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import { isEffectiveLine, normTax, saleCellMarks, saleItemsOf, useSaleLines } from './line/use-sale-lines';
 import { posLineColumns } from './pos/pos-line-columns';
 import { useSaleSuggests } from './line/sale-suggests';
@@ -142,6 +143,10 @@ const continueAfterSave = ref(localStorage.getItem('butler-pos-continue-save') =
 watch(continueAfterSave, (v) => localStorage.setItem('butler-pos-continue-save', v ? '1' : '0'));
 let printWindow: Window | null = null;
 
+// 幂等键（2026-10-21 审计加固）：一次"提交意图"一个键，失败重试沿用同一个，
+// 成功后清空 —— 保证服务端只建一张单；下一次开单会拿到新键。
+const submitIntent = ref<SubmitIntent | null>(null);
+
 const submitMut = useMutation({
   mutationFn: (_vars: { print: boolean }) => {
     const body = {
@@ -152,11 +157,17 @@ const submitMut = useMutation({
       items: saleItemsOf(filled.value),
       settlement: pay.customerId == null ? 'cash' : settlement.value,
     };
+    // 幂等键（2026-10-21 审计加固）：一次"提交意图"一个键，重试沿用同一个——
+    // 服务端保证只建一张单。键在 mutationFn 内按需生成并缓存到本次意图变量，
+    // 重试（同一次调用）不会换键。
+    if (!submitIntent.value) submitIntent.value = newSubmitIntent();
     return sourceMode.value === 'edit'
       ? salesApi.salesUpdate({ ...body, id: sourceId.value!, expectedVersion: expectedVersion.value! })
-      : salesApi.salesCreate(body);
+      : salesApi.salesCreate(body, { idempotencyKey: submitIntent.value.key });
   },
   onSuccess: (data, vars) => {
+    // 提交成功：作废本次幂等意图（下一次开单必须用新键，否则会回放本次响应）
+    submitIntent.value = null;
     void queryClient.invalidateQueries({ queryKey: ['sale'] });
     if (sourceMode.value === 'edit') {
       toastSuccess(`已保存修改（${data.orderNo}，库存已冲正重出）`);

@@ -2,6 +2,7 @@ import axios from 'axios';
 import { ERR, type ApiResponse } from '@butler/api-contracts';
 import { useAuthStore } from '@/store/auth';
 import { toastError } from './toast';
+import { IDEMPOTENCY_HEADER } from './idempotency';
 
 /** 类型化请求实例（frontend.md 请求封装：token 注入 / 唯一弹点 / 401 跳登录） */
 export const http = axios.create({
@@ -9,6 +10,15 @@ export const http = axios.create({
   timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 });
+
+/**
+ * 带幂等键的请求配置（2026-10-21 审计加固）。
+ * 调用方在"提交意图"开始时用 `newSubmitIntent()` 拿键，本次提交的所有重试沿用同一个。
+ * 服务端据此保证「同一次请求只生效一次」——重复请求回放首次响应。
+ */
+export function withIdempotency(key: string) {
+  return { headers: { [IDEMPOTENCY_HEADER]: key } };
+}
 
 /** 请求错误：拦截器解析后的结构化错误 */
 export class RequestError extends Error {

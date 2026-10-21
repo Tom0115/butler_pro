@@ -21,6 +21,7 @@ import {
   type StocktakeSaveActualDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { InventoryService } from './inventory.service.js';
@@ -65,6 +66,7 @@ export class InventoryController {
   }
 
   @Post('stocktake/create')
+  @Idempotent()
   @RequirePermissions('inventory.stocktake')
   stocktakeCreate(
     @Body(new ZodValidationPipe(StocktakeCreateSchema)) dto: StocktakeCreateDto,
@@ -105,6 +107,7 @@ export class InventoryController {
   }
 
   @Post('adjust/create')
+  @Idempotent()
   @RequirePermissions('inventory.adjust')
   adjustCreate(
     @Body(new ZodValidationPipe(InventoryAdjustCreateSchema)) dto: InventoryAdjustCreateDto,
@@ -114,3 +117,5 @@ export class InventoryController {
     return this.adjust.create(dto, operator, req.ip ?? '');
   }
 }
+
+

@@ -58,3 +58,7 @@ jobs:
       - run: pnpm probe:time
       # 单号并发探针（坑 80）：24 并发取号全部成功 + 单号唯一 + 零残留
       - run: pnpm probe:orderno
+      # 登录限流探针（坑 81）：跨连接共享（多实例）+ 并发不丢计数 + 窗口重置 + 过期清理
+      - run: pnpm probe:ratelimit
+      # 幂等键探针（坑 82）：并发原子占位 + 响应回放 + scope 隔离 + 过期清理
+      - run: pnpm probe:idempotency

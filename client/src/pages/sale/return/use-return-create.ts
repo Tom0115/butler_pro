@@ -10,6 +10,7 @@ import { registerTabGuard } from '@/composables/tab-guard';
 import { dialog, toastInfo, toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
+import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import { makeReturnLine, returnCellMarks, returnItemsOf, type ReturnLine } from './use-return-lines';
 
 export interface ReturnCreateContext {
@@ -161,6 +162,8 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     { immediate: true },
   );
 
+  // 幂等键（2026-10-21 审计加固）：新建退货单的一次提交意图一个键，成功后作废
+  const submitIntent = ref<SubmitIntent | null>(null);
   const editTarget = ref<{ id: number; returnNo: string; version: number } | null>(null);
 
   function applyReturnDetail(d: Awaited<ReturnType<typeof saleReturnApi.saleReturnDetail>>) {
@@ -229,6 +232,10 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
 
   const submitMut = useMutation({
     mutationFn: (vars: { print: boolean; confirmOverReturn: boolean }) => {
+      // 幂等键：新建退货单时首次进入本意图即生成，失败重试沿用同一个
+      if (sourceMode.value !== 'edit' && !submitIntent.value) {
+        submitIntent.value = newSubmitIntent();
+      }
       const common = {
         customerId: customerId.value,
         returnDate: returnDate.value,
@@ -244,12 +251,18 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
           ...common,
         });
       }
-      return saleReturnApi.saleReturnCreate({
-        salesOrderId: salesOrderId.value,
-        ...common,
-      });
+      return saleReturnApi.saleReturnCreate(
+        {
+          salesOrderId: salesOrderId.value,
+          ...common,
+        },
+        // 幂等键（2026-10-21 审计加固）：一次提交意图一个键，重试沿用 → 服务端只建一张单
+        { idempotencyKey: submitIntent.value!.key },
+      );
     },
     onSuccess: (data, vars) => {
+      // 提交成功：作废本次幂等意图（下一次退货必须用新键，否则会回放本次响应）
+      submitIntent.value = null;
       void queryClient.invalidateQueries({ queryKey: ['sale'] });
       void queryClient.invalidateQueries({ queryKey: ['product'] });
       if (sourceMode.value === 'edit') {
@@ -377,3 +390,4 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     clearAll,
   };
 }
+

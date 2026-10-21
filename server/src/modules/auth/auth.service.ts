@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ERR, LOG_ACTIONS, LOG_MODULES, USER_STATUS, WEAK_PASSWORDS } from '@butler/api-contracts';
 import type { UserInfo } from '@butler/api-contracts';
@@ -10,31 +10,59 @@ import { logger } from '../../common/logger/index.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from './auth.decorators.js';
 import { LoginRateLimiter } from '../../common/security/login-rate-limiter.js';
+import { DbRateLimitStore } from '../../common/security/db-rate-limit-store.js';
 
 const JWT_EXPIRES = '7d';
 
 /** 登录限流：同 IP 15 分钟内最多 10 次失败（存储与淘汰策略见 login-rate-limiter.ts） */
 const MAX_FAILS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
-/** 条目硬上限：超出按最早窗口强制淘汰（内存永不无界增长） */
-const MAX_MAP_ENTRIES = 10_000;
+/** 过期限流记录的清理周期（1 小时） */
+const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 
 @Injectable()
-export class AuthService {
-  private readonly limiter = new LoginRateLimiter({
-    maxFails: MAX_FAILS,
-    windowMs: WINDOW_MS,
-    maxEntries: MAX_MAP_ENTRIES,
-  });
+export class AuthService implements OnModuleInit, OnModuleDestroy {
+  private readonly limiter: LoginRateLimiter;
+  private cleanupTimer?: NodeJS.Timeout;
+  /** 上次清理时间：登录路径上顺带清理，避免每次登录都扫表 */
+  private lastCleanupAt = 0;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly opLog: OperationLogService,
-  ) {}
+  ) {
+    // 存储落库（2026-10-21 审计加固）：重启不清零、多实例共享。
+    // 在构造函数里建而不是字段初始化，因为要注入 prisma。
+    this.limiter = new LoginRateLimiter({
+      maxFails: MAX_FAILS,
+      windowMs: WINDOW_MS,
+      store: new DbRateLimitStore(this.prisma),
+    });
+  }
+
+  /**
+   * 定期清理过期限流行（2026-10-21）：落库后表会持续增长，必须有过期回收。
+   * 用 unref 的定时器（不阻止进程退出），每小时一次；失败只记 warn 不影响服务。
+   */
+  onModuleInit(): void {
+    this.cleanupTimer = setInterval(() => {
+      void this.limiter
+        .cleanupExpired()
+        .then((n) => {
+          if (n > 0) logger.info(`清理过期登录限流记录 ${n} 条`);
+        })
+        .catch((e) => logger.warn(`清理登录限流记录失败: ${e instanceof Error ? e.message : String(e)}`));
+    }, CLEANUP_INTERVAL_MS);
+    this.cleanupTimer.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.cleanupTimer) clearInterval(this.cleanupTimer);
+  }
 
   async login(username: string, password: string, ip: string) {
-    this.assertNotRateLimited(ip);
+    await this.assertNotRateLimited(ip);
 
     const user = await this.prisma.user.findUnique({
       where: { username },
@@ -45,7 +73,7 @@ export class AuthService {
         ? await passwordCrypto.compare(password, user.passwordHash)
         : false;
     if (!user || !valid) {
-      this.limiter.recordFailure(ip);
+      await this.limiter.recordFailure(ip);
       await this.opLog.log({
         userId: user?.id ?? null,
         username,
@@ -57,7 +85,7 @@ export class AuthService {
       throw new BizException(ERR.AUTH.BAD_CREDENTIALS, '用户名或密码错误');
     }
 
-    this.limiter.reset(ip);
+    await this.limiter.reset(ip);
     // 收尾记账容忍竞态：用户恰好此刻被停用/删除时跳过记账（不抛错影响登录结果）
     await this.prisma.user
       .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
@@ -179,8 +207,8 @@ export class AuthService {
     };
   }
 
-  private assertNotRateLimited(ip: string) {
-    if (this.limiter.isLimited(ip)) {
+  private async assertNotRateLimited(ip: string): Promise<void> {
+    if (await this.limiter.isLimited(ip)) {
       throw new BizException(
         ERR.AUTH.TOO_MANY_ATTEMPTS,
         '尝试次数过多，请 15 分钟后再试',
@@ -188,3 +216,5 @@ export class AuthService {
     }
   }
 }
+
+

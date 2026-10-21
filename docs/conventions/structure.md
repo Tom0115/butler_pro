@@ -33,12 +33,15 @@ pnpm test             # 各包单测（server 用 node --test，api-contracts �
 ### 质量门禁与真库探针（需 dev PG 在线）
 
 ```bash
-pnpm test:tz    # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=UTC，期望值逐字节一致）
-pnpm probe:tz   # 真库日界探针：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
-pnpm probe:lock # 真库并发探针：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
-pnpm probe:time # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）
-pnpm ci         # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
-                #            → test:tz → probe:tz → probe:lock → probe:time（推库前必跑）
+pnpm test:tz            # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=UTC，期望值逐字节一致）
+pnpm probe:tz           # 真库日界：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
+pnpm probe:lock         # 真库并发：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
+pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）
+pnpm probe:orderno      # 真库单号并发：24 并发取号全成功 + 单号唯一 + 零残留（坑 80）
+pnpm probe:ratelimit    # 真库登录限流：跨连接共享 + 并发不丢计数 + 窗口重置（坑 81）
+pnpm probe:idempotency  # 真库幂等键：并发原子占位 + 响应回放 + scope 隔离（坑 82）
+pnpm ci                 # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
+                        #            → test:tz → 上述 6 个探针（推库前必跑）
 ```
 
 ### e2e 护栏族

@@ -23,6 +23,7 @@ import {
   type PaymentUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { FundService } from './fund.service.js';
@@ -38,6 +39,7 @@ export class FundController {
   constructor(private readonly fund: FundService) {}
 
   @Post('payment/create')
+  @Idempotent()
   @RequirePermissions('fund.manage')
   paymentCreate(
     @Body(new ZodValidationPipe(PaymentCreateSchema)) dto: PaymentCreateDto,
@@ -92,6 +94,7 @@ export class FundController {
   }
 
   @Post('opening/create')
+  @Idempotent()
   @RequirePermissions('fund.opening')
   openingCreate(
     @Body(new ZodValidationPipe(OpeningDebtCreateSchema)) dto: OpeningDebtCreateDto,
@@ -117,3 +120,5 @@ export class FundController {
     return this.fund.openingList(query);
   }
 }
+
+

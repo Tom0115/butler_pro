@@ -39,9 +39,7 @@
 ## 命令速查
 
 ```bash
-pnpm dev      # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
-pnpm lint     # 全 workspace lint（提交前必跑）
-pnpm ci       # 全量门禁（推库前必跑；含真库探针，需 dev PG 在线）
+pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；ci 全量门禁（含真库探针，需 dev PG）
 ```
 
 **完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见
@@ -104,13 +102,14 @@ pnpm ci       # 全量门禁（推库前必跑；含真库探针，需 dev PG �
 - ⑦ Vite 预构建缓存陈旧 → 新端点 undefined
 
 **后端与工程**
+- 82 「防重复提交」只靠前端置灰=体验层概率防重，不是契约保证（绕过 UI/响应丢失重试必产生双单）→ 服务端 `X-Idempotency-Key` + `(scope,key)` 原子占位（Guard 非 Interceptor、`ON CONFLICT DO NOTHING` 非先查后插）
+- 81 限流/配额/计数状态放内存 → 重启清零、多实例各算各的；落库且 `increment` 用单条原子 SQL（读-改-写并发丢计数=悄悄放宽阈值）
 - 80 单号 `MAX+1` 并发撞号重试不足（原 3 次无退避，10 并发 6 个误报"数据冲突"）→ 走 `retryOnOrderNoConflict`（10 次+退避抖动）；`$executeRaw` 冲突抛 P2010、仅 ORM create 抛 P2002，写路径必须走 ORM
 - 79 只增表的"数据库层不可篡改"：superuser 与**表属主**都绕过 ACL（REVOKE 后 has_table_privilege 仍 true）→ 唯一有效形态是应用用**非属主普通角色**连接；验证要用真实 DELETE 试权限，不信 has_table_privilege
 - 77 框架默认与业务契约的隐含假设打架（body 默认 100KB vs 导入契约 1000 行）→ 批量端点先对齐两侧上限；非 HttpException 的 HTTP 风格错误（http-errors 的 413）按 `status` 属性识别，不按类型
 - 78 安全头只加在 NestJS，生产页面（nginx 直接托管）仍裸奔；且 HTTP 站点发 CSP `upgrade-insecure-requests`/HSTS 会让子资源被升级到不存在的 https:// → 两侧都配、按 `HTTPS_ENABLED` 分流
-- 76 同一事务的两个时刻列取时点不同源（一个 DB `now()`、一个 JS `new Date()`）→ `completed_at` 早于 `created_at` 1~19ms；同一时刻多列要么都交 DB `transaction_timestamp()`、要么都传同一个 Date
-- 74 乐观锁令牌用秒级 updated_at 渲染串 → 同秒两次编辑都"成功"、后写覆盖前写；令牌用 `version` 整型列 + CAS（`where:{id,version}` + `version:{increment:1}`），时间戳只做展示
-- 75 日期入参只校验字形不校验日历 → `'2026-02-31'` 在 JS 里宽松进位成 3/3（静默改日）、在 raw SQL 里 500；`dateString` 已带日历 refine、`parseDate`/`beijingDayStart` 已带守卫，新端点直接用 dateString
+- 76/74 时刻列与并发令牌：同一事务多列取时点须同源（都交 DB `transaction_timestamp()` 或都传同一 Date）；乐观锁令牌禁用秒级 `updated_at` 渲染串，用 `version` 整型 + CAS
+- 75 日期入参只校验字形不校验日历 → `'2026-02-31'` 在 JS 里宽松进位成 3/3（静默改日）、raw SQL 里 500；新端点直接用 `dateString`（已含日历 refine）
 - 73 Prisma Date 参数是不带偏移的 UTC 墙钟文本，timestamptz 列按会话时区解释（非 UTC 即错 8h）→ 会话时区三层钉死（compose command / 连接参数 options / 启动断言非 UTC 拒启）；raw SQL 用 ISO 带 Z 串 + ::timestamptz、禁 ::timestamp；ALTER timestamp→timestamptz 必带 USING AT TIME ZONE 'UTC'
 - 64 可负字段误配非负 canonical 校验（金额/数量同理）→ 一条负值记录让整个列表 zod parse 失败静默空表（只炸读端）→ 金额用 signedMoneySchema/DtoSchema、数量用 quantitySchema/DtoSchema
 - ㊻ 订单级金额与明细 join 聚合扇出重复计数 → 两类聚合各用标量子查询分开

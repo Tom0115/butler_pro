@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { InventoryAdjustReason, StockItemDto } from '@butler/api-contracts';
 import { INVENTORY_ADJUST_REASON_OPTIONS, INVENTORY_ADJUST_REASONS } from '@butler/api-contracts';
 import { inventoryAdjustApi } from '@/api/inventory';
+import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import { cmpMoney, moneyText, sumText } from '@/utils/money';
@@ -125,20 +126,28 @@ const afterDir = computed(() => cmpMoney(afterQty.value, props.target?.row.qty ?
 
 // ---------------- 提交 ----------------
 const queryClient = useQueryClient();
+// 幂等键（2026-10-21 审计加固）：一次调整意图一个键，重试沿用 → 只调一次库存
+const submitIntent = ref<SubmitIntent | null>(null);
 const { mutateAsync: adjustAsync, isPending: submitting } = useMutation({
   mutationFn: (values: {
     productId: number;
     changeQty: string;
     reason: InventoryAdjustReason;
     remark: string | null;
-  }) =>
-    inventoryAdjustApi.adjustCreate({
-      productId: values.productId,
-      changeQty: values.changeQty,
-      reason: values.reason,
-      remark: values.remark,
-    }),
+  }) => {
+    if (!submitIntent.value) submitIntent.value = newSubmitIntent();
+    return inventoryAdjustApi.adjustCreate(
+      {
+        productId: values.productId,
+        changeQty: values.changeQty,
+        reason: values.reason,
+        remark: values.remark,
+      },
+      { idempotencyKey: submitIntent.value.key },
+    );
+  },
   onSuccess: ({ afterQty: after }) => {
+    submitIntent.value = null; // 成功即作废，下次调整用新键
     toastSuccess(`已调整，调整后库存 ${after}`);
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
@@ -375,3 +384,4 @@ function submit() {
   cursor: default;
 }
 </style>
+

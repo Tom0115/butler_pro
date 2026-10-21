@@ -15,6 +15,7 @@ import { FundModule } from './modules/fund/fund.module.js';
 import { ReportModule } from './modules/report/report.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard.js';
+import { IdempotencyGuard } from './common/idempotency/idempotency.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
 
 @Module({
@@ -35,7 +36,10 @@ import { HealthController } from './modules/health/health.controller.js';
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    // 幂等守卫排在鉴权之后：先确认身份再占位，避免匿名请求刷满 idempotency_keys
+    { provide: APP_GUARD, useClass: IdempotencyGuard },
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
   ],
 })
 export class AppModule {}
+
