@@ -1,6 +1,10 @@
 # 部署约定
 
 - **Docker Compose** 三服务：`postgres`（数据卷持久化）+ `server`（NestJS，`prisma migrate deploy` 后启动）+ `nginx`（托管 client 静态文件，`/api` 反代到 server）；对外仅暴露 80/443
+- **镜像已实测可构建（2026-10-22 审计）**：此前 `client/Dockerfile` 在 Vue 迁移提交里被误删（compose 仍引用 → `docker compose build` 直接失败）；server 镜像缺 `tsconfig.base.json` / 缺 `prisma generate` / 缺 `prisma.config.ts` / seed 引用源码树——四处叠加导致**生产镜像从未构建成功过**（本机有生成物所以本地能过）。现全部修复，并跑通 `docker compose up` 三容器健康 + 登录 + 写操作 + seed + 只增表拒绝的全链路
+- **首装"角色鸡生蛋"（2026-10-22）**：`butler_app`/`butler_migrate` 由迁移 `20261021080000` 创建，而 `migrate deploy` 又要用它们连库。CMD 故分两步：先用超级用户（`POSTGRES_PASSWORD`）跑一次建角色，再用 `butler_migrate` 校验；后者认证失败时打印"请执行 DEPLOY.md 第 3 步"而非静默崩溃
+- **非 root 运行（2026-10-22）**：server 以 `node`(1000)、nginx 以 `nginx`(101, nginx-unprivileged) 运行，容器内无 root 进程。nginx 因此监听 **8080**，compose 映射 80→8080
+- **请求级超时（2026-10-22）**：`TimeoutInterceptor` 45s（> Prisma `statement_timeout` 30s，避免把"单条 SQL 慢"误报成"整请求超时"），超时转 `SYSTEM_REQUEST_TIMEOUT` 业务码
 - **环境变量**（.env，不进仓库）：`DATABASE_URL`（应用运行时，用 `butler_app`）、`MIGRATE_DATABASE_URL`（仅迁移/备份用 `butler_migrate`）、`JWT_SECRET`、`POSTGRES_PASSWORD`、`PORT`、`HTTPS_ENABLED`（站点是否走 TLS，默认 false）；dev/prod 各一份
 - **只增表的数据级不可篡改（2026-10-21 审计加固，兑现 B4 的"双重保证"）**：`operation_logs` / `inventory_records` 除应用层禁改外，**数据库层也禁止** UPDATE/DELETE/TRUNCATE。三个前提必须理解：① `butler` 是 superuser，**superuser 无条件绕过 ACL**（实测 REVOKE 后 `has_table_privilege` 仍 true）；② **表属主同样绕过 ACL**（实测属主 DELETE 成功、非属主被拒）；③ 所以唯一有效形态 = **应用用非属主的普通角色 `butler_app` 连接**，属主保留给迁移账号。迁移 `20261021080000_append_only_grants` 已把两张表属主转给 `butler_migrate` 并授好权限
   - 部署侧必须做：`ALTER ROLE butler_app PASSWORD '<强口令>'` + `ALTER ROLE butler_migrate PASSWORD '<强口令>'`，并把 `DATABASE_URL` 指向 `butler_app`、迁移命令用 `MIGRATE_DATABASE_URL`

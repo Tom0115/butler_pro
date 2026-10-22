@@ -34,6 +34,8 @@ export const ERR = {
     // 框架层 HttpException 的协议化出口（全局过滤器引用，禁止散写字面量）
     ROUTE_NOT_FOUND: 'SYSTEM_ROUTE_NOT_FOUND',
     REQUEST_INVALID: 'SYSTEM_REQUEST_INVALID',
+    // 请求处理超时（TimeoutInterceptor，2026-10-22）：整条请求超过上限
+    REQUEST_TIMEOUT: 'SYSTEM_REQUEST_TIMEOUT',
   },
   VALIDATION: {
     FAILED: 'VALIDATION_FAILED',

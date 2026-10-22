@@ -12,12 +12,20 @@
    - `JWT_SECRET`：随机 ≥16 字符（如 `openssl rand -hex 32`）
    - `HTTPS_ENABLED`：内网 HTTP 部署保持 `false`
 2. **构建并启动**：`docker compose up -d --build`
-   - server 容器启动前自动执行 `prisma migrate deploy`（建全量表结构）
-3. **设置数据库账号口令**（迁移只建了角色、未设口令，首次必做）：
+   - server 容器启动时**先用超级用户跑 `prisma migrate deploy`**（建全部表，并创建
+     `butler_app` / `butler_migrate` 两个业务角色），再校验业务账号连接、最后启动应用。
+   - ⚠️ **全新库首次启动时 server 会停在 unhealthy** 并打印：
+     `[FATAL] butler_migrate 无法连接。请在宿主机执行 DEPLOY.md 第 3 步`
+     ——这是**正常的**：角色刚由迁移创建、还没有口令。执行第 3 步设完口令后
+     `docker compose up -d` 即可（迁移幂等，不会重复建表）。
+   - 为什么不能一步到位：创建角色的 SQL 就在迁移里，而迁移本身要连库——
+     全新库上这两个角色都还不存在，只能先用超级用户跑一遍。
+3. **设置数据库账号口令**（首次必做；上面的 FATAL 就是等你做这一步）：
    ```
    docker compose exec postgres psql -U butler -d butler \
      -c "ALTER ROLE butler_app PASSWORD '$BUTLER_APP_PASSWORD'" \
      -c "ALTER ROLE butler_migrate PASSWORD '$BUTLER_MIGRATE_PASSWORD'"
+   docker compose up -d        # 让 server 重启并走完 migrate 校验
    ```
    ⚠️ compose 里 `DATABASE_URL` 已指向 `butler_app`，**跳过这步应用会连不上库**。
 4. **验证只增表约束真实生效**（应返回 `permission denied`）：
@@ -31,6 +39,8 @@
    docker compose exec -e DATABASE_URL="$MIGRATE_DATABASE_URL" server pnpm exec tsx prisma/seed.ts
    ```
    初始管理员 `admin / admin123456`，**首次登录强制改密**。
+   - 该命令已在 2026-10-22 实测通过（生产镜像内执行）。原镜像缺 `server/src/generated`
+     与 seed 依赖的编译产物，会报 MODULE_NOT_FOUND —— 已修（Dockerfile 补 COPY）。
 6. **修改 admin 密码**（登录后按引导修改，或登录页改密）。
 7. **录入期初数据**：Excel 批量导入商品（含期初库存）；客户期初欠款在资金域录入（opening_debts，见 REQUIREMENTS 3.5）；供应商不建档、无供应商期初。
 8. **验证备份 cron 生效**（见下节）：手动触发一次，确认 `backups/` 出现当日文件。

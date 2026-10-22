@@ -53,6 +53,8 @@ jobs:
       # 包级单测（money-core 十进制运算 / api-contracts 契约校验）：test:tz 只跑 server，
       # 这两个包的测试曾长期不在门禁内（2026-10-21 补）
       - run: pnpm test:packages
+      # 前端金额镜像层对拍（2026-10-22 补）：断言 client/src/utils/money.ts 与内核逐分一致
+      - run: pnpm test:client
       - run: pnpm test:tz
       - run: pnpm probe:tz
       # 并发锁探针（坑 74）：version CAS 互斥 + 秒级令牌反例 + 真实模型 P2025
@@ -65,3 +67,8 @@ jobs:
       - run: pnpm probe:ratelimit
       # 幂等键探针（坑 82）：并发原子占位 + 响应回放 + scope 隔离 + 过期清理
       - run: pnpm probe:idempotency
+      # 库存并发探针（坑 91）：首插不撞唯一键 + 单 draft 由 DB 互斥
+      - run: pnpm probe:inventory
+      # 对账十式（金额正确性门禁）：任一恒等式有差异即非 0 退出
+      - run: pnpm reconcile:check
+      - run: pnpm reconcile

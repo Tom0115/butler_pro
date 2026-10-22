@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import configuration from './config/configuration.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
+import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor.js';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter.js';
 import { PrismaModule } from './modules/prisma/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -33,6 +34,9 @@ import { HealthController } from './modules/health/health.controller.js';
   ],
   controllers: [HealthController],
   providers: [
+    // 执行顺序 = 注册顺序：Timeout 先于 Response。
+    // Timeout 在外层，才能把「handler 卡死」也纳入计时（Response 只负责包装响应体）。
+    { provide: APP_INTERCEPTOR, useClass: TimeoutInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },

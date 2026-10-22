@@ -69,6 +69,17 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
         return;
       }
+      if (status === HttpStatus.REQUEST_TIMEOUT) {
+        // TimeoutInterceptor 抛出的超时：接口协议仍是 HTTP 200 + 业务码（与验证/业务错
+        // 一致），让前端走统一的错误提示路径，而不是撞 500"系统繁忙"。
+        logger.warn(`请求超时: ${exception.message}`);
+        res.status(HttpStatus.OK).json({
+          code: ERR.SYSTEM.REQUEST_TIMEOUT,
+          message: '请求处理超时，请稍后重试；若反复出现请联系管理员',
+          data: null,
+        });
+        return;
+      }
       if (status !== HttpStatus.INTERNAL_SERVER_ERROR) {
         // 404 等框架层 HttpException：保留状态码，透出可读信息
         const payload = exception.getResponse();

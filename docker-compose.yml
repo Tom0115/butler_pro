@@ -32,6 +32,11 @@ services:
       DATABASE_URL: postgresql://butler_app:${BUTLER_APP_PASSWORD:?请在 .env 配置 BUTLER_APP_PASSWORD}@postgres:5432/butler?schema=public
       # 迁移/种子专用（butler_migrate，是两张只增表的属主）；Dockerfile 的启动命令用它
       MIGRATE_DATABASE_URL: postgresql://butler_migrate:${BUTLER_MIGRATE_PASSWORD:?请在 .env 配置 BUTLER_MIGRATE_PASSWORD}@postgres:5432/butler?schema=public
+      # 2026-10-22 审计（P0，鸡生蛋）：首次部署时 butler_app/butler_migrate 角色由迁移
+      # 20261021080000 创建，而迁移需要先能连库——全新库上这两个角色都不存在。
+      # 故启动脚本先用超级用户（butler）跑一次 migrate deploy 建角色，再切 butler_migrate。
+      # 这里必须把超级用户口令传进容器，否则那一步无法认证（实测 P1000）。
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 配置 POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?请在 .env 配置 JWT_SECRET（≥16 字符随机串）}
       PORT: 3000
       TRUST_PROXY: "true"
@@ -71,7 +76,8 @@ services:
       context: .
       dockerfile: client/Dockerfile
     ports:
-      - "${HTTP_PORT:-80}:80"
+      # 容器内 nginx 以非 root（uid 101）监听 8080，宿主机仍映射到 80
+      - "${HTTP_PORT:-80}:8080"
     # server 不健康就不启动/不转发（配合上面的 healthcheck 形成真实依赖）
     depends_on:
       server:
