@@ -25,6 +25,7 @@ export {
   MoneyDecimal,
   type DecInput,
   dec,
+  describe,
   add,
   sub,
   neg,
@@ -33,8 +34,10 @@ export {
   round2,
   round4,
   moneyText,
+  moneyTextStrict,
   qtyText,
   costText,
+  costTextStrict,
   toCents,
   fromCents,
 } from './engine.js';

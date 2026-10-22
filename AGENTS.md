@@ -59,8 +59,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ㊽/㊷ pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证
 - ㊺ prisma generate 后 watch 增量漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR → 全量 nest build + 真内容变更触发重启
 - ㉒ 自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
-- ⑫ pnpm 供应链校验卡死 → 切 npmmirror
-- ⑨ node 删除保护拦 dev server → 清 NODE_OPTIONS
+- ⑫⑨ 两条工具链轻症：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS
 - ⑥ Windows 保留端口 EACCES（低段 3000 也中）→ server 已迁 3300；proxy 逃逸口 VITE_API_TARGET
 - ⑤④② 轻症三条：git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 - ① Vite watch 损坏「改了没生效」（重构后 is not defined 同族 = ⑱）→ 先重启再排查；轻症 mtime touch 免重启
@@ -93,6 +92,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 94 同一业务规则写两份必漂移（前端镜像层 vs 内核）：抄时一致≠以后一致 → 加跨包随机对拍测试锁"该一致处一致"，并单独锁有意的宽松差异；`instanceof` 判 Decimal 实例在各 clone 间恒真，已两处改 constructor
 - 93 对账脚本禁用 psql 退出码判定（查询成功即 0，差异是结果不是错误）→ 判定写在生成 SQL 的 DO 块里 `RAISE EXCEPTION`；恒等式只定义一处（CHECKS → emit → check 防漂移），检查器不能有两份手写
 - 92 盘点确认「读账面→changeStock」中间有并发窗口（读快照、算差值、写回必须同一把锁内，否则差值把过期读数固化成增量）
 - 91 行锁保护不了不存在的行：「查不到就 create」并发撞唯一键 → 先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`；「全局唯一」类规则交给 DB 部分唯一索引 + guardDb

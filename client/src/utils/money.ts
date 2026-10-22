@@ -24,8 +24,25 @@ export { invoiceReference } from '@butler/money-core';
 
 export type MoneyInput = Decimal | number | string | null | undefined;
 
+// 入参归一（本层是"宽容适配层"：非法/空输入归 0，不 fail-fast）。
+//
+// 2026-10-22 加固：外部 Decimal 实例必须归一为 MoneyDecimal。
+// 原来写的是 `if (v instanceof Decimal) return v`——decimal.js 的所有 clone 共享同一
+// prototype，`instanceof` 对任意 clone 恒为 true，无法区分配置；一旦有调用方传进来别的
+// precision 实例（如某处 new Decimal(...) 或跨包对象），后续 times/div 就按那个实例的
+// precision 静默舍入（实测 precision-20 实例算 9999999999.99² 丢 .0001）。
+// 与服务端 engine.dec() 同款修法：比 constructor。
 function dec(v: MoneyInput): Decimal {
-  if (v instanceof Decimal) return v;
+  if (v instanceof Decimal) {
+    const d = v as Decimal;
+    if ((d.constructor as unknown) === MoneyDecimal) return d;
+    // 外部实例：按十进制文本重建，避免继承低精度配置
+    try {
+      return new MoneyDecimal(d.toString());
+    } catch {
+      return new MoneyDecimal(0);
+    }
+  }
   if (v == null) return new MoneyDecimal(0);
   if (typeof v === 'number') {
     if (!Number.isFinite(v)) return new MoneyDecimal(0);
@@ -67,6 +84,8 @@ export function subText(a: MoneyInput, b: MoneyInput): string {
 // 尾数 a mod b，canonical 文本（抹零"去掉零头"用：b = 0.1 抹到角 / 1 抹到元；非负）
 export function modText(a: MoneyInput, b: MoneyInput): string {
   const dv = dec(b);
+  // 除数 0 视为"不抹零"→ 返回 0.00（调用方随后做减法，等于不减）。
+  // 注：这里返回 0 而非原值 a，因为本函数语义是"零头"——零头为 0 即不抹。
   if (dv.isZero()) return moneyText(0);
   return moneyText(dec(a).mod(dv.abs()));
 }
@@ -86,9 +105,12 @@ export function discountPriceText(unitPrice: MoneyInput, ratePercent: number): s
 }
 
 // 行税额 = round2(不含税金额 × 税率 / 100)（与内核 taxOf 同规则；价外税计入应收——
-// 应收 = Σ行(金额 + 税额) − 优惠）。展示层非法率归 0 而非 fail-fast（本层面向预览）
+// 应收 = Σ行(金额 + 税额) − 优惠）。展示层非法率归 0 而非 fail-fast（本层面向预览）。
+// 2026-10-22 修正：原来只拦 `ratePercent < 0`，忘了上限——税率 150 会算出 150.00
+// （比金额还大的"税"），与内核 taxOf（0–100 护栏）口径不一致，且注释声称"非法率归 0"
+// 却不成立。现在上下界都拦，与内核 assertTaxRate 的范围完全对齐。
 export function taxText(amount: MoneyInput, ratePercent: number): string {
-  if (!Number.isFinite(ratePercent) || ratePercent < 0) return moneyText(0);
+  if (!Number.isFinite(ratePercent) || ratePercent < 0 || ratePercent > 100) return moneyText(0);
   return moneyText(dec(amount).times(String(ratePercent)).div(100));
 }
 

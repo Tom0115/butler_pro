@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { MAX_MONEY_2, MAX_MONEY_4 } from './constants.js';
+import { MAX_MONEY_2, MAX_MONEY_4, type MoneyScale } from './constants.js';
 import { isMoneyTextShape } from './shape.js';
 import { MoneyError } from './money-error.js';
 
@@ -24,7 +24,17 @@ const MAX_4 = new MoneyDecimal(MAX_MONEY_4);
 export type DecInput = string | Decimal;
 
 // 输入的稳定描述（错误消息用；不参与任何金额运算）
+// Decimal 实例走 toString——Object.prototype.toString 会得到 "[object Decimal]"，
+// 错误信息里看不到具体值（排查时最需要的就是那个值）。
 export function describe(v: unknown): string {
+  if (Decimal.isDecimal(v)) {
+    const d = v as Decimal;
+    try {
+      return `Decimal(${d.toString()})`;
+    } catch {
+      return 'Decimal(<unprintable>)';
+    }
+  }
   return typeof v === 'object' && v !== null ? Object.prototype.toString.call(v) : String(v);
 }
 
@@ -85,6 +95,19 @@ export function guard4(d: Decimal): Decimal {
   return v;
 }
 
+// 小数位护栏（2026-10-22 审计）：**只用在落库/外显出口**，不用于中间值。
+// 为什么需要：guard2/guard4 只查量级，`add('1.2345','0')` 这种 4 位小数能一路静默通过，
+// 最后交给 Postgres 的 decimal(12,2) 列**静默四舍五入**——账面上看不出任何异常，
+// 但内存里算出来的值和真正落库的值已经不是同一个数。宁可在出口显式失败。
+// 为什么不在 add/mul 里加：中间值本来就是高精度（优惠摊分、除法结果），在那里加会误伤。
+function assertScaleAtMost(d: Decimal, scale: MoneyScale, label: string): void {
+  if (d.decimalPlaces() > scale) {
+    throw new MoneyError(
+      `${label}小数位过多（最多 ${scale} 位，实际 ${d.decimalPlaces()} 位）: ${d.toFixed()}`,
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 基础算术（加/减/负/乘/除）
 // ---------------------------------------------------------------------------
@@ -139,6 +162,22 @@ export const qtyText = moneyText;
 // 成本/均价 wire 出口：四位小数文本（"12.3000"），响应组装唯一出口
 export function costText(v: DecInput): string {
   return round4(v).toFixed(4);
+}
+
+// 落库/外显出口（2026-10-22 审计）：与 moneyText 同值，但**拒绝超过 2 位小数的入参**
+// 而不是静默 round2。用在"这个值必须已经取整过"的地方（写入 DB decimal(12,2) 之前），
+// 把「内存值和落库值悄悄不一致」变成显式错误。中间计算仍用 round2/mul 等。
+export function moneyTextStrict(v: DecInput): string {
+  const d = guard2(dec(v));
+  assertScaleAtMost(d, 2, '金额');
+  return d.toFixed(2);
+}
+
+// 同上，成本 4 位口径
+export function costTextStrict(v: DecInput): string {
+  const d = guard4(dec(v));
+  assertScaleAtMost(d, 4, '成本');
+  return d.toFixed(4);
 }
 
 // ---------------------------------------------------------------------------

@@ -4,11 +4,14 @@ import { Decimal } from 'decimal.js';
 import {
   add,
   costText,
+  costTextStrict,
   dec,
+  describe as describeInput,
   div,
   fromCents,
   MoneyDecimal,
   moneyText,
+  moneyTextStrict,
   mul,
   qtyText,
   round2,
@@ -28,8 +31,7 @@ import { MoneyError } from './money-error.js';
 // 绕过类型系统模拟"运行时混入 number"的脏输入
 const dirtyNumber = (n: number) => n as unknown as string;
 
-describe('dec() 外部 Decimal 实例归一（2026-10-22 审计）', () => {
-  // Prisma 的 Decimal = decimal.js 默认实例（precision 20）。若 dec() 原样放行，
+describe('dec() 外部 Decimal 实例归一（2026-10-22 审计）', () => {  // Prisma 的 Decimal = decimal.js 默认实例（precision 20）。若 dec() 原样放行，
   // mul/div 就会用 20 位有效数字静默舍入——DB 读出的每个金额都是这种实例。
   const LowPrecision = Decimal.clone({ precision: 20 });
 
@@ -436,8 +438,7 @@ describe('moneyText / qtyText / costText wire 出口（money.md string 模式）
   });
 });
 
-describe('toCents / fromCents 整数分桥（FIFO 例外，唯一 number 出口）', () => {
-  it('基本换算与往返一致', () => {
+describe('toCents / fromCents 整数分桥（FIFO 例外，唯一 number 出口）', () => {  it('基本换算与往返一致', () => {
     assert.equal(toCents('19.99'), 1999);
     assert.equal(toCents('0.1'), 10);
     assert.equal(toCents('0'), 0);
@@ -458,5 +459,72 @@ describe('toCents / fromCents 整数分桥（FIFO 例外，唯一 number 出口�
   it('非法输入抛 MoneyError', () => {
     assert.throws(() => fromCents(1.5), MoneyError);
     assert.throws(() => fromCents(Number.MAX_SAFE_INTEGER + 1), MoneyError);
+  });
+});
+
+describe('落库出口小数位护栏 moneyTextStrict / costTextStrict（2026-10-22 审计）', () => {
+  // 背景：guard2/guard4 只查量级，`add('1.2345','0')` 这种 4 位小数能一路静默通过，
+  // 最后交给 Postgres 的 decimal(12,2) **静默四舍五入**——内存算出的值和真正落库的值
+  // 已经不是同一个数，且账面上看不出任何异常。Strict 出口把这种不一致变成显式错误。
+  it('已取整的值正常通过（与 moneyText 同值）', () => {
+    assert.equal(moneyTextStrict('12.34'), '12.34');
+    assert.equal(moneyTextStrict('100'), '100.00');
+    assert.equal(moneyTextStrict('0.01'), '0.01');
+    assert.equal(moneyTextStrict(round2('1.005')), '1.01');
+    assert.equal(costTextStrict('1.2345'), '1.2345');
+  });
+
+  it('未取整的 Decimal 直接落库被拒（这就是要防的静默舍入）', () => {
+    // Decimal 入参才能越过 dec() 的形态预检（字符串最多 4 位小数）
+    assert.throws(() => moneyTextStrict(new MoneyDecimal('1.2345')), /小数位过多/);
+    assert.throws(() => costTextStrict(new MoneyDecimal('1.23456')), /小数位过多/);
+    // 真实场景：mul 结果未取整就想落库
+    assert.throws(() => moneyTextStrict(mul('1.005', '1')), /小数位过多/);
+  });
+
+  it('先 round2 再 Strict 是正确用法（失败信息足以定位）', () => {
+    assert.equal(moneyTextStrict(round2(mul('1.005', '1'))), '1.01');
+    try {
+      moneyTextStrict(new MoneyDecimal('1.2345'));
+      assert.fail('应当抛错');
+    } catch (e) {
+      assert.ok(e instanceof MoneyError);
+      assert.match((e as MoneyError).message, /实际 4 位/);
+      assert.match((e as MoneyError).message, /1\.2345/); // 带出具体值
+    }
+  });
+
+  it('范围护栏仍在（Strict 不放松量级校验）', () => {
+    assert.throws(() => moneyTextStrict('99999999999.99'), /超出允许范围/);
+    assert.throws(() => costTextStrict('9999999.9999'), /超出允许范围/);
+  });
+
+  it('moneyText 保持不变（中间值与宽容语义不受影响）', () => {
+    assert.equal(moneyText('1.2345'), '1.23'); // 仍静默 round2（4 位是合法形态输入上限）
+    assert.equal(costText('1.2345'), '1.2345'); // 4 位成本原样
+    // 5 位小数在 dec() 形态预检就被拒（比出口护栏更早）——这是正确行为，不是回归
+    assert.throws(() => costText('1.23456'), MoneyError);
+  });
+});
+
+describe('describe() 对 Decimal 实例带出具体值（2026-10-22 审计）', () => {
+  // 原来走 Object.prototype.toString 拿到 "[object Decimal]"——错误信息里最需要的就是那个值
+  // 注：engine.describe 在测试里以 describeInput 别名导入，避免与本文件 node:test 的 describe 撞名
+  it('Decimal 实例输出 Decimal(<值>)', () => {
+    assert.equal(describeInput(new Decimal('12.34')), 'Decimal(12.34)');
+    assert.equal(describeInput(new MoneyDecimal('9.87')), 'Decimal(9.87)');
+  });
+
+  it('外部低精度 Decimal 同样带值', () => {
+    const Low = Decimal.clone({ precision: 20 });
+    assert.equal(describeInput(new Low('1.23')), 'Decimal(1.23)');
+  });
+
+  it('非 Decimal 输入保持原有语义', () => {
+    assert.equal(describeInput('12.34'), '12.34');
+    assert.equal(describeInput(0), '0');
+    assert.equal(describeInput(undefined), 'undefined');
+    assert.equal(describeInput(null), 'null');
+    assert.equal(describeInput({}), '[object Object]');
   });
 });
