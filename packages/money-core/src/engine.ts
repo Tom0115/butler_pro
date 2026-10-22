@@ -29,11 +29,32 @@ export function describe(v: unknown): string {
 }
 
 // 统一入口：任意输入 → Decimal
-// - Decimal 放行（兼容 Prisma 等跨实例）
+// - Decimal 放行（兼容 Prisma 等跨实例），但**必须归一为内核实例**
 // - string 过 isMoneyTextShape(v, 4) 形态预检，再 new Decimal
 // - 其他（number/null/undefined）fail-fast
+//
+// 为什么 Decimal 也要归一（2026-10-22 审计）：decimal.js 的 `times/div` 等运算，
+// 结果精度取自**接收者实例的构造器配置**。Prisma 的 Decimal 是 decimal.js 默认实例
+// （precision = 20）。若直接放行，`mul(prismaDecimal, x)` 就在 20 位有效数字上静默
+// 舍入——实测 `mul(Prisma('9999999999.99'), '9999999999.99')` 得 99999999999800000000，
+// 而 string 入参得 ...0000.0001。DB 读出的每个金额都是 Prisma.Decimal，这条路径一旦
+// 引入 4 位成本或更大位宽就静默错分。归一后「precision 50 全程一致」才是结构保证，
+// 而不是靠调用方恰好传 string。
 export function dec(v: DecInput): Decimal {
-  if (Decimal.isDecimal(v)) return v;
+  if (Decimal.isDecimal(v)) {
+    // 本内核实例直接复用（绝大多数路径）。
+    // 注意：decimal.js 的所有 clone 共享同一 prototype，`instanceof` 对任意 clone 都为 true，
+    // 无法区分配置——必须比较 constructor（每个 clone 各自持有 precision/rounding）。
+    const d = v as Decimal;
+    if ((d.constructor as unknown) === MoneyDecimal) return d;
+    // 外部实例（Prisma = precision 20）按十进制文本重建，避免继承低精度配置
+    const text = d.toString();
+    try {
+      return new MoneyDecimal(text);
+    } catch {
+      throw new MoneyError(`非法金额: ${describe(v)}`);
+    }
+  }
   if (typeof v === 'string') {
     if (!isMoneyTextShape(v, 4)) throw new MoneyError(`非法金额: ${v}`);
     try {

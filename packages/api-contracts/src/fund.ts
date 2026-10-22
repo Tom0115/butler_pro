@@ -258,7 +258,9 @@ export const FundStatementQuerySchema = PageQuerySchema.extend({
 });
 export type FundStatementQuery = z.infer<typeof FundStatementQuerySchema>;
 
-/** 商品明细行（显示明细勾选时随单据行返回；退货行数量/金额为负） */
+/** 商品明细行（显示明细勾选时随单据行返回；退货行数量/金额为负）
+ *  坑 64（可负字段误配非负 canonical 校验）：qty 与 amount 都必须带符号——
+ *  退货行由服务端 `neg(...)` 输出负值，非负 DTO 会让整张对账单在前端 parse 失败。 */
 export const FundStatementItemSchema = z.object({
   productName: z.string(),
   spec: z.string().nullable(),
@@ -266,7 +268,7 @@ export const FundStatementItemSchema = z.object({
   qty: signedMoneyDtoSchema(),
   price: moneyDtoSchema(),
   /** 行价税合计（与应收/退款同口径；退货行负） */
-  amount: moneyDtoSchema(),
+  amount: signedMoneyDtoSchema(),
 });
 export type FundStatementItem = z.infer<typeof FundStatementItemSchema>;
 
@@ -279,8 +281,8 @@ export const FundStatementRowSchema = z.object({
   abstract: z.string(),
   /** 应收金额：销售 = 价税合计应收 / 退货 = 退款金额 / 收款 = 0 */
   receivable: moneyDtoSchema(),
-  /** 实收金额：收款单实收（不含优惠）/ 其他 = 0 */
-  received: moneyDtoSchema(),
+  /** 实收金额：收款单实收（不含优惠）/ 其他 = 0；**负收款（退款）时为负** */
+  received: signedMoneyDtoSchema(),
   /** 优惠金额：收款单减免 / 其他 = 0 */
   writeOff: moneyDtoSchema(),
   /** 欠款增量：销售 + / 退货 − / 收款(含优惠) − */
@@ -304,7 +306,8 @@ export const FundStatementDtoSchema = z.object({
   openingBalance: signedMoneyDtoSchema(),
   totalSale: moneyDtoSchema(),
   totalReturn: moneyDtoSchema(),
-  totalPay: moneyDtoSchema(),
+  /** 实收合计：含负收款（退款）可能为负 */
+  totalPay: signedMoneyDtoSchema(),
   totalWriteOff: moneyDtoSchema(),
   closingBalance: signedMoneyDtoSchema(),
   total: z.number(),

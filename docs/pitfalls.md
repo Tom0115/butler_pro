@@ -528,6 +528,39 @@
 - 根因：可负语义字段在 DTO 侧错配非负 canonical 校验；录入端管住了输入，输出端没人管符号。**可负的不只金额——数量也会负**（2026-10-06 库存允许为负：负数 = 待补录入库信号）；库存域自己早有 `quantityDtoSchema`（= signedMoneyDtoSchema 别名），商品域漏配，同仓库同语义两套口径
 - 处置：可负字段**两端必须成对**——金额输入 `signedMoneySchema()` / 输出 `signedMoneyDtoSchema()`；数量（库存/盘点差/流水）用 `quantitySchema` / `quantityDtoSchema()`；新增可负字段时 grep 该 schema 全部引用端点并各自验证一条负值记录（坑⑩的处置叠加）
 - 教训：字段的"符号语义"是契约的一部分，注释声明带符号（或业务允许负值）而 schema 非负即是 bug；review 带 qty/amount 字段的 DTO 先问一句"这列能是负的吗"
+- **复发实例（2026-10-22 money 审计，三处）**：① `FundStatementItemSchema.amount` 非负，而服务端退货明细行输出 `neg(...)`——当时库里有 87 条退货明细，任一客户勾「显示明细」即整页 parse 失败；② `StocktakeItemDtoSchema.bookQty` 非负，而负库存是合法台账状态（当时 4 个负库存商品，最小 −36.00），生成盘点单后详情页打不开；③ `FundStatementRow.received` / `FundStatementDto.totalPay` 非负，而收款单允许负金额（退款）。三处均已改 signed 并加 `signed-dto.test.ts` 回归
+- **自查方法**：对每个 DTO 字段问「服务端有没有 `neg(` / 可负来源 / 可能为负的聚合」——有就 signed。这比"看注释"可靠
+
+**86 幂等键把「业务失败」当成「处理中」——一次校验错就把该提交意图钉死 24h（2026-10-22 money 审计）**
+
+- 症状：用户提交开单/退货，第一次因业务原因被拒（字段校验、超退确认、客户停用…），改正后再点保存，永远返回「该请求正在处理中，请勿重复提交」，只能刷新页面
+- 根因：`IdempotencyGuard` 占位写 `pending`，只有**成功响应**的拦截器把状态回填 `completed`；异常走全局过滤器，pending 行无人收尾。而前端 `onError` 不清 `submitIntent`（只在成功时清），重试必然沿用同一个键 → 命中自己的 pending
+- 实测：① `purchase/create` 首提空明细 → VALIDATION_FAILED，同键重试合法明细 → DATA_CONFLICT「处理中」；② **超退确认动线**（首提 RETURN_QTY_EXCEEDED → 弹窗「仍要退货」→ 同键重提）100% 失败——这是产品文档写明的正常流程
+- 处置：`ResponseInterceptor` 加 `catchError` → `releaseIdempotencySlot()` 删除该 `(scope,key)` 的 **pending** 行后再抛原异常。只删 pending：业务已提交、仅响应序列化失败时 completed 必须保留（那种情况本就该回放首次结果）
+- 教训：**占位是租约不是墓碑**。"只有成功才收尾"的状态机在失败路径上必然泄漏；凡是"先进 pending 再干活"的模式，要成对设计成功与失败两个出口
+
+**87 删除客户静默抹掉赊账应收——SET NULL 让钱从所有余额里蒸发（2026-10-22 money 审计）**
+
+- 症状：管理员删除一个客户后，该客户的赊账应收凭空消失，报表/余额变少，但没有任何报错
+- 根因：`sales_orders.customer_id` / `sale_return_orders.customer_id` 外键是 `ON DELETE SET NULL`；而客户余额 = 按 `customer_id` 聚合的四类流水（fund-aggregates）。删除客户 → 单据 `customer_id` 变 NULL 但 `settlement` 仍是 credit → 这笔应收**同时从所有客户**的余额里消失，只剩对账⑥（散客恒现结）能事后发现
+- 迷惑点：`payments`/`opening_debts` 是 RESTRICT（会挡住删除），于是能删掉的恰好是「只欠钱、一分钱没还过」的客户——最该保护的那批
+- 处置：两条外键改 `ON DELETE RESTRICT`（迁移 `20261022140000_customer_fk_restrict`）；`partner.service` 单删/批删统一走 `referenceReasons()` 预检四类引用（销售/退货/收款/期初），文案引导「可改为停用」
+- 教训：`SET NULL` 是**数据保留**语义，不能用在"删除主体会导致派生账目失真"的场景。凡是"余额/库存由其他表推导"的实体，其外键都该 RESTRICT
+
+**88 报表销售额用 `total_amount − tax_total`——有优惠就错，100% 优惠还算出负收入并让报表页崩（2026-10-22 money 审计）**
+
+- 症状：整单优惠一出现，销售报表的「销售额」「其中税额」与订单详情页的开票参考对不上；全额赠送单直接让整张报表页报错
+- 根因：`tax_total` 是**折前**税额快照（Σ行税额），`total_amount` 是**折后**净额——两者不同基。`total − tax` 等于把整笔优惠都从"不含税收入"里扣掉，税额一分没减。实测 100 + 13% 税、优惠 10：旧式 90.00/13.00，开票参考 91.15/11.85；100% 优惠（应收 0、税 13）→ 销售额 −13.00 → `moneyDtoSchema` 拒负 → 前端 `responseSchema.parse` 抛错，整页不可用
+- 处置：报表改为与详情页 **同一个 `invoiceReference`**（优惠按行价税占比摊、行内倒挤），无优惠单退化为 SQL 直聚合；`net + tax ≡ 应收` 一分不差。同时修：product 维度 `LEFT JOIN products` 纳入自定义行（旧 INNER JOIN 丢掉自定义行，实测差 4.00）、`orderCount` 改 COUNT(DISTINCT 单) 而非明细行数、排序改数值序（旧 `ORDER BY ::text` 字典序把 9.00 排到 100.00 前）
+- 教训：「汇总口径」不能凭直觉写减法。只要有分摊/优惠/折扣，汇总必须复用与单据明细**同一个函数**，否则两处各自演化必然分叉；负值能否出现，要拿极端业务（全免单）去试
+
+**89 金额内核 `dec()` 放行外部 Decimal 实例——precision 50 的承诺被 Prisma 的 20 位悄悄顶掉（2026-10-22 money 审计）**
+
+- 症状：无报错、无异常，只在超大位宽/未来引入 4 位成本时有 1 分钱漂移；实测 `mul(Prisma('9999999999.99'), '9999999999.99')` = `99999999999800000000`（丢 `.0001`），而 string 入参 = `99999999999800000000.0001`
+- 根因：`dec(v)` 对 `Decimal.isDecimal(v)` 直接 `return v`。decimal.js 的 `times/div` 结果精度取**接收者实例的构造器配置**，Prisma 的 Decimal 是默认 precision 20 的另一个 clone；DB 读出的每个金额都是这种实例
+- 陷阱：decimal.js 所有 clone **共享同一 prototype**，`v instanceof MoneyDecimal` 对任意 clone 恒为 true——用它判"是不是内核实例"永远成立，等于没判。必须比 `v.constructor === MoneyDecimal`
+- 处置：`dec()` 用 constructor 判定，非内核实例 `new MoneyDecimal(v.toString())` 归一；补单测锁住"外部 20 位实例不再降级"
+- 教训：**"隔离配置"必须验证到实例级**，不能只看类型放行。凡是对第三方库实例做"放行"的分支，先确认它的运行时配置跟你假设的一致
 
 **㊻ 订单级金额与明细 join 聚合按行数扇出重复计数（已发生 1 次，2026-09-26）**
 

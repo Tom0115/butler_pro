@@ -7,6 +7,7 @@ import {
   dec,
   div,
   fromCents,
+  MoneyDecimal,
   moneyText,
   mul,
   qtyText,
@@ -26,6 +27,37 @@ import { MoneyError } from './money-error.js';
 
 // 绕过类型系统模拟"运行时混入 number"的脏输入
 const dirtyNumber = (n: number) => n as unknown as string;
+
+describe('dec() 外部 Decimal 实例归一（2026-10-22 审计）', () => {
+  // Prisma 的 Decimal = decimal.js 默认实例（precision 20）。若 dec() 原样放行，
+  // mul/div 就会用 20 位有效数字静默舍入——DB 读出的每个金额都是这种实例。
+  const LowPrecision = Decimal.clone({ precision: 20 });
+
+  it('外部实例被重建为内核实例（precision 50）', () => {
+    const foreign = new LowPrecision('12.34');
+    assert.equal(Decimal.isDecimal(foreign), true);
+    const normalized = dec(foreign);
+    // decimal.js 各 clone 共享 prototype（instanceof 恒真），只能靠 constructor 区分
+    assert.equal((normalized.constructor as unknown), MoneyDecimal as unknown);
+    assert.equal(
+      (normalized.constructor as unknown as { precision: number }).precision,
+      50,
+    );
+  });
+
+  it('大数相乘不再丢尾数：DB Decimal 入参与 string 入参结果一致', () => {
+    const foreign = new LowPrecision('9999999999.99');
+    const fromForeign = mul(foreign, '9999999999.99');
+    const fromString = mul('9999999999.99', '9999999999.99');
+    assert.equal(fromForeign.toFixed(), fromString.toFixed());
+    assert.equal(fromString.toFixed(), '99999999999800000000.0001');
+  });
+
+  it('内核实例直接复用（不做无谓重建）', () => {
+    const own = new MoneyDecimal('1.23');
+    assert.equal(dec(own), own);
+  });
+});
 
 describe('money 基础运算', () => {
   it('十进制精确：0.1 + 0.2 = 0.30（JS number 是 0.30000000000000004）', () => {

@@ -38,7 +38,10 @@ model SalesOrder {
   id             BigInt           @id @default(autoincrement())
   orderNo        String           @unique @map("order_no") @db.VarChar(32) // XS20260903-0001
   customerId     BigInt?          @map("customer_id") // 空 = 散客
-  customer       Customer?        @relation(fields: [customerId], references: [id])
+  // 客户引用一律 RESTRICT（2026-10-22 审计）：原为默认 SetNull——删除客户会把赊账销售
+  // 变成「散客 + 赊账」，应收从所有客户余额聚合里静默消失（且只剩对账⑥能事后发现）。
+  // 客户的正确退出方式是停用（历史单据与往来余额保留）。
+  customer       Customer?        @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   status         SalesOrderStatus @default(completed) // 两态：completed/cancelled（pending 死值见枚举注释）
   settlement     SettlementType   @default(cash) // 结算方式（2026-10-13 资金往来回归）：赊账进客户往来余额
   totalAmount    Decimal          @map("total_amount") @db.Decimal(12, 2) // 折后净额（应收 = Σ行(金额+税额) − 优惠，价税合计口径）
@@ -120,7 +123,8 @@ model SaleReturnOrder {
   salesOrderId   BigInt?          @map("sales_order_id") // 关联原销售单（可空；无单退货仅管理员）
   salesOrder     SalesOrder?      @relation(fields: [salesOrderId], references: [id])
   customerId     BigInt?          @map("customer_id") // 散客退货可为空
-  customer       Customer?        @relation(fields: [customerId], references: [id])
+  // 同上：RESTRICT，防止删除客户时赊账退货的冲减项凭空消失（原 SetNull，2026-10-22 审计）
+  customer       Customer?        @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   status         SaleReturnStatus @default(completed)
   settlement     SettlementType   @default(cash) // 结算方式（2026-10-13 资金往来回归）：赊账退货冲减客户往来余额（关联原单继承）
   returnAmount   Decimal          @map("return_amount") @db.Decimal(12, 2) // 退款金额合计 = Σ行(金额 + 税额)，价税合计口径

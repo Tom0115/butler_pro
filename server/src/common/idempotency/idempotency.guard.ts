@@ -38,6 +38,11 @@ const scopeOf = (req: Request) => `${req.method} ${req.baseUrl}${req.path}`.slic
  * 已知限制：占位后若进程在处理中崩溃，记录会停在 pending 直到过期——此时后续重试
  * 会拿到"处理中"提示，需等过期（24h）或人工清理。取舍：宁可让用户重试被挡，
  * 也不能冒双写的风险（双写造成的账实不符无法自动修复）。
+ *
+ * **失败路径必须释放占位（2026-10-22 审计补口）**：占位只是"处理中"的租约，
+ * 业务失败（校验错/业务拒绝/MoneyError）必须把 pending 行删掉——否则一次失败就把
+ * 这个提交意图钉死 24h（实测：退货超退确认「首提被拒 → 确认后同键重提」必然失败）。
+ * 由 ResponseInterceptor 的 catchError 调用 releaseIdempotencySlot 完成。
  */
 @Injectable()
 export class IdempotencyGuard implements CanActivate {
@@ -111,5 +116,37 @@ export class IdempotencyGuard implements CanActivate {
 
   private reject(res: Response, code: string, message: string): void {
     res.status(HttpStatus.OK).json({ code, message, data: null });
+  }
+}
+
+/** 释放占位所需的最小依赖面（便于单测注入桩，不绑定 PrismaService 具体类型） */
+export interface IdempotencySlotStore {
+  idempotencyKey: {
+    deleteMany(args: {
+      where: { scope: string; key: string; status: string };
+    }): Promise<{ count: number }>;
+  };
+}
+
+/**
+ * 释放幂等占位（2026-10-22 审计补口）：删除 `(scope,key)` 的 **pending** 行。
+ *
+ * - 只删 pending：业务已提交、仅响应回填/序列化失败时 completed 行必须保留
+ *   （那种情况本就该回放首次结果，不能因为一次响应故障让重试再建一张单）。
+ * - 失败只记 warn 并吞掉：释放占位是尽力而为，绝不能掩盖原始业务异常。
+ * - `prisma` 允许缺省（过滤器/单测场景），缺省即 no-op。
+ */
+export async function releaseIdempotencySlot(
+  prisma: IdempotencySlotStore | null | undefined,
+  scope: string,
+  key: string,
+): Promise<void> {
+  if (!prisma) return;
+  try {
+    await prisma.idempotencyKey.deleteMany({ where: { scope, key, status: 'pending' } });
+  } catch (e) {
+    logger.warn(
+      `幂等占位释放失败（scope=${scope}）：${e instanceof Error ? e.message : String(e)}`,
+    );
   }
 }

@@ -96,8 +96,13 @@ export class PartnerService {
 
   /**
    * 客户批量删除（客户列表多选 → 删除，与商品批量删除同口径）：
-   * 已有销售单/退货单的客户跳过并回报原因，其余在一个事务里删除；
+   * 被任何资金/单据引用的客户跳过并回报原因，其余在一个事务里删除；
    * 并发插入单据导致的外键冲突由 guardDb 整批兜底。
+   *
+   * **引用口径（2026-10-22 审计）**：sales_orders / sale_return_orders / payments /
+   * opening_debts 四类全部算引用。旧实现只查 sales_orders，于是「只有退货单」「只有
+   * 收款单/期初欠款」的客户会走到删除——而销售/退货的外键是 ON DELETE SET NULL，
+   * 删除后赊账应收/退货冲减从所有客户余额里静默消失（钱直接不见）。
    */
   async customerBatchDelete(
     dto: CustomerBatchIdsDto,
@@ -105,22 +110,11 @@ export class PartnerService {
     ip: string,
   ): Promise<CustomerBatchDeleteResult> {
     const ids = dto.ids;
-    const [customers, hasSales] = await Promise.all([
-      this.prisma.customer.findMany({
-        where: { id: { in: ids } },
-        select: { id: true, name: true },
-      }),
-      this.prisma.salesOrder.findMany({
-        where: { customerId: { in: ids } },
-        distinct: ['customerId'],
-        select: { customerId: true },
-      }),
-    ]);
-    const referenced = new Set(
-      [...hasSales.map((r) => r.customerId)]
-        .filter((v): v is bigint => v !== null)
-        .map((v) => v.toString()),
-    );
+    const customers = await this.prisma.customer.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    const referenced = await this.referenceReasons(ids);
     const found = new Set(customers.map((c) => c.id.toString()));
 
     const deletable: bigint[] = [];
@@ -131,7 +125,7 @@ export class PartnerService {
       if (!found.has(key)) {
         skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
       } else if (referenced.has(key)) {
-        skipped.push({ id, name: row!.name, reason: '已有销售单或退货单' });
+        skipped.push({ id, name: row!.name, reason: referenced.get(key)! });
       } else {
         deletable.push(BigInt(id));
       }
@@ -163,6 +157,53 @@ export class PartnerService {
       ip,
     });
     return { deleted, skipped };
+  }
+
+  /**
+   * 引用原因映射（批量：四次分组查询，无 N+1）。
+   * 返回 customerId → 人类可读原因；未命中的客户可删。
+   * 顺序 = 展示优先级：销售单 > 退货单 > 收款单 > 期初欠款。
+   */
+  private async referenceReasons(ids: number[]): Promise<Map<string, string>> {
+    const bigIds = ids.map((v) => BigInt(v));
+    const [sales, returns, payments, openings] = await Promise.all([
+      this.prisma.salesOrder.findMany({
+        where: { customerId: { in: bigIds } },
+        distinct: ['customerId'],
+        select: { customerId: true },
+      }),
+      this.prisma.saleReturnOrder.findMany({
+        where: { customerId: { in: bigIds } },
+        distinct: ['customerId'],
+        select: { customerId: true },
+      }),
+      this.prisma.payment.findMany({
+        where: { customerId: { in: bigIds } },
+        distinct: ['customerId'],
+        select: { customerId: true },
+      }),
+      this.prisma.openingDebt.findMany({
+        where: { customerId: { in: bigIds } },
+        distinct: ['customerId'],
+        select: { customerId: true },
+      }),
+    ]);
+    const out = new Map<string, string>();
+    const mark = (
+      rows: Array<{ customerId: bigint | null }>,
+      reason: string,
+    ) => {
+      for (const r of rows) {
+        if (r.customerId == null) continue;
+        const key = r.customerId.toString();
+        if (!out.has(key)) out.set(key, reason);
+      }
+    };
+    mark(sales as Array<{ customerId: bigint | null }>, '已有销售单');
+    mark(returns as Array<{ customerId: bigint | null }>, '已有退货单');
+    mark(payments as Array<{ customerId: bigint | null }>, '已有收款单');
+    mark(openings as Array<{ customerId: bigint | null }>, '已有期初欠款');
+    return out;
   }
 
   /**
@@ -342,11 +383,22 @@ export class PartnerService {
   }
 
   async customerDelete(id: number, operator: JwtUserPayload, ip: string) {
+    // 先做应用层引用预检（与批量删除同口径，四类引用全覆盖）。
+    // 关键：销售/退货单的外键历史上是 ON DELETE SET NULL——单删没有预检时，删除客户
+    // 会把赊账销售变成「散客+赊账」，应收从所有客户余额里静默消失（2026-10-22 审计实测）。
+    const reasons = await this.referenceReasons([id]);
+    const reason = reasons.get(String(id));
+    if (reason != null) {
+      throw new BizException(
+        ERR.PARTNER.CUSTOMER_IN_USE,
+        `该客户${reason}，无法删除；可改为停用（历史单据与往来余额会保留）`,
+      );
+    }
     const row = await guardDb(
       () => this.prisma.customer.delete({ where: { id: BigInt(id) } }),
       {
         notFound: { code: ERR.PARTNER.CUSTOMER_NOT_FOUND, message: '客户不存在或已被删除' },
-        // M4 起被销售单/退货单引用（FK Restrict）
+        // 预检与删除之间的并发新增引用：FK RESTRICT（2026-10-22 迁移）在此兜成 409
         fk: { code: ERR.PARTNER.CUSTOMER_IN_USE, message: '该客户已被单据引用，无法删除' },
       },
     );

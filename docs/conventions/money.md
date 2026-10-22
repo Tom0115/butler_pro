@@ -24,6 +24,7 @@
 
 - **MoneyError 领域错误**：所有函数对非法输入 fail-fast 抛 `MoneyError`（错误码即契约 `ERR.MONEY` 叶子值 `MONEY_INVALID`/`MONEY_OUT_OF_RANGE`），绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器统一承接**（MoneyError → HTTP 200 + 对应 ERR.MONEY 码），服务层无需散写 try/catch，避免泛化 500。
 - **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`，不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
+- **外部 Decimal 实例必须归一（2026-10-22 审计）**：`dec()` 对 `Decimal.isDecimal(v)` 的入参**不能原样放行**——decimal.js 的 `times/div` 结果精度取接收者实例的构造器配置，而 Prisma 的 Decimal 是默认 precision 20 的另一个 clone。原样放行时 `mul(Prisma('9999999999.99'), '9999999999.99')` 得 `99999999999800000000`（丢 .0001），string 入参才是 `...0000.0001`。现在 `dec()` 用 `constructor === MoneyDecimal` 判定并 `new MoneyDecimal(v.toString())` 归一（**注意各 clone 共享 prototype，`instanceof` 恒真，无法区分**）。
 - **-0 归一**：所有输出出口统一归一，杜绝 `"-0"` 落库/外显。
 - **值域护栏**：`round2` 出口按 DB 位宽封顶（decimal(12,2) 上限 9999999999.99）、`round4` 按预留的 4 位工厂上限（999999.9999；当前无 DB 字段消费），超限抛 `MONEY_OUT_OF_RANGE`；护栏同时保证 decimal.js toString 永不输出指数形式（decimal.js 对 ≥1e21 输出 `1e+21`）。**注意百分数/比率类派生值不走 guard2**——偏差百分比（`product-sale-avg.ts` 的 `deviationPct`）可以把金额上限放大两个数量级，套 `round2` 会被误拦成「金额超范围」，应只用 Decimal 自身 `toDecimalPlaces`（2026-10-21 审计）。
 - **number 全域禁入**：`DecInput = string | Decimal`（Prisma decimal 读取值经 `Decimal.isDecimal` 跨实例识别放行），运行时收到 number 一律 MoneyError fail-fast，杜绝双精度尾数污染半入边界。折扣率的 rate 入参是唯一保留的 number 形参（计算参数非金额）。`dec()` 对 string 先过契约同源形态预检（`isMoneyTextShape`，最宽按成本 4 位小数，拒绝 `"1e3"`/`"+5"`/`".5"`/超 4 位小数等非人类可读形态），值域仍由出口 guard2/guard4 按字段位宽把关。
@@ -40,7 +41,8 @@
 - **行链（前后端同源 money-core）**：不含税单价 → 折扣价 → 行不含税金额 A（lineAmount）→ **行税额 T = round2(A × 税率/100)（taxOf，计入应收）** → 行价税合计 G = A + T（两位精确加法）。系统不判断税率合法性（0–100 自由输入，默认 0 = 不加收），填几客户多付几。
 - **头链**：折前价税合计 = ΣG；**应收 = totalAmount = ΣG − 整单优惠**（applyOrderDiscount，钳 0 ≤ 优惠 ≤ ΣG）；`tax_total` = ΣT 表头快照。退回/换出/差价同为价税合计口径。
 - **开票参考（纯展示派生不落库）**：money-core `invoiceReference(items, discount)`——无优惠 = 不含税/税额/价税直接取行快照；有优惠 = 优惠按行价税占比 allocate 分摊到行、行内 `inclusiveSplit` 倒挤（不含税 = round2(净价税 ÷ (1+税率))、税额 = 净价税 − 不含税），恒等 **net + tax ≡ 价税合计 ≡ 应收** 一分不差。开单页预览与 detail 服务端同一函数，预览 = 展示。
-- **报表口径**：销售额 = 不含税净额 Σ(total_amount − tax_total)、其中税额单列；仪表盘今日/本月销售 = 应收口径（含税净额，钱视角）。
+- **报表口径（2026-10-22 修正）**：销售额 = **与开票参考同源的不含税净额**——有优惠单逐单走 `invoiceReference`（优惠按行价税占比摊到行、行内倒挤），无优惠单即 Σ行金额；`其中税额` 同源。任何维度恒等 `净额 + 税额 ≡ 应收`。**禁用 `Σ(total_amount − tax_total)`**：`tax_total` 是折前快照、`total_amount` 是折后净额，有优惠时两者不同基（实测 100+13%税、优惠 10：旧式 90.00/13.00，正确 91.15/11.85；100% 优惠还会算出 −13.00 → DTO 拒负 → 整页 zod parse 失败）。仪表盘今日/本月销售 = 应收口径（含税净额，钱视角）。
+- **报表维度一致性**：product 维度必须 LEFT JOIN products 纳入自定义行（`COALESCE(p.name, i.product_name, '自定义商品')`），否则自定义行金额凭空消失（实测差 4.00）；`orderCount` 在 product 维度是「含该商品的不同单数」（COUNT DISTINCT 单 id），不是明细行数；排序一律用数值（`ORDER BY total::numeric` 或在应用层按 Decimal 比较），禁止按 `::text` 别名排序（字典序会把 9.00 排在 100.00 前）。
 - **坑 ㊻**：订单级金额（total/tax_total）与明细 join 聚合时会按行数**扇出重复计数**——净额聚合必须用标量子查询与明细聚合分开。
 
 ## 分摊算法（最大余数法）
@@ -53,6 +55,9 @@
 
 - 钱+库存写操作单事务（B1/B6），事务内顺序固定：锁库存行 → 改库存 → 写流水 → 写/改单据。
 - 编辑已生效单据先过乐观锁（B3），「单据已被他人修改」优先于一切金额计算。
+- **客户外键一律 RESTRICT（2026-10-22 审计）**：`sales_orders.customer_id` / `sale_return_orders.customer_id` 原为 `ON DELETE SET NULL`——删除客户会把赊账单据变成「散客 + 赊账」，应收从所有客户余额聚合里**静默消失**（只有对账⑥能事后发现）。删除入口另有应用层四类引用预检（销售/退货/收款/期初）；客户的正确退出方式是**停用**。
+- **带货退货的客户必须与原单一致**：`sale_return` create/update 在关联原单时强制 `customerId = 原单.customerId`（漏传则兜底，不一致则拒绝），否则 A 的应收不减、B 的余额被冲，两个客户往来账同时错。
+- **幂等占位是租约，不是墓碑**：业务失败必须删除 `pending` 占位（`releaseIdempotencySlot`，由 ResponseInterceptor 的 catchError 调用），否则一次校验失败会把该提交意图钉死 24h（实测超退确认「首提被拒 → 同键重提」必然失败）。只删 `pending`，`completed` 永不删除（响应故障时重试必须回放首次结果）。
 
 ## 对账防线（主动校验）
 
@@ -66,6 +71,9 @@
 6. 散客恒现结：`customer_id` 为空则 `settlement = cash`
 
 任一不满足返回差异清单。**客户往来余额恒等式不纳入**：余额无存储字段，本身即四类流水聚合的定义，SQL 重算等于与自己比对（恒真）；其防线是全流水推导零存储（改即生效自动纠偏）。
+
+> **未纳入但已知的缺口**（2026-10-22 审计记录，待补）：行税额公式（`tax_amount = round2(amount×tax_rate/100)`）、行金额公式（`amount = round2(qty×unit_price)`）、退货单客户/结算与原单一致、`payments.write_off_amount ≥ 0`、`opening_debts.amount > 0`。这几条目前只靠写入路径保证，尚未进对账脚本。
+> 另：脚本目前**没有定时任务**（仓库内无 scheduler），"每日跑"仍是运维承诺而非代码事实。
 
 ## 契约与前端边界
 

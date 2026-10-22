@@ -101,6 +101,10 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ⑦ Vite 预构建缓存陈旧 → 新端点 undefined
 
 **后端与工程**
+- 89 `dec()` 放行外部 Decimal 实例会继承其 precision（Prisma = 20）→ 必须 `constructor === MoneyDecimal` 判定后归一（`instanceof` 在 decimal.js 各 clone 间恒真，等于没判）
+- 88 报表销售额禁用 `Σ(total_amount − tax_total)`（折前税 vs 折后净额不同基，有优惠即错、全免单出负值炸页面）→ 聚合复用 `invoiceReference`；维度汇总必须能互相对账（自定义行 LEFT JOIN、单数 COUNT DISTINCT、金额按数值排序）
+- 87 删客户抹掉赊账应收：`customer_id` 外键 SET NULL 会让单据脱离全部余额聚合 → 改 RESTRICT + 删除前预检销售/退货/收款/期初四类引用；余额/库存由他表推导的实体，外键都该 RESTRICT
+- 86 幂等占位是租约不是墓碑：业务失败必须删 pending（否则一次校验错把提交意图钉死 24h，超退确认同键重提必挂）→ 成功回填 completed、异常 `catchError` 释放
 - 85/84 金额内核两处误用：`round2` 带 DB 位宽语义（内含 guard2）只配金额，比率/百分数用 `toDecimalPlaces`；`dec(0)` 传 number 会抛（全域禁 number），兜底常量用 `dec('0')`
 - 83 单号「MAX+1 + 撞了重试」= 把冲突留给运行时（50 并发重试 247 次、46/50）→ 正解是计数器表原子取号（`ON CONFLICT DO UPDATE RETURNING`）；取号**必须在业务事务外**（否则行锁持到 commit、同天开单串行化近 20 倍），代价是允许跳号
 - 82 「防重复提交」只靠前端置灰=体验层概率防重，不是契约保证（绕过 UI/响应丢失重试必产生双单）→ 服务端 `X-Idempotency-Key` + `(scope,key)` 原子占位（Guard 非 Interceptor、`ON CONFLICT DO NOTHING` 非先查后插）

@@ -336,12 +336,15 @@ export class SaleReturnService {
           // 结算方式（2026-10-13 资金往来回归）：关联原单继承原单结算（赊账退货冲减
           // 客户往来余额）；无关联默认现结，散客钳制现结（无主之债不设）
           let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
+          // 退货客户（2026-10-22 审计）：create 与 update 统一在此解析归属，避免
+          // 「赊账销售挂到别人名下 / 散客+赊账」两类往来账错位。
+          let customerId: bigint | null = dto.customerId != null ? BigInt(dto.customerId) : null;
           if (dto.salesOrderId != null) {
             // 原单存在且未作废（硬拦：挂作废单无业务语义）；普通读即可——超退已降级为提示，
             // 此处不再承担正确性防线
             const so = await tx.salesOrder.findUnique({
               where: { id: BigInt(dto.salesOrderId) },
-              select: { status: true, settlement: true },
+              select: { status: true, settlement: true, customerId: true },
             });
             if (!so) {
               throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的原销售单不存在');
@@ -350,12 +353,25 @@ export class SaleReturnService {
               throw new BizException(ERR.ORDER.NOT_EDITABLE, '原销售单已作废，不可退货');
             }
             settlement = so.settlement;
+            if (so.customerId == null) {
+              // 原单是散客单：退货也只能散客 + 现结（无主之债不设）
+              customerId = null;
+              settlement = 'cash';
+            } else if (customerId == null) {
+              // 前端漏传客户：按原单客户兜底，避免赊账退货丢归属
+              customerId = so.customerId;
+            } else if (customerId !== so.customerId) {
+              throw new BizException(
+                ERR.ORDER.NOT_EDITABLE,
+                '退货客户与原销售单客户不一致，请核对后重试',
+              );
+            }
           }
           const created = await tx.saleReturnOrder.create({
             data: {
               returnNo,
               salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
-              customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+              customerId,
               status: 'completed',
               settlement,
               returnAmount: moneyText(returnAmount),
@@ -452,7 +468,7 @@ export class SaleReturnService {
     await this.prisma.$transaction(async (tx) => {
       const order = await tx.saleReturnOrder.findUnique({
         where: { id: BigInt(dto.id) },
-        select: { status: true, version: true },
+        select: { status: true, version: true, salesOrderId: true },
       });
       if (!order) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
       if (order.status !== 'completed') {
@@ -462,6 +478,31 @@ export class SaleReturnService {
       // 本路径无 FOR UPDATE：快路径比对只为文案，正确性由下方 CAS 写入保证（铁律 13）。
       if (order.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
+      }
+
+      // 客户/结算归属（2026-10-22 审计）：与 create 同一规则。
+      // 旧实现 update 直接用 dto.settlement——编辑一张赊账退货单时，前端若按默认值传
+      // 「现结」，客户余额会被静默回补（退货不再冲减）。关联原单时一律沿用原单事实。
+      let customerId: bigint | null = dto.customerId != null ? BigInt(dto.customerId) : null;
+      let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
+      if (order.salesOrderId != null) {
+        const so = await tx.salesOrder.findUnique({
+          where: { id: order.salesOrderId },
+          select: { settlement: true, customerId: true },
+        });
+        if (!so) throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的原销售单不存在');
+        settlement = so.settlement;
+        if (so.customerId == null) {
+          customerId = null;
+          settlement = 'cash';
+        } else if (customerId == null) {
+          customerId = so.customerId;
+        } else if (customerId !== so.customerId) {
+          throw new BizException(
+            ERR.ORDER.NOT_EDITABLE,
+            '退货客户与原销售单客户不一致，请核对后重试',
+          );
+        }
       }
 
       // 冲正：原标准行 reverse 扣回（退货回增的反向）；自定义行无库存语义跳过
@@ -491,9 +532,9 @@ export class SaleReturnService {
           tx.saleReturnOrder.update({
             where: { id: BigInt(dto.id), version: dto.expectedVersion },
             data: {
-              customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
-              // 结算方式可编辑纠错（事实修正）；散客钳制现结
-              settlement: dto.customerId == null ? 'cash' : dto.settlement,
+              customerId,
+              // 结算方式：关联原单时沿用原单事实（上）；无关联时按 dto（散客钳制现结）
+              settlement,
               returnAmount: moneyText(returnAmount),
               returnDate: parseDate(dto.returnDate),
               remark: dto.remark,

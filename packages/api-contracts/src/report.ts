@@ -30,10 +30,12 @@ export type InventorySummaryRow = z.infer<typeof InventorySummaryRowSchema>;
 
 export const SalesReportRowSchema = z.object({
   key: z.string(), // 日期 / 商品 / 客户
+  /** 单数：day/customer = 单据数；product = 含该商品的不同单数（2026-10-22 起不再等于明细行数） */
   orderCount: z.number(),
-  /** 销售额 = 不含税净额（2026-09-26 价税口径：Σ(total_amount − tax_total)，税不进收入；product 维度 = Σ行不含税金额折前） */
+  /** 销售额 = 不含税净额，与详情页开票参考（invoiceReference）同源：
+   *  整单优惠按行价税占比摊到行、行内倒挤。任何维度都恒等于「净额 + 税额 = 应收」。 */
   salesAmount: moneyDtoSchema(),
-  /** 其中税额 = Σ tax_total（product 维度 = Σ行税额折前；无税单为 0） */
+  /** 其中税额 = 应收中含的税（与销售额同源，优惠摊薄后口径；无税单为 0） */
   taxAmount: moneyDtoSchema(),
 });
 

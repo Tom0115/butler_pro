@@ -5,6 +5,13 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { round2, add, moneyText, qtyText, dec } from '../../common/utils/money.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { formatDateTime, formatDate, addDays, beijingDayStart } from '../../common/utils/date.js';
+import {
+  buildSalesReport,
+  contributionsOfDiscountedOrder,
+  type SalesGroupBy,
+  type SalesReportContribution,
+  type SalesReportPlainRow,
+} from './sales-report.js';
 
 /**
  * 报表模块（REQUIREMENTS 3.6 / 3.7）：
@@ -103,59 +110,148 @@ export class ReportService {
     return { list };
   }
 
-  /** 销售报表：维度分组聚合。
-   *  价税口径（2026-09-26）：销售额 = 不含税净额 Σ(total_amount − tax_total)——税是代收
-   *  代付不是收入；taxAmount 列单列税额。product 维度从明细聚合：Σ行不含税金额（折前，
-   *  整单优惠无法按商品归集，维持既有口径）+ Σ行税额 */
-  async salesReport(range: RangeQuery, groupBy: 'day' | 'product' | 'customer') {
+  /** 销售报表：维度分组聚合（2026-10-22 重写，口径见 sales-report.ts 头注释）。
+   *
+   *  销售额 = 与详情页开票参考（invoiceReference）同源的**不含税净额**——整单优惠按行
+   *  价税占比摊到行、行内倒挤，报表与详情页/开票清单一分不差；税额同源。
+   *  旧口径 `SUM(total_amount − tax_total)` 在有优惠时税额虚高、收入虚低，100% 优惠
+   *  还会算出负收入并让整页 zod parse 失败（实测）。
+   *
+   *  实现分两段以兼顾正确性与性能：
+   *  - 无优惠单（绝大多数）：SQL 直接聚合（discount=0 时 total − tax ≡ Σ行金额，精确）
+   *  - 有优惠单（少数）：逐单取明细调 invoiceReference 后归集
+   */
+  async salesReport(range: RangeQuery, groupBy: SalesGroupBy) {
     const { dateStart, dateEndExcl } = this.bounds(range);
-    // 分组键 + 不含税净额/税额（单头聚合）
-    let headRows: Array<{ k: string | null; cnt: number; total: string; tax: string }> = [];
-    if (groupBy === 'day') {
-      headRows = await this.prisma.$queryRaw`
-        SELECT sale_date::text AS k, COUNT(*)::int AS cnt,
-          COALESCE(SUM(total_amount - tax_total),0)::text AS total,
-          COALESCE(SUM(tax_total),0)::text AS tax
-        FROM sales_orders WHERE status = 'completed'
-          AND sale_date >= ${dateStart}::date AND sale_date < ${dateEndExcl}::date
-        GROUP BY sale_date ORDER BY sale_date ASC`;
-    } else if (groupBy === 'customer') {
-      headRows = await this.prisma.$queryRaw`
-        SELECT COALESCE(c.name, '散客') AS k, COUNT(*)::int AS cnt,
-          COALESCE(SUM(o.total_amount - o.tax_total),0)::text AS total,
-          COALESCE(SUM(o.tax_total),0)::text AS tax
-        FROM sales_orders o LEFT JOIN customers c ON c.id = o.customer_id
-        WHERE o.status = 'completed' AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
-        GROUP BY c.name ORDER BY total DESC`;
-    }
-    // product 维度：从明细聚合（键 = 商品；不含税金额折前 + 行税额折前）
-    let productRows: Array<{ k: string; cnt: number; total: string; tax: string }> = [];
+    const [plain, contributions] = await Promise.all([
+      this.salesPlainAggregates(groupBy, dateStart, dateEndExcl),
+      this.salesDiscountedContributions(groupBy, dateStart, dateEndExcl),
+    ]);
+    return { list: buildSalesReport(plain, contributions, groupBy) };
+  }
+
+  /** 无优惠单的 SQL 聚合（净额/税额/单数，按维度分桶） */
+  private async salesPlainAggregates(
+    groupBy: SalesGroupBy,
+    dateStart: string,
+    dateEndExcl: string,
+  ): Promise<SalesReportPlainRow[]> {
     if (groupBy === 'product') {
-      productRows = await this.prisma.$queryRaw`
-        SELECT p.name AS k, COUNT(*)::int AS cnt,
-          COALESCE(SUM(i.amount),0)::text AS total,
+      // 明细级：LEFT JOIN products 以纳入自定义行（product_id 空 → 名称快照），
+      // orderCount 用 COUNT(DISTINCT o.id)（该商品出现在多少张单里，不是行数）
+      return this.prisma.$queryRaw<SalesReportPlainRow[]>`
+        SELECT COALESCE(p.name, i.product_name, '自定义商品') AS k,
+          COUNT(DISTINCT o.id)::int AS cnt,
+          COALESCE(SUM(i.amount),0)::text AS net,
           COALESCE(SUM(i.tax_amount),0)::text AS tax
         FROM sales_order_items i
         JOIN sales_orders o ON o.id = i.sales_order_id
-        JOIN products p ON p.id = i.product_id
-        WHERE o.status = 'completed' AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
-        GROUP BY p.name ORDER BY total DESC`;
+        LEFT JOIN products p ON p.id = i.product_id
+        WHERE o.status = 'completed' AND o.discount_amount = 0
+          AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
+        GROUP BY 1`;
+    }
+    if (groupBy === 'day') {
+      return this.prisma.$queryRaw<SalesReportPlainRow[]>`
+        SELECT o.sale_date::text AS k, COUNT(*)::int AS cnt,
+          COALESCE(SUM(o.total_amount - o.tax_total),0)::text AS net,
+          COALESCE(SUM(o.tax_total),0)::text AS tax
+        FROM sales_orders o
+        WHERE o.status = 'completed' AND o.discount_amount = 0
+          AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
+        GROUP BY o.sale_date`;
+    }
+    return this.prisma.$queryRaw<SalesReportPlainRow[]>`
+      SELECT COALESCE(c.name, '散客') AS k, COUNT(*)::int AS cnt,
+        COALESCE(SUM(o.total_amount - o.tax_total),0)::text AS net,
+        COALESCE(SUM(o.tax_total),0)::text AS tax
+      FROM sales_orders o LEFT JOIN customers c ON c.id = o.customer_id
+      WHERE o.status = 'completed' AND o.discount_amount = 0
+        AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
+      GROUP BY c.name`;
+  }
+
+  /** 有优惠单：取单头 + 明细 → invoiceReference 摊税基 → 逐行贡献 */
+  private async salesDiscountedContributions(
+    groupBy: SalesGroupBy,
+    dateStart: string,
+    dateEndExcl: string,
+  ): Promise<SalesReportContribution[]> {
+    const heads =
+      groupBy === 'product'
+        ? await this.prisma.$queryRaw<Array<{ id: bigint; k: string | null; discount: string }>>`
+            SELECT o.id, NULL::text AS k, o.discount_amount::text AS discount
+            FROM sales_orders o
+            WHERE o.status = 'completed' AND o.discount_amount <> 0
+              AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
+            ORDER BY o.id`
+        : groupBy === 'day'
+          ? await this.prisma.$queryRaw<Array<{ id: bigint; k: string | null; discount: string }>>`
+              SELECT o.id, o.sale_date::text AS k, o.discount_amount::text AS discount
+              FROM sales_orders o
+              WHERE o.status = 'completed' AND o.discount_amount <> 0
+                AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
+              ORDER BY o.id`
+          : await this.prisma.$queryRaw<Array<{ id: bigint; k: string | null; discount: string }>>`
+              SELECT o.id, COALESCE(c.name, '散客') AS k, o.discount_amount::text AS discount
+              FROM sales_orders o LEFT JOIN customers c ON c.id = o.customer_id
+              WHERE o.status = 'completed' AND o.discount_amount <> 0
+                AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
+              ORDER BY o.id`;
+
+    if (heads.length === 0) return [];
+    const ids = heads.map((h) => h.id);
+    const items = await this.prisma.$queryRaw<
+      Array<{
+        order_id: bigint;
+        amount: string;
+        tax_amount: string;
+        tax_rate: string;
+        product_key: string;
+      }>
+    >`
+      SELECT i.sales_order_id AS order_id,
+        i.amount::text AS amount,
+        i.tax_amount::text AS tax_amount,
+        i.tax_rate::text AS tax_rate,
+        COALESCE(p.name, i.product_name, '自定义商品') AS product_key
+      FROM sales_order_items i
+      LEFT JOIN products p ON p.id = i.product_id
+      WHERE i.sales_order_id IN (${Prisma.join(ids)})
+      ORDER BY i.sales_order_id, i.id`;
+
+    const byOrder = new Map<string, typeof items>();
+    for (const it of items) {
+      const key = String(it.order_id);
+      const list = byOrder.get(key);
+      if (list) list.push(it);
+      else byOrder.set(key, [it]);
     }
 
-    const rows =
-      groupBy === 'product'
-        ? productRows.map((r) => ({ k: r.k, cnt: r.cnt, total: r.total, tax: r.tax }))
-        : headRows.map((r) => ({ k: r.k, cnt: r.cnt, total: r.total, tax: r.tax }));
-
-    return {
-      list: rows.map((r) => ({
-        key: r.k ?? '',
-        orderCount: r.cnt,
-        salesAmount: moneyText(r.total),
-        taxAmount: moneyText(r.tax),
-      })),
-    };
+    const out: SalesReportContribution[] = [];
+    for (const head of heads) {
+      const orderId = String(head.id);
+      const lines = byOrder.get(orderId);
+      // 极端脏数据：优惠单没有明细。无从摊税基，跳过（对账 SQL ④/② 会把它抓出来）
+      if (!lines || lines.length === 0) continue;
+      out.push(
+        ...contributionsOfDiscountedOrder({
+          orderId,
+          orderKey: groupBy === 'product' ? null : (head.k ?? '散客'),
+          items: lines.map((l) => ({
+            amount: l.amount,
+            taxAmount: l.tax_amount,
+            // 税率是计算参数（number 例外，见 money.md），DB 侧 decimal(5,2) → number 无损
+            taxRate: Number(l.tax_rate),
+            productKey: l.product_key,
+          })),
+          discount: head.discount,
+        }),
+      );
+    }
+    return out;
   }
+
 
   // 仪表盘（3.7）：业务日一律东八区日历日（formatDate 固定 +08，坑 72），
   // 与 sale_date（@db.Date）按裸日期串比较
@@ -209,9 +305,11 @@ export class ReportService {
 
     // 今日/本月销售 = 应收口径（含税净额，钱视角）
     return {
-      todaySales: moneyText(todayAgg[0]?.total ?? 0),
+      // ?? '0'：坑 84——number 兜底会被 dec() fail-fast。聚合无 GROUP BY 恒有一行，
+      // 这里只是防御空数组的写法，必须是字符串。
+      todaySales: moneyText(todayAgg[0]?.total ?? '0'),
       todayOrderCount: todayAgg[0]?.cnt ?? 0,
-      monthSales: moneyText(monthAgg[0]?.total ?? 0),
+      monthSales: moneyText(monthAgg[0]?.total ?? '0'),
       warningCount,
       trend30d,
       latestOrders: latest.map((o) => ({
