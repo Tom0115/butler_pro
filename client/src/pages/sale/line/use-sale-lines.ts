@@ -5,6 +5,7 @@ import type { RequestError } from '@/api/client';
 import {
   cmpMoney,
   lineAmountText,
+  MoneyDecimal,
   sumText,
   taxText,
 } from '@/utils/money';
@@ -199,12 +200,15 @@ export function useSaleLines(options?: { initialRows?: number }) {
 
   // 批量涂刷输入归一：空串显式拒绝（Number('') === 0 坑 55，先判串再 Number）、非数拒绝；
   // 两位小数四舍五入对齐契约 discountRateSchema/taxRateSchema 精度——格内路径越精度由
-  // 服务端拒，批量路径落格前一次到位，涂出来的值必能提交
+  // 服务端拒，批量路径落格前一次到位，涂出来的值必能提交。
+  // 2026-10-22：用 MoneyDecimal 的 half-up 而非 `Math.round(n*100)/100`——后者对
+  // 1.005 这类值算出 1.00（浮点表示是 100.49999…），正确应是 1.01。
   function parseBatchRate(raw: string): number | null {
     const t = raw.trim();
     if (t === '') return null;
     const n = Number(t);
-    return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+    if (!Number.isFinite(n)) return null;
+    return new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP).toNumber();
   }
 
   /** 批量涂刷折扣率（2026-10-06 定稿：一键覆盖、无护栏；二次定稿：仅刷行生效行——

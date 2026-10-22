@@ -15,6 +15,7 @@ import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { downloadXlsx } from '@/utils/export-xlsx';
+import { subText } from '@/utils/money';
 import {
   DATE_SHORTCUT_OPTIONS,
   useDateWindow,
@@ -255,7 +256,8 @@ async function onExport() {
     for (const row of flat) aoa.push(cols.map((k) => exportRow(row, k)));
     aoa.push(cols.map((k) => {
       if (k === 'balance') return Number(first.closingBalance);
-      if (k === 'amount') return Number(first.closingBalance) - Number(first.openingBalance);
+      // 区间净变动 = 期末 − 期初：走 subText（Decimal），不用浮点减法
+      if (k === 'amount') return Number(subText(first.closingBalance, first.openingBalance));
       return k === 'date' ? `合计（期末 ${first.closingBalance}）` : '';
     }));
     // 工作表名沿用重构前的「收款单」（原 downloadFundXlsx 默认值），本批不改行为

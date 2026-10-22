@@ -4,6 +4,7 @@ import type { RequestError } from '@/api/client';
 import {
   cmpMoney,
   lineAmountText,
+  MoneyDecimal,
   sumText,
   taxText,
 } from '@/utils/money';
@@ -164,12 +165,14 @@ export function useReturnLines(options?: { initialRows?: number }) {
   const effectiveCount = computed(() => lines.value.filter(isEffectiveLine).length);
 
   // 批量涂刷输入归一（与销售 useSaleLines 同款）：空串显式拒绝、非数拒绝；两位小数
-  // 四舍五入对齐契约精度——涂出来的值必能提交
+  // 四舍五入对齐契约精度——涂出来的值必能提交。
+  // 2026-10-22：MoneyDecimal half-up，不用 `Math.round(n*100)/100`（1.005 会错成 1.00）
   function parseBatchRate(raw: string): number | null {
     const t = raw.trim();
     if (t === '') return null;
     const n = Number(t);
-    return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+    if (!Number.isFinite(n)) return null;
+    return new MoneyDecimal(t).toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP).toNumber();
   }
 
   /** 批量涂刷折扣率：仅刷行生效行；有面价的被刷行重算折后（直改折后的抹零值被新率

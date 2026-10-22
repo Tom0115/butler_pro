@@ -16,6 +16,7 @@ import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import type { PurchaseDto } from '@butler/api-contracts';
 import { toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
+import { lineAmountText, moneyText, sumText } from '@/utils/money';
 
 /**
  * 进货开单（2026-10-13 最小回归）：new / ?edit=<id> 两模式共享一签（tabKey 归一，
@@ -55,6 +56,17 @@ const emptyRow = (): PurchaseRow => ({
 const INITIAL_ROWS = 8;
 const rows = ref<PurchaseRow[]>(Array.from({ length: INITIAL_ROWS }, emptyRow));
 const toNum = (v: unknown): number => Number(v) || 0;
+
+// 行金额预览（2026-10-22 加固）：走 lineAmountText（Decimal + half-up，与服务端
+// lineAmount 同规则）。原来写 `(toNum(qty) * toNum(price)).toFixed(2)`——浮点乘法在
+// 半入边界会偏一分：3 × 33.335 页面算 100.00、服务端 lineAmount 算 100.01；
+// 0.15 × 0.1 页面 0.01、内核 0.02。落库金额由服务端重算所以一直是准的，但**用户看到
+// 的预览与最终单据不一致**，这正是"预览 = 落库"要守的底线。
+function lineAmountOf(r: PurchaseRow): string {
+  if (!isEffective(r) || r.price == null || r.price === '' || !toNum(r.qty)) return '';
+  return lineAmountText(r.qty as string | number, r.price as string | number);
+}
+
 const isEffective = (r: PurchaseRow) => String(r.name ?? '').trim() !== '' && r.productId != null;
 
 const supplierName = ref<string | null>(null);
@@ -118,18 +130,21 @@ const entryColumns: ProColumn[] = [
     editable: false,
     format: (row) => {
       const r = row as PurchaseRow;
-      return isEffective(r) && toNum(r.qty) && r.price != null && r.price !== ''
-        ? money((toNum(r.qty) * toNum(r.price)).toFixed(2))
-        : '';
+      return lineAmountOf(r) === '' ? '' : money(lineAmountOf(r));
     },
   },
   { key: 'remark', title: '备注' },
 ];
 
+// 合计：逐行金额（已取整）再累加，与服务端 totalOf 同口径——不能对原始数量/单价累加后
+// 一次性取整，那样尾差归属与单据行不一致。
 const totalAmount = computed(() =>
-  rows.value.reduce((s, r) => s + (isEffective(r) ? toNum(r.qty) * toNum(r.price) : 0), 0),
+  rows.value.reduce((s, r) => {
+    const a = lineAmountOf(r);
+    return a === '' ? s : sumText(s, a);
+  }, '0.00'),
 );
-const entrySummary = computed(() => [{ label: '金额', value: money(totalAmount.value.toFixed(2)) }]);
+const entrySummary = computed(() => [{ label: '金额', value: money(totalAmount.value) }]);
 
 function insertRow(index: number) {
   rows.value.splice(index, 0, emptyRow());
@@ -219,8 +234,10 @@ function validate(): { supplierName: string | null; purchaseDate: string; remark
   return { supplierName: supplierName.value, purchaseDate: purchaseDate.value, remark: remark.value, items };
 }
 
+// 提交前归一到 canonical 两位文本。用 moneyText（Decimal half-up）而不是
+// `Number(v).toFixed(2)`——后者对 1.005 这类值会因浮点表示得到 "1.00"（正确是 "1.01"）。
 function toFixed2(v: unknown): string {
-  return toNum(v).toFixed(2);
+  return moneyText(typeof v === 'number' || typeof v === 'string' ? v : '0');
 }
 
 const saving = ref(false);
@@ -321,7 +338,7 @@ async function onSave(keepHere: boolean) {
       <span v-else />
       <div class="flex items-center gap-4">
         <span class="text-sm text-muted">合计</span>
-        <span class="text-xl font-medium text-strong">{{ money(totalAmount.toFixed(2)) }}</span>
+        <span class="text-xl font-medium text-strong">{{ money(totalAmount) }}</span>
         <n-button @click="router.push('/purchase/list')">
           返回列表
         </n-button>

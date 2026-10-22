@@ -60,8 +60,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ㊺ prisma generate 后 watch 增量漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR → 全量 nest build + 真内容变更触发重启
 - ㉒ 自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
 - ⑫⑨ 两条工具链轻症：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS
-- ⑥ Windows 保留端口 EACCES（低段 3000 也中）→ server 已迁 3300；proxy 逃逸口 VITE_API_TARGET
-- ⑤④② 轻症三条：git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
+- ⑥⑤④② 环境轻症四条：Windows 保留端口 EACCES（低段 3000 也中）→ server 已迁 3300（proxy 逃逸口 VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 - ① Vite watch 损坏「改了没生效」（重构后 is not defined 同族 = ⑱）→ 先重启再排查；轻症 mtime touch 免重启
 
 **前端（Vue / naive / ProTable）**
@@ -92,6 +91,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 95 页面禁浮点金额算术（`Number(x).toFixed(2)` / `Math.round(n*100)/100`）：落库有服务端重算所以一直对，但预览与单据差一分 → 一律走 utils/money，check-design-tokens 规则十一自动拦
 - 94 同一业务规则写两份必漂移（前端镜像层 vs 内核）：抄时一致≠以后一致 → 加跨包随机对拍测试锁"该一致处一致"，并单独锁有意的宽松差异；`instanceof` 判 Decimal 实例在各 clone 间恒真，已两处改 constructor
 - 93 对账脚本禁用 psql 退出码判定（查询成功即 0，差异是结果不是错误）→ 判定写在生成 SQL 的 DO 块里 `RAISE EXCEPTION`；恒等式只定义一处（CHECKS → emit → check 防漂移），检查器不能有两份手写
 - 92 盘点确认「读账面→changeStock」中间有并发窗口（读快照、算差值、写回必须同一把锁内，否则差值把过期读数固化成增量）

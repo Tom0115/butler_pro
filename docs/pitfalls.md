@@ -601,6 +601,15 @@
 - 处置：① 加 `client/src/utils/money-equiv.test.ts`，固定种子随机 2000+ 组断言「合法输入逐分一致」，并单独锁住有意的宽松差异；② 客户端 `dec()` 的 `instanceof Decimal` 改成 `constructor === MoneyDecimal`（与服务端同款——`instanceof` 在各 clone 间恒真，低精度 external 实例会被原样放行，实测 precision-6 算出 15241.40 而正确值是 15241.38）；③ 修 `taxText` 上限
 - 教训：**"为了宽容语义不能复用"不是复制公式的理由，是加对拍测试的理由**。凡是同一业务规则存在两份实现（哪怕一份是"故意不同"的适配层），必须有机器断言锁住"在应该一致的地方一致"——否则它只是"现在恰好一致"
 
+**95 页面绕开 utils/money 写浮点金额——预览与落库差一分（2026-10-22 审计）**
+
+- 症状：进货开单页 `0.15 × 0.10` 行金额显示 `0.01`，保存后单据是 `0.02`；用户按预览付款、系统按落库记账
+- 根因：页面写 `(Number(qty) * Number(price)).toFixed(2)`——**浮点乘法 + toFixed**。`0.15*0.1 = 0.014999999999999999`，toFixed(2) 得 `0.01`；而服务端 `lineAmount` 用 Decimal 精确算 `0.015` 再 half-up 得 `0.02`。同一组输入，两条路径给出不同答案
+- 迷惑点：**落库金额一直是准的**（服务端重算），所以对账、报表、单据全对，只有"用户看到的那一行"错。这类 bug 不会触发任何告警，只能靠人肉比对预览与单据
+- 同类位置（本轮全修）：`PaymentForm`/`FundPaymentModal` 的 `Number(v).toFixed(2)`（1.005 → "1.00" 应为 1.01）、`OpeningDebtModal`、`Statement` 导出合计的浮点减法、`DetailDrawer` 的数量浮点累加、`use-sale-lines`/`use-return-lines` 批量涂刷的 `Math.round(n*100)/100`（1.005 → 1）
+- 处置：全部改走 `utils/money`（`moneyText`/`lineAmountText`/`sumText`/`subText`）；并在 `check-design-tokens` 加规则十一，`pnpm lint` 自动拦 `Number(x).toFixed(2)` 与 `Math.round(n*100)/100`（豁免 utils/money.ts、format.ts、capital.ts、演示页）
+- 教训：**"预览"和"落库"是两条代码路径，就必须有一个共同的真值**。前端能做的是调用同一套公式（此处即 money-core 的镜像层），而不是自己写一遍"看起来等价"的浮点算式——浮点在半入边界上从不等价。凡是金额，`Number` 只配做展示终点的转换，不配参与任何乘除
+
 **㊻ 订单级金额与明细 join 聚合按行数扇出重复计数（已发生 1 次，2026-09-26）**
 
 - 症状：dashboard 今日毛利 3725.65 虚高 1470——恰等于当日一张双行单的不含税净额；同日销售报表毛利 2255.65 正确，两处对不上

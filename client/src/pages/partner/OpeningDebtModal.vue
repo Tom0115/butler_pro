@@ -6,6 +6,7 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import { fundApi } from '@/api/fund';
 import type { OpeningDebtDto } from '@butler/api-contracts';
 import { toastSuccess } from '@/api/toast';
+import { moneyText } from '@/utils/money';
 import dayjs from 'dayjs';
 
 defineOptions({ name: 'OpeningDebtModal' });
@@ -44,7 +45,8 @@ async function onSave() {
   try {
     const created = await fundApi.openingCreate({
       customerId: props.customerId,
-      amount: Number(amt).toFixed(2),
+      // canonical 两位文本走 moneyText（Decimal half-up），不用 Number().toFixed(2)
+      amount: moneyText(amt),
       debtDate: debtDate.value,
       remark: remark.value,
     });

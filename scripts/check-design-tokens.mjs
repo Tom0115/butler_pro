@@ -156,10 +156,26 @@ for (const key of registeredKeys) {
 // src 引用的 var(--bp-…/--tbl-…) 名（--pt-* 是 ProTable 组件内部命名空间，不在辖内）
 const VAR_REF_RE = /var\(\s*(--(?:bp|tbl)-[a-z0-9-]+)/g;
 
+// 规则十一（2026-10-22）：金额/数量的算术必须走 utils/money（Decimal），
+// 禁 `Number(x).toFixed(2)` 式浮点取整与 `Math.round(n * 100) / 100` 式手写 half-up。
+// 起因：进货开单预览写 `(toNum(qty)*toNum(price)).toFixed(2)`，3 × 33.335 得 100.00
+// 而服务端 lineAmount 得 100.01——落库是对的，但**预览与单据不一致**。
+// 豁免：utils/money.ts 自身（它就是实现）、*.test.ts、纯展示格式化（utils/format.ts /
+// utils/capital.ts 用 Decimal 且只做展示）、路由参数解析等非金额场景（靠"金额形态"白名单
+// 收紧：只查 .toFixed(2) 与 Math.round(*100)/100 这两种明确的金额取整写法）。
+const MONEY_ROUND_RE = /(?:Number|toNum|Number\.parseFloat)\s*\([^;]*?\)\s*\.\s*toFixed\(\s*2\s*\)|Math\.round\([^;]*?\*\s*100\s*\)\s*\/\s*100/;
+const MONEY_GUARD_EXEMPT = [
+  join(SRC, 'utils', 'money.ts'),
+  join(SRC, 'utils', 'format.ts'), // 纯展示：内部已用 Decimal + ROUND_HALF_UP
+  join(SRC, 'utils', 'capital.ts'), // 大写金额：内部已用 Decimal
+  join(SRC, 'pages', 'dev', 'ProTableDemo.vue'), // 组件演示页，非业务金额
+];
+
 for (const file of walk(SRC)) {
   if (WHITELIST.some((w) => file === w || file.startsWith(w + '\\') || file.startsWith(w + '/'))) continue;
   const text = readFileSync(file, 'utf8');
   const rel = relative(ROOT, file);
+  const moneyExempt = MONEY_GUARD_EXEMPT.some((w) => file === w) || file.endsWith('.test.ts');
   text.split(/\r?\n/).forEach((line, i) => {
     if (HEX_RE.test(line)) violations.push(`${rel}:${i + 1} 散写颜色 hex（颜色唯一源 = styles/tokens/）: ${line.trim().slice(0, 90)}`);
     if (BLACK_ALPHA_RE.test(line)) violations.push(`${rel}:${i + 1} black 透明度阶（应使用语义 token）: ${line.trim().slice(0, 90)}`);
@@ -179,6 +195,12 @@ for (const file of walk(SRC)) {
       if (!declaredVars.has(m[1])) {
         violations.push(`${rel}:${i + 1} 未声明的语义变量 var(${m[1]})（不在 theme-vars.css 清单内，拼写错会静默失效）`);
       }
+    }
+    // 规则十一：金额取整必须走 utils/money（Decimal half-up）
+    if (!moneyExempt && !line.trimStart().startsWith('//') && MONEY_ROUND_RE.test(line)) {
+      violations.push(
+        `${rel}:${i + 1} 金额/数量用浮点取整（应走 utils/money 的 moneyText/lineAmountText/sumText：Decimal half-up，与内核同口径）: ${line.trim().slice(0, 90)}`,
+      );
     }
   });
   // 注释毒序列只查样式区（模板/script 里的正则量词 -*/ 是合法语法）

@@ -16,6 +16,7 @@ import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import type { PaymentDto } from '@butler/api-contracts';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
+import { subText, moneyText } from '@/utils/money';
 import { useAuthStore } from '@/store/auth';
 import dayjs from 'dayjs';
 
@@ -107,8 +108,11 @@ function statusTag(status: string): { type: 'success' | 'warning' | 'default'; t
   if (status === 'partial') return { type: 'warning', text: '部分收款' };
   return { type: 'default', text: '未收' };
 }
+// 未收金额 = 应收 − 已收（2026-10-22 加固）：走 subText（Decimal 相减），
+// 不用 `Number(a) - Number(b)`——浮点减法在 0.1/0.3 这类值上会给出 0.19999999999999998，
+// toFixed(2) 虽能救回显示，但同一值若再参与比较/提交就会带尾差。
 function unreceivedOf(o: { totalAmount: string; covered: string }): string {
-  return (Number(o.totalAmount) - Number(o.covered)).toFixed(2);
+  return subText(o.totalAmount, o.covered);
 }
 
 // ---------------- 校验 / 保存 ----------------
@@ -125,8 +129,10 @@ function validate(): {
     toastWarning('请先选择客户');
     return null;
   }
-  const amt = amount.value.trim() === '' ? '0' : Number(amount.value).toFixed(2);
-  const off = writeOffAmount.value.trim() === '' ? '0' : Number(writeOffAmount.value).toFixed(2);
+  // 归一到 canonical 两位（2026-10-22 加固）：走 moneyText（Decimal half-up），
+  // 不用 Number(v).toFixed(2)——1.005 在浮点里是 1.00499999…，toFixed 会给出 "1.00"（应为 1.01）。
+  const amt = amount.value.trim() === '' ? '0.00' : moneyText(amount.value);
+  const off = writeOffAmount.value.trim() === '' ? '0.00' : moneyText(writeOffAmount.value);
   if (Number(amt) < 0 && Number(off) > 0) {
     toastWarning('退款单（负收款）不可带优惠');
     return null;

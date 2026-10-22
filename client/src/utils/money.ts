@@ -22,6 +22,10 @@ import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/mone
 // 开票参考公式：页面经本层消费，禁止直引内核（structure.md 60）；契约包未再导出此公式
 export { invoiceReference } from '@butler/money-core';
 
+// 共享 Decimal 实例（precision 50 + half-up）：页面需要显式舍入时复用，
+// 禁止自行 Decimal.clone（口径会漂移）。经本层再导出，页面不必直引内核。
+export { MoneyDecimal } from '@butler/money-core';
+
 export type MoneyInput = Decimal | number | string | null | undefined;
 
 // 入参归一（本层是"宽容适配层"：非法/空输入归 0，不 fail-fast）。

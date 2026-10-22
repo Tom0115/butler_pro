@@ -6,6 +6,7 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import { fundApi } from '@/api/fund';
 import type { PaymentDto } from '@butler/api-contracts';
 import { toastSuccess } from '@/api/toast';
+import { moneyText } from '@/utils/money';
 import dayjs from 'dayjs';
 
 defineOptions({ name: 'FundPaymentModal' });
@@ -42,8 +43,9 @@ function onShowChange(v: boolean) {
 }
 
 async function onSave() {
-  const amt = amount.value.trim() === '' ? '0' : Number(amount.value).toFixed(2);
-  const off = writeOffAmount.value.trim() === '' ? '0' : Number(writeOffAmount.value).toFixed(2);
+  // 同 PaymentForm：走 moneyText（Decimal half-up）而非 Number().toFixed(2)
+  const amt = amount.value.trim() === '' ? '0.00' : moneyText(amount.value);
+  const off = writeOffAmount.value.trim() === '' ? '0.00' : moneyText(writeOffAmount.value);
   if (Number(amt) < 0 && Number(off) > 0) return; // 退款单不带优惠
   if (Number(amt) === 0 && Number(off) === 0) return; // 两项全 0 无意义
   if (props.customerId == null) return;

@@ -8,6 +8,7 @@ import {
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import { money } from '@/utils/format';
+import { sumText } from '@/utils/money';
 
 defineOptions({ name: 'PurchaseDetailDrawer' });
 
@@ -29,8 +30,9 @@ const itemColumns: ProColumn[] = [
   { key: 'amount', title: '金额', width: 110, align: 'right' },
 ];
 
+// 数量合计：走 sumText（Decimal），不用浮点累加——0.1+0.2 类尾差会带进单据数量栏
 const totalQty = computed(() =>
-  (props.detail?.items ?? []).reduce((s, i) => s + Number(i.qty), 0),
+  (props.detail?.items ?? []).reduce((s, i) => sumText(s, i.qty), '0.00'),
 );
 </script>
 
@@ -81,7 +83,7 @@ const totalQty = computed(() =>
           :data="detail.items ?? []"
           row-key="id"
           :summary="[
-            { label: '数量', value: totalQty.toFixed(2) },
+            { label: '数量', value: totalQty },
             { label: '金额', value: money(detail.totalAmount) },
           ]"
           summary-label="合计"
