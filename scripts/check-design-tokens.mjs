@@ -164,6 +164,13 @@ const VAR_REF_RE = /var\(\s*(--(?:bp|tbl)-[a-z0-9-]+)/g;
 // utils/capital.ts 用 Decimal 且只做展示）、路由参数解析等非金额场景（靠"金额形态"白名单
 // 收紧：只查 .toFixed(2) 与 Math.round(*100)/100 这两种明确的金额取整写法）。
 const MONEY_ROUND_RE = /(?:Number|toNum|Number\.parseFloat)\s*\([^;]*?\)\s*\.\s*toFixed\(\s*2\s*\)|Math\.round\([^;]*?\*\s*100\s*\)\s*\/\s*100/;
+// 规则十一之二（2026-10-22 补）：`reduce((acc,x) => acc + Number(x.qty))` 式浮点累加。
+// 这类写法不出现 toFixed，但同样把 0.1+0.2 的尾差带进合计（本仓库实际踩过：
+// OrderItemsPane/ReturnItemsPane 的数量合计、purchase 行金额合计）。识别特征 =
+// reduce 回调体内出现 `+`/`-` 运算符且同一语句内出现 Number(/toNum(。
+// 不误伤 `acc.plus(dec(v))`（Decimal 累加，无 +/- 运算符）。局限：跨语句不查（`[^;]`），
+// 这是刻意的——宁可少报，也不要为一条只读展示误拦正常代码。
+const MONEY_ACCUM_RE = /reduce\(\s*\([^)]*\)\s*=>\s*[^;]*?[-+][^;]*?(?:Number|toNum|Number\.parseFloat)\s*\(/;
 const MONEY_GUARD_EXEMPT = [
   join(SRC, 'utils', 'money.ts'),
   join(SRC, 'utils', 'format.ts'), // 纯展示：内部已用 Decimal + ROUND_HALF_UP
@@ -200,6 +207,12 @@ for (const file of walk(SRC)) {
     if (!moneyExempt && !line.trimStart().startsWith('//') && MONEY_ROUND_RE.test(line)) {
       violations.push(
         `${rel}:${i + 1} 金额/数量用浮点取整（应走 utils/money 的 moneyText/lineAmountText/sumText：Decimal half-up，与内核同口径）: ${line.trim().slice(0, 90)}`,
+      );
+    }
+    // 规则十一之二：浮点累加
+    if (!moneyExempt && !line.trimStart().startsWith('//') && MONEY_ACCUM_RE.test(line)) {
+      violations.push(
+        `${rel}:${i + 1} 金额/数量用浮点累加（应走 utils/money 的 sumText：Decimal 连加，尾差不进合计）: ${line.trim().slice(0, 90)}`,
       );
     }
   });

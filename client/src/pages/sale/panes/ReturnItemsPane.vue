@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { saleReturnApi } from '@/api/sales';
 import type { ProRow, ProSummarySegment } from '@/components/ui/pro-table';
 import { money } from '@/utils/format';
-import { sumText } from '@/utils/money';
+import { sumText, moneyText } from '@/utils/money';
 import { returnItemColumns } from './return-item-columns';
 import DocItemsPane from './DocItemsPane.vue';
 
@@ -27,10 +27,11 @@ const columns = returnItemColumns();
 
 const taxTotal = computed(() => sumText(...(detail.value?.items ?? []).map((i) => i.taxAmount)));
 const summary = computed<ProSummarySegment[]>(() => {
-  const qtyTotal = (detail.value?.items ?? []).reduce((acc, it) => acc + Number(it.qty || 0), 0);
+  // 2026-10-22：数量合计改 sumText（Decimal），原来浮点累加会把尾差带进"数量"栏
+  const qtyTotal = sumText(...(detail.value?.items ?? []).map((it) => it.qty));
   const amountTotal = sumText(...(detail.value?.items ?? []).map((i) => i.amount));
   return [
-    { label: '数量', value: String(Number(qtyTotal)) },
+    { label: '数量', value: moneyText(qtyTotal) },
     { label: '金额', value: money(amountTotal) },
     { label: '税额', value: money(taxTotal.value) },
   ];

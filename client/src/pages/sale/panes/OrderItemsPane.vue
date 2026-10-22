@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { salesApi } from '@/api/sales';
 import type { ProRow, ProSummarySegment } from '@/components/ui/pro-table';
 import { money } from '@/utils/format';
+import { sumText } from '@/utils/money';
 import { qtyText, saleItemColumns } from './item-columns';
 import DocItemsPane from './DocItemsPane.vue';
 
@@ -25,11 +26,13 @@ const { data: detail, isFetching } = useQuery({
 const columns = saleItemColumns();
 
 // 合计与详情页同值口径：数量 Σ行 qty / 金额 = 开票参考净额 / 税额 = 开票参考税额
+// 2026-10-22：数量合计改 sumText（Decimal）——原来 `reduce(acc + Number(qty))` 是浮点累加，
+// 0.1+0.2 类尾差会带进"数量"栏（与详情页 Detail.vue 的 sumText 口径也不一致）。
 const summary = computed<ProSummarySegment[]>(() => {
   const d = detail.value;
-  const qtyTotal = (d?.items ?? []).reduce((acc, it) => acc + Number(it.qty || 0), 0);
+  const qtyTotal = sumText(...(d?.items ?? []).map((it) => it.qty));
   return [
-    { label: '数量', value: qtyText(String(qtyTotal)) },
+    { label: '数量', value: qtyText(qtyTotal) },
     { label: '金额', value: money(d?.invoiceSummary?.netAmount ?? '0.00') },
     { label: '税额', value: money(d?.invoiceSummary?.taxAmount ?? d?.taxTotal ?? '0.00') },
   ];
