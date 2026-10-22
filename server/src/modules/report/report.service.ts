@@ -75,7 +75,7 @@ export class ReportService {
         COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
         COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
         COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'adjust' THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'reverse' THEN r.change_qty ELSE 0 END), 0)::text AS reverse
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type IN ('reverse_sale', 'reverse_purchase', 'reverse_return', 'reverse') THEN r.change_qty ELSE 0 END), 0)::text AS reverse
       FROM products p
       LEFT JOIN inventory_records r ON r.product_id = p.id
       LEFT JOIN units u ON u.id = p.unit_id

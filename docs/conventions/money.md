@@ -61,7 +61,7 @@
 
 ## 对账防线（主动校验）
 
-对账能力（只读 SQL，上线后每日定时跑并写日志）校验恒等式；**已落地 `server/scripts/money-reconcile.sql`**（psql 直跑，差异必须全为 0 行），现存六式：
+对账能力**两件套**：`server/scripts/money-reconcile.sql`（十式明细，psql 直跑看差异行）+ `server/scripts/money-reconcile.ts`（同十式只取 count，`pnpm reconcile`，有差异即非 0 退出码，已接入 `pnpm ci`）。现存十式：
 
 1. 库存 = Σ该商品全部流水（A1）
 2. 销售价税恒等：`tax_total = Σ明细 tax_amount` 且 `total_amount + discount_amount = Σ明细(amount + tax_amount)`——任一状态单据都必须满足
@@ -69,11 +69,24 @@
 4. 进货金额恒等：`total_amount = Σ明细 amount`
 5. 流水结存链：每条 `inventory_records.after_qty` = 该商品按 id 升序的 change_qty 累计（① 只守端点）
 6. 散客恒现结：`customer_id` 为空则 `settlement = cash`
+7. **行级公式**（2026-10-22 补）：`amount = round2(qty×unit_price)`、`tax_amount = round2(amount×tax_rate/100)`（销售/退货/进货；Postgres ROUND 与 HALF_UP 同口径）
+8. **退货归属**（2026-10-22 补）：关联原单的退货，客户与结算必须与原单一致
+9. **值域**（2026-10-22 补）：`write_off_amount ≥ 0`、期初欠款 `amount > 0`
+10. **表头符号**（2026-10-22 补）：应收/税额/优惠/退款/进货金额均非负
 
 任一不满足返回差异清单。**客户往来余额恒等式不纳入**：余额无存储字段，本身即四类流水聚合的定义，SQL 重算等于与自己比对（恒真）；其防线是全流水推导零存储（改即生效自动纠偏）。
 
-> **未纳入但已知的缺口**（2026-10-22 审计记录，待补）：行税额公式（`tax_amount = round2(amount×tax_rate/100)`）、行金额公式（`amount = round2(qty×unit_price)`）、退货单客户/结算与原单一致、`payments.write_off_amount ≥ 0`、`opening_debts.amount > 0`。这几条目前只靠写入路径保证，尚未进对账脚本。
-> 另：脚本目前**没有定时任务**（仓库内无 scheduler），"每日跑"仍是运维承诺而非代码事实。
+> **调度仍未落地**：仓库内没有 scheduler，"每日定时跑"要靠部署侧 cron / 运维平台调用 `pnpm reconcile`（退出码即告警信号）。这是运维承诺，不是代码事实——上线时必须显式配置，否则十式等于没跑。
+
+## 数据库层兜底（2026-10-22 审计补）
+
+应用层护栏之外，DB 现在也挡（迁移 `20261022160000_money_check_constraints`）：
+
+- 金额/税额/优惠/退款/进货金额 `>= 0`；单据明细数量 `> 0`；税率与折扣率在 0–100。
+- `payments.write_off_amount >= 0`、`opening_debts.amount > 0`、盘点实盘数 `>= 0`。
+- **`inventories.qty` / `inventory_records.change_qty` 刻意不加非负约束**——负库存是合法台账状态（C2：实物已出、账未入）。
+- `stocktakings` 部分唯一索引 `WHERE status='draft'`：把"同时只允许一张录入中盘点单"从 check-then-act 升级为 DB 互斥（并发创建第二个直接 P2002 → guardDb 翻成 `DRAFT_EXISTS`）。
+
 
 ## 契约与前端边界
 

@@ -56,23 +56,25 @@ export class InventoryService {
   async changeStock(tx: Tx, input: StockChangeInput): Promise<{ afterQty: string }> {
     const productId = BigInt(input.productId);
 
-    // 行锁读取当前库存；行不存在（期初首入）则补建一行 qty=0 再继续
+    // 行存在性 + 行锁（2026-10-22 审计修并发首插）：
+    // 旧实现「SELECT ... FOR UPDATE 查不到 → create」在没有行时**锁不到任何东西**，
+    // 两个并发事务会双双走到 create，后者撞 inventories_product_id_key 23505——
+    // 一个合法业务因为唯一键报错失败。改为先原子 upsert（ON CONFLICT DO NOTHING），
+    // 再统一 FOR UPDATE 读：此后所有同商品变更在锁上串行。
+    await tx.$executeRaw`
+      INSERT INTO inventories (product_id, qty, updated_at)
+      VALUES (${productId}, 0, now())
+      ON CONFLICT (product_id) DO NOTHING
+    `;
     const rows = await tx.$queryRaw<Array<{ id: bigint; qty: string }>>`
       SELECT id, qty::text AS qty FROM inventories WHERE product_id = ${productId} FOR UPDATE
     `;
-    let inventoryId: bigint;
-    let currentQty: Decimal;
     if (rows.length === 0) {
-      const created = await tx.inventory.create({
-        data: { productId, qty: '0.00' },
-        select: { id: true, qty: true },
-      });
-      inventoryId = created.id;
-      currentQty = dec('0');
-    } else {
-      inventoryId = rows[0].id;
-      currentQty = dec(rows[0].qty);
+      // upsert 之后不可能为空；显式失败而不是静默用 0 继续（否则 after_qty 透支台账）
+      throw new Error(`库存行缺失（product_id=${input.productId}）`);
     }
+    const inventoryId = rows[0]!.id;
+    const currentQty: Decimal = dec(rows[0]!.qty);
 
     // 锁内读数推导 after_qty（规则 A1 恒等式）；Decimal 运算，杜绝浮点尾差。
     // 负数照记（2026-10-06 负库存放开）——不拦截不归零，台账如实
@@ -339,18 +341,33 @@ export class InventoryService {
     return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
   }
 
-  /** 按来源单据批量补单号/客户（2026-10-12 商品流水下钻，智慧记对标；同日修正退货分组——
-   *  sale_return 的 biz_id 指向退货单而非销售单，混入销售单反查会在 id 撞车时串单号/客户）：
-   *  biz_id 是多态引用（无 FK relation），按类型分三组批量反查——销售出库/冲正 → 销售单
-   *  （连带客户）；退货 → 退货单（连带客户）；盘点 → 盘点单；期初/调整无单据。本页一次
-   *  分组三查询，无 N+1 */
-  private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null }>) {
-    const isSaleRef = (t: string) => t === 'sale_out' || t === 'reverse';
-    const saleIds = rows.filter((r) => isSaleRef(r.bizType) && r.bizId != null).map((r) => r.bizId!);
-    const returnIds = rows.filter((r) => r.bizType === 'sale_return' && r.bizId != null).map((r) => r.bizId!);
-    const stocktakeIds = rows.filter((r) => r.bizType === 'stocktake' && r.bizId != null).map((r) => r.bizId!);
-    // 采购入库（2026-10-13 采购域最小回归）：带出进货单号（供应商不进客户列——列语义是客户）
-    const purchaseIds = rows.filter((r) => r.bizType === 'purchase_in' && r.bizId != null).map((r) => r.bizId!);
+  /** 按来源单据批量补单号/客户（2026-10-12 商品流水下钻，智慧记对标；2026-10-22 审计收口
+   *  biz_id 多态串单）：
+   *  biz_id 是多态引用（无 FK relation），**归属靠 biz_type 单值化**——销售出库/销售冲正 →
+   *  销售单（连带客户）；退货/退货冲正 → 退货单；进货入库/进货冲正 → 进货单；盘点 → 盘点单；
+   *  期初/调整无单据。本页一次分组五查询，无 N+1。
+   *
+   *  历史兜底：存量裸 `reverse` 的 biz_id 语义已无法区分（当初没记来源），只能按 remark
+   *  （三种冲正文案稳定）反推归属，推不出就返回 null（宁可不显示单号，也不显示错单号）。 */
+  private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null; remark?: string | null }>) {
+    const saleTypes = ['sale_out', 'reverse_sale'];
+    const returnTypes = ['sale_return', 'reverse_return'];
+    const purchaseTypes = ['purchase_in', 'reverse_purchase'];
+    const legacy = rows.filter((r) => r.bizType === 'reverse' && r.bizId != null);
+
+    const saleIds = rows
+      .filter((r) => saleTypes.includes(r.bizType) && r.bizId != null)
+      .map((r) => r.bizId!);
+    const returnIds = rows
+      .filter((r) => returnTypes.includes(r.bizType) && r.bizId != null)
+      .map((r) => r.bizId!);
+    const stocktakeIds = rows
+      .filter((r) => r.bizType === 'stocktake' && r.bizId != null)
+      .map((r) => r.bizId!);
+    const purchaseIds = rows
+      .filter((r) => purchaseTypes.includes(r.bizType) && r.bizId != null)
+      .map((r) => r.bizId!);
+
     const [sales, returns, stocktakings, purchases] = await Promise.all([
       saleIds.length
         ? this.prisma.salesOrder.findMany({
@@ -371,11 +388,46 @@ export class InventoryService {
         ? this.prisma.purchaseOrder.findMany({ where: { id: { in: purchaseIds } }, select: { id: true, orderNo: true } })
         : [],
     ]);
+
+    // 存量 reverse 的归属反推（按 remark → 目标表 ID 集），与上面四组一起批量查
+    const legacyBy = (kw: string) => legacy.filter((r) => (r.remark ?? '').includes(kw)).map((r) => r.bizId!);
+    const legacySaleIds = legacyBy('销售单');
+    const legacyReturnIds = legacyBy('退货');
+    const legacyPurchaseIds = legacyBy('进货单');
+    const [legacySales, legacyReturns, legacyPurchases] = await Promise.all([
+      legacySaleIds.length
+        ? this.prisma.salesOrder.findMany({
+            where: { id: { in: legacySaleIds } },
+            select: { id: true, orderNo: true, customer: { select: { name: true } } },
+          })
+        : [],
+      legacyReturnIds.length
+        ? this.prisma.saleReturnOrder.findMany({
+            where: { id: { in: legacyReturnIds } },
+            select: { id: true, returnNo: true, customer: { select: { name: true } } },
+          })
+        : [],
+      legacyPurchaseIds.length
+        ? this.prisma.purchaseOrder.findMany({
+            where: { id: { in: legacyPurchaseIds } },
+            select: { id: true, orderNo: true },
+          })
+        : [],
+    ]);
+
+    const merge = <T extends { id: bigint }>(...lists: T[][]) =>
+      new Map(lists.flat().map((x) => [String(x.id), x]));
     return {
+      // 注意：存量裸 reverse **不能**与 sale_out 共用这张 map——它的 biz_id 与销售单 id
+      // 空间重叠，混用会让「退货冲正」显示成同号销售单（实测 XS20261011-0001）。
+      // 所以裸 reverse 单独一张表，只由 remark 反推填充；反推不到就是查不到 → 单号留空。
       sales: new Map(sales.map((s) => [String(s.id), s])),
       returns: new Map(returns.map((r) => [String(r.id), r])),
       stocktakings: new Map(stocktakings.map((s) => [String(s.id), s])),
       purchases: new Map(purchases.map((p) => [String(p.id), p])),
+      legacySales: merge(legacySales),
+      legacyReturns: merge(legacyReturns),
+      legacyPurchases: merge(legacyPurchases),
     };
   }
 
@@ -388,14 +440,35 @@ export class InventoryService {
       returns: Map<string, { returnNo: string; customer: { name: string } | null }>;
       stocktakings: Map<string, { stocktakeNo: string }>;
       purchases: Map<string, { orderNo: string }>;
+      /** 存量裸 reverse 专用：按 remark 反推出的归属（与上面四张表严格隔离） */
+      legacySales: Map<string, { orderNo: string; customer: { name: string } | null }>;
+      legacyReturns: Map<string, { returnNo: string; customer: { name: string } | null }>;
+      legacyPurchases: Map<string, { orderNo: string }>;
     },
   ) {
-    const sale = r.bizId != null && ['sale_out', 'reverse'].includes(r.bizType)
-      ? sourceDocs.sales.get(String(r.bizId))
-      : undefined;
-    const returnOrder = r.bizType === 'sale_return' && r.bizId != null ? sourceDocs.returns.get(String(r.bizId)) : undefined;
+    // 归属按 biz_type 单值化（2026-10-22 审计）。
+    // 存量裸 reverse：先按 remark 反推（销售/退货/进货各查各表），推不出就 null——
+    // 宁可空着，也绝不跨表回退（跨表必然在 id 撞车时显示错单号）。
+    const legacy = r.bizType === 'reverse' && r.bizId != null ? String(r.bizId) : null;
+    const sale =
+      r.bizId != null && ['sale_out', 'reverse_sale'].includes(r.bizType)
+        ? sourceDocs.sales.get(String(r.bizId))
+        : legacy != null
+          ? sourceDocs.legacySales.get(legacy)
+          : undefined;
+    const returnOrder =
+      r.bizId != null && ['sale_return', 'reverse_return'].includes(r.bizType)
+        ? sourceDocs.returns.get(String(r.bizId))
+        : legacy != null
+          ? sourceDocs.legacyReturns.get(legacy)
+          : undefined;
     const stocktake = r.bizType === 'stocktake' && r.bizId != null ? sourceDocs.stocktakings.get(String(r.bizId)) : undefined;
-    const purchase = r.bizType === 'purchase_in' && r.bizId != null ? sourceDocs.purchases.get(String(r.bizId)) : undefined;
+    const purchase =
+      r.bizId != null && ['purchase_in', 'reverse_purchase'].includes(r.bizType)
+        ? sourceDocs.purchases.get(String(r.bizId))
+        : legacy != null
+          ? sourceDocs.legacyPurchases.get(legacy)
+          : undefined;
     return {
       id: Number(r.id),
       productCode: r.product.code,

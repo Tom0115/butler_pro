@@ -62,9 +62,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ⑫ pnpm 供应链校验卡死 → 切 npmmirror
 - ⑨ node 删除保护拦 dev server → 清 NODE_OPTIONS
 - ⑥ Windows 保留端口 EACCES（低段 3000 也中）→ server 已迁 3300；proxy 逃逸口 VITE_API_TARGET
-- ⑤ git CRLF 警告无害
-- ④ pnpm 安装脚本被拦 → allowBuilds
-- ② prisma generate 后编辑器类型仍旧
+- ⑤④② 轻症三条：git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 - ① Vite watch 损坏「改了没生效」（重构后 is not defined 同族 = ⑱）→ 先重启再排查；轻症 mtime touch 免重启
 
 **前端（Vue / naive / ProTable）**
@@ -90,17 +88,14 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ㊱ NTFS 大小写漂移 TS1261 / git add 大小写不符静默漏文件 → add 照抄 status 路径、commit 前核 status 清空
 - ㉟ 表格类页面页根三段式骨架（否则整页「崩了」）；高度链每层 flex 子项都要 min-h-0（ListShell 内容区漏过）
 - ㉞ naive 组件 scoped 样式不生效 → 走 attrs/props
-- ㉝ 跳格后无焦点（函数 ref 卸载时序）
-- ㉜ SortableJS 合成事件 GUI 测试没反应
-- ㉚ 拖宽列不出滚动条（min-width 沿 flex 链传染 + 滚动容器正反馈）→ 滚动容器 contain: inline-size
-- ㉘ NSelect #action 插槽焦点塌陷
-- ㉗ naive 数值/数组必填校验要显式 type
-- ㉖ NScrollbar 外置 rail 滚动失效
-- ⑳ naive 日期 token 是小写 yyyy
-- ⑭ 异步候选回车选首条要兜底
-- ⑦ Vite 预构建缓存陈旧 → 新端点 undefined
+- ㉝㉜ 自动化两坑：跳格后无焦点（函数 ref 卸载时序）/ SortableJS 合成事件 GUI 测试没反应
+- ㉚㉘㉗ 表格与表单细节：拖宽列不出滚动条 → 滚动容器 contain: inline-size / NSelect #action 插槽焦点塌陷 / naive 数值·数组必填校验要显式 type
+- ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 92 盘点确认「读账面→changeStock」中间有并发窗口（读快照、算差值、写回必须同一把锁内，否则差值把过期读数固化成增量）
+- 91 行锁保护不了不存在的行：「查不到就 create」并发撞唯一键 → 先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`；「全局唯一」类规则交给 DB 部分唯一索引 + guardDb
+- 90 多态外键（biz_type + biz_id）的 type 必须足以单值确定目标表：裸 `reverse` 代表三种来源 → 流水串到无关单据（进货冲正显示销售单号）。拆叶子值 + 数据迁移回填，不靠运行时按 remark 猜
 - 89 `dec()` 放行外部 Decimal 实例会继承其 precision（Prisma = 20）→ 必须 `constructor === MoneyDecimal` 判定后归一（`instanceof` 在 decimal.js 各 clone 间恒真，等于没判）
 - 88 报表销售额禁用 `Σ(total_amount − tax_total)`（折前税 vs 折后净额不同基，有优惠即错、全免单出负值炸页面）→ 聚合复用 `invoiceReference`；维度汇总必须能互相对账（自定义行 LEFT JOIN、单数 COUNT DISTINCT、金额按数值排序）
 - 87 删客户抹掉赊账应收：`customer_id` 外键 SET NULL 会让单据脱离全部余额聚合 → 改 RESTRICT + 删除前预检销售/退货/收款/期初四类引用；余额/库存由他表推导的实体，外键都该 RESTRICT

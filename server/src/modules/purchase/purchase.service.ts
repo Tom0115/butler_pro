@@ -259,7 +259,7 @@ export class PurchaseService {
         await this.inventory.changeStock(tx, {
           productId: Number(i.productId),
           changeQty: neg(i.qty),
-          bizType: INVENTORY_BIZ_TYPES.REVERSE,
+          bizType: INVENTORY_BIZ_TYPES.REVERSE_PURCHASE,
           bizId: dto.id,
           operatorId: Number(operator.sub),
           remark: '进货单修改冲正重出',
@@ -355,7 +355,7 @@ export class PurchaseService {
         await this.inventory.changeStock(tx, {
           productId: Number(i.productId),
           changeQty: neg(i.qty),
-          bizType: INVENTORY_BIZ_TYPES.REVERSE,
+          bizType: INVENTORY_BIZ_TYPES.REVERSE_PURCHASE,
           bizId: dto.id,
           operatorId: Number(operator.sub),
           remark: '进货单作废回滚',

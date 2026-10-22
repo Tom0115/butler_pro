@@ -515,7 +515,7 @@ export class SaleReturnService {
         await this.inventory.changeStock(tx, {
           productId: Number(i.productId),
           changeQty: neg(i.qty),
-          bizType: INVENTORY_BIZ_TYPES.REVERSE,
+          bizType: INVENTORY_BIZ_TYPES.REVERSE_RETURN,
           bizId: dto.id,
           operatorId: Number(operator.sub),
           remark: '退货单修改冲正重出',
@@ -663,7 +663,7 @@ export class SaleReturnService {
         await this.inventory.changeStock(tx, {
           productId: Number(item.productId),
           changeQty: neg(item.qty),
-          bizType: INVENTORY_BIZ_TYPES.REVERSE,
+          bizType: INVENTORY_BIZ_TYPES.REVERSE_RETURN,
           bizId: dto.id,
           operatorId: Number(operator.sub),
           remark: '作废退货回滚',

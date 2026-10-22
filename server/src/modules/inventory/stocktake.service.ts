@@ -14,6 +14,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../common/prisma/guard-db.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { addDays, beijingDayStart, formatDateTime } from '../../common/utils/date.js';
@@ -128,7 +129,10 @@ export class StocktakeService {
     }
     // 唯一 draft 防线（2026-10-12 双重调整根治）：同时只允许一张录入中盘点单——范围
     // 重叠的并行单确认时会按各自旧实盘对最新账面重复调库存；分区盘顺序化即可
-    //（A 确认后 B 的快照账面即最新值，各自准确）
+    //（A 确认后 B 的快照账面即最新值，各自准确）。
+    // 2026-10-22 审计：这段是 check-then-act，两个并发创建会双双通过。防线必须交给 DB
+    // 部分唯一索引（`stocktakings_one_draft`，WHERE status = 'draft'）——这里保留快路径只为
+    // 给出可读文案，真正的互斥由迁移 20261022160000 保证。
     const draft = await this.prisma.stocktaking.findFirst({
       where: { status: 'draft' },
       select: { stocktakeNo: true },
@@ -150,32 +154,43 @@ export class StocktakeService {
     // 事务提交，放进事务内会让同一天的开单串行化。代价：业务回滚时该号作废（允许跳号）。
     const stocktakeNo = await nextOrderNo(this.prisma, 'stocktakings');
 
-    const stocktakeId = await this.prisma.$transaction(async (tx) => {
-      const products = await tx.product.findMany({
-        where: {
-          status: 'enabled',
-          ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
+    // guardDb 兜 P2002：部分唯一索引 `stocktakings_one_draft` 命中 = 并发者刚建了 draft。
+    // 与上面的 findFirst 快路径互补——文案一致，正确性由索引保证（铁律 13）。
+    const stocktakeId = await guardDb(
+      () =>
+        this.prisma.$transaction(async (tx) => {
+          const products = await tx.product.findMany({
+            where: {
+              status: 'enabled',
+              ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
+            },
+            include: { inventory: { select: { qty: true } } },
+            orderBy: { id: 'asc' },
+          });
+          const created = await tx.stocktaking.create({
+            data: {
+              stocktakeNo,
+              status: 'draft',
+              remark: dto.remark,
+              operatorId: BigInt(operator.sub),
+              items: {
+                create: products.map((p) => ({
+                  productId: p.id,
+                  bookQty: qtyText(p.inventory?.qty ?? '0'),
+                })),
+              },
+            },
+            select: { id: true },
+          });
+          return created.id;
+        }),
+      {
+        unique: {
+          code: ERR.ORDER.DRAFT_EXISTS,
+          message: '已有录入中的盘点单（并发创建被拦截），请刷新后确认或作废后再新建',
         },
-        include: { inventory: { select: { qty: true } } },
-        orderBy: { id: 'asc' },
-      });
-      const created = await tx.stocktaking.create({
-        data: {
-          stocktakeNo,
-          status: 'draft',
-          remark: dto.remark,
-          operatorId: BigInt(operator.sub),
-          items: {
-            create: products.map((p) => ({
-              productId: p.id,
-              bookQty: qtyText(p.inventory?.qty ?? '0'),
-            })),
-          },
-        },
-        select: { id: true },
-      });
-      return created.id;
-    });
+      },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -200,10 +215,20 @@ export class StocktakeService {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单不在录入中状态');
       }
       for (const item of dto.items) {
-        await tx.stocktakingItem.update({
-          where: { id: BigInt(item.itemId) },
+        // 2026-10-22 审计：原实现只按 itemId 更新，未校验该明细属于本盘点单——
+        // 传别的盘点单的 itemId 就能改到它的实盘数（含已确认单的审计快照）。
+        // where 复合 stocktakeId 后，越权/串单直接命中 0 行并报字段级错误。
+        const res = await tx.stocktakingItem.updateMany({
+          where: { id: BigInt(item.itemId), stocktakeId: BigInt(dto.id) },
           data: { actualQty: qtyText(item.actualQty) },
         });
+        if (res.count === 0) {
+          throw new BizException(
+            ERR.VALIDATION.FAILED,
+            `盘点明细 ${item.itemId} 不属于当前盘点单`,
+            [{ field: 'items', message: '明细不属于当前盘点单' }],
+          );
+        }
       }
     });
     await this.opLog.log({
@@ -238,19 +263,24 @@ export class StocktakeService {
       });
       for (const item of items) {
         if (item.actualQty == null) continue; // 未盘行跳过
-        // 最新账面（A2：期间有变动按最新）
-        const inv = await tx.inventory.findUnique({
-          where: { productId: item.productId },
-          select: { qty: true },
-        });
-        const bookNow = inv != null ? inv.qty : '0';
+        // 最新账面（A2：期间有变动按最新）。
+        // 2026-10-22 审计：这里必须先锁行再读，否则「读账面 → changeStock 取锁」之间
+        // 并发出库会让最终库存 = 最新值 + (实盘 − 旧账面) ≠ 实盘。
+        const inv = await tx.$queryRaw<Array<{ qty: string }>>`
+          SELECT qty::text AS qty FROM inventories WHERE product_id = ${item.productId} FOR UPDATE
+        `;
+        const bookNow = inv.length > 0 ? inv[0]!.qty : '0';
         const diff = sub(item.actualQty, bookNow); // Decimal 精确差值
         if (!diff.isZero()) {
           await this.inventory.changeStock(tx, {
             productId: Number(item.productId),
             changeQty: diff,
             bizType: INVENTORY_BIZ_TYPES.STOCKTAKE,
-            bizId: Number(item.id),
+            // 2026-10-22 审计：原为 item.id（盘点明细行 id），与库存页「biz_id 指向来源
+            // 单据单头」的口径不一致——反查 stocktakings 永远对不上，且 item id 与别的
+            // 盘点单 id 撞车时会串单号。改为盘点单头 id（changeStock 会在锁内重读，
+            // 与上面 FOR UPDATE 同事务，重复加锁无副作用）。
+            bizId: Number(dto.id),
             operatorId: Number(operator.sub),
             remark: '盘点调整',
           });

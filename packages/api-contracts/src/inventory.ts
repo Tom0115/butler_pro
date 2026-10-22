@@ -11,7 +11,12 @@ import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
 
 /** 库存流水业务类型（5.3 inventory_records.biz_type）：init 期初 / purchase_in 采购入库 /
  *  sale_out 销售出库 / sale_return 销售退回 / stocktake 盘点 / adjust 调整 / reverse 冲正；
- *  无 purchase_return / exchange——换货 = 退货单(sale_return) + 新销售单(sale_out) */
+ *  无 purchase_return / exchange——换货 = 退货单(sale_return) + 新销售单(sale_out)
+ *
+ *  **冲正必须带来源（2026-10-22 审计）**：旧实现所有冲正都用裸 `reverse`，而 `biz_id` 是
+ *  多态引用（无 FK）——同一 id 可能既是销售单又是进货单/退货单，流水页按销售单反查就会
+ *  串单号/客户（实测：进货冲正显示成无关的 XS 单号）。现在按来源拆成三个叶子值，
+ *  让 biz_id 的归属单值化；`reverse` 保留为历史存量 + 未分类兜底（前端只显示「冲正」）。 */
 export const INVENTORY_BIZ_TYPES = {
   INIT: 'init', // 期初
   PURCHASE_IN: 'purchase_in', // 采购入库（2026-10-13 采购域最小回归）
@@ -19,7 +24,11 @@ export const INVENTORY_BIZ_TYPES = {
   SALE_RETURN: 'sale_return', // 销售退回
   STOCKTAKE: 'stocktake', // 盘点
   ADJUST: 'adjust', // 调整（报损报溢/手动入库）
-  REVERSE: 'reverse', // 冲正
+  REVERSE_SALE: 'reverse_sale', // 冲正·销售单（改单冲正重出 / 作废回滚）
+  REVERSE_PURCHASE: 'reverse_purchase', // 冲正·进货单
+  REVERSE_RETURN: 'reverse_return', // 冲正·退货单
+  /** 历史存量 + 未分类兜底：不允许新写入（新代码一律用上面三个带来源的叶子值） */
+  REVERSE: 'reverse', // 冲正（历史）
 } as const;
 
 export type InventoryBizType =
@@ -33,8 +42,19 @@ export const INVENTORY_BIZ_TYPE_NAMES: Record<InventoryBizType, string> = {
   sale_return: '销售退回',
   stocktake: '盘点',
   adjust: '调整',
+  reverse_sale: '冲正·销售',
+  reverse_purchase: '冲正·进货',
+  reverse_return: '冲正·退货',
   reverse: '冲正',
 };
+
+/** 冲正类型集合：凡属之则「不影响净增」的业务（报表/统计按此判定） */
+export const REVERSE_BIZ_TYPES: readonly InventoryBizType[] = [
+  INVENTORY_BIZ_TYPES.REVERSE_SALE,
+  INVENTORY_BIZ_TYPES.REVERSE_PURCHASE,
+  INVENTORY_BIZ_TYPES.REVERSE_RETURN,
+  INVENTORY_BIZ_TYPES.REVERSE,
+];
 
 export const STOCKTAKE_STATUS = {
   DRAFT: 'draft',
