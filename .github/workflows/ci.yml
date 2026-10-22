@@ -69,6 +69,62 @@ jobs:
       - run: pnpm probe:idempotency
       # 库存并发探针（坑 91）：首插不撞唯一键 + 单 draft 由 DB 互斥
       - run: pnpm probe:inventory
+      # 备份恢复演练：真实 dump → 恢复到临时库 → 行数/金额合计逐项比对 + 对账十式
+      # 证明"备份真的能恢复"，而不是只产出一个魔数正确的文件（2026-10-22 补）
+      - run: pnpm drill:backup
       # 对账十式（金额正确性门禁）：任一恒等式有差异即非 0 退出
       - run: pnpm reconcile:check
       - run: pnpm reconcile
+
+  # ---------------------------------------------------------------------------
+  # 镜像构建门禁（2026-10-22 补，堵一个真实盲区）
+  #
+  # 背景：此前 CI 只跑 lint/typecheck/单测/探针——全绿，但 `docker compose build`
+  # 必然失败（client/Dockerfile 被误删、两个 Dockerfile 漏 tsconfig.base.json、
+  # server 漏 prisma generate、运行时漏 prisma.config.ts）。**本地能过是因为开发机
+  # 上早就跑过 prisma generate / 装了依赖**，只有"从干净上下文构建"才暴露。
+  #
+  # 所以这里独立跑两个 build，且**不缓存 pnpm store**（宁可慢，也要覆盖全新环境）。
+  # 任何一个 build 失败 = 发不出去 = 必须红。
+  # ---------------------------------------------------------------------------
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      # 结构检查（秒级，失败信息比 build 日志好读）：compose 引用的每个 dockerfile 必须存在
+      - name: compose 引用的 Dockerfile 都存在
+        run: |
+          miss=0
+          for f in $(grep -oP 'dockerfile:\s*\K\S+' docker-compose.yml | sort -u); do
+            if [ ! -f "$f" ]; then echo "::error::缺失 $f（docker-compose.yml 引用了它）"; miss=1; fi
+          done
+          exit $miss
+
+      # 各包 tsconfig 依赖的 base 必须在构建上下文里（漏了会 TS5083）
+      - name: tsconfig.base.json 被两个 Dockerfile COPY
+        run: |
+          for f in server/Dockerfile client/Dockerfile; do
+            grep -q 'tsconfig.base.json' "$f" || { echo "::error::$f 未 COPY tsconfig.base.json"; exit 1; }
+          done
+
+      # server 必须 prisma generate（src/generated 不入库，源码全线 import）
+      - name: server Dockerfile 含 prisma generate
+        run: grep -q 'prisma generate' server/Dockerfile || { echo "::error::server/Dockerfile 缺 prisma generate"; exit 1; }
+
+      - name: 构建 server 镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: server/Dockerfile
+          push: false
+          load: false
+
+      - name: 构建 client 镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: client/Dockerfile
+          push: false
+          load: false

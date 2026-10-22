@@ -22,7 +22,7 @@
 
 ## 铁律速查（违反 = bug；详细依据见 docs/conventions/api.md、backend.md 与 REQUIREMENTS.md 第 6 节）
 
-1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health`，不设其他例外
+1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health` 与 `/api/metrics`（协议端点），不设其他例外
 2. **响应协议四字段**：`{ code, message, data, details? }`；401/403/500 保留真实状态码
 3. **错误码用 `ERR.*` 常量**（嵌套组织、叶子值扁平），禁止散写字符串
 4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量；金额域常量/口径的物理源在 @butler/money-core（契约包再导出）
@@ -59,8 +59,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ㊽/㊷ pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证
 - ㊺ prisma generate 后 watch 增量漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR → 全量 nest build + 真内容变更触发重启
 - ㉒ 自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
-- ⑫⑨ 两条工具链轻症：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS
-- ⑥⑤④② 环境轻症四条：Windows 保留端口 EACCES（低段 3000 也中）→ server 已迁 3300（proxy 逃逸口 VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
+- ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 - ① Vite watch 损坏「改了没生效」（重构后 is not defined 同族 = ⑱）→ 先重启再排查；轻症 mtime touch 免重启
 
 **前端（Vue / naive / ProTable）**
@@ -84,13 +83,13 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ㊵ 候选层 body+fixed：锚格正下方展开、不盖锚格 + 视口滚动即关闭 + 点击非空格即重开（层内滚动排除、teleport 断链 token 自声明）
 - ㊳ 候选层吸顶表头三连（padding 天窗漏行、collapse 丢边框、scrollIntoView 不避让）→ 滚动容器零纵向 padding + separate 边框 + scroll-padding 避让
 - ㊱ NTFS 大小写漂移 TS1261 / git add 大小写不符静默漏文件 → add 照抄 status 路径、commit 前核 status 清空
-- ㉟ 表格类页面页根三段式骨架（否则整页「崩了」）；高度链每层 flex 子项都要 min-h-0（ListShell 内容区漏过）
-- ㉞ naive 组件 scoped 样式不生效 → 走 attrs/props
-- ㉝㉜ 自动化两坑：跳格后无焦点（函数 ref 卸载时序）/ SortableJS 合成事件 GUI 测试没反应
+- ㉟㉞㉝㉜ 表格/组件四坑：页根三段式骨架（否则整页「崩了」）且高度链每层 flex 子项 min-h-0 / naive scoped 样式不生效走 attrs·props / 跳格后无焦点（函数 ref 卸载时序）/ SortableJS 合成事件 GUI 测试没反应
 - ㉚㉘㉗ 表格与表单细节：拖宽列不出滚动条 → 滚动容器 contain: inline-size / NSelect #action 插槽焦点塌陷 / naive 数值·数组必填校验要显式 type
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 97 备份「魔数对」≠「能恢复」：`pnpm drill:backup` 真恢复一次（行数+金额合计逐项比对+对账十式），建议每月跑；Node 里重定向用 `openSync` fd 传 stdio，别用 bash -c（Windows WSL relay）/cmd /c（盘符路径报错）
+- 96 「本地能跑」≠「能部署」：client/Dockerfile 曾整个缺失 + 漏 tsconfig.base.json + 漏 prisma generate + .dockerignore 误排 generated → 生产镜像从未构建成功。`pnpm check:deploy`（13 项断言）挂 lint + CI 跑两个 docker build
 - 95 页面禁浮点金额算术（`Number(x).toFixed(2)` / `Math.round(n*100)/100`）：落库有服务端重算所以一直对，但预览与单据差一分 → 一律走 utils/money，check-design-tokens 规则十一自动拦
 - 94 同一业务规则写两份必漂移（前端镜像层 vs 内核）：抄时一致≠以后一致 → 加跨包随机对拍测试锁"该一致处一致"，并单独锁有意的宽松差异；`instanceof` 判 Decimal 实例在各 clone 间恒真，已两处改 constructor
 - 93 对账脚本禁用 psql 退出码判定（查询成功即 0，差异是结果不是错误）→ 判定写在生成 SQL 的 DO 块里 `RAISE EXCEPTION`；恒等式只定义一处（CHECKS → emit → check 防漂移），检查器不能有两份手写

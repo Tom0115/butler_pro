@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import configuration from './config/configuration.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor.js';
+import { MetricsInterceptor } from './common/interceptors/metrics.interceptor.js';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter.js';
 import { PrismaModule } from './modules/prisma/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -18,6 +19,7 @@ import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard.js';
 import { IdempotencyGuard } from './common/idempotency/idempotency.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
+import { MetricsController } from './modules/metrics/metrics.controller.js';
 
 @Module({
   imports: [
@@ -32,11 +34,13 @@ import { HealthController } from './modules/health/health.controller.js';
     FundModule,
     ReportModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, MetricsController],
   providers: [
-    // 执行顺序 = 注册顺序：Timeout 先于 Response。
-    // Timeout 在外层，才能把「handler 卡死」也纳入计时（Response 只负责包装响应体）。
+    // 执行顺序 = 注册顺序：Timeout → Metrics → Response。
+    // Timeout 在最外层才能把「handler 卡死」也纳入计时；Metrics 在 Response 外层
+    // 才能统计到真实状态码（Response 会改 201→200）。
     { provide: APP_INTERCEPTOR, useClass: TimeoutInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },

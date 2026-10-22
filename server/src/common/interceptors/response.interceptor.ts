@@ -1,11 +1,13 @@
 import { HttpStatus, Injectable, StreamableFile } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { tap, map, catchError, from, mergeMap, throwError } from 'rxjs';
 import type { Request } from 'express';
 import { ERR } from '@butler/api-contracts';
 import { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
 import { releaseIdempotencySlot } from '../idempotency/idempotency.guard.js';
+import { RAW_RESPONSE_KEY } from './raw-response.decorator.js';
 
 /**
  * 成功响应统一包装为 { code: 'OK', message: '', data }（api.md 响应协议）。
@@ -23,13 +25,24 @@ import { releaseIdempotencySlot } from '../idempotency/idempotency.guard.js';
  */
 @Injectable()
 export class ResponseInterceptor implements NestInterceptor {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reflector: Reflector,
+  ) {}
 
   intercept(ctx: ExecutionContext, next: CallHandler) {
     const res = ctx.switchToHttp().getResponse();
     if (res.statusCode === HttpStatus.CREATED) {
       res.status(HttpStatus.OK);
     }
+    // @RawResponse() 标记的端点（/api/metrics）返回的是协议文本，不能套 JSON 信封
+    const isRaw =
+      this.reflector.getAllAndOverride<boolean>(RAW_RESPONSE_KEY, [
+        ctx.getHandler(),
+        ctx.getClass(),
+      ]) === true;
+    if (isRaw) return next.handle();
+
     const req = ctx.switchToHttp().getRequest<Request>();
     const idem = (req as Request & { idempotency?: { scope: string; key: string } }).idempotency;
 

@@ -41,9 +41,19 @@ function ctxWith(req: Record<string, unknown>) {
       getResponse: () => ({ statusCode: 200, status: () => undefined }),
       getRequest: () => req,
     }),
+    // ResponseInterceptor 现在会读 @RawResponse 元数据（reflector.getAllAndOverride），
+    // 需要这两个方法存在；fakeReflector 恒返回 undefined = 走正常包装路径。
+    getHandler: () => () => undefined,
+    getClass: () => class {},
   } as unknown as ExecutionContext;
 }
 
+
+/** Reflector 桩：默认所有端点非 RawResponse（返回 undefined） */
+const fakeReflector = () =>
+  ({
+    getAllAndOverride: () => undefined,
+  }) as unknown as import('@nestjs/core').Reflector;
 const handler = (obs: Observable<unknown>): CallHandler => ({
   handle: () => obs,
 });
@@ -71,7 +81,7 @@ describe('releaseIdempotencySlot', () => {
 describe('ResponseInterceptor 幂等收尾', () => {
   it('业务失败 → 删除 pending 占位，并把原异常原样抛给过滤器', async () => {
     const prisma = fakePrisma();
-    const interceptor = new ResponseInterceptor(prisma as never);
+    const interceptor = new ResponseInterceptor(prisma as never, fakeReflector());
     const req = { idempotency: { scope: 'POST /api/sale/create', key: 'k-fail' } };
     const out = interceptor.intercept(ctxWith(req), handler(throwError(() => new Error('boom'))));
     await assert.rejects(() => firstValueFrom(out), /boom/);
@@ -83,7 +93,7 @@ describe('ResponseInterceptor 幂等收尾', () => {
 
   it('成功 → 回填 completed，不删占位', async () => {
     const prisma = fakePrisma();
-    const interceptor = new ResponseInterceptor(prisma as never);
+    const interceptor = new ResponseInterceptor(prisma as never, fakeReflector());
     const req = { idempotency: { scope: 'POST /api/sale/create', key: 'k-ok' } };
     const out = interceptor.intercept(ctxWith(req), handler(of({ id: 1 })));
     const payload = await firstValueFrom(out);
@@ -100,7 +110,7 @@ describe('ResponseInterceptor 幂等收尾', () => {
 
   it('未带幂等键的请求：成功失败都不碰幂等表', async () => {
     const prisma = fakePrisma();
-    const interceptor = new ResponseInterceptor(prisma as never);
+    const interceptor = new ResponseInterceptor(prisma as never, fakeReflector());
     const out = interceptor.intercept(ctxWith({}), handler(throwError(() => new Error('x'))));
     await assert.rejects(() => firstValueFrom(out), /x/);
     assert.equal(prisma.calls.length, 0);

@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "lint": "pnpm -r lint && node scripts/check-design-tokens.mjs",
+    "lint": "pnpm -r lint && node scripts/check-design-tokens.mjs && node scripts/check-deploy-artifacts.mjs",
     "tokens:build": "node client/scripts/generate-theme-vars.ts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
@@ -25,6 +25,8 @@
     "reconcile": "pnpm --filter @butler/server reconcile",
     "reconcile:emit": "pnpm --filter @butler/server reconcile:emit",
     "reconcile:check": "pnpm --filter @butler/server reconcile:check",
+    "check:deploy": "node scripts/check-deploy-artifacts.mjs",
+    "drill:backup": "pnpm --filter @butler/server drill:backup",
     "ci": "pnpm --filter @butler/api-contracts --filter @butler/money-core build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:packages && pnpm test:client && pnpm test:tz && pnpm reconcile:check && pnpm probe:tz && pnpm probe:lock && pnpm probe:time && pnpm probe:orderno && pnpm probe:ratelimit && pnpm probe:idempotency && pnpm probe:inventory && pnpm reconcile",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:down": "docker compose -f docker-compose.dev.yml down",

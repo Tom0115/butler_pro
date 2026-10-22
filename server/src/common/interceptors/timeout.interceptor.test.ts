@@ -30,13 +30,13 @@ const handler = (obs: Observable<unknown>): CallHandler => ({
 
 describe('TimeoutInterceptor', () => {
   it('正常响应原样通过（不被改写）', async () => {
-    const it = new TimeoutInterceptor(50);
+    const it = new TimeoutInterceptor(50); // 直接传毫秒数（@Optional 注入，单测可绕开 DI）
     const out = await firstValueFrom(it.intercept(ctxOf(), handler(of({ id: 1 }))));
     assert.deepEqual(out, { id: 1 });
   });
 
   it('业务异常原样透传（不能被超时逻辑吞掉或改写）', async () => {
-    const it = new TimeoutInterceptor(50);
+    const it = new TimeoutInterceptor(50); // 直接传毫秒数（@Optional 注入，单测可绕开 DI）
     const boom = new Error('业务失败');
     await assert.rejects(
       () => firstValueFrom(it.intercept(ctxOf(), handler(throwError(() => boom)))),
@@ -45,7 +45,7 @@ describe('TimeoutInterceptor', () => {
   });
 
   it('超时抛 RequestTimeoutException（而非裸 TimeoutError）', async () => {
-    const it = new TimeoutInterceptor(50);
+    const it = new TimeoutInterceptor(50); // 直接传毫秒数（@Optional 注入，单测可绕开 DI）
     // 用 rxjs 构造一个永不 emit 的流，模拟 handler 卡死
     const never = of(null).pipe(mergeMap(() => new Promise<never>(() => undefined)));
     await assert.rejects(
@@ -59,7 +59,7 @@ describe('TimeoutInterceptor', () => {
   });
 
   it('慢但在阈值内的响应不误判', async () => {
-    const it = new TimeoutInterceptor(50);
+    const it = new TimeoutInterceptor(50); // 直接传毫秒数（@Optional 注入，单测可绕开 DI）
     const slowOk = of('ok').pipe(delay(50));
     const out = await firstValueFrom(it.intercept(ctxOf(), handler(slowOk)));
     assert.equal(out, 'ok');

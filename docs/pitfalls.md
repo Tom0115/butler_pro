@@ -601,6 +601,7 @@
 - 处置：① 加 `client/src/utils/money-equiv.test.ts`，固定种子随机 2000+ 组断言「合法输入逐分一致」，并单独锁住有意的宽松差异；② 客户端 `dec()` 的 `instanceof Decimal` 改成 `constructor === MoneyDecimal`（与服务端同款——`instanceof` 在各 clone 间恒真，低精度 external 实例会被原样放行，实测 precision-6 算出 15241.40 而正确值是 15241.38）；③ 修 `taxText` 上限
 - 教训：**"为了宽容语义不能复用"不是复制公式的理由，是加对拍测试的理由**。凡是同一业务规则存在两份实现（哪怕一份是"故意不同"的适配层），必须有机器断言锁住"在应该一致的地方一致"——否则它只是"现在恰好一致"
 
+
 **95 页面绕开 utils/money 写浮点金额——预览与落库差一分（2026-10-22 审计）**
 
 - 症状：进货开单页 `0.15 × 0.10` 行金额显示 `0.01`，保存后单据是 `0.02`；用户按预览付款、系统按落库记账
@@ -659,4 +660,21 @@
 **③ 契约包循环依赖（已发生 1 次，规则已写入 structure.md）**
 
 - 症状：server 启动即崩 `PageQuerySchema is not defined`（CJS 产物求值顺序错乱），ESM 下可能静默正常更具迷惑性
+- 处置：公共构件下沉独立文件，子模块从具体文件导入；见 structure.md 工程规则
+**96 「本地能跑」≠「能部署」——生产镜像从未构建成功过（2026-10-22 审计）**
+
+- 症状：CI 全绿（lint/typecheck/120 个测试/7 个探针全过），但 `docker compose up --build` 必然失败。四处问题叠加：① `client/Dockerfile` 在 Vue 迁移提交里被误删，compose 仍引用；② 两个 Dockerfile 漏 COPY `tsconfig.base.json`（各包 tsconfig extends 它 → TS5083）；③ server 缺 `prisma generate`（`src/generated` 不入库但源码全线 import → 528 个 TS2307）；④ `.dockerignore` 的 `**/generated` 误排 `server/src/generated`
+- 根因：**本地开发机上早就有 `prisma generate` 的产物、早装好了依赖**，所以 `pnpm build` 永远绿。只有"从干净上下文构建"才暴露——而这条路径从来没人跑过（CI 也没跑）
+- 二次伤害（容器能构建后仍起不来）：运行时缺 `prisma.config.ts`（Prisma 7 不猜 schema 位置）；首装"角色鸡生蛋"（`butler_app`/`butler_migrate` 由迁移创建，而 `migrate deploy` 又要用它们连库）；`seed.ts` import `../src/` 源码树（运行镜像只有 dist）
+- 处置：① 补回 client/Dockerfile 并重建；② 两个 Dockerfile 补 tsconfig.base.json；③ server 构建阶段先 `prisma generate`（需占位 DATABASE_URL，因 prisma.config.ts 加载即求值 env）；④ .dockerignore 移除 `**/generated`；⑤ 补 prisma.config.ts、CMDL 改"超级用户建角色 → butler_migrate 校验"两步、seed 改依赖 bcryptjs；⑥ **新增 `pnpm check:deploy`（13 项结构断言）挂进 lint，CI 独立跑两个 `docker build`**
+- 教训：**"编译通过"和"能部署"是两件事**。凡是"生成物不入库"的项目，`clean checkout → build` 是一条必须被自动化覆盖的路径；本地有缓存这件事会系统性地掩盖它。判断方法很土但有效：`git clone` 到新目录跑一遍完整部署流程——或者用 `docker build`（它天然是干净上下文）
+
+
+**97 备份"魔数对"不等于"能恢复"——恢复演练才是唯一的证明（2026-10-22 审计）**
+
+- 症状：`backup.sh` 每天产出 `PGDMP` 魔数正确、非空的 dump，日志打印 "backup ok"。但**从没人试过把它恢复回来**
+- 根因：备份脚本能验证的只有"文件格式对、不是空文件"；数据完整性、可恢复性、恢复后的账目自洽，这三件事**只能靠真恢复一次才知道**。而这类失效只会在真正需要它的那天暴露——那时业务已经停摆
+- 处置：`pnpm drill:backup` 做完整闭环：`pg_dump` → 建临时库 → `pg_restore` → **26 张表逐表行数比对** + **8 个金额字段合计逐一比对**（防截断/精度丢失）→ 在恢复后的库上跑**对账十式**（确认不只是"能查"而是账目仍自洽）→ 删临时库与 dump。反向验证：把 dump 截一半，`pg_restore` 报错且行数比对也抓到
+- 附带坑（Windows）：Node 里用 `bash -c "cmd > file"` 做重定向在 Windows 上是 WSL relay（`execvpe(/bin/bash)` 直接失败）；用 `cmd /c` 又会因盘符路径报"文件名语法不正确"。**正解是用 Node 的 `openSync` 拿 fd 传给子进程 stdio**——绕开所有 shell 解析，路径原样生效
+- 教训：**备份是可恢复性的声称，不是文件的声称**。任何"防御性产物"（备份/快照/导出）都必须有对应的**恢复演练**并定期跑（建议每月），否则它只是一份让人安心的文件
 - 处置：公共构件下沉独立文件，子模块从具体文件导入；见 structure.md 工程规则
