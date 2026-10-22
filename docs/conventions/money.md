@@ -76,7 +76,7 @@
 
 任一不满足返回差异清单。**客户往来余额恒等式不纳入**：余额无存储字段，本身即四类流水聚合的定义，SQL 重算等于与自己比对（恒真）；其防线是全流水推导零存储（改即生效自动纠偏）。
 
-> **调度仍未落地**：仓库内没有 scheduler，"每日定时跑"要靠部署侧 cron / 运维平台调用 `pnpm reconcile`（退出码即告警信号）。这是运维承诺，不是代码事实——上线时必须显式配置，否则十式等于没跑。
+> **调度已落地（2026-10-22）**：`scripts/money-reconcile.sh`（Linux cron）/ `.ps1`（Windows 计划任务），每日 02:30，与备份同形态（宿主机 cron + `docker compose exec postgres psql`，不依赖 app 容器存活）。判定不靠 psql 退出码——SQL 文件末尾生成一个 DO 块逐式数差异行，非 0 即 `RAISE EXCEPTION`。恒等式只在 `server/scripts/money-reconcile.ts` 的 CHECKS 定义，`.sql` 是 `pnpm reconcile:emit` 的生成物，`pnpm reconcile:check` 防止两边漂移（漂移的后果是"永远绿"，比没有对账更危险）。
 
 ## 数据库层兜底（2026-10-22 审计补）
 

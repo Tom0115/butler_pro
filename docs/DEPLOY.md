@@ -33,18 +33,32 @@
    初始管理员 `admin / admin123456`，**首次登录强制改密**。
 6. **修改 admin 密码**（登录后按引导修改，或登录页改密）。
 7. **录入期初数据**：Excel 批量导入商品（含期初库存）；客户期初欠款在资金域录入（opening_debts，见 REQUIREMENTS 3.5）；供应商不建档、无供应商期初。
-6. **验证备份 cron 生效**（见下节）：手动触发一次，确认 `backups/` 出现当日文件。
+8. **验证备份 cron 生效**（见下节）：手动触发一次，确认 `backups/` 出现当日文件。
+9. **验证对账 cron 生效**（见下节）：手动触发一次，确认输出 `reconcile ok —— 全部恒等式 0 差异`。
 
-## 二、每日自动备份
+## 二、每日自动任务（备份 + 对账）
 
-- **Linux 宿主机**（cron，每日 02:00，保留 30 天）：
+两个 cron 都必须配：**备份**防止数据丢失，**对账**发现金额错误。对账只读、不写表，
+但它是"金额永远正确"的唯一自动防线——不配等于没有。
+
+- **Linux 宿主机**（cron，备份 02:00 / 对账 02:30，备份保留 30 天）：
   ```
   0 2 * * * /opt/butler-pro/scripts/backup.sh >> /opt/butler-pro/backups/backup.log 2>&1
+  30 2 * * * /opt/butler-pro/scripts/money-reconcile.sh >> /opt/butler-pro/backups/reconcile.log 2>&1
   ```
-- **Windows 宿主机**（任务计划程序，一次性注册）：
+- **Windows 宿主机**（任务计划程序，一次性注册两条）：
   ```
   schtasks /Create /TN "butler-backup" /SC DAILY /ST 02:00 /TR "pwsh -NoProfile -File D:\my-project\butler-pro\scripts\backup.ps1"
+  schtasks /Create /TN "butler-reconcile" /SC DAILY /ST 02:30 /TR "pwsh -NoProfile -File D:\my-project\butler-pro\scripts\money-reconcile.ps1"
   ```
+- **对账判定**：脚本把 `server/scripts/money-reconcile.sql` 喂给 psql，文件末尾的 DO 块逐式
+  数差异行，任一非 0 就 `RAISE EXCEPTION` → psql 非 0 退出 → 脚本 `exit 1`。
+  **不要靠 psql 默认退出码**：查询成功即 0 退出，差异行数是"结果"不是"错误"。
+- **对账失败怎么办**：`reconcile.log` 里会有 `② 销售价税恒等式 … 存在 N 行差异` 字样，
+  按编号到 `money-reconcile.sql` 对应段执行即可列出具体单据 → 按 `docs/conventions/money.md`
+  的口径修数据，再重跑至 0 差异。**告警必须先于用户体验到问题**。
+- 对账脚本用 `butler_app`（纯读即可）；恒等式改在 `server/scripts/money-reconcile.ts` 的
+  CHECKS，然后 `pnpm reconcile:emit` 重新生成 .sql（`pnpm reconcile:check` 会拦住"只改一边"）。
 - 备份产物：`backups/butler-YYYYMMDD-HHMMSS.dump`（**PostgreSQL custom format**，
   用 `pg_restore` 恢复、不能 `gunzip`），超 30 天自动清理。
   备份脚本会校验产物非空且魔数为 `PGDMP`，任一不满足即 `exit 1` 并删除半成品
@@ -58,8 +72,9 @@
    docker compose exec -T postgres pg_restore -U butler -d butler --clean --if-exists < backups/butler-YYYYMMDD-HHMMSS.dump
    ```
 3. 重启：`docker compose start server nginx`
-4. 验证：登录系统 → 仪表盘/进销存汇总数字与最近流水核对一致（对账脚本
-   `server/scripts/money-reconcile.sql` 六组差异必须全为 0 行）。
+4. 验证：登录系统 → 仪表盘/进销存汇总数字与最近流水核对一致（对账十式必须全 0 差异：
+   手动跑 `scripts/money-reconcile.sh`，或 `docker compose exec -T postgres psql -U butler_app
+   -d butler -v ON_ERROR_STOP=1 -f - < server/scripts/money-reconcile.sql`）。
 5. 健康检查：`curl http://<host>/api/health` 应返回 `db:"ok"` 且 HTTP 200；
    若为 503 `db:"down"` 说明数据库未就绪。
 

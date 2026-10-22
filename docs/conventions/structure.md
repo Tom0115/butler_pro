@@ -41,8 +41,13 @@ pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、
 pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复 + 允许跳号（坑 83）
 pnpm probe:ratelimit    # 真库登录限流：跨连接共享 + 并发不丢计数 + 窗口重置（坑 81）
 pnpm probe:idempotency  # 真库幂等键：并发原子占位 + 响应回放 + scope 隔离（坑 82）
+pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft 由 DB 互斥 + A1 恒等（坑 91）
+pnpm reconcile          # 真库对账十式：有差异即非 0 退出（金额正确性门禁）
+pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-reconcile.sql
+pnpm reconcile:check    # 校验 .sql 与 CHECKS 一致（防"只改一边"的静默漂移）
 pnpm ci                 # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
-                        #            → test:packages → test:tz → 上述 6 个探针（推库前必跑）
+                        #            → test:packages → test:tz → reconcile:check → 上述 7 个探针
+                        #            → reconcile（推库前必跑）
 ```
 
 ### e2e 护栏族

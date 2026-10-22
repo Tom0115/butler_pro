@@ -93,6 +93,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 93 对账脚本禁用 psql 退出码判定（查询成功即 0，差异是结果不是错误）→ 判定写在生成 SQL 的 DO 块里 `RAISE EXCEPTION`；恒等式只定义一处（CHECKS → emit → check 防漂移），检查器不能有两份手写
 - 92 盘点确认「读账面→changeStock」中间有并发窗口（读快照、算差值、写回必须同一把锁内，否则差值把过期读数固化成增量）
 - 91 行锁保护不了不存在的行：「查不到就 create」并发撞唯一键 → 先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`；「全局唯一」类规则交给 DB 部分唯一索引 + guardDb
 - 90 多态外键（biz_type + biz_id）的 type 必须足以单值确定目标表：裸 `reverse` 代表三种来源 → 流水串到无关单据（进货冲正显示销售单号）。拆叶子值 + 数据迁移回填，不靠运行时按 remark 猜

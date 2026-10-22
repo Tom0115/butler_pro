@@ -16,7 +16,9 @@
     "probe:ratelimit": "node --import tsx scripts/rate-limit-probe.ts",
     "probe:idempotency": "node --import tsx scripts/idempotency-probe.ts",
     "probe:inventory": "node --import tsx scripts/inventory-concurrency-probe.ts",
-    "reconcile": "node --import tsx scripts/money-reconcile.ts"
+    "reconcile": "node --import tsx scripts/money-reconcile.ts",
+    "reconcile:emit": "node --import tsx scripts/money-reconcile.ts --emit --write",
+    "reconcile:check": "node --import tsx scripts/money-reconcile.ts --check"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",
