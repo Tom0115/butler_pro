@@ -110,6 +110,23 @@ GUI 实测五处导出（销售单/退货单/收款单/客户对账单/商品列
 **不许动的清单**（P 系列全程未变）：props/emits 七事件名与载荷、全部 class 名与 DOM 结构、aria-label/title 文案、SortableJS 九个配置项、`ProTable.vue` 的八个绑定。
 **验收**：lint PASS（含 design-tokens 与 deploy 13 项）、typecheck 4/4、`test:client` **37 passed / 10 suites**、`pnpm e2e pro-table` **58 passed**、`pnpm e2e:visual` **23 passed**；GUI 在 `/dev/pro-table` 实测皮肤生效、三分区计数、行菜单六项、上移/固定/同区拖拽/跨区拖拽/搜索过滤/重置全部正确，落盘键 `butler-entry-table-cols:dev-pro-table-display` 与刷新后保持均正常。
 
+**代码侧体检结论（2026-10-23，为 P0–P3 定优先级）**：SFC 拆分与抽象层已无油水（见 §2/§3），
+剩余优化都在**部署配置与失败路径**上。实测基线：`client/dist` JS+CSS 原始 **2,654,160 B**、
+gzip **867,014 B（32.7%）**；最大 chunk `Dashboard` 511 KB（gzip 174 KB，主体是 echarts，
+全仓唯一消费者且是登录后落地页）、vendor `client` 480 KB、惰性 `xlsx` 424 KB。
+
+**P0 生产压缩与安全头（2026-10-23）**，纯部署配置、零代码变更：
+
+| 项 | 处置 | 实测 |
+|---|---|---|
+| 传输压缩 | `deploy/nginx.conf` 加 `gzip on` / `gzip_vary` / `gzip_min_length 1024` / `gzip_comp_level 6` / `gzip_proxied any` / `gzip_types` | 入口 JS 167 KB→**54.8 KB**、vendor 481 KB→**151.8 KB**、CSS 34.5 KB→**7.6 KB**、Dashboard 511 KB→**172.3 KB**；**反代 `/api` 同样生效**（57.8 KB JSON → 2.4 KB）——server 侧无 compression 中间件，此前大列表裸传 |
+| 安全头失效修复 | `/assets/` 与 `= /index.html` 补 `X-XSS-Protection` + CSP | 修复前 `/`、`/login`、`/sale/list`、`/index.html`、`/assets/*` **全部缺 CSP**（`location /` 的 CSP 是死代码，见 deployment.md）；修复后三条路径 × 5 头全 **Y**，404 响应亦带（`always`） |
+| 深链缓存 | 无需改——`try_files` 内部重定向会继承 `= /index.html` 的 `no-cache` | 实测 `/sale/list` 已带 `Cache-Control: no-cache, no-store, must-revalidate`（上一轮判断有误，此处更正） |
+
+**验收**：临时 nginx 容器（`nginx-unprivileged:1.27-alpine` + 挂载新 conf 与 `client/dist`）实测上表全部数值；
+`pnpm lint` PASS（含 `[check:deploy] 13 项`，其中 `nginx listen 8080 ≡ compose 映射 8080` 未受影响）。
+**不做**：brotli（基础镜像无模块，要换镜像）、`text/html` 列入 `gzip_types`（nginx 无条件压 + 会告警）。
+
 留作后续、谁动到那块时顺手做（不单独立项）：
 
 | 项 | 内容 | 触发时机 |
