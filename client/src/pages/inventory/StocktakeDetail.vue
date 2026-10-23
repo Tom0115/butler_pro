@@ -8,10 +8,11 @@
 defineOptions({ name: 'StocktakeDetail' });
 import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { STOCKTAKE_STATUS_NAMES, type StocktakeStatus } from '@butler/api-contracts';
+import { STOCKTAKE_STATUS_NAMES } from '@butler/api-contracts';
 import { stocktakeApi } from '@/api/inventory';
 import { usePermission } from '@/composables/use-permission';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { STOCKTAKE_STATUS_COLOR } from '@/utils/status-color';
 import DocShell from '@/components/shells/DocShell.vue';
 import StocktakeItemsTable from './StocktakeItemsTable.vue';
 
@@ -21,12 +22,6 @@ const queryClient = useQueryClient();
 const { has } = usePermission();
 const canStocktake = has('inventory.stocktake');
 const canAdjust = has('inventory.adjust');
-
-const STATUS_COLOR: Record<StocktakeStatus, 'warning' | 'success' | 'default'> = {
-  draft: 'warning',
-  confirmed: 'success',
-  cancelled: 'default',
-};
 
 // 页签以 fullPath 成签、KeepAlive 按组件名共享缓存实例——切换单号页签时同实例复用，
 // queryKey 随路由参数变化自动重取（与销售详情同模式）
@@ -127,7 +122,7 @@ function routeToPrint(id: number) {
         <div class="flex flex-wrap items-center gap-x-[36px] gap-y-2.5">
           <span class="text-[20px] font-semibold leading-none tabular-nums">{{ detail.stocktakeNo }}</span>
           <n-tag
-            :type="STATUS_COLOR[detail.status]"
+            :type="STOCKTAKE_STATUS_COLOR[detail.status]"
             size="small"
             :bordered="false"
           >

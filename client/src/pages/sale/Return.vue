@@ -10,7 +10,11 @@ import { NButton, NCheckbox, NSelect, NTag } from 'naive-ui';
 import type { DropdownOption } from 'naive-ui';
 import { h } from 'vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { SaleReturnDto, SaleReturnListQuery } from '@butler/api-contracts';
+import {
+  PAGE_SIZE_MAX,
+  type SaleReturnDto,
+  type SaleReturnListQuery,
+} from '@butler/api-contracts';
 import { saleReturnApi } from '@/api/sales';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -27,7 +31,8 @@ import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { usePermission } from '@/composables/use-permission';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
-import { downloadXlsx } from '@/utils/export-xlsx';
+import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
+import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
 import ReturnItemsPane from './panes/ReturnItemsPane.vue';
 import { money } from '@/utils/format';
 
@@ -264,11 +269,9 @@ watch(
 
 // ---- 导出 Excel（2026-10-10 对齐销售列表，REQUIREMENTS 3.6 列表通用导出第二个接入）----
 // 当前筛选全量（非当页）分页拉取；列跟表格可见列走（操作列除外）；退款金额出数值
-// 单元格（Excel 可直接加总），slot 列（状态/打印）与原单空值文本化
-const EXPORT_PAGE = 100; // 契约 pageSize 上限
-const EXPORT_LIMIT = 5000; // 上限保护：超了提示收窄
-const exporting = ref(false);
-const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
+// 单元格（Excel 可直接加总），slot 列（状态/打印）与原单空值文本化。
+// 分页拉全量与脚手架在 2026-10-23 收口到 use-list-export / collect-pages。
+const { exporting, tableRef, visibleColumns, runExport } = useListExport();
 const AMOUNT_KEYS = new Set(['returnAmount']);
 
 function exportCellText(
@@ -287,36 +290,36 @@ function exportCellText(
 }
 
 async function onExport() {
-  if (exporting.value) return;
-  exporting.value = true;
-  try {
-    const first = await saleReturnApi.saleReturnList(listQueryParams(1, EXPORT_PAGE));
-    if (first.total === 0) {
+  await runExport(async () => {
+    const out = await collectAllPages(
+      async (p, ps) => {
+        const res = await saleReturnApi.saleReturnList(listQueryParams(p, ps));
+        return { rows: res.list, total: res.total, raw: res };
+      },
+      PAGE_SIZE_MAX,
+    );
+    if (out.status === 'empty') {
       toastWarning('当前筛选没有可导出的单据');
       return;
     }
-    if (first.total > EXPORT_LIMIT) {
+    if (out.status === 'over-limit') {
       toastWarning(
-        `命中 ${first.total} 单，超出导出上限 ${EXPORT_LIMIT}——请收窄条件（如按月导出）`,
+        `命中 ${out.total} 单，超出导出上限 ${EXPORT_ROW_LIMIT}——请收窄条件（如按月导出）`,
       );
       return;
     }
-    const all = [first.list];
-    for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
-      all.push((await saleReturnApi.saleReturnList(listQueryParams(p, EXPORT_PAGE))).list);
-    }
-    const rows = all.flat();
-    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter((c) => c.key !== 'actions');
-    const aoa: (string | number)[][] = [cols.map((c) => c.title)];
-    for (const row of rows) aoa.push(cols.map((c) => exportCellText(row, c)));
     const range = applied.value.dateRange
       ? `${applied.value.dateRange[0]}~${applied.value.dateRange[1]}`
       : '全部';
-    await downloadXlsx(aoa, `退货单_${range}.xlsx`, '退货单');
-    toastSuccess(`已导出 ${rows.length} 单`);
-  } finally {
-    exporting.value = false;
-  }
+    await exportRowsToXlsx({
+      columns: visibleColumns(),
+      rows: out.rows,
+      cellText: exportCellText,
+      filename: `退货单_${range}.xlsx`,
+      sheetName: '退货单',
+    });
+    toastSuccess(`已导出 ${out.rows.length} 单`);
+  });
 }
 
 const columns = computed<ProColumn[]>(() => [

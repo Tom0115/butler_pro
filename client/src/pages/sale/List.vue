@@ -15,6 +15,7 @@ import type { DropdownOption } from 'naive-ui';
 import { h } from 'vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
+  PAGE_SIZE_MAX,
   SALES_ORDER_STATUS_NAMES,
   type SalesOrderDto,
   type SalesListQuery,
@@ -39,8 +40,9 @@ import { markSalePrinted } from '@/utils/print/mark-printed';
 import { money } from '@/utils/format';
 import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
-import { SALES_STATUS_COLOR } from './constants';
-import { downloadXlsx } from '@/utils/export-xlsx';
+import { SALES_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-color';
+import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
+import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
 import OrderItemsPane from './panes/OrderItemsPane.vue';
 
 /** 销售单列表（3.2）：作废仅管理员 */
@@ -285,11 +287,8 @@ const { mutate: invoiceMutate } = useMutation({
 // ---- 导出 Excel（2026-10-08，REQUIREMENTS 3.6"列表通用导出"首个接入）----
 // 当前筛选全量（非当页）分页拉取；列跟表格可见列走（用户显隐调整即时生效，操作列
 // 除外）；金额列出数值单元格（会计在 Excel 里可直接加总），其余按列 format 文本化。
-const EXPORT_PAGE = 100; // 契约 pageSize 上限
-const EXPORT_LIMIT = 5000; // 上限保护：超了提示收窄（对账按月窗天然远小于此）
-const exporting = ref(false);
-// 结构类型而非 InstanceType<typeof ProTable>——SFC 泛型组件不满足构造器约束
-const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
+// 分页拉全量与脚手架在 2026-10-23 收口到 use-list-export / collect-pages。
+const { exporting, tableRef, visibleColumns, runExport } = useListExport();
 // 金额列出数值：totalAmount 应收 / grossAmount 折前 / discountAmount 优惠
 const AMOUNT_KEYS = new Set(['totalAmount', 'grossAmount', 'discountAmount']);
 
@@ -315,37 +314,36 @@ function exportCellText(
 }
 
 async function onExport() {
-  if (exporting.value) return;
-  exporting.value = true;
-  try {
-    const first = await salesApi.salesList(listQueryParams(1, EXPORT_PAGE));
-    if (first.total === 0) {
+  await runExport(async () => {
+    const out = await collectAllPages(
+      async (p, ps) => {
+        const res = await salesApi.salesList(listQueryParams(p, ps));
+        return { rows: res.list, total: res.total, raw: res };
+      },
+      PAGE_SIZE_MAX,
+    );
+    if (out.status === 'empty') {
       toastWarning('当前筛选没有可导出的单据');
       return;
     }
-    if (first.total > EXPORT_LIMIT) {
+    if (out.status === 'over-limit') {
       toastWarning(
-        `命中 ${first.total} 单，超出导出上限 ${EXPORT_LIMIT}——请收窄条件（如按月导出）`,
+        `命中 ${out.total} 单，超出导出上限 ${EXPORT_ROW_LIMIT}——请收窄条件（如按月导出）`,
       );
       return;
     }
-    const all = [...first.list];
-    for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
-      all.push(...(await salesApi.salesList(listQueryParams(p, EXPORT_PAGE))).list);
-    }
-    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter(
-      (c) => c.key !== 'actions',
-    );
-    const aoa: (string | number)[][] = [cols.map((c) => c.title)];
-    for (const row of all) aoa.push(cols.map((c) => exportCellText(row, c)));
     const range = applied.value.dateRange
       ? `${applied.value.dateRange[0]}~${applied.value.dateRange[1]}`
       : '全部';
-    await downloadXlsx(aoa, `销售单_${range}.xlsx`, '销售单');
-    toastSuccess(`已导出 ${all.length} 单`);
-  } finally {
-    exporting.value = false;
-  }
+    await exportRowsToXlsx({
+      columns: visibleColumns(),
+      rows: out.rows,
+      cellText: exportCellText,
+      filename: `销售单_${range}.xlsx`,
+      sheetName: '销售单',
+    });
+    toastSuccess(`已导出 ${out.rows.length} 单`);
+  });
 }
 
 // 开票 slot 取值（2026-10-08 标记终版）：未开票 灰 / 已开票 绿
@@ -358,11 +356,11 @@ function invoiceViewOf(row: ProRow): {
 }
 
 function statusViewOf(row: ProRow): {
-  type: 'default' | 'error' | 'success' | 'warning' | 'info';
+  type: StatusTone;
   text: string;
 } {
   const v = (row as SalesOrderDto).status;
-  return { type: SALES_STATUS_COLOR[v!], text: SALES_ORDER_STATUS_NAMES[v!] };
+  return statusTag(v, SALES_STATUS_COLOR, SALES_ORDER_STATUS_NAMES);
 }
 
 // 行内动作（2026-10-10 对齐商品列表分层模式，推翻同日四键平铺）：查看/修改/打印 高频

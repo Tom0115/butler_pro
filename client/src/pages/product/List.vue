@@ -5,7 +5,7 @@ defineOptions({ name: 'ProductList' });
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { NButton, NCheckbox, NModal, NSelect, NTag } from 'naive-ui';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
-import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
+import { PAGE_SIZE_MAX, PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   ProductBatchCategoryDto,
   ProductBatchIdsDto,
@@ -15,7 +15,7 @@ import type {
 import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
-import type { ProColumn, ProRow } from '@/components/ui/pro-table';
+import type { ProRow } from '@/components/ui/pro-table';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
@@ -26,7 +26,8 @@ import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastUndo, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
-import { downloadXlsx } from '@/utils/export-xlsx';
+import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
+import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
 import { buildProductColumns, DISABLED_TAG_COLOR } from './list/product-columns';
 import PriceEditCell from './list/PriceEditCell.vue';
 import { ALL_CATEGORY, UNCATEGORIZED } from './category/category-tree-options';
@@ -435,11 +436,8 @@ function closeImport() {
 }
 
 // ---------------- 导出 Excel（对齐销售/退货单列表：当前筛选全部行 + 当前可见列） ----------------
-const EXPORT_PAGE = 100; // 契约 pageSize 上限
-const EXPORT_LIMIT = 5000; // 上限保护：超了提示收窄条件
-const exporting = ref(false);
-// 结构类型而非 InstanceType<typeof ProTable>——SFC 泛型组件不满足构造器约束
-const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
+// 分页拉全量与脚手架在 2026-10-23 收口到 use-list-export / collect-pages。
+const { exporting, tableRef, visibleColumns, runExport } = useListExport();
 
 // 价格列导出为数值（Excel 可算），状态列导出中文名，其余走列 format 或原值
 function exportCellText(row: ProRow, col: { key: string; format?: (row: ProRow) => string }): string | number {
@@ -454,30 +452,31 @@ function exportCellText(row: ProRow, col: { key: string; format?: (row: ProRow) 
 }
 
 async function onExport() {
-  if (exporting.value) return;
-  exporting.value = true;
-  try {
-    const first = await productApi.productList(listQueryParams(1, EXPORT_PAGE));
-    if (first.total === 0) {
+  await runExport(async () => {
+    const out = await collectAllPages(
+      async (p, ps) => {
+        const res = await productApi.productList(listQueryParams(p, ps));
+        return { rows: res.list, total: res.total, raw: res };
+      },
+      PAGE_SIZE_MAX,
+    );
+    if (out.status === 'empty') {
       toastWarning('当前筛选没有可导出的商品');
       return;
     }
-    if (first.total > EXPORT_LIMIT) {
-      toastWarning(`命中 ${first.total} 个商品，超出导出上限 ${EXPORT_LIMIT}——请收窄条件`);
+    if (out.status === 'over-limit') {
+      toastWarning(`命中 ${out.total} 个商品，超出导出上限 ${EXPORT_ROW_LIMIT}——请收窄条件`);
       return;
     }
-    const all = [...first.list];
-    for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
-      all.push(...(await productApi.productList(listQueryParams(p, EXPORT_PAGE))).list);
-    }
-    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter((c) => c.key !== 'actions');
-    const aoa: (string | number)[][] = [cols.map((c) => c.title)];
-    for (const row of all) aoa.push(cols.map((c) => exportCellText(row, c)));
-    await downloadXlsx(aoa, '商品列表.xlsx', '商品');
-    toastSuccess(`已导出 ${all.length} 个商品`);
-  } finally {
-    exporting.value = false;
-  }
+    await exportRowsToXlsx({
+      columns: visibleColumns(),
+      rows: out.rows,
+      cellText: exportCellText,
+      filename: '商品列表.xlsx',
+      sheetName: '商品',
+    });
+    toastSuccess(`已导出 ${out.rows.length} 个商品`);
+  });
 }
 </script>
 

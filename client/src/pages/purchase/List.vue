@@ -9,7 +9,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   PURCHASE_STATUS_NAMES,
   type PurchaseDto,
-  type PurchaseStatus,
 } from '@butler/api-contracts';
 import { purchaseApi } from '@/api/purchase';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -24,17 +23,13 @@ import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { dialog, toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
+import { PURCHASE_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-color';
 import PurchaseDetailDrawer from './DetailDrawer.vue';
 
 defineOptions({ name: 'PurchaseList' });
 
-const STATUS_COLOR: Record<PurchaseStatus, 'success' | 'default'> = {
-  completed: 'success',
-  cancelled: 'default',
-};
-function statusOf(row: ProRow): { type: 'success' | 'default'; text: string } {
-  const v = (row as Omit<PurchaseDto, 'items'>).status;
-  return { type: v != null ? STATUS_COLOR[v] : 'default', text: v != null ? PURCHASE_STATUS_NAMES[v] : '' };
+function statusOf(row: ProRow): { type: StatusTone; text: string } {
+  return statusTag((row as Omit<PurchaseDto, 'items'>).status, PURCHASE_STATUS_COLOR, PURCHASE_STATUS_NAMES);
 }
 
 /** 采购进货（2026-10-13 最小回归）：进货单列表（开单即入库，两态）——轻筛选即改即查

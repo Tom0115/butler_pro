@@ -2,7 +2,8 @@
 import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NCheckbox, NSelect } from 'naive-ui';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { FundStatementDto, FundStatementRow } from '@butler/api-contracts';
+import type { FundStatementDto } from '@butler/api-contracts';
+import { PAGE_SIZE_MAX } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import FundPaymentModal from '@/pages/partner/FundPaymentModal.vue';
@@ -15,6 +16,8 @@ import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { downloadXlsx } from '@/utils/export-xlsx';
+import { useListExport } from '@/composables/use-list-export';
+import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
 import { subText } from '@/utils/money';
 import {
   DATE_SHORTCUT_OPTIONS,
@@ -204,11 +207,7 @@ function openPrint() {
   window.open(`/customer/statement/print?customerId=${customerId.value}&from=${periodFrom.value}&to=${periodTo.value}`, '_blank');
 }
 
-const EXPORT_PAGE = 100;
-const EXPORT_LIMIT = 5000;
-const exporting = ref(false);
-// 结构类型而非 InstanceType<typeof ProTable>——SFC 泛型组件不满足构造器约束
-const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
+const { exporting, tableRef, runExport } = useListExport();
 const NUM_KEYS = new Set(['qty', 'price', 'receivable', 'writeOff', 'received', 'amount', 'balance']);
 const HEAD_MAP: Record<string, string> = {
   date: '业务日期', refNo: '单据编号', kindLabel: '单据类型', productName: '商品',
@@ -226,26 +225,30 @@ async function onExport() {
     toastWarning('请先选择客户');
     return;
   }
-  if (exporting.value) return;
-  exporting.value = true;
-  try {
-    const base = { customerId: customerId.value, dateFrom: periodFrom.value, dateTo: periodTo.value, includeItems: includeItems.value };
-    const first = await fundApi.customerStatement({ ...base, page: 1, pageSize: EXPORT_PAGE });
-    if (first.total === 0) {
+  // 收窄成非空局部量：下面的分页回调是闭包，TS 不会跟着守卫收窄 ref.value
+  const cid = customerId.value;
+  await runExport(async () => {
+    const base = { customerId: cid, dateFrom: periodFrom.value, dateTo: periodTo.value, includeItems: includeItems.value };
+    const out = await collectAllPages(
+      async (p, ps) => {
+        const res = await fundApi.customerStatement({ ...base, page: p, pageSize: ps });
+        return { rows: res.rows, total: res.total, raw: res };
+      },
+      PAGE_SIZE_MAX,
+    );
+    if (out.status === 'empty') {
       toastWarning('当前期间没有对账数据');
       return;
     }
-    if (first.total > EXPORT_LIMIT) {
-      toastWarning(`命中 ${first.total} 笔，超出导出上限 ${EXPORT_LIMIT}——请收窄期间`);
+    if (out.status === 'over-limit') {
+      toastWarning(`命中 ${out.total} 笔，超出导出上限 ${EXPORT_ROW_LIMIT}——请收窄期间`);
       return;
     }
-    const all: FundStatementRow[] = [...first.rows];
-    for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
-      all.push(...(await fundApi.customerStatement({ ...base, page: p, pageSize: EXPORT_PAGE })).rows);
-    }
+    // 首屏原文带期初/期末余额与客户名——表尾合计行与文件名都要用（收口后从 out.first 取）
+    const first = out.first!;
     // 导出与页面同款平铺（期初首行 + 单据行 + 显示明细的商品行）
     const flat: FlatRow[] = [{ __key: 'opening', rowType: 'opening', kindLabel: KIND_LABEL.opening, balance: first.openingBalance }];
-    for (const r of all) {
+    for (const r of out.rows) {
       flat.push({ __key: `${r.kind}-${r.refId}`, rowType: 'doc', date: r.date, refNo: r.refNo, kindLabel: KIND_LABEL[r.kind], receivable: r.receivable, writeOff: r.writeOff, received: r.received, amount: r.amount, balance: r.balance });
       (r.items ?? []).forEach((it, i) => {
         flat.push({ __key: `${r.kind}-${r.refId}-i${i}`, rowType: 'item', productName: `└ ${it.productName}`, spec: it.spec, unitName: it.unitName, qty: it.qty, price: it.price, amount: it.amount });
@@ -266,10 +269,8 @@ async function onExport() {
       `客户对账单_${first.customerName}_${periodFrom.value}~${periodTo.value}.xlsx`,
       '收款单',
     );
-    toastSuccess(`已导出 ${first.total} 笔`);
-  } finally {
-    exporting.value = false;
-  }
+    toastSuccess(`已导出 ${out.total} 笔`);
+  });
 }
 </script>
 

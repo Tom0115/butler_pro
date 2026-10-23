@@ -84,11 +84,25 @@
 **L1 判据**：静态边指向 xlsx chunk 3 → **0**、动态引用 0 → **2**；`dist` 2,878,582 → **2,869,916** bytes；e2e pro-table 58 passed；
 GUI 实测五处导出（销售单/退货单/收款单/客户对账单/商品列表）文件名、工作表名、表头与末行不变，商品导入模板下载 + 解析 2 行正常。
 
+**L2 导出与状态色收口（2026-10-23）**，五处导出的分页循环与四份状态色映射合一：
+
+| 项 | 内容 | 结果 |
+|---|---|---|
+| 分页拉全量 | `utils/collect-pages.ts` 的 `collectAllPages()`——纯函数无 Vue 依赖，先拉第 1 页判空/超限（`EXPORT_ROW_LIMIT = 5000`，两种情况都不发续页），未超限按 `ceil(total/pageSize)` 续拉，`first` 透传首屏原文（对账单要期初/期末/客户名） | 原五份内联循环 → 1 份 + 7 例单测 |
+| 导出编排 | `composables/use-list-export.ts` 的 `useListExport()`（`exporting` / `tableRef` / `visibleColumns()` 滤掉 actions / `runExport()` 防重复点击）+ `exportRowsToXlsx()` 组 AOA 调 `downloadXlsx` | 五页共用 |
+| 状态色 | `utils/status-color.ts`：`SALES/PAYMENT/PURCHASE/STOCKTAKE_STATUS_COLOR` + `statusTag()` 统一出 `{ type, text }` | 4 份手写映射 → 1 份（10 文件改引） |
+| 常量归位 | `packages/api-contracts/src/endpoint.ts` 导出 `PAGE_SIZE_MAX = 100` / `PAGE_SIZE_DEFAULT = 20`，schema 复用 | 消掉裸字面量 |
+
+**刻意保留的页面差异**：`fund/Statement.vue` 不走 `visibleColumns()`（按 `Object.keys(HEAD_MAP)` 13 列固定导出）、表尾合计/期初/商品明细行与 sheet 名「收款单」逐字保留；`fund/PaymentList.vue` 导出范围读 `dateRange`（该页即改即查，无 applied 双态）。
+**顺带修掉**：`sale/Return.vue` 原有的 `all = [first.list]` + `flat()` 漂移（现统一 `out.rows`）。
+**验收**：lint 0 error、typecheck 4/4、`test:client` 19 passed（新增 7 例）、五页导出 GUI 实测文件名/工作表名/表头/末行逐字不变、`pnpm e2e:visual` 23 passed。
+
 留作后续、谁动到那块时顺手做（不单独立项）：
 
 | 项 | 内容 | 触发时机 |
 |---|---|---|
 | 护栏 | `/customer`、`/product/list` 改「按固件前缀筛选后再截图」，对库新增免疫（`/inventory/records` 已如此做） | 这两条基线翻面时 |
+| 护栏 | 参与首启 `autoBaseline` 量宽的定宽列，若其内容文案会随数据/契约变化（如 `inventory/Records.vue` 的 `bizTypeName`），文案变宽即挤动弹性列 5px → 该类页优先固宽或收窄含变动文案的列（坑 70 同族） | 该列文案或枚举中文名变更时 |
 | 大件 | `ColumnSettingsPanel.vue` 709 行（列宽/显隐/固定/顺序四维 UI，未拆） | 列工程需求变更时 |
 
 ## 7. 协作协议（人机分工）

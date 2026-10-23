@@ -10,7 +10,6 @@ import { useQuery } from '@tanstack/vue-query';
 import {
   STOCKTAKE_STATUS_NAMES,
   type StocktakeDto,
-  type StocktakeStatus,
 } from '@butler/api-contracts';
 import { stocktakeApi } from '@/api/inventory';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -20,18 +19,12 @@ import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
 import RowActions from '@/components/ui/RowActions.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
+import { STOCKTAKE_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-color';
 import StocktakeCreateModal from './StocktakeCreateModal.vue';
 
-const STATUS_COLOR: Record<StocktakeStatus, 'warning' | 'success' | 'default'> = {
-  draft: 'warning',
-  confirmed: 'success',
-  cancelled: 'default',
-};
-
-// 状态 slot 取值（颜色映射沿用旧口径）
-function statusOf(row: ProRow): { type: 'warning' | 'success' | 'default'; text: string } {
-  const v = (row as Omit<StocktakeDto, 'items'>).status;
-  return { type: v != null ? STATUS_COLOR[v] : 'default', text: v != null ? STOCKTAKE_STATUS_NAMES[v] : '' };
+// 状态 slot 取值（颜色映射单源：client/src/utils/status-color.ts）
+function statusOf(row: ProRow): { type: StatusTone; text: string } {
+  return statusTag((row as Omit<StocktakeDto, 'items'>).status, STOCKTAKE_STATUS_COLOR, STOCKTAKE_STATUS_NAMES);
 }
 
 /** 库存盘点（3.3/A2）：生成快照 → 录实盘 → 确认调库存。明细走整页详情（2026-10-12 由

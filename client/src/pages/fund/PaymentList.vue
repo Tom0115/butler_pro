@@ -7,9 +7,9 @@ import {
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
+  PAGE_SIZE_MAX,
   PAYMENT_STATUS_NAMES,
   type PaymentDto,
-  type PaymentStatus,
 } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -26,18 +26,15 @@ import { usePermission } from '@/composables/use-permission';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
-import { downloadXlsx } from '@/utils/export-xlsx';
+import { PAYMENT_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-color';
+import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
+import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
 import PaymentDetailDrawer from './PaymentDetailDrawer.vue';
 
 defineOptions({ name: 'PaymentList' });
 
-const STATUS_COLOR: Record<PaymentStatus, 'success' | 'default'> = {
-  completed: 'success',
-  cancelled: 'default',
-};
-function statusOf(row: ProRow): { type: 'success' | 'default'; text: string } {
-  const v = (row as PaymentDto).status;
-  return { type: v != null ? STATUS_COLOR[v] : 'default', text: v != null ? PAYMENT_STATUS_NAMES[v] : '' };
+function statusOf(row: ProRow): { type: StatusTone; text: string } {
+  return statusTag((row as PaymentDto).status, PAYMENT_STATUS_COLOR, PAYMENT_STATUS_NAMES);
 }
 
 /**
@@ -99,12 +96,9 @@ const { data: listData, isFetching: listFetching, refetch: refetchList } = useQu
 });
 
 // ---------------- 导出 Excel（当前筛选全量，照销售列表范式；上限 5000） ----------------
+// 分页拉全量与脚手架在 2026-10-23 收口到 use-list-export / collect-pages。
 
-const EXPORT_PAGE = 100;
-const EXPORT_LIMIT = 5000;
-const exporting = ref(false);
-// 结构类型而非 InstanceType<typeof ProTable>——SFC 泛型组件不满足构造器约束
-const tableRef = ref<{ getVisibleColumns: () => ProColumn[] } | null>(null);
+const { exporting, tableRef, visibleColumns, runExport } = useListExport();
 // 金额列出数值单元格（对账在 Excel 里可直接加总）
 const AMOUNT_KEYS = new Set(['amount', 'writeOffAmount']);
 
@@ -118,31 +112,32 @@ function exportCellText(row: ProRow, col: { key: string; format?: (row: ProRow) 
 }
 
 async function onExport() {
-  if (exporting.value) return;
-  exporting.value = true;
-  try {
-    const first = await fundApi.paymentList(listQueryParams(1, EXPORT_PAGE));
-    if (first.total === 0) {
+  await runExport(async () => {
+    const out = await collectAllPages(
+      async (p, ps) => {
+        const res = await fundApi.paymentList(listQueryParams(p, ps));
+        return { rows: res.list, total: res.total, raw: res };
+      },
+      PAGE_SIZE_MAX,
+    );
+    if (out.status === 'empty') {
       toastWarning('当前筛选没有可导出的单据');
       return;
     }
-    if (first.total > EXPORT_LIMIT) {
-      toastWarning(`命中 ${first.total} 笔，超出导出上限 ${EXPORT_LIMIT}——请收窄条件（如按月导出）`);
+    if (out.status === 'over-limit') {
+      toastWarning(`命中 ${out.total} 笔，超出导出上限 ${EXPORT_ROW_LIMIT}——请收窄条件（如按月导出）`);
       return;
     }
-    const all = [...first.list];
-    for (let p = 2; p <= Math.ceil(first.total / EXPORT_PAGE); p++) {
-      all.push(...(await fundApi.paymentList(listQueryParams(p, EXPORT_PAGE))).list);
-    }
-    const cols = (tableRef.value?.getVisibleColumns() ?? []).filter((c) => c.key !== 'actions');
-    const aoa: (string | number)[][] = [cols.map((c) => c.title)];
-    for (const row of all) aoa.push(cols.map((c) => exportCellText(row, c)));
     const range = dateRange.value ? `${dateRange.value[0]}~${dateRange.value[1]}` : '全部';
-    await downloadXlsx(aoa, `收款单_${range}.xlsx`, '收款单');
-    toastSuccess(`已导出 ${all.length} 笔`);
-  } finally {
-    exporting.value = false;
-  }
+    await exportRowsToXlsx({
+      columns: visibleColumns(),
+      rows: out.rows,
+      cellText: exportCellText,
+      filename: `收款单_${range}.xlsx`,
+      sheetName: '收款单',
+    });
+    toastSuccess(`已导出 ${out.rows.length} 笔`);
+  });
 }
 
 // ---------------- 作废（管理员）：留痕不删，客户余额随之回滚 ----------------

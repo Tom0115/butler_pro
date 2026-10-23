@@ -7,7 +7,7 @@ import { SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { money } from '@/utils/format';
 import { partnerApi } from '@/api/partner';
 import { fundApi } from '@/api/fund';
-import { SALES_STATUS_COLOR } from '@/pages/sale/constants';
+import { SALES_STATUS_COLOR } from '@/utils/status-color';
 import { usePermission } from '@/composables/use-permission';
 import dayjs from 'dayjs';
 import { confirmWithReason } from '@/composables/confirm-with-reason';

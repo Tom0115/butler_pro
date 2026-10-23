@@ -4,9 +4,19 @@ import { z } from 'zod';
 // 公共分页 schema（page/pageSize → { list, total }）——放独立文件避免与 index 循环依赖
 // ---------------------------------------------------------------------------
 
+// 契约 pageSize 上限/默认值——跨端唯一来源。前端「导出全量」按 PAGE_SIZE_MAX 逐页拉取，
+// 禁止在前端另写 100（AGENTS 铁律 4：跨端常量唯一来源 = api-contracts）。
+export const PAGE_SIZE_MAX = 100;
+export const PAGE_SIZE_DEFAULT = 20;
+
 export const PageQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(PAGE_SIZE_MAX)
+    .default(PAGE_SIZE_DEFAULT),
 });
 
 export type PageQuery = z.infer<typeof PageQuerySchema>;

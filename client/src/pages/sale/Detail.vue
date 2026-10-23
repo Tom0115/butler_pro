@@ -20,7 +20,7 @@ import { cmpMoney, sumText } from '@/utils/money';
 import DocDetailShell from '@/components/shells/DocDetailShell.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProSummarySegment } from '@/components/ui/pro-table';
-import { SALES_STATUS_COLOR } from './constants';
+import { SALES_STATUS_COLOR } from '@/utils/status-color';
 import { qtyText, saleItemColumns } from './panes/item-columns';
 
 const router = useRouter();
