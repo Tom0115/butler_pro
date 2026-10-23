@@ -83,6 +83,34 @@
   - **建议每月跑一次**（数据量增长后恢复时间会变长，需提前知道耗时）。
   - 结果全部 ok 才算备份有效；任一 ✗ 立即排查，不要等到出事。
 
+## 二·五、监控与排障（可选，profile 隔离）
+
+**默认不启动**，`docker compose up -d` 行为不变。需要时：
+
+```
+docker compose --profile observability up -d
+```
+
+| 组件 | 地址（仅本机） | 用途 |
+|---|---|---|
+| Grafana | http://127.0.0.1:3001 | 看板「Butler 总览」开箱即用（数据源已自动配） |
+| Prometheus | http://127.0.0.1:9090 | 原始指标 + 8 条告警规则（状态页 Alerts） |
+| Loki | http://127.0.0.1:3100 | 日志查询（Promtail 自动采集容器日志） |
+
+- **看板内容**：服务状态 / 请求速率 / **5xx 错误率** / **DB 连接池排队** / 请求量按状态码 /
+  P50·P95·P99 延迟 / 最慢接口 Top10 / 内存堆 / 错误日志流。
+- **告警（8 条，`deploy/observability/prometheus/alerts.yml`）**：服务 DOWN、5xx>2%、
+  P95>2s、连接池排队、池使用率>90%、内存>1.5G、**进程反复重启**、营业时段零 POST。
+  Prometheus 只负责**评估**，要真正收到通知还需接 Alertmanager（可指向企业微信/邮件）；
+  没接之前请定期看 Grafana 的 Alerts 页。
+- **排障动线（requestId 贯穿）**：用户在界面看到「系统繁忙（编号 xxxxxxxx）」→
+  Grafana 日志面板查 `{service="server"} |= "xxxxxxxx"` 拿到整条请求的全部日志；
+  结构性错误的栈去 `POST /api/metrics/errors`（管理员）看聚合列表与样本栈。
+- **公网部署必做**：`/api/metrics` 是 `@Public`，请在 nginx 限制为内网网段
+  （`deploy/nginx.conf` 有注释示例）；Grafana/Prometheus/Loki 端口已绑 127.0.0.1，不要改成 0.0.0.0。
+- **不接观测栈也能用**：`/api/health`（探活）+ `docker logs`（JSON Lines 可直接 `jq`）
+  + 对账十式已足够覆盖"服务活着/账目对"这两件最基本的事。
+
 ## 三、恢复流程
 
 1. 停写入端：`docker compose stop server nginx`

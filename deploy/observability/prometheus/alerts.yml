@@ -1,0 +1,109 @@
+# Prometheus 告警规则（2026-10-22 审计：指标有了但没规则 = 没人看）
+#
+# 设计原则：
+# - **只对"用户已经受损或即将受损"告警**，不对"资源数字好看"告警。
+#   告警太多会被静音，静音等于没有——宁可少而准。
+# - 每条都写 `for:`（持续多久才告警），避免瞬时抖动触发（一次慢请求不该叫）。
+# - 严重度两级：critical（马上处理）/ warning（当天看）。
+#
+# 指标来源：server 的 GET /api/metrics（见 common/metrics/metrics.ts）
+#   http_requests_total{route,method,status}
+#   http_request_duration_ms_bucket{route,method,le}
+#   http_requests_5xx_total{route,method}
+#   process_resident_memory_bytes / process_uptime_seconds / nodejs_heap_used_bytes
+#   butler_db_pool_total / butler_db_pool_idle / butler_db_pool_waiting
+groups:
+  - name: butler-availability
+    rules:
+      # 服务挂了：抓不到指标（Prometheus 的 up 指标由它自己产生，不依赖应用）
+      - alert: ButlerServerDown
+        expr: up{job="butler-server"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: '服务不可达（抓取失败超过 2 分钟）'
+          description: 'server 的 /api/metrics 连续 2 分钟抓不到。检查容器状态与 /api/health（它探真实 DB）。'
+
+      # 健康检查失败：/api/health 返回 503 说明 DB 断了
+      # （用 nginx 侧或黑盒探针都能测；这里用 5xx 比例间接判断）
+      - alert: ButlerHighErrorRate
+        expr: |
+          sum(rate(http_requests_5xx_total[5m]))
+            /
+          sum(rate(http_requests_total[5m])) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: '5xx 错误率 > 2%（持续 5 分钟）'
+          description: '当前 5xx 占比 {{ $value | humanizePercentage }}。查 /api/metrics/errors（管理员）看聚合后的错误指纹与样本栈。'
+
+      - alert: ButlerSlowRequests
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_ms_bucket[5m]))
+          ) > 2000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'P95 请求耗时 > 2 秒（持续 10 分钟）'
+          description: 'P95 = {{ $value }}ms。先看 server 日志里的「慢请求」warn（带 method/route/耗时），定位到具体接口。'
+
+  - name: butler-database
+    rules:
+      # 连接池打满：这是"应用拿不到连接且不报错"的前兆，最隐蔽也最致命
+      - alert: ButlerDbPoolExhausted
+        expr: butler_db_pool_waiting > 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: '数据库连接池出现排队（≥3 分钟）'
+          description: '有 {{ $value }} 个请求在等连接。常见原因：慢查询占满连接、事务忘记提交。查 statement_timeout 日志与 pg_stat_activity。'
+
+      - alert: ButlerDbPoolNearFull
+        expr: |
+          (butler_db_pool_total - butler_db_pool_idle) / butler_db_pool_total > 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: '数据库连接池使用率 > 90%（持续 10 分钟）'
+
+  - name: butler-process
+    rules:
+      # 内存：只对"接近崩溃"告警。Node 默认堆上限约 2GB（视容器内存）
+      - alert: ButlerHighMemory
+        expr: process_resident_memory_bytes > 1.5e9
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: '进程常驻内存 > 1.5GB（持续 15 分钟）'
+          description: '当前 {{ $value | humanize1024 }}B。先看 nodejs_heap_used_bytes 是否同步增长（内存泄漏特征）。'
+
+      # 频繁重启：uptime < 5 分钟且持续存在，说明进程在崩溃重启循环
+      - alert: ButlerRestartLoop
+        expr: process_uptime_seconds < 300
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: '进程反复重启（uptime 一直 < 5 分钟）'
+          description: '检查启动日志：常见于 DB 连接失败、迁移失败、环境变量缺失（配置启动期 fail-fast）。'
+
+  - name: butler-business
+    rules:
+      # 业务写操作归零：可能是前端挂了/权限配置错了/上游没流量
+      # 用 5 分钟窗口对比"平常有单"的时段；这里只做"完全不写入"的粗判
+      - alert: ButlerNoBusinessTraffic
+        expr: |
+          sum(rate(http_requests_total{method="POST"}[30m])) == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: '30 分钟内没有任何 POST 请求'
+          description: '营业时段出现此告警，通常是前端/网络/权限问题，而非"真的没生意"。确认后再决定是否静音。'

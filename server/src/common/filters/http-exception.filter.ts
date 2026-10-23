@@ -12,6 +12,9 @@ import { MoneyError } from '../utils/money.js';
 import { logger } from '../logger/index.js';
 import { PRISMA_CODES } from '../prisma/prisma-codes.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
+// 注意必须是**值导入**（不能 import type）：Nest 靠运行时构造函数做 DI 解析，
+// 类型导入在 emitDecoratorMetadata 下会解析成 Function 而报 UnknownDependencies。
+import { ErrorAggregator } from '../metrics/error-aggregator.js';
 
 /**
  * 全局异常过滤器（api.md 响应协议）：
@@ -23,6 +26,8 @@ import { Prisma } from '../../generated/prisma-client/client.js';
  */
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
+  constructor(private readonly errorAggregator: ErrorAggregator) {}
+
   catch(exception: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
     const requestId =
@@ -147,6 +152,29 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     logger.error(
       `Unhandled exception: ${exception instanceof Error ? exception.stack : String(exception)}`,
     );
+    // 错误聚合（2026-10-22）：所有未处理异常（最终落到 500 的）都进聚合表，
+    // 按指纹归并。fire-and-forget——聚合失败绝不能影响响应。
+    const req = host.switchToHttp().getRequest<{
+      method?: string;
+      route?: { path?: string };
+      baseUrl?: string;
+      originalUrl?: string;
+    }>();
+    const routePath = req.route?.path
+      ? `${(req.baseUrl ?? '').replace(/\/$/, '')}${req.route.path}`
+      : 'unknown';
+    void this.errorAggregator
+      .capture({
+        name: exception instanceof Error ? exception.name : 'NonError',
+        message: exception instanceof Error ? exception.message : String(exception),
+        stack: exception instanceof Error ? exception.stack : undefined,
+        route: routePath,
+        method: req.method,
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        requestId,
+      })
+      .catch(() => undefined);
+
     const shortId = requestId.slice(-8);
     res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       code: ERR.SYSTEM.ERROR,

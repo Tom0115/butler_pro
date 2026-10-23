@@ -1,0 +1,25 @@
+# Grafana 数据源自动配置（2026-10-22）：开箱即用，不需手工点
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 15s
+
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      # 从日志里提取 requestId 作为可点击字段，便于"从错误跳到全链路日志"
+      derivedFields:
+        - name: requestId
+          matcherRegex: '"rid":"(\w+)"'
+          url: '/d/butler-logs?var-rid=${__value.raw}'
+          datasourceUid: loki

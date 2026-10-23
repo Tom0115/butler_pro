@@ -20,6 +20,8 @@ import { PermissionsGuard } from './modules/auth/guards/permissions.guard.js';
 import { IdempotencyGuard } from './common/idempotency/idempotency.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
 import { MetricsController } from './modules/metrics/metrics.controller.js';
+import { PrismaService } from './modules/prisma/prisma.service.js';
+import { ErrorAggregator } from './common/metrics/error-aggregator.js';
 
 @Module({
   imports: [
@@ -36,9 +38,17 @@ import { MetricsController } from './modules/metrics/metrics.controller.js';
   ],
   controllers: [HealthController, MetricsController],
   providers: [
+    // 错误聚合（2026-10-22）：全局异常过滤器与运营查询端点共用同一实例
+    {
+      provide: ErrorAggregator,
+      useFactory: (prisma: PrismaService) => new ErrorAggregator(prisma),
+      inject: [PrismaService],
+    },
     // 执行顺序 = 注册顺序：Timeout → Metrics → Response。
     // Timeout 在最外层才能把「handler 卡死」也纳入计时；Metrics 在 Response 外层
     // 才能统计到真实状态码（Response 会改 201→200）。
+    // GlobalExceptionFilter 必须显式注入 ErrorAggregator（APP_FILTER 的 useClass
+    // 走 DI，构造函数参数会自动解析——见 filters/http-exception.filter.ts）。
     { provide: APP_INTERCEPTOR, useClass: TimeoutInterceptor },
     { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },

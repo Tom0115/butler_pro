@@ -1,8 +1,10 @@
-import { Controller, Get, Header, Res } from '@nestjs/common';
+import { Controller, Get, Header, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { metrics } from '../../common/metrics/metrics.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ErrorAggregator } from '../../common/metrics/error-aggregator.js';
 import { Public } from '../auth/auth.decorators.js';
+import { RequirePermissions } from '../auth/auth.decorators.js';
 import { RawResponse } from '../../common/interceptors/raw-response.decorator.js';
 
 /**
@@ -22,7 +24,10 @@ import { RawResponse } from '../../common/interceptors/raw-response.decorator.js
  */
 @Controller('metrics')
 export class MetricsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly errorAggregator: ErrorAggregator,
+  ) {}
 
   @Public()
   @RawResponse()
@@ -56,5 +61,43 @@ export class MetricsController {
     // 用 passthrough + 直接 setHeader 保证 Content-Type 不被响应拦截器改写
     res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
     return metrics.render(gauges);
+  }
+
+  /**
+   * 错误聚合查询（运营面板用）。
+   *
+   * 为什么是 POST：这是**业务读接口**（不是协议端点），按铁律必须 POST。
+   * 与 /api/metrics 不同——那个是 Prometheus 抓取协议，这个是人/内部系统查。
+   *
+   * 权限：`system.user`（仅管理员）——错误样本里可能含内部路径/表名/参数，
+   * 不应给店员看。系统现有权限码中没有专门的"日志查看"，system.user 是
+   * 最接近的"管理员专属"代名词；若将来拆出 system.log 再加。
+   */
+  @Post('errors')
+  @RequirePermissions('system.user')
+  async errors(): Promise<{
+    list: Array<{
+      fingerprint: string;
+      name: string;
+      message: string;
+      route: string;
+      count: number;
+      firstSeenAt: string;
+      lastSeenAt: string;
+    }>;
+  }> {
+    const rows = await this.errorAggregator.top(50);
+    return {
+      list: rows.map((r) => ({
+        fingerprint: r.fingerprint,
+        name: r.name,
+        message: r.message,
+        route: r.route,
+        // count 在 DB 是 BIGINT（Prisma 返回 bigint），接口层转 number（本系统规模远小于 2^53）
+        count: Number(r.count),
+        firstSeenAt: r.firstSeenAt.toISOString(),
+        lastSeenAt: r.lastSeenAt.toISOString(),
+      })),
+    };
   }
 }

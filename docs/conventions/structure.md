@@ -45,9 +45,19 @@ pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft
 pnpm reconcile          # 真库对账十式：有差异即非 0 退出（金额正确性门禁）
 pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-reconcile.sql
 pnpm reconcile:check    # 校验 .sql 与 CHECKS 一致（防"只改一边"的静默漂移）
+pnpm drill:backup       # 备份恢复演练：真 dump→临时库 restore→行数/金额合计比对+对账十式（坑 97）
+pnpm check:deploy       # 部署产物结构自检（13 项：Dockerfile/tsconfig/generate/非root/端口…，坑 96）
 pnpm ci                 # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
-                        #            → test:packages → test:tz → reconcile:check → 上述 7 个探针
-                        #            → reconcile（推库前必跑）
+                        #            → test:packages → test:client → test:tz → reconcile:check
+                        #            → 上述 8 个探针 → drill:backup → reconcile（推库前必跑）
+```
+
+### 可观测性（profile 隔离，默认不启动）
+
+```bash
+docker compose --profile observability up -d   # Prometheus + Grafana + Loki + Promtail
+                                               # Grafana http://127.0.0.1:3001（看板已自动配置）
+                                               # 端口全绑 127.0.0.1；详见 docs/DEPLOY.md 二·五
 ```
 
 ### e2e 护栏族

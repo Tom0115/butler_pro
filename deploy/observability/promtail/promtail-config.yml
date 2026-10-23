@@ -1,0 +1,59 @@
+# Promtail：采集容器日志 → Loki（2026-10-22）
+#
+# 关键设计：**不采集所有字段进标签**。Loki 只索引标签，标签基数决定内存与查询性能
+# ——把 requestId 当标签是经典事故（每条日志一个序列，Loki 直接 OOM）。
+# 这里只打三个低基数标签：job / container / level。
+# 其余字段（rid、route、ctx、err）留在日志正文里，靠 LogQL 的 `| json` 在查询时解析。
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+  log_level: warn
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  # 方案：docker service discovery（读 docker socket），自动发现本机所有容器日志
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 10s
+        # 只采集本项目容器（compose project 名可从容器 label 判断）
+        filters:
+          - name: label
+            values: ['com.docker.compose.project']
+    relabel_configs:
+      # 容器名（短名，如 server / nginx）
+      - source_labels: ['__meta_docker_container_name']
+        regex: '/?(.*)'
+        target_label: container
+      # compose 服务名
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+        target_label: service
+      # 项目名（区分 dev / prod 栈）
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_project']
+        target_label: project
+      - source_labels: ['__meta_docker_container_log_stream']
+        target_label: stream
+    pipeline_stages:
+      # 尝试把每行当 JSON 解析（server 日志已是 JSON Lines）
+      - json:
+          expressions:
+            level: level
+            msg: msg
+            rid: rid
+            ts: ts
+      # 把 level 提升为标签（低基数：info/warn/error，安全）
+      # 解析失败（nginx 纯文本日志）时该标签为空，仍会入库
+      - labels:
+          level:
+      # 丢弃 Loki 不需要的时间戳字段（Loki 用接收时间）
+      - timestamp:
+          source: ts
+          format: '2006-01-02 15:04:05'
+          location: 'Asia/Shanghai'
+          action_on_failure: skip

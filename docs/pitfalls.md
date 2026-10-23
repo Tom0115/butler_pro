@@ -678,3 +678,12 @@
 - 附带坑（Windows）：Node 里用 `bash -c "cmd > file"` 做重定向在 Windows 上是 WSL relay（`execvpe(/bin/bash)` 直接失败）；用 `cmd /c` 又会因盘符路径报"文件名语法不正确"。**正解是用 Node 的 `openSync` 拿 fd 传给子进程 stdio**——绕开所有 shell 解析，路径原样生效
 - 教训：**备份是可恢复性的声称，不是文件的声称**。任何"防御性产物"（备份/快照/导出）都必须有对应的**恢复演练**并定期跑（建议每月），否则它只是一份让人安心的文件
 - 处置：公共构件下沉独立文件，子模块从具体文件导入；见 structure.md 工程规则
+
+**98 手写迁移建表却没在 Prisma schema 声明模型——下次 `migrate dev` 会把表 DROP 掉（2026-10-23）**
+
+- 症状：为了加聚合表（`error_aggregates`）手写了 migration.sql（CREATE TABLE + OWNER + GRANT），跑完一切正常、接口可用。**但 schema 里没有对应的 model**——如果之后有人跑 `prisma migrate dev`，Prisma 会认为这张表是「数据库里有、schema 里没有」的多余对象，生成 `DROP TABLE "error_aggregates"`，把线上错误聚合历史清空
+- 根因：Prisma 的 schema 是**声明式的目标态**，不是"我手动改过库"的记录。`migrate dev` 的语义是「把库对齐到 schema」，库里多出来的东西一律视为垃圾。手写 SQL 能建表，但**建完必须反向补声明**
+- 处置：把 `ErrorAggregate` model 补进 `system.prisma`（含 `@@map`、`@db.VarChar` 长度、`@@index` 与迁移逐字对齐），再用 `prisma migrate diff --from-config-datasource --to-schema` 验证漂移为 0
+- 顺带踩到两次：① 时间列给了 `@default(now())` 但迁移没写 DEFAULT → diff 要求 `ALTER COLUMN ... SET DEFAULT`（真漂移，已去掉默认值，写入由 SQL 显式给值）；② 残留的三个 trgm 索引 DROP 是**坑 61 的已知误报**（raw SQL 建的索引 schema 不感知），不要跟着改
+- 教训：**手写迁移的"另一半"是补 schema 声明**。判断方法：`prisma migrate diff` 的漂移清单里，如果出现自己刚建的对象，就是漏声明了；只有 raw SQL 索引/index 这类 schema 表达能力之外的才属已知误报
+- 处置：公共构件下沉独立文件，子模块从具体文件导入；见 structure.md 工程规则

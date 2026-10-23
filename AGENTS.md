@@ -88,6 +88,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 98 手写迁移建完表必须**反向补 schema 模型**（schema 是声明式目标态，库里多出来的对象 `migrate dev` 会 DROP）→ 用 `migrate diff --from-config-datasource --to-schema` 验漂移为 0；残留的 trgm DROP 是坑 61 已知误报
 - 97 备份「魔数对」≠「能恢复」：`pnpm drill:backup` 真恢复一次（行数+金额合计逐项比对+对账十式），建议每月跑；Node 里重定向用 `openSync` fd 传 stdio，别用 bash -c（Windows WSL relay）/cmd /c（盘符路径报错）
 - 96 「本地能跑」≠「能部署」：client/Dockerfile 曾整个缺失 + 漏 tsconfig.base.json + 漏 prisma generate + .dockerignore 误排 generated → 生产镜像从未构建成功。`pnpm check:deploy`（13 项断言）挂 lint + CI 跑两个 docker build
 - 95 页面禁浮点金额算术（`Number(x).toFixed(2)` / `Math.round(n*100)/100`）：落库有服务端重算所以一直对，但预览与单据差一分 → 一律走 utils/money，check-design-tokens 规则十一自动拦

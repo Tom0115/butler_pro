@@ -119,3 +119,27 @@ model LoginAttempt {
   @@index([updatedAt])
   @@map("login_attempts")
 }
+
+// 错误聚合（2026-10-22 补可观测性）：未处理异常按**指纹**归并，一指纹一行
+// （count 累加、last_seen/last_sample 刷新）——表不随错误量增长。
+// 指纹 = sha256(name|业务首帧|route) 前 16 位，故意不含行号（行号漂移会让同一
+// bug 裂成多条，聚合失效）。
+// 本表是可重建的运维态数据（非业务事实），允许 DELETE（清理陈旧条目），
+// 不属于只增表铁律范围。属主/授权见迁移 20261022200000。
+// 注意：两个时间列**不加 @default(now())**——写入由 error-aggregator 的 SQL 显式给值；
+// 加默认值会让 `migrate diff` 要求 ALTER COLUMN ... SET DEFAULT（实测真实漂移）。
+model ErrorAggregate {
+  fingerprint String   @id @db.VarChar(32)
+  name        String   @db.VarChar(120)
+  message     String   @db.VarChar(500)
+  route       String   @db.VarChar(120)
+  count       BigInt   @default(1)
+  firstSeenAt DateTime @map("first_seen_at") @db.Timestamptz(3)
+  lastSeenAt  DateTime @map("last_seen_at") @db.Timestamptz(3)
+  /// 最近一次的样本：message + 前 12 行栈 + method/status/rid
+  lastSample  Json     @map("last_sample")
+
+  @@index([lastSeenAt(sort: Desc)])
+  @@index([count(sort: Desc)])
+  @@map("error_aggregates")
+}
