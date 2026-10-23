@@ -32,7 +32,12 @@ features.ts           PRO_FEATURES 单例：columnSizing/Visibility/Ordering/Pin
 column-defs.ts        ProColumn → TanStack ColumnDef 转换（sortDescFirst:false 等）
 table-persistence.ts  列宽/显隐/顺序 localStorage（STORAGE_NS='butler-entry-table'，
                       命名空间沿用历史键名，勿改：改了老用户列宽/显隐落盘即失效）
-ColumnSettingsPanel.vue  「配置展示列」三分区面板（裸 SortableJS，见第 9 节）
+ColumnSettingsPanel.vue  「配置展示列」面板的视图与数据面（三分区渲染/显隐勾选/搜索/行菜单接线）
+col-settings-panel.css   该面板的皮肤（`<style scoped src>` 引用）
+col-settings-types.ts    PanelColumn / PanelLayout / ZoneKey（面板三方共用形状）
+col-settings-menu.ts     行菜单构造与区内调序纯函数（含 isMovable 位置墙谓词）
+col-settings-zones.ts    三分区切分 + 提交载荷 + 布局判等纯函数
+use-col-settings-drag.ts 三分区 SortableJS 内核（装配/拖入即拒/松手读 DOM 终态）
 use-column-resize.ts  拖宽（rAF 直写 colgroup）/双击自适应/Shift 补偿/键盘微调
 use-active-cell.ts    激活格状态与键盘流（entry）
 use-suggest.ts + suggest-geometry.ts + ProSuggestLayer.vue   候选层（Teleport body+fixed，坑㊵）

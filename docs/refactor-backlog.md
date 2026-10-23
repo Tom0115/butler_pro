@@ -24,8 +24,9 @@
 ## 2. 最终快照（`client/src`）
 
 - **规模**：188 个 `.vue`/`.ts`，25,463 行；92 个 SFC 中 **22 个超 250 有效行**（`structure.md` 拆分触发线）。
-- **超大件 top5**：`pro-table/ProTable.vue` 800（原 2091）、`pro-table/ColumnSettingsPanel.vue` 709、
-  `sale/List.vue` 690、`product/List.vue` 669、`dev/ProTableDemo.vue` 572。TS 侧最大 `pro-table/use-table-engine.ts` 492。
+- **超大件 top5**：`pro-table/ProTable.vue` 831（原 2091）、`sale/List.vue` 719、`product/List.vue` 713、
+  `dev/ProTableDemo.vue` 606、`sale/Return.vue` 579。TS 侧最大 `pro-table/use-table-engine.ts` 492。
+  `pro-table/ColumnSettingsPanel.vue` 已于 P1–P4 拆到 **378 行**（详见 §6 末尾）。
 - **B6 成效**：Pos 1019 → 527、ReturnCreate 692 → 200、Detail 386 → 349、ReturnDetail 267 → 239、底窗 271 → 156。
 - **剩余大件属「消费者自有逻辑」**：`sale/List` / `product/List` 的大头是各自的查询/列/弹层编排，没有第二个消费者可复用，再拆只能拆出「一次性 hook」。
 
@@ -97,13 +98,25 @@ GUI 实测五处导出（销售单/退货单/收款单/客户对账单/商品列
 **顺带修掉**：`sale/Return.vue` 原有的 `all = [first.list]` + `flat()` 漂移（现统一 `out.rows`）。
 **验收**：lint 0 error、typecheck 4/4、`test:client` 19 passed（新增 7 例）、五页导出 GUI 实测文件名/工作表名/表头/末行逐字不变、`pnpm e2e:visual` 23 passed。
 
+**P1–P4 ProTable 列设置面板拆分（2026-10-23）**，786 → 378 行，四刀纯机械对等（无行为变更）：
+
+| 刀 | 内容 | 新文件 |
+|---|---|---|
+| P1 皮肤外置 | `<style scoped>`（219 行）搬成外链，`<style scoped src>` 与 `ProTable.vue` 同款 | `pro-table/col-settings-panel.css`（218 行） |
+| P2 行菜单纯函数 | `isMovable`／`rowMenuOptions`／`moveByStep`——上移可行 = 前一位非墙、下移 = 后一位非墙（与拖拽 `onMove` 同口径），越界返回 `null` 不发空转 emit | `col-settings-menu.ts` 55 + 8 例 test |
+| P3 分区纯函数 | `splitZones`／`layoutOf`／`sameLayout`；`layoutOf` **按分区数组位置取 keys、不按 `item.pinned` 重切**（拖拽后到引擎回流前 pinned 仍是旧值，重切会把刚拖进固定区的列归回中心）；`sameLayout` 分隔符用 `\u0000` 防 `join(',')` 碰撞漏判 | `col-settings-zones.ts` 39 + 9 例 test |
+| P4 拖拽内核 | 三分区 SortableJS 装配、拖入即拒、松手读 DOM 终态 → 新建 hook（`zones` 仍留组件，hook 只读 Ref + 松手整体回写） | `use-col-settings-drag.ts` 161 + `col-settings-types.ts` 16 |
+
+**不许动的清单**（P 系列全程未变）：props/emits 七事件名与载荷、全部 class 名与 DOM 结构、aria-label/title 文案、SortableJS 九个配置项、`ProTable.vue` 的八个绑定。
+**验收**：lint PASS（含 design-tokens 与 deploy 13 项）、typecheck 4/4、`test:client` **37 passed / 10 suites**、`pnpm e2e pro-table` **58 passed**、`pnpm e2e:visual` **23 passed**；GUI 在 `/dev/pro-table` 实测皮肤生效、三分区计数、行菜单六项、上移/固定/同区拖拽/跨区拖拽/搜索过滤/重置全部正确，落盘键 `butler-entry-table-cols:dev-pro-table-display` 与刷新后保持均正常。
+
 留作后续、谁动到那块时顺手做（不单独立项）：
 
 | 项 | 内容 | 触发时机 |
 |---|---|---|
 | 护栏 | `/customer`、`/product/list` 改「按固件前缀筛选后再截图」，对库新增免疫（`/inventory/records` 已如此做） | 这两条基线翻面时 |
 | 护栏 | 参与首启 `autoBaseline` 量宽的定宽列，若其内容文案会随数据/契约变化（如 `inventory/Records.vue` 的 `bizTypeName`），文案变宽即挤动弹性列 5px → 该类页优先固宽或收窄含变动文案的列（坑 70 同族） | 该列文案或枚举中文名变更时 |
-| 大件 | `ColumnSettingsPanel.vue` 709 行（列宽/显隐/固定/顺序四维 UI，未拆） | 列工程需求变更时 |
+| 大件 | ~~`ColumnSettingsPanel.vue` 709 行未拆~~ → 已于 P1–P4 拆到 378 行（见下） | 已完成 |
 
 ## 7. 协作协议（人机分工）
 

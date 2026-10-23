@@ -1,0 +1,217 @@
+/* --pt-* 别名：入口按钮在宿主表格子树内（popover trigger 不 teleport），面板内容
+   teleport 到 body——两处都直引 :root 全局源（styles/css-vars.ts 注入，沿 DOM 树
+   继承不断链，坑 ㉛ 根治位），与宿主表格同值同源 */
+.col-settings {
+  --pt-primary: var(--bp-primary);
+  --pt-text-weak: var(--bp-text-weak);
+}
+
+.col-settings-panel {
+  --pt-border: var(--tbl-border);
+  --pt-primary: var(--bp-primary);
+  --pt-highlight-bg: var(--bp-primary-bg);
+  --pt-text: var(--bp-text-body);
+  --pt-text-weak: var(--bp-text-weak);
+}
+
+/* 配置入口：居中在序号列表头（替换 #），与行操作 ⊕⊖ 同住组件自有的序号列，
+   不与任何业务列表头/拖拽手柄冲突 */
+.col-settings {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--pt-text-weak);
+  cursor: pointer;
+}
+
+.col-settings:hover {
+  color: var(--pt-primary);
+}
+
+.col-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.col-settings-panel > .col-settings-list {
+  margin-top: -2px;
+}
+
+.col-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--pt-border);
+  font-weight: 500;
+  color: var(--pt-text);
+}
+
+.col-settings-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.head-action {
+  color: var(--pt-text-weak);
+}
+
+.head-action:hover {
+  color: var(--pt-primary);
+}
+
+.col-settings-search {
+  width: 100%;
+}
+
+/* 全选行：三态 checkbox + 可见计数（n/m） */
+.col-settings-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.col-settings-all .n-checkbox {
+  flex: 1;
+  min-width: 0;
+}
+
+.col-settings-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--pt-text-weak);
+}
+
+/* 分区头：弱色小字 + 计数；分区边界即固定语义（拖到哪边 = 固定到哪边） */
+.col-zone-head {
+  display: flex;
+  align-items: center;
+  margin: 6px 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--pt-text-weak);
+}
+
+.col-zone + .col-zone > .col-zone-head {
+  margin-top: 10px;
+}
+
+.col-zone-count {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.col-zone-body {
+  position: relative;
+}
+
+/* 空分区保留可投放高度（虚线框 = 投放目标可见），文案浮层不拦指针 */
+.col-zone-body.is-empty .col-zone-list {
+  min-height: 30px;
+  border: 1px dashed var(--pt-border);
+  border-radius: var(--bp-radius-xs);
+}
+
+.col-zone-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--pt-text-weak);
+  pointer-events: none;
+}
+
+.col-zone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 6px;
+}
+
+/* 面板行：拖拽手柄 + 显隐复选框 + 行选项菜单；拖拽中的行不隐藏——半透明 + 主色浅底随落点游走
+   （自身即落位指示） */
+.col-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: var(--bp-radius-xs);
+}
+
+.col-settings-row .n-checkbox {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 拖拽的三个 SortableJS 态（行元素与克隆都带 scoped 属性，选择器照常命中）：
+   - is-drop-slot = 分区内被拖行（落位指示）：半透明 + 主色浅底
+   - is-chosen = 手柄按下：仅光标语义
+   - is-drag-clone = 跟随指针的克隆：挂在 body 上，拿不到面板子树的 --pt-* 变量继承链
+    （pitfalls ㉛），组件内部色用字面量；--bp-* 走 :root 全局源不受影响 */
+.col-settings-row.is-drop-slot {
+  opacity: 0.55;
+  background: var(--pt-highlight-bg);
+}
+
+.col-settings-row.is-chosen {
+  cursor: grabbing;
+}
+
+.col-settings-row.is-drag-clone {
+  background: var(--bp-surface);
+  box-shadow: var(--bp-shadow-overlay);
+}
+
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 22px;
+  margin-left: -6px;
+  padding: 0;
+  border: none;
+  border-radius: var(--bp-radius-xs);
+  background: transparent;
+  color: var(--pt-text-weak);
+  cursor: grab;
+}
+
+.drag-handle:hover,
+.drag-handle:focus-visible {
+  color: var(--pt-primary);
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+/* 位置墙（movable:false / 已固定列）的占位手柄：不可交互，仅保行首对齐 */
+.drag-handle.is-placeholder {
+  pointer-events: none;
+  opacity: 0.25;
+}
+
+/* 行选项菜单入口：未固定时弱色（hover 才亮），已固定主色常显 */
+.row-menu {
+  color: var(--pt-text-weak);
+}
+
+.row-menu.is-pinned {
+  color: var(--pt-primary);
+}
+
+.row-menu:hover {
+  color: var(--pt-primary);
+}
