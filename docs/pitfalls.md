@@ -8,6 +8,20 @@
 
 ## 环境与工具链
 
+**100 登录 setup 的 storageState 把「修改密码」页签一起带走——全部视觉基线多出一处红（2026-10-23 L2 验收）**
+
+- 症状：`pnpm e2e:visual` 23 例中 20 例红，但 diff 只有 500-680 像素级（ratio 0.01），且**每页红的位置一模一样**：标签栏在「首页」后多一个「修改密码」签，其后所有内容整体右移
+- 根因：弱口令强制改密（坑 99）让 admin/123456 登录后落到 `/change-password`，而该页是正常路由 → `tabbar.openTab()` 把它写进 `butler-tabbar` 持久化（`pinia-plugin-persistedstate`，`persist: { pick: ['tabs'] }`）→ `storageState()` 连 localStorage 一起落盘 → 每个用例带着这个签开始
+- 处置：四个 `e2e/*/auth.setup.ts` 在落盘前 `await page.evaluate(() => localStorage.removeItem('butler-tabbar'))`。基线拍的是"干净首访"态，setup 就必须产出干净首访态
+- 教训：storageState 是**整份 localStorage 快照**，不是"只存 token"。setup 里任何一次"顺带访问"都会变成所有用例的初始状态；护栏 setup 要像生产首访一样只保留必要键
+
+**99 弱口令强制改密打穿四个 e2e auth.setup——`waitForURL('/')` 永远超时（2026-10-23 L2 验收）**
+
+- 症状：`pnpm e2e:visual` / `pos-tax` / `return-flow` / `sale-search` 的 setup 全红，报等待 `/` 超时；实际 URL 是 `http://localhost:5700/change-password`
+- 根因：`server/src/modules/auth/auth.service.ts:98-104` 在登录时用 `WEAK_PASSWORDS.includes(password)` 判定弱口令并回写 `mustChangePassword`；`packages/api-contracts/src/password-policy.ts:19` 的 `WEAK_PASSWORDS` 含 `'123456'`——而 admin 的密码正是用户指定的 `123456`。`client/src/pages/Login.vue:27` 随即 `router.replace('/change-password')`。**这是设计行为，直接 UPDATE `must_change_password=false` 无效**（下次登录又被改回）
+- 处置：setup 不等具体落地页，改 `await page.waitForURL((u) => !u.pathname.startsWith('/login'))` + 显式 `page.goto('/')`——护栏只要 localStorage 里的 token
+- 教训：护栏里"登录成功"的判据不能写成"落到首页"，那是业务跳转策略的一部分；判据应是"离开登录页"这种**只依赖登录本身**的条件
+
 **72 时区正确性隐式依赖进程本地时区——生产 server 容器（alpine 默认 UTC）全员时间慢 8 小时（2026-10-20 收口，存储侧已随坑 73 类型级根治）**
 
 - 症状：开发机（Windows +08）一切正常；按 docker-compose.yml 部署后 API 时间字段全体慢 8 小时、凌晨单号日期段退一天、仪表盘"今日"按 UTC 归日
