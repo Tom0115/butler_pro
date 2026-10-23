@@ -101,8 +101,25 @@ docker compose --profile observability up -d
   P50·P95·P99 延迟 / 最慢接口 Top10 / 内存堆 / 错误日志流。
 - **告警（8 条，`deploy/observability/prometheus/alerts.yml`）**：服务 DOWN、5xx>2%、
   P95>2s、连接池排队、池使用率>90%、内存>1.5G、**进程反复重启**、营业时段零 POST。
-  Prometheus 只负责**评估**，要真正收到通知还需接 Alertmanager（可指向企业微信/邮件）；
-  没接之前请定期看 Grafana 的 Alerts 页。
+  Prometheus 只负责**评估**；没接通知渠道之前请定期看 Grafana 的 Alerts 页。
+- **主动通知：暂缓接入（2026-10-23 决定）**。已评估清楚，等需要时按下面直接做，不必重新推演：
+  - **钱 = 0**：Alertmanager 是开源自托管容器（~20-30MB 内存，几乎不占磁盘），不需要
+    Sentry/PagerDuty 这类付费服务。
+  - **唯一要解决的是"往哪发"**，三条路成本差很多：
+    | 渠道 | 成本 | 前置 |
+    |---|---|---|
+    | 企业微信/钉钉群机器人 | 0 | 建群拿 webhook（1 分钟）→ **最实用** |
+    | 邮件 SMTP | 0 | 一个邮箱的授权码 |
+    | 只看 Grafana Alerts 页 | 0 | 无（当前状态） |
+  - **决定的硬前提：先确认这台机器能否访问外网**。默认部署是「内网 IP + 80 纯 HTTP」，
+    若连不上外网，webhook/SMTP 都不通 → 那时正确做法是把告警下放到**已有的
+    cron 脚本**（备份/对账失败时写 ALERT 文件或发内网邮件），成本近零且不依赖外网。
+  - **人力**：首次配置约 20-30 分钟；后续 ≈0。真正要花的是**头 1-2 周调噪**——
+    `ButlerNoBusinessTraffic` 与 `ButlerSlowRequests` 初期最易误报，不调就会被静音，
+    静音等于没有。
+  - **两个必须守的点**：① webhook URL 等同密钥，只能进 `.env`，绝不入库；
+    ② 群机器人有频率限制（企业微信约 20 条/分钟），必须先配 `group_wait`/`group_interval`
+    聚合，否则报错风暴时通知本身也失效（与"告警太多会被静音"同一问题的两面）。
 - **排障动线（requestId 贯穿）**：用户在界面看到「系统繁忙（编号 xxxxxxxx）」→
   Grafana 日志面板查 `{service="server"} |= "xxxxxxxx"` 拿到整条请求的全部日志；
   结构性错误的栈去 `POST /api/metrics/errors`（管理员）看聚合列表与样本栈。
