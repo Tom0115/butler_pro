@@ -33,6 +33,7 @@ import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
 import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
+import { dateWindowParams, optionalText, pageParams } from '@/utils/list-query';
 import ReturnItemsPane from './panes/ReturnItemsPane.vue';
 import { money } from '@/utils/format';
 
@@ -146,16 +147,13 @@ const { data: listData, isFetching, refetch } = listQuery;
 
 function listQueryParams(p: number, ps: number): SaleReturnListQuery {
   return {
-    page: p,
-    pageSize: ps,
-    keyword: applied.value.keyword || undefined,
+    ...pageParams(p, ps),
+    keyword: optionalText(applied.value.keyword),
     hideCancelled: applied.value.hideCancelled || undefined,
     customerId: applied.value.customerId ?? undefined,
     operatorId: applied.value.operatorId,
     printed: applied.value.printed,
-    ...(applied.value.dateRange
-      ? { dateFrom: applied.value.dateRange[0], dateTo: applied.value.dateRange[1] }
-      : {}),
+    ...dateWindowParams(applied.value.dateRange),
   };
 }
 

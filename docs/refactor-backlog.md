@@ -151,6 +151,17 @@ gzip **867,014 B（32.7%）**；最大 chunk `Dashboard` 511 KB（gzip 174 KB，
 **验收**：`pnpm exec playwright test -c e2e/visual/playwright.config.ts -g "首页 Dashboard"` 3 passed 且基线 **0 diff**（`visual.spec.ts` 的 `waitForSelector('canvas')` + 2200ms 动画等待在异步加载下仍满足）；`pnpm e2e:visual` 全量 23 passed；typecheck 4/4、lint PASS。
 **不做**：手写 SVG 替 echarts（基线须重采、且失去 tooltip/自适应），vendor 再拆 chunk（Login 也依赖 naive，总量不变）。
 
+**P3 查询/分页/空态三处一致性收口（2026-10-23）**：
+
+| 项 | 处置 | 结果 |
+|---|---|---|
+| 查询参数片段 | `utils/list-query.ts`：`pageParams()` / `dateWindowParams()`（空窗口返回 `{}`）/ `optionalText()`（空串与空白折 `undefined`，保留 `'0'`）——**只收三件机械转换，字段映射仍各页自持** | 五页（销售/退货/商品/收款/对账单）共用；硬合并成万能工厂会造出没人敢改的抽象 |
+| 分页刻度 | `utils/pagination.ts`：`DEFAULT_PAGE_SIZE = PAGE_SIZE_DEFAULT`、`PAGE_SIZE_OPTIONS`（常用档 ∪ 契约上限，过滤超上限档、去重、升序） | `ProTable.vue` 的 `:page-sizes="[10,20,50,100]"`、`use-table-engine.ts` 的两处裸 `20`、`use-pagination.ts` 默认参数全部归位；契约收紧后选择器不再给出服务端必拒的档位 |
+| 空态文案 | `utils/empty-hint.ts` 的 `EMPTY_SEARCH_HINT` | 商品列表 / 实时库存两份合一；`e2e/pro-table.spec.ts` 有一条断言直读这句，改文案须同步护栏 |
+
+类型注意：`PAGE_SIZE_OPTIONS` 声明为 `number[]` 而非 `readonly number[]`——naive 的 `page-sizes` 形参是可变的 `(number | PaginationSizeOption)[]`，只读数组过不了 typecheck（TS4104）。
+**验收**：`test:client` 59 passed / 14 suites（新增 list-query 7 例）、typecheck 4/4、lint PASS、`pnpm e2e pro-table` 58 passed、`pnpm e2e:visual` 23 passed、`pnpm e2e:sale-search` 8 passed、`pnpm e2e:pos-tax` 3 passed、`pnpm e2e:return-flow` 9 passed。GUI 实测：分页选择器档位 `10 / 20 / 50 / 100`；商品列表与实时库存输入无命中关键词均出同一句提示且 0 行；收款单列表正常出行。
+
 留作后续、谁动到那块时顺手做（不单独立项）：
 
 | 项 | 内容 | 触发时机 |

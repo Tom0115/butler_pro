@@ -21,6 +21,7 @@ import StockQuickAdjust from './StockQuickAdjust.vue';
 import StockRecordDrawer from './StockRecordDrawer.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
+import { EMPTY_SEARCH_HINT } from '@/utils/empty-hint';
 
 /**
  * 实时库存（3.3）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
@@ -151,8 +152,7 @@ const { data: listData, isFetching } = useQuery({
   placeholderData: (prev) => prev,
 });
 
-// 空态提示（对齐商品列表）：有关键词且无结果时引导换词
-const EMPTY_SEARCH_HINT = '未找到匹配商品，试试用空格分开关键词';
+// 空态提示（文案唯一来源 utils/empty-hint，与商品列表共用）
 
 const columns = computed<ProColumn[]>(() => [
   { key: 'productCode', title: '编码', width: 100 },

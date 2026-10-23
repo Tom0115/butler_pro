@@ -12,6 +12,7 @@ import {
   type Updater,
 } from '@tanstack/vue-table';
 import { PRO_FEATURES, type ProFeatures } from './features';
+import { DEFAULT_PAGE_SIZE } from '@/utils/pagination';
 import { toColumnDefs } from './column-defs';
 import {
   defaultHiddenList,
@@ -75,7 +76,7 @@ export function useTableEngine<Row extends ProRow>(options: {
   const pagLocal = pagEnabled && (() => (pagRef.value ? pagRef.value.mode === 'local' : false))();
   const defaultPageSize = computed(() => {
     const p = pagRef.value;
-    return p ? (p.pageSize ?? 20) : 20;
+    return p ? (p.pageSize ?? DEFAULT_PAGE_SIZE) : DEFAULT_PAGE_SIZE;
   });
 
   // ---------------- 列定义与初始状态 ----------------

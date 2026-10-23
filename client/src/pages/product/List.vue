@@ -28,15 +28,14 @@ import { dialog, toastSuccess, toastUndo, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
 import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
 import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
+import { optionalText, pageParams } from '@/utils/list-query';
+import { EMPTY_SEARCH_HINT } from '@/utils/empty-hint';
 import { buildProductColumns, DISABLED_TAG_COLOR } from './list/product-columns';
 import PriceEditCell from './list/PriceEditCell.vue';
 import { ALL_CATEGORY, UNCATEGORIZED } from './category/category-tree-options';
 import CategoryPanel from './category/CategoryPanel.vue';
 import ProductImportModal from './list/ImportModal.vue';
 import ProductDetailDrawer from './list/ProductDetailDrawer.vue';
-
-/** 搜索输入无命中时的引导提示（5.4 空结果提示） */
-const EMPTY_SEARCH_HINT = '未找到匹配商品，试试用空格分开关键词';
 
 /** 商品管理（3.1）：列表 + 筛选 + 批量操作（移至分类 / 启停 / 删除）+ Excel 批量导入；新建/编辑/复制跳独立页面 form.vue */
 const router = useRouter();
@@ -110,9 +109,8 @@ function applySearch() {
 // 查询参数组装（列表查询与导出共用同一口径——导出不能自成一套筛选）
 function listQueryParams(page: number, pageSize: number) {
   return {
-    page,
-    pageSize,
-    keywords: keywords.value || undefined,
+    ...pageParams(page, pageSize),
+    keywords: optionalText(keywords.value),
     categoryId: categoryId.value,
     uncategorized: uncategorized.value || undefined,
     brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,

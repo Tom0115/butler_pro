@@ -13,6 +13,7 @@ import { useCellEditing } from './use-cell-editing';
 import { createCellView } from './cell-view';
 import { useDisplayControls } from './use-display-controls';
 import { useStickyShadow } from './use-sticky-shadow';
+import { PAGE_SIZE_OPTIONS } from '@/utils/pagination';
 import type {
   ProCellError,
   ProColumn,
@@ -820,7 +821,7 @@ defineExpose({
         :page-size="engine.pageSizeValue.value"
         :item-count="engine.rowCount()"
         :show-size-picker="true"
-        :page-sizes="[10, 20, 50, 100]"
+        :page-sizes="PAGE_SIZE_OPTIONS"
         @update:page="onPageUpdate"
         @update:page-size="onPageSizeUpdate"
       />

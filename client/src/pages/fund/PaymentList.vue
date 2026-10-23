@@ -29,6 +29,7 @@ import { money } from '@/utils/format';
 import { PAYMENT_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-color';
 import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
 import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
+import { dateWindowParams, optionalText, pageParams } from '@/utils/list-query';
 import PaymentDetailDrawer from './PaymentDetailDrawer.vue';
 
 defineOptions({ name: 'PaymentList' });
@@ -77,12 +78,10 @@ function onHideCancelled(v: boolean) {
 // 列表查询参数（查询与导出共用一份，防两处漂移——销售列表同款）
 function listQueryParams(p: number, ps: number) {
   return {
-    page: p,
-    pageSize: ps,
-    keyword: keywords.value || undefined,
+    ...pageParams(p, ps),
+    keyword: optionalText(keywords.value),
     customerId: customerId.value,
-    dateFrom: dateRange.value?.[0],
-    dateTo: dateRange.value?.[1],
+    ...dateWindowParams(dateRange.value),
     hideCancelled: hideCancelled.value,
   };
 }

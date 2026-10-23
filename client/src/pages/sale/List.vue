@@ -43,6 +43,7 @@ import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { SALES_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-color';
 import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
 import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
+import { dateWindowParams, optionalText, pageParams } from '@/utils/list-query';
 import OrderItemsPane from './panes/OrderItemsPane.vue';
 
 /** 销售单列表（3.2）：作废仅管理员 */
@@ -169,10 +170,9 @@ const { page, pageSize, setPage } = usePagination();
 // 列表查询参数（应用快照 → 契约）：列表查询与导出共用一份，防两处漂移（坑⑩同构）
 function listQueryParams(p: number, ps: number): SalesListQuery {
   return {
-    page: p,
-    pageSize: ps,
+    ...pageParams(p, ps),
     hideCancelled: applied.value.hideCancelled || undefined,
-    keyword: applied.value.keyword || undefined,
+    keyword: optionalText(applied.value.keyword),
     customerId: applied.value.customerId ?? undefined,
     creatorId: applied.value.creatorId ?? undefined,
     invoiceStatus:
@@ -180,9 +180,7 @@ function listQueryParams(p: number, ps: number): SalesListQuery {
         ? (applied.value.invoiceFilter as 'none' | 'invoiced')
         : undefined,
     printed: applied.value.printed,
-    ...(applied.value.dateRange
-      ? { dateFrom: applied.value.dateRange[0], dateTo: applied.value.dateRange[1] }
-      : {}),
+    ...dateWindowParams(applied.value.dateRange),
   };
 }
 
