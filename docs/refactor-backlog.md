@@ -70,7 +70,7 @@
 **B8 不做**。前七块每块都有客观闸门（lint / typecheck / e2e / 视觉基线），B8 三项指标
 （首屏 JS 与 LCP、POS 逐键延迟、1000 行滚动 FPS）要先建测量设施才谈得上验收，当前收益不确定，故不单独开块。
 
-`pnpm build` exit 0，包体告警留档：`client-t` 480 kB / `Dashboard` 511 kB（gzip 后 154/174）。
+`pnpm build` exit 0；结项时的包体告警（vendor `client` 480 kB / `Dashboard` 511 kB）已在 P0 开 gzip 与 P2 echarts 惰性后消解，见文末两段。
 `xlsx` 419 kB 已于 L1 卫生批惰性化（静态边 3 → 0，只在点导出时拉 chunk），不再首屏计入。
 
 **L1 卫生批（结项后，2026-10-20，`43f4f65`）**，零行为变更：
@@ -138,6 +138,18 @@ gzip **867,014 B（32.7%）**；最大 chunk `Dashboard` 511 KB（gzip 174 KB，
 `chunk-reload.ts` 要点：`CHUNK_RELOAD_KEY = 'butler-chunk-reload-at'`、`CHUNK_RELOAD_WINDOW_MS = 15_000`、`takeReloadTicket(storage, now, windowMs)`——窗口内返回 false 且**不改写时间戳**；存储抛错/记录损坏/时钟回拨一律放行（宁刷一次不卡死）。解析用 `/^\d+$/` 而非 `Number(raw)`（`Number('') === 0` 会把空串判成「1970 年刷过」，坑 55 同族，首版测试即因此失败）。
 `global-errors.ts` 要点：`isAlreadyNotified` 用鸭子判定 `err.handled === true`（不 import `RequestError`，避免 utils 反向依赖 api 层）；`RequestError` 新增 `readonly handled = true` 作为「拦截器已弹过」的标记，全局兜底据此跳过——**唯一弹点的延伸：别在别处再弹**。
 **验收**：`test:client` **52 passed / 14 suites**（新增 chunk-reload 7 例 + global-errors 7 例）、typecheck 4/4、lint PASS、`pnpm --filter @butler/client build` 5.23s 成功。GUI 实测（Playwright 阻断懒加载模块）：首次失败整页重载一次且不弹提示 → 窗口内再失败改为提示手动刷新（`load` 计数不再增）→ 闸门过期后再失败恢复重载 → 恢复网络后页面正常渲染；`unhandledrejection` 弹一句人话且不重载；三条同源 rejection 只弹一条。
+
+**P2 Dashboard 的 echarts 挪出首屏（2026-10-23）**，全仓唯一 echarts 消费者改惰性：
+
+| 项 | 处置 |
+|---|---|
+| 抽离 | 新建 `pages/dashboard/TrendChart.vue`：4 个 echarts import + 模块顶层 `use([...])` + `themePrimary` 取色 + `trendOption` + `<v-chart>` 节点整体搬入，props 只收 `points` |
+| 惰性 | `Dashboard.vue` 改 `defineAsyncComponent(() => import('./dashboard/TrendChart.vue'))`，模板 `近 30 天销售趋势` 区 `<trend-chart v-if="d" :points="d.trend30d" />` + `v-else` 同高占位（异步加载期不推动下方「今日最新销售单」） |
+
+**体积实测**（`pnpm --filter @butler/client build`，5.70s）：`Dashboard` chunk **511.30 kB → 3.66 kB**（gzip 174.33 → 1.70）；
+新增 `TrendChart` 508.03 kB（gzip 172.87，不在 `index.html` 的 `modulepreload` 列表内，确认惰性）；vendor `client` **480.86 → 375.16 kB**（gzip 112.97）——echarts 相关共享模块随之移出 vendor 桶。
+**验收**：`pnpm exec playwright test -c e2e/visual/playwright.config.ts -g "首页 Dashboard"` 3 passed 且基线 **0 diff**（`visual.spec.ts` 的 `waitForSelector('canvas')` + 2200ms 动画等待在异步加载下仍满足）；`pnpm e2e:visual` 全量 23 passed；typecheck 4/4、lint PASS。
+**不做**：手写 SVG 替 echarts（基线须重采、且失去 tooltip/自适应），vendor 再拆 chunk（Login 也依赖 naive，总量不变）。
 
 留作后续、谁动到那块时顺手做（不单独立项）：
 

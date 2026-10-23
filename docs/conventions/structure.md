@@ -113,8 +113,8 @@ butler-pro/
 │       ├── router/index.ts  # 路由表 + 守卫
 │       ├── store/           # pinia（auth / tabbar）
 │       ├── styles/          # 设计 token 三层 + 两生成物（见 tailwind.md）
-│       └── utils/           # 框架无关纯函数（format / money / money-input / capital）+ print/ 打印体系
-│   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；不建前端单测目录（质量靠 Playwright）
+│       └── utils/           # 框架无关纯函数（format / money / money-input / capital / collect-pages / chunk-reload / global-errors）+ print/ 打印体系
+│   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；纯函数单测与实现同目录（`*.test.ts`，node:test + tsx，`pnpm test:client`），UI 质量仍靠 Playwright
 └── server/                  # @butler/server：NestJS 后端
     ├── prisma/              # schema/ 按域多文件（datasource+generator 仅在 main.prisma）+ migrations + seed.ts
     └── src/

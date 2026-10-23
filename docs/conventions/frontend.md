@@ -51,7 +51,7 @@
 - **行操作列**：统一 `components/ui/RowActions.vue` 的 `<row-actions :actions :more @more-select>`——`actions` 声明 `label/show/disabled/title/onClick`；`more` 直接透传 NDropdown options（保留函数式 label），只外抛 key；壳统一 text/primary/small 与 `@click.stop`。
 - **单据详情页**：统一 `components/shells/DocDetailShell.vue` 的 `<doc-detail-shell>`——`loading/error/backPath/actionsVisible` + `header/items/amount/extra/actions` 五槽；三段间距、分割线、错误/加载态、9 行封顶都在壳内，页面只供内容与按钮条件。
 - **明细底窗**：统一 `pages/sale/panes/DocItemsPane.vue` 的 `<doc-items-pane>`——`orderId/open/caption/columns/data/loading/summary/initialLoading`；面板 chrome、拖高、收起 tab、高度机构在壳内，页面只做查询与合计（槽位可按列降档）。
-- **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——只注册用到的 chart/components/renderer。
+- **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——只注册用到的 chart/components/renderer；**必须落在 `pages/dashboard/TrendChart.vue` 并只用 `defineAsyncComponent` 引入**（echarts 508 kB，静态引入会让落地页首屏多背 172 kB gzip；加图表按同法新建组件，别往页面里塞 `use([...])`）。
 
 ## 表单
 

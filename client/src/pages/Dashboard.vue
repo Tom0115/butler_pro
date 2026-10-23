@@ -2,21 +2,15 @@
 defineOptions({ name: 'Dashboard' });
 import { NButton, NScrollbar } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { use } from 'echarts/core';
-import { CanvasRenderer } from 'echarts/renderers';
-import { LineChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent } from 'echarts/components';
-import VChart from 'vue-echarts';
 import { reportApi } from '@/api/report';
-import { semantic } from '@/styles/tokens';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import StatStrip from '@/components/ui/StatStrip.vue';
 import { money } from '@/utils/format';
-import { moneyToNumber } from '@/utils/money';
 
-// 按需注册 echarts 模块（全量注册会显著增大包体）
-use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
+// 趋势图是 echarts（511 kB / gz 174 kB），全仓只此一处消费且是登录后落地页——
+// 异步加载成独立 chunk，首屏不必为它付体积（2026-10-23 P2）
+const TrendChart = defineAsyncComponent(() => import('./dashboard/TrendChart.vue'));
 
 /** 仪表盘（3.7）：指标卡 + 待办提醒 + 近 30 天销售趋势 + 今日最新销售单。
  *  不含：毛利/成本分析/采购额/应收应付（成本体系不做；应收在资金域客户往来账，不在仪表盘）。 */
@@ -28,31 +22,6 @@ const { data: dashData } = useQuery({
   refetchInterval: 60_000,
 });
 const d = dashData;
-
-// 图表主色单源 --bp-primary：canvas 渲染不吃 CSS var，运行时从 :root 读取
-// （tokens.ts 改色自动跟随；注入异常时兜底 tokens 同值）
-const themePrimary = getComputedStyle(document.documentElement).getPropertyValue('--bp-primary').trim() || semantic.primary;
-
-const trendOption = computed(() => {
-  if (!d.value) return {};
-  return {
-    grid: { left: 50, right: 20, top: 30, bottom: 30 },
-    xAxis: { type: 'category', data: d.value.trend30d.map((t) => t.date.slice(5)) },
-    yAxis: { type: 'value' },
-    tooltip: { trigger: 'axis' },
-    series: [
-      {
-        type: 'line',
-        name: '销售额',
-        color: themePrimary,
-        data: d.value.trend30d.map((t) => moneyToNumber(t.amount)), // 仅图表展示终点转 number（money.md）
-        smooth: true,
-        showSymbol: false,
-        areaStyle: { opacity: 0.12 },
-      },
-    ],
-  };
-});
 
 // 关键数据条（对标智慧记"关键数据"）：今日/本月销售额
 const keyStats = computed(() => [
@@ -155,10 +124,14 @@ const latestColumns: ProColumn[] = [
           近 30 天销售趋势
         </div>
         <div class="px-6">
-          <v-chart
-            :option="trendOption"
-            autoresize
-            style="height: 260px"
+          <!-- 异步加载：加载期与失败态都占住 260px，避免下方「今日最新销售单」跳位 -->
+          <trend-chart
+            v-if="d"
+            :points="d.trend30d"
+          />
+          <div
+            v-else
+            class="h-[260px]"
           />
         </div>
       </div>
