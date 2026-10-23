@@ -148,16 +148,15 @@ test.describe.serial('退货流程业务契约', () => {
     expect(marked.data.printed).toBe(true);
     const d = await api(page, '/sale/return/detail', { id: rid });
     expect(d.data.canEdit).toBe(true);
-    // 乐观锁版本为秒级精度（与销售编辑同口径）——版本串（detail 时刻）与 update 时刻须
-    // 落在不同秒，否则过期版本与当前版本格式化后相同不可分辨；隔 1.5s 再提交
-    await page.waitForTimeout(1500);
+    // 乐观锁 = version CAS（2026-10-21 上游由 expectedUpdatedAt 秒级串改整数版本）：
+    // 版本号单调自增，不再需要「隔 1.5s 让两次格式化可分辨」，提交与过期断言都确定可复现
     const updateBody = {
       id: rid,
       customerId: null,
       returnDate: d.data.returnDate,
       remark: 'e2e 编辑冲正 40→10',
       confirmOverReturn: true, // 余量按最新账面算，编辑自己被剔除后 40 仍超 30 → 直接确认态
-      expectedUpdatedAt: d.data.updatedAt,
+      expectedVersion: d.data.version,
       // 计算器结构：unitPrice 提交折后价（10）、折扣率 80 仅存档（服务端金额 = qty × 折后）
       items: [{ productId, name: null, unit: null, spec: null, qty: '10', unitPrice: '10', discountRate: 80, taxRate: 0 }],
     };
@@ -171,7 +170,7 @@ test.describe.serial('退货流程业务契约', () => {
     // 原单"本单已退"= 10
     const sd = await api(page, '/sale/detail', { id: saleOrderId });
     expect(sd.data.returnedQty).toBe('10.00');
-    // 乐观锁：旧版本（update 前取的版本串）提交被拒
+    // 乐观锁：旧版本号（update 前取的 version）提交被拒——上面那次成功已让 version+1
     const stale = await api(page, '/sale/return/update', { ...updateBody, remark: 'e2e 过期版本' });
     expect(stale.code).toBe('ORDER_NOT_EDITABLE');
     await expect(stockOf(page)).resolves.toBe('85.00');

@@ -49,6 +49,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 ## 已知坑索引（每条一行：编号 症状 → 处置；全文见 `docs/pitfalls.md`，编号沿用、组内新→旧。只收录现行有效条目，消费面已退役的留在 pitfalls 并标「已退役」）
 
 **环境与工具链**
+- 102 契约字段改名漏改 e2e 手拼 body（expectedUpdatedAt → expectedVersion）→ 接口返回 VALIDATION_FAILED 而 UI 同操作正常，先怀疑调用方字段名；改契约时 grep 必须覆盖 e2e/
 - 101 `vite:preloadError` 不 `preventDefault()` 会把同一错误重抛一遍（vite 8 的 `if (!e.defaultPrevented) throw err`）→ 监听里先 preventDefault 再用 `e.payload` 自行处置，否则两套处置并行、控制台两条红字
 - 100 e2e auth setup 的 storageState 把「修改密码」页签一起落盘（全部视觉基线多一签、整体右移 500-680px）→ 落盘前 localStorage.removeItem('butler-tabbar')；storageState 是整份 localStorage 快照
 - 99 弱口令强制改密打穿四个 auth.setup（admin/123456 命中 WEAK_PASSWORDS → 跳 /change-password，等 '/' 必超时）→ 判据改「离开登录页」再显式 goto('/')；UPDATE must_change_password 无效

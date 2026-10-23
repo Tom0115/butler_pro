@@ -8,6 +8,13 @@
 
 ## 环境与工具链
 
+**102 上游把乐观锁从「时间串」改成「version 整数」时，护栏是唯一没被 grep 到的地方（2026-10-23 P3 验收）**
+
+- 症状：`pnpm e2e:return-flow` 9 例里 c4（编辑冲正重出）连续两轮都红，`/sale/return/update` 返回 `VALIDATION_FAILED` 而不是 `OK`；而页面 GUI 手动编辑退货单完全正常
+- 根因：上游 `0953fe6`（时间使用层审计，2026-10-21）把编辑接口的并发令牌从 `expectedUpdatedAt: z.string()` 换成 `expectedVersion: z.number().int().min(0)`（`packages/api-contracts/src/sales.ts:268/284/534`，服务端 `if (order.version !== dto.expectedVersion)` + `where: { id, version: dto.expectedVersion }`），前端 `listQueryParams` 那批调用点全改了，**但 e2e spec 里直接拼 body 的一处没改**——契约收紧成 `z.number()` 后旧字段 `expectedUpdatedAt` 变成未声明键、`expectedVersion` 缺失 → zod 在校验层就拒了，断言只看 `code === 'OK'` 因此报「期望 OK 实收 VALIDATION_FAILED」
+- 处置：`e2e/return-flow/return-flow.spec.ts:160` 改 `expectedVersion: d.data.version`；顺带删掉为旧秒级精度准备的 `await page.waitForTimeout(1500)`（版本号单调自增，不再需要"让两次格式化可分辨"），注释同步改写
+- 教训：**改契约字段名时，`grep` 要覆盖 `e2e/`**——那里不发请求封装、手拼 body，类型检查爱莫能助（spec 用 `api(page, path, body)` 走 raw fetch）。同类信号：接口返回 `VALIDATION_FAILED` 而 UI 同操作正常，先怀疑调用方的字段名而非校验规则
+
 **101 `vite:preloadError` 不 `preventDefault()` 就会把同一个错误再抛一遍（2026-10-23 P1 白屏防线）**
 
 - 症状：接好 chunk 404 自愈逻辑后，控制台仍出现两条一模一样的 `TypeError: Failed to fetch dynamically imported module`，且其中一条绕过自己的兜底（`window.onerror` 里看不到 `handled` 标记）
