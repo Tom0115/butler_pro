@@ -8,6 +8,13 @@
 
 ## 环境与工具链
 
+**101 `vite:preloadError` 不 `preventDefault()` 就会把同一个错误再抛一遍（2026-10-23 P1 白屏防线）**
+
+- 症状：接好 chunk 404 自愈逻辑后，控制台仍出现两条一模一样的 `TypeError: Failed to fetch dynamically imported module`，且其中一条绕过自己的兜底（`window.onerror` 里看不到 `handled` 标记）
+- 根因：`vite@8.2.2` 的 `handlePreloadError` 实现是 `const e = new Event('vite:preloadError', { cancelable: true }); e.payload = err; window.dispatchEvent(e); if (!e.defaultPrevented) throw err;`——事件只是通知，**不取消就把原错误重新抛出**，走的是另一条传播路径
+- 处置：监听里第一句 `event.preventDefault()`，再用 `event.payload` 走自己的处置（`client/src/main.ts`）
+- 教训：框架的「可取消事件」不是提醒你来了个错误，而是把**错误传播的责任移交给你**；不取消 = 两套处置并行
+
 **100 登录 setup 的 storageState 把「修改密码」页签一起带走——全部视觉基线多出一处红（2026-10-23 L2 验收）**
 
 - 症状：`pnpm e2e:visual` 23 例中 20 例红，但 diff 只有 500-680 像素级（ratio 0.01），且**每页红的位置一模一样**：标签栏在「首页」后多一个「修改密码」签，其后所有内容整体右移

@@ -22,6 +22,13 @@ export function withIdempotency(key: string) {
 
 /** 请求错误：拦截器解析后的结构化错误 */
 export class RequestError extends Error {
+  /**
+   * 「拦截器已经处理过这次失败」的标记：业务错弹过 toast、401 已清态跳登录。
+   * 全局兜底（utils/global-errors.ts）据此跳过，避免同一次请求弹两遍
+   * （frontend.md「唯一弹点」的延伸——唯一弹点也包括"别在别处再弹"）。
+   */
+  readonly handled = true;
+
   constructor(
     public readonly code: string,
     message: string,

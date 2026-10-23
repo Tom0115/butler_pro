@@ -25,7 +25,11 @@
 ## 提示与兜底
 
 - **错误提示唯一弹点**：`api/toast.ts` 用 naive-ui `createDiscreteApi(['message','dialog'])` 建组件树外实例——axios 拦截器统一弹 `toastError`，业务代码用 `toastSuccess/toastWarning/toastInfo`；可撤销的高频操作（如开单删行）用 `toastUndo(text, onUndo)`（替代打断节奏的确认框）；作废/取消类确认统一 `confirmWithReason`（`composables/confirm-with-reason.ts`，原因必填）。**不装 message/dialog Provider，组件内禁止直接 `useMessage()`**。
-- **错误兜底**：AppErrorBoundary（onErrorCaptured）包裹路由树，组件异常显示 NResult 兜底错误页而非白屏。
+- **错误兜底分三层，别在第四处重复**：
+  1. 渲染期白屏 → `components/layout/AppErrorBoundary.vue`（`onErrorCaptured`）显示 NResult 错误页；
+  2. 其余运行时异常（生命周期、事件处理器、定时器、原生监听器）→ `main.ts` 接线 `app.config.errorHandler` + `window.unhandledrejection` + `window.error`，统一进 `utils/global-errors.ts`（落结构化日志 + 弹一句 `GENERIC_ERROR_TEXT`，同文案 3 秒内只弹一次防渲染循环刷屏）；
+  3. 请求失败 → `api/client.ts` 拦截器弹 `toastError`，**并且**给 `RequestError` 打 `handled = true`——全局兜底按该标记跳过，否则同一次请求弹两遍。新增错误出口时先判 `handled`，不要自己判断错误类型。
+- **发版后旧标签页点菜单 → chunk 404 → 白屏**：三处入口全部接到 `utils/chunk-reload.ts`——`router.onError`（懒路由加载失败）、`window.vite:preloadError`（**必须 `preventDefault()`**，否则 Vite 重抛同一错误）、以及被兜底层识别出的同类错误；处置 = `sessionStorage` 闸门（`butler-chunk-reload-at`，15 秒窗口）内首次整页重载一次自愈，窗口内再失败改为提示 `STALE_ASSET_TEXT` 让用户 Ctrl+F5（防刷新死循环）。识别谓词 `isChunkLoadError()` 收 5 条浏览器原话，新增判定加进该函数、不要在调用点散写字符串匹配。
 
 ## 金额与日期
 

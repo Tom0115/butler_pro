@@ -127,6 +127,18 @@ gzip **867,014 B（32.7%）**；最大 chunk `Dashboard` 511 KB（gzip 174 KB，
 `pnpm lint` PASS（含 `[check:deploy] 13 项`，其中 `nginx listen 8080 ≡ compose 映射 8080` 未受影响）。
 **不做**：brotli（基础镜像无模块，要换镜像）、`text/html` 列入 `gzip_types`（nginx 无条件压 + 会告警）。
 
+**P1 发版后白屏防线（2026-10-23）**，新增失败路径的统一处置层：
+
+| 入口 | 处置 |
+|---|---|
+| `router.onError` | 懒路由 chunk 加载失败 → `utils/chunk-reload.ts` 的 `isChunkLoadError()` 识别 → 闸门内整页重载一次 |
+| `window.vite:preloadError` | 资源预载失败；**必须 `preventDefault()`** 否则 Vite 重抛同一错误（`vite@8.2.2` 的 `handlePreloadError`：`if (!e.defaultPrevented) throw err`） |
+| `app.config.errorHandler` / `unhandledrejection` / `window.error` | 组件外与组件内未捕获异常统一进 `utils/global-errors.ts`：结构化日志 + 一句 `GENERIC_ERROR_TEXT`，同文案 3 秒内只弹一次；`window.error` 跳过 `event.error` 为 null 的资源 404 |
+
+`chunk-reload.ts` 要点：`CHUNK_RELOAD_KEY = 'butler-chunk-reload-at'`、`CHUNK_RELOAD_WINDOW_MS = 15_000`、`takeReloadTicket(storage, now, windowMs)`——窗口内返回 false 且**不改写时间戳**；存储抛错/记录损坏/时钟回拨一律放行（宁刷一次不卡死）。解析用 `/^\d+$/` 而非 `Number(raw)`（`Number('') === 0` 会把空串判成「1970 年刷过」，坑 55 同族，首版测试即因此失败）。
+`global-errors.ts` 要点：`isAlreadyNotified` 用鸭子判定 `err.handled === true`（不 import `RequestError`，避免 utils 反向依赖 api 层）；`RequestError` 新增 `readonly handled = true` 作为「拦截器已弹过」的标记，全局兜底据此跳过——**唯一弹点的延伸：别在别处再弹**。
+**验收**：`test:client` **52 passed / 14 suites**（新增 chunk-reload 7 例 + global-errors 7 例）、typecheck 4/4、lint PASS、`pnpm --filter @butler/client build` 5.23s 成功。GUI 实测（Playwright 阻断懒加载模块）：首次失败整页重载一次且不弹提示 → 窗口内再失败改为提示手动刷新（`load` 计数不再增）→ 闸门过期后再失败恢复重载 → 恢复网络后页面正常渲染；`unhandledrejection` 弹一句人话且不重载；三条同源 rejection 只弹一条。
+
 留作后续、谁动到那块时顺手做（不单独立项）：
 
 | 项 | 内容 | 触发时机 |
