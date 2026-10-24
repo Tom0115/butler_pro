@@ -27,3 +27,5 @@ e2e/visual/visual-fixtures.json
 e2e/sale-search/sale-search-auth.json
 e2e/pos-tax/pos-tax-auth.json
 e2e/return-flow/return-flow-auth.json
+e2e/out-write-paths/
+e2e/write-paths/write-paths-auth.json

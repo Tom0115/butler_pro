@@ -47,6 +47,11 @@
 
 ## 4. 护栏盲区（剩余；另 2 条明确排除）
 
+> 2026-10-24 注：上表是**视觉基线**盲区，仍待按需补。这些路由的**功能层**护栏已由
+> `pnpm e2e:write-paths`（见 testing.md）补上（purchase/payment/customer/product 的
+> create+update 主干 + 唯一性拒 + cancel 冲正）；`/change-password` 仍未覆盖（弱口令
+> 强制跳转路径已有四个 auth.setup 兜底，改密功能本身零覆盖，待 auth 域下一块）。
+
 | 模块 | 盲区路由 |
 |---|---|
 | fund | `/fund/payment/create` |

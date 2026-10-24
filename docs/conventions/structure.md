@@ -67,6 +67,7 @@ pnpm e2e pro-table    # ProTable 组件回归（自包含，不依赖 dev 环境
 pnpm e2e:visual       # 视觉基线
 pnpm e2e:sale-search  # 销售检索语义
 pnpm e2e:return-flow  # 退货流程
+pnpm e2e:write-paths  # 主数据与单据写路径（客户/商品/单位品牌/进货/收款）
 pnpm e2e:pos-tax      # POS 开票列
 ```
 

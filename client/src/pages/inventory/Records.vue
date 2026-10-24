@@ -15,8 +15,11 @@ const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) 
 
 /** 出入库流水（3.3，只读）：全部库存变动明细，A1 可追溯；单号链接按类型分派跳对应单据详情 */
 const router = useRouter();
+const route = useRoute();
+// 深链筛选初始化（e2e 视觉护栏用）：首启列宽量宽在数据到手后进行，URL 带筛选词
+// 直达让首屏即筛选态——量宽不再吃全量首页内容，对库新增免疫（坑 70 同族）
 const bizType = ref<string | null>(null);
-const keyword = ref('');
+const keyword = ref((route.query.keyword as string) || '');
 const debouncedKeyword = useDebounced(keyword);
 const { page, pageSize, setPage } = usePagination();
 

@@ -1,0 +1,243 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// 写路径业务契约护栏（2026-10-24）：补齐主数据与单据写路径的端到端覆盖——
+// 客户/商品/单位/品牌 create+update 主干、重复拒（商品编码唯一 + 品牌/单位忽略
+// 大小写预检）、编辑 initialQty 被忽略、进货 create 入库 → cancel 冲正、收款
+// create 记账（余额公式）→ 组合校验拒 → cancel 复原。
+// 断言以 API + 库存/余额数字为准（业务契约层，同 return-flow 模式）。
+//
+// 锚点固定身份复用（防视觉基线行漂移）：商品/客户/单位/品牌锚点找到即复用，
+// 收尾把库存与余额复原到期初（0）——重试幂等。单据日期用真实今天，落在视觉
+// 冻结窗（2026-01-15）之外，不污染单据类基线。
+
+const PRODUCT_CODE = 'WP-E2E';
+const PRODUCT_NAME = 'e2e 写路径锚点品';
+const UNIT_NAME = 'e2e写路径个'; // 单位名上限 20 字符
+const BRAND_NAME = 'e2e 写路径牌';
+const CUSTOMER_NAME = 'e2e 写路径客户';
+const SUPPLIER_NAME = 'e2e写路径供应商';
+const today = () => new Date().toISOString().slice(0, 10);
+
+// 页内带登录态调 API（token 在 localStorage，storageState 已恢复）
+async function api(page: Page, path: string, body: unknown): Promise<{ code: string; data: any; message?: string }> {
+  return page.evaluate(
+    async ({ p, b }) => {
+      const auth = JSON.parse(localStorage.getItem('butler-auth') || '{}');
+      const res = await fetch(`/api${p}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+        body: JSON.stringify(b),
+      });
+      return res.json();
+    },
+    { p: path, b: body },
+  );
+}
+
+/** 锚点商品当前库存（product/list 关键词精确命中锚点品） */
+async function stockOf(page: Page): Promise<string> {
+  const r = await api(page, '/product/list', { page: 1, pageSize: 5, keywords: PRODUCT_NAME });
+  expect(r.code).toBe('OK');
+  expect(r.data.total).toBe(1);
+  return r.data.list[0].qty as string;
+}
+
+/** 锚点客户往来余额（fund/customer-ledger；余额 = 应收 − 有效收款，负 = 预收） */
+async function balanceOf(page: Page, customerId: number): Promise<string> {
+  const r = await api(page, '/fund/customer-ledger', { customerId });
+  expect(r.code).toBe('OK');
+  return r.data.balance as string;
+}
+
+test.describe.serial('写路径业务契约', () => {
+  let productId: number;
+  let customerId: number;
+
+  test('w1 锚点准备（幂等）：单位/品牌/商品/客户 ensure + 唯一性与大小写变体拒', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    // 重试清场：作废上一轮尝试残留的锚点单据，库存与余额回到期初
+    const stalePurchases = await api(page, '/purchase/list', { page: 1, pageSize: 50, keyword: SUPPLIER_NAME });
+    for (const p of stalePurchases.data.list) {
+      if (p.status === 'completed') {
+        await api(page, '/purchase/cancel', { id: p.id, cancelReason: 'e2e 重试清场' });
+      }
+    }
+    const stalePayments = await api(page, '/fund/payment/list', { page: 1, pageSize: 50, keyword: CUSTOMER_NAME });
+    for (const p of stalePayments.data.list) {
+      if (p.customerName === CUSTOMER_NAME && p.status === 'completed') {
+        await api(page, '/fund/payment/cancel', { id: p.id, cancelReason: 'e2e 重试清场' });
+      }
+    }
+
+    // 单位锚点：找到即复用
+    let unitId: number;
+    const units = await api(page, '/product/unit/list', { keyword: UNIT_NAME });
+    const unit = units.data.list.find((u: any) => u.name === UNIT_NAME);
+    if (unit) {
+      unitId = unit.id;
+    } else {
+      const created = await api(page, '/product/unit/create', { name: UNIT_NAME });
+      expect(created.code).toBe('OK');
+      unitId = created.data.id;
+    }
+
+    // 单位忽略大小写预检：小写建成功 → 大写变体拒 → 临时单位删除复原
+    const tmpUnit = await api(page, '/product/unit/create', { name: 'wp-e2e-unit' });
+    expect(tmpUnit.code).toBe('OK');
+    const dupUnit = await api(page, '/product/unit/create', { name: 'WP-E2E-UNIT' });
+    expect(dupUnit.code).toBe('PRODUCT_CODE_EXISTS');
+    const delTmp = await api(page, '/product/unit/delete', { id: tmpUnit.data.id });
+    expect(delTmp.code).toBe('OK');
+
+    // 品牌锚点：找到即复用
+    let brandId: number;
+    const brands = await api(page, '/product/brand/list', { keyword: BRAND_NAME });
+    const brand = brands.data.list.find((b: any) => b.name === BRAND_NAME);
+    if (brand) {
+      brandId = brand.id;
+    } else {
+      const created = await api(page, '/product/brand/create', { name: BRAND_NAME });
+      expect(created.code).toBe('OK');
+      brandId = created.data.id;
+    }
+
+    // 商品锚点：找到即复用；同码重键恒拒（confirmed=true 跳过名称相似怀疑弹窗，锚 DB 唯一索引）
+    const existing = await api(page, '/product/list', { page: 1, pageSize: 5, keywords: PRODUCT_NAME });
+    if (existing.data.total === 0) {
+      const created = await api(page, '/product/create', {
+        code: PRODUCT_CODE,
+        name: PRODUCT_NAME,
+        aliases: [],
+        brandId,
+        unitId,
+        salePrice: '10',
+        initialQty: '0',
+      });
+      expect(created.code).toBe('OK');
+      productId = created.data.id;
+    } else {
+      productId = existing.data.list[0].id;
+    }
+    const dupProduct = await api(page, '/product/create', {
+      code: PRODUCT_CODE,
+      name: `${PRODUCT_NAME} 变体`,
+      aliases: [],
+      brandId: null,
+      unitId,
+      salePrice: '10',
+      confirmed: true,
+    });
+    expect(dupProduct.code).toBe('PRODUCT_CODE_EXISTS');
+
+    // 客户锚点：找到即复用
+    const customers = await api(page, '/partner/customer/list', { page: 1, pageSize: 50, keyword: CUSTOMER_NAME });
+    const customer = customers.data.list.find((c: any) => c.name === CUSTOMER_NAME);
+    if (customer) {
+      customerId = customer.id;
+    } else {
+      const created = await api(page, '/partner/customer/create', { name: CUSTOMER_NAME, remark: 'e2e 锚点（自动维护）' });
+      expect(created.code).toBe('OK');
+      customerId = created.data.id;
+    }
+
+    await expect(stockOf(page)).resolves.toBe('0.00');
+    await expect(balanceOf(page, customerId)).resolves.toBe('0.00');
+  });
+
+  test('w2 商品编辑：改价生效 + initialQty 被忽略（库存不动）', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const r = await api(page, '/product/update', {
+      id: productId,
+      code: PRODUCT_CODE,
+      name: PRODUCT_NAME,
+      aliases: [],
+      unitId: (await api(page, '/product/unit/list', { keyword: UNIT_NAME })).data.list[0].id,
+      salePrice: '12',
+      initialQty: '999', // 编辑传了也忽略（契约注释）
+    });
+    expect(r.code).toBe('OK');
+    const d = await api(page, '/product/detail', { id: productId });
+    expect(d.data.salePrice).toBe('12.00');
+    await expect(stockOf(page)).resolves.toBe('0.00'); // initialQty 不生效
+  });
+
+  test('w3 客户编辑：联系方式改写 + detail 存档', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const r = await api(page, '/partner/customer/update', {
+      id: customerId,
+      name: CUSTOMER_NAME,
+      contact: 'e2e 联系人',
+      phone: '13800000000',
+    });
+    expect(r.code).toBe('OK');
+    const d = await api(page, '/partner/customer/detail', { id: customerId });
+    expect(d.data.contact).toBe('e2e 联系人');
+    expect(d.data.phone).toBe('13800000000');
+    expect(d.data.name).toBe(CUSTOMER_NAME);
+  });
+
+  test('w4 进货单：create 入库 5 → cancel 冲正归零', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const r = await api(page, '/purchase/create', {
+      supplierName: SUPPLIER_NAME,
+      purchaseDate: today(),
+      remark: 'e2e 写路径锚点单（自动清理）',
+      items: [{ productId, qty: '5', unitPrice: '2' }],
+    });
+    expect(r.code).toBe('OK');
+    await expect(stockOf(page)).resolves.toBe('5.00');
+
+    const c = await api(page, '/purchase/cancel', { id: r.data.id, cancelReason: 'e2e 收尾冲正' });
+    expect(c.code).toBe('OK');
+    await expect(stockOf(page)).resolves.toBe('0.00');
+  });
+
+  test('w5 收款单：组合校验两拒 + create 记账（余额公式）→ cancel 复原', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    // 组合校验：退款（负）不可带优惠；收款与优惠至少一项非零
+    const bad1 = await api(page, '/fund/payment/create', {
+      customerId,
+      amount: '-5',
+      writeOffAmount: '1',
+      paymentDate: today(),
+    });
+    expect(bad1.code).toBe('VALIDATION_FAILED');
+    const bad2 = await api(page, '/fund/payment/create', {
+      customerId,
+      amount: '0',
+      writeOffAmount: null,
+      paymentDate: today(),
+    });
+    expect(bad2.code).toBe('VALIDATION_FAILED');
+
+    // 锚点客户无应收 → 收 100 = 预收：余额 = 0 − 100 = -100.00（负 = 预收）
+    const r = await api(page, '/fund/payment/create', {
+      customerId,
+      amount: '100',
+      writeOffAmount: null,
+      paymentDate: today(),
+      method: '现金',
+    });
+    expect(r.code).toBe('OK');
+    await expect(balanceOf(page, customerId)).resolves.toBe('-100.00');
+    const ledger = await api(page, '/fund/customer-ledger', { customerId });
+    expect(ledger.data.received).toBe('100.00');
+
+    const c = await api(page, '/fund/payment/cancel', { id: r.data.id, cancelReason: 'e2e 收尾复原' });
+    expect(c.code).toBe('OK');
+    await expect(balanceOf(page, customerId)).resolves.toBe('0.00');
+  });
+
+  test('w6 收尾恒等式：库存 0 + 余额 0（锚点留在期初态）', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await expect(stockOf(page)).resolves.toBe('0.00');
+    await expect(balanceOf(page, customerId)).resolves.toBe('0.00');
+  });
+});

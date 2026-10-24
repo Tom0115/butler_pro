@@ -67,7 +67,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 - ① Vite watch 损坏「改了没生效」（重构后 is not defined 同族 = ⑱）→ 先重启再排查；轻症 mtime touch 免重启
 
 **前端（Vue / naive / ProTable）**
-- 70 ProTable 首启列宽基线按内容量宽 → 逐轮变化的列内容（服务端时间戳字形宽差）带动其后弹性列位移 3px、遮罩框宽度也随之变 → 该类页不立像素基线（根治：固定宽优先 / 复用登录态）
+- 70 ProTable 首启列宽基线按内容量宽 → 逐轮变化的列内容（服务端时间戳字形宽差，或库里新增更宽的流水/商品名）带动其后弹性列位移 → 该类页不立像素基线（根治：固定宽优先 / 复用登录态 / 视觉护栏 URL 深链带筛选词直达——fill 补筛选无效，量宽已按全量首页量过）
 - 68 ProTable 首启列宽基线 canvas 量宽却不校验字体可用 → webfont 未就绪静默回退后备字体（宽差 8px、整表重影）→ 量宽前 fonts.load + 等 fonts.ready
 - 66 naive 浮层（NPopover 等）trigger 插槽恒须恰好一个子节点 → v-if 无 v-else 留空槽致 vueuc follower 抛错崩整页 → 两态 v-if/v-else 同置槽内或包恒在单一 span
 - 65 naive NCheckbox 无原生 input → 断言读 input.checked 得假阴性 → 读 aria-checked、点根 div（evaluate），断言前先 outerHTML 证实结构

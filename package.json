@@ -34,7 +34,8 @@
     "e2e:visual": "playwright test -c e2e/visual/playwright.config.ts",
     "e2e:sale-search": "playwright test -c e2e/sale-search/playwright.config.ts",
     "e2e:pos-tax": "playwright test -c e2e/pos-tax/playwright.config.ts",
-    "e2e:return-flow": "playwright test -c e2e/return-flow/playwright.config.ts"
+    "e2e:return-flow": "playwright test -c e2e/return-flow/playwright.config.ts",
+    "e2e:write-paths": "playwright test -c e2e/write-paths/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
