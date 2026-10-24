@@ -15,12 +15,19 @@ export const BRAND_STATUS = {
 
 export type BrandStatus = (typeof BRAND_STATUS)[keyof typeof BRAND_STATUS];
 
+// 状态 wire 枚举只此一份（零外部消费故不导出）：DTO 与保存入参引用同一实例
+const brandStatusSchema = z.enum([BRAND_STATUS.ENABLED, BRAND_STATUS.DISABLED]);
+
+// 品牌名输入规则只此一份：保存与联想随手建共用（名域工厂：剥不可见字符 + trim 防重档；
+// 大小写变体的重档由服务层忽略大小写预检拦截）
+const brandNameSchema = nameField('品牌', 50);
+
 // ---------------- DTO（读） ----------------
 
 export const BrandDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
-  status: z.enum([BRAND_STATUS.ENABLED, BRAND_STATUS.DISABLED]),
+  status: brandStatusSchema,
   remark: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -32,6 +39,7 @@ export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 
 // ---------------- 查询 ----------------
 
+// list 与 brandOptions 共用的关键字过滤入参（同一形状同一实例，不再各写一份）
 export const BrandListQuerySchema = z.object({
   keyword: z.string().max(100).optional(),
 });
@@ -41,10 +49,9 @@ export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 // ---------------- 保存 ----------------
 
 export const BrandSaveSchema = z.object({
-  // 名域工厂：剥不可见字符 + trim 防重档（大小写变体的重档由服务层忽略大小写预检拦截）
-  name: nameField('品牌', 50),
+  name: brandNameSchema,
   /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
-  status: z.enum([BRAND_STATUS.ENABLED, BRAND_STATUS.DISABLED]).optional(),
+  status: brandStatusSchema.optional(),
   remark: z.string().max(200).optional(),
 });
 
@@ -56,9 +63,7 @@ export type BrandUpdateDto = z.infer<typeof BrandUpdateSchema>;
 
 // ---------------- 品牌联想随手建（录商品表单） ----------------
 
-export const BrandEnsureSchema = z.object({
-  name: nameField('品牌', 50),
-});
+export const BrandEnsureSchema = z.object({ name: brandNameSchema });
 
 export type BrandEnsureDto = z.infer<typeof BrandEnsureSchema>;
 
@@ -94,7 +99,7 @@ export const brandContracts = {
    *  返回全量（含停用，item 带 status）——停用品牌由前端灰显过滤，
    *  保证编辑"已挂停用品牌"的商品时选项不缺失、表单不被误清 */
   brandOptions: defineEndpoint('POST', '/product/brand/options', {
-    body: z.object({ keyword: z.string().max(100).optional() }),
+    body: BrandListQuerySchema,
     response: z.object({
       list: z.array(BrandDtoSchema.pick({ id: true, name: true, status: true })),
     }),
