@@ -44,7 +44,7 @@ export const BrandSaveSchema = z.object({
   // 名域工厂：剥不可见字符 + trim 防重档（大小写变体的重档由服务层忽略大小写预检拦截）
   name: nameField('品牌', 50),
   /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
-  status: z.enum(['enabled', 'disabled']).optional(),
+  status: z.enum([BRAND_STATUS.ENABLED, BRAND_STATUS.DISABLED]).optional(),
   remark: z.string().max(200).optional(),
 });
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { PRODUCT_STATUS } from './product/product.js';
 import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
 
 // ---------------------------------------------------------------------------
@@ -226,7 +227,7 @@ export const StockListQuerySchema = PageQuerySchema.extend({
    *  （正常或未设阈值，含无库存行按 0 计） */
   warning: z.enum(['warned', 'negative', 'low', 'high', 'normal']).optional(),
   brandId: z.number().int().optional(),
-  status: z.enum(['enabled', 'disabled']).optional(), // 默认不过滤（停用残货仍需可见可清）
+  status: z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]).optional(), // 默认不过滤（停用残货仍需可见可清）
   /** 隐藏零库存行（qty = 0；负库存行不受本项影响恒显示——待补录入库强信号不藏） */
   hideZero: z.boolean().optional(),
 });
@@ -242,7 +243,7 @@ export const StockItemDtoSchema = z.object({
   brandName: z.string().nullable(),
   categoryName: z.string().nullable(),
   unitName: z.string().nullable(),
-  status: z.enum(['enabled', 'disabled']),
+  status: z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]),
   qty: quantityDtoSchema(),
   minStock: quantityDtoSchema().nullable(),
   maxStock: quantityDtoSchema().nullable(),

@@ -43,7 +43,7 @@ export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
 export const UnitSaveSchema = z.object({
   name: nameField('单位', 20),
   /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
-  status: z.enum(['enabled', 'disabled']).optional(),
+  status: z.enum([UNIT_STATUS.ENABLED, UNIT_STATUS.DISABLED]).optional(),
 });
 
 export type UnitSaveDto = z.infer<typeof UnitSaveSchema>;
@@ -75,7 +75,7 @@ export const unitContracts = {
   unitOptions: defineEndpoint('POST', '/product/unit/options', {
     response: z.object({
       list: z.array(
-        z.object({ id: z.number(), name: z.string(), status: z.enum(['enabled', 'disabled']) }),
+        z.object({ id: z.number(), name: z.string(), status: z.enum([UNIT_STATUS.ENABLED, UNIT_STATUS.DISABLED]) }),
       ),
     }),
   }),

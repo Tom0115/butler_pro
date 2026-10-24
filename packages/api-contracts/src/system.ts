@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { newPasswordSchema } from './password-policy.js';
+import { USER_STATUS } from './constants.js';
 
 // ---------------------------------------------------------------------------
 // 系统管理契约：用户管理 + 操作日志（权限码 system.user）
@@ -9,7 +10,7 @@ import { newPasswordSchema } from './password-policy.js';
 export const UserListQuerySchema = PageQuerySchema.extend({
   username: z.string().optional(),
   name: z.string().optional(),
-  status: z.enum(['enabled', 'disabled']).optional(),
+  status: z.enum([USER_STATUS.ENABLED, USER_STATUS.DISABLED]).optional(),
 });
 
 export type UserListQuery = z.infer<typeof UserListQuerySchema>;
@@ -20,7 +21,7 @@ export const UserDtoSchema = z.object({
   name: z.string(),
   roleId: z.number(),
   roleName: z.string(),
-  status: z.enum(['enabled', 'disabled']),
+  status: z.enum([USER_STATUS.ENABLED, USER_STATUS.DISABLED]),
   mustChangePassword: z.boolean(),
   lastLoginAt: z.string().nullable(), // 'YYYY-MM-DD HH:mm:ss'
   remark: z.string().nullable(),
