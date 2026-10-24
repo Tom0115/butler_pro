@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
   BrandDto,
   BrandEnsureDto,
@@ -182,7 +182,7 @@ export class CatalogBrandService {
   async brandEnsure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
     const existing = await findCatalogByName(this.prisma, 'brand', dto.name);
     if (existing) {
-      if (existing.status === 'disabled') {
+      if (existing.status === BRAND_STATUS.DISABLED) {
         throw new BizException(
           ERR.PRODUCT.BRAND_DISABLED,
           `品牌「${existing.name}」已停用，请先在品牌管理中启用后再使用`,
@@ -210,7 +210,7 @@ export class CatalogBrandService {
       // 回读后同样复检停用——极小竞态下也不能把停用品牌挂到新商品上
       if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
         const row = await findCatalogByName(this.prisma, 'brand', dto.name);
-        if (row && row.status === 'disabled') {
+        if (row && row.status === BRAND_STATUS.DISABLED) {
           throw new BizException(
             ERR.PRODUCT.BRAND_DISABLED,
             `品牌「${row.name}」已停用，请先在品牌管理中启用后再使用`,

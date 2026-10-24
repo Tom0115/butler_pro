@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
+import { PRODUCT_STATUS } from '@butler/api-contracts';
 import type { RangeQuery } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { round2, add, moneyText, qtyText, dec } from '../../common/utils/money.js';
@@ -274,7 +275,7 @@ export class ReportService {
 
     // 预警数（复用库存预警口径）
     const warningProducts = await this.prisma.product.findMany({
-      where: { status: 'enabled', OR: [{ minStock: { not: null } }, { maxStock: { not: null } }] },
+      where: { status: PRODUCT_STATUS.ENABLED, OR: [{ minStock: { not: null } }, { maxStock: { not: null } }] },
       include: { inventory: { select: { qty: true } } },
     });
     const warningCount = warningProducts.filter((p) => {

@@ -4,7 +4,7 @@
 // "同语义"全靠自觉，收敛到本文件后「忽略大小写匹配」只有这一份实现。
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { ERR } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 
 /** 忽略大小写查到的档案行（brand/unit 同构） */
 export type CatalogRow = { id: bigint; name: string; status: string };
@@ -26,6 +26,9 @@ export async function findCatalogByName(
     : prisma.unit.findFirst({ where, select: { id: true, name: true, status: true } });
 }
 
+// brand/unit 的停用值各取自本域常量（两域同构但单源各自独立，不互引）
+const CATALOG_DISABLED = { brand: BRAND_STATUS.DISABLED, unit: UNIT_STATUS.DISABLED };
+
 // 忽略大小写的重名快路径预检（正确性兜底仍是 guardDb + 唯一索引，规则 B7）。
 // 撞到停用项给可行动文案——随手建入口看不到被过滤的停用项，报"已存在"会令人困惑
 export async function assertNameAvailable(
@@ -39,7 +42,7 @@ export async function assertNameAvailable(
   if (dup) {
     throw new BizException(
       ERR.PRODUCT.CODE_EXISTS,
-      dup.status === 'disabled'
+      dup.status === CATALOG_DISABLED[model]
         ? `${label}「${dup.name}」已停用，请先在${label}管理中启用后再使用`
         : `${label}名称已存在`,
     );

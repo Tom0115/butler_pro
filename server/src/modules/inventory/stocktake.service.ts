@@ -4,6 +4,7 @@ import {
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
+  PRODUCT_STATUS,
 } from '@butler/api-contracts';
 import type {
   StocktakeCancelDto,
@@ -153,7 +154,7 @@ export class StocktakeService {
         this.prisma.$transaction(async (tx) => {
           const products = await tx.product.findMany({
             where: {
-              status: 'enabled',
+              status: PRODUCT_STATUS.ENABLED,
               ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
             },
             include: { inventory: { select: { qty: true } } },

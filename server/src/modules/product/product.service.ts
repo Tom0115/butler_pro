@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductCreateDto, ProductDto, ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
@@ -385,7 +385,7 @@ export class ProductService {
     if (!unit) {
       throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '所选单位不存在或已被删除，请重新选择');
     }
-    if (unit.status === 'disabled' && !retained) {
+    if (unit.status === UNIT_STATUS.DISABLED && !retained) {
       throw new BizException(ERR.PRODUCT.UNIT_DISABLED, '所选单位已停用，请重新选择');
     }
   }
@@ -408,7 +408,7 @@ export class ProductService {
       select: { name: true, status: true },
     });
     if (!brand) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '所选品牌不存在');
-    if (brand.status === 'disabled' && !retained) {
+    if (brand.status === BRAND_STATUS.DISABLED && !retained) {
       throw new BizException(ERR.PRODUCT.BRAND_DISABLED, '所选品牌已停用，请重新选择');
     }
     return brand.name;

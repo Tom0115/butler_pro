@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
-import { ERR, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, PRODUCT_STATUS } from '@butler/api-contracts';
 import type {
   ProductDuplicateCheckDto,
   ProductDuplicateCheckResult,
@@ -262,7 +262,7 @@ export class ProductQueryService {
     dto: ProductDuplicateCheckDto,
   ): Promise<ProductDuplicateCheckResult> {    // 启用商品才参与比对（停用商品可重建同名，REQUIREMENTS 3.1）
     const candidates = await this.prisma.product.findMany({
-      where: { status: 'enabled' },
+      where: { status: PRODUCT_STATUS.ENABLED },
       select: {
         id: true,
         code: true,

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
+  CUSTOMER_STATUS,
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -341,7 +342,7 @@ export class PartnerService {
       where: { name: { equals: dto.name, mode: 'insensitive' } },
     });
     if (existing) {
-      if (existing.status === 'disabled') {
+      if (existing.status === CUSTOMER_STATUS.DISABLED) {
         throw new BizException(
           ERR.PARTNER.CUSTOMER_DISABLED,
           `客户「${existing.name}」已停用，请先在客户管理中启用后再使用`,
@@ -370,7 +371,7 @@ export class PartnerService {
           where: { name: { equals: dto.name, mode: 'insensitive' } },
           select: { id: true, name: true, status: true },
         });
-        if (row.status === 'disabled') {
+        if (row.status === CUSTOMER_STATUS.DISABLED) {
           throw new BizException(
             ERR.PARTNER.CUSTOMER_DISABLED,
             `客户「${row.name}」已停用，请先在客户管理中启用后再使用`,

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
+  CUSTOMER_STATUS,
   ERR,
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
@@ -361,7 +362,7 @@ export class SaleService {
     if (!c) {
       throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除，请重新选择');
     }
-    if (c.status === 'disabled' && !retained) {
+    if (c.status === CUSTOMER_STATUS.DISABLED && !retained) {
       throw new BizException(ERR.PARTNER.CUSTOMER_DISABLED, '该客户已停用，请启用后再开单');
     }
   }

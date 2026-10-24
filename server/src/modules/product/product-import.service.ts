@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import {
+  BRAND_STATUS,
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
+  PRODUCT_STATUS,
+  UNIT_STATUS,
 } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -65,7 +68,7 @@ export class ProductImportService {
 
     // 已有启用商品的防重索引（名称+规格+品牌，强判定口径与建档防重一致）
     const existing = await this.prisma.product.findMany({
-      where: { status: 'enabled' },
+      where: { status: PRODUCT_STATUS.ENABLED },
       select: {
         name: true,
         spec: true,
@@ -124,7 +127,7 @@ export class ProductImportService {
         if (!unit) {
           throw new Error(`单位"${r.unitName}"不存在，请先在单位管理中添加`);
         }
-        if (unit.status === 'disabled') {
+        if (unit.status === UNIT_STATUS.DISABLED) {
           throw new Error(`单位"${r.unitName}"已停用，请先在单位管理中启用`);
         }
         const unitId = unit.id;
@@ -141,7 +144,7 @@ export class ProductImportService {
           } else {
             const existing = await findCatalogByName(this.prisma, 'brand', name);
             if (existing) {
-              if (existing.status === 'disabled') {
+              if (existing.status === BRAND_STATUS.DISABLED) {
                 throw new Error(`品牌「${name}」已停用，请先在品牌管理中启用`);
               }
               brandByName.set(name, existing.id);
@@ -202,7 +205,7 @@ export class ProductImportService {
                     salePrice: r.salePrice,
                     minStock: r.minStock ?? null,
                     maxStock: r.maxStock ?? null,
-                    status: 'enabled',
+                    status: PRODUCT_STATUS.ENABLED,
                     remark: null,
                   }),
                   ...purchasePriceInput(r.purchasePrice, operator),
