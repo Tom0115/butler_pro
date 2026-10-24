@@ -39,6 +39,7 @@ import { ProductQueryService } from './product-query.service.js';
 import { ProductBatchService } from './product-batch.service.js';
 import { ProductImportService } from './product-import.service.js';
 import { CatalogService } from './catalog.service.js';
+import { CatalogBrandService } from './catalog-brand.service.js';
 
 /**
  * 商品管理端点（契约见 api-contracts/product.ts）：
@@ -55,6 +56,7 @@ export class ProductController {
     private readonly batch: ProductBatchService,
     private readonly productImport: ProductImportService,
     private readonly catalog: CatalogService,
+    private readonly brand: CatalogBrandService,
   ) {}
 
   @Post('list')
@@ -184,7 +186,7 @@ export class ProductController {
   @Post('brand/options')
   @RequirePermissions('product.view')
   brandOptions(@Body() body: { keyword?: string } | undefined) {
-    return this.catalog.brandOptions(body?.keyword);
+    return this.brand.brandOptions(body?.keyword);
   }
 
   @Post('brand/ensure')
@@ -194,7 +196,7 @@ export class ProductController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandEnsureResult> {
-    return this.catalog.brandEnsure(dto, operator, req.ip ?? '');
+    return this.brand.brandEnsure(dto, operator, req.ip ?? '');
   }
 
   @Post('unit/options')

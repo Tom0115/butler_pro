@@ -35,12 +35,14 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { CatalogService } from './catalog.service.js';
+import { CatalogBrandService } from './catalog-brand.service.js';
 import { CategoryService } from './category.service.js';
 
 @Controller('product')
 export class CatalogController {
   constructor(
     private readonly catalog: CatalogService,
+    private readonly brand: CatalogBrandService,
     private readonly category: CategoryService,
   ) {}
 
@@ -50,7 +52,7 @@ export class CatalogController {
   brandList(
     @Body(new ZodValidationPipe(BrandListQuerySchema)) query: BrandListQuery,
   ) {
-    return this.catalog.brandList(query);
+    return this.brand.brandList(query);
   }
 
   @Post('brand/create')
@@ -60,7 +62,7 @@ export class CatalogController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandDto> {
-    return this.catalog.brandCreate(dto, operator, req.ip ?? '');
+    return this.brand.brandCreate(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/update')
@@ -70,7 +72,7 @@ export class CatalogController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandDto> {
-    return this.catalog.brandUpdate(dto.id, dto, operator, req.ip ?? '');
+    return this.brand.brandUpdate(dto.id, dto, operator, req.ip ?? '');
   }
 
   @Post('brand/delete')
@@ -80,7 +82,7 @@ export class CatalogController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.catalog.brandDelete(dto.id, operator, req.ip ?? '');
+    return this.brand.brandDelete(dto.id, operator, req.ip ?? '');
   }
 
   @Post('unit/list')

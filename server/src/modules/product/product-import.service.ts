@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
+import { findCatalogByName } from './catalog-name.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { maxNumericCode, nextAvailableCode } from './product-code.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
@@ -128,7 +129,8 @@ export class ProductImportService {
         }
         const unitId = unit.id;
 
-        // 3. 解析/新建品牌（与品牌管理同语义：忽略大小写匹配已有防变体重档，停用拦行报错）
+        // 3. 解析/新建品牌（与品牌管理同语义：忽略大小写匹配已有防变体重档，停用拦行报错
+        //    ——匹配原语与预检/ensure 共用 catalog-name.ts，语义单源）
         let brandId: bigint | null = null;
         let brandName: string | null = null;
         if (r.brandName.trim()) {
@@ -137,10 +139,7 @@ export class ProductImportService {
           if (known) {
             brandId = known;
           } else {
-            const existing = await this.prisma.brand.findFirst({
-              where: { name: { equals: name, mode: 'insensitive' as const } },
-              select: { id: true, status: true },
-            });
+            const existing = await findCatalogByName(this.prisma, 'brand', name);
             if (existing) {
               if (existing.status === 'disabled') {
                 throw new Error(`品牌「${name}」已停用，请先在品牌管理中启用`);
