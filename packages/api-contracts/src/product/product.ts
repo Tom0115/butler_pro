@@ -152,10 +152,34 @@ export const ProductSaveSchema = ProductSaveBaseSchema.refine(minMaxRefine, MIN_
 
 export type ProductSaveDto = z.infer<typeof ProductSaveBaseSchema>;
 
+/** 编辑 = 差量语义（2026-10-24 契约收敛）：必填五件（code/name/unitId/salePrice/id）外，
+ *  其余字段 **undefined = 不改动、显式 null/[] = 清空**——与 categoryId/purchasePrice 的
+ *  既有语义统一（此前 brandId/spec/status/remark/minStock/maxStock/aliases 是
+ *  default(null/[])「不传=清空」，差量调用漏传即静默丢数据，write-paths w2 实证）。
+ *  前端表单是全量提交（空值显式传 null），行为不变。 */
 export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
   initialQty: true,
+  aliases: true,
+  brandId: true,
+  spec: true,
+  minStock: true,
+  maxStock: true,
+  status: true,
+  remark: true,
 })
-  .extend({ id: z.number().int() })
+  .extend({
+    id: z.number().int(),
+    aliases: z
+      .array(z.string().min(1).max(50).refine((s) => !s.includes(','), '别名不能包含逗号'))
+      .max(20, '别名最多 20 个')
+      .optional(),
+    brandId: z.number().int().nullable().optional(),
+    spec: z.string().max(50).nullable().optional(),
+    minStock: moneySchema('库存下限须为数字').nullable().optional(),
+    maxStock: moneySchema('库存上限须为数字').nullable().optional(),
+    status: z.enum(['enabled', 'disabled']).optional(),
+    remark: z.string().max(500).nullable().optional(),
+  })
   .refine(minMaxRefine, MIN_MAX_MESSAGE);
 
 export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;

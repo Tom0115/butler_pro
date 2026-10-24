@@ -235,7 +235,67 @@ test.describe.serial('品牌域业务契约', () => {
     expect(denied.message).toContain('引用');
   });
 
-  test('b6 收尾恒等式：库存 0 + 锚点品牌 enabled 且复名 + 乙/临时不存在', async ({ page }) => {
+  test('b6 差量语义：不传=不改（品牌/别名/规格/库存下限保持）+ 显式 null=清空', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    // 铺底：全量 update 置已知终态（别名/规格/库存下限各挂一个可断言值）
+    const seed = await api(page, '/product/update', {
+      id: productId,
+      code: PRODUCT_CODE,
+      name: PRODUCT_NAME,
+      aliases: ['品牌语义别名'],
+      brandId,
+      spec: '测规格',
+      unitId,
+      salePrice: '12',
+      minStock: '1',
+    });
+    expect(seed.code).toBe('OK');
+
+    // 差量 update：只传必填五件（id/code/name/unitId/salePrice），其余全部省略
+    const partial = await api(page, '/product/update', {
+      id: productId,
+      code: PRODUCT_CODE,
+      name: PRODUCT_NAME,
+      unitId,
+      salePrice: '11',
+    });
+    expect(partial.code).toBe('OK');
+    expect(partial.data.brandName).toBe(BRAND_A); // 品牌未被静默清空（契约收敛的核心断言）
+    const d = await api(page, '/product/detail', { id: productId });
+    expect(d.data.brandName).toBe(BRAND_A);
+    expect(d.data.spec).toBe('测规格');
+    expect(d.data.minStock).toBe('1.00');
+    expect(d.data.salePrice).toBe('11.00'); // 覆盖的字段照常生效
+
+    // 显式 null = 清空（清空语义保留，只是不再与"不传"混同）
+    const cleared = await api(page, '/product/update', {
+      id: productId,
+      code: PRODUCT_CODE,
+      name: PRODUCT_NAME,
+      brandId: null,
+      unitId,
+      salePrice: '12',
+    });
+    expect(cleared.code).toBe('OK');
+    expect(cleared.data.brandName).toBe(null);
+
+    // 复原到锚点期初态（挂回品牌 + 清掉 b6 铺底字段——商品列表基线行恒定）
+    const restore = await api(page, '/product/update', {
+      id: productId,
+      code: PRODUCT_CODE,
+      name: PRODUCT_NAME,
+      aliases: [],
+      brandId,
+      spec: null,
+      unitId,
+      salePrice: '12',
+      minStock: null,
+    });
+    expect(restore.code).toBe('OK');
+  });
+
+  test('b7 收尾恒等式：库存 0 + 锚点品牌 enabled 且复名 + 乙/临时不存在', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     await expect(stockOf(page)).resolves.toBe('0.00');
@@ -244,5 +304,10 @@ test.describe.serial('品牌域业务契约', () => {
     expect(anchor.status).toBe('enabled');
     const leftovers = await api(page, '/product/brand/list', { keyword: 'e2e品牌锚乙' });
     expect(leftovers.data.list.length).toBe(0);
+    // 差量试验复原核验：规格/下限已清回、售价回锚点价（商品列表基线恒定）
+    const d = await api(page, '/product/detail', { id: productId });
+    expect(d.data.spec).toBe(null);
+    expect(d.data.minStock).toBe(null);
+    expect(d.data.salePrice).toBe('12.00');
   });
 });

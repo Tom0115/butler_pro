@@ -130,16 +130,32 @@ export class ProductService {
         status: true,
         unitId: true,
         brandId: true,
+        spec: true,
+        aliases: true,
+        categoryId: true,
+        minStock: true,
+        maxStock: true,
+        remark: true,
+        brand: { select: { name: true } },
       },
     });
     if (!before) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
+    // 差量语义（2026-10-24 契约收敛）：undefined = 不改动，显式 null/[] = 清空。
+    // 先把 dto 与库内现值合并成全量终态，再走 toProductData（与手工建档/导入同一映射），
+    // searchText 随终态重建；undefined 字段不参与覆盖。
+    const brandIdFinal =
+      dto.brandId !== undefined ? dto.brandId : before.brandId != null ? Number(before.brandId) : null;
     // 品牌/单位引用只拦"换绑到停用档案"（沿用原值放行）；分类无启停态，仅存在性校验
-    const brandName =
-      dto.brandId != null
-        ? await this.brandNameOf(dto.brandId, BigInt(dto.brandId) === before.brandId)
-        : null;
+    let brandName: string | null;
+    if (dto.brandId === null) {
+      brandName = null;
+    } else if (dto.brandId === undefined) {
+      brandName = before.brand?.name ?? null;
+    } else {
+      brandName = await this.brandNameOf(dto.brandId, BigInt(dto.brandId) === before.brandId);
+    }
     await this.assertUnitExists(dto.unitId, BigInt(dto.unitId) === before.unitId);
     // 单位是库存度量衡（2026-10-08 定稿）：有库存或流水的商品换单位 = 存量数量语义
     // 静默漂移，拦截；需要换单位请先清零库存走调整，或新建商品
@@ -157,6 +173,20 @@ export class ProductService {
     }
     if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
+    // 合并终态（dto 覆盖非 undefined 项，其余取库内现值；类型还原：bigint→number、
+    // Decimal→string、逗号串→别名数组）——差量契约下 toProductData 必须吃终态而非 dto
+    const aliasesFinal = dto.aliases !== undefined ? dto.aliases : before.aliases ? before.aliases.split(',').filter(Boolean) : [];
+    const minStockFinal = dto.minStock !== undefined ? dto.minStock : before.minStock != null ? before.minStock.toString() : null;
+    const maxStockFinal = dto.maxStock !== undefined ? dto.maxStock : before.maxStock != null ? before.maxStock.toString() : null;
+    if (
+      minStockFinal != null &&
+      maxStockFinal != null &&
+      Number(minStockFinal) > Number(maxStockFinal)
+    ) {
+      // 契约 refine 只看得见 dto 内的两值；差量下「传一半 + 库里另一半」要在此复检
+      throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
+    }
+
     const row = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
@@ -166,17 +196,22 @@ export class ProductService {
               ...toProductData({
                 code: dto.code,
                 name: dto.name,
-                aliases: dto.aliases,
-                spec: dto.spec,
-                categoryId: dto.categoryId ?? null,
-                brandId: dto.brandId ?? null,
+                aliases: aliasesFinal,
+                spec: dto.spec !== undefined ? dto.spec : before.spec,
+                categoryId:
+                  dto.categoryId !== undefined
+                    ? dto.categoryId
+                    : before.categoryId != null
+                      ? Number(before.categoryId)
+                      : null,
+                brandId: brandIdFinal,
                 brandName,
                 unitId: dto.unitId,
                 salePrice: dto.salePrice,
-                minStock: dto.minStock ?? null,
-                maxStock: dto.maxStock ?? null,
-                status: dto.status,
-                remark: dto.remark ?? null,
+                minStock: minStockFinal,
+                maxStock: maxStockFinal,
+                status: dto.status !== undefined ? dto.status : before.status,
+                remark: dto.remark !== undefined ? dto.remark : before.remark,
               }),
               ...purchasePriceInput(dto.purchasePrice, operator),
             },

@@ -6,6 +6,8 @@ import { join } from 'node:path';
 // 检索不随改名回填）、停用引用语义（新引用拒 BRAND_DISABLED / 编辑沿用放行 /
 // ensure 停用拒）、删除双防线（引用计数预检 IN_USE 可读文案 + 无引用可删）、
 // ensure 幂等（已有 enabled 原样返回不重复建）。
+// 另锁商品编辑差量契约（2026-10-24 收敛）：不传=不改（品牌/别名/规格/下限不被静默
+// 清空）+ 显式 null=清空。
 // 这些是品牌域重构（计划中）的前置裁判：改 catalog.service 前先让全部不变式有自动化看守。
 // 与 write-paths 同前置：复用真实 dev 环境，不自起 webServer；锚点自建自清。
 const STATE_PATH = join(__dirname, 'brand-rules-auth.json');
