@@ -25,6 +25,10 @@
 - **日志**：统一 Logger 封装（继承 NestJS ConsoleLogger）注入 requestId context（AsyncLocalStorage 贯穿请求），禁止业务代码散用 console；关键操作照旧写 operation_logs。**输出走 console、由容器 json-file 驱动收集**——compose 已配轮转（`max-size 10m` / `max-file 3`），无轮转会写满磁盘
 - **配置读取**：@nestjs/config 全局 ConfigModule 统一注入，业务代码禁止散读 process.env；configuration.ts 启动期 fail-fast 校验（JWT_SECRET ≥16 字符、DATABASE_URL 合法，缺失拒绝启动）；生产反代时设 TRUST_PROXY=true 使 req.ip 还原真实客户端（限流/日志依赖）；`HTTPS_ENABLED=true` 才发 HSTS 与 upgrade-insecure-requests
 - **索引约定**：所有外键列建索引；大表组合索引——`inventory_records(product_id, created_at)`、`sales_orders(customer_id, sale_date)`；products 的 search_text 不建索引（千级 LIKE 全表扫毫秒级）
+- **2026-10-24 全量审计结论**（阶段 3 数据层，方法与结果落档）：
+  - **写库存唯一入口（铁律 7）**：业务代码写 inventories/inventory_records 的仅 inventory.service 三处——changeStock（update+流水 create 同事务）、initStock（建档期初，内部走 changeStock）、purgeZeroStock（商品删除配套清零库存行）；消费方（sale/purchase/sale-return/import/stocktake）全走 service 调用，**零直写**。product 模块两处 prisma.inventory 是读判断（count/findUnique），非写。
+  - **raw SQL 时区**：`raw-sql-time-sentinel.test.ts` 哨兵（禁 `::timestamp` 裸 cast 与 `CURRENT_DATE`/`LOCALTIMESTAMP`）随 `pnpm test` 在 CI 链，新增违规即红，无需人工重审。
+  - **索引 × 查询对账**：高频查询逐条匹配索引形态——列表族（status+日期窗：sales/purchase/return 各有 `[status, 日期]`；payments/opening 各有 `[customerId, 日期]`）；明细（各明细表 `[单据Id]`）；报表 inventory-summary 的 `products LEFT JOIN records ON product_id` + created_at 窗口恰好吃 `[productId, createdAt]` 复合（等值+范围同索引）；dashboard 的 `status 等值 + sale_date 范围` 完美匹配 `[status, saleDate]`；全文检索吃 trgm GIN（raw SQL 迁移建）。**零缺口**。小库 EXPLAIN 走 Seq Scan 属 planner 对小表的正常决策，非缺陷；生产量级的慢查询防线 = MetricsInterceptor 慢日志（>1s）+ P95>2s 告警，按 Alertmanager 数据逐个归因，不在 dev 库测性能。
 - **列表日期窗公共件**：列表查询的日期窗一律 `common/utils/date-window.ts`——`dateColumnWindow`（@db.Date 纯日期列闭区间）与 `instantDayWindow`（timestamptz 时刻列东八区日界折算、dateTo 含全天）**刻意不合一**：形态选错即"今日变昨日/错 8 小时"（坑 ⑪/72），合一会让选择变隐式（2026-10-24 收口，此前 5 处手写同构）。分页 skip/take 与 keyword 字段映射**刻意不收口**（前者 Prisma/raw/内存三种语境形状各异，后者字段映射各页自持——与前端 P3 的克制同款）
 - **系统初始化**（首次部署自动执行）：管理员账号 admin（首登强制改密）、管理员/店员两角色及权限矩阵、预置常用单位 14 个
 
