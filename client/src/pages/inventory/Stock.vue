@@ -146,7 +146,7 @@ const { data: listData, isFetching } = useQuery({
       keyword: keywords.value || undefined,
       warning: warningFilter.value === ALL_WARNING ? undefined : warningFilter.value,
       brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,
-      status: hideDisabled.value ? 'enabled' : undefined,
+      status: hideDisabled.value ? PRODUCT_STATUS.ENABLED : undefined,
       hideZero: hideZero.value || undefined,
     }),
   placeholderData: (prev) => prev,

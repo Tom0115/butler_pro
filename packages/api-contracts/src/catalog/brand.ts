@@ -15,6 +15,11 @@ export const BRAND_STATUS = {
 
 export type BrandStatus = (typeof BRAND_STATUS)[keyof typeof BRAND_STATUS];
 
+export const BRAND_STATUS_NAMES: Record<BrandStatus, string> = {
+  enabled: '启用',
+  disabled: '停用',
+};
+
 // 状态 wire 枚举只此一份（零外部消费故不导出）：DTO 与保存入参引用同一实例
 const brandStatusSchema = z.enum([BRAND_STATUS.ENABLED, BRAND_STATUS.DISABLED]);
 

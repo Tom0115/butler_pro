@@ -1,11 +1,16 @@
 <script lang="ts">
+import type { BrandStatus, UnitStatus } from '@butler/api-contracts';
+
+/** 品牌页与单位页共用的启停状态域（两域同构、常量各自独立；任一域扩状态值时 NAMES_OF 的 Record 类型失配报错） */
+export type ArchiveStatus = BrandStatus | UnitStatus;
+
 /** 保存入参：id = 0 表示新建 */
 export interface CatalogSavePayload {
   id: number;
   name: string;
   remark?: string;
   /** 状态（supportsStatus 域有效；仅编辑传，undefined = 不改动） */
-  status?: 'enabled' | 'disabled';
+  status?: ArchiveStatus;
 }
 </script>
 
@@ -23,6 +28,12 @@ import {
   type FormInst,
 } from 'naive-ui';
 import { useMutation, useQueryClient, type UseQueryReturnType } from '@tanstack/vue-query';
+import {
+  BRAND_STATUS,
+  BRAND_STATUS_NAMES,
+  UNIT_STATUS,
+  UNIT_STATUS_NAMES,
+} from '@butler/api-contracts';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
 import { usePermission } from '@/composables/use-permission';
@@ -38,18 +49,28 @@ interface EditShape {
   id: number;
   name: string;
   remark?: string;
-  status?: 'enabled' | 'disabled';
+  status?: ArchiveStatus;
 }
 
 // 停用 Tag 专属灰（弱化表达"不可用"，文字深于占位灰）：口径单源在 styles/tokens.ts tagDisabled
 const DISABLED_TAG_COLOR = tagDisabled;
+
+// 启停值与文案按域取各自单源（与 server catalog-name.ts 的 CATALOG_DISABLED 同构：外壳不冒认单一域）
+const STATUS_OF: Record<'brand' | 'unit', { ENABLED: ArchiveStatus; DISABLED: ArchiveStatus }> = {
+  brand: BRAND_STATUS,
+  unit: UNIT_STATUS,
+};
+const NAMES_OF: Record<'brand' | 'unit', Record<ArchiveStatus, string>> = {
+  brand: BRAND_STATUS_NAMES,
+  unit: UNIT_STATUS_NAMES,
+};
 
 // slot 行取值（slot 负载是 ProRow/泛型 T 双形态，经中间形状一次收窄供模板消费）
 interface SlotRow {
   id: number;
   name: string;
   remark?: string | null;
-  status?: 'enabled' | 'disabled';
+  status?: ArchiveStatus;
 }
 function asRow(row: ProRow): SlotRow {
   return row as unknown as SlotRow;
@@ -59,7 +80,7 @@ const props = withDefaults(
   defineProps<{
     title: string;
     /** 失效域：增删改后只 invalidate ['catalog', domain] 前缀，不波及 catalog 下其他域（品牌/单位互不影响，也不牵动分类树） */
-    domain: string;
+    domain: 'brand' | 'unit';
     useList: (keyword: Ref<string>) => UseQueryReturnType<{ list: T[] }, Error>;
     columns: ProColumn[];
     /** 名称输入上限（品牌 50 / 单位 20，与契约一致） */
@@ -87,10 +108,12 @@ const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
 const editing = ref<EditShape | null>(null);
 const formRef = ref<FormInst | null>(null);
-const formModel = reactive<{ name: string; remark: string; status: 'enabled' | 'disabled' }>({
+const statusValues = STATUS_OF[props.domain];
+const statusNames = NAMES_OF[props.domain];
+const formModel = reactive<{ name: string; remark: string; status: ArchiveStatus }>({
   name: '',
   remark: '',
-  status: 'enabled',
+  status: statusValues.ENABLED,
 });
 
 const { data, isFetching } = props.useList(debouncedKeyword);
@@ -100,7 +123,7 @@ watch(editing, (e) => {
   if (!e) return;
   formModel.name = e.name;
   formModel.remark = e.remark ?? '';
-  formModel.status = e.status ?? 'enabled';
+  formModel.status = e.status ?? statusValues.ENABLED;
   formRef.value?.restoreValidation();
 });
 
@@ -133,7 +156,7 @@ function toggleStatus(record: T) {
     id: r.id,
     name: r.name,
     remark: r.remark ?? undefined,
-    status: r.status === 'disabled' ? 'enabled' : 'disabled',
+    status: r.status === statusValues.DISABLED ? statusValues.ENABLED : statusValues.DISABLED,
   });
 }
 
@@ -224,10 +247,10 @@ const actionColumns = computed<ProColumn[]>(() => {
         <n-tag
           size="small"
           :bordered="false"
-          :type="asRow(row).status === 'enabled' ? 'success' : undefined"
-          :color="asRow(row).status === 'enabled' ? undefined : DISABLED_TAG_COLOR"
+          :type="asRow(row).status === statusValues.ENABLED ? 'success' : undefined"
+          :color="asRow(row).status === statusValues.ENABLED ? undefined : DISABLED_TAG_COLOR"
         >
-          {{ asRow(row).status === 'enabled' ? '启用' : '停用' }}
+          {{ statusNames[asRow(row).status ?? statusValues.DISABLED] }}
         </n-tag>
       </template>
       <template #actions="{ row }">
@@ -251,10 +274,10 @@ const actionColumns = computed<ProColumn[]>(() => {
             v-if="supportsStatus"
             text
             size="small"
-            :type="asRow(row).status === 'disabled' ? 'primary' : 'error'"
+            :type="asRow(row).status === statusValues.DISABLED ? 'primary' : 'error'"
             @click="toggleStatus(asRow(row) as unknown as T)"
           >
-            {{ asRow(row).status === 'disabled' ? '启用' : '停用' }}
+            {{ asRow(row).status === statusValues.DISABLED ? statusNames.enabled : statusNames.disabled }}
           </n-button>
           <n-popconfirm @positive-click="deleteMutate(asRow(row).id)">
             删除后不可恢复，确认删除？
@@ -299,11 +322,11 @@ const actionColumns = computed<ProColumn[]>(() => {
           path="status"
         >
           <n-radio-group v-model:value="formModel.status">
-            <n-radio value="enabled">
-              启用
+            <n-radio :value="statusValues.ENABLED">
+              {{ statusNames.enabled }}
             </n-radio>
-            <n-radio value="disabled">
-              停用
+            <n-radio :value="statusValues.DISABLED">
+              {{ statusNames.disabled }}
             </n-radio>
           </n-radio-group>
         </n-form-item>

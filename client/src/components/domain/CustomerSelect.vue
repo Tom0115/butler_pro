@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NSelect } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { CUSTOMER_STATUS } from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
 import { toastError, toastSuccess } from '@/api/toast';
 defineOptions({ name: 'CustomerSelect' });
@@ -45,7 +46,7 @@ const { data, isFetching } = useQuery({
     partnerApi.customerList({
       page: 1,
       pageSize: 100,
-      ...(props.includeDisabled ? {} : { status: 'enabled' as const }),
+      ...(props.includeDisabled ? {} : { status: CUSTOMER_STATUS.ENABLED }),
     }),
   enabled: computed(() => props.enabled),
 });

@@ -3,7 +3,7 @@ import { NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NTa
 import { computed, ref } from 'vue';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { CustomerDto, OpeningDebtDto } from '@butler/api-contracts';
-import { SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
+import { CUSTOMER_STATUS, CUSTOMER_STATUS_NAMES, SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { money } from '@/utils/format';
 import { partnerApi } from '@/api/partner';
 import { fundApi } from '@/api/fund';
@@ -118,10 +118,10 @@ function statusTag(status: string): { type: 'success' | 'warning' | 'default'; t
             <n-tag
               size="small"
               :bordered="false"
-              :type="detailRow.status === 'enabled' ? 'success' : 'default'"
+              :type="detailRow.status === CUSTOMER_STATUS.ENABLED ? 'success' : 'default'"
               class="ml-2"
             >
-              {{ detailRow.status === 'enabled' ? '启用' : '停用' }}
+              {{ CUSTOMER_STATUS_NAMES[detailRow.status] }}
             </n-tag>
           </n-descriptions-item>
           <n-descriptions-item label="联系人">
@@ -227,7 +227,7 @@ function statusTag(status: string): { type: 'success' | 'warning' | 'default'; t
               对账单
             </n-button>
             <n-button
-              v-if="canFund && detailRow.status === 'enabled'"
+              v-if="canFund && detailRow.status === CUSTOMER_STATUS.ENABLED"
               size="tiny"
               type="primary"
               @click="emit('payment', detailRow)"

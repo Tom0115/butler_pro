@@ -1,4 +1,5 @@
 import type { ProductDto } from '@butler/api-contracts';
+import { PRODUCT_STATUS } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { defineSuggest, type ProSuggestColumn } from '@/components/ui/pro-table';
 import { usePermission } from '@/composables/use-permission';
@@ -53,7 +54,7 @@ export function productSuggest(options: ProductSuggestOptions = {}) {
       const res = await productApi.productList({
         page: 1,
         pageSize: options.limit ?? 20,
-        status: 'enabled',
+        status: PRODUCT_STATUS.ENABLED,
         keywords: keyword,
       });
       return res.list;

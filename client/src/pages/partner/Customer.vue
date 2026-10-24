@@ -10,6 +10,7 @@ import {
   CUSTOMER_STATUS,
   CUSTOMER_STATUS_NAMES,
   type CustomerDto,
+  type CustomerStatus,
 } from '@butler/api-contracts';
 import { partnerApi } from '@/api/partner';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -76,7 +77,7 @@ const listQuery = useQuery({
       page: page.value,
       pageSize: pageSize.value,
       keyword: keywords.value || undefined,
-      status: hideDisabled.value ? 'enabled' : undefined,
+      status: hideDisabled.value ? CUSTOMER_STATUS.ENABLED : undefined,
       hasDebt: hasDebt.value || undefined,
     }),
   placeholderData: (prev) => prev,
@@ -166,7 +167,7 @@ const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
 
 // 批量启停（商品批量启停同口径）：updateMany 幂等可逆，不设确认；停用=退出开单候选
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
-  mutationFn: (input: { ids: number[]; status: 'enabled' | 'disabled' }) =>
+  mutationFn: (input: { ids: number[]; status: CustomerStatus }) =>
     partnerApi.customerBatchStatus(input),
   onSuccess: (r, input) => {
     toastSuccess(
@@ -193,8 +194,8 @@ function onBatchAction(key: string | number) {
     toastWarning('请先勾选客户');
     return;
   }
-  if (key === 'enable') batchStatusMutate({ ids: [...selectedKeys.value], status: 'enabled' });
-  if (key === 'disable') batchStatusMutate({ ids: [...selectedKeys.value], status: 'disabled' });
+  if (key === 'enable') batchStatusMutate({ ids: [...selectedKeys.value], status: CUSTOMER_STATUS.ENABLED });
+  if (key === 'disable') batchStatusMutate({ ids: [...selectedKeys.value], status: CUSTOMER_STATUS.DISABLED });
   if (key === 'delete') confirmBatchDelete([...selectedKeys.value]);
 }
 
@@ -214,7 +215,7 @@ const { mutateAsync: toggleStatusMutate } = useMutation({
       bankName: row.bankName,
       bankAccount: row.bankAccount,
       remark: row.remark,
-      status: row.status === CUSTOMER_STATUS.ENABLED ? 'disabled' : 'enabled',
+      status: row.status === CUSTOMER_STATUS.ENABLED ? CUSTOMER_STATUS.DISABLED : CUSTOMER_STATUS.ENABLED,
     }),
   onSuccess: (r) => {
     toastSuccess(r.status === CUSTOMER_STATUS.ENABLED ? '已启用' : '已停用（退出开单候选，历史单据不受影响）');
@@ -357,7 +358,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
           :type="row.status === CUSTOMER_STATUS.ENABLED ? 'success' : undefined"
           :color="row.status === CUSTOMER_STATUS.ENABLED ? undefined : DISABLED_TAG_COLOR"
         >
-          {{ CUSTOMER_STATUS_NAMES[row.status as 'enabled' | 'disabled'] }}
+          {{ CUSTOMER_STATUS_NAMES[row.status as CustomerStatus] }}
         </n-tag>
       </template>
       <template #balance="{ row }">

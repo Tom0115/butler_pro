@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
-import type { ProductDto, ProductSaveDto } from '@butler/api-contracts';
-import { ERR } from '@butler/api-contracts';
+import type { ProductDto, ProductSaveDto, ProductStatus } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
@@ -22,7 +22,7 @@ export interface ProductFormValues {
   minStock: string;
   maxStock: string;
   initialQty: string;
-  status: 'enabled' | 'disabled';
+  status: ProductStatus;
   remark: string;
 }
 
@@ -47,7 +47,7 @@ const emptyForm = (): ProductFormValues => ({
   minStock: '',
   maxStock: '',
   initialQty: '',
-  status: 'enabled',
+  status: PRODUCT_STATUS.ENABLED,
   remark: '',
 });
 
@@ -96,8 +96,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   const unitOptions = computed(() => {
     const all = (unitList.value?.list ?? []).map((u) => ({
       value: u.id,
-      label: u.status === 'disabled' ? `${u.name}（已停用）` : u.name,
-      disabled: u.status === 'disabled',
+      label: u.status === UNIT_STATUS.DISABLED ? `${u.name}（已停用）` : u.name,
+      disabled: u.status === UNIT_STATUS.DISABLED,
     }));
     return all.filter((o) => !o.disabled || o.value === formModel.unitId);
   });
@@ -106,8 +106,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   const brandOptions = computed(() => {
     const all = (brandList.value?.list ?? []).map((b) => ({
       value: b.id,
-      label: b.status === 'disabled' ? `${b.name}（已停用）` : b.name,
-      disabled: b.status === 'disabled',
+      label: b.status === BRAND_STATUS.DISABLED ? `${b.name}（已停用）` : b.name,
+      disabled: b.status === BRAND_STATUS.DISABLED,
     }));
     return all.filter((o) => !o.disabled || o.value === formModel.brandId);
   });
@@ -146,7 +146,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     formModel.purchasePrice = d.purchasePrice ?? '';
     formModel.minStock = d.minStock ?? '';
     formModel.maxStock = d.maxStock ?? '';
-    formModel.status = asCopy ? 'enabled' : d.status;
+    formModel.status = asCopy ? PRODUCT_STATUS.ENABLED : d.status;
     formModel.remark = d.remark ?? '';
     // 期初归档（编辑页只读展示；复制是新建档，期初不跟随）
     formModel.initialQty = asCopy ? '' : (d.initialQty ?? '');

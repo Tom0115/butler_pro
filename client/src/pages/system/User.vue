@@ -3,7 +3,7 @@ defineOptions({ name: 'SystemUser' });
 import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NPopconfirm, NSelect, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { USER_STATUS, type UserDto } from '@butler/api-contracts';
+import { USER_STATUS, USER_STATUS_NAMES, type UserDto, type UserStatus } from '@butler/api-contracts';
 import { systemApi } from '@/api/system';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
@@ -20,7 +20,7 @@ const queryClient = useQueryClient();
 const store = useAuthStore();
 const me = computed(() => store.user);
 
-const search = reactive<{ username?: string; name?: string; status?: 'enabled' | 'disabled' }>({});
+const search = reactive<{ username?: string; name?: string; status?: UserStatus }>({});
 const editing = ref<UserEditTarget | null>(null); // null=关闭, id=0 表示新增
 const resetTarget = ref<UserDto | null>(null);
 
@@ -30,7 +30,7 @@ const params = reactive<{
   pageSize: number;
   username?: string;
   name?: string;
-  status?: 'enabled' | 'disabled';
+  status?: UserStatus;
 }>({ page: 1, pageSize: 10 });
 
 const listQuery = useQuery({
@@ -119,8 +119,8 @@ function asUser(row: ProRow): UserDto {
           style="width: 120px"
           clearable
           :options="[
-            { value: USER_STATUS.ENABLED, label: '启用' },
-            { value: USER_STATUS.DISABLED, label: '停用' },
+            { value: USER_STATUS.ENABLED, label: USER_STATUS_NAMES.enabled },
+            { value: USER_STATUS.DISABLED, label: USER_STATUS_NAMES.disabled },
           ]"
         />
         <n-button
@@ -156,7 +156,7 @@ function asUser(row: ProRow): UserDto {
           :bordered="false"
           :type="asUser(row).status === USER_STATUS.ENABLED ? 'success' : 'error'"
         >
-          {{ asUser(row).status === USER_STATUS.ENABLED ? '启用' : '停用' }}
+          {{ USER_STATUS_NAMES[asUser(row).status] }}
         </n-tag>
       </template>
       <template #actions="{ row }">

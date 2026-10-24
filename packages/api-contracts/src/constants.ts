@@ -14,6 +14,11 @@ export const USER_STATUS = {
 
 export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
 
+export const USER_STATUS_NAMES: Record<UserStatus, string> = {
+  enabled: '启用',
+  disabled: '停用',
+};
+
 /** 操作日志模块（8 个，封闭集合；日志表 module 用 varchar，取值唯一来源在此） */
 export const LOG_MODULES = {
   AUTH: 'auth',

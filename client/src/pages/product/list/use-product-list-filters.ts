@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/vue-query';
+import { PRODUCT_STATUS } from '@butler/api-contracts';
 import { catalogApi } from '@/api/catalog';
 import { optionalText, pageParams } from '@/utils/list-query';
 import { ALL_CATEGORY, UNCATEGORIZED } from '../category/category-tree-options';
@@ -85,7 +86,7 @@ export function useProductListFilters(resetPage: () => void) {
       uncategorized: uncategorized.value || undefined,
       brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,
       stock: stock.value === ALL_STOCK ? undefined : stock.value,
-      status: hideDisabled.value ? ('enabled' as const) : undefined,
+      status: hideDisabled.value ? PRODUCT_STATUS.ENABLED : undefined,
     };
   }
 
