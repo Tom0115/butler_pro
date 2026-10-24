@@ -49,10 +49,6 @@ export const SALES_INVOICE_STATUSES = {
 
 export type SalesInvoiceStatus = (typeof SALES_INVOICE_STATUSES)[keyof typeof SALES_INVOICE_STATUSES];
 
-export const SALES_INVOICE_STATUS_NAMES: Record<SalesInvoiceStatus, string> = {
-  none: '未开票',
-  invoiced: '已开票',
-};
 
 const amount = moneySchema;
 

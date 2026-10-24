@@ -15,12 +15,6 @@ export const BRAND_STATUS = {
 
 export type BrandStatus = (typeof BRAND_STATUS)[keyof typeof BRAND_STATUS];
 
-/** 品牌状态中文映射（前端展示用） */
-export const BRAND_STATUS_NAMES: Record<BrandStatus, string> = {
-  enabled: '启用',
-  disabled: '停用',
-};
-
 // ---------------- DTO（读） ----------------
 
 export const BrandDtoSchema = z.object({

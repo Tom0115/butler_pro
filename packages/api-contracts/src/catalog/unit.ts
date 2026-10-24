@@ -15,12 +15,6 @@ export const UNIT_STATUS = {
 
 export type UnitStatus = (typeof UNIT_STATUS)[keyof typeof UNIT_STATUS];
 
-/** 单位状态中文映射（前端展示用） */
-export const UNIT_STATUS_NAMES: Record<UnitStatus, string> = {
-  enabled: '启用',
-  disabled: '停用',
-};
-
 // ---------------- DTO（读） ----------------
 
 export const UnitDtoSchema = z.object({
