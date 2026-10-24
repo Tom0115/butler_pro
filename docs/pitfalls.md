@@ -8,6 +8,13 @@
 
 ## 环境与工具链
 
+**103 主 e2e config 靠 testIgnore 枚举排除各族——新增带独立 config 的族忘了登记就被"裸跑"成 401 假失败（2026-10-24 client 收口验证）**
+
+- 症状：`pnpm e2e` 2 failed + 11 did not run：brand-rules b1 / write-paths w1 在 api() 首个请求就 `TypeError: Cannot read properties of null (reading 'list')`，页面快照停在登录页；58 个 pro-table 用例全绿，两族各自入口（`pnpm e2e:brand-rules` 等）单独跑也全绿
+- 根因：主 config `e2e/playwright.config.ts` 的 testIgnore 只登记了 visual/sale-search/return-flow/pos-tax 四族，当天新增的 brand-rules/write-paths 漏了——spec 被主 config 顺手捞进来跑：**没有各族 config 的 setup 工程与 storageState**（`auth.setup.ts` 不匹配 spec 文件规则，根本不会跑），baseURL 还是 5720 演示实例 → api() 从 localStorage 读不到 token，`Bearer undefined` → 401 → `data: null` → 断言炸在取字段上而非明确报"未登录"
+- 处置：testIgnore 补 `brand-rules|write-paths` 并在 config 注释里点名"新增一族必须同步登记"
+- 教训：per-directory 独立 config 的 e2e 族，主 config 的排除清单是**手工同步的死清单**；新增一族不同步登记，它就以"无登录态裸奔"混进主跑，症状伪装成业务接口假失败——比直接报错更容易误判为新代码回归
+
 **102 上游把乐观锁从「时间串」改成「version 整数」时，护栏是唯一没被 grep 到的地方（2026-10-23 P3 验收）**
 
 - 症状：`pnpm e2e:return-flow` 9 例里 c4（编辑冲正重出）连续两轮都红，`/sale/return/update` 返回 `VALIDATION_FAILED` 而不是 `OK`；而页面 GUI 手动编辑退货单完全正常
