@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
 import type { ProductDto, ProductSaveDto } from '@butler/api-contracts';
+import { ERR } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { catalogApi } from '@/api/catalog';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
@@ -294,7 +295,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       await saveAsync(values);
     } catch (err) {
       const e = err as DuplicateError;
-      if (e?.code === 'PRODUCT_DUPLICATE_SUSPECT' && e.details && editingId.value == null) {
+      if (e?.code === ERR.PRODUCT.DUPLICATE_SUSPECT && e.details && editingId.value == null) {
         confirmDuplicate(e, values, mode);
       }
       return; // 其余错误已由拦截器 toast

@@ -1,4 +1,5 @@
 import { DEFAULT_TAX_RATE } from '@butler/api-contracts';
+import { ERR } from '@butler/api-contracts';
 import type { ProRow } from '@/components/ui/pro-table';
 import type { RequestError } from '@/api/client';
 import {
@@ -111,7 +112,7 @@ export function returnCellMarks(
   filled: ReturnLine[],
 ): { marks: Record<string, string>; first: { row: number; key: string } | null } | null {
   const e = err as RequestError;
-  if (e.code !== 'VALIDATION_FAILED' || !Array.isArray(e.details)) return null;
+  if (e.code !== ERR.VALIDATION.FAILED || !Array.isArray(e.details)) return null;
   const marks: Record<string, string> = {};
   let first: { row: number; key: string } | null = null;
   for (const d of e.details as Array<{ field?: string; message?: string }>) {

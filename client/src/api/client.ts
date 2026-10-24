@@ -79,11 +79,11 @@ http.interceptors.response.use(
     }
     if (err?.code === 'ECONNABORTED') {
       toastError('请求超时，请重试');
-      return Promise.reject(new RequestError('SYSTEM_ERROR', '请求超时，请重试'));
+      return Promise.reject(new RequestError(ERR.SYSTEM.ERROR, '请求超时，请重试'));
     }
     toastError('网络异常，请检查网络后重试');
     return Promise.reject(
-      new RequestError('SYSTEM_ERROR', '网络异常，请检查网络后重试'),
+      new RequestError(ERR.SYSTEM.ERROR, '网络异常，请检查网络后重试'),
     );
   },
 );
