@@ -141,7 +141,7 @@ butler-pro/
 ## 后端分层与模块规则
 
 - **controller 永远薄**：只做路由/权限/管道解析与调用 service，零业务逻辑。
-- **一个用例 service = 一个用例聚合**，软上限约 300 行；超限按子域拆独立 service（实例：product-import=Excel 导入、product-batch=商品批量操作含移至分类/启停/删除、sale-return=退换货；品牌/单位选项归 CatalogService）。
+- **一个用例 service = 一个用例聚合**，软上限约 300 行；超限按子域拆独立 service（实例：product-import=Excel 导入、product-batch=商品批量操作含移至分类/启停/删除、sale-return=退换货；品牌/单位选项归 CatalogService；2026-10-24 sale 拆三件——sale-query=读侧（列表/详情/选项/最近价/开票清单，纯读零事务）、sale-dto=纯映射（单头/明细/开票参考投影，可单测）、sale-items=行落库映射与合计（create/update 重复映射合一），主 service 留写路径 867→495 行）。
 - **纯函数下沉**：不碰 DB 的计算/规范化/规则一律独立 `<domain>-<name>.ts`，必须可独立单测（实例：money、product-duplicate、search-text、product-sale-avg 成交均价、common/utils/order-items=单据明细防重）。
 - **领域写操作收口对称**：库存唯一入口 = inventory 服务的 `changeStock`（事务 + 行锁 + 流水）——sale / purchase / inventory / 商品导入等一律经它改库存，业务模块禁止散写 `inventories` 表（规则 B1）；往来账/收款唯一入口 = fund 服务。
 - **模块依赖方向**：模块间只通过对方 service 调用、禁止循环依赖；跨模块引用常量放对方模块独立常量文件或契约包，禁止从对方 service 文件 import；**common 不反向依赖任何 module**（只允许 type-only import）。

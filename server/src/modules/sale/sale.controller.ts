@@ -33,6 +33,7 @@ import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { SaleService } from './sale.service.js';
+import { SaleQueryService } from './sale-query.service.js';
 import { SaleHoldService } from './sale-hold.service.js';
 import { SaleReturnService } from './sale-return.service.js';
 
@@ -45,6 +46,7 @@ import { SaleReturnService } from './sale-return.service.js';
 export class SaleController {
   constructor(
     private readonly sale: SaleService,
+    private readonly saleQuery: SaleQueryService,
     private readonly hold: SaleHoldService,
     private readonly saleReturn: SaleReturnService,
   ) {}
@@ -52,14 +54,14 @@ export class SaleController {
   @Post('list')
   @RequirePermissions('sale.pos')
   salesList(@Body(new ZodValidationPipe(SalesListQuerySchema)) query: SalesListQuery) {
-    return this.sale.list(query);
+    return this.saleQuery.list(query);
   }
 
   // 开单人选项（业务员筛选）：数据来自单据本身，读侧随列表走 sale.pos
   @Post('creator-options')
   @RequirePermissions('sale.pos')
   salesCreatorOptions() {
-    return this.sale.creatorOptions();
+    return this.saleQuery.creatorOptions();
   }
 
   // 最近成交价参考（开单单价格下拉，3.2）：读侧随开单走 sale.pos；消费的是售价非成本，无 cost 过滤
@@ -69,13 +71,13 @@ export class SaleController {
   saleLastPrice(
     @Body(new ZodValidationPipe(SaleLastPriceQuerySchema)) query: SaleLastPriceQuery,
   ) {
-    return this.sale.lastPrice(query);
+    return this.saleQuery.lastPrice(query);
   }
 
   @Post('detail')
   @RequirePermissions('sale.pos')
   salesDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.sale.detail(dto.id);
+    return this.saleQuery.detail(dto.id);
   }
 
   // 幂等保护（2026-10-21 审计加固）：开单是"会产生库存流水与应收"的写操作，
@@ -160,7 +162,7 @@ export class SaleController {
   @Post('invoice-sheet')
   @RequirePermissions('sale.pos')
   salesInvoiceSheet(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.sale.invoiceSheet(dto.id);
+    return this.saleQuery.invoiceSheet(dto.id);
   }
 
   // 标记已打印（2026-10-07 送货单打印状态）：随打印动作，店员可打（与开单/编辑同权）
