@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
+import { nameField } from '../name-field.js';
 
 // ---------------------------------------------------------------------------
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）
@@ -25,7 +26,7 @@ export const BRAND_STATUS_NAMES: Record<BrandStatus, string> = {
 export const BrandDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
-  status: z.enum(['enabled', 'disabled']),
+  status: z.enum([BRAND_STATUS.ENABLED, BRAND_STATUS.DISABLED]),
   remark: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -38,7 +39,7 @@ export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 // ---------------- 查询 ----------------
 
 export const BrandListQuerySchema = z.object({
-  keyword: z.string().optional(),
+  keyword: z.string().max(100).optional(),
 });
 
 export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
@@ -46,8 +47,8 @@ export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 // ---------------- 保存 ----------------
 
 export const BrandSaveSchema = z.object({
-  // trim 防前后空格重档；大小写不同变体的重档由服务层忽略大小写预检拦截
-  name: z.string().trim().min(1, '请输入品牌名称').max(50),
+  // 名域工厂：剥不可见字符 + trim 防重档（大小写变体的重档由服务层忽略大小写预检拦截）
+  name: nameField('品牌', 50),
   /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
   status: z.enum(['enabled', 'disabled']).optional(),
   remark: z.string().max(200).optional(),
@@ -62,7 +63,7 @@ export type BrandUpdateDto = z.infer<typeof BrandUpdateSchema>;
 // ---------------- 品牌联想随手建（录商品表单） ----------------
 
 export const BrandEnsureSchema = z.object({
-  name: z.string().trim().min(1, '请输入品牌名称').max(50),
+  name: nameField('品牌', 50),
 });
 
 export type BrandEnsureDto = z.infer<typeof BrandEnsureSchema>;
@@ -99,11 +100,9 @@ export const brandContracts = {
    *  返回全量（含停用，item 带 status）——停用品牌由前端灰显过滤，
    *  保证编辑"已挂停用品牌"的商品时选项不缺失、表单不被误清 */
   brandOptions: defineEndpoint('POST', '/product/brand/options', {
-    body: z.object({ keyword: z.string().optional() }),
+    body: z.object({ keyword: z.string().max(100).optional() }),
     response: z.object({
-      list: z.array(
-        z.object({ id: z.number(), name: z.string(), status: z.enum(['enabled', 'disabled']) }),
-      ),
+      list: z.array(BrandDtoSchema.pick({ id: true, name: true, status: true })),
     }),
   }),
   brandEnsure: defineEndpoint('POST', '/product/brand/ensure', {

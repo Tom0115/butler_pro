@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
+import { nameField } from '../name-field.js';
 
 // ---------------------------------------------------------------------------
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍，2026-09-24）
@@ -25,7 +26,7 @@ export const UNIT_STATUS_NAMES: Record<UnitStatus, string> = {
 export const UnitDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
-  status: z.enum(['enabled', 'disabled']),
+  status: z.enum([UNIT_STATUS.ENABLED, UNIT_STATUS.DISABLED]),
   createdAt: z.string(),
 });
 
@@ -37,7 +38,7 @@ export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 // ---------------- 查询 ----------------
 
 export const UnitListQuerySchema = z.object({
-  keyword: z.string().optional(),
+  keyword: z.string().max(100).optional(),
 });
 
 export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
@@ -46,7 +47,7 @@ export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
 
 // trim 防前后空格重档；大小写变体（kg/KG）由服务层忽略大小写预检拦截
 export const UnitSaveSchema = z.object({
-  name: z.string().trim().min(1, '请输入单位名称').max(20),
+  name: nameField('单位', 20),
   /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
   status: z.enum(['enabled', 'disabled']).optional(),
 });
