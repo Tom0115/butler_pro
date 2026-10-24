@@ -4,6 +4,14 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# 主动通知链路（2026-10-24）：告警规则评估结果转发给同栈的 Alertmanager 推送
+# （邮件/群机器人,配置见 deploy/observability/alertmanager/alertmanager.yml）。
+# Alertmanager 未起或占位未填时,告警仍在 Prometheus 状态页可见,只是不推送。
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
 rule_files:
   - /etc/prometheus/alerts.yml
 

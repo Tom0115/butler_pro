@@ -127,6 +127,25 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # Alertmanager（主动通知,2026-10-24 就绪编排）：把 Prometheus 评估出的告警
+  # 主动推送出去（邮件/群机器人）。启用步骤见 deploy/observability/alertmanager/
+  # alertmanager.yml 头部注释（填两处占位）与 DEPLOY.md「主动通知」段。
+  # 未填占位时它照常运行——通知发不出去（SMTP 拨号失败仅记日志）,与"只评估
+  # 不推送"的暂缓状态等价,但链路已就位、Prometheus 侧零改动。
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    profiles: ['observability']
+    volumes:
+      - ./deploy/observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertdata:/alertmanager
+    ports:
+      # 只绑本机：告警配置含渠道凭据,不对外暴露
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   grafana:
     image: grafana/grafana:11.5.0
     profiles: ['observability']
@@ -186,3 +205,4 @@ volumes:
   promdata:
   grafanadata:
   lokidata:
+  alertdata:
