@@ -1,0 +1,152 @@
+import { useMutation, useQueryClient } from '@tanstack/vue-query';
+import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
+import {
+  PRODUCT_STATUS,
+  PRODUCT_STATUS_NAMES,
+  type ProductBatchCategoryDto,
+  type ProductBatchIdsDto,
+  type ProductBatchStatusDto,
+} from '@butler/api-contracts';
+import { productApi } from '@/api/product';
+import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+
+/** 批量操作菜单项的 key（改价是单品行内操作，不在批量菜单） */
+type BatchActionKey = 'move-to-category' | 'enable' | 'disable' | 'delete';
+
+/** 商品列表批量操作层（商品列表 2026-10-24 拆分）：移至分类 / 启用停用 / 删除
+ *
+ * selectedKeys 归页面（v-model:selected-keys 绑定在 ProTable 上），本层只读不持所有权——
+ * 三个批量动作成功后统一清空多选（afterBatch），这是页面对勾选态的唯一写入口径。
+ */
+export function useProductBatchActions(selectedKeys: Ref<number[]>) {
+  const queryClient = useQueryClient();
+
+  const selectedCount = computed(() => selectedKeys.value.length);
+  const selectedIds = (): number[] => selectedKeys.value;
+
+  // 三个批量动作成功后的统一收尾：清多选 + 刷新商品域查询
+  function afterBatch() {
+    selectedKeys.value = [];
+    void queryClient.invalidateQueries({ queryKey: ['product'] });
+  }
+
+  const batchActions = computed<Array<DropdownOption | DropdownDividerOption>>(() => [
+    { label: '移至分类', key: 'move-to-category', disabled: !selectedCount.value },
+    {
+      label: '启用 / 停用',
+      key: 'status',
+      disabled: !selectedCount.value,
+      children: [
+        { label: PRODUCT_STATUS_NAMES.enabled, key: 'enable', disabled: !selectedCount.value },
+        { label: PRODUCT_STATUS_NAMES.disabled, key: 'disable', disabled: !selectedCount.value },
+      ],
+    },
+    { type: 'divider', key: 'divider' },
+    { label: '删除', key: 'delete', disabled: !selectedCount.value },
+  ]);
+
+  // ---- 移至分类：弹窗选目标分类 / 移至未分类 ----
+  const batchOpen = ref(false);
+  const batchIds = ref<number[]>([]);
+  const batchTarget = ref<number[] | null>(null);
+  const batchToUncategorized = ref(false);
+
+  function openBatchCategory(ids: number[]) {
+    batchIds.value = ids;
+    batchTarget.value = null;
+    batchToUncategorized.value = false;
+    batchOpen.value = true;
+  }
+
+  const { mutate: batchCategoryMutate, isPending: batching } = useMutation({
+    mutationFn: (input: ProductBatchCategoryDto) => productApi.productBatchCategory(input),
+    onSuccess: (r, input) => {
+      toastSuccess(
+        `已将 ${r.updated} 个商品移至${input.categoryId == null ? '未分类' : '目标分类'}`,
+      );
+      batchOpen.value = false;
+      afterBatch();
+    },
+  });
+
+  function confirmBatchCategory(): boolean {
+    const targetId = batchToUncategorized.value
+      ? null
+      : batchTarget.value?.length
+        ? batchTarget.value[batchTarget.value.length - 1]
+        : undefined;
+    if (targetId === undefined) {
+      toastWarning('请选择目标分类，或勾选"移至未分类"');
+      return false; // 弹窗保持
+    }
+    batchCategoryMutate({ ids: batchIds.value, categoryId: targetId });
+    return true;
+  }
+
+  // ---- 启用 / 停用：可逆操作，不弹确认 ----
+  const { mutate: batchStatusMutate } = useMutation({
+    mutationFn: (input: ProductBatchStatusDto) => productApi.productBatchStatus(input),
+    onSuccess: (r, input) => {
+      toastSuccess(`已${PRODUCT_STATUS_NAMES[input.status]} ${r.updated} 个商品`);
+      afterBatch();
+    },
+  });
+
+  // ---- 删除：确认后提交；有流水/库存的商品由服务端按 D2 跳过并回报 ----
+  const { mutate: batchDeleteMutate } = useMutation({
+    mutationFn: (input: ProductBatchIdsDto) => productApi.productBatchDelete(input),
+    onSuccess: (r) => {
+      if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个商品`);
+      if (r.skipped.length) {
+        const names = r.skipped
+          .slice(0, 3)
+          .map((s) => s.name)
+          .join('、');
+        const more = r.skipped.length > 3 ? ` 等 ${r.skipped.length} 个商品` : '';
+        toastWarning(`${names}${more}有出入库流水或库存，未删除；可改为停用`);
+      }
+      afterBatch();
+    },
+  });
+
+  function confirmBatchDelete(ids: number[]) {
+    dialog.warning({
+      title: '批量删除商品',
+      content: `确定删除已选的 ${ids.length} 个商品？有出入库流水或库存的商品会被跳过。`,
+      positiveText: '删除',
+      negativeText: '取消',
+      onPositiveClick: () => batchDeleteMutate({ ids }),
+    });
+  }
+
+  function onBatchAction(key: string | number) {
+    const ids = selectedIds();
+    if (!ids.length) return;
+    switch (key as BatchActionKey) {
+      case 'move-to-category':
+        openBatchCategory(ids);
+        break;
+      case 'enable':
+        batchStatusMutate({ ids, status: PRODUCT_STATUS.ENABLED });
+        break;
+      case 'disable':
+        batchStatusMutate({ ids, status: PRODUCT_STATUS.DISABLED });
+        break;
+      case 'delete':
+        confirmBatchDelete(ids);
+        break;
+    }
+  }
+
+  return {
+    selectedCount,
+    batchActions,
+    batchOpen,
+    batchIds,
+    batchTarget,
+    batchToUncategorized,
+    batching,
+    confirmBatchCategory,
+    onBatchAction,
+  };
+}

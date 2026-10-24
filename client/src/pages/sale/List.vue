@@ -5,184 +5,61 @@ defineOptions({ name: 'SaleList' });
 import ListShell from '@/components/shells/ListShell.vue';
 import SearchBar from '@/components/ui/SearchBar.vue';
 import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
-import {
-  NButton,
-  NCheckbox,
-  NSelect,
-  NTag,
-} from 'naive-ui';
-import type { DropdownOption } from 'naive-ui';
-import { h } from 'vue';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import {
-  PAGE_SIZE_MAX,
-  SALES_ORDER_STATUS_NAMES,
-  type SalesOrderDto,
-  type SalesListQuery,
-} from '@butler/api-contracts';
+import { NButton, NCheckbox, NSelect, NTag } from 'naive-ui';
+import { useQuery } from '@tanstack/vue-query';
+import { PAGE_SIZE_MAX } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
-import type { ProColumn, ProRow } from '@/components/ui/pro-table';
+import type { ProRow } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import RowActions from '@/components/ui/RowActions.vue';
 import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
 import { usePagination } from '@/composables/use-pagination';
-import {
-  DATE_SHORTCUT_OPTIONS,
-  useDateWindow,
-  type DateShortcut,
-} from '@/composables/use-date-shortcuts';
-import { confirmWithReason } from '@/composables/confirm-with-reason';
-import { usePermission } from '@/composables/use-permission';
+import { DATE_SHORTCUT_OPTIONS } from '@/composables/use-date-shortcuts';
 import { toastSuccess, toastWarning } from '@/api/toast';
-import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
-import { markSalePrinted } from '@/utils/print/mark-printed';
-import { money } from '@/utils/format';
-import { sumText } from '@/utils/money';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
-import { SALES_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-color';
 import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
 import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
-import { dateWindowParams, optionalText, pageParams } from '@/utils/list-query';
 import OrderItemsPane from './panes/OrderItemsPane.vue';
+import { useSaleListFilters } from './list/use-sale-list-filters';
+import { useSaleListActions } from './list/use-sale-list-actions';
+import {
+  exportCellText,
+  invoiceViewOf,
+  saleListColumns,
+  statusViewOf,
+} from './list/sale-list-columns';
 
 /** 销售单列表（3.2）：作废仅管理员 */
 const router = useRouter();
 const route = useRoute();
-const queryClient = useQueryClient();
-const { has } = usePermission();
-const canVoid = has('sale.void');
-
-const hideCancelled = ref(true);
-const keyword = ref('');
-// 日期窗口（2026-10-06 布局定稿；2026-10-09 抽共用 composable/退货列表同形态）：
-// 快捷下拉 ↔ 日期选择器双向联动——dateRange 单数据源，快捷选中态由区间反推；
-// 日期即改即查（对账高频窗口不进表单草稿）——本页在联动后接 applyDate
-const { dateRange, shortcut, onShortcut: setShortcut, onDateRange: setDateRange, reset: resetDateWindow } =
-  useDateWindow('thisMonth');
-function onShortcut(v: DateShortcut) {
-  setShortcut(v);
-  applyDate();
-}
-function onDateRange(v: [string, string] | null) {
-  setDateRange(v);
-  applyDate();
-}
-// 日期即改即查（2026-10-06 用户定稿）：日期是高频对账窗口，不进表单草稿——变更只补丁
-// 应用快照的日期位（其他已应用条件保持原样，不扫入半填草稿），立即回第 1 页
-function applyDate() {
-  applied.value = { ...applied.value, dateRange: dateRange.value };
-  setPage(1);
-}
-// 开票筛选（C8 开票参考）：全部 / 未开票 / 已开票。
-// 筛选下拉"无筛选"态惯例（2026-10-07 用户定稿）：显式"全部"选项（value 'all'，
-// formSnapshot 出口折叠为 undefined），不用"不限"占位符 + clearable——空态语义
-// 可见可点击；客户曾按"远程搜索型例外"走占位 + 清除，2026-10-09 用户点名回归显式
-// "全部"选项（CustomerSelect allOption 置顶哨兵，选中 = null 不筛，搜索时随过滤显隐）
-const invoiceFilter = ref<string | 'all'>('all');
-// 筛选展开态页面持有（行为归组件、布局归页面：SearchBar 只出开关，展开区本页渲染）
-const advOpen = ref(false);
-const invoiceFilterOptions = [
-  { label: '全部', value: 'all' },
-  { label: '已开票', value: 'invoiced' },
-  { label: '未开票', value: 'none' },
-];
-// 打印状态筛选（2026-10-07）：送货单"未打印"清单——显式"全部"选项惯例；选项值用字符串
-// 哨兵（naive Select 值域不含 boolean），快照出口折叠为布尔
-const PRINT_FILTER_OPTIONS = [
-  { label: '全部', value: 'all' },
-  { label: '已打印', value: 'yes' },
-  { label: '未打印', value: 'no' },
-];
-const printedFilter = ref<'all' | 'yes' | 'no'>('all');
-
-// 折叠区结构化筛选（2026-10-07 终版：客户/商品名称/商品编号/规格型号/业务员/状态/开票/打印）：
-// 客户精确（CustomerSelect 领域组件，includeDisabled——对账要能选到停用的存量往来客户）；
-// 商品名称/编号/规格文本模糊走明细行子查询（快照优先、历史空快照回退档案值）。
-// 以上全部为**草稿**——表单模式：填条件不触发查询，点"查询"一次性应用
-const filterCustomerId = ref<number | null>(null);
-const filterCreatorId = ref<number | 'all'>('all');
-const { data: creatorOptionsData } = useQuery({
-  queryKey: ['sale', 'creator-options'],
-  queryFn: () => salesApi.salesCreatorOptions(),
-});
-const creatorOptions = computed(() => [
-  { label: '全部', value: 'all' },
-  ...(creatorOptionsData.value?.list ?? []).map((c) => ({ label: c.name, value: c.id })),
-]);
-
-// ---- 表单模式：草稿层（控件绑定）→ 应用快照（唯一进 queryKey 的筛选事实）----
-// 查询 = 草稿拷贝进快照 + 回第 1 页；清空 = 草稿全部回默认并立即应用（清空即生效）；
-// 徽标从快照算（显示列表真被什么筛着，不显示填到一半的草稿）；日期例外即改即查（见 applyDate）
-function formSnapshot() {
-  return {
-    keyword: keyword.value.trim(),
-    hideCancelled: hideCancelled.value,
-    customerId: filterCustomerId.value,
-    creatorId: filterCreatorId.value === 'all' ? undefined : filterCreatorId.value,
-    invoiceFilter: invoiceFilter.value === 'all' ? undefined : invoiceFilter.value,
-    printed: printedFilter.value === 'all' ? undefined : printedFilter.value === 'yes',
-  };
-}
-function snapshot() {
-  return { ...formSnapshot(), dateRange: dateRange.value };
-}
-const applied = ref(snapshot());
-function applyFilters() {
-  applied.value = snapshot();
-  setPage(1);
-}
-function clearFilters() {
-  keyword.value = '';
-  resetDateWindow();
-  hideCancelled.value = true;
-  filterCustomerId.value = null;
-  filterCreatorId.value = 'all';
-  invoiceFilter.value = 'all';
-  printedFilter.value = 'all';
-  applyFilters();
-}
-const activeCount = computed(() => {
-  const a = applied.value;
-  return [
-    // hideCancelled 不计：选中是默认视图态（非收窄条件），反选（看全部含作废）也不算"筛着"
-    a.customerId != null,
-    a.creatorId != null,
-    a.invoiceFilter != null,
-    a.printed != null,
-  ].filter(Boolean).length;
-});
-// 草稿待应用（不含日期——日期即改即查无待应用态）：筛选开关点亮提示"有条件填了还没查"
-const draftPending = computed(() => {
-  const f = formSnapshot();
-  const a = applied.value;
-  return (Object.keys(f) as Array<keyof typeof f>).some((k) => f[k] !== a[k]);
-});
-
-// 隐藏作废单据（2026-10-08 用户定稿，替代状态 select）：勾选默认态；即改即查（与日期同款）
-function onHideCancelled(v: boolean) {
-  hideCancelled.value = v;
-  applyFilters();
-}
 
 const { page, pageSize, setPage } = usePagination();
 
-// 列表查询参数（应用快照 → 契约）：列表查询与导出共用一份，防两处漂移（坑⑩同构）
-function listQueryParams(p: number, ps: number): SalesListQuery {
-  return {
-    ...pageParams(p, ps),
-    hideCancelled: applied.value.hideCancelled || undefined,
-    keyword: optionalText(applied.value.keyword),
-    customerId: applied.value.customerId ?? undefined,
-    creatorId: applied.value.creatorId ?? undefined,
-    invoiceStatus:
-      applied.value.invoiceFilter === 'none' || applied.value.invoiceFilter === 'invoiced'
-        ? (applied.value.invoiceFilter as 'none' | 'invoiced')
-        : undefined,
-    printed: applied.value.printed,
-    ...dateWindowParams(applied.value.dateRange),
-  };
-}
+// 筛选态与查询参数（草稿→快照、日期即改即查、隐废即改即查、列表/导出共用参数）
+const {
+  hideCancelled,
+  keyword,
+  invoiceFilter,
+  invoiceFilterOptions,
+  PRINT_FILTER_OPTIONS,
+  printedFilter,
+  filterCustomerId,
+  filterCreatorId,
+  creatorOptions,
+  advOpen,
+  dateRange,
+  shortcut,
+  onShortcut,
+  onDateRange,
+  onHideCancelled,
+  applied,
+  applyFilters,
+  clearFilters,
+  activeCount,
+  draftPending,
+  listQueryParams,
+} = useSaleListFilters(() => setPage(1));
 
 const listQuery = useQuery({
   queryKey: ['sale', 'list', { page, pageSize, applied }],
@@ -198,35 +75,6 @@ onMounted(() => {
     void listQuery.refetch();
   }
 });
-
-const { mutate: cancelMutate } = useMutation({
-  mutationFn: (args: { id: number; cancelReason: string | null }) => salesApi.salesCancel(args),
-  onSuccess: () => {
-    toastSuccess('已作废（库存已回滚）');
-    void queryClient.invalidateQueries({ queryKey: ['sale'] });
-    void queryClient.invalidateQueries({ queryKey: ['product'] });
-  },
-});
-
-// 作废（2026-10-10 定稿：理由恢复为可填可不填——填了随操作日志留痕，详情单头展示）
-function onCancel(id: number) {
-  confirmWithReason({
-    title: '作废销售单',
-    content: '作废后整单回滚库存，不可恢复。',
-    placeholder: '作废理由（可不填）',
-    okText: '确认作废',
-    required: false,
-    onConfirm: (reason) =>
-      new Promise<void>((resolve, reject) => {
-        cancelMutate({ id, cancelReason: reason || null }, { onSuccess: () => resolve(), onError: reject });
-      }),
-  });
-}
-
-// 详情改整页（2026-09-28，原抽屉退役）：单号链接/详情按钮跳 /sale/detail/:id
-function openDetail(id: number) {
-  router.push(`/sale/detail/${id}`);
-}
 
 // 商品明细底窗（2026-10-07 定稿主从联动；2026-10-08 定稿开合与反馈全在列表行上）：
 // 行点击 = 选中该单（ProTable activeRowKey 主色浅底高亮）+ 底窗展开；再点同一行 =
@@ -256,60 +104,11 @@ watch(
   },
 );
 
-// 打印送货单：C-Lodop 在场静默送打（失败提示并降级），不在直接开打印页（降级渲染器）。
-// 两条路径都回写打印状态（意图口径，mark-printed 注释）
-async function onPrint(id: number) {
-  if (clodopAvailable()) {
-    const r = await printDeliveryViaClodop(id);
-    if (r === 'printed') {
-      toastSuccess('已发送打印');
-      markSalePrinted(id);
-      return;
-    }
-    toastWarning('C-Lodop 打印失败，已打开打印页');
-  }
-  window.open(`/sale/print/${id}`, '_blank');
-  markSalePrinted(id);
-}
-
-// 开票标记（2026-10-08 标记终版）：菜单点即生效，成功后失效销售域查询刷新列 tag 与详情
-const { mutate: invoiceMutate } = useMutation({
-  mutationFn: (args: { id: number; invoiced: boolean; expectedVersion: number }) =>
-    salesApi.salesInvoiceUpdate(args),
-  onSuccess: (d) => {
-    toastSuccess(d.invoiceStatus === 'invoiced' ? '已标记开票' : '已取消开票标记');
-    void queryClient.invalidateQueries({ queryKey: ['sale'] });
-  },
-});
-
 // ---- 导出 Excel（2026-10-08，REQUIREMENTS 3.6"列表通用导出"首个接入）----
 // 当前筛选全量（非当页）分页拉取；列跟表格可见列走（用户显隐调整即时生效，操作列
 // 除外）；金额列出数值单元格（会计在 Excel 里可直接加总），其余按列 format 文本化。
 // 分页拉全量与脚手架在 2026-10-23 收口到 use-list-export / collect-pages。
 const { exporting, tableRef, visibleColumns, runExport } = useListExport();
-// 金额列出数值：totalAmount 应收 / grossAmount 折前 / discountAmount 优惠
-const AMOUNT_KEYS = new Set(['totalAmount', 'grossAmount', 'discountAmount']);
-
-function exportCellText(
-  row: ProRow,
-  col: { key: string; format?: (row: ProRow) => string },
-): string | number {
-  const r = row as SalesOrderDto;
-  if (AMOUNT_KEYS.has(col.key)) {
-    if (col.key === 'grossAmount')
-      return Number(sumText(r.totalAmount, r.discountAmount).replace(/[^\d.-]/g, ''));
-    return Number(String(r[col.key as keyof SalesOrderDto] ?? '0'));
-  }
-  if (col.key === 'orderNo') return r.orderNo;
-  if (col.key === 'status') return statusViewOf(row).text;
-  if (col.key === 'invoiceStatus') {
-    const v = invoiceViewOf(row);
-    if (v.kind === 'invoiced') return '已开票';
-    return '未开票';
-  }
-  if (col.format) return col.format(row);
-  return String(r[col.key as keyof SalesOrderDto] ?? '');
-}
 
 async function onExport() {
   await runExport(async () => {
@@ -344,145 +143,10 @@ async function onExport() {
   });
 }
 
-// 开票 slot 取值（2026-10-08 标记终版）：未开票 灰 / 已开票 绿
-function invoiceViewOf(row: ProRow): {
-  kind: 'none' | 'invoiced';
-} {
-  const r = row as SalesOrderDto;
-  if (r.invoiceStatus === 'invoiced') return { kind: 'invoiced' };
-  return { kind: 'none' };
-}
+// 行内动作（作废/详情/打印/开票标记）与「内联高频 + 更多下拉」的列组合成
+const { openDetail, moreOptionsOf, onMoreSelect, rowActionsOf } = useSaleListActions();
 
-function statusViewOf(row: ProRow): {
-  type: StatusTone;
-  text: string;
-} {
-  const v = (row as SalesOrderDto).status;
-  return statusTag(v, SALES_STATUS_COLOR, SALES_ORDER_STATUS_NAMES);
-}
-
-// 行内动作（2026-10-10 对齐商品列表分层模式，推翻同日四键平铺）：查看/修改/打印 高频
-// 内联（顺序固定：查看、修改、打印；"编辑"更名"修改"对齐商品语义），低频（开票标记/
-// 作废）收「更多」下拉按行动态生成；作废行 = 查看/复制开单 平铺（真实动作不藏菜单）
-// 操作列「更多」下拉：已出库行 = 标记开票/取消开票标记（全义）+ 作废（仅管理员，红字
-// ——坑 56：NDropdown 选项体不吃外部 class，函数式 label 自绘节点）；作废行无菜单项
-function moreOptionsOf(row: ProRow): DropdownOption[] {
-  const r = row as SalesOrderDto;
-  if (r.status !== 'completed') return [];
-  const options: DropdownOption[] = [
-    {
-      label: r.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记开票',
-      key: 'invoice',
-    },
-  ];
-  if (canVoid) {
-    options.push({ label: () => h('span', { class: 'text-error' }, '作废'), key: 'void' });
-  }
-  return options;
-}
-
-function onMoreSelect(row: ProRow, key: string | number) {
-  if (key === 'invoice') onInvoiceToggle(row);
-  else if (key === 'void') onCancel(row.id as number);
-}
-
-function rowActionsOf(row: ProRow) {
-  const r = row as SalesOrderDto;
-  return [
-    { key: 'view', label: '查看', onClick: () => openDetail(r.id) },
-    { key: 'edit', label: '修改', show: r.canEdit, onClick: () => router.push(`/sale/pos?edit=${r.id}`) },
-    { key: 'print', label: '打印', show: r.status === 'completed', onClick: () => onPrint(r.id) },
-    {
-      key: 'copy',
-      label: '复制开单',
-      show: r.status === 'cancelled',
-      title: '按此单明细重开一张新单',
-      onClick: () => router.push(`/sale/pos?copyFrom=${r.id}`),
-    },
-  ];
-}
-
-function onInvoiceToggle(row: ProRow) {
-  const r = row as SalesOrderDto;
-  invoiceMutate({
-    id: r.id,
-    invoiced: r.invoiceStatus !== 'invoiced',
-    expectedVersion: r.version,
-  });
-}
-
-const columns = computed<ProColumn[]>(() => [
-  // 列序（2026-10-16 用户定稿）：身份三件套（单号/日期/客户）→ 钱（应收+折前/优惠）→
-  // 跟进状态（状态/开票/打印）→ 经手与便签（业务员/制单时间/备注）→ 操作。销售日期
-  // 紧跟单号：列表按日期倒序排，日期是浏览主轴
-  { key: 'orderNo', title: '单号', width: 160, slot: 'orderNo' },
-  { key: 'saleDate', title: '销售日期', width: 110 },
-  // 制单时间（2026-10-08 定稿：出库时间列退役——两态化后 completedAt ≡ createdAt 恒同刻，
-  // 展示二选一留系统事实源；completedAt 底层字段留档不删）——时间族与销售日期相邻
-  {
-    key: 'createdAt',
-    title: '制单时间',
-    width: 150,
-    defaultHidden: true,
-    format: (row) => String((row as SalesOrderDto).createdAt ?? ''),
-  },
-  {
-    key: 'customerName',
-    title: '客户',
-    width: 140,
-    format: (row) => String(row.customerName ?? '散客'),
-  },
-  // 金额三连：应收 = 折后净额（现结即实收口径，赊账计往来余额）；折前 = 应收 +
-  // 优惠（契约口径 totalAmount + discountAmount，展示层派生）；优惠 = 整单优惠存档
-  // （抹零/砍价让利）。折前/优惠默认隐藏（列面板随时开）
-  {
-    key: 'totalAmount',
-    title: '应收金额',
-    width: 110,
-    align: 'right',
-    format: (row) => money(row.totalAmount as string),
-  },
-  {
-    key: 'grossAmount',
-    title: '折前金额',
-    width: 110,
-    align: 'right',
-    defaultHidden: true,
-    format: (row) => sumText(row.totalAmount as string, row.discountAmount as string),
-  },
-  {
-    key: 'discountAmount',
-    title: '优惠金额',
-    width: 110,
-    align: 'right',
-    defaultHidden: true,
-    format: (row) => money(row.discountAmount as string),
-  },
-  { key: 'status', title: '状态', width: 90, align: 'center', slot: 'status' },
-  { key: 'invoiceStatus', title: '开票', width: 84, align: 'center', slot: 'invoiceStatus' },
-  // 打印状态（2026-10-07）：打印动作回写；编辑重出自动复位——默认隐藏，配"打印"筛选用；
-  // 展示走 slot tag（format 留给导出复用）
-  {
-    key: 'printed',
-    title: '打印',
-    width: 84,
-    align: 'center',
-    defaultHidden: true,
-    slot: 'printed',
-    format: (row) => ((row as SalesOrderDto).printed ? '已打印' : '未打印'),
-  },
-  { key: 'creatorName', title: '业务员', width: 90, defaultHidden: true },
-  { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
-  // 行内操作列（固定右侧）：内联高频 + 「更多」下拉低频，见 moreOptionsOf 注释
-  {
-    key: 'actions',
-    title: '操作',
-    width: 150,
-    align: 'center',
-    fixed: 'right',
-    slot: 'actions',
-  },
-]);
+const columns = saleListColumns;
 </script>
 
 <template>

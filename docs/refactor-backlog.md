@@ -23,12 +23,14 @@
 
 ## 2. 最终快照（`client/src`）
 
-- **规模**：188 个 `.vue`/`.ts`，25,463 行；92 个 SFC 中 **22 个超 250 有效行**（`structure.md` 拆分触发线）。
-- **超大件 top5**：`pro-table/ProTable.vue` 831（原 2091）、`sale/List.vue` 719、`product/List.vue` 713、
-  `dev/ProTableDemo.vue` 606、`sale/Return.vue` 579。TS 侧最大 `pro-table/use-table-engine.ts` 492。
+- **规模**：213 个 `.vue`/`.ts`，28,452 行（含 L2/P 系列拆分出的 hook 与单测）；92 个 SFC 中 **21 个超 250 有效行**（`structure.md` 拆分触发线）。
+- **超大件 top5**：`pro-table/ProTable.vue` 832（原 2091）、`dev/ProTableDemo.vue` 606、`sale/Return.vue` 580、
+  `sale/Pos.vue` 571、`product/List.vue` 424。TS 侧最大 `pro-table/use-table-engine.ts` 492。
   `pro-table/ColumnSettingsPanel.vue` 已于 P1–P4 拆到 **378 行**（详见 §6 末尾）。
 - **B6 成效**：Pos 1019 → 527、ReturnCreate 692 → 200、Detail 386 → 349、ReturnDetail 267 → 239、底窗 271 → 156。
-- **剩余大件属「消费者自有逻辑」**：`sale/List` / `product/List` 的大头是各自的查询/列/弹层编排，没有第二个消费者可复用，再拆只能拆出「一次性 hook」。
+- **大页拆分成效（2026-10-24）**：`sale/List.vue` 719 → **379**、`product/List.vue` 713 → **424**；两页原来标为
+  「消费者自有逻辑、再拆只能拆出一次性 hook」的判断被推翻——拆出的 hook 里 **筛选态 + 列定义 + 行/批量动作**
+  都是可测试的独立职责，且同一页内 script 段已无跨职责耦合，详见 §6 末两段。
 
 ## 3. 抽象层产出（复用入口）
 
@@ -169,6 +171,36 @@ gzip **867,014 B（32.7%）**；最大 chunk `Dashboard` 511 KB（gzip 174 KB，
 | 护栏 | `/customer`、`/product/list` 改「按固件前缀筛选后再截图」，对库新增免疫（`/inventory/records` 已如此做） | 这两条基线翻面时 |
 | 护栏 | 参与首启 `autoBaseline` 量宽的定宽列，若其内容文案会随数据/契约变化（如 `inventory/Records.vue` 的 `bizTypeName`），文案变宽即挤动弹性列 5px → 该类页优先固宽或收窄含变动文案的列（坑 70 同族） | 该列文案或枚举中文名变更时 |
 | 大件 | ~~`ColumnSettingsPanel.vue` 709 行未拆~~ → 已于 P1–P4 拆到 378 行（见下） | 已完成 |
+| 大件 | ~~`sale/List.vue` 719 行、`product/List.vue` 713 行~~ → 已拆到 379 / 424 行（见下两段） | 已完成 |
+
+**S 系列：`sale/List.vue` 拆分（2026-10-24）**，719 → **379 行**，纯移动无行为变更：
+
+| 刀 | 新文件 | 收走什么 |
+|---|---|---|
+| S1 筛选态 | `pages/sale/list/use-sale-list-filters.ts`（162 行） | 草稿层/应用快照双态（`formSnapshot`/`snapshot`/`applied`/`applyFilters`/`clearFilters`/`activeCount`/`draftPending`）、日期窗、开票/打印/客户/业务员筛选、业务员选项查询、`listQueryParams` |
+| S2 列与单元格语义 | `pages/sale/list/sale-list-columns.ts`（114 行） | 14 列定义（computed → 常量，无响应式依赖）+ `invoiceViewOf` / `statusViewOf` / `exportCellText` |
+| S2 动作 | `pages/sale/list/use-sale-list-actions.ts`（128 行） | 作废（带原因确认）、开票标记、打印（C-Lodop 检测 + 标记已打印）、行操作与「更多」菜单 |
+
+`useSaleListFilters(resetPage: () => void)` **收回调而不是 ref**——分页态归页面（`usePagination` 在页面里），传 `setPage` 本身会报 `TS2345`（`(p: number) => void` 不能赋给 `() => void`），要传 `() => setPage(1)`。
+
+**P 系列：`product/List.vue` 拆分（2026-10-24）**，713 → **424 行**，同法四刀：
+
+| 刀 | 新文件 | 收走什么 |
+|---|---|---|
+| 筛选态 | `pages/product/list/use-product-list-filters.ts`（117 行） | 草稿/应用双态、分类面板联动（`ALL_CATEGORY`/`UNCATEGORIZED`）、品牌/库存哨兵归一（`ALL_BRAND = -1`、`ALL_STOCK = 'all'`）、品牌被删后自动清回「全部」的 watch、`listQueryParams` |
+| 批量动作 | `pages/product/list/use-product-batch-actions.ts`（149 行） | 移至分类 / 启用停用 / 删除三个 mutation + 统一收尾（清多选 + invalidate `['product']`）；**`selectedKeys` 归页面，本层只读不持所有权** |
+| 行动作 | `pages/product/list/use-product-row-actions.ts`（81 行） | 删除确认、单行启停（复用批量接口、不清勾选）、「更多」菜单与 `rowActionsOf` |
+| 行内改价 | `pages/product/list/use-product-price-edit.ts`（69 行） | `mutateAsync` + `toastUndo` 撤销（首填 `from == null` 不带撤销）、价格历史查询（与详情抽屉同 queryKey 共享缓存）、`priceReference` 文案 |
+
+**验收（两页同批）**：typecheck 4/4、eslint `--max-warnings=0` 通过、`pnpm lint` PASS、`test:client` 59 passed / 14 suites、
+`pnpm e2e pro-table` **58 passed**、`pnpm e2e:visual` **23 passed**、`pnpm e2e:sale-search` **8 passed**。
+GUI 自检（销售列表）：表头 8 项、草稿输入不触发查询（`draftDidNotQuery`）、查询/清空生效、隐藏作废 0 → 20 行、行点击开明细底窗、行操作 `查看 修改 打印 更多`、「更多」= `标记开票 / 作废`、单号跳详情、合计条正常。
+GUI 自检（商品列表）：表头 10 项、草稿输入不触发查询、回车后 4 → 3 行、清空回 4 行、库存档位 `全部 / 有库存 / 零库存`、导出 `商品列表.xlsx` 17,966 B 且导入弹层不误开、导入弹层可正常打开关闭、行操作 `查看 修改 更多`、「更多」= `复制 / 停用 / 删除`、批量 `批量操作（2）` 菜单 `移至分类 / 启用停用 / 删除`、双击售价格进入编辑态（`¥5.00` → input `5.00` + popover `建档价 5.00 · 10-19 admin`）且 Esc 退出恢复、零 console 报错。
+
+**`lockWidth` 列宽硬锁（2026-10-24）**：`ProColumn` 新增 `lockWidth?: boolean`，`ProTable` 的 `applyBaseline` 跳过该列（定义宽即最终宽，用户拖宽仍优先）；
+`inventory/Records.vue` 的「类型」列改为 `{ width: 90, lockWidth: true }`。**根因**：该列不锁时参与首启内容量宽，库内出现更宽标签（`冲正` → `冲正·销售`）就从 82 涨到 87，差额被弹性列吸收、整表 5px 位移让基线反复翻面；先试过加 `minWidth: 100`，差异反而从 12,813 px 涨到 22,425 px（抬下限只是放大位移），证伪后改硬锁。属有意变更列宽算法，基线按预期重采；`e2e:visual` 连跑两轮均 23 passed。
+
+**GUI 自检的两个通用坑（写进自动化脚本前必看）**：①`search-bar-filters` 折叠区内的按钮（查询/清空）必须先点「筛选」展开，否则定位超时；②列表页行首 `td` 是序号列（`pt-lead pt-idx`），**数据列 td 比表头 th 多 2 个**（选择列 + 序号列），按 `thead th` 索引取 `td` 会整体错位——商品列表双击「售价」时错位到「单位」格，误判为"双击没进入编辑态而是开了抽屉"。
 
 ## 7. 协作协议（人机分工）
 
