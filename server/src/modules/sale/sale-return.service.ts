@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   ERR,
   INVENTORY_BIZ_TYPES,
@@ -11,7 +10,6 @@ import type {
   SaleReturnCancelDto,
   SaleReturnCreateDto,
   SaleReturnItemInput,
-  SaleReturnListQuery,
   SaleReturnUpdateDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,13 +17,14 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
-import { buildItemSearchText, splitAliasText, splitKeywords } from '../../common/utils/search-text.js';
+import { buildItemSearchText, splitAliasText } from '../../common/utils/search-text.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, neg, dec, moneyText, qtyText } from '../../common/utils/money.js';
-import { formatDateTime, formatDate, parseDate } from '../../common/utils/date.js';
-import { dateColumnWindow } from '../../common/utils/date-window.js';
+import { parseDate } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
+import { SaleReturnQueryService } from './sale-return-query.service.js';
 
 /**
  * 销售退货（REQUIREMENTS 3.2 / 5.2 / C5；灵活退货模型，列表对齐销售）：
@@ -49,28 +48,6 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  *   明细商品身份快照（行创建时点定格，档案改名不回填）
  */
 
-const returnInclude = {
-  salesOrder: { select: { orderNo: true } },
-  customer: { select: { name: true } },
-  operator: { select: { name: true } },
-  items: {
-    include: {
-      // 档案回退值（存量空快照行的展示兜底）：快照优先，档案兜底在 toDto 解析
-      product: {
-        select: {
-          name: true,
-          code: true,
-          spec: true,
-          brand: { select: { name: true } },
-          unit: { select: { name: true } },
-        },
-      },
-    },
-    orderBy: { id: 'asc' as const },
-  },
-} satisfies Prisma.SaleReturnOrderInclude;
-
-type ReturnRow = Prisma.SaleReturnOrderGetPayload<{ include: typeof returnInclude }>;
 
 /** 退货行（create/update 单源构建产物；金额/税额/数量/单价为 canonical 两位文本） */
 interface ReturnLine {
@@ -101,112 +78,9 @@ export class SaleReturnService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
+    private readonly querySvc: SaleReturnQueryService,
   ) {}
 
-  async list(query: SaleReturnListQuery) {
-    // salesOrderId 精确（超退追溯）+ 折叠区结构化筛选（客户精确/经办人/打印状态）——AND
-    // 组合；退货日期窗（returnDate 是 @db.Date 纯日期列与销售 saleDate 同口径）
-    const returnDateRange = dateColumnWindow(query.dateFrom, query.dateTo);
-    const base = {
-      ...(query.salesOrderId != null ? { salesOrderId: BigInt(query.salesOrderId) } : {}),
-      ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
-      ...(query.operatorId != null ? { operatorId: BigInt(query.operatorId) } : {}),
-      ...(query.printed != null ? { printed: query.printed } : {}),
-      ...(query.hideCancelled ? { status: { not: 'cancelled' as const } } : {}),
-      ...(returnDateRange ? { returnDate: returnDateRange } : {}),
-    };
-    // 整单全文检索（2026-10-10 对齐销售列表）：空格分词多词 AND，每词命中 = 单头
-    //（退货单号/客户/原销售单号）OR 明细（行级 searchText 当时形态 + 档案 searchText
-    // 现在形态，含拼音首字母）——同单全词满足（跨词可跨行）。明细维度走两段式反查拿
-    // 词命中单 id 集（IN 形状吃 trgm GIN）；极宽词降级 Prisma some 形状（慢而正确）
-    let where: Prisma.SaleReturnOrderWhereInput = base;
-    const words = query.keyword?.trim() ? splitKeywords(query.keyword) : [];
-    if (words.length > 0) {
-      const perWord = await Promise.all(
-        words.map(async (w) => {
-          const headerArm: Prisma.SaleReturnOrderWhereInput = {
-            OR: [
-              // 词经 splitKeywords 已统一小写，单头字段存原大小写（TH…）——contains
-              // 必须 insensitive（形态归一后的跨形态比较要显式声明，坑 55 同族）
-              { returnNo: { contains: w, mode: 'insensitive' } },
-              { customer: { name: { contains: w, mode: 'insensitive' } } },
-              { salesOrder: { orderNo: { contains: w, mode: 'insensitive' } } },
-            ],
-          };
-          const ids = await this.productReturnIds([w]);
-          const itemArm: Prisma.SaleReturnOrderWhereInput =
-            ids === null ? this.productFallbackWhere([w]) : { id: { in: ids } };
-          return { OR: [headerArm, itemArm] } satisfies Prisma.SaleReturnOrderWhereInput;
-        }),
-      );
-      where = { AND: [base, ...perWord] };
-    }
-    const [rows, total, agg] = await Promise.all([
-      this.prisma.saleReturnOrder.findMany({
-        where,
-        include: returnInclude,
-        orderBy: { id: 'desc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      this.prisma.saleReturnOrder.count({ where }),
-      // 表尾合计（当前筛选全量，非当前页）：单数 / 退款金额
-      this.prisma.saleReturnOrder.aggregate({ where, _sum: { returnAmount: true } }),
-    ]);
-    return {
-      list: rows.map((r) => this.toDto(r)),
-      total,
-      totals: [
-        { label: '单数', value: String(total) },
-        { label: '退款金额', value: moneyText(agg._sum.returnAmount ?? '0') },
-      ],
-    };
-  }
-
-  /** 商品关键词反查（两段式第一段，与销售列表同构）：INTERSECT(每词 UNION(行级支,
-   *  档案支))——每支单字段 LIKE 才能吃 trgm GIN。命中语义"同单包含全部词"；返回
-   *  null = 命中单过多（IN 列表失真），调用方降级 */
-  private async productReturnIds(words: string[]): Promise<bigint[] | null> {
-    const TOO_MANY = 20000;
-    const arms = words.map((w) => {
-      const like = `%${w}%`;
-      return Prisma.sql`(
-        SELECT return_order_id FROM sale_return_items WHERE search_text LIKE ${like}
-        UNION
-        SELECT i.return_order_id FROM sale_return_items i
-        JOIN products p ON p.id = i.product_id WHERE p.search_text LIKE ${like}
-      )`;
-    });
-    let combined = arms[0]!;
-    for (let k = 1; k < arms.length; k++) combined = Prisma.sql`${combined} INTERSECT ${arms[k]}`;
-    const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
-      Prisma.sql`SELECT DISTINCT return_order_id AS id FROM (${combined}) t`,
-    );
-    return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
-  }
-
-  /** 降级路径（极宽词）：Prisma some 形状，同行逐词跨路 OR——语义与反查版一致仅收窄到
-   *  同行（退化场景差异可忽略），慢而正确 */
-  private productFallbackWhere(words: string[]): Prisma.SaleReturnOrderWhereInput {
-    return {
-      items: {
-        some: {
-          AND: words.map((w) => ({
-            OR: [{ searchText: { contains: w } }, { product: { searchText: { contains: w } } }],
-          })),
-        },
-      },
-    };
-  }
-
-  async detail(id: number) {
-    const row = await this.prisma.saleReturnOrder.findUnique({
-      where: { id: BigInt(id) },
-      include: returnInclude,
-    });
-    if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
-    return this.toDto(row);
-  }
 
   /** 退货行构建（create/update 单源，对齐销售 buildLines）：自定义行名称必填（字段级
    *  错误带 items.N 下标供前端格标记）；身份快照 + 行级 searchText 行创建时点定格
@@ -595,7 +469,7 @@ export class SaleReturnService {
       },
       ip,
     });
-    return this.detail(dto.id);
+    return this.querySvc.detail(dto.id);
   }
 
   /** 超退提示（advisory）：返回超出余量商品的一句话摘要；null = 无超退。已退仅计
@@ -702,16 +576,6 @@ export class SaleReturnService {
     return { success: true as const };
   }
 
-  /** 退货经办人选项（筛选用，2026-10-09）：退货单经办人去重——数据来自单据本身，
-   *  无需系统用户管理权限，且天然只列真正办过退货的人（与销售 creator-options 同模式） */
-  async operatorOptions() {
-    const rows = await this.prisma.saleReturnOrder.findMany({
-      distinct: ['operatorId'],
-      select: { operator: { select: { id: true, name: true } } },
-      orderBy: { operatorId: 'asc' },
-    });
-    return { list: rows.map((r) => ({ id: Number(r.operator.id), name: r.operator.name })) };
-  }
 
   /** 标记凭证已打印（2026-10-09，与销售 mark-printed 同口径）：开打印页即回写（浏览器
    *  打印无回执按意图口径）；幂等；作废单不可标记。单布尔位无并发危害（与销售同判），
@@ -731,56 +595,9 @@ export class SaleReturnService {
         data: { printed: true },
       });
     }
-    return this.toDto({ ...row, printed: true });
+    return saleReturnToDto({ ...row, printed: true });
   }
 
-  private toDto(row: ReturnRow) {
-    return {
-      id: Number(row.id),
-      returnNo: row.returnNo,
-      salesOrderId: row.salesOrderId != null ? Number(row.salesOrderId) : null,
-      salesOrderNo: row.salesOrder?.orderNo ?? null,
-      customerId: row.customerId != null ? Number(row.customerId) : null,
-      customerName: row.customer?.name ?? null,
-      status: row.status,
-      // 结算方式（2026-10-13 资金往来回归）：赊账退货冲减客户往来余额
-      settlement: row.settlement,
-      returnAmount: moneyText(row.returnAmount),
-      returnDate: formatDate(row.returnDate),
-      printed: row.printed,
-      remark: row.remark,
-      operatorName: row.operator.name,
-      createdAt: formatDateTime(row.createdAt),
-      // 作废原因（cancelled 单展示用，2026-10-10 理由恢复可选填）
-      cancelReason: row.cancelReason,
-      // 编辑冲正重出的乐观锁版本（B3）+ 编辑开关（铁律 10：未作废随时可改）
-      updatedAt: formatDateTime(row.updatedAt),
-      // 并发令牌原样下发（不格式化）：前端编辑时回传，服务端 CAS 比较
-      version: row.version,
-      canCancel: row.status === 'completed',
-      canEdit: row.status === 'completed',
-      items: row.items.map((i) => ({
-        id: Number(i.id),
-        // null = 自定义行（只退钱不动库存）
-        productId: i.productId != null ? Number(i.productId) : null,
-        // 快照优先，存量空快照回退当前档案值（展示兜底，不回填数据）；自定义行 = 手打名称
-        productName: i.productName ?? i.product?.name ?? '',
-        productCode: i.productCode ?? i.product?.code ?? null,
-        brand: i.brandName ?? i.product?.brand?.name ?? null,
-        spec: i.spec ?? i.product?.spec ?? null,
-        unitName: i.unitName ?? i.product?.unit?.name ?? null,
-        qty: qtyText(i.qty),
-        unitPrice: moneyText(i.unitPrice),
-        // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
-        discountRate: Number(i.discountRate),
-        amount: moneyText(i.amount),
-        // 行备注（对齐销售明细行备注）
-        remark: i.remark,
-        taxRate: Number(i.taxRate),
-        taxAmount: moneyText(i.taxAmount),
-      })),
-    };
-  }
 }
 
 

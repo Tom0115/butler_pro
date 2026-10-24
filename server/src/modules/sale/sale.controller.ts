@@ -36,6 +36,7 @@ import { SaleService } from './sale.service.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { SaleHoldService } from './sale-hold.service.js';
 import { SaleReturnService } from './sale-return.service.js';
+import { SaleReturnQueryService } from './sale-return-query.service.js';
 
 /**
  * 销售端点（3.2）：
@@ -49,6 +50,7 @@ export class SaleController {
     private readonly saleQuery: SaleQueryService,
     private readonly hold: SaleHoldService,
     private readonly saleReturn: SaleReturnService,
+    private readonly saleReturnQuery: SaleReturnQueryService,
   ) {}
 
   @Post('list')
@@ -179,13 +181,13 @@ export class SaleController {
   saleReturnList(
     @Body(new ZodValidationPipe(SaleReturnListQuerySchema)) query: SaleReturnListQuery,
   ) {
-    return this.saleReturn.list(query);
+    return this.saleReturnQuery.list(query);
   }
 
   @Post('return/detail')
   @RequirePermissions('sale.pos')
   saleReturnDetail(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
-    return this.saleReturn.detail(dto.id);
+    return this.saleReturnQuery.detail(dto.id);
   }
 
   @Post('return/create')
@@ -224,7 +226,7 @@ export class SaleController {
   @Post('return/operator-options')
   @RequirePermissions('sale.pos')
   saleReturnOperatorOptions() {
-    return this.saleReturn.operatorOptions();
+    return this.saleReturnQuery.operatorOptions();
   }
 
   // 标记凭证已打印（2026-10-09）：随打印动作，店员可打（与销售 mark-printed 同权）
