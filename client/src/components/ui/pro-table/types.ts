@@ -114,6 +114,11 @@ export interface ProColumn {
   title: string;
   // 列宽：数字按 px，字符串原样（如 '15%'）；未给 width 的列均分剩余空间
   width?: number | string;
+  // 定义宽即最终宽：该列不参与首启基线量宽（autoBaseline），恒用 width 声明值。
+  // 用于取值是有限枚举、但枚举集合会随业务扩张的列（类型/状态类）——这类列一旦按内容
+  // 量宽，库里新出现一个更宽的标签就会改变列宽，差额被弹性列吸收，整表列分隔线随之位移，
+  // 像素基线反复翻面（坑 70 根治法）。用户拖宽仍优先（覆盖值不受影响）
+  lockWidth?: boolean;
   align?: 'left' | 'center' | 'right';
 
   // ---- 展示行为（display 生效；format/slot/weakWhen 两形态通用）----

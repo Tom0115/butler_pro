@@ -52,7 +52,11 @@ const columns: ProColumn[] = [
   { key: 'spec', title: '规格型号', width: 200, minWidth: 110, format: (row) => String((row as InventoryRecordDto).spec ?? '') },
   { key: 'changeQty', title: '变动数量', width: 90, align: 'right', slot: 'changeQty' },
   { key: 'afterQty', title: '结存', width: 90, align: 'right' },
-  { key: 'bizTypeName', title: '类型', width: 90, align: 'center' },
+  // 类型列锁宽（坑 70 根治）：首启基线会按内容量宽定宽列，而本列是有限枚举
+  // （冲正·销售 / 冲正·退货 / 销售退回 / 采购入库……）。库里新出现一个更宽的标签就把量宽
+  // 从 82 撑到 87，差额被弹性列（商品名称）吸收，整表列分隔线随之左移 5px、像素基线反复
+  // 翻面。lockWidth 让本列恒用定义宽 90，与库里有几行、出现哪些类型标签彻底解耦
+  { key: 'bizTypeName', title: '类型', width: 90, lockWidth: true, align: 'center' },
   { key: 'customerName', title: '客户', width: 100, format: (row) => String((row as InventoryRecordDto).customerName ?? '—') },
   { key: 'remark', title: '说明', width: 220, format: (row) => String(row.remark ?? '') },
   { key: 'operatorName', title: '操作人', width: 90, format: (row) => String(row.operatorName ?? '') },

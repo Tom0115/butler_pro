@@ -146,6 +146,8 @@ export function useColumnLayout(options: {
         const entries: Record<string, number> = {};
         for (const col of columns.value) {
           if (col.width == null || col.width === '') continue;
+          // lockWidth：定义宽即最终宽，不参与量宽（有限枚举列，见 ProColumn.lockWidth）
+          if (col.lockWidth) continue;
           entries[col.key] = resize.autosizeValueOf(col, null);
         }
         if (Object.keys(entries).length) {

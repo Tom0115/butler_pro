@@ -115,7 +115,9 @@ Expose：`focusCell(row, key)`（entry 编程聚焦/校验定位）、`getSelect
 
 ## 7. ProColumn 字段速查
 
-身份与尺寸：`key`/`title`/`width`/`align`/`minWidth`。展示：`sorter`/`sortValue`/`sortFn`/`fixed`/`format`/`weakWhen`/`slot`/`bleed`。编辑（entry）：`editable`/`lockedWhen`/`placeholder`/`inputMode`('text'|'decimal'|'numeric')/`minimalDecimal`/`emptyDefault`/`min`/`max`/`warnZero`/`warnBelow`。面板：`resizable`/`hideable`/`defaultHidden`/`movable`（false = 位置墙）。候选与联动：`suggest`（见 ProSuggest）/`onChange`。
+身份与尺寸：`key`/`title`/`width`/`align`/`minWidth`/`lockWidth`。展示：`sorter`/`sortValue`/`sortFn`/`fixed`/`format`/`weakWhen`/`slot`/`bleed`。编辑（entry）：`editable`/`lockedWhen`/`placeholder`/`inputMode`('text'|'decimal'|'numeric')/`minimalDecimal`/`emptyDefault`/`min`/`max`/`warnZero`/`warnBelow`。面板：`resizable`/`hideable`/`defaultHidden`/`movable`（false = 位置墙）。候选与联动：`suggest`（见 ProSuggest）/`onChange`。
+
+**`lockWidth`（定宽硬锁，坑 70 根治法）**：声明 `width` 且 `lockWidth: true` 的列**退出首启 `autoBaseline` 量宽链**，渲染宽恒等于声明宽（用户手动拖宽仍优先）。用于「有限枚举但枚举值会随业务扩张」的列——如 `inventory/Records.vue` 的「类型」列：不锁时首启按内容量宽，库里一出现更宽的标签（`冲正` → `冲正·销售`）列宽就从 82 涨到 87，差额被弹性列吸收，整表 5px 位移让像素基线反复翻面。给这类列加 `minWidth` **无效**（量宽下限抬高会让位移变大），必须让该列整段退出量宽。语义上等于「有意变更列宽算法」，首次引入时基线按预期重采。
 
 **slot 格默认格内衬**：slot 单元格默认吃与文本格同 token 的左右内衬（`--pt-cell-pad-x`，display 12px / entry 8px 随密度自动），与相邻文本列值基线对齐；整格自绘背景/满格交互等贴边自理场景声明 `bleed: true` 退出。消费方 slot 内容不要再自带左右 padding。
 
