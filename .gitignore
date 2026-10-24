@@ -29,3 +29,5 @@ e2e/pos-tax/pos-tax-auth.json
 e2e/return-flow/return-flow-auth.json
 e2e/out-write-paths/
 e2e/write-paths/write-paths-auth.json
+e2e/out-brand-rules/
+e2e/brand-rules/brand-rules-auth.json

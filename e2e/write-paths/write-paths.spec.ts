@@ -149,16 +149,22 @@ test.describe.serial('写路径业务契约', () => {
   test('w2 商品编辑：改价生效 + initialQty 被忽略（库存不动）', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
+    // brandId 必须显式回传：ProductUpdateSchema 里它是 nullable().default(null)——
+    // 不传 = 清空品牌引用（categoryId/purchasePrice 是 optional"不传不改"，两种语义并存）。
+    // ensure 幂等拿锚点品牌 id，顺带自愈历史轮被清空的引用
+    const brandId = (await api(page, '/product/brand/ensure', { name: BRAND_NAME })).data.id;
     const r = await api(page, '/product/update', {
       id: productId,
       code: PRODUCT_CODE,
       name: PRODUCT_NAME,
       aliases: [],
+      brandId,
       unitId: (await api(page, '/product/unit/list', { keyword: UNIT_NAME })).data.list[0].id,
       salePrice: '12',
       initialQty: '999', // 编辑传了也忽略（契约注释）
     });
     expect(r.code).toBe('OK');
+    expect(r.data.brandName).toBe(BRAND_NAME); // 品牌引用保持（不再被静默清空）
     const d = await api(page, '/product/detail', { id: productId });
     expect(d.data.salePrice).toBe('12.00');
     await expect(stockOf(page)).resolves.toBe('0.00'); // initialQty 不生效
