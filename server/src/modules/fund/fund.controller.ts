@@ -27,6 +27,8 @@ import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { FundService } from './fund.service.js';
+import { FundLedgerService } from './fund-ledger.service.js';
+import { FundOpeningService } from './fund-opening.service.js';
 
 /**
  * 资金往来端点（2026-10-13 客户往来账；2026-10-15 页面化 + 上生产补齐）：
@@ -36,7 +38,11 @@ import { FundService } from './fund.service.js';
  */
 @Controller('fund')
 export class FundController {
-  constructor(private readonly fund: FundService) {}
+  constructor(
+    private readonly fund: FundService,
+    private readonly ledger: FundLedgerService,
+    private readonly opening: FundOpeningService,
+  ) {}
 
   @Post('payment/create')
   @Idempotent()
@@ -84,13 +90,13 @@ export class FundController {
   @Post('customer-ledger')
   @RequirePermissions('fund.view')
   customerLedger(@Body(new ZodValidationPipe(FundLedgerQuerySchema)) query: FundLedgerQuery) {
-    return this.fund.customerLedger(query);
+    return this.ledger.customerLedger(query);
   }
 
   @Post('customer-statement')
   @RequirePermissions('fund.view')
   customerStatement(@Body(new ZodValidationPipe(FundStatementQuerySchema)) query: FundStatementQuery) {
-    return this.fund.customerStatement(query);
+    return this.ledger.customerStatement(query);
   }
 
   @Post('opening/create')
@@ -101,7 +107,7 @@ export class FundController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.fund.openingCreate(dto, operator, req.ip ?? '');
+    return this.opening.openingCreate(dto, operator, req.ip ?? '');
   }
 
   @Post('opening/cancel')
@@ -111,13 +117,13 @@ export class FundController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.fund.openingCancel(dto, operator, req.ip ?? '');
+    return this.opening.openingCancel(dto, operator, req.ip ?? '');
   }
 
   @Post('opening/list')
   @RequirePermissions('fund.view')
   openingList(@Body(new ZodValidationPipe(OpeningDebtListQuerySchema)) query: OpeningDebtListQuery) {
-    return this.fund.openingList(query);
+    return this.opening.openingList(query);
   }
 }
 

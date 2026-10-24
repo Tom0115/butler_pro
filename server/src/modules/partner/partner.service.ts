@@ -17,7 +17,7 @@ import type {
 } from '@butler/api-contracts';
 import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { FundService } from '../fund/fund.service.js';
+import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -38,7 +38,7 @@ export class PartnerService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
-    private readonly fund: FundService,
+    private readonly fundLedger: FundLedgerService,
   ) {}
 
   // ---------------- 客户 ----------------
@@ -48,7 +48,7 @@ export class PartnerService {
    *  行余额经 fund.balancesOf 批量推导（零存储，详见 fund-aggregates.ts） */
   async customerList(query: CustomerListQuery) {
     const hasDebt = query.hasDebt === true;
-    const debtIds = hasDebt ? await this.fund.debtCustomerIds() : null;
+    const debtIds = hasDebt ? await this.fundLedger.debtCustomerIds() : null;
     // 全文检索（2026-10-16 对齐销售列表定稿口径）：空格分词多词 AND，每词命中 =
     // 名称/联系人/电话/备注 任意字段（跨词可跨字段，"张三 138" 交叉成立）。字段口径 =
     // 身份线索：备注是用户免费别名区，进；bankName 公共值是噪音、email 填充率低，不进。
@@ -84,7 +84,7 @@ export class PartnerService {
     ]);
     // 余额批量推导（四次分组查询无 N+1）：取当前筛选全量客户——页行余额与表尾欠款
     // 合计同源一张映射、一次聚合两处消费（合计=筛选全量非当前页，销售/资金列表同口径）
-    const balances = await this.fund.balancesOf(matchedIds.map((r) => r.id));
+    const balances = await this.fundLedger.balancesOf(matchedIds.map((r) => r.id));
     let balanceSum = new Prisma.Decimal(0);
     for (const v of balances.values()) balanceSum = balanceSum.add(v);
     return {
