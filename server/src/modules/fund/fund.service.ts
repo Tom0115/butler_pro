@@ -24,6 +24,7 @@ import { guardDb } from '../../common/prisma/guard-db.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, moneyText, neg, sub } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
+import { dateColumnWindow } from '../../common/utils/date-window.js';
 import {
   creditReturnsSumSql,
   creditSalesSumSql,
@@ -230,15 +231,12 @@ export class FundService {
   /** 收款单流水分页（2026-10-15 页面化：全店流水 + 客户/关键词/日期窗/隐藏作废筛选；
    *  含作废单——有迹可循；表尾合计 = 当前筛选全量，非当前页） */
   async paymentList(query: PaymentListQuery) {
-    const dateRange = {
-      ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
-      ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
-    };
+    const dateRange = dateColumnWindow(query.dateFrom, query.dateTo);
     const keyword = query.keyword?.trim();
     const where = {
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.hideCancelled ? { status: { not: PAYMENT_STATUS.CANCELLED } } : {}),
-      ...(Object.keys(dateRange).length > 0 ? { paymentDate: dateRange } : {}),
+      ...(dateRange ? { paymentDate: dateRange } : {}),
       ...(keyword
         ? {
             OR: [

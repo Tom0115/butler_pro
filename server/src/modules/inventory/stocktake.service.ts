@@ -17,7 +17,8 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
-import { addDays, beijingDayStart, formatDateTime } from '../../common/utils/date.js';
+import { formatDateTime } from '../../common/utils/date.js';
+import { instantDayWindow } from '../../common/utils/date-window.js';
 import { sub, qtyText } from '../../common/utils/money.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -41,20 +42,11 @@ export class StocktakeService {
 
   async list(query: StocktakeListQuery) {
     // 轻筛选（2026-10-12）：创建时间窗口 + 隐藏作废（视图开关，默认视图不含作废）。
-    // createdAt（timestamptz）窗口：东八区日历日 → beijingDayStart 折算瞬间；
-    // dateTo 上界 = 次日零点严格小于，含 dateTo 全天
-    const dateRange =
-      query.dateFrom || query.dateTo
-        ? {
-            createdAt: {
-              ...(query.dateFrom ? { gte: beijingDayStart(query.dateFrom) } : {}),
-              ...(query.dateTo ? { lt: addDays(beijingDayStart(query.dateTo), 1) } : {}),
-            },
-          }
-        : {};
+    // createdAt 是 timestamptz 时刻列 → instantDayWindow（东八区日界折算，dateTo 含全天）
+    const createdWindow = instantDayWindow(query.dateFrom, query.dateTo);
     const where = {
       ...(query.hideCancelled ? { status: { not: 'cancelled' as const } } : {}),
-      ...dateRange,
+      ...(createdWindow ? { createdAt: createdWindow } : {}),
     };
     const [rows, total] = await Promise.all([
       this.prisma.stocktaking.findMany({

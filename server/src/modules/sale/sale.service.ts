@@ -22,6 +22,7 @@ import { guardDb } from '../../common/prisma/guard-db.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, dec, moneyText, qtyText, invoiceReference, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
+import { dateColumnWindow } from '../../common/utils/date-window.js';
 import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
 import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText, splitKeywords } from '../../common/utils/search-text.js';
@@ -57,15 +58,12 @@ export class SaleService {
    *  继承 ListQuery 仅去分页，开票筛选同样可用。productKeyword 不在此列——两段式反查
    *  见 list() 与 productOrderIds） */
   private listWhere(query: SalesListQuery) {
-    // 销售日期窗口（YYYY-MM-DD 闭区间；saleDate 是 @db.Date 纯日期列，无时分秒边界问题）
-    const saleDateRange = {
-      ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
-      ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
-    };
+    // 销售日期窗口（saleDate 是 @db.Date 纯日期列 → dateColumnWindow 闭区间）
+    const saleDateRange = dateColumnWindow(query.dateFrom, query.dateTo);
     return {
       ...(query.status ? { status: query.status } : {}),
       ...(query.hideCancelled && !query.status ? { status: { not: 'cancelled' as const } } : {}),
-      ...(Object.keys(saleDateRange).length > 0 ? { saleDate: saleDateRange } : {}),
+      ...(saleDateRange ? { saleDate: saleDateRange } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.creatorId != null ? { creatorId: BigInt(query.creatorId) } : {}),
       // 开票标记筛选（2026-10-08 标记终版）：内部 invoice_type 列即布尔位

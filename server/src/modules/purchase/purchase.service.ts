@@ -23,6 +23,7 @@ import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, moneyText, neg, qtyText } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
+import { dateColumnWindow } from '../../common/utils/date-window.js';
 import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
@@ -73,16 +74,13 @@ export class PurchaseService {
   ) {}
 
   async list(query: PurchaseListQuery) {
-    // 进货日期窗（YYYY-MM-DD 闭区间，@db.Date 纯日期列无时分秒边界问题）+ 关键词
+    // 进货日期窗（@db.Date 纯日期列 → dateColumnWindow 闭区间）+ 关键词
     // （单号/供应商 contains）+ 隐藏作废（默认视图态）——AND 组合
-    const dateRange = {
-      ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
-      ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
-    };
+    const dateRange = dateColumnWindow(query.dateFrom, query.dateTo);
     const keyword = query.keyword?.trim();
     const where = {
       ...(query.hideCancelled ? { status: { not: PURCHASE_STATUS.CANCELLED } } : {}),
-      ...(Object.keys(dateRange).length > 0 ? { purchaseDate: dateRange } : {}),
+      ...(dateRange ? { purchaseDate: dateRange } : {}),
       ...(keyword
         ? {
             OR: [

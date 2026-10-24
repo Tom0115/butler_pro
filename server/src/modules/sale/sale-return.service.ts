@@ -23,6 +23,7 @@ import { buildItemSearchText, splitAliasText, splitKeywords } from '../../common
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, neg, dec, moneyText, qtyText } from '../../common/utils/money.js';
 import { formatDateTime, formatDate, parseDate } from '../../common/utils/date.js';
+import { dateColumnWindow } from '../../common/utils/date-window.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -104,19 +105,15 @@ export class SaleReturnService {
 
   async list(query: SaleReturnListQuery) {
     // salesOrderId 精确（超退追溯）+ 折叠区结构化筛选（客户精确/经办人/打印状态）——AND
-    // 组合；退货日期窗（YYYY-MM-DD 闭区间，returnDate 是 @db.Date 纯日期列与销售
-    // saleDate 同口径，无时分秒边界问题）
-    const returnDateRange = {
-      ...(query.dateFrom ? { gte: parseDate(query.dateFrom) } : {}),
-      ...(query.dateTo ? { lte: parseDate(query.dateTo) } : {}),
-    };
+    // 组合；退货日期窗（returnDate 是 @db.Date 纯日期列与销售 saleDate 同口径）
+    const returnDateRange = dateColumnWindow(query.dateFrom, query.dateTo);
     const base = {
       ...(query.salesOrderId != null ? { salesOrderId: BigInt(query.salesOrderId) } : {}),
       ...(query.customerId != null ? { customerId: BigInt(query.customerId) } : {}),
       ...(query.operatorId != null ? { operatorId: BigInt(query.operatorId) } : {}),
       ...(query.printed != null ? { printed: query.printed } : {}),
       ...(query.hideCancelled ? { status: { not: 'cancelled' as const } } : {}),
-      ...(Object.keys(returnDateRange).length > 0 ? { returnDate: returnDateRange } : {}),
+      ...(returnDateRange ? { returnDate: returnDateRange } : {}),
     };
     // 整单全文检索（2026-10-10 对齐销售列表）：空格分词多词 AND，每词命中 = 单头
     //（退货单号/客户/原销售单号）OR 明细（行级 searchText 当时形态 + 档案 searchText
