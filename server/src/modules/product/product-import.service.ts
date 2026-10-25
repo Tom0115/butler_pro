@@ -12,7 +12,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
-import { findCatalogByName } from './catalog-name.js';
+import { findCatalogByName, type CatalogRow } from './catalog-name.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { maxNumericCode, nextAvailableCode } from './product-code.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
@@ -51,14 +51,15 @@ export class ProductImportService {
     operator: JwtUserPayload,
     ip: string,
   ) {
-    // 预加载解析字典（分类两级全量 / 单位带状态——停用单位不可新建引用 / 品牌全量），避免逐行查库
+    // 预加载解析字典（分类两级全量 / 单位与品牌带状态——停用档案不可新建引用），避免逐行查库
     const [categories, units, brands] = await Promise.all([
       this.prisma.category.findMany({ select: { id: true, name: true, parentId: true } }),
       this.prisma.unit.findMany({ select: { id: true, name: true, status: true } }),
-      this.prisma.brand.findMany({ select: { id: true, name: true } }),
+      this.prisma.brand.findMany({ select: { id: true, name: true, status: true } }),
     ]);
     const unitByName = new Map(units.map((u) => [u.name, u]));
-    const brandByName = new Map(brands.map((b) => [b.name, b.id]));
+    // 值统一 CatalogRow（预载/变体回查/随手建三来源同形），status 供停用拦截
+    const brandByName = new Map<string, CatalogRow>(brands.map((b) => [b.name, b]));
 
     // 已有启用商品的防重索引（名称+规格+品牌，强判定口径与建档防重一致）
     const existing = await this.prisma.product.findMany({
@@ -126,39 +127,39 @@ export class ProductImportService {
         }
         const unitId = unit.id;
 
-        // 3. 解析/新建品牌（与品牌管理同语义：忽略大小写匹配已有防变体重档，停用拦行报错
-        //    ——匹配原语与预检/ensure 共用 catalog-name.ts，语义单源）
+        // 3. 解析/新建品牌（与品牌管理同语义：忽略大小写匹配已有防变体重档；
+        //    停用拦行报错——预载精确名命中与变体回查两路同拦，判定与文案单点。
+        //    匹配原语与预检/ensure 共用 catalog-name.ts，语义单源）
         let brandId: bigint | null = null;
         let brandName: string | null = null;
         if (r.brandName.trim()) {
           const name = r.brandName.trim();
-          const known = brandByName.get(name);
-          if (known) {
-            brandId = known;
-          } else {
+          let brand = brandByName.get(name);
+          if (brand == null) {
             const existing = await findCatalogByName(this.prisma, 'brand', name);
             if (existing) {
-              if (existing.status === BRAND_STATUS.DISABLED) {
-                throw new Error(`品牌「${name}」已停用，请先在品牌管理中启用`);
-              }
-              brandByName.set(name, existing.id);
-              brandId = existing.id;
+              brandByName.set(name, existing);
+              brand = existing;
             } else {
               const created = await guardDb(
                 () =>
                   this.prisma.brand.create({
                     data: { name, creatorId: BigInt(operator.sub) },
-                    select: { id: true, name: true },
+                    select: { id: true, name: true, status: true },
                   }),
                 {
                   unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: `品牌「${name}」已存在` },
                   context: 'productImport.brandCreate',
                 },
               );
-              brandByName.set(name, created.id);
-              brandId = created.id;
+              brandByName.set(name, created);
+              brand = created;
             }
           }
+          if (brand.status === BRAND_STATUS.DISABLED) {
+            throw new Error(`品牌「${name}」已停用，请先在品牌管理中启用`);
+          }
+          brandId = brand.id;
           brandName = name;
         }
 
