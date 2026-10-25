@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
+import { nameField } from '../name-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品分类（REQUIREMENTS 5.6）：多级树、5 级封顶，同父级下名称唯一；
@@ -36,7 +37,7 @@ export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
 // ---------------- 保存 ----------------
 
 export const CategorySaveSchema = z.object({
-  name: z.string().trim().min(1, '请输入分类名称').max(50),
+  name: nameField('分类', 50),
   parentId: z.number().int().nullable(), // null = 一级分类
   /** 同级内显示排序；缺省 = 追加同级末位（服务端同级 max+1） */
   sortOrder: z.number().int().optional(),
