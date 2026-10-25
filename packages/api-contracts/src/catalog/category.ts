@@ -8,10 +8,10 @@ import { nameField } from '../name-field.js';
 // 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 // ---------------------------------------------------------------------------
 
-// ---------------- DTO（读） ----------------
-
 // 分类树最大深度（1~5 级）：一级=1，最深五级
 export const CATEGORY_MAX_LEVEL = 5;
+
+// ---------------- DTO（读） ----------------
 
 // 平铺节点：parentId = null 为一级；前端按 parentId 组树（分类无启停态）
 export const CategoryNodeSchema = z.object({
