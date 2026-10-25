@@ -23,6 +23,12 @@ describe('normalizeForDup', () => {
     assert.equal(normalizeForDup(undefined), '');
     assert.equal(normalizeForDup(''), '');
   });
+
+  it('剥不可见字符（与 nameField 输入卫生同字符集——存量老数据未清洗，比对侧归一兜底）', () => {
+    assert.equal(normalizeForDup('可乐\u200B'), normalizeForDup('可乐'));
+    assert.equal(normalizeForDup('可\u2060乐\u0000'), '可乐');
+    assert.equal(normalizeForDup('\u202E农心\u202C'), '农心');
+  });
 });
 
 describe('dupKeyOf', () => {
@@ -68,5 +74,11 @@ describe('findDuplicates', () => {
     const r = findDuplicates([...candidates, { id: 4n, code: '1004', name: '农心辛拉面', spec: '120G', brandName: '农心' }], op());
     assert.equal(r.level, 'strong');
     assert.deepEqual(r.items.map((i) => i.code), ['1001', '1004']);
+  });
+
+  it('不可见字符不产生新键：存量脏候选 / 脏输入 照判 strong（兜老数据，免迁移）', () => {
+    const dirty = [{ id: 5n, code: '1005', name: '农心\u200B辛拉面', spec: '120g', brandName: '农心' }];
+    assert.equal(findDuplicates(dirty, op()).level, 'strong');
+    assert.equal(findDuplicates(candidates, op({ name: '农心\u200B辛拉面' })).level, 'strong');
   });
 });

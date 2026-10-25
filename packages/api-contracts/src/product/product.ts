@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../money.js';
+import { nameField } from '../name-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -92,10 +93,11 @@ export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;
 // ---------------- 防重两级提示（3.1 建档防重） ----------------
 
 export const ProductDuplicateCheckSchema = z.object({
-  id: z.number().int().optional(), // 编辑时排除自身
+  // 建档查重专用（无编辑排除语义——id 字段曾注释「编辑时排除自身」但服务端从未
+  // 消费，2026-10-25 删除假承诺；要做编辑查重时再加回并真正实现排除）
   name: z.string().min(1),
-  spec: z.string().optional().default(''),
-  brandName: z.string().optional().default(''),
+  spec: z.string().default(''),
+  brandName: z.string().default(''),
 });
 
 export type ProductDuplicateCheckDto = z.infer<typeof ProductDuplicateCheckSchema>;
@@ -130,7 +132,7 @@ const aliasesSchema = z
 const ProductSaveBaseSchema = z.object({
   /** 编码任意字符组合（自动生成为纯数字流水 1001 起）；唯一性由 DB unique + guardDb 兜底 */
   code: z.string().trim().min(1, '请输入商品编码').max(32, '商品编码最长 32 位'),
-  name: z.string().min(1, '请输入商品名称').max(100),
+  name: nameField('商品', 100),
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
   aliases: aliasesSchema.default([]),
   /** 未分类（null）：REQUIREMENTS 5.6 放开必选后允许无分类商品 */
@@ -150,12 +152,18 @@ const ProductSaveBaseSchema = z.object({
   initialQty: moneySchema('期初库存须为数字').optional(),
 });
 
-const minMaxRefine = (v: { minStock?: string | null; maxStock?: string | null }) =>
-  v.minStock == null || v.maxStock == null || Number(v.minStock) <= Number(v.maxStock);
+// min<=max 比较走 Decimal（与改价正数判定同口径，禁浮点）；catch 兜底保全函数——
+// 前道字段校验已失败的输入不构成可判大小的金额对，按不满足处理（坑 104）
+const minMaxRefine = (v: { minStock?: string | null; maxStock?: string | null }) => {
+  if (v.minStock == null || v.maxStock == null) return true;
+  try {
+    return dec(v.minStock).lte(dec(v.maxStock));
+  } catch {
+    return false;
+  }
+};
 
 const MIN_MAX_MESSAGE = { message: '库存下限不能大于上限', path: ['maxStock'] };
-
-export const ProductSaveSchema = ProductSaveBaseSchema.refine(minMaxRefine, MIN_MAX_MESSAGE);
 
 export type ProductSaveDto = z.infer<typeof ProductSaveBaseSchema>;
 
@@ -302,8 +310,8 @@ export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResult
 export const ProductSaleAvgSchema = z.object({
   /** 近 30 天成交均价（canonical 两位）；null = 期间无成交 */
   avgUnitPrice: moneyDtoSchema().nullable(),
-  /** 期间成交量（canonical 两位文本） */
-  qty: z.string(),
+  /** 期间成交量（canonical 两位非负文本，服务端 moneyText 产出） */
+  qty: moneyDtoSchema(),
   /** 对照零售价（档案 salePrice，canonical 两位） */
   salePrice: moneyDtoSchema(),
   /** 偏差百分比 = (均价 − 零售价) ÷ 零售价 × 100，canonical 两位带符号（-4.80 / +8.00 / 0.00）；

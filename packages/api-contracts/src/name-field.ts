@@ -11,10 +11,16 @@ import { z } from 'zod';
 // 方向控制、词连接符、BOM 的 ZWNBSP）。emoji/符号/各国文字一律保留（不禁不过度防御）。
 const INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
 
+// 单独导出：防重比对侧（server normalizeForDup）复用同一字符集兜存量脏数据，
+// 保证「输入侧卫生」与「比对侧归一」永远同口径
+export function stripInvisible(s: string): string {
+  return s.replace(INVISIBLE_RE, '');
+}
+
 /** 剥不可见字符后 trim（剥完可能露出首尾空白），再按 label/max 校验长度 */
 export function nameField(label: string, max: number) {
   return z
     .string()
-    .transform((s) => s.replace(INVISIBLE_RE, '').trim())
+    .transform((s) => stripInvisible(s).trim())
     .pipe(z.string().min(1, `请输入${label}名称`).max(max, `${label}名称最长 ${max} 个字符`));
 }

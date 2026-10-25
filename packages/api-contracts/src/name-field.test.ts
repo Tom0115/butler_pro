@@ -1,9 +1,15 @@
 // name-field 单测（随 pnpm test:packages）：净化语义与校验边界
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nameField } from './name-field.js';
+import { nameField, stripInvisible } from './name-field.js';
 
 const brandName = nameField('品牌', 50);
+
+test('stripInvisible：比对侧（server normalizeForDup）复用的字符集契约', () => {
+  assert.equal(stripInvisible('可\u200B乐\u2060\u0000'), '可乐');
+  assert.equal(stripInvisible('\u202E方向覆盖\u202C'), '方向覆盖');
+  assert.equal(stripInvisible('🐛与文字保留'), '🐛与文字保留');
+});
 
 test('净化：零宽字符被剥（视觉相同 → 字节相同的重档防线）', () => {
   const r = brandName.parse('施\u200B耐德');

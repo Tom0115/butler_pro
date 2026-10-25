@@ -3,9 +3,30 @@
 // dec() 对非金额文本抛 MoneyError，若裸用会把 VALIDATION_FAILED 炸成 500。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ProductUpdatePriceSchema } from './product/product.js';
+import { ProductCreateSchema, ProductUpdatePriceSchema } from './product/product.js';
 
 const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
+
+// 建档最小合法体（其余字段全走默认）
+const baseSave = { code: 'E2E-TEST-1', unitId: 1, salePrice: '5' } as const;
+
+test('商品名卫生：剥不可见字符与首尾空白后入库（nameField 接入，2026-10-25）', () => {
+  const r = ProductCreateSchema.safeParse({ ...baseSave, name: ' \u200B可乐\u200B ' });
+  assert.ok(r.success);
+  assert.equal(r.data.name, '可乐');
+});
+
+test('商品名剥完为空 → 拒绝（请输入商品名称）', () => {
+  const r = ProductCreateSchema.safeParse({ ...baseSave, name: '\u200B\u200B' });
+  assert.ok(!r.success && r.error.issues.some((i) => i.message === '请输入商品名称'));
+});
+
+test('库存上下限：min>max 拒绝；值相等（含字形差异）与单边空通过（Decimal 比较）', () => {
+  const bad = ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '5', maxStock: '3' });
+  assert.ok(!bad.success && bad.error.issues.some((i) => i.message === '库存下限不能大于上限'));
+  assert.equal(ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '3.00', maxStock: '3' }).success, true);
+  assert.equal(ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '2' }).success, true);
+});
 
 test('改价：零值各形态拒绝，报「价格必须大于 0」', () => {
   for (const v of ['0', '0.0', '0.00', '00.00']) {

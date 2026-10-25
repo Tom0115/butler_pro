@@ -1,11 +1,15 @@
+import { stripInvisible } from '@butler/api-contracts';
+
 /**
  * 建档防重规范化与比对（REQUIREMENTS 3.1 / D5）：纯函数，无依赖，可单测。
- * 规范化：全角转半角、去所有空白、统一小写——"名称+规格+品牌"三键比对口径。
+ * 规范化：剥不可见字符（与 nameField 输入卫生同一字符集——存量老数据未清洗，
+ * 比对侧同口径归一即可对上，无需迁移）、全角转半角、去所有空白、统一小写
+ * ——"名称+规格+品牌"三键比对口径。
  */
 
 export function normalizeForDup(s: string | null | undefined): string {
   if (!s) return '';
-  return s
+  return stripInvisible(s)
     .replace(/\u3000/g, ' ')
     // 全角 ASCII 区（！~）转半角
     .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))

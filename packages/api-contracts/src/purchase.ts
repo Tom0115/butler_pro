@@ -48,7 +48,7 @@ export const PurchaseDtoSchema = z.object({
   orderNo: z.string(),
   /** 供应商文本快照（不建档；null = 未填） */
   supplierName: z.string().nullable(),
-  status: z.enum(['completed', 'cancelled']),
+  status: z.enum([PURCHASE_STATUS.COMPLETED, PURCHASE_STATUS.CANCELLED]),
   /** 进货金额 = Σ行金额，服务端算（铁律 9） */
   totalAmount: moneyDtoSchema(),
   purchaseDate: z.string(),
