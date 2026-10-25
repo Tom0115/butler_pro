@@ -20,12 +20,15 @@ export const UNIT_STATUS_NAMES: Record<UnitStatus, string> = {
   disabled: '停用',
 };
 
+// 状态 wire 枚举只此一份（零外部消费故不导出）：DTO 与保存入参引用同一实例
+const unitStatusSchema = z.enum([UNIT_STATUS.ENABLED, UNIT_STATUS.DISABLED]);
+
 // ---------------- DTO（读） ----------------
 
 export const UnitDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
-  status: z.enum([UNIT_STATUS.ENABLED, UNIT_STATUS.DISABLED]),
+  status: unitStatusSchema,
   createdAt: z.string(),
 });
 
@@ -48,7 +51,7 @@ export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
 export const UnitSaveSchema = z.object({
   name: nameField('单位', 20),
   /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
-  status: z.enum([UNIT_STATUS.ENABLED, UNIT_STATUS.DISABLED]).optional(),
+  status: unitStatusSchema.optional(),
 });
 
 export type UnitSaveDto = z.infer<typeof UnitSaveSchema>;
@@ -79,9 +82,7 @@ export const unitContracts = {
   /** 录商品表单的单位下拉：返回全量（含停用，item 带 status），停用由前端灰显禁选（防表单误清） */
   unitOptions: defineEndpoint('POST', '/product/unit/options', {
     response: z.object({
-      list: z.array(
-        z.object({ id: z.number(), name: z.string(), status: z.enum([UNIT_STATUS.ENABLED, UNIT_STATUS.DISABLED]) }),
-      ),
+      list: z.array(UnitDtoSchema.pick({ id: true, name: true, status: true })),
     }),
   }),
 };
