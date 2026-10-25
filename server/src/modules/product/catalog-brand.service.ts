@@ -182,12 +182,7 @@ export class CatalogBrandService {
   async brandEnsure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
     const existing = await findCatalogByName(this.prisma, 'brand', dto.name);
     if (existing) {
-      if (existing.status === BRAND_STATUS.DISABLED) {
-        throw new BizException(
-          ERR.PRODUCT.BRAND_DISABLED,
-          `品牌「${existing.name}」已停用，请先在品牌管理中启用后再使用`,
-        );
-      }
+      this.assertBrandEnabled(existing);
       return { id: Number(existing.id), name: existing.name, created: false };
     }
     try {
@@ -210,15 +205,23 @@ export class CatalogBrandService {
       // 回读后同样复检停用——极小竞态下也不能把停用品牌挂到新商品上
       if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
         const row = await findCatalogByName(this.prisma, 'brand', dto.name);
-        if (row && row.status === BRAND_STATUS.DISABLED) {
-          throw new BizException(
-            ERR.PRODUCT.BRAND_DISABLED,
-            `品牌「${row.name}」已停用，请先在品牌管理中启用后再使用`,
-          );
+        if (row) {
+          this.assertBrandEnabled(row);
+          return { id: Number(row.id), name: row.name, created: false };
         }
-        if (row) return { id: Number(row.id), name: row.name, created: false };
       }
       throw e;
+    }
+  }
+
+  // 停用品牌不得作新引用（e2e brand-rules 看守）：ensure 主路径与 P2002 回读竞态窗口
+  // 共用同一判定与文案，防两处漂移出不同语义
+  private assertBrandEnabled(row: { name: string; status: string }) {
+    if (row.status === BRAND_STATUS.DISABLED) {
+      throw new BizException(
+        ERR.PRODUCT.BRAND_DISABLED,
+        `品牌「${row.name}」已停用，请先在品牌管理中启用后再使用`,
+      );
     }
   }
 
