@@ -19,14 +19,14 @@ export const PRODUCT_STATUS = {
 
 export type ProductStatus = (typeof PRODUCT_STATUS)[keyof typeof PRODUCT_STATUS];
 
-/** 商品状态中文映射（前端展示用） */
+/** 商品状态中文映射（跨端展示：前端标签/文案 + 服务端操作日志描述） */
 export const PRODUCT_STATUS_NAMES: Record<ProductStatus, string> = {
   enabled: '启用',
   disabled: '停用',
 };
 
-// 状态 wire 枚举只此一份（零外部消费故不导出）：本文件五处引用同一实例
-const productStatusSchema = z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]);
+// 状态 wire 枚举全包只此一份（导出供 inventory.ts 复用）：本文件五处引用同一实例
+export const productStatusSchema = z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]);
 
 // ---------------- DTO（读） ----------------
 
@@ -120,15 +120,18 @@ export type ProductDuplicateCheckResult = z.infer<typeof ProductDuplicateCheckRe
 
 // 基础对象不带 refine（zod v4 禁止对含 refinement 的 schema 做 omit/extend），
 // min<=max 校验通过 minMaxRefine 在各最终 schema 上统一追加
+
+// 别名条目与数组护栏只此一份：保存（default []）与编辑差量（optional）共用同一实例
+const aliasesSchema = z
+  .array(z.string().min(1).max(50).refine((s) => !s.includes(','), '别名不能包含逗号'))
+  .max(20, '别名最多 20 个');
+
 const ProductSaveBaseSchema = z.object({
   /** 编码任意字符组合（自动生成为纯数字流水 1001 起）；唯一性由 DB unique + guardDb 兜底 */
   code: z.string().trim().min(1, '请输入商品编码').max(32, '商品编码最长 32 位'),
   name: z.string().min(1, '请输入商品名称').max(100),
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
-  aliases: z
-    .array(z.string().min(1).max(50).refine((s) => !s.includes(','), '别名不能包含逗号'))
-    .max(20, '别名最多 20 个')
-    .default([]),
+  aliases: aliasesSchema.default([]),
   /** 未分类（null）：REQUIREMENTS 5.6 放开必选后允许无分类商品 */
   categoryId: z.number().int().nullable().optional(),
   brandId: z.number().int().nullable().default(null),
@@ -172,10 +175,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
 })
   .extend({
     id: z.number().int(),
-    aliases: z
-      .array(z.string().min(1).max(50).refine((s) => !s.includes(','), '别名不能包含逗号'))
-      .max(20, '别名最多 20 个')
-      .optional(),
+    aliases: aliasesSchema.optional(),
     brandId: z.number().int().nullable().optional(),
     spec: z.string().max(50).nullable().optional(),
     minStock: moneySchema('库存下限须为数字').nullable().optional(),
@@ -235,15 +235,15 @@ export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSc
 // 权限：端点 = product.manage；含进货价另需 product.cost（service 层字段级校验，铁律 12）。
 // 进货价未设置时传值 = 首次设置（此前无基价语义）。
 
+// 正数价格校验链只此一份：形态/非负/值域（moneySchema 工厂）+ 严格大于 0
+const positivePriceSchema = (msg: string) =>
+  moneySchema(msg).refine((v) => Number(v) > 0, '价格必须大于 0');
+
 export const ProductUpdatePriceSchema = z
   .object({
     id: z.number().int(),
-    salePrice: moneySchema('售价必须大于 0')
-      .refine((v) => Number(v) > 0, '价格必须大于 0')
-      .optional(),
-    purchasePrice: moneySchema('进货价必须大于 0')
-      .refine((v) => Number(v) > 0, '价格必须大于 0')
-      .optional(),
+    salePrice: positivePriceSchema('售价必须大于 0').optional(),
+    purchasePrice: positivePriceSchema('进货价必须大于 0').optional(),
   })
   .refine((v) => v.salePrice != null || v.purchasePrice != null, {
     message: '请填写新价格',

@@ -1,10 +1,7 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { PRODUCT_STATUS } from './product/product.js';
+import { productStatusSchema } from './product/product.js';
 import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
-
-// 状态 wire 枚举只此一份（引用商品域常量；零外部消费故不导出）
-const productStatusSchema = z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]);
 
 // ---------------------------------------------------------------------------
 // 库存模块契约（REQUIREMENTS 3.3 / 5.3 / A1/A2）：
