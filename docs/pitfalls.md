@@ -452,6 +452,14 @@
 
 ## 后端与工程
 
+**104 zod v4 链式 refine 前道失败不短路——回调里裸放会抛的判定（dec）把 VALIDATION_FAILED 炸成 500（2026-10-25 改价正数判定改 Decimal）**
+
+- 症状：把改价校验的 `Number(v) > 0` 换成裸 `dec(v).gt(0)` 后，`'abc'`/空串/`'1e3'` 等垃圾入参不再干净返回 VALIDATION_FAILED，而是 `safeParse` 直接抛 MoneyError——非 HttpException，接口 500（新旧对拍实证：21 例中 5 例从"校验失败"变"抛异常"）
+- 根因：zod v4 把链上**全部** refine 执行完（前道形态检查失败不短路）。旧代码无害是因为 `Number()` 是全函数（垃圾进 NaN 出、比较得 false）；`dec()` 对非金额文本抛 MoneyError（坑 89 同族），异常穿透 `safeParse` 的"safe"
+- 处置：refine 回调必须**全函数**——`try { return dec(v).gt(0) } catch { return false }`（解读不了的文本按不满足该谓词处理），并加回归测试锁「垃圾入参 safeParse 不抛」
+- 判据：refine 谓词对**任意字符串**（含链上前道已判死的输入）必须返回 boolean、不得抛异常；会抛的领域判定要么自兜 catch，要么先过形态门卫（`isMoneyTextShape && …`）再进 refine
+- 教训：`safeParse` 的"safe"只覆盖 zod 自身检查，不覆盖回调代码；跨进 refine 的领域函数（dec/moneyText 等）要按"可能收到任意垃圾"设防
+
 **85 派生比率值误用金额舍入函数——偏差百分比被 guard2 按 decimal(12,2) 误拦（2026-10-21 money 审计）**
 
 - 症状：商品「近 30 天成交偏差」在均价接近上限时接口报「金额超出允许范围」（MONEY_OUT_OF_RANGE），而用户只是查一个百分比；均价 = 9999999999.99、零售价 1.00 时偏差算得 999999999899，被 `guard2`（decimal(12,2) 封顶）拒绝

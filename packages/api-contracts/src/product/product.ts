@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../money.js';
 
@@ -235,9 +236,21 @@ export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSc
 // 权限：端点 = product.manage；含进货价另需 product.cost（service 层字段级校验，铁律 12）。
 // 进货价未设置时传值 = 首次设置（此前无基价语义）。
 
+// 正数金额文本判定：大小比较走 money-core 的 Decimal 内核，禁浮点 Number()。
+// zod v4 会把链上全部 refine 跑完（前道失败不短路），而 dec 对非金额文本抛
+// MoneyError 会把 VALIDATION_FAILED 炸成 500——故 catch 兜底：解读不了的文本
+// 按「非正数」处理（与此前 Number→NaN→false 同口径）
+const isPositiveMoneyText = (v: string): boolean => {
+  try {
+    return dec(v).gt(0);
+  } catch {
+    return false;
+  }
+};
+
 // 正数价格校验链只此一份：形态/非负/值域（moneySchema 工厂）+ 严格大于 0
 const positivePriceSchema = (msg: string) =>
-  moneySchema(msg).refine((v) => Number(v) > 0, '价格必须大于 0');
+  moneySchema(msg).refine(isPositiveMoneyText, '价格必须大于 0');
 
 export const ProductUpdatePriceSchema = z
   .object({
