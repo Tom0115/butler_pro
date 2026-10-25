@@ -34,14 +34,14 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { CatalogService } from './catalog.service.js';
+import { CatalogUnitService } from './catalog-unit.service.js';
 import { CatalogBrandService } from './catalog-brand.service.js';
 import { CategoryService } from './category.service.js';
 
 @Controller('product')
 export class CatalogController {
   constructor(
-    private readonly catalog: CatalogService,
+    private readonly unit: CatalogUnitService,
     private readonly brand: CatalogBrandService,
     private readonly category: CategoryService,
   ) {}
@@ -90,7 +90,7 @@ export class CatalogController {
   unitList(
     @Body(new ZodValidationPipe(UnitListQuerySchema)) query: UnitListQuery,
   ) {
-    return this.catalog.unitList(query);
+    return this.unit.unitList(query);
   }
 
   @Post('unit/create')
@@ -100,7 +100,7 @@ export class CatalogController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<UnitDto> {
-    return this.catalog.unitCreate(dto, operator, req.ip ?? '');
+    return this.unit.unitCreate(dto, operator, req.ip ?? '');
   }
 
   @Post('unit/update')
@@ -110,7 +110,7 @@ export class CatalogController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<UnitDto> {
-    return this.catalog.unitUpdate(dto.id, dto, operator, req.ip ?? '');
+    return this.unit.unitUpdate(dto.id, dto, operator, req.ip ?? '');
   }
 
   @Post('unit/delete')
@@ -120,7 +120,7 @@ export class CatalogController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.catalog.unitDelete(dto.id, operator, req.ip ?? '');
+    return this.unit.unitDelete(dto.id, operator, req.ip ?? '');
   }
 
   // ---------------- 分类 ----------------

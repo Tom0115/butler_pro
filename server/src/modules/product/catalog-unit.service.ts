@@ -18,20 +18,18 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
- * 单位档案（REQUIREMENTS 5.5）：CRUD + 录商品表单选项。品牌在 CatalogBrandService
- * （2026-10-24 拆分）。展示序 = id 升序（sortOrder 已砍）：单位为短下拉，顺序不承载
- * 查找效率且无维护路径，max+1 追加 ≡ id 序。唯一性由 DB unique 索引兜底（规则 B7）：
- * 前置查重仅是快路径提示，并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
+ * 单位档案（REQUIREMENTS 5.5）：CRUD + 录商品表单选项。2026-10-25 从 catalog.service
+ * 拆出（品牌 2026-10-24 先行拆至 CatalogBrandService），catalog.service 至此退役，
+ * 品牌/单位/分类三域 service 平级。展示序 = id 升序（sortOrder 已砍）：单位为短下拉，
+ * 顺序不承载查找效率且无维护路径，max+1 追加 ≡ id 序。唯一性由 DB unique 索引兜底
+ * （规则 B7）：前置查重仅是快路径提示，并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
  */
 @Injectable()
-export class CatalogService {
+export class CatalogUnitService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
   ) {}
-
-  // ---------------- 单位 ----------------
-
 
   async unitList(query: UnitListQuery) {
     const rows = await this.prisma.unit.findMany({
@@ -138,9 +136,6 @@ export class CatalogService {
       list: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status })),
     };
   }
-
-  // ---------------- 私有 ----------------
-
 
   private toUnitDto(r: {
     id: bigint;

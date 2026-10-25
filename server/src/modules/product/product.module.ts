@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CatalogService } from './catalog.service.js';
+import { CatalogUnitService } from './catalog-unit.service.js';
 import { CatalogBrandService } from './catalog-brand.service.js';
 import { CategoryService } from './category.service.js';
 import { ProductService } from './product.service.js';
@@ -14,7 +14,7 @@ import { InventoryModule } from '../inventory/inventory.module.js';
   imports: [InventoryModule],
   controllers: [CatalogController, ProductController],
   providers: [
-    CatalogService,
+    CatalogUnitService,
     CatalogBrandService,
     CategoryService,
     ProductQueryService,

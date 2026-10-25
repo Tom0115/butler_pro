@@ -38,14 +38,14 @@ import { ProductService } from './product.service.js';
 import { ProductQueryService } from './product-query.service.js';
 import { ProductBatchService } from './product-batch.service.js';
 import { ProductImportService } from './product-import.service.js';
-import { CatalogService } from './catalog.service.js';
+import { CatalogUnitService } from './catalog-unit.service.js';
 import { CatalogBrandService } from './catalog-brand.service.js';
 
 /**
  * 商品管理端点（契约见 api-contracts/product.ts）：
  * 查看/搜索 = product.view；建档/编辑/删除 = product.manage；
  * 删除保护与防重拦截在 service 层落地；批量操作（移至分类/启停/删除）走 ProductBatchService。
- * 品牌/单位选项与随手建走 CatalogService（品牌/单位归基础资料服务，路径不变）；
+ * 品牌/单位选项与随手建走 CatalogBrandService / CatalogUnitService（品牌/单位归基础资料服务，路径不变）；
  * Excel 导入走 ProductImportService；读端点（列表/详情/下一编码/防重）走 ProductQueryService。
  */
 @Controller('product')
@@ -55,7 +55,7 @@ export class ProductController {
     private readonly product: ProductService,
     private readonly batch: ProductBatchService,
     private readonly productImport: ProductImportService,
-    private readonly catalog: CatalogService,
+    private readonly unit: CatalogUnitService,
     private readonly brand: CatalogBrandService,
   ) {}
 
@@ -202,7 +202,7 @@ export class ProductController {
   @Post('unit/options')
   @RequirePermissions('product.view')
   unitOptions() {
-    return this.catalog.unitOptions();
+    return this.unit.unitOptions();
   }
 
   @Post('import')
