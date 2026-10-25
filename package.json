@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "lint": "pnpm -r lint && node scripts/check-design-tokens.mjs && node scripts/check-deploy-artifacts.mjs && node scripts/check-contract-drift.mjs",
+    "lint": "pnpm -r lint && node scripts/check-design-tokens.mjs && node scripts/check-deploy-artifacts.mjs && node scripts/check-contract-drift.mjs && node scripts/check-comment-style.mjs",
     "tokens:build": "node client/scripts/generate-theme-vars.ts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

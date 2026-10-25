@@ -98,7 +98,7 @@ butler-pro/
 ├── tsconfig.base.json       # 共享 TS 配置（strict 等），各包 extends
 ├── docs/                    # REQUIREMENTS + conventions/ + acceptance/ + pitfalls + DEPLOY
 ├── deploy/nginx.conf        # 生产反代（静态长缓存 + /api 反代 + SPA 回退）
-├── scripts/                 # backup.sh / backup.ps1 / check-design-tokens.mjs
+├── scripts/                 # backup / check-*.mjs 守护族（design-tokens、deploy-artifacts、contract-drift、comment-style=server 注释风格）
 ├── packages/
 │   ├── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点 + 错误码/权限码常量）
 │   │   └── src/             #  纯 zod/TS，无框架依赖；tsc 预构建输出 dist（main/types 指向 dist）
