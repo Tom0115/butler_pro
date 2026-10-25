@@ -93,8 +93,8 @@ export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;
 // ---------------- 防重两级提示（3.1 建档防重） ----------------
 
 export const ProductDuplicateCheckSchema = z.object({
-  // 建档查重专用（无编辑排除语义——id 字段曾注释「编辑时排除自身」但服务端从未
-  // 消费，2026-10-25 删除假承诺；要做编辑查重时再加回并真正实现排除）
+  // 建档查重专用（无编辑排除语义）：编辑时查重走 update 流程内部——服务端
+  // 排除自身 + 身份键变更才比对（见 ProductUpdateSchema.confirmed），不经本端点
   name: z.string().min(1),
   spec: z.string().default(''),
   brandName: z.string().default(''),
@@ -191,6 +191,8 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     maxStock: moneySchema('库存上限须为数字').nullable().optional(),
     status: productStatusSchema.optional(),
     remark: z.string().max(500).nullable().optional(),
+    /** 编辑时查重弹窗确认后重发（2026-10-25，与新建 confirmed 同款逃生口），缺省 false */
+    confirmed: z.boolean().default(false),
   })
   .refine(minMaxRefine, MIN_MAX_MESSAGE);
 

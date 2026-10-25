@@ -221,7 +221,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     mutationFn: (values: ProductFormValues) =>
       editingId.value != null
-        ? productApi.productUpdate({ id: editingId.value, ...buildBase(values) })
+        ? productApi.productUpdate({ id: editingId.value, ...buildBase(values), confirmed: false })
         : productApi.productCreate(createPayload(values, false)),
   });
 
@@ -240,9 +240,10 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     }
   }
 
-  /** 防重确认弹窗：确认后带 confirmed 重发（仅新建态触发） */
+  /** 防重确认弹窗：确认后带 confirmed 重发（新建/编辑共用，2026-10-25 编辑接入） */
   function confirmDuplicate(err: DuplicateError, values: ProductFormValues, mode: 'save' | 'saveAndNew') {
     const details = err.details!;
+    const editId = editingId.value;
     // content 必须返回 VNode——返回字符串会被 naive 当纯文本渲染，HTML 标签原样显示
     dialog.warning({
       title: details.level === 'strong' ? '高度疑似重复商品' : '发现同名商品',
@@ -253,7 +254,9 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
             'p',
             { style: 'margin:0' },
             details.level === 'strong'
-              ? '已有商品的 名称+规格+品牌 完全相同，请确认是否重复建档：'
+              ? editId != null
+                ? '已有商品的 名称+规格+品牌 完全相同，请确认是否仍要这样保存：'
+                : '已有商品的 名称+规格+品牌 完全相同，请确认是否重复建档：'
               : '已有同名商品（规格/品牌不同），同名不同规格属合法情况，仅提醒确认：',
           ),
           h(
@@ -267,10 +270,14 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
             ),
           ),
         ]),
-      positiveText: '确认是新商品，仍要保存',
+      positiveText: editId != null ? '仍要这样保存' : '确认是新商品，仍要保存',
       negativeText: '返回检查',
       onPositiveClick: async () => {
-        await productApi.productCreate(createPayload(values, true));
+        if (editId != null) {
+          await productApi.productUpdate({ id: editId, ...buildBase(values), confirmed: true });
+        } else {
+          await productApi.productCreate(createPayload(values, true));
+        }
         await afterSaved(mode);
       },
     });
@@ -295,7 +302,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       await saveAsync(values);
     } catch (err) {
       const e = err as DuplicateError;
-      if (e?.code === ERR.PRODUCT.DUPLICATE_SUSPECT && e.details && editingId.value == null) {
+      // 新建/编辑共用：防重拦截弹确认，确认后带 confirmed 重发（编辑仅身份键变更时会被拦）
+      if (e?.code === ERR.PRODUCT.DUPLICATE_SUSPECT && e.details) {
         confirmDuplicate(e, values, mode);
       }
       return; // 其余错误已由拦截器 toast

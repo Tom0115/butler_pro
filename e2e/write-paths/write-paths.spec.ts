@@ -185,6 +185,45 @@ test.describe.serial('写路径业务契约', () => {
     await expect(stockOf(page)).resolves.toBe('0.00'); // initialQty 不生效
   });
 
+  // 编辑防重（3.1，2026-10-25）：身份键（名称/规格/品牌）变更才比对、排除自身、
+  // confirmed 逃生口。靶品名刻意不含锚点品名分词（搜索多关键词 AND——含 'e2e' 但
+  // 不含 '写路径锚点品'，双 token 不会命中），否则 stockOf 的 total===1 被污染。
+  // w2 本身即「身份键未变不触发」的阴性证明（同名编辑每轮直通）。
+  test('w2b 编辑防重：身份键变更触发 + 排除自身 + confirmed 逃生口', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const brandId = (await api(page, '/product/brand/ensure', { name: BRAND_NAME })).data.id;
+    const unitId = (await api(page, '/product/unit/list', { keyword: UNIT_NAME })).data.list[0].id;
+    // 撞名靶品 find-or-create（幂等锚点同款；confirmed 直建绕过防重链）
+    const DUP_NAME = 'e2e 编辑查重靶';
+    const found = await api(page, '/product/list', { page: 1, pageSize: 5, keywords: DUP_NAME });
+    expect(found.code).toBe('OK');
+    if (!found.data.list.some((p: any) => p.name === DUP_NAME && p.spec === '500g')) {
+      const created = await api(page, '/product/create', {
+        code: 'WP-E2E-D2', name: DUP_NAME, aliases: [], brandId, spec: '500g', unitId,
+        salePrice: '9', confirmed: true,
+      });
+      expect(created.code).toBe('OK');
+    }
+    const base = { id: productId, code: PRODUCT_CODE, aliases: [], brandId, unitId, salePrice: '12' };
+    // 改名+改规格撞靶品（名称+规格+品牌全同）→ 强疑似拦截
+    const hit = await api(page, '/product/update', { ...base, name: DUP_NAME, spec: '500g' });
+    expect(hit.code).toBe('PRODUCT_DUPLICATE_SUSPECT');
+    expect(hit.message).toContain('高度疑似');
+    // confirmed=true 重发 → 放行
+    const ok = await api(page, '/product/update', { ...base, name: DUP_NAME, spec: '500g', confirmed: true });
+    expect(ok.code).toBe('OK');
+    // 复原锚点品名（身份键变化、无碰撞 → 直接放行）
+    const restore = await api(page, '/product/update', { ...base, name: PRODUCT_NAME, spec: null });
+    expect(restore.code).toBe('OK');
+    // 排除自身证明：锚点品名全库唯一，仅改规格（身份键变化）——若未排除自身，
+    // 自己会以「仅同名」弱疑似把自己拦下
+    const specOnly = await api(page, '/product/update', { ...base, name: PRODUCT_NAME, spec: '777g' });
+    expect(specOnly.code).toBe('OK');
+    const back = await api(page, '/product/update', { ...base, name: PRODUCT_NAME, spec: null });
+    expect(back.code).toBe('OK');
+  });
+
   test('w3 客户编辑：联系方式改写 + detail 存档', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');

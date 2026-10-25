@@ -257,9 +257,15 @@ export class ProductQueryService {
 
   async duplicateCheck(
     dto: ProductDuplicateCheckDto,
-  ): Promise<ProductDuplicateCheckResult> {    // 启用商品才参与比对（停用商品可重建同名，REQUIREMENTS 3.1）
+    // 编辑时查重传被编辑商品 id：候选排除自身；独立防重端点不传（建档专用）
+    excludeId?: number,
+  ): Promise<ProductDuplicateCheckResult> {
+    // 启用商品才参与比对（停用商品可重建同名，REQUIREMENTS 3.1）
     const candidates = await this.prisma.product.findMany({
-      where: { status: PRODUCT_STATUS.ENABLED },
+      where: {
+        status: PRODUCT_STATUS.ENABLED,
+        ...(excludeId != null ? { id: { not: BigInt(excludeId) } } : {}),
+      },
       select: {
         id: true,
         code: true,

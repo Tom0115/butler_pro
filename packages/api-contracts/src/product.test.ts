@@ -3,7 +3,11 @@
 // dec() 对非金额文本抛 MoneyError，若裸用会把 VALIDATION_FAILED 炸成 500。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ProductCreateSchema, ProductUpdatePriceSchema } from './product/product.js';
+import {
+  ProductCreateSchema,
+  ProductUpdatePriceSchema,
+  ProductUpdateSchema,
+} from './product/product.js';
 
 const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
 
@@ -26,6 +30,12 @@ test('库存上下限：min>max 拒绝；值相等（含字形差异）与单边
   assert.ok(!bad.success && bad.error.issues.some((i) => i.message === '库存下限不能大于上限'));
   assert.equal(ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '3.00', maxStock: '3' }).success, true);
   assert.equal(ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '2' }).success, true);
+});
+
+test('编辑查重逃生口：confirmed 缺省 false、显式 true 可解析（2026-10-25 编辑防重）', () => {
+  const base = { id: 1, ...baseSave, name: '测试品' };
+  assert.equal(ProductUpdateSchema.parse(base).confirmed, false);
+  assert.equal(ProductUpdateSchema.parse({ ...base, confirmed: true }).confirmed, true);
 });
 
 test('改价：零值各形态拒绝，报「价格必须大于 0」', () => {

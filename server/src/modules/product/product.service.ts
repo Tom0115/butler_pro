@@ -6,6 +6,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { dec, moneyText } from '../../common/utils/money.js';
+import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { ProductQueryService } from './product-query.service.js';
@@ -15,6 +16,7 @@ import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
 /**
  * 商品写侧用例（REQUIREMENTS 3.1 / 5.4）：
  * - 建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截（读侧 ProductQueryService）
+ * - 编辑时查重（2026-10-25，REQUIREMENTS 3.1）：身份键变更才比对 + 排除自身 + confirmed 重发（防重逻辑与建档同源）
  * - 编码任意字符组合（自动生成为纯数字流水，1001 起），唯一性由 DB unique + guardDb 兜底（规则 B7）
  * - 进货价写侧只认 product.cost（铁律 12，过滤在 product-data.ts）；期初库存随建档事务走库存服务（规则 B1）
  * - 删除保护：有库存/有流水不可删，只能停用（规则 D2）；检查后的并发引用由 FK 兜成 409
@@ -181,10 +183,35 @@ export class ProductService {
     if (
       minStockFinal != null &&
       maxStockFinal != null &&
-      Number(minStockFinal) > Number(maxStockFinal)
+      dec(minStockFinal).gt(dec(maxStockFinal))
     ) {
       // 契约 refine 只看得见 dto 内的两值；差量下「传一半 + 库里另一半」要在此复检
       throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
+    }
+
+    // 编辑时查重（REQUIREMENTS 3.1，2026-10-25）：身份键（名称|规格|品牌，与建档同一
+    // dupKey 规范化口径）任一变化才比对——身份键未变的编辑（如仅改价）不触发，避免
+    // 历史遗留的重复品每次编辑都被骚扰；候选排除自身；confirmed=true = 弹窗确认后
+    // 重发（与新建同款逃生口）。软提示语义同建档：并发窗口由编码唯一索引兜底（B7）
+    const specFinal = dto.spec !== undefined ? dto.spec : before.spec;
+    if (
+      !dto.confirmed &&
+      dupKeyOf(dto.name, specFinal, brandName) !==
+        dupKeyOf(before.name, before.spec, before.brand?.name ?? null)
+    ) {
+      const dup = await this.query.duplicateCheck(
+        { name: dto.name, spec: specFinal ?? '', brandName: brandName ?? '' },
+        id,
+      );
+      if (dup.level !== 'none') {
+        throw new BizException(
+          ERR.PRODUCT.DUPLICATE_SUSPECT,
+          dup.level === 'strong'
+            ? '已存在高度疑似重复的商品，请确认是否仍要保存'
+            : '已存在同名商品，请确认是否仍要这样保存',
+          dup,
+        );
+      }
     }
 
     const row = await guardDb(
@@ -197,7 +224,7 @@ export class ProductService {
                 code: dto.code,
                 name: dto.name,
                 aliases: aliasesFinal,
-                spec: dto.spec !== undefined ? dto.spec : before.spec,
+                spec: specFinal,
                 categoryId:
                   dto.categoryId !== undefined
                     ? dto.categoryId
@@ -242,6 +269,8 @@ export class ProductService {
       targetId: row.id,
       targetDesc: `商品 ${row.name}（${row.code}）`,
       detail: {
+        // confirmed=true = 编辑防重弹窗确认后放行（3.1 要求留痕，同建档）
+        ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
         before: { name: before.name, salePrice: before.salePrice.toString(), status: before.status },
         after: { name: row.name, salePrice: row.salePrice.toString(), status: row.status },
       },
