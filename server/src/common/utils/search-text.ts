@@ -24,9 +24,8 @@ function normalize(raw: string): string {
 function expandTerm(term: string): string[] {
   const results = new Set<string>();
   const clean = normalize(term);
-  if (clean) results.add(clean);
-  // 含汉字才需要拼音形态
-  if (/[\p{Script=Han}]/u.test(term)) {
+    if (clean) results.add(clean);
+    if (/[\p{Script=Han}]/u.test(term)) {
     const full = normalize(pinyin(term, { toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(''));
     const abbr = normalize(pinyin(term, { pattern: 'first', toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(''));
     if (full) results.add(full);

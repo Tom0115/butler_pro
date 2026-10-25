@@ -18,7 +18,6 @@
  * "是哪个接口慢""错误率多少""DB 连接是否打满"——这是生产必备的运维可见性。
  */
 
-/** 直方图桶（毫秒），覆盖毫秒级到 10 秒 */
 const DURATION_BUCKETS_MS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000] as const;
 
 interface HistogramState {
@@ -39,13 +38,11 @@ function labelKey(labels: Record<string, string | number>): string {
 }
 
 export const metrics = {
-  /** 计数器 +1（或 +n） */
   inc(name: string, labels: Record<string, string | number> = {}, value = 1): void {
     const key = `${name}{${labelKey(labels)}}`;
     counters.set(key, (counters.get(key) ?? 0) + value);
   },
 
-  /** 记录一次耗时（毫秒）到直方图 */
   observe(name: string, ms: number, labels: Record<string, string | number> = {}): void {
     const key = `${name}{${labelKey(labels)}}`;
     let h = histograms.get(key);

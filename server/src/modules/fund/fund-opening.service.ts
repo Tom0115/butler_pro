@@ -25,7 +25,6 @@ export class FundOpeningService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  /** 录期初欠款：存量老账建账（余额恒等式正项）；停用客户也放行（老账客户多已停用） */
   async openingCreate(dto: OpeningDebtCreateDto, operator: JwtUserPayload, ip: string) {
     const customer = await this.prisma.customer.findUnique({
       where: { id: BigInt(dto.customerId) },

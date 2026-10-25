@@ -26,7 +26,6 @@ export interface RateLimitRecord {
 export interface RateLimitStore {
   /** 读取某 key 的当前记录（不创建） */
   get(key: string): Promise<RateLimitRecord | undefined>;
-  /** 写入/更新某 key 的记录 */
   set(key: string, rec: RateLimitRecord): Promise<void>;
   /** 原子地「窗口过期则重置为 1，否则 count+1」，返回更新后的记录 */
   increment(key: string, now: number, windowMs: number): Promise<RateLimitRecord>;
@@ -41,7 +40,6 @@ export interface RateLimitStore {
 export interface RateLimitOptions {
   /** 窗口内允许的最大失败次数 */
   maxFails: number;
-  /** 窗口长度（毫秒） */
   windowMs: number;
   /** 条目数硬上限（仅内存实现使用；DB 实现不需要） */
   maxEntries?: number;

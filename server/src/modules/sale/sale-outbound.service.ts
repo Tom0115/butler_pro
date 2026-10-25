@@ -47,7 +47,6 @@ export class SaleOutboundService {
 
   async outbound(tx: Tx, orderId: number, lines: SaleOutboundLine[], operatorId: number): Promise<void> {
     for (const l of lines) {
-      // 自定义行（非库存商品）：不出库、不扣库存
       if (l.productId == null) continue;
       await this.inventory.changeStock(tx, {
         productId: l.productId,

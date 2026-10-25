@@ -3,7 +3,6 @@
  * 规范化：全角转半角、去所有空白、统一小写——"名称+规格+品牌"三键比对口径。
  */
 
-/** 防重比对规范化：全角转半角、去空格、统一小写 */
 export function normalizeForDup(s: string | null | undefined): string {
   if (!s) return '';
   return s

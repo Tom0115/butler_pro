@@ -260,7 +260,6 @@ export class SaleReturnService {
                   searchText: l.searchText,
                   qty: l.qty,
                   unitPrice: l.unitPrice,
-                  // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
                   discountRate: l.discountRate,
                   amount: l.amount,
                   // 行级税率（原单带入的行继承原行、手选/自定义行默认 0）；税额服务端算
@@ -422,7 +421,6 @@ export class SaleReturnService {
                   searchText: l.searchText,
                   qty: l.qty,
                   unitPrice: l.unitPrice,
-                  // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
                   discountRate: l.discountRate,
                   amount: l.amount,
                   taxRate: l.taxRate,
@@ -441,7 +439,6 @@ export class SaleReturnService {
         },
       );
 
-      // 重出：新标准行按商品 id 序回增库存（sale_return 流水）
       const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
       for (const [productId, qty] of ordered) {
         await this.inventory.changeStock(tx, {

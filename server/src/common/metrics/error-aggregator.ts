@@ -76,7 +76,7 @@ export class ErrorAggregator {
     const fingerprint = fingerprintOf(e);
     const now = Date.now();
     const last = lastWriteAt.get(fingerprint);
-    if (last != null && now - last < DEDUPE_WINDOW_MS) return; // 去重窗口内跳过写库
+    if (last != null && now - last < DEDUPE_WINDOW_MS) return;
     lastWriteAt.set(fingerprint, now);
 
     const sample = JSON.stringify({
@@ -91,7 +91,6 @@ export class ErrorAggregator {
     });
 
     try {
-      // 聚合写入：同指纹只累加次数并刷新最后发生时间/样本
       await this.prisma.$executeRaw`
         INSERT INTO error_aggregates (fingerprint, name, message, route, count, first_seen_at, last_seen_at, last_sample)
         VALUES (${fingerprint}, ${e.name}, ${e.message.slice(0, 500)}, ${e.route}, 1, now(), now(), ${sample}::jsonb)
@@ -109,7 +108,7 @@ export class ErrorAggregator {
     }
   }
 
-  /** 供运营面板读取：按次数降序的最新错误 */
+  /** 供运营面板读取：按最后发生时间降序的最新错误 */
   async top(limit = 20): Promise<
     Array<{
       fingerprint: string;

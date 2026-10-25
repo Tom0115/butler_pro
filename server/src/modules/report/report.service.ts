@@ -88,9 +88,9 @@ export class ReportService {
     const list = rows.map((r) => {
       const openingQty = add(r.opening_before, r.init_in_range);
       // sale_out 流水自带负号（2026-10-09 换货退役：换出不再有独立 biz_type，换货 = 退货单 + 新销售单）
-      const saleOutQty = round2(r.sale_out); // 带符号流水（负 = 出库）
+      const saleOutQty = round2(r.sale_out);
       const saleOut = saleOutQty.neg(); // 出库量（正数展示）
-      const purchaseIn = add(r.purchase_in, '0'); // 采购入库（2026-10-13 采购域最小回归）
+      const purchaseIn = add(r.purchase_in, '0');
       const returnNet = add(r.sale_return, '0');
       const adjustNet = add(r.stocktake, r.adjust, r.reverse);
       // 期末 = 期初 − 出库 + 采购入库 + 退货净 + 调整：出库必须按带符号流水相加
@@ -285,7 +285,6 @@ export class ReportService {
       return (min != null && qty.lt(min)) || (max != null && qty.gt(max));
     }).length;
 
-    // 近 30 天趋势
     const trendRows = await this.prisma.$queryRaw<Array<{ d: Date; total: string }>>`
       SELECT sale_date AS d, COALESCE(SUM(total_amount),0)::text AS total
       FROM sales_orders WHERE status = 'completed' AND sale_date >= ${trendStartStr}::date

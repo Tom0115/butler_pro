@@ -85,7 +85,6 @@ export class ProductService {
           fk: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试' },
         },
       );
-      // 期初库存随建档事务入库
       if (dto.initialQty != null && dec(dto.initialQty).gt(0)) {
         await this.inventory.initStock(tx, {
           productId: Number(created.id),

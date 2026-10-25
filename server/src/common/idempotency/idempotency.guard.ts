@@ -61,7 +61,6 @@ export class IdempotencyGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<Request>();
     const res = ctx.switchToHttp().getResponse<Response>();
     const key = (req.headers[IDEMPOTENCY_HEADER] as string | undefined)?.trim();
-    // 没传幂等键：退化为旧行为（向后兼容），端点可自行决定是否在契约层强制要求
     if (!key) return true;
     if (key.length > 64) {
       this.reject(res, ERR.VALIDATION.FAILED, '幂等键过长（最多 64 字符）');

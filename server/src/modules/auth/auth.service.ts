@@ -17,8 +17,7 @@ const JWT_EXPIRES = '7d';
 /** 登录限流：同 IP 15 分钟内最多 10 次失败（存储与淘汰策略见 login-rate-limiter.ts） */
 const MAX_FAILS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
-/** 过期限流记录的清理周期（1 小时） */
-const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+  const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 
 @Injectable()
 export class AuthService implements OnModuleInit, OnModuleDestroy {

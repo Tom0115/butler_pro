@@ -52,7 +52,6 @@ export class ResponseInterceptor implements NestInterceptor {
       ),
       tap((payload) => {
         if (!idem) return;
-        // 二进制流无法安全回放（存 JSON 会损坏内容）：释放占位而不是留下永久 pending
         if (payload instanceof StreamableFile) {
           void releaseIdempotencySlot(this.prisma, idem.scope, idem.key);
           return;

@@ -255,7 +255,7 @@ export class StocktakeService {
         orderBy: { productId: 'asc' },
       });
       for (const item of items) {
-        if (item.actualQty == null) continue; // 未盘行跳过
+        if (item.actualQty == null) continue;
         // 最新账面（A2：期间有变动按最新）。
         // 2026-10-22 审计：这里必须先锁行再读，否则「读账面 → changeStock 取锁」之间
         // 并发出库会让最终库存 = 最新值 + (实盘 − 旧账面) ≠ 实盘。

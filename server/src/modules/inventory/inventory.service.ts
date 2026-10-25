@@ -38,7 +38,6 @@ export interface StockChangeInput {
   /** 变动数量：＋入库 / －出库（支持小数，DECIMAL(12,2)；接受 Decimal/string/number） */
   changeQty: DecInput;
   bizType: InventoryBizType;
-  /** 来源单据 id（期初可空） */
   bizId?: number | null;
   operatorId?: number | null;
   remark?: string | null;
@@ -190,7 +189,6 @@ export class InventoryService {
       conditions.push(Prisma.sql`status::text = ${query.status}`);
     }
     if (query.hideZero) {
-      // 隐藏零库存（qty ≠ 0；无库存行 LEFT JOIN 出 NULL 按 0 计同样隐藏）
       conditions.push(Prisma.sql`COALESCE(i.qty, 0) <> 0`);
     }
     for (const w of words) {

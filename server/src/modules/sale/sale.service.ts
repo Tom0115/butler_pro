@@ -192,7 +192,6 @@ export class SaleService {
         },
       );
 
-      // 冲正后按新明细立即重新出库
       await this.outboundSvc.outbound(tx, dto.id, lines, Number(operator.sub));
     });
     await this.opLog.log({
@@ -294,7 +293,6 @@ export class SaleService {
       if (locked.status === 'cancelled') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记开票');
       }
-      // 乐观锁 = version CAS（2026-10-21 审计收口，与编辑同口径）
       if (locked.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
