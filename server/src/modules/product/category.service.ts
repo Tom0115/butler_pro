@@ -75,6 +75,8 @@ export class CategoryService {
         }),
       {
         unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
+        // 并发窗口兜底：上级在校验与写入之间被删（FK Restrict → P2003），不裸抛 500（B7）
+        fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '上级分类不存在' },
         context: 'categoryCreate',
       },
     );
@@ -153,6 +155,8 @@ export class CategoryService {
       {
         unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
         notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
+        // 并发窗口兜底：移动目标上级在校验与写入之间被删（FK Restrict → P2003），不裸抛 500（B7）
+        fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '上级分类不存在' },
         context: 'categoryUpdate',
       },
     );
