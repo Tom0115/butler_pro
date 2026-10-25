@@ -12,8 +12,10 @@ import {
   ProductBatchStatusSchema,
   ProductImportSchema,
   BrandEnsureSchema,
+  BrandListQuerySchema,
   type BrandEnsureDto,
   type BrandEnsureResult,
+  type BrandListQuery,
   type ProductBatchCategoryDto,
   type ProductBatchDeleteResult,
   type ProductBatchIdsDto,
@@ -185,8 +187,10 @@ export class ProductController {
 
   @Post('brand/options')
   @RequirePermissions('product.view')
-  brandOptions(@Body() body: { keyword?: string } | undefined) {
-    return this.brand.brandOptions(body?.keyword);
+  brandOptions(
+    @Body(new ZodValidationPipe(BrandListQuerySchema)) query: BrandListQuery,
+  ) {
+    return this.brand.brandOptions(query.keyword);
   }
 
   @Post('brand/ensure')
