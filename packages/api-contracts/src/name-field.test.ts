@@ -1,9 +1,20 @@
 // name-field 单测（随 pnpm test:packages）：净化语义与校验边界
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nameField, stripInvisible } from './name-field.js';
+import { nameField, nullableTextField, stripInvisible } from './name-field.js';
 
 const brandName = nameField('品牌', 50);
+const specText = nullableTextField('规格', 50);
+
+test('nullableTextField：可空短文本卫生——剥除 + trim + 空→null + 超长拒', () => {
+  assert.equal(specText.parse(' \u200B500g\u200B '), '500g');
+  assert.equal(specText.parse('   '), null);
+  assert.equal(specText.parse(''), null);
+  assert.equal(specText.parse(null), null);
+  assert.equal(specText.safeParse('x'.repeat(51)).success, false);
+  const bad = specText.safeParse('x'.repeat(51));
+  assert.ok(bad.success === false && bad.error.issues[0].message === '规格最长 50 个字符');
+});
 
 test('stripInvisible：比对侧（server normalizeForDup）复用的字符集契约', () => {
   assert.equal(stripInvisible('可\u200B乐\u2060\u0000'), '可乐');

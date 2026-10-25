@@ -24,3 +24,15 @@ export function nameField(label: string, max: number) {
     .transform((s) => stripInvisible(s).trim())
     .pipe(z.string().min(1, `请输入${label}名称`).max(max, `${label}名称最长 ${max} 个字符`));
 }
+
+// 可空短文本卫生（规格等「可空 + 非名称」域）：剥不可见字符 + trim + 长度护栏，
+// 剥完为空归一 null。与 nameField 共用 stripInvisible 单源，差别仅在可空与文案；
+// 调用方按差量/全量语义自行包 .default(null) / .optional()
+export function nullableTextField(label: string, max: number) {
+  return z
+    .string()
+    .transform((s) => stripInvisible(s).trim())
+    .pipe(z.string().max(max, `${label}最长 ${max} 个字符`))
+    .transform((s) => s || null)
+    .nullable();
+}

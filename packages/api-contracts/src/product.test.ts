@@ -8,6 +8,7 @@ import {
   ProductUpdatePriceSchema,
   ProductUpdateSchema,
 } from './product/product.js';
+import { ProductImportRowSchema } from './product/import.js';
 
 const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
 
@@ -23,6 +24,28 @@ test('商品名卫生：剥不可见字符与首尾空白后入库（nameField �
 test('商品名剥完为空 → 拒绝（请输入商品名称）', () => {
   const r = ProductCreateSchema.safeParse({ ...baseSave, name: '\u200B\u200B' });
   assert.ok(!r.success && r.error.issues.some((i) => i.message === '请输入商品名称'));
+});
+
+test('规格卫生（nullableTextField，2026-10-25）：剥除+trim 入库、空归一 null，三入口同源', () => {
+  // 保存：脏规格净化，空白规格归 null（default(null) 兜缺省）
+  const saved = ProductCreateSchema.parse({ ...baseSave, name: '测试品', spec: ' \u200B500g\u200B ' });
+  assert.equal(saved.spec, '500g');
+  assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品', spec: '   ' }).spec, null);
+  assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品' }).spec, null);
+  // 编辑差量：undefined = 不改动；脏值净化；显式 null = 清空
+  const updBase = { id: 1, ...baseSave, name: '测试品' };
+  assert.equal(ProductUpdateSchema.parse(updBase).spec, undefined);
+  assert.equal(ProductUpdateSchema.parse({ ...updBase, spec: ' 777g ' }).spec, '777g');
+  assert.equal(ProductUpdateSchema.parse({ ...updBase, spec: null }).spec, null);
+  // 导入行：'' 口径（unitName/salePrice 为行必填项）
+  assert.equal(
+    ProductImportRowSchema.parse({ name: '测试品', unitName: '个', salePrice: '5', spec: ' \u200B500g ' }).spec,
+    '500g',
+  );
+  assert.equal(
+    ProductImportRowSchema.parse({ name: '测试品', unitName: '个', salePrice: '5', spec: '   ' }).spec,
+    '',
+  );
 });
 
 test('库存上下限：min>max 拒绝；值相等（含字形差异）与单边空通过（Decimal 比较）', () => {

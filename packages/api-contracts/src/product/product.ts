@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../money.js';
-import { nameField } from '../name-field.js';
+import { nameField, nullableTextField } from '../name-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -138,7 +138,7 @@ const ProductSaveBaseSchema = z.object({
   /** 未分类（null）：REQUIREMENTS 5.6 放开必选后允许无分类商品 */
   categoryId: z.number().int().nullable().optional(),
   brandId: z.number().int().nullable().default(null),
-  spec: z.string().max(50).nullable().default(null),
+  spec: nullableTextField('规格', 50).default(null),
   unitId: z.number().int({ message: '请选择单位' }),
   // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（money.md 钱相关设计）
   salePrice: moneySchema('请输入销售价'),
@@ -186,7 +186,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     id: z.number().int(),
     aliases: aliasesSchema.optional(),
     brandId: z.number().int().nullable().optional(),
-    spec: z.string().max(50).nullable().optional(),
+    spec: nullableTextField('规格', 50).optional(),
     minStock: moneySchema('库存下限须为数字').nullable().optional(),
     maxStock: moneySchema('库存上限须为数字').nullable().optional(),
     status: productStatusSchema.optional(),

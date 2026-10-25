@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
 import { moneySchema } from '../money.js';
-import { nameField } from '../name-field.js';
+import { nameField, stripInvisible } from '../name-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品 Excel 批量导入契约（REQUIREMENTS 3.1，M2 附带）：模板行为人工可读的名称而非 id
@@ -18,7 +18,12 @@ export const ProductImportRowSchema = z.object({
   /** 分类路径："食品/饮料/可乐"，/ 分隔最多 5 级；空 = 未分类 */
   categoryPath: z.string().trim().max(120).default(''),
   brandName: z.string().trim().max(50).default(''),
-  spec: z.string().trim().max(50).default(''),
+  // 空 = 无规格（'' 口径同其他列；卫生内核与 nullableTextField 同源）
+  spec: z
+    .string()
+    .transform((s) => stripInvisible(s).trim())
+    .pipe(z.string().max(50, '规格最长 50 个字符'))
+    .default(''),
   unitName: z.string().trim().min(1, '单位不能为空').max(20),
   /** 档案进货价（人工维护的参考价） */
   purchasePrice: moneySchema('进货价须为数字').optional(),
