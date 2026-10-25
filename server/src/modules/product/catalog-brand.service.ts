@@ -178,7 +178,7 @@ export class CatalogBrandService {
     };
   }
 
-  /** 品牌联想随手建：已存在直接返回，不存在则新建并记日志（3.1）。查找忽略大小写防变体重档 */
+  // 品牌联想随手建：已存在直接返回，不存在则新建并记日志（3.1）。查找忽略大小写防变体重档
   async brandEnsure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
     const existing = await findCatalogByName(this.prisma, 'brand', dto.name);
     if (existing) {
