@@ -19,7 +19,8 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6）。
- * 唯一性由 DB 部分唯一索引兜底（一级名全局唯一 / 非一级名同父唯一）；
+ * 唯一性：服务层同父级忽略大小写预检（与品牌/单位防线对齐，"PC"/"pc" 视为重名）
+ * + DB 部分唯一索引兜底并发窗口（一级名全局唯一 / 非一级名同父唯一，精确匹配）；
  * 深度封顶与防环由服务层在建档/移动时强校验；删除保护：有子分类不可删（D2）。
  */
 @Injectable()
@@ -63,6 +64,7 @@ export class CategoryService {
       }
       parentName = parent.name;
     }
+    await this.assertSiblingNameAvailable(dto.name, dto.parentId);
     // 排序口径与品牌/单位统一：缺省追加同级末位（同级 max+1），不打扰已排好的顺序
     const maxSort = await this.prisma.category.aggregate({
       where: { parentId: dto.parentId != null ? BigInt(dto.parentId) : null },
@@ -141,6 +143,7 @@ export class CategoryService {
         }
       }
     }
+    await this.assertSiblingNameAvailable(dto.name, dto.parentId, BigInt(id));
     const row = await guardDb(
       () =>
         this.prisma.category.update({
@@ -251,6 +254,27 @@ export class CategoryService {
       ip,
     });
     return { success: true as const };
+  }
+
+  /** 同父级忽略大小写重名预检（与品牌/单位防线对齐）：DB 唯一索引是精确匹配，
+   *  "PC"/"pc" 能同时插入——预检拦大小写变体重档；并发窗口仍由索引兜底（B7）。
+   *  parentId 为目标父级（null = 一级，查全域）；excludeId 供编辑时排除自身 */
+  private async assertSiblingNameAvailable(
+    name: string,
+    parentId: number | null,
+    excludeId?: bigint,
+  ): Promise<void> {
+    const dup = await this.prisma.category.findFirst({
+      where: {
+        parentId: parentId != null ? BigInt(parentId) : null,
+        name: { equals: name, mode: 'insensitive' },
+        ...(excludeId != null ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (dup) {
+      throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, '同级下已存在同名分类');
+    }
   }
 
   /** 节点深度（一级 = 1）：沿父链上溯，层级封顶保证循环有限 */
