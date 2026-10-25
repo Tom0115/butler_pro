@@ -32,7 +32,8 @@ export class CatalogBrandService {
 
   async brandList(query: BrandListQuery) {
     const rows = await this.prisma.brand.findMany({
-      where: query.keyword ? { name: { contains: query.keyword } } : undefined,
+      // 搜索忽略大小写：与查重口径一致（Chint 搜得到 chint）
+      where: query.keyword ? { name: { contains: query.keyword, mode: 'insensitive' } } : undefined,
       orderBy: { id: 'asc' },
     });
     return { list: rows.map((r) => this.toBrandDto(r)) };
@@ -176,7 +177,8 @@ export class CatalogBrandService {
   // 不设 take 上限：录商品表单一次拉全量本地过滤，设上限会让排在后面的品牌选不到也搜不到
   async brandOptions(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
-      where: keyword ? { name: { contains: keyword } } : undefined,
+      // 搜索忽略大小写：与 brandList/查重同一口径
+      where: keyword ? { name: { contains: keyword, mode: 'insensitive' } } : undefined,
       orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true },
     });

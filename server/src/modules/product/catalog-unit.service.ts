@@ -33,7 +33,8 @@ export class CatalogUnitService {
 
   async unitList(query: UnitListQuery) {
     const rows = await this.prisma.unit.findMany({
-      where: query.keyword ? { name: { contains: query.keyword } } : undefined,
+      // 搜索忽略大小写：与查重口径一致（kg 搜得到 KG）
+      where: query.keyword ? { name: { contains: query.keyword, mode: 'insensitive' } } : undefined,
       orderBy: { id: 'asc' },
     });
     return { list: rows.map((r) => this.toUnitDto(r)) };

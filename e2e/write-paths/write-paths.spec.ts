@@ -83,11 +83,15 @@ test.describe.serial('写路径业务契约', () => {
       unitId = created.data.id;
     }
 
-    // 单位忽略大小写预检：小写建成功 → 大写变体拒 → 临时单位删除复原
+    // 单位忽略大小写预检：小写建成功 → 大写变体拒 → 大写关键字也搜得到 → 临时单位删除复原
     const tmpUnit = await api(page, '/product/unit/create', { name: 'wp-e2e-unit' });
     expect(tmpUnit.code).toBe('OK');
     const dupUnit = await api(page, '/product/unit/create', { name: 'WP-E2E-UNIT' });
     expect(dupUnit.code).toBe('PRODUCT_CODE_EXISTS');
+    // 搜索与查重同口径忽略大小写（2026-10-25 行为对齐）
+    const foundByUpper = await api(page, '/product/unit/list', { keyword: 'WP-E2E-UNIT' });
+    expect(foundByUpper.code).toBe('OK');
+    expect(foundByUpper.data.list.some((u: any) => u.name === 'wp-e2e-unit')).toBe(true);
     const delTmp = await api(page, '/product/unit/delete', { id: tmpUnit.data.id });
     expect(delTmp.code).toBe('OK');
 
@@ -102,6 +106,17 @@ test.describe.serial('写路径业务契约', () => {
       expect(created.code).toBe('OK');
       brandId = created.data.id;
     }
+
+    // 品牌与单位同款：忽略大小写预检 + 大写关键字搜得到 → 临时品牌删除复原
+    const tmpBrand = await api(page, '/product/brand/create', { name: 'wp-e2e-brand' });
+    expect(tmpBrand.code).toBe('OK');
+    const dupBrand = await api(page, '/product/brand/create', { name: 'WP-E2E-BRAND' });
+    expect(dupBrand.code).toBe('PRODUCT_CODE_EXISTS');
+    const brandByUpper = await api(page, '/product/brand/list', { keyword: 'WP-E2E-BRAND' });
+    expect(brandByUpper.code).toBe('OK');
+    expect(brandByUpper.data.list.some((b: any) => b.name === 'wp-e2e-brand')).toBe(true);
+    const delBrand = await api(page, '/product/brand/delete', { id: tmpBrand.data.id });
+    expect(delBrand.code).toBe('OK');
 
     // 商品锚点：找到即复用；同码重键恒拒（confirmed=true 跳过名称相似怀疑弹窗，锚 DB 唯一索引）
     const existing = await api(page, '/product/list', { page: 1, pageSize: 5, keywords: PRODUCT_NAME });
