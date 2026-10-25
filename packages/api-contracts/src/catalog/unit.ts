@@ -7,7 +7,7 @@ import { nameField } from '../name-field.js';
 // 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 // ---------------------------------------------------------------------------
 
-/** 单位状态：与品牌/分类同构——停用退出新建商品候选，历史商品单位显示不变 */
+// 单位状态：与品牌/分类同构——停用退出新建商品候选，历史商品单位显示不变
 export const UNIT_STATUS = {
   ENABLED: 'enabled',
   DISABLED: 'disabled',
@@ -50,7 +50,7 @@ export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
 // trim 防前后空格重档；大小写变体（kg/KG）由服务层忽略大小写预检拦截
 export const UnitSaveSchema = z.object({
   name: nameField('单位', 20),
-  /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
+  // 仅编辑有效（undefined = 不改动）；新建恒为启用
   status: unitStatusSchema.optional(),
 });
 
@@ -79,7 +79,7 @@ export const unitContracts = {
     body: UnitIdSchema,
     response: z.object({ success: z.literal(true) }),
   }),
-  /** 录商品表单的单位下拉：返回全量（含停用，item 带 status），停用由前端灰显禁选（防表单误清） */
+  // 录商品表单的单位下拉：返回全量（含停用，item 带 status），停用由前端灰显禁选（防表单误清）
   unitOptions: defineEndpoint('POST', '/product/unit/options', {
     response: z.object({
       list: z.array(UnitDtoSchema.pick({ id: true, name: true, status: true })),
