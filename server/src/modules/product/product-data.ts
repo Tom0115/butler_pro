@@ -48,6 +48,13 @@ export function toProductData(dto: ProductEditableInput) {
   };
 }
 
+// 别名列 → 数组：严格对齐上面 toProductData 的 join(',')——只拆半角逗号、不 trim（往返解析）。
+// 契约仅禁别名含半角逗号，全角逗号是合法别名成分；common 的 splitAliasText 连全角一起拆
+// （搜索快照的宽松口径），往返解析用它会拆碎别名。
+export function splitAliasColumn(raw: string | null | undefined): string[] {
+  return raw ? raw.split(',').filter(Boolean) : [];
+}
+
 // 进货价写入只认 product.cost 角色（铁律 12 的写侧）：无权限端的表单本就不含该字段，
 // 万一传了也忽略，避免看不见它的人把值清空；undefined = 不改动（空对象，Prisma 不触碰该列）
 export function purchasePriceInput(

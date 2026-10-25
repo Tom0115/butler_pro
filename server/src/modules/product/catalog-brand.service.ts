@@ -16,6 +16,7 @@ import { buildSearchText } from '../../common/utils/search-text.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { assertNameAvailable, findCatalogByName } from './catalog-name.js';
+import { splitAliasColumn } from './product-data.js';
 
 /**
  * 品牌档案（2026-10-24 从 catalog.service 拆出）：CRUD + 录表单选项 + 联想随手建。
@@ -113,7 +114,7 @@ export class CatalogBrandService {
                 code: p.code,
                 spec: p.spec,
                 brandName: row.name,
-                aliases: p.aliases ? p.aliases.split(',').filter(Boolean) : [],
+                aliases: splitAliasColumn(p.aliases),
               }),
             },
           }),

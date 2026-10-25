@@ -6,7 +6,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { dec, moneyText } from '../../common/utils/money.js';
-import { toProductData, purchasePriceInput } from './product-data.js';
+import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -155,10 +155,11 @@ export class ProductService {
     } else {
       brandName = await this.brandNameOf(dto.brandId, BigInt(dto.brandId) === before.brandId);
     }
-    await this.assertUnitExists(dto.unitId, BigInt(dto.unitId) === before.unitId);
+    const unitChanged = BigInt(dto.unitId) !== before.unitId;
+    await this.assertUnitExists(dto.unitId, !unitChanged);
     // 单位是库存度量衡（2026-10-08 定稿）：有库存或流水的商品换单位 = 存量数量语义
     // 静默漂移，拦截；需要换单位请先清零库存走调整，或新建商品
-    if (BigInt(dto.unitId) !== before.unitId) {
+    if (unitChanged) {
       const [stock, records] = await Promise.all([
         this.prisma.inventory.count({ where: { productId: BigInt(id), qty: { not: 0 } } }),
         this.prisma.inventoryRecord.count({ where: { productId: BigInt(id) }, take: 1 }),
@@ -174,7 +175,7 @@ export class ProductService {
 
     // 合并终态（dto 覆盖非 undefined 项，其余取库内现值；类型还原：bigint→number、
     // Decimal→string、逗号串→别名数组）——差量契约下 toProductData 必须吃终态而非 dto
-    const aliasesFinal = dto.aliases !== undefined ? dto.aliases : before.aliases ? before.aliases.split(',').filter(Boolean) : [];
+    const aliasesFinal = dto.aliases !== undefined ? dto.aliases : splitAliasColumn(before.aliases);
     const minStockFinal = dto.minStock !== undefined ? dto.minStock : before.minStock != null ? before.minStock.toString() : null;
     const maxStockFinal = dto.maxStock !== undefined ? dto.maxStock : before.maxStock != null ? before.maxStock.toString() : null;
     if (

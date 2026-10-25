@@ -2,6 +2,7 @@ import type { InventoryBizType, ProductDto } from '@butler/api-contracts';
 import type { Prisma } from '../../generated/prisma-client/client.js';
 import { formatDateTime } from '../../common/utils/date.js';
 import { moneyText, qtyText } from '../../common/utils/money.js';
+import { splitAliasColumn } from './product-data.js';
 
 // 商品行 → DTO 序列化（REQUIREMENTS 5.4 / 铁律 12）：Decimal → canonical 文本
 // （money.md string 模式）；进货价按 canSeeCost 过滤后下发。
@@ -42,7 +43,7 @@ export function toProductDto(
     id: Number(r.id),
     code: r.code,
     name: r.name,
-    aliases: r.aliases ? r.aliases.split(',').filter(Boolean) : [],
+    aliases: splitAliasColumn(r.aliases),
     categoryId: r.categoryId != null ? Number(r.categoryId) : null,
     categoryName: r.category?.name ?? null,
     brandId: r.brandId != null ? Number(r.brandId) : null,

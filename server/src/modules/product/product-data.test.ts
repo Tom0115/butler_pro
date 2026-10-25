@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { toProductData, purchasePriceInput } from './product-data.js';
+import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 // 商品可编辑字段映射（product-data.ts）：create / update / Excel 导入三处共用——
@@ -66,6 +66,19 @@ describe('toProductData', () => {
     assert.ok(!('avgCost' in data));
     assert.ok(!('initialAvgCost' in data));
     assert.ok(!('creatorId' in data));
+  });
+});
+
+describe('splitAliasColumn（别名列往返解析）', () => {
+  it('join 后拆回原数组；null 落 []；空段过滤', () => {
+    assert.deepEqual(splitAliasColumn('快乐水,肥宅水'), ['快乐水', '肥宅水']);
+    assert.deepEqual(splitAliasColumn(toProductData(baseInput).aliases), baseInput.aliases);
+    assert.deepEqual(splitAliasColumn(null), []);
+    assert.deepEqual(splitAliasColumn('a,,b'), ['a', 'b']);
+  });
+
+  it('全角逗号是合法别名成分不拆（与 common splitAliasText 的搜索宽松口径分界）', () => {
+    assert.deepEqual(splitAliasColumn('电缆，线'), ['电缆，线']);
   });
 });
 
