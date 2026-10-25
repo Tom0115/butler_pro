@@ -19,8 +19,9 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 /**
  * 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6）。
- * 唯一性：服务层同父级忽略大小写预检（与品牌/单位防线对齐，"PC"/"pc" 视为重名）
- * + DB 部分唯一索引兜底并发窗口（一级名全局唯一 / 非一级名同父唯一，精确匹配）；
+ * 唯一性三层防线（与品牌/单位口径对齐）：服务层同父级忽略大小写预检（"PC"/"pc" 视为重名）
+ * + DB 精确部分唯一索引（一级名全局唯一 / 非一级名同父唯一）
+ * + LOWER(name) 函数部分唯一索引兜并发大小写变体窗口（规则 B7）。
  * 深度封顶与防环由服务层在建档/移动时强校验；删除保护：有子分类不可删（D2）。
  */
 @Injectable()
@@ -254,8 +255,8 @@ export class CategoryService {
     return { success: true as const };
   }
 
-  /** 同父级忽略大小写重名预检（与品牌/单位防线对齐）：DB 唯一索引是精确匹配，
-   *  "PC"/"pc" 能同时插入——预检拦大小写变体重档；并发窗口仍由索引兜底（B7）。
+  /** 同父级忽略大小写重名预检（与品牌/单位防线对齐）：预检拦串行场景的大小写变体
+   *  （"PC"/"pc"），并发窗口由 LOWER(name) 唯一索引兜底（B7）。
    *  parentId 为目标父级（null = 一级，查全域）；excludeId 供编辑时排除自身 */
   private async assertSiblingNameAvailable(
     name: string,
