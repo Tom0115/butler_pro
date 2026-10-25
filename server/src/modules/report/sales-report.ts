@@ -34,7 +34,7 @@ import { logger } from '../../common/logger/index.js';
 
 export type SalesGroupBy = 'day' | 'product' | 'customer';
 
-/** 无优惠单的 SQL 聚合行（金额为 canonical 文本或 Decimal 文本） */
+// 无优惠单的 SQL 聚合行（金额为 canonical 文本或 Decimal 文本）
 export interface SalesReportPlainRow {
   k: string;
   cnt: number;
@@ -42,12 +42,12 @@ export interface SalesReportPlainRow {
   tax: string;
 }
 
-/** 优惠单逐行贡献（product 维度按行归集；day/customer 维度整单归到同一 key） */
+// 优惠单逐行贡献（product 维度按行归集；day/customer 维度整单归到同一 key）
 export interface SalesReportContribution {
   key: string;
   net: DecInput;
   tax: DecInput;
-  /** 用于按维度统计「单数」（同一单多行只算一单） */
+  // 用于按维度统计「单数」（同一单多行只算一单）
   orderId: string;
 }
 
@@ -55,7 +55,7 @@ interface Bucket {
   net: Decimal;
   tax: Decimal;
   orderIds: Set<string>;
-  /** 无优惠单的 SQL 已是单数计数，直接累加（与 orderIds 不重叠：一单要么有优惠要么没有） */
+  // 无优惠单的 SQL 已是单数计数，直接累加（与 orderIds 不重叠：一单要么有优惠要么没有）
   plainCount: number;
 }
 
@@ -131,7 +131,7 @@ export function buildSalesReport(
  */
 export function contributionsOfDiscountedOrder(args: {
   orderId: string;
-  /** day/customer 维度的分组键；product 维度传 null（按行归集） */
+  // day/customer 维度的分组键；product 维度传 null（按行归集）
   orderKey: string | null;
   items: ReadonlyArray<{ amount: DecInput; taxAmount: DecInput; taxRate: number; productKey: string }>;
   discount: DecInput;
@@ -151,7 +151,7 @@ export function contributionsOfDiscountedOrder(args: {
   });
 }
 
-/** 供服务层断言用的恒等式：净额 + 税额 ≡ 应收（报表内部自检，测试与探针复用） */
+// 供服务层断言用的恒等式：净额 + 税额 ≡ 应收（报表内部自检，测试与探针复用）
 export function netPlusTaxEquals(net: DecInput, tax: DecInput, receivable: DecInput): boolean {
   return sub(add(net, tax), receivable).isZero();
 }

@@ -389,7 +389,7 @@ export class ProductService {
     }
   }
 
-  /** categoryId 存在性校验：拦截"分类刚被删除、表单仍持旧 id"的提交（未分类 = null 不校验） */
+  // categoryId 存在性校验：拦截"分类刚被删除、表单仍持旧 id"的提交（未分类 = null 不校验）
   private async assertCategoryExists(categoryId: number): Promise<void> {
     const category = await this.prisma.category.findUnique({
       where: { id: BigInt(categoryId) },
@@ -400,7 +400,7 @@ export class ProductService {
     }
   }
 
-  /** 品牌名（searchText 计算用）：存在性即校验（不存在的品牌直接 409）；停用仅拦新引用 */
+  // 品牌名（searchText 计算用）：存在性即校验（不存在的品牌直接 409）；停用仅拦新引用
   private async brandNameOf(brandId: number, retained = false): Promise<string | null> {
     const brand = await this.prisma.brand.findUnique({
       where: { id: BigInt(brandId) },

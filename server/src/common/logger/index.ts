@@ -23,7 +23,7 @@ import { formatDateTime } from '../utils/date.js';
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
-/** 结构化上下文：只放可索引的标量，嵌套对象会被 JSON 序列化但不利于检索 */
+// 结构化上下文：只放可索引的标量，嵌套对象会被 JSON 序列化但不利于检索
 export type LogContext = Record<string, string | number | boolean | null | undefined>;
 
 interface LogLine {
@@ -35,7 +35,7 @@ interface LogLine {
   err?: { name: string; message: string; stack?: string };
 }
 
-/** 序列化一行 JSON；序列化失败时降级为纯文本，绝不因为日志把业务打挂 */
+// 序列化一行 JSON；序列化失败时降级为纯文本，绝不因为日志把业务打挂
 function serialize(line: LogLine): string {
   try {
     // 去掉 undefined 字段，避免 JSON 里出现 "ctx":{"a":null} 这类误导性空值
@@ -98,7 +98,7 @@ export const logger = {
   error: (msg: string, stackOrCtx?: string | LogContext) => emit('error', msg, stackOrCtx),
 };
 
-/** 便于单测：把对象序列化成日志行（不写 stdout） */
+// 便于单测：把对象序列化成日志行（不写 stdout）
 export function formatLogLine(line: LogLine): string {
   return serialize(line);
 }

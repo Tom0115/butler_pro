@@ -12,5 +12,5 @@ import { SetMetadata } from '@nestjs/common';
  */
 export const RAW_RESPONSE_KEY = 'raw_response';
 
-/** 声明该 handler 返回原始响应（不套 JSON 信封） */
+// 声明该 handler 返回原始响应（不套 JSON 信封）
 export const RawResponse = () => SetMetadata(RAW_RESPONSE_KEY, true);

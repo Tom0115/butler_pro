@@ -10,7 +10,7 @@ import { moneyText } from '../../common/utils/money.js';
 // 罕见场景的完整追溯在操作日志（product_update 的 before/after）兜底。
 // ---------------------------------------------------------------------------
 
-/** target 与契约 PRICE_TARGET_NAMES / DB 枚举 PriceTarget 同值域（封闭：售价/进货价） */
+// target 与契约 PRICE_TARGET_NAMES / DB 枚举 PriceTarget 同值域（封闭：售价/进货价）
 export interface PriceChange {
   target: 'sale' | 'purchase';
   from: string | null;

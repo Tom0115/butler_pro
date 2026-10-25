@@ -49,26 +49,26 @@ import { SaleReturnQueryService } from './sale-return-query.service.js';
  */
 
 
-/** 退货行（create/update 单源构建产物；金额/税额/数量/单价为 canonical 两位文本） */
+// 退货行（create/update 单源构建产物；金额/税额/数量/单价为 canonical 两位文本）
 interface ReturnLine {
-  /** null = 自定义行（非库存商品，只退钱不动库存） */
+  // null = 自定义行（非库存商品，只退钱不动库存）
   productId: number | null;
   productName: string;
   productCode: string | null;
   brandName: string | null;
   spec: string | null;
   unitName: string | null;
-  /** 行级聚合搜索快照（行创建时点定格，冻结派生） */
+  // 行级聚合搜索快照（行创建时点定格，冻结派生）
   searchText: string;
   qty: string;
-  /** 折后退回单价（面价×折扣率的结果，最终退回口径） */
+  // 折后退回单价（面价×折扣率的结果，最终退回口径）
   unitPrice: string;
-  /** 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣） */
+  // 折扣率存档（计算器结构对齐销售明细，默认 100 = 无折扣）
   discountRate: string;
   taxRate: string;
   amount: string;
   taxAmount: string;
-  /** 行备注（对齐销售明细行备注） */
+  // 行备注（对齐销售明细行备注）
   remark: string | null;
 }
 
@@ -512,7 +512,7 @@ export class SaleReturnService {
     return overs.length > 0 ? `超出可退余量：${overs.join('；')}` : null;
   }
 
-  /** 作废（管理员）：全部退回行反向扣回（reverse 流水），状态 cancelled */
+  // 作废（管理员）：全部退回行反向扣回（reverse 流水），状态 cancelled
   async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<Array<{ id: bigint; status: string; version: number }>>`

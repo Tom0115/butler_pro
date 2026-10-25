@@ -22,10 +22,10 @@ import { relevanceOrderSql } from '../product/product-search-rank.js';
  * 如实呈现负值，补采购入库即回正。
  */
 
-/** 交互式事务客户端：调用方在自己的 $transaction 内传入 */
+// 交互式事务客户端：调用方在自己的 $transaction 内传入
 type Tx = Prisma.TransactionClient;
 
-/** 实时库存行 include（关键词/非关键词两条查询路径共用，toStockItem 载荷契约） */
+// 实时库存行 include（关键词/非关键词两条查询路径共用，toStockItem 载荷契约）
 const stockInclude = {
   category: { select: { name: true } },
   brand: { select: { name: true } },
@@ -35,7 +35,7 @@ const stockInclude = {
 
 export interface StockChangeInput {
   productId: number;
-  /** 变动数量：＋入库 / －出库（支持小数，DECIMAL(12,2)；接受 Decimal/string/number） */
+  // 变动数量：＋入库 / －出库（支持小数，DECIMAL(12,2)；接受 Decimal/string/number）
   changeQty: DecInput;
   bizType: InventoryBizType;
   bizId?: number | null;
@@ -97,7 +97,7 @@ export class InventoryService {
     return { afterQty: qtyText(after) };
   }
 
-  /** 期初入库：商品建档时随建档事务一次性写入 */
+  // 期初入库：商品建档时随建档事务一次性写入
   async initStock(
     tx: Tx,
     args: { productId: number; qty: DecInput; operatorId?: number | null },
@@ -125,7 +125,7 @@ export class InventoryService {
 
   // ---------------- 查询（M5：实时库存 / 出入库流水 / 库存预警） ----------------
 
-  /** 实时库存（3.3）：商品 × 库存一行一条，分类连带子级筛选 + 关键词 + 预警/品牌/状态，预警状态随行 */
+  // 实时库存（3.3）：商品 × 库存一行一条，分类连带子级筛选 + 关键词 + 预警/品牌/状态，预警状态随行
   async stockList(query: StockListQuery) {
     let categoryIds: bigint[] | undefined;
     if (query.categoryId != null) {
@@ -260,7 +260,7 @@ export class InventoryService {
     };
   }
 
-  /** 实时库存行 DTO：warningType 三态（负库存红优先于低/高），两条查询路径共用 */
+  // 实时库存行 DTO：warningType 三态（负库存红优先于低/高），两条查询路径共用
   private toStockItem(p: Prisma.ProductGetPayload<{ include: typeof stockInclude }>) {
     const qty = dec(p.inventory?.qty ?? '0');
     const min = p.minStock != null ? dec(p.minStock) : null;
@@ -289,7 +289,7 @@ export class InventoryService {
     };
   }
 
-  /** 出入库流水（只读，A1 可追溯），支持商品/类型/关键词筛选 */
+  // 出入库流水（只读，A1 可追溯），支持商品/类型/关键词筛选
   async recordList(query: {
     page: number;
     pageSize: number;
@@ -438,7 +438,7 @@ export class InventoryService {
       returns: Map<string, { returnNo: string; customer: { name: string } | null }>;
       stocktakings: Map<string, { stocktakeNo: string }>;
       purchases: Map<string, { orderNo: string }>;
-      /** 存量裸 reverse 专用：按 remark 反推出的归属（与上面四张表严格隔离） */
+      // 存量裸 reverse 专用：按 remark 反推出的归属（与上面四张表严格隔离）
       legacySales: Map<string, { orderNo: string; customer: { name: string } | null }>;
       legacyReturns: Map<string, { returnNo: string; customer: { name: string } | null }>;
       legacyPurchases: Map<string, { orderNo: string }>;

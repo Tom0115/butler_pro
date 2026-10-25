@@ -365,7 +365,7 @@ export class SaleService {
     }
   }
 
-  /** 事务内行锁销售单（含并发令牌 version：锁内比对是快路径，写入仍走 CAS 兜底） */
+  // 事务内行锁销售单（含并发令牌 version：锁内比对是快路径，写入仍走 CAS 兜底）
   private async lockOrder(
     tx: Tx,
     id: number,

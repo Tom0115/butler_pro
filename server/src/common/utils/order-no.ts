@@ -35,7 +35,7 @@ import { formatDate } from './date.js';
  * 没有需要重试的场景。
  */
 
-/** 允许取号的单据类型（白名单；scope 直接进 SQL 参数位，不拼接） */
+// 允许取号的单据类型（白名单；scope 直接进 SQL 参数位，不拼接）
 const SCOPES = {
   sales_orders: 'XS',
   sale_return_orders: 'TH',

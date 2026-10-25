@@ -62,7 +62,7 @@ export class FundOpeningService {
     return this.openingDetail(Number(createdId));
   }
 
-  /** 作废期初（管理员）：留痕不删，余额随之回滚 */
+  // 作废期初（管理员）：留痕不删，余额随之回滚
   async openingCancel(dto: OpeningDebtCancelDto, operator: JwtUserPayload, ip: string) {
     const row = await this.prisma.openingDebt.findUnique({
       where: { id: BigInt(dto.id) },
@@ -94,7 +94,7 @@ export class FundOpeningService {
     return { success: true as const };
   }
 
-  /** 按客户的期初欠款记录（客户抽屉期初子区；含作废——有迹可循） */
+  // 按客户的期初欠款记录（客户抽屉期初子区；含作废——有迹可循）
   async openingList(query: OpeningDebtListQuery) {
     const rows = await this.prisma.openingDebt.findMany({
       where: { customerId: BigInt(query.customerId) },

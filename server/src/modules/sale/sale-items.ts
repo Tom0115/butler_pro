@@ -4,7 +4,7 @@
 import { add, moneyText, qtyText } from '../../common/utils/money.js';
 import type { SaleOutboundLine } from './sale-outbound.service.js';
 
-/** 明细行 → sales_orders.items.create 的落库形状（create/update 共用，原两处 17 行重复映射） */
+// 明细行 → sales_orders.items.create 的落库形状（create/update 共用，原两处 17 行重复映射）
 export function saleItemCreateData(l: SaleOutboundLine) {
   return {
     productId: l.productId != null ? BigInt(l.productId) : null,

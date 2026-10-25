@@ -115,7 +115,7 @@ export class StocktakeService {
     };
   }
 
-  /** 生成盘点单：范围 = 全部启用商品 / 某分类（连带子分类）；快照账面数 */
+  // 生成盘点单：范围 = 全部启用商品 / 某分类（连带子分类）；快照账面数
   async create(dto: StocktakeCreateDto, operator: JwtUserPayload, ip: string) {
     if (dto.scope === 'category' && dto.categoryId == null) {
       throw new BizException(ERR.VALIDATION.FAILED, '请选择盘点分类');
@@ -197,7 +197,7 @@ export class StocktakeService {
     return { id: Number(stocktakeId), stocktakeNo };
   }
 
-  /** 保存实盘数（draft，可多次覆盖保存） */
+  // 保存实盘数（draft，可多次覆盖保存）
   async saveActual(dto: StocktakeSaveActualDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       const st = await tx.stocktaking.findUnique({
@@ -307,7 +307,7 @@ export class StocktakeService {
     return { success: true as const };
   }
 
-  /** 作废（仅 draft；confirmed 已调库存不可逆，反向走新盘点） */
+  // 作废（仅 draft；confirmed 已调库存不可逆，反向走新盘点）
   async cancel(dto: StocktakeCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       const st = await tx.stocktaking.findUnique({ where: { id: BigInt(dto.id) }, select: { status: true } });

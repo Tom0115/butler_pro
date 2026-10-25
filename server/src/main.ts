@@ -7,7 +7,7 @@ import { requestIdMiddleware } from './common/middleware/request-id.middleware.j
 import { PrismaService } from './modules/prisma/prisma.service.js';
 import { logger } from './common/logger';
 
-/** 请求体上限（见 bootstrap 内注释；与 nginx client_max_body_size 10m 不冲突） */
+// 请求体上限（见 bootstrap 内注释；与 nginx client_max_body_size 10m 不冲突）
 const BODY_LIMIT = '2mb';
 
 async function bootstrap() {

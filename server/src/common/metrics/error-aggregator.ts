@@ -21,20 +21,20 @@ import { createHash } from 'node:crypto';
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
 
-/** 同指纹写入的最小间隔（毫秒）：防"每秒几百次同一错误"把库写爆 */
+// 同指纹写入的最小间隔（毫秒）：防"每秒几百次同一错误"把库写爆
 const DEDUPE_WINDOW_MS = 30_000;
 
 export interface CapturedError {
-  /** 错误类型名（如 PrismaClientKnownRequestError / MoneyError / TypeError） */
+  // 错误类型名（如 PrismaClientKnownRequestError / MoneyError / TypeError）
   name: string;
   message: string;
   stack?: string;
-  /** 出错时的路由（无则 'unknown'） */
+  // 出错时的路由（无则 'unknown'）
   route: string;
   method?: string;
   status?: number;
   requestId?: string;
-  /** 额外上下文（如 userId / bizId），会 JSON 存进 sample */
+  // 额外上下文（如 userId / bizId），会 JSON 存进 sample
   extra?: Record<string, unknown>;
 }
 
@@ -60,7 +60,7 @@ export function fingerprintOf(e: CapturedError): string {
   return createHash('sha256').update(raw).digest('hex').slice(0, 16);
 }
 
-/** 进程内去重表：fingerprint -> 上次写库时间戳 */
+// 进程内去重表：fingerprint -> 上次写库时间戳
 const lastWriteAt = new Map<string, number>();
 
 export class ErrorAggregator {
@@ -108,7 +108,7 @@ export class ErrorAggregator {
     }
   }
 
-  /** 供运营面板读取：按最后发生时间降序的最新错误 */
+  // 供运营面板读取：按最后发生时间降序的最新错误
   async top(limit = 20): Promise<
     Array<{
       fingerprint: string;

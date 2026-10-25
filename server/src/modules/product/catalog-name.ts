@@ -6,7 +6,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 
-/** 忽略大小写查到的档案行（brand/unit 同构） */
+// 忽略大小写查到的档案行（brand/unit 同构）
 export type CatalogRow = { id: bigint; name: string; status: string };
 
 /** 忽略大小写按名查品牌/单位（DB unique 仅精确匹配，"Chint"/"chint" 能同时插入——

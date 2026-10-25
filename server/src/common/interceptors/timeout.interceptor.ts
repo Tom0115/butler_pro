@@ -31,7 +31,7 @@ import { logger } from '../logger/index.js';
  * 并留下可检索的日志"，不是硬性杀线程。
  */
 export const REQUEST_TIMEOUT_MS = 45_000;
-/** DI 令牌：超时毫秒数（用 string token 避免 Nest 把 number 当依赖解析） */
+// DI 令牌：超时毫秒数（用 string token 避免 Nest 把 number 当依赖解析）
 export const REQUEST_TIMEOUT_TOKEN = 'REQUEST_TIMEOUT_MS';
 
 @Injectable()

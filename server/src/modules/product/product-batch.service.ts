@@ -32,7 +32,7 @@ export class ProductBatchService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  /** 批量移至分类：categoryId = null 表示移至未分类（分类无启停态，仅存在性校验） */
+  // 批量移至分类：categoryId = null 表示移至未分类（分类无启停态，仅存在性校验）
   async batchCategory(
     dto: ProductBatchCategoryDto,
     operator: JwtUserPayload,

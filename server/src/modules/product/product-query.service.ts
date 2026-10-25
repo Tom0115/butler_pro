@@ -62,7 +62,7 @@ export class ProductQueryService {
 
   // ---------------- 过滤构造（list 两条查询路径的共享私有件） ----------------
 
-  /** 分类筛选：未分类优先；选中分类时连带全部子孙（多级树，内存 BFS） */
+  // 分类筛选：未分类优先；选中分类时连带全部子孙（多级树，内存 BFS）
   private async resolveCategoryIds(
     query: Pick<ProductListQuery, 'categoryId' | 'uncategorized'>,
   ): Promise<bigint[] | undefined> {
@@ -73,7 +73,7 @@ export class ProductQueryService {
     return undefined;
   }
 
-  /** 非关键词路径的 Prisma where（状态/品牌/库存/分类） */
+  // 非关键词路径的 Prisma where（状态/品牌/库存/分类）
   private buildFilterWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
     categoryIds: bigint[] | undefined,
@@ -92,7 +92,7 @@ export class ProductQueryService {
     };
   }
 
-  /** 关键词路径的 SQL 条件（不含排序——排序只属于列表展示，范围圈定无排序语义） */
+  // 关键词路径的 SQL 条件（不含排序——排序只属于列表展示，范围圈定无排序语义）
   private buildKeywordsWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
     categoryIds: bigint[] | undefined,
@@ -198,7 +198,7 @@ export class ProductQueryService {
     return toProductDto(row, canSeeCost);
   }
 
-  /** 下一流水号：现有纯数字编码最大值 + 1（起始 1001）；唯一索引兜底并发重号 */
+  // 下一流水号：现有纯数字编码最大值 + 1（起始 1001）；唯一索引兜底并发重号
   async nextCode() {
     return { code: String((await maxNumericCode(this.prisma)) + 1n) };
   }

@@ -7,7 +7,7 @@ import { moneyText, qtyText } from '../../common/utils/money.js';
 // （money.md string 模式）；进货价按 canSeeCost 过滤后下发。
 // 列表/详情/写后回读三处共用，行类型取 Prisma.ProductGetPayload（include 即契约）。
 
-/** 列表/搜索行（含实时库存；不查期初流水 → initialQty 输出 undefined，契约允许） */
+// 列表/搜索行（含实时库存；不查期初流水 → initialQty 输出 undefined，契约允许）
 export type ProductListRow = Prisma.ProductGetPayload<{
   include: {
     category: { select: { name: true } };
@@ -17,7 +17,7 @@ export type ProductListRow = Prisma.ProductGetPayload<{
   };
 }>;
 
-/** 详情行（列表基础上追加期初 INIT 流水一条：库存真相在流水，不在商品表） */
+// 详情行（列表基础上追加期初 INIT 流水一条：库存真相在流水，不在商品表）
 export type ProductDetailRow = Prisma.ProductGetPayload<{
   include: {
     category: { select: { name: true } };

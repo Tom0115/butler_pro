@@ -25,7 +25,7 @@ import {
 export class FundLedgerService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** 单客户资金合计（canonical 文本）；customerIds 供列表批量取余额 */
+  // 单客户资金合计（canonical 文本）；customerIds 供列表批量取余额
   async balancesOf(customerIds: bigint[]): Promise<Map<number, string>> {
     if (customerIds.length === 0) return new Map();
     const [sales, returns, payments, openings] = await Promise.all([
@@ -58,7 +58,7 @@ export class FundLedgerService {
     return out;
   }
 
-  /** 「有欠款」筛选：余额 > 0 的客户 id 集 */
+  // 「有欠款」筛选：余额 > 0 的客户 id 集
   async debtCustomerIds(): Promise<number[]> {
     const rows = await this.prisma.$queryRaw<Array<{ id: bigint }>>(debtCustomerIdsSql());
     return rows.map((r) => Number(r.id));
@@ -96,11 +96,11 @@ export class FundLedgerService {
       refNo: string;
       refId: number;
       amount: Prisma.Decimal;
-      /** 收款实收（不含优惠；仅 payment 有值） */
+      // 收款实收（不含优惠；仅 payment 有值）
       payAmount: Prisma.Decimal | null;
-      /** 收款优惠（仅 payment 有值） */
+      // 收款优惠（仅 payment 有值）
       off: Prisma.Decimal | null;
-      /** 收款方式文本快照（仅 payment） */
+      // 收款方式文本快照（仅 payment）
       method: string | null;
     };
     const events: Ev[] = [

@@ -22,7 +22,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
 const HOLD_LIMIT = 20;
 
-/** 应收快照（列表展示口径，与销售同规则）：Σ行(round2(qty×unitPrice) + 行税额) − 优惠 */
+// 应收快照（列表展示口径，与销售同规则）：Σ行(round2(qty×unitPrice) + 行税额) − 优惠
 function amountTextOf(dto: SaleHoldSaveDto): string {
   let sum = dec('0');
   for (const i of dto.items) {
@@ -52,7 +52,7 @@ export class SaleHoldService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  /** 挂单/重挂：id 缺省新建（受上限约束），传 id 更新原槽（取回后重挂） */
+  // 挂单/重挂：id 缺省新建（受上限约束），传 id 更新原槽（取回后重挂）
   async save(dto: SaleHoldSaveDto, operator: JwtUserPayload) {
     if (dto.id == null) {
       const count = await this.prisma.saleHold.count();
@@ -90,7 +90,7 @@ export class SaleHoldService {
     return { id: Number(row.id) };
   }
 
-  /** 客户名反查（快照 customerId → 名称；null = 散客）：共享池卡片展示用 */
+  // 客户名反查（快照 customerId → 名称；null = 散客）：共享池卡片展示用
   private async customerNamesOf(customerIds: Array<number | null>): Promise<Map<number, string>> {
     const ids = [...new Set(customerIds.filter((v): v is number => v != null))];
     if (ids.length === 0) return new Map();
@@ -101,7 +101,7 @@ export class SaleHoldService {
     return new Map(rows.map((r) => [Number(r.id), r.name]));
   }
 
-  /** 共享池列表（倒序）：全量快照行（抽屉卡片展示逐行明细，免二次请求） */
+  // 共享池列表（倒序）：全量快照行（抽屉卡片展示逐行明细，免二次请求）
   async list() {
     const rows = await this.prisma.saleHold.findMany({
       orderBy: { updatedAt: 'desc' },

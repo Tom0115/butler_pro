@@ -11,7 +11,7 @@ import { Prisma } from '../../generated/prisma-client/client.js';
  * 安全：customerIds 经 Prisma 参数位 + Prisma.join 展开（zod 已锁 int），无拼接文本。
  */
 
-/** 单客户四类合计（canonical 文本） */
+// 单客户四类合计（canonical 文本）
 export interface CustomerFundsTotals {
   creditSales: string;
   creditReturns: string;
@@ -39,7 +39,7 @@ export function creditReturnsSumSql(customerIds: bigint[]): Prisma.Sql {
   `;
 }
 
-/** 收款合计含单上优惠（write_off_amount）——两者都是余额冲减项，恒等式合并计 */
+// 收款合计含单上优惠（write_off_amount）——两者都是余额冲减项，恒等式合并计
 export function paymentsSumSql(customerIds: bigint[]): Prisma.Sql {
   return Prisma.sql`
     SELECT customer_id, COALESCE(SUM(amount + write_off_amount), 0)::text AS total
@@ -60,7 +60,7 @@ export function openingDebtsSumSql(customerIds: bigint[]): Prisma.Sql {
   `;
 }
 
-/** 有欠款（余额 > 0）的客户 id 集（客户列表「有欠款」筛选用） */
+// 有欠款（余额 > 0）的客户 id 集（客户列表「有欠款」筛选用）
 export function debtCustomerIdsSql(): Prisma.Sql {
   return Prisma.sql`
     SELECT c.id

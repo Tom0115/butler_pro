@@ -43,7 +43,7 @@ export class PrismaService
     });
   }
 
-  /** 启动自检：会话时区必须是 UTC，否则 fail-fast（静默偏移比启动失败危险得多） */
+  // 启动自检：会话时区必须是 UTC，否则 fail-fast（静默偏移比启动失败危险得多）
   async assertSessionTimezone(): Promise<void> {
     const [{ tz }] = await this.$queryRaw<Array<{ tz: string }>>`
       SELECT current_setting('TimeZone') AS tz`;

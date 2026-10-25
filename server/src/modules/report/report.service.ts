@@ -44,7 +44,7 @@ export class ReportService {
     };
   }
 
-  /** 库存变动汇总（时间段 × 商品）：流水分列聚合，纯数量口径 */
+  // 库存变动汇总（时间段 × 商品）：流水分列聚合，纯数量口径
   async inventorySummary(range: RangeQuery, categoryId: number | undefined) {
     const { tsStart, tsEndExcl } = this.bounds(range);
     let categoryIds: bigint[] | undefined;
@@ -131,7 +131,7 @@ export class ReportService {
     return { list: buildSalesReport(plain, contributions, groupBy) };
   }
 
-  /** 无优惠单的 SQL 聚合（净额/税额/单数，按维度分桶） */
+  // 无优惠单的 SQL 聚合（净额/税额/单数，按维度分桶）
   private async salesPlainAggregates(
     groupBy: SalesGroupBy,
     dateStart: string,
@@ -172,7 +172,7 @@ export class ReportService {
       GROUP BY c.name`;
   }
 
-  /** 有优惠单：取单头 + 明细 → invoiceReference 摊税基 → 逐行贡献 */
+  // 有优惠单：取单头 + 明细 → invoiceReference 摊税基 → 逐行贡献
   private async salesDiscountedContributions(
     groupBy: SalesGroupBy,
     dateStart: string,

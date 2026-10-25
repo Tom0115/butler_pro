@@ -29,7 +29,7 @@ interface HistogramState {
 const counters = new Map<string, number>();
 const histograms = new Map<string, HistogramState>();
 
-/** 标签序列化为稳定的 key（顺序固定，避免同义标签生成多条序列） */
+// 标签序列化为稳定的 key（顺序固定，避免同义标签生成多条序列）
 function labelKey(labels: Record<string, string | number>): string {
   return Object.keys(labels)
     .sort()
@@ -58,7 +58,7 @@ export const metrics = {
     }
   },
 
-  /** 渲染成 Prometheus 文本格式（text/plain; version=0.0.4） */
+  // 渲染成 Prometheus 文本格式（text/plain; version=0.0.4）
   render(extraGauges: Record<string, number | string> = {}): string {
     const lines: string[] = [];
     const emittedTypes = new Set<string>();
@@ -119,7 +119,7 @@ export const metrics = {
     return lines.join('\n') + '\n';
   },
 
-  /** 测试用：清空（避免用例间互相影响） */
+  // 测试用：清空（避免用例间互相影响）
   reset(): void {
     counters.clear();
     histograms.clear();

@@ -10,7 +10,7 @@ import type { Prisma } from '../../generated/prisma-client/client.js';
  * 并发删除由单据外键（FK Restrict）兜底，此处只挡"明显不存在"的入参。
  */
 
-/** 事务客户端或 Prisma 服务本身（事务外前置检查传 prisma，事务内传 tx） */
+// 事务客户端或 Prisma 服务本身（事务外前置检查传 prisma，事务内传 tx）
 type Db = Prisma.TransactionClient | PrismaService;
 
 export async function assertProductsExist(

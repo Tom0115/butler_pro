@@ -24,30 +24,30 @@ export interface RateLimitRecord {
 }
 
 export interface RateLimitStore {
-  /** 读取某 key 的当前记录（不创建） */
+  // 读取某 key 的当前记录（不创建）
   get(key: string): Promise<RateLimitRecord | undefined>;
   set(key: string, rec: RateLimitRecord): Promise<void>;
-  /** 原子地「窗口过期则重置为 1，否则 count+1」，返回更新后的记录 */
+  // 原子地「窗口过期则重置为 1，否则 count+1」，返回更新后的记录
   increment(key: string, now: number, windowMs: number): Promise<RateLimitRecord>;
-  /** 删除某 key（登录成功时清零） */
+  // 删除某 key（登录成功时清零）
   delete(key: string): Promise<void>;
-  /** 删除窗口已过期的行（定期清理，返回删除行数） */
+  // 删除窗口已过期的行（定期清理，返回删除行数）
   deleteExpired(before: number): Promise<number>;
-  /** 返回当前条目数（测试与运维观测用） */
+  // 返回当前条目数（测试与运维观测用）
   size(): Promise<number>;
 }
 
 export interface RateLimitOptions {
-  /** 窗口内允许的最大失败次数 */
+  // 窗口内允许的最大失败次数
   maxFails: number;
   windowMs: number;
-  /** 条目数硬上限（仅内存实现使用；DB 实现不需要） */
+  // 条目数硬上限（仅内存实现使用；DB 实现不需要）
   maxEntries?: number;
-  /** 可插拔存储；生产必须传 DbRateLimitStore，缺省内存实现仅供单测 */
+  // 可插拔存储；生产必须传 DbRateLimitStore，缺省内存实现仅供单测
   store?: RateLimitStore;
 }
 
-/** 内存实现：仅用于单测与本地快速验证；生产不要用（重启清零、多实例不共享） */
+// 内存实现：仅用于单测与本地快速验证；生产不要用（重启清零、多实例不共享）
 export class MemoryRateLimitStore implements RateLimitStore {
   private readonly map = new Map<string, RateLimitRecord>();
 
@@ -93,7 +93,7 @@ export class MemoryRateLimitStore implements RateLimitStore {
     return this.map.size;
   }
 
-  /** 硬上限：超一条就淘汰一条（Map 首项 = 最早插入 = 最早窗口） */
+  // 硬上限：超一条就淘汰一条（Map 首项 = 最早插入 = 最早窗口）
   private enforceCap() {
     while (this.map.size > this.maxEntries) {
       const oldest = this.map.keys().next().value;
@@ -114,7 +114,7 @@ export class LoginRateLimiter {
     this.store = opts.store ?? new MemoryRateLimitStore(opts.maxEntries ?? 10_000);
   }
 
-  /** 是否已被限流（惰性过期：读到过期记录即清除） */
+  // 是否已被限流（惰性过期：读到过期记录即清除）
   async isLimited(key: string, now = Date.now()): Promise<boolean> {
     const rec = await this.store.get(key);
     if (!rec) return false;
@@ -134,17 +134,17 @@ export class LoginRateLimiter {
     await this.store.increment(key, now, this.windowMs);
   }
 
-  /** 登录成功：清零该 key 的失败计数 */
+  // 登录成功：清零该 key 的失败计数
   async reset(key: string): Promise<void> {
     await this.store.delete(key);
   }
 
-  /** 清理过期窗口（定期调用，防表无限增长）；返回清理行数 */
+  // 清理过期窗口（定期调用，防表无限增长）；返回清理行数
   async cleanupExpired(now = Date.now()): Promise<number> {
     return this.store.deleteExpired(now - this.windowMs);
   }
 
-  /** 条目数（测试/观测） */
+  // 条目数（测试/观测）
   async size(): Promise<number> {
     return this.store.size();
   }

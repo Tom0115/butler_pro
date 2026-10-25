@@ -12,7 +12,7 @@ export interface ProductEditableInput {
   name: string;
   aliases: string[];
   spec: string | null;
-  /** searchText 计算用品牌名（名称解析在调用方：表单按 id 查、导入按名称解析） */
+  // searchText 计算用品牌名（名称解析在调用方：表单按 id 查、导入按名称解析）
   brandName: string | null;
   categoryId: number | bigint | null;
   brandId: number | bigint | null;

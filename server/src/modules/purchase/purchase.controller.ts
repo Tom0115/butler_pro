@@ -72,7 +72,7 @@ export class PurchaseController {
     return this.purchase.cancel(dto, operator, req.ip ?? '');
   }
 
-  /** 最近进货价参考（进货开单录价参考）：纯事实查询不回写档案 */
+  // 最近进货价参考（进货开单录价参考）：纯事实查询不回写档案
   @Post('last-price')
   @RequirePermissions('purchase.view')
   purchaseLastPrice(

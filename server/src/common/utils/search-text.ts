@@ -12,7 +12,7 @@ import { pinyin } from 'pinyin-pro';
  * - 输入/数据任一变化时由消费方重算，本文件全部为纯函数
  */
 
-/** 去符号：仅保留字母、数字与 CJK，其余替换为空格（保证词边界清晰） */
+// 去符号：仅保留字母、数字与 CJK，其余替换为空格（保证词边界清晰）
 function normalize(raw: string): string {
   return raw
     .replace(/[^\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]+/gu, ' ')
@@ -20,7 +20,7 @@ function normalize(raw: string): string {
     .trim();
 }
 
-/** 单个词条 → [原词(小写), 全拼, 首字母]，非汉字词条原词即可 */
+// 单个词条 → [原词(小写), 全拼, 首字母]，非汉字词条原词即可
 function expandTerm(term: string): string[] {
   const results = new Set<string>();
   const clean = normalize(term);
@@ -93,7 +93,7 @@ export function buildItemSearchText(parts: {
   return [...expanded].join(' ');
 }
 
-/** 档案别名列拆分（varchar 逗号分隔，单项不含逗号——契约层校验） */
+// 档案别名列拆分（varchar 逗号分隔，单项不含逗号——契约层校验）
 export function splitAliasText(raw: string | null | undefined): string[] {
   if (!raw) return [];
   return raw
@@ -102,7 +102,7 @@ export function splitAliasText(raw: string | null | undefined): string[] {
     .filter((s) => s.length > 0);
 }
 
-/** 查询关键词分词：与 buildSearchText 同一套规范化，保证词形一致 */
+// 查询关键词分词：与 buildSearchText 同一套规范化，保证词形一致
 export function splitKeywords(input: string): string[] {
   return normalize(input)
     .split(/\s+/)

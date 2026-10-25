@@ -30,7 +30,7 @@ export class CategoryService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  /** 平铺返回（含 parentId），前端按 parentId 组树 */
+  // 平铺返回（含 parentId），前端按 parentId 组树
   async tree(query: CategoryTreeQuery) {
     const all = await this.prisma.category.findMany({
       where: query.keyword ? { name: { contains: query.keyword } } : undefined,
@@ -179,7 +179,7 @@ export class CategoryService {
     return this.toNode(row);
   }
 
-  /** 同级拖拽排序：ids 为该父级下排序后的全量同级 id，按顺序重写 sortOrder */
+  // 同级拖拽排序：ids 为该父级下排序后的全量同级 id，按顺序重写 sortOrder
   async sort(dto: CategorySortDto, operator: JwtUserPayload, ip: string) {
     const rows = await this.prisma.category.findMany({
       where: { id: { in: dto.ids.map((n) => BigInt(n)) } },
@@ -277,7 +277,7 @@ export class CategoryService {
     }
   }
 
-  /** 节点深度（一级 = 1）：沿父链上溯，层级封顶保证循环有限 */
+  // 节点深度（一级 = 1）：沿父链上溯，层级封顶保证循环有限
   private async depthOf(id: bigint): Promise<number> {
     let depth = 1;
     let currentId: bigint | null = id;
@@ -293,7 +293,7 @@ export class CategoryService {
     return depth;
   }
 
-  /** 子树相对深度（叶子 = 0）：逐层下探，层级封顶保证循环有限 */
+  // 子树相对深度（叶子 = 0）：逐层下探，层级封顶保证循环有限
   private async subtreeDepthOf(id: bigint): Promise<number> {
     let frontier: bigint[] = [id];
     let depth = 0;

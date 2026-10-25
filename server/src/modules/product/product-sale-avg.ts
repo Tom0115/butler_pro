@@ -20,10 +20,10 @@ export function saleAvgWindow(now: Date): { start: Date; end: Date } {
 }
 
 export function computeSaleAvg(args: {
-  /** 期间 Σ 行金额（折后，Prisma Decimal 文本或 canonical 字符串） */
+  // 期间 Σ 行金额（折后，Prisma Decimal 文本或 canonical 字符串）
   totalAmount: string;
   totalQty: string;
-  /** 档案零售价 */
+  // 档案零售价
   salePrice: string;
 }): { avgUnitPrice: string | null; qty: string; deviationPct: string } {
   const qty = dec(args.totalQty);

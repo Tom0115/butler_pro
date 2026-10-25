@@ -89,7 +89,7 @@ export class FundService {
     return this.paymentDetail(Number(createdId));
   }
 
-  /** 作废收款（管理员）：留痕不删，余额随之回滚（零存储推导自动生效） */
+  // 作废收款（管理员）：留痕不删，余额随之回滚（零存储推导自动生效）
   async paymentCancel(dto: PaymentCancelDto, operator: JwtUserPayload, ip: string) {
     const row = await this.prisma.payment.findUnique({
       where: { id: BigInt(dto.id) },
@@ -197,7 +197,7 @@ export class FundService {
     return this.toDto(updated);
   }
 
-  /** 收款单详情（列表/抽屉/开单页编辑回填共用；create 亦经此单源返回） */
+  // 收款单详情（列表/抽屉/开单页编辑回填共用；create 亦经此单源返回）
   async paymentDetail(id: number) {
     const row = await this.prisma.payment.findUnique({
       where: { id: BigInt(id) },

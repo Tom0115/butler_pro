@@ -12,6 +12,6 @@ import { SetMetadata } from '@nestjs/common';
  */
 export const IDEMPOTENCY_HEADER = 'x-idempotency-key';
 
-/** 标记该端点需要幂等保护（配合 IdempotencyGuard 使用） */
+// 标记该端点需要幂等保护（配合 IdempotencyGuard 使用）
 export const IDEMPOTENT_KEY = 'idempotent';
 export const Idempotent = () => SetMetadata(IDEMPOTENT_KEY, true);

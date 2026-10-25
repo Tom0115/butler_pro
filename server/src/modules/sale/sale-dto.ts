@@ -6,7 +6,7 @@ import type { Settlement } from '@butler/api-contracts';
 import { moneyText, qtyText, invoiceReference, type DecInput } from '../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../common/utils/date.js';
 
-/** 单头行形状（列表 include 与详情 include 的公共字段；markPrinted 等调用点以展开传入） */
+// 单头行形状（列表 include 与详情 include 的公共字段；markPrinted 等调用点以展开传入）
 export type SaleHeadRow = {
   id: bigint;
   orderNo: string;
@@ -57,7 +57,7 @@ export function saleHeadDto(r: SaleHeadRow) {
   };
 }
 
-/** 详情行形状（detail 的 include 产物；toDto 消费） */
+// 详情行形状（detail 的 include 产物；toDto 消费）
 export type SaleDetailRow = Prisma.SalesOrderGetPayload<{
   include: {
     customer: { select: { name: true } };

@@ -12,9 +12,9 @@ import { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
 import { IDEMPOTENCY_HEADER, IDEMPOTENT_KEY } from './idempotency.decorator.js';
 
-/** 幂等记录保留时长（远大于任何合理的客户端重试窗口） */
+// 幂等记录保留时长（远大于任何合理的客户端重试窗口）
 const RETENTION_MS = 24 * 60 * 60 * 1000;
-/** scope 取 方法+路径，避免不同端点的相同 key 互相干扰 */
+// scope 取 方法+路径，避免不同端点的相同 key 互相干扰
 const scopeOf = (req: Request) => `${req.method} ${req.baseUrl}${req.path}`.slice(0, 100);
 
 /**
@@ -118,7 +118,7 @@ export class IdempotencyGuard implements CanActivate {
   }
 }
 
-/** 释放占位所需的最小依赖面（便于单测注入桩，不绑定 PrismaService 具体类型） */
+// 释放占位所需的最小依赖面（便于单测注入桩，不绑定 PrismaService 具体类型）
 export interface IdempotencySlotStore {
   idempotencyKey: {
     deleteMany(args: {

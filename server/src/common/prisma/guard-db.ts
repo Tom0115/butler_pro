@@ -4,13 +4,13 @@ import { logger } from '../logger';
 import { isPrismaKnownError, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {
-  /** 唯一索引冲突（P2002）→ 映射为业务错误 */
+  // 唯一索引冲突（P2002）→ 映射为业务错误
   unique?: { code: ErrorCode; message: string };
-  /** 记录不存在/被并发删除（P2025）→ 映射为业务错误 */
+  // 记录不存在/被并发删除（P2025）→ 映射为业务错误
   notFound?: { code: ErrorCode; message: string };
-  /** 外键约束冲突（P2003，如"有子分类/被商品引用仍要删除"）→ 映射为业务错误 */
+  // 外键约束冲突（P2003，如"有子分类/被商品引用仍要删除"）→ 映射为业务错误
   fk?: { code: ErrorCode; message: string };
-  /** 操作上下文标签，进 warn 日志定位调用方（如 'brandUpdate'） */
+  // 操作上下文标签，进 warn 日志定位调用方（如 'brandUpdate'）
   context?: string;
 }
 

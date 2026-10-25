@@ -32,7 +32,7 @@ export interface DuplicateCheckOutcome {
   }>;
 }
 
-/** 防重强判定键（导入防重索引用）：名称|规格|品牌 三键规范化拼接 */
+// 防重强判定键（导入防重索引用）：名称|规格|品牌 三键规范化拼接
 export function dupKeyOf(name: string, spec: string | null, brandName: string | null): string {
   return `${normalizeForDup(name)}|${normalizeForDup(spec ?? '')}|${normalizeForDup(brandName ?? '')}`;
 }

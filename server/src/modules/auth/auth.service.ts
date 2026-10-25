@@ -14,7 +14,7 @@ import { DbRateLimitStore } from '../../common/security/db-rate-limit-store.js';
 
 const JWT_EXPIRES = '7d';
 
-/** 登录限流：同 IP 15 分钟内最多 10 次失败（存储与淘汰策略见 login-rate-limiter.ts） */
+// 登录限流：同 IP 15 分钟内最多 10 次失败（存储与淘汰策略见 login-rate-limiter.ts）
 const MAX_FAILS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
   const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -23,7 +23,7 @@ const WINDOW_MS = 15 * 60 * 1000;
 export class AuthService implements OnModuleInit, OnModuleDestroy {
   private readonly limiter: LoginRateLimiter;
   private cleanupTimer?: NodeJS.Timeout;
-  /** 上次清理时间：登录路径上顺带清理，避免每次登录都扫表 */
+  // 上次清理时间：登录路径上顺带清理，避免每次登录都扫表
   private lastCleanupAt = 0;
 
   constructor(
@@ -193,7 +193,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   private toUserInfo(
     user: { id: bigint; username: string; name: string; mustChangePassword: boolean; role: { name: string } },
     permissions: string[],
-    /** 覆盖 mustChangePassword（登录时若检测到弱口令，即便 DB 未标也强制改密） */
+    // 覆盖 mustChangePassword（登录时若检测到弱口令，即便 DB 未标也强制改密）
     forceChangePassword = false,
   ): UserInfo {
     return {

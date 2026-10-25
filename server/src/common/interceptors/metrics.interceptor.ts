@@ -26,7 +26,7 @@ import { logger } from '../logger/index.js';
  */
 const SLOW_MS = 1000;
 
-/** 提取"路由模板"作为标签值（低基数） */
+// 提取"路由模板"作为标签值（低基数）
 function routeOf(req: Request): string {
   // Express 在路由匹配后把模板挂在 req.route.path（如 '/sale/detail/:id'）
   const routePath = (req as Request & { route?: { path?: string } }).route?.path;

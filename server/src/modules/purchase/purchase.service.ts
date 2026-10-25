@@ -52,7 +52,7 @@ const purchaseInclude = {
 
 type PurchaseRow = Prisma.PurchaseOrderGetPayload<{ include: typeof purchaseInclude }>;
 
-/** 进货行（create/update 单源构建产物；金额/数量/单价为 canonical 两位文本） */
+// 进货行（create/update 单源构建产物；金额/数量/单价为 canonical 两位文本）
 interface PurchaseLine {
   productId: number;
   productName: string;
@@ -393,7 +393,7 @@ export class PurchaseService {
     return { success: true as const };
   }
 
-  /** 最近进货价参考（进货开单录价参考）：商品集 → 每品最近一次进货（纯事实，不回写档案） */
+  // 最近进货价参考（进货开单录价参考）：商品集 → 每品最近一次进货（纯事实，不回写档案）
   async lastPrice(query: PurchaseLastPriceQuery) {
     const rows = await this.prisma.$queryRaw<
       Array<{
@@ -415,7 +415,7 @@ export class PurchaseService {
     };
   }
 
-  /** 进货金额 = Σ行金额（行金额已 round2，Decimal 相加不引入新舍入点） */
+  // 进货金额 = Σ行金额（行金额已 round2，Decimal 相加不引入新舍入点）
   private totalOf(lines: PurchaseLine[]) {
     return add(...lines.map((l) => l.amount));
   }
