@@ -7,6 +7,8 @@ enum BrandStatus {
   disabled
 }
 
+// 名称唯一含大小写变体：LOWER(name) 函数唯一索引在迁移 20261025150000 手工创建
+// （Prisma 无法表达函数索引，migrate diff 会将其误报为待 DROP——同 categories 部分索引惯例）
 model Brand {
   id        BigInt      @id @default(autoincrement())
   name      String      @unique @db.VarChar(50)
@@ -28,6 +30,7 @@ enum UnitStatus {
   disabled
 }
 
+// 名称唯一含大小写变体：LOWER(name) 函数唯一索引在迁移 20261025150000 手工创建（同 brands）
 model Unit {
   id        BigInt     @id @default(autoincrement())
   name      String     @unique @db.VarChar(20)
