@@ -34,7 +34,11 @@ export class CategoryService {
   // 平铺返回（含 parentId），前端按 parentId 组树
   async tree(query: CategoryTreeQuery) {
     const all = await this.prisma.category.findMany({
-      where: query.keyword ? { name: { contains: query.keyword } } : undefined,
+      // 搜索忽略大小写：与查重口径一致（与品牌/单位同型对齐；当前 UI 为内存过滤，
+      // 此参数仅供 API 直调，中文关键字行为不变）
+      where: query.keyword
+        ? { name: { contains: query.keyword, mode: 'insensitive' as const } }
+        : undefined,
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
     return { list: all.map((r) => this.toNode(r)) };
