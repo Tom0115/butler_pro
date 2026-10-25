@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
-import { ERR, INVENTORY_BIZ_TYPES, PRODUCT_STATUS } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, PRODUCT_STATUS, SALES_ORDER_STATUS } from '@butler/api-contracts';
 import type {
   ProductDuplicateCheckDto,
   ProductDuplicateCheckResult,
@@ -46,7 +46,6 @@ export class ProductQueryService {
           brand: { select: { name: true } },
           unit: { select: { name: true } },
           inventory: { select: { qty: true } },
-          
         },
         orderBy: { id: 'desc' },
         skip: (query.page - 1) * query.pageSize,
@@ -159,7 +158,6 @@ export class ProductQueryService {
           brand: { select: { name: true } },
           unit: { select: { name: true } },
           inventory: { select: { qty: true } },
-          
         },
       })
       : [];
@@ -182,7 +180,6 @@ export class ProductQueryService {
         brand: { select: { name: true } },
         unit: { select: { name: true } },
         inventory: { select: { qty: true } },
-        
         // 期初库存来源 = INIT 流水（库存真相在流水，不在商品表）
         inventoryRecords: {
           where: { bizType: INVENTORY_BIZ_TYPES.INIT },
@@ -245,7 +242,7 @@ export class ProductQueryService {
       _sum: { qty: true, amount: true },
       where: {
         productId: BigInt(id),
-        salesOrder: { status: 'completed', saleDate: { gte: start, lte: end } },
+        salesOrder: { status: SALES_ORDER_STATUS.COMPLETED, saleDate: { gte: start, lte: end } },
       },
     });
     return {
