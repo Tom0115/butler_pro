@@ -25,6 +25,9 @@ export const PRODUCT_STATUS_NAMES: Record<ProductStatus, string> = {
   disabled: '停用',
 };
 
+// 状态 wire 枚举只此一份（零外部消费故不导出）：本文件五处引用同一实例
+const productStatusSchema = z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]);
+
 // ---------------- DTO（读） ----------------
 
 export const ProductDtoSchema = z.object({
@@ -42,7 +45,7 @@ export const ProductDtoSchema = z.object({
   salePrice: moneyDtoSchema(),
   minStock: moneyDtoSchema().nullable(),
   maxStock: moneyDtoSchema().nullable(),
-  status: z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]),
+  status: productStatusSchema,
   remark: z.string().nullable(),
   /** 档案进货价（人工维护的参考价）；product.cost 权限，无权限为 null */
   purchasePrice: moneyDtoSchema().nullable(),
@@ -80,7 +83,7 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
   brandId: z.number().int().optional(),
   /** 库存过滤：in = 有库存（qty > 0），zero = 零库存（无库存记录或 qty ≤ 0） */
   stock: z.enum(['in', 'zero']).optional(),
-  status: z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]).optional(),
+  status: productStatusSchema.optional(),
 });
 
 export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;
@@ -137,7 +140,7 @@ const ProductSaveBaseSchema = z.object({
   purchasePrice: moneySchema('进货价须为数字').nullable().optional(),
   minStock: moneySchema('库存下限须为数字').nullable().default(null),
   maxStock: moneySchema('库存上限须为数字').nullable().default(null),
-  status: z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]).default('enabled'),
+  status: productStatusSchema.default(PRODUCT_STATUS.ENABLED),
   remark: z.string().max(500).nullable().default(null),
   /** 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略 */
   initialQty: moneySchema('期初库存须为数字').optional(),
@@ -177,7 +180,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     spec: z.string().max(50).nullable().optional(),
     minStock: moneySchema('库存下限须为数字').nullable().optional(),
     maxStock: moneySchema('库存上限须为数字').nullable().optional(),
-    status: z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]).optional(),
+    status: productStatusSchema.optional(),
     remark: z.string().max(500).nullable().optional(),
   })
   .refine(minMaxRefine, MIN_MAX_MESSAGE);
@@ -208,7 +211,7 @@ export const ProductBatchCategorySchema = ProductBatchIdsSchema.extend({
 export type ProductBatchCategoryDto = z.infer<typeof ProductBatchCategorySchema>;
 
 export const ProductBatchStatusSchema = ProductBatchIdsSchema.extend({
-  status: z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]),
+  status: productStatusSchema,
 });
 
 export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;

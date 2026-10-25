@@ -52,6 +52,9 @@ export const PAYMENT_STATUS_NAMES: Record<PaymentStatus, string> = {
   cancelled: '已作废',
 };
 
+// 状态 wire 枚举只此一份（裸字面量归位域常量；零外部消费故不导出）：收款单/期初欠款 DTO 引用同一实例
+const paymentStatusSchema = z.enum([PAYMENT_STATUS.COMPLETED, PAYMENT_STATUS.CANCELLED]);
+
 // ---------------- 收款单 DTO / 输入 ----------------
 
 export const PaymentDtoSchema = z.object({
@@ -59,7 +62,7 @@ export const PaymentDtoSchema = z.object({
   paymentNo: z.string(),
   customerId: z.number(),
   customerName: z.string(),
-  status: z.enum(['completed', 'cancelled']),
+  status: paymentStatusSchema,
   /** 带符号金额：正 = 收客户款 / 负 = 退客户款（预收/多收调整；纯减免单为 0.00） */
   amount: signedMoneyDtoSchema(),
   /** 优惠/减免（非负 canonical）：抹零、整单让利；恒等式独立冲减项 */
@@ -213,7 +216,7 @@ export const OpeningDebtDtoSchema = z.object({
   debtNo: z.string(),
   customerId: z.number(),
   customerName: z.string(),
-  status: z.enum(['completed', 'cancelled']),
+  status: paymentStatusSchema,
   /** 期初欠款（非负，> 0：老账应收起点；客户预付老账走负收款单不在此） */
   amount: moneyDtoSchema(),
   debtDate: z.string(),

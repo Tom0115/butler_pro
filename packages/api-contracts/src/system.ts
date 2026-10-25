@@ -7,10 +7,13 @@ import { USER_STATUS } from './constants.js';
 // 系统管理契约：用户管理 + 操作日志（权限码 system.user）
 // ---------------------------------------------------------------------------
 
+// 状态 wire 枚举只此一份（零外部消费故不导出）
+const userStatusSchema = z.enum([USER_STATUS.ENABLED, USER_STATUS.DISABLED]);
+
 export const UserListQuerySchema = PageQuerySchema.extend({
   username: z.string().optional(),
   name: z.string().optional(),
-  status: z.enum([USER_STATUS.ENABLED, USER_STATUS.DISABLED]).optional(),
+  status: userStatusSchema.optional(),
 });
 
 export type UserListQuery = z.infer<typeof UserListQuerySchema>;
@@ -21,7 +24,7 @@ export const UserDtoSchema = z.object({
   name: z.string(),
   roleId: z.number(),
   roleName: z.string(),
-  status: z.enum([USER_STATUS.ENABLED, USER_STATUS.DISABLED]),
+  status: userStatusSchema,
   mustChangePassword: z.boolean(),
   lastLoginAt: z.string().nullable(), // 'YYYY-MM-DD HH:mm:ss'
   remark: z.string().nullable(),

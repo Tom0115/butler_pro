@@ -3,6 +3,9 @@ import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from '.
 import { PRODUCT_STATUS } from './product/product.js';
 import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
 
+// 状态 wire 枚举只此一份（引用商品域常量；零外部消费故不导出）
+const productStatusSchema = z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]);
+
 // ---------------------------------------------------------------------------
 // 库存模块契约（REQUIREMENTS 3.3 / 5.3 / A1/A2）：
 // 盘点（A2）：生成时快照账面数；录入实盘；确认时重读最新账面重算差异并调库存
@@ -227,7 +230,7 @@ export const StockListQuerySchema = PageQuerySchema.extend({
    *  （正常或未设阈值，含无库存行按 0 计） */
   warning: z.enum(['warned', 'negative', 'low', 'high', 'normal']).optional(),
   brandId: z.number().int().optional(),
-  status: z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]).optional(), // 默认不过滤（停用残货仍需可见可清）
+  status: productStatusSchema.optional(), // 默认不过滤（停用残货仍需可见可清）
   /** 隐藏零库存行（qty = 0；负库存行不受本项影响恒显示——待补录入库强信号不藏） */
   hideZero: z.boolean().optional(),
 });
@@ -243,7 +246,7 @@ export const StockItemDtoSchema = z.object({
   brandName: z.string().nullable(),
   categoryName: z.string().nullable(),
   unitName: z.string().nullable(),
-  status: z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]),
+  status: productStatusSchema,
   qty: quantityDtoSchema(),
   minStock: quantityDtoSchema().nullable(),
   maxStock: quantityDtoSchema().nullable(),

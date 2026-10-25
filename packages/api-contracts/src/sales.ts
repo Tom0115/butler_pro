@@ -49,6 +49,13 @@ export const SALES_INVOICE_STATUSES = {
 
 export type SalesInvoiceStatus = (typeof SALES_INVOICE_STATUSES)[keyof typeof SALES_INVOICE_STATUSES];
 
+// 两组 wire 枚举各只此一份（裸字面量归位域常量；零外部消费故不导出）
+const salesOrderStatusSchema = z.enum([
+  SALES_ORDER_STATUS.PENDING,
+  SALES_ORDER_STATUS.COMPLETED,
+  SALES_ORDER_STATUS.CANCELLED,
+]);
+const salesInvoiceStatusSchema = z.enum([SALES_INVOICE_STATUSES.NONE, SALES_INVOICE_STATUSES.INVOICED]);
 
 const amount = moneySchema;
 
@@ -85,7 +92,7 @@ export const SalesOrderDtoSchema = z.object({
   orderNo: z.string(),
   customerId: z.number().nullable(),
   customerName: z.string().nullable(), // null = 散客
-  status: z.enum(['pending', 'completed', 'cancelled']),
+  status: salesOrderStatusSchema,
   /** 应收 = Σ(金额 + 税额) − 优惠（价税合计口径；现结即实收口径，赊账计往来余额） */
   totalAmount: moneyDtoSchema(),
   /** 税额合计快照 = Σ行税额（折前）；折前价税合计 = totalAmount + discountAmount */
@@ -93,7 +100,7 @@ export const SalesOrderDtoSchema = z.object({
   /** 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount */
   discountAmount: moneyDtoSchema(),
   /** 开票状态（推导不落库，2026-10-08 标记终版）：none 未开票 / invoiced 已开票 */
-  invoiceStatus: z.enum(['none', 'invoiced']),
+  invoiceStatus: salesInvoiceStatusSchema,
   /** 结算方式（2026-10-13 资金往来回归：现结/赊账二分——赊账进客户往来余额等收款
    *  冲抵，现结当场两清不进余额。标记是成交方式的事实，可编辑纠错，不随收款自动变化） */
   settlement: settlementSchema(),
@@ -133,7 +140,7 @@ export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
 // ---------------- 输入 ----------------
 
 export const SalesListQuerySchema = PageQuerySchema.extend({
-  status: z.enum(['pending', 'completed', 'cancelled']).optional(),
+  status: salesOrderStatusSchema.optional(),
   /** 全文检索（2026-10-08 定稿：融合商品维度——原 单号/客户/发票号 keyword 与 商品
    *  productKeyword 双框并一，用户记忆不按维度组织）：空格分词多词 AND，每词命中 =
    *  单头（单号/客户名/发票号 contains）或任意明细行（行级/档案 search_text，含拼音）
@@ -149,7 +156,7 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
   /** 业务员（轻端点 /sale/creator-options 出选项；2026-10-12 称谓统一——原「开单人」并轨） */
   creatorId: z.number().int().optional(),
   /** 按开票状态筛（两态：已开 = 有号） */
-  invoiceStatus: z.enum(['none', 'invoiced']).optional(),
+  invoiceStatus: salesInvoiceStatusSchema.optional(),
   /** 按打印状态筛（送货单"未打印"清单，2026-10-07） */
   printed: z.boolean().optional(),
 });

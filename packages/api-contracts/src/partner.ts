@@ -25,10 +25,13 @@ export const CUSTOMER_STATUS_NAMES: Record<CustomerStatus, string> = {
   disabled: '停用',
 };
 
+// 状态 wire 枚举只此一份（零外部消费故不导出）：本文件四处引用同一实例
+const customerStatusSchema = z.enum([CUSTOMER_STATUS.ENABLED, CUSTOMER_STATUS.DISABLED]);
+
 export const CustomerDtoSchema = z.object({
   id: z.number(),
   name: z.string(),
-  status: z.enum([CUSTOMER_STATUS.ENABLED, CUSTOMER_STATUS.DISABLED]),
+  status: customerStatusSchema,
   contact: z.string().nullable(),
   phone: z.string().nullable(),
   address: z.string().nullable(),
@@ -51,7 +54,7 @@ export const CustomerListQuerySchema = PageQuerySchema.extend({
   /** 有欠款（2026-10-13 资金往来回归）：余额 > 0 的客户（催账清单一键拉出） */
   hasDebt: z.boolean().optional(),
   /** 状态筛选：开单候选下拉等"新引用"场景传 enabled；缺省 = 全部（含停用，档案管理视角） */
-  status: z.enum([CUSTOMER_STATUS.ENABLED, CUSTOMER_STATUS.DISABLED]).optional(),
+  status: customerStatusSchema.optional(),
 });
 
 export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
@@ -66,7 +69,7 @@ export type CustomerBatchIdsDto = z.infer<typeof CustomerBatchIdsSchema>;
 /** 客户批量启停（列表多选 → 启用/停用，商品批量启停同口径；停用=退出开单候选，历史单据不受影响） */
 export const CustomerBatchStatusSchema = z.object({
   ids: z.array(z.number().int()).min(1, '请先勾选客户').max(200, '单次最多 200 个客户'),
-  status: z.enum([CUSTOMER_STATUS.ENABLED, CUSTOMER_STATUS.DISABLED]),
+  status: customerStatusSchema,
 });
 
 export type CustomerBatchStatusDto = z.infer<typeof CustomerBatchStatusSchema>;
@@ -96,7 +99,7 @@ export const CustomerSaveSchema = z.object({
   bankAccount: z.string().max(50).nullable().default(null),
   remark: z.string().max(200).nullable().default(null),
   /** 仅编辑有效（undefined = 不改动，启停走列表行内开关）；新建恒为启用 */
-  status: z.enum([CUSTOMER_STATUS.ENABLED, CUSTOMER_STATUS.DISABLED]).optional(),
+  status: customerStatusSchema.optional(),
 });
 
 export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
