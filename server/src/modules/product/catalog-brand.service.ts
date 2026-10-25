@@ -65,12 +65,20 @@ export class CatalogBrandService {
 
   async brandUpdate(id: number, dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
     await assertNameAvailable(this.prisma, 'brand', '品牌', dto.name, BigInt(id));
-    const before = await this.prisma.brand.findUnique({ where: { id: BigInt(id) } });
-    const nameChanged = !!before && before.name !== dto.name;
 
     // 品牌名是商品 search_text 的成分（5.4）：改名与全部引用商品的搜索重算必须在同一
-    // 事务——任一失败整体回滚，杜绝"品牌已改新名、商品还搜旧名"的不一致窗口（不会自愈）
-    const { row, rescored } = await this.prisma.$transaction(async (tx) => {
+    // 事务——任一失败整体回滚，杜绝"品牌已改新名、商品还搜旧名"的不一致窗口（不会自愈）。
+    // 改名判定必须对着最新已提交名做：先 FOR UPDATE 锁行再读快照——若快照读在事务外，
+    // "提交与原名相同的名字"撞上并发改名会误判未改名而跳过重算，留下名字与搜索文本不一致
+    const { row, before, rescored } = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ name: string; status: string }>>`
+        SELECT name, status::text AS status FROM brands WHERE id = ${BigInt(id)} FOR UPDATE
+      `;
+      if (locked.length === 0) {
+        throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+      }
+      const before = locked[0];
+      const nameChanged = before.name !== dto.name;
       const row = await guardDb(
         () =>
           tx.brand.update({
@@ -88,7 +96,7 @@ export class CatalogBrandService {
           context: 'brandUpdate',
         },
       );
-      if (!nameChanged) return { row, rescored: 0 };
+      if (!nameChanged) return { row, before, rescored: 0 };
       const products = await tx.product.findMany({
         where: { brandId: BigInt(id) },
         select: { id: true, code: true, name: true, spec: true, aliases: true },
@@ -110,7 +118,7 @@ export class CatalogBrandService {
           }),
         ),
       );
-      return { row, rescored: products.length };
+      return { row, before, rescored: products.length };
     });
 
     await this.opLog.log({
@@ -121,10 +129,10 @@ export class CatalogBrandService {
       targetId: row.id,
       targetDesc: `品牌 ${row.name}`,
       detail: {
-        before: before?.name ?? null,
+        before: before.name,
         after: row.name,
         rescoredProducts: rescored,
-        ...(before && before.status !== row.status
+        ...(before.status !== row.status
           ? { statusBefore: before.status, statusAfter: row.status }
           : {}),
       },
