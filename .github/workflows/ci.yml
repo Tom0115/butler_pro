@@ -1,4 +1,4 @@
-# 最小 CI 门禁（与根 package.json `pnpm ci` 同口径）：构建契约/金额包 → prisma generate
+# 最小 CI 门禁（与根 package.json `pnpm gate` 同口径）：构建契约/金额包 → prisma generate
 # （generated 不入库）→ lint → typecheck → 双时区单测 → 真库时区探针。
 # 仓库现托管 Gitee（Gitee Go 未启用），本文件在镜像到 GitHub 时自动生效；
 # e2e 护栏族仍按 testing.md 在真实 dev 环境手动跑（需 5700/3300 全栈，未纳入最小门禁）。

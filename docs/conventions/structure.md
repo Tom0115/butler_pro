@@ -47,7 +47,7 @@ pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-r
 pnpm reconcile:check    # 校验 .sql 与 CHECKS 一致（防"只改一边"的静默漂移）
 pnpm drill:backup       # 备份恢复演练：真 dump→临时库 restore→行数/金额合计比对+对账十式（坑 97）
 pnpm check:deploy       # 部署产物结构自检（13 项：Dockerfile/tsconfig/generate/非root/端口…，坑 96）
-pnpm ci                 # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
+pnpm gate               # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
                         #            → test:packages → test:client → test:tz → reconcile:check
                         #            → 上述 8 个探针 → drill:backup → reconcile（推库前必跑）
 ```

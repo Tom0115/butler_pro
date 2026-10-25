@@ -39,7 +39,7 @@
 ## 命令速查
 
 ```bash
-pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；ci 全量门禁（含真库探针，需 dev PG）
+pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑；gate 全量门禁（含真库探针，需 dev PG；原名 ci 被 pnpm 11 内置命令遮蔽，坑 105）
 ```
 
 **完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见
@@ -49,6 +49,7 @@ pnpm dev / lint / ci   # 四包并行：dev 起全栈；lint 提交前必跑；c
 ## 已知坑索引（每条一行：编号 症状 → 处置；全文见 `docs/pitfalls.md`，编号沿用、组内新→旧。只收录现行有效条目，消费面已退役的留在 pitfalls 并标「已退役」）
 
 **环境与工具链**
+- 105 pnpm 11 内置 `ci` 命令（clean-install）静默遮蔽根 package.json 同名脚本——`pnpm ci` 只重装依赖就退出 0，全量门禁根本没跑（假绿）→ 脚本已改名 `pnpm gate`；自定义脚本名避开包管理器内置命令名，门禁"成功"要核对本该出现的测试/探针日志
 - 103 主 e2e config 的 testIgnore 是手工死清单——新增带独立 config 的族（brand-rules/write-paths 曾漏）被"无登录态裸跑"成 401 data null 假失败 → 新增一族必同步登记 testIgnore
 - 102 契约字段改名漏改 e2e 手拼 body（expectedUpdatedAt → expectedVersion）→ 接口返回 VALIDATION_FAILED 而 UI 同操作正常，先怀疑调用方字段名；改契约时 grep 必须覆盖 e2e/
 - 101 `vite:preloadError` 不 `preventDefault()` 会把同一错误重抛一遍（vite 8 的 `if (!e.defaultPrevented) throw err`）→ 监听里先 preventDefault 再用 `e.payload` 自行处置，否则两套处置并行、控制台两条红字

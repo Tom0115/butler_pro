@@ -8,6 +8,13 @@
 
 ## 环境与工具链
 
+**105 pnpm 11 起内置 `ci` 命令（clean-install）——同名自定义门禁脚本被静默遮蔽，`pnpm ci` 假绿（2026-10-25 生产行前审计）**
+
+- 症状：`pnpm ci` 退出码 0 一片"成功"，但输出全是「Removing node_modules / Lockfile is up to date / done」的依赖重装日志，一行 lint/测试/探针输出都没有；`pnpm help ci` 证实它是内置命令（Runs "pnpm clean" followed by "pnpm install --frozen-lockfile"）
+- 根因：pnpm 11 新增内置 `ci`（别名 clean-install/ic/install-clean），与 package.json scripts 里的 `ci` 撞名时内置命令优先（与 npm 同规则）——工具链大版本改变了脚本名的解析语义，项目自定义的全量门禁被「干净安装」顶替，且安装成功 = 退出码 0，绿得理直气壮
+- 处置：根脚本改名 `gate`（`pnpm gate`，无内置撞名），AGENTS.md / structure.md / testing.md / money.md / ci.yml 注释同步；`.github/workflows/ci.yml` 实际逐条调用不受影响（只改口径注释）
+- 教训：**质量门禁自己也会坏，而且坏法是假绿**——门禁"成功"必须有可辨认的产出（本该出现的测试/探针日志一行都没有，就该怀疑命令本身没跑）；自定义脚本名避开包管理器内置命令名（pnpm 11 的 ci/clean-install 家族），工具链升大版本后用 `pnpm run` 清单核对脚本仍按预期解析
+
 **103 主 e2e config 靠 testIgnore 枚举排除各族——新增带独立 config 的族忘了登记就被"裸跑"成 401 假失败（2026-10-24 client 收口验证）**
 
 - 症状：`pnpm e2e` 2 failed + 11 did not run：brand-rules b1 / write-paths w1 在 api() 首个请求就 `TypeError: Cannot read properties of null (reading 'list')`，页面快照停在登录页；58 个 pro-table 用例全绿，两族各自入口（`pnpm e2e:brand-rules` 等）单独跑也全绿

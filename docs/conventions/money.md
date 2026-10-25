@@ -64,7 +64,7 @@
 
 ## 对账防线（主动校验）
 
-对账能力**两件套**：`server/scripts/money-reconcile.sql`（十式明细，psql 直跑看差异行）+ `server/scripts/money-reconcile.ts`（同十式只取 count，`pnpm reconcile`，有差异即非 0 退出码，已接入 `pnpm ci`）。现存十式：
+对账能力**两件套**：`server/scripts/money-reconcile.sql`（十式明细，psql 直跑看差异行）+ `server/scripts/money-reconcile.ts`（同十式只取 count，`pnpm reconcile`，有差异即非 0 退出码，已接入 `pnpm gate`）。现存十式：
 
 1. 库存 = Σ该商品全部流水（A1）
 2. 销售价税恒等：`tax_total = Σ明细 tax_amount` 且 `total_amount + discount_amount = Σ明细(amount + tax_amount)`——任一状态单据都必须满足

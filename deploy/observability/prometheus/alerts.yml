@@ -1,9 +1,10 @@
 # Prometheus 告警规则（2026-10-22 审计：指标有了但没规则 = 没人看）
 #
-# ⚠️ 当前**未接 Alertmanager**（2026-10-23 决定暂缓）：规则只在 Prometheus 评估、
-# Grafana 的 Alerts 页可见，**不会主动推送**。要真正收到通知：加一个 alertmanager
-# 服务，并在 prometheus.yml 补 `alerting: alertmanagers: [...]`。
-# 成本评估与三条渠道对比见 docs/DEPLOY.md「主动通知：暂缓接入」段。
+# Alertmanager 已接线（2026-10-24 就绪编排）：prometheus.yml 的 alerting 段指向
+# alertmanager:9093，规则评估出的告警会主动推送。**通知能否真正到达取决于
+# alertmanager.yml 的渠道占位（邮件/群机器人）是否已填**——未填时它照常运行、
+# 通知发不出去（仅记日志），等价于"只评估不推送"。
+# 渠道对比与启用步骤见 alertmanager.yml 头部注释与 docs/DEPLOY.md「主动通知」段。
 #
 # 设计原则：
 # - **只对"用户已经受损或即将受损"告警**，不对"资源数字好看"告警。
