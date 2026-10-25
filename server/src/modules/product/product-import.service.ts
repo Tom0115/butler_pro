@@ -33,12 +33,6 @@ export class ProductImportService {
     private readonly opLog: OperationLogService,
   ) {}
 
-
-  /**
-   * 逐行独立事务导入，单行失败不影响其他行（逐行反馈成功/失败原因）。
-   * 分类/单位按名称精确解析，品牌不存在则顺手新建；
-   * 编码空则自动生成；同启用商品 名称+规格+品牌 全同行判失败（与建档防重同口径）。
-   */
   async import(
     rows: Array<{
       code: string;

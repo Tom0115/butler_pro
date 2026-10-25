@@ -24,8 +24,8 @@ function normalize(raw: string): string {
 function expandTerm(term: string): string[] {
   const results = new Set<string>();
   const clean = normalize(term);
-    if (clean) results.add(clean);
-    if (/[\p{Script=Han}]/u.test(term)) {
+  if (clean) results.add(clean);
+  if (/[\p{Script=Han}]/u.test(term)) {
     const full = normalize(pinyin(term, { toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(''));
     const abbr = normalize(pinyin(term, { pattern: 'first', toneType: 'none', type: 'array', nonZh: 'consecutive' }).join(''));
     if (full) results.add(full);
@@ -93,7 +93,9 @@ export function buildItemSearchText(parts: {
   return [...expanded].join(' ');
 }
 
-// 档案别名列拆分（varchar 逗号分隔，单项不含逗号——契约层校验）
+// 档案别名列拆分（varchar 半角逗号分隔），销售行快照口径：连全角逗号一并拆成多词
+// （契约只禁别名含半角逗号，全角是合法成分——多拆只多出检索词，无正确性影响）。
+// 严格往返解析（只拆半角、与写入口径 join(',') 对齐）在 product-data.ts splitAliasColumn。
 export function splitAliasText(raw: string | null | undefined): string[] {
   if (!raw) return [];
   return raw
