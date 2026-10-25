@@ -36,14 +36,7 @@ export class CategoryService {
       where: query.keyword ? { name: { contains: query.keyword } } : undefined,
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
-    return {
-      list: all.map((r) => ({
-        id: Number(r.id),
-        parentId: r.parentId != null ? Number(r.parentId) : null,
-        name: r.name,
-        sortOrder: r.sortOrder,
-      })),
-    };
+    return { list: all.map((r) => this.toNode(r)) };
   }
 
   async create(dto: CategorySaveDto, operator: JwtUserPayload, ip: string) {
@@ -65,9 +58,10 @@ export class CategoryService {
       parentName = parent.name;
     }
     await this.assertSiblingNameAvailable(dto.name, dto.parentId);
+    const parentId = dto.parentId != null ? BigInt(dto.parentId) : null;
     // 排序口径与品牌/单位统一：缺省追加同级末位（同级 max+1），不打扰已排好的顺序
     const maxSort = await this.prisma.category.aggregate({
-      where: { parentId: dto.parentId != null ? BigInt(dto.parentId) : null },
+      where: { parentId },
       _max: { sortOrder: true },
     });
     const row = await guardDb(
@@ -75,7 +69,7 @@ export class CategoryService {
         this.prisma.category.create({
           data: {
             name: dto.name,
-            parentId: dto.parentId != null ? BigInt(dto.parentId) : null,
+            parentId,
             sortOrder: dto.sortOrder ?? (maxSort._max.sortOrder ?? 0) + 1,
           },
         }),
