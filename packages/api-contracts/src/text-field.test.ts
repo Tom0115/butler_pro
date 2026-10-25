@@ -1,7 +1,7 @@
-// name-field 单测（随 pnpm test:packages）：净化语义与校验边界
+// text-field 单测（随 pnpm test:packages）：净化语义与校验边界
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nameField, nullableTextField, stripInvisible } from './name-field.js';
+import { nameField, nullableTextField, stripInvisible } from './text-field.js';
 
 const brandName = nameField('品牌', 50);
 const specText = nullableTextField('规格', 50);

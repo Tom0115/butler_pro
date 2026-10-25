@@ -1,30 +1,33 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
 import { moneySchema } from '../money.js';
-import { nameField, stripInvisible } from '../name-field.js';
+import { nameField, stripInvisible } from '../text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品 Excel 批量导入契约（REQUIREMENTS 3.1，M2 附带）：模板行为人工可读的名称而非 id
 // 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点（本域无查询/保存段）
 // ---------------------------------------------------------------------------
 
+// 导入列通用卫生：剥不可见字符 + trim + 长度护栏（text-field 同一字符集；空列 '' 口径不变）
+const importColumn = (label: string, max: number) =>
+  z
+    .string()
+    .transform((s) => stripInvisible(s).trim())
+    .pipe(z.string().max(max, `${label}最长 ${max} 个字符`));
+
 /** 导入行：分类/单位/品牌按名称解析（模板为人工可读的名称而非 id） */
 export const ProductImportRowSchema = z.object({
   /** 空 = 自动生成流水号；填了则不与已有重复（任意字符组合） */
-  code: z.string().trim().max(32).default(''),
+  code: importColumn('编码', 32).default(''),
   name: nameField('商品', 100),
   /** 逗号或顿号分隔的别名串 */
-  aliases: z.string().trim().max(500).default(''),
+  aliases: importColumn('别名', 500).default(''),
   /** 分类路径："食品/饮料/可乐"，/ 分隔最多 5 级；空 = 未分类 */
-  categoryPath: z.string().trim().max(120).default(''),
-  brandName: z.string().trim().max(50).default(''),
-  // 空 = 无规格（'' 口径同其他列；卫生内核与 nullableTextField 同源）
-  spec: z
-    .string()
-    .transform((s) => stripInvisible(s).trim())
-    .pipe(z.string().max(50, '规格最长 50 个字符'))
-    .default(''),
-  unitName: z.string().trim().min(1, '单位不能为空').max(20),
+  categoryPath: importColumn('分类路径', 120).default(''),
+  brandName: importColumn('品牌名', 50).default(''),
+  /** 空 = 无规格 */
+  spec: importColumn('规格', 50).default(''),
+  unitName: nameField('单位', 20),
   /** 档案进货价（人工维护的参考价） */
   purchasePrice: moneySchema('进货价须为数字').optional(),
   salePrice: moneySchema('销售价不能为空且须为数字'),

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
-import { nameField } from '../name-field.js';
+import { nameField } from '../text-field.js';
 
 // ---------------------------------------------------------------------------
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../money.js';
-import { nameField, nullableTextField } from '../name-field.js';
+import { nameField, nullableTextField, stripInvisible } from '../text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -124,14 +124,29 @@ export type ProductDuplicateCheckResult = z.infer<typeof ProductDuplicateCheckRe
 // 基础对象不带 refine（zod v4 禁止对含 refinement 的 schema 做 omit/extend），
 // min<=max 校验通过 minMaxRefine 在各最终 schema 上统一追加
 
-// 别名条目与数组护栏只此一份：保存（default []）与编辑差量（optional）共用同一实例
+// 别名条目与数组护栏只此一份：保存（default []）与编辑差量（optional）共用同一实例；
+// 条目先卫生（剥不可见字符 + trim）再校验（text-field 同一字符集）
 const aliasesSchema = z
-  .array(z.string().min(1).max(50).refine((s) => !s.includes(','), '别名不能包含逗号'))
+  .array(
+    z
+      .string()
+      .transform((s) => stripInvisible(s).trim())
+      .pipe(
+        z
+          .string()
+          .min(1, '别名不能为空')
+          .max(50)
+          .refine((s) => !s.includes(','), '别名不能包含逗号'),
+      ),
+  )
   .max(20, '别名最多 20 个');
 
 const ProductSaveBaseSchema = z.object({
   /** 编码任意字符组合（自动生成为纯数字流水 1001 起）；唯一性由 DB unique + guardDb 兜底 */
-  code: z.string().trim().min(1, '请输入商品编码').max(32, '商品编码最长 32 位'),
+  code: z
+    .string()
+    .transform((s) => stripInvisible(s).trim())
+    .pipe(z.string().min(1, '请输入商品编码').max(32, '商品编码最长 32 位')),
   name: nameField('商品', 100),
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
   aliases: aliasesSchema.default([]),
@@ -147,7 +162,7 @@ const ProductSaveBaseSchema = z.object({
   minStock: moneySchema('库存下限须为数字').nullable().default(null),
   maxStock: moneySchema('库存上限须为数字').nullable().default(null),
   status: productStatusSchema.default(PRODUCT_STATUS.ENABLED),
-  remark: z.string().max(500).nullable().default(null),
+  remark: nullableTextField('备注', 500).default(null),
   /** 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略 */
   initialQty: moneySchema('期初库存须为数字').optional(),
 });
@@ -190,7 +205,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     minStock: moneySchema('库存下限须为数字').nullable().optional(),
     maxStock: moneySchema('库存上限须为数字').nullable().optional(),
     status: productStatusSchema.optional(),
-    remark: z.string().max(500).nullable().optional(),
+    remark: nullableTextField('备注', 500).optional(),
     /** 编辑时查重弹窗确认后重发（2026-10-25，与新建 confirmed 同款逃生口），缺省 false */
     confirmed: z.boolean().default(false),
   })

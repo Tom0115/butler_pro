@@ -61,6 +61,30 @@ test('编辑查重逃生口：confirmed 缺省 false、显式 true 可解析（2
   assert.equal(ProductUpdateSchema.parse({ ...base, confirmed: true }).confirmed, true);
 });
 
+test('商品域收尾卫生（2026-10-25 P1）：编码/备注/别名条目三处同源剥除', () => {
+  // 编码：剥除 + trim 后过原有长度/必填护栏
+  const saved = ProductCreateSchema.parse({ ...baseSave, name: '测试品', code: ' \u200BX-1\u200B ' });
+  assert.equal(saved.code, 'X-1');
+  // 备注：剥完为空归 null（null 语义不变），脏值净化
+  assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品', remark: '   ' }).remark, null);
+  assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品', remark: ' 赠\u200B品 ' }).remark, '赠品');
+  // 别名条目：剥除后过禁逗号护栏；剥完为空拒（中文文案）
+  const withAlias = ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', aliases: [' 肥宅\u200B水 '] });
+  assert.ok(withAlias.success);
+  assert.deepEqual(withAlias.success && withAlias.data.aliases, ['肥宅水']);
+  const emptyAlias = ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', aliases: ['\u200B'] });
+  assert.ok(!emptyAlias.success && emptyAlias.error.issues.some((i) => i.message === '别名不能为空'));
+  // 导入行：全列剥除（品牌名/分类路径示例）
+  const row = ProductImportRowSchema.parse({
+    name: '测试品', unitName: '个', salePrice: '5',
+    brandName: ' 农\u200B心 ', categoryPath: ' 食品/饮料 ', code: ' X-2 ', aliases: ' a,b ',
+  });
+  assert.equal(row.brandName, '农心');
+  assert.equal(row.categoryPath, '食品/饮料');
+  assert.equal(row.code, 'X-2');
+  assert.equal(row.aliases, 'a,b');
+});
+
 test('改价：零值各形态拒绝，报「价格必须大于 0」', () => {
   for (const v of ['0', '0.0', '0.00', '00.00']) {
     const r = parse({ id: 1, salePrice: v });

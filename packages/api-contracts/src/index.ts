@@ -20,7 +20,7 @@ export * from './auth.js';
 export * from './system.js';
 export * from './constants.js';
 export * from './money.js';
-export * from './name-field.js';
+export * from './text-field.js';
 export * from './catalog/index.js';
 export * from './product/index.js';
 export * from './partner.js';
