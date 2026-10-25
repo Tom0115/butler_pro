@@ -28,8 +28,9 @@ export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
 
 // ---------------- 查询 ----------------
 
+// 与 brand/unit 查询同口径：关键字限长 100（catalog-keyword.test.ts 对拍锁一致）
 export const CategoryTreeQuerySchema = z.object({
-  keyword: z.string().optional(),
+  keyword: z.string().max(100).optional(),
 });
 
 export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
