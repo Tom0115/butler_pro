@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
 import {
   moneyDtoSchema,
   moneySchema,
@@ -137,16 +137,20 @@ export const PaymentIdSchema = z.object({ id: z.number().int() });
 export type PaymentIdDto = z.infer<typeof PaymentIdSchema>;
 
 /** 收款单流水分页（2026-10-15 页面化：全店流水；customerId 可选按客户过滤） */
-export const PaymentListQuerySchema = PageQuerySchema.extend({
-  customerId: z.number().int().optional(),
-  /** 关键词：单号/客户名称/备注/方式 contains */
-  keyword: searchKeyword(),
-  /** 收款日期窗口（YYYY-MM-DD 闭区间；空 = 不限） */
-  dateFrom: dateString.optional(),
-  dateTo: dateString.optional(),
-  /** 隐藏已作废单据（默认视图态，不计入筛选徽标） */
-  hideCancelled: z.boolean().optional(),
-});
+export const PaymentListQuerySchema = refineDateWindow(
+  PageQuerySchema.extend({
+    customerId: z.number().int().optional(),
+    /** 关键词：单号/客户名称/备注/方式 contains */
+    keyword: searchKeyword(),
+    /** 收款日期窗口（YYYY-MM-DD 闭区间；空 = 不限） */
+    dateFrom: dateString.optional(),
+    dateTo: dateString.optional(),
+    /** 隐藏已作废单据（默认视图态，不计入筛选徽标） */
+    hideCancelled: z.boolean().optional(),
+  }),
+  'dateFrom',
+  'dateTo',
+);
 export type PaymentListQuery = z.infer<typeof PaymentListQuerySchema>;
 
 // ---------------- 客户往来账（余额 + FIFO 推定 + 时序） ----------------
@@ -253,13 +257,17 @@ export type FundLedgerDto = z.infer<typeof FundLedgerDtoSchema>;
 
 // ---------------- 客户对账单（期间对账工作台 + 打印票样） ----------------
 
-export const FundStatementQuerySchema = PageQuerySchema.extend({
-  customerId: z.number().int(),
-  dateFrom: dateString,
-  dateTo: dateString,
-  /** 显示明细：单据行返回商品明细行（管家婆式"显示明细"勾选） */
-  includeItems: z.boolean().default(false),
-});
+export const FundStatementQuerySchema = refineDateWindow(
+  PageQuerySchema.extend({
+    customerId: z.number().int(),
+    dateFrom: dateString,
+    dateTo: dateString,
+    /** 显示明细：单据行返回商品明细行（管家婆式"显示明细"勾选） */
+    includeItems: z.boolean().default(false),
+  }),
+  'dateFrom',
+  'dateTo',
+);
 export type FundStatementQuery = z.infer<typeof FundStatementQuerySchema>;
 
 /** 商品明细行（显示明细勾选时随单据行返回；退货行数量/金额为负）

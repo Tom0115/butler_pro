@@ -53,10 +53,10 @@ test('too_big/too_small 矩阵：string/array/number/file/bigint/set', () => {
   // 排他边界（positive：min 0 排他）
   assert.equal(firstMessage(z.number().positive().safeParse(0)), '必须大于 0');
   assert.equal(firstMessage(z.bigint().min(10n).safeParse(3n)), '不能小于 10');
-  // date origin 的边界值以 UTC 分钟精度展示
+  // date origin 的边界值以北京时间分钟精度展示（UTC 输入 00:00 → +08 墙钟 08:00，坑 72 同口径）
   assert.match(
     firstMessage(z.date().max(new Date('2020-01-01T00:00:00Z')).safeParse(new Date('2021-06-01T00:00:00Z'))),
-    /^不能晚于 2020-01-01 00:00$/,
+    /^不能晚于 2020-01-01 08:00$/,
   );
 });
 

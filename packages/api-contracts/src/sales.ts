@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
 import {
   discountRateSchema,
   moneyDtoSchema,
@@ -140,27 +140,31 @@ export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
 
 // ---------------- 输入 ----------------
 
-export const SalesListQuerySchema = PageQuerySchema.extend({
-  status: salesOrderStatusSchema.optional(),
-  /** 全文检索（2026-10-08 定稿：融合商品维度——原 单号/客户/发票号 keyword 与 商品
-   *  productKeyword 双框并一，用户记忆不按维度组织）：空格分词多词 AND，每词命中 =
-   *  单头（单号/客户名/发票号 contains）或任意明细行（行级/档案 search_text，含拼音）
-   *  ——同单全词满足（跨词可跨行，"客户名 商品"交叉检索自然成立） */
-  keyword: searchKeyword(),
-  /** 销售日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——按月对账拉清单 */
-  dateFrom: dateString.optional(),
-  dateTo: dateString.optional(),
-  /** 隐藏已作废单据（未指定 status 时生效） */
-  hideCancelled: z.boolean().optional(),
-  /** 客户（精确；null = 不限含散客单） */
-  customerId: z.number().int().optional(),
-  /** 业务员（轻端点 /sale/creator-options 出选项；2026-10-12 称谓统一——原「开单人」并轨） */
-  creatorId: z.number().int().optional(),
-  /** 按开票状态筛（两态：已开 = 有号） */
-  invoiceStatus: salesInvoiceStatusSchema.optional(),
-  /** 按打印状态筛（送货单"未打印"清单，2026-10-07） */
-  printed: z.boolean().optional(),
-});
+export const SalesListQuerySchema = refineDateWindow(
+  PageQuerySchema.extend({
+    status: salesOrderStatusSchema.optional(),
+    /** 全文检索（2026-10-08 定稿：融合商品维度——原 单号/客户/发票号 keyword 与 商品
+     *  productKeyword 双框并一，用户记忆不按维度组织）：空格分词多词 AND，每词命中 =
+     *  单头（单号/客户名/发票号 contains）或任意明细行（行级/档案 search_text，含拼音）
+     *  ——同单全词满足（跨词可跨行，"客户名 商品"交叉检索自然成立） */
+    keyword: searchKeyword(),
+    /** 销售日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——按月对账拉清单 */
+    dateFrom: dateString.optional(),
+    dateTo: dateString.optional(),
+    /** 隐藏已作废单据（未指定 status 时生效） */
+    hideCancelled: z.boolean().optional(),
+    /** 客户（精确；null = 不限含散客单） */
+    customerId: z.number().int().optional(),
+    /** 业务员（轻端点 /sale/creator-options 出选项；2026-10-12 称谓统一——原「开单人」并轨） */
+    creatorId: z.number().int().optional(),
+    /** 按开票状态筛（两态：已开 = 有号） */
+    invoiceStatus: salesInvoiceStatusSchema.optional(),
+    /** 按打印状态筛（送货单"未打印"清单，2026-10-07） */
+    printed: z.boolean().optional(),
+  }),
+  'dateFrom',
+  'dateTo',
+);
 export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 
 /** 业务员选项（筛选用）：销售单创建者去重——数据来自单据本身，无需系统用户管理权限 */
@@ -459,25 +463,29 @@ export const SaleReturnDtoSchema = z.object({
 
 export type SaleReturnDto = z.infer<typeof SaleReturnDtoSchema>;
 
-export const SaleReturnListQuerySchema = PageQuerySchema.extend({
-  /** 关键词（整单全文检索，2026-10-10 对齐销售列表：空格分词多词 AND，每词命中
-   *  单头（退货单号/客户/原销售单号）或任意明细行（行级 searchText + 商品档案
-   *  searchText 含拼音）——同单全词满足，跨词可跨行） */
-  keyword: searchKeyword(),
-  /** 按原销售单过滤（超退追溯/单据追溯）；缺省 = 全量列表 */
-  salesOrderId: z.number().int().optional(),
-  /** 隐藏已作废单据（未指定 status 时生效，默认视图态） */
-  hideCancelled: z.boolean().optional(),
-  /** 退货日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——业务日期口径，与销售列表对账窗同款 */
-  dateFrom: dateString.optional(),
-  dateTo: dateString.optional(),
-  /** 客户（精确；含停用存量往来） */
-  customerId: z.number().int().optional(),
-  /** 经办人（轻端点 /sale/return/operator-options 出选项） */
-  operatorId: z.number().int().optional(),
-  /** 按打印状态筛（退货凭证"未打印"清单） */
-  printed: z.boolean().optional(),
-});
+export const SaleReturnListQuerySchema = refineDateWindow(
+  PageQuerySchema.extend({
+    /** 关键词（整单全文检索，2026-10-10 对齐销售列表：空格分词多词 AND，每词命中
+     *  单头（退货单号/客户/原销售单号）或任意明细行（行级 searchText + 商品档案
+     *  searchText 含拼音）——同单全词满足，跨词可跨行） */
+    keyword: searchKeyword(),
+    /** 按原销售单过滤（超退追溯/单据追溯）；缺省 = 全量列表 */
+    salesOrderId: z.number().int().optional(),
+    /** 隐藏已作废单据（未指定 status 时生效，默认视图态） */
+    hideCancelled: z.boolean().optional(),
+    /** 退货日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——业务日期口径，与销售列表对账窗同款 */
+    dateFrom: dateString.optional(),
+    dateTo: dateString.optional(),
+    /** 客户（精确；含停用存量往来） */
+    customerId: z.number().int().optional(),
+    /** 经办人（轻端点 /sale/return/operator-options 出选项） */
+    operatorId: z.number().int().optional(),
+    /** 按打印状态筛（退货凭证"未打印"清单） */
+    printed: z.boolean().optional(),
+  }),
+  'dateFrom',
+  'dateTo',
+);
 export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
 
 export const SaleReturnItemInputSchema = z.object({

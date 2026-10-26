@@ -395,7 +395,7 @@ test.describe('ProTable entry 形态', () => {
       page
         .locator('.pt-cell.is-active')
         .first()
-        .evaluate((el) => [...(el.closest('tbody') as HTMLElement).querySelectorAll('tr')].indexOf(el.closest('tr') as HTMLElement));
+        .evaluate((el) => [...(el.closest('tbody') as HTMLElement).querySelectorAll('tr')].indexOf(el.closest('tr') as HTMLTableRowElement));
     const activeInput = page.locator('.pt-cell.is-active input');
 
     // ① Shift+Tab 链内回退：第 1 行数量 → 单位 → 规格型号 → 商品名称
@@ -464,7 +464,7 @@ test.describe('ProTable entry 形态', () => {
     await expect.poll(() => activeHeader(page)).toBe('单价');
 
     await activeInput.fill('12.5');
-    await activeInput.evaluate((el) => el.setSelectionRange(2, 2));
+    await activeInput.evaluate((el) => (el as HTMLInputElement).setSelectionRange(2, 2));
     await activeInput.press('ArrowLeft');
     await expect.poll(() => activeHeader(page)).toBe('单价');
     await activeInput.press('ArrowRight');
@@ -497,7 +497,7 @@ test.describe('ProTable entry 形态', () => {
       page
         .locator('.pt-cell.is-active')
         .first()
-        .evaluate((el) => [...(el.closest('tbody') as HTMLElement).querySelectorAll('tr')].indexOf(el.closest('tr') as HTMLElement));
+        .evaluate((el) => [...(el.closest('tbody') as HTMLElement).querySelectorAll('tr')].indexOf(el.closest('tr') as HTMLTableRowElement));
 
     const name1 = await cell(page, 1, '商品名称');
     await name1.click();
@@ -867,7 +867,7 @@ test.describe('ProTable entry 形态', () => {
       page
         .locator('.pt-cell.is-active')
         .first()
-        .evaluate((el) => [...(el.closest('tbody') as HTMLElement).querySelectorAll('tr')].indexOf(el.closest('tr') as HTMLElement));
+        .evaluate((el) => [...(el.closest('tbody') as HTMLElement).querySelectorAll('tr')].indexOf(el.closest('tr') as HTMLTableRowElement));
 
     // ① 有候选：第 2 行名称格 Shift+Tab → 选中首条（德力西）+ 落第 1 行备注
     const name2 = await cell(page, 2, '商品名称');
@@ -1212,7 +1212,7 @@ test.describe('ProTable display 形态', () => {
         const idx = (label) => ths.findIndex((t) => t.textContent.trim() === label);
         const actions = ths[idx('操作')];
         return {
-          actionsCol: cols[idx('操作')].style.width,
+          actionsCol: (cols[idx('操作')] as HTMLElement).style.width,
           statusThW: Math.round(ths[idx('状态')].getBoundingClientRect().width),
           actionsRightGap: Math.round(
             wrap.getBoundingClientRect().left + wrap.clientWidth - actions.getBoundingClientRect().right,
@@ -1246,7 +1246,7 @@ test.describe('ProTable display 形态', () => {
     // 收窄容器到 700：唯一固定列（操作）的上限 = clientWidth − 50（AG Grid ResizeFeature
     // 原公式的中心地板）；向左拖出超量增量，宽度精确停在 cap（逐帧判定、超限忽略）
     await page.evaluate(() => {
-      const wrap = document.querySelector('#display-local .pt-wrap');
+      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
       wrap.style.minWidth = '0px';
       wrap.style.width = '700px';
       wrap.scrollLeft = 0;
@@ -1271,7 +1271,7 @@ test.describe('ProTable display 形态', () => {
       const idx = (label) => ths.findIndex((t) => t.textContent.trim() === label);
       // demo 还有名称固定在左（200）——期望上限 = 容器 − 50 − 左侧固定列宽
       return {
-        actionsCol: cols[idx('操作')].style.width,
+        actionsCol: (cols[idx('操作')] as HTMLElement).style.width,
         nameThW: Math.round(ths[idx('名称')].getBoundingClientRect().width),
         cap: wrap.clientWidth - 50,
       };
@@ -1336,12 +1336,12 @@ test.describe('ProTable display 形态', () => {
             (ths.find((t) => t.textContent.trim() === label) || ths[0]).getBoundingClientRect().width,
           );
         const colStyle = (label) =>
-          cols[ths.findIndex((t) => t.textContent.trim() === label)].style.width;
+          (cols[ths.findIndex((t) => t.textContent.trim() === label)] as HTMLElement).style.width;
         const actions = ths.find((t) => t.textContent.trim() === '操作');
         return {
           wrapW: wrap.clientWidth,
           tableW: Math.round(table.getBoundingClientRect().width),
-          tableWidth: table.style.width,
+          tableWidth: (table as HTMLElement).style.width,
           fillerThW: Math.round(
             root.querySelector('thead th.pt-filler').getBoundingClientRect().width,
           ),
@@ -1462,7 +1462,7 @@ test.describe('ProTable display 形态', () => {
 
     // 收窄容器制造溢出：未滚无阴影 → 滚离左端序号列阴影亮（naive boxShadowAfter 原值）
     await page.evaluate(() => {
-      const wrap = document.querySelector('#display-local .pt-wrap');
+      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
       wrap.style.minWidth = '0px';
       wrap.style.width = '600px';
       wrap.scrollLeft = 0;
@@ -1519,14 +1519,14 @@ test.describe('ProTable display 形态', () => {
       const root = document.querySelector('#display-local .pt-root');
       const ths = [...root.querySelectorAll('thead th')];
       const cols = [...root.querySelectorAll('colgroup col')];
-      return cols[ths.findIndex((t) => t.textContent.trim() === '操作')].style.width;
+      return (cols[ths.findIndex((t) => t.textContent.trim() === '操作')] as HTMLElement).style.width;
     });
     expect(width).toBe('160px'); // 120 + 40
 
     // 3px 缝隙根除：收窄制造溢出、滚到最右——表格右缘与滚动条零缝隙（修复前骑界外伸
     // 计入可滚动区域，scrollWidth 多 3px、滚到最右留 3px 白缝）
     await page.evaluate(() => {
-      const wrap = document.querySelector('#display-local .pt-wrap');
+      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
       wrap.style.minWidth = '0px';
       wrap.style.width = '600px';
       wrap.scrollLeft = 99999;
@@ -1549,7 +1549,7 @@ test.describe('ProTable display 形态', () => {
     // 修法 = .pt-cell-inner 格内裁剪（AG Grid 固定容器同款）。demo 按钮内容较窄不会自然
     // 溢出，注入一段超宽内容作确定性的机制回归向量
     await page.evaluate(() => {
-      const wrap = document.querySelector('#display-local .pt-wrap');
+      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
       wrap.style.minWidth = '0px';
       wrap.style.width = '800px';
       wrap.scrollLeft = 0;
@@ -1574,7 +1574,7 @@ test.describe('ProTable display 形态', () => {
       probe.textContent = 'x'.repeat(80);
       probe.setAttribute('data-overflow-probe', '');
       td.querySelector('.pt-cell-inner').appendChild(probe);
-      const wrap = document.querySelector('#display-local .pt-wrap');
+      const wrap = document.querySelector('#display-local .pt-wrap') as HTMLElement;
       wrap.scrollLeft = 99999;
     });
     await page.waitForTimeout(100);
@@ -1859,7 +1859,7 @@ test.describe('ProTable display 形态', () => {
     const idxInCenter = (key: string) =>
       page.evaluate((k) => {
         const zone = document.querySelector('.col-zone-list[data-zone="center"]');
-        const rows = [...(zone?.querySelectorAll(':scope > .col-settings-row') ?? [])];
+        const rows = [...(zone?.querySelectorAll<HTMLElement>(':scope > .col-settings-row') ?? [])];
         return rows.findIndex((r) => r.dataset.key === k);
       }, key);
     const before = await idxInCenter('brand'); // center = [code, spec, brand, unit, qty, price, status]

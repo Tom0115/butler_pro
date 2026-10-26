@@ -25,6 +25,7 @@
 ## 护栏族（`pnpm e2e*`）
 
 - **前置**：新机器先 `pnpm exec playwright install chromium --only-shell`（护栏全走 headless，装 shell 足矣；headed 调试 / `--ui` / `codegen` 才需完整 chromium）。
+- **API 级护栏走契约帮手（2026-10-26）**：write-paths / brand-rules / sale-search / return-flow 四族的接口调用统一经 `e2e/helpers/api.ts`——path 取契约端点常量、body 按 `InferBody`（z.input）推导，**契约字段改名在 `pnpm typecheck` 直接红**（e2e 已并入根 typecheck 链，`e2e/tsconfig.json`，strict 关闭只做契约漂移检测），根治坑 102 的手拼 body 假失败；本地跑前确保契约包 dist 新鲜（`pnpm dev` 的 tsup watch 自动保证）。新增 API 级用例禁止再散写 URL 字符串、禁止绕过类型直传 `unknown` body。
 - **组件回归 `pnpm e2e pro-table`（58 用例）**：经演示页 `/dev/pro-table` 自包含（同款 mock 数据免后端、占位 auth + mock `/auth/me` 免登录、独立 vite 5720 + strictPort）。**该路由仅 `import.meta.env.DEV` 注册**（生产包不产 chunk），dev server 下 `DEV=true` 仍可达，护栏不受影响。entry 组 29 覆盖 decimal 净化吞键 / 候选竞态与 pickJumpTo / 锁定与重搜回填 / 跳格链与行增删 / 键盘回退与在途守卫 / Ctrl+D 抄行 / 面板勾选重置 / 拖拽排序与列宽持久化 / 候选层定位几何与表头避让 / 激活行与空态 / 校验失败标记 / 固定行 / IME 组合存活；display 组 29 覆盖排序三态 / 跨页选择 / remote 排序分页外抛 / 固定列与手柄归属 / 调宽上限与不变式 / 幽灵滚动裁剪 / 面板固定侧切换 / 空态与加载遮罩 / 行双击落点。逐条用例名见 `e2e/pro-table.spec.ts`。
 - **视觉 `pnpm e2e:visual`（21 关键路由）**：登录/首页/POS/dev 演示页 + 销售（列表/详情/明细底窗/退货列表/退货详情）+ 商品（列表/导入弹层）+ 库存（实时/流水/盘点列表/盘点详情）+ 进货列表 + 资金（收款单/客户列表/客户对账单）+ 报表（销售/库存变动汇总）（`e2e/visual/`，独立 config）。**验收语义：等价重构 = 不更新基线全绿；有意视觉变更才 `--update-snapshots` 且 commit message 给理由**。
 - **视觉数据自给自足（2026-10-19 起）**：`fixtures` 项目（`fixtures.setup.ts` → `visual-fixtures.ts`）按固定编码/名称/业务日期**幂等**建固件（走应用 API，守库存唯一入口铁律）；spec 侧 `page.clock.setFixedTime` 把浏览器「今天」钉在 2026-01-15 → 基线不再依赖「开发库里恰好有数据」，也不再逐天漂移。
@@ -32,7 +33,7 @@
 - **残余暴露（「库里多出来东西」方向）**：带日期窗的页面由冻结时钟隔离（真实时间的单据/流水落在窗外，不进基线）；但无日期窗的三页——`/inventory/records`、`/customer`、`/product/list`——列的是全量行，开发库**新增**记录会顶翻基线。`/inventory/records` 已改为「URL 深链带筛选词直达（`Records.vue` 读 `route.query.keyword` 初始化，量宽随之吃筛选后数据——**fill 补筛选没用，首启量宽已按全量首页量过**，坑 70 同族：库里新增更宽的备注/商品名流水会把列撑宽 1px、筛选后的行也整体位移）」；`/customer`、`/product/list` 仍按需重采（锚点行恒定后重采即稳定，如 e2e write-paths 锚点）。
 - **检索语义 `pnpm e2e:sale-search`（7 用例）**：锁销售列表全文检索端到端契约——明细行唯一词（行级 searchText）、单号小写命中（**大小写不敏感回归位**：splitKeywords 归一 vs 单头原大小写曾静默漏配）、跨维交叉（单号词 × 商品词同单 AND）、零命中、隐藏作废联动、锚点自建与清理。
 - **退货流程 `pnpm e2e:return-flow`（8 用例）**：锁灵活退货模型——锚点自建、无关联退货回增、超退两段式（首提拒 + 确认放行）、编辑冲正重出（库存逐步断言 + 乐观锁过期拒 + printed 复位）、自定义行只退钱零库存流水、退货全文检索、作废收口库存复原。
-- **写路径 `pnpm e2e:write-paths`（6 用例，2026-10-24）**：锁主数据与单据写路径主干——客户/商品 create+update 存档、商品编码唯一拒（confirmed=true 直锚 DB 唯一，绕开名称相似怀疑弹窗）、品牌/单位忽略大小写重名拒、编辑 initialQty 被忽略、进货 create 入库 → cancel 冲正、收款组合校验两拒（负款带优惠 / 双零）+ 余额公式断言（无应收时收款 100 → balance '-100.00' 预收）→ cancel 复原。锚点固定身份复用（商品 WP-E2E / 客户 / 单位 / 品牌固定名），收尾恒等式：库存 0 + 余额 0；单据日期用真实今天（落在视觉冻结窗外，不进单据类基线）。
+- **写路径 `pnpm e2e:write-paths`（6 用例，2026-10-24）**：锁主数据与单据写路径主干——客户/商品 create+update 存档、商品编码唯一拒（confirmed=true 直锚 DB 唯一，绕开名称相似怀疑弹窗）、品牌/单位忽略大小写重名拒、编辑契约已 omit initialQty（期初库存仅新建有效）、进货 create 入库 → cancel 冲正、收款组合校验两拒（负款带优惠 / 双零）+ 余额公式断言（无应收时收款 100 → balance '-100.00' 预收）→ cancel 复原。锚点固定身份复用（商品 WP-E2E / 客户 / 单位 / 品牌固定名），收尾恒等式：库存 0 + 余额 0；单据日期用真实今天（落在视觉冻结窗外，不进单据类基线）。
 - **品牌域 `pnpm e2e:brand-rules`（6 用例，2026-10-24）**：品牌管理六条不变式——改名与引用商品 searchText 同事务重算（档案检索新旧名切换；锚点名与改名目标刻意无前缀包含关系——检索是 contains）；行级快照冻结（历史单据行品牌名与行级检索不随改名回填）；停用引用语义（新引用拒 PRODUCT_BRAND_DISABLED / 编辑同 brandId 沿用放行 / ensure 停用拒）；删除双防线（无引用可删 + 引用计数预检 IN_USE 可读文案；断言用自身锚点，族间零耦合）；ensure 幂等（已有 enabled 原样返回）；收尾恒等式。商品导入的品牌解析（第三套忽略大小写实现）暂未覆盖。
 - **POS 开票列 `pnpm e2e:pos-tax`（2 用例）**。
 - admin 密码按 AGENTS.md 约定只读使用。

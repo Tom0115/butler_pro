@@ -1,0 +1,49 @@
+import type { Page } from '@playwright/test';
+import type { InferBody } from '@butler/api-contracts';
+
+// ---------------------------------------------------------------------------
+// 契约化 API 帮手（2026-10-26）：write-paths / brand-rules / sale-search /
+// return-flow 四个 API 级护栏族共用的页内 fetch。
+//
+// 此前每族各写一份 api()、URL 散写字符串、body 无类型——契约字段改名时 e2e 手拼
+// body 漂移成 VALIDATION_FAILED 假失败（坑 102，结构性必然再犯）。现在：
+// - path 取自契约端点常量（不再散写 URL）；
+// - body 类型按契约推导（InferBody）——字段改名/类型变更在本仓 `pnpm typecheck`
+//   （e2e/tsconfig.json，已并入根 typecheck 链）直接编译报错。
+//
+// 返回值刻意保持宽形（data: any）：护栏断言的是业务数字与状态，不验 wire 形状
+// ——响应侧契约校验是 defineApi 的职责，这里不重复。
+//
+// 依赖：@butler/api-contracts 从根 node_modules 解析（根 devDependencies 的
+// workspace 链接），exports 指向 dist——跑 e2e 前确保契约包已 build
+// （pnpm dev 的 tsup watch 或 pnpm gate 的前置 build 都会保证）。
+// ---------------------------------------------------------------------------
+
+export interface ApiResult {
+  code: string;
+  data: any;
+  message?: string;
+  details?: unknown;
+}
+
+/** 页内带登录态按契约调 API（token 在 localStorage，storageState 已恢复）。
+ * 泛型按形状约束（path + 可选 bodySchema）而非裸 Endpoint——后者泛型默认值
+ * undefined 会让具体端点不满足；e2e 也不引 zod 类型（根依赖无 zod） */
+export async function api<E extends { path: string; bodySchema?: unknown }>(
+  page: Page,
+  endpoint: E,
+  body?: InferBody<E>,
+): Promise<ApiResult> {
+  return page.evaluate(
+    async ({ p, b }) => {
+      const auth = JSON.parse(localStorage.getItem('butler-auth') || '{}');
+      const res = await fetch(`/api${p}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+        body: JSON.stringify(b),
+      });
+      return res.json();
+    },
+    { p: endpoint.path, b: body },
+  );
+}

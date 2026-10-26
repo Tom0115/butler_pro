@@ -19,8 +19,28 @@ export function defineApi<B extends z.ZodType | undefined, R extends z.ZodType |
       ? { [IDEMPOTENCY_HEADER]: opts.idempotencyKey }
       : undefined;
     const data = await http.post<never, unknown>(endpoint.path, parsed ?? {}, { headers });
-    return (endpoint.responseSchema?.parse(data) ?? data) as InferResponse<Endpoint<B, R>>;
+    return parseResponse<InferResponse<Endpoint<B, R>>>(endpoint, data);
   };
+}
+
+/**
+ * 响应侧契约校验（2026-10-26 起 DEV 门控，对齐 api.md 既有约定「dev 开、生产关」）：
+ * dev 与 node 测试环境逐响应 parse——后端违约即暴露；生产构建由 vite 把
+ * `import.meta.env.DEV` 静态替换为 false，跳过逐响应 parse 的开销，也防个别
+ * DTO 过严的误判把线上本来可用的页面炸成通用异常（违约检测职责在 e2e 护栏族）。
+ * node 测试环境无 import.meta.env 对象（`?.` 短路 → undefined !== false），
+ * 视同开启——测试必须保留 parse 兜底。
+ */
+export function responseParseEnabled(): boolean {
+  const env: { DEV?: boolean } | undefined = import.meta.env;
+  return env?.DEV !== false;
+}
+
+/** 响应侧契约校验唯一入口（defineApi 与 authApi 共用）：门控开启且契约声明了 response 才 parse。
+ * parse 失败抛原生 ZodError——形状不符是契约漂移，该响，不该被当成"用户输入有问题"。 */
+export function parseResponse<R>(endpoint: { responseSchema?: z.ZodType }, data: unknown): R {
+  if (!endpoint.responseSchema || !responseParseEnabled()) return data as R;
+  return endpoint.responseSchema.parse(data) as R;
 }
 
 /**
@@ -36,8 +56,7 @@ export function defineApi<B extends z.ZodType | undefined, R extends z.ZodType |
  * 全局兜底据此跳过，不双弹），code/message/details 与服务端 VALIDATION_FAILED
  * 完全同形，字段级消费方不必区分错误来源（helper 见 zod-error.ts）。
  *
- * 响应侧 `responseSchema.parse` 保持抛原生 ZodError——响应形状不符是契约漂移，
- * 该响，不该被当成"用户输入有问题"。
+ * 入参校验不受 DEV 门控——失败是用户输入问题，永远要走人话 toast 通路。
  */
 function parseBody<B extends z.ZodType | undefined, R extends z.ZodType | undefined>(
   endpoint: Endpoint<B, R>,

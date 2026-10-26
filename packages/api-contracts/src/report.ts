@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from './endpoint.js';
-import { dateString } from './endpoint.js';
+import { dateString, refineDateWindow } from './endpoint.js';
 import { moneyDtoSchema, quantityDtoSchema } from './money.js';
 
 // ---------------------------------------------------------------------------
@@ -41,10 +41,14 @@ export const SalesReportRowSchema = z.object({
 
 export type SalesReportRow = z.infer<typeof SalesReportRowSchema>;
 
-export const RangeQuerySchema = z.object({
-  startDate: dateString,
-  endDate: dateString,
-});
+export const RangeQuerySchema = refineDateWindow(
+  z.object({
+    startDate: dateString,
+    endDate: dateString,
+  }),
+  'startDate',
+  'endDate',
+);
 export type RangeQuery = z.infer<typeof RangeQuerySchema>;
 
 export const InventorySummaryQuerySchema = RangeQuerySchema.extend({

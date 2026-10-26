@@ -65,6 +65,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㊽/㊷ pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证
 - ㊺111① 「改了没生效」三型：prisma generate 后 watch 漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR（全量 nest build + 真内容变更触发重启）；重建 workspace 依赖包后 tsc 仍报"无导出成员" → 删下游 `dist/.tsbuildinfo`（`--noEmit` 也落盘，跨包产物替换不在失效条件内）；Vite watch 损坏 → 先重启再排查，轻症 mtime touch 免重启
 - ㉒ 自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
+- 115 pnpm 10/11 的 overrides 只读 pnpm-workspace.yaml（package.json 的 `pnpm` 字段是死配置、静默无效）→ 钉版/替换一律写 workspace yaml 顶层 `overrides:`，生效以 lockfile 出现 `overrides:` 键为准（zod 4.5.4 已钉：三包版本漂移裂成双实例会让 z.config 词条静默失效）
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 **前端（Vue / naive / ProTable）**
@@ -80,7 +81,6 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 56 naive NDropdown 选项体不吃外部类（props.class 不落 DOM、render 字段也不被消费）→ 颜色定制用函数式 label 自绘节点
 - 55 数值域相等判断禁用字符串形态枚举（'0.00' !== '0'）→ 数值比较（防 Number('') === 0 空串误判），字符串相等只配身份比较
 - 54 伪元素负 inset 外伸计入 scrollHeight（幽灵滚动条）→ 绝对定位外伸都算可滚动溢出，scrollH 与内容差值排查
-- 53 CSS 注释内「星号紧跟斜杠」序列提前闭合注释、静默吞掉后续规则 → 注释内并列用「与」分隔；check-design-tokens 已守卫
 - 51 patchStyle 无条件重写 style（同值也写）→ 直写状态并入绑定真源，或改 Vue 渲染的合成元素彻底消除直写
 - ㊿ 绕过状态层的 DOM 直写元素不能带响应式 :style（重渲染 patch 拉回绑定值）→ 高频附属指示器拆独立渲染单元
 - ㊾ TanStack v9 受控切片同 tick 竞态（burst 读旧 store）→ 受控桥按意图差量合并，勿直写引擎快照

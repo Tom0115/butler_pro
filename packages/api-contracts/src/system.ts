@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
 import { newPasswordSchema } from './password-policy.js';
 import { USER_STATUS } from './constants.js';
 import { nameField, nullableTextField, stripInvisible } from './text-field.js';
@@ -70,12 +70,16 @@ export type UserResetPasswordDto = z.infer<typeof UserResetPasswordSchema>;
 export const UserIdSchema = z.object({ id: z.number().int() });
 export type UserIdDto = z.infer<typeof UserIdSchema>;
 
-export const LogListQuerySchema = PageQuerySchema.extend({
-  module: z.string().optional(),
-  userId: z.number().int().optional(),
-  startDate: dateString.optional(), // 'YYYY-MM-DD'
-  endDate: dateString.optional(),
-});
+export const LogListQuerySchema = refineDateWindow(
+  PageQuerySchema.extend({
+    module: z.string().optional(),
+    userId: z.number().int().optional(),
+    startDate: dateString.optional(), // 'YYYY-MM-DD'
+    endDate: dateString.optional(),
+  }),
+  'startDate',
+  'endDate',
+);
 
 export type LogListQuery = z.infer<typeof LogListQuerySchema>;
 

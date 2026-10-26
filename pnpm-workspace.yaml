@@ -2,6 +2,10 @@ packages:
   - client
   - server
   - packages/*
+# zod 契约词条 z.config 全局生效依赖「全仓同一 zod 实例」：钉死单一版本，
+# 防三包各自 ^4.5.4 漂移裂成双实例后词条静默失效（2026-10-26）
+overrides:
+  zod: 4.5.4
 allowBuilds:
   '@prisma/engines': true
   esbuild: true

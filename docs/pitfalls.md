@@ -8,6 +8,14 @@
 
 ## 环境与工具链
 
+**115 pnpm 10/11 的 overrides 不再读根 package.json 的 `pnpm.overrides`——配置静默无效、lockfile 也不记录（2026-10-26 zod 钉版）**
+
+- 症状：把 `"pnpm": { "overrides": { "zod": "4.5.4" } }` 写进根 package.json，`pnpm install` 正常完成、零警告，但 pnpm-lock.yaml 里没有 `overrides:` 键——钉版从未生效（pnpm 11.24.0 实证；同文件里 `allowBuilds` 等键早已迁走，漏看的正是"这个字段也搬了家"）
+- 根因：pnpm 10 起包管理器行为配置（overrides / catalog / allowBuilds 等）的唯一读取位置是 `pnpm-workspace.yaml` 顶层键；package.json 的 `pnpm` 字段成了死配置，静默忽略不报错
+- 处置：写 `pnpm-workspace.yaml` 顶层 `overrides:`（本仓 zod 钉 4.5.4——三包各自 `^4.5.4` 将来单独升级会裂成两个 zod 实例，zod-locale 的 `z.config` 只改自己实例的全局配置，另一实例的 schema 静默回英文词条且无任何报错；schema-sweep 只护契约包自己的进程，护不到 server/client 运行时）
+- 判据：配置"写了没报错"≠"生效"，**lockfile 是唯一可信凭证**——装完看 pnpm-lock.yaml 顶部有没有 `overrides:` 键
+- 教训：包管理器大版本升级会迁移配置面（.npmrc → workspace yaml、package.json pnpm 字段 → workspace yaml），迁移是逐字段进行的，旧位置不报错
+
 **105 pnpm 11 起内置 `ci` 命令（clean-install）——同名自定义门禁脚本被静默遮蔽，`pnpm ci` 假绿（2026-10-25 生产行前审计）**
 
 - 症状：`pnpm ci` 退出码 0 一片"成功"，但输出全是「Removing node_modules / Lockfile is up to date / done」的依赖重装日志，一行 lint/测试/探针输出都没有；`pnpm help ci` 证实它是内置命令（Runs "pnpm clean" followed by "pnpm install --frozen-lockfile"）

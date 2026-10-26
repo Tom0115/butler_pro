@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
 import { moneyDtoSchema, moneySchema } from './money.js';
 import { nullableTextField, searchKeyword } from './text-field.js';
 
@@ -69,15 +69,19 @@ export type PurchaseDto = z.infer<typeof PurchaseDtoSchema>;
 
 // ---------------- 输入 ----------------
 
-export const PurchaseListQuerySchema = PageQuerySchema.extend({
-  /** 关键词：单号/供应商名称 contains */
-  keyword: searchKeyword(),
-  /** 进货日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——按月对账拉清单 */
-  dateFrom: dateString.optional(),
-  dateTo: dateString.optional(),
-  /** 隐藏已作废单据（默认视图态，不计入筛选徽标） */
-  hideCancelled: z.boolean().optional(),
-});
+export const PurchaseListQuerySchema = refineDateWindow(
+  PageQuerySchema.extend({
+    /** 关键词：单号/供应商名称 contains */
+    keyword: searchKeyword(),
+    /** 进货日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——按月对账拉清单 */
+    dateFrom: dateString.optional(),
+    dateTo: dateString.optional(),
+    /** 隐藏已作废单据（默认视图态，不计入筛选徽标） */
+    hideCancelled: z.boolean().optional(),
+  }),
+  'dateFrom',
+  'dateTo',
+);
 export type PurchaseListQuery = z.infer<typeof PurchaseListQuerySchema>;
 
 export const PurchaseItemInputSchema = z.object({

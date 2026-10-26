@@ -51,10 +51,13 @@ export function defineEndpoint<
   return { method, path, bodySchema: cfg.body, responseSchema: cfg.response };
 }
 
-// 从 Endpoint 推导入参/出参（bodySchema/responseSchema 为可选属性，需先 Exclude undefined）
+// 从 Endpoint 推导入参/出参（bodySchema/responseSchema 为可选属性，需先 Exclude undefined）。
+// 入参用 z.input（调用方给的是 parse 前的对象——带 .default() 的字段在 output 类型里
+// 是必填，在 input 里才可选；2026-10-26 修正：此前推 output，e2e 契约化 typecheck
+// 上线时被字段必填性假阳性暴露）。出参仍是 output（parse 后消费方拿到的是归一态）。
 export type InferBody<E> = E extends { bodySchema?: infer B }
-  ? Exclude<B, undefined> extends z.ZodType<infer T>
-    ? T
+  ? Exclude<B, undefined> extends z.ZodType<unknown, infer I>
+    ? I
     : undefined
   : undefined;
 
@@ -82,3 +85,25 @@ export const dateString = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式须为 YYYY-MM-DD')
   .refine(isRealCalendarDay, '日期不存在');
+
+// 日期窗口顺序校验（2026-10-26）：from ≤ to 交叉校验——此前 8 处窗口（销售/退货/
+// 进货/收款/盘点/流水/报表/日志）都无先后校验，反区间静默空结果。YYYY-MM-DD
+// 零填充形态下字符串字典序 = 时间序，纯比较无抛错路径（坑 104 免疫）；任一端
+// 缺省（非字符串）跳过——窗口本可选。字段名两态（dateFrom/dateTo 与
+// startDate/endDate）由调用处指定，错误挂到 to 端（与商品库存下限 refine 同构）。
+export function refineDateWindow<S extends z.ZodObject<z.ZodRawShape>>(
+  schema: S,
+  fromKey: string,
+  toKey: string,
+  message = '开始日期不能晚于结束日期',
+): S {
+  return schema.refine(
+    (v: Record<string, unknown>) => {
+      const from = v[fromKey];
+      const to = v[toKey];
+      if (typeof from !== 'string' || typeof to !== 'string') return true;
+      return from <= to;
+    },
+    { message, path: [toKey] },
+  );
+}

@@ -120,9 +120,10 @@ function enumText(v: unknown): string {
   return typeof v === 'string' ? `"${v}"` : String(v);
 }
 
-// date origin 的 min/max 是 epoch 毫秒数（floor 级展示，UTC 截到分钟足够）
+// date origin 的 min/max 是 epoch 毫秒数：固定 +08 渲染（坑 72 同款——用户可见
+// 时刻一律北京时间，进程 TZ 免疫；加偏移后读 UTC 字段即得墙钟，floor 到分钟）
 function epochText(ms: number | bigint | undefined): string {
-  const d = ms == null ? new Date(NaN) : new Date(Number(ms));
+  const d = ms == null ? new Date(NaN) : new Date(Number(ms) + 8 * 3_600_000);
   return Number.isNaN(d.getTime()) ? String(ms) : d.toISOString().slice(0, 16).replace('T', ' ');
 }
 

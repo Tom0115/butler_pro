@@ -49,8 +49,14 @@ export const signedMoneySchema = (msg = '金额必须是最多两位小数的数
     .refine((v) => isMoneyTextShape(v, 2), msg)
     .refine((v) => isMoneyTextInRange(v, 2), '金额超出允许范围');
 
-// 数量（decimal(12,2)，语义独立于金额：计量值会累加进库存）：口径与金额一致
-export const quantitySchema = signedMoneySchema;
+// 数量（decimal(12,2)，语义独立于金额：计量值会累加进库存）：口径与金额一致，
+// 默认文案按「数量」域独立成厂——此前直接别名金额工厂，漏传自定义文案的调用点
+// 会把数量说成「金额」（库存实盘数已被迫自传文案绕过一次，2026-10-26 收口）
+export const quantitySchema = (msg = '数量必须是最多两位小数的数字文本') =>
+  z
+    .string({ error: '数量必须为字符串文本（禁止 number 类型）' })
+    .refine((v) => isMoneyTextShape(v, 2), msg)
+    .refine((v) => isMoneyTextInRange(v, 2), '数量超出允许范围');
 
 // 折扣率（number）：百分比 0.01~100，最多两位小数。
 // 范围常量与 money-core applyDiscountRate 共用事实源。
@@ -90,8 +96,9 @@ export const moneyDtoSchema = (msg = '金额文本必须为两位小数字符串
 export const signedMoneyDtoSchema = (msg = '金额文本必须为两位小数字符串') =>
   canonicalDto(2, msg);
 
-// 数量 DTO：固定两位小数文本（可负：盘点差异等）
-export const quantityDtoSchema = signedMoneyDtoSchema;
+// 数量 DTO：固定两位小数文本（可负：盘点差异等），文案按「数量」域（同 quantitySchema）
+export const quantityDtoSchema = (msg = '数量文本必须为两位小数字符串') =>
+  canonicalDto(2, msg);
 
 // 成本/均价 DTO：固定四位小数文本
 export const costDtoSchema = (msg = '成本文本必须为四位小数字符串') =>

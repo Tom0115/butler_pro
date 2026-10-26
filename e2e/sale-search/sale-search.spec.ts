@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { salesContracts } from '@butler/api-contracts';
+import { api } from '../helpers/api';
 
 // 销售列表全文检索语义锁定（2026-10-08 定稿契约）：主搜索框空格分词多词 AND，
 // 每词命中 = 单头（单号/客户/发票号，大小写不敏感）或任意明细行（行级/档案
@@ -10,25 +12,9 @@ const runId = String(Date.now() % 100000);
 const tokenA = `e2esrch${runId}a`; // 有效锚点单的自定义行名内嵌唯一词
 const tokenB = `e2esrch${runId}b`; // 作废锚点单
 
-// 页内带登录态调 API（token 在 localStorage，storageState 已恢复）
-async function api(page: Page, path: string, body: unknown): Promise<{ code: string; data: any }> {
-  return page.evaluate(
-    async ({ p, b }) => {
-      const auth = JSON.parse(localStorage.getItem('butler-auth') || '{}');
-      const res = await fetch(`/api${p}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
-        body: JSON.stringify(b),
-      });
-      return res.json();
-    },
-    { p: path, b: body },
-  );
-}
-
 async function createAnchor(page: Page, token: string): Promise<{ id: number; orderNo: string }> {
   const today = new Date().toISOString().slice(0, 10);
-  const r = await api(page, '/sale/create', {
+  const r = await api(page, salesContracts.salesCreate, {
     customerId: null,
     saleDate: today,
     remark: 'e2e 检索语义锚点单（自动清理）',
@@ -63,7 +49,7 @@ test.describe.serial('销售列表全文检索语义', () => {
     await page.waitForLoadState('networkidle');
     anchorA = await createAnchor(page, tokenA);
     const b = await createAnchor(page, tokenB);
-    const r = await api(page, '/sale/cancel', { id: b.id, cancelReason: 'e2e 检索锚点 B（作废对照）' });
+    const r = await api(page, salesContracts.salesCancel, { id: b.id, cancelReason: 'e2e 检索锚点 B（作废对照）' });
     expect(r.code).toBe('OK');
   });
 
@@ -111,7 +97,7 @@ test.describe.serial('销售列表全文检索语义', () => {
     // 先导航到应用域（about:blank 下 localStorage 拒绝访问）
     await page.goto('/sale/list');
     await page.waitForLoadState('networkidle');
-    const r = await api(page, '/sale/cancel', { id: anchorA.id, cancelReason: 'e2e 检索锚点 A 清理' });
+    const r = await api(page, salesContracts.salesCancel, { id: anchorA.id, cancelReason: 'e2e 检索锚点 A 清理' });
     expect(r.code).toBe('OK');
   });
 });

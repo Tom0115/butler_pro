@@ -25,7 +25,8 @@
 ```bash
 pnpm dev              # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
 pnpm lint             # 全 workspace lint（提交前必跑）
-pnpm typecheck        # 全 workspace 类型检查（提交前必跑）
+pnpm typecheck        # 全 workspace 类型检查 + e2e（提交前必跑；e2e 段 = e2e/tsconfig.json，
+                      # strict 关闭只做契约漂移检测，API 级护栏族的契约 body 类型在此把关）
 pnpm build            # 全量构建（拓扑序：money-core → api-contracts → server/client）
 pnpm test             # 各包单测（server 用 node --test，api-contracts 含契约测试）
 ```
