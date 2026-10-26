@@ -490,11 +490,18 @@
 - 处置：原语按域取码（`CATALOG_EXISTS = { brand: BRAND_EXISTS, unit: UNIT_EXISTS }`），`UNIT_EXISTS` 新增叶子；分类**不并入**（唯一性作用域是同级兄弟，`NAME_DUPLICATED` 语义 legitimately 不同）；同步 `e2e/write-paths/write-paths.spec.ts` 两处断言
 - 教训：共用原语一旦要"报错"，错误码就必须由调用方注入——原语知道自己查的是哪张表，不该假装知道业务域；改错误码 wire 值前先 grep `e2e/`（e2e 手拼 body 与断言，类型检查帮不上，坑 102 同族）
 
+**114 官方本地化词条 ≠ 可用文案：zhCN 是机翻质量（2026-10-26 zod 词条自研）**
+
+- 症状：裸 `.max()` 挂上官方 zhCN 后不再吐英文，但用户看到的是 `数值过大：期望 string <=100 字符`——长度问题说成"数值过大"、类型名还是英文 `string`；缺字段报"实际接收 undefined"；正则校验把 pattern 整串甩给用户
+- 根因：zod v4 官方 zhCN 词条是机翻质量，"挂上 locale"只解决了"不是英文"，没解决"说人话"；而 issue.message 有两条直达用户的通路（坑 113），机翻文案会原样露出去
+- 处置：`api-contracts/src/zod-locale.ts` 改自研词条——覆写机翻味条目（invalid_type/too_big/too_small/invalid_value/invalid_format/not_multiple_of/unrecognized_keys/invalid_union/invalid_element/invalid_key），其余委托官方 zhCN 兜底（zod 未来新增 issue code 仍落中文，不静默漏英文）；显式 message 优先级不变。护栏两层：`zod-locale.test.ts` 矩阵锁（逐分支用真实 zod 构造触发 + 英文/机翻特征断言）+ `schema-sweep.test.ts` 全仓 dragnet（barrel 收集 189 个 schema × 16 坏输入 ≈ 3800 条失败消息全检无英文）
+- 教训：引入依赖的"本地化"先拿典型输入实证输出质量——"支持中文"和"中文说得好"是两回事；结构上让"不写 message"成为合法状态（floor），显式文案降级为可选润色，才不用逐条补——逐条补是 forever tax，新代码必回归（坑 113 处置②的"每个裸 min/max 都补文案"由本条 floor 取代作废）
+
 **113 zod 的 issue.message 是用户可见文本：默认英文会原样进 toast（2026-10-26 zod 文案改造）**
 
 - 症状：品牌页搜索框连打 100 字以上，用户看到 `页面出现异常，请重试；若反复出现请联系管理员`，真实原因只在 console；后端超长参数返回的 message 里是 `keyword: Too big: expected string to have <=100 characters`
 - 根因：zod 的 message 有两条直达用户的通路——① 服务端 `ZodValidationPipe` 把 `issue.message` 原样拼进 `message` 与 `details`；② 客户端 `bodySchema.safeParse` 失败后的文案。而 zod v4 默认词条是英文，`z.string().max(100)` 不带 message 就是英文原文；全仓此前既无 `z.config` 兜底也无逐处中文 message
-- 处置：① `api-contracts/src/zod-locale.ts` 里 `z.config(z.locales.zhCN())` 作全局兜底（放契约包，因为 schema 与执行都在此；它是副作用模块，别加 `sideEffects:false`，且在 barrel 里排在其他 schema 之前）；② 每个裸 `.min/.max` 都补中文 message（显式 message 优先于词条，实测成立）；③ 用 `validation-messages.test.ts` 逐域锁文案并断言"不含 `/Too (big|small)|expected .../`"
+- 处置：① `api-contracts/src/zod-locale.ts` 全局词条兜底（放契约包，因为 schema 与执行都在此；它是副作用模块，别加 `sideEffects:false`，且在 barrel 里排在其他 schema 之前；词条自研化见坑 114）；② 显式 message 优先于词条且措辞更好（"品牌名称最长 50 个字符"类，值得写），但不再是义务——裸规则由词条说人话；③ 用 `validation-messages.test.ts` 逐域锁文案并断言"不含 `/Too (big|small)|expected .../`"
 - 坑中坑：`z.coerce.number()` 的类型层错误盖不住——只给 `.int()/.min()` 写文案时，`page: 'x'` 被 coerce 成 NaN，报的仍是 `Invalid input: expected number, received NaN`；**类型层 message 要写在 `z.coerce.number({ message: '页码须为数字' })` 的参对象里**
 - 判据：zod 校验文案就是我方的用户可见文案，验收断言要落在字符串上（"不含英文原文"），不能只看 `.success === false`
 
