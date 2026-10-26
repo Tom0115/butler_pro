@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { productStatusSchema } from './product/product.js';
 import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
+import { nullableTextField } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 库存模块契约（REQUIREMENTS 3.3 / 5.3 / A1/A2）：
@@ -111,7 +112,7 @@ export type StocktakeDto = z.infer<typeof StocktakeDtoSchema>;
 export const StocktakeCreateSchema = z.object({
   scope: z.enum(['all', 'category']),
   categoryId: z.number().int().optional(),
-  remark: z.string().max(500).nullable().default(null),
+  remark: nullableTextField('备注', 500).default(null),
 });
 export type StocktakeCreateDto = z.infer<typeof StocktakeCreateSchema>;
 
@@ -207,7 +208,7 @@ export const InventoryAdjustCreateSchema = z.object({
   reason: z.enum(
     Object.values(INVENTORY_ADJUST_REASONS) as [InventoryAdjustReason, ...InventoryAdjustReason[]],
   ),
-  remark: z.string().max(200).nullable().default(null),
+  remark: nullableTextField('备注', 200).default(null),
 });
 export type InventoryAdjustCreateDto = z.infer<typeof InventoryAdjustCreateSchema>;
 

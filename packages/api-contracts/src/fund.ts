@@ -6,6 +6,7 @@ import {
   signedMoneyDtoSchema,
   signedMoneySchema,
 } from './money.js';
+import { nullableTextField } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 资金往来域契约（REQUIREMENTS 3.5 / 5.8）：
@@ -103,8 +104,8 @@ export const PaymentCreateSchema = z
     /** 优惠/减免（非负；抹零、整单让利清账） */
     writeOffAmount: moneySchema('优惠金额必须是数字').nullable().default(null),
     paymentDate: dateString,
-    method: z.string().max(50).nullable().default(null),
-    remark: z.string().max(200).nullable().default(null),
+    method: nullableTextField('收款方式', 50).default(null),
+    remark: nullableTextField('备注', 200).default(null),
   })
   .refine(paymentAmountComboRefine, '收款金额与优惠不能同时为 0；退款单不可带优惠');
 export type PaymentCreateDto = z.infer<typeof PaymentCreateSchema>;
@@ -118,8 +119,8 @@ export const PaymentUpdateSchema = z
     amount: signedMoneySchema('收款金额必须是数字'),
     writeOffAmount: moneySchema('优惠金额必须是数字').nullable().default(null),
     paymentDate: dateString,
-    method: z.string().max(50).nullable().default(null),
-    remark: z.string().max(200).nullable().default(null),
+    method: nullableTextField('收款方式', 50).default(null),
+    remark: nullableTextField('备注', 200).default(null),
     /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
     expectedVersion: z.number().int().min(0, '缺少版本信息'),
   })
@@ -128,7 +129,7 @@ export type PaymentUpdateDto = z.infer<typeof PaymentUpdateSchema>;
 
 export const PaymentCancelSchema = z.object({
   id: z.number().int(),
-  cancelReason: z.string().max(200).nullable().default(null),
+  cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type PaymentCancelDto = z.infer<typeof PaymentCancelSchema>;
 
@@ -233,13 +234,13 @@ export const OpeningDebtCreateSchema = z.object({
   customerId: z.number().int(),
   amount: moneySchema('期初欠款必须是数字').refine((v) => Number(v) > 0, '期初欠款须大于 0'),
   debtDate: dateString,
-  remark: z.string().max(200).nullable().default(null),
+  remark: nullableTextField('备注', 200).default(null),
 });
 export type OpeningDebtCreateDto = z.infer<typeof OpeningDebtCreateSchema>;
 
 export const OpeningDebtCancelSchema = z.object({
   id: z.number().int(),
-  cancelReason: z.string().max(200).nullable().default(null),
+  cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type OpeningDebtCancelDto = z.infer<typeof OpeningDebtCancelSchema>;
 

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { newPasswordSchema } from './password-policy.js';
 import { USER_STATUS } from './constants.js';
+import { nameField, nullableTextField, stripInvisible } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 系统管理契约：用户管理 + 操作日志（权限码 system.user）
@@ -37,20 +38,24 @@ export const RoleOptionSchema = z.object({ id: z.number(), name: z.string() });
 export type RoleOption = z.infer<typeof RoleOptionSchema>;
 
 export const UserCreateSchema = z.object({
-  username: z.string().min(2, '用户名至少 2 位').max(50),
-  name: z.string().min(1, '请输入姓名').max(50),
+  // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留
+  username: z
+    .string()
+    .transform((s) => stripInvisible(s).trim())
+    .pipe(z.string().min(2, '用户名至少 2 位').max(50)),
+  name: nameField('用户', 50),
   password: newPasswordSchema,
   roleId: z.number().int(),
-  remark: z.string().max(200).optional(),
+  remark: nullableTextField('备注', 200).optional(),
 });
 
 export type UserCreateDto = z.infer<typeof UserCreateSchema>;
 
 export const UserUpdateSchema = z.object({
   id: z.number().int(),
-  name: z.string().min(1, '请输入姓名').max(50),
+  name: nameField('用户', 50),
   roleId: z.number().int(),
-  remark: z.string().max(200).optional(),
+  remark: nullableTextField('备注', 200).optional(),
 });
 
 export type UserUpdateDto = z.infer<typeof UserUpdateSchema>;

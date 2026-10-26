@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { moneyDtoSchema, moneySchema } from './money.js';
+import { nullableTextField } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 采购进货域契约（REQUIREMENTS 3.4 / 5.8）
@@ -88,9 +89,9 @@ export const PurchaseItemInputSchema = z.object({
 export type PurchaseItemInput = z.infer<typeof PurchaseItemInputSchema>;
 
 export const PurchaseCreateSchema = z.object({
-  supplierName: z.string().max(100).nullable().default(null),
+  supplierName: nullableTextField('供应商名', 100).default(null),
   purchaseDate: dateString,
-  remark: z.string().max(500).nullable().default(null),
+  remark: nullableTextField('备注', 500).default(null),
   items: z.array(PurchaseItemInputSchema).min(1, '至少一条进货明细'),
 });
 export type PurchaseCreateDto = z.infer<typeof PurchaseCreateSchema>;
@@ -99,9 +100,9 @@ export type PurchaseCreateDto = z.infer<typeof PurchaseCreateSchema>;
  *  乐观锁 = version CAS（B3） */
 export const PurchaseUpdateSchema = z.object({
   id: z.number().int(),
-  supplierName: z.string().max(100).nullable().default(null),
+  supplierName: nullableTextField('供应商名', 100).default(null),
   purchaseDate: dateString,
-  remark: z.string().max(500).nullable().default(null),
+  remark: nullableTextField('备注', 500).default(null),
   items: z.array(PurchaseItemInputSchema).min(1, '至少一条进货明细'),
   /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
   expectedVersion: z.number().int().min(0, '缺少版本信息'),
@@ -110,7 +111,7 @@ export type PurchaseUpdateDto = z.infer<typeof PurchaseUpdateSchema>;
 
 export const PurchaseCancelSchema = z.object({
   id: z.number().int(),
-  cancelReason: z.string().max(200).nullable().default(null),
+  cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type PurchaseCancelDto = z.infer<typeof PurchaseCancelSchema>;
 

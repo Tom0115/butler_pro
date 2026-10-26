@@ -8,6 +8,7 @@ import {
   DEFAULT_TAX_RATE,
 } from './money.js';
 import { settlementSchema } from './fund.js';
+import { nameField, nullableTextField } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）
@@ -173,26 +174,26 @@ export const SalesItemInputSchema = z.object({
   /** null = 自定义行（非库存商品，如从同行拿货代卖：手打名称、不出库不扣库存） */
   productId: z.number().int().nullable().default(null),
   /** 自定义行名称（productId 为空时必填，服务端校验） */
-  name: z.string().max(100).nullable().default(null),
+  name: nullableTextField('名称', 100).default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 折后成交单价 */
   unitPrice: amount('单价必须是数字'),
   /** 自定义行单位（可选，如 个/台/米；标准行由商品档案带出，此字段忽略） */
-  unit: z.string().max(20).nullable().default(null),
+  unit: nullableTextField('单位', 20).default(null),
   /** 自定义行规格型号（可选；标准行忽略此字段——服务端从商品档案定格快照） */
-  spec: z.string().max(50).nullable().default(null),
+  spec: nullableTextField('规格', 50).default(null),
   /** 折扣率存档（100 = 无折扣），0.01–100 */
   discountRate: discountRateSchema().default(100),
   /** 行级税率（自由输入 0–100 两位小数，默认 0 = 不加收；常用候选见 TAX_RATE_OPTIONS）；价外税计入应收——填几客户多付几；退回行由原单行继承 */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
-  remark: z.string().max(200).nullable().default(null),
+  remark: nullableTextField('备注', 200).default(null),
 });
 export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;
 
 export const SalesCreateSchema = z.object({
   customerId: z.number().int().nullable().default(null), // null = 散客
   saleDate: dateString,
-  remark: z.string().max(500).nullable().default(null),
+  remark: nullableTextField('备注', 500).default(null),
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
   discountAmount: amount('整单优惠必须是数字').default('0'),
@@ -209,11 +210,11 @@ export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 
 export const SaleHoldItemSchema = z.object({
   productId: z.number().int().nullable().default(null),
-  name: z.string().max(100).nullable().default(null),
+  name: nullableTextField('名称', 100).default(null),
   code: z.string().max(32).nullable().default(null),
   brand: z.string().max(50).nullable().default(null),
-  spec: z.string().max(50).nullable().default(null),
-  unit: z.string().max(20).nullable().default(null),
+  spec: nullableTextField('规格', 50).default(null),
+  unit: nullableTextField('单位', 20).default(null),
   /** 档案售价快照（折扣基准），null = 未定 */
   listPrice: z.string().nullable().default(null),
   /** 档案售价/进货价快照（单价格下拉参考行数据源），可空 */
@@ -223,17 +224,17 @@ export const SaleHoldItemSchema = z.object({
   unitPrice: amount('单价必须是数字'),
   discountRate: discountRateSchema().default(100),
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
-  remark: z.string().max(200).nullable().default(null),
+  remark: nullableTextField('备注', 200).default(null),
 });
 export type SaleHoldItemDto = z.infer<typeof SaleHoldItemSchema>;
 
 export const SaleHoldSaveSchema = z.object({
   /** 传 id = 更新该挂单（取回后重挂回原槽），缺省 = 新挂一张 */
   id: z.number().int().optional(),
-  name: z.string().min(1, '挂单名必填').max(60),
+  name: nameField('挂单', 60),
   customerId: z.number().int().nullable().default(null),
   saleDate: dateString,
-  remark: z.string().max(500).nullable().default(null),
+  remark: nullableTextField('备注', 500).default(null),
   items: z.array(SaleHoldItemSchema).min(1, '至少一条销售明细'),
   discountAmount: amount('整单优惠必须是数字').default('0'),
   settlement: settlementSchema().default('cash'),
@@ -262,7 +263,7 @@ export const SalesUpdateSchema = z.object({
   id: z.number().int(),
   customerId: z.number().int().nullable().default(null),
   saleDate: dateString,
-  remark: z.string().max(500).nullable().default(null),
+  remark: nullableTextField('备注', 500).default(null),
   items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计） */
   discountAmount: amount('整单优惠必须是数字').default('0'),
@@ -275,7 +276,7 @@ export type SalesUpdateDto = z.infer<typeof SalesUpdateSchema>;
 // 作废（2026-10-08 定稿：原因录入退役，警告确认即执行；原因留操作日志不占字段语义）
 export const SalesCancelSchema = z.object({
   id: z.number().int(),
-  cancelReason: z.string().max(200).nullable().default(null),
+  cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 
@@ -480,20 +481,20 @@ export const SaleReturnItemInputSchema = z.object({
   /** null = 自定义行（非库存商品：只退钱不动库存，手打名称必填——服务端校验） */
   productId: z.number().int().nullable().default(null),
   /** 自定义行名称（productId 为空时必填，服务端校验；标准行忽略） */
-  name: z.string().max(100).nullable().default(null),
+  name: nullableTextField('名称', 100).default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 折后退回单价（= 面价 × 折扣率 的计算结果，最终退回口径，可改；开单端计算器联动） */
   unitPrice: amount('单价必须是数字'),
   /** 折扣率存档（0.01–100，默认 100 = 无折扣；面价×折扣率=折后 的计算器结构对齐销售明细） */
   discountRate: discountRateSchema().default(100),
   /** 自定义行单位（可选；标准行忽略） */
-  unit: z.string().max(20).nullable().default(null),
+  unit: nullableTextField('单位', 20).default(null),
   /** 自定义行规格型号（可选；标准行忽略） */
-  spec: z.string().max(50).nullable().default(null),
+  spec: nullableTextField('规格', 50).default(null),
   /** 行级税率（自由输入 0–100 两位小数；原单带入的行继承原行；手选/自定义行默认 0 = 不加收） */
   taxRate: taxRateSchema().default(DEFAULT_TAX_RATE),
   /** 行备注（对齐销售明细行备注，可空） */
-  remark: z.string().max(200).nullable().default(null),
+  remark: nullableTextField('备注', 200).default(null),
 });
 export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
 
@@ -502,7 +503,7 @@ export const SaleReturnCreateSchema = z.object({
   customerId: z.number().int().nullable().default(null), // 散客退货可为空
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
   returnDate: dateString,
-  remark: z.string().max(500).nullable().default(null),
+  remark: nullableTextField('备注', 500).default(null),
   items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退货明细'),
   /** 超退确认：关联原单且超出 可退余量 = 原售量 − 已退量 时，首提被 RETURN_QTY_EXCEEDED
    *  拒回，前端确认后置 true 重提放行（操作日志留痕"超额退货"） */
@@ -516,7 +517,7 @@ export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
 // 作废（2026-10-09 对齐销售单作废定稿：警告确认即执行，原因录入退役——留痕走操作日志）
 export const SaleReturnCancelSchema = z.object({
   id: z.number().int(),
-  cancelReason: z.string().max(200).nullable().default(null),
+  cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 
@@ -528,7 +529,7 @@ export const SaleReturnUpdateSchema = z.object({
   customerId: z.number().int().nullable().default(null),
   /** 退货日期（业务日期，可补录） */
   returnDate: dateString,
-  remark: z.string().max(500).nullable().default(null),
+  remark: nullableTextField('备注', 500).default(null),
   items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退货明细'),
   confirmOverReturn: z.boolean().default(false),
   /** 结算方式（资金往来回归）：编辑可纠错，缺省保持现结（服务端保留已有值优先） */

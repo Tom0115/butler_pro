@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { signedMoneyDtoSchema } from './money.js';
+import { nameField, nullableTextField } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 客户（REQUIREMENTS 3.1 / 5.7）：
@@ -88,16 +89,16 @@ export const CustomerBatchDeleteResultSchema = z.object({
 export type CustomerBatchDeleteResult = z.infer<typeof CustomerBatchDeleteResultSchema>;
 
 export const CustomerSaveSchema = z.object({
-  name: z.string().min(1, '请输入客户名称').max(100),
-  contact: z.string().max(50).nullable().default(null),
-  phone: z.string().max(20).nullable().default(null),
-  address: z.string().max(200).nullable().default(null),
-  email: z.string().max(100).nullable().default(null),
-  wechat: z.string().max(50).nullable().default(null),
-  taxNo: z.string().max(50).nullable().default(null),
-  bankName: z.string().max(100).nullable().default(null),
-  bankAccount: z.string().max(50).nullable().default(null),
-  remark: z.string().max(200).nullable().default(null),
+  name: nameField('客户', 100),
+  contact: nullableTextField('联系人', 50).default(null),
+  phone: nullableTextField('电话', 20).default(null),
+  address: nullableTextField('地址', 200).default(null),
+  email: nullableTextField('邮箱', 100).default(null),
+  wechat: nullableTextField('微信号', 50).default(null),
+  taxNo: nullableTextField('税号', 50).default(null),
+  bankName: nullableTextField('开户行', 100).default(null),
+  bankAccount: nullableTextField('银行账号', 50).default(null),
+  remark: nullableTextField('备注', 200).default(null),
   /** 仅编辑有效（undefined = 不改动，启停走列表行内开关）；新建恒为启用 */
   status: customerStatusSchema.optional(),
 });
@@ -133,7 +134,7 @@ export type CustomerStatsDto = z.infer<typeof CustomerStatsSchema>;
 // ---------------- 客户随手建（2026-09-24，客户域增强④；开单发现客户未建档时顺手建，与品牌 ensure 同构） ----------------
 
 export const CustomerEnsureSchema = z.object({
-  name: z.string().trim().min(1, '请输入客户名称').max(100),
+  name: nameField('客户', 100),
 });
 
 export type CustomerEnsureDto = z.infer<typeof CustomerEnsureSchema>;
