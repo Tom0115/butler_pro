@@ -8,7 +8,8 @@ export type ArchiveStatus = BrandStatus | UnitStatus;
 export interface CatalogSavePayload {
   id: number;
   name: string;
-  remark?: string;
+  /** 备注：undefined = 不改动、null = 清空（差量契约 api.md:15）；新建时空备注落 null */
+  remark?: string | null;
   /** 状态（supportsStatus 域有效；仅编辑传，undefined = 不改动） */
   status?: ArchiveStatus;
 }
@@ -148,14 +149,14 @@ function setEditing(record: EditShape) {
 }
 
 // 行内启停：复用保存通道带全量字段（名称/备注原样回传 + 翻转状态），
-// 免去独立 toggle 端点；错误统一由拦截器 toast。remark 为 null 时转 undefined
-// （契约 optional 只收 undefined，弹窗保存路径同此口径）
+// 免去独立 toggle 端点；错误统一由拦截器 toast。remark 为 null 时原样传 null
+// （契约 nullable = 清空；此前转 undefined 在差量语义下等于"不改动"，只是碰巧效果相同）
 function toggleStatus(record: T) {
   const r = record as unknown as CatalogSavePayload;
   void saveAsync({
     id: r.id,
     name: r.name,
-    remark: r.remark ?? undefined,
+    remark: r.remark ?? null,
     status: r.status === statusValues.DISABLED ? statusValues.ENABLED : statusValues.DISABLED,
   });
 }
@@ -180,10 +181,13 @@ async function handleOk(): Promise<boolean> {
     return false;
   }
   try {
+    const remark = formModel.remark.trim();
     await saveAsync({
       id: editing.value.id,
       name: formModel.name,
-      remark: formModel.remark || undefined,
+      // 空串 = 清空（差量契约 api.md:15）：此前 `|| undefined` 把"清空"发成"不改动"，
+      // 备注填过就再也删不掉。新建时空备注也落 null（与库内可空列一致）
+      remark: remark || null,
       ...(props.supportsStatus && editing.value.id ? { status: formModel.status } : {}),
     });
     return true;

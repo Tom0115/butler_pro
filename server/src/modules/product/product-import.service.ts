@@ -13,7 +13,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
-import { findCatalogByName, type CatalogRow } from './catalog-name.js';
+import { disabledMessage, findCatalogByName, type CatalogRow } from './catalog-name.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { maxNumericCode, nextAvailableCode } from './product-code.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
@@ -126,7 +126,8 @@ export class ProductImportService {
           throw new Error(`单位"${r.unitName}"不存在，请先在单位管理中添加`);
         }
         if (unit.status === UNIT_STATUS.DISABLED) {
-          throw new Error(`单位"${r.unitName}"已停用，请先在单位管理中启用`);
+          // 行级反馈（普通 Error）= 该行失败原因，非接口级错误；文案与品牌/商品侧同源
+          throw new Error(disabledMessage('单位', r.unitName));
         }
         const unitId = unit.id;
 
@@ -160,7 +161,7 @@ export class ProductImportService {
             }
           }
           if (brand.status === BRAND_STATUS.DISABLED) {
-            throw new Error(`品牌「${name}」已停用，请先在品牌管理中启用`);
+            throw new Error(disabledMessage('品牌', name));
           }
           brandId = brand.id;
           brandName = name;

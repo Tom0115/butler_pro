@@ -459,6 +459,37 @@
 
 ## 后端与工程
 
+**107 忽略大小写的唯一性有两套机制：`mode:'insensitive'` 编译成 ILIKE，走不到 `LOWER(name)` 表达式索引（2026-10-26 品牌域重构）**
+
+- 症状：品牌/单位查重写着"DB 快路径 + 全表兜底两段式"，实际每次查重都是全表扫两遍；品牌表只有 5 行时看不出，几百行时每次新建/ensure/导入解析都白扫两趟
+- 根因：Prisma 的 `where: { name: { equals: x, mode: 'insensitive' } }` 编译成 `WHERE name ILIKE $1`（`contains` 编译成 `ILIKE ('%' || $1 || '%')`），而 2026-10-25 建的大小写唯一索引是**表达式索引** `lower(name)`——PG 只对能匹配其表达式形态的谓词用该索引，`ILIKE` 不在其中（`EXPLAIN` 实测 Seq Scan；改成 `lower(name) = lower($1)` 才 Index Scan using brands_name_lower_key）。「忽略大小写」在 ORM 层与 DB 层是两套不同机制，名字一样容易被当成一件事
+- 处置：`catalog-name.ts` 快路径改 raw SQL `lower(name) = lower($1)`（`Prisma.raw` 只拼封闭联合取值的表名，名称一律走参数位；`EXPLAIN EXECUTE` 验证参数化不破坏索引命中）；`nameMatchKey` 兜底段保留（存量零宽脏名 `lower()` 归一不掉）
+- 判据：写了表达式索引，就必须用**同样形态**的谓词去命中它；验证手段是 `EXPLAIN`，不是"代码看起来在按名查"
+- 教训：ORM 的语义糖与实际 SQL 之间隔着一层编译，性能断言要落到执行计划上
+
+**108 派生列（search_text）的写侧竞态：事务外读源值 + 改名只重算"当时已存在"的行（2026-10-26 品牌域重构）**
+
+- 症状：并发压测下偶发"商品按新品牌名搜不到、按旧名还能搜到"，且此后永不修正；单线程手动复现不出
+- 根因：商品建档在**事务外** `findUnique` 读品牌名，事务内落 `search_text`；品牌改名在事务内 `FOR UPDATE` 锁行后只重算 `brandId = 该品牌` 的当时快照。交错顺序「商品读旧名 → 改名提交并重算 → 商品提交」中，商品落的是旧名，而那次改名已经扫过一遍了——改名不幂等，没有第二次机会。两个正确性动作各自都对，缺的是**互斥**
+- 处置：商品写侧在事务内 `SELECT name, status FROM brands WHERE id = $1 FOR SHARE`（`brand-reference.ts`），与改名的 `FOR UPDATE` 冲突 → 两条路径串行；商品先拿共享锁则改名等它提交后重算能看到它，改名先拿排他锁则商品读到新名
+- 附带：改名后的 N 行重算不要用 `Promise.all(map(updateMany))`——交互式事务是单连接，Promise.all 拿不到并行，只是串行发 N 次往返，Prisma 默认 5s 事务超时会先炸（P2028）；改单条 `UPDATE ... FROM (VALUES ...)`（`brand-rescore.ts`）
+- 教训：**"读源值"和"写派生值"分处两个事务，就是没有原子性**——派生列的正确性要靠锁，不靠顺序假设；`FOR UPDATE` 有对手时，读侧要 `FOR SHARE` 才构成互斥（本仓此前只有 FOR UPDATE，无 FOR SHARE）
+
+**109 品牌备注填了改不回空：Update 契约 `optional` 与"清空"语义撞车（2026-10-26 品牌域重构）**
+
+- 症状：品牌备注填错后清空输入框保存，再次打开仍是旧备注；接口回 OK、无报错
+- 根因：契约 `remark: z.string().max(200).optional()` 只接受"字符串或缺失"，前端把空串映射成 `undefined`（`formModel.remark || undefined`）→ 后端按差量语义理解为"不改动"。差量契约（api.md:15）本来就是 undefined=不改、null=清空，但 schema 不收 null，于是"清空"这个意图在链路上被静默降级成"不动"
+- 处置：契约改用 `nullableTextField('备注', 200).optional()`（**不能** `.default(null)`——Update 场景 default 会把"没传"也变成"清空"）；前端提交 `trim() || null`，行内启停同样原样回传 null
+- 判据：可空自由文本字段的 Update schema 必须同时能表达三个状态（未传/值/null），否则"清空"必然被某个环节吞掉
+- 教训：`optional()` 是"字段可缺省"，不是"字段可置空"——两者在差量语义下语义相反
+
+**110 借来的错误码会长期说谎：品牌/单位重名共用 `PRODUCT_CODE_EXISTS`（2026-10-26 品牌域重构）**
+
+- 症状：新建品牌撞名返回"商品编码已存在"码（文案是对的"品牌名称已存在"）；前端若要按码分支只能靠文案，e2e 断言里写着一个语义完全无关的码
+- 根因：`catalog-name.ts` 的 `assertNameAvailable` 是品牌/单位共用的原语，共用时图省事取了当时现成的 `ERR.PRODUCT.CODE_EXISTS`；而契约里早就有 `BRAND_EXISTS`（只有导入路径在用）。共用原语 + 借码 → 码的语义与调用域解耦，没人再回头核
+- 处置：原语按域取码（`CATALOG_EXISTS = { brand: BRAND_EXISTS, unit: UNIT_EXISTS }`），`UNIT_EXISTS` 新增叶子；分类**不并入**（唯一性作用域是同级兄弟，`NAME_DUPLICATED` 语义 legitimately 不同）；同步 `e2e/write-paths/write-paths.spec.ts` 两处断言
+- 教训：共用原语一旦要"报错"，错误码就必须由调用方注入——原语知道自己查的是哪张表，不该假装知道业务域；改错误码 wire 值前先 grep `e2e/`（e2e 手拼 body 与断言，类型检查帮不上，坑 102 同族）
+
 **106 「去符号」用替换实现时零宽字符变空格——词被拆两半，脏名字搜不到（2026-10-25 文本卫生 P1）**
 
 - 症状：商品名带词中零宽字符（"可\u200B乐"）时，用干净关键词"可乐"搜不到该商品；带脏词反而能搜到

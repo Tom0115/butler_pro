@@ -84,10 +84,11 @@ test.describe.serial('写路径业务契约', () => {
     }
 
     // 单位忽略大小写预检：小写建成功 → 大写变体拒 → 大写关键字也搜得到 → 临时单位删除复原
+    // 错误码按域取（2026-10-26）：此前品牌/单位共用 PRODUCT_CODE_EXISTS（字面意为"商品编码已存在"）
     const tmpUnit = await api(page, '/product/unit/create', { name: 'wp-e2e-unit' });
     expect(tmpUnit.code).toBe('OK');
     const dupUnit = await api(page, '/product/unit/create', { name: 'WP-E2E-UNIT' });
-    expect(dupUnit.code).toBe('PRODUCT_CODE_EXISTS');
+    expect(dupUnit.code).toBe('PRODUCT_UNIT_EXISTS');
     // 搜索与查重同口径忽略大小写（2026-10-25 行为对齐）
     const foundByUpper = await api(page, '/product/unit/list', { keyword: 'WP-E2E-UNIT' });
     expect(foundByUpper.code).toBe('OK');
@@ -111,7 +112,7 @@ test.describe.serial('写路径业务契约', () => {
     const tmpBrand = await api(page, '/product/brand/create', { name: 'wp-e2e-brand' });
     expect(tmpBrand.code).toBe('OK');
     const dupBrand = await api(page, '/product/brand/create', { name: 'WP-E2E-BRAND' });
-    expect(dupBrand.code).toBe('PRODUCT_CODE_EXISTS');
+    expect(dupBrand.code).toBe('PRODUCT_BRAND_EXISTS');
     const brandByUpper = await api(page, '/product/brand/list', { keyword: 'WP-E2E-BRAND' });
     expect(brandByUpper.code).toBe('OK');
     expect(brandByUpper.data.list.some((b: any) => b.name === 'wp-e2e-brand')).toBe(true);

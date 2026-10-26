@@ -94,6 +94,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 109/108 `optional()` 只表示"字段可缺省"不是"可置空" → 可空文本用 `nullableTextField().optional()`（undefined=不改、null=清空，禁 `.default(null)`）；共用原语的错误码按域注入。派生列竞态=事务外读源值+改名只重算"当时已存在"的行 → 读侧 `FOR SHARE` 与写侧 `FOR UPDATE` 互斥；N 行重算用单条 `UPDATE ... FROM (VALUES ...)`，禁 `Promise.all(map(updateMany))`（单连接无并行，撞 5s P2028）
 - 106 「去符号」用替换实现时零宽字符变空格拆词（脏名字搜不到）→ 剥除类规则先于替换类规则执行（normalize 先 stripInvisible 再白名单替换）；"天然免疫"要拿词中间输入实证
 - 104 zod v4 链式 refine 前道失败不短路 → 回调须全函数：dec() 等会抛的判定裸进 refine 会把 VALIDATION_FAILED 炸成 500（catch 兜 false + 回归测试锁 safeParse 不抛）
 - 98 手写迁移建完表必须**反向补 schema 模型**（schema 是声明式目标态，库里多出来的对象 `migrate dev` 会 DROP）→ 用 `migrate diff --from-config-datasource --to-schema` 验漂移为 0；残留的 trgm DROP 是坑 61 已知误报
@@ -120,14 +121,9 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 75 日期入参只校验字形不校验日历 → `'2026-02-31'` 在 JS 里宽松进位成 3/3（静默改日）、raw SQL 里 500；新端点直接用 `dateString`（已含日历 refine）
 - 73 Prisma Date 参数是不带偏移的 UTC 墙钟文本，timestamptz 列按会话时区解释（非 UTC 即错 8h）→ 会话时区三层钉死（compose command / 连接参数 options / 启动断言非 UTC 拒启）；raw SQL 用 ISO 带 Z 串 + ::timestamptz、禁 ::timestamp；ALTER timestamp→timestamptz 必带 USING AT TIME ZONE 'UTC'
 - 64 可负字段误配非负 canonical 校验（金额/数量同理）→ 一条负值记录让整个列表 zod parse 失败静默空表（只炸读端）→ 金额用 signedMoneySchema/DtoSchema、数量用 quantitySchema/DtoSchema
-- ㊻ 订单级金额与明细 join 聚合扇出重复计数 → 两类聚合各用标量子查询分开
-- ㊸ PG VALUES 列别名禁类型标注 → cast 只能写每行元组内（preview/execute 分路径要各自真发一次）
-- ㊶ 多文件 prisma schema 的 output 以 schema/ 目录为基准（比单文件深一层）
-- ⑬ SQL 乘法 scale 相加 → ROUND 收口
+- ㊻㊸ 聚合与 raw SQL 两条：订单级金额与明细 join 聚合会扇出重复计数 → 两类聚合各用标量子查询分开；PG VALUES 列别名禁类型标注 → cast 只能写每行元组内（preview/execute 分路径各自真发一次）
 - ⑪ 时间窗口参数形态配列类型：@db.Date 列传日期串/parseDate（UTC 零点），时刻列 ORM 传 beijingDayStart 瞬间、raw SQL 传 ISO 带 Z 串 + ::timestamptz（禁 ::timestamp）——错配即"今日"变"昨日"或错 8 小时
-- ⑩ 共用 DTO 增字段 → 核对全部引用端点
-- ⑧ zod refine 禁 omit/extend
-- ③ 契约包循环导入 → server 启动崩
+- ㊶⑬⑩⑧③ 契约与工程轻症五条：多文件 prisma schema 的 output 以 schema/ 目录为基准（比单文件深一层）/ SQL 乘法 scale 相加 → ROUND 收口 / 共用 DTO 增字段 → 核对全部引用端点 / zod refine 禁 omit/extend / 契约包循环导入 → server 启动崩
 
 ## 文档地图
 

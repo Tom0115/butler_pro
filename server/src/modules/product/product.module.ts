@@ -7,12 +7,13 @@ import { ProductQueryService } from './product-query.service.js';
 import { ProductBatchService } from './product-batch.service.js';
 import { ProductImportService } from './product-import.service.js';
 import { CatalogController } from './catalog.controller.js';
+import { CatalogBrandController } from './catalog-brand.controller.js';
 import { ProductController } from './product.controller.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 
 @Module({
   imports: [InventoryModule],
-  controllers: [CatalogController, ProductController],
+  controllers: [CatalogController, CatalogBrandController, ProductController],
   providers: [
     CatalogUnitService,
     CatalogBrandService,

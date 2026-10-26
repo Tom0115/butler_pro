@@ -29,13 +29,14 @@ describe('guardDb', () => {
   });
 
   it('P2002 + unique 映射 → BizException 携带业务码与文案', async () => {
+    // 样例值取品牌域名码（与文案同域）；guardDb 本身对码无域感知，任取一个即可
     await assert.rejects(
       guardDb(async () => {
         throw prismaError(PRISMA_CODES.UNIQUE);
-      }, { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' } }),
+      }, { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' } }),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.PRODUCT.CODE_EXISTS);
+        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
         assert.equal(e.bizMessage, '品牌名称已存在');
         return true;
       },

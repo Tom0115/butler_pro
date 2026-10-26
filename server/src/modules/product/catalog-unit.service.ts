@@ -36,6 +36,8 @@ export class CatalogUnitService {
       // 搜索忽略大小写：与查重口径一致（kg 搜得到 KG）
       where: query.keyword ? { name: { contains: query.keyword, mode: 'insensitive' } } : undefined,
       orderBy: { id: 'asc' },
+      // 只取 DTO 用到的列（表里还有 creator_id/updated_at 等）
+      select: { id: true, name: true, status: true, createdAt: true },
     });
     return { list: rows.map((r) => this.toUnitDto(r)) };
   }
@@ -47,7 +49,7 @@ export class CatalogUnitService {
         this.prisma.unit.create({
           data: { name: dto.name },
         }),
-      { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '单位名称已存在' }, context: 'unitCreate' },
+      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitCreate' },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -72,7 +74,7 @@ export class CatalogUnitService {
           data: { name: dto.name, status: dto.status },
         }),
       {
-        unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '单位名称已存在' },
+        unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' },
         notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
         context: 'unitUpdate',
       },
@@ -134,7 +136,11 @@ export class CatalogUnitService {
       select: { id: true, name: true, status: true },
     });
     return {
-      list: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status })),
+      list: rows.map((r) => ({
+        id: Number(r.id),
+        name: r.name,
+        status: r.status as UnitDto['status'],
+      })),
     };
   }
 

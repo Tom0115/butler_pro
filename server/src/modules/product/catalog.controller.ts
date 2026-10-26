@@ -1,10 +1,8 @@
+// 基础资料端点：单位 + 分类（品牌 2026-10-26 迁至 catalog-brand.controller.ts，路径不变）。
+// 权限口径（5.7 矩阵）：查看类 product.view，管理类 product.manage。
 import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
-  BrandIdSchema,
-  BrandSaveSchema,
-  BrandUpdateSchema,
-  BrandListQuerySchema,
   CategoryIdSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
@@ -14,11 +12,6 @@ import {
   UnitSaveSchema,
   UnitUpdateSchema,
   UnitListQuerySchema,
-  type BrandIdDto,
-  type BrandListQuery,
-  type BrandSaveDto,
-  type BrandUpdateDto,
-  type BrandDto,
   type CategoryIdDto,
   type CategoryNode,
   type CategorySaveDto,
@@ -35,56 +28,16 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { CatalogUnitService } from './catalog-unit.service.js';
-import { CatalogBrandService } from './catalog-brand.service.js';
 import { CategoryService } from './category.service.js';
 
 @Controller('product')
 export class CatalogController {
   constructor(
     private readonly unit: CatalogUnitService,
-    private readonly brand: CatalogBrandService,
     private readonly category: CategoryService,
   ) {}
 
   // 查看与管理的权限分离（5.7 矩阵：店员可查看 product.view，管理须 product.manage）
-  @Post('brand/list')
-  @RequirePermissions('product.view')
-  brandList(
-    @Body(new ZodValidationPipe(BrandListQuerySchema)) query: BrandListQuery,
-  ) {
-    return this.brand.brandList(query);
-  }
-
-  @Post('brand/create')
-  @RequirePermissions('product.manage')
-  brandCreate(
-    @Body(new ZodValidationPipe(BrandSaveSchema)) dto: BrandSaveDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ): Promise<BrandDto> {
-    return this.brand.brandCreate(dto, operator, req.ip ?? '');
-  }
-
-  @Post('brand/update')
-  @RequirePermissions('product.manage')
-  brandUpdate(
-    @Body(new ZodValidationPipe(BrandUpdateSchema)) dto: BrandUpdateDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ): Promise<BrandDto> {
-    return this.brand.brandUpdate(dto.id, dto, operator, req.ip ?? '');
-  }
-
-  @Post('brand/delete')
-  @RequirePermissions('product.manage')
-  brandDelete(
-    @Body(new ZodValidationPipe(BrandIdSchema)) dto: BrandIdDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ) {
-    return this.brand.brandDelete(dto.id, operator, req.ip ?? '');
-  }
-
   @Post('unit/list')
   @RequirePermissions('product.view')
   unitList(

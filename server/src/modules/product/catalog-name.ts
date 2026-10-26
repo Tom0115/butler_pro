@@ -2,8 +2,12 @@
 // 此前是三处各写一份的 findFirst({ equals, mode: 'insensitive' })——assertNameAvailable
 // （品牌/单位预检）、brandEnsure（联想随手建）、product-import（导入解析）语义标注
 // "同语义"全靠自觉，收敛到本文件后「忽略大小写匹配」只有这一份实现。
-// 2026-10-25 P2 两段式：DB insensitive 快路径 → miss 后拉全量 nameMatchKey 归一兜底
-// （存量脏档名带零宽等不可见字符，DB equals 匹配不上；档案表小，兜底段成本可忽略）
+// 2026-10-26 快路径改 raw SQL：Prisma 的 mode:'insensitive' 编译成 ILIKE，而 brands/units
+// 上的忽略大小写唯一索引是表达式索引 lower(name)（迁移 20261025150000），ILIKE 走不到它，
+// 原"DB 快路径"实际每次全表扫、第二段全量兜底又把同一次扫描做第二遍。改写成
+// lower(name) = lower($1) 后 EXPLAIN 实测 Index Scan using brands_name_lower_key。
+// 兜底段保留：存量脏档名带零宽等不可见字符，lower() 归一不掉，仍需 nameMatchKey 比对。
+import { Prisma } from '../../generated/prisma-client/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS, nameMatchKey } from '@butler/api-contracts';
@@ -11,33 +15,47 @@ import { BRAND_STATUS, ERR, UNIT_STATUS, nameMatchKey } from '@butler/api-contra
 // 忽略大小写查到的档案行（brand/unit 同构）
 export type CatalogRow = { id: bigint; name: string; status: string };
 
-const CATALOG_SELECT = { id: true, name: true, status: true } as const;
+// 表名只能拼进 SQL 文本（标识符不可参数化）；model 是封闭联合，取值可控
+const CATALOG_TABLE = { brand: 'brands', unit: 'units' } as const;
+
+// 只依赖用到的能力，便于单测注入桩（无需真库）
+export type CatalogDb = Pick<PrismaService, '$queryRaw'> & {
+  brand: Pick<PrismaService['brand'], 'findMany'>;
+  unit: Pick<PrismaService['unit'], 'findMany'>;
+};
+
+// 快路径 SQL（纯构造，可独立单测）：走 lower(name) 表达式唯一索引，显式 LIMIT 1
+export function catalogNameQuery(
+  model: 'brand' | 'unit',
+  name: string,
+  excludeId?: bigint,
+): Prisma.Sql {
+  return Prisma.sql`
+    SELECT id, name, status::text AS status FROM ${Prisma.raw(CATALOG_TABLE[model])}
+    WHERE lower(name) = lower(${name})
+    ${excludeId != null ? Prisma.sql`AND id <> ${excludeId}` : Prisma.empty}
+    LIMIT 1
+  `;
+}
 
 /** 忽略大小写（含剥不可见字符归一）按名查品牌/单位（DB unique 仅精确匹配，"Chint"/"chint"
  *  能同时插入——预检/ensure/导入解析统一走这里）；excludeId 供编辑时排除自身 */
 export async function findCatalogByName(
-  prisma: PrismaService,
+  db: CatalogDb,
   model: 'brand' | 'unit',
   name: string,
   excludeId?: bigint,
 ): Promise<CatalogRow | null> {
-  const notSelf = excludeId != null ? { id: { not: excludeId } } : {};
-  const fast =
-    model === 'brand'
-      ? await prisma.brand.findFirst({
-          where: { name: { equals: name, mode: 'insensitive' }, ...notSelf },
-          select: CATALOG_SELECT,
-        })
-      : await prisma.unit.findFirst({
-          where: { name: { equals: name, mode: 'insensitive' }, ...notSelf },
-          select: CATALOG_SELECT,
-        });
+  const hits = await db.$queryRaw<CatalogRow[]>(catalogNameQuery(model, name, excludeId));
+  const fast = hits[0];
   if (fast) return fast;
   // 兜底段：全量拉候选按 nameMatchKey 归一比对（命中存量脏档名 = 视觉同名行）
+  const notSelf = excludeId != null ? { id: { not: excludeId } } : {};
+  const select = { id: true, name: true, status: true } as const;
   const rows =
     model === 'brand'
-      ? await prisma.brand.findMany({ where: notSelf, select: CATALOG_SELECT })
-      : await prisma.unit.findMany({ where: notSelf, select: CATALOG_SELECT });
+      ? await db.brand.findMany({ where: notSelf, select })
+      : await db.unit.findMany({ where: notSelf, select });
   const key = nameMatchKey(name);
   return rows.find((r) => nameMatchKey(r.name) === key) ?? null;
 }
@@ -45,21 +63,32 @@ export async function findCatalogByName(
 // brand/unit 的停用值各取自本域常量（两域同构但单源各自独立，不互引）
 const CATALOG_DISABLED = { brand: BRAND_STATUS.DISABLED, unit: UNIT_STATUS.DISABLED };
 
+// 引用到停用档案的统一文案（2026-10-26 单源）：此前品牌停用判定散在 brandEnsure、商品
+// 建档/编辑、商品导入三处，文案各不相同（"…后再使用" / "请重新选择" / 无尾句），
+// 同一业务事实说三种话。改由本函数产出，改口只需改一处
+export function disabledMessage(label: string, name: string): string {
+  return `${label}「${name}」已停用，请先在${label}管理中启用后再使用`;
+}
+
+// 重名错误码按域取（2026-10-26）：此前品牌/单位共用 CODE_EXISTS（字面意为"商品编码已存在"），
+// 码与文案对不上且前端无法分域处置。分类不并入——它的唯一性作用域是同级兄弟，语义不同。
+const CATALOG_EXISTS = { brand: ERR.PRODUCT.BRAND_EXISTS, unit: ERR.PRODUCT.UNIT_EXISTS };
+
 // 忽略大小写的重名快路径预检（正确性兜底仍是 guardDb + 唯一索引，规则 B7）。
 // 撞到停用项给可行动文案——随手建入口看不到被过滤的停用项，报"已存在"会令人困惑
 export async function assertNameAvailable(
-  prisma: PrismaService,
+  db: CatalogDb,
   model: 'brand' | 'unit',
   label: string,
   name: string,
   excludeId?: bigint,
 ): Promise<void> {
-  const dup = await findCatalogByName(prisma, model, name, excludeId);
+  const dup = await findCatalogByName(db, model, name, excludeId);
   if (dup) {
     throw new BizException(
-      ERR.PRODUCT.CODE_EXISTS,
+      CATALOG_EXISTS[model],
       dup.status === CATALOG_DISABLED[model]
-        ? `${label}「${dup.name}」已停用，请先在${label}管理中启用后再使用`
+        ? disabledMessage(label, dup.name)
         : `${label}名称已存在`,
     );
   }

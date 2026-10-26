@@ -15,7 +15,8 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { buildSearchText } from '../../common/utils/search-text.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { assertNameAvailable, findCatalogByName } from './catalog-name.js';
+import { assertNameAvailable, disabledMessage, findCatalogByName } from './catalog-name.js';
+import { productSearchTextUpdate } from './brand-rescore.js';
 import { splitAliasColumn } from './product-data.js';
 
 /**
@@ -36,6 +37,8 @@ export class CatalogBrandService {
       // 搜索忽略大小写：与查重口径一致（Chint 搜得到 chint）
       where: query.keyword ? { name: { contains: query.keyword, mode: 'insensitive' } } : undefined,
       orderBy: { id: 'asc' },
+      // 只取 DTO 用到的列（表里还有 creator_id/updated_at 等，全字段拉取纯属浪费）
+      select: { id: true, name: true, status: true, remark: true, createdAt: true },
     });
     return { list: rows.map((r) => this.toBrandDto(r)) };
   }
@@ -47,11 +50,12 @@ export class CatalogBrandService {
         this.prisma.brand.create({
           data: {
             name: dto.name,
-            remark: dto.remark,
+            // 建档时空备注与不填等价，统一落 null（契约 nullableTextField 会把空串归一成 null）
+            remark: dto.remark ?? null,
             creatorId: BigInt(operator.sub),
           },
         }),
-      { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' },
+      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -85,7 +89,8 @@ export class CatalogBrandService {
         () =>
           tx.brand.update({
             where: { id: BigInt(id) },
-            // status 缺省 = 不改动（停用/启用走行内开关，不强制全量提交）
+            // status 缺省 = 不改动（停用/启用走行内开关，不强制全量提交）；
+            // remark 同理：undefined = 不改动，显式 null = 清空（2026-10-26 支持备注清空）
             data: {
               name: dto.name,
               remark: dto.remark,
@@ -93,7 +98,7 @@ export class CatalogBrandService {
             },
           }),
         {
-          unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '品牌名称已存在' },
+          unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' },
           notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
           context: 'brandUpdate',
         },
@@ -103,23 +108,21 @@ export class CatalogBrandService {
         where: { brandId: BigInt(id) },
         select: { id: true, code: true, name: true, spec: true, aliases: true },
       });
-      // updateMany：行被并发删除时静默跳过（已删商品无需重算），不让整个改名事务炸掉
-      await Promise.all(
-        products.map((p) =>
-          tx.product.updateMany({
-            where: { id: p.id },
-            data: {
-              searchText: buildSearchText({
-                name: p.name,
-                code: p.code,
-                spec: p.spec,
-                brandName: row.name,
-                aliases: splitAliasColumn(p.aliases),
-              }),
-            },
+      // 一条 UPDATE ... FROM (VALUES ...) 刷完全部引用商品（见 brand-rescore.ts 说明）；
+      // 行被并发删除时由 WHERE p.id 自然跳过，不让整个改名事务炸掉
+      const updateSql = productSearchTextUpdate(
+        products.map((p) => ({
+          id: p.id,
+          searchText: buildSearchText({
+            name: p.name,
+            code: p.code,
+            spec: p.spec,
+            brandName: row.name,
+            aliases: splitAliasColumn(p.aliases),
           }),
-        ),
+        })),
       );
+      if (updateSql) await tx.$executeRaw(updateSql);
       return { row, before, rescored: products.length };
     });
 
@@ -183,9 +186,14 @@ export class CatalogBrandService {
       orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true },
     });
-    // BigInt → Number（BigInt 无法 JSON 序列化，契约 id 为 number）
+    // BigInt → Number（BigInt 无法 JSON 序列化，契约 id 为 number）；status 收窄成域枚举，
+    // 避免把 Prisma 的 string 当域值外传（契约是 z.enum，越界值应在服务端就炸而不是漏到前端）
     return {
-      list: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status })),
+      list: rows.map((r) => ({
+        id: Number(r.id),
+        name: r.name,
+        status: r.status as BrandDto['status'],
+      })),
     };
   }
 
@@ -226,13 +234,10 @@ export class CatalogBrandService {
   }
 
   // 停用品牌不得作新引用（e2e brand-rules 看守）：ensure 主路径与 P2002 回读竞态窗口
-  // 共用同一判定与文案，防两处漂移出不同语义
+  // 共用同一判定与文案，防两处漂移出不同语义；文案单源在 catalog-name.ts 的 disabledMessage
   private assertBrandEnabled(row: { name: string; status: string }) {
     if (row.status === BRAND_STATUS.DISABLED) {
-      throw new BizException(
-        ERR.PRODUCT.BRAND_DISABLED,
-        `品牌「${row.name}」已停用，请先在品牌管理中启用后再使用`,
-      );
+      throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', row.name));
     }
   }
 

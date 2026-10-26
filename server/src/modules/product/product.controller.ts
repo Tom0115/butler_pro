@@ -11,11 +11,6 @@ import {
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
   ProductImportSchema,
-  BrandEnsureSchema,
-  BrandListQuerySchema,
-  type BrandEnsureDto,
-  type BrandEnsureResult,
-  type BrandListQuery,
   type ProductBatchCategoryDto,
   type ProductBatchDeleteResult,
   type ProductBatchIdsDto,
@@ -41,13 +36,12 @@ import { ProductQueryService } from './product-query.service.js';
 import { ProductBatchService } from './product-batch.service.js';
 import { ProductImportService } from './product-import.service.js';
 import { CatalogUnitService } from './catalog-unit.service.js';
-import { CatalogBrandService } from './catalog-brand.service.js';
 
 /**
  * 商品管理端点（契约见 api-contracts/product.ts）：
  * 查看/搜索 = product.view；建档/编辑/删除 = product.manage；
  * 删除保护与防重拦截在 service 层落地；批量操作（移至分类/启停/删除）走 ProductBatchService。
- * 品牌/单位选项与随手建走 CatalogBrandService / CatalogUnitService（品牌/单位归基础资料服务，路径不变）；
+ * 品牌端点全部在 catalog-brand.controller.ts（2026-10-26 收口）；单位选项仍走 CatalogUnitService；
  * Excel 导入走 ProductImportService；读端点（列表/详情/下一编码/防重）走 ProductQueryService。
  */
 @Controller('product')
@@ -58,7 +52,6 @@ export class ProductController {
     private readonly batch: ProductBatchService,
     private readonly productImport: ProductImportService,
     private readonly unit: CatalogUnitService,
-    private readonly brand: CatalogBrandService,
   ) {}
 
   @Post('list')
@@ -183,24 +176,6 @@ export class ProductController {
   @RequirePermissions('product.view')
   saleAvg(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto) {
     return this.query.saleAvg(dto.id);
-  }
-
-  @Post('brand/options')
-  @RequirePermissions('product.view')
-  brandOptions(
-    @Body(new ZodValidationPipe(BrandListQuerySchema)) query: BrandListQuery,
-  ) {
-    return this.brand.brandOptions(query.keyword);
-  }
-
-  @Post('brand/ensure')
-  @RequirePermissions('product.manage')
-  brandEnsure(
-    @Body(new ZodValidationPipe(BrandEnsureSchema)) dto: BrandEnsureDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ): Promise<BrandEnsureResult> {
-    return this.brand.brandEnsure(dto, operator, req.ip ?? '');
   }
 
   @Post('unit/options')

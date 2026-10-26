@@ -8,6 +8,8 @@ import { guardDb } from '../../common/prisma/guard-db.js';
 import { dec, moneyText } from '../../common/utils/money.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
+import { lockBrandReference, type BrandLockDb } from './brand-reference.js';
+import { disabledMessage } from './catalog-name.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../system/operation-log.service.js';
@@ -34,14 +36,16 @@ export class ProductService {
   // ---------------- 建档 ----------------
 
   async create(dto: ProductCreateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
-    const brandName = dto.brandId ? await this.brandNameOf(dto.brandId) : null;
+    // 品牌名先取一次仅用于防重比对（详情见 brand-repository 说明）；真正落库用的名字
+    // 在事务内 FOR SHARE 锁读，见下方 $transaction 内注释
+    const brandNameHint = dto.brandId ? await this.brandNameOf(this.prisma, dto.brandId) : null;
 
     // 防重后端兜底：前端漏发确认时在此拦截（details 供前端复用确认弹窗）
     if (!dto.confirmed) {
       const dup = await this.query.duplicateCheck({
         name: dto.name,
         spec: dto.spec ?? '',
-        brandName: brandName ?? '',
+        brandName: brandNameHint ?? '',
       });
       if (dup.level !== 'none') {
         throw new BizException(
@@ -54,11 +58,14 @@ export class ProductService {
       }
     }
 
-    // unit/category 先行校验（brandId 已由 brandNameOf 校验）：给出比 FK 兜底更精准的字段级报错
+    // unit/category 先行校验：给出比 FK 兜底更精准的字段级报错
     await this.assertUnitExists(dto.unitId);
     if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
     const row = await this.prisma.$transaction(async (tx) => {
+      // 品牌名在事务内锁读（P0-A，2026-10-26）：改名事务对 brands 行持 FOR UPDATE，
+      // 这里的 FOR SHARE 与之互斥，保证 searchText 用的名字与"改名重算"看到的是同一个版本
+      const brandName = dto.brandId ? await this.brandNameOf(tx, dto.brandId) : null;
       const created = await guardDb(
         () =>
           tx.product.create({
@@ -148,14 +155,20 @@ export class ProductService {
     // searchText 随终态重建；undefined 字段不参与覆盖。
     const brandIdFinal =
       dto.brandId !== undefined ? dto.brandId : before.brandId != null ? Number(before.brandId) : null;
-    // 品牌/单位引用只拦"换绑到停用档案"（沿用原值放行）；分类无启停态，仅存在性校验
-    let brandName: string | null;
+    // 品牌/单位引用只拦"换绑到停用档案"（沿用原值放行）；分类无启停态，仅存在性校验。
+    // 这里的品牌名只服务于"编辑查重"（下面 dupKey 比对）与换绑字段级报错；落库用的名字
+    // 在事务内锁读（P0-A，见 $transaction 内注释），两者刻意分开
+    let brandNameForDup: string | null;
     if (dto.brandId === null) {
-      brandName = null;
+      brandNameForDup = null;
     } else if (dto.brandId === undefined) {
-      brandName = before.brand?.name ?? null;
+      brandNameForDup = before.brand?.name ?? null;
     } else {
-      brandName = await this.brandNameOf(dto.brandId, BigInt(dto.brandId) === before.brandId);
+      brandNameForDup = await this.brandNameOf(
+        this.prisma,
+        dto.brandId,
+        BigInt(dto.brandId) === before.brandId,
+      );
     }
     const unitChanged = BigInt(dto.unitId) !== before.unitId;
     await this.assertUnitExists(dto.unitId, !unitChanged);
@@ -196,11 +209,11 @@ export class ProductService {
     const specFinal = dto.spec !== undefined ? dto.spec : before.spec;
     if (
       !dto.confirmed &&
-      dupKeyOf(dto.name, specFinal, brandName) !==
+      dupKeyOf(dto.name, specFinal, brandNameForDup) !==
         dupKeyOf(before.name, before.spec, before.brand?.name ?? null)
     ) {
       const dup = await this.query.duplicateCheck(
-        { name: dto.name, spec: specFinal ?? '', brandName: brandName ?? '' },
+        { name: dto.name, spec: specFinal ?? '', brandName: brandNameForDup ?? '' },
         id,
       );
       if (dup.level !== 'none') {
@@ -217,6 +230,13 @@ export class ProductService {
     const row = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
+          // 品牌名在事务内锁读（P0-A，2026-10-26）：若沿用原品牌则 brandIdFinal 与 before.brandId
+          // 相同，仍需按最新已提交名重算 searchText——改名事务可能刚把名字改掉，用 before.brand.name
+          // 会写回旧名。FOR SHARE 与改名的 FOR UPDATE 互斥，两种交错都不留窗口
+          const brandName =
+            brandIdFinal != null
+              ? await this.brandNameOf(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId)
+              : null;
           const updated = await tx.product.update({
             where: { id: BigInt(id) },
             data: {
@@ -409,13 +429,14 @@ export class ProductService {
   private async assertUnitExists(unitId: number, retained = false): Promise<void> {
     const unit = await this.prisma.unit.findUnique({
       where: { id: BigInt(unitId) },
-      select: { id: true, status: true },
+      select: { id: true, name: true, status: true },
     });
     if (!unit) {
       throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '所选单位不存在或已被删除，请重新选择');
     }
     if (unit.status === UNIT_STATUS.DISABLED && !retained) {
-      throw new BizException(ERR.PRODUCT.UNIT_DISABLED, '所选单位已停用，请重新选择');
+      // 文案单源（2026-10-26）：与品牌停用/导入行级反馈同一份 disabledMessage
+      throw new BizException(ERR.PRODUCT.UNIT_DISABLED, disabledMessage('单位', unit.name));
     }
   }
 
@@ -430,15 +451,19 @@ export class ProductService {
     }
   }
 
-  // 品牌名（searchText 计算用）：存在性即校验（不存在的品牌直接 409）；停用仅拦新引用
-  private async brandNameOf(brandId: number, retained = false): Promise<string | null> {
-    const brand = await this.prisma.brand.findUnique({
-      where: { id: BigInt(brandId) },
-      select: { name: true, status: true },
-    });
+  // 品牌名（searchText 计算用）：存在性即校验（不存在的品牌直接 409）；停用仅拦新引用。
+  // 2026-10-26（P0-A）：改为 FOR SHARE 锁读——改名事务持 FOR UPDATE，二者互斥，保证
+  // 落库的 searchText 与并发改名不产生"旧名冻结"。事务内调用时锁持到事务提交，
+  // 事务外调用（仅用于编辑查重比对）等价于一次性读，无副作用
+  private async brandNameOf(
+    db: BrandLockDb,
+    brandId: number,
+    retained = false,
+  ): Promise<string | null> {
+    const brand = await lockBrandReference(db, BigInt(brandId));
     if (!brand) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '所选品牌不存在');
     if (brand.status === BRAND_STATUS.DISABLED && !retained) {
-      throw new BizException(ERR.PRODUCT.BRAND_DISABLED, '所选品牌已停用，请重新选择');
+      throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', brand.name));
     }
     return brand.name;
   }
