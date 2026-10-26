@@ -3,6 +3,7 @@ import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDa
 import { productStatusSchema } from './product/product.js';
 import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
 import { nullableTextField, searchKeyword } from './text-field.js';
+import { STOCKTAKE_SAVE_MAX } from './constants.js';
 
 // ---------------------------------------------------------------------------
 // 库存模块契约（REQUIREMENTS 3.3 / 5.3 / A1/A2）：
@@ -125,7 +126,8 @@ export const StocktakeSaveActualSchema = z.object({
         actualQty: quantitySchema('实盘数必须是数字').refine((v) => Number(v) >= 0, '实盘数不能为负'),
       }),
     )
-    .min(1, '没有可保存的实盘数据'),
+    .min(1, '没有可保存的实盘数据')
+    .max(STOCKTAKE_SAVE_MAX, `一次最多保存 ${STOCKTAKE_SAVE_MAX} 行实盘，请分批保存`),
 });
 export type StocktakeSaveActualDto = z.infer<typeof StocktakeSaveActualSchema>;
 

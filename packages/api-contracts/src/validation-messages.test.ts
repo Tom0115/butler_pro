@@ -7,11 +7,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
-import { CategorySortSchema } from './catalog/category.js';
+import { CategorySortSchema, CATEGORY_SORT_IDS_MAX } from './catalog/category.js';
+import { ORDER_ITEMS_MAX, STOCKTAKE_SAVE_MAX } from './constants.js';
 import { PageQuerySchema } from './endpoint.js';
+import { StocktakeSaveActualSchema } from './inventory.js';
 import { ProductImportSchema } from './product/import.js';
-import { PurchaseLastPriceQuerySchema } from './purchase.js';
-import { SaleLastPriceQuerySchema } from './sales.js';
+import {
+  PurchaseCreateSchema,
+  PurchaseLastPriceQuerySchema,
+  PurchaseUpdateSchema,
+} from './purchase.js';
+import {
+  SaleHoldSaveSchema,
+  SaleLastPriceQuerySchema,
+  SaleReturnCreateSchema,
+  SaleReturnUpdateSchema,
+  SalesCreateSchema,
+  SalesUpdateSchema,
+} from './sales.js';
 import { UserCreateSchema } from './system.js';
 import { ProductCreateSchema } from './product/product.js';
 
@@ -73,6 +86,12 @@ test('最近成交价/进货价批量：空选择与 50 上限都给明确中文
 
 test('分类排序：空 id 列表给明确中文', () => {
   assert.equal(messageAt(CategorySortSchema.safeParse({ parentId: null, ids: [] }), ['ids']), '排序列表不能为空');
+  // 2026-10-26 补的容量上限：无上限等于允许单请求塞任意长 id 列表
+  const tooMany = CategorySortSchema.safeParse({
+    parentId: null,
+    ids: Array.from({ length: CATEGORY_SORT_IDS_MAX + 1 }, (_, i) => i + 1),
+  });
+  assert.equal(messageAt(tooMany, ['ids']), `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类`);
 });
 
 test('用户名：过短与过长都给明确中文', () => {
@@ -84,6 +103,46 @@ test('用户名：过短与过长都给明确中文', () => {
     roleId: 1,
   });
   assert.equal(messageAt(tooLong, ['username']), '用户名最长 50 位');
+});
+
+test('单据明细行数上限：销售/挂单/退货/进货七处同口径', () => {
+  // 2026-10-26：明细数组此前只有 .min(1)——2MB body 等于允许单请求塞几千行，
+  // 服务端逐行 insert + 逐商品取行锁会撞超时整单回滚，用户只看到"系统繁忙"。
+  const tooMany = Array.from({ length: ORDER_ITEMS_MAX + 1 }, () => ({
+    productId: 1,
+    qty: '1',
+    unitPrice: '1.00',
+  }));
+  const cases: Array<[string, z.ZodType, Record<string, unknown>]> = [
+    ['销售单', SalesCreateSchema, { saleDate: '2026-10-01' }],
+    ['销售单编辑', SalesUpdateSchema, { id: 1, saleDate: '2026-10-01', expectedVersion: 0 }],
+    ['挂单', SaleHoldSaveSchema, { name: '挂单A', saleDate: '2026-10-01' }],
+    ['退货单', SaleReturnCreateSchema, { returnDate: '2026-10-01' }],
+    ['退货单编辑', SaleReturnUpdateSchema, { id: 1, returnDate: '2026-10-01', expectedVersion: 0 }],
+    ['进货单', PurchaseCreateSchema, { purchaseDate: '2026-10-01' }],
+    ['进货单编辑', PurchaseUpdateSchema, { id: 1, purchaseDate: '2026-10-01', expectedVersion: 0 }],
+  ];
+  for (const [label, schema, base] of cases) {
+    const result = schema.safeParse({ ...base, items: tooMany });
+    // 只锁 items 的 too_big——其余字段由 base 补齐，避免撞到别的规则掩盖真问题
+    const issue = result.success
+      ? undefined
+      : result.error.issues.find((i) => i.path[0] === 'items' && i.code === 'too_big');
+    assert.ok(issue, `${label} 未拦住 ${ORDER_ITEMS_MAX + 1} 行明细`);
+    assert.equal(issue.message, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`);
+    assertChinese(issue.message);
+  }
+});
+
+test('盘点录入实盘：单次提交行数上限（增量语义，不等同单据行数）', () => {
+  const tooMany = Array.from({ length: STOCKTAKE_SAVE_MAX + 1 }, (_, i) => ({
+    itemId: i + 1,
+    actualQty: '1',
+  }));
+  assert.equal(
+    messageAt(StocktakeSaveActualSchema.safeParse({ id: 1, items: tooMany }), ['items']),
+    `一次最多保存 ${STOCKTAKE_SAVE_MAX} 行实盘，请分批保存`,
+  );
 });
 
 test('全部采样文案都不含 zod 英文原文', () => {

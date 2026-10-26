@@ -11,6 +11,11 @@ import { nameField, searchKeyword } from '../text-field.js';
 // 分类树最大深度（1~5 级）：一级=1，最深五级
 export const CATEGORY_MAX_LEVEL = 5;
 
+// 同级拖拽排序单次提交的 id 上限（2026-10-26 zod 收口）。排序是"该父级下全量同级 id
+// 一起发"的整表操作，同级数量本身没有业务上限，数组无 max 就等于允许单请求塞任意长
+// 列表。500 远超一家店的实际同级数量（通常几十个），超出说明数据组织有问题该先分层。
+export const CATEGORY_SORT_IDS_MAX = 500;
+
 // ---------------- DTO（读） ----------------
 
 // 平铺节点：parentId = null 为一级；前端按 parentId 组树（分类无启停态）
@@ -53,7 +58,10 @@ export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 // 同级拖拽排序：ids = 该父级下排序后的全量同级 id（按新顺序）
 export const CategorySortSchema = z.object({
   parentId: z.number().int().nullable(),
-  ids: z.array(z.number().int()).min(1, '排序列表不能为空'),
+  ids: z
+    .array(z.number().int())
+    .min(1, '排序列表不能为空')
+    .max(CATEGORY_SORT_IDS_MAX, `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类`),
 });
 
 export type CategorySortDto = z.infer<typeof CategorySortSchema>;

@@ -111,16 +111,21 @@ export const PaymentCreateSchema = z
 export type PaymentCreateDto = z.infer<typeof PaymentCreateSchema>;
 
 /** 编辑（铁律 10）：未作废随时可改，含改挂客户（记错客户的纠错）；
- *  乐观锁 = version CAS（B3，与进货/销售编辑同口径） */
+ *  乐观锁 = version CAS（B3，与进货/销售编辑同口径）。
+ *  文本字段用 .optional() 而非 .default(null)：差量语义（坑 109）——undefined = 不改动、
+ *  显式 null = 清空。此前 .default(null) 会让"漏传 remark"变成"把备注清空"且无提示。 */
 export const PaymentUpdateSchema = z
   .object({
     id: z.number().int(),
     customerId: z.number().int(),
     amount: signedMoneySchema('收款金额必须是数字'),
+    // 优惠参与金额恒等式：服务层是 moneyText(dto.writeOffAmount ?? '0')，漏传即按 0 入账。
+    // 这里保持 .default(null)（不收 optional）——真漏传时宁可显式记为 0，也不让 undefined
+    // 带着"可能是没改"的歧义流进金额计算
     writeOffAmount: moneySchema('优惠金额必须是数字').nullable().default(null),
     paymentDate: dateString,
-    method: nullableTextField('收款方式', 50).default(null),
-    remark: nullableTextField('备注', 200).default(null),
+    method: nullableTextField('收款方式', 50).optional(),
+    remark: nullableTextField('备注', 200).optional(),
     /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
     expectedVersion: z.number().int().min(0, '缺少版本信息'),
   })

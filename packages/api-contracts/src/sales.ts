@@ -8,6 +8,7 @@ import {
   DEFAULT_TAX_RATE,
 } from './money.js';
 import { settlementSchema } from './fund.js';
+import { ORDER_ITEMS_MAX } from './constants.js';
 import { nameField, nullableTextField, searchKeyword } from './text-field.js';
 
 // ---------------------------------------------------------------------------
@@ -198,7 +199,10 @@ export const SalesCreateSchema = z.object({
   customerId: z.number().int().nullable().default(null), // null = 散客
   saleDate: dateString,
   remark: nullableTextField('备注', 500).default(null),
-  items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
+  items: z
+    .array(SalesItemInputSchema)
+    .min(1, '至少一条销售明细')
+    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 整单优惠（抹零/砍价让利，0 = 无）；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计，应收 = 折前价税合计 − 优惠 */
   discountAmount: amount('整单优惠必须是数字').default('0'),
   /** 结算方式（2026-10-13 资金往来回归，默认现结；散客服务端钳制现结——无主之债不设） */
@@ -239,7 +243,10 @@ export const SaleHoldSaveSchema = z.object({
   customerId: z.number().int().nullable().default(null),
   saleDate: dateString,
   remark: nullableTextField('备注', 500).default(null),
-  items: z.array(SaleHoldItemSchema).min(1, '至少一条销售明细'),
+  items: z
+    .array(SaleHoldItemSchema)
+    .min(1, '至少一条销售明细')
+    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   discountAmount: amount('整单优惠必须是数字').default('0'),
   settlement: settlementSchema().default('cash'),
 });
@@ -262,13 +269,17 @@ export type SaleHoldRowDto = z.infer<typeof SaleHoldRowSchema>;
 export const SaleHoldIdSchema = z.object({ id: z.number().int() });
 export type SaleHoldIdDto = z.infer<typeof SaleHoldIdSchema>;
 
-/** 编辑：completed 自动冲正重出。乐观锁 = version CAS（B3） */
+/** 编辑：completed 自动冲正重出。乐观锁 = version CAS（B3）。
+ *  文本字段 .optional() = 差量语义（坑 109）：undefined = 不改动、显式 null = 清空。 */
 export const SalesUpdateSchema = z.object({
   id: z.number().int(),
   customerId: z.number().int().nullable().default(null),
   saleDate: dateString,
-  remark: nullableTextField('备注', 500).default(null),
-  items: z.array(SalesItemInputSchema).min(1, '至少一条销售明细'),
+  remark: nullableTextField('备注', 500).optional(),
+  items: z
+    .array(SalesItemInputSchema)
+    .min(1, '至少一条销售明细')
+    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 整单优惠（与 create 同口径：钳制 0 ≤ 优惠 ≤ 折前价税合计） */
   discountAmount: amount('整单优惠必须是数字').default('0'),
   settlement: settlementSchema().default('cash'),
@@ -515,7 +526,10 @@ export const SaleReturnCreateSchema = z.object({
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
   returnDate: dateString,
   remark: nullableTextField('备注', 500).default(null),
-  items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退货明细'),
+  items: z
+    .array(SaleReturnItemInputSchema)
+    .min(1, '至少一条退货明细')
+    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 超退确认：关联原单且超出 可退余量 = 原售量 − 已退量 时，首提被 RETURN_QTY_EXCEEDED
    *  拒回，前端确认后置 true 重提放行（操作日志留痕"超额退货"） */
   confirmOverReturn: z.boolean().default(false),
@@ -540,8 +554,11 @@ export const SaleReturnUpdateSchema = z.object({
   customerId: z.number().int().nullable().default(null),
   /** 退货日期（业务日期，可补录） */
   returnDate: dateString,
-  remark: nullableTextField('备注', 500).default(null),
-  items: z.array(SaleReturnItemInputSchema).min(1, '至少一条退货明细'),
+  remark: nullableTextField('备注', 500).optional(),
+  items: z
+    .array(SaleReturnItemInputSchema)
+    .min(1, '至少一条退货明细')
+    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   confirmOverReturn: z.boolean().default(false),
   /** 结算方式（资金往来回归）：编辑可纠错，缺省保持现结（服务端保留已有值优先） */
   settlement: settlementSchema().default('cash'),

@@ -95,7 +95,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 **后端与工程**
 - 109/108 `optional()` 只表示"字段可缺省"不是"可置空" → 可空文本用 `nullableTextField().optional()`（undefined=不改、null=清空，禁 `.default(null)`）；共用原语的错误码按域注入。派生列竞态=事务外读源值+改名只重算"当时已存在"的行 → 读侧 `FOR SHARE` 与写侧 `FOR UPDATE` 互斥；N 行重算用单条 `UPDATE ... FROM (VALUES ...)`，禁 `Promise.all(map(updateMany))`（单连接无并行，撞 5s P2028）
 - 106 「去符号」用替换实现时零宽字符变空格拆词（脏名字搜不到）→ 剥除类规则先于替换类规则执行（normalize 先 stripInvisible 再白名单替换）；"天然免疫"要拿词中间输入实证
-- 104 zod v4 链式 refine 前道失败不短路 → 回调须全函数：dec() 等会抛的判定裸进 refine 会把 VALIDATION_FAILED 炸成 500（catch 兜 false + 回归测试锁 safeParse 不抛）
+- 104/116 zod 契约层两条：refine 前道失败不短路 → `dec()` 等会抛的判定裸进 refine 会把 VALIDATION_FAILED 炸成 500（catch 兜 false + 回归测试锁 safeParse 不抛）；数组入参只写 `.min(1)` 等于把单请求体量交给 2MB body 与 DB 超时裁决（几千行撞 45s 整单回滚，报"系统繁忙"）→ 每个 `z.array` 入参都必须有 `.max()`，值走 `ORDER_ITEMS_MAX`/`STOCKTAKE_SAVE_MAX` 常量
 - 98 手写迁移建完表必须**反向补 schema 模型**（schema 是声明式目标态，库里多出来的对象 `migrate dev` 会 DROP）→ 用 `migrate diff --from-config-datasource --to-schema` 验漂移为 0；残留的 trgm DROP 是坑 61 已知误报
 - 97 备份「魔数对」≠「能恢复」：`pnpm drill:backup` 真恢复一次（行数+金额合计逐项比对+对账十式），建议每月跑；Node 里重定向用 `openSync` fd 传 stdio，别用 bash -c（Windows WSL relay）/cmd /c（盘符路径报错）
 - 96 「本地能跑」≠「能部署」：client/Dockerfile 曾整个缺失 + 漏 tsconfig.base.json + 漏 prisma generate + .dockerignore 误排 generated → 生产镜像从未构建成功。`pnpm check:deploy`（13 项断言）挂 lint + CI 跑两个 docker build

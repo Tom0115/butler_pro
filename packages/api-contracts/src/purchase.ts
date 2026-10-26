@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
 import { moneyDtoSchema, moneySchema } from './money.js';
 import { nullableTextField, searchKeyword } from './text-field.js';
+import { ORDER_ITEMS_MAX } from './constants.js';
 
 // ---------------------------------------------------------------------------
 // 采购进货域契约（REQUIREMENTS 3.4 / 5.8）
@@ -96,18 +97,25 @@ export const PurchaseCreateSchema = z.object({
   supplierName: nullableTextField('供应商名', 100).default(null),
   purchaseDate: dateString,
   remark: nullableTextField('备注', 500).default(null),
-  items: z.array(PurchaseItemInputSchema).min(1, '至少一条进货明细'),
+  items: z
+    .array(PurchaseItemInputSchema)
+    .min(1, '至少一条进货明细')
+    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
 });
 export type PurchaseCreateDto = z.infer<typeof PurchaseCreateSchema>;
 
 /** 编辑：completed 冲正重出（原明细 reverse 扣回 → 新明细 purchase_in 重新入库）。
- *  乐观锁 = version CAS（B3） */
+ *  乐观锁 = version CAS（B3）。
+ *  文本字段 .optional() = 差量语义（坑 109）：undefined = 不改动、显式 null = 清空。 */
 export const PurchaseUpdateSchema = z.object({
   id: z.number().int(),
-  supplierName: nullableTextField('供应商名', 100).default(null),
+  supplierName: nullableTextField('供应商名', 100).optional(),
   purchaseDate: dateString,
-  remark: nullableTextField('备注', 500).default(null),
-  items: z.array(PurchaseItemInputSchema).min(1, '至少一条进货明细'),
+  remark: nullableTextField('备注', 500).optional(),
+  items: z
+    .array(PurchaseItemInputSchema)
+    .min(1, '至少一条进货明细')
+    .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
   expectedVersion: z.number().int().min(0, '缺少版本信息'),
 });

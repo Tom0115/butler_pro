@@ -9,36 +9,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
 import * as contracts from './index.js';
+import { collectAllSchemas } from './schema-collect.helper.js';
 
 // zod 英文原文特征（官方 en 词条的全部句式特征词；中文文案不含这些 ASCII 词）
 const ENGLISH_RE = /Too big|Too small|Invalid |Unrecognized|expected|received|must be|characters|elements|multiple of|one of/i;
 
-function isSchema(v: unknown): v is z.ZodType {
-  return (
-    typeof v === 'object' &&
-    v !== null &&
-    typeof (v as { safeParse?: unknown }).safeParse === 'function' &&
-    typeof (v as { parse?: unknown }).parse === 'function'
-  );
-}
-
-// 深度优先收集 barrel 里的全部 schema（含分组对象里的嵌套项，如 authContracts.login.bodySchema）
-function collectSchemas(root: unknown, out: Map<z.ZodType, string>, path: string, depth: number): void {
-  if (root == null || depth > 3) return;
-  if (isSchema(root)) {
-    if (!out.has(root)) out.set(root, path);
-    return;
-  }
-  if (Array.isArray(root)) {
-    root.forEach((v, i) => collectSchemas(v, out, `${path}[${i}]`, depth + 1));
-    return;
-  }
-  if (typeof root === 'object') {
-    for (const [k, v] of Object.entries(root)) {
-      collectSchemas(v, out, path ? `${path}.${k}` : k, depth + 1);
-    }
-  }
-}
+// 收集逻辑见 schema-collect.helper.ts（与 safe-parse-guard.test.ts 共用同一份，
+// 两套手写收集器必然漂移：一个漏收新 schema 另一个却收得到，护栏就不等于全仓覆盖）
 
 // 通用坏输入池：覆盖 invalid_type（undefined/null/布尔/对象/数组/NaN）、
 // too_big（超长串）、invalid_value（撞枚举）、coerce（'x' → NaN）等高频分支。
@@ -67,14 +44,12 @@ function describeSchema(s: z.ZodType, names: Map<z.ZodType, string>): string {
 }
 
 test('barrel 收集到的 schema 数量达到规模下限（防收集逻辑静默失效）', () => {
-  const schemas = new Map<z.ZodType, string>();
-  collectSchemas(contracts, schemas, '', 0);
+  const schemas = collectAllSchemas(contracts);
   assert.ok(schemas.size >= 50, `barrel 只收集到 ${schemas.size} 个 schema，收集逻辑可能坏了`);
 });
 
 test('全量 schema × 坏输入：issue.message 一律中文（无 zod 英文原文）', () => {
-  const schemas = new Map<z.ZodType, string>();
-  collectSchemas(contracts, schemas, '', 0);
+  const schemas = collectAllSchemas(contracts);
   const offenders: string[] = [];
   let checked = 0;
   for (const schema of schemas.keys()) {
