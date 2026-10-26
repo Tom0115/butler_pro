@@ -43,6 +43,14 @@ test('searchKeyword：剥不可见 + trim，缺省 undefined，max 可选（2026
   assert.equal(searchKeyword(5).safeParse('x'.repeat(5)).success, true);
 });
 
+// 超长文案（2026-10-26）：这个 message 会原样进用户可见输出（服务端 ZodValidationPipe
+// 拼进 BizException.message；前端 defineApi 直接 toast），裸 max 会吐 zod 英文原文
+test('searchKeyword：超长给中文文案，不是 zod 英文原文', () => {
+  const bad = searchKeyword(100).safeParse('x'.repeat(101));
+  assert.ok(bad.success === false);
+  assert.equal(bad.error.issues[0].message, '关键字最长 100 个字符');
+});
+
 test('净化：零宽字符被剥（视觉相同 → 字节相同的重档防线）', () => {
   const r = brandName.parse('施\u200B耐德');
   assert.equal(r, '施耐德');

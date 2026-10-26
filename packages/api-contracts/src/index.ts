@@ -12,6 +12,11 @@ export {
   type PageQuery,
 } from './endpoint.js';
 
+// zod 全局中文文案（2026-10-26）：该模块只有一句 z.config(z.locales.zhCN())，
+// 属"转发导出 + 加载副作用"，不定义实体内容。必须排在最前——其余 schema 的
+// 兜底文案依赖它先完成配置。任何入口 import 本 barrel 即生效。
+export * from './zod-locale.js';
+
 export * from './endpoint.js';
 export * from './errors.js';
 export * from './permissions.js';

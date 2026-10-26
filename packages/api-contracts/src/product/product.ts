@@ -135,7 +135,7 @@ const aliasesSchema = z
         z
           .string()
           .min(1, '别名不能为空')
-          .max(50)
+          .max(50, '别名最长 50 个字符')
           .refine((s) => !s.includes(','), '别名不能包含逗号'),
       ),
   )

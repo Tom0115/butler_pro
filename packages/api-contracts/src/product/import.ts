@@ -39,7 +39,10 @@ export const ProductImportRowSchema = z.object({
 export type ProductImportRowDto = z.infer<typeof ProductImportRowSchema>;
 
 export const ProductImportSchema = z.object({
-  rows: z.array(ProductImportRowSchema).min(1, '没有可导入的数据').max(1000),
+  rows: z
+    .array(ProductImportRowSchema)
+    .min(1, '没有可导入的数据')
+    .max(1000, '一次最多导入 1000 行，请拆分后分批导入'),
 });
 
 export type ProductImportDto = z.infer<typeof ProductImportSchema>;

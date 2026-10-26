@@ -47,11 +47,17 @@ export function nullableTextField(label: string, max: number) {
 
 // 查询关键词卫生（2026-10-25 P5）：剥不可见 + trim，空串语义不变（falsy = 不过滤，
 // 服务端各消费点核实过）；max 缺省不设限（保持各入参原上限语义，brand/unit/category 的
-// 100 在调用处传）。分词族消费端（splitKeywords）本就免疫，此处统一双保险
+// 100 在调用处传）。分词族消费端（splitKeywords）本就免疫，此处统一双保险。
+// 超长必须带中文文案（2026-10-26）：裸 max 会吐 zod 英文原文，而它经
+// ZodValidationPipe 原样进用户可见 message，前端 defineApi 也直接 toast 它
 export function searchKeyword(max?: number) {
   return z
     .string()
     .transform((s) => stripInvisible(s).trim())
-    .pipe(max != null ? z.string().max(max) : z.string())
+    .pipe(
+      max != null
+        ? z.string().max(max, `关键字最长 ${max} 个字符`)
+        : z.string(),
+    )
     .optional();
 }

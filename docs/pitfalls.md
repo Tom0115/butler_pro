@@ -490,6 +490,30 @@
 - 处置：原语按域取码（`CATALOG_EXISTS = { brand: BRAND_EXISTS, unit: UNIT_EXISTS }`），`UNIT_EXISTS` 新增叶子；分类**不并入**（唯一性作用域是同级兄弟，`NAME_DUPLICATED` 语义 legitimately 不同）；同步 `e2e/write-paths/write-paths.spec.ts` 两处断言
 - 教训：共用原语一旦要"报错"，错误码就必须由调用方注入——原语知道自己查的是哪张表，不该假装知道业务域；改错误码 wire 值前先 grep `e2e/`（e2e 手拼 body 与断言，类型检查帮不上，坑 102 同族）
 
+**113 zod 的 issue.message 是用户可见文本：默认英文会原样进 toast（2026-10-26 zod 文案改造）**
+
+- 症状：品牌页搜索框连打 100 字以上，用户看到 `页面出现异常，请重试；若反复出现请联系管理员`，真实原因只在 console；后端超长参数返回的 message 里是 `keyword: Too big: expected string to have <=100 characters`
+- 根因：zod 的 message 有两条直达用户的通路——① 服务端 `ZodValidationPipe` 把 `issue.message` 原样拼进 `message` 与 `details`；② 客户端 `bodySchema.safeParse` 失败后的文案。而 zod v4 默认词条是英文，`z.string().max(100)` 不带 message 就是英文原文；全仓此前既无 `z.config` 兜底也无逐处中文 message
+- 处置：① `api-contracts/src/zod-locale.ts` 里 `z.config(z.locales.zhCN())` 作全局兜底（放契约包，因为 schema 与执行都在此；它是副作用模块，别加 `sideEffects:false`，且在 barrel 里排在其他 schema 之前）；② 每个裸 `.min/.max` 都补中文 message（显式 message 优先于词条，实测成立）；③ 用 `validation-messages.test.ts` 逐域锁文案并断言"不含 `/Too (big|small)|expected .../`"
+- 坑中坑：`z.coerce.number()` 的类型层错误盖不住——只给 `.int()/.min()` 写文案时，`page: 'x'` 被 coerce 成 NaN，报的仍是 `Invalid input: expected number, received NaN`；**类型层 message 要写在 `z.coerce.number({ message: '页码须为数字' })` 的参对象里**
+- 判据：zod 校验文案就是我方的用户可见文案，验收断言要落在字符串上（"不含英文原文"），不能只看 `.success === false`
+
+**112 前端契约校验抛裸 `ZodError`：绕过唯一弹点，落进通用异常兜底（2026-10-26）**
+
+- 症状：即输即搜的页面敲超长关键字（搜索框无 maxlength），弹的是"页面出现异常，请重试"这类通用文案，用户不知道是自己输太长了
+- 根因：`define-api.ts` 里 `bodySchema.parse(body)` 抛的是原生 `ZodError`，**不经过 axios 响应拦截器**（那是 `RequestError`/网络错的唯一弹点）；全仓无 `ZodError` 捕获 → 落 `unhandledrejection` → `global-errors.ts` 因 `handled !== true` 判定"没人处理过" → `notifyOnce(GENERIC_ERROR_TEXT)`
+- 处置：请求前校验失败一律转 `RequestError(ERR.VALIDATION.FAILED, message, details)`，形状与服务端 `ZodValidationPipe` 对齐（`zod-error.ts` 的 `validationFailure`）；响应侧仍抛原生 ZodError（契约漂移该响，不该被当业务错误吞掉）
+- 坑中坑：转成 `RequestError` 之后**必须在该层自己 toast**——`RequestError.handled = true` 会让全局兜底跳过，只 throw 不弹 = 静默失败。反过来，调用方自己会弹的入口（登录页内联红字、改密页 toastError）就**不能**在 api 层弹，否则双弹；这类入口走 `parseAuthBody` 那种"只转不弹"的变体
+- 判据：任何"前端先行校验"都必须给出与后端同形的失败形态（同 code、同 details 结构），否则同一份 schema 在两端养出两套用户可见行为
+
+**111 依赖包重建后 `tsc --noEmit` 仍报"没有导出成员"：`dist/.tsbuildinfo` 增量缓存咬住旧 d.ts（2026-10-26 zod 文案改造）**
+
+- 症状：`pnpm --filter @butler/money-core build` 成功、`dist/index.d.ts` 尾部明明白白 `export { ..., dec, moneyText, round2, sub, ... }`，但 `server` 的 `tsc --noEmit` 连续报 17 条 `Module '"../../common/utils/money.js"' has no exported member 'dec'`；只有 `export * from '@butler/money-core'` 这一层被咬住，直接 `import ... from '@butler/money-core'` 的文件不报
+- 根因：`server/tsconfig.json` 开着 `incremental: true` + `tsBuildInfoFile: ./dist/.tsbuildinfo`，`--noEmit` 也照样读写它。上游包 dist 变了但**源文件没变**，增量判定按文件 mtime/哈希认为"无变化"，沿用缓存里的旧导出表；`--traceResolution` 显示模块解析成功到正确路径——解析没问题，是增量层在复用旧类型结果
+- 处置：`rm -f server/dist/.tsbuildinfo` 后同一命令 0 错误（本案实证）；连跑两次仍 0，不是随机
+- 判据：改/重建 workspace 依赖包（money-core、api-contracts）之后类型报错指向**该包的导出成员缺失**，先删下游的 `.tsbuildinfo` 再查代码；`tsc` 说"没有这个导出"而 `dist/*.d.ts` 里明明有 = 缓存问题，不是源码问题
+- 教训：`--noEmit` 不等于不落盘——`incremental` 会让"没有输出文件"的检查也带状态；构建缓存失效条件只认同项目内文件变化，跨包产物替换不在其中
+
 **106 「去符号」用替换实现时零宽字符变空格——词被拆两半，脏名字搜不到（2026-10-25 文本卫生 P1）**
 
 - 症状：商品名带词中零宽字符（"可\u200B乐"）时，用干净关键词"可乐"搜不到该商品；带脏词反而能搜到

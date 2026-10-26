@@ -9,13 +9,21 @@ import { z } from 'zod';
 export const PAGE_SIZE_MAX = 100;
 export const PAGE_SIZE_DEFAULT = 20;
 
+// 分页入参：文案写全（2026-10-26）——zod 裸 min/max 会吐英文原文，而它经
+// ZodValidationPipe / 前端 defineApi 原样进用户可见提示。
+// coerce.number 的**类型层**文案也要写：'x' 这类输入先被 coerce 成 NaN，
+// 撞的是"不是数字"而不是 int/min，只写 .int() 的文案拦不住它
 export const PageQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce
+    .number({ message: '页码须为数字' })
+    .int('页码须为整数')
+    .min(1, '页码最小为 1')
+    .default(1),
   pageSize: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(PAGE_SIZE_MAX)
+    .number({ message: '每页条数须为数字' })
+    .int('每页条数须为整数')
+    .min(1, '每页至少 1 条')
+    .max(PAGE_SIZE_MAX, `每页最多 ${PAGE_SIZE_MAX} 条`)
     .default(PAGE_SIZE_DEFAULT),
 });
 

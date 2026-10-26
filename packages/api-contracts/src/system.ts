@@ -42,7 +42,7 @@ export const UserCreateSchema = z.object({
   username: z
     .string()
     .transform((s) => stripInvisible(s).trim())
-    .pipe(z.string().min(2, '用户名至少 2 位').max(50)),
+    .pipe(z.string().min(2, '用户名至少 2 位').max(50, '用户名最长 50 位')),
   name: nameField('用户', 50),
   password: newPasswordSchema,
   roleId: z.number().int(),

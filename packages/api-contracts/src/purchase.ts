@@ -123,7 +123,10 @@ export type PurchaseIdDto = z.infer<typeof PurchaseIdSchema>;
 // 口径：仅 completed 单（作废进货未发生）；取每品最近一行明细（明细行倒序，同单多行
 // 取最后一行）。纯事实参考——不回写商品档案（档案价纯人工，用户定稿）。批量 ≤ 50 品。
 export const PurchaseLastPriceQuerySchema = z.object({
-  productIds: z.array(z.number().int()).min(1).max(50),
+  productIds: z
+    .array(z.number().int())
+    .min(1, '请先选择商品')
+    .max(50, '一次最多查询 50 个商品的最近进货价'),
 });
 export type PurchaseLastPriceQuery = z.infer<typeof PurchaseLastPriceQuerySchema>;
 

@@ -19,8 +19,21 @@ withDefaults(
     size?: 'small' | 'medium' | 'large';
     /** 按钮形态（默认开启）：false = 退回右端放大镜图标形态（即输即搜型页面用） */
     searchButton?: boolean;
+    /**
+     * 输入上限（2026-10-26）：与契约侧 searchKeyword 的上限对齐，默认取 100。
+     * 即输即搜的页面（品牌/单位/分类）会在防抖后自动发请求，超长会先撞契约校验
+     * ——拦在输入框比"敲到 101 字才弹校验提示"更省事；纯按钮形态无副作用。
+     */
+    maxLength?: number;
   }>(),
-  { value: '', placeholder: '搜索', disabled: false, size: 'medium', searchButton: true },
+  {
+    value: '',
+    placeholder: '搜索',
+    disabled: false,
+    size: 'medium',
+    searchButton: true,
+    maxLength: 100,
+  },
 );
 
 const emit = defineEmits<{ 'update:value': [value: string]; search: [] }>();
@@ -33,6 +46,7 @@ const emit = defineEmits<{ 'update:value': [value: string]; search: [] }>();
       :placeholder="placeholder"
       :disabled="disabled"
       :size="size"
+      :maxlength="maxLength"
       clearable
       class="flex-1"
       @update:value="(v: string) => emit('update:value', v)"
@@ -51,6 +65,7 @@ const emit = defineEmits<{ 'update:value': [value: string]; search: [] }>();
     :placeholder="placeholder"
     :disabled="disabled"
     :size="size"
+    :maxlength="maxLength"
     clearable
     @update:value="(v: string) => emit('update:value', v)"
   >

@@ -299,7 +299,10 @@ export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 // 散客（customerId 空）前端不查；批量 ≤ 50 品一次拉齐开单页全部行
 export const SaleLastPriceQuerySchema = z.object({
   customerId: z.number().int(),
-  productIds: z.array(z.number().int()).min(1).max(50),
+  productIds: z
+    .array(z.number().int())
+    .min(1, '请先选择商品')
+    .max(50, '一次最多查询 50 个商品的最近成交价'),
 });
 export type SaleLastPriceQuery = z.infer<typeof SaleLastPriceQuerySchema>;
 

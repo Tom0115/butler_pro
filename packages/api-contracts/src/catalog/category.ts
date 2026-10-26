@@ -53,7 +53,7 @@ export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 // 同级拖拽排序：ids = 该父级下排序后的全量同级 id（按新顺序）
 export const CategorySortSchema = z.object({
   parentId: z.number().int().nullable(),
-  ids: z.array(z.number().int()).min(1),
+  ids: z.array(z.number().int()).min(1, '排序列表不能为空'),
 });
 
 export type CategorySortDto = z.infer<typeof CategorySortSchema>;
