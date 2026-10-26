@@ -2,28 +2,44 @@
 // 此前是三处各写一份的 findFirst({ equals, mode: 'insensitive' })——assertNameAvailable
 // （品牌/单位预检）、brandEnsure（联想随手建）、product-import（导入解析）语义标注
 // "同语义"全靠自觉，收敛到本文件后「忽略大小写匹配」只有这一份实现。
+// 2026-10-25 P2 两段式：DB insensitive 快路径 → miss 后拉全量 nameMatchKey 归一兜底
+// （存量脏档名带零宽等不可见字符，DB equals 匹配不上；档案表小，兜底段成本可忽略）
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, UNIT_STATUS, nameMatchKey } from '@butler/api-contracts';
 
 // 忽略大小写查到的档案行（brand/unit 同构）
 export type CatalogRow = { id: bigint; name: string; status: string };
 
-/** 忽略大小写按名查品牌/单位（DB unique 仅精确匹配，"Chint"/"chint" 能同时插入——
- *  预检/ensure/导入解析统一走这里）；excludeId 供编辑时排除自身 */
+const CATALOG_SELECT = { id: true, name: true, status: true } as const;
+
+/** 忽略大小写（含剥不可见字符归一）按名查品牌/单位（DB unique 仅精确匹配，"Chint"/"chint"
+ *  能同时插入——预检/ensure/导入解析统一走这里）；excludeId 供编辑时排除自身 */
 export async function findCatalogByName(
   prisma: PrismaService,
   model: 'brand' | 'unit',
   name: string,
   excludeId?: bigint,
 ): Promise<CatalogRow | null> {
-  const where = {
-    name: { equals: name, mode: 'insensitive' as const },
-    ...(excludeId != null ? { id: { not: excludeId } } : {}),
-  };
-  return model === 'brand'
-    ? prisma.brand.findFirst({ where, select: { id: true, name: true, status: true } })
-    : prisma.unit.findFirst({ where, select: { id: true, name: true, status: true } });
+  const notSelf = excludeId != null ? { id: { not: excludeId } } : {};
+  const fast =
+    model === 'brand'
+      ? await prisma.brand.findFirst({
+          where: { name: { equals: name, mode: 'insensitive' }, ...notSelf },
+          select: CATALOG_SELECT,
+        })
+      : await prisma.unit.findFirst({
+          where: { name: { equals: name, mode: 'insensitive' }, ...notSelf },
+          select: CATALOG_SELECT,
+        });
+  if (fast) return fast;
+  // 兜底段：全量拉候选按 nameMatchKey 归一比对（命中存量脏档名 = 视觉同名行）
+  const rows =
+    model === 'brand'
+      ? await prisma.brand.findMany({ where: notSelf, select: CATALOG_SELECT })
+      : await prisma.unit.findMany({ where: notSelf, select: CATALOG_SELECT });
+  const key = nameMatchKey(name);
+  return rows.find((r) => nameMatchKey(r.name) === key) ?? null;
 }
 
 // brand/unit 的停用值各取自本域常量（两域同构但单源各自独立，不互引）

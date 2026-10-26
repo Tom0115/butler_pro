@@ -1,7 +1,7 @@
 // text-field 单测（随 pnpm test:packages）：净化语义与校验边界
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nameField, nullableTextField, stripInvisible } from './text-field.js';
+import { nameField, nameMatchKey, nullableTextField, stripInvisible } from './text-field.js';
 
 const brandName = nameField('品牌', 50);
 const specText = nullableTextField('规格', 50);
@@ -20,6 +20,13 @@ test('stripInvisible：比对侧（server normalizeForDup）复用的字符集�
   assert.equal(stripInvisible('可\u200B乐\u2060\u0000'), '可乐');
   assert.equal(stripInvisible('\u202E方向覆盖\u202C'), '方向覆盖');
   assert.equal(stripInvisible('🐛与文字保留'), '🐛与文字保留');
+});
+
+test('nameMatchKey：档案按名匹配归一键——剥不可见 + trim + 小写（2026-10-25 P2）', () => {
+  assert.equal(nameMatchKey(' 农\u200B心 '), nameMatchKey('农心'));
+  assert.equal(nameMatchKey('Chint'), nameMatchKey('chint'));
+  assert.equal(nameMatchKey(null), '');
+  assert.notEqual(nameMatchKey('农心'), nameMatchKey('正泰'));
 });
 
 test('净化：零宽字符被剥（视觉相同 → 字节相同的重档防线）', () => {

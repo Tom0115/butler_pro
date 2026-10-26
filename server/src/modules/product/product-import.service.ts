@@ -6,6 +6,7 @@ import {
   LOG_MODULES,
   PRODUCT_STATUS,
   UNIT_STATUS,
+  nameMatchKey,
 } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -57,9 +58,11 @@ export class ProductImportService {
       this.prisma.unit.findMany({ select: { id: true, name: true, status: true } }),
       this.prisma.brand.findMany({ select: { id: true, name: true, status: true } }),
     ]);
-    const unitByName = new Map(units.map((u) => [u.name, u]));
+    // 按名解析一律走 nameMatchKey 归一键（2026-10-25 P2）：存量脏档名（零宽等）
+    // 与模板脏输入两侧同键归一，导入不再因不可见字符误报"不存在"
+    const unitByName = new Map(units.map((u) => [nameMatchKey(u.name), u]));
     // 值统一 CatalogRow（预载/变体回查/随手建三来源同形），status 供停用拦截
-    const brandByName = new Map<string, CatalogRow>(brands.map((b) => [b.name, b]));
+    const brandByName = new Map<string, CatalogRow>(brands.map((b) => [nameMatchKey(b.name), b]));
 
     // 已有启用商品的防重索引（名称+规格+品牌，强判定口径与建档防重一致）
     const existing = await this.prisma.product.findMany({
@@ -105,7 +108,7 @@ export class ProductImportService {
           let parentId: bigint | null = null;
           for (const seg of segs) {
             const found = categories.find(
-              (c) => c.name === seg && (c.parentId ?? null) === parentId,
+              (c) => nameMatchKey(c.name) === nameMatchKey(seg) && (c.parentId ?? null) === parentId,
             );
             if (!found) {
               throw new Error(
@@ -118,7 +121,7 @@ export class ProductImportService {
         }
 
         // 2. 解析单位（停用即拦——停用档案不可新建引用）
-        const unit = unitByName.get(r.unitName.trim());
+        const unit = unitByName.get(nameMatchKey(r.unitName));
         if (!unit) {
           throw new Error(`单位"${r.unitName}"不存在，请先在单位管理中添加`);
         }
@@ -134,11 +137,11 @@ export class ProductImportService {
         let brandName: string | null = null;
         if (r.brandName.trim()) {
           const name = r.brandName.trim();
-          let brand = brandByName.get(name);
+          let brand = brandByName.get(nameMatchKey(name));
           if (brand == null) {
             const existing = await findCatalogByName(this.prisma, 'brand', name);
             if (existing) {
-              brandByName.set(name, existing);
+              brandByName.set(nameMatchKey(name), existing);
               brand = existing;
             } else {
               const created = await guardDb(
@@ -152,7 +155,7 @@ export class ProductImportService {
                   context: 'productImport.brandCreate',
                 },
               );
-              brandByName.set(name, created);
+              brandByName.set(nameMatchKey(name), created);
               brand = created;
             }
           }

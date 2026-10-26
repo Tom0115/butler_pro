@@ -4,6 +4,7 @@ import {
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
+  nameMatchKey,
 } from '@butler/api-contracts';
 import type {
   CategoryNode,
@@ -261,21 +262,32 @@ export class CategoryService {
 
   /** 同父级忽略大小写重名预检（与品牌/单位防线对齐）：预检拦串行场景的大小写变体
    *  （"PC"/"pc"），并发窗口由 LOWER(name) 唯一索引兜底（B7）。
+   *  2026-10-25 P2 两段式：DB insensitive 快路径 → miss 后拉同父级 nameMatchKey
+   *  归一兜底（存量脏档名带零宽等不可见字符，DB equals 匹配不上）。
    *  parentId 为目标父级（null = 一级，查全域）；excludeId 供编辑时排除自身 */
   private async assertSiblingNameAvailable(
     name: string,
     parentId: number | null,
     excludeId?: bigint,
   ): Promise<void> {
+    const notSelf = excludeId != null ? { id: { not: excludeId } } : {};
     const dup = await this.prisma.category.findFirst({
       where: {
         parentId: parentId != null ? BigInt(parentId) : null,
         name: { equals: name, mode: 'insensitive' },
-        ...(excludeId != null ? { id: { not: excludeId } } : {}),
+        ...notSelf,
       },
       select: { id: true },
     });
     if (dup) {
+      throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, '同级下已存在同名分类');
+    }
+    const siblings = await this.prisma.category.findMany({
+      where: { parentId: parentId != null ? BigInt(parentId) : null, ...notSelf },
+      select: { name: true },
+    });
+    const key = nameMatchKey(name);
+    if (siblings.some((s) => nameMatchKey(s.name) === key)) {
       throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, '同级下已存在同名分类');
     }
   }

@@ -17,6 +17,14 @@ export function stripInvisible(s: string): string {
   return s.replace(INVISIBLE_RE, '');
 }
 
+// 名称匹配归一键（2026-10-25 P2）：剥不可见 + trim + 小写——档案按名匹配（保存预检/
+// 联想随手建/导入按名解析）的唯一比对形态。存量脏档不迁移，两侧同键归一即对上
+//（防重 normalizeForDup 同款先例；比它少了全角转半角/去空白——匹配保词形，防重要词性）
+export function nameMatchKey(s: string | null | undefined): string {
+  if (!s) return '';
+  return stripInvisible(s).trim().toLowerCase();
+}
+
 /** 剥不可见字符后 trim（剥完可能露出首尾空白），再按 label/max 校验长度 */
 export function nameField(label: string, max: number) {
   return z
