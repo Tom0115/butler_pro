@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { signedMoneyDtoSchema } from './money.js';
-import { nameField, nullableTextField } from './text-field.js';
+import { nameField, nullableTextField, searchKeyword } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 客户（REQUIREMENTS 3.1 / 5.7）：
@@ -51,7 +51,7 @@ export const CustomerDtoSchema = z.object({
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
 export const CustomerListQuerySchema = PageQuerySchema.extend({
-  keyword: z.string().optional(),
+  keyword: searchKeyword(),
   /** 有欠款（2026-10-13 资金往来回归）：余额 > 0 的客户（催账清单一键拉出） */
   hasDebt: z.boolean().optional(),
   /** 状态筛选：开单候选下拉等"新引用"场景传 enabled；缺省 = 全部（含停用，档案管理视角） */

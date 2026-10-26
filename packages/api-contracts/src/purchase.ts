@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { moneyDtoSchema, moneySchema } from './money.js';
-import { nullableTextField } from './text-field.js';
+import { nullableTextField, searchKeyword } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 采购进货域契约（REQUIREMENTS 3.4 / 5.8）
@@ -71,7 +71,7 @@ export type PurchaseDto = z.infer<typeof PurchaseDtoSchema>;
 
 export const PurchaseListQuerySchema = PageQuerySchema.extend({
   /** 关键词：单号/供应商名称 contains */
-  keyword: z.string().optional(),
+  keyword: searchKeyword(),
   /** 进货日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——按月对账拉清单 */
   dateFrom: dateString.optional(),
   dateTo: dateString.optional(),

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
-import { nameField } from '../text-field.js';
+import { nameField, searchKeyword } from '../text-field.js';
 
 // ---------------------------------------------------------------------------
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）
@@ -46,7 +46,7 @@ export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 
 // list 与 brandOptions 共用的关键字过滤入参（同一形状同一实例，不再各写一份）
 export const BrandListQuerySchema = z.object({
-  keyword: z.string().max(100).optional(),
+  keyword: searchKeyword(100),
 });
 
 export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;

@@ -8,7 +8,7 @@ import {
   DEFAULT_TAX_RATE,
 } from './money.js';
 import { settlementSchema } from './fund.js';
-import { nameField, nullableTextField } from './text-field.js';
+import { nameField, nullableTextField, searchKeyword } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）
@@ -146,7 +146,7 @@ export const SalesListQuerySchema = PageQuerySchema.extend({
    *  productKeyword 双框并一，用户记忆不按维度组织）：空格分词多词 AND，每词命中 =
    *  单头（单号/客户名/发票号 contains）或任意明细行（行级/档案 search_text，含拼音）
    *  ——同单全词满足（跨词可跨行，"客户名 商品"交叉检索自然成立） */
-  keyword: z.string().optional(),
+  keyword: searchKeyword(),
   /** 销售日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——按月对账拉清单 */
   dateFrom: dateString.optional(),
   dateTo: dateString.optional(),
@@ -460,7 +460,7 @@ export const SaleReturnListQuerySchema = PageQuerySchema.extend({
   /** 关键词（整单全文检索，2026-10-10 对齐销售列表：空格分词多词 AND，每词命中
    *  单头（退货单号/客户/原销售单号）或任意明细行（行级 searchText + 商品档案
    *  searchText 含拼音）——同单全词满足，跨词可跨行） */
-  keyword: z.string().optional(),
+  keyword: searchKeyword(),
   /** 按原销售单过滤（超退追溯/单据追溯）；缺省 = 全量列表 */
   salesOrderId: z.number().int().optional(),
   /** 隐藏已作废单据（未指定 status 时生效，默认视图态） */

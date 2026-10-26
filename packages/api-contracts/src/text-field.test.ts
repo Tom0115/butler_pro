@@ -1,7 +1,13 @@
 // text-field 单测（随 pnpm test:packages）：净化语义与校验边界
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nameField, nameMatchKey, nullableTextField, stripInvisible } from './text-field.js';
+import {
+  nameField,
+  nameMatchKey,
+  nullableTextField,
+  searchKeyword,
+  stripInvisible,
+} from './text-field.js';
 
 const brandName = nameField('品牌', 50);
 const specText = nullableTextField('规格', 50);
@@ -27,6 +33,14 @@ test('nameMatchKey：档案按名匹配归一键——剥不可见 + trim + 小�
   assert.equal(nameMatchKey('Chint'), nameMatchKey('chint'));
   assert.equal(nameMatchKey(null), '');
   assert.notEqual(nameMatchKey('农心'), nameMatchKey('正泰'));
+});
+
+test('searchKeyword：剥不可见 + trim，缺省 undefined，max 可选（2026-10-25 P5）', () => {
+  assert.equal(searchKeyword().parse(' 农\u200B心 '), '农心');
+  assert.equal(searchKeyword().parse(''), '');
+  assert.equal(searchKeyword().parse(undefined), undefined);
+  assert.equal(searchKeyword(5).safeParse('x'.repeat(6)).success, false);
+  assert.equal(searchKeyword(5).safeParse('x'.repeat(5)).success, true);
 });
 
 test('净化：零宽字符被剥（视觉相同 → 字节相同的重档防线）', () => {

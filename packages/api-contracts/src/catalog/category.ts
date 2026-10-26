@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
-import { nameField } from '../text-field.js';
+import { nameField, searchKeyword } from '../text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品分类（REQUIREMENTS 5.6）：多级树、5 级封顶，同父级下名称唯一；
@@ -30,7 +30,7 @@ export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
 
 // 与 brand/unit 查询同口径：关键字限长 100（catalog-keyword.test.ts 对拍锁一致）
 export const CategoryTreeQuerySchema = z.object({
-  keyword: z.string().max(100).optional(),
+  keyword: searchKeyword(100),
 });
 
 export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;

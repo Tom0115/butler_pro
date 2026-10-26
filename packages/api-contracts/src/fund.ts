@@ -6,7 +6,7 @@ import {
   signedMoneyDtoSchema,
   signedMoneySchema,
 } from './money.js';
-import { nullableTextField } from './text-field.js';
+import { nullableTextField, searchKeyword } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 资金往来域契约（REQUIREMENTS 3.5 / 5.8）：
@@ -140,7 +140,7 @@ export type PaymentIdDto = z.infer<typeof PaymentIdSchema>;
 export const PaymentListQuerySchema = PageQuerySchema.extend({
   customerId: z.number().int().optional(),
   /** 关键词：单号/客户名称/备注/方式 contains */
-  keyword: z.string().optional(),
+  keyword: searchKeyword(),
   /** 收款日期窗口（YYYY-MM-DD 闭区间；空 = 不限） */
   dateFrom: dateString.optional(),
   dateTo: dateString.optional(),

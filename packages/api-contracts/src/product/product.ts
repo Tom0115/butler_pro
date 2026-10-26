@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../money.js';
-import { nameField, nullableTextField, stripInvisible } from '../text-field.js';
+import { nameField, nullableTextField, searchKeyword, stripInvisible } from '../text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -78,7 +78,7 @@ export type ProductNextCodeDto = z.infer<typeof ProductNextCodeSchema>;
 
 export const ProductListQuerySchema = PageQuerySchema.extend({
   /** 多关键词，空格分隔（'zt nxb 63'），服务端分词后 AND 全命中 */
-  keywords: z.string().optional(),
+  keywords: searchKeyword(),
   categoryId: z.number().int().optional(),
   /** 未分类（category_id 为空）；与 categoryId 互斥，同时给时以 uncategorized 优先 */
   uncategorized: z.boolean().optional(),

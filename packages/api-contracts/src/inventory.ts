@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
 import { productStatusSchema } from './product/product.js';
 import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
-import { nullableTextField } from './text-field.js';
+import { nullableTextField, searchKeyword } from './text-field.js';
 
 // ---------------------------------------------------------------------------
 // 库存模块契约（REQUIREMENTS 3.3 / 5.3 / A1/A2）：
@@ -223,7 +223,7 @@ export const inventoryAdjustContracts = {
 
 export const StockListQuerySchema = PageQuerySchema.extend({
   categoryId: z.number().int().optional(), // 选大类连带子类
-  keyword: z.string().optional(), // search_text 多词 AND（名称/编码/规格/品牌/别名/拼音）
+  keyword: searchKeyword(), // search_text 多词 AND（名称/编码/规格/品牌/别名/拼音）
   /** 预警状态筛选：warned=预警中（负/低/高三态并集）+ 行内 warningType 三态 + normal
    *  （正常或未设阈值，含无库存行按 0 计） */
   warning: z.enum(['warned', 'negative', 'low', 'high', 'normal']).optional(),
@@ -279,7 +279,7 @@ export type InventoryRecordDto = z.infer<typeof InventoryRecordDtoSchema>;
 export const InventoryRecordListQuerySchema = PageQuerySchema.extend({
   productId: z.number().int().optional(),
   bizType: z.string().optional(),
-  keyword: z.string().optional(), // 商品名/编码
+  keyword: searchKeyword(), // 商品名/编码
 });
 export type InventoryRecordListQuery = z.infer<typeof InventoryRecordListQuerySchema>;
 

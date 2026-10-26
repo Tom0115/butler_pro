@@ -44,3 +44,14 @@ export function nullableTextField(label: string, max: number) {
     .transform((s) => s || null)
     .nullable();
 }
+
+// 查询关键词卫生（2026-10-25 P5）：剥不可见 + trim，空串语义不变（falsy = 不过滤，
+// 服务端各消费点核实过）；max 缺省不设限（保持各入参原上限语义，brand/unit/category 的
+// 100 在调用处传）。分词族消费端（splitKeywords）本就免疫，此处统一双保险
+export function searchKeyword(max?: number) {
+  return z
+    .string()
+    .transform((s) => stripInvisible(s).trim())
+    .pipe(max != null ? z.string().max(max) : z.string())
+    .optional();
+}

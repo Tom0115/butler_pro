@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../endpoint.js';
-import { nameField } from '../text-field.js';
+import { nameField, searchKeyword } from '../text-field.js';
 
 // ---------------------------------------------------------------------------
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍，2026-09-24）
@@ -40,7 +40,7 @@ export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 // ---------------- 查询 ----------------
 
 export const UnitListQuerySchema = z.object({
-  keyword: z.string().max(100).optional(),
+  keyword: searchKeyword(100),
 });
 
 export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
