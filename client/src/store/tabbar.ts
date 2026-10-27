@@ -1,5 +1,9 @@
-import type { RouteLocationNormalized } from 'vue-router';
+import type { RouteLocationNormalized, Router } from 'vue-router';
 import { useAuthStore } from './auth';
+import { cacheNameOf, reconcileTabRecords, type TabRecord } from './tabbar-reconcile';
+
+export type { TabRecord };
+export { cacheNameOf };
 
 /**
  * 页签栏状态（浏览器式多标签）：打开页面即建签、已开跳转、可关可拖、localStorage 持久化。
@@ -11,29 +15,14 @@ import { useAuthStore } from './auth';
  * 与 KeepAlive 的契约（frontend.md 约定）：
  * - 缓存钥匙 cacheName = 路由 meta.cacheName ?? 路由 name，必须等于页面组件 defineOptions 的 name
  *   （同一组件挂多条路由时各路由 name 唯一、meta.cacheName 指向组件名）；
- * - cachedNames 是 KeepAlive :include 的数据源，随 tabs 增删自动同步。
+ * - cachedNames 是 KeepAlive :include 的数据源，随 tabs 增删自动同步；
+ * - 持久化水合出来的旧签必须过一遍 reconcileTabs（改名后老的 cacheName 会指向不存在的组件）。
+ *
+ * 数据模型与「路由 → 页签」换算规则在 tabbar-reconcile.ts（无 store 依赖，可直接单测）。
  */
-
-/** 页签唯一身份 = fullPath（含 query）；同组件多路由（新增/编辑）各自成签、共享缓存名。
- *  tabKey（2026-10-09 编辑类单实例定稿）：声明了归一键的路由（编辑商品/客户、销售开单）
- *  以 tabKey 为页签身份——同键已开则原位更新 fullPath（换对象 = 替换内容），不再随参数裂签 */
-export interface TabRecord {
-  fullPath: string;
-  cacheName: string;
-  title: string;
-  /** 首页固定首位不可关 */
-  closable: boolean;
-  /** 页签归一键（meta.tabKey）；无 = 普通签（fullPath 身份）。持久化旧签无此字段按普通签处理 */
-  tabKey?: string;
-}
 
 const HOME_ROUTE_NAME = 'Dashboard';
 const HOME_TAB: TabRecord = { fullPath: '/', cacheName: HOME_ROUTE_NAME, title: '首页', closable: false };
-
-/** 路由 → KeepAlive 缓存钥匙；无名路由（重定向等）返回空串 */
-export function cacheNameOf(route: RouteLocationNormalized): string {
-  return route.meta.cacheName ?? String(route.name ?? '');
-}
 
 export const useTabbarStore = defineStore(
   'butler-tabbar',
@@ -78,6 +67,11 @@ export const useTabbarStore = defineStore(
         const exist = tabs.value.find((t) => t.tabKey === tabKey);
         if (exist) {
           exist.fullPath = route.fullPath;
+          // 归一签换对象时同步刷新缓存名与标题：改名（cacheName / meta.title 变了）后
+          // 若只更新 fullPath，这个签会一直挂着旧缓存名、静默不保活（坑 126）
+          exist.cacheName = cacheName;
+          exist.title = route.meta.title ?? cacheName;
+          syncCache();
           touchVisit(route.fullPath, tabKey);
           return;
         }
@@ -136,6 +130,24 @@ export const useTabbarStore = defineStore(
       tabs.value.splice(index, 0, moved);
     }
 
+    /** 启动期校正：把 localStorage 里水合出来的旧签对齐到当前路由表（规则见 reconcileTabRecords）。
+     *  必须在首屏渲染 KeepAlive 之前调用——校正晚一步，第一屏的 :include 就是旧集合。
+     *  返回是否发生了变更（供调用方决定要不要打日志）。 */
+    function reconcileTabs(router: Router): boolean {
+      const { tabs: next, changed } = reconcileTabRecords(tabs.value, (fullPath) =>
+        router.resolve(fullPath),
+      );
+      if (!changed) {
+        syncCache();
+        return false;
+      }
+      tabs.value = next.length > 0 ? next : [{ ...HOME_TAB }];
+      // 访问序与页签集合重新对齐（丢弃的签不能留在 MRU 里当跳转目标）
+      visitOrder.value = visitOrder.value.filter((f) => tabs.value.some((t) => t.fullPath === f));
+      syncCache();
+      return true;
+    }
+
     // 持久化只还原 tabs；缓存名与激活路径运行期推导（watch 兜底，含水合时机）
     watch(tabs, syncCache, { deep: true });
     // 退出登录清空页签（只留首页），换账号不会看到上一个人的页签
@@ -147,7 +159,17 @@ export const useTabbarStore = defineStore(
       },
     );
 
-    return { tabs, cachedNames, activeFullPath, openTab, closeTab, closeOthers, closeAll, moveTab };
+    return {
+      tabs,
+      cachedNames,
+      activeFullPath,
+      openTab,
+      closeTab,
+      closeOthers,
+      closeAll,
+      moveTab,
+      reconcileTabs,
+    };
   },
   { persist: { pick: ['tabs'] } },
 );

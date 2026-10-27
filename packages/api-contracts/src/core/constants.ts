@@ -61,29 +61,10 @@ export const LOG_MODULE_NAMES: Record<LogModule, string> = {
   inventory: '库存',
 };
 
-/** 已退役模块的历史行显示别名（只读兜底，禁止写入新行）。
- *  operation_logs 是只增表（铁律 8），历史行的 module 值改不动、也不该改：
- *  partner 是本模块改名前的取值，读取时按同一中文名展示。
- *  与之配套，日志查询的模块筛选必须把别名一并展开（见 log.service），
- *  否则"客户"筛不出这些历史行，显示与筛选不一致。 */
-export const LOG_MODULE_NAMES_LEGACY: Record<string, string> = {
-  partner: '客户',
-};
-
 /** 日志模块下拉选项（前端筛选直接用） */
 export const LOG_MODULE_OPTIONS = Object.entries(LOG_MODULE_NAMES).map(
   ([value, label]) => ({ value, label }),
 );
-
-/** 模块筛选的取值展开：选单个模块 → 返回该模块 + 其历史别名（无别名即单元素）。
- *  读取侧用 IN(...) 兜住改名前的历史行——显示别名（LOG_MODULE_NAMES_LEGACY）与
- *  筛选展开必须同进同退，缺一侧就会出现"显示客户、按客户筛不到"的观感 bug。 */
-export function expandLogModuleFilter(module: string): string[] {
-  const legacy = Object.entries(LOG_MODULE_NAMES_LEGACY)
-    .filter(([, label]) => label === LOG_MODULE_NAMES[module as LogModule])
-    .map(([value]) => value);
-  return [module, ...legacy];
-}
 
 /** 操作日志动作（开放集合：随里程碑扩充） */
 export const LOG_ACTIONS = {

@@ -65,6 +65,7 @@
 - **关闭激活签 = MRU**：跳转目标 = 访问序里最近的幸存签（从哪来回哪去——位置邻接会把人丢进无关上下文）；访问序是内存态不持久化（刷新后由路由同步重建），空序退化位置邻接（右 → 左）→ 调用方兜底首页；关闭后台签激活不动。数据新鲜度由 vue-query 层解决（写后按模块失效 + 切回页签重拉），状态复位走关签重开。
 - **新增路由页两件套**：①路由 `name` 全局唯一（同名会顶掉先注册的）+ `meta.title` 页面名（**页面名单一事实源**：页签/侧栏菜单/悬浮卡片/document.title 全从此派生——menu.ts 的 action/plus 不写 label 自动取路由 title；显式 label 仅限入口文案确需不同于页面名的场景，dev 下不一致会告警）；②页面组件 `defineOptions({ name })` = 缓存钥匙（默认取路由 name；同一组件挂多条路由时各路由用 `meta.cacheName` 指向它）。缺 ② 页面可开但不保活。隐藏页签用 `meta.hideTab`（/dev 演示页在用）。
 - **页签归一 `meta.tabKey`**：声明了 tabKey 的路由（编辑商品/客户、销售开单）以 tabKey 为页签身份与 KeepAlive 渲染键（`tabKey ?? fullPath`）——同键换参数 = **原位替换内容不裂签**；组件须自行 watch 路由参数重装载（样板 `pages/product/form/use-product-form.ts` 的 loadFor），换单前有未保存修改走 `onBeforeRouteUpdate` 确认（样板 `pages/product/Form.vue`）。只读详情页**不声明** tabKey（fullPath 多签保留，对比场景成立）。
+- **启动期校正持久化签**：`localStorage` 里的 `tabs[].cacheName` 是建签当时的**快照**，页面改名（路由 name / `meta.cacheName` / 组件 `defineOptions.name`）后老签指向不存在的组件名 —— 页面照常打开、但进不了 KeepAlive `:include`，切走再回来输入全丢且零报错。`App.vue` setup 内同步调 `useTabbarStore().reconcileTabs(router)`（早于首屏渲染）按当前路由表重算 cacheName/title/tabKey、丢弃路由表里已不存在的路径（判据「命中链为空 或 解析后 fullPath 与记录不一致」，catch-all 会把它解析成 `/`）、同 tabKey/同 fullPath 去重；`openTab` 的归一签分支同时刷新 cacheName/title（否则同一会话内改名仍不保活）。规则在 `store/tabbar-reconcile.ts`（纯函数，`tabbar-reconcile.test.ts` 覆盖四种失效形态）。
 
 ## 表格
 

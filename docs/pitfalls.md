@@ -468,13 +468,13 @@
 
 ## 后端与工程
 
-**126 域改名会撞上三处「名字已落库」的地方，其中两处编译器完全不管（2026-10-27 partner→customer）**
+**126 域改名会撞上四处「名字已落库」的地方，其中三处编译器完全不管（2026-10-27 partner→customer）**
 
-- 症状：机械改名（文件/类/路径/枚举）全绿过后，仍有三种静默失效：① 老用户刷新后菜单/按钮全灰（DB `roles.permissions` 里还是旧权限码，而权限快照是登录时读 DB 的）；② 日志页按「客户」筛只有改名后的新行，历史行明明显示「客户」却筛不出来；③ 开单客户下拉不再自动刷新（query 失效键写死旧域名，invalidate 打不中 → 陈旧数据而非报错）
-- 根因：域名的三种持久化形态各有各的失效方式——**权限码**是 DB jsonb 数组字面量（前端 `has(code: string)` 形参裸 string，零编译护栏；只有服务端控制器的 `PermissionCode` 类型会报错）；**日志 module** 是 `varchar(30)` 开放集合（历史行存旧值，改 `LOG_MODULES` 不影响已写入的行）；**queryKey** 是运行期缓存键（字符串数组，改错只是缓存打不中）。此外 `cacheName` ↔ 组件 `defineOptions({ name })` 失配会让 KeepAlive 静默不缓存
-- 处置：① 权限码手写**单阶段替换**迁移——按权限内容匹配（`WHERE permissions @> '"旧码"'::jsonb`）而非角色名（本仓 DB 角色名是中文 `'管理员'`/`'店员'`，按 `'admin'` 匹配会静默零命中），`jsonb_array_elements ... WITH ORDINALITY` + `CASE` 映射 + `ORDER BY ord` 保序聚合回数组（`jsonb_agg(DISTINCT)` 会重排整个数组、diff 噪声大）；② 日志历史行走**两侧同进同退**——读取侧别名表兜底显示（`LOG_MODULE_NAMES_LEGACY`）+ 筛选侧取值展开（`expandLogModuleFilter` 返回 `[新值, ...别名]` 供 `where: { in: [...] }`），只做一半就出现"显示客户、按客户筛不到"；不动 `operation_logs`（铁律 8）
-- 判据：改完扫 `grep -rn "旧名" --include=*.ts --include=*.vue --include=*.prisma`，白名单要**显式列**（本仓仅剩别名表、schema 注释、pitfalls 历史条目）；GUI 必须实测三件事——刷新后菜单仍可见、日志按新模块名能筛出历史行、跨页 invalidate 后下拉有新数据
-- 教训：**"改名"的困难不在改，在哪些副本没人管**。判断一个标识符能不能安全改名，看它有没有"写进数据库 / 写进用户设备 / 写进缓存键"这三种归宿之一；有，就必须配数据迁移或读取侧兼容，且这两半必须同一次提交——分两次发布等于中间那个版本必然有一侧是错的
+- 症状：机械改名（文件/类/路径/枚举）全绿过后，仍有四种静默失效：① 老用户刷新后菜单/按钮全灰（DB `roles.permissions` 里还是旧权限码，而权限快照是登录时读 DB 的）；② 日志页模块列显示原始英文旧值、按新模块名也筛不出历史行；③ 开单客户下拉不再自动刷新（query 失效键写死旧域名，invalidate 打不中 → 陈旧数据而非报错）；④ 老用户设备上的页签能点开、能正常用，但切走再回来输入内容全丢（持久化签的 `cacheName` 还是改名前那个组件名，进不了 KeepAlive `:include`）
+- 根因：域名的四种持久化形态各有各的失效方式——**权限码**是 DB jsonb 数组字面量（前端 `has(code: string)` 形参裸 string，零编译护栏；只有服务端控制器的 `PermissionCode` 类型会报错）；**日志 module** 是 `varchar(30)` 开放集合（历史行存旧值，改 `LOG_MODULES` 不影响已写入的行）；**queryKey** 是运行期缓存键（字符串数组，改错只是缓存打不中）；**页签**存在用户浏览器 localStorage（`butler-tabbar` 的 `tabs[].cacheName` 是建签当时的快照，`openTab` 的归一签分支只更新 `fullPath`、cacheName 建签后不再刷新）。此外 `meta.cacheName` ↔ 组件 `defineOptions({ name })` 失配同样静默不缓存
+- 处置：① 权限码手写**单阶段替换**迁移——按权限内容匹配（`WHERE permissions @> '"旧码"'::jsonb`）而非角色名（本仓 DB 角色名是中文 `'管理员'`/`'店员'`，按 `'admin'` 匹配会静默零命中），`jsonb_array_elements ... WITH ORDINALITY` + `CASE` 映射 + `ORDER BY ord` 保序聚合回数组（`jsonb_agg(DISTINCT)` 会重排整个数组、diff 噪声大）；② 日志历史行走**纠正性回填迁移**（`UPDATE operation_logs SET module='新值' WHERE module='旧值'`，带谓词故幂等、末尾 `DO $$ RAISE NOTICE` 自检），读取侧保持「常量 → 原值」两级兜底的简单形态。这不算破铁律 8：改的是同一事实在改名前后的一致表示，行数与行内容（除 module 字面量）不变，先例 `20261022170000_inventory_biz_id_backfill`；`butler_app` 对该表只有 SELECT/INSERT，但迁移以超级用户跑（`server/Dockerfile` 先 `migrate deploy` 再起进程）故可绕 ACL，运行期仍改不动。**不要**用「读取侧别名表 + 筛选侧取值展开」——那是给未来每个新模块都留一份的常驻兼容层，且只做一半就出现"显示客户、按客户筛不到"；③ 页签走**启动期校正**：`reconcileTabRecords(records, router.resolve)` 纯函数按当前路由表重算 cacheName/title/tabKey、丢弃路由表里已不存在的路径（判据是「命中链为空 或 解析后 fullPath 与记录不一致」，catch-all 会把它解析成 `/`）、同 tabKey/同 fullPath 去重；`App.vue` setup 内同步调用（早于首屏 KeepAlive），并给 `openTab` 的归一签分支补上 cacheName/title 刷新（否则同一会话内改名仍不保活）
+- 判据：改完扫 `grep -rn "旧名" --include=*.ts --include=*.vue --include=*.prisma`，白名单要**显式列**（本仓最终为 0，回填迁移让别名表不必存在）；GUI 必须实测四件事——刷新后菜单仍可见、日志按新模块名能筛出历史行、跨页 invalidate 后下拉有新数据、**带着旧签刷新页面后切走再回来表单内容还在**
+- 教训：**"改名"的困难不在改，在哪些副本没人管**。判断一个标识符能不能安全改名，看它有没有"写进数据库 / 写进用户设备 / 写进缓存键"这三种归宿之一；有，就必须配数据迁移或读取侧兼容（页签这类"写进用户设备"的副本没法定向迁移，只能启动期自愈）
 
 **125 业务批量写入逐行发 SQL → 撞 Prisma 交互事务默认 5s（P2028），商品上千的店盘点必失败（2026-10-27 业务模块审计）**
 
