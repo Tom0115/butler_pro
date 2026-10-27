@@ -88,11 +88,18 @@ pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 
 pnpm --filter @butler/money-core build      # 金额内核改动后构建（同上）
 cd server && pnpm exec prisma migrate dev --name xxx   # 建表/改表
                                                        #（非交互环境用 --create-only + deploy）
+cd server && pnpm exec prisma migrate status           # 迁移状态（单体 init 后只有 1 个迁移）
 cd server && pnpm exec prisma db seed                  # 系统初始化数据（角色/admin）
 ```
 
 **迁移铁律（坑 61）**：`migrate dev` 生成的 SQL 必须 `--create-only` 后人工审查再 deploy——
 Prisma 会把 schema 外手工建的 trgm GIN 索引当漂移生成 `DROP INDEX`，直接 deploy 即废全文检索。
+
+**squash 铁律（坑 61b）**：压缩历史迁移时 baseline 只能用
+`pg_dump --schema-only`（对完整重放库导出）——`prisma migrate diff` 会静默丢掉 14 个 CHECK、
+10 个手写索引（大小写唯一 / trgm GIN / 盘点 draft 互斥）与扩展，且丢了照样 deploy 成功。
+验收 = 全对象快照 diff 为空，不是"能跑通"。当前迁移史已 squash 为单个 `20261028000000_init`
+（2268 行，含角色段/DDL/权限段/数据回填段四段顺序），旧 68 个迁移在 git 历史里可 `git show` 取回。
 
 ## 目录结构
 

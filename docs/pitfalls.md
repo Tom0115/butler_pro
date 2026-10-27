@@ -93,6 +93,14 @@
 - 处置：`--create-only` 后逐行审查 migration.sql，删掉误报 DROP 再 deploy（本次已按此处理）；涉及检索/性能索引的迁移后顺手跑对应 e2e 护栏
 - 教训：迁移永远先 create-only 看全文再 deploy——diff 工具不懂"schema 外的手工资产"
 
+**61b squash 迁移的 baseline 只能用 pg_dump 取——prisma migrate diff 会静默丢掉 schema 表达不了的 24 个对象（2026-10-27 迁移史 squash）**
+
+- 症状：把 68 个历史迁移压成 1 个 init 时，若用 `prisma migrate diff --from-empty --to-schema=prisma/schema --script` 当 baseline，新库一切正常、所有 e2e 也绿——但全文检索悄悄失效、大小写唯一约束消失、金额非负兜底消失、盘点单 draft 互斥消失，全部静默
+- 根因：schema 是声明式目标态，只表达 Prisma 能建模的东西。本仓有 **24 个对象只存在于手写 SQL 迁移里**：14 个 CHECK（`opening_debts_amount_positive`、`payments_write_off_non_negative`、`sales_order_items_rates_in_range` 等）、10 个索引（6 个 `lower()` 大小写唯一、3 个 `gin_trgm_ops`、`stocktakings_one_draft` 的 `CREATE UNIQUE INDEX ... ON "stocktakings" ((true)) WHERE status = 'draft'`），另有 `pg_trgm` 扩展与 butler_app/butler_migrate 双角色 GRANT/REVOKE。`--from-config-datasource` 更差：连部分唯一索引和 CHECK 都不反推
+- 处置：baseline 唯一可信来源是 `pg_dump --schema-only --no-owner --no-privileges`（对"用旧迁移完整重放过"的库导出）；角色段（`CREATE ROLE` 的 DO $$ 幂等块）单独从原迁移摘出拼在前面，属主/GRANT/DEFAULT PRIVILEGES 单独补在 DDL 之后；数据动作（计数器播种、biz_id 回填、日志 module 纠正）手写追加在最后
+- 验收判据不能是"能 deploy 成功"（丢了对象照样成功）：必须做**全对象快照 diff 为空**——表/列（类型可空默认）/索引（`pg_indexes.indexdef` 全文，含 WHERE 与 opclass）/约束（`pg_get_constraintdef`）/枚举/序列/扩展/属主/表与序列 ACL/DEFAULT ACL，11 段各导一次再 `diff`
+- 教训：diff 快照脚本每段必须按**输出列**排序，按第 1 列（常量标签 `'=== INDEX ==='`）排序会得到不确定顺序，产生一堆"同一对象两侧都在、仅行序不同"的假阳性（实测 188 行假差异）。另：统计 trgm 索引不能用 `i.indexprs IS NOT NULL`（GIN trgm 靠 **opclass** 不是表达式，恒得 0），要 `indexdef LIKE '%gin_trgm_ops%'`
+
 **58 vite 长跑实例删除/重组源文件后解析缓存咬住旧路径——404 白屏（2026-10-07 样式架构重立 P1）**
 
 - 症状：tokens.ts 删除、tokens/ 目录新增（`'@/styles/tokens'` 解析目标由文件变目录 index）后整页白屏；console 无 JS 异常，仅一条 requestfailed：GET /src/styles/tokens.ts?t=… 404——启动链断在 import 上
