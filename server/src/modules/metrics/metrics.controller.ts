@@ -6,6 +6,7 @@ import { ErrorAggregator } from '../../common/metrics/error-aggregator.js';
 import { Public } from '../auth/auth.decorators.js';
 import { RequirePermissions } from '../auth/auth.decorators.js';
 import { RawResponse } from '../../common/interceptors/raw-response.decorator.js';
+import { logger } from '../../common/logger/index.js';
 
 /**
  * GET /api/metrics —— Prometheus 抓取端点（2026-10-22 审计补可观测性）。
@@ -43,20 +44,18 @@ export class MetricsController {
       nodejs_heap_used_bytes: mem.heapUsed,
     };
     try {
-      // Prisma(pg driver adapter) 的连接池统计；拿不到就跳过（不能让指标接口自己挂）
-      const pool = (
-        this.prisma as unknown as {
-          $poolStats?: () => { total: number; idle: number; waiting: number };
-        }
-      ).$poolStats;
-      if (typeof pool === 'function') {
-        const s = pool.call(this.prisma);
-        gauges.butler_db_pool_total = s.total;
-        gauges.butler_db_pool_idle = s.idle;
-        gauges.butler_db_pool_waiting = s.waiting;
-      }
-    } catch {
-      // 连接池指标不可用不影响其它指标输出
+      // 连接池统计（2026-10-27 审计修复）：此前经 `as unknown as {$poolStats?}`
+      // 去读一个 Prisma 7 + adapter-pg 根本不存在的方法，`typeof pool === 'function'`
+      // 恒为假、又被 catch 静默吞掉 → butler_db_pool_* 从未输出，alerts.yml 的
+      // ButlerDbPoolExhausted / ButlerDbPoolNearFull 成了永不触发的死规则。
+      // 现在池由 PrismaService 自己持有，$poolStats() 是真实方法。
+      const s = this.prisma.$poolStats();
+      gauges.butler_db_pool_total = s.total;
+      gauges.butler_db_pool_idle = s.idle;
+      gauges.butler_db_pool_waiting = s.waiting;
+    } catch (e) {
+      // 采集失败不能让指标接口自己挂（但它必须留痕：静默吞掉正是上次失效的成因）
+      logger.warn('连接池指标采集失败', { err: e });
     }
     // 用 passthrough + 直接 setHeader 保证 Content-Type 不被响应拦截器改写
     res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');

@@ -44,6 +44,9 @@ services:
       # 为 true 时才发 HSTS 与 CSP upgrade-insecure-requests（HTTP 站点发这两个会导致
       # 浏览器把同源子资源升级到 https:// 而整站加载失败）。
       HTTPS_ENABLED: ${HTTPS_ENABLED:-false}
+      # 数据库连接池上限（2026-10-27 审计补口）：默认 10，指标 butler_db_pool_* 读的就是它。
+      # 总连接数 = 本值 × server 实例数，须低于 PG 的 max_connections 减运维预留。
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
       # 进程时钟本地化（server 自身日志观感）；时区正确性不依赖它（date.ts 固定 +08，坑 72）
       TZ: Asia/Shanghai
     depends_on:

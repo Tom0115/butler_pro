@@ -10,7 +10,10 @@ import { PrismaService } from './prisma.service.js';
       provide: PrismaService,
       inject: [ConfigService],
       useFactory: (config: ConfigService) =>
-        new PrismaService(config.getOrThrow<string>('databaseUrl')),
+        new PrismaService(
+          config.getOrThrow<string>('databaseUrl'),
+          config.get<number>('dbPoolMax') ?? 10,
+        ),
     },
   ],
   exports: [PrismaService],

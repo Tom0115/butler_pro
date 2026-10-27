@@ -4,7 +4,6 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import configuration from './config/configuration.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor.js';
-import { MetricsInterceptor } from './common/interceptors/metrics.interceptor.js';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter.js';
 import { PrismaModule } from './modules/prisma/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -44,13 +43,14 @@ import { ErrorAggregator } from './common/metrics/error-aggregator.js';
       useFactory: (prisma: PrismaService) => new ErrorAggregator(prisma),
       inject: [PrismaService],
     },
-    // 执行顺序 = 注册顺序：Timeout → Metrics → Response。
-    // Timeout 在最外层才能把「handler 卡死」也纳入计时；Metrics 在 Response 外层
-    // 才能统计到真实状态码（Response 会改 201→200）。
+    // 执行顺序 = 注册顺序：Timeout → Response。
+    // Timeout 在最外层才能把「handler 卡死」也纳入计时。
+    // HTTP 指标不在这里：`common/metrics/http-metrics.middleware.ts` 是 Express
+    // 中间件（在 Guard/过滤器之外），因为 401/403 由守卫抛出、404 无 handler，
+    // 拦截器收不到；且异常路径上拦截器读到的 statusCode 还是 200（5xx 恒为 0）。
     // GlobalExceptionFilter 必须显式注入 ErrorAggregator（APP_FILTER 的 useClass
     // 走 DI，构造函数参数会自动解析——见 filters/http-exception.filter.ts）。
     { provide: APP_INTERCEPTOR, useClass: TimeoutInterceptor },
-    { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },

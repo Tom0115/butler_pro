@@ -33,7 +33,10 @@ export class JwtAuthGuard implements CanActivate {
     }
     let payload: JwtUserPayload;
     try {
-      payload = await this.jwt.verifyAsync(header.slice(7));
+      // 显式限定算法（2026-10-27 审计加固）：jsonwebtoken 对 HS256 密钥默认已拒绝
+      // 'none' 与 RS256 混淆，但那是"库的默认行为"而不是"我们的约定"——升级/换库
+      // 时默认值会变。写死 HS256 后，任何非对称算法/空算法 token 在这里直接拒。
+      payload = await this.jwt.verifyAsync(header.slice(7), { algorithms: ['HS256'] });
     } catch {
       throw new UnauthorizedException();
     }

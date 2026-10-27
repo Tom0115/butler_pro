@@ -468,6 +468,46 @@
 
 ## 后端与工程
 
+**122 requestId / 指标中间件注册在 `useBodyParser` 之后 → 413 与畸形 JSON 既没有 `X-Request-Id` 也不进指标（2026-10-27 基础设施审计）**
+
+- 症状：无告警、无报错。用户报障"导表格没成功"时，让他报 requestId——响应里没有这个头；按时间翻日志也找不到那条请求（`rid` 缺失，日志行照样打印，但无法关联）。指标里同样查不到这次提交：`status="413"` / `status="400"` 两条序列一条都没有，`ButlerHighErrorRate` 因此对"解析阶段失败"完全失明
+- 根因：Express 中间件严格按注册顺序执行，而 `useBodyParser('json', {limit:'2mb'})` 自己会抛 413（超限）与 400（JSON 语法错）。这类失败发生在 Nest 路由匹配、Guard、全局过滤器**之前**——把 `requestIdMiddleware` / `httpMetricsMiddleware` 注册在 bodyParser 之后就等于挂在故障点下游，请求在那个点上已经结束了。原 `main.ts` 的注册顺序正是「bodyParser → requestId」，指标当时还在拦截器里（连 401 都收不到，见坑 118），两者叠加后"提交大包失败"这条最高频的用户报障路径在可观测性上是**全黑**
+- 处置：`server/src/create-app.ts` 里把 `httpAdapter.use(requestIdMiddleware)` 与 `httpAdapter.use(httpMetricsMiddleware)` 移到两次 `useBodyParser` **之前**（注释写明原因，防止下次重构又挪回去）；`routeLabelOf(req, status)` 对"进路由之前就被拒"的请求返回 `route="no_route"`，不混进 `not_found`（否则运维会把"用户提交超大请求"误判成"有人在扫路径"）
+- 判据：`pnpm probe:metrics` 里两条硬断言——3MB 请求返回 413 **且响应头带 `X-Request-Id`**；畸形 JSON 返回 400 **且带 `X-Request-Id`**；再断言 `http_requests_total{status="413"}` / `{status="400"}` 相对基线增长、`route="no_route"` 序列存在。反证：把两行 `use()` 挪回 bodyParser 之后，这 5 项立刻变红
+- 教训：**中间件的相对顺序是功能的一部分**，不是风格问题；"跨横切关注点"（追踪、指标、限流）必须挂在**最早**能看见请求的位置，晚一层就等于对某类失败失明。而这类失明的表现形式是"缺少数据"，不是"报错"——只能靠主动制造那类请求来证伪
+
+**121 `zod` 的 `safeParse` 不吞 `refine` 内部抛出的异常——坑 104 说"用 safeParse 就不会冒"是错的（2026-10-27 基础设施审计）**
+
+- 症状：给管道补"refine 抛错也不会 500"的单测时，断言 `err instanceof BizException` 失败，抛出来的是原始 `Error: 内部判定抛错`，栈落在 `zod/v4/core/schemas.cjs` 的 `inst._zod.check`
+- 根因：zod 4.5.4 的 `safeParse` 只把**校验失败**转成 `ZodParseError`，`refine`/`superRefine`/`transform` 回调里抛出的异常**原样向外传播**（`runChecks` → `inst._zod.run` → `Object.safeParse (parse.cjs:71)`）。坑 104 的结论「catch 兜 false + 回归测试锁 safeParse 不抛」把责任全放在 schema 侧，但那是**规范**不是**结构保证**——漏写一处就回到 500，用户看到"系统繁忙"，完全不知道是哪个字段
+- 处置：`ZodValidationPipe.transform` 把 `safeParse` 整体包进 try/catch，逃逸的异常转成 `BizException(VALIDATION_FAILED, '提交的数据无法校验，请检查后重试', [{field:'(root)',...}])`，同时 `logger.warn` 一条带栈日志（那是代码缺陷，必须让开发看见，不能静默变成用户错误）。两层不重复：schema 侧 catch 给**精确字段**，管道兜底保证**永不 500**
+- 判据：写"某处不会抛"的断言前先实测库的真实行为——`safeParse` 不抛 ≠ 回调不抛。回归测试 `zod-validation.pipe.test.ts` 用真抛的 refine 锁这条兜底
+- 教训：文档里"这样做就不会出事"的结论，只要没有测试锁住，会在下一次重构里悄悄失效；**兜底要放在离故障最近的那一层**，别指望所有 schema 作者都记得写 catch
+
+**120 幂等键的 scope 不含用户、回放不做 `JSON.parse` 兜底——同键跨用户可互串响应，脏数据直接 500（2026-10-27 基础设施审计）**
+
+- 症状：两处都无告警。① `scopeOf` 只拼 `method + baseUrl + path`，两个用户（或改密后的同一用户新旧 token）用了同一个 `X-Idempotency-Key` 就会互相回放**对方的响应体**（含客户名、金额）；② `idempotency_keys.response` 被截断/非 JSON 时（如手工改库、早期版本写入），`JSON.parse` 在 Guard 内抛出，冒到全局过滤器报 500 而非回放
+- 根因：① scope 的语义是"同一个人重复提交同一件事"，漏了"同一个人"这个维度；键本身也没校验形态，客户端随手传 `1` 也能占位。② Guard 被视为"永远成功"的路径，没人想它会失败
+- 处置：`scopeOf` 追加 `u${user.sub}`（匿名走 `anon`）；`key` 增加 UUID 形态校验（非法直接 `VALIDATION_FAILED`，不落库）；回放 `JSON.parse` 包 try/catch，损坏时 `deleteMany` 删除该 `completed` 行并**放行本次请求**（宁可重放一次业务，也不要卡死这个键 24h），同时 warn 留痕
+- 判据：`idempotency.guard.test.ts` 8 例锁死——非 UUID 不落库、scope 以 `u42` 结尾、匿名 `anon`、损坏删行放行、pending 回 `DATA_CONFLICT`
+- 教训：**凡是回放用户数据的路径，都要按"数据可能被破坏"设计**；`JSON.parse` 的三个字后面藏着一次 500
+
+**119 Prisma 7 的 `PrismaClient` 没有 `$poolStats`——用适配器时池指标只能自己持 `pg.Pool`；且 `onPoolError` 不传就等于池错误零日志（2026-10-27 基础设施审计）**
+
+- 症状：`/api/metrics` 里 `butler_db_pool_total/idle/waiting` 三行**从来没出现过**，`deploy/observability/prometheus/alerts.yml` 的 `ButlerDbPoolExhausted`（`butler_db_pool_waiting > 0`）与 `ButlerDbPoolNearFull` 成了死规则，grafana 池面板恒空；DB 重启/网络闪断时日志里**一条记录都没有**
+- 根因：代码读 `(this.prisma as unknown as {$poolStats?:...}).$poolStats`，把返回值包在 `try { } catch {}` 里——`$poolStats` 在 Prisma 7.10 + `@prisma/adapter-pg` 7.10 里根本不存在（`grep` 全 `.pnpm` 目录为空），异常被空 catch 吞掉，于是"没数据"和"采集失败"长得一模一样。适配器内部虽持有 `pg.Pool`（`PrismaPgAdapter.underlyingDriver()`），但 `PrismaClient` 不暴露它；同时 `PrismaPgOptions.onPoolError/onConnectionError` 未传 → `client.on('error')` 只调 `options?.onPoolError?.()`，即**什么都不做**
+- 处置：`PrismaService` 自己 `new Pool({ connectionString, max, options: '-c timezone=UTC ...' })` 传给 `new PrismaPg(pool, { disposeExternalPool: true, onPoolError, onConnectionError })`，新增真方法 `$poolStats()`（`totalCount/idleCount/waitingCount`）；上限走 `DB_POOL_MAX`（配置层夹 1~100）；`disposeExternalPool: true` 必须有，否则 `$disconnect` 只 `removeListener` 不 `end()`
+- 判据：`pnpm probe:metrics` 断言三条序列**存在**且 `total` 是合理正数（防"输出了但恒 0"）；反证——注释掉 `httpAdapter.use(httpMetricsMiddleware)`，探针 6 项变红
+- 教训：**空 `catch {}` 是观测性的头号杀手**：它把"没实现"伪装成"没问题"。凡是指标/日志采集，catch 里必须留一条 warn；凡是对第三方库的"应该有这个 API"的假设，先 grep `.d.ts` 再写
+
+**118 HTTP 指标写在 Nest 拦截器里 → 5xx 恒 0、401/403/404 全部不可见，8 条告警里 3 条是死规则（2026-10-27 基础设施审计）**
+
+- 症状：抓 `/api/metrics` 能看到 `http_requests_total`，但**所有 `status=` 标签只有 200 一种值**；连打 3 次无 token 的 401，该路由计数不涨；打 404 后 `route="not_found"` 的计数恒为 0（代码里明明有这个分支）；`error_aggregates` 里已有真实 `TypeError` 记录，而 `http_requests_5xx_total` 依然为空。`ButlerHighErrorRate`（5xx 占比 > 2%）因此**永远不会响**
+- 根因：三件事叠加。① 拦截器的 `tap({ error })` 回调**先于**全局过滤器执行（实测探针：`INTERCEPTOR_ERROR res.statusCode=200` → `FILTER_AFTER_SET 500`），所以异常路径上读到的 `res.statusCode` 还是 200，`if (status >= 500)` 永不成立；② 401/403 由 **Guard** 抛出，Guard 在拦截器之前，这些流量进不了拦截器；③ 未匹配路由没有 handler，压根不存在"拦截器执行"这一步
+- 处置：指标从 `APP_INTERCEPTOR` 整体移到 **Express 中间件**（`server/src/common/metrics/http-metrics.middleware.ts`），挂在 `requestIdMiddleware` 之后（慢请求日志要带 rid），用 `res.on('finish')` 读**最终** `statusCode`、`res.on('close')` 且未写完记 499（客户端主动断开）。装配抽到 `server/src/create-app.ts` 的 `createApp()`，`main.ts` 只负责 `listen`——让探针复用**同一份**装配而不是复制一份 `app.use()`
+- 判据：`pnpm probe:metrics`（已入 `gate`）在应用内起随机端口，先抓基线快照 → 制造 500/401/404 → 再抓 → 断言四类序列**相对基线增长**、`route="not_found"` 存在、直方图 `_count` 增长。验收=注释掉那行 `use()` 必红（实测 6 项全红）
+- 教训：① **"有指标"≠"指标对"**——空序列、恒 0、只有一种标签值，都是"看起来正常"的失效形态，只能靠主动制造故障去证伪；② 观测代码要放在**能看见全部流量**的层（中间件/网关），Guard 与路由层的失败在拦截器视野之外；③ 探针若复制被验证的装配，它就是自证，删掉接线照样绿——所以装配必须可复用
+
 **117 契约单测全绿 ≠ 契约接上了线：少了 `ZodValidationPipe` 的 `@Body()` 照样编译过测，脏数据到服务层才炸成 500（2026-10-27 校验接线探针）**
 
 - 症状：无。schema 单测（`schema-sweep` / `validation-messages` / `safe-parse-guard`）证明的是"schema 会拒绝坏数据"，与被 controller 用没用上完全无关。删掉某个 `@Body(new ZodValidationPipe(X))` 里的管道，`pnpm typecheck` 绿、`pnpm lint` 绿、13 个契约套件全绿——CI 一路放行；线上表现是某个字段传错类型时**整页 500 + "系统繁忙"**，而不是"请输入正确的数量"

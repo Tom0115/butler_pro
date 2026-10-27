@@ -23,8 +23,12 @@ import { formatDateTime } from '../utils/date.js';
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
-// 结构化上下文：只放可索引的标量，嵌套对象会被 JSON 序列化但不利于检索
-export type LogContext = Record<string, string | number | boolean | null | undefined>;
+// 结构化上下文：**约定**只放可索引的标量（route/status/durationMs 这类），
+// 嵌套对象虽然能 JSON 序列化但不利于检索。
+// 唯一例外是 `err`：Error 实例会被 emit 抽成顶层 err 字段（name/message/stack），
+// 便于按 err.name 聚合——这正是 500 路径与连接池错误最常见的形状。
+// 因此值的类型必须放宽到 unknown（否则 `{ err }` 这种传法编译不过）。
+export type LogContext = Record<string, unknown>;
 
 interface LogLine {
   ts: string;
@@ -56,13 +60,19 @@ function serialize(line: LogLine): string {
 function emit(
   level: LogLevel,
   msg: string,
-  stackOrCtx?: string | LogContext,
+  stackOrCtx?: string | Error | LogContext,
   maybeCtx?: LogContext,
 ): void {
-  // 兼容旧签名 error(msg, stack) 与新签名 warn(msg, ctx)
+  // 兼容三种调用形态：
+  // - 旧签名 error(msg, stackString)
+  // - 新签名 warn/error(msg, ctx)，ctx 里的 err 字段（Error 实例）会被抽成结构化 err
+  // - 便捷签名 error(msg, errObject)（2026-10-27 补：进程级致命错误/池错误的常见形态）
   let ctx: LogContext | undefined;
   let err: LogLine['err'];
-  if (typeof stackOrCtx === 'string' && stackOrCtx.trim() !== '') {
+  if (stackOrCtx instanceof Error) {
+    err = { name: stackOrCtx.name, message: stackOrCtx.message, stack: stackOrCtx.stack };
+    ctx = maybeCtx;
+  } else if (typeof stackOrCtx === 'string' && stackOrCtx.trim() !== '') {
     // 旧用法传的是 stack 字符串：解析首行作 message，整体进 err.stack
     const firstLine = stackOrCtx.split('\n')[0]?.trim();
     err = { name: 'Error', message: firstLine || msg, stack: stackOrCtx };
@@ -95,7 +105,8 @@ function emit(
 export const logger = {
   info: (msg: string, ctx?: LogContext) => emit('info', msg, ctx),
   warn: (msg: string, ctx?: LogContext | string) => emit('warn', msg, ctx),
-  error: (msg: string, stackOrCtx?: string | LogContext) => emit('error', msg, stackOrCtx),
+  error: (msg: string, stackOrCtx?: string | Error | LogContext) =>
+    emit('error', msg, stackOrCtx),
 };
 
 // 便于单测：把对象序列化成日志行（不写 stdout）

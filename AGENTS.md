@@ -94,31 +94,27 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 122/121/120/119/118 可观测性五坑：Prisma 7 无 `$poolStats`（须自持 `pg.Pool` + 接 `onPoolError`，否则池错误零日志、池告警成死规则）；指标与 requestId 必须是 Express 中间件且**排在 `useBodyParser` 之前**（落在拦截器里 5xx 恒 0、401/403/404 不可见；落在 bodyParser 后则 413/400 无 rid）→ `pnpm probe:metrics` 造 500/401/404/413 断言，挪位或删接线必红；幂等回放 `JSON.parse` 要兜底。**空 `catch {}` 把"没实现"伪装成"没问题"**
 - 109/108 `optional()` 只表示"字段可缺省"不是"可置空" → 可空文本用 `nullableTextField().optional()`（undefined=不改、null=清空，禁 `.default(null)`）；共用原语的错误码按域注入。派生列竞态=事务外读源值+改名只重算"当时已存在"的行 → 读侧 `FOR SHARE` 与写侧 `FOR UPDATE` 互斥；N 行重算用单条 `UPDATE ... FROM (VALUES ...)`，禁 `Promise.all(map(updateMany))`（单连接无并行，撞 5s P2028）
 - 106 「去符号」用替换实现时零宽字符变空格拆词（脏名字搜不到）→ 剥除类规则先于替换类规则执行（normalize 先 stripInvisible 再白名单替换）；"天然免疫"要拿词中间输入实证
-- 104/116 zod 契约层两条：refine 前道失败不短路 → `dec()` 等会抛的判定裸进 refine 会把 VALIDATION_FAILED 炸成 500（catch 兜 false + 回归测试锁 safeParse 不抛）；数组入参只写 `.min(1)` 等于把单请求体量交给 2MB body 与 DB 超时裁决（几千行撞 45s 整单回滚，报"系统繁忙"）→ 每个 `z.array` 入参都必须有 `.max()`，值走 `ORDER_ITEMS_MAX`/`STOCKTAKE_SAVE_MAX` 常量
+- 104/116 zod 两条：refine 前道失败不短路 → `dec()` 等会抛的判定裸进 refine 会把 VALIDATION_FAILED 炸成 500（catch 兜 false；**zod 4.5.4 的 safeParse 不吞 refine 抛错**，管道另需 try/catch 兜，坑 121）；数组入参只写 `.min(1)` 等于把体量交给 2MB body 与 DB 超时裁决（几千行撞 45s 整单回滚）→ 每个 `z.array` 必须有 `.max()`，走 `ORDER_ITEMS_MAX`/`STOCKTAKE_SAVE_MAX`
 - 98 手写迁移建完表必须**反向补 schema 模型**（schema 是声明式目标态，库里多出来的对象 `migrate dev` 会 DROP）→ 用 `migrate diff --from-config-datasource --to-schema` 验漂移为 0；残留的 trgm DROP 是坑 61 已知误报
 - 97 备份「魔数对」≠「能恢复」：`pnpm drill:backup` 真恢复一次（行数+金额合计逐项比对+对账十式），建议每月跑；Node 里重定向用 `openSync` fd 传 stdio，别用 bash -c（Windows WSL relay）/cmd /c（盘符路径报错）
 - 96 「本地能跑」≠「能部署」：client/Dockerfile 曾整个缺失 + 漏 tsconfig.base.json + 漏 prisma generate + .dockerignore 误排 generated → 生产镜像从未构建成功。`pnpm check:deploy`（13 项断言）挂 lint + CI 跑两个 docker build
 - 95 页面禁浮点金额算术（`Number(x).toFixed(2)` / `Math.round(n*100)/100`）：落库有服务端重算所以一直对，但预览与单据差一分 → 一律走 utils/money，check-design-tokens 规则十一自动拦
 - 94 同一业务规则写两份必漂移（前端镜像层 vs 内核）：抄时一致≠以后一致 → 加跨包随机对拍测试锁"该一致处一致"，并单独锁有意的宽松差异；`instanceof` 判 Decimal 实例在各 clone 间恒真，已两处改 constructor
 - 93 对账脚本禁用 psql 退出码判定（查询成功即 0，差异是结果不是错误）→ 判定写在生成 SQL 的 DO 块里 `RAISE EXCEPTION`；恒等式只定义一处（CHECKS → emit → check 防漂移），检查器不能有两份手写
-- 92 盘点确认「读账面→changeStock」中间有并发窗口（读快照、算差值、写回必须同一把锁内，否则差值把过期读数固化成增量）
-- 91 行锁保护不了不存在的行：「查不到就 create」并发撞唯一键 → 先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`；「全局唯一」类规则交给 DB 部分唯一索引 + guardDb
-- 90 多态外键（biz_type + biz_id）的 type 必须足以单值确定目标表：裸 `reverse` 代表三种来源 → 流水串到无关单据（进货冲正显示销售单号）。拆叶子值 + 数据迁移回填，不靠运行时按 remark 猜
-- 89 `dec()` 放行外部 Decimal 实例会继承其 precision（Prisma = 20）→ 必须 `constructor === MoneyDecimal` 判定后归一（`instanceof` 在 decimal.js 各 clone 间恒真，等于没判）
+- 92/91 并发锁两条：盘点「读账面→changeStock」中间有窗口（读快照、算差值、写回必须同一把锁内，否则差值把过期读数固化成增量）；行锁保护不了不存在的行——「查不到就 create」并发撞唯一键 → 先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`，「全局唯一」交给 DB 部分唯一索引 + guardDb
+- 90/87 外键两条：多态外键（biz_type + biz_id）的 type 必须足以单值确定目标表——裸 `reverse` 代表三种来源 → 流水串到无关单据（进货冲正显示销售单号），拆叶子值 + 数据迁移回填；删客户抹掉赊账应收（`customer_id` SET NULL 让单据脱离全部余额聚合）→ 改 RESTRICT + 删除前预检销售/退货/收款/期初四类引用。余额/库存由他表推导的实体，外键都该 RESTRICT
+- 89/85/84 金额内核三条：`dec()` 放行外部 Decimal 实例会继承其 precision（Prisma = 20）→ 必须 `constructor === MoneyDecimal` 判定后归一（`instanceof` 在 decimal.js 各 clone 间恒真，等于没判）；`round2` 带 DB 位宽语义（内含 guard2）只配金额，比率/百分数用 `toDecimalPlaces`；`dec(0)` 传 number 会抛（全域禁 number），兜底常量用 `dec('0')`
 - 88 报表销售额禁用 `Σ(total_amount − tax_total)`（折前税 vs 折后净额不同基，有优惠即错、全免单出负值炸页面）→ 聚合复用 `invoiceReference`；维度汇总必须能互相对账（自定义行 LEFT JOIN、单数 COUNT DISTINCT、金额按数值排序）
-- 87 删客户抹掉赊账应收：`customer_id` 外键 SET NULL 会让单据脱离全部余额聚合 → 改 RESTRICT + 删除前预检销售/退货/收款/期初四类引用；余额/库存由他表推导的实体，外键都该 RESTRICT
-- 86 幂等占位是租约不是墓碑：业务失败必须删 pending（否则一次校验错把提交意图钉死 24h，超退确认同键重提必挂）→ 成功回填 completed、异常 `catchError` 释放
-- 85/84 金额内核两处误用：`round2` 带 DB 位宽语义（内含 guard2）只配金额，比率/百分数用 `toDecimalPlaces`；`dec(0)` 传 number 会抛（全域禁 number），兜底常量用 `dec('0')`
+- 86 幂等占位是租约不是墓碑：业务失败必须删 pending（否则一次校验错把提交意图钉死 24h，超退确认同键重提必挂）→ 成功回填 completed、异常 `catchError` 释放；scope 必须含 userId（漏了则跨用户互串响应体）、回放 `JSON.parse` 要兜底（脏数据即删行放行，不能 500）
 - 83 单号「MAX+1 + 撞了重试」= 把冲突留给运行时（50 并发重试 247 次、46/50）→ 正解是计数器表原子取号（`ON CONFLICT DO UPDATE RETURNING`）；取号**必须在业务事务外**（否则行锁持到 commit、同天开单串行化近 20 倍），代价是允许跳号
-- 82 「防重复提交」只靠前端置灰=体验层概率防重，不是契约保证（绕过 UI/响应丢失重试必产生双单）→ 服务端 `X-Idempotency-Key` + `(scope,key)` 原子占位（Guard 非 Interceptor、`ON CONFLICT DO NOTHING` 非先查后插）
-- 81 限流/配额/计数状态放内存 → 重启清零、多实例各算各的；落库且 `increment` 用单条原子 SQL（读-改-写并发丢计数=悄悄放宽阈值）
+- 82/81 防重与计数都必须落库原子化：「防重复提交」只靠前端置灰=体验层概率防重，不是契约保证（绕过 UI/响应丢失重试必产生双单）→ 服务端 `X-Idempotency-Key` + `(scope,key)` 原子占位（Guard 非 Interceptor、`ON CONFLICT DO NOTHING` 非先查后插）；限流/配额/计数状态放内存 → 重启清零、多实例各算各的，落库且 `increment` 用单条原子 SQL（读-改-写并发丢计数=悄悄放宽阈值）
 - 79 只增表的"数据库层不可篡改"：superuser 与**表属主**都绕过 ACL（REVOKE 后 has_table_privilege 仍 true）→ 唯一有效形态是应用用**非属主普通角色**连接；验证要用真实 DELETE 试权限，不信 has_table_privilege
 - 77 框架默认与业务契约的隐含假设打架（body 默认 100KB vs 导入契约 1000 行）→ 批量端点先对齐两侧上限；非 HttpException 的 HTTP 风格错误（http-errors 的 413）按 `status` 属性识别，不按类型
 - 78 安全头两侧都要配：只加 NestJS 时生产页面（nginx 直接托管）仍裸奔；且 HTTP 站点发 CSP `upgrade-insecure-requests`/HSTS 会让子资源被升级到不存在的 https:// → 按 `HTTPS_ENABLED` 分流
-- 76/74 时刻列与并发令牌：同一事务多列取时点须同源；乐观锁令牌禁用秒级 `updated_at` 渲染串，用 `version` 整型 + CAS
-- 75 日期入参只校验字形不校验日历 → `'2026-02-31'` 在 JS 里宽松进位成 3/3（静默改日）、raw SQL 里 500；新端点直接用 `dateString`（已含日历 refine）
+- 76/74/75 时间与令牌三条：同一事务多列取时点须同源；乐观锁令牌禁用秒级 `updated_at` 渲染串，用 `version` 整型 + CAS；日期入参只校验字形不校验日历 → `'2026-02-31'` 在 JS 里宽松进位成 3/3（静默改日）、raw SQL 里 500，新端点直接用 `dateString`（已含日历 refine）
 - 73 Prisma Date 参数是不带偏移的 UTC 墙钟文本，timestamptz 列按会话时区解释（非 UTC 即错 8h）→ 会话时区三层钉死（compose command / 连接参数 options / 启动断言非 UTC 拒启）；raw SQL 用 ISO 带 Z 串 + ::timestamptz、禁 ::timestamp；ALTER timestamp→timestamptz 必带 USING AT TIME ZONE 'UTC'
 - 64 可负字段误配非负 canonical 校验（金额/数量同理）→ 一条负值记录让整个列表 zod parse 失败静默空表（只炸读端）→ 金额用 signedMoneySchema/DtoSchema、数量用 quantitySchema/DtoSchema
 - ㊻㊸ 聚合与 raw SQL 两条：订单级金额与明细 join 聚合会扇出重复计数 → 两类聚合各用标量子查询分开；PG VALUES 列别名禁类型标注 → cast 只能写每行元组内（preview/execute 分路径各自真发一次）

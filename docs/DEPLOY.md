@@ -11,6 +11,7 @@
    - `BUTLER_APP_PASSWORD` / `BUTLER_MIGRATE_PASSWORD`：两个强口令（应用账号 / 迁移账号）
    - `JWT_SECRET`：随机 ≥16 字符（如 `openssl rand -hex 32`）
    - `HTTPS_ENABLED`：内网 HTTP 部署保持 `false`
+   - `DB_POOL_MAX`：连接池上限，默认 `10` 通常够用；上调时记住**总连接数 = 本值 × server 实例数**，须低于 PG 的 `max_connections` 减运维预留（默认 100）
 2. **构建并启动**：`docker compose up -d --build`
    - server 容器启动时**先用超级用户跑 `prisma migrate deploy`**（建全部表，并创建
      `butler_app` / `butler_migrate` 两个业务角色），再校验业务账号连接、最后启动应用。

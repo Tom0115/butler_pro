@@ -1,5 +1,6 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { Pool } from 'pg';
 import { PrismaClient } from '../../generated/prisma-client/client.js';
 import { logger } from '../../common/logger/index.js';
 
@@ -27,20 +28,64 @@ import { logger } from '../../common/logger/index.js';
  * - `idle_in_transaction_session_timeout=60s`：事务内空闲上限。代码里的事务都是
  *   毫秒级完成，60s 空闲只可能是"忘了提交"或连接泄漏，此时让 PG 主动断开比占着更安全。
  * 两者都远大于 Prisma 交互式事务的默认 timeout(5s)，不会误杀正常事务。
+ *
+ * **连接池自持 + 池指标 + 池错误日志（2026-10-27 审计修复）**：
+ * 原实现 `new PrismaPg({ connectionString })` 让 adapter 在内部 `new pg.Pool(...)`，
+ * 应用侧**拿不到池引用**，于是三件本该存在的能力全缺：
+ * 1. `/api/metrics` 的 `butler_db_pool_*` 从未输出（读的是不存在的 `$poolStats`）——
+ *    直接导致 alerts.yml 里 `ButlerDbPoolExhausted` / `ButlerDbPoolNearFull` 是死规则；
+ * 2. 池的 `'error'` 事件（DB 重启/网络闪断/空闲连接被服务端切断）**零日志**：
+ *    adapter 只把它转给 `options.onPoolError`，不传就静默丢弃。这类故障表现为
+ *    "偶发查询失败但重启就好"，没有日志时无从归因；
+ * 3. 上限写死 pg 默认 10，容量只能改代码。
+ *
+ * 现在由本类自己 `new Pool(...)` 再交给 `PrismaPg`（外部池），因此：
+ * - `$poolStats()` 读 `totalCount/idleCount/waitingCount`，真实反映池压；
+ * - `onPoolError` / `onConnectionError` 落结构化 error 日志（带堆栈，便于按指纹聚合）；
+ * - `max` 来自 `DB_POOL_MAX`（configuration.ts 校验 1~100，默认 10）。
+ * **必须传 `disposeExternalPool: true`**：否则 `$disconnect()` 只解绑监听器、
+ * 不 `pool.end()`，进程退出时连接不主动关闭（优雅停机等于没做）。
  */
 @Injectable()
-export class PrismaService
-  extends PrismaClient
-  implements OnModuleDestroy
-{
-  constructor(connectionString: string) {
+export class PrismaService extends PrismaClient implements OnModuleDestroy {
+  private readonly pool: Pool;
+
+  constructor(connectionString: string, poolMax = 10) {
+    const pool = new Pool({
+      connectionString,
+      max: poolMax,
+      options:
+        '-c timezone=UTC -c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000',
+    });
     super({
-      adapter: new PrismaPg({
-        connectionString,
-        options:
-          '-c timezone=UTC -c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000',
+      adapter: new PrismaPg(pool, {
+        // 外部池由本类持有：adapter 释放时必须真的 end()，否则优雅停机不断连接
+        disposeExternalPool: true,
+        // 空闲连接被服务端/网络切断：adapter 自身只 debug 日志，这里必须显式落库外日志
+        onPoolError: (err) => {
+          logger.error('数据库连接池错误（空闲连接被中断，Prisma 会在下次查询时重连）', {
+            err,
+          });
+        },
+        onConnectionError: (err) => {
+          logger.error('数据库连接错误（连接已不可用）', { err });
+        },
       }),
     });
+    this.pool = pool;
+  }
+
+  /**
+   * 连接池实时压力（供 /api/metrics 的 gauge 采集）。
+   * waiting > 0 表示有请求在排队等连接——这就是「池要被打满」的最早信号，
+   * alerts.yml 的 ButlerDbPoolExhausted 正是看这个值。
+   */
+  $poolStats(): { total: number; idle: number; waiting: number } {
+    return {
+      total: this.pool.totalCount,
+      idle: this.pool.idleCount,
+      waiting: this.pool.waitingCount,
+    };
   }
 
   // 启动自检：会话时区必须是 UTC，否则 fail-fast（静默偏移比启动失败危险得多）
@@ -67,11 +112,12 @@ export class PrismaService
       );
     }
     logger.info(
-      `DB session timezone = ${tz}；statement_timeout = ${stmt}；idle_in_transaction = ${idle}`,
+      `DB session timezone = ${tz}；statement_timeout = ${stmt}；idle_in_transaction = ${idle}；pool max = ${this.pool.options.max ?? 'default'}`,
     );
   }
 
   async onModuleDestroy() {
+    // disposeExternalPool: true → adapter 在这里对自建池执行 pool.end()
     await this.$disconnect();
   }
 }
