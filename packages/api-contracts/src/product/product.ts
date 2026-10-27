@@ -121,8 +121,9 @@ export type ProductDuplicateCheckResult = z.infer<typeof ProductDuplicateCheckRe
 
 // ---------------- 保存 ----------------
 
-// 基础对象不带 refine（zod v4 禁止对含 refinement 的 schema 做 omit/extend），
-// min<=max 校验通过 minMaxRefine 在各最终 schema 上统一追加
+// 基础对象不带 refine：含 refinement 的 object schema 上 .omit()/.pick()/.partial()/.merge()
+// 与「覆盖已有键的 .extend()」都会在**运行期**抛错（类型层放行，坑 ⑧）；加新键的 extend 与
+// .safeExtend() 不受影响。min<=max 校验通过 minMaxRefine 在各最终 schema 上统一追加
 
 // 别名条目与数组护栏只此一份：保存（default []）与编辑差量（optional）共用同一实例；
 // 条目先卫生（剥不可见字符 + trim）再校验（text-field 同一字符集）

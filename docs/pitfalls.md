@@ -795,12 +795,15 @@
 - 处置：其他端点返回补占位值；**教训：改动共用响应 Schema 的字段后，必须 grep 该 Schema 的全部引用端点逐一核对返回体**（`grep -rn "SalesOrderDtoSchema" packages/api-contracts/src`），不能只改一个
 - 预防：共用 DTO 的可选聚合字段一律声明为 `.optional()` 或 `.default(占位)`，让缺失天然合法
 
-**⑧ zod v4 禁止对含 refinement 的 schema 做 omit/extend（已发生 1 次，server 启动即崩）**
+**⑧ 含 refinement 的 object schema 上 omit/pick/partial/merge 与「覆盖键的 extend」运行期抛错（已发生 1 次，server 启动即崩；2026-10-27 实测修正口径）**
 
 - 症状：`pnpm typecheck` 全绿但 server 启动即崩：`.omit() cannot be used on object schemas containing refinements`
-- 根因：zod v4 中 `.refine()` 返回的不是 ZodObject，对其调用 `.omit()/.extend()` 运行时抛错——类型层查不出来，只有真跑才暴露
-- 处置：契约里把基础字段定义为不带 refine 的 Base schema，omit/extend 在 Base 上做，refine 统一追加在各最终 schema 上（见 product.ts 的 ProductSaveBaseSchema + minMaxRefine）
-- 教训：契约新增带 refine 的 schema 后，必须实际启动一次 server 验证，不能只看 typecheck
+- 根因：**zod 的 `refine()` 刻意声明返回 `this`**（`zod/v4/classic/schemas.d.ts:39`），运行期返回的也确实是 ZodObject（`instanceof z.ZodObject === true`、`constructor.name === 'ZodObject'`）——正因为它看起来、声明上都是那个对象，类型层才放行，只有真跑才炸。守卫在 `zod/v4/core/util.js`：`:347` pick / `:373` omit / `:404` extend 覆盖键 / `:435` merge / `:455` partial
+- 精确边界（2026-10-27 逐方法实测，此前本条与 AGENTS 索引都记错了）：
+  - **抛错**：`.omit()` `.pick()` `.partial()` `.merge()`，以及 **`.extend()` 覆盖已有键**（消息里点名 `Use .safeExtend() instead.`）
+  - **正常且 check 存活**：`.extend()` **添加新键**、`.safeExtend()`（加新键或覆盖键均可）、`.required()` `.catchall()` `.strict()` `.strip()` `.clone()` `.check(另一个)`
+- 处置：契约里把基础字段定义为不带 refine 的 Base schema，omit/extend 在 Base 上做，refine 统一追加在各最终 schema 上（见 product.ts 的 ProductSaveBaseSchema + minMaxRefine）。需要覆盖已有键时用 `.safeExtend()`
+- 教训：① 契约新增带 refine 的 schema 后，必须实际启动一次 server（或跑一次 `probe:validation`），不能只看 typecheck；② **「禁 extend」是错的**——`ProductUpdateSchema` / `ProductCreateSchema` 正是靠"加新键的 extend"组合出来的，把这条当铁律会让人无谓地放弃可用手段；③ 记录这类"类型层放行/运行期才炸"的边界时，必须逐方法实测而不是笼统禁一个方法族
 
 **③ 契约包循环依赖（已发生 1 次，规则已写入 structure.md）**
 
