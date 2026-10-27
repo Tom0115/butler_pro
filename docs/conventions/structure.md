@@ -43,6 +43,7 @@ pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复
 pnpm probe:ratelimit    # 真库登录限流：跨连接共享 + 并发不丢计数 + 窗口重置（坑 81）
 pnpm probe:idempotency  # 真库幂等键：并发原子占位 + 响应回放 + scope 隔离（坑 82）
 pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft 由 DB 互斥 + A1 恒等（坑 91）
+pnpm probe:stocktake    # 真库盘点批量：400 行一次提交 < 1500ms + A1 恒等 + 流水链无尾差 + 边际成本 ≤2ms/行（坑 125）
 pnpm probe:validation   # 契约接线：逐端点投毒，断言 200 + VALIDATION_FAILED + 中文文案 + details 定位（坑 117）
 pnpm probe:metrics      # 告警接线：应用内造 500/401/404/413/400，断言 5xx/池指标真会动、413/400 带 rid（坑 118/122）
 pnpm reconcile          # 真库对账十式：有差异即非 0 退出（金额正确性门禁）
@@ -52,7 +53,7 @@ pnpm drill:backup       # 备份恢复演练：真 dump→临时库 restore→�
 pnpm check:deploy       # 部署产物结构自检（13 项：Dockerfile/tsconfig/generate/非root/端口…，坑 96）
 pnpm gate               # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
                         #            → test:packages → test:client → test:tz → reconcile:check
-                        #            → 上述 9 个探针 → drill:backup → reconcile（推库前必跑）
+                        #            → 上述 10 个探针 → drill:backup → reconcile（推库前必跑）
 ```
 
 ### 可观测性（profile 隔离，默认不启动）

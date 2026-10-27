@@ -60,11 +60,9 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 69 视觉护栏跨跑 37-44px「弧边/线交」噪声=Chromium 局部光栅（单通道差 1、逐字节恒不等，肉眼不可见）→ launchOptions 加 --disable-partial-raster（--num-raster-threads=1 无效）
 - 67 Tailwind v4 扫描器把注释里的「类名形态字面量」也编译成真工具类（产物凭空多规则、模板里搜不到）→ 注释里并列类名用「与」分隔；等价重构验收要 A/B 产物字节比对
 - 61 prisma migrate diff 把 schema 外手工建的索引当漂移要 DROP（trgm GIN 来自 raw SQL 迁移，deploy 即废全文检索）→ 迁移先 --create-only 人工审查 SQL 再 deploy
-- 58 vite 长跑实例删除源文件后解析缓存咬旧路径 → 404 白屏（白屏无 JS 报错先查网络层，重启 client dev 即愈）
-- 52 视觉模型核验有附和性假阳性（Vite 增量漏更致半旧半新）→ 可量化断言一律 evaluate 实测，视觉模型只判观感
-- ㊽/㊷ pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证
-- ㊺111① 「改了没生效」三型：prisma generate 后 watch 漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR（全量 nest build + 真内容变更触发重启）；重建 workspace 依赖包后 tsc 仍报"无导出成员" → 删下游 `dist/.tsbuildinfo`（`--noEmit` 也落盘，跨包产物替换不在失效条件内）；Vite watch 损坏 → 先重启再排查，轻症 mtime touch 免重启。nest watch 长跑另会吐幽灵 TS2305（tsc --noEmit 当场证伪）且重启路径 taskkill 扑空即自杀（pnpm dev 整组退、vite 孤儿占 5700）→ 重启即愈，先杀 5700 孤儿防端口漂移
-- ㉒ 自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
+- 58/52 vite 长跑实例删源文件后解析缓存咬旧路径 → 404 白屏（白屏无 JS 报错先查网络层，重启 client dev 即愈）；视觉模型核验有附和性假阳性（增量漏更致半旧半新）→ 可量化断言一律 evaluate 实测，视觉模型只判观感
+- ㊽/㊷/㉒ 改文件与自动化四坑：pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证。自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
+- ㊺111① 「改了没生效」三型：prisma generate 后 watch 漏编 generated → dist 新旧混杂写 SYSTEM_ERROR（全量 nest build + 真内容变更重启）；重建依赖包后 tsc 仍报"无导出成员" → 删下游 `dist/.tsbuildinfo`；Vite watch 损坏 → 先重启再说，轻症 mtime touch。nest watch 另会吐幽灵 TS2305 且重启路径 taskkill 扑空即自杀（vite 孤儿占 5700）→ 重启即愈
 - 115 pnpm 10/11 的 overrides 只读 pnpm-workspace.yaml（package.json 的 `pnpm` 字段是死配置、静默无效）→ 钉版/替换一律写 workspace yaml 顶层 `overrides:`，生效以 lockfile 出现 `overrides:` 键为准（zod 4.5.4 已钉：三包版本漂移裂成双实例会让 z.config 词条静默失效）
 - 117 契约单测全绿 ≠ 契约接上了线：删掉 `@Body()` 的 `ZodValidationPipe` 照样编译过测，脏数据到服务层才炸 500 → `pnpm probe:validation` 走 HTTP 逐端点投毒，断言 200+VALIDATION_FAILED+中文+details 字段定位，已入 `gate`；验收=删任意管道必红。探针起 Nest 必须 `nest build` 后 import `dist/`（tsx 不写 emitDecoratorMetadata）；判词条先剥 `字段: ` 前缀（`expectedVersion` 含 expected）
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
@@ -94,7 +92,8 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
-- 122/121/120/119/118 可观测性五坑：Prisma 7 无 `$poolStats`（须自持 `pg.Pool` + 接 `onPoolError`，否则池错误零日志、池告警成死规则）；指标与 requestId 必须是 Express 中间件且**排在 `useBodyParser` 之前**（落在拦截器里 5xx 恒 0、401/403/404 不可见；落在 bodyParser 后则 413/400 无 rid）→ `pnpm probe:metrics` 造 500/401/404/413 断言，挪位或删接线必红；幂等回放 `JSON.parse` 要兜底。**空 `catch {}` 把"没实现"伪装成"没问题"**
+- 125/123 批量写入与锁序：改 N 行前先算「N 取契约上限时事务跑多久」——逐行发 SQL 约 3~9ms/行，`STOCKTAKE_SAVE_MAX=5000` 必撞 Prisma 交互事务默认 5s（P2028）→ 正解 `lockStockRows`（一条 `IN (...) ORDER BY id FOR UPDATE` 锁全量）+ 单条 `UPDATE ... FROM (VALUES)` 写回 + 单条 `INSERT ... VALUES` 写流水，语句数与行数无关；**同类资源锁序全仓一个口径**。判据 `pnpm probe:stocktake`（看边际 ms/行）
+- 124/122/121/120/119/118 可观测性六坑：并发冲突码是 **P2034（ORM）/P2010（raw）**，不映射就落 500「系统繁忙」——可重试错误给 200+业务码；Prisma 7 无 `$poolStats`（须自持 `pg.Pool` + 接 `onPoolError`）；指标与 requestId 必须是 Express 中间件且**排在 `useBodyParser` 之前**（否则 5xx 恒 0、401/403/404 不可见）→ `pnpm probe:metrics` 造故障断言。**空 `catch {}` 把"没实现"伪装成"没问题"**
 - 109/108 `optional()` 只表示"字段可缺省"不是"可置空" → 可空文本用 `nullableTextField().optional()`（undefined=不改、null=清空，禁 `.default(null)`）；共用原语的错误码按域注入。派生列竞态=事务外读源值+改名只重算"当时已存在"的行 → 读侧 `FOR SHARE` 与写侧 `FOR UPDATE` 互斥；N 行重算用单条 `UPDATE ... FROM (VALUES ...)`，禁 `Promise.all(map(updateMany))`（单连接无并行，撞 5s P2028）
 - 106 「去符号」用替换实现时零宽字符变空格拆词（脏名字搜不到）→ 剥除类规则先于替换类规则执行（normalize 先 stripInvisible 再白名单替换）；"天然免疫"要拿词中间输入实证
 - 104/116 zod 两条：refine 前道失败不短路 → `dec()` 等会抛的判定裸进 refine 会把 VALIDATION_FAILED 炸成 500（catch 兜 false；**zod 4.5.4 的 safeParse 不吞 refine 抛错**，管道另需 try/catch 兜，坑 121）；数组入参只写 `.min(1)` 等于把体量交给 2MB body 与 DB 超时裁决（几千行撞 45s 整单回滚）→ 每个 `z.array` 必须有 `.max()`，走 `ORDER_ITEMS_MAX`/`STOCKTAKE_SAVE_MAX`

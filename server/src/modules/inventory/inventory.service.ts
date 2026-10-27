@@ -97,6 +97,127 @@ export class InventoryService {
     return { afterQty: qtyText(after) };
   }
 
+  /**
+   * 批量库存变更（2026-10-27）：语义与 changeStock 完全等价（锁内读账面 → 锁内算 after →
+   * 锁内写回 + 写流水，A1 恒等式不变），但把「每商品 4 条语句」压成「固定 4 条语句」。
+   *
+   * 为什么需要：盘点确认是唯一会一次改上千行的业务。逐行调用 changeStock 时每行约 3~9ms
+   * （实测：300 行 2839ms、1200 行撞 Prisma 交互事务默认 5s → P2028 回滚），
+   * 商品上千的商家必然盘不完就超时。批量后耗时与行数基本无关。
+   *
+   * 加锁顺序：product_id 升序——与采购/销售退货/盘点确认同一口径（防成环死锁）。
+   * 同商品多笔变更会合并成一条净额流水；盘点场景每商品至多一行，无差异。
+   */
+  async changeStockBatch(tx: Tx, inputs: ReadonlyArray<StockChangeInput>): Promise<void> {
+    if (inputs.length === 0) return;
+
+    // 1) 同商品多笔合并成净额（锁与流水都只按商品一条）
+    const merged = new Map<
+      string,
+      {
+        changeQty: Decimal;
+        bizType: string;
+        bizId: bigint | null;
+        operatorId: bigint | null;
+        remark: string | null;
+      }
+    >();
+    for (const input of inputs) {
+      const key = String(input.productId);
+      const prev = merged.get(key);
+      merged.set(key, {
+        changeQty: prev ? add(prev.changeQty, input.changeQty) : dec(input.changeQty),
+        bizType: input.bizType,
+        bizId: input.bizId != null ? BigInt(input.bizId) : null,
+        operatorId: input.operatorId != null ? BigInt(input.operatorId) : null,
+        remark: input.remark ?? null,
+      });
+    }
+    const productIds = [...merged.keys()]
+      .map((k) => BigInt(k))
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+    // 2) 缺行补齐——与 changeStock 同款 ON CONFLICT DO NOTHING（行锁锁不到不存在的行）
+    const idValues = Prisma.join(productIds.map((id) => Prisma.sql`(${id}::bigint)`));
+    await tx.$executeRaw`
+      INSERT INTO inventories (product_id, qty, updated_at)
+      SELECT v.product_id, 0, now() FROM (VALUES ${idValues}) AS v(product_id)
+      ON CONFLICT (product_id) DO NOTHING
+    `;
+
+    // 3) 一次锁住全部目标行（ORDER BY product_id 固化锁序）
+    const idList = Prisma.join(productIds.map((id) => Prisma.sql`${id}::bigint`));
+    const rows = await tx.$queryRaw<Array<{ id: bigint; product_id: bigint; qty: string }>>`
+      SELECT id, product_id, qty::text AS qty FROM inventories
+      WHERE product_id IN (${idList})
+      ORDER BY product_id
+      FOR UPDATE
+    `;
+    if (rows.length !== productIds.length) {
+      // 补齐后行数必须一致；少行说明商品被并发删除，显式失败而不是静默少调
+      throw new Error(`库存行缺失：期望 ${productIds.length} 行，实际锁定 ${rows.length} 行`);
+    }
+
+    // 4) 锁内推导 after_qty（Decimal 运算、零往返），负数照记（负库存放开）
+    const updates = rows.map((row) => {
+      const entry = merged.get(String(row.product_id))!;
+      return {
+        id: row.id,
+        productId: row.product_id,
+        changeQty: qtyText(entry.changeQty),
+        afterQty: qtyText(add(dec(row.qty), entry.changeQty)),
+        bizType: entry.bizType,
+        bizId: entry.bizId,
+        operatorId: entry.operatorId,
+        remark: entry.remark,
+      };
+    });
+
+    // 5) 一条语句写回全部库存行（raw 不会触发 @updatedAt，必须自己设 updated_at）
+    const qtyValues = Prisma.join(
+      updates.map((u) => Prisma.sql`(${u.id}::bigint, ${u.afterQty}::numeric)`),
+    );
+    await tx.$executeRaw`
+      UPDATE inventories AS i SET qty = v.qty, updated_at = now()
+      FROM (VALUES ${qtyValues}) AS v(id, qty)
+      WHERE i.id = v.id
+    `;
+
+    // 6) 一条语句写全部流水（inventory_records 只增不改，规则 B4）
+    //    坑㊸：PG 的 VALUES 列别名不接受类型标注，cast 只能写在每行元组内
+    const nullableBigint = (v: bigint | null) => (v === null ? Prisma.sql`NULL::bigint` : Prisma.sql`${v}::bigint`);
+    const recordValues = Prisma.join(
+      updates.map(
+        (u) =>
+          Prisma.sql`(${u.productId}::bigint, ${u.changeQty}::numeric, ${u.afterQty}::numeric, ${u.bizType}::varchar, ${nullableBigint(u.bizId)}, ${nullableBigint(u.operatorId)}, ${u.remark}::varchar)`,
+      ),
+    );
+    await tx.$executeRaw`
+      INSERT INTO inventory_records (product_id, change_qty, after_qty, biz_type, biz_id, operator_id, remark)
+      VALUES ${recordValues}
+    `;
+  }
+
+  /**
+   * 批量锁定并读取账面数（2026-10-27）：盘点确认需要「先按 id 序锁全部目标行、再在内存里
+   * 算差异」，逐行 FOR UPDATE 会让锁的出现顺序跟着数据走。返回 product_id → qty 文本。
+   * 只锁已存在的行；未建库存行的商品不出现在结果里（调用方按 0 处理）。
+   */
+  async lockStockRows(tx: Tx, productIds: ReadonlyArray<number>): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    if (productIds.length === 0) return result;
+    const ids = [...new Set(productIds)].map((id) => BigInt(id)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const idList = Prisma.join(ids.map((id) => Prisma.sql`${id}::bigint`));
+    const rows = await tx.$queryRaw<Array<{ product_id: bigint; qty: string }>>`
+      SELECT product_id, qty::text AS qty FROM inventories
+      WHERE product_id IN (${idList})
+      ORDER BY product_id
+      FOR UPDATE
+    `;
+    for (const row of rows) result.set(String(row.product_id), row.qty);
+    return result;
+  }
+
   // 期初入库：商品建档时随建档事务一次性写入
   async initStock(
     tx: Tx,

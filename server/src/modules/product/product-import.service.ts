@@ -51,6 +51,8 @@ export class ProductImportService {
     }>,
     operator: JwtUserPayload,
     ip: string,
+    // 疑似重复确认放行（契约 ProductImportSchema.confirmed，默认 false = 硬拦）
+    confirmed = false,
   ) {
     // 预加载解析字典（分类两级全量 / 单位与品牌带状态——停用档案不可新建引用），避免逐行查库
     const [categories, units, brands] = await Promise.all([
@@ -178,8 +180,12 @@ export class ProductImportService {
         usedCodes.add(code);
 
         // 5. 防重（与建档防重强提示同口径）
+        // 2026-10-27：手工建档在 confirmed=true 时放行疑似重复（需求 3.1 是「强提示 +
+        // 人工确认」，不是禁止），导入这边原本无条件硬拦——两处口径不一致，用户确认后
+        // 仍无法导入同名同规格商品。现在 confirmed 透传到行级判定；编码冲突、档案停用
+        // 等结构性错误不受影响（那些不是"疑似"）。
         const spec = r.spec.trim() || null;
-        if (existingKeys.has(dupKeyOf(r.name.trim(), spec, brandName))) {
+        if (!confirmed && existingKeys.has(dupKeyOf(r.name.trim(), spec, brandName))) {
           throw new Error(`已存在高度疑似重复的商品（名称+规格+品牌相同）`);
         }
 

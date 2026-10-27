@@ -191,6 +191,6 @@ export class ProductController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<ProductImportResult> {
-    return this.productImport.import(dto.rows, operator, req.ip ?? '');
+    return this.productImport.import(dto.rows, operator, req.ip ?? '', dto.confirmed);
   }
 }

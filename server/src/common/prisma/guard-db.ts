@@ -1,7 +1,8 @@
 import type { ErrorCode } from '@butler/api-contracts';
+import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger';
-import { isPrismaKnownError, PRISMA_CODES } from './prisma-codes.js';
+import { isConcurrencyConflict, isPrismaKnownError, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {
   // 唯一索引冲突（P2002）→ 映射为业务错误
@@ -10,6 +11,9 @@ export interface DbGuardMap {
   notFound?: { code: ErrorCode; message: string };
   // 外键约束冲突（P2003，如"有子分类/被商品引用仍要删除"）→ 映射为业务错误
   fk?: { code: ErrorCode; message: string };
+  // 并发写冲突（P2034 死锁/序列化失败，或 raw 侧 P2010 同因）→ 默认映射为
+  // 「请稍后重试」的数据冲突；调用方要给更具体文案时可覆盖
+  writeConflict?: { code: ErrorCode; message: string };
   // 操作上下文标签，进 warn 日志定位调用方（如 'brandUpdate'）
   context?: string;
 }
@@ -42,6 +46,17 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
     if (on.fk && isPrismaKnownError(e, PRISMA_CODES.FK)) {
       logger.warn(`${tag}外键约束: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(on.fk.code, on.fk.message);
+    }
+    // 并发写冲突（死锁/序列化失败）：不是客户端错误，是「重试即可」的瞬时冲突。
+    // 之前不认这两个码 → 落到全局过滤器末路，用户看到 500「系统繁忙」且日志里
+    // 只有 P2034/P2010，运维无法判断是死锁还是库挂了。
+    if (isConcurrencyConflict(e)) {
+      const mapping = on.writeConflict ?? {
+        code: ERR.SYSTEM.DATA_CONFLICT,
+        message: '数据正被其他操作修改，请稍后重试',
+      };
+      logger.warn(`${tag}并发写冲突: ${e instanceof Error ? e.message : String(e)}`);
+      throw new BizException(mapping.code, mapping.message);
     }
     throw e;
   }

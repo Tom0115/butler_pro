@@ -468,6 +468,30 @@
 
 ## 后端与工程
 
+**125 业务批量写入逐行发 SQL → 撞 Prisma 交互事务默认 5s（P2028），商品上千的店盘点必失败（2026-10-27 业务模块审计）**
+
+- 症状：商品多的商家点「确认盘点」无限转圈后弹「系统繁忙」，换个浏览器、重装、重启都无效；点子集小（几十行）就正常。`error_aggregates` 里能看到 `PrismaClientKnownRequestError` + `A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5003 ms passed`
+- 根因：`stocktake.confirm()` 在**一个**交互事务里对每行明细依次发 `FOR UPDATE` 读账面 → `changeStock`（内部 4 条语句：upsert / FOR UPDATE / update / 写流水）→ `update` 明细，即 **7ms 左右/行**。实测：300 行 2839ms（9.46ms/行）、1200 行必 P2028；最省路径（零差异）也要 3.65ms/行。`saveActual` 同样是每行一条 `updateMany`（约 3ms/行，1700 行即撞 5s）。契约上限 `STOCKTAKE_SAVE_MAX=5000` + `scope:'all'` 把全部启用商品铺成明细，**上限与事务预算差一个量级**。全仓 `$transaction` 无一处传 `timeout`，走 Prisma 默认 5s
+- 处置：新增 `InventoryService.lockStockRows()`（一次 `WHERE product_id IN (...) ORDER BY product_id FOR UPDATE`）与 `changeStockBatch()`（合并同商品净额 → 一条 `INSERT ... ON CONFLICT DO NOTHING` 补行 → 一条 `FOR UPDATE` 锁全量 → 内存算 after → 一条 `UPDATE ... FROM (VALUES)` 写库存 → 一条 `INSERT ... VALUES` 写流水，**固定 6 条语句与行数无关**）；`saveActual` 改单条 `UPDATE ... FROM (VALUES ...)`；`confirm` 先批量锁、再批量写。语义与 `changeStock` 完全等价（锁内读、锁内算、锁内写，A1 恒等式不变），负数照记
+- 判据：`pnpm probe:stocktake`（已入 `gate`）在真库跑 400 行：批量提交 < 1500ms（实测 168–251ms，逐行实现约 3800ms）、A1 恒等式、流水链前值+变动=后值无尾差、同商品 3 笔合并成 1 条净额。**扩展性判据用边际成本**（`(bigMs-smallMs)/(N-smallN)` ≤ 2ms/行），不能用「大/N 倍耗时不超 3 倍」——小样本时 BEGIN/COMMIT 占大头，比值法分不开批量与逐行（首版就是这么误报 FAIL 的）
+- 教训：**契约的 `.max()` 上限必须和事务预算一起算**——`STOCKTAKE_SAVE_MAX=5000` 看着是"防滥用"，实际是把「不可能在 5s 内完成的事」写进了契约。「逐行发语句」这种写法在开发库（几十行）永远看不出问题，只有按真实上限压测才暴露；同理，任何"一次改 N 行"的入口都要问一句"N 取上限时事务要跑多久"
+
+**124 Prisma 的并发冲突（死锁 40P01 / 序列化失败 40001）错误码是 P2034 与 P2010，不在 `PRISMA_CODES` 里 → 落末路 500「系统繁忙」（2026-10-27 业务模块审计）**
+
+- 症状：两人同时操作（或同一人连点）时偶发「系统繁忙，请稍后重试（编号 xxxxxxxx）」，运维按编号翻日志只看到一坨 Prisma 原始错误，不知道是并发冲突；用户重试一次就好，于是被当成"网络卡"
+- 根因：`prisma-codes.ts` 只登记了 `P2002/P2025/P2003` 三码，`guardDb` 与全局过滤器都不认 P2034/P2010 → 走末路 500。实测取证：raw `$queryRaw`/`$executeRaw` 的死锁抛 **`P2010`**（`meta.driverAdapterError.cause.originalCode='40P01'`），ORM 语句（如 `tx.inventory.update`）的死锁抛 **`P2034`**（`meta.modelName` + 同款 `originalCode`）。同一业务事务里两种语句混用，所以**两种码都必须认**
+- 处置：`prisma-codes.ts` 加 `WRITE_CONFLICT:'P2034'`、`RAW_QUERY:'P2010'`、`PG_CONFLICT_CODES={DEADLOCK:'40P01',SERIALIZATION_FAILURE:'40001'}`，导出 `originalSqlState(e)` 与 `isConcurrencyConflict(e)`；`guardDb` 增可选 `writeConflict` 映射（默认 `ERR.SYSTEM.DATA_CONFLICT` +「数据正被其他操作修改，请稍后重试」）；全局过滤器在 Prisma 三分支之后加同一判断。这类错误是**可重试**的，所以给 200 + 业务码（前端直接提示重试），不是 500
+- 判据：`prisma-codes.test.ts` 23 例锁常量与三条取值路径；`guard-db.test.ts` 锁「P2034 默认映射 / P2010 raw 死锁 / 声明覆盖文案 / P2010 非并发原因（42601）原样直通」
+- 教训：**"偶发 500"优先怀疑并发冲突码没映射**——它不是代码 bug，而是错误分类缺失。判断依据很便宜：看 `meta.driverAdapterError.cause.originalCode` 有没有值；有 40P01/40001 就是并发，重试即可
+
+**123 销售出库按用户录入顺序加库存行锁 → 可与采购/退货成环死锁（2026-10-27 业务模块审计）**
+
+- 症状：极低频（两人同时开单/一人开单另一人退货）出现 `deadlock detected`，一个事务被 PostgreSQL 杀掉，另一个成功；用户看到「系统繁忙」。日志里 `code=40P01`
+- 根因：库存按商品行存，改动前必须 `SELECT ... FOR UPDATE` 锁行。采购（`purchase.service.ts`）、销售退货（`sale-return.service.ts`）都对商品 id **升序**加锁并注释了防死锁，唯独 `sale-outbound.service.ts` 的 `outbound()` 是 `for (const l of lines)` 按录入顺序锁——A 单先锁 p1 再锁 p2，B 单先锁 p2 再锁 p1，互相等对方释放即成环。实测两个连接反向锁：1016ms 后 PostgreSQL 杀掉一个抛 40P01
+- 处置：`outbound()` 先 `lines.filter(...).sort((a,b) => a.productId - b.productId)`（作用在副本上，不改调用方数组）再逐行 `changeStock`；盘点确认则走 `changeStockBatch`/`lockStockRows`，其 `ORDER BY product_id` 一次锁全量，锁序天然固定
+- 判据：`sale-outbound.service.test.ts` 5 例锁「乱序录入 → 按 productId 升序调用、扣负数、bizType/bizId 透传、跳过自定义行、不改调用方数组」
+- 教训：**同一类资源的加锁顺序必须全仓一个口径**，且这个口径要写进文件头注释——本仓采购与退货都有注释，销售出库漏了，说明"注释+约定"防不住新增路径。更好的形态是把"按 id 序锁"封装进 `InventoryService`（`lockStockRows`），让调用方拿不到乱序加锁的机会
+
 **122 requestId / 指标中间件注册在 `useBodyParser` 之后 → 413 与畸形 JSON 既没有 `X-Request-Id` 也不进指标（2026-10-27 基础设施审计）**
 
 - 症状：无告警、无报错。用户报障"导表格没成功"时，让他报 requestId——响应里没有这个头；按时间翻日志也找不到那条请求（`rid` 缺失，日志行照样打印，但无法关联）。指标里同样查不到这次提交：`status="413"` / `status="400"` 两条序列一条都没有，`ButlerHighErrorRate` 因此对"解析阶段失败"完全失明

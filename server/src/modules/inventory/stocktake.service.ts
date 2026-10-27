@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type Decimal from 'decimal.js';
 import {
   ERR,
   INVENTORY_BIZ_TYPES,
@@ -7,11 +8,13 @@ import {
   PRODUCT_STATUS,
 } from '@butler/api-contracts';
 import type {
+  InventoryBizType,
   StocktakeCancelDto,
   StocktakeConfirmDto,
   StocktakeCreateDto,
   StocktakeSaveActualDto,
 } from '@butler/api-contracts';
+import { Prisma } from '../../generated/prisma-client/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -199,31 +202,50 @@ export class StocktakeService {
 
   // 保存实盘数（draft，可多次覆盖保存）
   async saveActual(dto: StocktakeSaveActualDto, operator: JwtUserPayload, ip: string) {
-    await this.prisma.$transaction(async (tx) => {
-      const st = await tx.stocktaking.findUnique({
-        where: { id: BigInt(dto.id) },
-        select: { status: true },
-      });
-      if (!st || st.status !== 'draft') {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单不在录入中状态');
-      }
-      for (const item of dto.items) {
-        // 2026-10-22 审计：原实现只按 itemId 更新，未校验该明细属于本盘点单——
-        // 传别的盘点单的 itemId 就能改到它的实盘数（含已确认单的审计快照）。
-        // where 复合 stocktakeId 后，越权/串单直接命中 0 行并报字段级错误。
-        const res = await tx.stocktakingItem.updateMany({
-          where: { id: BigInt(item.itemId), stocktakeId: BigInt(dto.id) },
-          data: { actualQty: qtyText(item.actualQty) },
+    // 2026-10-27：原实现事务内逐行 updateMany——一次点「保存」改了上千行就会撞 Prisma
+    // 交互事务默认 5s（实测 3ms/行 → 1700 行即 P2028）。改为一条 UPDATE ... FROM (VALUES)：
+    // 先一条语句核对「全部 itemId 都属于本盘点单」，再一条语句批量写值。
+    await this.prisma.$transaction(
+      async (tx) => {
+        const st = await tx.stocktaking.findUnique({
+          where: { id: BigInt(dto.id) },
+          select: { status: true },
         });
-        if (res.count === 0) {
+        if (!st || st.status !== 'draft') {
+          throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单不在录入中状态');
+        }
+
+        // 2026-10-22 审计保留：必须校验明细归属本单——传别的盘点单的 itemId 就能改到
+        // 它的实盘数（含已确认单的审计快照）。批量版用一次 EXISTS 比对兜住全部行。
+        const itemIds = dto.items.map((item) => BigInt(item.itemId));
+        const owned = await tx.$queryRaw<Array<{ id: bigint }>>`
+          SELECT id FROM stocktaking_items
+          WHERE stocktake_id = ${BigInt(dto.id)} AND id IN (${Prisma.join(itemIds.map((id) => Prisma.sql`${id}::bigint`))})
+        `;
+        if (owned.length !== itemIds.length) {
+          const ownedSet = new Set(owned.map((r) => String(r.id)));
+          const outsider = dto.items.find((item) => !ownedSet.has(String(item.itemId)));
           throw new BizException(
             ERR.VALIDATION.FAILED,
-            `盘点明细 ${item.itemId} 不属于当前盘点单`,
+            `盘点明细 ${outsider?.itemId ?? '(未知)'} 不属于当前盘点单`,
             [{ field: 'items', message: '明细不属于当前盘点单' }],
           );
         }
-      }
-    });
+
+        const values = Prisma.join(
+          dto.items.map(
+            (item) => Prisma.sql`(${BigInt(item.itemId)}::bigint, ${qtyText(item.actualQty)}::numeric)`,
+          ),
+        );
+        await tx.$executeRaw`
+          UPDATE stocktaking_items AS s SET actual_qty = v.actual_qty
+          FROM (VALUES ${values}) AS v(id, actual_qty)
+          WHERE s.id = v.id AND s.stocktake_id = ${BigInt(dto.id)}
+        `;
+      },
+      // 兜底：批量后正常不会超 5s，但「保存」是用户可感知动作，宁可给足时间再报错
+      { timeout: 30_000, maxWait: 5_000 },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -238,63 +260,94 @@ export class StocktakeService {
 
   /**
    * 确认（A2）：重读最新账面（期间可能已变动）→ 差异 = 实盘 − 最新账面 →
-   * 逐商品调库存（stocktake 流水，B1）。实盘为空的行视为无差异跳过。
+   * 批量调库存（stocktake 流水，B1）。实盘为空的行视为无差异跳过。
+   *
+   * 2026-10-27 重写：原实现逐行「FOR UPDATE 读账面 → changeStock（4 条语句）→ 回写明细」，
+   * 实测 9.46ms/行，300 行 2839ms、500 行即撞 Prisma 默认 5s → 1200 行 P2028 回滚。
+   * 商品上千的商家全盘必失败。现改为固定语句数：锁单头 → 一次锁全部库存行（id 序）→
+   * 内存算差异 → 一条 UPDATE 写库存 → 一条 INSERT 写流水 → 一条 UPDATE 回写明细。
+   * A1 恒等式不变：仍是「锁内读账面 → 锁内算 after → 锁内写回」。
    */
   async confirm(dto: StocktakeConfirmDto, operator: JwtUserPayload, ip: string) {
-    await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ id: bigint; status: string; order_no: string }>>`
-        SELECT id, status::text AS status, stocktake_no AS "orderNo"
-        FROM stocktakings WHERE id = ${BigInt(dto.id)} FOR UPDATE
-      `;
-      if (locked.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单不存在');
-      if (locked[0].status !== 'draft') {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单已确认或已作废');
-      }
-      const items = await tx.stocktakingItem.findMany({
-        where: { stocktakeId: BigInt(dto.id) },
-        orderBy: { productId: 'asc' },
-      });
-      for (const item of items) {
-        if (item.actualQty == null) continue;
-        // 最新账面（A2：期间有变动按最新）。
-        // 2026-10-22 审计：这里必须先锁行再读，否则「读账面 → changeStock 取锁」之间
-        // 并发出库会让最终库存 = 最新值 + (实盘 − 旧账面) ≠ 实盘。
-        const inv = await tx.$queryRaw<Array<{ qty: string }>>`
-          SELECT qty::text AS qty FROM inventories WHERE product_id = ${item.productId} FOR UPDATE
+    await this.prisma.$transaction(
+      async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ id: bigint; status: string; order_no: string }>>`
+          SELECT id, status::text AS status, stocktake_no AS "orderNo"
+          FROM stocktakings WHERE id = ${BigInt(dto.id)} FOR UPDATE
         `;
-        const bookNow = inv.length > 0 ? inv[0]!.qty : '0';
-        const diff = sub(item.actualQty, bookNow); // Decimal 精确差值
-        if (!diff.isZero()) {
-          await this.inventory.changeStock(tx, {
-            productId: Number(item.productId),
-            changeQty: diff,
-            bizType: INVENTORY_BIZ_TYPES.STOCKTAKE,
-            // 2026-10-22 审计：原为 item.id（盘点明细行 id），与库存页「biz_id 指向来源
-            // 单据单头」的口径不一致——反查 stocktakings 永远对不上，且 item id 与别的
-            // 盘点单 id 撞车时会串单号。改为盘点单头 id（changeStock 会在锁内重读，
-            // 与上面 FOR UPDATE 同事务，重复加锁无副作用）。
-            bizId: Number(dto.id),
-            operatorId: Number(operator.sub),
-            remark: '盘点调整',
-          });
+        if (locked.length === 0) throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单不存在');
+        if (locked[0].status !== 'draft') {
+          throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单已确认或已作废');
         }
-        await tx.stocktakingItem.update({
-          where: { id: item.id },
+        const items = await tx.stocktakingItem.findMany({
+          where: { stocktakeId: BigInt(dto.id) },
+          orderBy: { productId: 'asc' },
+        });
+
+        // A2：期间有变动按最新账面。全量行必须在算差异前锁住——否则「读账面 →
+        // 取锁」之间并发出库会让最终库存 = 最新值 + (实盘 − 旧账面) ≠ 实盘。
+        // lockStockRows 内部按 product_id 升序 FOR UPDATE，锁序与历史逐行版一致。
+        const taken = items.filter((item) => item.actualQty != null);
+        const lockedQty = await this.inventory.lockStockRows(
+          tx,
+          taken.map((item) => Number(item.productId)),
+        );
+
+        // 差值与回写全在内存里算（Decimal 精确减法），零额外往返
+        const changes: Array<{
+          productId: number;
+          changeQty: Decimal;
+          bizType: InventoryBizType;
+          bizId: number;
+          operatorId: number;
+          remark: string;
+        }> = [];
+        const itemUpdates: Array<{ id: bigint; bookQty: string; diffQty: string }> = [];
+        for (const item of taken) {
+          const bookNow = lockedQty.get(String(item.productId)) ?? '0';
+          const diff = sub(item.actualQty!, bookNow);
+          if (!diff.isZero()) {
+            changes.push({
+              productId: Number(item.productId),
+              changeQty: diff,
+              bizType: INVENTORY_BIZ_TYPES.STOCKTAKE,
+              // 2026-10-22 审计：bizId 必须是盘点单头 id（用 item.id 会串单号）
+              bizId: Number(dto.id),
+              operatorId: Number(operator.sub),
+              remark: '盘点调整',
+            });
+          }
+          itemUpdates.push({ id: item.id, bookQty: qtyText(bookNow), diffQty: qtyText(diff) });
+        }
+
+        await this.inventory.changeStockBatch(tx, changes);
+
+        if (itemUpdates.length > 0) {
+          const values = Prisma.join(
+            itemUpdates.map(
+              (u) =>
+                Prisma.sql`(${u.id}::bigint, ${u.bookQty}::numeric, ${u.diffQty}::numeric)`,
+            ),
+          );
+          await tx.$executeRaw`
+            UPDATE stocktaking_items AS s SET book_qty = v.book_qty, diff_qty = v.diff_qty
+            FROM (VALUES ${values}) AS v(id, book_qty, diff_qty)
+            WHERE s.id = v.id
+          `;
+        }
+
+        await tx.stocktaking.update({
+          where: { id: BigInt(dto.id) },
           data: {
-            bookQty: qtyText(bookNow),
-            diffQty: qtyText(diff),
+            status: 'confirmed',
+            confirmedBy: BigInt(operator.sub),
+            confirmedAt: new Date(),
           },
         });
-      }
-      await tx.stocktaking.update({
-        where: { id: BigInt(dto.id) },
-        data: {
-          status: 'confirmed',
-          confirmedBy: BigInt(operator.sub),
-          confirmedAt: new Date(),
-        },
-      });
-    });
+      },
+      // 批量后正常不会超 5s；给足上限避免「盘完了一确认就报系统繁忙」
+      { timeout: 30_000, maxWait: 5_000 },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,

@@ -46,8 +46,15 @@ export class SaleOutboundService {
   constructor(private readonly inventory: InventoryService) {}
 
   async outbound(tx: Tx, orderId: number, lines: SaleOutboundLine[], operatorId: number): Promise<void> {
-    for (const l of lines) {
-      if (l.productId == null) continue;
+    // 按 productId 升序出库（2026-10-27）：库存行锁的获取顺序必须全局一致，否则两张
+    // 商品顺序相反的单同时提交会成环死锁（实测 PostgreSQL 1016ms 后杀掉一个，抛 40P01）。
+    // 采购（purchase.service）与销售退货（sale-return.service）早已按 id 序加锁，本管道是
+    // 唯一按用户录入顺序加锁的路径——POS 里商品顺序就是扫码顺序，不可控。
+    // 销售明细禁止同商品两行（POS 改数量而非分行），故只需排序、无需合并。
+    const ordered = lines
+      .filter((l): l is SaleOutboundLine & { productId: number } => l.productId != null)
+      .sort((a, b) => a.productId - b.productId);
+    for (const l of ordered) {
       await this.inventory.changeStock(tx, {
         productId: l.productId,
         changeQty: neg(l.qty),

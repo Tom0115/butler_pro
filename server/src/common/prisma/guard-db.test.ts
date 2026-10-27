@@ -92,4 +92,76 @@ describe('guardDb', () => {
       (e: unknown) => e === err,
     );
   });
+
+  // 并发写冲突（2026-10-27 补）：P2034/P2010 + 原始码 40P01 在旧实现里完全不认，
+  // 落到全局过滤器末路 → 用户看到 500「系统繁忙」，运维只看到 Prisma 码
+  it('P2034 死锁（未声明 writeConflict）→ 默认映射为 DATA_CONFLICT 业务码', async () => {
+    await assert.rejects(
+      guardDb(async () => {
+        throw new Prisma.PrismaClientKnownRequestError('deadlock', {
+          code: 'P2034',
+          clientVersion: '0.0.0-test',
+          meta: {
+            modelName: 'Inventory',
+            driverAdapterError: { cause: { originalCode: '40P01' } },
+          },
+        });
+      }, { context: 'testDeadlock' }),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
+        assert.equal(e.bizMessage, '数据正被其他操作修改，请稍后重试');
+        return true;
+      },
+    );
+  });
+
+  it('P2010 raw 死锁 → 同样识别为并发冲突', async () => {
+    await assert.rejects(
+      guardDb(async () => {
+        throw new Prisma.PrismaClientKnownRequestError('deadlock', {
+          code: 'P2010',
+          clientVersion: '0.0.0-test',
+          meta: { driverAdapterError: { cause: { originalCode: '40P01' } } },
+        });
+      }, {}),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
+        return true;
+      },
+    );
+  });
+
+  it('声明 writeConflict 映射 → 用调用方文案（优先级高于默认）', async () => {
+    await assert.rejects(
+      guardDb(async () => {
+        throw new Prisma.PrismaClientKnownRequestError('deadlock', {
+          code: 'P2034',
+          clientVersion: '0.0.0-test',
+          meta: { driverAdapterError: { cause: { originalCode: '40P01' } } },
+        });
+      }, { writeConflict: { code: ERR.SYSTEM.REQUEST_TIMEOUT, message: '盘点正被其他操作占用，请稍后重试' } }),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.SYSTEM.REQUEST_TIMEOUT);
+        assert.equal(e.bizMessage, '盘点正被其他操作占用，请稍后重试');
+        return true;
+      },
+    );
+  });
+
+  it('P2010 非并发原因（语法错 42601）→ 不吞，原样直通到 500', async () => {
+    const err = new Prisma.PrismaClientKnownRequestError('syntax error', {
+      code: 'P2010',
+      clientVersion: '0.0.0-test',
+      meta: { code: '42601' },
+    });
+    await assert.rejects(
+      guardDb(async () => {
+        throw err;
+      }, {}),
+      (e: unknown) => e === err,
+    );
+  });
 });

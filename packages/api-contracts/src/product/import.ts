@@ -43,6 +43,14 @@ export const ProductImportSchema = z.object({
     .array(ProductImportRowSchema)
     .min(1, '没有可导入的数据')
     .max(1000, '一次最多导入 1000 行，请拆分后分批导入'),
+  /**
+   * 用户已确认「疑似重复也要导入」（2026-10-27）
+   * 需求 3.1 的防重是「强提示 + 人工确认放行」，不是禁止——手工建档早有
+   * `confirmed` 逃逸口，导入这边原本是硬拦（无条件失败），两处口径不一致。
+   * 传 true 时跳过「名称+规格+品牌全同」的行级拦截；编码冲突/档案停用等
+   * 结构性错误仍照常拦（那些不是"疑似"，是真错）。
+   */
+  confirmed: z.boolean().optional().default(false),
 });
 
 export type ProductImportDto = z.infer<typeof ProductImportSchema>;

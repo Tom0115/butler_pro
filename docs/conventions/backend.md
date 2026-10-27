@@ -20,6 +20,9 @@
 - **请求体上限**：`app.useBodyParser('json'|'urlencoded', { limit: '2mb' })` 显式设置（默认 100KB 会让商品导入 480 行以上必然失败）。body-parser 的 `PayloadTooLargeError` 源自 http-errors、是**纯 Error 子类（不继承 HttpException）**，全局过滤器按 `status === 413` 单独识别并回可操作文案
 - **校验错误详情截断**：`ZodValidationPipe` 只回前 20 条 issue（数组入参校验失败逐行报错，3000 行可产 6000+ 条、响应体 470KB），message 附"另有 N 处未列出"
 - **竞态兜底（guardDb）**：Prisma 写操作一律包 `guardDb()`（见规则 B7）。当前各表均只有一个唯一索引，调用点传单一 unique message 即可；**升级触发点：当某表出现第二个唯一索引（首个将是商品表 barcode 唯一）时，须按 `e.meta.target` 解析冲突字段并细分 message**（guardDb.ts 注释已记此限制）
+- **并发冲突是可重试错误，不是 500**：死锁（40P01）与序列化失败（40001）在 Prisma 里表现为 **P2034（ORM 语句）与 P2010（raw `$queryRaw`/`$executeRaw`）**——`prisma-codes.ts` 的 `isConcurrencyConflict(e)` 读 `meta.driverAdapterError.cause.originalCode` 判定，`guardDb` 与全局过滤器都在此给 **200 + `ERR.SYSTEM.DATA_CONFLICT`**（前端提示"稍后重试"），不落末路 500。判据：`prisma-codes.test.ts` / `guard-db.test.ts` 锁两种码与"非并发原因的 P2010 原样直通"（坑 124）
+- **批量写库存（一次改 N 行）**：单行 `changeStock` 是 4 条语句（约 3~9ms/行），**N 取契约上限时必然超 Prisma 交互事务默认 5s**（`STOCKTAKE_SAVE_MAX=5000` 即坑 125）。批量路径用 `InventoryService.lockStockRows(tx, productIds)`（一条 `WHERE product_id IN (...) ORDER BY product_id FOR UPDATE` 锁全量）+ `changeStockBatch(tx, lines)`（合并同商品净额 → 补缺失库存行 → 锁全量 → `UPDATE ... FROM (VALUES)` 写库存 → `INSERT ... VALUES` 写流水，**固定 6 条语句与行数无关**）；纯明细回写用单条 `UPDATE ... FROM (VALUES ...)`。语义与逐行等价（锁内读/算/写，负库存照记），判据 `pnpm probe:stocktake`
+- **加锁顺序全仓一个口径**：同一类资源（这里是库存行）一律按主键**升序**加锁——采购、销售退货、销售出库、盘点批量锁都已如此，新增入口必须复用 `lockStockRows` 而不是自己 `for` 循环（坑 123 就是销售出库漏了这一条，两人同时反序开单即 40P01 死锁）
 - **CORS 关闭**：dev 走 Vite 代理、prod 走 nginx 反代均为同源，不开 CORS
 - **健康检查**：`GET /api/health` 真实探 DB（`SELECT 1`），不可达返回 **503** + `db:"down"`；compose 的 server healthcheck 指向它、nginx 以 `service_healthy` 依赖 server——避免"进程活着但 DB 断了却报健康"
 - **优雅停机**：`enableShutdownHooks()`，PrismaService `onModuleDestroy` 断开连接

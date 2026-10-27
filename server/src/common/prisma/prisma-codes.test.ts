@@ -1,7 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Prisma } from '../../generated/prisma-client/client.js';
-import { isPrismaKnownError, PRISMA_CODES } from './prisma-codes.js';
+import {
+  isConcurrencyConflict,
+  isPrismaKnownError,
+  originalSqlState,
+  PG_CONFLICT_CODES,
+  PRISMA_CODES,
+} from './prisma-codes.js';
 
 /**
  * Prisma wire 协议词汇单测：常量值锁定与类型化识别。
@@ -10,11 +16,31 @@ import { isPrismaKnownError, PRISMA_CODES } from './prisma-codes.js';
  */
 
 // 构造 Prisma 已知错误（语义由 code 决定，与真实驱动抛出的同类）
-function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
+function prismaError(code: string, meta?: Record<string, unknown>): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(`测试错误 ${code}`, {
     code,
     clientVersion: '0.0.0-test',
-    meta: { target: ['name'] },
+    meta: meta ?? { target: ['name'] },
+  });
+}
+
+// 死锁形态之一（2026-10-27 实测）：ORM 语句撞死锁 → P2034，原始码藏在
+// meta.driverAdapterError.cause.originalCode
+function deadlockOrm(): Prisma.PrismaClientKnownRequestError {
+  return prismaError('P2034', {
+    modelName: 'Inventory',
+    driverAdapterError: {
+      name: 'DriverAdapterError',
+      cause: { originalCode: '40P01', originalMessage: 'deadlock detected', kind: 'TransactionWriteConflict' },
+    },
+  });
+}
+
+// 死锁形态之二：raw $queryRaw/$executeRaw 撞死锁 → P2010（不是 P2034）
+function deadlockRaw(): Prisma.PrismaClientKnownRequestError {
+  return prismaError('P2010', {
+    code: '40P01',
+    driverAdapterError: { cause: { originalCode: '40P01', originalMessage: 'deadlock detected' } },
   });
 }
 
@@ -23,6 +49,14 @@ describe('PRISMA_CODES 常量', () => {
     assert.equal(PRISMA_CODES.UNIQUE, 'P2002');
     assert.equal(PRISMA_CODES.NOT_FOUND, 'P2025');
     assert.equal(PRISMA_CODES.FK, 'P2003');
+    // 并发写冲突（2026-10-27 补）：漏了这两个码，死锁会落 500「系统繁忙」
+    assert.equal(PRISMA_CODES.WRITE_CONFLICT, 'P2034');
+    assert.equal(PRISMA_CODES.RAW_QUERY, 'P2010');
+  });
+
+  it('PG 原始码值锁定', () => {
+    assert.equal(PG_CONFLICT_CODES.DEADLOCK, '40P01');
+    assert.equal(PG_CONFLICT_CODES.SERIALIZATION_FAILURE, '40001');
   });
 });
 
@@ -36,5 +70,55 @@ describe('isPrismaKnownError', () => {
     assert.equal(isPrismaKnownError(new Error('x'), 'P2002'), false);
     assert.equal(isPrismaKnownError('P2002', 'P2002'), false);
     assert.equal(isPrismaKnownError(null, 'P2002'), false);
+  });
+});
+
+describe('originalSqlState', () => {
+  it('adapter 路径：从 meta.driverAdapterError.cause.originalCode 取', () => {
+    assert.equal(originalSqlState(deadlockOrm()), '40P01');
+    assert.equal(originalSqlState(deadlockRaw()), '40P01');
+  });
+
+  it('老路径：从 meta.code 取', () => {
+    assert.equal(originalSqlState(prismaError('P2010', { code: '40001' })), '40001');
+  });
+
+  it('取不到 / 非 Prisma 错误 → null', () => {
+    assert.equal(originalSqlState(prismaError('P2002')), null);
+    assert.equal(originalSqlState(new Error('x')), null);
+    assert.equal(originalSqlState(null), null);
+  });
+});
+
+describe('isConcurrencyConflict', () => {
+  it('P2034 + 40P01（ORM 死锁）→ true', () => {
+    assert.equal(isConcurrencyConflict(deadlockOrm()), true);
+  });
+
+  it('P2010 + 40P01（raw 死锁）→ true', () => {
+    assert.equal(isConcurrencyConflict(deadlockRaw()), true);
+  });
+
+  it('P2034 + 40001（序列化失败）→ true', () => {
+    const e = prismaError('P2034', {
+      driverAdapterError: { cause: { originalCode: '40001', kind: 'TransactionWriteConflict' } },
+    });
+    assert.equal(isConcurrencyConflict(e), true);
+  });
+
+  it('P2034 取不到原始码 → true（该码本就专指写冲突）', () => {
+    assert.equal(isConcurrencyConflict(prismaError('P2034')), true);
+  });
+
+  it('P2010 但原始码不是并发冲突（如语法错）→ false（该冒到 500 的让它冒）', () => {
+    const e = prismaError('P2010', { code: '42601' });
+    assert.equal(isConcurrencyConflict(e), false);
+  });
+
+  it('其他 Prisma 码 / 普通错误 → false', () => {
+    assert.equal(isConcurrencyConflict(prismaError('P2002')), false);
+    assert.equal(isConcurrencyConflict(prismaError('P2025')), false);
+    assert.equal(isConcurrencyConflict(new Error('x')), false);
+    assert.equal(isConcurrencyConflict(null), false);
   });
 });

@@ -10,7 +10,7 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '../utils/money.js';
 import { logger } from '../logger/index.js';
-import { PRISMA_CODES } from '../prisma/prisma-codes.js';
+import { isConcurrencyConflict, PRISMA_CODES } from '../prisma/prisma-codes.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 // 注意必须是**值导入**（不能 import type）：Nest 靠运行时构造函数做 DI 解析，
 // 类型导入在 emitDecoratorMetadata 下会解析成 Function 而报 UnknownDependencies。
@@ -128,6 +128,19 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         res.status(HttpStatus.OK).json({
           code: ERR.SYSTEM.DATA_CONFLICT,
           message: '数据正在被使用，无法完成操作，请刷新后重试',
+          data: null,
+        });
+        return;
+      }
+      // 并发写冲突（死锁/序列化失败，2026-10-27 补）：P2034（ORM 语句）与
+      // P2010（raw 语句）在 adapter 下都会出现，原始码 40P01/40001。
+      // 这类是「重试即可」的瞬时冲突，不是系统故障——必须走业务码而不是 500，
+      // 否则用户只看到「系统繁忙」，运维也只看到 Prisma 码。
+      if (isConcurrencyConflict(exception)) {
+        logger.warn(`兜底并发写冲突: ${exception.message}`);
+        res.status(HttpStatus.OK).json({
+          code: ERR.SYSTEM.DATA_CONFLICT,
+          message: '数据正被其他操作修改，请稍后重试',
           data: null,
         });
         return;
