@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
-import { newPasswordSchema } from './password-policy.js';
-import { USER_STATUS } from './constants.js';
-import { nameField, nullableTextField, stripInvisible } from './text-field.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './core/endpoint.js';
+import { newPasswordSchema } from './core/password-policy.js';
+import { USER_STATUS } from './core/constants.js';
+import { nameField, nullableTextField, stripInvisible } from './core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 系统管理契约：用户管理 + 操作日志（权限码 system.user）

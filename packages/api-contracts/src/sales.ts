@@ -1,15 +1,15 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './core/endpoint.js';
 import {
   discountRateSchema,
   moneyDtoSchema,
   moneySchema,
   taxRateSchema,
   DEFAULT_TAX_RATE,
-} from './money.js';
+} from './core/money.js';
 import { settlementSchema } from './fund.js';
-import { ORDER_ITEMS_MAX } from './constants.js';
-import { nameField, nullableTextField, searchKeyword } from './text-field.js';
+import { ORDER_ITEMS_MAX } from './core/constants.js';
+import { nameField, nullableTextField, searchKeyword } from './core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）

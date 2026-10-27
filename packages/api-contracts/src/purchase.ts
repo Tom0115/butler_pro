@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
-import { moneyDtoSchema, moneySchema } from './money.js';
-import { nullableTextField, searchKeyword } from './text-field.js';
-import { ORDER_ITEMS_MAX } from './constants.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './core/endpoint.js';
+import { moneyDtoSchema, moneySchema } from './core/money.js';
+import { nullableTextField, searchKeyword } from './core/text-field.js';
+import { ORDER_ITEMS_MAX } from './core/constants.js';
 
 // ---------------------------------------------------------------------------
 // 采购进货域契约（REQUIREMENTS 3.4 / 5.8）

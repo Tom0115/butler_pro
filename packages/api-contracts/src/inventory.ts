@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './core/endpoint.js';
 import { productStatusSchema } from './product/product.js';
-import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './money.js';
-import { nullableTextField, searchKeyword } from './text-field.js';
-import { STOCKTAKE_SAVE_MAX } from './constants.js';
+import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from './core/money.js';
+import { nullableTextField, searchKeyword } from './core/text-field.js';
+import { STOCKTAKE_SAVE_MAX } from './core/constants.js';
 
 // ---------------------------------------------------------------------------
 // 库存模块契约（REQUIREMENTS 3.3 / 5.3 / A1/A2）：

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { z } from 'zod';
-import { dateString } from '../endpoint.js';
+import { dateString } from '../core/endpoint.js';
 
 // 日历日入参契约测试：dateString 必须同时约束「字形」与「日历存在性」。
 // 背景（2026-10-21 审计）：只校验字形时，'2026-02-31' 会在服务端 new Date() 里宽松

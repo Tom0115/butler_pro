@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { defineEndpoint } from './endpoint.js';
-import { newPasswordSchema } from './password-policy.js';
+import { defineEndpoint } from './core/endpoint.js';
+import { newPasswordSchema } from './core/password-policy.js';
 
 // ---------------------------------------------------------------------------
 // Auth 契约

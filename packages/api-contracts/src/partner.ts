@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineEndpoint, PageQuerySchema, PageResultSchema } from './endpoint.js';
-import { signedMoneyDtoSchema } from './money.js';
-import { nameField, nullableTextField, searchKeyword } from './text-field.js';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
+import { signedMoneyDtoSchema } from './core/money.js';
+import { nameField, nullableTextField, searchKeyword } from './core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 客户（REQUIREMENTS 3.1 / 5.7）：

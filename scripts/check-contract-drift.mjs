@@ -16,7 +16,10 @@ const ROOT = join(import.meta.dirname, '..');
 const SCAN_ROOTS = [join(ROOT, 'server', 'src'), join(ROOT, 'client', 'src')];
 
 // 从 errors.ts 提取叶子值：ERR 对象树里 `KEY: 'VALUE'` 行（value 含下划线才算错误码）
-const errorsSrc = readFileSync(join(ROOT, 'packages', 'api-contracts', 'src', 'errors.ts'), 'utf8');
+const errorsSrc = readFileSync(
+  join(ROOT, 'packages', 'api-contracts', 'src', 'core', 'errors.ts'),
+  'utf8',
+);
 const leafValues = new Set();
 // 值后允许行尾注释（MONEY_INVALID 等两处带说明，正则须兼容否则静默漏检）
 for (const m of errorsSrc.matchAll(/^\s+[A-Z_]+: '([A-Z][A-Z0-9]*_[A-Z0-9_]+)',\s*(\/\/.*)?$/gm)) {

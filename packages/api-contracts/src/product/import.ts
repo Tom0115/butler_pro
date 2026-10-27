@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineEndpoint } from '../endpoint.js';
-import { moneySchema } from '../money.js';
-import { nameField, stripInvisible } from '../text-field.js';
+import { defineEndpoint } from '../core/endpoint.js';
+import { moneySchema } from '../core/money.js';
+import { nameField, stripInvisible } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品 Excel 批量导入契约（REQUIREMENTS 3.1，M2 附带）：模板行为人工可读的名称而非 id

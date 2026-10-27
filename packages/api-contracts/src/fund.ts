@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './endpoint.js';
+import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './core/endpoint.js';
 import {
   moneyDtoSchema,
   moneySchema,
   signedMoneyDtoSchema,
   signedMoneySchema,
-} from './money.js';
-import { nullableTextField, searchKeyword } from './text-field.js';
+} from './core/money.js';
+import { nullableTextField, searchKeyword } from './core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 资金往来域契约（REQUIREMENTS 3.5 / 5.8）：

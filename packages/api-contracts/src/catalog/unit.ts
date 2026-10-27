@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { defineEndpoint } from '../endpoint.js';
-import { nameField, searchKeyword } from '../text-field.js';
+import { defineEndpoint } from '../core/endpoint.js';
+import { nameField, searchKeyword } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍，2026-09-24）

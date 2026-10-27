@@ -7,7 +7,7 @@ import {
   nullableTextField,
   searchKeyword,
   stripInvisible,
-} from '../text-field.js';
+} from '../core/text-field.js';
 
 const brandName = nameField('品牌', 50);
 const specText = nullableTextField('规格', 50);

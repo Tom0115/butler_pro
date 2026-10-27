@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineEndpoint } from './endpoint.js';
+import { defineEndpoint } from './core/endpoint.js';
 
 // ---------------------------------------------------------------------------
 // 首批契约：健康检查（GET /api/health，compose healthcheck 与探活直开用）

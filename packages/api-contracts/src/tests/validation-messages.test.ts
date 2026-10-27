@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
 import { CategorySortSchema, CATEGORY_SORT_IDS_MAX } from '../catalog/category.js';
-import { ORDER_ITEMS_MAX, STOCKTAKE_SAVE_MAX } from '../constants.js';
-import { PageQuerySchema } from '../endpoint.js';
+import { ORDER_ITEMS_MAX, STOCKTAKE_SAVE_MAX } from '../core/constants.js';
+import { PageQuerySchema } from '../core/endpoint.js';
 import { StocktakeSaveActualSchema } from '../inventory.js';
 import { ProductImportSchema } from '../product/import.js';
 import {

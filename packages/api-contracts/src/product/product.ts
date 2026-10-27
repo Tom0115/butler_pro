@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { dec } from '@butler/money-core';
-import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../endpoint.js';
-import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../money.js';
-import { nameField, nullableTextField, searchKeyword, stripInvisible } from '../text-field.js';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
+import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
+import { nameField, nullableTextField, searchKeyword, stripInvisible } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）

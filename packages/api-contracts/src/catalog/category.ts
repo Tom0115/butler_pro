@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { defineEndpoint } from '../endpoint.js';
-import { nameField, searchKeyword } from '../text-field.js';
+import { defineEndpoint } from '../core/endpoint.js';
+import { nameField, searchKeyword } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品分类（REQUIREMENTS 5.6）：多级树、5 级封顶，同父级下名称唯一；

@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineEndpoint } from './endpoint.js';
-import { dateString, refineDateWindow } from './endpoint.js';
-import { moneyDtoSchema, quantityDtoSchema } from './money.js';
+import { defineEndpoint } from './core/endpoint.js';
+import { dateString, refineDateWindow } from './core/endpoint.js';
+import { moneyDtoSchema, quantityDtoSchema } from './core/money.js';
 
 // ---------------------------------------------------------------------------
 // 报表契约（REQUIREMENTS 3.6 / A1）：
