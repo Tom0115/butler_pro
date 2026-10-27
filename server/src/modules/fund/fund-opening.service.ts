@@ -30,7 +30,7 @@ export class FundOpeningService {
       where: { id: BigInt(dto.customerId) },
       select: { id: true, name: true },
     });
-    if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+    if (!customer) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
 
     // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外（计数器行锁持有到 commit）
     const debtNo = await nextOrderNo(this.prisma, 'opening_debts');

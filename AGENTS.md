@@ -92,6 +92,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 126 域改名的三种落库副本（DB 权限 jsonb / 日志 module varchar / queryKey 缓存键）编译器全不管，另有 `cacheName`↔`defineOptions.name` 静默不缓存 → 权限码手写替换式迁移（按权限内容匹配、保序聚合）+ 日志读取别名与筛选展开两半同做 + grep 白名单显式列
 - 125/123 批量写入与锁序：改 N 行前先算「N 取契约上限时事务跑多久」——逐行发 SQL 约 3~9ms/行，`STOCKTAKE_SAVE_MAX=5000` 必撞 Prisma 交互事务默认 5s（P2028）→ 正解 `lockStockRows`（一条 `IN (...) ORDER BY id FOR UPDATE` 锁全量）+ 单条 `UPDATE ... FROM (VALUES)` 写回 + 单条 `INSERT ... VALUES` 写流水，语句数与行数无关；**同类资源锁序全仓一个口径**。判据 `pnpm probe:stocktake`（看边际 ms/行）
 - 124/122/121/120/119/118 可观测性六坑：并发冲突码是 **P2034（ORM）/P2010（raw）**，不映射就落 500「系统繁忙」——可重试错误给 200+业务码；Prisma 7 无 `$poolStats`（须自持 `pg.Pool` + 接 `onPoolError`）；指标与 requestId 必须是 Express 中间件且**排在 `useBodyParser` 之前**（否则 5xx 恒 0、401/403/404 不可见）→ `pnpm probe:metrics` 造故障断言。**空 `catch {}` 把"没实现"伪装成"没问题"**
 - 109/108 `optional()` 只表示"字段可缺省"不是"可置空" → 可空文本用 `nullableTextField().optional()`（undefined=不改、null=清空，禁 `.default(null)`）；共用原语的错误码按域注入。派生列竞态=事务外读源值+改名只重算"当时已存在"的行 → 读侧 `FOR SHARE` 与写侧 `FOR UPDATE` 互斥；N 行重算用单条 `UPDATE ... FROM (VALUES ...)`，禁 `Promise.all(map(updateMany))`（单连接无并行，撞 5s P2028）

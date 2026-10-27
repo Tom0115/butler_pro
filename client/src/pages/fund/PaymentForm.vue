@@ -167,7 +167,7 @@ async function onSave(keepHere: boolean) {
         : await fundApi.paymentCreate(body, { idempotencyKey: submitIntent.value!.key });
     submitIntent.value = null; // 成功即作废，下一笔收款用新键
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
-    void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+    void queryClient.invalidateQueries({ queryKey: ['customer'] });
     if (keepHere && editId.value == null) {
       // 同一客户连续收几笔是常见动线：保留客户与日期，清空金额/优惠/方式/备注
       toastSuccess(`已记收款 ${d.paymentNo}，可继续录入`);

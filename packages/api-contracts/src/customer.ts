@@ -150,45 +150,45 @@ export type CustomerEnsureResult = z.infer<typeof CustomerEnsureResultSchema>;
 
 // ---------------- 端点 ----------------
 
-export const partnerContracts = {
-  customerList: defineEndpoint('POST', '/partner/customer/list', {
+export const customerContracts = {
+  customerList: defineEndpoint('POST', '/customer/list', {
     body: CustomerListQuerySchema,
     response: PageResultSchema(CustomerDtoSchema).extend({
       /** 表尾合计（当前筛选全量，非当前页）：欠款合计（净额可负=预收），前端 summary 透传 */
       totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
     }),
   }),
-  customerCreate: defineEndpoint('POST', '/partner/customer/create', {
+  customerCreate: defineEndpoint('POST', '/customer/create', {
     body: CustomerSaveSchema,
     response: CustomerDtoSchema,
   }),
-  customerUpdate: defineEndpoint('POST', '/partner/customer/update', {
+  customerUpdate: defineEndpoint('POST', '/customer/update', {
     body: CustomerSaveSchema.extend({ id: z.number().int() }),
     response: CustomerDtoSchema,
   }),
-  customerDelete: defineEndpoint('POST', '/partner/customer/delete', {
+  customerDelete: defineEndpoint('POST', '/customer/delete', {
     body: CustomerIdSchema,
     response: z.object({ success: z.literal(true) }),
   }),
   /** 客户 360 视图：成交统计/近期单据（口径见 CustomerStatsSchema 头注释） */
-  customerStats: defineEndpoint('POST', '/partner/customer/stats', {
+  customerStats: defineEndpoint('POST', '/customer/stats', {
     body: CustomerIdSchema,
     response: CustomerStatsSchema,
   }),
   /** 客户随手建（开单场景）：已存在（忽略大小写）直接返回；停用撞名拦截提示先启用 */
-  customerEnsure: defineEndpoint('POST', '/partner/customer/ensure', {
+  customerEnsure: defineEndpoint('POST', '/customer/ensure', {
     body: CustomerEnsureSchema,
     response: CustomerEnsureResultSchema,
   }),
-  customerBatchDelete: defineEndpoint('POST', '/partner/customer/batch-delete', {
+  customerBatchDelete: defineEndpoint('POST', '/customer/batch-delete', {
     body: CustomerBatchIdsSchema,
     response: CustomerBatchDeleteResultSchema,
   }),
-  customerBatchStatus: defineEndpoint('POST', '/partner/customer/batch-status', {
+  customerBatchStatus: defineEndpoint('POST', '/customer/batch-status', {
     body: CustomerBatchStatusSchema,
     response: z.object({ updated: z.number().int() }),
   }),
-  customerDetail: defineEndpoint('POST', '/partner/customer/detail', {
+  customerDetail: defineEndpoint('POST', '/customer/detail', {
     body: CustomerIdSchema,
     response: CustomerDtoSchema,
   }),

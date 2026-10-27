@@ -109,7 +109,7 @@ butler-pro/
 │   │       ├── core/        # 跨域公共原语 10 个（endpoint / date-field / errors / validation / text-field / money / constants / permissions / password-policy / zod-locale）
 │   │       ├── catalog/ product/ sales/ fund/ inventory/   # 业务子域文件夹（>=300 行或多子实体即升级，子文件 + 聚合 index）
 │   │       ├── tests/       # 全部 *.test.ts + schema 收集器（见 testing.md「测试文件放哪」）
-│   │       └── *.ts         # 单实体域：auth / health / partner / purchase / report / system + 包根 index
+│   │       └── *.ts         # 单实体域：auth / health / customer / purchase / report / system + 包根 index
 │   └── money-core/          # @butler/money-core：金额内核（常量/形态校验/Decimal 运算/公式），前后端共用
 │       └── src/             #  纯 decimal.js/TS，无框架无 zod；tsup 构建 esm+cjs+dts
 ├── client/                  # @butler/client：Vue 3 前端
@@ -129,7 +129,7 @@ butler-pro/
     └── src/
         ├── common/          # exceptions / filters / interceptors / logger / middleware / pipes / prisma / utils
         ├── config/          # @nestjs/config 类型化配置（env 解析集中于此）
-        └── modules/         # auth / fund / health / inventory / partner / product / prisma / purchase / report / sale / system
+        └── modules/         # auth / fund / health / inventory / customer / product / prisma / purchase / report / sale / system
             └── <module>/    # controller + service（schema 全在 @butler/api-contracts，模块内不重复定义；模块私有内聚类型就近放模块内）
 ```
 
@@ -149,7 +149,7 @@ butler-pro/
 ## 后端分层与模块规则
 
 - **controller 永远薄**：只做路由/权限/管道解析与调用 service，零业务逻辑。
-- **一个用例 service = 一个用例聚合**，软上限约 300 行；超限按子域拆独立 service（实例：product-import=Excel 导入、product-batch=商品批量操作含移至分类/启停/删除、sale-return=退换货；品牌/单位选项归 catalog-brand / catalog-unit；2026-10-24 sale 拆三件——sale-query=读侧（列表/详情/选项/最近价/开票清单，纯读零事务）、sale-dto=纯映射（单头/明细/开票参考投影，可单测）、sale-items=行落库映射与合计（create/update 重复映射合一），主 service 留写路径 867→495 行；同批 fund 拆两件——fund-ledger=客户往来账/对账单（余额全流水推导，balancesOf/debtCustomerIds 供 partner 消费）、fund-opening=期初欠款，主 service 留收款单 747→289 行；sale-return 拆两件——sale-return-query=读侧（列表全文检索/详情/经办人选项）、sale-return-dto=include 与投影纯函数，主 service 留写路径 789→605 行；2026-10-24 品牌域——catalog-brand=品牌 CRUD/选项/随手建（240 行，从 catalog.service 拆出）、catalog-name=档案名忽略大小写查找原语（品牌/单位预检、品牌 ensure、商品导入解析三处合一，此前"同语义"靠自觉）；2026-10-25 单位域——catalog-unit=单位 CRUD/选项（从 catalog.service 拆出，catalog.service 至此退役、品牌/单位/分类三域 service 平级）；2026-10-26 controller 按域收口——catalog-brand.controller=品牌六端点（list/create/update/delete/options/ensure）从 CatalogController 与 ProductController 两处收拢，路径与权限码零变更，CatalogController 只留 unit+category）。
+- **一个用例 service = 一个用例聚合**，软上限约 300 行；超限按子域拆独立 service（实例：product-import=Excel 导入、product-batch=商品批量操作含移至分类/启停/删除、sale-return=退换货；品牌/单位选项归 catalog-brand / catalog-unit；2026-10-24 sale 拆三件——sale-query=读侧（列表/详情/选项/最近价/开票清单，纯读零事务）、sale-dto=纯映射（单头/明细/开票参考投影，可单测）、sale-items=行落库映射与合计（create/update 重复映射合一），主 service 留写路径 867→495 行；同批 fund 拆两件——fund-ledger=客户往来账/对账单（余额全流水推导，balancesOf/debtCustomerIds 供 customer 消费）、fund-opening=期初欠款，主 service 留收款单 747→289 行；sale-return 拆两件——sale-return-query=读侧（列表全文检索/详情/经办人选项）、sale-return-dto=include 与投影纯函数，主 service 留写路径 789→605 行；2026-10-24 品牌域——catalog-brand=品牌 CRUD/选项/随手建（240 行，从 catalog.service 拆出）、catalog-name=档案名忽略大小写查找原语（品牌/单位预检、品牌 ensure、商品导入解析三处合一，此前"同语义"靠自觉）；2026-10-25 单位域——catalog-unit=单位 CRUD/选项（从 catalog.service 拆出，catalog.service 至此退役、品牌/单位/分类三域 service 平级）；2026-10-26 controller 按域收口——catalog-brand.controller=品牌六端点（list/create/update/delete/options/ensure）从 CatalogController 与 ProductController 两处收拢，路径与权限码零变更，CatalogController 只留 unit+category）。
 - **纯函数下沉**：不碰 DB 的计算/规范化/规则一律独立 `<domain>-<name>.ts`，必须可独立单测（实例：money、product-duplicate、search-text、product-sale-avg 成交均价、common/utils/order-items=单据明细防重、catalog-name=档案名大小写归一查找与重名/停用文案、brand-rescore=改名后 searchText 单条批量重算 SQL、brand-reference=商品写侧品牌行 FOR SHARE 锁读）。
 - **领域写操作收口对称**：库存唯一入口 = inventory 服务的 `changeStock`（事务 + 行锁 + 流水）——sale / purchase / inventory / 商品导入等一律经它改库存，业务模块禁止散写 `inventories` 表（规则 B1）；往来账/收款唯一入口 = fund 服务。
 - **模块依赖方向**：模块间只通过对方 service 调用、禁止循环依赖；跨模块引用常量放对方模块独立常量文件或契约包，禁止从对方 service 文件 import；**common 不反向依赖任何 module**（只允许 type-only import）。
@@ -164,12 +164,12 @@ butler-pro/
 - **目录编排**：模块文件少时可先平铺（同域文件用 `<域>-` 前缀，字母序自然成组），文件数超 ~10 个即收拢——①路由页留在模块根目录、文件名与 router 一一对应，根目录一眼可见「本模块有哪几个页面」；②非路由文件按「谁消费」落子目录：只服务一个路由页的进 `<页面名>/`，自成一体的子功能（有自己的容器 + `use-*` 服务端状态、≥3 文件）进 `<功能名>/` 与页面目录平级，不往页面目录里套第三层；③单个文件不单独建目录，跟随其消费页进 `<页面名>/`；④不建 barrel/index.ts，显式相对路径导入。
 - **组件命名**：组件文件一律 PascalCase（`CategoryPanel.vue`），模板内标签一律 kebab-case（`<category-panel />`，含 naive 组件 `<n-button>`，eslint `vue/component-name-in-template-casing` 强制）。
 - **每个 SFC 必须 `defineOptions({ name: 'Xxx' })`** 且全仓唯一：路由页取路由 `name`（共用组件的路由用 `meta.cacheName` 指向的名，如 `ProductForm`，它是 KeepAlive 缓存钥匙）；无路由 name 的打印/登录页取「模块+页」唯一驼峰名（`SalePrint`）；其余组件 = 文件名同名 PascalCase（保证全仓唯一，编辑器快速切换与全局搜索不混淆）。
-- **页面目录归属跟菜单/路由走、不跟后端模块走**：客户页在 `pages/partner/`，路由 `/customer`。
+- **页面目录归属跟菜单/路由走、不跟后端模块走**：客户页在 `pages/customer/`，路由 `/customer`。
 - **components 四桶**（新组件按此准入；拿不准放哪个桶 = 信号，它可能该留在 `pages/`）：①`layout/` 应用骨架——只在 AppLayout 挂载一次的壳件（AppLayout、header/、sidebar/、tabbar/ + AppErrorBoundary）；②`shells/` 页面骨架——整页级骨架与成品模板（ListShell / FormShell / DocShell / DocDetailShell / CatalogPage）。
 - ③`ui/` 业务无关通用件（换一个项目理论可整包搬走）：ui-icon/、MoneyInput、field-row/、pro-table/、SearchInput、SearchBar + SearchBarFilters、ModalForm、DateRangeFilter、RowActions、StatStrip、PrintToolbar + print-paper-css.ts、use-select-all-on-focus.ts。
 - ④`domain/` 领域绑定控件（挂 butler 领域实体 + 跨 ≥2 页复用）：CustomerSelect / CategoryCascader + 非组件适配器 product-suggest.ts。
 - **四桶配套规则**：**单文件不建目录**（平铺在桶根，只有 pro-table / field-row 这类多文件单元才配文件夹）；不用 `common/` / `business/` 这类无信息量桶名。
 - **数据流单向**：容器（持有服务端状态与选中契约）调 composable 发生全部 mutation；子组件哑化——UI 态自查、服务端动作 emit 外抛；权限判断容器一次 `has()` 后以 `editable` 之类 props 下传，子组件不各自调 `usePermission`。
 - **先例 `pages/product/`**：根目录 4 个路由页（List / Form / Brand / Unit）+ `list/`（product-columns.ts 列定义、ImportModal.vue + import-xlsx.ts 导入、PriceEditCell.vue 双击改价）+ `category/`（CategoryPanel.vue 容器 / CategoryTree.vue 树视图 / CategoryEditModal.vue 哑弹窗 / category-tree-options.ts 纯映射 + ALL 哨兵 / use-category-actions.ts 服务端状态 / use-panel-layout.ts 布局态）+ `form/`（use-product-form.ts、CreatableSelect.vue）。
-- **先例 `pages/partner/`**：列表页 `Customer.vue` + 详情抽屉 `CustomerDetailDrawer.vue` + 页面表单（`PartnerForm.vue` + `use-partner-form.ts`，FormShell 模式）——一个组件挂 2 条路由（客户新增/编辑），`meta.cacheName: 'PartnerForm'` 共用 + `:key="route.fullPath"` 保证换路由重挂载不串值；编辑装载走 detail 端点。
+- **先例 `pages/customer/`**：列表页 `Customer.vue` + 详情抽屉 `CustomerDetailDrawer.vue` + 页面表单（`CustomerForm.vue` + `use-customer-form.ts`，FormShell 模式）——一个组件挂 2 条路由（客户新增/编辑），`meta.cacheName: 'CustomerForm'` 共用 + `:key="route.fullPath"` 保证换路由重挂载不串值；编辑装载走 detail 端点。
 - **先例 `pages/sale/`**：8 个路由页留在根；`line/` 行编辑内核（trade-line / use-sale-lines / sale-suggests / BatchRateHeader，POS 与退货共用）、`pos/`（pos-line-columns、use-order-source）、`return/`（return-line-columns、use-return-lines）、`panes/`（订单/退货明细底窗 + 列定义 + 共用 use-pane-height）。

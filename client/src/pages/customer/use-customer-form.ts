@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
 import type { CustomerSaveDto } from '@butler/api-contracts';
-import { partnerApi } from '@/api/partner';
+import { customerApi } from '@/api/customer';
 import { toastSuccess } from '@/api/toast';
 
 /** 客户表单值（除名称外全部可空，见 REQUIREMENTS 5.7 customers 表）
  *  无供应商形态；无初始欠款/信用额度（期初欠款在资金域录入）。 */
-export interface PartnerFormValues {
+export interface CustomerFormValues {
   name: string;
   contact: string;
   phone: string;
@@ -19,7 +19,7 @@ export interface PartnerFormValues {
   remark: string;
 }
 
-const emptyForm = (): PartnerFormValues => ({
+const emptyForm = (): CustomerFormValues => ({
   name: '',
   contact: '',
   phone: '',
@@ -36,7 +36,7 @@ const emptyForm = (): PartnerFormValues => ({
  * 客户表单逻辑（新建/编辑两态，与商品表单同模式）：
  * 编辑经 detail 端点装载；提交走 create/update；"保存并新增"重置表单继续录入（仅新建态）。
  */
-export function usePartnerForm(opts: { onSavedToList: () => void }) {
+export function useCustomerForm(opts: { onSavedToList: () => void }) {
   const route = useRoute();
   const queryClient = useQueryClient();
   const entityLabel = '客户';
@@ -45,7 +45,7 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
   const editingId = ref<number | null>(route.params.id ? Number(route.params.id) : null);
 
   const formRef = ref<FormInst | null>(null);
-  const formModel = reactive<PartnerFormValues>(emptyForm());
+  const formModel = reactive<CustomerFormValues>(emptyForm());
 
   // ---- 脏判定（换单守卫用）：装载/保存成功后的表单快照，偏离即未保存 ----
   let cleanSnapshot = '';
@@ -86,7 +86,7 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
     const id = route.params.id ? Number(route.params.id) : null;
     editingId.value = id;
     if (id != null) {
-      fillFrom(await partnerApi.customerDetail({ id }));
+      fillFrom(await customerApi.customerDetail({ id }));
     } else {
       Object.assign(formModel, emptyForm());
     }
@@ -108,7 +108,7 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
   );
 
   /** 表单值 → 契约保存体（新建/编辑共用，防字段漂移） */
-  function buildSave(values: PartnerFormValues): CustomerSaveDto {
+  function buildSave(values: CustomerFormValues): CustomerSaveDto {
     return {
       name: values.name.trim(),
       contact: values.contact.trim() || null,
@@ -124,16 +124,16 @@ export function usePartnerForm(opts: { onSavedToList: () => void }) {
   }
 
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
-    mutationFn: (values: PartnerFormValues) =>
+    mutationFn: (values: CustomerFormValues) =>
       editingId.value != null
-        ? partnerApi.customerUpdate({ id: editingId.value, ...buildSave(values) })
-        : partnerApi.customerCreate(buildSave(values)),
+        ? customerApi.customerUpdate({ id: editingId.value, ...buildSave(values) })
+        : customerApi.customerCreate(buildSave(values)),
   });
 
   /** 保存成功后的收尾：刷新列表缓存 → 跳列表 / 重置继续录入 */
   async function afterSaved(mode: 'save' | 'saveAndNew') {
     toastSuccess('保存成功');
-    void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+    void queryClient.invalidateQueries({ queryKey: ['customer'] });
     if (mode === 'saveAndNew') {
       Object.assign(formModel, emptyForm());
       formRef.value?.restoreValidation();

@@ -2,7 +2,7 @@
 import { NSelect } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { CUSTOMER_STATUS } from '@butler/api-contracts';
-import { partnerApi } from '@/api/partner';
+import { customerApi } from '@/api/customer';
 import { toastError, toastSuccess } from '@/api/toast';
 defineOptions({ name: 'CustomerSelect' });
 
@@ -41,9 +41,9 @@ const emit = defineEmits<{ 'update:value': [value: number | undefined] }>();
 // 小集合一次拉全，filterable 本地过滤；散客可留空。
 // 默认仅启用客户（停用 = 退出开单候选，2026-09-24）；includeDisabled 场景拉全量
 const { data, isFetching } = useQuery({
-  queryKey: computed(() => ['partner', 'customer', 'options', props.includeDisabled]),
+  queryKey: computed(() => ['customer', 'options', props.includeDisabled]),
   queryFn: () =>
-    partnerApi.customerList({
+    customerApi.customerList({
       page: 1,
       pageSize: 100,
       ...(props.includeDisabled ? {} : { status: CUSTOMER_STATUS.ENABLED }),
@@ -74,10 +74,10 @@ const options = computed(() => {
 
 const queryClient = useQueryClient();
 const { mutateAsync: ensureAsync } = useMutation({
-  mutationFn: (name: string) => partnerApi.customerEnsure({ name }),
+  mutationFn: (name: string) => customerApi.customerEnsure({ name }),
   onSuccess: (r) => {
     toastSuccess(r.created ? `已建档客户「${r.name}」` : `已选择「${r.name}」`);
-    void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+    void queryClient.invalidateQueries({ queryKey: ['customer'] });
   },
 });
 

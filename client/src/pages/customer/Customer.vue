@@ -12,7 +12,7 @@ import {
   type CustomerDto,
   type CustomerStatus,
 } from '@butler/api-contracts';
-import { partnerApi } from '@/api/partner';
+import { customerApi } from '@/api/customer';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
@@ -24,7 +24,7 @@ import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { tagDisabled } from '@/styles/tokens';
 import { money } from '@/utils/format';
 import CustomerDetailDrawer from './CustomerDetailDrawer.vue';
-import FundPaymentModal from './FundPaymentModal.vue';
+import FundPaymentModal from '@/components/domain/FundPaymentModal.vue';
 
 // 停用 Tag 专属灰：与其他列表口径统一（此前是独有的深色 chip，2026-10-04 归一）
 const DISABLED_TAG_COLOR = tagDisabled;
@@ -32,7 +32,7 @@ const DISABLED_TAG_COLOR = tagDisabled;
 /**
  * 客户管理（REQUIREMENTS 3.1/5.7）：筛选（搜索 + 隐藏停用 + 有欠款）+ 批量删除 + 操作列
  * （查看/收款/对账/更多：修改、停用、删除；对账跳对账单工作台带客户+本月期间）；
- * 新增/编辑跳 PartnerForm 页面表单；名称唯一由后端拦截。
+ * 新增/编辑跳 CustomerForm 页面表单；名称唯一由后端拦截。
  * 2026-10-13 资金往来回归：欠款余额列/有欠款筛选/收款入口（收款按客户记总数不核销，
  * 余额全流水推导零存储）。
  * 2026-10-16 状态 select 改「隐藏停用客户」checkbox（销售「隐藏作废单据」同款范式）：
@@ -41,7 +41,7 @@ const DISABLED_TAG_COLOR = tagDisabled;
 const router = useRouter();
 const queryClient = useQueryClient();
 const { has } = usePermission();
-const canManage = has('partner.manage');
+const canManage = has('customer.manage');
 const canFund = has('fund.manage');
 const canFundView = has('fund.view');
 
@@ -71,9 +71,9 @@ function applySearch() {
 }
 
 const listQuery = useQuery({
-  queryKey: ['partner', 'customer', 'list', { page, pageSize, keyword: keywords, hideDisabled, hasDebt }],
+  queryKey: ['customer', 'list', { page, pageSize, keyword: keywords, hideDisabled, hasDebt }],
   queryFn: () =>
-    partnerApi.customerList({
+    customerApi.customerList({
       page: page.value,
       pageSize: pageSize.value,
       keyword: keywords.value || undefined,
@@ -115,10 +115,10 @@ function openDetail(row: CustomerDto) {
 }
 
 const { mutateAsync: deleteMutate } = useMutation({
-  mutationFn: (id: number) => partnerApi.customerDelete({ id }),
+  mutationFn: (id: number) => customerApi.customerDelete({ id }),
   onSuccess: () => {
     toastSuccess('删除成功');
-    void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+    void queryClient.invalidateQueries({ queryKey: ['customer'] });
   },
 });
 /** 操作列"删除"确认（下拉内放不下 Popconfirm，与批量删除同用 dialog） */
@@ -145,12 +145,12 @@ const BATCH_ACTIONS: DropdownOption[] = [
 
 function afterBatch() {
   selectedKeys.value = [];
-  void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+  void queryClient.invalidateQueries({ queryKey: ['customer'] });
 }
 
 // 批量删除：被销售单/退货单引用的客户由服务端跳过并回报
 const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
-  mutationFn: (ids: number[]) => partnerApi.customerBatchDelete({ ids }),
+  mutationFn: (ids: number[]) => customerApi.customerBatchDelete({ ids }),
   onSuccess: (r) => {
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个客户`);
     if (r.skipped.length) {
@@ -168,7 +168,7 @@ const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
 // 批量启停（商品批量启停同口径）：updateMany 幂等可逆，不设确认；停用=退出开单候选
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
   mutationFn: (input: { ids: number[]; status: CustomerStatus }) =>
-    partnerApi.customerBatchStatus(input),
+    customerApi.customerBatchStatus(input),
   onSuccess: (r, input) => {
     toastSuccess(
       input.status === CUSTOMER_STATUS.ENABLED
@@ -203,7 +203,7 @@ function onBatchAction(key: string | number) {
 /** 行内启停（2026-09-24）：update 是全量替换语义（无 optional 缺省），行数据现成全字段原样回传 + 翻转状态 */
 const { mutateAsync: toggleStatusMutate } = useMutation({
   mutationFn: (row: CustomerDto) =>
-    partnerApi.customerUpdate({
+    customerApi.customerUpdate({
       id: row.id,
       name: row.name,
       contact: row.contact,
@@ -219,7 +219,7 @@ const { mutateAsync: toggleStatusMutate } = useMutation({
     }),
   onSuccess: (r) => {
     toastSuccess(r.status === CUSTOMER_STATUS.ENABLED ? '已启用' : '已停用（退出开单候选，历史单据不受影响）');
-    void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+    void queryClient.invalidateQueries({ queryKey: ['customer'] });
   },
 });
 function rowMoreActions(row: CustomerDto): DropdownOption[] {
@@ -394,7 +394,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
       :customer-id="paymentTarget?.id ?? null"
       :customer-name="paymentTarget?.name ?? null"
       @saved="() => {
-        queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+        queryClient.invalidateQueries({ queryKey: ['customer'] });
         queryClient.invalidateQueries({ queryKey: ['fund'] });
       }"
     />

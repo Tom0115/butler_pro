@@ -56,7 +56,7 @@
 |---|---|
 | fund | `/fund/payment/create` |
 | purchase | `/purchase/create` |
-| partner | `/customer/create`、`/customer/edit/:id` |
+| customer | `/customer/create`、`/customer/edit/:id` |
 | product | `/product/create`、`/product/edit/:id`、`/product/brand`、`/product/unit` |
 | sale | `/sale/return-create` |
 | 其他 | `/change-password` |

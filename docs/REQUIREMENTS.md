@@ -493,8 +493,8 @@
 | product.view | 商品/分类/品牌/单位查看 | ✓ | ✓ |
 | product.manage | 商品/分类/品牌/单位新增/编辑 | ✓ | ✗ |
 | product.cost | 商品进货价可见可改 | ✓ | ✓ |
-| partner.view | 客户档案查看 | ✓ | ✓ |
-| partner.manage | 客户新增/编辑/删除 | ✓ | ✗ |
+| customer.view | 客户档案查看 | ✓ | ✓ |
+| customer.manage | 客户新增/编辑/删除 | ✓ | ✗ |
 | sale.pos | 销售开单/退货 | ✓ | ✓ |
 | sale.void | 作废单据 | ✓ | ✗ |
 | purchase.view | 进货单/列表查看 | ✓ | ✗ |
@@ -529,8 +529,8 @@
 
 - 散客不建档（销售单 customer_id 为空即散客）；客户档案承载销售归属、开票抬头与往来账（见 3.5）——无 opening_balance/credit_limit 字段（期初欠款走 opening_debts 表），供应商不建档。
 - 开单/编辑时后端校验客户存在且未停用（**retained 放行**：编辑挂停用客户的历史单不拦，与品牌口径同构）
-- **客户成交视图**：详情抽屉"交易概况"——累计成交（单数/金额/最近成交日期，"从未成交"= 流失判断锚点）+ 近期单据 8 张（completed，id 供跳转销售详情——发现入口在画像、操作终点在列表）；`POST /partner/customer/stats`（partner.view）
-- **客户随手建**：开单 CustomerSelect（allow-create）输入无匹配时置顶"新建客户「xx」"选项，选中即建并选中——免切页面建档；`POST /partner/customer/ensure`（partner.manage；名称忽略大小写防变体重档，撞停用客户拦提示先启用；与品牌 ensure 同构）
+- **客户成交视图**：详情抽屉"交易概况"——累计成交（单数/金额/最近成交日期，"从未成交"= 流失判断锚点）+ 近期单据 8 张（completed，id 供跳转销售详情——发现入口在画像、操作终点在列表）；`POST /customer/stats`（customer.view）
+- **客户随手建**：开单 CustomerSelect（allow-create）输入无匹配时置顶"新建客户「xx」"选项，选中即建并选中——免切页面建档；`POST /customer/ensure`（customer.manage；名称忽略大小写防变体重档，撞停用客户拦提示先启用；与品牌 ensure 同构）
 - 列表搜索关键词覆盖名称/联系人/电话
 
 **operation_logs · 操作日志（只增不改不删）**
@@ -539,7 +539,7 @@
 |---|---|---|
 | id | bigint PK | 主键 |
 | user_id | bigint FK | 操作人 |
-| module | varchar(30) | auth / product / partner / sale / purchase / fund / inventory / system（8 模块，物理源 = api-contracts LOG_MODULES） |
+| module | varchar(30) | auth / system / product / customer / sale / purchase / fund / inventory（8 模块，物理源 = api-contracts LOG_MODULES） |
 | action | varchar(50) | 动作码（`模块_动作`，物理源 = api-contracts LOG_ACTIONS/LOG_ACTION_NAMES）：login / sales_create / sales_cancel / purchase_cancel / fund_payment_create / stocktake_confirm / adjust_create / product_update_price / sale_hold_delete 等 |
 | target_id | bigint 可空 | 操作对象 id |
 | target_desc | varchar(200) | 对象描述（如"销售单 XS20260830-0001"） |

@@ -35,7 +35,7 @@ import type { JwtUserPayload } from '../auth/auth.decorators.js';
  */
 
 @Injectable()
-export class PartnerService {
+export class CustomerService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
@@ -141,7 +141,7 @@ export class PartnerService {
           }),
         {
           fk: {
-            code: ERR.PARTNER.CUSTOMER_IN_USE,
+            code: ERR.CUSTOMER.IN_USE,
             message: '部分客户已被单据引用，本次未删除任何客户',
           },
         },
@@ -151,7 +151,7 @@ export class PartnerService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PARTNER,
+      module: LOG_MODULES.CUSTOMER,
       action: LOG_ACTIONS.CUSTOMER_BATCH_DELETE,
       targetDesc: `客户批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
       detail: { deleted, deletedIds: deletable.map((id) => Number(id)), skipped },
@@ -225,7 +225,7 @@ export class PartnerService {
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PARTNER,
+      module: LOG_MODULES.CUSTOMER,
       action: LOG_ACTIONS.CUSTOMER_BATCH_STATUS,
       targetDesc: `客户批量${CUSTOMER_STATUS_NAMES[dto.status]}（${result.count} 个）`,
       detail: { count: result.count, status: dto.status, ids: dto.ids },
@@ -237,7 +237,7 @@ export class PartnerService {
   async customerDetail(id: number): Promise<CustomerDto> {
     const row = await this.prisma.customer.findUnique({ where: { id: BigInt(id) } });
     if (!row) {
-      throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+      throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
     }
     return this.toCustomerDto(row);
   }
@@ -253,7 +253,7 @@ export class PartnerService {
       select: { id: true },
     });
     if (!exists) {
-      throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+      throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
     }
     const [totals, recent] = await Promise.all([
       this.prisma.salesOrder.aggregate({
@@ -286,12 +286,12 @@ export class PartnerService {
   async customerCreate(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const row = await guardDb(
       () => this.prisma.customer.create({ data: this.toCustomerData(dto) }),
-      { unique: { code: ERR.PARTNER.CUSTOMER_IN_USE, message: '客户名称已存在' } },
+      { unique: { code: ERR.CUSTOMER.IN_USE, message: '客户名称已存在' } },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PARTNER,
+      module: LOG_MODULES.CUSTOMER,
       action: LOG_ACTIONS.CUSTOMER_CREATE,
       targetId: row.id,
       targetDesc: `客户 ${row.name}`,
@@ -313,14 +313,14 @@ export class PartnerService {
           },
         }),
       {
-        unique: { code: ERR.PARTNER.CUSTOMER_IN_USE, message: '客户名称已存在' },
-        notFound: { code: ERR.PARTNER.CUSTOMER_NOT_FOUND, message: '客户不存在或已被删除' },
+        unique: { code: ERR.CUSTOMER.IN_USE, message: '客户名称已存在' },
+        notFound: { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除' },
       },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PARTNER,
+      module: LOG_MODULES.CUSTOMER,
       action: LOG_ACTIONS.CUSTOMER_UPDATE,
       targetId: row.id,
       targetDesc: `客户 ${row.name}`,
@@ -344,7 +344,7 @@ export class PartnerService {
     if (existing) {
       if (existing.status === CUSTOMER_STATUS.DISABLED) {
         throw new BizException(
-          ERR.PARTNER.CUSTOMER_DISABLED,
+          ERR.CUSTOMER.DISABLED,
           `客户「${existing.name}」已停用，请先在客户管理中启用后再使用`,
         );
       }
@@ -358,7 +358,7 @@ export class PartnerService {
       await this.opLog.log({
         userId: BigInt(operator.sub),
         username: operator.username,
-        module: LOG_MODULES.PARTNER,
+        module: LOG_MODULES.CUSTOMER,
         action: LOG_ACTIONS.CUSTOMER_CREATE,
         targetId: row.id,
         targetDesc: `客户 ${row.name}（随手建）`,
@@ -373,7 +373,7 @@ export class PartnerService {
         });
         if (row.status === CUSTOMER_STATUS.DISABLED) {
           throw new BizException(
-            ERR.PARTNER.CUSTOMER_DISABLED,
+            ERR.CUSTOMER.DISABLED,
             `客户「${row.name}」已停用，请先在客户管理中启用后再使用`,
           );
         }
@@ -391,22 +391,22 @@ export class PartnerService {
     const reason = reasons.get(String(id));
     if (reason != null) {
       throw new BizException(
-        ERR.PARTNER.CUSTOMER_IN_USE,
+        ERR.CUSTOMER.IN_USE,
         `该客户${reason}，无法删除；可改为停用（历史单据与往来余额会保留）`,
       );
     }
     const row = await guardDb(
       () => this.prisma.customer.delete({ where: { id: BigInt(id) } }),
       {
-        notFound: { code: ERR.PARTNER.CUSTOMER_NOT_FOUND, message: '客户不存在或已被删除' },
+        notFound: { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除' },
         // 预检与删除之间的并发新增引用：FK RESTRICT（2026-10-22 迁移）在此兜成 409
-        fk: { code: ERR.PARTNER.CUSTOMER_IN_USE, message: '该客户已被单据引用，无法删除' },
+        fk: { code: ERR.CUSTOMER.IN_USE, message: '该客户已被单据引用，无法删除' },
       },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
-      module: LOG_MODULES.PARTNER,
+      module: LOG_MODULES.CUSTOMER,
       action: LOG_ACTIONS.CUSTOMER_DELETE,
       targetId: row.id,
       targetDesc: `客户 ${row.name}`,

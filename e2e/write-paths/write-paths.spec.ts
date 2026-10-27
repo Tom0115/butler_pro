@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import {
   catalogContracts,
   fundContracts,
-  partnerContracts,
+  customerContracts,
   productContracts,
   purchaseContracts,
   salesContracts,
@@ -141,12 +141,12 @@ test.describe.serial('写路径业务契约', () => {
     expect(dupProduct.code).toBe('PRODUCT_CODE_EXISTS');
 
     // 客户锚点：找到即复用
-    const customers = await api(page, partnerContracts.customerList, { page: 1, pageSize: 50, keyword: CUSTOMER_NAME });
+    const customers = await api(page, customerContracts.customerList, { page: 1, pageSize: 50, keyword: CUSTOMER_NAME });
     const customer = customers.data.list.find((c: any) => c.name === CUSTOMER_NAME);
     if (customer) {
       customerId = customer.id;
     } else {
-      const created = await api(page, partnerContracts.customerCreate, { name: CUSTOMER_NAME, remark: 'e2e 锚点（自动维护）' });
+      const created = await api(page, customerContracts.customerCreate, { name: CUSTOMER_NAME, remark: 'e2e 锚点（自动维护）' });
       expect(created.code).toBe('OK');
       customerId = created.data.id;
     }
@@ -222,14 +222,14 @@ test.describe.serial('写路径业务契约', () => {
   test('w3 客户编辑：联系方式改写 + detail 存档', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
-    const r = await api(page, partnerContracts.customerUpdate, {
+    const r = await api(page, customerContracts.customerUpdate, {
       id: customerId,
       name: CUSTOMER_NAME,
       contact: 'e2e 联系人',
       phone: '13800000000',
     });
     expect(r.code).toBe('OK');
-    const d = await api(page, partnerContracts.customerDetail, { id: customerId });
+    const d = await api(page, customerContracts.customerDetail, { id: customerId });
     expect(d.data.contact).toBe('e2e 联系人');
     expect(d.data.phone).toBe('13800000000');
     expect(d.data.name).toBe(CUSTOMER_NAME);

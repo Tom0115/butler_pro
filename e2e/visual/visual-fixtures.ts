@@ -153,11 +153,11 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
   // 客户
   const customerIds: Record<string, number> = {};
   for (const name of [FIXTURE.customerA, FIXTURE.customerB]) {
-    const existing = await findOne(page, '/partner/customer/list', { keyword: name }, (r) => r.name === name);
+    const existing = await findOne(page, '/customer/list', { keyword: name }, (r) => r.name === name);
     const created =
       existing ??
       (await ok(
-        api(page, '/partner/customer/create', {
+        api(page, '/customer/create', {
           name,
           contact: '张三',
           phone: '13800000000',

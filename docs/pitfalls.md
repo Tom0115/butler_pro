@@ -468,6 +468,14 @@
 
 ## 后端与工程
 
+**126 域改名会撞上三处「名字已落库」的地方，其中两处编译器完全不管（2026-10-27 partner→customer）**
+
+- 症状：机械改名（文件/类/路径/枚举）全绿过后，仍有三种静默失效：① 老用户刷新后菜单/按钮全灰（DB `roles.permissions` 里还是旧权限码，而权限快照是登录时读 DB 的）；② 日志页按「客户」筛只有改名后的新行，历史行明明显示「客户」却筛不出来；③ 开单客户下拉不再自动刷新（query 失效键写死旧域名，invalidate 打不中 → 陈旧数据而非报错）
+- 根因：域名的三种持久化形态各有各的失效方式——**权限码**是 DB jsonb 数组字面量（前端 `has(code: string)` 形参裸 string，零编译护栏；只有服务端控制器的 `PermissionCode` 类型会报错）；**日志 module** 是 `varchar(30)` 开放集合（历史行存旧值，改 `LOG_MODULES` 不影响已写入的行）；**queryKey** 是运行期缓存键（字符串数组，改错只是缓存打不中）。此外 `cacheName` ↔ 组件 `defineOptions({ name })` 失配会让 KeepAlive 静默不缓存
+- 处置：① 权限码手写**单阶段替换**迁移——按权限内容匹配（`WHERE permissions @> '"旧码"'::jsonb`）而非角色名（本仓 DB 角色名是中文 `'管理员'`/`'店员'`，按 `'admin'` 匹配会静默零命中），`jsonb_array_elements ... WITH ORDINALITY` + `CASE` 映射 + `ORDER BY ord` 保序聚合回数组（`jsonb_agg(DISTINCT)` 会重排整个数组、diff 噪声大）；② 日志历史行走**两侧同进同退**——读取侧别名表兜底显示（`LOG_MODULE_NAMES_LEGACY`）+ 筛选侧取值展开（`expandLogModuleFilter` 返回 `[新值, ...别名]` 供 `where: { in: [...] }`），只做一半就出现"显示客户、按客户筛不到"；不动 `operation_logs`（铁律 8）
+- 判据：改完扫 `grep -rn "旧名" --include=*.ts --include=*.vue --include=*.prisma`，白名单要**显式列**（本仓仅剩别名表、schema 注释、pitfalls 历史条目）；GUI 必须实测三件事——刷新后菜单仍可见、日志按新模块名能筛出历史行、跨页 invalidate 后下拉有新数据
+- 教训：**"改名"的困难不在改，在哪些副本没人管**。判断一个标识符能不能安全改名，看它有没有"写进数据库 / 写进用户设备 / 写进缓存键"这三种归宿之一；有，就必须配数据迁移或读取侧兼容，且这两半必须同一次提交——分两次发布等于中间那个版本必然有一侧是错的
+
 **125 业务批量写入逐行发 SQL → 撞 Prisma 交互事务默认 5s（P2028），商品上千的店盘点必失败（2026-10-27 业务模块审计）**
 
 - 症状：商品多的商家点「确认盘点」无限转圈后弹「系统繁忙」，换个浏览器、重装、重启都无效；点子集小（几十行）就正常。`error_aggregates` 里能看到 `PrismaClientKnownRequestError` + `A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5003 ms passed`
@@ -754,7 +762,7 @@
 - 症状：管理员删除一个客户后，该客户的赊账应收凭空消失，报表/余额变少，但没有任何报错
 - 根因：`sales_orders.customer_id` / `sale_return_orders.customer_id` 外键是 `ON DELETE SET NULL`；而客户余额 = 按 `customer_id` 聚合的四类流水（fund-aggregates）。删除客户 → 单据 `customer_id` 变 NULL 但 `settlement` 仍是 credit → 这笔应收**同时从所有客户**的余额里消失，只剩对账⑥（散客恒现结）能事后发现
 - 迷惑点：`payments`/`opening_debts` 是 RESTRICT（会挡住删除），于是能删掉的恰好是「只欠钱、一分钱没还过」的客户——最该保护的那批
-- 处置：两条外键改 `ON DELETE RESTRICT`（迁移 `20261022140000_customer_fk_restrict`）；`partner.service` 单删/批删统一走 `referenceReasons()` 预检四类引用（销售/退货/收款/期初），文案引导「可改为停用」
+- 处置：两条外键改 `ON DELETE RESTRICT`（迁移 `20261022140000_customer_fk_restrict`）；`customer.service` 单删/批删统一走 `referenceReasons()` 预检四类引用（销售/退货/收款/期初），文案引导「可改为停用」
 - 教训：`SET NULL` 是**数据保留**语义，不能用在"删除主体会导致派生账目失真"的场景。凡是"余额/库存由其他表推导"的实体，其外键都该 RESTRICT
 
 **88 报表销售额用 `total_amount − tax_total`——有优惠就错，100% 优惠还算出负收入并让报表页崩（2026-10-22 money 审计）**

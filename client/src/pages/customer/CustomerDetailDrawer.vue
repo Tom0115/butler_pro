@@ -5,14 +5,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { CustomerDto, OpeningDebtDto } from '@butler/api-contracts';
 import { CUSTOMER_STATUS, CUSTOMER_STATUS_NAMES, SALES_ORDER_STATUS_NAMES } from '@butler/api-contracts';
 import { money } from '@/utils/format';
-import { partnerApi } from '@/api/partner';
+import { customerApi } from '@/api/customer';
 import { fundApi } from '@/api/fund';
 import { SALES_STATUS_COLOR } from '@/utils/status-color';
 import { usePermission } from '@/composables/use-permission';
 import dayjs from 'dayjs';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess } from '@/api/toast';
-import OpeningDebtModal from './OpeningDebtModal.vue';
+import OpeningDebtModal from '@/components/domain/OpeningDebtModal.vue';
 defineOptions({ name: 'CustomerDetailDrawer' });
 
 /** 客户详情抽屉：档案展示 + 交易概况（360 视图，2026-09-24）+ 资金往来（2026-10-13
@@ -32,8 +32,8 @@ function dash(v: string | null | undefined): string {
 
 // 交易概况：累计成交/近期单据——纯读侧聚合，抽屉打开即查
 const { data: stats } = useQuery({
-  queryKey: computed(() => ['partner', 'customer', 'stats', props.detailRow?.id]),
-  queryFn: () => partnerApi.customerStats({ id: props.detailRow!.id }),
+  queryKey: computed(() => ['customer', 'stats', props.detailRow?.id]),
+  queryFn: () => customerApi.customerStats({ id: props.detailRow!.id }),
   enabled: computed(() => props.detailRow != null),
 });
 

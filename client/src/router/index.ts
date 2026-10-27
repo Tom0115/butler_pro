@@ -17,8 +17,6 @@ declare module 'vue-router' {
     tabKey?: string;
     /** 不入页签、不入 KeepAlive 缓存（如 /dev 演示页） */
     hideTab?: boolean;
-    /** PartnerForm 专用：客户表单形态（无供应商形态，保留联合类型兼容历史页签） */
-    kind?: 'customer' | 'supplier';
   }
 }
 
@@ -58,11 +56,12 @@ const routes: RouteRecordRaw[] = [
       { path: '/product/brand', name: 'ProductBrand', meta: { title: '品牌管理' }, component: () => import('@/pages/product/Brand.vue') },
       { path: '/product/unit', name: 'ProductUnit', meta: { title: '单位管理' }, component: () => import('@/pages/product/Unit.vue') },
 
-      // 客户（2026-09-08 从资料/菜单独立为一级菜单；页面文件 2026-09-10 移至 pages/partner；2026-09-23 后端迁 /api/partner/* 与 partner.* 权限码）
-      { path: '/customer', name: 'CustomerList', meta: { title: '客户管理' }, component: () => import('@/pages/partner/Customer.vue') },
+      // 客户（2026-09-08 从资料/菜单独立为一级菜单；2026-10-27 后端与前端文件统一为 customer/*：
+      // 页面 pages/customer、接口 /api/customer/*、权限码 customer.*）
+      { path: '/customer', name: 'CustomerList', meta: { title: '客户管理' }, component: () => import('@/pages/customer/Customer.vue') },
       // 客户页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）；tabKey 单实例同商品表单
-      { path: '/customer/create', name: 'CustomerCreate', meta: { title: '新增客户', cacheName: 'PartnerForm', kind: 'customer', tabKey: 'CustomerCreate' }, component: () => import('@/pages/partner/PartnerForm.vue') },
-      { path: '/customer/edit/:id', name: 'CustomerEdit', meta: { title: '编辑客户', cacheName: 'PartnerForm', kind: 'customer', tabKey: 'CustomerEdit' }, component: () => import('@/pages/partner/PartnerForm.vue') },
+      { path: '/customer/create', name: 'CustomerCreate', meta: { title: '新增客户', cacheName: 'CustomerForm', tabKey: 'CustomerCreate' }, component: () => import('@/pages/customer/CustomerForm.vue') },
+      { path: '/customer/edit/:id', name: 'CustomerEdit', meta: { title: '编辑客户', cacheName: 'CustomerForm', tabKey: 'CustomerEdit' }, component: () => import('@/pages/customer/CustomerForm.vue') },
       // 客户对账单工作台（2026-10-15 二轮，管家婆式查询页）：期间/客户/显示明细筛选 +
       // 单据级分页表格（期初首行+商品明细展开）+ 收款/打印票样/导出；抽屉/菜单双入口
       { path: '/customer/statement', name: 'CustomerStatement', meta: { title: '客户对账单' }, component: () => import('@/pages/fund/Statement.vue') },

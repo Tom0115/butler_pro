@@ -148,7 +148,7 @@ const { mutate: cancelMutate } = useMutation({
     toastSuccess('已作废');
     drawerId.value = null;
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
-    void queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+    void queryClient.invalidateQueries({ queryKey: ['customer'] });
   },
 });
 

@@ -9,7 +9,7 @@ import { PrismaModule } from './modules/prisma/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { SystemModule } from './modules/system/system.module.js';
 import { ProductModule } from './modules/product/product.module.js';
-import { PartnerModule } from './modules/partner/partner.module.js';
+import { CustomerModule } from './modules/customer/customer.module.js';
 import { SaleModule } from './modules/sale/sale.module.js';
 import { PurchaseModule } from './modules/purchase/purchase.module.js';
 import { FundModule } from './modules/fund/fund.module.js';
@@ -29,7 +29,7 @@ import { ErrorAggregator } from './common/metrics/error-aggregator.js';
     AuthModule,
     SystemModule,
     ProductModule,
-    PartnerModule,
+    CustomerModule,
     SaleModule,
     PurchaseModule,
     FundModule,

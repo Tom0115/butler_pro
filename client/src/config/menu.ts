@@ -22,14 +22,14 @@ export const MENU: MenuDef[] = [
     key: '/customer',
     label: '客户',
     icon: 'users',
-    permission: 'partner.view',
+    permission: 'customer.view',
     modules: [
       {
         title: '客户',
         actions: [
           {
             path: '/customer',
-            plus: { path: '/customer/create', permission: 'partner.manage' },
+            plus: { path: '/customer/create', permission: 'customer.manage' },
           },
         ],
       },

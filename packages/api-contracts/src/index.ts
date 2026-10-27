@@ -35,7 +35,7 @@ export * from './auth.js';
 export * from './system.js';
 export * from './catalog/index.js';
 export * from './product/index.js';
-export * from './partner.js';
+export * from './customer.js';
 export * from './sales/index.js';
 export * from './purchase.js';
 export * from './fund/index.js';

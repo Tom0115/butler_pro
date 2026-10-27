@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { FundModule } from '../fund/fund.module.js';
-import { PartnerController } from './partner.controller.js';
-import { PartnerService } from './partner.service.js';
+import { CustomerController } from './customer.controller.js';
+import { CustomerService } from './customer.service.js';
 
 /**
  * 客户档案模块（REQUIREMENTS 5.7）：客户只服务销售归属与开票抬头。
@@ -9,7 +9,7 @@ import { PartnerService } from './partner.service.js';
  */
 @Module({
   imports: [FundModule],
-  controllers: [PartnerController],
-  providers: [PartnerService],
+  controllers: [CustomerController],
+  providers: [CustomerService],
 })
-export class PartnerModule {}
+export class CustomerModule {}

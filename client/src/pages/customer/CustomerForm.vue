@@ -3,13 +3,13 @@ import { NButton, NForm, NFormItem, NInput } from 'naive-ui';
 import FormShell from '@/components/shells/FormShell.vue';
 import { dialog } from '@/api/toast';
 import { registerTabGuard } from '@/composables/tab-guard';
-import { usePartnerForm } from './use-partner-form';
+import { useCustomerForm } from './use-customer-form';
 
-defineOptions({ name: 'PartnerForm' });
+defineOptions({ name: 'CustomerForm' });
 
 /**
  * 客户新建 / 编辑页（5.7，与商品表单同模式）：基础信息 / 辅助信息两段 + 底部固定操作栏。
- * 表单逻辑（装载/校验/提交）在 use-partner-form。
+ * 表单逻辑（装载/校验/提交）在 use-customer-form。
  * 无供应商形态；无初始欠款/信用额度（期初欠款在资金域录入，见 REQUIREMENTS 3.5）。
  */
 const router = useRouter();
@@ -23,13 +23,13 @@ const {
   saving,
   nameRule,
   submit,
-} = usePartnerForm({
+} = useCustomerForm({
   onSavedToList: () => void router.push('/customer'),
 });
 
 // tabKey 单实例换单守卫（2026-10-09，与商品表单同模式）：导航可从任何页发起，守卫走全局
-// 注册表；确认放行后 use-partner-form 的路由 watch 重装载
-registerTabGuard(route.meta.tabKey ?? 'PartnerForm', async () => {
+// 注册表；确认放行后 use-customer-form 的路由 watch 重装载
+registerTabGuard(route.meta.tabKey ?? 'CustomerForm', async () => {
   if (!isDirty()) return true;
   return new Promise<boolean>((resolve) => {
     dialog.warning({

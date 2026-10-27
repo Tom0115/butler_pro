@@ -6,7 +6,7 @@ import type { FundStatementDto } from '@butler/api-contracts';
 import { PAGE_SIZE_MAX } from '@butler/api-contracts';
 import { fundApi } from '@/api/fund';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
-import FundPaymentModal from '@/pages/partner/FundPaymentModal.vue';
+import FundPaymentModal from '@/components/domain/FundPaymentModal.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
@@ -424,7 +424,7 @@ async function onExport() {
       :customer-name="statementData?.customerName ?? null"
       @saved="() => {
         queryClient.invalidateQueries({ queryKey: ['fund'] });
-        queryClient.invalidateQueries({ queryKey: ['partner', 'customer'] });
+        queryClient.invalidateQueries({ queryKey: ['customer'] });
       }"
     />
   </list-shell>

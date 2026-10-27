@@ -19,7 +19,7 @@ import {
  * 同构，差异即 bug）——余额 = Σ(赊账销售应收) − Σ(赊账退货退款) − Σ(收款 + 收款优惠)
  * + Σ(期初欠款)。赊账单的"已结清/部分收款"为按收款先后（FIFO）的展示推定——总额永远
  * 正确，单据级状态是记账惯例不是事实（用户定稿：推定标签 + 权威余额并存）。
- * balancesOf/debtCustomerIds 供客户列表批量推导（partner 模块消费）。
+ * balancesOf/debtCustomerIds 供客户列表批量推导（customer 模块消费）。
  */
 @Injectable()
 export class FundLedgerService {
@@ -120,7 +120,7 @@ export class FundLedgerService {
       where: { id: customerId },
       select: { name: true },
     });
-    if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+    if (!customer) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
 
     const events = await this.collectFundsEvents(customerId);
 
@@ -211,7 +211,7 @@ export class FundLedgerService {
       where: { id: customerId },
       select: { name: true },
     });
-    if (!customer) throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除');
+    if (!customer) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
 
     const events = await this.collectFundsEvents(customerId);
     let opening = new Prisma.Decimal(0);

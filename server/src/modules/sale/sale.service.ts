@@ -358,10 +358,10 @@ export class SaleService {
       select: { id: true, status: true },
     });
     if (!c) {
-      throw new BizException(ERR.PARTNER.CUSTOMER_NOT_FOUND, '客户不存在或已被删除，请重新选择');
+      throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除，请重新选择');
     }
     if (c.status === CUSTOMER_STATUS.DISABLED && !retained) {
-      throw new BizException(ERR.PARTNER.CUSTOMER_DISABLED, '该客户已停用，请启用后再开单');
+      throw new BizException(ERR.CUSTOMER.DISABLED, '该客户已停用，请启用后再开单');
     }
   }
 
