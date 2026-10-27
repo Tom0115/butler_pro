@@ -63,7 +63,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 58 vite 长跑实例删除源文件后解析缓存咬旧路径 → 404 白屏（白屏无 JS 报错先查网络层，重启 client dev 即愈）
 - 52 视觉模型核验有附和性假阳性（Vite 增量漏更致半旧半新）→ 可量化断言一律 evaluate 实测，视觉模型只判观感
 - ㊽/㊷ pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证
-- ㊺111① 「改了没生效」三型：prisma generate 后 watch 漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR（全量 nest build + 真内容变更触发重启）；重建 workspace 依赖包后 tsc 仍报"无导出成员" → 删下游 `dist/.tsbuildinfo`（`--noEmit` 也落盘，跨包产物替换不在失效条件内）；Vite watch 损坏 → 先重启再排查，轻症 mtime touch 免重启
+- ㊺111① 「改了没生效」三型：prisma generate 后 watch 漏编 generated → dist 新旧混杂写接口 SYSTEM_ERROR（全量 nest build + 真内容变更触发重启）；重建 workspace 依赖包后 tsc 仍报"无导出成员" → 删下游 `dist/.tsbuildinfo`（`--noEmit` 也落盘，跨包产物替换不在失效条件内）；Vite watch 损坏 → 先重启再排查，轻症 mtime touch 免重启。nest watch 长跑另会吐幽灵 TS2305（tsc --noEmit 当场证伪）且重启路径 taskkill 扑空即自杀（pnpm dev 整组退、vite 孤儿占 5700）→ 重启即愈，先杀 5700 孤儿防端口漂移
 - ㉒ 自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
 - 115 pnpm 10/11 的 overrides 只读 pnpm-workspace.yaml（package.json 的 `pnpm` 字段是死配置、静默无效）→ 钉版/替换一律写 workspace yaml 顶层 `overrides:`，生效以 lockfile 出现 `overrides:` 键为准（zod 4.5.4 已钉：三包版本漂移裂成双实例会让 z.config 词条静默失效）
 - 117 契约单测全绿 ≠ 契约接上了线：删掉 `@Body()` 的 `ZodValidationPipe` 照样编译过测，脏数据到服务层才炸 500 → `pnpm probe:validation` 走 HTTP 逐端点投毒，断言 200+VALIDATION_FAILED+中文+details 字段定位，已入 `gate`；验收=删任意管道必红。探针起 Nest 必须 `nest build` 后 import `dist/`（tsx 不写 emitDecoratorMetadata）；判词条先剥 `字段: ` 前缀（`expectedVersion` 含 expected）
