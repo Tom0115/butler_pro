@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint } from '../core/endpoint.js';
+import { defineEndpoint } from '../core/endpoint.js';
+import { dateString } from '../core/date-field.js';
 import { moneyDtoSchema, moneySchema } from '../core/money.js';
 import { nullableTextField } from '../core/text-field.js';
 // 期初欠款与收款单共用同一套状态枚举实例（都是资金域单据的 completed/cancelled），

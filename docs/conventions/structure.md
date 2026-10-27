@@ -104,7 +104,7 @@ butler-pro/
 ├── packages/
 │   ├── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点 + 错误码/权限码常量）
 │   │   └── src/             #  纯 zod/TS，无框架依赖；tsc 预构建输出 dist（main/types 指向 dist）
-│   │       ├── core/        # 跨域公共原语 9 个（endpoint/errors/validation/text-field/money/constants/permissions/password-policy/zod-locale）
+│   │       ├── core/        # 跨域公共原语 10 个（endpoint / date-field / errors / validation / text-field / money / constants / permissions / password-policy / zod-locale）
 │   │       ├── catalog/ product/ sales/ fund/ inventory/   # 业务子域文件夹（>=300 行或多子实体即升级，子文件 + 聚合 index）
 │   │       ├── tests/       # 全部 *.test.ts + schema 收集器（见 testing.md「测试文件放哪」）
 │   │       └── *.ts         # 单实体域：auth / health / partner / purchase / report / system + 包根 index

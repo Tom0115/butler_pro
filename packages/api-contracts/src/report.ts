@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from './core/endpoint.js';
-import { dateString, refineDateWindow } from './core/endpoint.js';
+import { dateString, refineDateWindow } from './core/date-field.js';
 import { moneyDtoSchema, quantityDtoSchema } from './core/money.js';
 
 // ---------------------------------------------------------------------------

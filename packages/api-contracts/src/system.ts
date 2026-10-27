@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, PageResultSchema, refineDateWindow } from './core/endpoint.js';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
+import { dateString, refineDateWindow } from './core/date-field.js';
 import { newPasswordSchema } from './core/password-policy.js';
 import { USER_STATUS } from './core/constants.js';
 import { nameField, nullableTextField, stripInvisible } from './core/text-field.js';

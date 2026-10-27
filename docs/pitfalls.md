@@ -33,7 +33,7 @@
 **102 上游把乐观锁从「时间串」改成「version 整数」时，护栏是唯一没被 grep 到的地方（2026-10-23 P3 验收）**
 
 - 症状：`pnpm e2e:return-flow` 9 例里 c4（编辑冲正重出）连续两轮都红，`/sale/return/update` 返回 `VALIDATION_FAILED` 而不是 `OK`；而页面 GUI 手动编辑退货单完全正常
-- 根因：上游 `0953fe6`（时间使用层审计，2026-10-21）把编辑接口的并发令牌从 `expectedUpdatedAt: z.string()` 换成 `expectedVersion: z.number().int().min(0)`（`packages/api-contracts/src/sales.ts:268/284/534`，服务端 `if (order.version !== dto.expectedVersion)` + `where: { id, version: dto.expectedVersion }`），前端 `listQueryParams` 那批调用点全改了，**但 e2e spec 里直接拼 body 的一处没改**——契约收紧成 `z.number()` 后旧字段 `expectedUpdatedAt` 变成未声明键、`expectedVersion` 缺失 → zod 在校验层就拒了，断言只看 `code === 'OK'` 因此报「期望 OK 实收 VALIDATION_FAILED」
+- 根因：上游 `0953fe6`（时间使用层审计，2026-10-21）把编辑接口的并发令牌从 `expectedUpdatedAt: z.string()` 换成 `expectedVersion: z.number().int().min(0)`（`packages/api-contracts/src/sales/sales.ts:268/284`、`packages/api-contracts/src/sales/sale-return.ts:534`，服务端 `if (order.version !== dto.expectedVersion)` + `where: { id, version: dto.expectedVersion }`），前端 `listQueryParams` 那批调用点全改了，**但 e2e spec 里直接拼 body 的一处没改**——契约收紧成 `z.number()` 后旧字段 `expectedUpdatedAt` 变成未声明键、`expectedVersion` 缺失 → zod 在校验层就拒了，断言只看 `code === 'OK'` 因此报「期望 OK 实收 VALIDATION_FAILED」
 - 处置：`e2e/return-flow/return-flow.spec.ts:160` 改 `expectedVersion: d.data.version`；顺带删掉为旧秒级精度准备的 `await page.waitForTimeout(1500)`（版本号单调自增，不再需要"让两次格式化可分辨"），注释同步改写
 - 教训：**改契约字段名时，`grep` 要覆盖 `e2e/`**——那里不发请求封装、手拼 body，类型检查爱莫能助（spec 用 `api(page, path, body)` 走 raw fetch）。同类信号：接口返回 `VALIDATION_FAILED` 而 UI 同操作正常，先怀疑调用方的字段名而非校验规则
 
@@ -54,7 +54,7 @@
 **99 弱口令强制改密打穿四个 e2e auth.setup——`waitForURL('/')` 永远超时（2026-10-23 L2 验收）**
 
 - 症状：`pnpm e2e:visual` / `pos-tax` / `return-flow` / `sale-search` 的 setup 全红，报等待 `/` 超时；实际 URL 是 `http://localhost:5700/change-password`
-- 根因：`server/src/modules/auth/auth.service.ts:98-104` 在登录时用 `WEAK_PASSWORDS.includes(password)` 判定弱口令并回写 `mustChangePassword`；`packages/api-contracts/src/password-policy.ts:19` 的 `WEAK_PASSWORDS` 含 `'123456'`——而 admin 的密码正是用户指定的 `123456`。`client/src/pages/Login.vue:27` 随即 `router.replace('/change-password')`。**这是设计行为，直接 UPDATE `must_change_password=false` 无效**（下次登录又被改回）
+- 根因：`server/src/modules/auth/auth.service.ts:98-104` 在登录时用 `WEAK_PASSWORDS.includes(password)` 判定弱口令并回写 `mustChangePassword`；`packages/api-contracts/src/core/password-policy.ts:19` 的 `WEAK_PASSWORDS` 含 `'123456'`——而 admin 的密码正是用户指定的 `123456`。`client/src/pages/Login.vue:27` 随即 `router.replace('/change-password')`。**这是设计行为，直接 UPDATE `must_change_password=false` 无效**（下次登录又被改回）
 - 处置：setup 不等具体落地页，改 `await page.waitForURL((u) => !u.pathname.startsWith('/login'))` + 显式 `page.goto('/')`——护栏只要 localStorage 里的 token
 - 教训：护栏里"登录成功"的判据不能写成"落到首页"，那是业务跳转策略的一部分；判据应是"离开登录页"这种**只依赖登录本身**的条件
 
@@ -479,7 +479,7 @@
 
 - 症状：无。这正是它危险的地方——正常单据十几行，跑不出问题；一旦有人（脚本、导入、未来的批量页）提交几千行，服务端在一个事务里逐行 `create` + 逐商品 `changeStock` 取行锁，最终撞 `statement_timeout(30s)` 或请求超时（`REQUEST_TIMEOUT_MS = 45_000`）整单回滚，前端只收到 `SYSTEM_ERROR`「系统繁忙，请稍后重试」——**失败原因（行数）与实际报错（系统繁忙）完全脱节**，排查只能靠翻日志
 - 根因：明细数组契约只写了 `.min(1, '至少一条明细')`。`BODY_LIMIT = '2mb'`（`server/src/main.ts`）被当成"防大包"的手段，但一条明细几百字节 → 2MB 等于允许几千行；body 上限是**传输层防线**，不是**业务规格**。同类缺口还在盘点 `saveActual`（增量语义，全表可上千行）和分类拖拽排序（同级全量 id）
-- 处置：`packages/api-contracts/src/constants.ts` 单源三个常量——`ORDER_ITEMS_MAX = 500`（销售/挂单/退货/进货的 `items`）、`STOCKTAKE_SAVE_MAX = 5000`（盘点一次录入行数，与单据行数量纲不同）、`CATEGORY_SORT_IDS_MAX = 500`；文案统一「一单最多 500 行明细，请拆分成多单」。取值依据是"业务实录 <20 行，留两个数量级余量；千行级属导入场景（走 Excel 导入，其 `rows` 上限 1000）"，不是拍脑袋
+- 处置：`packages/api-contracts/src/core/constants.ts` 单源三个常量——`ORDER_ITEMS_MAX = 500`（销售/挂单/退货/进货的 `items`）、`STOCKTAKE_SAVE_MAX = 5000`（盘点一次录入行数，与单据行数量纲不同）、`CATEGORY_SORT_IDS_MAX = 500`；文案统一「一单最多 500 行明细，请拆分成多单」。取值依据是"业务实录 <20 行，留两个数量级余量；千行级属导入场景（走 Excel 导入，其 `rows` 上限 1000）"，不是拍脑袋
 - 判据：**任何 `z.array(...)` 的入参都必须能回答"最多多少条"**；只有响应 DTO 数组可以不设（它由服务端自己产出）。发现无上限数组时先问「这个量由谁决定」——由用户手输的可设小上限，由档案表决定的（如全表盘点）要按"一次操作量"另定，不能套单据行数的值
 - 教训：**`.min` 是语义约束，`.max` 才是容量约束**，两者解决的不是一类问题；只写前者等于把"单请求能有多大"交给了 HTTP body 上限与数据库超时去裁决，而那两处的报错信息永远不会告诉用户"你行数太多了"
 
@@ -518,14 +518,14 @@
 
 - 症状：裸 `.max()` 挂上官方 zhCN 后不再吐英文，但用户看到的是 `数值过大：期望 string <=100 字符`——长度问题说成"数值过大"、类型名还是英文 `string`；缺字段报"实际接收 undefined"；正则校验把 pattern 整串甩给用户
 - 根因：zod v4 官方 zhCN 词条是机翻质量，"挂上 locale"只解决了"不是英文"，没解决"说人话"；而 issue.message 有两条直达用户的通路（坑 113），机翻文案会原样露出去
-- 处置：`api-contracts/src/zod-locale.ts` 改自研词条——覆写机翻味条目（invalid_type/too_big/too_small/invalid_value/invalid_format/not_multiple_of/unrecognized_keys/invalid_union/invalid_element/invalid_key），其余委托官方 zhCN 兜底（zod 未来新增 issue code 仍落中文，不静默漏英文）；显式 message 优先级不变。护栏两层：`zod-locale.test.ts` 矩阵锁（逐分支用真实 zod 构造触发 + 英文/机翻特征断言）+ `schema-sweep.test.ts` 全仓 dragnet（barrel 收集 189 个 schema × 16 坏输入 ≈ 3800 条失败消息全检无英文）
+- 处置：`api-contracts/src/core/zod-locale.ts` 改自研词条——覆写机翻味条目（invalid_type/too_big/too_small/invalid_value/invalid_format/not_multiple_of/unrecognized_keys/invalid_union/invalid_element/invalid_key），其余委托官方 zhCN 兜底（zod 未来新增 issue code 仍落中文，不静默漏英文）；显式 message 优先级不变。护栏两层：`zod-locale.test.ts` 矩阵锁（逐分支用真实 zod 构造触发 + 英文/机翻特征断言）+ `schema-sweep.test.ts` 全仓 dragnet（barrel 收集 189 个 schema × 16 坏输入 ≈ 3800 条失败消息全检无英文）
 - 教训：引入依赖的"本地化"先拿典型输入实证输出质量——"支持中文"和"中文说得好"是两回事；结构上让"不写 message"成为合法状态（floor），显式文案降级为可选润色，才不用逐条补——逐条补是 forever tax，新代码必回归（坑 113 处置②的"每个裸 min/max 都补文案"由本条 floor 取代作废）
 
 **113 zod 的 issue.message 是用户可见文本：默认英文会原样进 toast（2026-10-26 zod 文案改造）**
 
 - 症状：品牌页搜索框连打 100 字以上，用户看到 `页面出现异常，请重试；若反复出现请联系管理员`，真实原因只在 console；后端超长参数返回的 message 里是 `keyword: Too big: expected string to have <=100 characters`
 - 根因：zod 的 message 有两条直达用户的通路——① 服务端 `ZodValidationPipe` 把 `issue.message` 原样拼进 `message` 与 `details`；② 客户端 `bodySchema.safeParse` 失败后的文案。而 zod v4 默认词条是英文，`z.string().max(100)` 不带 message 就是英文原文；全仓此前既无 `z.config` 兜底也无逐处中文 message
-- 处置：① `api-contracts/src/zod-locale.ts` 全局词条兜底（放契约包，因为 schema 与执行都在此；它是副作用模块，别加 `sideEffects:false`，且在 barrel 里排在其他 schema 之前；词条自研化见坑 114）；② 显式 message 优先于词条且措辞更好（"品牌名称最长 50 个字符"类，值得写），但不再是义务——裸规则由词条说人话；③ 用 `validation-messages.test.ts` 逐域锁文案并断言"不含 `/Too (big|small)|expected .../`"
+- 处置：① `api-contracts/src/core/zod-locale.ts` 全局词条兜底（放契约包，因为 schema 与执行都在此；它是副作用模块，别加 `sideEffects:false`，且在 barrel 里排在其他 schema 之前；词条自研化见坑 114）；② 显式 message 优先于词条且措辞更好（"品牌名称最长 50 个字符"类，值得写），但不再是义务——裸规则由词条说人话；③ 用 `validation-messages.test.ts` 逐域锁文案并断言"不含 `/Too (big|small)|expected .../`"
 - 坑中坑：`z.coerce.number()` 的类型层错误盖不住——只给 `.int()/.min()` 写文案时，`page: 'x'` 被 coerce 成 NaN，报的仍是 `Invalid input: expected number, received NaN`；**类型层 message 要写在 `z.coerce.number({ message: '页码须为数字' })` 的参对象里**
 - 判据：zod 校验文案就是我方的用户可见文案，验收断言要落在字符串上（"不含英文原文"），不能只看 `.success === false`
 

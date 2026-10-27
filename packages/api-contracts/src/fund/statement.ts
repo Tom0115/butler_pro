@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { dateString, defineEndpoint, PageQuerySchema, refineDateWindow } from '../core/endpoint.js';
+import { defineEndpoint, PageQuerySchema } from '../core/endpoint.js';
+import { dateString, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema, signedMoneyDtoSchema } from '../core/money.js';
 
 // ---------------- 客户对账单（期间对账工作台 + 打印票样） ----------------

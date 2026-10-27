@@ -1,11 +1,6 @@
 import { z } from 'zod';
-import {
-  dateString,
-  defineEndpoint,
-  PageQuerySchema,
-  PageResultSchema,
-  refineDateWindow,
-} from '../core/endpoint.js';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
+import { dateString, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from '../core/money.js';
 import { nullableTextField } from '../core/text-field.js';
 import { STOCKTAKE_SAVE_MAX } from '../core/constants.js';
