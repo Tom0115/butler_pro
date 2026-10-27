@@ -20,7 +20,20 @@
 - **并发锁探针 `pnpm probe:lock`**（需 dev PG 在线，坑 74）：断言四件事——秒级 `updated_at` 令牌在快速连续写入下**失去区分力**（反例，锁死"为什么不能用时间戳"）、`version` CAS 并发**恰好一人成功**、过期令牌重放被拒（0 行）、**编辑 vs 作废并发恰好一人生效**（作废也并入同一条 version 链）；再用真实 Prisma 模型（sales_orders）验证谓词不命中抛 P2025（guardDb 的翻译入口）且事务回滚后业务表零改动。
 - **时刻列语义探针 `pnpm probe:time`**（需 dev PG 在线，坑 76）：新建单 `completed_at` 必须**恰等于** `created_at`（不是约等——两者都取 DB `transaction_timestamp()`）、`completed_at` 的 DB 默认值必须仍在位（防回退成 JS 赋值）、`updated_at` 不早于 `created_at`；历史存量里的倒挂行只报告不判失败（不篡改历史）。在真实表上插入后强制回滚，业务表零改动。
 - **日历日契约测试**（`api-contracts/src/date-string.test.ts`，随 `pnpm test`）：`dateString` 必须拒绝 `2026-02-31`/非闰年 `2026-02-29`/`2026-04-31`/`0000-00-00`/`2026-13-01`，并保留 `.optional()` 与对象级 `.extend()`/`.omit()` 能力（坑 75）；server `date.test.ts` 同步锚定 `parseDate`/`beijingDayStart` 的守卫行为。
-- **全量门禁 `pnpm gate`**：构建契约/金额包 + prisma generate（generated 不入库）→ lint → typecheck → test:tz → probe:tz → probe:lock → probe:time 一条链。`.github/workflows/ci.yml` 在 GitHub 跑同链（PG 以生产同款 command 起容器）；仓库现托管 Gitee、云 CI 休眠——推库前本地手动跑 `pnpm gate`（PG 需在线）。脚本原名 `ci`，pnpm 11 起被内置 clean-install 命令遮蔽成假绿，改名（坑 105）。
+- **全量门禁 `pnpm gate`**：构建契约/金额包 + prisma generate（generated 不入库）→ lint → typecheck → test:tz → probe:tz → probe:lock → probe:time → probe:validation（见下节）一条链。`.github/workflows/ci.yml` 在 GitHub 跑同链（PG 以生产同款 command 起容器）；仓库现托管 Gitee、云 CI 休眠——推库前本地手动跑 `pnpm gate`（PG 需在线）。脚本原名 `ci`，pnpm 11 起被内置 clean-install 命令遮蔽成假绿，改名（坑 105）。
+
+## 契约接线护栏（`pnpm probe:validation`，坑 117）
+
+**它守的不是"schema 写对了没"，而是"schema 有没有真的被用上"。** 契约单测（`schema-sweep` / `validation-messages` / `safe-parse-guard`）只能证明 schema 会拒绝坏数据；少了 `ZodValidationPipe` 的 `@Body()` 照样编译、照样过单测，脏数据直到服务层才炸成 500 —— 这类断层只有走 HTTP 才看得见。
+
+- **不写 fixture，专造必然非法的请求**：从契约分组对象枚举全部 `POST + 有 body` 的端点（当前 89 个），按 `.shape` 遍历字段注入 10 种毒值，取第一个"契约拒绝且错误挂在该字段上"的组合。新增端点**自动纳入**，无需改探针。
+- **六条断言**：HTTP 200（不是 400/500，铁律 2）、`code === 'VALIDATION_FAILED'`、message 是中文（词条生效）、剥掉 `字段: ` 前缀后无 zod 英文原文、`data === null`、`details` 是 `[{field,message}]` 且存在项以投毒字段为路径前缀。
+- **嵌套第二轮**：带明细数组的端点（销售/挂单/退货/进货/盘点，当前 8 个）额外验证明细错误路径保留了下标（`items.0.qty`）——被拍平成 `qty` 时校验仍会拒，但前端格子标红会落到整行，是独立故障。
+- **白名单**：`{}` 就合法的端点在探针里登记原因（当前仅 `reportContracts.dashboard`）；探针会反向自检"白名单声称允许空 body 的 schema 真的接受 `{}`"，过期条目直接红；条数有上限（10）逼人解释。
+- **阈值防退化**：枚举数 < 88、实际探测 < 85、嵌套 < 8 一律失败——枚举逻辑坏掉时不允许以"零用例"形式通过。
+- **验收标准（一句话）**：把任意一个 controller 的 `ZodValidationPipe` 删掉，`pnpm gate` 必须红。实测把 `catalog-brand.controller.ts` 的 `@Body(new ZodValidationPipe(BrandSaveSchema))` 改成 `@Body()`，探针报 `brandContracts.brandCreate … HTTP 500`。
+- **实现注意**：探针要在进程内启动 Nest 取真 DI，而 `tsx`/esbuild **不写 `emitDecoratorMetadata`** → 必须 `nest build` 后 import `dist/`（脚本内 `probe:validation = nest build && node --import tsx …`）；其它直连 DB 的探针无此约束。
+
 
 ## 护栏族（`pnpm e2e*`）
 
@@ -33,7 +46,7 @@
 - **残余暴露（「库里多出来东西」方向）**：带日期窗的页面由冻结时钟隔离（真实时间的单据/流水落在窗外，不进基线）；但无日期窗的三页——`/inventory/records`、`/customer`、`/product/list`——列的是全量行，开发库**新增**记录会顶翻基线。`/inventory/records` 已改为「URL 深链带筛选词直达（`Records.vue` 读 `route.query.keyword` 初始化，量宽随之吃筛选后数据——**fill 补筛选没用，首启量宽已按全量首页量过**，坑 70 同族：库里新增更宽的备注/商品名流水会把列撑宽 1px、筛选后的行也整体位移）」；`/customer`、`/product/list` 仍按需重采（锚点行恒定后重采即稳定，如 e2e write-paths 锚点）。
 - **检索语义 `pnpm e2e:sale-search`（7 用例）**：锁销售列表全文检索端到端契约——明细行唯一词（行级 searchText）、单号小写命中（**大小写不敏感回归位**：splitKeywords 归一 vs 单头原大小写曾静默漏配）、跨维交叉（单号词 × 商品词同单 AND）、零命中、隐藏作废联动、锚点自建与清理。
 - **退货流程 `pnpm e2e:return-flow`（8 用例）**：锁灵活退货模型——锚点自建、无关联退货回增、超退两段式（首提拒 + 确认放行）、编辑冲正重出（库存逐步断言 + 乐观锁过期拒 + printed 复位）、自定义行只退钱零库存流水、退货全文检索、作废收口库存复原。
-- **写路径 `pnpm e2e:write-paths`（6 用例，2026-10-24）**：锁主数据与单据写路径主干——客户/商品 create+update 存档、商品编码唯一拒（confirmed=true 直锚 DB 唯一，绕开名称相似怀疑弹窗）、品牌/单位忽略大小写重名拒、编辑契约已 omit initialQty（期初库存仅新建有效）、进货 create 入库 → cancel 冲正、收款组合校验两拒（负款带优惠 / 双零）+ 余额公式断言（无应收时收款 100 → balance '-100.00' 预收）→ cancel 复原。锚点固定身份复用（商品 WP-E2E / 客户 / 单位 / 品牌固定名），收尾恒等式：库存 0 + 余额 0；单据日期用真实今天（落在视觉冻结窗外，不进单据类基线）。
+- **写路径 `pnpm e2e:write-paths`（8 用例，2026-10-24 / 2026-10-27 扩）**：锁主数据与单据写路径主干——客户/商品 create+update 存档、商品编码唯一拒（confirmed=true 直锚 DB 唯一，绕开名称相似怀疑弹窗）、品牌/单位忽略大小写重名拒、编辑契约已 omit initialQty（期初库存仅新建有效）、进货 create 入库 → cancel 冲正、收款组合校验两拒（负款带优惠 / 双零）+ 余额公式断言（无应收时收款 100 → balance '-100.00' 预收）→ cancel 复原。锚点固定身份复用（商品 WP-E2E / 客户 / 单位 / 品牌固定名），收尾恒等式：库存 0 + 余额 0；单据日期用真实今天（落在视觉冻结窗外，不进单据类基线）。同族 `write-paths-validation-ui.spec.ts`（2026-10-27）补**前端先拒**通路：绕过输入框 maxlength 直接调真实 api 函数，断言 `RequestError` 三件套与 VALIDATION_FAILED 同形、toast 是契约原文、**不是**"页面出现异常"、且只弹 1 条（`handled` 让全局兜底跳过）；反向验证：parseBody 退回裸 `parse()` 即红。
 - **品牌域 `pnpm e2e:brand-rules`（6 用例，2026-10-24）**：品牌管理六条不变式——改名与引用商品 searchText 同事务重算（档案检索新旧名切换；锚点名与改名目标刻意无前缀包含关系——检索是 contains）；行级快照冻结（历史单据行品牌名与行级检索不随改名回填）；停用引用语义（新引用拒 PRODUCT_BRAND_DISABLED / 编辑同 brandId 沿用放行 / ensure 停用拒）；删除双防线（无引用可删 + 引用计数预检 IN_USE 可读文案；断言用自身锚点，族间零耦合）；ensure 幂等（已有 enabled 原样返回）；收尾恒等式。商品导入的品牌解析（第三套忽略大小写实现）暂未覆盖。
 - **POS 开票列 `pnpm e2e:pos-tax`（2 用例）**。
 - admin 密码按 AGENTS.md 约定只读使用。

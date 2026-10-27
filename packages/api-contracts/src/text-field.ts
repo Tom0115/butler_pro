@@ -12,9 +12,16 @@ import { z } from 'zod';
 const INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
 
 // 单独导出：防重比对侧（server normalizeForDup）复用同一字符集兜存量脏数据，
-// 保证「输入侧卫生」与「比对侧归一」永远同口径
-export function stripInvisible(s: string): string {
-  return s.replace(INVISIBLE_RE, '');
+// 保证「输入侧卫生」与「比对侧归一」永远同口径。
+//
+// 形参刻意是 unknown（2026-10-27 zod 接线探针实证）：本函数在服务层也被"按名匹配"
+// 直接调用（nameMatchKey ← findCatalogByName ← brandCreate），此时入参已经过 zod，
+// 正常恒为 string；但一旦某处 @Body 少了 ZodValidationPipe（接线回退），非字符串会
+// 一路走到这里 `s.replace is not a function` → 500。校验缺失本该由探针
+// （server/scripts/validation-wiring-probe.ts）拦在 CI，这里再不抛错是第二道：
+// 脏输入归一成空串，业务层按"查不到"处理，比整页 500 更难归因要好。
+export function stripInvisible(s: unknown): string {
+  return typeof s === 'string' ? s.replace(INVISIBLE_RE, '') : '';
 }
 
 // 名称匹配归一键（2026-10-25 P2）：剥不可见 + trim + 小写——档案按名匹配（保存预检/

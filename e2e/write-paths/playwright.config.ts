@@ -29,7 +29,11 @@ export default defineConfig({
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
     {
       name: 'write-paths',
-      testMatch: /write-paths\.spec\.ts/,
+      // 允许 write-paths-<主题>.spec.ts 追加同族护栏（前端校验通路等），
+      // 但它们与主 spec 共用同一份登录态与串行语义，仍是同一个 project——
+      // 新开 project/config 就要同步维护主 config 的 testIgnore 手工清单（坑 103）。
+      // 注：域名可含连字符，字符类必须带 `-`，只写 \w+ 会漏掉 write-paths-a-b.spec.ts
+      testMatch: /write-paths[\w-]*\.spec\.ts/,
       dependencies: ['setup'],
       use: { storageState: STATE_PATH },
     },

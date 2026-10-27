@@ -467,6 +467,14 @@
 
 ## 后端与工程
 
+**117 契约单测全绿 ≠ 契约接上了线：少了 `ZodValidationPipe` 的 `@Body()` 照样编译过测，脏数据到服务层才炸成 500（2026-10-27 校验接线探针）**
+
+- 症状：无。schema 单测（`schema-sweep` / `validation-messages` / `safe-parse-guard`）证明的是"schema 会拒绝坏数据"，与被 controller 用没用上完全无关。删掉某个 `@Body(new ZodValidationPipe(X))` 里的管道，`pnpm typecheck` 绿、`pnpm lint` 绿、13 个契约套件全绿——CI 一路放行；线上表现是某个字段传错类型时**整页 500 + "系统繁忙"**，而不是"请输入正确的数量"
+- 根因：契约层（packages）与服务端接线（server）之间没有任何机器可验证的约束，typecheck 只看类型不看装饰器；而 e2e 里校验拒绝的断言只有 3 处（write-paths 的收款组合校验），等于没覆盖。实测把 `catalog-brand.controller.ts` 的管道删掉，`brandCreate` 传 `{name: 12345}` → `TypeError: s.replace is not a function at stripInvisible` → 500
+- 处置：`server/scripts/validation-wiring-probe.ts`（`pnpm probe:validation`，已入 `pnpm gate`）——从契约分组枚举全部 `POST + 有 body` 的端点（89 个），按 `.shape` 逐字段注入 10 种毒值，断言六件事：HTTP 200、`VALIDATION_FAILED`、中文文案、剥掉 `字段: ` 前缀后无 zod 英文原文、`data:null`、`details` 里的 field 以投毒字段为路径前缀。带明细数组的端点（8 个）再跑一轮验证 `items.0.qty` 的下标路径没被拍平
+- 判据：**新增带 body 的端点自动被覆盖**，除非进白名单（当前仅 `reportContracts.dashboard`，探针会反向自检白名单是否过期）。验收标准一句话：把任意一个 controller 的 `ZodValidationPipe` 删掉，`pnpm gate` 必须红
+- 教训：① "schema 正确"与"schema 被用上"是两条独立的失效路径，前者靠单测、后者只能靠 HTTP 观测——不构造合法请求、专造必然非法的请求，才能覆盖全部端点而不写 fixture；② 探针要启动 Nest 容器时 `tsx` 走不通（esbuild 不写 `emitDecoratorMetadata`，DI 全 undefined，报 `getAllAndOverride`/`capture` 之类莫名错），必须 `nest build` 后 import `dist/`；③ 英文正则判词条必须先剥 `字段: ` 前缀——`expectedVersion` 含 `expected`，不剥就把 5 个 Update 端点全误报成"词条没生效"
+
 **116 数组入参只写 `.min(1)` 不写 `.max()`——单请求塞几千行明细，事务里逐行 insert + 逐商品取锁撞超时整单回滚，用户只看到"系统繁忙"（2026-10-26 zod 生产级审计）**
 
 - 症状：无。这正是它危险的地方——正常单据十几行，跑不出问题；一旦有人（脚本、导入、未来的批量页）提交几千行，服务端在一个事务里逐行 `create` + 逐商品 `changeStock` 取行锁，最终撞 `statement_timeout(30s)` 或请求超时（`REQUEST_TIMEOUT_MS = 45_000`）整单回滚，前端只收到 `SYSTEM_ERROR`「系统繁忙，请稍后重试」——**失败原因（行数）与实际报错（系统繁忙）完全脱节**，排查只能靠翻日志

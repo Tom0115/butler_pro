@@ -27,7 +27,7 @@
     "reconcile:check": "pnpm --filter @butler/server reconcile:check",
     "check:deploy": "node scripts/check-deploy-artifacts.mjs",
     "drill:backup": "pnpm --filter @butler/server drill:backup",
-    "gate": "pnpm --filter @butler/api-contracts --filter @butler/money-core build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:packages && pnpm test:client && pnpm test:tz && pnpm reconcile:check && pnpm probe:tz && pnpm probe:lock && pnpm probe:time && pnpm probe:orderno && pnpm probe:ratelimit && pnpm probe:idempotency && pnpm probe:inventory && pnpm drill:backup && pnpm reconcile",
+    "gate": "pnpm --filter @butler/api-contracts --filter @butler/money-core build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:packages && pnpm test:client && pnpm test:tz && pnpm reconcile:check && pnpm probe:tz && pnpm probe:lock && pnpm probe:time && pnpm probe:orderno && pnpm probe:ratelimit && pnpm probe:idempotency && pnpm probe:inventory && pnpm probe:validation && pnpm drill:backup && pnpm reconcile",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "e2e": "playwright test -c e2e/playwright.config.ts",
@@ -36,7 +36,8 @@
     "e2e:pos-tax": "playwright test -c e2e/pos-tax/playwright.config.ts",
     "e2e:return-flow": "playwright test -c e2e/return-flow/playwright.config.ts",
     "e2e:write-paths": "playwright test -c e2e/write-paths/playwright.config.ts",
-    "e2e:brand-rules": "playwright test -c e2e/brand-rules/playwright.config.ts"
+    "e2e:brand-rules": "playwright test -c e2e/brand-rules/playwright.config.ts",
+    "probe:validation": "pnpm --filter @butler/server probe:validation"
   },
   "devDependencies": {
     "@butler/api-contracts": "workspace:*",
@@ -51,5 +52,3 @@
     "eslint-plugin-vue": "^10.11.0"
   }
 }
-
-

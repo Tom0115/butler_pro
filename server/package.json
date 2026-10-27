@@ -19,7 +19,8 @@
     "drill:backup": "node --import tsx scripts/backup-restore-drill.ts",
     "reconcile": "node --import tsx scripts/money-reconcile.ts",
     "reconcile:emit": "node --import tsx scripts/money-reconcile.ts --emit --write",
-    "reconcile:check": "node --import tsx scripts/money-reconcile.ts --check"
+    "reconcile:check": "node --import tsx scripts/money-reconcile.ts --check",
+    "probe:validation": "nest build && node --import tsx scripts/validation-wiring-probe.ts"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",
@@ -51,5 +52,3 @@
     "typescript": "^5.9.3"
   }
 }
-
-
