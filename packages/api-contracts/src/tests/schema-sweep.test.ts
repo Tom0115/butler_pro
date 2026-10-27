@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
-import * as contracts from './index.js';
+import * as contracts from '../index.js';
 import { collectAllSchemas } from './schema-collect.helper.js';
 
 // zod 英文原文特征（官方 en 词条的全部句式特征词；中文文案不含这些 ASCII 词）

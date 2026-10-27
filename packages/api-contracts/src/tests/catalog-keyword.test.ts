@@ -3,9 +3,9 @@
 // 2026-10-25 category 曾漏 max(100)，由本测试锁住不再回潮）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BrandListQuerySchema } from './catalog/brand.js';
-import { CategoryTreeQuerySchema } from './catalog/category.js';
-import { UnitListQuerySchema } from './catalog/unit.js';
+import { BrandListQuerySchema } from '../catalog/brand.js';
+import { CategoryTreeQuerySchema } from '../catalog/category.js';
+import { UnitListQuerySchema } from '../catalog/unit.js';
 
 test('catalog 三域查询关键字口径一致：100 字过、101 字拒、缺省过', () => {
   for (const schema of [BrandListQuerySchema, UnitListQuerySchema, CategoryTreeQuerySchema]) {

@@ -7,16 +7,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
-import { CategorySortSchema, CATEGORY_SORT_IDS_MAX } from './catalog/category.js';
-import { ORDER_ITEMS_MAX, STOCKTAKE_SAVE_MAX } from './constants.js';
-import { PageQuerySchema } from './endpoint.js';
-import { StocktakeSaveActualSchema } from './inventory.js';
-import { ProductImportSchema } from './product/import.js';
+import { CategorySortSchema, CATEGORY_SORT_IDS_MAX } from '../catalog/category.js';
+import { ORDER_ITEMS_MAX, STOCKTAKE_SAVE_MAX } from '../constants.js';
+import { PageQuerySchema } from '../endpoint.js';
+import { StocktakeSaveActualSchema } from '../inventory.js';
+import { ProductImportSchema } from '../product/import.js';
 import {
   PurchaseCreateSchema,
   PurchaseLastPriceQuerySchema,
   PurchaseUpdateSchema,
-} from './purchase.js';
+} from '../purchase.js';
 import {
   SaleHoldSaveSchema,
   SaleLastPriceQuerySchema,
@@ -24,9 +24,9 @@ import {
   SaleReturnUpdateSchema,
   SalesCreateSchema,
   SalesUpdateSchema,
-} from './sales.js';
-import { UserCreateSchema } from './system.js';
-import { ProductCreateSchema } from './product/product.js';
+} from '../sales.js';
+import { UserCreateSchema } from '../system.js';
+import { ProductCreateSchema } from '../product/product.js';
 
 /** 取指定路径上第一条 issue 的 message；路径不存在直接失败，避免"改坏了但测试没红" */
 function messageAt(result: z.ZodSafeParseResult<unknown>, path: (string | number)[]): string {

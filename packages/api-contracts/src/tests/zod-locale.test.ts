@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 // 副作用模块：import 即 z.config(自研中文词条)
-import { ZOD_LOCALE } from './zod-locale.js';
+import { ZOD_LOCALE } from '../zod-locale.js';
 
 // 英文原文/机翻残留特征（官方 en 词条与官方 zhCN 机翻的混合特征词）
 const ENGLISH_RE = /Too (big|small)|expected|received|Invalid (input|option|value|type|element|key|format|string|number)|Unrecognized|数值过大|数值过小|无效输入：期望|instanceof/i;

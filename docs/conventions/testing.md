@@ -11,6 +11,14 @@
 - **测试数据**：`prisma db seed` 提供基础数据（预置单位、角色、示例商品/客户），测试库独立 seed，不污染开发库。
 - **全流程测试（M7）**：Playwright 浏览器自动化走真实业务闭环——建商品 → 库存调整入库 → 销售出库 → 退换货 → 盘点 → 核对报表数字；验收清单见 `../acceptance/M7.md`。
 
+## 测试文件放哪
+
+**api-contracts（`src/tests/`）与 server / client（与实现同目录）是两套刻意不同的规则**，不要互相"对齐"：
+
+- **api-contracts 集中放 `src/tests/`**（2026-10-27）：该包测试的粒度是"整个契约面"而非某个函数——`schema-sweep`/`safe-parse-guard`/`enum-dup` 扫全仓 schema、`validation-messages` 横跨销售/进货/退货/库存七处同口径，实现文件旁边挂一个 `*.test.ts` 会让 20 个实现文件里混进 15 个测试。选 `src/tests/` 而非包根 `tests/` 是硬约束：`test` 脚本 glob 是 `src/**/*.test.ts`、`lint` 扫 `eslint src`、`tsconfig.include` 只含 `src` ——留在 src 内三者零改动，搬到包根则必须同步改三处，漏一处就是静默失去 lint 或类型检查。超过 20 个测试文件时再按 `tests/core/` + `tests/<域>/` 镜像分层。
+- **server / client 与实现同目录**（`product-duplicate.test.ts` 挨着 `product-duplicate.ts`）：粒度是单函数/单规则，就近比集中好找。
+- **扫描型测试必须锚定扫描根**：测试搬目录会顺手搬走"相对自身定位的扫描根"（实例 `enum-dup` 取 `import.meta.url` 的目录，搬到 `src/tests/` 后扫到空集，两条规则在 0 条数据上全通过）。这类测试一律带阈值自检（`收集数 >= N` 才继续），与坑 105 的"假绿"同一条防线。
+
 ## 时区防线（机器强制 + 探针，坑 72/73/⑪）
 
 - **ESLint**（根 config，server/src）：禁 `getHours`/`getDate` 等本地时区 getter 与 `toLocale*` 渲染——时刻→东八区字符串、日历日推算只许走 `common/utils/date.ts`，读进程时区即 lint 红。
@@ -19,7 +27,7 @@
 - **真库日界探针 `pnpm probe:tz`**（需 dev PG 在线）：建临时表造北京零点整边界记录，断言会话时区 = Etc/UTC、ORM 写入读回瞬间无损、时刻列 ORM 窗/raw 窗与 @db.Date 列窗「当日命中 1、前日命中 0」——坑 73（写入整体 -8h）与坑 ⑪（日界退一天）类回归在这里爆掉；只造审计表并在 finally 强删，不碰业务表。
 - **并发锁探针 `pnpm probe:lock`**（需 dev PG 在线，坑 74）：断言四件事——秒级 `updated_at` 令牌在快速连续写入下**失去区分力**（反例，锁死"为什么不能用时间戳"）、`version` CAS 并发**恰好一人成功**、过期令牌重放被拒（0 行）、**编辑 vs 作废并发恰好一人生效**（作废也并入同一条 version 链）；再用真实 Prisma 模型（sales_orders）验证谓词不命中抛 P2025（guardDb 的翻译入口）且事务回滚后业务表零改动。
 - **时刻列语义探针 `pnpm probe:time`**（需 dev PG 在线，坑 76）：新建单 `completed_at` 必须**恰等于** `created_at`（不是约等——两者都取 DB `transaction_timestamp()`）、`completed_at` 的 DB 默认值必须仍在位（防回退成 JS 赋值）、`updated_at` 不早于 `created_at`；历史存量里的倒挂行只报告不判失败（不篡改历史）。在真实表上插入后强制回滚，业务表零改动。
-- **日历日契约测试**（`api-contracts/src/date-string.test.ts`，随 `pnpm test`）：`dateString` 必须拒绝 `2026-02-31`/非闰年 `2026-02-29`/`2026-04-31`/`0000-00-00`/`2026-13-01`，并保留 `.optional()` 与对象级 `.extend()`/`.omit()` 能力（坑 75）；server `date.test.ts` 同步锚定 `parseDate`/`beijingDayStart` 的守卫行为。
+- **日历日契约测试**（`api-contracts/src/tests/date-string.test.ts`，随 `pnpm test`）：`dateString` 必须拒绝 `2026-02-31`/非闰年 `2026-02-29`/`2026-04-31`/`0000-00-00`/`2026-13-01`，并保留 `.optional()` 与对象级 `.extend()`/`.omit()` 能力（坑 75）；server `date.test.ts` 同步锚定 `parseDate`/`beijingDayStart` 的守卫行为。
 - **全量门禁 `pnpm gate`**：构建契约/金额包 + prisma generate（generated 不入库）→ lint → typecheck → test:tz → probe:tz → probe:lock → probe:time → probe:validation（见下节）一条链。`.github/workflows/ci.yml` 在 GitHub 跑同链（PG 以生产同款 command 起容器）；仓库现托管 Gitee、云 CI 休眠——推库前本地手动跑 `pnpm gate`（PG 需在线）。脚本原名 `ci`，pnpm 11 起被内置 clean-install 命令遮蔽成假绿，改名（坑 105）。
 
 ## 契约接线护栏（`pnpm probe:validation`，坑 117）

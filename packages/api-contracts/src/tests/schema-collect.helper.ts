@@ -22,7 +22,7 @@ export function isSchema(v: unknown): v is z.ZodType {
  * 深度优先收集 root 里的全部 schema（含分组对象里的嵌套项，如
  * authContracts.login.bodySchema）。path 用于失败时定位到具体导出名。
  *
- * @param root 收集起点（通常是 `import * as contracts from './index.js'`）
+ * @param root 收集起点（通常是 `import * as contracts from '../index.js'`）
  * @param out 结果表：schema → 它在 barrel 里的访问路径
  * @param path 当前路径前缀
  * @param depth 当前深度；超过 maxDepth 不再下钻（防分组对象套娃）

@@ -7,8 +7,8 @@ import {
   ProductCreateSchema,
   ProductUpdatePriceSchema,
   ProductUpdateSchema,
-} from './product/product.js';
-import { ProductImportRowSchema } from './product/import.js';
+} from '../product/product.js';
+import { ProductImportRowSchema } from '../product/import.js';
 
 const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
 

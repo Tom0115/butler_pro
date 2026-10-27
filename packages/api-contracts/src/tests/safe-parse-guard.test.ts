@@ -15,7 +15,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import * as contracts from './index.js';
+import * as contracts from '../index.js';
 import { collectAllSchemas } from './schema-collect.helper.js';
 
 // 恶意输入池：目标是最大化"进到 refine 回调里"的概率——refine 只有在前面的类型/

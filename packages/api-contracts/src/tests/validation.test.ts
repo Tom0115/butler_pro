@@ -4,12 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { SalesReportQuerySchema } from './report.js';
-import { SalesListQuerySchema } from './sales.js';
-import { VALIDATION_DETAILS_MAX, validationSummary } from './validation.js';
+import { SalesReportQuerySchema } from '../report.js';
+import { SalesListQuerySchema } from '../sales.js';
+import { VALIDATION_DETAILS_MAX, validationSummary } from '../validation.js';
 // 副作用模块：词条配置跟 schema 语言走（生产经 barrel 加载）；node test 每文件
 // 独立进程，本文件要断言中文 message 就必须显式加载
-import './zod-locale.js';
+import '../zod-locale.js';
 
 // 缺 N 个必填字段的 schema：parse({}) 一次产出 N 条同构 issue
 function missingFieldsSchema(n: number) {

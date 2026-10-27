@@ -10,13 +10,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 收集全部源文件的 z.enum 实参（剥空白），供两条规则共用
+// 收集全部源文件的 z.enum 实参（剥空白），供两条规则共用。
+// 扫描根是 src（本文件在 src/tests/，故取 '../'）——测试自 2026-10-27 起集中在 src/tests/，
+// 若扫描根还写成 '.'，收集结果会退化成只剩 tests/ 下的非测试文件，两条规则在空集上
+// 恒通过（护栏假绿，与坑 105 同形）。下面 SOURCE_FILES_MIN 是这条的防线。
+const SOURCE_FILES_MIN = 20;
+const TESTS_DIR = 'tests';
+
 function enumArgOccurrences(): { rel: string; args: string[] }[] {
-  const srcDir = fileURLToPath(new URL('.', import.meta.url));
+  const srcDir = fileURLToPath(new URL('../', import.meta.url));
   const walk = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
       const p = path.join(dir, e.name);
-      return e.isDirectory() ? walk(p) : p.endsWith('.ts') && !p.endsWith('.test.ts') ? [p] : [];
+      if (e.isDirectory()) return e.name === TESTS_DIR ? [] : walk(p);
+      return p.endsWith('.ts') && !p.endsWith('.test.ts') ? [p] : [];
     });
   return walk(srcDir).map((file) => ({
     rel: path.relative(srcDir, file).split(path.sep).join('/'),
@@ -25,6 +32,13 @@ function enumArgOccurrences(): { rel: string; args: string[] }[] {
     ),
   }));
 }
+
+test('扫描根正确：至少收集到 src 下全部源文件', () => {
+  assert.ok(
+    enumArgOccurrences().length >= SOURCE_FILES_MIN,
+    `只收集到 ${enumArgOccurrences().length} 个源文件（期望 ≥ ${SOURCE_FILES_MIN}）——扫描根疑似指向了错误的目录`,
+  );
+});
 
 test('同一文件内同一组 z.enum 实参不重复', () => {
   const dups: string[] = [];

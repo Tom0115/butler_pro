@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { FundStatementDtoSchema, FundStatementItemSchema, FundStatementRowSchema } from './fund.js';
-import { StocktakeItemDtoSchema } from './inventory.js';
+import { FundStatementDtoSchema, FundStatementItemSchema, FundStatementRowSchema } from '../fund.js';
+import { StocktakeItemDtoSchema } from '../inventory.js';
 
 /**
  * 可负字段的响应契约回归（坑 64 家族，2026-10-22 审计）：

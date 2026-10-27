@@ -5,7 +5,7 @@ import {
   PASSWORD_MAX_BYTES,
   PASSWORD_MIN_LENGTH,
   WEAK_PASSWORDS,
-} from './password-policy.js';
+} from '../password-policy.js';
 
 // 密码策略单测（2026-10-21 审计加固）：核心是「提长度但不锁死存量用户」——
 // 策略只作用于新设密码，登录侧只校验非空。

@@ -1,7 +1,7 @@
 // 客户域文本卫生锁（2026-10-25 P3）：名称走 nameField、可空字段走 nullableTextField 的三态
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CustomerSaveSchema } from './partner.js';
+import { CustomerSaveSchema } from '../partner.js';
 
 test('客户保存：名称剥除+trim、空白可空字段归 null、脏值净化、缺省归 null', () => {
   const r = CustomerSaveSchema.parse({
