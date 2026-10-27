@@ -99,7 +99,17 @@
 - 根因：schema 是声明式目标态，只表达 Prisma 能建模的东西。本仓有 **24 个对象只存在于手写 SQL 迁移里**：14 个 CHECK（`opening_debts_amount_positive`、`payments_write_off_non_negative`、`sales_order_items_rates_in_range` 等）、10 个索引（6 个 `lower()` 大小写唯一、3 个 `gin_trgm_ops`、`stocktakings_one_draft` 的 `CREATE UNIQUE INDEX ... ON "stocktakings" ((true)) WHERE status = 'draft'`），另有 `pg_trgm` 扩展与 butler_app/butler_migrate 双角色 GRANT/REVOKE。`--from-config-datasource` 更差：连部分唯一索引和 CHECK 都不反推
 - 处置：baseline 唯一可信来源是 `pg_dump --schema-only --no-owner --no-privileges`（对"用旧迁移完整重放过"的库导出）；角色段（`CREATE ROLE` 的 DO $$ 幂等块）单独从原迁移摘出拼在前面，属主/GRANT/DEFAULT PRIVILEGES 单独补在 DDL 之后；数据动作（计数器播种、biz_id 回填、日志 module 纠正）手写追加在最后
 - 验收判据不能是"能 deploy 成功"（丢了对象照样成功）：必须做**全对象快照 diff 为空**——表/列（类型可空默认）/索引（`pg_indexes.indexdef` 全文，含 WHERE 与 opclass）/约束（`pg_get_constraintdef`）/枚举/序列/扩展/属主/表与序列 ACL/DEFAULT ACL，11 段各导一次再 `diff`
-- 教训：diff 快照脚本每段必须按**输出列**排序，按第 1 列（常量标签 `'=== INDEX ==='`）排序会得到不确定顺序，产生一堆"同一对象两侧都在、仅行序不同"的假阳性（实测 188 行假差异）。另：统计 trgm 索引不能用 `i.indexprs IS NOT NULL`（GIN trgm 靠 **opclass** 不是表达式，恒得 0），要 `indexdef LIKE '%gin_trgm_ops%'`
+- 教训一：diff 快照脚本每段必须按**输出列**排序，按第 1 列（常量标签 `'=== INDEX ==='`）排序会得到不确定顺序，产生一堆"同一对象两侧都在、仅行序不同"的假阳性（实测 188 行假差异）。另：统计 trgm 索引不能用 `i.indexprs IS NOT NULL`（GIN trgm 靠 **opclass** 不是表达式，恒得 0），要 `indexdef LIKE '%gin_trgm_ops%'`
+- 教训二（更险）：**diff = 0 可能是"空对空"**。ACL 三段一度写成 `array_to_string(c.relacl, ' | ' ORDER BY 1)`——`ORDER BY` 只属于聚合函数，psql 直接报错、该段输出 0 行，而两边都报同样的错、都输出 0 行，`diff` 于是漂亮地返回 0。即"最该验证的权限段，恰恰一节都没被验证过"。且首版把 stderr 单独重定向后 `exit=0` 也掩盖了它。故快照脚本必须自查：**每段输出行数 > 0 才算跑过**（本轮修好后 526 → 576 行，ACL 段 50 行）。正确写法是先把 `aclitem` 转 text 再排：`array_to_string(ARRAY(SELECT x::text FROM unnest(c.relacl) x ORDER BY 1), ' | ')`（`aclitem` 没有排序运算符，直接 `unnest(...) ORDER BY` 会报 "could not identify an ordering operator for type aclitem"）
+
+**61c 迁移"按域分类"只能靠平铺多目录——目录不能嵌套、单迁移只跑 migration.sql、且不包事务（2026-10-27 迁移按域拆分）**
+
+- 症状：想按业务域组织迁移（`migrations/sale/…`、或在同一迁移里挂 `migration.sql` + `02_xxx.sql` 分节），结果要么 Prisma 把子目录当成一个叫 `sale` 的迁移，要么第二个 .sql 文件被静默忽略——只执行了 `migration.sql`
+- 根因（三条实测）：①迁移目录**不能嵌套**，`prisma/migrations/<任意子目录>/` 一律被识别为迁移；②单个迁移目录**只执行 `migration.sql` 一个文件**，多余文件不报错也不执行；③迁移**不包在单个事务里**，`CREATE TABLE ok_a; SELECT 1/0; CREATE TABLE ok_b;` 报 P3018 后 `ok_a` 仍留在库里（半成品库）。故"迁移越碎，半成品风险面越大"
+- 还有一个跨域顺序坑：把 14 个 enum 按"使用它的表"归入各业务域后，`migrate deploy` 在 sale 域报 `P3018` / `42704` `type "public.SettlementType" does not exist`——sale 的 `sales_orders`/`sale_return_orders` 用了 fund 域的 `SettlementType`（枚举归属不等于表归属）。**枚举无依赖，必须整体抽成一个独立迁移前置**
+- 处置：平铺多个迁移目录，命名 `<日期 8 位><6 位序号>_<域名>`（执行序 = 目录名字典序 = `migration_name` 排序）；域顺序按外键依赖拓扑：bootstrap → enums → system（`users` 被所有域指向）→ product → customer → purchase → sale → inventory → fund → grants → backfill（11 个）。generated 的 `-- Name:` 块按 `Type` + `ON/ ALTER TABLE ONLY public.<t>` 反查归属表，再经"表→域"映射落位
+- 验收判据（与坑 61b 同理，"能跑通"不算）：**语句级等价**——抽全部非注释非空行、去尾空白、排序后与拆分前的单 init 比对必须逐字节一致（实测 840 vs 840 行、diff 0）；再叠加空库 `migrate deploy` 全绿 + 对象快照与 dev 库 diff 为空
+- 教训：任何"按段落切分"的脚本必须对"每段都被覆盖到"做断言——第一版生成器只从第一个 `-- Name:` 开始切，**把开头的 `CREATE ROLE` DO 块整段丢了**，而 deploy 照样成功（同构于坑 61b 的静默丢对象）。切分前先统计源文件的块/段清单，切完逐项对账
 
 **58 vite 长跑实例删除/重组源文件后解析缓存咬住旧路径——404 白屏（2026-10-07 样式架构重立 P1）**
 

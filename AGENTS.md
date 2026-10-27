@@ -61,6 +61,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 67 Tailwind v4 扫描器把注释里的「类名形态字面量」也编译成真工具类（产物凭空多规则、模板里搜不到）→ 注释里并列类名用「与」分隔；等价重构验收要 A/B 产物字节比对
 - 61 prisma migrate diff 把 schema 外手工建的索引当漂移要 DROP（trgm GIN 来自 raw SQL 迁移，deploy 即废全文检索）→ 迁移先 --create-only 人工审查 SQL 再 deploy
 - 61b squash 历史迁移的 baseline 只能用 `pg_dump --schema-only`——`migrate diff` 静默丢 14 个 CHECK、10 个手写索引（大小写唯一/trgm GIN/盘点 draft 互斥）与 pg_trgm 扩展，丢了照样 deploy 成功 → 验收判据是全对象快照 diff 为空（表/列/索引 indexdef/约束全文/ACL），不是"能跑通"
+- 61c 迁移"按域分类"不能靠嵌套目录（子目录会被当成一个迁移）也不能在一个迁移里挂多个 .sql（只跑 `migration.sql`）→ 只能平铺 `<日期><6位序号>_<域名>`，字典序即执行序；14 个 enum 必须独立成迁移前置（跨域 `SettlementType` 否则 42704）；迁移不包事务，半途失败留半成品库；拆分验收 = 语句级等价（排序后逐字节）+ 空库 deploy + 对象快照 diff 为空
 - 58/52 vite 长跑实例删源文件后解析缓存咬旧路径 → 404 白屏（白屏无 JS 报错先查网络层，重启 client dev 即愈）；视觉模型核验有附和性假阳性（增量漏更致半旧半新）→ 可量化断言一律 evaluate 实测，视觉模型只判观感
 - ㊽/㊷/㉒ 改文件与自动化四坑：pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证。自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
 - ㊺111① 「改了没生效」三型：prisma generate 后 watch 漏编 generated → dist 新旧混杂写 SYSTEM_ERROR（全量 nest build + 真内容变更重启）；重建依赖包后 tsc 仍报"无导出成员" → 删下游 `dist/.tsbuildinfo`；Vite watch 损坏 → 先重启再说，轻症 mtime touch。nest watch 另会吐幽灵 TS2305 且重启路径 taskkill 扑空即自杀（vite 孤儿占 5700）→ 重启即愈

@@ -88,7 +88,7 @@ pnpm --filter @butler/api-contracts build   # 契约包改动后构建（server 
 pnpm --filter @butler/money-core build      # 金额内核改动后构建（同上）
 cd server && pnpm exec prisma migrate dev --name xxx   # 建表/改表
                                                        #（非交互环境用 --create-only + deploy）
-cd server && pnpm exec prisma migrate status           # 迁移状态（单体 init 后只有 1 个迁移）
+cd server && pnpm exec prisma migrate status           # 迁移状态（按域拆分后共 11 个）
 cd server && pnpm exec prisma db seed                  # 系统初始化数据（角色/admin）
 ```
 
@@ -98,8 +98,18 @@ Prisma 会把 schema 外手工建的 trgm GIN 索引当漂移生成 `DROP INDEX`
 **squash 铁律（坑 61b）**：压缩历史迁移时 baseline 只能用
 `pg_dump --schema-only`（对完整重放库导出）——`prisma migrate diff` 会静默丢掉 14 个 CHECK、
 10 个手写索引（大小写唯一 / trgm GIN / 盘点 draft 互斥）与扩展，且丢了照样 deploy 成功。
-验收 = 全对象快照 diff 为空，不是"能跑通"。当前迁移史已 squash 为单个 `20261028000000_init`
-（2268 行，含角色段/DDL/权限段/数据回填段四段顺序），旧 68 个迁移在 git 历史里可 `git show` 取回。
+验收 = 全对象快照 diff 为空，不是"能跑通"；且快照**每段必须有输出**——两侧同时报错、同时输出 0 行也会 diff 出 0（ACL 段曾因此空对空通过）。
+旧 68 个迁移在 git 历史里可 `git show` 取回。
+
+**迁移分类铁律（坑 61c）**：迁移目录**不能嵌套**（`migrations/sale/xxx` 会被当成一个叫
+`sale` 的迁移），且单个迁移目录**只执行 `migration.sql` 一个文件**，所以"按域分类"只能靠
+平铺多个迁移目录、以 `<日期><6位序号>_<域名>` 命名（字典序即执行序）。枚举必须独立成一个
+迁移排在全部建表之前（跨域引用 `SettlementType` 会让后建域报 42704）。当前 11 个：
+`000001_bootstrap`（pg_trgm + 双角色）→ `000002_enums`（14 个 enum）→ `000003_system` →
+`000004_product` → `000005_customer` → `000006_purchase` → `000007_sale` →
+`000008_inventory` → `000009_fund` → `000010_grants` → `000011_backfill`。
+拆分验收 = 语句级等价（抽全部非注释行排序后 840 行逐字节一致）+ 空库 deploy 全绿 +
+对象快照与 dev 库 diff 为空。
 
 ## 目录结构
 

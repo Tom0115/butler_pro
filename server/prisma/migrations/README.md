@@ -1,0 +1,59 @@
+# 迁移目录
+
+11 个迁移，按业务域平铺排列。**执行顺序 = 目录名字典序**，改名字会改变执行序。
+
+```
+000001_bootstrap    pg_trgm 扩展 + butler_app / butler_migrate 双角色（幂等）
+000002_enums        14 个 PostgreSQL enum
+000003_system       roles / users / operation_logs / order_no_counters / idempotency_keys / login_attempts / error_aggregates
+000004_product      brands / units / categories / products / product_price_history
+000005_customer     customers
+000006_purchase     purchase_orders / purchase_items
+000007_sale         sales_orders / sales_order_items / sale_return_orders / sale_return_items / sale_holds
+000008_inventory    inventories / inventory_records / stocktakings / stocktaking_items
+000009_fund         payments / opening_debts
+000010_grants       属主转移 + GRANT/REVOKE + DEFAULT PRIVILEGES（必须在全部建表之后）
+000011_backfill     单号计数器播种 / biz_id 回填 / 日志 module 纠正 / 建库自检（空库为 no-op）
+```
+
+前缀统一为 `20261028` + 6 位序号：日期取 squash 当天，序号承载拓扑顺序。
+
+## 为什么不能按子目录分类
+
+Prisma 的迁移目录**不能嵌套**：`migrations/sale/xxx/` 会被识别成"一个名叫 sale 的迁移"。
+单个迁移目录也**只执行 `migration.sql` 一个文件**——往同一目录里再放 `02_xxx.sql` 会被静默忽略。
+所以"按域分类"只能靠平铺多个迁移目录 + 命名前缀带域名，这也是本目录的样子（坑 61c）。
+
+## 顺序不能乱的三条
+
+1. **enums 必须排在所有建表之前**：枚举有跨域引用（`sale` 域的 `sales_orders` / `sale_return_orders`
+   用了 `fund` 域的 `SettlementType`），按"使用它的表"归入业务域会让后建的域报 `42704 type does not exist`。
+2. **system 必须早于其它业务域**：`users` 被所有域的外键指向。
+3. **grants / backfill 必须在全部建表之后**：属主转移要引用角色，回填要引用表。
+
+## 改表怎么做
+
+```bash
+cd server && pnpm exec prisma migrate dev --create-only --name add_xxx_field
+# 人工审查生成的 SQL（★ 关键：Prisma 会把手工建的 trgm GIN 索引当漂移生成 DROP INDEX）
+pnpm exec prisma migrate deploy
+```
+
+新迁移自然排在 11 之后。若它属于某个域，命名写成 `2026xxxxxxxxxx_add_sale_xxx`，
+让人一眼看出归属（不要再往老迁移里塞语句——迁移一旦被 apply 过就是不可变的）。
+
+## 验收判据
+
+"能 deploy 成功"不算通过。本仓有 24 个 schema 表达不了的对象（14 个 CHECK、10 个手写索引含
+6 个 `lower()` 大小写唯一 / 3 个 `gin_trgm_ops` / `stocktakings_one_draft`，外加 pg_trgm 与双角色 ACL），
+丢掉它们 deploy 照样成功，只是全文检索、大小写唯一、金额非负兜底、盘点单 draft 互斥**静默失效**。
+
+改动迁移后必须跑全对象快照比对：
+
+```bash
+docker exec -i butler-postgres psql -U butler -d butler -q -t -A -f - < scripts/db-snapshot.sql > /tmp/dev.txt
+docker exec -i butler-postgres psql -U butler -d <空库> -q -t -A -f - < scripts/db-snapshot.sql > /tmp/new.txt
+diff /tmp/dev.txt /tmp/new.txt   # 必须为空
+```
+
+★ `diff` 为空之前先确认每段行数 > 0——两侧同时报错、同时输出 0 行也会 diff 出 0（坑 61b 教训二）。
