@@ -10,7 +10,7 @@ import type { z } from 'zod';
 import { CategorySortSchema, CATEGORY_SORT_IDS_MAX } from '../catalog/category.js';
 import { ORDER_ITEMS_MAX, STOCKTAKE_SAVE_MAX } from '../core/constants.js';
 import { PageQuerySchema } from '../core/endpoint.js';
-import { StocktakeSaveActualSchema } from '../inventory.js';
+import { StocktakeSaveActualSchema } from '../inventory/stocktake.js';
 import { ProductImportSchema } from '../product/import.js';
 import {
   PurchaseCreateSchema,
@@ -20,11 +20,10 @@ import {
 import {
   SaleHoldSaveSchema,
   SaleLastPriceQuerySchema,
-  SaleReturnCreateSchema,
-  SaleReturnUpdateSchema,
   SalesCreateSchema,
   SalesUpdateSchema,
-} from '../sales.js';
+} from '../sales/sales.js';
+import { SaleReturnCreateSchema, SaleReturnUpdateSchema } from '../sales/sale-return.js';
 import { UserCreateSchema } from '../system.js';
 import { ProductCreateSchema } from '../product/product.js';
 

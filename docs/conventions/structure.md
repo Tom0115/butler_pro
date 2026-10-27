@@ -34,7 +34,7 @@ pnpm test             # 各包单测（server 用 node --test，api-contracts �
 ### 质量门禁与真库探针（需 dev PG 在线）
 
 ```bash
-pnpm test:packages      # 包级单测：money-core(十进制运算 53) + api-contracts(契约校验 33)
+pnpm test:packages      # 包级单测：money-core(金额内核 65) + api-contracts(契约 94)
 pnpm test:tz            # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=UTC，期望值逐字节一致）
 pnpm probe:tz           # 真库日界：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
 pnpm probe:lock         # 真库并发：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
@@ -43,6 +43,7 @@ pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复
 pnpm probe:ratelimit    # 真库登录限流：跨连接共享 + 并发不丢计数 + 窗口重置（坑 81）
 pnpm probe:idempotency  # 真库幂等键：并发原子占位 + 响应回放 + scope 隔离（坑 82）
 pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft 由 DB 互斥 + A1 恒等（坑 91）
+pnpm probe:validation   # 契约接线：逐端点投毒，断言 200 + VALIDATION_FAILED + 中文文案 + details 定位（坑 117）
 pnpm reconcile          # 真库对账十式：有差异即非 0 退出（金额正确性门禁）
 pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-reconcile.sql
 pnpm reconcile:check    # 校验 .sql 与 CHECKS 一致（防"只改一边"的静默漂移）
@@ -103,6 +104,10 @@ butler-pro/
 ├── packages/
 │   ├── api-contracts/       # @butler/api-contracts：全部 API 契约（zod schema + 端点 + 错误码/权限码常量）
 │   │   └── src/             #  纯 zod/TS，无框架依赖；tsc 预构建输出 dist（main/types 指向 dist）
+│   │       ├── core/        # 跨域公共原语 9 个（endpoint/errors/validation/text-field/money/constants/permissions/password-policy/zod-locale）
+│   │       ├── catalog/ product/ sales/ fund/ inventory/   # 业务子域文件夹（>=300 行或多子实体即升级，子文件 + 聚合 index）
+│   │       ├── tests/       # 全部 *.test.ts + schema 收集器（见 testing.md「测试文件放哪」）
+│   │       └── *.ts         # 单实体域：auth / health / partner / purchase / report / system + 包根 index
 │   └── money-core/          # @butler/money-core：金额内核（常量/形态校验/Decimal 运算/公式），前后端共用
 │       └── src/             #  纯 decimal.js/TS，无框架无 zod；tsup 构建 esm+cjs+dts
 ├── client/                  # @butler/client：Vue 3 前端
