@@ -42,9 +42,7 @@
 pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑；gate 全量门禁（含真库探针，需 dev PG；原名 ci 被 pnpm 11 内置命令遮蔽，坑 105）
 ```
 
-**完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见
-`docs/conventions/structure.md` 的「命令速查」段（canonical）。**
-改表先读那里的迁移铁律：`migrate dev` 产物必须 `--create-only` 人工审查再 deploy（坑 61）。
+**完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见 `docs/conventions/structure.md` 的「命令速查」段（canonical）；改表先读 `docs/conventions/migrations.md`（canonical）：`--create-only` → 改名到 `<日期><序号>` 之后 → 删 3 条 trgm 误报 `DROP INDEX` → deploy。**
 
 ## 已知坑索引（每条一行：编号 症状 → 处置；全文见 `docs/pitfalls.md`，编号沿用、组内新→旧。只收录现行有效条目，消费面已退役的留在 pitfalls 并标「已退役」）
 
@@ -62,6 +60,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 61 prisma migrate diff 把 schema 外手工建的索引当漂移要 DROP（trgm GIN 来自 raw SQL 迁移，deploy 即废全文检索）→ 迁移先 --create-only 人工审查 SQL 再 deploy
 - 61b squash 历史迁移的 baseline 只能用 `pg_dump --schema-only`——`migrate diff` 静默丢 14 个 CHECK、10 个手写索引（大小写唯一/trgm GIN/盘点 draft 互斥）与 pg_trgm 扩展，丢了照样 deploy 成功 → 验收判据是全对象快照 diff 为空（表/列/索引 indexdef/约束全文/ACL），不是"能跑通"
 - 61c 迁移"按域分类"不能靠嵌套目录（子目录会被当成一个迁移）也不能在一个迁移里挂多个 .sql（只跑 `migration.sql`）→ 只能平铺 `<日期><6位序号>_<域名>`，字典序即执行序；14 个 enum 必须独立成迁移前置（跨域 `SettlementType` 否则 42704）；迁移不包事务，半途失败留半成品库；拆分验收 = 语句级等价（排序后逐字节）+ 空库 deploy + 对象快照 diff 为空
+- 61d `migrate dev` 生成的目录名用「运行当天日期」，排到 `20261028` 前缀的 11 个初始迁移之前 → **已有库 deploy 假绿、全新空库才炸 42704**，每次生成后先改名 `202610280000<序号>_<域名>` 再部署；改已应用的迁移内容/目录名静默不生效，新表不写 `SET ROLE butler_migrate` 则 ACL 空、应用读不到 → 全部模板与红线见 `docs/conventions/migrations.md`
 - 58/52 vite 长跑实例删源文件后解析缓存咬旧路径 → 404 白屏（白屏无 JS 报错先查网络层，重启 client dev 即愈）；视觉模型核验有附和性假阳性（增量漏更致半旧半新）→ 可量化断言一律 evaluate 实测，视觉模型只判观感
 - ㊽/㊷/㉒ 改文件与自动化四坑：pwsh 改文件静默毁伤（引号边界 no-op、嵌套数组被拍平成单字符替换）与中文乱码（仅显示层无损）→ 改文件用编辑工具；批量脚本走临时 .ps1 按「old=>new」解析；中文存疑先 od 字节验证。自动化注入点不动交互组件（locator click/fill/press 超时或空转、不驱动 v-model）→ 走 evaluate 合成事件链 / setupState 直调
 - ㊺111① 「改了没生效」三型：prisma generate 后 watch 漏编 generated → dist 新旧混杂写 SYSTEM_ERROR（全量 nest build + 真内容变更重启）；重建依赖包后 tsc 仍报"无导出成员" → 删下游 `dist/.tsbuildinfo`；Vite watch 损坏 → 先重启再说，轻症 mtime touch。nest watch 另会吐幽灵 TS2305 且重启路径 taskkill 扑空即自杀（vite 孤儿占 5700）→ 重启即愈
@@ -133,6 +132,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 | 里程碑与验收标准 | docs/REQUIREMENTS.md 第 7 节 |
 | 里程碑 GUI 验收清单（自检用） | docs/acceptance/M7.md |
 | 技术栈 / 工程结构 / monorepo 规则 / 模块与页面代码组织 / **完整命令表** | docs/conventions/structure.md |
+| **写迁移**（执行序 / 身份选择 / 模板 / 验收三条 / 六条红线） | docs/conventions/migrations.md（canonical） |
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 | docs/conventions/api.md |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 与设计 token（唯一登记表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/tailwind.md |

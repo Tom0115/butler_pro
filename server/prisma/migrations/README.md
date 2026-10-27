@@ -33,14 +33,19 @@ Prisma 的迁移目录**不能嵌套**：`migrations/sale/xxx/` 会被识别成"
 
 ## 改表怎么做
 
+**完整规范在 `docs/conventions/migrations.md`**（执行序 / 身份选择 / 模板 / 验收 / 六条红线）；
+这里只留最易踩的一条：
+
 ```bash
 cd server && pnpm exec prisma migrate dev --create-only --name add_xxx_field
-# 人工审查生成的 SQL（★ 关键：Prisma 会把手工建的 trgm GIN 索引当漂移生成 DROP INDEX）
+# ★ 改名：生成的是「当天日期+时刻」，字典序会排到 11 个初始迁移之前 → 必须改成
+#   mv prisma/migrations/20261027141252_add_xxx_field prisma/migrations/20261028000012_add_xxx_field
+# ★ 审查：删掉头部的 3 条 trgm DROP INDEX（Prisma 把手工建的 GIN 索引当漂移）
 pnpm exec prisma migrate deploy
 ```
 
-新迁移自然排在 11 之后。若它属于某个域，命名写成 `2026xxxxxxxxxx_add_sale_xxx`，
-让人一眼看出归属（不要再往老迁移里塞语句——迁移一旦被 apply 过就是不可变的）。
+生成物只有那 3 条 `DROP INDEX` 而无真实变更 = 这次不需要迁移，删掉整个目录，别留空迁移。
+命名 `202610280000<序号>_<域名>_<动作>`，让人一眼看出归属与顺序。
 
 ## 验收判据
 
@@ -48,12 +53,13 @@ pnpm exec prisma migrate deploy
 6 个 `lower()` 大小写唯一 / 3 个 `gin_trgm_ops` / `stocktakings_one_draft`，外加 pg_trgm 与双角色 ACL），
 丢掉它们 deploy 照样成功，只是全文检索、大小写唯一、金额非负兜底、盘点单 draft 互斥**静默失效**。
 
-改动迁移后必须跑全对象快照比对：
+三条验收（缺一不可）：`migrate status` 绿 → **全新空库** `migrate deploy` 全绿
+（唯一能暴露"新迁移排序在初始迁移之前"的路径）→ 全对象快照 diff 为空：
 
 ```bash
 docker exec -i butler-postgres psql -U butler -d butler -q -t -A -f - < scripts/db-snapshot.sql > /tmp/dev.txt
 docker exec -i butler-postgres psql -U butler -d <空库> -q -t -A -f - < scripts/db-snapshot.sql > /tmp/new.txt
-diff /tmp/dev.txt /tmp/new.txt   # 必须为空
+diff /tmp/dev.txt /tmp/new.txt   # 必须为空；两侧行数必须相等且每段行数 > 0
 ```
 
 ★ `diff` 为空之前先确认每段行数 > 0——两侧同时报错、同时输出 0 行也会 diff 出 0（坑 61b 教训二）。

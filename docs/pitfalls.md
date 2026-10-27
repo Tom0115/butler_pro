@@ -111,6 +111,19 @@
 - 验收判据（与坑 61b 同理，"能跑通"不算）：**语句级等价**——抽全部非注释非空行、去尾空白、排序后与拆分前的单 init 比对必须逐字节一致（实测 840 vs 840 行、diff 0）；再叠加空库 `migrate deploy` 全绿 + 对象快照与 dev 库 diff 为空
 - 教训：任何"按段落切分"的脚本必须对"每段都被覆盖到"做断言——第一版生成器只从第一个 `-- Name:` 开始切，**把开头的 `CREATE ROLE` DO 块整段丢了**，而 deploy 照样成功（同构于坑 61b 的静默丢对象）。切分前先统计源文件的块/段清单，切完逐项对账
 
+**61d `migrate dev` 生成的名字排在 11 个初始迁移之前 + 新对象建错身份 → 已有库全绿、全新空库 42704（2026-10-27 迁移规范落地）**
+
+- 症状：改完 schema 跑 `--create-only`，目录名是 `20261027141351_add_xxx`（当天日期+时刻）——字典序**小于** `20261028000001_bootstrap`。对已有 11 个迁移的库 `deploy` 成功、`status` 全绿，**新建空库时**才炸 `P3018 / 42704 type "public.ProductStatus" does not exist`（新建的 ALTER TABLE 跑在 init 建表之前）
+- 根因：初始 11 个迁移前缀是 squash 当天 `20261028`，而 `migrate dev` 用「运行当天」作前缀；只要运行日在 2026-10-28 之前，新迁移就恒排到最前。`migrate status` 与"对已有库 deploy"都不看顺序合理性，只有空库从头跑才暴露
+- 处置：生成后**立刻重命名** `20261028000012_<域名>_<动作>`（序号接在 11 之后），且在首次 deploy 之前改（账本按名字记账；已应用后改名 `status` 报 "The last common migration is: …" + "not found locally"）
+- 同批还实测了三条会静默出错的：
+  - **改已应用的迁移 = 静默不生效**：往 `20261028000005_customer/migration.sql` 里加 `ALTER TABLE customers ADD COLUMN probe_edit_col text`，`status` 照绿、`deploy` 报 "No pending migrations to apply"、列根本没建出来。只有 `migrate dev` 会发现（"The migration `xxx` was modified after it was applied"）并**要求 reset 删库**
+  - **`CREATE TABLE` 不写 `SET ROLE` 时属主是超级用户 `butler`**，ACL 为空、`butler_app` 的 SELECT/INSERT/UPDATE/DELETE 与序列 USAGE **全 false**（应用读不到）；写成 `SET ROLE butler_migrate; … RESET ROLE;` 则属主正确、`ALTER DEFAULT PRIVILEGES` 自动给全四项，不用手写 GRANT
+  - **`SET ROLE butler_migrate` 下改不了老对象**：老表属主是 `butler` → `ERROR: must be owner of table customers`；14 个 enum 属主也是 `butler` → `ALTER TYPE ... ADD VALUE` 报 `ERROR: must be owner of type "ProductStatus"`。故模板是**混合**：新对象在 `SET ROLE butler_migrate` 段里建，改老表/改枚举回到超级用户段
+  - 补充：枚举加值**不要显式 `BEGIN;…COMMIT;`** —— 同事务内用新值报 `ERROR: unsafe use of new value "x" of enum type "…"` / `HINT: New enum values must be committed before they can be used.`；不写 BEGIN 时 Prisma 不包事务，同文件紧接着使用反而能成功（实测），更稳的做法是加值单独一个迁移
+- 验收判据：`migrate status` 绿 **+ 全新空库 `migrate deploy` 全绿**（唯一能暴露排序问题的路径）+ `scripts/db-snapshot.sql` 与 dev 库 diff 为空（576 行，每段 > 0）
+- 教训：本仓已把上面全部收敛为 `docs/conventions/migrations.md`（场景化模板 + 六条红线）——"deploy 成功"从来不等于"迁移对"，因为 `migrate deploy` 只核对账本名字、不校验你改没改内容、也不管新迁移排在哪
+
 **58 vite 长跑实例删除/重组源文件后解析缓存咬住旧路径——404 白屏（2026-10-07 样式架构重立 P1）**
 
 - 症状：tokens.ts 删除、tokens/ 目录新增（`'@/styles/tokens'` 解析目标由文件变目录 index）后整页白屏；console 无 JS 异常，仅一条 requestfailed：GET /src/styles/tokens.ts?t=… 404——启动链断在 import 上
