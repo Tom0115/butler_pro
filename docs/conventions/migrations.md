@@ -4,7 +4,8 @@
 > 踩坑全史见 `docs/pitfalls.md` 坑 61 / 61b / 61c / 61d；迁移目录自身的清单见
 > `server/prisma/migrations/README.md`。
 > 本仓是单人开发 + 单一 dev 库（无生产库、不换操作设备），所以迁移史可以 squash；
-> 但 schema 表达不了的对象（14 个 CHECK、10 个手写索引、pg_trgm、双角色 ACL）必须保全。
+> 但 schema 表达不了的对象（14 个 CHECK、10 个手写索引、pg_trgm、双角色 ACL）必须保全，
+> 逐项清单见 `docs/conventions/handwritten-sql.md`（canonical）。
 
 ## 一、一条铁律：执行序 = 目录名字典序
 
@@ -140,3 +141,18 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
 6. **squash 历史迁移时 baseline 只能用 `pg_dump --schema-only --no-owner --no-privileges`**
    （对完整重放库导出），`prisma migrate diff` 会静默丢掉 24 个对象（坑 61b）。
    旧迁移在 git 历史里可 `git show` 取回。
+
+## 七、手写 SQL 的登记与标记
+
+判定「手写 vs 生成」只有一条标准：**Prisma schema 能表达 → 生成；表达不了 → 手写**
+（表达式索引、部分索引、CHECK、`pg_trgm`、双角色 ACL、数据回填 DML）。
+
+- **旧迁移**（已应用、不能回改）→ 全部登记在 `docs/conventions/handwritten-sql.md`（canonical），
+  按迁移分节、带行号锚点，可直接查看；那份清单是唯一真源，别处不再复制数字。
+- **新迁移** → 使用 `migrate dev --create-only` 生成后，对 schema 表达不了的语句在上方加一行
+  `-- [#手写 <kind>] <一句话理由>`（kind 见登记册），并在同一次改动里往登记册补一行；
+  纯生成语句不加标记（且人工审查时删掉 3 条 trgm 误报 `DROP INDEX`，见第二节）。
+- **校验**：`pnpm gate` 里的 `probe:schema`（`server/scripts/schema-drift-probe.ts`）直查 `pg_catalog` 真库，
+  断言库中所有表达式 / 部分 / trgm 索引 + CHECK + 扩展与登记册「机器可读清单」**双向相等**，并校验
+  ACL / 只增表不变量，防止登记册本身漂掉。`#手写` 行内标记只作人工审查锚点、不进自动对账
+  （旧迁移不可回改、标记不含对象名）；检查器与被检查对象不能是两份手写（见 `docs/pitfalls.md` 坑 93）。

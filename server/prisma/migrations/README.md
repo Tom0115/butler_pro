@@ -50,7 +50,8 @@ pnpm exec prisma migrate deploy
 ## 验收判据
 
 "能 deploy 成功"不算通过。本仓有 24 个 schema 表达不了的对象（14 个 CHECK、10 个手写索引含
-6 个 `lower()` 大小写唯一 / 3 个 `gin_trgm_ops` / `stocktakings_one_draft`，外加 pg_trgm 与双角色 ACL），
+4 个 `lower()` 大小写唯一 / 2 个分类部分唯一 / 3 个 `gin_trgm_ops` / 1 个 `stocktakings_one_draft`
+盘点 draft 互斥，外加 pg_trgm 与双角色 ACL），逐项行号见 `docs/conventions/handwritten-sql.md`（canonical），
 丢掉它们 deploy 照样成功，只是全文检索、大小写唯一、金额非负兜底、盘点单 draft 互斥**静默失效**。
 
 三条验收（缺一不可）：`migrate status` 绿 → **全新空库** `migrate deploy` 全绿

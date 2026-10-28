@@ -46,6 +46,7 @@ pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft
 pnpm probe:stocktake    # 真库盘点批量：400 行一次提交 < 1500ms + A1 恒等 + 流水链无尾差 + 边际成本 ≤2ms/行（坑 125）
 pnpm probe:validation   # 契约接线：逐端点投毒，断言 200 + VALIDATION_FAILED + 中文文案 + details 定位（坑 117）
 pnpm probe:metrics      # 告警接线：应用内造 500/401/404/413/400，断言 5xx/池指标真会动、413/400 带 rid（坑 118/122）
+pnpm probe:schema       # 直查真库：手写对象（表达式/部分/trgm 索引 + CHECK + 扩展）与登记册双向相等 + ACL/只增表不变量
 pnpm reconcile          # 真库对账十式：有差异即非 0 退出（金额正确性门禁）
 pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-reconcile.sql
 pnpm reconcile:check    # 校验 .sql 与 CHECKS 一致（防"只改一边"的静默漂移）
@@ -53,7 +54,7 @@ pnpm drill:backup       # 备份恢复演练：真 dump→临时库 restore→�
 pnpm check:deploy       # 部署产物结构自检（13 项：Dockerfile/tsconfig/generate/非root/端口…，坑 96）
 pnpm gate               # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
                         #            → test:packages → test:client → test:tz → reconcile:check
-                        #            → 上述 10 个探针 → drill:backup → reconcile（推库前必跑）
+                        #            → 上述 11 个探针 → drill:backup → reconcile（推库前必跑）
 ```
 
 ### 可观测性（profile 隔离，默认不启动）

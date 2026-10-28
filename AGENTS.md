@@ -132,7 +132,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 | 里程碑与验收标准 | docs/REQUIREMENTS.md 第 7 节 |
 | 里程碑 GUI 验收清单（自检用） | docs/acceptance/M7.md |
 | 技术栈 / 工程结构 / monorepo 规则 / 模块与页面代码组织 / **完整命令表** | docs/conventions/structure.md |
-| **写迁移**（执行序 / 身份选择 / 模板 / 验收三条 / 六条红线） | docs/conventions/migrations.md（canonical） |
+| **写迁移**（执行序 / 身份选择 / 模板 / 验收三条 / 六条红线）；**哪些 SQL 是手写、schema 表达不了的**（逐项登记册） | docs/conventions/migrations.md、docs/conventions/handwritten-sql.md（canonical） |
 | API 协议 / 契约模式 / 错误码 / 常量与枚举 | docs/conventions/api.md |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / MoneyInput） | docs/conventions/frontend.md |
 | Tailwind CSS v4 与设计 token（唯一登记表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/tailwind.md |

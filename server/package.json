@@ -22,7 +22,8 @@
     "reconcile:check": "node --import tsx scripts/money-reconcile.ts --check",
     "probe:validation": "nest build && node --import tsx scripts/validation-wiring-probe.ts",
     "probe:metrics": "nest build && node --import tsx scripts/alert-wiring-probe.ts",
-    "probe:stocktake": "node --import tsx scripts/stocktake-batch-probe.ts"
+    "probe:stocktake": "node --import tsx scripts/stocktake-batch-probe.ts",
+    "probe:schema": "node --import tsx scripts/schema-drift-probe.ts"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",
