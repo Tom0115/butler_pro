@@ -2,11 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  boundedTextField,
   nameField,
   nameMatchKey,
   normalizeMultiline,
+  normalizeNameText,
   nullableTextAreaField,
   nullableTextField,
+  requiredTextField,
   searchKeyword,
   stripInvisible,
 } from '../core/text-field.js';
@@ -28,6 +31,26 @@ test('stripInvisible：比对侧（server normalizeForDup）复用的字符集�
   assert.equal(stripInvisible('可\u200B乐\u2060\u0000'), '可乐');
   assert.equal(stripInvisible('\u202E方向覆盖\u202C'), '方向覆盖');
   assert.equal(stripInvisible('🐛与文字保留'), '🐛与文字保留');
+});
+
+test('stripInvisible：非字符串入参归一空串（沿用防 500 语义）', () => {
+  assert.equal(stripInvisible(undefined), '');
+  assert.equal(stripInvisible(123 as unknown), '');
+});
+
+test('stripInvisible：保留 ZWJ/ZWNJ，仅剥 U+200B 等零宽字符（2026-10-28 修正）', () => {
+  const family = '👨\u200D👩\u200D👧';
+  assert.equal(stripInvisible(family), family);
+  assert.equal(stripInvisible('a\u200Bb\u200Ec\u200Fd'), 'abcd');
+});
+
+test('normalizeNameText：制表/换行转空格、连续空白折叠、保留 ZWJ/ZWNJ', () => {
+  assert.equal(normalizeNameText(' 正\t泰 '), '正 泰');
+  assert.equal(normalizeNameText('正\n\n泰'), '正 泰');
+  assert.equal(normalizeNameText('正\u3000泰'), '正 泰');
+  assert.equal(normalizeNameText('a\u200Cb'), 'a\u200Cb'); // ZWNJ 保留
+  assert.equal(normalizeNameText('a\u200Db'), 'a\u200Db'); // ZWJ 保留
+  assert.equal(normalizeNameText(undefined), '');
 });
 
 test('nameMatchKey：档案按名匹配归一键——剥不可见 + 折叠空白 + trim + 小写（2026-10-28 加空白折叠）', () => {
@@ -52,8 +75,10 @@ test('nameField：名称内部连续空白折叠为单个半角空格（2026-10-
   // 单个空格与英文名保持原样
   assert.equal(brandName.parse('正泰 CHINT'), '正泰 CHINT');
   assert.equal(brandName.parse('Schneider Electric'), 'Schneider Electric');
-  // 控制符仍按旧口径直接删除（不转空格）
-  assert.equal(brandName.parse('A\x00B\nC\tD'), 'ABCD');
+  // 制表/换行先转单个空格再折叠（不再与前后词粘连）；NUL 等其余控制符照删
+  assert.equal(brandName.parse('A\x00B\nC\tD'), 'AB C D');
+  assert.equal(brandName.parse('正\t泰'), '正 泰');
+  assert.equal(nameMatchKey('正\t泰'), nameMatchKey('正 泰'));
 });
 
 test('searchKeyword：剥不可见 + trim，缺省 undefined，max 可选（2026-10-25 P5）', () => {
@@ -77,10 +102,45 @@ test('净化：零宽字符被剥（视觉相同 → 字节相同的重档防线
   assert.equal(r, '施耐德');
 });
 
-test('净化：控制字符（换行/制表/NUL）被剥，emoji 与各国文字保留', () => {
-  assert.equal(brandName.parse('A\x00B\nC\tD'), 'ABCD');
+test('净化：制表/换行转空格、NUL 剥除，emoji 与各国文字保留', () => {
+  assert.equal(brandName.parse('A\x00B\nC\tD'), 'AB C D');
   assert.equal(brandName.parse('🐛牌'), '🐛牌');
   assert.equal(brandName.parse('正泰 CHINT'), '正泰 CHINT');
+});
+
+test('长度按 Unicode 码点计（与 PG varchar 一致）：26 个 🐛=52 UTF-16 单元仍过 max 50', () => {
+  const emoji = '🐛'.repeat(26);
+  assert.equal(emoji.length, 52); // UTF-16 单元数
+  assert.equal([...emoji].length, 26); // 码点数
+  assert.equal(brandName.safeParse(emoji).success, true);
+  // 家庭 emoji 是 5 个码点（含 ZWJ），按 5 字符计数但不被拆散
+  assert.equal(brandName.parse('👨\u200D👩\u200D👧'), '👨\u200D👩\u200D👧');
+});
+
+test('requiredTextField：剥不可见 + trim + min/max，文案可定制（2026-10-28 收口手写副本）', () => {
+  const code = requiredTextField('商品编码', 32, {
+    minMessage: '请输入商品编码',
+    maxMessage: '商品编码最长 32 位',
+  });
+  assert.equal(code.parse(' \u200BX-1\u200B '), 'X-1');
+  const empty = code.safeParse('\u200B');
+  assert.ok(empty.success === false && empty.error.issues[0].message === '请输入商品编码');
+  const long = code.safeParse('x'.repeat(33));
+  assert.ok(long.success === false && long.error.issues[0].message === '商品编码最长 32 位');
+  const uname = requiredTextField('用户名', 50, {
+    min: 2,
+    minMessage: '用户名至少 2 位',
+    maxMessage: '用户名最长 50 位',
+  });
+  assert.ok(uname.safeParse('x').success === false);
+  assert.equal(uname.safeParse('x').error?.issues[0].message, '用户名至少 2 位');
+});
+
+test('boundedTextField：允许空串（导入列口径），normalizeName 开关切名称归一（2026-10-28）', () => {
+  assert.equal(boundedTextField('规格', 50).parse('  \u200B500g '), '500g');
+  assert.equal(boundedTextField('规格', 50).parse('   '), '');
+  assert.equal(boundedTextField('品牌名', 50, true).parse(' 正\t泰 '), '正 泰');
+  assert.equal(boundedTextField('品牌名', 50, false).parse(' 正\t泰 '), '正泰');
 });
 
 test('净化后 trim：剥完露出的首尾空白一并去掉', () => {

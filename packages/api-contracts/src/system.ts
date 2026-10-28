@@ -3,7 +3,7 @@ import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoi
 import { dateString, refineDateWindow } from './core/date-field.js';
 import { newPasswordSchema } from './core/password-policy.js';
 import { USER_STATUS } from './core/constants.js';
-import { nameField, nullableTextAreaField, stripInvisible } from './core/text-field.js';
+import { nameField, nullableTextAreaField, requiredTextField } from './core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 系统管理契约：用户管理 + 操作日志（权限码 system.user）
@@ -40,10 +40,11 @@ export type RoleOption = z.infer<typeof RoleOptionSchema>;
 
 export const UserCreateSchema = z.object({
   // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留
-  username: z
-    .string()
-    .transform((s) => stripInvisible(s).trim())
-    .pipe(z.string().min(2, '用户名至少 2 位').max(50, '用户名最长 50 位')),
+  username: requiredTextField('用户名', 50, {
+    min: 2,
+    minMessage: '用户名至少 2 位',
+    maxMessage: '用户名最长 50 位',
+  }),
   name: nameField('用户', 50),
   password: newPasswordSchema,
   roleId: z.number().int(),

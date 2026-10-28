@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
-import { nameField, nullableTextAreaField, nullableTextField, searchKeyword, stripInvisible } from '../core/text-field.js';
+import { nameField, nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -129,25 +129,19 @@ export type ProductDuplicateCheckResult = z.infer<typeof ProductDuplicateCheckRe
 // 条目先卫生（剥不可见字符 + trim）再校验（text-field 同一字符集）
 const aliasesSchema = z
   .array(
-    z
-      .string()
-      .transform((s) => stripInvisible(s).trim())
-      .pipe(
-        z
-          .string()
-          .min(1, '别名不能为空')
-          .max(50, '别名最长 50 个字符')
-          .refine((s) => !s.includes(','), '别名不能包含逗号'),
-      ),
+    requiredTextField('别名', 50, { minMessage: '别名不能为空' }).refine(
+      (s) => !s.includes(','),
+      '别名不能包含逗号',
+    ),
   )
-  .max(20, '别名最多 20 个');
+  .max(20, '别名最多 20 个')
+  // DB 侧 aliases 是 VarChar(500) 的逗号拼接串（product-data.ts join(',')）：
+  // 单条 50 × 20 条 + 19 个逗号最多 1019 字符，不在契约层拦住就会落库 PG 22001
+  .refine((arr) => Array.from(arr.join(',')).length <= 500, '别名总长度最长 500 个字符');
 
 const ProductSaveBaseSchema = z.object({
   /** 编码任意字符组合（自动生成为纯数字流水 1001 起）；唯一性由 DB unique + guardDb 兜底 */
-  code: z
-    .string()
-    .transform((s) => stripInvisible(s).trim())
-    .pipe(z.string().min(1, '请输入商品编码').max(32, '商品编码最长 32 位')),
+  code: requiredTextField('商品编码', 32, { minMessage: '请输入商品编码', maxMessage: '商品编码最长 32 位' }),
   name: nameField('商品', 100),
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
   aliases: aliasesSchema.default([]),

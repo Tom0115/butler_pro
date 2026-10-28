@@ -7,9 +7,10 @@ import { z } from 'zod';
 //（可空短文本）；比对/解析侧复用 stripInvisible 单源兜存量脏数据。
 // ---------------------------------------------------------------------------
 
-// 剥除不可见字符：控制符 C0/C1（含换行/制表/BOM）、零宽族（零宽空格/连接符、
-// 方向控制、词连接符、BOM 的 ZWNBSP）。emoji/符号/各国文字一律保留（不禁不过度防御）。
-const INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
+// 剥除不可见字符：控制符 C0/C1（含换行/制表/BOM）、零宽族（零宽空格、方向控制、
+// 词连接符、BOM 的 ZWNBSP）。保留 ZWJ（U+200D）/ZWNJ（U+200C）——它们是 emoji 组合与
+// 波斯/印度等文字的连接符，剥掉会把 👨‍👩‍👧 拆散并改变字形；emoji/符号/各国文字一律保留。
+const INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060\uFEFF]/g;
 
 // 单独导出：防重比对侧（server normalizeForDup）复用同一字符集兜存量脏数据，
 // 保证「输入侧卫生」与「比对侧归一」永远同口径。
@@ -28,12 +29,19 @@ export function stripInvisible(s: unknown): string {
 // U+00A0 等 \s 族）折叠为单个半角空格，再 trim 两端。名称的语义在可见字符序列上，
 // 空白只承担"分隔"作用——数量/种类不带语义；不归一时「正        泰」与「正 泰」是两个
 // 肉眼相同的名称，唯一索引形同虚设（REQUIREMENTS 5.5 品牌去重正是要防这个）。
-// 顺序要点：先 stripInvisible（制表/换行等控制符按既有语义直接删除，不转空格，保持
-// 「A\nB → AB」的旧口径），再折叠剩余空白；只用于名称类字段（nameField / nameMatchKey），
-// 不能用于备注/多行文本（换行在那里有语义）。
+// 顺序要点：制表/换行/垂直制表/换页先替换为半角空格（若直接删掉会把「正\t泰」粘成
+// 「正泰」，与「正 泰」判成两个名字），再剥其余不可见字符，最后折叠空白；只用于名称类字段
+//（nameField / nameMatchKey），不能用于备注/多行文本（换行在那里有语义）。
+const WHITESPACE_CONTROL_RE = /[\t\n\r\v\f]/g;
 const WHITESPACE_RUN_RE = /\s+/g;
 export function normalizeNameText(s: unknown): string {
-  return typeof s === 'string' ? stripInvisible(s).replace(WHITESPACE_RUN_RE, ' ').trim() : '';
+  return typeof s === 'string'
+    ? s
+        .replace(WHITESPACE_CONTROL_RE, ' ')
+        .replace(INVISIBLE_RE, '')
+        .replace(WHITESPACE_RUN_RE, ' ')
+        .trim()
+    : '';
 }
 
 // 名称匹配归一键（2026-10-25 P2，2026-10-28 增加空白折叠）：剥不可见 + 折叠内部空白 +
@@ -41,7 +49,7 @@ export function normalizeNameText(s: unknown): string {
 // 与写入口 nameField 同一 normalizeNameText，保证「输入侧存什么」与「比对侧比什么」同口径；
 // 存量脏档不迁移也靠它在内存里归一即对上（防重 normalizeForDup 更激进：它还做全角转半角
 // 且删除全部空白，用于商品名+规格+品牌的疑似重复提示，与"名称身份"是两件事，故不复用）。
-export function nameMatchKey(s: string | null | undefined): string {
+export function nameMatchKey(s: unknown): string {
   if (!s) return '';
   return normalizeNameText(s).toLowerCase();
 }
@@ -69,9 +77,9 @@ export function nullableTextField(label: string, max: number) {
 }
 
 // 多行文本保留换行的净化内核：先把 CRLF / 单独 CR 统一成 LF，再剥除「除 LF 外」的
-// 控制符与零宽族（emoji/符号/各国文字照旧保留）。拆开导出便于测试与比对侧复用。
+// 控制符与零宽族（同样保留 ZWJ/ZWNJ；emoji/符号/各国文字照旧保留）。拆开导出便于测试与复用。
 const MULTILINE_INVISIBLE_RE =
-  /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
+  /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060\uFEFF]/g;
 
 export function normalizeMultiline(s: unknown): string {
   return typeof s === 'string' ? s.replace(/\r\n?/g, '\n').replace(MULTILINE_INVISIBLE_RE, '') : '';
@@ -89,19 +97,41 @@ export function nullableTextAreaField(label: string, max: number) {
     .nullable();
 }
 
+// 必填单行非名称域（编码/用户名/别名等）：剥不可见 + trim + 长度护栏；不做空白折叠，
+// 因为这类域空白不承载语义（区别于 nameField 的名称归一）。opts 复用各域既有文案。
+export function requiredTextField(
+  label: string,
+  max: number,
+  opts?: { min?: number; minMessage?: string; maxMessage?: string },
+) {
+  const min = opts?.min ?? 1;
+  return z
+    .string()
+    .transform((s) => stripInvisible(s).trim())
+    .pipe(
+      z
+        .string()
+        .min(min, opts?.minMessage ?? `请输入${label}`)
+        .max(max, opts?.maxMessage ?? `${label}最长 ${max} 个字符`),
+    );
+}
+
+// 可空单行文本列（导入列等：允许空串 ''，语义由调用方决定）：剥不可见 + trim + 长度护栏。
+// normalizeName=true 时改用 normalizeNameText（导入品牌名等名称域，保证与写入口同口径，
+// 否则 "正  泰" 会绕过名称去重入库）。
+export function boundedTextField(label: string, max: number, normalizeName = false) {
+  return z
+    .string()
+    .transform((s) => (normalizeName ? normalizeNameText(s) : stripInvisible(s).trim()))
+    .pipe(z.string().max(max, `${label}最长 ${max} 个字符`));
+}
+
 // 查询关键词卫生（2026-10-25 P5）：剥不可见 + trim，空串语义不变（falsy = 不过滤，
 // 服务端各消费点核实过）；max 缺省不设限（保持各入参原上限语义，brand/unit/category 的
 // 100 在调用处传）。分词族消费端（splitKeywords）本就免疫，此处统一双保险。
 // 超长必须带中文文案（2026-10-26）：裸 max 会吐 zod 英文原文，而它经
 // ZodValidationPipe 原样进用户可见 message，前端 defineApi 也直接 toast 它
 export function searchKeyword(max?: number) {
-  return z
-    .string()
-    .transform((s) => stripInvisible(s).trim())
-    .pipe(
-      max != null
-        ? z.string().max(max, `关键字最长 ${max} 个字符`)
-        : z.string(),
-    )
-    .optional();
+  const base = z.string().transform((s) => stripInvisible(s).trim());
+  return (max != null ? base.pipe(z.string().max(max, `关键字最长 ${max} 个字符`)) : base).optional();
 }

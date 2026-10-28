@@ -120,6 +120,12 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 |---|---|---|---|---|
 | 20-91 | 预检 `DO $$`（归一为空 / 归一后重名则 RAISE 中止）+ `UPDATE brands/units/customers/categories` 的 name 归一 | backfill | 数据回填，schema 不表达 | 存量含内部多空白的名称仍不被唯一索引视为等价（「正        泰」vs「正 泰」），写入口虽已归一但旧行仍可分裂重档 |
 
+## 20261028000013_renormalize_name_whitespace — 名称归一二次回填（整段手写 DML）
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 25-61 | 预检 `DO $$`（归一为空 / 归一后重名则 RAISE）+ 按【当前】`normalizeNameText` 口径重跑 brands/units/customers/categories 的 name（`expr` 变量单一真源，预检 A/B 与 UPDATE 共用） | backfill | 数据回填，schema 不表达 | 存量名称停在旧口径（制表/换行被删、ZWJ/ZWNJ 被删），与新建/比对分叉；残留 C0/C1 控制符的名字仍可能二次分裂 |
+
 ---
 
 ## 附：不算手写（容易误判，别标记）
