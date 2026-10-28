@@ -1,4 +1,4 @@
-import { Prisma } from '../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 
 /**
  * 最近成交价查询（REQUIREMENTS 3.2，2026-09-24）：客户×商品集 → 每品最近一行成交明细。

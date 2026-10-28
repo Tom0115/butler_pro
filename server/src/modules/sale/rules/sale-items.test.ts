@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { saleItemCreateData, computeSaleTotals } from './sale-items.js';
-import type { SaleOutboundLine } from './sale-outbound.service.js';
+import type { SaleOutboundLine } from '../order/sale-outbound.service.js';
 
 // canonical 文本形态的行（金额/税额已折算，出口 buildLines 产物）
 function line(over: Partial<SaleOutboundLine>): SaleOutboundLine {

@@ -32,11 +32,11 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { SaleService } from './sale.service.js';
-import { SaleQueryService } from './sale-query.service.js';
-import { SaleHoldService } from './sale-hold.service.js';
-import { SaleReturnService } from './sale-return.service.js';
-import { SaleReturnQueryService } from './sale-return-query.service.js';
+import { SaleService } from './order/sale.service.js';
+import { SaleQueryService } from './order/sale-query.service.js';
+import { SaleHoldService } from './order/sale-hold.service.js';
+import { SaleReturnService } from './return/sale-return.service.js';
+import { SaleReturnQueryService } from './return/sale-return-query.service.js';
 
 /**
  * 销售端点（3.2）：

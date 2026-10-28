@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import {
   CUSTOMER_STATUS,
   ERR,
@@ -13,23 +13,23 @@ import type {
   SalesInvoiceUpdateDto,
   SalesUpdateDto,
 } from '@butler/api-contracts';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { InventoryService } from '../inventory/inventory.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
-import { nextOrderNo } from '../../common/utils/order-no.js';
-import { lineAmount, taxOf, moneyText } from '../../common/utils/money.js';
-import { parseDate } from '../../common/utils/date.js';
-import { assertNoDuplicateProductIds } from '../../common/utils/order-items.js';
-import { assertProductsExist } from '../../common/utils/product-assert.js';
-import { buildItemSearchText, splitAliasText } from '../../common/utils/search-text.js';
-import { OperationLogService } from '../system/operation-log.service.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { InventoryService } from '../../inventory/inventory.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../../common/prisma/guard-db.js';
+import { nextOrderNo } from '../../../common/utils/order-no.js';
+import { lineAmount, taxOf, moneyText } from '../../../common/utils/money.js';
+import { parseDate } from '../../../common/utils/date.js';
+import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
+import { assertProductsExist } from '../../../common/utils/product-assert.js';
+import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
+import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
-import { applyOrderDiscount } from './sale-discount.rules.js';
+import { applyOrderDiscount } from '../rules/sale-discount.rules.js';
 import { saleHeadDto } from './sale-dto.js';
-import { saleItemCreateData, computeSaleTotals } from './sale-items.js';
+import { saleItemCreateData, computeSaleTotals } from '../rules/sale-items.js';
 import { SaleQueryService } from './sale-query.service.js';
-import { type JwtUserPayload } from '../auth/auth.decorators.js';
+import { type JwtUserPayload } from '../../auth/auth.decorators.js';
 
 /**
  * 销售模块（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）——写路径：

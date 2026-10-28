@@ -1,4 +1,4 @@
-import { dec, moneyText, round2, sub, type DecInput } from '../../common/utils/money.js';
+import { dec, moneyText, round2, sub, type DecInput } from '../../../common/utils/money.js';
 
 /**
  * 整单优惠结算规则（REQUIREMENTS 规则 C7，纯函数可单测）：

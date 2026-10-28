@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR, type SaleLastPriceQuery, type SalesListQuery } from '@butler/api-contracts';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { dec, moneyText, qtyText, invoiceReference } from '../../common/utils/money.js';
-import { formatDate } from '../../common/utils/date.js';
-import { dateColumnWindow } from '../../common/utils/date-window.js';
-import { splitKeywords } from '../../common/utils/search-text.js';
-import { lastPriceRowsSql } from './sale-last-price.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { dec, moneyText, qtyText, invoiceReference } from '../../../common/utils/money.js';
+import { formatDate } from '../../../common/utils/date.js';
+import { dateColumnWindow } from '../../../common/utils/date-window.js';
+import { splitKeywords } from '../../../common/utils/search-text.js';
+import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto } from './sale-dto.js';
 
 /**

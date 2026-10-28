@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
-import { Prisma } from '../../generated/prisma-client/client.js';
-import { InventoryService } from '../inventory/inventory.service.js';
-import { neg } from '../../common/utils/money.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { InventoryService } from '../../inventory/inventory.service.js';
+import { neg } from '../../../common/utils/money.js';
 
 /**
  * 销售出库管道（REQUIREMENTS C1/B1）：

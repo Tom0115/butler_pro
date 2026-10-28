@@ -1,8 +1,8 @@
 // 销售明细行纯计算（2026-10-24 从 sale.service 拆出）：
 // itemCreateData 合一 create/update 两处逐字重复的明细落库映射；
 // computeSaleTotals 是单头合计（价税口径）。
-import { add, moneyText, qtyText } from '../../common/utils/money.js';
-import type { SaleOutboundLine } from './sale-outbound.service.js';
+import { add, moneyText, qtyText } from '../../../common/utils/money.js';
+import type { SaleOutboundLine } from '../order/sale-outbound.service.js';
 
 // 明细行 → sales_orders.items.create 的落库形状（create/update 共用，原两处 17 行重复映射）
 export function saleItemCreateData(l: SaleOutboundLine) {

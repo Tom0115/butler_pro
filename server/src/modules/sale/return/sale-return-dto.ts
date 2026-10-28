@@ -1,9 +1,9 @@
 // 退货单 DTO 与 include（2026-10-24 从 sale-return.service 拆出，纯数据件无注入）：
 // returnInclude 是 list/detail/markPrinted 共用的查询形状；saleReturnToDto 是
 // 单据投影（快照优先、存量空快照回退当前档案值展示兜底，不回填数据）。
-import type { Prisma } from '../../generated/prisma-client/client.js';
-import { moneyText, qtyText } from '../../common/utils/money.js';
-import { formatDate, formatDateTime } from '../../common/utils/date.js';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
+import { moneyText, qtyText } from '../../../common/utils/money.js';
+import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 
 export const returnInclude = {
   salesOrder: { select: { orderNo: true } },

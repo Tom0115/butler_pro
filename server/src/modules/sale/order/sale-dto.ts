@@ -1,10 +1,10 @@
 // 销售单 DTO 纯映射（2026-10-24 从 sale.service 拆出，纯函数无依赖注入、可单测）。
 // headDto 是列表与详情共用的单头投影（操作位 canEdit/canCancel 服务端算好供前端显隐）；
 // toDto 在其上叠加明细行（身份快照优先、存量空快照回退当前档案值不回填）。
-import type { Prisma } from '../../generated/prisma-client/client.js';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 import type { Settlement } from '@butler/api-contracts';
-import { moneyText, qtyText, invoiceReference, type DecInput } from '../../common/utils/money.js';
-import { formatDate, formatDateTime } from '../../common/utils/date.js';
+import { moneyText, qtyText, invoiceReference, type DecInput } from '../../../common/utils/money.js';
+import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 
 // 单头行形状（列表 include 与详情 include 的公共字段；markPrinted 等调用点以展开传入）
 export type SaleHeadRow = {
