@@ -7,6 +7,9 @@ import {
   nullableIdField,
   versionField,
   optionalVersionField,
+  idListField,
+  countField,
+  sortOrderField,
   ID_MAX,
 } from '../core/number-field.js';
 import { BrandIdSchema, BrandUpdateSchema } from '../master-data/brand.js';
@@ -68,4 +71,35 @@ test('品牌/单位/分类：id 与 version 约束一致生效（回归参差）
   );
   assert.equal(messageAt(CategorySaveSchema.safeParse({ name: '类', parentId: -1 }), ['parentId']), 'ID 须为正整数');
   assert.equal(messageAt(CategorySortSchema.safeParse({ parentId: null, ids: [0] }), ['ids', 0]), 'ID 须为正整数');
+});
+
+test('countField / sortOrderField：非负整数 + 安全上限（允许 0）', () => {
+  assert.equal(countField('删除行数').safeParse(0).success, true);
+  assert.equal(countField('删除行数').safeParse(5).success, true);
+  assert.equal(messageAt(countField('删除行数').safeParse(-1), []), '删除行数不能为负');
+  assert.equal(messageAt(countField('删除行数').safeParse(1.5), []), '删除行数须为整数');
+  assert.equal(messageAt(countField('删除行数').safeParse(ID_MAX + 1), []), '删除行数超出安全范围');
+  assert.equal(messageAt(countField('删除行数').safeParse('x'), []), '删除行数须为数字');
+  assert.equal(messageAt(countField().safeParse(-1), []), '数量不能为负');
+  assert.equal(sortOrderField().safeParse(0).success, true);
+  assert.equal(messageAt(sortOrderField().safeParse(-1), []), '排序号不能为负');
+});
+
+test('idListField：元素走 idField + 整体上限与文案', () => {
+  assert.equal(idListField({ max: 3 }).safeParse([1, 2]).success, true);
+  assert.equal(messageAt(idListField({ max: 3 }).safeParse([]), []), '请先选择');
+  assert.equal(messageAt(idListField({ max: 3 }).safeParse([0]), [0]), 'ID 须为正整数');
+  assert.equal(messageAt(idListField({ max: 3 }).safeParse([1, 2, 3, 4]), []), '最多选择 3 项');
+  assert.equal(
+    messageAt(
+      idListField({ max: 2, emptyMessage: '请先勾选客户', maxMessage: '单次最多 2 个客户' }).safeParse([]),
+      [],
+    ),
+    '请先勾选客户',
+  );
+});
+
+test('versionField.minMessage：覆盖负数文案（expectedVersion 场景）', () => {
+  assert.equal(versionField({ minMessage: '缺少版本信息' }).safeParse(0).success, true);
+  assert.equal(messageAt(versionField({ minMessage: '缺少版本信息' }).safeParse(-1), []), '缺少版本信息');
 });

@@ -3,7 +3,8 @@ import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoi
 import { dateString, refineDateWindow } from './core/date-field.js';
 import { newPasswordSchema } from './core/password-policy.js';
 import { USER_STATUS } from './core/constants.js';
-import { nameField, nullableTextAreaField, requiredTextField } from './core/text-field.js';
+import { nameField, nullableTextAreaField, requiredTextField, searchKeyword } from './core/text-field.js';
+import { idField, optionalIdField } from './core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 系统管理契约：用户管理 + 操作日志（权限码 system.user）
@@ -13,18 +14,18 @@ import { nameField, nullableTextAreaField, requiredTextField } from './core/text
 const userStatusSchema = z.enum([USER_STATUS.ENABLED, USER_STATUS.DISABLED]);
 
 export const UserListQuerySchema = PageQuerySchema.extend({
-  username: z.string().optional(),
-  name: z.string().optional(),
+  username: searchKeyword(100),
+  name: searchKeyword(100),
   status: userStatusSchema.optional(),
 });
 
 export type UserListQuery = z.infer<typeof UserListQuerySchema>;
 
 export const UserDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   username: z.string(),
   name: z.string(),
-  roleId: z.number(),
+  roleId: idField(),
   roleName: z.string(),
   status: userStatusSchema,
   mustChangePassword: z.boolean(),
@@ -35,7 +36,7 @@ export const UserDtoSchema = z.object({
 
 export type UserDto = z.infer<typeof UserDtoSchema>;
 
-export const RoleOptionSchema = z.object({ id: z.number(), name: z.string() });
+export const RoleOptionSchema = z.object({ id: idField(), name: z.string() });
 export type RoleOption = z.infer<typeof RoleOptionSchema>;
 
 export const UserCreateSchema = z.object({
@@ -47,35 +48,35 @@ export const UserCreateSchema = z.object({
   }),
   name: nameField('用户', 50),
   password: newPasswordSchema,
-  roleId: z.number().int(),
+  roleId: idField(),
   remark: nullableTextAreaField('备注', 200).optional(),
 });
 
 export type UserCreateDto = z.infer<typeof UserCreateSchema>;
 
 export const UserUpdateSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   name: nameField('用户', 50),
-  roleId: z.number().int(),
+  roleId: idField(),
   remark: nullableTextAreaField('备注', 200).optional(),
 });
 
 export type UserUpdateDto = z.infer<typeof UserUpdateSchema>;
 
 export const UserResetPasswordSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   newPassword: newPasswordSchema,
 });
 
 export type UserResetPasswordDto = z.infer<typeof UserResetPasswordSchema>;
 
-export const UserIdSchema = z.object({ id: z.number().int() });
+export const UserIdSchema = z.object({ id: idField() });
 export type UserIdDto = z.infer<typeof UserIdSchema>;
 
 export const LogListQuerySchema = refineDateWindow(
   PageQuerySchema.extend({
-    module: z.string().optional(),
-    userId: z.number().int().optional(),
+    module: searchKeyword(100),
+    userId: optionalIdField(),
     startDate: dateString.optional(), // 'YYYY-MM-DD'
     endDate: dateString.optional(),
   }),
@@ -86,7 +87,7 @@ export const LogListQuerySchema = refineDateWindow(
 export type LogListQuery = z.infer<typeof LogListQuerySchema>;
 
 export const LogDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   username: z.string(), // 操作人（快照，用户删除后仍可读）
   moduleName: z.string(), // 中文模块名
   actionName: z.string(), // 中文动作名

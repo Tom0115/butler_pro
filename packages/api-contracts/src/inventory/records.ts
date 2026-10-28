@@ -2,11 +2,12 @@ import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { quantityDtoSchema } from '../core/money.js';
 import { searchKeyword } from '../core/text-field.js';
+import { idField, optionalIdField } from '../core/number-field.js';
 
 // ---------------- 出入库流水 / 库存预警 ----------------
 
 export const InventoryRecordDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   productCode: z.string(),
   productName: z.string(),
   spec: z.string().nullable(), // 规格型号（商品档案现读；名称/规格平权，独立列）
@@ -28,7 +29,7 @@ export const InventoryRecordDtoSchema = z.object({
 export type InventoryRecordDto = z.infer<typeof InventoryRecordDtoSchema>;
 
 export const InventoryRecordListQuerySchema = PageQuerySchema.extend({
-  productId: z.number().int().optional(),
+  productId: optionalIdField(),
   bizType: z.string().optional(),
   keyword: searchKeyword(), // 商品名/编码
 });

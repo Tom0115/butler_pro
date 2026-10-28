@@ -2,12 +2,13 @@ import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema } from '../core/endpoint.js';
 import { dateString, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema, signedMoneyDtoSchema } from '../core/money.js';
+import { idField } from '../core/number-field.js';
 
 // ---------------- 客户对账单（期间对账工作台 + 打印票样） ----------------
 
 export const FundStatementQuerySchema = refineDateWindow(
   PageQuerySchema.extend({
-    customerId: z.number().int(),
+    customerId: idField(),
     dateFrom: dateString,
     dateTo: dateString,
     /** 显示明细：单据行返回商品明细行（管家婆式"显示明细"勾选） */
@@ -59,7 +60,7 @@ export type FundStatementRow = z.infer<typeof FundStatementRowSchema>;
  *  期末 = 期初 + 赊账 − 退货 − 收款 − 优惠；分项小计非负（全窗口径，非当前页）；
  *  rows 为当前页单据行（分页切片），total = 单据行总数 */
 export const FundStatementDtoSchema = z.object({
-  customerId: z.number(),
+  customerId: idField(),
   customerName: z.string(),
   dateFrom: z.string(),
   dateTo: z.string(),

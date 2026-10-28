@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineEndpoint } from './core/endpoint.js';
 import { dateString, refineDateWindow } from './core/date-field.js';
 import { moneyDtoSchema, quantityDtoSchema } from './core/money.js';
+import { idField, optionalIdField } from './core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 报表契约（REQUIREMENTS 3.6 / A1）：
@@ -13,7 +14,7 @@ import { moneyDtoSchema, quantityDtoSchema } from './core/money.js';
 // ---------------------------------------------------------------------------
 
 export const InventorySummaryRowSchema = z.object({
-  productId: z.number(),
+  productId: idField(),
   productCode: z.string(),
   productName: z.string(),
   unitName: z.string().nullable(),
@@ -52,7 +53,7 @@ export const RangeQuerySchema = refineDateWindow(
 export type RangeQuery = z.infer<typeof RangeQuerySchema>;
 
 export const InventorySummaryQuerySchema = RangeQuerySchema.extend({
-  categoryId: z.number().int().optional(),
+  categoryId: optionalIdField(),
 });
 export type InventorySummaryQuery = z.infer<typeof InventorySummaryQuerySchema>;
 
@@ -85,7 +86,7 @@ export const reportContracts = {
       trend30d: z.array(z.object({ date: z.string(), amount: moneyDtoSchema() })),
       latestOrders: z.array(
         z.object({
-          id: z.number(),
+          id: idField(),
           orderNo: z.string(),
           customerName: z.string().nullable(),
           totalAmount: moneyDtoSchema(),

@@ -4,6 +4,7 @@ import { dateString, refineDateWindow } from './core/date-field.js';
 import { moneyDtoSchema, moneySchema } from './core/money.js';
 import { nullableTextField, searchKeyword } from './core/text-field.js';
 import { ORDER_ITEMS_MAX } from './core/constants.js';
+import { idField, versionField } from './core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 采购进货域契约（REQUIREMENTS 3.4 / 5.8）
@@ -30,8 +31,8 @@ export const PURCHASE_STATUS_NAMES: Record<PurchaseStatus, string> = {
 // ---------------- DTO ----------------
 
 export const PurchaseItemDtoSchema = z.object({
-  id: z.number(),
-  productId: z.number(),
+  id: idField(),
+  productId: idField(),
   /** 商品身份快照五列（行创建时点定格，档案改名不回填——对齐销售明细 2026-10-06 定稿） */
   productName: z.string(),
   productCode: z.string().nullable(),
@@ -47,7 +48,7 @@ export const PurchaseItemDtoSchema = z.object({
 export type PurchaseItemDto = z.infer<typeof PurchaseItemDtoSchema>;
 
 export const PurchaseDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   orderNo: z.string(),
   /** 供应商文本快照（不建档；null = 未填） */
   supplierName: z.string().nullable(),
@@ -61,7 +62,7 @@ export const PurchaseDtoSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   /** 并发令牌（2026-10-21）：编辑时原样回传，服务端 CAS 比较 */
-  version: z.number().int(),
+  version: versionField(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
   items: z.array(PurchaseItemDtoSchema).optional(), // 仅详情返回（已知坑⑩）
@@ -87,7 +88,7 @@ export const PurchaseListQuerySchema = refineDateWindow(
 export type PurchaseListQuery = z.infer<typeof PurchaseListQuerySchema>;
 
 export const PurchaseItemInputSchema = z.object({
-  productId: z.number().int(),
+  productId: idField(),
   qty: moneySchema('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
   /** 进货单价（事实记录，可为 0 = 赠品/代购无价场景） */
   unitPrice: moneySchema('进货单价必须是数字'),
@@ -109,7 +110,7 @@ export type PurchaseCreateDto = z.infer<typeof PurchaseCreateSchema>;
  *  乐观锁 = version CAS（B3）。
  *  文本字段 .optional() = 差量语义（坑 109）：undefined = 不改动、显式 null = 清空。 */
 export const PurchaseUpdateSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   supplierName: nullableTextField('供应商名', 100).optional(),
   purchaseDate: dateString,
   remark: nullableTextField('备注', 500).optional(),
@@ -118,17 +119,17 @@ export const PurchaseUpdateSchema = z.object({
     .min(1, '至少一条进货明细')
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
   /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
-  expectedVersion: z.number().int().min(0, '缺少版本信息'),
+  expectedVersion: versionField({ minMessage: '缺少版本信息' }),
 });
 export type PurchaseUpdateDto = z.infer<typeof PurchaseUpdateSchema>;
 
 export const PurchaseCancelSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type PurchaseCancelDto = z.infer<typeof PurchaseCancelSchema>;
 
-export const PurchaseIdSchema = z.object({ id: z.number().int() });
+export const PurchaseIdSchema = z.object({ id: idField() });
 export type PurchaseIdDto = z.infer<typeof PurchaseIdSchema>;
 
 // ---------------- 最近进货价参考（开单录价参考，2026-10-13） ----------------
@@ -137,14 +138,14 @@ export type PurchaseIdDto = z.infer<typeof PurchaseIdSchema>;
 // 取最后一行）。纯事实参考——不回写商品档案（档案价纯人工，用户定稿）。批量 ≤ 50 品。
 export const PurchaseLastPriceQuerySchema = z.object({
   productIds: z
-    .array(z.number().int())
+    .array(idField())
     .min(1, '请先选择商品')
     .max(50, '一次最多查询 50 个商品的最近进货价'),
 });
 export type PurchaseLastPriceQuery = z.infer<typeof PurchaseLastPriceQuerySchema>;
 
 export const PurchaseLastPriceItemSchema = z.object({
-  productId: z.number().int(),
+  productId: idField(),
   /** 进货单价（canonical 两位文本） */
   unitPrice: z.string(),
   /** 进货数量（canonical 两位文本） */

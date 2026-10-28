@@ -3,6 +3,7 @@ import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
 import { nameField, nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
+import { countField, idField, nullableIdField, optionalIdField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -33,16 +34,16 @@ export const productStatusSchema = z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATU
 // ---------------- DTO（读） ----------------
 
 export const ProductDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   code: z.string(),
   name: z.string(),
   aliases: z.array(z.string()), // 别名数组（DB 逗号分隔存储，接口层拆分）
-  categoryId: z.number().nullable(),
+  categoryId: idField().nullable(),
   categoryName: z.string().nullable(),
-  brandId: z.number().nullable(),
+  brandId: idField().nullable(),
   brandName: z.string().nullable(),
   spec: z.string().nullable(),
-  unitId: z.number(),
+  unitId: idField(),
   unitName: z.string(),
   salePrice: moneyDtoSchema(),
   minStock: moneyDtoSchema().nullable(),
@@ -64,7 +65,7 @@ export const ProductDtoSchema = z.object({
 
 export type ProductDto = z.infer<typeof ProductDtoSchema>;
 
-export const ProductIdSchema = z.object({ id: z.number().int() });
+export const ProductIdSchema = z.object({ id: idField() });
 
 export type ProductIdDto = z.infer<typeof ProductIdSchema>;
 
@@ -79,10 +80,10 @@ export type ProductNextCodeDto = z.infer<typeof ProductNextCodeSchema>;
 export const ProductListQuerySchema = PageQuerySchema.extend({
   /** 多关键词，空格分隔（'zt nxb 63'），服务端分词后 AND 全命中 */
   keywords: searchKeyword(),
-  categoryId: z.number().int().optional(),
+  categoryId: optionalIdField(),
   /** 未分类（category_id 为空）；与 categoryId 互斥，同时给时以 uncategorized 优先 */
   uncategorized: z.boolean().optional(),
-  brandId: z.number().int().optional(),
+  brandId: optionalIdField(),
   /** 库存过滤：in = 有库存（qty > 0），zero = 零库存（无库存记录或 qty ≤ 0） */
   stock: z.enum(['in', 'zero']).optional(),
   status: productStatusSchema.optional(),
@@ -108,7 +109,7 @@ export const ProductDuplicateCheckResultSchema = z.object({
   /** 疑似商品（名称+编码+规格+品牌），供确认弹窗列示 */
   items: z.array(
     z.object({
-      id: z.number(),
+      id: idField(),
       code: z.string(),
       name: z.string(),
       spec: z.string().nullable(),
@@ -146,10 +147,10 @@ const ProductSaveBaseSchema = z.object({
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
   aliases: aliasesSchema.default([]),
   /** 未分类（null）：REQUIREMENTS 5.6 放开必选后允许无分类商品 */
-  categoryId: z.number().int().nullable().optional(),
-  brandId: z.number().int().nullable().default(null),
+  categoryId: nullableIdField().optional(),
+  brandId: nullableIdField().default(null),
   spec: nullableTextField('规格', 50).default(null),
-  unitId: z.number().int({ message: '请选择单位' }),
+  unitId: idField().int({ message: '请选择单位' }),
   // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（money.md 钱相关设计）
   salePrice: moneySchema('请输入销售价'),
   /** 档案进货价；仅 product.cost 角色可写：undefined = 不改动（无权限端不传），null = 清空 */
@@ -193,9 +194,9 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
   remark: true,
 })
   .extend({
-    id: z.number().int(),
+    id: idField(),
     aliases: aliasesSchema.optional(),
-    brandId: z.number().int().nullable().optional(),
+    brandId: nullableIdField().optional(),
     spec: nullableTextField('规格', 50).optional(),
     minStock: moneySchema('库存下限须为数字').nullable().optional(),
     maxStock: moneySchema('库存上限须为数字').nullable().optional(),
@@ -219,14 +220,14 @@ export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
 
 /** 批量操作的选中 id 集合（三个批量端点共用同一上限） */
 export const ProductBatchIdsSchema = z.object({
-  ids: z.array(z.number().int()).min(1, '请先勾选商品').max(200, '单次最多 200 个商品'),
+  ids: z.array(idField()).min(1, '请先勾选商品').max(200, '单次最多 200 个商品'),
 });
 
 export type ProductBatchIdsDto = z.infer<typeof ProductBatchIdsSchema>;
 
 export const ProductBatchCategorySchema = ProductBatchIdsSchema.extend({
   /** null = 移至未分类 */
-  categoryId: z.number().int().nullable(),
+  categoryId: nullableIdField(),
 });
 
 export type ProductBatchCategoryDto = z.infer<typeof ProductBatchCategorySchema>;
@@ -239,10 +240,10 @@ export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;
 
 /** 批量删除结果：有流水/库存的商品按删除保护规则（D2，与单个删除同口径）跳过并回报原因 */
 export const ProductBatchDeleteResultSchema = z.object({
-  deleted: z.number().int(),
+  deleted: countField('删除行数'),
   skipped: z.array(
     z.object({
-      id: z.number().int(),
+      id: idField(),
       name: z.string(),
       reason: z.string(),
     }),
@@ -274,7 +275,7 @@ const positivePriceSchema = (msg: string) =>
 
 export const ProductUpdatePriceSchema = z
   .object({
-    id: z.number().int(),
+    id: idField(),
     salePrice: positivePriceSchema('售价必须大于 0').optional(),
     purchasePrice: positivePriceSchema('进货价必须大于 0').optional(),
   })
@@ -297,7 +298,7 @@ export type PriceTarget = keyof typeof PRICE_TARGET_NAMES;
 
 /** 历史行：fromPrice 为 null = 建档首行；时间为服务端格式化字符串（铁律 11） */
 export const ProductPriceHistoryRowSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   target: z.enum(['sale', 'purchase']),
   fromPrice: moneyDtoSchema().nullable(),
   toPrice: moneyDtoSchema(),

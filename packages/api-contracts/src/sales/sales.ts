@@ -11,6 +11,7 @@ import {
 import { settlementSchema } from '../fund/settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { nameField, nullableTextAreaField, nullableTextField, searchKeyword } from '../core/text-field.js';
+import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）
@@ -65,9 +66,9 @@ const amount = moneySchema;
 // ---------------- DTO ----------------
 
 export const SalesOrderItemDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   /** null = 自定义行（非库存商品，手打名称，不出库不扣库存） */
-  productId: z.number().nullable(),
+  productId: idField().nullable(),
   productName: z.string(),
   productCode: z.string().nullable(), // 自定义行为 null
   /** 品牌名快照（2026-10-06：行创建时点定格；存量历史行回退当前档案值） */
@@ -91,9 +92,9 @@ export const SalesOrderItemDtoSchema = z.object({
 export type SalesOrderItemDto = z.infer<typeof SalesOrderItemDtoSchema>;
 
 export const SalesOrderDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   orderNo: z.string(),
-  customerId: z.number().nullable(),
+  customerId: idField().nullable(),
   customerName: z.string().nullable(), // null = 散客
   status: salesOrderStatusSchema,
   /** 应收 = Σ(金额 + 税额) − 优惠（价税合计口径；现结即实收口径，赊账计往来余额） */
@@ -120,7 +121,7 @@ export const SalesOrderDtoSchema = z.object({
   updatedAt: z.string(),
   /** 并发令牌（2026-10-21）：编辑/开票标记时原样回传，服务端 CAS 比较。
    *  与 updatedAt（展示用，秒级字符串）解耦——秒级时间戳做令牌会在同秒内失去区分力。 */
-  version: z.number().int(),
+  version: versionField(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
   /** 已退数量（退货单聚合，C6："已退 X 件"；仅详情返回） */
@@ -156,9 +157,9 @@ export const SalesListQuerySchema = refineDateWindow(
     /** 隐藏已作废单据（未指定 status 时生效） */
     hideCancelled: z.boolean().optional(),
     /** 客户（精确；null = 不限含散客单） */
-    customerId: z.number().int().optional(),
+    customerId: optionalIdField(),
     /** 业务员（轻端点 /sale/creator-options 出选项；2026-10-12 称谓统一——原「开单人」并轨） */
-    creatorId: z.number().int().optional(),
+    creatorId: optionalIdField(),
     /** 按开票状态筛（两态：已开 = 有号） */
     invoiceStatus: salesInvoiceStatusSchema.optional(),
     /** 按打印状态筛（送货单"未打印"清单，2026-10-07） */
@@ -171,14 +172,14 @@ export type SalesListQuery = z.infer<typeof SalesListQuerySchema>;
 
 /** 业务员选项（筛选用）：销售单创建者去重——数据来自单据本身，无需系统用户管理权限 */
 export const SalesCreatorOptionsDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   name: z.string(),
 });
 export type SalesCreatorOptionsDto = z.infer<typeof SalesCreatorOptionsDtoSchema>;
 
 export const SalesItemInputSchema = z.object({
   /** null = 自定义行（非库存商品，如从同行拿货代卖：手打名称、不出库不扣库存） */
-  productId: z.number().int().nullable().default(null),
+  productId: nullableIdField().default(null),
   /** 自定义行名称（productId 为空时必填，服务端校验） */
   name: nullableTextField('名称', 100).default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
@@ -197,7 +198,7 @@ export const SalesItemInputSchema = z.object({
 export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;
 
 export const SalesCreateSchema = z.object({
-  customerId: z.number().int().nullable().default(null), // null = 散客
+  customerId: nullableIdField().default(null), // null = 散客
   saleDate: dateString,
   remark: nullableTextAreaField('备注', 500).default(null),
   items: z
@@ -218,7 +219,7 @@ export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 // 才走创建流程出库记账。快照含档案价（listPrice 折扣基准）等行展示字段。
 
 export const SaleHoldItemSchema = z.object({
-  productId: z.number().int().nullable().default(null),
+  productId: nullableIdField().default(null),
   name: nullableTextField('名称', 100).default(null),
   code: z.string().max(32).nullable().default(null),
   brand: z.string().max(50).nullable().default(null),
@@ -239,9 +240,9 @@ export type SaleHoldItemDto = z.infer<typeof SaleHoldItemSchema>;
 
 export const SaleHoldSaveSchema = z.object({
   /** 传 id = 更新该挂单（取回后重挂回原槽），缺省 = 新挂一张 */
-  id: z.number().int().optional(),
+  id: optionalIdField(),
   name: nameField('挂单', 60),
-  customerId: z.number().int().nullable().default(null),
+  customerId: nullableIdField().default(null),
   saleDate: dateString,
   remark: nullableTextAreaField('备注', 500).default(null),
   items: z
@@ -255,7 +256,7 @@ export type SaleHoldSaveDto = z.infer<typeof SaleHoldSaveSchema>;
 
 /** 挂单完整行（list/take 共用）：Save 全字段 + 元数据 */
 export const SaleHoldDetailSchema = SaleHoldSaveSchema.extend({
-  id: z.number().int(),
+  id: idField(),
   amountText: z.string(),
   /** 客户名（快照 customerId 反查；null = 散客），抽屉卡片展示 */
   customerName: z.string(),
@@ -267,14 +268,14 @@ export type SaleHoldDetailDto = z.infer<typeof SaleHoldDetailSchema>;
 export const SaleHoldRowSchema = SaleHoldDetailSchema;
 export type SaleHoldRowDto = z.infer<typeof SaleHoldRowSchema>;
 
-export const SaleHoldIdSchema = z.object({ id: z.number().int() });
+export const SaleHoldIdSchema = z.object({ id: idField() });
 export type SaleHoldIdDto = z.infer<typeof SaleHoldIdSchema>;
 
 /** 编辑：completed 自动冲正重出。乐观锁 = version CAS（B3）。
  *  文本字段 .optional() = 差量语义（坑 109）：undefined = 不改动、显式 null = 清空。 */
 export const SalesUpdateSchema = z.object({
-  id: z.number().int(),
-  customerId: z.number().int().nullable().default(null),
+  id: idField(),
+  customerId: nullableIdField().default(null),
   saleDate: dateString,
   remark: nullableTextAreaField('备注', 500).optional(),
   items: z
@@ -285,13 +286,13 @@ export const SalesUpdateSchema = z.object({
   discountAmount: amount('整单优惠必须是数字').default('0'),
   settlement: settlementSchema().default('cash'),
   /** 并发令牌：详情读到的 version 原样回传；不一致 = 单据已被他人修改 */
-  expectedVersion: z.number().int().min(0, '缺少版本信息'),
+  expectedVersion: versionField({ minMessage: '缺少版本信息' }),
 });
 export type SalesUpdateDto = z.infer<typeof SalesUpdateSchema>;
 
 // 作废（2026-10-08 定稿：原因录入退役，警告确认即执行；原因留操作日志不占字段语义）
 export const SalesCancelSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
@@ -299,13 +300,13 @@ export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 // 开票标记（C8 开票参考）：一个布尔位即全部——true 已开票 / false 未开票。
 // 轻量专径不动单据其余字段（与金额链解耦，改单不冲正不重出）
 export const SalesInvoiceUpdateSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   invoiced: z.boolean(),
-  expectedVersion: z.number().int().min(0, '缺少版本信息'),
+  expectedVersion: versionField({ minMessage: '缺少版本信息' }),
 });
 export type SalesInvoiceUpdateDto = z.infer<typeof SalesInvoiceUpdateSchema>;
 
-export const SalesIdSchema = z.object({ id: z.number().int() });
+export const SalesIdSchema = z.object({ id: idField() });
 export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 
 // ---------------- 最近成交价参考（开单单价格下拉，3.2，2026-09-24） ----------------
@@ -314,16 +315,16 @@ export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 // 最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 为折后成交价（实付口径）。
 // 散客（customerId 空）前端不查；批量 ≤ 50 品一次拉齐开单页全部行
 export const SaleLastPriceQuerySchema = z.object({
-  customerId: z.number().int(),
+  customerId: idField(),
   productIds: z
-    .array(z.number().int())
+    .array(idField())
     .min(1, '请先选择商品')
     .max(50, '一次最多查询 50 个商品的最近成交价'),
 });
 export type SaleLastPriceQuery = z.infer<typeof SaleLastPriceQuerySchema>;
 
 export const SaleLastPriceItemSchema = z.object({
-  productId: z.number().int(),
+  productId: idField(),
   /** 折后成交单价（canonical 两位文本） */
   unitPrice: z.string(),
   /** 成交数量（canonical 两位文本——量大优惠场景下数量与价格共同构成参考） */
@@ -357,7 +358,7 @@ export const salesContracts = {
   /** 挂单四径（2026-10-16）：共享池，权限 sale.pos；创建上限 20 张服务端拒挂 */
   saleHoldCreate: defineEndpoint('POST', '/sale/hold/create', {
     body: SaleHoldSaveSchema,
-    response: z.object({ id: z.number().int() }),
+    response: z.object({ id: idField() }),
   }),
   saleHoldList: defineEndpoint('POST', '/sale/hold/list', {
     response: z.object({ list: z.array(SaleHoldRowSchema) }),

@@ -34,15 +34,40 @@ export function nullableIdField() {
 }
 
 // 乐观锁版本号：非负整数、不超安全范围（负数无意义，令牌绝不用 updatedAt，见坑 74）
-export function versionField() {
+// opts.minMessage 允许各域覆盖「<0」文案（如 expectedVersion 用「缺少版本信息」）
+export function versionField(opts: { minMessage?: string } = {}) {
   return z
     .number({ message: '版本号须为数字' })
     .max(ID_MAX, '版本号超出安全范围')
     .int('版本号须为整数')
-    .min(0, '版本号不能为负');
+    .min(0, opts.minMessage ?? '版本号不能为负');
 }
 
 // 可缺省的版本号（如删除入参：带 = 看到即删，不带 = 无条件幂等删除）
 export function optionalVersionField() {
   return versionField().optional();
+}
+
+// 主键数组（批量操作选中 id）：每个元素走 idField（正整数 + 安全上限），整体带 .max 上限。
+// 消灭各模块手写的 z.array(z.number().int()).min(1).max(n) —— 元素级缺 max 会让 2^53+ 混进来。
+export function idListField(opts: { max: number; emptyMessage?: string; maxMessage?: string }) {
+  return z
+    .array(idField())
+    .min(1, opts.emptyMessage ?? '请先选择')
+    .max(opts.max, opts.maxMessage ?? `最多选择 ${opts.max} 项`);
+}
+
+// 计数/序号（非负整数、不超安全范围）：删除行数、明细条数、token 版本等。
+// label 只影响文案；语义独立于「主键」（允许 0，不含 positive）。
+export function countField(label = '数量') {
+  return z
+    .number({ message: `${label}须为数字` })
+    .max(ID_MAX, `${label}超出安全范围`)
+    .int(`${label}须为整数`)
+    .min(0, `${label}不能为负`);
+}
+
+// 排序号：非负整数、不超安全范围（与 countField 同构，语义独立便于单独配文案）
+export function sortOrderField() {
+  return countField('排序号');
 }

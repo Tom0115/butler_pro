@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
 import { signedMoneyDtoSchema } from './core/money.js';
 import { nameField, nullableTextAreaField, nullableTextField, searchKeyword } from './core/text-field.js';
+import { countField, idField } from './core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 客户（REQUIREMENTS 3.1 / 5.7）：
@@ -30,7 +31,7 @@ export const CUSTOMER_STATUS_NAMES: Record<CustomerStatus, string> = {
 const customerStatusSchema = z.enum([CUSTOMER_STATUS.ENABLED, CUSTOMER_STATUS.DISABLED]);
 
 export const CustomerDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   name: z.string(),
   status: customerStatusSchema,
   contact: z.string().nullable(),
@@ -62,24 +63,24 @@ export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
 
 /** 客户批量删除的选中 id 集合（上限同商品批量操作） */
 export const CustomerBatchIdsSchema = z.object({
-  ids: z.array(z.number().int()).min(1, '请先勾选客户').max(200, '单次最多 200 个客户'),
+  ids: z.array(idField()).min(1, '请先勾选客户').max(200, '单次最多 200 个客户'),
 });
 
 export type CustomerBatchIdsDto = z.infer<typeof CustomerBatchIdsSchema>;
 
 /** 客户批量启停（列表多选 → 启用/停用，商品批量启停同口径；停用=退出开单候选，历史单据不受影响） */
 export const CustomerBatchStatusSchema = z.object({
-  ids: z.array(z.number().int()).min(1, '请先勾选客户').max(200, '单次最多 200 个客户'),
+  ids: z.array(idField()).min(1, '请先勾选客户').max(200, '单次最多 200 个客户'),
   status: customerStatusSchema,
 });
 
 export type CustomerBatchStatusDto = z.infer<typeof CustomerBatchStatusSchema>;
 
 export const CustomerBatchDeleteResultSchema = z.object({
-  deleted: z.number().int(),
+  deleted: countField('删除行数'),
   skipped: z.array(
     z.object({
-      id: z.number().int(),
+      id: idField(),
       name: z.string(),
       reason: z.string(),
     }),
@@ -105,7 +106,7 @@ export const CustomerSaveSchema = z.object({
 
 export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
 
-export const CustomerIdSchema = z.object({ id: z.number().int() });
+export const CustomerIdSchema = z.object({ id: idField() });
 export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 
 // ---------------- 客户 360 视图（2026-09-24，客户域增强②） ----------------
@@ -113,14 +114,14 @@ export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 // 纯销售侧推导：保留成交统计与近期单据；余额/账龄归资金域 fund 端点
 export const CustomerStatsSchema = z.object({
   /** 累计成交（仅 completed）：count/金额/最近成交业务日期（null = 从未成交——流失判断锚点） */
-  orderCount: z.number().int(),
+  orderCount: countField('订单数'),
   totalAmount: z.string(),
   lastSaleDate: z.string().nullable(),
   /** 近期单据（completed，作废除外；按 id 倒序取 8 张）——发现入口在客户画像、
    *  操作终点在销售列表（id 供跳转），与商品详情抽屉同构 */
   recentOrders: z.array(
     z.object({
-      id: z.number().int(),
+      id: idField(),
       orderNo: z.string(),
       saleDate: z.string(),
       totalAmount: z.string(),
@@ -140,7 +141,7 @@ export const CustomerEnsureSchema = z.object({
 export type CustomerEnsureDto = z.infer<typeof CustomerEnsureSchema>;
 
 export const CustomerEnsureResultSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   name: z.string(),
   /** true = 本次新建（记日志"客户随手建"） */
   created: z.boolean(),
@@ -163,7 +164,7 @@ export const customerContracts = {
     response: CustomerDtoSchema,
   }),
   customerUpdate: defineEndpoint('POST', '/customer/update', {
-    body: CustomerSaveSchema.extend({ id: z.number().int() }),
+    body: CustomerSaveSchema.extend({ id: idField() }),
     response: CustomerDtoSchema,
   }),
   customerDelete: defineEndpoint('POST', '/customer/delete', {
@@ -186,7 +187,7 @@ export const customerContracts = {
   }),
   customerBatchStatus: defineEndpoint('POST', '/customer/batch-status', {
     body: CustomerBatchStatusSchema,
-    response: z.object({ updated: z.number().int() }),
+    response: z.object({ updated: countField('更新行数') }),
   }),
   customerDetail: defineEndpoint('POST', '/customer/detail', {
     body: CustomerIdSchema,

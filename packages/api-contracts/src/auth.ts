@@ -1,20 +1,24 @@
 import { z } from 'zod';
 import { defineEndpoint } from './core/endpoint.js';
 import { newPasswordSchema } from './core/password-policy.js';
+import { requiredTextField } from './core/text-field.js';
+import { countField, idField } from './core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // Auth 契约
 // ---------------------------------------------------------------------------
 
 export const LoginSchema = z.object({
-  username: z.string().min(1, '请输入用户名'),
+  // 用户名与创建口径同源（剥不可见字符 + trim + 长度护栏），避免登录输入与建档口径不一致
+  username: requiredTextField('用户名', 50, { min: 1, minMessage: '请输入用户名' }),
+  // 密码是逐字节凭据：不做任何清洗/归一（会改变合法密码），只校验非空
   password: z.string().min(1, '请输入密码'),
 });
 
 export type LoginDto = z.infer<typeof LoginSchema>;
 
 export const UserInfoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   username: z.string(),
   name: z.string(),
   role: z.string(),
@@ -36,7 +40,7 @@ export const JwtPayloadSchema = z.object({
   sub: z.string(),
   username: z.string(),
   name: z.string(),
-  tokenVersion: z.number().int(),
+  tokenVersion: countField('token 版本'),
 });
 
 export type JwtPayload = z.infer<typeof JwtPayloadSchema>;

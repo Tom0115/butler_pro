@@ -1,17 +1,18 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { moneyDtoSchema, signedMoneyDtoSchema } from '../core/money.js';
+import { idField } from '../core/number-field.js';
 
 // ---------------- 客户往来账（余额 + FIFO 推定 + 时序） ----------------
 
 export const FundLedgerQuerySchema = z.object({
-  customerId: z.number().int(),
+  customerId: idField(),
 });
 export type FundLedgerQuery = z.infer<typeof FundLedgerQuerySchema>;
 
 /** 赊账单的 FIFO 推定收款状态（纯展示推导零存储；余额才是权威数字） */
 export const FundOrderStatusSchema = z.object({
-  id: z.number(),
+  id: idField(),
   orderNo: z.string(),
   saleDate: z.string(),
   /** 赊账应收（价税合计口径） */
@@ -40,7 +41,7 @@ export type FundLedgerEvent = z.infer<typeof FundLedgerEventSchema>;
 
 /** 客户往来账（余额 + FIFO 推定 + 时序）。余额/时序金额可负（预收/退款）→ 带符号 DTO */
 export const FundLedgerDtoSchema = z.object({
-  customerId: z.number(),
+  customerId: idField(),
   customerName: z.string(),
   /** 余额 = 赊账应收 − 赊账退货退款 − 有效收款 − 收款优惠 + 期初欠款；正 = 客户欠 / 负 = 预收多收 / 0 = 两清 */
   balance: signedMoneyDtoSchema(),

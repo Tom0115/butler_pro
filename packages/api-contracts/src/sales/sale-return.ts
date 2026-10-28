@@ -14,6 +14,7 @@ import { nullableTextAreaField, nullableTextField, searchKeyword } from '../core
 // 退货单的 id 形态与销售单一致（都是 { id } 信封），复用而不复制——两处各定义一份
 // 会在某天只改一处时静默漂移（铁律 94）。方向单一，不构成循环。
 import { SalesIdSchema } from './sales.js';
+import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
 const amount = moneySchema;
 
@@ -30,9 +31,9 @@ const amount = moneySchema;
 // ---------------------------------------------------------------------------
 
 export const SaleReturnItemDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   /** null = 自定义行（非库存商品，只退钱不动库存） */
-  productId: z.number().nullable(),
+  productId: idField().nullable(),
   /** 行名称（标准行快照优先，存量空快照回退当前档案值——服务端解析后输出；自定义行手打名称） */
   productName: z.string(),
   productCode: z.string().nullable(),
@@ -57,11 +58,11 @@ export const SaleReturnItemDtoSchema = z.object({
 export type SaleReturnItemDto = z.infer<typeof SaleReturnItemDtoSchema>;
 
 export const SaleReturnDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   returnNo: z.string(),
   salesOrderId: z.number().nullable(),
   salesOrderNo: z.string().nullable(),
-  customerId: z.number().nullable(),
+  customerId: idField().nullable(),
   customerName: z.string().nullable(),
   status: z.enum(['completed', 'cancelled']),
   /** 退款金额合计 = Σ行(金额 + 税额)，价税合计口径（收退款在系统外完成，系统只记金额） */
@@ -78,7 +79,7 @@ export const SaleReturnDtoSchema = z.object({
   /** 编辑冲正重出的乐观锁版本（B3，对齐销售单） */
   updatedAt: z.string(),
   /** 并发令牌（2026-10-21，对齐销售单）：编辑时原样回传，服务端 CAS 比较 */
-  version: z.number().int(),
+  version: versionField(),
   canCancel: z.boolean(),
   /** 未作废随时可编辑（铁律 10，2026-10-10 对齐销售单） */
   canEdit: z.boolean(),
@@ -96,16 +97,16 @@ export const SaleReturnListQuerySchema = refineDateWindow(
      *  searchText 含拼音）——同单全词满足，跨词可跨行） */
     keyword: searchKeyword(),
     /** 按原销售单过滤（超退追溯/单据追溯）；缺省 = 全量列表 */
-    salesOrderId: z.number().int().optional(),
+    salesOrderId: optionalIdField(),
     /** 隐藏已作废单据（未指定 status 时生效，默认视图态） */
     hideCancelled: z.boolean().optional(),
     /** 退货日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——业务日期口径，与销售列表对账窗同款 */
     dateFrom: dateString.optional(),
     dateTo: dateString.optional(),
     /** 客户（精确；含停用存量往来） */
-    customerId: z.number().int().optional(),
+    customerId: optionalIdField(),
     /** 经办人（轻端点 /sale/return/operator-options 出选项） */
-    operatorId: z.number().int().optional(),
+    operatorId: optionalIdField(),
     /** 按打印状态筛（退货凭证"未打印"清单） */
     printed: z.boolean().optional(),
   }),
@@ -116,7 +117,7 @@ export type SaleReturnListQuery = z.infer<typeof SaleReturnListQuerySchema>;
 
 export const SaleReturnItemInputSchema = z.object({
   /** null = 自定义行（非库存商品：只退钱不动库存，手打名称必填——服务端校验） */
-  productId: z.number().int().nullable().default(null),
+  productId: nullableIdField().default(null),
   /** 自定义行名称（productId 为空时必填，服务端校验；标准行忽略） */
   name: nullableTextField('名称', 100).default(null),
   qty: amount('数量必须是数字').refine((v) => Number(v) > 0, '数量须大于 0'),
@@ -136,8 +137,8 @@ export const SaleReturnItemInputSchema = z.object({
 export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
 
 export const SaleReturnCreateSchema = z.object({
-  salesOrderId: z.number().int().nullable().default(null), // 可空 = 无关联退货（与关联退货同一形态，原单仅是带数快捷方式）
-  customerId: z.number().int().nullable().default(null), // 散客退货可为空
+  salesOrderId: nullableIdField().default(null), // 可空 = 无关联退货（与关联退货同一形态，原单仅是带数快捷方式）
+  customerId: nullableIdField().default(null), // 散客退货可为空
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
   returnDate: dateString,
   remark: nullableTextAreaField('备注', 500).default(null),
@@ -156,7 +157,7 @@ export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
 
 // 作废（2026-10-09 对齐销售单作废定稿：警告确认即执行，原因录入退役——留痕走操作日志）
 export const SaleReturnCancelSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
@@ -165,8 +166,8 @@ export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 // → 新明细 sale_return 回增 → 重算退款金额；printed 复位；乐观锁 = version CAS（B3）。
 // 超退确认同 create（编辑的已退量剔除本单自身旧明细，避免"改自己"被旧数量误判超退）
 export const SaleReturnUpdateSchema = z.object({
-  id: z.number().int(),
-  customerId: z.number().int().nullable().default(null),
+  id: idField(),
+  customerId: nullableIdField().default(null),
   /** 退货日期（业务日期，可补录） */
   returnDate: dateString,
   remark: nullableTextAreaField('备注', 500).optional(),
@@ -178,13 +179,13 @@ export const SaleReturnUpdateSchema = z.object({
   /** 结算方式（资金往来回归）：编辑可纠错，缺省保持现结（服务端保留已有值优先） */
   settlement: settlementSchema().default('cash'),
   /** 并发令牌（2026-10-21）：详情读到的 version 原样回传 */
-  expectedVersion: z.number().int().min(0, '缺少版本信息'),
+  expectedVersion: versionField({ minMessage: '缺少版本信息' }),
 });
 export type SaleReturnUpdateDto = z.infer<typeof SaleReturnUpdateSchema>;
 
 /** 退货经办人选项（筛选用）：退货单经办人去重——数据来自单据本身，无需系统用户管理权限 */
 export const SaleReturnOperatorDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   name: z.string(),
 });
 export type SaleReturnOperatorDto = z.infer<typeof SaleReturnOperatorDtoSchema>;
@@ -203,7 +204,7 @@ export const saleReturnContracts = {
   }),
   saleReturnCreate: defineEndpoint('POST', '/sale/return/create', {
     body: SaleReturnCreateSchema,
-    response: z.object({ returnNo: z.string(), id: z.number() }),
+    response: z.object({ returnNo: z.string(), id: idField() }),
   }),
   /** 编辑（2026-10-10 对齐销售单）：冲正重出，返回编辑后详情 */
   saleReturnUpdate: defineEndpoint('POST', '/sale/return/update', {

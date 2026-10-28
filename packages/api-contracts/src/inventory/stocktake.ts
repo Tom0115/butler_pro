@@ -4,6 +4,7 @@ import { dateString, refineDateWindow } from '../core/date-field.js';
 import { moneyDtoSchema, quantityDtoSchema, quantitySchema } from '../core/money.js';
 import { nullableTextField } from '../core/text-field.js';
 import { STOCKTAKE_SAVE_MAX } from '../core/constants.js';
+import { countField, idField, optionalIdField } from '../core/number-field.js';
 
 export const STOCKTAKE_STATUS = {
   DRAFT: 'draft',
@@ -20,8 +21,8 @@ export const STOCKTAKE_STATUS_NAMES: Record<StocktakeStatus, string> = {
 };
 
 export const StocktakeItemDtoSchema = z.object({
-  id: z.number(),
-  productId: z.number(),
+  id: idField(),
+  productId: idField(),
   productName: z.string(),
   productCode: z.string(),
   spec: z.string().nullable(), // 规格走商品档案关联（静态属性不快照），详情/打印页辨认商品用
@@ -37,7 +38,7 @@ export const StocktakeItemDtoSchema = z.object({
 export type StocktakeItemDto = z.infer<typeof StocktakeItemDtoSchema>;
 
 export const StocktakeDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   stocktakeNo: z.string(),
   status: z.enum(['draft', 'confirmed', 'cancelled']),
   remark: z.string().nullable(),
@@ -49,7 +50,7 @@ export const StocktakeDtoSchema = z.object({
   canConfirm: z.boolean(),
   canCancel: z.boolean(),
   /** 列表专用：盘点商品行数（详情走 items 数组） */
-  itemCount: z.number().int().optional(),
+  itemCount: countField('明细条数').optional(),
   items: z.array(StocktakeItemDtoSchema).optional(), // 仅详情返回（已知坑⑩：共用 DTO 的重字段 optional 化）
 });
 
@@ -58,17 +59,17 @@ export type StocktakeDto = z.infer<typeof StocktakeDtoSchema>;
 /** 生成盘点单：scope=all 全部启用商品 / categoryId 某分类（连带子分类） */
 export const StocktakeCreateSchema = z.object({
   scope: z.enum(['all', 'category']),
-  categoryId: z.number().int().optional(),
+  categoryId: optionalIdField(),
   remark: nullableTextField('备注', 500).default(null),
 });
 export type StocktakeCreateDto = z.infer<typeof StocktakeCreateSchema>;
 
 export const StocktakeSaveActualSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   items: z
     .array(
       z.object({
-        itemId: z.number().int(),
+        itemId: idField(),
         actualQty: quantitySchema('实盘数必须是数字').refine((v) => Number(v) >= 0, '实盘数不能为负'),
       }),
     )
@@ -77,14 +78,14 @@ export const StocktakeSaveActualSchema = z.object({
 });
 export type StocktakeSaveActualDto = z.infer<typeof StocktakeSaveActualSchema>;
 
-export const StocktakeConfirmSchema = z.object({ id: z.number().int() });
+export const StocktakeConfirmSchema = z.object({ id: idField() });
 export type StocktakeConfirmDto = z.infer<typeof StocktakeConfirmSchema>;
 
-export const StocktakeCancelSchema = z.object({ id: z.number().int() });
+export const StocktakeCancelSchema = z.object({ id: idField() });
 export type StocktakeCancelDto = z.infer<typeof StocktakeCancelSchema>;
 
 /** 盘点单 id 体（详情查询用，与确认/作废同形） */
-export const StocktakeIdSchema = z.object({ id: z.number().int() });
+export const StocktakeIdSchema = z.object({ id: idField() });
 export type StocktakeIdDto = z.infer<typeof StocktakeIdSchema>;
 
 /** 盘点单列表查询（2026-10-12 轻筛选定稿）：创建时间窗口 + 隐藏作废（视图开关——
@@ -115,7 +116,7 @@ export const stocktakeContracts = {
   stocktakeCreate: defineEndpoint('POST', '/inventory/stocktake/create', {
     body: StocktakeCreateSchema,
     // id 供前端建单直达详情整页（2026-10-12 动线定稿：确认生成即跳 /inventory/stocktake/:id）
-    response: z.object({ id: z.number().int(), stocktakeNo: z.string() }),
+    response: z.object({ id: idField(), stocktakeNo: z.string() }),
   }),
   /** 录入/保存实盘数（draft 状态，可多次保存） */
   stocktakeSaveActual: defineEndpoint('POST', '/inventory/stocktake/save-actual', {

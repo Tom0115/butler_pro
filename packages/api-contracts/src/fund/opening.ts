@@ -6,6 +6,7 @@ import { nullableTextField } from '../core/text-field.js';
 // 期初欠款与收款单共用同一套状态枚举实例（都是资金域单据的 completed/cancelled），
 // 各写一份 z.enum 会在某天只改一处时静默漂移（铁律 94）。方向单一，不构成循环。
 import { paymentStatusSchema } from './payment.js';
+import { idField } from '../core/number-field.js';
 
 export const OPENING_DEBT_STATUS = {
   COMPLETED: 'completed',
@@ -15,9 +16,9 @@ export const OPENING_DEBT_STATUS = {
 export type OpeningDebtStatus = (typeof OPENING_DEBT_STATUS)[keyof typeof OPENING_DEBT_STATUS];
 
 export const OpeningDebtDtoSchema = z.object({
-  id: z.number(),
+  id: idField(),
   debtNo: z.string(),
-  customerId: z.number(),
+  customerId: idField(),
   customerName: z.string(),
   status: paymentStatusSchema,
   /** 期初欠款（非负，> 0：老账应收起点；客户预付老账走负收款单不在此） */
@@ -33,7 +34,7 @@ export const OpeningDebtDtoSchema = z.object({
 export type OpeningDebtDto = z.infer<typeof OpeningDebtDtoSchema>;
 
 export const OpeningDebtCreateSchema = z.object({
-  customerId: z.number().int(),
+  customerId: idField(),
   amount: moneySchema('期初欠款必须是数字').refine((v) => Number(v) > 0, '期初欠款须大于 0'),
   debtDate: dateString,
   remark: nullableTextField('备注', 200).default(null),
@@ -41,13 +42,13 @@ export const OpeningDebtCreateSchema = z.object({
 export type OpeningDebtCreateDto = z.infer<typeof OpeningDebtCreateSchema>;
 
 export const OpeningDebtCancelSchema = z.object({
-  id: z.number().int(),
+  id: idField(),
   cancelReason: nullableTextField('作废原因', 200).default(null),
 });
 export type OpeningDebtCancelDto = z.infer<typeof OpeningDebtCancelSchema>;
 
 export const OpeningDebtListQuerySchema = z.object({
-  customerId: z.number().int(),
+  customerId: idField(),
 });
 export type OpeningDebtListQuery = z.infer<typeof OpeningDebtListQuerySchema>;
 
