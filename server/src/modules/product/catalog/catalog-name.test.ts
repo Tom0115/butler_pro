@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Prisma } from '../../generated/prisma-client/client.js';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import {
   assertNameAvailable,
@@ -10,7 +10,7 @@ import {
   type CatalogDb,
   type CatalogRow,
 } from './catalog-name.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 /**
  * 档案名共享原语单测（testing.md 分层：纯逻辑不连库）。

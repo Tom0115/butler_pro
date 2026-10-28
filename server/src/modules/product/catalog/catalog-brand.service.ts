@@ -7,17 +7,17 @@ import type {
   BrandListQuery,
   BrandSaveDto,
 } from '@butler/api-contracts';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
-import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
-import { formatDateTime } from '../../common/utils/date.js';
-import { buildSearchText } from '../../common/utils/search-text.js';
-import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../../common/prisma/guard-db.js';
+import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
+import { formatDateTime } from '../../../common/utils/date.js';
+import { buildSearchText } from '../../../common/utils/search-text.js';
+import { OperationLogService } from '../../system/operation-log.service.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { assertNameAvailable, disabledMessage, findCatalogByName } from './catalog-name.js';
-import { productSearchTextUpdate } from './brand-rescore.js';
-import { splitAliasColumn } from './product-data.js';
+import { productSearchTextUpdate } from '../brand/brand-rescore.js';
+import { splitAliasColumn } from '../item/product-data.js';
 
 /**
  * 品牌档案（2026-10-24 从 catalog.service 拆出）：CRUD + 录表单选项 + 联想随手建。

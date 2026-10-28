@@ -23,7 +23,7 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { CatalogBrandService } from './catalog-brand.service.js';
+import { CatalogBrandService } from './catalog/catalog-brand.service.js';
 
 @Controller('product')
 export class CatalogBrandController {

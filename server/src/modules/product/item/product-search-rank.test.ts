@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Prisma } from '../../generated/prisma-client/client.js';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { relevanceOrderSql } from './product-search-rank.js';
 
 /**

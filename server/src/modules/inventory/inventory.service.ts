@@ -9,7 +9,7 @@ import { add, dec, moneyText, qtyText, type DecInput } from '../../common/utils/
 import { collectDescendantIds } from '../../common/utils/category-descendants.js';
 import { splitKeywords } from '../../common/utils/search-text.js';
 // 跨模块纯函数引用（无 DI 依赖）：库存关键词检索与商品列表共用同一颗排序引擎
-import { relevanceOrderSql } from '../product/product-search-rank.js';
+import { relevanceOrderSql } from '../product/item/product-search-rank.js';
 
 /**
  * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：

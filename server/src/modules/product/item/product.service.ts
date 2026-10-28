@@ -1,19 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { BRAND_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductCreateDto, ProductDto, ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { InventoryService } from '../inventory/inventory.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
-import { dec, moneyText } from '../../common/utils/money.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { InventoryService } from '../../inventory/inventory.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../../common/prisma/guard-db.js';
+import { dec, moneyText } from '../../../common/utils/money.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
-import { lockBrandReference, type BrandLockDb } from './brand-reference.js';
-import { disabledMessage } from './catalog-name.js';
+import { lockBrandReference, type BrandLockDb } from '../brand/brand-reference.js';
+import { disabledMessage } from '../catalog/catalog-name.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { ProductQueryService } from './product-query.service.js';
-import { OperationLogService } from '../system/operation-log.service.js';
-import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
+import { OperationLogService } from '../../system/operation-log.service.js';
+import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
 
 /**
  * 商品写侧用例（REQUIREMENTS 3.1 / 5.4）：

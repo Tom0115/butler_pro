@@ -1,4 +1,4 @@
-import type { Prisma } from '../../generated/prisma-client/client.js';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 
 // 商品编码流水（REQUIREMENTS 5.4）：自动生成 = 现有纯数字编码最大值顺延（起始 1001）；
 // 手填可任意字符组合。并发重号由 code 唯一索引 + guardDb 兜底（规则 B7）。

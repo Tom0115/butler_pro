@@ -8,17 +8,17 @@ import {
   UNIT_STATUS,
   nameMatchKey,
 } from '@butler/api-contracts';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { InventoryService } from '../inventory/inventory.service.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { InventoryService } from '../../inventory/inventory.service.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
-import { disabledMessage, findCatalogByName, type CatalogRow } from './catalog-name.js';
+import { disabledMessage, findCatalogByName, type CatalogRow } from '../catalog/catalog-name.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { maxNumericCode, nextAvailableCode } from './product-code.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
-import { dec } from '../../common/utils/money.js';
-import { OperationLogService } from '../system/operation-log.service.js';
+import { guardDb } from '../../../common/prisma/guard-db.js';
+import { dec } from '../../../common/utils/money.js';
+import { OperationLogService } from '../../system/operation-log.service.js';
 
 /**
  * 商品 Excel 批量导入用例（REQUIREMENTS 3.1，M2 附带）：

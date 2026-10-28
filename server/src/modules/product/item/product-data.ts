@@ -1,7 +1,7 @@
 import type { ProductStatus } from '@butler/api-contracts';
-import { moneyText } from '../../common/utils/money.js';
-import { hasPermission, type JwtUserPayload } from '../auth/auth.decorators.js';
-import { buildSearchText } from '../../common/utils/search-text.js';
+import { moneyText } from '../../../common/utils/money.js';
+import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
+import { buildSearchText } from '../../../common/utils/search-text.js';
 
 // 商品可编辑字段映射（REQUIREMENTS 5.4）：create / update / Excel 导入三处共用一份，
 // 防字段增减时漏改漂移（坑⑩）。searchText 随映射一并重算——名称/编码/规格/品牌/别名任一变化即变。

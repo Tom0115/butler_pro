@@ -7,7 +7,7 @@
 // 一次往返、一次行锁批次，与引用商品数无关。
 //
 // searchText 的构造仍复用 buildSearchText（与建档/编辑/导入同一份实现，不在这里复刻规则）。
-import { Prisma } from '../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 
 // 单条批量更新语句；rows 为空返回 null（调用方跳过执行，避免发一条空 VALUES）
 export function productSearchTextUpdate(

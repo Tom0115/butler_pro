@@ -7,9 +7,9 @@
 // 原"DB 快路径"实际每次全表扫、第二段全量兜底又把同一次扫描做第二遍。改写成
 // lower(name) = lower($1) 后 EXPLAIN 实测 Index Scan using brands_name_lower_key。
 // 兜底段保留：存量脏档名带零宽等不可见字符，lower() 归一不掉，仍需 nameMatchKey 比对。
-import { Prisma } from '../../generated/prisma-client/client.js';
-import type { PrismaService } from '../prisma/prisma.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS, nameMatchKey } from '@butler/api-contracts';
 
 // 忽略大小写查到的档案行（brand/unit 同构）

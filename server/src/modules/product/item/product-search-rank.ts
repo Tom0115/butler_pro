@@ -1,4 +1,4 @@
-import { Prisma } from '../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 
 /**
  * 关键词搜索的词级相关性排序（REQUIREMENTS 5.4，2026-09-24 定稿）：

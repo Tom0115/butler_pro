@@ -1,5 +1,5 @@
-import type { Prisma } from '../../generated/prisma-client/client.js';
-import { moneyText } from '../../common/utils/money.js';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
+import { moneyText } from '../../../common/utils/money.js';
 
 // ---------------------------------------------------------------------------
 // 价格历史写入收口（REQUIREMENTS 3.1，2026-09-24）：建档 / Excel 导入 / 编辑表单 /

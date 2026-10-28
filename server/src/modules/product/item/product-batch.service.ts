@@ -6,12 +6,12 @@ import type {
   ProductBatchIdsDto,
   ProductBatchStatusDto,
 } from '@butler/api-contracts';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { InventoryService } from '../inventory/inventory.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
-import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { InventoryService } from '../../inventory/inventory.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../../common/prisma/guard-db.js';
+import { OperationLogService } from '../../system/operation-log.service.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
 /**
  * 商品批量操作用例（商品列表多选 → 移至分类 / 启用停用 / 删除）：

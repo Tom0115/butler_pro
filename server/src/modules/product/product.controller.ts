@@ -31,11 +31,11 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { ProductService } from './product.service.js';
-import { ProductQueryService } from './product-query.service.js';
-import { ProductBatchService } from './product-batch.service.js';
-import { ProductImportService } from './product-import.service.js';
-import { CatalogUnitService } from './catalog-unit.service.js';
+import { ProductService } from './item/product.service.js';
+import { ProductQueryService } from './item/product-query.service.js';
+import { ProductBatchService } from './item/product-batch.service.js';
+import { ProductImportService } from './item/product-import.service.js';
+import { CatalogUnitService } from './catalog/catalog-unit.service.js';
 
 /**
  * 商品管理端点（契约见 api-contracts/product.ts）：

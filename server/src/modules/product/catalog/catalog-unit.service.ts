@@ -9,13 +9,13 @@ import type {
   UnitListQuery,
   UnitSaveDto,
 } from '@butler/api-contracts';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
-import { formatDateTime } from '../../common/utils/date.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../../common/prisma/guard-db.js';
+import { formatDateTime } from '../../../common/utils/date.js';
 import { assertNameAvailable } from './catalog-name.js';
-import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { OperationLogService } from '../../system/operation-log.service.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
 /**
  * 单位档案（REQUIREMENTS 5.5）：CRUD + 录商品表单选项。2026-10-25 从 catalog.service

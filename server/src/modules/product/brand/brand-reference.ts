@@ -9,7 +9,7 @@
 // - 商品先拿到共享锁 → 改名等它提交 → 改名重算时能看到这条商品
 // - 改名先拿到排他锁 → 商品等它提交 → 商品读到的是新名
 // 两种交错都不留窗口；单行同一顺序加锁，无死锁面。
-import { Prisma } from '../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 
 // 事务内可用的最小能力（便于单测注入桩）
 export type BrandLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };

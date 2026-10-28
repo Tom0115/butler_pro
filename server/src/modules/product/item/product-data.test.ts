@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
 // 商品可编辑字段映射（product-data.ts）：create / update / Excel 导入三处共用——
 // 本文件锁死字段组装口径（金额 canonical 化、别名拼接、searchText 重算），防坑⑩式漏改漂移。

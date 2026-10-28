@@ -27,8 +27,8 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { CatalogUnitService } from './catalog-unit.service.js';
-import { CategoryService } from './category.service.js';
+import { CatalogUnitService } from './catalog/catalog-unit.service.js';
+import { CategoryService } from './catalog/category.service.js';
 
 @Controller('product')
 export class CatalogController {
