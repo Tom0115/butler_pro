@@ -126,6 +126,12 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 |---|---|---|---|---|
 | 25-61 | 预检 `DO $$`（归一为空 / 归一后重名则 RAISE）+ 按【当前】`normalizeNameText` 口径重跑 brands/units/customers/categories 的 name（`expr` 变量单一真源，预检 A/B 与 UPDATE 共用） | backfill | 数据回填，schema 不表达 | 存量名称停在旧口径（制表/换行被删、ZWJ/ZWNJ 被删），与新建/比对分叉；残留 C0/C1 控制符的名字仍可能二次分裂 |
 
+## 20261028000016_inventory_biz_type_check — 库存流水业务类型受控枚举
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 3-5 | `inventory_records_biz_type_check` CHECK(biz_type ∈ init/purchase_in/sale_out/sale_return/stocktake/adjust/reverse_sale/reverse_purchase/reverse_return/reverse) | check | Prisma schema 无 CHECK 语法 | 库存流水 biz_type 可被写入任意脏值（拼写不一致），报表按类型分组漏算、单号跳转分派失败 |
+
 ---
 
 ## 附：不算手写（容易误判，别标记）
@@ -157,6 +163,7 @@ index products_search_text_trgm_idx
 index sale_return_items_search_text_trgm_idx
 index sales_order_items_search_text_trgm_idx
 index stocktakings_one_draft
+check inventory_records_biz_type_check
 check opening_debts_amount_positive
 check payments_write_off_non_negative
 check purchase_items_amounts_non_negative

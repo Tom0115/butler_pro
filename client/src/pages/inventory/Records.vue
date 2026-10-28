@@ -3,7 +3,7 @@ defineOptions({ name: 'InventoryRecords' });
 import ListShell from '@/components/shells/ListShell.vue';
 import { NButton, NSelect } from 'naive-ui';
 import { useQuery } from '@tanstack/vue-query';
-import { INVENTORY_BIZ_TYPE_NAMES, type InventoryRecordDto } from '@butler/api-contracts';
+import { INVENTORY_BIZ_TYPE_NAMES, type InventoryBizType, type InventoryRecordDto } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
@@ -11,14 +11,14 @@ import SearchInput from '@/components/ui/SearchInput.vue';
 import { useDebounced } from '@/composables/use-debounced';
 import { usePagination } from '@/composables/use-pagination';
 import { recordLinkOf } from './record-link';
-const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) => ({ value, label }));
+const BIZ_TYPES = Object.entries(INVENTORY_BIZ_TYPE_NAMES).map(([value, label]) => ({ value: value as InventoryBizType, label }));
 
 /** 出入库流水（3.3，只读）：全部库存变动明细，A1 可追溯；单号链接按类型分派跳对应单据详情 */
 const router = useRouter();
 const route = useRoute();
 // 深链筛选初始化（e2e 视觉护栏用）：首启列宽量宽在数据到手后进行，URL 带筛选词
 // 直达让首屏即筛选态——量宽不再吃全量首页内容，对库新增免疫（坑 70 同族）
-const bizType = ref<string | null>(null);
+const bizType = ref<InventoryBizType | null>(null);
 const keyword = ref((route.query.keyword as string) || '');
 const debouncedKeyword = useDebounced(keyword);
 const { page, pageSize, setPage } = usePagination();
@@ -66,7 +66,7 @@ const columns: ProColumn[] = [
 ];
 
 function onBizTypeChange(v: string | null) {
-  bizType.value = v;
+  bizType.value = v as InventoryBizType | null;
   setPage(1);
 }
 </script>

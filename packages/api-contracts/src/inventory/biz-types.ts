@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 // 库存流水的业务类型枚举单独成文件：它同时被盘点、报损报溢、实时库存、流水查询四条
 // 路径引用，且是"库存 = Σ流水"这条恒等式的分类依据（多态外键 biz_id 靠它单值化，坑 90）。
 // 放进任何单个子实体文件都会让其余三个反向依赖它。
@@ -18,6 +20,23 @@ export const INVENTORY_BIZ_TYPES = {
 
 export type InventoryBizType =
   (typeof INVENTORY_BIZ_TYPES)[keyof typeof INVENTORY_BIZ_TYPES];
+
+/**
+ * 受控枚举：库存流水业务类型的唯一 zod 校验源（筛选入参 + DTO 出参共用）。
+ * 非法值在契约层直接 VALIDATION_FAILED，不再"静默返回空列表"；历史兜底值 reverse 保留在集合内。
+ */
+export const inventoryBizTypeSchema = z.enum([
+  INVENTORY_BIZ_TYPES.INIT,
+  INVENTORY_BIZ_TYPES.PURCHASE_IN,
+  INVENTORY_BIZ_TYPES.SALE_OUT,
+  INVENTORY_BIZ_TYPES.SALE_RETURN,
+  INVENTORY_BIZ_TYPES.STOCKTAKE,
+  INVENTORY_BIZ_TYPES.ADJUST,
+  INVENTORY_BIZ_TYPES.REVERSE_SALE,
+  INVENTORY_BIZ_TYPES.REVERSE_PURCHASE,
+  INVENTORY_BIZ_TYPES.REVERSE_RETURN,
+  INVENTORY_BIZ_TYPES.REVERSE,
+]);
 
 /** 库存流水类型中文名 */
 export const INVENTORY_BIZ_TYPE_NAMES: Record<InventoryBizType, string> = {
