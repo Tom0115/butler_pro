@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { nameField, searchKeyword } from '../core/text-field.js';
+import { idField, nullableIdField, ID_MAX } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品分类（REQUIREMENTS 5.6）：多级树、5 级封顶，同父级下名称唯一；
@@ -16,20 +17,27 @@ export const CATEGORY_MAX_LEVEL = 5;
 // 列表。500 远超一家店的实际同级数量（通常几十个），超出说明数据组织有问题该先分层。
 export const CATEGORY_SORT_IDS_MAX = 500;
 
+// 同级显示排序号：非负整数、不超安全范围（DTO 出参与保存入参共用同一实例）
+const categorySortOrderSchema = z
+  .number({ message: '排序须为数字' })
+  .int('排序须为整数')
+  .min(0, '排序不能为负')
+  .max(ID_MAX, '排序超出范围');
+
 // ---------------- DTO（读） ----------------
 
 // 平铺节点：parentId = null 为一级；前端按 parentId 组树（分类无启停态）
 export const CategoryNodeSchema = z.object({
-  id: z.number(),
-  parentId: z.number().nullable(),
-  name: z.string(),
-  sortOrder: z.number(),
+  id: idField(),
+  parentId: nullableIdField(),
+  name: z.string().min(1, '分类名称不能为空').max(50, '分类名称最长 50 个字符'),
+  sortOrder: categorySortOrderSchema,
 });
 
 export type CategoryNode = z.infer<typeof CategoryNodeSchema>;
 
 export const CategoryIdSchema = z.object({
-  id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  id: idField(),
 });
 export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
 
@@ -46,22 +54,22 @@ export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
 
 export const CategorySaveSchema = z.object({
   name: nameField('分类', 50),
-  parentId: z.number().int().nullable(), // null = 一级分类
+  parentId: nullableIdField(), // null = 一级分类
   // 同级内显示排序；缺省 = 追加同级末位（服务端同级 max+1）
-  sortOrder: z.number().int().optional(),
+  sortOrder: categorySortOrderSchema.optional(),
 });
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
 
-export const CategoryUpdateSchema = CategorySaveSchema.extend({ id: z.number().int() });
+export const CategoryUpdateSchema = CategorySaveSchema.extend({ id: idField() });
 
 export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 
 // 同级拖拽排序：ids = 该父级下排序后的全量同级 id（按新顺序）
 export const CategorySortSchema = z.object({
-  parentId: z.number().int().nullable(),
+  parentId: nullableIdField(),
   ids: z
-    .array(z.number().int())
+    .array(idField())
     .min(1, '排序列表不能为空')
     .max(CATEGORY_SORT_IDS_MAX, `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类`),
 });

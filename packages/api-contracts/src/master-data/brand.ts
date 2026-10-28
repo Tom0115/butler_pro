@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { nameField, nullableTextAreaField, searchKeyword } from '../core/text-field.js';
+import { idField, optionalVersionField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）
@@ -30,23 +31,23 @@ const brandNameSchema = nameField('品牌', 50);
 // ---------------- DTO（读） ----------------
 
 export const BrandDtoSchema = z.object({
-  id: z.number().int(),
-  name: z.string(),
+  id: idField(),
+  name: z.string().min(1, '品牌名称不能为空').max(50, '品牌名称最长 50 个字符'),
   status: brandStatusSchema,
-  remark: z.string().nullable(),
+  remark: z.string().max(200, '备注最长 200 个字符').nullable(),
   createdAt: z.string(),
   // 乐观锁版本号（2026-10-28）：编辑时随请求回传，服务端 CAS 比对后自增，
   // 防两名用户并发改同一品牌造成"后写盖前写"（丢失更新）
-  version: z.number().int(),
+  version: versionField(),
 });
 
 export type BrandDto = z.infer<typeof BrandDtoSchema>;
 
 export const BrandIdSchema = z.object({
-  id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  id: idField(),
   // 乐观锁（P3）：带上时「看到即删」，版本不符拒 BRAND_VERSION_CONFLICT；
   // 不带则退化为无条件删除（幂等），兼容非 UI 调用方
-  version: z.number().int().nonnegative().optional(),
+  version: optionalVersionField(),
 });
 export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 
@@ -82,9 +83,9 @@ export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;
 // version 必填（乐观锁）：调用方须回传列表/详情拿到的当前版本，服务端 CAS 比对，
 // 版本不一致即拒（PRODUCT_BRAND_VERSION_CONFLICT），避免并发丢失更新
 export const BrandUpdateSchema = BrandSaveSchema.extend({
-  id: z.number().int(),
+  id: idField(),
   status: brandStatusSchema.optional(),
-  version: z.number().int(),
+  version: versionField(),
 });
 
 export type BrandUpdateDto = z.infer<typeof BrandUpdateSchema>;
@@ -96,8 +97,8 @@ export const BrandEnsureSchema = z.object({ name: brandNameSchema });
 export type BrandEnsureDto = z.infer<typeof BrandEnsureSchema>;
 
 export const BrandEnsureResultSchema = z.object({
-  id: z.number(),
-  name: z.string(),
+  id: idField(),
+  name: z.string().min(1, '品牌名称不能为空').max(50, '品牌名称最长 50 个字符'),
   /** true = 本次新建（记日志"品牌随手建"） */
   created: z.boolean(),
 });

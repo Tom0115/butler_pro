@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { nameField, searchKeyword } from '../core/text-field.js';
+import { idField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍，2026-09-24）
@@ -26,8 +27,8 @@ const unitStatusSchema = z.enum([UNIT_STATUS.ENABLED, UNIT_STATUS.DISABLED]);
 // ---------------- DTO（读） ----------------
 
 export const UnitDtoSchema = z.object({
-  id: z.number(),
-  name: z.string(),
+  id: idField(),
+  name: z.string().min(1, '单位名称不能为空').max(20, '单位名称最长 20 个字符'),
   status: unitStatusSchema,
   createdAt: z.string(),
 });
@@ -35,7 +36,7 @@ export const UnitDtoSchema = z.object({
 export type UnitDto = z.infer<typeof UnitDtoSchema>;
 
 export const UnitIdSchema = z.object({
-  id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  id: idField(),
 });
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
@@ -58,7 +59,7 @@ export const UnitSaveSchema = z.object({
 
 export type UnitSaveDto = z.infer<typeof UnitSaveSchema>;
 
-export const UnitUpdateSchema = UnitSaveSchema.extend({ id: z.number().int() });
+export const UnitUpdateSchema = UnitSaveSchema.extend({ id: idField() });
 
 export type UnitUpdateDto = z.infer<typeof UnitUpdateSchema>;
 
