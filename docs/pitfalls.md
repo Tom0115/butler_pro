@@ -534,9 +534,9 @@
 **123 销售出库按用户录入顺序加库存行锁 → 可与采购/退货成环死锁（2026-10-27 业务模块审计）**
 
 - 症状：极低频（两人同时开单/一人开单另一人退货）出现 `deadlock detected`，一个事务被 PostgreSQL 杀掉，另一个成功；用户看到「系统繁忙」。日志里 `code=40P01`
-- 根因：库存按商品行存，改动前必须 `SELECT ... FOR UPDATE` 锁行。采购（`purchase.service.ts`）、销售退货（`sale-return.service.ts`）都对商品 id **升序**加锁并注释了防死锁，唯独 `sale-outbound.service.ts` 的 `outbound()` 是 `for (const l of lines)` 按录入顺序锁——A 单先锁 p1 再锁 p2，B 单先锁 p2 再锁 p1，互相等对方释放即成环。实测两个连接反向锁：1016ms 后 PostgreSQL 杀掉一个抛 40P01
+- 根因：库存按商品行存，改动前必须 `SELECT ... FOR UPDATE` 锁行。采购（`server/src/modules/purchase/purchase.service.ts`）、销售退货（`server/src/modules/sale/return/sale-return.service.ts`）都对商品 id **升序**加锁并注释了防死锁，唯独 `server/src/modules/sale/order/sale-outbound.service.ts` 的 `outbound()` 是 `for (const l of lines)` 按录入顺序锁——A 单先锁 p1 再锁 p2，B 单先锁 p2 再锁 p1，互相等对方释放即成环。实测两个连接反向锁：1016ms 后 PostgreSQL 杀掉一个抛 40P01
 - 处置：`outbound()` 先 `lines.filter(...).sort((a,b) => a.productId - b.productId)`（作用在副本上，不改调用方数组）再逐行 `changeStock`；盘点确认则走 `changeStockBatch`/`lockStockRows`，其 `ORDER BY product_id` 一次锁全量，锁序天然固定
-- 判据：`sale-outbound.service.test.ts` 5 例锁「乱序录入 → 按 productId 升序调用、扣负数、bizType/bizId 透传、跳过自定义行、不改调用方数组」
+- 判据：`server/src/modules/sale/order/sale-outbound.service.test.ts` 5 例锁「乱序录入 → 按 productId 升序调用、扣负数、bizType/bizId 透传、跳过自定义行、不改调用方数组」
 - 教训：**同一类资源的加锁顺序必须全仓一个口径**，且这个口径要写进文件头注释——本仓采购与退货都有注释，销售出库漏了，说明"注释+约定"防不住新增路径。更好的形态是把"按 id 序锁"封装进 `InventoryService`（`lockStockRows`），让调用方拿不到乱序加锁的机会
 
 **122 requestId / 指标中间件注册在 `useBodyParser` 之后 → 413 与畸形 JSON 既没有 `X-Request-Id` 也不进指标（2026-10-27 基础设施审计）**
