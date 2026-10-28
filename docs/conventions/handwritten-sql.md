@@ -114,6 +114,12 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 74 | 4.3 `operation_logs.module` 归一（`partner` → `customer`） | backfill | 同上 | 旧 module 值按新码搜不到 |
 | 77-97 | 4.4 建库自检 `DO $$`（只打印各对象计数，不阻断） | backfill | 诊断脚本 | 无阻断；只是少了建库时的对象数量自查 |
 
+## 20261028000012_normalize_name_whitespace — 名称内部空白归一（整段手写 DML）
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 20-91 | 预检 `DO $$`（归一为空 / 归一后重名则 RAISE 中止）+ `UPDATE brands/units/customers/categories` 的 name 归一 | backfill | 数据回填，schema 不表达 | 存量含内部多空白的名称仍不被唯一索引视为等价（「正        泰」vs「正 泰」），写入口虽已归一但旧行仍可分裂重档 |
+
 ---
 
 ## 附：不算手写（容易误判，别标记）

@@ -30,11 +30,30 @@ test('stripInvisible：比对侧（server normalizeForDup）复用的字符集�
   assert.equal(stripInvisible('🐛与文字保留'), '🐛与文字保留');
 });
 
-test('nameMatchKey：档案按名匹配归一键——剥不可见 + trim + 小写（2026-10-25 P2）', () => {
+test('nameMatchKey：档案按名匹配归一键——剥不可见 + 折叠空白 + trim + 小写（2026-10-28 加空白折叠）', () => {
   assert.equal(nameMatchKey(' 农\u200B心 '), nameMatchKey('农心'));
   assert.equal(nameMatchKey('Chint'), nameMatchKey('chint'));
   assert.equal(nameMatchKey(null), '');
   assert.notEqual(nameMatchKey('农心'), nameMatchKey('正泰'));
+  // 空白变体归一到同一键（预检/查档与写入口 nameField 同口径）
+  assert.equal(nameMatchKey('正        泰'), nameMatchKey('正 泰'));
+  assert.equal(nameMatchKey('正　泰'), nameMatchKey('正 泰')); // 全角空格 U+3000
+  assert.equal(nameMatchKey('Chint  Electric'), nameMatchKey('chint electric'));
+  // 单个空格是词形的一部分，不能被删掉
+  assert.notEqual(nameMatchKey('正 泰'), nameMatchKey('正泰'));
+});
+
+test('nameField：名称内部连续空白折叠为单个半角空格（2026-10-28）', () => {
+  const brandName = nameField('品牌', 50);
+  assert.equal(brandName.parse('正        泰'), '正 泰');
+  assert.equal(brandName.parse('正　泰'), '正 泰'); // 全角空格 U+3000
+  assert.equal(brandName.parse('正\u00A0泰'), '正 泰'); // 不换行空格 U+00A0
+  assert.equal(brandName.parse('  正  泰  '), '正 泰');
+  // 单个空格与英文名保持原样
+  assert.equal(brandName.parse('正泰 CHINT'), '正泰 CHINT');
+  assert.equal(brandName.parse('Schneider Electric'), 'Schneider Electric');
+  // 控制符仍按旧口径直接删除（不转空格）
+  assert.equal(brandName.parse('A\x00B\nC\tD'), 'ABCD');
 });
 
 test('searchKeyword：剥不可见 + trim，缺省 undefined，max 可选（2026-10-25 P5）', () => {

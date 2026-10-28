@@ -24,19 +24,33 @@ export function stripInvisible(s: unknown): string {
   return typeof s === 'string' ? s.replace(INVISIBLE_RE, '') : '';
 }
 
-// 名称匹配归一键（2026-10-25 P2）：剥不可见 + trim + 小写——档案按名匹配（保存预检/
-// 联想随手建/导入按名解析）的唯一比对形态。存量脏档不迁移，两侧同键归一即对上
-//（防重 normalizeForDup 同款先例；比它少了全角转半角/去空白——匹配保词形，防重要词性）
-export function nameMatchKey(s: string | null | undefined): string {
-  if (!s) return '';
-  return stripInvisible(s).trim().toLowerCase();
+// 名称内部空白归一（2026-10-28）：把连续空白（半角空格、全角空格 U+3000、不换行空格
+// U+00A0 等 \s 族）折叠为单个半角空格，再 trim 两端。名称的语义在可见字符序列上，
+// 空白只承担"分隔"作用——数量/种类不带语义；不归一时「正        泰」与「正 泰」是两个
+// 肉眼相同的名称，唯一索引形同虚设（REQUIREMENTS 5.5 品牌去重正是要防这个）。
+// 顺序要点：先 stripInvisible（制表/换行等控制符按既有语义直接删除，不转空格，保持
+// 「A\nB → AB」的旧口径），再折叠剩余空白；只用于名称类字段（nameField / nameMatchKey），
+// 不能用于备注/多行文本（换行在那里有语义）。
+const WHITESPACE_RUN_RE = /\s+/g;
+export function normalizeNameText(s: unknown): string {
+  return typeof s === 'string' ? stripInvisible(s).replace(WHITESPACE_RUN_RE, ' ').trim() : '';
 }
 
-/** 剥不可见字符后 trim（剥完可能露出首尾空白），再按 label/max 校验长度 */
+// 名称匹配归一键（2026-10-25 P2，2026-10-28 增加空白折叠）：剥不可见 + 折叠内部空白 +
+// trim + 小写——档案按名匹配（保存预检/联想随手建/导入按名解析）的唯一比对形态。
+// 与写入口 nameField 同一 normalizeNameText，保证「输入侧存什么」与「比对侧比什么」同口径；
+// 存量脏档不迁移也靠它在内存里归一即对上（防重 normalizeForDup 更激进：它还做全角转半角
+// 且删除全部空白，用于商品名+规格+品牌的疑似重复提示，与"名称身份"是两件事，故不复用）。
+export function nameMatchKey(s: string | null | undefined): string {
+  if (!s) return '';
+  return normalizeNameText(s).toLowerCase();
+}
+
+/** 剥不可见字符 + 内部连续空白折叠为单空格 + trim 后，再按 label/max 校验长度 */
 export function nameField(label: string, max: number) {
   return z
     .string()
-    .transform((s) => stripInvisible(s).trim())
+    .transform((s) => normalizeNameText(s))
     .pipe(z.string().min(1, `请输入${label}名称`).max(max, `${label}名称最长 ${max} 个字符`));
 }
 

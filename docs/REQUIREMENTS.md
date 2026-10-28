@@ -415,7 +415,7 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | bigint PK | 主键 |
-| name | varchar(50) 唯一 | 品牌名称（保存时 trim + 忽略大小写查重） |
+| name | varchar(50) 唯一 | 品牌名称（保存时 trim + 内部连续空白折叠为单个半角空格 + 忽略大小写查重） |
 | status | enum | 启用/停用：停用 = 退出新建商品的品牌候选与随手建，历史商品引用不受影响 |
 | remark | varchar(200) 可空 | 备注 |
 | creator_id | bigint FK 可空 | 创建人 |
@@ -426,13 +426,13 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | bigint PK | 主键 |
-| name | varchar(20) 唯一 | 单位名称（保存时 trim + 忽略大小写查重，kg/KG 视为同名） |
+| name | varchar(20) 唯一 | 单位名称（保存时 trim + 内部连续空白折叠为单个半角空格 + 忽略大小写查重，kg/KG 视为同名） |
 | status | enum | 启用/停用：停用 = 退出新建商品的单位候选，历史商品引用不受影响 |
 | created_at / updated_at | timestamptz | 时间戳 |
 
 - 初始化预置常用单位：瓶、箱、个、袋、盒、包、桶、卷、双、套、kg、g、L、ml
 - 品牌/分类/单位**均设 status**：被商品引用即不可删（D2 Restrict），只增不删会让候选列表堆积死项，停用是唯一干净退出（"改名纠错"在被引用场景会撞唯一约束，不成立）——停用品牌/单位退出新建商品候选（随手建撞到停用项时拦截并提示先启用），停用分类在级联候选中灰显禁选；三者的历史商品展示均不受影响
-- 名称重档防护：品牌/单位/分类保存链路 trim + 忽略大小写查重（DB 唯一索引仍兜底并发窗口）。品牌/单位的大小写归一靠 `LOWER(name)` 表达式唯一索引（迁移 20261025150000），查重 SQL 必须是 `lower(name) = lower($1)` 形态才命中该索引（ILIKE 走不到）；存量脏档名（带零宽等不可见字符）由 `nameMatchKey` 归一兜底
+- 名称重档防护：品牌/单位/分类保存链路 trim + 内部连续空白折叠为单个半角空格（`normalizeNameText`，2026-10-28）+ 忽略大小写查重（DB 唯一索引仍兜底并发窗口）。品牌/单位的大小写归一靠 `LOWER(name)` 表达式唯一索引（迁移 20261025150000），查重 SQL 必须是 `lower(name) = lower($1)` 形态才命中该索引（ILIKE 走不到）；存量脏档名（带零宽等不可见字符 / 内部多空白）由 `nameMatchKey` 归一兜底，并由迁移 20261028000012 回填收敛
 - 重名错误码**按域区分**（2026-10-26）：品牌 `PRODUCT_BRAND_EXISTS`、单位 `PRODUCT_UNIT_EXISTS`；`PRODUCT_CODE_EXISTS` 只留给商品编码；分类仍用 `PRODUCT_NAME_DUPLICATED`（其唯一性作用域是同级兄弟，语义不同）
 - 备注可清空：`remark` 遵守差量语义 undefined = 不改动、null = 清空（api.md:15），品牌备注填错可改回空
 
@@ -514,7 +514,7 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | bigint PK | 主键 |
-| name | varchar(100) 唯一 | 客户名称（保存时重名直接拦截） |
+| name | varchar(100) 唯一 | 客户名称（保存时 trim + 内部连续空白折叠为单个半角空格 + 忽略大小写查重，重名直接拦截） |
 | status | enum | 启用/停用：停用 = 退出开单候选（CustomerSelect 默认仅启用）与随手建，**历史单据不受影响**；被单据引用不可删，停用是流失客户唯一干净退出（与品牌/单位同构） |
 | contact | varchar(50) 可空 | 联系人 |
 | phone | varchar(20) 可空 | 电话 |
@@ -530,7 +530,7 @@
 - 散客不建档（销售单 customer_id 为空即散客）；客户档案承载销售归属、开票抬头与往来账（见 3.5）——无 opening_balance/credit_limit 字段（期初欠款走 opening_debts 表），供应商不建档。
 - 开单/编辑时后端校验客户存在且未停用（**retained 放行**：编辑挂停用客户的历史单不拦，与品牌口径同构）
 - **客户成交视图**：详情抽屉"交易概况"——累计成交（单数/金额/最近成交日期，"从未成交"= 流失判断锚点）+ 近期单据 8 张（completed，id 供跳转销售详情——发现入口在画像、操作终点在列表）；`POST /customer/stats`（customer.view）
-- **客户随手建**：开单 CustomerSelect（allow-create）输入无匹配时置顶"新建客户「xx」"选项，选中即建并选中——免切页面建档；`POST /customer/ensure`（customer.manage；名称忽略大小写防变体重档，撞停用客户拦提示先启用；与品牌 ensure 同构）
+- **客户随手建**：开单 CustomerSelect（allow-create）输入无匹配时置顶"新建客户「xx」"选项，选中即建并选中——免切页面建档；`POST /customer/ensure`（customer.manage；名称先折叠内部连续空白、忽略大小写防变体重档，撞停用客户拦提示先启用；与品牌 ensure 同构）
 - 列表搜索关键词覆盖名称/联系人/电话
 
 **operation_logs · 操作日志（只增不改不删）**

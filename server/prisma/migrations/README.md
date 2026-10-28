@@ -1,6 +1,6 @@
 # 迁移目录
 
-11 个迁移，按业务域平铺排列。**执行顺序 = 目录名字典序**，改名字会改变执行序。
+12 个迁移，按业务域平铺排列。**执行顺序 = 目录名字典序**，改名字会改变执行序。
 
 ```
 000001_bootstrap    pg_trgm 扩展 + butler_app / butler_migrate 双角色（幂等）
@@ -14,6 +14,7 @@
 000009_fund         payments / opening_debts
 000010_grants       属主转移 + GRANT/REVOKE + DEFAULT PRIVILEGES（必须在全部建表之后）
 000011_backfill     单号计数器播种 / biz_id 回填 / 日志 module 纠正 / 建库自检（空库为 no-op）
+000012_normalize_name_whitespace  名称内部连续空白折叠为单空格（brands/units/customers/categories 数据回填，空库为 no-op）
 ```
 
 前缀统一为 `20261028` + 6 位序号：日期取 squash 当天，序号承载拓扑顺序。
@@ -39,7 +40,7 @@ Prisma 的迁移目录**不能嵌套**：`migrations/sale/xxx/` 会被识别成"
 ```bash
 cd server && pnpm exec prisma migrate dev --create-only --name add_xxx_field
 # ★ 改名：生成的是「当天日期+时刻」，字典序会排到 11 个初始迁移之前 → 必须改成
-#   mv prisma/migrations/20261027141252_add_xxx_field prisma/migrations/20261028000012_add_xxx_field
+#   mv prisma/migrations/20261027141252_add_xxx_field prisma/migrations/20261028000013_add_xxx_field
 # ★ 审查：删掉头部的 3 条 trgm DROP INDEX（Prisma 把手工建的 GIN 索引当漂移）
 pnpm exec prisma migrate deploy
 ```

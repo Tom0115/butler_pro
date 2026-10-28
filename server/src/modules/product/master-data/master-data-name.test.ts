@@ -110,6 +110,14 @@ describe('findMasterDataByName', () => {
     assert.deepEqual(seen.notSelf, {}, '无 excludeId 时兜底查询不带排除条件');
   });
 
+  it('快路径未命中：存量内部多空白名经 nameMatchKey 折叠后也视为同名（2026-10-28）', async () => {
+    // 库里存 "正        泰"（迁移前旧数据），输入 "正 泰"——写入口已归一，但旧的脏行
+    // lower() 仍不等，必须靠 nameMatchKey 的空白折叠兜底，否则预检放过、落到唯一索引才炸
+    const db = stubDb({ raw: [], rows: [{ id: 11n, name: '正        泰', status: 'enabled' }] });
+    const row = await findMasterDataByName(db, 'brand', '正 泰');
+    assert.equal(row?.id, 11n, '内部多空白变体应被兜底段识别为同名');
+  });
+
   it('兜底段也尊重 excludeId（编辑自身不算重名）', async () => {
     const seen: { notSelf?: unknown } = {};
     const db = stubDb({ raw: [], rows: [], seen });
