@@ -26,7 +26,7 @@ import type { JwtUserPayload } from '../../auth/auth.decorators.js';
  * 深度封顶与防环由服务层在建档/移动时强校验；删除保护：有子分类不可删（D2）。
  */
 @Injectable()
-export class CategoryService {
+export class MasterDataCategoryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,

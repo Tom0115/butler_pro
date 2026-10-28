@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
 import { MasterDataBrandService } from './master-data/master-data-brand.service.js';
-import { CategoryService } from './master-data/category.service.js';
+import { MasterDataCategoryService } from './master-data/master-data-category.service.js';
 import { ProductService } from './item/product.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
@@ -16,7 +16,7 @@ import { InventoryModule } from '../inventory/inventory.module.js';
   providers: [
     MasterDataUnitService,
     MasterDataBrandService,
-    CategoryService,
+    MasterDataCategoryService,
     ProductQueryService,
     ProductService,
     ProductBatchService,

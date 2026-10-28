@@ -42,14 +42,14 @@ import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { MasterDataBrandService } from './master-data/master-data-brand.service.js';
 import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
-import { CategoryService } from './master-data/category.service.js';
+import { MasterDataCategoryService } from './master-data/master-data-category.service.js';
 
 @Controller('product')
 export class MasterDataController {
   constructor(
     private readonly brand: MasterDataBrandService,
     private readonly unit: MasterDataUnitService,
-    private readonly category: CategoryService,
+    private readonly category: MasterDataCategoryService,
   ) {}
 
   // ---------------- 品牌 ----------------
