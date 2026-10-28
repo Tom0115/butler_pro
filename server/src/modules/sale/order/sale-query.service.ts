@@ -7,6 +7,11 @@ import { dec, moneyText, qtyText, invoiceReference } from '../../../common/utils
 import { formatDate } from '../../../common/utils/date.js';
 import { dateColumnWindow } from '../../../common/utils/date-window.js';
 import { splitKeywords } from '../../../common/utils/search-text.js';
+import {
+  keywordWordSql,
+  productBrandWordMatch,
+  resolveKeywordBrandIds,
+} from '../../../common/utils/brand-keyword.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto } from './sale-dto.js';
 
@@ -51,8 +56,12 @@ export class SaleQueryService {
     let where: Prisma.SalesOrderWhereInput = base;
     const words = query.keyword?.trim() ? splitKeywords(query.keyword) : [];
     if (words.length > 0) {
+      // 品牌两段式（方案 A）：先把全部词批量解析成 word→brandIds 映射（单查询），再逐词收口
+      const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
       const perWord = await Promise.all(
         words.map(async (w) => {
+          // 档案支用 brand_id ∈ 命中集合收口（无命中 = 退化纯 LIKE）
+          const brandIds = brandIdsByWord.get(w) ?? [];
           const headerArm: Prisma.SalesOrderWhereInput = {
             OR: [
               // 词经 splitKeywords 已统一小写，单头字段存原大小写（XS…）——contains
@@ -61,9 +70,9 @@ export class SaleQueryService {
               { customer: { name: { contains: w, mode: 'insensitive' } } },
             ],
           };
-          const ids = await this.productOrderIds([w]);
+          const ids = await this.productOrderIds(w, brandIds);
           const itemArm: Prisma.SalesOrderWhereInput =
-            ids === null ? this.productFallbackWhere([w]) : { id: { in: ids } };
+            ids === null ? this.productFallbackWhere(w, brandIds) : { id: { in: ids } };
           return { OR: [headerArm, itemArm] } satisfies Prisma.SalesOrderWhereInput;
         }),
       );
@@ -93,40 +102,33 @@ export class SaleQueryService {
     };
   }
 
-  /** 商品关键词反查（两段式第一段）：INTERSECT(每词 UNION(行级支, 档案支))——每支
-   *  单字段 LIKE 才能吃 trgm GIN（基准实测 100 万行窄词 8ms vs Prisma items.some 跨表
-   *  OR 形状 ~142ms 废索引）。命中语义"同单包含全部词"（跨行命中亦算——搜的是这单
-   *  有没有这些货，不关心哪一行）；行级支 = 当时形态（原词+首字母），档案支 = 现在
-   *  形态（全拼/别名/品牌）。词经 splitKeywords 归一（符号已除，无 LIKE 通配注入）。
-   *  返回 null = 命中单过多（IN 列表失真），调用方降级 */
-  private async productOrderIds(words: string[]): Promise<bigint[] | null> {
+  /** 商品关键词反查（两段式第一段）：单词语义 UNION(行级支, 档案支)——每支单字段 LIKE
+   *  才能吃 trgm GIN（基准实测 100 万行窄词 8ms vs Prisma items.some 跨表 OR ~142ms 废索引）。
+   *  档案支 = 现在形态（名称/编码/规格/别名 + 品牌）：品牌不进 products.search_text（方案 A），
+   *  由第 1 段解析出的 brandIds 以 brand_id ∈ 收口（keywordWordSql）。词经 splitKeywords 归一
+   *  （符号已除，无 LIKE 通配注入）。返回 null = 命中单过多（IN 列表失真），调用方降级。 */
+  private async productOrderIds(word: string, brandIds: bigint[]): Promise<bigint[] | null> {
     const TOO_MANY = 20000;
-    const arms = words.map((w) => {
-      const like = `%${w}%`;
-      return Prisma.sql`(
+    const like = `%${word}%`;
+    const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
+      Prisma.sql`SELECT DISTINCT sales_order_id AS id FROM (
         SELECT sales_order_id FROM sales_order_items WHERE search_text LIKE ${like}
         UNION
         SELECT i.sales_order_id FROM sales_order_items i
-        JOIN products p ON p.id = i.product_id WHERE p.search_text LIKE ${like}
-      )`;
-    });
-    let combined = arms[0];
-    for (let k = 1; k < arms.length; k++) combined = Prisma.sql`${combined} INTERSECT ${arms[k]}`;
-    const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
-      Prisma.sql`SELECT DISTINCT sales_order_id AS id FROM (${combined}) t`,
+        JOIN products p ON p.id = i.product_id WHERE ${keywordWordSql('p', word, brandIds)}
+      ) t`,
     );
     return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
   }
 
   /** 降级路径（极宽词）：Prisma some 形状，同行逐词跨路 OR——语义与反查版一致仅收窄到
-   *  同行（退化场景差异可忽略），慢而正确 */
-  private productFallbackWhere(words: string[]): Prisma.SalesOrderWhereInput {
+   *  同行（退化场景差异可忽略），慢而正确。品牌支同样按 brand_id ∈ 命中集合收口 */
+  private productFallbackWhere(word: string, brandIds: bigint[]): Prisma.SalesOrderWhereInput {
+    const productMatch = productBrandWordMatch(word, brandIds);
     return {
       items: {
         some: {
-          AND: words.map((w) => ({
-            OR: [{ searchText: { contains: w } }, { product: { searchText: { contains: w } } }],
-          })),
+          OR: [{ searchText: { contains: word } }, { product: productMatch }],
         },
       },
     };

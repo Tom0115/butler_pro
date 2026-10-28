@@ -12,6 +12,8 @@ export interface MasterDataSavePayload {
   remark?: string | null;
   /** 状态（supportsStatus 域有效；仅编辑传，undefined = 不改动） */
   status?: ArchiveStatus;
+  /** 乐观锁版本（version CAS 域有效；编辑时回传列表拿到的当前版本，新建不传） */
+  version?: number;
 }
 </script>
 
@@ -37,7 +39,7 @@ import {
   UNIT_STATUS_NAMES,
 } from '@butler/api-contracts';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
-import type { ProColumn, ProRow } from '@/components/ui/pro-table';
+import type { ProColumn, ProPagination, ProRow } from '@/components/ui/pro-table';
 import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
 import { toastSuccess } from '@/api/toast';
@@ -52,6 +54,7 @@ interface EditShape {
   name: string;
   remark?: string;
   status?: ArchiveStatus;
+  version?: number;
 }
 
 // 停用 Tag 专属灰（弱化表达"不可用"，文字深于占位灰）：口径单源在 styles/tokens.ts tagDisabled
@@ -73,6 +76,7 @@ interface SlotRow {
   name: string;
   remark?: string | null;
   status?: ArchiveStatus;
+  version?: number;
 }
 function asRow(row: ProRow): SlotRow {
   return row as unknown as SlotRow;
@@ -83,7 +87,11 @@ const props = withDefaults(
     title: string;
     /** 失效域：增删改后只 invalidate ['master-data', domain] 前缀，不波及 master-data 下其他域（品牌/单位互不影响，也不牵动分类树） */
     domain: 'brand' | 'unit';
-    useList: (keyword: Ref<string>) => UseQueryReturnType<{ list: T[] }, Error>;
+    useList: (
+      keyword: Ref<string>,
+      page: Ref<number>,
+      pageSize: Ref<number>,
+    ) => UseQueryReturnType<{ list: T[]; total?: number }, Error>;
     columns: ProColumn[];
     /** 名称输入上限（品牌 50 / 单位 20，与契约一致） */
     nameMaxLength: number;
@@ -91,10 +99,12 @@ const props = withDefaults(
     supportsRemark?: boolean;
     /** 是否带状态列（行内启停开关 + 编辑弹窗状态单选；品牌有 / 单位无） */
     supportsStatus?: boolean;
+    /** 服务端分页（品牌有；单位无=本地分页）。true 时把 page/pageSize 传给 useList 并走 remote 分页条 */
+    serverPagination?: boolean;
     save: (values: MasterDataSavePayload) => Promise<unknown>;
-    remove: (id: number) => Promise<unknown>;
+    remove: (id: number, version?: number) => Promise<unknown>;
   }>(),
-  { supportsRemark: false, supportsStatus: false },
+  { supportsRemark: false, supportsStatus: false, serverPagination: false },
 );
 
 /**
@@ -108,6 +118,12 @@ const canManage = computed(() => has('product.manage'));
 
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
+const page = ref(1);
+const pageSize = ref(20);
+// 关键字变化回到第 1 页（避免停在不存在的页码）；服务端分页依赖它
+watch(debouncedKeyword, () => {
+  page.value = 1;
+});
 const editing = ref<EditShape | null>(null);
 const formRef = ref<FormInst | null>(null);
 const statusValues = STATUS_OF[props.domain];
@@ -126,7 +142,13 @@ const nameRules = computed<FormRules>(() => ({
   ],
 }));
 
-const { data, isFetching } = props.useList(debouncedKeyword);
+const { data, isFetching } = props.useList(debouncedKeyword, page, pageSize);
+// 分页形态：服务端分页（品牌）走 remote（total 来自后端）；否则本地切片（单位，全量在手）
+const paginationConfig = computed<ProPagination>(() =>
+  props.serverPagination
+    ? { mode: 'remote', total: data.value?.total ?? 0, pageSize: pageSize.value }
+    : { mode: 'local', pageSize: 20 },
+);
 
 // 打开编辑时灌入当前行（naive 无 initialValues 概念，模型直接赋值）
 watch(editing, (e) => {
@@ -146,7 +168,9 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   },
 });
 const { mutate: deleteMutate } = useMutation({
-  mutationFn: (id: number) => props.remove(id),
+  // 乐观锁（P3）：把行上的 version 一并传给删除端点，实现「看到即删」；
+  // 不带 version 时后端退化为无条件删除（unit 等非乐观锁域忽略该参数）
+  mutationFn: (row: { id: number; version?: number }) => props.remove(row.id, row.version),
   onSuccess: () => {
     toastSuccess('删除成功');
     void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
@@ -155,6 +179,14 @@ const { mutate: deleteMutate } = useMutation({
 
 function setEditing(record: EditShape) {
   editing.value = record;
+}
+
+// 服务端分页：ProTable remote 分页条回抛页码/每页条数（unit 本地分页不绑这两个事件）
+function onPageChange(p: number) {
+  page.value = p;
+}
+function onPageSizeChange(s: number) {
+  pageSize.value = s;
 }
 
 // 行内启停：复用保存通道带全量字段（名称/备注原样回传 + 翻转状态），
@@ -168,6 +200,7 @@ function toggleStatus(record: T) {
     name: r.name,
     remark: r.remark ?? null,
     status: r.status === statusValues.DISABLED ? statusValues.ENABLED : statusValues.DISABLED,
+    version: r.version,
   });
 }
 
@@ -199,6 +232,8 @@ async function handleOk(): Promise<boolean> {
       // 备注填过就再也删不掉。新建时空备注也落 null（与库内可空列一致）
       remark: remark || null,
       ...(props.supportsStatus && editing.value.id ? { status: formModel.status } : {}),
+      // 乐观锁：编辑回传当前版本（version CAS 域）；新建 id=0 不含 version
+      ...(editing.value.id ? { version: editing.value.version } : {}),
     });
     return true;
   } catch {
@@ -254,7 +289,11 @@ const actionColumns = computed<ProColumn[]>(() => {
       :columns="actionColumns"
       :data="data?.list ?? []"
       :loading="isFetching"
-      :pagination="{ mode: 'local', pageSize: 20 }"
+      :pagination="paginationConfig"
+      :page="serverPagination ? page : undefined"
+      :page-size="serverPagination ? pageSize : undefined"
+      @update:page="onPageChange"
+      @update:page-size="onPageSizeChange"
     >
       <!-- 状态列：启用绿 / 停用灰（消费方列定义带 slot: 'status' 时启用本渲染） -->
       <template #status="{ row }">
@@ -279,6 +318,7 @@ const actionColumns = computed<ProColumn[]>(() => {
                 name: asRow(row).name,
                 remark: asRow(row).remark ?? undefined,
                 status: asRow(row).status,
+                version: asRow(row).version,
               })
             "
           >
@@ -294,7 +334,7 @@ const actionColumns = computed<ProColumn[]>(() => {
           >
             {{ asRow(row).status === statusValues.DISABLED ? statusNames.enabled : statusNames.disabled }}
           </n-button>
-          <n-popconfirm @positive-click="deleteMutate(asRow(row).id)">
+          <n-popconfirm @positive-click="deleteMutate(asRow(row))">
             删除后不可恢复，确认删除？
             <template #trigger>
               <n-button

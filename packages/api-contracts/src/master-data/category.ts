@@ -28,7 +28,9 @@ export const CategoryNodeSchema = z.object({
 
 export type CategoryNode = z.infer<typeof CategoryNodeSchema>;
 
-export const CategoryIdSchema = z.object({ id: z.number().int() });
+export const CategoryIdSchema = z.object({
+  id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+});
 export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
 
 // ---------------- 查询 ----------------

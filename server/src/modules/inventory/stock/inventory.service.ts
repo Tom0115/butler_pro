@@ -8,6 +8,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
 import { collectDescendantIds } from '../../../common/utils/category-descendants.js';
 import { splitKeywords } from '../../../common/utils/search-text.js';
+import { keywordWordSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
 // 跨模块纯函数引用（无 DI 依赖）：库存关键词检索与商品列表共用同一颗排序引擎
 import { relevanceOrderSql } from '../../product/item/product-search-rank.js';
 
@@ -299,6 +300,8 @@ export class InventoryService {
    */
   private async searchStock(query: StockListQuery, categoryIds: bigint[] | undefined, keyword: string) {
     const words = keyword ? splitKeywords(keyword) : [];
+    // 品牌两段式（方案 A）：先把每个词解析成命中品牌 id，再回商品表单表收口
+    const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (categoryIds?.length) {
       conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
@@ -313,7 +316,7 @@ export class InventoryService {
       conditions.push(Prisma.sql`COALESCE(i.qty, 0) <> 0`);
     }
     for (const w of words) {
-      conditions.push(Prisma.sql`search_text LIKE ${`%${w}%`}`);
+      conditions.push(keywordWordSql('products', w, brandIdsByWord.get(w) ?? []));
     }
     if (query.warning) {
       const eff = Prisma.sql`COALESCE(i.qty, 0)`;

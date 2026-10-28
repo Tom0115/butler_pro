@@ -4,7 +4,8 @@ import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.j
 import { buildSearchText } from '../../../common/utils/search-text.js';
 
 // 商品可编辑字段映射（REQUIREMENTS 5.4）：create / update / Excel 导入三处共用一份，
-// 防字段增减时漏改漂移（坑⑩）。searchText 随映射一并重算——名称/编码/规格/品牌/别名任一变化即变。
+// 防字段增减时漏改漂移（坑⑩）。searchText 随映射一并重算——名称/编码/规格/别名任一变化即变。
+// 品牌不进 searchText（方案 A）：品牌检索信息在 search_token，读侧两段式收口。
 // 不在此列：成本四件套（系统维护，仅入库联动写）、期初归档（建档写入后不变）、creatorId（建档写）。
 
 export interface ProductEditableInput {
@@ -12,8 +13,6 @@ export interface ProductEditableInput {
   name: string;
   aliases: string[];
   spec: string | null;
-  // searchText 计算用品牌名（名称解析在调用方：表单按 id 查、导入按名称解析）
-  brandName: string | null;
   categoryId: number | bigint | null;
   brandId: number | bigint | null;
   unitId: number | bigint;
@@ -33,7 +32,6 @@ export function toProductData(dto: ProductEditableInput) {
       name: dto.name,
       code: dto.code,
       spec: dto.spec,
-      brandName: dto.brandName,
       aliases: dto.aliases,
     }),
     categoryId: dto.categoryId != null ? dto.categoryId : null,

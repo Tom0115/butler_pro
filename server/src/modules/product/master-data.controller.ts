@@ -7,6 +7,7 @@ import {
   BrandIdSchema,
   BrandEnsureSchema,
   BrandListQuerySchema,
+  BrandOptionsQuerySchema,
   BrandSaveSchema,
   BrandUpdateSchema,
   type BrandDto,
@@ -14,6 +15,7 @@ import {
   type BrandEnsureResult,
   type BrandIdDto,
   type BrandListQuery,
+  type BrandOptionsQuery,
   type BrandSaveDto,
   type BrandUpdateDto,
   CategoryIdSchema,
@@ -87,12 +89,12 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.brand.brandDelete(dto.id, operator, req.ip ?? '');
+    return this.brand.brandDelete(dto.id, dto.version, operator, req.ip ?? '');
   }
 
   @Post('brand/options')
   @RequirePermissions('product.view')
-  brandOptions(@Body(new ZodValidationPipe(BrandListQuerySchema)) query: BrandListQuery) {
+  brandOptions(@Body(new ZodValidationPipe(BrandOptionsQuerySchema)) query: BrandOptionsQuery) {
     return this.brand.brandOptions(query.keyword);
   }
 

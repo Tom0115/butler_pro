@@ -14,18 +14,17 @@ import { guardDb } from '../../../common/prisma/guard-db.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import { buildSearchText } from '../../../common/utils/search-text.js';
+import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { assertNameAvailable, disabledMessage, findMasterDataByName } from './master-data-name.js';
-import { productSearchTextUpdate } from '../brand/brand-rescore.js';
-import { splitAliasColumn } from '../item/product-data.js';
+import { disabledMessage, findMasterDataByName, refineNameConflict } from './master-data-name.js';
 
 /**
  * 品牌档案（2026-10-24 从 master-data.service 拆出）：CRUD + 录表单选项 + 联想随手建。
  * 忽略大小写的名匹配统一走 master-data-name.ts 原语（与单位预检/商品导入解析同一份实现）。
- * 业务不变式由 e2e brand-rules 看守（改名联动 searchText 重算 / 快照冻结 / 停用引用
- * 语义 / 删除双防线 / ensure 幂等）。
+ * 品牌检索令牌 search_token 随建/改写入（方案 A，2026-10-28）——
+ * 改名不再重算商品 search_text，读侧两段式（品牌先解析 brand_id，再回商品表单表收口）。
+ * 业务不变式由 e2e brand-rules 看守（快照冻结 / 停用引用语义 / 删除双防线 / ensure 幂等）。
  */
 @Injectable()
 export class MasterDataBrandService {
@@ -35,33 +34,42 @@ export class MasterDataBrandService {
   ) {}
 
   async brandList(query: BrandListQuery) {
-    const rows = await this.prisma.brand.findMany({
-      // 搜索忽略大小写：与查重口径一致（Chint 搜得到 chint）。关键字转义 %/_/\\
-      // （否则输入一个 % 命中全部）；Prisma 的 contains 生成 ILIKE，反斜杠即默认转义符
-      where: query.keyword
-        ? { name: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' } }
-        : undefined,
-      orderBy: { id: 'asc' },
-      // 只取 DTO 用到的列（表里还有 creator_id/updated_at 等，全字段拉取纯属浪费）
-      select: { id: true, name: true, status: true, remark: true, createdAt: true },
-    });
-    return { list: rows.map((r) => this.toBrandDto(r)) };
+    const where = query.keyword
+      ? // 搜索忽略大小写：与查重口径一致（Chint 搜得到 chint）。关键字转义 %/_/\\
+        // （否则输入一个 % 命中全部）；Prisma 的 contains 生成 ILIKE，反斜杠即默认转义符
+        { name: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' as const } }
+      : undefined;
+    // 服务端分页（2026-10-28）：管理页会增长，按 page/pageSize 切片并回 total；
+    // Promise.all 并行取当页 + 总数（两条独立查询，非交互事务，避免占锁）
+    const [rows, total] = await Promise.all([
+      this.prisma.brand.findMany({
+        where,
+        orderBy: { id: 'asc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        // 只取 DTO 用到的列（含乐观锁 version；表里 creator_id/updated_at 不拉）
+        select: { id: true, name: true, status: true, remark: true, createdAt: true, version: true },
+      }),
+      this.prisma.brand.count({ where }),
+    ]);
+    return { list: rows.map((r) => this.toBrandDto(r)), total };
   }
 
   async brandCreate(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
-    await assertNameAvailable(this.prisma, 'brand', '品牌', dto.name);
     const row = await guardDb(
       () =>
         this.prisma.brand.create({
           data: {
             name: dto.name,
+            // 品牌检索令牌（方案 A）：名称+拼音全拼+首字母，读侧两段式用；与商品档案同源 expandTerm
+            searchToken: buildBrandSearchText(dto.name),
             // 建档时空备注与不填等价，统一落 null（契约 nullableTextField 会把空串归一成 null）
             remark: dto.remark ?? null,
             creatorId: BigInt(operator.sub),
           },
         }),
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' },
-    );
+    ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -75,61 +83,54 @@ export class MasterDataBrandService {
   }
 
   async brandUpdate(id: number, dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
-    await assertNameAvailable(this.prisma, 'brand', '品牌', dto.name, BigInt(id));
-
-    // 品牌名是商品 search_text 的成分（5.4）：改名与全部引用商品的搜索重算必须在同一
-    // 事务——任一失败整体回滚，杜绝"品牌已改新名、商品还搜旧名"的不一致窗口（不会自愈）。
-    // 改名判定必须对着最新已提交名做：先 FOR UPDATE 锁行再读快照——若快照读在事务外，
-    // "提交与原名相同的名字"撞上并发改名会误判未改名而跳过重算，留下名字与搜索文本不一致
-    const { row, before, rescored } = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ name: string; status: string }>>`
-        SELECT name, status::text AS status FROM brands WHERE id = ${BigInt(id)} FOR UPDATE
-      `;
-      if (locked.length === 0) {
-        throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-      }
-      const before = locked[0];
-      const nameChanged = before.name !== dto.name;
-      const row = await guardDb(
-        () =>
-          tx.brand.update({
-            where: { id: BigInt(id) },
-            // status 缺省 = 不改动（停用/启用走行内开关，不强制全量提交）；
-            // remark 同理：undefined = 不改动，显式 null = 清空（2026-10-26 支持备注清空）
-            data: {
-              name: dto.name,
-              remark: dto.remark,
-              status: dto.status,
-            },
-          }),
-        {
-          unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' },
-          notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
-          context: 'brandUpdate',
-        },
-      );
-      if (!nameChanged) return { row, before, rescored: 0 };
-      const products = await tx.product.findMany({
-        where: { brandId: BigInt(id) },
-        select: { id: true, code: true, name: true, spec: true, aliases: true },
-      });
-      // 一条 UPDATE ... FROM (VALUES ...) 刷完全部引用商品（见 brand-rescore.ts 说明）；
-      // 行被并发删除时由 WHERE p.id 自然跳过，不让整个改名事务炸掉
-      const updateSql = productSearchTextUpdate(
-        products.map((p) => ({
-          id: p.id,
-          searchText: buildSearchText({
-            name: p.name,
-            code: p.code,
-            spec: p.spec,
-            brandName: row.name,
-            aliases: splitAliasColumn(p.aliases),
-          }),
-        })),
-      );
-      if (updateSql) await tx.$executeRaw(updateSql);
-      return { row, before, rescored: products.length };
+    // 方案 A（2026-10-28）：品牌检索信息已从 products.search_text 拆到 search_token，
+    // 改名不再需要事务内重算全部引用商品的 search_text——只更新本行（含 searchToken）即可。
+    // before 取改前快照：既供 opLog，也含 version 供 CAS 期待值校验。
+    // status 缺省 = 不改动，remark undefined = 不改动、显式 null = 清空（与旧语义一致）。
+    const before = await this.prisma.brand.findUnique({
+      where: { id: BigInt(id) },
+      select: { name: true, status: true, remark: true, version: true },
     });
+    if (!before) {
+      throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+    }
+    // 乐观锁 CAS（坑 74：禁把秒级 updated_at 当并发令牌，用整型 version）：
+    // updateMany 支持复合 where（{id, version}），行匹配才写并把 version 自增；
+    // count=0 说明行已删或 version 陈旧（并发改动），随后回查区分两种语义。
+    const result = await guardDb(
+      () =>
+        this.prisma.brand.updateMany({
+          where: { id: BigInt(id), version: dto.version },
+          data: {
+            name: dto.name,
+            searchToken: buildBrandSearchText(dto.name),
+            remark: dto.remark,
+            status: dto.status,
+            version: { increment: 1 },
+          },
+        }),
+      {
+        unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' },
+        context: 'brandUpdate',
+      },
+    ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e, BigInt(id)));
+
+    if (result.count === 0) {
+      // count=0 二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
+      const exists = await this.prisma.brand.findUnique({
+        where: { id: BigInt(id) },
+        select: { id: true },
+      });
+      if (!exists) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+      throw new BizException(
+        ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+        '该品牌已被他人修改，请刷新后重试',
+      );
+    }
+
+    // 回读写入后的最新行（含自增后的 version）供 DTO 与日志
+    const row = await this.prisma.brand.findUnique({ where: { id: BigInt(id) } });
+    if (!row) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
 
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -141,9 +142,12 @@ export class MasterDataBrandService {
       detail: {
         before: before.name,
         after: row.name,
-        rescoredProducts: rescored,
         ...(before.status !== row.status
           ? { statusBefore: before.status, statusAfter: row.status }
+          : {}),
+        // 备注改动可审计（此前漏记，P3 补齐）：null 表清空，undefined 不会出现在 row 上
+        ...(before.remark !== row.remark
+          ? { remarkBefore: before.remark, remarkAfter: row.remark }
           : {}),
       },
       ip,
@@ -151,31 +155,63 @@ export class MasterDataBrandService {
     return this.toBrandDto(row);
   }
 
-  async brandDelete(id: number, operator: JwtUserPayload, ip: string) {
-    // 规则 D2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）
-    const refCount = await this.prisma.product.count({ where: { brandId: BigInt(id) } });
-    if (refCount > 0) {
-      throw new BizException(
-        ERR.PRODUCT.IN_USE,
-        `该品牌已被 ${refCount} 个商品引用，无法删除`,
-      );
+  async brandDelete(
+    id: number,
+    version: number | undefined,
+    operator: JwtUserPayload,
+    ip: string,
+  ) {
+    // 先读一次（取 name/status 供审计，兼判存在性）。不存在即幂等返回——
+    // 删除是幂等语义：重复点/网络重试不应报错（P3）。
+    const before = await this.prisma.brand.findUnique({
+      where: { id: BigInt(id) },
+      select: { name: true, status: true },
+    });
+    if (!before) return { success: true as const };
+
+    // 规则 D2：被商品引用不可删。只判「有无引用」（findFirst 命中即停），
+    // 不做全量 count——count 仅用于文案，大品牌无谓扫全部引用行（P1）。
+    const referenced = await this.prisma.product.findFirst({
+      where: { brandId: BigInt(id) },
+      select: { id: true },
+    });
+    if (referenced) {
+      throw new BizException(ERR.PRODUCT.IN_USE, '该品牌已被商品引用，无法删除');
     }
-    const row = await guardDb(
-      () => this.prisma.brand.delete({ where: { id: BigInt(id) } }),
+
+    // 乐观锁 + 并发兜底：带 version 时 CAS 删除（deleteMany where id+version）；
+    // 计数为 0 再区分「并发已删(幂等)」与「版本已变(冲突)」；FK Restrict 兜并发挂商品。
+    const result = await guardDb(
+      () =>
+        this.prisma.brand.deleteMany({
+          where: { id: BigInt(id), ...(version != null ? { version } : {}) },
+        }),
       {
-        notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
         // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict）
         fk: { code: ERR.PRODUCT.IN_USE, message: '该品牌正在被使用，无法删除' },
         context: 'brandDelete',
       },
     );
+    if (result.count === 0) {
+      const still = await this.prisma.brand.findUnique({
+        where: { id: BigInt(id) },
+        select: { id: true },
+      });
+      if (!still) return { success: true as const }; // 并发窗口内已被删 → 幂等成功
+      throw new BizException(
+        ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+        '该品牌已被他人修改，请刷新后重试',
+      );
+    }
+
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.BRAND_DELETE,
-      targetId: row.id,
-      targetDesc: `品牌 ${row.name}`,
+      targetId: BigInt(id),
+      targetDesc: `品牌 ${before.name}`,
+      detail: { name: before.name, status: before.status },
       ip,
     });
     return { success: true as const };
@@ -213,7 +249,7 @@ export class MasterDataBrandService {
     }
     try {
       const row = await this.prisma.brand.create({
-        data: { name: dto.name, creatorId: BigInt(operator.sub) },
+        data: { name: dto.name, searchToken: buildBrandSearchText(dto.name), creatorId: BigInt(operator.sub) },
         select: { id: true, name: true },
       });
       await this.opLog.log({
@@ -254,6 +290,7 @@ export class MasterDataBrandService {
     status: string;
     remark: string | null;
     createdAt: Date;
+    version: number;
   }): BrandDto {
     return {
       id: Number(r.id),
@@ -261,6 +298,7 @@ export class MasterDataBrandService {
       status: r.status as BrandDto['status'],
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),
+      version: r.version,
     };
   }
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import {
-  assertNameAvailable,
+  refineNameConflict,
   masterDataNameQuery,
   disabledMessage,
   findMasterDataByName,
@@ -131,11 +131,13 @@ describe('findMasterDataByName', () => {
   });
 });
 
-describe('assertNameAvailable', () => {
-  it('品牌重名抛 BRAND_EXISTS（不再借用商品编码的 CODE_EXISTS）', async () => {
+describe('refineNameConflict', () => {
+  const existsErr = (code: string) => new BizException(code, 'x');
+
+  it('品牌重名：回查命中启用项 → 抛 BRAND_EXISTS「品牌名称已存在」', async () => {
     const db = stubDb({ raw: [{ id: 1n, name: 'Chint', status: BRAND_STATUS.ENABLED }] });
     await assert.rejects(
-      assertNameAvailable(db, 'brand', '品牌', 'chint'),
+      refineNameConflict(db, 'brand', '品牌', 'chint', existsErr(ERR.PRODUCT.BRAND_EXISTS)),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
@@ -145,10 +147,10 @@ describe('assertNameAvailable', () => {
     );
   });
 
-  it('单位重名抛 UNIT_EXISTS', async () => {
+  it('单位重名：抛 UNIT_EXISTS', async () => {
     const db = stubDb({ raw: [{ id: 3n, name: '个', status: UNIT_STATUS.ENABLED }] });
     await assert.rejects(
-      assertNameAvailable(db, 'unit', '单位', '个'),
+      refineNameConflict(db, 'unit', '单位', '个', existsErr(ERR.PRODUCT.UNIT_EXISTS)),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
@@ -160,7 +162,7 @@ describe('assertNameAvailable', () => {
   it('撞到停用项：码不变，文案给"启用后再使用"的可行动指引', async () => {
     const db = stubDb({ raw: [{ id: 5n, name: '旧品牌', status: BRAND_STATUS.DISABLED }] });
     await assert.rejects(
-      assertNameAvailable(db, 'brand', '品牌', '旧品牌'),
+      refineNameConflict(db, 'brand', '品牌', '旧品牌', existsErr(ERR.PRODUCT.BRAND_EXISTS)),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS, '停用不换码：仍是"已存在"');
@@ -174,7 +176,7 @@ describe('assertNameAvailable', () => {
   it('单位停用项同样走单源文案', async () => {
     const db = stubDb({ raw: [{ id: 6n, name: '箱', status: UNIT_STATUS.DISABLED }] });
     await assert.rejects(
-      assertNameAvailable(db, 'unit', '单位', '箱'),
+      refineNameConflict(db, 'unit', '单位', '箱', existsErr(ERR.PRODUCT.UNIT_EXISTS)),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizMessage, '单位「箱」已停用，请先在单位管理中启用后再使用');
@@ -183,9 +185,31 @@ describe('assertNameAvailable', () => {
     );
   });
 
-  it('无重名时正常返回（不抛）', async () => {
+  it('撞键但并发又删了（回查不到）：仍抛同码通用文案', async () => {
     const db = stubDb({ raw: [], rows: [] });
-    await assert.doesNotReject(assertNameAvailable(db, 'brand', '品牌', '全新品牌'));
+    await assert.rejects(
+      refineNameConflict(db, 'brand', '品牌', 'x', existsErr(ERR.PRODUCT.BRAND_EXISTS)),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
+        assert.equal(e.bizMessage, '品牌名称已存在');
+        return true;
+      },
+    );
+  });
+
+  it('非重名错误（notFound / 未知）原样上抛，不改写', async () => {
+    const db = stubDb({ raw: [], rows: [] });
+    const boom = new Error('boom');
+    await assert.rejects(
+      refineNameConflict(db, 'brand', '品牌', 'x', boom),
+      (e: unknown) => e === boom,
+    );
+    const notFound = existsErr(ERR.PRODUCT.BRAND_NOT_FOUND);
+    await assert.rejects(
+      refineNameConflict(db, 'brand', '品牌', 'x', notFound),
+      (e: unknown) => e === notFound,
+    );
   });
 });
 

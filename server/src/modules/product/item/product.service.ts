@@ -36,36 +36,33 @@ export class ProductService {
   // ---------------- 建档 ----------------
 
   async create(dto: ProductCreateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
-    // 品牌名先取一次仅用于防重比对（详情见 brand-repository 说明）；真正落库用的名字
-    // 在事务内 FOR SHARE 锁读，见下方 $transaction 内注释
-    const brandNameHint = dto.brandId ? await this.brandNameOf(this.prisma, dto.brandId) : null;
-
-    // 防重后端兜底：前端漏发确认时在此拦截（details 供前端复用确认弹窗）
-    if (!dto.confirmed) {
-      const dup = await this.query.duplicateCheck({
-        name: dto.name,
-        spec: dto.spec ?? '',
-        brandName: brandNameHint ?? '',
-      });
-      if (dup.level !== 'none') {
-        throw new BizException(
-          ERR.PRODUCT.DUPLICATE_SUSPECT,
-          dup.level === 'strong'
-            ? '已存在高度疑似重复的商品，请确认'
-            : '已存在同名商品，请确认是否重复建档',
-          dup,
-        );
-      }
-    }
-
     // unit/category 先行校验：给出比 FK 兜底更精准的字段级报错
     await this.assertUnitExists(dto.unitId);
     if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
     const row = await this.prisma.$transaction(async (tx) => {
-      // 品牌名在事务内锁读（P0-A，2026-10-26）：改名事务对 brands 行持 FOR UPDATE，
-      // 这里的 FOR SHARE 与之互斥，保证 searchText 用的名字与"改名重算"看到的是同一个版本
+      // 品牌存在性/停用校验（事务内 FOR SHARE 锁读，与改名/停用互斥）。单次读取：返回的
+      // 规范化名直接用于下面防重比对，避免事务外再读一次（P2 收口，消除 check-then-act 窗口）
       const brandName = dto.brandId ? await this.brandNameOf(tx, dto.brandId) : null;
+
+      // 防重后端兜底（事务内判定，brandName 复用上面同一次锁读结果；details 供前端复用确认弹窗）
+      if (!dto.confirmed) {
+        const dup = await this.query.duplicateCheck({
+          name: dto.name,
+          spec: dto.spec ?? '',
+          brandName: brandName ?? '',
+        });
+        if (dup.level !== 'none') {
+          throw new BizException(
+            ERR.PRODUCT.DUPLICATE_SUSPECT,
+            dup.level === 'strong'
+              ? '已存在高度疑似重复的商品，请确认'
+              : '已存在同名商品，请确认是否重复建档',
+            dup,
+          );
+        }
+      }
+
       const created = await guardDb(
         () =>
           tx.product.create({
@@ -77,7 +74,6 @@ export class ProductService {
                 spec: dto.spec,
                 categoryId: dto.categoryId ?? null,
                 brandId: dto.brandId ?? null,
-                brandName,
                 unitId: dto.unitId,
                 salePrice: dto.salePrice,
                 minStock: dto.minStock ?? null,
@@ -156,20 +152,8 @@ export class ProductService {
     const brandIdFinal =
       dto.brandId !== undefined ? dto.brandId : before.brandId != null ? Number(before.brandId) : null;
     // 品牌/单位引用只拦"换绑到停用档案"（沿用原值放行）；分类无启停态，仅存在性校验。
-    // 这里的品牌名只服务于"编辑查重"（下面 dupKey 比对）与换绑字段级报错；落库用的名字
-    // 在事务内锁读（P0-A，见 $transaction 内注释），两者刻意分开
-    let brandNameForDup: string | null;
-    if (dto.brandId === null) {
-      brandNameForDup = null;
-    } else if (dto.brandId === undefined) {
-      brandNameForDup = before.brand?.name ?? null;
-    } else {
-      brandNameForDup = await this.brandNameOf(
-        this.prisma,
-        dto.brandId,
-        BigInt(dto.brandId) === before.brandId,
-      );
-    }
+    // 品牌名不再在事务外预读：换绑时在事务内 FOR SHARE 锁读一次，同一名字既做引用校验
+    // 又做编辑查重（下方 identityKeyChanged），消除"事务外查快照 + 事务内再查一次"的双读窗口
     const unitChanged = BigInt(dto.unitId) !== before.unitId;
     await this.assertUnitExists(dto.unitId, !unitChanged);
     // 单位是库存度量衡（2026-10-08 定稿）：有库存或流水的商品换单位 = 存量数量语义
@@ -204,39 +188,44 @@ export class ProductService {
 
     // 编辑时查重（REQUIREMENTS 3.1，2026-10-25）：身份键（名称|规格|品牌，与建档同一
     // dupKey 规范化口径）任一变化才比对——身份键未变的编辑（如仅改价）不触发，避免
-    // 历史遗留的重复品每次编辑都被骚扰；候选排除自身；confirmed=true = 弹窗确认后
-    // 重发（与新建同款逃生口）。软提示语义同建档：并发窗口由编码唯一索引兜底（B7）
+    // 历史遗留的重复品每次编辑都被骚扰；候选排除自身；confirmed=true = 弹窗确认后重发。
+    // 判定在此处（事务外、无需读品牌名）：换绑到别的品牌（含清空）必然变化——品牌名全局
+    // 唯一，不同 id 名字必不同；否则按 name+spec+当前品牌名比对。真正的查重挪进事务内
+    // （见下 $transaction），复用同一次 FOR SHARE 锁读出的品牌名，避免品牌双读。
     const specFinal = dto.spec !== undefined ? dto.spec : before.spec;
-    if (
-      !dto.confirmed &&
-      dupKeyOf(dto.name, specFinal, brandNameForDup) !==
-        dupKeyOf(before.name, before.spec, before.brand?.name ?? null)
-    ) {
-      const dup = await this.query.duplicateCheck(
-        { name: dto.name, spec: specFinal ?? '', brandName: brandNameForDup ?? '' },
-        id,
-      );
-      if (dup.level !== 'none') {
-        throw new BizException(
-          ERR.PRODUCT.DUPLICATE_SUSPECT,
-          dup.level === 'strong'
-            ? '已存在高度疑似重复的商品，请确认是否仍要保存'
-            : '已存在同名商品，请确认是否仍要这样保存',
-          dup,
-        );
-      }
-    }
+    const brandChanging =
+      dto.brandId !== undefined &&
+      (dto.brandId === null ? before.brandId != null : BigInt(dto.brandId) !== before.brandId);
+    const identityKeyChanged =
+      brandChanging ||
+      dupKeyOf(dto.name, specFinal, before.brand?.name ?? null) !==
+        dupKeyOf(before.name, before.spec, before.brand?.name ?? null);
 
     const row = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
-          // 品牌名在事务内锁读（P0-A，2026-10-26）：若沿用原品牌则 brandIdFinal 与 before.brandId
-          // 相同，仍需按最新已提交名重算 searchText——改名事务可能刚把名字改掉，用 before.brand.name
-          // 会写回旧名。FOR SHARE 与改名的 FOR UPDATE 互斥，两种交错都不留窗口
-          const brandName =
+          // 品牌单次 FOR SHARE 锁读（换绑/沿用都在此）：名字既做引用合法性校验，也用于
+          // 下面编辑查重（identityKeyChanged 时）。方案 A 后品牌名不再进 search_text，
+          // 沿用原品牌 retained 放行停用；改名与建档/编辑无 searchText 交叉
+          const brandNameFinal =
             brandIdFinal != null
               ? await this.brandNameOf(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId)
               : null;
+          if (!dto.confirmed && identityKeyChanged) {
+            const dup = await this.query.duplicateCheck(
+              { name: dto.name, spec: specFinal ?? '', brandName: brandNameFinal ?? '' },
+              id,
+            );
+            if (dup.level !== 'none') {
+              throw new BizException(
+                ERR.PRODUCT.DUPLICATE_SUSPECT,
+                dup.level === 'strong'
+                  ? '已存在高度疑似重复的商品，请确认是否仍要保存'
+                  : '已存在同名商品，请确认是否仍要这样保存',
+                dup,
+              );
+            }
+          }
           const updated = await tx.product.update({
             where: { id: BigInt(id) },
             data: {
@@ -252,7 +241,6 @@ export class ProductService {
                       ? Number(before.categoryId)
                       : null,
                 brandId: brandIdFinal,
-                brandName,
                 unitId: dto.unitId,
                 salePrice: dto.salePrice,
                 minStock: minStockFinal,
@@ -451,10 +439,9 @@ export class ProductService {
     }
   }
 
-  // 品牌名（searchText 计算用）：存在性即校验（不存在的品牌直接 409）；停用仅拦新引用。
-  // 2026-10-26（P0-A）：改为 FOR SHARE 锁读——改名事务持 FOR UPDATE，二者互斥，保证
-  // 落库的 searchText 与并发改名不产生"旧名冻结"。事务内调用时锁持到事务提交，
-  // 事务外调用（仅用于编辑查重比对）等价于一次性读，无副作用
+  // 品牌名校验（存在性即校验，不存在直接 409；停用仅拦新引用）。事务内调用时经 FOR SHARE
+  // 与改名事务的 FOR UPDATE 互斥（仅剩引用合法性/停用语义，方案 A 后名字不再进 searchText）；
+  // 事务外调用（编辑查重比对）等价一次性读。返回值供建档/编辑查重的品牌名比对使用
   private async brandNameOf(
     db: BrandLockDb,
     brandId: number,

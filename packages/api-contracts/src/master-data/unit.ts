@@ -34,7 +34,9 @@ export const UnitDtoSchema = z.object({
 
 export type UnitDto = z.infer<typeof UnitDtoSchema>;
 
-export const UnitIdSchema = z.object({ id: z.number().int() });
+export const UnitIdSchema = z.object({
+  id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+});
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
 // ---------------- 查询 ----------------

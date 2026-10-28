@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildItemSearchText, buildSearchText, splitAliasText, splitKeywords } from './search-text.js';
+import { buildBrandSearchText, buildItemSearchText, buildSearchText, splitAliasText, splitKeywords } from './search-text.js';
 
 /**
  * search_text 生成单测（testing.md 测试分层：纯逻辑不连库）。
@@ -17,21 +17,20 @@ describe('buildSearchText', () => {
   it('混合中英数：非汉字原样保留小写（500ml×24/箱）', () => {
     const st = buildSearchText({ name: '康师傅', code: '1002', spec: '500ml×24/箱' });
     assert.ok(st.includes('500ml'), '数字字母原样');
-    assert.ok(st.includes('kangshifu'), '品牌名全拼');
+    assert.ok(st.includes('kangshifu'), '名称全拼');
     assert.ok(st.includes('ksf'), '首字母');
   });
 
-  it('品牌与别名都进入聚合字段', () => {
+  it('别名进入聚合字段；品牌不进（方案 A：品牌检索在 search_token）', () => {
     const st = buildSearchText({
       name: '可乐',
       code: '1003',
-      brandName: '可口可乐',
       aliases: ['快乐水', '肥宅水'],
     });
     assert.ok(st.includes('kele'));
-    assert.ok(st.includes('kekoukele'));
     assert.ok(st.includes('kls')); // 快乐水首字母
     assert.ok(st.includes('fzs')); // 肥宅水首字母
+    assert.doesNotMatch(st, /kekoukele/, '品牌名不进 products.search_text');
   });
 
   it('统一小写与去符号：空格分隔词形互不粘连', () => {
@@ -43,6 +42,19 @@ describe('buildSearchText', () => {
     assert.ok(st.includes('zt'));
     assert.ok(st.includes('nx'), '农心 → nx');
     assert.ok(st.includes('bg'), '白罐 → bg');
+  });
+});
+
+describe('buildBrandSearchText（方案 A：品牌检索令牌）', () => {
+  it('名称生成 原词 + 全拼 + 首字母，与商品档案同源', () => {
+    const st = buildBrandSearchText('可口可乐');
+    assert.ok(st.includes('可口可乐'), '原词');
+    assert.ok(st.includes('kekoukele'), '全拼');
+    assert.ok(st.includes('kkl'), '首字母');
+  });
+
+  it('非汉字名原样小写', () => {
+    assert.equal(buildBrandSearchText('CHINT'), 'chint');
   });
 });
 

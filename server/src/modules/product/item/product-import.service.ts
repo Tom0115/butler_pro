@@ -18,6 +18,8 @@ import { recordPriceHistory } from './product-price-history.js';
 import { maxNumericCode, nextAvailableCode } from './product-code.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { dec } from '../../../common/utils/money.js';
+import { buildBrandSearchText } from '../../../common/utils/search-text.js';
+import { lockBrandReference } from '../brand/brand-reference.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 
 /**
@@ -150,7 +152,11 @@ export class ProductImportService {
               const created = await guardDb(
                 () =>
                   this.prisma.brand.create({
-                    data: { name, creatorId: BigInt(operator.sub) },
+                    data: {
+                      name,
+                      searchToken: buildBrandSearchText(name),
+                      creatorId: BigInt(operator.sub),
+                    },
                     select: { id: true, name: true, status: true },
                   }),
                 {
@@ -194,6 +200,18 @@ export class ProductImportService {
           ? r.aliases.split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
           : [];
         await this.prisma.$transaction(async (tx) => {
+          // P0（方案 A 遗留收口）：品牌引用在事务内用 FOR SHARE 锁读复检。品牌解析/预载在
+          // 事务外完成，可能已过期——导入期间品牌被停用/删除时，此处 fresh 判定兜住，
+          // 避免新商品挂上已停用品牌；与品牌改名/停用更新互斥，serialize 到本行提交。
+          // fresh.name 回写规范化品牌名（供下方防重记录用规范名）。
+          if (brandId != null) {
+            const fresh = await lockBrandReference(tx, brandId);
+            if (!fresh) throw new Error('所选品牌不存在或已被删除');
+            if (fresh.status === BRAND_STATUS.DISABLED) {
+              throw new Error(disabledMessage('品牌', fresh.name));
+            }
+            brandName = fresh.name;
+          }
           const row = await guardDb(
             () =>
               tx.product.create({
@@ -205,7 +223,6 @@ export class ProductImportService {
                     spec,
                     categoryId,
                     brandId,
-                    brandName,
                     unitId,
                     salePrice: r.salePrice,
                     minStock: r.minStock ?? null,

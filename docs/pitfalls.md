@@ -499,6 +499,27 @@
 
 ## 后端与工程
 
+**130 品牌删除的幂等性、存在性预检与乐观锁 CAS（2026-10-28 P1-P3 收口）**
+
+- 症状：删除不存在的品牌返回 NOT_FOUND（重复点/网络重试报错，违反删除的幂等预期）；引用预检用 `count` 只拼文案却扫全部引用行；并发删+改无 version 校验；分类删除在并发被商品引用时错误码误报 `CATEGORY_NOT_FOUND` 而文案是「正在被使用」
+- 根因：删除语义混用「非幂等 + 全量 count」；FK P2003 仅是并发窗口兜底，应用层未做「存在即拒」早停；`deleteMany` 的 FK 冲突被沿用域的 NOT_FOUND 码；品牌删除无 version CAS
+- 处置：`brandDelete` 先 `findUnique({select:{name,status}})` 不存在即幂等 `success`；`product.findFirst` 命中即 `IN_USE`（不再 count，文案去掉引用数）；`guardDb(deleteMany({where:{id, ...(version!=null?{version}:{})}}), {fk: IN_USE})`，`count=0` 再 `findUnique` 区分「并发已删→幂等 success」/「版本变→`BRAND_VERSION_CONFLICT`」；`BrandIdSchema.version` 可选（不带退化为无条件删除，兼容非 UI 调用方），UI `remove(id, version)` 传 `row.version`；分类删除 FK 码改 `IN_USE`；opLog detail 记 name/status
+- 教训：删除实现幂等（不存在=成功），别用 NOT_FOUND 惩罚重试；存在性检查用 `findFirst` 命中即停，`count` 只在真需要数字时用；FK 冲突的兜底码按业务语义（IN_USE）而非域 NOT_FOUND
+
+**128 品牌名拼进 products.search_text 当派生搜索键——改名要批量重算，牵出锁/超时/参数上限 + 旧名冻结（2026-10-28 方案 A 根治）**
+
+- 症状：品牌改名后商品搜索命中集合与预期不一致（旧名还能搜到、新名搜不到，或反之）；某品牌关联成千商品时改名请求偶发 500/超时；导入整批期间发生的改名，导入出的商品 search_text 永久停留在旧名（不自愈）
+- 根因：品牌名被拼进 `products.search_text`，改名就必须重算关联商品：①重算要与「读品牌名→写商品」互斥（品牌 FOR UPDATE vs 商品 FOR SHARE）；②单条 `UPDATE ... FROM (VALUES)` 每行 2 个绑定参数，行数上万撞 PG 65535 参数上限；③Prisma 交互事务默认 5s，行数一多撞 P2028；④导入路径批前一次性 `brand.findMany` 缓存品牌名，改名前读到旧名即冻进商品；⑤跨表 OR（brands 名 LIKE 或 products.search_text LIKE）让 BitmapOr 失效、索引退化
+- 处置：品牌检索信息从 `products.search_text` 拆到 `search_token`（`buildBrandSearchText(name)=expandTerm(name).join(' ')` 全拼+首字母）；读侧两段式——先在 brands 用 `search_token LIKE '%词%'` 解析 brand_id 集合，再对 products 单表 `(search_text LIKE '%词%' OR brand_id IN (...))`，两枚索引同表走 BitmapOr（`products_search_text_trgm_idx` + `products_brand_id_idx`）；写侧商品不再拼品牌名、改名只维护自身 search_token（删 `brand-rescore` 批量重算）；导入路径每行事务内 `lockBrandReference(tx,brandId)` 复检品牌；`probe:brand-search` 守住索引形态
+- 教训：派生搜索键别把「会变的维度」拼进去——一变就把写放大成 N 倍，并派生锁序/超时/绑定参数三连；多维度检索优先「先解析维度 id 再到主表单表 OR」，跨表 OR 一定废索引
+
+**129 品牌/单位编辑无 version（丢失更新）+ 写前 assertNameAvailable 是 check-then-act（2026-10-28 收口）**
+
+- 症状：并发编辑同一品牌/单位时后提交者覆盖前者（丢失更新，无任何报错）；重名报错文案偶发误报（查时存在、写时已被删），且「名字可用」时查重落 nameMatchKey 全表兜底扫一遍
+- 根因：品牌/单位表没有 version 列，拿秒级 `updated_at` 当乐观锁令牌不可靠（坑 74）；写前 `assertNameAvailable` 属 check-then-act，并发里拦不住任何东西（输的一方仍被 DB 唯一索引拦下），只影响文案，还会白跑一次查询
+- 处置：`brands.version` 整型；`brandUpdate` 改 `updateMany({ where: { id, version }, data: { ..., version: { increment: 1 } } })` 做 CAS，`count===0` 再 `findUnique` 区分 `BRAND_NOT_FOUND` / 新增的 `BRAND_VERSION_CONFLICT`（契约 `BrandUpdateSchema.version` 必填，波及 client + e2e 手拼 body）；删 `assertNameAvailable`，改为 `guardDb` 捕获 P2002 后 `refineNameConflict(db,model,label,name,err[,excludeId])` 回查定位文案
+- 教训：乐观锁用单调 `version` 整数、不用时间串（坑 74）；唯一性 check-then-act 只能当文案优化，正确性永远交给 DB 唯一索引 + guardDb
+
 **127 `tsconfig.build.json` 只排除 `*.spec.ts` → 全仓 `.test.ts` 单测被编进 dist，生产镜像带测试代码（2026-10-28 目录收拢时发现）**
 
 - 症状：无声。`nest build` 成功、`node --test` 照样全绿，只有翻 `server/dist/` 才看见 `modules/product/item/product-data.test.js` 之类 36 个测试产物——部署镜像里躺着一整份测试代码（体积增大 + 泄漏内部分支逻辑），且测试里若 `import` 了只在测试环境存在的东西，生产启动才炸

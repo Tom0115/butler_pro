@@ -13,7 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { assertNameAvailable } from './master-data-name.js';
+import { refineNameConflict } from './master-data-name.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
@@ -43,14 +43,13 @@ export class MasterDataUnitService {
   }
 
   async unitCreate(dto: UnitSaveDto, operator: JwtUserPayload, ip: string) {
-    await assertNameAvailable(this.prisma, 'unit', '单位', dto.name);
     const row = await guardDb(
       () =>
         this.prisma.unit.create({
           data: { name: dto.name },
         }),
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitCreate' },
-    );
+    ).catch((e) => refineNameConflict(this.prisma, 'unit', '单位', dto.name, e));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -64,7 +63,6 @@ export class MasterDataUnitService {
   }
 
   async unitUpdate(id: number, dto: UnitSaveDto, operator: JwtUserPayload, ip: string) {
-    await assertNameAvailable(this.prisma, 'unit', '单位', dto.name, BigInt(id));
     const before = await this.prisma.unit.findUnique({ where: { id: BigInt(id) } });
     const row = await guardDb(
       () =>
@@ -78,7 +76,7 @@ export class MasterDataUnitService {
         notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
         context: 'unitUpdate',
       },
-    );
+    ).catch((e) => refineNameConflict(this.prisma, 'unit', '单位', dto.name, e, BigInt(id)));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,

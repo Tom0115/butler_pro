@@ -93,6 +93,9 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 128 品牌检索信息从 products.search_text 拆到 search_token（方案 A）→ 读侧两段式「先 brands 解析 brand_id 集合，再 products 单表 `search_text LIKE OR brand_id IN`」保 BitmapOr；跨表 OR 必废索引；改名不再批量重算（删 brand-rescore）；导入逐行事务内 lockBrandReference 复检；`probe:brand-search` 守索引
+- 129 品牌改名乐观锁用 version CAS（`updateMany where id+version`，count=0 再区分 NOT_FOUND/BRAND_VERSION_CONFLICT），禁 updated_at 当令牌；品牌/单位唯一性预检删 assertNameAvailable，改 guardDb 捕 P2002 → refineNameConflict 回查定位文案
+- 130 品牌删除幂等化（不存在=success）+ 引用存在预检（`findFirst` 命中即停，不再 count 拼文案）+ version CAS（`deleteMany where id+version`，count=0 再区分「并发已删→幂等」/BRAND_VERSION_CONFLICT）；FK 兜底码按语义 IN_USE（含分类删除）；UI `remove(id, version)` 传 row.version
 - 126 域改名的四种落库副本（DB 权限 jsonb / 日志 module varchar / queryKey 缓存键 / 浏览器 localStorage 里的页签 cacheName）编译器全不管 → 权限码按内容匹配的**替换式**迁移；日志走**纠正性回填迁移**（不让别名兼容层常驻）；页签靠启动期 `reconcileTabRecords` 自愈 + `openTab` 归一签补刷新 cacheName；改完 grep 白名单显式列
 - 125/123 批量写入与锁序：改 N 行前先算「N 取契约上限时事务跑多久」——逐行发 SQL 约 3~9ms/行，`STOCKTAKE_SAVE_MAX=5000` 必撞 Prisma 交互事务默认 5s（P2028）→ 正解 `lockStockRows`（一条 `IN (...) ORDER BY id FOR UPDATE` 锁全量）+ 单条 `UPDATE ... FROM (VALUES)` 写回 + 单条 `INSERT ... VALUES` 写流水，语句数与行数无关；**同类资源锁序全仓一个口径**。判据 `pnpm probe:stocktake`（看边际 ms/行）
 - 124/122/121/120/119/118 可观测性六坑：并发冲突码是 **P2034（ORM）/P2010（raw）**，不映射就落 500「系统繁忙」——可重试错误给 200+业务码；Prisma 7 无 `$poolStats`（须自持 `pg.Pool` + 接 `onPoolError`）；指标与 requestId 必须是 Express 中间件且**排在 `useBodyParser` 之前**（否则 5xx 恒 0、401/403/404 不可见）→ `pnpm probe:metrics` 造故障断言。**空 `catch {}` 把"没实现"伪装成"没问题"**

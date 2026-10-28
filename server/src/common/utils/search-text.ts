@@ -54,12 +54,10 @@ export function buildSearchText(parts: {
   name: string;
   code: string;
   spec?: string | null;
-  brandName?: string | null;
   aliases?: string[]; // 已拆分的别名数组
 }): string {
   const terms: string[] = [parts.name, parts.code];
   if (parts.spec) terms.push(parts.spec);
-  if (parts.brandName) terms.push(parts.brandName);
   if (parts.aliases?.length) terms.push(...parts.aliases);
 
   const expanded = new Set<string>();
@@ -68,6 +66,13 @@ export function buildSearchText(parts: {
     for (const t of expandTerm(term)) expanded.add(t);
   }
   return [...expanded].join(' ');
+}
+
+/** 品牌检索令牌（方案 A）：名称 + 拼音全拼 + 首字母，规范与商品档案同源（expandTerm）。
+ *  落库 search_token；搜索时先在品牌表按此列命中出 brand_id 集合，再回商品表用
+ *  `search_text LIKE OR brand_id IN (...)` 单表收口（避免跨表 OR 废 trgm 索引）。 */
+export function buildBrandSearchText(name: string): string {
+  return expandTerm(name).join(' ');
 }
 
 /** 销售明细行级聚合搜索快照（2026-10-08 定稿）：行创建时点定格的"当时可检索形态"

@@ -1,5 +1,5 @@
 // 档案名（品牌/单位）共享原语（2026-10-24 品牌域重构收口）：忽略大小写的名查找
-// 此前是三处各写一份的 findFirst({ equals, mode: 'insensitive' })——assertNameAvailable
+// 此前是三处各写一份的 findFirst({ equals, mode: 'insensitive' })——refineNameConflict
 // （品牌/单位预检）、brandEnsure（联想随手建）、product-import（导入解析）语义标注
 // "同语义"全靠自觉，收敛到本文件后「忽略大小写匹配」只有这一份实现。
 // 2026-10-26 快路径改 raw SQL：Prisma 的 mode:'insensitive' 编译成 ILIKE，而 brands/units
@@ -74,22 +74,30 @@ export function disabledMessage(label: string, name: string): string {
 // 码与文案对不上且前端无法分域处置。分类不并入——它的唯一性作用域是同级兄弟，语义不同。
 const MASTER_DATA_EXISTS = { brand: ERR.PRODUCT.BRAND_EXISTS, unit: ERR.PRODUCT.UNIT_EXISTS };
 
-// 忽略大小写的重名快路径预检（正确性兜底仍是 guardDb + 唯一索引，规则 B7）。
-// 撞到停用项给可行动文案——随手建入口看不到被过滤的停用项，报"已存在"会令人困惑
-export async function assertNameAvailable(
+// 重名冲突文案细化（方案 B，2026-10-28）：预检从「写前查」改成「冲突后查」——
+// 唯一性交给 DB 唯一索引 + guardDb（规则 B7），正常新建/改名 0 次额外查询；
+// 只有真正撞唯一键（guardDb 已把 P2002 翻成同域 EXISTS 业务错 err）时才回查一次，
+// 给出「已存在 / 撞到停用可启用」的精确文案。回查命中快路径索引（既然撞了键，库里必有该行），
+// 不会走全表兜底，也避免「查时有、写时无」的误报。
+// 能删写前兜底的前提：所有写入口名已经 nameField/normalizeNameText 归一，且迁移 12/13 已把存量
+// 档名按同口径重跑——规范化后名相等 ⇔ lower(name) 相等，唯一索引即覆盖 nameMatchKey 口径。
+export async function refineNameConflict(
   db: MasterDataDb,
   model: 'brand' | 'unit',
   label: string,
   name: string,
+  err: unknown,
   excludeId?: bigint,
-): Promise<void> {
-  const dup = await findMasterDataByName(db, model, name, excludeId);
-  if (dup) {
+): Promise<never> {
+  // 只细化「同域重名」这一种错；其余（notFound/fk/并发/未知）原样上抛
+  if (err instanceof BizException && err.bizCode === MASTER_DATA_EXISTS[model]) {
+    const dup = await findMasterDataByName(db, model, name, excludeId);
     throw new BizException(
       MASTER_DATA_EXISTS[model],
-      dup.status === MASTER_DATA_DISABLED[model]
+      dup && dup.status === MASTER_DATA_DISABLED[model]
         ? disabledMessage(label, dup.name)
         : `${label}名称已存在`,
     );
   }
+  throw err;
 }

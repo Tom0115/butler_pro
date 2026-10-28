@@ -92,24 +92,26 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     queryKey: ['master-data', 'brand', 'options'],
     queryFn: () => masterDataApi.brandOptions({}),
   });
-  // 停用单位不参与新选择（灰显禁选）；当前值指向停用单位时保留该项（与品牌同因，防 watcher 误清）
+  // 停用单位不参与新选择：灰显（disabled 禁选）+ 标「（已停用）」，排到末尾——
+  // 与品牌口径一致：保留显示便于用户发现"还在、只是停用"，watcher 按 API 全量判存在性不会误清。
   const unitOptions = computed(() => {
     const all = (unitList.value?.list ?? []).map((u) => ({
       value: u.id,
       label: u.status === UNIT_STATUS.DISABLED ? `${u.name}（已停用）` : u.name,
       disabled: u.status === UNIT_STATUS.DISABLED,
     }));
-    return all.filter((o) => !o.disabled || o.value === formModel.unitId);
+    return all.sort((a, b) => Number(a.disabled) - Number(b.disabled));
   });
-  // 停用品牌不参与新选择（灰显禁选）；当前值指向停用品牌时保留该项——
-  // 编辑"已挂停用品牌"的历史商品时选项不缺失（watcher 按 API 全量判存在性，不会误清）
+  // 停用品牌不参与新选择：灰显（disabled 禁选）+ 标「（已停用）」，排到末尾——
+  // 保留显示而非隐藏，便于用户发现"品牌还在、只是停用"，不会误以为数据丢失或重名重建。
+  // 编辑"已挂停用品牌"的历史商品时该项仍在列表里（watcher 按 API 全量判存在性，不会误清）。
   const brandOptions = computed(() => {
     const all = (brandList.value?.list ?? []).map((b) => ({
       value: b.id,
       label: b.status === BRAND_STATUS.DISABLED ? `${b.name}（已停用）` : b.name,
       disabled: b.status === BRAND_STATUS.DISABLED,
     }));
-    return all.filter((o) => !o.disabled || o.value === formModel.brandId);
+    return all.sort((a, b) => Number(a.disabled) - Number(b.disabled));
   });
 
   // 选项刷新后清理失效引用：单位/品牌在别处被删除时，表单残留的 id 无匹配选项

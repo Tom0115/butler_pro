@@ -21,7 +21,6 @@ const baseInput = {
   spec: '500ml',
   categoryId: 3,
   brandId: 5,
-  brandName: '可口可乐',
   unitId: 7,
   salePrice: '12.5',
   minStock: '1',
@@ -48,15 +47,15 @@ describe('toProductData', () => {
     assert.equal(data.remark, '备注');
   });
 
-  it('searchText 随映射重算：名称/别名拼音形态进入聚合字段', () => {
+  it('searchText 随映射重算：名称/别名拼音形态进入聚合字段（品牌不进，方案 A）', () => {
     assert.ok(data.searchText.includes('yanceshangpin'), '名称全拼');
     assert.ok(data.searchText.includes('kls'), '别名首字母');
     assert.ok(data.searchText.includes('2001'), '编码原样');
-    assert.ok(data.searchText.includes('kekoukele'), '品牌全拼');
+    assert.doesNotMatch(data.searchText, /kekoukele/, '品牌名不进 searchText');
   });
 
   it('空别名落 null、无分类/品牌落 null', () => {
-    const d = toProductData({ ...baseInput, aliases: [], categoryId: null, brandId: null, brandName: null });
+    const d = toProductData({ ...baseInput, aliases: [], categoryId: null, brandId: null });
     assert.equal(d.aliases, null);
     assert.equal(d.categoryId, null);
     assert.equal(d.brandId, null);

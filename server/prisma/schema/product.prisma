@@ -12,6 +12,9 @@ enum BrandStatus {
 model Brand {
   id        BigInt      @id @default(autoincrement())
   name      String      @unique @db.VarChar(50)
+  searchToken String    @default("") @map("search_token") // 品牌检索令牌：名称+拼音全拼+首字母（方案 A）
+  // 乐观锁版本号（2026-10-28）：编辑带 version CAS，防并发丢失更新
+  version   Int         @default(0)
   status    BrandStatus @default(enabled)
   remark    String?     @db.VarChar(200)
   creatorId BigInt?     @map("creator_id")
@@ -66,8 +69,10 @@ enum ProductStatus {
   disabled
 }
 
-// 商品（5.4）。search_text 为聚合搜索字段：名称/编码/规格/品牌/别名 + 各自拼音与拼音首字母
-// （pinyin-pro 生成），统一小写、空格分隔；多关键词 AND 全命中。千级 LIKE 全表扫毫秒级，不建索引
+// 商品（5.4）。search_text 为聚合搜索字段：名称/编码/规格/别名 + 各自拼音与拼音首字母
+// （pinyin-pro 生成），统一小写、空格分隔；多关键词 AND 全命中。千级 LIKE 全表扫毫秒级，不建索引。
+// 品牌不进 search_text（方案 A，2026-10-28）：品牌检索信息在 search_token，读侧两段式
+// （品牌先解析 brand_id，再回商品表单表 search_text LIKE OR brand_id IN 收口）。
 // 2026-10-04 精简：移动加权成本体系（avgCost/initialAvgCost/lastCostPrice/lastPurchaseDate/
 // defaultSupplier）随采购域退役；进货价保留为纯人工维护参考价。
 model Product {

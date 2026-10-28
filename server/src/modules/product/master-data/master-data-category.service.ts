@@ -243,8 +243,9 @@ export class MasterDataCategoryService {
         this.prisma.category.delete({ where: { id: BigInt(id) } }),
       {
         notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
-        // 并发窗口兜底：删分类的同时被商品引用（FK RESTRICT）
-        fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '该分类正在被使用，无法删除' },
+        // 并发窗口兜底：删分类的同时被商品引用（FK RESTRICT）。引用冲突应报 IN_USE，
+        // 不是 NOT_FOUND（此前误映射成 CATEGORY_NOT_FOUND，码与文案不符）
+        fk: { code: ERR.PRODUCT.IN_USE, message: '该分类正在被使用，无法删除' },
         context: 'categoryDelete',
       },
     );

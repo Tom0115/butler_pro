@@ -13,10 +13,15 @@ const brandColumns: ProColumn[] = [
   { key: 'createdAt', title: '创建时间', width: 170 },
 ];
 
-function useBrandList(keyword: Ref<string>) {
+function useBrandList(keyword: Ref<string>, page: Ref<number>, pageSize: Ref<number>) {
   return useQuery({
-    queryKey: ['master-data', 'brand', keyword],
-    queryFn: () => masterDataApi.brandList({ keyword: keyword.value || undefined }),
+    queryKey: ['master-data', 'brand', keyword, page, pageSize],
+    queryFn: () =>
+      masterDataApi.brandList({
+        keyword: keyword.value || undefined,
+        page: page.value,
+        pageSize: pageSize.value,
+      }),
   });
 }
 </script>
@@ -30,6 +35,7 @@ function useBrandList(keyword: Ref<string>) {
     :name-max-length="50"
     supports-remark
     supports-status
+    server-pagination
     :save="
       (v) =>
         v.id
@@ -38,9 +44,10 @@ function useBrandList(keyword: Ref<string>) {
             name: v.name,
             remark: v.remark,
             status: v.status,
+            version: v.version ?? 0,
           })
           : masterDataApi.brandCreate({ name: v.name, remark: v.remark })
     "
-    :remove="(id) => masterDataApi.brandDelete({ id })"
+    :remove="(id, version) => masterDataApi.brandDelete({ id, version })"
   />
 </template>

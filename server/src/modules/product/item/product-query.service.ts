@@ -14,6 +14,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
 import { moneyText } from '../../../common/utils/money.js';
 import { splitKeywords } from '../../../common/utils/search-text.js';
+import { keywordWordSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
 import { relevanceOrderSql } from './product-search-rank.js';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 import { findDuplicates } from './product-duplicate.js';
@@ -91,10 +92,14 @@ export class ProductQueryService {
     };
   }
 
-  // 关键词路径的 SQL 条件（不含排序——排序只属于列表展示，范围圈定无排序语义）
+  // 关键词路径的 SQL 条件（不含排序——排序只属于列表展示，范围圈定无排序语义）。
+  // 每个词的条件 = 商品 search_text LIKE OR brand_id ∈ 该词命中的品牌集合（两段式，
+  // 见 brand-keyword.ts）：品牌词先在品牌表解析成 id，再回商品表单表 BitmapOr，命中集合
+  // 与旧「search_text 内含品牌名」等价，且不跨表 OR 废 trgm 索引。
   private buildKeywordsWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
     categoryIds: bigint[] | undefined,
+    brandIdsByWord: Map<string, bigint[]>,
   ): Prisma.Sql {
     const words = splitKeywords(query.keywords);
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
@@ -115,7 +120,7 @@ export class ProductQueryService {
       conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
     }
     for (const w of words) {
-      conditions.push(Prisma.sql`search_text LIKE ${`%${w}%`}`);
+      conditions.push(keywordWordSql('products', w, brandIdsByWord.get(w) ?? []));
     }
     return Prisma.join(conditions, ' AND ');
   }
@@ -135,7 +140,8 @@ export class ProductQueryService {
     const q = query.keywords.trim();
     const likePattern = `${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
     const words = splitKeywords(query.keywords);
-    const whereSql = this.buildKeywordsWhere(query, categoryIds);
+    const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
+    const whereSql = this.buildKeywordsWhere(query, categoryIds, brandIdsByWord);
 
     const [idRows, countRows] = await Promise.all([
       this.prisma.$queryRaw<Array<{ id: bigint }>>`

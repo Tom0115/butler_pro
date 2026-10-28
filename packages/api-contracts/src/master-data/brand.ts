@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineEndpoint } from '../core/endpoint.js';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { nameField, nullableTextAreaField, searchKeyword } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
@@ -35,19 +35,32 @@ export const BrandDtoSchema = z.object({
   status: brandStatusSchema,
   remark: z.string().nullable(),
   createdAt: z.string(),
+  // 乐观锁版本号（2026-10-28）：编辑时随请求回传，服务端 CAS 比对后自增，
+  // 防两名用户并发改同一品牌造成"后写盖前写"（丢失更新）
+  version: z.number().int(),
 });
 
 export type BrandDto = z.infer<typeof BrandDtoSchema>;
 
-export const BrandIdSchema = z.object({ id: z.number().int() });
+export const BrandIdSchema = z.object({
+  id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  // 乐观锁（P3）：带上时「看到即删」，版本不符拒 BRAND_VERSION_CONFLICT；
+  // 不带则退化为无条件删除（幂等），兼容非 UI 调用方
+  version: z.number().int().nonnegative().optional(),
+});
 export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 
 // ---------------- 查询 ----------------
 
-// list 与 brandOptions 共用的关键字过滤入参（同一形状同一实例，不再各写一份）
-export const BrandListQuerySchema = z.object({
+// 关键字过滤入参（brandOptions 用；不分页，全量返回本地筛选——品牌量级小）
+export const BrandOptionsQuerySchema = z.object({
   keyword: searchKeyword(100),
 });
+
+export type BrandOptionsQuery = z.infer<typeof BrandOptionsQuerySchema>;
+
+// 品牌列表：管理页分页（page/pageSize 默认 1/20、上限 100），关键字过滤口径同上
+export const BrandListQuerySchema = BrandOptionsQuerySchema.extend(PageQuerySchema.shape);
 
 export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 
@@ -66,9 +79,12 @@ export const BrandSaveSchema = z.object({
 export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;
 
 // 编辑入参：在新建基础上加 id 与 status（status 缺省 = 不改动）
+// version 必填（乐观锁）：调用方须回传列表/详情拿到的当前版本，服务端 CAS 比对，
+// 版本不一致即拒（PRODUCT_BRAND_VERSION_CONFLICT），避免并发丢失更新
 export const BrandUpdateSchema = BrandSaveSchema.extend({
   id: z.number().int(),
   status: brandStatusSchema.optional(),
+  version: z.number().int(),
 });
 
 export type BrandUpdateDto = z.infer<typeof BrandUpdateSchema>;
@@ -93,7 +109,7 @@ export type BrandEnsureResult = z.infer<typeof BrandEnsureResultSchema>;
 export const brandContracts = {
   brandList: defineEndpoint('POST', '/product/brand/list', {
     body: BrandListQuerySchema,
-    response: z.object({ list: z.array(BrandDtoSchema) }),
+    response: PageResultSchema(BrandDtoSchema),
   }),
   brandCreate: defineEndpoint('POST', '/product/brand/create', {
     body: BrandSaveSchema,
@@ -111,7 +127,7 @@ export const brandContracts = {
    *  返回全量（含停用，item 带 status）——停用品牌由前端灰显过滤，
    *  保证编辑"已挂停用品牌"的商品时选项不缺失、表单不被误清 */
   brandOptions: defineEndpoint('POST', '/product/brand/options', {
-    body: BrandListQuerySchema,
+    body: BrandOptionsQuerySchema,
     response: z.object({
       list: z.array(BrandDtoSchema.pick({ id: true, name: true, status: true })),
     }),
