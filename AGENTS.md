@@ -101,7 +101,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 104/116 zod 两条：refine 前道失败不短路 → `dec()` 等会抛的判定裸进 refine 会把 VALIDATION_FAILED 炸成 500（catch 兜 false；**zod 4.5.4 的 safeParse 不吞 refine 抛错**，管道另需 try/catch 兜，坑 121）；数组入参只写 `.min(1)` 等于把体量交给 2MB body 与 DB 超时裁决（几千行撞 45s 整单回滚）→ 每个 `z.array` 必须有 `.max()`，走 `ORDER_ITEMS_MAX`/`STOCKTAKE_SAVE_MAX`
 - 98 手写迁移建完表必须**反向补 schema 模型**（schema 是声明式目标态，库里多出来的对象 `migrate dev` 会 DROP）→ 用 `migrate diff --from-config-datasource --to-schema` 验漂移为 0；残留的 trgm DROP 是坑 61 已知误报
 - 97 备份「魔数对」≠「能恢复」：`pnpm drill:backup` 真恢复一次（行数+金额合计逐项比对+对账十式），建议每月跑；Node 里重定向用 `openSync` fd 传 stdio，别用 bash -c（Windows WSL relay）/cmd /c（盘符路径报错）
-- 96 「本地能跑」≠「能部署」：client/Dockerfile 曾整个缺失 + 漏 tsconfig.base.json + 漏 prisma generate + .dockerignore 误排 generated → 生产镜像从未构建成功。`pnpm check:deploy`（13 项断言）挂 lint + CI 跑两个 docker build
+- 96/127 「本地能跑」≠「能部署」：client/Dockerfile 曾整个缺失 + 漏 tsconfig.base.json + 漏 prisma generate + .dockerignore 误排 generated → 生产镜像从未构建成功。`pnpm check:deploy`（13 项断言）挂 lint + CI 跑两个 docker build。**另一面同理：排除规则要拿产物核实**——`tsconfig.build.json` 只排 `*.spec.ts` 而全仓测试叫 `*.test.ts`，36 个单测被编进 dist 却处处"绿" → exclude 两个后缀都列，判据是 `find dist -name "*.test.js"` 为 0 且测试源仍 36
 - 95 页面禁浮点金额算术（`Number(x).toFixed(2)` / `Math.round(n*100)/100`）：落库有服务端重算所以一直对，但预览与单据差一分 → 一律走 utils/money，check-design-tokens 规则十一自动拦
 - 94 同一业务规则写两份必漂移（前端镜像层 vs 内核）：抄时一致≠以后一致 → 加跨包随机对拍测试锁"该一致处一致"，并单独锁有意的宽松差异；`instanceof` 判 Decimal 实例在各 clone 间恒真，已两处改 constructor
 - 93 对账脚本禁用 psql 退出码判定（查询成功即 0，差异是结果不是错误）→ 判定写在生成 SQL 的 DO 块里 `RAISE EXCEPTION`；恒等式只定义一处（CHECKS → emit → check 防漂移），检查器不能有两份手写

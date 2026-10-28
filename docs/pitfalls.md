@@ -499,6 +499,14 @@
 
 ## 后端与工程
 
+**127 `tsconfig.build.json` 只排除 `*.spec.ts` → 全仓 `.test.ts` 单测被编进 dist，生产镜像带测试代码（2026-10-28 目录收拢时发现）**
+
+- 症状：无声。`nest build` 成功、`node --test` 照样全绿，只有翻 `server/dist/` 才看见 `modules/product/item/product-data.test.js` 之类 36 个测试产物——部署镜像里躺着一整份测试代码（体积增大 + 泄漏内部分支逻辑），且测试里若 `import` 了只在测试环境存在的东西，生产启动才炸
+- 根因：`tsconfig.build.json` 的 `exclude` 写的是 `**/*.spec.ts`（Nest 脚手架默认惯例），而本仓测试命名约定是 `**/*.test.ts`（`package.json` 的 `test` glob 也是 `src/**/*.test.ts`）——两者不是一个后缀，exclude 一条都没命中。这个错位从项目初期就在，因为没人去看 dist
+- 处置：`server/tsconfig.build.json` 的 `exclude` 同时列 `**/*.spec.ts` 与 `**/*.test.ts`（保留 spec 那条，防未来有人按脚手架惯例写 spec）。**不要**反过来把测试文件改名 `.spec.ts` 去迁就配置——那会打穿 `test` glob、`eslint`、`tsconfig.include` 三处（同 testing.md 里 api-contracts 选 `src/tests/` 的理由）
+- 判据：`nest build` 后 `find dist -name "*.test.js" | wc -l` 应为 0 且 `find src -name "*.test.ts" | wc -l` 仍是 36（排除只影响编译，不影响测试源）；`node --test` 全绿不变；`node dist/main.js` 启动 + 路由注册不变。三条同时看，才排除"exclude 写宽了把业务文件也顺手排掉"的假绿
+- 教训：**构建产物的排除规则要拿实际产物核实，不能只看配置文件"看起来对"**。默认模板的后缀（`.spec.ts`）与本仓约定（`.test.ts`）不一致时，配置文法是合法的、编译是成功的、测试是绿的——唯一能暴露的观测点是"去 dist 里数一数"
+
 **126 域改名会撞上四处「名字已落库」的地方，其中三处编译器完全不管（2026-10-27 partner→customer）**
 
 - 症状：机械改名（文件/类/路径/枚举）全绿过后，仍有四种静默失效：① 老用户刷新后菜单/按钮全灰（DB `roles.permissions` 里还是旧权限码，而权限快照是登录时读 DB 的）；② 日志页模块列显示原始英文旧值、按新模块名也筛不出历史行；③ 开单客户下拉不再自动刷新（query 失效键写死旧域名，invalidate 打不中 → 陈旧数据而非报错）；④ 老用户设备上的页签能点开、能正常用，但切走再回来输入内容全丢（持久化签的 `cacheName` 还是改名前那个组件名，进不了 KeepAlive `:include`）
