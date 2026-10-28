@@ -6,12 +6,14 @@ import type {
   BrandEnsureResult,
   BrandListQuery,
   BrandSaveDto,
+  BrandUpdateDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { buildSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -34,8 +36,11 @@ export class MasterDataBrandService {
 
   async brandList(query: BrandListQuery) {
     const rows = await this.prisma.brand.findMany({
-      // 搜索忽略大小写：与查重口径一致（Chint 搜得到 chint）
-      where: query.keyword ? { name: { contains: query.keyword, mode: 'insensitive' } } : undefined,
+      // 搜索忽略大小写：与查重口径一致（Chint 搜得到 chint）。关键字转义 %/_/\\
+      // （否则输入一个 % 命中全部）；Prisma 的 contains 生成 ILIKE，反斜杠即默认转义符
+      where: query.keyword
+        ? { name: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' } }
+        : undefined,
       orderBy: { id: 'asc' },
       // 只取 DTO 用到的列（表里还有 creator_id/updated_at 等，全字段拉取纯属浪费）
       select: { id: true, name: true, status: true, remark: true, createdAt: true },
@@ -69,7 +74,7 @@ export class MasterDataBrandService {
     return this.toBrandDto(row);
   }
 
-  async brandUpdate(id: number, dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
+  async brandUpdate(id: number, dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
     await assertNameAvailable(this.prisma, 'brand', '品牌', dto.name, BigInt(id));
 
     // 品牌名是商品 search_text 的成分（5.4）：改名与全部引用商品的搜索重算必须在同一
@@ -181,8 +186,10 @@ export class MasterDataBrandService {
   // 不设 take 上限：录商品表单一次拉全量本地过滤，设上限会让排在后面的品牌选不到也搜不到
   async brandOptions(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
-      // 搜索忽略大小写：与 brandList/查重同一口径
-      where: keyword ? { name: { contains: keyword, mode: 'insensitive' } } : undefined,
+      // 搜索忽略大小写：与 brandList/查重同一口径，关键字同样转义 %/_/\\
+      where: keyword
+        ? { name: { contains: escapeLikePattern(keyword), mode: 'insensitive' } }
+        : undefined,
       orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true },
     });

@@ -27,6 +27,7 @@ import {
   NRadioGroup,
   NTag,
   type FormInst,
+  type FormRules,
 } from 'naive-ui';
 import { useMutation, useQueryClient, type UseQueryReturnType } from '@tanstack/vue-query';
 import {
@@ -117,6 +118,14 @@ const formModel = reactive<{ name: string; remark: string; status: ArchiveStatus
   status: statusValues.ENABLED,
 });
 
+// 名称校验：必填（全空白算空）+ 长度上限（与契约一致）。前端即时拦截，服务端 zod 仍兜底。
+const nameRules = computed<FormRules>(() => ({
+  name: [
+    { required: true, whitespace: true, message: `请输入${props.title}名称`, trigger: ['input', 'blur'] },
+    { max: props.nameMaxLength, message: `名称最长 ${props.nameMaxLength} 个字符`, trigger: ['input', 'blur'] },
+  ],
+}));
+
 const { data, isFetching } = props.useList(debouncedKeyword);
 
 // 打开编辑时灌入当前行（naive 无 initialValues 概念，模型直接赋值）
@@ -152,6 +161,7 @@ function setEditing(record: EditShape) {
 // 免去独立 toggle 端点；错误统一由拦截器 toast。remark 为 null 时原样传 null
 // （契约 nullable = 清空；此前转 undefined 在差量语义下等于"不改动"，只是碰巧效果相同）
 function toggleStatus(record: T) {
+  if (saving.value) return; // 防双击重复提交
   const r = record as unknown as MasterDataSavePayload;
   void saveAsync({
     id: r.id,
@@ -278,6 +288,7 @@ const actionColumns = computed<ProColumn[]>(() => {
             v-if="supportsStatus"
             text
             size="small"
+            :disabled="saving"
             :type="asRow(row).status === statusValues.DISABLED ? 'primary' : 'error'"
             @click="toggleStatus(asRow(row) as unknown as T)"
           >
@@ -307,6 +318,7 @@ const actionColumns = computed<ProColumn[]>(() => {
       <n-form
         ref="formRef"
         :model="formModel"
+        :rules="nameRules"
         label-placement="left"
         :label-width="60"
         :show-require-mark="false"

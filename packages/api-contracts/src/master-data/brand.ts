@@ -30,7 +30,7 @@ const brandNameSchema = nameField('品牌', 50);
 // ---------------- DTO（读） ----------------
 
 export const BrandDtoSchema = z.object({
-  id: z.number(),
+  id: z.number().int(),
   name: z.string(),
   status: brandStatusSchema,
   remark: z.string().nullable(),
@@ -53,10 +53,10 @@ export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 
 // ---------------- 保存 ----------------
 
+// 新建入参：不含 status——新建恒为启用（停用/启用走编辑或行内开关），
+// 契约上不接受 status，避免"传了停用却建成启用"的静默不一致（2026-10-28）。
 export const BrandSaveSchema = z.object({
   name: brandNameSchema,
-  /** 仅编辑有效（undefined = 不改动）；新建恒为启用 */
-  status: brandStatusSchema.optional(),
   // 差量语义（api.md）：undefined = 不改动，显式 null = 清空。此前是 z.string().max(200)
   // .optional()，收不了 null，客户端把"清空备注"发成 undefined 就变成"不改动"——
   // 备注一旦填过就再也删不掉。nullableTextField 同时补上剥不可见字符与 trim
@@ -65,7 +65,11 @@ export const BrandSaveSchema = z.object({
 
 export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;
 
-export const BrandUpdateSchema = BrandSaveSchema.extend({ id: z.number().int() });
+// 编辑入参：在新建基础上加 id 与 status（status 缺省 = 不改动）
+export const BrandUpdateSchema = BrandSaveSchema.extend({
+  id: z.number().int(),
+  status: brandStatusSchema.optional(),
+});
 
 export type BrandUpdateDto = z.infer<typeof BrandUpdateSchema>;
 
