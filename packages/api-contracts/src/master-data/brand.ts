@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
-import { nameField, nullableTextField, searchKeyword } from '../core/text-field.js';
+import { nameField, nullableTextAreaField, searchKeyword } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）
@@ -59,8 +59,8 @@ export const BrandSaveSchema = z.object({
   name: brandNameSchema,
   // 差量语义（api.md）：undefined = 不改动，显式 null = 清空。此前是 z.string().max(200)
   // .optional()，收不了 null，客户端把"清空备注"发成 undefined 就变成"不改动"——
-  // 备注一旦填过就再也删不掉。nullableTextField 同时补上剥不可见字符与 trim
-  remark: nullableTextField('备注', 200).optional(),
+  // 备注一旦填过就再也删不掉。nullableTextAreaField 同时补上剥不可见字符与 trim，并保留换行
+  remark: nullableTextAreaField('备注', 200).optional(),
 });
 
 export type BrandSaveDto = z.infer<typeof BrandSaveSchema>;

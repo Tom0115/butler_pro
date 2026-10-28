@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {
   nameField,
   nameMatchKey,
+  normalizeMultiline,
+  nullableTextAreaField,
   nullableTextField,
   searchKeyword,
   stripInvisible,
@@ -76,4 +78,32 @@ test('长度边界：50 个汉字过、51 拒；文案含 label', () => {
   const bad = brandName.safeParse('');
   assert.equal(bad.success, false);
   assert.ok(bad.success === false && bad.error.issues[0].message.includes('品牌'));
+});
+
+// 备注等 textarea 多行域（2026-10-28）：nullableTextField 会把 \n 一起剥掉，
+// 导致用户敲的回车全丢；nullableTextAreaField 必须保留正文换行。
+test('nullableTextAreaField：保留正文换行（textarea 域），CRLF/CR 统一为 LF', () => {
+  const remark = nullableTextAreaField('备注', 200);
+  assert.equal(remark.parse('第一行\n第二行'), '第一行\n第二行');
+  assert.equal(remark.parse('第一行\r\n第二行\r第三行'), '第一行\n第二行\n第三行');
+});
+
+test('nullableTextAreaField：其余不可见字符照剥、首尾换行与空白 trim、空→null', () => {
+  const remark = nullableTextAreaField('备注', 200);
+  assert.equal(remark.parse('\n  内容\u200B\u0000\t仍保留  \n'), '内容仍保留');
+  assert.equal(remark.parse('\n\n  \n'), null);
+  assert.equal(remark.parse(''), null);
+  assert.equal(remark.parse(null), null);
+});
+
+test('nullableTextAreaField：长度上限按字符计（含换行），超长给中文文案', () => {
+  const remark = nullableTextAreaField('备注', 10);
+  assert.equal(remark.safeParse('一二三四五\n六七八九').success, true);
+  const bad = remark.safeParse('x'.repeat(11));
+  assert.ok(bad.success === false && bad.error.issues[0].message === '备注最长 10 个字符');
+});
+
+test('normalizeMultiline：非字符串入参归一空串（沿用 stripInvisible 的防 500 语义）', () => {
+  assert.equal(normalizeMultiline(undefined), '');
+  assert.equal(normalizeMultiline(123 as unknown), '');
 });

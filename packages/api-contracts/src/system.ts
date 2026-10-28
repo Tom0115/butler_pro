@@ -3,7 +3,7 @@ import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoi
 import { dateString, refineDateWindow } from './core/date-field.js';
 import { newPasswordSchema } from './core/password-policy.js';
 import { USER_STATUS } from './core/constants.js';
-import { nameField, nullableTextField, stripInvisible } from './core/text-field.js';
+import { nameField, nullableTextAreaField, stripInvisible } from './core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 系统管理契约：用户管理 + 操作日志（权限码 system.user）
@@ -47,7 +47,7 @@ export const UserCreateSchema = z.object({
   name: nameField('用户', 50),
   password: newPasswordSchema,
   roleId: z.number().int(),
-  remark: nullableTextField('备注', 200).optional(),
+  remark: nullableTextAreaField('备注', 200).optional(),
 });
 
 export type UserCreateDto = z.infer<typeof UserCreateSchema>;
@@ -56,7 +56,7 @@ export const UserUpdateSchema = z.object({
   id: z.number().int(),
   name: nameField('用户', 50),
   roleId: z.number().int(),
-  remark: nullableTextField('备注', 200).optional(),
+  remark: nullableTextAreaField('备注', 200).optional(),
 });
 
 export type UserUpdateDto = z.infer<typeof UserUpdateSchema>;

@@ -43,10 +43,33 @@ export function nameField(label: string, max: number) {
 // 可空短文本卫生（规格等「可空 + 非名称」域）：剥不可见字符 + trim + 长度护栏，
 // 剥完为空归一 null。与 nameField 共用 stripInvisible 单源，差别仅在可空与文案；
 // 调用方按差量/全量语义自行包 .default(null) / .optional()
+// 注意：stripInvisible 会连换行/制表一起剥——单行输入（n-input 默认）用本工厂没问题；
+// 备注这类 textarea 多行域必须用下面的 nullableTextAreaField，否则换行被静默抹掉。
 export function nullableTextField(label: string, max: number) {
   return z
     .string()
     .transform((s) => stripInvisible(s).trim())
+    .pipe(z.string().max(max, `${label}最长 ${max} 个字符`))
+    .transform((s) => s || null)
+    .nullable();
+}
+
+// 多行文本保留换行的净化内核：先把 CRLF / 单独 CR 统一成 LF，再剥除「除 LF 外」的
+// 控制符与零宽族（emoji/符号/各国文字照旧保留）。拆开导出便于测试与比对侧复用。
+const MULTILINE_INVISIBLE_RE =
+  /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
+
+export function normalizeMultiline(s: unknown): string {
+  return typeof s === 'string' ? s.replace(/\r\n?/g, '\n').replace(MULTILINE_INVISIBLE_RE, '') : '';
+}
+
+// 可空多行文本卫生（备注等 textarea 域，2026-10-28）：与 nullableTextField 同构，
+// 唯一差别是保留 \n（换行）——textarea 里用户敲的回车不能被当不可见字符抹掉。
+// trim 只去掉首尾空白/换行，正文内部换行原样保留；空串归一 null。
+export function nullableTextAreaField(label: string, max: number) {
+  return z
+    .string()
+    .transform((s) => normalizeMultiline(s).trim())
     .pipe(z.string().max(max, `${label}最长 ${max} 个字符`))
     .transform((s) => s || null)
     .nullable();

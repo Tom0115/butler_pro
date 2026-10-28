@@ -10,7 +10,7 @@ import {
 } from '../core/money.js';
 import { settlementSchema } from '../fund/settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
-import { nameField, nullableTextField, searchKeyword } from '../core/text-field.js';
+import { nameField, nullableTextAreaField, nullableTextField, searchKeyword } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）
@@ -199,7 +199,7 @@ export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;
 export const SalesCreateSchema = z.object({
   customerId: z.number().int().nullable().default(null), // null = 散客
   saleDate: dateString,
-  remark: nullableTextField('备注', 500).default(null),
+  remark: nullableTextAreaField('备注', 500).default(null),
   items: z
     .array(SalesItemInputSchema)
     .min(1, '至少一条销售明细')
@@ -243,7 +243,7 @@ export const SaleHoldSaveSchema = z.object({
   name: nameField('挂单', 60),
   customerId: z.number().int().nullable().default(null),
   saleDate: dateString,
-  remark: nullableTextField('备注', 500).default(null),
+  remark: nullableTextAreaField('备注', 500).default(null),
   items: z
     .array(SaleHoldItemSchema)
     .min(1, '至少一条销售明细')
@@ -276,7 +276,7 @@ export const SalesUpdateSchema = z.object({
   id: z.number().int(),
   customerId: z.number().int().nullable().default(null),
   saleDate: dateString,
-  remark: nullableTextField('备注', 500).optional(),
+  remark: nullableTextAreaField('备注', 500).optional(),
   items: z
     .array(SalesItemInputSchema)
     .min(1, '至少一条销售明细')

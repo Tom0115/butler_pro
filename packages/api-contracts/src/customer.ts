@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
 import { signedMoneyDtoSchema } from './core/money.js';
-import { nameField, nullableTextField, searchKeyword } from './core/text-field.js';
+import { nameField, nullableTextAreaField, nullableTextField, searchKeyword } from './core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 客户（REQUIREMENTS 3.1 / 5.7）：
@@ -98,7 +98,7 @@ export const CustomerSaveSchema = z.object({
   taxNo: nullableTextField('税号', 50).default(null),
   bankName: nullableTextField('开户行', 100).default(null),
   bankAccount: nullableTextField('银行账号', 50).default(null),
-  remark: nullableTextField('备注', 200).default(null),
+  remark: nullableTextAreaField('备注', 200).default(null),
   /** 仅编辑有效（undefined = 不改动，启停走列表行内开关）；新建恒为启用 */
   status: customerStatusSchema.optional(),
 });

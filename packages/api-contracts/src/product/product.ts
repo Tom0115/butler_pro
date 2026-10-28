@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
-import { nameField, nullableTextField, searchKeyword, stripInvisible } from '../core/text-field.js';
+import { nameField, nullableTextAreaField, nullableTextField, searchKeyword, stripInvisible } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -163,7 +163,7 @@ const ProductSaveBaseSchema = z.object({
   minStock: moneySchema('库存下限须为数字').nullable().default(null),
   maxStock: moneySchema('库存上限须为数字').nullable().default(null),
   status: productStatusSchema.default(PRODUCT_STATUS.ENABLED),
-  remark: nullableTextField('备注', 500).default(null),
+  remark: nullableTextAreaField('备注', 500).default(null),
   /** 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略 */
   initialQty: moneySchema('期初库存须为数字').optional(),
 });
@@ -206,7 +206,7 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     minStock: moneySchema('库存下限须为数字').nullable().optional(),
     maxStock: moneySchema('库存上限须为数字').nullable().optional(),
     status: productStatusSchema.optional(),
-    remark: nullableTextField('备注', 500).optional(),
+    remark: nullableTextAreaField('备注', 500).optional(),
     /** 编辑时查重弹窗确认后重发（2026-10-25，与新建 confirmed 同款逃生口），缺省 false */
     confirmed: z.boolean().default(false),
   })

@@ -10,7 +10,7 @@ import {
 } from '../core/money.js';
 import { settlementSchema } from '../fund/settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
-import { nullableTextField, searchKeyword } from '../core/text-field.js';
+import { nullableTextAreaField, nullableTextField, searchKeyword } from '../core/text-field.js';
 // 退货单的 id 形态与销售单一致（都是 { id } 信封），复用而不复制——两处各定义一份
 // 会在某天只改一处时静默漂移（铁律 94）。方向单一，不构成循环。
 import { SalesIdSchema } from './sales.js';
@@ -140,7 +140,7 @@ export const SaleReturnCreateSchema = z.object({
   customerId: z.number().int().nullable().default(null), // 散客退货可为空
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */
   returnDate: dateString,
-  remark: nullableTextField('备注', 500).default(null),
+  remark: nullableTextAreaField('备注', 500).default(null),
   items: z
     .array(SaleReturnItemInputSchema)
     .min(1, '至少一条退货明细')
@@ -169,7 +169,7 @@ export const SaleReturnUpdateSchema = z.object({
   customerId: z.number().int().nullable().default(null),
   /** 退货日期（业务日期，可补录） */
   returnDate: dateString,
-  remark: nullableTextField('备注', 500).optional(),
+  remark: nullableTextAreaField('备注', 500).optional(),
   items: z
     .array(SaleReturnItemInputSchema)
     .min(1, '至少一条退货明细')
