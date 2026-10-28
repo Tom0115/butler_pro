@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { InventoryService } from './inventory.service.js';
-import { StocktakeService } from './stocktake.service.js';
-import { InventoryAdjustService } from './inventory-adjust.service.js';
+import { InventoryService } from './stock/inventory.service.js';
+import { StocktakeService } from './stocktake/stocktake.service.js';
+import { InventoryAdjustService } from './stock/inventory-adjust.service.js';
 import { InventoryController } from './inventory.controller.js';
 import { SystemModule } from '../system/system.module.js';
 

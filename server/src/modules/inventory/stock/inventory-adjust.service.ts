@@ -6,12 +6,12 @@ import {
   LOG_MODULES,
 } from '@butler/api-contracts';
 import type { InventoryAdjustCreateDto } from '@butler/api-contracts';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from './inventory.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { OperationLogService } from '../system/operation-log.service.js';
-import { dec } from '../../common/utils/money.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { OperationLogService } from '../../system/operation-log.service.js';
+import { dec } from '../../../common/utils/money.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
 /**
  * 报损报溢（REQUIREMENTS 3.3 库存调整）：管理员手工 ± 数量 + 原因（破损/过期/赠品/失窃）

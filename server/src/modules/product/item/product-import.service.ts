@@ -10,7 +10,7 @@ import {
 } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/inventory.service.js';
+import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
 import { disabledMessage, findCatalogByName, type CatalogRow } from '../catalog/catalog-name.js';

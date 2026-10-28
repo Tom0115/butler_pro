@@ -2,8 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
 import { StocktakeService } from './stocktake.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { dec } from '../../common/utils/money.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { dec } from '../../../common/utils/money.js';
 
 /**
  * 盘点服务的批量实现单测（2026-10-27 重写后的接线锁）。

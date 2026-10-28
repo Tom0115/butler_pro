@@ -24,9 +24,9 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { InventoryService } from './inventory.service.js';
-import { StocktakeService } from './stocktake.service.js';
-import { InventoryAdjustService } from './inventory-adjust.service.js';
+import { InventoryService } from './stock/inventory.service.js';
+import { StocktakeService } from './stocktake/stocktake.service.js';
+import { InventoryAdjustService } from './stock/inventory-adjust.service.js';
 
 /**
  * 库存端点（3.3）：流水/预警查看 = inventory.view；

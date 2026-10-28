@@ -14,7 +14,7 @@ import type {
   SalesUpdateDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/inventory.service.js';
+import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { nextOrderNo } from '../../../common/utils/order-no.js';

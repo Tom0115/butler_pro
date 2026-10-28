@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { BRAND_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductCreateDto, ProductDto, ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/inventory.service.js';
+import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { dec, moneyText } from '../../../common/utils/money.js';

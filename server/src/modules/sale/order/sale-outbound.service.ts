@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { InventoryService } from '../../inventory/inventory.service.js';
+import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { neg } from '../../../common/utils/money.js';
 
 /**

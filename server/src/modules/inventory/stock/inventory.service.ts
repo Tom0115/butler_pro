@@ -2,14 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES } from '@butler/api-contracts';
 import type { InventoryBizType, StockListQuery } from '@butler/api-contracts';
 import type Decimal from 'decimal.js';
-import { Prisma } from '../../generated/prisma-client/client.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { formatDateTime } from '../../common/utils/date.js';
-import { add, dec, moneyText, qtyText, type DecInput } from '../../common/utils/money.js';
-import { collectDescendantIds } from '../../common/utils/category-descendants.js';
-import { splitKeywords } from '../../common/utils/search-text.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { formatDateTime } from '../../../common/utils/date.js';
+import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
+import { collectDescendantIds } from '../../../common/utils/category-descendants.js';
+import { splitKeywords } from '../../../common/utils/search-text.js';
 // 跨模块纯函数引用（无 DI 依赖）：库存关键词检索与商品列表共用同一颗排序引擎
-import { relevanceOrderSql } from '../product/item/product-search-rank.js';
+import { relevanceOrderSql } from '../../product/item/product-search-rank.js';
 
 /**
  * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：

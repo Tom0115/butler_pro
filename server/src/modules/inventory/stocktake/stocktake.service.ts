@@ -14,18 +14,18 @@ import type {
   StocktakeCreateDto,
   StocktakeSaveActualDto,
 } from '@butler/api-contracts';
-import { Prisma } from '../../generated/prisma-client/client.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { InventoryService } from '../inventory/inventory.service.js';
-import { BizException } from '../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../common/prisma/guard-db.js';
-import { collectDescendantIds } from '../../common/utils/category-descendants.js';
-import { nextOrderNo } from '../../common/utils/order-no.js';
-import { formatDateTime } from '../../common/utils/date.js';
-import { instantDayWindow } from '../../common/utils/date-window.js';
-import { sub, qtyText } from '../../common/utils/money.js';
-import { OperationLogService } from '../system/operation-log.service.js';
-import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { InventoryService } from '../stock/inventory.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { guardDb } from '../../../common/prisma/guard-db.js';
+import { collectDescendantIds } from '../../../common/utils/category-descendants.js';
+import { nextOrderNo } from '../../../common/utils/order-no.js';
+import { formatDateTime } from '../../../common/utils/date.js';
+import { instantDayWindow } from '../../../common/utils/date-window.js';
+import { sub, qtyText } from '../../../common/utils/money.js';
+import { OperationLogService } from '../../system/operation-log.service.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import type { StocktakeListQuery } from '@butler/api-contracts';
 
 /**
