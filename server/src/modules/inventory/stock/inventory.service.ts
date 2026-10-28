@@ -467,15 +467,11 @@ export class InventoryService {
    *  biz_id 多态串单）：
    *  biz_id 是多态引用（无 FK relation），**归属靠 biz_type 单值化**——销售出库/销售冲正 →
    *  销售单（连带客户）；退货/退货冲正 → 退货单；进货入库/进货冲正 → 进货单；盘点 → 盘点单；
-   *  期初/调整无单据。本页一次分组五查询，无 N+1。
-   *
-   *  历史兜底：存量裸 `reverse` 的 biz_id 语义已无法区分（当初没记来源），只能按 remark
-   *  （三种冲正文案稳定）反推归属，推不出就返回 null（宁可不显示单号，也不显示错单号）。 */
-  private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null; remark?: string | null }>) {
+   *  期初/调整无单据。本页一次分组四查询，无 N+1。 */
+  private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null }>) {
     const saleTypes = ['sale_out', 'reverse_sale'];
     const returnTypes = ['sale_return', 'reverse_return'];
     const purchaseTypes = ['purchase_in', 'reverse_purchase'];
-    const legacy = rows.filter((r) => r.bizType === 'reverse' && r.bizId != null);
 
     const saleIds = rows
       .filter((r) => saleTypes.includes(r.bizType) && r.bizId != null)
@@ -511,45 +507,11 @@ export class InventoryService {
         : [],
     ]);
 
-    // 存量 reverse 的归属反推（按 remark → 目标表 ID 集），与上面四组一起批量查
-    const legacyBy = (kw: string) => legacy.filter((r) => (r.remark ?? '').includes(kw)).map((r) => r.bizId!);
-    const legacySaleIds = legacyBy('销售单');
-    const legacyReturnIds = legacyBy('退货');
-    const legacyPurchaseIds = legacyBy('进货单');
-    const [legacySales, legacyReturns, legacyPurchases] = await Promise.all([
-      legacySaleIds.length
-        ? this.prisma.salesOrder.findMany({
-            where: { id: { in: legacySaleIds } },
-            select: { id: true, orderNo: true, customer: { select: { name: true } } },
-          })
-        : [],
-      legacyReturnIds.length
-        ? this.prisma.saleReturnOrder.findMany({
-            where: { id: { in: legacyReturnIds } },
-            select: { id: true, returnNo: true, customer: { select: { name: true } } },
-          })
-        : [],
-      legacyPurchaseIds.length
-        ? this.prisma.purchaseOrder.findMany({
-            where: { id: { in: legacyPurchaseIds } },
-            select: { id: true, orderNo: true },
-          })
-        : [],
-    ]);
-
-    const merge = <T extends { id: bigint }>(...lists: T[][]) =>
-      new Map(lists.flat().map((x) => [String(x.id), x]));
     return {
-      // 注意：存量裸 reverse **不能**与 sale_out 共用这张 map——它的 biz_id 与销售单 id
-      // 空间重叠，混用会让「退货冲正」显示成同号销售单（实测 XS20261011-0001）。
-      // 所以裸 reverse 单独一张表，只由 remark 反推填充；反推不到就是查不到 → 单号留空。
       sales: new Map(sales.map((s) => [String(s.id), s])),
       returns: new Map(returns.map((r) => [String(r.id), r])),
       stocktakings: new Map(stocktakings.map((s) => [String(s.id), s])),
       purchases: new Map(purchases.map((p) => [String(p.id), p])),
-      legacySales: merge(legacySales),
-      legacyReturns: merge(legacyReturns),
-      legacyPurchases: merge(legacyPurchases),
     };
   }
 
@@ -562,35 +524,22 @@ export class InventoryService {
       returns: Map<string, { returnNo: string; customer: { name: string } | null }>;
       stocktakings: Map<string, { stocktakeNo: string }>;
       purchases: Map<string, { orderNo: string }>;
-      // 存量裸 reverse 专用：按 remark 反推出的归属（与上面四张表严格隔离）
-      legacySales: Map<string, { orderNo: string; customer: { name: string } | null }>;
-      legacyReturns: Map<string, { returnNo: string; customer: { name: string } | null }>;
-      legacyPurchases: Map<string, { orderNo: string }>;
     },
   ) {
     // 归属按 biz_type 单值化（2026-10-22 审计）。
-    // 存量裸 reverse：先按 remark 反推（销售/退货/进货各查各表），推不出就 null——
-    // 宁可空着，也绝不跨表回退（跨表必然在 id 撞车时显示错单号）。
-    const legacy = r.bizType === 'reverse' && r.bizId != null ? String(r.bizId) : null;
     const sale =
       r.bizId != null && ['sale_out', 'reverse_sale'].includes(r.bizType)
         ? sourceDocs.sales.get(String(r.bizId))
-        : legacy != null
-          ? sourceDocs.legacySales.get(legacy)
-          : undefined;
+        : undefined;
     const returnOrder =
       r.bizId != null && ['sale_return', 'reverse_return'].includes(r.bizType)
         ? sourceDocs.returns.get(String(r.bizId))
-        : legacy != null
-          ? sourceDocs.legacyReturns.get(legacy)
-          : undefined;
+        : undefined;
     const stocktake = r.bizType === 'stocktake' && r.bizId != null ? sourceDocs.stocktakings.get(String(r.bizId)) : undefined;
     const purchase =
       r.bizId != null && ['purchase_in', 'reverse_purchase'].includes(r.bizType)
         ? sourceDocs.purchases.get(String(r.bizId))
-        : legacy != null
-          ? sourceDocs.legacyPurchases.get(legacy)
-          : undefined;
+        : undefined;
     return {
       id: Number(r.id),
       productCode: r.product.code,

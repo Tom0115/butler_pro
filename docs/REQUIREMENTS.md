@@ -334,7 +334,7 @@
 | product_id | bigint FK | 商品 |
 | change_qty | decimal(12,2) | 变动数量（＋入 / －出） |
 | after_qty | decimal(12,2) | 变动后结存 |
-| biz_type | varchar(20) | init 期初 / purchase_in 采购入库 / sale_out 销售出库 / sale_return 销售退回 / stocktake 盘点 / adjust 调整 / reverse 冲正（purchase_return、exchange 不存在——常量未保留） |
+| biz_type | varchar(20) | init 期初 / purchase_in 采购入库 / sale_out 销售出库 / sale_return 销售退回 / stocktake 盘点 / adjust 调整 / reverse_sale 冲正·销售 / reverse_purchase 冲正·进货 / reverse_return 冲正·退货（purchase_return、exchange 不存在——常量未保留；历史裸 reverse 已于 2026-10-28 移除） |
 | biz_id | bigint | 来源单据 id（流水页可点击跳转原单） |
 | operator_id | bigint FK | 操作人 |
 | remark | varchar(200) 可空 | 说明（如"月末盘点盘亏 2"） |

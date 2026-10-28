@@ -130,7 +130,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
 |---|---|---|---|---|
-| 3-5 | `inventory_records_biz_type_check` CHECK(biz_type ∈ init/purchase_in/sale_out/sale_return/stocktake/adjust/reverse_sale/reverse_purchase/reverse_return/reverse) | check | Prisma schema 无 CHECK 语法 | 库存流水 biz_type 可被写入任意脏值（拼写不一致），报表按类型分组漏算、单号跳转分派失败 |
+| 3-5 | `inventory_records_biz_type_check` CHECK(biz_type ∈ init/purchase_in/sale_out/sale_return/stocktake/adjust/reverse_sale/reverse_purchase/reverse_return) | check | Prisma schema 无 CHECK 语法 | 库存流水 biz_type 可被写入任意脏值（拼写不一致），报表按类型分组漏算、单号跳转分派失败 |
 
 ---
 
