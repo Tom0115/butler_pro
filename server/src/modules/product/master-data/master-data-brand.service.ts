@@ -15,18 +15,18 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { buildSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { assertNameAvailable, disabledMessage, findCatalogByName } from './catalog-name.js';
+import { assertNameAvailable, disabledMessage, findMasterDataByName } from './master-data-name.js';
 import { productSearchTextUpdate } from '../brand/brand-rescore.js';
 import { splitAliasColumn } from '../item/product-data.js';
 
 /**
- * 品牌档案（2026-10-24 从 catalog.service 拆出）：CRUD + 录表单选项 + 联想随手建。
- * 忽略大小写的名匹配统一走 catalog-name.ts 原语（与单位预检/商品导入解析同一份实现）。
+ * 品牌档案（2026-10-24 从 master-data.service 拆出）：CRUD + 录表单选项 + 联想随手建。
+ * 忽略大小写的名匹配统一走 master-data-name.ts 原语（与单位预检/商品导入解析同一份实现）。
  * 业务不变式由 e2e brand-rules 看守（改名联动 searchText 重算 / 快照冻结 / 停用引用
  * 语义 / 删除双防线 / ensure 幂等）。
  */
 @Injectable()
-export class CatalogBrandService {
+export class MasterDataBrandService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
@@ -199,7 +199,7 @@ export class CatalogBrandService {
 
   // 品牌联想随手建：已存在直接返回，不存在则新建并记日志（3.1）。查找忽略大小写防变体重档
   async brandEnsure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
-    const existing = await findCatalogByName(this.prisma, 'brand', dto.name);
+    const existing = await findMasterDataByName(this.prisma, 'brand', dto.name);
     if (existing) {
       this.assertBrandEnabled(existing);
       return { id: Number(existing.id), name: existing.name, created: false };
@@ -223,7 +223,7 @@ export class CatalogBrandService {
       // 并发窗口内另一请求先建：P2002 → 回读已有行（唯一性仍由 DB 唯一索引兜底）。
       // 回读后同样复检停用——极小竞态下也不能把停用品牌挂到新商品上
       if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
-        const row = await findCatalogByName(this.prisma, 'brand', dto.name);
+        const row = await findMasterDataByName(this.prisma, 'brand', dto.name);
         if (row) {
           this.assertBrandEnabled(row);
           return { id: Number(row.id), name: row.name, created: false };
@@ -234,7 +234,7 @@ export class CatalogBrandService {
   }
 
   // 停用品牌不得作新引用（e2e brand-rules 看守）：ensure 主路径与 P2002 回读竞态窗口
-  // 共用同一判定与文案，防两处漂移出不同语义；文案单源在 catalog-name.ts 的 disabledMessage
+  // 共用同一判定与文案，防两处漂移出不同语义；文案单源在 master-data-name.ts 的 disabledMessage
   private assertBrandEnabled(row: { name: string; status: string }) {
     if (row.status === BRAND_STATUS.DISABLED) {
       throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', row.name));

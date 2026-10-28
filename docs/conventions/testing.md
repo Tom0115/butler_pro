@@ -39,7 +39,7 @@
 - **嵌套第二轮**：带明细数组的端点（销售/挂单/退货/进货/盘点，当前 8 个）额外验证明细错误路径保留了下标（`items.0.qty`）——被拍平成 `qty` 时校验仍会拒，但前端格子标红会落到整行，是独立故障。
 - **白名单**：`{}` 就合法的端点在探针里登记原因（当前仅 `reportContracts.dashboard`）；探针会反向自检"白名单声称允许空 body 的 schema 真的接受 `{}`"，过期条目直接红；条数有上限（10）逼人解释。
 - **阈值防退化**：枚举数 < 88、实际探测 < 85、嵌套 < 8 一律失败——枚举逻辑坏掉时不允许以"零用例"形式通过。
-- **验收标准（一句话）**：把任意一个 controller 的 `ZodValidationPipe` 删掉，`pnpm gate` 必须红。实测把 `catalog-brand.controller.ts` 的 `@Body(new ZodValidationPipe(BrandSaveSchema))` 改成 `@Body()`，探针报 `brandContracts.brandCreate … HTTP 500`。
+- **验收标准（一句话）**：把任意一个 controller 的 `ZodValidationPipe` 删掉，`pnpm gate` 必须红。实测把 `master-data.controller.ts` 的 `@Body(new ZodValidationPipe(BrandSaveSchema))` 改成 `@Body()`，探针报 `brandContracts.brandCreate … HTTP 500`。
 - **实现注意**：探针要在进程内启动 Nest 取真 DI，而 `tsx`/esbuild **不写 `emitDecoratorMetadata`** → 必须 `nest build` 后 import `dist/`（脚本内 `probe:validation = nest build && node --import tsx …`）；其它直连 DB 的探针无此约束。
 
 

@@ -3,7 +3,7 @@
 // 包内模块（含子文件夹 index）之间从具体文件导入、禁止从任何 index 导入（api.md 防循环导入）。
 // 目录约定（2026-10-27）：core/ 放跨域公共原语（endpoint/date-field/errors/validation/
 // text-field/money/constants/permissions/password-policy/zod-locale），域文件放 src 根与子文件夹；
-// 多子实体或超 300 行的域升级为文件夹（catalog/ product/，见 api.md）。
+// 多子实体或超 300 行的域升级为文件夹（master-data/ product/，见 api.md）。
 // core/ 故意没有 index.ts——里面没有需要合并的契约对象，转发一行一个文件更直白。
 // ---------------------------------------------------------------------------
 
@@ -33,7 +33,7 @@ export * from './core/text-field.js';
 // —— 业务域契约 ——
 export * from './auth.js';
 export * from './system.js';
-export * from './catalog/index.js';
+export * from './master-data/index.js';
 export * from './product/index.js';
 export * from './customer.js';
 export * from './sales/index.js';

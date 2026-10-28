@@ -13,7 +13,7 @@ import {
   NTooltip,
 } from 'naive-ui';
 import { useQueryClient } from '@tanstack/vue-query';
-import { catalogApi } from '@/api/catalog';
+import { masterDataApi } from '@/api/master-data';
 import { dialog } from '@/api/toast';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
@@ -103,14 +103,14 @@ const unitName = computed(
 );
 
 async function createBrand(name: string) {
-  const r = await catalogApi.brandEnsure({ name });
-  // 品牌/单位查询统一挂 ['catalog', <域>] 前缀（见 use-product-form），失效域前缀即可全刷
-  void queryClient.invalidateQueries({ queryKey: ['catalog', 'brand'] });
+  const r = await masterDataApi.brandEnsure({ name });
+  // 品牌/单位查询统一挂 ['master-data', <域>] 前缀（见 use-product-form），失效域前缀即可全刷
+  void queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
   return r.id;
 }
 async function createUnit(name: string) {
-  const r = await catalogApi.unitCreate({ name });
-  void queryClient.invalidateQueries({ queryKey: ['catalog', 'unit'] });
+  const r = await masterDataApi.unitCreate({ name });
+  void queryClient.invalidateQueries({ queryKey: ['master-data', 'unit'] });
   return r.id;
 }
 

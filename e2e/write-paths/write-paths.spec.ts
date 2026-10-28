@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
-  catalogContracts,
+  masterDataContracts,
   fundContracts,
   customerContracts,
   productContracts,
@@ -66,50 +66,50 @@ test.describe.serial('写路径业务契约', () => {
 
     // 单位锚点：找到即复用
     let unitId: number;
-    const units = await api(page, catalogContracts.unitList, { keyword: UNIT_NAME });
+    const units = await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME });
     const unit = units.data.list.find((u: any) => u.name === UNIT_NAME);
     if (unit) {
       unitId = unit.id;
     } else {
-      const created = await api(page, catalogContracts.unitCreate, { name: UNIT_NAME });
+      const created = await api(page, masterDataContracts.unitCreate, { name: UNIT_NAME });
       expect(created.code).toBe('OK');
       unitId = created.data.id;
     }
 
     // 单位忽略大小写预检：小写建成功 → 大写变体拒 → 大写关键字也搜得到 → 临时单位删除复原
     // 错误码按域取（2026-10-26）：此前品牌/单位共用 PRODUCT_CODE_EXISTS（字面意为"商品编码已存在"）
-    const tmpUnit = await api(page, catalogContracts.unitCreate, { name: 'wp-e2e-unit' });
+    const tmpUnit = await api(page, masterDataContracts.unitCreate, { name: 'wp-e2e-unit' });
     expect(tmpUnit.code).toBe('OK');
-    const dupUnit = await api(page, catalogContracts.unitCreate, { name: 'WP-E2E-UNIT' });
+    const dupUnit = await api(page, masterDataContracts.unitCreate, { name: 'WP-E2E-UNIT' });
     expect(dupUnit.code).toBe('PRODUCT_UNIT_EXISTS');
     // 搜索与查重同口径忽略大小写（2026-10-25 行为对齐）
-    const foundByUpper = await api(page, catalogContracts.unitList, { keyword: 'WP-E2E-UNIT' });
+    const foundByUpper = await api(page, masterDataContracts.unitList, { keyword: 'WP-E2E-UNIT' });
     expect(foundByUpper.code).toBe('OK');
     expect(foundByUpper.data.list.some((u: any) => u.name === 'wp-e2e-unit')).toBe(true);
-    const delTmp = await api(page, catalogContracts.unitDelete, { id: tmpUnit.data.id });
+    const delTmp = await api(page, masterDataContracts.unitDelete, { id: tmpUnit.data.id });
     expect(delTmp.code).toBe('OK');
 
     // 品牌锚点：找到即复用
     let brandId: number;
-    const brands = await api(page, catalogContracts.brandList, { keyword: BRAND_NAME });
+    const brands = await api(page, masterDataContracts.brandList, { keyword: BRAND_NAME });
     const brand = brands.data.list.find((b: any) => b.name === BRAND_NAME);
     if (brand) {
       brandId = brand.id;
     } else {
-      const created = await api(page, catalogContracts.brandCreate, { name: BRAND_NAME });
+      const created = await api(page, masterDataContracts.brandCreate, { name: BRAND_NAME });
       expect(created.code).toBe('OK');
       brandId = created.data.id;
     }
 
     // 品牌与单位同款：忽略大小写预检 + 大写关键字搜得到 → 临时品牌删除复原
-    const tmpBrand = await api(page, catalogContracts.brandCreate, { name: 'wp-e2e-brand' });
+    const tmpBrand = await api(page, masterDataContracts.brandCreate, { name: 'wp-e2e-brand' });
     expect(tmpBrand.code).toBe('OK');
-    const dupBrand = await api(page, catalogContracts.brandCreate, { name: 'WP-E2E-BRAND' });
+    const dupBrand = await api(page, masterDataContracts.brandCreate, { name: 'WP-E2E-BRAND' });
     expect(dupBrand.code).toBe('PRODUCT_BRAND_EXISTS');
-    const brandByUpper = await api(page, catalogContracts.brandList, { keyword: 'WP-E2E-BRAND' });
+    const brandByUpper = await api(page, masterDataContracts.brandList, { keyword: 'WP-E2E-BRAND' });
     expect(brandByUpper.code).toBe('OK');
     expect(brandByUpper.data.list.some((b: any) => b.name === 'wp-e2e-brand')).toBe(true);
-    const delBrand = await api(page, catalogContracts.brandDelete, { id: tmpBrand.data.id });
+    const delBrand = await api(page, masterDataContracts.brandDelete, { id: tmpBrand.data.id });
     expect(delBrand.code).toBe('OK');
 
     // 商品锚点：找到即复用；同码重键恒拒（confirmed=true 跳过名称相似怀疑弹窗，锚 DB 唯一索引）
@@ -161,14 +161,14 @@ test.describe.serial('写路径业务契约', () => {
     // brandId 必须显式回传：ProductUpdateSchema 里它是 nullable().default(null)——
     // 不传 = 清空品牌引用（categoryId/purchasePrice 是 optional"不传不改"，两种语义并存）。
     // ensure 幂等拿锚点品牌 id，顺带自愈历史轮被清空的引用
-    const brandId = (await api(page, catalogContracts.brandEnsure, { name: BRAND_NAME })).data.id;
+    const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
     const r = await api(page, productContracts.productUpdate, {
       id: productId,
       code: PRODUCT_CODE,
       name: PRODUCT_NAME,
       aliases: [],
       brandId,
-      unitId: (await api(page, catalogContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id,
+      unitId: (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id,
       salePrice: '12',
       // initialQty 已从编辑契约 omit（ProductUpdateSchema）：期初库存仅新建有效，
       // 编辑契约根本没有该字段——库存不动的保证是"字段不存在"，不是"传了忽略"
@@ -187,8 +187,8 @@ test.describe.serial('写路径业务契约', () => {
   test('w2b 编辑防重：身份键变更触发 + 排除自身 + confirmed 逃生口', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
-    const brandId = (await api(page, catalogContracts.brandEnsure, { name: BRAND_NAME })).data.id;
-    const unitId = (await api(page, catalogContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
+    const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
+    const unitId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
     // 撞名靶品 find-or-create（幂等锚点同款；confirmed 直建绕过防重链）
     const DUP_NAME = 'e2e 编辑查重靶';
     const found = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords: DUP_NAME });

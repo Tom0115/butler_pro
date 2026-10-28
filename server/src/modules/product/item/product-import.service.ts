@@ -13,7 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
-import { disabledMessage, findCatalogByName, type CatalogRow } from '../catalog/catalog-name.js';
+import { disabledMessage, findMasterDataByName, type MasterDataRow } from '../master-data/master-data-name.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { maxNumericCode, nextAvailableCode } from './product-code.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
@@ -63,8 +63,8 @@ export class ProductImportService {
     // 按名解析一律走 nameMatchKey 归一键（2026-10-25 P2）：存量脏档名（零宽等）
     // 与模板脏输入两侧同键归一，导入不再因不可见字符误报"不存在"
     const unitByName = new Map(units.map((u) => [nameMatchKey(u.name), u]));
-    // 值统一 CatalogRow（预载/变体回查/随手建三来源同形），status 供停用拦截
-    const brandByName = new Map<string, CatalogRow>(brands.map((b) => [nameMatchKey(b.name), b]));
+    // 值统一 MasterDataRow（预载/变体回查/随手建三来源同形），status 供停用拦截
+    const brandByName = new Map<string, MasterDataRow>(brands.map((b) => [nameMatchKey(b.name), b]));
 
     // 已有启用商品的防重索引（名称+规格+品牌，强判定口径与建档防重一致）
     const existing = await this.prisma.product.findMany({
@@ -135,14 +135,14 @@ export class ProductImportService {
 
         // 3. 解析/新建品牌（与品牌管理同语义：忽略大小写匹配已有防变体重档；
         //    停用拦行报错——预载精确名命中与变体回查两路同拦，判定与文案单点。
-        //    匹配原语与预检/ensure 共用 catalog-name.ts，语义单源）
+        //    匹配原语与预检/ensure 共用 master-data-name.ts，语义单源）
         let brandId: bigint | null = null;
         let brandName: string | null = null;
         if (r.brandName.trim()) {
           const name = r.brandName.trim();
           let brand = brandByName.get(nameMatchKey(name));
           if (brand == null) {
-            const existing = await findCatalogByName(this.prisma, 'brand', name);
+            const existing = await findMasterDataByName(this.prisma, 'brand', name);
             if (existing) {
               brandByName.set(nameMatchKey(name), existing);
               brand = existing;

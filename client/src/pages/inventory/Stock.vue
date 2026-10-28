@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/vue-query';
 import type { StockItemDto } from '@butler/api-contracts';
 import { PRODUCT_STATUS, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
 import { inventoryApi } from '@/api/inventory';
-import { catalogApi } from '@/api/catalog';
+import { masterDataApi } from '@/api/master-data';
 import { tagDisabled } from '@/styles/tokens';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProRow } from '@/components/ui/pro-table';
@@ -92,8 +92,8 @@ const warningOptions: Array<{
   { label: '正常', value: 'normal' },
 ];
 const { data: brandList, isFetching: brandsLoading } = useQuery({
-  queryKey: ['catalog', 'brand', 'options'],
-  queryFn: () => catalogApi.brandOptions({}),
+  queryKey: ['master-data', 'brand', 'options'],
+  queryFn: () => masterDataApi.brandOptions({}),
 });
 const brandOptions = computed(() => [
   { label: '全部', value: ALL_BRAND },

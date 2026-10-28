@@ -109,7 +109,7 @@ function objectShape(schema: unknown): Record<string, unknown> | null {
 }
 
 /** 枚举契约里全部 POST + 带 body 的端点（新增分组自动纳入，无需改本文件）。
- * 按 method+path 去重：catalogContracts 是 brand/unit/category 三组的展开合并，
+ * 按 method+path 去重：masterDataContracts 是 brand/unit/category 三组的展开合并，
  * 不dedupe 会把同一端点探两遍（数字虚高，且白名单键名不再唯一）。 */
 function collectEndpoints(): Array<{ key: string; endpoint: EndpointLike }> {
   const out: Array<{ key: string; endpoint: EndpointLike }> = [];

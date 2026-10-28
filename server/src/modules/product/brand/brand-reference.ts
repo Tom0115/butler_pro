@@ -1,5 +1,5 @@
 // 商品写侧的品牌引用（2026-10-26，P0-A）：品牌名是 products.search_text 的成分（5.4），
-// 所以"读品牌名 → 写商品"必须与品牌改名（FOR UPDATE 锁 brand 行，见 catalog-brand.service.ts）
+// 所以"读品牌名 → 写商品"必须与品牌改名（FOR UPDATE 锁 brand 行，见 master-data-brand.service.ts）
 // 互斥。原实现是在商品事务外 findUnique 读名，事务内直接落库——读到旧名之后、商品提交之前
 // 若有改名提交，那次改名只重算"改名瞬间已存在"的商品，本商品被漏掉，searchText 永久冻结旧名
 // （改名不幂等，不会自愈）。

@@ -9,7 +9,7 @@ import { dec, moneyText } from '../../../common/utils/money.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
 import { lockBrandReference, type BrandLockDb } from '../brand/brand-reference.js';
-import { disabledMessage } from '../catalog/catalog-name.js';
+import { disabledMessage } from '../master-data/master-data-name.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';

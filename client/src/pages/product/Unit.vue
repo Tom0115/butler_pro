@@ -1,11 +1,11 @@
 <script setup lang="ts">
 defineOptions({ name: 'ProductUnit' });
 import { useQuery } from '@tanstack/vue-query';
-import { catalogApi } from '@/api/catalog';
-import CatalogPage from '@/components/shells/CatalogPage.vue';
+import { masterDataApi } from '@/api/master-data';
+import MasterDataPage from '@/components/shells/MasterDataPage.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 
-// 状态列渲染在 CatalogPage 的 #status slot（slot: 'status' 声明）；名称弹性列吃余量
+// 状态列渲染在 MasterDataPage 的 #status slot（slot: 'status' 声明）；名称弹性列吃余量
 const unitColumns: ProColumn[] = [
   { key: 'name', title: '名称' },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
@@ -14,14 +14,14 @@ const unitColumns: ProColumn[] = [
 
 function useUnitList(keyword: Ref<string>) {
   return useQuery({
-    queryKey: ['catalog', 'unit', keyword],
-    queryFn: () => catalogApi.unitList({ keyword: keyword.value || undefined }),
+    queryKey: ['master-data', 'unit', keyword],
+    queryFn: () => masterDataApi.unitList({ keyword: keyword.value || undefined }),
   });
 }
 </script>
 
 <template>
-  <catalog-page
+  <master-data-page
     title="单位"
     domain="unit"
     :use-list="useUnitList"
@@ -31,9 +31,9 @@ function useUnitList(keyword: Ref<string>) {
     :save="
       (v) =>
         v.id
-          ? catalogApi.unitUpdate({ id: v.id, name: v.name, status: v.status })
-          : catalogApi.unitCreate({ name: v.name })
+          ? masterDataApi.unitUpdate({ id: v.id, name: v.name, status: v.status })
+          : masterDataApi.unitCreate({ name: v.name })
     "
-    :remove="(id) => catalogApi.unitDelete({ id })"
+    :remove="(id) => masterDataApi.unitDelete({ id })"
   />
 </template>

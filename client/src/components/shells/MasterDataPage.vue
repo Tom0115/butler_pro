@@ -5,7 +5,7 @@ import type { BrandStatus, UnitStatus } from '@butler/api-contracts';
 export type ArchiveStatus = BrandStatus | UnitStatus;
 
 /** 保存入参：id = 0 表示新建 */
-export interface CatalogSavePayload {
+export interface MasterDataSavePayload {
   id: number;
   name: string;
   /** 备注：undefined = 不改动、null = 清空（差量契约 api.md:15）；新建时空备注落 null */
@@ -44,7 +44,7 @@ import { tagDisabled } from '@/styles/tokens';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import ListShell from '@/components/shells/ListShell.vue';
-defineOptions({ name: 'CatalogPage' });
+defineOptions({ name: 'MasterDataPage' });
 
 interface EditShape {
   id: number;
@@ -56,7 +56,7 @@ interface EditShape {
 // 停用 Tag 专属灰（弱化表达"不可用"，文字深于占位灰）：口径单源在 styles/tokens.ts tagDisabled
 const DISABLED_TAG_COLOR = tagDisabled;
 
-// 启停值与文案按域取各自单源（与 server catalog-name.ts 的 CATALOG_DISABLED 同构：外壳不冒认单一域）
+// 启停值与文案按域取各自单源（与 server master-data-name.ts 的 MASTER_DATA_DISABLED 同构：外壳不冒认单一域）
 const STATUS_OF: Record<'brand' | 'unit', { ENABLED: ArchiveStatus; DISABLED: ArchiveStatus }> = {
   brand: BRAND_STATUS,
   unit: UNIT_STATUS,
@@ -80,7 +80,7 @@ function asRow(row: ProRow): SlotRow {
 const props = withDefaults(
   defineProps<{
     title: string;
-    /** 失效域：增删改后只 invalidate ['catalog', domain] 前缀，不波及 catalog 下其他域（品牌/单位互不影响，也不牵动分类树） */
+    /** 失效域：增删改后只 invalidate ['master-data', domain] 前缀，不波及 master-data 下其他域（品牌/单位互不影响，也不牵动分类树） */
     domain: 'brand' | 'unit';
     useList: (keyword: Ref<string>) => UseQueryReturnType<{ list: T[] }, Error>;
     columns: ProColumn[];
@@ -90,7 +90,7 @@ const props = withDefaults(
     supportsRemark?: boolean;
     /** 是否带状态列（行内启停开关 + 编辑弹窗状态单选；品牌有 / 单位无） */
     supportsStatus?: boolean;
-    save: (values: CatalogSavePayload) => Promise<unknown>;
+    save: (values: MasterDataSavePayload) => Promise<unknown>;
     remove: (id: number) => Promise<unknown>;
   }>(),
   { supportsRemark: false, supportsStatus: false },
@@ -129,18 +129,18 @@ watch(editing, (e) => {
 });
 
 const { mutateAsync: saveAsync, isPending: saving } = useMutation({
-  mutationFn: (values: CatalogSavePayload) => props.save(values),
+  mutationFn: (values: MasterDataSavePayload) => props.save(values),
   onSuccess: () => {
     toastSuccess('保存成功');
     editing.value = null;
-    void queryClient.invalidateQueries({ queryKey: ['catalog', props.domain] });
+    void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
   },
 });
 const { mutate: deleteMutate } = useMutation({
   mutationFn: (id: number) => props.remove(id),
   onSuccess: () => {
     toastSuccess('删除成功');
-    void queryClient.invalidateQueries({ queryKey: ['catalog', props.domain] });
+    void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
   },
 });
 
@@ -152,7 +152,7 @@ function setEditing(record: EditShape) {
 // 免去独立 toggle 端点；错误统一由拦截器 toast。remark 为 null 时原样传 null
 // （契约 nullable = 清空；此前转 undefined 在差量语义下等于"不改动"，只是碰巧效果相同）
 function toggleStatus(record: T) {
-  const r = record as unknown as CatalogSavePayload;
+  const r = record as unknown as MasterDataSavePayload;
   void saveAsync({
     id: r.id,
     name: r.name,
@@ -239,7 +239,7 @@ const actionColumns = computed<ProColumn[]>(() => {
     </template>
     <pro-table
       row-key="id"
-      :persistence-key="`catalog.${title}`"
+      :persistence-key="`master-data.${title}`"
       :caption="`${title}列表`"
       :columns="actionColumns"
       :data="data?.list ?? []"

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/vue-query';
 import { PRODUCT_STATUS } from '@butler/api-contracts';
-import { catalogApi } from '@/api/catalog';
+import { masterDataApi } from '@/api/master-data';
 import { optionalText, pageParams } from '@/utils/list-query';
 import { ALL_CATEGORY, UNCATEGORIZED } from '../category/category-tree-options';
 
@@ -41,8 +41,8 @@ export function useProductListFilters(resetPage: () => void) {
   );
 
   const { data: brandList, isFetching: brandsLoading } = useQuery({
-    queryKey: ['catalog', 'brand', 'options'],
-    queryFn: () => catalogApi.brandOptions({}),
+    queryKey: ['master-data', 'brand', 'options'],
+    queryFn: () => masterDataApi.brandOptions({}),
   });
   const brandOptions = computed(() => [
     { label: '全部', value: ALL_BRAND },

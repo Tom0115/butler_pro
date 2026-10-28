@@ -1,22 +1,21 @@
 import { Module } from '@nestjs/common';
-import { CatalogUnitService } from './catalog/catalog-unit.service.js';
-import { CatalogBrandService } from './catalog/catalog-brand.service.js';
-import { CategoryService } from './catalog/category.service.js';
+import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
+import { MasterDataBrandService } from './master-data/master-data-brand.service.js';
+import { CategoryService } from './master-data/category.service.js';
 import { ProductService } from './item/product.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductImportService } from './item/product-import.service.js';
-import { CatalogController } from './catalog.controller.js';
-import { CatalogBrandController } from './catalog-brand.controller.js';
+import { MasterDataController } from './master-data.controller.js';
 import { ProductController } from './product.controller.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 
 @Module({
   imports: [InventoryModule],
-  controllers: [CatalogController, CatalogBrandController, ProductController],
+  controllers: [MasterDataController, ProductController],
   providers: [
-    CatalogUnitService,
-    CatalogBrandService,
+    MasterDataUnitService,
+    MasterDataBrandService,
     CategoryService,
     ProductQueryService,
     ProductService,

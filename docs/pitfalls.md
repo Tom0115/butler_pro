@@ -582,7 +582,7 @@
 **117 契约单测全绿 ≠ 契约接上了线：少了 `ZodValidationPipe` 的 `@Body()` 照样编译过测，脏数据到服务层才炸成 500（2026-10-27 校验接线探针）**
 
 - 症状：无。schema 单测（`schema-sweep` / `validation-messages` / `safe-parse-guard`）证明的是"schema 会拒绝坏数据"，与被 controller 用没用上完全无关。删掉某个 `@Body(new ZodValidationPipe(X))` 里的管道，`pnpm typecheck` 绿、`pnpm lint` 绿、13 个契约套件全绿——CI 一路放行；线上表现是某个字段传错类型时**整页 500 + "系统繁忙"**，而不是"请输入正确的数量"
-- 根因：契约层（packages）与服务端接线（server）之间没有任何机器可验证的约束，typecheck 只看类型不看装饰器；而 e2e 里校验拒绝的断言只有 3 处（write-paths 的收款组合校验），等于没覆盖。实测把 `catalog-brand.controller.ts` 的管道删掉，`brandCreate` 传 `{name: 12345}` → `TypeError: s.replace is not a function at stripInvisible` → 500
+- 根因：契约层（packages）与服务端接线（server）之间没有任何机器可验证的约束，typecheck 只看类型不看装饰器；而 e2e 里校验拒绝的断言只有 3 处（write-paths 的收款组合校验），等于没覆盖。实测把 `master-data.controller.ts` 的管道删掉，`brandCreate` 传 `{name: 12345}` → `TypeError: s.replace is not a function at stripInvisible` → 500
 - 处置：`server/scripts/validation-wiring-probe.ts`（`pnpm probe:validation`，已入 `pnpm gate`）——从契约分组枚举全部 `POST + 有 body` 的端点（89 个），按 `.shape` 逐字段注入 10 种毒值，断言六件事：HTTP 200、`VALIDATION_FAILED`、中文文案、剥掉 `字段: ` 前缀后无 zod 英文原文、`data:null`、`details` 里的 field 以投毒字段为路径前缀。带明细数组的端点（8 个）再跑一轮验证 `items.0.qty` 的下标路径没被拍平
 - 判据：**新增带 body 的端点自动被覆盖**，除非进白名单（当前仅 `reportContracts.dashboard`，探针会反向自检白名单是否过期）。验收标准一句话：把任意一个 controller 的 `ZodValidationPipe` 删掉，`pnpm gate` 必须红
 - 教训：① "schema 正确"与"schema 被用上"是两条独立的失效路径，前者靠单测、后者只能靠 HTTP 观测——不构造合法请求、专造必然非法的请求，才能覆盖全部端点而不写 fixture；② 探针要启动 Nest 容器时 `tsx` 走不通（esbuild 不写 `emitDecoratorMetadata`，DI 全 undefined，报 `getAllAndOverride`/`capture` 之类莫名错），必须 `nest build` 后 import `dist/`；③ 英文正则判词条必须先剥 `字段: ` 前缀——`expectedVersion` 含 `expected`，不剥就把 5 个 Update 端点全误报成"词条没生效"
@@ -599,7 +599,7 @@
 
 - 症状：品牌/单位查重写着"DB 快路径 + 全表兜底两段式"，实际每次查重都是全表扫两遍；品牌表只有 5 行时看不出，几百行时每次新建/ensure/导入解析都白扫两趟
 - 根因：Prisma 的 `where: { name: { equals: x, mode: 'insensitive' } }` 编译成 `WHERE name ILIKE $1`（`contains` 编译成 `ILIKE ('%' || $1 || '%')`），而 2026-10-25 建的大小写唯一索引是**表达式索引** `lower(name)`——PG 只对能匹配其表达式形态的谓词用该索引，`ILIKE` 不在其中（`EXPLAIN` 实测 Seq Scan；改成 `lower(name) = lower($1)` 才 Index Scan using brands_name_lower_key）。「忽略大小写」在 ORM 层与 DB 层是两套不同机制，名字一样容易被当成一件事
-- 处置：`catalog-name.ts` 快路径改 raw SQL `lower(name) = lower($1)`（`Prisma.raw` 只拼封闭联合取值的表名，名称一律走参数位；`EXPLAIN EXECUTE` 验证参数化不破坏索引命中）；`nameMatchKey` 兜底段保留（存量零宽脏名 `lower()` 归一不掉）
+- 处置：`master-data-name.ts` 快路径改 raw SQL `lower(name) = lower($1)`（`Prisma.raw` 只拼封闭联合取值的表名，名称一律走参数位；`EXPLAIN EXECUTE` 验证参数化不破坏索引命中）；`nameMatchKey` 兜底段保留（存量零宽脏名 `lower()` 归一不掉）
 - 判据：写了表达式索引，就必须用**同样形态**的谓词去命中它；验证手段是 `EXPLAIN`，不是"代码看起来在按名查"
 - 教训：ORM 的语义糖与实际 SQL 之间隔着一层编译，性能断言要落到执行计划上
 
@@ -622,8 +622,8 @@
 **110 借来的错误码会长期说谎：品牌/单位重名共用 `PRODUCT_CODE_EXISTS`（2026-10-26 品牌域重构）**
 
 - 症状：新建品牌撞名返回"商品编码已存在"码（文案是对的"品牌名称已存在"）；前端若要按码分支只能靠文案，e2e 断言里写着一个语义完全无关的码
-- 根因：`catalog-name.ts` 的 `assertNameAvailable` 是品牌/单位共用的原语，共用时图省事取了当时现成的 `ERR.PRODUCT.CODE_EXISTS`；而契约里早就有 `BRAND_EXISTS`（只有导入路径在用）。共用原语 + 借码 → 码的语义与调用域解耦，没人再回头核
-- 处置：原语按域取码（`CATALOG_EXISTS = { brand: BRAND_EXISTS, unit: UNIT_EXISTS }`），`UNIT_EXISTS` 新增叶子；分类**不并入**（唯一性作用域是同级兄弟，`NAME_DUPLICATED` 语义 legitimately 不同）；同步 `e2e/write-paths/write-paths.spec.ts` 两处断言
+- 根因：`master-data-name.ts` 的 `assertNameAvailable` 是品牌/单位共用的原语，共用时图省事取了当时现成的 `ERR.PRODUCT.CODE_EXISTS`；而契约里早就有 `BRAND_EXISTS`（只有导入路径在用）。共用原语 + 借码 → 码的语义与调用域解耦，没人再回头核
+- 处置：原语按域取码（`MASTER_DATA_EXISTS = { brand: BRAND_EXISTS, unit: UNIT_EXISTS }`），`UNIT_EXISTS` 新增叶子；分类**不并入**（唯一性作用域是同级兄弟，`NAME_DUPLICATED` 语义 legitimately 不同）；同步 `e2e/write-paths/write-paths.spec.ts` 两处断言
 - 教训：共用原语一旦要"报错"，错误码就必须由调用方注入——原语知道自己查的是哪张表，不该假装知道业务域；改错误码 wire 值前先 grep `e2e/`（e2e 手拼 body 与断言，类型检查帮不上，坑 102 同族）
 
 **114 官方本地化词条 ≠ 可用文案：zhCN 是机翻质量（2026-10-26 zod 词条自研）**

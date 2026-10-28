@@ -3,7 +3,7 @@ import type { FormInst, FormItemRule } from 'naive-ui';
 import type { ProductDto, ProductSaveDto, ProductStatus } from '@butler/api-contracts';
 import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
-import { catalogApi } from '@/api/catalog';
+import { masterDataApi } from '@/api/master-data';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { usePermission } from '@/composables/use-permission';
 
@@ -82,15 +82,15 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     return snapshotOf() !== cleanSnapshot;
   }
 
-  // 品牌/单位的查询统一挂 ['catalog', <域>] 前缀——品牌/单位管理页（CatalogPage）
-  // 增删改后 invalidateQueries(['catalog'])，本表单选项随之刷新（单位被删后不再残留旧选项）
+  // 品牌/单位的查询统一挂 ['master-data', <域>] 前缀——品牌/单位管理页（MasterDataPage）
+  // 增删改后 invalidateQueries(['master-data'])，本表单选项随之刷新（单位被删后不再残留旧选项）
   const { data: unitList, isFetching: unitsLoading } = useQuery({
-    queryKey: ['catalog', 'unit', 'options'],
-    queryFn: () => catalogApi.unitOptions(),
+    queryKey: ['master-data', 'unit', 'options'],
+    queryFn: () => masterDataApi.unitOptions(),
   });
   const { data: brandList, isFetching: brandsLoading } = useQuery({
-    queryKey: ['catalog', 'brand', 'options'],
-    queryFn: () => catalogApi.brandOptions({}),
+    queryKey: ['master-data', 'brand', 'options'],
+    queryFn: () => masterDataApi.brandOptions({}),
   });
   // 停用单位不参与新选择（灰显禁选）；当前值指向停用单位时保留该项（与品牌同因，防 watcher 误清）
   const unitOptions = computed(() => {

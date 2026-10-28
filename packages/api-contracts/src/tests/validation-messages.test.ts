@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
-import { CategorySortSchema, CATEGORY_SORT_IDS_MAX } from '../catalog/category.js';
+import { CategorySortSchema, CATEGORY_SORT_IDS_MAX } from '../master-data/category.js';
 import { ORDER_ITEMS_MAX, STOCKTAKE_SAVE_MAX } from '../core/constants.js';
 import { PageQuerySchema } from '../core/endpoint.js';
 import { StocktakeSaveActualSchema } from '../inventory/stocktake.js';

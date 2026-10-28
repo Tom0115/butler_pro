@@ -4,12 +4,12 @@ import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import {
   assertNameAvailable,
-  catalogNameQuery,
+  masterDataNameQuery,
   disabledMessage,
-  findCatalogByName,
-  type CatalogDb,
-  type CatalogRow,
-} from './catalog-name.js';
+  findMasterDataByName,
+  type MasterDataDb,
+  type MasterDataRow,
+} from './master-data-name.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 /**
@@ -29,12 +29,12 @@ function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   };
 }
 
-// 桩：只提供 CatalogDb 用到的两项能力（$queryRaw + 对应 model 的 findMany）
+// 桩：只提供 MasterDataDb 用到的两项能力（$queryRaw + 对应 model 的 findMany）
 function stubDb(opts: {
-  raw?: CatalogRow[];
-  rows?: CatalogRow[];
+  raw?: MasterDataRow[];
+  rows?: MasterDataRow[];
   seen?: { notSelf?: unknown; model?: 'brand' | 'unit' };
-}): CatalogDb {
+}): MasterDataDb {
   const rows = opts.rows ?? [];
   const findMany = async (args: { where?: unknown }) => {
     if (opts.seen) opts.seen.notSelf = args.where;
@@ -44,19 +44,19 @@ function stubDb(opts: {
     $queryRaw: async () => opts.raw ?? [],
     brand: { findMany },
     unit: { findMany },
-  } as unknown as CatalogDb;
+  } as unknown as MasterDataDb;
 }
 
-describe('catalogNameQuery', () => {
+describe('masterDataNameQuery', () => {
   it('名称只进参数位，SQL 文本无注入面', () => {
     const evil = "x'; DROP TABLE brands;--";
-    const { text, values } = parts(catalogNameQuery('brand', evil));
+    const { text, values } = parts(masterDataNameQuery('brand', evil));
     assert.ok(!text.includes('DROP TABLE'), '名称不得进入 SQL 文本');
     assert.ok(values.includes(evil), '名称以参数传递');
   });
 
   it('lower(name) = lower($1) 形态（才走 brands_name_lower_key 表达式索引）', () => {
-    const { text } = parts(catalogNameQuery('brand', 'Chint'));
+    const { text } = parts(masterDataNameQuery('brand', 'Chint'));
     assert.ok(text.includes('lower(name) = lower('), '必须是小写归一比较，不是 ILIKE');
     assert.ok(!text.includes('ILIKE'), '不得退化成 ILIKE（走不到表达式索引）');
     assert.ok(text.includes('FROM brands'), '表名按 model 拼接');
@@ -64,26 +64,26 @@ describe('catalogNameQuery', () => {
   });
 
   it('unit 模型拼 units 表（标识符按封闭联合取值，无外部输入）', () => {
-    const { text } = parts(catalogNameQuery('unit', '个'));
+    const { text } = parts(masterDataNameQuery('unit', '个'));
     assert.ok(text.includes('FROM units'));
   });
 
   it('excludeId 缺省时不产生 id <> 片段，传入时以参数形态出现', () => {
-    const without = parts(catalogNameQuery('brand', '甲'));
+    const without = parts(masterDataNameQuery('brand', '甲'));
     assert.ok(!without.text.includes('id <>'), '缺省不拼排除条件');
 
-    const withId = parts(catalogNameQuery('brand', '甲', 42n));
+    const withId = parts(masterDataNameQuery('brand', '甲', 42n));
     assert.ok(withId.text.includes('id <>'), '传 excludeId 才拼排除条件');
     assert.ok(withId.values.includes(42n), 'excludeId 以参数传递');
   });
 
   it('状态列显式 cast 成 text（raw 查询不经过 Prisma 枚举类型映射）', () => {
-    const { text } = parts(catalogNameQuery('brand', '甲'));
+    const { text } = parts(masterDataNameQuery('brand', '甲'));
     assert.ok(text.includes('status::text AS status'), 'raw 行 status 需 ::text，否则拿到枚举对象');
   });
 });
 
-describe('findCatalogByName', () => {
+describe('findMasterDataByName', () => {
   it('快路径命中：直接返回，不再扫全表', async () => {
     let scanned = false;
     const db = {
@@ -95,8 +95,8 @@ describe('findCatalogByName', () => {
         },
       },
       unit: { findMany: async () => [] },
-    } as unknown as CatalogDb;
-    const row = await findCatalogByName(db, 'brand', 'chint');
+    } as unknown as MasterDataDb;
+    const row = await findMasterDataByName(db, 'brand', 'chint');
     assert.equal(row?.id, 7n);
     assert.equal(scanned, false, '快路径命中不得再发兜底全量查询');
   });
@@ -105,7 +105,7 @@ describe('findCatalogByName', () => {
     const seen: { notSelf?: unknown } = {};
     // 库里存的是带零宽空格的 "ch\u200bint"，lower() 归一不掉，只能靠 nameMatchKey 比对
     const db = stubDb({ raw: [], rows: [{ id: 9n, name: 'ch\u200bint', status: 'enabled' }], seen });
-    const row = await findCatalogByName(db, 'brand', 'chint');
+    const row = await findMasterDataByName(db, 'brand', 'chint');
     assert.equal(row?.id, 9n, '零宽变体应被兜底段识别为同名');
     assert.deepEqual(seen.notSelf, {}, '无 excludeId 时兜底查询不带排除条件');
   });
@@ -113,13 +113,13 @@ describe('findCatalogByName', () => {
   it('兜底段也尊重 excludeId（编辑自身不算重名）', async () => {
     const seen: { notSelf?: unknown } = {};
     const db = stubDb({ raw: [], rows: [], seen });
-    await findCatalogByName(db, 'unit', '个', 3n);
+    await findMasterDataByName(db, 'unit', '个', 3n);
     assert.deepEqual(seen.notSelf, { id: { not: 3n } }, '兜底全量查询须排除自身');
   });
 
   it('两段都未命中返回 null', async () => {
     const db = stubDb({ raw: [], rows: [{ id: 1n, name: '别家品牌', status: 'enabled' }] });
-    assert.equal(await findCatalogByName(db, 'brand', '查无此牌'), null);
+    assert.equal(await findMasterDataByName(db, 'brand', '查无此牌'), null);
   });
 });
 

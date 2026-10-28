@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { catalogContracts, productContracts, salesContracts } from '@butler/api-contracts';
+import { masterDataContracts, productContracts, salesContracts } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
 // 品牌域业务契约护栏（2026-10-24）：六条不变式见 playwright.config.ts 头注释。
@@ -19,7 +19,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /** 按 brandId 找品牌（list 全量内存过滤——品牌量级小，无需分页） */
 async function brandById(page: Page, id: number) {
-  const r = await api(page, catalogContracts.brandList, {});
+  const r = await api(page, masterDataContracts.brandList, {});
   expect(r.code).toBe('OK');
   return r.data.list.find((b: any) => b.id === id);
 }
@@ -48,13 +48,13 @@ test.describe.serial('品牌域业务契约', () => {
     await page.waitForLoadState('networkidle');
 
     // 上轮失败残留清场：乙存在则删（永不挂商品，安全）；停用态残留则先启用再删
-    const list = await api(page, catalogContracts.brandList, {});
+    const list = await api(page, masterDataContracts.brandList, {});
     const staleB = list.data.list.find((b: any) => b.name === BRAND_B);
     if (staleB) {
       if (staleB.status === 'disabled') {
-        await api(page, catalogContracts.brandUpdate, { id: staleB.id, name: BRAND_B, status: 'enabled' });
+        await api(page, masterDataContracts.brandUpdate, { id: staleB.id, name: BRAND_B, status: 'enabled' });
       }
-      await api(page, catalogContracts.brandDelete, { id: staleB.id });
+      await api(page, masterDataContracts.brandDelete, { id: staleB.id });
     }
     // 残留销售单作废（库存复原）
     const staleSales = await api(page, salesContracts.salesList, { page: 1, pageSize: 50, keyword: PRODUCT_NAME });
@@ -65,13 +65,13 @@ test.describe.serial('品牌域业务契约', () => {
     }
 
     // ensure 幂等不变式：已有（enabled）原样返回不重复建
-    const ensure = await api(page, catalogContracts.brandEnsure, { name: BRAND_A });
+    const ensure = await api(page, masterDataContracts.brandEnsure, { name: BRAND_A });
     expect(ensure.code).toBe('OK');
     expect(ensure.data.created).toBe(false);
     brandId = ensure.data.id;
 
     // 商品锚点：找到即复用（挂锚点品牌）；不存在则建（期初 0）
-    const units = await api(page, catalogContracts.unitList, {});
+    const units = await api(page, masterDataContracts.unitList, {});
     unitId = units.data.list[0].id;
     const existing = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords: PRODUCT_NAME });
     if (existing.data.total === 0) {
@@ -112,7 +112,7 @@ test.describe.serial('品牌域业务契约', () => {
     const expectHitsA = await productHits(page, BRAND_A);
     expect(expectHitsA).toBeGreaterThan(0); // 甲：当前名，档案可搜
 
-    const rename = await api(page, catalogContracts.brandUpdate, { id: brandId, name: BRAND_B });
+    const rename = await api(page, masterDataContracts.brandUpdate, { id: brandId, name: BRAND_B });
     expect(rename.code).toBe('OK');
 
     // 乙（新名）可搜、甲（旧名）零命中——searchText 已按新名重算（甲乙无前缀包含关系）
@@ -120,7 +120,7 @@ test.describe.serial('品牌域业务契约', () => {
     expect(await productHits(page, BRAND_A)).toBe(0);
 
     // 改回：甲恢复可搜（锚点身份复原）
-    const revert = await api(page, catalogContracts.brandUpdate, { id: brandId, name: BRAND_A });
+    const revert = await api(page, masterDataContracts.brandUpdate, { id: brandId, name: BRAND_A });
     expect(revert.code).toBe('OK');
     await expect.poll(() => productHits(page, BRAND_A)).toBeGreaterThan(0);
     expect(await productHits(page, BRAND_B)).toBe(0);
@@ -141,7 +141,7 @@ test.describe.serial('品牌域业务契约', () => {
     await expect(stockOf(page)).resolves.toBe('-1.00'); // 允许为负台账（C2）
 
     // 改名 → 乙
-    await api(page, catalogContracts.brandUpdate, { id: brandId, name: BRAND_B });
+    await api(page, masterDataContracts.brandUpdate, { id: brandId, name: BRAND_B });
 
     // 不变式一：历史行快照不回填——detail 行品牌仍是甲（行创建时点定格）
     const detail = await api(page, salesContracts.salesDetail, { id: sale.data.id });
@@ -157,7 +157,7 @@ test.describe.serial('品牌域业务契约', () => {
     expect(await productHits(page, BRAND_B)).toBeGreaterThan(0);
 
     // 复原：改回甲 + 作废销售单（库存冲回 0）
-    await api(page, catalogContracts.brandUpdate, { id: brandId, name: BRAND_A });
+    await api(page, masterDataContracts.brandUpdate, { id: brandId, name: BRAND_A });
     const cancel = await api(page, salesContracts.salesCancel, { id: sale.data.id, cancelReason: 'e2e 品牌护栏收尾' });
     expect(cancel.code).toBe('OK');
     await expect(stockOf(page)).resolves.toBe('0.00');
@@ -166,7 +166,7 @@ test.describe.serial('品牌域业务契约', () => {
   test('b4 停用语义：新引用拒 BRAND_DISABLED + 编辑沿用放行 + ensure 停用拒', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
-    await api(page, catalogContracts.brandUpdate, { id: brandId, name: BRAND_A, status: 'disabled' });
+    await api(page, masterDataContracts.brandUpdate, { id: brandId, name: BRAND_A, status: 'disabled' });
 
     // 新引用：新商品挂停用品牌 → BRAND_DISABLED
     const create = await api(page, productContracts.productCreate, {
@@ -181,7 +181,7 @@ test.describe.serial('品牌域业务契约', () => {
     expect(create.code).toBe('PRODUCT_BRAND_DISABLED');
 
     // ensure 停用拒（随手建入口不给挂停用品牌）
-    const ensure = await api(page, catalogContracts.brandEnsure, { name: BRAND_A });
+    const ensure = await api(page, masterDataContracts.brandEnsure, { name: BRAND_A });
     expect(ensure.code).toBe('PRODUCT_BRAND_DISABLED');
 
     // 编辑沿用放行（retained：dto.brandId === 原 brandId → 停用不拦）
@@ -199,7 +199,7 @@ test.describe.serial('品牌域业务契约', () => {
     expect(update.data.brandName).toBe(BRAND_A);
 
     // 启用恢复
-    await api(page, catalogContracts.brandUpdate, { id: brandId, name: BRAND_A, status: 'enabled' });
+    await api(page, masterDataContracts.brandUpdate, { id: brandId, name: BRAND_A, status: 'enabled' });
     const restored = await brandById(page, brandId);
     expect(restored.status).toBe('enabled');
   });
@@ -208,16 +208,16 @@ test.describe.serial('品牌域业务契约', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     // 无引用：临时品牌建了就删
-    const created = await api(page, catalogContracts.brandCreate, { name: BRAND_TMP });
+    const created = await api(page, masterDataContracts.brandCreate, { name: BRAND_TMP });
     expect(created.code).toBe('OK');
-    const del = await api(page, catalogContracts.brandDelete, { id: created.data.id });
+    const del = await api(page, masterDataContracts.brandDelete, { id: created.data.id });
     expect(del.code).toBe('OK');
-    const list = await api(page, catalogContracts.brandList, { keyword: BRAND_TMP });
+    const list = await api(page, masterDataContracts.brandList, { keyword: BRAND_TMP });
     expect(list.data.list.length).toBe(0);
 
     // 有引用：锚点品牌被 BP-E2E 商品引用 → IN_USE 拒（可读文案含引用数）。
     // 用自身锚点断言（族间零耦合——不依赖别族锚点的引用状态）
-    const denied = await api(page, catalogContracts.brandDelete, { id: brandId });
+    const denied = await api(page, masterDataContracts.brandDelete, { id: brandId });
     expect(denied.code).toBe('PRODUCT_IN_USE');
     expect(denied.message).toContain('引用');
   });
@@ -289,7 +289,7 @@ test.describe.serial('品牌域业务契约', () => {
     const anchor = await brandById(page, brandId);
     expect(anchor.name).toBe(BRAND_A);
     expect(anchor.status).toBe('enabled');
-    const leftovers = await api(page, catalogContracts.brandList, { keyword: 'e2e品牌锚乙' });
+    const leftovers = await api(page, masterDataContracts.brandList, { keyword: 'e2e品牌锚乙' });
     expect(leftovers.data.list.length).toBe(0);
     // 差量试验复原核验：规格/下限已清回、售价回锚点价（商品列表基线恒定）
     const d = await api(page, productContracts.productDetail, { id: productId });

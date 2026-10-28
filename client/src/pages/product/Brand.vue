@@ -1,11 +1,11 @@
 <script setup lang="ts">
 defineOptions({ name: 'ProductBrand' });
 import { useQuery } from '@tanstack/vue-query';
-import { catalogApi } from '@/api/catalog';
-import CatalogPage from '@/components/shells/CatalogPage.vue';
+import { masterDataApi } from '@/api/master-data';
+import MasterDataPage from '@/components/shells/MasterDataPage.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 
-// 状态列渲染在 CatalogPage 的 #status slot（slot: 'status' 声明）；名称弹性列吃余量
+// 状态列渲染在 MasterDataPage 的 #status slot（slot: 'status' 声明）；名称弹性列吃余量
 const brandColumns: ProColumn[] = [
   { key: 'name', title: '名称' },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
@@ -15,14 +15,14 @@ const brandColumns: ProColumn[] = [
 
 function useBrandList(keyword: Ref<string>) {
   return useQuery({
-    queryKey: ['catalog', 'brand', keyword],
-    queryFn: () => catalogApi.brandList({ keyword: keyword.value || undefined }),
+    queryKey: ['master-data', 'brand', keyword],
+    queryFn: () => masterDataApi.brandList({ keyword: keyword.value || undefined }),
   });
 }
 </script>
 
 <template>
-  <catalog-page
+  <master-data-page
     title="品牌"
     domain="brand"
     :use-list="useBrandList"
@@ -33,14 +33,14 @@ function useBrandList(keyword: Ref<string>) {
     :save="
       (v) =>
         v.id
-          ? catalogApi.brandUpdate({
+          ? masterDataApi.brandUpdate({
             id: v.id,
             name: v.name,
             remark: v.remark,
             status: v.status,
           })
-          : catalogApi.brandCreate({ name: v.name, remark: v.remark })
+          : masterDataApi.brandCreate({ name: v.name, remark: v.remark })
     "
-    :remove="(id) => catalogApi.brandDelete({ id })"
+    :remove="(id) => masterDataApi.brandDelete({ id })"
   />
 </template>

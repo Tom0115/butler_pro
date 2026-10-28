@@ -15,7 +15,7 @@ const INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u206
 // 保证「输入侧卫生」与「比对侧归一」永远同口径。
 //
 // 形参刻意是 unknown（2026-10-27 zod 接线探针实证）：本函数在服务层也被"按名匹配"
-// 直接调用（nameMatchKey ← findCatalogByName ← brandCreate），此时入参已经过 zod，
+// 直接调用（nameMatchKey ← findMasterDataByName ← brandCreate），此时入参已经过 zod，
 // 正常恒为 string；但一旦某处 @Body 少了 ZodValidationPipe（接线回退），非字符串会
 // 一路走到这里 `s.replace is not a function` → 500。校验缺失本该由探针
 // （server/scripts/validation-wiring-probe.ts）拦在 CI，这里再不抛错是第二道：
