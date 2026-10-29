@@ -124,9 +124,11 @@ export class ProductService {
 
   // ---------------- 编辑 ----------------
 
-  async update(id: number, dto: ProductUpdateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
+  // 只收 dto（2026-10-29）：id 在 `ProductUpdateSchema` 里（必填五件之一），签名再单列一个 id
+  // 就是同一个值两个来源——改一处漏一处编译器也不报（结构化类型允许对象多带字段）。
+  async update(dto: ProductUpdateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
     const before = await this.prisma.product.findUnique({
-      where: { id: BigInt(id) },
+      where: { id: BigInt(dto.id) },
       select: {
         name: true,
         salePrice: true,
@@ -160,8 +162,8 @@ export class ProductService {
     // 静默漂移，拦截；需要换单位请先清零库存走调整，或新建商品
     if (unitChanged) {
       const [stock, records] = await Promise.all([
-        this.prisma.inventory.count({ where: { productId: BigInt(id), qty: { not: 0 } } }),
-        this.prisma.inventoryRecord.count({ where: { productId: BigInt(id) }, take: 1 }),
+        this.prisma.inventory.count({ where: { productId: BigInt(dto.id), qty: { not: 0 } } }),
+        this.prisma.inventoryRecord.count({ where: { productId: BigInt(dto.id) }, take: 1 }),
       ]);
       if (stock > 0 || records > 0) {
         throw new BizException(
@@ -214,7 +216,7 @@ export class ProductService {
           if (!dto.confirmed && identityKeyChanged) {
             const dup = await this.query.duplicateCheck(
               { name: dto.name, spec: specFinal ?? '', brandName: brandNameFinal ?? '' },
-              id,
+              dto.id,
             );
             if (dup.level !== 'none') {
               throw new BizException(
@@ -227,7 +229,7 @@ export class ProductService {
             }
           }
           const updated = await tx.product.update({
-            where: { id: BigInt(id) },
+            where: { id: BigInt(dto.id) },
             data: {
               ...toProductData({
                 code: dto.code,

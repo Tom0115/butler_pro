@@ -72,7 +72,7 @@ describe('brandDelete', () => {
         return { count: 1 };
       },
     });
-    const r = await service.brandDelete(1, 0, operator, IP);
+    const r = await service.brandDelete({ id: 1, version: 0 }, operator, IP);
     assert.deepEqual(r, { success: true });
     assert.equal(deleted, false);
     assert.equal(logs.length, 0);
@@ -89,7 +89,7 @@ describe('brandDelete', () => {
       },
     });
     await assert.rejects(
-      () => service.brandDelete(1, 0, operator, IP),
+      () => service.brandDelete({ id: 1, version: 0 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.IN_USE,
     );
     assert.equal(deleted, false);
@@ -106,7 +106,7 @@ describe('brandDelete', () => {
       },
     });
     await assert.rejects(
-      () => service.brandDelete(1, 0, operator, IP),
+      () => service.brandDelete({ id: 1, version: 0 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.IN_USE,
     );
   });
@@ -118,7 +118,7 @@ describe('brandDelete', () => {
       afterDeleteFind: { id: 1n },
     });
     await assert.rejects(
-      () => service.brandDelete(1, 5, operator, IP),
+      () => service.brandDelete({ id: 1, version: 5 }, operator, IP),
       (e: unknown) =>
         e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
     );
@@ -130,7 +130,7 @@ describe('brandDelete', () => {
       deleteMany: async () => ({ count: 0 }),
       afterDeleteFind: null,
     });
-    const r = await service.brandDelete(1, 5, operator, IP);
+    const r = await service.brandDelete({ id: 1, version: 5 }, operator, IP);
     assert.deepEqual(r, { success: true });
   });
 
@@ -141,7 +141,7 @@ describe('brandDelete', () => {
       deleteMany: async () => ({ count: 1 }),
       logs,
     });
-    const r = await service.brandDelete(1, 3, operator, IP);
+    const r = await service.brandDelete({ id: 1, version: 3 }, operator, IP);
     assert.deepEqual(r, { success: true });
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0].detail, { name: '正泰', status: BRAND_STATUS.ENABLED });
@@ -151,12 +151,12 @@ describe('brandDelete', () => {
   it('带 version 时 CAS 条件含 version；不带时退化为无条件 where', async () => {
     const withVersion: { where?: Record<string, unknown> } = {};
     const s1 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED }, captured: withVersion });
-    await s1.service.brandDelete(1, 7, operator, IP);
+    await s1.service.brandDelete({ id: 1, version: 7 }, operator, IP);
     assert.deepEqual(withVersion.where, { id: 1n, version: 7 });
 
     const noVersion: { where?: Record<string, unknown> } = {};
     const s2 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED }, captured: noVersion });
-    await s2.service.brandDelete(1, undefined, operator, IP);
+    await s2.service.brandDelete({ id: 1 }, operator, IP);
     assert.deepEqual(noVersion.where, { id: 1n });
   });
 });

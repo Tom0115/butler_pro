@@ -104,7 +104,7 @@ export class ProductController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<ProductDto> {
-    return this.product.update(dto.id, dto, operator, req.ip ?? '');
+    return this.product.update(dto, operator, req.ip ?? '');
   }
 
   @Post('delete')

@@ -11,6 +11,7 @@ import type {
   CategorySaveDto,
   CategorySortDto,
   CategoryTreeQuery,
+  CategoryUpdateDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -97,8 +98,11 @@ export class MasterDataCategoryService {
     return this.toNode(row);
   }
 
-  async update(id: number, dto: CategorySaveDto, operator: JwtUserPayload, ip: string) {
-    const before = await this.prisma.category.findUnique({ where: { id: BigInt(id) } });
+  // 只收 dto（2026-10-29）：id 来自 `CategoryUpdateSchema`。此前参数类型写 CategorySaveDto
+  // （不含 id），控制器却传 CategoryUpdateDto——多出来的 id 被结构化类型"吃掉"，两个来源
+  // 长期共存且编译器不报。
+  async update(dto: CategoryUpdateDto, operator: JwtUserPayload, ip: string) {
+    const before = await this.prisma.category.findUnique({ where: { id: BigInt(dto.id) } });
     if (!before) {
       throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
     }
@@ -144,11 +148,11 @@ export class MasterDataCategoryService {
         }
       }
     }
-    await this.assertSiblingNameAvailable(dto.name, dto.parentId, BigInt(id));
+    await this.assertSiblingNameAvailable(dto.name, dto.parentId, BigInt(dto.id));
     const row = await guardDb(
       () =>
         this.prisma.category.update({
-          where: { id: BigInt(id) },
+          where: { id: BigInt(dto.id) },
           data: {
             name: dto.name,
             sortOrder: dto.sortOrder,

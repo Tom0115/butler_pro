@@ -7,6 +7,7 @@ import type {
   BrandDto,
   BrandEnsureDto,
   BrandEnsureResult,
+  BrandIdDto,
   BrandListQuery,
   BrandMergeDto,
   BrandMergeResult,
@@ -243,16 +244,13 @@ export class MasterDataBrandService {
     return this.toBrandDto(row);
   }
 
-  async brandDelete(
-    id: number,
-    version: number | undefined,
-    operator: JwtUserPayload,
-    ip: string,
-  ) {
+  // 请求体整体传入（2026-10-29，与 brandUpdate/unitDelete 同一口径）：id 与 version
+  // 永远同源（`BrandIdSchema{id, version?}`），拆成两个标量入参会让签名读不出这个事实。
+  async brandDelete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
     // 先读一次（取 name/status 供审计，兼判存在性）。不存在即幂等返回——
     // 删除是幂等语义：重复点/网络重试不应报错（P3）。
     const before = await this.prisma.brand.findUnique({
-      where: { id: BigInt(id) },
+      where: { id: BigInt(dto.id) },
       select: { name: true, status: true },
     });
     if (!before) return { success: true as const };
@@ -260,7 +258,7 @@ export class MasterDataBrandService {
     // 规则 D2：被商品引用不可删。只判「有无引用」（findFirst 命中即停），
     // 不做全量 count——count 仅用于文案，大品牌无谓扫全部引用行（P1）。
     const referenced = await this.prisma.product.findFirst({
-      where: { brandId: BigInt(id) },
+      where: { brandId: BigInt(dto.id) },
       select: { id: true },
     });
     if (referenced) {
@@ -272,7 +270,10 @@ export class MasterDataBrandService {
     const result = await guardDb(
       () =>
         this.prisma.brand.deleteMany({
-          where: { id: BigInt(id), ...(version != null ? { version } : {}) },
+          where: {
+            id: BigInt(dto.id),
+            ...(dto.version != null ? { version: dto.version } : {}),
+          },
         }),
       {
         // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict）
@@ -282,7 +283,7 @@ export class MasterDataBrandService {
     );
     if (result.count === 0) {
       const still = await this.prisma.brand.findUnique({
-        where: { id: BigInt(id) },
+        where: { id: BigInt(dto.id) },
         select: { id: true },
       });
       if (!still) return { success: true as const }; // 并发窗口内已被删 → 幂等成功
@@ -297,7 +298,7 @@ export class MasterDataBrandService {
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.BRAND_DELETE,
-      targetId: BigInt(id),
+      targetId: BigInt(dto.id),
       targetDesc: `品牌 ${before.name}`,
       detail: { name: before.name, status: before.status },
       ip,

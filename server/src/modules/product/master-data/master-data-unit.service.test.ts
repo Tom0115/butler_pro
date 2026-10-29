@@ -385,7 +385,7 @@ describe('unitDelete', () => {
       },
     });
     await assert.rejects(
-      service.unitDelete(7, 0, operator, IP),
+      service.unitDelete({ id: 7, version: 0 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.IN_USE,
     );
     assert.equal(deleted, false);
@@ -397,7 +397,7 @@ describe('unitDelete', () => {
       captured,
       findResults: [{ name: '件', status: 'enabled' }],
     });
-    const r = await service.unitDelete(7, 2, operator, IP);
+    const r = await service.unitDelete({ id: 7, version: 2 }, operator, IP);
     assert.deepEqual(r, { success: true });
     assert.deepEqual(captured.deleteWhere, { id: 7n, version: 2 });
     assert.deepEqual(logs[0]?.detail, { name: '件', status: 'enabled' });
@@ -409,7 +409,7 @@ describe('unitDelete', () => {
       captured,
       findResults: [{ name: '件', status: 'enabled' }],
     });
-    await service.unitDelete(7, undefined, operator, IP);
+    await service.unitDelete({ id: 7 }, operator, IP);
     assert.deepEqual(captured.deleteWhere, { id: 7n });
   });
 
@@ -419,7 +419,7 @@ describe('unitDelete', () => {
       deleteMany: async () => ({ count: 0 }),
     });
     await assert.rejects(
-      service.unitDelete(7, 1, operator, IP),
+      service.unitDelete({ id: 7, version: 1 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
     );
   });
@@ -430,7 +430,7 @@ describe('unitDelete', () => {
       deleteMany: async () => ({ count: 0 }),
     });
     await assert.rejects(
-      service.unitDelete(7, 1, operator, IP),
+      service.unitDelete({ id: 7, version: 1 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(logs.length, 0);
@@ -446,7 +446,7 @@ describe('unitDelete', () => {
       },
     });
     await assert.rejects(
-      service.unitDelete(7, 0, operator, IP),
+      service.unitDelete({ id: 7, version: 0 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(deleted, false);

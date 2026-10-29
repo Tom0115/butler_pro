@@ -6,6 +6,7 @@ import type {
   UnitBatchStatusDto,
   UnitCreateDto,
   UnitDto,
+  UnitIdDto,
   UnitListQuery,
   UnitUpdateDto,
   UnitUsageQuery,
@@ -166,16 +167,13 @@ export class MasterDataUnitService {
     return this.toUnitDto(row);
   }
 
-  async unitDelete(
-    id: number,
-    version: number | undefined,
-    operator: JwtUserPayload,
-    ip: string,
-  ) {
+  // 请求体整体传入（2026-10-29）：id 与 version 永远同源（`UnitIdSchema{id, version?}`），
+  // 拆成两个标量入参时签名读不出"这两个值来自同一个请求体"，也与 update 只收 dto 的口径分叉。
+  async unitDelete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
     // 先读一次（取 name/status 供审计，兼判存在性）。单位删除**不**照抄品牌幂等：
     // 单位单价低、误删可重建，口径与商品/客户/分类一致（不存在 → NOT_FOUND）
     const before = await this.prisma.unit.findUnique({
-      where: { id: BigInt(id) },
+      where: { id: BigInt(dto.id) },
       select: { name: true, status: true },
     });
     if (!before) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
@@ -183,7 +181,7 @@ export class MasterDataUnitService {
     // 规则 D2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）。
     // 只判「有无引用」（findFirst 命中即停），不做全量 count（P1 对齐品牌）
     const referenced = await this.prisma.product.findFirst({
-      where: { unitId: BigInt(id) },
+      where: { unitId: BigInt(dto.id) },
       select: { id: true },
     });
     if (referenced) {
@@ -195,7 +193,10 @@ export class MasterDataUnitService {
     const result = await guardDb(
       () =>
         this.prisma.unit.deleteMany({
-          where: { id: BigInt(id), ...(version != null ? { version } : {}) },
+          where: {
+            id: BigInt(dto.id),
+            ...(dto.version != null ? { version: dto.version } : {}),
+          },
         }),
       {
         // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict）
@@ -205,7 +206,7 @@ export class MasterDataUnitService {
     );
     if (result.count === 0) {
       const still = await this.prisma.unit.findUnique({
-        where: { id: BigInt(id) },
+        where: { id: BigInt(dto.id) },
         select: { id: true },
       });
       // 与品牌不同：并发窗口内已被删也报 NOT_FOUND（非幂等口径，见头注）
@@ -221,7 +222,7 @@ export class MasterDataUnitService {
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.UNIT_DELETE,
-      targetId: BigInt(id),
+      targetId: BigInt(dto.id),
       targetDesc: `单位 ${before.name}`,
       // 删除后行已不存在，审计只能靠日志留档（此前漏记 detail）
       detail: { name: before.name, status: before.status },

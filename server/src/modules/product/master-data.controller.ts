@@ -107,7 +107,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.brand.brandDelete(dto.id, dto.version, operator, req.ip ?? '');
+    return this.brand.brandDelete(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/options')
@@ -203,7 +203,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.unit.unitDelete(dto.id, dto.version, operator, req.ip ?? '');
+    return this.unit.unitDelete(dto, operator, req.ip ?? '');
   }
 
   // 引用明细（列表点「商品数」进抽屉）：只读，走查看权限
@@ -263,7 +263,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<CategoryNode> {
-    return this.category.update(dto.id, dto, operator, req.ip ?? '');
+    return this.category.update(dto, operator, req.ip ?? '');
   }
 
   @Post('category/sort')
