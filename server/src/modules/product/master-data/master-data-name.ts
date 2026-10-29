@@ -8,6 +8,7 @@
 // lower(name) = lower($1) 后 EXPLAIN 实测 Index Scan using brands_name_lower_key。
 // 兜底段保留：存量脏档名带零宽等不可见字符，lower() 归一不掉，仍需 nameMatchKey 比对。
 import { Prisma } from '../../../generated/prisma-client/client.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS, nameMatchKey } from '@butler/api-contracts';
@@ -58,6 +59,18 @@ export async function findMasterDataByName(
       : await db.unit.findMany({ where: notSelf, select });
   const key = nameMatchKey(name);
   return rows.find((r) => nameMatchKey(r.name) === key) ?? null;
+}
+
+// 档案列表的关键字 where（2026-10-29 单源）：品牌的列表/下拉与单位列表、分类树共用这一份。
+// 此前三处各写一遍 `{ name: { contains: keyword, mode: 'insensitive' } }`——同一规则写三份，
+// 单位与分类两处漏了 escapeLikePattern，搜 `%` 直接命中全表（品牌那两处做对了，靠自觉保持）。
+// 转义必须做：LIKE 的 % / _ 是通配符，用户输入被当模式解释。注意这里**不是**查重路径——
+// contains 是中间匹配，用不上 lower(name) 表达式索引（同头注：ILIKE 也走不到），
+// 档案量级小、无索引可吃，只需语义正确。
+export type ArchiveNameWhere = { name?: { contains: string; mode: 'insensitive' } };
+
+export function archiveKeywordWhere(keyword?: string): ArchiveNameWhere {
+  return keyword ? { name: { contains: escapeLikePattern(keyword), mode: 'insensitive' } } : {};
 }
 
 // brand/unit 的停用值各取自本域常量（两域同构但单源各自独立，不互引）

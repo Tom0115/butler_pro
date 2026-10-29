@@ -29,7 +29,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { InventoryService } from '../src/modules/inventory/inventory.service.js';
+// 2026-10-29：inventory 模块拆成 stock/ 与 stocktake/ 两个子目录后，本探针的旧路径失效
+// （gate 跑到 probe:stocktake 就 MODULE_NOT_FOUND），随本次单位档案对齐一并修正
+import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 

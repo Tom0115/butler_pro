@@ -88,6 +88,47 @@ test.describe.serial('写路径业务契约', () => {
     expect(foundByUpper.data.list.some((u: any) => u.name === 'wp-e2e-unit')).toBe(true);
     const delTmp = await api(page, masterDataContracts.unitDelete, { id: tmpUnit.data.id });
     expect(delTmp.code).toBe('OK');
+    // 删除语义（2026-10-29）：单位删除**不**照抄品牌幂等——重复删除报 NOT_FOUND。
+    // 品牌「不存在=success」是历史例外，不是全仓口径（api.md 档案域写语义）
+    const delAgain = await api(page, masterDataContracts.unitDelete, { id: tmpUnit.data.id });
+    expect(delAgain.code).toBe('PRODUCT_UNIT_NOT_FOUND');
+
+    // 单位乐观锁（2026-10-29）：version=0 建、改一次自增到 1；陈旧 version 拒改也拒删。
+    // 只碰本段自建的临时单位，用完即删
+    const casUnit = await api(page, masterDataContracts.unitCreate, { name: 'wp-e2e-cas' });
+    expect(casUnit.code).toBe('OK');
+    expect(casUnit.data.version).toBe(0);
+    const casUpdate = await api(page, masterDataContracts.unitUpdate, {
+      id: casUnit.data.id,
+      name: 'wp-e2e-cas',
+      status: 'disabled',
+      version: 0,
+    });
+    expect(casUpdate.code).toBe('OK');
+    expect(casUpdate.data.version).toBe(1);
+    expect(casUpdate.data.status).toBe('disabled');
+    const staleUpdate = await api(page, masterDataContracts.unitUpdate, {
+      id: casUnit.data.id,
+      name: 'wp-e2e-cas',
+      version: 0,
+    });
+    expect(staleUpdate.code).toBe('PRODUCT_UNIT_VERSION_CONFLICT');
+    const staleDelete = await api(page, masterDataContracts.unitDelete, {
+      id: casUnit.data.id,
+      version: 0,
+    });
+    expect(staleDelete.code).toBe('PRODUCT_UNIT_VERSION_CONFLICT');
+    const casDelete = await api(page, masterDataContracts.unitDelete, {
+      id: casUnit.data.id,
+      version: 1,
+    });
+    expect(casDelete.code).toBe('OK');
+
+    // 关键字转义（2026-10-29）：% 是 LIKE 通配符，未转义时命中全表。
+    // 断言"返回行都含 %"而不是"结果为空"——对库里已有的脏名字也成立
+    const pctUnits = await api(page, masterDataContracts.unitList, { keyword: '%' });
+    expect(pctUnits.code).toBe('OK');
+    expect(pctUnits.data.list.every((u: any) => u.name.includes('%'))).toBe(true);
 
     // 品牌锚点：找到即复用
     let brandId: number;

@@ -5,6 +5,7 @@ import { BRAND_STATUS, ERR, UNIT_STATUS } from '@butler/api-contracts';
 import {
   refineNameConflict,
   masterDataNameQuery,
+  archiveKeywordWhere,
   disabledMessage,
   findMasterDataByName,
   type MasterDataDb,
@@ -217,5 +218,34 @@ describe('disabledMessage', () => {
   it('标签与名称两处插值，改口只需改这一处', () => {
     assert.equal(disabledMessage('品牌', 'Chint'), '品牌「Chint」已停用，请先在品牌管理中启用后再使用');
     assert.equal(disabledMessage('单位', '个'), '单位「个」已停用，请先在单位管理中启用后再使用');
+  });
+});
+
+/**
+ * archiveKeywordWhere：品牌列表/品牌下拉/单位列表/分类树的关键字 where 单源。
+ * 漏转义的症状是「搜 % 命中全表」（LIKE 通配符被当模式解释），不是搜不到，
+ * 所以断言必须直接比对 where 里的 contains 值——UI 上看不出差别。
+ */
+describe('archiveKeywordWhere', () => {
+  it('关键字里的 LIKE 通配符全部转义（% / _ / 反斜杠）', () => {
+    assert.deepEqual(archiveKeywordWhere('%'), {
+      name: { contains: '\\%', mode: 'insensitive' },
+    });
+    assert.deepEqual(archiveKeywordWhere('a_b'), {
+      name: { contains: 'a\\_b', mode: 'insensitive' },
+    });
+    // 反斜杠自身先转义，否则后续 % 的转义会被吃掉（转义顺序敏感）
+    assert.equal(archiveKeywordWhere('\\').name?.contains, '\\\\');
+  });
+
+  it('关键字缺省/空串 → 空 where（不加 name 条件，列表照常全量）', () => {
+    assert.deepEqual(archiveKeywordWhere(undefined), {});
+    assert.deepEqual(archiveKeywordWhere(''), {});
+  });
+
+  it('中文与大小写：原样进 contains，忽略大小写交给 DB 的 mode', () => {
+    assert.deepEqual(archiveKeywordWhere('KG'), {
+      name: { contains: 'KG', mode: 'insensitive' },
+    });
   });
 });

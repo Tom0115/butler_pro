@@ -33,21 +33,21 @@ import {
   CategoryUpdateSchema,
   CategorySortSchema,
   CategoryTreeQuerySchema,
+  UnitCreateSchema,
   UnitIdSchema,
-  UnitSaveSchema,
-  UnitUpdateSchema,
   UnitListQuerySchema,
+  UnitUpdateSchema,
   type CategoryIdDto,
   type CategoryNode,
   type CategorySaveDto,
   type CategoryUpdateDto,
   type CategorySortDto,
   type CategoryTreeQuery,
+  type UnitCreateDto,
+  type UnitDto,
   type UnitIdDto,
   type UnitListQuery,
-  type UnitSaveDto,
   type UnitUpdateDto,
-  type UnitDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
@@ -171,7 +171,7 @@ export class MasterDataController {
   @Post('unit/create')
   @RequirePermissions('product.manage')
   unitCreate(
-    @Body(new ZodValidationPipe(UnitSaveSchema)) dto: UnitSaveDto,
+    @Body(new ZodValidationPipe(UnitCreateSchema)) dto: UnitCreateDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<UnitDto> {
@@ -195,7 +195,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.unit.unitDelete(dto.id, operator, req.ip ?? '');
+    return this.unit.unitDelete(dto.id, dto.version, operator, req.ip ?? '');
   }
 
   // ---------------- 分类 ----------------

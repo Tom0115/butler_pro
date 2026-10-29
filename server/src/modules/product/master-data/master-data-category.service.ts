@@ -17,6 +17,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { archiveKeywordWhere } from './master-data-name.js';
 
 /**
  * 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6）。
@@ -35,11 +36,9 @@ export class MasterDataCategoryService {
   // 平铺返回（含 parentId），前端按 parentId 组树
   async tree(query: CategoryTreeQuery) {
     const all = await this.prisma.category.findMany({
-      // 搜索忽略大小写：与查重口径一致（与品牌/单位同型对齐；当前 UI 为内存过滤，
-      // 此参数仅供 API 直调，中文关键字行为不变）
-      where: query.keyword
-        ? { name: { contains: query.keyword, mode: 'insensitive' as const } }
-        : undefined,
+      // 搜索忽略大小写 + 转义 %/_：与品牌/单位共用 master-data-name.archiveKeywordWhere
+      // （当前 UI 为内存过滤，此参数仅供 API 直调，中文关键字行为不变）
+      where: archiveKeywordWhere(query.keyword),
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
     return { list: all.map((r) => this.toNode(r)) };

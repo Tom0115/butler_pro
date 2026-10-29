@@ -38,6 +38,8 @@ model Unit {
   id        BigInt     @id @default(autoincrement())
   name      String     @unique @db.VarChar(20)
   status    UnitStatus @default(enabled)
+  // 乐观锁版本号（2026-10-29）：编辑/行内启停带 version CAS，防并发丢失更新（同 brands.version）
+  version   Int        @default(0)
   createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
   products  Product[]

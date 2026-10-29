@@ -31,9 +31,15 @@ function useUnitList(keyword: Ref<string>) {
     :save="
       (v) =>
         v.id
-          ? masterDataApi.unitUpdate({ id: v.id, name: v.name, status: v.status })
+          ? // 乐观锁：回传列表拿到的 version，服务端 CAS 比对（陈旧 → PRODUCT_UNIT_VERSION_CONFLICT）
+            masterDataApi.unitUpdate({
+              id: v.id,
+              name: v.name,
+              status: v.status,
+              version: v.version ?? 0,
+            })
           : masterDataApi.unitCreate({ name: v.name })
     "
-    :remove="(id) => masterDataApi.unitDelete({ id })"
+    :remove="(id, version) => masterDataApi.unitDelete({ id, version })"
   />
 </template>

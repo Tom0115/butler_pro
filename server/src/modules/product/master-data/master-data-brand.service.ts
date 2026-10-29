@@ -25,7 +25,12 @@ import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { lockBrandReference } from '../brand/brand-reference.js';
-import { disabledMessage, findMasterDataByName, refineNameConflict } from './master-data-name.js';
+import {
+  archiveKeywordWhere,
+  disabledMessage,
+  findMasterDataByName,
+  refineNameConflict,
+} from './master-data-name.js';
 
 /**
  * 品牌档案（2026-10-24 从 master-data.service 拆出）：CRUD + 录表单选项 + 联想随手建。
@@ -42,12 +47,10 @@ export class MasterDataBrandService {
   ) {}
 
   async brandList(query: BrandListQuery) {
-    // 关键字（忽略大小写，与查重口径一致；转义 %/_/\ 防通配）与状态筛选各自独立可缺省。
+    // 关键字（忽略大小写 + 转义通配符，构造器单源见 master-data-name.archiveKeywordWhere）与状态筛选各自独立可缺省。
     // status 缺省 = 不过滤（管理视角默认看到停用档）；传值即按状态过滤。
     const where = {
-      ...(query.keyword
-        ? { name: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' as const } }
-        : {}),
+      ...archiveKeywordWhere(query.keyword),
       ...(query.status ? { status: query.status } : {}),
     };
     // 服务端分页（2026-10-28）：管理页会增长，按 page/pageSize 切片并回 total；
@@ -500,10 +503,8 @@ export class MasterDataBrandService {
   // 不设 take 上限：录商品表单一次拉全量本地过滤，设上限会让排在后面的品牌选不到也搜不到
   async brandOptions(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
-      // 搜索忽略大小写：与 brandList/查重同一口径，关键字同样转义 %/_/\\
-      where: keyword
-        ? { name: { contains: escapeLikePattern(keyword), mode: 'insensitive' } }
-        : undefined,
+      // 搜索忽略大小写 + 转义 %/_：与 brandList 共用同一构造器（master-data-name.archiveKeywordWhere）
+      where: archiveKeywordWhere(keyword),
       orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true },
     });

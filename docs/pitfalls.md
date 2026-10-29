@@ -506,6 +506,13 @@
 
 ## 后端与工程
 
+**132 `server/scripts/**` 不在 typecheck 覆盖范围，目录重构后旧 import 只在 gate 跑到该 probe 时炸（2026-10-29 unit version 收口时撞上）**
+
+- 症状：`pnpm lint` 与 `pnpm typecheck` 全绿，`pnpm gate` 跑到 `probe:stocktake` 报 `Error: Cannot find module '../src/modules/inventory/inventory.service.js'`，看起来像"这次改动把库存模块弄坏了"
+- 根因：`server/tsconfig.json` 的 `include` 只有 `["src"]`，`server/scripts/**`（所有 probe/对账/演练脚本）不被类型检查；inventory 模块早先拆成 `stock/` 与 `stocktake/` 两个子目录时，`server/scripts/stocktake-batch-probe.ts` 的 import 仍指向拆分前的 `../src/modules/inventory/inventory.service.js`，编译器永远不会报，只有 `tsx` 真执行该脚本才暴露。同批还有 drift：「脚本能跑」从来不是靠静态检查保证的
+- 处置：改 `server/scripts/stocktake-batch-probe.ts` 的 import 指向 `../src/modules/inventory/stock/inventory.service.js`；`probe:stocktake` 重跑 PASS（400 行 144ms，边际 0.28ms/行）
+- 教训：**门禁里每个 probe 都必须在本次改动后真跑一遍**，别用"上次绿过"或"只改了档案域，跟库存无关"推断——脚本层的路径/签名断裂静态检查全部看不见。若哪天给 `server/scripts/**` 单独加一条 `tsc --noEmit -p tsconfig.scripts.json`，这类问题才会前移到 typecheck
+
 **130 品牌删除的幂等性、存在性预检与乐观锁 CAS（2026-10-28 P1-P3 收口）**
 
 - 症状：删除不存在的品牌返回 NOT_FOUND（重复点/网络重试报错，违反删除的幂等预期）；引用预检用 `count` 只拼文案却扫全部引用行；并发删+改无 version 校验；分类删除在并发被商品引用时错误码误报 `CATEGORY_NOT_FOUND` 而文案是「正在被使用」

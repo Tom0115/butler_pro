@@ -64,7 +64,10 @@ test('品牌/单位/分类：id 与 version 约束一致生效（回归参差）
   );
   assert.equal(BrandUpdateSchema.safeParse({ id: 1, name: '甲', version: 0 }).success, true);
   assert.equal(messageAt(BrandIdSchema.safeParse({ id: 0 }), ['id']), 'ID 须为正整数');
-  assert.equal(messageAt(UnitUpdateSchema.safeParse({ id: 0, name: '件' }), ['id']), 'ID 须为正整数');
+  assert.equal(
+    messageAt(UnitUpdateSchema.safeParse({ id: 0, name: '件', version: 0 }), ['id']),
+    'ID 须为正整数',
+  );
   assert.equal(
     messageAt(CategoryUpdateSchema.safeParse({ id: 0, name: '类', parentId: null }), ['id']),
     'ID 须为正整数',

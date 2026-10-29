@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { nameField, searchKeyword } from '../core/text-field.js';
-import { idField } from '../core/number-field.js';
+import { idField, optionalVersionField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍，2026-09-24）
@@ -31,12 +31,19 @@ export const UnitDtoSchema = z.object({
   name: z.string().min(1, '单位名称不能为空').max(20, '单位名称最长 20 个字符'),
   status: unitStatusSchema,
   createdAt: z.string(),
+  // 乐观锁版本号（2026-10-29 与品牌同构）：编辑时随请求回传，服务端 CAS 比对后自增，
+  // 防两名用户并发改同一单位造成"后写盖前写"（丢失更新；行内启停也是写路径）
+  version: versionField(),
 });
 
 export type UnitDto = z.infer<typeof UnitDtoSchema>;
 
 export const UnitIdSchema = z.object({
   id: idField(),
+  // 乐观锁：带上时「看到即删」，版本不符拒 PRODUCT_UNIT_VERSION_CONFLICT；
+  // 不带则退化为无条件删除（兼容非 UI 调用方）。注意删除仍非幂等——不存在报 UNIT_NOT_FOUND，
+  // 品牌幂等是历史例外而非全仓口径（api.md「档案域写语义」）
+  version: optionalVersionField(),
 });
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
@@ -51,15 +58,25 @@ export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
 // ---------------- 保存 ----------------
 
 // trim 防前后空格重档；大小写变体（kg/KG）由服务层忽略大小写预检拦截
-export const UnitSaveSchema = z.object({
-  name: nameField('单位', 20),
-  // 仅编辑有效（undefined = 不改动）；新建恒为启用
-  status: unitStatusSchema.optional(),
+const unitNameSchema = nameField('单位', 20);
+
+// 新建入参：不含 status——新建恒为启用（停用/启用走编辑或行内开关），
+// 契约上不接受 status，避免"传了停用却建成启用"的静默不一致（2026-10-29，
+// 此前 create/update 共用一个 save schema，而服务层只落 name）
+export const UnitCreateSchema = z.object({
+  name: unitNameSchema,
 });
 
-export type UnitSaveDto = z.infer<typeof UnitSaveSchema>;
+export type UnitCreateDto = z.infer<typeof UnitCreateSchema>;
 
-export const UnitUpdateSchema = UnitSaveSchema.extend({ id: idField() });
+// 编辑入参：在新建基础上加 id 与 status（status 缺省 = 不改动）；
+// version 必填（乐观锁）：调用方须回传列表拿到的当前版本，服务端 CAS 比对，
+// 版本不一致即拒（PRODUCT_UNIT_VERSION_CONFLICT），避免并发丢失更新
+export const UnitUpdateSchema = UnitCreateSchema.extend({
+  id: idField(),
+  status: unitStatusSchema.optional(),
+  version: versionField(),
+});
 
 export type UnitUpdateDto = z.infer<typeof UnitUpdateSchema>;
 
@@ -71,7 +88,7 @@ export const unitContracts = {
     response: z.object({ list: z.array(UnitDtoSchema) }),
   }),
   unitCreate: defineEndpoint('POST', '/product/unit/create', {
-    body: UnitSaveSchema,
+    body: UnitCreateSchema,
     response: UnitDtoSchema,
   }),
   unitUpdate: defineEndpoint('POST', '/product/unit/update', {
