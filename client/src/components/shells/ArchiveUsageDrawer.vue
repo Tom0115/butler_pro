@@ -10,6 +10,7 @@ import {
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import SearchInput from '@/components/ui/SearchInput.vue';
+import { useDebounced } from '@/composables/use-debounced';
 import { tagDisabled } from '@/styles/tokens';
 
 /**
@@ -52,10 +53,20 @@ const page = ref(1);
 const pageSize = ref(20);
 const id = computed(() => props.id);
 
-const { data, isFetching } = props.useUsage(id, keyword, page, pageSize);
+// 输入防抖 300ms（与列表页同口径）：关键字直接进 queryKey，不防抖就是敲几个字发几次请求
+const debouncedKeyword = useDebounced(keyword);
 
-// 关键字变化回到第 1 页（沿用列表页口径）
-watch(keyword, () => {
+const { data, isFetching } = props.useUsage(id, debouncedKeyword, page, pageSize);
+
+// 标题计数：换档案时 placeholderData 按设计不再沿用上一档案（见 Unit.vue/Brand.vue 的 useUsage），
+// 这段空窗期如果回落成 0，会读成「没有商品引用它」——加载中一律不报数
+const title = computed(
+  () => `${props.name ?? ''} · 引用商品（${data.value ? data.value.total : '…'}）`,
+);
+
+// 页码复位用**防抖后**的值：跟着原始关键字复位会先按旧关键字发一次、300ms 后再按新关键字
+// 发一次，等于把一次搜索拆成两次请求；防抖值变化与页码复位落在同一 tick，只发一次
+watch(debouncedKeyword, () => {
   page.value = 1;
 });
 // 每次打开复位筛选与页码：抽屉复用同一实例，不复位会继承上一次档案的筛选词
@@ -85,7 +96,7 @@ const columns: ProColumn[] = [
     placement="right"
   >
     <n-drawer-content
-      :title="`${name ?? ''} · 引用商品（${data?.total ?? 0}）`"
+      :title="title"
       closable
     >
       <div class="mb-3 shrink-0">

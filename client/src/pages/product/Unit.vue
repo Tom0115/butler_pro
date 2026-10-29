@@ -58,7 +58,10 @@ function useUnitUsage(
         pageSize: pageSize.value,
       }),
     enabled: computed(() => id.value !== null),
-    placeholderData: (prev) => prev,
+    // 只对「同一档案」沿用上一屏：换档案时用旧数据顶替，标题计数和表格都变成上一个档案的
+    // （queryKey 第 4 位是 id，见上方 key 定义）
+    placeholderData: (prev, prevQuery) =>
+      prevQuery?.queryKey?.[3] === id.value ? prev : undefined,
   });
 }
 
