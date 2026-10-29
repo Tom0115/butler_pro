@@ -181,7 +181,8 @@ describe('brandBatchDelete', () => {
         ],
       },
       product: {
-        findMany: async () => [{ brandId: 2n }],
+        // 引用预检走 groupBy：计数直接进 skipped 的 reason
+        groupBy: async () => [{ brandId: 2n, _count: { _all: 2 } }],
       },
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
@@ -192,7 +193,7 @@ describe('brandBatchDelete', () => {
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
       [
-        [2, '已被商品引用'],
+        [2, '已被 2 个商品引用'],
         [3, '不存在或已被删除'],
       ],
     );
@@ -219,7 +220,7 @@ describe('brandBatchDelete', () => {
           { id: 2n, name: 'B' },
         ],
       },
-      product: { findMany: async () => [] },
+      product: { groupBy: async () => [] },
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeService(prisma, logs);
@@ -242,7 +243,7 @@ describe('brandBatchDelete', () => {
     };
     const prisma = {
       brand: { findMany: async () => [{ id: 1n, name: 'A' }] },
-      product: { findMany: async () => [] },
+      product: { groupBy: async () => [] },
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeService(prisma, logs);
@@ -271,7 +272,7 @@ describe('brandBatchDelete', () => {
     };
     const prisma = {
       brand: { findMany: async () => [{ id: 1n, name: 'A' }] },
-      product: { findMany: async () => [] },
+      product: { groupBy: async () => [] },
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
     };
     const service = makeService(prisma, logs);

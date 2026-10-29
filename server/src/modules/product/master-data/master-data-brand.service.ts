@@ -374,24 +374,27 @@ export class MasterDataBrandService {
         where: { id: { in: bigIds } },
         select: { id: true, name: true },
       }),
-      this.prisma.product.findMany({
+      // 引用预检用 groupBy：>0 即被引用，计数顺手写进 skipped 的 reason（distinct 只能回答
+      // 「有没有」，用户还得自己开抽屉数几条）。
+      this.prisma.product.groupBy({
+        by: ['brandId'],
         where: { brandId: { in: bigIds } },
-        distinct: ['brandId'],
-        select: { brandId: true },
+        _count: { _all: true },
       }),
     ]);
     const found = new Map(brands.map((b) => [b.id.toString(), b.name] as const));
-    const refSet = new Set(referenced.map((r) => r.brandId?.toString() ?? ''));
+    const refCountOf = new Map(referenced.map((r) => [r.brandId?.toString() ?? '', r._count._all]));
 
     const deletable: bigint[] = [];
     const skipped: BrandBatchDeleteResult['skipped'] = [];
     for (const id of ids) {
       const key = id.toString();
       const name = found.get(key);
+      const refCount = refCountOf.get(key);
       if (name === undefined) {
         skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
-      } else if (refSet.has(key)) {
-        skipped.push({ id, name, reason: '已被商品引用' });
+      } else if (refCount) {
+        skipped.push({ id, name, reason: `已被 ${refCount} 个商品引用` });
       } else {
         deletable.push(BigInt(id));
       }

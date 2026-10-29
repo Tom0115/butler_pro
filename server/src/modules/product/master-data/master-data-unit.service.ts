@@ -335,13 +335,15 @@ export class MasterDataUnitService {
       select: { id: true, name: true },
     });
     const nameOf = new Map(units.map((u) => [String(u.id), u.name]));
-    // 引用预检一次查回被引用的 unitId（distinct），避免逐行 count
-    const referenced = await this.prisma.product.findMany({
+    // 引用预检一次 groupBy 拿回「每个被引用的单位挂了多少个商品」：>0 即被引用。
+    // 用 groupBy 而不是 distinct 的 findMany，是为了顺手把计数写进 skipped 的 reason——
+    // 用户看提示就知道有几条商品在用，不必再开「引用商品数」抽屉自己数。
+    const referenced = await this.prisma.product.groupBy({
+      by: ['unitId'],
       where: { unitId: { in: ids } },
-      select: { unitId: true },
-      distinct: ['unitId'],
+      _count: { _all: true },
     });
-    const referencedSet = new Set(referenced.map((r) => String(r.unitId)));
+    const refCountOf = new Map(referenced.map((r) => [String(r.unitId), r._count._all]));
 
     const skipped: UnitBatchDeleteResult['skipped'] = [];
     const deletable: bigint[] = [];
@@ -352,8 +354,9 @@ export class MasterDataUnitService {
         skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
         continue;
       }
-      if (referencedSet.has(String(id))) {
-        skipped.push({ id, name, reason: '已被商品引用' });
+      const refCount = refCountOf.get(String(id));
+      if (refCount) {
+        skipped.push({ id, name, reason: `已被 ${refCount} 个商品引用` });
         continue;
       }
       deletable.push(BigInt(id));

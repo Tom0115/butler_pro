@@ -253,6 +253,10 @@ const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
   onSuccess: (r) => {
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个${props.title}`);
     if (r.skipped.length) toastWarning(`${formatBatchSkipped(r.skipped)}，未删除`);
+    // 两路都空：选中的行在别处刚被删干净了。原来一片安静，用户会当成按钮没生效
+    if (!r.deleted && !r.skipped.length) {
+      toastWarning(`没有可删除的${props.title}（可能已被他人删除，请刷新）`);
+    }
     selectedKeys.value = [];
     void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
   },

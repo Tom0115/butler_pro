@@ -60,7 +60,7 @@ interface StubOpts {
   listRows?: Row[];
   /** unit.count 的返回值（缺省 = listRows.length） */
   total?: number;
-  /** product.groupBy 的分组计数（引用商品数） */
+  /** product.groupBy 的分组计数：列表的引用商品数、批量删除的引用预检都走它 */
   grouped?: Array<{ unitId: bigint; _count: { _all: number } }>;
   /** unit.findUnique 依次返回的结果；用尽后返回 null */
   findResults?: Array<unknown>;
@@ -78,8 +78,6 @@ interface StubOpts {
   /** product.findMany 走「引用明细」查询时返回的行 */
   usageRows?: Array<{ id: bigint; code: string; name: string; spec: string | null; status: string }>;
   usageTotal?: number;
-  /** product.findMany 走「被引用的 unitId」查询（distinct）时返回的行 */
-  referencedUnits?: Array<{ unitId: bigint | null }>;
   /** 批量删除事务内复检到的存活行 */
   txAlive?: Array<{ id: bigint }>;
   /** 事务内 deleteMany 实际删除行数；缺省 = txAlive.length（并发下另一路先删时可给 0） */
@@ -158,10 +156,9 @@ function stubService(opts: StubOpts) {
         if (opts.captured) opts.captured.groupByArgs = args;
         return opts.grouped ?? [];
       },
-      findMany: async (args: { distinct?: unknown }) => {
-        // 两种形态：distinct 用于批量删除的引用预检；其余是引用明细列表
-        if (args.distinct) return opts.referencedUnits ?? [];
-        if (opts.captured) opts.captured.usageArgs = args as unknown as Record<string, unknown>;
+      findMany: async (args: Record<string, unknown>) => {
+        // 只剩引用明细列表一种形态：批量删除的引用预检已改走 groupBy（顺带拿计数）
+        if (opts.captured) opts.captured.usageArgs = args;
         return opts.usageRows ?? [];
       },
       count: async (args: { where?: Record<string, unknown> }) => {
@@ -622,14 +619,14 @@ describe('unitBatchDelete', () => {
         { ...ROW, id: 7n, name: '件' },
         { ...ROW, id: 8n, name: '箱' },
       ],
-      referencedUnits: [{ unitId: 8n }],
+      grouped: [{ unitId: 8n, _count: { _all: 2 } }],
       txAlive: [{ id: 7n }],
       captured,
     });
     const r = await service.unitBatchDelete({ ids: [7, 8, 9] } as never, operator, IP);
     assert.equal(r.deleted, 1);
     assert.deepEqual(r.skipped, [
-      { id: 8, name: '箱', reason: '已被商品引用' },
+      { id: 8, name: '箱', reason: '已被 2 个商品引用' },
       { id: 9, name: '#9', reason: '不存在或已被删除' },
     ]);
     assert.deepEqual(captured.txDeleteWhere, { id: { in: [7n] } });
@@ -679,7 +676,7 @@ describe('unitBatchDelete', () => {
     const captured: Captured = {};
     const { service, logs } = stubService({
       listRows: [{ ...ROW, id: 8n, name: '箱' }],
-      referencedUnits: [{ unitId: 8n }],
+      grouped: [{ unitId: 8n, _count: { _all: 1 } }],
       captured,
     });
     const r = await service.unitBatchDelete({ ids: [8] } as never, operator, IP);
