@@ -337,20 +337,24 @@ export class MasterDataBrandService {
     ip: string,
   ): Promise<{ updated: number }> {
     const ids = dto.ids.map((n) => BigInt(n));
-    const result = await this.prisma.brand.updateMany({
+    // RETURNING 取真正变更的 id 再写审计：已是目标状态的行不进 where，把 dto.ids 直接
+    // 记进日志会让事后追责/回放把没动过的行也算到这次操作头上。同一条语句返回，无额外往返。
+    const rows = await this.prisma.brand.updateManyAndReturn({
       where: { id: { in: ids }, status: { not: dto.status } },
       data: { status: dto.status, version: { increment: 1 } },
+      select: { id: true },
     });
+    const changedIds = rows.map((r) => Number(r.id));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.BRAND_BATCH_STATUS,
-      targetDesc: `品牌批量${BRAND_STATUS_NAMES[dto.status]}（${result.count} 个）`,
-      detail: { count: result.count, status: dto.status, ids: dto.ids },
+      targetDesc: `品牌批量${BRAND_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
+      detail: { count: changedIds.length, status: dto.status, ids: changedIds },
       ip,
     });
-    return { updated: result.count };
+    return { updated: changedIds.length };
   }
 
   /**

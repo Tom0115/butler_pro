@@ -19,7 +19,9 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
  * 4. 删除**非**幂等（与品牌相反）：并发窗口内该行已消失 → NOT_FOUND 而非 success；
  * 5. create 只落 name（契约层已不收 status），删除审计带 detail{name,status}；
  * 6. create/update 撞唯一键都走 guardDb → refineNameConflict：失败不落 500、不写审计，
- *    重名文案按同名档状态细化（已停用 → 引导先启用）。
+ *    重名文案按同名档状态细化（已停用 → 引导先启用）；
+ * 7. 批量启停 updated 只计真实变化行，审计 detail.ids 只记这些行（勾了 3 个只改 2 个时，
+ *    未变的那个不能进日志——否则事后按日志追责会算错人）。
  */
 
 type LogEntry = Record<string, unknown>;
@@ -61,8 +63,8 @@ interface StubOpts {
   /** unit.findUnique 依次返回的结果；用尽后返回 null */
   findResults?: Array<unknown>;
   created?: Row;
-  /** 批量启停 updateMany 的命中行数；缺省 = 命中 1 行 */
-  updateMany?: () => Promise<{ count: number }>;
+  /** 批量启停 RETURNING 回来的行（= 真正变更的行）；缺省 = 命中 1 行 */
+  batchRows?: Array<{ id: bigint }>;
   /** updateManyAndReturn 返回的行：缺省 = 命中并返回写入后的行；[] = CAS 未命中 */
   updateRows?: Row[];
   /** 探针：CAS 语句被真的发出时回调（用于断言「不该发 CAS」的路径） */
@@ -110,28 +112,20 @@ function stubService(opts: StubOpts) {
         if (opts.createThrows) throw opts.createThrows;
         return opts.created ?? ROW;
       },
-      // 批量启停走 updateMany（只要命中行数，不需要 RETURNING）
-      updateMany: async (args: {
-        where?: Record<string, unknown>;
-        data?: Record<string, unknown>;
-      }) => {
-        if (opts.captured) {
-          opts.captured.updateWhere = args?.where;
-          opts.captured.updateData = args?.data;
-        }
-        return opts.updateMany ? opts.updateMany() : { count: 1 };
-      },
-      // 乐观锁 CAS 走 updateManyAndReturn（写与返回同一语句）：
-      // 缺省 = 命中一行并带回写入后的行；updateRows: [] = CAS 未命中（空数组二义）
+      // 乐观锁 CAS 与批量启停都走 updateManyAndReturn（写与返回同一语句）：
+      // 带 select 的是批量启停（只要 id，用 batchRows 指定真正变更的行）；
+      // 不带 select 的是 CAS，缺省 = 命中一行并带回写入后的行；updateRows: [] = CAS 未命中
       updateManyAndReturn: async (args: {
         where?: Record<string, unknown>;
         data?: Record<string, unknown>;
+        select?: Record<string, unknown>;
       }) => {
-        if (opts.casProbe) opts.casProbe();
         if (opts.captured) {
           opts.captured.updateWhere = args?.where;
           opts.captured.updateData = args?.data;
         }
+        if (args?.select) return opts.batchRows ?? [{ id: 7n }];
+        if (opts.casProbe) opts.casProbe();
         if (opts.updateThrows) throw opts.updateThrows;
         if (opts.updateRows) return opts.updateRows;
         const data = args?.data ?? {};
@@ -576,7 +570,11 @@ describe('unitUsage', () => {
 describe('unitBatchStatus', () => {
   it('已处于目标状态的行不进 where（updated 只计真实变化），version 自增', async () => {
     const captured: Captured = {};
-    const { service, logs } = stubService({ captured, updateMany: async () => ({ count: 2 }) });
+    // 勾了 3 个（7/8/9），其中 9 已是停用态、不进 where → RETURNING 只回 7/8
+    const { service, logs } = stubService({
+      captured,
+      batchRows: [{ id: 7n }, { id: 8n }],
+    });
     const r = await service.unitBatchStatus(
       { ids: [7, 8, 9], status: 'disabled' } as never,
       operator,
@@ -590,11 +588,14 @@ describe('unitBatchStatus', () => {
     assert.equal(r.updated, 2);
     assert.equal(logs.length, 1);
     assert.equal(logs[0]?.action, LOG_ACTIONS.UNIT_BATCH_STATUS);
-    assert.equal((logs[0]?.detail as Record<string, unknown>).count, 2);
+    const detail = logs[0]?.detail as Record<string, unknown>;
+    assert.equal(detail.count, 2);
+    // 审计只记真正变更的行：未变的 9 不能出现在 ids 里（否则事后追责会算到它头上）
+    assert.deepEqual(detail.ids, [7, 8]);
   });
 
-  it('全部已是目标状态（updated=0）仍留审计日志', async () => {
-    const { service, logs } = stubService({ updateMany: async () => ({ count: 0 }) });
+  it('全部已是目标状态（updated=0）仍留审计日志，且 ids 为空', async () => {
+    const { service, logs } = stubService({ batchRows: [] });
     const r = await service.unitBatchStatus(
       { ids: [7], status: 'enabled' } as never,
       operator,
@@ -602,6 +603,7 @@ describe('unitBatchStatus', () => {
     );
     assert.equal(r.updated, 0);
     assert.equal(logs.length, 1);
+    assert.deepEqual((logs[0]?.detail as Record<string, unknown>).ids, []);
   });
 });
 

@@ -11,7 +11,8 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
  * 重点看守不变量：
  * 1. brandList 的 productCount 按当页 id 一次 groupBy，未引用品牌记 0；
  * 2. 批量删除：被引用/不存在的跳过并回报，只删可删行；
- * 3. 批量启停：updateMany 同时 version 自增（让旧版本编辑失效）；
+ * 3. 批量启停：updateManyAndReturn 同时 version 自增（让旧版本编辑失效），审计 detail.ids
+ *    只记真正变更的行（勾了 3 个只改 2 个时，未变的那个不能进日志）；
  * 4. 合并：源=目标入口即拒；源/目标不存在拒绝；成功时先迁移商品再删源并写审计；
  *    源版本 CAS 落空 → BRAND_VERSION_CONFLICT（事务内抛出即回滚）。
  */
@@ -114,21 +115,31 @@ describe('品牌关键字走 searchToken', () => {
 // ---------------- brandBatchStatus ----------------
 
 describe('brandBatchStatus', () => {
-  it('updateMany 同时 version 自增，返回 updated 并写审计', async () => {
-    const captured: { data?: Record<string, unknown>; where?: Record<string, unknown> } = {};
+  it('updateManyAndReturn 同时 version 自增，审计只记真正变更的 id', async () => {
+    const captured: {
+      data?: Record<string, unknown>;
+      where?: Record<string, unknown>;
+      select?: Record<string, unknown>;
+    } = {};
     const logs: LogEntry[] = [];
     const prisma = {
       brand: {
-        updateMany: async (args: { data?: Record<string, unknown>; where?: Record<string, unknown> }) => {
+        updateManyAndReturn: async (args: {
+          data?: Record<string, unknown>;
+          where?: Record<string, unknown>;
+          select?: Record<string, unknown>;
+        }) => {
           captured.data = args.data;
           captured.where = args.where;
-          return { count: 2 };
+          captured.select = args.select;
+          // 勾了 3 个，其中 3 已是停用态、不进 where → RETURNING 只回 1/2
+          return [{ id: 1n }, { id: 2n }];
         },
       },
     };
     const service = makeService(prisma, logs);
     const r = await service.brandBatchStatus(
-      { ids: [1, 2], status: BRAND_STATUS.DISABLED },
+      { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED },
       operator,
       IP,
     );
@@ -136,7 +147,11 @@ describe('brandBatchStatus', () => {
     // 只更新状态需变化的行：where 必须排除已是目标状态的行
     assert.deepEqual(captured.where?.status, { not: BRAND_STATUS.DISABLED });
     assert.deepEqual(captured.data, { status: BRAND_STATUS.DISABLED, version: { increment: 1 } });
+    // 只取 id 回来写审计（整行返回没必要）
+    assert.deepEqual(captured.select, { id: true });
     assert.equal(logs[0]!.targetDesc, '品牌批量停用（2 个）');
+    // 审计的 ids 必须是这次真正改动的行，未变的 3 不能出现
+    assert.deepEqual((logs[0]!.detail as { ids: number[] }).ids, [1, 2]);
   });
 });
 

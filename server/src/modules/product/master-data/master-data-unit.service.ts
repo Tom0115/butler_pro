@@ -297,20 +297,25 @@ export class MasterDataUnitService {
   // 批量启停（列表多选）：只改单位行 status 并把 version 自增（行内启停同源），
   // 已处于目标状态的行不进 where → updated 计的是真实变化行数，重复提交不会漂 version
   async unitBatchStatus(dto: UnitBatchStatusDto, operator: JwtUserPayload, ip: string) {
-    const result = await this.prisma.unit.updateMany({
+    // 用 RETURNING 取**真正变更**的 id 再写审计：已处于目标状态的行不进 where，
+    // 若把 dto.ids 直接记进日志，事后按日志追责/回放会把没动过的行也算到这次操作头上
+    // （勾了 3 个只改了 2 个是最常见形态）。同一条语句返回，无额外往返。
+    const rows = await this.prisma.unit.updateManyAndReturn({
       where: { id: { in: dto.ids.map((id) => BigInt(id)) }, status: { not: dto.status } },
       data: { status: dto.status, version: { increment: 1 } },
+      select: { id: true },
     });
+    const changedIds = rows.map((r) => Number(r.id));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.UNIT_BATCH_STATUS,
-      targetDesc: `单位批量${UNIT_STATUS_NAMES[dto.status]}（${result.count} 个）`,
-      detail: { count: result.count, status: dto.status, ids: dto.ids },
+      targetDesc: `单位批量${UNIT_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
+      detail: { count: changedIds.length, status: dto.status, ids: changedIds },
       ip,
     });
-    return { updated: result.count };
+    return { updated: changedIds.length };
   }
 
   /**
