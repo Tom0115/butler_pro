@@ -377,7 +377,7 @@ export class MasterDataBrandService {
         {
           fk: {
             code: ERR.PRODUCT.IN_USE,
-            message: '部分品牌已被商品引用，本次未删除任何品牌',
+            message: '删除瞬间有商品挂上了引用，本次未删除任何品牌，请刷新后重试',
           },
           context: 'brandBatchDelete',
         },
@@ -468,7 +468,7 @@ export class MasterDataBrandService {
       {
         fk: {
           code: ERR.PRODUCT.IN_USE,
-          message: '合并时该品牌被新商品引用，请刷新后重试',
+          message: '合并时该品牌被新商品引用，本次未合并，商品归属未变，请刷新后重试',
         },
         context: 'brandMerge',
       },

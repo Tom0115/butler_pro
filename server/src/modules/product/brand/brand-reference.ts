@@ -1,14 +1,11 @@
-// 商品写侧的品牌引用（2026-10-26，P0-A）：品牌名是 products.search_text 的成分（5.4），
-// 所以"读品牌名 → 写商品"必须与品牌改名（FOR UPDATE 锁 brand 行，见 master-data-brand.service.ts）
-// 互斥。原实现是在商品事务外 findUnique 读名，事务内直接落库——读到旧名之后、商品提交之前
-// 若有改名提交，那次改名只重算"改名瞬间已存在"的商品，本商品被漏掉，searchText 永久冻结旧名
-// （改名不幂等，不会自愈）。
+// 商品写侧的品牌引用锁（方案 A 后修订，2026-10-29）：品牌名不在 products.search_text 里
+// （见 item/product-data.ts 的 buildSearchText），检索走 brand.search_token，所以本锁与
+// “改名重算商品检索文本”无关。它的职责是：商品建档/换绑/导入在事务内读取品牌时，与品牌
+// 停用/删除/合并串行，避免“读到启用 → 品牌停用提交 → 商品仍挂到停用品牌”。
 //
-// 解法：在商品事务内 `SELECT ... FOR SHARE` 读品牌行。FOR SHARE 与改名的 FOR UPDATE 冲突，
-// 两条路径因此串行：
-// - 商品先拿到共享锁 → 改名等它提交 → 改名重算时能看到这条商品
-// - 改名先拿到排他锁 → 商品等它提交 → 商品读到的是新名
-// 两种交错都不留窗口；单行同一顺序加锁，无死锁面。
+// 商品侧拿 FOR SHARE：品牌 UPDATE（改名/改状态，见 master-data-brand.service.ts 的 version
+// CAS）与 DELETE 都要等它提交；brandMerge 也用它保护目标品牌。
+// 不要改成 FOR KEY SHARE（不阻塞非键列 UPDATE，会放过并发停用），也不要删锁。
 import { Prisma } from '../../../generated/prisma-client/client.js';
 
 // 事务内可用的最小能力（便于单测注入桩）
