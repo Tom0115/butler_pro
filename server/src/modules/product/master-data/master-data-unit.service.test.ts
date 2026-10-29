@@ -10,10 +10,11 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 /**
  * 单位档案写路径单测（2026-10-29 与品牌对齐后补，纯逻辑不连库）。
  *
- * 五个不变量：
+ * 六条不变量：
  * 1. 列表关键字走共享构造器：`%` 必须被转义（漏转义的症状是「搜 % 命中全表」）；
- * 2. 编辑是乐观锁 CAS（updateMany where id+version，version 自增），
- *    count=0 二义：行已删 → NOT_FOUND、version 陈旧 → UNIT_VERSION_CONFLICT；
+ * 2. 编辑是乐观锁 CAS（updateManyAndReturn where id+version，version 自增；
+ *    写与返回同一条语句，所以拿到的必然是本次写入的行）；
+ *    返回空数组二义：行已删 → NOT_FOUND、version 陈旧 → UNIT_VERSION_CONFLICT；
  * 3. 删除引用预检命中即停（findFirst），有引用 → IN_USE 且不触发删除；
  * 4. 删除**非**幂等（与品牌相反）：并发窗口内该行已消失 → NOT_FOUND 而非 success；
  * 5. create 只落 name（契约层已不收 status），删除审计带 detail{name,status}；
@@ -56,7 +57,12 @@ interface StubOpts {
   /** unit.findUnique 依次返回的结果；用尽后返回 null */
   findResults?: Array<unknown>;
   created?: Row;
+  /** 批量启停 updateMany 的命中行数；缺省 = 命中 1 行 */
   updateMany?: () => Promise<{ count: number }>;
+  /** updateManyAndReturn 返回的行：缺省 = 命中并返回写入后的行；[] = CAS 未命中 */
+  updateRows?: Row[];
+  /** 探针：CAS 语句被真的发出时回调（用于断言「不该发 CAS」的路径） */
+  casProbe?: () => void;
   referenced?: { id: bigint } | null;
   deleteMany?: () => Promise<{ count: number }>;
   /** product.findMany 走「引用明细」查询时返回的行 */
@@ -98,14 +104,41 @@ function stubService(opts: StubOpts) {
         if (opts.createThrows) throw opts.createThrows;
         return opts.created ?? ROW;
       },
-      updateMany: async (args: { where?: Record<string, unknown>; data?: Record<string, unknown> }) => {
+      // 批量启停走 updateMany（只要命中行数，不需要 RETURNING）
+      updateMany: async (args: {
+        where?: Record<string, unknown>;
+        data?: Record<string, unknown>;
+      }) => {
+        if (opts.captured) {
+          opts.captured.updateWhere = args?.where;
+          opts.captured.updateData = args?.data;
+        }
+        return opts.updateMany ? opts.updateMany() : { count: 1 };
+      },
+      // 乐观锁 CAS 走 updateManyAndReturn（写与返回同一语句）：
+      // 缺省 = 命中一行并带回写入后的行；updateRows: [] = CAS 未命中（空数组二义）
+      updateManyAndReturn: async (args: {
+        where?: Record<string, unknown>;
+        data?: Record<string, unknown>;
+      }) => {
+        if (opts.casProbe) opts.casProbe();
         if (opts.captured) {
           opts.captured.updateWhere = args?.where;
           opts.captured.updateData = args?.data;
         }
         if (opts.updateThrows) throw opts.updateThrows;
-        return opts.updateMany ? opts.updateMany() : { count: 1 };
-      },      deleteMany: async (args: { where?: Record<string, unknown> }) => {
+        if (opts.updateRows) return opts.updateRows;
+        const data = args?.data ?? {};
+        return [
+          {
+            ...ROW,
+            name: (data.name as string | undefined) ?? ROW.name,
+            status: (data.status as string | undefined) ?? ROW.status,
+            version: ROW.version + 1,
+          },
+        ];
+      },
+      deleteMany: async (args: { where?: Record<string, unknown> }) => {
         if (opts.captured) opts.captured.deleteWhere = args?.where;
         return opts.deleteMany ? opts.deleteMany() : { count: 1 };
       },
@@ -228,9 +261,9 @@ describe('unitUpdate', () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service, logs } = stubService({
       captured,
-      findResults: [{ name: '件', status: 'enabled' }, { ...ROW, name: '箱' }],
+      findResults: [{ name: '件', status: 'enabled' }],
     });
-    const r = await service.unitUpdate(7, { id: 7, name: '箱', version: 2 } as never, operator, IP);
+    const r = await service.unitUpdate({ id: 7, name: '箱', version: 2 } as never, operator, IP);
     assert.deepEqual(captured.updateWhere, { id: 7n, version: 2 });
     assert.deepEqual(captured.updateData, {
       name: '箱',
@@ -245,10 +278,10 @@ describe('unitUpdate', () => {
   it('count=0 且行仍在 → UNIT_VERSION_CONFLICT（并发丢失更新）', async () => {
     const { service } = stubService({
       findResults: [{ name: '件', status: 'enabled' }, { id: 7n }],
-      updateMany: async () => ({ count: 0 }),
+      updateRows: [],
     });
     await assert.rejects(
-      service.unitUpdate(7, { id: 7, name: '箱', version: 1 } as never, operator, IP),
+      service.unitUpdate({ id: 7, name: '箱', version: 1 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_VERSION_CONFLICT);
@@ -260,10 +293,10 @@ describe('unitUpdate', () => {
   it('count=0 且行已删 → UNIT_NOT_FOUND（不是版本冲突）', async () => {
     const { service } = stubService({
       findResults: [{ name: '件', status: 'enabled' }, null],
-      updateMany: async () => ({ count: 0 }),
+      updateRows: [],
     });
     await assert.rejects(
-      service.unitUpdate(7, { id: 7, name: '箱', version: 1 } as never, operator, IP),
+      service.unitUpdate({ id: 7, name: '箱', version: 1 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_NOT_FOUND);
@@ -276,13 +309,12 @@ describe('unitUpdate', () => {
     let cas = false;
     const { service } = stubService({
       findResults: [null],
-      updateMany: async () => {
+      casProbe: () => {
         cas = true;
-        return { count: 1 };
       },
     });
     await assert.rejects(
-      service.unitUpdate(7, { id: 7, name: '箱', version: 0 } as never, operator, IP),
+      service.unitUpdate({ id: 7, name: '箱', version: 0 } as never, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(cas, false);
@@ -297,7 +329,7 @@ describe('unitUpdate', () => {
       dupHits: [{ id: 9n, name: '箱', status: 'enabled' }],
     });
     await assert.rejects(
-      service.unitUpdate(7, { id: 7, name: '箱', version: 3 } as never, operator, IP),
+      service.unitUpdate({ id: 7, name: '箱', version: 3 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
@@ -319,7 +351,7 @@ describe('unitUpdate', () => {
       dupHits: [{ id: 9n, name: '箱', status: 'disabled' }],
     });
     await assert.rejects(
-      service.unitUpdate(7, { id: 7, name: '箱', version: 3 } as never, operator, IP),
+      service.unitUpdate({ id: 7, name: '箱', version: 3 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
@@ -330,17 +362,6 @@ describe('unitUpdate', () => {
       },
     );
     assert.equal(captured.rawCalls, 1);
-    assert.equal(logs.length, 0);
-  });
-
-  it('CAS 命中但回读为空（并发删除）→ UNIT_NOT_FOUND', async () => {
-    const { service, logs } = stubService({
-      findResults: [{ name: '件', status: 'enabled' }, null],
-    });
-    await assert.rejects(
-      service.unitUpdate(7, { id: 7, name: '箱', version: 3 } as never, operator, IP),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
-    );
     assert.equal(logs.length, 0);
   });
 });

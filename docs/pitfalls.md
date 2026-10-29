@@ -538,7 +538,7 @@
 
 - 症状：并发编辑同一品牌/单位时后提交者覆盖前者（丢失更新，无任何报错）；重名报错文案偶发误报（查时存在、写时已被删），且「名字可用」时查重落 nameMatchKey 全表兜底扫一遍
 - 根因：品牌/单位表没有 version 列，拿秒级 `updated_at` 当乐观锁令牌不可靠（坑 74）；写前 `assertNameAvailable` 属 check-then-act，并发里拦不住任何东西（输的一方仍被 DB 唯一索引拦下），只影响文案，还会白跑一次查询
-- 处置：`brands.version` 整型；`brandUpdate` 改 `updateMany({ where: { id, version }, data: { ..., version: { increment: 1 } } })` 做 CAS，`count===0` 再 `findUnique` 区分 `BRAND_NOT_FOUND` / 新增的 `BRAND_VERSION_CONFLICT`（契约 `BrandUpdateSchema.version` 必填，波及 client + e2e 手拼 body）；删 `assertNameAvailable`，改为 `guardDb` 捕获 P2002 后 `refineNameConflict(db,model,label,name,err[,excludeId])` 回查定位文案
+- 处置：`brands.version` / `units.version` 整型；改名改 `updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })` 做 CAS，返回空数组再 `findUnique` 区分 `*_NOT_FOUND` / `*_VERSION_CONFLICT`（2026-10-29 起写与返回同一语句；此前是 `updateMany` + 回读，多一次往返且回读窗口会把审计 `after` 记成他人的值；契约 `BrandUpdateSchema.version` / `UnitUpdateSchema.version` 必填，波及 client + e2e 手拼 body）；删 `assertNameAvailable`，改为 `guardDb` 捕获 P2002 后 `refineNameConflict(db,model,label,name,err[,excludeId])` 回查定位文案
 - 教训：乐观锁用单调 `version` 整数、不用时间串（坑 74）；唯一性 check-then-act 只能当文案优化，正确性永远交给 DB 唯一索引 + guardDb
 
 **127 `tsconfig.build.json` 只排除 `*.spec.ts` → 全仓 `.test.ts` 单测被编进 dist，生产镜像带测试代码（2026-10-28 目录收拢时发现）**

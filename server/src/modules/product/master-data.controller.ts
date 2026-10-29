@@ -97,7 +97,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandDto> {
-    return this.brand.brandUpdate(dto.id, dto, operator, req.ip ?? '');
+    return this.brand.brandUpdate(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/delete')
@@ -193,7 +193,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<UnitDto> {
-    return this.unit.unitUpdate(dto.id, dto, operator, req.ip ?? '');
+    return this.unit.unitUpdate(dto, operator, req.ip ?? '');
   }
 
   @Post('unit/delete')

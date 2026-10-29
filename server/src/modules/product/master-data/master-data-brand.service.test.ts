@@ -301,3 +301,179 @@ describe('brandEnsure', () => {
     );
   });
 });
+
+type BrandRow = {
+  id: bigint;
+  name: string;
+  status: string;
+  remark: string | null;
+  createdAt: Date;
+  version: number;
+};
+
+const UPDATE_ROW: BrandRow = {
+  id: 1n,
+  name: '正泰',
+  status: BRAND_STATUS.ENABLED,
+  remark: null,
+  createdAt: new Date('2026-10-29T02:00:00Z'),
+  version: 3,
+};
+
+/**
+ * brandUpdate 单测（2026-10-29 与 unitUpdate 同步改 updateManyAndReturn 后补；此前零测试）。
+ *
+ * 三条不变量：
+ * 1. CAS 用复合 where {id, version} + version 自增，写与返回同一条语句：
+ *    返回值必然是本次写入的行（不存在「再查一次」被他人覆盖的回读窗口）；
+ * 2. 返回空数组二义：行已删 → BRAND_NOT_FOUND、version 陈旧 → BRAND_VERSION_CONFLICT；
+ * 3. 改名同时重算 searchToken（方案 A：品牌检索信息在 brands.search_token，不在 products），
+ *    撞唯一键走 guardDb → refineNameConflict，不落 500。
+ */
+function stubUpdate(opts: {
+  before?: { name: string; status: string; remark: string | null } | null;
+  /** updateManyAndReturn 返回的行；null/缺省 = 沿用「按 data 改写后的 UPDATE_ROW」 */
+  rows?: BrandRow[] | null;
+  existsAfter?: boolean;
+  updateThrows?: unknown;
+  dupHits?: { id: bigint; name: string; status: string }[];
+  logs?: LogEntry[];
+  captured?: { where?: Record<string, unknown>; data?: Record<string, unknown> };
+}) {
+  const logs = opts.logs ?? [];
+  let findUniqueCalls = 0;
+  const prisma = {
+    brand: {
+      findUnique: async () => {
+        findUniqueCalls += 1;
+        // 第 1 次是改前快照；之后是空数组分支的存在性回查
+        if (findUniqueCalls === 1) return opts.before ?? null;
+        return opts.existsAfter ? { id: 1n } : null;
+      },
+      updateManyAndReturn: async (args: {
+        where?: Record<string, unknown>;
+        data?: Record<string, unknown>;
+      }) => {
+        if (opts.captured) {
+          opts.captured.where = args?.where;
+          opts.captured.data = args?.data;
+        }
+        if (opts.updateThrows) throw opts.updateThrows;
+        if (opts.rows) return opts.rows;
+        const data = args?.data ?? {};
+        return [
+          {
+            ...UPDATE_ROW,
+            name: (data.name as string | undefined) ?? UPDATE_ROW.name,
+            remark: (data.remark as string | null | undefined) ?? UPDATE_ROW.remark,
+            status: (data.status as string | undefined) ?? UPDATE_ROW.status,
+            version: UPDATE_ROW.version + 1,
+          },
+        ];
+      },
+    },
+    // refineNameConflict → findMasterDataByName 快路径（lower(name) 表达式唯一索引）
+    $queryRaw: async () => opts.dupHits ?? [],
+  };
+  const opLog = {
+    log: async (entry: LogEntry) => {
+      logs.push(entry);
+    },
+  };
+  const service = new MasterDataBrandService(
+    prisma as unknown as PrismaService,
+    opLog as unknown as OperationLogService,
+  );
+  return { service, logs };
+}
+
+describe('brandUpdate', () => {
+  it('命中 version：CAS where 带 id+version，返回行 version 自增且 searchToken 按新名重算', async () => {
+    const captured: { where?: Record<string, unknown>; data?: Record<string, unknown> } = {};
+    const { service, logs } = stubUpdate({
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
+      captured,
+    });
+    const r = await service.brandUpdate(
+      { id: 1, name: '正泰电工', remark: '新备注', version: 3 } as never,
+      operator,
+      IP,
+    );
+    assert.deepEqual(captured.where, { id: 1n, version: 3 });
+    assert.equal(captured.data?.searchToken, buildBrandSearchText('正泰电工'));
+    assert.deepEqual(captured.data?.version, { increment: 1 });
+    // 返回的就是本次写入的行：version 自增在返回值里可见，无需再查
+    assert.equal(r.version, 4);
+    assert.equal(r.name, '正泰电工');
+    assert.equal(logs.length, 1);
+    assert.deepEqual(logs[0]?.detail, {
+      before: '正泰',
+      after: '正泰电工',
+      remarkBefore: null,
+      remarkAfter: '新备注',
+    });
+  });
+
+  it('返回空数组且行仍在 → BRAND_VERSION_CONFLICT（并发丢失更新）', async () => {
+    const { service, logs } = stubUpdate({
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
+      rows: [],
+      existsAfter: true,
+    });
+    await assert.rejects(
+      () => service.brandUpdate({ id: 1, name: '正泰电工', version: 1 } as never, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+    );
+    assert.equal(logs.length, 0);
+  });
+
+  it('返回空数组且行已删 → BRAND_NOT_FOUND（不是版本冲突）', async () => {
+    const { service } = stubUpdate({
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
+      rows: [],
+      existsAfter: false,
+    });
+    await assert.rejects(
+      () => service.brandUpdate({ id: 1, name: '正泰电工', version: 1 } as never, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+    );
+  });
+
+  it('改名撞唯一键 → BRAND_EXISTS（不落 500），失败不写审计', async () => {
+    const { service, logs } = stubUpdate({
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
+      updateThrows: p2002(),
+      dupHits: [{ id: 9n, name: '正泰电工', status: BRAND_STATUS.ENABLED }],
+    });
+    await assert.rejects(
+      () => service.brandUpdate({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
+        assert.match(e.message, /已存在/);
+        return true;
+      },
+    );
+    assert.equal(logs.length, 0);
+  });
+
+  it('改名撞已停用档 → 文案带档名并引导启用（锁 refineNameConflict 接线）', async () => {
+    const { service, logs } = stubUpdate({
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
+      updateThrows: p2002(),
+      dupHits: [{ id: 9n, name: '正泰电工', status: BRAND_STATUS.DISABLED }],
+    });
+    await assert.rejects(
+      () => service.brandUpdate({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
+        // 没有 .catch(refineNameConflict) 时这里只有笼统「品牌名称已存在」，不含档名与「已停用」
+        assert.match(e.message, /正泰电工/);
+        assert.match(e.message, /已停用/);
+        return true;
+      },
+    );
+    assert.equal(logs.length, 0);
+  });
+});

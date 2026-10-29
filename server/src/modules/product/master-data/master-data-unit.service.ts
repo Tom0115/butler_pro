@@ -99,26 +99,31 @@ export class MasterDataUnitService {
     return this.toUnitDto(row);
   }
 
-  async unitUpdate(id: number, dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
+  async unitUpdate(dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
+    // id 只从 dto 取（2026-10-29）：此前签名是 (id, dto)，两个 id 靠调用点保证一致，
+    // 传错就是「按 A 行校验、写 B 行」——现在没有第二个来源可供传错。
     // before 取改前快照：既供 opLog，也提前判存在（省一次 CAS 后的二义回查）
     // 不进事务也不会陈旧：CAS 命中说明 version 仍等于 dto.version，即这行在被读出之后
     // 没人推进过；冲突路径不写日志，用不到陈旧快照。
     // 改名不回填商品：单位名不进 products.search_text（见 product-data.ts 的方案 A 注释），
-    // 商品侧只存 unit_id——别照 brandUpdate 补「改名重算检索文本 / 为改名加锁」。
+    // 商品侧只存 unit_id——别照品牌补「改名重算检索文本 / 为改名加锁」。
     const before = await this.prisma.unit.findUnique({
-      where: { id: BigInt(id) },
+      where: { id: BigInt(dto.id) },
       select: { name: true, status: true },
     });
     if (!before) {
       throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
     }
     // 乐观锁 CAS（坑 74：禁把秒级 updated_at 当并发令牌，用整型 version）：
-    // updateMany 支持复合 where（{id, version}），行匹配才写并把 version 自增；
-    // count=0 说明行已删或 version 陈旧（并发改动），随后回查区分两种语义。
-    const result = await guardDb(
+    // updateManyAndReturn 用复合 where（{id, version}），行匹配才写并把 version 自增，
+    // 同一条语句把改后的行带回来（PG 的 RETURNING）。
+    // 用「写+返」而不是「写+再查」：省一次往返，且拿到的必然是本次写的值——
+    // 回读那两步之间可能被他人再改一次，日志的 after 就会记成别人的名字（回读窗口）。
+    // 空数组二义：行已删（NOT_FOUND）或 version 陈旧（并发改动），随后回查区分。
+    const rows = await guardDb(
       () =>
-        this.prisma.unit.updateMany({
-          where: { id: BigInt(id), version: dto.version },
+        this.prisma.unit.updateManyAndReturn({
+          where: { id: BigInt(dto.id), version: dto.version },
           // status 缺省 = 不改动（停用/启用走行内开关）
           data: { name: dto.name, status: dto.status, version: { increment: 1 } },
         }),
@@ -126,12 +131,13 @@ export class MasterDataUnitService {
         unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' },
         context: 'unitUpdate',
       },
-    ).catch((e) => refineNameConflict(this.prisma, 'unit', '单位', dto.name, e, BigInt(id)));
+    ).catch((e) => refineNameConflict(this.prisma, 'unit', '单位', dto.name, e, BigInt(dto.id)));
 
-    if (result.count === 0) {
-      // count=0 二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
+    const row = rows[0];
+    if (!row) {
+      // 空数组二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
       const exists = await this.prisma.unit.findUnique({
-        where: { id: BigInt(id) },
+        where: { id: BigInt(dto.id) },
         select: { id: true },
       });
       if (!exists) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
@@ -140,10 +146,6 @@ export class MasterDataUnitService {
         '该单位已被他人修改，请刷新后重试',
       );
     }
-
-    // 回读写入后的最新行（含自增后的 version）供 DTO 与日志
-    const row = await this.prisma.unit.findUnique({ where: { id: BigInt(id) } });
-    if (!row) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
 
     await this.opLog.log({
       userId: BigInt(operator.sub),

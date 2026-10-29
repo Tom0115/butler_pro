@@ -169,25 +169,29 @@ export class MasterDataBrandService {
     return this.toBrandDto(row);
   }
 
-  async brandUpdate(id: number, dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
+  async brandUpdate(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
     // 方案 A（2026-10-28）：品牌检索信息已从 products.search_text 拆到 search_token，
     // 改名不再需要事务内重算全部引用商品的 search_text——只更新本行（含 searchToken）即可。
-    // before 取改前快照：既供 opLog，也含 version 供 CAS 期待值校验。
+    // id 只从 dto 取（2026-10-29）：此前签名是 (id, dto)，两个 id 靠调用点保证一致。
+    // before 取改前快照：既供 opLog，也用于判断 status/remark 是否真的变了。
     // status 缺省 = 不改动，remark undefined = 不改动、显式 null = 清空（与旧语义一致）。
     const before = await this.prisma.brand.findUnique({
-      where: { id: BigInt(id) },
+      where: { id: BigInt(dto.id) },
       select: { name: true, status: true, remark: true, version: true },
     });
     if (!before) {
       throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
     }
     // 乐观锁 CAS（坑 74：禁把秒级 updated_at 当并发令牌，用整型 version）：
-    // updateMany 支持复合 where（{id, version}），行匹配才写并把 version 自增；
-    // count=0 说明行已删或 version 陈旧（并发改动），随后回查区分两种语义。
-    const result = await guardDb(
+    // updateManyAndReturn 用复合 where（{id, version}），命中才写、version 自增，
+    // 并在同一条语句里把改后的行带回（PG 的 RETURNING）。
+    // 用「写+返」而不是「写+再查」：省一次往返，且拿到的必然是本次写的值——
+    // 回读那两步之间可能被他人再改一次，日志的 after 会记成别人的名字（回读窗口）。
+    // 空数组二义：行已删（NOT_FOUND）或 version 陈旧（并发改动），随后回查区分。
+    const rows = await guardDb(
       () =>
-        this.prisma.brand.updateMany({
-          where: { id: BigInt(id), version: dto.version },
+        this.prisma.brand.updateManyAndReturn({
+          where: { id: BigInt(dto.id), version: dto.version },
           data: {
             name: dto.name,
             searchToken: buildBrandSearchText(dto.name),
@@ -200,12 +204,13 @@ export class MasterDataBrandService {
         unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' },
         context: 'brandUpdate',
       },
-    ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e, BigInt(id)));
+    ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e, BigInt(dto.id)));
 
-    if (result.count === 0) {
-      // count=0 二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
+    const row = rows[0];
+    if (!row) {
+      // 空数组二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
       const exists = await this.prisma.brand.findUnique({
-        where: { id: BigInt(id) },
+        where: { id: BigInt(dto.id) },
         select: { id: true },
       });
       if (!exists) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
@@ -214,10 +219,6 @@ export class MasterDataBrandService {
         '该品牌已被他人修改，请刷新后重试',
       );
     }
-
-    // 回读写入后的最新行（含自增后的 version）供 DTO 与日志
-    const row = await this.prisma.brand.findUnique({ where: { id: BigInt(id) } });
-    if (!row) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
 
     await this.opLog.log({
       userId: BigInt(operator.sub),
