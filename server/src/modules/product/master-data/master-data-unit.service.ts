@@ -101,6 +101,10 @@ export class MasterDataUnitService {
 
   async unitUpdate(id: number, dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
     // before 取改前快照：既供 opLog，也提前判存在（省一次 CAS 后的二义回查）
+    // 不进事务也不会陈旧：CAS 命中说明 version 仍等于 dto.version，即这行在被读出之后
+    // 没人推进过；冲突路径不写日志，用不到陈旧快照。
+    // 改名不回填商品：单位名不进 products.search_text（见 product-data.ts 的方案 A 注释），
+    // 商品侧只存 unit_id——别照 brandUpdate 补「改名重算检索文本 / 为改名加锁」。
     const before = await this.prisma.unit.findUnique({
       where: { id: BigInt(id) },
       select: { name: true, status: true },

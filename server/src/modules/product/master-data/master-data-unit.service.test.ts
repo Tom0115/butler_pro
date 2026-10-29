@@ -16,7 +16,9 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
  *    count=0 二义：行已删 → NOT_FOUND、version 陈旧 → UNIT_VERSION_CONFLICT；
  * 3. 删除引用预检命中即停（findFirst），有引用 → IN_USE 且不触发删除；
  * 4. 删除**非**幂等（与品牌相反）：并发窗口内该行已消失 → NOT_FOUND 而非 success；
- * 5. create 只落 name（契约层已不收 status），删除审计带 detail{name,status}。
+ * 5. create 只落 name（契约层已不收 status），删除审计带 detail{name,status}；
+ * 6. create/update 撞唯一键都走 guardDb → refineNameConflict：失败不落 500、不写审计，
+ *    重名文案按同名档状态细化（已停用 → 引导先启用）。
  */
 
 type LogEntry = Record<string, unknown>;
@@ -40,6 +42,8 @@ interface Captured {
   updateData?: Record<string, unknown>;
   deleteWhere?: Record<string, unknown>;
   createData?: Record<string, unknown>;
+  /** $queryRaw（findMasterDataByName 快路径）被调用次数：用于证明「撞键后确实回查了」 */
+  rawCalls?: number;
   txDeleteWhere?: Record<string, unknown>;
 }
 
@@ -64,6 +68,8 @@ interface StubOpts {
   txAlive?: Array<{ id: bigint }>;
   /** unit.create 抛出的错误（模拟并发撞唯一键 P2002） */
   createThrows?: unknown;
+  /** unit.updateMany 抛出的错误（模拟改名撞唯一键 P2002） */
+  updateThrows?: unknown;
   /** findMasterDataByName 快路径（$queryRaw）命中的同名行，用于重名文案细化 */
   dupHits?: Array<{ id: bigint; name: string; status: string }>;
   captured?: Captured;
@@ -97,9 +103,9 @@ function stubService(opts: StubOpts) {
           opts.captured.updateWhere = args?.where;
           opts.captured.updateData = args?.data;
         }
+        if (opts.updateThrows) throw opts.updateThrows;
         return opts.updateMany ? opts.updateMany() : { count: 1 };
-      },
-      deleteMany: async (args: { where?: Record<string, unknown> }) => {
+      },      deleteMany: async (args: { where?: Record<string, unknown> }) => {
         if (opts.captured) opts.captured.deleteWhere = args?.where;
         return opts.deleteMany ? opts.deleteMany() : { count: 1 };
       },
@@ -119,7 +125,10 @@ function stubService(opts: StubOpts) {
       count: async () => opts.usageTotal ?? (opts.usageRows ?? []).length,
     },
     // refineNameConflict → findMasterDataByName 的快路径（lower(name) 表达式唯一索引）
-    $queryRaw: async () => opts.dupHits ?? [],
+    $queryRaw: async () => {
+      if (opts.captured) opts.captured.rawCalls = (opts.captured.rawCalls ?? 0) + 1;
+      return opts.dupHits ?? [];
+    },
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
         unit: {
@@ -277,6 +286,62 @@ describe('unitUpdate', () => {
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(cas, false);
+  });
+
+  it('改名撞唯一键 → PRODUCT_UNIT_EXISTS（不落 500），失败不写审计', async () => {
+    const captured: Parameters<typeof stubService>[0]['captured'] = {};
+    const { service, logs } = stubService({
+      captured,
+      findResults: [{ name: '件', status: 'enabled' }],
+      updateThrows: p2002(),
+      dupHits: [{ id: 9n, name: '箱', status: 'enabled' }],
+    });
+    await assert.rejects(
+      service.unitUpdate(7, { id: 7, name: '箱', version: 3 } as never, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
+        assert.match(e.message, /已存在/);
+        return true;
+      },
+    );
+    // 撞键后必须回查一次定位同名档（去掉 .catch(refineNameConflict) 时这里是 0）
+    assert.equal(captured.rawCalls, 1);
+    assert.equal(logs.length, 0);
+  });
+
+  it('改名撞已停用档 → 文案带档名并引导启用（不是笼统重名）', async () => {
+    const captured: Parameters<typeof stubService>[0]['captured'] = {};
+    const { service, logs } = stubService({
+      captured,
+      findResults: [{ name: '件', status: 'enabled' }],
+      updateThrows: p2002(),
+      dupHits: [{ id: 9n, name: '箱', status: 'disabled' }],
+    });
+    await assert.rejects(
+      service.unitUpdate(7, { id: 7, name: '箱', version: 3 } as never, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
+        assert.match(e.message, /箱/);
+        assert.match(e.message, /已停用/);
+        assert.match(e.message, /启用/);
+        return true;
+      },
+    );
+    assert.equal(captured.rawCalls, 1);
+    assert.equal(logs.length, 0);
+  });
+
+  it('CAS 命中但回读为空（并发删除）→ UNIT_NOT_FOUND', async () => {
+    const { service, logs } = stubService({
+      findResults: [{ name: '件', status: 'enabled' }, null],
+    });
+    await assert.rejects(
+      service.unitUpdate(7, { id: 7, name: '箱', version: 3 } as never, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
+    );
+    assert.equal(logs.length, 0);
   });
 });
 
