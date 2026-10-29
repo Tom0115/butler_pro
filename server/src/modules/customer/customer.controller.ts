@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import {
   CustomerListQuerySchema,
   CustomerSaveSchema,
+  CustomerUpdateSchema,
   CustomerIdSchema,
   CustomerBatchIdsSchema,
   CustomerBatchStatusSchema,
@@ -15,6 +16,7 @@ import {
   type CustomerEnsureResult,
   type CustomerListQuery,
   type CustomerSaveDto,
+  type CustomerUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
@@ -51,12 +53,11 @@ export class CustomerController {
   @Post('update')
   @RequirePermissions('customer.manage')
   customerUpdate(
-    @Body(new ZodValidationPipe(CustomerSaveSchema.extend({ id: CustomerIdSchema.shape.id })))
-    dto: CustomerSaveDto & { id: number },
+    @Body(new ZodValidationPipe(CustomerUpdateSchema)) dto: CustomerUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<CustomerDto> {
-    return this.customer.customerUpdate(dto.id, dto, operator, req.ip ?? '');
+    return this.customer.customerUpdate(dto, operator, req.ip ?? '');
   }
 
   @Post('delete')

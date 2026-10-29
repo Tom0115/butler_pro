@@ -15,6 +15,7 @@ import type {
   CustomerEnsureResult,
   CustomerListQuery,
   CustomerSaveDto,
+  CustomerUpdateDto,
 } from '@butler/api-contracts';
 import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -300,12 +301,14 @@ export class CustomerService {
     return this.toCustomerDto(row);
   }
 
-  async customerUpdate(id: number, dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
-    const before = await this.prisma.customer.findUnique({ where: { id: BigInt(id) } });
+  // 只收 dto（2026-10-29）：id 在 `CustomerUpdateSchema` 里，签名再单列一个 id 就是同一个值
+  // 两个来源；此前契约没有 Update 变体，控制器内联 extend、前端手拼 body（坑 94/102 形态）。
+  async customerUpdate(dto: CustomerUpdateDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
+    const before = await this.prisma.customer.findUnique({ where: { id: BigInt(dto.id) } });
     const row = await guardDb(
       () =>
         this.prisma.customer.update({
-          where: { id: BigInt(id) },
+          where: { id: BigInt(dto.id) },
           data: {
             ...this.toCustomerData(dto),
             // status 缺省 = 不改动（启停走列表行内开关，与品牌/单位同款）

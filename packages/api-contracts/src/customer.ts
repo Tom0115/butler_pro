@@ -109,6 +109,11 @@ export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
 export const CustomerIdSchema = z.object({ id: idField() });
 export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 
+// 编辑 = 保存 + 必填 id（2026-10-29）：此前控制器内联 `CustomerSaveSchema.extend({ id: … })`，
+// 而 service 签名又单列一个 id 参数——同一份请求体字段被抄成两个来源。契约单源后前端也能直接用。
+export const CustomerUpdateSchema = CustomerSaveSchema.extend({ id: idField() });
+export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;
+
 // ---------------- 客户 360 视图（2026-09-24，客户域增强②） ----------------
 
 // 纯销售侧推导：保留成交统计与近期单据；余额/账龄归资金域 fund 端点
@@ -164,7 +169,7 @@ export const customerContracts = {
     response: CustomerDtoSchema,
   }),
   customerUpdate: defineEndpoint('POST', '/customer/update', {
-    body: CustomerSaveSchema.extend({ id: idField() }),
+    body: CustomerUpdateSchema,
     response: CustomerDtoSchema,
   }),
   customerDelete: defineEndpoint('POST', '/customer/delete', {
