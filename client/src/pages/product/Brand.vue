@@ -40,6 +40,7 @@ import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { formatBatchSkipped } from '@/utils/batch-skip';
+import { filterBrandOption } from '@/utils/brand-option-filter';
 import { tagDisabled } from '@/styles/tokens';
 
 /**
@@ -350,7 +351,7 @@ const mergeTargetOptions = computed(() =>
   (brandOptionsData.value?.list ?? [])
     // 只允许并入启用品牌：并入停用档会让一批商品挂到不可再选用的品牌上
     .filter((b) => b.id !== mergeSource.value?.id && b.status === BRAND_STATUS.ENABLED)
-    .map((b) => ({ label: b.name, value: b.id })),
+    .map((b) => ({ label: b.name, value: b.id, searchToken: b.searchToken })),
 );
 
 const { mutate: mergeMutate, isPending: merging } = useMutation({
@@ -419,7 +420,7 @@ const columns = computed<ProColumn[]>(() => [
       <div class="flex flex-wrap items-center gap-3">
         <search-input
           v-model:value="keyword"
-          placeholder="品牌名称关键字"
+          placeholder="品牌名称 / 拼音 / 首字母"
           :search-button="false"
           style="width: 280px"
         />
@@ -618,6 +619,7 @@ const columns = computed<ProColumn[]>(() => [
             <n-select
               v-model:value="mergeTargetId"
               :options="mergeTargetOptions"
+              :filter="filterBrandOption"
               placeholder="选择目标品牌"
               filterable
             />

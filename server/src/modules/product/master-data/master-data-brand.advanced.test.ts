@@ -62,6 +62,55 @@ describe('brandList 引用商品数', () => {
   });
 });
 
+// ---------------- 品牌拼音/首字母搜索 ----------------
+
+describe('品牌关键字走 searchToken', () => {
+  it('brandList 的 keyword 同时匹配 searchToken 与 name（兜底旧行）', async () => {
+    const captured: { where?: Record<string, unknown> } = {};
+    const prisma = {
+      brand: {
+        findMany: async (args: { where?: Record<string, unknown> }) => {
+          captured.where = args.where;
+          return [];
+        },
+        count: async () => 0,
+      },
+      product: { groupBy: async () => [] },
+    };
+    const service = makeService(prisma, []);
+    await service.brandList({ keyword: 'GONGNIU', page: 1, pageSize: 20 });
+    assert.deepEqual(captured.where, {
+      OR: [
+        { searchToken: { contains: 'gongniu' } },
+        { name: { contains: 'gongniu', mode: 'insensitive' } },
+      ],
+    });
+  });
+
+  it('brandOptions 按 token 过滤，并把 searchToken 回传给前端本地 filter', async () => {
+    const captured: { where?: Record<string, unknown> } = {};
+    const prisma = {
+      brand: {
+        findMany: async (args: { where?: Record<string, unknown> }) => {
+          captured.where = args.where;
+          return [{ id: 1n, name: '公牛', status: 'enabled', searchToken: '公牛 gongniu gn' }];
+        },
+      },
+    };
+    const service = makeService(prisma, []);
+    const r = await service.brandOptions('gn');
+    assert.deepEqual(captured.where, {
+      OR: [
+        { searchToken: { contains: 'gn' } },
+        { name: { contains: 'gn', mode: 'insensitive' } },
+      ],
+    });
+    assert.deepEqual(r.list, [
+      { id: 1, name: '公牛', status: BRAND_STATUS.ENABLED, searchToken: '公牛 gongniu gn' },
+    ]);
+  });
+});
+
 // ---------------- brandBatchStatus ----------------
 
 describe('brandBatchStatus', () => {

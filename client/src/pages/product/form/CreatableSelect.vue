@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NButton, NInput, NSelect } from 'naive-ui';
-import type { InputInst, SelectInst } from 'naive-ui';
+import type { InputInst, SelectFilter, SelectInst } from 'naive-ui';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 defineOptions({ name: 'CreatableSelect' });
 
@@ -8,15 +8,17 @@ const props = withDefaults(
   defineProps<{
     value: number | null;
     /** disabled 项灰显禁选（如停用品牌——仅当当前值指向它时由父级并入） */
-    options: Array<{ value: number; label: string; disabled?: boolean }>;
+    options: Array<{ value: number; label: string; disabled?: boolean; searchToken?: string }>;
     loading?: boolean;
     placeholder?: string;
+    /** 自定义本地过滤（品牌传 filterBrandOption 命中拼音/首字母；单位不传走 NSelect 默认 label 匹配） */
+    filter?: SelectFilter;
     /** 菜单底部"新增"入口文案（如 新增品牌） */
     createLabel: string;
     /** 新建回调：返回新项 id，组件随即选中它 */
     onCreate: (name: string) => Promise<number>;
   }>(),
-  { loading: false, placeholder: '请选择' },
+  { loading: false, placeholder: '请选择', filter: undefined },
 );
 
 const emit = defineEmits<{ 'update:value': [value: number | null] }>();
@@ -103,6 +105,7 @@ function onNameKeydown(e: KeyboardEvent) {
     :options="options"
     :loading="loading"
     :placeholder="placeholder"
+    :filter="filter"
     filterable
     clearable
     @update:value="(v: number | null) => emit('update:value', v)"

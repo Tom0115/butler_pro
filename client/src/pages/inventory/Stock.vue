@@ -21,6 +21,7 @@ import StockQuickAdjust from './StockQuickAdjust.vue';
 import StockRecordDrawer from './StockRecordDrawer.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { usePermission } from '@/composables/use-permission';
+import { filterBrandOption } from '@/utils/brand-option-filter';
 import { EMPTY_SEARCH_HINT } from '@/utils/empty-hint';
 
 /**
@@ -97,7 +98,11 @@ const { data: brandList, isFetching: brandsLoading } = useQuery({
 });
 const brandOptions = computed(() => [
   { label: '全部', value: ALL_BRAND },
-  ...(brandList.value?.list ?? []).map((b) => ({ value: b.id, label: b.name })),
+  ...(brandList.value?.list ?? []).map((b) => ({
+    value: b.id,
+    label: b.name,
+    searchToken: b.searchToken,
+  })),
 ]);
 // 品牌在管理页被删除后，筛选残留的 id 无匹配选项（naive 显示裸数字），自动清回"全部"
 watch([brandList, brandId], ([list]) => {
@@ -284,6 +289,7 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
             v-model:value="brandId"
             :options="brandOptions"
             :loading="brandsLoading"
+            :filter="filterBrandOption"
             filterable
             style="width: 200px"
             @update:value="onFilterChange"

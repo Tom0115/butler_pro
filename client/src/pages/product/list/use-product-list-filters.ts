@@ -46,7 +46,11 @@ export function useProductListFilters(resetPage: () => void) {
   });
   const brandOptions = computed(() => [
     { label: '全部', value: ALL_BRAND },
-    ...(brandList.value?.list ?? []).map((b) => ({ value: b.id, label: b.name })),
+    ...(brandList.value?.list ?? []).map((b) => ({
+      value: b.id,
+      label: b.name,
+      searchToken: b.searchToken,
+    })),
   ]);
   const stockOptions: Array<{ label: string; value: typeof ALL_STOCK | 'in' | 'zero' }> = [
     { label: '全部', value: ALL_STOCK },

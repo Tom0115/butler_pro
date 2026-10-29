@@ -26,11 +26,26 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { lockBrandReference } from '../brand/brand-reference.js';
 import {
-  archiveKeywordWhere,
   disabledMessage,
   findMasterDataByName,
   refineNameConflict,
 } from './master-data-name.js';
+
+// 品牌检索 where（2026-10-30 拼音/首字母搜索）：品牌列表与下拉共用 searchToken
+// （名称+全拼+首字母，统一小写空格分隔），而不是共享 archiveKeywordWhere——
+// 单位/分类仍只按名称搜。OR name 保留兜底：回填未跑/旧行 token 为空时中文名仍可命中；
+// 拼音与首字母只有 token 能命中，存量品牌需执行 db:backfill:brand-token。
+export function brandKeywordWhere(keyword?: string) {
+  const term = keyword?.trim().toLowerCase();
+  if (!term) return {};
+  const escaped = escapeLikePattern(term);
+  return {
+    OR: [
+      { searchToken: { contains: escaped } },
+      { name: { contains: escaped, mode: 'insensitive' as const } },
+    ],
+  };
+}
 
 /**
  * 品牌档案（2026-10-24 从 master-data.service 拆出）：CRUD + 录表单选项 + 联想随手建。
@@ -47,10 +62,10 @@ export class MasterDataBrandService {
   ) {}
 
   async brandList(query: BrandListQuery) {
-    // 关键字（忽略大小写 + 转义通配符，构造器单源见 master-data-name.archiveKeywordWhere）与状态筛选各自独立可缺省。
+    // 关键字走品牌专用 searchToken（名称+全拼+首字母）；状态筛选各自独立可缺省。
     // status 缺省 = 不过滤（管理视角默认看到停用档）；传值即按状态过滤。
     const where = {
-      ...archiveKeywordWhere(query.keyword),
+      ...brandKeywordWhere(query.keyword),
       ...(query.status ? { status: query.status } : {}),
     };
     // 服务端分页（2026-10-28）：管理页会增长，按 page/pageSize 切片并回 total；
@@ -500,13 +515,13 @@ export class MasterDataBrandService {
 
   // 返回全量（含停用，item 带 status）：停用品牌由前端灰显禁选——
   // 若此处过滤，编辑已挂停用品牌的商品时选项缺失会被表单误清 brandId。
-  // 不设 take 上限：录商品表单一次拉全量本地过滤，设上限会让排在后面的品牌选不到也搜不到
+  // 不设 take 上限：录商品表单一次拉全量本地过滤，设上限会让排在后面的品牌选不到也搜不到。
+  // 关键字走品牌专用 searchToken（名称+全拼+首字母），并回传 searchToken 供前端本地 filter。
   async brandOptions(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
-      // 搜索忽略大小写 + 转义 %/_：与 brandList 共用同一构造器（master-data-name.archiveKeywordWhere）
-      where: archiveKeywordWhere(keyword),
+      where: brandKeywordWhere(keyword),
       orderBy: { id: 'asc' },
-      select: { id: true, name: true, status: true },
+      select: { id: true, name: true, status: true, searchToken: true },
     });
     // BigInt → Number（BigInt 无法 JSON 序列化，契约 id 为 number）；status 收窄成域枚举，
     // 避免把 Prisma 的 string 当域值外传（契约是 z.enum，越界值应在服务端就炸而不是漏到前端）
@@ -515,6 +530,7 @@ export class MasterDataBrandService {
         id: Number(r.id),
         name: r.name,
         status: r.status as BrandDto['status'],
+        searchToken: r.searchToken,
       })),
     };
   }

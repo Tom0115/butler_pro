@@ -27,6 +27,7 @@ import { toastSuccess } from '@/api/toast';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import CreatableSelect from './form/CreatableSelect.vue';
 import { useProductForm } from './form/use-product-form';
+import { filterBrandOption } from '@/utils/brand-option-filter';
 
 /**
  * 商品新建 / 编辑 / 复制页（3.1）：基础信息（双列）→ 商品价格（表）→ 商品库存（表）→ 底部固定操作栏。
@@ -238,6 +239,7 @@ function cancel() {
               v-model:value="formModel.brandId"
               :options="brandOptions"
               :loading="brandsLoading"
+              :filter="filterBrandOption"
               create-label="新增品牌"
               :on-create="createBrand"
             />

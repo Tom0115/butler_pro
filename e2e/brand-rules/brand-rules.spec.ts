@@ -363,6 +363,34 @@ test.describe.serial('品牌域业务契约', () => {
     expect(delBrand.code).toBe('OK');
   });
 
+  test('b6c 品牌搜索：管理页与下拉都能按拼音/首字母命中', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    // 管理页搜索：全拼 pinpai（品牌锚甲）
+    const byPinyin = await api(page, masterDataContracts.brandList, {
+      page: 1,
+      pageSize: 100,
+      keyword: 'pinpai',
+    });
+    expect(byPinyin.code).toBe('OK');
+    expect(byPinyin.data.list.some((b: any) => b.id === brandId)).toBe(true);
+
+    // 管理页搜索：首字母 ppmj
+    const byInitials = await api(page, masterDataContracts.brandList, {
+      page: 1,
+      pageSize: 100,
+      keyword: 'ppmj',
+    });
+    expect(byInitials.data.list.some((b: any) => b.id === brandId)).toBe(true);
+
+    // 品牌下拉：同一令牌命中，且 searchToken 回传给前端本地 filter
+    const options = await api(page, masterDataContracts.brandOptions, { keyword: 'pinpai' });
+    const hit = options.data.list.find((b: any) => b.id === brandId);
+    expect(hit).toBeTruthy();
+    expect(hit.searchToken).toContain('pinpai');
+  });
+
   test('b7 收尾恒等式：库存 0 + 锚点品牌 enabled 且复名 + 乙/临时不存在', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');

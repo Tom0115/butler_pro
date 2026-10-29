@@ -50,6 +50,19 @@ export const BrandDtoSchema = z.object({
 
 export type BrandDto = z.infer<typeof BrandDtoSchema>;
 
+// 品牌下拉选项：在 id/name/status 外带 searchToken（名称+全拼+首字母，小写空格分隔），
+// 供前端 NSelect 本地 filter 命中拼音/首字母（服务端 brandOptions 已按同一 token 过滤）。
+// 返回全量含停用品牌，停用项由前端灰显；searchToken 只用于筛选，不展示。
+export const BrandOptionSchema = BrandDtoSchema.pick({
+  id: true,
+  name: true,
+  status: true,
+}).extend({
+  searchToken: z.string(),
+});
+
+export type BrandOption = z.infer<typeof BrandOptionSchema>;
+
 // 品牌列表行：档案字段 + 引用商品数（2026-10-28 引用可见性）。
 // 删除/停用前先看到"有多少商品在用"，点数字进抽屉看明细（brandUsage）——不再只有事后 toast。
 export const BrandListRowSchema = BrandDtoSchema.extend({
@@ -224,7 +237,7 @@ export const brandContracts = {
   brandOptions: defineEndpoint('POST', '/product/brand/options', {
     body: BrandOptionsQuerySchema,
     response: z.object({
-      list: z.array(BrandDtoSchema.pick({ id: true, name: true, status: true })),
+      list: z.array(BrandOptionSchema),
     }),
   }),
   brandEnsure: defineEndpoint('POST', '/product/brand/ensure', {

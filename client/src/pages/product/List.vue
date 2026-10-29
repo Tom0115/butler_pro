@@ -24,6 +24,7 @@ import { usePagination } from '@/composables/use-pagination';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
 import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
+import { filterBrandOption } from '@/utils/brand-option-filter';
 import { EXPORT_ROW_LIMIT, collectAllPages } from '@/utils/collect-pages';
 import { EMPTY_SEARCH_HINT } from '@/utils/empty-hint';
 import { buildProductColumns, DISABLED_TAG_COLOR } from './list/product-columns';
@@ -238,6 +239,7 @@ async function onExport() {
               v-model:value="brandId"
               :options="brandOptions"
               :loading="brandsLoading"
+              :filter="filterBrandOption"
               filterable
               style="width: 200px"
               @update:value="onFilterChange"
