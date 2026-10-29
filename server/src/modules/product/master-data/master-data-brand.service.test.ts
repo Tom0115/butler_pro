@@ -468,9 +468,10 @@ describe('brandUpdate', () => {
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
-        // 没有 .catch(refineNameConflict) 时这里只有笼统「品牌名称已存在」，不含档名与「已停用」
+        // 没有 .catch(refineNameConflict) 时这里只有笼统「品牌名称已存在」，不含档名与停用状态
         assert.match(e.message, /正泰电工/);
-        assert.match(e.message, /已停用/);
+        assert.match(e.message, /停用状态/);
+        assert.equal((e.bizDetails as { reason?: string }).reason, 'archive_disabled_conflict');
         return true;
       },
     );

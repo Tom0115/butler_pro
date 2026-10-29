@@ -238,7 +238,7 @@ describe('unitCreate', () => {
     assert.equal(logs.length, 0);
   });
 
-  it('撞唯一键且同名档已停用 → 文案引导先启用（不是笼统重名）', async () => {
+  it('撞唯一键且同名档已停用 → 文案说明"被停用档占用"并给启用/改名两条出路', async () => {
     const { service } = stubService({
       createThrows: p2002(),
       dupHits: [{ id: 9n, name: '件', status: 'disabled' }],
@@ -248,8 +248,14 @@ describe('unitCreate', () => {
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
-        assert.match(e.message, /已停用/);
+        assert.match(e.message, /停用状态/);
         assert.match(e.message, /启用/);
+        assert.match(e.message, /隐藏停用单位/, '要说清为什么在单位管理里看不到它');
+        assert.equal(
+          (e.bizDetails as { reason?: string }).reason,
+          'archive_disabled_conflict',
+          'details 给程序看：将来做引导或统计频率不必解析中文',
+        );
         return true;
       },
     );
@@ -342,7 +348,7 @@ describe('unitUpdate', () => {
     assert.equal(logs.length, 0);
   });
 
-  it('改名撞已停用档 → 文案带档名并引导启用（不是笼统重名）', async () => {
+  it('改名撞已停用档 → 文案带档名并给出"看不到它在哪"的真相（不是笼统重名）', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service, logs } = stubService({
       captured,
@@ -356,8 +362,9 @@ describe('unitUpdate', () => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
         assert.match(e.message, /箱/);
-        assert.match(e.message, /已停用/);
+        assert.match(e.message, /停用状态/);
         assert.match(e.message, /启用/);
+        assert.equal((e.bizDetails as { reason?: string }).reason, 'archive_disabled_conflict');
         return true;
       },
     );

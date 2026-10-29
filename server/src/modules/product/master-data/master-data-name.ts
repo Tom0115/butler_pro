@@ -83,6 +83,25 @@ export function disabledMessage(label: string, name: string): string {
   return `${label}「${name}」已停用，请先在${label}管理中启用后再使用`;
 }
 
+// 命名冲突撞到停用档的文案（2026-10-29 分场景）：disabledMessage 回答的是「这条档案为什么不能用」，
+// 用在商品建档/导入的引用路径上；而在**新建或改名**时撞到停用档，用户读到「请先启用后再使用」
+// 会以为系统让他复用一条他并不认识的档案——更糟的是列表默认隐藏停用（「隐藏停用X」复选框），
+// 他按提示去管理页根本看不到那条档，提示直接落空（单位没有合并，也没有第二条出路）。
+// 所以撞名只用这一句，它必须同时回答三问：被停用档占用 / 为什么你看不到（那个复选框）/
+// 两条出路（启用它就是复用这条，或换名）。引用路径那句保持短句不变：那边用户不在造档案，
+// 长句会污染导入的行级反馈，且「取消勾选某个复选框」是界面位置，写进导入结果里会随改版过期。
+export function disabledNameConflictMessage(label: string, name: string): string {
+  return `${label}「${name}」已存在但处于停用状态：在${label}管理中取消勾选「隐藏停用${label}」即可看到并启用它（启用后就是这条档案），或换一个名称`;
+}
+
+// 重名错误的结构化补充（2026-10-29）：文案给人看，details 给程序看——e2e 能断结构而不是正则匹配
+// 文案，日志能按 reason 统计真实触发频率（决定要不要做「一键去启用」），前端将来做动作也不必解析中文。
+export type ArchiveNameConflictDetails = {
+  reason: 'archive_disabled_conflict' | 'archive_name_taken';
+  // 撞键后又被并发删除时回查不到，为 null（文案仍是同码通用句）
+  existing: { id: number; name: string; status: string } | null;
+};
+
 // 重名错误码按域取（2026-10-26）：此前品牌/单位共用 CODE_EXISTS（字面意为"商品编码已存在"），
 // 码与文案对不上且前端无法分域处置。分类不并入——它的唯一性作用域是同级兄弟，语义不同。
 const MASTER_DATA_EXISTS = { brand: ERR.PRODUCT.BRAND_EXISTS, unit: ERR.PRODUCT.UNIT_EXISTS };
@@ -94,6 +113,7 @@ const MASTER_DATA_EXISTS = { brand: ERR.PRODUCT.BRAND_EXISTS, unit: ERR.PRODUCT.
 // 不会走全表兜底，也避免「查时有、写时无」的误报。
 // 能删写前兜底的前提：所有写入口名已经 nameField/normalizeNameText 归一，且迁移 12/13 已把存量
 // 档名按同口径重跑——规范化后名相等 ⇔ lower(name) 相等，唯一索引即覆盖 nameMatchKey 口径。
+// 回查结果同时进 details（reason + existing）：撞停用档与撞启用档是两种处置，靠文案区分不可编程。
 export async function refineNameConflict(
   db: MasterDataDb,
   model: 'brand' | 'unit',
@@ -105,11 +125,15 @@ export async function refineNameConflict(
   // 只细化「同域重名」这一种错；其余（notFound/fk/并发/未知）原样上抛
   if (err instanceof BizException && err.bizCode === MASTER_DATA_EXISTS[model]) {
     const dup = await findMasterDataByName(db, model, name, excludeId);
+    const disabledDup = dup?.status === MASTER_DATA_DISABLED[model] ? dup : null;
+    const details: ArchiveNameConflictDetails = {
+      reason: disabledDup ? 'archive_disabled_conflict' : 'archive_name_taken',
+      existing: dup ? { id: Number(dup.id), name: dup.name, status: dup.status } : null,
+    };
     throw new BizException(
       MASTER_DATA_EXISTS[model],
-      dup && dup.status === MASTER_DATA_DISABLED[model]
-        ? disabledMessage(label, dup.name)
-        : `${label}名称已存在`,
+      disabledDup ? disabledNameConflictMessage(label, disabledDup.name) : `${label}名称已存在`,
+      details,
     );
   }
   throw err;
