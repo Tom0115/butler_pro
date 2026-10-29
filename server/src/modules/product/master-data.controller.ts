@@ -33,21 +33,29 @@ import {
   CategoryUpdateSchema,
   CategorySortSchema,
   CategoryTreeQuerySchema,
+  UnitBatchIdsSchema,
+  UnitBatchStatusSchema,
   UnitCreateSchema,
   UnitIdSchema,
   UnitListQuerySchema,
   UnitUpdateSchema,
+  UnitUsageQuerySchema,
   type CategoryIdDto,
   type CategoryNode,
   type CategorySaveDto,
   type CategoryUpdateDto,
   type CategorySortDto,
   type CategoryTreeQuery,
+  type UnitBatchDeleteResult,
+  type UnitBatchIdsDto,
+  type UnitBatchStatusDto,
   type UnitCreateDto,
   type UnitDto,
   type UnitIdDto,
   type UnitListQuery,
   type UnitUpdateDto,
+  type UnitUsageQuery,
+  type UnitUsageResult,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
@@ -196,6 +204,36 @@ export class MasterDataController {
     @Req() req: Request,
   ) {
     return this.unit.unitDelete(dto.id, dto.version, operator, req.ip ?? '');
+  }
+
+  // 引用明细（列表点「商品数」进抽屉）：只读，走查看权限
+  @Post('unit/usage')
+  @RequirePermissions('product.view')
+  unitUsage(
+    @Body(new ZodValidationPipe(UnitUsageQuerySchema)) query: UnitUsageQuery,
+  ): Promise<UnitUsageResult> {
+    return this.unit.unitUsage(query);
+  }
+
+  // 批量启停 / 批量删除：改数据，走管理权限（与品牌 batch-* 同口径）
+  @Post('unit/batch-status')
+  @RequirePermissions('product.manage')
+  unitBatchStatus(
+    @Body(new ZodValidationPipe(UnitBatchStatusSchema)) dto: UnitBatchStatusDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<{ updated: number }> {
+    return this.unit.unitBatchStatus(dto, operator, req.ip ?? '');
+  }
+
+  @Post('unit/batch-delete')
+  @RequirePermissions('product.manage')
+  unitBatchDelete(
+    @Body(new ZodValidationPipe(UnitBatchIdsSchema)) dto: UnitBatchIdsDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<UnitBatchDeleteResult> {
+    return this.unit.unitBatchDelete(dto, operator, req.ip ?? '');
   }
 
   // ---------------- 分类 ----------------

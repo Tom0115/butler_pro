@@ -196,6 +196,72 @@ test.describe.serial('写路径业务契约', () => {
     await expect(balanceOf(page, customerId)).resolves.toBe('0.00');
   });
 
+  // 单位列表三项增强（2026-10-29）：状态筛选 / 引用商品可见性 / 批量启停与删除。
+  // 破坏性操作只碰本段自建的临时单位；锚点单位只作为「被引用 → skipped」的证据（skipped 不改数据）
+  test('w1b 单位列表筛选 + 引用可见性 + 批量启停/删除', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    const a = await api(page, masterDataContracts.unitCreate, { name: 'wp-e2e-batch-a' });
+    const b = await api(page, masterDataContracts.unitCreate, { name: 'wp-e2e-batch-b' });
+    expect(a.code).toBe('OK');
+    expect(b.code).toBe('OK');
+    const tempIds: number[] = [a.data.id, b.data.id];
+    const anchorId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
+
+    // 服务端分页：pageSize=1 只回一行，total 不受分页影响（与品牌同构）
+    const firstPage = await api(page, masterDataContracts.unitList, { page: 1, pageSize: 1 });
+    expect(firstPage.code).toBe('OK');
+    expect(firstPage.data.list.length).toBe(1);
+    expect(firstPage.data.total).toBeGreaterThan(1);
+
+    // 引用可见性：列表行自带 productCount（临时单位 0；一次 groupBy 取回，不逐行 count）
+    const temps = await api(page, masterDataContracts.unitList, { keyword: 'wp-e2e-batch-' });
+    expect(temps.code).toBe('OK');
+    expect(temps.data.list.every((u: any) => typeof u.productCount === 'number')).toBe(true);
+    expect(temps.data.list.filter((u: any) => tempIds.includes(u.id)).every((u: any) => u.productCount === 0)).toBe(true);
+
+    // 批量启停：updated 计真实变化行，重复提交不漂 version
+    const off = await api(page, masterDataContracts.unitBatchStatus, { ids: tempIds, status: 'disabled' });
+    expect(off.code).toBe('OK');
+    expect(off.data.updated).toBe(2);
+    const again = await api(page, masterDataContracts.unitBatchStatus, { ids: tempIds, status: 'disabled' });
+    expect(again.code).toBe('OK');
+    expect(again.data.updated).toBe(0);
+
+    // 状态筛选（前端「隐藏停用单位」= 传 status:enabled）：停用档只在 disabled 下可见
+    const disabled = await api(page, masterDataContracts.unitList, { keyword: 'wp-e2e-batch-', status: 'disabled' });
+    expect(disabled.data.list.length).toBe(2);
+    const enabled = await api(page, masterDataContracts.unitList, { keyword: 'wp-e2e-batch-', status: 'enabled' });
+    expect(enabled.data.list.length).toBe(0);
+
+    // 引用明细：锚点单位能查到锚点商品；单位不存在报 NOT_FOUND（不是静默空抽屉）
+    const usage = await api(page, masterDataContracts.unitUsage, { id: anchorId, page: 1, pageSize: 20 });
+    expect(usage.code).toBe('OK');
+    expect(usage.data.total).toBeGreaterThanOrEqual(1);
+    expect(usage.data.list.some((p: any) => p.code === PRODUCT_CODE)).toBe(true);
+    const missingUsage = await api(page, masterDataContracts.unitUsage, { id: 99999999 });
+    expect(missingUsage.code).toBe('PRODUCT_UNIT_NOT_FOUND');
+
+    // 批量删除：被引用的锚点单位跳过（不删）、不存在的行也跳过，临时单位照删
+    const batchDel = await api(page, masterDataContracts.unitBatchDelete, {
+      ids: [...tempIds, anchorId, 99999999],
+    });
+    expect(batchDel.code).toBe('OK');
+    expect(batchDel.data.deleted).toBe(2);
+    const reasons = batchDel.data.skipped.map((s: any) => s.reason);
+    expect(reasons).toContain('已被商品引用');
+    expect(reasons).toContain('不存在或已被删除');
+    const anchorStill = await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME });
+    expect(anchorStill.data.list.some((u: any) => u.id === anchorId)).toBe(true);
+
+    // 批量口径对重放友好：再删一次 → 全部 skipped、deleted=0（单删仍是 NOT_FOUND 非幂等）
+    const reDel = await api(page, masterDataContracts.unitBatchDelete, { ids: tempIds });
+    expect(reDel.code).toBe('OK');
+    expect(reDel.data.deleted).toBe(0);
+    expect(reDel.data.skipped.length).toBe(2);
+  });
+
   test('w2 商品编辑：改价生效 + 编辑契约无 initialQty（库存不动）', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');

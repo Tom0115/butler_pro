@@ -20,6 +20,8 @@ export interface MasterDataSavePayload {
 <script setup lang="ts" generic="T extends { id: number; name: string }">
 import {
   NButton,
+  NCheckbox,
+  NDropdown,
   NForm,
   NFormItem,
   NInput,
@@ -28,6 +30,7 @@ import {
   NRadio,
   NRadioGroup,
   NTag,
+  type DropdownOption,
   type FormInst,
   type FormRules,
 } from 'naive-ui';
@@ -37,12 +40,16 @@ import {
   BRAND_STATUS_NAMES,
   UNIT_STATUS,
   UNIT_STATUS_NAMES,
+  type ArchiveBatchDeleteResult,
+  type ArchiveUsageResult,
 } from '@butler/api-contracts';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProPagination, ProRow } from '@/components/ui/pro-table';
+import ArchiveUsageDrawer from '@/components/shells/ArchiveUsageDrawer.vue';
 import { usePermission } from '@/composables/use-permission';
 import { useDebounced } from '@/composables/use-debounced';
-import { toastSuccess } from '@/api/toast';
+import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { formatBatchSkipped } from '@/utils/batch-skip';
 import { tagDisabled } from '@/styles/tokens';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
@@ -91,20 +98,44 @@ const props = withDefaults(
       keyword: Ref<string>,
       page: Ref<number>,
       pageSize: Ref<number>,
+      hideDisabled: Ref<boolean>,
     ) => UseQueryReturnType<{ list: T[]; total?: number }, Error>;
     columns: ProColumn[];
     /** 名称输入上限（品牌 50 / 单位 20，与契约一致） */
     nameMaxLength: number;
     /** 是否带备注编辑（品牌有 / 单位无） */
     supportsRemark?: boolean;
-    /** 是否带状态列（行内启停开关 + 编辑弹窗状态单选；品牌有 / 单位无） */
+    /** 是否带状态列（行内启停开关 + 编辑弹窗状态单选） */
     supportsStatus?: boolean;
-    /** 服务端分页（品牌有；单位无=本地分页）。true 时把 page/pageSize 传给 useList 并走 remote 分页条 */
+    /** 服务端分页（true 时把 page/pageSize/hideDisabled 传给 useList 并走 remote 分页条） */
     serverPagination?: boolean;
+    /** 列表「隐藏停用」复选框（默认勾选 → useList 收到 hideDisabled=true 时传 status=enabled） */
+    statusFilter?: boolean;
+    /** 引用可见性：列内「商品数」按钮 + 引用抽屉（需同时传 useUsage） */
+    usage?: boolean;
+    useUsage?: (
+      id: Ref<number | null>,
+      keyword: Ref<string>,
+      page: Ref<number>,
+      pageSize: Ref<number>,
+    ) => UseQueryReturnType<ArchiveUsageResult, Error>;
+    /** 批量启停（传了才出现多选列与批量下拉；与 batchDelete 一起提供） */
+    batchStatus?: (ids: number[], status: ArchiveStatus) => Promise<{ updated: number }>;
+    /** 批量删除（部分成功语义：被引用/不存在行进 skipped） */
+    batchDelete?: (ids: number[]) => Promise<ArchiveBatchDeleteResult>;
     save: (values: MasterDataSavePayload) => Promise<unknown>;
     remove: (id: number, version?: number) => Promise<unknown>;
   }>(),
-  { supportsRemark: false, supportsStatus: false, serverPagination: false },
+  {
+    supportsRemark: false,
+    supportsStatus: false,
+    serverPagination: false,
+    statusFilter: false,
+    usage: false,
+    useUsage: undefined,
+    batchStatus: undefined,
+    batchDelete: undefined,
+  },
 );
 
 /**
@@ -120,8 +151,14 @@ const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
 const page = ref(1);
 const pageSize = ref(20);
-// 关键字变化回到第 1 页（避免停在不存在的页码）；服务端分页依赖它
-watch(debouncedKeyword, () => {
+// 「隐藏停用」默认勾选：管理视角先看在用档案（与品牌页同口径，2026-10-29）
+const hideDisabled = ref(true);
+function onHideDisabled(v: boolean) {
+  hideDisabled.value = v;
+  page.value = 1;
+}
+// 关键字/筛选变化回到第 1 页（避免停在不存在的页码）；服务端分页依赖它
+watch([debouncedKeyword, hideDisabled], () => {
   page.value = 1;
 });
 const editing = ref<EditShape | null>(null);
@@ -142,13 +179,96 @@ const nameRules = computed<FormRules>(() => ({
   ],
 }));
 
-const { data, isFetching } = props.useList(debouncedKeyword, page, pageSize);
-// 分页形态：服务端分页（品牌）走 remote（total 来自后端）；否则本地切片（单位，全量在手）
+const { data, isFetching } = props.useList(debouncedKeyword, page, pageSize, hideDisabled);
+// 分页形态：服务端分页走 remote（total 来自后端）；否则本地切片（全量在手）
 const paginationConfig = computed<ProPagination>(() =>
   props.serverPagination
     ? { mode: 'remote', total: data.value?.total ?? 0, pageSize: pageSize.value }
     : { mode: 'local', pageSize: 20 },
 );
+
+// ---------------- 引用可见性（列内「商品数」→ 输出口抽屉） ----------------
+const usageRow = ref<{ id: number; name: string } | null>(null);
+const usageId = computed(() => usageRow.value?.id ?? null);
+const usageName = computed(() => usageRow.value?.name ?? null);
+const usageOpen = computed({
+  get: () => usageRow.value !== null,
+  set: (v: boolean) => {
+    if (!v) usageRow.value = null;
+  },
+});
+function openUsage(row: ProRow) {
+  const r = asRow(row);
+  usageRow.value = { id: r.id, name: r.name };
+}
+
+// ---------------- 批量操作（多选 → 启停/删除） ----------------
+const selectedKeys = ref<number[]>([]);
+const selectedCount = computed(() => selectedKeys.value.length);
+// 筛选/分页变化后清空选择：受控 selectedKeys 不随数据剪枝，否则会把不可见行带进批量（坑 131）
+watch([debouncedKeyword, hideDisabled, page, pageSize], () => {
+  selectedKeys.value = [];
+});
+
+const BATCH_ACTIONS: DropdownOption[] = [
+  { label: '批量启用', key: 'enable' },
+  { label: '批量停用', key: 'disable' },
+  { label: '批量删除', key: 'delete' },
+];
+
+const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
+  mutationFn: (input: { ids: number[]; status: ArchiveStatus }) =>
+    props.batchStatus!(input.ids, input.status),
+  onSuccess: (r, input) => {
+    if (r.updated === 0) {
+      // 只更新状态需变化的行：全部已是目标状态时如实提示，不报「已启用 0 个」
+      toastSuccess(
+        input.status === statusValues.ENABLED
+          ? `所选${props.title}均已是启用状态，无需变更`
+          : `所选${props.title}均已是停用状态，无需变更`,
+      );
+    } else {
+      toastSuccess(
+        input.status === statusValues.ENABLED
+          ? `已启用 ${r.updated} 个${props.title}`
+          : `已停用 ${r.updated} 个${props.title}（退出新建候选，历史数据不受影响）`,
+      );
+    }
+    selectedKeys.value = [];
+    void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
+  },
+});
+
+const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
+  mutationFn: (ids: number[]) => props.batchDelete!(ids),
+  onSuccess: (r) => {
+    if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个${props.title}`);
+    if (r.skipped.length) toastWarning(`${formatBatchSkipped(r.skipped)}，未删除`);
+    selectedKeys.value = [];
+    void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
+  },
+});
+
+function confirmBatchDelete(ids: number[]) {
+  dialog.warning({
+    title: `批量删除${props.title}`,
+    content: `确定删除已选的 ${ids.length} 个${props.title}？已被商品引用的会被跳过。`,
+    positiveText: '删除',
+    negativeText: '取消',
+    onPositiveClick: () => batchDeleteMutate(ids),
+  });
+}
+
+function onBatchAction(key: string | number) {
+  if (!selectedKeys.value.length) {
+    toastWarning(`请先勾选${props.title}`);
+    return;
+  }
+  const ids = [...selectedKeys.value];
+  if (key === 'enable') batchStatusMutate({ ids, status: statusValues.ENABLED });
+  if (key === 'disable') batchStatusMutate({ ids, status: statusValues.DISABLED });
+  if (key === 'delete') confirmBatchDelete(ids);
+}
 
 // 打开编辑时灌入当前行（naive 无 initialValues 概念，模型直接赋值）
 watch(editing, (e) => {
@@ -261,11 +381,21 @@ const actionColumns = computed<ProColumn[]>(() => {
 <template>
   <list-shell>
     <template #filter>
-      <search-input
-        v-model:value="keyword"
-        placeholder="名称关键字"
-        style="width: 360px"
-      />
+      <div class="flex flex-wrap items-center gap-3">
+        <search-input
+          v-model:value="keyword"
+          placeholder="名称关键字"
+          :search-button="false"
+          style="width: 360px"
+        />
+        <n-checkbox
+          v-if="statusFilter"
+          :checked="hideDisabled"
+          @update:checked="onHideDisabled"
+        >
+          隐藏停用{{ title }}
+        </n-checkbox>
+      </div>
     </template>
     <template #toolbar>
       <n-button
@@ -281,14 +411,34 @@ const actionColumns = computed<ProColumn[]>(() => {
         </template>
         新增{{ title }}
       </n-button>
+      <n-dropdown
+        v-if="canManage && batchStatus"
+        trigger="hover"
+        :options="BATCH_ACTIONS"
+        :disabled="!selectedCount"
+        @select="onBatchAction"
+      >
+        <n-button
+          icon-placement="right"
+          :disabled="!selectedCount"
+          :loading="statusBatching || batchDeleting"
+        >
+          <template #icon>
+            <ui-icon name="chevron-down" />
+          </template>
+          批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
+        </n-button>
+      </n-dropdown>
     </template>
     <pro-table
+      v-model:selected-keys="selectedKeys"
       row-key="id"
       :persistence-key="`master-data.${title}`"
       :caption="`${title}列表`"
       :columns="actionColumns"
       :data="data?.list ?? []"
       :loading="isFetching"
+      :selectable="!!batchStatus"
       :pagination="paginationConfig"
       :page="serverPagination ? page : undefined"
       :page-size="serverPagination ? pageSize : undefined"
@@ -305,6 +455,17 @@ const actionColumns = computed<ProColumn[]>(() => {
         >
           {{ statusNames[asRow(row).status ?? statusValues.DISABLED] }}
         </n-tag>
+      </template>
+      <!-- 引用商品数：点数字进抽屉看明细（usage 能力启用时；消费方列定义带 slot: 'productCount'） -->
+      <template #productCount="{ row }">
+        <n-button
+          text
+          size="small"
+          :type="Number((row as { productCount?: number }).productCount ?? 0) > 0 ? 'primary' : 'default'"
+          @click="openUsage(row)"
+        >
+          {{ (row as { productCount?: number }).productCount ?? 0 }}
+        </n-button>
       </template>
       <template #actions="{ row }">
         <span class="inline-flex gap-3">
@@ -417,5 +578,15 @@ const actionColumns = computed<ProColumn[]>(() => {
         </div>
       </template>
     </n-modal>
+    <!-- 引用明细抽屉（点「商品数」打开，只读）：与品牌页共用同一实现 -->
+    <archive-usage-drawer
+      v-if="usage && useUsage"
+      :id="usageId"
+      v-model:show="usageOpen"
+      :name="usageName"
+      :cache-key="`master-data.${domain}`"
+      :caption="`${title}引用商品`"
+      :use-usage="useUsage"
+    />
   </list-shell>
 </template>

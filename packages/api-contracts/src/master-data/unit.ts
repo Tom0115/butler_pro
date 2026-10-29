@@ -1,7 +1,16 @@
 import { z } from 'zod';
-import { defineEndpoint } from '../core/endpoint.js';
+import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { nameField, searchKeyword } from '../core/text-field.js';
-import { idField, optionalVersionField, versionField } from '../core/number-field.js';
+import { countField, idField, idListField, optionalVersionField, versionField } from '../core/number-field.js';
+import {
+  ArchiveBatchDeleteResultSchema,
+  ArchiveUsageQuerySchema,
+  ArchiveUsageResultSchema,
+  type ArchiveBatchDeleteResult,
+  type ArchiveUsageQuery,
+  type ArchiveUsageResult,
+  type ArchiveUsageRow,
+} from './archive.js';
 
 // ---------------------------------------------------------------------------
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍，2026-09-24）
@@ -49,11 +58,57 @@ export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
 // ---------------- 查询 ----------------
 
-export const UnitListQuerySchema = z.object({
-  keyword: searchKeyword(100),
+// 单位列表行：档案字段 + 引用商品数（2026-10-29 与品牌对齐的引用可见性）：
+// 删除/停用前先看到"有多少商品在用"，点数字进抽屉看明细（unitUsage）
+export const UnitListRowSchema = UnitDtoSchema.extend({
+  productCount: countField('引用商品数'),
 });
 
+export type UnitListRow = z.infer<typeof UnitListRowSchema>;
+
+// 单位列表：服务端分页（page/pageSize 默认 1/20、上限 100）+ 关键字 + 状态筛选。
+// status 缺省 = 不过滤（管理视角默认"隐藏停用"由前端复选框控制，契约不设默认值）；
+// 分页是为了让"隐藏停用 + 引用数"与品牌页同构，也让单位量增长后不再全量下发
+export const UnitListQuerySchema = z
+  .object({ keyword: searchKeyword(100) })
+  .extend(PageQuerySchema.shape)
+  .extend({ status: unitStatusSchema.optional() });
+
 export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
+
+// 单位引用明细（列表点「商品数」进抽屉）：行/结果形状与品牌共用，单源在 master-data/archive.ts。
+// 单位不存在时服务端报 UNIT_NOT_FOUND（而不是空列表），避免抽屉静默空白
+export const UnitUsageQuerySchema = ArchiveUsageQuerySchema;
+
+export type UnitUsageQuery = ArchiveUsageQuery;
+
+export const UnitUsageResultSchema = ArchiveUsageResultSchema;
+
+export type UnitUsageResult = ArchiveUsageResult;
+
+// 引用明细行类型（前端抽屉列定义用；与品牌同形）
+export type UnitUsageRow = ArchiveUsageRow;
+
+// ---------------- 批量操作（列表多选 → 批量启停/删除，与品牌/商品/客户同构） ----------------
+
+export const UnitBatchIdsSchema = z.object({
+  ids: idListField({ max: 200, emptyMessage: '请先勾选单位', maxMessage: '单次最多 200 个单位' }),
+});
+
+export type UnitBatchIdsDto = z.infer<typeof UnitBatchIdsSchema>;
+
+export const UnitBatchStatusSchema = z.object({
+  ids: idListField({ max: 200, emptyMessage: '请先勾选单位', maxMessage: '单次最多 200 个单位' }),
+  status: unitStatusSchema,
+});
+
+export type UnitBatchStatusDto = z.infer<typeof UnitBatchStatusSchema>;
+
+// 批量删除结果：被商品引用的单位跳过而非整批失败；不存在的行也进 skipped（批量口径幂等友好），
+// 单条删除仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）
+export const UnitBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
+
+export type UnitBatchDeleteResult = ArchiveBatchDeleteResult;
 
 // ---------------- 保存 ----------------
 
@@ -83,9 +138,10 @@ export type UnitUpdateDto = z.infer<typeof UnitUpdateSchema>;
 // ---------------- 端点 ----------------
 
 export const unitContracts = {
+  // 单位列表：分页 + 关键字 + 状态筛选（status 缺省 = 全部），行内含 productCount（引用可见性）
   unitList: defineEndpoint('POST', '/product/unit/list', {
     body: UnitListQuerySchema,
-    response: z.object({ list: z.array(UnitDtoSchema) }),
+    response: PageResultSchema(UnitListRowSchema),
   }),
   unitCreate: defineEndpoint('POST', '/product/unit/create', {
     body: UnitCreateSchema,
@@ -104,5 +160,20 @@ export const unitContracts = {
     response: z.object({
       list: z.array(UnitDtoSchema.pick({ id: true, name: true, status: true })),
     }),
+  }),
+  // 引用明细（列表点「商品数」进抽屉）：分页返回该单位下商品；单位不存在报 UNIT_NOT_FOUND
+  unitUsage: defineEndpoint('POST', '/product/unit/usage', {
+    body: UnitUsageQuerySchema,
+    response: UnitUsageResultSchema,
+  }),
+  // 批量启停：只改单位行（status + version 自增），不动历史商品引用
+  unitBatchStatus: defineEndpoint('POST', '/product/unit/batch-status', {
+    body: UnitBatchStatusSchema,
+    response: z.object({ updated: countField('更新行数') }),
+  }),
+  // 批量删除：被商品引用的单位跳过并回报（reason 供前端分组提示），其余照删
+  unitBatchDelete: defineEndpoint('POST', '/product/unit/batch-delete', {
+    body: UnitBatchIdsSchema,
+    response: UnitBatchDeleteResultSchema,
   }),
 };

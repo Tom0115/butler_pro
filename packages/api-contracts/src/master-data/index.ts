@@ -3,6 +3,7 @@
 // 仅供包根 index 消费；包内任何文件禁止从任何 index 导入（api.md 防循环导入）。
 // ---------------------------------------------------------------------------
 
+export * from './archive.js';
 export * from './brand.js';
 export * from './unit.js';
 export * from './category.js';

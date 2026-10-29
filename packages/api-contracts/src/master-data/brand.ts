@@ -8,7 +8,16 @@ import {
   versionField,
   countField,
 } from '../core/number-field.js';
-import { productStatusSchema } from '../product/product.js';
+import {
+  ArchiveBatchDeleteResultSchema,
+  ArchiveUsageQuerySchema,
+  ArchiveUsageResultSchema,
+  ArchiveUsageRowSchema,
+  type ArchiveBatchDeleteResult,
+  type ArchiveUsageQuery,
+  type ArchiveUsageResult,
+  type ArchiveUsageRow,
+} from './archive.js';
 
 // ---------------------------------------------------------------------------
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）
@@ -98,29 +107,18 @@ export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 
 // 品牌引用明细（列表点「商品数」进抽屉）：分页拉该品牌下商品，字段只取辨认所需。
 // 品牌不存在时服务端报 BRAND_NOT_FOUND（而不是空列表），避免抽屉静默空白。
-export const BrandUsageQuerySchema = z.object({
-  id: idField(),
-  keyword: searchKeyword(100),
-}).extend(PageQuerySchema.shape);
+// 行/结果的形状与单位域共用，单源在 master-data/archive.ts（坑 94：同一形状写两份必漂移）
+export const BrandUsageQuerySchema = ArchiveUsageQuerySchema;
 
-export type BrandUsageQuery = z.infer<typeof BrandUsageQuerySchema>;
+export type BrandUsageQuery = ArchiveUsageQuery;
 
-export const BrandUsageRowSchema = z.object({
-  id: idField(),
-  code: z.string(),
-  name: z.string(),
-  spec: z.string().nullable(),
-  status: productStatusSchema,
-});
+export const BrandUsageRowSchema = ArchiveUsageRowSchema;
 
-export type BrandUsageRow = z.infer<typeof BrandUsageRowSchema>;
+export type BrandUsageRow = ArchiveUsageRow;
 
-export const BrandUsageResultSchema = z.object({
-  list: z.array(BrandUsageRowSchema),
-  total: countField('引用商品数'),
-});
+export const BrandUsageResultSchema = ArchiveUsageResultSchema;
 
-export type BrandUsageResult = z.infer<typeof BrandUsageResultSchema>;
+export type BrandUsageResult = ArchiveUsageResult;
 
 // ---------------- 批量操作（列表多选 → 批量启停/删除，与商品/客户批量同构） ----------------
 
@@ -137,19 +135,11 @@ export const BrandBatchStatusSchema = z.object({
 
 export type BrandBatchStatusDto = z.infer<typeof BrandBatchStatusSchema>;
 
-// 批量删除结果：被商品引用的品牌跳过而非整批失败（与客户批量删除同语义）
-export const BrandBatchDeleteResultSchema = z.object({
-  deleted: countField('删除行数'),
-  skipped: z.array(
-    z.object({
-      id: idField(),
-      name: z.string(),
-      reason: z.string(),
-    }),
-  ),
-});
+// 批量删除结果：被商品引用的品牌跳过而非整批失败（与客户批量删除同语义）。
+// 形状与单位域共用，单源在 master-data/archive.ts
+export const BrandBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
 
-export type BrandBatchDeleteResult = z.infer<typeof BrandBatchDeleteResultSchema>;
+export type BrandBatchDeleteResult = ArchiveBatchDeleteResult;
 
 // ---------------- 品牌合并（同义不同写法归一） ----------------
 

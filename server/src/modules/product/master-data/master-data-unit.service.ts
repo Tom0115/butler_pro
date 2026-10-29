@@ -1,10 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
-import type { UnitCreateDto, UnitDto, UnitListQuery, UnitUpdateDto } from '@butler/api-contracts';
+import { ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS_NAMES } from '@butler/api-contracts';
+import type {
+  UnitBatchDeleteResult,
+  UnitBatchIdsDto,
+  UnitBatchStatusDto,
+  UnitCreateDto,
+  UnitDto,
+  UnitListQuery,
+  UnitUpdateDto,
+  UnitUsageQuery,
+  UnitUsageResult,
+} from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../../common/utils/date.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { archiveKeywordWhere, refineNameConflict } from './master-data-name.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -28,15 +39,42 @@ export class MasterDataUnitService {
   ) {}
 
   async unitList(query: UnitListQuery) {
-    const rows = await this.prisma.unit.findMany({
-      // 搜索忽略大小写 + 转义 %/_：与品牌/分类共用 master-data-name.archiveKeywordWhere
-      // （此前本处直接拼 keyword，搜 % 命中全表）
-      where: archiveKeywordWhere(query.keyword),
-      orderBy: { id: 'asc' },
-      // 只取 DTO 用到的列（表里还有 creator_id/updated_at 等）
-      select: { id: true, name: true, status: true, version: true, createdAt: true },
-    });
-    return { list: rows.map((r) => this.toUnitDto(r)) };
+    // 搜索忽略大小写 + 转义 %/_：与品牌/分类共用 master-data-name.archiveKeywordWhere
+    // （此前本处直接拼 keyword，搜 % 命中全表）。status 缺省 = 不过滤；
+    // 前端「隐藏停用单位」复选框传 status=enabled（与品牌页同口径）
+    const where = {
+      ...archiveKeywordWhere(query.keyword),
+      ...(query.status ? { status: query.status } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.unit.findMany({
+        where,
+        orderBy: { id: 'asc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        // 只取 DTO 用到的列（表里还有 creator_id/updated_at 等）
+        select: { id: true, name: true, status: true, version: true, createdAt: true },
+      }),
+      this.prisma.unit.count({ where }),
+    ]);
+    // 引用商品数一次 groupBy 取回（本页 ≤100 行）：逐行 count 会变 N+1 次往返
+    const ids = rows.map((r) => r.id);
+    const counts =
+      ids.length === 0
+        ? []
+        : await this.prisma.product.groupBy({
+            by: ['unitId'],
+            where: { unitId: { in: ids } },
+            _count: { _all: true },
+          });
+    const countOf = new Map(counts.map((c) => [String(c.unitId), c._count._all]));
+    return {
+      list: rows.map((r) => ({
+        ...this.toUnitDto(r),
+        productCount: countOf.get(String(r.id)) ?? 0,
+      })),
+      total,
+    };
   }
 
   // create 不收 status（契约层已拆成 UnitCreateDto）：新建恒为启用，
@@ -184,6 +222,144 @@ export class MasterDataUnitService {
       ip,
     });
     return { success: true as const };
+  }
+
+  // 引用明细（列表点「商品数」进抽屉）：单位不存在报 UNIT_NOT_FOUND 而不是空列表——
+  // 抽屉静默空白比报错更难排查（与 brandUsage 同口径）
+  async unitUsage(query: UnitUsageQuery): Promise<UnitUsageResult> {
+    const unit = await this.prisma.unit.findUnique({
+      where: { id: BigInt(query.id) },
+      select: { id: true },
+    });
+    if (!unit) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
+
+    // 关键字同时匹编码与名称；两处都走 escapeLikePattern，否则搜 % 命中全部（坑 129 的读侧同款）
+    const keyword = query.keyword;
+    const where = {
+      unitId: BigInt(query.id),
+      ...(keyword
+        ? {
+            OR: [
+              { name: { contains: escapeLikePattern(keyword), mode: 'insensitive' as const } },
+              { code: { contains: escapeLikePattern(keyword), mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        orderBy: { id: 'asc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        select: { id: true, code: true, name: true, spec: true, status: true },
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    return {
+      list: rows.map((r) => ({
+        id: Number(r.id),
+        code: r.code,
+        name: r.name,
+        spec: r.spec,
+        status: r.status as UnitUsageResult['list'][number]['status'],
+      })),
+      total,
+    };
+  }
+
+  // 批量启停（列表多选）：只改单位行 status 并把 version 自增（行内启停同源），
+  // 已处于目标状态的行不进 where → updated 计的是真实变化行数，重复提交不会漂 version
+  async unitBatchStatus(dto: UnitBatchStatusDto, operator: JwtUserPayload, ip: string) {
+    const result = await this.prisma.unit.updateMany({
+      where: { id: { in: dto.ids.map((id) => BigInt(id)) }, status: { not: dto.status } },
+      data: { status: dto.status, version: { increment: 1 } },
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.UNIT_BATCH_STATUS,
+      targetDesc: `单位批量${UNIT_STATUS_NAMES[dto.status]}（${result.count} 个）`,
+      detail: { count: result.count, status: dto.status, ids: dto.ids },
+      ip,
+    });
+    return { updated: result.count };
+  }
+
+  /**
+   * 批量删除（列表多选）：被商品引用的单位跳过并回报原因，其余照删。
+   * 与单删的差别只在失败面——单删一条被引用就整次失败，批量必须部分成功，
+   * 否则"勾了 20 个里有 3 个在用"等于什么都没删。不存在的行也进 skipped
+   * （批量口径允许重放），单删仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）。
+   */
+  async unitBatchDelete(
+    dto: UnitBatchIdsDto,
+    operator: JwtUserPayload,
+    ip: string,
+  ): Promise<UnitBatchDeleteResult> {
+    const ids = dto.ids.map((id) => BigInt(id));
+    const units = await this.prisma.unit.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    const nameOf = new Map(units.map((u) => [String(u.id), u.name]));
+    // 引用预检一次查回被引用的 unitId（distinct），避免逐行 count
+    const referenced = await this.prisma.product.findMany({
+      where: { unitId: { in: ids } },
+      select: { unitId: true },
+      distinct: ['unitId'],
+    });
+    const referencedSet = new Set(referenced.map((r) => String(r.unitId)));
+
+    const skipped: UnitBatchDeleteResult['skipped'] = [];
+    const deletable: bigint[] = [];
+    for (const id of dto.ids) {
+      const name = nameOf.get(String(id));
+      if (!name) {
+        // 已被他人删除：批量里算跳过（带 #id 便于定位），不让整批失败
+        skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
+        continue;
+      }
+      if (referencedSet.has(String(id))) {
+        skipped.push({ id, name, reason: '已被商品引用' });
+        continue;
+      }
+      deletable.push(BigInt(id));
+    }
+
+    let deletedIds: number[] = [];
+    if (deletable.length > 0) {
+      deletedIds = await this.prisma.$transaction(async (tx) => {
+        // 事务内复检：预检到删除的窗口里可能有商品挂上引用（应用层拦不住并发），
+        // FK Restrict + guardDb 是最后防线，失败整批回滚
+        const alive = await tx.unit.findMany({
+          where: { id: { in: deletable } },
+          select: { id: true },
+        });
+        const aliveIds = alive.map((r) => r.id);
+        if (aliveIds.length === 0) return [];
+        await guardDb(() => tx.unit.deleteMany({ where: { id: { in: aliveIds } } }), {
+          fk: {
+            code: ERR.PRODUCT.IN_USE,
+            message: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
+          },
+          context: 'unitBatchDelete',
+        });
+        return aliveIds.map((id) => Number(id));
+      });
+    }
+
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.UNIT_BATCH_DELETE,
+      targetDesc: `单位批量删除（${deletedIds.length} 个，跳过 ${skipped.length} 个）`,
+      detail: { deleted: deletedIds.length, deletedIds, skipped },
+      ip,
+    });
+    return { deleted: deletedIds.length, skipped };
   }
 
   // 返回全量（含停用，item 带 status），停用项由前端灰显禁选——与 brandOptions 同因：

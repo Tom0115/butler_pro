@@ -3,8 +3,6 @@ defineOptions({ name: 'ProductBrand' });
 import {
   NButton,
   NCheckbox,
-  NDrawer,
-  NDrawerContent,
   NDropdown,
   NForm,
   NFormItem,
@@ -23,11 +21,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
-  PRODUCT_STATUS,
-  PRODUCT_STATUS_NAMES,
   type BrandListRow,
   type BrandStatus,
-  type ProductStatus,
 } from '@butler/api-contracts';
 import { masterDataApi } from '@/api/master-data';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
@@ -35,6 +30,7 @@ import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import ListShell from '@/components/shells/ListShell.vue';
+import ArchiveUsageDrawer from '@/components/shells/ArchiveUsageDrawer.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
@@ -285,11 +281,9 @@ function onBatchAction(key: string | number) {
 }
 
 // ---------------- 引用明细抽屉（点「商品数」打开） ----------------
+// 抽屉本体与单位页共用 ArchiveUsageDrawer；本页只注入数据通道与标题名词
 const usageBrand = ref<BrandListRow | null>(null);
 const usageBrandId = computed(() => usageBrand.value?.id ?? null);
-const usageKeyword = ref('');
-const usagePage = ref(1);
-const usagePageSize = ref(20);
 
 const usageOpen = computed({
   get: () => usageBrand.value !== null,
@@ -299,35 +293,29 @@ const usageOpen = computed({
 });
 
 function openUsage(row: BrandListRow) {
-  usageKeyword.value = '';
-  usagePage.value = 1;
   usageBrand.value = row;
 }
 
-const usageQuery = useQuery({
-  queryKey: ['master-data', 'brand', 'usage', usageBrandId, usageKeyword, usagePage, usagePageSize],
-  queryFn: () =>
-    masterDataApi.brandUsage({
-      id: usageBrandId.value as number,
-      keyword: usageKeyword.value || undefined,
-      page: usagePage.value,
-      pageSize: usagePageSize.value,
-    }),
-  enabled: computed(() => usageBrandId.value !== null),
-  placeholderData: (prev) => prev,
-});
-const { data: usageData, isFetching: usageFetching } = usageQuery;
-
-watch(usageKeyword, () => {
-  usagePage.value = 1;
-});
-
-const usageColumns: ProColumn[] = [
-  { key: 'code', title: '编码', width: 130 },
-  { key: 'name', title: '商品名称', minWidth: 160 },
-  { key: 'spec', title: '规格', width: 120, format: (row) => String(row.spec ?? '') },
-  { key: 'status', title: '状态', width: 80, align: 'center', slot: 'usageStatus' },
-];
+// 关键字/分页由抽屉自管（每次打开复位），这里只把「查询」作为一个函数注入
+function useBrandUsage(
+  id: Ref<number | null>,
+  keyword: Ref<string>,
+  page: Ref<number>,
+  pageSize: Ref<number>,
+) {
+  return useQuery({
+    queryKey: ['master-data', 'brand', 'usage', id, keyword, page, pageSize],
+    queryFn: () =>
+      masterDataApi.brandUsage({
+        id: id.value as number,
+        keyword: keyword.value || undefined,
+        page: page.value,
+        pageSize: pageSize.value,
+      }),
+    enabled: computed(() => id.value !== null),
+    placeholderData: (prev) => prev,
+  });
+}
 
 // ---------------- 品牌合并 ----------------
 const mergeSource = ref<BrandListRow | null>(null);
@@ -553,50 +541,15 @@ const columns = computed<ProColumn[]>(() => [
       </template>
     </pro-table>
 
-    <!-- 引用明细抽屉：点「商品数」打开，只读 -->
-    <n-drawer
+    <!-- 引用明细抽屉：点「商品数」打开，只读；与单位页共用 ArchiveUsageDrawer -->
+    <archive-usage-drawer
+      :id="usageBrandId"
       v-model:show="usageOpen"
-      width="680"
-      placement="right"
-    >
-      <n-drawer-content
-        :title="`${usageBrand?.name ?? ''} · 引用商品（${usageData?.total ?? 0}）`"
-        closable
-      >
-        <div class="mb-3 shrink-0">
-          <search-input
-            v-model:value="usageKeyword"
-            placeholder="编码 / 商品名称"
-            :search-button="false"
-            style="width: 280px"
-          />
-        </div>
-        <pro-table
-          v-model:page="usagePage"
-          v-model:page-size="usagePageSize"
-          class="min-h-0 flex-1"
-          row-key="id"
-          persistence-key="master-data.brand.usage"
-          caption="品牌引用商品"
-          remote
-          :columns="usageColumns"
-          :data="usageData?.list ?? []"
-          :loading="usageFetching"
-          :pagination="{ mode: 'remote', total: usageData?.total ?? 0 }"
-        >
-          <template #usageStatus="{ row }">
-            <n-tag
-              size="small"
-              :bordered="false"
-              :type="(row as { status: ProductStatus }).status === PRODUCT_STATUS.ENABLED ? 'success' : undefined"
-              :color="(row as { status: ProductStatus }).status === PRODUCT_STATUS.ENABLED ? undefined : DISABLED_TAG_COLOR"
-            >
-              {{ PRODUCT_STATUS_NAMES[(row as { status: ProductStatus }).status] }}
-            </n-tag>
-          </template>
-        </pro-table>
-      </n-drawer-content>
-    </n-drawer>
+      :name="usageBrand?.name ?? null"
+      cache-key="master-data.brand"
+      caption="品牌引用商品"
+      :use-usage="useBrandUsage"
+    />
 
     <!-- 品牌合并弹窗：选目标 → 二次确认（不可恢复） -->
     <n-modal

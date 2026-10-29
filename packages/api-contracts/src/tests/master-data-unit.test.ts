@@ -5,11 +5,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '../core/errors.js';
+import { PAGE_SIZE_MAX } from '../core/endpoint.js';
 import {
+  UnitBatchDeleteResultSchema,
+  UnitBatchIdsSchema,
+  UnitBatchStatusSchema,
   UnitCreateSchema,
   UnitDtoSchema,
   UnitIdSchema,
+  UnitListQuerySchema,
+  UnitListRowSchema,
   UnitUpdateSchema,
+  UnitUsageQuerySchema,
+  unitContracts,
 } from '../master-data/unit.js';
 
 test('UnitCreateSchema：只声明 name，多传的 status 被 strip 掉（全仓无 .strict()）', () => {
@@ -52,4 +60,58 @@ test('UnitDtoSchema：version 是必读字段（列表/详情都要回传）', (
 
 test('单位版本冲突错误码：叶子值扁平、PRODUCT 域前缀', () => {
   assert.equal(ERR.PRODUCT.UNIT_VERSION_CONFLICT, 'PRODUCT_UNIT_VERSION_CONFLICT');
+});
+
+// ---------------- 2026-10-29 列表分页 / 引用可见性 / 批量 ----------------
+
+test('UnitListQuerySchema：分页有默认值，status 可选，非法状态给中文', () => {
+  const r = UnitListQuerySchema.safeParse({});
+  assert.equal(r.success, true);
+  assert.deepEqual(r.data, { page: 1, pageSize: 20 });
+  assert.equal(UnitListQuerySchema.safeParse({ status: 'disabled' }).success, true);
+  assert.equal(UnitListQuerySchema.safeParse({ status: 'gone' }).success, false);
+  // pageSize 上限是跨端常量 PAGE_SIZE_MAX（前端"导出全量"逐页拉取依赖同一值）
+  assert.equal(UnitListQuerySchema.safeParse({ pageSize: PAGE_SIZE_MAX + 1 }).success, false);
+});
+
+test('UnitListRowSchema：productCount 是必读字段（引用可见性靠它）', () => {
+  const row = { id: 1, name: '件', status: 'enabled', version: 0, createdAt: '2026-10-29 10:00:00' };
+  assert.equal(UnitListRowSchema.safeParse(row).success, false);
+  assert.equal(UnitListRowSchema.safeParse({ ...row, productCount: 3 }).success, true);
+});
+
+test('unitList 端点响应是 {list,total}：旧形态（只 list）不再通过', () => {
+  const response = unitContracts.unitList.responseSchema;
+  assert.ok(response);
+  assert.equal(response.safeParse({ list: [] }).success, false);
+  assert.equal(response.safeParse({ list: [], total: 0 }).success, true);
+});
+
+test('UnitUsageQuerySchema：id 必填、关键字可选、分页有默认值', () => {
+  assert.equal(UnitUsageQuerySchema.safeParse({}).success, false);
+  assert.deepEqual(UnitUsageQuerySchema.safeParse({ id: 7 }).data, { id: 7, page: 1, pageSize: 20 });
+});
+
+test('UnitBatchIdsSchema：空选择与超上限都给中文（与品牌同口径 200）', () => {
+  const empty = UnitBatchIdsSchema.safeParse({ ids: [] });
+  assert.equal(empty.success, false);
+  assert.equal(empty.error?.issues[0]?.message, '请先勾选单位');
+  const tooMany = UnitBatchIdsSchema.safeParse({ ids: Array.from({ length: 201 }, (_, i) => i + 1) });
+  assert.equal(tooMany.success, false);
+  assert.equal(tooMany.error?.issues[0]?.message, '单次最多 200 个单位');
+  assert.equal(UnitBatchIdsSchema.safeParse({ ids: Array.from({ length: 200 }, (_, i) => i + 1) }).success, true);
+});
+
+test('UnitBatchStatusSchema：批量启停必须带目标状态', () => {
+  assert.equal(UnitBatchStatusSchema.safeParse({ ids: [1, 2] }).success, false);
+  assert.equal(UnitBatchStatusSchema.safeParse({ ids: [1, 2], status: 'disabled' }).success, true);
+});
+
+test('UnitBatchDeleteResultSchema：skipped 带 name 与 reason（前端按 reason 分组提示）', () => {
+  const r = UnitBatchDeleteResultSchema.safeParse({
+    deleted: 1,
+    skipped: [{ id: 8, name: '箱', reason: '已被商品引用' }],
+  });
+  assert.equal(r.success, true);
+  assert.equal(UnitBatchDeleteResultSchema.safeParse({ deleted: 0, skipped: [{ id: 8 }] }).success, false);
 });
