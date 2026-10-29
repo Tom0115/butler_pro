@@ -22,8 +22,10 @@ import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 type LogEntry = Record<string, unknown>;
 
 function stubService(opts: {
-  before?: { name: string; status: string } | null;
+  before?: { name: string; status: string; version?: number } | null;
   referenced?: { id: bigint } | null;
+  /** 被拒时的引用商品数（文案用；缺省 0） */
+  refCount?: number;
   deleteMany?: () => Promise<{ count: number }>;
   afterDeleteFind?: { id: bigint } | null;
   captured?: { where?: Record<string, unknown> };
@@ -35,7 +37,7 @@ function stubService(opts: {
     brand: {
       findUnique: async () => {
         findUniqueCalls += 1;
-        if (findUniqueCalls === 1) return opts.before ?? null;
+        if (findUniqueCalls === 1) return opts.before ? { version: 0, ...opts.before } : null;
         return opts.afterDeleteFind ?? null;
       },
       deleteMany: async (args?: { where?: Record<string, unknown> }) => {
@@ -45,6 +47,7 @@ function stubService(opts: {
     },
     product: {
       findFirst: async () => opts.referenced ?? null,
+      count: async () => opts.refCount ?? 0,
     },
   };
   const opLog = {
@@ -78,11 +81,12 @@ describe('brandDelete', () => {
     assert.equal(logs.length, 0);
   });
 
-  it('被商品引用 → IN_USE，不触发删除', async () => {
+  it('被商品引用 → IN_USE，文案带引用数并指向「引用商品数」，不触发删除', async () => {
     let deleted = false;
     const { service } = stubService({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED },
       referenced: { id: 7n },
+      refCount: 4,
       deleteMany: async () => {
         deleted = true;
         return { count: 1 };
@@ -90,7 +94,30 @@ describe('brandDelete', () => {
     });
     await assert.rejects(
       () => service.brandDelete({ id: 1, version: 0 }, operator, IP),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.IN_USE,
+      (e: unknown) =>
+        e instanceof BizException &&
+        e.bizCode === ERR.PRODUCT.IN_USE &&
+        /已被 4 个商品引用/.test(e.bizMessage) &&
+        /引用商品数/.test(e.bizMessage),
+    );
+    assert.equal(deleted, false);
+  });
+
+  it('版本已过期且被引用 → 先说 BRAND_VERSION_CONFLICT（不查引用、不发删除）', async () => {
+    let deleted = false;
+    const { service } = stubService({
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, version: 1 },
+      referenced: { id: 7n },
+      refCount: 4,
+      deleteMany: async () => {
+        deleted = true;
+        return { count: 1 };
+      },
+    });
+    await assert.rejects(
+      () => service.brandDelete({ id: 1, version: 0 }, operator, IP),
+      (e: unknown) =>
+        e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
     );
     assert.equal(deleted, false);
   });
@@ -113,7 +140,7 @@ describe('brandDelete', () => {
 
   it('version 不匹配（count=0 且仍存在）→ BRAND_VERSION_CONFLICT', async () => {
     const { service } = stubService({
-      before: { name: '正泰', status: BRAND_STATUS.ENABLED },
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, version: 5 },
       deleteMany: async () => ({ count: 0 }),
       afterDeleteFind: { id: 1n },
     });
@@ -126,7 +153,7 @@ describe('brandDelete', () => {
 
   it('count=0 且回查已不存在（并发已删）→ 幂等成功', async () => {
     const { service } = stubService({
-      before: { name: '正泰', status: BRAND_STATUS.ENABLED },
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, version: 5 },
       deleteMany: async () => ({ count: 0 }),
       afterDeleteFind: null,
     });
@@ -137,7 +164,7 @@ describe('brandDelete', () => {
   it('删除成功写审计，detail 记录 name/status', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({
-      before: { name: '正泰', status: BRAND_STATUS.ENABLED },
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, version: 3 },
       deleteMany: async () => ({ count: 1 }),
       logs,
     });
@@ -150,7 +177,10 @@ describe('brandDelete', () => {
 
   it('带 version 时 CAS 条件含 version；不带时退化为无条件 where', async () => {
     const withVersion: { where?: Record<string, unknown> } = {};
-    const s1 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED }, captured: withVersion });
+    const s1 = stubService({
+      before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 7 },
+      captured: withVersion,
+    });
     await s1.service.brandDelete({ id: 1, version: 7 }, operator, IP);
     assert.deepEqual(withVersion.where, { id: 1n, version: 7 });
 

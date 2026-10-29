@@ -46,6 +46,10 @@ interface Captured {
   /** $queryRaw（findMasterDataByName 快路径）被调用次数：用于证明「撞键后确实回查了」 */
   rawCalls?: number;
   txDeleteWhere?: Record<string, unknown>;
+  /** 引用预检（product.findFirst）是否被真的发出：证明「版本先去引用之前返回」 */
+  refProbe?: boolean;
+  /** 被拒时补的引用计数查询条件 */
+  refCountWhere?: Record<string, unknown>;
 }
 
 interface StubOpts {
@@ -64,6 +68,8 @@ interface StubOpts {
   /** 探针：CAS 语句被真的发出时回调（用于断言「不该发 CAS」的路径） */
   casProbe?: () => void;
   referenced?: { id: bigint } | null;
+  /** 被拒时的引用商品数（文案用）；缺省走 usageTotal/usageRows 口径 */
+  refCount?: number;
   deleteMany?: () => Promise<{ count: number }>;
   /** product.findMany 走「引用明细」查询时返回的行 */
   usageRows?: Array<{ id: bigint; code: string; name: string; spec: string | null; status: string }>;
@@ -144,7 +150,10 @@ function stubService(opts: StubOpts) {
       },
     },
     product: {
-      findFirst: async () => opts.referenced ?? null,
+      findFirst: async () => {
+        if (opts.captured) opts.captured.refProbe = true;
+        return opts.referenced ?? null;
+      },
       groupBy: async (args: Record<string, unknown>) => {
         if (opts.captured) opts.captured.groupByArgs = args;
         return opts.grouped ?? [];
@@ -155,7 +164,13 @@ function stubService(opts: StubOpts) {
         if (opts.captured) opts.captured.usageArgs = args as unknown as Record<string, unknown>;
         return opts.usageRows ?? [];
       },
-      count: async () => opts.usageTotal ?? (opts.usageRows ?? []).length,
+      count: async (args: { where?: Record<string, unknown> }) => {
+        if (opts.refCount != null) {
+          if (opts.captured) opts.captured.refCountWhere = args?.where;
+          return opts.refCount;
+        }
+        return opts.usageTotal ?? (opts.usageRows ?? []).length;
+      },
     },
     // refineNameConflict → findMasterDataByName 的快路径（lower(name) 表达式唯一索引）
     $queryRaw: async () => {
@@ -374,11 +389,14 @@ describe('unitUpdate', () => {
 });
 
 describe('unitDelete', () => {
-  it('被商品引用 → IN_USE，且不触发删除', async () => {
+  it('被商品引用 → IN_USE，文案带引用数并指向「引用商品数」，且不触发删除', async () => {
     let deleted = false;
+    const captured: Captured = {};
     const { service } = stubService({
-      findResults: [{ name: '件', status: 'enabled' }],
+      captured,
+      findResults: [{ name: '件', status: 'enabled', version: 0 }],
       referenced: { id: 1n },
+      refCount: 3,
       deleteMany: async () => {
         deleted = true;
         return { count: 1 };
@@ -386,8 +404,34 @@ describe('unitDelete', () => {
     });
     await assert.rejects(
       service.unitDelete({ id: 7, version: 0 }, operator, IP),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.IN_USE,
+      (e: unknown) =>
+        e instanceof BizException &&
+        e.bizCode === ERR.PRODUCT.IN_USE &&
+        /已被 3 个商品引用/.test(e.bizMessage) &&
+        /引用商品数/.test(e.bizMessage),
     );
+    assert.equal(deleted, false);
+    assert.deepEqual(captured.refCountWhere, { unitId: 7n });
+  });
+
+  it('版本已过期且被引用 → 先说 UNIT_VERSION_CONFLICT（不查引用、不发删除）', async () => {
+    let deleted = false;
+    const captured: Captured = {};
+    const { service } = stubService({
+      captured,
+      findResults: [{ name: '件', status: 'enabled', version: 5 }],
+      referenced: { id: 1n },
+      refCount: 3,
+      deleteMany: async () => {
+        deleted = true;
+        return { count: 1 };
+      },
+    });
+    await assert.rejects(
+      service.unitDelete({ id: 7, version: 4 }, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+    );
+    assert.equal(captured.refProbe, undefined);
     assert.equal(deleted, false);
   });
 
@@ -395,7 +439,7 @@ describe('unitDelete', () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service, logs } = stubService({
       captured,
-      findResults: [{ name: '件', status: 'enabled' }],
+      findResults: [{ name: '件', status: 'enabled', version: 2 }],
     });
     const r = await service.unitDelete({ id: 7, version: 2 }, operator, IP);
     assert.deepEqual(r, { success: true });
@@ -407,15 +451,15 @@ describe('unitDelete', () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service } = stubService({
       captured,
-      findResults: [{ name: '件', status: 'enabled' }],
+      findResults: [{ name: '件', status: 'enabled', version: 0 }],
     });
     await service.unitDelete({ id: 7 }, operator, IP);
     assert.deepEqual(captured.deleteWhere, { id: 7n });
   });
 
-  it('count=0 且行仍在 → UNIT_VERSION_CONFLICT', async () => {
+  it('count=0 且行仍在 → UNIT_VERSION_CONFLICT（读与删之间被别人改过）', async () => {
     const { service } = stubService({
-      findResults: [{ name: '件', status: 'enabled' }, { id: 7n }],
+      findResults: [{ name: '件', status: 'enabled', version: 1 }, { id: 7n }],
       deleteMany: async () => ({ count: 0 }),
     });
     await assert.rejects(
@@ -426,7 +470,7 @@ describe('unitDelete', () => {
 
   it('count=0 且行已在前一刻被删 → NOT_FOUND（单位删除非幂等，与品牌相反）', async () => {
     const { service, logs } = stubService({
-      findResults: [{ name: '件', status: 'enabled' }, null],
+      findResults: [{ name: '件', status: 'enabled', version: 1 }, null],
       deleteMany: async () => ({ count: 0 }),
     });
     await assert.rejects(

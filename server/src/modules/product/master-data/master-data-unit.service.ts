@@ -170,22 +170,37 @@ export class MasterDataUnitService {
   // 请求体整体传入（2026-10-29）：id 与 version 永远同源（`UnitIdSchema{id, version?}`），
   // 拆成两个标量入参时签名读不出"这两个值来自同一个请求体"，也与 update 只收 dto 的口径分叉。
   async unitDelete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
-    // 先读一次（取 name/status 供审计，兼判存在性）。单位删除**不**照抄品牌幂等：
-    // 单位单价低、误删可重建，口径与商品/客户/分类一致（不存在 → NOT_FOUND）
+    // 先读一次（取 name/status 供审计、version 判「手上的删除意图是否已过期」，兼判存在性）。
+    // 单位删除**不**照抄品牌幂等：单位单价低、误删可重建，口径与商品/客户/分类一致
+    // （不存在 → NOT_FOUND）
     const before = await this.prisma.unit.findUnique({
       where: { id: BigInt(dto.id) },
-      select: { name: true, status: true },
+      select: { name: true, status: true, version: true },
     });
     if (!before) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
 
+    // 版本先于引用（2026-10-29）：两条同时成立时先说「这条变了」——用户该做的是刷新看
+    // 当下状态（行可能已被改名甚至被删），而不是先去改 7 个商品的单位。
+    if (dto.version != null && before.version !== dto.version) {
+      throw new BizException(
+        ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+        '该单位已被他人修改，请刷新后重试',
+      );
+    }
+
     // 规则 D2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）。
-    // 只判「有无引用」（findFirst 命中即停），不做全量 count（P1 对齐品牌）
+    // 快路径只判「有无引用」（findFirst 命中即停）；计数只在被拒时补一次，文案要说清
+    // 「几个商品在用」并指向列表的「引用商品数」抽屉，否则用户不知道从哪下手
     const referenced = await this.prisma.product.findFirst({
       where: { unitId: BigInt(dto.id) },
       select: { id: true },
     });
     if (referenced) {
-      throw new BizException(ERR.PRODUCT.IN_USE, '该单位已被商品引用，无法删除');
+      const refCount = await this.prisma.product.count({ where: { unitId: BigInt(dto.id) } });
+      throw new BizException(
+        ERR.PRODUCT.IN_USE,
+        `该单位已被 ${refCount} 个商品引用，无法删除（可在列表点「引用商品数」查看）`,
+      );
     }
 
     // 乐观锁 + 并发兜底：带 version 时 CAS 删除（deleteMany where id+version）；
@@ -199,8 +214,12 @@ export class MasterDataUnitService {
           },
         }),
       {
-        // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict）
-        fk: { code: ERR.PRODUCT.IN_USE, message: '该单位正在被使用，无法删除' },
+        // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict）。这里拿不到引用数（此刻
+        // 才刚挂上），文案与批量删除的 fk 兜底同一句式
+        fk: {
+          code: ERR.PRODUCT.IN_USE,
+          message: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
+        },
         context: 'unitDelete',
       },
     );

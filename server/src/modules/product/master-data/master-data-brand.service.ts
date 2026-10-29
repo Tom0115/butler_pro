@@ -247,22 +247,36 @@ export class MasterDataBrandService {
   // 请求体整体传入（2026-10-29，与 brandUpdate/unitDelete 同一口径）：id 与 version
   // 永远同源（`BrandIdSchema{id, version?}`），拆成两个标量入参会让签名读不出这个事实。
   async brandDelete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
-    // 先读一次（取 name/status 供审计，兼判存在性）。不存在即幂等返回——
-    // 删除是幂等语义：重复点/网络重试不应报错（P3）。
+    // 先读一次（取 name/status 供审计、version 判「手上的删除意图是否已过期」，兼判存在性）。
+    // 不存在即幂等返回——删除是幂等语义：重复点/网络重试不应报错（P3）。
     const before = await this.prisma.brand.findUnique({
       where: { id: BigInt(dto.id) },
-      select: { name: true, status: true },
+      select: { name: true, status: true, version: true },
     });
     if (!before) return { success: true as const };
 
-    // 规则 D2：被商品引用不可删。只判「有无引用」（findFirst 命中即停），
-    // 不做全量 count——count 仅用于文案，大品牌无谓扫全部引用行（P1）。
+    // 版本先于引用（2026-10-29，与 unitDelete 同口径）：两条同时成立时先说「这条变了」，
+    // 用户该做的是刷新看当下状态（行可能已被改名甚至被删），而不是先改一堆商品的品牌。
+    if (dto.version != null && before.version !== dto.version) {
+      throw new BizException(
+        ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+        '该品牌已被他人修改，请刷新后重试',
+      );
+    }
+
+    // 规则 D2：被商品引用不可删。快路径只判「有无引用」（findFirst 命中即停），
+    // 计数只在被拒时补一次——文案要说清「几个商品在用」并指向列表的「引用商品数」抽屉，
+    // 否则用户不知道该改哪些商品。
     const referenced = await this.prisma.product.findFirst({
       where: { brandId: BigInt(dto.id) },
       select: { id: true },
     });
     if (referenced) {
-      throw new BizException(ERR.PRODUCT.IN_USE, '该品牌已被商品引用，无法删除');
+      const refCount = await this.prisma.product.count({ where: { brandId: BigInt(dto.id) } });
+      throw new BizException(
+        ERR.PRODUCT.IN_USE,
+        `该品牌已被 ${refCount} 个商品引用，无法删除（可在列表点「引用商品数」查看）`,
+      );
     }
 
     // 乐观锁 + 并发兜底：带 version 时 CAS 删除（deleteMany where id+version）；
@@ -276,8 +290,12 @@ export class MasterDataBrandService {
           },
         }),
       {
-        // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict）
-        fk: { code: ERR.PRODUCT.IN_USE, message: '该品牌正在被使用，无法删除' },
+        // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict）。此刻拿不到引用数，
+        // 文案与批量删除的 fk 兜底同一句式
+        fk: {
+          code: ERR.PRODUCT.IN_USE,
+          message: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
+        },
         context: 'brandDelete',
       },
     );
