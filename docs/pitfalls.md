@@ -146,13 +146,16 @@
 - 处置：改文件内容不走 shell——用 Edit/Write 工具（精确 old/new 串，失配会报错）。pwsh 只留给"跑命令看输出"（git/请求/构建）；确需批量脚本改文件时写临时 .ps1 再 `pwsh -File`（pwsh 注释符是 `#`），**替换对一律用 `'old=>new'` 字符串 + Split 解析**（结构上杜绝拍平），收尾必须删临时脚本 + `git diff` 逐文件核对 + grep 残留模式终验；毁容文件的恢复走 `git checkout --`（先确认文件内没有需保留的其他改动混入）
 - 教训：静默成功比报错更危险——"命令退出码 0"不等于"改动落盘"，更不等于"只改了想改的"；PowerShell 的数组语义（@() 拍平、单元素解包）是脚本事故放大器，凡"对的数组"下标取值处都要防一手
 
-**㊺ nest watch 两型：增量漏编 generated（dist 新旧混杂）／幽灵编译错 + taskkill 竞态自杀（2026-09-25；2026-10-27 补第二型）**
+**㊺ nest watch 三型：增量漏编 generated（dist 新旧混杂）／幽灵编译错 + taskkill 竞态自杀／签名跨文件改动被重启窗口截断（2026-09-25；2026-10-27 补第二型；2026-10-29 补第三型）**
 
 - 症状一：`prisma migrate + generate` 加字段后，业务代码已重编进 dist，但相关写接口一律 SYSTEM_ERROR（新服务代码往 create 传新字段，运行中 Prisma 客户端不认识 → Prisma 校验错）
 - 根因一：`nest start --watch` 增量编译只重编了变更的业务文件，`src/generated/prisma-client/internal/class.ts`（运行时 schema，唯一含列名映射的文件）未重编进 dist——dist/generated 里 models/*.js 是新的、internal/class.js 是旧的；watch 子进程重启也照样加载旧客户端。另：仅改文件 mtime（pwsh 设置 LastWriteTime）可能不触发 chokidar 重启，须真实内容变更
 - 症状二（2026-10-27）：`pnpm dev` 后台长跑，nest watch 无外部源码改动自行重编译并吐一波 TS2305 幽灵错（「money.js has no exported member lineAmount」等——源码从未动过、`tsc --noEmit` 当场全绿）；随后重启流程 `taskkill /pid <pid> /T /F` 扑空（应用进程已先死）exit 128「没有找到进程」→ @nestjs/cli tree-kill 抛异常 → **nest dev 进程自杀**，`pnpm -r --parallel` 整组退出，vite 成孤儿仍占 5700
-- 处置：症状一按原方案（全量 nest build + 真实内容变更触发重启，独立端口起 dist 对照定位）；症状二**重启 `pnpm dev` 即愈**，但重启前先杀 5700 的 vite 孤儿（`netstat -ano | findstr 5700` 找 PID → `Stop-Process -Id`），否则新 vite 端口自动漂移、e2e 的 baseURL 落空；「dev 栈莫名少一角、client 还活着」先按此处置，别先怀疑自己刚改的代码（幽灵错用一次 `tsc --noEmit` 当场证伪）
-- 教训：watch 长跑状态不可信——漏编与幽灵错是同一族；@nestjs/cli 的 Windows 重启路径对「进程已死」不健壮，kill 扑空即整链崩；并行 dev 栈的存活要按端点逐个验（server health 与 client 各一个 curl），不能只看任务退出码
+- 症状三（2026-10-29，改 service 签名实测）：改一处签名要动两个文件（`master-data.controller` 传参 + `product.service` 形参）。改完 `tsc --noEmit` 全绿、`dist` 里两个文件都是新的，但**运行中的接口 500 SYSTEM_ERROR**（`error_aggregates` 里 `TypeError: Cannot convert undefined to a BigInt`，route `/api/product/update`）——控制器把 `dto.id` 当第一个实参传给已改成只收 dto 的服务，`dto` 形参实际收到的是那个 number
+- 根因三：watch 在两个文件编译之间重启（两个 dist 文件 mtime 只差 1s），进程加载到「新 service + 旧 controller」的混装体；**磁盘上的 dist 已全对、内存里的类是半旧的**——所以 `ls dist` 与 `tsc` 都无法证伪，只有重启才真实。同型还会在「改了被多处 import 的导出类型」时出现
+- 处置：症状一按原方案（全量 nest build + 真实内容变更触发重启，独立端口起 dist 对照定位）；症状二**重启 `pnpm dev` 即愈**，但重启前先杀 5700 的 vite 孤儿（`netstat -ano | findstr 5700` 找 PID → `Stop-Process -Id`），否则新 vite 端口自动漂移、e2e 的 baseURL 落空；症状三同样**杀进程重起 dev**再验，别去翻代码找 `undefined` 的来源
+- 诊断入口（本次用上的）：500 带「编号」时不要去翻终端日志（后台 job 的 stdout 早被读空），直接查 `error_aggregates` 表——`select name, message, route, count, last_seen_at from error_aggregates order by last_seen_at desc;`，指纹聚合后一次就能看到「哪个 route 报什么错」及样本栈
+- 教训：watch 长跑状态不可信——漏编、幽灵错、混装是同一族；**跨文件改签名后必须重启 dev 再跑任何真接口验证（e2e/probe/冒烟）**，"tsc 绿 + dist 文件新"证明不了进程里加载的是什么；@nestjs/cli 的 Windows 重启路径对「进程已死」不健壮，kill 扑空即整链崩；并行 dev 栈的存活要按端点逐个验（server health 与 client 各一个 curl），不能只看任务退出码
 
 **㊷ pwsh 输出/管道里的中文全是乱码——仅显示层转换，存储无损（2026-09-23）**
 
