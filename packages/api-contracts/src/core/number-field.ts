@@ -48,13 +48,16 @@ export function optionalVersionField() {
   return versionField().optional();
 }
 
-// 主键数组（批量操作选中 id）：每个元素走 idField（正整数 + 安全上限），整体带 .max 上限。
-// 消灭各模块手写的 z.array(z.number().int()).min(1).max(n) —— 元素级缺 max 会让 2^53+ 混进来。
+// 主键数组（批量操作选中 id）：每个元素走 idField（正整数 + 安全上限），整体带 .max 上限，
+// 末尾**按集合去重**——批量语义是"选中的这些行"，重复元素没有意义，而下游是按入参循环的
+// （批量删除的 skipped 逐 id 拼），带重复会让响应与审计日志把同一行说两遍。
+// 上限仍按去重前的长度判：它是"这一次请求最多能带多少个 id"的护栏，不是集合大小。
 export function idListField(opts: { max: number; emptyMessage?: string; maxMessage?: string }) {
   return z
     .array(idField())
     .min(1, opts.emptyMessage ?? '请先选择')
-    .max(opts.max, opts.maxMessage ?? `最多选择 ${opts.max} 项`);
+    .max(opts.max, opts.maxMessage ?? `最多选择 ${opts.max} 项`)
+    .transform((ids) => [...new Set(ids)]);
 }
 
 // 计数/序号（非负整数、不超安全范围）：删除行数、明细条数、token 版本等。

@@ -13,7 +13,7 @@ import {
   ID_MAX,
 } from '../core/number-field.js';
 import { BrandIdSchema, BrandUpdateSchema } from '../master-data/brand.js';
-import { UnitUpdateSchema } from '../master-data/unit.js';
+import { UnitBatchIdsSchema, UnitUpdateSchema } from '../master-data/unit.js';
 import { CategorySaveSchema, CategorySortSchema, CategoryUpdateSchema } from '../master-data/category.js';
 
 // 取指定路径上第一条 issue 的 message；路径不存在直接失败，避免"改坏了但测试没红"
@@ -100,6 +100,19 @@ test('idListField：元素走 idField + 整体上限与文案', () => {
     ),
     '请先勾选客户',
   );
+});
+
+test('idListField：重复 id 折叠成集合（上限仍按去重前判）', () => {
+  const r = idListField({ max: 3 }).safeParse([2, 2, 1]);
+  assert.equal(r.success, true);
+  // 批量语义是"选中这些行"：下游按入参循环（skipped 逐 id 拼），重复会让同一行被说两遍
+  assert.deepEqual(r.success ? r.data : null, [2, 1]);
+  // 上限是"这次请求最多带多少个 id"，不看去重后的集合大小
+  assert.equal(messageAt(idListField({ max: 3 }).safeParse([1, 1, 1, 2]), []), '最多选择 3 项');
+  // 真实消费面：单位批量删除的入参（与品牌同构，共用 idListField）
+  const batch = UnitBatchIdsSchema.safeParse({ ids: [9, 9, 7] });
+  assert.equal(batch.success, true);
+  assert.deepEqual(batch.success ? batch.data.ids : null, [9, 7]);
 });
 
 test('versionField.minMessage：覆盖负数文案（expectedVersion 场景）', () => {

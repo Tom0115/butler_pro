@@ -243,12 +243,14 @@ test.describe.serial('写路径业务契约', () => {
     const missingUsage = await api(page, masterDataContracts.unitUsage, { id: 99999999 });
     expect(missingUsage.code).toBe('PRODUCT_UNIT_NOT_FOUND');
 
-    // 批量删除：被引用的锚点单位跳过（不删）、不存在的行也跳过，临时单位照删
+    // 批量删除：被引用的锚点单位跳过（不删）、不存在的行也跳过，临时单位照删。
+    // anchorId 故意带两遍：契约的 idListField 按集合去重，重复只该出现一条 skipped
     const batchDel = await api(page, masterDataContracts.unitBatchDelete, {
-      ids: [...tempIds, anchorId, 99999999],
+      ids: [...tempIds, anchorId, anchorId, 99999999],
     });
     expect(batchDel.code).toBe('OK');
     expect(batchDel.data.deleted).toBe(2);
+    expect(batchDel.data.skipped.length).toBe(2);
     const reasons = batchDel.data.skipped.map((s: any) => s.reason);
     expect(reasons).toContain('已被商品引用');
     expect(reasons).toContain('不存在或已被删除');
