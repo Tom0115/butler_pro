@@ -52,7 +52,7 @@ export class MasterDataUnitService {
         orderBy: { id: 'asc' },
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
-        // 只取 DTO 用到的列（表里还有 creator_id/updated_at 等）
+        // 只取 DTO 用到的列（不取 updated_at 等；units 表**没有** creator_id，那是 brands 的——别照品牌补）
         select: { id: true, name: true, status: true, version: true, createdAt: true },
       }),
       this.prisma.unit.count({ where }),

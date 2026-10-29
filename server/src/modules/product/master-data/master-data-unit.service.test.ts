@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { MasterDataUnitService } from './master-data-unit.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
@@ -61,6 +62,10 @@ interface StubOpts {
   referencedUnits?: Array<{ unitId: bigint | null }>;
   /** 批量删除事务内复检到的存活行 */
   txAlive?: Array<{ id: bigint }>;
+  /** unit.create 抛出的错误（模拟并发撞唯一键 P2002） */
+  createThrows?: unknown;
+  /** findMasterDataByName 快路径（$queryRaw）命中的同名行，用于重名文案细化 */
+  dupHits?: Array<{ id: bigint; name: string; status: string }>;
   captured?: Captured;
   logs?: LogEntry[];
 }
@@ -84,6 +89,7 @@ function stubService(opts: StubOpts) {
       findUnique: async () => (queue.length > 0 ? queue.shift() : null),
       create: async (args: { data?: Record<string, unknown> }) => {
         if (opts.captured) opts.captured.createData = args?.data;
+        if (opts.createThrows) throw opts.createThrows;
         return opts.created ?? ROW;
       },
       updateMany: async (args: { where?: Record<string, unknown>; data?: Record<string, unknown> }) => {
@@ -112,6 +118,8 @@ function stubService(opts: StubOpts) {
       },
       count: async () => opts.usageTotal ?? (opts.usageRows ?? []).length,
     },
+    // refineNameConflict → findMasterDataByName 的快路径（lower(name) 表达式唯一索引）
+    $queryRaw: async () => opts.dupHits ?? [],
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
         unit: {
@@ -137,6 +145,11 @@ function stubService(opts: StubOpts) {
 
 const operator = { sub: '1', username: 'tester' } as never;
 const IP = '127.0.0.1';
+
+// Prisma 已知错误可直接实例化（坑 61 之外的老套路，见 guard-db.test.ts）——不走真库也能驱动 guardDb
+function p2002() {
+  return new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' });
+}
 
 describe('unitList', () => {
   it('关键字 % 被转义（否则 LIKE 通配符命中全表）', async () => {
@@ -164,6 +177,40 @@ describe('unitCreate', () => {
     const { service } = stubService({ captured });
     await service.unitCreate({ name: '件' } as never, operator, IP);
     assert.deepEqual(captured.createData, { name: '件' });
+  });
+
+  it('撞唯一键 → PRODUCT_UNIT_EXISTS（不落 500），且失败不写审计', async () => {
+    const { service, logs } = stubService({
+      createThrows: p2002(),
+      dupHits: [{ id: 9n, name: '件', status: 'enabled' }],
+    });
+    await assert.rejects(
+      service.unitCreate({ name: '件' } as never, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
+        assert.match(e.message, /已存在/);
+        return true;
+      },
+    );
+    assert.equal(logs.length, 0);
+  });
+
+  it('撞唯一键且同名档已停用 → 文案引导先启用（不是笼统重名）', async () => {
+    const { service } = stubService({
+      createThrows: p2002(),
+      dupHits: [{ id: 9n, name: '件', status: 'disabled' }],
+    });
+    await assert.rejects(
+      service.unitCreate({ name: '件' } as never, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
+        assert.match(e.message, /已停用/);
+        assert.match(e.message, /启用/);
+        return true;
+      },
+    );
   });
 });
 
