@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
-import { PRODUCT_STATUS } from '@butler/api-contracts';
+import { INVENTORY_BIZ_TYPES, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { RangeQuery } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { round2, add, moneyText, qtyText, dec } from '../../common/utils/money.js';
@@ -70,13 +70,17 @@ export class ReportService {
     }>>`
       SELECT p.id, p.code, p.name, u.name AS unit_name,
         COALESCE(SUM(CASE WHEN r.created_at < ${tsStart}::timestamptz THEN r.change_qty ELSE 0 END), 0)::text AS opening_before,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'init' THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'purchase_in' THEN r.change_qty ELSE 0 END), 0)::text AS purchase_in,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'sale_out' THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'sale_return' THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'stocktake' THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = 'adjust' THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
-        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type IN ('reverse_sale', 'reverse_purchase', 'reverse_return') THEN r.change_qty ELSE 0 END), 0)::text AS reverse
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = ${INVENTORY_BIZ_TYPES.INIT} THEN r.change_qty ELSE 0 END), 0)::text AS init_in_range,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = ${INVENTORY_BIZ_TYPES.PURCHASE_IN} THEN r.change_qty ELSE 0 END), 0)::text AS purchase_in,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = ${INVENTORY_BIZ_TYPES.SALE_OUT} THEN r.change_qty ELSE 0 END), 0)::text AS sale_out,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = ${INVENTORY_BIZ_TYPES.SALE_RETURN} THEN r.change_qty ELSE 0 END), 0)::text AS sale_return,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = ${INVENTORY_BIZ_TYPES.STOCKTAKE} THEN r.change_qty ELSE 0 END), 0)::text AS stocktake,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type = ${INVENTORY_BIZ_TYPES.ADJUST} THEN r.change_qty ELSE 0 END), 0)::text AS adjust,
+        COALESCE(SUM(CASE WHEN r.created_at >= ${tsStart}::timestamptz AND r.created_at < ${tsEndExcl}::timestamptz AND r.biz_type IN (${Prisma.join([
+          INVENTORY_BIZ_TYPES.REVERSE_SALE,
+          INVENTORY_BIZ_TYPES.REVERSE_PURCHASE,
+          INVENTORY_BIZ_TYPES.REVERSE_RETURN,
+        ])}) THEN r.change_qty ELSE 0 END), 0)::text AS reverse
       FROM products p
       LEFT JOIN inventory_records r ON r.product_id = p.id
       LEFT JOIN units u ON u.id = p.unit_id

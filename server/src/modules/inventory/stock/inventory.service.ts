@@ -26,6 +26,12 @@ import { relevanceOrderSql } from '../../product/item/product-search-rank.js';
 // 交互式事务客户端：调用方在自己的 $transaction 内传入
 type Tx = Prisma.TransactionClient;
 
+// 业务类型分组：一律从 INVENTORY_BIZ_TYPES 常量派生，禁止裸字面量。
+// 护栏见 biz-type-single-source.test.ts（防"改枚举漏改一处"的静默错）。
+const SALE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_OUT, INVENTORY_BIZ_TYPES.REVERSE_SALE];
+const RETURN_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_RETURN, INVENTORY_BIZ_TYPES.REVERSE_RETURN];
+const PURCHASE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.PURCHASE_IN, INVENTORY_BIZ_TYPES.REVERSE_PURCHASE];
+
 // 实时库存行 include（关键词/非关键词两条查询路径共用，toStockItem 载荷契约）
 const stockInclude = {
   category: { select: { name: true } },
@@ -469,9 +475,9 @@ export class InventoryService {
    *  销售单（连带客户）；退货/退货冲正 → 退货单；进货入库/进货冲正 → 进货单；盘点 → 盘点单；
    *  期初/调整无单据。本页一次分组四查询，无 N+1。 */
   private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null }>) {
-    const saleTypes = ['sale_out', 'reverse_sale'];
-    const returnTypes = ['sale_return', 'reverse_return'];
-    const purchaseTypes = ['purchase_in', 'reverse_purchase'];
+    const saleTypes = SALE_BIZ_TYPES;
+    const returnTypes = RETURN_BIZ_TYPES;
+    const purchaseTypes = PURCHASE_BIZ_TYPES;
 
     const saleIds = rows
       .filter((r) => saleTypes.includes(r.bizType) && r.bizId != null)
@@ -480,7 +486,7 @@ export class InventoryService {
       .filter((r) => returnTypes.includes(r.bizType) && r.bizId != null)
       .map((r) => r.bizId!);
     const stocktakeIds = rows
-      .filter((r) => r.bizType === 'stocktake' && r.bizId != null)
+      .filter((r) => r.bizType === INVENTORY_BIZ_TYPES.STOCKTAKE && r.bizId != null)
       .map((r) => r.bizId!);
     const purchaseIds = rows
       .filter((r) => purchaseTypes.includes(r.bizType) && r.bizId != null)
@@ -528,16 +534,19 @@ export class InventoryService {
   ) {
     // 归属按 biz_type 单值化（2026-10-22 审计）。
     const sale =
-      r.bizId != null && ['sale_out', 'reverse_sale'].includes(r.bizType)
+      r.bizId != null && SALE_BIZ_TYPES.includes(r.bizType)
         ? sourceDocs.sales.get(String(r.bizId))
         : undefined;
     const returnOrder =
-      r.bizId != null && ['sale_return', 'reverse_return'].includes(r.bizType)
+      r.bizId != null && RETURN_BIZ_TYPES.includes(r.bizType)
         ? sourceDocs.returns.get(String(r.bizId))
         : undefined;
-    const stocktake = r.bizType === 'stocktake' && r.bizId != null ? sourceDocs.stocktakings.get(String(r.bizId)) : undefined;
+    const stocktake =
+      r.bizType === INVENTORY_BIZ_TYPES.STOCKTAKE && r.bizId != null
+        ? sourceDocs.stocktakings.get(String(r.bizId))
+        : undefined;
     const purchase =
-      r.bizId != null && ['purchase_in', 'reverse_purchase'].includes(r.bizType)
+      r.bizId != null && PURCHASE_BIZ_TYPES.includes(r.bizType)
         ? sourceDocs.purchases.get(String(r.bizId))
         : undefined;
     return {

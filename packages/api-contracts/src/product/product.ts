@@ -291,15 +291,18 @@ export type ProductUpdatePriceDto = z.infer<typeof ProductUpdatePriceSchema>;
 // 查询入口在商品详情抽屉的时间线；进货价行按 product.cost 过滤下发（铁律 12）。
 // target 封闭枚举：只售价/进货价，定稿不扩展。
 
-/** 价格目标中文名（详情抽屉时间线展示；跨端唯一来源） */
-export const PRICE_TARGET_NAMES = { sale: '售价', purchase: '进货价' } as const;
+/** 价格目标（对应 DB enum PriceTarget）：封闭枚举，只售价/进货价，定稿不扩展 */
+export const PRICE_TARGET = { SALE: 'sale', PURCHASE: 'purchase' } as const;
 
-export type PriceTarget = keyof typeof PRICE_TARGET_NAMES;
+export type PriceTarget = (typeof PRICE_TARGET)[keyof typeof PRICE_TARGET];
+
+/** 价格目标中文名（详情抽屉时间线展示；跨端唯一来源） */
+export const PRICE_TARGET_NAMES: Record<PriceTarget, string> = { sale: '售价', purchase: '进货价' };
 
 /** 历史行：fromPrice 为 null = 建档首行；时间为服务端格式化字符串（铁律 11） */
 export const ProductPriceHistoryRowSchema = z.object({
   id: idField(),
-  target: z.enum(['sale', 'purchase']),
+  target: z.enum([PRICE_TARGET.SALE, PRICE_TARGET.PURCHASE]),
   fromPrice: moneyDtoSchema().nullable(),
   toPrice: moneyDtoSchema(),
   username: z.string().nullable(),

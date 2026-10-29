@@ -18,6 +18,19 @@ import { idField, nullableIdField, optionalIdField, versionField } from '../core
 
 const amount = moneySchema;
 
+/** 销售退货单状态（对应 DB enum SaleReturnStatus）：完成/作废两态，常量单一来源 */
+export const SALE_RETURN_STATUS = {
+  COMPLETED: 'completed',
+  CANCELLED: 'cancelled',
+} as const;
+
+export type SaleReturnStatus = (typeof SALE_RETURN_STATUS)[keyof typeof SALE_RETURN_STATUS];
+
+export const SALE_RETURN_STATUS_NAMES: Record<SaleReturnStatus, string> = {
+  completed: '已完成',
+  cancelled: '已作废',
+};
+
 // ---------------------------------------------------------------------------
 // 销售退货（3.2 / 5.2 / C5；2026-10-10 灵活退货模型定稿）：退货单是完全独立单据，
 // 原单关联纯辅助（带数快捷方式，带出后行可删可改可增）——原售/已退余量不再是硬拦截，
@@ -64,7 +77,7 @@ export const SaleReturnDtoSchema = z.object({
   salesOrderNo: z.string().nullable(),
   customerId: idField().nullable(),
   customerName: z.string().nullable(),
-  status: z.enum(['completed', 'cancelled']),
+  status: z.enum([SALE_RETURN_STATUS.COMPLETED, SALE_RETURN_STATUS.CANCELLED]),
   /** 退款金额合计 = Σ行(金额 + 税额)，价税合计口径（收退款在系统外完成，系统只记金额） */
   returnAmount: moneyDtoSchema(),
   /** 退货日期（业务日期可补录，2026-10-09 对齐销售 saleDate；列表日期窗按此过滤） */

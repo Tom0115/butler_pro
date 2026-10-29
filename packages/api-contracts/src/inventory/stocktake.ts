@@ -40,7 +40,7 @@ export type StocktakeItemDto = z.infer<typeof StocktakeItemDtoSchema>;
 export const StocktakeDtoSchema = z.object({
   id: idField(),
   stocktakeNo: z.string(),
-  status: z.enum(['draft', 'confirmed', 'cancelled']),
+  status: z.enum([STOCKTAKE_STATUS.DRAFT, STOCKTAKE_STATUS.CONFIRMED, STOCKTAKE_STATUS.CANCELLED]),
   remark: z.string().nullable(),
   operatorName: z.string(),
   confirmedByName: z.string().nullable().optional(), // 仅详情返回
