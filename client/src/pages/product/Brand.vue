@@ -63,7 +63,7 @@ const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
 // 与商品列表「隐藏停用商品」同款视图开关：勾选只看启用（默认），取消勾选可看停用档
 const hideDisabled = ref(true);
-const { page, pageSize, setPage } = usePagination();
+const { page, pageSize, setPage, pageCount, clampTo } = usePagination();
 
 watch(debouncedKeyword, () => setPage(1));
 
@@ -84,6 +84,12 @@ const listQuery = useQuery({
   placeholderData: (prev) => prev,
 });
 const { data: listData, isFetching } = listQuery;
+
+// 页码回收：删除/批量删除后 total 变小，当前页可能已越界——不拉回就是「空表 + 共 N 条」
+watch(
+  () => listData.value?.total,
+  (t) => clampTo(t),
+);
 
 function refreshList() {
   void queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
@@ -158,9 +164,11 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
           version: values.version ?? 0,
         })
       : masterDataApi.brandCreate({ name: values.name, remark: values.remark }),
-  onSuccess: () => {
+  onSuccess: (_saved, values) => {
     toastSuccess('保存成功');
     editing.value = null;
+    // 升序列表里新建的品牌落在最末页：不翻过去，用户停在第 1 页会以为没存上
+    if (!values.id) setPage(pageCount((listData.value?.total ?? 0) + 1));
     refreshList();
   },
 });
@@ -384,7 +392,7 @@ function confirmMerge() {
 const columns = computed<ProColumn[]>(() => [
   { key: 'name', title: '名称', minWidth: 160 },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
-  { key: 'productCount', title: '商品数', width: 100, align: 'right', slot: 'productCount' },
+  { key: 'productCount', title: '引用商品数', width: 100, align: 'right', slot: 'productCount' },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'createdAt', title: '创建时间', width: 170 },
   ...(canManage.value

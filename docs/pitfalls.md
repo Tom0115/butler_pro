@@ -214,6 +214,13 @@
 
 ## 前端（Vue / naive / ProTable）
 
+**133 GUI 冒烟脚本按「确定」点 naive 的确认类按钮恒超时——Popconfirm 正面文案是「确认」、批量删除对话框是「删除」（2026-10-29 分页冒烟）**
+
+- 症状：`page.getByRole('button', { name: '确定', exact: true })` 30s 超时；同一脚本里「批量操作 → 批量删除」却点得动
+- 根因：naive 组件的正面文案各自不同——`NPopconfirm` 默认 `positive-text` 是**确认**（行内删除用），`dialog.warning({ positiveText: '删除' })` 才是「删除」；没有全局统一文案这回事
+- 处置：先跑探针把真实 DOM 打出来（`page.locator('.n-popover').innerHTML()` + 末尾几个 button 的 textContent），再按实际文案 `getByRole('button', { name: '确认', exact: true }).last()`；`exact` 必带，否则「确认」会同时命中其它含该字的按钮
+- 教训：GUI 脚本里的按钮文案是**组件库默认值**，不是业务约定——别凭中文习惯猜，先 dump DOM 再写选择器
+
 **131 ProTable 受控 `selectedKeys` 不随数据/筛选/分页变化剪枝——批量操作会把上一视图的不可见行一起带上（2026-10-29 品牌批量）**
 
 - 症状：列表勾选几行后切换分页或筛选，工具栏仍显示旧的选择数；执行批量启停/删除时，作用对象包含当前视图中已不可见的行，跨页多选过多还会撞契约 `max(200)` 报 `VALIDATION_FAILED`

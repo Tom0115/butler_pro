@@ -47,6 +47,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProPagination, ProRow } from '@/components/ui/pro-table';
 import ArchiveUsageDrawer from '@/components/shells/ArchiveUsageDrawer.vue';
 import { usePermission } from '@/composables/use-permission';
+import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { formatBatchSkipped } from '@/utils/batch-skip';
@@ -149,8 +150,9 @@ const canManage = computed(() => has('product.manage'));
 
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
-const page = ref(1);
-const pageSize = ref(20);
+// 分页状态统一走 usePagination：pageSize 变化回第 1 页由 ProTable 引擎负责（antd 惯例），
+// 越界回收由下面的 clampTo 负责，两处都不再各写一份判断
+const { page, pageSize, pageCount, clampTo } = usePagination();
 // 「隐藏停用」默认勾选：管理视角先看在用档案（与品牌页同口径，2026-10-29）
 const hideDisabled = ref(true);
 function onHideDisabled(v: boolean) {
@@ -185,6 +187,13 @@ const paginationConfig = computed<ProPagination>(() =>
   props.serverPagination
     ? { mode: 'remote', total: data.value?.total ?? 0, pageSize: pageSize.value }
     : { mode: 'local', pageSize: 20 },
+);
+
+// 页码回收（服务端分页）：删行/批量删除后 total 变小，当前页可能已越界——不拉回就会
+// 出现「表格空白 + 分页条写共 N 条」的假象。本地分页全量在手，用不到。
+watch(
+  () => (props.serverPagination ? data.value?.total : undefined),
+  (t) => clampTo(t),
 );
 
 // ---------------- 引用可见性（列内「商品数」→ 输出口抽屉） ----------------
@@ -281,9 +290,12 @@ watch(editing, (e) => {
 
 const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   mutationFn: (values: MasterDataSavePayload) => props.save(values),
-  onSuccess: () => {
+  onSuccess: (_saved, values) => {
     toastSuccess('保存成功');
     editing.value = null;
+    // 升序列表里新建的行落在最末页：不翻过去，用户停在第 1 页只会看到"保存成功但列表没变"
+    // （单位 15 条、10 条/页即可复现）。编辑不跳页，保持在原页看改动结果。
+    if (!values.id) page.value = pageCount((data.value?.total ?? 0) + 1);
     void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
   },
 });

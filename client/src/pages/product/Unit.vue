@@ -16,7 +16,7 @@ import type { ProColumn } from '@/components/ui/pro-table';
 const unitColumns: ProColumn[] = [
   { key: 'name', title: '名称' },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
-  { key: 'productCount', title: '商品数', width: 100, align: 'right', slot: 'productCount' },
+  { key: 'productCount', title: '引用商品数', width: 100, align: 'right', slot: 'productCount' },
   { key: 'createdAt', title: '创建时间', width: 170 },
 ];
 

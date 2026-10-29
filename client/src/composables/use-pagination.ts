@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import { DEFAULT_PAGE_SIZE } from '@/utils/pagination';
 
 /**
@@ -20,5 +21,17 @@ export function usePagination(defaultPageSize = DEFAULT_PAGE_SIZE) {
     pageSize.value = ps;
   };
 
-  return { page, pageSize, setPage, setPageSize, reset };
+  // 末页序号：total 为 0 时仍算第 1 页（空表停在第 1 页，不是第 0 页）
+  const pageCount = (total: number) => Math.max(1, Math.ceil(total / pageSize.value));
+
+  // 页码回收（2026-10-29）：删行/批量删除后 total 变小，当前页可能已越界——服务端照单执行
+  // skip=(page-1)*pageSize 会返回空数组，而分页条仍写「共 N 条」，看着像数据丢了。
+  // 用 total 反推末页并拉回；只减不增（否则会与翻页请求互相抖动）。total 未知（首屏无数据）
+  // 时不动作。服务端分页的列表才需要调用，本地分页不用。
+  const clampTo = (total: number | undefined) => {
+    if (total == null) return;
+    page.value = Math.min(page.value, pageCount(total));
+  };
+
+  return { page, pageSize, setPage, setPageSize, reset, pageCount, clampTo };
 }
