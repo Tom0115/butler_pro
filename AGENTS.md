@@ -69,6 +69,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 **前端（Vue / naive / ProTable）**
+- 131 ProTable 受控 `selectedKeys` 不随数据/筛选/分页剪枝 → 批量操作带上不可见行、跨页超契约上限 → 页面 watch 筛选/分页显式清空选择（品牌页已做）
 - 70 ProTable 首启列宽基线按内容量宽 → 逐轮变化的列内容（服务端时间戳字形宽差，或库里新增更宽的流水/商品名）带动其后弹性列位移 → 该类页不立像素基线（根治：固定宽优先 / 复用登录态 / 视觉护栏 URL 深链带筛选词直达——fill 补筛选无效，量宽已按全量首页量过）
 - 68 ProTable 首启列宽基线 canvas 量宽却不校验字体可用 → webfont 未就绪静默回退后备字体（宽差 8px、整表重影）→ 量宽前 fonts.load + 等 fonts.ready
 - 66 naive 浮层（NPopover 等）trigger 插槽恒须恰好一个子节点 → v-if 无 v-else 留空槽致 vueuc follower 抛错崩整页 → 两态 v-if/v-else 同置槽内或包恒在单一 span

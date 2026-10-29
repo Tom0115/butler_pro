@@ -214,6 +214,13 @@
 
 ## 前端（Vue / naive / ProTable）
 
+**131 ProTable 受控 `selectedKeys` 不随数据/筛选/分页变化剪枝——批量操作会把上一视图的不可见行一起带上（2026-10-29 品牌批量）**
+
+- 症状：列表勾选几行后切换分页或筛选，工具栏仍显示旧的选择数；执行批量启停/删除时，作用对象包含当前视图中已不可见的行，跨页多选过多还会撞契约 `max(200)` 报 `VALIDATION_FAILED`
+- 根因：`client/src/components/ui/pro-table/use-table-engine.ts` 只维护受控 `selectedKeys`，数据切片变化时不会自动清理（既非全选筛选结果、也不是当前页的全选）；业务页默认假设表格会剪枝，实际选择集的所有权在页面
+- 处置：页面在 `watch([debouncedKeyword, statusFilter, page, pageSize])` 里显式清空 `selectedKeys`（品牌页 `client/src/pages/product/Brand.vue:220` 已做）；或提交前与当前 `data` 取交集
+- 教训：受控选择集的「全选」只代表勾选动作，不代表当前视图；任何会改变数据切片的状态都要主动清选择，别把不可见行带进批量写操作
+
 **70 ProTable 首启列宽基线按「内容量宽」——逐轮变化的服务端时间戳把不稳定放大到其后弹性列（实测位移 3px、基线必翻面），遮罩也救不了（2026-10-19 `/system/user` 视觉基线定位）**
 
 - 症状：`/system/user` 视觉基线同码两跑差 1134px，差异**全部**落在「备注」列（表头 + 单元文本）；量两轮该列内容 x 得 722..739 vs 725..742（差 3px），其余各列含右固定「操作」列逐像素恒等

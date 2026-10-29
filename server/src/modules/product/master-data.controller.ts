@@ -6,18 +6,28 @@ import type { Request } from 'express';
 import {
   BrandIdSchema,
   BrandEnsureSchema,
+  BrandBatchIdsSchema,
+  BrandBatchStatusSchema,
   BrandListQuerySchema,
+  BrandMergeSchema,
   BrandOptionsQuerySchema,
   BrandSaveSchema,
   BrandUpdateSchema,
+  BrandUsageQuerySchema,
+  type BrandBatchIdsDto,
+  type BrandBatchStatusDto,
   type BrandDto,
   type BrandEnsureDto,
   type BrandEnsureResult,
   type BrandIdDto,
   type BrandListQuery,
+  type BrandMergeDto,
+  type BrandMergeResult,
   type BrandOptionsQuery,
   type BrandSaveDto,
   type BrandUpdateDto,
+  type BrandUsageQuery,
+  type BrandUsageResult,
   CategoryIdSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
@@ -106,6 +116,45 @@ export class MasterDataController {
     @Req() req: Request,
   ): Promise<BrandEnsureResult> {
     return this.brand.brandEnsure(dto, operator, req.ip ?? '');
+  }
+
+  // 品牌引用明细：查看类权限即可（仅读商品列表）
+  @Post('brand/usage')
+  @RequirePermissions('product.view')
+  brandUsage(
+    @Body(new ZodValidationPipe(BrandUsageQuerySchema)) query: BrandUsageQuery,
+  ): Promise<BrandUsageResult> {
+    return this.brand.brandUsage(query);
+  }
+
+  @Post('brand/batch-status')
+  @RequirePermissions('product.manage')
+  brandBatchStatus(
+    @Body(new ZodValidationPipe(BrandBatchStatusSchema)) dto: BrandBatchStatusDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.brand.brandBatchStatus(dto, operator, req.ip ?? '');
+  }
+
+  @Post('brand/batch-delete')
+  @RequirePermissions('product.manage')
+  brandBatchDelete(
+    @Body(new ZodValidationPipe(BrandBatchIdsSchema)) dto: BrandBatchIdsDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ) {
+    return this.brand.brandBatchDelete(dto, operator, req.ip ?? '');
+  }
+
+  @Post('brand/merge')
+  @RequirePermissions('product.manage')
+  brandMerge(
+    @Body(new ZodValidationPipe(BrandMergeSchema)) dto: BrandMergeDto,
+    @CurrentUser() operator: JwtUserPayload,
+    @Req() req: Request,
+  ): Promise<BrandMergeResult> {
+    return this.brand.brandMerge(dto, operator, req.ip ?? '');
   }
 
   // ---------------- 单位 ----------------

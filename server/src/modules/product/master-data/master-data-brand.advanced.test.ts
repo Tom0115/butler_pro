@@ -1,0 +1,301 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { BRAND_STATUS, ERR } from '@butler/api-contracts';
+import { MasterDataBrandService } from './master-data-brand.service.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { OperationLogService } from '../../system/operation-log.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+
+/**
+ * 品牌域高级能力单测（引用可见性 / 批量 / 合并，纯逻辑不连库）。
+ * 重点看守不变量：
+ * 1. brandList 的 productCount 按当页 id 一次 groupBy，未引用品牌记 0；
+ * 2. 批量删除：被引用/不存在的跳过并回报，只删可删行；
+ * 3. 批量启停：updateMany 同时 version 自增（让旧版本编辑失效）；
+ * 4. 合并：源=目标入口即拒；源/目标不存在拒绝；成功时先迁移商品再删源并写审计；
+ *    源版本 CAS 落空 → BRAND_VERSION_CONFLICT（事务内抛出即回滚）。
+ */
+
+type LogEntry = Record<string, unknown>;
+const operator = { sub: '1', username: 'tester' } as never;
+const IP = '127.0.0.1';
+
+function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
+  const opLog = { log: async (entry: LogEntry) => logs.push(entry) };
+  return new MasterDataBrandService(
+    prisma as unknown as PrismaService,
+    opLog as unknown as OperationLogService,
+  );
+}
+
+// ---------------- brandList：引用商品数 ----------------
+
+describe('brandList 引用商品数', () => {
+  it('按当页 id groupBy 计数，未引用品牌记 0，且 status 透传 where', async () => {
+    const captured: { where?: Record<string, unknown> } = {};
+    const prisma = {
+      brand: {
+        findMany: async (args: { where?: Record<string, unknown> }) => {
+          captured.where = args.where;
+          return [
+            { id: 1n, name: '正泰', status: 'enabled', remark: null, createdAt: new Date(), version: 0 },
+            { id: 2n, name: '德力西', status: 'disabled', remark: null, createdAt: new Date(), version: 0 },
+          ];
+        },
+        count: async () => 2,
+      },
+      product: {
+        groupBy: async () => [{ brandId: 1n, _count: { _all: 3 } }],
+      },
+    };
+    const service = makeService(prisma, []);
+    const r = await service.brandList({
+      keyword: undefined,
+      status: BRAND_STATUS.DISABLED,
+      page: 1,
+      pageSize: 20,
+    });
+    assert.equal(r.total, 2);
+    assert.equal(r.list[0]!.productCount, 3);
+    assert.equal(r.list[1]!.productCount, 0);
+    assert.deepEqual(captured.where, { status: BRAND_STATUS.DISABLED });
+  });
+});
+
+// ---------------- brandBatchStatus ----------------
+
+describe('brandBatchStatus', () => {
+  it('updateMany 同时 version 自增，返回 updated 并写审计', async () => {
+    const captured: { data?: Record<string, unknown>; where?: Record<string, unknown> } = {};
+    const logs: LogEntry[] = [];
+    const prisma = {
+      brand: {
+        updateMany: async (args: { data?: Record<string, unknown>; where?: Record<string, unknown> }) => {
+          captured.data = args.data;
+          captured.where = args.where;
+          return { count: 2 };
+        },
+      },
+    };
+    const service = makeService(prisma, logs);
+    const r = await service.brandBatchStatus(
+      { ids: [1, 2], status: BRAND_STATUS.DISABLED },
+      operator,
+      IP,
+    );
+    assert.deepEqual(r, { updated: 2 });
+    // 只更新状态需变化的行：where 必须排除已是目标状态的行
+    assert.deepEqual(captured.where?.status, { not: BRAND_STATUS.DISABLED });
+    assert.deepEqual(captured.data, { status: BRAND_STATUS.DISABLED, version: { increment: 1 } });
+    assert.equal(logs[0]!.targetDesc, '品牌批量停用（2 个）');
+  });
+});
+
+// ---------------- brandBatchDelete ----------------
+
+describe('brandBatchDelete', () => {
+  it('被引用/不存在的品牌跳过，只删可删行并回报 skipped', async () => {
+    const logs: LogEntry[] = [];
+    const deletedIds: bigint[] = [];
+    const tx = {
+      brand: {
+        findMany: async (args: { where: { id: { in: bigint[] } } }) =>
+          args.where.id.in.map((id) => ({ id })),
+        deleteMany: async (args: { where: { id: { in: bigint[] } } }) => {
+          deletedIds.push(...args.where.id.in);
+          return { count: args.where.id.in.length };
+        },
+      },
+    };
+    const prisma = {
+      brand: {
+        findMany: async () => [
+          { id: 1n, name: '可删牌' },
+          { id: 2n, name: '在用牌' },
+        ],
+      },
+      product: {
+        findMany: async () => [{ brandId: 2n }],
+      },
+      $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+    };
+    const service = makeService(prisma, logs);
+    const r = await service.brandBatchDelete({ ids: [1, 2, 3] }, operator, IP);
+    assert.equal(r.deleted, 1);
+    assert.deepEqual(deletedIds, [1n]);
+    assert.deepEqual(
+      r.skipped.map((s) => [s.id, s.reason]),
+      [
+        [2, '已被商品引用'],
+        [3, '不存在或已被删除'],
+      ],
+    );
+    assert.equal(logs[0]!.targetDesc, '品牌批量删除（1 个，跳过 2 个）');
+    assert.deepEqual((logs[0]!.detail as { deletedIds: number[] }).deletedIds, [1]);
+  });
+
+  it('事务内实际存活少于候选时，deletedIds 与 deleted 一致且不含已消失行', async () => {
+    const logs: LogEntry[] = [];
+    const tx = {
+      brand: {
+        findMany: async () => [{ id: 1n }],
+        deleteMany: async () => ({ count: 1 }),
+      },
+    };
+    const prisma = {
+      brand: {
+        findMany: async () => [
+          { id: 1n, name: 'A' },
+          { id: 2n, name: 'B' },
+        ],
+      },
+      product: { findMany: async () => [] },
+      $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+    };
+    const service = makeService(prisma, logs);
+    const r = await service.brandBatchDelete({ ids: [1, 2] }, operator, IP);
+    assert.equal(r.deleted, 1);
+    assert.deepEqual((logs[0]!.detail as { deletedIds: number[] }).deletedIds, [1]);
+    assert.equal(logs[0]!.targetDesc, '品牌批量删除（1 个，跳过 0 个）');
+  });
+});
+
+// ---------------- brandMerge ----------------
+
+function stubMerge(opts: {
+  source?: { id: bigint; name: string } | null;
+  target?: { id: bigint; name: string; status?: string } | null;
+  /** 模拟事务内 FOR SHARE 复检结果：目标在预检后被并发删除/停用 */
+  targetLocked?: 'missing' | 'disabled';
+  moved?: number;
+  deleted?: number;
+  stillExists?: boolean;
+  logs?: LogEntry[];
+}) {
+  const logs = opts.logs ?? [];
+  const calls: string[] = [];
+  const tx = {
+    $queryRaw: async () => {
+      calls.push('lockTarget');
+      if (opts.targetLocked === 'missing') return [];
+      return [
+        {
+          name: opts.target?.name ?? '',
+          status: opts.targetLocked === 'disabled' ? 'disabled' : (opts.target?.status ?? 'enabled'),
+        },
+      ];
+    },
+    product: {
+      updateMany: async () => {
+        calls.push('updateProducts');
+        return { count: opts.moved ?? 0 };
+      },
+    },
+    brand: {
+      deleteMany: async () => ({ count: opts.deleted ?? 1 }),
+      findUnique: async () => (opts.stillExists === false ? null : { id: 1n }),
+    },
+  };
+  let findCall = 0;
+  const prisma = {
+    brand: {
+      findUnique: async () => {
+        findCall += 1;
+        return findCall === 1 ? (opts.source ?? null) : (opts.target ?? null);
+      },
+    },
+    $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+  };
+  return { service: makeService(prisma, logs), logs, calls };
+}
+
+describe('brandMerge', () => {
+  it('源=目标 → BRAND_MERGE_SAME，不触库', async () => {
+    const { service } = stubMerge({});
+    await assert.rejects(
+      () => service.brandMerge({ sourceId: 1, targetId: 1, sourceVersion: 0 }, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_MERGE_SAME,
+    );
+  });
+
+  it('源品牌不存在 → BRAND_NOT_FOUND', async () => {
+    const { service } = stubMerge({ source: null, target: { id: 2n, name: 'B' } });
+    await assert.rejects(
+      () => service.brandMerge({ sourceId: 1, targetId: 2, sourceVersion: 0 }, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+    );
+  });
+
+  it('目标品牌不存在 → BRAND_NOT_FOUND', async () => {
+    const { service } = stubMerge({ source: { id: 1n, name: 'A' }, target: null });
+    await assert.rejects(
+      () => service.brandMerge({ sourceId: 1, targetId: 2, sourceVersion: 0 }, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+    );
+  });
+
+  it('目标品牌已停用 → BRAND_DISABLED（接口层兜底，不把商品并入停用档）', async () => {
+    const { service } = stubMerge({
+      source: { id: 1n, name: 'A' },
+      target: { id: 2n, name: 'B', status: 'disabled' },
+    });
+    await assert.rejects(
+      () => service.brandMerge({ sourceId: 1, targetId: 2, sourceVersion: 0 }, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_DISABLED,
+    );
+  });
+
+  it('目标品牌在事务内被并发删除 → BRAND_NOT_FOUND（P2 锁内复检）', async () => {
+    const { service } = stubMerge({
+      source: { id: 1n, name: 'A' },
+      target: { id: 2n, name: 'B' },
+      targetLocked: 'missing',
+    });
+    await assert.rejects(
+      () => service.brandMerge({ sourceId: 1, targetId: 2, sourceVersion: 0 }, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+    );
+  });
+
+  it('目标品牌在事务内被并发停用 → BRAND_DISABLED（P2 锁内复检）', async () => {
+    const { service } = stubMerge({
+      source: { id: 1n, name: 'A' },
+      target: { id: 2n, name: 'B' },
+      targetLocked: 'disabled',
+    });
+    await assert.rejects(
+      () => service.brandMerge({ sourceId: 1, targetId: 2, sourceVersion: 0 }, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_DISABLED,
+    );
+  });
+
+  it('成功：先迁移商品再删源，返回迁移数并写审计', async () => {
+    const logs: LogEntry[] = [];
+    const { service, calls } = stubMerge({
+      source: { id: 1n, name: '小米' },
+      target: { id: 2n, name: 'Xiaomi' },
+      moved: 5,
+      deleted: 1,
+      logs,
+    });
+    const r = await service.brandMerge({ sourceId: 1, targetId: 2, sourceVersion: 3 }, operator, IP);
+    assert.deepEqual(r, { sourceId: 1, targetId: 2, movedProducts: 5 });
+    assert.deepEqual(calls, ['lockTarget', 'updateProducts']);
+    assert.equal(logs[0]!.targetDesc, '品牌合并 小米 → Xiaomi');
+    assert.equal((logs[0]!.detail as { movedProducts: number }).movedProducts, 5);
+  });
+
+  it('源版本 CAS 落空且源仍存在 → BRAND_VERSION_CONFLICT（事务内抛出即回滚）', async () => {
+    const { service } = stubMerge({
+      source: { id: 1n, name: 'A' },
+      target: { id: 2n, name: 'B' },
+      deleted: 0,
+      stillExists: true,
+    });
+    await assert.rejects(
+      () => service.brandMerge({ sourceId: 1, targetId: 2, sourceVersion: 9 }, operator, IP),
+      (e: unknown) =>
+        e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+    );
+  });
+});

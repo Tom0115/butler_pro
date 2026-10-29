@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { nameField, nullableTextAreaField, searchKeyword } from '../core/text-field.js';
-import { idField, optionalVersionField, versionField } from '../core/number-field.js';
+import {
+  idField,
+  idListField,
+  optionalVersionField,
+  versionField,
+  countField,
+} from '../core/number-field.js';
+import { productStatusSchema } from '../product/product.js';
 
 // ---------------------------------------------------------------------------
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）
@@ -43,6 +50,14 @@ export const BrandDtoSchema = z.object({
 
 export type BrandDto = z.infer<typeof BrandDtoSchema>;
 
+// 品牌列表行：档案字段 + 引用商品数（2026-10-28 引用可见性）。
+// 删除/停用前先看到"有多少商品在用"，点数字进抽屉看明细（brandUsage）——不再只有事后 toast。
+export const BrandListRowSchema = BrandDtoSchema.extend({
+  productCount: countField('引用商品数'),
+});
+
+export type BrandListRow = z.infer<typeof BrandListRowSchema>;
+
 export const BrandIdSchema = z.object({
   id: idField(),
   // 乐观锁（P3）：带上时「看到即删」，版本不符拒 BRAND_VERSION_CONFLICT；
@@ -60,10 +75,89 @@ export const BrandOptionsQuerySchema = z.object({
 
 export type BrandOptionsQuery = z.infer<typeof BrandOptionsQuerySchema>;
 
-// 品牌列表：管理页分页（page/pageSize 默认 1/20、上限 100），关键字过滤口径同上
-export const BrandListQuerySchema = BrandOptionsQuerySchema.extend(PageQuerySchema.shape);
+// 品牌列表：管理页分页（page/pageSize 默认 1/20、上限 100），关键字过滤口径同上。
+// status：状态筛选（2026-10-28），缺省 = 全部（管理视角默认要看到停用档）；传值即按状态过滤
+export const BrandListQuerySchema = BrandOptionsQuerySchema.extend(PageQuerySchema.shape).extend({
+  status: brandStatusSchema.optional(),
+});
 
 export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
+
+// 品牌引用明细（列表点「商品数」进抽屉）：分页拉该品牌下商品，字段只取辨认所需。
+// 品牌不存在时服务端报 BRAND_NOT_FOUND（而不是空列表），避免抽屉静默空白。
+export const BrandUsageQuerySchema = z.object({
+  id: idField(),
+  keyword: searchKeyword(100),
+}).extend(PageQuerySchema.shape);
+
+export type BrandUsageQuery = z.infer<typeof BrandUsageQuerySchema>;
+
+export const BrandUsageRowSchema = z.object({
+  id: idField(),
+  code: z.string(),
+  name: z.string(),
+  spec: z.string().nullable(),
+  status: productStatusSchema,
+});
+
+export type BrandUsageRow = z.infer<typeof BrandUsageRowSchema>;
+
+export const BrandUsageResultSchema = z.object({
+  list: z.array(BrandUsageRowSchema),
+  total: countField('引用商品数'),
+});
+
+export type BrandUsageResult = z.infer<typeof BrandUsageResultSchema>;
+
+// ---------------- 批量操作（列表多选 → 批量启停/删除，与商品/客户批量同构） ----------------
+
+export const BrandBatchIdsSchema = z.object({
+  ids: idListField({ max: 200, emptyMessage: '请先勾选品牌', maxMessage: '单次最多 200 个品牌' }),
+});
+
+export type BrandBatchIdsDto = z.infer<typeof BrandBatchIdsSchema>;
+
+export const BrandBatchStatusSchema = z.object({
+  ids: idListField({ max: 200, emptyMessage: '请先勾选品牌', maxMessage: '单次最多 200 个品牌' }),
+  status: brandStatusSchema,
+});
+
+export type BrandBatchStatusDto = z.infer<typeof BrandBatchStatusSchema>;
+
+// 批量删除结果：被商品引用的品牌跳过而非整批失败（与客户批量删除同语义）
+export const BrandBatchDeleteResultSchema = z.object({
+  deleted: countField('删除行数'),
+  skipped: z.array(
+    z.object({
+      id: idField(),
+      name: z.string(),
+      reason: z.string(),
+    }),
+  ),
+});
+
+export type BrandBatchDeleteResult = z.infer<typeof BrandBatchDeleteResultSchema>;
+
+// ---------------- 品牌合并（同义不同写法归一） ----------------
+
+// 合并语义：把 source 品牌下所有商品的 brand_id 改挂到 target，再删 source。
+// 方案 A：商品 search_text 不含品牌，故只需改 brand_id / 删 brand 行，无需重算 search_text。
+// sourceVersion：合并会删除源品牌，带版本 CAS 防「打开合并弹窗期间源品牌被改名」后误删。
+export const BrandMergeSchema = z.object({
+  sourceId: idField(),
+  targetId: idField(),
+  sourceVersion: versionField(),
+});
+
+export type BrandMergeDto = z.infer<typeof BrandMergeSchema>;
+
+export const BrandMergeResultSchema = z.object({
+  sourceId: idField(),
+  targetId: idField(),
+  movedProducts: countField('迁移商品数'),
+});
+
+export type BrandMergeResult = z.infer<typeof BrandMergeResultSchema>;
 
 // ---------------- 保存 ----------------
 
@@ -110,7 +204,7 @@ export type BrandEnsureResult = z.infer<typeof BrandEnsureResultSchema>;
 export const brandContracts = {
   brandList: defineEndpoint('POST', '/product/brand/list', {
     body: BrandListQuerySchema,
-    response: PageResultSchema(BrandDtoSchema),
+    response: PageResultSchema(BrandListRowSchema),
   }),
   brandCreate: defineEndpoint('POST', '/product/brand/create', {
     body: BrandSaveSchema,
@@ -136,5 +230,25 @@ export const brandContracts = {
   brandEnsure: defineEndpoint('POST', '/product/brand/ensure', {
     body: BrandEnsureSchema,
     response: BrandEnsureResultSchema,
+  }),
+  // 品牌引用明细（列表点商品数 → 抽屉）：分页返回该品牌下商品
+  brandUsage: defineEndpoint('POST', '/product/brand/usage', {
+    body: BrandUsageQuerySchema,
+    response: BrandUsageResultSchema,
+  }),
+  // 批量启停：只改品牌行 status/version，不影响历史商品引用
+  brandBatchStatus: defineEndpoint('POST', '/product/brand/batch-status', {
+    body: BrandBatchStatusSchema,
+    response: z.object({ updated: countField('更新行数') }),
+  }),
+  // 批量删除：被引用品牌跳过并回报，其余删除
+  brandBatchDelete: defineEndpoint('POST', '/product/brand/batch-delete', {
+    body: BrandBatchIdsSchema,
+    response: BrandBatchDeleteResultSchema,
+  }),
+  // 品牌合并：源品牌商品改挂目标后删除源品牌（同义写法归一）
+  brandMerge: defineEndpoint('POST', '/product/brand/merge', {
+    body: BrandMergeSchema,
+    response: BrandMergeResultSchema,
   }),
 };

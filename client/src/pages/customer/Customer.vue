@@ -21,6 +21,7 @@ import RowActions from '@/components/ui/RowActions.vue';
 import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { formatBatchSkipped } from '@/utils/batch-skip';
 import { tagDisabled } from '@/styles/tokens';
 import { money } from '@/utils/format';
 import CustomerDetailDrawer from './CustomerDetailDrawer.vue';
@@ -154,12 +155,7 @@ const { mutate: batchDeleteMutate, isPending: batching } = useMutation({
   onSuccess: (r) => {
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个客户`);
     if (r.skipped.length) {
-      const names = r.skipped
-        .slice(0, 3)
-        .map((s) => s.name)
-        .join('、');
-      const more = r.skipped.length > 3 ? ` 等 ${r.skipped.length} 个客户` : '';
-      toastWarning(`${names}${more}${r.skipped[0]?.reason ?? ''}，未删除`);
+      toastWarning(`${formatBatchSkipped(r.skipped)}，未删除`);
     }
     afterBatch();
   },

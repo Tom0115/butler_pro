@@ -1,12 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import { BRAND_STATUS, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
+import { BRAND_STATUS, BRAND_STATUS_NAMES, ERR, LOG_ACTIONS, LOG_MODULES } from '@butler/api-contracts';
 import type {
+  BrandBatchDeleteResult,
+  BrandBatchIdsDto,
+  BrandBatchStatusDto,
   BrandDto,
   BrandEnsureDto,
   BrandEnsureResult,
   BrandListQuery,
+  BrandMergeDto,
+  BrandMergeResult,
   BrandSaveDto,
   BrandUpdateDto,
+  BrandUsageQuery,
+  BrandUsageResult,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -17,6 +24,7 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { lockBrandReference } from '../brand/brand-reference.js';
 import { disabledMessage, findMasterDataByName, refineNameConflict } from './master-data-name.js';
 
 /**
@@ -34,11 +42,14 @@ export class MasterDataBrandService {
   ) {}
 
   async brandList(query: BrandListQuery) {
-    const where = query.keyword
-      ? // 搜索忽略大小写：与查重口径一致（Chint 搜得到 chint）。关键字转义 %/_/\\
-        // （否则输入一个 % 命中全部）；Prisma 的 contains 生成 ILIKE，反斜杠即默认转义符
-        { name: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' as const } }
-      : undefined;
+    // 关键字（忽略大小写，与查重口径一致；转义 %/_/\ 防通配）与状态筛选各自独立可缺省。
+    // status 缺省 = 不过滤（管理视角默认看到停用档）；传值即按状态过滤。
+    const where = {
+      ...(query.keyword
+        ? { name: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' as const } }
+        : {}),
+      ...(query.status ? { status: query.status } : {}),
+    };
     // 服务端分页（2026-10-28）：管理页会增长，按 page/pageSize 切片并回 total；
     // Promise.all 并行取当页 + 总数（两条独立查询，非交互事务，避免占锁）
     const [rows, total] = await Promise.all([
@@ -52,7 +63,65 @@ export class MasterDataBrandService {
       }),
       this.prisma.brand.count({ where }),
     ]);
-    return { list: rows.map((r) => this.toBrandDto(r)), total };
+    // 引用商品数（引用可见性）：只对当页品牌做一次 groupBy 聚合，避免 N+1；
+    // 未被任何商品引用的品牌不出现在结果里 → 记 0
+    const counts = rows.length
+      ? await this.prisma.product.groupBy({
+          by: ['brandId'],
+          where: { brandId: { in: rows.map((r) => r.id) } },
+          _count: { _all: true },
+        })
+      : [];
+    const countOf = new Map(
+      counts.map((c) => [c.brandId?.toString() ?? '', c._count._all] as const),
+    );
+    return {
+      list: rows.map((r) => ({
+        ...this.toBrandDto(r),
+        productCount: countOf.get(r.id.toString()) ?? 0,
+      })),
+      total,
+    };
+  }
+
+  // 品牌引用明细（列表点商品数进抽屉）：分页返回该品牌下商品；品牌不存在报 BRAND_NOT_FOUND
+  async brandUsage(query: BrandUsageQuery): Promise<BrandUsageResult> {
+    const brand = await this.prisma.brand.findUnique({
+      where: { id: BigInt(query.id) },
+      select: { id: true },
+    });
+    if (!brand) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+    const where = {
+      brandId: BigInt(query.id),
+      ...(query.keyword
+        ? {
+            OR: [
+              { name: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' as const } },
+              { code: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        orderBy: { id: 'asc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        select: { id: true, code: true, name: true, spec: true, status: true },
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    return {
+      list: rows.map((r) => ({
+        id: Number(r.id),
+        code: r.code,
+        name: r.name,
+        spec: r.spec,
+        status: r.status as BrandUsageResult['list'][number]['status'],
+      })),
+      total,
+    };
   }
 
   async brandCreate(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
@@ -215,6 +284,215 @@ export class MasterDataBrandService {
       ip,
     });
     return { success: true as const };
+  }
+
+  /**
+   * 批量启停（列表多选）：只改状态确实需要变化的行（已是目标状态的行跳过），
+   * 并在同一 updateMany 里 version 自增——让持有旧 version 的编辑请求随即失效
+   * （与单条 update 的乐观锁语义一致）。这样 updated 是真实变更数，也避免对
+   * 无变化行做无谓的 version/updated_at 抖动，误伤正在编辑的弹窗。
+   * 停用只影响新建商品候选，历史商品引用不受影响（规则 D2）。
+   */
+  async brandBatchStatus(
+    dto: BrandBatchStatusDto,
+    operator: JwtUserPayload,
+    ip: string,
+  ): Promise<{ updated: number }> {
+    const ids = dto.ids.map((n) => BigInt(n));
+    const result = await this.prisma.brand.updateMany({
+      where: { id: { in: ids }, status: { not: dto.status } },
+      data: { status: dto.status, version: { increment: 1 } },
+    });
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.BRAND_BATCH_STATUS,
+      targetDesc: `品牌批量${BRAND_STATUS_NAMES[dto.status]}（${result.count} 个）`,
+      detail: { count: result.count, status: dto.status, ids: dto.ids },
+      ip,
+    });
+    return { updated: result.count };
+  }
+
+  /**
+   * 批量删除：被商品引用的品牌跳过并回报原因，未引用的在一个事务里删除；
+   * 并发挂商品导致的外键冲突由 guardDb 整批兜底（回滚为"本次未删除任何品牌"）。
+   * 与单条删除的差别：批量不因个别品牌被引用而整批失败（列表多选场景要求部分成功）。
+   */
+  async brandBatchDelete(
+    dto: BrandBatchIdsDto,
+    operator: JwtUserPayload,
+    ip: string,
+  ): Promise<BrandBatchDeleteResult> {
+    const ids = dto.ids;
+    const bigIds = ids.map((n) => BigInt(n));
+    const [brands, referenced] = await Promise.all([
+      this.prisma.brand.findMany({
+        where: { id: { in: bigIds } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.product.findMany({
+        where: { brandId: { in: bigIds } },
+        distinct: ['brandId'],
+        select: { brandId: true },
+      }),
+    ]);
+    const found = new Map(brands.map((b) => [b.id.toString(), b.name] as const));
+    const refSet = new Set(referenced.map((r) => r.brandId?.toString() ?? ''));
+
+    const deletable: bigint[] = [];
+    const skipped: BrandBatchDeleteResult['skipped'] = [];
+    for (const id of ids) {
+      const key = id.toString();
+      const name = found.get(key);
+      if (name === undefined) {
+        skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
+      } else if (refSet.has(key)) {
+        skipped.push({ id, name, reason: '已被商品引用' });
+      } else {
+        deletable.push(BigInt(id));
+      }
+    }
+
+    let deletedIds: number[] = [];
+    if (deletable.length) {
+      const aliveIds = await guardDb(
+        () =>
+          this.prisma.$transaction(async (tx) => {
+            // 事务内以实际存在者为准：并发已被他人删除的不进本次删除集，
+            // 审计 deletedIds 与 deleted 恒一致（同商品批量删除口径）
+            const alive = await tx.brand.findMany({
+              where: { id: { in: deletable } },
+              select: { id: true },
+            });
+            const targets = alive.map((a) => a.id);
+            if (!targets.length) return [];
+            await tx.brand.deleteMany({ where: { id: { in: targets } } });
+            return targets;
+          }),
+        {
+          fk: {
+            code: ERR.PRODUCT.IN_USE,
+            message: '部分品牌已被商品引用，本次未删除任何品牌',
+          },
+          context: 'brandBatchDelete',
+        },
+      );
+      deletedIds = aliveIds.map((id) => Number(id));
+    }
+
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.BRAND_BATCH_DELETE,
+      targetDesc: `品牌批量删除（${deletedIds.length} 个，跳过 ${skipped.length} 个）`,
+      detail: { deleted: deletedIds.length, deletedIds, skipped },
+      ip,
+    });
+    return { deleted: deletedIds.length, skipped };
+  }
+
+  /**
+   * 品牌合并（同义不同写法归一）：把源品牌下所有商品的 brand_id 改挂到目标品牌，再删源品牌。
+   * 为什么需要：改名会撞 LOWER(name) 唯一索引（目标名已存在），删除会撞引用保护——合并是
+   * 唯一能"消掉重复档案又不动商品归属"的操作。
+   * 方案 A：品牌检索信息在 brand.search_token，商品 search_text 不含品牌 → 合并只需改
+   * product.brand_id / 删 brand 行，无需重算 search_text。
+   * 事务 + 源品牌 version CAS：改挂与删除原子完成，任一失败（含并发挂商品 FK Restrict）整体回滚，
+   * 不会出现"商品已迁移、源品牌还在"或"源品牌已删、商品挂空 id"。
+   */
+  async brandMerge(
+    dto: BrandMergeDto,
+    operator: JwtUserPayload,
+    ip: string,
+  ): Promise<BrandMergeResult> {
+    if (dto.sourceId === dto.targetId) {
+      throw new BizException(ERR.PRODUCT.BRAND_MERGE_SAME, '源品牌和目标品牌不能相同');
+    }
+    const [source, target] = await Promise.all([
+      this.prisma.brand.findUnique({
+        where: { id: BigInt(dto.sourceId) },
+        select: { id: true, name: true },
+      }),
+      this.prisma.brand.findUnique({
+        where: { id: BigInt(dto.targetId) },
+        select: { id: true, name: true, status: true },
+      }),
+    ]);
+    if (!source) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '源品牌不存在或已被删除');
+    if (!target) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '目标品牌不存在或已被删除');
+
+    const merged = await guardDb(
+      () =>
+        this.prisma.$transaction(async (tx) => {
+          // P2：目标品牌的存在/启用在事务内用 FOR SHARE 锁复检——事务外的快速检查只用于
+          // 友好提示，挡不住「检查后被并发删除/停用」的窗口；锁内读到 null/停用即抛错回滚。
+          // 锁目标行同时与 brandUpdate（FOR UPDATE）互斥，避免商品并入一个正在改名的档案。
+          const lockedTarget = await lockBrandReference(tx, target.id);
+          if (!lockedTarget) {
+            throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '目标品牌不存在或已被删除');
+          }
+          if (lockedTarget.status === BRAND_STATUS.DISABLED) {
+            throw new BizException(
+              ERR.PRODUCT.BRAND_DISABLED,
+              '目标品牌已停用，请先启用后再合并',
+            );
+          }
+          const moved = await tx.product.updateMany({
+            where: { brandId: source.id },
+            data: { brandId: target.id },
+          });
+          const del = await tx.brand.deleteMany({
+            where: { id: source.id, version: dto.sourceVersion },
+          });
+          if (del.count === 0) {
+            // 版本 CAS 落空二义：被并发删除（NOT_FOUND）或版本陈旧（冲突）。
+            // 抛错即回滚上面的商品迁移，避免半成品状态。
+            const still = await tx.brand.findUnique({
+              where: { id: source.id },
+              select: { id: true },
+            });
+            if (!still) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '源品牌不存在或已被删除');
+            throw new BizException(
+              ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+              '源品牌已被他人修改，请刷新后重试',
+            );
+          }
+          return { movedProducts: moved.count, targetName: lockedTarget.name };
+        }),
+      {
+        fk: {
+          code: ERR.PRODUCT.IN_USE,
+          message: '合并时该品牌被新商品引用，请刷新后重试',
+        },
+        context: 'brandMerge',
+      },
+    );
+    const { movedProducts, targetName } = merged;
+
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.BRAND_MERGE,
+      targetId: target.id,
+      targetDesc: `品牌合并 ${source.name} → ${targetName}`,
+      detail: {
+        sourceId: Number(source.id),
+        sourceName: source.name,
+        targetId: Number(target.id),
+        targetName,
+        movedProducts,
+      },
+      ip,
+    });
+    return {
+      sourceId: Number(source.id),
+      targetId: Number(target.id),
+      movedProducts,
+    };
   }
 
   // 返回全量（含停用，item 带 status）：停用品牌由前端灰显禁选——
