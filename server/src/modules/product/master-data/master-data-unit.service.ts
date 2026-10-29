@@ -359,9 +359,14 @@ export class MasterDataUnitService {
       deletable.push(BigInt(id));
     }
 
-    let deletedIds: number[] = [];
+    // 真删了几行以 deleteMany 返回的 count 为准：事务内那次 findMany 只是"删除前还活着"，
+    // 并发下另一路可能已经提交删除，本路会删 0 行（Prisma 7 没有 deleteManyAndReturn，
+    // count 是唯一可信的真值）。candidates 记的是本次尝试删除的集合，并发时会多于 count，
+    // 所以日志里叫 candidates 而不是 deletedIds——名字必须带上，行删了就再也查不到它叫什么。
+    let deleted = 0;
+    let candidates: Array<{ id: number; name: string }> = [];
     if (deletable.length > 0) {
-      deletedIds = await this.prisma.$transaction(async (tx) => {
+      const outcome = await this.prisma.$transaction(async (tx) => {
         // 事务内复检：预检到删除的窗口里可能有商品挂上引用（应用层拦不住并发），
         // FK Restrict + guardDb 是最后防线，失败整批回滚
         const alive = await tx.unit.findMany({
@@ -369,16 +374,24 @@ export class MasterDataUnitService {
           select: { id: true },
         });
         const aliveIds = alive.map((r) => r.id);
-        if (aliveIds.length === 0) return [];
-        await guardDb(() => tx.unit.deleteMany({ where: { id: { in: aliveIds } } }), {
-          fk: {
-            code: ERR.PRODUCT.IN_USE,
-            message: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
+        if (aliveIds.length === 0) return { count: 0, ids: [] as bigint[] };
+        const { count } = await guardDb(
+          () => tx.unit.deleteMany({ where: { id: { in: aliveIds } } }),
+          {
+            fk: {
+              code: ERR.PRODUCT.IN_USE,
+              message: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
+            },
+            context: 'unitBatchDelete',
           },
-          context: 'unitBatchDelete',
-        });
-        return aliveIds.map((id) => Number(id));
+        );
+        return { count, ids: aliveIds };
       });
+      deleted = outcome.count;
+      candidates = outcome.ids.map((id) => ({
+        id: Number(id),
+        name: nameOf.get(String(id)) ?? `#${id}`,
+      }));
     }
 
     await this.opLog.log({
@@ -386,11 +399,11 @@ export class MasterDataUnitService {
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.UNIT_BATCH_DELETE,
-      targetDesc: `单位批量删除（${deletedIds.length} 个，跳过 ${skipped.length} 个）`,
-      detail: { deleted: deletedIds.length, deletedIds, skipped },
+      targetDesc: `单位批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
+      detail: { deleted, candidates, skipped },
       ip,
     });
-    return { deleted: deletedIds.length, skipped };
+    return { deleted, skipped };
   }
 
   // 返回全量（含停用，item 带 status），停用项由前端灰显禁选——与 brandOptions 同因：

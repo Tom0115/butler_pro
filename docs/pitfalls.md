@@ -516,6 +516,14 @@
 
 ## 后端与工程
 
+**134 批量删除的 deleted 与审计用「删除前查到的行」而不是 deleteMany 的 count → 并发双删各报 N（2026-10-29 unitBatchDelete 体检）**
+
+- 症状：两路并发批删同一批 2 行，两路都回 `deleted=2`（合计 4，库里只剩 0 行），审计里也躺着两条「删了同样两行」的记录。单看任一路都对，只有把两路并排看才看得出高报；用户侧结果是好的（行确实删了），所以几乎没人会发现
+- 根因：Prisma 7 没有 `deleteManyAndReturn`（生成客户端里 195 个 `deleteMany`、0 个 `*AndReturn`），于是实现拿事务内「删除前 `findMany` 到的 aliveIds」当结果；并发下另一路已提交，本路 `deleteMany` 实际删 0 行，返回值仍旧是那份写前快照。商品/品牌/单位三域是同一段代码复制的，注释里还写着「审计 deletedIds 与 deleted 恒一致」——那句话在并发下不成立
+- 处置：`const { count } = await tx.x.deleteMany(...)` 当 `deleted`；审计改记 `detail { deleted: count, candidates: [{id,name}], skipped }`——`candidates` 是「本次尝试删除的行 + 名字」（并发时会多于 count，所以不能叫 deletedIds）。三域同改。名字必须落进日志：行删掉之后，名字就再也查不到了
+- 判据：5 轮并发双删，`deleted` 合计恒为 2（改前 5 轮里 4 轮合计 4）；审计每轮两条，第二条是 `deleted:0 + candidates:[那两行]`。单测要能造出「alive 非空但 count=0」这种形态（stub 里给 `txDeleteCount: 0`）
+- 教训：**「我以为我删了几行」和「我删了几行」是两个问题**，删除类批量操作的返回值只能来自写语句自己的 count（有 RETURNING 时用 RETURNING 的行），拿写前快照当结果等于把并发窗口固化进审计；同段代码复制到第二个域时，注释里的「恒一致」也要跟着验一遍
+
 **132 `server/scripts/**` 不在 typecheck 覆盖范围，目录重构后旧 import 只在 gate 跑到该 probe 时炸（2026-10-29 unit version 收口时撞上）**
 
 - 症状：`pnpm lint` 与 `pnpm typecheck` 全绿，`pnpm gate` 跑到 `probe:stocktake` 报 `Error: Cannot find module '../src/modules/inventory/inventory.service.js'`，看起来像"这次改动把库存模块弄坏了"

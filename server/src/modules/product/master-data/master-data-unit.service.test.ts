@@ -21,7 +21,9 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
  * 6. create/update 撞唯一键都走 guardDb → refineNameConflict：失败不落 500、不写审计，
  *    重名文案按同名档状态细化（已停用 → 引导先启用）；
  * 7. 批量启停 updated 只计真实变化行，审计 detail.ids 只记这些行（勾了 3 个只改 2 个时，
- *    未变的那个不能进日志——否则事后按日志追责会算错人）。
+ *    未变的那个不能进日志——否则事后按日志追责会算错人）；
+ * 8. 批量删除的 deleted 取 deleteMany 返回的 count（事务内那次 findMany 只是"删除前还活着"），
+ *    审计记 detail.candidates = 本次尝试删除的行（带名字），并发时会多于 count。
  */
 
 type LogEntry = Record<string, unknown>;
@@ -80,6 +82,10 @@ interface StubOpts {
   referencedUnits?: Array<{ unitId: bigint | null }>;
   /** 批量删除事务内复检到的存活行 */
   txAlive?: Array<{ id: bigint }>;
+  /** 事务内 deleteMany 实际删除行数；缺省 = txAlive.length（并发下另一路先删时可给 0） */
+  txDeleteCount?: number;
+  /** 事务内 deleteMany 抛出的错误（模拟预检之后、删除瞬间挂上引用的 FK 竞态） */
+  txDeleteThrows?: unknown;
   /** unit.create 抛出的错误（模拟并发撞唯一键 P2002） */
   createThrows?: unknown;
   /** unit.updateMany 抛出的错误（模拟改名撞唯一键 P2002） */
@@ -177,7 +183,8 @@ function stubService(opts: StubOpts) {
           findMany: async () => opts.txAlive ?? [],
           deleteMany: async (args: { where?: Record<string, unknown> }) => {
             if (opts.captured) opts.captured.txDeleteWhere = args?.where;
-            return { count: (opts.txAlive ?? []).length };
+            if (opts.txDeleteThrows) throw opts.txDeleteThrows;
+            return { count: opts.txDeleteCount ?? (opts.txAlive ?? []).length };
           },
         },
       }),
@@ -630,7 +637,42 @@ describe('unitBatchDelete', () => {
     assert.equal(logs[0]?.action, LOG_ACTIONS.UNIT_BATCH_DELETE);
     const detail = logs[0]?.detail as Record<string, unknown>;
     assert.equal(detail.deleted, 1);
-    assert.deepEqual(detail.deletedIds, [7]);
+    assert.deepEqual(detail.candidates, [{ id: 7, name: '件' }]);
+  });
+
+  it('并发下另一路先删掉同一批：count=0 → deleted 0，candidates 仍记下尝试过的行', async () => {
+    const { service, logs } = stubService({
+      listRows: [{ ...ROW, id: 7n, name: '件' }],
+      txAlive: [{ id: 7n }],
+      txDeleteCount: 0,
+      captured: {},
+    });
+    const r = await service.unitBatchDelete({ ids: [7] } as never, operator, IP);
+    assert.equal(r.deleted, 0);
+    assert.deepEqual(r.skipped, []);
+    const detail = logs[0]?.detail as Record<string, unknown>;
+    assert.equal(detail.deleted, 0);
+    assert.deepEqual(detail.candidates, [{ id: 7, name: '件' }]);
+  });
+
+  it('预检之后、删除瞬间挂上引用（FK 竞态）→ PRODUCT_IN_USE，整批不删', async () => {
+    const { service } = stubService({
+      listRows: [{ ...ROW, id: 7n, name: '件' }],
+      txAlive: [{ id: 7n }],
+      txDeleteThrows: new Prisma.PrismaClientKnownRequestError('fk', {
+        code: 'P2003',
+        clientVersion: 'test',
+      }),
+    });
+    await assert.rejects(
+      service.unitBatchDelete({ ids: [7] } as never, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.IN_USE);
+        assert.match(e.message, /本次未删除任何单位/);
+        return true;
+      },
+    );
   });
 
   it('全部跳过 → 不开事务（deletable 为空），但仍记一条跳过日志', async () => {

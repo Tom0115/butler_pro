@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BRAND_STATUS, ERR } from '@butler/api-contracts';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { MasterDataBrandService } from './master-data-brand.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
@@ -10,7 +11,8 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
  * 品牌域高级能力单测（引用可见性 / 批量 / 合并，纯逻辑不连库）。
  * 重点看守不变量：
  * 1. brandList 的 productCount 按当页 id 一次 groupBy，未引用品牌记 0；
- * 2. 批量删除：被引用/不存在的跳过并回报，只删可删行；
+ * 2. 批量删除：被引用/不存在的跳过并回报，只删可删行；deleted 取 deleteMany 的 count
+ *    （并发下另一路先删时本路删 0 行），审计记 candidates = 尝试删除的行 + 名字；
  * 3. 批量启停：updateManyAndReturn 同时 version 自增（让旧版本编辑失效），审计 detail.ids
  *    只记真正变更的行（勾了 3 个只改 2 个时，未变的那个不能进日志）；
  * 4. 合并：源=目标入口即拒；源/目标不存在拒绝；成功时先迁移商品再删源并写审计；
@@ -195,10 +197,14 @@ describe('brandBatchDelete', () => {
       ],
     );
     assert.equal(logs[0]!.targetDesc, '品牌批量删除（1 个，跳过 2 个）');
-    assert.deepEqual((logs[0]!.detail as { deletedIds: number[] }).deletedIds, [1]);
+    // 审计记的是「本次尝试删除的行 + 名字」：行删掉后名字就再也查不到了
+    assert.deepEqual(
+      (logs[0]!.detail as { candidates: Array<{ id: number; name: string }> }).candidates,
+      [{ id: 1, name: '可删牌' }],
+    );
   });
 
-  it('事务内实际存活少于候选时，deletedIds 与 deleted 一致且不含已消失行', async () => {
+  it('事务内实际存活少于候选时，deleted 取 count，candidates 只记尝试过的存活行', async () => {
     const logs: LogEntry[] = [];
     const tx = {
       brand: {
@@ -219,8 +225,65 @@ describe('brandBatchDelete', () => {
     const service = makeService(prisma, logs);
     const r = await service.brandBatchDelete({ ids: [1, 2] }, operator, IP);
     assert.equal(r.deleted, 1);
-    assert.deepEqual((logs[0]!.detail as { deletedIds: number[] }).deletedIds, [1]);
+    assert.deepEqual(
+      (logs[0]!.detail as { candidates: Array<{ id: number; name: string }> }).candidates,
+      [{ id: 1, name: 'A' }],
+    );
     assert.equal(logs[0]!.targetDesc, '品牌批量删除（1 个，跳过 0 个）');
+  });
+
+  it('并发下另一路先删掉同一批：count=0 → deleted 0，candidates 仍含尝试行', async () => {
+    const logs: LogEntry[] = [];
+    const tx = {
+      brand: {
+        findMany: async () => [{ id: 1n }],
+        deleteMany: async () => ({ count: 0 }),
+      },
+    };
+    const prisma = {
+      brand: { findMany: async () => [{ id: 1n, name: 'A' }] },
+      product: { findMany: async () => [] },
+      $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+    };
+    const service = makeService(prisma, logs);
+    const r = await service.brandBatchDelete({ ids: [1] }, operator, IP);
+    // 真删几行只能听 count：事务内那次 findMany 看到的是"删除前还活着"
+    assert.equal(r.deleted, 0);
+    assert.equal(logs[0]!.targetDesc, '品牌批量删除（0 个，跳过 0 个）');
+    assert.deepEqual(
+      (logs[0]!.detail as { candidates: Array<{ id: number; name: string }> }).candidates,
+      [{ id: 1, name: 'A' }],
+    );
+  });
+
+  it('预检之后、删除瞬间挂上引用（FK 竞态）→ PRODUCT_IN_USE，整批不删', async () => {
+    const logs: LogEntry[] = [];
+    const tx = {
+      brand: {
+        findMany: async () => [{ id: 1n }],
+        deleteMany: async () => {
+          throw new Prisma.PrismaClientKnownRequestError('fk', {
+            code: 'P2003',
+            clientVersion: 'test',
+          });
+        },
+      },
+    };
+    const prisma = {
+      brand: { findMany: async () => [{ id: 1n, name: 'A' }] },
+      product: { findMany: async () => [] },
+      $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+    };
+    const service = makeService(prisma, logs);
+    await assert.rejects(
+      () => service.brandBatchDelete({ ids: [1] }, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.IN_USE);
+        assert.match(e.message, /本次未删除任何品牌/);
+        return true;
+      },
+    );
   });
 });
 

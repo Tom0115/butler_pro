@@ -397,21 +397,23 @@ export class MasterDataBrandService {
       }
     }
 
-    let deletedIds: number[] = [];
+    // 真删了几行以 deleteMany 的 count 为准（同商品/单位批量删除口径）：事务内那次 findMany
+    // 只是"删除前还活着"，并发下另一路先提交时本路会删 0 行。candidates 是本次尝试删除的集合，
+    // 并发时会多于 count；名字必须落到日志里，品牌行删掉后名字就再也查不到了。
+    let deleted = 0;
+    let candidates: Array<{ id: number; name: string }> = [];
     if (deletable.length) {
-      const aliveIds = await guardDb(
+      const outcome = await guardDb(
         () =>
           this.prisma.$transaction(async (tx) => {
-            // 事务内以实际存在者为准：并发已被他人删除的不进本次删除集，
-            // 审计 deletedIds 与 deleted 恒一致（同商品批量删除口径）
             const alive = await tx.brand.findMany({
               where: { id: { in: deletable } },
               select: { id: true },
             });
             const targets = alive.map((a) => a.id);
-            if (!targets.length) return [];
-            await tx.brand.deleteMany({ where: { id: { in: targets } } });
-            return targets;
+            if (!targets.length) return { count: 0, ids: [] as bigint[] };
+            const result = await tx.brand.deleteMany({ where: { id: { in: targets } } });
+            return { count: result.count, ids: targets };
           }),
         {
           fk: {
@@ -421,7 +423,11 @@ export class MasterDataBrandService {
           context: 'brandBatchDelete',
         },
       );
-      deletedIds = aliveIds.map((id) => Number(id));
+      deleted = outcome.count;
+      candidates = outcome.ids.map((id) => ({
+        id: Number(id),
+        name: found.get(String(id)) ?? `#${id}`,
+      }));
     }
 
     await this.opLog.log({
@@ -429,11 +435,11 @@ export class MasterDataBrandService {
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.BRAND_BATCH_DELETE,
-      targetDesc: `品牌批量删除（${deletedIds.length} 个，跳过 ${skipped.length} 个）`,
-      detail: { deleted: deletedIds.length, deletedIds, skipped },
+      targetDesc: `品牌批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
+      detail: { deleted, candidates, skipped },
       ip,
     });
-    return { deleted: deletedIds.length, skipped };
+    return { deleted, skipped };
   }
 
   /**
