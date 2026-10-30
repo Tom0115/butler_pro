@@ -8,6 +8,8 @@ export interface CategorySavePayload {
   parentId: number | null;
   name: string;
   sortOrder?: number;
+  /** 乐观锁版本号：编辑时必带（来自树节点），新建不带。见 CategoryUpdateSchema.version */
+  version?: number;
 }
 
 /**
@@ -41,6 +43,9 @@ export function useCategoryActions() {
             name: values.name,
             parentId: values.parentId ?? null,
             sortOrder: values.sortOrder,
+            // 编辑态一定带 version（树节点透传）；漏传时退 0 会在服务端变成"已被他人修改"，
+            // 属于可见失败而不是静默覆盖，所以这里不需要额外断言
+            version: values.version ?? 0,
           })
         : masterDataApi.categoryCreate({
             name: values.name,

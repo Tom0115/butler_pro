@@ -64,6 +64,7 @@ function openEdit(node: {
   parentId: number | null;
   name: string;
   sortOrder: number;
+  version: number;
 }) {
   editing.value = { ...node };
 }

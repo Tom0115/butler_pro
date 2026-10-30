@@ -28,8 +28,14 @@ import {
 // 结构写（父子关系）串行化用的咨询锁键：单库内固定值，仅本域使用；改动等于换锁
 const CATEGORY_STRUCTURE_LOCK = 83001n;
 
-// 层级判定所需的行（一次读全，<100 行）
-type CategoryRow = { id: bigint; parentId: bigint | null; name: string; sortOrder: number };
+// 层级判定所需的行（一次读全，<100 行）；version 供编辑时的乐观锁判定
+type CategoryRow = {
+  id: bigint;
+  parentId: bigint | null;
+  name: string;
+  sortOrder: number;
+  version: number;
+};
 
 /**
  * 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6）。
@@ -58,8 +64,8 @@ export class MasterDataCategoryService {
   // "平铺返回 + 前端组树"与"服务端按名过滤"互斥；分类 <100，面板搜索走前端内存过滤。
   async tree(): Promise<{ list: CategoryNode[] }> {
     const all = await this.prisma.category.findMany({
-      // 不取 createdAt/updatedAt：前端只用 id/parentId/name/sortOrder
-      select: { id: true, parentId: true, name: true, sortOrder: true },
+      // 不取 createdAt/updatedAt：前端只用 id/parentId/name/sortOrder（version 供编辑回传）
+      select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
     return { list: all.map((r) => this.toNode(r)) };
@@ -125,7 +131,7 @@ export class MasterDataCategoryService {
   async update(dto: CategoryUpdateDto, operator: JwtUserPayload, ip: string) {
     const id = BigInt(dto.id);
     const targetParentId = dto.parentId != null ? BigInt(dto.parentId) : null;
-    const { row, before, parentChanged } = await guardDb(
+    const { row, before, parentChanged, sortOrderTo, changed } = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
           const rows = await this.loadRows(tx);
@@ -133,7 +139,25 @@ export class MasterDataCategoryService {
           if (!before) {
             throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
           }
+          // 乐观锁（2026-11-01，与品牌/单位同口径）：锁内比对手上的快照是否已过期。
+          // 分类的结构写本来就被咨询锁串行化，所以这里比的不是"能否安全写"，而是
+          // "调用方的意图是否基于过时快照"——B 的旧弹窗只改上级，却会把 name 一起写回，
+          // 不拦就等于静默覆盖 A 的改名。放在业务校验之前：快照都过期了，
+          // 拿旧数据推出来的"超 5 级/成环"也没有说服力。
+          if (before.version !== dto.version) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
+              '该分类已被他人修改，请刷新后重试',
+            );
+          }
           const parentChanged = before.parentId !== targetParentId;
+          // 无变化不写库、不写审计、不自增 version（P3-5）：同一个弹窗被重复确认很常见，
+          // 每次都落一次 UPDATE + 一条"名→名"的日志只会污染审计并让别人的弹窗失效。
+          // 判据必须三件一起看：name、parentId、sortOrder——漏掉 sortOrder 会把
+          // "只调了排序"的请求当 no-op 吞掉（排序面板走 sort 端点，但 update 也收该字段）。
+          if (!parentChanged && dto.sortOrder == null && before.name === dto.name) {
+            return { row: before, before, parentChanged, sortOrderTo: null, changed: false };
+          }
           if (parentChanged && targetParentId != null) {
             const target = rows.find((r) => r.id === targetParentId);
             if (!target) {
@@ -162,15 +186,38 @@ export class MasterDataCategoryService {
           const sortOrder =
             dto.sortOrder ??
             (parentChanged ? (maxSiblingSortOrder(rows, targetParentId) ?? 0) + 1 : undefined);
-          const updated = await tx.category.update({
-            where: { id },
+          // 写入用「写+返」而不是「写+再查」（品牌 updateManyAndReturn 同口径）：省一次往返，
+          // 且拿到的必然是本次写的值——回读那两步之间可能被他人再改一次，审计会记成别人的名字。
+          // where 带 version 是 CAS 兜底：上面已在锁内比过一次，这里再钉一次是为了覆盖
+          // 不经咨询锁的写入口（直连 SQL / 将来的批量导入）；空数组即"版本又被改了"。
+          const updated = await tx.category.updateManyAndReturn({
+            where: { id, version: dto.version },
             data: {
               name: dto.name,
               ...(sortOrder != null ? { sortOrder } : {}),
               ...(parentChanged ? { parentId: targetParentId } : {}),
+              version: { increment: 1 },
             },
           });
-          return { row: updated, before, parentChanged };
+          const row = updated[0];
+          if (!row) {
+            // 空数组二义：行已被删（NOT_FOUND）或 version 已被绕过锁的写入口改掉
+            const exists = await tx.category.findUnique({ where: { id }, select: { id: true } });
+            if (!exists) {
+              throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
+            }
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
+              '该分类已被他人修改，请刷新后重试',
+            );
+          }
+          return {
+            row,
+            before,
+            parentChanged,
+            sortOrderTo: sortOrder ?? null,
+            changed: true as const,
+          };
         }),
       {
         unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
@@ -181,6 +228,9 @@ export class MasterDataCategoryService {
         context: 'categoryUpdate',
       },
     );
+    // 无变化（重复确认）不落库也不写审计：上面已短路，这里守住"日志只记真改动"
+    if (!changed) return this.toNode(row);
+
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -188,16 +238,23 @@ export class MasterDataCategoryService {
       action: LOG_ACTIONS.CATEGORY_UPDATE,
       targetId: row.id,
       targetDesc: `分类 ${row.name}`,
-      // 换父级要能复盘"从哪移到哪"：只记 parentMoved 的话，问题现场只能靠猜
+      // 变的是"哪个维度"必须能复盘：换父级记 from/to，排序变化记 from/to，
+      // 名字用 nameFrom/nameTo（此前叫 before/after，但与 parentIdFrom/To 不成体系，
+      // 且读日志的人得先猜 before 指的是什么）
       detail: {
-        before: before.name,
-        after: row.name,
+        nameFrom: before.name,
+        nameTo: row.name,
         ...(parentChanged
           ? {
               parentMoved: true,
               parentIdFrom: before.parentId != null ? Number(before.parentId) : null,
               parentIdTo: targetParentId != null ? Number(targetParentId) : null,
             }
+          : {}),
+        // 换父级时服务端自选的"同级末位"序号也要留证（P3-2）：否则复盘移动只能看到
+        // 父子关系变了，看不出它落在第几位，而"落在中间"正是排序类问题的典型症状
+        ...(sortOrderTo != null && sortOrderTo !== before.sortOrder
+          ? { sortOrderFrom: before.sortOrder, sortOrderTo }
           : {}),
       },
       ip,
@@ -341,7 +398,7 @@ export class MasterDataCategoryService {
   // 层级判定所需的全部行（分类 <100）：一次读全，深度/环/同级名/末位序号都在内存算
   private loadRows(tx: Prisma.TransactionClient): Promise<CategoryRow[]> {
     return tx.category.findMany({
-      select: { id: true, parentId: true, name: true, sortOrder: true },
+      select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
     });
   }
 
@@ -375,6 +432,7 @@ export class MasterDataCategoryService {
       parentId: r.parentId != null ? Number(r.parentId) : null,
       name: r.name,
       sortOrder: r.sortOrder,
+      version: r.version,
     };
   }
 }

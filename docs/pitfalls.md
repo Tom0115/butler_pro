@@ -580,11 +580,11 @@
 - 处置：品牌检索信息从 `products.search_text` 拆到 `search_token`（`buildBrandSearchText(name)=expandTerm(name).join(' ')` 全拼+首字母）；读侧两段式——先在 brands 用 `search_token LIKE '%词%'` 解析 brand_id 集合，再对 products 单表 `(search_text LIKE '%词%' OR brand_id IN (...))`，两枚索引同表走 BitmapOr（`products_search_text_trgm_idx` + `products_brand_id_idx`）；写侧商品不再拼品牌名、改名只维护自身 search_token（删 `brand-rescore` 批量重算）；导入路径每行事务内 `lockBrandReference(tx,brandId)` 复检品牌；`probe:brand-search` 守住索引形态
 - 教训：派生搜索键别把「会变的维度」拼进去——一变就把写放大成 N 倍，并派生锁序/超时/绑定参数三连；多维度检索优先「先解析维度 id 再到主表单表 OR」，跨表 OR 一定废索引
 
-**129 品牌/单位编辑无 version（丢失更新）+ 写前 assertNameAvailable 是 check-then-act（2026-10-28 收口）**
+**129 品牌/单位/分类编辑无 version（丢失更新）+ 写前 assertNameAvailable 是 check-then-act（2026-10-30 口径）**
 
 - 症状：并发编辑同一品牌/单位时后提交者覆盖前者（丢失更新，无任何报错）；重名报错文案偶发误报（查时存在、写时已被删），且「名字可用」时查重落 nameMatchKey 全表兜底扫一遍
 - 根因：品牌/单位表没有 version 列，拿秒级 `updated_at` 当乐观锁令牌不可靠（坑 74）；写前 `assertNameAvailable` 属 check-then-act，并发里拦不住任何东西（输的一方仍被 DB 唯一索引拦下），只影响文案，还会白跑一次查询
-- 处置：`brands.version` / `units.version` 整型；改名改 `updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })` 做 CAS，返回空数组再 `findUnique` 区分 `*_NOT_FOUND` / `*_VERSION_CONFLICT`（2026-10-29 起写与返回同一语句；此前是 `updateMany` + 回读，多一次往返且回读窗口会把审计 `after` 记成他人的值；契约 `BrandUpdateSchema.version` / `UnitUpdateSchema.version` 必填，波及 client + e2e 手拼 body）；删 `assertNameAvailable`，改为 `guardDb` 捕获 P2002 后 `refineNameConflict(db,model,label,name,err[,excludeId])` 回查定位文案
+- 处置：`brands.version` / `units.version` 整型；改名改 `updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })` 做 CAS，返回空数组再 `findUnique` 区分 `*_NOT_FOUND` / `*_VERSION_CONFLICT`（2026-10-29 起写与返回同一语句；此前是 `updateMany` + 回读，多一次往返且回读窗口会把审计 `after` 记成他人的值；契约 `BrandUpdateSchema.version` / `UnitUpdateSchema.version` 必填，波及 client + e2e 手拼 body）；删 `assertNameAvailable`，改为 `guardDb` 捕获 P2002 后 `refineNameConflict(db,model,label,name,err[,excludeId])` 回查定位文案；分类同口径（`categories.version` + `CategoryUpdateSchema.version` 必填、`CategoryNodeSchema` 带 version 供编辑回传），另加无变化短路——name/parentId/sortOrder 三件都没动则不落库、不写审计，**判据漏掉 sortOrder 会把排序变更当 no-op 静默吞掉**
 - 教训：乐观锁用单调 `version` 整数、不用时间串（坑 74）；唯一性 check-then-act 只能当文案优化，正确性永远交给 DB 唯一索引 + guardDb
 
 **127 `tsconfig.build.json` 只排除 `*.spec.ts` → 全仓 `.test.ts` 单测被编进 dist，生产镜像带测试代码（2026-10-28 目录收拢时发现）**

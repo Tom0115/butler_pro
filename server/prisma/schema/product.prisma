@@ -57,6 +57,9 @@ model Category {
   parent    Category?      @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   children  Category[]     @relation("CategoryTree")
   sortOrder Int            @default(0) @map("sort_order")
+  // 乐观锁版本号（2026-10-30，与 Brand/Unit 同口径）：分类编辑带 version CAS，
+  // 防两名管理员并发编辑同一分类造成"后写盖前写"（改名被旧弹窗静默覆盖）
+  version   Int            @default(0)
   createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   products  Product[]

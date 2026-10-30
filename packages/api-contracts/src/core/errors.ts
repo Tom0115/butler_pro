@@ -77,6 +77,9 @@ export const ERR = {
     // CATEGORY_LEVEL_EXCEEDED 表达"不能选自己/不能移到子级下"，用户读到的是
     // "超过 5 级"，处置方向完全错（该换位置而不是分层）
     CATEGORY_CYCLE: 'PRODUCT_CATEGORY_CYCLE',
+    // 分类乐观锁冲突（2026-10-30，与 BRAND/UNIT_VERSION_CONFLICT 同构）：改名/移动带
+    // version，陈旧即拒——不拒的话后保存者会把前者的改名静默覆盖（编辑弹窗拿的是旧快照）
+    CATEGORY_VERSION_CONFLICT: 'PRODUCT_CATEGORY_VERSION_CONFLICT',
   },
   STOCK: {
     INSUFFICIENT: 'STOCK_INSUFFICIENT',

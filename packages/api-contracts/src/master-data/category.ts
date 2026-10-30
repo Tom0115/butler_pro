@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { nameField } from '../core/text-field.js';
-import { idField, nullableIdField, ID_MAX } from '../core/number-field.js';
+import { idField, nullableIdField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品分类（REQUIREMENTS 5.6）：多级树、5 级封顶，同父级下名称唯一；
@@ -18,12 +18,18 @@ export const CATEGORY_MAX_LEVEL = 5;
 // 交互事务 5s 上限（P2028）。一家店的同级分类通常几十个，100 已是"该先分层"的信号线。
 export const CATEGORY_SORT_IDS_MAX = 100;
 
-// 同级显示排序号：非负整数、不超安全范围（DTO 出参与保存入参共用同一实例）
+// 排序号上界 = int4 上限，不是 JS 安全整数上限（2026-10-30 修）：列是 `sort_order integer`
+// （migrations/20261028000004_product），此前按 ID_MAX（2^53-1）放行，2^31 以上的值能过
+// 校验但 PG 报 `integer out of range`——那不是 prisma 错误码，guardDb 映射不到，用户看到
+// 的是 500「系统繁忙」。上界必须与列类型同源，多出来的空间没有意义（同级分类几十个）。
+export const CATEGORY_SORT_ORDER_MAX = 2_147_483_647;
+
+// 同级显示排序号：非负整数、不超列类型范围（DTO 出参与保存入参共用同一实例）
 const categorySortOrderSchema = z
   .number({ message: '排序须为数字' })
   .int('排序须为整数')
   .min(0, '排序不能为负')
-  .max(ID_MAX, '排序超出范围');
+  .max(CATEGORY_SORT_ORDER_MAX, `排序超出范围（最大 ${CATEGORY_SORT_ORDER_MAX}）`);
 
 // ---------------- DTO（读） ----------------
 
@@ -33,6 +39,10 @@ export const CategoryNodeSchema = z.object({
   parentId: nullableIdField(),
   name: z.string().min(1, '分类名称不能为空').max(50, '分类名称最长 50 个字符'),
   sortOrder: categorySortOrderSchema,
+  // 乐观锁版本号（2026-10-30，与品牌/单位同口径）：编辑时随请求回传，服务端在结构锁内
+  // 比对后自增。此前分类没有这个字段，两名管理员并发编辑时后保存者会静默覆盖前者
+  // （A 改名 → B 的旧表单只改上级、把 name 一起写回 → A 的改名丢失）。
+  version: versionField(),
 });
 
 export type CategoryNode = z.infer<typeof CategoryNodeSchema>;
@@ -66,7 +76,14 @@ export const CategorySaveSchema = z.object({
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
 
-export const CategoryUpdateSchema = CategorySaveSchema.extend({ id: idField() });
+// 编辑入参：在新建基础上加 id 与 version。
+// version 必填（乐观锁，与品牌/单位 BrandUpdateSchema 同口径）：调用方须回传树里拿到的
+// 当前版本，服务端在结构锁内比对，不一致即拒（PRODUCT_CATEGORY_VERSION_CONFLICT），
+// 避免并发丢失更新。不做成 optional ——「不带版本就当没冲突」等于把防护交给调用方自觉。
+export const CategoryUpdateSchema = CategorySaveSchema.extend({
+  id: idField(),
+  version: versionField(),
+});
 
 export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 

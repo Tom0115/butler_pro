@@ -24,7 +24,16 @@ const emit = defineEmits<{
   select: [id: number];
   /** 新建分类：parentId = null 表示新建一级分类 */
   create: [parentId: number | null];
-  edit: [node: { id: number; parentId: number | null; name: string; sortOrder: number }];
+  /** 编辑分类：version 是乐观锁令牌，弹窗必须原样回传（否则服务端判"已被他人修改"） */
+  edit: [
+    node: {
+      id: number;
+      parentId: number | null;
+      name: string;
+      sortOrder: number;
+      version: number;
+    },
+  ];
   remove: [id: number];
   /** 同级拖拽排序：parentId 下按新顺序的全量 id */
   sort: [parentId: number | null, ids: number[]];
@@ -150,11 +159,18 @@ function renderSuffix({ option }: { option: TreeOption }) {
     );
   const deletable = key !== ALL_CATEGORY && key !== UNCATEGORIZED;
   const openEditNode = () => {
-    const node: { id: number; parentId: number | null; name: string; sortOrder: number } = {
+    const node: {
+      id: number;
+      parentId: number | null;
+      name: string;
+      sortOrder: number;
+      version: number;
+    } = {
       id: key,
       parentId: n.parentId,
       name: option.label as string,
       sortOrder: n.sortOrder,
+      version: n.version,
     };
     emit('edit', node);
   };

@@ -10,6 +10,8 @@ export const UNCATEGORIZED = -1;
 export interface CategoryTreeOption extends TreeOption {
   parentId: number | null;
   sortOrder: number;
+  /** 乐观锁版本号：编辑弹窗确认时原样回传（虚拟节点为 0，它们不可编辑） */
+  version: number;
   depth: number;
 }
 
@@ -36,6 +38,7 @@ export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[
         label: n.name,
         parentId,
         sortOrder: n.sortOrder,
+        version: n.version,
         depth,
         children: children.length ? children : undefined,
       };
@@ -47,6 +50,7 @@ export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[
       label: '全部',
       parentId: null,
       sortOrder: 0,
+      version: 0,
       depth: 0,
       children: [
         {
@@ -54,6 +58,7 @@ export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[
           label: '未分类',
           parentId: null,
           sortOrder: 0,
+          version: 0,
           depth: 0,
         },
         ...build(null, 1),

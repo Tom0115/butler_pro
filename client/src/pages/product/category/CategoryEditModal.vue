@@ -58,6 +58,8 @@ function handleOk() {
     id: props.editing.id,
     parentId: formModel.parentSelect === NO_PARENT ? null : formModel.parentSelect,
     name: formModel.name,
+    // 乐观锁令牌原样回传（新建时 undefined）：服务端据此判断手上的快照是否已过期
+    version: props.editing.version,
   });
 }
 </script>
