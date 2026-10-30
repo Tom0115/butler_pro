@@ -223,14 +223,17 @@ function renderSuffix({ option }: { option: TreeOption }) {
          naive 默认只画在内层 content 上，故内层置透明；naive 样式未分层，需 ! 压过。
          过滤态（pattern）禁拖：命中的是子集，拖拽重排读的是当前可见同级顺序，
          在"部分可见"的视图里改顺序会把未显示的同级挤到前面 -->
+    <!-- key 按「是否处于过滤态」切换：naive 2.45.3 清空 pattern 时只还原 data，不还原被过滤改写的
+         展开态（实测关闭搜索后树停在被过滤的子集上），重建实例是最省的复位方式 -->
     <n-tree
+      :key="pattern ? 'filtered' : 'plain'"
       class="[&_.n-tree-node]:relative [&_.n-tree-node]:flex [&_.n-tree-node]:items-center [&_.n-tree-node]:pl-2 [&_.n-tree-node]:rounded-md [&_.n-tree-node]:min-h-[34px] [&_.n-tree-node--selected]:bg-primary-bg! [&_.n-tree-node--selected_.n-tree-node-content]:bg-transparent! [&_.n-tree-node--selected_.n-tree-node-content\_\_text]:text-primary! [&_.n-tree-node--selected_.n-tree-node-content\_\_text]:font-medium! [&_.n-tree-node:not(.n-tree-node--selected):hover]:bg-surface-muted! [&_.n-tree-node:hover_.n-tree-node-content]:bg-transparent! [&_.n-tree-node-content\_\_text]:min-w-0! [&_.n-tree-node-content\_\_text]:whitespace-nowrap! [&_.n-tree-node-content\_\_text]:overflow-hidden! [&_.n-tree-node-content\_\_text]:text-ellipsis!"
       :data="options"
       block-node
       :indent="12"
       default-expand-all
       :selected-keys="[selected]"
-      :pattern="pattern || undefined"
+      :pattern="pattern || ''"
       :render-suffix="renderSuffix"
       :node-props="({ option }: { option: TreeOption }) => ({
         class: 'group',

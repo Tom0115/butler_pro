@@ -31,3 +31,5 @@ e2e/out-write-paths/
 e2e/write-paths/write-paths-auth.json
 e2e/out-brand-rules/
 e2e/brand-rules/brand-rules-auth.json
+e2e/out-category-rules/
+e2e/category-rules/category-rules-auth.json

@@ -42,7 +42,8 @@
     "probe:metrics": "pnpm --filter @butler/server probe:metrics",
     "probe:stocktake": "pnpm --filter @butler/server probe:stocktake",
     "probe:schema": "pnpm --filter @butler/server probe:schema",
-    "probe:brand-search": "pnpm --filter @butler/server probe:brand-search"
+    "probe:brand-search": "pnpm --filter @butler/server probe:brand-search",
+    "e2e:category-rules": "playwright test -c e2e/category-rules/playwright.config.ts"
   },
   "devDependencies": {
     "@butler/api-contracts": "workspace:*",
