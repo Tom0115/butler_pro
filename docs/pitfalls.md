@@ -222,6 +222,7 @@
 - 症状：分类面板与商品表单的分类级联整块空白，控制台 `Maximum call stack size exceeded`；同一时刻 `/product/category/tree` 返回 200、行数正常，肉眼扫数据"没毛病"
 - 根因：服务端 `tree()` 平铺返回，前端按 `parentId` 递归 `build()` 组树（`client/src/pages/product/category/category-tree-options.ts`、`client/src/components/domain/CategoryCascader.vue`），递归既无深度上限也无 visited。正常数据靠 FK + 服务层防环保证无环，但**防环判定本身是 "读后写"**：并发把 A 移到 B 下、同时把 B 移到 A 下，两次校验都通过，落库即环
 - 处置：① 两处递归都按 `CATEGORY_MAX_LEVEL` 截断（越界返回空数组）；② 服务端**四个结构写**（建 / 改父级 / 删 / 排）统一走 `withStructureLock`（`$transaction` + `pg_advisory_xact_lock(83001)`），全部检查与写入都在同一个锁内（删/排原先在锁外：并发建子级时删除撞 FK 被翻译成"有商品引用"，并发排序可写出同号）；③ 服务单测锁住「移到自身 / 移到子孙下 → CATEGORY_CYCLE」；④ `collectDescendantIds` 必须带 `seen`，它是唯一无 visited 的遍历——库里一旦有环（应用写不出，来源是手工 SQL / 历史回填），所有带分类筛选的请求同步死循环，进程假死且无异常日志
+- 追加（2026-10-30 排序链路）：⑤ 拖拽排序的**上限与"整组齐全性"语义必须一起设计**——上限 100（`CATEGORY_SORT_IDS_MAX`）+ 锁内要求提交数等于该父级全部子级数，导致同级 >100 的组两条路都堵死：发 101 个撞 `VALIDATION_FAILED`，发前 100 个撞 `PRODUCT_CATEGORY_STRUCTURE_CHANGED`，该组永远排不了序。处置：上限提到 1000、超限文案给出路（改用编辑逐个调整），写入由逐行 update 换成单条 `UPDATE ... FROM (VALUES)`（1000 行 248ms，逐行 1.6s；实测 1.5ms/行，P2028 要 3000+ 行才撞）
 - 教训：**"DB 约束保证数据无环"只在约束是原子的前提下成立**——check-then-act 的防环是应用层规则，必须与写入共锁；而"递归渲染一份外部可改成环的树"永远要有上限，UI 崩成白屏比报一行错难归因十倍
 
 **137 前端虚拟哨兵（全部 0 / 未分类 -1）被当成"失效 id"——筛未分类时一改分类就被打回全部（2026-10-30 分类审查）**

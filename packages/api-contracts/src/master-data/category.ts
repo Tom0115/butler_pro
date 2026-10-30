@@ -12,11 +12,15 @@ import { idField, nullableIdField, versionField } from '../core/number-field.js'
 // 分类树最大深度（1~5 级）：一级=1，最深五级
 export const CATEGORY_MAX_LEVEL = 5;
 
-// 同级拖拽排序单次提交的 id 上限（2026-10-26 zod 收口，2026-10-30 500 → 100）。
+// 同级拖拽排序单次提交的 id 上限（2026-10-26 zod 收口；2026-10-30 实测后定为 1000）。
 // 排序是"该父级下全量同级 id 一起发"的整表操作，数组无 max 就等于允许单请求塞任意长
-// 列表；而按行 update 的批量事务（约 3~9ms/行）在 500 项时已到 1.5~4.5s，贴死 Prisma
-// 交互事务 5s 上限（P2028）。一家店的同级分类通常几十个，100 已是"该先分层"的信号线。
-export const CATEGORY_SORT_IDS_MAX = 100;
+// 列表。旧值 100 与"必须发齐全整组同级"的语义组合出一个死区：同级 >100 的组，发全量被
+// 本上限拒、发 100 个被服务端齐全性校验拒，**该组永远排不了序**（2026-10-30 真库复现：
+// 120 个同级的组，101 个 → VALIDATION_FAILED，100 个 → 结构已变化）。
+// 现在写入是单条 `UPDATE ... FROM (VALUES ...)`（语句数与行数无关，实测 2000 行 121ms、
+// 1000 行 112ms），不再是逐行往返，所以上限可以按"业务是否可能出现这么大的同级组"定，
+// 而不是按事务超时定。超过本上限仍拒绝，但文案要给出路（改用编辑逐个调整）。
+export const CATEGORY_SORT_IDS_MAX = 1000;
 
 // 排序号上界（2026-10-30 分两步收）：
 // ① 先排除 ID_MAX（2^53-1）：列是 `sort_order integer`（migrations/20261028000004_product），
@@ -99,7 +103,10 @@ export const CategorySortSchema = z
     ids: z
       .array(idField())
       .min(1, '排序列表不能为空')
-      .max(CATEGORY_SORT_IDS_MAX, `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类`),
+      .max(
+        CATEGORY_SORT_IDS_MAX,
+        `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类，超过请改用编辑逐个调整`,
+      ),
   })
   .refine((v) => new Set(v.ids).size === v.ids.length, {
     message: '排序列表存在重复分类',

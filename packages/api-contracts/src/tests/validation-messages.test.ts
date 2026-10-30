@@ -95,7 +95,7 @@ test('分类排序：空 id 列表给明确中文', () => {
     parentId: null,
     ids: Array.from({ length: CATEGORY_SORT_IDS_MAX + 1 }, (_, i) => i + 1),
   });
-  assert.equal(messageAt(tooMany, ['ids']), `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类`);
+  assert.equal(messageAt(tooMany, ['ids']), `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类，超过请改用编辑逐个调整`);
   // 2026-10-30 补的去重：重复 id 会把同一行写两次、并让服务端"数量齐全"校验失效
   const duplicated = CategorySortSchema.safeParse({ parentId: null, ids: [3, 1, 3] });
   assert.equal(messageAt(duplicated, ['ids']), '排序列表存在重复分类');

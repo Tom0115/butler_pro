@@ -29,7 +29,8 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
  *    写入走 `updateManyAndReturn`（where 带 version，data 里 version 自增）；
  *    无变化（name/parentId/sortOrder 三件都没动）不落库、不写审计；审计记 nameFrom/To、
  *    换父的 from/to 与服务端自选的 sortOrderFrom/To。
- * 11. 排序（2026-10-30，P2-1/P3-4/P3-5）：锁内整组重写 sortOrder 时 version 一起自增
+ * 11. 排序（2026-10-30，P2-1/P3-4/P3-5）：锁内用**一条** `UPDATE ... FROM (VALUES ...)` 整组
+ *    重写 sortOrder（逐行往返在 1000 项时 1.6s 且全程握锁），version 一起自增
  *    （否则"旧快照 + 带 sortOrder 的 update"能把顺序静默改回去）；三种"结构已变化"
  *    改用 CATEGORY_STRUCTURE_CHANGED 分开报（此前一律复用 CATEGORY_NOT_FOUND，
  *    日志把"视图过期"计成"分类不存在"）；审计记上级名与每项 {id,name}——行删了就再
@@ -85,14 +86,18 @@ function stubService(opts: {
   deleteThrows?: unknown;
   updateThrows?: unknown;
   createThrows?: unknown;
+  /** 覆盖排序整组写的"影响行数"，用来造「写影响行数 < 提交数」的分支 */
+  bulkAffected?: number;
   logs?: LogEntry[];
   captured?: {
     create?: Record<string, unknown>;
     update?: Record<string, unknown>;
     treeSelect?: Record<string, unknown>;
     sortOrders?: { id: bigint; sortOrder: number }[];
-    /** 排序时逐行 update 的完整 data（断言 version 一起自增用） */
-    sortUpdates?: { id: bigint; data: Record<string, unknown> }[];
+    /** 排序整组写的绑定参数（id, ord 交替，断言"只写两列 + version 自增"用） */
+    sortParams?: unknown[];
+    /** 排序整组写的 SQL 文本（断言是单条 UPDATE ... FROM (VALUES ...)，不是逐行 update） */
+    sortSql?: string;
   };
 }) {
   const rows = opts.rows ?? [];
@@ -105,11 +110,31 @@ function stubService(opts: {
   };
   const prisma = {
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
-    // 结构写开头的咨询锁：桩里只认「有这句、不解析结果」（真库上 void 列不能被 $queryRaw 读，见坑 139）
-    $executeRaw: async () => {
-      state.lockCalls += 1;
-      state.locked = true;
-      return 1;
+    // 结构写有两处 $executeRaw：开头取咨询锁（tagged template 形态）、结尾整组重写
+    // （Prisma.sql 形态）。桩同时兼容两种入参，按 SQL 文本区分，不解析语句。
+    $executeRaw: async (first: unknown, ...rest: unknown[]) => {
+      const isTemplate = Array.isArray(first);
+      const sql = isTemplate
+        ? (first as string[]).join('?')
+        : ((first as { sql?: string })?.sql ?? '');
+      if (sql.includes('pg_advisory_xact_lock')) {
+        state.lockCalls += 1;
+        state.locked = true;
+        return 1;
+      }
+      mark('category.bulkSort');
+      if (opts.updateThrows) throw opts.updateThrows;
+      const values = (isTemplate ? rest : ((first as { values?: unknown[] })?.values ?? [])) as unknown[];
+      const pairs: { id: bigint; sortOrder: number }[] = [];
+      for (let i = 0; i + 1 < values.length; i += 2) {
+        pairs.push({ id: values[i] as bigint, sortOrder: Number(values[i + 1]) });
+      }
+      if (opts.captured?.sortOrders) opts.captured.sortOrders.push(...pairs);
+      if (opts.captured) {
+        opts.captured.sortParams = values;
+        opts.captured.sortSql = sql;
+      }
+      return opts.bulkAffected ?? pairs.length;
     },
     category: {
       findMany: async (args?: { where?: { id?: { in?: bigint[] } }; select?: Record<string, unknown> }) => {
@@ -147,9 +172,6 @@ function stubService(opts: {
             id: args.where.id,
             sortOrder: args.data.sortOrder as number,
           });
-        }
-        if (opts.captured?.sortUpdates) {
-          opts.captured.sortUpdates.push({ id: args.where.id, data: args.data });
         }
         if (opts.captured) opts.captured.update = args.data;
         const cur = rows.find((r) => r.id === args.where.id);
@@ -563,19 +585,27 @@ describe('category sort 结构锁（P1-2）', () => {
     ]);
   });
 
-  it('排序同时自增 version（P2-1）：每行只写 sortOrder 与 version', async () => {
+  it('整组重写是一条语句：只写 sortOrder 与 version，参数按 (id, ord) 交替', async () => {
     const rows = [row(1, null, 'A'), row(2, null, 'B'), row(3, null, 'C')];
-    const captured: { sortUpdates?: { id: bigint; data: Record<string, unknown> }[] } = {
-      sortUpdates: [],
-    };
-    const { service } = stubService({ rows, captured });
+    const captured: { sortParams?: unknown[]; sortSql?: string } = {};
+    const { service, state } = stubService({ rows, captured });
     await service.sort({ parentId: null, ids: [3, 1, 2] }, operator, IP);
-    // 逐行 data 恰为两列：多带一列（比如顺手写 parentId）就等于排序能越权移动
-    assert.deepEqual(captured.sortUpdates, [
-      { id: 3n, data: { sortOrder: 1, version: { increment: 1 } } },
-      { id: 1n, data: { sortOrder: 2, version: { increment: 1 } } },
-      { id: 2n, data: { sortOrder: 3, version: { increment: 1 } } },
-    ]);
+    // 一条语句（不是 N 次往返）：逐行 update 在 1000 项时要 1.6s 且一直握着结构锁
+    assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 1);
+    assert.equal(state.ops.find((o) => o.op === 'category.bulkSort')?.locked, true);
+    // 只写两列：多带一列（比如顺手写 parentId）就等于排序能越权移动
+    assert.match(String(captured.sortSql), /^UPDATE "categories" AS c SET "sort_order" = v\.ord, "version" = c\."version" \+ 1 FROM \(VALUES/);
+    // version 一起自增（P2-1）：排序改了受版本保护的 sortOrder，却不能让旧令牌继续有效
+    assert.deepEqual(captured.sortParams, [3n, 1, 1n, 2, 2n, 3]);
+  });
+
+  it('写影响行数少于提交数（绕过结构锁直改表）→ 整单回滚，不写半套序号', async () => {
+    const rows = [row(1, null), row(2, null), row(3, null)];
+    const { service } = stubService({ rows, bulkAffected: 2 });
+    await assert.rejects(
+      () => service.sort({ parentId: null, ids: [3, 1, 2] }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /分类结构已变化/),
+    );
   });
 
   it('二级分类排序走同一把锁（parentId 非 null，与新建的 max+1 口径对齐）', async () => {

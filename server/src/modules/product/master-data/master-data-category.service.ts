@@ -12,7 +12,7 @@ import type {
   CategorySortDto,
   CategoryUpdateDto,
 } from '@butler/api-contracts';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
@@ -307,14 +307,25 @@ export class MasterDataCategoryService {
             );
           }
           const nameById = new Map(rows.map((r) => [r.id, r.name]));
-          for (const [i, id] of ids.entries()) {
-            // version 一起自增（P2-1）：sortOrder 是受版本保护的可编辑字段（update 的无变化
-            // 判据里含它、写入分支也允许改它），排序改了它却不涨令牌，等于给"旧快照 + 带
-            // sortOrder 的 update"留了一条把顺序静默改回去的路。
-            await tx.category.update({
-              where: { id },
-              data: { sortOrder: i + 1, version: { increment: 1 } },
-            });
+          // 整组重写用单条 `UPDATE ... FROM (VALUES ...)`（2026-10-30）：逐行 update 是 N 次
+          // 往返，1000 项实测 1.6s 且这段时间一直握着 83001 结构锁，把新建/改名/删除全排队
+          // 堵在后面；单条语句的数与行数无关（2000 行 121ms、1000 行 112ms）。version 一起
+          // 自增（P2-1）：sortOrder 是受版本保护的可编辑字段，排序改了它却不涨令牌，等于给
+          // "旧快照 + 带 sortOrder 的 update"留了一条把顺序静默改回去的路。
+          // 只写 sortOrder 与 version 两列——别的列一个都不能带（带 parentId 就等于排序能越权移动）。
+          const values = Prisma.join(
+            ids.map((id, i) => Prisma.sql`(${id}::bigint, ${i + 1}::int)`),
+          );
+          const affected = await tx.$executeRaw(
+            Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord, "version" = c."version" + 1 FROM (VALUES ${values}) AS v(id, ord) WHERE c."id" = v.id`,
+          );
+          // 齐全性已在锁内校验过，理论上必然是全中；留这条断言是因为"写影响行数 < 提交数"
+          // 只有一种来源——有人绕过结构锁直接改表，此时宁可整单回滚也不要写进半套序号。
+          if (affected !== ids.length) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
+              '分类结构已变化，请刷新后重试',
+            );
           }
           return {
             parentName: parent?.name ?? null,

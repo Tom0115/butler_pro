@@ -69,7 +69,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 **前端（Vue / naive / ProTable）**
-- 137/138 分类树链路两条：虚拟哨兵（全部 0 / 未分类 -1）被当成"失效 id"→ 筛未分类时一改分类就被打回全部；平铺树在前端按 parentId 递归组树无深度上限 → 成环脏数据栈溢出白屏 → 按 id 存在性回退前先跳过哨兵；递归按 `CATEGORY_MAX_LEVEL` 截断 + 服务端结构写用 `pg_advisory_xact_lock` 串行化（防环是 check-then-act，不能只靠 FK）
+- 137/138 分类树链路两条：虚拟哨兵（全部 0 / 未分类 -1）被当成"失效 id"→ 筛未分类时一改分类就被打回全部；平铺树在前端按 parentId 递归组树无深度上限 → 成环脏数据栈溢出白屏 → 按 id 存在性回退前先跳过哨兵；递归按 `CATEGORY_MAX_LEVEL` 截断 + 服务端结构写用 `pg_advisory_xact_lock` 串行化（防环是 check-then-act，不能只靠 FK）；拖拽排序的上限要与"整组齐全性"一起设计（100 上限 × 整组校验 = 同级 >100 的组永远排不了序，现 1000 + 单条 `UPDATE ... FROM (VALUES)`）
 - 136 NButton 在 mousedown 里主动 focus 自己 → 下拉 action 区的「+ 新增」点一下就被 NSelect 当成失焦关菜单（`mousedown.prevent` 拦不住，`el.click()` 还能假阳性通过）→ 按钮加 `:focusable="false"`，验证必须真鼠标
 - 135 keep-alive 页签 + `refetchOnWindowFocus:false` 下，档案改名/合并不会刷新商品/库存列表里的联表列 → 写操作失效前缀要按"谁读了这份数据"列全（本域 + ['product'] + ['inventory']），不是只失效自己那张表
 - 133 GUI 冒烟脚本按「确定」点 naive 确认类按钮恒超时 → Popconfirm 正面默认是**确认**、批量删除对话框才是「删除」→ 先 dump DOM 再写 `getByRole` + `exact`
