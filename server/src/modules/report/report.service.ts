@@ -4,7 +4,7 @@ import { INVENTORY_BIZ_TYPES, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { RangeQuery } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { round2, add, moneyText, qtyText, dec } from '../../common/utils/money.js';
-import { collectDescendantIds } from '../../common/utils/category-descendants.js';
+import { loadCategorySubtreeIds } from '../../common/utils/category-subtree.js';
 import { formatDateTime, formatDate, addDays, beijingDayStart } from '../../common/utils/date.js';
 import {
   buildSalesReport,
@@ -49,9 +49,8 @@ export class ReportService {
     const { tsStart, tsEndExcl } = this.bounds(range);
     let categoryIds: bigint[] | undefined;
     if (categoryId != null) {
-      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
-      // 多级树：连带全部子孙
-      categoryIds = collectDescendantIds(rows, BigInt(categoryId));
+      // 多级树：连带全部子孙。契约保证结果非空（rootId 恒在内），故下方裸拼 IN (...) 不会拼出空列表
+      categoryIds = await loadCategorySubtreeIds(this.prisma, BigInt(categoryId));
     }
 
     const rows = await this.prisma.$queryRaw<Array<{

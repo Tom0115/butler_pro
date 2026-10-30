@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   BRAND_STATUS,
+  CATEGORY_MAX_LEVEL,
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -107,6 +108,13 @@ export class ProductImportService {
       try {
         // 1. 解析分类（路径按 / 分级，≤5 级；空 = 未分类）
         const segs = r.categoryPath.split('/').map((s) => s.trim()).filter(Boolean);
+        // 层级上限与建档同源（CATEGORY_MAX_LEVEL）：超了直接行级报错，别让脏路径
+        // 在 categories 里逐级找下去——文案说"最多 5 级"就必须真的按 5 级判
+        if (segs.length > CATEGORY_MAX_LEVEL) {
+          throw new Error(
+            `分类路径"${r.categoryPath}"共 ${segs.length} 级，最多 ${CATEGORY_MAX_LEVEL} 级`,
+          );
+        }
         let categoryId: bigint | null = null;
         if (segs.length) {
           let parentId: bigint | null = null;

@@ -19,7 +19,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
-import { collectDescendantIds } from '../../../common/utils/category-descendants.js';
+import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { nextOrderNo } from '../../../common/utils/order-no.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { instantDayWindow } from '../../../common/utils/date-window.js';
@@ -141,9 +141,8 @@ export class StocktakeService {
     }
     let categoryIds: bigint[] | undefined;
     if (dto.scope === 'category' && dto.categoryId != null) {
-      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
-      // 多级树：连带全部子孙
-      categoryIds = collectDescendantIds(rows, BigInt(dto.categoryId));
+      // 多级树：连带全部子孙（读一次全量边 + 内存展开，见 loadCategorySubtreeIds）
+      categoryIds = await loadCategorySubtreeIds(this.prisma, BigInt(dto.categoryId));
     }
 
     // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外——计数器行锁会持有到

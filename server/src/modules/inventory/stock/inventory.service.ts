@@ -6,7 +6,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
-import { collectDescendantIds } from '../../../common/utils/category-descendants.js';
+import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { splitKeywords } from '../../../common/utils/search-text.js';
 import { keywordWordSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
 // 跨模块纯函数引用（无 DI 依赖）：库存关键词检索与商品列表共用同一颗排序引擎
@@ -257,9 +257,8 @@ export class InventoryService {
   async stockList(query: StockListQuery) {
     let categoryIds: bigint[] | undefined;
     if (query.categoryId != null) {
-      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
-      // 多级树：连带全部子孙
-      categoryIds = collectDescendantIds(rows, BigInt(query.categoryId));
+      // 多级树：连带全部子孙（读一次全量边 + 内存展开，见 loadCategorySubtreeIds）
+      categoryIds = await loadCategorySubtreeIds(this.prisma, BigInt(query.categoryId));
     }
     // 关键词路径对齐商品列表检索（2026-10-11 用户定稿）：search_text 多词 AND + 词级
     // 相关性排序——名称/编码/规格/品牌/别名/拼音全命中；预警筛选是列间比较（qty vs

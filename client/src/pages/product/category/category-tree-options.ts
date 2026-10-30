@@ -25,8 +25,11 @@ export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[
     if (bucket) bucket.push(n);
     else byParent.set(n.parentId, [n]);
   }
-  const build = (parentId: number | null, depth: number): CategoryTreeOption[] =>
-    (byParent.get(parentId) ?? []).map((n) => {
+  // 深度护栏（2026-10-30）：递归组树没有上限时，一行成环的脏数据就够栈溢出、整页白屏。
+  // 分类最深 5 级，越界即截断（真库有 FK + 服务层防环，这里防的是数据事故与将来放开导入）
+  const build = (parentId: number | null, depth: number): CategoryTreeOption[] => {
+    if (depth > CATEGORY_MAX_LEVEL) return [];
+    return (byParent.get(parentId) ?? []).map((n) => {
       const children = build(n.id, depth + 1);
       return {
         key: n.id,
@@ -37,6 +40,7 @@ export function toCategoryTreeOptions(list: CategoryNode[]): CategoryTreeOption[
         children: children.length ? children : undefined,
       };
     });
+  };
   return [
     {
       key: ALL_CATEGORY,

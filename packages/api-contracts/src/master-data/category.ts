@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
-import { nameField, searchKeyword } from '../core/text-field.js';
+import { nameField } from '../core/text-field.js';
 import { idField, nullableIdField, ID_MAX } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
@@ -12,10 +12,11 @@ import { idField, nullableIdField, ID_MAX } from '../core/number-field.js';
 // 分类树最大深度（1~5 级）：一级=1，最深五级
 export const CATEGORY_MAX_LEVEL = 5;
 
-// 同级拖拽排序单次提交的 id 上限（2026-10-26 zod 收口）。排序是"该父级下全量同级 id
-// 一起发"的整表操作，同级数量本身没有业务上限，数组无 max 就等于允许单请求塞任意长
-// 列表。500 远超一家店的实际同级数量（通常几十个），超出说明数据组织有问题该先分层。
-export const CATEGORY_SORT_IDS_MAX = 500;
+// 同级拖拽排序单次提交的 id 上限（2026-10-26 zod 收口，2026-10-30 500 → 100）。
+// 排序是"该父级下全量同级 id 一起发"的整表操作，数组无 max 就等于允许单请求塞任意长
+// 列表；而按行 update 的批量事务（约 3~9ms/行）在 500 项时已到 1.5~4.5s，贴死 Prisma
+// 交互事务 5s 上限（P2028）。一家店的同级分类通常几十个，100 已是"该先分层"的信号线。
+export const CATEGORY_SORT_IDS_MAX = 100;
 
 // 同级显示排序号：非负整数、不超安全范围（DTO 出参与保存入参共用同一实例）
 const categorySortOrderSchema = z
@@ -43,10 +44,11 @@ export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
 
 // ---------------- 查询 ----------------
 
-// 与 brand/unit 查询同口径：关键字限长 100（master-data-keyword.test.ts 对拍锁一致）
-export const CategoryTreeQuerySchema = z.object({
-  keyword: searchKeyword(100),
-});
+// 分类树无入参（2026-10-30 移除 keyword）：按名过滤会把中间层裁掉——父级不在结果集里，
+// 前端按 parentId 组树时整枝凭空消失，"平铺返回 + 前端组树"与"服务端按名过滤"互斥。
+// 分类量级 <100，面板搜索由前端内存过滤（NTree 的 pattern）承担；保留空对象 body 是为了
+// 维持「POST 一律带 body schema」的协议形态（与 report.dashboard 同款）。
+export const CategoryTreeQuerySchema = z.object({});
 
 export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
 
@@ -54,7 +56,10 @@ export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
 
 export const CategorySaveSchema = z.object({
   name: nameField('分类', 50),
-  parentId: nullableIdField(), // null = 一级分类
+  // null = 一级分类。必须是「可空但必填」（nullable 而非 optional）：本 schema 被
+  // CategoryUpdateSchema 复用，一旦放宽成 optional，编辑时省略 parentId 会被当成
+  // null —— 静默把分类整体移到一级（比 422 难查得多）。要放宽只能另建新建专用 schema。
+  parentId: nullableIdField(),
   // 同级内显示排序；缺省 = 追加同级末位（服务端同级 max+1）
   sortOrder: categorySortOrderSchema.optional(),
 });
@@ -65,14 +70,21 @@ export const CategoryUpdateSchema = CategorySaveSchema.extend({ id: idField() })
 
 export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 
-// 同级拖拽排序：ids = 该父级下排序后的全量同级 id（按新顺序）
-export const CategorySortSchema = z.object({
-  parentId: nullableIdField(),
-  ids: z
-    .array(idField())
-    .min(1, '排序列表不能为空')
-    .max(CATEGORY_SORT_IDS_MAX, `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类`),
-});
+// 同级拖拽排序：ids = 该父级下排序后的全量同级 id（按新顺序）。
+// 2026-10-30 去重：重复 id 会让同一行被 update 两次（sortOrder 停在后一个下标），
+// 且服务端"收到的行数 = 提交数"这项齐全性校验被重复项填满而形同虚设。
+export const CategorySortSchema = z
+  .object({
+    parentId: nullableIdField(),
+    ids: z
+      .array(idField())
+      .min(1, '排序列表不能为空')
+      .max(CATEGORY_SORT_IDS_MAX, `一次最多排序 ${CATEGORY_SORT_IDS_MAX} 个分类`),
+  })
+  .refine((v) => new Set(v.ids).size === v.ids.length, {
+    message: '排序列表存在重复分类',
+    path: ['ids'],
+  });
 
 export type CategorySortDto = z.infer<typeof CategorySortSchema>;
 

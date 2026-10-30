@@ -45,14 +45,21 @@ export function originalSqlState(e: unknown): string | null {
   return null;
 }
 
-// 是否「并发写冲突」：Prisma 码是 P2034/P2010 且（若能取到原始码）原始码属于
-// 死锁/序列化失败。取不到原始码时按「是写冲突」处理——P2034 本就专指写冲突，
-// P2010 里非冲突原因（如 SQL 语法错）本来就该冒到 500，交给它自己冒。
+// 是否「并发写冲突」：Prisma 码是 P2034 或 P2010，且原始码必须属于死锁/序列化失败。
+// 两个码的取证要求不同，因为它们的**语义覆盖范围**不同：
+// - P2034 专指写冲突，取不到原始码时按冲突处理是安全的；
+// - P2010 是 raw 语句的通用失败码（语法错、类型错、结果集反序列化失败都走它），
+//   取不到原始码时必须判 false。实测教训（2026-10-30）：`SELECT pg_advisory_xact_lock()`
+//   返回 void 列，$queryRaw 反序列化失败抛 P2010 且 Code 为 N/A，被当成"写冲突"翻译成
+//   「请稍后重试」，用户重试一百次也不会好——真 bug 被藏成了瞬时冲突。
 export function isConcurrencyConflict(e: unknown): boolean {
-  const isConflictCode =
-    isPrismaKnownError(e, PRISMA_CODES.WRITE_CONFLICT) || isPrismaKnownError(e, PRISMA_CODES.RAW_QUERY);
-  if (!isConflictCode) return false;
   const state = originalSqlState(e);
-  if (state === null) return true;
-  return state === PG_CONFLICT_CODES.DEADLOCK || state === PG_CONFLICT_CODES.SERIALIZATION_FAILURE;
+  const isPgConflict = state === PG_CONFLICT_CODES.DEADLOCK || state === PG_CONFLICT_CODES.SERIALIZATION_FAILURE;
+  if (isPrismaKnownError(e, PRISMA_CODES.WRITE_CONFLICT)) {
+    return state === null || isPgConflict;
+  }
+  if (isPrismaKnownError(e, PRISMA_CODES.RAW_QUERY)) {
+    return isPgConflict;
+  }
+  return false;
 }

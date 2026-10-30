@@ -43,9 +43,11 @@ function onSelect(id: number) {
   emit('update:selected', id);
 }
 
-// 删除/别处改动后若选中项已不存在，回落到"全部"，避免列表停在失效过滤条件上
+// 删除/别处改动后若选中项已不存在，回落到"全部"，避免列表停在失效过滤条件上。
+// 只校验真实分类 id：0（全部）与 -1（未分类）是前端虚拟哨兵、天然不在分类 id 集里，
+// 原判据对它们同样成立——于是"筛选未分类"时任何一次分类写操作都会把筛选静默打回全部。
 watch(tree, (list) => {
-  if (props.selected === ALL_CATEGORY) return;
+  if (props.selected <= ALL_CATEGORY) return;
   if (!flattenCategoryIds(list).includes(props.selected)) {
     emit('update:selected', ALL_CATEGORY);
   }

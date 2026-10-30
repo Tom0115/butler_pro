@@ -69,6 +69,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 **前端（Vue / naive / ProTable）**
+- 137/138 分类树链路两条：虚拟哨兵（全部 0 / 未分类 -1）被当成"失效 id"→ 筛未分类时一改分类就被打回全部；平铺树在前端按 parentId 递归组树无深度上限 → 成环脏数据栈溢出白屏 → 按 id 存在性回退前先跳过哨兵；递归按 `CATEGORY_MAX_LEVEL` 截断 + 服务端结构写用 `pg_advisory_xact_lock` 串行化（防环是 check-then-act，不能只靠 FK）
 - 136 NButton 在 mousedown 里主动 focus 自己 → 下拉 action 区的「+ 新增」点一下就被 NSelect 当成失焦关菜单（`mousedown.prevent` 拦不住，`el.click()` 还能假阳性通过）→ 按钮加 `:focusable="false"`，验证必须真鼠标
 - 135 keep-alive 页签 + `refetchOnWindowFocus:false` 下，档案改名/合并不会刷新商品/库存列表里的联表列 → 写操作失效前缀要按"谁读了这份数据"列全（本域 + ['product'] + ['inventory']），不是只失效自己那张表
 - 133 GUI 冒烟脚本按「确定」点 naive 确认类按钮恒超时 → Popconfirm 正面默认是**确认**、批量删除对话框才是「删除」→ 先 dump DOM 再写 `getByRole` + `exact`
@@ -104,7 +105,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 130 品牌删除幂等化（不存在=success）+ 引用存在预检（`findFirst` 命中即停，不再 count 拼文案）+ version CAS（`deleteMany where id+version`，count=0 再区分「并发已删→幂等」/BRAND_VERSION_CONFLICT）；FK 兜底码按语义 IN_USE（含分类删除）；UI `remove(id, version)` 传 row.version
 - 126 域改名的四种落库副本（DB 权限 jsonb / 日志 module varchar / queryKey 缓存键 / 浏览器 localStorage 里的页签 cacheName）编译器全不管 → 权限码按内容匹配的**替换式**迁移；日志走**纠正性回填迁移**（不让别名兼容层常驻）；页签靠启动期 `reconcileTabRecords` 自愈 + `openTab` 归一签补刷新 cacheName；改完 grep 白名单显式列
 - 125/123 批量写入与锁序：改 N 行前先算「N 取契约上限时事务跑多久」——逐行发 SQL 约 3~9ms/行，`STOCKTAKE_SAVE_MAX=5000` 必撞 Prisma 交互事务默认 5s（P2028）→ 正解 `lockStockRows`（一条 `IN (...) ORDER BY id FOR UPDATE` 锁全量）+ 单条 `UPDATE ... FROM (VALUES)` 写回 + 单条 `INSERT ... VALUES` 写流水，语句数与行数无关；**同类资源锁序全仓一个口径**。判据 `pnpm probe:stocktake`（看边际 ms/行）
-- 124/122/121/120/119/118 可观测性六坑：并发冲突码是 **P2034（ORM）/P2010（raw）**，不映射就落 500「系统繁忙」——可重试错误给 200+业务码；Prisma 7 无 `$poolStats`（须自持 `pg.Pool` + 接 `onPoolError`）；指标与 requestId 必须是 Express 中间件且**排在 `useBodyParser` 之前**（否则 5xx 恒 0、401/403/404 不可见）→ `pnpm probe:metrics` 造故障断言。**空 `catch {}` 把"没实现"伪装成"没问题"**
+- 124/122/121/120/119/118 可观测性六坑：并发冲突码是 **P2034（ORM）/P2010（raw）**，不映射就落 500「系统繁忙」——可重试错误给 200+业务码；Prisma 7 无 `$poolStats`（须自持 `pg.Pool` + 接 `onPoolError`）；指标与 requestId 必须是 Express 中间件且**排在 `useBodyParser` 之前**（否则 5xx 恒 0、401/403/404 不可见）→ `pnpm probe:metrics` 造故障断言。**空 `catch {}` 把"没实现"伪装成"没问题"**；`$queryRaw` 读 `void` 列必炸 P2010，而 P2010 取不到原始码时万不可当并发冲突（真 bug 被翻译成"请稍后重试"），锁/副作用类 SQL 用 `$executeRaw`
 - 109/108 `optional()` 只表示"字段可缺省"不是"可置空" → 可空文本用 `nullableTextField().optional()`（undefined=不改、null=清空，禁 `.default(null)`）；共用原语的错误码按域注入。派生列竞态=事务外读源值+改名只重算"当时已存在"的行 → 读侧 `FOR SHARE` 与写侧 `FOR UPDATE` 互斥；N 行重算用单条 `UPDATE ... FROM (VALUES ...)`，禁 `Promise.all(map(updateMany))`（单连接无并行，撞 5s P2028）
 - 106 「去符号」用替换实现时零宽字符变空格拆词（脏名字搜不到）→ 剥除类规则先于替换类规则执行（normalize 先 stripInvisible 再白名单替换）；"天然免疫"要拿词中间输入实证
 - 104/116 zod 两条：refine 前道失败不短路 → `dec()` 等会抛的判定裸进 refine 会把 VALIDATION_FAILED 炸成 500（catch 兜 false；**zod 4.5.4 的 safeParse 不吞 refine 抛错**，管道另需 try/catch 兜，坑 121）；数组入参只写 `.min(1)` 等于把体量交给 2MB body 与 DB 超时裁决（几千行撞 45s 整单回滚）→ 每个 `z.array` 必须有 `.max()`，走 `ORDER_ITEMS_MAX`/`STOCKTAKE_SAVE_MAX`
@@ -147,7 +148,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 | Tailwind CSS v4 与设计 token（唯一登记表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/tailwind.md |
 | ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，只读文书/mini 表走 display 最小配置） | client/src/components/ui/pro-table/README.md（canonical） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
-| 测试约定与 e2e 护栏 | docs/conventions/testing.md |
+| 测试约定、验收证据标准（什么算"测过了"）与 e2e 护栏 | docs/conventions/testing.md |
 | 前端重构结论 / 抽象层复用入口 / 遗留项（已结项，再动前端结构时先读） | docs/refactor-backlog.md |
 | 部署（compose / 备份 / 打印 / 针打坑） | docs/conventions/deployment.md |
 | 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/money.md（实现层 @butler/money-core） |

@@ -23,8 +23,14 @@ export function useCategoryActions() {
     queryFn: () => masterDataApi.categoryTree({}),
   });
 
+  // 分类改名/删除会改到别处的**联表副本**：库存列表的分类列（['inventory','stock'] 的
+  // categoryName）与商品详情抽屉（['product']）都是服务端联表取值，只失效本域会让它们
+  // 一直陈旧（keep-alive 页签不重挂载 + refetchOnWindowFocus:false，没有路径能触发重拉）。
+  // 坑 135：失效前缀按"谁读了这份数据"列全，不是按"我改了哪张表"。
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ['master-data', 'category'] });
+    void queryClient.invalidateQueries({ queryKey: ['product'] });
+    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
   }
 
   const { mutate: save, isPending: saving } = useMutation({

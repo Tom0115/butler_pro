@@ -10,15 +10,26 @@ import type {
   CategoryNode,
   CategorySaveDto,
   CategorySortDto,
-  CategoryTreeQuery,
   CategoryUpdateDto,
 } from '@butler/api-contracts';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { archiveKeywordWhere } from './master-data-name.js';
+import {
+  categoryDepthOf,
+  categoryInSubtreeOf,
+  categorySubtreeDepthOf,
+  maxSiblingSortOrder,
+} from '../../../common/utils/category-descendants.js';
+
+// 结构写（父子关系）串行化用的咨询锁键：单库内固定值，仅本域使用；改动等于换锁
+const CATEGORY_STRUCTURE_LOCK = 83001n;
+
+// 层级判定所需的行（一次读全，<100 行）
+type CategoryRow = { id: bigint; parentId: bigint | null; name: string; sortOrder: number };
 
 /**
  * 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6）。
@@ -26,6 +37,14 @@ import { archiveKeywordWhere } from './master-data-name.js';
  * + DB 精确部分唯一索引（一级名全局唯一 / 非一级名同父唯一）
  * + LOWER(name) 函数部分唯一索引兜并发大小写变体窗口（规则 B7）。
  * 深度封顶与防环由服务层在建档/移动时强校验；删除保护：有子分类不可删（D2）。
+ *
+ * 2026-10-30 结构调整（一次实测：移动一个分类最多 19 次往返 → 3 次）：
+ * - 层级判定所需的全量 (id, parentId, name, sortOrder) 一次读出，遍历交给
+ *   common/utils/category-descendants 的纯函数（原来 depthOf/subtreeDepthOf/环上溯
+ *   三套逐层循环，各自把 CATEGORY_MAX_LEVEL 当循环上限）；
+ * - 结构写（父子关系变更）在事务里先取一把咨询锁：防环与深度封顶都是"读后写"判定，
+ *   并发反向移动（A→B 与 B→A 同时提交）两边都能通过校验、落库即成环，
+ *   前端组树递归就栈溢出白屏。分类编辑是管理员低频操作，串行化的代价可忽略。
  */
 @Injectable()
 export class MasterDataCategoryService {
@@ -34,54 +53,54 @@ export class MasterDataCategoryService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  // 平铺返回（含 parentId），前端按 parentId 组树
-  async tree(query: CategoryTreeQuery) {
+  // 平铺返回全量（含 parentId），前端按 parentId 组树。
+  // 2026-10-30 移除 keyword：按名过滤会把中间层裁掉（父级不在结果集 → 前端组树时整枝消失），
+  // "平铺返回 + 前端组树"与"服务端按名过滤"互斥；分类 <100，面板搜索走前端内存过滤。
+  async tree(): Promise<{ list: CategoryNode[] }> {
     const all = await this.prisma.category.findMany({
-      // 搜索忽略大小写 + 转义 %/_：与品牌/单位共用 master-data-name.archiveKeywordWhere
-      // （当前 UI 为内存过滤，此参数仅供 API 直调，中文关键字行为不变）
-      where: archiveKeywordWhere(query.keyword),
+      // 不取 createdAt/updatedAt：前端只用 id/parentId/name/sortOrder
+      select: { id: true, parentId: true, name: true, sortOrder: true },
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     });
     return { list: all.map((r) => this.toNode(r)) };
   }
 
   async create(dto: CategorySaveDto, operator: JwtUserPayload, ip: string) {
-    let parentName: string | null = null;
-    if (dto.parentId != null) {
-      const parent = await this.prisma.category.findUnique({
-        where: { id: BigInt(dto.parentId) },
-      });
-      if (!parent) {
-        throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '上级分类不存在');
-      }
-      const parentDepth = await this.depthOf(parent.id);
-      if (parentDepth + 1 > CATEGORY_MAX_LEVEL) {
-        throw new BizException(
-          ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
-          `分类最多 ${CATEGORY_MAX_LEVEL} 级`,
-        );
-      }
-      parentName = parent.name;
-    }
-    await this.assertSiblingNameAvailable(dto.name, dto.parentId);
     const parentId = dto.parentId != null ? BigInt(dto.parentId) : null;
-    // 排序口径与品牌/单位统一：缺省追加同级末位（同级 max+1），不打扰已排好的顺序
-    const maxSort = await this.prisma.category.aggregate({
-      where: { parentId },
-      _max: { sortOrder: true },
-    });
-    const row = await guardDb(
+    const { row, parentName } = await guardDb(
       () =>
-        this.prisma.category.create({
-          data: {
-            name: dto.name,
-            parentId,
-            sortOrder: dto.sortOrder ?? (maxSort._max.sortOrder ?? 0) + 1,
-          },
+        this.withStructureLock(async (tx) => {
+          const rows = await this.loadRows(tx);
+          const parent = parentId != null ? rows.find((r) => r.id === parentId) : undefined;
+          if (parentId != null && !parent) {
+            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '上级分类不存在');
+          }
+          // 文案带"上级已在第几级"：只说"最多 5 级"，用户不知道自己差几层，
+          // 也不知道该换位置还是该拆分支（与 update 的"将到第 X 级"同口径）
+          if (parent) {
+            const parentDepth = categoryDepthOf(rows, parent.id);
+            if (parentDepth + 1 > CATEGORY_MAX_LEVEL) {
+              throw new BizException(
+                ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+                `分类最多 ${CATEGORY_MAX_LEVEL} 级，该上级已在第 ${parentDepth} 级，不能再建子级`,
+              );
+            }
+          }
+          this.assertSiblingNameAvailable(rows, dto.name, parentId);
+          // 排序口径与品牌/单位统一：缺省追加同级末位（同级 max+1），不打扰已排好的顺序。
+          // 显式值允许与同级重号（(parent_id, sort_order) 刻意不建唯一约束）：树按
+          // (sortOrder, id) 兜底排序，下次拖拽会重写全量序号自愈；约束会把整表拖拽退化成逐行改。
+          const sortOrder =
+            dto.sortOrder ?? (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
+          const created = await tx.category.create({
+            data: { name: dto.name, parentId, sortOrder },
+          });
+          return { row: created, parentName: parent?.name ?? null };
         }),
       {
         unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
-        // 并发窗口兜底：上级在校验与写入之间被删（FK Restrict → P2003），不裸抛 500（B7）
+        // DB 兜底（B7）：上级被删时 FK Restrict → P2003，不裸抛 500。应用内 delete 已进同一把
+        // 结构锁，所以"校验后被删"这个窗口在本服务里不存在；这层留给直连 SQL 与其他写入口。
         fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '上级分类不存在' },
         context: 'categoryCreate',
       },
@@ -92,7 +111,9 @@ export class MasterDataCategoryService {
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.CATEGORY_CREATE,
       targetId: row.id,
-      targetDesc: `分类 ${row.name}${dto.parentId != null ? `（上级：${parentName}）` : '（一级）'}`,
+      targetDesc: `分类 ${row.name}${parentId != null ? `（上级：${parentName}）` : '（一级）'}`,
+      // 上级名字会随改名/删除失效，id 才是可复盘的身份（与 update 记 parentIdFrom/To 同口径）
+      detail: { parentId: parentId != null ? Number(parentId) : null, parentName },
       ip,
     });
     return this.toNode(row);
@@ -102,69 +123,60 @@ export class MasterDataCategoryService {
   // （不含 id），控制器却传 CategoryUpdateDto——多出来的 id 被结构化类型"吃掉"，两个来源
   // 长期共存且编译器不报。
   async update(dto: CategoryUpdateDto, operator: JwtUserPayload, ip: string) {
-    const before = await this.prisma.category.findUnique({ where: { id: BigInt(dto.id) } });
-    if (!before) {
-      throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
-    }
-    // 层级变更校验（防自挂/防环/深度封顶）；未变更时不动 parentId
-    const parentChanged =
-      (dto.parentId === null) !== (before.parentId === null) ||
-      (dto.parentId !== null &&
-        before.parentId !== null &&
-        Number(before.parentId) !== dto.parentId);
-    if (parentChanged) {
-      if (dto.parentId != null) {
-        if (Number(before.id) === dto.parentId) {
-          throw new BizException(ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED, '上级分类不能选择自己');
-        }
-        const parent = await this.prisma.category.findUnique({
-          where: { id: BigInt(dto.parentId) },
-        });
-        if (!parent) {
-          throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '上级分类不存在');
-        }
-        // 防环：沿目标上级的祖先链走，出现自己 = 移到了自己的子孙下
-        let cursor: { id: bigint; parentId: bigint | null } | null = parent;
-        for (let i = 0; i < CATEGORY_MAX_LEVEL && cursor; i++) {
-          if (cursor.id === before.id) {
-            throw new BizException(
-              ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
-              '不能移动到自己的子分类下',
-            );
-          }
-          if (cursor.parentId == null) break;
-          cursor = await this.prisma.category.findUnique({
-            where: { id: cursor.parentId },
-          });
-        }
-        // 深度：移动后最深链 = 上级深度 + 1 + 自身子树深度
-        const parentDepth = await this.depthOf(parent.id);
-        const subDepth = await this.subtreeDepthOf(before.id);
-        if (parentDepth + 1 + subDepth > CATEGORY_MAX_LEVEL) {
-          throw new BizException(
-            ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
-            `分类最多 ${CATEGORY_MAX_LEVEL} 级，移动后该分支过深`,
-          );
-        }
-      }
-    }
-    await this.assertSiblingNameAvailable(dto.name, dto.parentId, BigInt(dto.id));
-    const row = await guardDb(
+    const id = BigInt(dto.id);
+    const targetParentId = dto.parentId != null ? BigInt(dto.parentId) : null;
+    const { row, before, parentChanged } = await guardDb(
       () =>
-        this.prisma.category.update({
-          where: { id: BigInt(dto.id) },
-          data: {
-            name: dto.name,
-            sortOrder: dto.sortOrder,
-            ...(parentChanged
-              ? { parentId: dto.parentId != null ? BigInt(dto.parentId) : null }
-              : {}),
-          },
+        this.withStructureLock(async (tx) => {
+          const rows = await this.loadRows(tx);
+          const before = rows.find((r) => r.id === id);
+          if (!before) {
+            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
+          }
+          const parentChanged = before.parentId !== targetParentId;
+          if (parentChanged && targetParentId != null) {
+            const target = rows.find((r) => r.id === targetParentId);
+            if (!target) {
+              throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '上级分类不存在');
+            }
+            // 防环：目标父级在自己或自己的子孙里（自挂是其中特例）
+            if (categoryInSubtreeOf(rows, targetParentId, id)) {
+              throw new BizException(
+                ERR.PRODUCT.CATEGORY_CYCLE,
+                '不能移动到自己或自己的子分类下',
+              );
+            }
+            // 深度：移动后最深链 = 目标父级深度 + 1 + 自身子树深度
+            const movedDepth =
+              categoryDepthOf(rows, targetParentId) + 1 + categorySubtreeDepthOf(rows, id);
+            if (movedDepth > CATEGORY_MAX_LEVEL) {
+              throw new BizException(
+                ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED,
+                `分类最多 ${CATEGORY_MAX_LEVEL} 级，移动后该分支将到第 ${movedDepth} 级`,
+              );
+            }
+          }
+          this.assertSiblingNameAvailable(rows, dto.name, targetParentId, id);
+          // 换父级时旧 sortOrder 是原位置的编号，直接沿用会与新同级撞号（位置由 id 兜底决定，
+          // 用户看到"拖过去却落在中间"）——未显式指定就跟新建同口径，落到新同级末位
+          const sortOrder =
+            dto.sortOrder ??
+            (parentChanged ? (maxSiblingSortOrder(rows, targetParentId) ?? 0) + 1 : undefined);
+          const updated = await tx.category.update({
+            where: { id },
+            data: {
+              name: dto.name,
+              ...(sortOrder != null ? { sortOrder } : {}),
+              ...(parentChanged ? { parentId: targetParentId } : {}),
+            },
+          });
+          return { row: updated, before, parentChanged };
         }),
       {
         unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
         notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
-        // 并发窗口兜底：移动目标上级在校验与写入之间被删（FK Restrict → P2003），不裸抛 500（B7）
+        // DB 兜底（B7）：目标上级被删时 FK Restrict → P2003。应用内 delete 已进同一把结构锁，
+        // 该窗口在本服务里不存在；这层留给直连 SQL 与其他写入口。
         fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '上级分类不存在' },
         context: 'categoryUpdate',
       },
@@ -176,10 +188,17 @@ export class MasterDataCategoryService {
       action: LOG_ACTIONS.CATEGORY_UPDATE,
       targetId: row.id,
       targetDesc: `分类 ${row.name}`,
+      // 换父级要能复盘"从哪移到哪"：只记 parentMoved 的话，问题现场只能靠猜
       detail: {
         before: before.name,
         after: row.name,
-        ...(parentChanged ? { parentMoved: true } : {}),
+        ...(parentChanged
+          ? {
+              parentMoved: true,
+              parentIdFrom: before.parentId != null ? Number(before.parentId) : null,
+              parentIdTo: targetParentId != null ? Number(targetParentId) : null,
+            }
+          : {}),
       },
       ip,
     });
@@ -188,30 +207,36 @@ export class MasterDataCategoryService {
 
   // 同级拖拽排序：ids 为该父级下排序后的全量同级 id，按顺序重写 sortOrder
   async sort(dto: CategorySortDto, operator: JwtUserPayload, ip: string) {
-    const rows = await this.prisma.category.findMany({
-      where: { id: { in: dto.ids.map((n) => BigInt(n)) } },
-      select: { id: true, parentId: true },
-    });
+    const ids = dto.ids.map((n) => BigInt(n));
     const expectedParent = dto.parentId == null ? null : BigInt(dto.parentId);
-    const matches =
-      rows.length === dto.ids.length &&
-      rows.every((r) => (r.parentId == null ? expectedParent === null : r.parentId === expectedParent));
-    if (!matches) {
-      throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类结构已变化，请刷新后重试');
-    }
-    // guardDb 包在整个批量事务外层：内部任一 update 撞 P2025（分类被并发删除）时，
-    // 事务以第一个错误整体失败，在此统一翻译，不裸抛 500
+    const sameParent = (p: bigint | null) => (p == null ? expectedParent === null : p === expectedParent);
+    // 校验与写入放同一事务，且与新建/改名/删除共用同一把结构锁（2026-10-30）：
+    // 此前只有事务、没有锁，新建在锁里算"同级 max+1"、排序在锁外重写位次，两边基于
+    // 不同时刻的账面各自算 → 同级重号（表现为"拖过去落在中间"），且并发新建会让
+    // 齐全性校验莫名失败、提示"请刷新后重试"。分类是低频字典，排序多等几十毫秒
+    // 换"拖一次就一定生效"，符合本域既有的串行化取舍。
     await guardDb(
       () =>
-        this.prisma.$transaction(
-          dto.ids.map((id, i) =>
-            this.prisma.category.update({
-              where: { id: BigInt(id) },
-              data: { sortOrder: i + 1 },
-            }),
-          ),
-        ),
+        this.withStructureLock(async (tx) => {
+          const rows = await tx.category.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, parentId: true },
+          });
+          // 齐全性：① 提交的 id 全部存在且同父级；② 数量与该父级下实际同级数相等
+          // （少发一个同级 = 前端视图过期，未列出的行会与列表项并列 sortOrder）
+          const total = await tx.category.count({ where: { parentId: expectedParent } });
+          if (rows.length !== ids.length || !rows.every((r) => sameParent(r.parentId)) || total !== ids.length) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_NOT_FOUND,
+              '分类结构已变化，请刷新后重试',
+            );
+          }
+          for (const [i, id] of ids.entries()) {
+            await tx.category.update({ where: { id }, data: { sortOrder: i + 1 } });
+          }
+        }),
       {
+        // 事务内撞 P2025（分类被并发删除）→ 整体回滚，在此统一翻译成"刷新后重试"
         notFound: {
           code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
           message: '分类结构已变化，请刷新后重试',
@@ -224,7 +249,8 @@ export class MasterDataCategoryService {
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.CATEGORY_SORT,
-      targetId: expectedParent ?? 0n,
+      // 一级排序没有目标父级，记为 null（原用 0n 顶替，与真实 id 域混在一起）
+      targetId: expectedParent,
       targetDesc: `分类排序（${dto.ids.length} 项）`,
       detail: { parentId: dto.parentId, ids: dto.ids },
       ip,
@@ -232,107 +258,118 @@ export class MasterDataCategoryService {
     return { success: true as const };
   }
 
+  // 删除（2026-10-30 进结构锁）：原先三次检查全在锁外、删除单独一句，与 create/update
+  // 的串行化协议不对称——并发建子分类时删父级撞 FK，会被 fk 映射翻成"有商品挂上了该分类"，
+  // 与真实原因（子分类）错位。进锁后子分类判定是确定的（建/移/删全部排队），FK 只剩
+  // "商品并发引用"一种来源（商品写入不走这把锁），下面那句文案才成立。
   async delete(id: number, operator: JwtUserPayload, ip: string) {
-    // 规则 D2：有子分类不可删（先清子类）；被商品引用不可删（DB 外键 RESTRICT 兜底）
-    const childCount = await this.prisma.category.count({ where: { parentId: BigInt(id) } });
-    if (childCount > 0) {
-      throw new BizException(
-        ERR.PRODUCT.CATEGORY_HAS_CHILDREN,
-        '该分类下存在子分类，请先删除子分类',
-      );
-    }
-    const row = await guardDb(
+    const categoryId = BigInt(id);
+    const { deleted, name } = await guardDb(
       () =>
-        this.prisma.category.delete({ where: { id: BigInt(id) } }),
+        this.withStructureLock(async (tx) => {
+          // 锁内先读一次拿名字（审计用）兼判存在性：不存在即幂等成功——删除是幂等语义，
+          // 重复点/网络重试不该报错（与品牌/单位同口径，坑 130）
+          const before = await tx.category.findUnique({
+            where: { id: categoryId },
+            select: { name: true },
+          });
+          // 未删到行时不写审计，名字无用（用空串让类型保持 string）
+          if (!before) return { deleted: false, name: '' };
+
+          // 规则 D2：有子分类不可删（先清子类）
+          const childCount = await tx.category.count({ where: { parentId: categoryId } });
+          if (childCount > 0) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_HAS_CHILDREN,
+              '该分类下存在子分类，请先删除子分类',
+            );
+          }
+          // 被商品引用不可删（DB 外键 RESTRICT 兜底）。快路径只判"有无引用"（命中即停），
+          // 计数只在被拒时补一次——文案要说清"几个商品在用"，否则用户不知道该改哪些商品
+          const referenced = await tx.product.findFirst({
+            where: { categoryId },
+            select: { id: true },
+          });
+          if (referenced) {
+            const refCount = await tx.product.count({ where: { categoryId } });
+            throw new BizException(
+              ERR.PRODUCT.IN_USE,
+              `该分类已被 ${refCount} 个商品引用，无法删除（可在商品列表按分类筛选查看）`,
+            );
+          }
+          // deleteMany 而非 delete：行已不在时 count=0 → 幂等成功，不抛 P2025
+          const result = await tx.category.deleteMany({ where: { id: categoryId } });
+          return { deleted: result.count > 0, name: before.name };
+        }),
       {
-        notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
-        // 并发窗口兜底：删分类的同时被商品引用（FK RESTRICT）。引用冲突应报 IN_USE，
-        // 不是 NOT_FOUND（此前误映射成 CATEGORY_NOT_FOUND，码与文案不符）
-        fk: { code: ERR.PRODUCT.IN_USE, message: '该分类正在被使用，无法删除' },
+        // 锁内已排除子分类，FK 只剩"商品并发引用"（商品创建/改分类不走这把锁）
+        fk: {
+          code: ERR.PRODUCT.IN_USE,
+          message: '删除瞬间有商品挂上了该分类，本次未删除，请刷新后重试',
+        },
         context: 'categoryDelete',
       },
     );
+    if (!deleted) return { success: true as const };
+
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.CATEGORY_DELETE,
-      targetId: row.id,
-      targetDesc: `分类 ${row.name}`,
+      targetId: categoryId,
+      targetDesc: `分类 ${name}`,
       ip,
     });
     return { success: true as const };
   }
 
-  /** 同父级忽略大小写重名预检（与品牌/单位防线对齐）：预检拦串行场景的大小写变体
-   *  （"PC"/"pc"），并发窗口由 LOWER(name) 唯一索引兜底（B7）。
-   *  2026-10-25 P2 两段式：DB insensitive 快路径 → miss 后拉同父级 nameMatchKey
-   *  归一兜底（存量脏档名带零宽等不可见字符，DB equals 匹配不上）。
-   *  parentId 为目标父级（null = 一级，查全域）；excludeId 供编辑时排除自身 */
-  private async assertSiblingNameAvailable(
-    name: string,
-    parentId: number | null,
-    excludeId?: bigint,
-  ): Promise<void> {
-    const notSelf = excludeId != null ? { id: { not: excludeId } } : {};
-    const dup = await this.prisma.category.findFirst({
-      where: {
-        parentId: parentId != null ? BigInt(parentId) : null,
-        name: { equals: name, mode: 'insensitive' },
-        ...notSelf,
-      },
-      select: { id: true },
+  // 结构写串行化：防环/深度封顶都是"读后写"判定，两边并发各自通过校验就会落成环。
+  // 事务级咨询锁在 commit/rollback 时自动释放，键是固定常量（单库内唯一，仅本域使用）。
+  private async withStructureLock<T>(
+    fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void 列，$queryRaw 会去反序列化
+      // 这一列并抛 P2010「Failed to deserialize column of type 'void'」——而 P2010 会被
+      // guardDb 当并发写冲突翻译成「数据正被其他操作修改」，于是每次建档/改名都假报冲突。
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
+      return fn(tx);
     });
+  }
+
+  // 层级判定所需的全部行（分类 <100）：一次读全，深度/环/同级名/末位序号都在内存算
+  private loadRows(tx: Prisma.TransactionClient): Promise<CategoryRow[]> {
+    return tx.category.findMany({
+      select: { id: true, parentId: true, name: true, sortOrder: true },
+    });
+  }
+
+  // 同父级忽略大小写重名预检（与品牌/单位防线对齐）：预检拦串行场景的大小写变体
+  // （"PC"/"pc"），并发窗口由 LOWER(name) 唯一索引兜底（B7）。
+  // 口径沿用 2026-10-25 的两段式合并成一段：DB insensitive 快路径 + nameMatchKey 归一兜底
+  // （存量脏档名带零宽等不可见字符，DB equals 匹配不上）——两者都在同一批 rows 上做，
+  // 归一化口径严格覆盖大小写，所以只需一次内存比对。
+  // parentId 为目标父级（null = 一级，查全域）；excludeId 供编辑时排除自身
+  private assertSiblingNameAvailable(
+    rows: readonly CategoryRow[],
+    name: string,
+    parentId: bigint | null,
+    excludeId?: bigint,
+  ): void {
+    const key = nameMatchKey(name);
+    const dup = rows.some(
+      (r) =>
+        r.parentId === parentId &&
+        r.id !== excludeId &&
+        nameMatchKey(r.name) === key,
+    );
     if (dup) {
       throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, '同级下已存在同名分类');
     }
-    const siblings = await this.prisma.category.findMany({
-      where: { parentId: parentId != null ? BigInt(parentId) : null, ...notSelf },
-      select: { name: true },
-    });
-    const key = nameMatchKey(name);
-    if (siblings.some((s) => nameMatchKey(s.name) === key)) {
-      throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, '同级下已存在同名分类');
-    }
   }
 
-  // 节点深度（一级 = 1）：沿父链上溯，层级封顶保证循环有限
-  private async depthOf(id: bigint): Promise<number> {
-    let depth = 1;
-    let currentId: bigint | null = id;
-    for (let i = 0; i < CATEGORY_MAX_LEVEL && currentId != null; i++) {
-      const row: { parentId: bigint | null } | null = await this.prisma.category.findUnique({
-        where: { id: currentId },
-        select: { parentId: true },
-      });
-      if (!row || row.parentId == null) return depth;
-      depth += 1;
-      currentId = row.parentId;
-    }
-    return depth;
-  }
-
-  // 子树相对深度（叶子 = 0）：逐层下探，层级封顶保证循环有限
-  private async subtreeDepthOf(id: bigint): Promise<number> {
-    let frontier: bigint[] = [id];
-    let depth = 0;
-    for (let i = 0; i < CATEGORY_MAX_LEVEL && frontier.length; i++) {
-      const children = await this.prisma.category.findMany({
-        where: { parentId: { in: frontier } },
-        select: { id: true },
-      });
-      frontier = children.map((c) => c.id);
-      if (frontier.length) depth += 1;
-    }
-    return depth;
-  }
-
-  private toNode(r: {
-    id: bigint;
-    parentId: bigint | null;
-    name: string;
-    sortOrder: number;
-  }): CategoryNode {
+  private toNode(r: CategoryRow): CategoryNode {
     return {
       id: Number(r.id),
       parentId: r.parentId != null ? Number(r.parentId) : null,

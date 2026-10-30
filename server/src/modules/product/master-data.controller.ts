@@ -240,10 +240,12 @@ export class MasterDataController {
 
   @Post('category/tree')
   @RequirePermissions('product.view')
+  // body 恒为 {}（分类树无入参，2026-10-30 移除 keyword）；保留管道是为了与其余端点同构——
+  // 非对象 body 仍会被拦成 VALIDATION_FAILED，将来加筛选参数也在此接住
   categoryTree(
-    @Body(new ZodValidationPipe(CategoryTreeQuerySchema)) query: CategoryTreeQuery,
-  ) {
-    return this.category.tree(query);
+    @Body(new ZodValidationPipe(CategoryTreeQuerySchema)) _query: CategoryTreeQuery,
+  ): Promise<{ list: CategoryNode[] }> {
+    return this.category.tree();
   }
 
   @Post('category/create')

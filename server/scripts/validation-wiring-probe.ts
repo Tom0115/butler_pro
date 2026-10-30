@@ -59,6 +59,7 @@ const MIN_NESTED = 8;
 // 确实允许空 body 的端点（无法投毒，逐条写理由）
 const EMPTY_BODY_ALLOWED: Readonly<Record<string, string>> = {
   'reportContracts.dashboard': '看板无筛选入参，body 声明为 z.object({}).optional()',
+  'categoryContracts.categoryTree': '分类树无入参（2026-10-30 移除 keyword），body 声明为 z.object({})',
 };
 const MAX_WHITELIST = 10;
 

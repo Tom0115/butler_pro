@@ -203,7 +203,9 @@ function renderSuffix({ option }: { option: TreeOption }) {
     :vertical-rail-style="{ right: '-8px' }"
   >
     <!-- 选中/悬停高亮改画在 .n-tree-node 整行（含缩进）上，铺满面板宽度；
-         naive 默认只画在内层 content 上，故内层置透明；naive 样式未分层，需 ! 压过 -->
+         naive 默认只画在内层 content 上，故内层置透明；naive 样式未分层，需 ! 压过。
+         过滤态（pattern）禁拖：命中的是子集，拖拽重排读的是当前可见同级顺序，
+         在"部分可见"的视图里改顺序会把未显示的同级挤到前面 -->
     <n-tree
       class="[&_.n-tree-node]:relative [&_.n-tree-node]:flex [&_.n-tree-node]:items-center [&_.n-tree-node]:pl-2 [&_.n-tree-node]:rounded-md [&_.n-tree-node]:min-h-[34px] [&_.n-tree-node--selected]:bg-primary-bg! [&_.n-tree-node--selected_.n-tree-node-content]:bg-transparent! [&_.n-tree-node--selected_.n-tree-node-content\_\_text]:text-primary! [&_.n-tree-node--selected_.n-tree-node-content\_\_text]:font-medium! [&_.n-tree-node:not(.n-tree-node--selected):hover]:bg-surface-muted! [&_.n-tree-node:hover_.n-tree-node-content]:bg-transparent! [&_.n-tree-node-content\_\_text]:min-w-0! [&_.n-tree-node-content\_\_text]:whitespace-nowrap! [&_.n-tree-node-content\_\_text]:overflow-hidden! [&_.n-tree-node-content\_\_text]:text-ellipsis!"
       :data="options"
@@ -217,7 +219,7 @@ function renderSuffix({ option }: { option: TreeOption }) {
         class: 'group',
         title: String(option.label),
       })"
-      :draggable="editable"
+      :draggable="editable && !pattern"
       :allow-drop="allowDrop"
       @drop="handleDrop"
       @update:selected-keys="onSelect"

@@ -9,7 +9,7 @@ import type {
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { collectDescendantIds } from '../../../common/utils/category-descendants.js';
+import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
 import { moneyText } from '../../../common/utils/money.js';
@@ -67,8 +67,7 @@ export class ProductQueryService {
     query: Pick<ProductListQuery, 'categoryId' | 'uncategorized'>,
   ): Promise<bigint[] | undefined> {
     if (!query.uncategorized && query.categoryId != null) {
-      const rows = await this.prisma.category.findMany({ select: { id: true, parentId: true } });
-      return collectDescendantIds(rows, BigInt(query.categoryId));
+      return loadCategorySubtreeIds(this.prisma, BigInt(query.categoryId));
     }
     return undefined;
   }

@@ -217,6 +217,20 @@
 
 ## 前端（Vue / naive / ProTable）
 
+**138 递归组树没有深度上限——一行成环的脏数据就把整页栈溢出成白屏（2026-10-30 分类审查）**
+
+- 症状：分类面板与商品表单的分类级联整块空白，控制台 `Maximum call stack size exceeded`；同一时刻 `/product/category/tree` 返回 200、行数正常，肉眼扫数据"没毛病"
+- 根因：服务端 `tree()` 平铺返回，前端按 `parentId` 递归 `build()` 组树（`client/src/pages/product/category/category-tree-options.ts`、`client/src/components/domain/CategoryCascader.vue`），递归既无深度上限也无 visited。正常数据靠 FK + 服务层防环保证无环，但**防环判定本身是 "读后写"**：并发把 A 移到 B 下、同时把 B 移到 A 下，两次校验都通过，落库即环
+- 处置：① 两处递归都按 `CATEGORY_MAX_LEVEL` 截断（越界返回空数组）；② 服务端**四个结构写**（建 / 改父级 / 删 / 排）统一走 `withStructureLock`（`$transaction` + `pg_advisory_xact_lock(83001)`），全部检查与写入都在同一个锁内（删/排原先在锁外：并发建子级时删除撞 FK 被翻译成"有商品引用"，并发排序可写出同号）；③ 服务单测锁住「移到自身 / 移到子孙下 → CATEGORY_CYCLE」；④ `collectDescendantIds` 必须带 `seen`，它是唯一无 visited 的遍历——库里一旦有环（应用写不出，来源是手工 SQL / 历史回填），所有带分类筛选的请求同步死循环，进程假死且无异常日志
+- 教训：**"DB 约束保证数据无环"只在约束是原子的前提下成立**——check-then-act 的防环是应用层规则，必须与写入共锁；而"递归渲染一份外部可改成环的树"永远要有上限，UI 崩成白屏比报一行错难归因十倍
+
+**137 前端虚拟哨兵（全部 0 / 未分类 -1）被当成"失效 id"——筛未分类时一改分类就被打回全部（2026-10-30 分类审查）**
+
+- 症状：商品列表左侧点「未分类」，列表确实只剩未分类商品；此时随便改/新建/删一个分类，筛选静默跳回「全部」、页码复位，用户以为看到的还是未分类
+- 根因：`CategoryPanel.vue` 的 `watch(tree)` 判据是 `!flattenCategoryIds(list).includes(selected)` 才回退「全部」，而 `flattenCategoryIds` 只收真实分类 id——0 与 -1 永远不在里面。watch 的触发源是"树数组身份变化"，而任何分类写操作都会 invalidate 重拉 → 每次都比对失败
+- 处置：判据先排虚拟值（`if (props.selected <= ALL_CATEGORY) return;`，0 与负数都是前端哨兵），再校验真实 id 是否仍存在
+- 教训：前端把虚拟节点编进同一个 id 域（0 = 全部、-1 = 未分类）很省事，但只要下游存在"这个 id 还在不在"的清理逻辑，虚拟值必然被误判——**凡按 id 存在性做清理/回退的逻辑，先显式列出哨兵并跳过**；同时注意 watch 盯的是数组身份，写操作 → invalidate → 新数组 = 每次都触发
+
 **136 NButton 在 mousedown 里主动 focus 自己——下拉 action 区里的「新增」按钮点一下就把菜单关掉（2026-10-30 品牌/单位审查 GUI 实测）**
 
 - 症状：商品表单点单位/品牌下拉底部的「+ 新增」没反应，输入行不出现，下拉直接收起；`setupState` 打点看到 `{adding:false, show:false}`。诡异的是自动化里 `el.click()`（只有 click 没有 mousedown）能正常展开——**手点和脚本两套结果**
@@ -228,7 +242,7 @@
 
 - 症状：品牌页把「小米」改成「小米科技」，toast 正常、品牌列表已更新；切到商品列表页签，`brandName` 列仍是「小米」，强刷浏览器才对
 - 根因：改名后只 `invalidateQueries(['master-data','brand'])`；商品列表 queryKey 前缀是 `['product']`、库存是 `['inventory']`，两者的 brandName/unitName 是服务端联表取值 → 缓存原样返回旧名。而列表页在 `keep-alive` 里不重挂载、`query-client.ts` 又设了 `refetchOnWindowFocus: false`，没有任何路径能触发重拉
-- 处置：档案域的写操作统一走 `refreshDomain()`（`MasterDataPage.vue`）与 `refreshList()`（`Brand.vue`）：本域前缀 + `['product']` + `['inventory']` 一起失效。判据是「改完名切回商品列表页签，不刷新即见新名」
+- 处置：档案域的写操作统一走 `refreshDomain()`（`MasterDataPage.vue`）与 `refreshList()`（`Brand.vue`）：本域前缀 + `['product']` + `['inventory']` 一起失效。判据是「改完名切回商品列表页签，不刷新即见新名」。分类同理（2026-10-30 补）：改名影响库存列表的分类列与商品详情抽屉，`use-category-actions.ts` 的 `invalidate()` 已同时失效 `['product']` 与 `['inventory']`
 - 教训：**失效前缀要按"谁读了这份数据"列全，不是按"我改了哪张表"**——联表列是最容易漏的读方；keep-alive + 关闭焦点重取 = 漏一个前缀就等于永久陈旧
 
 **133 GUI 冒烟脚本按「确定」点 naive 的确认类按钮恒超时——Popconfirm 正面文案是「确认」、批量删除对话框是「删除」（2026-10-29 分页冒烟）**
@@ -529,6 +543,13 @@
 
 
 ## 后端与工程
+
+**139 `$queryRaw` 读 void 列失败报 P2010，被当成并发写冲突翻译成「请稍后重试」——新增/改名分类每次都假报冲突（2026-10-30 分类 tree 整改当天自伤）**
+
+- 症状：分类新增/改名 100% 失败，提示「数据正被其他操作修改，请稍后重试」，重试多少次都一样；`tsc`/单测/`probe:validation` 全绿（它们都不碰这条 SQL）。日志只有一行 `[guardDb:categoryUpdate] 并发写冲突: ... Failed to deserialize column of type 'void'`——如果没有这行 warn，就只剩一句「稍后重试」，会让人去查锁、查事务隔离级别
+- 根因：结构写串行化用 `SELECT pg_advisory_xact_lock(${key})` 取咨询锁，该函数返回 `void` 列，`$queryRaw` 会去反序列化结果集并抛 `P2010`（`Code: N/A`，取不到 SQLSTATE）。而 `isConcurrencyConflict()` 对「P2010 + 取不到原始码」判 true → guardDb 翻译成 DATA_CONFLICT。两处叠加：**Prisma 不能读 void 列** × **P2010 是 raw 通用失败码**，把编译期的低级错误伪装成可重试的瞬时冲突
+- 处置：锁语句改 `$executeRaw`（只取受影响行数，不做列反序列化；同一把锁语义不变）；`isConcurrencyConflict()` 收紧为「P2034 且原始码缺失 → 冲突；P2010 必须拿到 40P01/40001 才算冲突，取不到就让它冒 500」。判据：真库冒烟 create/update/移动/自挂/删除全通过（顺带验证 `sortOrder = 目标父级 max+1`、`PRODUCT_CATEGORY_CYCLE`、删除幂等）；`prisma-codes.test.ts` 补 `P2010 取不到原始码 → false`
+- 教训：① **拿不到值的函数调用不要走 `$queryRaw`**——`void`、`Unsupported` 类型列都是同一个雷，只想要副作用就用 `$executeRaw`；② **错误翻译器的兜底不能宽于证据**：`P2010` 覆盖语法错/类型错/反序列化失败，用「通用码 + 无原始码」当冲突等于把真 bug 藏起来，而真死锁一定带 40P01/40001；③ 单测和契约探针覆盖不到「SQL 能不能跑」——涉及 raw SQL 的改动，必须拿真库跑一次主路径（本次是桩测全绿、真库一击即穿）
 
 **134 批量删除的 deleted 与审计用「删除前查到的行」而不是 deleteMany 的 count → 并发双删各报 N（2026-10-29 unitBatchDelete 体检）**
 

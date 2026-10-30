@@ -1,0 +1,535 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { CATEGORY_MAX_LEVEL, ERR } from '@butler/api-contracts';
+import { MasterDataCategoryService } from './master-data-category.service.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { OperationLogService } from '../../system/operation-log.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+
+/**
+ * 分类服务单测（桩式，不连库）：全仓唯一带「成环 / 深度封顶 / 祖先链」的模块，
+ * 这几条不变量靠 GUI 手点验不出来（要造 5 级链、要并发反向移动）。
+ *
+ * 九个不变量：
+ * 1. 建档深度封顶：第 6 级拒、第 5 级过；
+ * 2. 移动深度封顶：移动后最深链 > 5 拒（按"目标父级深度 + 1 + 自身子树深度"算）；
+ * 3. 防环：移动到自身或自己的子孙下一律 CATEGORY_CYCLE（不是 LEVEL_EXCEEDED）；
+ * 4. 同级重名：忽略大小写与不可见字符归一（"PC"/"pc"）；异父同名放行；
+ * 5. 换父级未显式给 sortOrder 时落到目标同级末位（max+1），不换父级不写该字段；
+ * 6. 删除：有子级 → HAS_CHILDREN；被商品引用 → IN_USE 且文案带引用数；
+ *    不存在 / 并发已删 → 幂等成功且不写审计；
+ * 7. 结构锁协议（P1-1/P1-2，2026-10-30）：删除、排序、新建的**全部**检查/写入都发生在
+ *    `pg_advisory_xact_lock` 之后（此前删除全在锁外、排序连事务外的锁都没有）；
+ *    新建这条尤其重要——锁若晚于 loadRows，同级 max+1 与重名预检都会读到旧快照；
+ * 8. 锁内之后 FK 只剩"商品并发引用"一种来源，删除撞 FK 的文案才成立。
+ * 9. 建档审计可复盘：targetDesc 区分一级/子级，detail 记 parentId + parentName
+ *    （父级改名的场景只能靠 id 定位，名字会失效）。
+ */
+
+function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError(`测试错误 ${code}`, {
+    code,
+    clientVersion: 'test',
+  });
+}
+
+type CategoryRow = { id: bigint; parentId: bigint | null; name: string; sortOrder: number };
+type LogEntry = Record<string, unknown>;
+
+function row(id: number, parentId: number | null, name?: string, sortOrder?: number): CategoryRow {
+  return {
+    id: BigInt(id),
+    parentId: parentId == null ? null : BigInt(parentId),
+    name: name ?? `C${id}`,
+    sortOrder: sortOrder ?? id,
+  };
+}
+
+/** 1←2←3←4←5：1 为一级，5 为五级（depth(5) = 5） */
+const CHAIN: CategoryRow[] = [
+  row(1, null),
+  row(2, 1),
+  row(3, 2),
+  row(4, 3),
+  row(5, 4),
+];
+
+function stubService(opts: {
+  rows?: CategoryRow[];
+  referenced?: boolean;
+  refCount?: number;
+  deleteCount?: number;
+  deleteThrows?: unknown;
+  updateThrows?: unknown;
+  createThrows?: unknown;
+  logs?: LogEntry[];
+  captured?: {
+    create?: Record<string, unknown>;
+    update?: Record<string, unknown>;
+    treeSelect?: Record<string, unknown>;
+    sortOrders?: { id: bigint; sortOrder: number }[];
+  };
+}) {
+  const rows = opts.rows ?? [];
+  const logs = opts.logs ?? [];
+  // 结构锁取证：$executeRaw 只应由 withStructureLock 调用（每次结构写恰好一次），
+  // 且锁内操作必须发生在它之后——用来断言"检查与写入不再各自为政"（P1-1/P1-2）。
+  const state = { lockCalls: 0, locked: false, ops: [] as { op: string; locked: boolean }[] };
+  const mark = (op: string) => {
+    state.ops.push({ op, locked: state.locked });
+  };
+  const prisma = {
+    $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
+    // 结构写开头的咨询锁：桩里只认「有这句、不解析结果」（真库上 void 列不能被 $queryRaw 读，见坑 139）
+    $executeRaw: async () => {
+      state.lockCalls += 1;
+      state.locked = true;
+      return 1;
+    },
+    category: {
+      findMany: async (args?: { where?: { id?: { in?: bigint[] } }; select?: Record<string, unknown> }) => {
+        mark('category.findMany');
+        if (args?.select && !args.where && opts.captured) opts.captured.treeSelect = args.select;
+        const inIds = args?.where?.id?.in;
+        const picked = inIds ? rows.filter((r) => inIds.includes(r.id)) : rows;
+        return picked.map((r) => ({ ...r }));
+      },
+      findUnique: async (args?: { where?: { id?: bigint } }) => {
+        mark('category.findUnique');
+        const hit = rows.find((r) => r.id === args?.where?.id);
+        return hit ? { ...hit } : null;
+      },
+      count: async (args?: { where?: { parentId?: bigint | null } }) => {
+        mark('category.count');
+        return rows.filter((r) => r.parentId === (args?.where?.parentId ?? null)).length;
+      },
+      create: async (args: { data: Record<string, unknown> }) => {
+        mark('category.create');
+        if (opts.createThrows) throw opts.createThrows;
+        if (opts.captured) opts.captured.create = args.data;
+        return {
+          id: 990n,
+          parentId: args.data.parentId as bigint | null,
+          name: args.data.name as string,
+          sortOrder: args.data.sortOrder as number,
+        };
+      },
+      update: async (args: { where: { id: bigint }; data: Record<string, unknown> }) => {
+        mark('category.update');
+        if (opts.updateThrows) throw opts.updateThrows;
+        if (opts.captured?.sortOrders && args.data.sortOrder != null) {
+          opts.captured.sortOrders.push({
+            id: args.where.id,
+            sortOrder: args.data.sortOrder as number,
+          });
+        }
+        if (opts.captured) opts.captured.update = args.data;
+        const cur = rows.find((r) => r.id === args.where.id);
+        return {
+          id: args.where.id,
+          parentId: (args.data.parentId as bigint | null | undefined) ?? cur?.parentId ?? null,
+          name: (args.data.name as string | undefined) ?? cur?.name ?? '',
+          sortOrder: (args.data.sortOrder as number | undefined) ?? cur?.sortOrder ?? 0,
+        };
+      },
+      deleteMany: async () => {
+        mark('category.deleteMany');
+        if (opts.deleteThrows) throw opts.deleteThrows;
+        return { count: opts.deleteCount ?? 1 };
+      },
+    },
+    product: {
+      findFirst: async () => {
+        mark('product.findFirst');
+        return opts.referenced ? { id: 7n } : null;
+      },
+      count: async () => {
+        mark('product.count');
+        return opts.refCount ?? 0;
+      },
+    },
+  };
+  const opLog = {
+    log: async (entry: LogEntry) => {
+      logs.push(entry);
+    },
+  };
+  const service = new MasterDataCategoryService(
+    prisma as unknown as PrismaService,
+    opLog as unknown as OperationLogService,
+  );
+  return { service, logs, state };
+}
+
+const operator = { sub: '1', username: 'tester' } as never;
+const IP = '127.0.0.1';
+
+const isBizError = (code: string, pattern?: RegExp) => (e: unknown) =>
+  e instanceof BizException &&
+  e.bizCode === code &&
+  (pattern === undefined || pattern.test(e.bizMessage));
+
+describe('category create', () => {
+  it('第 6 级拒（父级深度 5 + 1 > 上限），文案带"上级已在第 5 级"', async () => {
+    const { service } = stubService({ rows: CHAIN });
+    await assert.rejects(
+      () => service.create({ name: '插座', parentId: 5 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED, /该上级已在第 5 级，不能再建子级/),
+    );
+  });
+
+  it('第 5 级过，且缺省 sortOrder = 同级末位 + 1', async () => {
+    const captured: { create?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows: CHAIN, captured });
+    await service.create({ name: '插座', parentId: 4 }, operator, IP);
+    assert.equal(captured.create?.parentId, 4n);
+    // 4 的子级已有 5（sortOrder = 5），新建落到 6
+    assert.equal(captured.create?.sortOrder, 6);
+  });
+
+  it('父级不存在 → CATEGORY_NOT_FOUND', async () => {
+    const { service } = stubService({ rows: CHAIN });
+    await assert.rejects(
+      () => service.create({ name: '插座', parentId: 404 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
+    );
+  });
+
+  // 下面三条是 2026-10-30 复审补的守卫：锁顺序、DB 侧映射、显式 sortOrder 的
+  // `??`/`||` 分界——它们任一被改动都不影响业务"看起来能跑"，只影响并发正确性。
+  it('读取与写入全部发生在结构锁之后（锁顺序是正确性前提，不是装饰）', async () => {
+    const { service, state } = stubService({ rows: CHAIN });
+    await service.create({ name: '插座', parentId: 4 }, operator, IP);
+    assert.equal(state.lockCalls, 1);
+    assert.deepEqual(state.ops[0], { op: 'category.findMany', locked: true });
+    assert.deepEqual(
+      state.ops.filter((o) => !o.locked),
+      [],
+      '任何一次读写跑在锁外都会让"同级 max+1 / 重名预检"失效',
+    );
+  });
+
+  it('显式 sortOrder = 0 原样落库（0 是合法序号，不能被 || 或 ?? 逻辑吞掉）', async () => {
+    const captured: { create?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows: CHAIN, captured });
+    await service.create({ name: '插座', parentId: 4, sortOrder: 0 }, operator, IP);
+    assert.equal(captured.create?.sortOrder, 0);
+  });
+
+  it('显式 sortOrder 不被"同级末位"覆盖', async () => {
+    const captured: { create?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows: CHAIN, captured });
+    await service.create({ name: '插座', parentId: 4, sortOrder: 42 }, operator, IP);
+    assert.equal(captured.create?.sortOrder, 42);
+  });
+
+  it('DB 唯一索引兜底（P2002）→ NAME_DUPLICATED，不裸抛 500', async () => {
+    const { service } = stubService({ rows: CHAIN, createThrows: prismaError('P2002') });
+    await assert.rejects(
+      () => service.create({ name: '插座', parentId: 4 }, operator, IP),
+      isBizError(ERR.PRODUCT.NAME_DUPLICATED, /同级下已存在同名分类/),
+    );
+  });
+
+  it('上级被并发删除（P2003）→ CATEGORY_NOT_FOUND，不裸抛 500', async () => {
+    const { service } = stubService({ rows: CHAIN, createThrows: prismaError('P2003') });
+    await assert.rejects(
+      () => service.create({ name: '插座', parentId: 4 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /上级分类不存在/),
+    );
+  });
+
+  it('一级建档：审计带「（一级）」，detail 的 parentId/parentName 均为 null', async () => {
+    const logs: LogEntry[] = [];
+    const { service } = stubService({ rows: [row(1, null, '家电')], logs });
+    await service.create({ name: '五金', parentId: null }, operator, IP);
+    assert.equal(logs[0]?.targetDesc, '分类 五金（一级）');
+    assert.deepEqual(logs[0]?.detail, { parentId: null, parentName: null });
+  });
+
+  it('子级建档：审计带上级名，detail 记 parentId（父级改名后名字会失效）', async () => {
+    const logs: LogEntry[] = [];
+    const { service } = stubService({ rows: [row(1, null, '家电')], logs });
+    await service.create({ name: '插座', parentId: 1 }, operator, IP);
+    assert.equal(logs[0]?.targetDesc, '分类 插座（上级：家电）');
+    assert.deepEqual(logs[0]?.detail, { parentId: 1, parentName: '家电' });
+  });
+});
+
+describe('category update 防环与深度', () => {
+  it('移动到自身 → CATEGORY_CYCLE（不是 LEVEL_EXCEEDED）', async () => {
+    const { service } = stubService({ rows: CHAIN });
+    await assert.rejects(
+      () => service.update({ id: 3, name: 'C3', parentId: 3 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_CYCLE),
+    );
+  });
+
+  it('移动到自己的子孙下 → CATEGORY_CYCLE', async () => {
+    const { service } = stubService({ rows: CHAIN });
+    await assert.rejects(
+      () => service.update({ id: 2, name: 'C2', parentId: 4 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_CYCLE),
+    );
+  });
+
+  it('移动后分支过深 → LEVEL_EXCEEDED（目标父级深度 5 + 自身 1 + 子树 1 = 7）', async () => {
+    // 用独立支线（6←7）避开防环：CHAIN 里的 4/5 是 2 的子孙，拿它们当目标父级会先命中 CYCLE
+    const rows = [...CHAIN, row(6, null), row(7, 6)];
+    const { service } = stubService({ rows });
+    await assert.rejects(
+      () => service.update({ id: 6, name: 'C6', parentId: 5 }, operator, IP),
+      // 文案带"将到第 7 级"：只说"过深"，用户不知道该少走几层
+      isBizError(ERR.PRODUCT.CATEGORY_LEVEL_EXCEEDED, /移动后该分支将到第 7 级/),
+    );
+  });
+
+  it('刚好 5 级放行（同级移动：4 挂到 2 下，2 深度 2 + 1 + 1 = 4）', async () => {
+    const { service } = stubService({ rows: CHAIN });
+    const node = await service.update({ id: 4, name: 'C4', parentId: 2 }, operator, IP);
+    assert.equal(node.parentId, 2);
+  });
+
+  it('移动换了父级且未给 sortOrder → 落到目标同级末位（max+1）', async () => {
+    const rows = [row(1, null), row(2, null), row(3, 2, 'A', 1), row(4, 2, 'B', 7), row(5, null, 'C', 1)];
+    const captured: { update?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows, captured });
+    await service.update({ id: 5, name: 'C', parentId: 2 }, operator, IP);
+    assert.equal(captured.update?.parentId, 2n);
+    assert.equal(captured.update?.sortOrder, 8);
+  });
+
+  it('移动但显式给了 sortOrder → 用它，不被末位覆盖', async () => {
+    const rows = [row(1, null), row(2, null), row(3, 2, 'A', 5), row(5, null, 'C', 1)];
+    const captured: { update?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows, captured });
+    await service.update({ id: 5, name: 'C', parentId: 2, sortOrder: 2 }, operator, IP);
+    assert.equal(captured.update?.sortOrder, 2);
+  });
+
+  it('只改名（父级未变）→ 不写 parentId/sortOrder，避免顺手挪位', async () => {
+    const rows = [row(1, null), row(2, 1, 'A', 3)];
+    const captured: { update?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows, captured });
+    await service.update({ id: 2, name: 'A2', parentId: 1 }, operator, IP);
+    assert.deepEqual(captured.update, { name: 'A2' });
+  });
+
+  it('换父级写审计带 from/to，便于复盘', async () => {
+    const rows = [row(1, null), row(2, null), row(3, 2, 'A', 1)];
+    const logs: LogEntry[] = [];
+    const { service } = stubService({ rows, logs });
+    await service.update({ id: 3, name: 'A', parentId: 1 }, operator, IP);
+    assert.deepEqual(logs[0].detail, {
+      before: 'A',
+      after: 'A',
+      parentMoved: true,
+      parentIdFrom: 2,
+      parentIdTo: 1,
+    });
+  });
+});
+
+describe('category 同级重名', () => {
+  it('同父级大小写变体拒绝（PC / pc）', async () => {
+    const rows = [row(1, null, 'PC')];
+    const { service } = stubService({ rows });
+    await assert.rejects(
+      () => service.create({ name: 'pc', parentId: null }, operator, IP),
+      isBizError(ERR.PRODUCT.NAME_DUPLICATED),
+    );
+  });
+
+  it('归一后同名（带零宽字符）也拒绝', async () => {
+    const rows = [row(1, null, '空调')];
+    const { service } = stubService({ rows });
+    await assert.rejects(
+      () => service.create({ name: '空\u200b调', parentId: null }, operator, IP),
+      isBizError(ERR.PRODUCT.NAME_DUPLICATED),
+    );
+  });
+
+  it('异父同名放行', async () => {
+    const rows = [row(1, null, '家电'), row(2, 1, '开关'), row(3, null, '五金')];
+    const { service } = stubService({ rows });
+    const node = await service.create({ name: '开关', parentId: 3 }, operator, IP);
+    assert.equal(node.name, '开关');
+  });
+});
+
+describe('category delete', () => {
+  it('不存在 → 幂等成功，不写审计', async () => {
+    const logs: LogEntry[] = [];
+    const { service } = stubService({ rows: [], logs });
+    assert.deepEqual(await service.delete(404, operator, IP), { success: true });
+    assert.equal(logs.length, 0);
+  });
+
+  it('有子分类 → HAS_CHILDREN', async () => {
+    const { service } = stubService({ rows: [row(1, null), row(2, 1)] });
+    await assert.rejects(
+      () => service.delete(1, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_HAS_CHILDREN),
+    );
+  });
+
+  it('被商品引用 → IN_USE，文案带引用数并指向商品列表', async () => {
+    const { service } = stubService({ rows: [row(1, null, '家电')], referenced: true, refCount: 3 });
+    await assert.rejects(
+      () => service.delete(1, operator, IP),
+      isBizError(ERR.PRODUCT.IN_USE, /已被 3 个商品引用.*商品列表/),
+    );
+  });
+
+  it('并发窗口内已被删（count=0）→ 幂等成功', async () => {
+    const { service } = stubService({ rows: [row(1, null)], deleteCount: 0 });
+    assert.deepEqual(await service.delete(1, operator, IP), { success: true });
+  });
+
+  it('成功删除写审计，名字取删除前（行已不在，事后查不到）', async () => {
+    const logs: LogEntry[] = [];
+    const { service } = stubService({ rows: [row(1, null, '家电')], logs });
+    assert.deepEqual(await service.delete(1, operator, IP), { success: true });
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].targetDesc, '分类 家电');
+  });
+});
+
+describe('category tree', () => {
+  it('平铺返回且只取 4 个业务列（不查 createdAt/updatedAt）', async () => {
+    const captured: { treeSelect?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows: CHAIN, captured });
+    const tree = await service.tree();
+    assert.deepEqual(captured.treeSelect, {
+      id: true,
+      parentId: true,
+      name: true,
+      sortOrder: true,
+    });
+    assert.equal(tree.list.length, CHAIN.length);
+    assert.equal(tree.list[0].parentId, null);
+    assert.equal(tree.list[4].parentId, 4);
+  });
+
+  it('层级上限常量与前端/服务端同一来源', () => {
+    assert.equal(CATEGORY_MAX_LEVEL, 5);
+  });
+});
+
+describe('category delete 结构锁（P1-1）', () => {
+  it('检查与删除全部发生在锁内（$executeRaw 之后）', async () => {
+    const { service, state } = stubService({ rows: [row(1, null, '家电')] });
+    assert.deepEqual(await service.delete(1, operator, IP), { success: true });
+    assert.equal(state.lockCalls, 1, '每次删除恰好取一次结构锁');
+    const outside = state.ops.filter((o) => !o.locked).map((o) => o.op);
+    assert.deepEqual(outside, [], `锁外执行了：${outside.join(',')}`);
+  });
+
+  it('不存在 → 只为幂等判定取一次锁，不查子级/商品、不执行删除', async () => {
+    const { service, state } = stubService({ rows: [] });
+    assert.deepEqual(await service.delete(404, operator, IP), { success: true });
+    assert.equal(state.lockCalls, 1);
+    assert.deepEqual(
+      state.ops.map((o) => o.op),
+      ['category.findUnique'],
+    );
+  });
+
+  it('并发建子分类（锁内可见子级）→ HAS_CHILDREN，不再落到 FK 的"有商品"文案', async () => {
+    const { service, state } = stubService({
+      rows: [row(1, null, '五金'), row(2, 1, '螺丝')],
+    });
+    await assert.rejects(
+      () => service.delete(1, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_HAS_CHILDREN),
+    );
+    // 命中即停：有子级时不必再查商品，更不该走到删除
+    assert.equal(state.ops.some((o) => o.op === 'product.findFirst'), false);
+    assert.equal(state.ops.some((o) => o.op === 'category.deleteMany'), false);
+  });
+
+  it('并发商品引用撞 FK → IN_USE「删除瞬间有商品挂上了该分类」', async () => {
+    const { service } = stubService({
+      rows: [row(1, null, '家电')],
+      deleteThrows: prismaError('P2003'),
+    });
+    await assert.rejects(
+      () => service.delete(1, operator, IP),
+      isBizError(ERR.PRODUCT.IN_USE, /删除瞬间有商品挂上了该分类/),
+    );
+  });
+
+  it('被商品引用被拒时只补一次 count，文案带引用数', async () => {
+    const { service, state } = stubService({
+      rows: [row(1, null, '家电')],
+      referenced: true,
+      refCount: 2,
+    });
+    await assert.rejects(
+      () => service.delete(1, operator, IP),
+      isBizError(ERR.PRODUCT.IN_USE, /已被 2 个商品引用/),
+    );
+    assert.equal(state.ops.filter((o) => o.op === 'product.count').length, 1);
+  });
+});
+
+describe('category sort 结构锁（P1-2）', () => {
+  it('排序全程在锁内：按提交顺序重写 1..n（一级）', async () => {
+    const rows = [row(1, null, 'A'), row(2, null, 'B'), row(3, null, 'C')];
+    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
+    const { service, state } = stubService({ rows, captured });
+    await service.sort({ parentId: null, ids: [3, 1, 2] }, operator, IP);
+    assert.equal(state.lockCalls, 1);
+    const outside = state.ops.filter((o) => !o.locked).map((o) => o.op);
+    assert.deepEqual(outside, [], `锁外执行了：${outside.join(',')}`);
+    assert.deepEqual(captured.sortOrders, [
+      { id: 3n, sortOrder: 1 },
+      { id: 1n, sortOrder: 2 },
+      { id: 2n, sortOrder: 3 },
+    ]);
+  });
+
+  it('二级分类排序走同一把锁（parentId 非 null，与新建的 max+1 口径对齐）', async () => {
+    const rows = [row(1, null, 'A'), row(2, 1, 'A1', 1), row(3, 1, 'A2', 2)];
+    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
+    const { service, state } = stubService({ rows, captured });
+    await service.sort({ parentId: 1, ids: [3, 2] }, operator, IP);
+    assert.equal(state.lockCalls, 1);
+    assert.deepEqual(captured.sortOrders, [
+      { id: 3n, sortOrder: 1 },
+      { id: 2n, sortOrder: 2 },
+    ]);
+  });
+
+  it('少发一个同级（前端视图过期）→ 刷新提示，且一个 sortOrder 都不写', async () => {
+    const rows = [row(1, null), row(2, null), row(3, null)];
+    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
+    const { service } = stubService({ rows, captured });
+    await assert.rejects(
+      () => service.sort({ parentId: null, ids: [1, 2] }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类结构已变化/),
+    );
+    assert.equal(captured.sortOrders?.length, 0);
+  });
+
+  it('混入异父级的 id → 刷新提示（不按提交顺序落库）', async () => {
+    const rows = [row(1, null), row(2, null), row(3, 1)];
+    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
+    const { service } = stubService({ rows, captured });
+    await assert.rejects(
+      () => service.sort({ parentId: null, ids: [1, 3] }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类结构已变化/),
+    );
+    assert.equal(captured.sortOrders?.length, 0);
+  });
+
+  it('事务内撞 P2025（分类被并发删除）→ 统一翻译成"刷新后重试"', async () => {
+    const rows = [row(1, null), row(2, null)];
+    const { service } = stubService({ rows, updateThrows: prismaError('P2025') });
+    await assert.rejects(
+      () => service.sort({ parentId: null, ids: [2, 1] }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类结构已变化/),
+    );
+  });
+});

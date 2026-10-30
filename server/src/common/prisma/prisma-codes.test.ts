@@ -115,6 +115,11 @@ describe('isConcurrencyConflict', () => {
     assert.equal(isConcurrencyConflict(e), false);
   });
 
+  it('P2010 取不到原始码 → false（raw 通用码，别把真 bug 翻译成"请稍后重试"）', () => {
+    // 实测成因（2026-10-30）：$queryRaw 反序列化 void 列失败 → P2010 且 Code 为 N/A
+    assert.equal(isConcurrencyConflict(prismaError('P2010', {})), false);
+  });
+
   it('其他 Prisma 码 / 普通错误 → false', () => {
     assert.equal(isConcurrencyConflict(prismaError('P2002')), false);
     assert.equal(isConcurrencyConflict(prismaError('P2025')), false);
