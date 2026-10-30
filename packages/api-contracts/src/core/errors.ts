@@ -80,6 +80,10 @@ export const ERR = {
     // 分类乐观锁冲突（2026-10-30，与 BRAND/UNIT_VERSION_CONFLICT 同构）：改名/移动带
     // version，陈旧即拒——不拒的话后保存者会把前者的改名静默覆盖（编辑弹窗拿的是旧快照）
     CATEGORY_VERSION_CONFLICT: 'PRODUCT_CATEGORY_VERSION_CONFLICT',
+    // 分类排序时"结构已变化"（2026-10-30）：三种来源（少发同级 / 混入异父 id / 行被并发删除）
+    // 此前一律复用 CATEGORY_NOT_FOUND，日志与监控会把"前端视图过期"计成"分类不存在"。
+    // 分开后仍是可重试语义（200 + 中文提示），客户端处置不变，但排障能一眼看出是哪一类。
+    CATEGORY_STRUCTURE_CHANGED: 'PRODUCT_CATEGORY_STRUCTURE_CHANGED',
   },
   STOCK: {
     INSUFFICIENT: 'STOCK_INSUFFICIENT',

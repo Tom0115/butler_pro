@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATEGORY_MAX_LEVEL, ERR } from '@butler/api-contracts';
+import { CATEGORY_MAX_LEVEL, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { MasterDataCategoryService } from './master-data-category.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
@@ -11,7 +11,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
  * 分类服务单测（桩式，不连库）：全仓唯一带「成环 / 深度封顶 / 祖先链」的模块，
  * 这几条不变量靠 GUI 手点验不出来（要造 5 级链、要并发反向移动）。
  *
- * 十个不变量：
+ * 十一个不变量：
  * 1. 建档深度封顶：第 6 级拒、第 5 级过；
  * 2. 移动深度封顶：移动后最深链 > 5 拒（按"目标父级深度 + 1 + 自身子树深度"算）；
  * 3. 防环：移动到自身或自己的子孙下一律 CATEGORY_CYCLE（不是 LEVEL_EXCEEDED）；
@@ -29,6 +29,11 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
  *    写入走 `updateManyAndReturn`（where 带 version，data 里 version 自增）；
  *    无变化（name/parentId/sortOrder 三件都没动）不落库、不写审计；审计记 nameFrom/To、
  *    换父的 from/to 与服务端自选的 sortOrderFrom/To。
+ * 11. 排序（2026-10-30，P2-1/P3-4/P3-5）：锁内整组重写 sortOrder 时 version 一起自增
+ *    （否则"旧快照 + 带 sortOrder 的 update"能把顺序静默改回去）；三种"结构已变化"
+ *    改用 CATEGORY_STRUCTURE_CHANGED 分开报（此前一律复用 CATEGORY_NOT_FOUND，
+ *    日志把"视图过期"计成"分类不存在"）；审计记上级名与每项 {id,name}——行删了就再
+ *    也还原不出操作对象（坑 134）。
  */
 
 function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
@@ -86,6 +91,8 @@ function stubService(opts: {
     update?: Record<string, unknown>;
     treeSelect?: Record<string, unknown>;
     sortOrders?: { id: bigint; sortOrder: number }[];
+    /** 排序时逐行 update 的完整 data（断言 version 一起自增用） */
+    sortUpdates?: { id: bigint; data: Record<string, unknown> }[];
   };
 }) {
   const rows = opts.rows ?? [];
@@ -140,6 +147,9 @@ function stubService(opts: {
             id: args.where.id,
             sortOrder: args.data.sortOrder as number,
           });
+        }
+        if (opts.captured?.sortUpdates) {
+          opts.captured.sortUpdates.push({ id: args.where.id, data: args.data });
         }
         if (opts.captured) opts.captured.update = args.data;
         const cur = rows.find((r) => r.id === args.where.id);
@@ -553,6 +563,21 @@ describe('category sort 结构锁（P1-2）', () => {
     ]);
   });
 
+  it('排序同时自增 version（P2-1）：每行只写 sortOrder 与 version', async () => {
+    const rows = [row(1, null, 'A'), row(2, null, 'B'), row(3, null, 'C')];
+    const captured: { sortUpdates?: { id: bigint; data: Record<string, unknown> }[] } = {
+      sortUpdates: [],
+    };
+    const { service } = stubService({ rows, captured });
+    await service.sort({ parentId: null, ids: [3, 1, 2] }, operator, IP);
+    // 逐行 data 恰为两列：多带一列（比如顺手写 parentId）就等于排序能越权移动
+    assert.deepEqual(captured.sortUpdates, [
+      { id: 3n, data: { sortOrder: 1, version: { increment: 1 } } },
+      { id: 1n, data: { sortOrder: 2, version: { increment: 1 } } },
+      { id: 2n, data: { sortOrder: 3, version: { increment: 1 } } },
+    ]);
+  });
+
   it('二级分类排序走同一把锁（parentId 非 null，与新建的 max+1 口径对齐）', async () => {
     const rows = [row(1, null, 'A'), row(2, 1, 'A1', 1), row(3, 1, 'A2', 2)];
     const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
@@ -565,24 +590,24 @@ describe('category sort 结构锁（P1-2）', () => {
     ]);
   });
 
-  it('少发一个同级（前端视图过期）→ 刷新提示，且一个 sortOrder 都不写', async () => {
+  it('少发一个同级（前端视图过期）→ 结构已变化，且一个 sortOrder 都不写', async () => {
     const rows = [row(1, null), row(2, null), row(3, null)];
     const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
     const { service } = stubService({ rows, captured });
     await assert.rejects(
       () => service.sort({ parentId: null, ids: [1, 2] }, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类结构已变化/),
+      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /分类结构已变化/),
     );
     assert.equal(captured.sortOrders?.length, 0);
   });
 
-  it('混入异父级的 id → 刷新提示（不按提交顺序落库）', async () => {
+  it('混入异父级的 id → 单独文案（调用方拼错，不是视图过期）', async () => {
     const rows = [row(1, null), row(2, null), row(3, 1)];
     const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = { sortOrders: [] };
     const { service } = stubService({ rows, captured });
     await assert.rejects(
       () => service.sort({ parentId: null, ids: [1, 3] }, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类结构已变化/),
+      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /排序列表包含其他上级的分类/),
     );
     assert.equal(captured.sortOrders?.length, 0);
   });
@@ -592,8 +617,41 @@ describe('category sort 结构锁（P1-2）', () => {
     const { service } = stubService({ rows, updateThrows: prismaError('P2025') });
     await assert.rejects(
       () => service.sort({ parentId: null, ids: [2, 1] }, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类结构已变化/),
+      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /分类结构已变化/),
     );
+  });
+
+  it('审计可复盘（一级）：targetId 为 null，detail 带每项 id 与名字', async () => {
+    const rows = [row(1, null, 'A'), row(2, null, 'B'), row(3, null, 'C')];
+    const { service, logs } = stubService({ rows });
+    await service.sort({ parentId: null, ids: [3, 1, 2] }, operator, IP);
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].action, LOG_ACTIONS.CATEGORY_SORT);
+    assert.equal(logs[0].targetId, null);
+    assert.equal(logs[0].targetDesc, '一级分类排序（3 项）');
+    assert.deepEqual(logs[0].detail, {
+      parentId: null,
+      parentName: null,
+      ids: [3, 1, 2],
+      items: [
+        { id: 3, name: 'C' },
+        { id: 1, name: 'A' },
+        { id: 2, name: 'B' },
+      ],
+    });
+  });
+
+  it('审计可复盘（二级）：targetDesc 带上级名，行删后仍能看出排的是哪一组', async () => {
+    const rows = [row(1, null, '家电'), row(2, 1, '插座', 1), row(3, 1, '开关', 2)];
+    const { service, logs } = stubService({ rows });
+    await service.sort({ parentId: 1, ids: [3, 2] }, operator, IP);
+    assert.equal(logs[0].targetId, 1n);
+    assert.equal(logs[0].targetDesc, '分类排序（家电，2 项）');
+    assert.deepEqual((logs[0].detail as { parentName: string }).parentName, '家电');
+    assert.deepEqual((logs[0].detail as { items: unknown }).items, [
+      { id: 3, name: '开关' },
+      { id: 2, name: '插座' },
+    ]);
   });
 });
 

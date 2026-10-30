@@ -272,30 +272,59 @@ export class MasterDataCategoryService {
     // 不同时刻的账面各自算 → 同级重号（表现为"拖过去落在中间"），且并发新建会让
     // 齐全性校验莫名失败、提示"请刷新后重试"。分类是低频字典，排序多等几十毫秒
     // 换"拖一次就一定生效"，符合本域既有的串行化取舍。
-    await guardDb(
+    const { parentName, items } = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
+          // name 一起读：审计要回存"这 N 项各是谁"——行删掉之后只凭 id 还原不出名字（坑 134）
           const rows = await tx.category.findMany({
             where: { id: { in: ids } },
-            select: { id: true, parentId: true },
+            select: { id: true, parentId: true, name: true },
           });
+          // 二级排序额外取一次上级名（一级没有上级，不查）
+          const parent =
+            expectedParent == null
+              ? null
+              : await tx.category.findUnique({
+                  where: { id: expectedParent },
+                  select: { name: true },
+                });
           // 齐全性：① 提交的 id 全部存在且同父级；② 数量与该父级下实际同级数相等
           // （少发一个同级 = 前端视图过期，未列出的行会与列表项并列 sortOrder）
           const total = await tx.category.count({ where: { parentId: expectedParent } });
-          if (rows.length !== ids.length || !rows.every((r) => sameParent(r.parentId)) || total !== ids.length) {
+          // 三种原因分开报（P3-4）：混入异父 id 是调用方拼错了，缺行/多行是视图过期，
+          // 行被并发删除由下方 P2025 兜。此前一律复用 CATEGORY_NOT_FOUND，日志会把
+          // "视图过期"计成"分类不存在"，排障时看不出是哪一类。
+          if (rows.some((r) => !sameParent(r.parentId))) {
             throw new BizException(
-              ERR.PRODUCT.CATEGORY_NOT_FOUND,
+              ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
+              '排序列表包含其他上级的分类，请刷新后重试',
+            );
+          }
+          if (rows.length !== ids.length || total !== ids.length) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
               '分类结构已变化，请刷新后重试',
             );
           }
+          const nameById = new Map(rows.map((r) => [r.id, r.name]));
           for (const [i, id] of ids.entries()) {
-            await tx.category.update({ where: { id }, data: { sortOrder: i + 1 } });
+            // version 一起自增（P2-1）：sortOrder 是受版本保护的可编辑字段（update 的无变化
+            // 判据里含它、写入分支也允许改它），排序改了它却不涨令牌，等于给"旧快照 + 带
+            // sortOrder 的 update"留了一条把顺序静默改回去的路。
+            await tx.category.update({
+              where: { id },
+              data: { sortOrder: i + 1, version: { increment: 1 } },
+            });
           }
+          return {
+            parentName: parent?.name ?? null,
+            items: ids.map((id) => ({ id: Number(id), name: nameById.get(id) ?? '' })),
+          };
         }),
       {
         // 事务内撞 P2025（分类被并发删除）→ 整体回滚，在此统一翻译成"刷新后重试"
         notFound: {
-          code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+          code: ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
           message: '分类结构已变化，请刷新后重试',
         },
         context: 'categorySort',
@@ -308,8 +337,13 @@ export class MasterDataCategoryService {
       action: LOG_ACTIONS.CATEGORY_SORT,
       // 一级排序没有目标父级，记为 null（原用 0n 顶替，与真实 id 域混在一起）
       targetId: expectedParent,
-      targetDesc: `分类排序（${dto.ids.length} 项）`,
-      detail: { parentId: dto.parentId, ids: dto.ids },
+      // 二级排序必须能看出"排的是哪一组"：只有"N 项"的话，读日志得先反查 parentId 才知道
+      targetDesc:
+        parentName == null
+          ? `一级分类排序（${ids.length} 项）`
+          : `分类排序（${parentName}，${ids.length} 项）`,
+      // ids 保顺序、items 保名字：行删掉后只凭 id 无法复盘操作对象（坑 134）
+      detail: { parentId: dto.parentId, parentName, ids: dto.ids, items },
       ip,
     });
     return { success: true as const };

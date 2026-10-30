@@ -18,11 +18,14 @@ export const CATEGORY_MAX_LEVEL = 5;
 // 交互事务 5s 上限（P2028）。一家店的同级分类通常几十个，100 已是"该先分层"的信号线。
 export const CATEGORY_SORT_IDS_MAX = 100;
 
-// 排序号上界 = int4 上限，不是 JS 安全整数上限（2026-10-30 修）：列是 `sort_order integer`
-// （migrations/20261028000004_product），此前按 ID_MAX（2^53-1）放行，2^31 以上的值能过
-// 校验但 PG 报 `integer out of range`——那不是 prisma 错误码，guardDb 映射不到，用户看到
-// 的是 500「系统繁忙」。上界必须与列类型同源，多出来的空间没有意义（同级分类几十个）。
-export const CATEGORY_SORT_ORDER_MAX = 2_147_483_647;
+// 排序号上界（2026-10-30 分两步收）：
+// ① 先排除 ID_MAX（2^53-1）：列是 `sort_order integer`（migrations/20261028000004_product），
+//   2^31 以上的值过校验后 PG 报 `integer out of range`，那不是 prisma 错误码，guardDb 映射
+//   不到，用户看到 500「系统繁忙」。
+// ② 再从 int4 顶收到 100 万：新建分类的缺省序号取「同级 max + 1」，上界留在 2^31-1 就等于
+//   允许某行写到顶，从而让该父级下的下一条新建必然溢出（P2020，同样映射不到 → 500）；
+//   而拖一次排序就会把序号重排回 1..N，业务上没有任何理由需要 21 亿。
+export const CATEGORY_SORT_ORDER_MAX = 1_000_000;
 
 // 同级显示排序号：非负整数、不超列类型范围（DTO 出参与保存入参共用同一实例）
 const categorySortOrderSchema = z
