@@ -38,6 +38,7 @@ pnpm test:packages      # 包级单测：money-core(金额内核 65) + api-contr
 pnpm test:tz            # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=UTC，期望值逐字节一致）
 pnpm probe:tz           # 真库日界：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
 pnpm probe:lock         # 真库并发：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
+pnpm probe:category-lock # 真库等锁上限：占锁 12s 时 5s 让路 + 55P03 映射 + 失败不泄漏锁（坑 124）
 pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）
 pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复 + 允许跳号（坑 83）
 pnpm probe:ratelimit    # 真库登录限流：跨连接共享 + 并发不丢计数 + 窗口重置（坑 81）

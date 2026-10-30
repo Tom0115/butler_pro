@@ -31,6 +31,11 @@ import {
 // 只会让两个互不相关的域莫名互相排队。
 const CATEGORY_STRUCTURE_LOCK = 83001n;
 
+// 结构锁的等锁上限（PG lock_timeout 值）：抢不到锁 5s 就让路，不陪跑到事务过期。
+// 取值依据：锁内最坏工作量是 1000 项的整组重写（实测 ~250ms），真实排队通常 <1s；
+// 5s 只在"真有人在长时间占锁"时才触发，触发即说明系统有异常而不是正常排队。
+const CATEGORY_LOCK_WAIT = '5s';
+
 // 层级判定所需的行（一次读全，<100 行）；version 供编辑时的乐观锁判定
 type CategoryRow = {
   id: bigint;
@@ -475,7 +480,8 @@ export class MasterDataCategoryService {
   // - 默认 5s 在锁竞争下会先于业务失败，给到 10s；仍远小于连接级 statement_timeout=30s。
   // - 注意它不是硬墙钟：超时不会打断"正在等锁"的那条语句，等锁结束、下一条语句执行时
   //   Prisma 才发现事务已过期并抛 P2028（真库实测：锁被占 13s 时请求在 13.2s 才失败，
-  //   日志写明"timeout 10000ms, however 13087ms passed"）。硬墙钟要靠 PG 侧 lock_timeout。
+  //   日志写明"timeout 10000ms, however 13087ms passed"）。**硬墙钟由下面的 lock_timeout
+  //   提供**——它在等锁第 5 秒就取消语句（55P03），不用陪跑到事务过期。
   // - 干活那侧的上界由 CATEGORY_SORT_IDS_MAX 决定（当前 1000 项，单条整组重写实测 ~250ms）；
   //   改那个常量时要回来重算这笔账。
   private async withStructureLock<T>(
@@ -483,6 +489,14 @@ export class MasterDataCategoryService {
   ): Promise<T> {
     return this.prisma.$transaction(
       async (tx) => {
+        // 等锁上限 5s（2026-10-30）：set_config 的第三个参数 true = 只对本事务生效，
+        // 提交/回滚即失效，不会污染连接池里后续复用的连接（SET 不带 LOCAL 才会）。
+        // 为什么必须给：没有它时"抢不到锁"要陪跑到事务 timeout（实测 13.2s），而这
+        // 期间每笔请求都占着一条池连接（池只有 10 条），排队会扩散成其他接口取不到
+        // 连接；有它之后排队请求 5s 就让路。55P03 已被 guardDb 翻成「操作繁忙」。
+        // 约束：本事务内唯一会长时间等锁的就是下面这把咨询锁；若将来在回调里加了
+        // 会等行锁的语句，5s 会连行锁一起打断，届时要么调大、要么把那部分挪出事务。
+        await tx.$executeRaw`SELECT set_config('lock_timeout', ${CATEGORY_LOCK_WAIT}, true)`;
         // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void 列，$queryRaw 会去反序列化
         // 这一列并抛 P2010「Failed to deserialize column of type 'void'」——而 P2010 会被
         // guardDb 当并发写冲突翻译成「数据正被其他操作修改」，于是每次建档/改名都假报冲突。

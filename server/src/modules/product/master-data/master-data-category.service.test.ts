@@ -104,6 +104,8 @@ function stubService(opts: {
     sortSql?: string;
     /** $transaction 的第二参数（事务预算）：断言"排队+干活"的预算不再吃框架默认 5s */
     txOptions?: unknown;
+    /** set_config('lock_timeout', ?) 的取值：断言等锁上限真的被设上 */
+    lockTimeout?: unknown;
   };
 }) {
   const rows = opts.rows ?? [];
@@ -120,13 +122,19 @@ function stubService(opts: {
       if (opts.captured) opts.captured.txOptions = options;
       return fn(prisma);
     },
-    // 结构写有两处 $executeRaw：开头取咨询锁（tagged template 形态）、结尾整组重写
-    // （Prisma.sql 形态）。桩同时兼容两种入参，按 SQL 文本区分，不解析语句。
+    // 结构写走三条 $executeRaw：开头等锁上限（set_config）、取咨询锁（tagged template 形态）、
+    // 结尾整组重写（Prisma.sql 形态）。桩同时兼容两种入参，按 SQL 文本区分，不解析语句。
     $executeRaw: async (first: unknown, ...rest: unknown[]) => {
       const isTemplate = Array.isArray(first);
       const sql = isTemplate
         ? (first as string[]).join('?')
         : ((first as { sql?: string })?.sql ?? '');
+      // set_config('lock_timeout', ...) 是锁获取的一部分，不算数据操作：不进 ops，
+      // 否则所有"锁外执行了 X"的断言都会把它当违规（它本来就发生在取锁之前）。
+      if (sql.includes('set_config')) {
+        if (opts.captured) opts.captured.lockTimeout = rest[0] ?? (first as { values?: unknown[] })?.values?.[0];
+        return 0;
+      }
       if (sql.includes('pg_advisory_xact_lock')) {
         state.lockCalls += 1;
         state.locked = true;
@@ -859,12 +867,21 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
 
 describe('withStructureLock 事务预算（P2-2）', () => {
   it('显式声明 timeout/maxWait：等锁时间计入 timeout，不能吃框架默认 5s/2s', async () => {
-    const captured: { txOptions?: unknown } = {};
+    const captured: { txOptions?: unknown; lockTimeout?: unknown } = {};
     const { service } = stubService({ rows: [row(1, null, '家电')], captured });
     await service.delete({ id: 1 }, operator, IP);
     // 预算是一条设计决定：5s 默认值在锁竞争下会先于业务失败；10s 仍小于 statement_timeout 30s，
     // 保证超时由 Prisma 抛 P2028（已翻成"操作繁忙"）而不是 PG 直接断连接。
     assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
+  });
+
+  it('事务内先设等锁上限 5s：抢不到锁就让路，不陪跑到事务过期', async () => {
+    const captured: { txOptions?: unknown; lockTimeout?: unknown } = {};
+    const { service, state } = stubService({ rows: [row(1, null, '家电')], captured });
+    await service.delete({ id: 1 }, operator, IP);
+    // set_config(..., true) 的 true 是"只对本事务生效"：连接复用时不会把 5s 带给别人
+    assert.equal(captured.lockTimeout, '5s');
+    assert.equal(state.lockCalls, 1);
   });
 
   it('四个结构写共用同一份预算（新建也走 withStructureLock，不各自为政）', async () => {

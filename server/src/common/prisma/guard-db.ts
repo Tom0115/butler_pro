@@ -2,7 +2,7 @@ import type { ErrorCode } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger';
-import { isConcurrencyConflict, isPrismaKnownError, isTransientTimeout, PRISMA_CODES } from './prisma-codes.js';
+import { isConcurrencyConflict, isLockTimeout, isPrismaKnownError, isTransientTimeout, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {
   // 唯一索引冲突（P2002）→ 映射为业务错误
@@ -58,15 +58,17 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
       logger.warn(`${tag}并发写冲突: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(mapping.code, mapping.message);
     }
-    // 排队等太久（2026-10-30）：交互事务超时（P2028）/取连接超时（P2024）。这两条此前
-    // 直落全局过滤器 → 500「系统繁忙」+ requestId，用户不知道能重试、日志里也看不出是
-    // 排队而不是库挂了。分类结构锁的等锁时间计入事务 timeout，所以这是分类写排队时的
-    // 唯一出口。**不读 on.writeConflict**：调用方给的通常是领域文案（如"分类结构已变化"），
-    // 拿它翻译"排队超时"会把原因说错；这里统一给"操作繁忙"。
+    // 排队等太久（2026-10-30）：锁等待超时（55P03）/交互事务超时（P2028）/取连接超时
+    // （P2024）。这三条此前直落全局过滤器 → 500「系统繁忙」+ requestId，用户不知道能重试、
+    // 日志里也看不出是排队而不是库挂了。分类结构锁的等锁时间计入事务 timeout，所以这是
+    // 分类写排队时的唯一出口。**不读 on.writeConflict**：调用方给的通常是领域文案
+    // （如"分类结构已变化"），拿它翻译"排队超时"会把原因说错；这里统一给"操作繁忙"。
     if (isTransientTimeout(e)) {
-      const code = isPrismaKnownError(e, PRISMA_CODES.TX_TIMEOUT)
-        ? '事务超时（timeout 含排队等锁时间）'
-        : '连接池取连接超时';
+      const code = isLockTimeout(e)
+        ? '等锁超时（lock_timeout）'
+        : isPrismaKnownError(e, PRISMA_CODES.TX_TIMEOUT)
+          ? '事务超时（timeout 含排队等锁时间）'
+          : '连接池取连接超时';
       logger.warn(`${tag}${code}: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '操作繁忙，请稍后重试');
     }

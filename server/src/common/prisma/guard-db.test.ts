@@ -220,4 +220,22 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
       (e: unknown) => e === err,
     );
   });
+
+  it('P2010 + 55P03（lock_timeout 到点）→ "操作繁忙"，且不被当成写冲突', async () => {
+    await assert.rejects(
+      guardDb(async () => {
+        throw new Prisma.PrismaClientKnownRequestError(
+          'canceling statement due to lock timeout',
+          { code: 'P2010', clientVersion: '0.0.0-test', meta: { code: '55P03' } },
+        );
+      }, {}),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
+        // 关键：不是"数据正被其他操作修改"——等锁超时可能一笔写都没发生
+        assert.equal(e.bizMessage, '操作繁忙，请稍后重试');
+        return true;
+      },
+    );
+  });
 });

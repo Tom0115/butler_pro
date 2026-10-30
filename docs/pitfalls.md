@@ -620,6 +620,7 @@
 - 判据：`prisma-codes.test.ts` 23 例锁常量与三条取值路径；`guard-db.test.ts` 锁「P2034 默认映射 / P2010 raw 死锁 / 声明覆盖文案 / P2010 非并发原因（42601）原样直通」
 - 2026-10-30 补：另两码同样漏映射——**`P2028`**（交互事务超时，timeout 从 BEGIN 起算、**排队等锁的时间也算**）、**`P2024`**（连接池取连接超时）。它们不是写冲突但同样"重试即可"，所以 `prisma-codes.ts` 加 `TX_TIMEOUT:'P2028'`/`POOL_TIMEOUT:'P2024'` 与独立识别器 `isTransientTimeout()`，`guardDb` 在 writeConflict 分支之后翻成 `ERR.SYSTEM.DATA_CONFLICT` +「操作繁忙，请稍后重试」，日志按码区分"事务超时（含排队）"/"取连接超时"。**不读 `on.writeConflict`**：调用方给的是领域文案（"分类结构已变化"），拿它翻译排队超时会把原因说错
 - 教训：**"偶发 500"优先怀疑并发冲突码没映射**——它不是代码 bug，而是错误分类缺失。判断依据很便宜：看 `meta.driverAdapterError.cause.originalCode` 有没有值；有 40P01/40001 就是并发，重试即可
+- 2026-10-30 补二（第三个码 + 一条反直觉事实）：**`55P03`**（lock_not_available，`SET LOCAL lock_timeout` 等到点）走 P2010 包装，也不在映射里，不补就是又一种 500。已加 `PG_TRANSIENT_CODES.LOCK_NOT_AVAILABLE` + `isLockTimeout()`（按原始码认，不看 Prisma 码），并入 `isTransientTimeout()`。反直觉的那条：**Prisma 的 `timeout` 不是硬墙钟**——超时不会打断"正在等咨询锁"的语句，要等锁拿到、下一条语句执行时才发现事务过期（真库实测：锁被占 13s，配置 timeout 10000，请求 13.2s 才失败，日志 `timeout 10000ms, however 13087ms passed`）。所以等锁必须有 PG 侧的 `lock_timeout`：`withStructureLock` 事务里先 `SELECT set_config('lock_timeout', '5s', true)`（第三个参数 true = 只对本事务生效，不会污染池里复用的连接）→ 等锁第 5 秒取消语句，5.06s 返回「操作繁忙」而不是 13.2s。判据 `pnpm probe:category-lock`（占锁 12s，断言 5s 量级失败、原始码 55P03、guardDb 翻成 200 业务码、失败不泄漏锁、连接级 lock_timeout 仍为 0）
 
 **123 销售出库按用户录入顺序加库存行锁 → 可与采购/退货成环死锁（2026-10-27 业务模块审计）**
 

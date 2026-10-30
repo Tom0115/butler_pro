@@ -33,6 +33,14 @@ export const PG_CONFLICT_CODES = {
   SERIALIZATION_FAILURE: '40001',
 } as const;
 
+// PG 侧原始码（其它瞬时故障）
+export const PG_TRANSIENT_CODES = {
+  // 锁等待超时：SET LOCAL lock_timeout 到点后，正在等锁的语句被取消（2026-10-30 补）。
+  // 它与 P2028 的区别很重要：P2028 是"事务活得太久"，55P03 是"这把锁我没等到"——
+  // 后者指向排队，前者可能是自己干得慢，日志必须分得开。
+  LOCK_NOT_AVAILABLE: '55P03',
+} as const;
+
 // 类型化识别 Prisma 已知错误码（guardDb 内部与 catch 分支共用，取代鸭子类型判断）
 export function isPrismaKnownError(e: unknown, code: string): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
@@ -71,12 +79,19 @@ export function isConcurrencyConflict(e: unknown): boolean {
   return false;
 }
 
+// 是否「等锁超时」：PG 取消语句时抛 55P03（lock_not_available），Prisma 把它包成
+// P2010（raw 语句；原始码在 meta 里）。识别它才能说清"是没抢到锁"而不是"事务过期"。
+export function isLockTimeout(e: unknown): boolean {
+  return originalSqlState(e) === PG_TRANSIENT_CODES.LOCK_NOT_AVAILABLE;
+}
+
 // 是否「排队等太久」：交互事务超时（P2028）或取连接超时（P2024）。两者都不是数据问题，
 // 重试即可；但也不能被当成写冲突——写冲突指"两笔写撞在一起"，这里可能一笔写都没有。
 // 与 isConcurrencyConflict 分开，是为了让文案能说清"稍后重试"而不是"这条数据被人改了"。
 export function isTransientTimeout(e: unknown): boolean {
   return (
     isPrismaKnownError(e, PRISMA_CODES.TX_TIMEOUT) ||
-    isPrismaKnownError(e, PRISMA_CODES.POOL_TIMEOUT)
+    isPrismaKnownError(e, PRISMA_CODES.POOL_TIMEOUT) ||
+    isLockTimeout(e)
   );
 }
