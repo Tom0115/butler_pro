@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   CATEGORY_MAX_LEVEL,
+  CATEGORY_SORT_ORDER_MAX,
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -16,6 +17,7 @@ import type {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { logger } from '../../../common/logger';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -36,7 +38,7 @@ const CATEGORY_STRUCTURE_LOCK = 83001n;
 // 5s 只在"真有人在长时间占锁"时才触发，触发即说明系统有异常而不是正常排队。
 const CATEGORY_LOCK_WAIT = '5s';
 
-// 层级判定所需的行（一次读全，<100 行）；version 供编辑时的乐观锁判定
+// 层级判定所需的行（一次读全）；version 供编辑时的乐观锁判定
 type CategoryRow = {
   id: bigint;
   parentId: bigint | null;
@@ -44,6 +46,16 @@ type CategoryRow = {
   sortOrder: number;
   version: number;
 };
+
+// 全表快照的容量契约（2026-10-30）：结构写（新建/编辑）在**结构锁内**一次读全表，
+// 深度/防环/同级重名/末位序号全在内存算——这条设计只在"行数少"时成立，而且它被锁
+// 串行化，所以行数增长不是"读慢一点"，是**每一笔结构写的持锁时间一起变长**，排队到
+// 5s 就让用户看到「操作繁忙」。当前生产 3 行、按"每店铺几百个分类"估完全够用。
+// 超阈值只告警不拦截（拦了会让建分类直接不可用，比慢更糟），告警是"该重新设计"的信号：
+// 判断口径 = 行数 > 5000 或 新建 p95 > 50ms → 改成按需查询（父链 ≤5 跳 + 同级一次）。
+// 只报一次：它是容量信号不是故障，每次写都刷一行反而会把真故障淹掉。
+const CATEGORY_ROWS_WARN = 2_000;
+let categoryRowsWarned = false;
 
 /**
  * 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6）。
@@ -81,7 +93,7 @@ export class MasterDataCategoryService {
 
   async create(dto: CategorySaveDto, operator: JwtUserPayload, ip: string) {
     const parentId = dto.parentId != null ? BigInt(dto.parentId) : null;
-    const { row, parentName } = await guardDb(
+    const { row, parentName, renumbered } = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
           const rows = await this.loadRows(tx);
@@ -104,12 +116,35 @@ export class MasterDataCategoryService {
           // 排序口径与品牌/单位统一：缺省追加同级末位（同级 max+1），不打扰已排好的顺序。
           // 显式值允许与同级重号（(parent_id, sort_order) 刻意不建唯一约束）：树按
           // (sortOrder, id) 兜底排序，下次拖拽会重写全量序号自愈；约束会把整表拖拽退化成逐行改。
-          const sortOrder =
-            dto.sortOrder ?? (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
+          let sortOrder = dto.sortOrder ?? (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
+          // 缺省值也有上界（2026-10-30）：契约把**显式** sortOrder 收到 CATEGORY_SORT_ORDER_MAX，
+          // 但 max+1 不受它约束——库里只要有一行兄弟的序号已经到顶（历史数据/直连 SQL 写的），
+          // 新建就会写出契约不允许的序号；若那行被写到 int4 上限，接着就是 P2020 → 500，
+          // 而且此后每次新建都 500（脏序号一直是最小值之后的那一格）。所以先整组归一成
+          // 1..n（只动同级的 sortOrder/version），本条再落到 n+1。这条路要走完才建，
+          // 所以"序号已满"不会变成用户的错误，只是一次多写。
+          let renumbered = 0;
+          if (dto.sortOrder == null && sortOrder > CATEGORY_SORT_ORDER_MAX) {
+            const siblings = rows
+              .filter((r) => r.parentId === parentId)
+              .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1));
+            const affected = await this.writeSortOrders(
+              tx,
+              siblings.map((r) => r.id),
+            );
+            if (affected !== siblings.length) {
+              throw new BizException(
+                ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
+                '分类结构已变化，请刷新后重试',
+              );
+            }
+            renumbered = siblings.length;
+            sortOrder = renumbered + 1;
+          }
           const created = await tx.category.create({
             data: { name: dto.name, parentId, sortOrder },
           });
-          return { row: created, parentName: parent?.name ?? null };
+          return { row: created, parentName: parent?.name ?? null, renumbered };
         }),
       {
         unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
@@ -126,8 +161,14 @@ export class MasterDataCategoryService {
       action: LOG_ACTIONS.CATEGORY_CREATE,
       targetId: row.id,
       targetDesc: `分类 ${row.name}${parentId != null ? `（上级：${parentName}）` : '（一级）'}`,
-      // 上级名字会随改名/删除失效，id 才是可复盘的身份（与 update 记 parentIdFrom/To 同口径）
-      detail: { parentId: parentId != null ? Number(parentId) : null, parentName },
+      // 上级名字会随改名/删除失效，id 才是可复盘的身份（与 update 记 parentIdFrom/To 同口径）。
+      // renumbered：本条建档顺带把同级序号整组归一了几行（0 = 没发生）——出现非 0 说明
+      // 库里曾有顶到契约上界的序号，排障时会问"为什么这些兄弟的 version 一起涨了"。
+      detail: {
+        parentId: parentId != null ? Number(parentId) : null,
+        parentName,
+        ...(renumbered > 0 ? { renumbered } : {}),
+      },
       ip,
     });
     return this.toNode(row);
@@ -315,18 +356,8 @@ export class MasterDataCategoryService {
             );
           }
           const nameById = new Map(rows.map((r) => [r.id, r.name]));
-          // 整组重写用单条 `UPDATE ... FROM (VALUES ...)`（2026-10-30）：逐行 update 是 N 次
-          // 往返，1000 项实测 1.6s 且这段时间一直握着 83001 结构锁，把新建/改名/删除全排队
-          // 堵在后面；单条语句的数与行数无关（2000 行 121ms、1000 行 112ms）。version 一起
-          // 自增（P2-1）：sortOrder 是受版本保护的可编辑字段，排序改了它却不涨令牌，等于给
-          // "旧快照 + 带 sortOrder 的 update"留了一条把顺序静默改回去的路。
-          // 只写 sortOrder 与 version 两列——别的列一个都不能带（带 parentId 就等于排序能越权移动）。
-          const values = Prisma.join(
-            ids.map((id, i) => Prisma.sql`(${id}::bigint, ${i + 1}::int)`),
-          );
-          const affected = await tx.$executeRaw(
-            Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord, "version" = c."version" + 1 FROM (VALUES ${values}) AS v(id, ord) WHERE c."id" = v.id`,
-          );
+          // 整组重写（见 writeSortOrders）：单条语句 + version 自增，与新建的整组归一同一套写法
+          const affected = await this.writeSortOrders(tx, ids);
           // 齐全性已在锁内校验过，理论上必然是全中；留这条断言是因为"写影响行数 < 提交数"
           // 只有一种来源——有人绕过结构锁直接改表，此时宁可整单回滚也不要写进半套序号。
           if (affected !== ids.length) {
@@ -507,11 +538,36 @@ export class MasterDataCategoryService {
     );
   }
 
-  // 层级判定所需的全部行（分类 <100）：一次读全，深度/环/同级名/末位序号都在内存算
-  private loadRows(tx: Prisma.TransactionClient): Promise<CategoryRow[]> {
-    return tx.category.findMany({
+  // 层级判定所需的全部行：一次读全，深度/环/同级名/末位序号都在内存算。
+  // **必须一次性读**（不要改成逐层 findUnique）：移动一次分类的判定要 6~11 次往返，
+  // 而这里是 1 次；且读在锁内，check-then-act 拿到的是串行化后的快照。
+  // 回归锁：service.test.ts 断言每次结构写里 category.findMany 恰好 1 次。
+  private async loadRows(tx: Prisma.TransactionClient): Promise<CategoryRow[]> {
+    const rows = await tx.category.findMany({
       select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
     });
+    // 容量契约告警（见 CATEGORY_ROWS_WARN）：只报一次，且不进日志上下文以外的地方
+    if (rows.length > CATEGORY_ROWS_WARN && !categoryRowsWarned) {
+      categoryRowsWarned = true;
+      logger.warn('分类全表快照超过容量契约，结构写持锁时间会随行数增长', {
+        rows: rows.length,
+        threshold: CATEGORY_ROWS_WARN,
+      });
+    }
+    return rows;
+  }
+
+  // 把一批同级分类的 sortOrder 整组重写成 1..n（单条 UPDATE ... FROM (VALUES ...)）。
+  // 两个调用方共用：拖拽排序（ids 即用户排好的全序）、新建时序号顶到契约上界的整组归一。
+  // 逐行 update 是 N 次往返（1000 项实测 1.6s，且这段时间一直握着结构锁），单条语句的
+  // 成本与行数无关（2000 行 121ms）。version 一起自增：sortOrder 是受版本保护的可编辑
+  // 字段，改了它却不涨令牌，等于给"旧快照 + 带 sortOrder 的 update"留一条把顺序静默
+  // 改回去的路。只写 sortOrder 与 version 两列——带 parentId 就等于排序能越权移动。
+  private async writeSortOrders(tx: Prisma.TransactionClient, ids: bigint[]): Promise<number> {
+    const values = Prisma.join(ids.map((id, i) => Prisma.sql`(${id}::bigint, ${i + 1}::int)`));
+    return tx.$executeRaw(
+      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord, "version" = c."version" + 1 FROM (VALUES ${values}) AS v(id, ord) WHERE c."id" = v.id`,
+    );
   }
 
   // 同父级忽略大小写重名预检（与品牌/单位防线对齐）：预检拦串行场景的大小写变体

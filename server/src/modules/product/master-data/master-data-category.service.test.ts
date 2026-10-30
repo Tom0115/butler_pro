@@ -1,10 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATEGORY_MAX_LEVEL, ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { CATEGORY_MAX_LEVEL, CATEGORY_SORT_ORDER_MAX, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { MasterDataCategoryService } from './master-data-category.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { logger } from '../../../common/logger';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 
 /**
@@ -889,5 +890,87 @@ describe('withStructureLock 事务预算（P2-2）', () => {
     const { service } = stubService({ rows: [row(1, null, '家电')], captured });
     await service.create({ name: '插座', parentId: 1, sortOrder: 1 }, operator, IP);
     assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
+  });
+});
+
+// 全表快照的两条护栏（P2-1/P2-2/P3-4/P3-5），针对 loadRows 这条"一次读全表"的设计：
+// ① 「每次结构写只读一次全表」是它的前提：改成逐层 findUnique 或按需拼接，移动一次分类
+//    就从 1 次往返变成 6~11 次，而且全部发生在结构锁内（别人的排队时间直接变长）。
+// ② 缺省序号取「同级 max+1」绕过了契约对**显式** sortOrder 的上界，兄弟序号一旦顶到
+//    CATEGORY_SORT_ORDER_MAX 就会写出契约外的值，再往上（int4 上限）就是 P2020 → 500，
+//    且此后每次新建都 500（脏序号一直停在 max 之外那一格）。
+describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () => {
+  it('新建只读一次全表：判定所需行一次取全，不逐层查', async () => {
+    const { service, state } = stubService({ rows: CHAIN });
+    await service.create({ name: '插座', parentId: 4 }, operator, IP);
+    assert.equal(state.ops.filter((o) => o.op === 'category.findMany').length, 1);
+  });
+
+  it('移动分类也只读一次全表（换父 + 防环 + 深度 + 重名共用同一份快照）', async () => {
+    const { service, state } = stubService({ rows: CHAIN });
+    await service.update({ id: 4, name: 'C4', parentId: 2, version: 0 }, operator, IP);
+    assert.equal(state.ops.filter((o) => o.op === 'category.findMany').length, 1);
+  });
+
+  it('同级序号顶到契约上界：整组归一成 1..n，新建落到 n+1', async () => {
+    const captured: {
+      create?: Record<string, unknown>;
+      sortOrders: { id: bigint; sortOrder: number }[];
+    } = { sortOrders: [] };
+    const { service, logs, state } = stubService({
+      rows: [
+        row(1, null, '家电'),
+        row(2, 1, 'A', CATEGORY_SORT_ORDER_MAX),
+        row(3, 1, 'B', CATEGORY_SORT_ORDER_MAX + 5),
+      ],
+      captured,
+    });
+    const node = await service.create({ name: '新分路', parentId: 1 }, operator, IP);
+    // 归一是一句 SQL（与拖拽排序同一写法），且必须在锁内
+    const bulk = state.ops.filter((o) => o.op === 'category.bulkSort');
+    assert.equal(bulk.length, 1);
+    assert.equal(bulk[0].locked, true);
+    assert.deepEqual(captured.sortOrders, [
+      { id: 2n, sortOrder: 1 },
+      { id: 3n, sortOrder: 2 },
+    ]);
+    assert.equal(captured.create?.sortOrder, 3);
+    assert.equal(node.sortOrder, 3);
+    // 审计留痕：兄弟的 sortOrder/version 一起变了，日志得能解释"是谁触发的"
+    assert.equal((logs[0].detail as { renumbered?: number }).renumbered, 2);
+  });
+
+  it('序号没顶到上界时不动同级（归一只在必要时发生）', async () => {
+    const captured: { sortOrders?: { id: bigint; sortOrder: number }[] } = {};
+    const { service, state } = stubService({
+      rows: [row(1, null, '家电'), row(2, 1, 'A', 7)],
+      captured,
+    });
+    const node = await service.create({ name: 'B', parentId: 1 }, operator, IP);
+    assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 0);
+    assert.equal(captured.sortOrders, undefined);
+    assert.equal(node.sortOrder, 8);
+  });
+
+  it('全表行数超容量契约时告警一次，且不拦截业务', async () => {
+    // 阈值与 service 里的 CATEGORY_ROWS_WARN 对齐（2000）；这里直接造 2001 行
+    const huge = Array.from({ length: 2001 }, (_, i) => row(i + 1, null, `N${i + 1}`));
+    const calls: { msg: string; ctx?: unknown }[] = [];
+    const originalWarn = logger.warn;
+    logger.warn = ((msg: string, ctx?: unknown) => {
+      calls.push({ msg, ctx });
+    }) as typeof logger.warn;
+    try {
+      const { service } = stubService({ rows: huge });
+      const node = await service.create({ name: '溢出', parentId: null }, operator, IP);
+      // 告警是容量信号，不是拦截：业务照常成功
+      assert.equal(node.sortOrder, 2002);
+      await service.create({ name: '溢出2', parentId: null }, operator, IP);
+    } finally {
+      logger.warn = originalWarn;
+    }
+    // 只报一次：两次写都超阈值，但日志里只有一行（否则每次写刷屏会淹掉真故障）
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].ctx, { rows: 2001, threshold: 2000 });
   });
 });
