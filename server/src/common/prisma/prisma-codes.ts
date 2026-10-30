@@ -18,6 +18,13 @@ export const PRISMA_CODES = {
   // raw SQL（$queryRaw/$executeRaw）撞同类冲突时抛的是 P2010（不是 P2034）。
   // 之所以必须两个都认：同一事务里 raw 与 ORM 语句可能各自先撞线。
   RAW_QUERY: 'P2010',
+  // 排队超时两兄弟（2026-10-30 补）：语义都是"等得太久，重试即可"，与 P2034 同属瞬时故障，
+  // 但不该进 isConcurrencyConflict（那个函数专指"写冲突"，还要靠 SQLSTATE 取证）。
+  // - P2028 交互事务超时/已关闭：timeout 从 BEGIN 起算，**排队等锁的时间也算在里面**
+  //   （分类结构锁 pg_advisory_xact_lock 就落在这条路上）。
+  // - P2024 连接池取连接超时：池被占满（每个等锁事务都占一条连接）。
+  TX_TIMEOUT: 'P2028',
+  POOL_TIMEOUT: 'P2024',
 } as const;
 
 // PG 侧原始码（识别「是不是并发冲突」而非「是不是别的原因导致的 P2010」）
@@ -62,4 +69,14 @@ export function isConcurrencyConflict(e: unknown): boolean {
     return isPgConflict;
   }
   return false;
+}
+
+// 是否「排队等太久」：交互事务超时（P2028）或取连接超时（P2024）。两者都不是数据问题，
+// 重试即可；但也不能被当成写冲突——写冲突指"两笔写撞在一起"，这里可能一笔写都没有。
+// 与 isConcurrencyConflict 分开，是为了让文案能说清"稍后重试"而不是"这条数据被人改了"。
+export function isTransientTimeout(e: unknown): boolean {
+  return (
+    isPrismaKnownError(e, PRISMA_CODES.TX_TIMEOUT) ||
+    isPrismaKnownError(e, PRISMA_CODES.POOL_TIMEOUT)
+  );
 }

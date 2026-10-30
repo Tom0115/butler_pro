@@ -230,6 +230,37 @@ describe('GlobalExceptionFilter', () => {
     assert.match(captured.body?.message as string, /正在被使用/);
   });
 
+  // 排队超时（2026-10-30）：绕过 guardDb 的 $transaction（盘点、批量写）撞事务超时时，
+  // 全局过滤器是最后一层——它必须给可重试的业务码，而不是 500「系统繁忙」。
+  it('Prisma P2028 兜底 → 200 + DATA_CONFLICT「操作繁忙」', () => {
+    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const { host, captured } = createHost();
+    filter.catch(
+      new Prisma.PrismaClientKnownRequestError('Transaction already closed', {
+        code: 'P2028',
+        clientVersion: '0.0.0-test',
+      }),
+      host,
+    );
+    assert.equal(captured.status, 200);
+    assert.equal((captured.body?.code as string), ERR.SYSTEM.DATA_CONFLICT);
+    assert.match(captured.body?.message as string, /操作繁忙/);
+  });
+
+  it('Prisma P2024 兜底 → 200 + DATA_CONFLICT（取不到连接不是"系统故障"）', () => {
+    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const { host, captured } = createHost();
+    filter.catch(
+      new Prisma.PrismaClientKnownRequestError('Timed out fetching a new connection', {
+        code: 'P2024',
+        clientVersion: '0.0.0-test',
+      }),
+      host,
+    );
+    assert.equal(captured.status, 200);
+    assert.equal((captured.body?.code as string), ERR.SYSTEM.DATA_CONFLICT);
+  });
+
   it('未知异常 → HTTP 500 + SYSTEM_ERROR，message 附 requestId 末 8 位', () => {
     const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
     const { host, captured } = createHost();

@@ -165,3 +165,59 @@ describe('guardDb', () => {
     );
   });
 });
+
+// 排队超时（2026-10-30 补）：P2028（交互事务超时，等锁时间计入）/P2024（取连接超时）此前
+// 直落全局过滤器 → 500「系统繁忙」+ requestId。用户不知道能重试，运维也看不出是排队。
+describe('guardDb 排队超时（P2028/P2024）', () => {
+  it('P2028 事务超时 → 200 业务码"操作繁忙"，不是 500', async () => {
+    await assert.rejects(
+      guardDb(async () => {
+        throw prismaError(PRISMA_CODES.TX_TIMEOUT);
+      }, { context: 'categoryCreate' }),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
+        assert.equal(e.bizMessage, '操作繁忙，请稍后重试');
+        return true;
+      },
+    );
+  });
+
+  it('P2024 取连接超时 → 同样翻成"操作繁忙"', async () => {
+    await assert.rejects(
+      guardDb(async () => {
+        throw prismaError(PRISMA_CODES.POOL_TIMEOUT);
+      }, {}),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
+        assert.equal(e.bizMessage, '操作繁忙，请稍后重试');
+        return true;
+      },
+    );
+  });
+
+  it('声明了 writeConflict 领域文案也不覆盖超时：排队 ≠ 这条数据被人改了', async () => {
+    await assert.rejects(
+      guardDb(async () => {
+        throw prismaError(PRISMA_CODES.TX_TIMEOUT);
+      }, { writeConflict: { code: ERR.SYSTEM.REQUEST_TIMEOUT, message: '分类结构已变化，请刷新后重试' } }),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
+        assert.equal(e.bizMessage, '操作繁忙，请稍后重试');
+        return true;
+      },
+    );
+  });
+
+  it('其它未知 Prisma 码不上翻译（不把 bug 藏成"稍后重试"）', async () => {
+    const err = prismaError('P2020');
+    await assert.rejects(
+      guardDb(async () => {
+        throw err;
+      }, {}),
+      (e: unknown) => e === err,
+    );
+  });
+});

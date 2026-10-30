@@ -26,7 +26,9 @@ import {
   maxSiblingSortOrder,
 } from '../../../common/utils/category-descendants.js';
 
-// 结构写（父子关系）串行化用的咨询锁键：单库内固定值，仅本域使用；改动等于换锁
+// 结构写（父子关系）串行化用的咨询锁键：单库内固定值，仅本域使用；改动等于换锁。
+// 全库唯一编号（见 withStructureLock 约束 2）：新增锁键前先全仓 grep，撞值不报错，
+// 只会让两个互不相关的域莫名互相排队。
 const CATEGORY_STRUCTURE_LOCK = 83001n;
 
 // 层级判定所需的行（一次读全，<100 行）；version 供编辑时的乐观锁判定
@@ -459,16 +461,36 @@ export class MasterDataCategoryService {
 
   // 结构写串行化：防环/深度封顶都是"读后写"判定，两边并发各自通过校验就会落成环。
   // 事务级咨询锁在 commit/rollback 时自动释放，键是固定常量（单库内唯一，仅本域使用）。
+  //
+  // 三条使用约束（改这里之前先读，踩过才写的）：
+  // 1. 只许最外层调用：回调里再调一个带锁方法，内层 $transaction 会换一条连接去等外层
+  //    已持有的锁 = 自锁，撑到事务 timeout 才炸（P2028）。要在锁内复用逻辑，就把 tx
+  //    传进 helper，而不是再调一次本方法。
+  // 2. 锁键全局唯一：新增锁键前先全仓 grep，撞值不会报错，只会让两处莫名互相排队。
+  // 3. 每个等锁的事务占一条池连接（DB_POOL_MAX 默认 10）：并发写接近池上限时，先倒下的
+  //    是别的接口（取连接超时 P2024），不是这里；两者都已被 guardDb 翻成"操作繁忙"。
+  //
+  // 事务预算显式声明（2026-10-30，原来吃框架默认 5s/2s）：
+  // - timeout 从 BEGIN 起算，**排队等锁的时间也算在里面**，所以它是"排队 + 干活"的总预算。
+  // - 默认 5s 在锁竞争下会先于业务失败，给到 10s；仍远小于连接级 statement_timeout=30s。
+  // - 注意它不是硬墙钟：超时不会打断"正在等锁"的那条语句，等锁结束、下一条语句执行时
+  //   Prisma 才发现事务已过期并抛 P2028（真库实测：锁被占 13s 时请求在 13.2s 才失败，
+  //   日志写明"timeout 10000ms, however 13087ms passed"）。硬墙钟要靠 PG 侧 lock_timeout。
+  // - 干活那侧的上界由 CATEGORY_SORT_IDS_MAX 决定（当前 1000 项，单条整组重写实测 ~250ms）；
+  //   改那个常量时要回来重算这笔账。
   private async withStructureLock<T>(
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
-      // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void 列，$queryRaw 会去反序列化
-      // 这一列并抛 P2010「Failed to deserialize column of type 'void'」——而 P2010 会被
-      // guardDb 当并发写冲突翻译成「数据正被其他操作修改」，于是每次建档/改名都假报冲突。
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
-      return fn(tx);
-    });
+    return this.prisma.$transaction(
+      async (tx) => {
+        // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void 列，$queryRaw 会去反序列化
+        // 这一列并抛 P2010「Failed to deserialize column of type 'void'」——而 P2010 会被
+        // guardDb 当并发写冲突翻译成「数据正被其他操作修改」，于是每次建档/改名都假报冲突。
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
+        return fn(tx);
+      },
+      { timeout: 10_000, maxWait: 3_000 },
+    );
   }
 
   // 层级判定所需的全部行（分类 <100）：一次读全，深度/环/同级名/末位序号都在内存算

@@ -10,7 +10,7 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '../utils/money.js';
 import { logger } from '../logger/index.js';
-import { isConcurrencyConflict, PRISMA_CODES } from '../prisma/prisma-codes.js';
+import { isConcurrencyConflict, isTransientTimeout, PRISMA_CODES } from '../prisma/prisma-codes.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 // 注意必须是**值导入**（不能 import type）：Nest 靠运行时构造函数做 DI 解析，
 // 类型导入在 emitDecoratorMetadata 下会解析成 Function 而报 UnknownDependencies。
@@ -141,6 +141,17 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         res.status(HttpStatus.OK).json({
           code: ERR.SYSTEM.DATA_CONFLICT,
           message: '数据正被其他操作修改，请稍后重试',
+          data: null,
+        });
+        return;
+      }
+      // 排队超时（2026-10-30 补）：P2028 交互事务超时（等锁时间计入）/P2024 取连接超时。
+      // 绕过 guardDb 的 $transaction（如盘点、批量写）会直落这里，同样给可重试的业务码。
+      if (isTransientTimeout(exception)) {
+        logger.warn(`兜底排队超时: ${exception.message}`);
+        res.status(HttpStatus.OK).json({
+          code: ERR.SYSTEM.DATA_CONFLICT,
+          message: '操作繁忙，请稍后重试',
           data: null,
         });
         return;

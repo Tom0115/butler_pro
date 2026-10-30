@@ -102,6 +102,8 @@ function stubService(opts: {
     sortParams?: unknown[];
     /** 排序整组写的 SQL 文本（断言是单条 UPDATE ... FROM (VALUES ...)，不是逐行 update） */
     sortSql?: string;
+    /** $transaction 的第二参数（事务预算）：断言"排队+干活"的预算不再吃框架默认 5s */
+    txOptions?: unknown;
   };
 }) {
   const rows = opts.rows ?? [];
@@ -113,7 +115,11 @@ function stubService(opts: {
     state.ops.push({ op, locked: state.locked });
   };
   const prisma = {
-    $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
+    // 第二参数是事务预算（timeout/maxWait）：桩只如实记录，不改语义
+    $transaction: async <T>(fn: (tx: unknown) => Promise<T>, options?: unknown): Promise<T> => {
+      if (opts.captured) opts.captured.txOptions = options;
+      return fn(prisma);
+    },
     // 结构写有两处 $executeRaw：开头取咨询锁（tagged template 形态）、结尾整组重写
     // （Prisma.sql 形态）。桩同时兼容两种入参，按 SQL 文本区分，不解析语句。
     $executeRaw: async (first: unknown, ...rest: unknown[]) => {
@@ -848,5 +854,23 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
       () => service.update({ id: 4, name: 'C4x', parentId: 3, version: 0 }, operator, IP),
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /分类不存在或已被删除/),
     );
+  });
+});
+
+describe('withStructureLock 事务预算（P2-2）', () => {
+  it('显式声明 timeout/maxWait：等锁时间计入 timeout，不能吃框架默认 5s/2s', async () => {
+    const captured: { txOptions?: unknown } = {};
+    const { service } = stubService({ rows: [row(1, null, '家电')], captured });
+    await service.delete({ id: 1 }, operator, IP);
+    // 预算是一条设计决定：5s 默认值在锁竞争下会先于业务失败；10s 仍小于 statement_timeout 30s，
+    // 保证超时由 Prisma 抛 P2028（已翻成"操作繁忙"）而不是 PG 直接断连接。
+    assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
+  });
+
+  it('四个结构写共用同一份预算（新建也走 withStructureLock，不各自为政）', async () => {
+    const captured: { txOptions?: unknown } = {};
+    const { service } = stubService({ rows: [row(1, null, '家电')], captured });
+    await service.create({ name: '插座', parentId: 1, sortOrder: 1 }, operator, IP);
+    assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
   });
 });
