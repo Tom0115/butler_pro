@@ -24,6 +24,7 @@ import { parentCandidates } from './category/category-tree-options';
 import { usePermission } from '@/composables/use-permission';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { toastSuccess } from '@/api/toast';
+import { BRAND_NAME_MAX, UNIT_NAME_MAX } from '@butler/api-contracts';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import CreatableSelect from './form/CreatableSelect.vue';
 import { useProductForm } from './form/use-product-form';
@@ -164,6 +165,7 @@ function cancel() {
               v-model:value="formModel.unitId"
               :options="unitOptions"
               :loading="unitsLoading"
+              :maxlength="UNIT_NAME_MAX"
               create-label="新增单位"
               :on-create="createUnit"
             />
@@ -240,6 +242,7 @@ function cancel() {
               :options="brandOptions"
               :loading="brandsLoading"
               :filter="filterBrandOption"
+              :maxlength="BRAND_NAME_MAX"
               create-label="新增品牌"
               :on-create="createBrand"
             />

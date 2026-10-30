@@ -17,8 +17,11 @@ const props = withDefaults(
     createLabel: string;
     /** 新建回调：返回新项 id，组件随即选中它 */
     onCreate: (name: string) => Promise<number>;
+    /** 新增输入框的长度上限，必须与契约的 nameField 上限一致（单位 20 / 品牌 50）：
+     *  写死一个值会让"界面放行、提交才报错"，用户白敲一遍 */
+    maxlength?: number;
   }>(),
-  { loading: false, placeholder: '请选择', filter: undefined },
+  { loading: false, placeholder: '请选择', filter: undefined, maxlength: 50 },
 );
 
 const emit = defineEmits<{ 'update:value': [value: number | null] }>();
@@ -120,7 +123,7 @@ function onNameKeydown(e: KeyboardEvent) {
             ref="inputRef"
             v-model:value="newName"
             size="small"
-            :maxlength="50"
+            :maxlength="maxlength"
             :placeholder="createLabel"
             @keydown="onNameKeydown"
           />

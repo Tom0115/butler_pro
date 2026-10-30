@@ -2,6 +2,7 @@
 defineOptions({ name: 'ProductUnit' });
 import { useQuery } from '@tanstack/vue-query';
 import {
+  UNIT_NAME_MAX,
   UNIT_STATUS,
   type ArchiveBatchDeleteResult,
   type BrandStatus,
@@ -80,7 +81,7 @@ function batchDelete(ids: number[]): Promise<ArchiveBatchDeleteResult> {
     domain="unit"
     :use-list="useUnitList"
     :columns="unitColumns"
-    :name-max-length="20"
+    :name-max-length="UNIT_NAME_MAX"
     supports-status
     server-pagination
     status-filter

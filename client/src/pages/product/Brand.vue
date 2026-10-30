@@ -19,6 +19,7 @@ import {
 } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import {
+  BRAND_NAME_MAX,
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
   type BrandListRow,
@@ -634,7 +635,7 @@ const columns = computed<ProColumn[]>(() => [
         >
           <n-input
             v-model:value="formModel.name"
-            :maxlength="50"
+            :maxlength="BRAND_NAME_MAX"
           />
         </n-form-item>
         <n-form-item

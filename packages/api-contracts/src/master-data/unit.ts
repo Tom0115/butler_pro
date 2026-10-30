@@ -113,7 +113,10 @@ export type UnitBatchDeleteResult = ArchiveBatchDeleteResult;
 // ---------------- 保存 ----------------
 
 // trim 防前后空格重档；大小写变体（kg/KG）由服务层忽略大小写预检拦截
-const unitNameSchema = nameField('单位', 20);
+// 上限导出给前端输入框用（maxlength）：不导出就得在表单里再抄一个 20，抄写必漂移
+export const UNIT_NAME_MAX = 20;
+
+const unitNameSchema = nameField('单位', UNIT_NAME_MAX);
 
 // 新建入参：不含 status——新建恒为启用（停用/启用走编辑或行内开关），
 // 契约上不接受 status，避免"传了停用却建成启用"的静默不一致（2026-10-29，
