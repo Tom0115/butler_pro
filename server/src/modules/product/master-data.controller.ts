@@ -285,6 +285,6 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.category.delete(dto.id, operator, req.ip ?? '');
+    return this.category.delete(dto, operator, req.ip ?? '');
   }
 }

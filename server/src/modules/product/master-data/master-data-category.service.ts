@@ -7,6 +7,7 @@ import {
   nameMatchKey,
 } from '@butler/api-contracts';
 import type {
+  CategoryIdDto,
   CategoryNode,
   CategorySaveDto,
   CategorySortDto,
@@ -360,34 +361,57 @@ export class MasterDataCategoryService {
     return { success: true as const };
   }
 
-  // 删除（2026-10-30 进结构锁）：原先三次检查全在锁外、删除单独一句，与 create/update
-  // 的串行化协议不对称——并发建子分类时删父级撞 FK，会被 fk 映射翻成"有商品挂上了该分类"，
-  // 与真实原因（子分类）错位。进锁后子分类判定是确定的（建/移/删全部排队），FK 只剩
+  // 删除（2026-10-30）：① 进结构锁——原先三次检查全在锁外、删除单独一句，与 create/update
+  // 的串行化协议不对称，并发建子分类时删父级撞 FK，会被 fk 映射翻成"有商品挂上了该分类"，
+  // 与真实原因（子分类）错位；进锁后子分类判定是确定的（建/移/删全部排队），FK 只剩
   // "商品并发引用"一种来源（商品写入不走这把锁），下面那句文案才成立。
-  async delete(id: number, operator: JwtUserPayload, ip: string) {
-    const categoryId = BigInt(id);
-    const { deleted, name } = await guardDb(
+  // ② 加可选版本令牌：用户删的是"他正在看的那棵树上的那一行"，若期间被他人改名/移动，
+  // 应当拒掉让他刷新，而不是照删。
+  async delete(dto: CategoryIdDto, operator: JwtUserPayload, ip: string) {
+    const categoryId = BigInt(dto.id);
+    const { deleted, name, parentId, parentName } = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
-          // 锁内先读一次拿名字（审计用）兼判存在性：不存在即幂等成功——删除是幂等语义，
-          // 重复点/网络重试不该报错（与品牌/单位同口径，坑 130）
+          // 锁内先读一次：名字/上级给审计用（行删了就再也查不到，坑 134），版本给"看到即删"
+          // 判定，顺便判存在性——不存在即幂等成功，重复点/网络重试不该报错（与品牌/单位
+          // 同口径，坑 130）
           const before = await tx.category.findUnique({
             where: { id: categoryId },
-            select: { name: true },
+            select: {
+              name: true,
+              parentId: true,
+              version: true,
+              parent: { select: { name: true } },
+            },
           });
-          // 未删到行时不写审计，名字无用（用空串让类型保持 string）
-          if (!before) return { deleted: false, name: '' };
+          if (!before) {
+            return { deleted: false, name: '', parentId: null, parentName: null };
+          }
 
-          // 规则 D2：有子分类不可删（先清子类）
+          // 版本先于子级/引用（与品牌/单位删除同序）：两条同时成立时先说"你看到的这条已经
+          // 变了"——此时该刷新看当下状态，而不是跑去改一堆商品。不带 version 时退化为
+          // 无条件删除（兼容非 UI 调用方）。
+          // 这里只比对、不写 CAS WHERE + 事后区分：分类的结构写全部序列化在同一把锁内，
+          // "比版本 → 删除"之间没有窗口，不像品牌那样需要处理"并发已删/版本已变"两种落空。
+          if (dto.version != null && before.version !== dto.version) {
+            throw new BizException(
+              ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
+              '该分类已被他人修改，请刷新后重试',
+            );
+          }
+
+          // 规则 D2：有子分类不可删（先清子类）。数量进文案——用户要知道是一个还是十个，
+          // 否则只能自己展开树去数（这个 count 本来就要打，读到的数别白读）
           const childCount = await tx.category.count({ where: { parentId: categoryId } });
           if (childCount > 0) {
             throw new BizException(
               ERR.PRODUCT.CATEGORY_HAS_CHILDREN,
-              '该分类下存在子分类，请先删除子分类',
+              `该分类下存在 ${childCount} 个子分类，请先删除子分类`,
             );
           }
           // 被商品引用不可删（DB 外键 RESTRICT 兜底）。快路径只判"有无引用"（命中即停），
-          // 计数只在被拒时补一次——文案要说清"几个商品在用"，否则用户不知道该改哪些商品
+          // 计数只在被拒时补一次——文案要说清"几个商品在用"，并且告诉用户去哪看：
+          // 商品列表默认勾着「隐藏停用商品」，若引用方全是停用商品，按分类筛过去会是空表
           const referenced = await tx.product.findFirst({
             where: { categoryId },
             select: { id: true },
@@ -396,12 +420,17 @@ export class MasterDataCategoryService {
             const refCount = await tx.product.count({ where: { categoryId } });
             throw new BizException(
               ERR.PRODUCT.IN_USE,
-              `该分类已被 ${refCount} 个商品引用，无法删除（可在商品列表按分类筛选查看）`,
+              `该分类已被 ${refCount} 个商品引用，无法删除（可在商品列表按分类筛选查看，停用商品需先取消勾选「隐藏停用商品」）`,
             );
           }
           // deleteMany 而非 delete：行已不在时 count=0 → 幂等成功，不抛 P2025
           const result = await tx.category.deleteMany({ where: { id: categoryId } });
-          return { deleted: result.count > 0, name: before.name };
+          return {
+            deleted: result.count > 0,
+            name: before.name,
+            parentId: before.parentId,
+            parentName: before.parent?.name ?? null,
+          };
         }),
       {
         // 锁内已排除子分类，FK 只剩"商品并发引用"（商品创建/改分类不走这把锁）
@@ -420,7 +449,9 @@ export class MasterDataCategoryService {
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.CATEGORY_DELETE,
       targetId: categoryId,
-      targetDesc: `分类 ${name}`,
+      targetDesc: `分类 ${name}${parentName == null ? '（一级）' : `（上级：${parentName}）`}`,
+      // 同级唯一意味着不同父级可以同名：没有上级 id/名字，两条同名删除记录分不开
+      detail: { parentId: parentId == null ? null : Number(parentId), parentName },
       ip,
     });
     return { success: true as const };

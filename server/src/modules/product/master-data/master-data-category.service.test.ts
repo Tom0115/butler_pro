@@ -35,6 +35,10 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
  *    改用 CATEGORY_STRUCTURE_CHANGED 分开报（此前一律复用 CATEGORY_NOT_FOUND，
  *    日志把"视图过期"计成"分类不存在"）；审计记上级名与每项 {id,name}——行删了就再
  *    也还原不出操作对象（坑 134）。
+ * 12. 删除（2026-10-30，P2-1/P3-3/P3-4）：带 version 时锁内先比版本、再报子级/引用——版本
+ *    不符说明"你删的不是你看到的那一行"，该刷新而不是先去清子级；分类五个结构写全序列化
+ *    在同一把锁内，比版本与删除之间无窗口，所以不做品牌那种 CAS WHERE + 事后区分。
+ *    子级文案带数量，被引用文案点名"停用商品需取消勾选隐藏"（否则用户按分类筛到空表）。
  */
 
 function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
@@ -147,7 +151,11 @@ function stubService(opts: {
       findUnique: async (args?: { where?: { id?: bigint } }) => {
         mark('category.findUnique');
         const hit = rows.find((r) => r.id === args?.where?.id);
-        return hit ? { ...hit } : null;
+        if (!hit) return null;
+        // 复刻 select 里的 parent 关联：删除审计要记上级名（不同父级可同名，光有名字复盘不了）
+        const parent =
+          hit.parentId == null ? null : (rows.find((r) => r.id === hit.parentId) ?? null);
+        return { ...hit, parent: parent ? { name: parent.name } : null };
       },
       count: async (args?: { where?: { parentId?: bigint | null } }) => {
         mark('category.count');
@@ -456,37 +464,80 @@ describe('category delete', () => {
   it('不存在 → 幂等成功，不写审计', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [], logs });
-    assert.deepEqual(await service.delete(404, operator, IP), { success: true });
+    assert.deepEqual(await service.delete({ id: 404 }, operator, IP), { success: true });
     assert.equal(logs.length, 0);
   });
 
-  it('有子分类 → HAS_CHILDREN', async () => {
-    const { service } = stubService({ rows: [row(1, null), row(2, 1)] });
+  it('有子分类 → HAS_CHILDREN，文案带数量（用户要知道是一个还是十个）', async () => {
+    const { service } = stubService({ rows: [row(1, null), row(2, 1), row(3, 1)] });
     await assert.rejects(
-      () => service.delete(1, operator, IP),
-      isBizError(ERR.PRODUCT.CATEGORY_HAS_CHILDREN),
+      () => service.delete({ id: 1 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_HAS_CHILDREN, /存在 2 个子分类/),
     );
   });
 
-  it('被商品引用 → IN_USE，文案带引用数并指向商品列表', async () => {
+  it('被商品引用 → IN_USE，文案带引用数并指向商品列表（含停用商品提示）', async () => {
     const { service } = stubService({ rows: [row(1, null, '家电')], referenced: true, refCount: 3 });
     await assert.rejects(
-      () => service.delete(1, operator, IP),
-      isBizError(ERR.PRODUCT.IN_USE, /已被 3 个商品引用.*商品列表/),
+      () => service.delete({ id: 1 }, operator, IP),
+      isBizError(ERR.PRODUCT.IN_USE, /已被 3 个商品引用.*隐藏停用商品/),
     );
   });
 
   it('并发窗口内已被删（count=0）→ 幂等成功', async () => {
     const { service } = stubService({ rows: [row(1, null)], deleteCount: 0 });
-    assert.deepEqual(await service.delete(1, operator, IP), { success: true });
+    assert.deepEqual(await service.delete({ id: 1 }, operator, IP), { success: true });
   });
 
-  it('成功删除写审计，名字取删除前（行已不在，事后查不到）', async () => {
+  it('成功删除写审计：名字取删除前，一级分类标"（一级）"、detail 上级为 null', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [row(1, null, '家电')], logs });
-    assert.deepEqual(await service.delete(1, operator, IP), { success: true });
+    assert.deepEqual(await service.delete({ id: 1 }, operator, IP), { success: true });
     assert.equal(logs.length, 1);
-    assert.equal(logs[0].targetDesc, '分类 家电');
+    assert.equal(logs[0].targetDesc, '分类 家电（一级）');
+    assert.deepEqual(logs[0].detail, { parentId: null, parentName: null });
+  });
+
+  it('成功删除写审计：子级带上级名与 parentId（不同父级可同名，光有名字复盘不了）', async () => {
+    const logs: LogEntry[] = [];
+    const { service } = stubService({ rows: [row(1, null, '家电'), row(2, 1, '插座')], logs });
+    assert.deepEqual(await service.delete({ id: 2 }, operator, IP), { success: true });
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].targetDesc, '分类 插座（上级：家电）');
+    assert.deepEqual(logs[0].detail, { parentId: 1, parentName: '家电' });
+  });
+});
+
+describe('category delete 版本令牌（P2-1）', () => {
+  it('版本陈旧 → VERSION_CONFLICT，既不删也不写审计', async () => {
+    const logs: LogEntry[] = [];
+    const { service, state } = stubService({ rows: [row(1, null, '家电', 1, 0)], logs });
+    await assert.rejects(
+      () => service.delete({ id: 1, version: 5 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT, /已被他人修改，请刷新后重试/),
+    );
+    assert.equal(state.ops.some((o) => o.op === 'category.deleteMany'), false);
+    assert.equal(logs.length, 0);
+  });
+
+  it('版本命中 → 正常删除并写审计（带令牌不改变删除语义）', async () => {
+    const logs: LogEntry[] = [];
+    const { service } = stubService({ rows: [row(1, null, '家电', 1, 0)], logs });
+    assert.deepEqual(await service.delete({ id: 1, version: 0 }, operator, IP), { success: true });
+    assert.equal(logs.length, 1);
+  });
+
+  it('版本先于子级判定：两者同时不满足时先报"已变"，不让用户白清一遍子级', async () => {
+    const { service } = stubService({ rows: [row(1, null, '家电', 1, 2), row(2, 1)] });
+    await assert.rejects(
+      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_VERSION_CONFLICT),
+    );
+  });
+
+  it('不带版本退化为无条件删除（非 UI 调用方兼容）', async () => {
+    const { service } = stubService({ rows: [row(1, null, '家电', 1, 7)] });
+    assert.deepEqual(await service.delete({ id: 1 }, operator, IP), { success: true });
   });
 });
 
@@ -515,7 +566,7 @@ describe('category tree', () => {
 describe('category delete 结构锁（P1-1）', () => {
   it('检查与删除全部发生在锁内（$executeRaw 之后）', async () => {
     const { service, state } = stubService({ rows: [row(1, null, '家电')] });
-    assert.deepEqual(await service.delete(1, operator, IP), { success: true });
+    assert.deepEqual(await service.delete({ id: 1 }, operator, IP), { success: true });
     assert.equal(state.lockCalls, 1, '每次删除恰好取一次结构锁');
     const outside = state.ops.filter((o) => !o.locked).map((o) => o.op);
     assert.deepEqual(outside, [], `锁外执行了：${outside.join(',')}`);
@@ -523,7 +574,7 @@ describe('category delete 结构锁（P1-1）', () => {
 
   it('不存在 → 只为幂等判定取一次锁，不查子级/商品、不执行删除', async () => {
     const { service, state } = stubService({ rows: [] });
-    assert.deepEqual(await service.delete(404, operator, IP), { success: true });
+    assert.deepEqual(await service.delete({ id: 404 }, operator, IP), { success: true });
     assert.equal(state.lockCalls, 1);
     assert.deepEqual(
       state.ops.map((o) => o.op),
@@ -536,7 +587,7 @@ describe('category delete 结构锁（P1-1）', () => {
       rows: [row(1, null, '五金'), row(2, 1, '螺丝')],
     });
     await assert.rejects(
-      () => service.delete(1, operator, IP),
+      () => service.delete({ id: 1 }, operator, IP),
       isBizError(ERR.PRODUCT.CATEGORY_HAS_CHILDREN),
     );
     // 命中即停：有子级时不必再查商品，更不该走到删除
@@ -550,7 +601,7 @@ describe('category delete 结构锁（P1-1）', () => {
       deleteThrows: prismaError('P2003'),
     });
     await assert.rejects(
-      () => service.delete(1, operator, IP),
+      () => service.delete({ id: 1 }, operator, IP),
       isBizError(ERR.PRODUCT.IN_USE, /删除瞬间有商品挂上了该分类/),
     );
   });
@@ -562,7 +613,7 @@ describe('category delete 结构锁（P1-1）', () => {
       refCount: 2,
     });
     await assert.rejects(
-      () => service.delete(1, operator, IP),
+      () => service.delete({ id: 1 }, operator, IP),
       isBizError(ERR.PRODUCT.IN_USE, /已被 2 个商品引用/),
     );
     assert.equal(state.ops.filter((o) => o.op === 'product.count').length, 1);

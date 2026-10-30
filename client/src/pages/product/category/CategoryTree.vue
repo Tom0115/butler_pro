@@ -34,7 +34,8 @@ const emit = defineEmits<{
       version: number;
     },
   ];
-  remove: [id: number];
+  /** 删除分类：version 是乐观锁令牌，服务端据此判断"你删的还是你看到的那一行" */
+  remove: [id: number, version: number];
   /** 同级拖拽排序：parentId 下按新顺序的全量 id */
   sort: [parentId: number | null, ids: number[]];
 }>();
@@ -183,7 +184,7 @@ function renderSuffix({ option }: { option: TreeOption }) {
     deletable &&
       h(
         NPopconfirm,
-        { onPositiveClick: () => emit('remove', key) },
+        { onPositiveClick: () => emit('remove', key, n.version) },
         {
           default: () => '确认删除该分类？',
           trigger: () =>

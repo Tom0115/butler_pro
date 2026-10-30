@@ -60,8 +60,9 @@ export function useCategoryActions() {
     onSuccess: invalidate,
   });
 
+  // version 随删除一起走：服务端据此拒绝"树已被他人改名/移动"的陈旧快照（不改就退化成照删）
   const { mutate: remove } = useMutation({
-    mutationFn: (id: number) => masterDataApi.categoryDelete({ id }),
+    mutationFn: (dto: { id: number; version: number }) => masterDataApi.categoryDelete(dto),
     onSuccess: invalidate,
   });
 

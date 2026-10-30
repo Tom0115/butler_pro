@@ -80,8 +80,8 @@ function handleConfirm(values: CategorySavePayload) {
     },
   });
 }
-function handleRemove(id: number) {
-  remove(id, {
+function handleRemove(id: number, version: number) {
+  remove({ id, version }, {
     onSuccess: () => {
       toastSuccess('删除成功');
       if (props.selected === id) emit('update:selected', ALL_CATEGORY);
