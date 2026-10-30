@@ -24,7 +24,7 @@ import { parentCandidates } from './category/category-tree-options';
 import { usePermission } from '@/composables/use-permission';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { toastSuccess } from '@/api/toast';
-import { BRAND_NAME_MAX, UNIT_NAME_MAX } from '@butler/api-contracts';
+import { BRAND_NAME_MAX, UNIT_NAME_MAX, UNIT_STATUS } from '@butler/api-contracts';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import CreatableSelect from './form/CreatableSelect.vue';
 import { useProductForm } from './form/use-product-form';
@@ -111,9 +111,30 @@ async function createBrand(name: string) {
   return r.id;
 }
 async function createUnit(name: string) {
-  const r = await masterDataApi.unitCreate({ name });
-  void queryClient.invalidateQueries({ queryKey: ['master-data', 'unit'] });
-  return r.id;
+  const key = name.trim().toLowerCase();
+  // 与品牌侧 brandEnsure 对齐的语义：同名单位已存在就直接复用，不报「名称已存在」。
+  // 只复用可选的（下拉里停用项本就禁选），停用档交给服务端回「已存在但已停用」的引导文案。
+  const existing = unitOptions.value.find((u) => !u.disabled && u.label.trim().toLowerCase() === key);
+  if (existing) return existing.value;
+  try {
+    const r = await masterDataApi.unitCreate({ name });
+    void queryClient.invalidateQueries({ queryKey: ['master-data', 'unit'] });
+    return r.id;
+  } catch (err) {
+    // 并发窗口：别人刚好建了同名单位（本页选项还没刷到）。回查一次全量选项，命中就复用；
+    // 查不到（网络也在抖）就把原错误抛给上层，交给请求层的统一 toast
+    const hit = await masterDataApi
+      .unitOptions()
+      .then(({ list }) =>
+        list.find((u) => u.status !== UNIT_STATUS.DISABLED && u.name.trim().toLowerCase() === key),
+      )
+      .catch(() => undefined);
+    if (hit) {
+      void queryClient.invalidateQueries({ queryKey: ['master-data', 'unit'] });
+      return hit.id;
+    }
+    throw err;
+  }
 }
 
 function cancel() {

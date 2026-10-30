@@ -47,7 +47,8 @@ import { tagDisabled } from '@/styles/tokens';
  *
  * 四条能力对应的产品语义：
  * 1) 引用可见性：列表展示引用商品数，点数字进抽屉看明细；删除/停用前先心里有数；
- * 2) 状态筛选：默认全部（管理视角要看到停用档），可只看启用/停用；
+ * 2) 状态筛选：默认只看在用（「隐藏停用」默认勾选，与商品列表同款视图开关），
+ *    取消勾选后列表才带出停用档——作废的牌子不该占满管理视角第一屏；
  * 3) 批量操作：多选批量启停/删除，被引用品牌由服务端跳过并回报；
  * 4) 品牌合并：把「小米 / Xiaomi」这类同义写法归一——源品牌商品改挂目标后删源，
  *    绕开「改名撞唯一约束、删除撞引用保护」的死结（方案 A：无需重算商品 search_text）。
@@ -94,6 +95,10 @@ watch(
 
 function refreshList() {
   void queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
+  // 商品列表的 brandName、库存列表的品牌列都是联表取值：品牌改名/合并/启停后必须
+  // 让这两处重拉，否则 keep-alive 页签会一直显示旧名字（refetchOnWindowFocus 已关，不会自愈）
+  void queryClient.invalidateQueries({ queryKey: ['product'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory'] });
 }
 
 // ---------------- 新增 / 编辑弹窗 ----------------
@@ -116,7 +121,7 @@ const formModel = reactive<{ name: string; remark: string; status: BrandStatus }
 const nameRules = computed<FormRules>(() => ({
   name: [
     { required: true, whitespace: true, message: '请输入品牌名称', trigger: ['input', 'blur'] },
-    { max: 50, message: '名称最长 50 个字符', trigger: ['input', 'blur'] },
+    { max: BRAND_NAME_MAX, message: `名称最长 ${BRAND_NAME_MAX} 个字符`, trigger: ['input', 'blur'] },
   ],
 }));
 
@@ -148,6 +153,9 @@ function openEdit(row: BrandListRow) {
   };
 }
 
+// 行内启停标记：onSuccess 据此判断这次保存是"启停"还是"编辑弹窗保存"，文案分开
+const statusToggleId = ref<number | null>(null);
+
 const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   mutationFn: (values: {
     id: number;
@@ -166,11 +174,22 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
         })
       : masterDataApi.brandCreate({ name: values.name, remark: values.remark }),
   onSuccess: (_saved, values) => {
-    toastSuccess('保存成功');
+    // 行内启停复用保存通道：按意图给文案，点「停用」不该回弹一句「保存成功」
+    const toggling = statusToggleId.value === values.id;
+    toastSuccess(
+      toggling
+        ? values.status === BRAND_STATUS.DISABLED
+          ? '已停用品牌'
+          : '已启用品牌'
+        : '保存成功',
+    );
     editing.value = null;
     // 升序列表里新建的品牌落在最末页：不翻过去，用户停在第 1 页会以为没存上
     if (!values.id) setPage(pageCount((listData.value?.total ?? 0) + 1));
     refreshList();
+  },
+  onSettled: () => {
+    statusToggleId.value = null;
   },
 });
 
@@ -199,6 +218,7 @@ async function handleOk(): Promise<boolean> {
 // 行内启停：复用保存通道带全量字段，避免另设端点；版本沿用行上的 version
 function toggleStatus(row: BrandListRow) {
   if (saving.value) return;
+  statusToggleId.value = row.id;
   void saveAsync({
     id: row.id,
     name: row.name,
@@ -262,6 +282,10 @@ const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个品牌`);
     if (r.skipped.length) {
       toastWarning(`${formatBatchSkipped(r.skipped)}，未删除`);
+    }
+    // 两路都空：选中行在别处刚被删干净了（并发双击删除的可达结果）。不吭声用户会当成按钮没生效
+    if (!r.deleted && !r.skipped.length) {
+      toastWarning('没有可删除的品牌（可能已被他人删除，请刷新）');
     }
     selectedKeys.value = [];
     refreshList();

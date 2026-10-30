@@ -31,10 +31,12 @@ const emit = defineEmits<{ 'update:value': [value: number | null] }>();
  * 回车/确定 → 调用 onCreate 新建 → 自动选中新项并收起菜单。
  *
  * 焦点约定（NSelect 菜单关闭的根源都在焦点）：
- * - naive 菜单对 action 区的 mousedown 不做 preventDefault，焦点会原生移到按钮；
- *   而菜单里紧跟 action 插槽有一个 tabindex=0 的 FocusDetector，聚焦中的按钮被
- *   v-if 卸载后浏览器把焦点顺延给它 → onTabOut → 菜单关闭。故所有按钮加
- *   mousedown.prevent（click 照常触发），焦点全程不离开触发器/输入框。
+ * - naive 的 NButton 在 mousedown 里会主动 focus 自己（button/src/Button.mjs 的
+ *   handleMousedown），焦点离开触发器 → NSelect 关菜单；菜单里紧跟 action 插槽的
+ *   tabindex=0 FocusDetector 又会在按钮被 v-if 卸载后接管焦点 → onTabOut。
+ *   mousedown.prevent 只拦浏览器的默认聚焦，拦不住组件自己调 focus()（2026-10-30 GUI
+ *   实测：真实鼠标点「新增」时菜单直接关上、输入行不出现，自动化点 click 反而"正常"）。
+ *   故 action 区所有按钮一律 :focusable="false"——NButton 不抢焦点，菜单全程稳住。
  * - 聚焦中的输入框卸载前必须先把焦点移回触发器（"取消"路径 selectRef.focusInput()），否则
  *   同样顺延到 FocusDetector 关菜单；聚焦输入框本身是安全的（relatedTarget 在菜单内，
  *   naive 的 blur 守卫会放行）。"确认"路径例外：菜单本就要收起，成功后显式 blur 让 select 失焦。
@@ -83,6 +85,9 @@ async function confirmAdd() {
     newName.value = '';
     show.value = false;
     void nextTick(() => selectRef.value?.blur());
+  } catch {
+    // 业务错误（如重名）已由请求层统一 toast：输入行与已敲的名字原样保留，
+    // 用户改个名就能重试——这里吞掉错误只是避免 async click handler 抛未捕获拒绝
   } finally {
     creating.value = false;
   }
@@ -129,6 +134,7 @@ function onNameKeydown(e: KeyboardEvent) {
           />
           <n-button
             size="small"
+            :focusable="false"
             type="primary"
             :loading="creating"
             @mousedown.prevent
@@ -138,6 +144,7 @@ function onNameKeydown(e: KeyboardEvent) {
           </n-button>
           <n-button
             size="small"
+            :focusable="false"
             @mousedown.prevent
             @click="cancelAdd"
           >
@@ -147,6 +154,7 @@ function onNameKeydown(e: KeyboardEvent) {
         <n-button
           v-else
           text
+          :focusable="false"
           type="primary"
           size="small"
           @mousedown.prevent

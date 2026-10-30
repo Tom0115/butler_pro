@@ -42,7 +42,17 @@ export async function api<E extends { path: string; bodySchema?: unknown }>(
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
         body: JSON.stringify(b),
       });
-      return res.json();
+      // 先取文本再解析：dev server 重启窗口/连接被重置时 body 可能是空的，
+      // 裸 res.json() 会抛 SyntaxError（"Unexpected end of JSON input"），把一次
+      // 环境抖动伪装成业务失败、还看不出是哪个端点。这里回一个可读哨兵，
+      // 断言失败时的 message 直接说明「没拿到响应」，不重试（重试会重复写入）
+      const text = await res.text();
+      if (!text) return { code: 'EMPTY_RESPONSE', message: `HTTP ${res.status} 空响应`, data: null };
+      try {
+        return JSON.parse(text);
+      } catch {
+        return { code: 'INVALID_JSON', message: `HTTP ${res.status} 非 JSON 响应`, data: text };
+      }
     },
     { p: endpoint.path, b: body },
   );

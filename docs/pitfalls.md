@@ -217,6 +217,20 @@
 
 ## 前端（Vue / naive / ProTable）
 
+**136 NButton 在 mousedown 里主动 focus 自己——下拉 action 区里的「新增」按钮点一下就把菜单关掉（2026-10-30 品牌/单位审查 GUI 实测）**
+
+- 症状：商品表单点单位/品牌下拉底部的「+ 新增」没反应，输入行不出现，下拉直接收起；`setupState` 打点看到 `{adding:false, show:false}`。诡异的是自动化里 `el.click()`（只有 click 没有 mousedown）能正常展开——**手点和脚本两套结果**
+- 根因：`client/node_modules/naive-ui/es/button/src/Button.mjs` 的 `handleMousedown` 会 `e.preventDefault()` 后**自己调 `focus()`**。焦点因此离开 NSelect 触发器 → naive 判定失焦关菜单；`client/src/pages/product/form/CreatableSelect.vue` 里 `watch(show, v => { if (!v) adding.value = false })` 再把新增态复位。文件里原有的 `@mousedown.prevent` 只阻止浏览器默认聚焦，拦不住组件主动 focus
+- 处置：action 区所有按钮加 `:focusable="false"`（NButton 跳过 focus 逻辑），`@mousedown.prevent` 保留；实测真实鼠标点开、输入、确定、自动选中全通
+- 教训：**"点一下就没反应"先查焦点链路再查 v-if**；`mousedown.prevent` 不等于"按钮不会抢焦点"，组件内部的 focus() 照样生效。另外事件驱动的交互别只用 `el.click()` 验证——它绕过了 mousedown，会给出假阳性
+
+**135 keep-alive 页签里的联表列不会自愈——档案改名/合并后商品、库存列表还显示旧名字（2026-10-30 品牌改名 GUI 实测）**
+
+- 症状：品牌页把「小米」改成「小米科技」，toast 正常、品牌列表已更新；切到商品列表页签，`brandName` 列仍是「小米」，强刷浏览器才对
+- 根因：改名后只 `invalidateQueries(['master-data','brand'])`；商品列表 queryKey 前缀是 `['product']`、库存是 `['inventory']`，两者的 brandName/unitName 是服务端联表取值 → 缓存原样返回旧名。而列表页在 `keep-alive` 里不重挂载、`query-client.ts` 又设了 `refetchOnWindowFocus: false`，没有任何路径能触发重拉
+- 处置：档案域的写操作统一走 `refreshDomain()`（`MasterDataPage.vue`）与 `refreshList()`（`Brand.vue`）：本域前缀 + `['product']` + `['inventory']` 一起失效。判据是「改完名切回商品列表页签，不刷新即见新名」
+- 教训：**失效前缀要按"谁读了这份数据"列全，不是按"我改了哪张表"**——联表列是最容易漏的读方；keep-alive + 关闭焦点重取 = 漏一个前缀就等于永久陈旧
+
 **133 GUI 冒烟脚本按「确定」点 naive 的确认类按钮恒超时——Popconfirm 正面文案是「确认」、批量删除对话框是「删除」（2026-10-29 分页冒烟）**
 
 - 症状：`page.getByRole('button', { name: '确定', exact: true })` 30s 超时；同一脚本里「批量操作 → 批量删除」却点得动

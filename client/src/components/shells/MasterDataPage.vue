@@ -145,6 +145,16 @@ const props = withDefaults(
  * 避免 `title === '品牌'` 式字符串分支决定行为。
  */
 const queryClient = useQueryClient();
+
+/** 写操作后的统一刷新：本域前缀 + 联表读了名牌子的商品/库存列表。
+ *  商品列表的 brandName/unitName、库存列表的品牌列都是服务端联表取值，而这两个列表
+ *  在 keep-alive 页签里不会重挂载（refetchOnWindowFocus 也已关）——只失效本域会让它们
+ *  一直显示旧名字，直到用户手点刷新 */
+function refreshDomain() {
+  void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
+  void queryClient.invalidateQueries({ queryKey: ['product'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+}
 const { has } = usePermission();
 const canManage = computed(() => has('product.manage'));
 
@@ -244,7 +254,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
       );
     }
     selectedKeys.value = [];
-    void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
+    refreshDomain();
   },
 });
 
@@ -258,7 +268,7 @@ const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
       toastWarning(`没有可删除的${props.title}（可能已被他人删除，请刷新）`);
     }
     selectedKeys.value = [];
-    void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
+    refreshDomain();
   },
 });
 
@@ -292,15 +302,29 @@ watch(editing, (e) => {
   formRef.value?.restoreValidation();
 });
 
+// 行内启停标记：onSuccess 据此判断这次保存是"启停"还是"弹窗保存"，文案分开
+const statusToggleId = ref<number | null>(null);
+
 const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   mutationFn: (values: MasterDataSavePayload) => props.save(values),
   onSuccess: (_saved, values) => {
-    toastSuccess('保存成功');
+    // 点「停用」不该回弹一句「保存成功」——按意图给文案
+    const toggling = statusToggleId.value === values.id;
+    toastSuccess(
+      toggling
+        ? values.status === statusValues.DISABLED
+          ? `已停用${props.title}`
+          : `已启用${props.title}`
+        : '保存成功',
+    );
     editing.value = null;
     // 升序列表里新建的行落在最末页：不翻过去，用户停在第 1 页只会看到"保存成功但列表没变"
     // （单位 15 条、10 条/页即可复现）。编辑不跳页，保持在原页看改动结果。
     if (!values.id) page.value = pageCount((data.value?.total ?? 0) + 1);
-    void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
+    refreshDomain();
+  },
+  onSettled: () => {
+    statusToggleId.value = null;
   },
 });
 const { mutate: deleteMutate } = useMutation({
@@ -309,7 +333,7 @@ const { mutate: deleteMutate } = useMutation({
   mutationFn: (row: { id: number; version?: number }) => props.remove(row.id, row.version),
   onSuccess: () => {
     toastSuccess('删除成功');
-    void queryClient.invalidateQueries({ queryKey: ['master-data', props.domain] });
+    refreshDomain();
   },
 });
 
@@ -331,6 +355,7 @@ function onPageSizeChange(s: number) {
 function toggleStatus(record: T) {
   if (saving.value) return; // 防双击重复提交
   const r = record as unknown as MasterDataSavePayload;
+  statusToggleId.value = r.id;
   void saveAsync({
     id: r.id,
     name: r.name,
