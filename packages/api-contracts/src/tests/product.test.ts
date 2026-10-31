@@ -12,6 +12,7 @@ import {
   ProductUpdateSchema,
 } from '../product/product.js';
 import { ProductImportRowSchema } from '../product/import.js';
+import { IDENTIFIER_CHARSET_MESSAGE } from '../core/text-field.js';
 
 const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
 
@@ -101,28 +102,32 @@ test('自动编码保留段（2026-10-31）：P+纯数字手填一律拒，大�
   assert.ok(AUTO_CODE_RESERVED_PATTERN.test(`${AUTO_CODE_PREFIX}1001`));
 });
 
-test('编码全角归一（2026-10-31）：先按宽度折半角，再判长度与保留段', () => {
+test('编码字符集白名单（2026-11-01）：半角 ASCII + 汉字，全角一律拒而不是折半角', () => {
   const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
   const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
-  // 全角 P / 全角数字折完就是保留段：不归一的话 `Ｐ1001` 能冒充系统号建档
-  for (const code of ['Ｐ1001', 'P１００１', 'Ｐ１００１']) {
+  const charsetMessage = `商品编码${IDENTIFIER_CHARSET_MESSAGE}`;
+  // 身份字段不做静默改写：全角 `Ｐ1001` 不是"折成 P1001 再判保留段"，而是直接拒——
+  // 否则改写规则要穷举宽度/同形形态（希腊 Ρ、罗马 Ⅴ 都漏），永远想不全
+  for (const code of ['Ｐ1001', 'P１００１', 'Ｐ１００１', 'ＡＢＣ', 'ＡＢＣ　开关']) {
     const c = ProductCreateSchema.safeParse({ ...createBase, code });
     assert.ok(
-      !c.success && c.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
-      `新建 ${code} 应被拒`,
+      !c.success && c.error.issues.some((i) => i.message === charsetMessage),
+      `新建 ${code} 应被字符集拒`,
     );
     const u = ProductUpdateSchema.safeParse({ ...updBase, code });
     assert.ok(
-      !u.success && u.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
-      `编辑 ${code} 应被拒`,
+      !u.success && u.error.issues.some((i) => i.message === charsetMessage),
+      `编辑 ${code} 应被字符集拒`,
     );
   }
-  // 普通全角字符：落库值是折半角后的样子（搜索归一与展示才对得上）
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: 'ＡＢＣ' }).code, 'ABC');
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: 'ＡＢＣ　开关' }).code, 'ABC 开关');
-  // 长度按折叠后的字符数算：32 个全角不该因"宽度"被当成 64 位
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: 'Ａ'.repeat(32) }).code, 'A'.repeat(32));
-  assert.equal(ProductCreateSchema.safeParse({ ...createBase, code: 'Ａ'.repeat(33) }).success, false);
+  // 白名单内照常：半角 ASCII 与汉字都收（零宽仍剥，剥完再判字符集与长度）
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: ' 货架A-01 ' }).code, '货架A-01');
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: '红色款' }).code, '红色款');
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: '\u200BX-1\u200B' }).code, 'X-1');
+  // 长度仍按字符数算：32 位通过、33 位拒（charset 已在前，超长给长度文案）
+  assert.equal(ProductCreateSchema.safeParse({ ...createBase, code: 'A'.repeat(32) }).success, true);
+  const long = ProductCreateSchema.safeParse({ ...createBase, code: 'A'.repeat(33) });
+  assert.ok(!long.success && long.error.issues.some((i) => i.message === '商品编码最长 32 位'));
 });
 
 test('编辑查重逃生口：confirmed 缺省 false、显式 true 可解析（2026-10-25 编辑防重）', () => {

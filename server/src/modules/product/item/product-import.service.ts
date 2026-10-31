@@ -7,6 +7,8 @@ import {
   LOG_MODULES,
   PRODUCT_STATUS,
   UNIT_STATUS,
+  IDENTIFIER_CHARSET_MESSAGE,
+  isIdentifierCharset,
   isReservedAutoCode,
   nameMatchKey,
   normalizeCodeInput,
@@ -193,9 +195,14 @@ export class ProductImportService {
           brandName = name;
         }
 
-        // 4. 编码（留空 = 服务端取号；手填任意字符组合，但 P+数字是自动编码保留段）
+        // 4. 编码（留空 = 服务端取号；手填只收半角字母数字符号与汉字——行 schema 已按白名单拒
+        //    全角/零宽，这里再判 P+数字保留段；不折全角，避免把 `Ｐ1001` 静默改成系统号）
         let code = normalizeCodeInput(r.code);
         if (code) {
+          // 字符集白名单按行判（不放契约里）：全角/零宽码只让这一行失败，其余照建
+          if (!isIdentifierCharset(code)) {
+            throw new Error(`编码"${code}"${IDENTIFIER_CHARSET_MESSAGE}`);
+          }
           if (isReservedAutoCode(code)) {
             throw new Error(`编码"${code}"是系统自动编码保留段（P+数字），请换一个`);
           }

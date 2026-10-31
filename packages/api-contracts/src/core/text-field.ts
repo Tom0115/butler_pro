@@ -1,10 +1,12 @@
 import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
-// 文本字段卫生工厂（2026-10-24）：全仓输入文本的统一卫生——净化而非拒绝，防的不是攻击（内部可信用户），是真实会咬人的
-// 场景：从 Excel/网页复制粘贴带入不可见字符，trim 不掉、原样入库后"视觉相同却搜不到/
-// 判重对不上"。族谱：stripInvisible 内核 + nameField（必填名称域）+ nullableTextField
-//（可空短文本）；比对/解析侧复用 stripInvisible 单源兜存量脏数据。
+// 文本字段卫生工厂（2026-10-24）：全仓输入文本的统一卫生。两条路，别混——
+// ① 自由文本（名称/备注/客户资料）**原样存**，只做"不改变可见内容"的三件事：trim、
+//    剥不可见（粘贴带入、用户看不见也改不了）、连续空白压成单个空格；不折全角、不改大小写。
+// ② 身份字段（编码等）**白名单拒绝**（isIdentifierCharset），越界让用户自己改——
+//    静默改写身份字段要穷举宽度/同形形态，永远不全。派生数据（search_text、判重键）随便洗。
+// 族谱：stripInvisible 内核 + nameField（必填名称域）+ nullableTextField（可空短文本）。
 // 规则与归类（哪个字段该用哪一个）见 docs/conventions/text.md——先读那页再改这里。
 // ---------------------------------------------------------------------------
 
@@ -26,27 +28,28 @@ export function stripInvisible(s: unknown): string {
   return typeof s === 'string' ? s.replace(INVISIBLE_RE, '') : '';
 }
 
-// 全角转半角（2026-10-31）：标识符类字段与搜索归一都要做这一层。理由两条——
-// ① 全角 `Ｐ1001` 与系统分配的 `P1001` 肉眼几乎无法区分，不折叠时"保留段禁止手填"
-//    这条能被全角绕过（还能造出看起来像系统号的码）；
-// ② 搜索归一的白名单只认 Latin/Han/Greek/Cyrillic/数字，全角字母属 Script=Common，
-//    会被整段替换成空格 → 编码/名称里带全角的商品用任何关键词都搜不到。
-// 只折宽度（U+FF01–FF5E 与 U+3000），不做 NFKC 的兼容字符替换——"①"→"1" 之类会静默
-// 改写用户填的值，超出"宽度本来就是同一个字符"的语义。
+// 全角转半角（2026-10-31，2026-11-01 收窄用途）：**只给派生数据用**——搜索归一
+// （search-text 的 search_text）与防重比对键（product-duplicate 的 normalizeForDup）。
+// 搜索侧的理由：白名单只认 Latin/Han/Greek/Cyrillic/数字，全角字母属 Script=Common，
+// 会被整段替换成空格 → 名称写成全角的商品用任何关键词都搜不到（派生数据，洗多少都安全）。
+// 写入路径**不用**它：静默把 `Ｐ1001` 改成 `P1001` 等于替用户改身份字段，且改写规则要穷举
+// 宽度形态（同形希腊 `Ρ`、罗马数字 `Ⅴ` 都漏）；身份字段改为白名单拒绝（见 isIdentifierCharset）。
+// 只折宽度（U+FF01–FF5E 与 U+3000），不做 NFKC 兼容字符替换——"①"→"1" 会改语义。
 export function foldFullwidth(s: string): string {
   return s
     .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/\u3000/g, ' ');
 }
 
-// 名称类字段的宽度归一（2026-10-31）：只折全角字母与全角数字（Ａ-Ｚ／ａ-ｚ／０-９），
-// 不折全角标点。理由：中文档名里「可乐（大瓶）」的全角括号是书写习惯，折成半角等于
-// 改写用户输入；而 `ＴＣＬ` 与 `TCL` 是同一个标识，不折会出现肉眼同名的两个档案
-// （brands_name_lower_key 是 lower(name)，管不到宽度——`正泰Ａ` 与 `正泰a` 能并存）。
-// 只用于名称类字段（nameField / nameMatchKey）；编码与搜索归一用 foldFullwidth 全折。
-export const FULLWIDTH_ALNUM_RE = /[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g;
-export function foldFullwidthAlnum(s: string): string {
-  return s.replace(FULLWIDTH_ALNUM_RE, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+// 身份字段（编码等）的字符集白名单（2026-11-01）：半角 ASCII 可打印 + 汉字，其余一律拒绝。
+// 与"写前洗干净"相反：身份字段不做静默改写，越界就让用户自己改（`Ｐ1001` 直接拒，
+// 而不是折成 `P1001` 后与系统保留号混在一起）。白名单天然闭合——没枚举到的一律拒，
+// 不需要预想全角/零宽/组合字符/同形希腊字母这些形态；要不要接纳新字符是显式决定。
+// 只用于身份语义的字段（商品编码；用户名/单号都是系统生成或 ASCII，未收紧）。
+const IDENTIFIER_ILLEGAL_RE = /[^\x20-\x7E\u4E00-\u9FFF]/;
+export const IDENTIFIER_CHARSET_MESSAGE = '只能使用半角字母、数字、符号和汉字';
+export function isIdentifierCharset(s: string): boolean {
+  return !IDENTIFIER_ILLEGAL_RE.test(s);
 }
 
 // 名称内部空白归一（2026-10-28）：把连续空白（半角空格、全角空格 U+3000、不换行空格
@@ -56,19 +59,18 @@ export function foldFullwidthAlnum(s: string): string {
 // 顺序要点：制表/换行/垂直制表/换页先替换为半角空格（若直接删掉会把「正\t泰」粘成
 // 「正泰」，与「正 泰」判成两个名字），再剥其余不可见字符，最后折叠空白；只用于名称类字段
 //（nameField / nameMatchKey），不能用于备注/多行文本（换行在那里有语义）。
-// 宽度归一（2026-10-31）：名称里的全角字母/数字先折成半角（foldFullwidthAlnum），全角标点
-// 保留——`ＴＣＬ` 与 `TCL` 是同一个品牌，而 `可乐（大瓶）` 的全角括号是书写习惯。
+// 宽度归一已撤（2026-11-01，原 foldFullwidthAlnum）：名称原样存，`ＴＣＬ` 与 `TCL` 会建成
+// 两个档案——靠判重时 nameMatchKey 的宽松比 + 品牌合并功能收口，而不是替用户改名字。
+// 只保留"不改变可见内容"的三类：trim、剥不可见、连续空白压成单个空格（用户拍定保留）。
 const WHITESPACE_CONTROL_RE = /[\t\n\r\v\f]/g;
 const WHITESPACE_RUN_RE = /\s+/g;
 export function normalizeNameText(s: unknown): string {
   return typeof s === 'string'
-    ? foldFullwidthAlnum(
-        s
-          .replace(WHITESPACE_CONTROL_RE, ' ')
-          .replace(INVISIBLE_RE, '')
-          .replace(WHITESPACE_RUN_RE, ' ')
-          .trim(),
-      )
+    ? s
+        .replace(WHITESPACE_CONTROL_RE, ' ')
+        .replace(INVISIBLE_RE, '')
+        .replace(WHITESPACE_RUN_RE, ' ')
+        .trim()
     : '';
 }
 
@@ -79,7 +81,10 @@ export function normalizeNameText(s: unknown): string {
 // 含标点、且删除全部空白，用于商品名+规格+品牌的疑似重复提示，与"名称身份"是两件事，故不复用）。
 export function nameMatchKey(s: unknown): string {
   if (!s) return '';
-  return normalizeNameText(s).toLowerCase();
+  // 比对键是派生数据，可以放宽到"肉眼看着一样就算同一个"：折宽度（`ＴＣＬ`≡`TCL`）+ 小写。
+  // 入库值不折（nameField 原样存）——于是全角变体不会被静默改正，但判重/联想/按名解析
+  // 仍能认出来，代价是极少数并发建档能并存两条（品牌合并功能收口）。
+  return foldFullwidth(normalizeNameText(s)).toLowerCase();
 }
 
 /** 剥不可见字符 + 内部连续空白折叠为单空格 + trim 后，再按 label/max 校验长度 */

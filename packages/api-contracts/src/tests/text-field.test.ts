@@ -187,16 +187,18 @@ test('normalizeMultiline：非字符串入参归一空串（沿用 stripInvisibl
   assert.equal(normalizeMultiline(123 as unknown), '');
 });
 
-// 名称宽度归一（2026-10-31）：全角字母/数字折半角、全角标点保留。`ＴＣＬ` 与 `TCL` 是同一个
-// 品牌——brands_name_lower_key 是 lower(name)，管不到宽度，不折就会并存两个肉眼同名的档案；
-// 而 `可乐（大瓶）` 的全角括号是中文书写习惯，折了等于改写用户输入。
-test('normalizeNameText / nameField：名称里全角字母数字折半角，全角标点保留', () => {
-  assert.equal(normalizeNameText('ＴＣＬ 电视'), 'TCL 电视');
-  assert.equal(normalizeNameText('第１２３号'), '第123号');
-  assert.equal(normalizeNameText('可乐（大瓶）'), '可乐（大瓶）');
-  assert.equal(brandName.parse('ＴＣＬ'), 'TCL');
-  // 匹配键同一口径：宽度变体算同一个名字
+// 名称不做宽度归一（2026-11-01 撤销 foldFullwidthAlnum）：静默改用户填的名字要穷举宽度形态
+// （同形希腊 `Ρ`、罗马数字 `Ⅴ` 都漏），规则永远不全。改为——入库原样存；判重键（派生数据）
+// 折宽度取宽松口径；`ＴＣＬ` 与 `TCL` 万一并存成两条，靠搜索可见 + 品牌合并收口。
+test('normalizeNameText / nameField：名称原样存，不做全角换半角（2026-11-01）', () => {
+  assert.equal(normalizeNameText('ＴＣＬ 电视'), 'ＴＣＬ 电视');
+  assert.equal(normalizeNameText('第１２３号'), '第１２３号');
+  assert.equal(brandName.parse('ＴＣＬ'), 'ＴＣＬ');
+  assert.equal(brandName.parse('可乐（大瓶）'), '可乐（大瓶）');
+  // 空白压缩保留（2026-11-01 用户拍定）：连续空白压成单个半角空格，仍是唯一的写入口改写
+  assert.equal(brandName.parse('正　　泰'), '正 泰');
+  assert.equal(brandName.parse('正\t泰'), '正 泰');
+  // 判重键（派生）仍宽松：宽度变体算同一个名字，全角括号也算
   assert.equal(nameMatchKey('正泰Ａ'), nameMatchKey('正泰a'));
-  // 边界（有意为之，写进 text.md）：全角标点不算变体
-  assert.notEqual(nameMatchKey('可乐（大瓶）'), nameMatchKey('可乐(大瓶)'));
+  assert.equal(nameMatchKey('可乐（大瓶）'), nameMatchKey('可乐(大瓶)'));
 });

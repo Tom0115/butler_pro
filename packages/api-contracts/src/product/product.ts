@@ -2,7 +2,16 @@ import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
-import { foldFullwidth, nameField, nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword, stripInvisible } from '../core/text-field.js';
+import {
+  IDENTIFIER_CHARSET_MESSAGE,
+  isIdentifierCharset,
+  nameField,
+  nullableTextAreaField,
+  nullableTextField,
+  requiredTextField,
+  searchKeyword,
+  stripInvisible,
+} from '../core/text-field.js';
 import { countField, idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
@@ -152,24 +161,26 @@ export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯�
 // guardDb 兜底。空串按"未填"处理——表单清空输入框就是留空的自然表达，不该报
 // "请输入商品编码"。编辑仍必填：改档不许把编码丢空。
 
-// 编码输入的形态归一（2026-10-31）：剥不可见 → 全角转半角 → trim，且必须发生在长度与
-// 保留段判定之前——全角 `Ｐ1001` 折叠后才是 `P1001`，不折叠时保留段能被全角绕过，
-// 造出一条肉眼与系统号无法区分的码。
-// 口径（编码是身份、保符号；搜索是词袋、符号当分隔）见 docs/conventions/text.md。
+// 编码输入的形态归一（2026-11-01）：只剥不可见 + trim，**不折全角**——身份字段不做静默改写。
+// 全角 `Ｐ1001` 由下面的字符集白名单直接拒（而不是折成 `P1001` 之后与系统号混在一起），
+// 于是"保留段禁止手填"不依赖任何改写规则，也就不存在"想不全某种宽度形态"的漏。
+// 口径（编码=身份、白名单拒收；搜索=词袋、符号当分隔）见 docs/conventions/text.md。
 export function normalizeCodeInput(raw: string): string {
-  return foldFullwidth(stripInvisible(raw)).trim();
+  return stripInvisible(raw).trim();
 }
 
-// 保留段判定统一走归一形态：调用方传原始输入即可，别各自拿正则裸判（全角会漏）
+// 保留段判定统一走归一形态：调用方传原始输入即可，别各自拿正则裸判（零宽会漏）
 export function isReservedAutoCode(raw: string): boolean {
   return AUTO_CODE_RESERVED_PATTERN.test(normalizeCodeInput(raw));
 }
 
-// 编码文本基座：归一 + 长度护栏；"新建可省 / 编辑必填"在其上分叉
+// 编码文本基座：归一 + 长度 + 字符集（半角 ASCII 可打印 + 汉字；全角字母数字/全角标点/
+// 零宽一律拒）；"新建可省 / 编辑必填"在其上分叉
 const codeText = z
   .string()
   .transform(normalizeCodeInput)
-  .pipe(z.string().max(32, '商品编码最长 32 位'));
+  .pipe(z.string().max(32, '商品编码最长 32 位'))
+  .refine((s) => isIdentifierCharset(s), `商品编码${IDENTIFIER_CHARSET_MESSAGE}`);
 
 const requiredCodeField = codeText
   .pipe(z.string().min(1, '请输入商品编码'))
