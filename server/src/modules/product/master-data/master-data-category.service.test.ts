@@ -16,7 +16,8 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
  * 1. 建档深度封顶：第 6 级拒、第 5 级过；
  * 2. 移动深度封顶：移动后最深链 > 5 拒（按"目标父级深度 + 1 + 自身子树深度"算）；
  * 3. 防环：移动到自身或自己的子孙下一律 CATEGORY_CYCLE（不是 LEVEL_EXCEEDED）；
- * 4. 同级重名：忽略大小写与不可见字符归一（"PC"/"pc"）；异父同名放行；
+ * 4. 同级重名：忽略大小写与不可见字符归一（"PC"/"pc"）；异父同名放行；改名撞兄弟由预检拒、
+ *    只改大小写形态的改名放行（excludeId 排除自身，否则归一后自己撞自己）；
  * 5. 换父级时落到目标同级末位（max+1，序号顶到上界则先整组归一——与新建共用
  *    nextSiblingSortOrder），不换父级不写 sortOrder；编辑不收 sortOrder
  *    （2026-11-01：位置只归排序端点，见契约 CategoryUpdateSchema 的 omit）；
@@ -508,6 +509,32 @@ describe('category 同级重名', () => {
     const { service } = stubService({ rows });
     const node = await service.create({ name: '开关', parentId: 3 }, operator, IP);
     assert.equal(node.name, '开关');
+  });
+
+  // 预检在 update 侧的主路径（此前只测了 create 侧与 P2002 兜底）：改名撞兄弟由预检拒绝，
+  // 而"只改大小写形态"的改名必须能过——归一键下它与自己相同，靠 excludeId 排除自身。
+  it('改名撞到同级兄弟 → NAME_DUPLICATED，且整笔不落库（预检先于唯一索引拒绝）', async () => {
+    const rows = [row(1, null, 'PC'), row(2, null, '打印机')];
+    const captured: { update?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows, captured });
+    await assert.rejects(
+      () => service.update({ id: 2, name: 'pc', parentId: null, version: 0 }, operator, IP),
+      isBizError(ERR.PRODUCT.NAME_DUPLICATED, /同级下已存在同名分类/),
+    );
+    assert.equal(captured.update, undefined);
+  });
+
+  it('只改大小写/零宽形态的改名放行（excludeId 排除自身，否则自己撞自己）', async () => {
+    const rows = [row(1, null, 'PC')];
+    const captured: { update?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows, captured });
+    const node = await service.update(
+      { id: 1, name: 'pc', parentId: null, version: 0 },
+      operator,
+      IP,
+    );
+    assert.equal(node.name, 'pc');
+    assert.equal(captured.update?.name, 'pc');
   });
 });
 

@@ -38,6 +38,14 @@ const CATEGORY_STRUCTURE_LOCK = 83001n;
 // 5s 只在"真有人在长时间占锁"时才触发，触发即说明系统有异常而不是正常排队。
 const CATEGORY_LOCK_WAIT = '5s';
 
+// 同级重名的码与文案只此一份：预检（内存比对）与 DB 唯一索引兜底（P2002 翻译）必须同一份。
+// 两处各写一遍时，改文案漏一处就出现"预检说一套、并发兜底说另一套"——而那条路径只有并发
+// 才走得到，单测与 GUI 手点都发现不了（2026-11-01 分类审查）。
+const CATEGORY_NAME_DUPLICATED = {
+  code: ERR.PRODUCT.NAME_DUPLICATED,
+  message: '同级下已存在同名分类',
+} as const;
+
 // 层级判定所需的行（一次读全）；version 供编辑时的乐观锁判定
 type CategoryRow = {
   id: bigint;
@@ -131,7 +139,7 @@ export class MasterDataCategoryService {
           return { row: created, parentName: parent?.name ?? null, renumbered };
         }),
       {
-        unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
+        unique: CATEGORY_NAME_DUPLICATED,
         // DB 兜底（B7）：上级被删时 FK Restrict → P2003，不裸抛 500。应用内 delete 已进同一把
         // 结构锁，所以"校验后被删"这个窗口在本服务里不存在；这层留给直连 SQL 与其他写入口。
         fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '上级分类不存在' },
@@ -270,7 +278,7 @@ export class MasterDataCategoryService {
           };
         }),
       {
-        unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '同级下已存在同名分类' },
+        unique: CATEGORY_NAME_DUPLICATED,
         notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
         // DB 兜底（B7）：目标上级被删时 FK Restrict → P2003。应用内 delete 已进同一把结构锁，
         // 该窗口在本服务里不存在；这层留给直连 SQL 与其他写入口。
@@ -634,12 +642,21 @@ export class MasterDataCategoryService {
     );
   }
 
-  // 同父级忽略大小写重名预检（与品牌/单位防线对齐）：预检拦串行场景的大小写变体
-  // （"PC"/"pc"），并发窗口由 LOWER(name) 唯一索引兜底（B7）。
-  // 口径沿用 2026-10-25 的两段式合并成一段：DB insensitive 快路径 + nameMatchKey 归一兜底
-  // （存量脏档名带零宽等不可见字符，DB equals 匹配不上）——两者都在同一批 rows 上做，
-  // 归一化口径严格覆盖大小写，所以只需一次内存比对。
-  // parentId 为目标父级（null = 一级，查全域）；excludeId 供编辑时排除自身
+  // 同级重名预检：**提示层**，不是防重保证——真正的防重是 (parent_id, lower(name)) 唯一索引
+  // （一级是 name 上的 partial unique），并发窗口由它兜底（B7），撞了由 guardDb 翻成同一份
+  // 码与文案（CATEGORY_NAME_DUPLICATED）。
+  // 为什么留着、而不照品牌/单位删掉（那边改成 P2002 后 refineNameConflict 回查）：rows 是结构
+  // 锁内本来就要读的全表快照，一次内存比对零额外 SQL，比"写失败再回查一次"更快、文案更早到位。
+  // 它今天**不多拦任何一类情况**：入参已过 nameField（剥不可见 + 折叠空白 + trim），存量名也由
+  // 迁移 20261028000012 按同口径重跑过，所以"归一后名相等" ⇔ "lower(name) 相等"，唯一索引即
+  // 覆盖 nameMatchKey 的口径（2026-11-01 口径收敛；此前写的理由"存量脏档名带零宽、DB 匹配不上"
+  // 在迁移之后已不成立）。
+  // 可删前的两个前提：① 存量名已归一；② 所有写入口都过 nameField（目前只有本服务，商品导入对
+  // 未知分类路径是报错、不建档）。删掉不丢正确性，只丢"更快且与 DB 兜底同文案"的提示。
+  // 归一用 nameMatchKey（与全仓"档案按名匹配"同口径）；它与 PG lower() 在土耳其 İ 这类码点上
+  // 不完全等价——预检是近似层，两种偏差都无害：预检放过而 DB 拒时，guardDb 给出同一句文案。
+  // parentId 为目标父级（null = 一级，查全域）；excludeId 供编辑时排除自身——只改大小写/零宽
+  // 形态的改名（"PC" → "pc"）归一后与自己相同，不排除就会自己撞自己。
   private assertSiblingNameAvailable(
     rows: readonly CategoryRow[],
     name: string,
@@ -654,7 +671,7 @@ export class MasterDataCategoryService {
         nameMatchKey(r.name) === key,
     );
     if (dup) {
-      throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, '同级下已存在同名分类');
+      throw new BizException(CATEGORY_NAME_DUPLICATED.code, CATEGORY_NAME_DUPLICATED.message);
     }
   }
 
