@@ -661,8 +661,31 @@ describe('category sort 结构锁（P1-2）', () => {
     assert.equal(state.ops.find((o) => o.op === 'category.bulkSort')?.locked, true);
     // 只写两列：多带一列（比如顺手写 parentId）就等于排序能越权移动
     assert.match(String(captured.sortSql), /^UPDATE "categories" AS c SET "sort_order" = v\.ord, "version" = c\."version" \+ 1 FROM \(VALUES/);
+    // 谓词里必须带父级（2026-10-31）：只按 id 匹配时，某行被绕过锁的直改表挪走后仍会被
+    // 重写，另一组序号被覆盖出重号，而 affected 断言依然成立——那它就白写了
+    assert.match(String(captured.sortSql), /WHERE c\."id" = v\.id AND c\."parent_id" IS NOT DISTINCT FROM \?::bigint$/);
     // version 一起自增（P2-1）：排序改了受版本保护的 sortOrder，却不能让旧令牌继续有效
-    assert.deepEqual(captured.sortParams, [3n, 1, 1n, 2, 2n, 3]);
+    assert.deepEqual(captured.sortParams, [3n, 1, 1n, 2, 2n, 3, null]);
+  });
+
+  it('二级排序把父级 id 一起下传谓词（null 与具体 id 都走同一句）', async () => {
+    const rows = [row(1, null, 'A'), row(2, 1, 'A1', 1), row(3, 1, 'A2', 2)];
+    const captured: { sortParams?: unknown[]; sortSql?: string } = {};
+    const { service } = stubService({ rows, captured });
+    await service.sort({ parentId: 1, ids: [2, 3] }, operator, IP);
+    assert.deepEqual(captured.sortParams, [2n, 1, 3n, 2, 1n]);
+    assert.match(String(captured.sortSql), /IS NOT DISTINCT FROM \?::bigint$/);
+  });
+
+  it('空 ids 不会落到 Prisma.join([])（那会抛 TypeError → 500）', async () => {
+    // 该上级下确实没有子分类：齐全性 0 === 0 通过，随后 helper 自己的非空断言才是最后一道
+    const rows = [row(1, null, 'A')];
+    const { service, state } = stubService({ rows });
+    await assert.rejects(
+      () => service.sort({ parentId: 1, ids: [] }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, /排序列表不能为空/),
+    );
+    assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 0);
   });
 
   it('写影响行数少于提交数（绕过结构锁直改表）→ 整单回滚，不写半套序号', async () => {

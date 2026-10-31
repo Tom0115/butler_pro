@@ -123,6 +123,10 @@ export class MasterDataCategoryService {
           // 而且此后每次新建都 500（脏序号一直是最小值之后的那一格）。所以先整组归一成
           // 1..n（只动同级的 sortOrder/version），本条再落到 n+1。这条路要走完才建，
           // 所以"序号已满"不会变成用户的错误，只是一次多写。
+          // 不变式：归一后的序号 = 兄弟数 + 1，只有同级 ≥ CATEGORY_SORT_ORDER_MAX 时才可能
+          // 越界（现实中不存在，也不值得为它写一条永远跑不到的分支）。但**把上界调小**时
+          // 要注意：若将来把它对齐到 CATEGORY_SORT_IDS_MAX（1000），这里会静默写出契约外的
+          // 序号——调小常量必须同时决定"同级数超过新上界的组怎么办"。
           let renumbered = 0;
           if (dto.sortOrder == null && sortOrder > CATEGORY_SORT_ORDER_MAX) {
             const siblings = rows
@@ -130,6 +134,7 @@ export class MasterDataCategoryService {
               .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1));
             const affected = await this.writeSortOrders(
               tx,
+              parentId,
               siblings.map((r) => r.id),
             );
             if (affected !== siblings.length) {
@@ -356,8 +361,9 @@ export class MasterDataCategoryService {
             );
           }
           const nameById = new Map(rows.map((r) => [r.id, r.name]));
-          // 整组重写（见 writeSortOrders）：单条语句 + version 自增，与新建的整组归一同一套写法
-          const affected = await this.writeSortOrders(tx, ids);
+          // 整组重写（见 writeSortOrders）：单条语句 + version 自增，与新建的整组归一同一套写法。
+          // 父级一并下传：谓词里再校一次"这行还在这组"，越组写入会变成少写 → 下面断言回滚
+          const affected = await this.writeSortOrders(tx, expectedParent, ids);
           // 齐全性已在锁内校验过，理论上必然是全中；留这条断言是因为"写影响行数 < 提交数"
           // 只有一种来源——有人绕过结构锁直接改表，此时宁可整单回滚也不要写进半套序号。
           if (affected !== ids.length) {
@@ -563,10 +569,31 @@ export class MasterDataCategoryService {
   // 成本与行数无关（2000 行 121ms）。version 一起自增：sortOrder 是受版本保护的可编辑
   // 字段，改了它却不涨令牌，等于给"旧快照 + 带 sortOrder 的 update"留一条把顺序静默
   // 改回去的路。只写 sortOrder 与 version 两列——带 parentId 就等于排序能越权移动。
-  private async writeSortOrders(tx: Prisma.TransactionClient, ids: bigint[]): Promise<number> {
+  //
+  // 谓词里的 parentId 不是冗余（2026-10-31）：只按 id 匹配时，"这些行还在这一组"全靠调用方
+  // 的预检担保，而预检是 SELECT、写入是 UPDATE——中间若有绕过结构锁的直改表把某行挪到别的
+  // 父级，这一行仍会被重写，于是**另一组**的序号被这组的 1..n 覆盖出重号，而调用方的
+  // `affected === 期望数` 依然成立（行数没少），断言不会报。带上父级后这种越组写入会变成
+  // 少写几行 → 调用方断言触发 → 整单回滚，宁可让用户重试也不串组。
+  // 重复 id 不需要在这里拦：PG 每个目标行只更新一次，affected 会小于 ids.length，由调用方
+  // 的断言兜住（sort 更早一步就会被 rows.length !== ids.length 拦下）。
+  private async writeSortOrders(
+    tx: Prisma.TransactionClient,
+    parentId: bigint | null,
+    ids: bigint[],
+  ): Promise<number> {
+    // 空数组是硬前提：Prisma.join([]) 直接抛 TypeError（Expected `join([])` to be called with
+    // an array of multiple elements），落成 500。两个调用方现在都不可能传空（sort 的 ids 有
+    // min(1)；归一分支能进来就说明已有兄弟），这里兜的是"契约被绕过"和将来的第三个调用方。
+    if (ids.length === 0) {
+      throw new BizException(
+        ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
+        '排序列表不能为空，请刷新后重试',
+      );
+    }
     const values = Prisma.join(ids.map((id, i) => Prisma.sql`(${id}::bigint, ${i + 1}::int)`));
     return tx.$executeRaw(
-      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord, "version" = c."version" + 1 FROM (VALUES ${values}) AS v(id, ord) WHERE c."id" = v.id`,
+      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord, "version" = c."version" + 1 FROM (VALUES ${values}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
     );
   }
 
