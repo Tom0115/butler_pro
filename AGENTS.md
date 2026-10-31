@@ -100,6 +100,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 143 自动编码用「现有最大值 + 1」→ 删掉最大号再建档会重发同一个码，而单据行的 `product_code` 是快照、同一编码先后指两个商品（商品域 2026-10-31 改计数器取号）→ 发号要问「删了会不会还号」：单行计数器只增不退、取号在事务外（允许跳号）、`P`+数字做保留段让「系统分配」自证；建议号端点与「服务端分配」是两套并发模型，别硬凑
 - 141 同域实体只有部分有 `version` → 差量契约 + 整份表单快照 = 后保存者静默盖掉前者改动、审计也看不出丢了什么（商品域 2026-10-31 补令牌）→ 令牌按实体清单横向对齐；**所有**写路径自增（只增校验的改价/批量也增），保存成功回填响应里的新版本
 - 134 批量删除的 deleted/审计曾用「删除前 findMany 到的行」而非 `deleteMany` 的 count → 并发双删两路各报 N、合计 2N（实际删 0 行的一路也报 N；Prisma 7 无 `deleteManyAndReturn`）→ 返回值只认写语句的 count，审计记 `candidates`（尝试删除的行 + **名字**，行删后名字就查不到了）
 - 132 `server/scripts/**` 不在 `tsconfig.include`（只 `["src"]`）→ 目录重构后脚本旧 import 路径 lint+typecheck 全绿，只有 gate 跑到该 probe 才 `MODULE_NOT_FOUND`；probe 必须真跑

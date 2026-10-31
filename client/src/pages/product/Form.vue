@@ -55,7 +55,6 @@ const {
   unitRule,
   salePriceRule,
   submit,
-  fillCode,
 } = useProductForm({ onSavedToList: () => void router.push('/product/list') });
 
 // tabKey 单实例换单守卫（2026-10-09）：导航可从任何页发起（列表点修改/复制），守卫走全局
@@ -230,14 +229,6 @@ function cancel() {
               :maxlength="32"
               placeholder="留空自动分配，也可填编号/货号/款号"
             />
-            <n-button
-              text
-              type="primary"
-              class="ml-2.5! flex-none"
-              @click="fillCode"
-            >
-              自动生成
-            </n-button>
           </n-form-item>
           <n-form-item
             label="商品分类"

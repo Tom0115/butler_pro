@@ -4,6 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  AUTO_CODE_PREFIX,
+  AUTO_CODE_RESERVED_MESSAGE,
+  AUTO_CODE_RESERVED_PATTERN,
   ProductCreateSchema,
   ProductUpdatePriceSchema,
   ProductUpdateSchema,
@@ -69,6 +72,33 @@ test('商品编码留空即自动（2026-10-31）：新建可省/空白归一 un
   assert.equal(ProductUpdateSchema.safeParse(updBase).success, false);
   assert.equal(ProductUpdateSchema.safeParse({ ...updBase, code: '' }).success, false);
   assert.equal(ProductUpdateSchema.parse({ ...updBase, code: ' MOD-1 ' }).code, 'MOD-1');
+});
+
+test('自动编码保留段（2026-10-31）：P+纯数字手填一律拒，大小写都算', () => {
+  const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
+  const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
+  for (const code of ['P1001', 'p1001', 'P1', 'p0007']) {
+    const c = ProductCreateSchema.safeParse({ ...createBase, code });
+    assert.ok(
+      !c.success && c.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
+      `新建 ${code} 应被拒`,
+    );
+    const u = ProductUpdateSchema.safeParse({ ...updBase, code });
+    assert.ok(
+      !u.success && u.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
+      `编辑 ${code} 应被拒`,
+    );
+  }
+  // 只拦"P + 纯数字"：带分隔符/字母的、纯数字的（存量手填码）都放行
+  for (const code of ['P-1001', 'PK1001', '1001', 'P1A', 'AP1001']) {
+    assert.equal(
+      ProductCreateSchema.safeParse({ ...createBase, code }).success,
+      true,
+      `${code} 应放行`,
+    );
+  }
+  // 自动分配产出必然落在这段里（前缀与判定同一来源，防两处各写一个字面量）
+  assert.ok(AUTO_CODE_RESERVED_PATTERN.test(`${AUTO_CODE_PREFIX}1001`));
 });
 
 test('编辑查重逃生口：confirmed 缺省 false、显式 true 可解析（2026-10-25 编辑防重）', () => {

@@ -135,6 +135,22 @@ enum PriceTarget {
   purchase
 }
 
+// 商品编码取号器（2026-10-31）：水位只增不退，取号是单条原子语句
+// （`INSERT ... ON CONFLICT ... RETURNING`，与 order_no_counters 同口径）。
+//
+// 为什么不再用「现有纯数字编码最大值 + 1」：商品是硬删，删掉最大号再建档会**再次发出
+// 同一个号**，而历史单据行的 product_code 快照仍指向被删的旧商品——同一编码在两处
+// 指两个商品。计数器只增不退，删商品不会把号还回来。
+//
+// 取号必须在**业务事务之外**（允许跳号）：放进事务会让计数器行锁持有到 commit，
+// 并发建档被串行化（实测口径见 order-no.ts 文件头：事务内 851ms vs 事务外 44ms）。
+model ProductCodeCounter {
+  scope String @id @db.VarChar(32)
+  seq   BigInt
+
+  @@map("product_code_counters")
+}
+
 // 商品价格变动历史（REQUIREMENTS 3.1，2026-09-24）：只增不改（铁律 8 同构），
 // 建档/导入/编辑表单/行内改价四路径经 recordPriceHistory 收口写入。
 // from_price 为 null = 建档首行；username 为操作人快照（与 operation_logs 同构，免 join）。

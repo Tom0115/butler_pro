@@ -73,12 +73,6 @@ export const ProductIdSchema = z.object({ id: idField() });
 
 export type ProductIdDto = z.infer<typeof ProductIdSchema>;
 
-export const ProductNextCodeSchema = z.object({
-  code: z.string(),
-});
-
-export type ProductNextCodeDto = z.infer<typeof ProductNextCodeSchema>;
-
 // ---------------- 查询 ----------------
 
 export const ProductListQuerySchema = PageQuerySchema.extend({
@@ -144,21 +138,35 @@ const aliasesSchema = z
   // 单条 50 × 20 条 + 19 个逗号最多 1019 字符，不在契约层拦住就会落库 PG 22001
   .refine((arr) => Array.from(arr.join(',')).length <= 500, '别名总长度最长 500 个字符');
 
-// 商品编码（2026-10-31 "留空即自动"，REQUIREMENTS 5.4）：新建时留空 = 服务端分配下一个纯数字
-// 流水号（起始 1001）；填写则仍是任意字符组合，唯一性由 code 唯一索引 + guardDb 兜底。
-// 空串按"未填"处理——表单清空输入框就是留空的自然表达，不该报"请输入商品编码"。
-// 编辑仍必填（沿用下面 ProductSaveBaseSchema 的 requiredTextField）：改档不许把编码丢空。
+// 自动编码保留段（2026-10-31）：`P` + 纯数字是服务端分配的占位号，手填与导入一律拒绝。
+// - 大小写不敏感：`lower(code)` 唯一索引（products_code_lower_key）把 p/P 视为同码，
+//   只拦大写等于留了 p1001 这个后门；
+// - 前缀让「这条码是系统给的」自证，不额外存 code_auto 列（用户改成真码前缀自然消失，
+//   不需要任何写路径记得翻标志位）。
+export const AUTO_CODE_PREFIX = 'P';
+export const AUTO_CODE_RESERVED_PATTERN = /^P\d+$/i;
+export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯数字是系统自动编码，请换一个`;
+
+// 商品编码（2026-10-31 "留空即自动"，REQUIREMENTS 5.4）：新建时留空 = 服务端分配
+// `P` + 顺序号（P1001、P10000…）；填写则仍是任意字符组合，唯一性由 code 唯一索引 +
+// guardDb 兜底。空串按"未填"处理——表单清空输入框就是留空的自然表达，不该报
+// "请输入商品编码"。编辑仍必填（沿用下面 ProductSaveBaseSchema 的 requiredTextField）：
+// 改档不许把编码丢空。
 const optionalCodeField = z
   .string()
   .transform((s) => stripInvisible(s).trim())
   .pipe(z.string().max(32, '商品编码最长 32 位'))
+  .refine((s) => !AUTO_CODE_RESERVED_PATTERN.test(s), AUTO_CODE_RESERVED_MESSAGE)
   .transform((s) => (s === '' ? undefined : s))
   // 字段本身可缺省（表单"留空"可能根本不带这个键）；空白串归一 undefined 在上面
   .optional();
 
 const ProductSaveBaseSchema = z.object({
-  /** 编码任意字符组合（自动生成为纯数字流水 1001 起）；唯一性由 DB unique + guardDb 兜底 */
-  code: requiredTextField('商品编码', 32, { minMessage: '请输入商品编码', maxMessage: '商品编码最长 32 位' }),
+  /** 编码任意字符组合；新建留空 = 服务端分配 P + 顺序号，手填不得占用 P+数字保留段 */
+  code: requiredTextField('商品编码', 32, {
+    minMessage: '请输入商品编码',
+    maxMessage: '商品编码最长 32 位',
+  }).refine((s) => !AUTO_CODE_RESERVED_PATTERN.test(s), AUTO_CODE_RESERVED_MESSAGE),
   name: nameField('商品', 100),
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
   aliases: aliasesSchema.default([]),
@@ -366,9 +374,8 @@ export const productContracts = {
     body: ProductListQuerySchema,
     response: PageResultSchema(ProductDtoSchema),
   }),
-  productNextCode: defineEndpoint('POST', '/product/next-code', {
-    response: ProductNextCodeSchema,
-  }),
+  // 2026-10-31 删除 /product/next-code：编码改为「留空即服务端分配」，没有"先要一个
+  // 建议号再填进去"的场景（且建议号落在 P+数字保留段，手填路径自己就会拒收）
   productDuplicateCheck: defineEndpoint('POST', '/product/duplicate-check', {
     body: ProductDuplicateCheckSchema,
     response: ProductDuplicateCheckResultSchema,

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  AUTO_CODE_RESERVED_PATTERN,
   BRAND_STATUS,
   CATEGORY_MAX_LEVEL,
   ERR,
@@ -16,7 +17,7 @@ import { dupKeyOf } from './product-duplicate.js';
 import { toProductData, purchasePriceInput } from './product-data.js';
 import { disabledMessage, findMasterDataByName, type MasterDataRow } from '../master-data/master-data-name.js';
 import { recordPriceHistory } from './product-price-history.js';
-import { maxNumericCode, nextAvailableCode } from './product-code.js';
+import { nextAutoCode } from './product-code.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { dec } from '../../../common/utils/money.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
@@ -83,8 +84,9 @@ export class ProductImportService {
       existing.map((e) => dupKeyOf(e.name, e.spec, e.brand?.name ?? null)),
     );
 
-    // 编码：自动生成 = 现有纯数字最大值顺延（手填可任意字符）；已占用的手填编码进黑名单
-    let nextAutoCode = await maxNumericCode(this.prisma);
+    // 编码：留空 = 逐行向计数器取号（P1001 起，水位只增不退，删商品不还号）；
+    // 手填需与库内已有编码不重复（DB 唯一索引兜底），同一份文件内也不许重复。
+    // 已占用的手填编码进黑名单（这里查的是"库里已存在"，文件内重复另由 usedCodes 兜）
     const usedCodes = new Set(
       (
         await this.prisma.product.findMany({
@@ -183,13 +185,15 @@ export class ProductImportService {
           brandName = name;
         }
 
-        // 4. 编码（手填任意字符组合；唯一性另有 DB unique 兜底）
+        // 4. 编码（留空 = 服务端取号；手填任意字符组合，但 P+数字是自动编码保留段）
         let code = r.code.trim();
         if (code) {
+          if (AUTO_CODE_RESERVED_PATTERN.test(code)) {
+            throw new Error(`编码"${code}"是系统自动编码保留段（P+数字），请换一个`);
+          }
           if (usedCodes.has(code)) throw new Error(`编码"${code}"已存在`);
         } else {
-          nextAutoCode = nextAvailableCode(nextAutoCode, usedCodes);
-          code = nextAutoCode.toString();
+          code = await nextAutoCode(this.prisma);
         }
         usedCodes.add(code);
 

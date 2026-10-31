@@ -140,10 +140,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     }
   });
 
-  async function fillCode() {
-    formModel.code = (await productApi.productNextCode({})).code;
-  }
-
   /** 详情 → 表单（编辑保留编码/状态；复制取新编码、状态归启用） */
   function fillFrom(d: ProductDto, asCopy: boolean) {
     formModel.code = asCopy ? '' : d.code;
@@ -379,6 +375,5 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     unitRule,
     salePriceRule,
     submit,
-    fillCode,
   };
 }

@@ -11,7 +11,7 @@ import { toProductData, purchasePriceInput, splitAliasColumn } from './product-d
 import { lockBrandReference, type BrandLockDb } from '../brand/brand-reference.js';
 import { disabledMessage } from '../master-data/master-data-name.js';
 import { recordPriceHistory } from './product-price-history.js';
-import { maxNumericCode } from './product-code.js';
+import { nextAutoCode } from './product-code.js';
 import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -20,13 +20,14 @@ import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.j
  * 商品写侧用例（REQUIREMENTS 3.1 / 5.4）：
  * - 建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截（读侧 ProductQueryService）
  * - 编辑时查重（2026-10-25，REQUIREMENTS 3.1）：身份键变更才比对 + 排除自身 + confirmed 重发（防重逻辑与建档同源）
- * - 编码任意字符组合（自动生成为纯数字流水，1001 起），唯一性由 DB unique + guardDb 兜底（规则 B7）
+ * - 编码任意字符组合；留空自动分配 P + 顺序号（P1001 起，计数器只增不退），唯一性由 DB unique + guardDb 兜底（规则 B7）
  * - 进货价写侧只认 product.cost（铁律 12，过滤在 product-data.ts）；期初库存随建档事务走库存服务（规则 B1）
  * - 删除保护：有库存/有流水不可删，只能停用（规则 D2）；检查后的并发引用由 FK 兜成 409
  */
 
-// 自动编码撞号的尝试次数（2026-10-31）：只在"本次是系统分配"时重试，见 create 注释
-const CODE_ASSIGN_ATTEMPTS = 3;
+// 自动编码撞号的尝试次数（2026-10-31）：保留段禁止手填，正常路径撞不到；
+// 兜的是绕过契约的脏数据，且每次撞了都重新取号，见 create 注释
+const AUTO_CODE_ATTEMPTS = 3;
 
 // guardDb 把 P2002 翻成了 CODE_EXISTS——products 上的唯一索引都是编码系（含 lower(code)）
 function isCodeConflict(e: unknown): boolean {
@@ -49,14 +50,19 @@ export class ProductService {
     await this.assertUnitExists(dto.unitId);
     if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
-    // 编码"留空即自动"（2026-10-31，REQUIREMENTS 5.4）：留空 = 事务内取「现有纯数字最大值 + 1」。
-    // 两个并发建档可能同时算到同一个号，被 code 唯一索引拦下（guardDb 翻成 CODE_EXISTS）——
-    // **只有本次是系统分配**才重试整个事务（P2002 已把那个事务判死，语句级重试没用）；
-    // 手填撞号一律报错：静默换个号会让用户以为存的是自己填的那个。
+    // 编码"留空即自动"（2026-10-31，REQUIREMENTS 5.4）：留空 = 计数器原子取号，产出
+    // `P` + 顺序号（P1001、P10000…）。取号在**业务事务之外**：放进事务会让计数器行锁
+    // 持有到 commit，并发建档被串行化（order-no.ts 文件头有实测口径）。代价是允许跳号
+    // ——编码不承载连续性语义。
+    //
+    // 这里不再有"撞号重跑整笔事务"这条主路径：`P`+数字是保留段、手填会被契约拒，
+    // 自动号与手填码结构上撞不到。保留 3 次尝试只为兜绕过契约的脏数据（有人直接写库），
+    // 且每次撞了都**重新取号**，绝不复用被拒的那个号。
     const assignCode = dto.code == null;
     for (let attempt = 1; ; attempt += 1) {
+      const code = assignCode ? await nextAutoCode(this.prisma) : dto.code!;
       try {
-        const row = await this.insertProduct(dto, operator, assignCode);
+        const row = await this.insertProduct(dto, operator, code);
         await this.opLog.log({
           userId: BigInt(operator.sub),
           username: operator.username,
@@ -68,24 +74,23 @@ export class ProductService {
           detail: {
             ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
             ...(dto.initialQty != null ? { initialQty: dto.initialQty } : {}),
-            // 自动分配的编码进审计：否则事后无法区分"用户填的 1007"和"系统给的 1007"
+            // 自动分配的编码进审计：前缀 P 只证明"当前是占位号"，用户后来改成手填码
+            // 就看不出当初是系统给的了，这条日志是"创建时系统分配"的唯一痕迹
             ...(assignCode ? { codeAutoAssigned: true } : {}),
           },
           ip,
         });
         return this.query.detail(Number(row.id), operator);
       } catch (e) {
-        if (assignCode && attempt < CODE_ASSIGN_ATTEMPTS && isCodeConflict(e)) continue;
+        if (assignCode && attempt < AUTO_CODE_ATTEMPTS && isCodeConflict(e)) continue;
         throw e;
       }
     }
   }
 
-  // 建档事务本身（create 负责自动编码的重试，这里只管一次完整尝试）
-  private async insertProduct(dto: ProductCreateDto, operator: JwtUserPayload, assignCode: boolean) {
+  // 建档事务本身（create 负责取号与撞号重取，这里只管一次完整尝试）
+  private async insertProduct(dto: ProductCreateDto, operator: JwtUserPayload, code: string) {
     return this.prisma.$transaction(async (tx) => {
-      // 自动编码必须在事务内取：与下面的 create 同一快照，撞号由唯一索引兜底（见 create 注释）
-      const code = assignCode ? String((await maxNumericCode(tx)) + 1n) : dto.code!;
 
       // 品牌存在性/停用校验（事务内 FOR SHARE 锁读，与改名/停用互斥）。单次读取：返回的
       // 规范化名直接用于下面防重比对，避免事务外再读一次（P2 收口，消除 check-then-act 窗口）

@@ -18,7 +18,6 @@ import { keywordWordSql, resolveKeywordBrandIds } from '../../../common/utils/br
 import { relevanceOrderSql } from './product-search-rank.js';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 import { findDuplicates } from './product-duplicate.js';
-import { maxNumericCode } from './product-code.js';
 import { toProductDto } from './product-dto.js';
 
 /**
@@ -198,11 +197,6 @@ export class ProductQueryService {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
     return toProductDto(row, canSeeCost);
-  }
-
-  // 下一流水号：现有纯数字编码最大值 + 1（起始 1001）；唯一索引兜底并发重号
-  async nextCode() {
-    return { code: String((await maxNumericCode(this.prisma)) + 1n) };
   }
 
   /**
