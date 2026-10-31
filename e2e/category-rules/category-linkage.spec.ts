@@ -6,7 +6,7 @@ import {
   byName,
   createCategory,
   createProduct,
-  deleteCategory,
+  deleteCategoriesDeepestFirst,
   enterEdit,
   expectToast,
   hoverAction,
@@ -64,11 +64,9 @@ test.afterAll(async () => {
   if (createdProducts.length > 0) {
     await api(page, productContracts.productBatchDelete, { ids: createdProducts } as never);
   }
-  const all = await treeOf(page);
-  const mine = all.filter((n) => createdCats.includes(n.id));
-  for (const node of mine.sort((a, b) => (b.parentId == null ? -1 : 1) - (a.parentId == null ? -1 : 1))) {
-    await deleteCategory(page, node.id, node.version);
-  }
+  // 自底向上删：顺序与失败断言都在 helper 里（此前这里只按根/非根二分，
+  // 父子链顺序被稳定性保留 → 每轮留下整棵树，见 support.ts 注释）
+  await deleteCategoriesDeepestFirst(page, createdCats);
 });
 
 /** 侧栏计数与接口一致 */

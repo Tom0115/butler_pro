@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
   categoryContracts,
   productContracts,
@@ -66,6 +66,35 @@ export async function hoverAction(page: Page, nodeName: string, title: string): 
   const node = nodeByName(page, nodeName);
   await node.hover();
   await node.locator(`button[title="${title}"]`).click();
+}
+
+/** 在「上级分类」下拉里选中某个分类。
+ * naive NSelect 的选项面板是虚拟列表：只渲染可视窗口内的若干项，而且打开时会滚到
+ * 当前值附近——分类一多，目标项就既不在 DOM 里、Playwright 也等不到它（C2 曾因此在
+ * 「选上级」这一步卡到 90s 超时）。这里逐个滚动位置找：先看原位，再滚顶、滚底。 */
+export async function pickParentOption(page: Page, modal: Locator, label: string): Promise<void> {
+  const option = page.locator('.n-base-select-option').filter({ hasText: label }).first();
+  const menu = page.locator('.n-base-select-menu').last();
+  const scrollMenu = async (pos: 'top' | 'bottom'): Promise<void> => {
+    await menu.evaluate((el, p) => {
+      const target = [...el.querySelectorAll<HTMLElement>('*')].find(
+        (n) => n.scrollHeight > n.clientHeight + 4 && n.clientHeight > 0,
+      );
+      if (target) target.scrollTop = p === 'bottom' ? target.scrollHeight : 0;
+    }, pos);
+    await page.waitForTimeout(80);
+  };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await modal.locator('.n-base-selection').click();
+    for (const step of ['as-is', 'top', 'bottom'] as const) {
+      if (step !== 'as-is') await scrollMenu(step);
+      if (await option.isVisible().catch(() => false)) {
+        await option.click();
+        return;
+      }
+    }
+  }
+  await expect(option, `「上级分类」下拉里找不到 ${label}（虚拟列表滚动后仍无）`).toBeVisible({ timeout: 5000 });
 }
 
 /** 弹窗体（分类表单/批量移至分类等，按关键字段定位到具体那个） */
@@ -193,6 +222,31 @@ export async function updateCategory(
 // version 必填（2026-11-01 契约改必填）：删除是「看到即删」，不带版本等于关掉乐观锁
 export async function deleteCategory(page: Page, id: number, version: number) {
   return apiRetry<unknown>(page, categoryContracts.categoryDelete, { id, version });
+}
+
+/** 自底向上删掉这批分类（含这批里的父子链）：一次取树算深度、深的先删、失败即抛。
+ * 两处 afterAll 曾各自手写排序，其中一处只按「根 / 非根」二分——链内的父子相对
+ * 顺序被稳定性保留（浅的先删），父级被 PRODUCT_CATEGORY_HAS_CHILDREN 拒，而调用方
+ * 不看返回 code，于是每跑一轮就往库里堆一棵分类树（2026-11-01 清出 8 行残渣）。
+ * 顺序与断言都收到这里，新增用例不必再想这件事。 */
+export async function deleteCategoriesDeepestFirst(page: Page, ids: number[]): Promise<void> {
+  if (ids.length === 0) return;
+  const all = await treeOf(page);
+  const byId = new Map(all.map((n) => [n.id, n] as const));
+  const depthOf = (n: CategoryNode): number => {
+    let d = 0;
+    let cur: CategoryNode | undefined = n;
+    while (cur != null && cur.parentId != null) {
+      d += 1;
+      cur = byId.get(cur.parentId);
+    }
+    return d;
+  };
+  const mine = all.filter((n) => ids.includes(n.id)).sort((a, b) => depthOf(b) - depthOf(a));
+  for (const node of mine) {
+    const r = await deleteCategory(page, node.id, node.version);
+    expect(r.code, `删分类 ${node.name} 失败：${r.code} ${r.message ?? ''}`).toBe('OK');
+  }
 }
 
 export async function unitIdOf(page: Page): Promise<number> {

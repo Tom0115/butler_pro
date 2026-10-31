@@ -7,6 +7,7 @@ import {
   createCategory,
   createProduct,
   deleteCategory,
+  deleteCategoriesDeepestFirst,
   dragHandleOf,
   dragRow,
   scrollTreeToBottom,
@@ -18,6 +19,7 @@ import {
   name,
   nodeByName,
   openList,
+  pickParentOption,
   searchProducts,
   treeOf,
   unitIdOf,
@@ -83,21 +85,8 @@ test.afterAll(async () => {
   if (createdProducts.length > 0) {
     await api(page, productContracts.productBatchDelete, { ids: createdProducts } as never);
   }
-  // 分类自底向上删（有子级拒删，按深度倒序即可）
-  const all = await treeOf(page);
-  const mine = all.filter((n) => createdCats.includes(n.id));
-  const depthOf = (n: CategoryNode): number => {
-    let d = 0;
-    let cur: CategoryNode | undefined = n;
-    while (cur && cur.parentId != null) {
-      d += 1;
-      cur = all.find((x) => x.id === cur!.parentId);
-    }
-    return d;
-  };
-  for (const node of mine.sort((a, b) => depthOf(b) - depthOf(a))) {
-    await deleteCategory(page, node.id, node.version);
-  }
+  // 分类自底向上删：深度排序与失败断言收在 helper 里（两处 afterAll 共用一份）
+  await deleteCategoriesDeepestFirst(page, createdCats);
 });
 
 /** 面板树里某个节点的行尾按钮（悬停才显形）在不在 */
@@ -111,10 +100,7 @@ async function actionVisible(nodeName: string, title: string): Promise<boolean> 
 async function submitForm(n: string, parentLabel?: string): Promise<void> {
   const modal = modalOf(page, '分类名称');
   await modal.locator('input').first().fill(n);
-  if (parentLabel != null) {
-    await modal.locator('.n-base-selection').click();
-    await page.locator('.n-base-select-option').filter({ hasText: parentLabel }).first().click();
-  }
+  if (parentLabel != null) await pickParentOption(page, modal, parentLabel);
   await modal.getByRole('button', { name: '确认' }).click();
 }
 
@@ -258,9 +244,7 @@ test('B2 新建子分类：上级选择器回显父级名、parentId 正确', as
   const modal = modalOf(page, '分类名称');
   await expect(modal.getByText('新建分类')).toBeVisible();
   await modal.locator('input').first().fill(n);
-  await modal.locator('.n-base-selection').click();
-  const option = page.locator('.n-base-select-option').filter({ hasText: R2.name }).first();
-  await option.click();
+  await pickParentOption(page, modal, R2.name);
   await expect(modal.locator('.n-base-selection')).toContainText(R2.name);
   await modal.getByRole('button', { name: '确认' }).click();
   await expectToast(page, '成功');
@@ -363,8 +347,7 @@ test('C2 换父后落到新同级末位且 parentId 更新', async () => {
   await enterEdit(page);
   await hoverAction(page, mov.name, '编辑');
   const modal = modalOf(page, '分类名称');
-  await modal.locator('.n-base-selection').click();
-  await page.locator('.n-base-select-option').filter({ hasText: R3.name }).first().click();
+  await pickParentOption(page, modal, R3.name);
   await modal.getByRole('button', { name: '确认' }).click();
   await expectToast(page, '成功');
 

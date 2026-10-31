@@ -217,6 +217,13 @@
 
 ## 前端（Vue / naive / ProTable）
 
+**140 e2e 的 afterAll 清理失败被静默吞掉——每跑一轮就往库里堆一棵分类树，而 suite 全绿（2026-11-01 分类族复查）**
+
+- 症状：`pnpm e2e:category-rules` 40 例全过，但跑完 `/product/category/tree` 里多出一棵 `e2e-cat-*` 树（4~8 行），下一轮再堆一棵；同族 C2 用例在"选上级分类"那步偶发卡到 90s 超时（`locator('.n-base-select-option')` 恒不出现）
+- 根因（两个独立问题同轮暴露）：① `category-linkage.spec.ts` 的 afterAll 用「根 / 非根」二分比较器排删除顺序（`(b.parentId == null ? -1 : 1) - (a.parentId == null ? -1 : 1)`），同分的链式父子被 sort 稳定性保留原序 → 浅的先删 → 父级被 `PRODUCT_CATEGORY_HAS_CHILDREN` 拒；而 `deleteCategory` 只 `apiRetry` 不校验 `code`，调用方也不看返回值 → 失败完全没有声音，只剩最深一层叶子被删掉。② naive NSelect 的选项面板是**虚拟列表**，且打开时会滚到当前值附近——分类数量到十几个后，目标项既不在 DOM 里、Playwright 也不会替虚拟列表滚动，于是"找不到选项"看起来像产品 bug
+- 处置：`e2e/category-rules/support.ts` 收两个帮手，两处 afterAll 与三处选上级都改用它——`deleteCategoriesDeepestFirst(page, ids)`（一次取树算深度、深的先删、每条 `expect(code).toBe('OK')`，失败即红）与 `pickParentOption(page, modal, label)`（原位 → 滚顶 → 滚底 三次找，找不到再点一次选择器重试）。验证口径：跑完 `categories` 必须回到基线行数（本例 2 行），不是"40 passed"
+- 教训：**清理代码要和业务代码一样吃断言**——"测试绿"和"库干净"是两个断言，静默吞掉的清理失败只会变成下个月的脏数据（本次是 8 行，跑十轮就是八十行）。e2e 里"某个选项/某行找不到"先怀疑虚拟滚动与滚动位置，别先怀疑产品
+
 **138 递归组树没有深度上限——一行成环的脏数据就把整页栈溢出成白屏（2026-10-30 分类审查）**
 
 - 症状：分类面板与商品表单的分类级联整块空白，控制台 `Maximum call stack size exceeded`；同一时刻 `/product/category/tree` 返回 200、行数正常，肉眼扫数据"没毛病"

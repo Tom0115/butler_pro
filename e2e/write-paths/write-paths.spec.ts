@@ -252,7 +252,9 @@ test.describe.serial('写路径业务契约', () => {
     expect(batchDel.data.deleted).toBe(2);
     expect(batchDel.data.skipped.length).toBe(2);
     const reasons = batchDel.data.skipped.map((s: any) => s.reason);
-    expect(reasons).toContain('已被商品引用');
+    // 引用原因带引用数（服务端口径：`已被 N 个商品引用`）——只锚形状不锚具体 N：
+    // N 随锚点品被哪些用例挂上去而变，写死数字会让不相干的加用例连带本行变红
+    expect(reasons.some((r: string) => /^已被 \d+ 个商品引用$/.test(r))).toBe(true);
     expect(reasons).toContain('不存在或已被删除');
     const anchorStill = await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME });
     expect(anchorStill.data.list.some((u: any) => u.id === anchorId)).toBe(true);
@@ -302,30 +304,41 @@ test.describe.serial('写路径业务契约', () => {
     const DUP_NAME = 'e2e 编辑查重靶';
     const found = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords: DUP_NAME });
     expect(found.code).toBe('OK');
-    if (!found.data.list.some((p: any) => p.name === DUP_NAME && p.spec === '500g')) {
-      const created = await api(page, productContracts.productCreate, {
-        code: 'WP-E2E-D2', name: DUP_NAME, aliases: [], brandId, spec: '500g', unitId,
-        salePrice: '9', confirmed: true,
-      });
-      expect(created.code).toBe('OK');
+    const anchor = () => found.data.list.find((p: any) => p.name === DUP_NAME && p.spec === '500g');
+    // 靶品只在本例存活期间需要：测完删掉，否则它作为一行商品常驻商品列表，
+    // 每轮新建还换 id/时间戳——视觉基线拍的是列表行，多一行就是一次永久漂移
+    // （2026-11-01：库里扫出 5 个这种"用过即弃"的残留商品）
+    let dupId: number | null = anchor()?.id ?? null;
+    try {
+      if (!anchor()) {
+        const created = await api(page, productContracts.productCreate, {
+          code: 'WP-E2E-D2', name: DUP_NAME, aliases: [], brandId, spec: '500g', unitId,
+          salePrice: '9', confirmed: true,
+        });
+        expect(created.code).toBe('OK');
+        dupId = created.data.id;
+      }
+      const base = { id: productId, code: PRODUCT_CODE, aliases: [], brandId, unitId, salePrice: '12' };
+      // 改名+改规格撞靶品（名称+规格+品牌全同）→ 强疑似拦截
+      const hit = await api(page, productContracts.productUpdate, { ...base, name: DUP_NAME, spec: '500g' });
+      expect(hit.code).toBe('PRODUCT_DUPLICATE_SUSPECT');
+      expect(hit.message).toContain('高度疑似');
+      // confirmed=true 重发 → 放行
+      const ok = await api(page, productContracts.productUpdate, { ...base, name: DUP_NAME, spec: '500g', confirmed: true });
+      expect(ok.code).toBe('OK');
+      // 复原锚点品名（身份键变化、无碰撞 → 直接放行）
+      const restore = await api(page, productContracts.productUpdate, { ...base, name: PRODUCT_NAME, spec: null });
+      expect(restore.code).toBe('OK');
+      // 排除自身证明：锚点品名全库唯一，仅改规格（身份键变化）——若未排除自身，
+      // 自己会以「仅同名」弱疑似把自己拦下
+      const specOnly = await api(page, productContracts.productUpdate, { ...base, name: PRODUCT_NAME, spec: '777g' });
+      expect(specOnly.code).toBe('OK');
+      const back = await api(page, productContracts.productUpdate, { ...base, name: PRODUCT_NAME, spec: null });
+      expect(back.code).toBe('OK');
+    } finally {
+      // 清理不放 expect：失败会掩盖上面的真正断言；漏删只会让下轮 find-or-create 复用同一行
+      if (dupId != null) await api(page, productContracts.productDelete, { id: dupId });
     }
-    const base = { id: productId, code: PRODUCT_CODE, aliases: [], brandId, unitId, salePrice: '12' };
-    // 改名+改规格撞靶品（名称+规格+品牌全同）→ 强疑似拦截
-    const hit = await api(page, productContracts.productUpdate, { ...base, name: DUP_NAME, spec: '500g' });
-    expect(hit.code).toBe('PRODUCT_DUPLICATE_SUSPECT');
-    expect(hit.message).toContain('高度疑似');
-    // confirmed=true 重发 → 放行
-    const ok = await api(page, productContracts.productUpdate, { ...base, name: DUP_NAME, spec: '500g', confirmed: true });
-    expect(ok.code).toBe('OK');
-    // 复原锚点品名（身份键变化、无碰撞 → 直接放行）
-    const restore = await api(page, productContracts.productUpdate, { ...base, name: PRODUCT_NAME, spec: null });
-    expect(restore.code).toBe('OK');
-    // 排除自身证明：锚点品名全库唯一，仅改规格（身份键变化）——若未排除自身，
-    // 自己会以「仅同名」弱疑似把自己拦下
-    const specOnly = await api(page, productContracts.productUpdate, { ...base, name: PRODUCT_NAME, spec: '777g' });
-    expect(specOnly.code).toBe('OK');
-    const back = await api(page, productContracts.productUpdate, { ...base, name: PRODUCT_NAME, spec: null });
-    expect(back.code).toBe('OK');
   });
 
   test('w3 客户编辑：联系方式改写 + detail 存档', async ({ page }) => {
