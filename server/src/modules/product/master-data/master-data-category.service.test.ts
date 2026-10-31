@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATEGORY_MAX_LEVEL, CATEGORY_SORT_ORDER_MAX, ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { CATEGORY_MAX_LEVEL, CATEGORY_SORT_ORDER_MAX, ERR, LOG_ACTIONS, type CategoryUpdateDto } from '@butler/api-contracts';
 import { MasterDataCategoryService } from './master-data-category.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
@@ -17,7 +17,8 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
  * 2. 移动深度封顶：移动后最深链 > 5 拒（按"目标父级深度 + 1 + 自身子树深度"算）；
  * 3. 防环：移动到自身或自己的子孙下一律 CATEGORY_CYCLE（不是 LEVEL_EXCEEDED）；
  * 4. 同级重名：忽略大小写与不可见字符归一（"PC"/"pc"）；异父同名放行；
- * 5. 换父级未显式给 sortOrder 时落到目标同级末位（max+1），不换父级不写该字段；
+ * 5. 换父级时落到目标同级末位（max+1），不换父级不写 sortOrder；编辑不收 sortOrder
+ *    （2026-11-01：位置只归排序端点，见契约 CategoryUpdateSchema 的 omit）；
  * 6. 删除：有子级 → HAS_CHILDREN；被商品引用 → IN_USE 且文案带引用数；
  *    不存在 / 并发已删 → 幂等成功且不写审计；
  * 7. 结构锁协议（P1-1/P1-2，2026-10-30）：删除、排序、新建的**全部**检查/写入都发生在
@@ -28,11 +29,12 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
  *    （父级改名的场景只能靠 id 定位，名字会失效）。
  * 10. 编辑（2026-10-30，P2-1/P3-4/P3-5）：version 在锁内比对（陈旧即拒，不静默覆盖）；
  *    写入走 `updateManyAndReturn`（where 带 version，data 里 version 自增）；
- *    无变化（name/parentId/sortOrder 三件都没动）不落库、不写审计；审计记 nameFrom/To、
+ *    无变化（name/parentId 都没动）不落库、不写审计；审计记 nameFrom/To、
  *    换父的 from/to 与服务端自选的 sortOrderFrom/To。
- * 11. 排序（2026-10-30，P2-1/P3-4/P3-5）：锁内用**一条** `UPDATE ... FROM (VALUES ...)` 整组
- *    重写 sortOrder（逐行往返在 1000 项时 1.6s 且全程握锁），version 一起自增
- *    （否则"旧快照 + 带 sortOrder 的 update"能把顺序静默改回去）；三种"结构已变化"
+ * 11. 排序（2026-10-30，P2-1/P3-4/P3-5；2026-11-01 收敛）：锁内用**一条**
+ *    `UPDATE ... FROM (VALUES ...)` 整组重写 sortOrder（逐行往返在 1000 项时 1.6s 且全程握锁），
+ *    只写 sort_order、**不涨 version**——位置是组内相对顺序不进行级乐观锁，旧快照写不回去
+ *    是因为 update 已不收 sortOrder（两条成对，单改一边即错）；三种"结构已变化"
  *    改用 CATEGORY_STRUCTURE_CHANGED 分开报（此前一律复用 CATEGORY_NOT_FOUND，
  *    日志把"视图过期"计成"分类不存在"）；审计记上级名与每项 {id,name}——行删了就再
  *    也还原不出操作对象（坑 134）。
@@ -390,7 +392,7 @@ describe('category update 防环与深度', () => {
     assert.equal(node.parentId, 2);
   });
 
-  it('移动换了父级且未给 sortOrder → 落到目标同级末位（max+1）', async () => {
+  it('移动换了父级 → 落到目标同级末位（max+1）', async () => {
     const rows = [row(1, null), row(2, null), row(3, 2, 'A', 1), row(4, 2, 'B', 7), row(5, null, 'C', 1)];
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured });
@@ -399,12 +401,19 @@ describe('category update 防环与深度', () => {
     assert.equal(captured.update?.sortOrder, 8);
   });
 
-  it('移动但显式给了 sortOrder → 用它，不被末位覆盖', async () => {
+  it('调用方硬塞 sortOrder 也写不进库：位置只归排序端点（2026-11-01）', async () => {
+    // 契约 CategoryUpdateSchema 已 omit 该键，这里用 as 模拟"绕过类型的旧调用方"：
+    // 服务端即使收到也不能用它——否则旧弹窗一次保存就能把整组顺序打回旧值
     const rows = [row(1, null), row(2, null), row(3, 2, 'A', 5), row(5, null, 'C', 1)];
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured });
-    await service.update({ id: 5, name: 'C', parentId: 2, sortOrder: 2, version: 0 }, operator, IP);
-    assert.equal(captured.update?.sortOrder, 2);
+    await service.update(
+      { id: 5, name: 'C', parentId: 2, sortOrder: 2, version: 0 } as unknown as CategoryUpdateDto,
+      operator,
+      IP,
+    );
+    // 换父仍落末位（同级 max 5 + 1），而不是调用方给的 2
+    assert.equal(captured.update?.sortOrder, 6);
   });
 
   it('只改名（父级未变）→ 不写 parentId/sortOrder，避免顺手挪位', async () => {
@@ -651,7 +660,7 @@ describe('category sort 结构锁（P1-2）', () => {
     ]);
   });
 
-  it('整组重写是一条语句：只写 sortOrder 与 version，参数按 (id, ord) 交替', async () => {
+  it('整组重写是一条语句：只写 sort_order、不涨 version，参数按 (id, ord) 交替', async () => {
     const rows = [row(1, null, 'A'), row(2, null, 'B'), row(3, null, 'C')];
     const captured: { sortParams?: unknown[]; sortSql?: string } = {};
     const { service, state } = stubService({ rows, captured });
@@ -659,12 +668,20 @@ describe('category sort 结构锁（P1-2）', () => {
     // 一条语句（不是 N 次往返）：逐行 update 在 1000 项时要 1.6s 且一直握着结构锁
     assert.equal(state.ops.filter((o) => o.op === 'category.bulkSort').length, 1);
     assert.equal(state.ops.find((o) => o.op === 'category.bulkSort')?.locked, true);
-    // 只写两列：多带一列（比如顺手写 parentId）就等于排序能越权移动
-    assert.match(String(captured.sortSql), /^UPDATE "categories" AS c SET "sort_order" = v\.ord, "version" = c\."version" \+ 1 FROM \(VALUES/);
+    // 只写一列：多带一列（比如顺手写 parentId）就等于排序能越权移动
+    assert.match(
+      String(captured.sortSql),
+      /^UPDATE "categories" AS c SET "sort_order" = v\.ord FROM \(VALUES/,
+    );
+    // 不碰 version（2026-11-01）：位置是组内相对顺序，不进行级乐观锁。
+    // 旧快照打不回旧顺序靠的是另一头——update 已不收 sortOrder，这里再涨令牌只会制造误报
+    assert.equal(String(captured.sortSql).includes('"version"'), false);
     // 谓词里必须带父级（2026-10-31）：只按 id 匹配时，某行被绕过锁的直改表挪走后仍会被
     // 重写，另一组序号被覆盖出重号，而 affected 断言依然成立——那它就白写了
-    assert.match(String(captured.sortSql), /WHERE c\."id" = v\.id AND c\."parent_id" IS NOT DISTINCT FROM \?::bigint$/);
-    // version 一起自增（P2-1）：排序改了受版本保护的 sortOrder，却不能让旧令牌继续有效
+    assert.match(
+      String(captured.sortSql),
+      /WHERE c\."id" = v\.id AND c\."parent_id" IS NOT DISTINCT FROM \?::bigint$/,
+    );
     assert.deepEqual(captured.sortParams, [3n, 1, 1n, 2, 2n, 3, null]);
   });
 
@@ -814,7 +831,7 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     assert.equal(node.version, 4);
   });
 
-  it('无变化（同名同父、未给 sortOrder）→ 不落库、不写审计（P3-5）', async () => {
+  it('无变化（同名同父）→ 不落库、不写审计（P3-5）', async () => {
     const rows = [row(1, null), row(2, 1, 'A', 3)];
     const logs: LogEntry[] = [];
     const captured: { update?: Record<string, unknown> } = {};
@@ -834,17 +851,19 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
     assert.deepEqual(node, { id: 2, parentId: 1, name: 'A', sortOrder: 3, version: 0 });
   });
 
-  it('只给 sortOrder（值与现值相同）也算变更 → 照写，不被 no-op 判据吞掉', async () => {
-    // 判据漏掉 sortOrder 的后果：排序请求被当 no-op 静默丢弃，用户看到"拖了没反应"
+  it('旧调用方带 sortOrder 也不再算变更：同名同父仍走 no-op（2026-11-01）', async () => {
+    // 此前判据里含 sortOrder，同值也会照写一次 UPDATE + 审计；现在位置不进 update，
+    // 带了这个键也只被忽略（契约层已 strip，这里模拟绕过类型的调用方）
     const rows = [row(2, 1, 'A', 3)];
     const captured: { update?: Record<string, unknown> } = {};
-    const { service } = stubService({ rows, captured });
+    const { service, state } = stubService({ rows, captured });
     await service.update(
-      { id: 2, name: 'A', parentId: 1, sortOrder: 3, version: 0 },
+      { id: 2, name: 'A', parentId: 1, sortOrder: 3, version: 0 } as unknown as CategoryUpdateDto,
       operator,
       IP,
     );
-    assert.equal(captured.update?.sortOrder, 3);
+    assert.equal(captured.update, undefined);
+    assert.equal(state.ops.some((o) => o.op === 'category.updateManyAndReturn'), false);
   });
 
   it('换父时目标父级不存在 → CATEGORY_NOT_FOUND（此前零覆盖）', async () => {
@@ -959,7 +978,7 @@ describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () 
     ]);
     assert.equal(captured.create?.sortOrder, 3);
     assert.equal(node.sortOrder, 3);
-    // 审计留痕：兄弟的 sortOrder/version 一起变了，日志得能解释"是谁触发的"
+    // 审计留痕：兄弟的 sortOrder 一起变了，日志得能解释"是谁触发的"（version 不动）
     assert.equal((logs[0].detail as { renumbered?: number }).renumbered, 2);
   });
 

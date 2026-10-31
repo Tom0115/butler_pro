@@ -54,6 +54,9 @@ export const CategoryNodeSchema = z.object({
   // 乐观锁版本号（2026-10-30，与品牌/单位同口径）：编辑时随请求回传，服务端在结构锁内
   // 比对后自增。此前分类没有这个字段，两名管理员并发编辑时后保存者会静默覆盖前者
   // （A 改名 → B 的旧表单只改上级、把 name 一起写回 → A 的改名丢失）。
+  // 只管「身份 + 命名 + 归属」（name/parentId）：sortOrder 是同一父级下的**组内相对位置**，
+  // 由排序端点整组重写（幂等、锁内串行），不进这把行级令牌——否则别人拖一次序，你开着的
+  // 改名弹窗就报「已被他人修改」（2026-11-01 收敛，见 service 的 writeSortOrders 注释）。
   version: versionField(),
 });
 
@@ -87,17 +90,25 @@ export const CategorySaveSchema = z.object({
   // CategoryUpdateSchema 复用，一旦放宽成 optional，编辑时省略 parentId 会被当成
   // null —— 静默把分类整体移到一级（比 422 难查得多）。要放宽只能另建新建专用 schema。
   parentId: nullableIdField(),
-  // 同级内显示排序；缺省 = 追加同级末位（服务端同级 max+1）
+  // 新建时的初始位置；缺省 = 追加同级末位（服务端同级 max+1）。
+  // 只属于新建：编辑不收该字段（见 CategoryUpdateSchema）。已有行的位置只由排序端点改写，
+  // 一列一个写入口——否则"旧快照 + 带 sortOrder 的 update"能把整组顺序静默改回去。
   sortOrder: categorySortOrderSchema.optional(),
 });
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
 
-// 编辑入参：在新建基础上加 id 与 version。
+// 编辑入参：新建 schema 去掉 sortOrder，再加 id 与 version。
+// 去掉 sortOrder（2026-11-01）：编辑只改「名字 + 归属」，位置归排序端点独占。两条理由——
+// ① 位置是同一父级下的组内相对顺序、不是单行属性，用行级令牌守它必然误报（别人拖一次序，
+//    你开着的改名弹窗就保存不了）；② 只要编辑还能写 sortOrder，拖拽后就不能停掉 version
+//    自增（否则旧弹窗能把整组顺序打回旧值），那样误报永远消不掉。两条是一对，缺一失效。
+// `CategorySaveSchema` 没有 refine，`.omit()` 合法；带 sortOrder 的旧调用方会被 zod 静默
+// strip（不报错），兼容而不失效——服务端本来也不再读它。
 // version 必填（乐观锁，与品牌/单位 BrandUpdateSchema 同口径）：调用方须回传树里拿到的
 // 当前版本，服务端在结构锁内比对，不一致即拒（PRODUCT_CATEGORY_VERSION_CONFLICT），
 // 避免并发丢失更新。不做成 optional ——「不带版本就当没冲突」等于把防护交给调用方自觉。
-export const CategoryUpdateSchema = CategorySaveSchema.extend({
+export const CategoryUpdateSchema = CategorySaveSchema.omit({ sortOrder: true }).extend({
   id: idField(),
   version: versionField(),
 });

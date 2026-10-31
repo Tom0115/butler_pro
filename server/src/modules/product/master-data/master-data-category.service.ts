@@ -121,7 +121,7 @@ export class MasterDataCategoryService {
           // 但 max+1 不受它约束——库里只要有一行兄弟的序号已经到顶（历史数据/直连 SQL 写的），
           // 新建就会写出契约不允许的序号；若那行被写到 int4 上限，接着就是 P2020 → 500，
           // 而且此后每次新建都 500（脏序号一直是最小值之后的那一格）。所以先整组归一成
-          // 1..n（只动同级的 sortOrder/version），本条再落到 n+1。这条路要走完才建，
+          // 1..n（只动同级的 sortOrder），本条再落到 n+1。这条路要走完才建，
           // 所以"序号已满"不会变成用户的错误，只是一次多写。
           // 不变式：归一后的序号 = 兄弟数 + 1，只有同级 ≥ CATEGORY_SORT_ORDER_MAX 时才可能
           // 越界（现实中不存在，也不值得为它写一条永远跑不到的分支）。但**把上界调小**时
@@ -168,7 +168,7 @@ export class MasterDataCategoryService {
       targetDesc: `分类 ${row.name}${parentId != null ? `（上级：${parentName}）` : '（一级）'}`,
       // 上级名字会随改名/删除失效，id 才是可复盘的身份（与 update 记 parentIdFrom/To 同口径）。
       // renumbered：本条建档顺带把同级序号整组归一了几行（0 = 没发生）——出现非 0 说明
-      // 库里曾有顶到契约上界的序号，排障时会问"为什么这些兄弟的 version 一起涨了"。
+      // 库里曾有顶到契约上界的序号，排障时会问"为什么这些兄弟的序号一起变了"。
       detail: {
         parentId: parentId != null ? Number(parentId) : null,
         parentName,
@@ -207,9 +207,9 @@ export class MasterDataCategoryService {
           const parentChanged = before.parentId !== targetParentId;
           // 无变化不写库、不写审计、不自增 version（P3-5）：同一个弹窗被重复确认很常见，
           // 每次都落一次 UPDATE + 一条"名→名"的日志只会污染审计并让别人的弹窗失效。
-          // 判据必须三件一起看：name、parentId、sortOrder——漏掉 sortOrder 会把
-          // "只调了排序"的请求当 no-op 吞掉（排序面板走 sort 端点，但 update 也收该字段）。
-          if (!parentChanged && dto.sortOrder == null && before.name === dto.name) {
+          // 判据只有两件：name 与 parentId。update 已不收 sortOrder（2026-11-01），
+          // 位置只可能因"换父落末位"而变，那是 parentChanged 分支的事。
+          if (!parentChanged && before.name === dto.name) {
             return { row: before, before, parentChanged, sortOrderTo: null, changed: false };
           }
           if (parentChanged && targetParentId != null) {
@@ -236,10 +236,12 @@ export class MasterDataCategoryService {
           }
           this.assertSiblingNameAvailable(rows, dto.name, targetParentId, id);
           // 换父级时旧 sortOrder 是原位置的编号，直接沿用会与新同级撞号（位置由 id 兜底决定，
-          // 用户看到"拖过去却落在中间"）——未显式指定就跟新建同口径，落到新同级末位
-          const sortOrder =
-            dto.sortOrder ??
-            (parentChanged ? (maxSiblingSortOrder(rows, targetParentId) ?? 0) + 1 : undefined);
+          // 用户看到"拖过去却落在中间"）——跟新建同口径，落到新同级末位。值在锁内现读现算，
+          // 不依赖调用方快照，所以"别人刚拖过序"不会让它算错。
+          // 不换父级就不写该列：编辑不参与排序（2026-11-01，见 CategoryUpdateSchema）。
+          const sortOrder = parentChanged
+            ? (maxSiblingSortOrder(rows, targetParentId) ?? 0) + 1
+            : undefined;
           // 写入用「写+返」而不是「写+再查」（品牌 updateManyAndReturn 同口径）：省一次往返，
           // 且拿到的必然是本次写的值——回读那两步之间可能被他人再改一次，审计会记成别人的名字。
           // where 带 version 是 CAS 兜底：上面已在锁内比过一次，这里再钉一次是为了覆盖
@@ -361,7 +363,8 @@ export class MasterDataCategoryService {
             );
           }
           const nameById = new Map(rows.map((r) => [r.id, r.name]));
-          // 整组重写（见 writeSortOrders）：单条语句 + version 自增，与新建的整组归一同一套写法。
+          // 整组重写（见 writeSortOrders）：单条语句只写 sort_order、不动 version，
+          // 与新建的整组归一同一套写法。
           // 父级一并下传：谓词里再校一次"这行还在这组"，越组写入会变成少写 → 下面断言回滚
           const affected = await this.writeSortOrders(tx, expectedParent, ids);
           // 齐全性已在锁内校验过，理论上必然是全中；留这条断言是因为"写影响行数 < 提交数"
@@ -566,9 +569,14 @@ export class MasterDataCategoryService {
   // 把一批同级分类的 sortOrder 整组重写成 1..n（单条 UPDATE ... FROM (VALUES ...)）。
   // 两个调用方共用：拖拽排序（ids 即用户排好的全序）、新建时序号顶到契约上界的整组归一。
   // 逐行 update 是 N 次往返（1000 项实测 1.6s，且这段时间一直握着结构锁），单条语句的
-  // 成本与行数无关（2000 行 121ms）。version 一起自增：sortOrder 是受版本保护的可编辑
-  // 字段，改了它却不涨令牌，等于给"旧快照 + 带 sortOrder 的 update"留一条把顺序静默
-  // 改回去的路。只写 sortOrder 与 version 两列——带 parentId 就等于排序能越权移动。
+  // 成本与行数无关（2000 行 121ms）。
+  // 只写 sort_order 一列，**不动 version**（2026-11-01）：位置是同一父级下的组内相对顺序，
+  // 不是单行属性；整组重写幂等，且与所有结构写共用同一把咨询锁串行，用行级令牌守它只会
+  // 制造误报（别人拖一次序，你开着的改名弹窗就报"已被他人修改"）。"旧快照把旧顺序打回去"
+  // 那条路已在另一头切断：update 不再收 sortOrder（CategoryUpdateSchema.omit），旧弹窗保存
+  // 根本写不到这一列。两条是一对，只改一边就错——只停 version 自增而 update 仍能写位置，
+  // 旧弹窗会把整组顺序静默改回去；只停 update 而 sort 仍涨版本，误报依旧。
+  // 也不写 parentId：排序不能越权移动（换父是 update 的职责）。
   //
   // 谓词里的 parentId 不是冗余（2026-10-31）：只按 id 匹配时，"这些行还在这一组"全靠调用方
   // 的预检担保，而预检是 SELECT、写入是 UPDATE——中间若有绕过结构锁的直改表把某行挪到别的
@@ -593,7 +601,7 @@ export class MasterDataCategoryService {
     }
     const values = Prisma.join(ids.map((id, i) => Prisma.sql`(${id}::bigint, ${i + 1}::int)`));
     return tx.$executeRaw(
-      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord, "version" = c."version" + 1 FROM (VALUES ${values}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
+      Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${values}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
     );
   }
 

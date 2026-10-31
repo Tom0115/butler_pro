@@ -83,7 +83,7 @@ const categoryParentOptions = computed(() =>
   parentCandidates(treeData.value?.list ?? [], null),
 );
 function openCategoryModal() {
-  categoryEditing.value = { id: 0, parentId: null, name: '', sortOrder: undefined };
+  categoryEditing.value = { id: 0, parentId: null, name: '' };
 }
 function onCategoryConfirm(values: CategorySavePayload) {
   saveCategory(values, {

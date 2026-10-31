@@ -10,6 +10,7 @@ import type { z } from 'zod';
 import {
   CategorySaveSchema,
   CategorySortSchema,
+  CategoryUpdateSchema,
   CATEGORY_SORT_IDS_MAX,
   CATEGORY_SORT_ORDER_MAX,
 } from '../master-data/category.js';
@@ -109,6 +110,25 @@ test('分类排序值：上界收到 100 万（int4 顶部会让下一条新建�
   );
   const overflow = CategorySaveSchema.safeParse({ name: '类', parentId: null, sortOrder: 1_000_001 });
   assert.equal(messageAt(overflow, ['sortOrder']), '排序超出范围（最大 1000000）');
+});
+
+test('编辑入参不收 sortOrder：旧调用方带该键不报错、但拿不到（2026-11-01）', () => {
+  // 位置只归排序端点（CategoryUpdateSchema.omit）：旧客户端继续携带不会 4xx，
+  // 但服务端拿不到它——"改了位置"的意图只能走 categorySort
+  const parsed = CategoryUpdateSchema.safeParse({
+    id: 1,
+    name: '类',
+    parentId: null,
+    version: 0,
+    sortOrder: 3,
+  });
+  assert.equal(parsed.success, true);
+  assert.equal(Object.hasOwn(parsed.data ?? {}, 'sortOrder'), false);
+  // 新建仍可指定初始位置（行尚不存在，没有"旧快照写回"的问题）
+  assert.equal(
+    CategorySaveSchema.safeParse({ name: '类', parentId: null, sortOrder: 3 }).success,
+    true,
+  );
 });
 
 test('用户名：过短与过长都给明确中文', () => {

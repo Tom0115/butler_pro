@@ -535,7 +535,7 @@ async function kidsOf(parentId: number): Promise<CategoryNode[]> {
   return (await treeOf(page)).filter((n) => n.parentId === parentId).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-test('E1 同级拖拽重排：落库顺序正确、version 自增、刷新后保持', async () => {
+test('E1 同级拖拽重排：落库顺序正确、version 不动、刷新后保持', async () => {
   const { parent, kids } = await sortableGroup('Sort', 3);
   await page.reload();
   await page.waitForLoadState('networkidle');
@@ -550,7 +550,9 @@ test('E1 同级拖拽重排：落库顺序正确、version 自增、刷新后保
   ]);
   const ordered = await kidsOf(parent.id);
   expect(ordered.map((n) => n.sortOrder)).toEqual([1, 2, 3]);
-  for (const n of ordered) expect(n.version).toBe(1);
+  // 位置是同一父级下的组内相对顺序，不进行级乐观锁（2026-11-01）：拖一次序不该把
+  // 别人开着的改名弹窗顶成「已被他人修改」——旧快照打不回旧顺序靠的是 update 不收 sortOrder
+  for (const n of ordered) expect(n.version).toBe(0);
 
   await page.reload();
   await page.waitForLoadState('networkidle');
@@ -627,6 +629,35 @@ test('E4 排序请求提交的是整组同级 id（契约要求全量），刷�
   const ordered = await kidsOf(parent.id);
   const visible = await page.locator('.n-tree-node-content__text').allInnerTexts();
   expect(visible.filter((t) => ordered.some((n) => n.name === t))).toEqual(ordered.map((n) => n.name));
+});
+
+test('E5 拖排序后旧 version 仍可改名：排序不再顶掉别人开着的编辑弹窗', async () => {
+  const { parent, kids } = await sortableGroup('Keep', 3);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await scrollTreeToBottom(page);
+  await enterEdit(page);
+
+  // 模拟"别人开着的弹窗"：先记下拖拽前的 version 快照
+  const staleVersion = kids[0].version;
+  await dragRow(page, kids[2].name, kids[0].name);
+  await expect
+    .poll(async () => (await kidsOf(parent.id))[0].id, { timeout: 15_000 })
+    .toBe(kids[2].id);
+
+  // 排序不涨 version → 拿着旧快照改名应当成功（此前会报「该分类已被他人修改」）
+  const renamed = name('KeepRenamed');
+  const r = await updateCategory(page, {
+    id: kids[0].id,
+    name: renamed,
+    parentId: parent.id,
+    version: staleVersion,
+  });
+  expect(r.code, `改名失败：${r.code} ${r.message}`).toBe('OK');
+  // 改名本身仍走乐观锁：成功即自增一格
+  expect((await byName(page, renamed))?.version).toBe(staleVersion + 1);
+  // 而且没把位置写回旧值——顺序仍是拖拽后的那套
+  expect((await kidsOf(parent.id)).map((n) => n.id)).toEqual([kids[2].id, kids[0].id, kids[1].id]);
 });
 
 /** 关键字筛选后等总数落定（避免读到上一轮的 total） */

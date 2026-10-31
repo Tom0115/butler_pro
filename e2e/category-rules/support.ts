@@ -185,7 +185,7 @@ export async function createCategory(
 
 export async function updateCategory(
   page: Page,
-  dto: { id: number; name: string; parentId: number | null; version: number; sortOrder?: number },
+  dto: { id: number; name: string; parentId: number | null; version: number },
 ) {
   return apiRetry<unknown>(page, categoryContracts.categoryUpdate, dto);
 }
