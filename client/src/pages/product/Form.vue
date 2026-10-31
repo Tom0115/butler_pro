@@ -20,7 +20,7 @@ import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import FormShell from '@/components/shells/FormShell.vue';
 import CategoryEditModal, { type CategoryEditing } from './category/CategoryEditModal.vue';
 import { useCategoryActions, type CategorySavePayload } from './category/use-category-actions';
-import { parentCandidates } from './category/category-tree-options';
+import { toParentTreeOptions } from './category/category-tree-options';
 import { usePermission } from '@/composables/use-permission';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { toastSuccess } from '@/api/toast';
@@ -80,7 +80,7 @@ const canManageCategory = has('product.manage');
 const { treeData, save: saveCategory, saving: categorySaving } = useCategoryActions();
 const categoryEditing = ref<CategoryEditing>(null);
 const categoryParentOptions = computed(() =>
-  parentCandidates(treeData.value?.list ?? [], null),
+  toParentTreeOptions(treeData.value?.list ?? [], null),
 );
 function openCategoryModal() {
   categoryEditing.value = { id: 0, parentId: null, name: '' };

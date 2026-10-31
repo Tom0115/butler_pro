@@ -75,21 +75,27 @@ export async function hoverAction(page: Page, nodeName: string, title: string): 
 
 /** 在「上级分类」下拉里选中某个分类。
  *
- * 下拉现在可搜索（filterable），label 是层级路径（`一级 / 二级 / 本级`）。按名字输入即可
- * 把候选缩小到"名字出现在路径里"的那几个，虚拟列表也就不再需要手工滚动兜底。
- * 匹配取「整条路径相等」或「路径最后一段相等」：传名字可以，传完整路径也可以。
+ * 下拉是树形的（NTreeSelect，层级缩进 + 可选「无（作为一级大类）」），可搜索：
+ * 输入名字把目标筛出来后点它的节点文本。名字在 e2e 里带前缀、全库唯一，过滤后只剩一条。
  */
 export async function pickParentOption(page: Page, modal: Locator, label: string): Promise<void> {
-  const input = modal.locator('.n-base-selection input').first();
-  await input.click();
-  await input.fill(label);
-  const lastSegment = new RegExp(`(^|/\\s*)${escapeRegExp(label)}$`);
+  const select = modal.locator('.n-tree-select').first();
+  const trigger = select.locator('.n-base-selection').first();
+  await trigger.click();
+  await select.locator('input').first().fill(label);
   const option = page
-    .locator('.n-base-select-option')
-    .filter({ hasText: lastSegment })
+    .locator('.n-tree-select-menu .n-tree-node-content__text')
+    .filter({ hasText: new RegExp(`^${escapeRegExp(label)}$`) })
     .first();
-  await expect(option, `「上级分类」下拉里找不到 ${label}（输入过滤后仍无匹配）`).toBeVisible({ timeout: 5000 });
-  await option.click();
+  // 输入过滤会重建节点，刚点下去可能撞上 detached —— 用"选中结果"作为判据重试，
+  // 而不是假设一次点击必定生效（瞬时重渲染导致的假失败最费时间）
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await expect(option, `「上级分类」树里找不到 ${label}（输入过滤后仍无匹配）`).toBeVisible({ timeout: 5000 });
+    await option.click({ timeout: 2000 }).catch(() => undefined);
+    if ((await trigger.innerText()).includes(label)) return;
+    await page.waitForTimeout(150);
+  }
+  await expect(trigger, `「上级分类」没有选上 ${label}`).toContainText(label);
 }
 
 /** 正则里的字面量转义（分类名里可能出现 . * + 等字符） */

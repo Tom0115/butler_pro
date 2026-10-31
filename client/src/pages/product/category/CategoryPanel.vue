@@ -5,7 +5,7 @@ import { usePanelLayout } from './use-panel-layout';
 import {
   ALL_CATEGORY,
   flattenCategoryIds,
-  parentCandidates,
+  toParentTreeOptions,
   toCategoryTreeOptions,
 } from './category-tree-options';
 import CategoryTree from './CategoryTree.vue';
@@ -138,7 +138,7 @@ function openEdit(node: {
 }
 
 // 上级分类候选：排除自己与自己的全部子孙（防环）；层级是否到顶由树组件按深度控制
-const parentOptions = computed(() => parentCandidates(tree.value, editing.value?.id ?? null));
+const parentOptions = computed(() => toParentTreeOptions(tree.value, editing.value?.id ?? null));
 
 function handleConfirm(values: CategorySavePayload) {
   save(values, {

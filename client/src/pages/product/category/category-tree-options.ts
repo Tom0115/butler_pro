@@ -1,4 +1,4 @@
-import type { TreeOption } from 'naive-ui';
+import type { TreeOption, TreeSelectOption } from 'naive-ui';
 import { CATEGORY_MAX_LEVEL, type CategoryNode } from '@butler/api-contracts';
 
 /** 虚拟根节点"全部"：不过滤分类 */
@@ -72,27 +72,34 @@ export function flattenCategoryIds(list: CategoryNode[]): number[] {
   return list.map((n) => n.id);
 }
 
-/** 可选上级候选：path 是「一级 / 二级 / 本级」的层级路径，用于下拉里区分同名分类 */
-export interface CategoryParentOption {
-  id: number;
-  name: string;
-  path: string;
+/** 上级选择器的哨兵值：0 = 不挂任何分类（作为一级大类）。与 ALL_CATEGORY 同值，语义独立 */
+export const PARENT_NONE = 0;
+
+/** 上级选择器的树节点（key / label / children 是 NTreeSelect 的默认字段名） */
+export interface CategoryParentTreeNode extends TreeSelectOption {
+  key: number;
+  label: string;
+  children?: CategoryParentTreeNode[];
 }
 
 /**
- * 可选上级候选：排除自己与自己的全部子孙（防环）；其余同级/上级/下级分支均可选。
- * list 为平铺分类数据。
+ * 上级候选树：排除自己与自己的全部子孙（防环），其余分支都可选。
  *
- * 为什么带 path：唯一性只在「同级内」成立，不同父级下允许同名——下拉里只显示名字时，
- * 两个「开关」根本无法区分，选错就是把分类挪到另一个分支下（可见但难察觉）。
+ * 为什么是树而不是平铺下拉：唯一性只在「同级内」成立，不同父级下允许同名——平铺时只能靠
+ * 「一级 / 二级 / 本级」长路径串区分，扫一眼看不出结构；树形缩进直接给出隶属关系，选错的位置
+ * 也能当场看出来。
+ *
+ * 顶层那个「无（作为一级大类）」是选择项、不是所有分类的父节点，所以它与根分类平级，
+ * 不包住它们（包起来会让人以为选中它就是选中"全部"这个分类）。
  */
-export function parentCandidates(
+export function toParentTreeOptions(
   list: CategoryNode[],
   excludeId: number | null,
-): CategoryParentOption[] {
+): CategoryParentTreeNode[] {
   const blocked = new Set<number>();
   if (excludeId != null) {
     blocked.add(excludeId);
+    // 子孙是"父在 blocked 里"的传递闭包；分类最深 5 级，循环几轮就收敛
     let grew = true;
     while (grew) {
       grew = false;
@@ -104,22 +111,25 @@ export function parentCandidates(
       }
     }
   }
-  const byId = new Map(list.map((n) => [n.id, n]));
-  // 逐个向上拼接（分类最深 5 级）；seen 兜的是脏数据成环，正常数据走不到
-  const pathOf = (id: number): string => {
-    const parts: string[] = [];
-    const seen = new Set<number>();
-    let cur: CategoryNode | undefined = byId.get(id);
-    while (cur && !seen.has(cur.id)) {
-      seen.add(cur.id);
-      parts.unshift(cur.name);
-      cur = cur.parentId == null ? undefined : byId.get(cur.parentId);
-    }
-    return parts.join(' / ');
+  const byParent = new Map<number | null, CategoryNode[]>();
+  for (const n of list) {
+    if (blocked.has(n.id)) continue;
+    const bucket = byParent.get(n.parentId);
+    if (bucket) bucket.push(n);
+    else byParent.set(n.parentId, [n]);
+  }
+  // 同上层深护栏：脏数据成环时截断，不是无限递归
+  const build = (parentId: number | null, depth: number): CategoryParentTreeNode[] => {
+    if (depth > CATEGORY_MAX_LEVEL) return [];
+    return (byParent.get(parentId) ?? [])
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+      .map((n) => {
+        const children = build(n.id, depth + 1);
+        return { key: n.id, label: n.name, children: children.length ? children : undefined };
+      });
   };
-  return list
-    .filter((n) => !blocked.has(n.id))
-    .map((n) => ({ id: n.id, name: n.name, path: pathOf(n.id) }));
+  return [{ key: PARENT_NONE, label: '无（作为一级大类）' }, ...build(null, 1)];
 }
 
 /** 某分类是否还可加子类（深度未达封顶） */

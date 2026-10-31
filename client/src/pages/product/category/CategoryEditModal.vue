@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { NFormItem, NInput, NSelect } from 'naive-ui';
+import { NFormItem, NInput, NTreeSelect } from 'naive-ui';
 import ModalForm from '@/components/ui/ModalForm.vue';
 import type { CategorySavePayload } from './use-category-actions';
+import { PARENT_NONE, type CategoryParentTreeNode } from './category-tree-options';
 defineOptions({ name: 'CategoryEditModal' });
 
 /** 编辑态载荷（null = 弹窗关闭）；id = 0 表示新建。排序由树内拖拽维护，表单不设排序字段 */
@@ -11,8 +12,8 @@ const props = withDefaults(
   defineProps<{
     /** 非空 = 打开弹窗并灌入该行（parentId = 当前上级） */
     editing: CategoryEditing;
-    /** 可选的上级分类（容器已排除自己与自己的子孙；path 是层级路径，用于区分跨父级同名） */
-    parentOptions: Array<{ id: number; name: string; path: string }>;
+    /** 上级候选树（容器已排除自己与自己的子孙，已按序号排好；缩进即层级） */
+    parentOptions: CategoryParentTreeNode[];
     saving: boolean;
     /** 确认按钮文案（商品表单的"随手新建"场景传"新增并选中"） */
     confirmText?: string;
@@ -26,12 +27,9 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-/** 上级下拉的哨兵值：0 = 无（作为一级大类） */
-const NO_PARENT = 0;
-
 const formModel = reactive<{ name: string; parentSelect: number }>({
   name: '',
-  parentSelect: NO_PARENT,
+  parentSelect: PARENT_NONE,
 });
 
 // 打开时灌入当前行（校验态由 ModalForm 打开时复位）
@@ -40,15 +38,9 @@ watch(
   (e) => {
     if (!e) return;
     formModel.name = e.name;
-    formModel.parentSelect = e.parentId ?? NO_PARENT;
+    formModel.parentSelect = e.parentId ?? PARENT_NONE;
   },
 );
-
-const parentSelectOptions = computed(() => [
-  { label: '无（作为一级大类）', value: NO_PARENT },
-  // label 用层级路径而非裸名字：同级不重名、但不同父级可以同名，裸名字在下拉里无法区分
-  ...props.parentOptions.map((p) => ({ label: p.path, value: p.id })),
-]);
 
 // 关闭离场动画期间 title 由 ModalForm 缓存，宿主不再维护 lastEditing
 const title = computed(() => (props.editing?.id ? '编辑分类' : '新建分类'));
@@ -57,7 +49,7 @@ function handleOk() {
   if (!props.editing) return;
   emit('confirm', {
     id: props.editing.id,
-    parentId: formModel.parentSelect === NO_PARENT ? null : formModel.parentSelect,
+    parentId: formModel.parentSelect === PARENT_NONE ? null : formModel.parentSelect,
     name: formModel.name,
     // 乐观锁令牌原样回传（新建时 undefined）：服务端据此判断手上的快照是否已过期
     version: props.editing.version,
@@ -91,10 +83,12 @@ function handleOk() {
       label="上级分类"
       path="parentSelect"
     >
-      <n-select
+      <n-tree-select
         v-model:value="formModel.parentSelect"
-        :options="parentSelectOptions"
+        :options="parentOptions"
         filterable
+        default-expand-all
+        :menu-props="{ class: 'max-h-72' }"
         placeholder="输入名称筛选"
       />
     </n-form-item>
