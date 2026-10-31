@@ -493,7 +493,9 @@ export class MasterDataBrandService {
           }
           const moved = await tx.product.updateMany({
             where: { brandId: source.id },
-            data: { brandId: target.id },
+            // version 自增（2026-10-31）：合并搬商品也是"别人开着的编辑表单里的参考数据变了"，
+            // 不涨版本的话旧表单保存会以自己的品牌/名字把这次迁移静默写回去
+            data: { brandId: target.id, version: { increment: 1 } },
           });
           const del = await tx.brand.deleteMany({
             where: { id: source.id, version: dto.sourceVersion },

@@ -32,8 +32,8 @@ test('规格卫生（nullableTextField，2026-10-25）：剥除+trim 入库、�
   assert.equal(saved.spec, '500g');
   assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品', spec: '   ' }).spec, null);
   assert.equal(ProductCreateSchema.parse({ ...baseSave, name: '测试品' }).spec, null);
-  // 编辑差量：undefined = 不改动；脏值净化；显式 null = 清空
-  const updBase = { id: 1, ...baseSave, name: '测试品' };
+  // 编辑差量：undefined = 不改动；脏值净化；显式 null = 清空（version 为必填乐观锁令牌，2026-10-31）
+  const updBase = { id: 1, version: 0, ...baseSave, name: '测试品' };
   assert.equal(ProductUpdateSchema.parse(updBase).spec, undefined);
   assert.equal(ProductUpdateSchema.parse({ ...updBase, spec: ' 777g ' }).spec, '777g');
   assert.equal(ProductUpdateSchema.parse({ ...updBase, spec: null }).spec, null);
@@ -56,9 +56,20 @@ test('库存上下限：min>max 拒绝；值相等（含字形差异）与单边
 });
 
 test('编辑查重逃生口：confirmed 缺省 false、显式 true 可解析（2026-10-25 编辑防重）', () => {
-  const base = { id: 1, ...baseSave, name: '测试品' };
+  const base = { id: 1, version: 0, ...baseSave, name: '测试品' };
   assert.equal(ProductUpdateSchema.parse(base).confirmed, false);
   assert.equal(ProductUpdateSchema.parse({ ...base, confirmed: true }).confirmed, true);
+});
+
+test('编辑乐观锁令牌（2026-10-31）：version 必填且非负整数', () => {
+  // 缺省必须被拒——若给 default(0)，旧表单不回传令牌会永远命中 CAS，等于静默关掉防护（坑 74 口径）
+  const noVersion = ProductUpdateSchema.safeParse({ id: 1, ...baseSave, name: '测试品' });
+  assert.ok(!noVersion.success && noVersion.error.issues.some((i) => i.path.join('.') === 'version'));
+  const base = { id: 1, ...baseSave, name: '测试品' };
+  assert.equal(ProductUpdateSchema.parse({ ...base, version: 0 }).version, 0);
+  assert.equal(ProductUpdateSchema.parse({ ...base, version: 7 }).version, 7);
+  assert.equal(ProductUpdateSchema.safeParse({ ...base, version: -1 }).success, false);
+  assert.equal(ProductUpdateSchema.safeParse({ ...base, version: 1.5 }).success, false);
 });
 
 test('商品域收尾卫生（2026-10-25 P1）：编码/备注/别名条目三处同源剥除', () => {

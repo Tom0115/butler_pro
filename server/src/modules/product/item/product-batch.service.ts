@@ -52,7 +52,12 @@ export class ProductBatchService {
       () =>
         this.prisma.product.updateMany({
           where: { id: { in: ids } },
-          data: { categoryId: dto.categoryId != null ? BigInt(dto.categoryId) : null },
+          data: {
+            categoryId: dto.categoryId != null ? BigInt(dto.categoryId) : null,
+            // 版本令牌自增（2026-10-31）：批量改分类会让别人开着的编辑表单保存时撞
+            // PRODUCT_VERSION_CONFLICT，而不是把这次分类改动静默写回旧值
+            version: { increment: 1 },
+          },
         }),
       // 预检与写入之间目标分类被并发删除：FK RESTRICT 在此兜成 409（B7：引用性交给 DB）
       {
@@ -83,7 +88,8 @@ export class ProductBatchService {
     // guardDb 豁免：status 为枚举（契约 zod 锁定）无唯一/FK 约束路径，updateMany 零匹配不抛 P2025
     const result = await this.prisma.product.updateMany({
       where: { id: { in: ids } },
-      data: { status: dto.status },
+      // 版本令牌自增（2026-10-31，与 batchCategory 同口径）：停用/启用也要让旧编辑表单失效
+      data: { status: dto.status, version: { increment: 1 } },
     });
     await this.opLog.log({
       userId: BigInt(operator.sub),

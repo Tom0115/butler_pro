@@ -3,7 +3,7 @@ import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
 import { nameField, nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
-import { countField, idField, nullableIdField, optionalIdField } from '../core/number-field.js';
+import { countField, idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）
@@ -49,6 +49,10 @@ export const ProductDtoSchema = z.object({
   minStock: moneyDtoSchema().nullable(),
   maxStock: moneyDtoSchema().nullable(),
   status: productStatusSchema,
+  /** 乐观锁令牌（2026-10-31）：编辑表单装载时取走、保存时回传；与品牌/单位/分类同口径。
+   *  CAS 未命中 → PRODUCT_VERSION_CONFLICT（"已被他人修改，请刷新后重试"）。
+   *  行内改价/批量操作不用它做 CAS，但都会把它 +1，所以只读列表的旧行不能当锁用。 */
+  version: versionField(),
   remark: z.string().nullable(),
   /** 档案进货价（人工维护的参考价）；product.cost 权限，无权限为 null */
   purchasePrice: moneyDtoSchema().nullable(),
@@ -195,6 +199,10 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
 })
   .extend({
     id: idField(),
+    /** 乐观锁令牌（2026-10-31，必填）：装载详情时拿到的 version 原样回传，服务端按
+     *  `where {id, version}` CAS 写并自增；陈旧 → PRODUCT_VERSION_CONFLICT。
+     *  必填而非 optional：可选等于给"忘记回传"留一条静默关掉防护的路（坑 74 口径）。 */
+    version: versionField(),
     aliases: aliasesSchema.optional(),
     brandId: nullableIdField().optional(),
     spec: nullableTextField('规格', 50).optional(),

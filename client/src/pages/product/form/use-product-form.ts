@@ -64,6 +64,12 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
 
   /** 编辑态 id（ref：tabKey 单实例下路由参数变化重装载，2026-10-09）；null = 新建 / 复制 */
   const editingId = ref<number | null>(route.params.id ? Number(route.params.id) : null);
+  /**
+   * 编辑态乐观锁令牌（2026-10-31）：装载详情时取走 ProductDto.version，保存原样回传；
+   * 谁在这一刻改过这件商品，服务端 CAS 落空 → PRODUCT_VERSION_CONFLICT（提示刷新后重试）。
+   * 复制态是新建档，不继承（null = 无令牌，走 productCreate）。
+   */
+  const editingVersion = ref<number | null>(null);
 
   const formRef = ref<FormInst | null>(null);
   const formModel = reactive<ProductFormValues>(emptyForm());
@@ -154,6 +160,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     formModel.remark = d.remark ?? '';
     // 期初归档（编辑页只读展示；复制是新建档，期初不跟随）
     formModel.initialQty = asCopy ? '' : (d.initialQty ?? '');
+    // 乐观锁令牌与 id 同源：编辑取详情里的 version，复制是新建档不带令牌（null）
+    editingVersion.value = asCopy ? null : d.version;
     warningEnabled.value = formModel.minStock !== '' || formModel.maxStock !== '';
   }
 
@@ -170,6 +178,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       await fillCode();
     } else {
       Object.assign(formModel, emptyForm());
+      editingVersion.value = null;
       warningEnabled.value = false;
       await fillCode();
     }
@@ -222,11 +231,27 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     };
   }
 
+  /**
+   * 编辑态提交体：id 与 version 令牌同源（2026-10-31 乐观锁，与品牌/单位/分类同口径）。
+   * 令牌由 loadFor 装载详情时取走；submit 开头已保证存在，防重弹窗也只能从 submit 进入。
+   */
+  function editPayload(values: ProductFormValues, confirmed: boolean) {
+    return {
+      id: editingId.value!,
+      version: editingVersion.value!,
+      ...buildBase(values),
+      confirmed,
+    };
+  }
+
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
-    mutationFn: (values: ProductFormValues) =>
-      editingId.value != null
-        ? productApi.productUpdate({ id: editingId.value, ...buildBase(values), confirmed: false })
-        : productApi.productCreate(createPayload(values, false)),
+    mutationFn: async (values: ProductFormValues) => {
+      if (editingId.value == null) return productApi.productCreate(createPayload(values, false));
+      const saved = await productApi.productUpdate(editPayload(values, false));
+      // 令牌回填：保存成功即换来新版本，同一页面连按保存才不会把第二次判成"他人已修改"
+      editingVersion.value = saved.version;
+      return saved;
+    },
   });
 
   /** 保存成功后的收尾：刷新列表缓存 → 跳列表 / 重置继续录入 */
@@ -278,7 +303,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       negativeText: '返回检查',
       onPositiveClick: async () => {
         if (editId != null) {
-          await productApi.productUpdate({ id: editId, ...buildBase(values), confirmed: true });
+          const saved = await productApi.productUpdate(editPayload(values, true));
+          editingVersion.value = saved.version; // 同 mutationFn：放行成功后令牌跟随
         } else {
           await productApi.productCreate(createPayload(values, true));
         }
@@ -292,6 +318,11 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
    * mode = 'save'（跳回列表）| 'saveAndNew'（重置表单继续录入，仅新建态）。
    */
   async function submit(mode: 'save' | 'saveAndNew') {
+    // 编辑态必须有版本令牌（详情还没装载成功就点保存的路径）：没令牌的写等于静默关掉乐观锁
+    if (editingId.value != null && editingVersion.value == null) {
+      toastWarning('商品版本信息缺失，请刷新页面后重试');
+      return;
+    }
     if (formModel.aliases.length > 20) {
       toastWarning('别名最多 20 个');
       return;

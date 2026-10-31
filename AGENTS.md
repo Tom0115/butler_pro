@@ -100,6 +100,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 141 同域实体只有部分有 `version` → 差量契约 + 整份表单快照 = 后保存者静默盖掉前者改动、审计也看不出丢了什么（商品域 2026-10-31 补令牌）→ 令牌按实体清单横向对齐；**所有**写路径自增（只增校验的改价/批量也增），保存成功回填响应里的新版本
 - 134 批量删除的 deleted/审计曾用「删除前 findMany 到的行」而非 `deleteMany` 的 count → 并发双删两路各报 N、合计 2N（实际删 0 行的一路也报 N；Prisma 7 无 `deleteManyAndReturn`）→ 返回值只认写语句的 count，审计记 `candidates`（尝试删除的行 + **名字**，行删后名字就查不到了）
 - 132 `server/scripts/**` 不在 `tsconfig.include`（只 `["src"]`）→ 目录重构后脚本旧 import 路径 lint+typecheck 全绿，只有 gate 跑到该 probe 才 `MODULE_NOT_FOUND`；probe 必须真跑
 - 128 品牌检索信息从 products.search_text 拆到 search_token（方案 A）→ 读侧两段式「先 brands 解析 brand_id 集合，再 products 单表 `search_text LIKE OR brand_id IN`」保 BitmapOr；跨表 OR 必废索引；改名不再批量重算（删 brand-rescore）；导入逐行事务内 lockBrandReference 复检；`probe:brand-search` 守索引

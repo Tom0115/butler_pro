@@ -8,6 +8,7 @@ import {
   salesContracts,
 } from '@butler/api-contracts';
 import { api } from '../helpers/api';
+import type { ProductUpdateDto } from '@butler/api-contracts';
 
 // 写路径业务契约护栏（2026-10-24）：补齐主数据与单据写路径的端到端覆盖——
 // 客户/商品/单位/品牌 create+update 主干、重复拒（商品编码唯一 + 品牌/单位忽略
@@ -33,6 +34,13 @@ async function stockOf(page: Page): Promise<string> {
   expect(r.code).toBe('OK');
   expect(r.data.total).toBe(1);
   return r.data.list[0].qty as string;
+}
+
+/** 锚点商品当前乐观锁版本（编辑契约 version 必填，每次写自增 → 连续编辑必须逐次取最新） */
+async function productVersion(page: Page, id: number): Promise<number> {
+  const d = await api(page, productContracts.productDetail, { id });
+  expect(d.code).toBe('OK');
+  return d.data.version as number;
 }
 
 /** 锚点客户往来余额（fund/customer-ledger；余额 = 应收 − 有效收款，负 = 预收） */
@@ -275,6 +283,7 @@ test.describe.serial('写路径业务契约', () => {
     const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
     const r = await api(page, productContracts.productUpdate, {
       id: productId,
+      version: await productVersion(page, productId),
       code: PRODUCT_CODE,
       name: PRODUCT_NAME,
       aliases: [],
@@ -318,22 +327,38 @@ test.describe.serial('写路径业务契约', () => {
         expect(created.code).toBe('OK');
         dupId = created.data.id;
       }
-      const base = { id: productId, code: PRODUCT_CODE, aliases: [], brandId, unitId, salePrice: '12' };
+      // 乐观锁令牌逐次跟随：每次成功写 version +1，复用同一个旧值会让第二次起全判
+      // PRODUCT_VERSION_CONFLICT（被拦下的尝试不写库、不涨版本，重取无副作用）
+      const patch = async (
+        body: Partial<Omit<ProductUpdateDto, 'id' | 'version' | 'unitId' | 'salePrice' | 'confirmed'>> & {
+          confirmed?: boolean;
+        },
+      ) =>
+        api(page, productContracts.productUpdate, {
+          id: productId,
+          version: await productVersion(page, productId),
+          code: PRODUCT_CODE,
+          aliases: [],
+          brandId,
+          unitId,
+          salePrice: '12',
+          ...body,
+        });
       // 改名+改规格撞靶品（名称+规格+品牌全同）→ 强疑似拦截
-      const hit = await api(page, productContracts.productUpdate, { ...base, name: DUP_NAME, spec: '500g' });
+      const hit = await patch({ name: DUP_NAME, spec: '500g' });
       expect(hit.code).toBe('PRODUCT_DUPLICATE_SUSPECT');
       expect(hit.message).toContain('高度疑似');
       // confirmed=true 重发 → 放行
-      const ok = await api(page, productContracts.productUpdate, { ...base, name: DUP_NAME, spec: '500g', confirmed: true });
+      const ok = await patch({ name: DUP_NAME, spec: '500g', confirmed: true });
       expect(ok.code).toBe('OK');
       // 复原锚点品名（身份键变化、无碰撞 → 直接放行）
-      const restore = await api(page, productContracts.productUpdate, { ...base, name: PRODUCT_NAME, spec: null });
+      const restore = await patch({ name: PRODUCT_NAME, spec: null });
       expect(restore.code).toBe('OK');
       // 排除自身证明：锚点品名全库唯一，仅改规格（身份键变化）——若未排除自身，
       // 自己会以「仅同名」弱疑似把自己拦下
-      const specOnly = await api(page, productContracts.productUpdate, { ...base, name: PRODUCT_NAME, spec: '777g' });
+      const specOnly = await patch({ name: PRODUCT_NAME, spec: '777g' });
       expect(specOnly.code).toBe('OK');
-      const back = await api(page, productContracts.productUpdate, { ...base, name: PRODUCT_NAME, spec: null });
+      const back = await patch({ name: PRODUCT_NAME, spec: null });
       expect(back.code).toBe('OK');
     } finally {
       // 清理不放 expect：失败会掩盖上面的真正断言；漏删只会让下轮 find-or-create 复用同一行

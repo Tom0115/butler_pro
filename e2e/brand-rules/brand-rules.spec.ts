@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { masterDataContracts, productContracts, productImportContract, salesContracts } from '@butler/api-contracts';
+import type { ProductUpdateDto } from '@butler/api-contracts';
 import { api } from '../helpers/api';
 
 // 品牌域业务契约护栏（2026-10-24）：六条不变式见 playwright.config.ts 头注释。
@@ -46,6 +47,16 @@ async function stockOf(page: Page): Promise<string> {
   expect(r.code).toBe('OK');
   expect(r.data.total).toBe(1);
   return r.data.list[0].qty as string;
+}
+
+// confirmed 在契约里因 default(false) 变成"输出必填、输入可省"，故从 body 类型里拆出来单独放宽
+type ProductUpdateBody = Omit<ProductUpdateDto, 'id' | 'version' | 'confirmed'> & { confirmed?: boolean };
+
+// 商品编辑带乐观锁：先取当前 version 再提交（version 每次写自增，复用旧值即被判陈旧）
+async function updateProduct(page: Page, id: number, body: ProductUpdateBody) {
+  const d = await api(page, productContracts.productDetail, { id });
+  expect(d.code).toBe('OK');
+  return api(page, productContracts.productUpdate, { ...body, id, version: d.data.version });
 }
 
 test.describe.serial('品牌域业务契约', () => {
@@ -100,8 +111,7 @@ test.describe.serial('品牌域业务契约', () => {
       productId = existing.data.list[0].id;
       // 复用轮若 brandId 漂移（历史原因），显式挂回锚点品牌
       if (existing.data.list[0].brandId !== brandId) {
-        const fixed = await api(page, productContracts.productUpdate, {
-          id: productId,
+        const fixed = await updateProduct(page, productId, {
           code: PRODUCT_CODE,
           name: PRODUCT_NAME,
           aliases: [],
@@ -196,8 +206,7 @@ test.describe.serial('品牌域业务契约', () => {
 
     // 编辑沿用放行（retained：dto.brandId === 原 brandId → 停用不拦）
     const d = await api(page, productContracts.productDetail, { id: productId });
-    const update = await api(page, productContracts.productUpdate, {
-      id: productId,
+    const update = await updateProduct(page, productId, {
       code: PRODUCT_CODE,
       name: PRODUCT_NAME,
       aliases: [],
@@ -236,8 +245,7 @@ test.describe.serial('品牌域业务契约', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     // 铺底：全量 update 置已知终态（别名/规格/库存下限各挂一个可断言值）
-    const seed = await api(page, productContracts.productUpdate, {
-      id: productId,
+    const seed = await updateProduct(page, productId, {
       code: PRODUCT_CODE,
       name: PRODUCT_NAME,
       aliases: ['品牌语义别名'],
@@ -249,9 +257,8 @@ test.describe.serial('品牌域业务契约', () => {
     });
     expect(seed.code).toBe('OK');
 
-    // 差量 update：只传必填五件（id/code/name/unitId/salePrice），其余全部省略
-    const partial = await api(page, productContracts.productUpdate, {
-      id: productId,
+    // 差量 update：只传必填项（id/version/code/name/unitId/salePrice），其余全部省略
+    const partial = await updateProduct(page, productId, {
       code: PRODUCT_CODE,
       name: PRODUCT_NAME,
       unitId,
@@ -266,8 +273,7 @@ test.describe.serial('品牌域业务契约', () => {
     expect(d.data.salePrice).toBe('11.00'); // 覆盖的字段照常生效
 
     // 显式 null = 清空（清空语义保留，只是不再与"不传"混同）
-    const cleared = await api(page, productContracts.productUpdate, {
-      id: productId,
+    const cleared = await updateProduct(page, productId, {
       code: PRODUCT_CODE,
       name: PRODUCT_NAME,
       brandId: null,
@@ -278,8 +284,7 @@ test.describe.serial('品牌域业务契约', () => {
     expect(cleared.data.brandName).toBe(null);
 
     // 复原到锚点期初态（挂回品牌 + 清掉 b6 铺底字段——商品列表基线行恒定）
-    const restore = await api(page, productContracts.productUpdate, {
-      id: productId,
+    const restore = await updateProduct(page, productId, {
       code: PRODUCT_CODE,
       name: PRODUCT_NAME,
       aliases: [],

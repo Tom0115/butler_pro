@@ -55,6 +55,8 @@ export function toProductDto(
     minStock: r.minStock != null ? moneyText(r.minStock) : null,
     maxStock: r.maxStock != null ? moneyText(r.maxStock) : null,
     status: r.status,
+    // 乐观锁令牌（2026-10-31）：编辑表单装载走 detail，陈旧保存由 CAS 拒（PRODUCT_VERSION_CONFLICT）
+    version: r.version,
     remark: r.remark,
     // 档案进货价：仅 product.cost 角色可见（铁律 12；2026-10-04 成本四件套随成本体系退役）
     purchasePrice: canSeeCost && r.purchasePrice != null ? moneyText(r.purchasePrice) : null,

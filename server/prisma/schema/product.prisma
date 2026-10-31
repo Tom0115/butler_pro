@@ -75,7 +75,9 @@ enum ProductStatus {
 }
 
 // 商品（5.4）。search_text 为聚合搜索字段：名称/编码/规格/别名 + 各自拼音与拼音首字母
-// （pinyin-pro 生成），统一小写、空格分隔；多关键词 AND 全命中。千级 LIKE 全表扫毫秒级，不建索引。
+// （pinyin-pro 生成），统一小写、空格分隔；多关键词 AND 全命中，排序按每行现算的相关性表达式。
+// 千级 LIKE 全表扫毫秒级；3 万级约 100~400ms 起，规模上限与三条重审触发器见 REQUIREMENTS 5.4
+// 「规模上限与重审触发器」（pg_trgm 对两字中文词提不出 trigram）。
 // 品牌不进 search_text（方案 A，2026-10-28）：品牌检索信息在 search_token，读侧两段式
 // （品牌先解析 brand_id，再回商品表单表 search_text LIKE OR brand_id IN 收口）。
 // 2026-10-04 精简：移动加权成本体系（avgCost/initialAvgCost/lastCostPrice/lastPurchaseDate/
@@ -99,6 +101,11 @@ model Product {
   minStock         Decimal?    @map("min_stock") @db.Decimal(12, 2)
   maxStock         Decimal?    @map("max_stock") @db.Decimal(12, 2)
   status           ProductStatus @default(enabled)
+  // 乐观锁版本号（2026-10-31，与 Brand/Unit/Category 同口径）：编辑表单带 version CAS，
+  // 防两名用户并发编辑同一商品时后保存者把它人的改动静默盖掉（差量契约下连审计都看不出）。
+  // 此前 products 是本仓唯一一条没有版本令牌的可编辑档案写入路径。**所有**写路径都要自增
+  // （编辑/行内改价/批量改分类与启停），少一处就会让旧表单的 CAS 误命中。
+  version          Int           @default(0)
   remark           String?     @db.VarChar(500)
   creatorId        BigInt?     @map("creator_id")
   creator          User?       @relation(fields: [creatorId], references: [id])
@@ -116,6 +123,9 @@ model Product {
   @@index([brandId])
   @@index([unitId])
   @@index([creatorId])
+  // 列表「按状态筛 + ORDER BY id DESC + 分页」一条索引走完（2026-10-31）：只有 status
+  // 单列时过滤完仍要排序全表；复合后同状态内天然按 id 有序，排序与 LIMIT 都不再额外代价。
+  @@index([status, id])
   @@map("products")
 }
 

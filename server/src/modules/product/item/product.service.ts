@@ -142,6 +142,8 @@ export class ProductService {
         minStock: true,
         maxStock: true,
         remark: true,
+        // 乐观锁令牌比对值（CAS 在下面事务内写语句里，这里只取来区分 NOT_FOUND/CONFLICT 语义）
+        version: true,
         brand: { select: { name: true } },
       },
     });
@@ -228,8 +230,12 @@ export class ProductService {
               );
             }
           }
-          const updated = await tx.product.update({
-            where: { id: BigInt(dto.id) },
+          // 乐观锁 CAS（2026-10-31，与品牌/单位/分类同口径）：复合 where {id, version} 命中
+          // 才写且 version 自增，并在同一语句里把改后的行带回（PG RETURNING）——"写+再查"的
+          // 回读窗口会把审计 after 记成别人写进去的值。空数组二义：行已删（NOT_FOUND）或
+          // version 陈旧（并发改动），随后回查区分。
+          const rows = await tx.product.updateManyAndReturn({
+            where: { id: BigInt(dto.id), version: dto.version },
             data: {
               ...toProductData({
                 code: dto.code,
@@ -251,8 +257,23 @@ export class ProductService {
                 remark: dto.remark !== undefined ? dto.remark : before.remark,
               }),
               ...purchasePriceInput(dto.purchasePrice, operator),
+              version: { increment: 1 },
             },
           });
+          const updated = rows[0];
+          if (!updated) {
+            const exists = await tx.product.findUnique({
+              where: { id: BigInt(dto.id) },
+              select: { id: true },
+            });
+            if (!exists) {
+              throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+            }
+            throw new BizException(
+              ERR.PRODUCT.VERSION_CONFLICT,
+              '该商品已被他人修改，请刷新后重试',
+            );
+          }
           // 价格历史：表单改价与行内改价同口径收口（数值未变不落行；清空不落行见收口注释）
           await recordPriceHistory(tx, updated.id, operator.username, [
             { target: 'sale', from: before.salePrice.toString(), to: dto.salePrice },
@@ -266,7 +287,8 @@ export class ProductService {
         }),
       {
         unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '商品编码已存在' },
-        notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
+        // 不再映射 notFound（P2025）：写语句改成 updateManyAndReturn 后"行不存在"不抛错而是
+        // 返回空数组，二义已在上面的回查里分派成 NOT_FOUND / VERSION_CONFLICT
         fk: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试' },
       },
     );
@@ -325,7 +347,14 @@ export class ProductService {
       const row = await guardDb(
         () =>
           this.prisma.$transaction(async (tx) => {
-            const updated = await tx.product.update({ where: { id: BigInt(dto.id) }, data });
+            // version 只自增、不做 CAS（2026-10-31）：行内改价拿的列表行可能已经很久，
+            // 用它当锁会把"刚被别人改过名字"变成"你的改价保存不了"。自增的意义在于：
+            // 谁在这一刻开着编辑表单，保存时必然撞 PRODUCT_VERSION_CONFLICT，不会把这次
+            // 改价连同价格历史一起静默盖掉。
+            const updated = await tx.product.update({
+              where: { id: BigInt(dto.id) },
+              data: { ...data, version: { increment: 1 } },
+            });
             await recordPriceHistory(tx, updated.id, operator.username, [
               { target: 'sale', from: saleFrom, to: dto.salePrice ?? null },
               { target: 'purchase', from: purchaseFrom, to: dto.purchasePrice ?? null },
