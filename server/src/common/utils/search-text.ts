@@ -19,6 +19,7 @@ import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
 // 2026-10-31 再加一层全角转半角：全角字母数字属 Script=Common，不在白名单里，会被整段
 // 丢成空格——编码/名称里带全角的行（从 Excel 粘进来的很常见）用任何关键词都搜不到；
 // 折叠后 `ＡＢＣ` 就是 `abc`，与手输的查询同形。
+// 口径（清洗三兄弟怎么分工、编码为何保符号）见 docs/conventions/text.md。
 function normalize(raw: string): string {
   return foldFullwidth(stripInvisible(raw))
     .replace(/[^\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]+/gu, ' ')

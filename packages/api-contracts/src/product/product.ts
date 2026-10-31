@@ -155,6 +155,7 @@ export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯�
 // 编码输入的形态归一（2026-10-31）：剥不可见 → 全角转半角 → trim，且必须发生在长度与
 // 保留段判定之前——全角 `Ｐ1001` 折叠后才是 `P1001`，不折叠时保留段能被全角绕过，
 // 造出一条肉眼与系统号无法区分的码。
+// 口径（编码是身份、保符号；搜索是词袋、符号当分隔）见 docs/conventions/text.md。
 export function normalizeCodeInput(raw: string): string {
   return foldFullwidth(stripInvisible(raw)).trim();
 }
