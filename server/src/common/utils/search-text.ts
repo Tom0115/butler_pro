@@ -1,5 +1,5 @@
 import { pinyin } from 'pinyin-pro';
-import { stripInvisible } from '@butler/api-contracts';
+import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
 
 /**
  * search_text 生成（REQUIREMENTS 5.4 搜索机制；2026-10-08 上提 common——商品档案与
@@ -16,8 +16,11 @@ import { stripInvisible } from '@butler/api-contracts';
 // 去符号：仅保留字母、数字与 CJK，其余替换为空格（保证词边界清晰）。
 // 先剥不可见字符再替换——词中间的零宽若按符号替换成空格会把一个词拆成两个
 // （"可\u200B乐" → "可 乐"），脏名字的商品用干净关键词搜不到；剥除保词完整
+// 2026-10-31 再加一层全角转半角：全角字母数字属 Script=Common，不在白名单里，会被整段
+// 丢成空格——编码/名称里带全角的行（从 Excel 粘进来的很常见）用任何关键词都搜不到；
+// 折叠后 `ＡＢＣ` 就是 `abc`，与手输的查询同形。
 function normalize(raw: string): string {
-  return stripInvisible(raw)
+  return foldFullwidth(stripInvisible(raw))
     .replace(/[^\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]+/gu, ' ')
     .toLowerCase()
     .trim();

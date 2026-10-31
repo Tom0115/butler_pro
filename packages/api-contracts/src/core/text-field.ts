@@ -25,6 +25,19 @@ export function stripInvisible(s: unknown): string {
   return typeof s === 'string' ? s.replace(INVISIBLE_RE, '') : '';
 }
 
+// 全角转半角（2026-10-31）：标识符类字段与搜索归一都要做这一层。理由两条——
+// ① 全角 `Ｐ1001` 与系统分配的 `P1001` 肉眼几乎无法区分，不折叠时"保留段禁止手填"
+//    这条能被全角绕过（还能造出看起来像系统号的码）；
+// ② 搜索归一的白名单只认 Latin/Han/Greek/Cyrillic/数字，全角字母属 Script=Common，
+//    会被整段替换成空格 → 编码/名称里带全角的商品用任何关键词都搜不到。
+// 只折宽度（U+FF01–FF5E 与 U+3000），不做 NFKC 的兼容字符替换——"①"→"1" 之类会静默
+// 改写用户填的值，超出"宽度本来就是同一个字符"的语义。
+export function foldFullwidth(s: string): string {
+  return s
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ');
+}
+
 // 名称内部空白归一（2026-10-28）：把连续空白（半角空格、全角空格 U+3000、不换行空格
 // U+00A0 等 \s 族）折叠为单个半角空格，再 trim 两端。名称的语义在可见字符序列上，
 // 空白只承担"分隔"作用——数量/种类不带语义；不归一时「正        泰」与「正 泰」是两个

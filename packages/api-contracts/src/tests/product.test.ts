@@ -101,6 +101,30 @@ test('自动编码保留段（2026-10-31）：P+纯数字手填一律拒，大�
   assert.ok(AUTO_CODE_RESERVED_PATTERN.test(`${AUTO_CODE_PREFIX}1001`));
 });
 
+test('编码全角归一（2026-10-31）：先按宽度折半角，再判长度与保留段', () => {
+  const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
+  const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
+  // 全角 P / 全角数字折完就是保留段：不归一的话 `Ｐ1001` 能冒充系统号建档
+  for (const code of ['Ｐ1001', 'P１００１', 'Ｐ１００１']) {
+    const c = ProductCreateSchema.safeParse({ ...createBase, code });
+    assert.ok(
+      !c.success && c.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
+      `新建 ${code} 应被拒`,
+    );
+    const u = ProductUpdateSchema.safeParse({ ...updBase, code });
+    assert.ok(
+      !u.success && u.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
+      `编辑 ${code} 应被拒`,
+    );
+  }
+  // 普通全角字符：落库值是折半角后的样子（搜索归一与展示才对得上）
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: 'ＡＢＣ' }).code, 'ABC');
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: 'ＡＢＣ　开关' }).code, 'ABC 开关');
+  // 长度按折叠后的字符数算：32 个全角不该因"宽度"被当成 64 位
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: 'Ａ'.repeat(32) }).code, 'A'.repeat(32));
+  assert.equal(ProductCreateSchema.safeParse({ ...createBase, code: 'Ａ'.repeat(33) }).success, false);
+});
+
 test('编辑查重逃生口：confirmed 缺省 false、显式 true 可解析（2026-10-25 编辑防重）', () => {
   const base = { id: 1, version: 0, ...baseSave, name: '测试品' };
   assert.equal(ProductUpdateSchema.parse(base).confirmed, false);

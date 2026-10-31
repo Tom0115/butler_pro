@@ -134,7 +134,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 64 可负字段误配非负 canonical 校验（金额/数量同理）→ 一条负值记录让整个列表 zod parse 失败静默空表（只炸读端）→ 金额用 signedMoneySchema/DtoSchema、数量用 quantitySchema/DtoSchema
 - ㊻㊸ 聚合与 raw SQL 两条：订单级金额与明细 join 聚合会扇出重复计数 → 两类聚合各用标量子查询分开；PG VALUES 列别名禁类型标注 → cast 只能写每行元组内（preview/execute 分路径各自真发一次）
 - ⑪ 时间窗口参数形态配列类型：@db.Date 列传日期串/parseDate（UTC 零点），时刻列 ORM 传 beijingDayStart 瞬间、raw SQL 传 ISO 带 Z 串 + ::timestamptz（禁 ::timestamp）——错配即"今日"变"昨日"或错 8 小时
-- ㊶⑬⑩⑧③ 契约与工程六条：多文件 prisma schema 的 output 以 schema/ 目录为基准（比单文件深一层）/ SQL 乘法 scale 相加 → ROUND 收口 / 共用 DTO 增字段 → 核对全部引用端点 / 含 refine 的 object 禁 omit·pick·partial·merge 与覆盖键的 extend（加新键的 extend、safeExtend 可用；`tsc` 不拦这句，护栏在契约包 `tests/schema-tail-safety.test.ts`，口径见 api.md「对象级 refine 只许落在终端 schema」）/ 契约包循环导入 → server 启动崩 / **链式 transform 不等于可缺省**——`.transform().pipe().transform()` 仍是必填 schema，要「留空即自动」必须末尾显式 `.optional()`（坑 142）
+- ㊶⑬⑩⑧③ 契约与工程七条：多文件 prisma schema 的 output 以 schema/ 目录为基准（比单文件深一层）/ SQL 乘法 scale 相加 → ROUND 收口 / 共用 DTO 增字段 → 核对全部引用端点 / 含 refine 的 object 禁 omit·pick·partial·merge 与覆盖键的 extend（加新键的 extend、safeExtend 可用；`tsc` 不拦这句，护栏在契约包 `tests/schema-tail-safety.test.ts`，口径见 api.md「对象级 refine 只许落在终端 schema」）/ 契约包循环导入 → server 启动崩 / **链式 transform 不等于可缺省**——`.transform().pipe().transform()` 仍是必填 schema，要「留空即自动」必须末尾显式 `.optional()`（坑 142）/ **标识符不做宽度折叠就会被绕过**——全角 `Ｐ1001` 冒充系统保留段、全角内容在搜索白名单里被整段丢成空格（坑 144）→ 机器要判定的标识符归一只许一处（`normalizeCodeInput`/`isReservedAutoCode`）且必须在长度与保留段判定之前，只折宽度不做兼容字符替换
 
 ## 文档地图
 

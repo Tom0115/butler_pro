@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
-import { nameField, nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword, stripInvisible } from '../core/text-field.js';
+import { foldFullwidth, nameField, nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword, stripInvisible } from '../core/text-field.js';
 import { countField, idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
@@ -150,23 +150,39 @@ export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯�
 // 商品编码（2026-10-31 "留空即自动"，REQUIREMENTS 5.4）：新建时留空 = 服务端分配
 // `P` + 顺序号（P1001、P10000…）；填写则仍是任意字符组合，唯一性由 code 唯一索引 +
 // guardDb 兜底。空串按"未填"处理——表单清空输入框就是留空的自然表达，不该报
-// "请输入商品编码"。编辑仍必填（沿用下面 ProductSaveBaseSchema 的 requiredTextField）：
-// 改档不许把编码丢空。
-const optionalCodeField = z
+// "请输入商品编码"。编辑仍必填：改档不许把编码丢空。
+
+// 编码输入的形态归一（2026-10-31）：剥不可见 → 全角转半角 → trim，且必须发生在长度与
+// 保留段判定之前——全角 `Ｐ1001` 折叠后才是 `P1001`，不折叠时保留段能被全角绕过，
+// 造出一条肉眼与系统号无法区分的码。
+export function normalizeCodeInput(raw: string): string {
+  return foldFullwidth(stripInvisible(raw)).trim();
+}
+
+// 保留段判定统一走归一形态：调用方传原始输入即可，别各自拿正则裸判（全角会漏）
+export function isReservedAutoCode(raw: string): boolean {
+  return AUTO_CODE_RESERVED_PATTERN.test(normalizeCodeInput(raw));
+}
+
+// 编码文本基座：归一 + 长度护栏；"新建可省 / 编辑必填"在其上分叉
+const codeText = z
   .string()
-  .transform((s) => stripInvisible(s).trim())
-  .pipe(z.string().max(32, '商品编码最长 32 位'))
-  .refine((s) => !AUTO_CODE_RESERVED_PATTERN.test(s), AUTO_CODE_RESERVED_MESSAGE)
+  .transform(normalizeCodeInput)
+  .pipe(z.string().max(32, '商品编码最长 32 位'));
+
+const requiredCodeField = codeText
+  .pipe(z.string().min(1, '请输入商品编码'))
+  .refine((s) => !isReservedAutoCode(s), AUTO_CODE_RESERVED_MESSAGE);
+
+const optionalCodeField = codeText
+  .refine((s) => !isReservedAutoCode(s), AUTO_CODE_RESERVED_MESSAGE)
   .transform((s) => (s === '' ? undefined : s))
   // 字段本身可缺省（表单"留空"可能根本不带这个键）；空白串归一 undefined 在上面
   .optional();
 
 const ProductSaveBaseSchema = z.object({
   /** 编码任意字符组合；新建留空 = 服务端分配 P + 顺序号，手填不得占用 P+数字保留段 */
-  code: requiredTextField('商品编码', 32, {
-    minMessage: '请输入商品编码',
-    maxMessage: '商品编码最长 32 位',
-  }).refine((s) => !AUTO_CODE_RESERVED_PATTERN.test(s), AUTO_CODE_RESERVED_MESSAGE),
+  code: requiredCodeField,
   name: nameField('商品', 100),
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
   aliases: aliasesSchema.default([]),

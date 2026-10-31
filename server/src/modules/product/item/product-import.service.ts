@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-  AUTO_CODE_RESERVED_PATTERN,
   BRAND_STATUS,
   CATEGORY_MAX_LEVEL,
   ERR,
@@ -8,9 +7,12 @@ import {
   LOG_MODULES,
   PRODUCT_STATUS,
   UNIT_STATUS,
+  isReservedAutoCode,
   nameMatchKey,
+  normalizeCodeInput,
 } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { dupKeyOf } from './product-duplicate.js';
@@ -86,15 +88,21 @@ export class ProductImportService {
 
     // 编码：留空 = 逐行向计数器取号（P1001 起，水位只增不退，删商品不还号）；
     // 手填需与库内已有编码不重复（DB 唯一索引兜底），同一份文件内也不许重复。
-    // 已占用的手填编码进黑名单（这里查的是"库里已存在"，文件内重复另由 usedCodes 兜）
-    const usedCodes = new Set(
-      (
-        await this.prisma.product.findMany({
-          where: { code: { in: rows.map((r) => r.code).filter((c) => c !== '') } },
-          select: { code: true },
-        })
-      ).map((r) => r.code),
-    );
+    // 已占用的手填编码进黑名单（这里查的是"库里已存在"，文件内重复另由 usedCodes 兜）。
+    // 2026-10-31：按 lower(code) 比对——DB 侧唯一索引 products_code_lower_key 是大小写
+    // 不敏感的，预检若敏感（Prisma 的 in 就是敏感比较）会放过 "abc" vs 库里的 "ABC"，
+    // 让本该是"编码已存在"的友好预检退化成 DB 的 P2002 行级报错。
+    const wantedCodes = rows.map((r) => normalizeCodeInput(r.code)).filter((c) => c !== '');
+    const usedCodes = new Set<string>();
+    if (wantedCodes.length > 0) {
+      // 走 raw 是为了拿到 lower(code) 的比较口径（Prisma 无函数过滤）；Prisma.join 展开参数位
+      const existing = await this.prisma.$queryRaw<Array<{ code: string }>>(
+        Prisma.sql`SELECT "code" FROM "products" WHERE lower("code") IN (${Prisma.join(
+          wantedCodes.map((c) => c.toLowerCase()),
+        )})`,
+      );
+      for (const row of existing) usedCodes.add(row.code.toLowerCase());
+    }
 
     const results: Array<{
       row: number;
@@ -186,16 +194,16 @@ export class ProductImportService {
         }
 
         // 4. 编码（留空 = 服务端取号；手填任意字符组合，但 P+数字是自动编码保留段）
-        let code = r.code.trim();
+        let code = normalizeCodeInput(r.code);
         if (code) {
-          if (AUTO_CODE_RESERVED_PATTERN.test(code)) {
+          if (isReservedAutoCode(code)) {
             throw new Error(`编码"${code}"是系统自动编码保留段（P+数字），请换一个`);
           }
-          if (usedCodes.has(code)) throw new Error(`编码"${code}"已存在`);
+          if (usedCodes.has(code.toLowerCase())) throw new Error(`编码"${code}"已存在`);
         } else {
           code = await nextAutoCode(this.prisma);
         }
-        usedCodes.add(code);
+        usedCodes.add(code.toLowerCase());
 
         // 5. 防重（与建档防重强提示同口径）
         // 2026-10-27：手工建档在 confirmed=true 时放行疑似重复（需求 3.1 是「强提示 +

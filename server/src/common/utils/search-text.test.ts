@@ -43,6 +43,14 @@ describe('buildSearchText', () => {
     assert.ok(st.includes('nx'), '农心 → nx');
     assert.ok(st.includes('bg'), '白罐 → bg');
   });
+
+  it('全角字母数字先折半角（2026-10-31）：否则全角行任何关键词都搜不到', () => {
+    const st = buildSearchText({ name: 'ＡＢＣ开关', code: 'Ｐ１００１' });
+    assert.ok(st.includes('abc'), '全角 ＡＢＣ 折叠成 abc 才进得了白名单');
+    assert.ok(st.includes('kaiguan') || st.includes('kg'), '汉字部分不受影响');
+    assert.doesNotMatch(st, /[\uFF01-\uFF5E]/, '产物里不该残留全角字母数字');
+    assert.doesNotMatch(st, /\u3000/, '全角空格折成半角后被去符号吃掉');
+  });
 });
 
 describe('buildBrandSearchText（方案 A：品牌检索令牌）', () => {

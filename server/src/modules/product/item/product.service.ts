@@ -25,15 +25,6 @@ import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.j
  * - 删除保护：有库存/有流水不可删，只能停用（规则 D2）；检查后的并发引用由 FK 兜成 409
  */
 
-// 自动编码撞号的尝试次数（2026-10-31）：保留段禁止手填，正常路径撞不到；
-// 兜的是绕过契约的脏数据，且每次撞了都重新取号，见 create 注释
-const AUTO_CODE_ATTEMPTS = 3;
-
-// guardDb 把 P2002 翻成了 CODE_EXISTS——products 上的唯一索引都是编码系（含 lower(code)）
-function isCodeConflict(e: unknown): boolean {
-  return e instanceof BizException && e.bizCode === ERR.PRODUCT.CODE_EXISTS;
-}
-
 @Injectable()
 export class ProductService {
   constructor(
@@ -55,40 +46,33 @@ export class ProductService {
     // 持有到 commit，并发建档被串行化（order-no.ts 文件头有实测口径）。代价是允许跳号
     // ——编码不承载连续性语义。
     //
-    // 这里不再有"撞号重跑整笔事务"这条主路径：`P`+数字是保留段、手填会被契约拒，
-    // 自动号与手填码结构上撞不到。保留 3 次尝试只为兜绕过契约的脏数据（有人直接写库），
-    // 且每次撞了都**重新取号**，绝不复用被拒的那个号。
+    // 不再有"撞号重跑整笔事务"这条路径（同日删除）：`P`+数字是保留段、手填被契约拒，
+    // 自动号与手填码结构上撞不到；剩下的 CODE_EXISTS 只可能来自绕过契约直接写库的脏数据，
+    // 那种情况下重试只会把号白白烧掉，直接报错更诚实。
     const assignCode = dto.code == null;
-    for (let attempt = 1; ; attempt += 1) {
-      const code = assignCode ? await nextAutoCode(this.prisma) : dto.code!;
-      try {
-        const row = await this.insertProduct(dto, operator, code);
-        await this.opLog.log({
-          userId: BigInt(operator.sub),
-          username: operator.username,
-          module: LOG_MODULES.PRODUCT,
-          action: LOG_ACTIONS.PRODUCT_CREATE,
-          targetId: row.id,
-          targetDesc: `商品 ${row.name}（${row.code}）`,
-          // confirmed=true = 建档防重弹窗确认后放行（3.1 要求留痕）
-          detail: {
-            ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
-            ...(dto.initialQty != null ? { initialQty: dto.initialQty } : {}),
-            // 自动分配的编码进审计：前缀 P 只证明"当前是占位号"，用户后来改成手填码
-            // 就看不出当初是系统给的了，这条日志是"创建时系统分配"的唯一痕迹
-            ...(assignCode ? { codeAutoAssigned: true } : {}),
-          },
-          ip,
-        });
-        return this.query.detail(Number(row.id), operator);
-      } catch (e) {
-        if (assignCode && attempt < AUTO_CODE_ATTEMPTS && isCodeConflict(e)) continue;
-        throw e;
-      }
-    }
+    const code = assignCode ? await nextAutoCode(this.prisma) : dto.code!;
+    const row = await this.insertProduct(dto, operator, code);
+    await this.opLog.log({
+      userId: BigInt(operator.sub),
+      username: operator.username,
+      module: LOG_MODULES.PRODUCT,
+      action: LOG_ACTIONS.PRODUCT_CREATE,
+      targetId: row.id,
+      targetDesc: `商品 ${row.name}（${row.code}）`,
+      // confirmed=true = 建档防重弹窗确认后放行（3.1 要求留痕）
+      detail: {
+        ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
+        ...(dto.initialQty != null ? { initialQty: dto.initialQty } : {}),
+        // 自动分配的编码进审计：前缀 P 只证明"当前是占位号"，用户后来改成手填码
+        // 就看不出当初是系统给的了，这条日志是"创建时系统分配"的唯一痕迹
+        ...(assignCode ? { codeAutoAssigned: true } : {}),
+      },
+      ip,
+    });
+    return this.query.detail(Number(row.id), operator);
   }
 
-  // 建档事务本身（create 负责取号与撞号重取，这里只管一次完整尝试）
+  // 建档事务本身（create 负责取号，这里只管一次建档事务）
   private async insertProduct(dto: ProductCreateDto, operator: JwtUserPayload, code: string) {
     return this.prisma.$transaction(async (tx) => {
 
