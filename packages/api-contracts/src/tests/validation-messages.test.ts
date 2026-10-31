@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { z } from 'zod';
 import {
+  CategoryIdSchema,
   CategorySaveSchema,
   CategorySortSchema,
   CategoryUpdateSchema,
@@ -110,6 +111,12 @@ test('分类排序值：上界收到 100 万（int4 顶部会让下一条新建�
   );
   const overflow = CategorySaveSchema.safeParse({ name: '类', parentId: null, sortOrder: 1_000_001 });
   assert.equal(messageAt(overflow, ['sortOrder']), '排序超出范围（最大 1000000）');
+});
+
+test('删除入参的 version 必填：不带版本 = 关掉乐观锁，必须被拦（2026-11-01）', () => {
+  // 此前 optional："不带版本"静默退化为无条件删除，而唯一的调用方（UI 删除按钮）本来就带
+  assert.equal(CategoryIdSchema.safeParse({ id: 1 }).success, false);
+  assert.equal(CategoryIdSchema.safeParse({ id: 1, version: 0 }).success, true);
 });
 
 test('编辑入参不收 sortOrder：旧调用方带该键不报错、但拿不到（2026-11-01）', () => {

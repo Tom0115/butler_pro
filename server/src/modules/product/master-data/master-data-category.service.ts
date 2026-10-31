@@ -116,35 +116,14 @@ export class MasterDataCategoryService {
           // 排序口径与品牌/单位统一：缺省追加同级末位（同级 max+1），不打扰已排好的顺序。
           // 显式值允许与同级重号（(parent_id, sort_order) 刻意不建唯一约束）：树按
           // (sortOrder, id) 兜底排序，下次拖拽会重写全量序号自愈；约束会把整表拖拽退化成逐行改。
-          let sortOrder = dto.sortOrder ?? (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
-          // 缺省值也有上界（2026-10-30）：契约把**显式** sortOrder 收到 CATEGORY_SORT_ORDER_MAX，
-          // 但 max+1 不受它约束——库里只要有一行兄弟的序号已经到顶（历史数据/直连 SQL 写的），
-          // 新建就会写出契约不允许的序号；若那行被写到 int4 上限，接着就是 P2020 → 500，
-          // 而且此后每次新建都 500（脏序号一直是最小值之后的那一格）。所以先整组归一成
-          // 1..n（只动同级的 sortOrder），本条再落到 n+1。这条路要走完才建，
-          // 所以"序号已满"不会变成用户的错误，只是一次多写。
-          // 不变式：归一后的序号 = 兄弟数 + 1，只有同级 ≥ CATEGORY_SORT_ORDER_MAX 时才可能
-          // 越界（现实中不存在，也不值得为它写一条永远跑不到的分支）。但**把上界调小**时
-          // 要注意：若将来把它对齐到 CATEGORY_SORT_IDS_MAX（1000），这里会静默写出契约外的
-          // 序号——调小常量必须同时决定"同级数超过新上界的组怎么办"。
+          // 缺省值仍要过一遍上界：与换父共用 nextSiblingSortOrder（见那里），两条路都不许
+          // 写出契约外的序号。显式值原样收下（契约已收到上界内）。
+          let sortOrder: number;
           let renumbered = 0;
-          if (dto.sortOrder == null && sortOrder > CATEGORY_SORT_ORDER_MAX) {
-            const siblings = rows
-              .filter((r) => r.parentId === parentId)
-              .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1));
-            const affected = await this.writeSortOrders(
-              tx,
-              parentId,
-              siblings.map((r) => r.id),
-            );
-            if (affected !== siblings.length) {
-              throw new BizException(
-                ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
-                '分类结构已变化，请刷新后重试',
-              );
-            }
-            renumbered = siblings.length;
-            sortOrder = renumbered + 1;
+          if (dto.sortOrder != null) {
+            sortOrder = dto.sortOrder;
+          } else {
+            ({ sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, parentId));
           }
           const created = await tx.category.create({
             data: { name: dto.name, parentId, sortOrder },
@@ -169,9 +148,12 @@ export class MasterDataCategoryService {
       // 上级名字会随改名/删除失效，id 才是可复盘的身份（与 update 记 parentIdFrom/To 同口径）。
       // renumbered：本条建档顺带把同级序号整组归一了几行（0 = 没发生）——出现非 0 说明
       // 库里曾有顶到契约上界的序号，排障时会问"为什么这些兄弟的序号一起变了"。
+      // sortOrder 也记（2026-11-01）：同一次编辑会记 sortOrderFrom/To，新建却只记父级——
+      // 复盘"这条为什么排在那儿"时缺的就是这一格。
       detail: {
         parentId: parentId != null ? Number(parentId) : null,
         parentName,
+        sortOrder: row.sortOrder,
         ...(renumbered > 0 ? { renumbered } : {}),
       },
       ip,
@@ -185,7 +167,7 @@ export class MasterDataCategoryService {
   async update(dto: CategoryUpdateDto, operator: JwtUserPayload, ip: string) {
     const id = BigInt(dto.id);
     const targetParentId = dto.parentId != null ? BigInt(dto.parentId) : null;
-    const { row, before, parentChanged, sortOrderTo, changed } = await guardDb(
+    const { row, before, parentChanged, sortOrderTo, renumbered, changed } = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
           const rows = await this.loadRows(tx);
@@ -210,7 +192,14 @@ export class MasterDataCategoryService {
           // 判据只有两件：name 与 parentId。update 已不收 sortOrder（2026-11-01），
           // 位置只可能因"换父落末位"而变，那是 parentChanged 分支的事。
           if (!parentChanged && before.name === dto.name) {
-            return { row: before, before, parentChanged, sortOrderTo: null, changed: false };
+            return {
+              row: before,
+              before,
+              parentChanged,
+              sortOrderTo: null,
+              renumbered: 0,
+              changed: false as const,
+            };
           }
           if (parentChanged && targetParentId != null) {
             const target = rows.find((r) => r.id === targetParentId);
@@ -236,12 +225,16 @@ export class MasterDataCategoryService {
           }
           this.assertSiblingNameAvailable(rows, dto.name, targetParentId, id);
           // 换父级时旧 sortOrder 是原位置的编号，直接沿用会与新同级撞号（位置由 id 兜底决定，
-          // 用户看到"拖过去却落在中间"）——跟新建同口径，落到新同级末位。值在锁内现读现算，
-          // 不依赖调用方快照，所以"别人刚拖过序"不会让它算错。
+          // 用户看到"拖过去却落在中间"）——跟新建同口径落到新同级末位，且走同一个
+          // nextSiblingSortOrder：只归一新建、换父直接 max+1 的话，换父就成了唯一能写出
+          // 契约外序号的路径（契约有上界、检测环境逐响应 parse，客户端当场报契约漂移）。
+          // 值在锁内现读现算，不依赖调用方快照，所以"别人刚拖过序"不会让它算错。
           // 不换父级就不写该列：编辑不参与排序（2026-11-01，见 CategoryUpdateSchema）。
-          const sortOrder = parentChanged
-            ? (maxSiblingSortOrder(rows, targetParentId) ?? 0) + 1
-            : undefined;
+          let sortOrder: number | undefined;
+          let renumbered = 0;
+          if (parentChanged) {
+            ({ sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, targetParentId));
+          }
           // 写入用「写+返」而不是「写+再查」（品牌 updateManyAndReturn 同口径）：省一次往返，
           // 且拿到的必然是本次写的值——回读那两步之间可能被他人再改一次，审计会记成别人的名字。
           // where 带 version 是 CAS 兜底：上面已在锁内比过一次，这里再钉一次是为了覆盖
@@ -272,6 +265,7 @@ export class MasterDataCategoryService {
             before,
             parentChanged,
             sortOrderTo: sortOrder ?? null,
+            renumbered,
             changed: true as const,
           };
         }),
@@ -312,6 +306,9 @@ export class MasterDataCategoryService {
         ...(sortOrderTo != null && sortOrderTo !== before.sortOrder
           ? { sortOrderFrom: before.sortOrder, sortOrderTo }
           : {}),
+        // 换父把目标同级整组归一了几行（与新建同口径）：非 0 时"为什么这些兄弟的序号
+        // 一起变了"要能从这条日志答上来
+        ...(renumbered > 0 ? { renumbered } : {}),
       },
       ip,
     });
@@ -401,8 +398,10 @@ export class MasterDataCategoryService {
         parentName == null
           ? `一级分类排序（${ids.length} 项）`
           : `分类排序（${parentName}，${ids.length} 项）`,
-      // ids 保顺序、items 保名字：行删掉后只凭 id 无法复盘操作对象（坑 134）
-      detail: { parentId: dto.parentId, parentName, ids: dto.ids, items },
+      // items 保顺序、保名字：行删掉后只凭 id 无法复盘操作对象（坑 134）。
+      // 不再另存一份 ids（2026-11-01）：顺序已经由 items 表达，1000 项时两份数组约 20KB/条，
+      // 而 operation_logs 只增不改——重复存一份等于永久付两倍存储
+      detail: { parentId: dto.parentId, parentName, items },
       ip,
     });
     return { success: true as const };
@@ -412,8 +411,9 @@ export class MasterDataCategoryService {
   // 的串行化协议不对称，并发建子分类时删父级撞 FK，会被 fk 映射翻成"有商品挂上了该分类"，
   // 与真实原因（子分类）错位；进锁后子分类判定是确定的（建/移/删全部排队），FK 只剩
   // "商品并发引用"一种来源（商品写入不走这把锁），下面那句文案才成立。
-  // ② 加可选版本令牌：用户删的是"他正在看的那棵树上的那一行"，若期间被他人改名/移动，
-  // 应当拒掉让他刷新，而不是照删。
+  // ② 版本令牌（2026-11-01 由可选改必填）：用户删的是"他正在看的那棵树上的那一行"，若期间
+  // 被他人改名/移动，应当拒掉让他刷新，而不是照删。做成可选时"不带版本"就是关掉防护，
+  // 而唯一的调用方（UI 的删除按钮）本来就带——与编辑的 version 必填同口径。
   async delete(dto: CategoryIdDto, operator: JwtUserPayload, ip: string) {
     const categoryId = BigInt(dto.id);
     const { deleted, name, parentId, parentName } = await guardDb(
@@ -436,11 +436,11 @@ export class MasterDataCategoryService {
           }
 
           // 版本先于子级/引用（与品牌/单位删除同序）：两条同时成立时先说"你看到的这条已经
-          // 变了"——此时该刷新看当下状态，而不是跑去改一堆商品。不带 version 时退化为
-          // 无条件删除（兼容非 UI 调用方）。
+          // 变了"——此时该刷新看当下状态，而不是跑去改一堆商品。version 必填，与编辑对齐
+          // （见 CategoryIdSchema 的注释）："不带版本就当没冲突"等于把防护交给调用方自觉。
           // 这里只比对、不写 CAS WHERE + 事后区分：分类的结构写全部序列化在同一把锁内，
           // "比版本 → 删除"之间没有窗口，不像品牌那样需要处理"并发已删/版本已变"两种落空。
-          if (dto.version != null && before.version !== dto.version) {
+          if (before.version !== dto.version) {
             throw new BizException(
               ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
               '该分类已被他人修改，请刷新后重试',
@@ -564,6 +564,35 @@ export class MasterDataCategoryService {
       });
     }
     return rows;
+  }
+
+  // 同级末位序号：新建（缺省追加）与换父（落新同级末位）共用（2026-11-01，P1）。
+  // 序号顶到契约上界时先把同级整组归一再落 n+1——这一步此前只在新建里有，换父直接
+  // max+1 就写出了契约外的序号（`CategoryNodeSchema.sortOrder` 有上界，检测环境逐响应
+  // parse，分类树/商品表单级联会当场报契约漂移）。两条路共用同一份归一逻辑，
+  // 也就不存在"只修一边"的再次分叉。
+  // 不变式：归一后的序号 = 兄弟数 + 1，只有同级 ≥ CATEGORY_SORT_ORDER_MAX 时才可能越界
+  // （现实中不存在，不为它写永远跑不到的分支）。但**把上界调小**时要先决定"同级数超过
+  // 新上界的组怎么办"：对齐到 CATEGORY_SORT_IDS_MAX（1000）会静默写出契约外的序号。
+  private async nextSiblingSortOrder(
+    tx: Prisma.TransactionClient,
+    rows: readonly CategoryRow[],
+    parentId: bigint | null,
+  ): Promise<{ sortOrder: number; renumbered: number }> {
+    const next = (maxSiblingSortOrder(rows, parentId) ?? 0) + 1;
+    if (next <= CATEGORY_SORT_ORDER_MAX) return { sortOrder: next, renumbered: 0 };
+    const siblings = rows
+      .filter((r) => r.parentId === parentId)
+      .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1));
+    const affected = await this.writeSortOrders(
+      tx,
+      parentId,
+      siblings.map((r) => r.id),
+    );
+    if (affected !== siblings.length) {
+      throw new BizException(ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED, '分类结构已变化，请刷新后重试');
+    }
+    return { sortOrder: siblings.length + 1, renumbered: siblings.length };
   }
 
   // 把一批同级分类的 sortOrder 整组重写成 1..n（单条 UPDATE ... FROM (VALUES ...)）。

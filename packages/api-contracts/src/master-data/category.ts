@@ -1,12 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { nameField } from '../core/text-field.js';
-import {
-  idField,
-  nullableIdField,
-  optionalVersionField,
-  versionField,
-} from '../core/number-field.js';
+import { idField, nullableIdField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品分类（REQUIREMENTS 5.6）：多级树、5 级封顶，同父级下名称唯一；
@@ -62,13 +57,15 @@ export const CategoryNodeSchema = z.object({
 
 export type CategoryNode = z.infer<typeof CategoryNodeSchema>;
 
-// 删除入参：id + 可选的乐观锁版本（与品牌 BrandIdSchema 同口径，2026-10-30）。
-// 带上 version 时是「看到即删」：用户点删除的那棵树若已被他人改名/移动，版本不符即拒
+// 删除入参：id + 必填的乐观锁版本（2026-11-01 由可选改必填）。
+// 是「看到即删」：用户点删除的那棵树若已被他人改名/移动，版本不符即拒
 // （PRODUCT_CATEGORY_VERSION_CONFLICT），让用户刷新看当下状态再决定，而不是删掉一个
-// 已经不是他看到的那份数据。不带 version 退化为无条件删除（幂等），兼容非 UI 调用方。
+// 已经不是他看到的那份数据。此前是 optional，"不带版本"等于静默关掉防护——而唯一的
+// 调用方（UI 删除按钮）本来就带，可选只给测试与将来的人工调用留了条无须负责的路。
+// 注意与品牌 BrandIdSchema 的口径不同（那边批量端点仍需可缺省）：分类删除只有一个入口。
 export const CategoryIdSchema = z.object({
   id: idField(),
-  version: optionalVersionField(),
+  version: versionField(),
 });
 export type CategoryIdDto = z.infer<typeof CategoryIdSchema>;
 

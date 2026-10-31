@@ -190,8 +190,9 @@ export async function updateCategory(
   return apiRetry<unknown>(page, categoryContracts.categoryUpdate, dto);
 }
 
-export async function deleteCategory(page: Page, id: number, version?: number) {
-  return apiRetry<unknown>(page, categoryContracts.categoryDelete, version == null ? { id } : { id, version });
+// version 必填（2026-11-01 契约改必填）：删除是「看到即删」，不带版本等于关掉乐观锁
+export async function deleteCategory(page: Page, id: number, version: number) {
+  return apiRetry<unknown>(page, categoryContracts.categoryDelete, { id, version });
 }
 
 export async function unitIdOf(page: Page): Promise<number> {
