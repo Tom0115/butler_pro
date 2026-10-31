@@ -39,6 +39,16 @@ export function foldFullwidth(s: string): string {
     .replace(/\u3000/g, ' ');
 }
 
+// 名称类字段的宽度归一（2026-10-31）：只折全角字母与全角数字（Ａ-Ｚ／ａ-ｚ／０-９），
+// 不折全角标点。理由：中文档名里「可乐（大瓶）」的全角括号是书写习惯，折成半角等于
+// 改写用户输入；而 `ＴＣＬ` 与 `TCL` 是同一个标识，不折会出现肉眼同名的两个档案
+// （brands_name_lower_key 是 lower(name)，管不到宽度——`正泰Ａ` 与 `正泰a` 能并存）。
+// 只用于名称类字段（nameField / nameMatchKey）；编码与搜索归一用 foldFullwidth 全折。
+export const FULLWIDTH_ALNUM_RE = /[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g;
+export function foldFullwidthAlnum(s: string): string {
+  return s.replace(FULLWIDTH_ALNUM_RE, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+
 // 名称内部空白归一（2026-10-28）：把连续空白（半角空格、全角空格 U+3000、不换行空格
 // U+00A0 等 \s 族）折叠为单个半角空格，再 trim 两端。名称的语义在可见字符序列上，
 // 空白只承担"分隔"作用——数量/种类不带语义；不归一时「正        泰」与「正 泰」是两个
@@ -46,23 +56,27 @@ export function foldFullwidth(s: string): string {
 // 顺序要点：制表/换行/垂直制表/换页先替换为半角空格（若直接删掉会把「正\t泰」粘成
 // 「正泰」，与「正 泰」判成两个名字），再剥其余不可见字符，最后折叠空白；只用于名称类字段
 //（nameField / nameMatchKey），不能用于备注/多行文本（换行在那里有语义）。
+// 宽度归一（2026-10-31）：名称里的全角字母/数字先折成半角（foldFullwidthAlnum），全角标点
+// 保留——`ＴＣＬ` 与 `TCL` 是同一个品牌，而 `可乐（大瓶）` 的全角括号是书写习惯。
 const WHITESPACE_CONTROL_RE = /[\t\n\r\v\f]/g;
 const WHITESPACE_RUN_RE = /\s+/g;
 export function normalizeNameText(s: unknown): string {
   return typeof s === 'string'
-    ? s
-        .replace(WHITESPACE_CONTROL_RE, ' ')
-        .replace(INVISIBLE_RE, '')
-        .replace(WHITESPACE_RUN_RE, ' ')
-        .trim()
+    ? foldFullwidthAlnum(
+        s
+          .replace(WHITESPACE_CONTROL_RE, ' ')
+          .replace(INVISIBLE_RE, '')
+          .replace(WHITESPACE_RUN_RE, ' ')
+          .trim(),
+      )
     : '';
 }
 
 // 名称匹配归一键（2026-10-25 P2，2026-10-28 增加空白折叠）：剥不可见 + 折叠内部空白 +
 // trim + 小写——档案按名匹配（保存预检/联想随手建/导入按名解析）的唯一比对形态。
 // 与写入口 nameField 同一 normalizeNameText，保证「输入侧存什么」与「比对侧比什么」同口径；
-// 存量脏档不迁移也靠它在内存里归一即对上（防重 normalizeForDup 更激进：它还做全角转半角
-// 且删除全部空白，用于商品名+规格+品牌的疑似重复提示，与"名称身份"是两件事，故不复用）。
+// 存量脏档不迁移也靠它在内存里归一即对上（防重 normalizeForDup 更激进：折全部全角字符
+// 含标点、且删除全部空白，用于商品名+规格+品牌的疑似重复提示，与"名称身份"是两件事，故不复用）。
 export function nameMatchKey(s: unknown): string {
   if (!s) return '';
   return normalizeNameText(s).toLowerCase();

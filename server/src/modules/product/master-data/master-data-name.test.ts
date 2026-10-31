@@ -121,6 +121,13 @@ describe('findMasterDataByName', () => {
     assert.equal(row?.id, 11n, '内部多空白变体应被兜底段识别为同名');
   });
 
+  it('快路径未命中：存量全角字母名经宽度折叠后也视为同名（2026-10-31）', async () => {
+    // 库里是写入前留下的 "ＴＣＬ"，输入 "TCL"——lower() 管不到宽度，靠 nameMatchKey 折半角兜底
+    const db = stubDb({ raw: [], rows: [{ id: 13n, name: 'ＴＣＬ', status: 'enabled' }] });
+    const row = await findMasterDataByName(db, 'brand', 'TCL');
+    assert.equal(row?.id, 13n, '全角字母变体应被兜底段识别为同名');
+  });
+
   it('兜底段也尊重 excludeId（编辑自身不算重名）', async () => {
     const seen: { notSelf?: unknown } = {};
     const db = stubDb({ raw: [], rows: [], seen });
