@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BRAND_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS } from '@butler/api-contracts';
+import { AUTO_CODE_RESERVED_MESSAGE, BRAND_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, isReservedAutoCode } from '@butler/api-contracts';
 import type { ProductCreateDto, ProductDto, ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
@@ -170,6 +170,13 @@ export class ProductService {
     if (!before) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
+    // 编辑的保留段语义（2026-11-01）：编辑契约不拦保留段（自动分配的商品编码就是 P+数字，
+    // 回传原码必须放行），但「把编码改成另一个 P+数字」要拒——否则等于让用户伪造一条
+    // 长得像系统号的码。dto.code 已被契约 transform 归一（剥不可见 + trim），与 before.code
+    // 直接比较即可判"是否改了"。
+    if (dto.code !== before.code && isReservedAutoCode(dto.code)) {
+      throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
+    }
     // 差量语义（2026-10-24 契约收敛）：undefined = 不改动，显式 null/[] = 清空。
     // 先把 dto 与库内现值合并成全量终态，再走 toProductData（与手工建档/导入同一映射），
     // searchText 随终态重建；undefined 字段不参与覆盖。
@@ -323,19 +330,37 @@ export class ProductService {
       detail: {
         // confirmed=true = 编辑防重弹窗确认后放行（3.1 要求留痕，同建档）
         ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
-        // 编码也进审计（2026-10-31）：此前只记名称/售价/状态，改码在日志里完全无痕，
-        // 而历史单据行的 product_code 快照仍是旧码 → 事后对不上账却查不出何时改的
+        // 全字段审计（2026-11-01）：此前只记 code/name/salePrice/status，改规格/别名/分类/
+        // 单位/品牌/库存上下限/备注在日志里完全无痕——历史单据行的快照对不上却查不出何时改的。
+        // purchasePrice 不进这里：进货价是字段级权限字段（铁律 12），其变更已由
+        // recordPriceHistory 单独落价格历史，避免把成本价漏进通用审计的读侧。
         before: {
           code: before.code,
           name: before.name,
+          spec: before.spec,
+          aliases: before.aliases,
+          categoryId: before.categoryId != null ? Number(before.categoryId) : null,
+          brandId: before.brandId != null ? Number(before.brandId) : null,
+          unitId: Number(before.unitId),
+          minStock: before.minStock != null ? before.minStock.toString() : null,
+          maxStock: before.maxStock != null ? before.maxStock.toString() : null,
           salePrice: before.salePrice.toString(),
           status: before.status,
+          remark: before.remark,
         },
         after: {
           code: row.code,
           name: row.name,
+          spec: row.spec,
+          aliases: row.aliases,
+          categoryId: row.categoryId != null ? Number(row.categoryId) : null,
+          brandId: row.brandId != null ? Number(row.brandId) : null,
+          unitId: Number(row.unitId),
+          minStock: row.minStock != null ? row.minStock.toString() : null,
+          maxStock: row.maxStock != null ? row.maxStock.toString() : null,
           salePrice: row.salePrice.toString(),
           status: row.status,
+          remark: row.remark,
         },
       },
       ip,

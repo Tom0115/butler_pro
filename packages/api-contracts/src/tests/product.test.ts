@@ -75,7 +75,7 @@ test('商品编码留空即自动（2026-10-31）：新建可省/空白归一 un
   assert.equal(ProductUpdateSchema.parse({ ...updBase, code: ' MOD-1 ' }).code, 'MOD-1');
 });
 
-test('自动编码保留段（2026-10-31）：P+纯数字手填一律拒，大小写都算', () => {
+test('自动编码保留段（2026-10-31；编辑语义 2026-11-01 收紧）：新建手填 P+数字一律拒；编辑放行原码、改到保留段由服务层拒', () => {
   const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
   const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
   for (const code of ['P1001', 'p1001', 'P1', 'p0007']) {
@@ -84,12 +84,11 @@ test('自动编码保留段（2026-10-31）：P+纯数字手填一律拒，大�
       !c.success && c.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
       `新建 ${code} 应被拒`,
     );
-    const u = ProductUpdateSchema.safeParse({ ...updBase, code });
-    assert.ok(
-      !u.success && u.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
-      `编辑 ${code} 应被拒`,
-    );
   }
+  // 编辑不拦保留段（契约层）：自动分配的商品编码正是 P+数字，回传原码必须能过契约，
+  // 否则自动码商品完全无法编辑；「改成新的保留段值」由服务层比对 before.code 后拒
+  //（product.service.ts update() 里 isReservedAutoCode && code !== before.code）。
+  assert.equal(ProductUpdateSchema.parse({ ...updBase, code: 'P1001' }).code, 'P1001');
   // 只拦"P + 纯数字"：带分隔符/字母的、纯数字的（存量手填码）都放行
   for (const code of ['P-1001', 'PK1001', '1001', 'P1A', 'AP1001']) {
     assert.equal(

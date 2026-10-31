@@ -186,6 +186,12 @@ const requiredCodeField = codeText
   .pipe(z.string().min(1, '请输入商品编码'))
   .refine((s) => !isReservedAutoCode(s), AUTO_CODE_RESERVED_MESSAGE);
 
+// 编辑编码（2026-11-01）：必填 + 字符集 + 长度，但**不拦保留段**——自动分配的商品其编码
+// 正是 P+数字，编辑回传原码就会被上面的保留段 refine 误杀，导致自动码商品完全无法编辑。
+// 编辑路径的正确语义是「不得把编码改成一个新的保留段值」，由服务层比对 before.code 后判
+// （product.service.ts update()）；契约层只管形态（必填/字符集/长度）。
+const requiredCodeFieldEdit = codeText.pipe(z.string().min(1, '请输入商品编码'));
+
 const optionalCodeField = codeText
   .refine((s) => !isReservedAutoCode(s), AUTO_CODE_RESERVED_MESSAGE)
   .transform((s) => (s === '' ? undefined : s))
@@ -247,6 +253,9 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
 })
   .extend({
     id: idField(),
+    /** 编辑编码必填（字符集/长度同上），但不拦保留段——自动分配的商品编码就是 P+数字，
+     *  回传原码必须放行；「改成新的保留段值」由服务层比对 before.code 后拒（见 requiredCodeFieldEdit）。 */
+    code: requiredCodeFieldEdit,
     /** 乐观锁令牌（2026-10-31，必填）：装载详情时拿到的 version 原样回传，服务端按
      *  `where {id, version}` CAS 写并自增；陈旧 → PRODUCT_VERSION_CONFLICT。
      *  必填而非 optional：可选等于给"忘记回传"留一条静默关掉防护的路（坑 74 口径）。 */
