@@ -61,6 +61,11 @@ export function dragHandleOf(page: Page, n: string) {
   return nodeByName(page, n).locator('.n-tree-node-content');
 }
 
+/** 点节点名字选中它（选中后 footer 出现上移/下移，商品列表按该分类过滤） */
+export async function selectNode(page: Page, n: string): Promise<void> {
+  await nodeByName(page, n).locator('.n-tree-node-content__text').click();
+}
+
 /** 悬停节点让行尾操作显形后，点其中某个按钮 */
 export async function hoverAction(page: Page, nodeName: string, title: string): Promise<void> {
   const node = nodeByName(page, nodeName);
@@ -69,32 +74,27 @@ export async function hoverAction(page: Page, nodeName: string, title: string): 
 }
 
 /** 在「上级分类」下拉里选中某个分类。
- * naive NSelect 的选项面板是虚拟列表：只渲染可视窗口内的若干项，而且打开时会滚到
- * 当前值附近——分类一多，目标项就既不在 DOM 里、Playwright 也等不到它（C2 曾因此在
- * 「选上级」这一步卡到 90s 超时）。这里逐个滚动位置找：先看原位，再滚顶、滚底。 */
+ *
+ * 下拉现在可搜索（filterable），label 是层级路径（`一级 / 二级 / 本级`）。按名字输入即可
+ * 把候选缩小到"名字出现在路径里"的那几个，虚拟列表也就不再需要手工滚动兜底。
+ * 匹配取「整条路径相等」或「路径最后一段相等」：传名字可以，传完整路径也可以。
+ */
 export async function pickParentOption(page: Page, modal: Locator, label: string): Promise<void> {
-  const option = page.locator('.n-base-select-option').filter({ hasText: label }).first();
-  const menu = page.locator('.n-base-select-menu').last();
-  const scrollMenu = async (pos: 'top' | 'bottom'): Promise<void> => {
-    await menu.evaluate((el, p) => {
-      const target = [...el.querySelectorAll<HTMLElement>('*')].find(
-        (n) => n.scrollHeight > n.clientHeight + 4 && n.clientHeight > 0,
-      );
-      if (target) target.scrollTop = p === 'bottom' ? target.scrollHeight : 0;
-    }, pos);
-    await page.waitForTimeout(80);
-  };
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    await modal.locator('.n-base-selection').click();
-    for (const step of ['as-is', 'top', 'bottom'] as const) {
-      if (step !== 'as-is') await scrollMenu(step);
-      if (await option.isVisible().catch(() => false)) {
-        await option.click();
-        return;
-      }
-    }
-  }
-  await expect(option, `「上级分类」下拉里找不到 ${label}（虚拟列表滚动后仍无）`).toBeVisible({ timeout: 5000 });
+  const input = modal.locator('.n-base-selection input').first();
+  await input.click();
+  await input.fill(label);
+  const lastSegment = new RegExp(`(^|/\\s*)${escapeRegExp(label)}$`);
+  const option = page
+    .locator('.n-base-select-option')
+    .filter({ hasText: lastSegment })
+    .first();
+  await expect(option, `「上级分类」下拉里找不到 ${label}（输入过滤后仍无匹配）`).toBeVisible({ timeout: 5000 });
+  await option.click();
+}
+
+/** 正则里的字面量转义（分类名里可能出现 . * + 等字符） */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** 弹窗体（分类表单/批量移至分类等，按关键字段定位到具体那个） */

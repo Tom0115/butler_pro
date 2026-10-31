@@ -35,14 +35,82 @@ const searchOpen = ref(false);
 const searchText = ref('');
 const editable = computed(() => canManage && mode.value === 'edit');
 
-const { treeData, save, saving, sort, remove } = useCategoryActions();
+const { treeData, save, saving, sort, remove, productCounts, loadProductCount } =
+  useCategoryActions();
 const tree = computed(() => treeData.value?.list ?? []);
 const treeOptions = computed(() => toCategoryTreeOptions(tree.value));
+
+/** 子分类数（含更深层）：逐级向上给祖先累加，O(n × 深度) —— 比逐个算后代少一个量级 */
+const descendantCounts = computed(() => {
+  const parentOf = new Map<number, number | null>();
+  for (const n of tree.value) parentOf.set(n.id, n.parentId);
+  const counts = new Map<number, number>();
+  for (const n of tree.value) {
+    const seen = new Set<number>([n.id]);
+    let p = n.parentId;
+    while (p != null && !seen.has(p)) {
+      seen.add(p);
+      counts.set(p, (counts.get(p) ?? 0) + 1);
+      p = parentOf.get(p) ?? null;
+    }
+  }
+  return counts;
+});
+
+// 删除确认的补充信息：能删/不能删、为什么，点之前就说清（此前要等服务端拒绝才知道）
+const deleteHints = computed<Record<number, string>>(() => {
+  const hints: Record<number, string> = {};
+  for (const n of tree.value) {
+    const kids = descendantCounts.value.get(n.id) ?? 0;
+    const count = productCounts.value.get(n.id);
+    const parts = [kids > 0 ? `含 ${kids} 个子分类，要先删子分类` : '无子分类'];
+    if (count == null) parts.push('正在统计商品数…');
+    else if (count < 0) parts.push('商品数未知');
+    else parts.push(count > 0 ? `含 ${count} 个商品，要先移走` : '无商品');
+    hints[n.id] = parts.join(' · ');
+  }
+  return hints;
+});
+
+function handleDeleteStats(id: number) {
+  void loadProductCount(id);
+}
+
+/** 上移/下移一位：排序契约要的是整组齐全序列，所以换位后仍整组提交 */
+function handleMove(id: number, direction: -1 | 1) {
+  const node = tree.value.find((n) => n.id === id);
+  if (!node) return;
+  const siblings = tree.value
+    .filter((n) => n.parentId === node.parentId)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+    .map((n) => n.id);
+  const from = siblings.indexOf(id);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= siblings.length) return;
+  const ids = [...siblings];
+  ids.splice(from, 1);
+  ids.splice(to, 0, id);
+  sort({ parentId: node.parentId, ids });
+}
+
+/**
+ * footer 的上移/下移：只在选中真实分类 + 编辑态出现。面板最窄 220px，行尾放不下第五个图标
+ * （垃圾桶会被右缘裁掉），所以排序的第二条通路挪到 footer，一次只作用于当前选中项。
+ */
+const moveState = computed(() => {
+  if (!editable.value || props.selected <= ALL_CATEGORY) return null;
+  const node = tree.value.find((n) => n.id === props.selected);
+  if (!node) return null;
+  const siblings = tree.value
+    .filter((n) => n.parentId === node.parentId)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  const at = siblings.findIndex((n) => n.id === node.id);
+  return { name: node.name, canUp: at > 0, canDown: at >= 0 && at < siblings.length - 1 };
+});
 
 function onSelect(id: number) {
   emit('update:selected', id);
 }
-
 // 删除/别处改动后若选中项已不存在，回落到"全部"，避免列表停在失效过滤条件上。
 // 只校验真实分类 id：0（全部）与 -1（未分类）是前端虚拟哨兵、天然不在分类 id 集里，
 // 原判据对它们同样成立——于是"筛选未分类"时任何一次分类写操作都会把筛选静默打回全部。
@@ -181,17 +249,57 @@ function handleSort(parentId: number | null, ids: number[]) {
             :selected="selected"
             :editable="editable"
             :pattern="searchOpen ? searchText : undefined"
+            :delete-hints="deleteHints"
             @select="onSelect"
             @create="openCreate"
             @edit="openEdit"
             @remove="handleRemove"
+            @delete-stats="handleDeleteStats"
             @sort="handleSort"
           />
         </div>
 
-        <div class="flex flex-none items-center justify-between border-t border-line-weak px-3 py-1.5 text-xs text-faint">
-          <span>{{ tree.length }} 个分类</span>
-          <span>拖右缘调宽</span>
+        <!-- footer：左边分类数；选中真实分类时右边换成上移/下移（拖拽之外的排序通路，
+             触控板/远程桌面拖不准），否则仍提示拖边调宽 -->
+        <div class="flex flex-none items-center justify-between gap-2 border-t border-line-weak px-2.5 py-1 text-xs text-faint">
+          <span class="truncate">{{ tree.length }} 个分类</span>
+          <div
+            v-if="moveState"
+            class="flex flex-none items-center gap-0.5"
+          >
+            <n-button
+              text
+              size="tiny"
+              :title="`上移「${moveState.name}」`"
+              :disabled="!moveState.canUp"
+              @click="handleMove(selected, -1)"
+            >
+              <template #icon>
+                <ui-icon
+                  name="arrow-up"
+                  :size="13"
+                />
+              </template>
+            </n-button>
+            <n-button
+              text
+              size="tiny"
+              :title="`下移「${moveState.name}」`"
+              :disabled="!moveState.canDown"
+              @click="handleMove(selected, 1)"
+            >
+              <template #icon>
+                <ui-icon
+                  name="arrow-down"
+                  :size="13"
+                />
+              </template>
+            </n-button>
+          </div>
+          <span
+            v-else
+            class="flex-none"
+          >拖右缘调宽</span>
         </div>
 
         <!-- 右边框拖拽手柄：骑在边框上（6px 宽），Pointer Capture 保证拖出手柄也不丢事件 -->

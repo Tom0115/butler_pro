@@ -18,6 +18,8 @@ const props = defineProps<{
   editable: boolean;
   /** 搜索过滤关键字（NTree 内建 pattern） */
   pattern?: string;
+  /** 删除确认里的补充信息（子分类数/商品数），按分类 id 索引；容器负责准备 */
+  deleteHints?: Record<number, string>;
 }>();
 
 const emit = defineEmits<{
@@ -36,6 +38,8 @@ const emit = defineEmits<{
   ];
   /** 删除分类：version 是乐观锁令牌，服务端据此判断"你删的还是你看到的那一行" */
   remove: [id: number, version: number];
+  /** 删除确认弹出时请求补充信息（商品数要现查，容器知道去哪查） */
+  deleteStats: [id: number];
   /** 同级拖拽排序：parentId 下按新顺序的全量 id */
   sort: [parentId: number | null, ids: number[]];
 }>();
@@ -144,16 +148,22 @@ function renderSuffix({ option }: { option: TreeOption }) {
   if (!props.editable) return null;
   const key = option.key as number;
   const n = option as CategoryTreeOption;
-  const iconBtn = (icon: 'plus' | 'pencil', title: string, onClick: () => void) =>
+  const iconBtn = (
+    icon: 'plus' | 'pencil',
+    title: string,
+    onClick: () => void,
+    disabled = false,
+  ) =>
     h(
       NButton,
       {
         text: true,
         size: 'tiny',
         title,
+        disabled,
         onClick: (e: MouseEvent) => {
           e.stopPropagation();
-          onClick();
+          if (!disabled) onClick();
         },
       },
       () => h(UiIcon, { name: icon, size: 13 }),
@@ -175,6 +185,8 @@ function renderSuffix({ option }: { option: TreeOption }) {
     };
     emit('edit', node);
   };
+  // 面板只有 220px 起，行尾塞不下更多按钮；上移/下移落在面板 footer（选中后出现），
+  // 拖拽之外仍有一条不依赖鼠标精度的排序通路
   const actions = [
     (key === ALL_CATEGORY || (deletable && canHaveChildren(n.depth))) &&
       iconBtn('plus', key === ALL_CATEGORY ? '新建一级分类' : '加子分类', () =>
@@ -184,9 +196,22 @@ function renderSuffix({ option }: { option: TreeOption }) {
     deletable &&
       h(
         NPopconfirm,
-        { onPositiveClick: () => emit('remove', key, n.version) },
         {
-          default: () => '确认删除该分类？',
+          onPositiveClick: () => emit('remove', key, n.version),
+          // 商品数要现查（分类树接口不带商品数），弹出时让容器去取；取回后文案由 prop 刷新
+          onUpdateShow: (show: boolean) => {
+            if (show) emit('deleteStats', key);
+          },
+        },
+        {
+          // 名字 + 子分类数 + 商品数：删除被拒的原因提前说清，别等点完才弹「还有子分类」
+          default: () => {
+            const hint = props.deleteHints?.[key];
+            return h('div', { class: 'flex max-w-60 flex-col gap-1' }, [
+              h('div', `确认删除「${String(option.label)}」？`),
+              hint ? h('div', { class: 'text-xs text-faint' }, hint) : null,
+            ]);
+          },
           trigger: () =>
             h(
               NButton,

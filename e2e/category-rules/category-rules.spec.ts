@@ -21,6 +21,7 @@ import {
   openList,
   pickParentOption,
   searchProducts,
+  selectNode,
   treeOf,
   unitIdOf,
   updateCategory,
@@ -428,8 +429,12 @@ test('D1 删除叶子分类成功、节点消失', async () => {
   await enterEdit(page);
 
   await hoverAction(page, leaf.name, '删除');
-  await expect(page.locator('.n-popconfirm').filter({ hasText: '确认删除该分类？' })).toBeVisible();
-  await page.locator('.n-popconfirm').getByRole('button', { name: '确认' }).click();
+  const confirm = page.locator('.n-popconfirm');
+  // 确认层带分类名：同名分类散布在不同父级下时，"删的是哪一个"必须写在脸上
+  await expect(confirm).toContainText(`确认删除「${leaf.name}」？`);
+  await expect(confirm).toContainText('无子分类');
+  await expect(confirm).toContainText('无商品');
+  await confirm.getByRole('button', { name: '确认' }).click();
   await expectToast(page, '成功');
   await expect(nodeByName(page, leaf.name)).toHaveCount(0);
   expect(await byName(page, leaf.name)).toBeUndefined();
@@ -499,8 +504,37 @@ test('D5 删除当前选中分类后回落到「全部」', async () => {
   await expect(nodeByName(page, '全部')).toHaveClass(/selected/);
 });
 
-// =========================== E 排序 ===========================
+test('D6 删除确认提前给出子分类数与商品数（不必等服务端拒绝）', async () => {
+  await openList(page);
+  await enterEdit(page);
 
+  // ① 有子分类：直接说清"要先删子分类"，而不是点完才弹「该分类下存在 N 个子分类」
+  const parent = await createCategory(page, name('HintP'));
+  createdCats.push(parent.id);
+  const child = await createCategory(page, name('HintC'), parent.id);
+  createdCats.push(child.id);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await enterEdit(page);
+  await hoverAction(page, parent.name, '删除');
+  await expect(page.locator('.n-popconfirm')).toContainText(`确认删除「${parent.name}」？`);
+  await expect(page.locator('.n-popconfirm')).toContainText(/含 \d+ 个子分类，要先删子分类/);
+
+  // ② 有商品：商品数要现查，弹层里先显示统计中再被替换成真实数量
+  const cat = await createCategory(page, name('Hint'));
+  createdCats.push(cat.id);
+  const product = await createProduct(page, { name: name('HP'), categoryId: cat.id, unitId });
+  createdProducts.push(product.id);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await enterEdit(page);
+  await hoverAction(page, cat.name, '删除');
+  const confirm = page.locator('.n-popconfirm');
+  await expect(confirm).toContainText('无子分类');
+  await expect(confirm).toContainText('含 1 个商品，要先移走');
+});
+
+// =========================== E 排序 ===========================
 /** 建一个只含自建子级的父级（一级组里还有既有真实分类，不能拿根组断言 1..n） */
 async function sortableGroup(tag: string, count: number): Promise<{ parent: CategoryNode; kids: CategoryNode[] }> {
   const parent = await createCategory(page, name(tag));
@@ -643,8 +677,35 @@ test('E5 拖排序后旧 version 仍可改名：排序不再顶掉别人开着�
   expect((await kidsOf(parent.id)).map((n) => n.id)).toEqual([kids[2].id, kids[0].id, kids[1].id]);
 });
 
-/** 关键字筛选后等总数落定（避免读到上一轮的 total） */
-async function expectTotalSafe(marker: string): Promise<void> {
+test('E6 footer 上移/下移：不拖拽也能改顺序，落库并保持', async () => {
+  const { parent, kids } = await sortableGroup('MoveBtn', 3);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await scrollTreeToBottom(page);
+  await enterEdit(page);
+
+  // 选中真实分类后 footer 才出现这两个按钮；首位没有"上移"（禁用而不是消失，边界规则不用记）
+  await selectNode(page, kids[0].name);
+  await expect(page.locator(`button[title="上移「${kids[0].name}」"]`)).toBeDisabled();
+  await expect(page.locator(`button[title="下移「${kids[0].name}」"]`)).toBeEnabled();
+
+  // 末位上移一位：k1、k3、k2
+  await selectNode(page, kids[2].name);
+  await page.locator(`button[title="上移「${kids[2].name}」"]`).click();
+  await expect.poll(async () => (await kidsOf(parent.id)).map((n) => n.id), { timeout: 15_000 }).toEqual([
+    kids[0].id,
+    kids[2].id,
+    kids[1].id,
+  ]);
+  // 整组重写后序号仍是 1..n（按钮通路与拖拽共用同一个排序端点，不该出现重号）
+  expect((await kidsOf(parent.id)).map((n) => n.sortOrder)).toEqual([1, 2, 3]);
+
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect((await kidsOf(parent.id)).map((n) => n.id)).toEqual([kids[0].id, kids[2].id, kids[1].id]);
+});
+
+/** 关键字筛选后等总数落定（避免读到上一轮的 total） */async function expectTotalSafe(marker: string): Promise<void> {
   await expect.poll(async () => page.locator('table.pt-table tbody tr', { hasText: marker }).count(), {
     timeout: 15_000,
   }).toBeGreaterThan(0);

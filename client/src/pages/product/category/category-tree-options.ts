@@ -72,27 +72,54 @@ export function flattenCategoryIds(list: CategoryNode[]): number[] {
   return list.map((n) => n.id);
 }
 
+/** 可选上级候选：path 是「一级 / 二级 / 本级」的层级路径，用于下拉里区分同名分类 */
+export interface CategoryParentOption {
+  id: number;
+  name: string;
+  path: string;
+}
+
 /**
  * 可选上级候选：排除自己与自己的全部子孙（防环）；其余同级/上级/下级分支均可选。
  * list 为平铺分类数据。
+ *
+ * 为什么带 path：唯一性只在「同级内」成立，不同父级下允许同名——下拉里只显示名字时，
+ * 两个「开关」根本无法区分，选错就是把分类挪到另一个分支下（可见但难察觉）。
  */
 export function parentCandidates(
   list: CategoryNode[],
   excludeId: number | null,
-): Array<{ id: number; name: string }> {
-  if (excludeId == null) return list.map((n) => ({ id: n.id, name: n.name }));
-  const blocked = new Set<number>([excludeId]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const n of list) {
-      if (n.parentId != null && blocked.has(n.parentId) && !blocked.has(n.id)) {
-        blocked.add(n.id);
-        grew = true;
+): CategoryParentOption[] {
+  const blocked = new Set<number>();
+  if (excludeId != null) {
+    blocked.add(excludeId);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const n of list) {
+        if (n.parentId != null && blocked.has(n.parentId) && !blocked.has(n.id)) {
+          blocked.add(n.id);
+          grew = true;
+        }
       }
     }
   }
-  return list.filter((n) => !blocked.has(n.id)).map((n) => ({ id: n.id, name: n.name }));
+  const byId = new Map(list.map((n) => [n.id, n]));
+  // 逐个向上拼接（分类最深 5 级）；seen 兜的是脏数据成环，正常数据走不到
+  const pathOf = (id: number): string => {
+    const parts: string[] = [];
+    const seen = new Set<number>();
+    let cur: CategoryNode | undefined = byId.get(id);
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      parts.unshift(cur.name);
+      cur = cur.parentId == null ? undefined : byId.get(cur.parentId);
+    }
+    return parts.join(' / ');
+  };
+  return list
+    .filter((n) => !blocked.has(n.id))
+    .map((n) => ({ id: n.id, name: n.name, path: pathOf(n.id) }));
 }
 
 /** 某分类是否还可加子类（深度未达封顶） */

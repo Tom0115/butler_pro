@@ -11,8 +11,8 @@ const props = withDefaults(
   defineProps<{
     /** 非空 = 打开弹窗并灌入该行（parentId = 当前上级） */
     editing: CategoryEditing;
-    /** 可选的上级分类（容器已排除自己与自己的子孙） */
-    parentOptions: Array<{ id: number; name: string }>;
+    /** 可选的上级分类（容器已排除自己与自己的子孙；path 是层级路径，用于区分跨父级同名） */
+    parentOptions: Array<{ id: number; name: string; path: string }>;
     saving: boolean;
     /** 确认按钮文案（商品表单的"随手新建"场景传"新增并选中"） */
     confirmText?: string;
@@ -46,7 +46,8 @@ watch(
 
 const parentSelectOptions = computed(() => [
   { label: '无（作为一级大类）', value: NO_PARENT },
-  ...props.parentOptions.map((p) => ({ label: p.name, value: p.id })),
+  // label 用层级路径而非裸名字：同级不重名、但不同父级可以同名，裸名字在下拉里无法区分
+  ...props.parentOptions.map((p) => ({ label: p.path, value: p.id })),
 ]);
 
 // 关闭离场动画期间 title 由 ModalForm 缓存，宿主不再维护 lastEditing
@@ -93,6 +94,8 @@ function handleOk() {
       <n-select
         v-model:value="formModel.parentSelect"
         :options="parentSelectOptions"
+        filterable
+        placeholder="输入名称筛选"
       />
     </n-form-item>
   </modal-form>
