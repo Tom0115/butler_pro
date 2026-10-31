@@ -564,6 +564,15 @@
 
 ## 后端与工程
 
+**142 给「留空即自动」的字段加可选入参：zod 链式 transform 不会让键变可选，新建可选/编辑必填得靠覆盖基座键（2026-10-31 商品编码改造）**
+
+- 症状：编码字段按「留空即自动」改成 `z.string().transform(...).pipe(z.string().max(32, '商品编码最长 32 位')).transform(...)`，新建不传 code 时报 `Invalid input: expected string, received undefined`（`issue.path → code`），看着像"optional 写了没生效"
+- 根因：`.transform()` / `.pipe()` **都仍是必填 schema**——它们的第一道就是 `z.string()`，`undefined` 连门都进不去；"字段可缺省"只认显式 `.optional()`。链式写法有归一动作，人容易误以为缺失键会被归一兜住（与坑 109 的 nullable vs optional 同源，形态更隐蔽）
+- 处置：末尾补 `.optional()`；空白归 `undefined` 放进 transform 链，顺序 `stripInvisible` → `trim` → 空串转 `undefined`（坑 106：剥除类规则必须先于替换类，否则零宽字符被换成空格，"看起来空"就成了非空串）
+- 另一半：同一字段"新建可选、编辑必填"靠 `ProductCreateSchema = ProductSaveBaseSchema.extend({ code: optionalCodeField })` 覆盖基座键——仅因基座 schema 无 refine 才合法（坑 ⑧）；`ProductUpdateSchema` 保留原 omit 链即天然必填，别顺手一起改
+- 判据：契约单测三向断言——create 不传 code 与传 `'   '` 都归一 `undefined`、`' MOD-1 '` 被 trim、33 字报 `商品编码最长 32 位`；update 不传 code 与传 `''` 都必须失败
+- 教训：**"可空"和"可缺省"是两件事，链式 schema 不会自动降级成后者**；写"留空即自动"这类契约，先看键缺省这一层怎么表达的，再写字段内部归一
+
 **141 同域实体部分有 version 部分没有：差量契约 + 整份表单快照 → 后保存者静默盖掉前者，审计里还看不出丢了什么（2026-10-31 商品表评审）**
 
 - 症状：两个页签同时编辑同一商品的 名称/规格/价格 先后保存，后保存者把前者的改动带回旧值，双方都看到「保存成功」，商品最后只剩其中一份字段的组合；审计里的 before/after 也只记录「各自那一份」，说不出中间那次改动被谁抹掉

@@ -55,6 +55,22 @@ test('库存上下限：min>max 拒绝；值相等（含字形差异）与单边
   assert.equal(ProductCreateSchema.safeParse({ ...baseSave, name: '测试品', minStock: '2' }).success, true);
 });
 
+test('商品编码留空即自动（2026-10-31）：新建可省/空白归一 undefined，编辑仍必填', () => {
+  // 新建：不传 code 或只填空白 → undefined（服务端在建档事务内分配流水号），不是空串
+  const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
+  assert.equal(ProductCreateSchema.parse(createBase).code, undefined);
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: '   ' }).code, undefined);
+  // 手填仍是原样（剥不可见 + trim），长度上限与必填版同源
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: ' MOD-1 ' }).code, 'MOD-1');
+  const tooLong = ProductCreateSchema.safeParse({ ...createBase, code: 'x'.repeat(33) });
+  assert.ok(!tooLong.success && tooLong.error.issues.some((i) => i.message === '商品编码最长 32 位'));
+  // 编辑不许留空：改档把编码丢空会让"这条商品还是不是原来那条"失去锚点
+  const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
+  assert.equal(ProductUpdateSchema.safeParse(updBase).success, false);
+  assert.equal(ProductUpdateSchema.safeParse({ ...updBase, code: '' }).success, false);
+  assert.equal(ProductUpdateSchema.parse({ ...updBase, code: ' MOD-1 ' }).code, 'MOD-1');
+});
+
 test('编辑查重逃生口：confirmed 缺省 false、显式 true 可解析（2026-10-25 编辑防重）', () => {
   const base = { id: 1, version: 0, ...baseSave, name: '测试品' };
   assert.equal(ProductUpdateSchema.parse(base).confirmed, false);

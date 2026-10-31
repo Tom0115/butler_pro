@@ -11,6 +11,7 @@ import { toProductData, purchasePriceInput, splitAliasColumn } from './product-d
 import { lockBrandReference, type BrandLockDb } from '../brand/brand-reference.js';
 import { disabledMessage } from '../master-data/master-data-name.js';
 import { recordPriceHistory } from './product-price-history.js';
+import { maxNumericCode } from './product-code.js';
 import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -23,6 +24,14 @@ import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.j
  * - 进货价写侧只认 product.cost（铁律 12，过滤在 product-data.ts）；期初库存随建档事务走库存服务（规则 B1）
  * - 删除保护：有库存/有流水不可删，只能停用（规则 D2）；检查后的并发引用由 FK 兜成 409
  */
+
+// 自动编码撞号的尝试次数（2026-10-31）：只在"本次是系统分配"时重试，见 create 注释
+const CODE_ASSIGN_ATTEMPTS = 3;
+
+// guardDb 把 P2002 翻成了 CODE_EXISTS——products 上的唯一索引都是编码系（含 lower(code)）
+function isCodeConflict(e: unknown): boolean {
+  return e instanceof BizException && e.bizCode === ERR.PRODUCT.CODE_EXISTS;
+}
 
 @Injectable()
 export class ProductService {
@@ -40,7 +49,44 @@ export class ProductService {
     await this.assertUnitExists(dto.unitId);
     if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
-    const row = await this.prisma.$transaction(async (tx) => {
+    // 编码"留空即自动"（2026-10-31，REQUIREMENTS 5.4）：留空 = 事务内取「现有纯数字最大值 + 1」。
+    // 两个并发建档可能同时算到同一个号，被 code 唯一索引拦下（guardDb 翻成 CODE_EXISTS）——
+    // **只有本次是系统分配**才重试整个事务（P2002 已把那个事务判死，语句级重试没用）；
+    // 手填撞号一律报错：静默换个号会让用户以为存的是自己填的那个。
+    const assignCode = dto.code == null;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const row = await this.insertProduct(dto, operator, assignCode);
+        await this.opLog.log({
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.PRODUCT,
+          action: LOG_ACTIONS.PRODUCT_CREATE,
+          targetId: row.id,
+          targetDesc: `商品 ${row.name}（${row.code}）`,
+          // confirmed=true = 建档防重弹窗确认后放行（3.1 要求留痕）
+          detail: {
+            ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
+            ...(dto.initialQty != null ? { initialQty: dto.initialQty } : {}),
+            // 自动分配的编码进审计：否则事后无法区分"用户填的 1007"和"系统给的 1007"
+            ...(assignCode ? { codeAutoAssigned: true } : {}),
+          },
+          ip,
+        });
+        return this.query.detail(Number(row.id), operator);
+      } catch (e) {
+        if (assignCode && attempt < CODE_ASSIGN_ATTEMPTS && isCodeConflict(e)) continue;
+        throw e;
+      }
+    }
+  }
+
+  // 建档事务本身（create 负责自动编码的重试，这里只管一次完整尝试）
+  private async insertProduct(dto: ProductCreateDto, operator: JwtUserPayload, assignCode: boolean) {
+    return this.prisma.$transaction(async (tx) => {
+      // 自动编码必须在事务内取：与下面的 create 同一快照，撞号由唯一索引兜底（见 create 注释）
+      const code = assignCode ? String((await maxNumericCode(tx)) + 1n) : dto.code!;
+
       // 品牌存在性/停用校验（事务内 FOR SHARE 锁读，与改名/停用互斥）。单次读取：返回的
       // 规范化名直接用于下面防重比对，避免事务外再读一次（P2 收口，消除 check-then-act 窗口）
       const brandName = dto.brandId ? await this.brandNameOf(tx, dto.brandId) : null;
@@ -68,7 +114,7 @@ export class ProductService {
           tx.product.create({
             data: {
               ...toProductData({
-                code: dto.code,
+                code,
                 name: dto.name,
                 aliases: dto.aliases,
                 spec: dto.spec,
@@ -104,22 +150,6 @@ export class ProductService {
       ]);
       return created;
     });
-
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.PRODUCT_CREATE,
-      targetId: row.id,
-      targetDesc: `商品 ${row.name}（${row.code}）`,
-      // confirmed=true = 建档防重弹窗确认后放行（3.1 要求留痕）
-      detail: {
-        ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
-        ...(dto.initialQty != null ? { initialQty: dto.initialQty } : {}),
-      },
-      ip,
-    });
-    return this.query.detail(Number(row.id), operator);
   }
 
   // ---------------- 编辑 ----------------
@@ -130,6 +160,7 @@ export class ProductService {
     const before = await this.prisma.product.findUnique({
       where: { id: BigInt(dto.id) },
       select: {
+        code: true,
         name: true,
         salePrice: true,
         purchasePrice: true,
@@ -303,8 +334,20 @@ export class ProductService {
       detail: {
         // confirmed=true = 编辑防重弹窗确认后放行（3.1 要求留痕，同建档）
         ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
-        before: { name: before.name, salePrice: before.salePrice.toString(), status: before.status },
-        after: { name: row.name, salePrice: row.salePrice.toString(), status: row.status },
+        // 编码也进审计（2026-10-31）：此前只记名称/售价/状态，改码在日志里完全无痕，
+        // 而历史单据行的 product_code 快照仍是旧码 → 事后对不上账却查不出何时改的
+        before: {
+          code: before.code,
+          name: before.name,
+          salePrice: before.salePrice.toString(),
+          status: before.status,
+        },
+        after: {
+          code: row.code,
+          name: row.name,
+          salePrice: row.salePrice.toString(),
+          status: row.status,
+        },
       },
       ip,
     });

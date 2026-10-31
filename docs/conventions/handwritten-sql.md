@@ -57,7 +57,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 323 | `products_search_text_trgm_idx` GIN(search_text gin_trgm_ops) | trgm | Prisma 无 GIN / opclass 语法 | 商品搜索失去索引，千级 LIKE 全表扫 |
 | 341 | `units_name_lower_key` UNIQUE(lower(name)) | expr-index | 无函数索引语法 | 单位名大小写变体可重复（kg / KG 并存） |
 
-> 本文件共 7 条手写索引；此外的 `brands_name_key`、`products_code_key`、各类 btree 索引都是 schema 能表达的，**算生成**。
+> 手写索引的完整清单以文末「机器可读清单」为 canonical；此外的 `brands_name_key`、`products_code_key`、各类 btree 索引都是 schema 能表达的，**算生成**。
 
 ## 000006_purchase — 采购
 
@@ -132,6 +132,12 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 |---|---|---|---|---|
 | 3-5 | `inventory_records_biz_type_check` CHECK(biz_type ∈ init/purchase_in/sale_out/sale_return/stocktake/adjust/reverse_sale/reverse_purchase/reverse_return) | check | Prisma schema 无 CHECK 语法 | 库存流水 biz_type 可被写入任意脏值（拼写不一致），报表按类型分组漏算、单号跳转分派失败 |
 
+## 20261028000022_product_code_lower_key — 商品编码大小写唯一
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 8 | `products_code_lower_key` UNIQUE(lower(code)) | expr-index | Prisma 无函数索引语法 | 同一编码的大小写变体可各自建档（`PROBE-CASE-1` / `probe-case-1` 并存），检索里两条外观完全相同、对账时分不清是哪一条 |
+
 ---
 
 ## 附：不算手写（容易误判，别标记）
@@ -160,6 +166,7 @@ index categories_name_root_key
 index categories_name_root_lower_key
 index units_name_lower_key
 index products_search_text_trgm_idx
+index products_code_lower_key
 index sale_return_items_search_text_trgm_idx
 index sales_order_items_search_text_trgm_idx
 index stocktakings_one_draft

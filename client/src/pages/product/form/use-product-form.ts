@@ -52,7 +52,7 @@ const emptyForm = (): ProductFormValues => ({
 });
 
 /**
- * 商品表单逻辑（新建 / 编辑 / 复制三态）：装载（编码自生成、复制带值、编辑拉详情）、
+ * 商品表单逻辑（新建 / 编辑 / 复制三态）：装载（复制带值但编码留空、编辑拉详情）、
  * 校验规则、防重确认（PRODUCT_DUPLICATE_SUSPECT → 确认后带 confirmed 重发）、
  * 提交与"保存并新增"。品牌/单位 id 由 creatable-select 直接给出（含随手新建）。
  */
@@ -70,6 +70,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
    * 复制态是新建档，不继承（null = 无令牌，走 productCreate）。
    */
   const editingVersion = ref<number | null>(null);
+  const isCreate = computed(() => editingId.value == null);
 
   const formRef = ref<FormInst | null>(null);
   const formModel = reactive<ProductFormValues>(emptyForm());
@@ -166,7 +167,8 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   }
 
   // 装载（tabKey 单实例换单重入，2026-10-09）：编辑拉详情回填；复制（仅新建态 ?copy=xx）带值
-  // 取新编码；纯新建回空白表单。装载完成记干净快照
+  // 但编码留空（2026-10-31 "留空即自动"：服务端分配新流水号，前端不再预填建议号——
+  // 预填会让"要自己填编码"的人每次先删掉 1001）；纯新建回空白表单。装载完成记干净快照
   async function loadFor() {
     const id = route.params.id ? Number(route.params.id) : null;
     const copy = id == null && route.query.copy ? Number(route.query.copy) : null;
@@ -175,12 +177,10 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       fillFrom(await productApi.productDetail({ id }), false);
     } else if (copy != null) {
       fillFrom(await productApi.productDetail({ id: copy }), true);
-      await fillCode();
     } else {
       Object.assign(formModel, emptyForm());
       editingVersion.value = null;
       warningEnabled.value = false;
-      await fillCode();
     }
     markClean();
   }
@@ -262,7 +262,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       Object.assign(formModel, emptyForm());
       warningEnabled.value = false;
       formRef.value?.restoreValidation();
-      await fillCode();
       markClean();
     } else {
       opts.onSavedToList();
@@ -346,9 +345,11 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     await afterSaved(mode);
   }
 
-  const codeRules: FormItemRule[] = [
-    { required: true, message: '请输入商品编码', trigger: 'blur' },
-  ];
+  // 编码（2026-10-31 "留空即自动"）：新建留空 = 服务端分配流水号，故新建态不要求必填；
+  // 编辑态仍必填——改档不许把编码丢空（契约里 update 的 code 也是必填）
+  const codeRules = computed<FormItemRule[]>(() =>
+    isCreate.value ? [] : [{ required: true, message: '请输入商品编码', trigger: 'blur' }],
+  );
   const nameRule: FormItemRule = { required: true, message: '请输入商品名称', trigger: 'blur' };
   // 数值型字段必须显式 type: 'number'——async-validator 对带 trigger 等附加键的 required 规则
   // 走默认 string 类型校验，数字 id 会被判"未填"（见 pitfalls ㉗）
@@ -362,7 +363,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
 
   return {
     editingId,
-    isCreate: computed(() => editingId.value == null),
+    isCreate,
     canSeeCost,
     formRef,
     formModel,

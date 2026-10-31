@@ -228,7 +228,7 @@ function cancel() {
             <n-input
               v-model:value="formModel.code"
               :maxlength="32"
-              placeholder="编号/货号/款号，便于内部管理"
+              placeholder="留空自动分配，也可填编号/货号/款号"
             />
             <n-button
               text

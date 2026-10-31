@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
-import { nameField, nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
+import { nameField, nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword, stripInvisible } from '../core/text-field.js';
 import { countField, idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
@@ -144,6 +144,18 @@ const aliasesSchema = z
   // 单条 50 × 20 条 + 19 个逗号最多 1019 字符，不在契约层拦住就会落库 PG 22001
   .refine((arr) => Array.from(arr.join(',')).length <= 500, '别名总长度最长 500 个字符');
 
+// 商品编码（2026-10-31 "留空即自动"，REQUIREMENTS 5.4）：新建时留空 = 服务端分配下一个纯数字
+// 流水号（起始 1001）；填写则仍是任意字符组合，唯一性由 code 唯一索引 + guardDb 兜底。
+// 空串按"未填"处理——表单清空输入框就是留空的自然表达，不该报"请输入商品编码"。
+// 编辑仍必填（沿用下面 ProductSaveBaseSchema 的 requiredTextField）：改档不许把编码丢空。
+const optionalCodeField = z
+  .string()
+  .transform((s) => stripInvisible(s).trim())
+  .pipe(z.string().max(32, '商品编码最长 32 位'))
+  .transform((s) => (s === '' ? undefined : s))
+  // 字段本身可缺省（表单"留空"可能根本不带这个键）；空白串归一 undefined 在上面
+  .optional();
+
 const ProductSaveBaseSchema = z.object({
   /** 编码任意字符组合（自动生成为纯数字流水 1001 起）；唯一性由 DB unique + guardDb 兜底 */
   code: requiredTextField('商品编码', 32, { minMessage: '请输入商品编码', maxMessage: '商品编码最长 32 位' }),
@@ -219,7 +231,9 @@ export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;
 
 /** 新建确认（防重弹窗点"仍要保存"后带 confirmed=true 重发） */
 export const ProductCreateSchema = ProductSaveBaseSchema
-  .extend({ confirmed: z.boolean().default(false) })
+  // 全包唯一一处覆盖基座已有键：新建允许编码留空（服务端分配流水号）。覆盖是合法的——
+  // ProductSaveBaseSchema 本身不带 refine（坑 ⑧）；编辑那边 omit 出来仍是必填
+  .extend({ code: optionalCodeField, confirmed: z.boolean().default(false) })
   .refine(minMaxRefine, MIN_MAX_MESSAGE);
 
 export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
