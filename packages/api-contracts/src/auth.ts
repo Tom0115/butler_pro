@@ -9,9 +9,8 @@ import { countField, idField } from './core/number-field.js';
 // ---------------------------------------------------------------------------
 
 export const LoginSchema = z.object({
-  // 用户名与创建口径同源（剥不可见字符 + trim + 长度护栏），避免登录输入与建档口径不一致；
-  // `searchable: false`——用户名是身份不是名称，不要求"能被搜到"（关掉可检索门）
-  username: requiredTextField('用户名', 50, { min: 1, minMessage: '请输入用户名', searchable: false }),
+  // 用户名与创建口径同源（剥不可见字符 + trim + 长度护栏），避免登录输入与建档口径不一致
+  username: requiredTextField('用户名', 50, { min: 1, minMessage: '请输入用户名' }),
   // 密码是逐字节凭据：不做任何清洗/归一（会改变合法密码），只校验非空
   password: z.string().min(1, '请输入密码'),
 });

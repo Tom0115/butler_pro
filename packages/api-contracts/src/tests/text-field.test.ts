@@ -15,6 +15,7 @@ import {
 } from '../core/text-field.js';
 
 const brandName = requiredTextField('品牌名称', 50);
+const usernameLike = requiredTextField('用户名', 50, { min: 1, minMessage: '请输入用户名' });
 const specText = nullableTextField('规格', 50);
 
 test('nullableTextField：可空短文本卫生——剥除 + trim + 空→null + 超长拒', () => {
@@ -222,36 +223,25 @@ test('幂等：同一个值洗两遍不变（清洗不许"越洗越短"）', () 
   }
 });
 
-// 可检索性护栏（2026-11-01）：纯符号/纯 emoji 名能过必填与长度，却进不了搜索词袋
-// （search-text 的白名单只认 Latin/Han/Greek/Cyrillic/数字）→ 建档成功但永远搜不到。
-test('requiredTextField：默认要求至少一个可检索字符（纯符号/纯 emoji 拒）', () => {
-  for (const bad of ['!!!', '（）', '🐛', '🍺🍺']) {
-    const r = brandName.safeParse(bad);
-    assert.ok(!r.success, `${bad} 应被拒`);
-    assert.equal(r.error.issues[0].message, '品牌名称至少要有一个字母、数字或汉字');
+// 名称不再有"至少一个可检索字符"这道门（2026-11-01 删除）：三形态索引的 raw 保留符号，
+// 纯符号名（`★★★`）也能被精确阶段搜到，门守的危害（建档成功但永远搜不到）已不存在；
+// 剩下的"难辨认"是业务/界面的事，不该让建档失败。商品编码仍用同一判定（见 product.test.ts）。
+test('requiredTextField：纯符号 / 纯 emoji 名称照存（名称无检索门）', () => {
+  for (const ok of ['!!!', '（）', '🐛', '🍺🍺']) {
+    assert.equal(brandName.parse(ok), ok, `${ok} 应原样通过`);
   }
+  // 判定函数本身还在（编码门用）：词袋白名单之外的字符返回 false
   assert.equal(hasSearchableChar('牌'), true);
   assert.equal(hasSearchableChar('A'), true);
-  assert.equal(hasSearchableChar('Ω'), true); // 希腊字母在词袋白名单里
+  assert.equal(hasSearchableChar('Ω'), true);
   assert.equal(hasSearchableChar('🐛'), false);
-  // 留空只报「请输入」，不叠一条「至少要有一个」——同一件事给两条文案会让人以为填错了别处
+  // 必填与长度照旧，且留空只报「请输入」一条
   const empty = brandName.safeParse('   ');
   assert.ok(!empty.success);
-  assert.deepEqual(
-    empty.error.issues.map((i) => i.message),
-    ['请输入品牌名称'],
-  );
-});
-
-// `searchable: false` 是身份字段（用户名）的出口：它是"登录凭据"不是"要找的东西"，
-// 用纯符号也应当能存（与名称同为必填单行，区别只在这一道门）。
-test('requiredTextField：searchable:false 关掉可检索门（用户名可存纯符号）', () => {
-  const username = requiredTextField('用户名', 50, { searchable: false });
-  assert.equal(username.parse('!!!'), '!!!');
-  assert.equal(username.parse(' 张三	'), '张三');
-  // 门关掉不影响长度与必填
-  assert.ok(!username.safeParse('').success);
-  assert.ok(!username.safeParse('a'.repeat(51)).success);
+  assert.deepEqual(empty.error.issues.map((i) => i.message), ['请输入品牌名称']);
+  assert.equal(usernameLike.parse('!!!'), '!!!');
+  assert.ok(!usernameLike.safeParse('').success);
+  assert.ok(!usernameLike.safeParse('a'.repeat(51)).success);
 });
 
 // 全角字母数字在 L0 统一转半角（2026-11-01 定稿，用户拍板"从源头掐烂"）：全角 `Ａ`-`Ｚ`/

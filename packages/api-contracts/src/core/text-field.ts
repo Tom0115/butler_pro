@@ -54,7 +54,8 @@ export function toMultiLine(raw: unknown): string {
 
 const SEARCHABLE_CHAR_RE = /[\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]/u;
 
-// 是否含可检索字符（与搜索词袋白名单同源），防"建档成功但搜不到"。
+// 是否含可检索字符（与搜索词袋白名单同源）。名称不再用它当门（见 requiredTextField 注释）；
+// 商品编码仍用它——身份值要能区分，`!!!` 与 `???` 在单据上手抄会混。
 export function hasSearchableChar(s: string): boolean {
   return SEARCHABLE_CHAR_RE.test(s);
 }
@@ -100,16 +101,17 @@ export function nullableTextAreaField(label: string, max: number) {
     .nullable();
 }
 
-// 必填单行（名称/用户名/别名等）：L1 单行 + 长度 + **默认要求至少一个可检索字符**。
-// 门默认开是因为名称类字段"建得进但永远搜不到"最难发现；身份字段（用户名）传
-// `{ searchable: false }` 显式关掉。label 直接进文案——名称字段传「商品名称」。
+// 必填单行（名称/用户名/别名等）：L1 单行 + 长度。label 直接进文案——名称字段传「商品名称」。
+// 2026-11-01 删掉"至少一个可检索字符"门：三形态索引里的 raw 保留符号，纯符号名（`★★★`）
+// 也能被精确阶段搜到，门守的危害（建档成功但永远搜不到）已不存在；剩下的"难辨认"是业务/
+// 界面该管的事，不该让建档失败。
 export function requiredTextField(
   label: string,
   max: number,
-  opts?: { min?: number; minMessage?: string; maxMessage?: string; searchable?: boolean },
+  opts?: { min?: number; minMessage?: string; maxMessage?: string },
 ) {
   const min = opts?.min ?? 1;
-  const base = z
+  return z
     .string()
     .transform((s) => toSingleLine(s))
     .pipe(
@@ -118,9 +120,6 @@ export function requiredTextField(
         .min(min, opts?.minMessage ?? `请输入${label}`)
         .max(max, opts?.maxMessage ?? `${label}最长 ${max} 个字符`),
     );
-  if (opts?.searchable === false) return base;
-  // 空串已由 min 报过「请输入」，这里不再叠一条，免得一句必填配两条文案
-  return base.refine((s) => s === '' || hasSearchableChar(s), `${label}至少要有一个字母、数字或汉字`);
 }
 
 // 导入列（允许空串：空表示该列没提供）：L1 单行 + 长度。

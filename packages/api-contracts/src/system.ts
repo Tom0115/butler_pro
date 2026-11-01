@@ -40,12 +40,11 @@ export const RoleOptionSchema = z.object({ id: idField(), name: z.string() });
 export type RoleOption = z.infer<typeof RoleOptionSchema>;
 
 export const UserCreateSchema = z.object({
-  // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留；searchable: false 同 auth.ts
+  // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留
   username: requiredTextField('用户名', 50, {
     min: 2,
     minMessage: '用户名至少 2 位',
     maxMessage: '用户名最长 50 位',
-    searchable: false,
   }),
   name: requiredTextField('用户名称', 50),
   password: newPasswordSchema,
