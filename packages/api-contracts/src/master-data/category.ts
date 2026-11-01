@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
-import { nameField } from '../core/text-field.js';
+import { requiredTextField } from '../core/text-field.js';
 import { idField, nullableIdField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
@@ -82,7 +82,7 @@ export type CategoryTreeQuery = z.infer<typeof CategoryTreeQuerySchema>;
 // ---------------- 保存 ----------------
 
 export const CategorySaveSchema = z.object({
-  name: nameField('分类', 50),
+  name: requiredTextField('分类名称', 50),
   // null = 一级分类。必须是「可空但必填」（nullable 而非 optional）：本 schema 被
   // CategoryUpdateSchema 复用，一旦放宽成 optional，编辑时省略 parentId 会被当成
   // null —— 静默把分类整体移到一级（比 422 难查得多）。要放宽只能另建新建专用 schema。

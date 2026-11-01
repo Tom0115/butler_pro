@@ -85,20 +85,6 @@ export function nameMatchKey(s: unknown): string {
   return foldFullwidth(normalizeNameText(s)).toLowerCase();
 }
 
-// 名称域：L1 单行 + 必填 + 长度 + 至少一个可检索字符。
-export function nameField(label: string, max: number) {
-  return z
-    .string()
-    .transform((s) => normalizeNameText(s))
-    .pipe(
-      z
-        .string()
-        .min(1, `请输入${label}名称`)
-        .max(max, `${label}名称最长 ${max} 个字符`)
-        .refine(hasSearchableChar, `${label}名称至少要有一个字母、数字或汉字`),
-    );
-}
-
 // 可空短文本（规格等）：L1 单行 + 长度，空串归一 null。
 export function nullableTextField(label: string, max: number) {
   return z
@@ -119,14 +105,16 @@ export function nullableTextAreaField(label: string, max: number) {
     .nullable();
 }
 
-// 必填单行非名称域（用户名等）：L1 单行 + 长度。
+// 必填单行（名称/用户名/别名等）：L1 单行 + 长度 + **默认要求至少一个可检索字符**。
+// 门默认开是因为名称类字段"建得进但永远搜不到"最难发现；身份字段（用户名）传
+// `{ searchable: false }` 显式关掉。label 直接进文案——名称字段传「商品名称」。
 export function requiredTextField(
   label: string,
   max: number,
-  opts?: { min?: number; minMessage?: string; maxMessage?: string },
+  opts?: { min?: number; minMessage?: string; maxMessage?: string; searchable?: boolean },
 ) {
   const min = opts?.min ?? 1;
-  return z
+  const base = z
     .string()
     .transform((s) => toSingleLine(s))
     .pipe(
@@ -135,6 +123,9 @@ export function requiredTextField(
         .min(min, opts?.minMessage ?? `请输入${label}`)
         .max(max, opts?.maxMessage ?? `${label}最长 ${max} 个字符`),
     );
+  if (opts?.searchable === false) return base;
+  // 空串已由 min 报过「请输入」，这里不再叠一条，免得一句必填配两条文案
+  return base.refine((s) => s === '' || hasSearchableChar(s), `${label}至少要有一个字母、数字或汉字`);
 }
 
 // 导入列等允许空串的列：L1 单行 + 长度；normalizeName 时按名称归一。

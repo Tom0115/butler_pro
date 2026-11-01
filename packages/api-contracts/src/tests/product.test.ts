@@ -22,7 +22,7 @@ const parse = (input: unknown) => ProductUpdatePriceSchema.safeParse(input);
 // 建档最小合法体（其余字段全走默认）
 const baseSave = { code: 'E2E-TEST-1', unitId: 1, salePrice: '5' } as const;
 
-test('商品名卫生：剥不可见字符与首尾空白后入库（nameField 接入，2026-10-25）', () => {
+test('商品名卫生：剥不可见字符与首尾空白后入库（requiredTextField 接入，2026-10-25）', () => {
   const r = ProductCreateSchema.safeParse({ ...baseSave, name: ' \u200B可乐\u200B ' });
   assert.ok(r.success);
   assert.equal(r.data.name, '可乐');

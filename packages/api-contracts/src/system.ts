@@ -3,7 +3,7 @@ import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoi
 import { dateString, refineDateWindow } from './core/date-field.js';
 import { newPasswordSchema } from './core/password-policy.js';
 import { USER_STATUS } from './core/constants.js';
-import { nameField, nullableTextAreaField, requiredTextField, searchKeyword } from './core/text-field.js';
+import { nullableTextAreaField, requiredTextField, searchKeyword } from './core/text-field.js';
 import { idField, optionalIdField } from './core/number-field.js';
 
 // ---------------------------------------------------------------------------
@@ -40,13 +40,14 @@ export const RoleOptionSchema = z.object({ id: idField(), name: z.string() });
 export type RoleOption = z.infer<typeof RoleOptionSchema>;
 
 export const UserCreateSchema = z.object({
-  // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留
+  // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留；searchable: false 同 auth.ts
   username: requiredTextField('用户名', 50, {
     min: 2,
     minMessage: '用户名至少 2 位',
     maxMessage: '用户名最长 50 位',
+    searchable: false,
   }),
-  name: nameField('用户', 50),
+  name: requiredTextField('用户名称', 50),
   password: newPasswordSchema,
   roleId: idField(),
   remark: nullableTextAreaField('备注', 200).optional(),
@@ -56,7 +57,7 @@ export type UserCreateDto = z.infer<typeof UserCreateSchema>;
 
 export const UserUpdateSchema = z.object({
   id: idField(),
-  name: nameField('用户', 50),
+  name: requiredTextField('用户名称', 50),
   roleId: idField(),
   remark: nullableTextAreaField('备注', 200).optional(),
 });

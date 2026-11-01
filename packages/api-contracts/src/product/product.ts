@@ -7,7 +7,6 @@ import {
   hasSearchableChar,
   IDENTIFIER_CHARSET_MESSAGE,
   isIdentifierCharset,
-  nameField,
   nullableTextAreaField,
   nullableTextField,
   requiredTextField,
@@ -232,7 +231,7 @@ const optionalCodeField = codeText
 const ProductSaveBaseSchema = z.object({
   /** 编码任意字符组合；新建留空 = 服务端分配 P + 顺序号，手填不得占用 P+数字保留段 */
   code: requiredCodeField,
-  name: nameField('商品', 100),
+  name: requiredTextField('商品名称', 100),
   /** 别名数组；单项不允许逗号（DB 逗号分隔存储） */
   aliases: aliasesSchema.default([]),
   /** 未分类（null）：REQUIREMENTS 5.6 放开必选后允许无分类商品 */

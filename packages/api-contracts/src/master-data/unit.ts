@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
-import { nameField, searchKeyword } from '../core/text-field.js';
+import { requiredTextField, searchKeyword } from '../core/text-field.js';
 import { countField, idField, idListField, optionalVersionField, versionField } from '../core/number-field.js';
 import {
   ArchiveBatchDeleteResultSchema,
@@ -116,7 +116,7 @@ export type UnitBatchDeleteResult = ArchiveBatchDeleteResult;
 // 上限导出给前端输入框用（maxlength）：不导出就得在表单里再抄一个 20，抄写必漂移
 export const UNIT_NAME_MAX = 20;
 
-const unitNameSchema = nameField('单位', UNIT_NAME_MAX);
+const unitNameSchema = requiredTextField('单位名称', UNIT_NAME_MAX);
 
 // 新建入参：不含 status——新建恒为启用（停用/启用走编辑或行内开关），
 // 契约上不接受 status，避免"传了停用却建成启用"的静默不一致（2026-10-29，

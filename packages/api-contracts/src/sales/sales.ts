@@ -10,7 +10,7 @@ import {
 } from '../core/money.js';
 import { settlementSchema } from '../fund/settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
-import { nameField, nullableTextAreaField, nullableTextField, searchKeyword } from '../core/text-field.js';
+import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
 // ---------------------------------------------------------------------------
@@ -241,7 +241,7 @@ export type SaleHoldItemDto = z.infer<typeof SaleHoldItemSchema>;
 export const SaleHoldSaveSchema = z.object({
   /** 传 id = 更新该挂单（取回后重挂回原槽），缺省 = 新挂一张 */
   id: optionalIdField(),
-  name: nameField('挂单', 60),
+  name: requiredTextField('挂单名称', 60),
   customerId: nullableIdField().default(null),
   saleDate: dateString,
   remark: nullableTextAreaField('备注', 500).default(null),

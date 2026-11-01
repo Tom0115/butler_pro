@@ -37,7 +37,7 @@
 | `cleanText` | L0 | `packages/api-contracts/src/core/text-field.ts` | NFC 合成 + 剥不可见 + **全角字母数字转半角** + `trim` | 所有文本的底座（已被 L1 编排进去，一般直接调 L1） |
 | `toSingleLine` | L1 | 同上 | NFC → 换行/制表变空格 → 剥不可见 → **全角字母数字转半角** → 空白压成 1 个 → `trim` | 单行字段、查询关键词、`normalizeNameText` |
 | `toMultiLine` | L1 | 同上 | NFC、CRLF/CR→LF、制表变空格、剥其余不可见、**全角字母数字转半角**、`trim`（**不压内部空白、不合并空行**） | 备注等 textarea |
-| `hasSearchableChar` | L2 门 | 同上 | 是否含 Latin/Han/Greek/Cyrillic/数字之一 | `nameField` 的可检索性护栏 |
+| `hasSearchableChar` | L2 门 | 同上 | 是否含 Latin/Han/Greek/Cyrillic/数字之一 | `requiredTextField` 默认的可检索性护栏 |
 | `isIdentifierCharset` | L2 门 | 同上 | 半角 ASCII 可打印（**不含空格**）+ 汉字的白名单判定 | 商品编码（表单与导入行内） |
 | `stripInvisible` | L0 内核 | 同上 | 剥控制符与零宽族（保留 ZWJ/ZWNJ） | 只被 L0/L1 调用，**业务代码别直接用** |
 | `normalizeNameText` / `nameMatchKey` | L1 / L3 | 同上 | 前者 = `toSingleLine`；后者再**全角换半角 + 小写** | 名称入库（前者）；按名匹配/联想建/导入解析（后者） |
@@ -56,7 +56,7 @@
 
 | 类别 | 字段（现有） | 工厂 | 入库动作 | 空值 |
 |---|---|---|---|---|
-| 名称（唯一/按名匹配） | 品牌/单位/分类/商品/客户/角色/用户的 `name` | `nameField(label, max)` | L1 单行（L0 全角字母数字转半角 + 剥不可见 + 空白压缩 + `trim`）+ **至少一个可检索字符** | 拒 |
+| 名称（唯一/按名匹配） | 品牌/单位/分类/商品/客户/角色/用户的 `name` | `requiredTextField('X名称', max)` | L1 单行（L0 全角字母数字转半角 + 剥不可见 + 空白压缩 + `trim`）+ **至少一个可检索字符**（默认开；身份字段传 `{ searchable: false }` 关） | 拒 |
 | 标识（身份，唯一） | 商品 `code`；`username` | `codeText`（空白形态统一 + 全角段转半角 → 禁空白 → 字符集 → 至少一个字符 → 保留段）/ `requiredTextField` | 编码：`Ａ－１`→`A-1` 收，`A B`/`!!!`/`Ω1` 拒；用户名走 L1 单行 | 拒（编辑必填） |
 | 可空短文本 | 规格、客户电话/税号/微信、销售行快照名、挂单名 | `nullableTextField(label, max)` | L1 单行（L0 全角转半角 + 换行/制表变空格） | 空 → null |
 | 可空多行 | 各类 `remark` | `nullableTextAreaField(label, max)` | L1 多行（L0 全角转半角、CRLF→LF、制表变空格、剥不可见、`trim`，不压内部空白） | 空 → null |

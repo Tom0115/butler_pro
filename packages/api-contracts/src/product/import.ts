@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { moneySchema } from '../core/money.js';
-import { boundedTextField, nameField } from '../core/text-field.js';
+import { boundedTextField, requiredTextField } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品 Excel 批量导入契约（REQUIREMENTS 3.1，M2 附带）：模板行为人工可读的名称而非 id
@@ -15,14 +15,15 @@ import { boundedTextField, nameField } from '../core/text-field.js';
 // 这两条判在**服务层行内**（见 product-import.service.ts），因为导入要保逐行失败：
 // 一行脏码不该让整批导入被 ZodValidationPipe 拒掉。
 //
-// 品牌名同理（2026-11-01）：它不经 nameField 而是直接 brand.create，服务层行内先判字符集。
+// 品牌名同理（2026-11-01）：它不经 requiredTextField（有字符集门的那支）而是直接 brand.create，
+// 服务层行内先判字符集。
 
 /** 导入行：分类/单位/品牌按名称解析（模板为人工可读的名称而非 id） */
 export const ProductImportRowSchema = z.object({
   // 字符集白名单与保留段**不在这里判**：导入允许逐行失败，判在服务层行内（整批拒会把
   // 一行全角码变成"整个文件导入不了"）。白名单实现仍只有 isIdentifierCharset 一份。
   code: boundedTextField('编码', 32).default(''),
-  name: nameField('商品', 100),
+  name: requiredTextField('商品名称', 100),
   /** 逗号或顿号分隔的别名串 */
   aliases: boundedTextField('别名', 500).default(''),
   /** 分类路径："食品/饮料/可乐"，/ 分隔最多 5 级；空 = 未分类 */
@@ -30,7 +31,7 @@ export const ProductImportRowSchema = z.object({
   brandName: boundedTextField('品牌名', 50, true).default(''),
   /** 空 = 无规格 */
   spec: boundedTextField('规格', 50).default(''),
-  unitName: nameField('单位', 20),
+  unitName: requiredTextField('单位名称', 20),
   /** 档案进货价（人工维护的参考价） */
   purchasePrice: moneySchema('进货价须为数字').optional(),
   salePrice: moneySchema('销售价不能为空且须为数字'),

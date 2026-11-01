@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
-import { nameField, nullableTextAreaField, searchKeyword } from '../core/text-field.js';
+import { nullableTextAreaField, requiredTextField, searchKeyword } from '../core/text-field.js';
 import {
   idField,
   idListField,
@@ -45,7 +45,7 @@ const brandStatusSchema = z.enum([BRAND_STATUS.ENABLED, BRAND_STATUS.DISABLED]);
 // 上限导出给前端输入框用（maxlength）：与单位同理，别再在页面里抄一个字面量
 export const BRAND_NAME_MAX = 50;
 
-const brandNameSchema = nameField('品牌', BRAND_NAME_MAX);
+const brandNameSchema = requiredTextField('品牌名称', BRAND_NAME_MAX);
 
 // ---------------- DTO（读） ----------------
 

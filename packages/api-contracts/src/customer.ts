@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
 import { signedMoneyDtoSchema } from './core/money.js';
-import { nameField, nullableTextAreaField, nullableTextField, searchKeyword } from './core/text-field.js';
+import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from './core/text-field.js';
 import { countField, idField } from './core/number-field.js';
 
 // ---------------------------------------------------------------------------
@@ -90,7 +90,7 @@ export const CustomerBatchDeleteResultSchema = z.object({
 export type CustomerBatchDeleteResult = z.infer<typeof CustomerBatchDeleteResultSchema>;
 
 export const CustomerSaveSchema = z.object({
-  name: nameField('客户', 100),
+  name: requiredTextField('客户名称', 100),
   contact: nullableTextField('联系人', 50).default(null),
   phone: nullableTextField('电话', 20).default(null),
   address: nullableTextField('地址', 200).default(null),
@@ -140,7 +140,7 @@ export type CustomerStatsDto = z.infer<typeof CustomerStatsSchema>;
 // ---------------- 客户随手建（2026-09-24，客户域增强④；开单发现客户未建档时顺手建，与品牌 ensure 同构） ----------------
 
 export const CustomerEnsureSchema = z.object({
-  name: nameField('客户', 100),
+  name: requiredTextField('客户名称', 100),
 });
 
 export type CustomerEnsureDto = z.infer<typeof CustomerEnsureSchema>;

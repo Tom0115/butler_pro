@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {
   boundedTextField,
   hasSearchableChar,
-  nameField,
   nameMatchKey,
   normalizeNameText,
   nullableTextAreaField,
@@ -16,7 +15,7 @@ import {
   toSingleLine,
 } from '../core/text-field.js';
 
-const brandName = nameField('品牌', 50);
+const brandName = requiredTextField('品牌名称', 50);
 const specText = nullableTextField('规格', 50);
 
 test('nullableTextField：可空短文本卫生——剥除 + trim + 空→null + 超长拒', () => {
@@ -60,7 +59,7 @@ test('nameMatchKey：档案按名匹配归一键——剥不可见 + 折叠空�
   assert.equal(nameMatchKey('Chint'), nameMatchKey('chint'));
   assert.equal(nameMatchKey(null), '');
   assert.notEqual(nameMatchKey('农心'), nameMatchKey('正泰'));
-  // 空白变体归一到同一键（预检/查档与写入口 nameField 同口径）
+  // 空白变体归一到同一键（预检/查档与写入口 requiredTextField 同口径）
   assert.equal(nameMatchKey('正        泰'), nameMatchKey('正 泰'));
   assert.equal(nameMatchKey('正　泰'), nameMatchKey('正 泰')); // 全角空格 U+3000
   assert.equal(nameMatchKey('Chint  Electric'), nameMatchKey('chint electric'));
@@ -68,8 +67,8 @@ test('nameMatchKey：档案按名匹配归一键——剥不可见 + 折叠空�
   assert.notEqual(nameMatchKey('正 泰'), nameMatchKey('正泰'));
 });
 
-test('nameField：名称内部连续空白折叠为单个半角空格（2026-10-28）', () => {
-  const brandName = nameField('品牌', 50);
+test('requiredTextField：名称内部连续空白折叠为单个半角空格（2026-10-28）', () => {
+  const brandName = requiredTextField('品牌名称', 50);
   assert.equal(brandName.parse('正        泰'), '正 泰');
   assert.equal(brandName.parse('正　泰'), '正 泰'); // 全角空格 U+3000
   assert.equal(brandName.parse('正\u00A0泰'), '正 泰'); // 不换行空格 U+00A0
@@ -226,7 +225,7 @@ test('幂等：同一个值洗两遍不变（清洗不许"越洗越短"）', () 
 
 // 可检索性护栏（2026-11-01）：纯符号/纯 emoji 名能过必填与长度，却进不了搜索词袋
 // （search-text 的白名单只认 Latin/Han/Greek/Cyrillic/数字）→ 建档成功但永远搜不到。
-test('nameField：名称至少要有一个字母、数字或汉字（纯符号/纯 emoji 拒）', () => {
+test('requiredTextField：默认要求至少一个可检索字符（纯符号/纯 emoji 拒）', () => {
   for (const bad of ['!!!', '（）', '🐛', '🍺🍺']) {
     const r = brandName.safeParse(bad);
     assert.ok(!r.success, `${bad} 应被拒`);
@@ -236,6 +235,24 @@ test('nameField：名称至少要有一个字母、数字或汉字（纯符号/�
   assert.equal(hasSearchableChar('A'), true);
   assert.equal(hasSearchableChar('Ω'), true); // 希腊字母在词袋白名单里
   assert.equal(hasSearchableChar('🐛'), false);
+  // 留空只报「请输入」，不叠一条「至少要有一个」——同一件事给两条文案会让人以为填错了别处
+  const empty = brandName.safeParse('   ');
+  assert.ok(!empty.success);
+  assert.deepEqual(
+    empty.error.issues.map((i) => i.message),
+    ['请输入品牌名称'],
+  );
+});
+
+// `searchable: false` 是身份字段（用户名）的出口：它是"登录凭据"不是"要找的东西"，
+// 用纯符号也应当能存（与名称同为必填单行，区别只在这一道门）。
+test('requiredTextField：searchable:false 关掉可检索门（用户名可存纯符号）', () => {
+  const username = requiredTextField('用户名', 50, { searchable: false });
+  assert.equal(username.parse('!!!'), '!!!');
+  assert.equal(username.parse(' 张三	'), '张三');
+  // 门关掉不影响长度与必填
+  assert.ok(!username.safeParse('').success);
+  assert.ok(!username.safeParse('a'.repeat(51)).success);
 });
 
 // 全角字母数字在 L0 统一转半角（2026-11-01 定稿，用户拍板"从源头掐烂"）：全角 `Ａ`-`Ｚ`/

@@ -31,7 +31,7 @@ test('UnitCreateSchema：只声明 name，多传的 status 被 strip 掉（全�
 test('UnitCreateSchema：name 仍走统一名称字段（trim + 限长 UNIT_NAME_MAX）', () => {
   assert.deepEqual(UnitCreateSchema.safeParse({ name: '  件  ' }).data, { name: '件' });
   // 上限由契约常量导出（前端 maxlength 也用它），这里按常量对拍：
-  // 改 nameField 的数字而不改常量、或反过来，这条都会红。
+  // 改 requiredTextField 的数字而不改常量、或反过来，这条都会红。
   assert.equal(UnitCreateSchema.safeParse({ name: ''.padEnd(UNIT_NAME_MAX, '字') }).success, true);
   const tooLong = UnitCreateSchema.safeParse({ name: ''.padEnd(UNIT_NAME_MAX + 1, '字') });
   assert.equal(tooLong.success, false);
