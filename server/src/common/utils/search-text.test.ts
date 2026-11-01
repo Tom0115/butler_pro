@@ -1,6 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBrandSearchText, buildItemSearchText, buildSearchText, splitAliasText, splitKeywords } from './search-text.js';
+import {
+  buildBrandSearchText,
+  buildItemSearchText,
+  buildSearchForms,
+  buildSearchText,
+  parseKeywordQuery,
+  splitAliasText,
+  splitKeywords,
+} from './search-text.js';
 
 /**
  * search_text 生成单测（testing.md 测试分层：纯逻辑不连库）。
@@ -33,15 +41,23 @@ describe('buildSearchText', () => {
     assert.doesNotMatch(st, /kekoukele/, '品牌名不进 products.search_text');
   });
 
-  it('统一小写与去符号：空格分隔词形互不粘连', () => {
+  it('统一小写；raw 形态保符号，分词形态去符号（2026-11-01 三形态）', () => {
     const st = buildSearchText({ name: 'ZT 农心白罐', code: '1004' });
+    assert.doesNotMatch(st, /[A-Z\uFF01-\uFF5E]/, '产物里不该有大写与全角');
     for (const t of st.split(' ')) {
-      assert.doesNotMatch(t, /[A-Z]/);
-      assert.doesNotMatch(t, /[^\p{Script=Han}a-z0-9]/u);
+      assert.doesNotMatch(t, /[A-Z]/, '每个词形都小写');
+      assert.doesNotMatch(t, /[\uFF01-\uFF5E]/, '每个词形都无全角');
     }
     assert.ok(st.includes('zt'));
     assert.ok(st.includes('nx'), '农心 → nx');
     assert.ok(st.includes('bg'), '白罐 → bg');
+  });
+
+  it('raw / compact 形态进索引：含符号的词条能整段被搜到（K-1）', () => {
+    const st = buildSearchText({ name: 'K-1型开关', code: 'K-1' });
+    assert.ok(st.includes('k-1型开关'), 'raw：保符号，可被 `k-1` 子串命中');
+    assert.ok(st.includes('k1型开关'), 'compact：连写，可被 `k1` 命中');
+    assert.ok(st.includes('k') && st.includes('1'), '分词形态仍在（兜写法差异）');
   });
 
   it('全角字母数字先折半角（2026-10-31）：否则全角行任何关键词都搜不到', () => {
@@ -63,6 +79,52 @@ describe('buildBrandSearchText（方案 A：品牌检索令牌）', () => {
 
   it('非汉字名原样小写', () => {
     assert.equal(buildBrandSearchText('CHINT'), 'chint');
+  });
+});
+
+describe('buildSearchForms（三形态：raw 保符号 / compact 连写 / words 分词）', () => {
+  it('K-1型开关：raw 保横线、compact 连写、words 拆开', () => {
+    const f = buildSearchForms('K-1型开关');
+    assert.equal(f.raw, 'k-1型开关');
+    assert.equal(f.compact, 'k1型开关');
+    assert.ok(f.words.join(' ').includes('1型开关'), '分词形态把符号变空格');
+    assert.ok(f.words.join(' ').includes('xingkaiguan'), '拼音仍在 words 里');
+  });
+
+  it('全角括号折半角后 raw 一致；【】只在 compact 里被吃掉', () => {
+    assert.equal(buildSearchForms('可乐（大瓶）').raw, '可乐(大瓶)');
+    assert.equal(buildSearchForms('可乐【大瓶】').compact, '可乐大瓶');
+    assert.equal(buildSearchForms('  A  B  ').raw, 'a b', '内部空白压成一个');
+  });
+
+  it('initials 模式不出全拼（行级快照口径）', () => {
+    const f = buildSearchForms('断路器', 'initials');
+    assert.ok(f.words.includes('dlq'));
+    assert.ok(!f.words.includes('duanluqi'));
+  });
+});
+
+describe('parseKeywordQuery（两阶段搜索的输入侧）', () => {
+  it('k-1 是一段：hasSymbol 为真，带 compact', () => {
+    const [p] = parseKeywordQuery('K-1');
+    assert.equal(p.raw, 'k-1');
+    assert.equal(p.compact, 'k1');
+    assert.equal(p.hasSymbol, true);
+    assert.deepEqual(p.words, ['k', '1']);
+  });
+
+  it('按空白分段（全角空格也算），中文段无符号', () => {
+    const ps = parseKeywordQuery('可乐　大瓶');
+    assert.equal(ps.length, 2);
+    assert.equal(ps[0].hasSymbol, false);
+    assert.equal(ps[1].raw, '大瓶');
+  });
+
+  it('空/纯空白 → 空数组；纯符号段 hasSymbol 为真、compact 为空', () => {
+    assert.deepEqual(parseKeywordQuery('   '), []);
+    const [p] = parseKeywordQuery('!!!');
+    assert.equal(p.hasSymbol, true);
+    assert.equal(p.compact, '');
   });
 });
 
