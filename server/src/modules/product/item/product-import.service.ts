@@ -8,6 +8,8 @@ import {
   PRODUCT_STATUS,
   UNIT_STATUS,
   IDENTIFIER_CHARSET_MESSAGE,
+  NAME_FULLWIDTH_ALNUM_MESSAGE,
+  hasFullwidthAlnum,
   isIdentifierCharset,
   isReservedAutoCode,
   nameMatchKey,
@@ -162,6 +164,12 @@ export class ProductImportService {
         let brandName: string | null = null;
         if (r.brandName.trim()) {
           const name = r.brandName.trim();
+          // 品牌名与表单同口径（2026-11-01）：全角字母数字行级拒——这里不经 nameField，
+          // 不在行内判就会直插 prisma.brand.create 建出 `ＴＣＬ` 品牌，把刚堵上的变体重档口子
+          // 从导入侧重新打开。行级抛错只让这一行失败，不影响同文件其余行。
+          if (hasFullwidthAlnum(name)) {
+            throw new Error(`品牌「${name}」${NAME_FULLWIDTH_ALNUM_MESSAGE}`);
+          }
           let brand = brandByName.get(nameMatchKey(name));
           if (brand == null) {
             const existing = await findMasterDataByName(this.prisma, 'brand', name);

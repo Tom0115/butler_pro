@@ -106,13 +106,26 @@ export function isIdentifierCharset(s: string): boolean {
   return !IDENTIFIER_ILLEGAL_RE.test(s);
 }
 
+// 名称不接受全角字母数字（2026-11-01）：全角字母是打字机/终端等宽对齐时代的遗留，今天主要
+// 来自误触 Shift+空格 或从 Word/PDF/旧 ERP 导出粘贴，库内实测 0 条。挡住它换来两件事：
+// `ＴＣＬ` 与 `TCL` 不可能再建成两条档案（lower(name) 唯一索引终于覆盖全部变体，连并发建档
+// 那个时间缝也堵上），且用户当场知道打错了，而不是被系统静默改成另一个值（折宽度只留给
+// 派生数据）。全角标点（，。：（））与全角空格照旧允许——前者是中文书写习惯，后者在 L1 压成
+// 半角空格；导入的行内判定与服务层共用同一个函数，避免两处各写一遍正则。
+const FULLWIDTH_ALNUM_RE = /[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/;
+export const NAME_FULLWIDTH_ALNUM_MESSAGE = '名称里的字母和数字请用半角';
+export function hasFullwidthAlnum(s: string): boolean {
+  return FULLWIDTH_ALNUM_RE.test(s);
+}
+
 // 名称归一 = L1 单行形态（2026-11-01 收口到 toSingleLine）：连续空白压成单个半角空格 +
 // trim + 剥不可见。名称的语义在可见字符序列上，空白只承担"分隔"作用——不归一时
 // 「正        泰」与「正 泰」是两个肉眼相同的名称，唯一索引形同虚设（REQUIREMENTS 5.5 品牌去重）。
 // 保留这个独立名字是因为调用面广（写入口 nameField、比对 nameMatchKey、导入按名解析），
 // 实现只有 toSingleLine 一份，别在这里再写一遍链式 replace。
-// 宽度归一已撤（2026-11-01，原 foldFullwidthAlnum）：名称原样存，`ＴＣＬ` 与 `TCL` 会建成
-// 两个档案——靠判重时 nameMatchKey 的宽松比 + 品牌合并功能收口，而不是替用户改名字。
+// 宽度归一不做（2026-11-01 撤 foldFullwidthAlnum）：名称的字符不替用户改写；但与别的字段
+// 一样，**全角字母数字在 nameField 这一层直接拒**（见 hasFullwidthAlnum），于是「两个档案」
+// 的上游根本进不来——判重时 nameMatchKey 的折宽度只剩兼容存量这一种用途。
 export function normalizeNameText(s: unknown): string {
   return toSingleLine(s);
 }
@@ -143,7 +156,8 @@ export function nameField(label: string, max: number) {
         .string()
         .min(1, `请输入${label}名称`)
         .max(max, `${label}名称最长 ${max} 个字符`)
-        .refine(hasSearchableChar, `${label}名称至少要有一个字母、数字或汉字`),
+        .refine(hasSearchableChar, `${label}名称至少要有一个字母、数字或汉字`)
+        .refine((s) => !hasFullwidthAlnum(s), `${label}${NAME_FULLWIDTH_ALNUM_MESSAGE}`),
     );
 }
 
