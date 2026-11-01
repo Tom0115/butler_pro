@@ -14,7 +14,9 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from './operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
-const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在' };
+// 用户名不区分大小写（2026-11-01 users_username_lower_key）：`ZhangSan` 存在时建
+// `zhangsan` 也撞这里；登录同样按大小写不敏感查找（见 auth.service.login），三处口径一致
+const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };
 const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
 
 /**

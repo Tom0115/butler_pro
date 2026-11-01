@@ -138,6 +138,14 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 |---|---|---|---|---|
 | 8 | `products_code_lower_key` UNIQUE(lower(code)) | expr-index | Prisma 无函数索引语法 | 同一编码的大小写变体可各自建档（`PROBE-CASE-1` / `probe-case-1` 并存），检索里两条外观完全相同、对账时分不清是哪一条 |
 
+## 20261028000024_name_lower_keys — 客户名 / 角色名 / 用户名大小写唯一
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 10 | `customers_name_lower_key` UNIQUE(lower(name)) | expr-index | Prisma 无函数索引语法 | `ABC公司` 与 `abc公司` 可并存，赊账按 `customer_id` 聚合把同一客户拆成两份，对账看着凭空少钱 |
+| 11 | `roles_name_lower_key` UNIQUE(lower(name)) | expr-index | 同上 | 角色名大小写变体可并存（`Admin` / `admin`），权限分配挂到不同角色 |
+| 12 | `users_username_lower_key` UNIQUE(lower(username)) | expr-index | 同上 | 用户名大小写变体可并存；登录按 lower 比对后同一个账号出现两条候选，`findFirst` 结果不确定 |
+
 ---
 
 ## 附：不算手写（容易误判，别标记）
@@ -167,6 +175,9 @@ index categories_name_root_lower_key
 index units_name_lower_key
 index products_search_text_trgm_idx
 index products_code_lower_key
+index customers_name_lower_key
+index roles_name_lower_key
+index users_username_lower_key
 index sale_return_items_search_text_trgm_idx
 index sales_order_items_search_text_trgm_idx
 index stocktakings_one_draft

@@ -287,7 +287,10 @@ export class CustomerService {
   async customerCreate(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const row = await guardDb(
       () => this.prisma.customer.create({ data: this.toCustomerData(dto) }),
-      { unique: { code: ERR.CUSTOMER.IN_USE, message: '客户名称已存在' } },
+      // 名称不区分大小写（2026-11-01 customers_name_lower_key）：单列 @unique 之外还有
+      // lower(name) 表达式唯一索引，`ABC公司` 存在时建 `abc公司` 也撞这里 → 文案点明不区分大小写，
+      // 否则用户看着列表里是 `ABC公司`、自己填的是 `abc公司`，会以为报错错了
+      { unique: { code: ERR.CUSTOMER.IN_USE, message: '客户名称已存在（不区分大小写）' } },
     );
     await this.opLog.log({
       userId: BigInt(operator.sub),
@@ -316,7 +319,7 @@ export class CustomerService {
           },
         }),
       {
-        unique: { code: ERR.CUSTOMER.IN_USE, message: '客户名称已存在' },
+        unique: { code: ERR.CUSTOMER.IN_USE, message: '客户名称已存在（不区分大小写）' },
         notFound: { code: ERR.CUSTOMER.NOT_FOUND, message: '客户不存在或已被删除' },
       },
     );

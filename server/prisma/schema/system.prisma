@@ -8,7 +8,7 @@ enum UserStatus {
 
 model Role {
   id          BigInt   @id @default(autoincrement())
-  name        String   @unique @db.VarChar(50)
+  name        String   @unique @db.VarChar(50) // 角色名不区分大小写（手写索引 roles_name_lower_key，见 handwritten-sql.md）
   permissions Json
   remark      String?  @db.VarChar(200)
   users       User[]
@@ -20,7 +20,7 @@ model Role {
 
 model User {
   id                    BigInt                @id @default(autoincrement())
-  username              String                @unique @db.VarChar(50)
+  username              String                @unique @db.VarChar(50) // 登录名不区分大小写（手写索引 users_username_lower_key；登录也按 lower 比对）
   passwordHash          String                @map("password_hash") @db.VarChar(100)
   name                  String                @db.VarChar(50)
   roleId                BigInt                @map("role_id")

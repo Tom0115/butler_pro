@@ -63,8 +63,11 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   async login(username: string, password: string, ip: string) {
     await this.assertNotRateLimited(ip);
 
-    const user = await this.prisma.user.findUnique({
-      where: { username },
+    // 用户名大小写不敏感（2026-11-01）：`ZhangSan` 与 `zhangsan` 是同一个账号——建档侧由
+    // users_username_lower_key 唯一索引兜住，登录侧必须同口径，否则"建得了、登不上"。
+    // 用 findFirst + insensitive 而非 findUnique：唯一键是表达式索引，Prisma 建模不到。
+    const user = await this.prisma.user.findFirst({
+      where: { username: { equals: username, mode: 'insensitive' } },
       include: { role: true },
     });
     const valid =

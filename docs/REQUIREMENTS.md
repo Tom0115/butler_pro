@@ -470,7 +470,7 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | bigint PK | 主键 |
-| username | varchar(50) 唯一 | 登录名 |
+| username | varchar(50) 唯一 | 登录名；不区分大小写（`users_username_lower_key` 表达式唯一索引），登录也按大小写不敏感比对 |
 | password_hash | varchar(100) | bcrypt 哈希；重置密码仅管理员操作 |
 | name | varchar(50) | 姓名（单据"业务员"显示用） |
 | role_id | bigint FK | 角色 |
@@ -488,7 +488,7 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | bigint PK | 主键 |
-| name | varchar(50) 唯一 | 角色名 |
+| name | varchar(50) 唯一 | 角色名；不区分大小写（`roles_name_lower_key` 表达式唯一索引） |
 | permissions | jsonb | 权限码数组（见下方矩阵） |
 | remark | varchar(200) 可空 | 备注 |
 | created_at / updated_at | timestamptz | 时间戳 |
@@ -524,7 +524,7 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | id | bigint PK | 主键 |
-| name | varchar(100) 唯一 | 客户名称（保存时 trim + 内部连续空白折叠为单个半角空格 + 忽略大小写查重，重名直接拦截） |
+| name | varchar(100) 唯一 | 客户名称（保存时 trim + 内部连续空白压成单个半角空格 + 忽略大小写查重——`customers_name_lower_key` 表达式唯一索引，重名直接拦截，提示「客户名称已存在（不区分大小写）」） |
 | status | enum | 启用/停用：停用 = 退出开单候选（CustomerSelect 默认仅启用）与随手建，**历史单据不受影响**；被单据引用不可删，停用是流失客户唯一干净退出（与品牌/单位同构） |
 | contact | varchar(50) 可空 | 联系人 |
 | phone | varchar(20) 可空 | 电话 |
