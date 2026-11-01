@@ -8,7 +8,14 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { splitKeywords } from '../../../common/utils/search-text.js';
-import { keywordWordSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import {
+  type KeywordUnit,
+  phraseMatchSql,
+  planKeyword,
+  resolveKeywordBrandIds,
+  unitNeedles,
+} from '../../../common/utils/brand-keyword.js';
 // 跨模块纯函数引用（无 DI 依赖）：库存关键词检索与商品列表共用同一颗排序引擎
 import { relevanceOrderSql } from '../../product/item/product-search-rank.js';
 
@@ -296,17 +303,34 @@ export class InventoryService {
   }
 
   /**
-   * 库存关键词/预警搜索（两段式，与商品列表 searchWithOrder 同口径）：raw SQL 圈定 id
-   * （splitKeywords 多词 AND 逐词 search_text LIKE——分词已 normalize 无通配符 +
-   * relevanceOrderSql 词级相关性；无词时按 id 序与 Prisma 路径同语义）→ findMany 回填。
-   * 预警筛选为列间比较（qty vs min/max），LEFT JOIN inventories 后按有效数量（无行按 0）
-   * 判，口径与 toStockItem 行内三态同式（负优先，其次低/高，guard qty>=0）；汇总条跟随
-   * 筛选（同 where 下 inventories SUM；products 不取别名保证 whereSql 直用）。
+   * 库存关键词/预警搜索（2026-11-01 两阶段，与商品/销售/退货同一口径）：先按"段"精确匹配
+   * （`k-1` 只认 `%k-1%`/`%k1%`），精确阶段零命中才退回空格分词多词 AND。raw SQL 圈定 id
+   * （search_text LIKE 吃 trgm GIN + relevanceOrderSql 词级相关性；无词时按 id 序与 Prisma
+   * 路径同语义）→ findMany 回填。预警筛选为列间比较（qty vs min/max），LEFT JOIN inventories
+   * 后按有效数量（无行按 0）判，口径与 toStockItem 行内三态同式（负优先，其次低/高，
+   * guard qty>=0）；汇总条跟随筛选（同 where 下 inventories SUM）。
    */
   private async searchStock(query: StockListQuery, categoryIds: bigint[] | undefined, keyword: string) {
-    const words = keyword ? splitKeywords(keyword) : [];
-    // 品牌两段式（方案 A）：先把每个词解析成命中品牌 id，再回商品表单表收口
-    const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
+    if (!keyword) return this.stockPage(query, categoryIds, '', []);
+    const plan = planKeyword(keyword);
+    if (plan.precise.length > 0) {
+      const precise = await this.stockPage(query, categoryIds, keyword, plan.precise);
+      if (precise.total > 0) return precise;
+      // 分词后为空（纯符号输入）：回退阶段无词可匹配，放行等于"不过滤"（2026-11-01 统一口径）。
+      if (plan.fallback.length === 0) return precise;
+    }
+    return this.stockPage(query, categoryIds, keyword, plan.fallback);
+  }
+
+  // 按匹配单元取一页库存：单元 = 精确阶段的一段或回退阶段的一个词（构造见 brand-keyword）
+  private async stockPage(
+    query: StockListQuery,
+    categoryIds: bigint[] | undefined,
+    keyword: string,
+    units: KeywordUnit[],
+  ) {
+    // 品牌两段式（方案 A）：先把全部 needle 解析成 needle→brandIds，再回商品表单表收口
+    const brandIdsByNeedle = await resolveKeywordBrandIds(this.prisma, units.flatMap(unitNeedles));
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (categoryIds?.length) {
       conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
@@ -320,8 +344,9 @@ export class InventoryService {
     if (query.hideZero) {
       conditions.push(Prisma.sql`COALESCE(i.qty, 0) <> 0`);
     }
-    for (const w of words) {
-      conditions.push(keywordWordSql('products', w, brandIdsByWord.get(w) ?? []));
+    for (const unit of units) {
+      const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
+      conditions.push(phraseMatchSql('products', unit, brandIds));
     }
     if (query.warning) {
       const eff = Prisma.sql`COALESCE(i.qty, 0)`;
@@ -341,9 +366,11 @@ export class InventoryService {
       );
     }
     const whereSql = Prisma.join(conditions, ' AND ');
-    const likePattern = keyword ? `${keyword.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%` : '';
+    const words = splitKeywords(keyword);
+    // 通配符必须转义：`50%` 是商品名不是模式（原先这里把字符替换成字面量 `${ch}`，等于没转义）。
+    const likePattern = keyword ? `${escapeLikePattern(keyword)}%` : '';
     // 预警筛选激活且无关键词时按有效数量升序（最缺的排最上）——库存预警页排序语义平移
-    // （2026-10-11 预警页下线收编）；纯关键词走词级相关性；其余按 id 序
+    //（2026-10-11 预警页下线收编）；纯关键词走词级相关性；其余按 id 序
     const orderSql = words.length
       ? relevanceOrderSql(keyword, likePattern, words)
       : query.warning

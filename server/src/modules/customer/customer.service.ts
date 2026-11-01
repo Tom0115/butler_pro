@@ -25,7 +25,7 @@ import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-cod
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { formatDateTime, formatDate } from '../../common/utils/date.js';
 import { moneyText } from '../../common/utils/money.js';
-import { splitKeywords } from '../../common/utils/search-text.js';
+import { type KeywordUnit, planKeyword, unitNeedles } from '../../common/utils/brand-keyword.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
@@ -51,26 +51,43 @@ export class CustomerService {
   async customerList(query: CustomerListQuery) {
     const hasDebt = query.hasDebt === true;
     const debtIds = hasDebt ? await this.fundLedger.debtCustomerIds() : null;
-    // 全文检索（2026-10-16 对齐销售列表定稿口径）：空格分词多词 AND，每词命中 =
-    // 名称/联系人/电话/备注 任意字段（跨词可跨字段，"张三 138" 交叉成立）。字段口径 =
-    // 身份线索：备注是用户免费别名区，进；bankName 公共值是噪音、email 填充率低，不进。
-    // 词经 splitKeywords 已归一小写，档案字段存原大小写——contains 必须 insensitive
-    // （坑 55 同族）；纯符号输入分词为空 = 不约束
-    let where: Prisma.CustomerWhereInput = {
+    const base: Prisma.CustomerWhereInput = {
       ...(query.status ? { status: query.status } : {}),
       ...(debtIds ? { id: { in: debtIds.map((v) => BigInt(v)) } } : {}),
     };
-    const words = query.keyword?.trim() ? splitKeywords(query.keyword) : [];
-    if (words.length > 0) {
+    // 全文检索（2026-11-01 两阶段，与商品/库存/销售/退货同一口径）：先按"段"精确匹配——
+    // `k-1` 只认整段命中，不拆成 k 和 1；精确阶段零命中才退回空格分词宽松匹配（保召回）。
+    const keyword = query.keyword?.trim() ?? '';
+    if (!keyword) return this.customerPage(base, query, []);
+    const plan = planKeyword(keyword);
+    if (plan.precise.length > 0) {
+      const precise = await this.customerPage(base, query, plan.precise);
+      if (precise.total > 0) return precise;
+      // 分词后为空（纯符号输入）：回退阶段无词可匹配，放行等于"不过滤"（2026-11-01 统一口径）。
+      if (plan.fallback.length === 0) return precise;
+    }
+    return this.customerPage(base, query, plan.fallback);
+  }
+
+  /** 按匹配单元取一页客户：单元 = 精确阶段的一段或回退阶段的一个词（构造见 brand-keyword）。
+   *  四字段（名称/联系人/电话/备注）任一命中即算该单元命中，跨单元 AND——字段口径 =
+   *  身份线索：备注是用户免费别名区，进；bankName 公共值是噪音、email 填充率低，不进。 */
+  private async customerPage(
+    base: Prisma.CustomerWhereInput,
+    query: CustomerListQuery,
+    units: KeywordUnit[],
+  ) {
+    let where = base;
+    if (units.length > 0) {
       where = {
-        ...where,
-        AND: words.map((w) => ({
-          OR: [
-            { name: { contains: w, mode: 'insensitive' } },
-            { contact: { contains: w, mode: 'insensitive' } },
-            { phone: { contains: w, mode: 'insensitive' } },
-            { remark: { contains: w, mode: 'insensitive' } },
-          ],
+        ...base,
+        AND: units.map((unit) => ({
+          OR: unitNeedles(unit).flatMap((n) => [
+            { name: { contains: n, mode: 'insensitive' as const } },
+            { contact: { contains: n, mode: 'insensitive' as const } },
+            { phone: { contains: n, mode: 'insensitive' as const } },
+            { remark: { contains: n, mode: 'insensitive' as const } },
+          ]),
         })),
       };
     }

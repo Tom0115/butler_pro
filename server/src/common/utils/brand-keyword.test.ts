@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {
   resolveBrandIds,
   resolveKeywordBrandIds,
-  keywordWordSql,
-  productBrandWordMatch,
+  phraseMatchSql,
+  productBrandPhraseMatch,
+  planKeyword,
+  unitNeedles,
   type BrandKeywordDb,
 } from './brand-keyword.js';
 import { escapeLikePattern } from './like-escape.js';
@@ -58,27 +60,55 @@ describe('resolveKeywordBrandIds', () => {
   });
 });
 
-describe('productBrandWordMatch', () => {
-  it('无命中 = 纯 searchText contains；有命中 = OR brandId in', () => {
-    assert.deepEqual(productBrandWordMatch('zt', []), { searchText: { contains: 'zt' } });
-    assert.deepEqual(productBrandWordMatch('zt', [3n, 8n]), {
-      OR: [{ searchText: { contains: 'zt' } }, { brandId: { in: [3n, 8n] } }],
-    });
-  });
-});
-
-describe('keywordWordSql', () => {
-  it('无品牌命中退化为纯 search_text LIKE（不产出 IN () 空列表）', () => {
-    const frag = keywordWordSql('products', 'zt', []);
+describe('phraseMatchSql（精确阶段）', () => {
+  it('单形态（回退阶段的词）：纯 search_text LIKE，不产出 IN () 空列表', () => {
+    const frag = phraseMatchSql('products', { raw: 'zt', compact: '' }, []);
     assert.match(frag.sql, /products\.search_text LIKE \?/);
     assert.doesNotMatch(frag.sql, /brand_id/);
     assert.deepEqual(frag.values, ['%zt%']);
   });
 
-  it('有品牌命中 → 同表 OR brand_id IN（保留 trgm/LIKE 与 btree 同表 BitmapOr）', () => {
-    const frag = keywordWordSql('p', 'zt', [3n, 8n]);
+  it('两形态（精确阶段的段）：raw 与 compact 两个 LIKE 同表 OR，再收口品牌', () => {
+    const frag = phraseMatchSql('p', { raw: 'k-1', compact: 'k1' }, [3n, 8n]);
     assert.match(frag.sql, /p\.search_text LIKE \?/);
+    assert.match(frag.sql, /OR p\.search_text LIKE \?/);
     assert.match(frag.sql, /OR p\."brand_id" IN \(\?,\?\)/);
-    assert.deepEqual(frag.values, ['%zt%', 3n, 8n]);
+    assert.deepEqual(frag.values, ['%k-1%', '%k1%', 3n, 8n]);
+  });
+
+  it('通配符按 LIKE 转义（搜 `50%` 不变通配）', () => {
+    const frag = phraseMatchSql('products', { raw: '50%', compact: '50' }, []);
+    assert.deepEqual(frag.values, ['%50\\%%', '%50%']);
+  });
+});
+
+describe('productBrandPhraseMatch（Prisma where 版，降级 some 路径）', () => {
+  it('两形态各一条 searchText contains；无品牌 = 单条，有品牌 = OR', () => {
+    assert.deepEqual(productBrandPhraseMatch({ raw: 'k-1', compact: 'k1' }, []), {
+      OR: [{ searchText: { contains: 'k-1' } }, { searchText: { contains: 'k1' } }],
+    });
+    assert.deepEqual(productBrandPhraseMatch({ raw: 'zt', compact: '' }, [3n]), {
+      OR: [{ searchText: { contains: 'zt' } }, { brandId: { in: [3n] } }],
+    });
+  });
+});
+
+describe('planKeyword / unitNeedles（两阶段口径）', () => {
+  it('精确阶段按段、回退阶段按词', () => {
+    const plan = planKeyword('K-1 大瓶');
+    assert.deepEqual(plan.precise, [
+      { raw: 'k-1', compact: 'k1' },
+      { raw: '大瓶', compact: '大瓶' },
+    ]);
+    assert.deepEqual(
+      plan.fallback.map((u) => u.raw),
+      ['k', '1', '大瓶'],
+    );
+  });
+
+  it('needle：有 compact 且与 raw 不同才两个，中文段只一个（不漏 id IN 空列表）', () => {
+    assert.deepEqual(unitNeedles({ raw: 'k-1', compact: 'k1' }), ['k-1', 'k1']);
+    assert.deepEqual(unitNeedles({ raw: '大瓶', compact: '大瓶' }), ['大瓶']);
+    assert.deepEqual(unitNeedles({ raw: 'zt', compact: '' }), ['zt']);
   });
 });

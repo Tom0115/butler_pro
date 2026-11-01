@@ -62,21 +62,25 @@ export function relevanceOrderSql(
       )})`
     : Prisma.sql`${ZERO_SQL}`;
   // 命中形态分档（2026-11-01 两阶段搜索）：精确阶段的几条压在分词命中之前——
-  // 0 编码完全相等（扫码枪那一下）/ 1 编码前缀 / 2 原样命中（含符号）/ 3 连写命中 / 4 其余
-  let tier: Prisma.Sql = Prisma.sql`${Prisma.raw('4')}`;
+  // 0 编码完全相等（扫码枪那一下）/ 1 编码前缀 / 2 原样命中（含符号）/ 3 连写命中 / 4 其余。
+  // 调用方不传 exact（库存/销售/退货/客户不排编码档）时整段不拼：常量一旦进 ORDER BY
+  // 就被 PG 当 ordinal（`ORDER BY 4` → 42P10，与 UNMATCHED_POSITION 同一类坑）。
+  let tier: Prisma.Sql | null = null;
   if (exact) {
+    let t: Prisma.Sql = Prisma.raw('CAST(4 AS int)');
     if (exact.compact) {
-      tier = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.compact)}%`} THEN 3 ELSE ${tier} END`;
+      t = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.compact)}%`} THEN 3 ELSE ${t} END`;
     }
     if (exact.phrase) {
-      tier = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.phrase)}%`} THEN 2 ELSE ${tier} END`;
+      t = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.phrase)}%`} THEN 2 ELSE ${t} END`;
     }
-    tier = Prisma.sql`CASE WHEN lower(code) LIKE ${exact.codePrefixPattern} THEN 1 ELSE ${tier} END`;
-    tier = Prisma.sql`CASE WHEN lower(code) = ${exact.phrase} THEN 0 ELSE ${tier} END`;
+    t = Prisma.sql`CASE WHEN lower(code) LIKE ${exact.codePrefixPattern} THEN 1 ELSE ${t} END`;
+    t = Prisma.sql`CASE WHEN lower(code) = ${exact.phrase} THEN 0 ELSE ${t} END`;
+    tier = t;
   }
+  const head = tier ? Prisma.sql`${tier}, ` : Prisma.empty;
   return Prisma.sql`
-    ${tier},
-    CASE WHEN name = ${q} THEN 0
+    ${head}CASE WHEN name = ${q} THEN 0
          WHEN name LIKE ${likePattern} ESCAPE '\\' THEN 1
          ELSE 2 END,
     ${position},

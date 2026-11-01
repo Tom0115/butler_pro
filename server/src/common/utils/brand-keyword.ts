@@ -1,5 +1,6 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { escapeLikePattern } from './like-escape.js';
+import { parseKeywordQuery, splitKeywords } from './search-text.js';
 
 /**
  * 品牌关键词两段式检索（方案 A，2026-10-28）：
@@ -19,6 +20,26 @@ export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
 
 // 一段用户输入在精确阶段的两种形态（见 search-text.ts parseKeywordQuery）
 export type PhraseForms = { raw: string; compact: string };
+
+// 两阶段搜索的"匹配单元"：精确阶段 = 用户输入的一段（raw/compact 两形态）；
+// 回退阶段 = 分词后的一个词（没有 compact）。全仓列表共用这一份切分，避免各模块口径漂移。
+export type KeywordUnit = PhraseForms;
+
+export type KeywordPlan = { precise: KeywordUnit[]; fallback: KeywordUnit[] };
+
+/** 关键词 → 两阶段计划（2026-11-01 五处列表统一口径）：
+ *  先按"段"精确匹配；精确阶段零命中才退回分词宽松匹配（老口径，保召回）。 */
+export function planKeyword(input: string): KeywordPlan {
+  return {
+    precise: parseKeywordQuery(input),
+    fallback: splitKeywords(input).map((w) => ({ raw: w, compact: '' })),
+  };
+}
+
+// 一个单元实际要试的 LIKE needle：有 compact 且与 raw 不同时两者都试。
+export function unitNeedles(unit: KeywordUnit): string[] {
+  return unit.compact && unit.compact !== unit.raw ? [unit.raw, unit.compact] : [unit.raw];
+}
 
 /** 第 1 段：把一个查询词解析成命中的品牌 id 集合。
  *  品牌表量级小，用 Prisma contains（LIKE '%词%'）顺序扫即可，不建 trgm 索引；
@@ -54,34 +75,18 @@ export async function resolveKeywordBrandIds(
   return result;
 }
 
-/** 第 2 段：单个查询词在商品表上的条件片段。
- *  alias 为商品表在查询中的别名（`products` 或 `p`）；brandIds 为空时退化为纯 LIKE，
- *  避免生成 `IN ()` 空列表语法错误。 */
-export function keywordWordSql(
-  alias: string,
-  word: string,
-  brandIds: bigint[],
-): Prisma.Sql {
-  const like = `%${word}%`;
-  const a = Prisma.raw(alias);
-  if (brandIds.length === 0) {
-    return Prisma.sql`${a}.search_text LIKE ${like}`;
-  }
-  return Prisma.sql`(${a}.search_text LIKE ${like} OR ${a}."brand_id" IN (${Prisma.join(brandIds)}))`;
+/** 精确阶段的 Prisma where 版（降级 some 路径用）：search_text 命中 raw/compact 任一形态，
+ *  或品牌命中——与 phraseMatchSql 语义一致，只是 raw SQL 换成 where 对象。 */
+export function productBrandPhraseMatch(unit: KeywordUnit, brandIds: bigint[]): Prisma.ProductWhereInput {
+  const parts: Prisma.ProductWhereInput[] = unitNeedles(unit).map((n) => ({ searchText: { contains: n } }));
+  if (brandIds.length > 0) parts.push({ brandId: { in: brandIds } });
+  return parts.length === 1 ? parts[0]! : { OR: parts };
 }
 
-/** 商品表维度的「词命中」过滤（Prisma where 对象版，供降级 some 路径复用，
- *  与 keywordWordSql 的 raw SQL 语义保持一致）：search_text LIKE 或 brand_id ∈ 命中品牌。
- *  收口此处，避免销售/退货两处降级路径各写一份 productMatch 逻辑漂移。 */
-export function productBrandWordMatch(word: string, brandIds: bigint[]): Prisma.ProductWhereInput {
-  return brandIds.length > 0
-    ? { OR: [{ searchText: { contains: word } }, { brandId: { in: brandIds } }] }
-    : { searchText: { contains: word } };
-}
-
-/** 精确阶段：一段输入（保符号 + 连写两种形态）在商品表上的条件（2026-11-01 两阶段搜索）。
- *  与 keywordWordSql 的区别是**不经过分词**——`k-1` 查 `%k-1%`/`%k1%`，不会被拆成 k 和 1
- *  去命中所有含这两个字符的商品。品牌同样按这两种形态在 search_token 上命中。 */
+/** 商品表上的关键词条件（2026-11-01 起全仓三处列表共用）：按「单元」匹配而不是按分词后的词——
+ *  精确阶段的单元是用户输入的一段，`k-1` 查 `%k-1%`/`%k1%`，不会被拆成 k 和 1 去命中所有
+ *  含这两个字符的商品；回退阶段传单形态（compact 为空）即老口径的逐词 LIKE。
+ *  alias 为商品表在查询中的别名；brandIds 为空时退化为纯 LIKE，不产出 `IN ()` 空列表。 */
 export function phraseMatchSql(alias: string, phrase: PhraseForms, brandIds: bigint[]): Prisma.Sql {
   const a = Prisma.raw(alias);
   const rawPattern = `%${escapeLikePattern(phrase.raw)}%`;

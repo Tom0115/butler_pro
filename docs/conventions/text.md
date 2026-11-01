@@ -96,16 +96,19 @@
 **判据**：这个字符串是"某个东西的名字"还是"用来找东西的线索"？前者原样/拒绝，后者变词。
 
 **搜索侧具体怎么做（2026-11-01：索引三形态 + 查询两阶段）**
-
 | 形态 | 例（`K-1型开关`） | 用途 |
 |---|---|---|
 | `raw` 保符号 | `k-1型开关` | 含符号的输入整段命中，不被拆成 `k` 和 `1` |
 | `compact` 连写 | `k1型开关` | 搜 `k1` 也能找到 `K-1` |
 | `words` 分词 + 拼音 | `k 1 型开关 xingkaiguan xk` | 兜写法差异（拼音、符号变体、多词） |
 
-三种都写进 `search_text`（LIKE 是子串匹配，谁命中都算）。查询分两阶段：**先精确**——每段输入整段匹配 `raw` / `compact`（`k-1` 只认 `%k-1%` 或 `%k1%`），品牌按同两形态在 `search_token` 上命中；**精确零命中才回退**到分词逐词 AND（旧口径，召回高但会把 `k-1` 拆成 k 和 1）。排序按命中形态分档：编码完全相等 > 编码前缀 > `raw` 命中 > `compact` 命中 > 分词命中。
+三种都写进 `search_text`（LIKE 是子串匹配，谁命中都算）。查询分两阶段：**先精确**——每段输入整段匹配 `raw` / `compact`（`k-1` 只认 `%k-1%` 或 `%k1%`），品牌按同两形态在 `search_token` 上命中；**精确零命中才回退**到分词逐词 AND（旧口径，召回高但会把 `k-1` 拆成 k 和 1）。
 
-判据：`pnpm --filter @butler/server probe:search`——`k1` 命中 `K-1型开关`、`k-1` **不**命中 `K2-1`/`SKU-1`、`可乐【大瓶】` 命中 `可乐（大瓶）`。改了 `search_text` 的生成规则必须重跑四个回填脚本（`db:backfill:product-search` / `db:backfill:brand-token` / `backfill-item-search-text.ts` / `backfill-return-item-search-text.ts`），否则存量行只有旧形态、精确阶段命中不到。
+**零命中就是零命中**：输入里没有任何能进词袋的字符（`@@@`、`%`）时，精确阶段是最终答案，**不再回退成"不过滤"**——否则搜 `@` 会把全表当结果返回（2026-11-01 起五处列表统一如此）。
+
+**五处列表同一口径**（2026-11-01）：商品、实时库存、销售单、销售退货、客户——都走 `planKeyword`（精确 = `parseKeywordQuery`，回退 = `splitKeywords`），SQL 支共用 `phraseMatchSql`、档案支共用 `productBrandPhraseMatch`。同一句话在两个页面必须给出同样的命中集合；只有商品列表排命中形态档（编码相等/前缀）——其余四处没有"编码是主角"的语义，排序落在名称/单号上。
+
+判据：`pnpm --filter @butler/server probe:search`（17 项）——`k1` 命中 `K-1型开关`、`k-1` **不**命中 `K2-1`/`SKU-1`、`可乐【大瓶】` 命中 `可乐（大瓶）`、纯符号关键词不 500、库存/客户两处列表同样不退化、销售/退货的条目表精确支真能命中（不是恒走回退）。改了 `search_text` 的生成规则必须重跑四个回填脚本（`db:backfill:product-search` / `db:backfill:brand-token` / `backfill-item-search-text.ts` / `backfill-return-item-search-text.ts`），否则存量行只有旧形态、精确阶段命中不到。
 
 ## 五、输入 → 落库 → 搜得到吗
 

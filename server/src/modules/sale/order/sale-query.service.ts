@@ -6,11 +6,13 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText, qtyText, invoiceReference } from '../../../common/utils/money.js';
 import { formatDate } from '../../../common/utils/date.js';
 import { dateColumnWindow } from '../../../common/utils/date-window.js';
-import { splitKeywords } from '../../../common/utils/search-text.js';
 import {
-  keywordWordSql,
-  productBrandWordMatch,
+  type KeywordUnit,
+  phraseMatchSql,
+  planKeyword,
+  productBrandPhraseMatch,
   resolveKeywordBrandIds,
+  unitNeedles,
 } from '../../../common/utils/brand-keyword.js';
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto } from './sale-dto.js';
@@ -48,35 +50,51 @@ export class SaleQueryService {
 
   async list(query: SalesListQuery) {
     const base = this.listWhere(query);
-    // 全文检索（2026-10-08 定稿：融合商品维度，原 keyword + productKeyword 双框并一）：
-    // 空格分词多词 AND，每词命中 = 单头（单号/客户名）OR 明细（行级/档案
-    // searchText）——同单全词满足（跨词可跨行，"客户名 商品"交叉检索自然成立）。
-    // 明细维度走两段式反查拿词命中单 id 集（IN 形状吃 trgm GIN）；极宽词降级
-    // Prisma some 形状（慢而正确）。纯符号输入分词为空 = 不约束
+    // 全文检索（2026-11-01 两阶段，与商品/库存/退货同一口径）：先按"段"精确匹配——`k-1`
+    // 只认 `%k-1%`/`%k1%`，不拆成 k 和 1；精确阶段零命中才退回空格分词多词 AND 的老口径
+    // （保召回）。每段/每词命中 = 单头（单号/客户名）OR 明细（行级/档案 searchText），
+    // 同单全段满足、跨段可跨行（"客户名 商品"交叉检索自然成立）。
+    const keyword = query.keyword?.trim() ?? '';
+    if (!keyword) return this.fetchPage(base, query, []);
+    const plan = planKeyword(keyword);
+    if (plan.precise.length > 0) {
+      const precise = await this.fetchPage(base, query, plan.precise);
+      if (precise.total > 0) return precise;
+      // 分词后为空（纯符号输入）：回退阶段无词可匹配，放行等于"不过滤"（2026-11-01 统一口径）。
+      if (plan.fallback.length === 0) return precise;
+    }
+    return this.fetchPage(base, query, plan.fallback);
+  }
+
+  // 按匹配单元取一页：单元 = 精确阶段的一段或回退阶段的一个词（构造见 brand-keyword）
+  private async fetchPage(
+    base: Prisma.SalesOrderWhereInput,
+    query: SalesListQuery,
+    units: KeywordUnit[],
+  ) {
     let where: Prisma.SalesOrderWhereInput = base;
-    const words = query.keyword?.trim() ? splitKeywords(query.keyword) : [];
-    if (words.length > 0) {
-      // 品牌两段式（方案 A）：先把全部词批量解析成 word→brandIds 映射（单查询），再逐词收口
-      const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
-      const perWord = await Promise.all(
-        words.map(async (w) => {
+    if (units.length > 0) {
+      // 品牌两段式（方案 A）：先把全部 needle 批量解析成 needle→brandIds 映射（单查询），再逐单元收口
+      const brandIdsByNeedle = await resolveKeywordBrandIds(this.prisma, units.flatMap(unitNeedles));
+      const perUnit = await Promise.all(
+        units.map(async (unit) => {
           // 档案支用 brand_id ∈ 命中集合收口（无命中 = 退化纯 LIKE）
-          const brandIds = brandIdsByWord.get(w) ?? [];
+          const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
           const headerArm: Prisma.SalesOrderWhereInput = {
             OR: [
-              // 词经 splitKeywords 已统一小写，单头字段存原大小写（XS…）——contains
-              // 必须 insensitive（坑 55 同族：形态归一后的跨形态比较要显式声明）
-              { orderNo: { contains: w, mode: 'insensitive' } },
-              { customer: { name: { contains: w, mode: 'insensitive' } } },
+              // 单元已归一（小写），单头字段存原大小写（XS…）——contains 必须 insensitive
+              // （坑 55 同族：形态归一后的跨形态比较要显式声明）
+              { orderNo: { contains: unit.raw, mode: 'insensitive' } },
+              { customer: { name: { contains: unit.raw, mode: 'insensitive' } } },
             ],
           };
-          const ids = await this.productOrderIds(w, brandIds);
+          const ids = await this.productOrderIds(unit, brandIds);
           const itemArm: Prisma.SalesOrderWhereInput =
-            ids === null ? this.productFallbackWhere(w, brandIds) : { id: { in: ids } };
+            ids === null ? this.productFallbackWhere(unit, brandIds) : { id: { in: ids } };
           return { OR: [headerArm, itemArm] } satisfies Prisma.SalesOrderWhereInput;
         }),
       );
-      where = { AND: [base, ...perWord] };
+      where = { AND: [base, ...perUnit] };
     }
     const [rows, total, agg] = await Promise.all([
       this.prisma.salesOrder.findMany({
@@ -102,33 +120,34 @@ export class SaleQueryService {
     };
   }
 
-  /** 商品关键词反查（两段式第一段）：单词语义 UNION(行级支, 档案支)——每支单字段 LIKE
+  /** 商品关键词反查（两段式第一段）：单段语义 UNION(行级支, 档案支)——每支单字段 LIKE
    *  才能吃 trgm GIN（基准实测 100 万行窄词 8ms vs Prisma items.some 跨表 OR ~142ms 废索引）。
-   *  档案支 = 现在形态（名称/编码/规格/别名 + 品牌）：品牌不进 products.search_text（方案 A），
-   *  由第 1 段解析出的 brandIds 以 brand_id ∈ 收口（keywordWordSql）。词经 splitKeywords 归一
-   *  （符号已除，无 LIKE 通配注入）。返回 null = 命中单过多（IN 列表失真），调用方降级。 */
-  private async productOrderIds(word: string, brandIds: bigint[]): Promise<bigint[] | null> {
+   *  unit 是精确阶段的一段（raw/compact 两形态）或回退阶段的一个词，两种形态都在同一列上
+   *  LIKE（phraseMatchSql）；行级支查条目表自己的 search_text 快照，品牌支只挂在档案侧。
+   *  返回 null = 命中单过多（IN 列表失真），调用方降级。 */
+  private async productOrderIds(unit: KeywordUnit, brandIds: bigint[]): Promise<bigint[] | null> {
     const TOO_MANY = 20000;
-    const like = `%${word}%`;
     const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
       Prisma.sql`SELECT DISTINCT sales_order_id AS id FROM (
-        SELECT sales_order_id FROM sales_order_items WHERE search_text LIKE ${like}
+        SELECT sales_order_id FROM sales_order_items WHERE ${phraseMatchSql('sales_order_items', unit, [])}
         UNION
         SELECT i.sales_order_id FROM sales_order_items i
-        JOIN products p ON p.id = i.product_id WHERE ${keywordWordSql('p', word, brandIds)}
+        JOIN products p ON p.id = i.product_id WHERE ${phraseMatchSql('p', unit, brandIds)}
       ) t`,
     );
     return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
   }
 
-  /** 降级路径（极宽词）：Prisma some 形状，同行逐词跨路 OR——语义与反查版一致仅收窄到
+  /** 降级路径（极宽词）：Prisma some 形状，同行逐单元跨路 OR——语义与反查版一致仅收窄到
    *  同行（退化场景差异可忽略），慢而正确。品牌支同样按 brand_id ∈ 命中集合收口 */
-  private productFallbackWhere(word: string, brandIds: bigint[]): Prisma.SalesOrderWhereInput {
-    const productMatch = productBrandWordMatch(word, brandIds);
+  private productFallbackWhere(unit: KeywordUnit, brandIds: bigint[]): Prisma.SalesOrderWhereInput {
+    const itemParts: Prisma.SalesOrderItemWhereInput[] = unitNeedles(unit).map((n) => ({
+      searchText: { contains: n },
+    }));
     return {
       items: {
         some: {
-          OR: [{ searchText: { contains: word } }, { product: productMatch }],
+          OR: [...itemParts, { product: productBrandPhraseMatch(unit, brandIds) }],
         },
       },
     };

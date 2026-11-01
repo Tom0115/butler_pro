@@ -14,7 +14,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
 import { moneyText } from '../../../common/utils/money.js';
 import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
-import { keywordWordSql, phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
+import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-search-rank.js';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
@@ -129,7 +129,7 @@ export class ProductQueryService {
     const words = splitKeywords(query.keywords);
     const conditions = this.filterSqlConditions(query, categoryIds);
     for (const w of words) {
-      conditions.push(keywordWordSql('products', w, brandIdsByWord.get(w) ?? []));
+      conditions.push(phraseMatchSql('products', { raw: w, compact: '' }, brandIdsByWord.get(w) ?? []));
     }
     return Prisma.join(conditions, ' AND ');
   }
@@ -186,6 +186,9 @@ export class ProductQueryService {
         canSeeCost,
       );
       if (precise.total > 0) return precise;
+      // 分词后为空（纯符号输入）：回退阶段没有词可匹配，放行等于"不过滤"、把全表带回来；
+      // 精确阶段已按原样找过（`%` 就找含 `%` 的行），没有就应当是没有（2026-11-01）。
+      if (words.length === 0) return precise;
     }
 
     // 精确阶段零命中才回退（宽松分词）：用户感知不到，代价是这一次多一条 SQL
