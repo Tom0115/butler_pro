@@ -13,8 +13,9 @@ import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.j
 import { formatDateTime } from '../../../common/utils/date.js';
 import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
 import { moneyText } from '../../../common/utils/money.js';
-import { splitKeywords } from '../../../common/utils/search-text.js';
-import { keywordWordSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
+import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
+import { keywordWordSql, phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-search-rank.js';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 import { findDuplicates } from './product-duplicate.js';
@@ -94,12 +95,10 @@ export class ProductQueryService {
   // 每个词的条件 = 商品 search_text LIKE OR brand_id ∈ 该词命中的品牌集合（两段式，
   // 见 brand-keyword.ts）：品牌词先在品牌表解析成 id，再回商品表单表 BitmapOr，命中集合
   // 与旧「search_text 内含品牌名」等价，且不跨表 OR 废 trgm 索引。
-  private buildKeywordsWhere(
-    query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
+  private filterSqlConditions(
+    query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
     categoryIds: bigint[] | undefined,
-    brandIdsByWord: Map<string, bigint[]>,
-  ): Prisma.Sql {
-    const words = splitKeywords(query.keywords);
+  ): Prisma.Sql[] {
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (query.status) conditions.push(Prisma.sql`status::text = ${query.status}`);
     if (query.brandId != null) conditions.push(Prisma.sql`"brand_id" = ${BigInt(query.brandId)}`);
@@ -117,8 +116,38 @@ export class ProductQueryService {
     } else if (categoryIds?.length) {
       conditions.push(Prisma.sql`"category_id" IN (${Prisma.join(categoryIds)})`);
     }
+    return conditions;
+  }
+
+  // 回退阶段（原口径）：逐词 search_text LIKE / 品牌命中，词内符号已被分词吃掉，
+  // 一个 `k-1` 会变成 k 与 1 各自去命中——宽松但召回高，只在精确阶段零命中时才用。
+  private buildKeywordsWhere(
+    query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
+    categoryIds: bigint[] | undefined,
+    brandIdsByWord: Map<string, bigint[]>,
+  ): Prisma.Sql {
+    const words = splitKeywords(query.keywords);
+    const conditions = this.filterSqlConditions(query, categoryIds);
     for (const w of words) {
       conditions.push(keywordWordSql('products', w, brandIdsByWord.get(w) ?? []));
+    }
+    return Prisma.join(conditions, ' AND ');
+  }
+
+  // 精确阶段（2026-11-01）：按用户输入的"段"匹配，段内不拆——`k-1` 只认 `%k-1%` / `%k1%`，
+  // 不会退化成 k 与 1 的 AND。品牌同样按这两种形态在 search_token 上命中。
+  private buildPreciseWhere(
+    query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
+    categoryIds: bigint[] | undefined,
+    phrases: KeywordPhrase[],
+    brandIdsByNeedle: Map<string, bigint[]>,
+  ): Prisma.Sql {
+    const conditions = this.filterSqlConditions(query, categoryIds);
+    for (const p of phrases) {
+      const brandIds = [
+        ...new Set([...(brandIdsByNeedle.get(p.raw) ?? []), ...(brandIdsByNeedle.get(p.compact) ?? [])]),
+      ];
+      conditions.push(phraseMatchSql('products', p, brandIds));
     }
     return Prisma.join(conditions, ' AND ');
   }
@@ -136,16 +165,52 @@ export class ProductQueryService {
     canSeeCost: boolean,
   ) {
     const q = query.keywords.trim();
-    const likePattern = `${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    const likePattern = `${escapeLikePattern(q)}%`;
     const words = splitKeywords(query.keywords);
+    const phrases = parseKeywordQuery(q);
+    const first = phrases[0];
+    const rankExtra = {
+      phrase: first?.raw ?? '',
+      compact: first?.compact ?? '',
+      codePrefixPattern: `${escapeLikePattern(first?.raw ?? '')}%`,
+    };
+
+    if (phrases.length > 0) {
+      const needles = [...new Set(phrases.flatMap((p) => [p.raw, p.compact]).filter(Boolean))];
+      const brandIdsByNeedle = await resolveKeywordBrandIds(this.prisma, needles);
+      const preciseWhere = this.buildPreciseWhere(query, categoryIds, phrases, brandIdsByNeedle);
+      const precise = await this.runIdQuery(
+        preciseWhere,
+        relevanceOrderSql(q, likePattern, words, rankExtra),
+        query,
+        canSeeCost,
+      );
+      if (precise.total > 0) return precise;
+    }
+
+    // 精确阶段零命中才回退（宽松分词）：用户感知不到，代价是这一次多一条 SQL
     const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
     const whereSql = this.buildKeywordsWhere(query, categoryIds, brandIdsByWord);
+    return this.runIdQuery(
+      whereSql,
+      relevanceOrderSql(q, likePattern, words, rankExtra),
+      query,
+      canSeeCost,
+    );
+  }
 
+  // 两步取数：先按 SQL 拿 id 序（含排序与分页），再按 id 回表取展示字段
+  private async runIdQuery(
+    whereSql: Prisma.Sql,
+    orderSql: Prisma.Sql,
+    query: ProductListQuery,
+    canSeeCost: boolean,
+  ) {
     const [idRows, countRows] = await Promise.all([
       this.prisma.$queryRaw<Array<{ id: bigint }>>`
         SELECT id FROM products
         WHERE ${whereSql}
-        ORDER BY ${relevanceOrderSql(q, likePattern, words)}
+        ORDER BY ${orderSql}
         LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
       `,
       this.prisma.$queryRaw<Array<{ count: bigint }>>`

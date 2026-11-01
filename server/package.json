@@ -26,6 +26,7 @@
     "probe:stocktake": "node --import tsx scripts/stocktake-batch-probe.ts",
     "probe:schema": "node --import tsx scripts/schema-drift-probe.ts",
     "probe:brand-search": "node --import tsx scripts/brand-search-explain-probe.ts",
+    "probe:search": "node --import tsx scripts/search-two-phase-probe.ts",
     "db:backfill:brand-token": "node --import tsx scripts/backfill-brand-search-token.ts",
     "db:backfill:product-search": "node --import tsx scripts/backfill-product-search-text.ts"
   },

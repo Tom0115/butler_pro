@@ -17,6 +17,9 @@ import { escapeLikePattern } from './like-escape.js';
 // 只依赖品牌表的读句柄（PrismaService / 事务客户端均可传入）
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
 
+// 一段用户输入在精确阶段的两种形态（见 search-text.ts parseKeywordQuery）
+export type PhraseForms = { raw: string; compact: string };
+
 /** 第 1 段：把一个查询词解析成命中的品牌 id 集合。
  *  品牌表量级小，用 Prisma contains（LIKE '%词%'）顺序扫即可，不建 trgm 索引；
  *  search_token 已统一小写（buildBrandSearchText 产出），词经 splitKeywords 也已小写，
@@ -74,4 +77,20 @@ export function productBrandWordMatch(word: string, brandIds: bigint[]): Prisma.
   return brandIds.length > 0
     ? { OR: [{ searchText: { contains: word } }, { brandId: { in: brandIds } }] }
     : { searchText: { contains: word } };
+}
+
+/** 精确阶段：一段输入（保符号 + 连写两种形态）在商品表上的条件（2026-11-01 两阶段搜索）。
+ *  与 keywordWordSql 的区别是**不经过分词**——`k-1` 查 `%k-1%`/`%k1%`，不会被拆成 k 和 1
+ *  去命中所有含这两个字符的商品。品牌同样按这两种形态在 search_token 上命中。 */
+export function phraseMatchSql(alias: string, phrase: PhraseForms, brandIds: bigint[]): Prisma.Sql {
+  const a = Prisma.raw(alias);
+  const rawPattern = `%${escapeLikePattern(phrase.raw)}%`;
+  const parts: Prisma.Sql[] = [Prisma.sql`${a}.search_text LIKE ${rawPattern}`];
+  if (phrase.compact && phrase.compact !== phrase.raw) {
+    parts.push(Prisma.sql`${a}.search_text LIKE ${`%${escapeLikePattern(phrase.compact)}%`}`);
+  }
+  if (brandIds.length > 0) {
+    parts.push(Prisma.sql`${a}."brand_id" IN (${Prisma.join(brandIds)})`);
+  }
+  return Prisma.sql`(${Prisma.join(parts, ' OR ')})`;
 }

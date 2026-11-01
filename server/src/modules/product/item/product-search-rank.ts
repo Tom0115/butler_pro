@@ -1,4 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
+import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 
 /**
  * 关键词搜索的词级相关性排序（REQUIREMENTS 5.4，2026-09-24 定稿）：
@@ -33,6 +34,7 @@ export function relevanceOrderSql(
   q: string,
   likePattern: string,
   words: string[],
+  exact?: { phrase: string; compact: string; codePrefixPattern: string },
 ): Prisma.Sql {
   // 相关性主体 = 名称+空格+规格：名称与规格是店主视角的商品主体文本，
   // 品牌/别名/拼音是补充信号——只进 WHERE 不进排序，避免长尾字段稀释位置信号
@@ -54,7 +56,21 @@ export function relevanceOrderSql(
         ' + ',
       )})`
     : Prisma.sql`${Prisma.raw('0')}`;
+  // 命中形态分档（2026-11-01 两阶段搜索）：精确阶段的几条压在分词命中之前——
+  // 0 编码完全相等（扫码枪那一下）/ 1 编码前缀 / 2 原样命中（含符号）/ 3 连写命中 / 4 其余
+  let tier: Prisma.Sql = Prisma.sql`${Prisma.raw('4')}`;
+  if (exact) {
+    if (exact.compact) {
+      tier = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.compact)}%`} THEN 3 ELSE ${tier} END`;
+    }
+    if (exact.phrase) {
+      tier = Prisma.sql`CASE WHEN search_text LIKE ${`%${escapeLikePattern(exact.phrase)}%`} THEN 2 ELSE ${tier} END`;
+    }
+    tier = Prisma.sql`CASE WHEN lower(code) LIKE ${exact.codePrefixPattern} THEN 1 ELSE ${tier} END`;
+    tier = Prisma.sql`CASE WHEN lower(code) = ${exact.phrase} THEN 0 ELSE ${tier} END`;
+  }
   return Prisma.sql`
+    ${tier},
     CASE WHEN name = ${q} THEN 0
          WHEN name LIKE ${likePattern} ESCAPE '\\' THEN 1
          ELSE 2 END,
