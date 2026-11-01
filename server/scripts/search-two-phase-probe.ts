@@ -50,6 +50,7 @@ async function main(): Promise<void> {
     { name: 'K2-1插座', code: '__probe_search_k21' },
     { name: 'SKU-1线', code: '__probe_search_sku1' },
     { name: '可乐（大瓶）', code: '__probe_search_cola' },
+    { name: '！！！1w', code: '__probe_search_bang' },
   ];
 
   const created: bigint[] = [];
@@ -97,7 +98,18 @@ async function main(): Promise<void> {
       fail(`搜 "${PREFIX}k-1" 第一条是 ${exactFirst[0]?.name ?? '（空）'}，期望 K-1型开关（编码档位未生效）`);
     }
 
-    console.log('probe:search PASS — 三形态索引 + 两阶段检索 5 项断言全部成立');
+    // 纯符号关键词（分词为空 → 排序的 position/次数退化成常量）。2026-11-01 现场 500：
+    // 裸整数字面量进 ORDER BY 被 PG 当 ordinal，报 42P10。断言"不抛异常且能命中"。
+    const bang = await search('！');
+    if (!bang.some((r) => r.name === '！！！1w')) {
+      fail(`搜 "！" 没命中 "！！！1w"（命中 ${bang.length} 行；纯符号关键词走的是 raw 形态）`);
+    }
+    const asciiBang = await search('!!!');
+    if (!asciiBang.some((r) => r.name === '！！！1w')) {
+      fail(`搜 "!!!" 没命中 "！！！1w"（命中 ${asciiBang.length} 行）`);
+    }
+
+    console.log('probe:search PASS — 三形态索引 + 两阶段检索 7 项断言全部成立（含纯符号关键词不 500）');
   } finally {
     if (created.length > 0) {
       await prisma.product.deleteMany({ where: { id: { in: created } } });

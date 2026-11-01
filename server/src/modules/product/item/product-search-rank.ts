@@ -30,6 +30,13 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 // 未命中的位置哨兵：int4 上限，排序语义上的 +∞
 const UNMATCHED_POSITION = 2147483647;
 
+// **裸整数字面量不能进 ORDER BY**：PG 把 `ORDER BY 2147483647` 当"第 2147483647 列"
+// （ordinal 解析），报 42P10 `ORDER BY position 2147483647 is not in select list`。
+// 纯符号关键词（`！`、`!!!`）分词为空时 position 与命中次数都退化成常量，正好踩中
+// ——2026-11-01 现场 500 即此。常量一律 CAST 成表达式再拼。
+const UNMATCHED_POSITION_SQL = Prisma.raw(`CAST(${UNMATCHED_POSITION} AS int)`);
+const ZERO_SQL = Prisma.raw('CAST(0 AS int)');
+
 export function relevanceOrderSql(
   q: string,
   likePattern: string,
@@ -41,10 +48,8 @@ export function relevanceOrderSql(
   const txt = Prisma.sql`lower(name || ' ' || coalesce(spec, ''))`;
   const first = words[0];
   const position = first
-    ? Prisma.sql`COALESCE(NULLIF(position(${first} in ${txt}), 0), ${Prisma.raw(
-        String(UNMATCHED_POSITION),
-      )})`
-    : Prisma.sql`${Prisma.raw(String(UNMATCHED_POSITION))}`;
+    ? Prisma.sql`COALESCE(NULLIF(position(${first} in ${txt}), 0), ${UNMATCHED_POSITION_SQL})`
+    : Prisma.sql`${UNMATCHED_POSITION_SQL}`;
   const hits = words.length
     ? Prisma.sql`(${Prisma.join(
         words.map(
@@ -55,7 +60,7 @@ export function relevanceOrderSql(
         ),
         ' + ',
       )})`
-    : Prisma.sql`${Prisma.raw('0')}`;
+    : Prisma.sql`${ZERO_SQL}`;
   // 命中形态分档（2026-11-01 两阶段搜索）：精确阶段的几条压在分词命中之前——
   // 0 编码完全相等（扫码枪那一下）/ 1 编码前缀 / 2 原样命中（含符号）/ 3 连写命中 / 4 其余
   let tier: Prisma.Sql = Prisma.sql`${Prisma.raw('4')}`;
