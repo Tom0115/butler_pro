@@ -25,15 +25,20 @@
 | 全角换半角 | 逐字符换成半角同形 | `ＴＣＬ` → `TCL`（只在派生数据上做） |
 | 符号换空格 | 符号替换成空格来切词 | `A/B-1001` → `A B 1001`（只在搜索侧） |
 
-## 一、四个归一件 + 一道门（改之前先读）
+## 一、归一件与两道门（改之前先读）
 
-| 件 | 位置 | 做什么 | 谁用 |
-|---|---|---|---|
-| `stripInvisible` | `packages/api-contracts/src/core/text-field.ts` | 剥控制符与零宽族（保留 emoji 连接符 ZWJ/ZWNJ） | 全部清洗的底座 |
-| `normalizeNameText` / `nameMatchKey` | 同上 | 空白压缩 + `trim` + 剥不可见；匹配键再**全角换半角 + 小写** | 名称入库（前者）；按名匹配/联想建/导入解析（后者） |
-| `normalize` | `server/src/common/utils/search-text.ts` | 全角换半角 + 剥不可见 + **白名单外替换成空格** + 小写 + `trim` | 建 `search_text`、查询分词 |
-| `normalizeForDup` | `server/src/modules/product/item/product-duplicate.ts` | 剥不可见 + 全角换半角（含标点）+ **删掉全部空白** + 小写 | 商品防重（名+规格+品牌）比对 |
-| `isIdentifierCharset`（门，不是归一件） | `text-field.ts` | 半角 ASCII 可打印 + 汉字的白名单判定 | 商品编码（表单与导入） |
+| 件 | 层 | 位置 | 做什么 | 谁用 |
+|---|---|---|---|---|
+| `cleanText` | L0 | `packages/api-contracts/src/core/text-field.ts` | NFC 合成 + 剥不可见 + `trim` | 所有文本的底座（已被 L1 编排进去，一般直接调 L1） |
+| `toSingleLine` | L1 | 同上 | NFC → 换行/制表变空格 → 剥不可见 → 空白压成 1 个 → `trim` | 单行字段、查询关键词、`normalizeNameText` |
+| `toMultiLine` | L1 | 同上 | NFC、CRLF/CR→LF、制表变空格、剥其余不可见、`trim`（**不压内部空白、不合并空行**） | 备注等 textarea |
+| `hasSearchableChar` | L2 门 | 同上 | 是否含 Latin/Han/Greek/Cyrillic/数字之一 | `nameField` 的可检索性护栏 |
+| `isIdentifierCharset` | L2 门 | 同上 | 半角 ASCII 可打印 + 汉字的白名单判定 | 商品编码（表单与导入行内） |
+| `stripInvisible` | L0 内核 | 同上 | 剥控制符与零宽族（保留 ZWJ/ZWNJ） | 只被 L0/L1 调用，**业务代码别直接用** |
+| `normalizeNameText` / `nameMatchKey` | L1 / L3 | 同上 | 前者 = `toSingleLine`；后者再**全角换半角 + 小写** | 名称入库（前者）；按名匹配/联想建/导入解析（后者） |
+| `normalize` | L3 | `server/src/common/utils/search-text.ts` | 全角换半角 + 剥不可见 + **白名单外替换成空格** + 小写 + `trim`（入口先把换行/制表变空格） | 建 `search_text`、查询分词 |
+| `normalizeForDup` | L3 | `server/src/modules/product/item/product-duplicate.ts` | 剥不可见 + 全角换半角（含标点）+ **删掉全部空白** + 小写 | 商品防重（名+规格+品牌）比对 |
+| `foldFullwidth` | L3 工具 | `text-field.ts` | 逐字符全角→半角（不做 NFKC 兼容替换） | **只给派生数据**；写入路径禁用 |
 
 规矩：
 - **入库值不折宽度**：名称里的 `ＴＣＬ` 保持原样；只有匹配键（派生）折。这样"存什么"不取决于我们想没想全某种形态。
@@ -44,12 +49,12 @@
 
 | 类别 | 字段（现有） | 工厂 | 入库动作 | 空值 |
 |---|---|---|---|---|
-| 名称（唯一/按名匹配） | 品牌/单位/分类/商品/客户/角色/用户的 `name` | `nameField(label, max)` | 剥不可见 + 空白压缩 + `trim`（**不折全角**） | 拒 |
-| 标识（身份，唯一） | 商品 `code`；`username` | `codeText`（白名单 + 保留段）/ `requiredTextField` | 剥不可见 + `trim` + **字符集白名单** | 拒（编辑必填） |
-| 可空短文本 | 规格、客户电话/税号/微信、销售行快照名、挂单名 | `nullableTextField(label, max)` | 剥不可见 + `trim` | 空 → null |
-| 可空多行 | 各类 `remark` | `nullableTextAreaField(label, max)` | CRLF/CR → LF、剥不可见、`trim` | 空 → null |
-| 导入列 | 编码/别名/分类路径/品牌名/规格/单位名 | `boundedTextField(label, max, normalizeName?)` | 同可空短文本；`normalizeName=true` 走名称归一；**编码列的白名单与保留段判在服务层行内**（导入要保逐行失败，整批拒会让一行全角码毁掉整个文件） | 允许空串 |
-| 查询关键词 | 各列表 `keywords` | `searchKeyword(max?)` | 剥不可见 + `trim` | 空 = 不过滤 |
+| 名称（唯一/按名匹配） | 品牌/单位/分类/商品/客户/角色/用户的 `name` | `nameField(label, max)` | L1 单行（剥不可见 + 空白压缩 + `trim`，**不折全角**）+ **至少一个可检索字符** | 拒 |
+| 标识（身份，唯一） | 商品 `code`；`username` | `codeText`（`cleanText` + 白名单 + 保留段）/ `requiredTextField` | 编码走 L0 + **字符集白名单**（不留空格）；用户名走 L1 单行 | 拒（编辑必填） |
+| 可空短文本 | 规格、客户电话/税号/微信、销售行快照名、挂单名 | `nullableTextField(label, max)` | L1 单行（换行/制表变空格） | 空 → null |
+| 可空多行 | 各类 `remark` | `nullableTextAreaField(label, max)` | L1 多行（CRLF→LF、制表变空格、剥不可见、`trim`，不压内部空白） | 空 → null |
+| 导入列 | 编码/别名/分类路径/品牌名/规格/单位名 | `boundedTextField(label, max, normalizeName?)` | L1 单行；`normalizeName=true` 走名称归一；**编码列的白名单与保留段判在服务层行内**（导入要保逐行失败，整批拒会让一行全角码毁掉整个文件） | 允许空串 |
+| 查询关键词 | 各列表 `keywords` | `searchKeyword(max?)` | L1 单行（换行/制表变空格，**粘贴多列不粘词**） | 空 = 不过滤 |
 | 金额 / 数量 | `salePrice`、`qty` 等 | `moneySchema` / `quantitySchema` | 只认半角数字；全角数字直接拒 | 按字段定 |
 | 枚举 / 状态 | `status`、`type` 等 | `z.enum` | 只认契约值 | 拒 |
 
@@ -149,6 +154,6 @@
 ## 十、相关文档
 
 - 搜索机制、品牌检索、规模上限与三条重审触发器：`docs/REQUIREMENTS.md` 5.4
-- 踩坑全文：`docs/pitfalls.md` 106（零宽拆词）/ 142（链式 transform 仍是必填）/ 143（编码复用）/ 144（全角绕过保留段、全角搜不到）
+- 踩坑全文：`docs/pitfalls.md` 106（零宽拆词）/ 142（链式 transform 仍是必填）/ 143（编码复用）/ 144（全角绕过保留段、全角搜不到）/ 145（换行制表被删致粘词）
 - 手写索引（`lower(name)` 唯一键等）：`docs/conventions/handwritten-sql.md`
 - 对象级 refine 只许落在终端 schema：`docs/conventions/api.md`
