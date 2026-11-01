@@ -3,11 +3,14 @@ import { z } from 'zod';
 // ---------------------------------------------------------------------------
 // 文本字段卫生工厂（2026-10-24，2026-11-01 分层重构）：全仓输入文本的统一卫生。
 // 一条主干 + 三段分支，规则总量固定，加字段只是"挑一条路"：
-//   L0 通用（cleanText）：所有文本无一例外——NFC 合成 + 剥不可见 + 两端 trim。
-//      只做不改变用户看得见内容的事；不折全角、不改大小写、不删内部空白、不转义。
+//   L0 通用（cleanText）：所有文本无一例外——NFC 合成 + 剥不可见 + 全角字母数字转半角
+//      + 两端 trim。唯一会改用户看得见字符的就是"全角字母数字→半角"，且只限字母数字
+//      （全角标点、全角空格、希腊字母、`①`/`㎏` 这类兼容字符都不动）；不改大小写、
+//      不删内部空白、不转义。
 //   L1 形态：单行（toSingleLine，换行/制表变空格 + 连续空白压成 1 个）
 //          多行（toMultiLine，保留 \n，制表变空格，CRLF→LF）
-//   L2 角色：身份字段白名单拒绝（isIdentifierCharset，不做静默改写）；
+//   L2 角色：身份字段白名单拒绝（isIdentifierCharset，不做静默改写）；编码额外先把全角段
+//          折成半角（foldFullwidth，`Ａ－１`≡`A-1`），再判白名单/禁空白/至少一个字符；
 //          名称 = L0 + L1 单行（不再额外改写，判重交给 nameMatchKey）；自由文本只判长度。
 //   派生数据（search_text、判重键）在服务端，随便洗且永不回写。
 // 规则与归类（哪个字段该用哪一个）见 docs/conventions/text.md——先读那页再改这里。
@@ -99,25 +102,31 @@ export function hasSearchableChar(s: string): boolean {
   return SEARCHABLE_CHAR_RE.test(s);
 }
 
-// 全角转半角（2026-10-31，2026-11-01 收窄用途）：**只给派生数据用**——搜索归一
-// （search-text 的 search_text）与防重比对键（product-duplicate 的 normalizeForDup）。
-// 搜索侧的理由：白名单只认 Latin/Han/Greek/Cyrillic/数字，全角字母属 Script=Common，
-// 会被整段替换成空格 → 名称写成全角的商品用任何关键词都搜不到（派生数据，洗多少都安全）。
-// 写入路径**不用**它：静默把 `Ｐ1001` 改成 `P1001` 等于替用户改身份字段，且改写规则要穷举
-// 宽度形态（同形希腊 `Ρ`、罗马数字 `Ⅴ` 都漏）；身份字段改为白名单拒绝（见 isIdentifierCharset）。
-// 只折宽度（U+FF01–FF5E 与 U+3000），不做 NFKC 兼容字符替换——"①"→"1" 会改语义。
+// 全角转半角（2026-10-31，2026-11-01 扩到编码）：折**整段** U+FF01–FF5E 与 U+3000。
+// 两处用途：
+//   ① 派生数据——搜索归一（search-text 的 search_text）与防重比对键（product-duplicate
+//      的 normalizeForDup）。搜索侧理由：白名单只认 Latin/Han/Greek/Cyrillic/数字，全角字母
+//      属 Script=Common，会被整段替换成空格 → 名称写成全角的商品用任何关键词都搜不到。
+//   ② 编码（身份字段，见 normalizeCodeInput）：编码的规范形式是 ASCII，`Ａ－１` 与 `A-1`
+//      必须落成同一个码。只转字母数字（L0 的 foldFullwidthAlnum）会留下"字母转了、标点没转"
+//      的分裂，同一意图两种下场。
+// 不做 NFKC 兼容字符替换——"①"→"1"、`㎏`→`kg` 会改语义，那些字符由白名单拒。
+// 名称等自由文本**不用**它（全角标点是书写习惯，见 normalizeNameText）。
 export function foldFullwidth(s: string): string {
   return s
     .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/\u3000/g, ' ');
 }
 
-// 身份字段（编码等）的字符集白名单（2026-11-01）：半角 ASCII 可打印 + 汉字，其余一律拒绝。
-// 与"写前洗干净"相反：身份字段不做静默改写，越界就让用户自己改（`Ｐ1001` 直接拒，
-// 而不是折成 `P1001` 后与系统保留号混在一起）。白名单天然闭合——没枚举到的一律拒，
-// 不需要预想全角/零宽/组合字符/同形希腊字母这些形态；要不要接纳新字符是显式决定。
+// 身份字段（编码等）的字符集白名单（2026-11-01）：半角 ASCII 可打印（0x21–0x7E，**不含空格**）
+// + 汉字，其余一律拒绝。空格在编码里没有正面价值：`A B` 与 `AB` 是两条肉眼几乎不可分的
+// 档案，扫码枪/CSV/口头核对又极易吃掉或带上空格。
+// 与"写前洗干净"的分工：编码先做宽度归一（`Ｐ1001`→`P1001`、`Ａ－１`→`A-1`，见
+// normalizeCodeInput），因为同一件东西不该因输入法不同落成两个码；折完仍越界的字符
+// （希腊字母、重音字母、`①`/`㎏` 这类兼容字符、空格）直接拒，不做静默替换。
+// 白名单天然闭合——没枚举到的一律拒，不需要预想全角/零宽/组合字符/同形希腊字母这些形态。
 // 只用于身份语义的字段（商品编码；用户名/单号都是系统生成或 ASCII，未收紧）。
-const IDENTIFIER_ILLEGAL_RE = /[^\x20-\x7E\u4E00-\u9FFF]/;
+const IDENTIFIER_ILLEGAL_RE = /[^\x21-\x7E\u4E00-\u9FFF]/;
 export const IDENTIFIER_CHARSET_MESSAGE = '只能使用半角字母、数字、符号和汉字';
 export function isIdentifierCharset(s: string): boolean {
   return !IDENTIFIER_ILLEGAL_RE.test(s);

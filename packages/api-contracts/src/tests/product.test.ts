@@ -7,6 +7,9 @@ import {
   AUTO_CODE_PREFIX,
   AUTO_CODE_RESERVED_MESSAGE,
   AUTO_CODE_RESERVED_PATTERN,
+  CODE_NEEDS_CHAR_MESSAGE,
+  CODE_SPACE_MESSAGE,
+  normalizeCodeInput,
   ProductCreateSchema,
   ProductUpdatePriceSchema,
   ProductUpdateSchema,
@@ -101,38 +104,63 @@ test('自动编码保留段（2026-10-31；编辑语义 2026-11-01 收紧）：�
   assert.ok(AUTO_CODE_RESERVED_PATTERN.test(`${AUTO_CODE_PREFIX}1001`));
 });
 
-test('编码：全角字母数字 L0 转半角后照常判（`Ｐ1001` → P1001 被保留段拦）（2026-11-01）', () => {
+test('编码严格归一化（2026-11-01）：全角段转半角 → 禁空白 → 字符集 → 至少一个字符', () => {
   const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
   const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
-  // 全角字母数字在 L0 就转半角了，于是 `Ｐ1001` 落到保留段规则上（报"系统自动编码"），
-  // 不会被静默建成一个看着像系统号的码——这是"写前转干净"与"保留段"两道规则的分工。
+  const create = (code: string) => ProductCreateSchema.safeParse({ ...createBase, code });
+  const msgOf = (code: string) => {
+    const r = create(code);
+    return r.success ? `OK:${r.data.code}` : r.error.issues.map((i) => i.message).join(' | ');
+  };
+  const spaceMessage = `商品编码${CODE_SPACE_MESSAGE}`;
+  const charsetMessage = `商品编码${IDENTIFIER_CHARSET_MESSAGE}`;
+  const needsCharMessage = `商品编码${CODE_NEEDS_CHAR_MESSAGE}`;
+
+  // ① 全角段（U+FF01–FF5E）整段折半角：`Ａ－１` 与 `A-1` 必须是同一个码
+  assert.equal(msgOf('Ａ－１'), 'OK:A-1');
+  assert.equal(msgOf('ＡＢＣ（1）'), 'OK:ABC(1)');
+  assert.equal(msgOf('ＡＢＣ'), 'OK:ABC');
+
+  // ② 空白形态统一后一律拒（半角空格 / 全角空格 / 制表 / 换行同一个文案）
+  for (const code of ['A B', 'ABC　开关', 'A\tB', 'A\nB']) {
+    assert.equal(msgOf(code), spaceMessage, `${JSON.stringify(code)} 应报不能含空格`);
+  }
+  // 首尾空白仍按 trim 静默吃掉（没人故意带首尾空格），不算内部空白
+  assert.equal(msgOf('  A-1  '), 'OK:A-1');
+
+  // ③ 白名单外的字符：希腊字母、带重音字母、兼容字符、其他语种（全角标点已转掉，不再是拒因）
+  for (const code of ['Ω1', 'é1', '①', '㎏', 'Ж1']) {
+    assert.equal(msgOf(code), charsetMessage, `${code} 应被字符集拒`);
+  }
+
+  // ④ 纯符号不再放行：编码是身份，至少要有一个字母/数字/汉字（否则建了也永远搜不到）
+  for (const code of ['!!!', '...', '---', '()']) {
+    assert.equal(msgOf(code), needsCharMessage, `${code} 应报至少一个字符`);
+  }
+
+  // ⑤ 长度按归一后算：32 通过、33 拒（`Ａ` 折成 `A` 后不占两位）
+  assert.equal(create('A'.repeat(32)).success, true);
+  assert.equal(msgOf('A'.repeat(33)), '商品编码最长 32 位');
+  assert.equal(create('Ａ'.repeat(32)).success, true);
+
+  // ⑥ 保留段：全角形态归一后仍撞 P+数字（不会被静默建成系统号）
   for (const code of ['Ｐ1001', 'P１００１', 'Ｐ１００１', 'ｐ1001']) {
-    const c = ProductCreateSchema.safeParse({ ...createBase, code });
+    const c = create(code);
     assert.ok(
       !c.success && c.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
       `新建 ${code} 应被保留段拒`,
     );
-    // 编辑回传自动码是允许的（自动码商品必须可编辑），所以 `Ｐ1017` 这类半角化后仍放行
+    // 编辑回传自动码是允许的（自动码商品必须可编辑）
     assert.equal(ProductUpdateSchema.safeParse({ ...updBase, code }).success, true, `编辑 ${code} 应放行`);
   }
-  // 白名单内照常：半角 ASCII 与汉字都收（全角字母被转成半角后也是白名单内）
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: 'ＡＢＣ' }).code, 'ABC');
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: ' 货架A-01 ' }).code, '货架A-01');
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: '红色款' }).code, '红色款');
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: '\u200BX-1\u200B' }).code, 'X-1');
-  // 白名单外的字符仍拒：希腊字母、带重音字母、兼容字符、全角标点、全角空格（编码不压空白）
-  const charsetMessage = `商品编码${IDENTIFIER_CHARSET_MESSAGE}`;
-  for (const code of ['Ω1', 'é1', '①', '㎏', 'A，B', 'ABC　开关']) {
-    const c = ProductCreateSchema.safeParse({ ...createBase, code });
-    assert.ok(
-      !c.success && c.error.issues.some((i) => i.message === charsetMessage),
-      `新建 ${code} 应被字符集拒`,
-    );
+
+  // ⑦ 幂等：归一后再归一必须不变（规则只在 normalizeCodeInput 里一处实现）
+  for (const code of ['Ａ－１', '  A-1  ', '货架A-01', '\u200BX-1\u200B']) {
+    const once = normalizeCodeInput(code);
+    assert.equal(normalizeCodeInput(once), once, `${JSON.stringify(code)} 归一不幂等`);
   }
-  // 长度仍按字符数算：32 位通过、33 位拒（charset 已在前，超长给长度文案）
-  assert.equal(ProductCreateSchema.safeParse({ ...createBase, code: 'A'.repeat(32) }).success, true);
-  const long = ProductCreateSchema.safeParse({ ...createBase, code: 'A'.repeat(33) });
-  assert.ok(!long.success && long.error.issues.some((i) => i.message === '商品编码最长 32 位'));
+  // 零宽照旧剥除（粘贴常见）
+  assert.equal(msgOf('\u200BX-1\u200B'), 'OK:X-1');
 });
 
 test('编辑查重逃生口：confirmed 缺省 false、显式 true 可解析（2026-10-25 编辑防重）', () => {

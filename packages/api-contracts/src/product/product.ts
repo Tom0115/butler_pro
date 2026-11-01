@@ -3,6 +3,8 @@ import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
 import {
+  foldFullwidth,
+  hasSearchableChar,
   IDENTIFIER_CHARSET_MESSAGE,
   isIdentifierCharset,
   nameField,
@@ -10,7 +12,7 @@ import {
   nullableTextField,
   requiredTextField,
   searchKeyword,
-  cleanText,
+  stripInvisible,
 } from '../core/text-field.js';
 import { countField, idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
@@ -161,13 +163,32 @@ export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯�
 // guardDb 兜底。空串按"未填"处理——表单清空输入框就是留空的自然表达，不该报
 // "请输入商品编码"。编辑仍必填：改档不许把编码丢空。
 
-// 编码输入的形态归一（2026-11-01）：走 L0（NFC + 剥不可见 + **全角字母数字转半角** + trim），
-// 不压内部空白——空白留着让字符集白名单去判。全角字母数字在 L0 就统一成半角了，所以
-// `Ｐ1001` 到这里已经是 `P1001`，随后由**保留段规则**拒（不是被静默当成系统号建出来）；
-// 其余越界字符（希腊 Ω、重音 é、①、㎏）仍由字符集白名单拒。
+// 编码输入归一（2026-11-01 严格归一化）：编码是**身份**，只做两类"不携带信息差异"的等价变换，
+// 其余一律拒（交给 codeIssue），不做"猜用户想要什么"：
+//   ① 空白形态统一——`\t \n \r \v \f` 与全角空格 U+3000 → 半角空格。必须先替换再剥不可见，
+//      否则制表会被 stripInvisible 删掉，`A\tB` 静默粘成 `AB`（坑 145 同源）。
+//   ② 全角段转半角——U+FF01–U+FF5E 整段（`Ａ`→`A`、`－`→`-`、`（`→`(`）：编码的规范形式是
+//      ASCII，`Ａ－１` 与 `A-1` 必须是同一个码；只转字母数字会留下"字母转了、标点没转"的分裂。
+// 再做 NFC、剥不可见、两端 trim。内部空白**保留**，留给字符集白名单拒（文案才说得出"不能含空格"）。
+// 于是 `Ｐ1001` 到这里已是 `P1001`，随后由保留段规则拒（不是被静默当成系统号建出来）。
 // 口径（编码=身份、白名单拒收；搜索=词袋、符号当分隔）见 docs/conventions/text.md。
+const CODE_WHITESPACE_RE = /[\t\n\r\v\f\u3000]/g;
+
 export function normalizeCodeInput(raw: string): string {
-  return cleanText(raw);
+  return foldFullwidth(stripInvisible(raw.normalize('NFC').replace(CODE_WHITESPACE_RE, ' '))).trim();
+}
+
+// 编码形态判定（2026-11-01）：三条规则按"用户最容易改"的顺序只报第一条。
+// 表单 refine 与导入行内校验共用这一份，避免两边口径/文案漂移（导入要逐行失败，
+// 整批拒会让一行坏码毁掉整个导入文件）。
+export const CODE_SPACE_MESSAGE = '不能包含空格';
+export const CODE_NEEDS_CHAR_MESSAGE = '至少要有一个字母、数字或汉字';
+
+export function codeIssue(s: string): string | null {
+  if (/\s/.test(s)) return CODE_SPACE_MESSAGE;
+  if (!isIdentifierCharset(s)) return IDENTIFIER_CHARSET_MESSAGE;
+  if (!hasSearchableChar(s)) return CODE_NEEDS_CHAR_MESSAGE;
+  return null;
 }
 
 // 保留段判定统一走归一形态：调用方传原始输入即可，别各自拿正则裸判（零宽会漏）
@@ -175,13 +196,22 @@ export function isReservedAutoCode(raw: string): boolean {
   return AUTO_CODE_RESERVED_PATTERN.test(normalizeCodeInput(raw));
 }
 
-// 编码文本基座：归一 + 长度 + 字符集（半角 ASCII 可打印 + 汉字；全角字母数字/全角标点/
-// 零宽一律拒）；"新建可省 / 编辑必填"在其上分叉
+// 编码文本基座：归一 + 长度 + 形态判定（禁空白 / 字符集 / 至少一个字母数字汉字）；
+// "新建可省 / 编辑必填"在其上分叉。空串在这里放过——空语义由上层判（新建=自动分配、
+// 编辑=必填），否则"请输入商品编码"会被"至少要有一个字符"顶掉。
 const codeText = z
   .string()
   .transform(normalizeCodeInput)
-  .pipe(z.string().max(32, '商品编码最长 32 位'))
-  .refine((s) => isIdentifierCharset(s), `商品编码${IDENTIFIER_CHARSET_MESSAGE}`);
+  .pipe(
+    z
+      .string()
+      .max(32, '商品编码最长 32 位')
+      .superRefine((s, ctx) => {
+        if (s === '') return;
+        const issue = codeIssue(s);
+        if (issue) ctx.addIssue({ code: 'custom', message: `商品编码${issue}` });
+      }),
+  );
 
 const requiredCodeField = codeText
   .pipe(z.string().min(1, '请输入商品编码'))
