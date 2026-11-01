@@ -105,25 +105,23 @@ describe('buildSearchForms（三形态：raw 保符号 / compact 连写 / words 
 });
 
 describe('parseKeywordQuery（两阶段搜索的输入侧）', () => {
-  it('k-1 是一段：hasSymbol 为真，带 compact', () => {
+  it('k-1 是一段：raw 保符号，compact 去掉符号', () => {
     const [p] = parseKeywordQuery('K-1');
     assert.equal(p.raw, 'k-1');
     assert.equal(p.compact, 'k1');
-    assert.equal(p.hasSymbol, true);
-    assert.deepEqual(p.words, ['k', '1']);
   });
 
-  it('按空白分段（全角空格也算），中文段无符号', () => {
+  it('按空白分段（全角空格也算）', () => {
     const ps = parseKeywordQuery('可乐　大瓶');
     assert.equal(ps.length, 2);
-    assert.equal(ps[0].hasSymbol, false);
+    assert.equal(ps[0].raw, '可乐');
     assert.equal(ps[1].raw, '大瓶');
   });
 
-  it('空/纯空白 → 空数组；纯符号段 hasSymbol 为真、compact 为空', () => {
+  it('空/纯空白 → 空数组；纯符号段 compact 为空、raw 保留', () => {
     assert.deepEqual(parseKeywordQuery('   '), []);
     const [p] = parseKeywordQuery('!!!');
-    assert.equal(p.hasSymbol, true);
+    assert.equal(p.raw, '!!!');
     assert.equal(p.compact, '');
   });
 });

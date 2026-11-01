@@ -147,9 +147,9 @@ export function splitKeywords(input: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-// 查询串 → 按用户输入的"段"分组，每段带三形态（2026-11-01 两阶段搜索的输入侧）
+// 查询串 → 按用户输入的"段"分组，每段带两种形态（2026-11-01 两阶段搜索的输入侧）
 // 段 = 用户用空白隔开的一段；段内不再拆开，`k-1` 是一个整体而不是 k 和 1
-export type KeywordPhrase = { raw: string; compact: string; words: string[]; hasSymbol: boolean };
+export type KeywordPhrase = { raw: string; compact: string };
 
 export function parseKeywordQuery(input: string): KeywordPhrase[] {
   const text = toRawForm(input);
@@ -157,10 +157,5 @@ export function parseKeywordQuery(input: string): KeywordPhrase[] {
   return text
     .split(' ')
     .filter((s) => s.length > 0)
-    .map((raw) => ({
-      raw,
-      compact: toCompactForm(raw),
-      words: normalize(raw).split(/\s+/).filter((s) => s.length > 0),
-      hasSymbol: /[^a-z0-9\u4e00-\u9fff]/.test(raw),
-    }));
+    .map((raw) => ({ raw, compact: toCompactForm(raw) }));
 }
