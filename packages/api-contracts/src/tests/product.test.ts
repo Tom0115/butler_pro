@@ -101,28 +101,34 @@ test('自动编码保留段（2026-10-31；编辑语义 2026-11-01 收紧）：�
   assert.ok(AUTO_CODE_RESERVED_PATTERN.test(`${AUTO_CODE_PREFIX}1001`));
 });
 
-test('编码字符集白名单（2026-11-01）：半角 ASCII + 汉字，全角一律拒而不是折半角', () => {
+test('编码：全角字母数字 L0 转半角后照常判（`Ｐ1001` → P1001 被保留段拦）（2026-11-01）', () => {
   const createBase = { unitId: 1, salePrice: '5', name: '测试品' };
   const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
+  // 全角字母数字在 L0 就转半角了，于是 `Ｐ1001` 落到保留段规则上（报"系统自动编码"），
+  // 不会被静默建成一个看着像系统号的码——这是"写前转干净"与"保留段"两道规则的分工。
+  for (const code of ['Ｐ1001', 'P１００１', 'Ｐ１００１', 'ｐ1001']) {
+    const c = ProductCreateSchema.safeParse({ ...createBase, code });
+    assert.ok(
+      !c.success && c.error.issues.some((i) => i.message === AUTO_CODE_RESERVED_MESSAGE),
+      `新建 ${code} 应被保留段拒`,
+    );
+    // 编辑回传自动码是允许的（自动码商品必须可编辑），所以 `Ｐ1017` 这类半角化后仍放行
+    assert.equal(ProductUpdateSchema.safeParse({ ...updBase, code }).success, true, `编辑 ${code} 应放行`);
+  }
+  // 白名单内照常：半角 ASCII 与汉字都收（全角字母被转成半角后也是白名单内）
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: 'ＡＢＣ' }).code, 'ABC');
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: ' 货架A-01 ' }).code, '货架A-01');
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: '红色款' }).code, '红色款');
+  assert.equal(ProductCreateSchema.parse({ ...createBase, code: '\u200BX-1\u200B' }).code, 'X-1');
+  // 白名单外的字符仍拒：希腊字母、带重音字母、兼容字符、全角标点、全角空格（编码不压空白）
   const charsetMessage = `商品编码${IDENTIFIER_CHARSET_MESSAGE}`;
-  // 身份字段不做静默改写：全角 `Ｐ1001` 不是"折成 P1001 再判保留段"，而是直接拒——
-  // 否则改写规则要穷举宽度/同形形态（希腊 Ρ、罗马 Ⅴ 都漏），永远想不全
-  for (const code of ['Ｐ1001', 'P１００１', 'Ｐ１００１', 'ＡＢＣ', 'ＡＢＣ　开关']) {
+  for (const code of ['Ω1', 'é1', '①', '㎏', 'A，B', 'ABC　开关']) {
     const c = ProductCreateSchema.safeParse({ ...createBase, code });
     assert.ok(
       !c.success && c.error.issues.some((i) => i.message === charsetMessage),
       `新建 ${code} 应被字符集拒`,
     );
-    const u = ProductUpdateSchema.safeParse({ ...updBase, code });
-    assert.ok(
-      !u.success && u.error.issues.some((i) => i.message === charsetMessage),
-      `编辑 ${code} 应被字符集拒`,
-    );
   }
-  // 白名单内照常：半角 ASCII 与汉字都收（零宽仍剥，剥完再判字符集与长度）
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: ' 货架A-01 ' }).code, '货架A-01');
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: '红色款' }).code, '红色款');
-  assert.equal(ProductCreateSchema.parse({ ...createBase, code: '\u200BX-1\u200B' }).code, 'X-1');
   // 长度仍按字符数算：32 位通过、33 位拒（charset 已在前，超长给长度文案）
   assert.equal(ProductCreateSchema.safeParse({ ...createBase, code: 'A'.repeat(32) }).success, true);
   const long = ProductCreateSchema.safeParse({ ...createBase, code: 'A'.repeat(33) });

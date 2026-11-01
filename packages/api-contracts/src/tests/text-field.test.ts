@@ -238,29 +238,27 @@ test('nameField：名称至少要有一个字母、数字或汉字（纯符号/�
   assert.equal(hasSearchableChar('🐛'), false);
 });
 
-// 名称不做宽度归一（2026-11-01 撤销 foldFullwidthAlnum），但全角字母数字**在名称门上直接拒**
-// （同日方案 A，真库实测 0 条）：静默改用户填的名字要穷举宽度形态（同形希腊 `Ρ`、罗马数字 `Ⅴ`
-// 都漏），规则永远不全；拒是闭合的。挡住它之后 `ＴＣＬ` 与 `TCL` 不可能各存一条，lower(name)
-// 唯一索引终于覆盖全部变体（连并发建档的时间缝也堵上）。全角标点与全角空格照旧。
-test('nameField：名称原样存、拒全角字母数字（2026-11-01 方案 A）', () => {
-  // L1 归一本身不改宽度（函数层只压空白、剥不可见）
-  assert.equal(normalizeNameText('ＴＣＬ 电视'), 'ＴＣＬ 电视');
-  assert.equal(normalizeNameText('第１２３号'), '第１２３号');
-  // 字段门：全角字母数字拒，文案带字段名
-  for (const bad of ['ＴＣＬ', '第１２３号', 'ＡＢＣ　开关', '电视１２３']) {
-    assert.equal(brandName.safeParse(bad).success, false, `${bad} 应被拒`);
-  }
-  const rejected = brandName.safeParse('ＴＣＬ');
-  assert.equal(
-    rejected.success ? '' : rejected.error.issues[0]?.message,
-    '品牌名称里的字母和数字请用半角',
-  );
-  // 汉字、中文标点、全角空格照收；空白压缩保留（2026-11-01 用户拍定）
+// 全角字母数字在 L0 统一转半角（2026-11-01 定稿，用户拍板"从源头掐烂"）：全角 `Ａ`-`Ｚ`/
+// `ａ`-`ｚ`/`０`-`９` 对任何字段都没有正面价值（打字机等宽对齐与老输入法的遗留，今天只来自
+// 误触 Shift+空格 或从 Word/PDF 旧表粘贴），所以在唯一入口转干净。好处是 `ＴＣＬ` 与 `TCL`
+// 不可能各存一条，`lower(name)` 唯一索引覆盖全部形态；代价是用户看到的值会被改写（可见变化），
+// 这是本轮唯一接受的写法级改写。全角标点与全角空格不在此列（前者是中文书写习惯，后者由 L1 压半角）。
+test('L0/L1：全角字母数字转半角，全角标点与全角空格不转（2026-11-01）', () => {
+  assert.equal(toSingleLine('ＴＣＬ 电视'), 'TCL 电视');
+  assert.equal(toSingleLine('第１２３号'), '第123号');
+  assert.equal(toSingleLine('ＡＢＣ　开关'), 'ABC 开关'); // 全角空格 → 半角空格（L1 压空白）
+  assert.equal(toSingleLine('１２Ｖ 电池'), '12V 电池');
+  // 全角标点不动（中文书写习惯）
+  assert.equal(toSingleLine('可乐（大瓶）'), '可乐（大瓶）');
+  // 名称入库走同一套：全角被转，不再有"两个档案"
+  assert.equal(normalizeNameText('ＴＣＬ 电视'), 'TCL 电视');
+  assert.equal(brandName.parse('ＴＣＬ'), 'TCL');
+  assert.equal(brandName.parse('第１２３号'), '第123号');
   assert.equal(brandName.parse('可乐（大瓶）'), '可乐（大瓶）');
+  // 空白压缩保留（2026-11-01 用户拍定）
   assert.equal(brandName.parse('正　　泰'), '正 泰');
   assert.equal(brandName.parse('正\t泰'), '正 泰');
-  assert.equal(brandName.parse('TCL 电视'), 'TCL 电视');
-  // 判重键（派生数据）仍宽松：宽度变体算同一个名字，全角括号也算
+  // 判重键（派生数据）仍宽松：全角括号、大小写都算同一个名字
   assert.equal(nameMatchKey('正泰Ａ'), nameMatchKey('正泰a'));
   assert.equal(nameMatchKey('可乐（大瓶）'), nameMatchKey('可乐(大瓶)'));
 });

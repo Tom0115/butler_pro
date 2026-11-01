@@ -10,10 +10,12 @@ import { boundedTextField, nameField } from '../core/text-field.js';
 
 // 导入列通用卫生统一走 text-field 的 boundedTextField（剥不可见 + trim + 长度护栏；空列 '' 口径不变）
 // 品牌名是名称域，额外开 normalizeName 折叠内部空白，保证与写入口同口径（否则 "正  泰" 绕过名称去重）
-// 编码列与表单同口径（2026-11-01）：半角 ASCII/汉字白名单 + 保留段拒绝，不折全角——
-// 导入是最容易把 Excel 里的全角码带进库的入口，静默改写会让"系统号"与手填码分不清。
-// 但这两条判在**服务层行内**（见 product-import.service.ts），因为导入要保逐行失败：
-// 一行全角码不该让整批导入被 ZodValidationPipe 拒掉。
+// 编码列与表单同口径（2026-11-01）：全角字母数字在 L0 统一转半角，随后按半角 ASCII/汉字
+// 白名单 + 保留段判定（`Ｐ1001` → `P1001` → 保留段拒）；其余越界字符由白名单拒。
+// 这两条判在**服务层行内**（见 product-import.service.ts），因为导入要保逐行失败：
+// 一行脏码不该让整批导入被 ZodValidationPipe 拒掉。
+//
+// 品牌名同理（2026-11-01）：它不经 nameField 而是直接 brand.create，服务层行内先判字符集。
 
 /** 导入行：分类/单位/品牌按名称解析（模板为人工可读的名称而非 id） */
 export const ProductImportRowSchema = z.object({

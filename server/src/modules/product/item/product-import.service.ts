@@ -8,8 +8,6 @@ import {
   PRODUCT_STATUS,
   UNIT_STATUS,
   IDENTIFIER_CHARSET_MESSAGE,
-  NAME_FULLWIDTH_ALNUM_MESSAGE,
-  hasFullwidthAlnum,
   isIdentifierCharset,
   isReservedAutoCode,
   nameMatchKey,
@@ -163,13 +161,10 @@ export class ProductImportService {
         let brandId: bigint | null = null;
         let brandName: string | null = null;
         if (r.brandName.trim()) {
+          // 品牌名与表单同口径（2026-11-01）：`boundedTextField` 带 normalizeName，走的是同一个
+          // toSingleLine → L0（含全角字母数字转半角 + 空白压缩），所以这里不需要再判全角——
+          // 多判一次就会比表单更严，让导入侧拒掉 `Ω` 这类表单能收的名字。
           const name = r.brandName.trim();
-          // 品牌名与表单同口径（2026-11-01）：全角字母数字行级拒——这里不经 nameField，
-          // 不在行内判就会直插 prisma.brand.create 建出 `ＴＣＬ` 品牌，把刚堵上的变体重档口子
-          // 从导入侧重新打开。行级抛错只让这一行失败，不影响同文件其余行。
-          if (hasFullwidthAlnum(name)) {
-            throw new Error(`品牌「${name}」${NAME_FULLWIDTH_ALNUM_MESSAGE}`);
-          }
           let brand = brandByName.get(nameMatchKey(name));
           if (brand == null) {
             const existing = await findMasterDataByName(this.prisma, 'brand', name);

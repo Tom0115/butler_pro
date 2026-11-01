@@ -33,12 +33,28 @@ export function stripInvisible(s: unknown): string {
 
 // ---------------------------------------------------------------------------
 // L0 通用清洗：所有文本字段的第一段，无一例外。
-// 只做三件"不改变用户看得见内容"的事：NFC 合成、剥不可见、两端 trim。
+// 做四件事：NFC 合成、剥不可见、**全角字母数字转半角**、两端 trim。
 // NFC 放最前（2026-11-01）：`é` 的合成式与分解式是同一个字，不合成会让"肉眼一样"的两个值
-// 存成两份、比对不上；NFC 是可逆规范化，不改可见字形，与"折全角"（改字符）本质不同。
+// 存成两份、比对不上；NFC 是可逆规范化，不改可见字形。
+// 全角字母数字转半角（2026-11-01，按用户拍板"从源头掐烂"）：全角 `Ａ`-`Ｚ`/`ａ`-`ｚ`/`０`-`９`
+// 对任何字段都没有正面价值——它们是打字机/终端等宽对齐与老输入法的遗留，今天只来自误触
+// Shift+空格 或从 Word/PDF/旧 ERP 粘贴。于是在唯一入口一次转干净：`ＴＣＬ`→`TCL`、
+// `Ｐ１００１`→`P1001`、`１２Ｖ`→`12V`，名称/编码/规格/别名/备注全部一致。
+// 只转**字母数字**，全角标点（，。：（））与全角空格不动——那些是中文书写习惯，
+// 空格由 L1 压成半角。宽度归一只有这一个实现，别在调用点再写一遍正则。
 // ---------------------------------------------------------------------------
+const FULLWIDTH_ALNUM_RE = /[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g;
+
+export function foldFullwidthAlnum(s: string): string {
+  return s.replace(FULLWIDTH_ALNUM_RE, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
+  );
+}
+
 export function cleanText(raw: unknown): string {
-  return typeof raw === 'string' ? stripInvisible(raw.normalize('NFC')).trim() : '';
+  return typeof raw === 'string'
+    ? foldFullwidthAlnum(stripInvisible(raw.normalize('NFC'))).trim()
+    : '';
 }
 
 // ---------------------------------------------------------------------------
@@ -51,11 +67,11 @@ const SINGLELINE_BREAK_RE = /[\t\n\r\v\f]/g;
 const WHITESPACE_RUN_RE = /\s+/g;
 
 export function toSingleLine(raw: unknown): string {
-  return typeof raw === 'string'
-    ? stripInvisible(raw.normalize('NFC').replace(SINGLELINE_BREAK_RE, ' '))
-        .replace(WHITESPACE_RUN_RE, ' ')
-        .trim()
-    : '';
+  if (typeof raw !== 'string') return '';
+  // 先把换行/制表变空格，再走 L0（NFC + 剥不可见 + 全角字母数字转半角 + trim），最后压空白
+  return cleanText(raw.replace(SINGLELINE_BREAK_RE, ' '))
+    .replace(WHITESPACE_RUN_RE, ' ')
+    .trim();
 }
 
 // 多行（备注等 textarea）：保留 \n（换行在这里是语义），CRLF/CR 统一成 LF，制表变空格，
@@ -64,14 +80,15 @@ const MULTILINE_KEEP_LF_RE =
   /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060\uFEFF]/g;
 
 export function toMultiLine(raw: unknown): string {
-  return typeof raw === 'string'
-    ? raw
-        .normalize('NFC')
-        .replace(/\r\n?/g, '\n')
-        .replace(/[\t\v\f]/g, ' ')
-        .replace(MULTILINE_KEEP_LF_RE, '')
-        .trim()
-    : '';
+  // 不能复用 cleanText：INVISIBLE_RE 含 `\u0000-\u001F`（即 `\n`），走那条路会把正文换行也剥掉。
+  if (typeof raw !== 'string') return '';
+  return foldFullwidthAlnum(
+    raw
+      .normalize('NFC')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\t\v\f]/g, ' ')
+      .replace(MULTILINE_KEEP_LF_RE, ''),
+  ).trim();
 }
 
 // 名称/标识"至少有一个可检索字符"（2026-11-01）：字符集与搜索分词白名单
@@ -106,26 +123,14 @@ export function isIdentifierCharset(s: string): boolean {
   return !IDENTIFIER_ILLEGAL_RE.test(s);
 }
 
-// 名称不接受全角字母数字（2026-11-01）：全角字母是打字机/终端等宽对齐时代的遗留，今天主要
-// 来自误触 Shift+空格 或从 Word/PDF/旧 ERP 导出粘贴，库内实测 0 条。挡住它换来两件事：
-// `ＴＣＬ` 与 `TCL` 不可能再建成两条档案（lower(name) 唯一索引终于覆盖全部变体，连并发建档
-// 那个时间缝也堵上），且用户当场知道打错了，而不是被系统静默改成另一个值（折宽度只留给
-// 派生数据）。全角标点（，。：（））与全角空格照旧允许——前者是中文书写习惯，后者在 L1 压成
-// 半角空格；导入的行内判定与服务层共用同一个函数，避免两处各写一遍正则。
-const FULLWIDTH_ALNUM_RE = /[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/;
-export const NAME_FULLWIDTH_ALNUM_MESSAGE = '名称里的字母和数字请用半角';
-export function hasFullwidthAlnum(s: string): boolean {
-  return FULLWIDTH_ALNUM_RE.test(s);
-}
-
 // 名称归一 = L1 单行形态（2026-11-01 收口到 toSingleLine）：连续空白压成单个半角空格 +
-// trim + 剥不可见。名称的语义在可见字符序列上，空白只承担"分隔"作用——不归一时
+// trim + 剥不可见 + 全角字母数字转半角（在 L0 里，2026-11-01 按用户拍板"从源头掐烂"）。
+// 名称的语义在可见字符序列上，空白只承担"分隔"作用——不归一时
 // 「正        泰」与「正 泰」是两个肉眼相同的名称，唯一索引形同虚设（REQUIREMENTS 5.5 品牌去重）。
 // 保留这个独立名字是因为调用面广（写入口 nameField、比对 nameMatchKey、导入按名解析），
 // 实现只有 toSingleLine 一份，别在这里再写一遍链式 replace。
-// 宽度归一不做（2026-11-01 撤 foldFullwidthAlnum）：名称的字符不替用户改写；但与别的字段
-// 一样，**全角字母数字在 nameField 这一层直接拒**（见 hasFullwidthAlnum），于是「两个档案」
-// 的上游根本进不来——判重时 nameMatchKey 的折宽度只剩兼容存量这一种用途。
+// 宽度变体现在进不来（`ＴＣＬ` 在 L0 就变 `TCL`），`lower(name)` 唯一索引因此覆盖全部形态；
+// `nameMatchKey` 里那次折宽度只对"改规则之前入库的存量"有意义。
 export function normalizeNameText(s: unknown): string {
   return toSingleLine(s);
 }
@@ -156,8 +161,7 @@ export function nameField(label: string, max: number) {
         .string()
         .min(1, `请输入${label}名称`)
         .max(max, `${label}名称最长 ${max} 个字符`)
-        .refine(hasSearchableChar, `${label}名称至少要有一个字母、数字或汉字`)
-        .refine((s) => !hasFullwidthAlnum(s), `${label}${NAME_FULLWIDTH_ALNUM_MESSAGE}`),
+        .refine(hasSearchableChar, `${label}名称至少要有一个字母、数字或汉字`),
     );
 }
 
