@@ -67,7 +67,7 @@ test.describe.serial('前端入参校验通路', () => {
   });
 
   test('v1 前端先拒：toast 是契约原文，不是「页面出现异常」', async ({ page }) => {
-    // 品牌名上限 50（packages/api-contracts/src/master-data/brand.ts 的 nameField('品牌', 50)）
+    // 品牌名上限 50（packages/api-contracts/src/master-data/brand.ts 的 requiredTextField('品牌名称', BRAND_NAME_MAX)）
     const result = await callBrandCreate(page, 'x'.repeat(51));
 
     expect(result.threw).toBe(true);

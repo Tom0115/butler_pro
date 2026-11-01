@@ -35,12 +35,12 @@
 | 件 | 层 | 位置 | 做什么 | 谁用 |
 |---|---|---|---|---|
 | `cleanText` | L0 | `packages/api-contracts/src/core/text-field.ts` | NFC 合成 + 剥不可见 + **全角字母数字转半角** + `trim` | 所有文本的底座（已被 L1 编排进去，一般直接调 L1） |
-| `toSingleLine` | L1 | 同上 | NFC → 换行/制表变空格 → 剥不可见 → **全角字母数字转半角** → 空白压成 1 个 → `trim` | 单行字段、查询关键词、`normalizeNameText` |
+| `toSingleLine` | L1 | 同上 | NFC → 换行/制表变空格 → 剥不可见 → **全角字母数字转半角** → 空白压成 1 个 → `trim` | 单行字段（含名称入库）、查询关键词 |
 | `toMultiLine` | L1 | 同上 | NFC、CRLF/CR→LF、制表变空格、剥其余不可见、**全角字母数字转半角**、`trim`（**不压内部空白、不合并空行**） | 备注等 textarea |
 | `hasSearchableChar` | L2 门 | 同上 | 是否含 Latin/Han/Greek/Cyrillic/数字之一 | `requiredTextField` 默认的可检索性护栏 |
 | `isIdentifierCharset` | L2 门 | 同上 | 半角 ASCII 可打印（**不含空格**）+ 汉字的白名单判定 | 商品编码（表单与导入行内） |
 | `stripInvisible` | L0 内核 | 同上 | 剥控制符与零宽族（保留 ZWJ/ZWNJ） | 只被 L0/L1 调用，**业务代码别直接用** |
-| `normalizeNameText` / `nameMatchKey` | L1 / L3 | 同上 | 前者 = `toSingleLine`；后者再**全角换半角 + 小写** | 名称入库（前者）；按名匹配/联想建/导入解析（后者） |
+| `toCompareKey` | L3 | 同上 | `toSingleLine` 之后再**全角换半角 + 小写**，产出比对用的键 | 按名查重/联想建/导入解析（不落库） |
 | `normalize` | L3 | `server/src/common/utils/search-text.ts` | 全角换半角 + 剥不可见 + **白名单外替换成空格** + 小写 + `trim`（入口先把换行/制表变空格） | 建 `search_text`、查询分词 |
 | `normalizeForDup` | L3 | `server/src/modules/product/item/product-duplicate.ts` | 剥不可见 + 全角换半角（含标点）+ **删掉全部空白** + 小写 | 商品防重（名+规格+品牌）比对 |
 | `foldFullwidth` | L3 工具 | `text-field.ts` | 逐字符全角→半角（含标点，不做 NFKC 兼容替换） | 派生数据；`foldFullwidthAlnum`（L0）是它的"只字母数字"版 |
@@ -60,7 +60,7 @@
 | 标识（身份，唯一） | 商品 `code`；`username` | `codeText`（空白形态统一 + 全角段转半角 → 禁空白 → 字符集 → 至少一个字符 → 保留段）/ `requiredTextField` | 编码：`Ａ－１`→`A-1` 收，`A B`/`!!!`/`Ω1` 拒；用户名走 L1 单行 | 拒（编辑必填） |
 | 可空短文本 | 规格、客户电话/税号/微信、销售行快照名、挂单名 | `nullableTextField(label, max)` | L1 单行（L0 全角转半角 + 换行/制表变空格） | 空 → null |
 | 可空多行 | 各类 `remark` | `nullableTextAreaField(label, max)` | L1 多行（L0 全角转半角、CRLF→LF、制表变空格、剥不可见、`trim`，不压内部空白） | 空 → null |
-| 导入列 | 编码/别名/分类路径/品牌名/规格/单位名 | `boundedTextField(label, max, normalizeName?)` | L1 单行（含 L0 转半角）；`normalizeName=true` 走名称归一；**编码列的白名单+保留段判在服务层行内**（导入要保逐行失败，整批拒会让一行脏值毁掉整个文件） | 允许空串 |
+| 导入列 | 编码/别名/分类路径/品牌名/规格/单位名 | `importColumn(label, max)` | L1 单行（含 L0 转半角，与名称入库同一个函数）；**允许空串**（空=该列没提供）；**编码列的白名单+保留段判在服务层行内**（导入要保逐行失败，整批拒会让一行脏值毁掉整个文件） | 允许空串 |
 | 查询关键词 | 各列表 `keywords` | `searchKeyword(max?)` | L1 单行（L0 转半角 + 换行/制表变空格，**粘贴多列不粘词**） | 空 = 不过滤 |
 | 金额 / 数量 | `salePrice`、`qty` 等 | `moneySchema` / `quantitySchema` | 只认半角数字；全角数字直接拒（**不经 L0**，金额不是文本域） | 按字段定 |
 | 枚举 / 状态 | `status`、`type` 等 | `z.enum` | 只认契约值 | 拒 |
@@ -76,7 +76,7 @@
 | **L0 通用** | 所有文本，无一例外 | NFC 合成 + 剥不可见 + `trim` | `内容\u200B` → `内容`；`e` + U+0301 → `é` |
 | **L1 形态** | 按字段能不能换行 | 单行（`toSingleLine`）：换行/制表→空格，连续空白压成 1 个<br>多行（`toMultiLine`）：保留 `\n`、CRLF→LF、制表→空格、**不压内部空白** | `公牛\n插座` → `公牛 插座`（不粘成一个词） |
 | **L2 角色** | 按字段角色 | 身份：白名单拒 / 名称：L1 + 至少一个可检索字符 / 自由文本：只判长度 / 关键词：L1 | 编码 `ＡＢＣ` **拒**；名称 `!!!` **拒** |
-| **L3 派生** | 服务端生成，单向不回写 | `buildSearchText` 逐词 `normalize` + 拼音；判重键 `nameMatchKey`/`normalizeForDup` 折宽度 | `可乐` → `可乐 kele kl` |
+| **L3 派生** | 服务端生成，单向不回写 | `buildSearchText` 逐词 `normalize` + 拼音；判重键 `toCompareKey`/`normalizeForDup` 折宽度 | `可乐` → `可乐 kele kl` |
 | **L4 输出** | DTO | 裸 `z.string()`，不二次清洗 | 落库什么就吐什么 |
 
 顺序不许换：NFC 最先（先合成再看码点）；L0 剥零宽在 L1 压空白之前（零宽若先变空格会把一个词拆成两个，坑 106）；长度在最后判（按最终值算）。

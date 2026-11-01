@@ -74,15 +74,10 @@ export function isIdentifierCharset(s: string): boolean {
   return !IDENTIFIER_ILLEGAL_RE.test(s);
 }
 
-// 名称归一 = L1 单行。
-export function normalizeNameText(s: unknown): string {
-  return toSingleLine(s);
-}
-
-// 判重键（派生）：折宽度 + 小写，放宽到"肉眼看着一样就算同一个"。
-export function nameMatchKey(s: unknown): string {
+// 派生的比对键（不落库）：全角换半角 + 小写，放宽到"肉眼看着一样就算同一个"。
+export function toCompareKey(s: unknown): string {
   if (!s) return '';
-  return foldFullwidth(normalizeNameText(s)).toLowerCase();
+  return foldFullwidth(toSingleLine(s)).toLowerCase();
 }
 
 // 可空短文本（规格等）：L1 单行 + 长度，空串归一 null。
@@ -128,11 +123,11 @@ export function requiredTextField(
   return base.refine((s) => s === '' || hasSearchableChar(s), `${label}至少要有一个字母、数字或汉字`);
 }
 
-// 导入列等允许空串的列：L1 单行 + 长度；normalizeName 时按名称归一。
-export function boundedTextField(label: string, max: number, normalizeName = false) {
+// 导入列（允许空串：空表示该列没提供）：L1 单行 + 长度。
+export function importColumn(label: string, max: number) {
   return z
     .string()
-    .transform((s) => (normalizeName ? normalizeNameText(s) : toSingleLine(s)))
+    .transform((s) => toSingleLine(s))
     .pipe(z.string().max(max, `${label}最长 ${max} 个字符`));
 }
 

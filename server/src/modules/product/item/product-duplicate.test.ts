@@ -24,7 +24,7 @@ describe('normalizeForDup', () => {
     assert.equal(normalizeForDup(''), '');
   });
 
-  it('剥不可见字符（与 nameField 输入卫生同字符集——存量老数据未清洗，比对侧归一兜底）', () => {
+  it('剥不可见字符（与 requiredTextField 输入卫生同字符集——存量老数据未清洗，比对侧归一兜底）', () => {
     assert.equal(normalizeForDup('可乐\u200B'), normalizeForDup('可乐'));
     assert.equal(normalizeForDup('可\u2060乐\u0000'), '可乐');
     assert.equal(normalizeForDup('\u202E农心\u202C'), '农心');

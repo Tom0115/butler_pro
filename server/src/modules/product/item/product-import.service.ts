@@ -9,7 +9,7 @@ import {
   UNIT_STATUS,
   codeIssue,
   isReservedAutoCode,
-  nameMatchKey,
+  toCompareKey,
   normalizeCodeInput,
 } from '@butler/api-contracts';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -67,11 +67,11 @@ export class ProductImportService {
       this.prisma.unit.findMany({ select: { id: true, name: true, status: true } }),
       this.prisma.brand.findMany({ select: { id: true, name: true, status: true } }),
     ]);
-    // 按名解析一律走 nameMatchKey 归一键（2026-10-25 P2）：存量脏档名（零宽等）
+    // 按名解析一律走 toCompareKey 归一键（2026-10-25 P2）：存量脏档名（零宽等）
     // 与模板脏输入两侧同键归一，导入不再因不可见字符误报"不存在"
-    const unitByName = new Map(units.map((u) => [nameMatchKey(u.name), u]));
+    const unitByName = new Map(units.map((u) => [toCompareKey(u.name), u]));
     // 值统一 MasterDataRow（预载/变体回查/随手建三来源同形），status 供停用拦截
-    const brandByName = new Map<string, MasterDataRow>(brands.map((b) => [nameMatchKey(b.name), b]));
+    const brandByName = new Map<string, MasterDataRow>(brands.map((b) => [toCompareKey(b.name), b]));
 
     // 已有启用商品的防重索引（名称+规格+品牌，强判定口径与建档防重一致）
     const existing = await this.prisma.product.findMany({
@@ -131,7 +131,7 @@ export class ProductImportService {
           let parentId: bigint | null = null;
           for (const seg of segs) {
             const found = categories.find(
-              (c) => nameMatchKey(c.name) === nameMatchKey(seg) && (c.parentId ?? null) === parentId,
+              (c) => toCompareKey(c.name) === toCompareKey(seg) && (c.parentId ?? null) === parentId,
             );
             if (!found) {
               throw new Error(
@@ -144,7 +144,7 @@ export class ProductImportService {
         }
 
         // 2. 解析单位（停用即拦——停用档案不可新建引用）
-        const unit = unitByName.get(nameMatchKey(r.unitName));
+        const unit = unitByName.get(toCompareKey(r.unitName));
         if (!unit) {
           throw new Error(`单位"${r.unitName}"不存在，请先在单位管理中添加`);
         }
@@ -160,15 +160,15 @@ export class ProductImportService {
         let brandId: bigint | null = null;
         let brandName: string | null = null;
         if (r.brandName.trim()) {
-          // 品牌名与表单同口径（2026-11-01）：`boundedTextField` 带 normalizeName，走的是同一个
-          // toSingleLine → L0（含全角字母数字转半角 + 空白压缩），所以这里不需要再判全角——
-          // 多判一次就会比表单更严，让导入侧拒掉 `Ω` 这类表单能收的名字。
+          // 品牌名与表单同口径（2026-11-01）：`importColumn` 走的是同一个 toSingleLine → L0
+          // （含全角字母数字转半角 + 空白压缩），所以这里不需要再判全角——多判一次就会比表单
+          // 更严，让导入侧拒掉 `Ω` 这类表单能收的名字。
           const name = r.brandName.trim();
-          let brand = brandByName.get(nameMatchKey(name));
+          let brand = brandByName.get(toCompareKey(name));
           if (brand == null) {
             const existing = await findMasterDataByName(this.prisma, 'brand', name);
             if (existing) {
-              brandByName.set(nameMatchKey(name), existing);
+              brandByName.set(toCompareKey(name), existing);
               brand = existing;
             } else {
               const created = await guardDb(
@@ -186,7 +186,7 @@ export class ProductImportService {
                   context: 'productImport.brandCreate',
                 },
               );
-              brandByName.set(nameMatchKey(name), created);
+              brandByName.set(toCompareKey(name), created);
               brand = created;
             }
           }

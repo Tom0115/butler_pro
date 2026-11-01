@@ -204,7 +204,7 @@ type EnsureCreateData = { name: string; searchToken: string; creatorId: bigint }
 
 function stubEnsure(opts: {
   queryResults?: EnsureRow[][]; // $queryRaw 每次调用返回：第 1 次=预检，第 2 次=P2002 回读
-  fallbackRows?: EnsureRow[]; // 快路径查不到时 nameMatchKey 兜底比对的候选
+  fallbackRows?: EnsureRow[]; // 快路径查不到时 toCompareKey 兜底比对的候选
   create?: (data: EnsureCreateData) => Promise<{ id: bigint; name: string }>;
   logs?: LogEntry[];
   captured?: { data?: EnsureCreateData; calls: number };

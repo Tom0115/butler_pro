@@ -6,12 +6,12 @@
 // 上的忽略大小写唯一索引是表达式索引 lower(name)（迁移 20261025150000），ILIKE 走不到它，
 // 原"DB 快路径"实际每次全表扫、第二段全量兜底又把同一次扫描做第二遍。改写成
 // lower(name) = lower($1) 后 EXPLAIN 实测 Index Scan using brands_name_lower_key。
-// 兜底段保留：存量脏档名带零宽等不可见字符，lower() 归一不掉，仍需 nameMatchKey 比对。
+// 兜底段保留：存量脏档名带零宽等不可见字符，lower() 归一不掉，仍需 toCompareKey 比对。
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { BRAND_STATUS, ERR, UNIT_STATUS, nameMatchKey } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, UNIT_STATUS, toCompareKey } from '@butler/api-contracts';
 
 // 忽略大小写查到的档案行（brand/unit 同构）
 export type MasterDataRow = { id: bigint; name: string; status: string };
@@ -50,15 +50,15 @@ export async function findMasterDataByName(
   const hits = await db.$queryRaw<MasterDataRow[]>(masterDataNameQuery(model, name, excludeId));
   const fast = hits[0];
   if (fast) return fast;
-  // 兜底段：全量拉候选按 nameMatchKey 归一比对（命中存量脏档名 = 视觉同名行）
+  // 兜底段：全量拉候选按 toCompareKey 归一比对（命中存量脏档名 = 视觉同名行）
   const notSelf = excludeId != null ? { id: { not: excludeId } } : {};
   const select = { id: true, name: true, status: true } as const;
   const rows =
     model === 'brand'
       ? await db.brand.findMany({ where: notSelf, select })
       : await db.unit.findMany({ where: notSelf, select });
-  const key = nameMatchKey(name);
-  return rows.find((r) => nameMatchKey(r.name) === key) ?? null;
+  const key = toCompareKey(name);
+  return rows.find((r) => toCompareKey(r.name) === key) ?? null;
 }
 
 // 档案列表的关键字 where（2026-10-29 单源）：品牌的列表/下拉与单位列表、分类树共用这一份。
@@ -111,8 +111,8 @@ const MASTER_DATA_EXISTS = { brand: ERR.PRODUCT.BRAND_EXISTS, unit: ERR.PRODUCT.
 // 只有真正撞唯一键（guardDb 已把 P2002 翻成同域 EXISTS 业务错 err）时才回查一次，
 // 给出「已存在 / 撞到停用可启用」的精确文案。回查命中快路径索引（既然撞了键，库里必有该行），
 // 不会走全表兜底，也避免「查时有、写时无」的误报。
-// 能删写前兜底的前提：所有写入口名已经 nameField/normalizeNameText 归一，且迁移 12/13 已把存量
-// 档名按同口径重跑——规范化后名相等 ⇔ lower(name) 相等，唯一索引即覆盖 nameMatchKey 口径。
+// 能删写前兜底的前提：所有写入口名已经 requiredTextField/importColumn（L1 单行）归一，且迁移 12/13 已把存量
+// 档名按同口径重跑——规范化后名相等 ⇔ lower(name) 相等，唯一索引即覆盖 toCompareKey 口径。
 // 回查结果同时进 details（reason + existing）：撞停用档与撞启用档是两种处置，靠文案区分不可编程。
 export async function refineNameConflict(
   db: MasterDataDb,

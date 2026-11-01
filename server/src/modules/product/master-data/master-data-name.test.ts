@@ -21,7 +21,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
  * 三个不变量：
  * 1. 名称只进参数位（注入面）——SQL 文本里不得出现用户输入；
  * 2. excludeId 走 AND id <> 参数（编辑排除自身），缺省时不产生悬空片段；
- * 3. 语义：快路径命中即返回；快路径未命中才落到 nameMatchKey 兜底（零宽脏名）；
+ * 3. 语义：快路径命中即返回；快路径未命中才落到 toCompareKey 兜底（零宽脏名）；
  *    重名错误码按域取（brand→BRAND_EXISTS、unit→UNIT_EXISTS），停用项给可行动文案。
  */
 
@@ -104,25 +104,25 @@ describe('findMasterDataByName', () => {
     assert.equal(scanned, false, '快路径命中不得再发兜底全量查询');
   });
 
-  it('快路径未命中：落到 nameMatchKey 兜底（存量零宽脏名仍算同名）', async () => {
+  it('快路径未命中：落到 toCompareKey 兜底（存量零宽脏名仍算同名）', async () => {
     const seen: { notSelf?: unknown } = {};
-    // 库里存的是带零宽空格的 "ch\u200bint"，lower() 归一不掉，只能靠 nameMatchKey 比对
+    // 库里存的是带零宽空格的 "ch\u200bint"，lower() 归一不掉，只能靠 toCompareKey 比对
     const db = stubDb({ raw: [], rows: [{ id: 9n, name: 'ch\u200bint', status: 'enabled' }], seen });
     const row = await findMasterDataByName(db, 'brand', 'chint');
     assert.equal(row?.id, 9n, '零宽变体应被兜底段识别为同名');
     assert.deepEqual(seen.notSelf, {}, '无 excludeId 时兜底查询不带排除条件');
   });
 
-  it('快路径未命中：存量内部多空白名经 nameMatchKey 折叠后也视为同名（2026-10-28）', async () => {
+  it('快路径未命中：存量内部多空白名经 toCompareKey 折叠后也视为同名（2026-10-28）', async () => {
     // 库里存 "正        泰"（迁移前旧数据），输入 "正 泰"——写入口已归一，但旧的脏行
-    // lower() 仍不等，必须靠 nameMatchKey 的空白折叠兜底，否则预检放过、落到唯一索引才炸
+    // lower() 仍不等，必须靠 toCompareKey 的空白折叠兜底，否则预检放过、落到唯一索引才炸
     const db = stubDb({ raw: [], rows: [{ id: 11n, name: '正        泰', status: 'enabled' }] });
     const row = await findMasterDataByName(db, 'brand', '正 泰');
     assert.equal(row?.id, 11n, '内部多空白变体应被兜底段识别为同名');
   });
 
   it('快路径未命中：存量全角字母名经宽度折叠后也视为同名（2026-10-31）', async () => {
-    // 库里是写入前留下的 "ＴＣＬ"，输入 "TCL"——lower() 管不到宽度，靠 nameMatchKey 折半角兜底
+    // 库里是写入前留下的 "ＴＣＬ"，输入 "TCL"——lower() 管不到宽度，靠 toCompareKey 折半角兜底
     const db = stubDb({ raw: [], rows: [{ id: 13n, name: 'ＴＣＬ', status: 'enabled' }] });
     const row = await findMasterDataByName(db, 'brand', 'TCL');
     assert.equal(row?.id, 13n, '全角字母变体应被兜底段识别为同名');

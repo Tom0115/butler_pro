@@ -2,10 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  boundedTextField,
+  importColumn,
   hasSearchableChar,
-  nameMatchKey,
-  normalizeNameText,
+  toCompareKey,
   nullableTextAreaField,
   nullableTextField,
   requiredTextField,
@@ -45,26 +44,26 @@ test('stripInvisible：保留 ZWJ/ZWNJ，仅剥 U+200B 等零宽字符（2026-10
   assert.equal(stripInvisible('a\u200Bb\u200Ec\u200Fd'), 'abcd');
 });
 
-test('normalizeNameText：制表/换行转空格、连续空白折叠、保留 ZWJ/ZWNJ', () => {
-  assert.equal(normalizeNameText(' 正\t泰 '), '正 泰');
-  assert.equal(normalizeNameText('正\n\n泰'), '正 泰');
-  assert.equal(normalizeNameText('正\u3000泰'), '正 泰');
-  assert.equal(normalizeNameText('a\u200Cb'), 'a\u200Cb'); // ZWNJ 保留
-  assert.equal(normalizeNameText('a\u200Db'), 'a\u200Db'); // ZWJ 保留
-  assert.equal(normalizeNameText(undefined), '');
+test('toSingleLine：制表/换行转空格、连续空白折叠、保留 ZWJ/ZWNJ', () => {
+  assert.equal(toSingleLine(' 正\t泰 '), '正 泰');
+  assert.equal(toSingleLine('正\n\n泰'), '正 泰');
+  assert.equal(toSingleLine('正\u3000泰'), '正 泰');
+  assert.equal(toSingleLine('a\u200Cb'), 'a\u200Cb'); // ZWNJ 保留
+  assert.equal(toSingleLine('a\u200Db'), 'a\u200Db'); // ZWJ 保留
+  assert.equal(toSingleLine(undefined), '');
 });
 
-test('nameMatchKey：档案按名匹配归一键——剥不可见 + 折叠空白 + trim + 小写（2026-10-28 加空白折叠）', () => {
-  assert.equal(nameMatchKey(' 农\u200B心 '), nameMatchKey('农心'));
-  assert.equal(nameMatchKey('Chint'), nameMatchKey('chint'));
-  assert.equal(nameMatchKey(null), '');
-  assert.notEqual(nameMatchKey('农心'), nameMatchKey('正泰'));
+test('toCompareKey：档案按名匹配归一键——剥不可见 + 折叠空白 + trim + 小写（2026-10-28 加空白折叠）', () => {
+  assert.equal(toCompareKey(' 农\u200B心 '), toCompareKey('农心'));
+  assert.equal(toCompareKey('Chint'), toCompareKey('chint'));
+  assert.equal(toCompareKey(null), '');
+  assert.notEqual(toCompareKey('农心'), toCompareKey('正泰'));
   // 空白变体归一到同一键（预检/查档与写入口 requiredTextField 同口径）
-  assert.equal(nameMatchKey('正        泰'), nameMatchKey('正 泰'));
-  assert.equal(nameMatchKey('正　泰'), nameMatchKey('正 泰')); // 全角空格 U+3000
-  assert.equal(nameMatchKey('Chint  Electric'), nameMatchKey('chint electric'));
+  assert.equal(toCompareKey('正        泰'), toCompareKey('正 泰'));
+  assert.equal(toCompareKey('正　泰'), toCompareKey('正 泰')); // 全角空格 U+3000
+  assert.equal(toCompareKey('Chint  Electric'), toCompareKey('chint electric'));
   // 单个空格是词形的一部分，不能被删掉
-  assert.notEqual(nameMatchKey('正 泰'), nameMatchKey('正泰'));
+  assert.notEqual(toCompareKey('正 泰'), toCompareKey('正泰'));
 });
 
 test('requiredTextField：名称内部连续空白折叠为单个半角空格（2026-10-28）', () => {
@@ -79,7 +78,7 @@ test('requiredTextField：名称内部连续空白折叠为单个半角空格（
   // 制表/换行先转单个空格再折叠（不再与前后词粘连）；NUL 等其余控制符照删
   assert.equal(brandName.parse('A\x00B\nC\tD'), 'AB C D');
   assert.equal(brandName.parse('正\t泰'), '正 泰');
-  assert.equal(nameMatchKey('正\t泰'), nameMatchKey('正 泰'));
+  assert.equal(toCompareKey('正\t泰'), toCompareKey('正 泰'));
 });
 
 test('searchKeyword：剥不可见 + trim，缺省 undefined，max 可选（2026-10-25 P5）', () => {
@@ -138,12 +137,12 @@ test('requiredTextField：剥不可见 + trim + min/max，文案可定制（2026
   assert.equal(uname.safeParse('x').error?.issues[0].message, '用户名至少 2 位');
 });
 
-test('boundedTextField：允许空串（导入列口径），normalizeName 开关切名称归一（2026-10-28）', () => {
-  assert.equal(boundedTextField('规格', 50).parse('  \u200B500g '), '500g');
-  assert.equal(boundedTextField('规格', 50).parse('   '), '');
-  assert.equal(boundedTextField('品牌名', 50, true).parse(' 正\t泰 '), '正 泰');
+test('importColumn：允许空串（导入列口径），normalizeName 开关切名称归一（2026-10-28）', () => {
+  assert.equal(importColumn('规格', 50).parse('  \u200B500g '), '500g');
+  assert.equal(importColumn('规格', 50).parse('   '), '');
+  assert.equal(importColumn('品牌名', 50).parse(' 正\t泰 '), '正 泰');
   // 非名称列也走 L1 单行（2026-11-01）：制表变空格而不是被删掉，`正\t泰` 不等于 `正泰`
-  assert.equal(boundedTextField('品牌名', 50, false).parse(' 正\t泰 '), '正 泰');
+  assert.equal(importColumn('品牌名', 50).parse(' 正\t泰 '), '正 泰');
 });
 
 test('净化后 trim：剥完露出的首尾空白一并去掉', () => {
@@ -219,7 +218,7 @@ test('幂等：同一个值洗两遍不变（清洗不许"越洗越短"）', () 
   const samples = [' 正  泰 ', 'A\tB\nC', '可乐（大瓶）', 'ＴＣＬ 电视', '  \u200Bx\u200B '];
   for (const s of samples) {
     assert.equal(toSingleLine(toSingleLine(s)), toSingleLine(s), `单行 ${JSON.stringify(s)}`);
-    assert.equal(normalizeNameText(normalizeNameText(s)), normalizeNameText(s), `名称 ${JSON.stringify(s)}`);
+    assert.equal(toSingleLine(toSingleLine(s)), toSingleLine(s), `名称 ${JSON.stringify(s)}`);
   }
 });
 
@@ -268,7 +267,7 @@ test('L0/L1：全角字母数字转半角，全角标点与全角空格不转（
   // 全角标点不动（中文书写习惯）
   assert.equal(toSingleLine('可乐（大瓶）'), '可乐（大瓶）');
   // 名称入库走同一套：全角被转，不再有"两个档案"
-  assert.equal(normalizeNameText('ＴＣＬ 电视'), 'TCL 电视');
+  assert.equal(toSingleLine('ＴＣＬ 电视'), 'TCL 电视');
   assert.equal(brandName.parse('ＴＣＬ'), 'TCL');
   assert.equal(brandName.parse('第１２３号'), '第123号');
   assert.equal(brandName.parse('可乐（大瓶）'), '可乐（大瓶）');
@@ -276,6 +275,6 @@ test('L0/L1：全角字母数字转半角，全角标点与全角空格不转（
   assert.equal(brandName.parse('正　　泰'), '正 泰');
   assert.equal(brandName.parse('正\t泰'), '正 泰');
   // 判重键（派生数据）仍宽松：全角括号、大小写都算同一个名字
-  assert.equal(nameMatchKey('正泰Ａ'), nameMatchKey('正泰a'));
-  assert.equal(nameMatchKey('可乐（大瓶）'), nameMatchKey('可乐(大瓶)'));
+  assert.equal(toCompareKey('正泰Ａ'), toCompareKey('正泰a'));
+  assert.equal(toCompareKey('可乐（大瓶）'), toCompareKey('可乐(大瓶)'));
 });

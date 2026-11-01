@@ -234,7 +234,7 @@
 - 追加（2026-10-31 整组重写）：⑦ `UPDATE ... FROM (VALUES ...) WHERE c.id = v.id` 只按主键匹配时，调用方那句「affected === 期望行数」**证明不了这些行还在同一组**——预检是 SELECT、写入是 UPDATE，中间若有绕过结构锁的直改表把某行挪到别的父级，它照样被重写，于是另一组的序号被这组的 1..n 覆盖出重号，而行数一个不少、断言不报。处置：谓词里补 `AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`（一级传 NULL 也成立），越组写入退化成「少写几行」→ 断言触发 → 整单回滚。真库实测：同级 3 行命中 3、把别组 id 混进来命中 0 行。顺带钉住另一条硬前提：`Prisma.join([])` 会抛 TypeError（不是空语句），空 ids 必须在 helper 里挡掉，否则落 500
 - 追加（2026-10-31 版本语义）：⑧ 位置写不进**行级**乐观锁令牌。原先 `writeSortOrders` 给整组每行 `version + 1`，于是一个人拖一次顺序（名字、归属都没动），另一个人开着的编辑弹窗保存就被拒「已被他人修改」——整组相对顺序的变化推翻了每一行的行级令牌。而它必须涨 version 的理由恰恰是 update 接受 sortOrder：旧弹窗带着过期序号保存会把整组顺序静默写回去。处置是**两处成对改**：`CategoryUpdateSchema = CategorySaveSchema.omit({ sortOrder: true })`（编辑不是位置写入口，`CategorySaveSchema.sortOrder` 只留给新建的初始位置）+ `writeSortOrders` 只写 `sort_order`、不动 `version`；顺序上先落 omit 再落不涨 version（反序会开真丢更新窗口：旧弹窗能写回旧顺序）。语义后果要写进契约注释：`version` 只管身份+命名+归属，位置由结构锁串行、不需要令牌
 - 追加（2026-10-31 序号口径与令牌方向）：⑨ 同一个"服务端替调用方算的值"写成两处就必分叉——新建的缺省序号有上界归一（`> CATEGORY_SORT_ORDER_MAX` 就先把同级压成 1..n），换父落末位却是裸 `(maxSiblingSortOrder(...) ?? 0) + 1`：于是**换父成了唯一能写出契约外序号的路径**。全走公开接口可复现：建一级 A → 建 A 的子类且显式 `sortOrder: 1000000`（契约上界，合法）→ 把另一条一级移到 A 下 → 落库 1000001；而 `CategoryNodeSchema.sortOrder` 有 max，客户端在检测环境逐响应 parse，分类树/商品表单级联会整块报契约漂移（脏值只在"下次同父新建"时被顺手归一）。处置：抽 `nextSiblingSortOrder(tx, rows, parentId)` 给新建与换父共用（内含归一，返回 `{sortOrder, renumbered}`），换父的 `renumbered` 也记进审计。同一轮还收了一条方向性错误：删除入参是 `optionalVersionField()`——"不带版本"等于静默关掉乐观锁，而唯一调用方（UI 删除按钮）本来就带，可选只给测试留了条不必负责的路；改成 `versionField()` 必填（与编辑同口径），e2e helper 的 `version?` 同步收紧。教训：**凡"服务端替调用方算一个值"的口径只许有一份实现**（两处各写一遍 max+1，改一处必漏一处）；**乐观锁令牌不做成可选**——可选性不会更兼容，只会在某个调用点悄悄退化成无防护
-- 追加（2026-10-31 归一字符集）：⑩ 运行时归一与迁移归一**不是同一份规则**，别把迁移 SQL 当口径说明书抄。`20261028000012_normalize_name_whitespace` 的 `translate(...)` 列表里含 `chr(8204)`/`chr(8205)`（ZWNJ/ZWJ），而 `text-field.ts` 的 `normalizeNameText` 刻意**保留** ZWJ/ZWNJ（emoji 组合、波斯/印度文字连接符，剥掉会把 👨‍👩‍👧 拆散）——于是那次迁移把存量名里的 ZWJ/ZWNJ 删了（不可逆），而今天写入的名字会保留它们：新数据两侧一致，"存量已归一"这句话在 ZWJ/ZWNJ 上不成立。同一份列表还漏了 C0（除 `\t\n\v\f\r`）与 C1（0x7F–0x9F）控制符，运行时是覆盖的。处置：**下次再写归一迁移，字符集从 `INVISIBLE_RE` 生成，不许照抄上一份 SQL**；顺带记口径——分类重名的预检（`assertSiblingNameAvailable`）只是提示层，权威是 `(parent_id, lower(name))` 唯一索引，两者码/文案已收敛成 `CATEGORY_NAME_DUPLICATED` 单源（两处各写一遍时，漏改一处只有并发路径才暴露）
+- 追加（2026-10-31 归一字符集）：⑩ 运行时归一与迁移归一**不是同一份规则**，别把迁移 SQL 当口径说明书抄。`20261028000012_normalize_name_whitespace` 的 `translate(...)` 列表里含 `chr(8204)`/`chr(8205)`（ZWNJ/ZWJ），而 `text-field.ts` 的名称归一（当时叫 `normalizeNameText`，今天就是 `toSingleLine`）刻意**保留** ZWJ/ZWNJ（emoji 组合、波斯/印度文字连接符，剥掉会把 👨‍👩‍👧 拆散）——于是那次迁移把存量名里的 ZWJ/ZWNJ 删了（不可逆），而今天写入的名字会保留它们：新数据两侧一致，"存量已归一"这句话在 ZWJ/ZWNJ 上不成立。同一份列表还漏了 C0（除 `\t\n\v\f\r`）与 C1（0x7F–0x9F）控制符，运行时是覆盖的。处置：**下次再写归一迁移，字符集从 `INVISIBLE_RE` 生成，不许照抄上一份 SQL**；顺带记口径——分类重名的预检（`assertSiblingNameAvailable`）只是提示层，权威是 `(parent_id, lower(name))` 唯一索引，两者码/文案已收敛成 `CATEGORY_NAME_DUPLICATED` 单源（两处各写一遍时，漏改一处只有并发路径才暴露）
 - 教训：**"DB 约束保证数据无环"只在约束是原子的前提下成立**——check-then-act 的防环是应用层规则，必须与写入共锁；而"递归渲染一份外部可改成环的树"永远要有上限，UI 崩成白屏比报一行错难归因十倍
 
 **139 naive NTree 的 pattern 传 undefined → 「关闭搜索」只复位数据不复位展开态，树停在过滤结果上（2026-10-30 分类 e2e）**
@@ -567,16 +567,16 @@
 **145 粘贴文本里的换行/制表被"删掉"而不是"换成空格"——多行关键词与规格粘成一个词，搜不到（2026-11-01 文本分层改造）**
 
 - 症状：搜索框里粘贴 Excel 多列（`可乐\nKELE\t插座`）→ 归一成一个词 `可乐kele插座` → 零命中，用户以为系统里没货；规格填 `公牛\n插座` 落库 `公牛插座`，两词粘死后再也按 `插座` 搜不到
-- 根因：`INVISIBLE_RE` 含 `\u0000-\u001F`（即 `\t\n\r`），`stripInvisible` 是**删除**语义；旧代码把 `stripInvisible(s).trim()` 直接当单行归一用在 `searchKeyword`/`nullableTextField` 上 → 分隔符被删而不是变空格。名称类走 `normalizeNameText`（先把控制符替成空格）所以只有非名称字段爆，排查时容易误判成"某些字段特殊"
+- 根因：`INVISIBLE_RE` 含 `\u0000-\u001F`（即 `\t\n\r`），`stripInvisible` 是**删除**语义；旧代码把 `stripInvisible(s).trim()` 直接当单行归一用在 `searchKeyword`/`nullableTextField` 上 → 分隔符被删而不是变空格。名称类走 `toSingleLine`（先把控制符替成空格；2026-11-01 前叫 `normalizeNameText`）所以只有非名称字段爆，排查时容易误判成"某些字段特殊"
 - 处置：拆成两层——L0 `cleanText` 只做 NFC + 剥不可见 + trim；L1 `toSingleLine` **先把 `[\t\n\r\v\f]` 换成空格再剥**（顺序反了就是本坑），`toMultiLine` 保留 `\n`、制表换空格；`search-text.normalize` 入口也先替换控制符（服务层直接调用同样受益）
-- 判据：`packages/api-contracts/src/tests/text-field.test.ts` 的「L1 单行：粘贴进来的换行/制表变空格，不粘词」与「幂等」两组；`boundedTextField('品牌名', 50, false).parse(' 正\t泰 ')` === `'正 泰'`
+- 判据：`packages/api-contracts/src/tests/text-field.test.ts` 的「L1 单行：粘贴进来的换行/制表变空格，不粘词」与「幂等」两组；`importColumn('品牌名', 50).parse(' 正\t泰 ')` === `'正 泰'`
 - 教训：**"删除"和"替换成空格"在分词语境里是两件事**——分隔符必须变空格，否则词边界消失；凡是"先剥后切"的管线都要问一句：剥掉的那个字符原本是不是分隔符
 
 **144 全角能冒充系统保留段、全角内容在搜索归一里被整段丢掉（2026-10-31 商品编码体检）**
 
 - 症状：手填 `Ｐ1001`（全角 P）曾建档成功——它与系统分配的 `P1001` 肉眼无法区分，编码唯一性和"这条是占位号"的自证同时失效（`P１００１` 同理）；名称/编码里带全角字母的行（从 Excel 粘进来很常见）用任何关键词都搜不到，界面上明明有这条商品；同一根因，两处爆炸
 - 根因：`AUTO_CODE_RESERVED_PATTERN = /^P\d+$/i` 只认 ASCII（`\d` 也不匹配全角数字）；而 `search-text.ts` 的 `normalize()` 白名单是 `[^\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]`，全角字母属 `Script=Common`，整段被替换成空格 → `ＡＢＣ开关` 归一成 `开关`，`abc` 这个词从未进过 `search_text`
-- 处置（按位置分工，每条路各只有一处实现）：① 全角字母数字在 **L0 一次转半角**（`foldFullwidthAlnum`，所有文本入口共用，2026-11-01 定稿）——`Ｐ1001` 到判定时已是 `P1001`，于是**撞保留段被拒**（不会被静默建成"系统号"）；② 身份字段白名单仍兜底：`isIdentifierCharset` 只放行半角可打印 ASCII 与汉字，越界（`Ω`/`é`/`①`/`㎏`/全角标点/全角空格）报 `IDENTIFIER_CHARSET_MESSAGE`「只能使用半角字母、数字、符号和汉字」；编码归一只有 `normalizeCodeInput()`、保留段判定只有 `isReservedAutoCode()`，长度与保留段都在归一之后判。③ 派生数据（`search_text`、`nameMatchKey`、`normalizeForDup`）继续折宽度（含标点）：`normalize()` 首个动作是 `foldFullwidth(stripInvisible(raw))`，`nameMatchKey` 是 `foldFullwidth(normalizeNameText(s)).toLowerCase()`——`foldFullwidth` 因此只服务派生数据。④ 名称/自由文本：L0 转半角后**原样存**（只做 trim / 剥不可见 / 空白压缩），全角标点与全角空格不动
+- 处置（按位置分工，每条路各只有一处实现）：① 全角字母数字在 **L0 一次转半角**（`foldFullwidthAlnum`，所有文本入口共用，2026-11-01 定稿）——`Ｐ1001` 到判定时已是 `P1001`，于是**撞保留段被拒**（不会被静默建成"系统号"）；② 身份字段白名单仍兜底：`isIdentifierCharset` 只放行半角可打印 ASCII 与汉字，越界（`Ω`/`é`/`①`/`㎏`/全角标点/全角空格）报 `IDENTIFIER_CHARSET_MESSAGE`「只能使用半角字母、数字、符号和汉字」；编码归一只有 `normalizeCodeInput()`、保留段判定只有 `isReservedAutoCode()`，长度与保留段都在归一之后判。③ 派生数据（`search_text`、`toCompareKey`、`normalizeForDup`）继续折宽度（含标点）：`normalize()` 首个动作是 `foldFullwidth(stripInvisible(raw))`，`toCompareKey` 是 `foldFullwidth(toSingleLine(s)).toLowerCase()`——`foldFullwidth` 因此只服务派生数据。④ 名称/自由文本：L0 转半角后**原样存**（只做 trim / 剥不可见 / 空白压缩），全角标点与全角空格不动
 - 判据：契约单测（`Ｐ1001`/`P１００１`/`Ｐ１００１`/`ｐ1001` 新建被**保留段**拒、编辑放行；`Ａ－１` → `A-1`、`ＡＢＣ` → `ABC`；`A B`/`ABC　开关`/`A\tB` 报「不能包含空格」；`Ω1`/`é1`/`①`/`㎏` 被字符集拒；`!!!`/`...` 报「至少要有一个字母、数字或汉字」；`货架A-01`、`红色款` 通过；零宽剥除；归一幂等；32 个半角通过、33 个报超长）
 - 教训：① **改写只许留在唯一入口，且只改"对任何字段都没有正面价值"的字符**——全角字母数字属于这一列（转干净之后保留段、`lower(name)` 唯一索引、搜索词袋三处才同时靠得住），而全角标点/空格/同形字符仍只能靠白名单拒或原样存，别顺手一起换；② **搜索白名单是"丢字符"不是"报错"**，所以脏字符必须靠"写入侧归一或拒收 + 派生侧随便洗"解决，指望查询侧清洗把内容洗干净就会静默丢东西；③ 同一条规则在写入侧与比对侧**可以不同强度**（写入只归一宽度、比对还折标点并删空白），但必须各自只有一处实现，并在文档里写明哪侧是宽的
 - 残留（已接受，细节见 `docs/conventions/text.md` 第七节）：`ＴＣＬ`/`TCL` 双档已关闭（L0 统一转半角，2026-11-01 定稿；库内实测 0 条）；剩下的只有"早于 2026-11-01 的 NFC 前存量"与"纯符号不可检索"两条；编码侧越界行 2026-11-01 查过为 0（`code !~ E'^[ -~\u4e00-\u9fff]*$'`），无需数据迁移
@@ -644,7 +644,7 @@
 
 **129 品牌/单位/分类编辑无 version（丢失更新）+ 写前 assertNameAvailable 是 check-then-act（2026-10-30 口径）**
 
-- 症状：并发编辑同一品牌/单位时后提交者覆盖前者（丢失更新，无任何报错）；重名报错文案偶发误报（查时存在、写时已被删），且「名字可用」时查重落 nameMatchKey 全表兜底扫一遍
+- 症状：并发编辑同一品牌/单位时后提交者覆盖前者（丢失更新，无任何报错）；重名报错文案偶发误报（查时存在、写时已被删），且「名字可用」时查重落 toCompareKey 全表兜底扫一遍
 - 根因：品牌/单位表没有 version 列，拿秒级 `updated_at` 当乐观锁令牌不可靠（坑 74）；写前 `assertNameAvailable` 属 check-then-act，并发里拦不住任何东西（输的一方仍被 DB 唯一索引拦下），只影响文案，还会白跑一次查询
 - 处置：`brands.version` / `units.version` 整型；改名改 `updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })` 做 CAS，返回空数组再 `findUnique` 区分 `*_NOT_FOUND` / `*_VERSION_CONFLICT`（2026-10-29 起写与返回同一语句；此前是 `updateMany` + 回读，多一次往返且回读窗口会把审计 `after` 记成他人的值；契约 `BrandUpdateSchema.version` / `UnitUpdateSchema.version` 必填，波及 client + e2e 手拼 body）；删 `assertNameAvailable`，改为 `guardDb` 捕获 P2002 后 `refineNameConflict(db,model,label,name,err[,excludeId])` 回查定位文案；分类同口径（`categories.version` + `CategoryUpdateSchema.version` 必填、`CategoryNodeSchema` 带 version 供编辑回传），另加无变化短路——name/parentId/sortOrder 三件都没动则不落库、不写审计，**判据漏掉 sortOrder 会把排序变更当 no-op 静默吞掉**；排序（sort）也必须 `version: { increment: 1 }`——sortOrder 已进"受版本保护"的字段集（update 的判断与写入都含它），排序改它却不涨令牌，等于给"旧快照 + 带 sortOrder 的 update"留了一条把顺序静默改回去的路（2026-10-30 补）；删除也接同一令牌但用 `optionalVersionField()`（带上时「看到即删」、不带退化为无条件删除），且**版本判定排在子级/引用报错之前**——两条同时成立时先告诉用户"这条变了，刷新"，否则他会白清一遍子级；分类因为五个结构写全序列化在同一把 83001 锁内，「比版本→删除」无窗口，所以不做品牌那种 CAS WHERE + 事后 `findUnique` 区分（那是死代码），`count=0` 只可能行本来就不在 → 幂等（2026-10-30 补）
 - 教训：乐观锁用单调 `version` 整数、不用时间串（坑 74）；唯一性 check-then-act 只能当文案优化，正确性永远交给 DB 唯一索引 + guardDb；**有锁的地方别再抄"无锁才需要"的 CAS 事后区分**，照抄会得到永远走不到的分支
@@ -751,7 +751,7 @@
 
 - 症状：品牌/单位查重写着"DB 快路径 + 全表兜底两段式"，实际每次查重都是全表扫两遍；品牌表只有 5 行时看不出，几百行时每次新建/ensure/导入解析都白扫两趟
 - 根因：Prisma 的 `where: { name: { equals: x, mode: 'insensitive' } }` 编译成 `WHERE name ILIKE $1`（`contains` 编译成 `ILIKE ('%' || $1 || '%')`），而 2026-10-25 建的大小写唯一索引是**表达式索引** `lower(name)`——PG 只对能匹配其表达式形态的谓词用该索引，`ILIKE` 不在其中（`EXPLAIN` 实测 Seq Scan；改成 `lower(name) = lower($1)` 才 Index Scan using brands_name_lower_key）。「忽略大小写」在 ORM 层与 DB 层是两套不同机制，名字一样容易被当成一件事
-- 处置：`master-data-name.ts` 快路径改 raw SQL `lower(name) = lower($1)`（`Prisma.raw` 只拼封闭联合取值的表名，名称一律走参数位；`EXPLAIN EXECUTE` 验证参数化不破坏索引命中）；`nameMatchKey` 兜底段保留（存量零宽脏名 `lower()` 归一不掉）
+- 处置：`master-data-name.ts` 快路径改 raw SQL `lower(name) = lower($1)`（`Prisma.raw` 只拼封闭联合取值的表名，名称一律走参数位；`EXPLAIN EXECUTE` 验证参数化不破坏索引命中）；`toCompareKey` 兜底段保留（存量零宽脏名 `lower()` 归一不掉）
 - 判据：写了表达式索引，就必须用**同样形态**的谓词去命中它；验证手段是 `EXPLAIN`，不是"代码看起来在按名查"
 - 教训：ORM 的语义糖与实际 SQL 之间隔着一层编译，性能断言要落到执行计划上
 

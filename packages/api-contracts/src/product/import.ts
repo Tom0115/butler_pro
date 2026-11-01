@@ -1,15 +1,16 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { moneySchema } from '../core/money.js';
-import { boundedTextField, requiredTextField } from '../core/text-field.js';
+import { importColumn, requiredTextField } from '../core/text-field.js';
 
 // ---------------------------------------------------------------------------
 // 商品 Excel 批量导入契约（REQUIREMENTS 3.1，M2 附带）：模板行为人工可读的名称而非 id
 // 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点（本域无查询/保存段）
 // ---------------------------------------------------------------------------
 
-// 导入列通用卫生统一走 text-field 的 boundedTextField（剥不可见 + trim + 长度护栏；空列 '' 口径不变）
-// 品牌名是名称域，额外开 normalizeName 折叠内部空白，保证与写入口同口径（否则 "正  泰" 绕过名称去重）
+// 导入列通用卫生统一走 text-field 的 importColumn（L1 单行：剥不可见 + 空白压缩 + 全角转半角 +
+// 长度护栏；空列 '' 口径不变）。品牌名也在其中——与写入口同一个 toSingleLine，
+// "正  泰" 因此折叠成 "正 泰"，绕不过品牌去重。
 // 编码列与表单同口径（2026-11-01）：全角字母数字在 L0 统一转半角，随后按半角 ASCII/汉字
 // 白名单 + 保留段判定（`Ｐ1001` → `P1001` → 保留段拒）；其余越界字符由白名单拒。
 // 这两条判在**服务层行内**（见 product-import.service.ts），因为导入要保逐行失败：
@@ -22,15 +23,15 @@ import { boundedTextField, requiredTextField } from '../core/text-field.js';
 export const ProductImportRowSchema = z.object({
   // 字符集白名单与保留段**不在这里判**：导入允许逐行失败，判在服务层行内（整批拒会把
   // 一行全角码变成"整个文件导入不了"）。白名单实现仍只有 isIdentifierCharset 一份。
-  code: boundedTextField('编码', 32).default(''),
+  code: importColumn('编码', 32).default(''),
   name: requiredTextField('商品名称', 100),
   /** 逗号或顿号分隔的别名串 */
-  aliases: boundedTextField('别名', 500).default(''),
+  aliases: importColumn('别名', 500).default(''),
   /** 分类路径："食品/饮料/可乐"，/ 分隔最多 5 级；空 = 未分类 */
-  categoryPath: boundedTextField('分类路径', 120).default(''),
-  brandName: boundedTextField('品牌名', 50, true).default(''),
+  categoryPath: importColumn('分类路径', 120).default(''),
+  brandName: importColumn('品牌名', 50).default(''),
   /** 空 = 无规格 */
-  spec: boundedTextField('规格', 50).default(''),
+  spec: importColumn('规格', 50).default(''),
   unitName: requiredTextField('单位名称', 20),
   /** 档案进货价（人工维护的参考价） */
   purchasePrice: moneySchema('进货价须为数字').optional(),

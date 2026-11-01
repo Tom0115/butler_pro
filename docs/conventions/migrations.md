@@ -101,7 +101,7 @@ ALTER TYPE "ProductStatus" ADD VALUE IF NOT EXISTS 'xxx';
 - **角色权限码不写进迁移**：`ROLE_PERMISSIONS` 由 `prisma db seed` 落库（全新库 seed 后
   管理员 19 条 / 店员 10 条，实测）。只有"改已有库里的权限码"这种纠正才写迁移（坑 126）。
 
-- **`20261028000012_normalize_name_whitespace` 的归一表达式是 `text-field.ts` 的落库副本，必须与其 `normalizeNameText` 同口径**：该迁移用 `translate` + `regexp_replace` 折叠名称空白，表达式在同一文件里出现 4 张表 × 3 处（预检 A、预检 B、UPDATE），改一处等于改全部。
+- **`20261028000012_normalize_name_whitespace` 的归一表达式是 `text-field.ts` 的落库副本，必须与其 `normalizeNameText`（2026-11-01 起该口径就是 `toSingleLine`，名字已合并）同口径**：该迁移用 `translate` + `regexp_replace` 折叠名称空白，表达式在同一文件里出现 4 张表 × 3 处（预检 A、预检 B、UPDATE），改一处等于改全部。
   - ⚠️ **已知漂移（2026-10-28 审查）**：该迁移按**修正前**的语义落库——直接删除制表/换行（chr 9/10/11/12/13）与 ZWJ/ZWNJ（chr 8204/8205）；而 `text-field.ts` 现已改为**制表/换行转空格、保留 ZWJ/ZWNJ**。已应用迁移不可回改（第六节红线 1），故存量名字仍是"删除"口径，与新建/比对（"转空格/保留"）分叉——由下一行 `20261028000013` 按新口径重跑修正。
   - **已由 `20261028000013_renormalize_name_whitespace` 按新表达式对存量重跑**（预检空名/重名同 12，`expr` 单一真源）。注意它只能对「现存值」重跑，**无法还原旧迁移已删掉的制表/换行/ZWJ/ZWNJ**（被误并的名字需人工订正，见该迁移头注释不可逆说明）。任何未来的名称归一 SQL 都必须逐字对齐当时的 `normalizeNameText`，否则"输入侧存什么"与"比对侧比什么"再次分叉（视觉同名、判重对不上）。
 

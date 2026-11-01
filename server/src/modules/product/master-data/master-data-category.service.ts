@@ -5,7 +5,7 @@ import {
   ERR,
   LOG_ACTIONS,
   LOG_MODULES,
-  nameMatchKey,
+  toCompareKey,
 } from '@butler/api-contracts';
 import type {
   CategoryIdDto,
@@ -647,13 +647,13 @@ export class MasterDataCategoryService {
   // 码与文案（CATEGORY_NAME_DUPLICATED）。
   // 为什么留着、而不照品牌/单位删掉（那边改成 P2002 后 refineNameConflict 回查）：rows 是结构
   // 锁内本来就要读的全表快照，一次内存比对零额外 SQL，比"写失败再回查一次"更快、文案更早到位。
-  // 它今天**不多拦任何一类情况**：入参已过 nameField（剥不可见 + 折叠空白 + trim），存量名也由
+  // 它今天**不多拦任何一类情况**：入参已过 requiredTextField（L1 单行：剥不可见 + 空白压缩 + trim），存量名也由
   // 迁移 20261028000012 按同口径重跑过，所以"归一后名相等" ⇔ "lower(name) 相等"，唯一索引即
-  // 覆盖 nameMatchKey 的口径（2026-11-01 口径收敛；此前写的理由"存量脏档名带零宽、DB 匹配不上"
+  // 覆盖 toCompareKey 的口径（2026-11-01 口径收敛；此前写的理由"存量脏档名带零宽、DB 匹配不上"
   // 在迁移之后已不成立）。
-  // 可删前的两个前提：① 存量名已归一；② 所有写入口都过 nameField（目前只有本服务，商品导入对
+  // 可删前的两个前提：① 存量名已归一；② 所有写入口都过 requiredTextField（目前只有本服务，商品导入对
   // 未知分类路径是报错、不建档）。删掉不丢正确性，只丢"更快且与 DB 兜底同文案"的提示。
-  // 归一用 nameMatchKey（与全仓"档案按名匹配"同口径）；它与 PG lower() 在土耳其 İ 这类码点上
+  // 归一用 toCompareKey（与全仓"档案按名匹配"同口径）；它与 PG lower() 在土耳其 İ 这类码点上
   // 不完全等价——预检是近似层，两种偏差都无害：预检放过而 DB 拒时，guardDb 给出同一句文案。
   // parentId 为目标父级（null = 一级，查全域）；excludeId 供编辑时排除自身——只改大小写/零宽
   // 形态的改名（"PC" → "pc"）归一后与自己相同，不排除就会自己撞自己。
@@ -663,12 +663,12 @@ export class MasterDataCategoryService {
     parentId: bigint | null,
     excludeId?: bigint,
   ): void {
-    const key = nameMatchKey(name);
+    const key = toCompareKey(name);
     const dup = rows.some(
       (r) =>
         r.parentId === parentId &&
         r.id !== excludeId &&
-        nameMatchKey(r.name) === key,
+        toCompareKey(r.name) === key,
     );
     if (dup) {
       throw new BizException(CATEGORY_NAME_DUPLICATED.code, CATEGORY_NAME_DUPLICATED.message);
