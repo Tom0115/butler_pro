@@ -3,15 +3,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   boundedTextField,
+  hasSearchableChar,
   nameField,
   nameMatchKey,
-  normalizeMultiline,
   normalizeNameText,
   nullableTextAreaField,
   nullableTextField,
   requiredTextField,
   searchKeyword,
   stripInvisible,
+  toMultiLine,
+  toSingleLine,
 } from '../core/text-field.js';
 
 const brandName = nameField('品牌', 50);
@@ -108,13 +110,14 @@ test('净化：制表/换行转空格、NUL 剥除，emoji 与各国文字保留
   assert.equal(brandName.parse('正泰 CHINT'), '正泰 CHINT');
 });
 
-test('长度按 Unicode 码点计（与 PG varchar 一致）：26 个 🐛=52 UTF-16 单元仍过 max 50', () => {
-  const emoji = '🐛'.repeat(26);
-  assert.equal(emoji.length, 52); // UTF-16 单元数
-  assert.equal([...emoji].length, 26); // 码点数
+test('长度按 Unicode 码点计（与 PG varchar 一致）：26 个码点仍过 max 50', () => {
+  const emoji = 'A' + '🐛'.repeat(24);
+  assert.equal(emoji.length, 49); // UTF-16 单元数（🐛 占 2）
+  assert.equal([...emoji].length, 25); // 码点数
   assert.equal(brandName.safeParse(emoji).success, true);
   // 家庭 emoji 是 5 个码点（含 ZWJ），按 5 字符计数但不被拆散
-  assert.equal(brandName.parse('👨\u200D👩\u200D👧'), '👨\u200D👩\u200D👧');
+  const family = '👨\u200D👩\u200D👧';
+  assert.equal(brandName.parse(`家${family}`), `家${family}`);
 });
 
 test('requiredTextField：剥不可见 + trim + min/max，文案可定制（2026-10-28 收口手写副本）', () => {
@@ -140,7 +143,8 @@ test('boundedTextField：允许空串（导入列口径），normalizeName 开�
   assert.equal(boundedTextField('规格', 50).parse('  \u200B500g '), '500g');
   assert.equal(boundedTextField('规格', 50).parse('   '), '');
   assert.equal(boundedTextField('品牌名', 50, true).parse(' 正\t泰 '), '正 泰');
-  assert.equal(boundedTextField('品牌名', 50, false).parse(' 正\t泰 '), '正泰');
+  // 非名称列也走 L1 单行（2026-11-01）：制表变空格而不是被删掉，`正\t泰` 不等于 `正泰`
+  assert.equal(boundedTextField('品牌名', 50, false).parse(' 正\t泰 '), '正 泰');
 });
 
 test('净化后 trim：剥完露出的首尾空白一并去掉', () => {
@@ -167,9 +171,12 @@ test('nullableTextAreaField：保留正文换行（textarea 域），CRLF/CR 统
   assert.equal(remark.parse('第一行\r\n第二行\r第三行'), '第一行\n第二行\n第三行');
 });
 
-test('nullableTextAreaField：其余不可见字符照剥、首尾换行与空白 trim、空→null', () => {
+test('nullableTextAreaField：其余不可见字符照剥、制表变空格、首尾换行与空白 trim、空→null', () => {
   const remark = nullableTextAreaField('备注', 200);
-  assert.equal(remark.parse('\n  内容\u200B\u0000\t仍保留  \n'), '内容仍保留');
+  // 制表变空格（2026-11-01 L1b）：旧版把 \t 当不可见字符删掉，`内容\t仍保留` 会粘成
+  // `内容仍保留`；制表在文本里是分隔符，删了就改写了词边界。
+  assert.equal(remark.parse('\n  内容\u200B\u0000\t仍保留  \n'), '内容 仍保留');
+  assert.equal(remark.parse('a\tb'), 'a b');
   assert.equal(remark.parse('\n\n  \n'), null);
   assert.equal(remark.parse(''), null);
   assert.equal(remark.parse(null), null);
@@ -182,9 +189,53 @@ test('nullableTextAreaField：长度上限按字符计（含换行），超长�
   assert.ok(bad.success === false && bad.error.issues[0].message === '备注最长 10 个字符');
 });
 
-test('normalizeMultiline：非字符串入参归一空串（沿用 stripInvisible 的防 500 语义）', () => {
-  assert.equal(normalizeMultiline(undefined), '');
-  assert.equal(normalizeMultiline(123 as unknown), '');
+test('toMultiLine：非字符串入参归一空串（沿用 stripInvisible 的防 500 语义）', () => {
+  assert.equal(toMultiLine(undefined), '');
+  assert.equal(toMultiLine(123 as unknown), '');
+});
+
+// 粘贴粘词（2026-11-01 修）：stripInvisible 是"删除"语义，单行字段直接吃换行/制表会把
+// 两个词粘成一个——粘贴 Excel 两列关键词（`可乐\nKELE\t插座`）曾变成 `可乐KELE插座`
+// 一条词，splitKeywords 按空白切不开，于是永远搜不到。L1 必须"先变空格再压空白"。
+test('L1 单行：粘贴进来的换行/制表变空格，不粘词（2026-11-01）', () => {
+  assert.equal(toSingleLine('公牛\n插座'), '公牛 插座');
+  assert.equal(toSingleLine('A\tB\r\nC'), 'A B C');
+  assert.equal(nullableTextField('规格', 50).parse('公牛\n插座'), '公牛 插座');
+  assert.equal(requiredTextField('用户名', 50).parse('a\tb'), 'a b');
+  // 关键词是最容易踩的入口：Excel 多列复制
+  assert.equal(searchKeyword().parse('可乐\nKELE\t插座'), '可乐 KELE 插座');
+  // 多行字段只把制表变空格、保留换行
+  assert.equal(toMultiLine('a\tb\nc'), 'a b\nc');
+});
+
+// NFC（2026-11-01）：`é` 的分解式与合成式肉眼一样、字节不同；不合成会存成两份。
+// NFC 是可逆规范化（不改可见字形），与"折全角"（改字符）不是一类东西。
+test('L0 通用：NFC 合成 + 剥不可见 + trim（2026-11-01）', () => {
+  assert.equal(toSingleLine('e\u0301clair'), '\u00e9clair');
+  assert.equal(toSingleLine('  \u200B内容\u200B  '), '内容');
+  assert.equal(toMultiLine('e\u0301'), '\u00e9');
+});
+
+test('幂等：同一个值洗两遍不变（清洗不许"越洗越短"）', () => {
+  const samples = [' 正  泰 ', 'A\tB\nC', '可乐（大瓶）', 'ＴＣＬ 电视', '  \u200Bx\u200B '];
+  for (const s of samples) {
+    assert.equal(toSingleLine(toSingleLine(s)), toSingleLine(s), `单行 ${JSON.stringify(s)}`);
+    assert.equal(normalizeNameText(normalizeNameText(s)), normalizeNameText(s), `名称 ${JSON.stringify(s)}`);
+  }
+});
+
+// 可检索性护栏（2026-11-01）：纯符号/纯 emoji 名能过必填与长度，却进不了搜索词袋
+// （search-text 的白名单只认 Latin/Han/Greek/Cyrillic/数字）→ 建档成功但永远搜不到。
+test('nameField：名称至少要有一个字母、数字或汉字（纯符号/纯 emoji 拒）', () => {
+  for (const bad of ['!!!', '（）', '🐛', '🍺🍺']) {
+    const r = brandName.safeParse(bad);
+    assert.ok(!r.success, `${bad} 应被拒`);
+    assert.equal(r.error.issues[0].message, '品牌名称至少要有一个字母、数字或汉字');
+  }
+  assert.equal(hasSearchableChar('牌'), true);
+  assert.equal(hasSearchableChar('A'), true);
+  assert.equal(hasSearchableChar('Ω'), true); // 希腊字母在词袋白名单里
+  assert.equal(hasSearchableChar('🐛'), false);
 });
 
 // 名称不做宽度归一（2026-11-01 撤销 foldFullwidthAlnum）：静默改用户填的名字要穷举宽度形态

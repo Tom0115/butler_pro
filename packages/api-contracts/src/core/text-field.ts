@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
-// 文本字段卫生工厂（2026-10-24）：全仓输入文本的统一卫生。两条路，别混——
-// ① 自由文本（名称/备注/客户资料）**原样存**，只做"不改变可见内容"的三件事：trim、
-//    剥不可见（粘贴带入、用户看不见也改不了）、连续空白压成单个空格；不折全角、不改大小写。
-// ② 身份字段（编码等）**白名单拒绝**（isIdentifierCharset），越界让用户自己改——
-//    静默改写身份字段要穷举宽度/同形形态，永远不全。派生数据（search_text、判重键）随便洗。
-// 族谱：stripInvisible 内核 + nameField（必填名称域）+ nullableTextField（可空短文本）。
+// 文本字段卫生工厂（2026-10-24，2026-11-01 分层重构）：全仓输入文本的统一卫生。
+// 一条主干 + 三段分支，规则总量固定，加字段只是"挑一条路"：
+//   L0 通用（cleanText）：所有文本无一例外——NFC 合成 + 剥不可见 + 两端 trim。
+//      只做不改变用户看得见内容的事；不折全角、不改大小写、不删内部空白、不转义。
+//   L1 形态：单行（toSingleLine，换行/制表变空格 + 连续空白压成 1 个）
+//          多行（toMultiLine，保留 \n，制表变空格，CRLF→LF）
+//   L2 角色：身份字段白名单拒绝（isIdentifierCharset，不做静默改写）；
+//          名称 = L0 + L1 单行（不再额外改写，判重交给 nameMatchKey）；自由文本只判长度。
+//   派生数据（search_text、判重键）在服务端，随便洗且永不回写。
 // 规则与归类（哪个字段该用哪一个）见 docs/conventions/text.md——先读那页再改这里。
 // ---------------------------------------------------------------------------
 
@@ -26,6 +29,57 @@ const INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E
 // 脏输入归一成空串，业务层按"查不到"处理，比整页 500 更难归因要好。
 export function stripInvisible(s: unknown): string {
   return typeof s === 'string' ? s.replace(INVISIBLE_RE, '') : '';
+}
+
+// ---------------------------------------------------------------------------
+// L0 通用清洗：所有文本字段的第一段，无一例外。
+// 只做三件"不改变用户看得见内容"的事：NFC 合成、剥不可见、两端 trim。
+// NFC 放最前（2026-11-01）：`é` 的合成式与分解式是同一个字，不合成会让"肉眼一样"的两个值
+// 存成两份、比对不上；NFC 是可逆规范化，不改可见字形，与"折全角"（改字符）本质不同。
+// ---------------------------------------------------------------------------
+export function cleanText(raw: unknown): string {
+  return typeof raw === 'string' ? stripInvisible(raw.normalize('NFC')).trim() : '';
+}
+
+// ---------------------------------------------------------------------------
+// L1 形态：只看"这个字段能不能换行"。
+// 单行字段里的换行/制表只可能来自粘贴，语义是"分隔"而不是"换行"——必须先变空格再压空白，
+// 不能像 stripInvisible 那样直接删：删了会把两个词粘成一个（`公牛\n插座` → `公牛插座`，
+// 粘贴 Excel 两列关键词也会粘成 `可乐KELE插座` 一条，永远搜不到）。
+// ---------------------------------------------------------------------------
+const SINGLELINE_BREAK_RE = /[\t\n\r\v\f]/g;
+const WHITESPACE_RUN_RE = /\s+/g;
+
+export function toSingleLine(raw: unknown): string {
+  return typeof raw === 'string'
+    ? stripInvisible(raw.normalize('NFC').replace(SINGLELINE_BREAK_RE, ' '))
+        .replace(WHITESPACE_RUN_RE, ' ')
+        .trim()
+    : '';
+}
+
+// 多行（备注等 textarea）：保留 \n（换行在这里是语义），CRLF/CR 统一成 LF，制表变空格，
+// 其余不可见字符照剥。**不做内部空白压缩、不合并空行**——那是用户排版，改了就是可见变化。
+const MULTILINE_KEEP_LF_RE =
+  /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060\uFEFF]/g;
+
+export function toMultiLine(raw: unknown): string {
+  return typeof raw === 'string'
+    ? raw
+        .normalize('NFC')
+        .replace(/\r\n?/g, '\n')
+        .replace(/[\t\v\f]/g, ' ')
+        .replace(MULTILINE_KEEP_LF_RE, '')
+        .trim()
+    : '';
+}
+
+// 名称/标识"至少有一个可检索字符"（2026-11-01）：字符集与搜索分词白名单
+// （server/src/common/utils/search-text.ts 的 normalize）保持一致——不同步的话会出现
+// "建档成功但任何关键词都搜不到"（纯符号名、纯 emoji 名），这类 bug 用户只觉得系统坏了。
+const SEARCHABLE_CHAR_RE = /[\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]/u;
+export function hasSearchableChar(s: string): boolean {
+  return SEARCHABLE_CHAR_RE.test(s);
 }
 
 // 全角转半角（2026-10-31，2026-11-01 收窄用途）：**只给派生数据用**——搜索归一
@@ -52,26 +106,15 @@ export function isIdentifierCharset(s: string): boolean {
   return !IDENTIFIER_ILLEGAL_RE.test(s);
 }
 
-// 名称内部空白归一（2026-10-28）：把连续空白（半角空格、全角空格 U+3000、不换行空格
-// U+00A0 等 \s 族）折叠为单个半角空格，再 trim 两端。名称的语义在可见字符序列上，
-// 空白只承担"分隔"作用——数量/种类不带语义；不归一时「正        泰」与「正 泰」是两个
-// 肉眼相同的名称，唯一索引形同虚设（REQUIREMENTS 5.5 品牌去重正是要防这个）。
-// 顺序要点：制表/换行/垂直制表/换页先替换为半角空格（若直接删掉会把「正\t泰」粘成
-// 「正泰」，与「正 泰」判成两个名字），再剥其余不可见字符，最后折叠空白；只用于名称类字段
-//（nameField / nameMatchKey），不能用于备注/多行文本（换行在那里有语义）。
+// 名称归一 = L1 单行形态（2026-11-01 收口到 toSingleLine）：连续空白压成单个半角空格 +
+// trim + 剥不可见。名称的语义在可见字符序列上，空白只承担"分隔"作用——不归一时
+// 「正        泰」与「正 泰」是两个肉眼相同的名称，唯一索引形同虚设（REQUIREMENTS 5.5 品牌去重）。
+// 保留这个独立名字是因为调用面广（写入口 nameField、比对 nameMatchKey、导入按名解析），
+// 实现只有 toSingleLine 一份，别在这里再写一遍链式 replace。
 // 宽度归一已撤（2026-11-01，原 foldFullwidthAlnum）：名称原样存，`ＴＣＬ` 与 `TCL` 会建成
 // 两个档案——靠判重时 nameMatchKey 的宽松比 + 品牌合并功能收口，而不是替用户改名字。
-// 只保留"不改变可见内容"的三类：trim、剥不可见、连续空白压成单个空格（用户拍定保留）。
-const WHITESPACE_CONTROL_RE = /[\t\n\r\v\f]/g;
-const WHITESPACE_RUN_RE = /\s+/g;
 export function normalizeNameText(s: unknown): string {
-  return typeof s === 'string'
-    ? s
-        .replace(WHITESPACE_CONTROL_RE, ' ')
-        .replace(INVISIBLE_RE, '')
-        .replace(WHITESPACE_RUN_RE, ' ')
-        .trim()
-    : '';
+  return toSingleLine(s);
 }
 
 // 名称匹配归一键（2026-10-25 P2，2026-10-28 增加空白折叠）：剥不可见 + 折叠内部空白 +
@@ -87,51 +130,52 @@ export function nameMatchKey(s: unknown): string {
   return foldFullwidth(normalizeNameText(s)).toLowerCase();
 }
 
-/** 剥不可见字符 + 内部连续空白折叠为单空格 + trim 后，再按 label/max 校验长度 */
+// 名称域（2026-10-24，2026-11-01 加可检索性护栏）：L1 单行（空白压成单个空格）+ 必填 + 长度，
+// 再要求"至少一个字母/数字/汉字"。最后这条防的是"建档成功但永远搜不到"——纯符号名（`!!!`）
+// 与纯 emoji 名（`🐛`）能过必填与长度，却进不了搜索词袋（词袋白名单见 search-text.ts），
+// 用户只会觉得系统坏了。与搜索白名单共用一套字符集判断（hasSearchableChar）。
 export function nameField(label: string, max: number) {
   return z
     .string()
     .transform((s) => normalizeNameText(s))
-    .pipe(z.string().min(1, `请输入${label}名称`).max(max, `${label}名称最长 ${max} 个字符`));
+    .pipe(
+      z
+        .string()
+        .min(1, `请输入${label}名称`)
+        .max(max, `${label}名称最长 ${max} 个字符`)
+        .refine(hasSearchableChar, `${label}名称至少要有一个字母、数字或汉字`),
+    );
 }
 
-// 可空短文本卫生（规格等「可空 + 非名称」域）：剥不可见字符 + trim + 长度护栏，
-// 剥完为空归一 null。与 nameField 共用 stripInvisible 单源，差别仅在可空与文案；
-// 调用方按差量/全量语义自行包 .default(null) / .optional()
-// 注意：stripInvisible 会连换行/制表一起剥——单行输入（n-input 默认）用本工厂没问题；
-// 备注这类 textarea 多行域必须用下面的 nullableTextAreaField，否则换行被静默抹掉。
+// 可空短文本（规格等「可空 + 非名称」域）：L1 单行 + 长度护栏，剥完为空归一 null。
+// 与 nameField 共用 toSingleLine 单源，差别在可空与文案；调用方按差量/全量语义自行包
+// .default(null) / .optional()。
+// 单行语义（2026-11-01 修正）：粘贴进来的换行/制表现在**变空格**而不是被删掉——
+// `公牛\n插座` 曾变成 `公牛插座`，两个词粘死、搜索与肉眼都不对。
 export function nullableTextField(label: string, max: number) {
   return z
     .string()
-    .transform((s) => stripInvisible(s).trim())
+    .transform((s) => toSingleLine(s))
     .pipe(z.string().max(max, `${label}最长 ${max} 个字符`))
     .transform((s) => s || null)
     .nullable();
 }
 
-// 多行文本保留换行的净化内核：先把 CRLF / 单独 CR 统一成 LF，再剥除「除 LF 外」的
-// 控制符与零宽族（同样保留 ZWJ/ZWNJ；emoji/符号/各国文字照旧保留）。拆开导出便于测试与复用。
-const MULTILINE_INVISIBLE_RE =
-  /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060\uFEFF]/g;
-
-export function normalizeMultiline(s: unknown): string {
-  return typeof s === 'string' ? s.replace(/\r\n?/g, '\n').replace(MULTILINE_INVISIBLE_RE, '') : '';
-}
-
-// 可空多行文本卫生（备注等 textarea 域，2026-10-28）：与 nullableTextField 同构，
-// 唯一差别是保留 \n（换行）——textarea 里用户敲的回车不能被当不可见字符抹掉。
-// trim 只去掉首尾空白/换行，正文内部换行原样保留；空串归一 null。
+// 可空多行文本（备注等 textarea 域，2026-10-28；2026-11-01 换 L1 多行形态）：保留 \n
+// （换行在这里是语义），制表变空格，其余不可见照剥；空串归一 null。
+// 与旧版差别：制表不再被删成空（`a\tb` 曾变 `ab`），且首尾 trim 由 toMultiLine 统一做。
 export function nullableTextAreaField(label: string, max: number) {
   return z
     .string()
-    .transform((s) => normalizeMultiline(s).trim())
+    .transform((s) => toMultiLine(s))
     .pipe(z.string().max(max, `${label}最长 ${max} 个字符`))
     .transform((s) => s || null)
     .nullable();
 }
 
-// 必填单行非名称域（编码/用户名/别名等）：剥不可见 + trim + 长度护栏；不做空白折叠，
-// 因为这类域空白不承载语义（区别于 nameField 的名称归一）。opts 复用各域既有文案。
+// 必填单行非名称域（用户名/别名等）：L1 单行 + 长度护栏。与 nullableTextField 同一 L1 内核，
+// 只是必填、且带可选 min/max 文案覆盖。登录与建档用的是同一个工厂（auth.ts / system.ts），
+// 所以"写入怎么洗、登录怎么洗"天然对称，不会出现存进去能改、输回去登不上。
 export function requiredTextField(
   label: string,
   max: number,
@@ -140,7 +184,7 @@ export function requiredTextField(
   const min = opts?.min ?? 1;
   return z
     .string()
-    .transform((s) => stripInvisible(s).trim())
+    .transform((s) => toSingleLine(s))
     .pipe(
       z
         .string()
@@ -149,22 +193,24 @@ export function requiredTextField(
     );
 }
 
-// 可空单行文本列（导入列等：允许空串 ''，语义由调用方决定）：剥不可见 + trim + 长度护栏。
-// normalizeName=true 时改用 normalizeNameText（导入品牌名等名称域，保证与写入口同口径，
+// 可空单行文本列（导入列等：允许空串 ''，语义由调用方决定）：L1 单行 + 长度护栏。
+// normalizeName=true 时走名称归一（导入品牌名等名称域，保证与写入口同口径，
 // 否则 "正  泰" 会绕过名称去重入库）。
 export function boundedTextField(label: string, max: number, normalizeName = false) {
   return z
     .string()
-    .transform((s) => (normalizeName ? normalizeNameText(s) : stripInvisible(s).trim()))
+    .transform((s) => (normalizeName ? normalizeNameText(s) : toSingleLine(s)))
     .pipe(z.string().max(max, `${label}最长 ${max} 个字符`));
 }
 
-// 查询关键词卫生（2026-10-25 P5）：剥不可见 + trim，空串语义不变（falsy = 不过滤，
+// 查询关键词（2026-10-25 P5；2026-11-01 修为 L1 单行）：空串语义不变（falsy = 不过滤，
 // 服务端各消费点核实过）；max 缺省不设限（保持各入参原上限语义，brand/unit/category 的
 // 100 在调用处传）。分词族消费端（splitKeywords）本就免疫，此处统一双保险。
+// 必须走 L1 而不是"剥不可见"：粘贴 Excel 两列关键词（`可乐\nKELE\t插座`）曾被剥成
+// `可乐KELE插座` 一条词，永远搜不到。
 // 超长必须带中文文案（2026-10-26）：裸 max 会吐 zod 英文原文，而它经
 // ZodValidationPipe 原样进用户可见 message，前端 defineApi 也直接 toast 它
 export function searchKeyword(max?: number) {
-  const base = z.string().transform((s) => stripInvisible(s).trim());
+  const base = z.string().transform((s) => toSingleLine(s));
   return (max != null ? base.pipe(z.string().max(max, `关键字最长 ${max} 个字符`)) : base).optional();
 }

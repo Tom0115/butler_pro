@@ -21,7 +21,10 @@ import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
 // 折叠后 `ＡＢＣ` 就是 `abc`，与手输的查询同形。
 // 口径（清洗三兄弟怎么分工、编码为何保符号）见 docs/conventions/text.md。
 function normalize(raw: string): string {
-  return foldFullwidth(stripInvisible(raw))
+  // 换行/制表先变空格再剥不可见（2026-11-01）：stripInvisible 是"删除"语义，直接吃
+  // `可乐\nKELE` 会粘成 `可乐kele` 一条词；这里要的是词边界。服务层也可能被直接调用
+  // （不经契约工厂），所以这一层自己兜住，不依赖上游洗过。
+  return foldFullwidth(stripInvisible(raw.replace(/[\t\n\r\v\f]/g, ' ')))
     .replace(/[^\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]+/gu, ' ')
     .toLowerCase()
     .trim();
