@@ -194,8 +194,8 @@ export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 export const SaleHoldItemSchema = z.object({
   productId: nullableIdField().default(null),
   name: nullableTextField('名称', 100).default(null),
-  code: z.string().max(32).nullable().default(null),
-  brand: z.string().max(50).nullable().default(null),
+  code: nullableTextField('编码', 32).default(null),
+  brand: nullableTextField('品牌', 50).default(null),
   spec: nullableTextField('规格', 50).default(null),
   unit: nullableTextField('单位', 20).default(null),
   /** 档案售价快照（折扣基准），null = 未定 */
