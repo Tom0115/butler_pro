@@ -9,8 +9,11 @@ export interface DbGuardMap {
   unique?: { code: ErrorCode; message: string };
   // 记录不存在/被并发删除（P2025）→ 映射为业务错误
   notFound?: { code: ErrorCode; message: string };
-  // 外键约束冲突（P2003，如"有子分类/被商品引用仍要删除"）→ 映射为业务错误
+  // 外键约束冲突（P2003，如"有子分类/被商品引用仍要删除"）→ 映射为业务错误；按列区分时用 fkByField
   fk?: { code: ErrorCode; message: string };
+  // 外键冲突按列细分的映射（拿不到匹配项时回落到 fk）：P2003 的 meta.field_name 是约束名
+  // （如 products_category_id_fkey），调用方按语义（含 category/unit/brand）分支，别写死整名
+  fkByField?: (fieldName: string) => { code: ErrorCode; message: string } | undefined;
   // 并发写冲突（P2034 死锁/序列化失败，raw 侧 P2010）默认映射“请稍后重试”，调用方需要更具体文案时覆盖
   writeConflict?: { code: ErrorCode; message: string };
   // 操作上下文标签，进 warn 日志定位调用方（如 'brandUpdate'）
@@ -33,9 +36,12 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
       logger.warn(`${tag}记录不存在: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(on.notFound.code, on.notFound.message);
     }
-    if (on.fk && isPrismaKnownError(e, PRISMA_CODES.FK)) {
-      logger.warn(`${tag}外键约束: ${e instanceof Error ? e.message : String(e)}`);
-      throw new BizException(on.fk.code, on.fk.message);
+    if ((on.fk || on.fkByField) && isPrismaKnownError(e, PRISMA_CODES.FK)) {
+      const field = fkFieldName(e);
+      logger.warn(`${tag}外键约束(${field || '未知列'}): ${e instanceof Error ? e.message : String(e)}`);
+      const mapped = on.fkByField?.(field) ?? on.fk;
+      if (mapped) throw new BizException(mapped.code, mapped.message);
+      throw e;
     }
     // 并发写冲突（死锁/序列化失败）：不是客户端错误，是「重试即可」的瞬时冲突；此前不认这两个码 → 落到全局过滤器末路，用户看到 500「系统繁忙」且日志里只有 P2034/P2010，运维无法判断是死锁还是库挂了
     if (isConcurrencyConflict(e)) {
@@ -59,4 +65,16 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
     throw e;
   }
   return result;
+}
+
+// P2003 的约束名（取不到返回空串）。两种形态都要认：
+// ① 经典 driver：meta.field_name（约束名或列名）；② Prisma 7 + driver adapter：meta.driverAdapterError.cause.constraint.index，如 products_category_id_fkey
+function fkFieldName(e: unknown): string {
+  const meta = (e as { meta?: Record<string, unknown> }).meta;
+  if (!meta) return '';
+  if (typeof meta.field_name === 'string') return meta.field_name;
+  const cause = (meta.driverAdapterError as { cause?: { constraint?: { index?: unknown } } } | undefined)
+    ?.cause;
+  const index = cause?.constraint?.index;
+  return typeof index === 'string' ? index : '';
 }

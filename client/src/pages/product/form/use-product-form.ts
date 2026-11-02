@@ -16,7 +16,7 @@ export interface ProductFormValues {
   spec: string;
   unitId: number | null;
   salePrice: string;
-  /** 档案进货价（采购参考价）；仅 product.cost 角色可见可编 */
+  /** 档案进货价（采购参考价）；全员可见可编（2026-11-02 起无权限码） */
   purchasePrice: string;
   minStock: string;
   maxStock: string;

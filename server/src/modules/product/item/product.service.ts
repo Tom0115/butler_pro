@@ -10,6 +10,7 @@ import { dupKeyOf, type DuplicateCheckOutcome } from './product-duplicate.js';
 import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
 import {
   DUPLICATE_MESSAGES,
+  PRODUCT_FK_GUARD,
   ProductInsertService,
   duplicateHitsForLog,
   gateDuplicate,
@@ -37,9 +38,8 @@ export class ProductService {
   // ---------------- 建档 ----------------
 
   async create(dto: ProductCreateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
-    // unit/category 先行校验：给出比 FK 兜底更精准的字段级报错
+    // 单位先行校验：它多判「已停用」，FK 只能兜「不存在」；分类/品牌的存在性不预检（FK + guardDb 按约束名报字段，2026-11-02）
     await this.assertUnitExists(dto.unitId);
-    if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
     // 编码留空即自动（5.4）：计数器原子取号产出 P+顺序号，取号在业务事务之外（否则锁持有到 commit、并发建档串行化），代价是允许跳号。已无「撞号重跑整笔事务」：P+数字是保留段、手填被契约拒，剩下的 CODE_EXISTS 只来自绕过契约写库的脏数据，重试只会白烧号，直接报错更诚实。
     const assignCode = dto.code == null;
@@ -124,7 +124,7 @@ export class ProductService {
     // 差量语义：undefined = 不改动，显式 null/[] = 清空；先把 dto 与库内现值合并成全量终态，再走 toProductData（与手工建档/导入同一映射），searchText 随终态重建
     const brandIdFinal =
       dto.brandId !== undefined ? dto.brandId : before.brandId != null ? Number(before.brandId) : null;
-    // 品牌/单位引用只拦「换绑到停用档案」（沿用原值放行），分类无启停态仅校存在性；品牌名不再事务外预读——换绑时在事务内 FOR SHARE 读一次，同一名字既做引用校验又做编辑查重，消除「事务外查快照 + 事务内再查」的双读窗口
+    // 品牌/单位引用只拦「换绑到停用档案」（沿用原值放行）；分类无启停态，存在性交给 FK（下面的 fkByField 分档报字段）
     const unitChanged = BigInt(dto.unitId) !== before.unitId;
     await this.assertUnitExists(dto.unitId, !unitChanged);
     // 单位是库存度量衡：有库存或流水的商品换单位 = 存量数量语义静默漂移，拦截；要换请先清零库存走调整，或新建商品
@@ -140,7 +140,6 @@ export class ProductService {
         );
       }
     }
-    if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
     // 合并终态（dto 覆盖非 undefined 项，其余取库内现值；类型还原：bigint→number、Decimal→string、逗号串→别名数组）——差量契约下 toProductData 必须吃终态而非 dto
     const aliasesFinal = dto.aliases !== undefined ? dto.aliases : splitAliasColumn(before.aliases);
@@ -247,7 +246,7 @@ export class ProductService {
       {
         unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '商品编码已存在' },
         // 不再映射 notFound（P2025）：写语句改成 updateManyAndReturn 后「行不存在」不抛错而是返回空数组，二义已在上面的回查里分派成 NOT_FOUND / VERSION_CONFLICT
-        fk: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试' },
+        ...PRODUCT_FK_GUARD,
       },
     );
 
@@ -261,7 +260,7 @@ export class ProductService {
       detail: {
         // confirmed=true 且真的命中了 = 编辑防重弹窗确认后放行（3.1 要求留痕）；没命中就不写这个键，免得审计里出现「确认了什么也不知道」的假痕
         ...(duplicateHit ? { duplicateConfirmed: true, ...duplicateHitsForLog(duplicateOutcome) } : {}),
-        // 全字段审计：此前只记 code/name/salePrice/status，改规格/别名/分类/单位/品牌/库存上下限/备注在日志里完全无痕——历史单据行快照对不上却查不出何时改的；purchasePrice 不进这里，进货价是字段级权限字段（铁律 12），其变更由 recordPriceHistory 单独落价格历史，避免成本价漏进通用审计的读侧
+        // 全字段审计：此前只记 code/name/salePrice/status，改规格/别名/分类/单位/品牌/库存上下限/备注在日志里完全无痕——历史单据行快照对不上却查不出何时改的；purchasePrice 不进这里，进货价（成本价）的变更由 recordPriceHistory 单独落价格历史，避免成本价漏进通用审计的读侧（2026-11-02 权限码删除后不再是「字段级权限」，只是「成本改动单独成史」）
         before: {
           code: before.code,
           name: before.name,
@@ -427,17 +426,6 @@ export class ProductService {
     if (unit.status === UNIT_STATUS.DISABLED && !retained) {
       // 文案单源（2026-10-26）：与品牌停用/导入行级反馈同一份 disabledMessage
       throw new BizException(ERR.PRODUCT.UNIT_DISABLED, disabledMessage('单位', unit.name));
-    }
-  }
-
-  // categoryId 存在性校验：拦截"分类刚被删除、表单仍持旧 id"的提交（未分类 = null 不校验）
-  private async assertCategoryExists(categoryId: number): Promise<void> {
-    const category = await this.prisma.category.findUnique({
-      where: { id: BigInt(categoryId) },
-      select: { id: true },
-    });
-    if (!category) {
-      throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '所选分类不存在或已被删除，请重新选择');
     }
   }
 

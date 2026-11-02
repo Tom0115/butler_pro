@@ -3,7 +3,7 @@ import { BRAND_STATUS, ERR } from '@butler/api-contracts';
 import type { ProductStatus } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../../common/prisma/guard-db.js';
+import { guardDb, type DbGuardMap } from '../../../common/prisma/guard-db.js';
 import { dec } from '../../../common/utils/money.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
@@ -114,6 +114,28 @@ export async function lockProductBrand(
   return brand.name;
 }
 
+// 商品写语句的外键兜底（建档与编辑共用一份，避免两处各写一套分档文案，改文案漏一处就成了"两个分类报错"）：
+// P2003 的约束名里带 category / brand / unit 就报对应「不存在或已被删除」，其余列回落通用文案。
+// 单位仍保留服务层预检——它多判「已停用」，FK 管不了；分类是纯存在性判断，预检已删（2026-11-02）。
+export const PRODUCT_FK_GUARD = {
+  fkByField: (field: string) => {
+    if (field.includes('category')) {
+      return { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '所选分类不存在或已被删除，请重新选择' };
+    }
+    if (field.includes('brand')) {
+      return { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '所选品牌不存在或已被删除，请重新选择' };
+    }
+    if (field.includes('unit')) {
+      return { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位不存在或已被删除，请重新选择' };
+    }
+    return undefined;
+  },
+  fk: {
+    code: ERR.PRODUCT.UNIT_NOT_FOUND,
+    message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试',
+  },
+} satisfies Pick<DbGuardMap, 'fk' | 'fkByField'>;
+
 @Injectable()
 export class ProductInsertService {
   constructor(private readonly inventory: InventoryService) {}
@@ -166,10 +188,7 @@ export class ProductInsertService {
         }),
       {
         unique: { code: ERR.PRODUCT.CODE_EXISTS, message: `商品编码"${input.code}"已存在` },
-        fk: {
-          code: ERR.PRODUCT.UNIT_NOT_FOUND,
-          message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试',
-        },
+        ...PRODUCT_FK_GUARD,
       },
     );
 

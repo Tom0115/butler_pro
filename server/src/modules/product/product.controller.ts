@@ -110,7 +110,7 @@ export class ProductController {
     return this.batch.batchDelete(dto, operator, req.ip ?? '');
   }
 
-  // 单品快速改价（列表行内）：进货价的 cost 权限在 service 层字段级校验（铁律 12）
+  // 单品快速改价（列表行内）：售价/进货价的下界由契约 moneySchema 守（≥0），服务端只做价格历史与 CAS
 
   @Post('update-price')
   updatePrice(

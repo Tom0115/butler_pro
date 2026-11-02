@@ -198,18 +198,40 @@ export class InventoryService {
     return result;
   }
 
-  // 期初入库：商品建档时随建档事务一次性写入
+  // 期初入库：商品建档时随建档事务一次性写入（2026-11-02 快路径）。
+  // 建档的商品是同一事务里刚 INSERT 出来的——库存行不可能存在、也没有任何并发读者，所以不必走
+  // changeStock 的「占位 → FOR UPDATE 读 → 内存算 → 回写」四步：一条原子 upsert 让数据库自己
+  // 算出 after_qty（A1 恒等式仍成立：值在 SQL 里算，不落应用内存），再写一条流水。4 次往返 → 2 次。
+  // 仅限建档用（新商品、无并发）；已有商品的一切变动仍走 changeStock / changeStockBatch。
   async initStock(
     tx: Tx,
     args: { productId: number; qty: DecInput; operatorId?: number | null },
   ): Promise<void> {
     if (dec(args.qty).isZero()) return;
-    await this.changeStock(tx, {
-      productId: args.productId,
-      changeQty: args.qty,
-      bizType: INVENTORY_BIZ_TYPES.INIT,
-      operatorId: args.operatorId ?? null,
-      remark: '期初',
+    const changeQty = qtyText(args.qty);
+    // ON CONFLICT 分支处理「重放」（正常不会命中，撞上时按净额累加而不是覆盖）
+    const rows = await tx.$queryRaw<Array<{ qty: string }>>`
+      INSERT INTO inventories (product_id, qty, updated_at)
+      VALUES (${BigInt(args.productId)}::bigint, ${changeQty}::numeric, now())
+      ON CONFLICT (product_id) DO UPDATE
+        SET qty = inventories.qty + EXCLUDED.qty, updated_at = now()
+      RETURNING qty::text AS qty
+    `;
+    const afterQty = rows[0]?.qty;
+    if (afterQty == null) {
+      // upsert 之后不可能为空；显式失败而不是静默用 0 继续（否则 after_qty 透支台账）
+      throw new Error(`期初入库未返回库存行（product_id=${args.productId}）`);
+    }
+    await tx.inventoryRecord.create({
+      data: {
+        productId: BigInt(args.productId),
+        changeQty,
+        afterQty,
+        bizType: INVENTORY_BIZ_TYPES.INIT,
+        bizId: null,
+        operatorId: args.operatorId != null ? BigInt(args.operatorId) : null,
+        remark: '期初',
+      },
     });
   }
 

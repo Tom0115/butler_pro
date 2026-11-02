@@ -33,7 +33,7 @@ export interface ReturnLine extends ProRow {
   listPrice?: string | null;
   /** 折扣率（默认 100 = 无折扣） */
   discountRate: number;
-  /** 进货价快照（product.cost 可见，选品时捕获——单价参考"进货价"行数据源） */
+  /** 进货价快照（选品时捕获，可能为 null——单价参考"进货价"行数据源） */
   purchasePrice?: string | null;
   qty: string | null;
   /** 折后退回单价（= 单价 × 折扣率，最终退回口径，可改） */

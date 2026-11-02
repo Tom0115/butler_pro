@@ -376,7 +376,7 @@ export const productContracts = {
     body: ProductBatchIdsSchema,
     response: ProductBatchDeleteResultSchema,
   }),
-  // 单品快速改价（列表行内）：进货价的 cost 权限在 service 层字段级校验（铁律 12）
+  // 单品快速改价（列表行内）：售价/进货价下界 0（负价非法），与建档/编辑表单同口径
   productUpdatePrice: defineEndpoint('POST', '/product/update-price', {
     body: ProductUpdatePriceSchema,
     response: ProductDtoSchema,
