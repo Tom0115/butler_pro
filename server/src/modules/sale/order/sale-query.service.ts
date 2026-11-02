@@ -17,17 +17,12 @@ import {
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto } from './sale-dto.js';
 
-/**
- * 销售查询侧（2026-10-24 从 sale.service 拆出，纯读零事务）：列表（全文检索两段式
- * 反查）、详情、开单人选项、最近成交价、开票清单文本。写路径（开单/编辑冲正/作废/
- * 开票标记/打印回写）仍在 SaleService——读写分离后主 service 专注事务编排。
- */
+// 销售查询侧（纯读零事务）：列表（全文检索两段式反查）、详情、开单人选项、最近成交价、开票清单文本；写路径（开单/编辑冲正/作废/开票标记/打印回写）仍在 SaleService——读写分离后主 service 专注事务编排。
 @Injectable()
 export class SaleQueryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // 筛选项由列表/明细汇总共用（hideCancelled 仅在未显式筛状态时生效；明细汇总的
-  // 契约继承 ListQuery 仅去分页，开票筛选同样可用）
+  // 筛选项由列表/明细汇总共用（hideCancelled 仅在未显式筛状态时生效；明细汇总的契约继承 ListQuery 仅去分页，开票筛选同样可用）
   private listWhere(query: SalesListQuery) {
     // 销售日期窗口（saleDate 是 @db.Date 纯日期列 → dateColumnWindow 闭区间）
     const saleDateRange = dateColumnWindow(query.dateFrom, query.dateTo);
@@ -50,10 +45,7 @@ export class SaleQueryService {
 
   async list(query: SalesListQuery) {
     const base = this.listWhere(query);
-    // 全文检索（2026-11-01 两阶段，与商品/库存/退货同一口径）：先按"段"精确匹配——`k-1`
-    // 只认 `%k-1%`/`%k1%`，不拆成 k 和 1；精确阶段零命中才退回空格分词多词 AND 的老口径
-    // （保召回）。每段/每词命中 = 单头（单号/客户名）OR 明细（行级/档案 searchText），
-    // 同单全段满足、跨段可跨行（"客户名 商品"交叉检索自然成立）。
+    // 全文检索（两阶段，与商品/库存/退货同一口径）：先按「段」精确匹配——`k-1` 只认 `%k-1%`/`%k1%`，不拆成 k 和 1；精确阶段零命中才退回空格分词多词 AND 的老口径（保召回）；每段/每词命中 = 单头（单号/客户名）OR 明细（行级/档案 searchText），同单全段满足、跨段可跨行（「客户名 商品」交叉检索自然成立）。
     const keyword = query.keyword?.trim() ?? '';
     if (!keyword) return this.fetchPage(base, query, []);
     const plan = planKeyword(keyword);
@@ -82,8 +74,7 @@ export class SaleQueryService {
           const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
           const headerArm: Prisma.SalesOrderWhereInput = {
             OR: [
-              // 单元已归一（小写），单头字段存原大小写（XS…）——contains 必须 insensitive
-              // （坑 55 同族：形态归一后的跨形态比较要显式声明）
+              // 单元已归一（小写），单头字段存原大小写（XS…）——contains 必须 insensitive（形态归一后的跨形态比较要显式声明）
               { orderNo: { contains: unit.raw, mode: 'insensitive' } },
               { customer: { name: { contains: unit.raw, mode: 'insensitive' } } },
             ],
@@ -105,8 +96,7 @@ export class SaleQueryService {
         take: query.pageSize,
       }),
       this.prisma.salesOrder.count({ where }),
-      // 合计（当前筛选全量，非当前页）：应收 + 优惠一次聚合；折前 ≡ 应收 + 优惠
-      // 恒等式冗余不单列；单数即 total——对账结论区自含，不依赖分页器元数据
+      // 合计（当前筛选全量，非当前页）：应收 + 优惠一次聚合；折前 ≡ 应收 + 优惠 恒等式冗余不单列；单数即 total——对账结论区自含，不依赖分页器元数据
       this.prisma.salesOrder.aggregate({ _sum: { totalAmount: true, discountAmount: true }, where }),
     ]);
     return {
@@ -120,11 +110,7 @@ export class SaleQueryService {
     };
   }
 
-  /** 商品关键词反查（两段式第一段）：单段语义 UNION(行级支, 档案支)——每支单字段 LIKE
-   *  才能吃 trgm GIN（基准实测 100 万行窄词 8ms vs Prisma items.some 跨表 OR ~142ms 废索引）。
-   *  unit 是精确阶段的一段（raw/compact 两形态）或回退阶段的一个词，两种形态都在同一列上
-   *  LIKE（phraseMatchSql）；行级支查条目表自己的 search_text 快照，品牌支只挂在档案侧。
-   *  返回 null = 命中单过多（IN 列表失真），调用方降级。 */
+  // 商品关键词反查（两段式第一段）：单段语义 UNION(行级支, 档案支)——每支单字段 LIKE 才能吃 trgm GIN（基准实测 100 万行窄词 8ms vs Prisma items.some 跨表 OR ~142ms 废索引）；unit 是精确阶段的一段（raw/compact 两形态）或回退阶段的一个词，两种形态都在同一列上 LIKE（phraseMatchSql）；行级支查条目表自己的 search_text 快照，品牌支只挂在档案侧；返回 null = 命中单过多（IN 列表失真），调用方降级。
   private async productOrderIds(unit: KeywordUnit, brandIds: bigint[]): Promise<bigint[] | null> {
     const TOO_MANY = 20000;
     const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(

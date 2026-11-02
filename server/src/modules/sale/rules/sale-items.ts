@@ -1,6 +1,4 @@
-// 销售明细行纯计算（2026-10-24 从 sale.service 拆出）：
-// itemCreateData 合一 create/update 两处逐字重复的明细落库映射；
-// computeSaleTotals 是单头合计（价税口径）。
+// 销售明细行纯计算：itemCreateData 合一 create/update 两处逐字重复的明细落库映射；computeSaleTotals 是单头合计（价税口径）。
 import { add, moneyText, qtyText } from '../../../common/utils/money.js';
 import type { SaleOutboundLine } from '../order/sale-outbound.service.js';
 
@@ -25,8 +23,7 @@ export function saleItemCreateData(l: SaleOutboundLine) {
   };
 }
 
-/** 单头合计（价税口径，2026-09-26）：折前价税合计 = Σ行(金额 + 税额)（两位精确加法）；
- *  应收 = 折前价税合计 − 整单优惠；taxTotal = Σ行税额快照（表头冗余，可由明细重算校验） */
+// 单头合计（价税口径）：折前价税合计 = Σ行(金额 + 税额)（两位精确加法）；应收 = 折前价税合计 − 整单优惠；taxTotal = Σ行税额快照（表头冗余，可由明细重算校验）
 export function computeSaleTotals(lines: SaleOutboundLine[]): { gross: string; taxTotal: string } {
   return {
     gross: moneyText(add(...lines.map((l) => add(l.amount, l.taxAmount)))),

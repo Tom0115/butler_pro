@@ -1,6 +1,4 @@
-// 销售单 DTO 纯映射（2026-10-24 从 sale.service 拆出，纯函数无依赖注入、可单测）。
-// headDto 是列表与详情共用的单头投影（操作位 canEdit/canCancel 服务端算好供前端显隐）；
-// toDto 在其上叠加明细行（身份快照优先、存量空快照回退当前档案值不回填）。
+// 销售单 DTO 纯映射（纯函数无注入、可单测）：headDto 是列表与详情共用的单头投影（操作位 canEdit/canCancel 服务端算好供前端显隐）；toDto 在其上叠加明细行（身份快照优先、存量空快照回退当前档案值不回填）。
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import type { Settlement } from '@butler/api-contracts';
 import { moneyText, qtyText, invoiceReference, type DecInput } from '../../../common/utils/money.js';
@@ -78,8 +76,7 @@ export function saleToDto(row: SaleDetailRow) {
     items: row.items.map((i) => ({
       id: Number(i.id),
       productId: i.productId != null ? Number(i.productId) : null,
-      // 身份快照优先（2026-10-06 spec/brand/code/名称/单位行创建时点定格），
-      // 存量历史行快照为空 → 回退当前档案值，不回填数据
+      // 身份快照优先（spec/品牌/编码/名称/单位行创建时点定格），存量历史行快照为空 → 回退当前档案值，不回填数据
       productName: i.productName ?? i.product?.name ?? '',
       productCode: i.productCode ?? i.product?.code ?? null,
       brand: i.brandName ?? i.product?.brand?.name ?? null,
@@ -97,10 +94,7 @@ export function saleToDto(row: SaleDetailRow) {
   };
 }
 
-/** 开票参考（2026-09-26 价税口径，纯展示派生不落库，前后端同源 money-core
- *  invoiceReference）：应收（totalAmount）即价税合计，参考回答"其中多少是税"——
- *  无优惠 = 行快照直取（Σ不含税 / Σ税额）；有优惠 = 税基按净额，优惠按行价税
- *  占比摊到行、行内倒挤，net + tax ≡ amountWithTax ≡ 应收 一分不差 */
+// 开票参考（价税口径，纯展示派生不落库，前后端同源 money-core invoiceReference）：应收（totalAmount）即价税合计，参考回答「其中多少是税」——无优惠 = 行快照直取（Σ不含税 / Σ税额）；有优惠 = 税基按净额，优惠按行价税占比摊到行、行内倒挤，net + tax ≡ amountWithTax ≡ 应收 一分不差
 export function invoiceSummaryOf(
   items: Array<{ amount: DecInput; taxAmount: DecInput; taxRate: { toNumber(): number } }>,
   discountAmount: DecInput,

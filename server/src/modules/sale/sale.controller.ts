@@ -38,11 +38,7 @@ import { SaleHoldService } from './order/sale-hold.service.js';
 import { SaleReturnService } from './return/sale-return.service.js';
 import { SaleReturnQueryService } from './return/sale-return-query.service.js';
 
-/**
- * 销售端点（3.2）：
- * 查看与开单/退货 = sale.pos；作废（单据与无单退货）= sale.void（铁律 10）。
- * 挂单四径（2026-10-16）= sale.pos 共享池（老板挂、员工取）。
- */
+// 销售端点（3.2）：查看与开单/退货 = sale.pos；作废（单据与无单退货）= sale.void（铁律 10）；挂单四径 = sale.pos 共享池（老板挂、员工取）。
 @Controller('sale')
 export class SaleController {
   constructor(
@@ -82,9 +78,7 @@ export class SaleController {
     return this.saleQuery.detail(dto.id);
   }
 
-  // 幂等保护（2026-10-21 审计加固）：开单是"会产生库存流水与应收"的写操作，
-  // 必须防手抖双击/网络重放/客户端重试导致的双单。客户端每次提交意图生成一个
-  // X-Idempotency-Key，重试沿用同一个 → 重复请求回放首次响应。
+  // 幂等保护：开单是「会产生库存流水与应收」的写操作，必须防手抖双击/网络重放/客户端重试导致的双单；客户端每次提交意图生成一个 X-Idempotency-Key，重试沿用同一个 → 重复请求回放首次响应。
   @Post('create')
   @Idempotent()
   @RequirePermissions('sale.pos')

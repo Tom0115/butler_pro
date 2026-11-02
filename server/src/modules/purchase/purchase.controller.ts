@@ -20,11 +20,7 @@ import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PurchaseService } from './purchase.service.js';
 
-/**
- * 采购进货端点（2026-10-13 最小回归）：
- * 查看与开单/编辑/作废 = purchase.view / purchase.manage（权限矩阵两码均仅管理员——
- * 进货金额即成本信息，店员默认不开放；作废随 manage，管理员可配即管理员可作废）。
- */
+// 采购进货端点：查看与开单/编辑/作废 = purchase.view / purchase.manage（两码默认仅管理员——进货金额即成本信息；作废随 manage）。
 @Controller('purchase')
 export class PurchaseController {
   constructor(private readonly purchase: PurchaseService) {}

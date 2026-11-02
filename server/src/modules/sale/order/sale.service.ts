@@ -31,15 +31,7 @@ import { saleItemCreateData, computeSaleTotals } from '../rules/sale-items.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
 
-/**
- * 销售模块（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）——写路径：
- * - 开单即出库（C1）：提交 = 单事务 锁单出号 → 逐商品（id 序）changeStock 扣库存
- *   （sale_out；库存允许为负不拦截，见 C2）；状态机仅 已出库/已作废 两态
- * - 结算分现结/赊账（settlement）：销售只记应收金额，赊账进客户往来余额（见 fund）
- * - 编辑：completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出）
- * - 作废（管理员 sale.void）：整单回滚库存（reverse）
- * 查询侧（列表/详情/选项/最近价/开票清单）在 SaleQueryService。
- */
+// 销售模块（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）——写路径：开单即出库（C1）——提交 = 单事务 锁单出号 → 逐商品（id 序）changeStock 扣库存（sale_out；库存允许为负不拦截，见 C2），状态机仅 已出库/已作废 两态；结算分现结/赊账（settlement），销售只记应收金额，赊账进客户往来余额（见 fund）；编辑 completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出）；作废（管理员 sale.void）整单回滚库存；查询侧（列表/详情/选项/最近价/开票清单）在 SaleQueryService。
 
 type Tx = Prisma.TransactionClient;
 
@@ -62,15 +54,12 @@ export class SaleService {
     );
     if (dto.customerId != null) await this.assertCustomerUsable(dto.customerId);
     const lines = await this.buildLines(dto.items);
-    // 价税口径：应收 = Σ行(金额 + 税额) − 整单优惠（totalAmount 存含税净额）；
-    // 优惠额存档；税额合计快照。无实收字段——收钱在系统外，赊账进客户往来余额
+    // 价税口径：应收 = Σ行(金额 + 税额) − 整单优惠（totalAmount 存含税净额）；优惠额存档；税额合计快照；无实收字段——收钱在系统外，赊账进客户往来余额
     const { gross, taxTotal } = computeSaleTotals(lines);
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
 
-    // 单号：计数器原子取号（2026-10-21 加固）。
-    // **必须在事务外取**——计数器行锁会持有到事务提交，放进事务内会让同一天的开单
-    // 全部串行化（实测 20 并发：事务内 851ms vs 事务外 44ms）。代价是业务回滚时该号作废（允许跳号）。
+    // 单号：计数器原子取号，**必须在事务外取**——计数器行锁会持有到事务提交，放进事务内会让同一天的开单全部串行化（实测 20 并发：事务内 851ms vs 事务外 44ms）；代价是业务回滚时该号作废（允许跳号）。
     const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
 
     const created = await this.prisma.$transaction(async (tx) => {
@@ -85,9 +74,7 @@ export class SaleService {
           taxTotal,
           discountAmount: discount,
           saleDate: parseDate(dto.saleDate),
-          // 不显式传 completedAt：让 DB 默认 now()（= transaction_timestamp()）与
-          // created_at 取同一事务时刻，两列逐字节相等。传 JS new Date() 会早于 INSERT，
-          // 产生"完成早于创建"的毫秒倒挂（2026-10-21 审计）。
+          // 不显式传 completedAt：让 DB 默认 now()（= transaction_timestamp()）与 created_at 取同一事务时刻，两列逐字节相等；传 JS new Date() 会早于 INSERT，产生「完成早于创建」的毫秒倒挂。
           remark: dto.remark,
           creatorId: BigInt(operator.sub),
           items: {

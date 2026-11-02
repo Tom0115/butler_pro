@@ -12,13 +12,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
-/**
- * 挂单（2026-10-16）：未提交开单现场的共享暂存——购物车不是单据（无单号、不占库存、
- * 不记应收），独立于 sales_orders 两态模型。共享池 sale.pos 全员可见（老板挂、员工取），
- * 上限 20 张应用层拒挂防僵尸堆积；删除留操作日志。取回提交的并发闸门在开单事务内
- * （先删挂单命中 0 = 已被处理），见 SaleService.create。payload 为快照 JSON，商品
- * 后续改名/改价不影响挂单，提交时按提交时刻库存与规则重验。
- */
+// 挂单：未提交开单现场的共享暂存——购物车不是单据（无单号、不占库存、不记应收），独立于 sales_orders 两态模型；共享池 sale.pos 全员可见（老板挂、员工取）；上限 20 张应用层拒挂防僵尸堆积，删除留操作日志；取回提交的并发闸门在开单事务内（先删挂单命中 0 = 已被处理，见 SaleService.create）；payload 为快照 JSON，商品后续改名/改价不影响挂单，提交时按提交时刻库存与规则重验。
 
 const HOLD_LIMIT = 20;
 

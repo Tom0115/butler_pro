@@ -28,20 +28,7 @@ import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
-/**
- * 采购进货（REQUIREMENTS 3.4 / 5.8）：
- * - 进货单 = 开单即入库（销售"开单即出库"的镜像）：提交 = purchase_in 流水入库（B1
- *   单事务：锁行→改库存→写流水→写单据），两态 completed/cancelled，无草稿无在途
- * - 结算在系统外：只记"进了什么货、成本多少"的事实，钱在系统外付——无应付/账期
- * - 供应商不建档：supplier_name 自由文本快照（可空）
- * - 进货价纯事实台账：不回写商品档案 purchase_price（档案价纯人工）；
- *   录价参考走 last-price 查"最近进货价"事实
- * - 编辑（铁律 10 对齐销售单）：未作废随时可改，单事务冲正重出——原明细 reverse 扣回
- *   → 重建明细（身份快照重新定格）→ 新明细 purchase_in 重新入库；乐观锁 B3
- * - 作废（管理员，权限矩阵 purchase.manage 仅管理员可配）：整单 reverse 回滚
- * - 单事务：建单/编辑/作废 + 逐品库存（商品 id 序消费防死锁）；单号 CG + 唯一索引兜底
- *   并发重试（≤3 次，B2）
- */
+// 采购进货（3.4 / 5.8）：开单即入库（销售「开单即出库」的镜像，B1 单事务：锁行→改库存→写流水→写单据），两态 completed/cancelled，无草稿无在途；结算在系统外，只记「进了什么货、成本多少」，无应付/账期；供应商不建档，supplier_name 自由文本快照；进货价纯事实台账，不回写商品档案；编辑（铁律 10）未作废随时可改，单事务冲正重出（原明细 reverse 扣回 → 重建明细 → 重新入库）带乐观锁 B3；作废整单 reverse；单号 CG + 唯一索引兜并发重试（≤3 次，B2）。
 
 const purchaseInclude = {
   creator: { select: { name: true } },
@@ -74,8 +61,7 @@ export class PurchaseService {
   ) {}
 
   async list(query: PurchaseListQuery) {
-    // 进货日期窗（@db.Date 纯日期列 → dateColumnWindow 闭区间）+ 关键词
-    // （单号/供应商 contains）+ 隐藏作废（默认视图态）——AND 组合
+    // 进货日期窗（@db.Date → dateColumnWindow 闭区间）+ 关键词（单号/供应商 contains）+ 隐藏作废（默认视图态）AND 组合
     const dateRange = dateColumnWindow(query.dateFrom, query.dateTo);
     const keyword = query.keyword?.trim();
     const where = {
@@ -121,8 +107,7 @@ export class PurchaseService {
     return this.toDto(row);
   }
 
-  /** 进货行构建（create/update 单源）：身份快照行创建时点定格（冻结派生，档案后改不
-   *  回填，编辑重建行时刷新）；金额唯一取整点 lineAmount（half-up，铁律 9） */
+  // 进货行构建（create/update 单源）：身份快照建行时定格（编辑重建时刷新）；金额唯一取整点 lineAmount（half-up，铁律 9）
   private async buildLines(items: PurchaseItemInput[]): Promise<PurchaseLine[]> {
     await assertProductsExist(this.prisma, items.map((i) => i.productId));
     const products = await this.prisma.product.findMany({

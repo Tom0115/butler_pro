@@ -15,18 +15,13 @@ import {
 } from '../../../common/utils/brand-keyword.js';
 import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
 
-/**
- * 退货查询侧（2026-10-24 从 sale-return.service 拆出，纯读零事务）：退货列表
- * （整单全文检索两段式反查/极宽词降级）、详情、经办人选项。写路径（create/update
- * 冲正重出/cancel/markPrinted）仍在 SaleReturnService。
- */
+// 退货查询侧（纯读零事务）：退货列表（整单全文检索两段式反查/极宽词降级）、详情、经办人选项；写路径（create/update 冲正重出/cancel/markPrinted）仍在 SaleReturnService。
 @Injectable()
 export class SaleReturnQueryService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(query: SaleReturnListQuery) {
-    // salesOrderId 精确（超退追溯）+ 折叠区结构化筛选（客户精确/经办人/打印状态）——AND
-    // 组合；退货日期窗（returnDate 是 @db.Date 纯日期列与销售 saleDate 同口径）
+    // salesOrderId 精确（超退追溯）+ 折叠区结构化筛选（客户精确/经办人/打印状态）——AND 组合；退货日期窗（returnDate 是 @db.Date 纯日期列，与销售 saleDate 同口径）
     const returnDateRange = dateColumnWindow(query.dateFrom, query.dateTo);
     const base = {
       ...(query.salesOrderId != null ? { salesOrderId: BigInt(query.salesOrderId) } : {}),
@@ -36,10 +31,7 @@ export class SaleReturnQueryService {
       ...(query.hideCancelled ? { status: { not: 'cancelled' as const } } : {}),
       ...(returnDateRange ? { returnDate: returnDateRange } : {}),
     };
-    // 整单全文检索（2026-10-10 对齐销售列表）：空格分词多词 AND，每词命中 = 单头
-    //（退货单号/客户/原销售单号）OR 明细（行级 searchText 当时形态 + 档案 searchText
-    // 现在形态，含拼音首字母）——同单全词满足（跨词可跨行）。明细维度走两段式反查拿
-    // 词命中单 id 集（IN 形状吃 trgm GIN）；极宽词降级 Prisma some 形状（慢而正确）
+    // 整单全文检索（对齐销售列表）：空格分词多词 AND，每词命中 = 单头（退货单号/客户/原销售单号）OR 明细（行级 searchText 当时形态 + 档案 searchText 现在形态，含拼音首字母）——同单全词满足（跨词可跨行）；明细维度走两段式反查拿词命中单 id 集（IN 形状吃 trgm GIN），极宽词降级 Prisma some 形状（慢而正确）
     const keyword = query.keyword?.trim() ?? '';
     if (!keyword) return this.fetchPage(base, query, []);
     const plan = planKeyword(keyword);
@@ -67,8 +59,7 @@ export class SaleReturnQueryService {
           const brandIds = [...new Set(unitNeedles(unit).flatMap((n) => brandIdsByNeedle.get(n) ?? []))];
           const headerArm: Prisma.SaleReturnOrderWhereInput = {
             OR: [
-              // 单元已归一（小写），单头字段存原大小写（TH…）——contains 必须 insensitive
-              // （形态归一后的跨形态比较要显式声明，坑 55 同族）
+              // 单元已归一（小写），单头字段存原大小写（TH…）——contains 必须 insensitive（形态归一后的跨形态比较要显式声明）
               { returnNo: { contains: unit.raw, mode: 'insensitive' } },
               { customer: { name: { contains: unit.raw, mode: 'insensitive' } } },
               { salesOrder: { orderNo: { contains: unit.raw, mode: 'insensitive' } } },
@@ -104,10 +95,7 @@ export class SaleReturnQueryService {
     };
   }
 
-  /** 商品关键词反查（两段式第一段，与销售列表同构）：单词语义 UNION(行级支, 档案支)——
-   *  每支单字段 LIKE 才能吃 trgm GIN。档案支品牌由第 1 段 brandIds 以 brand_id ∈ 收口
-   *  （方案 A：品牌不进 products.search_text，见 brand-keyword.ts）。
-   *  返回 null = 命中单过多（IN 列表失真），调用方降级 */
+  // 商品关键词反查（两段式第一段，与销售列表同构）：单词语义 UNION(行级支, 档案支)——每支单字段 LIKE 才能吃 trgm GIN；档案支品牌由第 1 段 brandIds 以 brand_id ∈ 收口（方案 A：品牌不进 products.search_text）；返回 null = 命中单过多（IN 列表失真），调用方降级
   private async productReturnIds(unit: KeywordUnit, brandIds: bigint[]): Promise<bigint[] | null> {
     const TOO_MANY = 20000;
     const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(

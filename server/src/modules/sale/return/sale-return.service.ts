@@ -26,27 +26,7 @@ import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
 
-/**
- * 销售退货（REQUIREMENTS 3.2 / 5.2 / C5；灵活退货模型，列表对齐销售）：
- * - 退货单是完全独立单据：原单关联纯辅助（带数快捷方式），原售/已退余量不再是硬拦截——
- *   首提超退返回 RETURN_QTY_EXCEEDED 业务码，前端确认后带 confirmOverReturn 重提放行，
- *   操作日志留痕"超额退货"。依据：库存 = Σ流水 与 退款 = Σ行金额 两条守恒律都不依赖
- *   原单（退了就是事实，账跟着事实走）；原单行 FOR UPDATE 锁随硬拦一并取消
- *   （B7：无硬拦即无 check-then-act 需要锁防线）
- * - 无单退货不限管理员（sale.pos 即开）；原单已作废仍硬拦（挂作废单无业务语义）
- * - 明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，与销售自定义行
- *   对称；作废/编辑冲正时自定义行跳过库存出入
- * - 编辑（2026-10-10 对齐销售单，铁律 10）：未作废随时可改，单事务冲正重出——原标准行
- *   reverse 扣回 → 重建明细（快照/searchText 重新定格）→ 新标准行 sale_return 回增；
- *   printed 复位；乐观锁 = version CAS（B3）；超退提示的已退剔除本单自身旧明细
- * - 整单全文检索（对齐销售列表）：空格分词多词 AND，每词命中单头或明细行（行级
- *   searchText 当时形态 + 档案 searchText 现在形态含拼音），两段式反查吃 trgm GIN
- * - 单事务：建单/编辑 + 逐品回库存（商品 id 序防死锁）；原销售单不改状态，"本单已退
- *   X 件"由本表按商品聚合（自定义行不计件）
- * - 退款在系统外完成，系统只记金额（结算方式取 settlement，赊账计客户往来余额）
- * - 字段对齐销售单（2026-10-09）：returnDate 业务日期可补录、printed 凭证打印状态、
- *   明细商品身份快照（行创建时点定格，档案改名不回填）
- */
+// 销售退货（REQUIREMENTS 3.2 / 5.2 / C5；灵活退货模型，列表对齐销售）：退货单是完全独立单据——原单关联纯辅助（带数快捷方式），原售/已退余量不再是硬拦截，首提超退返回 RETURN_QTY_EXCEEDED 业务码，前端确认后带 confirmOverReturn 重提放行，操作日志留痕「超额退货」（库存 = Σ流水 与 退款 = Σ行金额 两条守恒律都不依赖原单，原单行 FOR UPDATE 锁随硬拦一并取消，B7）；无单退货不限管理员（sale.pos 即开），原单已作废仍硬拦（挂作废单无业务语义）；明细支持自定义行（productId 空 + 手打名称）——只退钱、不产生库存流水，作废/编辑冲正时跳过库存出入；编辑（铁律 10）未作废随时可改，单事务冲正重出——原标准行 reverse 扣回 → 重建明细（快照/searchText 重新定格）→ 新标准行 sale_return 回增，printed 复位，乐观锁 = version CAS（B3），超退提示的已退剔除本单自身旧明细；单事务建单/编辑 + 逐品回库存（商品 id 序防死锁），原销售单不改状态，「本单已退 X 件」由本表按商品聚合（自定义行不计件）；退款在系统外完成，系统只记金额（结算方式取 settlement，赊账计客户往来余额）。
 
 
 // 退货行（create/update 单源构建产物；金额/税额/数量/单价为 canonical 两位文本）
@@ -82,10 +62,7 @@ export class SaleReturnService {
   ) {}
 
 
-  /** 退货行构建（create/update 单源，对齐销售 buildLines）：自定义行名称必填（字段级
-   *  错误带 items.N 下标供前端格标记）；身份快照 + 行级 searchText 行创建时点定格
-   *  （冻结派生，档案后改不回填，编辑重建行时刷新）；金额唯一取整点 lineAmount
-   *  （half-up），税额 = round2(金额 × 税率) */
+  // 退货行构建（create/update 单源，对齐销售 buildLines）：自定义行名称必填（字段级错误带 items.N 下标供前端格标记）；身份快照 + 行级 searchText 行创建时点定格（冻结派生，档案后改不回填，编辑重建行时刷新）；金额唯一取整点 lineAmount（half-up），税额 = round2(金额 × 税率)。
   private async buildReturnLines(items: SaleReturnItemInput[]): Promise<ReturnLine[]> {
     items.forEach((i, idx) => {
       if (i.productId == null && (i.name ?? '').trim() === '') {
