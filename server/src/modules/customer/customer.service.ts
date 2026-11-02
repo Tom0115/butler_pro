@@ -29,11 +29,7 @@ import { type KeywordUnit, planKeyword, unitNeedles } from '../../common/utils/b
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
-/**
- * 客户 CRUD（REQUIREMENTS 5.7）。
- * 名称唯一由 DB unique + guardDb 兜底（规则 B7）；删除引用保护见各方法注释。
- * 无供应商表；余额/账龄/对账单归资金域（fund 模块）。
- */
+// 客户 CRUD（REQUIREMENTS 5.7）：名称唯一由 DB unique + guardDb 兜底（规则 B7），删除引用保护见各方法注释；无供应商表，余额/账龄/对账单归资金域（fund 模块）。
 
 @Injectable()
 export class CustomerService {
@@ -45,9 +41,7 @@ export class CustomerService {
 
   // ---------------- 客户 ----------------
 
-  /** 客户列表：关键词/状态走 SQL，标准分页；
-   *  「有欠款」筛选（2026-10-13 资金往来回归）= 余额（赊账应收−退货−收款）> 0 的客户；
-   *  行余额经 fund.balancesOf 批量推导（零存储，详见 fund-aggregates.ts） */
+  // 客户列表：关键词/状态走 SQL，标准分页；「有欠款」筛选 = 余额（赊账应收 − 退货 − 收款）> 0 的客户；行余额经 fund.balancesOf 批量推导（零存储）
   async customerList(query: CustomerListQuery) {
     const hasDebt = query.hasDebt === true;
     const debtIds = hasDebt ? await this.fundLedger.debtCustomerIds() : null;
@@ -55,8 +49,7 @@ export class CustomerService {
       ...(query.status ? { status: query.status } : {}),
       ...(debtIds ? { id: { in: debtIds.map((v) => BigInt(v)) } } : {}),
     };
-    // 全文检索（2026-11-01 两阶段，与商品/库存/销售/退货同一口径）：先按"段"精确匹配——
-    // `k-1` 只认整段命中，不拆成 k 和 1；精确阶段零命中才退回空格分词宽松匹配（保召回）。
+    // 全文检索（两阶段，与商品/库存/销售/退货同一口径）：先按「段」精确匹配——`k-1` 只认整段命中，不拆成 k 和 1；精确阶段零命中才退回空格分词宽松匹配（保召回）。
     const keyword = query.keyword?.trim() ?? '';
     if (!keyword) return this.customerPage(base, query, []);
     const plan = planKeyword(keyword);
@@ -69,9 +62,7 @@ export class CustomerService {
     return this.customerPage(base, query, plan.fallback);
   }
 
-  /** 按匹配单元取一页客户：单元 = 精确阶段的一段或回退阶段的一个词（构造见 brand-keyword）。
-   *  四字段（名称/联系人/电话/备注）任一命中即算该单元命中，跨单元 AND——字段口径 =
-   *  身份线索：备注是用户免费别名区，进；bankName 公共值是噪音、email 填充率低，不进。 */
+  // 按匹配单元取一页客户：单元 = 精确阶段的一段或回退阶段的一个词；四字段（名称/联系人/电话/备注）任一命中即算该单元命中，跨单元 AND——字段口径 = 身份线索：备注是用户免费别名区，进；bankName 公共值是噪音、email 填充率低，不进。
   private async customerPage(
     base: Prisma.CustomerWhereInput,
     query: CustomerListQuery,
@@ -101,8 +92,7 @@ export class CustomerService {
       this.prisma.customer.count({ where }),
       this.prisma.customer.findMany({ where, select: { id: true } }),
     ]);
-    // 余额批量推导（四次分组查询无 N+1）：取当前筛选全量客户——页行余额与表尾欠款
-    // 合计同源一张映射、一次聚合两处消费（合计=筛选全量非当前页，销售/资金列表同口径）
+    // 余额批量推导（四次分组查询无 N+1）：取当前筛选全量客户——页行余额与表尾欠款合计同源一张映射、一次聚合两处消费（合计 = 筛选全量非当前页）
     const balances = await this.fundLedger.balancesOf(matchedIds.map((r) => r.id));
     let balanceSum = new Prisma.Decimal(0);
     for (const v of balances.values()) balanceSum = balanceSum.add(v);
@@ -113,16 +103,7 @@ export class CustomerService {
     };
   }
 
-  /**
-   * 客户批量删除（客户列表多选 → 删除，与商品批量删除同口径）：
-   * 被任何资金/单据引用的客户跳过并回报原因，其余在一个事务里删除；
-   * 并发插入单据导致的外键冲突由 guardDb 整批兜底。
-   *
-   * **引用口径（2026-10-22 审计）**：sales_orders / sale_return_orders / payments /
-   * opening_debts 四类全部算引用。旧实现只查 sales_orders，于是「只有退货单」「只有
-   * 收款单/期初欠款」的客户会走到删除——而销售/退货的外键是 ON DELETE SET NULL，
-   * 删除后赊账应收/退货冲减从所有客户余额里静默消失（钱直接不见）。
-   */
+  // 客户批量删除（列表多选 → 删除，与商品批量删除同口径）：被任何资金/单据引用的客户跳过并回报原因，其余在一个事务里删除；并发插入单据导致的外键冲突由 guardDb 整批兜底；引用口径 = sales_orders / sale_return_orders / payments / opening_debts 四类全算——旧实现只查 sales_orders，于是「只有退货单」「只有收款单/期初欠款」的客户会走到删除，而销售/退货外键是 ON DELETE SET NULL，删除后赊账应收/退货冲减从所有客户余额里静默消失（钱直接不见）。
   async customerBatchDelete(
     dto: CustomerBatchIdsDto,
     operator: JwtUserPayload,

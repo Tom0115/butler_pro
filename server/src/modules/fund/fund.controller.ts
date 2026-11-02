@@ -30,12 +30,7 @@ import { FundService } from './fund.service.js';
 import { FundLedgerService } from './fund-ledger.service.js';
 import { FundOpeningService } from './fund-opening.service.js';
 
-/**
- * 资金往来端点（2026-10-13 客户往来账；2026-10-15 页面化 + 上生产补齐）：
- * 查看与录收款/编辑 = fund.view / fund.manage（店员同权——录款的人就是知道钱的人）；
- * 作废收款 = fund.void（仅管理员——作废影响客户余额，需谨慎）；
- * 期初欠款 = fund.opening（仅管理员——存量老账建账影响余额起点，建账敏感操作）。
- */
+// 资金往来端点：查看与录收款/编辑 = fund.view / fund.manage（店员同权——录款的人就是知道钱的人）；作废收款 = fund.void（仅管理员——作废影响客户余额）；期初欠款 = fund.opening（仅管理员——存量老账建账影响余额起点）。
 @Controller('fund')
 export class FundController {
   constructor(

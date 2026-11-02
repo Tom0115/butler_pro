@@ -17,15 +17,7 @@ import { dateColumnWindow } from '../../common/utils/date-window.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
-/**
- * 资金往来——收款单（2026-10-13 最小回归；2026-10-15 页面化 + 上生产补齐）：
- * 现实：钱由老板在系统外收，赊账客户按"给一部分"的方式还款，单据级核销不存在。
- * 收款单只记"某客户某日给了多少钱、让利多少"（客户级事实），与销售单解耦——不核销；
- * 客户余额全流水推导零存储（口径见 FundLedgerService）。未作废随时可编辑（铁律 10；
- * 改即生效无需冲正——余额全流水推导自动纠偏）；作废留痕不删。乐观锁 B3。
- * 收款单 writeOffAmount = 优惠/减免（抹零/让利清账，非负；退款单不带）。
- * 客户往来账/对账单在 FundLedgerService；期初欠款在 FundOpeningService。
- */
+// 资金往来——收款单：钱由老板在系统外收，赊账客户按「给一部分」还款，单据级核销不存在——收款单只记「某客户某日给了多少钱、让利多少」（客户级事实），与销售单解耦不核销；客户余额全流水推导零存储（口径见 FundLedgerService）；未作废随时可编辑（铁律 10，改即生效无需冲正——余额全流水推导自动纠偏），作废留痕不删，乐观锁 B3；收款单 writeOffAmount = 优惠/减免（抹零/让利清账，非负；退款单不带）。
 
 const paymentInclude = {
   creator: { select: { name: true } },
@@ -51,8 +43,7 @@ export class FundService {
     });
     if (!customer) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
 
-    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外——计数器行锁会持有到
-    // 事务提交，放进事务内会让同一天的开单串行化。代价：业务回滚时该号作废（允许跳号）。
+    // 单号：计数器原子取号，必须在事务外——计数器行锁会持有到事务提交，放进事务内会让同一天的开单串行化；代价：业务回滚时该号作废（允许跳号）。
     const paymentNo = await nextOrderNo(this.prisma, 'payments');
 
     const createdId = await this.prisma.$transaction(async (tx) => {

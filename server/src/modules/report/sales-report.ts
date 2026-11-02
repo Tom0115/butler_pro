@@ -2,35 +2,7 @@ import type Decimal from 'decimal.js';
 import { add, dec, invoiceReference, moneyText, sub, type DecInput } from '../../common/utils/money.js';
 import { logger } from '../../common/logger/index.js';
 
-/**
- * 销售报表聚合（纯函数，2026-10-22 审计重写）。
- *
- * ## 为什么重写
- * 旧实现用 `SUM(total_amount − tax_total)` 当销售额，product 维度用 `SUM(i.amount)`。
- * `tax_total` 是**折前**税额快照（Σ行税额），而 `total_amount` 是**折后**净额——
- * 整单优惠一出现两者不同基：
- *   100 + 13% 税、优惠 10 → 应收 103；
- *     报表旧口径 net = 103 − 13 = 90.00（税额 13.00）
- *     开票参考（invoiceReference）net = 91.15 + tax 11.85
- * 同一张单两个"销售额"，且 100% 优惠（赠送）时报表算出 −13.00 → 负数被
- * `moneyDtoSchema` 拒绝 → 整张报表在前端 zod parse 失败（页面不可用）。
- *
- * ## 新口径
- * 与详情页 `invoiceSummary` **同一个函数**（`invoiceReference`：优惠按行价税占比最大余数
- * 法摊到行、行内倒挤），保证「报表 = 开票参考 = 详情页」，一分不差。
- * 无优惠单是它的退化情形：此时 net = Σ行金额、tax = Σ行税额，SQL 直接聚合即可
- * （`discount_amount = 0 ⇒ total − tax ≡ Σamount`，逐分精确）。
- *
- * ## 维度与计数
- * - day / customer：单据级聚合，`orderCount` = 单数。
- * - product：明细级聚合，`orderCount` = **含该商品的不同单数**（不是明细行数——旧实现
- *   用 COUNT(*) 把行数当单数）；`custom lines`（product_id 空）按名称快照参与，不再被
- *   INNER JOIN products 静默丢弃（旧实现实测 4.00 元凭空消失）。
- *
- * ## 排序
- * 金额排序一律用 Decimal 比较，**绝不按 ::text 别名排序**（旧实现 `ORDER BY total DESC`
- * 在 text 上是字典序：9.00 排在 100.00 前面，实测）。
- */
+// 销售报表聚合（纯函数）：销售额与详情页 invoiceSummary 同一个函数（invoiceReference：优惠按行价税占比最大余数法摊到行、行内倒挤），保证「报表 = 开票参考 = 详情页」一分不差；旧实现 SUM(total_amount − tax_total) 混用折前税额与折后净额——100 + 13% 税、优惠 10 时报表 net 90.00/税 13.00 而开票参考 net 91.15/税 11.85，100% 优惠（赠送）时算出 −13.00 被 moneyDtoSchema 拒绝、整页 zod parse 失败；无优惠单是其退化情形（total − tax ≡ Σ行金额，SQL 直接聚合逐分精确）；维度——day/customer 单据级聚合 orderCount = 单数，product 明细级聚合 orderCount = 含该商品的不同单数（旧实现用 COUNT(*) 把行数当单数），自定义行（product_id 空）按名称快照参与、不再被 INNER JOIN 静默丢弃（旧实现实测 4.00 元凭空消失）；金额排序一律 Decimal 比较，绝不按 ::text 别名排序（字典序下 9.00 排在 100.00 前面）。
 
 export type SalesGroupBy = 'day' | 'product' | 'customer';
 
@@ -59,12 +31,7 @@ interface Bucket {
   plainCount: number;
 }
 
-/**
- * 归集 + 排序 + 序列化。
- * @param plain 无优惠单的 SQL 聚合行
- * @param contributions 有优惠单的逐行贡献（已按维度算好 key）
- * @param groupBy 维度（决定排序规则：day 按日期升序，其余按销售额降序）
- */
+// 归集 + 排序 + 序列化：plain 无优惠单的 SQL 聚合行，contributions 有优惠单的逐行贡献（已按维度算好 key），groupBy 维度决定排序规则（day 按日期升序，其余按销售额降序）
 export function buildSalesReport(
   plain: readonly SalesReportPlainRow[],
   contributions: readonly SalesReportContribution[],
@@ -96,8 +63,7 @@ export function buildSalesReport(
   }
 
   const rows = [...buckets.entries()].map(([key, b]) => {
-    // 负值只可能来自脏数据（行金额为负）；报表是展示面，钳到 0 并留 warn 供排查，
-    // 不让一条坏行把整页打死（真正的拦截在对账 SQL + 写入路径）。
+    // 负值只可能来自脏数据（行金额为负）；报表是展示面，钳到 0 并留 warn 供排查，不让一条坏行把整页打死（真正的拦截在对账 SQL + 写入路径）。
     if (b.net.isNegative()) {
       logger.warn(`销售报表净额为负（疑似脏数据）：key=${key} net=${b.net.toFixed(2)}`);
     }

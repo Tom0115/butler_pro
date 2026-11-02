@@ -14,13 +14,7 @@ import {
   paymentsSumSql,
 } from './fund-aggregates.js';
 
-/**
- * 客户往来账（2026-10-24 从 fund.service 拆出）：余额全流水推导零存储（与"库存 = Σ流水"
- * 同构，差异即 bug）——余额 = Σ(赊账销售应收) − Σ(赊账退货退款) − Σ(收款 + 收款优惠)
- * + Σ(期初欠款)。赊账单的"已结清/部分收款"为按收款先后（FIFO）的展示推定——总额永远
- * 正确，单据级状态是记账惯例不是事实（用户定稿：推定标签 + 权威余额并存）。
- * balancesOf/debtCustomerIds 供客户列表批量推导（customer 模块消费）。
- */
+// 客户往来账：余额全流水推导零存储（与「库存 = Σ流水」同构，差异即 bug）——余额 = Σ赊账销售应收 − Σ赊账退货退款 − Σ(收款 + 收款优惠) + Σ期初欠款；赊账单的「已结清/部分收款」为按收款先后（FIFO）的展示推定——总额永远正确，单据级状态是记账惯例不是事实；balancesOf/debtCustomerIds 供客户列表批量推导。
 @Injectable()
 export class FundLedgerService {
   constructor(private readonly prisma: PrismaService) {}
@@ -64,8 +58,7 @@ export class FundLedgerService {
     return rows.map((r) => Number(r.id));
   }
 
-  /** 往来事件统一收集（customerLedger / customerStatement 共用；时间升序、id 决同日序）。
-   *  带符号发生额：赊账销售 + / 赊账退货 − / 收款 −(实收+优惠) / 期初 + */
+  // 往来事件统一收集（customerLedger / customerStatement 共用；时间升序、id 决同日序）；带符号发生额：赊账销售 + / 赊账退货 − / 收款 −(实收+优惠) / 期初 +
   private async collectFundsEvents(customerId: bigint) {
     const [creditSales, creditReturns, payments, openings] = await Promise.all([
       this.prisma.salesOrder.findMany({
@@ -112,8 +105,7 @@ export class FundLedgerService {
     return events;
   }
 
-  /** 客户往来账：余额 + 赊账单 FIFO 推定状态 + 时序（抽屉资金区一次拉齐）。
-   *  FIFO：退货与收款按时间先后抵最早未清的赊账单——记账惯例非事实，总额永远正确 */
+  // 客户往来账：余额 + 赊账单 FIFO 推定状态 + 时序（抽屉资金区一次拉齐）；FIFO：退货与收款按时间先后抵最早未清的赊账单——记账惯例非事实，总额永远正确
   async customerLedger(query: FundLedgerQuery) {
     const customerId = BigInt(query.customerId);
     const customer = await this.prisma.customer.findUnique({
@@ -137,8 +129,7 @@ export class FundLedgerService {
       };
     });
 
-    // FIFO 推定：负向事件按时间序抵最早未清赊账单（Decimal 全程方法运算，杜绝引用比较）。
-    // 收款的抵扣力度 = 实收 + 优惠（真金与让利都冲欠款）
+    // FIFO 推定：负向事件按时间序抵最早未清赊账单（Decimal 全程方法运算，杜绝引用比较）；收款的抵扣力度 = 实收 + 优惠（真金与让利都冲欠款）
     const saleEvents = events.filter((e) => e.kind === 'sale');
     const remaining = saleEvents.map((e) => ({ id: e.id, total: e.amount, rest: e.amount }));
     const coverOf = new Map<string, Prisma.Decimal>();
@@ -201,10 +192,7 @@ export class FundLedgerService {
     };
   }
 
-  /** 客户对账单（期间对账工作台/打印票样）：期初 = 窗前全部流水 + 窗内期初欠款并入（不进
-   *  明细行，保证任意窗口六格恒等式闭合）；rows = 窗内单据行分页切片（管家婆式列：应收/
-   *  实收/优惠/欠款增量 + 逐笔递推），includeItems 时装配商品明细行（退货行数量/金额为负）；
-   *  汇总分项 = 全窗口径（非当前页），期末 = 期初 + 赊账 − 退货 − 收款 − 优惠 */
+  // 客户对账单（期间对账工作台/打印票样）：期初 = 窗前全部流水 + 窗内期初欠款并入（不进明细行，保证任意窗口六格恒等式闭合）；rows = 窗内单据行分页切片（应收/实收/优惠/欠款增量 + 逐笔递推），includeItems 时装配商品明细行（退货行数量/金额为负）；汇总分项 = 全窗口径（非当前页），期末 = 期初 + 赊账 − 退货 − 收款 − 优惠
   async customerStatement(query: FundStatementQuery) {
     const customerId = BigInt(query.customerId);
     const customer = await this.prisma.customer.findUnique({

@@ -1,15 +1,6 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 
-/**
- * 客户往来账聚合查询（资金域 2026-10-13；2026-10-15 上生产补齐）：
- * 按客户聚合四类流水——赊账销售应收（sales_orders，settlement=credit、completed）、
- * 赊账退货冲减（sale_return_orders，同口径）、有效收款及其单上优惠（payments，
- * completed）、期初欠款（opening_debts，completed）。
- * 余额 = 应收 − 退货 − (收款 + 收款优惠) + 期初，全部推导零存储（无余额字段，
- * A1 同构：差异即 bug）。
- *
- * 安全：customerIds 经 Prisma 参数位 + Prisma.join 展开（zod 已锁 int），无拼接文本。
- */
+// 客户往来账聚合查询（资金域）：按客户聚合四类流水——赊账销售应收（settlement=credit、completed）、赊账退货冲减、有效收款及其单上优惠（completed）、期初欠款（completed）；余额 = 应收 − 退货 − (收款 + 收款优惠) + 期初，全部推导零存储（无余额字段，A1 同构：差异即 bug）；customerIds 经 Prisma 参数位 + Prisma.join 展开（zod 已锁 int），无拼接文本。
 
 // 单客户四类合计（canonical 文本）
 export interface CustomerFundsTotals {
