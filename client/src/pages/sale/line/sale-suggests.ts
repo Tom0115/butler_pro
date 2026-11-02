@@ -19,9 +19,9 @@ import type { PosLine } from './use-sale-lines';
 interface TradeSuggestLine {
   productId?: number | null;
   unit?: string | null;
-  /** 档案零售价（选品写入位） */
-  price?: string;
-  /** 进货价快照（product.cost 可见，无权限为 null） */
+  /** 档案零售价（选品写入位；回填既有单时取行快照 listPrice） */
+  price?: string | null;
+  /** 进货价快照（行创建时点档案价，服务端快照） */
   purchasePrice?: string | null;
 }
 

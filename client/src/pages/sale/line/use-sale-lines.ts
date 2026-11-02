@@ -29,8 +29,11 @@ export interface PosLine extends ProRow {
   unit?: string | null;
   /** 商品档案售价（折扣基准，canonical 文本）；null = 新空行未定 */
   listPrice: string | null;
-  /** 档案售价快照（选品时带出，改价不影响）——单价格下拉"零售价"行的数据源 */
+  /** 档案售价快照（选品时带出，改价不影响；随挂单保存往返） */
   salePrice?: string | null;
+  /** 单价格下拉"零售价"参考行读的就是这个键（productSuggest 的选品写入位）：选品时有值，
+   *  回填既有单时也必须写（dtoToLine 取行快照 listPrice），否则编辑旧单里该行永远 0.00 */
+  price?: string | null;
   /** 档案进货价快照（选品时带出；无 product.cost 权限时服务端给 null）——下拉"进货价"行数据源 */
   purchasePrice?: string | null;
   qty: string | null;
