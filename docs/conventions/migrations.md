@@ -93,6 +93,12 @@ ALTER TYPE "ProductStatus" ADD VALUE IF NOT EXISTS 'xxx';
 
 - **数据迁移必须幂等**：带 `WHERE` 谓词或 `ON CONFLICT ... DO UPDATE`，空库上 no-op。
   先例 `20261028000011_backfill`（单号计数器播种 / biz_id 回填 / 日志 module 纠正 / 建库自检）。
+- **SQL 算不出来的回填要拆成三步，并让第二步的失败自解释**：归一化（剥不可见/全角折半角/拼音）只有 JS 实现，
+  用 SQL 近似回填会让派生列与运行时口径分叉、约束静默失效。形态是：
+  ① 迁移只 `ADD COLUMN`（可空）→ ② 应用侧脚本回填（幂等、只填 NULL 行）→ ③ 迁移收紧 `SET NOT NULL` + 建唯一索引。
+  **升级已有库时 `migrate deploy` 会在 ③ 失败**（存量行还没填），所以 ③ 里要放一段 `DO $$ ... RAISE EXCEPTION` 的哨兵，
+  把话说明白（「请先跑 db:backfill:xxx」），否则运维只看到一句 `null value in column`。
+  先例：`20261102000027_product_dup_key_add` + `db:backfill:product-dup-key` + `20261102000028_product_dup_key_unique`（坑 149）。
 - **枚举加值不要显式 `BEGIN; ... COMMIT;`**：新值在同一事务里不可用，
   `CREATE TABLE ... DEFAULT '新值'` 报 `ERROR: unsafe use of new value "x" of enum type "..."`，
   `HINT: New enum values must be committed before they can be used.`
