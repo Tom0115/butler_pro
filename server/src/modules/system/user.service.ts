@@ -14,16 +14,11 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from './operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
-// 用户名不区分大小写（2026-11-01 users_username_lower_key）：`ZhangSan` 存在时建
-// `zhangsan` 也撞这里；登录同样按大小写不敏感查找（见 auth.service.login），三处口径一致
+// 用户名不区分大小写（users_username_lower_key）：`ZhangSan` 存在时建 `zhangsan` 也撞这里；登录同样按大小写不敏感查找（见 auth.service.login），三处口径一致
 const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };
 const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
 
-/**
- * 用户管理（backend.md）。
- * 唯一性由 DB unique 索引兜底（规则 B7）：前置查重仅是快路径提示，
- * 并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
- */
+// 用户管理（backend.md）：唯一性由 DB unique 索引兜底（规则 B7）——前置查重仅是快路径提示，并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
 @Injectable()
 export class UserService {
   constructor(

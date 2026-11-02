@@ -13,8 +13,7 @@ export class LogService {
     const where: Prisma.OperationLogWhereInput = {
       module: query.module,
       userId: query.userId ? BigInt(query.userId) : undefined,
-      // createdAt（timestamptz）窗口：东八区日界折算（beijingDayStart）；
-      // 上界 = 次日零点严格小于，含 end 当天全天（旧 lte 23:59:59 会漏尾秒，坑 72）
+      // createdAt（timestamptz）窗口：东八区日界折算（beijingDayStart）；上界 = 次日零点严格小于，含 end 当天全天（旧 lte 23:59:59 会漏尾秒）
       createdAt: {
         gte: query.startDate ? beijingDayStart(query.startDate) : undefined,
         lt: query.endDate ? addDays(beijingDayStart(query.endDate), 1) : undefined,

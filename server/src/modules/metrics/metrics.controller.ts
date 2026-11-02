@@ -8,21 +8,7 @@ import { RequirePermissions } from '../auth/auth.decorators.js';
 import { RawResponse } from '../../common/interceptors/raw-response.decorator.js';
 import { logger } from '../../common/logger/index.js';
 
-/**
- * GET /api/metrics —— Prometheus 抓取端点（2026-10-22 审计补可观测性）。
- *
- * 为什么需要：没有指标时，"系统慢/报错多"只能等用户投诉；也无法回答
- * 「哪个接口慢」「错误率多少」「DB 连接是否打满」。这三问是生产排障的第一现场。
- *
- * 为什么是 GET：**唯一例外**于"API 全 POST"铁律（与 /api/health 同性质）——
- * Prometheus 只支持 GET，这不是业务接口。已在 api.md 铁律里登记为第二个例外。
- *
- * 安全：默认 `@Public()`（抓取端通常在内网、且不应被 JWT 挡住导致监控失明）。
- * 若部署在公网，请用 nginx 限制 `/api/metrics` 仅内网/监控网段可访问
- * （deploy/nginx.conf 末段有示例注释）。
- *
- * 输出：标准 Prometheus text exposition format，零依赖实现（见 metrics.ts）。
- */
+// GET /api/metrics —— Prometheus 抓取端点：没有指标时「系统慢/报错多」只能等用户投诉，也无法回答哪个接口慢/错误率多少/DB 连接是否打满；GET 是「API 全 POST」铁律的例外之一（与 /api/health 同性质，Prometheus 只支持 GET）；默认 @Public()，部署公网时用 nginx 限制仅内网/监控网段可访问；输出标准 Prometheus text exposition format，零依赖实现。
 @Controller('metrics')
 export class MetricsController {
   constructor(
@@ -44,11 +30,7 @@ export class MetricsController {
       nodejs_heap_used_bytes: mem.heapUsed,
     };
     try {
-      // 连接池统计（2026-10-27 审计修复）：此前经 `as unknown as {$poolStats?}`
-      // 去读一个 Prisma 7 + adapter-pg 根本不存在的方法，`typeof pool === 'function'`
-      // 恒为假、又被 catch 静默吞掉 → butler_db_pool_* 从未输出，alerts.yml 的
-      // ButlerDbPoolExhausted / ButlerDbPoolNearFull 成了永不触发的死规则。
-      // 现在池由 PrismaService 自己持有，$poolStats() 是真实方法。
+      // 连接池统计：此前经 as unknown as {$poolStats?} 读一个 Prisma 7 + adapter-pg 根本不存在的方法，typeof pool === 'function' 恒为假又被 catch 静默吞掉 → butler_db_pool_* 从未输出，alerts.yml 的 ButlerDbPoolExhausted / ButlerDbPoolNearFull 成了永不触发的死规则；现在池由 PrismaService 自己持有，$poolStats() 是真实方法。
       const s = this.prisma.$poolStats();
       gauges.butler_db_pool_total = s.total;
       gauges.butler_db_pool_idle = s.idle;
@@ -62,16 +44,7 @@ export class MetricsController {
     return metrics.render(gauges);
   }
 
-  /**
-   * 错误聚合查询（运营面板用）。
-   *
-   * 为什么是 POST：这是**业务读接口**（不是协议端点），按铁律必须 POST。
-   * 与 /api/metrics 不同——那个是 Prometheus 抓取协议，这个是人/内部系统查。
-   *
-   * 权限：`system.user`（仅管理员）——错误样本里可能含内部路径/表名/参数，
-   * 不应给店员看。系统现有权限码中没有专门的"日志查看"，system.user 是
-   * 最接近的"管理员专属"代名词；若将来拆出 system.log 再加。
-   */
+  // 错误聚合查询（运营面板用）：POST 因为这是业务读接口（不是协议端点，按铁律必须 POST）；权限 system.user（仅管理员）——错误样本里可能含内部路径/表名/参数，不应给店员看（现有权限码没有专门的「日志查看」，将来拆出 system.log 再加）。
   @Post('errors')
   @RequirePermissions('system.user')
   async errors(): Promise<{

@@ -14,10 +14,7 @@ export interface OperationLogEntry {
   ip?: string | null;
 }
 
-/**
- * 操作日志（5.7 operation_logs）：只增不改；写日志失败不影响业务主流程。
- * 模块/动作的合法取值与中文名唯一来源 = 契约包 constants.ts（类型层面锁死）。
- */
+// 操作日志（5.7 operation_logs）：只增不改；写日志失败不影响业务主流程；模块/动作的合法取值与中文名唯一来源 = 契约包 constants.ts（类型层面锁死）。
 @Injectable()
 export class OperationLogService {
   constructor(private readonly prisma: PrismaService) {}
