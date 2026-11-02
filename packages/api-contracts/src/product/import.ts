@@ -11,18 +11,17 @@ import { importColumn, requiredTextField } from '../core/text-field.js';
 // 导入列通用卫生统一走 text-field 的 importColumn（L1 单行：剥不可见 + 空白压缩 + 全角转半角 +
 // 长度护栏；空列 '' 口径不变）。品牌名也在其中——与写入口同一个 toSingleLine，
 // "正  泰" 因此折叠成 "正 泰"，绕不过品牌去重。
-// 编码列与表单同口径（2026-11-01）：全角字母数字在 L0 统一转半角，随后按半角 ASCII/汉字
-// 白名单 + 保留段判定（`Ｐ1001` → `P1001` → 保留段拒）；其余越界字符由白名单拒。
-// 这两条判在**服务层行内**（见 product-import.service.ts），因为导入要保逐行失败：
-// 一行脏码不该让整批导入被 ZodValidationPipe 拒掉。
 //
-// 品牌名同理（2026-11-01）：它不经 requiredTextField（有字符集门的那支）而是直接 brand.create，
-// 服务层行内先判字符集。
+// 行校验全部在**服务层逐行执行**（2026-11-02，见 product-import.service.ts 的 import()）：
+// 这份 ProductImportRowSchema 只被服务层 `safeParse` 使用，端点 body 只守"信封"（是对象数组、
+// 行数 ≤1000）。理由是导入的卖点是**逐行失败**——一行名字空着不该让整批 1000 行被
+// ZodValidationPipe 拒掉。编码的字符集/保留段、分类路径、品牌单位存在性等业务校验本来就在
+// 服务层行内，现在行格式校验与它们同层，失败粒度只有一种：一行坏只坏一行。
 
 /** 导入行：分类/单位/品牌按名称解析（模板为人工可读的名称而非 id） */
 export const ProductImportRowSchema = z.object({
-  // 字符集白名单与保留段**不在这里判**：导入允许逐行失败，判在服务层行内（整批拒会把
-  // 一行全角码变成"整个文件导入不了"）。白名单实现仍只有 isIdentifierCharset 一份。
+  // 这里只做形状与归一（L0/L1 + 长度）；字符集白名单与保留段判在服务层行内，
+  // 与其他行级错误同一套"一行坏只坏一行"的语义。白名单实现仍只有 isIdentifierCharset 一份。
   code: importColumn('编码', 32).default(''),
   name: requiredTextField('商品名称', 100),
   /** 逗号或顿号分隔的别名串 */
@@ -44,8 +43,11 @@ export const ProductImportRowSchema = z.object({
 export type ProductImportRowDto = z.infer<typeof ProductImportRowSchema>;
 
 export const ProductImportSchema = z.object({
+  // 只守信封：必须是"对象数组"且行数在契约上限内。行内字段值交给服务层逐行 safeParse ——
+  // 写在这里就意味着"一行坏了整批 400"，与逐行失败的卖点直接矛盾（2026-11-02 修）。
+  // 仍要求元素是对象（不是 z.unknown）：数组里塞数字是客户端 bug，不该降级成行失败。
   rows: z
-    .array(ProductImportRowSchema)
+    .array(z.record(z.string(), z.unknown()))
     .min(1, '没有可导入的数据')
     .max(1000, '一次最多导入 1000 行，请拆分后分批导入'),
   /**

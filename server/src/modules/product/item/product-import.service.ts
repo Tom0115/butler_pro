@@ -6,6 +6,7 @@ import {
   LOG_ACTIONS,
   LOG_MODULES,
   PRODUCT_STATUS,
+  ProductImportRowSchema,
   UNIT_STATUS,
   codeIssue,
   isReservedAutoCode,
@@ -41,26 +42,28 @@ export class ProductImportService {
     private readonly opLog: OperationLogService,
   ) {}
 
+  // rawRows 是 unknown[]：行校验在这里逐行做（2026-11-02），端点只守信封（对象数组 + 行数上限）。
+  // 这样"一行名字空着"只让那一行失败，而不是整批 1000 行 400。
   async import(
-    rows: Array<{
-      code: string;
-      name: string;
-      aliases: string;
-      categoryPath: string;
-      brandName: string;
-      spec: string;
-      unitName: string;
-      purchasePrice?: string;
-      salePrice: string;
-      initialQty?: string;
-      minStock?: string;
-      maxStock?: string;
-    }>,
+    rawRows: unknown[],
     operator: JwtUserPayload,
     ip: string,
     // 疑似重复确认放行（契约 ProductImportSchema.confirmed，默认 false = 硬拦）
     confirmed = false,
   ) {
+    // 先逐行解析：失败的行记下原因，留给下面的结果表，不 throw（throw 会中断整批）
+    const parsed = rawRows.map((raw, i) => {
+      const r = ProductImportRowSchema.safeParse(raw);
+      return r.success
+        ? ({ ok: true as const, row: i + 1, data: r.data })
+        : ({
+            ok: false as const,
+            row: i + 1,
+            name: typeof (raw as { name?: unknown })?.name === 'string' ? (raw as { name: string }).name : '',
+            message: r.error.issues.map((x) => x.message).join('；'),
+          });
+    });
+
     // 预加载解析字典（分类两级全量 / 单位与品牌带状态——停用档案不可新建引用），避免逐行查库
     const [categories, units, brands] = await Promise.all([
       this.prisma.category.findMany({ select: { id: true, name: true, parentId: true } }),
@@ -93,7 +96,9 @@ export class ProductImportService {
     // 2026-10-31：按 lower(code) 比对——DB 侧唯一索引 products_code_lower_key 是大小写
     // 不敏感的，预检若敏感（Prisma 的 in 就是敏感比较）会放过 "abc" vs 库里的 "ABC"，
     // 让本该是"编码已存在"的友好预检退化成 DB 的 P2002 行级报错。
-    const wantedCodes = rows.map((r) => normalizeCodeInput(r.code)).filter((c) => c !== '');
+    const wantedCodes = parsed
+      .flatMap((p) => (p.ok ? [normalizeCodeInput(p.data.code)] : []))
+      .filter((c) => c !== '');
     const usedCodes = new Set<string>();
     if (wantedCodes.length > 0) {
       // 走 raw 是为了拿到 lower(code) 的比较口径（Prisma 无函数过滤）；Prisma.join 展开参数位
@@ -113,9 +118,13 @@ export class ProductImportService {
       message: string;
     }> = [];
 
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      const rowNo = i + 1;
+    for (const p of parsed) {
+      if (!p.ok) {
+        results.push({ row: p.row, name: p.name, code: null, success: false, message: p.message });
+        continue;
+      }
+      const r = p.data;
+      const rowNo = p.row;
       try {
         // 1. 解析分类（路径按 / 分级，≤5 级；空 = 未分类）
         const segs = r.categoryPath.split('/').map((s) => s.trim()).filter(Boolean);
