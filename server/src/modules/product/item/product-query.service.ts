@@ -21,11 +21,7 @@ import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 import { findDuplicates } from './product-duplicate.js';
 import { toProductDto } from './product-dto.js';
 
-/**
- * 商品读侧用例（REQUIREMENTS 5.4）：列表 / 关键词搜索 / 详情 / 下一编码 / 建档防重检查。
- * 写侧（建档/编辑/删除/改价）在 ProductService；读写按复杂度源切分——
- * 搜索的 raw SQL + 相关性排序是独立复杂度，防重与详情为纯只读用例，归查询服务。
- */
+// 商品读侧用例（5.4）：列表 / 关键词搜索 / 详情 / 建档防重检查；写侧在 ProductService——搜索的 raw SQL + 相关性排序是独立复杂度故单列查询服务。
 @Injectable()
 export class ProductQueryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -91,10 +87,7 @@ export class ProductQueryService {
     };
   }
 
-  // 关键词路径的 SQL 条件（不含排序——排序只属于列表展示，范围圈定无排序语义）。
-  // 每个词的条件 = 商品 search_text LIKE OR brand_id ∈ 该词命中的品牌集合（两段式，
-  // 见 brand-keyword.ts）：品牌词先在品牌表解析成 id，再回商品表单表 BitmapOr，命中集合
-  // 与旧「search_text 内含品牌名」等价，且不跨表 OR 废 trgm 索引。
+  // 关键词 SQL 条件（不含排序）：每个词 = search_text LIKE OR brand_id ∈ 该词命中的品牌集合（两段式，先在品牌表解析 id 再回商品单表 BitmapOr），等价于旧口径且不跨表 OR 废 trgm 索引
   private filterSqlConditions(
     query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
     categoryIds: bigint[] | undefined,

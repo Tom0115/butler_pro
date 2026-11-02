@@ -28,19 +28,13 @@ import {
   maxSiblingSortOrder,
 } from '../../../common/utils/category-descendants.js';
 
-// 结构写（父子关系）串行化用的咨询锁键：单库内固定值，仅本域使用；改动等于换锁。
-// 全库唯一编号（见 withStructureLock 约束 2）：新增锁键前先全仓 grep，撞值不报错，
-// 只会让两个互不相关的域莫名互相排队。
+// 结构写（父子关系）咨询锁键：单库固定值、仅本域使用；新增锁键前先全仓 grep——撞值不报错，只会让两个无关域莫名互相排队。
 const CATEGORY_STRUCTURE_LOCK = 83001n;
 
-// 结构锁的等锁上限（PG lock_timeout 值）：抢不到锁 5s 就让路，不陪跑到事务过期。
-// 取值依据：锁内最坏工作量是 1000 项的整组重写（实测 ~250ms），真实排队通常 <1s；
-// 5s 只在"真有人在长时间占锁"时才触发，触发即说明系统有异常而不是正常排队。
+// 等锁上限 5s（PG lock_timeout）：抢不到锁就让路，不陪跑到事务过期；锁内最坏是 1000 项整组重写（实测 ~250ms），触发即说明有人在长时间占锁而非正常排队。
 const CATEGORY_LOCK_WAIT = '5s';
 
-// 同级重名的码与文案只此一份：预检（内存比对）与 DB 唯一索引兜底（P2002 翻译）必须同一份。
-// 两处各写一遍时，改文案漏一处就出现"预检说一套、并发兜底说另一套"——而那条路径只有并发
-// 才走得到，单测与 GUI 手点都发现不了（2026-11-01 分类审查）。
+// 同级重名的码与文案只此一份：服务层预检与 P2002 兜底必须同一份，各写一遍就会「预检说一套、并发兜底说另一套」，而那条路径只有并发才走得到。
 const CATEGORY_NAME_DUPLICATED = {
   code: ERR.PRODUCT.NAME_DUPLICATED,
   message: '同级下已存在同名分类',
@@ -55,31 +49,11 @@ type CategoryRow = {
   version: number;
 };
 
-// 全表快照的容量契约（2026-10-30）：结构写（新建/编辑）在**结构锁内**一次读全表，
-// 深度/防环/同级重名/末位序号全在内存算——这条设计只在"行数少"时成立，而且它被锁
-// 串行化，所以行数增长不是"读慢一点"，是**每一笔结构写的持锁时间一起变长**，排队到
-// 5s 就让用户看到「操作繁忙」。当前生产 3 行、按"每店铺几百个分类"估完全够用。
-// 超阈值只告警不拦截（拦了会让建分类直接不可用，比慢更糟），告警是"该重新设计"的信号：
-// 判断口径 = 行数 > 5000 或 新建 p95 > 50ms → 改成按需查询（父链 ≤5 跳 + 同级一次）。
-// 只报一次：它是容量信号不是故障，每次写都刷一行反而会把真故障淹掉。
+// 全表快照容量契约：结构写在锁内一次读全表，行数增长会让每笔结构写的持锁时间一起变长（排队到 5s 即「操作繁忙」）；超 2000 行只告警不拦截（拦了建分类直接不可用），告警判据 = 行数 > 5000 或新建 p95 > 50ms，届时改按需查询（父链 ≤5 跳 + 同级一次）；只报一次。
 const CATEGORY_ROWS_WARN = 2_000;
 let categoryRowsWarned = false;
 
-/**
- * 商品分类：多级树、5 级封顶（REQUIREMENTS 5.6）。
- * 唯一性三层防线（与品牌/单位口径对齐）：服务层同父级忽略大小写预检（"PC"/"pc" 视为重名）
- * + DB 精确部分唯一索引（一级名全局唯一 / 非一级名同父唯一）
- * + LOWER(name) 函数部分唯一索引兜并发大小写变体窗口（规则 B7）。
- * 深度封顶与防环由服务层在建档/移动时强校验；删除保护：有子分类不可删（D2）。
- *
- * 2026-10-30 结构调整（一次实测：移动一个分类最多 19 次往返 → 3 次）：
- * - 层级判定所需的全量 (id, parentId, name, sortOrder) 一次读出，遍历交给
- *   common/utils/category-descendants 的纯函数（原来 depthOf/subtreeDepthOf/环上溯
- *   三套逐层循环，各自把 CATEGORY_MAX_LEVEL 当循环上限）；
- * - 结构写（父子关系变更）在事务里先取一把咨询锁：防环与深度封顶都是"读后写"判定，
- *   并发反向移动（A→B 与 B→A 同时提交）两边都能通过校验、落库即成环，
- *   前端组树递归就栈溢出白屏。分类编辑是管理员低频操作，串行化的代价可忽略。
- */
+// 商品分类：多级树、5 级封顶（5.6）。唯一性三层防线：服务层同父级忽略大小写预检 + DB 精确部分唯一索引（一级全局唯一 / 非一级同父唯一）+ LOWER(name) 部分唯一索引兜并发大小写窗口（B7）；深度与防环由服务层在建档/移动时校验；有子分类不可删（D2）。结构写在事务里先取咨询锁——防环与封顶都是读后写，并发反向移动会落成环；分类编辑是低频操作，串行化代价可忽略。
 @Injectable()
 export class MasterDataCategoryService {
   constructor(
@@ -87,9 +61,7 @@ export class MasterDataCategoryService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  // 平铺返回全量（含 parentId），前端按 parentId 组树。
-  // 2026-10-30 移除 keyword：按名过滤会把中间层裁掉（父级不在结果集 → 前端组树时整枝消失），
-  // "平铺返回 + 前端组树"与"服务端按名过滤"互斥；分类 <100，面板搜索走前端内存过滤。
+  // 平铺返回全量（含 parentId），前端按 parentId 组树；按名过滤会裁掉中间层让整枝消失，故移除 keyword，分类 <100 由前端内存过滤。
   async tree(): Promise<{ list: CategoryNode[] }> {
     const all = await this.prisma.category.findMany({
       // 不取 createdAt/updatedAt：前端只用 id/parentId/name/sortOrder（version 供编辑回传）
@@ -109,8 +81,7 @@ export class MasterDataCategoryService {
           if (parentId != null && !parent) {
             throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '上级分类不存在');
           }
-          // 文案带"上级已在第几级"：只说"最多 5 级"，用户不知道自己差几层，
-          // 也不知道该换位置还是该拆分支（与 update 的"将到第 X 级"同口径）
+          // 文案带「上级已在第几级」：只说「最多 5 级」，用户不知道自己差几层、该换位置还是拆分支（与 update 的「将到第 X 级」同口径）
           if (parent) {
             const parentDepth = categoryDepthOf(rows, parent.id);
             if (parentDepth + 1 > CATEGORY_MAX_LEVEL) {
@@ -153,11 +124,7 @@ export class MasterDataCategoryService {
       action: LOG_ACTIONS.CATEGORY_CREATE,
       targetId: row.id,
       targetDesc: `分类 ${row.name}${parentId != null ? `（上级：${parentName}）` : '（一级）'}`,
-      // 上级名字会随改名/删除失效，id 才是可复盘的身份（与 update 记 parentIdFrom/To 同口径）。
-      // renumbered：本条建档顺带把同级序号整组归一了几行（0 = 没发生）——出现非 0 说明
-      // 库里曾有顶到契约上界的序号，排障时会问"为什么这些兄弟的序号一起变了"。
-      // sortOrder 也记（2026-11-01）：同一次编辑会记 sortOrderFrom/To，新建却只记父级——
-      // 复盘"这条为什么排在那儿"时缺的就是这一格。
+      // 上级记 id 不记名字（改名/删除后就失效，id 才是可复盘的身份）；renumbered 非 0 表示顺带把同级序号整组归一了几行；sortOrder 也记——复盘「这条为什么排在那儿」缺的就是这一格。
       detail: {
         parentId: parentId != null ? Number(parentId) : null,
         parentName,
@@ -169,9 +136,7 @@ export class MasterDataCategoryService {
     return this.toNode(row);
   }
 
-  // 只收 dto（2026-10-29）：id 来自 `CategoryUpdateSchema`。此前参数类型写 CategorySaveDto
-  // （不含 id），控制器却传 CategoryUpdateDto——多出来的 id 被结构化类型"吃掉"，两个来源
-  // 长期共存且编译器不报。
+  // 只收 dto：id 来自 CategoryUpdateSchema；此前参数类型写成不含 id 的 CategorySaveDto，多出来的 id 被结构化类型吃掉且编译器不报。
   async update(dto: CategoryUpdateDto, operator: JwtUserPayload, ip: string) {
     const id = BigInt(dto.id);
     const targetParentId = dto.parentId != null ? BigInt(dto.parentId) : null;
@@ -183,11 +148,7 @@ export class MasterDataCategoryService {
           if (!before) {
             throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
           }
-          // 乐观锁（2026-11-01，与品牌/单位同口径）：锁内比对手上的快照是否已过期。
-          // 分类的结构写本来就被咨询锁串行化，所以这里比的不是"能否安全写"，而是
-          // "调用方的意图是否基于过时快照"——B 的旧弹窗只改上级，却会把 name 一起写回，
-          // 不拦就等于静默覆盖 A 的改名。放在业务校验之前：快照都过期了，
-          // 拿旧数据推出来的"超 5 级/成环"也没有说服力。
+          // 乐观锁（与品牌/单位同口径）：结构写本已被咨询锁串行化，这里比的不是「能否安全写」而是「调用方意图是否基于过时快照」——B 的旧弹窗只改上级却会把 name 一起写回。放在业务校验之前：快照都过期了，拿旧数据推的「超 5 级/成环」也没有说服力。
           if (before.version !== dto.version) {
             throw new BizException(
               ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
@@ -195,10 +156,7 @@ export class MasterDataCategoryService {
             );
           }
           const parentChanged = before.parentId !== targetParentId;
-          // 无变化不写库、不写审计、不自增 version（P3-5）：同一个弹窗被重复确认很常见，
-          // 每次都落一次 UPDATE + 一条"名→名"的日志只会污染审计并让别人的弹窗失效。
-          // 判据只有两件：name 与 parentId。update 已不收 sortOrder（2026-11-01），
-          // 位置只可能因"换父落末位"而变，那是 parentChanged 分支的事。
+          // 无变化不写库、不写审计、不自增 version：同一弹窗重复确认很常见，落 UPDATE + 一条「名→名」日志只会污染审计并让别人弹窗失效；判据只有 name 与 parentId（位置只可能因换父落末位而变，那是 parentChanged 分支的事）。
           if (!parentChanged && before.name === dto.name) {
             return {
               row: before,
@@ -512,38 +470,13 @@ export class MasterDataCategoryService {
     return { success: true as const };
   }
 
-  // 结构写串行化：防环/深度封顶都是"读后写"判定，两边并发各自通过校验就会落成环。
-  // 事务级咨询锁在 commit/rollback 时自动释放，键是固定常量（单库内唯一，仅本域使用）。
-  //
-  // 三条使用约束（改这里之前先读，踩过才写的）：
-  // 1. 只许最外层调用：回调里再调一个带锁方法，内层 $transaction 会换一条连接去等外层
-  //    已持有的锁 = 自锁，撑到事务 timeout 才炸（P2028）。要在锁内复用逻辑，就把 tx
-  //    传进 helper，而不是再调一次本方法。
-  // 2. 锁键全局唯一：新增锁键前先全仓 grep，撞值不会报错，只会让两处莫名互相排队。
-  // 3. 每个等锁的事务占一条池连接（DB_POOL_MAX 默认 10）：并发写接近池上限时，先倒下的
-  //    是别的接口（取连接超时 P2024），不是这里；两者都已被 guardDb 翻成"操作繁忙"。
-  //
-  // 事务预算显式声明（2026-10-30，原来吃框架默认 5s/2s）：
-  // - timeout 从 BEGIN 起算，**排队等锁的时间也算在里面**，所以它是"排队 + 干活"的总预算。
-  // - 默认 5s 在锁竞争下会先于业务失败，给到 10s；仍远小于连接级 statement_timeout=30s。
-  // - 注意它不是硬墙钟：超时不会打断"正在等锁"的那条语句，等锁结束、下一条语句执行时
-  //   Prisma 才发现事务已过期并抛 P2028（真库实测：锁被占 13s 时请求在 13.2s 才失败，
-  //   日志写明"timeout 10000ms, however 13087ms passed"）。**硬墙钟由下面的 lock_timeout
-  //   提供**——它在等锁第 5 秒就取消语句（55P03），不用陪跑到事务过期。
-  // - 干活那侧的上界由 CATEGORY_SORT_IDS_MAX 决定（当前 1000 项，单条整组重写实测 ~250ms）；
-  //   改那个常量时要回来重算这笔账。
+  // 结构写串行化：事务级咨询锁在 commit/rollback 自动释放。三条约束——① 只许最外层调用（回调里再调带锁方法会自锁，撑到 P2028 才炸；要复用就把 tx 传进 helper）；② 锁键全局唯一，新增前全仓 grep；③ 每个等锁事务占一条池连接（DB_POOL_MAX 默认 10），并发高时先倒下的是别的接口（P2024）。事务预算 10s 含排队等锁，超时不打断正在等锁的语句（真库实测锁被占 13s 时 13.2s 才失败），硬墙钟由 lock_timeout 5s 提供（55P03）。
   private async withStructureLock<T>(
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     return this.prisma.$transaction(
       async (tx) => {
-        // 等锁上限 5s（2026-10-30）：set_config 的第三个参数 true = 只对本事务生效，
-        // 提交/回滚即失效，不会污染连接池里后续复用的连接（SET 不带 LOCAL 才会）。
-        // 为什么必须给：没有它时"抢不到锁"要陪跑到事务 timeout（实测 13.2s），而这
-        // 期间每笔请求都占着一条池连接（池只有 10 条），排队会扩散成其他接口取不到
-        // 连接；有它之后排队请求 5s 就让路。55P03 已被 guardDb 翻成「操作繁忙」。
-        // 约束：本事务内唯一会长时间等锁的就是下面这把咨询锁；若将来在回调里加了
-        // 会等行锁的语句，5s 会连行锁一起打断，届时要么调大、要么把那部分挪出事务。
+        // 等锁上限 5s：set_config 第三参 true = 只对本事务生效，提交/回滚即失效，不污染连接池复用的连接；没有它抢不到锁要陪跑到事务 timeout（实测 13.2s），期间每条请求占一条池连接（共 10 条）会扩散成其他接口取不到连接。注意本事务内唯一长时间等锁的就是下面这把咨询锁，将来若加等行锁的语句，5s 会连行锁一起打断。
         await tx.$executeRaw`SELECT set_config('lock_timeout', ${CATEGORY_LOCK_WAIT}, true)`;
         // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void 列，$queryRaw 会去反序列化
         // 这一列并抛 P2010「Failed to deserialize column of type 'void'」——而 P2010 会被

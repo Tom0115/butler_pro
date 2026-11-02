@@ -32,10 +32,7 @@ import {
   refineNameConflict,
 } from './master-data-name.js';
 
-// 品牌检索 where（2026-10-30 拼音/首字母搜索）：品牌列表与下拉共用 searchToken
-// （名称+全拼+首字母，统一小写空格分隔），而不是共享 archiveKeywordWhere——
-// 单位/分类仍只按名称搜。OR name 保留兜底：回填未跑/旧行 token 为空时中文名仍可命中；
-// 拼音与首字母只有 token 能命中，存量品牌需执行 db:backfill:brand-token。
+// 品牌检索 where：品牌列表与下拉共用 search_token（名称+全拼+首字母，统一小写空格分隔），单位/分类仍只按名搜；OR name 兜底回填未跑或旧行 token 为空的情况，拼音与首字母只有 token 能命中（存量需跑 db:backfill:brand-token）。
 export function brandKeywordWhere(keyword?: string) {
   const term = keyword?.trim().toLowerCase();
   if (!term) return {};
@@ -48,13 +45,7 @@ export function brandKeywordWhere(keyword?: string) {
   };
 }
 
-/**
- * 品牌档案（2026-10-24 从 master-data.service 拆出）：CRUD + 录表单选项 + 联想随手建。
- * 忽略大小写的名匹配统一走 master-data-name.ts 原语（与单位预检/商品导入解析同一份实现）。
- * 品牌检索令牌 search_token 随建/改写入（方案 A，2026-10-28）——
- * 改名不再重算商品 search_text，读侧两段式（品牌先解析 brand_id，再回商品表单表收口）。
- * 业务不变式由 e2e brand-rules 看守（快照冻结 / 停用引用语义 / 删除双防线 / ensure 幂等）。
- */
+// 品牌档案：CRUD + 录表单选项 + 联想随手建；忽略大小写的名匹配统一走 master-data-name.ts 原语；search_token 随建/改写入（方案 A），改名不再重算商品 search_text，读侧两段式；业务不变式由 e2e brand-rules 看守。
 @Injectable()
 export class MasterDataBrandService {
   constructor(
@@ -63,14 +54,12 @@ export class MasterDataBrandService {
   ) {}
 
   async brandList(query: BrandListQuery) {
-    // 关键字走品牌专用 searchToken（名称+全拼+首字母）；状态筛选各自独立可缺省。
-    // status 缺省 = 不过滤（管理视角默认看到停用档）；传值即按状态过滤。
+    // 关键字走品牌专用 search_token；status 缺省 = 不过滤（管理视角默认看到停用档），传值即按状态过滤
     const where = {
       ...brandKeywordWhere(query.keyword),
       ...(query.status ? { status: query.status } : {}),
     };
-    // 服务端分页（2026-10-28）：管理页会增长，按 page/pageSize 切片并回 total；
-    // Promise.all 并行取当页 + 总数（两条独立查询，非交互事务，避免占锁）
+    // 服务端分页：按 page/pageSize 切片并回 total，两条独立查询 Promise.all 并行（非交互事务，不占锁）
     const [rows, total] = await Promise.all([
       this.prisma.brand.findMany({
         where,
@@ -82,8 +71,7 @@ export class MasterDataBrandService {
       }),
       this.prisma.brand.count({ where }),
     ]);
-    // 引用商品数（引用可见性）：只对当页品牌做一次 groupBy 聚合，避免 N+1；
-    // 未被任何商品引用的品牌不出现在结果里 → 记 0
+    // 引用商品数只对当页做一次 groupBy 避免 N+1；未被任何商品引用的品牌不在结果里，记 0
     const counts = rows.length
       ? await this.prisma.product.groupBy({
           by: ['brandId'],

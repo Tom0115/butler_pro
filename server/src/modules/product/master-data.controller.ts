@@ -1,6 +1,4 @@
-// 基础资料端点：品牌 + 单位 + 分类（2026-10-28 合并：原独立品牌控制器的 6 个品牌端点并回本文件，
-// 基础资料四类档案统一由一个控制器承载，路径 /product/brand|unit|category/* 与权限码零变更）。
-// 权限口径（5.7 矩阵）：查看类 product.view，管理类 product.manage。
+// 基础资料端点：品牌 + 单位 + 分类，路径 /product/brand|unit|category/*；查看类 product.view，管理类 product.manage。
 import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
@@ -240,8 +238,7 @@ export class MasterDataController {
 
   @Post('category/tree')
   @RequirePermissions('product.view')
-  // body 恒为 {}（分类树无入参，2026-10-30 移除 keyword）；保留管道是为了与其余端点同构——
-  // 非对象 body 仍会被拦成 VALIDATION_FAILED，将来加筛选参数也在此接住
+  // body 恒为 {}（分类树无入参；按名过滤会裁掉中间层让整枝消失）；保留管道只为与其余端点同构——非对象 body 仍拦成 VALIDATION_FAILED
   categoryTree(
     @Body(new ZodValidationPipe(CategoryTreeQuerySchema)) _query: CategoryTreeQuery,
   ): Promise<{ list: CategoryNode[] }> {

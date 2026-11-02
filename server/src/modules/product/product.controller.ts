@@ -36,14 +36,7 @@ import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductImportService } from './item/product-import.service.js';
 import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
 
-/**
- * 商品管理端点（契约见 api-contracts/product.ts）：
- * 查看/搜索 = product.view；建档/编辑/删除 = product.manage；
- * 删除保护与防重拦截在 service 层落地；批量操作（移至分类/启停/删除）走 ProductBatchService。
- * 品牌端点全部在 master-data.controller.ts（2026-10-28 并入基础资料控制器）；单位选项仍走 MasterDataUnitService；
- * Excel 导入走 ProductImportService；读端点（列表/详情/防重）走 ProductQueryService。
- * 2026-10-31 删除 /product/next-code：编码改「留空即服务端分配」，没有先要建议号的场景。
- */
+// 商品管理端点（契约见 api-contracts/product.ts）：查看/搜索 = product.view，建档/编辑/删除 = product.manage；删除保护与防重拦截在 service 层；批量操作走 ProductBatchService，品牌端点在 master-data.controller.ts，单位选项走 MasterDataUnitService，Excel 导入走 ProductImportService，读端点走 ProductQueryService。
 @Controller('product')
 export class ProductController {
   constructor(

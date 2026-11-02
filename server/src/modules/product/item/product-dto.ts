@@ -4,9 +4,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
 import { splitAliasColumn } from './product-data.js';
 
-// 商品行 → DTO 序列化（REQUIREMENTS 5.4 / 铁律 12）：Decimal → canonical 文本
-// （money.md string 模式）；进货价按 canSeeCost 过滤后下发。
-// 列表/详情/写后回读三处共用，行类型取 Prisma.ProductGetPayload（include 即契约）。
+// 商品行 → DTO（5.4 / 铁律 12）：Decimal → canonical 文本，进货价按 canSeeCost 过滤后下发；列表/详情/写后回读三处共用，行类型取 Prisma.ProductGetPayload（include 即契约）。
 
 // 列表/搜索行（含实时库存；不查期初流水 → initialQty 输出 undefined，契约允许）
 export type ProductListRow = Prisma.ProductGetPayload<{

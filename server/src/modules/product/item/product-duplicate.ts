@@ -1,17 +1,10 @@
 import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
 
-/**
- * 建档防重规范化与比对（REQUIREMENTS 3.1 / D5）：纯函数，无依赖，可单测。
- * 规范化：剥不可见字符（与 requiredTextField 输入卫生同一字符集——存量老数据未清洗，
- * 比对侧同口径归一即可对上，无需迁移）、全角转半角、去所有空白、统一小写
- * ——"名称+规格+品牌"三键比对口径。全角折叠与剥除复用契约实现，口径见
- * docs/conventions/text.md（归一动作只许一处实现）。
- */
+// 建档防重规范化与比对（3.1 / D5，纯函数）：剥不可见字符 + 全角折半角（复用契约 foldFullwidth/stripInvisible，口径见 text.md）+ 删全部空白 + 小写，即「名称+规格+品牌」三键比对口径。
 
 export function normalizeForDup(s: string | null | undefined): string {
   if (!s) return '';
-  // 清洗规则只有一份（docs/conventions/text.md）：剥不可见 + 全角折半角复用契约里的
-  // foldFullwidth，本函数只额外做「删掉全部空白 + 小写」——防重比对不在乎空白。
+  // 清洗只有一份：剥不可见 + 全角折半角复用契约，本函数只额外删空白并小写——防重比对不在乎空白
   return foldFullwidth(stripInvisible(s))
     .replace(/\s+/g, '')
     .toLowerCase();

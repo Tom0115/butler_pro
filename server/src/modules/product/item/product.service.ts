@@ -16,14 +16,7 @@ import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
 
-/**
- * 商品写侧用例（REQUIREMENTS 3.1 / 5.4）：
- * - 建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截（读侧 ProductQueryService）
- * - 编辑时查重（2026-10-25，REQUIREMENTS 3.1）：身份键变更才比对 + 排除自身 + confirmed 重发（防重逻辑与建档同源）
- * - 编码任意字符组合；留空自动分配 P + 顺序号（P1001 起，计数器只增不退），唯一性由 DB unique + guardDb 兜底（规则 B7）
- * - 进货价写侧只认 product.cost（铁律 12，过滤在 product-data.ts）；期初库存随建档事务走库存服务（规则 B1）
- * - 删除保护：有库存/有流水不可删，只能停用（规则 D2）；检查后的并发引用由 FK 兜成 409
- */
+// 商品写侧用例（3.1 / 5.4）：建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截；编辑查重只比身份键、排除自身；编码留空自动分配 P+顺序号（计数器只增不退），唯一性由 DB unique + guardDb 兜底（B7）；进货价写侧只认 product.cost（铁律 12）；期初库存随建档走库存服务（B1）；有库存/流水不可删只能停用（D2），并发引用由 FK 兜成 409。
 
 @Injectable()
 export class ProductService {
@@ -41,14 +34,7 @@ export class ProductService {
     await this.assertUnitExists(dto.unitId);
     if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
-    // 编码"留空即自动"（2026-10-31，REQUIREMENTS 5.4）：留空 = 计数器原子取号，产出
-    // `P` + 顺序号（P1001、P10000…）。取号在**业务事务之外**：放进事务会让计数器行锁
-    // 持有到 commit，并发建档被串行化（order-no.ts 文件头有实测口径）。代价是允许跳号
-    // ——编码不承载连续性语义。
-    //
-    // 不再有"撞号重跑整笔事务"这条路径（同日删除）：`P`+数字是保留段、手填被契约拒，
-    // 自动号与手填码结构上撞不到；剩下的 CODE_EXISTS 只可能来自绕过契约直接写库的脏数据，
-    // 那种情况下重试只会把号白白烧掉，直接报错更诚实。
+    // 编码留空即自动（5.4）：计数器原子取号产出 P+顺序号，取号在业务事务之外（否则锁持有到 commit、并发建档串行化），代价是允许跳号。已无「撞号重跑整笔事务」：P+数字是保留段、手填被契约拒，剩下的 CODE_EXISTS 只来自绕过契约写库的脏数据，重试只会白烧号，直接报错更诚实。
     const assignCode = dto.code == null;
     const code = assignCode ? await nextAutoCode(this.prisma) : dto.code!;
     const row = await this.insertProduct(dto, operator, code);

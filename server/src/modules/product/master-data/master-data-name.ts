@@ -1,12 +1,4 @@
-// 档案名（品牌/单位）共享原语（2026-10-24 品牌域重构收口）：忽略大小写的名查找
-// 此前是三处各写一份的 findFirst({ equals, mode: 'insensitive' })——refineNameConflict
-// （品牌/单位预检）、brandEnsure（联想随手建）、product-import（导入解析）语义标注
-// "同语义"全靠自觉，收敛到本文件后「忽略大小写匹配」只有这一份实现。
-// 2026-10-26 快路径改 raw SQL：Prisma 的 mode:'insensitive' 编译成 ILIKE，而 brands/units
-// 上的忽略大小写唯一索引是表达式索引 lower(name)（迁移 20261025150000），ILIKE 走不到它，
-// 原"DB 快路径"实际每次全表扫、第二段全量兜底又把同一次扫描做第二遍。改写成
-// lower(name) = lower($1) 后 EXPLAIN 实测 Index Scan using brands_name_lower_key。
-// 兜底段保留：存量脏档名带零宽等不可见字符，lower() 归一不掉，仍需 toCompareKey 比对。
+// 档案名（品牌/单位）共享原语：忽略大小写的名查找此前三处各写一份，收敛后只有这一份实现；快路径必须用 lower(name) = lower($1) 才吃得到表达式唯一索引（ILIKE 走不到，会全表扫两遍）；兜底段保留 toCompareKey，因为存量脏档名带零宽等不可见字符。
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
@@ -39,8 +31,7 @@ export function masterDataNameQuery(
   `;
 }
 
-/** 忽略大小写（含剥不可见字符归一）按名查品牌/单位（DB unique 仅精确匹配，"Chint"/"chint"
- *  能同时插入——预检/ensure/导入解析统一走这里）；excludeId 供编辑时排除自身 */
+// 忽略大小写（含剥不可见字符归一）按名查品牌/单位：DB 唯一索引只精确匹配，Chint / chint 能同时插入，预检 / ensure / 导入解析统一走这里；excludeId 供编辑时排除自身。
 export async function findMasterDataByName(
   db: MasterDataDb,
   model: 'brand' | 'unit',
@@ -61,12 +52,7 @@ export async function findMasterDataByName(
   return rows.find((r) => toCompareKey(r.name) === key) ?? null;
 }
 
-// 档案列表的关键字 where（2026-10-29 单源）：品牌的列表/下拉与单位列表、分类树共用这一份。
-// 此前三处各写一遍 `{ name: { contains: keyword, mode: 'insensitive' } }`——同一规则写三份，
-// 单位与分类两处漏了 escapeLikePattern，搜 `%` 直接命中全表（品牌那两处做对了，靠自觉保持）。
-// 转义必须做：LIKE 的 % / _ 是通配符，用户输入被当模式解释。注意这里**不是**查重路径——
-// contains 是中间匹配，用不上 lower(name) 表达式索引（同头注：ILIKE 也走不到），
-// 档案量级小、无索引可吃，只需语义正确。
+// 档案列表关键字 where（单源）：品牌列表/下拉、单位列表、分类树共用；转义必须做（% / _ 是通配符）；这不是查重路径——contains 是中间匹配，用不上 lower(name) 索引，档案量级小只需语义正确。
 export type ArchiveNameWhere = { name?: { contains: string; mode: 'insensitive' } };
 
 export function archiveKeywordWhere(keyword?: string): ArchiveNameWhere {
@@ -76,9 +62,7 @@ export function archiveKeywordWhere(keyword?: string): ArchiveNameWhere {
 // brand/unit 的停用值各取自本域常量（两域同构但单源各自独立，不互引）
 const MASTER_DATA_DISABLED = { brand: BRAND_STATUS.DISABLED, unit: UNIT_STATUS.DISABLED };
 
-// 引用到停用档案的统一文案（2026-10-26 单源）：此前品牌停用判定散在 brandEnsure、商品
-// 建档/编辑、商品导入三处，文案各不相同（"…后再使用" / "请重新选择" / 无尾句），
-// 同一业务事实说三种话。改由本函数产出，改口只需改一处
+// 引用到停用档案的统一文案（单源）：此前散在三处、三种说法，同一业务事实说三种话；改口只需改一处。
 export function disabledMessage(label: string, name: string): string {
   return `${label}「${name}」已停用，请先在${label}管理中启用后再使用`;
 }

@@ -13,17 +13,7 @@ import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
-/**
- * 商品批量操作用例（商品列表多选 → 移至分类 / 启用停用 / 删除）：
- * - 三个动作共用契约 ProductBatchIdsSchema 的 id 上限，均只写 products 表（不碰库存数量，规则 B1 无涉）
- * - 批量删除与单个删除同口径（规则 D2）：有出入库流水 / 仍有库存 / 被单据明细引用的商品
- *   跳过并回报原因，其余在一个事务里删除。单据明细引用指尚无流水的单据——盘点单、
- *   已作废销售单（销售开单即出库两态化后新单必有流水，2026-09-28，已作废历史单仍可能
- *   无流水故预检保留）；预检与删除之间的并发新增引用由 FK 兜底整批回滚成 409
- * - dto 中不存在的 id 回报"不存在或已被删除"（与客户批量删除同口径，遍历 ids 而非查到的行）
- * - 每次批量操作写一条 operation_logs，detail 带实际删除/跳过集合可追溯
- * - 改价不走批量（零售店主路径 = 单品行内改价，见 ProductService.updatePrice）
- */
+// 商品批量操作（移至分类/启停/删除）：共用 ProductBatchIdsSchema 的 id 上限，只写 products 表不碰库存；删除与单个同口径（D2：有流水/有库存/被单据明细引用则跳过并回报原因，其余一个事务删完，批间并发由 FK 兜成 409）；不存在的 id 回报「不存在或已被删除」；每次写一条 operation_logs（detail 带实际删除/跳过集合）；改价不走批量。
 @Injectable()
 export class ProductBatchService {
   constructor(
@@ -54,8 +44,7 @@ export class ProductBatchService {
           where: { id: { in: ids } },
           data: {
             categoryId: dto.categoryId != null ? BigInt(dto.categoryId) : null,
-            // 版本令牌自增（2026-10-31）：批量改分类会让别人开着的编辑表单保存时撞
-            // PRODUCT_VERSION_CONFLICT，而不是把这次分类改动静默写回旧值
+            // 批量改分类也涨 version：别人开着的编辑表单保存时会撞 PRODUCT_VERSION_CONFLICT，而不是把分类改动静默写回旧值
             version: { increment: 1 },
           },
         }),

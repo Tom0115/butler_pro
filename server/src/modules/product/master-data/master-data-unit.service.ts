@@ -21,17 +21,7 @@ import { archiveKeywordWhere, refineNameConflict } from './master-data-name.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
-/**
- * 单位档案（REQUIREMENTS 5.5）：CRUD + 录商品表单选项。2026-10-25 从 master-data.service
- * 拆出（品牌 2026-10-24 先行拆至 MasterDataBrandService），master-data.service 至此退役，
- * 品牌/单位/分类三域 service 平级。展示序 = id 升序（sortOrder 已砍）：单位为短下拉，
- * 顺序不承载查找效率且无维护路径，max+1 追加 ≡ id 序。唯一性由 DB unique 索引兜底
- * （规则 B7）：前置查重仅是快路径提示，并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
- *
- * 写语义与品牌对齐（2026-10-29，见 docs/conventions/api.md「档案域写语义」）：
- * 编辑/行内启停带 version CAS（整型 version 自增，禁 updated_at 当令牌，坑 74）；
- * 删除带可选 version（看到即删）；删除仍**不是**幂等语义（品牌幂等是历史例外，不外扩）。
- */
+// 单位档案（5.5）：CRUD + 录商品表单选项；展示序 = id 升序（sortOrder 已砍，短下拉不承载查找效率）；唯一性由 DB unique 兜底（B7，前置查重只是快路径，P2002/P2025 由 guardDb 翻译）。写语义与品牌对齐：编辑/行内启停带 version CAS（禁 updated_at 当令牌，坑 74），删除带可选 version，删除不是幂等语义（品牌幂等是历史例外）。
 @Injectable()
 export class MasterDataUnitService {
   constructor(
@@ -40,9 +30,7 @@ export class MasterDataUnitService {
   ) {}
 
   async unitList(query: UnitListQuery) {
-    // 搜索忽略大小写 + 转义 %/_：与品牌/分类共用 master-data-name.archiveKeywordWhere
-    // （此前本处直接拼 keyword，搜 % 命中全表）。status 缺省 = 不过滤；
-    // 前端「隐藏停用单位」复选框传 status=enabled（与品牌页同口径）
+    // 搜索忽略大小写 + 转义 %/_（与品牌/分类共用 archiveKeywordWhere）；status 缺省 = 不过滤，前端「隐藏停用单位」传 status=enabled
     const where = {
       ...archiveKeywordWhere(query.keyword),
       ...(query.status ? { status: query.status } : {}),
@@ -78,8 +66,7 @@ export class MasterDataUnitService {
     };
   }
 
-  // create 不收 status（契约层已拆成 UnitCreateDto）：新建恒为启用，
-  // 此前共用 save schema 时传了 status 会被静默丢弃，契约与服务口径不一致
+  // create 不收 status（契约已拆 UnitCreateDto）：新建恒为启用；共用 save schema 时传了 status 会被静默丢弃
   async unitCreate(dto: UnitCreateDto, operator: JwtUserPayload, ip: string) {
     const row = await guardDb(
       () =>

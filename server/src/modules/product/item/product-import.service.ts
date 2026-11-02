@@ -28,12 +28,7 @@ import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { lockBrandReference } from '../brand/brand-reference.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 
-/**
- * 商品 Excel 批量导入用例（REQUIREMENTS 3.1，M2 附带）：
- * 逐行独立事务，单行失败不影响其他行（逐行反馈成功/失败原因）。
- * 分类/单位按名称解析，品牌顺手新建；编码空则自动生成；
- * 同启用商品 名称+规格+品牌 全同行判失败（与建档防重同口径）。
- */
+// 商品 Excel 批量导入（3.1）：逐行独立事务，单行失败不影响其他行（逐行反馈原因）；分类/单位按名解析、品牌顺手新建、编码空则自动生成；同启用商品的名称+规格+品牌全同判该行失败（与建档防重同口径）。
 @Injectable()
 export class ProductImportService {
   constructor(
@@ -42,8 +37,7 @@ export class ProductImportService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  // rawRows 是 unknown[]：行校验在这里逐行做（2026-11-02），端点只守信封（对象数组 + 行数上限）。
-  // 这样"一行名字空着"只让那一行失败，而不是整批 1000 行 400。
+  // rawRows 是 unknown[]，行校验在服务层逐行做、端点只守信封（对象数组 + 行数上限）：一行名字空着只让那一行失败，不整批 400
   async import(
     rawRows: unknown[],
     operator: JwtUserPayload,
@@ -70,8 +64,7 @@ export class ProductImportService {
       this.prisma.unit.findMany({ select: { id: true, name: true, status: true } }),
       this.prisma.brand.findMany({ select: { id: true, name: true, status: true } }),
     ]);
-    // 按名解析一律走 toCompareKey 归一键（2026-10-25 P2）：存量脏档名（零宽等）
-    // 与模板脏输入两侧同键归一，导入不再因不可见字符误报"不存在"
+    // 按名解析一律走 toCompareKey：存量脏档名与模板脏输入两侧同键归一，不因不可见字符误报「不存在」
     const unitByName = new Map(units.map((u) => [toCompareKey(u.name), u]));
     // 值统一 MasterDataRow（预载/变体回查/随手建三来源同形），status 供停用拦截
     const brandByName = new Map<string, MasterDataRow>(brands.map((b) => [toCompareKey(b.name), b]));
@@ -90,12 +83,7 @@ export class ProductImportService {
       existing.map((e) => dupKeyOf(e.name, e.spec, e.brand?.name ?? null)),
     );
 
-    // 编码：留空 = 逐行向计数器取号（P1001 起，水位只增不退，删商品不还号）；
-    // 手填需与库内已有编码不重复（DB 唯一索引兜底），同一份文件内也不许重复。
-    // 已占用的手填编码进黑名单（这里查的是"库里已存在"，文件内重复另由 usedCodes 兜）。
-    // 2026-10-31：按 lower(code) 比对——DB 侧唯一索引 products_code_lower_key 是大小写
-    // 不敏感的，预检若敏感（Prisma 的 in 就是敏感比较）会放过 "abc" vs 库里的 "ABC"，
-    // 让本该是"编码已存在"的友好预检退化成 DB 的 P2002 行级报错。
+    // 编码预检：留空逐行向计数器取号；手填须与库内不重复（DB 唯一索引兜底）且文件内不重复；按 lower(code) 比对以对齐大小写不敏感的唯一索引，否则预检会放过 abc 与 ABC，退化成 P2002 行级报错。
     const wantedCodes = parsed
       .flatMap((p) => (p.ok ? [normalizeCodeInput(p.data.code)] : []))
       .filter((c) => c !== '');
