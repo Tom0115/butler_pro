@@ -14,20 +14,12 @@ import { IDEMPOTENCY_HEADER, IDEMPOTENT_KEY } from './idempotency.decorator.js';
 
 // 幂等记录保留时长（远大于任何合理的客户端重试窗口）
 const RETENTION_MS = 24 * 60 * 60 * 1000;
-// 幂等键必须是 UUID（前端 newSubmitIntent 生成）：既保证 64 字符上限内的定长格式，
-// 也让"两个客户端撞同一个键"从概率事件变成不可能（2026-10-27 审计补口，见 canActivate）
+// 幂等键必须是 UUID：定长（≤64）且两个客户端撞同一键从概率事件变成不可能
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // scope 列宽（schema.prisma IdempotencyKey.scope @db.VarChar(100)）
 const SCOPE_MAX = 100;
 
-/**
- * scope = 方法 + 路径 + **用户**（2026-10-27 审计修复）。
- *
- * 原来只有 `方法 + 路径`：两个不同用户/会话若撞上同一个幂等键，会互相"回放"对方的
- * 响应——那是含客户名/金额/单据号的完整业务数据，等于跨用户信息泄露。把 userId 拼进
- * scope 后，同一键在不同用户下各自独立，跨用户串号在结构上不可能发生。
- * 匿名请求（登录端点）用 'anon' 兜底。
- */
+// scope = 方法 + 路径 + 用户：漏 userId 会让两人撞键后互相回放对方的客户名/金额（跨用户泄露），匿名请求用 anon 兜底
 const scopeOf = (req: Request) => {
   const user = (req as Request & { user?: { sub?: string } }).user;
   const who = user?.sub ? `u${user.sub}` : 'anon';

@@ -1,33 +1,11 @@
 import { getRequestId } from './request-context.js';
 import { formatDateTime } from '../utils/date.js';
 
-/**
- * 统一业务日志（backend.md）：业务代码禁止散用 console。
- *
- * **2026-10-22 改结构化（JSON Lines）**：原来是 `[time] [LEVEL] [rid:xxx] msg` 文本，
- * 只能人眼看、没法机器查——`docker logs | grep` 是唯一手段，且字段靠正则抠。
- * 日志集中（Loki/ELK）要求**每行一个 JSON 对象**，字段可索引，才能做到
- * 「查某 requestId 的全链路」「按 level 聚合」「按 route 统计错误」。
- *
- * 输出格式（每行一个 JSON，便于 promtail/filebeat 直接抓）：
- *   {"ts":"2026-10-22 20:00:00","level":"error","msg":"...","rid":"abc123",
- *    "ctx":{"route":"/api/sale/create","status":500,"durationMs":1234},"err":{...}}
- *
- * 兼容：调用方式不变（info/warn/error，第二个参数仍是 stack），额外支持第三个
- * 参数 `ctx` 放结构化字段。**不引 pino/winston**——v1 版本策略不主动加依赖，
- * 而且这里只需要"把对象 JSON.stringify 出来"，用库反而是负担。
- *
- * 注意：stdout 仍是唯一出口（容器日志驱动负责收集），不写文件——写文件会在
- * 容器里丢失、且要自己做轮转（compose 已配 json-file 10m×3）。
- */
+// 统一业务日志（禁 console）：每行一个 JSON，字段可被 Loki/ELK 索引；调用方式 info/warn/error(msg, stack?, ctx?) 不变，不引 pino/winston
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
-// 结构化上下文：**约定**只放可索引的标量（route/status/durationMs 这类），
-// 嵌套对象虽然能 JSON 序列化但不利于检索。
-// 唯一例外是 `err`：Error 实例会被 emit 抽成顶层 err 字段（name/message/stack），
-// 便于按 err.name 聚合——这正是 500 路径与连接池错误最常见的形状。
-// 因此值的类型必须放宽到 unknown（否则 `{ err }` 这种传法编译不过）。
+// 结构化上下文只放可索引标量；err 例外：Error 抽成顶层 name/message/stack 便于按名聚合，故值类型放宽到 unknown
 export type LogContext = Record<string, unknown>;
 
 interface LogLine {
@@ -63,10 +41,7 @@ function emit(
   stackOrCtx?: string | Error | LogContext,
   maybeCtx?: LogContext,
 ): void {
-  // 兼容三种调用形态：
-  // - 旧签名 error(msg, stackString)
-  // - 新签名 warn/error(msg, ctx)，ctx 里的 err 字段（Error 实例）会被抽成结构化 err
-  // - 便捷签名 error(msg, errObject)（2026-10-27 补：进程级致命错误/池错误的常见形态）
+  // 兼容三种调用：error(msg, stack)、warn/error(msg, ctx)（ctx.err 抽成结构化 err）、error(msg, errObject)
   let ctx: LogContext | undefined;
   let err: LogLine['err'];
   if (stackOrCtx instanceof Error) {

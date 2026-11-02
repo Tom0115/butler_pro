@@ -1,9 +1,6 @@
-// 集中解析 env 并做启动期校验（fail fast：关键配置缺失/不合法直接拒绝启动，
-// 杜绝"空字符串 JWT_SECRET 静默签发可伪造 token"这类事故，见 backend.md 配置读取）
+// 集中解析 env 并做启动期校验（fail fast：关键配置缺失/非法直接拒绝启动，杜绝空 JWT_SECRET 静默签发可伪造 token）
 
-// 端口解析（2026-10-27 审计补口）：`parseInt(process.env.PORT)` 遇到 "80a"/"abc"
-// 会得到 8080/NaN——NaN 直到 listen() 才炸成 `ERR_SOCKET_BAD_PORT: options.port
-// should be >= 0 and < 65536`，报错完全不指向 PORT 这个变量。这里改在配置层拒绝。
+// 端口解析：parseInt 遇“80a”/“abc”得到 8080/NaN，NaN 要等 listen() 才炸 ERR_SOCKET_BAD_PORT 且不指向 PORT，故在配置层拒绝
 function parsePort(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return 3000;
   const port = Number(raw.trim());

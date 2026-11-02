@@ -9,20 +9,7 @@ import { logger } from '../logger/index.js';
 import { releaseIdempotencySlot } from '../idempotency/idempotency.guard.js';
 import { RAW_RESPONSE_KEY } from './raw-response.decorator.js';
 
-/**
- * 成功响应统一包装为 { code: 'OK', message: '', data }（api.md 响应协议）。
- * NestJS 对 POST 默认 201，此处统一收口为 HTTP 200（业务错误 200 的协议基线）。
- * 二进制响应（StreamableFile，api.md 文件流接口）不经 JSON 包装，原样透传。
- *
- * **幂等占位收尾（2026-10-21 审计加固；2026-10-22 补失败路径）**：
- * - 成功：把完整响应体写回 `idempotency_keys.response` 并置 completed——重复请求原样回放。
- * - 失败（校验失败 / BizException / MoneyError / 任何异常）：**删除 pending 占位**，
- *   让同一个提交意图在用户改正后可以重新提交。
- *   只做「成功即 completed」会让一次业务失败把该键钉死在 pending 24h——实测超退确认
- *   （首提 RETURN_QTY_EXCEEDED → 弹窗确认 → 同键重提）必然被自己的幂等键挡住。
- *   删除只匹配 `status = 'pending'`：若业务已提交、仅响应序列化失败，completed 行不会被误删。
- * - 二进制流无法安全回放（存 JSON 会损坏内容）：成功路径同样释放占位，避免永久 pending。
- */
+// 成功响应包 {code:'OK',message:'',data} 并收口 200；幂等收尾：成功回填 completed，失败/二进制流删 pending（否则一次失败把键钉死 24h）
 @Injectable()
 export class ResponseInterceptor implements NestInterceptor {
   constructor(

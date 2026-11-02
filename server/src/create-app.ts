@@ -10,16 +10,7 @@ import { PrismaService } from './modules/prisma/prisma.service.js';
 // 请求体上限（见 createApp 内注释；与 nginx client_max_body_size 10m 不冲突）
 const BODY_LIMIT = '2mb';
 
-/**
- * 装配完整的 HTTP 应用（**不监听端口**）。
- *
- * 为什么从 main.ts 抽出来（2026-10-27 审计补口）：告警自检探针
- * `scripts/alert-wiring-probe.ts` 必须验证**真实**的装配结果——安全头、body 上限、
- * 全局前缀、中间件顺序、指标接线。若探针自己复制一遍 `app.use(...)`，它只是在测
- * 自己那份副本：哪天有人删掉 `httpAdapter.use(httpMetricsMiddleware)`，探针依然全绿，
- * 而线上告警继续是死规则（这正是本轮审计发现的问题形态）。
- * 因此装配逻辑只允许存在这一处：main.ts 与探针共用。
- */
+// 装配完整 HTTP 应用（不监听）：探针必须验真实装配，复制一份等于测副本——删掉一行接线探针照样全绿，而线上告警是死规则
 export async function createApp(): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ['log', 'warn', 'error'],
@@ -28,14 +19,7 @@ export async function createApp(): Promise<NestExpressApplication> {
   });
   const config = app.get(ConfigService);
 
-  // 安全响应头（2026-10-21 审计）：此前一个都没有（实测 X-Content-Type-Options /
-  // X-Frame-Options / CSP 全缺）。即便内网部署，nosniff 与 frame-ancestors 也挡住
-  // MIME 嗅探与点击劫持。
-  //
-  // **默认部署是「内网 IP + 80 纯 HTTP」**（见 DEPLOY.md），所以两处必须按 HTTPS_ENABLED 开关：
-  // - HSTS：HTTP 站点发它会把浏览器钉到 https://，而服务端无 TLS → 整站打不开
-  // - CSP 的 upgrade-insecure-requests：会把同源子资源请求改写为 https:// → 资源加载失败
-  // 只有公网 + TLS 部署（HTTPS_ENABLED=true）才开这两项。
+  // 安全响应头：HSTS / CSP upgrade-insecure-requests 只随 HTTPS_ENABLED 开——默认内网纯 HTTP 发了会把浏览器钉到不存在的 https
   const httpsEnabled = config.get<boolean>('httpsEnabled') ?? false;
   app.use(
     helmet({
@@ -66,35 +50,23 @@ export async function createApp(): Promise<NestExpressApplication> {
     }),
   );
 
-  // requestId + 指标必须注册在 bodyParser **之前**（2026-10-27 审计补口）。
-  // Express 的中间件按注册顺序执行，而 bodyParser 自己会抛 413（超过 2MB）与 400
-  // （JSON 语法错）——这两类失败发生在解析阶段，注册在它之后就拿不到：
-  // 实测（修复前）3MB 请求返回 413 时，响应无 X-Request-Id、指标里也没有该请求。
-  // 用户报障时给的正是这些"提交没成功"的场景，链路必须在解析阶段就已经建立。
+  // requestId + 指标必须注册在 bodyParser 之前：413/400 在解析阶段就失败，注册在之后拿不到（实测 3MB 请求无 X-Request-Id、指标缺失）
   const httpAdapter = app.getHttpAdapter().getInstance();
   // requestId：贯穿日志并写入响应头 X-Request-Id（见需求文档 api.md 请求追踪）
   httpAdapter.use(requestIdMiddleware);
 
-  // HTTP 指标（2026-10-27 审计修复：从 Interceptor 移到中间件层）。
-  // 必须在 Guard/过滤器**之外**：401/403 由守卫抛出、404 没有 handler，
-  // 拦截器层根本收不到这些流量；而异常路径上拦截器读到的 res.statusCode 还是 200
-  // （实测：拦截器 error 回调先于全局过滤器执行）→ 5xx 指标恒为 0、告警是死规则。
-  // 放在 requestId 之后：慢请求日志要带 rid。
+  // HTTP 指标必须在 Guard/过滤器之外（401/403/404 收不到，异常路径 status 还是 200 → 5xx 恒 0）；置于 requestId 之后让慢日志带 rid
   httpAdapter.use(httpMetricsMiddleware);
 
-  // 请求体上限（2026-10-21 审计）：Nest/body-parser 默认 100KB，而商品导入契约允许
-  // 1000 行——按各字段上限估算最坏合法体积约 1.26MB（典型 215KB），默认值会让
-  // 约 480 行以上必然失败，且 PayloadTooLargeError 会被全局过滤器误报成 500"系统繁忙"。
-  // 取 2MB：覆盖最坏合法值并留余量，同时远低于 nginx 的 client_max_body_size 10m。
+  // 请求体上限 2MB：默认 100KB 会让约 480 行以上的合法导入必然失败（最坏合法约 1.26MB），同时远离 nginx 的 10m
   app.useBodyParser('json', { limit: BODY_LIMIT });
   app.useBodyParser('urlencoded', { limit: BODY_LIMIT, extended: true });
 
-  // 启动自检（2026-10-21 审计）：会话时区必须是 UTC，否则拒绝启动。
-  // 时区错位的表现是"数据整体错 8 小时但界面看不出来"，静默错误的代价远高于启动失败。
+  // 启动自检：会话时区不是 UTC 就拒绝启动——时区错位表现为“数据整体错 8 小时但界面看不出来”
   await app.get(PrismaService).assertSessionTimezone();
 
   app.setGlobalPrefix('api');
-  // 不开 CORS：dev 走 Vite 代理、prod 走 nginx 反代均为同源
+  // 不开 CORS：dev 走 Vite 代理、prod 走 nginx 反代，均同源
   app.enableShutdownHooks(); // 优雅停机：Docker stop 时收尾在途请求并断开数据库
 
   // nginx 反代时信任一跳代理头，req.ip 还原为真实客户端（dev 直连不受影响）

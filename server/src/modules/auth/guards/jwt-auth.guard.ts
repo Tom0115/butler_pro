@@ -5,12 +5,7 @@ import { USER_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { IS_PUBLIC_KEY, type JwtUserPayload } from '../auth.decorators.js';
 
-/**
- * 全局 JWT 守卫：校验 Bearer token + DB 实时状态（backend.md 认证体系）。
- * - 用户停用/删除即时生效
- * - tokenVersion 比对：改密/重置密码后旧 token 立即失效（B3）
- * - 权限从 DB 实时读取注入 req.user（角色调整即时生效，B4；DB 是权限唯一真相源）
- */
+// 全局 JWT 守卫：校验 token + DB 实时状态（停用即失效）；tokenVersion 让改密后旧 token 作废；权限每请求从 DB 读（B3/B4）
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -33,9 +28,7 @@ export class JwtAuthGuard implements CanActivate {
     }
     let payload: JwtUserPayload;
     try {
-      // 显式限定算法（2026-10-27 审计加固）：jsonwebtoken 对 HS256 密钥默认已拒绝
-      // 'none' 与 RS256 混淆，但那是"库的默认行为"而不是"我们的约定"——升级/换库
-      // 时默认值会变。写死 HS256 后，任何非对称算法/空算法 token 在这里直接拒。
+      // 显式限定 HS256：不依赖库的默认拒绝行为——升级/换库时默认值会变，写死后非对称/空算法在这里直接拒
       payload = await this.jwt.verifyAsync(header.slice(7), { algorithms: ['HS256'] });
     } catch {
       throw new UnauthorizedException();

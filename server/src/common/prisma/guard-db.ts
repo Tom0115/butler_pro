@@ -11,23 +11,13 @@ export interface DbGuardMap {
   notFound?: { code: ErrorCode; message: string };
   // 外键约束冲突（P2003，如"有子分类/被商品引用仍要删除"）→ 映射为业务错误
   fk?: { code: ErrorCode; message: string };
-  // 并发写冲突（P2034 死锁/序列化失败，或 raw 侧 P2010 同因）→ 默认映射为
-  // 「请稍后重试」的数据冲突；调用方要给更具体文案时可覆盖
+  // 并发写冲突（P2034 死锁/序列化失败，raw 侧 P2010）默认映射“请稍后重试”，调用方需要更具体文案时覆盖
   writeConflict?: { code: ErrorCode; message: string };
   // 操作上下文标签，进 warn 日志定位调用方（如 'brandUpdate'）
   context?: string;
 }
 
-/**
- * Prisma 写操作竞态兜底（REQUIREMENTS 规则 B7）。
- *
- * 唯一性由 DB 唯一索引兜底、存在性由 P2025 兜底；check-then-act 前置检查
- * 仅作快路径提示，禁止作为正确性保证——并发窗口内的 P2002/P2025 在此
- * 统一翻译为友好的 BizException，而不是漏到全局过滤器变成 500。
- *
- * 已知限制：调用点只声明一种 unique message，若表的唯一索引将来多于一个，
- * 不同字段撞索引会拿到笼统文案；届时按 e.meta.target 细分。
- */
+// Prisma 写竞态兜底（B7）：唯一性交给 DB 唯一索引、存在性交给 P2025，check-then-act 只当快路径；P2002/P2025 在此翻译成 BizException，不漏成 500
 export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<T> {
   const tag = on.context ? `[guardDb:${on.context}] ` : '[guardDb] ';
   let result: T;

@@ -11,10 +11,7 @@ export const PERMISSIONS_KEY = 'requiredPermissions';
 export const RequirePermissions = (...codes: PermissionCode[]) =>
   SetMetadata(PERMISSIONS_KEY, codes);
 
-/**
- * JWT payload：仅身份标识 + tokenVersion。
- * permissions 不入 payload——由 JwtAuthGuard 每请求从 DB 读取注入（角色实时生效）。
- */
+// JWT payload 只放身份标识 + tokenVersion；permissions 不入 payload——由 JwtAuthGuard 每请求从 DB 读取（角色实时生效）
 export interface JwtUserPayload {
   sub: string; // userId
   username: string;

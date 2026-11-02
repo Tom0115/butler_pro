@@ -2,10 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { requestAls } from '../logger/request-context.js';
 
-/**
- * requestId：生成短随机 id，写入响应头 X-Request-Id，
- * 并经 AsyncLocalStorage 贯穿该请求的所有日志（api.md 请求追踪）
- */
+// requestId：生成短随机 id 写入 X-Request-Id，并经 AsyncLocalStorage 贯穿该请求的所有日志
 export function requestIdMiddleware(
   req: Request,
   res: Response,

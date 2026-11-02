@@ -3,12 +3,7 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import type { Prisma } from '../../generated/prisma-client/client.js';
 
-/**
- * 明细商品存在性前置校验（structure.md：跨模块共享 DB 校验下沉独立文件）：
- * 销售开单/退货/采购开单/采购退货的明细商品必须存在，缺失时返回
- * VALIDATION_FAILED 字段级错误（details.field=items），而不是裸 FK P2003 冒 500。
- * 并发删除由单据外键（FK Restrict）兜底，此处只挡"明显不存在"的入参。
- */
+// 明细商品存在性前置校验：缺失返回 VALIDATION_FAILED（字段 items），而不是裸 FK P2003 冒 500；并发删除由 FK Restrict 兜底
 
 // 事务客户端或 Prisma 服务本身（事务外前置检查传 prisma，事务内传 tx）
 type Db = Prisma.TransactionClient | PrismaService;

@@ -3,13 +3,9 @@ import { createApp } from './create-app.js';
 import { logger } from './common/logger/index.js';
 import { installProcessGuards } from './common/logger/process-guards.js';
 
-// 进程入口：装配应用并监听端口。
-//
-// 装配细节全部在 create-app.ts（告警自检探针复用同一份，避免"探针测自己的副本"）。
-// 本文件只保留"起服务"与进程级兜底两步，因此可以被探针安全 import 而不产生副作用。
+// 进程入口：装配（create-app.ts，探针复用同一份）并监听；本文件只做起服务与进程兜底，可被探针 import 无副作用
 
-// 进程级致命错误兜底（2026-10-27 审计补口，详见 process-guards.ts 的注释）。
-// 放在 bootstrap 之前：启动期失败（端口占用、assertSessionTimezone 抛错）也走这条路。
+// 进程级致命错误兜底，放在 bootstrap 之前——启动期失败（端口占用、时区断言）也走这条路
 installProcessGuards();
 
 async function bootstrap(): Promise<void> {

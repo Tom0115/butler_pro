@@ -1,22 +1,4 @@
-/**
- * 登录失败限流器（2026-10-21 审计加固，两轮演进）。
- *
- * 语义：同一 IP 在滑动窗口内失败 MAX_FAILS 次后拒绝登录，直到窗口过期。
- *
- * **第一轮**把原实现在 AuthService 里的裸 `private Map` 抽出来，修掉两个隐患：
- * ① 无硬上限（海量 IP 可打爆内存——原 `sweepStaleEntries` 在全是活条目时一条也删不掉）；
- * ② 抽出 `RateLimitStore` 接口便于替换实现。
- *
- * **第二轮（本次）**把默认存储从内存换成**数据库**，修掉内存实现残留的两个语义缺陷：
- * 重启即清零（触发重启或赶上次部署就绕过限流）、多实例不共享（水平扩容后每实例独立
- * 计数）——注释承诺的「15 分钟 10 次」在任一情形下都不成立。
- *
- * 设计取舍：
- * - Store 接口全部改为 async（DB 访问天然异步），内存实现同步返回 Promise 兼容旧测试。
- * - 计数更新用**单条 upsert + 条件更新**而非「读-改-写」，避免并发下丢计数
- *   （两个请求同时读到 count=3 各自写 4，实际应为 5）。
- * - 过期行惰性删除 + 定期批量清理（`cleanupExpired`），防止表无限增长。
- */
+// 登录失败限流：同 IP 窗口内失败 MAX_FAILS 次后拒绝；存储可替换（默认 DB），计数走原子 increment 防丢计数，过期行惰性+定期清理
 
 export interface RateLimitRecord {
   count: number;
@@ -125,11 +107,7 @@ export class LoginRateLimiter {
     return rec.count >= this.maxFails;
   }
 
-  /**
-   * 记一次失败。
-   * 用 store 的**原子 increment**（DB 实现是单条 upsert + 条件更新），
-   * 避免"读-改-写"在并发下丢计数。
-   */
+  // 记一次失败：走 store 的原子 increment（DB 是单条 upsert），避免读-改-写并发丢计数
   async recordFailure(key: string, now = Date.now()): Promise<void> {
     await this.store.increment(key, now, this.windowMs);
   }

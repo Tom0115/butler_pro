@@ -2,10 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY, type JwtUserPayload } from '../auth.decorators.js';
 
-/**
- * 全局权限守卫：消费 @RequirePermissions() 元数据，与 token 内权限集合比对。
- * 未声明权限要求的端点直接放行（登录可见性由菜单层控制）。
- */
+// 全局权限守卫：消费 @RequirePermissions() 元数据比对 token 内权限；未声明要求的端点直接放行
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}

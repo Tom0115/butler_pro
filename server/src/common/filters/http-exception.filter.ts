@@ -12,18 +12,10 @@ import { MoneyError } from '../utils/money.js';
 import { logger } from '../logger/index.js';
 import { isConcurrencyConflict, isTransientTimeout, PRISMA_CODES } from '../prisma/prisma-codes.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
-// 注意必须是**值导入**（不能 import type）：Nest 靠运行时构造函数做 DI 解析，
-// 类型导入在 emitDecoratorMetadata 下会解析成 Function 而报 UnknownDependencies。
+// 必须值导入（不能 import type）：Nest 靠运行时构造函数做 DI，类型导入会被解析成 Function → UnknownDependencies
 import { ErrorAggregator } from '../metrics/error-aggregator.js';
 
-/**
- * 全局异常过滤器（api.md 响应协议）：
- * - BizException → HTTP 200 + 业务错误码
- * - MoneyError → HTTP 200 + ERR.MONEY 叶子值（money.md fail-fast 保险丝的协议化出口，
- *   code 单一事实源与契约对齐，服务层无需散写 try/catch）
- * - 401/403 → 保留真实状态码（跳登录/无权限的语义依赖它）
- * - 其余 → HTTP 500 + SYSTEM_ERROR，message 附 requestId 短码便于报障检索
- */
+// 全局异常过滤器：BizException/MoneyError → 200+业务码，401/403 保留真实状态码，其余 → 500+SYSTEM_ERROR（message 带 requestId 短码）
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   constructor(private readonly errorAggregator: ErrorAggregator) {}

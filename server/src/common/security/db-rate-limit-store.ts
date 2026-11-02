@@ -1,19 +1,7 @@
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import type { RateLimitRecord, RateLimitStore } from './login-rate-limiter.js';
 
-/**
- * 登录限流的数据库存储（2026-10-21 审计加固）。
- *
- * 为什么落库：内存实现的「15 分钟 10 次」承诺在两种常见情形下失效——
- * 进程重启清零（触发重启或赶上次部署即绕过）、多实例不共享（水平扩容后各算各的）。
- * 落库后两者都不成立：计数是共享的持久状态。
- *
- * 并发安全：`increment` 用**单条原子 SQL**（INSERT ... ON CONFLICT DO UPDATE +
- * 窗口过期判断写在 SQL 里），不是「读-改-写」。后者在并发下会丢计数：
- * 两个请求同时读到 count=3 各自写 4，实际应为 5——限流器丢计数等于放宽阈值。
- *
- * 表是可重建的运维态数据，允许 DELETE（不在只增表铁律范围内）。
- */
+// 登录限流落库：内存版重启清零、多实例各算各；计数用单条原子 SQL（ON CONFLICT DO UPDATE），读-改-写并发会丢计数等于放宽阈值
 export class DbRateLimitStore implements RateLimitStore {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -34,15 +22,7 @@ export class DbRateLimitStore implements RateLimitStore {
     });
   }
 
-  /**
-   * 原子增一：单条 SQL 内完成「窗口过期则重置为 1，否则 count+1」。
-   *
-   * `WHERE login_attempts.window_start < $cutoff` 是冲突分支的重置条件：
-   * - 命中（窗口已过期）→ count = 1, window_start = now
-   * - 未命中（仍在窗口内）→ count = count + 1, 保留原 window_start
-   *
-   * 全程由 PG 的行锁保证原子，不依赖应用层读改写。
-   */
+  // 原子增一：单条 SQL 内完成“窗口过期重置为 1，否则 +1”，靠 PG 行锁保证原子
   async increment(key: string, now: number, windowMs: number): Promise<RateLimitRecord> {
     const nowDate = new Date(now);
     const cutoff = new Date(now - windowMs);

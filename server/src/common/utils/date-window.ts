@@ -1,10 +1,7 @@
-// 列表日期窗机械组装（2026-10-24 list 查询模式收口；此前 5 处手写同构代码）。
-// 两个函数对应两种列形态，选错即"今日变昨日/错 8 小时"（坑 ⑪/72）——刻意不做
-// 参数化合一：形态选择必须是调用点的显式决策，合一会让它变隐式。
+// 列表日期窗机械组装：两个函数对应两种列形态，选错即“今日变昨日/错 8 小时”（坑 72）；故意不合并，形态选择必须是调用点的显式决策
 import { addDays, beijingDayStart, parseDate } from './date.js';
 
-// @db.Date 纯日期列的闭区间窗（YYYY-MM-DD，gte/lte 同为 UTC 零点 Date，无时分秒边界问题）。
-// 两侧均可选；两侧全空返回 undefined（调用点 ...(w ? { xxDate: w } : {}) 直接展开）。
+// @db.Date 纯日期列闭区间窗（YYYY-MM-DD，两侧 UTC 零点，无时分秒边界）；两侧全空返回 undefined
 export function dateColumnWindow(
   dateFrom?: string,
   dateTo?: string,
@@ -15,8 +12,7 @@ export function dateColumnWindow(
   return Object.keys(range).length > 0 ? range : undefined;
 }
 
-// timestamptz 时刻列的日历日窗：东八区日历日 → beijingDayStart 折算瞬间；
-// dateTo 含全天（上界 = 次日零点严格小于）。全空返回 undefined。
+// timestamptz 时刻列日历日窗：东八区日 → beijingDayStart 瞬间，dateTo 含全天（上界次日零点严格小于）
 export function instantDayWindow(
   dateFrom?: string,
   dateTo?: string,

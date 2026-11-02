@@ -31,8 +31,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     private readonly jwt: JwtService,
     private readonly opLog: OperationLogService,
   ) {
-    // 存储落库（2026-10-21 审计加固）：重启不清零、多实例共享。
-    // 在构造函数里建而不是字段初始化，因为要注入 prisma。
+    // 限流存储落库（重启不清零、多实例共享）；在构造函数里建是因为要注入 prisma
     this.limiter = new LoginRateLimiter({
       maxFails: MAX_FAILS,
       windowMs: WINDOW_MS,
@@ -40,10 +39,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /**
-   * 定期清理过期限流行（2026-10-21）：落库后表会持续增长，必须有过期回收。
-   * 用 unref 的定时器（不阻止进程退出），每小时一次；失败只记 warn 不影响服务。
-   */
+  // 定期清理过期限流行（落库后表会持续增长）；unref 定时器每小时一次，失败只 warn 不影响服务
   onModuleInit(): void {
     this.cleanupTimer = setInterval(() => {
       void this.limiter

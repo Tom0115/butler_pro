@@ -1,22 +1,4 @@
-/**
- * 错误聚合（2026-10-22 审计：补可观测性第三项）。
- *
- * 为什么不用 Sentry：v1 版本策略不主动加依赖，且 Sentry 需要外部服务/DSN。
- * 但**没有错误聚合的后果是真实存在的**：异常只在 `docker logs` 里，容器重建就没了；
- * 没人盯着日志时，"每天 500 次 500 错误"可以静默持续几个月。
- *
- * 设计：**落库聚合**（不是逐条存事件）——按"错误指纹"归并，同 fingerprint 只更新
- * 次数与最后发生时间。这既避免表无限增长，又直接回答运维最关心的三问：
- * 「有哪些错误」「各发生多少次」「最近一次什么时候」。
- *
- * 指纹 = 错误类型 + 首个业务栈帧（去掉行号噪音）+ 路由。
- * 为什么去掉行号：同一行代码改动会让行号漂移，导致同一个 bug 裂成多条；
- * 而"哪个函数抛的"足够定位（真正的细节看该条记录的 sample 栈）。
- *
- * 写入必须**绝不能影响业务**：任何异常都只 warn 一次，不抛、不阻塞响应。
- * 用 fire-and-forget + 进程内 pending 集合做最小去重（同指纹 30s 内不重复写库，
- * 避免死循环报错时把 DB 打满）。
- */
+// 错误聚合：按指纹（类型+首个业务栈帧+路由，去行号防裂条）落库归并，只更新次数与最后时间；fire-and-forget + 30s 同指纹去重，绝不影响业务
 import { createHash } from 'node:crypto';
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
@@ -38,11 +20,7 @@ export interface CapturedError {
   extra?: Record<string, unknown>;
 }
 
-/**
- * 计算错误指纹。
- * 规则：`name|首个非 node_modules 栈帧的函数名与文件|route`
- * 不用完整栈——行号变动会让同一 bug 裂成多条（见文件头注释）。
- */
+// 错误指纹 = name|首个非 node_modules 栈帧（函数名+文件）|route；不用完整栈——行号漂移会让同一 bug 裂成多条
 export function fingerprintOf(e: CapturedError): string {
   const frames = (e.stack ?? '')
     .split('\n')
