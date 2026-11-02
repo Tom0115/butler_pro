@@ -46,7 +46,6 @@ import {
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProPagination, ProRow } from '@/components/ui/pro-table';
 import ArchiveUsageDrawer from '@/components/shells/ArchiveUsageDrawer.vue';
-import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
@@ -155,8 +154,6 @@ function refreshDomain() {
   void queryClient.invalidateQueries({ queryKey: ['product'] });
   void queryClient.invalidateQueries({ queryKey: ['inventory'] });
 }
-const { has } = usePermission();
-const canManage = computed(() => has('product.manage'));
 
 const keyword = ref('');
 const debouncedKeyword = useDebounced(keyword);
@@ -402,21 +399,18 @@ async function handleOk(): Promise<boolean> {
   }
 }
 
-// 操作列（管理权限可见，固定右侧）：编辑 / 启停 / 删除（Popconfirm）
-const actionColumns = computed<ProColumn[]>(() => {
-  if (!canManage.value) return props.columns;
-  return [
-    ...props.columns,
-    {
-      key: 'actions',
-      title: '操作',
-      width: props.supportsStatus ? 180 : 150,
-      align: 'center',
-      fixed: 'right',
-      slot: 'actions',
-    },
-  ];
-});
+// 操作列（固定右侧）：编辑 / 启停 / 删除（Popconfirm）
+const actionColumns = computed<ProColumn[]>(() => [
+  ...props.columns,
+  {
+    key: 'actions',
+    title: '操作',
+    width: props.supportsStatus ? 180 : 150,
+    align: 'center',
+    fixed: 'right',
+    slot: 'actions',
+  },
+]);
 </script>
 
 <template>
@@ -440,7 +434,6 @@ const actionColumns = computed<ProColumn[]>(() => {
     </template>
     <template #toolbar>
       <n-button
-        v-if="canManage"
         type="primary"
         @click="setEditingNew"
       >
@@ -453,7 +446,7 @@ const actionColumns = computed<ProColumn[]>(() => {
         新增{{ title }}
       </n-button>
       <n-dropdown
-        v-if="canManage && batchStatus"
+        v-if="batchStatus"
         trigger="hover"
         :options="BATCH_ACTIONS"
         :disabled="!selectedCount"

@@ -22,6 +22,8 @@ export const ERR = {
     USER_NOT_FOUND: 'SYSTEM_USER_NOT_FOUND',
     ROLE_NOT_FOUND: 'SYSTEM_ROLE_NOT_FOUND',
     CANNOT_DISABLE_SELF: 'SYSTEM_CANNOT_DISABLE_SELF',
+    // 停用后系统将没有任何启用账号（2026-11-02 无权限码后的账号兜底；前端文案「这是最后一个启用中的账号」）
+    LAST_USER: 'SYSTEM_LAST_USER',
     DATA_CONFLICT: 'SYSTEM_DATA_CONFLICT',
     DATA_NOT_FOUND: 'SYSTEM_DATA_NOT_FOUND',
     // 框架层 HttpException 的协议化出口（全局过滤器引用，禁止散写字面量）

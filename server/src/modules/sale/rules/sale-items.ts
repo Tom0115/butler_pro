@@ -13,6 +13,7 @@ export function saleItemCreateData(l: SaleOutboundLine) {
     productCode: l.productCode ?? null,
     searchText: l.searchText ?? null,
     listPrice: l.listPrice ?? null,
+    purchasePrice: l.purchasePrice ?? null,
     qty: qtyText(l.qty),
     unitPrice: moneyText(l.unitPrice),
     discountRate: l.discountRate.toFixed(2),

@@ -16,7 +16,6 @@ const props = defineProps<{
   show: boolean;
   /** 列表行传入即可开抽屉（详情正文由父级 vue-query 拉取传入） */
   detail: PurchaseDto | undefined;
-  canManage: boolean;
 }>();
 const emit = defineEmits<{ 'update:show': [v: boolean]; cancel: [row: PurchaseDto] }>();
 
@@ -91,7 +90,7 @@ const totalQty = computed(() =>
 
         <!-- 底部操作 -->
         <div
-          v-if="detail.canCancel && canManage"
+          v-if="detail.canCancel"
           class="mt-4 flex justify-end"
         >
           <n-button

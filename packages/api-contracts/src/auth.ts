@@ -20,7 +20,6 @@ export const UserInfoSchema = z.object({
   username: z.string(),
   name: z.string(),
   role: z.string(),
-  permissions: z.array(z.string()),
   mustChangePassword: z.boolean(),
 });
 

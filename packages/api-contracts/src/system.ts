@@ -6,7 +6,7 @@ import { USER_STATUS } from './core/constants.js';
 import { nullableTextAreaField, requiredTextField, searchKeyword } from './core/text-field.js';
 import { idField, optionalIdField } from './core/number-field.js';
 
-// 系统管理契约：用户管理 + 操作日志（权限码 system.user）
+// 系统管理契约：用户管理 + 操作日志（2026-11-02 起无权限码，登录即可）
 
 // 状态 wire 枚举只此一份（零外部消费故不导出）
 const userStatusSchema = z.enum([USER_STATUS.ENABLED, USER_STATUS.DISABLED]);

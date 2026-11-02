@@ -55,11 +55,10 @@ export const ProductDtoSchema = z.object({
   // 乐观锁令牌：编辑表单装载时取走、保存时回传；与品牌/单位/分类同口径；CAS 未命中 → PRODUCT_VERSION_CONFLICT（「已被他人修改，请刷新后重试」）；行内改价/批量操作不用它做 CAS，但都会把它 +1，所以只读列表的旧行不能当锁用。
   version: versionField(),
   remark: z.string().nullable(),
-  /** 档案进货价（人工维护的参考价）；product.cost 权限，无权限为 null */
+  /** 档案进货价（人工维护的参考价；2026-11-02 起全员可见可写，不再按权限置空） */
   purchasePrice: moneyDtoSchema().nullable(),
   // 库存与成本可见性：实时库存可负（负库存放开后负数 = 待补录入库信号）——必须用带符号数量 DTO，非负 canonical 校验会让一条负库存品炸掉整个列表响应（坑 64）。
   qty: quantityDtoSchema().nullable(),
-  canSeeCost: z.boolean(), // 服务端按角色下发，前端据此显隐进货价
   createdAt: z.string(),
   // 期初归档（编辑页只读展示；列表不返回）
   /** 期初库存：来源 = INIT 流水（库存真相在流水，不在商品表），仅详情端点返回 */
@@ -178,7 +177,7 @@ const ProductSaveBaseSchema = z.object({
   unitId: idField().int({ message: '请选择单位' }),
   // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（money.md 钱相关设计）
   salePrice: moneySchema('请输入销售价'),
-  /** 档案进货价；仅 product.cost 角色可写：undefined = 不改动（无权限端不传），null = 清空 */
+  // 档案进货价（三态）：undefined = 不改动（编辑表单未提交该字段）、null = 清空、数值 = 写入（收口两位）
   purchasePrice: moneySchema('进货价须为数字').nullable().optional(),
   minStock: moneySchema('库存下限须为数字').nullable().default(null),
   maxStock: moneySchema('库存上限须为数字').nullable().default(null),
@@ -382,7 +381,7 @@ export const productContracts = {
     body: ProductUpdatePriceSchema,
     response: ProductDtoSchema,
   }),
-  // 价格变动历史（详情抽屉时间线）：进货价行按 product.cost 过滤（service 层）
+  // 价格变动历史（详情抽屉时间线）：进货价行同样下发（2026-11-02 起无权限过滤）
   productPriceHistory: defineEndpoint('POST', '/product/price-history', {
     body: ProductIdSchema,
     response: ProductPriceHistoryResultSchema,

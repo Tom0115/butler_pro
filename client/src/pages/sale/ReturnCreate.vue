@@ -3,7 +3,6 @@ import DocShell from '@/components/shells/DocShell.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProCellError, ProSuggest } from '@/components/ui/pro-table';
 import { productSuggest } from '@/components/domain/product-suggest';
-import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
 import { cmpMoney } from '@/utils/money';
@@ -88,7 +87,6 @@ const nameSuggest: ProSuggest = {
 };
 
 const taxRateSuggest = tradeTaxSuggest();
-const canSeeCost = usePermission().has('product.cost');
 const { lastPriceList } = useTradeLastPriceQuery({
   customerId: () => customerId.value,
   lines: () => lines.value,
@@ -97,7 +95,6 @@ const priceSuggest = tradePriceSuggest({
   lines: () => lines.value,
   customerId: () => customerId.value,
   lastPriceList: () => lastPriceList.value,
-  canSeeCost,
   emptyText: '无价格参考（自定义行）',
   onBaseChange: (row) => onReturnBaseChange(row as ReturnLine),
 });

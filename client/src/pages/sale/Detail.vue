@@ -11,7 +11,6 @@ import {
 import { salesApi } from '@/api/sales';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess, toastWarning } from '@/api/toast';
-import { usePermission } from '@/composables/use-permission';
 import { copyText } from '@/utils/clipboard';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
@@ -26,8 +25,6 @@ import { qtyText, saleItemColumns } from './panes/item-columns';
 const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canVoid = has('sale.void');
 
 // 页签以 fullPath 成签、KeepAlive 按组件名共享缓存实例——切换单号页签时同实例复用，
 // queryKey 随路由参数变化自动重取（与 Edit 同模式）
@@ -76,13 +73,13 @@ const hasReturned = computed(
 const showActions = computed(
   () =>
     detail.value != null &&
-    ((detail.value.canCancel && canVoid) ||
+    (detail.value.canCancel ||
       detail.value.status === 'completed' ||
       detail.value.status === 'cancelled' ||
       detail.value.canEdit),
 );
 
-// ---- 操作（与列表行内同口径：作废仅管理员；编辑/开票 canEdit；打印/退货 completed） ----
+// ---- 操作（与列表行内同口径：编辑/开票 canEdit；打印/退货 completed） ----
 const { mutate: cancelMutate } = useMutation({
   mutationFn: (args: { id: number; cancelReason: string | null }) => salesApi.salesCancel(args),
   onSuccess: () => {
@@ -301,7 +298,7 @@ async function onCopySheet() {
     </template>
     <template #actions>
       <n-button
-        v-if="detail?.canCancel && canVoid"
+        v-if="detail?.canCancel"
         type="error"
         ghost
         @click="onCancel"

@@ -46,13 +46,11 @@ const txStub = (
 
 const inventoryStub = (): InventoryService => ({}) as unknown as InventoryService;
 
-// permissions 缺 product.cost 即「无成本查看/写入权限」的角色
-const operator = (permissions: string[] = []): JwtUserPayload => ({
+const operator = (): JwtUserPayload => ({
   sub: '1',
   username: '测试员',
   name: '测试员',
   tokenVersion: 0,
-  permissions,
 });
 
 const input = (over: Partial<InsertProductInput> = {}): InsertProductInput => ({
@@ -148,15 +146,10 @@ describe('ProductInsertService.insert（建档命令）', () => {
     assert.ok(captured.created);
   });
 
-  it('无 product.cost：写库不带进货价，价格历史也只有售价一行（权限过滤只做一次）', async () => {
+  it('未传进货价（undefined）：写库不带该键，价格历史只有售价一行', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub());
-    await service.insert(
-      txStub(captured),
-      input({ purchasePrice: '8.00' }),
-      { candidates: [] },
-      operator(['product.manage']),
-    );
+    await service.insert(txStub(captured), input({ purchasePrice: undefined }), { candidates: [] }, operator());
     assert.equal('purchasePrice' in (captured.created ?? {}), false);
     assert.deepEqual(
       captured.prices?.map((p) => p.target),
@@ -164,15 +157,10 @@ describe('ProductInsertService.insert（建档命令）', () => {
     );
   });
 
-  it('有 product.cost：进货价同时进写库与价格历史', async () => {
+  it('进货价：写库与价格历史吃同一份值（canonical 化后一致）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub());
-    await service.insert(
-      txStub(captured),
-      input({ purchasePrice: '8.00' }),
-      { candidates: [] },
-      operator(['product.manage', 'product.cost']),
-    );
+    await service.insert(txStub(captured), input({ purchasePrice: '8' }), { candidates: [] }, operator());
     assert.equal(captured.created?.purchasePrice, '8.00');
     assert.deepEqual(
       captured.prices?.map((p) => p.target),

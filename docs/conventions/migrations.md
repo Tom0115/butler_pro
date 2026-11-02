@@ -98,8 +98,8 @@ ALTER TYPE "ProductStatus" ADD VALUE IF NOT EXISTS 'xxx';
   `HINT: New enum values must be committed before they can be used.`
   不写 BEGIN 时 Prisma 不包事务，同文件里紧接着使用**可以成功**（实测）；更稳的做法是
   **加值单独一个迁移**，用值的 DDL 放后一个。
-- **角色权限码不写进迁移**：`ROLE_PERMISSIONS` 由 `prisma db seed` 落库（全新库 seed 后
-  管理员 19 条 / 店员 10 条，实测）。只有"改已有库里的权限码"这种纠正才写迁移（坑 126）。
+- **角色权限数组不进迁移**：`roles.permissions` 自 2026-11-02 起恒空（无权限码），seed 只写 `[]`；
+  历史库里若残留旧权限码不影响行为（没有消费方），不要为它写纠正性迁移。
 
 - **`20261028000012_normalize_name_whitespace` 的归一表达式是 `text-field.ts` 的落库副本，必须与其 `normalizeNameText`（2026-11-01 起该口径就是 `toSingleLine`，名字已合并）同口径**：该迁移用 `translate` + `regexp_replace` 折叠名称空白，表达式在同一文件里出现 4 张表 × 3 处（预检 A、预检 B、UPDATE），改一处等于改全部。
   - ⚠️ **已知漂移（2026-10-28 审查）**：该迁移按**修正前**的语义落库——直接删除制表/换行（chr 9/10/11/12/13）与 ZWJ/ZWNJ（chr 8204/8205）；而 `text-field.ts` 现已改为**制表/换行转空格、保留 ZWJ/ZWNJ**。已应用迁移不可回改（第六节红线 1），故存量名字仍是"删除"口径，与新建/比对（"转空格/保留"）分叉——由下一行 `20261028000013` 按新口径重跑修正。

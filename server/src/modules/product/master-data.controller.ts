@@ -1,4 +1,4 @@
-// 基础资料端点：品牌 + 单位 + 分类，路径 /product/brand|unit|category/*；查看类 product.view，管理类 product.manage。
+// 基础资料端点：品牌 + 单位 + 分类，路径 /product/brand|unit|category/*（2026-11-02 起无权限码，登录即可查看与管理）。
 import { Body, Controller, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import {
@@ -56,7 +56,7 @@ import {
   type UnitUsageResult,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
+import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { MasterDataBrandService } from './master-data/master-data-brand.service.js';
 import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
@@ -73,13 +73,11 @@ export class MasterDataController {
   // ---------------- 品牌 ----------------
 
   @Post('brand/list')
-  @RequirePermissions('product.view')
   brandList(@Body(new ZodValidationPipe(BrandListQuerySchema)) query: BrandListQuery) {
     return this.brand.list(query);
   }
 
   @Post('brand/create')
-  @RequirePermissions('product.manage')
   brandCreate(
     @Body(new ZodValidationPipe(BrandSaveSchema)) dto: BrandSaveDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -89,7 +87,6 @@ export class MasterDataController {
   }
 
   @Post('brand/update')
-  @RequirePermissions('product.manage')
   brandUpdate(
     @Body(new ZodValidationPipe(BrandUpdateSchema)) dto: BrandUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -99,7 +96,6 @@ export class MasterDataController {
   }
 
   @Post('brand/delete')
-  @RequirePermissions('product.manage')
   brandDelete(
     @Body(new ZodValidationPipe(BrandIdSchema)) dto: BrandIdDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -109,13 +105,11 @@ export class MasterDataController {
   }
 
   @Post('brand/options')
-  @RequirePermissions('product.view')
   brandOptions(@Body(new ZodValidationPipe(BrandOptionsQuerySchema)) query: BrandOptionsQuery) {
     return this.brand.options(query.keyword);
   }
 
   @Post('brand/ensure')
-  @RequirePermissions('product.manage')
   brandEnsure(
     @Body(new ZodValidationPipe(BrandEnsureSchema)) dto: BrandEnsureDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -126,7 +120,6 @@ export class MasterDataController {
 
   // 品牌引用明细：查看类权限即可（仅读商品列表）
   @Post('brand/usage')
-  @RequirePermissions('product.view')
   brandUsage(
     @Body(new ZodValidationPipe(BrandUsageQuerySchema)) query: BrandUsageQuery,
   ): Promise<BrandUsageResult> {
@@ -134,7 +127,6 @@ export class MasterDataController {
   }
 
   @Post('brand/batch-status')
-  @RequirePermissions('product.manage')
   brandBatchStatus(
     @Body(new ZodValidationPipe(BrandBatchStatusSchema)) dto: BrandBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -144,7 +136,6 @@ export class MasterDataController {
   }
 
   @Post('brand/batch-delete')
-  @RequirePermissions('product.manage')
   brandBatchDelete(
     @Body(new ZodValidationPipe(BrandBatchIdsSchema)) dto: BrandBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -154,7 +145,6 @@ export class MasterDataController {
   }
 
   @Post('brand/merge')
-  @RequirePermissions('product.manage')
   brandMerge(
     @Body(new ZodValidationPipe(BrandMergeSchema)) dto: BrandMergeDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -165,9 +155,8 @@ export class MasterDataController {
 
   // ---------------- 单位 ----------------
 
-  // 查看与管理的权限分离（5.7 矩阵：店员可查看 product.view，管理须 product.manage）
+  // 单位选项与管理（5.7：2026-11-02 起查看与管理不再分离，登录即可）
   @Post('unit/list')
-  @RequirePermissions('product.view')
   unitList(
     @Body(new ZodValidationPipe(UnitListQuerySchema)) query: UnitListQuery,
   ) {
@@ -175,7 +164,6 @@ export class MasterDataController {
   }
 
   @Post('unit/create')
-  @RequirePermissions('product.manage')
   unitCreate(
     @Body(new ZodValidationPipe(UnitCreateSchema)) dto: UnitCreateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -185,7 +173,6 @@ export class MasterDataController {
   }
 
   @Post('unit/update')
-  @RequirePermissions('product.manage')
   unitUpdate(
     @Body(new ZodValidationPipe(UnitUpdateSchema)) dto: UnitUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -195,7 +182,6 @@ export class MasterDataController {
   }
 
   @Post('unit/delete')
-  @RequirePermissions('product.manage')
   unitDelete(
     @Body(new ZodValidationPipe(UnitIdSchema)) dto: UnitIdDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -206,7 +192,6 @@ export class MasterDataController {
 
   // 引用明细（列表点「商品数」进抽屉）：只读，走查看权限
   @Post('unit/usage')
-  @RequirePermissions('product.view')
   unitUsage(
     @Body(new ZodValidationPipe(UnitUsageQuerySchema)) query: UnitUsageQuery,
   ): Promise<UnitUsageResult> {
@@ -215,7 +200,6 @@ export class MasterDataController {
 
   // 批量启停 / 批量删除：改数据，走管理权限（与品牌 batch-* 同口径）
   @Post('unit/batch-status')
-  @RequirePermissions('product.manage')
   unitBatchStatus(
     @Body(new ZodValidationPipe(UnitBatchStatusSchema)) dto: UnitBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -225,7 +209,6 @@ export class MasterDataController {
   }
 
   @Post('unit/batch-delete')
-  @RequirePermissions('product.manage')
   unitBatchDelete(
     @Body(new ZodValidationPipe(UnitBatchIdsSchema)) dto: UnitBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -237,7 +220,6 @@ export class MasterDataController {
   // ---------------- 分类 ----------------
 
   @Post('category/tree')
-  @RequirePermissions('product.view')
   // body 恒为 {}（分类树无入参；按名过滤会裁掉中间层让整枝消失）；保留管道只为与其余端点同构——非对象 body 仍拦成 VALIDATION_FAILED
   categoryTree(
     @Body(new ZodValidationPipe(CategoryTreeQuerySchema)) _query: CategoryTreeQuery,
@@ -246,7 +228,6 @@ export class MasterDataController {
   }
 
   @Post('category/create')
-  @RequirePermissions('product.manage')
   categoryCreate(
     @Body(new ZodValidationPipe(CategorySaveSchema)) dto: CategorySaveDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -256,7 +237,6 @@ export class MasterDataController {
   }
 
   @Post('category/update')
-  @RequirePermissions('product.manage')
   categoryUpdate(
     @Body(new ZodValidationPipe(CategoryUpdateSchema)) dto: CategoryUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -266,7 +246,6 @@ export class MasterDataController {
   }
 
   @Post('category/sort')
-  @RequirePermissions('product.manage')
   categorySort(
     @Body(new ZodValidationPipe(CategorySortSchema)) dto: CategorySortDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -276,7 +255,6 @@ export class MasterDataController {
   }
 
   @Post('category/delete')
-  @RequirePermissions('product.manage')
   categoryDelete(
     @Body(new ZodValidationPipe(CategoryIdSchema)) dto: CategoryIdDto,
     @CurrentUser() operator: JwtUserPayload,

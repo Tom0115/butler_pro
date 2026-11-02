@@ -13,7 +13,6 @@ import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import { usePagination } from '@/composables/use-pagination';
-import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { downloadXlsx } from '@/utils/export-xlsx';
 import { useListExport } from '@/composables/use-list-export';
@@ -43,8 +42,6 @@ const KIND_LABEL: Record<string, string> = {
 
 const router = useRouter();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canManage = has('fund.manage');
 
 // ---------------- 筛选（即改即查） ----------------
 
@@ -316,7 +313,6 @@ async function onExport() {
     </template>
     <template #toolbar>
       <n-button
-        v-if="canManage"
         type="primary"
         :disabled="customerId == null"
         @click="openPayment"

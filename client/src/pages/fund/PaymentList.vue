@@ -22,7 +22,6 @@ import RowActions from '@/components/ui/RowActions.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { usePagination } from '@/composables/use-pagination';
-import { usePermission } from '@/composables/use-permission';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
@@ -42,13 +41,10 @@ function statusOf(row: ProRow): { type: StatusTone; text: string } {
  * 收款单列表（2026-10-15 收款单页面化；同日上生产补齐）：收款单 = 客户级资金流水
  * （正收负退 + 单上优惠），与销售单解耦不做核销。筛选（关键词/客户/日期窗/隐藏作废）；
  * 表尾合计 = 当前筛选全量（笔数/收款/退款/优惠 + 按方式日结段，服务端给段前端透传）；
- * 导出当前筛选全量（上限 5000）；作废仅管理员（fund.void）。
+ * 导出当前筛选全量（上限 5000）；作废留痕。
  */
 const router = useRouter();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canManage = has('fund.manage');
-const canVoid = has('fund.void');
 
 const keywordsDraft = ref('');
 const keywords = ref('');
@@ -216,7 +212,7 @@ const listColumns = computed<ProColumn[]>(() => [
 ]);
 
 const moreOptionsOf = (row: PaymentDto) =>
-  row.canCancel && canVoid ? [{ label: '作废', key: 'void' }] : [];
+  row.canCancel ? [{ label: '作废', key: 'void' }] : [];
 
 function onMoreSelect(row: PaymentDto, key: string | number) {
   if (key === 'void') onCancel(row);
@@ -225,7 +221,7 @@ function onMoreSelect(row: PaymentDto, key: string | number) {
 function rowActionsOf(row: PaymentDto) {
   return [
     { key: 'view', label: '查看', onClick: () => openDetail(row) },
-    { key: 'edit', label: '修改', show: row.canEdit && canManage, onClick: () => onEdit(row) },
+    { key: 'edit', label: '修改', show: row.canEdit, onClick: () => onEdit(row) },
   ];
 }
 </script>
@@ -286,7 +282,6 @@ function rowActionsOf(row: PaymentDto) {
     </template>
     <template #toolbar>
       <n-button
-        v-if="canManage"
         type="primary"
         @click="router.push('/fund/payment/create')"
       >
@@ -379,8 +374,6 @@ function rowActionsOf(row: PaymentDto) {
     <payment-detail-drawer
       v-model:show="drawerShow"
       :detail="detailData"
-      :can-manage="canManage"
-      :can-void="canVoid"
       @cancel="onCancel"
       @edit="onEdit"
     />

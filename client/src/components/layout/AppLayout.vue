@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useAuthStore } from '@/store/auth';
 import { useTabbarStore } from '@/store/tabbar';
 import { MENU } from '@/config/menu';
 import AppSidebarNav from './sidebar/AppSidebarNav.vue';
@@ -9,10 +8,7 @@ defineOptions({ name: 'AppLayout' });
 
 const route = useRoute();
 const router = useRouter();
-const store = useAuthStore();
 const tabbar = useTabbarStore();
-
-const permissions = computed(() => store.user?.permissions ?? []);
 
 // 页面名单一事实源 = 路由 meta.title（2026-10-09 定稿）：菜单 action/plus 的 label 缺省
 // 按 path 派生（菜单与页签/浏览器标签同源永不漂移）；显式 label 仅限入口文案确实要不同
@@ -33,7 +29,7 @@ function labelOf(def: { label?: string; path: string }): string {
 }
 
 const menus = computed(() =>
-  MENU.filter((m) => permissions.value.includes(m.permission)).map((m) => ({
+  MENU.map((m) => ({
     ...m,
     modules: m.modules.map((mod) => ({
       ...mod,
@@ -69,10 +65,7 @@ watch(
        负值）；顶部圆角由页签条自持 rounded-t-inner-xl，底角由各页白根自持（8c1c187 配方），
        最外层布局根仍有 overflow-hidden 兜底 -->
   <div class="flex h-screen overflow-hidden">
-    <app-sidebar-nav
-      :menus="menus"
-      :permissions="permissions"
-    />
+    <app-sidebar-nav :menus="menus" />
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
       <app-header />
       <div class="flex min-h-0 flex-1 flex-col p-3">

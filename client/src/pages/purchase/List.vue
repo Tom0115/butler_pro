@@ -20,7 +20,6 @@ import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
 import RowActions from '@/components/ui/RowActions.vue';
 import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import { usePagination } from '@/composables/use-pagination';
-import { usePermission } from '@/composables/use-permission';
 import { dialog, toastSuccess } from '@/api/toast';
 import { money } from '@/utils/format';
 import { PURCHASE_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-color';
@@ -37,8 +36,6 @@ function statusOf(row: ProRow): { type: StatusTone; text: string } {
  *  不配整页）；开单/编辑跳 Form（tabKey 归一） */
 const router = useRouter();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canManage = has('purchase.manage');
 
 const keywordsDraft = ref('');
 const keywords = ref('');
@@ -131,9 +128,7 @@ const listColumns = computed<ProColumn[]>(() => [
 ]);
 
 const moreOptionsOf = (row: PurchaseDto) =>
-  row.status === 'completed' && canManage
-    ? [{ label: '作废', key: 'void' }]
-    : [];
+  row.status === 'completed' ? [{ label: '作废', key: 'void' }] : [];
 
 function onMoreSelect(row: PurchaseDto, key: string | number) {
   if (key === 'void') onCancel(row);
@@ -200,7 +195,6 @@ function rowActionsOf(row: ProRow) {
     </template>
     <template #toolbar>
       <n-button
-        v-if="canManage"
         type="primary"
         @click="router.push('/purchase/create')"
       >
@@ -274,7 +268,6 @@ function rowActionsOf(row: ProRow) {
     <purchase-detail-drawer
       v-model:show="drawerShow"
       :detail="detailData"
-      :can-manage="canManage"
       @cancel="onCancel"
     />
   </list-shell>

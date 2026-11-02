@@ -32,7 +32,6 @@ import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import ListShell from '@/components/shells/ListShell.vue';
 import ArchiveUsageDrawer from '@/components/shells/ArchiveUsageDrawer.vue';
-import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
@@ -57,8 +56,6 @@ import { tagDisabled } from '@/styles/tokens';
 const DISABLED_TAG_COLOR = tagDisabled;
 
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canManage = computed(() => has('product.manage'));
 
 // ---------------- 列表查询（关键字防抖 + 隐藏停用 + 服务端分页） ----------------
 const keyword = ref('');
@@ -423,18 +420,14 @@ const columns = computed<ProColumn[]>(() => [
   { key: 'productCount', title: '引用商品数', width: 100, align: 'right', slot: 'productCount' },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'createdAt', title: '创建时间', width: 170 },
-  ...(canManage.value
-    ? [
-        {
-          key: 'actions',
-          title: '操作',
-          width: 240,
-          align: 'center' as const,
-          fixed: 'right' as const,
-          slot: 'actions',
-        },
-      ]
-    : []),
+  {
+    key: 'actions',
+    title: '操作',
+    width: 240,
+    align: 'center',
+    fixed: 'right',
+    slot: 'actions',
+  },
 ]);
 </script>
 
@@ -457,37 +450,35 @@ const columns = computed<ProColumn[]>(() => [
       </div>
     </template>
     <template #toolbar>
-      <template v-if="canManage">
+      <n-button
+        type="primary"
+        @click="openCreate"
+      >
+        <template #icon>
+          <ui-icon
+            name="plus"
+            :size="14"
+          />
+        </template>
+        新增品牌
+      </n-button>
+      <n-dropdown
+        trigger="hover"
+        :options="BATCH_ACTIONS"
+        :disabled="!selectedCount"
+        @select="onBatchAction"
+      >
         <n-button
-          type="primary"
-          @click="openCreate"
+          icon-placement="right"
+          :disabled="!selectedCount"
+          :loading="statusBatching || batchDeleting"
         >
           <template #icon>
-            <ui-icon
-              name="plus"
-              :size="14"
-            />
+            <ui-icon name="chevron-down" />
           </template>
-          新增品牌
+          批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
         </n-button>
-        <n-dropdown
-          trigger="hover"
-          :options="BATCH_ACTIONS"
-          :disabled="!selectedCount"
-          @select="onBatchAction"
-        >
-          <n-button
-            icon-placement="right"
-            :disabled="!selectedCount"
-            :loading="statusBatching || batchDeleting"
-          >
-            <template #icon>
-              <ui-icon name="chevron-down" />
-            </template>
-            批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
-          </n-button>
-        </n-dropdown>
-      </template>
+      </n-dropdown>
     </template>
     <template #toolbar-right>
       <n-button @click="refreshList">

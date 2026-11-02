@@ -24,13 +24,13 @@ import {
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
-import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
+import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { FundService } from './fund.service.js';
 import { FundLedgerService } from './fund-ledger.service.js';
 import { FundOpeningService } from './fund-opening.service.js';
 
-// 资金往来端点：查看与录收款/编辑 = fund.view / fund.manage（店员同权——录款的人就是知道钱的人）；作废收款 = fund.void（仅管理员——作废影响客户余额）；期初欠款 = fund.opening（仅管理员——存量老账建账影响余额起点）。
+// 资金往来端点：查看、录收款/编辑、作废收款、期初欠款建账全部登录即可用（2026-11-02 起无权限码）；作废与期初直接改余额，靠 operation_logs 留痕与状态机约束。
 @Controller('fund')
 export class FundController {
   constructor(
@@ -41,7 +41,6 @@ export class FundController {
 
   @Post('payment/create')
   @Idempotent()
-  @RequirePermissions('fund.manage')
   paymentCreate(
     @Body(new ZodValidationPipe(PaymentCreateSchema)) dto: PaymentCreateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -51,7 +50,6 @@ export class FundController {
   }
 
   @Post('payment/update')
-  @RequirePermissions('fund.manage')
   paymentUpdate(
     @Body(new ZodValidationPipe(PaymentUpdateSchema)) dto: PaymentUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -61,7 +59,6 @@ export class FundController {
   }
 
   @Post('payment/cancel')
-  @RequirePermissions('fund.void')
   paymentCancel(
     @Body(new ZodValidationPipe(PaymentCancelSchema)) dto: PaymentCancelDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -71,32 +68,27 @@ export class FundController {
   }
 
   @Post('payment/list')
-  @RequirePermissions('fund.view')
   paymentList(@Body(new ZodValidationPipe(PaymentListQuerySchema)) query: PaymentListQuery) {
     return this.fund.paymentList(query);
   }
 
   @Post('payment/detail')
-  @RequirePermissions('fund.view')
   paymentDetail(@Body(new ZodValidationPipe(PaymentIdSchema)) dto: PaymentIdDto) {
     return this.fund.paymentDetail(dto.id);
   }
 
   @Post('customer-ledger')
-  @RequirePermissions('fund.view')
   customerLedger(@Body(new ZodValidationPipe(FundLedgerQuerySchema)) query: FundLedgerQuery) {
     return this.ledger.customerLedger(query);
   }
 
   @Post('customer-statement')
-  @RequirePermissions('fund.view')
   customerStatement(@Body(new ZodValidationPipe(FundStatementQuerySchema)) query: FundStatementQuery) {
     return this.ledger.customerStatement(query);
   }
 
   @Post('opening/create')
   @Idempotent()
-  @RequirePermissions('fund.opening')
   openingCreate(
     @Body(new ZodValidationPipe(OpeningDebtCreateSchema)) dto: OpeningDebtCreateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -106,7 +98,6 @@ export class FundController {
   }
 
   @Post('opening/cancel')
-  @RequirePermissions('fund.opening')
   openingCancel(
     @Body(new ZodValidationPipe(OpeningDebtCancelSchema)) dto: OpeningDebtCancelDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -116,7 +107,6 @@ export class FundController {
   }
 
   @Post('opening/list')
-  @RequirePermissions('fund.view')
   openingList(@Body(new ZodValidationPipe(OpeningDebtListQuerySchema)) query: OpeningDebtListQuery) {
     return this.opening.openingList(query);
   }

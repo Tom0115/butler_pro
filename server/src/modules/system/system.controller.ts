@@ -16,13 +16,12 @@ import {
   type UserUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
+import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { UserService } from './user.service.js';
 import { LogService } from './log.service.js';
 
 @Controller('system')
-@RequirePermissions('system.user')
 export class SystemController {
   constructor(
     private readonly userService: UserService,

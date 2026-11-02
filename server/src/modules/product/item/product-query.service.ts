@@ -6,7 +6,6 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
 import { moneyText } from '../../../common/utils/money.js';
 import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
 import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
@@ -26,12 +25,11 @@ import { toProductDto } from './product-dto.js';
 export class ProductQueryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: ProductListQuery, operator: JwtUserPayload) {
-    const canSeeCost = hasPermission(operator, 'product.cost');
+  async list(query: ProductListQuery) {
     const categoryIds = await this.resolveCategoryIds(query);
 
     if (query.keywords?.trim()) {
-      return this.searchWithOrder({ ...query, keywords: query.keywords }, categoryIds, canSeeCost);
+      return this.searchWithOrder({ ...query, keywords: query.keywords }, categoryIds);
     }
 
     const where = this.buildFilterWhere(query, categoryIds);
@@ -51,7 +49,7 @@ export class ProductQueryService {
       this.prisma.product.count({ where }),
     ]);
     return {
-      list: rows.map((r) => toProductDto(r, canSeeCost)),
+      list: rows.map((r) => toProductDto(r)),
       total,
     };
   }
@@ -147,7 +145,6 @@ export class ProductQueryService {
   private async searchWithOrder(
     query: ProductListQuery & { keywords: string },
     categoryIds: bigint[] | undefined,
-    canSeeCost: boolean,
   ) {
     const q = query.keywords.trim();
     const likePattern = `${escapeLikePattern(q)}%`;
@@ -168,7 +165,6 @@ export class ProductQueryService {
         preciseWhere,
         relevanceOrderSql(q, likePattern, words, rankExtra),
         query,
-        canSeeCost,
       );
       if (precise.total > 0) return precise;
       // 分词后为空（纯符号输入）：回退阶段没有词可匹配，放行等于「不过滤」、把全表带回来；精确阶段已按原样找过（输入 % 就找含 % 的行），没有就应当是没有
@@ -182,7 +178,6 @@ export class ProductQueryService {
       whereSql,
       relevanceOrderSql(q, likePattern, words, rankExtra),
       query,
-      canSeeCost,
     );
   }
 
@@ -191,7 +186,6 @@ export class ProductQueryService {
     whereSql: Prisma.Sql,
     orderSql: Prisma.Sql,
     query: ProductListQuery,
-    canSeeCost: boolean,
   ) {
     const [idRows, countRows] = await Promise.all([
       this.prisma.$queryRaw<Array<{ id: bigint }>>`
@@ -222,13 +216,12 @@ export class ProductQueryService {
       list: ids
         .map((id) => byId.get(id))
         .filter((r) => r != null)
-        .map((r) => toProductDto(r, canSeeCost)),
+        .map((r) => toProductDto(r)),
       total: Number(countRows[0]?.count ?? 0),
     };
   }
 
-  async detail(id: number, operator: JwtUserPayload): Promise<ProductDto> {
-    const canSeeCost = hasPermission(operator, 'product.cost');
+  async detail(id: number): Promise<ProductDto> {
     const row = await this.prisma.product.findUnique({
       where: { id: BigInt(id) },
       include: {
@@ -248,14 +241,13 @@ export class ProductQueryService {
     if (!row) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
-    return toProductDto(row, canSeeCost);
+    return toProductDto(row);
   }
 
-  // 价格变动历史（详情抽屉时间线）：倒序取最近 100 条；进货价行仅 product.cost 可见（铁律 12，与列表列显隐同规则）；Decimal → canonical 文本、时间格式化字符串（铁律 11）均在服务端完成，前端纯展示
-  async priceHistory(id: number, operator: JwtUserPayload) {
-    const canSeeCost = hasPermission(operator, 'product.cost');
+  // 价格变动历史（详情抽屉时间线）：倒序取最近 100 条；Decimal → canonical 文本、时间格式化字符串（铁律 11）均在服务端完成，前端纯展示
+  async priceHistory(id: number) {
     const rows = await this.prisma.productPriceHistory.findMany({
-      where: { productId: BigInt(id), ...(canSeeCost ? {} : { target: 'sale' }) },
+      where: { productId: BigInt(id) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 100,
     });

@@ -4,7 +4,6 @@ import { metrics } from '../../common/metrics/metrics.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ErrorAggregator } from '../../common/metrics/error-aggregator.js';
 import { Public } from '../auth/auth.decorators.js';
-import { RequirePermissions } from '../auth/auth.decorators.js';
 import { RawResponse } from '../../common/interceptors/raw-response.decorator.js';
 import { logger } from '../../common/logger/index.js';
 
@@ -44,9 +43,8 @@ export class MetricsController {
     return metrics.render(gauges);
   }
 
-  // 错误聚合查询（运营面板用）：POST 因为这是业务读接口（不是协议端点，按铁律必须 POST）；权限 system.user（仅管理员）——错误样本里可能含内部路径/表名/参数，不应给店员看（现有权限码没有专门的「日志查看」，将来拆出 system.log 再加）。
+  // 错误聚合查询（运营面板用）：POST 因为这是业务读接口（不是协议端点，按铁律必须 POST）；错误样本里可能含内部路径/表名/参数，2026-11-02 起仅登录态可见。
   @Post('errors')
-  @RequirePermissions('system.user')
   async errors(): Promise<{
     list: Array<{
       fingerprint: string;

@@ -13,7 +13,7 @@ import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.j
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
-// 期初欠款（QC 单号）：系统上线时存量老账建账，仅管理员 fund.opening；只增不改、作废留痕（余额恒等式正项，作废即回滚）；停用客户也放行（老账客户多已停用）。
+// 期初欠款（QC 单号）：系统上线时存量老账建账；只增不改、作废留痕（余额恒等式正项，作废即回滚）；停用客户也放行（老账客户多已停用）。
 @Injectable()
 export class FundOpeningService {
   constructor(

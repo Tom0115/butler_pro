@@ -21,6 +21,7 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { ProductImportService } from '../src/modules/product/item/product-import.service.js';
+import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
@@ -33,7 +34,8 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
 });
 const p = prisma as unknown as PrismaService;
-const svc = new ProductImportService(p, new InventoryService(p), new OperationLogService(p));
+const inventory = new InventoryService(p);
+const svc = new ProductImportService(p, new OperationLogService(p), new ProductInsertService(inventory));
 // 探针不需要真实权限位：只用到 sub/username（写日志与 creatorId）
 const OPERATOR = { sub: '1', userId: 1, username: 'probe', roleName: 'admin', permissions: [] } as never;
 const PREFIX = '__probe_import_';

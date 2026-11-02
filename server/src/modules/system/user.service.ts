@@ -150,6 +150,16 @@ export class UserService {
     }
     const nextStatus =
       current.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
+    // 账号兜底（2026-11-02 无权限码后）：停用后若没有任何启用账号，系统就再也没人能登录了。
+    // 与「不能停用自己」是两道不同的门：前者防自己手滑，这里防"最后一个人被停用"。
+    if (nextStatus === USER_STATUS.DISABLED) {
+      const others = await this.prisma.user.count({
+        where: { id: { not: BigInt(id) }, status: USER_STATUS.ENABLED },
+      });
+      if (others === 0) {
+        throw new BizException(ERR.SYSTEM.LAST_USER, '这是最后一个启用中的账号，停用后将无人能登录');
+      }
+    }
     const res = await this.prisma.user.updateMany({
       where: { id: BigInt(id), status: current.status },
       data: { status: nextStatus },

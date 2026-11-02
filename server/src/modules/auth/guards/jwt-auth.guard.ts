@@ -5,7 +5,7 @@ import { USER_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { IS_PUBLIC_KEY, type JwtUserPayload } from '../auth.decorators.js';
 
-// 全局 JWT 守卫：校验 token + DB 实时状态（停用即失效）；tokenVersion 让改密后旧 token 作废；权限每请求从 DB 读（B3/B4）
+// 全局 JWT 守卫：校验 token + DB 实时状态（停用即失效）；tokenVersion 让改密后旧 token 作废
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -39,7 +39,6 @@ export class JwtAuthGuard implements CanActivate {
       select: {
         status: true,
         tokenVersion: true,
-        role: { select: { permissions: true } },
       },
     });
     if (!user || user.status !== USER_STATUS.ENABLED) {
@@ -50,7 +49,7 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
-    req.user = { ...payload, permissions: user.role.permissions as string[] };
+    req.user = payload;
     return true;
   }
 }

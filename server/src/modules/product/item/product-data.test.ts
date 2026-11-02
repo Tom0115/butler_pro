@@ -1,18 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
 // 商品可编辑字段映射（product-data.ts）：create / update / Excel 导入三处共用——
 // 本文件锁死字段组装口径（金额 canonical 化、别名拼接、searchText 重算），防坑⑩式漏改漂移。
-
-const operator = (perms: string[]): JwtUserPayload => ({
-  sub: '1',
-  username: 'tester',
-  name: '测试',
-  tokenVersion: 0,
-  permissions: perms,
-});
 
 const baseInput = {
   code: '2001',
@@ -81,20 +72,13 @@ describe('splitAliasColumn（别名列往返解析）', () => {
   });
 });
 
-describe('purchasePriceInput（铁律 12 写侧）', () => {
-  const canCost = operator(['product.cost']);
-  const noCost = operator(['product.manage']);
-
-  it('无 product.cost 角色：传了也忽略（空对象 = Prisma 不触碰该列）', () => {
-    assert.deepEqual(purchasePriceInput('9.90', noCost), {});
+describe('purchasePriceInput（进货价三态，2026-11-02 起无权限门）', () => {
+  it('undefined（未传）= 不改动（空对象 = Prisma 不触碰该列）', () => {
+    assert.deepEqual(purchasePriceInput(undefined), {});
   });
 
-  it('undefined（未传）= 不改动', () => {
-    assert.deepEqual(purchasePriceInput(undefined, canCost), {});
-  });
-
-  it('有权限：值 canonical 化，null = 清空', () => {
-    assert.deepEqual(purchasePriceInput('9.9', canCost), { purchasePrice: '9.90' });
-    assert.deepEqual(purchasePriceInput(null, canCost), { purchasePrice: null });
+  it('值 canonical 化，null = 清空', () => {
+    assert.deepEqual(purchasePriceInput('9.9'), { purchasePrice: '9.90' });
+    assert.deepEqual(purchasePriceInput(null), { purchasePrice: null });
   });
 });

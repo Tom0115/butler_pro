@@ -8,8 +8,6 @@ const props = defineProps<{
   menu: MenuDef;
   /** 触发卡片的侧边栏菜单项元素：卡片按它对齐，并在窗口缩放/侧栏滚动时跟随 */
   anchor: HTMLElement | null;
-  /** 当前用户权限码集合（过滤不可见 action） */
-  permissions: string[];
 }>();
 
 const emit = defineEmits<{ go: [path: string] }>();
@@ -59,17 +57,6 @@ watch(() => props.anchor, layout, { flush: 'post' });
 function go(path: string) {
   emit('go', path);
 }
-
-function visibleActions(mod: MenuDef['modules'][number]) {
-  return mod.actions.filter((a) => !a.permission || props.permissions.includes(a.permission));
-}
-
-function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
-  return (
-    !!action.plus &&
-    (!action.plus.permission || props.permissions.includes(action.plus.permission))
-  );
-}
 </script>
 
 <template>
@@ -101,7 +88,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
         </div>
         <div class="flex flex-col gap-2">
           <div
-            v-for="action in visibleActions(mod)"
+            v-for="action in mod.actions"
             :key="action.path"
             class="flex w-full h-[34px] items-center justify-between rounded-md overflow-hidden text-sub cursor-pointer"
             @click="go(action.path)"
@@ -112,7 +99,7 @@ function plusVisible(action: MenuDef['modules'][number]['actions'][number]) {
               {{ action.label }}
             </div>
             <div
-              v-if="plusVisible(action)"
+              v-if="action.plus"
               role="button"
               :title="action.plus!.label"
               :aria-label="action.plus!.label"

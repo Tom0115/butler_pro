@@ -5,7 +5,6 @@ import type { SalesOrderDto } from '@butler/api-contracts';
 import { salesApi } from '@/api/sales';
 import type { ProRow } from '@/components/ui/pro-table';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
-import { usePermission } from '@/composables/use-permission';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { clodopAvailable, printDeliveryViaClodop } from '@/utils/print/print';
 import { markSalePrinted } from '@/utils/print/mark-printed';
@@ -20,8 +19,6 @@ import { markSalePrinted } from '@/utils/print/mark-printed';
 export function useSaleListActions() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { has } = usePermission();
-  const canVoid = has('sale.void');
 
   const { mutate: cancelMutate } = useMutation({
     mutationFn: (args: { id: number; cancelReason: string | null }) => salesApi.salesCancel(args),
@@ -91,10 +88,8 @@ export function useSaleListActions() {
         label: r.invoiceStatus === 'invoiced' ? '取消开票标记' : '标记开票',
         key: 'invoice',
       },
+      { label: () => h('span', { class: 'text-error' }, '作废'), key: 'void' },
     ];
-    if (canVoid) {
-      options.push({ label: () => h('span', { class: 'text-error' }, '作废'), key: 'void' });
-    }
     return options;
   }
 

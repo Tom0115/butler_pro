@@ -16,10 +16,10 @@
 - **返回值一律在 setup 顶层解构**：`const { data, isFetching } = useQuery(...)`——脚本读 `.value`、模板直接用；响应式选项（如 `enabled`）传 `computed(() => ...)`。v5 返回普通对象 + 自定义 ref，嵌套取 `query.data` 拿到的是 ref 壳（表格静默空表），详见 `../pitfalls.md` 63/⑲。
 - **loading**：列表 loading 统一由 `isFetching` 驱动 ProTable。
 
-## 权限与路由
+## 路由与会话
 
-- **路由守卫**：`router.beforeEach` 统一判 token（未登录跳 `/login`）；按权限码（见 `../REQUIREMENTS.md` 第 2 节用户与权限）控制菜单显隐与页面可达——前端隐藏仅为体验，后端才是真校验。落地件 `router/index.ts`。
-- **权限消费**：`usePermission()` composable（`composables/use-permission.ts`）——`has('code')` 判权限码，按钮级（作废、库存调整入口）与列级（进货价列）显隐统一走它，不散写 `role === 'admin'`。
+- **路由守卫**：`router.beforeEach` 统一判 token（未登录跳 `/login`），仅此一项——**没有权限拦截**（2026-11-02 起系统无权限码，登录即达全部页面）。落地件 `router/index.ts`。
+- **不要复活权限判断**：不存在 `usePermission()`，别写 `role === 'admin'` 或按钮级/列级显隐；确需"这操作危险"的表达走二次确认（Popconfirm）与审计，不走权限。
 - **路由树与 auth store**：`/login` + 主布局嵌套路由（各模块懒加载）；pinia + persist 持久化 token/用户（localStorage key `butler-auth`）；登录后按 `mustChangePassword` 引导改密（`pages/Login.vue` → `/change-password`）。
 
 ## 提示与兜底

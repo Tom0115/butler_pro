@@ -21,14 +21,14 @@ import { DISABLED_TAG_COLOR } from './product-columns';
 defineOptions({ name: 'ProductDetailDrawer' });
 
 /** 商品详情抽屉：只读档案展示 + 价格变动时间线；编辑跳独立表单页 */
-const props = defineProps<{ detailRow: ProductDto | null; canSeeCost: boolean }>();
+const props = defineProps<{ detailRow: ProductDto | null }>();
 const emit = defineEmits<{ close: []; edit: [row: ProductDto] }>();
 
 function dash(v: string | null | undefined): string {
   return v || '—';
 }
 
-// 价格变动历史：进货价行已由服务端按 product.cost 过滤；queryKey 挂在 ['product'] 下，
+// 价格变动历史：queryKey 挂在 ['product'] 下，
 // 行内改价的 invalidateQueries(['product']) 会连带刷新本查询
 const { data: history } = useQuery({
   queryKey: computed(() => ['product', 'price-history', props.detailRow?.id]),
@@ -125,17 +125,14 @@ const deviationText = computed(() => {
         </h5>
         <n-descriptions
           size="small"
-          :column="canSeeCost ? 2 : 1"
+          :column="2"
           label-placement="left"
           bordered
         >
           <n-descriptions-item label="销售价">
             {{ money(detailRow.salePrice) }}
           </n-descriptions-item>
-          <n-descriptions-item
-            v-if="canSeeCost"
-            label="进货价"
-          >
+          <n-descriptions-item label="进货价">
             {{ money(detailRow.purchasePrice) }}
           </n-descriptions-item>
           <!-- 近 30 天成交（数量加权、折后价）：标价实价两张皮的纠偏信号，纯展示不催改价 -->

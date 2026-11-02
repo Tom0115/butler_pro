@@ -18,7 +18,6 @@ import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import RowActions from '@/components/ui/RowActions.vue';
-import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { formatBatchSkipped } from '@/utils/batch-skip';
@@ -41,10 +40,6 @@ const DISABLED_TAG_COLOR = tagDisabled;
  */
 const router = useRouter();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canManage = has('customer.manage');
-const canFund = has('fund.manage');
-const canFundView = has('fund.view');
 
 // ---------------- 列表状态（搜索为"草稿 + 应用"两态，回车才生效） ----------------
 const keywordsDraft = ref('');
@@ -234,8 +229,8 @@ function onMoreAction(row: CustomerDto, key: string | number) {
 function rowActionsOf(row: CustomerDto) {
   return [
     { key: 'view', label: '查看', onClick: () => openDetail(row) },
-    { key: 'payment', label: '收款', show: canFund, onClick: () => openPayment(row) },
-    { key: 'statement', label: '对账', show: canFundView, onClick: () => openStatement(row) },
+    { key: 'payment', label: '收款', onClick: () => openPayment(row) },
+    { key: 'statement', label: '对账', onClick: () => openStatement(row) },
   ];
 }
 
@@ -248,9 +243,7 @@ const columns = computed<ProColumn[]>(() => [
   { key: 'balance', title: '欠款', width: 110, align: 'right', slot: 'balance' },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
-  ...(canManage
-    ? [{ key: 'actions', title: '操作', width: 240, align: 'center' as const, fixed: 'right' as const, slot: 'actions' }]
-    : []),
+  { key: 'actions', title: '操作', width: 240, align: 'center', fixed: 'right', slot: 'actions' },
 ]);
 
 // 行双击打开详情抽屉（勾选框列与操作列不触发；key 由 ProTable 的 row-dblclick 负载给出）
@@ -286,37 +279,35 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
       </div>
     </template>
     <template #toolbar>
-      <template v-if="canManage">
+      <n-button
+        type="primary"
+        @click="openCreate"
+      >
+        <template #icon>
+          <ui-icon
+            name="plus"
+            :size="14"
+          />
+        </template>
+        新增客户
+      </n-button>
+      <n-dropdown
+        trigger="hover"
+        :options="BATCH_ACTIONS"
+        :disabled="!selectedCount"
+        @select="onBatchAction"
+      >
         <n-button
-          type="primary"
-          @click="openCreate"
+          icon-placement="right"
+          :disabled="!selectedCount"
+          :loading="batching || statusBatching"
         >
           <template #icon>
-            <ui-icon
-              name="plus"
-              :size="14"
-            />
+            <ui-icon name="chevron-down" />
           </template>
-          新增客户
+          批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
         </n-button>
-        <n-dropdown
-          trigger="hover"
-          :options="BATCH_ACTIONS"
-          :disabled="!selectedCount"
-          @select="onBatchAction"
-        >
-          <n-button
-            icon-placement="right"
-            :disabled="!selectedCount"
-            :loading="batching || statusBatching"
-          >
-            <template #icon>
-              <ui-icon name="chevron-down" />
-            </template>
-            批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
-          </n-button>
-        </n-dropdown>
-      </template>
+      </n-dropdown>
     </template>
     <template #toolbar-right>
       <n-button @click="() => refetch()">
@@ -365,10 +356,7 @@ function onRowDblclick(row: CustomerDto, _index: number, key: string | undefined
           {{ money((row as CustomerDto).balance ?? '0.00') }}
         </span>
       </template>
-      <template
-        v-if="canManage"
-        #actions="{ row }"
-      >
+      <template #actions="{ row }">
         <row-actions
           :actions="rowActionsOf(row as CustomerDto)"
           :more="rowMoreActions(row as CustomerDto)"

@@ -24,6 +24,8 @@ export interface SaleOutboundLine {
   searchText?: string | null;
   // 档案售价快照（行创建时点 sale_price；自定义行 null）——仅建行时落库，出库管道不消费
   listPrice?: string | null;
+  // 档案进货价快照（行创建时点 purchase_price；自定义行 null）——仅建行时落库，出库管道不消费
+  purchasePrice?: string | null;
   qty: string;
   unitPrice: string;
   discountRate: number;

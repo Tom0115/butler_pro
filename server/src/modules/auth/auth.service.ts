@@ -104,7 +104,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       ip,
     });
 
-    // payload 只承载身份标识；权限由 Guard 每请求读 DB（角色实时生效，B4）
+    // payload 只承载身份标识与 tokenVersion（2026-11-02 起不再有权限码）
     const payload: JwtUserPayload = {
       sub: user.id.toString(),
       username: user.username,
@@ -114,7 +114,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const token = await this.jwt.signAsync(payload, { expiresIn: JWT_EXPIRES });
     return {
       token,
-      user: this.toUserInfo(user, user.role.permissions as string[], weak || user.mustChangePassword),
+      user: this.toUserInfo(user, weak || user.mustChangePassword),
     };
   }
 
@@ -127,7 +127,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     if (!user) {
       throw new BizException(ERR.AUTH.UNAUTHORIZED, '登录已过期，请重新登录');
     }
-    return this.toUserInfo(user, user.role.permissions as string[]);
+    return this.toUserInfo(user);
   }
 
   async changePassword(
@@ -165,7 +165,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       username: updated.username,
       name: updated.name,
       tokenVersion: updated.tokenVersion,
-      permissions: updated.role.permissions as string[],
     };
     const token = await this.jwt.signAsync(payload, { expiresIn: JWT_EXPIRES });
     await this.opLog.log({
@@ -180,13 +179,12 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     return {
       success: true as const,
       token,
-      user: this.toUserInfo(updated, updated.role.permissions as string[]),
+      user: this.toUserInfo(updated),
     };
   }
 
   private toUserInfo(
     user: { id: bigint; username: string; name: string; mustChangePassword: boolean; role: { name: string } },
-    permissions: string[],
     // 覆盖 mustChangePassword（登录时若检测到弱口令，即便 DB 未标也强制改密）
     forceChangePassword = false,
   ): UserInfo {
@@ -195,7 +193,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       username: user.username,
       name: user.name,
       role: user.role.name,
-      permissions,
       mustChangePassword: forceChangePassword || user.mustChangePassword,
     };
   }

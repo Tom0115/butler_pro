@@ -138,8 +138,8 @@ export class ProductInsertService {
     });
     const confirmedHit = gateDuplicate(duplicate, opts, DUPLICATE_MESSAGES.create);
 
-    // 进货价只认 product.cost：过滤只做一次，写库与价格历史吃同一个值——分开取会让历史行绕开权限（无权限也能写一条假成本变更）
-    const purchase = purchasePriceInput(input.purchasePrice, operator);
+    // 进货价收口只做一次：写库与价格历史吃同一个值——分开取会让历史行与档案分叉（价历史记的和落库的不一致）
+    const purchase = purchasePriceInput(input.purchasePrice);
 
     const created = await guardDb(
       () =>

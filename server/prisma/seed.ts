@@ -1,6 +1,5 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
-import { ROLE_PERMISSIONS } from '@butler/api-contracts';
 import bcrypt from 'bcryptjs';
 
 /**
@@ -22,16 +21,17 @@ async function main() {
   const prisma = new PrismaClient({ adapter });
 
   try {
+    // 2026-11-02 起系统没有权限码：角色退化为岗位标签，permissions 列保留但恒为空数组（历史列，别拿它做判定）
     await prisma.role.upsert({
       where: { name: '管理员' },
-      update: { permissions: ROLE_PERMISSIONS.admin },
-      create: { name: '管理员', permissions: ROLE_PERMISSIONS.admin },
+      update: { permissions: [] },
+      create: { name: '管理员', permissions: [] },
     });
 
     await prisma.role.upsert({
       where: { name: '店员' },
-      update: { permissions: ROLE_PERMISSIONS.staff },
-      create: { name: '店员', permissions: ROLE_PERMISSIONS.staff },
+      update: { permissions: [] },
+      create: { name: '店员', permissions: [] },
     });
 
     const adminRole = await prisma.role.findUniqueOrThrow({

@@ -10,7 +10,6 @@ import { NButton, NTag } from 'naive-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { STOCKTAKE_STATUS_NAMES } from '@butler/api-contracts';
 import { stocktakeApi } from '@/api/inventory';
-import { usePermission } from '@/composables/use-permission';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { STOCKTAKE_STATUS_COLOR } from '@/utils/status-color';
 import DocShell from '@/components/shells/DocShell.vue';
@@ -19,9 +18,6 @@ import StocktakeItemsTable from './StocktakeItemsTable.vue';
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canStocktake = has('inventory.stocktake');
-const canAdjust = has('inventory.adjust');
 
 // 页签以 fullPath 成签、KeepAlive 按组件名共享缓存实例——切换单号页签时同实例复用，
 // queryKey 随路由参数变化自动重取（与销售详情同模式）
@@ -155,15 +151,15 @@ function routeToPrint(id: number) {
         <stocktake-items-table
           ref="itemsTableRef"
           :detail="detail"
-          :can-edit="detail.canSave && canStocktake"
+          :can-edit="detail.canSave"
         />
       </section>
     </div>
 
-    <!-- 底部操作栏（口径与原抽屉一致：整排挂 canConfirm && canAdjust；打印对齐列表行
+    <!-- 底部操作栏（口径与原抽屉一致：整排挂 canConfirm；打印对齐列表行
          status !== 'cancelled'） -->
     <template
-      v-if="detail && (detail.canConfirm && canAdjust || detail.status !== 'cancelled')"
+      v-if="detail && (detail.canConfirm || detail.status !== 'cancelled')"
       #actions
     >
       <n-button
@@ -172,7 +168,7 @@ function routeToPrint(id: number) {
       >
         打印盘点表
       </n-button>
-      <template v-if="detail.canConfirm && canAdjust">
+      <template v-if="detail.canConfirm">
         <n-button
           type="error"
           ghost

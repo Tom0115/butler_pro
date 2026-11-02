@@ -4,7 +4,6 @@ import { TAX_RATE_OPTIONS } from '@butler/api-contracts';
 import { productSuggest } from '@/components/domain/product-suggest';
 import type { ProSuggest } from '@/components/ui/pro-table';
 import { salesApi } from '@/api/sales';
-import { usePermission } from '@/composables/use-permission';
 import type { PosLine } from './use-sale-lines';
 
 // 销售明细候选三件套（开单 Pos / 编辑 Edit 共用，2026-09-29 随编辑岛收口从 Pos.vue 抽出）：
@@ -54,14 +53,13 @@ type TradePriceSuggestItem = {
   price: string | null;
 };
 
-/** 单价格参考面板（最近成交价/零售价/进货价 三档，product.cost 显隐进货价）：显式选用
+/** 单价格参考面板（最近成交价/零售价/进货价 三档）：显式选用
  *  写入单价并经 onBaseChange 按当前折扣率重算折后。最近成交价 = 该客户维度（同源
  *  last-price 端点）；散客/无成交时展示 0.00 行（选用即纯跳格） */
 export function tradePriceSuggest(deps: {
   lines: () => Array<TradeSuggestLine>;
   customerId: () => number | null;
   lastPriceList: () => SaleLastPriceItem[];
-  canSeeCost: boolean;
   /** 选用参考价写入单价后的行联动（重算折后） */
   onBaseChange: (row: unknown) => void;
   emptyText?: string;
@@ -89,15 +87,12 @@ export function tradePriceSuggest(deps: {
         label: `零售价：${line.price ?? '0.00'}`,
         price: line.price ?? null,
       });
-      // 进货价行按 product.cost 显隐（服务端对无权限者已把 purchasePrice 置 null，此处是
-      // 第二道闸；有权限但未设置时展示 0.00、选用不写值）
-      if (deps.canSeeCost) {
-        items.push({
-          kind: 'purchase',
-          label: `进货价：${line.purchasePrice ?? '0.00'}`,
-          price: line.purchasePrice ?? null,
-        });
-      }
+      // 进货价行：未设置时展示 0.00、选用不写值
+      items.push({
+        kind: 'purchase',
+        label: `进货价：${line.purchasePrice ?? '0.00'}`,
+        price: line.purchasePrice ?? null,
+      });
       return items;
     },
     itemKey: (it) => (it as TradePriceSuggestItem).kind,
@@ -163,12 +158,10 @@ export function useSaleSuggests(deps: {
     customerId: deps.customerId,
     lines: deps.lines,
   });
-  const canSeeCost = usePermission().has('product.cost');
   const priceSuggest = tradePriceSuggest({
     lines: deps.lines,
     customerId: deps.customerId,
     lastPriceList: () => lastPriceList.value,
-    canSeeCost,
     emptyText: '无价格参考（散客自定义行）',
     onBaseChange: (row) => deps.onBaseChange(row as PosLine),
   });

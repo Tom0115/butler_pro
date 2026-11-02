@@ -31,9 +31,9 @@
 7. **库存唯一入口**：改动库存必须走 inventory 服务（事务 + 行锁 + 流水），禁止直写 inventories 表
 8. **只增不改表**：inventory_records / operation_logs 仅 INSERT/SELECT
 9. **计算收口**：库存/金额合计由服务层计算，前端不传不存计算结果
-10. **作废仅管理员**；未作废单据随时可编辑（系统自动冲正修正）
+10. **作废全员可用、必须留痕**：作废即反向冲正，operation_logs 记 who/before/after；未作废单据随时可编辑（系统自动冲正修正）
 11. **时间序列化**：后端输出格式化字符串（`YYYY-MM-DD HH:mm:ss`），前端纯展示不转换
-12. **权限**：接口层 Guard 按权限码校验，不信任前端；商品进货价按角色过滤输出
+12. **无权限码**：登录即用全部功能（角色只是岗位标签，`roles.permissions` 恒空）；不可逆动作靠 operation_logs 留痕；账号侧三条兜底——不能停用自己、不能停用最后一个启用账号、重置密码强制下次改密
 13. **竞态防线（B7）**：check-then-act 不是正确性保证——Prisma 写操作包 guardDb() 兜 P2002/P2025，唯一性交给 DB 唯一索引，业务路径禁用 findUniqueOrThrow
 
 ## 命令速查
@@ -111,7 +111,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - 128 品牌检索信息从 products.search_text 拆到 search_token（方案 A）→ 读侧两段式「先 brands 解析 brand_id 集合，再 products 单表 `search_text LIKE OR brand_id IN`」保 BitmapOr；跨表 OR 必废索引；改名不再批量重算（删 brand-rescore）；导入逐行事务内 lockBrandReference 复检；`probe:brand-search` 守索引
 - 129 品牌/单位/分类编辑乐观锁用 version CAS（`updateManyAndReturn where id+version`，返回空数组再区分 NOT_FOUND/\*_VERSION_CONFLICT）——写与返回同一语句，别再 `updateMany`+回读（多一次往返且回读窗口会记错审计 after）；禁 updated_at 当令牌；品牌/单位唯一性预检删 assertNameAvailable，改 guardDb 捕 P2002 → refineNameConflict 回查定位文案
 - 130 品牌删除幂等化（不存在=success）+ 引用存在预检（`findFirst` 命中即停，不再 count 拼文案）+ version CAS（`deleteMany where id+version`，count=0 再区分「并发已删→幂等」/BRAND_VERSION_CONFLICT）；FK 兜底码按语义 IN_USE（含分类删除）；UI `remove(id, version)` 传 row.version
-- 126 域改名的四种落库副本（DB 权限 jsonb / 日志 module varchar / queryKey 缓存键 / 浏览器 localStorage 里的页签 cacheName）编译器全不管 → 权限码按内容匹配的**替换式**迁移；日志走**纠正性回填迁移**（不让别名兼容层常驻）；页签靠启动期 `reconcileTabRecords` 自愈 + `openTab` 归一签补刷新 cacheName；改完 grep 白名单显式列
+- 126 域改名的三种落库副本（日志 module varchar / queryKey 缓存键 / 浏览器 localStorage 里的页签 cacheName；原第四种「DB 权限 jsonb」随权限码删除退役）编译器全不管 → 日志走**纠正性回填迁移**（不让别名兼容层常驻）；页签靠启动期 `reconcileTabRecords` 自愈 + `openTab` 归一签补刷新 cacheName；改完 grep 白名单显式列
 - 125/123 批量写入与锁序：改 N 行前先算「N 取契约上限时事务跑多久」——逐行发 SQL 约 3~9ms/行，`STOCKTAKE_SAVE_MAX=5000` 必撞 Prisma 交互事务默认 5s（P2028）→ 正解 `lockStockRows`（一条 `IN (...) ORDER BY id FOR UPDATE` 锁全量）+ 单条 `UPDATE ... FROM (VALUES)` 写回 + 单条 `INSERT ... VALUES` 写流水，语句数与行数无关；**同类资源锁序全仓一个口径**。判据 `pnpm probe:stocktake`（看边际 ms/行）
 - 124/122/121/120/119/118 可观测性六坑：并发冲突码是 **P2034（ORM）/P2010（raw）**，不映射就落 500「系统繁忙」——可重试错误给 200+业务码；Prisma 7 无 `$poolStats`（须自持 `pg.Pool` + 接 `onPoolError`）；指标与 requestId 必须是 Express 中间件且**排在 `useBodyParser` 之前**（否则 5xx 恒 0、401/403/404 不可见）→ `pnpm probe:metrics` 造故障断言。**空 `catch {}` 把"没实现"伪装成"没问题"**；`$queryRaw` 读 `void` 列必炸 P2010，而 P2010 取不到原始码时万不可当并发冲突（真 bug 被翻译成"请稍后重试"），锁/副作用类 SQL 用 `$executeRaw`
 - 109/108 `optional()` 只表示"字段可缺省"不是"可置空" → 可空文本用 `nullableTextField().optional()`（undefined=不改、null=清空，禁 `.default(null)`）；共用原语的错误码按域注入。派生列竞态=事务外读源值+改名只重算"当时已存在"的行 → 读侧 `FOR SHARE` 与写侧 `FOR UPDATE` 互斥；N 行重算用单条 `UPDATE ... FROM (VALUES ...)`，禁 `Promise.all(map(updateMany))`（单连接无并行，撞 5s P2028）

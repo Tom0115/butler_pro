@@ -20,9 +20,9 @@ import { recordPriceHistory } from './product-price-history.js';
 import { nextAutoCode } from './product-code.js';
 import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
-// 商品写侧用例（3.1 / 5.4）：建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截、confirmed=true 只跳过拦截（命中照记审计）；建档链路与 Excel 导入共用 ProductInsertService；编辑查重只比身份键、排除自身；编码留空自动分配 P+顺序号（计数器只增不退），唯一性由 DB unique + guardDb 兜底（B7）；进货价写侧只认 product.cost（铁律 12）；期初库存随建档走库存服务（B1）；有库存/流水不可删只能停用（D2），并发引用由 FK 兜成 409。
+// 商品写侧用例（3.1 / 5.4）：建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截、confirmed=true 只跳过拦截（命中照记审计）；建档链路与 Excel 导入共用 ProductInsertService；编辑查重只比身份键、排除自身；编码留空自动分配 P+顺序号（计数器只增不退），唯一性由 DB unique + guardDb 兜底（B7）；进货价三态写入（undefined 不改 / null 清空 / 数值收口两位）；期初库存随建档走库存服务（B1）；有库存/流水不可删只能停用（D2），并发引用由 FK 兜成 409。
 
 @Injectable()
 export class ProductService {
@@ -86,7 +86,7 @@ export class ProductService {
       },
       ip,
     });
-    return this.query.detail(Number(row.id), operator);
+    return this.query.detail(Number(row.id));
   }
 
   // ---------------- 编辑 ----------------
@@ -165,8 +165,8 @@ export class ProductService {
       dupKeyOf(dto.name, specFinal, before.brand?.name ?? null) !==
         dupKeyOf(before.name, before.spec, before.brand?.name ?? null);
 
-    // 进货价过滤只做一次：写库与价格历史吃同一个值，否则无权限的人照样能写一条假成本变更（P0，2026-11-02）
-    const purchase = purchasePriceInput(dto.purchasePrice, operator);
+    // 进货价三态只解析一次：写库与价格历史吃同一个值（undefined=不改、null=清空、数值=写入）
+    const purchase = purchasePriceInput(dto.purchasePrice);
 
     // 命中留证用：事务内判定、事务外写日志（opLog 在 commit 之后，失败事务不留假痕）
     let duplicateOutcome: DuplicateCheckOutcome = { level: 'none', items: [] };
@@ -293,20 +293,17 @@ export class ProductService {
       },
       ip,
     });
-    return this.query.detail(Number(row.id), operator);
+    return this.query.detail(Number(row.id));
   }
 
   // ---------------- 单品快速改价（列表行内） ----------------
 
-  // 零售店主路径（REQUIREMENTS 3.1）：售价/进货价至少一项，值未变的字段不写；契约已锁形态与 > 0，moneyText 收口 canonical 两位后落库；进货价是字段级权限（路由 Guard 只挂 product.manage，含进货价目标在此二次校验 product.cost，铁律 12）；成本四件套为流水推导结果（铁律 9），改价永不触碰
+  // 零售店主路径（REQUIREMENTS 3.1）：售价/进货价至少一项（契约下界 0），值未变的字段不写；moneyText 收口 canonical 两位后落库；成本四件套为流水推导结果（铁律 9），改价永不触碰
   async updatePrice(
     dto: ProductUpdatePriceDto,
     operator: JwtUserPayload,
     ip: string,
   ): Promise<ProductDto> {
-    if (dto.purchasePrice != null && !hasPermission(operator, 'product.cost')) {
-      throw new BizException(ERR.AUTH.FORBIDDEN, '无进货价管理权限，不能修改进货价');
-    }
     const before = await this.prisma.product.findUnique({
       where: { id: BigInt(dto.id) },
       select: { code: true, name: true, salePrice: true, purchasePrice: true },
@@ -360,7 +357,7 @@ export class ProductService {
         ip,
       });
     }
-    return this.query.detail(dto.id, operator);
+    return this.query.detail(dto.id);
   }
 
   // ---------------- 删除 ----------------

@@ -8,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { saleReturnApi } from '@/api/sales';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
-import { usePermission } from '@/composables/use-permission';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { money } from '@/utils/format';
@@ -21,8 +20,6 @@ import { returnItemColumns } from './panes/return-item-columns';
 const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canVoid = has('sale.void');
 
 const returnId = computed(() => Number(route.params.id));
 const idValid = computed(() => Number.isFinite(returnId.value) && returnId.value > 0);
@@ -214,7 +211,7 @@ function onCancel() {
     </template>
     <template #actions>
       <n-button
-        v-if="detail?.canCancel && canVoid"
+        v-if="detail?.canCancel"
         type="error"
         ghost
         @click="onCancel"

@@ -20,14 +20,13 @@ import RowActions from '@/components/ui/RowActions.vue';
 import StockQuickAdjust from './StockQuickAdjust.vue';
 import StockRecordDrawer from './StockRecordDrawer.vue';
 import { usePagination } from '@/composables/use-pagination';
-import { usePermission } from '@/composables/use-permission';
 import { filterBrandOption } from '@/utils/brand-option-filter';
 import { EMPTY_SEARCH_HINT } from '@/utils/empty-hint';
 
 /**
  * 实时库存（3.3）：库存是单据的副产品，日常零操作；本页 = 查询 + 行内快捷调整入口——
- * 管理员点「库存」格弹出迷你调整条（StockQuickAdjust，inventory.adjust 权限守卫，
- * 店员无入口纯只读）；检索对齐商品列表（search_text 多词 AND：名称/编码/规格/品牌/
+ * 点「库存」格弹出迷你调整条（StockQuickAdjust）；检索对齐商品列表（search_text 多词
+ * AND：名称/编码/规格/品牌/
  * 别名/拼音，草稿+应用两态，分类/预警/品牌收筛选展开区，隐藏停用商品/隐藏零库存为
  * 视图开关 checkbox（销售「隐藏作废单据」同款范式）；列：编码、名称、
  * 规格、分类、品牌、单位、库存、补货线、压货线、预警、商品状态（栏头口语化定稿
@@ -192,8 +191,6 @@ const columns = computed<ProColumn[]>(() => [
 ]);
 
 // ---- 行内快捷调整（3.3 库存调整唯一入口；台账 = 出入库流水按类型「调整」筛选） ----
-const perm = usePermission();
-const canAdjust = perm.has('inventory.adjust');
 const adjustTarget = ref<{ row: StockItemDto; anchor: HTMLElement } | null>(null);
 
 // ---- 流水下钻（2026-10-12）：操作列打开单商品出入库流水抽屉 ----
@@ -312,7 +309,6 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
     >
       <template #qty="{ row }">
         <button
-          v-if="canAdjust"
           type="button"
           class="qty-adjust-trigger"
           :class="{ 'is-open': adjustTarget?.row.productId === (row as StockItemDto).productId }"
@@ -325,10 +321,6 @@ function toggleAdjust(row: StockItemDto, e: MouseEvent) {
             :size="13"
           />
         </button>
-        <span
-          v-else
-          class="tabular-nums"
-        >{{ (row as StockItemDto).qty }}</span>
       </template>
       <template #warningType="{ row }">
         <n-tag

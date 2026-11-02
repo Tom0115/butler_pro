@@ -19,7 +19,6 @@ import SearchBarFilters from '@/components/ui/SearchBarFilters.vue';
 import CategoryCascader from '@/components/domain/CategoryCascader.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import RowActions from '@/components/ui/RowActions.vue';
-import { usePermission } from '@/composables/use-permission';
 import { usePagination } from '@/composables/use-pagination';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
@@ -39,9 +38,6 @@ import { useProductPriceEdit } from './list/use-product-price-edit';
 
 /** 商品管理（3.1）：列表 + 筛选 + 批量操作（移至分类 / 启停 / 删除）+ Excel 批量导入；新建/编辑/复制跳独立页面 form.vue */
 const router = useRouter();
-const { has } = usePermission();
-const canManage = has('product.manage');
-const canSeeCost = has('product.cost');
 
 // ---------------- 列表状态（筛选层见 use-product-list-filters）----------------
 const queryClient = useQueryClient();
@@ -115,7 +111,7 @@ const { confirmDelete, toggleStatus, moreOptionsOf, onMoreSelect, rowActionsOf }
   useProductRowActions({ onView: openDetail, onEdit: openEdit, onCopy: openCopy });
 
 const columns = computed(() =>
-  buildProductColumns(canManage, canSeeCost, {
+  buildProductColumns({
     onView: openDetail,
     onEdit: openEdit,
     onCopy: openCopy,
@@ -142,7 +138,7 @@ const {
 // 操作列双击无语义——按列 key 豁免（key 由 ProTable 的 row-dblclick 负载给出）
 function onRowDblclick(row: ProductDto, _index: number, key: string | undefined) {
   if (!key || key === 'actions') return;
-  if (canManage && (key === 'salePrice' || key === 'purchasePrice')) return;
+  if (key === 'salePrice' || key === 'purchasePrice') return;
   openDetail(row);
 }
 
@@ -259,32 +255,30 @@ async function onExport() {
         </search-bar-filters>
       </template>
       <template #toolbar>
-        <template v-if="canManage">
-          <n-button
-            type="primary"
-            @click="openCreate"
-          >
+        <n-button
+          type="primary"
+          @click="openCreate"
+        >
+          <template #icon>
+            <ui-icon
+              name="plus"
+              :size="14"
+            />
+          </template>
+          新增商品
+        </n-button>
+        <n-dropdown
+          trigger="hover"
+          :options="batchActions"
+          @select="onBatchAction"
+        >
+          <n-button icon-placement="right">
             <template #icon>
-              <ui-icon
-                name="plus"
-                :size="14"
-              />
+              <ui-icon name="chevron-down" />
             </template>
-            新增商品
+            批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
           </n-button>
-          <n-dropdown
-            trigger="hover"
-            :options="batchActions"
-            @select="onBatchAction"
-          >
-            <n-button icon-placement="right">
-              <template #icon>
-                <ui-icon name="chevron-down" />
-              </template>
-              批量操作{{ selectedCount ? `（${selectedCount}）` : '' }}
-            </n-button>
-          </n-dropdown>
-        </template>
+        </n-dropdown>
       </template>
       <template #toolbar-right>
         <n-button @click="importOpen = true">
@@ -335,16 +329,13 @@ async function onExport() {
             min="0.01"
             empty-text="—"
             :reference="editingPrice?.rowId === row.id && editingPrice?.field === 'sale' ? priceReference : undefined"
-            :warn-below="canSeeCost && row.purchasePrice != null ? String(row.purchasePrice) : undefined"
+            :warn-below="row.purchasePrice != null ? String(row.purchasePrice) : undefined"
             :submit="(v: string) => onUpdatePrice(row, 'salePrice', v)"
             @edit-start="editingPrice = { rowId: row.id, field: 'sale' }"
             @edit-end="editingPrice = null"
           />
         </template>
-        <template
-          v-if="canSeeCost"
-          #purchasePrice="{ row }"
-        >
+        <template #purchasePrice="{ row }">
           <price-edit-cell
             :display="row.purchasePrice != null ? money(row.purchasePrice) : ''"
             :initial="row.purchasePrice ?? ''"
@@ -368,10 +359,7 @@ async function onExport() {
           </n-tag>
         </template>
         <!-- 操作列（固定右侧）：查看/修改 高频内联，低频动作（复制/启停/删除）收进"更多"下拉 -->
-        <template
-          v-if="canManage"
-          #actions="{ row }"
-        >
+        <template #actions="{ row }">
           <row-actions
             :actions="rowActionsOf(row as ProductDto)"
             :more="moreOptionsOf(row as ProductDto)"
@@ -424,7 +412,6 @@ async function onExport() {
 
     <product-detail-drawer
       :detail-row="detailRow"
-      :can-see-cost="canSeeCost"
       @close="detailRow = null"
       @edit="openDetailEdit"
     />

@@ -30,7 +30,6 @@ const E2E_USER = {
   username: 'e2e',
   name: 'e2e',
   role: 'admin',
-  permissions: [] as string[],
   mustChangePassword: false,
 };
 

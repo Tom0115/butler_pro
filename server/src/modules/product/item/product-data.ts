@@ -1,6 +1,5 @@
 import type { ProductStatus } from '@butler/api-contracts';
 import { moneyText } from '../../../common/utils/money.js';
-import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
 import { buildSearchText } from '../../../common/utils/search-text.js';
 
 // 商品可编辑字段映射（5.4）：create / update / Excel 导入三处共用一份（防字段增减漂移，坑⑩），searchText 随名称/编码/规格/别名任一变化重算；品牌不进 searchText（方案 A，走 search_token 两段式）；成本四件套、期初归档、creatorId 不在此列（系统维护或建档写入后不变）。
@@ -48,11 +47,8 @@ export function splitAliasColumn(raw: string | null | undefined): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
 }
 
-// 进货价只认 product.cost 角色（铁律 12 写侧）：无权限端的表单本就不含该字段，传了也忽略；undefined = 不改动。
-export function purchasePriceInput(
-  value: string | null | undefined,
-  operator: JwtUserPayload,
-): { purchasePrice?: string | null } {
-  if (value === undefined || !hasPermission(operator, 'product.cost')) return {};
+// 进货价三态（2026-11-02 起无权限门）：undefined = 不改动（更新表单未提交该字段）、null = 清空、数值 = 写入（moneyText 收口两位）
+export function purchasePriceInput(value: string | null | undefined): { purchasePrice?: string | null } {
+  if (value === undefined) return {};
   return { purchasePrice: value != null ? moneyText(value) : null };
 }

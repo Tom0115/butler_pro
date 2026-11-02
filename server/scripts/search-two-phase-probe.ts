@@ -149,10 +149,10 @@ async function main(): Promise<void> {
     );
     const custNames = [`${PREFIX}cust-k-1`, `${PREFIX}cust-k2-1`];
     for (const name of custNames) {
-      const row = await customerSvc.customerCreate({ name } as never, OPERATOR, '127.0.0.1');
+      const row = await customerSvc.create({ name } as never, OPERATOR, '127.0.0.1');
       custIds.push(BigInt(row.id));
     }
-    const custHits = await customerSvc.customerList({ keyword: `${PREFIX}cust-k-1`, page: 1, pageSize: 20 } as never);
+    const custHits = await customerSvc.list({ keyword: `${PREFIX}cust-k-1`, page: 1, pageSize: 20 } as never);
     const hitNames = custHits.list.map((r) => r.name);
     if (!hitNames.includes(`${PREFIX}cust-k-1`)) fail(`客户列表搜 "…cust-k-1" 没命中（命中 ${hitNames.length} 行）`);
     if (hitNames.includes(`${PREFIX}cust-k2-1`)) fail('客户列表搜 "…cust-k-1" 也命中了 …cust-k2-1（精确阶段退化成了分词）');

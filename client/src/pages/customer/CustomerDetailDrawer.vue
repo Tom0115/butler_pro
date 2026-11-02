@@ -8,7 +8,6 @@ import { money } from '@/utils/format';
 import { customerApi } from '@/api/customer';
 import { fundApi } from '@/api/fund';
 import { SALES_STATUS_COLOR } from '@/utils/status-color';
-import { usePermission } from '@/composables/use-permission';
 import dayjs from 'dayjs';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
 import { toastSuccess } from '@/api/toast';
@@ -17,14 +16,11 @@ defineOptions({ name: 'CustomerDetailDrawer' });
 
 /** 客户详情抽屉：档案展示 + 交易概况（360 视图，2026-09-24）+ 资金往来（2026-10-13
  *  资金往来回归：余额/FIFO 推定/时序；2026-10-15 上生产补齐：六格含优惠/期初 +
- *  期初欠款子区（仅管理员录入/作废））+ 编辑跳独立表单页 */
+ *  期初欠款子区（录入/作废）+ 编辑跳独立表单页 */
 const props = defineProps<{ detailRow: CustomerDto | null }>();
 const emit = defineEmits<{ close: []; edit: [row: CustomerDto]; payment: [row: CustomerDto] }>();
 const router = useRouter();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canFund = has('fund.manage');
-const canOpening = has('fund.opening');
 
 function dash(v: string | null | undefined): string {
   return v || '—';
@@ -45,11 +41,11 @@ const { data: ledger } = useQuery({
   enabled: computed(() => props.detailRow != null),
 });
 
-// 期初欠款（2026-10-15）：仅管理员可见的建账子区——录入 + 本客户期初单列表 + 作废
+// 期初欠款（2026-10-15）：建账子区——录入 + 本客户期初单列表 + 作废
 const { data: openingList } = useQuery({
   queryKey: computed(() => ['fund', 'opening', props.detailRow?.id]),
   queryFn: () => fundApi.openingList({ customerId: props.detailRow!.id }),
-  enabled: computed(() => props.detailRow != null && canOpening),
+  enabled: computed(() => props.detailRow != null),
 });
 const openingModalShow = ref(false);
 function openOpeningModal() {
@@ -227,7 +223,7 @@ function statusTag(status: string): { type: 'success' | 'warning' | 'default'; t
               对账单
             </n-button>
             <n-button
-              v-if="canFund && detailRow.status === CUSTOMER_STATUS.ENABLED"
+              v-if="detailRow.status === CUSTOMER_STATUS.ENABLED"
               size="tiny"
               type="primary"
               @click="emit('payment', detailRow)"
@@ -267,11 +263,8 @@ function statusTag(status: string): { type: 'success' | 'warning' | 'default'; t
           </n-descriptions-item>
         </n-descriptions>
 
-        <!-- 期初欠款（2026-10-15，仅管理员）：存量老账建账——录入/作废留痕 -->
-        <div
-          v-if="canOpening"
-          class="mt-2"
-        >
+        <!-- 期初欠款（2026-10-15）：存量老账建账——录入/作废留痕 -->
+        <div class="mt-2">
           <div class="mb-1.5 flex items-center justify-between">
             <span class="text-xs text-muted">期初欠款（上线老账）</span>
             <n-button

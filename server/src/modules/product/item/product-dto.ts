@@ -4,7 +4,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
 import { splitAliasColumn } from './product-data.js';
 
-// 商品行 → DTO（5.4 / 铁律 12）：Decimal → canonical 文本，进货价按 canSeeCost 过滤后下发；列表/详情/写后回读三处共用，行类型取 Prisma.ProductGetPayload（include 即契约）。
+// 商品行 → DTO（5.4）：Decimal → canonical 文本；列表/详情/写后回读三处共用，行类型取 Prisma.ProductGetPayload（include 即契约）。
 
 // 列表/搜索行（含实时库存；不查期初流水 → initialQty 输出 undefined，契约允许）
 export type ProductListRow = Prisma.ProductGetPayload<{
@@ -32,10 +32,7 @@ export type ProductDetailRow = Prisma.ProductGetPayload<{
   };
 }>;
 
-export function toProductDto(
-  r: ProductListRow | ProductDetailRow,
-  canSeeCost: boolean,
-): ProductDto {
+export function toProductDto(r: ProductListRow | ProductDetailRow): ProductDto {
   const records = 'inventoryRecords' in r ? r.inventoryRecords : undefined;
   return {
     id: Number(r.id),
@@ -56,8 +53,8 @@ export function toProductDto(
     // 乐观锁令牌（2026-10-31）：编辑表单装载走 detail，陈旧保存由 CAS 拒（PRODUCT_VERSION_CONFLICT）
     version: r.version,
     remark: r.remark,
-    // 档案进货价：仅 product.cost 角色可见（铁律 12；2026-10-04 成本四件套随成本体系退役）
-    purchasePrice: canSeeCost && r.purchasePrice != null ? moneyText(r.purchasePrice) : null,
+    // 档案进货价：2026-11-02 起全员可见（不再有成本字段门）
+    purchasePrice: r.purchasePrice != null ? moneyText(r.purchasePrice) : null,
     qty: r.inventory ? qtyText(r.inventory.qty) : '0.00',
     // 期初归档：库存取 INIT 流水（仅详情装载）
     initialQty:
@@ -66,7 +63,6 @@ export function toProductDto(
         : records[0] != null
           ? qtyText(records[0].changeQty)
           : null,
-    canSeeCost,
     createdAt: formatDateTime(r.createdAt),
   };
 }

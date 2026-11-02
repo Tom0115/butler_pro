@@ -19,7 +19,7 @@ import {
   type CustomerUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
+import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { CustomerService } from './customer.service.js';
 
@@ -29,7 +29,6 @@ export class CustomerController {
   constructor(private readonly customer: CustomerService) {}
 
   @Post('list')
-  @RequirePermissions('customer.view')
   customerList(
     @Body(new ZodValidationPipe(CustomerListQuerySchema)) query: CustomerListQuery,
   ): Promise<{ list: CustomerDto[]; total: number }> {
@@ -37,7 +36,6 @@ export class CustomerController {
   }
 
   @Post('create')
-  @RequirePermissions('customer.manage')
   customerCreate(
     @Body(new ZodValidationPipe(CustomerSaveSchema)) dto: CustomerSaveDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -47,7 +45,6 @@ export class CustomerController {
   }
 
   @Post('update')
-  @RequirePermissions('customer.manage')
   customerUpdate(
     @Body(new ZodValidationPipe(CustomerUpdateSchema)) dto: CustomerUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -57,7 +54,6 @@ export class CustomerController {
   }
 
   @Post('delete')
-  @RequirePermissions('customer.manage')
   customerDelete(
     @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
     @CurrentUser() operator: JwtUserPayload,
@@ -67,7 +63,6 @@ export class CustomerController {
   }
 
   @Post('detail')
-  @RequirePermissions('customer.view')
   customerDetail(
     @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
   ): Promise<CustomerDto> {
@@ -77,7 +72,6 @@ export class CustomerController {
   // 客户 360 视图（详情抽屉成交聚合）：纯读侧聚合，customer.view 即可
 
   @Post('stats')
-  @RequirePermissions('customer.view')
   customerStats(@Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number }) {
     return this.customer.stats(dto.id);
   }
@@ -85,7 +79,6 @@ export class CustomerController {
   // 客户随手建（开单场景）：建档动作，customer.manage（与品牌 ensure 同款）
 
   @Post('ensure')
-  @RequirePermissions('customer.manage')
   customerEnsure(
     @Body(new ZodValidationPipe(CustomerEnsureSchema)) dto: CustomerEnsureDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -95,7 +88,6 @@ export class CustomerController {
   }
 
   @Post('batch-delete')
-  @RequirePermissions('customer.manage')
   customerBatchDelete(
     @Body(new ZodValidationPipe(CustomerBatchIdsSchema)) dto: CustomerBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -105,7 +97,6 @@ export class CustomerController {
   }
 
   @Post('batch-status')
-  @RequirePermissions('customer.manage')
   customerBatchStatus(
     @Body(new ZodValidationPipe(CustomerBatchStatusSchema)) dto: CustomerBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,

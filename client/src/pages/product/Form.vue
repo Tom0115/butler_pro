@@ -21,7 +21,6 @@ import FormShell from '@/components/shells/FormShell.vue';
 import CategoryEditModal, { type CategoryEditing } from './category/CategoryEditModal.vue';
 import { useCategoryActions, type CategorySavePayload } from './category/use-category-actions';
 import { toParentTreeOptions } from './category/category-tree-options';
-import { usePermission } from '@/composables/use-permission';
 import { registerTabGuard } from '@/composables/tab-guard';
 import { toastSuccess } from '@/api/toast';
 import { BRAND_NAME_MAX, UNIT_NAME_MAX, UNIT_STATUS } from '@butler/api-contracts';
@@ -40,7 +39,6 @@ const queryClient = useQueryClient();
 
 const {
   isCreate,
-  canSeeCost,
   formRef,
   formModel,
   warningEnabled,
@@ -74,8 +72,6 @@ registerTabGuard(route.meta.tabKey ?? 'ProductForm', async () => {
 });
 
 // ---- 新增分类：复用分类面板的弹窗与服务端状态收口（保存后树查询级联刷新，本页级联下拉随之更新） ----
-const { has } = usePermission();
-const canManageCategory = has('product.manage');
 const { treeData, save: saveCategory, saving: categorySaving } = useCategoryActions();
 const categoryEditing = ref<CategoryEditing>(null);
 const categoryParentOptions = computed(() =>
@@ -236,7 +232,6 @@ function cancel() {
           >
             <category-cascader v-model:value="formModel.categoryPath" />
             <n-button
-              v-if="canManageCategory"
               text
               type="primary"
               class="ml-2! flex-none"
@@ -287,7 +282,6 @@ function cancel() {
               单位
             </th>
             <th
-              v-if="canSeeCost"
               class="border border-line-weak py-3 text-center font-semibold text-strong"
             >
               进货价
@@ -304,10 +298,7 @@ function cancel() {
             <td class="border border-line-weak px-3 py-2 text-center">
               {{ unitName }}
             </td>
-            <td
-              v-if="canSeeCost"
-              class="border border-line-weak px-3 py-2"
-            >
+            <td class="border border-line-weak px-3 py-2">
               <money-input
                 v-model:model-value="formModel.purchasePrice"
                 :precision="2"

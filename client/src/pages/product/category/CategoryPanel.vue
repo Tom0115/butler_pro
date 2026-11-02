@@ -12,7 +12,6 @@ import CategoryTree from './CategoryTree.vue';
 import CategoryEditModal, { type CategoryEditing } from './CategoryEditModal.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
-import { usePermission } from '@/composables/use-permission';
 import { toastSuccess } from '@/api/toast';
 defineOptions({ name: 'CategoryPanel' });
 
@@ -26,14 +25,12 @@ const emit = defineEmits<{ 'update:selected': [id: number] }>();
  * 商品分类面板容器：布局（可收起/可拖宽，持久化）+ 查看/编辑模式 + 搜索开关 + 选中契约。
  * 服务端动作全部经 use-category-actions 发生；树渲染在 category-tree、表单在 category-edit-modal。
  */
-const { has } = usePermission();
-const canManage = has('product.manage');
 const { collapsed, dragging, styleWidth, toggle, startResize } = usePanelLayout();
 
 const mode = ref<'view' | 'edit'>('view');
 const searchOpen = ref(false);
 const searchText = ref('');
-const editable = computed(() => canManage && mode.value === 'edit');
+const editable = computed(() => mode.value === 'edit');
 
 const { treeData, save, saving, sort, remove, productCounts, loadProductCount } =
   useCategoryActions();
@@ -194,31 +191,29 @@ function handleSort(parentId: number | null, ids: number[]) {
                 :size="14"
               />
             </n-button>
-            <template v-if="canManage">
-              <n-button
-                v-if="mode === 'view'"
-                text
-                size="tiny"
-                class="h-6! w-6! rounded-md hover:bg-surface-muted!"
-                title="编辑分类"
-                @click="mode = 'edit'"
-              >
-                <ui-icon
-                  name="pencil"
-                  :size="14"
-                />
-              </n-button>
-              <n-button
-                v-else
-                text
-                type="primary"
-                size="tiny"
-                class="h-6! w-6! rounded-md hover:bg-surface-muted!"
-                @click="mode = 'view'"
-              >
-                完成
-              </n-button>
-            </template>
+            <n-button
+              v-if="mode === 'view'"
+              text
+              size="tiny"
+              class="h-6! w-6! rounded-md hover:bg-surface-muted!"
+              title="编辑分类"
+              @click="mode = 'edit'"
+            >
+              <ui-icon
+                name="pencil"
+                :size="14"
+              />
+            </n-button>
+            <n-button
+              v-else
+              text
+              type="primary"
+              size="tiny"
+              class="h-6! w-6! rounded-md hover:bg-surface-muted!"
+              @click="mode = 'view'"
+            >
+              完成
+            </n-button>
             <n-button
               text
               size="tiny"

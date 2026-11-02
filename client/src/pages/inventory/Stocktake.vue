@@ -18,7 +18,6 @@ import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import DateRangeFilter from '@/components/ui/DateRangeFilter.vue';
 import RowActions from '@/components/ui/RowActions.vue';
 import { usePagination } from '@/composables/use-pagination';
-import { usePermission } from '@/composables/use-permission';
 import { STOCKTAKE_STATUS_COLOR, statusTag, type StatusTone } from '@/utils/status-color';
 import StocktakeCreateModal from './StocktakeCreateModal.vue';
 
@@ -30,8 +29,6 @@ function statusOf(row: ProRow): { type: StatusTone; text: string } {
 /** 库存盘点（3.3/A2）：生成快照 → 录实盘 → 确认调库存。明细走整页详情（2026-10-12 由
  *  抽屉改整页）——新建经弹窗选范围，确认生成即跳详情页录实盘（建单直达，免断流） */
 const router = useRouter();
-const { has } = usePermission();
-const canStocktake = has('inventory.stocktake');
 
 const createOpen = ref(false);
 const { page, pageSize } = usePagination();
@@ -117,7 +114,6 @@ const listColumns = computed<ProColumn[]>(() => [
     </template>
     <template #toolbar>
       <n-button
-        v-if="canStocktake"
         type="primary"
         @click="createOpen = true"
       >

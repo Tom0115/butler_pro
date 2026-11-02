@@ -15,7 +15,6 @@ export * from './core/endpoint.js';
 export * from './core/date-field.js';
 export * from './core/errors.js';
 export * from './core/validation.js';
-export * from './core/permissions.js';
 export * from './core/password-policy.js';
 export * from './core/constants.js';
 export * from './core/money.js';

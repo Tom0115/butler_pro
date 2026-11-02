@@ -31,7 +31,7 @@ import { saleItemCreateData, computeSaleTotals } from '../rules/sale-items.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
 
-// 销售模块（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）——写路径：开单即出库（C1）——提交 = 单事务 锁单出号 → 逐商品（id 序）changeStock 扣库存（sale_out；库存允许为负不拦截，见 C2），状态机仅 已出库/已作废 两态；结算分现结/赊账（settlement），销售只记应收金额，赊账进客户往来余额（见 fund）；编辑 completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出）；作废（管理员 sale.void）整单回滚库存；查询侧（列表/详情/选项/最近价/开票清单）在 SaleQueryService。
+// 销售模块（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）——写路径：开单即出库（C1）——提交 = 单事务 锁单出号 → 逐商品（id 序）changeStock 扣库存（sale_out；库存允许为负不拦截，见 C2），状态机仅 已出库/已作废 两态；结算分现结/赊账（settlement），销售只记应收金额，赊账进客户往来余额（见 fund）；编辑 completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出）；作废整单回滚库存（operation_logs 留痕，铁律 10）；查询侧（列表/详情/选项/最近价/开票清单）在 SaleQueryService。
 
 type Tx = Prisma.TransactionClient;
 
@@ -393,6 +393,7 @@ export class SaleService {
         id: true,
         name: true,
         salePrice: true,
+        purchasePrice: true,
         spec: true,
         code: true,
         aliases: true,
@@ -419,6 +420,7 @@ export class SaleService {
           // 行级搜索快照：手打名/规格/单位 + 首字母（品牌词打进名称即可搜，2026-10-08 定稿）
           searchText: buildItemSearchText({ name, spec, unit: unitName }),
           listPrice: null,
+          purchasePrice: null,
           qty: i.qty,
           unitPrice: i.unitPrice,
           discountRate: i.discountRate,
@@ -448,6 +450,8 @@ export class SaleService {
           unit: p.unit?.name ?? null,
         }),
         listPrice: moneyText(p.salePrice),
+        // 进货价快照（2026-11-02）：与 list_price 同点定格，供编辑态"低于进货价"警示；档案未填则为 null
+        purchasePrice: p.purchasePrice != null ? moneyText(p.purchasePrice) : null,
         qty: i.qty,
         unitPrice: i.unitPrice,
         discountRate: i.discountRate,

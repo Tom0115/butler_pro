@@ -25,7 +25,7 @@ import {
   type ProductUpdatePriceDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { RequirePermissions, CurrentUser } from '../auth/auth.decorators.js';
+import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './item/product.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
@@ -33,7 +33,7 @@ import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductImportService } from './item/product-import.service.js';
 import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
 
-// 商品管理端点（契约见 api-contracts/product.ts）：查看/搜索 = product.view，建档/编辑/删除 = product.manage；删除保护与防重拦截在 service 层；批量操作走 ProductBatchService，品牌端点在 master-data.controller.ts，单位选项走 MasterDataUnitService，Excel 导入走 ProductImportService，读端点走 ProductQueryService。
+// 商品管理端点（契约见 api-contracts/product.ts）：查看/搜索/建档/编辑/删除全部登录即可用（2026-11-02 起无权限码）；删除保护与防重拦截在 service 层；批量操作走 ProductBatchService，品牌端点在 master-data.controller.ts，单位选项走 MasterDataUnitService，Excel 导入走 ProductImportService，读端点走 ProductQueryService。
 @Controller('product')
 export class ProductController {
   constructor(
@@ -45,25 +45,18 @@ export class ProductController {
   ) {}
 
   @Post('list')
-  @RequirePermissions('product.view')
   list(
     @Body(new ZodValidationPipe(ProductListQuerySchema)) query: ProductListQuery,
-    @CurrentUser() operator: JwtUserPayload,
   ): Promise<{ list: ProductDto[]; total: number }> {
-    return this.query.list(query, operator);
+    return this.query.list(query);
   }
 
   @Post('detail')
-  @RequirePermissions('product.view')
-  detail(
-    @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
-    @CurrentUser() operator: JwtUserPayload,
-  ): Promise<ProductDto> {
-    return this.query.detail(dto.id, operator);
+  detail(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto): Promise<ProductDto> {
+    return this.query.detail(dto.id);
   }
 
   @Post('create')
-  @RequirePermissions('product.manage')
   create(
     @Body(new ZodValidationPipe(ProductCreateSchema)) dto: ProductCreateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -73,7 +66,6 @@ export class ProductController {
   }
 
   @Post('update')
-  @RequirePermissions('product.manage')
   update(
     @Body(new ZodValidationPipe(ProductUpdateSchema)) dto: ProductUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -83,7 +75,6 @@ export class ProductController {
   }
 
   @Post('delete')
-  @RequirePermissions('product.manage')
   delete(
     @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -93,7 +84,6 @@ export class ProductController {
   }
 
   @Post('batch-category')
-  @RequirePermissions('product.manage')
   batchCategory(
     @Body(new ZodValidationPipe(ProductBatchCategorySchema)) dto: ProductBatchCategoryDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -103,7 +93,6 @@ export class ProductController {
   }
 
   @Post('batch-status')
-  @RequirePermissions('product.manage')
   batchStatus(
     @Body(new ZodValidationPipe(ProductBatchStatusSchema)) dto: ProductBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -113,7 +102,6 @@ export class ProductController {
   }
 
   @Post('batch-delete')
-  @RequirePermissions('product.manage')
   batchDelete(
     @Body(new ZodValidationPipe(ProductBatchIdsSchema)) dto: ProductBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -125,7 +113,6 @@ export class ProductController {
   // 单品快速改价（列表行内）：进货价的 cost 权限在 service 层字段级校验（铁律 12）
 
   @Post('update-price')
-  @RequirePermissions('product.manage')
   updatePrice(
     @Body(new ZodValidationPipe(ProductUpdatePriceSchema)) dto: ProductUpdatePriceDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -134,33 +121,28 @@ export class ProductController {
     return this.product.updatePrice(dto, operator, req.ip ?? '');
   }
 
-  // 价格变动历史（详情抽屉时间线）：进货价行按 product.cost 过滤（service 层）
+  // 价格变动历史（详情抽屉时间线）
 
   @Post('price-history')
-  @RequirePermissions('product.view')
   priceHistory(
     @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
-    @CurrentUser() operator: JwtUserPayload,
   ): Promise<ProductPriceHistoryResult> {
-    return this.query.priceHistory(dto.id, operator);
+    return this.query.priceHistory(dto.id);
   }
 
-  // 近 30 天成交统计（成交偏差分析）：售价口径统计，非成本，product.view 即可
+  // 近 30 天成交统计（成交偏差分析）：售价口径统计，非成本
 
   @Post('sale-avg')
-  @RequirePermissions('product.view')
   saleAvg(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto) {
     return this.query.saleAvg(dto.id);
   }
 
   @Post('unit/options')
-  @RequirePermissions('product.view')
   unitOptions() {
     return this.unit.options();
   }
 
   @Post('import')
-  @RequirePermissions('product.manage')
   import(
     @Body(new ZodValidationPipe(ProductImportSchema)) dto: ProductImportDto,
     @CurrentUser() operator: JwtUserPayload,

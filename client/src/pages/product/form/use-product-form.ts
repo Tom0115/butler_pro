@@ -5,7 +5,6 @@ import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-cont
 import { productApi } from '@/api/product';
 import { masterDataApi } from '@/api/master-data';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
-import { usePermission } from '@/composables/use-permission';
 
 /** 商品表单值（品牌/单位为下拉的数字 id） */
 export interface ProductFormValues {
@@ -59,8 +58,6 @@ const emptyForm = (): ProductFormValues => ({
 export function useProductForm(opts: { onSavedToList: () => void }) {
   const route = useRoute();
   const queryClient = useQueryClient();
-  const { has } = usePermission();
-  const canSeeCost = has('product.cost');
 
   /** 编辑态 id（ref：tabKey 单实例下路由参数变化重装载，2026-10-09）；null = 新建 / 复制 */
   const editingId = ref<number | null>(route.params.id ? Number(route.params.id) : null);
@@ -210,8 +207,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       spec: values.spec.trim() || null,
       unitId: values.unitId!,
       salePrice: values.salePrice,
-      // 无成本权限的端不带该字段（undefined = 服务端不改动），否则会把看不见的值清空
-      ...(canSeeCost ? { purchasePrice: values.purchasePrice || null } : {}),
+      purchasePrice: values.purchasePrice || null,
       minStock: warningEnabled.value ? values.minStock || null : null,
       maxStock: warningEnabled.value ? values.maxStock || null : null,
       status: values.status,
@@ -360,7 +356,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   return {
     editingId,
     isCreate,
-    canSeeCost,
     formRef,
     formModel,
     warningEnabled,

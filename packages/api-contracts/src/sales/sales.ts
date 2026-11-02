@@ -63,6 +63,8 @@ export const SalesOrderItemDtoSchema = z.object({
   qty: moneyDtoSchema(),
   /** 档案售价快照（行创建时点商品 sale_price，服务端写入；null = 自定义行/存量历史行） */
   listPrice: moneyDtoSchema().nullable(),
+  /** 档案进货价快照（行创建时点商品 purchase_price，服务端写入；null = 自定义行/存量历史行）——编辑既有单据时的亏本警示数据源 */
+  purchasePrice: moneyDtoSchema().nullable(),
   unitPrice: moneyDtoSchema(), // 折后成交价（不含税口径）
   discountRate: z.number(),
   amount: moneyDtoSchema(),

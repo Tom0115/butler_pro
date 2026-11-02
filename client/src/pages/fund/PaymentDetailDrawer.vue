@@ -10,13 +10,11 @@ import { money } from '@/utils/format';
 defineOptions({ name: 'PaymentDetailDrawer' });
 
 /** 收款单详情抽屉（2026-10-15 收款单页面化）：收款单无明细行，行数据/详情端点单源
- *  DTO 直展；未作废可改（跳开单页）、作废仅管理员（fund.void，留痕不删余额回滚） */
+ *  DTO 直展；未作废可改（跳开单页）、作废留痕不删余额回滚 */
 defineProps<{
   show: boolean;
   /** 列表行传入即可开抽屉（详情正文由父级 vue-query 拉取传入） */
   detail: PaymentDto | undefined;
-  canManage: boolean;
-  canVoid: boolean;
 }>();
 const emit = defineEmits<{
   'update:show': [v: boolean];
@@ -75,12 +73,9 @@ const emit = defineEmits<{
         </div>
 
         <!-- 底部操作 -->
-        <div
-          v-if="(detail.canEdit || detail.canCancel) && (canManage || canVoid)"
-          class="mt-4 flex justify-end gap-2"
-        >
+        <div class="mt-4 flex justify-end gap-2">
           <n-button
-            v-if="detail.canEdit && canManage"
+            v-if="detail.canEdit"
             type="primary"
             secondary
             @click="emit('edit', detail)"
@@ -88,7 +83,7 @@ const emit = defineEmits<{
             修改
           </n-button>
           <n-button
-            v-if="detail.canCancel && canVoid"
+            v-if="detail.canCancel"
             type="error"
             secondary
             @click="emit('cancel', detail)"

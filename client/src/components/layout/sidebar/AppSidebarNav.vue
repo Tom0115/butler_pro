@@ -7,8 +7,6 @@ defineOptions({ name: 'AppSidebarNav' });
 
 const props = defineProps<{
   menus: MenuDef[];
-  /** 当前用户权限码集合：卡片内 action 级过滤用 */
-  permissions: string[];
 }>();
 
 const router = useRouter();
@@ -20,18 +18,12 @@ const { openKey, anchorEl, close, itemEnter, itemLeave, cardEnter, cardLeave } =
   });
 const openMenu = computed(() => props.menus.find((m) => m.key === openKey.value) ?? null);
 
-// 直达菜单（首页）：点击取第一个有权限的 action 直接跳转；弹卡菜单的跳转全在卡片内
+// 直达菜单（首页）：点击取第一个 action 直接跳转；弹卡菜单的跳转全在卡片内
 function onItemClick(key: string) {
   const def = props.menus.find((m) => m.key === key);
   if (!def?.direct) return;
-  for (const mod of def.modules) {
-    for (const action of mod.actions) {
-      if (!action.permission || props.permissions.includes(action.permission)) {
-        go(action.path);
-        return;
-      }
-    }
-  }
+  const first = def.modules[0]?.actions[0];
+  if (first) go(first.path);
 }
 
 function go(path: string) {
@@ -93,7 +85,6 @@ function go(path: string) {
       v-if="openMenu"
       :menu="openMenu"
       :anchor="anchorEl"
-      :permissions="permissions"
       @go="go"
       @mouseenter="cardEnter"
       @mouseleave="cardLeave"

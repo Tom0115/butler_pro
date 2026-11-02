@@ -28,7 +28,6 @@ import {
 } from '@/composables/use-date-shortcuts';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { confirmWithReason } from '@/composables/confirm-with-reason';
-import { usePermission } from '@/composables/use-permission';
 import { markReturnPrinted } from '@/utils/print/mark-printed';
 import { clodopAvailable, printReturnViaClodop } from '@/utils/print/print';
 import { useListExport, exportRowsToXlsx } from '@/composables/use-list-export';
@@ -47,9 +46,6 @@ import { money } from '@/utils/format';
  */
 const router = useRouter();
 const queryClient = useQueryClient();
-const { has } = usePermission();
-const canVoid = has('sale.void');
-const canPos = has('sale.pos');
 
 // ---- 即改即查：日期窗（returnDate）+ 隐藏作废 ----
 const { dateRange, shortcut, onShortcut: setShortcut, onDateRange: setDateRange, reset: resetDateWindow } =
@@ -159,11 +155,10 @@ function listQueryParams(p: number, ps: number): SaleReturnListQuery {
 
 // 操作列（2026-10-10 对齐商品列表分层模式，与销售列表同构）：查看/修改/打印 高频内联
 //（顺序固定：查看、修改、打印），作废收「更多」下拉；作废行 = 查看/复制退货 平铺。
-// 「更多」按行动态生成：已确认行 = 作废（仅管理员，红字——坑 56：NDropdown 选项体
+// 「更多」按行动态生成：已确认行 = 作废（红字——坑 56：NDropdown 选项体
 // 不吃外部 class，函数式 label 自绘）；作废行无菜单项（复制退货已内联平铺）
 function moreOptionsOf(row: SaleReturnDto): DropdownOption[] {
   if (row.status !== 'completed') return [];
-  if (!canVoid) return [];
   return [{ label: () => h('span', { class: 'text-error' }, '作废'), key: 'void' }];
 }
 
@@ -455,7 +450,6 @@ const columns = computed<ProColumn[]>(() => [
     </template>
     <template #toolbar>
       <n-button
-        v-if="canPos"
         type="primary"
         @click="router.push('/sale/return-create')"
       >

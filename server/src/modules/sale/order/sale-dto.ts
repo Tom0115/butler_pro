@@ -84,6 +84,7 @@ export function saleToDto(row: SaleDetailRow) {
       unitName: i.unitName ?? i.product?.unit?.name ?? null,
       qty: qtyText(i.qty),
       listPrice: i.listPrice != null ? moneyText(i.listPrice) : null,
+      purchasePrice: i.purchasePrice != null ? moneyText(i.purchasePrice) : null,
       unitPrice: moneyText(i.unitPrice),
       discountRate: Number(i.discountRate),
       amount: moneyText(i.amount),
