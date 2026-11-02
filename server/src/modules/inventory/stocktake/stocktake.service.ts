@@ -28,13 +28,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import type { StocktakeListQuery } from '@butler/api-contracts';
 
-/**
- * 库存盘点（REQUIREMENTS 3.3 / 5.3 / A2）：
- * 生成（draft）时快照账面数 → 录入实盘（可多次保存）→ 确认时重读最新账面重算差异
- * （A2"期间有变动按最新账面"）→ 逐商品调库存（stocktake 流水，走 B1）。
- * 只记数量差异，不记盈亏金额（不做成本体系）。
- * draft 可作废；confirmed 不可逆（反向走新盘点）。
- */
+// 库存盘点（REQUIREMENTS 3.3 / 5.3 / A2）：生成（draft）时快照账面数 → 录入实盘（可多次保存）→ 确认时重读最新账面重算差异（A2「期间有变动按最新账面」）→ 逐商品调库存（stocktake 流水，走 B1）；只记数量差异，不记盈亏金额（不做成本体系）；draft 可作废，confirmed 不可逆（反向走新盘点）。
 
 @Injectable()
 export class StocktakeService {
@@ -45,8 +39,7 @@ export class StocktakeService {
   ) {}
 
   async list(query: StocktakeListQuery) {
-    // 轻筛选（2026-10-12）：创建时间窗口 + 隐藏作废（视图开关，默认视图不含作废）。
-    // createdAt 是 timestamptz 时刻列 → instantDayWindow（东八区日界折算，dateTo 含全天）
+    // 轻筛选：创建时间窗口 + 隐藏作废（视图开关，默认视图不含作废）；createdAt 是 timestamptz 时刻列 → instantDayWindow（东八区日界折算，dateTo 含全天）
     const createdWindow = instantDayWindow(query.dateFrom, query.dateTo);
     const where = {
       ...(query.hideCancelled ? { status: { not: 'cancelled' as const } } : {}),
@@ -123,12 +116,7 @@ export class StocktakeService {
     if (dto.scope === 'category' && dto.categoryId == null) {
       throw new BizException(ERR.VALIDATION.FAILED, '请选择盘点分类');
     }
-    // 唯一 draft 防线（2026-10-12 双重调整根治）：同时只允许一张录入中盘点单——范围
-    // 重叠的并行单确认时会按各自旧实盘对最新账面重复调库存；分区盘顺序化即可
-    //（A 确认后 B 的快照账面即最新值，各自准确）。
-    // 2026-10-22 审计：这段是 check-then-act，两个并发创建会双双通过。防线必须交给 DB
-    // 部分唯一索引（`stocktakings_one_draft`，WHERE status = 'draft'）——这里保留快路径只为
-    // 给出可读文案，真正的互斥由迁移 20261022160000 保证。
+    // 唯一 draft 防线：同时只允许一张录入中盘点单——范围重叠的并行单确认时会按各自旧实盘对最新账面重复调库存，分区盘顺序化即可（A 确认后 B 的快照账面即最新值，各自准确）；这段是 check-then-act，两个并发创建会双双通过，真正的互斥交给 DB 部分唯一索引（stocktakings_one_draft，WHERE status = 'draft'），这里保留快路径只为给出可读文案。
     const draft = await this.prisma.stocktaking.findFirst({
       where: { status: 'draft' },
       select: { stocktakeNo: true },

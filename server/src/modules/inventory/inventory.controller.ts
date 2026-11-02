@@ -28,11 +28,7 @@ import { InventoryService } from './stock/inventory.service.js';
 import { StocktakeService } from './stocktake/stocktake.service.js';
 import { InventoryAdjustService } from './stock/inventory-adjust.service.js';
 
-/**
- * 库存端点（3.3）：流水/预警查看 = inventory.view；
- * 盘点发起与录实盘 = inventory.stocktake；盘点确认与报损报溢 = inventory.adjust（管理员）。
- * schema 一律取自 api-contracts（铁律 6），本地不散写。
- */
+// 库存端点（3.3）：流水/预警查看 = inventory.view；盘点发起与录实盘 = inventory.stocktake；盘点确认与报损报溢 = inventory.adjust（管理员）；schema 一律取自 api-contracts（铁律 6）。
 @Controller('inventory')
 export class InventoryController {
   constructor(

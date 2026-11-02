@@ -19,22 +19,12 @@ import {
 // 跨模块纯函数引用（无 DI 依赖）：库存关键词检索与商品列表共用同一颗排序引擎
 import { relevanceOrderSql } from '../../product/item/product-search-rank.js';
 
-/**
- * 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：
- * 事务内 SELECT ... FOR UPDATE 锁 inventories 行 → 更新库存 → 写 inventory_records 流水
- * → 提交，任一步失败整体回滚。其他模块（采购/销售/盘点/冲正）一律通过本服务变更库存，
- * 禁止直写 inventories。
- * 数量（money.md string 模式）：changeQty 接受 DecInput，锁内读数与落库全程 canonical 文本。
- * 负库存允许（2026-10-06 定稿，撤销 v1 禁止超卖）：库存是台账非实物计数——负数 = 实物
- * 已出、账未入（先卖后补采/漏入库），是"待补录入库"的运营信号不是数据错误，流水/预警
- * 如实呈现负值，补采购入库即回正。
- */
+// 库存服务——全系统库存唯一写入入口（铁律 7 / 规则 B1）：事务内 SELECT ... FOR UPDATE 锁 inventories 行 → 更新库存 → 写 inventory_records 流水 → 提交，任一步失败整体回滚；其他模块（采购/销售/盘点/冲正）一律通过本服务变更库存，禁止直写 inventories；数量走 money.md string 模式（changeQty 接受 DecInput，锁内读数与落库全程 canonical 文本）；负库存允许（撤销 v1 禁止超卖）——库存是台账非实物计数，负数 = 实物已出、账未入（先卖后补采/漏入库），是「待补录入库」的运营信号不是数据错误，流水/预警如实呈现，补采购入库即回正。
 
 // 交互式事务客户端：调用方在自己的 $transaction 内传入
 type Tx = Prisma.TransactionClient;
 
-// 业务类型分组：一律从 INVENTORY_BIZ_TYPES 常量派生，禁止裸字面量。
-// 护栏见 biz-type-single-source.test.ts（防"改枚举漏改一处"的静默错）。
+// 业务类型分组：一律从 INVENTORY_BIZ_TYPES 常量派生，禁止裸字面量；护栏见 biz-type-single-source.test.ts（防「改枚举漏改一处」的静默错）。
 const SALE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_OUT, INVENTORY_BIZ_TYPES.REVERSE_SALE];
 const RETURN_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_RETURN, INVENTORY_BIZ_TYPES.REVERSE_RETURN];
 const PURCHASE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.PURCHASE_IN, INVENTORY_BIZ_TYPES.REVERSE_PURCHASE];
@@ -61,19 +51,11 @@ export interface StockChangeInput {
 export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * 库存变更（唯一入口）。调用方负责把本方法放进自己的业务事务：
-   *   await this.prisma.$transaction(async (tx) => { ...; await this.inventory.changeStock(tx, {...}); })
-   * 行锁保证同一商品的并发变动串行化，after_qty 由锁内读数推导（规则 A1 恒等式）。
-   */
+  // 库存变更（唯一入口）：调用方负责把本方法放进自己的业务事务（await this.prisma.$transaction(async (tx) => { ... changeStock(tx, {...}) })）；行锁保证同一商品的并发变动串行化，after_qty 由锁内读数推导（规则 A1 恒等式）。
   async changeStock(tx: Tx, input: StockChangeInput): Promise<{ afterQty: string }> {
     const productId = BigInt(input.productId);
 
-    // 行存在性 + 行锁（2026-10-22 审计修并发首插）：
-    // 旧实现「SELECT ... FOR UPDATE 查不到 → create」在没有行时**锁不到任何东西**，
-    // 两个并发事务会双双走到 create，后者撞 inventories_product_id_key 23505——
-    // 一个合法业务因为唯一键报错失败。改为先原子 upsert（ON CONFLICT DO NOTHING），
-    // 再统一 FOR UPDATE 读：此后所有同商品变更在锁上串行。
+    // 行存在性 + 行锁：旧实现「SELECT ... FOR UPDATE 查不到 → create」在没有行时锁不到任何东西，两个并发事务双双走到 create，后者撞 inventories_product_id_key 23505——一个合法业务因唯一键报错失败；改为先原子 upsert（ON CONFLICT DO NOTHING），再统一 FOR UPDATE 读，此后所有同商品变更在锁上串行。
     await tx.$executeRaw`
       INSERT INTO inventories (product_id, qty, updated_at)
       VALUES (${productId}, 0, now())
