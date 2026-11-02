@@ -3,7 +3,6 @@ import type { Request } from 'express';
 import {
   ProductListQuerySchema,
   ProductIdSchema,
-  ProductDuplicateCheckSchema,
   ProductCreateSchema,
   ProductUpdateSchema,
   ProductUpdatePriceSchema,
@@ -16,8 +15,6 @@ import {
   type ProductBatchIdsDto,
   type ProductBatchStatusDto,
   type ProductCreateDto,
-  type ProductDuplicateCheckDto,
-  type ProductDuplicateCheckResult,
   type ProductDto,
   type ProductIdDto,
   type ProductImportDto,
@@ -54,15 +51,6 @@ export class ProductController {
     @CurrentUser() operator: JwtUserPayload,
   ): Promise<{ list: ProductDto[]; total: number }> {
     return this.query.list(query, operator);
-  }
-
-  @Post('duplicate-check')
-  @RequirePermissions('product.view')
-  duplicateCheck(
-    @Body(new ZodValidationPipe(ProductDuplicateCheckSchema))
-    dto: ProductDuplicateCheckDto,
-  ): Promise<ProductDuplicateCheckResult> {
-    return this.query.duplicateCheck(dto);
   }
 
   @Post('detail')

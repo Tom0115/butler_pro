@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { AUTO_CODE_PREFIX, AUTO_CODE_RESERVED_PATTERN } from '@butler/api-contracts';
-import { nextAutoCode } from './product-code.js';
+import { AUTO_CODE_PREFIX, AUTO_CODE_RESERVED_PATTERN, ERR } from '@butler/api-contracts';
+import { assertCodeShape, nextAutoCode } from './product-code.js';
 
 // 取号的 SQL 语义（ON CONFLICT +1、水位只增不退、删商品不还号）由真库烟测覆盖——
 // 这里锁两件不依赖 DB 的事：产出的编码形态，以及自动编码前缀与保留段判定是同一套口径。
@@ -54,5 +54,33 @@ describe('nextAutoCode', () => {
       $queryRaw: () => Promise.resolve([{}]),
     } as unknown as Db;
     await assert.rejects(() => nextAutoCode(db), /商品编码计数器未返回序号/);
+  });
+});
+
+// 形态闸门：契约层只守表单入参，导入逐行构造入参走不到 zod —— 这里是"任何入口建出来的编码"最后一道口径
+describe('assertCodeShape', () => {
+  const codeOf = (fn: () => void): string => {
+    try {
+      fn();
+    } catch (e) {
+      return (e as { bizCode?: string }).bizCode ?? '';
+    }
+    return '';
+  };
+
+  it('手填占用 P+数字保留段被拒（错误码 PRODUCT_CODE_INVALID）', () => {
+    assert.equal(codeOf(() => assertCodeShape('P1001')), ERR.PRODUCT.CODE_INVALID);
+  });
+
+  it('系统自动分配的号跳过保留段判定（否则自动分配全废）', () => {
+    assert.doesNotThrow(() => assertCodeShape('P1001', { generated: true }));
+  });
+
+  it('禁空白/字符集两条按同一份 codeIssue 口径报错', () => {
+    assert.equal(codeOf(() => assertCodeShape('A B')), ERR.PRODUCT.CODE_INVALID);
+    // 白名单 = 半角可打印 ASCII（不含空格）+ 汉字：连字符这类「编码里常见」的符号在内，西里尔字母/emoji 不在
+    assert.equal(codeOf(() => assertCodeShape('A😀')), ERR.PRODUCT.CODE_INVALID);
+    assert.equal(codeOf(() => assertCodeShape('А-1')), ERR.PRODUCT.CODE_INVALID);
+    assert.doesNotThrow(() => assertCodeShape('A-1'));
   });
 });

@@ -44,6 +44,8 @@ export const ERR = {
   },
   PRODUCT: {
     CODE_EXISTS: 'PRODUCT_CODE_EXISTS',
+    // 编码形态非法（含空格/非白名单字符/没有可搜字符/占用 P+数字保留段）：契约层已拦表单入参，这里兜"逐行构造入参"的入口（导入），保证任何入口建出来的编码过同一份规则（2026-11-02）
+    CODE_INVALID: 'PRODUCT_CODE_INVALID',
     NAME_DUPLICATED: 'PRODUCT_NAME_DUPLICATED',
     IN_USE: 'PRODUCT_IN_USE',
     NOT_FOUND: 'PRODUCT_NOT_FOUND',

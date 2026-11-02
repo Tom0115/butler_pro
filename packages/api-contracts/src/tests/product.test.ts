@@ -204,11 +204,11 @@ test('商品域收尾卫生（2026-10-25 P1）：编码/备注/别名条目三�
   assert.equal(row.aliases, 'a,b');
 });
 
-test('改价：零值各形态拒绝，报「价格必须大于 0」', () => {
-  for (const v of ['0', '0.0', '0.00', '00.00']) {
+// 0 是合法售价（赠品/清仓/待定价）：改价与建档/编辑表单同一下界，负价才非法（2026-11-02 统一）
+test('改价：零值各形态通过（与建档表单同下界）', () => {
+  for (const v of ['0', '0.0', '0.00']) {
     const r = parse({ id: 1, salePrice: v });
-    assert.equal(r.success, false, `${v} 应被拒绝`);
-    assert.ok(!r.success && r.error.issues.some((i) => i.message === '价格必须大于 0'));
+    assert.equal(r.success, true, `${v} 应通过`);
   }
 });
 

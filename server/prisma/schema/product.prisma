@@ -127,14 +127,14 @@ model ProductCodeCounter {
   @@map("product_code_counters")
 }
 
-// 商品价格变动历史（REQUIREMENTS 3.1）：只增不改（铁律 8 同构），建档/导入/编辑表单/行内改价四路径经 recordPriceHistory 收口写入；from_price 为 null = 建档首行；username 为操作人快照（与 operation_logs 同构，免 join）；删除级联（无流水商品仍可删），追溯兜底在操作日志
+// 商品价格变动历史（REQUIREMENTS 3.1）：只增不改（铁律 8 同构），建档/导入/编辑表单/行内改价四路径经 recordPriceHistory 收口写入；from_price 为 null = 建档首行，to_price 为 null = 该字段被清空（清空也是一次变更，2026-11-02 放开 NOT NULL）；username 为操作人快照（与 operation_logs 同构，免 join）；删除级联（无流水商品仍可删），追溯兜底在操作日志
 model ProductPriceHistory {
   id        BigInt      @id @default(autoincrement())
   productId BigInt      @map("product_id")
   product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   target    PriceTarget
   fromPrice Decimal?    @map("from_price") @db.Decimal(12, 2)
-  toPrice   Decimal     @map("to_price") @db.Decimal(12, 2)
+  toPrice   Decimal?    @map("to_price") @db.Decimal(12, 2)
   username  String?     @db.VarChar(50)
   createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 

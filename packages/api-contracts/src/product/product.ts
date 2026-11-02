@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { dec } from '@butler/money-core';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
-import { moneyDtoSchema, moneySchema, quantityDtoSchema } from '../core/money.js';
+import { moneyDtoSchema, moneySchema, quantityDtoSchema, quantitySchema } from '../core/money.js';
 import {
   foldFullwidth,
   hasSearchableChar,
@@ -89,32 +89,7 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
 export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;
 
 // ---------------- 防重两级提示（3.1 建档防重） ----------------
-
-export const ProductDuplicateCheckSchema = z.object({
-  // 建档查重专用（无编辑排除语义）：编辑时查重走 update 流程内部——服务端排除自身 + 身份键变更才比对（见 ProductUpdateSchema.confirmed），不经本端点
-  name: z.string().min(1),
-  spec: z.string().default(''),
-  brandName: z.string().default(''),
-});
-
-export type ProductDuplicateCheckDto = z.infer<typeof ProductDuplicateCheckSchema>;
-
-export const ProductDuplicateCheckResultSchema = z.object({
-  /** none 无疑似 / strong 名称+规格+品牌全同（强提示）/ weak 仅名称同（弱提示） */
-  level: z.enum(['none', 'strong', 'weak']),
-  /** 疑似商品（名称+编码+规格+品牌），供确认弹窗列示 */
-  items: z.array(
-    z.object({
-      id: idField(),
-      code: z.string(),
-      name: z.string(),
-      spec: z.string().nullable(),
-      brandName: z.string().nullable(),
-    }),
-  ),
-});
-
-export type ProductDuplicateCheckResult = z.infer<typeof ProductDuplicateCheckResultSchema>;
+// 疑似商品清单只作为 PRODUCT_DUPLICATE_SUSPECT 的 details 下发（保存时拦截，前端据此弹确认框），没有独立的预检端点——/product/duplicate-check 已于 2026-11-02 删除，判定用到的身份三元组与返回结构属服务端内部类型（product-duplicate.ts 的 DuplicateCheckOutcome）
 
 // ---------------- 保存 ----------------
 
@@ -209,8 +184,11 @@ const ProductSaveBaseSchema = z.object({
   maxStock: moneySchema('库存上限须为数字').nullable().default(null),
   status: productStatusSchema.default(PRODUCT_STATUS.ENABLED),
   remark: nullableTextAreaField('备注', 500).default(null),
-  /** 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略 */
-  initialQty: moneySchema('期初库存须为数字').optional(),
+  // 仅新建时有效：期初库存（生成"期初"流水）；编辑传了也忽略
+  // 数量域（不是金额域：说成"期初库存须为数字"却用金额工厂，文案/口径两处漂移）；显式拒负——quantitySchema 带符号，负期初会被服务层当"没库存"静默跳过，不如入口就拒
+  initialQty: quantitySchema('期初库存须为数字')
+    .refine((v) => !v.startsWith('-'), '期初库存不能为负')
+    .optional(),
 });
 
 // min<=max 比较走 Decimal（与改价正数判定同口径，禁浮点）；catch 兜底保全函数——前道字段校验已失败的输入不构成可判大小的金额对，按不满足处理（坑 104）
@@ -303,25 +281,13 @@ export const ProductBatchDeleteResultSchema = z.object({
 export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
 
 // 单品快速改价（零售店主路径，取代批量改价向导）：列表行内「点铅笔 → 输新价 → 回车保存」，售价/进货价至少一项、值未变的字段不写；权限 = 端点 product.manage，含进货价另需 product.cost（service 层字段级校验，铁律 12）；进货价未设置时传值 = 首次设置
-
-// 正数金额文本判定：大小比较走 money-core 的 Decimal 内核，禁浮点 Number()；zod v4 会把链上全部 refine 跑完（前道失败不短路），而 dec 对非金额文本抛 MoneyError 会把 VALIDATION_FAILED 炸成 500——故 catch 兜底，解读不了的文本按「非正数」处理
-const isPositiveMoneyText = (v: string): boolean => {
-  try {
-    return dec(v).gt(0);
-  } catch {
-    return false;
-  }
-};
-
-// 正数价格校验链只此一份：形态/非负/值域（moneySchema 工厂）+ 严格大于 0
-const positivePriceSchema = (msg: string) =>
-  moneySchema(msg).refine(isPositiveMoneyText, '价格必须大于 0');
-
+//
+// 价格下界统一为 0（2026-11-02）：建档/编辑表单一直允许 0，只有这条路径要求严格 > 0，于是「0 元商品建得出来、却不能用行内改价改回 0」（清仓/赠品价改不回去）。0 是合法售价（赠品/清仓/待定价），负价才非法——moneySchema 已拒负，不再叠「严格大于 0」这一层。
 export const ProductUpdatePriceSchema = z
   .object({
     id: idField(),
-    salePrice: positivePriceSchema('售价必须大于 0').optional(),
-    purchasePrice: positivePriceSchema('进货价必须大于 0').optional(),
+    salePrice: moneySchema('售价须为数字').optional(),
+    purchasePrice: moneySchema('进货价须为数字').optional(),
   })
   .refine((v) => v.salePrice != null || v.purchasePrice != null, {
     message: '请填写新价格',
@@ -340,12 +306,12 @@ export type PriceTarget = (typeof PRICE_TARGET)[keyof typeof PRICE_TARGET];
 /** 价格目标中文名（详情抽屉时间线展示；跨端唯一来源） */
 export const PRICE_TARGET_NAMES: Record<PriceTarget, string> = { sale: '售价', purchase: '进货价' };
 
-/** 历史行：fromPrice 为 null = 建档首行；时间为服务端格式化字符串（铁律 11） */
+/** 历史行：fromPrice 为 null = 建档首行；toPrice 为 null = 该字段被清空（清空也是一次变更，2026-11-02 起落行留痕）；时间为服务端格式化字符串（铁律 11） */
 export const ProductPriceHistoryRowSchema = z.object({
   id: idField(),
   target: z.enum([PRICE_TARGET.SALE, PRICE_TARGET.PURCHASE]),
   fromPrice: moneyDtoSchema().nullable(),
-  toPrice: moneyDtoSchema(),
+  toPrice: moneyDtoSchema().nullable(),
   username: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -382,10 +348,7 @@ export const productContracts = {
     response: PageResultSchema(ProductDtoSchema),
   }),
   // 已删除 /product/next-code：编码改为「留空即服务端分配」，没有「先要一个建议号再填进去」的场景（且建议号落在 P+数字保留段，手填路径自己就会拒收）
-  productDuplicateCheck: defineEndpoint('POST', '/product/duplicate-check', {
-    body: ProductDuplicateCheckSchema,
-    response: ProductDuplicateCheckResultSchema,
-  }),
+  // 已删除 /product/duplicate-check（2026-11-02）：前端零调用——两级防重的第二级从未落地。它唯一的消费者是保存时的 409（details 直接带疑似清单，弹窗就用它），单独预检端点只多一条全表扫 + 一个权限面
   productDetail: defineEndpoint('POST', '/product/detail', {
     body: ProductIdSchema,
     response: ProductDtoSchema,

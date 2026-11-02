@@ -10,6 +10,7 @@ import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { lockBrandReference, type BrandLockDb } from '../brand/brand-reference.js';
 import { disabledMessage } from '../master-data/master-data-name.js';
 import { purchasePriceInput, toProductData } from './product-data.js';
+import { assertCodeShape } from './product-code.js';
 import { recordPriceHistory } from './product-price-history.js';
 import {
   findDuplicates,
@@ -49,6 +50,8 @@ export interface InsertProductOptions {
   candidates?: DuplicateCandidate[];
   // 弱匹配（仅同名）是否拦截：建档/编辑拦，导入不拦——批量里「同名不同规格」是常态，且导入结果表的确认出口只认强提示
   weakBlocks?: boolean;
+  // 编码是不是系统自动分配的（true 跳过 P+数字保留段判定）：自动号本身就是保留段形态，判它等于废掉自动分配
+  codeGenerated?: boolean;
 }
 
 export interface InsertProductResult {
@@ -121,6 +124,9 @@ export class ProductInsertService {
     opts: InsertProductOptions,
     operator: JwtUserPayload,
   ): Promise<InsertProductResult> {
+    // 编码形态先判（在取连接/加锁之前失败）：契约层只守表单入参，导入逐行构造入参走不到 zod，闸门必须在命令里
+    assertCodeShape(input.code, { generated: opts.codeGenerated });
+
     // 品牌先锁：防重键要用规范化品牌名，且「读到启用 → 品牌被停用」的窗口由 FOR SHARE 关掉
     const brandName = input.brandId != null ? await lockProductBrand(tx, input.brandId) : null;
 

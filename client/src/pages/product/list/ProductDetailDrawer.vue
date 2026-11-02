@@ -173,7 +173,7 @@ const deviationText = computed(() => {
               {{ PRICE_TARGET_NAMES[row.target] }}
             </n-tag>
             <span class="tabular-nums">
-              {{ row.fromPrice ?? '建档' }} → {{ row.toPrice }}
+              {{ row.fromPrice ?? '建档' }} → {{ row.toPrice ?? '清空' }}
             </span>
           </div>
         </div>

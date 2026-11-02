@@ -1,0 +1,11 @@
+-- 价格历史放开「清空」这一形态（2026-11-02）：to_price 由 NOT NULL 改为可空。
+--
+-- 背景：进货价可以被清空（表单留空 = 不再记录成本），但写入侧只落「to 非空且值变了」
+-- 的行，编辑的审计又显式排除 purchase_price（成本不进通用操作日志），于是「把 8.00
+-- 清掉」这个动作在库里彻底无痕——事后既看不出谁清的、也看不出清之前是多少。
+--
+-- 代价与取舍：不改走 operation_logs —— 那会让成本价进通用审计读侧（谁都能看到 before/after），
+-- 与「进货价按角色过滤」（铁律 12）冲突；价格历史本来就是带着权限过滤的专用时间线。
+-- 语义：from_price 为 null = 建档首行；to_price 为 null = 该字段被清空，前端渲染「清空」。
+-- 存量不受影响（此前从没写过 to 为 null 的行），无需回填。
+ALTER TABLE "product_price_history" ALTER COLUMN "to_price" DROP NOT NULL;

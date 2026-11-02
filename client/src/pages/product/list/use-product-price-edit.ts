@@ -62,9 +62,11 @@ export function useProductPriceEdit() {
     if (!latest) return '暂无调价记录';
     const day = latest.createdAt.slice(5, 10);
     const who = latest.username ? ` ${latest.username}` : '';
+    // toPrice 为 null = 那次操作是「清空进货价」（2026-11-02 起会落这样的行），读成「清空」而不是空串
+    const to = latest.toPrice ?? '清空';
     return latest.fromPrice == null
-      ? `建档价 ${latest.toPrice} · ${day}${who}`
-      : `上次调价 ${latest.fromPrice}→${latest.toPrice} · ${day}${who}`;
+      ? `建档价 ${to} · ${day}${who}`
+      : `上次调价 ${latest.fromPrice}→${to} · ${day}${who}`;
   });
 
   return { editingPrice, priceReference, onUpdatePrice };

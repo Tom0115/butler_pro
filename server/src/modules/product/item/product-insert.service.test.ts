@@ -56,7 +56,8 @@ const operator = (permissions: string[] = []): JwtUserPayload => ({
 });
 
 const input = (over: Partial<InsertProductInput> = {}): InsertProductInput => ({
-  code: 'P1009',
+  // 手填编码（非 P+数字保留段）：命令里的形态闸门会拒保留段，自动号场景由调用方传 codeGenerated
+  code: 'T1009',
   name: '农夫山泉 550ml',
   aliases: [],
   spec: '550ml',
@@ -116,7 +117,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
       result.duplicate.items.map((i) => i.code),
       ['P1001'],
     );
-    assert.equal(captured.created?.code, 'P1009');
+    assert.equal(captured.created?.code, 'T1009');
   });
 
   it('未确认但只是弱匹配（同名不同规格）：建档照拦（手工建档口径）', async () => {

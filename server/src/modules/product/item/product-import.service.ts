@@ -8,8 +8,6 @@ import {
   PRODUCT_STATUS,
   ProductImportRowSchema,
   UNIT_STATUS,
-  codeIssue,
-  isReservedAutoCode,
   toCompareKey,
   normalizeCodeInput,
 } from '@butler/api-contracts';
@@ -176,20 +174,15 @@ export class ProductImportService {
           brandId = brand.id;
         }
 
-        // 4. 编码（留空 = 服务端取号；手填与表单同口径：normalizeCodeInput 归一后判禁空白/字符集/至少一个字符，再判 P+数字保留段）
+        // 4. 编码（留空 = 服务端取号）：归一在本层（要先拿到码才能做批内查重）；形态判定（禁空白/字符集/至少一个可搜字符/P+数字保留段）不在这里各判一遍——命令里的 assertCodeShape 是唯一实现，它抛的 BizException 同样按行传播，坏码还是只废这一行
         let code = normalizeCodeInput(r.code);
+        // 系统自己发的号是 P+数字保留段形态，命令里的形态闸门要跳过保留段判定（只判手填来源）
+        let codeGenerated = false;
         if (code) {
-          // 形态判定按行判（不放契约里）：坏码只让这一行失败，其余照建
-          const issue = codeIssue(code);
-          if (issue) {
-            throw new Error(`编码"${code}"${issue}`);
-          }
-          if (isReservedAutoCode(code)) {
-            throw new Error(`编码"${code}"是系统自动编码保留段（P+数字），请换一个`);
-          }
           if (usedCodes.has(code.toLowerCase())) throw new Error(`编码"${code}"已存在`);
         } else {
           code = await nextAutoCode(this.prisma);
+          codeGenerated = true;
         }
         usedCodes.add(code.toLowerCase());
 
@@ -220,7 +213,7 @@ export class ProductImportService {
               initialQty: r.initialQty ?? null,
               creatorId: BigInt(operator.sub),
             },
-            { confirmed, candidates, weakBlocks: false },
+            { confirmed, candidates, weakBlocks: false, codeGenerated },
             operator,
           ),
         );

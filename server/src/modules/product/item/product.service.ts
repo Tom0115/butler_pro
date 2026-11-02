@@ -65,7 +65,8 @@ export class ProductService {
           initialQty: dto.initialQty ?? null,
           creatorId: BigInt(operator.sub),
         },
-        { confirmed: dto.confirmed },
+        // 自动分配的号是 P+数字保留段，形态闸门按「系统发的」跳过保留段判定
+        { confirmed: dto.confirmed, codeGenerated: assignCode },
         operator,
       ),
     );

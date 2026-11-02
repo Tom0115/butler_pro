@@ -1,12 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { ERR, INVENTORY_BIZ_TYPES, SALES_ORDER_STATUS } from '@butler/api-contracts';
-import type {
-  ProductDuplicateCheckDto,
-  ProductDuplicateCheckResult,
-  ProductDto,
-  ProductListQuery,
-} from '@butler/api-contracts';
+import type { ProductDto, ProductListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
@@ -18,7 +13,12 @@ import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/br
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-search-rank.js';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
-import { findDuplicates, loadDuplicateCandidates, type DuplicateCandidate } from './product-duplicate.js';
+import {
+  findDuplicates,
+  loadDuplicateCandidates,
+  type DuplicateCandidate,
+  type DuplicateCheckOutcome,
+} from './product-duplicate.js';
 import { toProductDto } from './product-dto.js';
 
 // 商品读侧用例（5.4）：列表 / 关键词搜索 / 详情 / 建档防重检查；写侧在 ProductService——搜索的 raw SQL + 相关性排序是独立复杂度故单列查询服务。
@@ -264,7 +264,8 @@ export class ProductQueryService {
         id: Number(r.id),
         target: r.target,
         fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
-        toPrice: moneyText(r.toPrice.toString()),
+        // toPrice 为 null = 该行记录的是「清空」（2026-11-02），前端渲染成"清空"而不是 0
+        toPrice: r.toPrice != null ? moneyText(r.toPrice.toString()) : null,
         username: r.username,
         createdAt: formatDateTime(r.createdAt),
       })),
@@ -298,9 +299,9 @@ export class ProductQueryService {
     };
   }
 
+  // 编辑查重（update 流程内部调用，不是端点——/product/duplicate-check 于 2026-11-02 删除）：候选集与比对口径与建档同源（loadDuplicateCandidates + findDuplicates），本方法只负责「排除自身 + 事务内取候选」
   async duplicateCheck(
-    dto: ProductDuplicateCheckDto,
-    // excludeId：编辑查重排除自身；独立防重端点不传（建档专用）
+    input: { name: string; spec: string | null; brandName: string | null },
     opts: {
       excludeId?: number;
       // 事务内调用必须传 tx：否则查重会另开一条连接、与调用方事务抢池（2026-11-02 收口，P0）
@@ -308,9 +309,13 @@ export class ProductQueryService {
       // 调用方已预载的候选集（导入逐批复用，避免逐行全表扫）
       candidates?: DuplicateCandidate[];
     } = {},
-  ): Promise<ProductDuplicateCheckResult> {
+  ): Promise<DuplicateCheckOutcome> {
     const pool =
       opts.candidates ?? (await loadDuplicateCandidates(opts.db ?? this.prisma, opts.excludeId));
-    return findDuplicates(pool, { name: dto.name, spec: dto.spec, brandName: dto.brandName });
+    return findDuplicates(pool, {
+      name: input.name,
+      spec: input.spec ?? '',
+      brandName: input.brandName ?? '',
+    });
   }
 }
