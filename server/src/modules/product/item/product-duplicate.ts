@@ -1,6 +1,7 @@
-import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
+import { PRODUCT_STATUS, foldFullwidth, stripInvisible } from '@butler/api-contracts';
+import type { Prisma } from '../../../generated/prisma-client/client.js';
 
-// 建档防重规范化与比对（3.1 / D5，纯函数）：剥不可见字符 + 全角折半角（复用契约 foldFullwidth/stripInvisible，口径见 text.md）+ 删全部空白 + 小写，即「名称+规格+品牌」三键比对口径。
+// 建档防重（3.1 / D5）：规范化与两级比对是纯函数；候选集读取（loadDuplicateCandidates）是「哪些商品参与比对」的唯一口径——建档、编辑、导入三处共用。
 
 export function normalizeForDup(s: string | null | undefined): string {
   if (!s) return '';
@@ -62,4 +63,26 @@ export function findDuplicates(
       brandName: c.brandName ?? null,
     })),
   };
+}
+
+// 候选集读取（唯一一处「谁参与比对」）：启用商品才参与（停用商品可重建同名，REQUIREMENTS 3.1）；事务内传 tx、只读端点传 prisma，同一份实现。
+// 刻意不加 take/上限：上限会在高 SKU 下把「疑似重复」判成漏判；拐点是 3 万 SKU（REQUIREMENTS.md），到点再上归一化列 name_key/dup_key + 索引。
+export async function loadDuplicateCandidates(
+  db: Prisma.TransactionClient,
+  excludeId?: number,
+): Promise<DuplicateCandidate[]> {
+  const rows = await db.product.findMany({
+    where: {
+      status: PRODUCT_STATUS.ENABLED,
+      ...(excludeId != null ? { id: { not: BigInt(excludeId) } } : {}),
+    },
+    select: { id: true, code: true, name: true, spec: true, brand: { select: { name: true } } },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    code: r.code,
+    name: r.name,
+    spec: r.spec,
+    brandName: r.brand?.name ?? null,
+  }));
 }

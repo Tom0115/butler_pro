@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, INVENTORY_BIZ_TYPES, PRODUCT_STATUS, SALES_ORDER_STATUS } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, SALES_ORDER_STATUS } from '@butler/api-contracts';
 import type {
   ProductDuplicateCheckDto,
   ProductDuplicateCheckResult,
@@ -18,7 +18,7 @@ import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/br
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-search-rank.js';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
-import { findDuplicates } from './product-duplicate.js';
+import { findDuplicates, loadDuplicateCandidates, type DuplicateCandidate } from './product-duplicate.js';
 import { toProductDto } from './product-dto.js';
 
 // 商品读侧用例（5.4）：列表 / 关键词搜索 / 详情 / 建档防重检查；写侧在 ProductService——搜索的 raw SQL + 相关性排序是独立复杂度故单列查询服务。
@@ -300,26 +300,17 @@ export class ProductQueryService {
 
   async duplicateCheck(
     dto: ProductDuplicateCheckDto,
-    // 编辑时查重传被编辑商品 id：候选排除自身；独立防重端点不传（建档专用）
-    excludeId?: number,
+    // excludeId：编辑查重排除自身；独立防重端点不传（建档专用）
+    opts: {
+      excludeId?: number;
+      // 事务内调用必须传 tx：否则查重会另开一条连接、与调用方事务抢池（2026-11-02 收口，P0）
+      db?: Prisma.TransactionClient;
+      // 调用方已预载的候选集（导入逐批复用，避免逐行全表扫）
+      candidates?: DuplicateCandidate[];
+    } = {},
   ): Promise<ProductDuplicateCheckResult> {
-    // 启用商品才参与比对（停用商品可重建同名，REQUIREMENTS 3.1）
-    const candidates = await this.prisma.product.findMany({
-      where: {
-        status: PRODUCT_STATUS.ENABLED,
-        ...(excludeId != null ? { id: { not: BigInt(excludeId) } } : {}),
-      },
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        spec: true,
-        brand: { select: { name: true } },
-      },
-    });
-    return findDuplicates(
-      candidates.map((c) => ({ ...c, brandName: c.brand?.name ?? null })),
-      { name: dto.name, spec: dto.spec, brandName: dto.brandName },
-    );
+    const pool =
+      opts.candidates ?? (await loadDuplicateCandidates(opts.db ?? this.prisma, opts.excludeId));
+    return findDuplicates(pool, { name: dto.name, spec: dto.spec, brandName: dto.brandName });
   }
 }

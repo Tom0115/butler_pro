@@ -1,14 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { AUTO_CODE_RESERVED_MESSAGE, BRAND_STATUS, ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, isReservedAutoCode } from '@butler/api-contracts';
+import { AUTO_CODE_RESERVED_MESSAGE, ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, isReservedAutoCode } from '@butler/api-contracts';
 import type { ProductCreateDto, ProductDto, ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { dec, moneyText } from '../../../common/utils/money.js';
-import { dupKeyOf } from './product-duplicate.js';
+import { dupKeyOf, type DuplicateCheckOutcome } from './product-duplicate.js';
 import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
-import { lockBrandReference, type BrandLockDb } from '../brand/brand-reference.js';
+import {
+  DUPLICATE_MESSAGES,
+  ProductInsertService,
+  duplicateHitsForLog,
+  gateDuplicate,
+  lockProductBrand,
+} from './product-insert.service.js';
 import { disabledMessage } from '../master-data/master-data-name.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { nextAutoCode } from './product-code.js';
@@ -16,7 +22,7 @@ import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { hasPermission, type JwtUserPayload } from '../../auth/auth.decorators.js';
 
-// 商品写侧用例（3.1 / 5.4）：建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截；编辑查重只比身份键、排除自身；编码留空自动分配 P+顺序号（计数器只增不退），唯一性由 DB unique + guardDb 兜底（B7）；进货价写侧只认 product.cost（铁律 12）；期初库存随建档走库存服务（B1）；有库存/流水不可删只能停用（D2），并发引用由 FK 兜成 409。
+// 商品写侧用例（3.1 / 5.4）：建档防重两级提示（强=名称+规格+品牌全同 / 弱=仅同名），confirmed=false 时拦截、confirmed=true 只跳过拦截（命中照记审计）；建档链路与 Excel 导入共用 ProductInsertService；编辑查重只比身份键、排除自身；编码留空自动分配 P+顺序号（计数器只增不退），唯一性由 DB unique + guardDb 兜底（B7）；进货价写侧只认 product.cost（铁律 12）；期初库存随建档走库存服务（B1）；有库存/流水不可删只能停用（D2），并发引用由 FK 兜成 409。
 
 @Injectable()
 export class ProductService {
@@ -25,6 +31,7 @@ export class ProductService {
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
     private readonly query: ProductQueryService,
+    private readonly inserter: ProductInsertService,
   ) {}
 
   // ---------------- 建档 ----------------
@@ -37,7 +44,31 @@ export class ProductService {
     // 编码留空即自动（5.4）：计数器原子取号产出 P+顺序号，取号在业务事务之外（否则锁持有到 commit、并发建档串行化），代价是允许跳号。已无「撞号重跑整笔事务」：P+数字是保留段、手填被契约拒，剩下的 CODE_EXISTS 只来自绕过契约写库的脏数据，重试只会白烧号，直接报错更诚实。
     const assignCode = dto.code == null;
     const code = assignCode ? await nextAutoCode(this.prisma) : dto.code!;
-    const row = await this.insertProduct(dto, operator, code);
+    // 建档链路只有一份（品牌锁 → 防重 → 建行 → 期初 → 价格历史），与 Excel 导入共用 ProductInsertService
+    const row = await this.prisma.$transaction((tx) =>
+      this.inserter.insert(
+        tx,
+        {
+          code,
+          name: dto.name,
+          aliases: dto.aliases,
+          spec: dto.spec,
+          categoryId: dto.categoryId ?? null,
+          brandId: dto.brandId ?? null,
+          unitId: dto.unitId,
+          salePrice: dto.salePrice,
+          purchasePrice: dto.purchasePrice,
+          minStock: dto.minStock ?? null,
+          maxStock: dto.maxStock ?? null,
+          status: dto.status,
+          remark: dto.remark,
+          initialQty: dto.initialQty ?? null,
+          creatorId: BigInt(operator.sub),
+        },
+        { confirmed: dto.confirmed },
+        operator,
+      ),
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -45,9 +76,9 @@ export class ProductService {
       action: LOG_ACTIONS.PRODUCT_CREATE,
       targetId: row.id,
       targetDesc: `商品 ${row.name}（${row.code}）`,
-      // confirmed=true = 建档防重弹窗确认后放行（3.1 要求留痕）
+      // confirmed=true = 建档防重弹窗确认后放行（3.1 要求留痕）；命中明细一并记下——确认的是「这些商品」，不是裸布尔
       detail: {
-        ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
+        ...(row.confirmedHit ? { duplicateConfirmed: true, ...duplicateHitsForLog(row.duplicate) } : {}),
         ...(dto.initialQty != null ? { initialQty: dto.initialQty } : {}),
         // 自动分配的编码必须进审计：前缀 P 只证明「当前是占位号」，用户改成手填码后就看不出当初是系统给的，这条日志是「创建时系统分配」的唯一痕迹
         ...(assignCode ? { codeAutoAssigned: true } : {}),
@@ -55,74 +86,6 @@ export class ProductService {
       ip,
     });
     return this.query.detail(Number(row.id), operator);
-  }
-
-  // 建档事务本身（create 负责取号，这里只管一次建档事务）
-  private async insertProduct(dto: ProductCreateDto, operator: JwtUserPayload, code: string) {
-    return this.prisma.$transaction(async (tx) => {
-
-      // 品牌存在性/停用校验：事务内 FOR SHARE 锁读（与改名/停用互斥），返回的规范化名直接用于下面防重比对，避免事务外再读一次（P2 收口，消除 check-then-act 窗口）
-      const brandName = dto.brandId ? await this.brandNameOf(tx, dto.brandId) : null;
-
-      // 防重后端兜底（事务内判定，brandName 复用上面同一次锁读结果；details 供前端复用确认弹窗）
-      if (!dto.confirmed) {
-        const dup = await this.query.duplicateCheck({
-          name: dto.name,
-          spec: dto.spec ?? '',
-          brandName: brandName ?? '',
-        });
-        if (dup.level !== 'none') {
-          throw new BizException(
-            ERR.PRODUCT.DUPLICATE_SUSPECT,
-            dup.level === 'strong'
-              ? '已存在高度疑似重复的商品，请确认'
-              : '已存在同名商品，请确认是否重复建档',
-            dup,
-          );
-        }
-      }
-
-      const created = await guardDb(
-        () =>
-          tx.product.create({
-            data: {
-              ...toProductData({
-                code,
-                name: dto.name,
-                aliases: dto.aliases,
-                spec: dto.spec,
-                categoryId: dto.categoryId ?? null,
-                brandId: dto.brandId ?? null,
-                unitId: dto.unitId,
-                salePrice: dto.salePrice,
-                minStock: dto.minStock ?? null,
-                maxStock: dto.maxStock ?? null,
-                status: dto.status,
-                remark: dto.remark,
-              }),
-              ...purchasePriceInput(dto.purchasePrice, operator),
-              creatorId: BigInt(operator.sub),
-            },
-          }),
-        {
-          unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '商品编码已存在，请刷新编码后重试' },
-          fk: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试' },
-        },
-      );
-      if (dto.initialQty != null && dec(dto.initialQty).gt(0)) {
-        await this.inventory.initStock(tx, {
-          productId: Number(created.id),
-          qty: dto.initialQty,
-          operatorId: Number(operator.sub),
-        });
-      }
-      // 价格历史首行（from = null 表建档；进货价无权限/未填不落行）
-      await recordPriceHistory(tx, created.id, operator.username, [
-        { target: 'sale', from: null, to: dto.salePrice },
-        { target: 'purchase', from: null, to: dto.purchasePrice ?? null },
-      ]);
-      return created;
-    });
   }
 
   // ---------------- 编辑 ----------------
@@ -201,28 +164,32 @@ export class ProductService {
       dupKeyOf(dto.name, specFinal, before.brand?.name ?? null) !==
         dupKeyOf(before.name, before.spec, before.brand?.name ?? null);
 
+    // 进货价过滤只做一次：写库与价格历史吃同一个值，否则无权限的人照样能写一条假成本变更（P0，2026-11-02）
+    const purchase = purchasePriceInput(dto.purchasePrice, operator);
+
+    // 命中留证用：事务内判定、事务外写日志（opLog 在 commit 之后，失败事务不留假痕）
+    let duplicateOutcome: DuplicateCheckOutcome = { level: 'none', items: [] };
+    let duplicateHit = false;
+
     const row = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
           // 品牌单次 FOR SHARE 锁读（换绑/沿用都在此）：名字既做引用合法性校验也供下面编辑查重；方案 A 后品牌名不再进 search_text，沿用原品牌 retained 放行停用，改名与建档/编辑无 searchText 交叉
           const brandNameFinal =
             brandIdFinal != null
-              ? await this.brandNameOf(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId)
+              ? await lockProductBrand(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId)
               : null;
-          if (!dto.confirmed && identityKeyChanged) {
-            const dup = await this.query.duplicateCheck(
+          // confirmed 只跳过「拦截」不跳过「判定」：命中照常返回给审计（2026-11-02 与建档同口径）
+          if (identityKeyChanged) {
+            duplicateOutcome = await this.query.duplicateCheck(
               { name: dto.name, spec: specFinal ?? '', brandName: brandNameFinal ?? '' },
-              dto.id,
+              { excludeId: dto.id, db: tx },
             );
-            if (dup.level !== 'none') {
-              throw new BizException(
-                ERR.PRODUCT.DUPLICATE_SUSPECT,
-                dup.level === 'strong'
-                  ? '已存在高度疑似重复的商品，请确认是否仍要保存'
-                  : '已存在同名商品，请确认是否仍要这样保存',
-                dup,
-              );
-            }
+            duplicateHit = gateDuplicate(
+              duplicateOutcome,
+              { confirmed: dto.confirmed },
+              DUPLICATE_MESSAGES.update,
+            );
           }
           // 乐观锁 CAS（与品牌/单位/分类同口径）：复合 where{id,version} 命中才写且 version 自增，同语句把改后行带回（PG RETURNING），避开「写+再查」的回读窗口把审计 after 记成别人写的值；空数组二义（行已删 / 版本陈旧）随后回查区分
           const rows = await tx.product.updateManyAndReturn({
@@ -247,7 +214,7 @@ export class ProductService {
                 status: dto.status !== undefined ? dto.status : before.status,
                 remark: dto.remark !== undefined ? dto.remark : before.remark,
               }),
-              ...purchasePriceInput(dto.purchasePrice, operator),
+              ...purchase,
               version: { increment: 1 },
             },
           });
@@ -271,7 +238,7 @@ export class ProductService {
             {
               target: 'purchase',
               from: before.purchasePrice != null ? before.purchasePrice.toString() : null,
-              to: dto.purchasePrice ?? null,
+              to: purchase.purchasePrice ?? null,
             },
           ]);
           return updated;
@@ -291,8 +258,8 @@ export class ProductService {
       targetId: row.id,
       targetDesc: `商品 ${row.name}（${row.code}）`,
       detail: {
-        // confirmed=true = 编辑防重弹窗确认后放行（3.1 要求留痕，同建档）
-        ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
+        // confirmed=true 且真的命中了 = 编辑防重弹窗确认后放行（3.1 要求留痕）；没命中就不写这个键，免得审计里出现「确认了什么也不知道」的假痕
+        ...(duplicateHit ? { duplicateConfirmed: true, ...duplicateHitsForLog(duplicateOutcome) } : {}),
         // 全字段审计：此前只记 code/name/salePrice/status，改规格/别名/分类/单位/品牌/库存上下限/备注在日志里完全无痕——历史单据行快照对不上却查不出何时改的；purchasePrice 不进这里，进货价是字段级权限字段（铁律 12），其变更由 recordPriceHistory 单独落价格历史，避免成本价漏进通用审计的读侧
         before: {
           code: before.code,
@@ -476,17 +443,5 @@ export class ProductService {
     }
   }
 
-  // 品牌名校验（存在性即校验，不存在直接 409；停用仅拦新引用）：事务内调用经 FOR SHARE 与改名事务的 FOR UPDATE 互斥（方案 A 后名字不再进 searchText），事务外调用等价一次性读；返回值供建档/编辑查重的品牌名比对
-  private async brandNameOf(
-    db: BrandLockDb,
-    brandId: number,
-    retained = false,
-  ): Promise<string | null> {
-    const brand = await lockBrandReference(db, BigInt(brandId));
-    if (!brand) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '所选品牌不存在');
-    if (brand.status === BRAND_STATUS.DISABLED && !retained) {
-      throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', brand.name));
-    }
-    return brand.name;
-  }
+  // 品牌名校验已收口到 ProductInsertService.lockProductBrand（建档/编辑共用一份锁读 + 停用文案）
 }

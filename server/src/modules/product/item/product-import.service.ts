@@ -16,25 +16,23 @@ import {
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
-import { dupKeyOf } from './product-duplicate.js';
-import { toProductData, purchasePriceInput } from './product-data.js';
+import { loadDuplicateCandidates, type DuplicateCandidate } from './product-duplicate.js';
+import { ProductInsertService } from './product-insert.service.js';
 import { disabledMessage, findMasterDataByName, type MasterDataRow } from '../master-data/master-data-name.js';
-import { recordPriceHistory } from './product-price-history.js';
 import { nextAutoCode } from './product-code.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
-import { dec } from '../../../common/utils/money.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
-import { lockBrandReference } from '../brand/brand-reference.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 
-// 商品 Excel 批量导入（3.1）：逐行独立事务，单行失败不影响其他行（逐行反馈原因）；分类/单位按名解析、品牌顺手新建、编码空则自动生成；同启用商品的名称+规格+品牌全同判该行失败（与建档防重同口径）。
+// 商品 Excel 批量导入（3.1）：逐行独立事务，单行失败不影响其他行（逐行反馈原因）；分类/单位按名解析、品牌顺手新建、编码空则自动生成；建档走 ProductInsertService（与手工建档同一份链路），防重只拦强匹配。
 @Injectable()
 export class ProductImportService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
+    // 建档链路只有一份：导入只负责解析/编码/逐行事务，品牌锁读、防重、期初、价格历史全在命令里
+    private readonly inserter: ProductInsertService,
   ) {}
 
   // rawRows 是 unknown[]，行校验在服务层逐行做、端点只守信封（对象数组 + 行数上限）：一行名字空着只让那一行失败，不整批 400
@@ -69,19 +67,8 @@ export class ProductImportService {
     // 值统一 MasterDataRow（预载/变体回查/随手建三来源同形），status 供停用拦截
     const brandByName = new Map<string, MasterDataRow>(brands.map((b) => [toCompareKey(b.name), b]));
 
-    // 已有启用商品的防重索引（名称+规格+品牌，强判定口径与建档防重一致）
-    const existing = await this.prisma.product.findMany({
-      where: { status: PRODUCT_STATUS.ENABLED },
-      select: {
-        name: true,
-        spec: true,
-        brandId: true,
-        brand: { select: { name: true } },
-      },
-    });
-    const existingKeys = new Set(
-      existing.map((e) => dupKeyOf(e.name, e.spec, e.brand?.name ?? null)),
-    );
+    // 防重候选集（启用商品，一次性预载）：与建档共用 loadDuplicateCandidates 这一份读取口径，逐行只在内存里比对，本批新建的再 push 回来
+    const candidates: DuplicateCandidate[] = await loadDuplicateCandidates(this.prisma);
 
     // 编码预检：留空逐行向计数器取号；手填须与库内不重复（DB 唯一索引兜底）且文件内不重复；按 lower(code) 比对以对齐大小写不敏感的唯一索引，否则预检会放过 abc 与 ABC，退化成 P2002 行级报错。
     const wantedCodes = parsed
@@ -105,6 +92,8 @@ export class ProductImportService {
       success: boolean;
       message: string;
     }> = [];
+    // 疑似重复被用户确认后放行的行数：导入结果逐行只报成败，这条汇总进审计（3.1 要求留痕）
+    let dupConfirmedRows = 0;
 
     for (const p of parsed) {
       if (!p.ok) {
@@ -152,7 +141,6 @@ export class ProductImportService {
 
         // 3. 解析/新建品牌（与品牌管理同语义）：忽略大小写匹配已有防变体重档，停用拦行报错——预载精确名命中与变体回查两路同拦，判定与文案单点（匹配原语与预检/ensure 共用 master-data-name.ts）
         let brandId: bigint | null = null;
-        let brandName: string | null = null;
         if (r.brandName.trim()) {
           // 品牌名与表单同口径：importColumn 走同一个 toSingleLine → L0（含全角字母数字转半角 + 空白压缩），这里再判全角就会比表单更严，让导入侧拒掉 Ω 这类表单能收的名字
           const name = r.brandName.trim();
@@ -186,7 +174,6 @@ export class ProductImportService {
             throw new Error(disabledMessage('品牌', name));
           }
           brandId = brand.id;
-          brandName = name;
         }
 
         // 4. 编码（留空 = 服务端取号；手填与表单同口径：normalizeCodeInput 归一后判禁空白/字符集/至少一个字符，再判 P+数字保留段）
@@ -206,66 +193,47 @@ export class ProductImportService {
         }
         usedCodes.add(code.toLowerCase());
 
-        // 5. 防重（与建档强提示同口径）：手工建档 confirmed=true 时放行疑似重复（需求 3.1 是「强提示 + 人工确认」，不是禁止），导入原本无条件硬拦，两处口径不一致导致用户确认后仍导不进来——现在 confirmed 透传到行级判定；编码冲突、档案停用等结构性错误不受影响（那些不是「疑似」）
+        // 5. 防重交给建档命令（与手工建档同一份实现）：导入只拦强匹配（weakBlocks:false）——批量里「同名不同规格」是常态；confirmed 透传后命中即放行，并计入导入审计
         const spec = r.spec.trim() || null;
-        if (!confirmed && existingKeys.has(dupKeyOf(r.name.trim(), spec, brandName))) {
-          throw new Error(`已存在高度疑似重复的商品（名称+规格+品牌相同）`);
-        }
 
-        // 6. 建档 + 期初库存（行级独立事务；字段映射与手工建档共用 toProductData）
+        // 6. 建档 + 期初库存 + 价格历史（行级独立事务；字段映射/品牌锁读/防重/权限过滤全在命令内，与手工建档零分叉）
         const aliases = r.aliases
           ? r.aliases.split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
           : [];
-        await this.prisma.$transaction(async (tx) => {
-          // P0（方案 A 遗留收口）：品牌引用在事务内用 FOR SHARE 锁读复检——解析/预载在事务外完成可能已过期，导入期间品牌被停用/删除时由此兜住，避免新商品挂上已停用品牌，并与品牌改名/停用更新互斥；fresh.name 回写规范化品牌名供下方防重记录
-          if (brandId != null) {
-            const fresh = await lockBrandReference(tx, brandId);
-            if (!fresh) throw new Error('所选品牌不存在或已被删除');
-            if (fresh.status === BRAND_STATUS.DISABLED) {
-              throw new Error(disabledMessage('品牌', fresh.name));
-            }
-            brandName = fresh.name;
-          }
-          const row = await guardDb(
-            () =>
-              tx.product.create({
-                data: {
-                  ...toProductData({
-                    code,
-                    name: r.name.trim(),
-                    aliases,
-                    spec,
-                    categoryId,
-                    brandId,
-                    unitId,
-                    salePrice: r.salePrice,
-                    minStock: r.minStock ?? null,
-                    maxStock: r.maxStock ?? null,
-                    status: PRODUCT_STATUS.ENABLED,
-                    remark: null,
-                  }),
-                  ...purchasePriceInput(r.purchasePrice, operator),
-                  creatorId: BigInt(operator.sub),
-                },
-                select: { id: true },
-              }),
-            { unique: { code: ERR.PRODUCT.CODE_EXISTS, message: `商品编码"${code}"已存在` } },
-          );
-          if (r.initialQty != null && dec(r.initialQty).gt(0)) {
-            await this.inventory.initStock(tx, {
-              productId: Number(row.id),
-              qty: r.initialQty,
-              operatorId: Number(operator.sub),
-            });
-          }
-          // 价格历史首行（与手工建档同口径：from = null 表建档）
-          await recordPriceHistory(tx, row.id, operator.username, [
-            { target: 'sale', from: null, to: r.salePrice },
-            { target: 'purchase', from: null, to: r.purchasePrice ?? null },
-          ]);
+        const inserted = await this.prisma.$transaction((tx) =>
+          this.inserter.insert(
+            tx,
+            {
+              code,
+              name: r.name.trim(),
+              aliases,
+              spec,
+              categoryId,
+              brandId,
+              unitId,
+              salePrice: r.salePrice,
+              purchasePrice: r.purchasePrice,
+              minStock: r.minStock ?? null,
+              maxStock: r.maxStock ?? null,
+              status: PRODUCT_STATUS.ENABLED,
+              remark: null,
+              initialQty: r.initialQty ?? null,
+              creatorId: BigInt(operator.sub),
+            },
+            { confirmed, candidates, weakBlocks: false },
+            operator,
+          ),
+        );
+        if (inserted.confirmedHit) dupConfirmedRows += 1;
+        // 本批内后续行要能看见刚建的这件：候选集就地追加，不重扫全表
+        candidates.push({
+          id: inserted.id,
+          code: inserted.code,
+          name: r.name.trim(),
+          spec,
+          brandName: inserted.brandName,
         });
 
-        existingKeys.add(dupKeyOf(r.name.trim(), spec, brandName));
         results.push({ row: rowNo, name: r.name.trim(), code, success: true, message: '' });
       } catch (e) {
         results.push({
@@ -273,7 +241,13 @@ export class ProductImportService {
           name: r.name,
           code: null,
           success: false,
-          message: e instanceof Error ? e.message : '导入失败',
+          // 建档命令抛的是 BizException（防重/品牌停用），其 message 是响应体对象不是文案——行内原因必须取 bizMessage，否则导入结果表只剩「导入失败」
+          message:
+            e instanceof BizException
+              ? e.bizMessage
+              : e instanceof Error
+                ? e.message
+                : '导入失败',
         });
       }
     }
@@ -285,7 +259,11 @@ export class ProductImportService {
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.PRODUCT_IMPORT,
       targetDesc: `商品批量导入（成功 ${successCount} / 失败 ${results.length - successCount}）`,
-      detail: { successCount, failCount: results.length - successCount },
+      detail: {
+        successCount,
+        failCount: results.length - successCount,
+        ...(dupConfirmedRows ? { duplicateConfirmedRows: dupConfirmedRows } : {}),
+      },
       ip,
     });
     return {

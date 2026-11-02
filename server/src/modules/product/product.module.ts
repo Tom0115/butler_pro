@@ -4,6 +4,7 @@ import { MasterDataBrandService } from './master-data/master-data-brand.service.
 import { MasterDataCategoryService } from './master-data/master-data-category.service.js';
 import { ProductService } from './item/product.service.js';
 import { ProductQueryService } from './item/product-query.service.js';
+import { ProductInsertService } from './item/product-insert.service.js';
 import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductImportService } from './item/product-import.service.js';
 import { MasterDataController } from './master-data.controller.js';
@@ -18,6 +19,7 @@ import { InventoryModule } from '../inventory/inventory.module.js';
     MasterDataBrandService,
     MasterDataCategoryService,
     ProductQueryService,
+    ProductInsertService,
     ProductService,
     ProductBatchService,
     ProductImportService,
