@@ -168,7 +168,7 @@ export class ProductController {
   @Post('unit/options')
   @RequirePermissions('product.view')
   unitOptions() {
-    return this.unit.unitOptions();
+    return this.unit.options();
   }
 
   @Post('import')

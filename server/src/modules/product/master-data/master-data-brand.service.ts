@@ -53,7 +53,7 @@ export class MasterDataBrandService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async brandList(query: BrandListQuery) {
+  async list(query: BrandListQuery) {
     // 关键字走品牌专用 search_token；status 缺省 = 不过滤（管理视角默认看到停用档），传值即按状态过滤
     const where = {
       ...brandKeywordWhere(query.keyword),
@@ -84,7 +84,7 @@ export class MasterDataBrandService {
     );
     return {
       list: rows.map((r) => ({
-        ...this.toBrandDto(r),
+        ...this.toDto(r),
         productCount: countOf.get(r.id.toString()) ?? 0,
       })),
       total,
@@ -92,7 +92,7 @@ export class MasterDataBrandService {
   }
 
   // 品牌引用明细（列表点商品数进抽屉）：分页返回该品牌下商品；品牌不存在报 BRAND_NOT_FOUND
-  async brandUsage(query: BrandUsageQuery): Promise<BrandUsageResult> {
+  async usage(query: BrandUsageQuery): Promise<BrandUsageResult> {
     const brand = await this.prisma.brand.findUnique({
       where: { id: BigInt(query.id) },
       select: { id: true },
@@ -131,7 +131,7 @@ export class MasterDataBrandService {
     };
   }
 
-  async brandCreate(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
     const row = await guardDb(
       () =>
         this.prisma.brand.create({
@@ -155,10 +155,10 @@ export class MasterDataBrandService {
       targetDesc: `品牌 ${row.name}`,
       ip,
     });
-    return this.toBrandDto(row);
+    return this.toDto(row);
   }
 
-  async brandUpdate(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
+  async update(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
     // 方案 A：品牌检索信息在 search_token 表，改名只更新本行不再重算引用商品；id 只从 dto 取，before 快照既供 opLog 也用于判断 status/remark 是否真变（缺省=不改、显式 null=清空）
     const before = await this.prisma.brand.findUnique({
       where: { id: BigInt(dto.id) },
@@ -220,11 +220,11 @@ export class MasterDataBrandService {
       },
       ip,
     });
-    return this.toBrandDto(row);
+    return this.toDto(row);
   }
 
   // 请求体整体传入（与 brandUpdate/unitDelete 同口径）：id 与 version 同源于 BrandIdSchema，拆成两个标量入参会让签名读不出这个事实
-  async brandDelete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
+  async delete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
     // 先读一次：取 name/status 供审计、用 version 判手上的删除意图是否过期，兼判存在性；不存在即幂等成功（重复点/网络重试不该报错）
     const before = await this.prisma.brand.findUnique({
       where: { id: BigInt(dto.id) },
@@ -297,7 +297,7 @@ export class MasterDataBrandService {
   }
 
   // 批量启停（列表多选）：只改状态确实需要变化的行（已是目标状态的行跳过），并在同一 updateMany 里 version 自增——让持有旧 version 的编辑请求随即失效（与单条 update 的乐观锁语义一致）；这样 updated 是真实变更数，也避免对无变化行抖动 version/updated_at、误伤正在编辑的弹窗；停用只影响新建商品候选，历史商品引用不受影响（规则 D2）
-  async brandBatchStatus(
+  async batchStatus(
     dto: BrandBatchStatusDto,
     operator: JwtUserPayload,
     ip: string,
@@ -323,7 +323,7 @@ export class MasterDataBrandService {
   }
 
   // 批量删除：被商品引用的品牌跳过并回报原因，未引用的在一个事务里删除；并发挂商品导致的外键冲突由 guardDb 整批兜底（回滚为「本次未删除任何品牌」）；与单条删除的差别是批量不因个别品牌被引用而整批失败（列表多选场景要求部分成功）
-  async brandBatchDelete(
+  async batchDelete(
     dto: BrandBatchIdsDto,
     operator: JwtUserPayload,
     ip: string,
@@ -404,7 +404,7 @@ export class MasterDataBrandService {
   }
 
   // 品牌合并（同义不同写法归一）：把源品牌下所有商品的 brand_id 改挂到目标品牌，再删源品牌——改名会撞 LOWER(name) 唯一索引（目标名已存在）、删除会撞引用保护，合并是唯一能「消掉重复档案又不动商品归属」的操作；方案 A（品牌检索信息在 brand.search_token，商品 search_text 不含品牌）所以合并只需改 product.brand_id / 删 brand 行，无需重算 search_text；事务 + 源品牌 version CAS：改挂与删除原子完成，任一失败（含并发挂商品 FK Restrict）整体回滚，不会出现「商品已迁移、源品牌还在」或「源品牌已删、商品挂空 id」
-  async brandMerge(
+  async merge(
     dto: BrandMergeDto,
     operator: JwtUserPayload,
     ip: string,
@@ -495,7 +495,7 @@ export class MasterDataBrandService {
   }
 
   // 返回全量（含停用，item 带 status）：停用品牌由前端灰显禁选，此处过滤会让编辑已挂停用品牌的商品时选项缺失、被表单误清 brandId；不设 take 上限（录商品表单一次拉全量本地过滤），关键字走品牌专用 searchToken 并回传供前端 filter
-  async brandOptions(keyword?: string) {
+  async options(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
       where: brandKeywordWhere(keyword),
       orderBy: { id: 'asc' },
@@ -513,10 +513,10 @@ export class MasterDataBrandService {
   }
 
   // 品牌联想随手建：已存在直接返回，不存在则新建并记日志（3.1）。查找忽略大小写防变体重档
-  async brandEnsure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
+  async ensure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
     const existing = await findMasterDataByName(this.prisma, 'brand', dto.name);
     if (existing) {
-      this.assertBrandEnabled(existing);
+      this.assertEnabled(existing);
       return { id: Number(existing.id), name: existing.name, created: false };
     }
     try {
@@ -539,7 +539,7 @@ export class MasterDataBrandService {
       if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
         const row = await findMasterDataByName(this.prisma, 'brand', dto.name);
         if (row) {
-          this.assertBrandEnabled(row);
+          this.assertEnabled(row);
           return { id: Number(row.id), name: row.name, created: false };
         }
       }
@@ -548,13 +548,13 @@ export class MasterDataBrandService {
   }
 
   // 停用品牌不得作新引用：ensure 主路径与 P2002 回读竞态共用同一判定与文案（单源在 master-data-name.ts 的 disabledMessage），防两处漂移出不同语义
-  private assertBrandEnabled(row: { name: string; status: string }) {
+  private assertEnabled(row: { name: string; status: string }) {
     if (row.status === BRAND_STATUS.DISABLED) {
       throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', row.name));
     }
   }
 
-  private toBrandDto(r: {
+  private toDto(r: {
     id: bigint;
     name: string;
     status: string;

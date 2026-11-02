@@ -206,11 +206,11 @@ function p2002() {
   return new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' });
 }
 
-describe('unitList', () => {
+describe('list', () => {
   it('关键字 % 被转义（否则 LIKE 通配符命中全表）', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service } = stubService({ listRows: [ROW], captured });
-    await service.unitList({ keyword: '%' } as never);
+    await service.list({ keyword: '%' } as never);
     assert.deepEqual(captured.listWhere, {
       name: { contains: '\\%', mode: 'insensitive' },
     });
@@ -219,18 +219,18 @@ describe('unitList', () => {
   it('关键字缺省 → 不加 name 条件；select 带 version', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service } = stubService({ listRows: [ROW], captured });
-    const r = await service.unitList({} as never);
+    const r = await service.list({} as never);
     assert.deepEqual(captured.listWhere, {});
     assert.equal(captured.listSelect?.version, true);
     assert.equal(r.list[0]?.version, 3);
   });
 });
 
-describe('unitCreate', () => {
+describe('create', () => {
   it('只落 name：status 不在契约里，服务层也不透传', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service } = stubService({ captured });
-    await service.unitCreate({ name: '件' } as never, operator, IP);
+    await service.create({ name: '件' } as never, operator, IP);
     assert.deepEqual(captured.createData, { name: '件' });
   });
 
@@ -240,7 +240,7 @@ describe('unitCreate', () => {
       dupHits: [{ id: 9n, name: '件', status: 'enabled' }],
     });
     await assert.rejects(
-      service.unitCreate({ name: '件' } as never, operator, IP),
+      service.create({ name: '件' } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
@@ -257,7 +257,7 @@ describe('unitCreate', () => {
       dupHits: [{ id: 9n, name: '件', status: 'disabled' }],
     });
     await assert.rejects(
-      service.unitCreate({ name: '件' } as never, operator, IP),
+      service.create({ name: '件' } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
@@ -275,14 +275,14 @@ describe('unitCreate', () => {
   });
 });
 
-describe('unitUpdate', () => {
+describe('update', () => {
   it('命中 version：CAS where 带 id+version，并自增 version', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service, logs } = stubService({
       captured,
       findResults: [{ name: '件', status: 'enabled' }],
     });
-    const r = await service.unitUpdate({ id: 7, name: '箱', version: 2 } as never, operator, IP);
+    const r = await service.update({ id: 7, name: '箱', version: 2 } as never, operator, IP);
     assert.deepEqual(captured.updateWhere, { id: 7n, version: 2 });
     assert.deepEqual(captured.updateData, {
       name: '箱',
@@ -300,7 +300,7 @@ describe('unitUpdate', () => {
       updateRows: [],
     });
     await assert.rejects(
-      service.unitUpdate({ id: 7, name: '箱', version: 1 } as never, operator, IP),
+      service.update({ id: 7, name: '箱', version: 1 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_VERSION_CONFLICT);
@@ -315,7 +315,7 @@ describe('unitUpdate', () => {
       updateRows: [],
     });
     await assert.rejects(
-      service.unitUpdate({ id: 7, name: '箱', version: 1 } as never, operator, IP),
+      service.update({ id: 7, name: '箱', version: 1 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_NOT_FOUND);
@@ -333,7 +333,7 @@ describe('unitUpdate', () => {
       },
     });
     await assert.rejects(
-      service.unitUpdate({ id: 7, name: '箱', version: 0 } as never, operator, IP),
+      service.update({ id: 7, name: '箱', version: 0 } as never, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(cas, false);
@@ -348,7 +348,7 @@ describe('unitUpdate', () => {
       dupHits: [{ id: 9n, name: '箱', status: 'enabled' }],
     });
     await assert.rejects(
-      service.unitUpdate({ id: 7, name: '箱', version: 3 } as never, operator, IP),
+      service.update({ id: 7, name: '箱', version: 3 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
@@ -370,7 +370,7 @@ describe('unitUpdate', () => {
       dupHits: [{ id: 9n, name: '箱', status: 'disabled' }],
     });
     await assert.rejects(
-      service.unitUpdate({ id: 7, name: '箱', version: 3 } as never, operator, IP),
+      service.update({ id: 7, name: '箱', version: 3 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.UNIT_EXISTS);
@@ -386,7 +386,7 @@ describe('unitUpdate', () => {
   });
 });
 
-describe('unitDelete', () => {
+describe('delete', () => {
   it('被商品引用 → IN_USE，文案带引用数并指向「引用商品数」，且不触发删除', async () => {
     let deleted = false;
     const captured: Captured = {};
@@ -401,7 +401,7 @@ describe('unitDelete', () => {
       },
     });
     await assert.rejects(
-      service.unitDelete({ id: 7, version: 0 }, operator, IP),
+      service.delete({ id: 7, version: 0 }, operator, IP),
       (e: unknown) =>
         e instanceof BizException &&
         e.bizCode === ERR.PRODUCT.IN_USE &&
@@ -426,7 +426,7 @@ describe('unitDelete', () => {
       },
     });
     await assert.rejects(
-      service.unitDelete({ id: 7, version: 4 }, operator, IP),
+      service.delete({ id: 7, version: 4 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
     );
     assert.equal(captured.refProbe, undefined);
@@ -439,7 +439,7 @@ describe('unitDelete', () => {
       captured,
       findResults: [{ name: '件', status: 'enabled', version: 2 }],
     });
-    const r = await service.unitDelete({ id: 7, version: 2 }, operator, IP);
+    const r = await service.delete({ id: 7, version: 2 }, operator, IP);
     assert.deepEqual(r, { success: true });
     assert.deepEqual(captured.deleteWhere, { id: 7n, version: 2 });
     assert.deepEqual(logs[0]?.detail, { name: '件', status: 'enabled' });
@@ -451,7 +451,7 @@ describe('unitDelete', () => {
       captured,
       findResults: [{ name: '件', status: 'enabled', version: 0 }],
     });
-    await service.unitDelete({ id: 7 }, operator, IP);
+    await service.delete({ id: 7 }, operator, IP);
     assert.deepEqual(captured.deleteWhere, { id: 7n });
   });
 
@@ -461,7 +461,7 @@ describe('unitDelete', () => {
       deleteMany: async () => ({ count: 0 }),
     });
     await assert.rejects(
-      service.unitDelete({ id: 7, version: 1 }, operator, IP),
+      service.delete({ id: 7, version: 1 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_VERSION_CONFLICT,
     );
   });
@@ -472,7 +472,7 @@ describe('unitDelete', () => {
       deleteMany: async () => ({ count: 0 }),
     });
     await assert.rejects(
-      service.unitDelete({ id: 7, version: 1 }, operator, IP),
+      service.delete({ id: 7, version: 1 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(logs.length, 0);
@@ -488,14 +488,14 @@ describe('unitDelete', () => {
       },
     });
     await assert.rejects(
-      service.unitDelete({ id: 7, version: 0 }, operator, IP),
+      service.delete({ id: 7, version: 0 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(deleted, false);
   });
 });
 
-describe('unitList 分页与引用数', () => {
+describe('list 分页与引用数', () => {
   it('total 透传 + 引用商品数按 unitId 对齐（缺失补 0）', async () => {
     const captured: Captured = {};
     const { service } = stubService({
@@ -504,7 +504,7 @@ describe('unitList 分页与引用数', () => {
       grouped: [{ unitId: 7n, _count: { _all: 3 } }],
       captured,
     });
-    const r = await service.unitList({ page: 2, pageSize: 20 } as never);
+    const r = await service.list({ page: 2, pageSize: 20 } as never);
     assert.equal(r.total, 42);
     assert.equal(r.list[0]?.productCount, 3);
     assert.equal(r.list[1]?.productCount, 0);
@@ -516,7 +516,7 @@ describe('unitList 分页与引用数', () => {
   it('status 与关键字同时并入 where（隐藏停用 = status:enabled）', async () => {
     const captured: Captured = {};
     const { service } = stubService({ listRows: [], captured });
-    await service.unitList({ page: 1, pageSize: 20, keyword: '件', status: 'enabled' } as never);
+    await service.list({ page: 1, pageSize: 20, keyword: '件', status: 'enabled' } as never);
     assert.deepEqual(captured.listWhere, {
       name: { contains: '件', mode: 'insensitive' },
       status: 'enabled',
@@ -526,19 +526,19 @@ describe('unitList 分页与引用数', () => {
   it('空页不发 groupBy（省一次往返）', async () => {
     const captured: Captured = {};
     const { service } = stubService({ listRows: [], captured });
-    const r = await service.unitList({ page: 1, pageSize: 20 } as never);
+    const r = await service.list({ page: 1, pageSize: 20 } as never);
     assert.deepEqual(r.list, []);
     assert.equal(r.total, 0);
     assert.equal(captured.groupByArgs, undefined);
   });
 });
 
-describe('unitUsage', () => {
+describe('usage', () => {
   it('单位不存在 → NOT_FOUND 且不查商品（抽屉静默空白更难排查）', async () => {
     const captured: Captured = {};
     const { service } = stubService({ findResults: [null], captured });
     await assert.rejects(
-      service.unitUsage({ id: 7, page: 1, pageSize: 20 } as never),
+      service.usage({ id: 7, page: 1, pageSize: 20 } as never),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
     );
     assert.equal(captured.usageArgs, undefined);
@@ -552,7 +552,7 @@ describe('unitUsage', () => {
       usageTotal: 1,
       captured,
     });
-    const r = await service.unitUsage({
+    const r = await service.usage({
       id: 7,
       keyword: '%_',
       page: 1,
@@ -571,7 +571,7 @@ describe('unitUsage', () => {
   });
 });
 
-describe('unitBatchStatus', () => {
+describe('batchStatus', () => {
   it('已处于目标状态的行不进 where（updated 只计真实变化），version 自增', async () => {
     const captured: Captured = {};
     // 勾了 3 个（7/8/9），其中 9 已是停用态、不进 where → RETURNING 只回 7/8
@@ -579,7 +579,7 @@ describe('unitBatchStatus', () => {
       captured,
       batchRows: [{ id: 7n }, { id: 8n }],
     });
-    const r = await service.unitBatchStatus(
+    const r = await service.batchStatus(
       { ids: [7, 8, 9], status: 'disabled' } as never,
       operator,
       IP,
@@ -600,7 +600,7 @@ describe('unitBatchStatus', () => {
 
   it('全部已是目标状态（updated=0）仍留审计日志，且 ids 为空', async () => {
     const { service, logs } = stubService({ batchRows: [] });
-    const r = await service.unitBatchStatus(
+    const r = await service.batchStatus(
       { ids: [7], status: 'enabled' } as never,
       operator,
       IP,
@@ -611,7 +611,7 @@ describe('unitBatchStatus', () => {
   });
 });
 
-describe('unitBatchDelete', () => {
+describe('batchDelete', () => {
   it('被引用与不存在分别进 skipped，其余在事务内删并留一条批量日志', async () => {
     const captured: Captured = {};
     const { service, logs } = stubService({
@@ -623,7 +623,7 @@ describe('unitBatchDelete', () => {
       txAlive: [{ id: 7n }],
       captured,
     });
-    const r = await service.unitBatchDelete({ ids: [7, 8, 9] } as never, operator, IP);
+    const r = await service.batchDelete({ ids: [7, 8, 9] } as never, operator, IP);
     assert.equal(r.deleted, 1);
     assert.deepEqual(r.skipped, [
       { id: 8, name: '箱', reason: '已被 2 个商品引用' },
@@ -644,7 +644,7 @@ describe('unitBatchDelete', () => {
       txDeleteCount: 0,
       captured: {},
     });
-    const r = await service.unitBatchDelete({ ids: [7] } as never, operator, IP);
+    const r = await service.batchDelete({ ids: [7] } as never, operator, IP);
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, []);
     const detail = logs[0]?.detail as Record<string, unknown>;
@@ -662,7 +662,7 @@ describe('unitBatchDelete', () => {
       }),
     });
     await assert.rejects(
-      service.unitBatchDelete({ ids: [7] } as never, operator, IP),
+      service.batchDelete({ ids: [7] } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.IN_USE);
@@ -679,7 +679,7 @@ describe('unitBatchDelete', () => {
       grouped: [{ unitId: 8n, _count: { _all: 1 } }],
       captured,
     });
-    const r = await service.unitBatchDelete({ ids: [8] } as never, operator, IP);
+    const r = await service.batchDelete({ ids: [8] } as never, operator, IP);
     assert.equal(r.deleted, 0);
     assert.equal(r.skipped.length, 1);
     assert.equal(captured.txDeleteWhere, undefined);

@@ -75,7 +75,7 @@ export class MasterDataController {
   @Post('brand/list')
   @RequirePermissions('product.view')
   brandList(@Body(new ZodValidationPipe(BrandListQuerySchema)) query: BrandListQuery) {
-    return this.brand.brandList(query);
+    return this.brand.list(query);
   }
 
   @Post('brand/create')
@@ -85,7 +85,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandDto> {
-    return this.brand.brandCreate(dto, operator, req.ip ?? '');
+    return this.brand.create(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/update')
@@ -95,7 +95,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandDto> {
-    return this.brand.brandUpdate(dto, operator, req.ip ?? '');
+    return this.brand.update(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/delete')
@@ -105,13 +105,13 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.brand.brandDelete(dto, operator, req.ip ?? '');
+    return this.brand.delete(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/options')
   @RequirePermissions('product.view')
   brandOptions(@Body(new ZodValidationPipe(BrandOptionsQuerySchema)) query: BrandOptionsQuery) {
-    return this.brand.brandOptions(query.keyword);
+    return this.brand.options(query.keyword);
   }
 
   @Post('brand/ensure')
@@ -121,7 +121,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandEnsureResult> {
-    return this.brand.brandEnsure(dto, operator, req.ip ?? '');
+    return this.brand.ensure(dto, operator, req.ip ?? '');
   }
 
   // 品牌引用明细：查看类权限即可（仅读商品列表）
@@ -130,7 +130,7 @@ export class MasterDataController {
   brandUsage(
     @Body(new ZodValidationPipe(BrandUsageQuerySchema)) query: BrandUsageQuery,
   ): Promise<BrandUsageResult> {
-    return this.brand.brandUsage(query);
+    return this.brand.usage(query);
   }
 
   @Post('brand/batch-status')
@@ -140,7 +140,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.brand.brandBatchStatus(dto, operator, req.ip ?? '');
+    return this.brand.batchStatus(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/batch-delete')
@@ -150,7 +150,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.brand.brandBatchDelete(dto, operator, req.ip ?? '');
+    return this.brand.batchDelete(dto, operator, req.ip ?? '');
   }
 
   @Post('brand/merge')
@@ -160,7 +160,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<BrandMergeResult> {
-    return this.brand.brandMerge(dto, operator, req.ip ?? '');
+    return this.brand.merge(dto, operator, req.ip ?? '');
   }
 
   // ---------------- 单位 ----------------
@@ -171,7 +171,7 @@ export class MasterDataController {
   unitList(
     @Body(new ZodValidationPipe(UnitListQuerySchema)) query: UnitListQuery,
   ) {
-    return this.unit.unitList(query);
+    return this.unit.list(query);
   }
 
   @Post('unit/create')
@@ -181,7 +181,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<UnitDto> {
-    return this.unit.unitCreate(dto, operator, req.ip ?? '');
+    return this.unit.create(dto, operator, req.ip ?? '');
   }
 
   @Post('unit/update')
@@ -191,7 +191,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<UnitDto> {
-    return this.unit.unitUpdate(dto, operator, req.ip ?? '');
+    return this.unit.update(dto, operator, req.ip ?? '');
   }
 
   @Post('unit/delete')
@@ -201,7 +201,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
-    return this.unit.unitDelete(dto, operator, req.ip ?? '');
+    return this.unit.delete(dto, operator, req.ip ?? '');
   }
 
   // 引用明细（列表点「商品数」进抽屉）：只读，走查看权限
@@ -210,7 +210,7 @@ export class MasterDataController {
   unitUsage(
     @Body(new ZodValidationPipe(UnitUsageQuerySchema)) query: UnitUsageQuery,
   ): Promise<UnitUsageResult> {
-    return this.unit.unitUsage(query);
+    return this.unit.usage(query);
   }
 
   // 批量启停 / 批量删除：改数据，走管理权限（与品牌 batch-* 同口径）
@@ -221,7 +221,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<{ updated: number }> {
-    return this.unit.unitBatchStatus(dto, operator, req.ip ?? '');
+    return this.unit.batchStatus(dto, operator, req.ip ?? '');
   }
 
   @Post('unit/batch-delete')
@@ -231,7 +231,7 @@ export class MasterDataController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<UnitBatchDeleteResult> {
-    return this.unit.unitBatchDelete(dto, operator, req.ip ?? '');
+    return this.unit.batchDelete(dto, operator, req.ip ?? '');
   }
 
   // ---------------- 分类 ----------------

@@ -29,7 +29,7 @@ export class MasterDataUnitService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  async unitList(query: UnitListQuery) {
+  async list(query: UnitListQuery) {
     // 搜索忽略大小写 + 转义 %/_（与品牌/分类共用 archiveKeywordWhere）；status 缺省 = 不过滤，前端「隐藏停用单位」传 status=enabled
     const where = {
       ...archiveKeywordWhere(query.keyword),
@@ -59,7 +59,7 @@ export class MasterDataUnitService {
     const countOf = new Map(counts.map((c) => [String(c.unitId), c._count._all]));
     return {
       list: rows.map((r) => ({
-        ...this.toUnitDto(r),
+        ...this.toDto(r),
         productCount: countOf.get(String(r.id)) ?? 0,
       })),
       total,
@@ -67,7 +67,7 @@ export class MasterDataUnitService {
   }
 
   // create 不收 status（契约已拆 UnitCreateDto）：新建恒为启用；共用 save schema 时传了 status 会被静默丢弃
-  async unitCreate(dto: UnitCreateDto, operator: JwtUserPayload, ip: string) {
+  async create(dto: UnitCreateDto, operator: JwtUserPayload, ip: string) {
     const row = await guardDb(
       () =>
         this.prisma.unit.create({
@@ -84,10 +84,10 @@ export class MasterDataUnitService {
       targetDesc: `单位 ${row.name}`,
       ip,
     });
-    return this.toUnitDto(row);
+    return this.toDto(row);
   }
 
-  async unitUpdate(dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
+  async update(dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
     // id 只从 dto 取（旧签名 (id, dto) 两个来源靠调用点保证一致，传错就是「按 A 行校验、写 B 行」）；before 快照既供 opLog，也提前判存在省一次 CAS 后回查，不进事务也不陈旧（CAS 命中说明 version 未变、冲突路径不写日志）；改名不回填商品——单位名不进 search_text，商品侧只存 unit_id，别照品牌补重算/加锁
     const before = await this.prisma.unit.findUnique({
       where: { id: BigInt(dto.id) },
@@ -140,11 +140,11 @@ export class MasterDataUnitService {
       },
       ip,
     });
-    return this.toUnitDto(row);
+    return this.toDto(row);
   }
 
   // 请求体整体传入：id 与 version 永远同源于 UnitIdSchema，拆成两个标量时签名读不出「来自同一个请求体」，也与 update 只收 dto 的口径分叉
-  async unitDelete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
+  async delete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
     // 先读一次：取 name/status 供审计、version 判删除意图是否过期，兼判存在性；单位删除**不**照抄品牌的幂等口径——不存在即 NOT_FOUND（与商品/客户/分类一致）
     const before = await this.prisma.unit.findUnique({
       where: { id: BigInt(dto.id) },
@@ -219,7 +219,7 @@ export class MasterDataUnitService {
   }
 
   // 引用明细（列表点商品数进抽屉）：单位不存在报 UNIT_NOT_FOUND 而不是空列表——抽屉静默空白比报错更难排查（与 brandUsage 同口径）
-  async unitUsage(query: UnitUsageQuery): Promise<UnitUsageResult> {
+  async usage(query: UnitUsageQuery): Promise<UnitUsageResult> {
     const unit = await this.prisma.unit.findUnique({
       where: { id: BigInt(query.id) },
       select: { id: true },
@@ -262,7 +262,7 @@ export class MasterDataUnitService {
   }
 
   // 批量启停：只改 status 并把 version 自增（与行内启停同源），已处于目标状态的行不进 where，updated 计的是真实变化行数，重复提交不会漂 version
-  async unitBatchStatus(dto: UnitBatchStatusDto, operator: JwtUserPayload, ip: string) {
+  async batchStatus(dto: UnitBatchStatusDto, operator: JwtUserPayload, ip: string) {
     // 用 RETURNING 取真正变更的 id 再写审计：直接把 dto.ids 记进日志会让事后追责/回放把没动过的行算到这次操作头上（勾了 3 个只改 2 个是常见形态）；同语句返回，无额外往返
     const rows = await this.prisma.unit.updateManyAndReturn({
       where: { id: { in: dto.ids.map((id) => BigInt(id)) }, status: { not: dto.status } },
@@ -283,7 +283,7 @@ export class MasterDataUnitService {
   }
 
   // 批量删除（列表多选）：被商品引用的单位跳过并回报原因，其余照删；与单删的差别只在失败面——单删一条被引用就整次失败，批量必须部分成功（勾了 20 个里有 3 个在用，否则等于什么都没删）；不存在的行也进 skipped（批量口径允许重放），单删仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）
-  async unitBatchDelete(
+  async batchDelete(
     dto: UnitBatchIdsDto,
     operator: JwtUserPayload,
     ip: string,
@@ -363,7 +363,7 @@ export class MasterDataUnitService {
   }
 
   // 返回全量（含停用，item 带 status），停用项由前端灰显禁选——与 brandOptions 同因：编辑已挂停用单位的商品时选项缺失会被表单 watcher 误清 unitId
-  async unitOptions() {
+  async options() {
     const rows = await this.prisma.unit.findMany({
       orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true },
@@ -377,7 +377,7 @@ export class MasterDataUnitService {
     };
   }
 
-  private toUnitDto(r: {
+  private toDto(r: {
     id: bigint;
     name: string;
     status: string;

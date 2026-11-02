@@ -9,7 +9,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 
 /**
- * brandDelete 单测（P2/P3 加固，纯逻辑不连库）。
+ * delete 单测（P2/P3 加固，纯逻辑不连库）。
  *
  * 四个不变量：
  * 1. 删除是幂等语义——目标不存在直接成功，不报错（P3）；
@@ -65,7 +65,7 @@ function stubService(opts: {
 const operator = { sub: '1', username: 'tester' } as never;
 const IP = '127.0.0.1';
 
-describe('brandDelete', () => {
+describe('delete', () => {
   it('目标不存在 → 幂等成功，不触发删除也不写审计（P3）', async () => {
     let deleted = false;
     const { service, logs } = stubService({
@@ -75,7 +75,7 @@ describe('brandDelete', () => {
         return { count: 1 };
       },
     });
-    const r = await service.brandDelete({ id: 1, version: 0 }, operator, IP);
+    const r = await service.delete({ id: 1, version: 0 }, operator, IP);
     assert.deepEqual(r, { success: true });
     assert.equal(deleted, false);
     assert.equal(logs.length, 0);
@@ -93,7 +93,7 @@ describe('brandDelete', () => {
       },
     });
     await assert.rejects(
-      () => service.brandDelete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator, IP),
       (e: unknown) =>
         e instanceof BizException &&
         e.bizCode === ERR.PRODUCT.IN_USE &&
@@ -115,7 +115,7 @@ describe('brandDelete', () => {
       },
     });
     await assert.rejects(
-      () => service.brandDelete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator, IP),
       (e: unknown) =>
         e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
     );
@@ -133,7 +133,7 @@ describe('brandDelete', () => {
       },
     });
     await assert.rejects(
-      () => service.brandDelete({ id: 1, version: 0 }, operator, IP),
+      () => service.delete({ id: 1, version: 0 }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.IN_USE,
     );
   });
@@ -145,7 +145,7 @@ describe('brandDelete', () => {
       afterDeleteFind: { id: 1n },
     });
     await assert.rejects(
-      () => service.brandDelete({ id: 1, version: 5 }, operator, IP),
+      () => service.delete({ id: 1, version: 5 }, operator, IP),
       (e: unknown) =>
         e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
     );
@@ -157,7 +157,7 @@ describe('brandDelete', () => {
       deleteMany: async () => ({ count: 0 }),
       afterDeleteFind: null,
     });
-    const r = await service.brandDelete({ id: 1, version: 5 }, operator, IP);
+    const r = await service.delete({ id: 1, version: 5 }, operator, IP);
     assert.deepEqual(r, { success: true });
   });
 
@@ -168,7 +168,7 @@ describe('brandDelete', () => {
       deleteMany: async () => ({ count: 1 }),
       logs,
     });
-    const r = await service.brandDelete({ id: 1, version: 3 }, operator, IP);
+    const r = await service.delete({ id: 1, version: 3 }, operator, IP);
     assert.deepEqual(r, { success: true });
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0].detail, { name: '正泰', status: BRAND_STATUS.ENABLED });
@@ -181,17 +181,17 @@ describe('brandDelete', () => {
       before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 7 },
       captured: withVersion,
     });
-    await s1.service.brandDelete({ id: 1, version: 7 }, operator, IP);
+    await s1.service.delete({ id: 1, version: 7 }, operator, IP);
     assert.deepEqual(withVersion.where, { id: 1n, version: 7 });
 
     const noVersion: { where?: Record<string, unknown> } = {};
     const s2 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED }, captured: noVersion });
-    await s2.service.brandDelete({ id: 1 }, operator, IP);
+    await s2.service.delete({ id: 1 }, operator, IP);
     assert.deepEqual(noVersion.where, { id: 1n });
   });
 });
 
-// ---------------- brandEnsure ----------------
+// ---------------- ensure ----------------
 // 不变量：
 // 1. 命中已有（同口径：快路径/归一兜底）直接复用，created:false，不新建；
 // 2. 命中但停用 → BRAND_DISABLED（停用品牌不得作新引用）；
@@ -239,12 +239,12 @@ function p2002() {
   return new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' });
 }
 
-describe('brandEnsure', () => {
+describe('ensure', () => {
   it('已存在（快路径命中）→ 直接复用 created:false，不新建不写审计', async () => {
     const { service, captured, logs } = stubEnsure({
       queryResults: [[{ id: 3n, name: '正泰', status: BRAND_STATUS.ENABLED }]],
     });
-    const r = await service.brandEnsure({ name: '正泰' }, operator, IP);
+    const r = await service.ensure({ name: '正泰' }, operator, IP);
     assert.deepEqual(r, { id: 3, name: '正泰', created: false });
     assert.equal(captured.calls, 0);
     assert.equal(logs.length, 0);
@@ -255,7 +255,7 @@ describe('brandEnsure', () => {
       queryResults: [[{ id: 3n, name: '正泰', status: BRAND_STATUS.DISABLED }]],
     });
     await assert.rejects(
-      () => service.brandEnsure({ name: '正泰' }, operator, IP),
+      () => service.ensure({ name: '正泰' }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_DISABLED,
     );
   });
@@ -265,7 +265,7 @@ describe('brandEnsure', () => {
       queryResults: [[]],
       fallbackRows: [{ id: 7n, name: 'CHINT', status: BRAND_STATUS.ENABLED }],
     });
-    const r = await service.brandEnsure({ name: 'chint' }, operator, IP);
+    const r = await service.ensure({ name: 'chint' }, operator, IP);
     assert.deepEqual(r, { id: 7, name: 'CHINT', created: false });
     assert.equal(captured.calls, 0);
   });
@@ -280,7 +280,7 @@ describe('brandEnsure', () => {
       logs,
       captured,
     });
-    const r = await service.brandEnsure({ name: '九牧' }, operator, IP);
+    const r = await service.ensure({ name: '九牧' }, operator, IP);
     assert.deepEqual(r, { id: 42, name: '九牧', created: true });
     assert.equal(captured.calls, 1);
     assert.deepEqual(captured.data, {
@@ -300,7 +300,7 @@ describe('brandEnsure', () => {
         throw p2002();
       },
     });
-    const r = await service.brandEnsure({ name: '某牌' }, operator, IP);
+    const r = await service.ensure({ name: '某牌' }, operator, IP);
     assert.deepEqual(r, { id: 5, name: '某牌', created: false });
     assert.equal(logs.length, 0);
   });
@@ -313,7 +313,7 @@ describe('brandEnsure', () => {
       },
     });
     await assert.rejects(
-      () => service.brandEnsure({ name: '某牌' }, operator, IP),
+      () => service.ensure({ name: '某牌' }, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_DISABLED,
     );
   });
@@ -326,7 +326,7 @@ describe('brandEnsure', () => {
       },
     });
     await assert.rejects(
-      () => service.brandEnsure({ name: '某牌' }, operator, IP),
+      () => service.ensure({ name: '某牌' }, operator, IP),
       (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002',
     );
   });
@@ -351,7 +351,7 @@ const UPDATE_ROW: BrandRow = {
 };
 
 /**
- * brandUpdate 单测（2026-10-29 与 unitUpdate 同步改 updateManyAndReturn 后补；此前零测试）。
+ * update 单测（2026-10-29 与 unitUpdate 同步改 updateManyAndReturn 后补；此前零测试）。
  *
  * 三条不变量：
  * 1. CAS 用复合 where {id, version} + version 自增，写与返回同一条语句：
@@ -417,14 +417,14 @@ function stubUpdate(opts: {
   return { service, logs };
 }
 
-describe('brandUpdate', () => {
+describe('update', () => {
   it('命中 version：CAS where 带 id+version，返回行 version 自增且 searchToken 按新名重算', async () => {
     const captured: { where?: Record<string, unknown>; data?: Record<string, unknown> } = {};
     const { service, logs } = stubUpdate({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
       captured,
     });
-    const r = await service.brandUpdate(
+    const r = await service.update(
       { id: 1, name: '正泰电工', remark: '新备注', version: 3 } as never,
       operator,
       IP,
@@ -451,7 +451,7 @@ describe('brandUpdate', () => {
       existsAfter: true,
     });
     await assert.rejects(
-      () => service.brandUpdate({ id: 1, name: '正泰电工', version: 1 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰电工', version: 1 } as never, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
     );
     assert.equal(logs.length, 0);
@@ -464,7 +464,7 @@ describe('brandUpdate', () => {
       existsAfter: false,
     });
     await assert.rejects(
-      () => service.brandUpdate({ id: 1, name: '正泰电工', version: 1 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰电工', version: 1 } as never, operator, IP),
       (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
     );
   });
@@ -476,7 +476,7 @@ describe('brandUpdate', () => {
       dupHits: [{ id: 9n, name: '正泰电工', status: BRAND_STATUS.ENABLED }],
     });
     await assert.rejects(
-      () => service.brandUpdate({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
@@ -494,7 +494,7 @@ describe('brandUpdate', () => {
       dupHits: [{ id: 9n, name: '正泰电工', status: BRAND_STATUS.DISABLED }],
     });
     await assert.rejects(
-      () => service.brandUpdate({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
+      () => service.update({ id: 1, name: '正泰电工', version: 3 } as never, operator, IP),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
