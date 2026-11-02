@@ -1,9 +1,6 @@
-// 客户域（REQUIREMENTS 5.7）：客户（销售域）建档；独立 customer 模块（modules/customer），API 挂 /api/customer/*，权限码 customer.view/manage
-// 2026-10-04 精简：供应商随采购/资金域退役（供应商不建档，进货单只记 supplier_name 文本快照）；
-// 客户不再有期初欠款/信用额度（资金域推导字段）。
+// 客户域（REQUIREMENTS 5.7）：客户（销售域）建档，独立 customer 模块（modules/customer），API 挂 /api/customer/*，权限码 customer.view/manage；供应商随采购/资金域退役（供应商不建档，进货单只记 supplier_name 文本快照）；客户不再有期初欠款/信用额度（资金域推导字段）。
 
-// 客户状态（2026-09-24）：停用 = 退出开单候选与随手建（历史单据不受影响）；
-// 被单据引用不可删（FK Restrict），停用是流失客户唯一干净退出——与品牌/单位同构
+// 客户状态：停用 = 退出开单候选与随手建（历史单据不受影响）；被单据引用不可删（FK Restrict），停用是流失客户唯一干净退出——与品牌/单位同构
 enum CustomerStatus {
   enabled
   disabled

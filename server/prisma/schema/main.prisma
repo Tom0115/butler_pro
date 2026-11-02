@@ -1,8 +1,4 @@
-// Prisma 7：generator 为 prisma-client（不再有 prisma-client-js），output 必须显式指定。
-// 连接 URL 不再写在 schema 里（P1012）：迁移配置在 prisma.config.ts，运行时经 driver adapter 传入。
-// schema 按业务域拆分为本目录多个 .prisma 文件（Prisma 逻辑合并为一份，跨文件关系照常声明）；
-// 文件边界对齐 server 模块（system/product/customer/sale/inventory）。
-// datasource/generator 全项目仅此一份，禁止在其他文件重复声明。
+// Prisma 7：generator 为 prisma-client（不再有 prisma-client-js），output 必须显式指定；连接 URL 不再写在 schema 里（P1012）——迁移配置在 prisma.config.ts，运行时经 driver adapter 传入；schema 按业务域拆分为本目录多个 .prisma 文件（Prisma 逻辑合并为一份，跨文件关系照常声明），文件边界对齐 server 模块；datasource/generator 全项目仅此一份，禁止在其他文件重复声明。
 
 generator client {
   provider = "prisma-client"

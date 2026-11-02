@@ -1,7 +1,6 @@
 // 库存域（inventory 模块，REQUIREMENTS 5.3）：实时库存 + 出入库流水 + 盘点
 
-// 实时库存（5.3）：单店单库存池，一个商品一行；qty 恒等于全部流水之和（规则 A1 恒等式）。
-// 本表唯一合法写入方 = 库存服务（规则 B1：事务 + FOR UPDATE 行锁 + 流水），其他代码禁止直写
+// 实时库存（5.3）：单店单库存池，一个商品一行；qty 恒等于全部流水之和（规则 A1 恒等式）；本表唯一合法写入方 = 库存服务（规则 B1：事务 + FOR UPDATE 行锁 + 流水），其他代码禁止直写
 model Inventory {
   id        BigInt   @id @default(autoincrement())
   productId BigInt   @unique @map("product_id")
@@ -36,8 +35,7 @@ enum StocktakeStatus {
   cancelled
 }
 
-// 盘点（3.4）：生成时快照账面数；确认时按最新账面重算并调库存（stocktake 流水，走 B1）。
-// 2026-10-04 精简：均价退役后不再记盈亏金额，只记数量差异。
+// 盘点（3.4）：生成时快照账面数，确认时按最新账面重算并调库存（stocktake 流水，走 B1）；均价退役后不再记盈亏金额，只记数量差异。
 model Stocktaking {
   id          BigInt            @id @default(autoincrement())
   stocktakeNo String            @unique @map("stocktake_no") @db.VarChar(32) // PD20260903-0001

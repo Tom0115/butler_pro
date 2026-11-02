@@ -1,34 +1,20 @@
-// 销售域（sale 模块，REQUIREMENTS 5.2）：
-// 开单即出库（D1，2026-09-28 两态化）：提交 = 扣库存，一个时刻；状态机仅
-// completed/cancelled 两态。恒现结（2026-10-04 精简）：资金域退役，无赊账/挂账，
-// 不再有 paid_amount/payment_method/payment_status 字段。散客 = customer_id 空。
-// discount_rate 百分比语义（100 = 无折扣）；unit_price 为折后成交单价（不含税口径）。
-// discount_amount = 整单优惠（抹零/砍价让利，2026-09-25）：total_amount 存折后净额
-// （应收口径，报表全下游消费净额），折前价税合计 = total_amount + discount_amount。
-// 价税口径（2026-09-26 价外税计入应收）：成交价为不含税单价，行级 tax_rate/tax_amount
-// 为价外加收（税额 = round2(amount × rate/100)，服务端算）——应收 = total_amount =
-// Σ行(金额 + 税额) − 优惠（价税合计口径），tax_total 存 Σ行税额快照；系统不判断税率
-// 合法性，填几加收几。
+// 销售域（sale 模块，REQUIREMENTS 5.2）：开单即出库（D1 两态化）——提交 = 扣库存，一个时刻，状态机仅 completed/cancelled 两态；恒现结（资金域退役，无赊账/挂账，不再有 paid_amount/payment_method/payment_status 字段），散客 = customer_id 空；discount_rate 百分比语义（100 = 无折扣），unit_price 为折后成交单价（不含税口径）；discount_amount = 整单优惠（抹零/砍价让利）：total_amount 存折后净额（应收口径，报表全下游消费净额），折前价税合计 = total_amount + discount_amount；价税口径（价外税计入应收）：成交价为不含税单价，行级 tax_rate/tax_amount 为价外加收（税额 = round2(amount × rate/100)，服务端算）——应收 = total_amount = Σ行(金额 + 税额) − 优惠，tax_total 存 Σ行税额快照；系统不判断税率合法性，填几加收几。
 
-// pending 为死值（PG 无法 DROP enum value）：2026-09-28 两态化移除待出库后应用不再写入，
-// 存量 pending 单由迁移转 cancelled；新单恒 completed（创建路径显式落值，默认值仅兜底）
+// pending 为死值（PG 无法 DROP enum value）：两态化移除待出库后应用不再写入，存量 pending 单由迁移转 cancelled；新单恒 completed（创建路径显式落值，默认值仅兜底）
 enum SalesOrderStatus {
   pending
   completed
   cancelled
 }
 
-// 开票类型（D11，2026-09-26）：none 不开票（零售常态默认）/ general 普票 / special 专票。
-// 电子/纸质不区分（介质差异非业务差异）；开票状态由 三字段 推导不落库
+// 开票类型（D11）：none 不开票（零售常态默认）/ general 普票 / special 专票；电子/纸质不区分（介质差异非业务差异）；开票状态由三字段推导不落库
 enum SalesInvoiceType {
   none
   general
   special
 }
 
-// 结算方式（2026-10-13 资金往来回归）：cash 现结（当场两清，不进客户往来余额）/
-// credit 赊账（进客户往来余额等收款冲抵）。标记是成交方式的事实，可编辑纠错，
-// 不随收款自动变化（收款在客户往来账冲抵，与单据解耦）
+// 结算方式：cash 现结（当场两清，不进客户往来余额）/ credit 赊账（进客户往来余额等收款冲抵）；标记是成交方式的事实，可编辑纠错，不随收款自动变化（收款在客户往来账冲抵，与单据解耦）
 enum SettlementType {
   cash
   credit
@@ -38,9 +24,7 @@ model SalesOrder {
   id             BigInt           @id @default(autoincrement())
   orderNo        String           @unique @map("order_no") @db.VarChar(32) // XS20260903-0001
   customerId     BigInt?          @map("customer_id") // 空 = 散客
-  // 客户引用一律 RESTRICT（2026-10-22 审计）：原为默认 SetNull——删除客户会把赊账销售
-  // 变成「散客 + 赊账」，应收从所有客户余额聚合里静默消失（且只剩对账⑥能事后发现）。
-  // 客户的正确退出方式是停用（历史单据与往来余额保留）。
+  // 客户引用一律 RESTRICT：原为默认 SetNull——删除客户会把赊账销售变成「散客 + 赊账」，应收从所有客户余额聚合里静默消失（且只剩对账⑥能事后发现）；客户的正确退出方式是停用（历史单据与往来余额保留）。
   customer       Customer?        @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   status         SalesOrderStatus @default(completed) // 两态：completed/cancelled（pending 死值见枚举注释）
   settlement     SettlementType   @default(cash) // 结算方式（2026-10-13 资金往来回归）：赊账进客户往来余额
@@ -48,11 +32,7 @@ model SalesOrder {
   taxTotal       Decimal          @default(0) @map("tax_total") @db.Decimal(12, 2) // 税额合计快照 = Σ行税额（2026-09-26；报表/开票参考免 join；可由明细重算校验）
   discountAmount Decimal          @default(0) @map("discount_amount") @db.Decimal(12, 2) // 整单优惠存档（0 = 无）；折前价税合计 = totalAmount + discountAmount
   saleDate       DateTime         @map("sale_date") @db.Date
-  // 出库生效时间 = 提交时间。@default(now()) 而非 JS new Date()：PostgreSQL 的 now() 是
-  // transaction_timestamp()，同一事务内恒定，故与 created_at 的同款默认值**逐字节相等**；
-  // 用 JS Date 则取的是请求到达时刻，早于 INSERT，实测会出现 completed_at 比 created_at
-  // 早 1~19ms 的"完成早于创建"倒挂（2026-10-21 审计）。两态模型下新建单恒 completed，
-  // 故该默认值不会给"未完成单"带来错误语义（历史 pending 存量行的 NULL 不受影响）。
+  // 出库生效时间 = 提交时间：@default(now()) 而非 JS new Date()——PostgreSQL 的 now() 是 transaction_timestamp()，同一事务内恒定，故与 created_at 的同款默认值逐字节相等；用 JS Date 则取请求到达时刻，早于 INSERT，实测会出现 completed_at 比 created_at 早 1~19ms 的「完成早于创建」倒挂；两态模型下新建单恒 completed，故该默认值不会给「未完成单」带来错误语义（历史 pending 存量行的 NULL 不受影响）。
   completedAt    DateTime?        @default(now()) @map("completed_at") @db.Timestamptz(3)
   cancelReason   String?          @map("cancel_reason") @db.VarChar(200)
   cancelledBy    BigInt?          @map("cancelled_by")
@@ -65,9 +45,7 @@ model SalesOrder {
   creatorId      BigInt           @map("creator_id")
   creator        User             @relation(fields: [creatorId], references: [id])
   items          SalesOrderItem[]
-  // 并发令牌（2026-10-21 审计收口）：乐观锁比较它，不再比较 updated_at——@updatedAt 是
-  // 展示字段，秒级渲染会丢失毫秒（同秒两次编辑互相看不见），且 DB 时钟非单调时会误判。
-  // 写路径一律 CAS：update({ where: { id, version }, data: { version: { increment: 1 } } })
+  // 并发令牌：乐观锁比较它，不再比较 updated_at——@updatedAt 是展示字段，秒级渲染会丢失毫秒（同秒两次编辑互相看不见），且 DB 时钟非单调时会误判；写路径一律 CAS：update({ where: { id, version }, data: { version: { increment: 1 } } })
   version        Int              @default(0)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -87,9 +65,7 @@ model SalesOrderItem {
   product      Product?   @relation(fields: [productId], references: [id])
   productName  String?    @map("product_name") @db.VarChar(200) // 名称快照（自定义行手打名称；标准行走商品档案回显）
   unitName     String?    @map("unit_name") @db.VarChar(20) // 单位快照（自定义行手输单位）
-  // 商品身份快照（2026-10-06 定稿：名称+规格=完整商品，spec/brand/code 行创建时点定格——
-  // 标准行服务端从档案写入（改单重建行刷新）、自定义行手输 spec（brand/code 空）；
-  // 存量历史行为空，详情/打印回退当前档案值展示，不回填数据）
+  // 商品身份快照（定稿：名称+规格=完整商品，spec/brand/code 行创建时点定格）——标准行服务端从档案写入（改单重建行刷新），自定义行手输 spec（brand/code 空）；存量历史行为空，详情/打印回退当前档案值展示，不回填数据
   spec         String?    @db.VarChar(50) // 规格型号快照（自定义行手输）
   brandName    String?    @map("brand_name") @db.VarChar(50) // 品牌名快照
   productCode  String?    @map("product_code") @db.VarChar(32) // 商品编码快照
@@ -108,10 +84,7 @@ model SalesOrderItem {
   @@map("sales_order_items")
 }
 
-// 销售退货（5.2 / D6/D7；2026-10-09 换货退役定稿）：纯退货单——退回回库存（sale_return
-// 流水），退款金额记账。换货业务 = 退货单 + 重开销售单两步表达（恒现结下差价本就线下
-// 结算）。关联原单时按商品校验可退余量（原售量 − 已退量）。
-// 原销售单不改状态；"已退 X 件"由本表聚合。作废（管理员）= 库存反向回滚（reverse）。
+// 销售退货（5.2 / D6/D7；换货退役定稿）：纯退货单——退回回库存（sale_return 流水），退款金额记账；换货业务 = 退货单 + 重开销售单两步表达（恒现结下差价本就线下结算）；关联原单时按商品校验可退余量（原售量 − 已退量）；原销售单不改状态；「已退 X 件」由本表聚合；作废（管理员）= 库存反向回滚（reverse）。
 enum SaleReturnStatus {
   completed
   cancelled
@@ -152,25 +125,20 @@ model SaleReturnItem {
   id            BigInt          @id @default(autoincrement())
   returnOrderId BigInt          @map("return_order_id")
   returnOrder   SaleReturnOrder @relation(fields: [returnOrderId], references: [id])
-  // null = 自定义行（非库存商品，只退钱不动库存——2026-10-10 灵活退货模型，与销售明细对称）；
-  // onDelete: Restrict 显式钉住（可空关系 Prisma 默认 SetNull，会破坏"被引用商品不可删"）
+  // null = 自定义行（非库存商品，只退钱不动库存——与销售明细对称）；onDelete: Restrict 显式钉住（可空关系 Prisma 默认 SetNull，会破坏「被引用商品不可删」）
   productId     BigInt?         @map("product_id")
   product       Product?        @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  // 商品身份快照（2026-10-09 对齐销售明细定稿）：行创建时点定格，档案改名不回填；
-  // 存量行为空，详情/打印回退当前档案值展示（与服务端 toDto 回退同口径）
+  // 商品身份快照（对齐销售明细）：行创建时点定格，档案改名不回填；存量行为空，详情/打印回退当前档案值展示（与服务端 toDto 回退同口径）
   productName   String?         @map("product_name") @db.VarChar(200)
   productCode   String?         @map("product_code") @db.VarChar(32)
   brandName     String?         @map("brand_name") @db.VarChar(50)
   spec          String?         @db.VarChar(50)
   unitName      String?         @map("unit_name") @db.VarChar(20)
-  // 行级聚合搜索快照（2026-10-10 对齐销售明细）：行创建时点的 名/码/规格/品牌/别名/单位
-  // 及各自拼音首字母（无全拼，全拼由档案 search_text 路承接），统一小写空格分隔；
-  // 自定义行 = 手打名/规格/单位。冻结派生——档案后续改名不回填，编辑重建行时刷新
+  // 行级聚合搜索快照（对齐销售明细）：行创建时点的 名/码/规格/品牌/别名/单位及各自拼音首字母（无全拼，全拼由档案 search_text 路承接），统一小写空格分隔；自定义行 = 手打名/规格/单位；冻结派生——档案后续改名不回填，编辑重建行时刷新
   searchText    String?         @map("search_text")
   qty           Decimal         @db.Decimal(12, 2)
   unitPrice     Decimal         @map("unit_price") @db.Decimal(12, 2) // 退回单价（面价×折扣率的折后价，最终退回口径，可改）
-  // 折扣率存档（2026-10-10 对齐销售明细：面价×折扣率=折后的计算器结构）；默认 100 = 无折扣，
-  // 存量行默认 100 数学等价（原退回单价即折后价）
+  // 折扣率存档（对齐销售明细：面价×折扣率=折后的计算器结构）：默认 100 = 无折扣，存量行默认 100 数学等价（原退回单价即折后价）
   discountRate  Decimal         @default(100) @map("discount_rate") @db.Decimal(5, 2)
   amount        Decimal         @db.Decimal(12, 2) // = round2(qty × unitPrice)（折后口径，不含税）
   taxRate       Decimal         @default(0) @map("tax_rate") @db.Decimal(5, 2) // 行级税率（自由输入 0–100 两位小数；退回行继承原销售行；0 = 不加收）
@@ -183,11 +151,7 @@ model SaleReturnItem {
   @@map("sale_return_items")
 }
 
-// 挂单（2026-10-16）：未提交开单现场的共享暂存——购物车不是单据：无单号、不占库存、
-// 不记应收，独立于 SalesOrder 两态模型（两态化定稿的隔离层）。payload 为开单现场快照
-// JSON（客户/明细行/结算/日期/备注/优惠，明细含档案价快照供折扣基准还原）；冗余
-// item_count/amount_text 供列表免解 JSON。共享池 sale.pos 全员可见（老板挂、员工取），
-// 上限 20 张应用层拒挂；取回提交时在开单事务内先删（并发闸门：命中 0 = 已被处理）。
+// 挂单：未提交开单现场的共享暂存——购物车不是单据（无单号、不占库存、不记应收），独立于 SalesOrder 两态模型；payload 为开单现场快照 JSON（客户/明细行/结算/日期/备注/优惠，明细含档案价快照供折扣基准还原），冗余 item_count/amount_text 供列表免解 JSON；共享池 sale.pos 全员可见（老板挂、员工取），上限 20 张应用层拒挂；取回提交时在开单事务内先删（并发闸门：命中 0 = 已被处理）。
 model SaleHold {
   id         BigInt   @id @default(autoincrement())
   name       String   @db.VarChar(60)
