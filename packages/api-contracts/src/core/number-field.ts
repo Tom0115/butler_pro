@@ -1,20 +1,10 @@
 import { z } from 'zod';
 
-// ---------------------------------------------------------------------------
-// 数值主键 / 乐观锁版本号契约原语（2026-10-28）
-// 单一来源：全仓 id 入参/出参与 version 一律走本文件，禁止再散写 z.number().int()。
-// 散写会导致「一处有 positive/max、一处没有」的参差（品牌模块曾出现 BrandIdSchema.id
-// 有 positive+max、BrandUpdateSchema.id 却裸 z.number().int()）。
-//
-// 为什么 id 必须 max(Number.MAX_SAFE_INTEGER)：wire 上 id 是 JS number，DB 的 BigInt
-// 可达 2^63，但超过 2^53-1 在 JSON 解析/前端 number 上会丢精度——拿到一个"看起来对"
-// 的 id 去改/删，实际指向另一条记录。这是真·生产事故点，故 max 不是装饰。
-// ---------------------------------------------------------------------------
+// 数值主键 / 乐观锁版本号契约原语（单一来源：全仓 id 入参出参与 version 一律走本文件，禁止散写 z.number().int()——散写会导致一处有 positive/max、一处没有）；id 必须 max(Number.MAX_SAFE_INTEGER)：wire 上 id 是 JS number，DB 的 BigInt 可达 2^63，超 2^53-1 会丢精度，拿「看起来对」的 id 去改删实际指向另一条记录。
 
 export const ID_MAX = Number.MAX_SAFE_INTEGER;
 
-// 主键：正整数且不超安全范围（max 放最前：zod 的 .int() 在 v4 下会把超安全范围的大数
-// 也判成"非整数"，先给 max 更准确的「超出安全范围」文案）
+// 主键：正整数且不超安全范围（max 放最前：zod v4 的 .int() 会把超安全范围的大数也判成「非整数」，先给 max 更准确的「超出安全范围」文案）
 export function idField() {
   return z
     .number({ message: 'ID 须为数字' })
@@ -33,8 +23,7 @@ export function nullableIdField() {
   return idField().nullable();
 }
 
-// 乐观锁版本号：非负整数、不超安全范围（负数无意义，令牌绝不用 updatedAt，见坑 74）
-// opts.minMessage 允许各域覆盖「<0」文案（如 expectedVersion 用「缺少版本信息」）
+// 乐观锁版本号：非负整数、不超安全范围（令牌绝不用 updatedAt）；opts.minMessage 允许各域覆盖「<0」文案（如 expectedVersion 用「缺少版本信息」）
 export function versionField(opts: { minMessage?: string } = {}) {
   return z
     .number({ message: '版本号须为数字' })
@@ -48,10 +37,7 @@ export function optionalVersionField() {
   return versionField().optional();
 }
 
-// 主键数组（批量操作选中 id）：每个元素走 idField（正整数 + 安全上限），整体带 .max 上限，
-// 末尾**按集合去重**——批量语义是"选中的这些行"，重复元素没有意义，而下游是按入参循环的
-// （批量删除的 skipped 逐 id 拼），带重复会让响应与审计日志把同一行说两遍。
-// 上限仍按去重前的长度判：它是"这一次请求最多能带多少个 id"的护栏，不是集合大小。
+// 主键数组（批量操作选中 id）：每个元素走 idField，整体带 .max 上限，末尾按集合去重——批量语义是「选中的这些行」，重复元素会让响应与审计把同一行说两遍；上限按去重前长度判（护栏是「一次请求最多带多少个 id」，不是集合大小）。
 export function idListField(opts: { max: number; emptyMessage?: string; maxMessage?: string }) {
   return z
     .array(idField())

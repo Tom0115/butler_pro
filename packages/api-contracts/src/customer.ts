@@ -4,13 +4,7 @@ import { signedMoneyDtoSchema } from './core/money.js';
 import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from './core/text-field.js';
 import { countField, idField } from './core/number-field.js';
 
-// ---------------------------------------------------------------------------
-// 客户（REQUIREMENTS 3.1 / 5.7）：
-// 名称唯一防重；删除保护：被销售单/退换货单引用 → FK 兜底。
-// 无供应商半边（供应商不建档）。
-// 列表行带欠款余额（赊账应收 − 退货 − 收款 − 收款优惠 + 期初欠款，全流水推导
-// 零存储，见 fund.ts）+ 「有欠款」筛选。
-// ---------------------------------------------------------------------------
+// 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）；列表行带欠款余额（赊账应收 − 退货 − 收款 − 收款优惠 + 期初欠款，全流水推导零存储，见 fund.ts）+「有欠款」筛选。
 
 // ---------------- 客户 ----------------
 
@@ -44,8 +38,7 @@ export const CustomerDtoSchema = z.object({
   bankAccount: z.string().nullable(),
   remark: z.string().nullable(),
   createdAt: z.string(),
-  /** 欠款余额（2026-10-13 资金往来回归）：赊账应收 − 退货 − 收款，全流水推导零存储；
-   *  可负（预收/多收）→ 带符号 DTO。仅列表返回（详情走 /fund/customer-ledger） */
+  // 欠款余额：赊账应收 − 退货 − 收款，全流水推导零存储；可负（预收/多收）→ 带符号 DTO；仅列表返回（详情走 /fund/customer-ledger）
   balance: signedMoneyDtoSchema().optional(),
 });
 
@@ -109,8 +102,7 @@ export type CustomerSaveDto = z.infer<typeof CustomerSaveSchema>;
 export const CustomerIdSchema = z.object({ id: idField() });
 export type CustomerIdDto = z.infer<typeof CustomerIdSchema>;
 
-// 编辑 = 保存 + 必填 id（2026-10-29）：此前控制器内联 `CustomerSaveSchema.extend({ id: … })`，
-// 而 service 签名又单列一个 id 参数——同一份请求体字段被抄成两个来源。契约单源后前端也能直接用。
+// 编辑 = 保存 + 必填 id：此前控制器内联 CustomerSaveSchema.extend({ id }) 而 service 签名又单列 id 参数——同一份请求体字段被抄成两个来源；契约单源后前端也能直接用。
 export const CustomerUpdateSchema = CustomerSaveSchema.extend({ id: idField() });
 export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;
 
@@ -122,8 +114,7 @@ export const CustomerStatsSchema = z.object({
   orderCount: countField('订单数'),
   totalAmount: z.string(),
   lastSaleDate: z.string().nullable(),
-  /** 近期单据（completed，作废除外；按 id 倒序取 8 张）——发现入口在客户画像、
-   *  操作终点在销售列表（id 供跳转），与商品详情抽屉同构 */
+  // 近期单据（completed，作废除外；按 id 倒序取 8 张）——发现入口在客户画像、操作终点在销售列表（id 供跳转），与商品详情抽屉同构
   recentOrders: z.array(
     z.object({
       id: idField(),

@@ -17,8 +17,7 @@ export const PAYMENT_STATUS_NAMES: Record<PaymentStatus, string> = {
   cancelled: '已作废',
 };
 
-// 状态 wire 枚举只此一份（裸字面量归位域常量）：收款单/期初欠款 DTO 引用同一实例，
-// 故对 opening.ts 导出（同域内的单一来源，不是对外契约面）
+// 状态 wire 枚举只此一份（裸字面量归位域常量）：收款单/期初欠款 DTO 引用同一实例，故对 opening.ts 导出（同域内的单一来源，不是对外契约面）
 export const paymentStatusSchema = z.enum([PAYMENT_STATUS.COMPLETED, PAYMENT_STATUS.CANCELLED]);
 
 // ---------------- 收款单 DTO / 输入 ----------------
@@ -49,9 +48,7 @@ export const PaymentDtoSchema = z.object({
 
 export type PaymentDto = z.infer<typeof PaymentDtoSchema>;
 
-/** 收款/优惠组合校验（create/update 共用语义）：
- *  - 退款单（amount < 0）不可带优惠；
- *  - 收款与优惠至少一项非零（纯减免清账单 amount = 0 + 优惠 > 0 合法） */
+// 收款/优惠组合校验（create/update 共用语义）：退款单（amount < 0）不可带优惠；收款与优惠至少一项非零（纯减免清账单 amount = 0 + 优惠 > 0 合法）
 export const paymentAmountComboRefine = <T extends { amount: string; writeOffAmount: string | null }>(
   v: T,
 ): boolean => {
@@ -75,18 +72,13 @@ export const PaymentCreateSchema = z
   .refine(paymentAmountComboRefine, '收款金额与优惠不能同时为 0；退款单不可带优惠');
 export type PaymentCreateDto = z.infer<typeof PaymentCreateSchema>;
 
-/** 编辑（铁律 10）：未作废随时可改，含改挂客户（记错客户的纠错）；
- *  乐观锁 = version CAS（B3，与进货/销售编辑同口径）。
- *  文本字段用 .optional() 而非 .default(null)：差量语义（坑 109）——undefined = 不改动、
- *  显式 null = 清空。此前 .default(null) 会让"漏传 remark"变成"把备注清空"且无提示。 */
+// 编辑（铁律 10）：未作废随时可改，含改挂客户（记错客户的纠错）；乐观锁 = version CAS（B3，与进货/销售编辑同口径）；文本字段用 .optional() 而非 .default(null)——差量语义：undefined = 不改动、显式 null = 清空，此前 .default(null) 会让「漏传 remark」变成「把备注清空」且无提示。
 export const PaymentUpdateSchema = z
   .object({
     id: idField(),
     customerId: idField(),
     amount: signedMoneySchema('收款金额必须是数字'),
-    // 优惠参与金额恒等式：服务层是 moneyText(dto.writeOffAmount ?? '0')，漏传即按 0 入账。
-    // 这里保持 .default(null)（不收 optional）——真漏传时宁可显式记为 0，也不让 undefined
-    // 带着"可能是没改"的歧义流进金额计算
+    // 优惠参与金额恒等式：服务层是 moneyText(dto.writeOffAmount ?? '0')，漏传即按 0 入账；这里保持 .default(null)（不收 optional）——真漏传时宁可显式记为 0，也不让 undefined 带着「可能是没改」的歧义流进金额计算
     writeOffAmount: moneySchema('优惠金额必须是数字').nullable().default(null),
     paymentDate: dateString,
     method: nullableTextField('收款方式', 50).optional(),
@@ -144,8 +136,7 @@ export const paymentContracts = {
     paymentList: defineEndpoint('POST', '/fund/payment/list', {
       body: PaymentListQuerySchema,
       response: PageResultSchema(PaymentDtoSchema).extend({
-        /** 表尾合计（当前筛选全量，非当前页）：笔数/收款/退款/优惠 + 按方式日结段
-         *  （方式文本为 label，仅正收款方向；前端 summary 透传全量段） */
+        // 表尾合计（当前筛选全量，非当前页）：笔数/收款/退款/优惠 + 按方式日结段（方式文本为 label，仅正收款方向；前端 summary 透传全量段）
         totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
       }),
     }),

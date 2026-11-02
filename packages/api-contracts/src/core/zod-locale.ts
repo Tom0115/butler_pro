@@ -1,25 +1,6 @@
 import { z } from 'zod';
 
-// ---------------------------------------------------------------------------
-// zod 全局中文词条（2026-10-26 自研，取代直接挂官方 zhCN）
-//
-// zod 的 issue.message 会原样进用户可见输出——服务端 ZodValidationPipe 把它拼进
-// BizException 的 message/details，前端 defineApi 校验失败直接 toast 它。zod 默认
-// 吐英文原文；官方 zhCN 词条是机翻质量（字符串长度报"数值过大：期望 string <=100
-// 字符"、缺字段报"实际接收 undefined"、正则校验把 pattern 整串甩给用户）。
-//
-// 本文件的做法：**覆写机翻味的词条，其余委托官方 zhCN 兜底**。叠加后的效果：
-// - 任何裸 min/max/int/enum/format 永远输出自然中文（显式 message 仍优先，机制保证）；
-// - 将来 zod 升级新增 issue code，落不到覆写表就走官方中文，不会静默漏英文；
-// - schema 里"不写 message"从此是合法状态，显式文案降级为可选润色（全仓扫描测试
-//   schema-sweep.test.ts 兜住"任何漏网英文"）。
-//
-// 为什么放契约包而不是各端 main.ts：schema 在契约包里定义与执行，语言就该跟着
-// schema 走；两端各写一行等于两处可漂移的配置，且将来新端（脚本、后台任务）默认漏掉。
-//
-// 副作用模块：本文件被 index.ts 转发导出（排在最前），加载即生效。勿加
-// sideEffects:false 到包 package.json（会让打包器把本文件摇掉，配置静默失效）。
-// ---------------------------------------------------------------------------
+// zod 全局中文词条（自研，取代官方 zhCN）：issue.message 会原样进用户可见输出（ZodValidationPipe 拼进 BizException、前端 defineApi 直接 toast），官方 zhCN 是机翻质量（「数值过大：期望 string <=100 字符」等）；做法是覆写机翻味词条、其余委托官方 zhCN 兜底——任何裸 min/max/int/enum/format 永远输出自然中文（显式 message 仍优先），将来新增 issue code 也不会漏英文，schema 里「不写 message」从此合法（schema-sweep.test.ts 兜漏网英文）；放契约包而非各端 main.ts（schema 在此定义与执行，两端各写一行必漂移）；副作用模块：被 index.ts 转发导出（排最前），加载即生效，勿加 sideEffects:false。
 
 // 覆写表用到的 issue 字段（结构化最小集；zod 的 RawIssue 恒可赋值给它）
 interface LocaleIssue {
@@ -120,8 +101,7 @@ function enumText(v: unknown): string {
   return typeof v === 'string' ? `"${v}"` : String(v);
 }
 
-// date origin 的 min/max 是 epoch 毫秒数：固定 +08 渲染（坑 72 同款——用户可见
-// 时刻一律北京时间，进程 TZ 免疫；加偏移后读 UTC 字段即得墙钟，floor 到分钟）
+// date origin 的 min/max 是 epoch 毫秒数：固定 +08 渲染（用户可见时刻一律北京时间，进程 TZ 免疫；加偏移后读 UTC 字段即得墙钟，floor 到分钟）
 function epochText(ms: number | bigint | undefined): string {
   const d = ms == null ? new Date(NaN) : new Date(Number(ms) + 8 * 3_600_000);
   return Number.isNaN(d.getTime()) ? String(ms) : d.toISOString().slice(0, 16).replace('T', ' ');

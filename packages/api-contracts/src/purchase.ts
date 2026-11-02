@@ -6,15 +6,7 @@ import { nullableTextField, searchKeyword } from './core/text-field.js';
 import { ORDER_ITEMS_MAX } from './core/constants.js';
 import { idField, versionField } from './core/number-field.js';
 
-// ---------------------------------------------------------------------------
-// 采购进货域契约（REQUIREMENTS 3.4 / 5.8）
-// 进货单 = 开单即入库（销售"开单即出库"的镜像）：提交 = purchase_in 流水入库，一个时刻；
-// 两态 completed/cancelled（无草稿无在途）；未作废随时可编辑（冲正重出，B6/B3 同构销售）。
-// 结算在系统外：进货单只记"进了什么货、成本多少"的事实，钱在系统外付——无应付/账期。
-// 供应商不建档：单头 supplier_name 自由文本快照（可空），无供应商表。
-// 进货价为纯事实台账：不回写商品档案 purchase_price（档案价保持纯人工）；
-// 录价参考走 last-price 端点查"最近进货价"事实。
-// ---------------------------------------------------------------------------
+// 采购进货域契约（REQUIREMENTS 3.4 / 5.8）：进货单 = 开单即入库（销售「开单即出库」的镜像）——提交 = purchase_in 流水入库，一个时刻；两态 completed/cancelled（无草稿无在途），未作废随时可编辑（冲正重出，B6/B3 同构销售）；结算在系统外：进货单只记「进了什么货、成本多少」的事实，钱在系统外付——无应付/账期；供应商不建档：单头 supplier_name 自由文本快照（可空），无供应商表；进货价为纯事实台账：不回写商品档案 purchase_price（档案价保持纯人工），录价参考走 last-price 端点查「最近进货价」事实。
 
 export const PURCHASE_STATUS = {
   COMPLETED: 'completed',

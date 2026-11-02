@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
-// 全仓输入文本的清洗工厂：L0 cleanText → L1 单行/多行 → L2 角色（身份白名单 / 名称 / 自由文本）。
-// 规则与字段归类见 docs/conventions/text.md——改这里之前先读那页。
+// 全仓输入文本的清洗工厂：L0 cleanText → L1 单行/多行 → L2 角色（身份白名单 / 名称 / 自由文本）；规则与字段归类见 docs/conventions/text.md——改这里之前先读那页。
 
 const INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060\uFEFF]/g;
 
@@ -54,8 +53,7 @@ export function toMultiLine(raw: unknown): string {
 
 const SEARCHABLE_CHAR_RE = /[\p{Script=Latin}\p{Script=Han}\p{Script=Greek}\p{Script=Cyrillic}\d]/u;
 
-// 是否含可检索字符（与搜索词袋白名单同源）。名称不再用它当门（见 requiredTextField 注释）；
-// 商品编码仍用它——身份值要能区分，`!!!` 与 `???` 在单据上手抄会混。
+// 是否含可检索字符（与搜索词袋白名单同源）：名称不再用它当门；商品编码仍用它——身份值要能区分，`!!!` 与 `???` 在单据上手抄会混。
 export function hasSearchableChar(s: string): boolean {
   return SEARCHABLE_CHAR_RE.test(s);
 }

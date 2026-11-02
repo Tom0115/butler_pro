@@ -4,9 +4,7 @@ import { newPasswordSchema } from './core/password-policy.js';
 import { requiredTextField } from './core/text-field.js';
 import { countField, idField } from './core/number-field.js';
 
-// ---------------------------------------------------------------------------
-// Auth 契约
-// ---------------------------------------------------------------------------
+// Auth 契约（登录/改密/重置）；JWT payload 声明见下（tokenVersion 用于改密/重置后使旧 token 立即失效）。
 
 export const LoginSchema = z.object({
   // 用户名与创建口径同源（剥不可见字符 + trim + 长度护栏），避免登录输入与建档口径不一致

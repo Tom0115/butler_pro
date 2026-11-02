@@ -4,16 +4,9 @@ import { searchKeyword } from '../core/text-field.js';
 import { countField, idField } from '../core/number-field.js';
 import { productStatusSchema } from '../product/product.js';
 
-// ---------------------------------------------------------------------------
-// 档案域（品牌/单位）共用的读侧与批量形状（2026-10-29）
-//
-// 为什么单源：品牌页与单位页的「引用商品抽屉」和「批量删除回报」是同一份数据形状，
-// 各写一份必然漂移（坑 94：同一规则写两份必漂移）。域相关的东西（错误码、失败文案、
-// 数量上限提示）留在各域文件里，可复用的只有这些纯形状。
-// ---------------------------------------------------------------------------
+// 档案域（品牌/单位）共用的读侧与批量形状：品牌页与单位页的「引用商品抽屉」和「批量删除回报」是同一份数据形状，各写一份必然漂移（坑 94）；域相关的东西（错误码、失败文案、数量上限提示）留在各域文件里，可复用的只有这些纯形状。
 
-// 引用明细入参：id 定位档案行 + 关键字过滤 + 分页（档案不存在时由服务端报 XXX_NOT_FOUND，
-// 而不是回空列表——抽屉静默空白比报错更难排查）
+// 引用明细入参：id 定位档案行 + 关键字过滤 + 分页（档案不存在时由服务端报 XXX_NOT_FOUND，而不是回空列表——抽屉静默空白比报错更难排查）
 export const ArchiveUsageQuerySchema = z
   .object({
     id: idField(),
@@ -41,9 +34,7 @@ export const ArchiveUsageResultSchema = z.object({
 
 export type ArchiveUsageResult = z.infer<typeof ArchiveUsageResultSchema>;
 
-// 批量删除结果：部分成功语义——不存在 / 被商品引用的行进 skipped 并带原因，
-// 其余照删。不存在的行也算 skipped（批量调用方重放安全），这是批量口径，
-// 单条删除仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）
+// 批量删除结果：部分成功语义——不存在 / 被商品引用的行进 skipped 并带原因，其余照删；不存在的行也算 skipped（批量调用方重放安全），这是批量口径，单条删除仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）
 export const ArchiveBatchDeleteResultSchema = z.object({
   deleted: countField('删除行数'),
   skipped: z.array(

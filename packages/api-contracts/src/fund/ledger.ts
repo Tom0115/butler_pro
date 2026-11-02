@@ -23,8 +23,7 @@ export const FundOrderStatusSchema = z.object({
 });
 export type FundOrderStatus = z.infer<typeof FundOrderStatusSchema>;
 
-/** 往来时序事件（赊账销售 + / 赊账退货 − / 收款 −[含单上优惠合并计，负收款则 +] /
- *  期初欠款 +；金额/递推余额可负） */
+// 往来时序事件（赊账销售 + / 赊账退货 − / 收款 −[含单上优惠合并计，负收款则 +] / 期初欠款 +；金额与递推余额均可负）
 export const FundLedgerEventSchema = z.object({
   date: z.string(),
   kind: z.enum(['sale', 'saleReturn', 'payment', 'opening']),

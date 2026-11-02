@@ -10,8 +10,7 @@ import { idField, optionalIdField } from '../core/number-field.js';
 export const StockListQuerySchema = PageQuerySchema.extend({
   categoryId: optionalIdField(), // 选大类连带子类
   keyword: searchKeyword(), // search_text 多词 AND（名称/编码/规格/品牌/别名/拼音）
-  /** 预警状态筛选：warned=预警中（负/低/高三态并集）+ 行内 warningType 三态 + normal
-   *  （正常或未设阈值，含无库存行按 0 计） */
+  // 预警状态筛选：warned = 预警中（负/低/高三态并集）+ 行内 warningType 三态 + normal（正常或未设阈值，含无库存行按 0 计）
   warning: z.enum(['warned', 'negative', 'low', 'high', 'normal']).optional(),
   brandId: optionalIdField(),
   status: productStatusSchema.optional(), // 默认不过滤（停用残货仍需可见可清）
@@ -20,8 +19,7 @@ export const StockListQuerySchema = PageQuerySchema.extend({
 });
 export type StockListQuery = z.infer<typeof StockListQuerySchema>;
 
-/** 实时库存行（一个商品一行）：warningType negative=负库存（红，待补录入库——2026-10-06
- *  负库存放开：实物已出账未入的台账信号）/ low=低于下限（红，该进货）/ high=高于上限（黄，积压）/ null=正常或未设阈值 */
+// 实时库存行（一个商品一行）：warningType negative = 负库存（红，待补录入库——负库存放开后是实物已出、账未入的台账信号）/ low = 低于下限（红，该进货）/ high = 高于上限（黄，积压）/ null = 正常或未设阈值
 export const StockItemDtoSchema = z.object({
   productId: idField(),
   productCode: z.string(),

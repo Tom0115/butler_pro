@@ -1,18 +1,12 @@
 import { z } from 'zod';
 
-// ---------------------------------------------------------------------------
-// 公共分页 schema（page/pageSize → { list, total }）——放独立文件避免与 index 循环依赖
-// ---------------------------------------------------------------------------
+// 公共分页 schema：入参 page/pageSize → 输出 { list, total }；放独立文件避免与 index 循环依赖。
 
-// 契约 pageSize 上限/默认值——跨端唯一来源。前端「导出全量」按 PAGE_SIZE_MAX 逐页拉取，
-// 禁止在前端另写 100（AGENTS 铁律 4：跨端常量唯一来源 = api-contracts）。
+// pageSize 上限/默认值 = 跨端唯一来源：前端「导出全量」按 PAGE_SIZE_MAX 逐页拉取，禁止在前端另写 100（铁律 4）。
 export const PAGE_SIZE_MAX = 100;
 export const PAGE_SIZE_DEFAULT = 20;
 
-// 分页入参：文案写全（2026-10-26）——zod 裸 min/max 会吐英文原文，而它经
-// ZodValidationPipe / 前端 defineApi 原样进用户可见提示。
-// coerce.number 的**类型层**文案也要写：'x' 这类输入先被 coerce 成 NaN，
-// 撞的是"不是数字"而不是 int/min，只写 .int() 的文案拦不住它
+// 分页入参文案写全：zod 裸 min/max 会吐英文原文且经 ZodValidationPipe / defineApi 原样进用户可见提示；coerce.number 的类型层文案也要写——'x' 先被 coerce 成 NaN，撞的是「不是数字」而不是 int/min。
 export const PageQuerySchema = z.object({
   page: z.coerce
     .number({ message: '页码须为数字' })

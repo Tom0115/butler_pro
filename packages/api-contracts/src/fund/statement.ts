@@ -19,9 +19,7 @@ export const FundStatementQuerySchema = refineDateWindow(
 );
 export type FundStatementQuery = z.infer<typeof FundStatementQuerySchema>;
 
-/** 商品明细行（显示明细勾选时随单据行返回；退货行数量/金额为负）
- *  坑 64（可负字段误配非负 canonical 校验）：qty 与 amount 都必须带符号——
- *  退货行由服务端 `neg(...)` 输出负值，非负 DTO 会让整张对账单在前端 parse 失败。 */
+// 商品明细行（显示明细勾选时随单据行返回；退货行数量/金额为负）：qty 与 amount 都必须带符号——退货行由服务端 neg(...) 输出负值，非负 DTO 会让整张对账单在前端 parse 失败。
 export const FundStatementItemSchema = z.object({
   productName: z.string(),
   spec: z.string().nullable(),
@@ -56,9 +54,7 @@ export const FundStatementRowSchema = z.object({
 });
 export type FundStatementRow = z.infer<typeof FundStatementRowSchema>;
 
-/** 客户对账单（2026-10-15）：期初 = 窗前全部流水 + 窗内期初欠款并入；
- *  期末 = 期初 + 赊账 − 退货 − 收款 − 优惠；分项小计非负（全窗口径，非当前页）；
- *  rows 为当前页单据行（分页切片），total = 单据行总数 */
+// 客户对账单：期初 = 窗前全部流水 + 窗内期初欠款并入；期末 = 期初 + 赊账 − 退货 − 收款 − 优惠；分项小计非负（全窗口径，非当前页）；rows 为当前页单据行（分页切片），total = 单据行总数
 export const FundStatementDtoSchema = z.object({
   customerId: idField(),
   customerName: z.string(),

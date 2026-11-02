@@ -13,21 +13,7 @@ import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
-// ---------------------------------------------------------------------------
-// 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）
-// 开单即出库（C1 两态化）：提交 = 出库扣库存，一个时刻。
-// 结算分现结/赊账（settlement，见 fund.ts）：销售只记应收金额，无实收/付款状态/
-// 支付方式字段；赊账进客户往来余额。明细改价不设下限（低于进货价软警示不拦截）。
-// unit_price = 折后成交单价（不含税口径）；discount_rate 百分比存档（100 = 无折扣）。
-// 整单优惠（2026-09-25）：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），
-// 折前合计 = totalAmount + discountAmount；服务端钳制 0 ≤ 优惠 ≤ 折前价税合计。
-// 价税口径（2026-09-26 价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 +
-// taxAmount = round2(amount × rate/100) 服务端算落库；应收 = totalAmount =
-// Σ(金额 + 税额) − 优惠；税额合计 taxTotal 单头存档。
-// 系统不判断税率合法性、不自动加价——税率填几客户就多付几。
-// 开票记录（C8 开票参考）：单头仅一个开票标记（内部复用
-// invoice_type 列存储）；状态推导不落库；与金额链解耦，标记零冲正；开票清单服务端组文本供复制发会计。
-// ---------------------------------------------------------------------------
+// 销售模块契约（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）：开单即出库（C1 两态化）——提交 = 出库扣库存，一个时刻；结算分现结/赊账（settlement，见 fund.ts）：销售只记应收金额，无实收/付款状态/支付方式字段，赊账进客户往来余额；明细改价不设下限（低于进货价软警示不拦截）；unit_price = 折后成交单价（不含税口径），discount_rate 百分比存档（100 = 无折扣）；整单优惠：discountAmount 让利额存档，totalAmount 为折后净额（应收口径），折前合计 = totalAmount + discountAmount，服务端钳制 0 ≤ 优惠 ≤ 折前价税合计；价税口径（价外税计入应收）：成交价为不含税单价，行级 taxRate 存档 + taxAmount = round2(amount × rate/100) 服务端算落库，应收 = totalAmount = Σ(金额 + 税额) − 优惠，税额合计 taxTotal 单头存档；系统不判断税率合法性、不自动加价——税率填几客户就多付几；开票记录（C8）单头仅一个开票标记（内部复用 invoice_type 列存储），状态推导不落库，与金额链解耦、标记零冲正，开票清单服务端组文本供复制发会计。
 
 export const SALES_ORDER_STATUS = {
   PENDING: 'pending',
@@ -43,9 +29,7 @@ export const SALES_ORDER_STATUS_NAMES: Record<SalesOrderStatus, string> = {
   cancelled: '已作废',
 };
 
-// 开票记录（C8 开票参考）：一个布尔位——已开票/未开票，
-// 别无其他（发票号录入退役，老数据号码在 DB 封存不再暴露）。内部存储复用 invoice_type
-// 列（none ↔ general，零迁移；历史有号单天然已开）；与金额链解耦，标记零冲正
+// 开票记录（C8 开票参考）：一个布尔位——已开票/未开票，别无其他（发票号录入退役，老数据号码在 DB 封存不再暴露）；内部存储复用 invoice_type 列（none ↔ general，零迁移；历史有号单天然已开），与金额链解耦、标记零冲正
 export const SALES_INVOICE_STATUSES = {
   NONE: 'none',
   INVOICED: 'invoiced',
@@ -105,30 +89,25 @@ export const SalesOrderDtoSchema = z.object({
   discountAmount: moneyDtoSchema(),
   /** 开票状态（推导不落库，2026-10-08 标记终版）：none 未开票 / invoiced 已开票 */
   invoiceStatus: salesInvoiceStatusSchema,
-  /** 结算方式（2026-10-13 资金往来回归：现结/赊账二分——赊账进客户往来余额等收款
-   *  冲抵，现结当场两清不进余额。标记是成交方式的事实，可编辑纠错，不随收款自动变化） */
+  // 结算方式（现结/赊账二分——赊账进客户往来余额等收款冲抵，现结当场两清不进余额）：标记是成交方式的事实，可编辑纠错，不随收款自动变化
   settlement: settlementSchema(),
   saleDate: z.string(),
   completedAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
   remark: z.string().nullable(),
-  /** 送货单打印状态（2026-10-07）：打印动作回写 true——C-Lodop 成功与降级开打印页均记
-   *  （浏览器打印无回执，按意图口径）；编辑重出复位 false（内容变更需重打）；作废单不可标记 */
+  // 送货单打印状态：打印动作回写 true——C-Lodop 成功与降级开打印页均记（浏览器打印无回执，按意图口径）；编辑重出复位 false（内容变更需重打）；作废单不可标记
   printed: z.boolean(),
   /** 业务员（开单人署名，users.name；2026-10-12 称谓统一——UI 原「开单人」并轨） */
   creatorName: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
-  /** 并发令牌（2026-10-21）：编辑/开票标记时原样回传，服务端 CAS 比较。
-   *  与 updatedAt（展示用，秒级字符串）解耦——秒级时间戳做令牌会在同秒内失去区分力。 */
+  // 并发令牌：编辑/开票标记时原样回传，服务端 CAS 比较；与 updatedAt（展示用，秒级字符串）解耦——秒级时间戳做令牌会在同秒内失去区分力。
   version: versionField(),
   canEdit: z.boolean(),
   canCancel: z.boolean(),
   /** 已退数量（退货单聚合，C6："已退 X 件"；仅详情返回） */
   returnedQty: moneyDtoSchema().optional(),
-  /** 开票参考（仅详情返回，服务端 invoiceReference 派生不落库，前后端同源）：
-   *  netAmount + taxAmount ≡ amountWithTax（≡ 应收）；无优惠 = 行快照直取，
-   *  有优惠 = 优惠按行价税占比摊到行、行内倒挤（税基按净额，一分不差） */
+  // 开票参考（仅详情返回，服务端 invoiceReference 派生不落库，前后端同源）：netAmount + taxAmount ≡ amountWithTax（≡ 应收）；无优惠 = 行快照直取，有优惠 = 优惠按行价税占比摊到行、行内倒挤（税基按净额，一分不差）
   invoiceSummary: z
     .object({
       netAmount: moneyDtoSchema(),
@@ -146,10 +125,7 @@ export type SalesOrderDto = z.infer<typeof SalesOrderDtoSchema>;
 export const SalesListQuerySchema = refineDateWindow(
   PageQuerySchema.extend({
     status: salesOrderStatusSchema.optional(),
-    /** 全文检索（2026-10-08 定稿：融合商品维度——原 单号/客户/发票号 keyword 与 商品
-     *  productKeyword 双框并一，用户记忆不按维度组织）：空格分词多词 AND，每词命中 =
-     *  单头（单号/客户名/发票号 contains）或任意明细行（行级/档案 search_text，含拼音）
-     *  ——同单全词满足（跨词可跨行，"客户名 商品"交叉检索自然成立） */
+    // 全文检索（融合商品维度——原 单号/客户/发票号 keyword 与 商品 productKeyword 双框并一，用户记忆不按维度组织）：空格分词多词 AND，每词命中 = 单头（单号/客户名/发票号 contains）或任意明细行（行级/档案 search_text，含拼音）——同单全词满足（跨词可跨行，「客户名 商品」交叉检索自然成立）
     keyword: searchKeyword(),
     /** 销售日期窗口（YYYY-MM-DD 闭区间；空 = 不限）——按月对账拉清单 */
     dateFrom: dateString.optional(),

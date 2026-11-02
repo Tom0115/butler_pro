@@ -11,8 +11,7 @@ import {
 import { settlementSchema } from '../fund/settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { nullableTextAreaField, nullableTextField, searchKeyword } from '../core/text-field.js';
-// 退货单的 id 形态与销售单一致（都是 { id } 信封），复用而不复制——两处各定义一份
-// 会在某天只改一处时静默漂移（铁律 94）。方向单一，不构成循环。
+// 退货单的 id 形态与销售单一致（都是 { id } 信封），复用而不复制——两处各定义一份会在某天只改一处时静默漂移（坑 94）；方向单一，不构成循环。
 import { SalesIdSchema } from './sales.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
@@ -31,17 +30,7 @@ export const SALE_RETURN_STATUS_NAMES: Record<SaleReturnStatus, string> = {
   cancelled: '已作废',
 };
 
-// ---------------------------------------------------------------------------
-// 销售退货（3.2 / 5.2 / C5；2026-10-10 灵活退货模型定稿）：退货单是完全独立单据，
-// 原单关联纯辅助（带数快捷方式，带出后行可删可改可增）——原售/已退余量不再是硬拦截，
-// 超出时服务端返回 RETURN_QTY_EXCEEDED 业务码、前端确认后带 confirmOverReturn 重提，
-// 放行 + 操作日志留痕"超额退货"（库存/钱两条守恒律不依赖原单：退了就是事实，账跟着
-// 事实走）。明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，
-// 与销售自定义行对称。无单退货不再限管理员（sale.pos 即开）。
-// 单事务：标准行回库存（sale_return 流水）。原单不改状态；原单已作废仍硬拦（无业务语义）。
-// 金额口径（价税合计，2026-09-26）：退款金额 = Σ行(金额 + 税额)——客户付过税，
-// 退回一并退；退回行税率继承原销售行（手选/自定义行默认 0）。
-// ---------------------------------------------------------------------------
+// 销售退货（3.2 / 5.2 / C5；灵活退货模型）：退货单是完全独立单据，原单关联纯辅助（带数快捷方式，带出后行可删改增）——原售/已退余量不再是硬拦截，超出时服务端返回 RETURN_QTY_EXCEEDED 业务码、前端确认后带 confirmOverReturn 重提，放行 + 操作日志留痕「超额退货」（库存/钱两条守恒律不依赖原单：退了就是事实，账跟着事实走）；明细支持自定义行（productId 空 + 手打名称）：只退钱、不产生库存流水，与销售自定义行对称；无单退货不再限管理员（sale.pos 即开）；单事务：标准行回库存（sale_return 流水），原单不改状态，原单已作废仍硬拦（无业务语义）；金额口径（价税合计）：退款金额 = Σ行(金额 + 税额)——客户付过税退回一并退，退回行税率继承原销售行（手选/自定义行默认 0）。
 
 export const SaleReturnItemDtoSchema = z.object({
   id: idField(),
@@ -105,9 +94,7 @@ export type SaleReturnDto = z.infer<typeof SaleReturnDtoSchema>;
 
 export const SaleReturnListQuerySchema = refineDateWindow(
   PageQuerySchema.extend({
-    /** 关键词（整单全文检索，2026-10-10 对齐销售列表：空格分词多词 AND，每词命中
-     *  单头（退货单号/客户/原销售单号）或任意明细行（行级 searchText + 商品档案
-     *  searchText 含拼音）——同单全词满足，跨词可跨行） */
+    // 关键词（整单全文检索，对齐销售列表：空格分词多词 AND，每词命中单头（退货单号/客户/原销售单号）或任意明细行（行级 searchText + 商品档案 searchText 含拼音）——同单全词满足，跨词可跨行）
     keyword: searchKeyword(),
     /** 按原销售单过滤（超退追溯/单据追溯）；缺省 = 全量列表 */
     salesOrderId: optionalIdField(),

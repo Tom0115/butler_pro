@@ -3,8 +3,7 @@ import { defineEndpoint } from '../core/endpoint.js';
 import { dateString } from '../core/date-field.js';
 import { moneyDtoSchema, moneySchema } from '../core/money.js';
 import { nullableTextField } from '../core/text-field.js';
-// 期初欠款与收款单共用同一套状态枚举实例（都是资金域单据的 completed/cancelled），
-// 各写一份 z.enum 会在某天只改一处时静默漂移（铁律 94）。方向单一，不构成循环。
+// 期初欠款与收款单共用同一套状态枚举实例（都是资金域单据的 completed/cancelled）——各写一份 z.enum 会在某天只改一处时静默漂移；方向单一，不构成循环。
 import { paymentStatusSchema } from './payment.js';
 import { idField } from '../core/number-field.js';
 

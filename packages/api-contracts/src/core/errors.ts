@@ -1,8 +1,4 @@
-// ---------------------------------------------------------------------------
-// 响应协议与业务错误码（见需求文档 api.md；公共构件下沉独立文件，禁止内部模块从 index 导入）
-// 成功：  { code: 'OK', message: '', data }
-// 业务失败：{ code: 错误码, message: '给人看', data: null, details?: '给程序用' }
-// ---------------------------------------------------------------------------
+// 响应协议与业务错误码（api.md）：成功 { code:'OK', message:'', data }，业务失败 { code, message:'给人看', data:null, details?:'给程序用' }；公共构件下沉独立文件，禁止内部模块从 index 导入。
 
 /** 表单字段级错误（VALIDATION_FAILED 的 details 结构） */
 export interface FieldError {
@@ -17,10 +13,7 @@ export interface ApiResponse<T> {
   details?: FieldError[] | Record<string, unknown>;
 }
 
-// ---------------------------------------------------------------------------
-// 业务错误码：按模块嵌套组织（访问路径 ERR.PRODUCT.IN_USE），
-// 叶子值保持扁平大写下划线（wire format / 日志 / grep 友好），随里程碑扩充
-// ---------------------------------------------------------------------------
+// 业务错误码按模块嵌套组织（访问路径 ERR.PRODUCT.IN_USE），叶子值保持扁平大写下划线（wire format / 日志 / grep 友好），随里程碑扩充。
 
 export const ERR = {
   OK: 'OK',
@@ -56,9 +49,7 @@ export const ERR = {
     NOT_FOUND: 'PRODUCT_NOT_FOUND',
     DUPLICATE_SUSPECT: 'PRODUCT_DUPLICATE_SUSPECT',
     HAS_STOCK: 'PRODUCT_HAS_STOCK',
-    // 商品乐观锁冲突（2026-10-31，与 BRAND/UNIT/CATEGORY_VERSION_CONFLICT 同构）：商品档案
-    // 编辑表单带 version CAS。此前产品没有版本令牌，差量契约下后保存者会把前者的改名/改价
-    // 静默盖掉（审计里看不出丢了什么）；现在陈旧即拒，让用户刷新看当下状态再改。
+    // 商品乐观锁冲突（与 BRAND/UNIT/CATEGORY_VERSION_CONFLICT 同构）：编辑表单带 version CAS——此前没有版本令牌，差量契约下后保存者会把前者的改名/改价静默盖掉（审计里看不出丢了什么），现在陈旧即拒。
     VERSION_CONFLICT: 'PRODUCT_VERSION_CONFLICT',
     BRAND_NOT_FOUND: 'PRODUCT_BRAND_NOT_FOUND',
     BRAND_DISABLED: 'PRODUCT_BRAND_DISABLED',
@@ -69,24 +60,18 @@ export const ERR = {
     BRAND_MERGE_SAME: 'PRODUCT_BRAND_MERGE_SAME',
     UNIT_NOT_FOUND: 'PRODUCT_UNIT_NOT_FOUND',
     UNIT_DISABLED: 'PRODUCT_UNIT_DISABLED',
-    // 单位重名（2026-10-26）：与 BRAND_EXISTS 同构分域专码——此前品牌/单位共用
-    // CODE_EXISTS（字面意为"商品编码已存在"），文案与码对不上，前端无法分域处置
+    // 单位重名：与 BRAND_EXISTS 同构分域专码——此前品牌/单位共用 CODE_EXISTS（字面意为「商品编码已存在」），文案与码对不上，前端无法分域处置
     UNIT_EXISTS: 'PRODUCT_UNIT_EXISTS',
     // 单位乐观锁冲突（2026-10-29）：改名/改状态带 version CAS，版本陈旧即拒，提示刷新重试
     UNIT_VERSION_CONFLICT: 'PRODUCT_UNIT_VERSION_CONFLICT',
     CATEGORY_NOT_FOUND: 'PRODUCT_CATEGORY_NOT_FOUND',
     CATEGORY_HAS_CHILDREN: 'PRODUCT_CATEGORY_HAS_CHILDREN',
     CATEGORY_LEVEL_EXCEEDED: 'PRODUCT_CATEGORY_LEVEL_EXCEEDED',
-    // 分类成环（2026-10-30）：把分类移到自身或自己的子孙下。此前复用
-    // CATEGORY_LEVEL_EXCEEDED 表达"不能选自己/不能移到子级下"，用户读到的是
-    // "超过 5 级"，处置方向完全错（该换位置而不是分层）
+    // 分类成环：把分类移到自身或自己的子孙下——此前复用 CATEGORY_LEVEL_EXCEEDED，用户读到的是「超过 5 级」，处置方向完全错（该换位置而不是分层）
     CATEGORY_CYCLE: 'PRODUCT_CATEGORY_CYCLE',
-    // 分类乐观锁冲突（2026-10-30，与 BRAND/UNIT_VERSION_CONFLICT 同构）：改名/移动带
-    // version，陈旧即拒——不拒的话后保存者会把前者的改名静默覆盖（编辑弹窗拿的是旧快照）
+    // 分类乐观锁冲突（与 BRAND/UNIT_VERSION_CONFLICT 同构）：改名/移动带 version，陈旧即拒——不拒则后保存者会把前者的改名静默覆盖（编辑弹窗拿的是旧快照）
     CATEGORY_VERSION_CONFLICT: 'PRODUCT_CATEGORY_VERSION_CONFLICT',
-    // 分类排序时"结构已变化"（2026-10-30）：三种来源（少发同级 / 混入异父 id / 行被并发删除）
-    // 此前一律复用 CATEGORY_NOT_FOUND，日志与监控会把"前端视图过期"计成"分类不存在"。
-    // 分开后仍是可重试语义（200 + 中文提示），客户端处置不变，但排障能一眼看出是哪一类。
+    // 分类排序时「结构已变化」（少发同级 / 混入异父 id / 行被并发删除）：此前一律复用 CATEGORY_NOT_FOUND，日志与监控会把「前端视图过期」计成「分类不存在」；分开后仍是可重试语义（200 + 中文提示），排障能一眼看出是哪一类。
     CATEGORY_STRUCTURE_CHANGED: 'PRODUCT_CATEGORY_STRUCTURE_CHANGED',
   },
   STOCK: {
@@ -102,8 +87,7 @@ export const ERR = {
     NOT_CANCELLABLE: 'ORDER_NOT_CANCELLABLE',
     // 退货数量超出可退余量（原售量 − 已退量，2026-10-09 纯退货定稿新增拦截）
     RETURN_QTY_EXCEEDED: 'ORDER_RETURN_QTY_EXCEEDED',
-    // 已存在录入中的盘点单（2026-10-12 唯一 draft 防线：范围重叠的并行单确认会按
-    // 各自旧实盘对最新账面重复调库存——盘点是整批对账动作，真相必须唯一）
+    // 已存在录入中的盘点单：范围重叠的并行单确认时会按各自旧实盘对最新账面重复调库存——盘点是整批对账动作，真相必须唯一
     DRAFT_EXISTS: 'ORDER_DRAFT_EXISTS',
     // 挂单已被取回提交或已删除（2026-10-16 挂单并发闸门：开单事务内先删挂单命中 0）
     HOLD_GONE: 'ORDER_HOLD_GONE',

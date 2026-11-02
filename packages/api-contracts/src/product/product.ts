@@ -15,14 +15,7 @@ import {
 } from '../core/text-field.js';
 import { countField, idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
-// ---------------------------------------------------------------------------
-// 商品管理契约（REQUIREMENTS 3.1 / 5.4）
-// 搜索机制：search_text 多关键词 AND 全命中（5.4）；进货价按角色过滤（铁律 12）
-// 品牌联想/随手建与单位下拉的契约在 master-data/ 域（brand.ts / unit.ts）
-// 文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
-// 无移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate/defaultSupplierName/
-// initialAvgCost 等字段不存在）；进货价为纯人工维护字段。
-// ---------------------------------------------------------------------------
+// 商品管理契约（REQUIREMENTS 3.1 / 5.4）：搜索走 search_text 多关键词 AND 全命中（5.4）；进货价按角色过滤（铁律 12）；品牌联想/随手建与单位下拉的契约在 master-data/ 域（brand.ts / unit.ts）；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点；无移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate 等字段不存在），进货价为纯人工维护字段。
 
 /** 商品状态（封闭小集合，DB 层 Prisma enum） */
 export const PRODUCT_STATUS = {
@@ -59,16 +52,12 @@ export const ProductDtoSchema = z.object({
   minStock: moneyDtoSchema().nullable(),
   maxStock: moneyDtoSchema().nullable(),
   status: productStatusSchema,
-  /** 乐观锁令牌（2026-10-31）：编辑表单装载时取走、保存时回传；与品牌/单位/分类同口径。
-   *  CAS 未命中 → PRODUCT_VERSION_CONFLICT（"已被他人修改，请刷新后重试"）。
-   *  行内改价/批量操作不用它做 CAS，但都会把它 +1，所以只读列表的旧行不能当锁用。 */
+  // 乐观锁令牌：编辑表单装载时取走、保存时回传；与品牌/单位/分类同口径；CAS 未命中 → PRODUCT_VERSION_CONFLICT（「已被他人修改，请刷新后重试」）；行内改价/批量操作不用它做 CAS，但都会把它 +1，所以只读列表的旧行不能当锁用。
   version: versionField(),
   remark: z.string().nullable(),
   /** 档案进货价（人工维护的参考价）；product.cost 权限，无权限为 null */
   purchasePrice: moneyDtoSchema().nullable(),
-  // 库存与成本可见性
-  // 实时库存可负（2026-10-06 库存允许为负定稿：负数 = 待补录入库信号）——带符号数量 DTO，
-  // 非负 canonical 校验会让一条负库存品炸掉整个列表响应（坑 64 第二例，2026-10-15）
+  // 库存与成本可见性：实时库存可负（负库存放开后负数 = 待补录入库信号）——必须用带符号数量 DTO，非负 canonical 校验会让一条负库存品炸掉整个列表响应（坑 64）。
   qty: quantityDtoSchema().nullable(),
   canSeeCost: z.boolean(), // 服务端按角色下发，前端据此显隐进货价
   createdAt: z.string(),
@@ -102,8 +91,7 @@ export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;
 // ---------------- 防重两级提示（3.1 建档防重） ----------------
 
 export const ProductDuplicateCheckSchema = z.object({
-  // 建档查重专用（无编辑排除语义）：编辑时查重走 update 流程内部——服务端
-  // 排除自身 + 身份键变更才比对（见 ProductUpdateSchema.confirmed），不经本端点
+  // 建档查重专用（无编辑排除语义）：编辑时查重走 update 流程内部——服务端排除自身 + 身份键变更才比对（见 ProductUpdateSchema.confirmed），不经本端点
   name: z.string().min(1),
   spec: z.string().default(''),
   brandName: z.string().default(''),
@@ -130,12 +118,9 @@ export type ProductDuplicateCheckResult = z.infer<typeof ProductDuplicateCheckRe
 
 // ---------------- 保存 ----------------
 
-// 基础对象不带 refine：含 refinement 的 object schema 上 .omit()/.pick()/.partial()/.merge()
-// 与「覆盖已有键的 .extend()」都会在**运行期**抛错（类型层放行，坑 ⑧）；加新键的 extend 与
-// .safeExtend() 不受影响。min<=max 校验通过 minMaxRefine 在各最终 schema 上统一追加
+// 基础对象不带 refine：含 refinement 的 object schema 上 .omit()/.pick()/.partial()/.merge() 与「覆盖已有键的 .extend()」都会在运行期抛错（类型层放行，坑 ⑧）；加新键的 extend 与 .safeExtend() 不受影响，min<=max 校验通过 minMaxRefine 在各最终 schema 上统一追加
 
-// 别名条目与数组护栏只此一份：保存（default []）与编辑差量（optional）共用同一实例；
-// 条目先卫生（剥不可见字符 + trim）再校验（text-field 同一字符集）
+// 别名条目与数组护栏只此一份：保存（default []）与编辑差量（optional）共用同一实例；条目先卫生（剥不可见字符 + trim）再校验（text-field 同一字符集）
 const aliasesSchema = z
   .array(
     requiredTextField('别名', 50, { minMessage: '别名不能为空' }).refine(
@@ -144,15 +129,10 @@ const aliasesSchema = z
     ),
   )
   .max(20, '别名最多 20 个')
-  // DB 侧 aliases 是 VarChar(500) 的逗号拼接串（product-data.ts join(',')）：
-  // 单条 50 × 20 条 + 19 个逗号最多 1019 字符，不在契约层拦住就会落库 PG 22001
+  // DB 侧 aliases 是 VarChar(500) 的逗号拼接串（product-data.ts join(',')）：单条 50 × 20 条 + 19 个逗号最多 1019 字符，不在契约层拦住就会落库 PG 22001
   .refine((arr) => Array.from(arr.join(',')).length <= 500, '别名总长度最长 500 个字符');
 
-// 自动编码保留段（2026-10-31）：`P` + 纯数字是服务端分配的占位号，手填与导入一律拒绝。
-// - 大小写不敏感：`lower(code)` 唯一索引（products_code_lower_key）把 p/P 视为同码，
-//   只拦大写等于留了 p1001 这个后门；
-// - 前缀让「这条码是系统给的」自证，不额外存 code_auto 列（用户改成真码前缀自然消失，
-//   不需要任何写路径记得翻标志位）。
+// 自动编码保留段：`P` + 纯数字是服务端分配的占位号，手填与导入一律拒绝；大小写不敏感（lower(code) 唯一索引 products_code_lower_key 把 p/P 视为同码，只拦大写等于留了 p1001 这个后门）；前缀让「这条码是系统给的」自证，不额外存 code_auto 列（用户改成真码前缀自然消失）。
 export const AUTO_CODE_PREFIX = 'P';
 export const AUTO_CODE_RESERVED_PATTERN = /^P\d+$/i;
 export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯数字是系统自动编码，请换一个`;

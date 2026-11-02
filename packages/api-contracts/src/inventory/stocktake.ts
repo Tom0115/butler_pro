@@ -27,8 +27,7 @@ export const StocktakeItemDtoSchema = z.object({
   productCode: z.string(),
   spec: z.string().nullable(), // 规格走商品档案关联（静态属性不快照），详情/打印页辨认商品用
   unitName: z.string().nullable(),
-  /** 账面数：数量语义且**可为负**（C2 负库存是合法台账状态——负库存商品生成盘点单时
-   *  快照即为负）。坑 64：此处曾误用非负 moneyDtoSchema，详情页 zod parse 直接失败。 */
+  // 账面数：数量语义且可为负（C2 负库存是合法台账状态——负库存商品生成盘点单时快照即为负）；坑 64：此处曾误用非负 moneyDtoSchema，详情页 zod parse 直接失败。
   bookQty: quantityDtoSchema(),
   /** 实盘数：录入侧强制 ≥ 0（StocktakeSaveActualSchema refine），输出保持非负 */
   actualQty: moneyDtoSchema().nullable(),
