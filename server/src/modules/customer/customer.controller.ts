@@ -33,7 +33,7 @@ export class CustomerController {
   customerList(
     @Body(new ZodValidationPipe(CustomerListQuerySchema)) query: CustomerListQuery,
   ): Promise<{ list: CustomerDto[]; total: number }> {
-    return this.customer.customerList(query);
+    return this.customer.list(query);
   }
 
   @Post('create')
@@ -43,7 +43,7 @@ export class CustomerController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<CustomerDto> {
-    return this.customer.customerCreate(dto, operator, req.ip ?? '');
+    return this.customer.create(dto, operator, req.ip ?? '');
   }
 
   @Post('update')
@@ -53,7 +53,7 @@ export class CustomerController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<CustomerDto> {
-    return this.customer.customerUpdate(dto, operator, req.ip ?? '');
+    return this.customer.update(dto, operator, req.ip ?? '');
   }
 
   @Post('delete')
@@ -63,7 +63,7 @@ export class CustomerController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<{ success: true }> {
-    return this.customer.customerDelete(dto.id, operator, req.ip ?? '');
+    return this.customer.delete(dto.id, operator, req.ip ?? '');
   }
 
   @Post('detail')
@@ -71,7 +71,7 @@ export class CustomerController {
   customerDetail(
     @Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number },
   ): Promise<CustomerDto> {
-    return this.customer.customerDetail(dto.id);
+    return this.customer.detail(dto.id);
   }
 
   // 客户 360 视图（详情抽屉成交聚合）：纯读侧聚合，customer.view 即可
@@ -79,7 +79,7 @@ export class CustomerController {
   @Post('stats')
   @RequirePermissions('customer.view')
   customerStats(@Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number }) {
-    return this.customer.customerStats(dto.id);
+    return this.customer.stats(dto.id);
   }
 
   // 客户随手建（开单场景）：建档动作，customer.manage（与品牌 ensure 同款）
@@ -91,7 +91,7 @@ export class CustomerController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<CustomerEnsureResult> {
-    return this.customer.customerEnsure(dto, operator, req.ip ?? '');
+    return this.customer.ensure(dto, operator, req.ip ?? '');
   }
 
   @Post('batch-delete')
@@ -101,7 +101,7 @@ export class CustomerController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<CustomerBatchDeleteResult> {
-    return this.customer.customerBatchDelete(dto, operator, req.ip ?? '');
+    return this.customer.batchDelete(dto, operator, req.ip ?? '');
   }
 
   @Post('batch-status')
@@ -111,6 +111,6 @@ export class CustomerController {
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<{ updated: number }> {
-    return this.customer.customerBatchStatus(dto, operator, req.ip ?? '');
+    return this.customer.batchStatus(dto, operator, req.ip ?? '');
   }
 }

@@ -42,7 +42,7 @@ export class CustomerService {
   // ---------------- 客户 ----------------
 
   // 客户列表：关键词/状态走 SQL，标准分页；「有欠款」筛选 = 余额（赊账应收 − 退货 − 收款）> 0 的客户；行余额经 fund.balancesOf 批量推导（零存储）
-  async customerList(query: CustomerListQuery) {
+  async list(query: CustomerListQuery) {
     const hasDebt = query.hasDebt === true;
     const debtIds = hasDebt ? await this.fundLedger.debtCustomerIds() : null;
     const base: Prisma.CustomerWhereInput = {
@@ -97,14 +97,14 @@ export class CustomerService {
     let balanceSum = new Prisma.Decimal(0);
     for (const v of balances.values()) balanceSum = balanceSum.add(v);
     return {
-      list: rows.map((r) => this.toCustomerDto(r, balances.get(Number(r.id)))),
+      list: rows.map((r) => this.toDto(r, balances.get(Number(r.id)))),
       total,
       totals: [{ label: '欠款', value: moneyText(balanceSum) }],
     };
   }
 
   // 客户批量删除（列表多选 → 删除，与商品批量删除同口径）：被任何资金/单据引用的客户跳过并回报原因，其余在一个事务里删除；并发插入单据导致的外键冲突由 guardDb 整批兜底；引用口径 = sales_orders / sale_return_orders / payments / opening_debts 四类全算——旧实现只查 sales_orders，于是「只有退货单」「只有收款单/期初欠款」的客户会走到删除，而销售/退货外键是 ON DELETE SET NULL，删除后赊账应收/退货冲减从所有客户余额里静默消失（钱直接不见）。
-  async customerBatchDelete(
+  async batchDelete(
     dto: CustomerBatchIdsDto,
     operator: JwtUserPayload,
     ip: string,
@@ -203,7 +203,7 @@ export class CustomerService {
   }
 
   // 客户批量启停（列表多选 → 启用/停用，与商品批量启停同口径）：status 是枚举（契约 zod 锁定），updateMany 无唯一/FK 约束路径（guardDb 同商品豁免），重复置位幂等无害；停用只影响开单候选、历史单据不受影响；每次写一条 operation_logs
-  async customerBatchStatus(
+  async batchStatus(
     dto: CustomerBatchStatusDto,
     operator: JwtUserPayload,
     ip: string,
@@ -225,16 +225,16 @@ export class CustomerService {
     return { updated: result.count };
   }
 
-  async customerDetail(id: number): Promise<CustomerDto> {
+  async detail(id: number): Promise<CustomerDto> {
     const row = await this.prisma.customer.findUnique({ where: { id: BigInt(id) } });
     if (!row) {
       throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
     }
-    return this.toCustomerDto(row);
+    return this.toDto(row);
   }
 
   // 客户 360 视图：累计成交（completed 聚合，lastSaleDate 是流失判断锚点）+ 近期单据 8 张（id 供跳转销售详情——发现入口在画像、操作终点在列表）；纯销售侧推导，余额/账龄归资金域
-  async customerStats(id: number) {
+  async stats(id: number) {
     const exists = await this.prisma.customer.findUnique({
       where: { id: BigInt(id) },
       select: { id: true },
@@ -270,9 +270,9 @@ export class CustomerService {
     };
   }
 
-  async customerCreate(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
+  async create(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const row = await guardDb(
-      () => this.prisma.customer.create({ data: this.toCustomerData(dto) }),
+      () => this.prisma.customer.create({ data: this.toData(dto) }),
       // 名称不区分大小写（customers_name_lower_key）：单列 @unique 之外还有 lower(name) 表达式唯一索引，ABC公司 存在时建 abc公司 也撞这里 → 文案必须点明不区分大小写，否则用户看着列表是 ABC公司、自己填的是 abc公司，会以为报错错了
       { unique: { code: ERR.CUSTOMER.IN_USE, message: '客户名称已存在（不区分大小写）' } },
     );
@@ -285,18 +285,18 @@ export class CustomerService {
       targetDesc: `客户 ${row.name}`,
       ip,
     });
-    return this.toCustomerDto(row);
+    return this.toDto(row);
   }
 
   // 只收 dto：id 在 CustomerUpdateSchema 里，签名再单列一个 id 就是同一个值两个来源；此前契约没有 Update 变体，控制器内联 extend、前端手拼 body（坑 94/102 形态）
-  async customerUpdate(dto: CustomerUpdateDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
+  async update(dto: CustomerUpdateDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const before = await this.prisma.customer.findUnique({ where: { id: BigInt(dto.id) } });
     const row = await guardDb(
       () =>
         this.prisma.customer.update({
           where: { id: BigInt(dto.id) },
           data: {
-            ...this.toCustomerData(dto),
+            ...this.toData(dto),
             // status 缺省 = 不改动（启停走列表行内开关，与品牌/单位同款）
             ...(dto.status ? { status: dto.status } : {}),
           },
@@ -319,11 +319,11 @@ export class CustomerService {
       },
       ip,
     });
-    return this.toCustomerDto(row);
+    return this.toDto(row);
   }
 
   // 客户随手建（开单发现客户未建档时顺手建，与品牌 ensure 同构）：名称忽略大小写防变体重档，撞到停用客户拦截（提示先启用），并发撞名 P2002 回读
-  async customerEnsure(dto: CustomerEnsureDto, operator: JwtUserPayload, ip: string): Promise<CustomerEnsureResult> {
+  async ensure(dto: CustomerEnsureDto, operator: JwtUserPayload, ip: string): Promise<CustomerEnsureResult> {
     const existing = await this.prisma.customer.findFirst({
       where: { name: { equals: dto.name, mode: 'insensitive' } },
     });
@@ -369,7 +369,7 @@ export class CustomerService {
     }
   }
 
-  async customerDelete(id: number, operator: JwtUserPayload, ip: string) {
+  async delete(id: number, operator: JwtUserPayload, ip: string) {
     // 先做应用层引用预检（与批量删除同口径，四类引用全覆盖）：销售/退货单的外键历史上是 ON DELETE SET NULL——单删没有预检时，删除客户会把赊账销售变成「散客+赊账」，应收从所有客户余额里静默消失（审计实测）
     const reasons = await this.referenceReasons([id]);
     const reason = reasons.get(String(id));
@@ -402,7 +402,7 @@ export class CustomerService {
   // ---------------- 私有 ----------------
 
   // create/update 共用同一份字段映射，防两处漏改不一致（status 不在此：仅 update 可改、缺省不动）
-  private toCustomerData(dto: CustomerSaveDto) {
+  private toData(dto: CustomerSaveDto) {
     return {
       name: dto.name,
       contact: dto.contact,
@@ -417,7 +417,7 @@ export class CustomerService {
     };
   }
 
-  private toCustomerDto(r: {
+  private toDto(r: {
     id: bigint;
     name: string;
     status: string;
