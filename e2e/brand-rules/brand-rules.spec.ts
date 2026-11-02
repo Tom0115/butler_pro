@@ -49,8 +49,8 @@ async function stockOf(page: Page): Promise<string> {
   return r.data.list[0].qty as string;
 }
 
-// confirmed 在契约里因 default(false) 变成"输出必填、输入可省"，故从 body 类型里拆出来单独放宽
-type ProductUpdateBody = Omit<ProductUpdateDto, 'id' | 'version' | 'confirmed'> & { confirmed?: boolean };
+// 编辑体：id / version 由 helper 统一注入，其余字段按用例覆盖
+type ProductUpdateBody = Omit<ProductUpdateDto, 'id' | 'version'>;
 
 // 商品编辑带乐观锁：先取当前 version 再提交（version 每次写自增，复用旧值即被判陈旧）
 async function updateProduct(page: Page, id: number, body: ProductUpdateBody) {
@@ -196,7 +196,6 @@ test.describe.serial('品牌域业务契约', () => {
       brandId,
       unitId,
       salePrice: '10',
-      confirmed: true,
     });
     expect(create.code).toBe('PRODUCT_BRAND_DISABLED');
 

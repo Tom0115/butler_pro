@@ -1,33 +1,41 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, PRODUCT_STATUS } from '@butler/api-contracts';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import type { Prisma as PrismaNs } from '../../../generated/prisma-client/client.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import type { InventoryService } from '../../inventory/stock/inventory.service.js';
-import type { DuplicateCandidate } from './product-duplicate.js';
 import {
-  DUPLICATE_MESSAGES,
   ProductInsertService,
-  duplicateHitsForLog,
-  gateDuplicate,
+  dupConflictError,
   type InsertProductInput,
 } from './product-insert.service.js';
 
-// 建档命令（手工建档 / Excel 导入共用）的行为锁：confirmed 只跳过拦截不跳过判定、导入的弱匹配不拦、进货价权限过滤一次到写库与价格历史两端。
-// 直接 new 不挂 Nest：桩只会被命令真用到的那几个方法命中，调用未断言的方法即报错（不静默放过漏改的依赖）。
+// 建档命令（手工建档 / Excel 导入共用）的行为锁：写库数据的派生键（dup_key / search_text）、进货价一次收口到写库与价格历史两端、
+// 唯一性冲突翻译成「已存在同名同规格：编码 X」，期初库存走库存服务。
+// 直接 new 不挂 Nest：桩只会被命令真用到的方法命中，调用未断言的方法即报错（不静默放过漏改的依赖）。
 
 interface Captured {
   created?: Record<string, unknown>;
   prices?: Array<Record<string, unknown>>;
+  stocked?: { productId: number; qty: string };
 }
+
+const uniqueError = (target: string): Prisma.PrismaClientKnownRequestError =>
+  new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+    code: 'P2002',
+    clientVersion: 'test',
+    meta: { target: [target] },
+  });
 
 const txStub = (
   captured: Captured,
-  opts: { id?: bigint } = {},
-): Prisma.TransactionClient =>
+  opts: { id?: bigint; conflict?: Record<string, unknown>; throwOnCreate?: Error } = {},
+): PrismaNs.TransactionClient =>
   ({
     product: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
+        if (opts.throwOnCreate) throw opts.throwOnCreate;
         captured.created = data;
         return {
           id: opts.id ?? 42n,
@@ -35,6 +43,7 @@ const txStub = (
           name: String(data.name),
         };
       },
+      findUnique: async () => opts.conflict ?? null,
     },
     productPriceHistory: {
       createMany: async ({ data }: { data: Array<Record<string, unknown>> }) => {
@@ -42,9 +51,14 @@ const txStub = (
         return { count: data.length };
       },
     },
-  }) as unknown as Prisma.TransactionClient;
+  }) as unknown as PrismaNs.TransactionClient;
 
-const inventoryStub = (): InventoryService => ({}) as unknown as InventoryService;
+const inventoryStub = (captured: Captured): InventoryService =>
+  ({
+    initStock: async (_tx: unknown, args: { productId: number; qty: string }) => {
+      captured.stocked = { productId: args.productId, qty: args.qty };
+    },
+  }) as unknown as InventoryService;
 
 const operator = (): JwtUserPayload => ({
   sub: '1',
@@ -57,7 +71,7 @@ const input = (over: Partial<InsertProductInput> = {}): InsertProductInput => ({
   // 手填编码（非 P+数字保留段）：命令里的形态闸门会拒保留段，自动号场景由调用方传 codeGenerated
   code: 'T1009',
   name: '农夫山泉 550ml',
-  aliases: [],
+  aliases: ['农夫'],
   spec: '550ml',
   categoryId: null,
   brandId: null,
@@ -73,83 +87,21 @@ const input = (over: Partial<InsertProductInput> = {}): InsertProductInput => ({
   ...over,
 });
 
-// 强匹配（名称+规格+品牌全同）
-const strongCandidate = (over: Partial<DuplicateCandidate> = {}): DuplicateCandidate => ({
-  id: 7,
-  code: 'P1001',
-  name: '农夫山泉 550ml',
-  spec: '550ml',
-  brandName: null,
-  ...over,
-});
-
 describe('ProductInsertService.insert（建档命令）', () => {
-  it('未确认且命中强匹配：抛出 DUPLICATE_SUSPECT，一列都不写', async () => {
+  it('写库数据带唯一性键（名称+规格+品牌规范化拼接）与搜索字段', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub());
-    await assert.rejects(
-      () =>
-        service.insert(txStub(captured), input(), { candidates: [strongCandidate()] }, operator()),
-      (e: unknown) => {
-        const err = e as { bizCode?: string; bizMessage?: string };
-        assert.equal(err.bizCode, ERR.PRODUCT.DUPLICATE_SUSPECT);
-        assert.equal(err.bizMessage, DUPLICATE_MESSAGES.create.strong);
-        return true;
-      },
-    );
-    assert.equal(captured.created, undefined);
-  });
-
-  it('已确认且命中：放行建档，并把命中明细回给调用方写审计（不是只回一个布尔）', async () => {
-    const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub());
-    const result = await service.insert(
-      txStub(captured),
-      input(),
-      { confirmed: true, candidates: [strongCandidate()] },
-      operator(),
-    );
-    assert.equal(result.confirmedHit, true);
-    assert.equal(result.duplicate.level, 'strong');
-    assert.deepEqual(
-      result.duplicate.items.map((i) => i.code),
-      ['P1001'],
-    );
+    const service = new ProductInsertService(inventoryStub(captured));
+    await service.insert(txStub(captured), input(), {}, operator());
+    // 规格 '550ml' 与名称里的空白都进规范化：键形如 「名称\x01规格\x01品牌id」，品牌为空则末段为空串
+    assert.equal(captured.created?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
+    assert.equal(typeof captured.created?.searchText, 'string');
     assert.equal(captured.created?.code, 'T1009');
-  });
-
-  it('未确认但只是弱匹配（同名不同规格）：建档照拦（手工建档口径）', async () => {
-    const service = new ProductInsertService(inventoryStub());
-    await assert.rejects(
-      () =>
-        service.insert(
-          txStub({}),
-          input(),
-          { candidates: [strongCandidate({ spec: '1L' })] },
-          operator(),
-        ),
-      (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.DUPLICATE_SUSPECT,
-    );
-  });
-
-  it('weakBlocks: false（导入口径）：弱匹配只提示不拦，也不算「已确认」', async () => {
-    const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub());
-    const result = await service.insert(
-      txStub(captured),
-      input(),
-      { candidates: [strongCandidate({ spec: '1L' })], weakBlocks: false },
-      operator(),
-    );
-    assert.equal(result.confirmedHit, false);
-    assert.equal(result.duplicate.level, 'weak');
-    assert.ok(captured.created);
   });
 
   it('未传进货价（undefined）：写库不带该键，价格历史只有售价一行', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub());
-    await service.insert(txStub(captured), input({ purchasePrice: undefined }), { candidates: [] }, operator());
+    const service = new ProductInsertService(inventoryStub(captured));
+    await service.insert(txStub(captured), input({ purchasePrice: undefined }), {}, operator());
     assert.equal('purchasePrice' in (captured.created ?? {}), false);
     assert.deepEqual(
       captured.prices?.map((p) => p.target),
@@ -159,8 +111,8 @@ describe('ProductInsertService.insert（建档命令）', () => {
 
   it('进货价：写库与价格历史吃同一份值（canonical 化后一致）', async () => {
     const captured: Captured = {};
-    const service = new ProductInsertService(inventoryStub());
-    await service.insert(txStub(captured), input({ purchasePrice: '8' }), { candidates: [] }, operator());
+    const service = new ProductInsertService(inventoryStub(captured));
+    await service.insert(txStub(captured), input({ purchasePrice: '8' }), {}, operator());
     assert.equal(captured.created?.purchasePrice, '8.00');
     assert.deepEqual(
       captured.prices?.map((p) => p.target),
@@ -168,42 +120,121 @@ describe('ProductInsertService.insert（建档命令）', () => {
     );
     assert.equal(captured.prices?.[1].toPrice, '8.00');
   });
-});
 
-describe('gateDuplicate', () => {
-  it('none 恒不拦、不算确认', () => {
-    assert.equal(gateDuplicate({ level: 'none', items: [] }, {}, DUPLICATE_MESSAGES.create), false);
+  it('期初库存 > 0：走库存服务的 initStock（建档专用快路径）', async () => {
+    const captured: Captured = {};
+    const service = new ProductInsertService(inventoryStub(captured));
+    await service.insert(txStub(captured, { id: 77n }), input({ initialQty: '3' }), {}, operator());
+    assert.deepEqual(captured.stocked, { productId: 77, qty: '3' });
   });
 
-  it('weakBlocks: false 只对弱匹配生效，强匹配仍拦', () => {
-    assert.equal(
-      gateDuplicate({ level: 'weak', items: [] }, { weakBlocks: false }, DUPLICATE_MESSAGES.create),
-      false,
+  it('期初库存为 0：不碰库存表（0 期初等于没有期初）', async () => {
+    const captured: Captured = {};
+    const service = new ProductInsertService(inventoryStub(captured));
+    await service.insert(txStub(captured), input({ initialQty: '0.00' }), {}, operator());
+    assert.equal(captured.stocked, undefined);
+  });
+
+  it('撞 dup_key 唯一索引：命令抛 NAME_DUPLICATED 并把 dupKey 带出去（事务已 aborted，命令内不许再查库）', async () => {
+    const captured: Captured = {};
+    const service = new ProductInsertService(inventoryStub(captured));
+    await assert.rejects(
+      () => service.insert(txStub(captured, { throwOnCreate: uniqueError('products_dup_key_key') }), input(), {}, operator()),
+      (e: unknown) => {
+        const err = e as { bizCode?: string; bizDetails?: { dupKey?: string } };
+        assert.equal(err.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
+        // 键要原样带出去：调用方在事务回滚后靠它查「已有的是哪条」
+        assert.equal(err.bizDetails?.dupKey, '农夫山泉550ml550ml');
+        return true;
+      },
     );
-    assert.throws(
+    assert.equal(captured.created, undefined);
+  });
+
+  it('撞编码唯一索引：报 CODE_EXISTS（与 dup_key 分开，别把编码冲突说成重名）', async () => {
+    const service = new ProductInsertService(inventoryStub({}));
+    await assert.rejects(
       () =>
-        gateDuplicate(
-          { level: 'strong', items: [] },
-          { weakBlocks: false },
-          DUPLICATE_MESSAGES.create,
+        service.insert(
+          txStub({}, { throwOnCreate: uniqueError('products_code_key') }),
+          input(),
+          {},
+          operator(),
         ),
-      (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.DUPLICATE_SUSPECT,
+      (e: unknown) => {
+        const err = e as { bizCode?: string; bizMessage?: string };
+        assert.equal(err.bizCode, ERR.PRODUCT.CODE_EXISTS);
+        assert.match(err.bizMessage ?? '', /T1009/);
+        return true;
+      },
     );
+  });
+
+  it('编码形态闸门：手填 P+数字保留段直接拒（连品牌锁都不进）', async () => {
+    const service = new ProductInsertService(inventoryStub({}));
+    await assert.rejects(
+      () => service.insert(txStub({}), input({ code: 'P1001' }), {}, operator()),
+      (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.CODE_INVALID,
+    );
+  });
+
+  it('codeGenerated：系统分配的就是 P+数字，跳过保留段判定', async () => {
+    const captured: Captured = {};
+    const service = new ProductInsertService(inventoryStub(captured));
+    await service.insert(txStub(captured), input({ code: 'P1001' }), { codeGenerated: true }, operator());
+    assert.equal(captured.created?.code, 'P1001');
   });
 });
 
-describe('duplicateHitsForLog', () => {
-  it('明细上限 5 条、总数照记（同名商品成百时日志不跟着涨）', () => {
-    const items = Array.from({ length: 7 }, (_, i) => ({
-      id: i + 1,
-      code: `P100${i}`,
-      name: '农夫山泉',
-      spec: null,
-      brandName: null,
-    }));
-    const log = duplicateHitsForLog({ level: 'weak', items });
-    assert.equal(log.duplicateHitCount, 7);
-    assert.equal(log.duplicateHits.length, 5);
-    assert.equal(log.duplicateLevel, 'weak');
+describe('dupConflictError（事务外补「已有的是哪条」）', () => {
+  const db = (conflict: Record<string, unknown> | null) =>
+    ({ product: { findUnique: async () => conflict } }) as unknown as Parameters<
+      typeof dupConflictError
+    >[0];
+
+  it('带出编码/名称/规格/品牌，并给详情供前端跳转', async () => {
+    const e = await dupConflictError(
+      db({
+        id: 9n,
+        code: 'P1001',
+        name: '农夫山泉 550ml',
+        spec: '550ml',
+        status: PRODUCT_STATUS.ENABLED,
+        brand: { name: '农夫' },
+      }),
+      'k',
+    );
+    assert.match(e.bizMessage, /编码 P1001/);
+    assert.match(e.bizMessage, /农夫山泉 550ml \/ 550ml \/ 农夫/);
+    assert.deepEqual(e.bizDetails, {
+      id: 9,
+      code: 'P1001',
+      name: '农夫山泉 550ml',
+      spec: '550ml',
+      brandName: '农夫',
+      status: PRODUCT_STATUS.ENABLED,
+    });
+  });
+
+  it('占用者是停用商品：提示去启用它（停用也占名）', async () => {
+    const e = await dupConflictError(
+      db({
+        id: 9n,
+        code: 'P1001',
+        name: '螺丝',
+        spec: null,
+        status: PRODUCT_STATUS.DISABLED,
+        brand: null,
+      }),
+      'k',
+    );
+    assert.match(e.bizMessage, /已停用/);
+    assert.match(e.bizMessage, /先启用/);
+  });
+
+  it('查不到（并发删除）→ 退回通用文案，不抛第二次错', async () => {
+    const e = await dupConflictError(db(null), 'k');
+    assert.equal(e.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
+    assert.match(e.bizMessage, /已存在同名同规格/);
   });
 });

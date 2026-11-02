@@ -299,11 +299,20 @@ function stubMerge(opts: {
   deleted?: number;
   stillExists?: boolean;
   logs?: LogEntry[];
+  /** 合并唯一性预检命中的商品（非空时 merge 必须整体拒绝，不搬迁任何商品） */
+  mergeCollisions?: Array<{ code: string; name: string }>;
 }) {
   const logs = opts.logs ?? [];
   const calls: string[] = [];
+  // $queryRaw 两用：第一次是目标品牌 FOR SHARE 复检，第二次是合并唯一性预检（2026-11-02）
+  let rawCall = 0;
   const tx = {
     $queryRaw: async () => {
+      rawCall += 1;
+      if (rawCall > 1) {
+        calls.push('dupPrecheck');
+        return opts.mergeCollisions ?? [];
+      }
       calls.push('lockTarget');
       if (opts.targetLocked === 'missing') return [];
       return [
@@ -312,6 +321,11 @@ function stubMerge(opts: {
           status: opts.targetLocked === 'disabled' ? 'disabled' : (opts.target?.status ?? 'enabled'),
         },
       ];
+    },
+    // 键随品牌改挂的重算语句（dup_key 末段是 brand_id）
+    $executeRaw: async () => {
+      calls.push('rekey');
+      return opts.moved ?? 0;
     },
     product: {
       updateMany: async () => {
@@ -373,6 +387,30 @@ describe('merge', () => {
     );
   });
 
+  it('合并会产生同名同规格（唯一键撞车）→ 整体拒绝，一个商品都不搬', async () => {
+    const { service, calls } = stubMerge({
+      source: { id: 1n, name: 'A' },
+      target: { id: 2n, name: 'B' },
+      mergeCollisions: [
+        { code: 'P1001', name: '螺丝' },
+        { code: 'P1002', name: '垫片' },
+      ],
+    });
+    await assert.rejects(
+      () => service.merge({ sourceId: 1, targetId: 2, sourceVersion: 0 }, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
+        assert.match(e.bizMessage, /2 个商品/);
+        assert.match(e.bizMessage, /P1001 螺丝/);
+        return true;
+      },
+    );
+    // 预检在搬迁之前：拒绝时不应出现 updateProducts / rekey
+    assert.equal(calls.includes('updateProducts'), false);
+    assert.equal(calls.includes('rekey'), false);
+  });
+
   it('目标品牌在事务内被并发删除 → BRAND_NOT_FOUND（P2 锁内复检）', async () => {
     const { service } = stubMerge({
       source: { id: 1n, name: 'A' },
@@ -408,7 +446,8 @@ describe('merge', () => {
     });
     const r = await service.merge({ sourceId: 1, targetId: 2, sourceVersion: 3 }, operator, IP);
     assert.deepEqual(r, { sourceId: 1, targetId: 2, movedProducts: 5 });
-    assert.deepEqual(calls, ['lockTarget', 'updateProducts']);
+    // 顺序即语义：锁目标 → 唯一性预检（撞了就整体拒绝）→ 搬商品 → 重算 dup_key
+    assert.deepEqual(calls, ['lockTarget', 'dupPrecheck', 'updateProducts', 'rekey']);
     assert.equal(logs[0]!.targetDesc, '品牌合并 小米 → Xiaomi');
     assert.equal((logs[0]!.detail as { movedProducts: number }).movedProducts, 5);
   });

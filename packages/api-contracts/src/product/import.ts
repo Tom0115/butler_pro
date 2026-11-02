@@ -36,8 +36,7 @@ export const ProductImportSchema = z.object({
     .array(z.record(z.string(), z.unknown()))
     .min(1, '没有可导入的数据')
     .max(1000, '一次最多导入 1000 行，请拆分后分批导入'),
-  // 用户已确认「疑似重复也要导入」：需求 3.1 的防重是「强提示 + 人工确认放行」而非禁止——手工建档早有 confirmed 逃逸口，导入这边原本硬拦（无条件失败），两处口径不一致；传 true 时跳过「名称+规格+品牌全同」的行级拦截，编码冲突/档案停用等结构性错误仍照常拦。
-  confirmed: z.boolean().optional().default(false),
+  // 没有「疑似重复也照样导入」的开关（2026-11-02 起）：名称+规格+品牌 全同由数据库唯一索引拦死，撞了的行在结果表里逐行报「已存在同名同规格商品（编码 X）」。
 });
 
 export type ProductImportDto = z.infer<typeof ProductImportSchema>;

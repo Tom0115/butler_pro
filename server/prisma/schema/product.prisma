@@ -82,6 +82,8 @@ model Product {
   brandId          BigInt?     @map("brand_id")
   brand            Brand?      @relation(fields: [brandId], references: [id], onDelete: Restrict)
   spec             String?     @db.VarChar(50)
+  // 唯一性键（2026-11-02）：name + spec + brandId 的规范化拼接，由 toProductData 生成（JS 口径，DB 复刻不出）；唯一索引 = 同一个名称+规格+品牌只能有一条档案（停用也占名）。改名/改规格/换品牌要同步重算；品牌合并是唯一需要批量重算的路径。
+  dupKey           String      @unique @map("dup_key") @db.Text
   unitId           BigInt      @map("unit_id")
   unit             Unit        @relation(fields: [unitId], references: [id])
   salePrice        Decimal     @map("sale_price") @db.Decimal(12, 2)

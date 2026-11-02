@@ -7,6 +7,8 @@ import { isConcurrencyConflict, isLockTimeout, isPrismaKnownError, isTransientTi
 export interface DbGuardMap {
   // 唯一索引冲突（P2002）→ 映射为业务错误
   unique?: { code: ErrorCode; message: string };
+  // 唯一冲突按约束细分的映射（拿不到匹配项时回落到 unique）：一表多唯一索引时用（商品：code 与 dup_key 撞的是两回事）
+  uniqueByField?: (target: string) => { code: ErrorCode; message: string } | undefined;
   // 记录不存在/被并发删除（P2025）→ 映射为业务错误
   notFound?: { code: ErrorCode; message: string };
   // 外键约束冲突（P2003，如"有子分类/被商品引用仍要删除"）→ 映射为业务错误；按列区分时用 fkByField
@@ -27,10 +29,13 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
   try {
     result = await op();
   } catch (e) {
-    if (on.unique && isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
+    if ((on.unique || on.uniqueByField) && isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
       // 真实并发冲突或用户撞重名——warn 带原始错误便于排查
-      logger.warn(`${tag}唯一性冲突: ${e instanceof Error ? e.message : String(e)}`);
-      throw new BizException(on.unique.code, on.unique.message);
+      const target = uniqueTarget(e);
+      logger.warn(`${tag}唯一性冲突(${target || '未知约束'}): ${e instanceof Error ? e.message : String(e)}`);
+      const mapped = on.uniqueByField?.(target) ?? on.unique;
+      if (mapped) throw new BizException(mapped.code, mapped.message);
+      throw e;
     }
     if (on.notFound && isPrismaKnownError(e, PRISMA_CODES.NOT_FOUND)) {
       logger.warn(`${tag}记录不存在: ${e instanceof Error ? e.message : String(e)}`);
@@ -65,6 +70,19 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
     throw e;
   }
   return result;
+}
+
+// P2002 的约束名（取不到返回空串）。meta.target 是列名数组（经典 driver）或约束名（driver adapter），统一成字符串再按语义分支
+function uniqueTarget(e: unknown): string {
+  const meta = (e as { meta?: Record<string, unknown> }).meta;
+  if (!meta) return '';
+  const target = meta.target;
+  if (Array.isArray(target)) return target.map((t) => String(t)).join(',');
+  if (typeof target === 'string') return target;
+  const cause = (meta.driverAdapterError as { cause?: { constraint?: { index?: unknown } } } | undefined)
+    ?.cause;
+  const index = cause?.constraint?.index;
+  return typeof index === 'string' ? index : '';
 }
 
 // P2003 的约束名（取不到返回空串）。两种形态都要认：

@@ -163,10 +163,9 @@ test('编码严格归一化（2026-11-01）：全角段转半角 → 禁空白 �
   assert.equal(msgOf('\u200BX-1\u200B'), 'OK:X-1');
 });
 
-test('编辑查重逃生口：confirmed 缺省 false、显式 true 可解析（2026-10-25 编辑防重）', () => {
+test('编辑不再有确认放行口（2026-11-02 唯一性交给数据库唯一索引）：confirmed 是多余键，解析后被丢弃', () => {
   const base = { id: 1, version: 0, ...baseSave, name: '测试品' };
-  assert.equal(ProductUpdateSchema.parse(base).confirmed, false);
-  assert.equal(ProductUpdateSchema.parse({ ...base, confirmed: true }).confirmed, true);
+  assert.equal('confirmed' in ProductUpdateSchema.parse({ ...base, confirmed: true }), false);
 });
 
 test('编辑乐观锁令牌（2026-10-31）：version 必填且非负整数', () => {

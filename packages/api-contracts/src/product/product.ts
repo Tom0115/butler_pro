@@ -88,7 +88,9 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
 export type ProductListQuery = z.infer<typeof ProductListQuerySchema>;
 
 // ---------------- 防重两级提示（3.1 建档防重） ----------------
-// 疑似商品清单只作为 PRODUCT_DUPLICATE_SUSPECT 的 details 下发（保存时拦截，前端据此弹确认框），没有独立的预检端点——/product/duplicate-check 已于 2026-11-02 删除，判定用到的身份三元组与返回结构属服务端内部类型（product-duplicate.ts 的 DuplicateCheckOutcome）
+// 唯一性由数据库唯一索引兜住（products.dup_key = 名称+规格+品牌 的规范化拼接）：撞了返回 PRODUCT_NAME_DUPLICATED，
+// details 里带占用该键的那条商品（id/code/name/spec/brandName/status），前端据此引导「去编辑已有商品」。
+// 没有预检端点——/product/duplicate-check 已于 2026-11-02 删除，键的算法属服务端内部实现（product-duplicate.ts 的 dupKeyOf）。
 
 // ---------------- 保存 ----------------
 
@@ -228,17 +230,15 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     maxStock: moneySchema('库存上限须为数字').nullable().optional(),
     status: productStatusSchema.optional(),
     remark: nullableTextAreaField('备注', 500).optional(),
-    /** 编辑时查重弹窗确认后重发（2026-10-25，与新建 confirmed 同款逃生口），缺省 false */
-    confirmed: z.boolean().default(false),
   })
   .refine(minMaxRefine, MIN_MAX_MESSAGE);
 
 export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;
 
-/** 新建确认（防重弹窗点"仍要保存"后带 confirmed=true 重发） */
+// 新建：编码可留空（服务端分配流水号）；名称+规格+品牌由数据库唯一索引兜住（2026-11-02 起不再有「疑似重复」确认流程）
 export const ProductCreateSchema = ProductSaveBaseSchema
   // 全包唯一一处覆盖基座已有键：新建允许编码留空（服务端分配流水号）——覆盖是合法的，ProductSaveBaseSchema 本身不带 refine（坑 ⑧）；编辑那边 omit 出来仍是必填
-  .extend({ code: optionalCodeField, confirmed: z.boolean().default(false) })
+  .extend({ code: optionalCodeField })
   .refine(minMaxRefine, MIN_MAX_MESSAGE);
 
 export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
@@ -279,7 +279,7 @@ export const ProductBatchDeleteResultSchema = z.object({
 
 export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
 
-// 单品快速改价（零售店主路径，取代批量改价向导）：列表行内「点铅笔 → 输新价 → 回车保存」，售价/进货价至少一项、值未变的字段不写；权限 = 端点 product.manage，含进货价另需 product.cost（service 层字段级校验，铁律 12）；进货价未设置时传值 = 首次设置
+// 单品快速改价（零售店主路径，取代批量改价向导）：列表行内「点铅笔 → 输新价 → 回车保存」，售价/进货价至少一项、值未变的字段不写；进货价未设置时传值 = 首次设置
 //
 // 价格下界统一为 0（2026-11-02）：建档/编辑表单一直允许 0，只有这条路径要求严格 > 0，于是「0 元商品建得出来、却不能用行内改价改回 0」（清仓/赠品价改不回去）。0 是合法售价（赠品/清仓/待定价），负价才非法——moneySchema 已拒负，不再叠「严格大于 0」这一层。
 export const ProductUpdatePriceSchema = z
@@ -295,7 +295,7 @@ export const ProductUpdatePriceSchema = z
 
 export type ProductUpdatePriceDto = z.infer<typeof ProductUpdatePriceSchema>;
 
-// 价格变动历史：四条改价路径（建档/导入/编辑表单/行内改价）收口写入 product_price_history（只增不改），查询入口在商品详情抽屉的时间线；进货价行按 product.cost 过滤下发（铁律 12）；target 是封闭枚举（只售价/进货价），不扩展
+// 价格变动历史：四条改价路径（建档/导入/编辑表单/行内改价）收口写入 product_price_history（只增不改），查询入口在商品详情抽屉的时间线；target 是封闭枚举（只售价/进货价），不扩展
 
 /** 价格目标（对应 DB enum PriceTarget）：封闭枚举，只售价/进货价，定稿不扩展 */
 export const PRICE_TARGET = { SALE: 'sale', PURCHASE: 'purchase' } as const;

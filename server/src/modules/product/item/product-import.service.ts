@@ -14,7 +14,7 @@ import {
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { loadDuplicateCandidates, type DuplicateCandidate } from './product-duplicate.js';
+import { dupKeyOf } from './product-duplicate.js';
 import { ProductInsertService } from './product-insert.service.js';
 import { disabledMessage, findMasterDataByName, type MasterDataRow } from '../master-data/master-data-name.js';
 import { nextAutoCode } from './product-code.js';
@@ -38,8 +38,6 @@ export class ProductImportService {
     rawRows: unknown[],
     operator: JwtUserPayload,
     ip: string,
-    // 疑似重复确认放行（契约 ProductImportSchema.confirmed，默认 false = 硬拦）
-    confirmed = false,
   ) {
     // 先逐行解析：失败的行记下原因，留给下面的结果表，不 throw（throw 会中断整批）
     const parsed = rawRows.map((raw, i) => {
@@ -65,8 +63,8 @@ export class ProductImportService {
     // 值统一 MasterDataRow（预载/变体回查/随手建三来源同形），status 供停用拦截
     const brandByName = new Map<string, MasterDataRow>(brands.map((b) => [toCompareKey(b.name), b]));
 
-    // 防重候选集（启用商品，一次性预载）：与建档共用 loadDuplicateCandidates 这一份读取口径，逐行只在内存里比对，本批新建的再 push 回来
-    const candidates: DuplicateCandidate[] = await loadDuplicateCandidates(this.prisma);
+    // 批内唯一性：键 → 行号。文件里先出现的行建成功了，后面的同键行直接报「与本批第 N 行重复」，不必等数据库唯一索引报错（2026-11-02 硬约束）
+    const dupKeyRows = new Map<string, number>();
 
     // 编码预检：留空逐行向计数器取号；手填须与库内不重复（DB 唯一索引兜底）且文件内不重复；按 lower(code) 比对以对齐大小写不敏感的唯一索引，否则预检会放过 abc 与 ABC，退化成 P2002 行级报错。
     const wantedCodes = parsed
@@ -90,8 +88,8 @@ export class ProductImportService {
       success: boolean;
       message: string;
     }> = [];
-    // 疑似重复被用户确认后放行的行数：导入结果逐行只报成败，这条汇总进审计（3.1 要求留痕）
-    let dupConfirmedRows = 0;
+    // 因「已存在同名同规格」被跳过的行数：结果逐行只报成败，这条汇总进审计
+    let dupSkippedRows = 0;
 
     for (const p of parsed) {
       if (!p.ok) {
@@ -186,14 +184,20 @@ export class ProductImportService {
         }
         usedCodes.add(code.toLowerCase());
 
-        // 5. 防重交给建档命令（与手工建档同一份实现）：导入只拦强匹配（weakBlocks:false）——批量里「同名不同规格」是常态；confirmed 透传后命中即放行，并计入导入审计
+        // 5. 唯一性（名称+规格+品牌）：批内先自检，批外由数据库唯一索引兜——导入里「同名不同规格」是合法常态，只有三元组全同才拦
         const spec = r.spec.trim() || null;
+        const name = r.name.trim();
+        const dupKey = dupKeyOf(name, spec, brandId);
+        const dupRowNo = dupKeyRows.get(dupKey);
+        if (dupRowNo != null) {
+          throw new Error(`与本批第 ${dupRowNo} 行重名（同名同规格），本行未导入`);
+        }
 
-        // 6. 建档 + 期初库存 + 价格历史（行级独立事务；字段映射/品牌锁读/防重/权限过滤全在命令内，与手工建档零分叉）
+        // 6. 建档 + 期初库存 + 价格历史（行级独立事务；字段映射/品牌锁读/唯一性兜底全在命令内，与手工建档零分叉）
         const aliases = r.aliases
           ? r.aliases.split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
           : [];
-        const inserted = await this.prisma.$transaction((tx) =>
+        await this.prisma.$transaction((tx) =>
           this.inserter.insert(
             tx,
             {
@@ -213,31 +217,38 @@ export class ProductImportService {
               initialQty: r.initialQty ?? null,
               creatorId: BigInt(operator.sub),
             },
-            { confirmed, candidates, weakBlocks: false, codeGenerated },
+            { codeGenerated },
             operator,
           ),
         );
-        if (inserted.confirmedHit) dupConfirmedRows += 1;
-        // 本批内后续行要能看见刚建的这件：候选集就地追加，不重扫全表
-        candidates.push({
-          id: inserted.id,
-          code: inserted.code,
-          name: r.name.trim(),
-          spec,
-          brandName: inserted.brandName,
-        });
+        // 本批内后续行要能看见刚建的这件：键就地登记，不重扫全表
+        dupKeyRows.set(dupKey, rowNo);
 
-        results.push({ row: rowNo, name: r.name.trim(), code, success: true, message: '' });
+        results.push({ row: rowNo, name, code, success: true, message: '' });
       } catch (e) {
+        // 撞唯一键时补一句「已有的是哪条」：命令内不能查（事务已 aborted，25P02），这里事务已回滚可以查
+        let dupCode: string | undefined;
+        if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
+          dupSkippedRows += 1;
+          const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
+          if (dupKey != null) {
+            dupCode = (
+              await this.prisma.product.findUnique({ where: { dupKey }, select: { code: true } })
+            )?.code;
+          }
+        }
         results.push({
           row: rowNo,
           name: r.name,
           code: null,
           success: false,
-          // 建档命令抛的是 BizException（防重/品牌停用），其 message 是响应体对象不是文案——行内原因必须取 bizMessage，否则导入结果表只剩「导入失败」
+          // 建档命令抛的是 BizException（唯一性/品牌停用），其 message 是响应体对象不是文案——行内原因必须取 bizMessage，否则导入结果表只剩「导入失败」；
+          // 撞唯一键时给一句短文案（bizMessage 那句「请直接编辑它」是给表单用户的，放进结果表太长）
           message:
             e instanceof BizException
-              ? e.bizMessage
+              ? dupCode != null
+                ? `已存在同名同规格商品（编码 ${dupCode}），本行未导入`
+                : e.bizMessage
               : e instanceof Error
                 ? e.message
                 : '导入失败',
@@ -255,7 +266,7 @@ export class ProductImportService {
       detail: {
         successCount,
         failCount: results.length - successCount,
-        ...(dupConfirmedRows ? { duplicateConfirmedRows: dupConfirmedRows } : {}),
+        ...(dupSkippedRows ? { duplicateSkippedRows: dupSkippedRows } : {}),
       },
       ip,
     });

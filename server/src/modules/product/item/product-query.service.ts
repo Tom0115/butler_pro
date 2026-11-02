@@ -12,12 +12,6 @@ import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/br
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-search-rank.js';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
-import {
-  findDuplicates,
-  loadDuplicateCandidates,
-  type DuplicateCandidate,
-  type DuplicateCheckOutcome,
-} from './product-duplicate.js';
 import { toProductDto } from './product-dto.js';
 
 // 商品读侧用例（5.4）：列表 / 关键词搜索 / 详情 / 建档防重检查；写侧在 ProductService——搜索的 raw SQL + 相关性排序是独立复杂度故单列查询服务。
@@ -289,25 +283,5 @@ export class ProductQueryService {
       }),
       salePrice: moneyText(product.salePrice.toString()),
     };
-  }
-
-  // 编辑查重（update 流程内部调用，不是端点——/product/duplicate-check 于 2026-11-02 删除）：候选集与比对口径与建档同源（loadDuplicateCandidates + findDuplicates），本方法只负责「排除自身 + 事务内取候选」
-  async duplicateCheck(
-    input: { name: string; spec: string | null; brandName: string | null },
-    opts: {
-      excludeId?: number;
-      // 事务内调用必须传 tx：否则查重会另开一条连接、与调用方事务抢池（2026-11-02 收口，P0）
-      db?: Prisma.TransactionClient;
-      // 调用方已预载的候选集（导入逐批复用，避免逐行全表扫）
-      candidates?: DuplicateCandidate[];
-    } = {},
-  ): Promise<DuplicateCheckOutcome> {
-    const pool =
-      opts.candidates ?? (await loadDuplicateCandidates(opts.db ?? this.prisma, opts.excludeId));
-    return findDuplicates(pool, {
-      name: input.name,
-      spec: input.spec ?? '',
-      brandName: input.brandName ?? '',
-    });
   }
 }

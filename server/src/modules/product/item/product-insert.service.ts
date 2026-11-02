@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { BRAND_STATUS, ERR } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductStatus } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb, type DbGuardMap } from '../../../common/prisma/guard-db.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
 import { dec } from '../../../common/utils/money.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
@@ -12,16 +13,11 @@ import { disabledMessage } from '../master-data/master-data-name.js';
 import { purchasePriceInput, toProductData } from './product-data.js';
 import { assertCodeShape } from './product-code.js';
 import { recordPriceHistory } from './product-price-history.js';
-import {
-  findDuplicates,
-  loadDuplicateCandidates,
-  type DuplicateCandidate,
-  type DuplicateCheckOutcome,
-} from './product-duplicate.js';
 
-// 商品建档命令（3.1 / 5.4）：手工建档与 Excel 导入共用同一条事务内链路——品牌 FOR SHARE 锁读 → 防重判定 → 建行 → 期初库存（走库存服务）→ 价格历史首行。
-// 收口动机（2026-11-02）：两份实现已漂移（导入只做强匹配、进货价权限过滤漏到价格历史），共用一份后新增建档入口结构上不会再漏掉某一步，口径改动只改这一处。
-// 三条纪律：①事务由调用方提供（命令自身不开事务，导入靠它做行级独立事务）；②候选集可由调用方预载（导入一批只读一次，避免逐行全表扫）；③confirmed 只跳过「拦截」不跳过「判定」，命中照常回给调用方写审计。
+// 商品建档命令（3.1 / 5.4）：手工建档与 Excel 导入共用同一条事务内链路——品牌 FOR SHARE 锁读 → 建行 → 期初库存（走库存服务）→ 价格历史首行。
+// 唯一性（2026-11-02 起）：名称+规格+品牌 由 products.dup_key 上的唯一索引兜住，撞了就把 P2002 翻译成「已存在同名同规格商品：编码 X」。不再有「疑似重复 → 弹窗确认 → confirmed 重发」这套提示链路——
+// 提示型防重是 check-then-act（违反铁律 13），且随目录线性变慢、提示疲劳后形同虚设；现在的逻辑只有一句「数据库不让两条一样的档案存在」。
+// 两条纪律：①事务由调用方提供（命令自身不开事务，导入靠它做行级独立事务）；②进货价收口只做一次，写库与价格历史吃同一个值。
 
 export interface InsertProductInput {
   code: string;
@@ -42,14 +38,6 @@ export interface InsertProductInput {
 }
 
 export interface InsertProductOptions {
-  // true = 防重弹窗确认后重发：仍照查，命中只记录不拦截（留痕）；缺省 false = 命中即拦
-  confirmed?: boolean;
-  // 编辑场景排除自身（建档不传）
-  excludeId?: number;
-  // 调用方已预载的候选集（导入逐批复用）；缺省则在本事务内查一次
-  candidates?: DuplicateCandidate[];
-  // 弱匹配（仅同名）是否拦截：建档/编辑拦，导入不拦——批量里「同名不同规格」是常态，且导入结果表的确认出口只认强提示
-  weakBlocks?: boolean;
   // 编码是不是系统自动分配的（true 跳过 P+数字保留段判定）：自动号本身就是保留段形态，判它等于废掉自动分配
   codeGenerated?: boolean;
 }
@@ -58,49 +46,62 @@ export interface InsertProductResult {
   id: bigint;
   code: string;
   name: string;
-  brandName: string | null;
-  // 命中明细（level = none 时为空集），供调用方写审计
-  duplicate: DuplicateCheckOutcome;
-  // 命中且已确认放行 = 这次建档留过「疑似重复已确认」的痕
-  confirmedHit: boolean;
 }
 
-// 两级防重文案按调用场景分口：建档/编辑的「仍要保存」措辞不同，判定逻辑不分叉
-export const DUPLICATE_MESSAGES = {
-  create: { strong: '已存在高度疑似重复的商品，请确认', weak: '已存在同名商品，请确认是否重复建档' },
-  update: {
-    strong: '已存在高度疑似重复的商品，请确认是否仍要保存',
-    weak: '已存在同名商品，请确认是否仍要这样保存',
-  },
-} as const;
-
-// 防重闸门（唯一实现）：returns 命中且被放行（需写审计）——confirmed 不跳过判定，所以「确认了什么」始终可追溯，而不是只留一个裸布尔
-export function gateDuplicate(
-  duplicate: DuplicateCheckOutcome,
-  opts: { confirmed?: boolean; weakBlocks?: boolean },
-  messages: { strong: string; weak: string },
-): boolean {
-  if (duplicate.level === 'none') return false;
-  // 弱匹配只提示不拦（不抛错也不记为「已确认」）
-  if (duplicate.level === 'weak' && opts.weakBlocks === false) return false;
-  if (opts.confirmed) return true;
-  throw new BizException(
-    ERR.PRODUCT.DUPLICATE_SUSPECT,
-    duplicate.level === 'strong' ? messages.strong : messages.weak,
-    duplicate,
-  );
-}
-
-// 审计留证：命中明细上限 5 条（同名商品可能成百，日志不跟着涨），另记总数与级别
-export function duplicateHitsForLog(duplicate: DuplicateCheckOutcome) {
+// 唯一冲突按约束分档（商品表有两个唯一索引，撞的是两回事）：dup_key = 同名称同规格同品牌；code = 编码重复。
+// 文案里的「商品编码"X"」由调用方拼（唯一冲突不走这里时也一样），dup_key 分支的真实文案在下面补成「编码 X 的哪一条」。
+export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {
   return {
-    duplicateLevel: duplicate.level,
-    duplicateHitCount: duplicate.items.length,
-    duplicateHits: duplicate.items.slice(0, 5).map((i) => ({ id: i.id, code: i.code, name: i.name })),
+    uniqueByField: (target) =>
+      target.includes('dup_key')
+        ? { code: ERR.PRODUCT.NAME_DUPLICATED, message: '已存在同名同规格的商品，请改规格或品牌以区分' }
+        : { code: ERR.PRODUCT.CODE_EXISTS, message: `商品编码"${code}"已存在` },
   };
 }
 
-// 品牌锁读（建档/编辑共用一份）：事务内 FOR SHARE 与改名/停用互斥，返回的规范化名既做引用校验也做防重键；retained = 沿用商品原品牌，停用放行（只拦新引用）
+// 撞唯一键后把「已存在」说清楚：带上那条的编码/名称/规格/品牌，前端可直接跳去编辑它；占用者是停用时单独提一句（停用商品同样占名）。
+// **必须在事务外调用**：PG 里一条语句失败后整个事务进入 aborted 状态，再查库只会拿到 25P02（current transaction is aborted）；
+// 所以命令内只把 dupKey 抛出去，调用方等 $transaction 回滚完再补这一次查询。只在错误路径查一次，正常写入零成本。
+export async function dupConflictError(
+  db: Prisma.TransactionClient | PrismaService,
+  dupKey: string,
+): Promise<BizException> {
+  const conflict = await db.product.findUnique({
+    where: { dupKey },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      spec: true,
+      status: true,
+      brand: { select: { name: true } },
+    },
+  });
+  if (!conflict) {
+    return new BizException(ERR.PRODUCT.NAME_DUPLICATED, '已存在同名同规格的商品，请改规格或品牌以区分');
+  }
+  const parts = [conflict.name, conflict.spec, conflict.brand?.name].filter(
+    (p): p is string => typeof p === 'string' && p.length > 0,
+  );
+  const disabledNote =
+    conflict.status === PRODUCT_STATUS.DISABLED
+      ? '（该商品已停用，请先启用它，或改名以区分）'
+      : '，如果是同一件货请直接编辑它';
+  return new BizException(
+    ERR.PRODUCT.NAME_DUPLICATED,
+    `已存在同名同规格商品：编码 ${conflict.code}「${parts.join(' / ')}」${disabledNote}`,
+    {
+      id: Number(conflict.id),
+      code: conflict.code,
+      name: conflict.name,
+      spec: conflict.spec,
+      brandName: conflict.brand?.name ?? null,
+      status: conflict.status,
+    },
+  );
+}
+
+// 品牌锁读（建档/编辑共用一份）：事务内 FOR SHARE 与改名/停用互斥，返回的规范化名做引用校验；retained = 沿用商品原品牌，停用放行（只拦新引用）
 export async function lockProductBrand(
   db: BrandLockDb,
   brandId: number | bigint,
@@ -149,48 +150,44 @@ export class ProductInsertService {
     // 编码形态先判（在取连接/加锁之前失败）：契约层只守表单入参，导入逐行构造入参走不到 zod，闸门必须在命令里
     assertCodeShape(input.code, { generated: opts.codeGenerated });
 
-    // 品牌先锁：防重键要用规范化品牌名，且「读到启用 → 品牌被停用」的窗口由 FOR SHARE 关掉
-    const brandName = input.brandId != null ? await lockProductBrand(tx, input.brandId) : null;
-
-    const candidates = opts.candidates ?? (await loadDuplicateCandidates(tx, opts.excludeId));
-    const duplicate = findDuplicates(candidates, {
-      name: input.name,
-      spec: input.spec ?? '',
-      brandName: brandName ?? '',
-    });
-    const confirmedHit = gateDuplicate(duplicate, opts, DUPLICATE_MESSAGES.create);
+    // 品牌先锁：「读到启用 → 品牌被停用」的窗口由 FOR SHARE 关掉
+    await (input.brandId != null ? lockProductBrand(tx, input.brandId) : Promise.resolve(null));
 
     // 进货价收口只做一次：写库与价格历史吃同一个值——分开取会让历史行与档案分叉（价历史记的和落库的不一致）
     const purchase = purchasePriceInput(input.purchasePrice);
 
-    const created = await guardDb(
-      () =>
-        tx.product.create({
-          data: {
-            ...toProductData({
-              code: input.code,
-              name: input.name,
-              aliases: input.aliases,
-              spec: input.spec,
-              categoryId: input.categoryId ?? null,
-              brandId: input.brandId ?? null,
-              unitId: input.unitId,
-              salePrice: input.salePrice,
-              minStock: input.minStock ?? null,
-              maxStock: input.maxStock ?? null,
-              status: input.status,
-              remark: input.remark,
-            }),
-            ...purchase,
-            creatorId: input.creatorId,
-          },
-          select: { id: true, code: true, name: true },
-        }),
-      {
-        unique: { code: ERR.PRODUCT.CODE_EXISTS, message: `商品编码"${input.code}"已存在` },
-        ...PRODUCT_FK_GUARD,
-      },
-    );
+    const data = {
+      ...toProductData({
+        code: input.code,
+        name: input.name,
+        aliases: input.aliases,
+        spec: input.spec,
+        categoryId: input.categoryId ?? null,
+        brandId: input.brandId ?? null,
+        unitId: input.unitId,
+        salePrice: input.salePrice,
+        minStock: input.minStock ?? null,
+        maxStock: input.maxStock ?? null,
+        status: input.status,
+        remark: input.remark,
+      }),
+      ...purchase,
+      creatorId: input.creatorId,
+    };
+
+    let created: InsertProductResult;
+    try {
+      created = await guardDb(
+        () => tx.product.create({ data, select: { id: true, code: true, name: true } }),
+        { ...productUniqueGuard(input.code), ...PRODUCT_FK_GUARD },
+      );
+    } catch (e) {
+      // 撞唯一键后**不能在这里查库**（事务已 aborted → 25P02）：把键带出去，由调用方在事务回滚后补「已有的是哪条」
+      if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
+        throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, e.bizMessage, { dupKey: data.dupKey });
+      }
+      throw e;
+    }
 
     if (input.initialQty != null && dec(input.initialQty).gt(0)) {
       await this.inventory.initStock(tx, {
@@ -200,12 +197,11 @@ export class ProductInsertService {
       });
     }
 
-    // 价格历史首行（from = null 表建档；进货价无权限/未填不落行，与写库同源）
     await recordPriceHistory(tx, created.id, operator.username, [
       { target: 'sale', from: null, to: input.salePrice },
       { target: 'purchase', from: null, to: purchase.purchasePrice ?? null },
     ]);
 
-    return { ...created, brandName, duplicate, confirmedHit };
+    return created;
   }
 }

@@ -16,6 +16,8 @@ import type {
   BrandUsageQuery,
   BrandUsageResult,
 } from '@butler/api-contracts';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { DUP_SEPARATOR as DUP_SEP } from '../item/product-duplicate.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
@@ -439,11 +441,41 @@ export class MasterDataBrandService {
               '目标品牌已停用，请先启用后再合并',
             );
           }
+          // 唯一性预检（2026-11-02 硬约束）：商品键里含 brand_id，改挂后源品牌的商品会与目标品牌下的同键商品撞唯一索引。
+          // 半途撞索引只会让事务回滚、错误还说不清是哪几件，所以先整体查出来拒绝（停用商品同样占名）。
+          const collisions = await tx.$queryRaw<Array<{ code: string; name: string }>>(Prisma.sql`
+            SELECT s.code, s.name
+              FROM products s
+              JOIN products t
+                ON t.brand_id = ${target.id}
+               AND left(t.dup_key, length(t.dup_key) - length(${DUP_SEP} || t.brand_id::text))
+                 = left(s.dup_key, length(s.dup_key) - length(${DUP_SEP} || s.brand_id::text))
+             WHERE s.brand_id = ${source.id}
+             LIMIT 50
+          `);
+          if (collisions.length > 0) {
+            const samples = collisions
+              .slice(0, 3)
+              .map((c) => `${c.code} ${c.name}`)
+              .join('、');
+            throw new BizException(
+              ERR.PRODUCT.NAME_DUPLICATED,
+              `合并后会有 ${collisions.length} 个商品与目标品牌下的商品同名同规格（如 ${samples}），请先改名或删档再合并`,
+              { count: collisions.length, samples: collisions.slice(0, 3) },
+            );
+          }
           const moved = await tx.product.updateMany({
             where: { brandId: source.id },
             // 合并搬商品也涨 version：否则旧编辑表单保存会以自己的品牌/名字把这次迁移静默写回
             data: { brandId: target.id, version: { increment: 1 } },
           });
+          // 键随品牌改挂（dup_key 末段是 brand_id）：不重算则旧键仍指向源品牌，唯一索引从此对此批商品失效（探针 probe:dup-key 会因为键不一致报警）
+          await tx.$executeRaw(Prisma.sql`
+            UPDATE products
+               SET dup_key = left(dup_key, length(dup_key) - length(${DUP_SEP + String(source.id)}))
+                             || ${DUP_SEP + String(target.id)}
+             WHERE brand_id = ${target.id} AND dup_key LIKE ${'%' + DUP_SEP + String(source.id)}
+          `);
           const del = await tx.brand.deleteMany({
             where: { id: source.id, version: dto.sourceVersion },
           });

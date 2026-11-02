@@ -43,54 +43,23 @@ function close() {
   emit('close');
 }
 
-type ImportPayload = { parsed: ParsedRow[]; confirmed: boolean; rowNos?: number[] };
+type ImportPayload = { parsed: ParsedRow[] };
 
 const { mutate: importMutate, isPending: importing } = useMutation({
   mutationFn: (payload: ImportPayload) =>
-    productApi.productImport({ rows: toImportRows(payload.parsed), confirmed: payload.confirmed }),
-  onSuccess: (data, payload) => {
-    // 服务端返回的 row 是「本次提交体里的第几行」（从 1 起），不是工作簿行号。
-    // 确认重导只提交疑似重复的那几行（如原本第 3、7 行）→ 服务端会回 row=1、2，
-    // 直接拿去合并会覆盖掉原始第 1、2 行（本来成功的）。必须按提交顺序映射回原始行号。
-    const mapped = data.results.map((r, i) => ({ ...r, row: payload.rowNos?.[i] ?? r.row }));
-    const prev = payload.confirmed ? result.value : null;
-    if (!prev) {
-      result.value = {
-        results: mapped,
-        successCount: mapped.filter((r) => r.success).length,
-        failCount: mapped.filter((r) => !r.success).length,
-      };
-    } else {
-      const retried = new Set(mapped.map((r) => r.row));
-      const merged = [...prev.results.filter((r) => !retried.has(r.row)), ...mapped].sort(
-        (a, b) => a.row - b.row,
-      );
-      result.value = {
-        results: merged,
-        successCount: merged.filter((r) => r.success).length,
-        failCount: merged.filter((r) => !r.success).length,
-      };
-    }
-    // toast 用本轮的真实结果（合并后的总数会让「这次又失败 0 行」也显示成成功 N 行）
-    const nowFailed = mapped.filter((r) => !r.success).length;
-    toastSuccess(`导入完成：成功 ${mapped.length - nowFailed} 行，失败 ${nowFailed} 行`);
+    productApi.productImport({ rows: toImportRows(payload.parsed) }),
+  // 一次提交对应一次结果：没有「确认后重导」的第二轮（2026-11-02 唯一性改成数据库硬约束，重名的行直接判失败并在结果表说明）
+  onSuccess: (data) => {
+    const mapped = data.results.map((r) => ({ ...r }));
+    result.value = {
+      results: mapped,
+      successCount: mapped.filter((r) => r.success).length,
+      failCount: mapped.filter((r) => !r.success).length,
+    };
+    const failed = mapped.filter((r) => !r.success).length;
+    toastSuccess(`导入完成：成功 ${mapped.length - failed} 行，失败 ${failed} 行`);
   },
 });
-
-// 疑似重复的行（需求 3.1 是「强提示 + 人工确认放行」）：导入失败结果里若出现这些提示，
-// 给一个「确认后再导入」的出口——否则用户确认过的重名商品永远导不进来（2026-10-27）
-const DUP_MARKERS = ['高度疑似重复'];
-const dupFailedRows = computed(() => {
-  if (!result.value) return [];
-  return result.value.results.filter((r) => !r.success && DUP_MARKERS.some((m) => r.message.includes(m)));
-});
-
-function confirmAndReimport() {
-  const dupRowNos = new Set(dupFailedRows.value.map((r) => r.row));
-  const retry = (rows.value ?? []).filter((r) => dupRowNos.has(r.__row));
-  if (!retry.length) return;
-  importMutate({ parsed: retry, confirmed: true, rowNos: retry.map((r) => r.__row) });
-}
 
 const previewColumns: ProColumn[] = [
   { key: '__row', title: '行', width: 50, align: 'center' },
@@ -224,14 +193,6 @@ async function onFileChange(e: Event) {
         class="flex items-center justify-end gap-2"
       >
         <n-button
-          v-if="dupFailedRows.length > 0"
-          type="warning"
-          :loading="importing"
-          @click="confirmAndReimport"
-        >
-          确认这 {{ dupFailedRows.length }} 行不是重复，继续导入
-        </n-button>
-        <n-button
           type="primary"
           @click="close"
         >
@@ -249,7 +210,7 @@ async function onFileChange(e: Event) {
           type="primary"
           :disabled="!rows || rows.length === 0"
           :loading="importing"
-          @click="() => rows && importMutate({ parsed: rows, confirmed: false })"
+          @click="() => rows && importMutate({ parsed: rows })"
         >
           开始导入（{{ rows?.length ?? 0 }} 行）
         </n-button>

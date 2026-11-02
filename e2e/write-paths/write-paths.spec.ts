@@ -185,7 +185,6 @@ test.describe.serial('写路径业务契约', () => {
       brandId: null,
       unitId,
       salePrice: '10',
-      confirmed: true,
     });
     expect(dupProduct.code).toBe('PRODUCT_CODE_EXISTS');
 
@@ -300,16 +299,15 @@ test.describe.serial('写路径业务契约', () => {
     await expect(stockOf(page)).resolves.toBe('0.00'); // 期初库存仅新建有效
   });
 
-  // 编辑防重（3.1，2026-10-25）：身份键（名称/规格/品牌）变更才比对、排除自身、
-  // confirmed 逃生口。靶品名刻意不含锚点品名分词（搜索多关键词 AND——含 'e2e' 但
-  // 不含 '写路径锚点品'，双 token 不会命中），否则 stockOf 的 total===1 被污染。
-  // w2 本身即「身份键未变不触发」的阴性证明（同名编辑每轮直通）。
-  test('w2b 编辑防重：身份键变更触发 + 排除自身 + confirmed 逃生口', async ({ page }) => {
+  // 编辑唯一性（3.1，2026-11-02 改数据库硬约束）：把行改成与别人同「名称+规格+品牌」被唯一索引拒、
+  // 同名不同规格合法放行、排除自身（改成自己的键不冲突）。靶品名刻意不含锚点品名分词（搜索多关键词 AND——
+  // 含 'e2e' 但不含 '写路径锚点品'，双 token 不会命中），否则 stockOf 的 total===1 被污染。
+  test('w2b 编辑唯一性：撞同名同规格被拒 + 同名不同规格放行 + 排除自身', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
     const unitId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
-    // 撞名靶品 find-or-create（幂等锚点同款；confirmed 直建绕过防重链）
+    // 撞名靶品 find-or-create（幂等锚点同款）
     const DUP_NAME = 'e2e 编辑查重靶';
     const found = await api(page, productContracts.productList, { page: 1, pageSize: 5, keywords: DUP_NAME });
     expect(found.code).toBe('OK');
@@ -322,7 +320,7 @@ test.describe.serial('写路径业务契约', () => {
       if (!anchor()) {
         const created = await api(page, productContracts.productCreate, {
           code: 'WP-E2E-D2', name: DUP_NAME, aliases: [], brandId, spec: '500g', unitId,
-          salePrice: '9', confirmed: true,
+          salePrice: '9',
         });
         expect(created.code).toBe('OK');
         dupId = created.data.id;
@@ -330,9 +328,7 @@ test.describe.serial('写路径业务契约', () => {
       // 乐观锁令牌逐次跟随：每次成功写 version +1，复用同一个旧值会让第二次起全判
       // PRODUCT_VERSION_CONFLICT（被拦下的尝试不写库、不涨版本，重取无副作用）
       const patch = async (
-        body: Partial<Omit<ProductUpdateDto, 'id' | 'version' | 'unitId' | 'salePrice' | 'confirmed'>> & {
-          confirmed?: boolean;
-        },
+        body: Partial<Omit<ProductUpdateDto, 'id' | 'version' | 'unitId' | 'salePrice'>>,
       ) =>
         api(page, productContracts.productUpdate, {
           id: productId,
@@ -344,18 +340,18 @@ test.describe.serial('写路径业务契约', () => {
           salePrice: '12',
           ...body,
         });
-      // 改名+改规格撞靶品（名称+规格+品牌全同）→ 强疑似拦截
+      // 改名+改规格撞靶品（名称+规格+品牌全同）→ 唯一索引拒绝，并把占用者的编码带出来
       const hit = await patch({ name: DUP_NAME, spec: '500g' });
-      expect(hit.code).toBe('PRODUCT_DUPLICATE_SUSPECT');
-      expect(hit.message).toContain('高度疑似');
-      // confirmed=true 重发 → 放行
-      const ok = await patch({ name: DUP_NAME, spec: '500g', confirmed: true });
+      expect(hit.code).toBe('PRODUCT_NAME_DUPLICATED');
+      expect(hit.message).toContain('已存在同名同规格');
+      expect(hit.message).toContain('WP-E2E-D2');
+      // 同名不同规格是合法常态：换个规格就放行（不再有 interrupted 式确认弹窗）
+      const ok = await patch({ name: DUP_NAME, spec: '500g-2' });
       expect(ok.code).toBe('OK');
-      // 复原锚点品名（身份键变化、无碰撞 → 直接放行）
+      // 复原锚点品名（无碰撞 → 直接放行）
       const restore = await patch({ name: PRODUCT_NAME, spec: null });
       expect(restore.code).toBe('OK');
-      // 排除自身证明：锚点品名全库唯一，仅改规格（身份键变化）——若未排除自身，
-      // 自己会以「仅同名」弱疑似把自己拦下
+      // 排除自身：把规格改成没人和他撞的值——若把「自己」也算进冲突，这里会误报
       const specOnly = await patch({ name: PRODUCT_NAME, spec: '777g' });
       expect(specOnly.code).toBe('OK');
       const back = await patch({ name: PRODUCT_NAME, spec: null });

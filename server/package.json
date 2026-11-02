@@ -29,7 +29,9 @@
     "probe:search": "node --import tsx scripts/search-two-phase-probe.ts",
     "probe:import": "node --import tsx scripts/import-row-failure-probe.ts",
     "db:backfill:brand-token": "node --import tsx scripts/backfill-brand-search-token.ts",
-    "db:backfill:product-search": "node --import tsx scripts/backfill-product-search-text.ts"
+    "db:backfill:product-search": "node --import tsx scripts/backfill-product-search-text.ts",
+    "db:backfill:product-dup-key": "node --import tsx scripts/backfill-product-dup-key.ts",
+    "probe:dup-key": "node --import tsx scripts/dup-key-probe.ts"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",

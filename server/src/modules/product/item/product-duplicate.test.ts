@@ -1,16 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { dupKeyOf, findDuplicates, normalizeForDup } from './product-duplicate.js';
+import { dupKeyOf, normalizeForDup } from './product-duplicate.js';
 
-// 建档防重（REQUIREMENTS 3.1 / D5）：规范化与两级判定的唯一口径源——
-// duplicateCheck（读端点）与 Excel 导入防重索引都走这里，本文件锁死其行为。
-
-const op = (over: Partial<Parameters<typeof findDuplicates>[1]> = {}) => ({
-  name: '农心 辛拉面',
-  spec: '120g',
-  brandName: '农心',
-  ...over,
-});
+// 商品唯一性键（REQUIREMENTS 3.1 / D5）：normalizeForDup 与 dupKeyOf 是「同一个名称+规格+品牌」的唯一口径源——
+// products.dup_key 由它生成、唯一索引按它判重、回填脚本复算它；口径漂移（少剥一类不可见字符、换分隔符）会让约束静默失效，故在此锁死。
 
 describe('normalizeForDup', () => {
   it('全角转半角、去全部空白、统一小写', () => {
@@ -32,53 +25,30 @@ describe('normalizeForDup', () => {
 });
 
 describe('dupKeyOf', () => {
-  it('三键规范化拼接，全角/空白/大小写差异不产生新键', () => {
-    assert.equal(
-      dupKeyOf('农心 辛拉面', '120G', '农心'),
-      dupKeyOf('农心辛拉面', '120g', '农心'),
-    );
+  it('名称/规格 的空白、全角、大小写差异不产生新键', () => {
+    assert.equal(dupKeyOf('农心 辛拉面', '120G', 3), dupKeyOf('农心辛拉面', '120g', 3));
   });
 
-  it('空规格/空品牌与 null 等价', () => {
-    assert.equal(dupKeyOf('可乐', '', ''), dupKeyOf('可乐', null, null));
-  });
-});
-
-describe('findDuplicates', () => {
-  const candidates = [
-    { id: 1n, code: '1001', name: '农心辛拉面', spec: '120g', brandName: '农心' },
-    { id: 2n, code: '1002', name: '农心 辛拉面', spec: null, brandName: null },
-    { id: 3n, code: '1003', name: '康师傅红烧面', spec: '103g', brandName: '康师傅' },
-  ];
-
-  it('名称+规格+品牌全同（含全角/空白/大小写差异）→ strong', () => {
-    const r = findDuplicates(candidates, op());
-    assert.equal(r.level, 'strong');
-    assert.deepEqual(r.items.map((i) => i.code), ['1001']);
-    assert.equal(r.items[0].id, 1);
+  it('品牌按 id 参与：改名不影响键，换品牌才换键', () => {
+    assert.equal(dupKeyOf('农心辛拉面', '120g', 3), dupKeyOf('农心辛拉面', '120g', 3));
+    assert.notEqual(dupKeyOf('农心辛拉面', '120g', 3), dupKeyOf('农心辛拉面', '120g', 4));
+    assert.notEqual(dupKeyOf('农心辛拉面', '120g', 3), dupKeyOf('农心辛拉面', '120g', null));
   });
 
-  it('仅名称同 → weak（所有同名但非强匹配的候选都列示）', () => {
-    const r = findDuplicates(candidates, op({ spec: '500g', brandName: '' }));
-    assert.equal(r.level, 'weak');
-    assert.deepEqual(r.items.map((i) => i.code), ['1001', '1002']);
+  it('规格为空与 null 等价（都是空串段）', () => {
+    assert.equal(dupKeyOf('螺丝', '', null), dupKeyOf('螺丝', null, undefined));
   });
 
-  it('名称不同（其余同）→ none', () => {
-    const r = findDuplicates(candidates, op({ name: '不存在的面' }));
-    assert.equal(r.level, 'none');
-    assert.deepEqual(r.items, []);
+  it('分隔符是 \\u0001：名称/规格里带竖线也不会拼串歧义（"a|b"+"c" vs "a"+"b|c"）', () => {
+    assert.notEqual(dupKeyOf('a|b', 'c', null), dupKeyOf('a', 'b|c', null));
+    // \u0001 会被 stripInvisible 剥掉，所以用户输入里塞不进分隔符
+    assert.equal(dupKeyOf('a\u0001b', null, null), dupKeyOf('ab', null, null));
   });
 
-  it('strong 优先于 weak 同时存在时', () => {
-    const r = findDuplicates([...candidates, { id: 4n, code: '1004', name: '农心辛拉面', spec: '120G', brandName: '农心' }], op());
-    assert.equal(r.level, 'strong');
-    assert.deepEqual(r.items.map((i) => i.code), ['1001', '1004']);
-  });
-
-  it('不可见字符不产生新键：存量脏候选 / 脏输入 照判 strong（兜老数据，免迁移）', () => {
-    const dirty = [{ id: 5n, code: '1005', name: '农心\u200B辛拉面', spec: '120g', brandName: '农心' }];
-    assert.equal(findDuplicates(dirty, op()).level, 'strong');
-    assert.equal(findDuplicates(candidates, op({ name: '农心\u200B辛拉面' })).level, 'strong');
+  it('键里只有品牌 id：品牌改名不换键（改名不需要全表重算）', () => {
+    // 名称里刻意不含品牌字样，才能证明键里确实没有品牌名
+    const key = dupKeyOf('辛拉面', '120g', 3);
+    assert.equal(key.endsWith('3'), true);
+    assert.equal(key.includes('农心'), false);
   });
 });

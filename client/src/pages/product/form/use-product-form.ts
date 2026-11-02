@@ -25,11 +25,16 @@ export interface ProductFormValues {
   remark: string;
 }
 
-type DuplicateError = {
+/** 撞唯一键的错误体：details 指出占用这个「名称+规格+品牌」的是哪一条（服务端 dupConflictError 下发） */
+type DuplicateConflict = {
   code?: string;
   details?: {
-    level: 'strong' | 'weak';
-    items: Array<{ id: number; code: string; name: string; spec: string | null; brandName: string | null }>;
+    id: number;
+    code: string;
+    name: string;
+    spec: string | null;
+    brandName: string | null;
+    status: string;
   };
 };
 
@@ -52,11 +57,12 @@ const emptyForm = (): ProductFormValues => ({
 
 /**
  * 商品表单逻辑（新建 / 编辑 / 复制三态）：装载（复制带值但编码留空、编辑拉详情）、
- * 校验规则、防重确认（PRODUCT_DUPLICATE_SUSPECT → 确认后带 confirmed 重发）、
+ * 校验规则、唯一性冲突引导（PRODUCT_NAME_DUPLICATED → 提示哪条已占用 + 一键去编辑它）、
  * 提交与"保存并新增"。品牌/单位 id 由 creatable-select 直接给出（含随手新建）。
  */
 export function useProductForm(opts: { onSavedToList: () => void }) {
   const route = useRoute();
+  const router = useRouter();
   const queryClient = useQueryClient();
 
   /** 编辑态 id（ref：tabKey 单实例下路由参数变化重装载，2026-10-09）；null = 新建 / 复制 */
@@ -215,11 +221,10 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     };
   }
 
-  function createPayload(values: ProductFormValues, confirmed: boolean) {
+  function createPayload(values: ProductFormValues) {
     return {
       ...buildBase(values),
       initialQty: values.initialQty || undefined,
-      confirmed,
     };
   }
 
@@ -227,19 +232,18 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
    * 编辑态提交体：id 与 version 令牌同源（2026-10-31 乐观锁，与品牌/单位/分类同口径）。
    * 令牌由 loadFor 装载详情时取走；submit 开头已保证存在，防重弹窗也只能从 submit 进入。
    */
-  function editPayload(values: ProductFormValues, confirmed: boolean) {
+  function editPayload(values: ProductFormValues) {
     return {
       id: editingId.value!,
       version: editingVersion.value!,
       ...buildBase(values),
-      confirmed,
     };
   }
 
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     mutationFn: async (values: ProductFormValues) => {
-      if (editingId.value == null) return productApi.productCreate(createPayload(values, false));
-      const saved = await productApi.productUpdate(editPayload(values, false));
+      if (editingId.value == null) return productApi.productCreate(createPayload(values));
+      const saved = await productApi.productUpdate(editPayload(values));
       // 令牌回填：保存成功即换来新版本，同一页面连按保存才不会把第二次判成"他人已修改"
       editingVersion.value = saved.version;
       return saved;
@@ -260,52 +264,32 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     }
   }
 
-  /** 防重确认弹窗：确认后带 confirmed 重发（新建/编辑共用，2026-10-25 编辑接入） */
-  function confirmDuplicate(err: DuplicateError, values: ProductFormValues, mode: 'save' | 'saveAndNew') {
-    const details = err.details!;
-    const editId = editingId.value;
-    // content 必须返回 VNode——返回字符串会被 naive 当纯文本渲染，HTML 标签原样显示
+  /**
+   * 唯一性冲突引导（2026-11-02 改硬约束后）：同一「名称+规格+品牌」只能有一条档案，撞了不再给「确认后照样新建」的放行键，
+   * 默认动作改成「去编辑已有那条」——误点成本从「多一行库存」降到「多看一眼」。
+   */
+  function showDupConflict(err: DuplicateConflict) {
+    const d = err.details;
+    if (!d) {
+      toastWarning('已存在同名同规格的商品，请改规格或品牌以区分');
+      return;
+    }
+    const label = [d.name, d.spec, d.brandName].filter(Boolean).join(' / ');
     dialog.warning({
-      title: details.level === 'strong' ? '高度疑似重复商品' : '发现同名商品',
-      style: { width: '520px' },
-      content: () =>
-        h('div', { style: 'display:flex;flex-direction:column;gap:8px' }, [
-          h(
-            'p',
-            { style: 'margin:0' },
-            details.level === 'strong'
-              ? editId != null
-                ? '已有商品的 名称+规格+品牌 完全相同，请确认是否仍要这样保存：'
-                : '已有商品的 名称+规格+品牌 完全相同，请确认是否重复建档：'
-              : '已有同名商品（规格/品牌不同），同名不同规格属合法情况，仅提醒确认：',
-          ),
-          h(
-            'ul',
-            { style: 'margin:0;padding-left:20px' },
-            details.items.map((it) =>
-              h(
-                'li',
-                `${it.code} · ${it.name}${it.spec ? ` · ${it.spec}` : ''}${it.brandName ? ` · ${it.brandName}` : ''}`,
-              ),
-            ),
-          ),
-        ]),
-      positiveText: editId != null ? '仍要这样保存' : '确认是新商品，仍要保存',
-      negativeText: '返回检查',
-      onPositiveClick: async () => {
-        if (editId != null) {
-          const saved = await productApi.productUpdate(editPayload(values, true));
-          editingVersion.value = saved.version; // 同 mutationFn：放行成功后令牌跟随
-        } else {
-          await productApi.productCreate(createPayload(values, true));
-        }
-        await afterSaved(mode);
+      title: '已存在同名同规格的商品',
+      content: d.status === 'disabled'
+        ? `编码 ${d.code}「${label}」已存在，但它已被停用（停用商品同样占名）。请先去启用它，或改名以区分。`
+        : `编码 ${d.code}「${label}」已经占用了这个名称+规格+品牌。如果是同一件货，直接去编辑它。`,
+      positiveText: '去编辑已有商品',
+      negativeText: '改规格/品牌',
+      onPositiveClick: () => {
+        void router.push(`/product/edit/${d.id}`);
       },
     });
   }
 
   /**
-   * 提交：校验 → 保存（防重拦截时弹确认后重发）。
+   * 提交：校验 → 保存（撞唯一键时引导去编辑已有商品）。
    * mode = 'save'（跳回列表）| 'saveAndNew'（重置表单继续录入，仅新建态）。
    */
   async function submit(mode: 'save' | 'saveAndNew') {
@@ -327,12 +311,12 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     try {
       await saveAsync(values);
     } catch (err) {
-      const e = err as DuplicateError;
-      // 新建/编辑共用：防重拦截弹确认，确认后带 confirmed 重发（编辑仅身份键变更时会被拦）
-      if (e?.code === ERR.PRODUCT.DUPLICATE_SUSPECT && e.details) {
-        confirmDuplicate(e, values, mode);
+      const e = err as DuplicateConflict;
+      // 唯一键冲突：弹「去编辑已有商品」引导（其余错误已由拦截器 toast）
+      if (e?.code === ERR.PRODUCT.NAME_DUPLICATED) {
+        showDupConflict(e);
       }
-      return; // 其余错误已由拦截器 toast
+      return;
     }
     await afterSaved(mode);
   }
