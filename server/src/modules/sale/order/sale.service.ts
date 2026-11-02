@@ -122,10 +122,7 @@ export class SaleService {
       if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可编辑');
       }
-      // 乐观锁 = version CAS（2026-10-21 审计收口）：令牌是单调自增的整型，不是秒级时间戳。
-      // 旧实现比 updatedAt 的秒级渲染串——同秒两次编辑互相看不见（真库实测两次都"成功"）。
-      // 行锁带来串行化，这里先比一次给出精确文案；下面的写入仍带 version 谓词做最后兜底
-      //（并发者可能在本事务完成前提交，check-then-act 不能作为正确性保证，铁律 13）。
+      // 乐观锁 = version CAS：令牌是单调自增整型，不是秒级时间戳（旧实现比 updatedAt 的秒级渲染串，同秒两次编辑互相看不见，真库实测两次都「成功」）；行锁已串行化本路径，这里先比一次给出精确文案，下面写入仍带 version 谓词兜底（check-then-act 不能当正确性保证，铁律 13）
       if (locked.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
@@ -150,8 +147,7 @@ export class SaleService {
       reversedCount = items.length;
 
       await tx.salesOrderItem.deleteMany({ where: { salesOrderId: BigInt(dto.id) } });
-      // 写入仍带 version 谓词（CAS）+ 自增：谓词不命中 = 并发者已改过 → P2025 → guardDb 翻译。
-      // 行锁已串行化本路径，此处是纵深防御，不是唯一防线。
+      // 写入仍带 version 谓词（CAS）+ 自增：谓词不命中 = 并发者已改过 → P2025 → guardDb 翻译；行锁已串行化本路径，此处是纵深防御，不是唯一防线
       await guardDb(
         () =>
           tx.salesOrder.update({
@@ -202,9 +198,7 @@ export class SaleService {
       if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该销售单已作废');
       }
-      // 作废是按原明细全量 reverse 回增——已被退货单回增过的部分会二次回增（账实
-      // 漂移），且留下有效退货单引用已作废原单的悬空引用。与"退货挂作废原单硬拦"
-      // 对称：先作废退货单（管理员可作废，留痕），冲正链才闭合（2026-10-13）
+      // 作废按原明细全量 reverse 回增——已被退货单回增过的部分会二次回增（账实漂移），且留下有效退货单引用已作废原单的悬空引用；与「退货挂作废原单硬拦」对称：先作废退货单（管理员可作废、留痕），冲正链才闭合
       const linkedReturns = await tx.saleReturnOrder.findMany({
         where: { salesOrderId: BigInt(dto.id), status: 'completed' },
         select: { returnNo: true },
@@ -234,9 +228,7 @@ export class SaleService {
           remark: '销售单作废回滚',
         });
       }
-      // 作废也推进 version（2026-10-21 审计补口，与 purchase/return/payment 同口径）：
-      // 本路径有 FOR UPDATE 串行化，但 version 是跨路径的统一并发令牌——开票标记、
-      // 编辑都持它做 CAS，作废若不推进，其他路径的令牌就会在"单据已被作废"之后仍然有效。
+      // 作废也推进 version（与 purchase/return/payment 同口径）：本路径有 FOR UPDATE 串行化，但 version 是跨路径的统一并发令牌——开票标记、编辑都持它做 CAS，作废若不推进，其他路径的令牌会在「单据已被作废」之后仍然有效
       await guardDb(
         () =>
           tx.salesOrder.update({
@@ -270,10 +262,7 @@ export class SaleService {
 
   // ---------------- 开票补录 / 打印回写（C8） ----------------
 
-  /** 开票标记（2026-10-08 标记终版）：一个布尔位即全部——点即生效，无弹窗无确认
-   *  （布尔位不值得对话框）。内部存储复用 invoice_type（none ↔ general，零迁移，
-   *  历史有号单天然已开）；号码/日期不再维护（老数据 DB 封存）；不动单据其余内容、
-   *  不冲正不重出（与金额链完全解耦）；乐观锁与编辑同款（B3） */
+  // 开票标记：一个布尔位即全部——点即生效，无弹窗无确认（布尔位不值得对话框）；内部存储复用 invoice_type（none ↔ general，零迁移，历史有号单天然已开），号码/日期不再维护（老数据 DB 封存）；不动单据其余内容、不冲正不重出（与金额链完全解耦）；乐观锁与编辑同款（B3）
   async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockOrder(tx, dto.id);
@@ -313,10 +302,7 @@ export class SaleService {
     return this.querySvc.detail(dto.id);
   }
 
-  /** 标记已打印（2026-10-07）：打印动作回写（C-Lodop 成功与降级开打印页均记——浏览器打印
-   *  无回执，按意图口径）；幂等（重复标记恒 true，不再记操作日志）；作废单不可标记。
-   *  单布尔位无并发危害（check-then-act 窗口内最坏情况 = 已作废单被标 true，展示位失真
-   *  无业务后果），不引事务锁 */
+  // 标记已打印：打印动作回写（C-Lodop 成功与降级开打印页均记——浏览器打印无回执，按意图口径）；幂等（重复标记恒 true，不再记操作日志）；作废单不可标记；单布尔位无并发危害（check-then-act 窗口内最坏 = 已作废单被标 true，展示位失真无业务后果），不引事务锁
   async markPrinted(id: number) {
     const row = await this.prisma.salesOrder.findUnique({
       where: { id: BigInt(id) },
@@ -337,8 +323,7 @@ export class SaleService {
 
   // ---------------- 私有 ----------------
 
-  /** 客户引用校验（开单/编辑，2026-09-24）：不存在直接 409；停用仅拦"新引用/换绑"——
-   *  retained = 沿用原单客户放行（编辑挂停用客户的历史单不被拦，历史引用不受影响，与品牌同构） */
+  // 客户引用校验（开单/编辑）：不存在直接 409；停用仅拦「新引用/换绑」——retained = 沿用原单客户放行（编辑挂停用客户的历史单不被拦，历史引用不受影响，与品牌同构）
   private async assertCustomerUsable(customerId: number, retained = false): Promise<void> {
     const c = await this.prisma.customer.findUnique({
       where: { id: BigInt(customerId) },
@@ -386,10 +371,7 @@ export class SaleService {
     };
   }
 
-  /** 折算行金额与税额（money.md：行金额唯一取整点；税额 = round2(金额 × 税率/100)，
-   *  计算收口服务端算落库，前端只传税率）。qty/unitPrice 为契约 canonical 文本，出口
-   *  SaleOutboundLine 金额字段均为 canonical 文本。自定义行（productId 空）：非库存
-   *  商品——名称必填（服务端校验），不出库不扣库存不记成本，名称/单位快照落库 */
+  // 折算行金额与税额（money.md：行金额唯一取整点；税额 = round2(金额 × 税率/100)，服务端算落库、前端只传税率）；qty/unitPrice 是契约 canonical 文本，出口 SaleOutboundLine 金额字段均为 canonical 文本；自定义行（productId 空）是非库存商品——名称必填（服务端校验），不出库、不扣库存、不记成本，名称/单位快照落库
   private async buildLines(
     items: Array<{
       productId: number | null;
@@ -448,8 +430,7 @@ export class SaleService {
       }
       const p = byId.get(i.productId);
       if (!p) throw new BizException(ERR.PRODUCT.NOT_FOUND, `商品 ${i.productId} 不存在`);
-      // 商品身份快照（2026-10-06 定稿：名称+规格=完整商品）——行创建时点定格，档案后改
-      // 不影响历史单；改单重建行时随 list_price 同步刷新
+      // 商品身份快照（名称 + 规格 = 完整商品）：行创建时点定格，档案后改不影响历史单；改单重建行时随 list_price 同步刷新
       return {
         productId: i.productId,
         productName: p.name,
@@ -457,8 +438,7 @@ export class SaleService {
         spec: p.spec,
         brandName: p.brand?.name ?? null,
         productCode: p.code,
-        // 行级搜索快照（2026-10-08）：当时的 名/码/规格/品牌/别名/单位 + 首字母，与身份
-        // 快照同点定格（冻结派生，档案后改不回填）；改单重建行时同步刷新
+        // 行级搜索快照：当时的 名/码/规格/品牌/别名/单位 + 首字母，与身份快照同点定格（冻结派生，档案后改不回填）；改单重建行时同步刷新
         searchText: buildItemSearchText({
           name: p.name,
           code: p.code,

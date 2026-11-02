@@ -140,8 +140,7 @@ export class UserService {
     if (BigInt(operator.sub) === BigInt(id)) {
       throw new BizException(ERR.SYSTEM.CANNOT_DISABLE_SELF, '不能停用自己的账号');
     }
-    // 条件更新（B7）：以读到的当前 status 作为 where 条件。
-    // 并发翻转的双方读到同一初值会写入同一结果，幂等安全，无需锁。
+    // 条件更新（B7）：以读到的当前 status 作为 where 条件——并发翻转的双方读到同一初值会写入同一结果，幂等安全，无需锁
     const current = await this.prisma.user.findUnique({
       where: { id: BigInt(id) },
       select: { status: true, username: true, name: true },

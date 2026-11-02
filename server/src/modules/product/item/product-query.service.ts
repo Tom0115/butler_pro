@@ -112,8 +112,7 @@ export class ProductQueryService {
     return conditions;
   }
 
-  // 回退阶段（原口径）：逐词 search_text LIKE / 品牌命中，词内符号已被分词吃掉，
-  // 一个 `k-1` 会变成 k 与 1 各自去命中——宽松但召回高，只在精确阶段零命中时才用。
+  // 回退阶段（原口径）：逐词 search_text LIKE / 品牌命中，词内符号已被分词吃掉，一个 k-1 会变成 k 与 1 各自去命中——宽松但召回高，只在精确阶段零命中时才用
   private buildKeywordsWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
     categoryIds: bigint[] | undefined,
@@ -127,8 +126,7 @@ export class ProductQueryService {
     return Prisma.join(conditions, ' AND ');
   }
 
-  // 精确阶段（2026-11-01）：按用户输入的"段"匹配，段内不拆——`k-1` 只认 `%k-1%` / `%k1%`，
-  // 不会退化成 k 与 1 的 AND。品牌同样按这两种形态在 search_token 上命中。
+  // 精确阶段：按用户输入的「段」匹配、段内不拆——k-1 只认 %k-1% 或 %k1%，不会退化成 k 与 1 的 AND；品牌同样按这两种形态在 search_token 上命中
   private buildPreciseWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
     categoryIds: bigint[] | undefined,
@@ -145,13 +143,7 @@ export class ProductQueryService {
     return Prisma.join(conditions, ' AND ');
   }
 
-  /**
-   * 关键词搜索（5.4）：多词 AND 全命中后按词级相关性排序——
-   * 名称精确 > 名称前缀 > 首词位置（名称+规格） > 命中次数 > 名称/id（构造见
-   * product-search-rank.ts，口径依据与边界在其头注释）。排序口径为原始输入
-   * trim 后与 name 比较；LIKE 模式对 % _ \ 转义（5.4），分词路径的词已经
-   * normalize 只剩字母数字与 CJK，无通配符风险。
-   */
+  // 关键词搜索（5.4）：多词 AND 全命中后按词级相关性排序——名称精确 > 名称前缀 > 首词位置（名称+规格）> 命中次数 > 名称/id（构造见 product-search-rank.ts，口径依据与边界在其头注释）；排序口径为原始输入 trim 后与 name 比较，LIKE 模式对 % _ 反斜杠转义（5.4），分词路径的词已 normalize 只剩字母数字与 CJK，无通配符风险
   private async searchWithOrder(
     query: ProductListQuery & { keywords: string },
     categoryIds: bigint[] | undefined,
@@ -179,8 +171,7 @@ export class ProductQueryService {
         canSeeCost,
       );
       if (precise.total > 0) return precise;
-      // 分词后为空（纯符号输入）：回退阶段没有词可匹配，放行等于"不过滤"、把全表带回来；
-      // 精确阶段已按原样找过（`%` 就找含 `%` 的行），没有就应当是没有（2026-11-01）。
+      // 分词后为空（纯符号输入）：回退阶段没有词可匹配，放行等于「不过滤」、把全表带回来；精确阶段已按原样找过（输入 % 就找含 % 的行），没有就应当是没有
       if (words.length === 0) return precise;
     }
 
@@ -260,11 +251,7 @@ export class ProductQueryService {
     return toProductDto(row, canSeeCost);
   }
 
-  /**
-   * 价格变动历史（详情抽屉时间线）：倒序取最近 100 条；进货价行仅 product.cost
-   * 可见（铁律 12，与列表列显隐同规则）。Decimal → canonical 文本、时间格式化
-   * 字符串（铁律 11）均在服务端完成，前端纯展示。
-   */
+  // 价格变动历史（详情抽屉时间线）：倒序取最近 100 条；进货价行仅 product.cost 可见（铁律 12，与列表列显隐同规则）；Decimal → canonical 文本、时间格式化字符串（铁律 11）均在服务端完成，前端纯展示
   async priceHistory(id: number, operator: JwtUserPayload) {
     const canSeeCost = hasPermission(operator, 'product.cost');
     const rows = await this.prisma.productPriceHistory.findMany({
@@ -284,11 +271,7 @@ export class ProductQueryService {
     };
   }
 
-  /**
-   * 近 30 天成交统计（成交偏差分析，价格闭环第 3 层）：数量加权折后均价 vs 零售价。
-   * 口径与加权依据见 product-sale-avg.ts 头注释；聚合走 Prisma aggregate（仅 completed、
-   * sale_date 窗口），计算收口纯函数。售价口径统计，非成本（不涉 product.cost 过滤）。
-   */
+  // 近 30 天成交统计（成交偏差分析，价格闭环第 3 层）：数量加权折后均价 vs 零售价；口径与加权依据见 product-sale-avg.ts 头注释，聚合走 Prisma aggregate（仅 completed、sale_date 窗口）、计算收口纯函数；售价口径统计，非成本（不涉 product.cost 过滤）
   async saleAvg(id: number) {
     const product = await this.prisma.product.findUnique({
       where: { id: BigInt(id) },

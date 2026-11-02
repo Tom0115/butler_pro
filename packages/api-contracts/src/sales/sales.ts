@@ -189,10 +189,7 @@ export const SalesCreateSchema = z.object({
 
 export type SalesCreateDto = z.infer<typeof SalesCreateSchema>;
 
-// ---------------- 挂单（2026-10-16）：未提交开单现场的共享暂存 ----------------
-// 挂单是购物车不是单据：无单号、不占库存、不记应收，独立于 sales_orders 两态模型。
-// 共享池 sale.pos 全员可见（老板挂、员工取），上限 20 张服务端拒挂；取回提交那一刻
-// 才走创建流程出库记账。快照含档案价（listPrice 折扣基准）等行展示字段。
+// 挂单：未提交开单现场的共享暂存——是购物车不是单据，无单号、不占库存、不记应收，独立于 sales_orders 两态模型；共享池 sale.pos 全员可见（老板挂、员工取），上限 20 张服务端拒挂，取回提交那一刻才走创建流程出库记账；快照含档案价（listPrice 折扣基准）等行展示字段
 
 export const SaleHoldItemSchema = z.object({
   productId: nullableIdField().default(null),
@@ -247,8 +244,7 @@ export type SaleHoldRowDto = z.infer<typeof SaleHoldRowSchema>;
 export const SaleHoldIdSchema = z.object({ id: idField() });
 export type SaleHoldIdDto = z.infer<typeof SaleHoldIdSchema>;
 
-/** 编辑：completed 自动冲正重出。乐观锁 = version CAS（B3）。
- *  文本字段 .optional() = 差量语义（坑 109）：undefined = 不改动、显式 null = 清空。 */
+// 编辑：completed 自动冲正重出，乐观锁 = version CAS（B3）；文本字段 .optional() 是差量语义（坑 109）：undefined = 不改动、显式 null = 清空
 export const SalesUpdateSchema = z.object({
   id: idField(),
   customerId: nullableIdField().default(null),
@@ -273,8 +269,7 @@ export const SalesCancelSchema = z.object({
 });
 export type SalesCancelDto = z.infer<typeof SalesCancelSchema>;
 
-// 开票标记（C8 开票参考）：一个布尔位即全部——true 已开票 / false 未开票。
-// 轻量专径不动单据其余字段（与金额链解耦，改单不冲正不重出）
+// 开票标记（C8 开票参考）：一个布尔位即全部——true 已开票 / false 未开票；轻量专径不动单据其余字段，与金额链解耦（改单不冲正、不重出）
 export const SalesInvoiceUpdateSchema = z.object({
   id: idField(),
   invoiced: z.boolean(),
@@ -287,9 +282,7 @@ export type SalesIdDto = z.infer<typeof SalesIdSchema>;
 
 // ---------------- 最近成交价参考（开单单价格下拉，3.2，2026-09-24） ----------------
 
-// 口径：仅 completed 单（cancelled 交易未发生不参与；两态化后无草稿态）；取"该客户×该商品"
-// 最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 为折后成交价（实付口径）。
-// 散客（customerId 空）前端不查；批量 ≤ 50 品一次拉齐开单页全部行
+// 口径：仅 completed 单（cancelled 交易未发生不参与；两态化后无草稿态），取「该客户×该商品」最近一行明细（明细行倒序，同单多行取最后一行）；unit_price 是折后成交价（实付口径）；散客（customerId 空）前端不查；批量 ≤ 50 品、一次拉齐开单页全部行
 export const SaleLastPriceQuerySchema = z.object({
   customerId: idField(),
   productIds: z
@@ -339,8 +332,7 @@ export const salesContracts = {
   saleHoldList: defineEndpoint('POST', '/sale/hold/list', {
     response: z.object({ list: z.array(SaleHoldRowSchema) }),
   }),
-  /** 取单 = 原子消费：删除并返回快照（2026-10-16 定稿取单即消费，badge 立减）；
-   *  并发取单先到先得，后者报 ORDER_HOLD_GONE */
+  // 取单 = 原子消费：删除并返回快照（取单即消费，badge 立减）；并发取单先到先得，后者报 ORDER_HOLD_GONE
   saleHoldTake: defineEndpoint('POST', '/sale/hold/take', {
     body: SaleHoldIdSchema,
     response: SaleHoldDetailSchema,

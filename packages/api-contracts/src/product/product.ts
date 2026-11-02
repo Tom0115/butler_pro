@@ -137,29 +137,16 @@ export const AUTO_CODE_PREFIX = 'P';
 export const AUTO_CODE_RESERVED_PATTERN = /^P\d+$/i;
 export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯数字是系统自动编码，请换一个`;
 
-// 商品编码（2026-10-31 "留空即自动"，REQUIREMENTS 5.4）：新建时留空 = 服务端分配
-// `P` + 顺序号（P1001、P10000…）；填写则仍是任意字符组合，唯一性由 code 唯一索引 +
-// guardDb 兜底。空串按"未填"处理——表单清空输入框就是留空的自然表达，不该报
-// "请输入商品编码"。编辑仍必填：改档不许把编码丢空。
+// 商品编码「留空即自动」（REQUIREMENTS 5.4）：新建时留空 = 服务端分配 P + 顺序号（P1001、P10000…），空串按「未填」处理（表单清空输入框就是留空的自然表达，不该报「请输入商品编码」）；填写则仍是任意字符组合，唯一性由 code 唯一索引 + guardDb 兜底；编辑仍必填——改档不许把编码丢空
 
-// 编码输入归一（2026-11-01 严格归一化）：编码是**身份**，只做两类"不携带信息差异"的等价变换，
-// 其余一律拒（交给 codeIssue），不做"猜用户想要什么"：
-//   ① 空白形态统一——`\t \n \r \v \f` 与全角空格 U+3000 → 半角空格。必须先替换再剥不可见，
-//      否则制表会被 stripInvisible 删掉，`A\tB` 静默粘成 `AB`（坑 145 同源）。
-//   ② 全角段转半角——U+FF01–U+FF5E 整段（`Ａ`→`A`、`－`→`-`、`（`→`(`）：编码的规范形式是
-//      ASCII，`Ａ－１` 与 `A-1` 必须是同一个码；只转字母数字会留下"字母转了、标点没转"的分裂。
-// 再做 NFC、剥不可见、两端 trim。内部空白**保留**，留给字符集白名单拒（文案才说得出"不能含空格"）。
-// 于是 `Ｐ1001` 到这里已是 `P1001`，随后由保留段规则拒（不是被静默当成系统号建出来）。
-// 口径（编码=身份、白名单拒收；搜索=词袋、符号当分隔）见 docs/conventions/text.md。
+// 编码输入归一（严格归一化）：编码是身份，只做两类「不携带信息差异」的等价变换、其余一律拒（交给 codeIssue），不做「猜用户想要什么」——① 空白形态统一：制表/换行/垂直制表/换页与全角空格 U+3000 → 半角空格，必须先替换再剥不可见，否则制表会被 stripInvisible 删掉、A 与 B 静默粘成一个词（坑 145 同源）；② 全角段 U+FF01–U+FF5E 转半角（Ａ→A、－→-、（）——编码的规范形式是 ASCII，Ａ－１ 与 A-1 必须是同一个码，只转字母数字会留下「字母转了、标点没转」的分裂；再做 NFC、剥不可见、两端 trim，内部空白保留、留给字符集白名单拒（文案才说得出「不能含空格」）；于是全角 Ｐ1001 到这里已是 P1001，随后被保留段规则拒（不是被静默当成系统号建出来）；口径见 docs/conventions/text.md
 const CODE_WHITESPACE_RE = /[\t\n\r\v\f\u3000]/g;
 
 export function normalizeCodeInput(raw: string): string {
   return foldFullwidth(stripInvisible(raw.normalize('NFC').replace(CODE_WHITESPACE_RE, ' '))).trim();
 }
 
-// 编码形态判定（2026-11-01）：三条规则按"用户最容易改"的顺序只报第一条。
-// 表单 refine 与导入行内校验共用这一份，避免两边口径/文案漂移（导入要逐行失败，
-// 整批拒会让一行坏码毁掉整个导入文件）。
+// 编码形态判定：三条规则按「用户最容易改」的顺序只报第一条；表单 refine 与导入行内校验共用这一份，避免两边口径/文案漂移（导入要逐行失败，整批拒会让一行坏码毁掉整个导入文件）
 export const CODE_SPACE_MESSAGE = '不能包含空格';
 export const CODE_NEEDS_CHAR_MESSAGE = '至少要有一个字母、数字或汉字';
 
@@ -175,9 +162,7 @@ export function isReservedAutoCode(raw: string): boolean {
   return AUTO_CODE_RESERVED_PATTERN.test(normalizeCodeInput(raw));
 }
 
-// 编码文本基座：归一 + 长度 + 形态判定（禁空白 / 字符集 / 至少一个字母数字汉字）；
-// "新建可省 / 编辑必填"在其上分叉。空串在这里放过——空语义由上层判（新建=自动分配、
-// 编辑=必填），否则"请输入商品编码"会被"至少要有一个字符"顶掉。
+// 编码文本基座：归一 + 长度 + 形态判定（禁空白 / 字符集 / 至少一个字母数字汉字）；「新建可省 / 编辑必填」在其上分叉——空串在这里放过，空语义由上层判（新建=自动分配、编辑=必填），否则「请输入商品编码」会被「至少要有一个字符」顶掉
 const codeText = z
   .string()
   .transform(normalizeCodeInput)
@@ -196,10 +181,7 @@ const requiredCodeField = codeText
   .pipe(z.string().min(1, '请输入商品编码'))
   .refine((s) => !isReservedAutoCode(s), AUTO_CODE_RESERVED_MESSAGE);
 
-// 编辑编码（2026-11-01）：必填 + 字符集 + 长度，但**不拦保留段**——自动分配的商品其编码
-// 正是 P+数字，编辑回传原码就会被上面的保留段 refine 误杀，导致自动码商品完全无法编辑。
-// 编辑路径的正确语义是「不得把编码改成一个新的保留段值」，由服务层比对 before.code 后判
-// （product.service.ts update()）；契约层只管形态（必填/字符集/长度）。
+// 编辑编码：必填 + 字符集 + 长度，但不拦保留段——自动分配的商品其编码正是 P+数字，编辑回传原码会被上面的保留段 refine 误杀、导致自动码商品完全无法编辑；编辑路径的正确语义是「不得把编码改成一个新的保留段值」，由服务层比对 before.code 后判（product.service.ts update()），契约层只管形态
 const requiredCodeFieldEdit = codeText.pipe(z.string().min(1, '请输入商品编码'));
 
 const optionalCodeField = codeText
@@ -231,8 +213,7 @@ const ProductSaveBaseSchema = z.object({
   initialQty: moneySchema('期初库存须为数字').optional(),
 });
 
-// min<=max 比较走 Decimal（与改价正数判定同口径，禁浮点）；catch 兜底保全函数——
-// 前道字段校验已失败的输入不构成可判大小的金额对，按不满足处理（坑 104）
+// min<=max 比较走 Decimal（与改价正数判定同口径，禁浮点）；catch 兜底保全函数——前道字段校验已失败的输入不构成可判大小的金额对，按不满足处理（坑 104）
 const minMaxRefine = (v: { minStock?: string | null; maxStock?: string | null }) => {
   if (v.minStock == null || v.maxStock == null) return true;
   try {
@@ -246,11 +227,7 @@ const MIN_MAX_MESSAGE = { message: '库存下限不能大于上限', path: ['max
 
 export type ProductSaveDto = z.infer<typeof ProductSaveBaseSchema>;
 
-/** 编辑 = 差量语义（2026-10-24 契约收敛）：必填五件（code/name/unitId/salePrice/id）外，
- *  其余字段 **undefined = 不改动、显式 null/[] = 清空**——与 categoryId/purchasePrice 的
- *  既有语义统一（此前 brandId/spec/status/remark/minStock/maxStock/aliases 是
- *  default(null/[])「不传=清空」，差量调用漏传即静默丢数据，write-paths w2 实证）。
- *  前端表单是全量提交（空值显式传 null），行为不变。 */
+// 编辑 = 差量语义（契约收敛）：必填五件（code/name/unitId/salePrice/id）外，其余字段 undefined = 不改动、显式 null/[] = 清空——与 categoryId/purchasePrice 的既有语义统一（此前 brandId/spec/status/remark/minStock/maxStock/aliases 是 default(null/[]) 的「不传=清空」，差量调用漏传即静默丢数据，write-paths w2 实证）；前端表单是全量提交（空值显式传 null），行为不变
 export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
   initialQty: true,
   aliases: true,
@@ -263,12 +240,9 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
 })
   .extend({
     id: idField(),
-    /** 编辑编码必填（字符集/长度同上），但不拦保留段——自动分配的商品编码就是 P+数字，
-     *  回传原码必须放行；「改成新的保留段值」由服务层比对 before.code 后拒（见 requiredCodeFieldEdit）。 */
+    // 编辑编码必填（字符集/长度同上），但不拦保留段——自动分配的商品编码就是 P+数字，回传原码必须放行；「改成新的保留段值」由服务层比对 before.code 后拒（见 requiredCodeFieldEdit）
     code: requiredCodeFieldEdit,
-    /** 乐观锁令牌（2026-10-31，必填）：装载详情时拿到的 version 原样回传，服务端按
-     *  `where {id, version}` CAS 写并自增；陈旧 → PRODUCT_VERSION_CONFLICT。
-     *  必填而非 optional：可选等于给"忘记回传"留一条静默关掉防护的路（坑 74 口径）。 */
+    // 乐观锁令牌（必填）：装载详情时拿到的 version 原样回传，服务端按 where {id, version} CAS 写并自增，陈旧 → PRODUCT_VERSION_CONFLICT；必填而非 optional——可选等于给「忘记回传」留一条静默关掉防护的路（坑 74 口径）
     version: versionField(),
     aliases: aliasesSchema.optional(),
     brandId: nullableIdField().optional(),
@@ -286,8 +260,7 @@ export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;
 
 /** 新建确认（防重弹窗点"仍要保存"后带 confirmed=true 重发） */
 export const ProductCreateSchema = ProductSaveBaseSchema
-  // 全包唯一一处覆盖基座已有键：新建允许编码留空（服务端分配流水号）。覆盖是合法的——
-  // ProductSaveBaseSchema 本身不带 refine（坑 ⑧）；编辑那边 omit 出来仍是必填
+  // 全包唯一一处覆盖基座已有键：新建允许编码留空（服务端分配流水号）——覆盖是合法的，ProductSaveBaseSchema 本身不带 refine（坑 ⑧）；编辑那边 omit 出来仍是必填
   .extend({ code: optionalCodeField, confirmed: z.boolean().default(false) })
   .refine(minMaxRefine, MIN_MAX_MESSAGE);
 
@@ -329,15 +302,9 @@ export const ProductBatchDeleteResultSchema = z.object({
 
 export type ProductBatchDeleteResult = z.infer<typeof ProductBatchDeleteResultSchema>;
 
-// ---------------- 单品快速改价（2026-09-24：零售店主路径，取代批量改价向导） ----------------
-// 列表行内"点铅笔按钮 → 输新价 → 回车保存"：售价/进货价至少一项，值未变的字段不写。
-// 权限：端点 = product.manage；含进货价另需 product.cost（service 层字段级校验，铁律 12）。
-// 进货价未设置时传值 = 首次设置（此前无基价语义）。
+// 单品快速改价（零售店主路径，取代批量改价向导）：列表行内「点铅笔 → 输新价 → 回车保存」，售价/进货价至少一项、值未变的字段不写；权限 = 端点 product.manage，含进货价另需 product.cost（service 层字段级校验，铁律 12）；进货价未设置时传值 = 首次设置
 
-// 正数金额文本判定：大小比较走 money-core 的 Decimal 内核，禁浮点 Number()。
-// zod v4 会把链上全部 refine 跑完（前道失败不短路），而 dec 对非金额文本抛
-// MoneyError 会把 VALIDATION_FAILED 炸成 500——故 catch 兜底：解读不了的文本
-// 按「非正数」处理（与此前 Number→NaN→false 同口径）
+// 正数金额文本判定：大小比较走 money-core 的 Decimal 内核，禁浮点 Number()；zod v4 会把链上全部 refine 跑完（前道失败不短路），而 dec 对非金额文本抛 MoneyError 会把 VALIDATION_FAILED 炸成 500——故 catch 兜底，解读不了的文本按「非正数」处理
 const isPositiveMoneyText = (v: string): boolean => {
   try {
     return dec(v).gt(0);
@@ -363,10 +330,7 @@ export const ProductUpdatePriceSchema = z
 
 export type ProductUpdatePriceDto = z.infer<typeof ProductUpdatePriceSchema>;
 
-// ---------------- 价格变动历史（2026-09-24） ----------------
-// 四条改价路径（建档/导入/编辑表单/行内改价）收口写入 product_price_history（只增不改），
-// 查询入口在商品详情抽屉的时间线；进货价行按 product.cost 过滤下发（铁律 12）。
-// target 封闭枚举：只售价/进货价，定稿不扩展。
+// 价格变动历史：四条改价路径（建档/导入/编辑表单/行内改价）收口写入 product_price_history（只增不改），查询入口在商品详情抽屉的时间线；进货价行按 product.cost 过滤下发（铁律 12）；target 是封闭枚举（只售价/进货价），不扩展
 
 /** 价格目标（对应 DB enum PriceTarget）：封闭枚举，只售价/进货价，定稿不扩展 */
 export const PRICE_TARGET = { SALE: 'sale', PURCHASE: 'purchase' } as const;
@@ -396,10 +360,7 @@ export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResult
 
 // ---------------- 成交偏差分析（价格闭环第 3 层，2026-09-24） ----------------
 
-// 近 30 天成交统计：数量加权的折后成交均价 vs 零售价（标价实价两张皮的纠偏信号）。
-// 口径：仅 completed 单（与 last-price 同）、sale_date 业务日期窗口（与报表同，坑⑪）、
-// 加权 = round2(Σ行金额 ÷ Σ数量)（10 件里 9 件 9 块 → 均价 9.1 而非 (10+9)/2=9.5）；
-// 纯展示不自动改价。avgUnitPrice 为售价口径统计（非成本，不涉 product.cost）
+// 近 30 天成交统计：数量加权的折后成交均价 vs 零售价（标价实价两张皮的纠偏信号）；口径 = 仅 completed 单（与 last-price 同）、sale_date 业务日期窗口（与报表同，坑 ⑪）、加权 = round2(Σ行金额 ÷ Σ数量)（10 件里 9 件 9 块 → 均价 9.1 而非 (10+9)/2=9.5）；纯展示不自动改价，avgUnitPrice 是售价口径（非成本，不涉 product.cost）
 export const ProductSaleAvgSchema = z.object({
   /** 近 30 天成交均价（canonical 两位）；null = 期间无成交 */
   avgUnitPrice: moneyDtoSchema().nullable(),
@@ -407,8 +368,7 @@ export const ProductSaleAvgSchema = z.object({
   qty: moneyDtoSchema(),
   /** 对照零售价（档案 salePrice，canonical 两位） */
   salePrice: moneyDtoSchema(),
-  /** 偏差百分比 = (均价 − 零售价) ÷ 零售价 × 100，canonical 两位带符号（-4.80 / +8.00 / 0.00）；
-   * 均价 null 时恒 0.00（前端按无成交分支展示） */
+  // 偏差百分比 = (均价 − 零售价) ÷ 零售价 × 100，canonical 两位带符号（-4.80 / +8.00 / 0.00）；均价 null 时恒 0.00（前端按无成交分支展示）
   deviationPct: z.string(),
 });
 
@@ -421,8 +381,7 @@ export const productContracts = {
     body: ProductListQuerySchema,
     response: PageResultSchema(ProductDtoSchema),
   }),
-  // 2026-10-31 删除 /product/next-code：编码改为「留空即服务端分配」，没有"先要一个
-  // 建议号再填进去"的场景（且建议号落在 P+数字保留段，手填路径自己就会拒收）
+  // 已删除 /product/next-code：编码改为「留空即服务端分配」，没有「先要一个建议号再填进去」的场景（且建议号落在 P+数字保留段，手填路径自己就会拒收）
   productDuplicateCheck: defineEndpoint('POST', '/product/duplicate-check', {
     body: ProductDuplicateCheckSchema,
     response: ProductDuplicateCheckResultSchema,

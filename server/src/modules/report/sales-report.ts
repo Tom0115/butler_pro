@@ -91,10 +91,7 @@ export function buildSalesReport(
   return rows.map(({ _net, ...row }) => row);
 }
 
-/**
- * 单张优惠单 → 逐行贡献。
- * 直接用 `invoiceReference`（与详情页 invoiceSummary 同源），line 顺序与 items 一致。
- */
+// 单张优惠单 → 逐行贡献：直接用 invoiceReference（与详情页 invoiceSummary 同源），line 顺序与 items 一致
 export function contributionsOfDiscountedOrder(args: {
   orderId: string;
   // day/customer 维度的分组键；product 维度传 null（按行归集）

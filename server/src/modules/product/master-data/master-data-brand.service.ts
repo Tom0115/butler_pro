@@ -159,11 +159,7 @@ export class MasterDataBrandService {
   }
 
   async brandUpdate(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
-    // 方案 A（2026-10-28）：品牌检索信息已从 products.search_text 拆到 search_token，
-    // 改名不再需要事务内重算全部引用商品的 search_text——只更新本行（含 searchToken）即可。
-    // id 只从 dto 取（2026-10-29）：此前签名是 (id, dto)，两个 id 靠调用点保证一致。
-    // before 取改前快照：既供 opLog，也用于判断 status/remark 是否真的变了。
-    // status 缺省 = 不改动，remark undefined = 不改动、显式 null = 清空（与旧语义一致）。
+    // 方案 A：品牌检索信息在 search_token 表，改名只更新本行不再重算引用商品；id 只从 dto 取，before 快照既供 opLog 也用于判断 status/remark 是否真变（缺省=不改、显式 null=清空）
     const before = await this.prisma.brand.findUnique({
       where: { id: BigInt(dto.id) },
       select: { name: true, status: true, remark: true, version: true },
@@ -171,12 +167,7 @@ export class MasterDataBrandService {
     if (!before) {
       throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
     }
-    // 乐观锁 CAS（坑 74：禁把秒级 updated_at 当并发令牌，用整型 version）：
-    // updateManyAndReturn 用复合 where（{id, version}），命中才写、version 自增，
-    // 并在同一条语句里把改后的行带回（PG 的 RETURNING）。
-    // 用「写+返」而不是「写+再查」：省一次往返，且拿到的必然是本次写的值——
-    // 回读那两步之间可能被他人再改一次，日志的 after 会记成别人的名字（回读窗口）。
-    // 空数组二义：行已删（NOT_FOUND）或 version 陈旧（并发改动），随后回查区分。
+    // 乐观锁 CAS：updateManyAndReturn 用复合 where{id,version} 同语句写+返（PG RETURNING），省一次往返且避开「回读窗口记成别人名字」；空数组再回查区分 NOT_FOUND 与版本冲突（坑 74：禁把秒级 updated_at 当令牌）
     const rows = await guardDb(
       () =>
         this.prisma.brand.updateManyAndReturn({
@@ -232,19 +223,16 @@ export class MasterDataBrandService {
     return this.toBrandDto(row);
   }
 
-  // 请求体整体传入（2026-10-29，与 brandUpdate/unitDelete 同一口径）：id 与 version
-  // 永远同源（`BrandIdSchema{id, version?}`），拆成两个标量入参会让签名读不出这个事实。
+  // 请求体整体传入（与 brandUpdate/unitDelete 同口径）：id 与 version 同源于 BrandIdSchema，拆成两个标量入参会让签名读不出这个事实
   async brandDelete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
-    // 先读一次（取 name/status 供审计、version 判「手上的删除意图是否已过期」，兼判存在性）。
-    // 不存在即幂等返回——删除是幂等语义：重复点/网络重试不应报错（P3）。
+    // 先读一次：取 name/status 供审计、用 version 判手上的删除意图是否过期，兼判存在性；不存在即幂等成功（重复点/网络重试不该报错）
     const before = await this.prisma.brand.findUnique({
       where: { id: BigInt(dto.id) },
       select: { name: true, status: true, version: true },
     });
     if (!before) return { success: true as const };
 
-    // 版本先于引用（2026-10-29，与 unitDelete 同口径）：两条同时成立时先说「这条变了」，
-    // 用户该做的是刷新看当下状态（行可能已被改名甚至被删），而不是先改一堆商品的品牌。
+    // 版本先于引用检查（与 unitDelete 同口径）：两条同时成立先说「这条变了」，用户该刷新看当下状态而不是先去改一堆商品
     if (dto.version != null && before.version !== dto.version) {
       throw new BizException(
         ERR.PRODUCT.BRAND_VERSION_CONFLICT,
@@ -252,9 +240,7 @@ export class MasterDataBrandService {
       );
     }
 
-    // 规则 D2：被商品引用不可删。快路径只判「有无引用」（findFirst 命中即停），
-    // 计数只在被拒时补一次——文案要说清「几个商品在用」并指向列表的「引用商品数」抽屉，
-    // 否则用户不知道该改哪些商品。
+    // 规则 D2：被商品引用不可删；快路径 findFirst 命中即停，计数只在被拒时补一次，文案要说清几个商品在用并指向列表的引用商品抽屉，否则用户不知道该改哪些商品
     const referenced = await this.prisma.product.findFirst({
       where: { brandId: BigInt(dto.id) },
       select: { id: true },
@@ -267,8 +253,7 @@ export class MasterDataBrandService {
       );
     }
 
-    // 乐观锁 + 并发兜底：带 version 时 CAS 删除（deleteMany where id+version）；
-    // 计数为 0 再区分「并发已删(幂等)」与「版本已变(冲突)」；FK Restrict 兜并发挂商品。
+    // 乐观锁 + 并发兜底：带 version 时 CAS 删除（deleteMany where id+version），count=0 再区分「并发已删（幂等）」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
     const result = await guardDb(
       () =>
         this.prisma.brand.deleteMany({
@@ -278,8 +263,7 @@ export class MasterDataBrandService {
           },
         }),
       {
-        // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict）。此刻拿不到引用数，
-        // 文案与批量删除的 fk 兜底同一句式
+        // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict），此刻拿不到引用数，文案与批量删除的 fk 兜底同一句式
         fk: {
           code: ERR.PRODUCT.IN_USE,
           message: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
@@ -312,21 +296,14 @@ export class MasterDataBrandService {
     return { success: true as const };
   }
 
-  /**
-   * 批量启停（列表多选）：只改状态确实需要变化的行（已是目标状态的行跳过），
-   * 并在同一 updateMany 里 version 自增——让持有旧 version 的编辑请求随即失效
-   * （与单条 update 的乐观锁语义一致）。这样 updated 是真实变更数，也避免对
-   * 无变化行做无谓的 version/updated_at 抖动，误伤正在编辑的弹窗。
-   * 停用只影响新建商品候选，历史商品引用不受影响（规则 D2）。
-   */
+  // 批量启停（列表多选）：只改状态确实需要变化的行（已是目标状态的行跳过），并在同一 updateMany 里 version 自增——让持有旧 version 的编辑请求随即失效（与单条 update 的乐观锁语义一致）；这样 updated 是真实变更数，也避免对无变化行抖动 version/updated_at、误伤正在编辑的弹窗；停用只影响新建商品候选，历史商品引用不受影响（规则 D2）
   async brandBatchStatus(
     dto: BrandBatchStatusDto,
     operator: JwtUserPayload,
     ip: string,
   ): Promise<{ updated: number }> {
     const ids = dto.ids.map((n) => BigInt(n));
-    // RETURNING 取真正变更的 id 再写审计：已是目标状态的行不进 where，把 dto.ids 直接
-    // 记进日志会让事后追责/回放把没动过的行也算到这次操作头上。同一条语句返回，无额外往返。
+    // RETURNING 取真正变更的 id 再写审计：已是目标状态的行不进 where，直接记 dto.ids 会把没动过的行也算到这次操作头上（同语句返回，无额外往返）
     const rows = await this.prisma.brand.updateManyAndReturn({
       where: { id: { in: ids }, status: { not: dto.status } },
       data: { status: dto.status, version: { increment: 1 } },
@@ -345,11 +322,7 @@ export class MasterDataBrandService {
     return { updated: changedIds.length };
   }
 
-  /**
-   * 批量删除：被商品引用的品牌跳过并回报原因，未引用的在一个事务里删除；
-   * 并发挂商品导致的外键冲突由 guardDb 整批兜底（回滚为"本次未删除任何品牌"）。
-   * 与单条删除的差别：批量不因个别品牌被引用而整批失败（列表多选场景要求部分成功）。
-   */
+  // 批量删除：被商品引用的品牌跳过并回报原因，未引用的在一个事务里删除；并发挂商品导致的外键冲突由 guardDb 整批兜底（回滚为「本次未删除任何品牌」）；与单条删除的差别是批量不因个别品牌被引用而整批失败（列表多选场景要求部分成功）
   async brandBatchDelete(
     dto: BrandBatchIdsDto,
     operator: JwtUserPayload,
@@ -362,8 +335,7 @@ export class MasterDataBrandService {
         where: { id: { in: bigIds } },
         select: { id: true, name: true },
       }),
-      // 引用预检用 groupBy：>0 即被引用，计数顺手写进 skipped 的 reason（distinct 只能回答
-      // 「有没有」，用户还得自己开抽屉数几条）。
+      // 引用预检用 groupBy：>0 即被引用，计数顺手写进 skipped 的 reason（distinct 只能答「有没有」，用户还得自己开抽屉数）
       this.prisma.product.groupBy({
         by: ['brandId'],
         where: { brandId: { in: bigIds } },
@@ -388,9 +360,7 @@ export class MasterDataBrandService {
       }
     }
 
-    // 真删了几行以 deleteMany 的 count 为准（同商品/单位批量删除口径）：事务内那次 findMany
-    // 只是"删除前还活着"，并发下另一路先提交时本路会删 0 行。candidates 是本次尝试删除的集合，
-    // 并发时会多于 count；名字必须落到日志里，品牌行删掉后名字就再也查不到了。
+    // 真删了几行以 deleteMany 的 count 为准（同商品/单位口径）：事务内的 findMany 只是「删除前还活着」，并发下另一路先提交时本路删 0 行；candidates 会多于 count，名字必须进日志（行删后查不到）
     let deleted = 0;
     let candidates: Array<{ id: number; name: string }> = [];
     if (deletable.length) {
@@ -433,15 +403,7 @@ export class MasterDataBrandService {
     return { deleted, skipped };
   }
 
-  /**
-   * 品牌合并（同义不同写法归一）：把源品牌下所有商品的 brand_id 改挂到目标品牌，再删源品牌。
-   * 为什么需要：改名会撞 LOWER(name) 唯一索引（目标名已存在），删除会撞引用保护——合并是
-   * 唯一能"消掉重复档案又不动商品归属"的操作。
-   * 方案 A：品牌检索信息在 brand.search_token，商品 search_text 不含品牌 → 合并只需改
-   * product.brand_id / 删 brand 行，无需重算 search_text。
-   * 事务 + 源品牌 version CAS：改挂与删除原子完成，任一失败（含并发挂商品 FK Restrict）整体回滚，
-   * 不会出现"商品已迁移、源品牌还在"或"源品牌已删、商品挂空 id"。
-   */
+  // 品牌合并（同义不同写法归一）：把源品牌下所有商品的 brand_id 改挂到目标品牌，再删源品牌——改名会撞 LOWER(name) 唯一索引（目标名已存在）、删除会撞引用保护，合并是唯一能「消掉重复档案又不动商品归属」的操作；方案 A（品牌检索信息在 brand.search_token，商品 search_text 不含品牌）所以合并只需改 product.brand_id / 删 brand 行，无需重算 search_text；事务 + 源品牌 version CAS：改挂与删除原子完成，任一失败（含并发挂商品 FK Restrict）整体回滚，不会出现「商品已迁移、源品牌还在」或「源品牌已删、商品挂空 id」
   async brandMerge(
     dto: BrandMergeDto,
     operator: JwtUserPayload,
@@ -466,9 +428,7 @@ export class MasterDataBrandService {
     const merged = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
-          // P2：目标品牌的存在/启用在事务内用 FOR SHARE 锁复检——事务外的快速检查只用于
-          // 友好提示，挡不住「检查后被并发删除/停用」的窗口；锁内读到 null/停用即抛错回滚。
-          // 锁目标行同时与 brandUpdate（FOR UPDATE）互斥，避免商品并入一个正在改名的档案。
+          // P2：目标品牌的启用在事务内用 FOR SHARE 复检（事务外快查只管友好提示，挡不住检查后被并发删除/停用）；锁内读到 null 或停用即抛错回滚，且与 brandUpdate 的 FOR UPDATE 互斥，避免并入正在改名的档案
           const lockedTarget = await lockBrandReference(tx, target.id);
           if (!lockedTarget) {
             throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '目标品牌不存在或已被删除');
@@ -481,16 +441,14 @@ export class MasterDataBrandService {
           }
           const moved = await tx.product.updateMany({
             where: { brandId: source.id },
-            // version 自增（2026-10-31）：合并搬商品也是"别人开着的编辑表单里的参考数据变了"，
-            // 不涨版本的话旧表单保存会以自己的品牌/名字把这次迁移静默写回去
+            // 合并搬商品也涨 version：否则旧编辑表单保存会以自己的品牌/名字把这次迁移静默写回
             data: { brandId: target.id, version: { increment: 1 } },
           });
           const del = await tx.brand.deleteMany({
             where: { id: source.id, version: dto.sourceVersion },
           });
           if (del.count === 0) {
-            // 版本 CAS 落空二义：被并发删除（NOT_FOUND）或版本陈旧（冲突）。
-            // 抛错即回滚上面的商品迁移，避免半成品状态。
+            // 版本 CAS 落空二义：被并发删除（NOT_FOUND）或版本陈旧（冲突）；抛错即回滚上面的商品迁移，避免半成品状态
             const still = await tx.brand.findUnique({
               where: { id: source.id },
               select: { id: true },
@@ -536,18 +494,14 @@ export class MasterDataBrandService {
     };
   }
 
-  // 返回全量（含停用，item 带 status）：停用品牌由前端灰显禁选——
-  // 若此处过滤，编辑已挂停用品牌的商品时选项缺失会被表单误清 brandId。
-  // 不设 take 上限：录商品表单一次拉全量本地过滤，设上限会让排在后面的品牌选不到也搜不到。
-  // 关键字走品牌专用 searchToken（名称+全拼+首字母），并回传 searchToken 供前端本地 filter。
+  // 返回全量（含停用，item 带 status）：停用品牌由前端灰显禁选，此处过滤会让编辑已挂停用品牌的商品时选项缺失、被表单误清 brandId；不设 take 上限（录商品表单一次拉全量本地过滤），关键字走品牌专用 searchToken 并回传供前端 filter
   async brandOptions(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
       where: brandKeywordWhere(keyword),
       orderBy: { id: 'asc' },
       select: { id: true, name: true, status: true, searchToken: true },
     });
-    // BigInt → Number（BigInt 无法 JSON 序列化，契约 id 为 number）；status 收窄成域枚举，
-    // 避免把 Prisma 的 string 当域值外传（契约是 z.enum，越界值应在服务端就炸而不是漏到前端）
+    // BigInt → Number（BigInt 无法 JSON 序列化，契约 id 为 number）；status 收窄成域枚举，避免 Prisma 的 string 当域值外传（越界应在服务端就炸）
     return {
       list: rows.map((r) => ({
         id: Number(r.id),
@@ -581,8 +535,7 @@ export class MasterDataBrandService {
       });
       return { id: Number(row.id), name: row.name, created: true };
     } catch (e) {
-      // 并发窗口内另一请求先建：P2002 → 回读已有行（唯一性仍由 DB 唯一索引兜底）。
-      // 回读后同样复检停用——极小竞态下也不能把停用品牌挂到新商品上
+      // 并发窗口内另一请求先建：P2002 → 回读已有行（唯一性仍由 DB 唯一索引兜底），回读后同样复检停用，极小竞态下也不能把停用品牌挂到新商品上
       if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
         const row = await findMasterDataByName(this.prisma, 'brand', dto.name);
         if (row) {
@@ -594,8 +547,7 @@ export class MasterDataBrandService {
     }
   }
 
-  // 停用品牌不得作新引用（e2e brand-rules 看守）：ensure 主路径与 P2002 回读竞态窗口
-  // 共用同一判定与文案，防两处漂移出不同语义；文案单源在 master-data-name.ts 的 disabledMessage
+  // 停用品牌不得作新引用：ensure 主路径与 P2002 回读竞态共用同一判定与文案（单源在 master-data-name.ts 的 disabledMessage），防两处漂移出不同语义
   private assertBrandEnabled(row: { name: string; status: string }) {
     if (row.status === BRAND_STATUS.DISABLED) {
       throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', row.name));

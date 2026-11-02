@@ -146,11 +146,9 @@ export const SaleReturnCreateSchema = z.object({
     .array(SaleReturnItemInputSchema)
     .min(1, '至少一条退货明细')
     .max(ORDER_ITEMS_MAX, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`),
-  /** 超退确认：关联原单且超出 可退余量 = 原售量 − 已退量 时，首提被 RETURN_QTY_EXCEEDED
-   *  拒回，前端确认后置 true 重提放行（操作日志留痕"超额退货"） */
+  // 超退确认：关联原单且超出「可退余量 = 原售量 − 已退量」时首提被 RETURN_QTY_EXCEEDED 拒回，前端确认后置 true 重提放行（操作日志留痕「超额退货」）
   confirmOverReturn: z.boolean().default(false),
-  /** 结算方式（2026-10-13 资金往来回归）：关联原单时前端带出原单结算（服务端兜底继承），
-   *  无关联默认现结；赊账退货冲减客户往来余额 */
+  // 结算方式：关联原单时前端带出原单结算（服务端兜底继承），无关联默认现结；赊账退货冲减客户往来余额
   settlement: settlementSchema().default('cash'),
 });
 export type SaleReturnCreateDto = z.infer<typeof SaleReturnCreateSchema>;
@@ -162,9 +160,7 @@ export const SaleReturnCancelSchema = z.object({
 });
 export type SaleReturnCancelDto = z.infer<typeof SaleReturnCancelSchema>;
 
-// 编辑（2026-10-10 对齐销售单：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回
-// → 新明细 sale_return 回增 → 重算退款金额；printed 复位；乐观锁 = version CAS（B3）。
-// 超退确认同 create（编辑的已退量剔除本单自身旧明细，避免"改自己"被旧数量误判超退）
+// 编辑（对齐销售单）：未作废随时可改，保存 = 冲正重出——原标准行 reverse 扣回 → 新明细 sale_return 回增 → 重算退款金额，printed 复位，乐观锁 = version CAS（B3）；超退确认同 create（编辑时已退量要剔除本单自身旧明细，避免「改自己」被旧数量误判超退）
 export const SaleReturnUpdateSchema = z.object({
   id: idField(),
   customerId: nullableIdField().default(null),

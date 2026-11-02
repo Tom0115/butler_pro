@@ -67,8 +67,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         return;
       }
       if (status === HttpStatus.REQUEST_TIMEOUT) {
-        // TimeoutInterceptor 抛出的超时：接口协议仍是 HTTP 200 + 业务码（与验证/业务错
-        // 一致），让前端走统一的错误提示路径，而不是撞 500"系统繁忙"。
+        // TimeoutInterceptor 抛出的超时：接口协议仍是 HTTP 200 + 业务码（与验证/业务错一致），让前端走统一的错误提示路径，而不是撞 500「系统繁忙」
         logger.warn(`请求超时: ${exception.message}`);
         res.status(HttpStatus.OK).json({
           code: ERR.SYSTEM.REQUEST_TIMEOUT,
@@ -93,9 +92,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     }
 
-    // Prisma 已知错误最后防线（规则 B7）：guardDb 漏接的竞态错误在此兜底为友好提示。
-    // 兜底必须留 warn——此处是这些错误的唯一日志（guardDb 漏接意味着那边也没有记录），
-    // 静默翻译会让"用户报数据冲突"变得无从排查；requestId 经 ALS 自动贯穿
+    // Prisma 已知错误的最后防线（规则 B7）：guardDb 漏接的竞态错误在此兜底为友好提示；兜底必须留 warn——此处是这些错误的唯一日志（guardDb 漏接意味着那边也没有记录），静默翻译会让「用户报数据冲突」变得无从排查；requestId 经 ALS 自动贯穿
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       if (exception.code === PRISMA_CODES.UNIQUE) {
         logger.warn(`兜底唯一性冲突: ${exception.message}`);
@@ -124,10 +121,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
         return;
       }
-      // 并发写冲突（死锁/序列化失败，2026-10-27 补）：P2034（ORM 语句）与
-      // P2010（raw 语句）在 adapter 下都会出现，原始码 40P01/40001。
-      // 这类是「重试即可」的瞬时冲突，不是系统故障——必须走业务码而不是 500，
-      // 否则用户只看到「系统繁忙」，运维也只看到 Prisma 码。
+      // 并发写冲突（死锁/序列化失败）：P2034（ORM 语句）与 P2010（raw 语句）在 adapter 下都会出现，原始码 40P01/40001；这类是「重试即可」的瞬时冲突，不是系统故障，必须走业务码而不是 500，否则用户只看到「系统繁忙」、运维也只看到 Prisma 码
       if (isConcurrencyConflict(exception)) {
         logger.warn(`兜底并发写冲突: ${exception.message}`);
         res.status(HttpStatus.OK).json({
@@ -137,8 +131,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
         return;
       }
-      // 排队超时（2026-10-30 补）：P2028 交互事务超时（等锁时间计入）/P2024 取连接超时。
-      // 绕过 guardDb 的 $transaction（如盘点、批量写）会直落这里，同样给可重试的业务码。
+      // 排队超时：P2028 交互事务超时（等锁时间也计入）/ P2024 取连接超时；绕过 guardDb 的 $transaction（盘点、批量写）会直落这里，同样给可重试的业务码
       if (isTransientTimeout(exception)) {
         logger.warn(`兜底排队超时: ${exception.message}`);
         res.status(HttpStatus.OK).json({
@@ -150,9 +143,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     }
 
-    // 请求体超限（2026-10-21 审计）：body-parser 抛的 PayloadTooLargeError 来自 http-errors，
-    // 是**纯 Error 子类**（带 status/statusCode 数值），不继承 Nest 的 HttpException——
-    // 不加这一支就会漏到最底下的 500"系统繁忙"，用户既不知道是自己传太大、也不知道要分批。
+    // 请求体超限：body-parser 抛的 PayloadTooLargeError 来自 http-errors，是纯 Error 子类（带 status/statusCode 数值）不继承 Nest 的 HttpException——不加这一支就会漏到最底下的 500「系统繁忙」，用户既不知道是自己传太大、也不知道要分批
     const errStatus = (exception as { status?: unknown; statusCode?: unknown })?.status
       ?? (exception as { statusCode?: unknown })?.statusCode;
     if (errStatus === HttpStatus.PAYLOAD_TOO_LARGE) {
@@ -168,8 +159,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     logger.error(
       `Unhandled exception: ${exception instanceof Error ? exception.stack : String(exception)}`,
     );
-    // 错误聚合（2026-10-22）：所有未处理异常（最终落到 500 的）都进聚合表，
-    // 按指纹归并。fire-and-forget——聚合失败绝不能影响响应。
+    // 错误聚合：所有未处理异常（最终落到 500 的）都进聚合表并按指纹归并；fire-and-forget——聚合失败绝不能影响响应
     const req = host.switchToHttp().getRequest<{
       method?: string;
       route?: { path?: string };

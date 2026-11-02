@@ -24,45 +24,12 @@ const scopeOf = (req: Request) => {
   const user = (req as Request & { user?: { sub?: string } }).user;
   const who = user?.sub ? `u${user.sub}` : 'anon';
   const route = `${req.method} ${req.baseUrl}${req.path}`;
-  // 用户后缀必须留在末尾：scope 列是 varchar(100)，若整体 slice(0,100) 截尾，
-  // 长路径会把 ` u123` 切掉 —— 跨用户防护就静默退回"只按路径"，老洞复活。
-  // 因此截的是路由部分，用户后缀恒保留。
+  // 用户后缀必须留在末尾：scope 列是 varchar(100)，若整体 slice(0,100) 截尾，长路径会把用户后缀切掉——跨用户防护就静默退回「只按路径」，老洞复活；因此截的是路由部分，用户后缀恒保留
   const room = SCOPE_MAX - who.length - 1;
   return `${route.slice(0, Math.max(room, 1))} ${who}`;
 };
 
-/**
- * 幂等键守卫（2026-10-21 审计加固）。
- *
- * 为什么做成 Guard 而不是 Interceptor：Guard 在**业务执行之前**运行，能在重复请求
- * 真正进入 service 前就拦下并回放首次响应；Interceptor 的 map 在业务之后，届时
- * 业务已执行完（单已建、库存已扣），拦不住双写。
- *
- * 三态语义：
- * - 无幂等头 → 直接放行（端点声明了 @Idempotent 但客户端没传，退化为旧行为，
- *   保持向后兼容；是否强制由端点自行决定）
- * - 首次请求 → 插入 pending 记录占位 → 放行；响应由 ResponseInterceptor 记回 response 字段
- * - 重复请求：
- *   - 首次已 completed → **原样回放首次响应**（HTTP 200 + 相同 body），客户端不会重复建单
- *   - 首次仍 pending → 返回 409 语义的业务错误（"请求处理中，请勿重复提交"），
- *     避免两个并发请求同时进入业务
- *
- * 并发安全：用 (scope, key) 主键 + `INSERT ... ON CONFLICT DO NOTHING` 原子占位，
- * **不是先查后插**（后者两个并发请求会双双查不到再双双插入）。
- * 已知限制：占位后若进程在处理中崩溃，记录会停在 pending 直到过期——此时后续重试
- * 会拿到"处理中"提示，需等过期（24h）或人工清理。取舍：宁可让用户重试被挡，
- * 也不能冒双写的风险（双写造成的账实不符无法自动修复）。
- *
- * **失败路径必须释放占位（2026-10-22 审计补口）**：占位只是"处理中"的租约，
- * 业务失败（校验错/业务拒绝/MoneyError）必须把 pending 行删掉——否则一次失败就把
- * 这个提交意图钉死 24h（实测：退货超退确认「首提被拒 → 确认后同键重提」必然失败）。
- * 由 ResponseInterceptor 的 catchError 调用 releaseIdempotencySlot 完成。
- *
- * **回放必须可失败降级（2026-10-27 审计修复）**：`JSON.parse(existing.response)` 原来
- * 裸调——response 列若被截断/手工改坏/写入半截，解析抛错会冒到全局过滤器变成 500
- * "系统繁忙"，而这条路径本该是"重复提交被温柔挡住"。现在解析失败即视为无有效回放：
- * 删掉坏行、放行本次请求（用户得到一次正常业务执行，而不是撞 500）。
- */
+// 幂等键守卫：做成 Guard 而非 Interceptor——Guard 在业务执行之前运行，能在重复请求真正进入 service 前就拦下并回放首次响应（Interceptor 的 map 在业务之后，届时单已建、库存已扣，拦不住双写）；三态语义 = 无幂等头直接放行（端点声明了 @Idempotent 但客户端没传，退化为旧行为）、首次请求插入 pending 占位后放行（响应由 ResponseInterceptor 记回 response 字段）、重复请求时首次已 completed 则原样回放（HTTP 200 + 相同 body）、仍 pending 则返回 409 语义的业务错误（「请求处理中，请勿重复提交」，避免两个并发请求同时进业务）；并发安全靠 (scope, key) 主键 + INSERT ... ON CONFLICT DO NOTHING 原子占位，不是先查后插（后者并发双双查不到再双双插入）；已知限制：占位后进程崩溃会停在 pending 直到过期（24h）或人工清理——宁可挡住重试也不冒双写风险，双写造成的账实不符无法自动修复；失败路径必须释放占位：占位只是「处理中」的租约，业务失败（校验错/业务拒绝/MoneyError）必须删掉 pending 行，否则一次失败就把提交意图钉死 24h（实测退货超退确认「首提被拒 → 确认后同键重提」必然失败），由 ResponseInterceptor 的 catchError 调 releaseIdempotencySlot 完成；回放必须可失败降级：response 列被截断/手工改坏时 JSON.parse 抛错会冒成 500「系统繁忙」，解析失败即视为无有效回放——删掉坏行、放行本次请求
 @Injectable()
 export class IdempotencyGuard implements CanActivate {
   constructor(
@@ -142,8 +109,7 @@ export class IdempotencyGuard implements CanActivate {
       res.status(HttpStatus.OK).json(replay);
       return false;
     }
-    // pending：首次仍在处理中。返回 409 语义的业务错误（HTTP 200 + 业务码），
-    // 文案要明确"这是重复提交"而不是"数据冲突"——后者会让用户以为撞了重名。
+    // pending：首次仍在处理中；返回 409 语义的业务错误（HTTP 200 + 业务码），文案要明确「这是重复提交」而不是「数据冲突」——后者会让用户以为撞了重名
     this.reject(
       res,
       ERR.SYSTEM.DATA_CONFLICT,
@@ -166,14 +132,7 @@ export interface IdempotencySlotStore {
   };
 }
 
-/**
- * 释放幂等占位（2026-10-22 审计补口）：删除 `(scope,key)` 的 **pending** 行。
- *
- * - 只删 pending：业务已提交、仅响应回填/序列化失败时 completed 行必须保留
- *   （那种情况本就该回放首次结果，不能因为一次响应故障让重试再建一张单）。
- * - 失败只记 warn 并吞掉：释放占位是尽力而为，绝不能掩盖原始业务异常。
- * - `prisma` 允许缺省（过滤器/单测场景），缺省即 no-op。
- */
+// 释放幂等占位：删除 (scope, key) 的 pending 行——业务已提交、仅响应回填/序列化失败时 completed 行必须保留（那种情况本就该回放首次结果，不能因一次响应故障让重试再建一张单）；失败只记 warn 并吞掉（释放是尽力而为，绝不能掩盖原始业务异常）；prisma 允许缺省（过滤器/单测场景），缺省即 no-op
 export async function releaseIdempotencySlot(
   prisma: IdempotencySlotStore | null | undefined,
   scope: string,

@@ -152,9 +152,7 @@ export class ProductBatchService {
       }
     }
 
-    // 真删了几行以 deleteMany 的 count 为准（同档案域批量删除口径）：事务内那次 findMany
-    // 只是"删除前还活着"，并发下另一路先提交时本路会删 0 行。candidates 是本次尝试删除的集合，
-    // 并发时会多于 count；名字必须落进日志，商品行删掉后名字就再也查不到了。
+    // 真删了几行以 deleteMany 的 count 为准（同档案域批量删除口径）：事务内 findMany 只是「删除前还活着」，并发下另一路先提交时本路删 0 行；candidates 是本次尝试删除的集合（并发时多于 count），名字必须进日志——商品行删掉后就再也查不到了
     let deleted = 0;
     let candidates: Array<{ id: number; name: string }> = [];
     if (deletable.length) {

@@ -46,8 +46,7 @@ export function idListField(opts: { max: number; emptyMessage?: string; maxMessa
     .transform((ids) => [...new Set(ids)]);
 }
 
-// 计数/序号（非负整数、不超安全范围）：删除行数、明细条数、token 版本等。
-// label 只影响文案；语义独立于「主键」（允许 0，不含 positive）。
+// 计数/序号（非负整数、不超安全范围）：删除行数、明细条数、token 版本等；label 只影响文案，语义独立于「主键」（允许 0，不含 positive）
 export function countField(label = '数量') {
   return z
     .number({ message: `${label}须为数字` })

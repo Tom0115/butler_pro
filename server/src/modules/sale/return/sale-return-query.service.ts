@@ -109,8 +109,7 @@ export class SaleReturnQueryService {
     return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
   }
 
-  /** 降级路径（极宽词）：Prisma some 形状，同行逐单元跨路 OR——语义与反查版一致仅收窄到
-   *  同行（退化场景差异可忽略），慢而正确。品牌支同样按 brand_id ∈ 命中集合收口 */
+  // 降级路径（极宽词）：Prisma some 形状，同行逐单元跨路 OR——语义与反查版一致，仅收窄到同行（退化场景差异可忽略），慢而正确；品牌支同样按 brand_id ∈ 命中集合收口
   private productFallbackWhere(unit: KeywordUnit, brandIds: bigint[]): Prisma.SaleReturnOrderWhereInput {
     const itemParts: Prisma.SaleReturnItemWhereInput[] = unitNeedles(unit).map((n) => ({
       searchText: { contains: n },
@@ -133,8 +132,7 @@ export class SaleReturnQueryService {
     return saleReturnToDto(row);
   }
 
-  /** 退货经办人选项（筛选用，2026-10-09）：退货单经办人去重——数据来自单据本身，
-   *  无需系统用户管理权限，且天然只列真正办过退货的人（与销售 creator-options 同模式） */
+  // 退货经办人选项（筛选用）：退货单经办人去重——数据来自单据本身，无需系统用户管理权限，且天然只列真正办过退货的人（与销售 creator-options 同模式）
   async operatorOptions() {
     const rows = await this.prisma.saleReturnOrder.findMany({
       distinct: ['operatorId'],

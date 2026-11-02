@@ -45,10 +45,7 @@ export function defineEndpoint<
   return { method, path, bodySchema: cfg.body, responseSchema: cfg.response };
 }
 
-// 从 Endpoint 推导入参/出参（bodySchema/responseSchema 为可选属性，需先 Exclude undefined）。
-// 入参用 z.input（调用方给的是 parse 前的对象——带 .default() 的字段在 output 类型里
-// 是必填，在 input 里才可选；2026-10-26 修正：此前推 output，e2e 契约化 typecheck
-// 上线时被字段必填性假阳性暴露）。出参仍是 output（parse 后消费方拿到的是归一态）。
+// 从 Endpoint 推导入参/出参（bodySchema/responseSchema 为可选属性，先 Exclude undefined）；入参用 z.input——带 .default() 的字段在 input 里才可选（此前推 output，被 e2e 契约化 typecheck 的必填性假阳性暴露），出参用 z.output（parse 后是归一态）
 export type InferBody<E> = E extends { bodySchema?: infer B }
   ? Exclude<B, undefined> extends z.ZodType<unknown, infer I>
     ? I
@@ -61,6 +58,4 @@ export type InferResponse<E> = E extends { responseSchema?: infer R }
     : unknown
   : unknown;
 
-// 日期校验器（dateString / refineDateWindow）已迁至 core/date-field.ts（2026-10-27）：
-// 它们是字段级校验器，与端点定义无关，只是最早建在这个文件里。此处不再留代码，避免
-// 两处都能加、最后分裂成两份（坑 94）。
+// 日期校验器（dateString / refineDateWindow）已迁至 core/date-field.ts——它们是字段级校验器、与端点定义无关，只是最早建在这里；此处不再留代码，避免两处都能加、最后分裂成两份（坑 94）

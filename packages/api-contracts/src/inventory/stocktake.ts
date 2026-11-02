@@ -87,9 +87,7 @@ export type StocktakeCancelDto = z.infer<typeof StocktakeCancelSchema>;
 export const StocktakeIdSchema = z.object({ id: idField() });
 export type StocktakeIdDto = z.infer<typeof StocktakeIdSchema>;
 
-/** 盘点单列表查询（2026-10-12 轻筛选定稿）：创建时间窗口 + 隐藏作废（视图开关——
- *  作废单是查错/审计才看的噪音，checkbox 替代状态下拉，对齐销售列表终版范式）。
- *  不做关键词搜索：月度低频单据年增数十张，翻页即全量（盘点单号是流水号无语义） */
+// 盘点单列表查询（轻筛选）：创建时间窗口 + 隐藏作废（视图开关——作废单是查错/审计才看的噪音，checkbox 替代状态下拉，对齐销售列表终版范式）；不做关键词搜索——月度低频单据年增数十张、翻页即全量，盘点单号是流水号无语义
 export const StocktakeListQuerySchema = refineDateWindow(
   PageQuerySchema.extend({
     /** 创建时间窗口（YYYY-MM-DD 闭区间；空 = 不限） */

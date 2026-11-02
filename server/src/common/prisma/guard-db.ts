@@ -37,9 +37,7 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
       logger.warn(`${tag}外键约束: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(on.fk.code, on.fk.message);
     }
-    // 并发写冲突（死锁/序列化失败）：不是客户端错误，是「重试即可」的瞬时冲突。
-    // 之前不认这两个码 → 落到全局过滤器末路，用户看到 500「系统繁忙」且日志里
-    // 只有 P2034/P2010，运维无法判断是死锁还是库挂了。
+    // 并发写冲突（死锁/序列化失败）：不是客户端错误，是「重试即可」的瞬时冲突；此前不认这两个码 → 落到全局过滤器末路，用户看到 500「系统繁忙」且日志里只有 P2034/P2010，运维无法判断是死锁还是库挂了
     if (isConcurrencyConflict(e)) {
       const mapping = on.writeConflict ?? {
         code: ERR.SYSTEM.DATA_CONFLICT,
@@ -48,11 +46,7 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
       logger.warn(`${tag}并发写冲突: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(mapping.code, mapping.message);
     }
-    // 排队等太久（2026-10-30）：锁等待超时（55P03）/交互事务超时（P2028）/取连接超时
-    // （P2024）。这三条此前直落全局过滤器 → 500「系统繁忙」+ requestId，用户不知道能重试、
-    // 日志里也看不出是排队而不是库挂了。分类结构锁的等锁时间计入事务 timeout，所以这是
-    // 分类写排队时的唯一出口。**不读 on.writeConflict**：调用方给的通常是领域文案
-    // （如"分类结构已变化"），拿它翻译"排队超时"会把原因说错；这里统一给"操作繁忙"。
+    // 排队等太久：锁等待超时 55P03 / 交互事务超时 P2028 / 取连接超时 P2024——此前直落全局过滤器 → 500「系统繁忙」+ requestId，用户不知道能重试、日志里也看不出是排队而不是库挂了；分类结构锁的等锁时间计入事务 timeout，所以这是分类写排队时的唯一出口；不读 on.writeConflict——调用方给的通常是领域文案（如「分类结构已变化」），拿它翻译「排队超时」会把原因说错，这里统一给「操作繁忙」
     if (isTransientTimeout(e)) {
       const code = isLockTimeout(e)
         ? '等锁超时（lock_timeout）'

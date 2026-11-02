@@ -133,12 +133,10 @@ export class StocktakeService {
       categoryIds = await loadCategorySubtreeIds(this.prisma, BigInt(dto.categoryId));
     }
 
-    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外——计数器行锁会持有到
-    // 事务提交，放进事务内会让同一天的开单串行化。代价：业务回滚时该号作废（允许跳号）。
+    // 单号走计数器原子取号：必须在事务外——计数器行锁持有到事务提交，放进事务内会让同一天的开单串行化；代价是业务回滚时该号作废（允许跳号）
     const stocktakeNo = await nextOrderNo(this.prisma, 'stocktakings');
 
-    // guardDb 兜 P2002：部分唯一索引 `stocktakings_one_draft` 命中 = 并发者刚建了 draft。
-    // 与上面的 findFirst 快路径互补——文案一致，正确性由索引保证（铁律 13）。
+    // guardDb 兜 P2002：部分唯一索引 stocktakings_one_draft 命中 = 并发者刚建了 draft，与上面 findFirst 快路径互补——文案一致，正确性由索引保证（铁律 13）
     const stocktakeId = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
@@ -189,9 +187,7 @@ export class StocktakeService {
 
   // 保存实盘数（draft，可多次覆盖保存）
   async saveActual(dto: StocktakeSaveActualDto, operator: JwtUserPayload, ip: string) {
-    // 2026-10-27：原实现事务内逐行 updateMany——一次点「保存」改了上千行就会撞 Prisma
-    // 交互事务默认 5s（实测 3ms/行 → 1700 行即 P2028）。改为一条 UPDATE ... FROM (VALUES)：
-    // 先一条语句核对「全部 itemId 都属于本盘点单」，再一条语句批量写值。
+    // 原实现事务内逐行 updateMany，一次保存改上千行就撞 Prisma 交互事务默认 5s（实测 3ms/行 → 1700 行即 P2028）；改为一条 UPDATE ... FROM (VALUES)：先一条语句核对「全部 itemId 都属于本盘点单」，再一条语句批量写值
     await this.prisma.$transaction(
       async (tx) => {
         const st = await tx.stocktaking.findUnique({
@@ -202,8 +198,7 @@ export class StocktakeService {
           throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单不在录入中状态');
         }
 
-        // 2026-10-22 审计保留：必须校验明细归属本单——传别的盘点单的 itemId 就能改到
-        // 它的实盘数（含已确认单的审计快照）。批量版用一次 EXISTS 比对兜住全部行。
+        // 必须校验明细归属本单——传别的盘点单的 itemId 就能改到它的实盘数（含已确认单的审计快照）；批量版用一次 EXISTS 比对兜住全部行
         const itemIds = dto.items.map((item) => BigInt(item.itemId));
         const owned = await tx.$queryRaw<Array<{ id: bigint }>>`
           SELECT id FROM stocktaking_items
@@ -245,16 +240,7 @@ export class StocktakeService {
     return { success: true as const };
   }
 
-  /**
-   * 确认（A2）：重读最新账面（期间可能已变动）→ 差异 = 实盘 − 最新账面 →
-   * 批量调库存（stocktake 流水，B1）。实盘为空的行视为无差异跳过。
-   *
-   * 2026-10-27 重写：原实现逐行「FOR UPDATE 读账面 → changeStock（4 条语句）→ 回写明细」，
-   * 实测 9.46ms/行，300 行 2839ms、500 行即撞 Prisma 默认 5s → 1200 行 P2028 回滚。
-   * 商品上千的商家全盘必失败。现改为固定语句数：锁单头 → 一次锁全部库存行（id 序）→
-   * 内存算差异 → 一条 UPDATE 写库存 → 一条 INSERT 写流水 → 一条 UPDATE 回写明细。
-   * A1 恒等式不变：仍是「锁内读账面 → 锁内算 after → 锁内写回」。
-   */
+  // 确认（A2）：重读最新账面（期间可能已变动）→ 差异 = 实盘 − 最新账面 → 批量调库存（stocktake 流水，B1），实盘为空的行视为无差异跳过；原实现逐行「FOR UPDATE 读账面 → changeStock（4 条语句）→ 回写明细」实测 9.46ms/行，300 行 2839ms、500 行即撞 Prisma 默认 5s、1200 行 P2028 回滚，商品上千的商家全盘必失败，现改为固定语句数：锁单头 → 一次锁全部库存行（id 序）→ 内存算差异 → 一条 UPDATE 写库存 → 一条 INSERT 写流水 → 一条 UPDATE 回写明细；A1 恒等式不变（仍是锁内读账面 → 锁内算 after → 锁内写回）
   async confirm(dto: StocktakeConfirmDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(
       async (tx) => {
@@ -271,9 +257,7 @@ export class StocktakeService {
           orderBy: { productId: 'asc' },
         });
 
-        // A2：期间有变动按最新账面。全量行必须在算差异前锁住——否则「读账面 →
-        // 取锁」之间并发出库会让最终库存 = 最新值 + (实盘 − 旧账面) ≠ 实盘。
-        // lockStockRows 内部按 product_id 升序 FOR UPDATE，锁序与历史逐行版一致。
+        // A2：期间有变动按最新账面；全量行必须在算差异前锁住——否则「读账面 → 取锁」之间并发出库会让最终库存 = 最新值 + (实盘 − 旧账面) ≠ 实盘；lockStockRows 内部按 product_id 升序 FOR UPDATE，锁序与历史逐行版一致
         const taken = items.filter((item) => item.actualQty != null);
         const lockedQty = await this.inventory.lockStockRows(
           tx,

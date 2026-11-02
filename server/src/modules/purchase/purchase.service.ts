@@ -139,8 +139,7 @@ export class PurchaseService {
     });
   }
 
-  /** 按商品合并行数量（同单同品多行合并为一次库存变动），Decimal 防字符串形态坑；
-   *  入库/冲正循环按商品 id 序消费防死锁 */
+  // 按商品合并行数量（同单同品多行合并为一次库存变动），Decimal 防字符串形态坑；入库/冲正循环按商品 id 序消费防死锁
   private mergeQtyByProduct(lines: PurchaseLine[]): Map<number, ReturnType<typeof add>> {
     const m = new Map<number, ReturnType<typeof add>>();
     for (const l of lines) {
@@ -153,8 +152,7 @@ export class PurchaseService {
     const lines = await this.buildLines(dto.items);
     const total = this.totalOf(lines);
 
-    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外——计数器行锁会持有到
-    // 事务提交，放进事务内会让同一天的开单串行化。代价：业务回滚时该号作废（允许跳号）。
+    // 单号走计数器原子取号：必须在事务外——计数器行锁持有到事务提交，放进事务内会让同一天的开单串行化；代价是业务回滚时该号作废（允许跳号）
     const orderNo = await nextOrderNo(this.prisma, 'purchase_orders');
 
     const { createdId } = await this.prisma.$transaction(async (tx) => {
@@ -226,9 +224,7 @@ export class PurchaseService {
       if (order.status !== PURCHASE_STATUS.COMPLETED) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已入库的进货单可编辑');
       }
-      // 乐观锁 = version CAS（2026-10-21 审计收口，与销售编辑同口径）：比较单调自增整型，
-      // 不比较秒级 updated_at 渲染串（同秒两次编辑会互相看不见）。
-      // 注意：本路径没有 FOR UPDATE，快路径比对仅用于文案，正确性由下方 CAS 写入保证（铁律 13）。
+      // 乐观锁 = version CAS（与销售编辑同口径）：比较单调自增整型，不比较秒级 updated_at 渲染串（同秒两次编辑会互相看不见）；本路径没有 FOR UPDATE，快路径比对仅用于文案，正确性由下方 CAS 写入保证（铁律 13）
       if (order.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
@@ -344,9 +340,7 @@ export class PurchaseService {
           remark: '进货单作废回滚',
         });
       }
-      // 作废也要推进 version（2026-10-21 审计补口）：否则「编辑」与「作废」并发时，
-      // 编辑方的 CAS 看不到作废（version 未变），会把新内容写进已作废的单据。
-      // 状态条件更新 + version 自增：两者都要命中同一条 CAS 链。
+      // 作废也要推进 version：否则「编辑」与「作废」并发时编辑方的 CAS 看不到作废（version 未变），会把新内容写进已作废的单据；状态条件更新 + version 自增要命中同一条 CAS 链
       await guardDb(
         () =>
           tx.purchaseOrder.update({

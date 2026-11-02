@@ -88,13 +88,7 @@ export class MasterDataUnitService {
   }
 
   async unitUpdate(dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
-    // id 只从 dto 取（2026-10-29）：此前签名是 (id, dto)，两个 id 靠调用点保证一致，
-    // 传错就是「按 A 行校验、写 B 行」——现在没有第二个来源可供传错。
-    // before 取改前快照：既供 opLog，也提前判存在（省一次 CAS 后的二义回查）
-    // 不进事务也不会陈旧：CAS 命中说明 version 仍等于 dto.version，即这行在被读出之后
-    // 没人推进过；冲突路径不写日志，用不到陈旧快照。
-    // 改名不回填商品：单位名不进 products.search_text（见 product-data.ts 的方案 A 注释），
-    // 商品侧只存 unit_id——别照品牌补「改名重算检索文本 / 为改名加锁」。
+    // id 只从 dto 取（旧签名 (id, dto) 两个来源靠调用点保证一致，传错就是「按 A 行校验、写 B 行」）；before 快照既供 opLog，也提前判存在省一次 CAS 后回查，不进事务也不陈旧（CAS 命中说明 version 未变、冲突路径不写日志）；改名不回填商品——单位名不进 search_text，商品侧只存 unit_id，别照品牌补重算/加锁
     const before = await this.prisma.unit.findUnique({
       where: { id: BigInt(dto.id) },
       select: { name: true, status: true },
@@ -102,12 +96,7 @@ export class MasterDataUnitService {
     if (!before) {
       throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
     }
-    // 乐观锁 CAS（坑 74：禁把秒级 updated_at 当并发令牌，用整型 version）：
-    // updateManyAndReturn 用复合 where（{id, version}），行匹配才写并把 version 自增，
-    // 同一条语句把改后的行带回来（PG 的 RETURNING）。
-    // 用「写+返」而不是「写+再查」：省一次往返，且拿到的必然是本次写的值——
-    // 回读那两步之间可能被他人再改一次，日志的 after 就会记成别人的名字（回读窗口）。
-    // 空数组二义：行已删（NOT_FOUND）或 version 陈旧（并发改动），随后回查区分。
+    // 乐观锁 CAS：updateManyAndReturn 用复合 where{id,version} 同语句写+返（PG RETURNING），省往返且避开「回读窗口记成别人名字」；空数组再回查区分 NOT_FOUND 与版本冲突（坑 74：禁把秒级 updated_at 当令牌）
     const rows = await guardDb(
       () =>
         this.prisma.unit.updateManyAndReturn({
@@ -154,20 +143,16 @@ export class MasterDataUnitService {
     return this.toUnitDto(row);
   }
 
-  // 请求体整体传入（2026-10-29）：id 与 version 永远同源（`UnitIdSchema{id, version?}`），
-  // 拆成两个标量入参时签名读不出"这两个值来自同一个请求体"，也与 update 只收 dto 的口径分叉。
+  // 请求体整体传入：id 与 version 永远同源于 UnitIdSchema，拆成两个标量时签名读不出「来自同一个请求体」，也与 update 只收 dto 的口径分叉
   async unitDelete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
-    // 先读一次（取 name/status 供审计、version 判「手上的删除意图是否已过期」，兼判存在性）。
-    // 单位删除**不**照抄品牌幂等：单位单价低、误删可重建，口径与商品/客户/分类一致
-    // （不存在 → NOT_FOUND）
+    // 先读一次：取 name/status 供审计、version 判删除意图是否过期，兼判存在性；单位删除**不**照抄品牌的幂等口径——不存在即 NOT_FOUND（与商品/客户/分类一致）
     const before = await this.prisma.unit.findUnique({
       where: { id: BigInt(dto.id) },
       select: { name: true, status: true, version: true },
     });
     if (!before) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
 
-    // 版本先于引用（2026-10-29）：两条同时成立时先说「这条变了」——用户该做的是刷新看
-    // 当下状态（行可能已被改名甚至被删），而不是先去改 7 个商品的单位。
+    // 版本先于引用检查：两条同时成立先说「这条变了」——用户该刷新看当下状态，而不是先去改 7 个商品的单位
     if (dto.version != null && before.version !== dto.version) {
       throw new BizException(
         ERR.PRODUCT.UNIT_VERSION_CONFLICT,
@@ -175,9 +160,7 @@ export class MasterDataUnitService {
       );
     }
 
-    // 规则 D2：被商品引用不可删（商品表 M2 落地，应用层显式拦截给出可读文案）。
-    // 快路径只判「有无引用」（findFirst 命中即停）；计数只在被拒时补一次，文案要说清
-    // 「几个商品在用」并指向列表的「引用商品数」抽屉，否则用户不知道从哪下手
+    // 规则 D2：被商品引用不可删（应用层显式拦截给出可读文案）；快路径 findFirst 命中即停，计数只在被拒时补一次，文案要说清几个商品在用并指向引用商品数抽屉
     const referenced = await this.prisma.product.findFirst({
       where: { unitId: BigInt(dto.id) },
       select: { id: true },
@@ -190,8 +173,7 @@ export class MasterDataUnitService {
       );
     }
 
-    // 乐观锁 + 并发兜底：带 version 时 CAS 删除（deleteMany where id+version）；
-    // 计数为 0 再区分「并发已删」与「版本已变(冲突)」；FK Restrict 兜并发挂商品。
+    // 乐观锁 + 并发兜底：带 version 时 CAS 删除（deleteMany where id+version），count=0 再区分「并发已删」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
     const result = await guardDb(
       () =>
         this.prisma.unit.deleteMany({
@@ -201,8 +183,7 @@ export class MasterDataUnitService {
           },
         }),
       {
-        // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict）。这里拿不到引用数（此刻
-        // 才刚挂上），文案与批量删除的 fk 兜底同一句式
+        // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict），此处拿不到引用数，文案与批量删除的 fk 兜底同一句式
         fk: {
           code: ERR.PRODUCT.IN_USE,
           message: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
@@ -237,8 +218,7 @@ export class MasterDataUnitService {
     return { success: true as const };
   }
 
-  // 引用明细（列表点「商品数」进抽屉）：单位不存在报 UNIT_NOT_FOUND 而不是空列表——
-  // 抽屉静默空白比报错更难排查（与 brandUsage 同口径）
+  // 引用明细（列表点商品数进抽屉）：单位不存在报 UNIT_NOT_FOUND 而不是空列表——抽屉静默空白比报错更难排查（与 brandUsage 同口径）
   async unitUsage(query: UnitUsageQuery): Promise<UnitUsageResult> {
     const unit = await this.prisma.unit.findUnique({
       where: { id: BigInt(query.id) },
@@ -281,12 +261,9 @@ export class MasterDataUnitService {
     };
   }
 
-  // 批量启停（列表多选）：只改单位行 status 并把 version 自增（行内启停同源），
-  // 已处于目标状态的行不进 where → updated 计的是真实变化行数，重复提交不会漂 version
+  // 批量启停：只改 status 并把 version 自增（与行内启停同源），已处于目标状态的行不进 where，updated 计的是真实变化行数，重复提交不会漂 version
   async unitBatchStatus(dto: UnitBatchStatusDto, operator: JwtUserPayload, ip: string) {
-    // 用 RETURNING 取**真正变更**的 id 再写审计：已处于目标状态的行不进 where，
-    // 若把 dto.ids 直接记进日志，事后按日志追责/回放会把没动过的行也算到这次操作头上
-    // （勾了 3 个只改了 2 个是最常见形态）。同一条语句返回，无额外往返。
+    // 用 RETURNING 取真正变更的 id 再写审计：直接把 dto.ids 记进日志会让事后追责/回放把没动过的行算到这次操作头上（勾了 3 个只改 2 个是常见形态）；同语句返回，无额外往返
     const rows = await this.prisma.unit.updateManyAndReturn({
       where: { id: { in: dto.ids.map((id) => BigInt(id)) }, status: { not: dto.status } },
       data: { status: dto.status, version: { increment: 1 } },
@@ -305,12 +282,7 @@ export class MasterDataUnitService {
     return { updated: changedIds.length };
   }
 
-  /**
-   * 批量删除（列表多选）：被商品引用的单位跳过并回报原因，其余照删。
-   * 与单删的差别只在失败面——单删一条被引用就整次失败，批量必须部分成功，
-   * 否则"勾了 20 个里有 3 个在用"等于什么都没删。不存在的行也进 skipped
-   * （批量口径允许重放），单删仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）。
-   */
+  // 批量删除（列表多选）：被商品引用的单位跳过并回报原因，其余照删；与单删的差别只在失败面——单删一条被引用就整次失败，批量必须部分成功（勾了 20 个里有 3 个在用，否则等于什么都没删）；不存在的行也进 skipped（批量口径允许重放），单删仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）
   async unitBatchDelete(
     dto: UnitBatchIdsDto,
     operator: JwtUserPayload,
@@ -322,9 +294,7 @@ export class MasterDataUnitService {
       select: { id: true, name: true },
     });
     const nameOf = new Map(units.map((u) => [String(u.id), u.name]));
-    // 引用预检一次 groupBy 拿回「每个被引用的单位挂了多少个商品」：>0 即被引用。
-    // 用 groupBy 而不是 distinct 的 findMany，是为了顺手把计数写进 skipped 的 reason——
-    // 用户看提示就知道有几条商品在用，不必再开「引用商品数」抽屉自己数。
+    // 引用预检一次 groupBy 拿回每个被引用单位挂了多少商品：用 groupBy 而非 distinct 的 findMany，是为了顺手把计数写进 skipped 的 reason，用户不必再开抽屉数
     const referenced = await this.prisma.product.groupBy({
       by: ['unitId'],
       where: { unitId: { in: ids } },
@@ -349,16 +319,12 @@ export class MasterDataUnitService {
       deletable.push(BigInt(id));
     }
 
-    // 真删了几行以 deleteMany 返回的 count 为准：事务内那次 findMany 只是"删除前还活着"，
-    // 并发下另一路可能已经提交删除，本路会删 0 行（Prisma 7 没有 deleteManyAndReturn，
-    // count 是唯一可信的真值）。candidates 记的是本次尝试删除的集合，并发时会多于 count，
-    // 所以日志里叫 candidates 而不是 deletedIds——名字必须带上，行删了就再也查不到它叫什么。
+    // 真删了几行以 deleteMany 的 count 为准（Prisma 7 无 deleteManyAndReturn）：事务内 findMany 只是「删除前还活着」，并发下本路可能删 0 行；candidates 是本次尝试删除的集合（并发时会多于 count），且必须带名字——行删了就查不到它叫什么
     let deleted = 0;
     let candidates: Array<{ id: number; name: string }> = [];
     if (deletable.length > 0) {
       const outcome = await this.prisma.$transaction(async (tx) => {
-        // 事务内复检：预检到删除的窗口里可能有商品挂上引用（应用层拦不住并发），
-        // FK Restrict + guardDb 是最后防线，失败整批回滚
+        // 事务内复检：预检到删除的窗口里可能有商品挂上引用（应用层拦不住并发），FK Restrict + guardDb 是最后防线，失败整批回滚
         const alive = await tx.unit.findMany({
           where: { id: { in: deletable } },
           select: { id: true },
@@ -396,8 +362,7 @@ export class MasterDataUnitService {
     return { deleted, skipped };
   }
 
-  // 返回全量（含停用，item 带 status），停用项由前端灰显禁选——与 brandOptions 同因：
-  // 编辑已挂停用单位的商品时选项缺失会被表单 watcher 误清 unitId
+  // 返回全量（含停用，item 带 status），停用项由前端灰显禁选——与 brandOptions 同因：编辑已挂停用单位的商品时选项缺失会被表单 watcher 误清 unitId
   async unitOptions() {
     const rows = await this.prisma.unit.findMany({
       orderBy: { id: 'asc' },

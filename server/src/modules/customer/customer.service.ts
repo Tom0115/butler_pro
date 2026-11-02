@@ -159,11 +159,7 @@ export class CustomerService {
     return { deleted, skipped };
   }
 
-  /**
-   * 引用原因映射（批量：四次分组查询，无 N+1）。
-   * 返回 customerId → 人类可读原因；未命中的客户可删。
-   * 顺序 = 展示优先级：销售单 > 退货单 > 收款单 > 期初欠款。
-   */
+  // 引用原因映射（批量：四次分组查询，无 N+1）：返回 customerId → 人类可读原因，未命中的客户可删；顺序 = 展示优先级 销售单 > 退货单 > 收款单 > 期初欠款
   private async referenceReasons(ids: number[]): Promise<Map<string, string>> {
     const bigIds = ids.map((v) => BigInt(v));
     const [sales, returns, payments, openings] = await Promise.all([
@@ -206,11 +202,7 @@ export class CustomerService {
     return out;
   }
 
-  /**
-   * 客户批量启停（列表多选 → 启用/停用，商品批量启停同口径）：
-   * status 为枚举（契约 zod 锁定），updateMany 无唯一/FK 约束路径（guardDb 豁免同商品），
-   * 重复置位幂等无害；停用只影响开单候选，历史单据不受影响。每次写一条 operation_logs。
-   */
+  // 客户批量启停（列表多选 → 启用/停用，与商品批量启停同口径）：status 是枚举（契约 zod 锁定），updateMany 无唯一/FK 约束路径（guardDb 同商品豁免），重复置位幂等无害；停用只影响开单候选、历史单据不受影响；每次写一条 operation_logs
   async customerBatchStatus(
     dto: CustomerBatchStatusDto,
     operator: JwtUserPayload,
@@ -241,11 +233,7 @@ export class CustomerService {
     return this.toCustomerDto(row);
   }
 
-  /**
-   * 客户 360 视图（2026-09-24，客户域增强②）：累计成交（completed 聚合，lastSaleDate
-   * 为流失判断锚点）+ 近期单据（8 张，id 供跳转销售详情——发现入口在画像、操作终点在列表）。
-   * 纯销售侧推导；余额/账龄归资金域。
-   */
+  // 客户 360 视图：累计成交（completed 聚合，lastSaleDate 是流失判断锚点）+ 近期单据 8 张（id 供跳转销售详情——发现入口在画像、操作终点在列表）；纯销售侧推导，余额/账龄归资金域
   async customerStats(id: number) {
     const exists = await this.prisma.customer.findUnique({
       where: { id: BigInt(id) },
@@ -285,9 +273,7 @@ export class CustomerService {
   async customerCreate(dto: CustomerSaveDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const row = await guardDb(
       () => this.prisma.customer.create({ data: this.toCustomerData(dto) }),
-      // 名称不区分大小写（2026-11-01 customers_name_lower_key）：单列 @unique 之外还有
-      // lower(name) 表达式唯一索引，`ABC公司` 存在时建 `abc公司` 也撞这里 → 文案点明不区分大小写，
-      // 否则用户看着列表里是 `ABC公司`、自己填的是 `abc公司`，会以为报错错了
+      // 名称不区分大小写（customers_name_lower_key）：单列 @unique 之外还有 lower(name) 表达式唯一索引，ABC公司 存在时建 abc公司 也撞这里 → 文案必须点明不区分大小写，否则用户看着列表是 ABC公司、自己填的是 abc公司，会以为报错错了
       { unique: { code: ERR.CUSTOMER.IN_USE, message: '客户名称已存在（不区分大小写）' } },
     );
     await this.opLog.log({
@@ -302,8 +288,7 @@ export class CustomerService {
     return this.toCustomerDto(row);
   }
 
-  // 只收 dto（2026-10-29）：id 在 `CustomerUpdateSchema` 里，签名再单列一个 id 就是同一个值
-  // 两个来源；此前契约没有 Update 变体，控制器内联 extend、前端手拼 body（坑 94/102 形态）。
+  // 只收 dto：id 在 CustomerUpdateSchema 里，签名再单列一个 id 就是同一个值两个来源；此前契约没有 Update 变体，控制器内联 extend、前端手拼 body（坑 94/102 形态）
   async customerUpdate(dto: CustomerUpdateDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const before = await this.prisma.customer.findUnique({ where: { id: BigInt(dto.id) } });
     const row = await guardDb(
@@ -337,10 +322,7 @@ export class CustomerService {
     return this.toCustomerDto(row);
   }
 
-  /**
-   * 客户随手建（2026-09-24，开单发现客户未建档时顺手建，与品牌 ensure 同构）：
-   * 名称忽略大小写防变体重档；撞到停用客户拦截（提示先启用）；并发撞名 P2002 回读。
-   */
+  // 客户随手建（开单发现客户未建档时顺手建，与品牌 ensure 同构）：名称忽略大小写防变体重档，撞到停用客户拦截（提示先启用），并发撞名 P2002 回读
   async customerEnsure(dto: CustomerEnsureDto, operator: JwtUserPayload, ip: string): Promise<CustomerEnsureResult> {
     const existing = await this.prisma.customer.findFirst({
       where: { name: { equals: dto.name, mode: 'insensitive' } },
@@ -388,9 +370,7 @@ export class CustomerService {
   }
 
   async customerDelete(id: number, operator: JwtUserPayload, ip: string) {
-    // 先做应用层引用预检（与批量删除同口径，四类引用全覆盖）。
-    // 关键：销售/退货单的外键历史上是 ON DELETE SET NULL——单删没有预检时，删除客户
-    // 会把赊账销售变成「散客+赊账」，应收从所有客户余额里静默消失（2026-10-22 审计实测）。
+    // 先做应用层引用预检（与批量删除同口径，四类引用全覆盖）：销售/退货单的外键历史上是 ON DELETE SET NULL——单删没有预检时，删除客户会把赊账销售变成「散客+赊账」，应收从所有客户余额里静默消失（审计实测）
     const reasons = await this.referenceReasons([id]);
     const reason = reasons.get(String(id));
     if (reason != null) {

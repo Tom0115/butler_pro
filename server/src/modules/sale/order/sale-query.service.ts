@@ -124,8 +124,7 @@ export class SaleQueryService {
     return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
   }
 
-  /** 降级路径（极宽词）：Prisma some 形状，同行逐单元跨路 OR——语义与反查版一致仅收窄到
-   *  同行（退化场景差异可忽略），慢而正确。品牌支同样按 brand_id ∈ 命中集合收口 */
+  // 降级路径（极宽词）：Prisma some 形状，同行逐单元跨路 OR——语义与反查版一致，仅收窄到同行（退化场景差异可忽略），慢而正确；品牌支同样按 brand_id ∈ 命中集合收口
   private productFallbackWhere(unit: KeywordUnit, brandIds: bigint[]): Prisma.SalesOrderWhereInput {
     const itemParts: Prisma.SalesOrderItemWhereInput[] = unitNeedles(unit).map((n) => ({
       searchText: { contains: n },
@@ -139,8 +138,7 @@ export class SaleQueryService {
     };
   }
 
-  /** 开单人选项（业务员筛选，2026-10-06 筛选定稿）：销售单创建者去重——数据来自单据
-   *  本身（distinct creatorId），无需系统用户管理权限，且天然只列真正开过单的人 */
+  // 开单人选项（业务员筛选）：销售单创建者去重——数据来自单据本身（distinct creatorId），无需系统用户管理权限，且天然只列真正开过单的人
   async creatorOptions() {
     const rows = await this.prisma.salesOrder.findMany({
       distinct: ['creatorId'],
@@ -165,8 +163,7 @@ export class SaleQueryService {
       },
     });
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
-    // 已退数量（C6：原单不改状态，"本单已退 X 件"由退货单按商品聚合；仅计有效单；
-    // 自定义行 productId 空——只退钱不动库存，不计件）
+    // 已退数量（C6：原单不改状态，「本单已退 X 件」由退货单按商品聚合、仅计有效单；自定义行 productId 空——只退钱不动库存，不计件）
     const agg = await this.prisma.saleReturnItem.aggregate({
       where: {
         returnOrder: { salesOrderId: BigInt(id), status: 'completed' },
@@ -183,11 +180,7 @@ export class SaleQueryService {
     return dto;
   }
 
-  /**
-   * 最近成交价参考（开单单价格下拉，3.2）：客户×商品集 → 每品最近一行成交。
-   * 口径与性能锚点见 sale-last-price.ts 头注释（仅 completed、明细行倒序、折后价）；
-   * 格式化在服务端完成（铁律 11 / money 口径），前端纯展示。
-   */
+  // 最近成交价参考（开单单价格下拉，3.2）：客户×商品集 → 每品最近一行成交；口径与性能锚点见 sale-last-price.ts 头注释（仅 completed、明细行倒序、折后价）；格式化在服务端完成（铁律 11 / money 口径），前端纯展示
   async lastPrice(query: SaleLastPriceQuery) {
     const rows = await this.prisma.$queryRaw<
       Array<{
@@ -209,9 +202,7 @@ export class SaleQueryService {
     };
   }
 
-  /** 开票清单（C8）：服务端组交接文本发会计——抬头四要素（客户档案）+ 明细行净额折算
-   *  （整单优惠按行价税占比摊、行内倒挤，与 detail invoiceSummary 同源）+ 合计核对行。
-   *  格式化在服务端完成（铁律 11 同哲学），前端只负责复制粘贴；税额 0 行税率显示 0% */
+  // 开票清单（C8）：服务端组交接文本发会计——抬头四要素（客户档案）+ 明细行净额折算（整单优惠按行价税占比摊、行内倒挤，与 detail invoiceSummary 同源）+ 合计核对行；格式化在服务端完成（铁律 11 同哲学），前端只负责复制粘贴；税额 0 的行税率显示 0%
   async invoiceSheet(id: number) {
     const row = await this.prisma.salesOrder.findUnique({
       where: { id: BigInt(id) },

@@ -49,8 +49,7 @@ export class ProductService {
       detail: {
         ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
         ...(dto.initialQty != null ? { initialQty: dto.initialQty } : {}),
-        // 自动分配的编码进审计：前缀 P 只证明"当前是占位号"，用户后来改成手填码
-        // 就看不出当初是系统给的了，这条日志是"创建时系统分配"的唯一痕迹
+        // 自动分配的编码必须进审计：前缀 P 只证明「当前是占位号」，用户改成手填码后就看不出当初是系统给的，这条日志是「创建时系统分配」的唯一痕迹
         ...(assignCode ? { codeAutoAssigned: true } : {}),
       },
       ip,
@@ -62,8 +61,7 @@ export class ProductService {
   private async insertProduct(dto: ProductCreateDto, operator: JwtUserPayload, code: string) {
     return this.prisma.$transaction(async (tx) => {
 
-      // 品牌存在性/停用校验（事务内 FOR SHARE 锁读，与改名/停用互斥）。单次读取：返回的
-      // 规范化名直接用于下面防重比对，避免事务外再读一次（P2 收口，消除 check-then-act 窗口）
+      // 品牌存在性/停用校验：事务内 FOR SHARE 锁读（与改名/停用互斥），返回的规范化名直接用于下面防重比对，避免事务外再读一次（P2 收口，消除 check-then-act 窗口）
       const brandName = dto.brandId ? await this.brandNameOf(tx, dto.brandId) : null;
 
       // 防重后端兜底（事务内判定，brandName 复用上面同一次锁读结果；details 供前端复用确认弹窗）
@@ -129,8 +127,7 @@ export class ProductService {
 
   // ---------------- 编辑 ----------------
 
-  // 只收 dto（2026-10-29）：id 在 `ProductUpdateSchema` 里（必填五件之一），签名再单列一个 id
-  // 就是同一个值两个来源——改一处漏一处编译器也不报（结构化类型允许对象多带字段）。
+  // 只收 dto：id 已在 ProductUpdateSchema 里（必填五件之一），签名再单列一个 id 就是同一个值两个来源，改一处漏一处编译器也不报（结构化类型允许对象多带字段）
   async update(dto: ProductUpdateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
     const before = await this.prisma.product.findUnique({
       where: { id: BigInt(dto.id) },
@@ -156,25 +153,17 @@ export class ProductService {
     if (!before) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
-    // 编辑的保留段语义（2026-11-01）：编辑契约不拦保留段（自动分配的商品编码就是 P+数字，
-    // 回传原码必须放行），但「把编码改成另一个 P+数字」要拒——否则等于让用户伪造一条
-    // 长得像系统号的码。dto.code 已被契约 transform 归一（剥不可见 + trim），与 before.code
-    // 直接比较即可判"是否改了"。
+    // 编辑的保留段语义：编辑不拦保留段（自动分配的商品编码就是 P+数字，回传原码必须放行），但「把编码改成另一个 P+数字」要拒，否则等于让用户伪造一条长得像系统号的码；dto.code 已被契约 transform 归一（剥不可见 + trim），与 before.code 直接比即可判是否改了
     if (dto.code !== before.code && isReservedAutoCode(dto.code)) {
       throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
     }
-    // 差量语义（2026-10-24 契约收敛）：undefined = 不改动，显式 null/[] = 清空。
-    // 先把 dto 与库内现值合并成全量终态，再走 toProductData（与手工建档/导入同一映射），
-    // searchText 随终态重建；undefined 字段不参与覆盖。
+    // 差量语义：undefined = 不改动，显式 null/[] = 清空；先把 dto 与库内现值合并成全量终态，再走 toProductData（与手工建档/导入同一映射），searchText 随终态重建
     const brandIdFinal =
       dto.brandId !== undefined ? dto.brandId : before.brandId != null ? Number(before.brandId) : null;
-    // 品牌/单位引用只拦"换绑到停用档案"（沿用原值放行）；分类无启停态，仅存在性校验。
-    // 品牌名不再在事务外预读：换绑时在事务内 FOR SHARE 锁读一次，同一名字既做引用校验
-    // 又做编辑查重（下方 identityKeyChanged），消除"事务外查快照 + 事务内再查一次"的双读窗口
+    // 品牌/单位引用只拦「换绑到停用档案」（沿用原值放行），分类无启停态仅校存在性；品牌名不再事务外预读——换绑时在事务内 FOR SHARE 读一次，同一名字既做引用校验又做编辑查重，消除「事务外查快照 + 事务内再查」的双读窗口
     const unitChanged = BigInt(dto.unitId) !== before.unitId;
     await this.assertUnitExists(dto.unitId, !unitChanged);
-    // 单位是库存度量衡（2026-10-08 定稿）：有库存或流水的商品换单位 = 存量数量语义
-    // 静默漂移，拦截；需要换单位请先清零库存走调整，或新建商品
+    // 单位是库存度量衡：有库存或流水的商品换单位 = 存量数量语义静默漂移，拦截；要换请先清零库存走调整，或新建商品
     if (unitChanged) {
       const [stock, records] = await Promise.all([
         this.prisma.inventory.count({ where: { productId: BigInt(dto.id), qty: { not: 0 } } }),
@@ -189,8 +178,7 @@ export class ProductService {
     }
     if (dto.categoryId != null) await this.assertCategoryExists(dto.categoryId);
 
-    // 合并终态（dto 覆盖非 undefined 项，其余取库内现值；类型还原：bigint→number、
-    // Decimal→string、逗号串→别名数组）——差量契约下 toProductData 必须吃终态而非 dto
+    // 合并终态（dto 覆盖非 undefined 项，其余取库内现值；类型还原：bigint→number、Decimal→string、逗号串→别名数组）——差量契约下 toProductData 必须吃终态而非 dto
     const aliasesFinal = dto.aliases !== undefined ? dto.aliases : splitAliasColumn(before.aliases);
     const minStockFinal = dto.minStock !== undefined ? dto.minStock : before.minStock != null ? before.minStock.toString() : null;
     const maxStockFinal = dto.maxStock !== undefined ? dto.maxStock : before.maxStock != null ? before.maxStock.toString() : null;
@@ -203,12 +191,7 @@ export class ProductService {
       throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
     }
 
-    // 编辑时查重（REQUIREMENTS 3.1，2026-10-25）：身份键（名称|规格|品牌，与建档同一
-    // dupKey 规范化口径）任一变化才比对——身份键未变的编辑（如仅改价）不触发，避免
-    // 历史遗留的重复品每次编辑都被骚扰；候选排除自身；confirmed=true = 弹窗确认后重发。
-    // 判定在此处（事务外、无需读品牌名）：换绑到别的品牌（含清空）必然变化——品牌名全局
-    // 唯一，不同 id 名字必不同；否则按 name+spec+当前品牌名比对。真正的查重挪进事务内
-    // （见下 $transaction），复用同一次 FOR SHARE 锁读出的品牌名，避免品牌双读。
+    // 编辑查重（REQUIREMENTS 3.1）：身份键（名称|规格|品牌，与建档同一 dupKey 口径）任一变化才比对，仅改价之类的编辑不触发（避免历史重复品每次编辑都被骚扰）；候选排除自身，confirmed=true = 弹窗确认后重发；换绑到别的品牌（含清空）必然变化（品牌名全局唯一），否则按 name+spec+当前品牌名比——真正的查重挪进事务内复用同一次 FOR SHARE 读出的品牌名，避免品牌双读
     const specFinal = dto.spec !== undefined ? dto.spec : before.spec;
     const brandChanging =
       dto.brandId !== undefined &&
@@ -221,9 +204,7 @@ export class ProductService {
     const row = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
-          // 品牌单次 FOR SHARE 锁读（换绑/沿用都在此）：名字既做引用合法性校验，也用于
-          // 下面编辑查重（identityKeyChanged 时）。方案 A 后品牌名不再进 search_text，
-          // 沿用原品牌 retained 放行停用；改名与建档/编辑无 searchText 交叉
+          // 品牌单次 FOR SHARE 锁读（换绑/沿用都在此）：名字既做引用合法性校验也供下面编辑查重；方案 A 后品牌名不再进 search_text，沿用原品牌 retained 放行停用，改名与建档/编辑无 searchText 交叉
           const brandNameFinal =
             brandIdFinal != null
               ? await this.brandNameOf(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId)
@@ -243,10 +224,7 @@ export class ProductService {
               );
             }
           }
-          // 乐观锁 CAS（2026-10-31，与品牌/单位/分类同口径）：复合 where {id, version} 命中
-          // 才写且 version 自增，并在同一语句里把改后的行带回（PG RETURNING）——"写+再查"的
-          // 回读窗口会把审计 after 记成别人写进去的值。空数组二义：行已删（NOT_FOUND）或
-          // version 陈旧（并发改动），随后回查区分。
+          // 乐观锁 CAS（与品牌/单位/分类同口径）：复合 where{id,version} 命中才写且 version 自增，同语句把改后行带回（PG RETURNING），避开「写+再查」的回读窗口把审计 after 记成别人写的值；空数组二义（行已删 / 版本陈旧）随后回查区分
           const rows = await tx.product.updateManyAndReturn({
             where: { id: BigInt(dto.id), version: dto.version },
             data: {
@@ -300,8 +278,7 @@ export class ProductService {
         }),
       {
         unique: { code: ERR.PRODUCT.CODE_EXISTS, message: '商品编码已存在' },
-        // 不再映射 notFound（P2025）：写语句改成 updateManyAndReturn 后"行不存在"不抛错而是
-        // 返回空数组，二义已在上面的回查里分派成 NOT_FOUND / VERSION_CONFLICT
+        // 不再映射 notFound（P2025）：写语句改成 updateManyAndReturn 后「行不存在」不抛错而是返回空数组，二义已在上面的回查里分派成 NOT_FOUND / VERSION_CONFLICT
         fk: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '所选单位/分类/品牌不存在或已被删除，请刷新后重试' },
       },
     );
@@ -316,10 +293,7 @@ export class ProductService {
       detail: {
         // confirmed=true = 编辑防重弹窗确认后放行（3.1 要求留痕，同建档）
         ...(dto.confirmed ? { duplicateConfirmed: true } : {}),
-        // 全字段审计（2026-11-01）：此前只记 code/name/salePrice/status，改规格/别名/分类/
-        // 单位/品牌/库存上下限/备注在日志里完全无痕——历史单据行的快照对不上却查不出何时改的。
-        // purchasePrice 不进这里：进货价是字段级权限字段（铁律 12），其变更已由
-        // recordPriceHistory 单独落价格历史，避免把成本价漏进通用审计的读侧。
+        // 全字段审计：此前只记 code/name/salePrice/status，改规格/别名/分类/单位/品牌/库存上下限/备注在日志里完全无痕——历史单据行快照对不上却查不出何时改的；purchasePrice 不进这里，进货价是字段级权限字段（铁律 12），其变更由 recordPriceHistory 单独落价格历史，避免成本价漏进通用审计的读侧
         before: {
           code: before.code,
           name: before.name,
@@ -356,12 +330,7 @@ export class ProductService {
 
   // ---------------- 单品快速改价（列表行内） ----------------
 
-  /**
-   * 零售店主路径（REQUIREMENTS 3.1，2026-09-24）：售价/进货价至少一项，值未变的字段不写；
-   * 契约已锁形态与 > 0，moneyText 收口 canonical 两位后落库。进货价为字段级权限
-   * （路由 Guard 只挂 product.manage，含进货价目标在此二次校验 product.cost，铁律 12）。
-   * 成本四件套为流水推导结果（铁律 9），改价永不触碰。
-   */
+  // 零售店主路径（REQUIREMENTS 3.1）：售价/进货价至少一项，值未变的字段不写；契约已锁形态与 > 0，moneyText 收口 canonical 两位后落库；进货价是字段级权限（路由 Guard 只挂 product.manage，含进货价目标在此二次校验 product.cost，铁律 12）；成本四件套为流水推导结果（铁律 9），改价永不触碰
   async updatePrice(
     dto: ProductUpdatePriceDto,
     operator: JwtUserPayload,
@@ -390,10 +359,7 @@ export class ProductService {
       const row = await guardDb(
         () =>
           this.prisma.$transaction(async (tx) => {
-            // version 只自增、不做 CAS（2026-10-31）：行内改价拿的列表行可能已经很久，
-            // 用它当锁会把"刚被别人改过名字"变成"你的改价保存不了"。自增的意义在于：
-            // 谁在这一刻开着编辑表单，保存时必然撞 PRODUCT_VERSION_CONFLICT，不会把这次
-            // 改价连同价格历史一起静默盖掉。
+            // version 只自增、不做 CAS：行内改价拿的列表行可能已经很久，用它当锁会把「刚被别人改过名字」变成「你的改价保存不了」；自增的意义是让此刻开着编辑表单的人保存时必然撞 PRODUCT_VERSION_CONFLICT，不会把这次改价连同价格历史静默盖掉
             const updated = await tx.product.update({
               where: { id: BigInt(dto.id) },
               data: { ...data, version: { increment: 1 } },
@@ -484,10 +450,7 @@ export class ProductService {
 
   // ---------------- 私有 ----------------
 
-  /**
-   * unitId 存在性校验：拦截"单位刚被删除/停用、表单仍持旧值"的提交（字段级报错；FK 兜底为泛化 409）。
-   * retained = 沿用商品现值：停用单位的历史引用不受影响，仅拦新引用（5.6 同构规则）
-   */
+  // unitId 存在性校验：拦截「单位刚被删除/停用、表单仍持旧值」的提交（字段级报错，FK 兜底为泛化 409）；retained = 沿用商品现值——停用单位的历史引用不受影响，只拦新引用（5.6 同构规则）
   private async assertUnitExists(unitId: number, retained = false): Promise<void> {
     const unit = await this.prisma.unit.findUnique({
       where: { id: BigInt(unitId) },
@@ -513,9 +476,7 @@ export class ProductService {
     }
   }
 
-  // 品牌名校验（存在性即校验，不存在直接 409；停用仅拦新引用）。事务内调用时经 FOR SHARE
-  // 与改名事务的 FOR UPDATE 互斥（仅剩引用合法性/停用语义，方案 A 后名字不再进 searchText）；
-  // 事务外调用（编辑查重比对）等价一次性读。返回值供建档/编辑查重的品牌名比对使用
+  // 品牌名校验（存在性即校验，不存在直接 409；停用仅拦新引用）：事务内调用经 FOR SHARE 与改名事务的 FOR UPDATE 互斥（方案 A 后名字不再进 searchText），事务外调用等价一次性读；返回值供建档/编辑查重的品牌名比对
   private async brandNameOf(
     db: BrandLockDb,
     brandId: number,

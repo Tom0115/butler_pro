@@ -59,9 +59,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   async login(username: string, password: string, ip: string) {
     await this.assertNotRateLimited(ip);
 
-    // 用户名大小写不敏感（2026-11-01）：`ZhangSan` 与 `zhangsan` 是同一个账号——建档侧由
-    // users_username_lower_key 唯一索引兜住，登录侧必须同口径，否则"建得了、登不上"。
-    // 用 findFirst + insensitive 而非 findUnique：唯一键是表达式索引，Prisma 建模不到。
+    // 用户名大小写不敏感：ZhangSan 与 zhangsan 是同一个账号——建档侧由 users_username_lower_key 唯一索引兜住，登录侧必须同口径，否则「建得了、登不上」；用 findFirst + insensitive 而非 findUnique（唯一键是表达式索引，Prisma 建模不到）
     const user = await this.prisma.user.findFirst({
       where: { username: { equals: username, mode: 'insensitive' } },
       include: { role: true },
@@ -89,10 +87,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
       .catch(() => undefined);
 
-    // 弱密码强制改密（2026-10-21 审计）：密码策略只约束「新设密码」，存量短密码照常
-    // 能登录（迁移窗口，不锁死用户）；但一旦发现当前密码属于公开已知弱口令，就把它
-    // 标记进 mustChangePassword——复用既有机制，前端登录后强制跳改密页。
-    // 成功登录时手里有明文，这是唯一能精确判断"是不是弱口令"的时机。
+    // 弱密码强制改密：密码策略只约束「新设密码」，存量短密码照常能登录（迁移窗口不锁死用户）；但一旦发现当前密码属于公开已知弱口令就标进 mustChangePassword，复用既有机制在登录后强制跳改密页——成功登录时手里有明文，是唯一能精确判断「是不是弱口令」的时机
     const weak = WEAK_PASSWORDS.includes(password);
     if (weak && !user.mustChangePassword) {
       await this.prisma.user

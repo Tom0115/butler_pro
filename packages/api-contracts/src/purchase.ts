@@ -98,9 +98,7 @@ export const PurchaseCreateSchema = z.object({
 });
 export type PurchaseCreateDto = z.infer<typeof PurchaseCreateSchema>;
 
-/** 编辑：completed 冲正重出（原明细 reverse 扣回 → 新明细 purchase_in 重新入库）。
- *  乐观锁 = version CAS（B3）。
- *  文本字段 .optional() = 差量语义（坑 109）：undefined = 不改动、显式 null = 清空。 */
+// 编辑：completed 冲正重出（原明细 reverse 扣回 → 新明细 purchase_in 重新入库），乐观锁 = version CAS（B3）；文本字段 .optional() 是差量语义（坑 109）：undefined = 不改动、显式 null = 清空
 export const PurchaseUpdateSchema = z.object({
   id: idField(),
   supplierName: nullableTextField('供应商名', 100).optional(),
@@ -126,8 +124,7 @@ export type PurchaseIdDto = z.infer<typeof PurchaseIdSchema>;
 
 // ---------------- 最近进货价参考（开单录价参考，2026-10-13） ----------------
 
-// 口径：仅 completed 单（作废进货未发生）；取每品最近一行明细（明细行倒序，同单多行
-// 取最后一行）。纯事实参考——不回写商品档案（档案价纯人工，用户定稿）。批量 ≤ 50 品。
+// 口径：仅 completed 单（作废进货未发生），取每品最近一行明细（明细行倒序，同单多行取最后一行）；纯事实参考、不回写商品档案（档案价纯人工，用户定稿）；批量 ≤ 50 品
 export const PurchaseLastPriceQuerySchema = z.object({
   productIds: z
     .array(idField())

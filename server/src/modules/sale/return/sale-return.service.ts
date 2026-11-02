@@ -72,8 +72,7 @@ export class SaleReturnService {
       }
     });
     await assertProductsExist(this.prisma, items.map((i) => i.productId));
-    // 标准行档案数据源（身份快照 + searchText 共用；assertProductsExist 已保证齐全）；
-    // 自定义行（productId 空）无档案，不入查询
+    // 标准行档案数据源（身份快照 + searchText 共用；assertProductsExist 已保证齐全）；自定义行（productId 空）无档案，不入查询
     const stdIds = items.map((i) => i.productId).filter((v): v is number => v != null);
     const products = await this.prisma.product.findMany({
       where: { id: { in: stdIds.map((v) => BigInt(v)) } },
@@ -146,8 +145,7 @@ export class SaleReturnService {
     });
   }
 
-  /** 按商品合并行数量（标准行；自定义行 productId 空不入——无库存语义），Decimal 防
-   *  字符串形态坑；回增/冲正循环按商品 id 序消费防死锁 */
+  // 按商品合并行数量（标准行；自定义行 productId 空不入——无库存语义），Decimal 防字符串形态坑；回增/冲正循环按商品 id 序消费防死锁
   private mergeQtyByProduct(lines: ReturnLine[]): Map<number, ReturnType<typeof add>> {
     const m = new Map<number, ReturnType<typeof add>>();
     for (const l of lines) {
@@ -166,9 +164,7 @@ export class SaleReturnService {
     // 退款金额（价税合计口径，2026-09-26）= Σ行(金额 + 税额)——客户付过税退回一并退
     const returnAmount = add(...lines.map((l) => add(l.amount, l.taxAmount)));
 
-    // 超退提示（advisory，不再硬拦）：首提超退返回业务码供前端弹确认，带 confirmOverReturn
-    // 重提即放行；检查在事务外（advisory 数据无需一致性快照，并发下提示过期无害——
-    // 放行是用户显式意图）。原单行锁随硬拦退役（B7：无 check-then-act 正确性依赖）
+    // 超退提示（advisory，不再硬拦）：首提超退返回业务码供前端弹确认，带 confirmOverReturn 重提即放行；检查在事务外（advisory 数据无需一致性快照，并发下提示过期无害——放行是用户显式意图），原单行锁随硬拦退役（B7：无 check-then-act 正确性依赖）
     if (dto.salesOrderId != null && !dto.confirmOverReturn) {
       const overMsg = await this.overReturnSummary(dto.salesOrderId, requested, nameOf);
       if (overMsg != null) {
@@ -176,20 +172,16 @@ export class SaleReturnService {
       }
     }
 
-    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外——计数器行锁会持有到
-    // 事务提交，放进事务内会让同一天的开单串行化。代价：业务回滚时该号作废（允许跳号）。
+    // 单号走计数器原子取号：必须在事务外——计数器行锁会持有到事务提交，放进事务内会让同一天的开单串行化；代价是业务回滚时该号作废（允许跳号）
     const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
 
     const { createdId, settlement } = await this.prisma.$transaction(async (tx) => {
-          // 结算方式（2026-10-13 资金往来回归）：关联原单继承原单结算（赊账退货冲减
-          // 客户往来余额）；无关联默认现结，散客钳制现结（无主之债不设）
+          // 结算方式：关联原单继承原单结算（赊账退货冲减客户往来余额）；无关联默认现结，散客钳制现结（无主之债不设）
           let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
-          // 退货客户（2026-10-22 审计）：create 与 update 统一在此解析归属，避免
-          // 「赊账销售挂到别人名下 / 散客+赊账」两类往来账错位。
+          // 退货客户：create 与 update 统一在此解析归属，避免「赊账销售挂到别人名下 / 散客+赊账」两类往来账错位
           let customerId: bigint | null = dto.customerId != null ? BigInt(dto.customerId) : null;
           if (dto.salesOrderId != null) {
-            // 原单存在且未作废（硬拦：挂作废单无业务语义）；普通读即可——超退已降级为提示，
-            // 此处不再承担正确性防线
+            // 原单存在且未作废（硬拦：挂作废单无业务语义）；普通读即可——超退已降级为提示，此处不再承担正确性防线
             const so = await tx.salesOrder.findUnique({
               where: { id: BigInt(dto.salesOrderId) },
               select: { status: true, settlement: true, customerId: true },
@@ -292,8 +284,7 @@ export class SaleReturnService {
     );
     const returnAmount = add(...lines.map((l) => add(l.amount, l.taxAmount)));
 
-    // 关联关系不随编辑变（换原单 = 作废重开，避免余量账被挪单打乱）；超退提示的"已退"
-    // 剔除本单自身旧明细——旧明细即将被整体替换，不剔除会把"改自己"误判成超退
+    // 关联关系不随编辑变（换原单 = 作废重开，避免余量账被挪单打乱）；超退提示的「已退」要剔除本单自身旧明细——旧明细即将整体替换，不剔除会把「改自己」误判成超退
     const current = await this.prisma.saleReturnOrder.findUnique({
       where: { id: BigInt(dto.id) },
       select: { salesOrderId: true },
@@ -321,15 +312,12 @@ export class SaleReturnService {
       if (order.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已确认的退货单可编辑');
       }
-      // 乐观锁 = version CAS（2026-10-21 审计收口，与销售编辑同口径）。
-      // 本路径无 FOR UPDATE：快路径比对只为文案，正确性由下方 CAS 写入保证（铁律 13）。
+      // 乐观锁 = version CAS（与销售编辑同口径）：本路径无 FOR UPDATE，快路径比对只为文案，正确性由下方 CAS 写入保证（铁律 13）
       if (order.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
 
-      // 客户/结算归属（2026-10-22 审计）：与 create 同一规则。
-      // 旧实现 update 直接用 dto.settlement——编辑一张赊账退货单时，前端若按默认值传
-      // 「现结」，客户余额会被静默回补（退货不再冲减）。关联原单时一律沿用原单事实。
+      // 客户/结算归属：与 create 同一规则；旧实现 update 直接用 dto.settlement——编辑一张赊账退货单时前端按默认值传「现结」，客户余额会被静默回补（退货不再冲减）；关联原单时一律沿用原单事实
       let customerId: bigint | null = dto.customerId != null ? BigInt(dto.customerId) : null;
       let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
       if (order.salesOrderId != null) {
@@ -370,8 +358,7 @@ export class SaleReturnService {
       }
       reversedCount = oldItems.filter((i) => i.productId != null).length;
 
-      // 重建明细（身份快照 + searchText 行创建时点重新定格）并复位打印状态
-      //（2026-10-07 销售同口径：单据内容已变，旧凭证作废需重打）
+      // 重建明细（身份快照 + searchText 按行创建时点重新定格）并复位打印状态（销售同口径：单据内容已变，旧凭证作废需重打）
       await tx.saleReturnItem.deleteMany({ where: { returnOrderId: BigInt(dto.id) } });
       // CAS 写入：version 谓词不命中 = 并发者已改过 → P2025 → guardDb 翻译
       await guardDb(
@@ -446,9 +433,7 @@ export class SaleReturnService {
     return this.querySvc.detail(dto.id);
   }
 
-  /** 超退提示（advisory）：返回超出余量商品的一句话摘要；null = 无超退。已退仅计
-   *  completed 退货单（作废单已反向冲正不占余量）；excludeReturnOrderId 供编辑路径
-   *  剔除本单自身旧明细。原单自定义行不在 sold 集合，手选同品退货按超退提示走（不硬拦） */
+  // 超退提示（advisory）：返回超出余量商品的一句话摘要，null = 无超退；已退仅计 completed 退货单（作废单已反向冲正、不占余量）；excludeReturnOrderId 供编辑路径剔除本单自身旧明细；原单自定义行不在 sold 集合，手选同品退货按超退提示走（不硬拦）
   private async overReturnSummary(
     salesOrderId: number,
     requested: Map<number, ReturnType<typeof add>>,
@@ -514,8 +499,7 @@ export class SaleReturnService {
           remark: '作废退货回滚',
         });
       }
-      // 作废也要推进 version（2026-10-21 审计补口，见 purchase.cancel 同款注释）：
-      // 编辑与作废并发时，编辑方 CAS 必须能感知作废；两者共用同一条 version 链。
+      // 作废也要推进 version（见 purchase.cancel 同款注释）：编辑与作废并发时编辑方的 CAS 必须能感知作废，两者共用同一条 version 链
       await guardDb(
         () =>
           tx.saleReturnOrder.update({
@@ -551,9 +535,7 @@ export class SaleReturnService {
   }
 
 
-  /** 标记凭证已打印（2026-10-09，与销售 mark-printed 同口径）：开打印页即回写（浏览器
-   *  打印无回执按意图口径）；幂等；作废单不可标记。单布尔位无并发危害（与销售同判），
-   *  不引事务锁 */
+  // 标记凭证已打印（与销售 mark-printed 同口径）：开打印页即回写（浏览器打印无回执，按意图口径）；幂等；作废单不可标记；单布尔位无并发危害（与销售同判），不引事务锁
   async markPrinted(id: number) {
     const row = await this.prisma.saleReturnOrder.findUnique({
       where: { id: BigInt(id) },

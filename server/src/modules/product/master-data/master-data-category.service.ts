@@ -92,11 +92,7 @@ export class MasterDataCategoryService {
             }
           }
           this.assertSiblingNameAvailable(rows, dto.name, parentId);
-          // 排序口径与品牌/单位统一：缺省追加同级末位（同级 max+1），不打扰已排好的顺序。
-          // 显式值允许与同级重号（(parent_id, sort_order) 刻意不建唯一约束）：树按
-          // (sortOrder, id) 兜底排序，下次拖拽会重写全量序号自愈；约束会把整表拖拽退化成逐行改。
-          // 缺省值仍要过一遍上界：与换父共用 nextSiblingSortOrder（见那里），两条路都不许
-          // 写出契约外的序号。显式值原样收下（契约已收到上界内）。
+          // 排序口径与品牌/单位统一：缺省追加同级末位，显式值允许与同级重号（(parent_id, sort_order) 刻意不建唯一约束——树按 (sortOrder, id) 兜底、下次拖拽整组重写自愈，加约束会把整表拖拽退化成逐行改）；缺省值仍要过 nextSiblingSortOrder 的上界归一，两条路都不许写出契约外序号
           let sortOrder: number;
           let renumbered = 0;
           if (dto.sortOrder != null) {
@@ -111,8 +107,7 @@ export class MasterDataCategoryService {
         }),
       {
         unique: CATEGORY_NAME_DUPLICATED,
-        // DB 兜底（B7）：上级被删时 FK Restrict → P2003，不裸抛 500。应用内 delete 已进同一把
-        // 结构锁，所以"校验后被删"这个窗口在本服务里不存在；这层留给直连 SQL 与其他写入口。
+        // DB 兜底（B7）：上级被删时 FK Restrict → P2003 翻成 CATEGORY_NOT_FOUND 而不是裸抛 500；应用内 delete 已进同一把结构锁，这层留给直连 SQL 与其他写入口
         fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '上级分类不存在' },
         context: 'categoryCreate',
       },
@@ -190,21 +185,13 @@ export class MasterDataCategoryService {
             }
           }
           this.assertSiblingNameAvailable(rows, dto.name, targetParentId, id);
-          // 换父级时旧 sortOrder 是原位置的编号，直接沿用会与新同级撞号（位置由 id 兜底决定，
-          // 用户看到"拖过去却落在中间"）——跟新建同口径落到新同级末位，且走同一个
-          // nextSiblingSortOrder：只归一新建、换父直接 max+1 的话，换父就成了唯一能写出
-          // 契约外序号的路径（契约有上界、检测环境逐响应 parse，客户端当场报契约漂移）。
-          // 值在锁内现读现算，不依赖调用方快照，所以"别人刚拖过序"不会让它算错。
-          // 不换父级就不写该列：编辑不参与排序（2026-11-01，见 CategoryUpdateSchema）。
+          // 换父级必须落到新同级末位并走同一个 nextSiblingSortOrder（沿用旧 sortOrder 会与新同级撞号、表现为拖过去却落在中间；只归一新建而换父直接 max+1，换父就成了唯一能写出契约外序号的路径，检测环境逐响应 parse 会当场报漂移）；值在锁内现读现算不依赖调用方快照，不换父级就不写该列
           let sortOrder: number | undefined;
           let renumbered = 0;
           if (parentChanged) {
             ({ sortOrder, renumbered } = await this.nextSiblingSortOrder(tx, rows, targetParentId));
           }
-          // 写入用「写+返」而不是「写+再查」（品牌 updateManyAndReturn 同口径）：省一次往返，
-          // 且拿到的必然是本次写的值——回读那两步之间可能被他人再改一次，审计会记成别人的名字。
-          // where 带 version 是 CAS 兜底：上面已在锁内比过一次，这里再钉一次是为了覆盖
-          // 不经咨询锁的写入口（直连 SQL / 将来的批量导入）；空数组即"版本又被改了"。
+          // 写入用「写+返」（updateManyAndReturn）省一次往返且拿到的必然是本次写的值（回读窗口会记成别人的名字）；where 带 version 是 CAS 兜底，覆盖不经咨询锁的写入口（直连 SQL / 将来的批量导入），空数组即版本又被改了
           const updated = await tx.category.updateManyAndReturn({
             where: { id, version: dto.version },
             data: {
@@ -238,8 +225,7 @@ export class MasterDataCategoryService {
       {
         unique: CATEGORY_NAME_DUPLICATED,
         notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
-        // DB 兜底（B7）：目标上级被删时 FK Restrict → P2003。应用内 delete 已进同一把结构锁，
-        // 该窗口在本服务里不存在；这层留给直连 SQL 与其他写入口。
+        // DB 兜底（B7）：目标上级被删时 FK Restrict → P2003；应用内 delete 已进同一把结构锁，该窗口在本服务里不存在，这层留给直连 SQL 与其他写入口
         fk: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '上级分类不存在' },
         context: 'categoryUpdate',
       },
@@ -254,9 +240,7 @@ export class MasterDataCategoryService {
       action: LOG_ACTIONS.CATEGORY_UPDATE,
       targetId: row.id,
       targetDesc: `分类 ${row.name}`,
-      // 变的是"哪个维度"必须能复盘：换父级记 from/to，排序变化记 from/to，
-      // 名字用 nameFrom/nameTo（此前叫 before/after，但与 parentIdFrom/To 不成体系，
-      // 且读日志的人得先猜 before 指的是什么）
+      // 审计要能复盘「变的是哪个维度」：换父/排序各记 from/to，名字用 nameFrom/nameTo（旧 before/after 与 parentIdFrom/To 不成体系，读日志还得猜 before 指什么）
       detail: {
         nameFrom: before.name,
         nameTo: row.name,
@@ -267,13 +251,11 @@ export class MasterDataCategoryService {
               parentIdTo: targetParentId != null ? Number(targetParentId) : null,
             }
           : {}),
-        // 换父级时服务端自选的"同级末位"序号也要留证（P3-2）：否则复盘移动只能看到
-        // 父子关系变了，看不出它落在第几位，而"落在中间"正是排序类问题的典型症状
+        // 换父时服务端自选的同级末位序号也要留证（P3-2）：否则复盘只能看到父子关系变了、看不出落在第几位，而「落在中间」正是排序类问题的典型症状
         ...(sortOrderTo != null && sortOrderTo !== before.sortOrder
           ? { sortOrderFrom: before.sortOrder, sortOrderTo }
           : {}),
-        // 换父把目标同级整组归一了几行（与新建同口径）：非 0 时"为什么这些兄弟的序号
-        // 一起变了"要能从这条日志答上来
+        // 换父会把目标同级整组归一若干行，非 0 时记 renumbered，让「为什么这些兄弟的序号一起变了」能从这条日志答上来
         ...(renumbered > 0 ? { renumbered } : {}),
       },
       ip,
@@ -286,11 +268,7 @@ export class MasterDataCategoryService {
     const ids = dto.ids.map((n) => BigInt(n));
     const expectedParent = dto.parentId == null ? null : BigInt(dto.parentId);
     const sameParent = (p: bigint | null) => (p == null ? expectedParent === null : p === expectedParent);
-    // 校验与写入放同一事务，且与新建/改名/删除共用同一把结构锁（2026-10-30）：
-    // 此前只有事务、没有锁，新建在锁里算"同级 max+1"、排序在锁外重写位次，两边基于
-    // 不同时刻的账面各自算 → 同级重号（表现为"拖过去落在中间"），且并发新建会让
-    // 齐全性校验莫名失败、提示"请刷新后重试"。分类是低频字典，排序多等几十毫秒
-    // 换"拖一次就一定生效"，符合本域既有的串行化取舍。
+    // 校验与写入同一事务，且与新建/改名/删除共用同一把结构锁：此前只有事务没有锁，新建在锁内算同级 max+1、排序在锁外重写位次，两边基于不同账面各自算 → 同级重号（拖过去落在中间），并发新建还会让齐全性校验莫名失败；分类是低频字典，排序多等几十毫秒换「拖一次就一定生效」
     const { parentName, items } = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
@@ -307,12 +285,9 @@ export class MasterDataCategoryService {
                   where: { id: expectedParent },
                   select: { name: true },
                 });
-          // 齐全性：① 提交的 id 全部存在且同父级；② 数量与该父级下实际同级数相等
-          // （少发一个同级 = 前端视图过期，未列出的行会与列表项并列 sortOrder）
+          // 齐全性两问：① 提交的 id 全部存在且同父级；② 数量与该父级下实际同级数相等（少发一个 = 前端视图过期，未列出的行会与列表项并列 sortOrder）
           const total = await tx.category.count({ where: { parentId: expectedParent } });
-          // 三种原因分开报（P3-4）：混入异父 id 是调用方拼错了，缺行/多行是视图过期，
-          // 行被并发删除由下方 P2025 兜。此前一律复用 CATEGORY_NOT_FOUND，日志会把
-          // "视图过期"计成"分类不存在"，排障时看不出是哪一类。
+          // 三种原因分开报（P3-4）：混入异父 id 是调用方拼错、缺行或多行是视图过期、行被并发删除由下方 P2025 兜；一律复用 CATEGORY_NOT_FOUND 会把「视图过期」在日志里计成「分类不存在」
           if (rows.some((r) => !sameParent(r.parentId))) {
             throw new BizException(
               ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
@@ -326,12 +301,9 @@ export class MasterDataCategoryService {
             );
           }
           const nameById = new Map(rows.map((r) => [r.id, r.name]));
-          // 整组重写（见 writeSortOrders）：单条语句只写 sort_order、不动 version，
-          // 与新建的整组归一同一套写法。
-          // 父级一并下传：谓词里再校一次"这行还在这组"，越组写入会变成少写 → 下面断言回滚
+          // 整组重写走 writeSortOrders：单条语句只写 sort_order、不动 version，与新建的整组归一同一套写法；父级一并下传，谓词里再校一次「这行还在这组」，越组写入会变成少写 → 下面断言回滚
           const affected = await this.writeSortOrders(tx, expectedParent, ids);
-          // 齐全性已在锁内校验过，理论上必然是全中；留这条断言是因为"写影响行数 < 提交数"
-          // 只有一种来源——有人绕过结构锁直接改表，此时宁可整单回滚也不要写进半套序号。
+          // 齐全性已在锁内校验过，理论上必然全中；留这条断言是因为「影响行数 < 提交数」只可能来自绕过结构锁直改表，此时宁可整单回滚也不要写进半套序号
           if (affected !== ids.length) {
             throw new BizException(
               ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
@@ -364,30 +336,20 @@ export class MasterDataCategoryService {
         parentName == null
           ? `一级分类排序（${ids.length} 项）`
           : `分类排序（${parentName}，${ids.length} 项）`,
-      // items 保顺序、保名字：行删掉后只凭 id 无法复盘操作对象（坑 134）。
-      // 不再另存一份 ids（2026-11-01）：顺序已经由 items 表达，1000 项时两份数组约 20KB/条，
-      // 而 operation_logs 只增不改——重复存一份等于永久付两倍存储
+      // items 保顺序、保名字：行删掉后只凭 id 无法复盘操作对象（坑 134）；不再另存 ids——顺序已由 items 表达，1000 项两份数组约 20KB/条，而 operation_logs 只增不改，重复存等于永久付两倍存储
       detail: { parentId: dto.parentId, parentName, items },
       ip,
     });
     return { success: true as const };
   }
 
-  // 删除（2026-10-30）：① 进结构锁——原先三次检查全在锁外、删除单独一句，与 create/update
-  // 的串行化协议不对称，并发建子分类时删父级撞 FK，会被 fk 映射翻成"有商品挂上了该分类"，
-  // 与真实原因（子分类）错位；进锁后子分类判定是确定的（建/移/删全部排队），FK 只剩
-  // "商品并发引用"一种来源（商品写入不走这把锁），下面那句文案才成立。
-  // ② 版本令牌（2026-11-01 由可选改必填）：用户删的是"他正在看的那棵树上的那一行"，若期间
-  // 被他人改名/移动，应当拒掉让他刷新，而不是照删。做成可选时"不带版本"就是关掉防护，
-  // 而唯一的调用方（UI 的删除按钮）本来就带——与编辑的 version 必填同口径。
+  // 删除 ① 进结构锁：原先三次检查全在锁外、删除单独一句，并发建子分类时删父级撞 FK 会被翻成「有商品挂上了该分类」而与真实原因（子分类）错位；进锁后建/移/删全部排队，子分类判定确定，FK 只剩「商品并发引用」一种来源，下面那句文案才成立。② version 令牌必填：用户删的是他正在看的那一行，期间被改名/移动应拒掉让他刷新；做成可选时「不带版本」就是关掉防护，而唯一调用方（UI 删除按钮）本来就带
   async delete(dto: CategoryIdDto, operator: JwtUserPayload, ip: string) {
     const categoryId = BigInt(dto.id);
     const { deleted, name, parentId, parentName } = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
-          // 锁内先读一次：名字/上级给审计用（行删了就再也查不到，坑 134），版本给"看到即删"
-          // 判定，顺便判存在性——不存在即幂等成功，重复点/网络重试不该报错（与品牌/单位
-          // 同口径，坑 130）
+          // 锁内先读一次：名字/上级给审计用（行删了就再也查不到，坑 134），版本给「看到即删」判定，顺便判存在性——不存在即幂等成功，重复点/网络重试不该报错（与品牌/单位同口径，坑 130）
           const before = await tx.category.findUnique({
             where: { id: categoryId },
             select: {
@@ -401,11 +363,7 @@ export class MasterDataCategoryService {
             return { deleted: false, name: '', parentId: null, parentName: null };
           }
 
-          // 版本先于子级/引用（与品牌/单位删除同序）：两条同时成立时先说"你看到的这条已经
-          // 变了"——此时该刷新看当下状态，而不是跑去改一堆商品。version 必填，与编辑对齐
-          // （见 CategoryIdSchema 的注释）："不带版本就当没冲突"等于把防护交给调用方自觉。
-          // 这里只比对、不写 CAS WHERE + 事后区分：分类的结构写全部序列化在同一把锁内，
-          // "比版本 → 删除"之间没有窗口，不像品牌那样需要处理"并发已删/版本已变"两种落空。
+          // 版本先于子级/引用（与品牌/单位删除同序）：两条同时成立先说「你看到的这条已经变了」，此时该刷新看当下状态而不是跑去改一堆商品；version 必填与编辑对齐（「不带版本就当没冲突」等于把防护交给调用方自觉）；这里只比对、不写 CAS WHERE——分类结构写全部序列化在同一把锁内，「比版本 → 删除」之间没有窗口
           if (before.version !== dto.version) {
             throw new BizException(
               ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
@@ -413,8 +371,7 @@ export class MasterDataCategoryService {
             );
           }
 
-          // 规则 D2：有子分类不可删（先清子类）。数量进文案——用户要知道是一个还是十个，
-          // 否则只能自己展开树去数（这个 count 本来就要打，读到的数别白读）
+          // 规则 D2：有子分类不可删（先清子类），数量进文案——用户要知道是一个还是十个，否则只能自己展开树去数（这个 count 本来就要打，读到的数别白读）
           const childCount = await tx.category.count({ where: { parentId: categoryId } });
           if (childCount > 0) {
             throw new BizException(
@@ -422,9 +379,7 @@ export class MasterDataCategoryService {
               `该分类下存在 ${childCount} 个子分类，请先删除子分类`,
             );
           }
-          // 被商品引用不可删（DB 外键 RESTRICT 兜底）。快路径只判"有无引用"（命中即停），
-          // 计数只在被拒时补一次——文案要说清"几个商品在用"，并且告诉用户去哪看：
-          // 商品列表默认勾着「隐藏停用商品」，若引用方全是停用商品，按分类筛过去会是空表
+          // 被商品引用不可删（DB 外键 RESTRICT 兜底）：快路径只判有无引用（命中即停），计数只在被拒时补一次；文案要说清几个商品在用并告诉用户去哪看——商品列表默认勾着「隐藏停用商品」，引用方全是停用商品时按分类筛过去会是空表
           const referenced = await tx.product.findFirst({
             where: { categoryId },
             select: { id: true },
@@ -478,9 +433,7 @@ export class MasterDataCategoryService {
       async (tx) => {
         // 等锁上限 5s：set_config 第三参 true = 只对本事务生效，提交/回滚即失效，不污染连接池复用的连接；没有它抢不到锁要陪跑到事务 timeout（实测 13.2s），期间每条请求占一条池连接（共 10 条）会扩散成其他接口取不到连接。注意本事务内唯一长时间等锁的就是下面这把咨询锁，将来若加等行锁的语句，5s 会连行锁一起打断。
         await tx.$executeRaw`SELECT set_config('lock_timeout', ${CATEGORY_LOCK_WAIT}, true)`;
-        // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void 列，$queryRaw 会去反序列化
-        // 这一列并抛 P2010「Failed to deserialize column of type 'void'」——而 P2010 会被
-        // guardDb 当并发写冲突翻译成「数据正被其他操作修改」，于是每次建档/改名都假报冲突。
+        // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void 列，$queryRaw 会去反序列化并抛 P2010，而 P2010 被 guardDb 当并发写冲突翻成「数据正被其他操作修改」，于是每次建档/改名都假报冲突
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
         return fn(tx);
       },
@@ -488,10 +441,7 @@ export class MasterDataCategoryService {
     );
   }
 
-  // 层级判定所需的全部行：一次读全，深度/环/同级名/末位序号都在内存算。
-  // **必须一次性读**（不要改成逐层 findUnique）：移动一次分类的判定要 6~11 次往返，
-  // 而这里是 1 次；且读在锁内，check-then-act 拿到的是串行化后的快照。
-  // 回归锁：service.test.ts 断言每次结构写里 category.findMany 恰好 1 次。
+  // 层级判定所需的全部行一次读全，深度/环/同级名/末位序号都在内存算；**必须一次性读**（逐层 findUnique 一次移动要 6~11 次往返，这里 1 次），且读在锁内 = check-then-act 拿到串行化后的快照；回归锁：service.test.ts 断言每次结构写 category.findMany 恰好 1 次
   private async loadRows(tx: Prisma.TransactionClient): Promise<CategoryRow[]> {
     const rows = await tx.category.findMany({
       select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
@@ -507,14 +457,7 @@ export class MasterDataCategoryService {
     return rows;
   }
 
-  // 同级末位序号：新建（缺省追加）与换父（落新同级末位）共用（2026-11-01，P1）。
-  // 序号顶到契约上界时先把同级整组归一再落 n+1——这一步此前只在新建里有，换父直接
-  // max+1 就写出了契约外的序号（`CategoryNodeSchema.sortOrder` 有上界，检测环境逐响应
-  // parse，分类树/商品表单级联会当场报契约漂移）。两条路共用同一份归一逻辑，
-  // 也就不存在"只修一边"的再次分叉。
-  // 不变式：归一后的序号 = 兄弟数 + 1，只有同级 ≥ CATEGORY_SORT_ORDER_MAX 时才可能越界
-  // （现实中不存在，不为它写永远跑不到的分支）。但**把上界调小**时要先决定"同级数超过
-  // 新上界的组怎么办"：对齐到 CATEGORY_SORT_IDS_MAX（1000）会静默写出契约外的序号。
+  // 同级末位序号：新建（缺省追加）与换父（落新同级末位）共用；序号顶到契约上界时先把同级整组归一再落 n+1（此前只有新建做，换父直接 max+1 就写出契约外序号）；不变式是归一后序号 = 兄弟数 + 1，只有同级 ≥ CATEGORY_SORT_ORDER_MAX 才可能越界，把上界调小时要先决定「同级数超过新上界的组怎么办」
   private async nextSiblingSortOrder(
     tx: Prisma.TransactionClient,
     rows: readonly CategoryRow[],
@@ -536,33 +479,13 @@ export class MasterDataCategoryService {
     return { sortOrder: siblings.length + 1, renumbered: siblings.length };
   }
 
-  // 把一批同级分类的 sortOrder 整组重写成 1..n（单条 UPDATE ... FROM (VALUES ...)）。
-  // 两个调用方共用：拖拽排序（ids 即用户排好的全序）、新建时序号顶到契约上界的整组归一。
-  // 逐行 update 是 N 次往返（1000 项实测 1.6s，且这段时间一直握着结构锁），单条语句的
-  // 成本与行数无关（2000 行 121ms）。
-  // 只写 sort_order 一列，**不动 version**（2026-11-01）：位置是同一父级下的组内相对顺序，
-  // 不是单行属性；整组重写幂等，且与所有结构写共用同一把咨询锁串行，用行级令牌守它只会
-  // 制造误报（别人拖一次序，你开着的改名弹窗就报"已被他人修改"）。"旧快照把旧顺序打回去"
-  // 那条路已在另一头切断：update 不再收 sortOrder（CategoryUpdateSchema.omit），旧弹窗保存
-  // 根本写不到这一列。两条是一对，只改一边就错——只停 version 自增而 update 仍能写位置，
-  // 旧弹窗会把整组顺序静默改回去；只停 update 而 sort 仍涨版本，误报依旧。
-  // 也不写 parentId：排序不能越权移动（换父是 update 的职责）。
-  //
-  // 谓词里的 parentId 不是冗余（2026-10-31）：只按 id 匹配时，"这些行还在这一组"全靠调用方
-  // 的预检担保，而预检是 SELECT、写入是 UPDATE——中间若有绕过结构锁的直改表把某行挪到别的
-  // 父级，这一行仍会被重写，于是**另一组**的序号被这组的 1..n 覆盖出重号，而调用方的
-  // `affected === 期望数` 依然成立（行数没少），断言不会报。带上父级后这种越组写入会变成
-  // 少写几行 → 调用方断言触发 → 整单回滚，宁可让用户重试也不串组。
-  // 重复 id 不需要在这里拦：PG 每个目标行只更新一次，affected 会小于 ids.length，由调用方
-  // 的断言兜住（sort 更早一步就会被 rows.length !== ids.length 拦下）。
+  // 把一批同级 sortOrder 整组重写成 1..n（单条 UPDATE ... FROM (VALUES ...)）：逐行 update 是 N 次往返（1000 项 1.6s 且全程握着结构锁），单条成本与行数无关（2000 行 121ms）；只写 sort_order、不动 version（位置是组内相对顺序不是单行属性，行级令牌只会误报）、也不写 parentId；谓词带 parentId 不是冗余——只按 id 匹配时越组直改会让另一组被覆盖成重号而 affected 仍相等、断言不报，带上父级则变成少写 → 整单回滚；重复 id 由 affected < ids.length 兜住
   private async writeSortOrders(
     tx: Prisma.TransactionClient,
     parentId: bigint | null,
     ids: bigint[],
   ): Promise<number> {
-    // 空数组是硬前提：Prisma.join([]) 直接抛 TypeError（Expected `join([])` to be called with
-    // an array of multiple elements），落成 500。两个调用方现在都不可能传空（sort 的 ids 有
-    // min(1)；归一分支能进来就说明已有兄弟），这里兜的是"契约被绕过"和将来的第三个调用方。
+    // 空数组是硬前提：Prisma.join([]) 直接抛 TypeError 落成 500；两个调用方现在都不可能传空（sort 的 ids 有 min(1)、归一分支能进来就说明已有兄弟），这里兜的是契约被绕过和将来的第三个调用方
     if (ids.length === 0) {
       throw new BizException(
         ERR.PRODUCT.CATEGORY_STRUCTURE_CHANGED,
@@ -575,21 +498,7 @@ export class MasterDataCategoryService {
     );
   }
 
-  // 同级重名预检：**提示层**，不是防重保证——真正的防重是 (parent_id, lower(name)) 唯一索引
-  // （一级是 name 上的 partial unique），并发窗口由它兜底（B7），撞了由 guardDb 翻成同一份
-  // 码与文案（CATEGORY_NAME_DUPLICATED）。
-  // 为什么留着、而不照品牌/单位删掉（那边改成 P2002 后 refineNameConflict 回查）：rows 是结构
-  // 锁内本来就要读的全表快照，一次内存比对零额外 SQL，比"写失败再回查一次"更快、文案更早到位。
-  // 它今天**不多拦任何一类情况**：入参已过 requiredTextField（L1 单行：剥不可见 + 空白压缩 + trim），存量名也由
-  // 迁移 20261028000012 按同口径重跑过，所以"归一后名相等" ⇔ "lower(name) 相等"，唯一索引即
-  // 覆盖 toCompareKey 的口径（2026-11-01 口径收敛；此前写的理由"存量脏档名带零宽、DB 匹配不上"
-  // 在迁移之后已不成立）。
-  // 可删前的两个前提：① 存量名已归一；② 所有写入口都过 requiredTextField（目前只有本服务，商品导入对
-  // 未知分类路径是报错、不建档）。删掉不丢正确性，只丢"更快且与 DB 兜底同文案"的提示。
-  // 归一用 toCompareKey（与全仓"档案按名匹配"同口径）；它与 PG lower() 在土耳其 İ 这类码点上
-  // 不完全等价——预检是近似层，两种偏差都无害：预检放过而 DB 拒时，guardDb 给出同一句文案。
-  // parentId 为目标父级（null = 一级，查全域）；excludeId 供编辑时排除自身——只改大小写/零宽
-  // 形态的改名（"PC" → "pc"）归一后与自己相同，不排除就会自己撞自己。
+  // 同级重名预检是**提示层**不是防重保证：真正防重是 (parent_id, lower(name)) 唯一索引（一级用 name 上的 partial unique），并发窗口由它兜、撞了由 guardDb 翻成同码同文案；留它是因为 rows 是锁内本来就要读的全表快照，一次内存比对零额外 SQL、文案更早到位，可删前提是存量名已归一 + 所有写入口都过 requiredTextField；归一用 toCompareKey（与 PG lower() 在土耳其 İ 等码点上不完全等价，预检放过而 DB 拒时兜底给同一句文案）；parentId 为目标父级（null = 一级查全域），excludeId 供编辑排除自身（只改大小写/零宽的改名归一后与自己相同）
   private assertSiblingNameAvailable(
     rows: readonly CategoryRow[],
     name: string,

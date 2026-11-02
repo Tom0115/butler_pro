@@ -122,8 +122,7 @@ export class SaleHoldService {
     };
   }
 
-  /** 取单 = 原子消费：删除并返回快照（2026-10-16 定稿取单即消费，badge 立减）；
-   *  并发取单先到先得（deleteMany 命中 0 = 已被取走，报 HOLD_GONE） */
+  // 取单 = 原子消费：删除并返回快照（取单即消费，badge 立减）；并发取单先到先得（deleteMany 命中 0 = 已被取走，报 HOLD_GONE）
   async take(id: number) {
     const r = await this.prisma.saleHold.findUnique({
       where: { id: BigInt(id) },

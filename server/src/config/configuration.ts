@@ -10,9 +10,7 @@ function parsePort(raw: string | undefined): number {
   return port;
 }
 
-// 连接池上限（2026-10-27 审计补口）：此前写死 pg 默认的 10，容量只能改代码。
-// 上限夹在 1~100：太大会把 PG 的 max_connections 打满（默认 100，还要留给运维连接），
-// 而且 pg 的默认 10 对「单实例 + 内网小店」恰好够用，调大必须有明确理由。
+// 连接池上限可配（此前写死 pg 默认的 10，容量只能改代码）：上限夹在 1~100，太大会打满 PG 的 max_connections（默认 100，还要留给运维连接）；10 对「单实例 + 内网小店」恰好够用，调大必须有明确理由
 function parsePoolMax(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return 10;
   const max = Number(raw.trim());
@@ -39,10 +37,7 @@ export default () => {
     jwtSecret,
     // 生产 nginx 反代时置 true（.env），使 req.ip 还原真实客户端 IP（限流/日志依赖）
     trustProxy: process.env.TRUST_PROXY === 'true',
-    // 站点是否走 HTTPS（2026-10-21）：默认**否**——本项目默认部署形态是「内网 IP + 80
-    // 纯 HTTP」（见 DEPLOY.md）。只在此项为 true 时才发 HSTS 与 CSP 的
-    // upgrade-insecure-requests：HTTP 站点发这两个会让浏览器把同源子资源请求改写成
-    // https://，而服务端没有 TLS → 整站资源加载失败。公网 + Let's Encrypt 部署时置 true。
+    // 站点是否走 HTTPS，默认否——默认部署形态是「内网 IP + 80 纯 HTTP」；只在此项为 true 时才发 HSTS 与 CSP 的 upgrade-insecure-requests，HTTP 站点发这两个会让浏览器把同源子资源改写成 https 而服务端没有 TLS → 整站资源加载失败；公网 + Let's Encrypt 部署时置 true
     httpsEnabled: process.env.HTTPS_ENABLED === 'true',
   };
 };

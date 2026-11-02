@@ -42,8 +42,7 @@ export function httpMetricsMiddleware(req: Request, res: Response, next: NextFun
   };
 
   res.on('finish', () => record(res.statusCode));
-  // 客户端中途断开（用户关页面/网络断/网关超时）：响应永远不会 finish，
-  // 不记就会让这类请求从指标里静默消失（它们恰恰是"慢到被放弃"的证据）
+  // 客户端中途断开（用户关页面/网络断/网关超时）：响应永远不会 finish，不记就会让这类请求从指标里静默消失——它们恰恰是「慢到被放弃」的证据
   res.on('close', () => {
     if (!res.writableFinished) record(CLIENT_CLOSED_REQUEST);
   });

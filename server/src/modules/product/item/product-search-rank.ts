@@ -16,8 +16,7 @@ export function relevanceOrderSql(
   words: string[],
   exact?: { phrase: string; compact: string; codePrefixPattern: string },
 ): Prisma.Sql {
-  // 相关性主体 = 名称+空格+规格：名称与规格是店主视角的商品主体文本，
-  // 品牌/别名/拼音是补充信号——只进 WHERE 不进排序，避免长尾字段稀释位置信号
+  // 相关性主体 = 名称 + 空格 + 规格：名称与规格是店主视角的商品主体文本，品牌/别名/拼音只是补充信号，只进 WHERE 不进排序，避免长尾字段稀释位置信号
   const txt = Prisma.sql`lower(name || ' ' || coalesce(spec, ''))`;
   const first = words[0];
   const position = first
@@ -34,10 +33,7 @@ export function relevanceOrderSql(
         ' + ',
       )})`
     : Prisma.sql`${ZERO_SQL}`;
-  // 命中形态分档（2026-11-01 两阶段搜索）：精确阶段的几条压在分词命中之前——
-  // 0 编码完全相等（扫码枪那一下）/ 1 编码前缀 / 2 原样命中（含符号）/ 3 连写命中 / 4 其余。
-  // 调用方不传 exact（库存/销售/退货/客户不排编码档）时整段不拼：常量一旦进 ORDER BY
-  // 就被 PG 当 ordinal（`ORDER BY 4` → 42P10，与 UNMATCHED_POSITION 同一类坑）。
+  // 命中形态分档：精确阶段的几档压在分词命中之前——0 编码完全相等（扫码枪那一下）/ 1 编码前缀 / 2 原样命中（含符号）/ 3 连写命中 / 4 其余；调用方不传 exact（库存/销售/退货/客户不排编码档）时整段不拼，常量一旦进 ORDER BY 就被 PG 当 ordinal（ORDER BY 4 → 42P10，与 UNMATCHED_POSITION 同一类坑）
   let tier: Prisma.Sql | null = null;
   if (exact) {
     let t: Prisma.Sql = Prisma.raw('CAST(4 AS int)');

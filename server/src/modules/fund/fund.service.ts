@@ -90,8 +90,7 @@ export class FundService {
     if (row.status !== PAYMENT_STATUS.COMPLETED) {
       throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该收款单已作废');
     }
-    // 作废也要推进 version（2026-10-21 审计补口）：编辑与作废并发时编辑方 CAS 必须能感知
-    // 作废，两者共用同一条 version 链（否则新内容会写进已作废的单据）。
+    // 作废也要推进 version：编辑与作废并发时编辑方的 CAS 必须能感知作废，两者共用同一条 version 链（否则新内容会写进已作废的单据）
     await guardDb(
       () =>
         this.prisma.payment.update({
@@ -122,8 +121,7 @@ export class FundService {
     return { success: true as const };
   }
 
-  /** 编辑收款（铁律 10：未作废随时可改，改即生效——余额全流水推导自动纠偏；
-   *  可改挂客户 = 记错客户的纠错场景。乐观锁 B3 与进货/销售编辑同口径） */
+  // 编辑收款（铁律 10：未作废随时可改，改即生效——余额全流水推导自动纠偏；可改挂客户 = 记错客户的纠错场景），乐观锁 B3 与进货/销售编辑同口径
   async paymentUpdate(dto: PaymentUpdateDto, operator: JwtUserPayload, ip: string) {
     const customer = await this.prisma.customer.findUnique({
       where: { id: BigInt(dto.customerId) },
@@ -140,8 +138,7 @@ export class FundService {
       if (row.status !== PAYMENT_STATUS.COMPLETED) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅未作废的收款单可编辑');
       }
-      // 乐观锁 = version CAS（2026-10-21 审计收口，与销售/进货编辑同口径）。
-      // 本路径无 FOR UPDATE：快路径比对只为文案，正确性由下方 CAS 写入保证（铁律 13）。
+      // 乐观锁 = version CAS（与销售/进货编辑同口径）：本路径无 FOR UPDATE，快路径比对只为文案，正确性由下方 CAS 写入保证（铁律 13）
       if (row.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
@@ -198,8 +195,7 @@ export class FundService {
     return this.toDto(row);
   }
 
-  /** 收款单流水分页（2026-10-15 页面化：全店流水 + 客户/关键词/日期窗/隐藏作废筛选；
-   *  含作废单——有迹可循；表尾合计 = 当前筛选全量，非当前页） */
+  // 收款单流水分页：全店流水 + 客户/关键词/日期窗/隐藏作废筛选；含作废单——有迹可循；表尾合计 = 当前筛选全量，非当前页
   async paymentList(query: PaymentListQuery) {
     const dateRange = dateColumnWindow(query.dateFrom, query.dateTo);
     const keyword = query.keyword?.trim();
@@ -231,8 +227,7 @@ export class FundService {
       this.prisma.payment.aggregate({ where: { ...where, amount: { lt: 0 } }, _sum: { amount: true } }),
       // 优惠合计不限收款方向：纯减免单（amount=0）的让利也是真减免；负收款单校验层禁带优惠
       this.prisma.payment.aggregate({ where: { ...where, amount: { gte: 0 } }, _sum: { writeOffAmount: true } }),
-      // 按方式日结（2026-10-15）：当前筛选集的正收款按方式文本分组（方式是录入快照，
-      // 口径靠开单页预设下拉保证；金额降序）
+      // 按方式日结：当前筛选集的正收款按方式文本分组（方式是录入快照，口径靠开单页预设下拉保证；金额降序）
       this.prisma.payment.groupBy({
         by: ['method'],
         where: { ...where, amount: { gt: 0 } },

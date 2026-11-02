@@ -41,16 +41,10 @@ export function fingerprintOf(e: CapturedError): string {
 // 进程内去重表：fingerprint -> 上次写库时间戳
 const lastWriteAt = new Map<string, number>();
 
-// 容量上限（2026-10-27 审计补口）：这张表原先无淘汰。指纹里含 route，而 route 对
-// 未匹配路由是 'not_found'、对动态拼接的路径则可能随输入变化——极端情况下
-// （扫描器打各种 URL 触发 404 且都被聚合成不同指纹）它会缓慢无界增长。
-// 指纹数量本应有界（代码路径数），但"本应有界"不是防线，这里给它一个硬上限：
-// 超限时按插入顺序淘汰最旧的一半（Map 保持插入序，够用且无需引 LRU 依赖）。
+// 指纹容量硬上限：这张表原先无淘汰，而指纹里含 route——未匹配路由是 not_found、动态拼接路径还可能随输入变化，扫描器打各种 URL 触发 404 都会被聚成不同指纹，极端情况下缓慢无界增长；「指纹数量本应有界」不是防线，超限时按插入顺序淘汰最旧的一半（Map 保持插入序，够用且无需引 LRU 依赖）
 const MAX_FINGERPRINTS = 500;
 
-// error_aggregates 表的过期清理（2026-10-27 审计补口）：表按指纹归并本身不会
-// 无限增长，但**历史指纹**会——改过的代码路径不再复现，行却永远留着。
-// 保留 90 天：足够覆盖"季度复盘"，又不会让表变成考古现场。
+// error_aggregates 过期清理：表按指纹归并本身不会无限增长，但历史指纹会——改过的代码路径不再复现、行却永远留着；保留 90 天足够覆盖季度复盘，又不会让表变成考古现场
 const AGGREGATE_RETENTION_DAYS = 90;
 // 清理节流：每小时最多跑一次（capture 是 500 路径，不能每次都发 DELETE）
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
@@ -71,11 +65,7 @@ function rememberFingerprint(fingerprint: string, now: number): void {
 export class ErrorAggregator {
   constructor(private readonly prisma: PrismaService | null) {}
 
-  /**
-   * 记录一次错误（幂等聚合）。
-   * 永不抛：任何失败只 logger.warn，因为调用点是"处理 500 的路径"，
-   * 在那里再抛异常会造成二次伤害。
-   */
+  // 记录一次错误（幂等聚合）：永不抛——任何失败只 logger.warn，因为调用点是「处理 500 的路径」，在那里再抛异常会造成二次伤害
   async capture(e: CapturedError): Promise<void> {
     if (!this.prisma) return;
     const fingerprint = fingerprintOf(e);

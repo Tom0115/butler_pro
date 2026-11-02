@@ -71,8 +71,7 @@ export class InventoryService {
     const inventoryId = rows[0]!.id;
     const currentQty: Decimal = dec(rows[0]!.qty);
 
-    // 锁内读数推导 after_qty（规则 A1 恒等式）；Decimal 运算，杜绝浮点尾差。
-    // 负数照记（2026-10-06 负库存放开）——不拦截不归零，台账如实
+    // 锁内读数推导 after_qty（规则 A1 恒等式），Decimal 运算杜绝浮点尾差；负数照记（负库存放开），不拦截不归零，台账如实
     const after = add(currentQty, input.changeQty);
 
     await tx.inventory.update({
@@ -93,17 +92,7 @@ export class InventoryService {
     return { afterQty: qtyText(after) };
   }
 
-  /**
-   * 批量库存变更（2026-10-27）：语义与 changeStock 完全等价（锁内读账面 → 锁内算 after →
-   * 锁内写回 + 写流水，A1 恒等式不变），但把「每商品 4 条语句」压成「固定 4 条语句」。
-   *
-   * 为什么需要：盘点确认是唯一会一次改上千行的业务。逐行调用 changeStock 时每行约 3~9ms
-   * （实测：300 行 2839ms、1200 行撞 Prisma 交互事务默认 5s → P2028 回滚），
-   * 商品上千的商家必然盘不完就超时。批量后耗时与行数基本无关。
-   *
-   * 加锁顺序：product_id 升序——与采购/销售退货/盘点确认同一口径（防成环死锁）。
-   * 同商品多笔变更会合并成一条净额流水；盘点场景每商品至多一行，无差异。
-   */
+  // 批量库存变更：语义与 changeStock 完全等价（锁内读账面 → 锁内算 after → 锁内写回 + 写流水，A1 恒等式不变），但把「每商品 4 条语句」压成「固定 4 条语句」；盘点确认是唯一会一次改上千行的业务，逐行 changeStock 每行约 3~9ms（实测 300 行 2839ms、1200 行撞 Prisma 交互事务默认 5s → P2028 回滚），商品上千必然盘不完就超时，批量后耗时与行数基本无关；加锁按 product_id 升序，与采购/销售退货/盘点确认同一口径（防成环死锁）；同商品多笔变更合并成一条净额流水，盘点场景每商品至多一行
   async changeStockBatch(tx: Tx, inputs: ReadonlyArray<StockChangeInput>): Promise<void> {
     if (inputs.length === 0) return;
 
@@ -179,8 +168,7 @@ export class InventoryService {
       WHERE i.id = v.id
     `;
 
-    // 6) 一条语句写全部流水（inventory_records 只增不改，规则 B4）
-    //    坑㊸：PG 的 VALUES 列别名不接受类型标注，cast 只能写在每行元组内
+    // 一条语句写全部流水（inventory_records 只增不改，规则 B4）；坑 ㊸：PG 的 VALUES 列别名不接受类型标注，cast 只能写在每行元组内
     const nullableBigint = (v: bigint | null) => (v === null ? Prisma.sql`NULL::bigint` : Prisma.sql`${v}::bigint`);
     const recordValues = Prisma.join(
       updates.map(
@@ -194,11 +182,7 @@ export class InventoryService {
     `;
   }
 
-  /**
-   * 批量锁定并读取账面数（2026-10-27）：盘点确认需要「先按 id 序锁全部目标行、再在内存里
-   * 算差异」，逐行 FOR UPDATE 会让锁的出现顺序跟着数据走。返回 product_id → qty 文本。
-   * 只锁已存在的行；未建库存行的商品不出现在结果里（调用方按 0 处理）。
-   */
+  // 批量锁定并读取账面数：盘点确认要「先按 id 序锁全部目标行、再在内存里算差异」，逐行 FOR UPDATE 会让锁的出现顺序跟着数据走；返回 product_id → qty 文本，只锁已存在的行，未建库存行的商品不出现在结果里（调用方按 0 处理）
   async lockStockRows(tx: Tx, productIds: ReadonlyArray<number>): Promise<Map<string, string>> {
     const result = new Map<string, string>();
     if (productIds.length === 0) return result;
@@ -229,10 +213,7 @@ export class InventoryService {
     });
   }
 
-  /**
-   * 商品删除配套：清理零库存的档案行（铁律 7——inventories 表的删除也收口在本服务）。
-   * 只删 qty ≤ 0 的行：并发入库使库存转正的行会被跳过，随即商品删除撞 FK 被 guardDb 兜成 409。
-   */
+  // 商品删除配套：清理零库存的档案行（铁律 7——inventories 表的删除也收口在本服务）；只删 qty ≤ 0 的行——并发入库使库存转正的行会被跳过，随即商品删除撞 FK 被 guardDb 兜成 409
   async purgeZeroStock(tx: Tx, productIds: bigint[]): Promise<number> {
     const r = await tx.inventory.deleteMany({
       where: { productId: { in: productIds }, qty: { lte: 0 } },
@@ -249,9 +230,7 @@ export class InventoryService {
       // 多级树：连带全部子孙（读一次全量边 + 内存展开，见 loadCategorySubtreeIds）
       categoryIds = await loadCategorySubtreeIds(this.prisma, BigInt(query.categoryId));
     }
-    // 关键词路径对齐商品列表检索（2026-10-11 用户定稿）：search_text 多词 AND + 词级
-    // 相关性排序——名称/编码/规格/品牌/别名/拼音全命中；预警筛选是列间比较（qty vs
-    // min/max），Prisma where 表达不了，随关键词一起走 raw 路径；其余保持 id 序 Prisma 路径
+    // 关键词路径对齐商品列表检索：search_text 多词 AND + 词级相关性排序（名称/编码/规格/品牌/别名/拼音全命中）；预警筛选是列间比较（qty vs min/max），Prisma where 表达不了，随关键词一起走 raw 路径，其余保持 id 序走 Prisma
     const keyword = query.keyword?.trim() ?? '';
     if (keyword || query.warning) {
       return this.searchStock(query, categoryIds, keyword);
@@ -284,14 +263,7 @@ export class InventoryService {
     };
   }
 
-  /**
-   * 库存关键词/预警搜索（2026-11-01 两阶段，与商品/销售/退货同一口径）：先按"段"精确匹配
-   * （`k-1` 只认 `%k-1%`/`%k1%`），精确阶段零命中才退回空格分词多词 AND。raw SQL 圈定 id
-   * （search_text LIKE 吃 trgm GIN + relevanceOrderSql 词级相关性；无词时按 id 序与 Prisma
-   * 路径同语义）→ findMany 回填。预警筛选为列间比较（qty vs min/max），LEFT JOIN inventories
-   * 后按有效数量（无行按 0）判，口径与 toStockItem 行内三态同式（负优先，其次低/高，
-   * guard qty>=0）；汇总条跟随筛选（同 where 下 inventories SUM）。
-   */
+  // 库存关键词/预警搜索（两阶段，与商品/销售/退货同一口径）：先按「段」精确匹配（k-1 只认 %k-1% / %k1%），精确阶段零命中才退回空格分词多词 AND；raw SQL 圈定 id（search_text LIKE 吃 trgm GIN + relevanceOrderSql 词级相关性，无词时按 id 序与 Prisma 路径同语义）→ findMany 回填；预警筛选是列间比较（qty vs min/max），LEFT JOIN inventories 后按有效数量（无行按 0）判，口径与 toStockItem 行内三态同式（负优先，其次低/高，guard qty>=0）；汇总条跟随筛选（同 where 下 inventories SUM）
   private async searchStock(query: StockListQuery, categoryIds: bigint[] | undefined, keyword: string) {
     if (!keyword) return this.stockPage(query, categoryIds, '', []);
     const plan = planKeyword(keyword);
@@ -351,8 +323,7 @@ export class InventoryService {
     const words = splitKeywords(keyword);
     // 通配符必须转义：`50%` 是商品名不是模式（原先这里把字符替换成字面量 `${ch}`，等于没转义）。
     const likePattern = keyword ? `${escapeLikePattern(keyword)}%` : '';
-    // 预警筛选激活且无关键词时按有效数量升序（最缺的排最上）——库存预警页排序语义平移
-    //（2026-10-11 预警页下线收编）；纯关键词走词级相关性；其余按 id 序
+    // 预警筛选激活且无关键词时按有效数量升序（最缺的排最上，库存预警页排序语义平移）；纯关键词走词级相关性；其余按 id 序
     const orderSql = words.length
       ? relevanceOrderSql(keyword, likePattern, words)
       : query.warning
@@ -477,11 +448,7 @@ export class InventoryService {
     return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
   }
 
-  /** 按来源单据批量补单号/客户（2026-10-12 商品流水下钻，智慧记对标；2026-10-22 审计收口
-   *  biz_id 多态串单）：
-   *  biz_id 是多态引用（无 FK relation），**归属靠 biz_type 单值化**——销售出库/销售冲正 →
-   *  销售单（连带客户）；退货/退货冲正 → 退货单；进货入库/进货冲正 → 进货单；盘点 → 盘点单；
-   *  期初/调整无单据。本页一次分组四查询，无 N+1。 */
+  // 按来源单据批量补单号/客户（商品流水下钻）：biz_id 是多态引用（无 FK relation），归属靠 biz_type 单值化——销售出库/销售冲正 → 销售单（连带客户），退货/退货冲正 → 退货单，进货入库/进货冲正 → 进货单，盘点 → 盘点单，期初/调整无单据；本页一次分组四查询，无 N+1
   private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null }>) {
     const saleTypes = SALE_BIZ_TYPES;
     const returnTypes = RETURN_BIZ_TYPES;

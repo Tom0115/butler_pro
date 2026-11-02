@@ -116,8 +116,7 @@ export class ProductImportService {
       try {
         // 1. 解析分类（路径按 / 分级，≤5 级；空 = 未分类）
         const segs = r.categoryPath.split('/').map((s) => s.trim()).filter(Boolean);
-        // 层级上限与建档同源（CATEGORY_MAX_LEVEL）：超了直接行级报错，别让脏路径
-        // 在 categories 里逐级找下去——文案说"最多 5 级"就必须真的按 5 级判
+        // 层级上限与建档同源（CATEGORY_MAX_LEVEL）：超了直接行级报错，别让脏路径在 categories 里逐级找下去——文案说「最多 5 级」就必须真按 5 级判
         if (segs.length > CATEGORY_MAX_LEVEL) {
           throw new Error(
             `分类路径"${r.categoryPath}"共 ${segs.length} 级，最多 ${CATEGORY_MAX_LEVEL} 级`,
@@ -151,15 +150,11 @@ export class ProductImportService {
         }
         const unitId = unit.id;
 
-        // 3. 解析/新建品牌（与品牌管理同语义：忽略大小写匹配已有防变体重档；
-        //    停用拦行报错——预载精确名命中与变体回查两路同拦，判定与文案单点。
-        //    匹配原语与预检/ensure 共用 master-data-name.ts，语义单源）
+        // 3. 解析/新建品牌（与品牌管理同语义）：忽略大小写匹配已有防变体重档，停用拦行报错——预载精确名命中与变体回查两路同拦，判定与文案单点（匹配原语与预检/ensure 共用 master-data-name.ts）
         let brandId: bigint | null = null;
         let brandName: string | null = null;
         if (r.brandName.trim()) {
-          // 品牌名与表单同口径（2026-11-01）：`importColumn` 走的是同一个 toSingleLine → L0
-          // （含全角字母数字转半角 + 空白压缩），所以这里不需要再判全角——多判一次就会比表单
-          // 更严，让导入侧拒掉 `Ω` 这类表单能收的名字。
+          // 品牌名与表单同口径：importColumn 走同一个 toSingleLine → L0（含全角字母数字转半角 + 空白压缩），这里再判全角就会比表单更严，让导入侧拒掉 Ω 这类表单能收的名字
           const name = r.brandName.trim();
           let brand = brandByName.get(toCompareKey(name));
           if (brand == null) {
@@ -194,8 +189,7 @@ export class ProductImportService {
           brandName = name;
         }
 
-        // 4. 编码（留空 = 服务端取号；手填与表单同口径：归一（空白形态统一 + 全角段转半角）后
-        //    判禁空白/字符集/至少一个字符，再判 P+数字保留段）
+        // 4. 编码（留空 = 服务端取号；手填与表单同口径：normalizeCodeInput 归一后判禁空白/字符集/至少一个字符，再判 P+数字保留段）
         let code = normalizeCodeInput(r.code);
         if (code) {
           // 形态判定按行判（不放契约里）：坏码只让这一行失败，其余照建
@@ -212,11 +206,7 @@ export class ProductImportService {
         }
         usedCodes.add(code.toLowerCase());
 
-        // 5. 防重（与建档防重强提示同口径）
-        // 2026-10-27：手工建档在 confirmed=true 时放行疑似重复（需求 3.1 是「强提示 +
-        // 人工确认」，不是禁止），导入这边原本无条件硬拦——两处口径不一致，用户确认后
-        // 仍无法导入同名同规格商品。现在 confirmed 透传到行级判定；编码冲突、档案停用
-        // 等结构性错误不受影响（那些不是"疑似"）。
+        // 5. 防重（与建档强提示同口径）：手工建档 confirmed=true 时放行疑似重复（需求 3.1 是「强提示 + 人工确认」，不是禁止），导入原本无条件硬拦，两处口径不一致导致用户确认后仍导不进来——现在 confirmed 透传到行级判定；编码冲突、档案停用等结构性错误不受影响（那些不是「疑似」）
         const spec = r.spec.trim() || null;
         if (!confirmed && existingKeys.has(dupKeyOf(r.name.trim(), spec, brandName))) {
           throw new Error(`已存在高度疑似重复的商品（名称+规格+品牌相同）`);
@@ -227,10 +217,7 @@ export class ProductImportService {
           ? r.aliases.split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
           : [];
         await this.prisma.$transaction(async (tx) => {
-          // P0（方案 A 遗留收口）：品牌引用在事务内用 FOR SHARE 锁读复检。品牌解析/预载在
-          // 事务外完成，可能已过期——导入期间品牌被停用/删除时，此处 fresh 判定兜住，
-          // 避免新商品挂上已停用品牌；与品牌改名/停用更新互斥，serialize 到本行提交。
-          // fresh.name 回写规范化品牌名（供下方防重记录用规范名）。
+          // P0（方案 A 遗留收口）：品牌引用在事务内用 FOR SHARE 锁读复检——解析/预载在事务外完成可能已过期，导入期间品牌被停用/删除时由此兜住，避免新商品挂上已停用品牌，并与品牌改名/停用更新互斥；fresh.name 回写规范化品牌名供下方防重记录
           if (brandId != null) {
             const fresh = await lockBrandReference(tx, brandId);
             if (!fresh) throw new Error('所选品牌不存在或已被删除');

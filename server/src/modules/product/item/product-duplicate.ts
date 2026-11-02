@@ -34,10 +34,7 @@ export function dupKeyOf(name: string, spec: string | null, brandName: string | 
   return `${normalizeForDup(name)}|${normalizeForDup(spec ?? '')}|${normalizeForDup(brandName ?? '')}`;
 }
 
-/**
- * 两级防重判定（3.1）：strong = 名称+规格+品牌全同；weak = 仅同名。
- * candidates 由调用方查询（启用商品），比对口径统一走 normalizeForDup / dupKeyOf。
- */
+// 两级防重判定（3.1）：strong = 名称+规格+品牌全同，weak = 仅同名；candidates 由调用方查询（启用商品），比对口径统一走 normalizeForDup / dupKeyOf
 export function findDuplicates(
   candidates: DuplicateCandidate[],
   input: { name: string; spec: string; brandName: string },

@@ -233,8 +233,7 @@ export class ReportService {
   }
 
 
-  // 仪表盘（3.7）：业务日一律东八区日历日（formatDate 固定 +08，坑 72），
-  // 与 sale_date（@db.Date）按裸日期串比较
+  // 仪表盘（3.7）：业务日一律东八区日历日（formatDate 固定 +08，坑 72），与 sale_date（@db.Date）按裸日期串比较
   async dashboard() {
     const now = new Date();
     const todayStr = formatDate(now);
@@ -284,8 +283,7 @@ export class ReportService {
 
     // 今日/本月销售 = 应收口径（含税净额，钱视角）
     return {
-      // ?? '0'：坑 84——number 兜底会被 dec() fail-fast。聚合无 GROUP BY 恒有一行，
-      // 这里只是防御空数组的写法，必须是字符串。
+      // ?? '0'：number 兜底会被 dec() fail-fast（坑 84）；聚合无 GROUP BY 恒有一行，这里只是防御空数组的写法，必须是字符串
       todaySales: moneyText(todayAgg[0]?.total ?? '0'),
       todayOrderCount: todayAgg[0]?.cnt ?? 0,
       monthSales: moneyText(monthAgg[0]?.total ?? '0'),
