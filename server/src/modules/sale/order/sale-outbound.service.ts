@@ -14,7 +14,7 @@ export interface SaleOutboundLine {
   productId: number | null;
   productName?: string | null; // 名称快照（标准行=行创建时点档案名；自定义行手打名称）
   unitName?: string | null; // 单位快照（同上）
-  // 规格快照（2026-10-06：标准行=行创建时点档案 spec，自定义行手输值；出库管道不消费，仅随建行落库）
+  // 规格快照（标准行 = 行创建时点档案 spec，自定义行手输值；出库管道不消费，仅随建行落库）
   spec?: string | null;
   // 品牌名快照（行创建时点档案品牌名；自定义行 null；出库管道不消费）
   brandName?: string | null;
