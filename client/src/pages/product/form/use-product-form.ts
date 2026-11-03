@@ -42,7 +42,7 @@ type DuplicateConflict = {
 // 幂等守卫挡下的重复提交：details.idempotency 指出是哪一种（服务端 idempotency.guard 下发，机器可读，不靠文案匹配）
 type IdempotencyConflict = {
   code?: string;
-  details?: { idempotency?: 'in-flight' | 'content-changed' };
+  details?: { idempotency?: 'in-flight' | 'content-changed' | 'unreplayable' };
 };
 
 const emptyForm = (): ProductFormValues => ({
@@ -247,14 +247,14 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     };
   }
 
-  // 新建态的幂等意图（2026-11-03）：从点保存到成功之间所有重试共用一个键；编辑态走 version CAS，不需要键
+  // 新建态的幂等意图（2026-11-03）：从点保存到成功之间所有重试共用一个键；键落 sessionStorage（刷新/误关页签后仍是同一次提交意图）；编辑态走 version CAS，不需要键
   let submitIntent: SubmitIntent | null = null;
 
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     mutationFn: async (values: ProductFormValues) => {
       if (editingId.value == null) {
         // 幂等键（2026-11-03）：一次「提交意图」一个键，失败重试用同一个 → 服务端只建一条（响应丢失后重新点保存不会重复建档）
-        submitIntent ??= newSubmitIntent();
+        submitIntent ??= newSubmitIntent('product-create');
         return productApi.productCreate(createPayload(values), { idempotencyKey: submitIntent.key });
       }
       const saved = await productApi.productUpdate(editPayload(values));

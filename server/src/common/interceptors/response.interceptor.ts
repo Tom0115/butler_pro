@@ -6,6 +6,7 @@ import type { Request } from 'express';
 import { ERR } from '@butler/api-contracts';
 import { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
+import { metrics } from '../metrics/metrics.js';
 import { releaseIdempotencySlot } from '../idempotency/idempotency.guard.js';
 import { RAW_RESPONSE_KEY } from './raw-response.decorator.js';
 
@@ -61,6 +62,7 @@ export class ResponseInterceptor implements NestInterceptor {
 
   // 只在首次请求（Guard 占了 pending 位）时回填；写失败只记 warn——不能因为「记不上回放数据」把已成功的业务报成失败。
   // 代价是这种情形下行仍停在 pending，租约到期后同内容重试会整笔重跑（窗口已压到提交与回填之间的毫秒级）
+  // 所以失败必须留痕（2026-11-03，坑 154 的教训：被吞的异常要计数，否则「没实现/没写进去」看起来和「没问题」一样）
   private async markCompleted(
     idem: { scope: string; key: string },
     payload: unknown,
@@ -71,6 +73,7 @@ export class ResponseInterceptor implements NestInterceptor {
         data: { status: 'completed', response: JSON.stringify(payload) },
       });
     } catch (e) {
+      metrics.inc('idempotency_complete_write_failures_total');
       logger.warn(
         `幂等响应回填失败（scope=${idem.scope}）：${e instanceof Error ? e.message : String(e)}`,
       );

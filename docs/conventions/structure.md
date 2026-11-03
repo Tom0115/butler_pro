@@ -43,6 +43,7 @@ pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、
 pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复 + 允许跳号（坑 83）
 pnpm probe:ratelimit    # 真库登录限流：跨连接共享 + 并发不丢计数 + 窗口重置（坑 81）
 pnpm probe:idempotency  # 真库幂等键：并发原子占位 + 响应回放 + scope 隔离 + 租约回收（坑 82 / 155）
+pnpm probe:idempotency-timeout # 真 HTTP 整链：45s 超时留 pending → 租约内挡重复 → 180s 后改内容被拒 / 原内容回收撞 dup_key 不建第二条（约 4 分钟，坑 156）
 pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft 由 DB 互斥 + A1 恒等（坑 91）
 pnpm probe:stocktake    # 真库盘点批量：400 行一次提交 < 1500ms + A1 恒等 + 流水链无尾差 + 边际成本 ≤2ms/行（坑 125）
 pnpm probe:validation   # 契约接线：逐端点投毒，断言 200 + VALIDATION_FAILED + 中文文案 + details 定位（坑 117）
@@ -57,7 +58,7 @@ pnpm drill:backup       # 备份恢复演练：真 dump→临时库 restore→�
 pnpm check:deploy       # 部署产物结构自检（13 项：Dockerfile/tsconfig/generate/非root/端口…，坑 96）
 pnpm gate               # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
                         #            → test:packages → test:client → test:tz → reconcile:check
-                        #            → 上述 11 个探针 → drill:backup → reconcile（推库前必跑）
+                        #            → 上述 12 个探针 → drill:backup → reconcile（推库前必跑）
 ```
 
 ### 可观测性（profile 隔离，默认不启动）

@@ -189,19 +189,25 @@ describe('IdempotencyGuard 判定逻辑', () => {
     assert.deepEqual(res.body, payload);
   });
 
-  it('回放数据损坏 → 删坏行并放行本次请求，绝不抛（原来会 500）', async () => {
+  it('回放数据损坏 → 拒绝而不放行（放行 = 有副作用的端点重复执行），坏行保留', async () => {
+    // 2026-11-03 审查：原来这里是「删坏行 + 放行本次请求」——键用过、内容也一致，放行就是在销售/退货端点上再执行一次。
+    // 现在保留坏行（同键继续被挡、留痕给人工核对），只回「结果无法回放，请先核对」。
     const { guard, deleteManyCalls } = guardFor({
       inserted: false,
       existing: { status: 'completed', response: '{"code":"OK",' }, // 半截 JSON
     });
-    const { ctx } = makeCtx({
+    const { ctx, res } = makeCtx({
       method: 'POST',
       baseUrl: '/api',
       path: '/sale/create',
       headers: { 'x-idempotency-key': VALID_KEY },
     });
-    assert.equal(await guard.canActivate(ctx), true, '损坏记录应放行本次请求');
-    assert.equal(deleteManyCalls.length, 1, '坏行必须删掉，否则永远卡住这个键');
+    assert.equal(await guard.canActivate(ctx), false, '损坏记录不得放行本次请求');
+    assert.equal(res.statusCode, 200);
+    const body = res.body as { code: string; details: { idempotency: string } };
+    assert.equal(body.code, 'SYSTEM_DATA_CONFLICT');
+    assert.equal(body.details.idempotency, 'unreplayable');
+    assert.equal(deleteManyCalls.length, 0, '坏行要留着（删了同键会被当新提交）');
   });
 
   it('pending → 返回"处理中"业务错（HTTP 200 + DATA_CONFLICT）', async () => {

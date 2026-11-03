@@ -31,7 +31,7 @@ const scopeOf = (req: Request) => {
   return `${route.slice(0, Math.max(room, 1))} ${who}`;
 };
 
-// 幂等键守卫：做成 Guard 而非 Interceptor——Guard 在业务执行之前运行，能在重复请求真正进入 service 前就拦下并回放首次响应（Interceptor 的 map 在业务之后，届时单已建、库存已扣，拦不住双写）；三态语义 = 无幂等头直接放行（端点声明了 @Idempotent 但客户端没传，退化为旧行为）、首次请求插入 pending 占位后放行（响应由 ResponseInterceptor 记回 response 字段）、重复请求时首次已 completed 则原样回放（HTTP 200 + 相同 body）、仍 pending 则返回 409 语义的业务错误（「请求处理中，请勿重复提交」，避免两个并发请求同时进业务）；并发安全靠 (scope, key) 主键 + INSERT ... ON CONFLICT DO NOTHING 原子占位，不是先查后插（后者并发双双查不到再双双插入）；已知限制：占位后进程崩溃/请求超时会停在 pending，直到租约（PENDING_LEASE_SECONDS，3 分钟）到期被同键重试回收——租约不可取消（超过 45s 超时上界的请求已被 Prisma 事务超时掐断，故窗口内几乎不可能有「还活着的原请求」），代价是租约内重试仍会被挡，收益是不把提交意图钉死 24h；失败路径必须释放占位：占位只是「处理中」的租约，业务失败（校验错/业务拒绝/MoneyError）必须删掉 pending 行，否则一次失败就把提交意图钉死 24h（实测退货超退确认「首提被拒 → 确认后同键重提」必然失败），由 ResponseInterceptor 的 catchError 调 releaseIdempotencySlot 完成；回放必须可失败降级：response 列被截断/手工改坏时 JSON.parse 抛错会冒成 500「系统繁忙」，解析失败即视为无有效回放——删掉坏行、放行本次请求；键只回答「是不是同一次提交」，内容另算 request_hash（2026-11-03）：同键不同内容一律拒绝而不是回放（否则改了字段再提会显示旧结果），租约回收也只回收「内容未变」的占位（否则用户改完字段重提就是整笔重跑、多一条近似重复档案）
+// 幂等键守卫：做成 Guard 而非 Interceptor——Guard 在业务执行之前运行，能在重复请求真正进入 service 前就拦下并回放首次响应（Interceptor 的 map 在业务之后，届时单已建、库存已扣，拦不住双写）；三态语义 = 无幂等头直接放行（端点声明了 @Idempotent 但客户端没传，退化为旧行为）、首次请求插入 pending 占位后放行（响应由 ResponseInterceptor 记回 response 字段）、重复请求时首次已 completed 则原样回放（HTTP 200 + 相同 body）、仍 pending 则返回 409 语义的业务错误（「请求处理中，请勿重复提交」，避免两个并发请求同时进业务）；并发安全靠 (scope, key) 主键 + INSERT ... ON CONFLICT DO NOTHING 原子占位，不是先查后插（后者并发双双查不到再双双插入）；已知限制：占位后进程崩溃/请求超时会停在 pending，直到租约（PENDING_LEASE_SECONDS，3 分钟）到期被同键重试回收——超时只停止等待、**不取消业务**（probe:idempotency-timeout 实测：45s 掐断后业务仍在 ~50s 提交成功，行停在 pending），所以「还活着的原请求」是常态而非例外：时间维度由租约兜、内容维度由 request_hash 兜、业务唯一键（如 products.dup_key）兜最后一道——租约内重试会被挡，收益是不把提交意图钉死 24h；失败路径必须释放占位：占位只是「处理中」的租约，业务失败（校验错/业务拒绝/MoneyError）必须删掉 pending 行，否则一次失败就把提交意图钉死 24h（实测退货超退确认「首提被拒 → 确认后同键重提」必然失败），由 ResponseInterceptor 的 catchError 调 releaseIdempotencySlot 完成；回放必须可失败降级：response 列被截断/手工改坏时 JSON.parse 抛错会冒成 500「系统繁忙」，解析失败不能 500，也不能放行——这里是「键已用过、内容也一致」的路径，放行等于在有副作用的端点上再执行一次（重复建档/重复开单），所以保留坏行、按「结果无法回放」拒绝，让用户先去列表核对（2026-11-03 从「删行放行」改过来：宁可挡一次也不重复写）；键只回答「是不是同一次提交」，内容另算 request_hash（2026-11-03）：同键不同内容一律拒绝而不是回放（否则改了字段再提会显示旧结果），租约回收也只回收「内容未变」的占位（否则用户改完字段重提就是整笔重跑、多一条近似重复档案）
 @Injectable()
 export class IdempotencyGuard implements CanActivate {
   constructor(
@@ -104,20 +104,24 @@ export class IdempotencyGuard implements CanActivate {
         return false;
       }
       logger.info(`幂等键重放：${scope} key=${key.slice(0, 8)}…`);
-      // 解析失败不能冒到过滤器变 500（见类注释）：删坏行 + 放行本次请求
+      // 解析失败不能冒到过滤器变 500，但也不能放行：这条分支说明「键用过、内容也一致」，放行即在有副作用的端点上重复执行。
+      // 保留坏行（留给人工核对，也让同键继续被挡），按「结果无法回放」拒绝（2026-11-03 从「删行放行」改过来）
       let replay: unknown;
       try {
         replay = JSON.parse(existing.response);
       } catch (e) {
-        logger.warn(`幂等回放数据损坏，已删除该记录并按首次请求处理`, {
+        logger.warn(`幂等回放数据损坏，按「结果无法回放」拒绝本次请求（不重复执行）`, {
           scope,
           key: key.slice(0, 8),
           err: e,
         });
-        await this.prisma.idempotencyKey
-          .deleteMany({ where: { scope, key, status: 'completed' } })
-          .catch(() => undefined);
-        return true;
+        this.reject(
+          res,
+          ERR.SYSTEM.DATA_CONFLICT,
+          '上一次提交的结果无法回放，请先到列表核对是否已成功；确认没有再来提交',
+          { idempotency: 'unreplayable' },
+        );
+        return false;
       }
       res.status(HttpStatus.OK).json(replay);
       return false;
