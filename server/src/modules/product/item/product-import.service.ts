@@ -17,7 +17,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { ProductInsertService } from './product-insert.service.js';
 import { disabledMessage, findMasterDataByName, type MasterDataRow } from '../master-data/master-data-name.js';
-import { nextAutoCode } from './product-code.js';
+import { nextAutoCode, writeWithAutoCode } from './product-code.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
@@ -173,16 +173,14 @@ export class ProductImportService {
         }
 
         // 4. 编码（留空 = 服务端取号）：归一在本层（要先拿到码才能做批内查重）；形态判定（禁空白/字符集/至少一个可搜字符/P+数字保留段）不在这里各判一遍——命令里的 assertCodeShape 是唯一实现，它抛的 BizException 同样按行传播，坏码还是只废这一行
-        let code = normalizeCodeInput(r.code);
+        // 取号推迟到第 6 步真正写入时才做（2026-11-03）：批内重名/单位停用这类行错误在取号之前就失败，不该白烧一个号
+        const manualCode = normalizeCodeInput(r.code);
         // 系统自己发的号是 P+数字保留段形态，命令里的形态闸门要跳过保留段判定（只判手填来源）
-        let codeGenerated = false;
-        if (code) {
-          if (usedCodes.has(code.toLowerCase())) throw new Error(`编码"${code}"已存在`);
-        } else {
-          code = await nextAutoCode(this.prisma);
-          codeGenerated = true;
+        const codeGenerated = manualCode === '';
+        if (manualCode) {
+          if (usedCodes.has(manualCode.toLowerCase())) throw new Error(`编码"${manualCode}"已存在`);
+          usedCodes.add(manualCode.toLowerCase());
         }
-        usedCodes.add(code.toLowerCase());
 
         // 5. 唯一性（名称+规格+品牌）：批内先自检，批外由数据库唯一索引兜——导入里「同名不同规格」是合法常态，只有三元组全同才拦
         const spec = r.spec.trim() || null;
@@ -193,34 +191,48 @@ export class ProductImportService {
           throw new Error(`与本批第 ${dupRowNo} 行重名（同名同规格），本行未导入`);
         }
 
-        // 6. 建档 + 期初库存 + 价格历史（行级独立事务；字段映射/品牌锁读/唯一性兜底全在命令内，与手工建档零分叉）
+        // 6. 建档 + 期初库存 + 价格历史（行级独立事务；字段映射/品牌与单位锁读/唯一性兜底全在命令内，与手工建档零分叉）
         const aliases = r.aliases
           ? r.aliases.split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
           : [];
-        await this.prisma.$transaction((tx) =>
-          this.inserter.insert(
-            tx,
-            {
-              code,
-              name: r.name.trim(),
-              aliases,
-              spec,
-              categoryId,
-              brandId,
-              unitId,
-              salePrice: r.salePrice,
-              purchasePrice: r.purchasePrice,
-              minStock: r.minStock ?? null,
-              maxStock: r.maxStock ?? null,
-              status: PRODUCT_STATUS.ENABLED,
-              remark: null,
-              initialQty: r.initialQty ?? null,
-              creatorId: BigInt(operator.sub),
-            },
-            { codeGenerated },
-            operator,
-          ),
-        );
+        // 与手工建档同一套「撞号自愈」：自动号撞上已有 P 码时把计数器水位抬回后重取一次（见 product-code.writeWithAutoCode）
+        const written = await writeWithAutoCode(this.prisma, {
+          generated: codeGenerated,
+          take: async () => {
+            if (manualCode) return manualCode;
+            const issued = await nextAutoCode(this.prisma);
+            // 系统发的号也进批内已用集合：本批后面手填的行不能撞上它
+            usedCodes.add(issued.toLowerCase());
+            return issued;
+          },
+          write: (code) =>
+            this.prisma.$transaction((tx) =>
+              this.inserter.insert(
+                tx,
+                {
+                  code,
+                  name,
+                  aliases,
+                  spec,
+                  categoryId,
+                  brandId,
+                  unitId,
+                  salePrice: r.salePrice,
+                  purchasePrice: r.purchasePrice,
+                  minStock: r.minStock ?? null,
+                  maxStock: r.maxStock ?? null,
+                  status: PRODUCT_STATUS.ENABLED,
+                  remark: null,
+                  initialQty: r.initialQty ?? null,
+                  creatorId: BigInt(operator.sub),
+                },
+                { codeGenerated },
+                operator,
+              ),
+            ),
+        });
+        // 落库编码以写入时实际用的为准（水位自愈可能让自动号重取一次），结果表/批内登记都用它
+        const code = written.code;
         // 本批内后续行要能看见刚建的这件：键就地登记，不重扫全表
         dupKeyRows.set(dupKey, rowNo);
 

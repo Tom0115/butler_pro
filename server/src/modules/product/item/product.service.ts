@@ -12,11 +12,14 @@ import {
   ProductInsertService,
   dupConflictError,
   lockProductBrand,
+  lockProductUnit,
   productUniqueGuard,
+  type InsertProductResult,
 } from './product-insert.service.js';
 import { disabledMessage } from '../master-data/master-data-name.js';
+import { productAuditSnapshot } from './product-audit.js';
 import { recordPriceHistory } from './product-price-history.js';
-import { nextAutoCode } from './product-code.js';
+import { nextAutoCode, writeWithAutoCode } from './product-code.js';
 import { ProductQueryService } from './product-query.service.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -37,46 +40,18 @@ export class ProductService {
 
   async create(dto: ProductCreateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
     // 单位先行校验：它多判「已停用」，FK 只能兜「不存在」；分类/品牌的存在性不预检（FK + guardDb 按约束名报字段，2026-11-02）
+    // 事务内还会 FOR SHARE 锁读一次（并发停用的窗口关不掉预检），预检的意义只剩「别为一个明显无效的单位烧掉一个自动号」
     await this.assertUnitExists(dto.unitId);
 
-    // 编码留空即自动（5.4）：计数器原子取号产出 P+顺序号，取号在业务事务之外（否则锁持有到 commit、并发建档串行化），代价是允许跳号。已无「撞号重跑整笔事务」：P+数字是保留段、手填被契约拒，剩下的 CODE_EXISTS 只来自绕过契约写库的脏数据，重试只会白烧号，直接报错更诚实。
+    // 编码留空即自动（5.4）：计数器原子取号产出 P+顺序号，取号在业务事务之外（否则锁持有到 commit、并发建档串行化），代价是允许跳号。
+    // 唯一的重试场景是「计数器水位落后于已有 P 码」（2026-11-03，见 product-code.writeWithAutoCode）：自动号撞码时把水位抬回后重取一次；
+    // 不重试的话会永久撞同一条数据——P+数字是保留段、手填被契约拒，用户既改不了号也没有别的出路。
     const assignCode = dto.code == null;
-    const code = assignCode ? await nextAutoCode(this.prisma) : dto.code!;
-    // 建档链路只有一份（品牌锁 → 建行 → 期初 → 价格历史），与 Excel 导入共用 ProductInsertService
-    const row = await this.prisma
-      .$transaction((tx) =>
-      this.inserter.insert(
-        tx,
-        {
-          code,
-          name: dto.name,
-          aliases: dto.aliases,
-          spec: dto.spec,
-          categoryId: dto.categoryId ?? null,
-          brandId: dto.brandId ?? null,
-          unitId: dto.unitId,
-          salePrice: dto.salePrice,
-          purchasePrice: dto.purchasePrice,
-          minStock: dto.minStock ?? null,
-          maxStock: dto.maxStock ?? null,
-          status: dto.status,
-          remark: dto.remark,
-          initialQty: dto.initialQty ?? null,
-          creatorId: BigInt(operator.sub),
-        },
-        // 自动分配的号是 P+数字保留段，形态闸门按「系统发的」跳过保留段判定
-          { codeGenerated: assignCode },
-          operator,
-        ),
-      )
-      .catch(async (e: unknown) => {
-        // 唯一性冲突的「已有的是哪条」在这里补：命令内不能查（事务已 aborted，25P02），此刻事务已回滚、读库是干净的
-        if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
-          const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
-          if (dupKey != null) throw await dupConflictError(this.prisma, dupKey);
-        }
-        throw e;
-      });
+    const { result: row } = await writeWithAutoCode(this.prisma, {
+      generated: assignCode,
+      take: () => (assignCode ? nextAutoCode(this.prisma) : Promise.resolve(dto.code!)),
+      write: (code) => this.writeProduct(dto, code, assignCode, operator),
+    });
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
@@ -88,10 +63,55 @@ export class ProductService {
         ...(dto.initialQty != null ? { initialQty: dto.initialQty } : {}),
         // 自动分配的编码必须进审计：前缀 P 只证明「当前是占位号」，用户改成手填码后就看不出当初是系统给的，这条日志是「创建时系统分配」的唯一痕迹
         ...(assignCode ? { codeAutoAssigned: true } : {}),
+        // 落库快照与编辑日志同形（2026-11-03）：此前只记 initialQty/codeAutoAssigned，「创建时进货价/规格/别名填的是什么」事后完全无痕，与编辑侧能逐字段比对的口径不对称
+        after: productAuditSnapshot(row),
       },
       ip,
     });
     return this.query.detail(Number(row.id));
+  }
+
+  // 单笔建档写入（品牌/单位锁 → 建行 → 期初 → 价格历史，与 Excel 导入共用 ProductInsertService）；拆出来只为让「撞号自愈」能整笔重跑一次
+  private async writeProduct(
+    dto: ProductCreateDto,
+    code: string,
+    codeGenerated: boolean,
+    operator: JwtUserPayload,
+  ): Promise<InsertProductResult> {
+    return this.prisma
+      .$transaction((tx) =>
+        this.inserter.insert(
+          tx,
+          {
+            code,
+            name: dto.name,
+            aliases: dto.aliases,
+            spec: dto.spec,
+            categoryId: dto.categoryId ?? null,
+            brandId: dto.brandId ?? null,
+            unitId: dto.unitId,
+            salePrice: dto.salePrice,
+            purchasePrice: dto.purchasePrice,
+            minStock: dto.minStock ?? null,
+            maxStock: dto.maxStock ?? null,
+            status: dto.status,
+            remark: dto.remark,
+            initialQty: dto.initialQty ?? null,
+            creatorId: BigInt(operator.sub),
+          },
+          // 自动分配的号是 P+数字保留段，形态闸门按「系统发的」跳过保留段判定
+          { codeGenerated },
+          operator,
+        ),
+      )
+      .catch(async (e: unknown) => {
+        // 唯一性冲突的「已有的是哪条」在这里补：命令内不能查（事务已 aborted，25P02），此刻事务已回滚、读库是干净的
+        if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
+          const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
+          if (dupKey != null) throw await dupConflictError(this.prisma, dupKey);
+        }
+        throw e;
+      });
   }
 
   // ---------------- 编辑 ----------------
@@ -196,6 +216,11 @@ export class ProductService {
           if (brandIdFinal != null) {
             await lockProductBrand(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId);
           }
+          // 单位换绑同样进事务内锁读（2026-11-03）：沿用原值不产生新引用（行还在，FK 已保证），只在真的换成别的单位时锁；
+          // 锁序固定 品牌 → 单位，与建档命令一致
+          if (unitChanged) {
+            await lockProductUnit(tx, dto.unitId);
+          }
           // 乐观锁 CAS（与品牌/单位/分类同口径）：复合 where{id,version} 命中才写且 version 自增，同语句把改后行带回（PG RETURNING），避开「写+再查」的回读窗口把审计 after 记成别人写的值；空数组二义（行已删 / 版本陈旧）随后回查区分
           const rows = await tx.product.updateManyAndReturn({
             where: { id: BigInt(dto.id), version: dto.version },
@@ -247,35 +272,10 @@ export class ProductService {
       targetId: row.id,
       targetDesc: `商品 ${row.name}（${row.code}）`,
       detail: {
-        // 全字段审计：此前只记 code/name/salePrice/status，改规格/别名/分类/单位/品牌/库存上下限/备注在日志里完全无痕——历史单据行快照对不上却查不出何时改的；purchasePrice 不进这里，进货价（成本价）的变更由 recordPriceHistory 单独落价格历史，避免成本价漏进通用审计的读侧（2026-11-02 权限码删除后不再是「字段级权限」，只是「成本改动单独成史」）
-        before: {
-          code: before.code,
-          name: before.name,
-          spec: before.spec,
-          aliases: before.aliases,
-          categoryId: before.categoryId != null ? Number(before.categoryId) : null,
-          brandId: before.brandId != null ? Number(before.brandId) : null,
-          unitId: Number(before.unitId),
-          minStock: before.minStock != null ? before.minStock.toString() : null,
-          maxStock: before.maxStock != null ? before.maxStock.toString() : null,
-          salePrice: before.salePrice.toString(),
-          status: before.status,
-          remark: before.remark,
-        },
-        after: {
-          code: row.code,
-          name: row.name,
-          spec: row.spec,
-          aliases: row.aliases,
-          categoryId: row.categoryId != null ? Number(row.categoryId) : null,
-          brandId: row.brandId != null ? Number(row.brandId) : null,
-          unitId: Number(row.unitId),
-          minStock: row.minStock != null ? row.minStock.toString() : null,
-          maxStock: row.maxStock != null ? row.maxStock.toString() : null,
-          salePrice: row.salePrice.toString(),
-          status: row.status,
-          remark: row.remark,
-        },
+        // 全字段审计：此前只记 code/name/salePrice/status，改规格/别名/分类/单位/品牌/库存上下限/备注在日志里完全无痕——历史单据行快照对不上却查不出何时改的；purchasePrice 不进快照，进货价（成本价）的变更由 recordPriceHistory 单独落价格历史，避免成本价漏进通用审计的读侧（2026-11-02 权限码删除后不再是「字段级权限」，只是「成本改动单独成史」）
+        // 映射收口在 productAuditSnapshot：与建档日志共用同一份字段清单，加字段不会再漏一侧
+        before: productAuditSnapshot(before),
+        after: productAuditSnapshot(row),
       },
       ip,
     });

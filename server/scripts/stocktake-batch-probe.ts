@@ -33,6 +33,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 // （gate 跑到 probe:stocktake 就 MODULE_NOT_FOUND），随本次单位档案对齐一并修正
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { dupKeyOf } from '../src/modules/product/item/product-duplicate.js';
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 
 const TAG = '__probe:stocktake__';
@@ -94,6 +95,8 @@ async function main(): Promise<void> {
           salePrice: '1.00',
           status: 'enabled',
           searchText: 'probe stocktake',
+          // 派生键（坑 149 起 NOT NULL + 唯一）：探针直接写 products 也要给齐，否则 schema 一变探针先炸
+          dupKey: dupKeyOf(`${TAG}${i}`, null, null),
         },
         select: { id: true },
       });

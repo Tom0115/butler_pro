@@ -421,7 +421,7 @@ function cancel() {
                 placeholder="0 = 不生成期初流水"
                 class="w-full"
               />
-              <span v-else>{{ formModel.initialQty || '0.00' }}</span>
+              <span v-else>{{ formModel.initialQty }}</span>
             </td>
           </tr>
         </tbody>

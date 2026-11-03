@@ -564,6 +564,30 @@
 
 ## 后端与工程
 
+### 152 给主表加 NOT NULL 列后，探针里「直接写表」的那几处全炸——而门禁链太深，`| tail` 又把退出码吃掉了（2026-11-03 商品建档链路复查时撞上）
+
+- 症状：`pnpm gate` 跑到 `probe:inventory` 报 `Invalid db.product.create() ... Argument dupKey is missing`；同一处还有第二道断点——`gate` 里写着 `pnpm probe:dup-key`，而根 `package.json` 从来没有这个转发脚本（`Command "probe:dup-key" not found`，报错里还夹一行 Windows cmd 乱码 `文件名、目录名或卷标语法不正确`，最容易被当成环境问题）。两处都不是本次改动引入的：坑 149 加 `dup_key` 后从 2026-11-02 起门禁就是红的，只是没人跑到那一步
+- 根因：**探针直接写主表 = 主表列集的第二份副本**。走服务层的写路径全都会补 `dupKey`，但三个探针为了「不依赖 dev server」直接 `prisma.product.create`，写的是 149 之前那份列集；而 `server/tsconfig.json` 的 `include` 只有 `["src"]`（坑 132），`pnpm lint` 也只扫 `src` → 编译器与 linter 都看不见 `scripts/`，只有 gate 真跑到那一步才炸。另一半是门禁的**自证问题**：`pnpm gate ... | tail -60` 的退出码是 `tail` 的，中途失败被打印成 `exit code: 0`
+- 处置：三处探针（`inventory-concurrency-probe.ts`、`stocktake-batch-probe.ts`、`search-two-phase-probe.ts`）改为 `dupKey: dupKeyOf(...)`——走生产同一份映射，禁止手拼字面量；根 `package.json` 补 `"probe:dup-key": "pnpm --filter @butler/server probe:dup-key"`
+- 判据：`probe:inventory` / `probe:stocktake` / `probe:search` / `probe:dup-key` 各自 PASS；判门禁绿要核对「本该出现的探针日志」，不能只看退出码
+- 教训：① 加 NOT NULL 列 / 改唯一约束时，grep 必须覆盖 `server/scripts` 与 `e2e`（`product.create`、`INSERT INTO products`），它们不在类型检查范围内；② 往 `gate` 里加 `pnpm xxx` 之前先确认该层 `package.json` 真有这个脚本——pnpm 11 对缺失脚本的报错混着系统错误码，很像环境问题；③ **别用 `pnpm gate | tail` 判绿**，要么 `set -o pipefail`，要么写日志再 grep 结论；一次「假绿」足以让几天的失败堆在同一个地方
+
+### 151 同一类引用的锁口径不一致：品牌在事务内 FOR SHARE、单位只在事务外预检 → 能建出挂「刚被停用单位」的商品（2026-11-03 商品建档链路复查）
+
+- 症状：A 在商品建档页保存、B 同时把该单位停用，两边都提示成功；事后列表里出现一条「单位：箱（已停用）」的商品。串行操作永远复现不出来，单测/门禁也不会红——因为没有重号、没有脏数据，只是业务上不该存在的组合
+- 根因：`assertUnitExists` 是事务外的普通 `findUnique`，锁的是"读到的那一刻"；品牌走 `lockBrandReference`（`SELECT name, status::text FROM brands WHERE id = $1 FOR SHARE`，事务内持锁到提交）。两者本该同构，实际只做了一个。外键也不是兜底：INSERT 自动取的引用锁是 `FOR KEY SHARE`，而停用是 `UPDATE units SET status`（`FOR NO KEY UPDATE`），**两者不冲突**；单位 update 自身也不查商品引用、不加锁（只有删除查引用）
+- 处置：新增 `master-data/unit-reference.ts`（与 `brand-reference.ts` 同构，`unitRefQuery` 显式列 + `FOR SHARE`），`lockProductUnit` 在建档命令里紧跟品牌锁调用，编辑路径在「单位变了」时补同一把锁；锁序固定 **品牌 → 单位**。事务外的预检保留，降级为"别为一个明显无效的单位烧掉一个自动号"的廉价前置，不再承担正确性
+- 判据：单测四条——事务内确实发出 `FROM units ... FOR SHARE`（并断言不是 `FOR KEY SHARE`）、单位停用 → `UNIT_DISABLED` 且一行不写、单位不存在 → `UNIT_NOT_FOUND`、带品牌时锁序 `['brand','unit']`
+- 教训：① **引用一致性要按引用类型横向对齐**——同一张表里品牌做了锁、单位没做，几乎总是漏，而不是"单位不需要"；② **FK 只保证行存在，不保证行仍满足业务状态**，状态类约束（启用/停用、软删）必须自己锁读；③ 加多把锁就要固定顺序，否则两条路径反序成环只是时间问题
+
+### 150 计数器水位是「外部状态」：旧备份恢复 / 回填漏认前缀后，自动编码永久撞同一条，而失败也照样 +1（2026-11-03 商品建档链路复查）
+
+- 症状：生产上「编码留空」建档 100% 失败，红字「商品编码 P1032 已存在」；用户手里没有别的选择——P+数字是保留段，手填被契约拒，改号这条路是封死的。每点一次失败，计数器仍然 +1，于是「下一次还是撞」，要撞掉几千次才可能自己熬过去（期间等于自动建档长期不可用）。数据侧完全干净：没有重号、没有脏行，日志里也只有一句正常的业务错误，最容易被当成"用户填重了"
+- 根因：水位只有一个来源——`product_code_counters` 单行计数器，而它是**外部状态**：计数器表被清、库从旧备份恢复、迁移 baseline 重建、回填脚本漏认前缀（`20261028000023` 的回填只认纯数字 `WHERE "code" ~ '^[0-9]{1,18}$'`，而自动号从坑 143 起是 `P` + 数字），任何一种都让 `seq` 落在 `products` 里已有的 P 码后面。取号又刻意放在业务事务之外（坑 143：否则计数器行锁持有到 commit），失败不回滚，于是「一次失败只前进一位」。加上「撞号不重试」（那条规则针对的是并发撞号、重试纯烧号），缺口几千时就永远追不上
+- 处置：① 写路径自愈——`writeWithAutoCode` 仅在「自动号 + 首次尝试 + `CODE_EXISTS`」时把水位抬到真相侧再重取一次：`INSERT INTO "product_code_counters" ("scope","seq") SELECT 'product', COALESCE(MAX(substring("code" from 2)::bigint), 1000) FROM "products" WHERE "code" ~* '^P[0-9]{1,18}$' ON CONFLICT ("scope") DO UPDATE SET "seq" = GREATEST("product_code_counters"."seq", EXCLUDED."seq")`（不加 1 = 自愈本身不烧号；`GREATEST` = 只增不退、可重复调用；`~*` = 与 `lower(code)` 唯一索引同口径）；手填撞码、第二次仍撞一律原样抛出，不掩盖真问题。② 门禁 `probe:auto-code`（也进 `pnpm gate`）：计数器行存在 / `seq ≥` 现存 P 码最大序号 / 压到 0 后 resync 抬回且重复调用不变 / 50 并发独立连接取号 50/50 无重复无缺口且不撞已有商品 / 撞号自愈端到端「2 次尝试拿到空号」
+- 判据：`pnpm probe:auto-code` PASS（开发库水位 1037、50 并发 1125ms）；单测锁「手填撞码不重试、`NAME_DUPLICATED` 不触发自愈、第二次仍撞原样抛出、正常路径零额外语句」
+- 教训：① **计数器是缓存不是真相**——它能被重建这件事必须写进代码（幂等的重建语句），否则"真相还在表里、水位却回不来"就是必然故障；② 兜底的重试条件要窄到「只在我已知的那一种不一致上、只重试一次」，放宽成"撞了重试"会把并发撞号放大成批量烧号，也会把真 bug 吞掉；③ 唯一索引会把「发重号」降级成「永久失败」——数据安全了，可用性却静默归零，这类降级只能靠探针发现，不能等用户报「一直说已存在」
+
 ### 149 提示型防重（两级提示 + confirmed 放行 + 全表比对）的三个必然结局（2026-11-02 商品唯一性改硬约束）
 
 - **症状**：① 单次建档要 `SELECT` 全部启用商品到内存比对，48 行时 3ms、3048 行时 **70ms**，且跑在建档事务内、品牌 `FOR SHARE` 行锁之下（商品一多，保存变慢的同时品牌改名也被挡住）；② 用户点两次「确认这是新商品」就能建出两条一模一样的档案，库存从此劈成两半；③ 通用名目录（螺丝/垫片）里「同名不同规格」天天出现，每次保存都弹窗，用户三周后开始无脑点确认——提示还在，防护已经没了。

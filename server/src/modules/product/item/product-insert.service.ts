@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BRAND_STATUS, ERR, PRODUCT_STATUS } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductStatus } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -9,12 +9,14 @@ import { dec } from '../../../common/utils/money.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { lockBrandReference, type BrandLockDb } from '../brand/brand-reference.js';
+import { lockUnitReference, type UnitLockDb } from '../master-data/unit-reference.js';
 import { disabledMessage } from '../master-data/master-data-name.js';
+import type { ProductAuditRow } from './product-audit.js';
 import { purchasePriceInput, toProductData } from './product-data.js';
 import { assertCodeShape } from './product-code.js';
 import { recordPriceHistory } from './product-price-history.js';
 
-// 商品建档命令（3.1 / 5.4）：手工建档与 Excel 导入共用同一条事务内链路——品牌 FOR SHARE 锁读 → 建行 → 期初库存（走库存服务）→ 价格历史首行。
+// 商品建档命令（3.1 / 5.4）：手工建档与 Excel 导入共用同一条事务内链路——品牌/单位 FOR SHARE 锁读 → 建行 → 期初库存（走库存服务）→ 价格历史首行。
 // 唯一性（2026-11-02 起）：名称+规格+品牌 由 products.dup_key 上的唯一索引兜住，撞了就把 P2002 翻译成「已存在同名同规格商品：编码 X」。不再有「疑似重复 → 弹窗确认 → confirmed 重发」这套提示链路——
 // 提示型防重是 check-then-act（违反铁律 13），且随目录线性变慢、提示疲劳后形同虚设；现在的逻辑只有一句「数据库不让两条一样的档案存在」。
 // 两条纪律：①事务由调用方提供（命令自身不开事务，导入靠它做行级独立事务）；②进货价收口只做一次，写库与价格历史吃同一个值。
@@ -42,10 +44,9 @@ export interface InsertProductOptions {
   codeGenerated?: boolean;
 }
 
-export interface InsertProductResult {
+// 建档返回：id + 审计快照所需字段（调用方的 create 日志直接吃这份行，不额外查库）
+export interface InsertProductResult extends ProductAuditRow {
   id: bigint;
-  code: string;
-  name: string;
 }
 
 // 唯一冲突按约束分档（商品表有两个唯一索引，撞的是两回事）：dup_key = 同名称同规格同品牌；code = 编码重复。
@@ -115,6 +116,21 @@ export async function lockProductBrand(
   return brand.name;
 }
 
+// 单位锁读（与 lockProductBrand 同构）：事务内 FOR SHARE 关掉「读到启用 → 单位被停用 → 商品仍挂停用单位」的窗口；
+// retained = 沿用商品原单位，停用放行（只拦新引用）。文案与事务外预检（ProductService.assertUnitExists）保持同一份。
+export async function lockProductUnit(
+  db: UnitLockDb,
+  unitId: number | bigint,
+  retained = false,
+): Promise<string> {
+  const unit = await lockUnitReference(db, BigInt(unitId));
+  if (!unit) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '所选单位不存在或已被删除，请重新选择');
+  if (unit.status === UNIT_STATUS.DISABLED && !retained) {
+    throw new BizException(ERR.PRODUCT.UNIT_DISABLED, disabledMessage('单位', unit.name));
+  }
+  return unit.name;
+}
+
 // 商品写语句的外键兜底（建档与编辑共用一份，避免两处各写一套分档文案，改文案漏一处就成了"两个分类报错"）：
 // P2003 的约束名里带 category / brand / unit 就报对应「不存在或已被删除」，其余列回落通用文案。
 // 单位仍保留服务层预检——它多判「已停用」，FK 管不了；分类是纯存在性判断，预检已删（2026-11-02）。
@@ -152,6 +168,9 @@ export class ProductInsertService {
 
     // 品牌先锁：「读到启用 → 品牌被停用」的窗口由 FOR SHARE 关掉
     await (input.brandId != null ? lockProductBrand(tx, input.brandId) : Promise.resolve(null));
+    // 单位同样在事务内锁读（2026-11-03）：此前只有事务外的普通 SELECT，而单位停用不查商品引用也不加锁，
+    // 「读到启用 → 停用提交 → 商品仍挂停用单位」可达；锁序固定 品牌 → 单位，与编辑路径一致，避免与并发写互相死锁
+    await lockProductUnit(tx, input.unitId);
 
     // 进货价收口只做一次：写库与价格历史吃同一个值——分开取会让历史行与档案分叉（价历史记的和落库的不一致）
     const purchase = purchasePriceInput(input.purchasePrice);
@@ -178,7 +197,26 @@ export class ProductInsertService {
     let created: InsertProductResult;
     try {
       created = await guardDb(
-        () => tx.product.create({ data, select: { id: true, code: true, name: true } }),
+        () =>
+          // RETURNING 直接带回审计快照要的字段（建档日志的 after 不再跑一次查询；字段清单与编辑日志共用 productAuditSnapshot 的类型）
+          tx.product.create({
+            data,
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              spec: true,
+              aliases: true,
+              categoryId: true,
+              brandId: true,
+              unitId: true,
+              minStock: true,
+              maxStock: true,
+              salePrice: true,
+              status: true,
+              remark: true,
+            },
+          }),
         { ...productUniqueGuard(input.code), ...PRODUCT_FK_GUARD },
       );
     } catch (e) {

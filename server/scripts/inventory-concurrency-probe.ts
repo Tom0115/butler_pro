@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { dupKeyOf } from '../src/modules/product/item/product-duplicate.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -70,6 +71,8 @@ async function main() {
         salePrice: '1.00',
         status: 'enabled',
         searchText: 'probe inventory',
+        // 派生键（坑 149 起 NOT NULL + 唯一）：探针写库也走同一份映射，别让 schema 变了探针还停在旧列集
+        dupKey: dupKeyOf(TAG, null, null),
       },
       select: { id: true },
     });

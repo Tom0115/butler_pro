@@ -56,13 +56,9 @@ export function toProductDto(r: ProductListRow | ProductDetailRow): ProductDto {
     // 档案进货价：2026-11-02 起全员可见（不再有成本字段门）
     purchasePrice: r.purchasePrice != null ? moneyText(r.purchasePrice) : null,
     qty: r.inventory ? qtyText(r.inventory.qty) : '0.00',
-    // 期初归档：库存取 INIT 流水（仅详情装载）
-    initialQty:
-      records == null
-        ? undefined
-        : records[0] != null
-          ? qtyText(records[0].changeQty)
-          : null,
+    // 期初归档：库存取 INIT 流水（仅详情装载）。无流水即 0.00（2026-11-03）：建档填 0 与没填都不落流水，「有没有 INIT 行」只说明系统写没写行、不说明用户填了 0——
+    // 输出 null 会让两种情形都变成「不知道」，而界面上这一格本来就只有「数量」一个语义
+    initialQty: records == null ? undefined : records[0] != null ? qtyText(records[0].changeQty) : '0.00',
     createdAt: formatDateTime(r.createdAt),
   };
 }

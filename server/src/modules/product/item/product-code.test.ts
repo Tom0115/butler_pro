@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { AUTO_CODE_PREFIX, AUTO_CODE_RESERVED_PATTERN, ERR } from '@butler/api-contracts';
-import { assertCodeShape, nextAutoCode } from './product-code.js';
+import { assertCodeShape, nextAutoCode, resyncAutoCodeCounter, writeWithAutoCode } from './product-code.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 // 取号的 SQL 语义（ON CONFLICT +1、水位只增不退、删商品不还号）由真库烟测覆盖——
 // 这里锁两件不依赖 DB 的事：产出的编码形态，以及自动编码前缀与保留段判定是同一套口径。
@@ -82,5 +83,153 @@ describe('assertCodeShape', () => {
     assert.equal(codeOf(() => assertCodeShape('A😀')), ERR.PRODUCT.CODE_INVALID);
     assert.equal(codeOf(() => assertCodeShape('А-1')), ERR.PRODUCT.CODE_INVALID);
     assert.doesNotThrow(() => assertCodeShape('A-1'));
+  });
+});
+
+// ---- 水位自愈（2026-11-03）：计数器是外部状态，落后于已有 P 码时必须能被修回来，且只增不退 ----
+
+type ResyncDb = Parameters<typeof resyncAutoCodeCounter>[0];
+
+/** 假客户端：记录发出去的 SQL；只提供 $executeRaw（写语句不许用 $queryRaw 读 void 列，坑 120） */
+function fakeExecDb(): { db: ResyncDb; sql: string[] } {
+  const sql: string[] = [];
+  const db = {
+    $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
+      sql.push(`${strings.join('?')} :: ${values.map(String).join(',')}`);
+      return Promise.resolve(1);
+    },
+  } as unknown as ResyncDb;
+  return { db, sql };
+}
+
+const CODE_EXISTS = (code: string): BizException =>
+  new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${code}"已存在`);
+
+describe('resyncAutoCodeCounter', () => {
+  it('一条语句把水位抬到「现存 P 码最大序号」，用 GREATEST 只增不退', async () => {
+    const { db, sql } = fakeExecDb();
+    await resyncAutoCodeCounter(db);
+    assert.equal(sql.length, 1);
+    assert.match(sql[0], /INSERT INTO "product_code_counters"/);
+    assert.match(sql[0], /MAX\(substring\("code" from 2\)::bigint\)/);
+    assert.match(sql[0], /~\*/, 'P 码匹配必须大小写不敏感（lower(code) 唯一索引把 p/P 视为同码）');
+    assert.match(sql[0], /ON CONFLICT \("scope"\) DO UPDATE/);
+    assert.match(sql[0], /GREATEST\("product_code_counters"\."seq", EXCLUDED\."seq"\)/, '水位只增不退');
+  });
+
+  it('空表/无 P 码时落到起始值 1000（下一个号仍是 P1001，自愈本身不烧号）', async () => {
+    const { db, sql } = fakeExecDb();
+    await resyncAutoCodeCounter(db);
+    assert.match(sql[0], /COALESCE\(MAX\(substring\("code" from 2\)::bigint\), 1000\)/);
+    assert.doesNotMatch(sql[0], /, 1000\) \+ 1/, '别在 COALESCE 上加 1，那会把自愈变成烧号');
+  });
+
+  it('SQL 里的 P 码形态与契约保留段判定一致（超过 18 位的码不参与水位计算，避免 ::bigint 溢出）', async () => {
+    const { db, sql } = fakeExecDb();
+    await resyncAutoCodeCounter(db);
+    // 参数是从值时传进去的（不是拼进 SQL 文本），所以形态出现在参数侧
+    assert.ok(sql[0].includes('^P[0-9]{1,18}$'), sql[0]);
+    // 契约的保留段正则认的正是系统发出的号：两边必须是同一段语义
+    assert.equal(AUTO_CODE_RESERVED_PATTERN.test('P1001'), true);
+    assert.equal(AUTO_CODE_RESERVED_PATTERN.test('P' + '1'.repeat(19)), true);
+  });
+});
+
+describe('writeWithAutoCode', () => {
+  it('一次成功：不重取号、不触发自愈', async () => {
+    const { db, sql } = fakeExecDb();
+    let takes = 0;
+    const out = await writeWithAutoCode(db, {
+      generated: true,
+      take: async () => {
+        takes += 1;
+        return 'P1001';
+      },
+      write: async (code) => `wrote ${code}`,
+    });
+    assert.equal(out.code, 'P1001');
+    assert.equal(out.result, 'wrote P1001');
+    assert.equal(takes, 1);
+    assert.equal(sql.length, 0, '正常路径零额外语句');
+  });
+
+  it('自动号撞 CODE_EXISTS：先把水位抬回，再重取一次就成功', async () => {
+    const { db, sql } = fakeExecDb();
+    const issued = ['P1001', 'P2000'];
+    let takes = 0;
+    const out = await writeWithAutoCode(db, {
+      generated: true,
+      take: async () => issued[takes++] ?? 'P9999',
+      write: async (code) => {
+        if (code === 'P1001') throw CODE_EXISTS(code);
+        return code;
+      },
+    });
+    assert.equal(takes, 2);
+    assert.equal(out.code, 'P2000');
+    assert.equal(sql.length, 1, '自愈只发一条语句（水位回填）');
+  });
+
+  it('手填码撞 CODE_EXISTS 不重试（重试只会白烧号，且用户的码不会自己变对）', async () => {
+    const { db, sql } = fakeExecDb();
+    let takes = 0;
+    await assert.rejects(
+      () =>
+        writeWithAutoCode(db, {
+          generated: false,
+          take: async () => {
+            takes += 1;
+            return 'A-1';
+          },
+          write: async (code) => {
+            throw CODE_EXISTS(code);
+          },
+        }),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.CODE_EXISTS,
+    );
+    assert.equal(takes, 1);
+    assert.equal(sql.length, 0);
+  });
+
+  it('只重试一次：第二次仍撞就原样抛出（不掩盖真实脏数据）', async () => {
+    const { db, sql } = fakeExecDb();
+    let takes = 0;
+    await assert.rejects(
+      () =>
+        writeWithAutoCode(db, {
+          generated: true,
+          take: async () => {
+            takes += 1;
+            return `P${1000 + takes}`;
+          },
+          write: async (code) => {
+            throw CODE_EXISTS(code);
+          },
+        }),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.CODE_EXISTS,
+    );
+    assert.equal(takes, 2);
+    assert.equal(sql.length, 1);
+  });
+
+  it('别的错误不触发自愈（重名和取号水位无关，重试只会掩盖问题）', async () => {
+    const { db, sql } = fakeExecDb();
+    let takes = 0;
+    await assert.rejects(
+      () =>
+        writeWithAutoCode(db, {
+          generated: true,
+          take: async () => {
+            takes += 1;
+            return 'P1001';
+          },
+          write: async () => {
+            throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, '已存在同名同规格的商品');
+          },
+        }),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED,
+    );
+    assert.equal(takes, 1);
+    assert.equal(sql.length, 0);
   });
 });

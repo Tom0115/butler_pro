@@ -72,7 +72,7 @@ enum ProductStatus {
 // 商品（5.4）：search_text 为聚合搜索字段——名称/编码/规格/别名 + 各自拼音与拼音首字母（pinyin-pro 生成），统一小写、空格分隔，多关键词 AND 全命中，排序按每行现算的相关性表达式；千级 LIKE 全表扫毫秒级，3 万级约 100~400ms 起，规模上限与三条重审触发器见 REQUIREMENTS 5.4（pg_trgm 对两字中文词提不出 trigram）；品牌不进 search_text（方案 A）——品牌检索信息在 search_token，读侧两段式（品牌先解析 brand_id，再回商品表单表 search_text LIKE OR brand_id IN 收口）；移动加权成本体系（avgCost/initialAvgCost/lastCostPrice 等）随采购域退役，进货价保留为纯人工维护参考价。
 model Product {
   id               BigInt      @id @default(autoincrement())
-  code             String      @unique @db.VarChar(32) // 任意字符组合；新建留空则自动分配纯数字流水（起始 1001）；大小写视为同码（手写索引 products_code_lower_key，见 handwritten-sql.md）
+  code             String      @unique @db.VarChar(32) // 任意字符组合；新建留空则由计数表取号，形如 P1001（P+数字为系统保留段）；大小写视为同码（手写索引 products_code_lower_key，见 handwritten-sql.md）
   name             String      @db.VarChar(100)
   aliases          String?     @db.VarChar(500) // 逗号分隔别名（单项不含逗号，契约层校验）
   searchText       String      @map("search_text")

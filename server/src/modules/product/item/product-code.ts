@@ -7,6 +7,10 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 // 计数器 scope：预留给未来的分段（如多店各一段），当前固定一个
 const COUNTER_SCOPE = 'product';
 
+// 自动码在 raw SQL 里的形态（PG POSIX 正则，不用 \d）：与契约 AUTO_CODE_RESERVED_PATTERN 同义，只多一条「序号 ≤18 位」——
+// 18 位是 bigint 的安全上界，超出的码不参与水位计算（宁可少算也不让 ::bigint 抛 22P02 把自愈变成 500）。
+const AUTO_CODE_PATTERN = `^${AUTO_CODE_PREFIX}[0-9]{1,18}$`;
+
 // 编码形态闸门（唯一实现）：契约层只守"表单/接口入参"这一个入口，导入是逐行构造输入、走不到 zod——命令层再判一次，才能保证"任何入口建出来的编码"过的是同一份规则（禁空白/字符集/至少一个可搜字符/P+数字保留段）。空串不可达：留空由调用方先取号。
 // generated=true 时跳过保留段判定：系统自己发的号正是 P+数字，判它等于把自动分配全废掉；保留段规则针对的是"人手填了系统号段"。
 export function assertCodeShape(code: string, opts: { generated?: boolean } = {}): void {
@@ -35,4 +39,45 @@ export async function nextAutoCode(
     throw new Error(`商品编码计数器未返回序号（scope=${COUNTER_SCOPE}）`);
   }
   return `${AUTO_CODE_PREFIX}${String(seq)}`;
+}
+
+// 计数器水位的自愈（2026-11-03）：水位是「外部状态」，会与 products 里已有的 P 码脱节——计数器表被清、库从旧备份恢复、
+// 迁移 baseline 重建，都会让 seq 落后于现存最大 P 码，此后每次自动建档都撞上别人的编码。修法是把水位抬到「现存最大序号」：
+// 单条 INSERT ... SELECT ... ON CONFLICT DO UPDATE，GREATEST 保证只增不退，正常路径（水位超前）不改任何值，幂等可重复调用。
+// 空表 / 无 P 码时落到起始值 1000，下一个号仍是 P1001（用 COALESCE 而不是 +1，避免自愈本身烧掉一个号）。
+export async function resyncAutoCodeCounter(
+  db: Pick<Prisma.TransactionClient, '$executeRaw'>,
+): Promise<void> {
+  await db.$executeRaw`
+    INSERT INTO "product_code_counters" ("scope", "seq")
+    SELECT ${COUNTER_SCOPE}, COALESCE(MAX(substring("code" from 2)::bigint), 1000)
+      FROM "products"
+     WHERE "code" ~* ${AUTO_CODE_PATTERN}
+    ON CONFLICT ("scope") DO UPDATE
+       SET "seq" = GREATEST("product_code_counters"."seq", EXCLUDED."seq")
+  `;
+}
+
+// 取号 + 写入的「一次性自愈」重试（唯一实现，手工建档与 Excel 导入共用）：自动号撞上已存在的码，只可能是水位落后（见上），
+// 此时报「编码已存在」既误导用户（系统发的号，用户无从改）也没有出路——把水位抬回后重取一次即可，第二次必然成功。
+// 三条限制：①只重试一次，第二次仍撞就原样抛出（不掩盖真实脏数据）；②只对系统分配的号（手填撞码是用户的事，重试只会白烧号）；
+// ③首笔事务已回滚，重跑不产生重复写入，唯一代价是烧掉第一个号（取号在事务外，允许跳号）。
+export async function writeWithAutoCode<T>(
+  db: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  args: { generated: boolean; take: () => Promise<string>; write: (code: string) => Promise<T> },
+): Promise<{ code: string; result: T }> {
+  for (let attempt = 0; ; attempt += 1) {
+    const code = await args.take();
+    try {
+      return { code, result: await args.write(code) };
+    } catch (e) {
+      const drift =
+        attempt === 0 &&
+        args.generated &&
+        e instanceof BizException &&
+        e.bizCode === ERR.PRODUCT.CODE_EXISTS;
+      if (!drift) throw e;
+      await resyncAutoCodeCounter(db);
+    }
+  }
 }

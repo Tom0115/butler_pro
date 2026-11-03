@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR, PRODUCT_STATUS } from '@butler/api-contracts';
+import { ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import type { Prisma as PrismaNs } from '../../../generated/prisma-client/client.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -19,6 +19,8 @@ interface Captured {
   created?: Record<string, unknown>;
   prices?: Array<Record<string, unknown>>;
   stocked?: { productId: number; qty: string };
+  // 事务内发出的锁读语句（品牌/单位），用来锁「引用一致性靠 FOR SHARE」与锁序
+  locks?: string[];
 }
 
 const uniqueError = (target: string): Prisma.PrismaClientKnownRequestError =>
@@ -30,17 +32,44 @@ const uniqueError = (target: string): Prisma.PrismaClientKnownRequestError =>
 
 const txStub = (
   captured: Captured,
-  opts: { id?: bigint; conflict?: Record<string, unknown>; throwOnCreate?: Error } = {},
+  opts: {
+    id?: bigint;
+    conflict?: Record<string, unknown>;
+    throwOnCreate?: Error;
+    // undefined = 单位存在且启用；null = 单位不存在；给值 = 原样返回那一行
+    unit?: { name: string; status: string } | null;
+  } = {},
 ): PrismaNs.TransactionClient =>
   ({
+    $queryRaw: async (sql: Prisma.Sql) => {
+      const text = (sql.strings as readonly string[]).join('?');
+      captured.locks = [...(captured.locks ?? []), text];
+      if (text.includes('FROM units')) {
+        if (opts.unit === null) return [];
+        return [opts.unit ?? { name: '台', status: 'enabled' }];
+      }
+      if (text.includes('FROM brands')) return [{ name: 'Chint', status: 'enabled' }];
+      return [];
+    },
     product: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
         if (opts.throwOnCreate) throw opts.throwOnCreate;
         captured.created = data;
+        // 与 InsertProductResult 同列：建档日志的 after 快照就靠这次 RETURNING，缺列=审计静默少字段
         return {
           id: opts.id ?? 42n,
           code: String(data.code),
           name: String(data.name),
+          spec: (data.spec ?? null) as string | null,
+          aliases: (data.aliases ?? null) as string | null,
+          categoryId: (data.categoryId ?? null) as bigint | null,
+          brandId: (data.brandId ?? null) as bigint | null,
+          unitId: data.unitId as bigint,
+          minStock: (data.minStock ?? null) as PrismaNs.Decimal | null,
+          maxStock: (data.maxStock ?? null) as PrismaNs.Decimal | null,
+          salePrice: data.salePrice as PrismaNs.Decimal,
+          status: String(data.status),
+          remark: (data.remark ?? null) as string | null,
         };
       },
       findUnique: async () => opts.conflict ?? null,
@@ -183,6 +212,55 @@ describe('ProductInsertService.insert（建档命令）', () => {
     const service = new ProductInsertService(inventoryStub(captured));
     await service.insert(txStub(captured), input({ code: 'P1001' }), { codeGenerated: true }, operator());
     assert.equal(captured.created?.code, 'P1001');
+  });
+
+  it('事务内 FOR SHARE 锁读单位：并发停用在事务提交前进不来（预检之外的窗口关在事务里）', async () => {
+    const captured: Captured = {};
+    const service = new ProductInsertService(inventoryStub(captured));
+    await service.insert(txStub(captured), input(), {}, operator());
+    const unitLock = captured.locks?.find((sql) => sql.includes('FROM units')) ?? '';
+    assert.match(unitLock, /FOR SHARE/);
+    // FK 插入会自动取 FOR KEY SHARE，它不阻塞 UPDATE status——锁语句写错成 KEY SHARE 等于没锁
+    assert.equal(unitLock.includes('FOR KEY SHARE'), false);
+  });
+
+  it('单位已停用：报 UNIT_DISABLED，且一行都不写', async () => {
+    const captured: Captured = {};
+    const service = new ProductInsertService(inventoryStub(captured));
+    await assert.rejects(
+      () =>
+        service.insert(
+          txStub(captured, { unit: { name: '箱', status: UNIT_STATUS.DISABLED } }),
+          input(),
+          {},
+          operator(),
+        ),
+      (e: unknown) => (e as { bizCode?: string }).bizCode === ERR.PRODUCT.UNIT_DISABLED,
+    );
+    assert.equal(captured.created, undefined);
+  });
+
+  it('单位不存在：UNIT_NOT_FOUND（FK 只能兜底，文案要能定位到字段）', async () => {
+    const service = new ProductInsertService(inventoryStub({}));
+    await assert.rejects(
+      () => service.insert(txStub({}, { unit: null }), input(), {}, operator()),
+      (e: unknown) => {
+        const err = e as { bizCode?: string; bizMessage?: string };
+        assert.equal(err.bizCode, ERR.PRODUCT.UNIT_NOT_FOUND);
+        assert.match(err.bizMessage ?? '', /单位/);
+        return true;
+      },
+    );
+  });
+
+  it('带品牌时锁序固定「品牌 → 单位」：同一路径同一锁序，不给死锁留口子', async () => {
+    const captured: Captured = {};
+    const service = new ProductInsertService(inventoryStub(captured));
+    await service.insert(txStub(captured), input({ brandId: 5n }), {}, operator());
+    const order = (captured.locks ?? []).map((sql) =>
+      sql.includes('FROM brands') ? 'brand' : sql.includes('FROM units') ? 'unit' : 'other',
+    );
+    assert.deepEqual(order, ['brand', 'unit']);
   });
 });
 

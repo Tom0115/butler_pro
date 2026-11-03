@@ -61,8 +61,8 @@ export const ProductDtoSchema = z.object({
   qty: quantityDtoSchema().nullable(),
   createdAt: z.string(),
   // 期初归档（编辑页只读展示；列表不返回）
-  /** 期初库存：来源 = INIT 流水（库存真相在流水，不在商品表），仅详情端点返回 */
-  initialQty: moneyDtoSchema().nullable().optional(),
+  /** 期初库存：来源 = INIT 流水（库存真相在流水，不在商品表）；详情端点恒返回（无流水即 0.00，建档填 0 与没填同义），列表端点不返回该字段 */
+  initialQty: moneyDtoSchema().optional(),
 });
 
 export type ProductDto = z.infer<typeof ProductDtoSchema>;
