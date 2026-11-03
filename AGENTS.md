@@ -69,6 +69,8 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 **前端（Vue / naive / ProTable）**
+- 160 失败提示的「要不要 toast」必须在请求发出前声明——toast 在拦截器里、响应到达同一 tick 就弹，业务 `catch` 之后才跑，事后撤不回来 → 要用弹窗的失败走请求期参数 `presentFailure(err)=>boolean`（`api/failure.ts` + `defineApi` opts；private 字段靠 `declare module 'axios'` 扩类型），返回 `false` 或自己抛错一律回落 toast（漏写分支只许多弹、不许静默失败），`client.ts` 只保留 `notifyFailure` 一个出口
+- 158 提交意图（幂等键）存在组件实例里，而「同签换单」只 `loadFor()` 重灌数据不重建组件 → 上一单失败的键被这一单的内容拿去提交，守卫判 content-changed、用户以为刚保存的那条成功了；sessionStorage 的键还活过刷新 → 凡 keep-alive / 共享 `tabKey` / 同路由换参数都算换单，换单必 `resetSubmitIntent()`（内存变量与 storage 同生命周期），验收=注释掉那行 e2e 必红
 - 137/138 分类树链路两条：虚拟哨兵（全部 0 / 未分类 -1）被当成"失效 id"→ 筛未分类时一改分类就被打回全部；平铺树在前端按 parentId 递归组树无深度上限 → 成环脏数据栈溢出白屏 → 按 id 存在性回退前先跳过哨兵；递归按 `CATEGORY_MAX_LEVEL` 截断 + 服务端结构写用 `pg_advisory_xact_lock` 串行化（防环是 check-then-act，不能只靠 FK）；拖拽排序的上限要与"整组齐全性"一起设计（100 上限 × 整组校验 = 同级 >100 的组永远排不了序，现 1000 + 单条 `UPDATE ... FROM (VALUES)`）；**位置不进 version 令牌**——编辑契约 omit sortOrder、整组排序只写 sortOrder 不涨 version，两处必须成对改（只改一处 = 要么排序仍误报冲突、要么旧弹窗把整组顺序写回）；"服务端替调用方算的值"只许一份实现（新建与换父共用 `nextSiblingSortOrder`，含序号上界归一——两处各写 max+1 就会漏一处、写出契约外序号）；删除令牌 `version` 必填（可选 = 静默关掉乐观锁）
 - 139 naive NTree 的空 pattern 传成 `undefined` → watcher 用 `.length` 判空失败，关搜索只复位数据不复位展开态（树停在过滤结果）→ 出过滤态用 `:key` 重建实例，别只传空串
 - 140 e2e 的 afterAll 清理只 `apiRetry` 不看返回码 → 删除顺序错了（父先于子被 HAS_CHILDREN 拒）也没人知道，每跑一轮往库里堆一棵树而 suite 全绿；选上级下拉的虚拟列表同轮假失败 → 清理统一走 `deleteCategoriesDeepestFirst`（深度倒序 + 每条断言 OK）、选上级走 `pickParentOption`（原位/滚顶/滚底），**验收口径是跑完库里回到基线行数**
@@ -100,6 +102,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 159 45s 超时只从 `next.handle()` 起算，守卫的 DB 往返在计时之外（最坏 3×30s+45s=135s，浏览器 60s 就放弃）→ 中间件盖绝对 `deadlineAt`，全链只读 `remainingMs`，`withBudget` 剩余 ≤0 时**不启动** work 并回 `REQUEST_TIMEOUT`+`details.stage`；判据 `probe:request-budget`
 - 157 超时只停等待、不取消业务→45s 后迟到的失败仍进全局过滤器，往已写出的响应写第二次（ERR_HTTP_HEADERS_SENT + 错误聚合误报）→ `catch()` 开头查 `res.headersSent || res.writableEnded` 直接忽略；判据 filter 单测 + `probe:idempotency-timeout` 日志干净
 - 156 幂等键只回答「同一次提交」、不回答「同一份内容」→ 同键改内容被静默回放旧响应（「改了没生效」且日志全绿）；155 的回收把「已提交成功、只是响应没回写」的 pending 当僵尸抢走后整笔重跑 → `request_hash`（sha256(stableStringify(body))，键序/undefined/NaN 归一，全仓一份实现）+ 占位写指纹 + 回收加 `(request_hash IS NULL OR request_hash = $3)` + completed 撞指纹绝不回放、回 `details.idempotency`；回放数据损坏改「拒绝 + 先核对」（`unreplayable`）不再删行放行；回填失败补 `idempotency_complete_write_failures_total`；前端键落 sessionStorage（30min TTL 只在新键首次落盘时写 `at`，刷新不换键；**content-changed/unreplayable 必须换键**，completed 回放信封顺手带 `details.previous{id,code,name}`，弹窗说「已成功 + 编码/名称」而不是「可能已成功」）；判据 `probe:idempotency` + `probe:idempotency-timeout`（真 HTTP 超时整链）+ `write-paths-idempotency-ui`
 - 155 幂等 pending 占位只在业务失败时释放，而 45s 超时是**外层** `timeout()` unsubscribe 内层流 → 内层 catchError 根本不执行 → 一次超时把该提交意图钉到 24h（前端 submitIntent 只在 onSuccess 重置）→ pending 加 180s 租约，命中已有占位时再发 `UPDATE ... WHERE status='pending' AND created_at < now()-租约 AND (request_hash IS NULL OR request_hash=$3)` 原子回收（count>0 的那一路才拿到所有权）；租约必须大于「请求上界 + 事务上界」，否则两个请求同时进业务就是双写；判据 `probe:idempotency`（含未到期不许抢、10 并发回收只 1 赢家）

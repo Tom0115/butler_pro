@@ -10,6 +10,7 @@ import type { Request, Response } from 'express';
 import { ERR } from '@butler/api-contracts';
 import { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
+import { BudgetExhaustedError, withBudget } from '../middleware/request-deadline.js';
 import { IDEMPOTENCY_HEADER, IDEMPOTENT_KEY } from './idempotency.decorator.js';
 import { requestFingerprint } from './idempotency.fingerprint.js';
 import { pendingOccupancySql, reclaimStalePendingSql } from './idempotency.sql.js';
@@ -21,11 +22,22 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 // scope 列宽（schema.prisma IdempotencyKey.scope @db.VarChar(100)）
 const SCOPE_MAX = 100;
 
+// 守卫挂到 req 上的所有权凭据：`/api/product/update` 这类端点要靠 requestHash 做条件回填，否则被回收的旧请求会把新属主的响应覆盖掉
+export interface IdempotencySlot {
+  scope: string;
+  key: string;
+  requestHash: string;
+}
+
 // scope = 方法 + 路径 + 用户：漏 userId 会让两人撞键后互相回放对方的客户名/金额（跨用户泄露），匿名请求用 anon 兜底
 const scopeOf = (req: Request) => {
   const user = (req as Request & { user?: { sub?: string } }).user;
   const who = user?.sub ? `u${user.sub}` : 'anon';
-  const route = `${req.method} ${req.baseUrl}${req.path}`;
+  // 路由先归一化再拼：Express 匹配默认大小写不敏感、且不区分尾斜杠，`/api/Product/Create` 与 `/api/product/create/`
+  // 命中的是同一个 handler；原样进 scope 就变成「同一次提交换个写法即可绕开幂等」。
+  // 只归一化路径、不动方法：Node 已把已知方法规范成大写，而 scope 里的 `POST ` 前缀是库里已有记录的形态（探针/回放按它断言）
+  const path = `${req.baseUrl}${req.path}`.toLowerCase().replace(/\/+$/, '');
+  const route = `${req.method} ${path}`;
   // 用户后缀必须留在末尾：scope 列是 varchar(100)，若整体 slice(0,100) 截尾，长路径会把用户后缀切掉——跨用户防护就静默退回「只按路径」，老洞复活；因此截的是路由部分，用户后缀恒保留
   const room = SCOPE_MAX - who.length - 1;
   return `${route.slice(0, Math.max(room, 1))} ${who}`;
@@ -48,6 +60,11 @@ export class IdempotencyGuard implements CanActivate {
 
     const req = ctx.switchToHttp().getRequest<Request>();
     const res = ctx.switchToHttp().getResponse<Response>();
+    // 预算入口（2026-11-03）：守卫在任何 DB 往返之前先确认这条请求还有时间——
+    // 少了这一步，请求预算就只覆盖 handler，守卫的三次往返会把它整个挤出去（见 request-deadline.ts 注释）。
+    // 走 budgeted/withBudget 而不是直接 reject：拒绝的指标与日志只在预算层发生一次，避免两个出口各记一遍
+    const gate = await this.budgeted(req, res, 'idempotency:entry', async () => undefined);
+    if (!gate.ok) return false;
     const key = (req.headers[IDEMPOTENCY_HEADER] as string | undefined)?.trim();
     if (!key) return true;
     if (key.length > 64) {
@@ -66,30 +83,54 @@ export class IdempotencyGuard implements CanActivate {
     const fingerprint = requestFingerprint(req.body);
 
     // 原子占位：命中冲突说明已有记录（不再插入，也不覆盖）
-    const inserted = await this.prisma.$queryRaw<Array<{ key: string }>>(
-      pendingOccupancySql(key, scope, fingerprint),
+    const occupied = await this.budgeted(req, res, 'idempotency:occupy', () =>
+      this.prisma.$queryRaw<Array<{ key: string }>>(
+        pendingOccupancySql(key, scope, fingerprint),
+      ),
     );
-    if (inserted.length > 0) return this.own(req, scope, key);
+    if (!occupied.ok) return false;
+    if (occupied.value.length > 0) return this.own(req, scope, key, fingerprint);
 
     // 已有占位：先看它是不是「死掉的处理中」——租约到期且内容未变即可原子回收，否则同一提交意图会被自己的键挡到 24h（超时路径不释放占位，见类注释）
-    const reclaimed = await this.prisma.$executeRaw(
-      reclaimStalePendingSql(key, scope, fingerprint),
+    const reclaimedSlot = await this.budgeted(req, res, 'idempotency:reclaim', () =>
+      this.prisma.$executeRaw(reclaimStalePendingSql(key, scope, fingerprint)),
     );
+    if (!reclaimedSlot.ok) return false;
+    const reclaimed = reclaimedSlot.value;
     if (reclaimed > 0) {
       logger.warn(
         `幂等占位租约到期，已回收（上次请求多半超时或进程中断）：${scope} key=${key.slice(0, 8)}…`,
       );
-      return this.own(req, scope, key);
+      return this.own(req, scope, key, fingerprint);
     }
 
     // 已有记录：读状态、响应与内容指纹
-    const existing = await this.prisma.idempotencyKey.findUnique({
-      where: { scope_key: { scope, key } },
-      select: { status: true, response: true, requestHash: true },
-    });
+    const lookup = await this.budgeted(req, res, 'idempotency:lookup', () =>
+      this.prisma.idempotencyKey.findUnique({
+        where: { scope_key: { scope, key } },
+        select: { status: true, response: true, requestHash: true },
+      }),
+    );
+    if (!lookup.ok) return false;
+    const existing = lookup.value;
     if (!existing) {
-      // 极端竞态：刚被清理掉，按首次处理（放行）
-      return true;
+      // 行在读的过程中被删掉了（24h 清理、或并发请求刚释放了占位）：**不能无所有权放行**——
+      // 这样的请求响应无处回填，之后同键重试会再执行一次，并发两条更能同时进业务（采购/销售没有 dup_key 兜底，就是双单）。
+      // 重占一次：抢到就正常执行；仍抢不到说明另一个请求刚拿走，按「处理中」拒绝，让它稍后重试。
+      const reacquired = await this.budgeted(req, res, 'idempotency:reacquire', () =>
+        this.prisma.$queryRaw<Array<{ key: string }>>(
+          pendingOccupancySql(key, scope, fingerprint),
+        ),
+      );
+      if (!reacquired.ok) return false;
+      if (reacquired.value.length > 0) return this.own(req, scope, key, fingerprint);
+      logger.warn(
+        `幂等占位在判定途中被清理且重占失败，按「处理中」拒绝：${scope} key=${key.slice(0, 8)}…`,
+      );
+      this.reject(res, ERR.SYSTEM.DATA_CONFLICT, '该请求正在处理中，请稍后重试', {
+        idempotency: 'in-flight',
+      });
+      return false;
     }
     // 键相同而内容不同（requestHash 为 null 是加列前的历史行，无从比较，按旧行为放行）
     const contentChanged = existing.requestHash != null && existing.requestHash !== fingerprint;
@@ -144,11 +185,41 @@ export class IdempotencyGuard implements CanActivate {
     return false;
   }
 
+  // 预算包装：把一次 DB 往返压进剩余预算。超时就按「预算耗尽」拒绝——**不释放、不执行**：
+  // 若占位 INSERT 其实已经落地，行留在 pending 等租约回收（与 45s 超时同一语义，方向安全）；
+  // 若尚未落地，这次请求连键都没占，用户可以立刻重试
+  private async budgeted<T>(
+    req: Request,
+    res: Response,
+    stage: string,
+    work: () => Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false }> {
+    try {
+      return { ok: true, value: await withBudget(req, stage, work) };
+    } catch (e) {
+      if (!(e instanceof BudgetExhaustedError)) throw e;
+      this.rejectBudget(res, stage);
+      return { ok: false };
+    }
+  }
+
+  // 预算耗尽的出口：与 45s 超时同一个业务码（前端只需一条超时文案），details.stage 说明卡在哪一段，
+  // details.idempotency 让客户端知道「这个键没被占用，可以直接重试」
+  private rejectBudget(res: Response, stage: string): void {
+    this.reject(
+      res,
+      ERR.SYSTEM.REQUEST_TIMEOUT,
+      '请求处理超时（等待本请求的时间预算），请稍后重试；若反复出现请联系管理员',
+      { stage, idempotency: 'budget-exhausted' },
+    );
+  }
+
   // 拿到 (scope,key) 的所有权：挂到 req 上供 ResponseInterceptor 回填 completed / 失败释放；顺带清理过期记录（低成本，且保证表不会无限增长）
-  private own(req: Request, scope: string, key: string): true {
-    (req as Request & { idempotency?: { scope: string; key: string } }).idempotency = {
+  private own(req: Request, scope: string, key: string, requestHash: string): true {
+    (req as Request & { idempotency?: IdempotencySlot }).idempotency = {
       scope,
       key,
+      requestHash,
     };
     void this.prisma
       .$executeRaw`DELETE FROM idempotency_keys WHERE created_at < ${new Date(Date.now() - RETENTION_MS)}`

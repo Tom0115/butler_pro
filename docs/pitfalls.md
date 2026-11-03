@@ -217,6 +217,21 @@
 
 ## 前端（Vue / naive / ProTable）
 
+**160 失败提示的「要不要 toast」只能在请求发出前决定——业务 catch 里再想弹窗，toast 已经弹出去了（2026-11-03 商品建档链路复查后修复）**
+
+- 症状：撞「同名同规格」或幂等重提时，同一次失败既有 toast 又有弹窗；用户点掉弹窗，toast 还在，像是两件事
+- 根因：`toastError` 在 `client/src/api/client.ts` 的响应拦截器里、响应到达那一 tick 就执行；表单的 `catch` 要等 `await saveAsync()` reject 才跑。等业务知道「这个错我要弹窗」，toast 早弹完了，而它没有撤销接口
+- 处置：把「谁呈现」变成请求期参数——`client/src/api/failure.ts` 导出 `FailurePresenter = (err) => boolean` 与 `notifyFailure(config, err, toast)`；`define-api.ts` 的 opts 透传 `presentFailure`（axios 配置私有字段，靠 `declare module` 扩类型）；拦截器 4 个失败分支（200 业务错 / 带 code 的错误响应 / `ECONNABORTED` / 网络异常）统一走 `notifyFailure`。商品表单把原 catch 里的两段弹窗抽成 `presentSubmitFailure`（`true`=已呈现、`false`=交回 toast），挂在 create/update 两个请求上；catch 只剩 `if (err instanceof RequestError) return; throw err`
+- 教训一：兜底必须是「没人接就弹」，不能是「接了就不弹」——presenter 返回 `false` 或自己抛错都要回落 toast，否则漏写一个分支就变成静默失败。判据：`client/src/api/failure.test.ts` 四分支 + e2e 断言「弹窗出现时 `.n-message` 计数为 0」
+- 教训二（写这条护栏时踩到）：**负断言不能用会自动重试的形式**。`expect(locator).toHaveCount(0)` 会一直重试到 5s 超时，而 toast 3s 就自己消失——故意让 toast 与弹窗并存，断言照样绿（假验收）。正解是取快照：`expect(await locator.count()).toBe(0)`；且判定前要 `flushUi`（连等两帧 `requestAnimationFrame`），naive 的 message 是 `nextTick` 才挂到 DOM 的，不刷帧就在挂载前断完了、同样恒绿。红绿对照：临时把 `notifyFailure` 改成「presenter 返回 true 时也 toast」→ 必须出现 `Expected: 0 / Received: 1`
+
+**158 提交意图（幂等键）挂在组件实例上，而「换单」只重灌数据不重建组件 → 同键换内容被自己挡住（2026-11-03 商品建档链路审查后修复）**
+
+- 症状：新增商品点保存，响应丢失（网关 502 / 30s 超时）→ 表单留在原页；回列表对另一条点「复制」→ 同一个「新增商品」页签里换了一份内容 → 再点保存，弹「上一次提交可能已成功」，必须手动确认换键才存得下第二条。服务端日志全绿：守卫按 `request_hash` 判 `content-changed` 是**正确**的，错的是前端"谁拥有这个键"
+- 根因：`client/src/pages/product/form/use-product-form.ts` 的 `let submitIntent` 生命周期 = 组件实例；而 `/product/create` 与 `/product/create?copy=<id>` 共用 `tabKey: 'ProductCreate'`（`client/src/router/index.ts:53`），换单走的是同一个实例里的 `loadFor()` 重灌数据，键跨"单"存活。这层错配在「一次提交 = 一个键」的模型下必然暴露：键记的是上一单的内容，提交的是这一单
+- 处置：**换单即换意图**——路由 watcher 的真换单分支先 `resetSubmitIntent()`（`submitIntent?.done(); submitIntent = null`）再 `loadFor()`；编辑态也持自己的键（`product-update-<id>`，否则丢响应重试会撞自己写出的 `version`）；导入弹窗换文件/关闭时同样清键（`client/src/pages/product/list/ImportModal.vue`，它没有换键入口，沿用旧键只会被判 `content-changed` 卡死）。护栏 `e2e/write-paths/write-paths-idempotency-ui.spec.ts` 第二例真造「服务端已建出、响应被丢」再同签换单，断言一次保存即成功；**验收 = 注释掉那行 `resetSubmitIntent()` 必红**（实测 waitForURL 超时，弹窗挡住）
+- 教训：幂等键的归属边界是**一次提交意图**，既不是"一个组件"也不是"一个 URL"。凡 keep-alive / 共享 `tabKey` / 同路由换参数导致的"原位换单"，都要显式问一句「这一单还是上一单」，换单就换键；反过来，`done()` 也要能真的清掉——内存变量为 `null` 时清 sessionStorage 是空操作，而 sessionStorage 里的键会活过刷新，两者必须同生命周期
+
 **140 e2e 的 afterAll 清理失败被静默吞掉——每跑一轮就往库里堆一棵分类树，而 suite 全绿（2026-11-01 分类族复查）**
 
 - 症状：`pnpm e2e:category-rules` 40 例全过，但跑完 `/product/category/tree` 里多出一棵 `e2e-cat-*` 树（4~8 行），下一轮再堆一棵；同族 C2 用例在"选上级分类"那步偶发卡到 90s 超时（`locator('.n-base-select-option')` 恒不出现）
@@ -563,6 +578,13 @@
 
 
 ## 后端与工程
+
+### 159 45s 超时只覆盖 handler：守卫的 DB 往返、以及「预算耗尽后照旧开跑」都在计时之外（2026-11-03 商品建档链路复查后修复）
+
+- 症状：`REQUEST_TIMEOUT_MS=45s` 看起来是「整个请求的上限」，但 Nest 的执行序是 guard → interceptor → handler，而 `TimeoutInterceptor` 是在 `next.handle()` 被订阅时才开始计时——幂等守卫的三次 DB 往返（占位 / 回收 / 回查）**一分钟都没被算进那 45s**。每段又各有 30s 的 `statement_timeout` 兜底，于是最坏时间线是 `3 × 30s + 45s = 135s`，而浏览器 60s 就放弃、用户已经在点第二次了。更隐蔽的是「预算已经用光」这件事在代码里根本不存在：超时只是 `timeout()` 不再等，后面该发的 SQL 一条不少。
+- 根因：超时被实现成「某一段操作的等待上限」，而不是「这条请求还剩多少时间」。两者在只有 handler 时等价，一旦链路前面多了一层会做 IO 的守卫就不等价了——可观测性上完全看不出来（日志只有一条 408，没有任何东西说明时间花在哪一段）。
+- 处置：`common/middleware/request-deadline.ts` 在中间件层盖一个绝对 `deadlineAt`（紧随 `requestIdMiddleware`，早于所有守卫），此后全链路只读 `remainingMs(req)`：`TimeoutInterceptor` 用 `min(剩余, 配置值)` 计时；守卫的四处 DB 调用包 `withBudget(req, stage, work)`，**剩余 ≤ 0 时不启动 work**（不是启动后丢弃），并回 `ERR.SYSTEM.REQUEST_TIMEOUT` + `details { stage, idempotency:'budget-exhausted' }`；超时值走 `configuration.ts`（`REQUEST_TIMEOUT_MS`，1~600000，非法即启动失败）。判据 `probe:request-budget`：压到 1ms 时「业务一次没跑 + 幂等键没占 + 指标 `request_budget_exhausted_total{stage}` 记上」，再换回正常预算同键重试必须一次成功、只建一条。
+- 教训：给请求设上限要用**一个绝对时刻**贯穿全链，别让每层各写一个 `timeout()`——多层各自计时时最坏延迟是各段之和，而每一段都以为自己守住了 45s。踩新层（守卫 / 中间件）时先问「这层的时间算在谁的账上」；「耗尽后不再开始」比「开始后再放弃」重要，后者会让一个已经被放弃的请求继续占用行锁和连接。
 
 ### 157 45s 超时后业务仍会跑完，它随后的失败再进全局过滤器 → 往已写出的响应上写第二次（2026-11-03 商品建档链路复查）
 

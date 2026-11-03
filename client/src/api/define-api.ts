@@ -3,6 +3,7 @@ import type { Endpoint, InferBody, InferResponse } from '@butler/api-contracts';
 import { http, RequestError } from './client';
 import { IDEMPOTENCY_HEADER } from './idempotency';
 import { toastError } from './toast';
+import type { FailurePresenter } from './failure';
 import { validationFailure } from './zod-error';
 
 /** 按契约生成"前端校验 → POST → 运行时解析"的类型化调用（各模块 api 文件共用唯一实现） */
@@ -10,15 +11,23 @@ export function defineApi<B extends z.ZodType | undefined, R extends z.ZodType |
   endpoint: Endpoint<B, R>,
 ): (
   body?: InferBody<Endpoint<B, R>>,
-  /** 可选：幂等键（2026-10-21 审计加固）。传入后服务端保证同一键只生效一次。 */
-  opts?: { idempotencyKey?: string },
+  /**
+   * 可选：幂等键与失败呈现。
+   * - `idempotencyKey`（2026-10-21）：传入后服务端保证同一键只生效一次。
+   * - `presentFailure`（2026-11-03）：本次请求的失败由调用方自己呈现（弹窗/内联），
+   *   拦截器不再 toast。必须在请求前声明——toast 在响应到达那一 tick 就弹了，事后撤不回来。
+   */
+  opts?: { idempotencyKey?: string; presentFailure?: FailurePresenter },
 ) => Promise<InferResponse<Endpoint<B, R>>> {
   return async (body, opts) => {
     const parsed = parseBody(endpoint, body);
     const headers = opts?.idempotencyKey
       ? { [IDEMPOTENCY_HEADER]: opts.idempotencyKey }
       : undefined;
-    const data = await http.post<never, unknown>(endpoint.path, parsed ?? {}, { headers });
+    const data = await http.post<never, unknown>(endpoint.path, parsed ?? {}, {
+      headers,
+      presentFailure: opts?.presentFailure,
+    });
     return parseResponse<InferResponse<Endpoint<B, R>>>(endpoint, data);
   };
 }

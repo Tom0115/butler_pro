@@ -7,7 +7,7 @@ import { ERR } from '@butler/api-contracts';
 import { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
 import { metrics } from '../metrics/metrics.js';
-import { releaseIdempotencySlot } from '../idempotency/idempotency.guard.js';
+import { releaseIdempotencySlot, type IdempotencySlot } from '../idempotency/idempotency.guard.js';
 import { RAW_RESPONSE_KEY } from './raw-response.decorator.js';
 
 // 成功响应包 {code:'OK',message:'',data} 并收口 200；幂等收尾：成功回填 completed（响应写出前 await），失败/二进制流删 pending（否则一次失败把键钉死 24h）
@@ -32,7 +32,7 @@ export class ResponseInterceptor implements NestInterceptor {
     if (isRaw) return next.handle();
 
     const req = ctx.switchToHttp().getRequest<Request>();
-    const idem = (req as Request & { idempotency?: { scope: string; key: string } }).idempotency;
+    const idem = (req as Request & { idempotency?: IdempotencySlot }).idempotency;
 
     return next.handle().pipe(
       map((data) =>
@@ -63,15 +63,25 @@ export class ResponseInterceptor implements NestInterceptor {
   // 只在首次请求（Guard 占了 pending 位）时回填；写失败只记 warn——不能因为「记不上回放数据」把已成功的业务报成失败。
   // 代价是这种情形下行仍停在 pending，租约到期后同内容重试会整笔重跑（窗口已压到提交与回填之间的毫秒级）
   // 所以失败必须留痕（2026-11-03，坑 154 的教训：被吞的异常要计数，否则「没实现/没写进去」看起来和「没问题」一样）
-  private async markCompleted(
-    idem: { scope: string; key: string },
-    payload: unknown,
-  ): Promise<void> {
+  // 回填是**条件写**：只写自己那份 pending 占位（指纹一致）。行若已被租约回收（另一个请求接管）或被删，
+  // count=0——写下去就是把新属主的响应覆盖成自己的，直接破坏「一个键一个响应」的不变式
+  private async markCompleted(idem: IdempotencySlot, payload: unknown): Promise<void> {
     try {
-      await this.prisma.idempotencyKey.update({
-        where: { scope_key: { scope: idem.scope, key: idem.key } },
+      const { count } = await this.prisma.idempotencyKey.updateMany({
+        where: {
+          scope: idem.scope,
+          key: idem.key,
+          status: 'pending',
+          requestHash: idem.requestHash,
+        },
         data: { status: 'completed', response: JSON.stringify(payload) },
       });
+      if (count === 0) {
+        metrics.inc('idempotency_complete_write_failures_total');
+        logger.warn(
+          `幂等回填被条件拒绝（占位已被回收或删除，不覆盖他人响应）：scope=${idem.scope}`,
+        );
+      }
     } catch (e) {
       metrics.inc('idempotency_complete_write_failures_total');
       logger.warn(

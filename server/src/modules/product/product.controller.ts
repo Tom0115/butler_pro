@@ -69,7 +69,11 @@ export class ProductController {
     return this.product.create(dto, operator, req.ip ?? '');
   }
 
+  // 幂等保护（2026-11-03 补，与 create 同口径）：编辑的写是全量快照 + 版本自增，响应丢失后重试会撞上一版自己写出的
+  // version（PRODUCT_VERSION_CONFLICT「已被他人修改」）——用户明明只改了一次，却找不到出口；带键则原样回放首次响应，
+  // 令牌也随响应回填。客户端的键按商品 id 分 scope（不同商品的意图不能复用，否则内容必变、必被拒）
   @Post('update')
+  @Idempotent()
   update(
     @Body(new ZodValidationPipe(ProductUpdateSchema)) dto: ProductUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -146,7 +150,10 @@ export class ProductController {
     return this.unit.options();
   }
 
+  // 批量导入也声明幂等（2026-11-03 补）：行是逐条事务、已导入的行不会被重建成重复档案，但「响应丢失后用同一个键重试」
+  // 会把整批再跑一遍、结果表显示一堆「编码已存在」，用户会以为导入失败而反复重试；带键则回放首次的结果表
   @Post('import')
+  @Idempotent()
   import(
     @Body(new ZodValidationPipe(ProductImportSchema)) dto: ProductImportDto,
     @CurrentUser() operator: JwtUserPayload,

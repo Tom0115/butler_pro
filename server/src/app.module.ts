@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import configuration from './config/configuration.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
-import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor.js';
+import { TimeoutInterceptor, REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_TOKEN } from './common/interceptors/timeout.interceptor.js';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter.js';
 import { PrismaModule } from './modules/prisma/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -41,6 +41,14 @@ import { ErrorAggregator } from './common/metrics/error-aggregator.js';
       provide: ErrorAggregator,
       useFactory: (prisma: PrismaService) => new ErrorAggregator(prisma),
       inject: [PrismaService],
+    },
+    // 请求预算的唯一取值点：中间件（create-app 注册）、TimeoutInterceptor 与幂等守卫都读这一个数，
+    // 三处各自写死 45s 就必然漂移（probe 用 REQUEST_TIMEOUT_MS=1 压到最小才能验「预算耗尽不执行」）
+    {
+      provide: REQUEST_TIMEOUT_TOKEN,
+      useFactory: (config: ConfigService) =>
+        config.get<number>('requestTimeoutMs') ?? REQUEST_TIMEOUT_MS,
+      inject: [ConfigService],
     },
     // 执行顺序 = 注册顺序：Timeout 在外层才能把 handler 卡死也计入；HTTP 指标走 Express 中间件（守卫/过滤器之外，401/403/404 才收得到）
     { provide: APP_INTERCEPTOR, useClass: TimeoutInterceptor },

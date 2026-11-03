@@ -27,9 +27,10 @@ function fakePrisma(opts: { failDelete?: boolean } = {}) {
         if (opts.failDelete) throw new Error('db down');
         return { count: 1 };
       },
-      update: async (args: unknown) => {
+      // 回填是条件写（2026-11-03）：updateMany + status/指纹条件，count=0 表示占位已被回收，只留痕不覆盖
+      updateMany: async (args: unknown) => {
         updates.push(args);
-        return {};
+        return { count: 1 };
       },
     },
   };
@@ -94,18 +95,24 @@ describe('ResponseInterceptor 幂等收尾', () => {
   it('成功 → 回填 completed，不删占位', async () => {
     const prisma = fakePrisma();
     const interceptor = new ResponseInterceptor(prisma as never, fakeReflector());
-    const req = { idempotency: { scope: 'POST /api/sale/create', key: 'k-ok' } };
+    const req = {
+      idempotency: { scope: 'POST /api/sale/create', key: 'k-ok', requestHash: 'h-ok' },
+    };
     const out = interceptor.intercept(ctxWith(req), handler(of({ id: 1 })));
     const payload = await firstValueFrom(out);
     assert.deepEqual(payload, { code: 'OK', message: '', data: { id: 1 } });
-    // 回填是 fire-and-forget，等一个宏任务
-    await new Promise((r) => setTimeout(r, 0));
     assert.equal(prisma.calls.length, 0, '成功路径不得删除占位');
     assert.equal(prisma.updates.length, 1);
-    assert.deepEqual(
-      (prisma.updates[0] as { data: { status: string } }).data.status,
-      'completed',
-    );
+    // 回填必须在响应写出前完成（concatMap 串行），且只写自己那份 pending 占位
+    assert.deepEqual(prisma.updates[0], {
+      where: {
+        scope: 'POST /api/sale/create',
+        key: 'k-ok',
+        status: 'pending',
+        requestHash: 'h-ok',
+      },
+      data: { status: 'completed', response: JSON.stringify({ code: 'OK', message: '', data: { id: 1 } }) },
+    });
   });
 
   it('未带幂等键的请求：成功失败都不碰幂等表', async () => {

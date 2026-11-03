@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IdempotencyGuard } from './idempotency.guard.js';
+import { ERR } from '@butler/api-contracts';
 import { requestFingerprint } from './idempotency.fingerprint.js';
 
 /**
@@ -37,6 +38,9 @@ function fakePrisma(opts: {
   existing?: { status: string; response: string | null; requestHash?: string | null } | null;
   inserted?: boolean;
   reclaimed?: number;
+  // 「读到空行」分支里的重占是否成功（2026-11-03）：第一次 INSERT 由 inserted 决定，第二次由它决定，
+  // 两条路必须能分别断言——都走 inserted 就测不出「重占失败也要拒绝」
+  reacquired?: boolean;
 } = {}) {
   const rawCalls: RawCall[] = [];
   const execCalls: RawCall[] = [];
@@ -47,7 +51,12 @@ function fakePrisma(opts: {
       const { text, values } = asSql(arg);
       rawCalls.push({ sql: text, params: values });
       // 模拟 INSERT ... ON CONFLICT DO NOTHING RETURNING key
-      return Promise.resolve(opts.inserted === false ? [] : [{ key: values[0] }]);
+      const isInsert = text.includes('INSERT INTO idempotency_keys');
+      const attempt = isInsert
+        ? rawCalls.filter((c) => c.sql.includes('INSERT INTO idempotency_keys')).length
+        : 0;
+      const won = attempt <= 1 ? opts.inserted !== false : (opts.reacquired ?? false);
+      return Promise.resolve(won ? [{ key: values[0] }] : []);
     },
     $executeRaw: (arg: unknown) => {
       const { text, values } = asSql(arg);
@@ -237,7 +246,7 @@ describe('IdempotencyGuard 判定逻辑', () => {
     // 抢到所有权 = req 上挂了幂等槽，否则成功响应不会回填、失败也不会释放
     assert.deepEqual(
       (req as { idempotency?: unknown }).idempotency,
-      { scope: 'POST /api/sale/create anon', key: VALID_KEY },
+      { scope: 'POST /api/sale/create anon', key: VALID_KEY, requestHash: requestFingerprint(undefined) },
     );
     const reclaim = execCalls.find((c) => c.sql.includes('UPDATE idempotency_keys'));
     assert.ok(reclaim, '必须发出回收语句');
@@ -387,5 +396,151 @@ describe('IdempotencyGuard 判定逻辑', () => {
     const out = res.body as { message: string; details?: { idempotency?: string } };
     assert.equal(out.details?.idempotency, 'content-changed');
     assert.match(out.message, /核对/);
+  });
+
+  // ---- 读到空行（2026-11-03 审查）----
+  // 原实现在「占位存在 → 再读却没了」（24h 清理、或并发请求刚释放占位）时直接 return true：
+  // 不占位、也不挂所有权凭据。后果是这次请求的响应无处回填，同键重试会再执行一次；
+  // 并发两条更能同时进业务——商品有 dup_key 兜底看不出来，采购/销售/资金没有，就是双单
+
+  it('占位在判定途中被清理 → 重占成功后放行，并照常挂上所有权凭据', async () => {
+    const body = { supplierId: 1, items: [] };
+    const { guard, rawCalls } = guardFor({ inserted: false, reacquired: true });
+    const { ctx, req } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/purchase/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+      user: { sub: '7' },
+      body,
+    });
+    assert.equal(await guard.canActivate(ctx), true, '重新抢到占位就该正常执行');
+    assert.equal(
+      rawCalls.filter((c) => c.sql.includes('INSERT INTO idempotency_keys')).length,
+      2,
+      '第一次占位没抢到，判定途中被删后必须再重占一次',
+    );
+    assert.deepEqual((req as { idempotency?: unknown }).idempotency, {
+      scope: 'POST /api/purchase/create u7',
+      key: VALID_KEY,
+      requestHash: requestFingerprint(body),
+    });
+  });
+
+  it('占位在判定途中被清理且重占失败 → 按「处理中」拒绝，绝不无所有权放行', async () => {
+    const { guard } = guardFor({ inserted: false, reacquired: false });
+    const { ctx, res, req } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/purchase/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+      user: { sub: '7' },
+      body: { supplierId: 1 },
+    });
+    assert.equal(await guard.canActivate(ctx), false, '没有所有权就不许进业务');
+    const out = res.body as { code: string; details?: { idempotency?: string } };
+    assert.equal(out.code, 'SYSTEM_DATA_CONFLICT');
+    assert.equal(out.details?.idempotency, 'in-flight');
+    assert.equal(
+      (req as { idempotency?: unknown }).idempotency,
+      undefined,
+      '没拿到所有权就不许挂凭据（否则回填会覆盖别人的行）',
+    );
+  });
+
+  it('scope 归一化：大小写与尾斜杠不同的同一路由算同一次提交', async () => {
+    const plain = guardFor({ inserted: true });
+    await plain.guard.canActivate(
+      makeCtx({
+        method: 'POST',
+        baseUrl: '/api',
+        path: '/product/create',
+        headers: { 'x-idempotency-key': VALID_KEY },
+      }).ctx,
+    );
+    const variant = guardFor({ inserted: true });
+    await variant.guard.canActivate(
+      makeCtx({
+        method: 'POST',
+        baseUrl: '/api',
+        path: '/Product/Create/',
+        headers: { 'x-idempotency-key': VALID_KEY },
+      }).ctx,
+    );
+    const a = plain.rawCalls[0]!.params[1] as string;
+    const b = variant.rawCalls[0]!.params[1] as string;
+    assert.equal(a, 'POST /api/product/create anon');
+    assert.equal(b, a, 'Express 把它们路由到同一个 handler，scope 也必须相同，否则换个写法就绕开幂等');
+  });
+
+  /**
+   * 请求预算（2026-11-03）：45s 原本只覆盖 handler，守卫的三次 DB 往返在时钟之外——
+   * 最坏「守卫 3×statement_timeout + handler 45s」= 单请求占连接 135s，而浏览器 60s 就放弃了。
+   */
+  it('入口即超预算 → 按超时拒绝，一次 DB 往返都不发', async () => {
+    const { guard, rawCalls, execCalls, findUniqueCalls } = guardFor({ inserted: true });
+    const { ctx, res, req } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/product/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+      deadlineAt: Date.now() - 1,
+      body: { name: '建档' },
+    });
+    assert.equal(await guard.canActivate(ctx), false, '预算没了就不许进业务');
+    const out = res.body as { code: string; details?: { idempotency?: string; stage?: string } };
+    assert.equal(out.code, ERR.SYSTEM.REQUEST_TIMEOUT, '与 45s 超时同一业务码，前端只需一条超时文案');
+    assert.equal(out.details?.idempotency, 'budget-exhausted');
+    assert.equal(out.details?.stage, 'idempotency:entry');
+    assert.deepEqual(
+      [rawCalls.length, execCalls.length, findUniqueCalls.length],
+      [0, 0, 0],
+      '预算耗尽还发 SQL = 又一条「结果没人收」的写',
+    );
+    assert.equal((req as { idempotency?: unknown }).idempotency, undefined, '没占位就不能挂所有权');
+  });
+
+  it('占位 INSERT 吃掉预算 → 拒绝且不释放、不挂所有权（行留给租约回收）', async () => {
+    const calls: string[] = [];
+    const prisma = {
+      $queryRaw: () => {
+        calls.push('insert');
+        return new Promise((resolve) => setTimeout(() => resolve([{ key: VALID_KEY }]), 600));
+      },
+      $executeRaw: () => {
+        calls.push('cleanup');
+        return Promise.resolve(0);
+      },
+      idempotencyKey: {
+        findUnique: () => {
+          calls.push('lookup');
+          return Promise.resolve(null);
+        },
+        deleteMany: () => {
+          calls.push('release');
+          return Promise.resolve({ count: 1 });
+        },
+      },
+    };
+    const reflector = { getAllAndOverride: () => true } as unknown as Reflector;
+    const guard = new IdempotencyGuard(reflector, prisma as never);
+    const { ctx, res, req } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/product/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+      deadlineAt: Date.now() + 150,
+      body: { name: '建档' },
+    });
+    assert.equal(await guard.canActivate(ctx), false);
+    const out = res.body as { code: string; details?: { idempotency?: string; stage?: string } };
+    assert.equal(out.code, ERR.SYSTEM.REQUEST_TIMEOUT);
+    assert.equal(out.details?.stage, 'idempotency:occupy');
+    assert.equal((req as { idempotency?: unknown }).idempotency, undefined);
+    assert.deepEqual(
+      calls,
+      ['insert'],
+      '超时只能停等：不释放（可能已落地，删了就是双写窗口）、也不许继续往下走',
+    );
   });
 });

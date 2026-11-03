@@ -6,6 +6,7 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
+import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import { downloadTemplate, parseWorkbook, toImportRows, type ParsedRow } from './import-xlsx';
 defineOptions({ name: 'ImportModal' });
 
@@ -32,10 +33,21 @@ const fileName = ref('');
 const result = ref<{ results: ImportRowResult[]; successCount: number; failCount: number } | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 
+// 本次导入的提交意图（2026-11-03）：一次「开始导入」一个键，重试沿用——响应丢失后重试回放首次的结果表，
+// 不再把整批重跑一遍（重跑造不出重复档案，但每行都会变成「编码已存在」，用户会以为导入失败而反复重试）。
+// 换文件/关闭/成功后作废：下一批是另一次提交，沿用旧键只会被判「键用过、内容变了」
+let importIntent: SubmitIntent | null = null;
+
+function resetImportIntent() {
+  importIntent?.done();
+  importIntent = null;
+}
+
 function reset() {
   rows.value = null;
   fileName.value = '';
   result.value = null;
+  resetImportIntent();
 }
 
 function close() {
@@ -46,8 +58,13 @@ function close() {
 type ImportPayload = { parsed: ParsedRow[] };
 
 const { mutate: importMutate, isPending: importing } = useMutation({
-  mutationFn: (payload: ImportPayload) =>
-    productApi.productImport({ rows: toImportRows(payload.parsed) }),
+  mutationFn: (payload: ImportPayload) => {
+    importIntent ??= newSubmitIntent('product-import');
+    return productApi.productImport(
+      { rows: toImportRows(payload.parsed) },
+      { idempotencyKey: importIntent.key },
+    );
+  },
   // 一次提交对应一次结果：没有「确认后重导」的第二轮（2026-11-02 唯一性改成数据库硬约束，重名的行直接判失败并在结果表说明）
   onSuccess: (data) => {
     const mapped = data.results.map((r) => ({ ...r }));
@@ -58,6 +75,7 @@ const { mutate: importMutate, isPending: importing } = useMutation({
     };
     const failed = mapped.filter((r) => !r.success).length;
     toastSuccess(`导入完成：成功 ${mapped.length - failed} 行，失败 ${failed} 行`);
+    resetImportIntent();
   },
 });
 
@@ -90,6 +108,8 @@ async function onFileChange(e: Event) {
   const file = input.files?.[0];
   input.value = ''; // 允许重复选择同一文件
   if (!file) return;
+  // 换了文件就是另一次提交：沿用旧键会被判成「键用过、内容变了」（本弹窗没有换键重试的入口，用户会卡住）
+  resetImportIntent();
   result.value = null;
   try {
     const parsed = await parseWorkbook(file);

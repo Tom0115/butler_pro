@@ -4,6 +4,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
+import { requestDeadlineMiddleware } from './common/middleware/request-deadline.js';
+import { REQUEST_TIMEOUT_MS } from './common/interceptors/timeout.interceptor.js';
 import { httpMetricsMiddleware } from './common/metrics/http-metrics.middleware.js';
 import { PrismaService } from './modules/prisma/prisma.service.js';
 
@@ -54,6 +56,13 @@ export async function createApp(): Promise<NestExpressApplication> {
   const httpAdapter = app.getHttpAdapter().getInstance();
   // requestId：贯穿日志并写入响应头 X-Request-Id（见需求文档 api.md 请求追踪）
   httpAdapter.use(requestIdMiddleware);
+
+  // 请求预算（2026-11-03）：必须在**所有守卫之前**盖时间戳——Express 中间件先于 Nest 守卫执行，
+  // 而 45s 原本从 TimeoutInterceptor 订阅那刻起算，守卫里的 3 次 DB 往返完全在时钟之外。
+  // 紧跟在 requestId 之后，预算耗尽的 warn 才带得上 rid
+  httpAdapter.use(
+    requestDeadlineMiddleware(config.get<number>('requestTimeoutMs') ?? REQUEST_TIMEOUT_MS),
+  );
 
   // HTTP 指标必须在 Guard/过滤器之外（401/403/404 收不到，异常路径 status 还是 200 → 5xx 恒 0）；置于 requestId 之后让慢日志带 rid
   httpAdapter.use(httpMetricsMiddleware);

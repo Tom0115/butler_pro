@@ -25,6 +25,7 @@
 ## 提示与兜底
 
 - **错误提示唯一弹点**：`api/toast.ts` 用 naive-ui `createDiscreteApi(['message','dialog'])` 建组件树外实例——axios 拦截器统一弹 `toastError`，业务代码用 `toastSuccess/toastWarning/toastInfo`；可撤销的高频操作（如开单删行）用 `toastUndo(text, onUndo)`（替代打断节奏的确认框）；作废/取消类确认统一 `confirmWithReason`（`composables/confirm-with-reason.ts`，原因必填）。**不装 message/dialog Provider，组件内禁止直接 `useMessage()`**。
+- **失败呈现可交给调用方（2026-11-03）**：默认 toast；某个失败要用弹窗/内联呈现时（如商品建档的唯一键冲突、幂等重提），在**请求发出前**把 `presentFailure(err) => boolean` 传给请求（`api/failure.ts` 的 `FailurePresenter`）：返回 `true` = 已呈现（拦截器不再 toast），返回 `false` 或自己抛错 = 回落 toast。为什么必须提前：toast 是响应到达那一 tick 就弹的，业务 `catch` 里才决定「我要弹窗」已经晚了。不变式：`client.ts` 只有一个 `toastError` 出口（`notifyFailure`），新增失败分支必须走它，不许自己弹。
 - **错误兜底分三层，别在第四处重复**：
   1. 渲染期白屏 → `components/layout/AppErrorBoundary.vue`（`onErrorCaptured`）显示 NResult 错误页；
   2. 其余运行时异常（生命周期、事件处理器、定时器、原生监听器）→ `main.ts` 接线 `app.config.errorHandler` + `window.unhandledrejection` + `window.error`，统一进 `utils/global-errors.ts`（落结构化日志 + 弹一句 `GENERIC_ERROR_TEXT`，同文案 3 秒内只弹一次防渲染循环刷屏）；

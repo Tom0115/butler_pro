@@ -2,12 +2,19 @@ import axios from 'axios';
 import { ERR, type ApiResponse } from '@butler/api-contracts';
 import { useAuthStore } from '@/store/auth';
 import { toastError } from './toast';
+import { notifyFailure } from './failure';
 import { IDEMPOTENCY_HEADER } from './idempotency';
 
-/** 类型化请求实例（frontend.md 请求封装：token 注入 / 唯一弹点 / 401 跳登录） */
+/**
+ * 类型化请求实例（frontend.md 请求封装：token 注入 / 唯一弹点 / 401 跳登录）
+ *
+ * 超时必须比服务端的请求超时（REQUEST_TIMEOUT_MS = 45s）更长：服务端 45s 一定会给出结论（408 或正常响应），
+ * 客户端更早放弃只会让用户看到「超时」而服务端其实还在处理——此时重试会撞上幂等占位（in-flight），
+ * 出现「超时 → 重试 → 提示正在处理中」的连锁误解（2026-11-03 审查；此前是 30s）
+ */
 export const http = axios.create({
   baseURL: '/api',
-  timeout: 30000,
+  timeout: 60000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -52,7 +59,7 @@ function handle401() {
   }
 }
 
-// 响应拦截：按 api.md 协议解析（401 → 清登录态跳登录；业务错误 → 默认 toast；成功 → 返回 data）
+// 响应拦截：按 api.md 协议解析（401 → 清登录态跳登录；失败 → 交 notifyFailure 的单一出口；成功 → 返回 data）
 http.interceptors.response.use(
   (res) => {
     const body = res.data as ApiResponse<unknown>;
@@ -62,7 +69,8 @@ http.interceptors.response.use(
         if (body.code === ERR.AUTH.UNAUTHORIZED) {
           handle401();
         } else {
-          toastError(body.message); // 唯一弹点：业务代码 catch 内不重复弹
+          // 唯一弹点：调用方在请求前声明了 presentFailure 就由它呈现（弹窗/内联），否则 toast
+          notifyFailure(res.config, err, toastError);
         }
         return Promise.reject(err);
       }
@@ -73,18 +81,19 @@ http.interceptors.response.use(
   (err) => {
     const body = err?.response?.data as ApiResponse<unknown> | undefined;
     if (body?.code) {
-      if (body.code === ERR.AUTH.UNAUTHORIZED) handle401();
-      else toastError(body.message);
       // details 与 200 业务错分支同形（2026-11-03）：401/403/408/500 也会带定位字段，丢了它调用方就没法按原因分支
-      return Promise.reject(new RequestError(body.code, body.message, body.details));
+      const failure = new RequestError(body.code, body.message, body.details);
+      if (body.code === ERR.AUTH.UNAUTHORIZED) handle401();
+      else notifyFailure(err.config, failure, toastError);
+      return Promise.reject(failure);
     }
     if (err?.code === 'ECONNABORTED') {
-      toastError('请求超时，请重试');
-      return Promise.reject(new RequestError(ERR.SYSTEM.ERROR, '请求超时，请重试'));
+      const failure = new RequestError(ERR.SYSTEM.ERROR, '请求超时，请重试');
+      notifyFailure(err.config, failure, toastError);
+      return Promise.reject(failure);
     }
-    toastError('网络异常，请检查网络后重试');
-    return Promise.reject(
-      new RequestError(ERR.SYSTEM.ERROR, '网络异常，请检查网络后重试'),
-    );
+    const failure = new RequestError(ERR.SYSTEM.ERROR, '网络异常，请检查网络后重试');
+    notifyFailure(err?.config, failure, toastError);
+    return Promise.reject(failure);
   },
 );

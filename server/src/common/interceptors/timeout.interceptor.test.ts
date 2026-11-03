@@ -64,4 +64,59 @@ describe('TimeoutInterceptor', () => {
     const out = await firstValueFrom(it.intercept(ctxOf(), handler(slowOk)));
     assert.equal(out, 'ok');
   });
+
+  /**
+   * 预算口径（2026-11-03）：45s 必须覆盖**整条请求**。守卫消耗掉的预算要在这里被扣掉，
+   * 否则「守卫 3×statement_timeout + handler 45s」= 单请求占连接 135s，而浏览器 60s 就放弃了。
+   */
+  it('有 deadline 时按剩余预算掐断，而不是等满固定值', async () => {
+    const it = new TimeoutInterceptor(5000);
+    const ctx = {
+      switchToHttp: () => ({
+        getRequest: () => ({
+          method: 'POST',
+          originalUrl: '/api/product/create',
+          deadlineAt: Date.now() + 60,
+        }),
+        getResponse: () => ({ statusCode: 200 }),
+      }),
+    } as unknown as ExecutionContext;
+    const never = of(null).pipe(mergeMap(() => new Promise<never>(() => undefined)));
+    const at = Date.now();
+    await assert.rejects(
+      async () => firstValueFrom(it.intercept(ctx, handler(never))),
+      (e: unknown) => {
+        assert.ok(e instanceof RequestTimeoutException, `实际类型: ${(e as Error)?.constructor?.name}`);
+        assert.match((e as Error).message, /请求处理超过 0\.\d{2} 秒/);
+        return true;
+      },
+    );
+    assert.ok(Date.now() - at < 400, '必须用剩余预算（~60ms）掐断，而不是等满 5s');
+  });
+
+  it('预算在进入 handler 前就已耗尽 → 直接超时，不启动业务', async () => {
+    const it = new TimeoutInterceptor(5000);
+    let started = false;
+    const ctx = {
+      switchToHttp: () => ({
+        getRequest: () => ({
+          method: 'POST',
+          originalUrl: '/api/product/create',
+          deadlineAt: Date.now() - 1,
+        }),
+        getResponse: () => ({ statusCode: 200 }),
+      }),
+    } as unknown as ExecutionContext;
+    const tracked = {
+      handle: () => {
+        started = true;
+        return of('ok');
+      },
+    } as CallHandler;
+    await assert.rejects(
+      async () => firstValueFrom(it.intercept(ctx, tracked)),
+      (e: unknown) => e instanceof RequestTimeoutException,
+    );
+    assert.equal(started, false, '预算耗尽后还启动业务 = 又一条「结果没人收」的写');
+  });
 });

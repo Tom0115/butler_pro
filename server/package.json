@@ -17,6 +17,7 @@
     "probe:ratelimit": "node --import tsx scripts/rate-limit-probe.ts",
     "probe:idempotency": "node --import tsx scripts/idempotency-probe.ts",
     "probe:idempotency-timeout": "nest build && node --import tsx scripts/idempotency-timeout-probe.ts",
+    "probe:request-budget": "nest build && node --import tsx scripts/request-budget-probe.ts",
     "probe:inventory": "node --import tsx scripts/inventory-concurrency-probe.ts",
     "drill:backup": "node --import tsx scripts/backup-restore-drill.ts",
     "reconcile": "node --import tsx scripts/money-reconcile.ts",
