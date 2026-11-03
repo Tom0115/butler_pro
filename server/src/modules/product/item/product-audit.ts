@@ -20,7 +20,9 @@ export interface ProductAuditRow {
   remark: string | null;
 }
 
-// 行 → 审计快照（bigint→number、Decimal→十进制文本；别名保持库内逗号串，与编辑日志同形）。金额不套 moneyText：日志与历史条目同口径（decimal.js 省略末尾零）
+// 行 → 审计快照（bigint→number、Decimal→十进制文本；别名保持库内逗号串，与编辑日志同形）。
+// 金额用 Decimal.toString()（"12.5"），不走 moneyText（"12.50"）：快照只用于前后比对，before/after 同一口径即可；
+// 想跟价格历史的 to_price（moneyText）逐字对比时会差末尾零——那是另一份记录，别指望这里对齐（2026-11-03 更正原注释）
 export function productAuditSnapshot(r: ProductAuditRow) {
   return {
     code: r.code,

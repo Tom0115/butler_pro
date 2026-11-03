@@ -28,7 +28,7 @@
     "reconcile:check": "pnpm --filter @butler/server reconcile:check",
     "check:deploy": "node scripts/check-deploy-artifacts.mjs",
     "drill:backup": "pnpm --filter @butler/server drill:backup",
-    "gate": "pnpm --filter @butler/api-contracts --filter @butler/money-core build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:packages && pnpm test:client && pnpm test:tz && pnpm reconcile:check && pnpm probe:tz && pnpm probe:lock && pnpm probe:category-lock && pnpm probe:time && pnpm probe:orderno && pnpm probe:ratelimit && pnpm probe:idempotency && pnpm probe:inventory && pnpm probe:stocktake && pnpm probe:validation && pnpm probe:metrics && pnpm probe:schema && pnpm probe:auto-code && pnpm probe:dup-key && pnpm probe:brand-search && pnpm drill:backup && pnpm reconcile",
+    "gate": "pnpm --filter @butler/api-contracts --filter @butler/money-core build && pnpm --filter @butler/server exec prisma generate && pnpm lint && pnpm typecheck && pnpm test:packages && pnpm test:client && pnpm test:tz && pnpm reconcile:check && pnpm probe:tz && pnpm probe:lock && pnpm probe:category-lock && pnpm probe:time && pnpm probe:orderno && pnpm probe:ratelimit && pnpm probe:idempotency && pnpm probe:inventory && pnpm probe:stocktake && pnpm probe:validation && pnpm probe:metrics && pnpm probe:schema && pnpm probe:auto-code && pnpm probe:dup-key && pnpm probe:brand-search && pnpm probe:search && pnpm probe:import && pnpm drill:backup && pnpm reconcile",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "e2e": "playwright test -c e2e/playwright.config.ts",
@@ -45,6 +45,8 @@
     "probe:brand-search": "pnpm --filter @butler/server probe:brand-search",
     "probe:auto-code": "pnpm --filter @butler/server probe:auto-code",
     "probe:dup-key": "pnpm --filter @butler/server probe:dup-key",
+    "probe:search": "pnpm --filter @butler/server probe:search",
+    "probe:import": "pnpm --filter @butler/server probe:import",
     "e2e:category-rules": "playwright test -c e2e/category-rules/playwright.config.ts"
   },
   "devDependencies": {
