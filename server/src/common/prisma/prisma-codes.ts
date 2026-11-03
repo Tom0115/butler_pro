@@ -26,6 +26,9 @@ export const PG_CONFLICT_CODES = {
 export const PG_TRANSIENT_CODES = {
   // 锁等待超时 55P03：与 P2028 必须分开——55P03 是“这把锁没等到”，P2028 是“事务活得太久”
   LOCK_NOT_AVAILABLE: '55P03',
+  // 语句被取消 57014：statement_timeout 到点由 PG 自己杀掉语句（2026-11-03 起请求预算会下推 statement_timeout，
+  // 见 common/db/statement-budget.ts）。不认这个码，超时会被翻成 500「系统繁忙」，把可重试错误变成误报
+  STATEMENT_CANCELED: '57014',
 } as const;
 
 // 类型化识别 Prisma 已知错误码（guardDb 内部与 catch 分支共用，取代鸭子类型判断）
@@ -61,6 +64,24 @@ export function isConcurrencyConflict(e: unknown): boolean {
 // 是否等锁超时：PG 取消语句抛 55P03，Prisma 包成 P2010（原始码在 meta 里）
 export function isLockTimeout(e: unknown): boolean {
   return originalSqlState(e) === PG_TRANSIENT_CODES.LOCK_NOT_AVAILABLE;
+}
+
+// 是否语句被 PG 取消（57014）：请求预算下推 statement_timeout 后，这条是「本该更早放弃的查询被及时刹车」，
+// 属于可重试的时间类失败，不能落 500（2026-11-03）
+export function isStatementTimeout(e: unknown): boolean {
+  if (originalSqlState(e) === PG_TRANSIENT_CODES.STATEMENT_CANCELED) return true;
+  // 驱动在某些路径上不把 SQLSTATE 带进 meta（P2010/未知错误），退化成按文案识别（pg 原文：canceling statement due to statement timeout）
+  const message = e instanceof Error ? e.message : '';
+  return /canceling statement due to statement timeout/i.test(message);
+}
+
+// 是否「等连接等超了」：pg.Pool 的 connectionTimeoutMillis 到点会抛
+// `timeout exceeded when trying to connect`（不是 Prisma 已知码，必须按文案认）；P2024 是 Prisma 侧同一件事。
+// 与普通 P2028 区分开：这类失败业务一行都没跑，重试是安全的，文案要劝「稍等再试」而不是「操作繁忙」
+export function isPoolConnectTimeout(e: unknown): boolean {
+  if (isPrismaKnownError(e, PRISMA_CODES.POOL_TIMEOUT)) return true;
+  const message = e instanceof Error ? e.message : '';
+  return /timeout exceeded when trying to connect/i.test(message);
 }
 
 // 是否排队等太久：P2028 事务超时 / P2024 取连接超时，重试即可；与写冲突分开，文案才能说清“稍后重试”

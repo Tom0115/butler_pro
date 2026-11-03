@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   isConcurrencyConflict,
+  isPoolConnectTimeout,
   isPrismaKnownError,
+  isStatementTimeout,
   originalSqlState,
   PG_CONFLICT_CODES,
   PRISMA_CODES,
@@ -125,5 +127,42 @@ describe('isConcurrencyConflict', () => {
     assert.equal(isConcurrencyConflict(prismaError('P2025')), false);
     assert.equal(isConcurrencyConflict(new Error('x')), false);
     assert.equal(isConcurrencyConflict(null), false);
+  });
+});
+
+describe('语句超时 / 取连接超时识别（2026-11-03 预算下推后新增）', () => {
+  // 57014 必须单独认：不认就会掉进 500「系统繁忙」，把可重试的「查询跑太久了」变成误报
+  it('P2010 + 57014（statement_timeout 取消语句）→ isStatementTimeout true', () => {
+    const e = prismaError('P2010', { code: '57014' });
+    assert.equal(isStatementTimeout(e), true);
+    assert.equal(isConcurrencyConflict(e), false, '取消语句不是写冲突，不能翻译成「数据正被修改」');
+  });
+
+  it('取不到 SQLSTATE 时按 pg 原文识别（canceling statement due to statement timeout）', () => {
+    // 驱动有些路径只留文案（例如 P2010 的 meta 里没有 originalCode）
+    const e = new Error('canceling statement due to statement timeout');
+    assert.equal(isStatementTimeout(e), true);
+  });
+
+  it('其它错误不误判成语句超时', () => {
+    assert.equal(isStatementTimeout(prismaError('P2002')), false);
+    assert.equal(isStatementTimeout(new Error('boom')), false);
+    assert.equal(isStatementTimeout(null), false);
+  });
+
+  // pg.Pool 的 connectionTimeoutMillis 到点抛的是普通 Error（不是 Prisma 已知码），只能按文案认
+  it('pg 取连接排队超时（普通 Error）→ isPoolConnectTimeout true', () => {
+    assert.equal(isPoolConnectTimeout(new Error('timeout exceeded when trying to connect')), true);
+  });
+
+  it('P2024（Prisma 侧取连接超时）→ isPoolConnectTimeout true，且仍算瞬时超时', () => {
+    const e = prismaError('P2024');
+    assert.equal(isPoolConnectTimeout(e), true);
+    assert.equal(isStatementTimeout(e), false);
+  });
+
+  it('其它错误不误判成取连接超时', () => {
+    assert.equal(isPoolConnectTimeout(prismaError('P2002')), false);
+    assert.equal(isPoolConnectTimeout(new Error('connection refused')), false);
   });
 });

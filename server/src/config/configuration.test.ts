@@ -13,7 +13,7 @@ import configuration from './configuration.js';
  * 2. 合法值与缺省值正确（缺省不能因"没配"就崩）
  * 3. 边界值语义明确（0/65536/负数/小数一律拒）
  */
-const KEYS = ['PORT', 'DB_POOL_MAX', 'JWT_SECRET', 'DATABASE_URL'] as const;
+const KEYS = ['PORT', 'DB_POOL_MAX', 'DB_CONNECT_TIMEOUT_MS', 'JWT_SECRET', 'DATABASE_URL'] as const;
 const saved: Record<string, string | undefined> = {};
 
 const VALID_SECRET = 'x'.repeat(32);
@@ -85,6 +85,30 @@ describe('configuration()', () => {
         () => configuration(),
         (err: unknown) => err instanceof Error && /DB_POOL_MAX/.test(err.message),
         `DB_POOL_MAX=${bad} 应被拒绝`,
+      );
+    }
+  });
+
+  // 2026-11-03：pg 默认 connectionTimeoutMillis=0 = 无限等，池被占满时请求会挂到天荒地老；
+  // 这一项必须显式有界，且非法值要在启动期拦住（不能等运行期才发现"配了个 0"）
+  it('DB_CONNECT_TIMEOUT_MS 缺省 2000，合法值被采用', () => {
+    setEnv({});
+    assert.equal(configuration().dbConnectTimeoutMs, 2000);
+
+    setEnv({ DB_CONNECT_TIMEOUT_MS: '5000' });
+    assert.equal(configuration().dbConnectTimeoutMs, 5000);
+  });
+
+  it('DB_CONNECT_TIMEOUT_MS 非法值抛带变量名的中文错', () => {
+    for (const bad of ['0', '-1', '49', '60001', 'abc', '1.5']) {
+      setEnv({ DB_CONNECT_TIMEOUT_MS: bad });
+      assert.throws(
+        () => configuration(),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.match(err.message, /DB_CONNECT_TIMEOUT_MS/, `报错必须点名变量，实际：${err.message}`);
+          return true;
+        },
       );
     }
   });

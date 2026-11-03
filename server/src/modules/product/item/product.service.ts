@@ -23,6 +23,7 @@ import { toProductDto, type ProductDetailRow } from './product-dto.js';
 import { loadProductDetailRow } from './product-detail-row.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 商品写侧用例（3.1 / 5.4）：唯一性（名称+规格+品牌）由 products.dup_key 唯一索引兜住，写语句撞 P2002 后翻译成「已存在同名同规格商品：编码 X」（2026-11-02 起，不再有强/弱两级提示与 confirmed 放行）；建档链路与 Excel 导入共用 ProductInsertService；编码留空自动分配 P+顺序号（计数器只增不退），编码唯一性同样由 DB unique + guardDb 兜底（B7）；进货价三态写入（undefined 不改 / null 清空 / 数值收口两位）；期初库存随建档走库存服务（B1）；有库存/流水不可删只能停用（D2），并发引用由 FK 兜成 409。
 
@@ -83,6 +84,9 @@ export class ProductService {
   ): Promise<ProductDetailRow> {
     return this.prisma
       .$transaction(async (tx) => {
+        // 预算下推给 PG（2026-11-03）：本请求还剩多久，这条事务里的语句就最多跑多久；
+        // 否则应用侧 45s 已放弃、PG 仍按固定 30s 把连接占着跑完（见 statement-budget.ts）
+        await applyStatementBudget(tx);
         const row = await this.inserter.insert(
           tx,
           {
@@ -218,6 +222,8 @@ export class ProductService {
     const row = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
+          // 同上：编辑路径的语句超时也跟随本请求的剩余预算
+          await applyStatementBudget(tx);
           // 品牌单次 FOR SHARE 锁读（换绑/沿用都在此）做引用合法性校验；方案 A 后品牌名不再进 search_text，沿用原品牌 retained 放行停用
           if (brandIdFinal != null) {
             await lockProductBrand(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId);
@@ -317,6 +323,7 @@ export class ProductService {
       const row = await guardDb(
         () =>
           this.prisma.$transaction(async (tx) => {
+            await applyStatementBudget(tx);
             // version 只自增、不做 CAS：行内改价拿的列表行可能已经很久，用它当锁会把「刚被别人改过名字」变成「你的改价保存不了」；自增的意义是让此刻开着编辑表单的人保存时必然撞 PRODUCT_VERSION_CONFLICT，不会把这次改价连同价格历史静默盖掉
             const updated = await tx.product.update({
               where: { id: BigInt(dto.id) },
@@ -385,6 +392,7 @@ export class ProductService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       await this.inventory.purgeZeroStock(tx, [BigInt(id)]);
       await guardDb(
         () => tx.product.delete({ where: { id: BigInt(id) } }),

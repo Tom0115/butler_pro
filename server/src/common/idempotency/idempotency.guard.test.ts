@@ -64,6 +64,17 @@ function fakePrisma(opts: {
       // 回收语句返回 count（>0 表示本请求抢到了这个键），惰性清理恒 0
       return Promise.resolve(text.includes('UPDATE idempotency_keys') ? (opts.reclaimed ?? 0) : 0);
     },
+    // 守卫的 DB 往返现在跑在「带预算的事务」里（withStatementBudget）：假事务只把 set_config 那次
+    // $executeRaw 吃掉（它不参与断言），其余调用原样落到本对象上
+    $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        // set_config(...)（标签模板调用 → 参数是字符串数组）只是下推预算，不参与断言；
+        // 业务 SQL（回收 UPDATE 等，传的是 { text, values }）原样落到本对象，别被假事务悄悄吃掉
+        $executeRaw: (arg: unknown) =>
+          Array.isArray(arg) ? Promise.resolve(1) : prisma.$executeRaw(arg),
+        $queryRaw: (arg: unknown) => prisma.$queryRaw(arg),
+        idempotencyKey: prisma.idempotencyKey,
+      } as never),
     idempotencyKey: {
       findUnique: (args: unknown) => {
         findUniqueCalls.push(args);
@@ -511,6 +522,11 @@ describe('IdempotencyGuard 判定逻辑', () => {
         calls.push('cleanup');
         return Promise.resolve(0);
       },
+      $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          $executeRaw: () => Promise.resolve(1),
+          $queryRaw: () => prisma.$queryRaw(),
+        } as never),
       idempotencyKey: {
         findUnique: () => {
           calls.push('lookup');
@@ -542,5 +558,27 @@ describe('IdempotencyGuard 判定逻辑', () => {
       ['insert'],
       '超时只能停等：不释放（可能已落地，删了就是双写窗口）、也不许继续往下走',
     );
+  });
+
+  // 过期清理曾挂在每次占位成功之后（fire-and-forget）：它不占请求预算，却照样抓一个池连接，
+  // 数据库变慢时能霸占到语句超时——正是「池被长尾请求占满」的那类等待。现在节流到 10 分钟一次。
+  it('过期清理被节流：连续两次占位只发一次 DELETE', async () => {
+    // 假 Prisma 的 INSERT 是全局计数的（第二次默认「撞车」），这里让两个键都占位成功
+    const { guard, execCalls } = guardFor({ reacquired: true });
+    for (const key of [
+      '11111111-1111-4111-8111-111111111111',
+      '22222222-2222-4222-8222-222222222222',
+    ]) {
+      const { ctx } = makeCtx({
+        method: 'POST',
+        baseUrl: '/api',
+        path: '/product/create',
+        headers: { 'x-idempotency-key': key },
+        body: { name: '建档' },
+      });
+      assert.equal(await guard.canActivate(ctx), true);
+    }
+    const deletes = execCalls.filter((c) => c.sql.includes('DELETE FROM idempotency_keys'));
+    assert.equal(deletes.length, 1, '节流窗口内只清一次；清理不是时序敏感的活，晚几分钟没有语义差别');
   });
 });

@@ -21,6 +21,18 @@ function parsePoolMax(raw: string | undefined): number {
   return max;
 }
 
+// 取连接的排队上限（2026-11-03）：pg 默认 connectionTimeoutMillis=0 表示**无限等**——池被长事务占满时，
+// 请求在客户端队列里排到天荒地老，而这段时间连一条 SQL 都没发出去，PG 的 statement_timeout 管不着。
+// 2s 是「正常排队也能过（本地取连接 ~0.2ms）」与「宁可快失败也别占着浏览器 45s」的折中
+function parseDbConnectTimeout(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === '') return 2000;
+  const ms = Number(raw.trim());
+  if (!Number.isInteger(ms) || ms < 50 || ms > 60_000) {
+    throw new Error(`启动失败：DB_CONNECT_TIMEOUT_MS 不合法（收到 ${JSON.stringify(raw)}，应为 50~60000 的整数毫秒）`);
+  }
+  return ms;
+}
+
 // 请求预算（2026-11-03）：45s 现在从请求进入中间件起算，守卫/拦截器/handler 共用这一个截止时间。
 // 只允许在 1ms~600s 之间改：太小会把正常请求打穿（probe:request-budget 正是用 1ms 验「预算耗尽不执行」），
 // 太大则失去「不让请求在没人收结果时继续占用连接」的意义。默认值与 TimeoutInterceptor 同源，避免两处漂移
@@ -49,6 +61,8 @@ export default () => {
     databaseUrl,
     // 连接池上限（见 parsePoolMax）：指标 butler_db_pool_* 读的就是这个池
     dbPoolMax: parsePoolMax(process.env.DB_POOL_MAX),
+    // 取连接排队上限（见 parseDbConnectTimeout）：为 0/缺失会让「池满」表现为请求无限挂起
+    dbConnectTimeoutMs: parseDbConnectTimeout(process.env.DB_CONNECT_TIMEOUT_MS),
     // 请求预算（见 parseRequestTimeout）：中间件、TimeoutInterceptor 与幂等守卫共用这一个值
     requestTimeoutMs: parseRequestTimeout(process.env.REQUEST_TIMEOUT_MS),
     jwtSecret,

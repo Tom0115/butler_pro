@@ -30,6 +30,7 @@ import { saleHeadDto } from './sale-dto.js';
 import { saleItemCreateData, computeSaleTotals } from '../rules/sale-items.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 销售模块（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）——写路径：开单即出库（C1）——提交 = 单事务 锁单出号 → 逐商品（id 序）changeStock 扣库存（sale_out；库存允许为负不拦截，见 C2），状态机仅 已出库/已作废 两态；结算分现结/赊账（settlement），销售只记应收金额，赊账进客户往来余额（见 fund）；编辑 completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出）；作废整单回滚库存（operation_logs 留痕，铁律 10）；查询侧（列表/详情/选项/最近价/开票清单）在 SaleQueryService。
 
@@ -63,6 +64,7 @@ export class SaleService {
     const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
 
     const created = await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const created = await tx.salesOrder.create({
         data: {
           orderNo,
@@ -118,6 +120,7 @@ export class SaleService {
 
     let reversedCount = 0;
     await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已出库的销售单可编辑');
@@ -194,6 +197,7 @@ export class SaleService {
 
   async cancel(dto: SalesCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status !== 'completed') {
         throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该销售单已作废');
@@ -265,6 +269,7 @@ export class SaleService {
   // 开票标记：一个布尔位即全部——点即生效，无弹窗无确认（布尔位不值得对话框）；内部存储复用 invoice_type（none ↔ general，零迁移，历史有号单天然已开），号码/日期不再维护（老数据 DB 封存）；不动单据其余内容、不冲正不重出（与金额链完全解耦）；乐观锁与编辑同款（B3）
   async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const locked = await this.lockOrder(tx, dto.id);
       if (locked.status === 'cancelled') {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '已作废的销售单不可标记开票');

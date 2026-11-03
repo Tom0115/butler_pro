@@ -27,6 +27,7 @@ import { sub, qtyText } from '../../../common/utils/money.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import type { StocktakeListQuery } from '@butler/api-contracts';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 库存盘点（REQUIREMENTS 3.3 / 5.3 / A2）：生成（draft）时快照账面数 → 录入实盘（可多次保存）→ 确认时重读最新账面重算差异（A2「期间有变动按最新账面」）→ 逐商品调库存（stocktake 流水，走 B1）；只记数量差异，不记盈亏金额（不做成本体系）；draft 可作废，confirmed 不可逆（反向走新盘点）。
 
@@ -140,6 +141,7 @@ export class StocktakeService {
     const stocktakeId = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
+          await applyStatementBudget(tx);
           const products = await tx.product.findMany({
             where: {
               status: PRODUCT_STATUS.ENABLED,
@@ -190,6 +192,7 @@ export class StocktakeService {
     // 原实现事务内逐行 updateMany，一次保存改上千行就撞 Prisma 交互事务默认 5s（实测 3ms/行 → 1700 行即 P2028）；改为一条 UPDATE ... FROM (VALUES)：先一条语句核对「全部 itemId 都属于本盘点单」，再一条语句批量写值
     await this.prisma.$transaction(
       async (tx) => {
+        await applyStatementBudget(tx);
         const st = await tx.stocktaking.findUnique({
           where: { id: BigInt(dto.id) },
           select: { status: true },
@@ -244,6 +247,7 @@ export class StocktakeService {
   async confirm(dto: StocktakeConfirmDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(
       async (tx) => {
+        await applyStatementBudget(tx);
         const locked = await tx.$queryRaw<Array<{ id: bigint; status: string; order_no: string }>>`
           SELECT id, status::text AS status, stocktake_no AS "orderNo"
           FROM stocktakings WHERE id = ${BigInt(dto.id)} FOR UPDATE
@@ -334,6 +338,7 @@ export class StocktakeService {
   // 作废（仅 draft；confirmed 已调库存不可逆，反向走新盘点）
   async cancel(dto: StocktakeCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const st = await tx.stocktaking.findUnique({ where: { id: BigInt(dto.id) }, select: { status: true } });
       if (!st) throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单不存在');
       if (st.status !== 'draft') throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '仅录入中的盘点单可作废');

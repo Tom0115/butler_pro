@@ -247,7 +247,9 @@ describe('GlobalExceptionFilter', () => {
     assert.match(captured.body?.message as string, /操作繁忙/);
   });
 
-  it('Prisma P2024 兜底 → 200 + DATA_CONFLICT（取不到连接不是"系统故障"）', () => {
+  // 2026-11-03 起 P2024 改走「取连接排队已满」专用码：它和 P2028（事务活太久）不是一回事，
+  // 业务一行都没跑、前端也不该按 DATA_CONFLICT 去走幂等/版本冲突分支
+  it('Prisma P2024 兜底 → 200 + SYSTEM_UNAVAILABLE（取不到连接不是"系统故障"、也不是版本冲突）', () => {
     const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
     const { host, captured } = createHost();
     filter.catch(
@@ -258,7 +260,7 @@ describe('GlobalExceptionFilter', () => {
       host,
     );
     assert.equal(captured.status, 200);
-    assert.equal((captured.body?.code as string), ERR.SYSTEM.DATA_CONFLICT);
+    assert.equal((captured.body?.code as string), ERR.SYSTEM.UNAVAILABLE);
   });
 
   it('未知异常 → HTTP 500 + SYSTEM_ERROR，message 附 requestId 末 8 位', () => {
@@ -303,5 +305,54 @@ describe('GlobalExceptionFilter → 响应已写出（超时/断开后的迟到�
 
     assert.doesNotThrow(() => filter.catch(new Error('late boom'), host));
     assert.equal(agg.captured.length, 0);
+  });
+});
+
+describe('预算下推带来的两个新出口（2026-11-03）', () => {
+  // 取连接排队超时：pg.Pool 抛的是普通 Error，不在 Prisma 已知错误分支里，必须在 instanceof 之外认
+  it('取连接排队超时 → 200 + SYSTEM_UNAVAILABLE + retryAfterMs，不落 500', async () => {
+    const filter = new GlobalExceptionFilter(fakeAggregator());
+    const { host, captured } = createHost();
+
+    filter.catch(new Error('timeout exceeded when trying to connect'), host);
+    await Promise.resolve();
+
+    assert.equal(captured.status, 200);
+    assert.equal(captured.body?.code, ERR.SYSTEM.UNAVAILABLE);
+    assert.match(String(captured.body?.message), /系统繁忙/);
+    assert.deepEqual(captured.body?.details, { retryAfterMs: 5_000 });
+  });
+
+  it('语句被 PG 取消（57014）→ 200 + SYSTEM_REQUEST_TIMEOUT + details.stage', async () => {
+    const filter = new GlobalExceptionFilter(fakeAggregator());
+    const { host, captured } = createHost();
+    const e = new Prisma.PrismaClientKnownRequestError('canceling statement due to statement timeout', {
+      code: 'P2010',
+      clientVersion: '0.0.0-test',
+      meta: { code: '57014' },
+    });
+
+    filter.catch(e, host);
+    await Promise.resolve();
+
+    assert.equal(captured.status, 200);
+    assert.equal(captured.body?.code, ERR.SYSTEM.REQUEST_TIMEOUT);
+    assert.match(String(captured.body?.message), /数据库语句已被取消/);
+    assert.deepEqual(captured.body?.details, { stage: 'statement-timeout' });
+  });
+
+  it('普通 P2010（原始码不是 57014）仍不误判成超时', async () => {
+    const filter = new GlobalExceptionFilter(fakeAggregator());
+    const { host, captured } = createHost();
+    const e = new Prisma.PrismaClientKnownRequestError('syntax error at or near "SELEC"', {
+      code: 'P2010',
+      clientVersion: '0.0.0-test',
+      meta: { code: '42601' },
+    });
+
+    filter.catch(e, host);
+    await Promise.resolve();
+
+    assert.equal(captured.body?.code, ERR.SYSTEM.ERROR, '语法错该冒成 500，不能翻译成可重试');
   });
 });

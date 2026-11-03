@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { metrics } from '../metrics/metrics.js';
 import { logger } from '../logger/index.js';
+import { requestAls } from '../logger/request-context.js';
 
 // 请求级预算的唯一时间源（2026-11-03）：
 //
@@ -36,8 +37,19 @@ export function requestDeadlineMiddleware(totalMs: number) {
     const budgeted = req as Request & BudgetedRequest;
     budgeted.deadlineAt = Date.now() + totalMs;
     budgeted.budgetMs = totalMs;
+    // 同一份截止时间也写进请求上下文（ALS）：DB 层要在**事务内**把它下推给 PG（见 statement-budget.ts），
+    // 而事务回调里通常拿不到 req——靠参数透传会把签名污染到十几处调用点
+    const ctx = requestAls.getStore();
+    if (ctx) ctx.deadlineAt = budgeted.deadlineAt;
     next();
   };
+}
+
+// 当前请求的剩余预算（从 ALS 读）：null = 不在请求上下文里（单测、脚本、后台任务），调用方据此直通
+export function currentBudgetMs(): number | null {
+  const { deadlineAt } = requestAls.getStore() ?? {};
+  if (deadlineAt == null) return null;
+  return Math.max(0, deadlineAt - Date.now());
 }
 
 // 剩余预算（ms）：null = 本请求没有 deadline（单测直调拦截器/守卫、内部调用），调用方据此直通

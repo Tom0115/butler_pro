@@ -579,12 +579,22 @@
 
 ## 后端与工程
 
+### 161 容量类失败（池排队超时 / 预算耗尽 / 幂等回填失败）以前既没有指标也没有规则，前端又把「业务还没开始」的失败当成普通报错（2026-11-03 商品建档链路复查后补）
+
+- 症状：三种失败都只能从日志里翻——① 池被长事务占满时请求排队超时（`SYSTEM_UNAVAILABLE`），用户看到「系统繁忙」，运维看不到任何曲线；② 请求预算耗尽（`request_budget_exhausted_total`），日志里只有一条 408，没有东西说明是 handler 跑超时还是守卫的 DB 往返卡住；③ 幂等回填被条件拒绝（`idempotency_complete_write_failures_total`），业务明明成功了，但同一个键重试时会把业务**再跑一遍**。三者都是「频率极低、一旦发生就是用户已受损」，恰恰是告警该盯的，却一条规则都没有（alerts.yml 只有 8 条，全是可用性/池水位/进程/流量）。
+- 根因：这类失败被当成「正常报错」写进各个 catch 里，没有统一出口——指标是零散加的、没有规则；语义上又把「业务还没开始」（池排队、预算在入口耗尽）与「业务可能写了一半」（语句被取消）混为一类，于是前端只能一律弹错误让用户手点重试。
+- 处置：① `alerts.yml` 新增 `butler-capacity` 三组规则（`db_pool_acquire_timeout_total` / `sum by (stage) request_budget_exhausted_total` / `idempotency_complete_write_failures_total`），共 11 条，`promtool check rules` SUCCESS；② 前端 `client/src/api/retry.ts` 只对 `SYSTEM_UNAVAILABLE` 自动重试一次（等待 `min(details.retryAfterMs, 1200ms)`，第二次失败才呈现），`SYSTEM_REQUEST_TIMEOUT` 不重试；③ 幂等守卫的 24h 清理从「每次占位都删」改成 10 分钟节流（它是 fire-and-forget，不占请求预算却照样抓一个池连接，DB 慢时能霸占到语句超时）；④ `applyStatementBudget` 铺到全仓 31 处事务，但**只在剩余预算 < 30s 时才发那条 `set_config`**，健康路径零额外往返。
+- 教训：① **计数器是惰性序列**——没发生过的事件在 `/api/metrics` 里根本不存在那条序列，`increase()` 取 0 是对的，别把「指标缺失」当成故障去告警；② 重试策略要按「业务有没有开始」分档，不是按错误码好不好看：池排队可以重试、语句取消不能重试；③ 往 31 个文件批量插 import 不能按「最后一行 import 之后」定位——多行 import（`import {
+ … 
+} from`）会把代码插进语句中间，判据是 `npx tsc --noEmit` 全绿 + 每文件 `$transaction` 与 `applyStatementBudget(tx)` 计数相等；④ promtool 在 Git Bash 下要 `MSYS_NO_PATHCONV=1`，否则容器内的 `/rules/alerts.yml` 被改写成宿主机路径，报「path does not exist」而不是规则错误；⑤ 文档里写死的条数（「8 条」）是第二份事实，改规则必须同步改 `deployment.md` 与文件头注释，否则下次审计会以为规则没生效。
+
 ### 159 45s 超时只覆盖 handler：守卫的 DB 往返、以及「预算耗尽后照旧开跑」都在计时之外（2026-11-03 商品建档链路复查后修复）
 
 - 症状：`REQUEST_TIMEOUT_MS=45s` 看起来是「整个请求的上限」，但 Nest 的执行序是 guard → interceptor → handler，而 `TimeoutInterceptor` 是在 `next.handle()` 被订阅时才开始计时——幂等守卫的三次 DB 往返（占位 / 回收 / 回查）**一分钟都没被算进那 45s**。每段又各有 30s 的 `statement_timeout` 兜底，于是最坏时间线是 `3 × 30s + 45s = 135s`，而浏览器 60s 就放弃、用户已经在点第二次了。更隐蔽的是「预算已经用光」这件事在代码里根本不存在：超时只是 `timeout()` 不再等，后面该发的 SQL 一条不少。
 - 根因：超时被实现成「某一段操作的等待上限」，而不是「这条请求还剩多少时间」。两者在只有 handler 时等价，一旦链路前面多了一层会做 IO 的守卫就不等价了——可观测性上完全看不出来（日志只有一条 408，没有任何东西说明时间花在哪一段）。
 - 处置：`common/middleware/request-deadline.ts` 在中间件层盖一个绝对 `deadlineAt`（紧随 `requestIdMiddleware`，早于所有守卫），此后全链路只读 `remainingMs(req)`：`TimeoutInterceptor` 用 `min(剩余, 配置值)` 计时；守卫的四处 DB 调用包 `withBudget(req, stage, work)`，**剩余 ≤ 0 时不启动 work**（不是启动后丢弃），并回 `ERR.SYSTEM.REQUEST_TIMEOUT` + `details { stage, idempotency:'budget-exhausted' }`；超时值走 `configuration.ts`（`REQUEST_TIMEOUT_MS`，1~600000，非法即启动失败）。判据 `probe:request-budget`：压到 1ms 时「业务一次没跑 + 幂等键没占 + 指标 `request_budget_exhausted_total{stage}` 记上」，再换回正常预算同键重试必须一次成功、只建一条。
 - 教训：给请求设上限要用**一个绝对时刻**贯穿全链，别让每层各写一个 `timeout()`——多层各自计时时最坏延迟是各段之和，而每一段都以为自己守住了 45s。踩新层（守卫 / 中间件）时先问「这层的时间算在谁的账上」；「耗尽后不再开始」比「开始后再放弃」重要，后者会让一个已经被放弃的请求继续占用行锁和连接。
+- **收盘（同日后半段，两处「预算之外的等待」）**：①**已发出的 SQL 管不着**——`node-postgres` 没有逐查询取消 API，应用侧超时只是不再 `await`，连接照样被那条语句占到 `statement_timeout=30s`；且那个 30s 与「本请求还剩多少」两个时钟不同源。改法：事务内 `set_config('statement_timeout', min(剩余预算, 30s), true)` 让 PG 用同一个时钟，到点 PG 自己 cancel。踩到的坑：57014 不认就会被过滤器翻成 500「系统繁忙」（可重试的失败被放大成误报）；`SET LOCAL statement_timeout = 38000` 拼不出来（SET 不吃参数占位符，只能 `set_config`）；Prisma 交互事务默认 `timeout=5s` 会先抛 P2028，必须同步放宽否则 PG 的刹车永远轮不到。②**取连接排队真正无界**——`pg.Pool` 默认 `connectionTimeoutMillis=0` 无限等，池被长事务占满时请求连一条 SQL 都没发出去，`statement_timeout` 根本管不着，现象是「整站卡住、日志一片安静」，而池上限默认只有 10。改法：`DB_CONNECT_TIMEOUT_MS`（默认 2000）到点失败，回 `ERR.SYSTEM.UNAVAILABLE` + `details.retryAfterMs`（独立于 `DATA_CONFLICT`——前端把后者当幂等/版本冲突去弹窗、提示换键）。判据 `probe:statement-budget`（300ms 预算下 `pg_sleep(2)` 在 ~350ms 被取消且识别为 57014；5s 预算不误伤 200ms 语句；池满时第二个查询 ~300ms 回排队超时而不是挂到 1.5s 后）。教训：**「我们有超时」要连问三句**——这个超时能不能让数据库停下来？它管不管「还没轮到我执行」的那段时间？失败被翻译成了哪个码、前端会不会把它当别的语义处理？
 
 ### 157 45s 超时后业务仍会跑完，它随后的失败再进全局过滤器 → 往已写出的响应上写第二次（2026-11-03 商品建档链路复查）
 

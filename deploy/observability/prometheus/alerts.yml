@@ -13,6 +13,7 @@
 # - 严重度两级：critical（马上处理）/ warning（当天看）。
 #
 # 指标来源：server 的 GET /api/metrics（见 common/metrics/metrics.ts）
+# 注意：计数器是「首次自增才出现」的惰性序列，没出现过的事件在 Prometheus 里没有序列（increase() 取 0）。
 #   http_requests_total{route,method,status}
 #   http_request_duration_ms_bucket{route,method,le}
 #   http_requests_5xx_total{route,method}
@@ -113,3 +114,37 @@ groups:
         annotations:
           summary: '30 分钟内没有任何 POST 请求'
           description: '营业时段出现此告警，通常是前端/网络/权限问题，而非"真的没生意"。确认后再决定是否静音。'
+
+  - name: butler-capacity
+    rules:
+      # 拿不到连接（池排队超时）：用户看到的是「系统繁忙」，但根因是池被长尾请求占满。
+      # 与 ButlerDbPoolExhausted 的区别：那条盯「排队出现了」，这条盯「排队已经排到放弃」。
+      - alert: ButlerDbPoolAcquireTimeout
+        expr: sum(increase(db_pool_acquire_timeout_total[10m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: '有请求没拿到数据库连接就被拒了（10 分钟窗口内）'
+          description: '累计 {{ $value }} 次连接排队超时（DB_CONNECT_TIMEOUT_MS，默认 2s）。查 pg_stat_activity 里长事务、盘点/导入这类批量写，以及 butler_db_pool_waiting 曲线。'
+
+      # 请求预算耗尽：正常情况下应该一次都不出现。出现即说明某个环节吃掉了整条请求的时间。
+      - alert: ButlerRequestBudgetExhausted
+        expr: sum by (stage) (increase(request_budget_exhausted_total[10m])) > 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: '请求在「{{ $labels.stage }}」阶段把时间预算用完了'
+          description: 'stage=handler 是业务本身跑超时；idempotency:* 是幂等守卫的 DB 往返卡住；statement-timeout 是 SQL 被 PG 取消。三种都意味着用户已经等到失败，先看同期的慢查询与池排队。'
+
+      # 幂等回填被条件拒绝或写失败：响应已经发出，但 (scope,key) 行没写成 completed。
+      # 后果是同一个键重试时会把业务**再跑一遍**——正是幂等键要防的事。
+      - alert: ButlerIdempotencyCompleteWriteFailure
+        expr: sum(increase(idempotency_complete_write_failures_total[10m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: '幂等回填没写成功（10 分钟窗口内 {{ $value }} 次）'
+          description: '占位行被租约回收或删除后，迟到的成功响应无法回填。业务本身已成功，但同键重试会重新执行；若集中在商品建档，会撞 duplicate key 得到「已存在同名同规格」。'

@@ -16,6 +16,7 @@ import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.j
 import { dateColumnWindow } from '../../common/utils/date-window.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { applyStatementBudget } from '../../common/db/statement-budget.js';
 
 // 资金往来——收款单：钱由老板在系统外收，赊账客户按「给一部分」还款，单据级核销不存在——收款单只记「某客户某日给了多少钱、让利多少」（客户级事实），与销售单解耦不核销；客户余额全流水推导零存储（口径见 FundLedgerService）；未作废随时可编辑（铁律 10，改即生效无需冲正——余额全流水推导自动纠偏），作废留痕不删，乐观锁 B3；收款单 writeOffAmount = 优惠/减免（抹零/让利清账，非负；退款单不带）。
 
@@ -47,6 +48,7 @@ export class FundService {
     const paymentNo = await nextOrderNo(this.prisma, 'payments');
 
     const createdId = await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const created = await tx.payment.create({
         data: {
           paymentNo,
@@ -130,6 +132,7 @@ export class FundService {
     if (!customer) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const row = await tx.payment.findUnique({
         where: { id: BigInt(dto.id) },
         select: { status: true, version: true, paymentNo: true },

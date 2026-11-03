@@ -20,6 +20,7 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { archiveKeywordWhere, refineNameConflict } from './master-data-name.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 单位档案（5.5）：CRUD + 录商品表单选项；展示序 = id 升序（sortOrder 已砍，短下拉不承载查找效率）；唯一性由 DB unique 兜底（B7，前置查重只是快路径，P2002/P2025 由 guardDb 翻译）。写语义与品牌对齐：编辑/行内启停带 version CAS（禁 updated_at 当令牌，坑 74），删除带可选 version，删除不是幂等语义（品牌幂等是历史例外）。
 @Injectable()
@@ -324,6 +325,7 @@ export class MasterDataUnitService {
     let candidates: Array<{ id: number; name: string }> = [];
     if (deletable.length > 0) {
       const outcome = await this.prisma.$transaction(async (tx) => {
+        await applyStatementBudget(tx);
         // 事务内复检：预检到删除的窗口里可能有商品挂上引用（应用层拦不住并发），FK Restrict + guardDb 是最后防线，失败整批回滚
         const alive = await tx.unit.findMany({
           where: { id: { in: deletable } },

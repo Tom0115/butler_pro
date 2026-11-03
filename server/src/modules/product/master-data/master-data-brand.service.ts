@@ -33,6 +33,7 @@ import {
   findMasterDataByName,
   refineNameConflict,
 } from './master-data-name.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 品牌检索 where：品牌列表与下拉共用 search_token（名称+全拼+首字母，统一小写空格分隔），单位/分类仍只按名搜；OR name 兜底回填未跑或旧行 token 为空的情况，拼音与首字母只有 token 能命中（存量需跑 db:backfill:brand-token）。
 export function brandKeywordWhere(keyword?: string) {
@@ -369,6 +370,7 @@ export class MasterDataBrandService {
       const outcome = await guardDb(
         () =>
           this.prisma.$transaction(async (tx) => {
+            await applyStatementBudget(tx);
             const alive = await tx.brand.findMany({
               where: { id: { in: deletable } },
               select: { id: true },
@@ -430,6 +432,7 @@ export class MasterDataBrandService {
     const merged = await guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
+          await applyStatementBudget(tx);
           // P2：目标品牌的启用在事务内用 FOR SHARE 复检（事务外快查只管友好提示，挡不住检查后被并发删除/停用）；锁内读到 null 或停用即抛错回滚，且与 brandUpdate 的 FOR UPDATE 互斥，避免并入正在改名的档案
           const lockedTarget = await lockBrandReference(tx, target.id);
           if (!lockedTarget) {

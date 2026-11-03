@@ -12,6 +12,7 @@ import { moneyText } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { applyStatementBudget } from '../../common/db/statement-budget.js';
 
 // 期初欠款（QC 单号）：系统上线时存量老账建账；只增不改、作废留痕（余额恒等式正项，作废即回滚）；停用客户也放行（老账客户多已停用）。
 @Injectable()
@@ -32,6 +33,7 @@ export class FundOpeningService {
     const debtNo = await nextOrderNo(this.prisma, 'opening_debts');
 
     const createdId = await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const created = await tx.openingDebt.create({
         data: {
           debtNo,

@@ -27,6 +27,7 @@ import {
   categorySubtreeDepthOf,
   maxSiblingSortOrder,
 } from '../../../common/utils/category-descendants.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 结构写（父子关系）咨询锁键：单库固定值、仅本域使用；新增锁键前先全仓 grep——撞值不报错，只会让两个无关域莫名互相排队。
 const CATEGORY_STRUCTURE_LOCK = 83001n;
@@ -431,6 +432,7 @@ export class MasterDataCategoryService {
   ): Promise<T> {
     return this.prisma.$transaction(
       async (tx) => {
+        await applyStatementBudget(tx);
         // 等锁上限 5s：set_config 第三参 true = 只对本事务生效，提交/回滚即失效，不污染连接池复用的连接；没有它抢不到锁要陪跑到事务 timeout（实测 13.2s），期间每条请求占一条池连接（共 10 条）会扩散成其他接口取不到连接。注意本事务内唯一长时间等锁的就是下面这把咨询锁，将来若加等行锁的语句，5s 会连行锁一起打断。
         await tx.$executeRaw`SELECT set_config('lock_timeout', ${CATEGORY_LOCK_WAIT}, true)`;
         // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void 列，$queryRaw 会去反序列化并抛 P2010，而 P2010 被 guardDb 当并发写冲突翻成「数据正被其他操作修改」，于是每次建档/改名都假报冲突

@@ -27,6 +27,7 @@ import { dateColumnWindow } from '../../common/utils/date-window.js';
 import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { applyStatementBudget } from '../../common/db/statement-budget.js';
 
 // 采购进货（3.4 / 5.8）：开单即入库（销售「开单即出库」的镜像，B1 单事务：锁行→改库存→写流水→写单据），两态 completed/cancelled，无草稿无在途；结算在系统外，只记「进了什么货、成本多少」，无应付/账期；供应商不建档，supplier_name 自由文本快照；进货价纯事实台账，不回写商品档案；编辑（铁律 10）未作废随时可改，单事务冲正重出（原明细 reverse 扣回 → 重建明细 → 重新入库）带乐观锁 B3；作废整单 reverse；单号 CG + 唯一索引兜并发重试（≤3 次，B2）。
 
@@ -156,6 +157,7 @@ export class PurchaseService {
     const orderNo = await nextOrderNo(this.prisma, 'purchase_orders');
 
     const { createdId } = await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const created = await tx.purchaseOrder.create({
         data: {
           orderNo,
@@ -216,6 +218,7 @@ export class PurchaseService {
 
     let reversedCount = 0;
     const updated = await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const order = await tx.purchaseOrder.findUnique({
         where: { id: BigInt(dto.id) },
         select: { status: true, version: true, orderNo: true },
@@ -317,6 +320,7 @@ export class PurchaseService {
 
   async cancel(dto: PurchaseCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const order = await tx.purchaseOrder.findUnique({
         where: { id: BigInt(dto.id) },
         select: { status: true, version: true, orderNo: true },

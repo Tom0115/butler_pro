@@ -9,10 +9,14 @@ import { logger } from '../../common/logger/index.js';
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   private readonly pool: Pool;
 
-  constructor(connectionString: string, poolMax = 10) {
+  constructor(connectionString: string, poolMax = 10, connectTimeoutMs = 2000) {
     const pool = new Pool({
       connectionString,
       max: poolMax,
+      // 取连接排队上限（2026-11-03）：pg 默认 0 = 无限等。池被长事务占满时请求会一直排队，
+      // 这段时间连 SQL 都没发出去（statement_timeout 管不着），表现为「整站卡住、日志一片安静」。
+      // 到点拿不到连接就抛「timeout exceeded when trying to connect」，由过滤器翻成可重试的业务码（见 prisma-codes.isPoolConnectTimeout）
+      connectionTimeoutMillis: connectTimeoutMs,
       options:
         '-c timezone=UTC -c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000',
     });
@@ -67,7 +71,7 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
       );
     }
     logger.info(
-      `DB session timezone = ${tz}；statement_timeout = ${stmt}；idle_in_transaction = ${idle}；pool max = ${this.pool.options.max ?? 'default'}`,
+      `DB session timezone = ${tz}；statement_timeout = ${stmt}；idle_in_transaction = ${idle}；pool max = ${this.pool.options.max ?? 'default'}；connect timeout = ${this.pool.options.connectionTimeoutMillis ?? 0}ms（0 表示无限等）`,
     );
   }
 

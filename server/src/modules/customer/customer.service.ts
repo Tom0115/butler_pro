@@ -28,6 +28,7 @@ import { moneyText } from '../../common/utils/money.js';
 import { type KeywordUnit, planKeyword, unitNeedles } from '../../common/utils/brand-keyword.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
+import { applyStatementBudget } from '../../common/db/statement-budget.js';
 
 // 客户 CRUD（REQUIREMENTS 5.7）：名称唯一由 DB unique + guardDb 兜底（规则 B7），删除引用保护见各方法注释；无供应商表，余额/账龄/对账单归资金域（fund 模块）。
 
@@ -135,6 +136,7 @@ export class CustomerService {
       deleted = await guardDb(
         () =>
           this.prisma.$transaction(async (tx) => {
+            await applyStatementBudget(tx);
             const r = await tx.customer.deleteMany({ where: { id: { in: deletable } } });
             return r.count;
           }),

@@ -13,6 +13,7 @@ import { PrismaService } from './prisma.service.js';
         new PrismaService(
           config.getOrThrow<string>('databaseUrl'),
           config.get<number>('dbPoolMax') ?? 10,
+          config.get<number>('dbConnectTimeoutMs') ?? 2000,
         ),
     },
   ],

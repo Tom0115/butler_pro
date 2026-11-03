@@ -25,6 +25,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 销售退货（REQUIREMENTS 3.2 / 5.2 / C5；灵活退货模型，列表对齐销售）：退货单是完全独立单据——原单关联纯辅助（带数快捷方式），原售/已退余量不再是硬拦截，首提超退返回 RETURN_QTY_EXCEEDED 业务码，前端确认后带 confirmOverReturn 重提放行，操作日志留痕「超额退货」（库存 = Σ流水 与 退款 = Σ行金额 两条守恒律都不依赖原单，原单行 FOR UPDATE 锁随硬拦一并取消，B7）；无单退货不限管理员（sale.pos 即开），原单已作废仍硬拦（挂作废单无业务语义）；明细支持自定义行（productId 空 + 手打名称）——只退钱、不产生库存流水，作废/编辑冲正时跳过库存出入；编辑（铁律 10）未作废随时可改，单事务冲正重出——原标准行 reverse 扣回 → 重建明细（快照/searchText 重新定格）→ 新标准行 sale_return 回增，printed 复位，乐观锁 = version CAS（B3），超退提示的已退剔除本单自身旧明细；单事务建单/编辑 + 逐品回库存（商品 id 序防死锁），原销售单不改状态，「本单已退 X 件」由本表按商品聚合（自定义行不计件）；退款在系统外完成，系统只记金额（结算方式取 settlement，赊账计客户往来余额）。
 
@@ -176,6 +177,7 @@ export class SaleReturnService {
     const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
 
     const { createdId, settlement } = await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
           // 结算方式：关联原单继承原单结算（赊账退货冲减客户往来余额）；无关联默认现结，散客钳制现结（无主之债不设）
           let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
           // 退货客户：create 与 update 统一在此解析归属，避免「赊账销售挂到别人名下 / 散客+赊账」两类往来账错位
@@ -304,6 +306,7 @@ export class SaleReturnService {
 
     let reversedCount = 0;
     await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const order = await tx.saleReturnOrder.findUnique({
         where: { id: BigInt(dto.id) },
         select: { status: true, version: true, salesOrderId: true },
@@ -477,6 +480,7 @@ export class SaleReturnService {
   // 作废（管理员）：全部退回行反向扣回（reverse 流水），状态 cancelled
   async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
+      await applyStatementBudget(tx);
       const rows = await tx.$queryRaw<Array<{ id: bigint; status: string; version: number }>>`
         SELECT id, status::text AS status, version FROM sale_return_orders WHERE id = ${BigInt(dto.id)} FOR UPDATE
       `;

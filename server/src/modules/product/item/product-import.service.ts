@@ -22,6 +22,7 @@ import { guardDb } from '../../../common/prisma/guard-db.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 商品 Excel 批量导入（3.1）：逐行独立事务，单行失败不影响其他行（逐行反馈原因）；分类/单位按名解析、品牌顺手新建、编码空则自动生成；建档走 ProductInsertService（与手工建档同一份链路），防重只拦强匹配。
 @Injectable()
@@ -206,8 +207,9 @@ export class ProductImportService {
             return issued;
           },
           write: (code) =>
-            this.prisma.$transaction((tx) =>
-              this.inserter.insert(
+            this.prisma.$transaction(async (tx) => {
+              await applyStatementBudget(tx);
+              return this.inserter.insert(
                 tx,
                 {
                   code,
@@ -228,8 +230,8 @@ export class ProductImportService {
                 },
                 { codeGenerated },
                 operator,
-              ),
-            ),
+              );
+            }),
         });
         // 落库编码以写入时实际用的为准（水位自愈可能让自动号重取一次），结果表/批内登记都用它
         const code = written.code;

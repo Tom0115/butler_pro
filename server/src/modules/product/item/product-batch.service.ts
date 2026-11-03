@@ -12,6 +12,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 商品批量操作（移至分类/启停/删除）：共用 ProductBatchIdsSchema 的 id 上限，只写 products 表不碰库存；删除与单个同口径（D2：有流水/有库存/被单据明细引用则跳过并回报原因，其余一个事务删完，批间并发由 FK 兜成 409）；不存在的 id 回报「不存在或已被删除」；每次写一条 operation_logs（detail 带实际删除/跳过集合）；改价不走批量。
 @Injectable()
@@ -159,6 +160,7 @@ export class ProductBatchService {
       const outcome = await guardDb(
         () =>
           this.prisma.$transaction(async (tx) => {
+            await applyStatementBudget(tx);
             const alive = await tx.product.findMany({
               where: { id: { in: deletable } },
               select: { id: true },

@@ -3,6 +3,7 @@ import { ERR, type ApiResponse } from '@butler/api-contracts';
 import { useAuthStore } from '@/store/auth';
 import { toastError } from './toast';
 import { notifyFailure } from './failure';
+import { sleep, unavailableRetryWait } from './retry';
 import { IDEMPOTENCY_HEADER } from './idempotency';
 
 /**
@@ -68,6 +69,15 @@ http.interceptors.response.use(
         const err = new RequestError(body.code, body.message, body.details);
         if (body.code === ERR.AUTH.UNAUTHORIZED) {
           handle401();
+        } else if (body.code === ERR.SYSTEM.UNAVAILABLE) {
+          // 连接池排队超时：业务一条 SQL 都没发出去，重试是安全的（详见 retry.ts 头注释）。
+          // 只重试一次，且等待不超过 1.2s——连续两次都拿不到连接是容量问题，重试只会加剧排队。
+          const waitMs = unavailableRetryWait(body.details, res.config.unavailableRetried === true);
+          if (waitMs != null) {
+            res.config.unavailableRetried = true;
+            return sleep(waitMs).then(() => http.request(res.config) as Promise<never>);
+          }
+          notifyFailure(res.config, err, toastError);
         } else {
           // 唯一弹点：调用方在请求前声明了 presentFailure 就由它呈现（弹窗/内联），否则 toast
           notifyFailure(res.config, err, toastError);

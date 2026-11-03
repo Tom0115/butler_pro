@@ -10,7 +10,14 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '../utils/money.js';
 import { logger } from '../logger/index.js';
-import { isConcurrencyConflict, isTransientTimeout, PRISMA_CODES } from '../prisma/prisma-codes.js';
+import {
+  isConcurrencyConflict,
+  isPoolConnectTimeout,
+  isStatementTimeout,
+  isTransientTimeout,
+  PRISMA_CODES,
+} from '../prisma/prisma-codes.js';
+import { metrics } from '../metrics/metrics.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 // 必须值导入（不能 import type）：Nest 靠运行时构造函数做 DI，类型导入会被解析成 Function → UnknownDependencies
 import { ErrorAggregator } from '../metrics/error-aggregator.js';
@@ -99,6 +106,34 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
         return;
       }
+    }
+
+    // 取连接排队超时（2026-11-03）：pg.Pool 的 connectionTimeoutMillis 到点抛的是普通 Error，不是 Prisma 已知错误，
+    // 因此必须排在下面 instanceof 分支之外；这类失败业务一行都没跑，重试安全，给独立码（前端不会误当版本冲突）
+    if (isPoolConnectTimeout(exception)) {
+      logger.warn(`取连接排队超时: ${exception instanceof Error ? exception.message : String(exception)}`);
+      metrics.inc('db_pool_acquire_timeout_total');
+      res.status(HttpStatus.OK).json({
+        code: ERR.SYSTEM.UNAVAILABLE,
+        message: '系统繁忙（数据库连接排队已满），请约 5 秒后重试',
+        data: null,
+        details: { retryAfterMs: 5_000 },
+      });
+      return;
+    }
+
+    // 语句被 PG 取消（57014）：请求预算把 statement_timeout 下推给 PG 后，长查询会被 PG 自己刹车（见 statement-budget.ts）。
+    // 这是「本该更早放弃的查询被及时终止」，属可重试的时间类失败；不认它就会掉进 500「系统繁忙」，把可重试错误变成误报
+    if (isStatementTimeout(exception)) {
+      logger.warn(`语句超时被 PG 取消: ${exception instanceof Error ? exception.message : String(exception)}`);
+      metrics.inc('request_budget_exhausted_total', { stage: 'statement-timeout' });
+      res.status(HttpStatus.OK).json({
+        code: ERR.SYSTEM.REQUEST_TIMEOUT,
+        message: '请求处理超时（数据库语句已被取消），请稍后重试',
+        data: null,
+        details: { stage: 'statement-timeout' },
+      });
+      return;
     }
 
     // Prisma 已知错误的最后防线（规则 B7）：guardDb 漏接的竞态错误在此兜底为友好提示；兜底必须留 warn——此处是这些错误的唯一日志（guardDb 漏接意味着那边也没有记录），静默翻译会让「用户报数据冲突」变得无从排查；requestId 经 ALS 自动贯穿
