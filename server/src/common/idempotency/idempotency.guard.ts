@@ -95,11 +95,16 @@ export class IdempotencyGuard implements CanActivate {
     const contentChanged = existing.requestHash != null && existing.requestHash !== fingerprint;
     if (existing.status === 'completed' && existing.response) {
       if (contentChanged) {
+        // 内容变了不能回放（那是另一次提交的结果），但「上一次到底成没成」要尽量说清楚：
+        // 只说「可能已成功」会让用户按旧内容在列表里找不到、再提交一次就多建一条 —— completed 行存着完整响应，能给出确定答案。
+        const previous = previousSubmission(existing.response);
         this.reject(
           res,
           ERR.SYSTEM.DATA_CONFLICT,
-          '该幂等键已用于另一次内容不同的提交，请刷新页面后重试',
-          { idempotency: 'content-changed' },
+          previous
+            ? `该幂等键上一次已提交成功（编码 ${previous.code}「${previous.name}」），本次内容与上次不同，未执行`
+            : '该幂等键已用于另一次内容不同的提交，请刷新页面后重试',
+          { idempotency: 'content-changed', ...(previous == null ? {} : { previous }) },
         );
         return false;
       }
@@ -157,6 +162,29 @@ export class IdempotencyGuard implements CanActivate {
     res
       .status(HttpStatus.OK)
       .json({ code, message, data: null, ...(details === undefined ? {} : { details }) });
+  }
+}
+
+// 上一次同键提交建出来的商品。只从回放信封的 data 里取三个展示字段：形状不符/解析失败一律 null，
+// 宁可退回模糊文案，也不能把不确定的信息当成「已成功」告诉用户。
+interface PreviousSubmission {
+  id: number;
+  code: string;
+  name: string;
+}
+
+function previousSubmission(response: string): PreviousSubmission | null {
+  try {
+    const body: unknown = JSON.parse(response);
+    const data = (body as { data?: unknown } | null)?.data;
+    if (data == null || typeof data !== 'object') return null;
+    const row = data as { id?: unknown; code?: unknown; name?: unknown };
+    if (typeof row.id !== 'number' || typeof row.code !== 'string' || typeof row.name !== 'string') {
+      return null;
+    }
+    return { id: row.id, code: row.code, name: row.name };
+  } catch {
+    return null;
   }
 }
 

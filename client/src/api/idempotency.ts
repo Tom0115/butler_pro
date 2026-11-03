@@ -80,6 +80,10 @@ function clearIntent(scope: string): void {
 /**
  * 创建一个新的提交意图（每次用户点"保存"调用一次）。
  * 传 scope 时跨刷新复用：同一表单未完成的提交意图会带着同一个键回来。
+ *
+ * 保鲜期只在**新建意图**时打点，重试不再刷新（2026-11-03 审计）：此前每次点保存都 writeIntent，
+ * 30 分钟窗口永远从"最后一次点"重新计时——用户被一把不可用的旧键无限期钉住（尤其服务端已判
+ * content-changed/unreplayable 时，见 use-product-form 的换键分支）。
  */
 export function newSubmitIntent(scope?: string): SubmitIntent {
   if (!scope) {
@@ -90,8 +94,9 @@ export function newSubmitIntent(scope?: string): SubmitIntent {
       },
     };
   }
-  const key = readIntent(scope) ?? uuid();
-  writeIntent(scope, key);
+  const existing = readIntent(scope);
+  const key = existing ?? uuid();
+  if (existing == null) writeIntent(scope, key);
   return {
     key,
     done() {

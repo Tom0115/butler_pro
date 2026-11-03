@@ -270,3 +270,38 @@ describe('GlobalExceptionFilter', () => {
     assert.match(captured.body?.message as string, /12345678/);
   });
 });
+
+describe('GlobalExceptionFilter → 响应已写出（超时/断开后的迟到异常）', () => {
+  // 45s 超时拦截器先回 408 后，业务仍会跑完；它随后的失败会再进过滤器。
+  // 没有 headersSent 闸门时 Express 抛 ERR_HTTP_HEADERS_SENT（日志「Unhandled exception」+ 聚合误报），
+  // 而这次写本来就不该发生（响应早已发出）。
+  it('headersSent 时直接忽略：不写状态码/响应体，也不进错误聚合', () => {
+    const agg = fakeAggregator();
+    const filter = new GlobalExceptionFilter(agg);
+    const res = {
+      headersSent: true,
+      writableEnded: false,
+      status() {
+        throw new Error('响应已写出，不该再设状态码');
+      },
+      json() {
+        throw new Error('响应已写出，不该再写响应体');
+      },
+      getHeader: () => 'reqid12345678',
+    };
+    const host = {
+      switchToHttp: () => ({
+        getResponse: () => res,
+        getRequest: () => ({
+          method: 'POST',
+          originalUrl: '/api/product/create',
+          baseUrl: '',
+          route: { path: '/create' },
+        }),
+      }),
+    } as unknown as ArgumentsHost;
+
+    assert.doesNotThrow(() => filter.catch(new Error('late boom'), host));
+    assert.equal(agg.captured.length, 0);
+  });
+});

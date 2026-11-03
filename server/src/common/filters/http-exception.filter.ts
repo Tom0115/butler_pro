@@ -25,6 +25,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const requestId =
       (res.getHeader('X-Request-Id') as string | undefined) ?? '';
 
+    // 响应已经写出（45s 超时拦截器先回了 408，或客户端断开后业务才失败）时不能再写第二次：
+    // Express 会抛 ERR_HTTP_HEADERS_SENT，把一次「正常收敛的迟到失败」变成未捕获异常（日志噪声 + 错误聚合误报）。
+    if (res.headersSent || res.writableEnded) {
+      logger.warn(
+        `迟到的异常（响应已写出，忽略）: ${exception instanceof Error ? exception.message : String(exception)}`,
+      );
+      return;
+    }
+
     if (exception instanceof BizException) {
       res.status(HttpStatus.OK).json({
         code: exception.bizCode,

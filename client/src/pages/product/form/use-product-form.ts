@@ -42,7 +42,11 @@ type DuplicateConflict = {
 // 幂等守卫挡下的重复提交：details.idempotency 指出是哪一种（服务端 idempotency.guard 下发，机器可读，不靠文案匹配）
 type IdempotencyConflict = {
   code?: string;
-  details?: { idempotency?: 'in-flight' | 'content-changed' | 'unreplayable' };
+  details?: {
+    idempotency?: 'in-flight' | 'content-changed' | 'unreplayable';
+    // completed 行才有：上一次同键提交实际建出来的商品（服务端从回放信封里摘出）
+    previous?: { id: number; code: string; name: string };
+  };
 };
 
 const emptyForm = (): ProductFormValues => ({
@@ -273,6 +277,9 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   async function afterSaved(mode: 'save' | 'saveAndNew') {
     toastSuccess('保存成功');
     void queryClient.invalidateQueries({ queryKey: ['product'] });
+    // 建档会写期初库存（initialQty>0 时还有 INIT 流水）：库存页/汇总页读了这份数据的缓存必须一起失效，
+    // 否则 keep-alive 页签切回库存看到的是建档前的数量（坑 135：失效前缀按"谁读了数据"列全）
+    if (isCreate.value) void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     if (mode === 'saveAndNew') {
       Object.assign(formModel, emptyForm());
       warningEnabled.value = false;
@@ -294,6 +301,12 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       return;
     }
     const label = [d.name, d.spec, d.brandName].filter(Boolean).join(' / ');
+    // 服务端「那条记录刚被并发删除」分支只带 uniqueField、不带 id：没有可跳转的目标就不能给「去编辑」
+    // （否则页面会渲染「编码 undefined」并跳到 /product/edit/undefined）
+    if (typeof d.id !== 'number' || !Number.isFinite(d.id)) {
+      toastWarning(`编码 ${d.code ?? ''}「${label}」刚被其他操作改动，请刷新页面后重试`);
+      return;
+    }
     dialog.warning({
       title: '已存在同名同规格的商品',
       content: d.status === 'disabled'
@@ -312,6 +325,9 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
    * mode = 'save'（跳回列表）| 'saveAndNew'（重置表单继续录入，仅新建态）。
    */
   async function submit(mode: 'save' | 'saveAndNew') {
+    // 连点/回车并发：第二次请求会用同一个键撞上 in-flight，用户看到的却是「上一次可能已成功」——
+    // 先在提交口短路（按钮 loading 只是渲染层的几百毫秒窗口，不能当锁）
+    if (saving.value) return;
     // 编辑态必须有版本令牌（详情还没装载成功就点保存的路径）：没令牌的写等于静默关掉乐观锁
     if (editingId.value != null && editingVersion.value == null) {
       toastWarning('商品版本信息缺失，请刷新页面后重试');
@@ -337,18 +353,33 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
         return;
       }
       // 幂等守卫挡下的重提（2026-11-03 审查）：上一次同键请求可能已经提交成功——超时/进程中断会让占位停在 pending，
-      // 服务端此时既不能回放（没存响应）也不能重跑（会多建一条）。原地再点保存只会得到「正在处理中」或「内容与上次不同」，
-      // 所以引导去看结果：键不换（真没建成时重提仍安全、服务端据内容指纹决定放行还是拒绝），也不自动重发
+      // 服务端此时既不能回放（没存响应）也不能重跑（会多建一条）。
       const idem = (err as IdempotencyConflict)?.details?.idempotency;
       if (e?.code === ERR.SYSTEM.DATA_CONFLICT && idem != null) {
+        // content-changed / unreplayable：这把键已经不可再用（completed 行 24h 不回收；pending 行的指纹是旧内容，
+        // 永远等不到「内容一致」的回收），不换键就是死路——刷新页面也没用，键在 sessionStorage 里。
+        // 换键后「再点保存」才是真正的一次新提交；in-flight 是同一份内容还在路上，保留键等回放/租约回收。
+        const rotate = idem === 'content-changed' || idem === 'unreplayable';
+        if (rotate) {
+          submitIntent?.done();
+          submitIntent = null;
+        }
+        // completed 行带着上一次的响应：服务端能确定「上次成功了、建的是哪条」，按钮直接去编辑，
+        // 免得用户按旧内容在列表里找不到、又提交一次多建一条。pending 行没有响应，只能给模糊提示。
+        const previous = (err as IdempotencyConflict)?.details?.previous;
+        const previousId = previous != null && Number.isFinite(previous.id) ? previous.id : null;
         dialog.warning({
-          title: '上一次提交可能已经成功',
+          title: previous != null ? '上一次提交已成功' : '上一次提交可能已经成功',
           content:
-            '系统没拿到上一次请求的结果，但这条商品可能已经建好了。请先到商品列表按名称核对；确认列表里没有，再回来点保存。',
-          positiveText: '去商品列表',
+            previous != null
+              ? `上一次提交已经建好了商品「${previous.name}」（编码 ${previous.code}）。本次内容与上次不同，系统没有重复提交；如果是同一件货，直接去编辑它。`
+              : rotate
+                ? '系统没拿到上一次请求的结果，但上一次提交可能已经建好了这条商品。请先到商品列表按名称核对；确认列表里没有，再点保存会作为一次新的提交重新提交（已换用新的幂等键）。'
+                : '上一次提交还在处理中，结果尚未返回。请稍候再点保存：内容和幂等键都沿用同一次提交，不会重复建档。',
+          positiveText: previousId != null ? '去编辑已有商品' : '去商品列表',
           negativeText: '留在此页',
           onPositiveClick: () => {
-            void router.push('/product/list');
+            void router.push(previousId != null ? `/product/edit/${previousId}` : '/product/list');
           },
         });
       }

@@ -75,7 +75,8 @@ http.interceptors.response.use(
     if (body?.code) {
       if (body.code === ERR.AUTH.UNAUTHORIZED) handle401();
       else toastError(body.message);
-      return Promise.reject(new RequestError(body.code, body.message));
+      // details 与 200 业务错分支同形（2026-11-03）：401/403/408/500 也会带定位字段，丢了它调用方就没法按原因分支
+      return Promise.reject(new RequestError(body.code, body.message, body.details));
     }
     if (err?.code === 'ECONNABORTED') {
       toastError('请求超时，请重试');

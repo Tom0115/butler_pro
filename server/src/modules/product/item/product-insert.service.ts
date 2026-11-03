@@ -189,6 +189,13 @@ export class ProductInsertService {
     // 编码形态先判（在取连接/加锁之前失败）：契约层只守表单入参，导入逐行构造入参走不到 zod，闸门必须在命令里
     assertCodeShape(input.code, { generated: opts.codeGenerated });
 
+    // 期初库存同样先判（在加锁/写库之前失败）：契约层（表单/导入）已拒负数，内部调用绕过契约时也不能静默忽略——
+    // 否则「审计记了 -5、库存却是 0」是一条查不出来的脏账。0 仍然不建库存行/期初流水（本来就没有期初）。
+    const initialQty = input.initialQty == null ? null : dec(input.initialQty);
+    if (initialQty?.isNegative()) {
+      throw new BizException(ERR.VALIDATION.FAILED, '期初库存不能为负');
+    }
+
     // 品牌先锁：「读到启用 → 品牌被停用」的窗口由 FOR SHARE 关掉
     await (input.brandId != null ? lockProductBrand(tx, input.brandId) : Promise.resolve(null));
     // 单位同样在事务内锁读（2026-11-03）：此前只有事务外的普通 SELECT，而单位停用不查商品引用也不加锁，
@@ -250,10 +257,11 @@ export class ProductInsertService {
       throw e;
     }
 
-    if (input.initialQty != null && dec(input.initialQty).gt(0)) {
+    // 期初库存：0 不建库存行/期初流水（本来就没有期初）；负数在加锁前已拒
+    if (initialQty?.gt(0)) {
       await this.inventory.initStock(tx, {
         productId: Number(created.id),
-        qty: input.initialQty,
+        qty: initialQty.toString(),
         operatorId: Number(operator.sub),
       });
     }

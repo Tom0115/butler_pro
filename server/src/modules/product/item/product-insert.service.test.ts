@@ -30,6 +30,27 @@ const uniqueError = (target: string): Prisma.PrismaClientKnownRequestError =>
     meta: { target: [target] },
   });
 
+// Prisma 7 + driver adapter 的真实形态（2026-11-03 真库实证）：meta 顶层没有 target，
+// 约束名只在 meta.driverAdapterError.cause.constraint.index 里。这条路径必须单独锁住——
+// guard-db 丢了它就认不出撞的是 dup_key 还是 code，用户会从「去编辑已有」掉成通用「编码或名称冲突」。
+const adapterUniqueError = (index: string): Prisma.PrismaClientKnownRequestError =>
+  new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+    code: 'P2002',
+    clientVersion: 'test',
+    meta: {
+      driverAdapterError: {
+        name: 'DriverAdapterError',
+        cause: {
+          originalCode: '23505',
+          kind: 'UniqueConstraintViolation',
+          constraint: { index },
+          table: 'products',
+        },
+      },
+      modelName: 'Product',
+    },
+  });
+
 const txStub = (
   captured: Captured,
   opts: {
@@ -164,6 +185,20 @@ describe('ProductInsertService.insert（建档命令）', () => {
     assert.equal(captured.stocked, undefined);
   });
 
+  it('期初库存为负：写库之前就拒（静默忽略会留下「审计 -5、库存 0」的脏账）', async () => {
+    const captured: Captured = {};
+    const service = new ProductInsertService(inventoryStub(captured));
+    await assert.rejects(
+      () => service.insert(txStub(captured), input({ initialQty: '-1' }), {}, operator()),
+      (e: unknown) => {
+        assert.equal((e as { bizCode?: string }).bizCode, ERR.VALIDATION.FAILED);
+        return true;
+      },
+    );
+    assert.equal(captured.created, undefined, '必须在加锁/写库之前拒绝');
+    assert.equal(captured.stocked, undefined);
+  });
+
   it('撞 dup_key 唯一索引：命令抛 NAME_DUPLICATED 并把 dupKey 带出去（事务已 aborted，命令内不许再查库）', async () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
@@ -173,11 +208,31 @@ describe('ProductInsertService.insert（建档命令）', () => {
         const err = e as { bizCode?: string; bizDetails?: { dupKey?: string } };
         assert.equal(err.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
         // 键要原样带出去：调用方在事务回滚后靠它查「已有的是哪条」
-        assert.equal(err.bizDetails?.dupKey, '农夫山泉550ml550ml');
+        assert.equal(err.bizDetails?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
         return true;
       },
     );
     assert.equal(captured.created, undefined);
+  });
+
+  it('Prisma 7 driver adapter 形态（meta 无 target）：仍按约束名分到 dup_key，不回落成通用 CODE_EXISTS', async () => {
+    const captured: Captured = {};
+    const service = new ProductInsertService(inventoryStub(captured));
+    await assert.rejects(
+      () =>
+        service.insert(
+          txStub(captured, { throwOnCreate: adapterUniqueError('products_dup_key_key') }),
+          input(),
+          {},
+          operator(),
+        ),
+      (e: unknown) => {
+        const err = e as { bizCode?: string; bizDetails?: { dupKey?: string } };
+        assert.equal(err.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
+        assert.equal(err.bizDetails?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
+        return true;
+      },
+    );
   });
 
   it('撞编码唯一索引：报 CODE_EXISTS（与 dup_key 分开，别把编码冲突说成重名）', async () => {

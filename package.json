@@ -22,6 +22,7 @@
     "probe:orderno": "pnpm --filter @butler/server probe:orderno",
     "probe:ratelimit": "pnpm --filter @butler/server probe:ratelimit",
     "probe:idempotency": "pnpm --filter @butler/server probe:idempotency",
+    "probe:idempotency-timeout": "pnpm --filter @butler/server probe:idempotency-timeout",
     "probe:inventory": "pnpm --filter @butler/server probe:inventory",
     "reconcile": "pnpm --filter @butler/server reconcile",
     "reconcile:emit": "pnpm --filter @butler/server reconcile:emit",

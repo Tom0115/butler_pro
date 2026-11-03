@@ -15,7 +15,7 @@ import { requestFingerprint } from './idempotency.fingerprint.js';
  * 2. 非 UUID 键 → 拒绝且不落库（原来任意字符串都能当键）
  * 3. scope 含 userId → 不同用户同键互不干扰（原来会跨用户回放响应）
  * 4. completed 回放原样 body，且 status 200
- * 5. **回放数据损坏 → 删坏行并放行本次请求**，绝不抛（原来抛出去就是 500）
+ * 5. **回放数据损坏 → 按「结果无法回放」拒绝（unreplayable），绝不重复执行、也绝不放行**
  * 6. pending → 返回"处理中"业务错（HTTP 200 + DATA_CONFLICT）
  */
 interface RawCall {
@@ -312,6 +312,37 @@ describe('IdempotencyGuard 判定逻辑', () => {
     };
     assert.equal(out.details?.idempotency, 'content-changed', '前端靠 details 而不是文案分支');
     assert.match(out.message, /内容不同|刷新/);
+  });
+
+  it('completed 但内容变了：回放信封里有商品时，details.previous 给出 id/编码/名称', async () => {
+    const payload = {
+      code: 'OK',
+      message: '',
+      data: { id: 42, code: 'P1042', name: '可乐 330ml', salePrice: '3.00' },
+    };
+    const { guard } = guardFor({
+      inserted: false,
+      existing: {
+        status: 'completed',
+        response: JSON.stringify(payload),
+        requestHash: requestFingerprint({ name: '雪碧', salePrice: '3.00' }),
+      },
+    });
+    const { ctx, res } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/product/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+      body: { name: '可乐', salePrice: '3.00' },
+    });
+    assert.equal(await guard.canActivate(ctx), false);
+    const out = res.body as {
+      message: string;
+      details?: { idempotency?: string; previous?: { id: number; code: string; name: string } };
+    };
+    assert.equal(out.details?.idempotency, 'content-changed');
+    assert.deepEqual(out.details?.previous, { id: 42, code: 'P1042', name: '可乐 330ml' });
+    assert.match(out.message, /P1042/, '文案要带上上一次的编码，用户才找得到那条记录');
   });
 
   it('completed 且内容一致 → 照常回放（键序不同也算同一份内容）', async () => {

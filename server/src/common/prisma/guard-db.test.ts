@@ -221,6 +221,67 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
     );
   });
 
+  it('P2002 的约束名：经典 driver 形态（meta.target 数组）交给 uniqueByField', async () => {
+    await assert.rejects(
+      guardDb(async () => {
+        throw new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: PRISMA_CODES.UNIQUE,
+          clientVersion: '0.0.0-test',
+          meta: { target: ['products_dup_key_key'] },
+        });
+      }, {
+        uniqueByField: (field) =>
+          field === 'products_dup_key_key'
+            ? { code: ERR.PRODUCT.NAME_DUPLICATED, message: '重名', details: { uniqueField: 'dup_key' } }
+            : undefined,
+        unique: { code: ERR.SYSTEM.ERROR, message: '兜底' },
+      }),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
+        assert.deepEqual(e.bizDetails, { uniqueField: 'dup_key' });
+        return true;
+      },
+    );
+  });
+
+  it('P2002 的约束名：Prisma 7 driver adapter 形态（meta 无 target，只有 constraint.index）同样识别', async () => {
+    // 真库实证形态（2026-11-03）：meta.target 不存在，约束名在 driverAdapterError.cause.constraint.index。
+    // 丢了这条路径，商品建档会把 dup_key 冲突回落成「编码或名称冲突」，前端拿不到「去编辑已有」的 id。
+    await assert.rejects(
+      guardDb(async () => {
+        throw new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: PRISMA_CODES.UNIQUE,
+          clientVersion: '0.0.0-test',
+          meta: {
+            driverAdapterError: {
+              name: 'DriverAdapterError',
+              cause: {
+                originalCode: '23505',
+                kind: 'UniqueConstraintViolation',
+                constraint: { index: 'products_dup_key_key' },
+                table: 'products',
+              },
+            },
+            modelName: 'Product',
+          },
+        });
+      }, {
+        uniqueByField: (field) =>
+          field === 'products_dup_key_key'
+            ? { code: ERR.PRODUCT.NAME_DUPLICATED, message: '重名', details: { uniqueField: 'dup_key' } }
+            : undefined,
+        unique: { code: ERR.SYSTEM.ERROR, message: '兜底' },
+      }),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
+        assert.deepEqual(e.bizDetails, { uniqueField: 'dup_key' });
+        return true;
+      },
+    );
+  });
+
   it('P2010 + 55P03（lock_timeout 到点）→ "操作繁忙"，且不被当成写冲突', async () => {
     await assert.rejects(
       guardDb(async () => {
