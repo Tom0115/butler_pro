@@ -1,11 +1,15 @@
 import { AUTO_CODE_PREFIX, codeIssue, ERR, isReservedAutoCode } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { logger } from '../../../common/logger/index.js';
 
 // 商品编码（5.4）：留空由服务端分配 P + 顺序号（P1001、P10000…，不补零——编码不参与排序）；手填任意字符组合，但 ^P\d+$ 是自动编码保留段（大小写不敏感，判定在契约层 AUTO_CODE_*）。
 
 // 计数器 scope：预留给未来的分段（如多店各一段），当前固定一个
 const COUNTER_SCOPE = 'product';
+
+// 取号/自愈要用到的两条最小能力：读库（判定「码是不是真被占了」）+ 执行（抬水位）
+type CodeDb = Pick<Prisma.TransactionClient, '$executeRaw' | '$queryRaw'>;
 
 // 自动码在 raw SQL 里的形态（PG POSIX 正则，不用 \d）：与契约 AUTO_CODE_RESERVED_PATTERN 同义，只多一条「序号 ≤18 位」——
 // 18 位是 bigint 的安全上界，超出的码不参与水位计算（宁可少算也不让 ::bigint 抛 22P02 把自愈变成 500）。
@@ -45,9 +49,7 @@ export async function nextAutoCode(
 // 迁移 baseline 重建，都会让 seq 落后于现存最大 P 码，此后每次自动建档都撞上别人的编码。修法是把水位抬到「现存最大序号」：
 // 单条 INSERT ... SELECT ... ON CONFLICT DO UPDATE，GREATEST 保证只增不退，正常路径（水位超前）不改任何值，幂等可重复调用。
 // 空表 / 无 P 码时落到起始值 1000，下一个号仍是 P1001（用 COALESCE 而不是 +1，避免自愈本身烧掉一个号）。
-export async function resyncAutoCodeCounter(
-  db: Pick<Prisma.TransactionClient, '$executeRaw'>,
-): Promise<void> {
+export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
   await db.$executeRaw`
     INSERT INTO "product_code_counters" ("scope", "seq")
     SELECT ${COUNTER_SCOPE}, COALESCE(MAX(substring("code" from 2)::bigint), 1000)
@@ -61,11 +63,38 @@ export async function resyncAutoCodeCounter(
 // 取号 + 写入的「一次性自愈」重试（唯一实现，手工建档与 Excel 导入共用）：自动号撞上已存在的码，只可能是水位落后（见上），
 // 此时报「编码已存在」既误导用户（系统发的号，用户无从改）也没有出路——把水位抬回后重取一次即可，第二次必然成功。
 // 四条限制：①只重试一次，第二次仍撞就原样抛出（不掩盖真实脏数据）；②只对系统分配的号（手填撞码是用户的事，重试只会白烧号）；
-// ③只在「确认撞的是编码唯一索引」时重试（details.uniqueField === 'code'，见 productUniqueGuard）：P2002 无 target 时会回落成 CODE_EXISTS，
-//    那种情形撞的可能是 dup_key，抬水位解决不了它，只会白烧一个号并把真因掩成「编码已存在」；
+// ③只在「确认撞的是编码唯一索引」时重试：P2002 拿不到 target 时会回落成 CODE_EXISTS 且不带 uniqueField，那种情形撞的可能是 dup_key，
+//    抬水位解决不了它，只会白烧一个号并把真因掩成「编码已存在」——所以不再靠错误码猜，而是回查一次库把「码是不是真被占了」定下来（2026-11-03 审查，
+//    见 isCodeTaken）；没有这一步时「拿不到 target」等于「该用户永久建不了档」：P+数字是保留段、手填被契约拒，用户没有任何出路；
 // ④首笔事务已回滚，重跑不产生重复写入，唯一代价是烧掉第一个号（取号在事务外，允许跳号）。
+
+// 「这个码真被占了吗」——确定性判定，不猜错误码：同一个码（大小写不敏感索引）确实在库里就是撞码；只在错误路径发生一次，正常写入零成本
+async function isCodeTaken(db: CodeDb, code: string): Promise<boolean> {
+  try {
+    const rows = await db.$queryRaw<Array<{ one: number }>>`
+      SELECT 1 AS one FROM "products" WHERE lower("code") = lower(${code}) LIMIT 1
+    `;
+    return rows.length > 0;
+  } catch (e) {
+    // 空 catch 会把「没判定」伪装成「判定为否」，线上出现「自动号一直建不上」时就看不出是回查本身挂了
+    logger.warn(
+      `自动编码撞码回查失败（code=${code}），按「非撞码」处理：${e instanceof Error ? e.message : String(e)}`,
+    );
+    return false;
+  }
+}
+
+// 撞的是不是「编码」这一条约束：确认过的直接采信；拿不到 target 的那种（uniqueField 缺省）回查一次库
+async function isAutoCodeConflict(db: CodeDb, code: string, e: unknown): Promise<boolean> {
+  if (!(e instanceof BizException) || e.bizCode !== ERR.PRODUCT.CODE_EXISTS) return false;
+  const field = (e.bizDetails as { uniqueField?: string } | undefined)?.uniqueField;
+  if (field === 'code') return true;
+  if (field != null) return false;
+  return isCodeTaken(db, code);
+}
+
 export async function writeWithAutoCode<T>(
-  db: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  db: CodeDb,
   args: { generated: boolean; take: () => Promise<string>; write: (code: string) => Promise<T> },
 ): Promise<{ code: string; result: T }> {
   for (let attempt = 0; ; attempt += 1) {
@@ -73,12 +102,7 @@ export async function writeWithAutoCode<T>(
     try {
       return { code, result: await args.write(code) };
     } catch (e) {
-      const drift =
-        attempt === 0 &&
-        args.generated &&
-        e instanceof BizException &&
-        e.bizCode === ERR.PRODUCT.CODE_EXISTS &&
-        (e.bizDetails as { uniqueField?: string } | undefined)?.uniqueField === 'code';
+      const drift = attempt === 0 && args.generated && (await isAutoCodeConflict(db, code, e));
       if (!drift) throw e;
       await resyncAutoCodeCounter(db);
     }

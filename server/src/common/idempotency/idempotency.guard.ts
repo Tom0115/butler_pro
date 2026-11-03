@@ -11,6 +11,7 @@ import { ERR } from '@butler/api-contracts';
 import { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
 import { IDEMPOTENCY_HEADER, IDEMPOTENT_KEY } from './idempotency.decorator.js';
+import { requestFingerprint } from './idempotency.fingerprint.js';
 import { pendingOccupancySql, reclaimStalePendingSql } from './idempotency.sql.js';
 
 // 幂等记录保留时长：只约束 completed 的**回放窗口**（pending 另有租约，见 idempotency.sql.ts 的 PENDING_LEASE_SECONDS）
@@ -30,7 +31,7 @@ const scopeOf = (req: Request) => {
   return `${route.slice(0, Math.max(room, 1))} ${who}`;
 };
 
-// 幂等键守卫：做成 Guard 而非 Interceptor——Guard 在业务执行之前运行，能在重复请求真正进入 service 前就拦下并回放首次响应（Interceptor 的 map 在业务之后，届时单已建、库存已扣，拦不住双写）；三态语义 = 无幂等头直接放行（端点声明了 @Idempotent 但客户端没传，退化为旧行为）、首次请求插入 pending 占位后放行（响应由 ResponseInterceptor 记回 response 字段）、重复请求时首次已 completed 则原样回放（HTTP 200 + 相同 body）、仍 pending 则返回 409 语义的业务错误（「请求处理中，请勿重复提交」，避免两个并发请求同时进业务）；并发安全靠 (scope, key) 主键 + INSERT ... ON CONFLICT DO NOTHING 原子占位，不是先查后插（后者并发双双查不到再双双插入）；已知限制：占位后进程崩溃/请求超时会停在 pending，直到租约（PENDING_LEASE_SECONDS，3 分钟）到期被同键重试回收——租约不可取消（超过 45s 超时上界的请求已被 Prisma 事务超时掐断，故窗口内几乎不可能有「还活着的原请求」），代价是租约内重试仍会被挡，收益是不把提交意图钉死 24h；失败路径必须释放占位：占位只是「处理中」的租约，业务失败（校验错/业务拒绝/MoneyError）必须删掉 pending 行，否则一次失败就把提交意图钉死 24h（实测退货超退确认「首提被拒 → 确认后同键重提」必然失败），由 ResponseInterceptor 的 catchError 调 releaseIdempotencySlot 完成；回放必须可失败降级：response 列被截断/手工改坏时 JSON.parse 抛错会冒成 500「系统繁忙」，解析失败即视为无有效回放——删掉坏行、放行本次请求
+// 幂等键守卫：做成 Guard 而非 Interceptor——Guard 在业务执行之前运行，能在重复请求真正进入 service 前就拦下并回放首次响应（Interceptor 的 map 在业务之后，届时单已建、库存已扣，拦不住双写）；三态语义 = 无幂等头直接放行（端点声明了 @Idempotent 但客户端没传，退化为旧行为）、首次请求插入 pending 占位后放行（响应由 ResponseInterceptor 记回 response 字段）、重复请求时首次已 completed 则原样回放（HTTP 200 + 相同 body）、仍 pending 则返回 409 语义的业务错误（「请求处理中，请勿重复提交」，避免两个并发请求同时进业务）；并发安全靠 (scope, key) 主键 + INSERT ... ON CONFLICT DO NOTHING 原子占位，不是先查后插（后者并发双双查不到再双双插入）；已知限制：占位后进程崩溃/请求超时会停在 pending，直到租约（PENDING_LEASE_SECONDS，3 分钟）到期被同键重试回收——租约不可取消（超过 45s 超时上界的请求已被 Prisma 事务超时掐断，故窗口内几乎不可能有「还活着的原请求」），代价是租约内重试仍会被挡，收益是不把提交意图钉死 24h；失败路径必须释放占位：占位只是「处理中」的租约，业务失败（校验错/业务拒绝/MoneyError）必须删掉 pending 行，否则一次失败就把提交意图钉死 24h（实测退货超退确认「首提被拒 → 确认后同键重提」必然失败），由 ResponseInterceptor 的 catchError 调 releaseIdempotencySlot 完成；回放必须可失败降级：response 列被截断/手工改坏时 JSON.parse 抛错会冒成 500「系统繁忙」，解析失败即视为无有效回放——删掉坏行、放行本次请求；键只回答「是不是同一次提交」，内容另算 request_hash（2026-11-03）：同键不同内容一律拒绝而不是回放（否则改了字段再提会显示旧结果），租约回收也只回收「内容未变」的占位（否则用户改完字段重提就是整笔重跑、多一条近似重复档案）
 @Injectable()
 export class IdempotencyGuard implements CanActivate {
   constructor(
@@ -60,15 +61,20 @@ export class IdempotencyGuard implements CanActivate {
     }
 
     const scope = scopeOf(req);
+    // 内容指纹（2026-11-03）：键只证明「同一次提交意图」，内容得另算——同一个键换了内容再提，回放旧响应就是「改了没生效」，
+    // 而租约到期后回收重跑会多建一条近似重复档案
+    const fingerprint = requestFingerprint(req.body);
 
     // 原子占位：命中冲突说明已有记录（不再插入，也不覆盖）
     const inserted = await this.prisma.$queryRaw<Array<{ key: string }>>(
-      pendingOccupancySql(key, scope),
+      pendingOccupancySql(key, scope, fingerprint),
     );
     if (inserted.length > 0) return this.own(req, scope, key);
 
-    // 已有占位：先看它是不是「死掉的处理中」——租约到期即可原子回收，否则同一提交意图会被自己的键挡到 24h（超时路径不释放占位，见类注释）
-    const reclaimed = await this.prisma.$executeRaw(reclaimStalePendingSql(key, scope));
+    // 已有占位：先看它是不是「死掉的处理中」——租约到期且内容未变即可原子回收，否则同一提交意图会被自己的键挡到 24h（超时路径不释放占位，见类注释）
+    const reclaimed = await this.prisma.$executeRaw(
+      reclaimStalePendingSql(key, scope, fingerprint),
+    );
     if (reclaimed > 0) {
       logger.warn(
         `幂等占位租约到期，已回收（上次请求多半超时或进程中断）：${scope} key=${key.slice(0, 8)}…`,
@@ -76,16 +82,27 @@ export class IdempotencyGuard implements CanActivate {
       return this.own(req, scope, key);
     }
 
-    // 已有记录：读状态与响应
+    // 已有记录：读状态、响应与内容指纹
     const existing = await this.prisma.idempotencyKey.findUnique({
       where: { scope_key: { scope, key } },
-      select: { status: true, response: true },
+      select: { status: true, response: true, requestHash: true },
     });
     if (!existing) {
       // 极端竞态：刚被清理掉，按首次处理（放行）
       return true;
     }
+    // 键相同而内容不同（requestHash 为 null 是加列前的历史行，无从比较，按旧行为放行）
+    const contentChanged = existing.requestHash != null && existing.requestHash !== fingerprint;
     if (existing.status === 'completed' && existing.response) {
+      if (contentChanged) {
+        this.reject(
+          res,
+          ERR.SYSTEM.DATA_CONFLICT,
+          '该幂等键已用于另一次内容不同的提交，请刷新页面后重试',
+          { idempotency: 'content-changed' },
+        );
+        return false;
+      }
       logger.info(`幂等键重放：${scope} key=${key.slice(0, 8)}…`);
       // 解析失败不能冒到过滤器变 500（见类注释）：删坏行 + 放行本次请求
       let replay: unknown;
@@ -105,11 +122,15 @@ export class IdempotencyGuard implements CanActivate {
       res.status(HttpStatus.OK).json(replay);
       return false;
     }
-    // pending：首次仍在处理中；返回 409 语义的业务错误（HTTP 200 + 业务码），文案要明确「这是重复提交」而不是「数据冲突」——后者会让用户以为撞了重名
+    // pending：首次仍在处理中；返回 409 语义的业务错误（HTTP 200 + 业务码），文案要明确「这是重复提交」而不是「数据冲突」——后者会让用户以为撞了重名。
+    // 内容变过时不能只说「处理中」：那条很可能已经提交成功（超时/进程中断都会留下 pending），得让用户先去看结果
     this.reject(
       res,
       ERR.SYSTEM.DATA_CONFLICT,
-      '该请求正在处理中，请勿重复提交；完成后再刷新查看结果',
+      contentChanged
+        ? '上一次提交可能已成功（本次内容与上次不同），请先在列表核对后再提交'
+        : '该请求正在处理中，请勿重复提交；完成后再刷新查看结果',
+      { idempotency: contentChanged ? 'content-changed' : 'in-flight' },
     );
     return false;
   }
@@ -126,8 +147,12 @@ export class IdempotencyGuard implements CanActivate {
     return true;
   }
 
-  private reject(res: Response, code: string, message: string): void {
-    res.status(HttpStatus.OK).json({ code, message, data: null });
+  // details.idempotency 是给客户端的机器可读标记（'in-flight' 首次仍在处理中 / 'content-changed' 同键换过内容）：
+  // 文案是给人看的，前端不该靠字符串匹配决定「要不要跳列表核对」——文案改一次前端就静默失效
+  private reject(res: Response, code: string, message: string, details?: unknown): void {
+    res
+      .status(HttpStatus.OK)
+      .json({ code, message, data: null, ...(details === undefined ? {} : { details }) });
   }
 }
 

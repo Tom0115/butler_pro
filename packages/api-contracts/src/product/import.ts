@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
-import { moneySchema } from '../core/money.js';
+import { moneySchema, quantitySchema } from '../core/money.js';
 import { importColumn, requiredTextField } from '../core/text-field.js';
 
 // 商品 Excel 批量导入契约（REQUIREMENTS 3.1，M2 附带）：模板行为人工可读的名称而非 id；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点（本域无查询/保存段）
@@ -23,7 +23,11 @@ export const ProductImportRowSchema = z.object({
   /** 档案进货价（人工维护的参考价） */
   purchasePrice: moneySchema('进货价须为数字').optional(),
   salePrice: moneySchema('销售价不能为空且须为数字'),
-  initialQty: moneySchema('期初库存须为数字').optional(),
+  // 数量域 + 显式拒负（2026-11-03）：此前用金额工厂，与表单的 quantitySchema 是两份口径（同样一条数据在导入能过、表单被拒）；
+  // quantitySchema 带符号，负期初会被服务层当「没库存」静默跳过，不如入口就拒——与 ProductSaveBaseSchema.initialQty 逐字同口径
+  initialQty: quantitySchema('期初库存须为数字')
+    .refine((v) => !v.startsWith('-'), '期初库存不能为负')
+    .optional(),
   minStock: moneySchema('库存下限须为数字').optional(),
   maxStock: moneySchema('库存上限须为数字').optional(),
 });

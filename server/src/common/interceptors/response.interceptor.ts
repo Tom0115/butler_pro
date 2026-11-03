@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable, StreamableFile } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { tap, map, catchError, from, mergeMap, throwError } from 'rxjs';
+import { map, catchError, from, mergeMap, throwError, concatMap } from 'rxjs';
 import type { Request } from 'express';
 import { ERR } from '@butler/api-contracts';
 import { PrismaService } from '../../modules/prisma/prisma.service.js';
@@ -9,7 +9,7 @@ import { logger } from '../logger/index.js';
 import { releaseIdempotencySlot } from '../idempotency/idempotency.guard.js';
 import { RAW_RESPONSE_KEY } from './raw-response.decorator.js';
 
-// 成功响应包 {code:'OK',message:'',data} 并收口 200；幂等收尾：成功回填 completed，失败/二进制流删 pending（否则一次失败把键钉死 24h）
+// 成功响应包 {code:'OK',message:'',data} 并收口 200；幂等收尾：成功回填 completed（响应写出前 await），失败/二进制流删 pending（否则一次失败把键钉死 24h）
 @Injectable()
 export class ResponseInterceptor implements NestInterceptor {
   constructor(
@@ -37,23 +37,17 @@ export class ResponseInterceptor implements NestInterceptor {
       map((data) =>
         data instanceof StreamableFile ? data : { code: ERR.OK, message: '', data },
       ),
-      tap((payload) => {
-        if (!idem) return;
+      // 幂等收尾：回填 completed 必须在响应写出之前完成（2026-11-03 审查），所以是串行的 concatMap 而不是 fire-and-forget 的 tap——
+      // 此前 tap 里 void 掉那次 UPDATE，HTTP 响应先飞出去、行还停在 pending：客户端此刻重试会被自己的键挡成「正在处理中」；
+      // 更糟的是响应已发出、进程随即被杀，这行就永远停在 pending，直到租约到期被回收重跑（多了建一条档案的机会）
+      concatMap(async (payload) => {
+        if (!idem) return payload;
         if (payload instanceof StreamableFile) {
-          void releaseIdempotencySlot(this.prisma, idem.scope, idem.key);
-          return;
+          await releaseIdempotencySlot(this.prisma, idem.scope, idem.key);
+          return payload;
         }
-        // 只在首次请求（Guard 占了 pending 位）时回填
-        void this.prisma.idempotencyKey
-          .update({
-            where: { scope_key: { scope: idem.scope, key: idem.key } },
-            data: { status: 'completed', response: JSON.stringify(payload) },
-          })
-          .catch((e) =>
-            logger.warn(
-              `幂等响应回填失败（scope=${idem.scope}）：${e instanceof Error ? e.message : String(e)}`,
-            ),
-          );
+        await this.markCompleted(idem, payload);
+        return payload;
       }),
       // 失败路径：先释放占位，再把原异常交回全局异常过滤器（响应协议不变）
       catchError((err) => {
@@ -63,5 +57,23 @@ export class ResponseInterceptor implements NestInterceptor {
         );
       }),
     );
+  }
+
+  // 只在首次请求（Guard 占了 pending 位）时回填；写失败只记 warn——不能因为「记不上回放数据」把已成功的业务报成失败。
+  // 代价是这种情形下行仍停在 pending，租约到期后同内容重试会整笔重跑（窗口已压到提交与回填之间的毫秒级）
+  private async markCompleted(
+    idem: { scope: string; key: string },
+    payload: unknown,
+  ): Promise<void> {
+    try {
+      await this.prisma.idempotencyKey.update({
+        where: { scope_key: { scope: idem.scope, key: idem.key } },
+        data: { status: 'completed', response: JSON.stringify(payload) },
+      });
+    } catch (e) {
+      logger.warn(
+        `幂等响应回填失败（scope=${idem.scope}）：${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 }

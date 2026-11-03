@@ -564,11 +564,19 @@
 
 ## 后端与工程
 
+### 156 幂等键只回答「是不是同一次提交」，不回答「内容是不是同一份」→ 同键改内容被静默回放、租约回收后整笔重跑（2026-11-03 商品建档链路复查后修复）
+
+- 症状（两种方向，都很难看出来）：①用户改完表单再点保存，界面回到上一次的旧结果，库里一条都没变，日志全绿没人报错；②一次超时之后用户改了字段重试，同一条商品被建了两遍（名称/规格只差一个字符），而第一次那条还是「看不见的」，因为它的响应根本没回到前端
+- 根因：`(scope, key)` 只证明「同一个按钮/同一次提交」，请求体从头到尾没参与判定 —— 占位、回收、回放三条路径全都不看内容。于是：completed 命中就无条件回放旧响应（改了内容也回放）；155 的租约回收只要「够老」就放行，一条**已经提交成功、只是响应没写回**的 pending 会被当成「僵尸」抢走所有权，整笔业务再执行一遍，唯一索引只挡得住「内容逐字相同」的那一半
+- 处置（2026-11-03）：`idempotency_keys` 加 `request_hash VARCHAR(64)`；`idempotency.fingerprint.ts` 的 `requestFingerprint(body)` = 对象键排序 + 去 undefined + 非有限数归 null 后取 sha256（全仓一份实现，探针直接复用，不抄第二份归一化）；占位写入指纹；回收改成 `AND (request_hash IS NULL OR request_hash = $3)`；completed 撞到指纹不同 → 拒绝并回放**不了**，返回 `details.idempotency = 'content-changed'` 让前端弹「上一次提交可能已经成功，请先在列表核对」；pending 且内容已变 → 文案换成「请先核对结果」，不再是「请勿重复提交」；`request_hash IS NULL` 的历史行按旧行为放行（无需停机回填）；completed 回填从 `tap` 改 `concatMap` await（响应写出前落地，把「已提交但仍是 pending」的窗口压到毫秒级）
+- 判据：`pnpm --filter @butler/server probe:idempotency`（同键换内容回收 0 行、历史行照旧回收 1 行、内容一致的过期 pending 回收 1 行）+ `idempotency.guard.test.ts` 的「写指纹 / 内容变了不回放 / 内容一致照常回放 / pending 提示核对」四例
+- 教训：① 幂等键回答「同一次提交」，内容指纹回答「同一份内容」，两个正交维度少存一个就必然有一个方向出错——凡是「回放」语义的缓存（幂等、HTTP 缓存、任务去重）都要问一句：键是谁给的，内容谁保证；② 指纹必须归一化后哈希（键序、undefined、NaN 都会让同一份内容算出两个值），且只能有一处实现；③ 回收条件要同时约束「时间」和「内容」，只按时间回收等于允许把已成功的提交再执行一遍；④ 往热表加可空列 + NULL 走旧行为，是不用停机回填就能上线的升级姿势
+
 ### 155 幂等占位只在「业务失败」时释放，而请求超时走的是 unsubscribe → 一次超时把提交意图钉死 24h（2026-11-03 商品建档链路复查后修复）
 
 - 症状：某个建档/开单请求转圈到 45s 超时，用户重试时永远返回「该请求正在处理中，请勿重复提交」——改表单、刷新、换浏览器、隔一小时都不行，只有换一张单据重开才恢复；而库里其实可能已经有第一条数据了（用户以为没成功，于是反复试）
 - 根因：pending 占位的释放只挂在 ResponseInterceptor 的 `catchError` 上（业务抛错才删行），但 45s 超时是**外层** TimeoutInterceptor 的 `timeout()` 干的：超时那一刻它 unsubscribe 内层流，**内层的 catchError 根本不会被调用**，占位留在库里没人删。而 `idempotency_keys` 只按 `created_at < now() - 24h` 清理、pending 不区分年龄 → 同一 `(scope, key)` 在 24h 内恒被判成「正在处理中」。更隐蔽的一层：`timeout()` 只停止等待、**不取消已发出的 SQL**，第一条请求往往照样提交成功
-- 处置（2026-11-03）：pending 从「墓碑」改成**租约**——`PENDING_LEASE_SECONDS = REQUEST_TIMEOUT_MS * 4 / 1000`（=180s）；canActivate 撞到已有 pending 时再发一条原子回收 `UPDATE idempotency_keys SET status='pending', response=NULL, created_at=now() WHERE scope/key AND status='pending' AND created_at < now() - make_interval(secs => $1)`，**只有 `$executeRaw` 返回 >0 的那一路拿到所有权**，其余仍按 pending 拒绝；completed 的 24h 回放窗口不变。两条 SQL 收在 `idempotency.sql.ts`，守卫与真库探针共用
+- 处置（2026-11-03）：pending 从「墓碑」改成**租约**——`PENDING_LEASE_SECONDS = REQUEST_TIMEOUT_MS * 4 / 1000`（=180s）；canActivate 撞到已有 pending 时再发一条原子回收 `UPDATE idempotency_keys SET status='pending', response=NULL, created_at=now(), request_hash=$3 WHERE scope/key AND status='pending' AND created_at < now() - make_interval(secs => $1) AND (request_hash IS NULL OR request_hash = $3)`（内容指纹那一半见 156），**只有 `$executeRaw` 返回 >0 的那一路拿到所有权**，其余仍按 pending 拒绝；completed 的 24h 回放窗口不变。两条 SQL 收在 `idempotency.sql.ts`，守卫与真库探针共用
 - 判据：`pnpm --filter @butler/server probe:idempotency`（stale pending 被回收、未到租约不许抢、10 并发回收只有 1 个赢家）+ `idempotency.guard.test.ts` 的回收/拒绝两例
 - 教训：① 「失败才释放」这类补偿只能覆盖它真正观测得到的失败——**取消语义不算失败**，凡靠 `catchError` 收尾的占位、锁、临时态都要另设自愈租约；② 租约长度必须大于「请求上界 + 事务上界」，否则慢请求还在写、新请求已经拿到所有权 = 双写，这个数只能从超时常量派生、不能拍脑袋；③ 回收必须是条件 UPDATE（`status='pending' AND created_at < ...`），先查再改会让并发重试一起拿到所有权
 

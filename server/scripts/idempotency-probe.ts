@@ -24,6 +24,7 @@ import {
   pendingOccupancySql,
   reclaimStalePendingSql,
 } from '../src/common/idempotency/idempotency.sql.js';
+import { requestFingerprint } from '../src/common/idempotency/idempotency.fingerprint.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -46,6 +47,9 @@ function check(label: string, ok: boolean, detail = '') {
 
 const KEY = '__probe:idem__';
 const SCOPE = 'POST /api/sale/create';
+// 内容指纹直接用守卫那一份实现（不在探针里抄第二份归一化）：同一份内容 = 同一个指纹，改过字段 = 另一个
+const HASH_A = requestFingerprint({ name: '可乐', salePrice: '3.00' });
+const HASH_B = requestFingerprint({ name: '雪碧', salePrice: '3.00' });
 
 async function main() {
   const connectionString = resolveConnectionString();
@@ -62,7 +66,7 @@ async function main() {
     // 直接用守卫的占位语句（唯一实现），避免探针里再抄一份列名
     const results = await Promise.all(
       clients.map((c) =>
-        c.$queryRaw<Array<{ key: string }>>(pendingOccupancySql(KEY, SCOPE)),
+        c.$queryRaw<Array<{ key: string }>>(pendingOccupancySql(KEY, SCOPE, HASH_A)),
       ),
     );
     const winners = results.filter((r) => r.length > 0).length;
@@ -93,7 +97,7 @@ async function main() {
 
     // ---- 3) 不同 scope 的同 key 互不干扰 ----
     const other = await clients[1].$queryRaw<Array<{ key: string }>>(
-      pendingOccupancySql(KEY, 'POST /api/purchase/create'),
+      pendingOccupancySql(KEY, 'POST /api/purchase/create', HASH_A),
     );
     check(
       '不同 scope 的同 key 可独立占位（端点间不串扰）',
@@ -107,18 +111,54 @@ async function main() {
     // 会被自己的键挡到 24h（前端 submitIntent 只在 onSuccess 重置）
     const STALE_KEY = '__probe:idem:stale__';
     const LIVE_KEY = '__probe:idem:live__';
+    const CHANGED_KEY = '__probe:idem:changed__';
+    const LEGACY_KEY = '__probe:idem:legacy__';
     const staleSeconds = PENDING_LEASE_SECONDS + 60;
     await db.$executeRaw`
-      INSERT INTO idempotency_keys (key, scope, status, created_at)
-      VALUES (${STALE_KEY}, ${SCOPE}, 'pending', now() - make_interval(secs => ${staleSeconds}))`;
+      INSERT INTO idempotency_keys (key, scope, request_hash, status, created_at)
+      VALUES (${STALE_KEY}, ${SCOPE}, ${HASH_A}, 'pending', now() - make_interval(secs => ${staleSeconds}))`;
     await db.$executeRaw`
-      INSERT INTO idempotency_keys (key, scope, status, created_at)
-      VALUES (${LIVE_KEY}, ${SCOPE}, 'pending', now())`;
+      INSERT INTO idempotency_keys (key, scope, request_hash, status, created_at)
+      VALUES (${LIVE_KEY}, ${SCOPE}, ${HASH_A}, 'pending', now())`;
+    // 同一个键、内容变过：租约到了也不许回收（回收 = 整笔重跑，会多建一条近似重复档案）
+    await db.$executeRaw`
+      INSERT INTO idempotency_keys (key, scope, request_hash, status, created_at)
+      VALUES (${CHANGED_KEY}, ${SCOPE}, ${HASH_A}, 'pending', now() - make_interval(secs => ${staleSeconds}))`;
+    // 加列之前留下的行（无指纹）：无从追溯，按旧行为放行，否则升级当天会有一批键卡到 24h
+    await db.$executeRaw`
+      INSERT INTO idempotency_keys (key, scope, request_hash, status, created_at)
+      VALUES (${LEGACY_KEY}, ${SCOPE}, NULL, 'pending', now() - make_interval(secs => ${staleSeconds}))`;
 
-    const staleReclaim = await clients[1].$executeRaw(reclaimStalePendingSql(STALE_KEY, SCOPE));
-    check('超过租约的 pending 可被同键重试回收', staleReclaim === 1, `实际回收 ${staleReclaim} 行`);
+    const staleReclaim = await clients[1].$executeRaw(
+      reclaimStalePendingSql(STALE_KEY, SCOPE, HASH_A),
+    );
+    check(
+      '超过租约 + 内容一致 的 pending 可被同键重试回收',
+      staleReclaim === 1,
+      `实际回收 ${staleReclaim} 行`,
+    );
 
-    const liveReclaim = await clients[2].$executeRaw(reclaimStalePendingSql(LIVE_KEY, SCOPE));
+    const changedReclaim = await clients[1].$executeRaw(
+      reclaimStalePendingSql(CHANGED_KEY, SCOPE, HASH_B),
+    );
+    check(
+      '内容变过的过期 pending 不得被回收（否则整笔重跑 = 多建一条）',
+      changedReclaim === 0,
+      `实际回收 ${changedReclaim} 行`,
+    );
+
+    const legacyReclaim = await clients[1].$executeRaw(
+      reclaimStalePendingSql(LEGACY_KEY, SCOPE, HASH_B),
+    );
+    check(
+      '历史行（无指纹）仍按旧行为回收（不让升级当天把键卡到 24h）',
+      legacyReclaim === 1,
+      `实际回收 ${legacyReclaim} 行`,
+    );
+
+    const liveReclaim = await clients[2].$executeRaw(
+      reclaimStalePendingSql(LIVE_KEY, SCOPE, HASH_A),
+    );
     check(
       '未到租约的 pending 不得被回收（还活着的请求不能被抢）',
       liveReclaim === 0,
@@ -130,7 +170,7 @@ async function main() {
       UPDATE idempotency_keys SET created_at = now() - make_interval(secs => ${staleSeconds})
       WHERE key = ${STALE_KEY}`;
     const race = await Promise.all(
-      clients.map((c) => c.$executeRaw(reclaimStalePendingSql(STALE_KEY, SCOPE))),
+      clients.map((c) => c.$executeRaw(reclaimStalePendingSql(STALE_KEY, SCOPE, HASH_A))),
     );
     const claimants = race.filter((n) => n > 0).length;
     check('并发回收：10 个连接同时抢同一僵尸占位，只有 1 个成功', claimants === 1, `实际 ${claimants} 个成功`);
@@ -144,7 +184,7 @@ async function main() {
     check('过期记录可被清理（表不会无限增长）', removed >= 1, `清理 ${removed} 行`);
 
     console.log(
-      'probe:idempotency PASS — 并发原子占位 / 响应回放 / scope 隔离 / 租约回收 / 过期清理 全部成立',
+      'probe:idempotency PASS — 并发原子占位 / 响应回放 / scope 隔离 / 内容指纹（同键换内容不得回收或回放） / 租约回收 / 过期清理 全部成立',
     );
   } finally {
     await db.$executeRaw`DELETE FROM idempotency_keys WHERE key LIKE '__probe:%'`;

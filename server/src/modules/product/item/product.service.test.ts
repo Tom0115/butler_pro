@@ -122,7 +122,8 @@ describe('ProductService.create · 审计日志', () => {
     const detail = detailOf(captured);
     assert.deepEqual(detail.after, productAuditSnapshot(row));
     assert.equal(detail.codeAutoAssigned, undefined);
-    assert.equal(detail.initialQty, '3');
+    // 审计记落库口径（2026-11-03）：期初库存写进 INIT 流水是 '3.00'，审计再记原始串 '3' 就变成两种写法
+    assert.equal(detail.initialQty, '3.00');
     assert.equal(captured.inserts[0]?.generated, false);
     // 手填编码不取号，事务外的单位预检就该一次都不发生（事务内 lockProductUnit 仍会拦已停用单位）
     assert.equal(captured.unitQueries, 0);

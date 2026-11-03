@@ -98,7 +98,13 @@ export async function dupConflictError(
     },
   });
   if (!conflict) {
-    return new BizException(ERR.PRODUCT.NAME_DUPLICATED, '已存在同名同规格的商品，请改规格或品牌以区分');
+    // 撞键那一刻它还在、回滚后已被别人删掉（并发删除）：给不出是哪一条，但 uniqueField 必须照带——
+    // 调用方靠它区分「撞的是 dup_key」还是「撞的是编码」，缺了这个字段只能一律按通用冲突处理（前端跳不过去、自愈逻辑也判不了因）
+    return new BizException(
+      ERR.PRODUCT.NAME_DUPLICATED,
+      '已存在同名同规格的商品，但那条记录刚被删除，请刷新后重试',
+      { uniqueField: 'dup_key' },
+    );
   }
   const parts = [conflict.name, conflict.spec, conflict.brand?.name].filter(
     (p): p is string => typeof p === 'string' && p.length > 0,
@@ -117,6 +123,8 @@ export async function dupConflictError(
       spec: conflict.spec,
       brandName: conflict.brand?.name ?? null,
       status: conflict.status,
+      // 与 productUniqueGuard 的 details 同形（2026-11-03）：这条错误也是「撞了 dup_key」，缺字段会让按 uniqueField 分档的调用方把它当未知冲突
+      uniqueField: 'dup_key',
     },
   );
 }

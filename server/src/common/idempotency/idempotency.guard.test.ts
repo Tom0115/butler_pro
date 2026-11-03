@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IdempotencyGuard } from './idempotency.guard.js';
+import { requestFingerprint } from './idempotency.fingerprint.js';
 
 /**
  * 幂等守卫的行为单测（2026-10-27 审计补口）。
@@ -33,7 +34,7 @@ function asSql(arg: unknown): { text: string; values: unknown[] } {
 }
 
 function fakePrisma(opts: {
-  existing?: { status: string; response: string | null } | null;
+  existing?: { status: string; response: string | null; requestHash?: string | null } | null;
   inserted?: boolean;
   reclaimed?: number;
 } = {}) {
@@ -259,5 +260,95 @@ describe('IdempotencyGuard 判定逻辑', () => {
     assert.equal(await guard.canActivate(ctx), false);
     const body = res.body as { message: string };
     assert.match(body.message, /正在处理|请勿重复/);
+  });
+
+  // ---- 内容指纹（2026-11-03 审查）：键只证明「同一次提交意图」，内容得另算 ----
+  // 背景：completed 行只按 (scope,key) 回放，改了字段再提会显示上一次的结果（「改了没生效」）；
+  // 租约回收也只按 (scope,key) 放行，内容变过的重提会整笔重跑、多出一条近似重复档案
+
+  it('占位写入请求体指纹（sha256），供回收/回放判定内容是否变过', async () => {
+    const { guard, rawCalls } = guardFor({ inserted: true });
+    const { ctx } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/product/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+      body: { name: '可乐', salePrice: '3.00' },
+    });
+    assert.equal(await guard.canActivate(ctx), true);
+    const hash = rawCalls[0]!.params[2] as string;
+    assert.match(hash, /^[0-9a-f]{64}$/, `占位必须写入 sha256 指纹，实际 ${hash}`);
+  });
+
+  it('completed 但内容变了 → 拒绝而不是回放旧响应（「改了没生效」的根因）', async () => {
+    const payload = { code: 'OK', message: '', data: { id: '123' } };
+    const { guard } = guardFor({
+      inserted: false,
+      existing: {
+        status: 'completed',
+        response: JSON.stringify(payload),
+        requestHash: requestFingerprint({ name: '雪碧', salePrice: '3.00' }),
+      },
+    });
+    const { ctx, res } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/product/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+      body: { name: '可乐', salePrice: '3.00' },
+    });
+    assert.equal(await guard.canActivate(ctx), false);
+    assert.notDeepEqual(res.body, payload, '改过的内容绝不能拿到上一次的响应');
+    const out = res.body as {
+      code: string;
+      message: string;
+      details?: { idempotency?: string };
+    };
+    assert.equal(out.details?.idempotency, 'content-changed', '前端靠 details 而不是文案分支');
+    assert.match(out.message, /内容不同|刷新/);
+  });
+
+  it('completed 且内容一致 → 照常回放（键序不同也算同一份内容）', async () => {
+    const payload = { code: 'OK', message: '', data: { id: '123' } };
+    const { guard } = guardFor({
+      inserted: false,
+      existing: {
+        status: 'completed',
+        response: JSON.stringify(payload),
+        requestHash: requestFingerprint({ salePrice: '3.00', name: '可乐' }),
+      },
+    });
+    const { ctx, res } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/product/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+      body: { name: '可乐', salePrice: '3.00' },
+    });
+    assert.equal(await guard.canActivate(ctx), false);
+    assert.deepEqual(res.body, payload);
+  });
+
+  it('pending 且内容已变 → 提示先核对结果（不能只说「处理中」）', async () => {
+    const { guard } = guardFor({
+      inserted: false,
+      reclaimed: 0,
+      existing: {
+        status: 'pending',
+        response: null,
+        requestHash: requestFingerprint({ name: '旧名字' }),
+      },
+    });
+    const { ctx, res } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/product/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+      body: { name: '新名字' },
+    });
+    assert.equal(await guard.canActivate(ctx), false);
+    const out = res.body as { message: string; details?: { idempotency?: string } };
+    assert.equal(out.details?.idempotency, 'content-changed');
+    assert.match(out.message, /核对/);
   });
 });

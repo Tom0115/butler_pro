@@ -82,6 +82,9 @@ model IdempotencyKey {
   scope     String   @db.VarChar(100)
   /// 首次执行的响应体（JSON 文本）：重复请求原样回放，保证客户端看到同一结果
   response  String?  @db.Text
+  /// 请求体指纹（归一化 JSON 的 sha256）：同一个键只允许承载同一份内容——键相同而内容不同时拒绝，不能静默回放旧响应；
+  /// NULL = 加列之前留下的行（历史行无从追溯，回收时按旧行为放行）
+  requestHash String? @map("request_hash") @db.VarChar(64)
   /// pending 执行中 / completed 已完成（执行中收到重复请求 → 409 冲突，避免双写）
   status    String   @default("pending") @db.VarChar(20)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

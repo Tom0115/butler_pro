@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
-import { dec, moneyText } from '../../../common/utils/money.js';
+import { dec, moneyText, qtyText } from '../../../common/utils/money.js';
 import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
 import {
   PRODUCT_FK_GUARD,
@@ -61,7 +61,9 @@ export class ProductService {
       targetId: row.id,
       targetDesc: `商品 ${row.name}（${row.code}）`,
       detail: {
-        ...(dto.initialQty != null ? { initialQty: dto.initialQty } : {}),
+        // 记落库口径的期初（2026-11-03 审查）：此前记原始入参串（"5"），而 INIT 流水与详情 DTO 都是 "5.00"，
+        // 同一事实在审计和流水里两种写法，追溯时要人脑换算——审计取与写库同一个收口函数
+        ...(dto.initialQty != null ? { initialQty: qtyText(dto.initialQty) } : {}),
         // 自动分配的编码必须进审计：前缀 P 只证明「当前是占位号」，用户改成手填码后就看不出当初是系统给的，这条日志是「创建时系统分配」的唯一痕迹
         ...(assignCode ? { codeAutoAssigned: true } : {}),
         // 落库快照与编辑日志同形（2026-11-03）：此前只记 initialQty/codeAutoAssigned，「创建时进货价/规格/别名填的是什么」事后完全无痕，与编辑侧能逐字段比对的口径不对称

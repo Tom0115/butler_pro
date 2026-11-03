@@ -39,6 +39,12 @@ type DuplicateConflict = {
   };
 };
 
+// 幂等守卫挡下的重复提交：details.idempotency 指出是哪一种（服务端 idempotency.guard 下发，机器可读，不靠文案匹配）
+type IdempotencyConflict = {
+  code?: string;
+  details?: { idempotency?: 'in-flight' | 'content-changed' };
+};
+
 const emptyForm = (): ProductFormValues => ({
   code: '',
   name: '',
@@ -328,6 +334,23 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       // 唯一键冲突：弹「去编辑已有商品」引导（其余错误已由拦截器 toast）
       if (e?.code === ERR.PRODUCT.NAME_DUPLICATED) {
         showDupConflict(e);
+        return;
+      }
+      // 幂等守卫挡下的重提（2026-11-03 审查）：上一次同键请求可能已经提交成功——超时/进程中断会让占位停在 pending，
+      // 服务端此时既不能回放（没存响应）也不能重跑（会多建一条）。原地再点保存只会得到「正在处理中」或「内容与上次不同」，
+      // 所以引导去看结果：键不换（真没建成时重提仍安全、服务端据内容指纹决定放行还是拒绝），也不自动重发
+      const idem = (err as IdempotencyConflict)?.details?.idempotency;
+      if (e?.code === ERR.SYSTEM.DATA_CONFLICT && idem != null) {
+        dialog.warning({
+          title: '上一次提交可能已经成功',
+          content:
+            '系统没拿到上一次请求的结果，但这条商品可能已经建好了。请先到商品列表按名称核对；确认列表里没有，再回来点保存。',
+          positiveText: '去商品列表',
+          negativeText: '留在此页',
+          onPositiveClick: () => {
+            void router.push('/product/list');
+          },
+        });
       }
       return;
     }

@@ -291,6 +291,8 @@ describe('dupConflictError（事务外补「已有的是哪条」）', () => {
       spec: '550ml',
       brandName: '农夫',
       status: PRODUCT_STATUS.ENABLED,
+      // 与 productUniqueGuard 的 details 同形（2026-11-03）：这条也是「撞了 dup_key」，缺了它按 uniqueField 分档的调用方会当未知冲突
+      uniqueField: 'dup_key',
     });
   });
 
