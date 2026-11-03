@@ -141,9 +141,12 @@ async function main(): Promise<void> {
         take: () => nextAutoCode(admin),
         write: async (issued) => {
           attempts += 1;
-          // 忠实模拟真实撞键：库内已有这个码就抛 CODE_EXISTS（真库上就是 23505 → guardDb 的翻译结果）
+          // 忠实模拟真实撞键：库内已有这个码就抛 CODE_EXISTS。真库上是 23505 → guardDb 按约束翻成 CODE_EXISTS 并打上 uniqueField 标签，
+          // 自动号自愈只认这个标签（不带标签=认不出约束，不重试也不抬水位）
           if (await codeExists(admin, issued)) {
-            throw new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${issued}"已存在`);
+            throw new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${issued}"已存在`, {
+              uniqueField: 'code',
+            });
           }
           return issued;
         },

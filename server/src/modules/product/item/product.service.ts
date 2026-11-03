@@ -14,13 +14,13 @@ import {
   lockProductBrand,
   lockProductUnit,
   productUniqueGuard,
-  type InsertProductResult,
 } from './product-insert.service.js';
 import { disabledMessage } from '../master-data/master-data-name.js';
 import { productAuditSnapshot } from './product-audit.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { nextAutoCode, writeWithAutoCode } from './product-code.js';
-import { ProductQueryService } from './product-query.service.js';
+import { toProductDto, type ProductDetailRow } from './product-dto.js';
+import { loadProductDetailRow } from './product-detail-row.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
@@ -32,21 +32,22 @@ export class ProductService {
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryService,
     private readonly opLog: OperationLogService,
-    private readonly query: ProductQueryService,
     private readonly inserter: ProductInsertService,
   ) {}
 
   // ---------------- 建档 ----------------
 
   async create(dto: ProductCreateDto, operator: JwtUserPayload, ip: string): Promise<ProductDto> {
-    // 单位先行校验：它多判「已停用」，FK 只能兜「不存在」；分类/品牌的存在性不预检（FK + guardDb 按约束名报字段，2026-11-02）
-    // 事务内还会 FOR SHARE 锁读一次（并发停用的窗口关不掉预检），预检的意义只剩「别为一个明显无效的单位烧掉一个自动号」
-    await this.assertUnitExists(dto.unitId);
-
     // 编码留空即自动（5.4）：计数器原子取号产出 P+顺序号，取号在业务事务之外（否则锁持有到 commit、并发建档串行化），代价是允许跳号。
     // 唯一的重试场景是「计数器水位落后于已有 P 码」（2026-11-03，见 product-code.writeWithAutoCode）：自动号撞码时把水位抬回后重取一次；
     // 不重试的话会永久撞同一条数据——P+数字是保留段、手填被契约拒，用户既改不了号也没有别的出路。
     const assignCode = dto.code == null;
+
+    // 单位先行校验：它多判「已停用」，FK 只能兜「不存在」；分类/品牌的存在性不预检（FK + guardDb 按约束名报字段，2026-11-02）。
+    // 只在要取自动号时做（2026-11-03）：预检的全部意义是「别为一个明显无效的单位烧掉一个自动号」，手填编码本来就不取号，那次往返纯属白付；
+    // 手填路径也不会漏拦——事务内 lockProductUnit 仍 FOR SHARE 锁读并报同一份文案
+    if (assignCode) await this.assertUnitExists(dto.unitId);
+
     const { result: row } = await writeWithAutoCode(this.prisma, {
       generated: assignCode,
       take: () => (assignCode ? nextAutoCode(this.prisma) : Promise.resolve(dto.code!)),
@@ -68,7 +69,7 @@ export class ProductService {
       },
       ip,
     });
-    return this.query.detail(Number(row.id));
+    return toProductDto(row);
   }
 
   // 单笔建档写入（品牌/单位锁 → 建行 → 期初 → 价格历史，与 Excel 导入共用 ProductInsertService）；拆出来只为让「撞号自愈」能整笔重跑一次
@@ -77,10 +78,10 @@ export class ProductService {
     code: string,
     codeGenerated: boolean,
     operator: JwtUserPayload,
-  ): Promise<InsertProductResult> {
+  ): Promise<ProductDetailRow> {
     return this.prisma
-      .$transaction((tx) =>
-        this.inserter.insert(
+      .$transaction(async (tx) => {
+        const row = await this.inserter.insert(
           tx,
           {
             code,
@@ -102,8 +103,11 @@ export class ProductService {
           // 自动分配的号是 P+数字保留段，形态闸门按「系统发的」跳过保留段判定
           { codeGenerated },
           operator,
-        ),
-      )
+        );
+        // 写后响应在同一事务里读全（2026-11-03）：期初库存与价格历史是 insert 内刚写的，提交后再回读会撞上并发删除窗口，
+        // 把已经成功的建档报成「商品不存在」，用户重试又撞 dup_key 得到「已存在同名同规格」——两次提示互相矛盾
+        return loadProductDetailRow(tx, row.id);
+      })
       .catch(async (e: unknown) => {
         // 唯一性冲突的「已有的是哪条」在这里补：命令内不能查（事务已 aborted，25P02），此刻事务已回滚、读库是干净的
         if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
@@ -249,7 +253,8 @@ export class ProductService {
               to: purchase.purchasePrice ?? null,
             },
           ]);
-          return updated;
+          // 响应同样在事务内读全（与建档一致）：提交后再读会把「已保存」报成「商品不存在」
+          return loadProductDetailRow(tx, updated.id);
         }),
       {
         ...productUniqueGuard(dto.code),
@@ -279,7 +284,7 @@ export class ProductService {
       },
       ip,
     });
-    return this.query.detail(Number(row.id));
+    return toProductDto(row);
   }
 
   // ---------------- 单品快速改价（列表行内） ----------------
@@ -319,7 +324,7 @@ export class ProductService {
               { target: 'sale', from: saleFrom, to: dto.salePrice ?? null },
               { target: 'purchase', from: purchaseFrom, to: dto.purchasePrice ?? null },
             ]);
-            return updated;
+            return loadProductDetailRow(tx, updated.id);
           }),
         {
           notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
@@ -342,8 +347,10 @@ export class ProductService {
         },
         ip,
       });
+      return toProductDto(row);
     }
-    return this.query.detail(dto.id);
+    // 值未变：不写库，也就不该假装写过——把当前状态读回去即可（version 不涨，前端不会误以为被改过）
+    return toProductDto(await loadProductDetailRow(this.prisma, BigInt(dto.id)));
   }
 
   // ---------------- 删除 ----------------

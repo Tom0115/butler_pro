@@ -572,6 +572,14 @@
 - 判据：`probe:inventory` / `probe:stocktake` / `probe:search` / `probe:dup-key` 各自 PASS；判门禁绿要核对「本该出现的探针日志」，不能只看退出码
 - 教训：① 加 NOT NULL 列 / 改唯一约束时，grep 必须覆盖 `server/scripts` 与 `e2e`（`product.create`、`INSERT INTO products`），它们不在类型检查范围内；② 往 `gate` 里加 `pnpm xxx` 之前先确认该层 `package.json` 真有这个脚本——pnpm 11 对缺失脚本的报错混着系统错误码，很像环境问题；③ **别用 `pnpm gate | tail` 判绿**，要么 `set -o pipefail`，要么写日志再 grep 结论；一次「假绿」足以让几天的失败堆在同一个地方
 
+### 153 写后响应「提交后再查一次详情」：把已经成功的建档报成「不存在」，用户重试又被告知「已存在同名同规格」（2026-11-03 商品建档链路复查）
+
+- 症状：建档偶发返回「商品不存在或已被删除」，但刷新列表那条商品明明在；用户再点一次保存，这次红字变成「已存在同名同规格商品」——两次提示互相矛盾，像是系统坏了。低频、无法稳定复现
+- 根因：`create` 先提交事务、再 `query.detail(id)` 回读响应。两次操作之间没有任何保护，另一个会话把这行删掉（或读到的是另一时间点的视图），回读就落空、`detail` 抛 `PRODUCT_NOT_FOUND`——**已经成功的写被一次纯读判成失败**。顺带这次回读还多带 4 个 include（分类/品牌/单位/库存 + INIT 流水），纯冗余
+- 处置：把响应要的那一行挪进**同一事务**——`product/item/product-detail-row.ts` 导出 `PRODUCT_DETAIL_INCLUDE` 与 `loadProductDetailRow(db, id)`（`db` 收 `PrismaService | TransactionClient`），建档命令写完期初库存/价格历史后直接在同一 `tx` 读全，`ProductQueryService.detail` 复用同一份 include 与 `toProductDto`；建档/编辑/改价的响应都不再回读。**不能靠 `RETURNING` 消灭这次读**：期初库存与 INIT 流水是 `product.create` 之后才写的，`RETURNING` 那个时点还看不到它们
+- 判据：单测断言 create 响应直接带出 `unitName`/`initialQty`/`version`（不再靠 detail 才拿得到）；HTTP 冒烟逐字段比对 create 响应与 detail（code/name/spec/unitName/salePrice/qty/initialQty/version/status 全等）
+- 教训：① **写接口的响应是"这次写的成果"，必须在写事务内取**——提交后再查等于把"写成功"重新变成一个可能失败的读；② 同一实体被两处读时 include/映射抽成一份共用件，否则响应与详情迟早字段不一致（坑 94 的同款理由）；③ 这个窗口只有毫秒级，测试几乎不可能自然撞上——只能靠结构（同事务）消灭，不能靠测得出来
+
 ### 151 同一类引用的锁口径不一致：品牌在事务内 FOR SHARE、单位只在事务外预检 → 能建出挂「刚被停用单位」的商品（2026-11-03 商品建档链路复查）
 
 - 症状：A 在商品建档页保存、B 同时把该单位停用，两边都提示成功；事后列表里出现一条「单位：箱（已停用）」的商品。串行操作永远复现不出来，单测/门禁也不会红——因为没有重号、没有脏数据，只是业务上不该存在的组合
@@ -584,8 +592,8 @@
 
 - 症状：生产上「编码留空」建档 100% 失败，红字「商品编码 P1032 已存在」；用户手里没有别的选择——P+数字是保留段，手填被契约拒，改号这条路是封死的。每点一次失败，计数器仍然 +1，于是「下一次还是撞」，要撞掉几千次才可能自己熬过去（期间等于自动建档长期不可用）。数据侧完全干净：没有重号、没有脏行，日志里也只有一句正常的业务错误，最容易被当成"用户填重了"
 - 根因：水位只有一个来源——`product_code_counters` 单行计数器，而它是**外部状态**：计数器表被清、库从旧备份恢复、迁移 baseline 重建、回填脚本漏认前缀（`20261028000023` 的回填只认纯数字 `WHERE "code" ~ '^[0-9]{1,18}$'`，而自动号从坑 143 起是 `P` + 数字），任何一种都让 `seq` 落在 `products` 里已有的 P 码后面。取号又刻意放在业务事务之外（坑 143：否则计数器行锁持有到 commit），失败不回滚，于是「一次失败只前进一位」。加上「撞号不重试」（那条规则针对的是并发撞号、重试纯烧号），缺口几千时就永远追不上
-- 处置：① 写路径自愈——`writeWithAutoCode` 仅在「自动号 + 首次尝试 + `CODE_EXISTS`」时把水位抬到真相侧再重取一次：`INSERT INTO "product_code_counters" ("scope","seq") SELECT 'product', COALESCE(MAX(substring("code" from 2)::bigint), 1000) FROM "products" WHERE "code" ~* '^P[0-9]{1,18}$' ON CONFLICT ("scope") DO UPDATE SET "seq" = GREATEST("product_code_counters"."seq", EXCLUDED."seq")`（不加 1 = 自愈本身不烧号；`GREATEST` = 只增不退、可重复调用；`~*` = 与 `lower(code)` 唯一索引同口径）；手填撞码、第二次仍撞一律原样抛出，不掩盖真问题。② 门禁 `probe:auto-code`（也进 `pnpm gate`）：计数器行存在 / `seq ≥` 现存 P 码最大序号 / 压到 0 后 resync 抬回且重复调用不变 / 50 并发独立连接取号 50/50 无重复无缺口且不撞已有商品 / 撞号自愈端到端「2 次尝试拿到空号」
-- 判据：`pnpm probe:auto-code` PASS（开发库水位 1037、50 并发 1125ms）；单测锁「手填撞码不重试、`NAME_DUPLICATED` 不触发自愈、第二次仍撞原样抛出、正常路径零额外语句」
+- 处置：① 写路径自愈——`writeWithAutoCode` 仅在「自动号 + 首次尝试 + **确认撞的是编码唯一索引**」时把水位抬到真相侧再重取一次：`INSERT INTO "product_code_counters" ("scope","seq") SELECT 'product', COALESCE(MAX(substring("code" from 2)::bigint), 1000) FROM "products" WHERE "code" ~* '^P[0-9]{1,18}$' ON CONFLICT ("scope") DO UPDATE SET "seq" = GREATEST("product_code_counters"."seq", EXCLUDED."seq")`（不加 1 = 自愈本身不烧号；`GREATEST` = 只增不退、可重复调用；`~*` = 与 `lower(code)` 唯一索引同口径）；手填撞码、第二次仍撞一律原样抛出，不掩盖真问题。**判据必须是「撞了哪条约束」而不是错误码**：`productUniqueGuard` 在 P2002 拿不到 `meta.target` 时会回落成 `CODE_EXISTS`，而那次冲突其实是 `dup_key`（真重名）——抬水位既救不了它，还会白烧一个号、把「已存在同名同规格」显示成「商品编码 Pxxxx 已存在」；因此 `uniqueByField` 的返回值带 `details:{uniqueField:'code'|'dup_key'}`，`guardDb` 原样透传进 `bizDetails`，认不出约束就不带标签、不重试。② 门禁 `probe:auto-code`（也进 `pnpm gate`）：计数器行存在 / `seq ≥` 现存 P 码最大序号 / 压到 0 后 resync 抬回且重复调用不变 / 50 并发独立连接取号 50/50 无重复无缺口且不撞已有商品 / 撞号自愈端到端「2 次尝试拿到空号」
+- 判据：`pnpm probe:auto-code` PASS（开发库水位 1037、50 并发 1125ms）；单测锁「手填撞码不重试、`NAME_DUPLICATED` 不触发自愈、`CODE_EXISTS` 但没带 `uniqueField:'code'` 标签不重试不动水位、第二次仍撞原样抛出、正常路径零额外语句」
 - 教训：① **计数器是缓存不是真相**——它能被重建这件事必须写进代码（幂等的重建语句），否则"真相还在表里、水位却回不来"就是必然故障；② 兜底的重试条件要窄到「只在我已知的那一种不一致上、只重试一次」，放宽成"撞了重试"会把并发撞号放大成批量烧号，也会把真 bug 吞掉；③ 唯一索引会把「发重号」降级成「永久失败」——数据安全了，可用性却静默归零，这类降级只能靠探针发现，不能等用户报「一直说已存在」
 
 ### 149 提示型防重（两级提示 + confirmed 放行 + 全表比对）的三个必然结局（2026-11-02 商品唯一性改硬约束）

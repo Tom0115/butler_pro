@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, INVENTORY_BIZ_TYPES, SALES_ORDER_STATUS } from '@butler/api-contracts';
+import { ERR, SALES_ORDER_STATUS } from '@butler/api-contracts';
 import type { ProductDto, ProductListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -13,6 +13,7 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { relevanceOrderSql } from './product-search-rank.js';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 import { toProductDto } from './product-dto.js';
+import { loadProductDetailRow } from './product-detail-row.js';
 
 // 商品读侧用例（5.4）：列表 / 关键词搜索 / 详情 / 建档防重检查；写侧在 ProductService——搜索的 raw SQL + 相关性排序是独立复杂度故单列查询服务。
 @Injectable()
@@ -216,26 +217,8 @@ export class ProductQueryService {
   }
 
   async detail(id: number): Promise<ProductDto> {
-    const row = await this.prisma.product.findUnique({
-      where: { id: BigInt(id) },
-      include: {
-        category: { select: { name: true } },
-        brand: { select: { name: true } },
-        unit: { select: { name: true } },
-        inventory: { select: { qty: true } },
-        // 期初库存来源 = INIT 流水（库存真相在流水，不在商品表）
-        inventoryRecords: {
-          where: { bizType: INVENTORY_BIZ_TYPES.INIT },
-          orderBy: { id: 'asc' },
-          take: 1,
-          select: { changeQty: true },
-        },
-      },
-    });
-    if (!row) {
-      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-    }
-    return toProductDto(row);
+    // 读取口径（include + 不存在时的报错）收口在 loadProductDetailRow：详情端点与写后响应共用同一份
+    return toProductDto(await loadProductDetailRow(this.prisma, BigInt(id)));
   }
 
   // 价格变动历史（详情抽屉时间线）：倒序取最近 100 条；Decimal → canonical 文本、时间格式化字符串（铁律 11）均在服务端完成，前端纯展示

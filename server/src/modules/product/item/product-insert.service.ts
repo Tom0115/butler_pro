@@ -51,12 +51,28 @@ export interface InsertProductResult extends ProductAuditRow {
 
 // 唯一冲突按约束分档（商品表有两个唯一索引，撞的是两回事）：dup_key = 同名称同规格同品牌；code = 编码重复。
 // 文案里的「商品编码"X"」由调用方拼（唯一冲突不走这里时也一样），dup_key 分支的真实文案在下面补成「编码 X 的哪一条」。
+// details.uniqueField 把「确认撞的是哪条约束」带出去（2026-11-03）：自动号自愈（product-code.writeWithAutoCode）只许对确认的 code 冲突重试——
+// P2002 拿不到 target 时这里会回落成 CODE_EXISTS，若调用方靠错误码判因，一次真 dup_key 冲突会被当成「计数器水位落后」：多烧一个号，重试后再抛出「编码已存在」的假原因。
 export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {
   return {
-    uniqueByField: (target) =>
-      target.includes('dup_key')
-        ? { code: ERR.PRODUCT.NAME_DUPLICATED, message: '已存在同名同规格的商品，请改规格或品牌以区分' }
-        : { code: ERR.PRODUCT.CODE_EXISTS, message: `商品编码"${code}"已存在` },
+    uniqueByField: (target) => {
+      if (target.includes('dup_key')) {
+        return {
+          code: ERR.PRODUCT.NAME_DUPLICATED,
+          message: '已存在同名同规格的商品，请改规格或品牌以区分',
+          details: { uniqueField: 'dup_key' },
+        };
+      }
+      if (target.includes('code')) {
+        return {
+          code: ERR.PRODUCT.CODE_EXISTS,
+          message: `商品编码"${code}"已存在`,
+          details: { uniqueField: 'code' },
+        };
+      }
+      // 认不出约束（meta 没给 target）：不带标签 = 「不可确认」，调用方不得据此重试，也不能说死是编码冲突
+      return { code: ERR.PRODUCT.CODE_EXISTS, message: `商品编码"${code}"已存在` };
+    },
   };
 }
 

@@ -102,7 +102,12 @@ function fakeExecDb(): { db: ResyncDb; sql: string[] } {
   return { db, sql };
 }
 
+// 真实路径（productUniqueGuard → guardDb）在确认撞的是编码唯一索引时带 uniqueField 标签；
+// 不带标签代表「认不出撞了哪条约束」（guardDb 的回落分支），writeWithAutoCode 不得据此重试
 const CODE_EXISTS = (code: string): BizException =>
+  new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${code}"已存在`, { uniqueField: 'code' });
+
+const CODE_EXISTS_UNTAGGED = (code: string): BizException =>
   new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${code}"已存在`);
 
 describe('resyncAutoCodeCounter', () => {
@@ -210,6 +215,27 @@ describe('writeWithAutoCode', () => {
     );
     assert.equal(takes, 2);
     assert.equal(sql.length, 1);
+  });
+
+  it('CODE_EXISTS 但没确认撞的是编码索引（如 dup_key 冲突被回落翻译）：不许重试、不许动水位', async () => {
+    const { db, sql } = fakeExecDb();
+    let takes = 0;
+    await assert.rejects(
+      () =>
+        writeWithAutoCode(db, {
+          generated: true,
+          take: async () => {
+            takes += 1;
+            return 'P1001';
+          },
+          write: async (code) => {
+            throw CODE_EXISTS_UNTAGGED(code);
+          },
+        }),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.CODE_EXISTS,
+    );
+    assert.equal(takes, 1, '没确认是撞码就不重取号');
+    assert.equal(sql.length, 0, '更不许抬水位：抬了就是白烧一个号，还把真因掩成「编码已存在」');
   });
 
   it('别的错误不触发自愈（重名和取号水位无关，重试只会掩盖问题）', async () => {

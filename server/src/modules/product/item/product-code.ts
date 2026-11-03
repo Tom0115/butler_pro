@@ -60,8 +60,10 @@ export async function resyncAutoCodeCounter(
 
 // 取号 + 写入的「一次性自愈」重试（唯一实现，手工建档与 Excel 导入共用）：自动号撞上已存在的码，只可能是水位落后（见上），
 // 此时报「编码已存在」既误导用户（系统发的号，用户无从改）也没有出路——把水位抬回后重取一次即可，第二次必然成功。
-// 三条限制：①只重试一次，第二次仍撞就原样抛出（不掩盖真实脏数据）；②只对系统分配的号（手填撞码是用户的事，重试只会白烧号）；
-// ③首笔事务已回滚，重跑不产生重复写入，唯一代价是烧掉第一个号（取号在事务外，允许跳号）。
+// 四条限制：①只重试一次，第二次仍撞就原样抛出（不掩盖真实脏数据）；②只对系统分配的号（手填撞码是用户的事，重试只会白烧号）；
+// ③只在「确认撞的是编码唯一索引」时重试（details.uniqueField === 'code'，见 productUniqueGuard）：P2002 无 target 时会回落成 CODE_EXISTS，
+//    那种情形撞的可能是 dup_key，抬水位解决不了它，只会白烧一个号并把真因掩成「编码已存在」；
+// ④首笔事务已回滚，重跑不产生重复写入，唯一代价是烧掉第一个号（取号在事务外，允许跳号）。
 export async function writeWithAutoCode<T>(
   db: Pick<Prisma.TransactionClient, '$executeRaw'>,
   args: { generated: boolean; take: () => Promise<string>; write: (code: string) => Promise<T> },
@@ -75,7 +77,8 @@ export async function writeWithAutoCode<T>(
         attempt === 0 &&
         args.generated &&
         e instanceof BizException &&
-        e.bizCode === ERR.PRODUCT.CODE_EXISTS;
+        e.bizCode === ERR.PRODUCT.CODE_EXISTS &&
+        (e.bizDetails as { uniqueField?: string } | undefined)?.uniqueField === 'code';
       if (!drift) throw e;
       await resyncAutoCodeCounter(db);
     }

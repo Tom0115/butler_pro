@@ -34,7 +34,9 @@ export class OperationLogService {
         },
       });
     } catch (e) {
-      logger.error(`操作日志写入失败: ${e instanceof Error ? e.message : String(e)}`);
+      // 吞错是为了「日志写失败不阻断业务」，但「谁没记上」必须留在日志里：只报 message 时，事后查「这笔建档为什么没有留痕」无从下手
+      const who = `${entry.module}/${entry.action} ${entry.targetDesc ?? (entry.targetId != null ? `#${entry.targetId}` : '-')}`;
+      logger.error(`操作日志写入失败（${who}）：${e instanceof Error ? e.message : String(e)}`);
     }
   }
 }

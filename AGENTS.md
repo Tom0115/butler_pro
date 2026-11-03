@@ -101,8 +101,9 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 
 **后端与工程**
 - 152 探针「直接写主表」= 主表列集的第二份副本：加 NOT NULL 列（149 的 `dup_key`）后三个 probe 全炸，而 `tsconfig.include` 与 lint 都只扫 `src`、门禁又常被 `| tail` 吃掉退出码 → 加列/改唯一约束要 grep `server/scripts` 与 `e2e`；`gate` 里每条 `pnpm xxx` 先确认该层 package.json 真有此脚本；判绿看日志不看退出码
-- 151 引用一致性的锁口径要横向对齐：品牌在事务内 `FOR SHARE`、单位只在事务外预检 → 能建出挂「刚被停用单位」的商品（FK 只取 `FOR KEY SHARE`，与 `UPDATE status` 的 `FOR NO KEY UPDATE` 不冲突）→ `unit-reference.ts` 同构锁读 + 固定锁序 品牌→单位，事务外预检降级为「别白烧一个自动号」
-- 150 计数器水位是外部状态（表被清/旧备份恢复/回填只认纯数字码）→ 自动编码永久撞同一条，而取号在事务外、失败也 +1，缺口几千即长期不可用 → 自动号撞 `CODE_EXISTS` 时 `resyncAutoCodeCounter`（`ON CONFLICT DO UPDATE SET seq = GREATEST(seq, MAX)`，不加 1）后只重取一次，手填/第二次仍撞原样抛；`probe:auto-code` 守水位不落后 + 50 并发无缺口
+- 153 写后响应别「提交后再查」：写接口的响应必须在写事务内读全（`product/item/product-detail-row.ts` 的 `PRODUCT_DETAIL_INCLUDE` + `loadProductDetailRow(tx,id)`，与详情读共用），提交后回读撞上并发删除会把已成功的写报成「不存在」、用户重试又报「已存在同名同规格」；`RETURNING` 替代不了这次读（期初库存/INIT 流水在 `product.create` 之后才写）
+- 151 引用一致性的锁口径要横向对齐：品牌在事务内 `FOR SHARE`、单位只在事务外预检 → 能建出挂「刚被停用单位」的商品（FK 只取 `FOR KEY SHARE`，与 `UPDATE status` 的 `FOR NO KEY UPDATE` 不冲突）→ `unit-reference.ts` 同构锁读 + 固定锁序 品牌→单位，事务外预检降级为「别白烧一个自动号」（只在取自动号时做），正确性全交事务内锁读
+- 150 计数器水位是外部状态（表被清/旧备份恢复/回填只认纯数字码）→ 自动编码永久撞同一条，而取号在事务外、失败也 +1，缺口几千即长期不可用 → 自愈判据是**撞了编码唯一索引**（`bizDetails.uniqueField === 'code'`），不是错误码（P2002 取不到 target 时回落成 `CODE_EXISTS` 的可能是 dup_key，抬水位救不了还会白烧号）→ `resyncAutoCodeCounter`（`ON CONFLICT DO UPDATE SET seq = GREATEST(seq, MAX)`，不加 1）后只重取一次，手填/第二次仍撞原样抛；`probe:auto-code` 守水位不落后 + 50 并发无缺口
 - 149 提示型防重（两级提示 + confirmed 放行 + 全表比对）的三个必然结局：并发同名双双成功、确认键绕过、比对池随目录线性变慢（3k 行 70ms 且在事务内持品牌锁）→ 确定性规则交给数据库：`products.dup_key`（名称|规格|品牌id 规范化拼接，分隔符 `\u0001`）+ 唯一索引，撞键按 `meta.target` 分档回查冲突行，`probe:dup-key` 守「索引在 + 全表键与重算值一致 + 同键插入被拒」；**键与 NULL 两个坑**：键里放品牌名就得改名后全表重算（放 brand_id 则改名零成本、只有合并要重算），三列唯一索引在规格/品牌为 NULL 时互不冲突（约束等于不存在）
 - 148 编码形态收进建档命令后，自动分配的 `P`+数字撞上自己新加的保留段闸门，全量自动建档失败 → 豁免必须是显式参数（`opts.codeGenerated`），别让规则前提隐含在调用方；字符集反例要用非 ASCII 非汉字字符（`A+B`/`A#1` 是合法码，测试会假通过）
 - 147 清空进货价时价格历史（`to != null` 过滤）与操作日志（显式排除 purchasePrice）同时跳过 → 清空等于无痕 → `to_price` 放开可空、过滤条件改 `from !== to`；"某值为空就跳过"这类条件都要问：这个空是不是一次真实变更

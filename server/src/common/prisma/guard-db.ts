@@ -6,9 +6,11 @@ import { isConcurrencyConflict, isLockTimeout, isPrismaKnownError, isTransientTi
 
 export interface DbGuardMap {
   // 唯一索引冲突（P2002）→ 映射为业务错误
-  unique?: { code: ErrorCode; message: string };
-  // 唯一冲突按约束细分的映射（拿不到匹配项时回落到 unique）：一表多唯一索引时用（商品：code 与 dup_key 撞的是两回事）
-  uniqueByField?: (target: string) => { code: ErrorCode; message: string } | undefined;
+  unique?: { code: ErrorCode; message: string; details?: unknown };
+  // 唯一冲突按约束细分的映射（拿不到匹配项时回落到 unique）：一表多唯一索引时用（商品：code 与 dup_key 撞的是两回事）。
+  // details 原样进 BizException.bizDetails（2026-11-03）：调用方要凭「确认撞了哪条约束」决策时读它，别从错误码反推——
+  // P2002 拿不到 target 时的回落分支与真身同码不同因，靠码判因会把两种冲突混成一种
+  uniqueByField?: (target: string) => { code: ErrorCode; message: string; details?: unknown } | undefined;
   // 记录不存在/被并发删除（P2025）→ 映射为业务错误
   notFound?: { code: ErrorCode; message: string };
   // 外键约束冲突（P2003，如"有子分类/被商品引用仍要删除"）→ 映射为业务错误；按列区分时用 fkByField
@@ -34,7 +36,7 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
       const target = uniqueTarget(e);
       logger.warn(`${tag}唯一性冲突(${target || '未知约束'}): ${e instanceof Error ? e.message : String(e)}`);
       const mapped = on.uniqueByField?.(target) ?? on.unique;
-      if (mapped) throw new BizException(mapped.code, mapped.message);
+      if (mapped) throw new BizException(mapped.code, mapped.message, mapped.details);
       throw e;
     }
     if (on.notFound && isPrismaKnownError(e, PRISMA_CODES.NOT_FOUND)) {
