@@ -5,6 +5,7 @@ import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-cont
 import { productApi } from '@/api/product';
 import { masterDataApi } from '@/api/master-data';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 
 /** 商品表单值（品牌/单位为下拉的数字 id） */
 export interface ProductFormValues {
@@ -240,13 +241,25 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     };
   }
 
+  // 新建态的幂等意图（2026-11-03）：从点保存到成功之间所有重试共用一个键；编辑态走 version CAS，不需要键
+  let submitIntent: SubmitIntent | null = null;
+
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     mutationFn: async (values: ProductFormValues) => {
-      if (editingId.value == null) return productApi.productCreate(createPayload(values));
+      if (editingId.value == null) {
+        // 幂等键（2026-11-03）：一次「提交意图」一个键，失败重试用同一个 → 服务端只建一条（响应丢失后重新点保存不会重复建档）
+        submitIntent ??= newSubmitIntent();
+        return productApi.productCreate(createPayload(values), { idempotencyKey: submitIntent.key });
+      }
       const saved = await productApi.productUpdate(editPayload(values));
       // 令牌回填：保存成功即换来新版本，同一页面连按保存才不会把第二次判成"他人已修改"
       editingVersion.value = saved.version;
       return saved;
+    },
+    // 成功即作废本次意图：下一次新建必须拿新键，否则会原样回放本次响应
+    onSuccess: () => {
+      submitIntent?.done();
+      submitIntent = null;
     },
   });
 

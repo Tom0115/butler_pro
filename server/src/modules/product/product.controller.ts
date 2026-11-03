@@ -25,6 +25,7 @@ import {
   type ProductUpdatePriceDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './item/product.service.js';
@@ -56,7 +57,10 @@ export class ProductController {
     return this.query.detail(dto.id);
   }
 
+  // 幂等保护（2026-11-03 补）：建档会写商品行 + 期初库存流水 + 价格历史，「响应丢失后重试」只靠 dup_key 挡得住同名同规格的重建，
+  // 挡不住「用户改了名字再点一次」；客户端每次提交意图生成一个 X-Idempotency-Key、重试沿用 → 重复请求原样回放首次响应。
   @Post('create')
+  @Idempotent()
   create(
     @Body(new ZodValidationPipe(ProductCreateSchema)) dto: ProductCreateDto,
     @CurrentUser() operator: JwtUserPayload,

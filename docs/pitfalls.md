@@ -564,6 +564,21 @@
 
 ## 后端与工程
 
+### 155 幂等占位只在「业务失败」时释放，而请求超时走的是 unsubscribe → 一次超时把提交意图钉死 24h（2026-11-03 商品建档链路复查后修复）
+
+- 症状：某个建档/开单请求转圈到 45s 超时，用户重试时永远返回「该请求正在处理中，请勿重复提交」——改表单、刷新、换浏览器、隔一小时都不行，只有换一张单据重开才恢复；而库里其实可能已经有第一条数据了（用户以为没成功，于是反复试）
+- 根因：pending 占位的释放只挂在 ResponseInterceptor 的 `catchError` 上（业务抛错才删行），但 45s 超时是**外层** TimeoutInterceptor 的 `timeout()` 干的：超时那一刻它 unsubscribe 内层流，**内层的 catchError 根本不会被调用**，占位留在库里没人删。而 `idempotency_keys` 只按 `created_at < now() - 24h` 清理、pending 不区分年龄 → 同一 `(scope, key)` 在 24h 内恒被判成「正在处理中」。更隐蔽的一层：`timeout()` 只停止等待、**不取消已发出的 SQL**，第一条请求往往照样提交成功
+- 处置（2026-11-03）：pending 从「墓碑」改成**租约**——`PENDING_LEASE_SECONDS = REQUEST_TIMEOUT_MS * 4 / 1000`（=180s）；canActivate 撞到已有 pending 时再发一条原子回收 `UPDATE idempotency_keys SET status='pending', response=NULL, created_at=now() WHERE scope/key AND status='pending' AND created_at < now() - make_interval(secs => $1)`，**只有 `$executeRaw` 返回 >0 的那一路拿到所有权**，其余仍按 pending 拒绝；completed 的 24h 回放窗口不变。两条 SQL 收在 `idempotency.sql.ts`，守卫与真库探针共用
+- 判据：`pnpm --filter @butler/server probe:idempotency`（stale pending 被回收、未到租约不许抢、10 并发回收只有 1 个赢家）+ `idempotency.guard.test.ts` 的回收/拒绝两例
+- 教训：① 「失败才释放」这类补偿只能覆盖它真正观测得到的失败——**取消语义不算失败**，凡靠 `catchError` 收尾的占位、锁、临时态都要另设自愈租约；② 租约长度必须大于「请求上界 + 事务上界」，否则慢请求还在写、新请求已经拿到所有权 = 双写，这个数只能从超时常量派生、不能拍脑袋；③ 回收必须是条件 UPDATE（`status='pending' AND created_at < ...`），先查再改会让并发重试一起拿到所有权
+
+### 154 被吞的异常把变量拼进了日志 msg、bigint 又塞进 ctx → 「这笔建档为什么没留痕」永远查不到（2026-11-03 商品建档链路复查）
+
+- 症状：`operation_logs` 里缺了一笔建档的留痕（`operationLog.service.ts` 按设计吞错、绝不阻断业务），但事后无法定位「是哪笔、哪个模块、哪个用户、原始异常是什么」——只能翻全量日志再一条条看，等于没有线索
+- 根因两层：① `logger.error(\`操作日志写入失败（${who}）\`)` 的 **msg 每次都不一样**（拼了模块/动作/目标），告警规则无从精确匹配，只剩"人肉翻"这一条路；② 更隐蔽的一层——`entry.targetId` 是 **bigint**，直接放进 `ctx` 时 `JSON.stringify` 抛 `TypeError: Do not know how to serialize a BigInt`，`logger` 的 `serialize()` 兜底把它降级成 `{ts,level,msg}`：**日志照常打印，明细却被自己丢光了**，看上去"没什么问题"
+- 处置（2026-11-03）：msg 固定成 `操作日志写入失败（审计缺痕）`，缺痕明细全进 `ctx`（`targetId` 先 `String()`），并 `metrics.inc('audit_log_write_failures_total', { module, action })` → `/api/metrics` 上可直接配告警；`server/src/modules/system/operation-log.service.test.ts` 锁住「固定 msg + ctx 明细 + 指标 +1」三件事（含 bigint 必须转字符串那条）
+- 教训：① 吞错可以接受，**吞掉可发现性不行**——每个被吞的异常都要留一个稳定可匹配的 msg 和一个计数；② 日志 ctx 只放 JSON 原生标量，`bigint`/`Decimal` 一律先转字符串（Decimal 的 `toJSON` 恰好没问题，所以更要显式统一，别靠运气）；③ 降级兜底路径会「看起来成功」，它本身必须被测试覆盖，否则坏了没人知道
+
 ### 152 给主表加 NOT NULL 列后，探针里「直接写表」的那几处全炸——而门禁链太深，`| tail` 又把退出码吃掉了（2026-11-03 商品建档链路复查时撞上）
 
 - 症状：`pnpm gate` 跑到 `probe:inventory` 报 `Invalid db.product.create() ... Argument dupKey is missing`；同一处还有第二道断点——`gate` 里写着 `pnpm probe:dup-key`，而根 `package.json` 从来没有这个转发脚本（`Command "probe:dup-key" not found`，报错里还夹一行 Windows cmd 乱码 `文件名、目录名或卷标语法不正确`，最容易被当成环境问题）。两处都不是本次改动引入的：坑 149 加 `dup_key` 后从 2026-11-02 起门禁就是红的，只是没人跑到那一步

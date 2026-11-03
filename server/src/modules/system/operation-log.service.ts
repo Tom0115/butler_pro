@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { LogAction, LogModule } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { logger } from '../../common/logger/index.js';
+import { metrics } from '../../common/metrics/metrics.js';
 
 export interface OperationLogEntry {
   userId?: bigint | null;
@@ -34,9 +35,19 @@ export class OperationLogService {
         },
       });
     } catch (e) {
-      // 吞错是为了「日志写失败不阻断业务」，但「谁没记上」必须留在日志里：只报 message 时，事后查「这笔建档为什么没有留痕」无从下手
-      const who = `${entry.module}/${entry.action} ${entry.targetDesc ?? (entry.targetId != null ? `#${entry.targetId}` : '-')}`;
-      logger.error(`操作日志写入失败（${who}）：${e instanceof Error ? e.message : String(e)}`);
+      // 吞错是为了「日志写失败不阻断业务」，但「谁没记上」必须事后可查、可告警（2026-11-03）：
+      // ① msg 固定（只有一个字面量，能按字符串搜/配告警规则）② 缺痕明细进 ctx ③ 计数进指标，不靠人翻日志。
+      // targetId 是 bigint：直接塞 ctx 会让整行 JSON 序列化失败（serialize 降级成纯文本，正好丢掉明细）。
+      metrics.inc('audit_log_write_failures_total', { module: entry.module, action: entry.action });
+      logger.error('操作日志写入失败（审计缺痕）', {
+        module: entry.module,
+        action: entry.action,
+        username: entry.username,
+        targetId: entry.targetId != null ? String(entry.targetId) : undefined,
+        targetDesc: entry.targetDesc ?? undefined,
+        ip: entry.ip ?? undefined,
+        err: e,
+      });
     }
   }
 }

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductStatus } from '@butler/api-contracts';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -9,7 +9,7 @@ import { dec } from '../../../common/utils/money.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { lockBrandReference, type BrandLockDb } from '../brand/brand-reference.js';
-import { lockUnitReference, type UnitLockDb } from '../master-data/unit-reference.js';
+import { lockUnitReference, assertUnitUsable, type UnitLockDb } from '../master-data/unit-reference.js';
 import { disabledMessage } from '../master-data/master-data-name.js';
 import type { ProductAuditRow } from './product-audit.js';
 import { purchasePriceInput, toProductData } from './product-data.js';
@@ -70,8 +70,11 @@ export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByFiel
           details: { uniqueField: 'code' },
         };
       }
-      // 认不出约束（meta 没给 target）：不带标签 = 「不可确认」，调用方不得据此重试，也不能说死是编码冲突
-      return { code: ERR.PRODUCT.CODE_EXISTS, message: `商品编码"${code}"已存在` };
+      // 认不出约束（meta 没给 target）：不带标签 = 「不可确认」，调用方不得据此重试，文案也不能说死是哪条约束
+      return {
+        code: ERR.PRODUCT.CODE_EXISTS,
+        message: '商品编码或「名称+规格+品牌」与已有商品冲突，请核对后再提交',
+      };
     },
   };
 }
@@ -133,18 +136,14 @@ export async function lockProductBrand(
 }
 
 // 单位锁读（与 lockProductBrand 同构）：事务内 FOR SHARE 关掉「读到启用 → 单位被停用 → 商品仍挂停用单位」的窗口；
-// retained = 沿用商品原单位，停用放行（只拦新引用）。文案与事务外预检（ProductService.assertUnitExists）保持同一份。
+// retained = 沿用商品原单位，停用放行（只拦新引用）。「存在 + 未停用」的判定与文案全交 assertUnitUsable（与事务外预检同一份）。
 export async function lockProductUnit(
   db: UnitLockDb,
   unitId: number | bigint,
   retained = false,
 ): Promise<string> {
   const unit = await lockUnitReference(db, BigInt(unitId));
-  if (!unit) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '所选单位不存在或已被删除，请重新选择');
-  if (unit.status === UNIT_STATUS.DISABLED && !retained) {
-    throw new BizException(ERR.PRODUCT.UNIT_DISABLED, disabledMessage('单位', unit.name));
-  }
-  return unit.name;
+  return assertUnitUsable(unit, { retained }).name;
 }
 
 // 商品写语句的外键兜底（建档与编辑共用一份，避免两处各写一套分档文案，改文案漏一处就成了"两个分类报错"）：

@@ -11,8 +11,9 @@ import { ERR } from '@butler/api-contracts';
 import { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
 import { IDEMPOTENCY_HEADER, IDEMPOTENT_KEY } from './idempotency.decorator.js';
+import { pendingOccupancySql, reclaimStalePendingSql } from './idempotency.sql.js';
 
-// 幂等记录保留时长（远大于任何合理的客户端重试窗口）
+// 幂等记录保留时长：只约束 completed 的**回放窗口**（pending 另有租约，见 idempotency.sql.ts 的 PENDING_LEASE_SECONDS）
 const RETENTION_MS = 24 * 60 * 60 * 1000;
 // 幂等键必须是 UUID：定长（≤64）且两个客户端撞同一键从概率事件变成不可能
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -29,7 +30,7 @@ const scopeOf = (req: Request) => {
   return `${route.slice(0, Math.max(room, 1))} ${who}`;
 };
 
-// 幂等键守卫：做成 Guard 而非 Interceptor——Guard 在业务执行之前运行，能在重复请求真正进入 service 前就拦下并回放首次响应（Interceptor 的 map 在业务之后，届时单已建、库存已扣，拦不住双写）；三态语义 = 无幂等头直接放行（端点声明了 @Idempotent 但客户端没传，退化为旧行为）、首次请求插入 pending 占位后放行（响应由 ResponseInterceptor 记回 response 字段）、重复请求时首次已 completed 则原样回放（HTTP 200 + 相同 body）、仍 pending 则返回 409 语义的业务错误（「请求处理中，请勿重复提交」，避免两个并发请求同时进业务）；并发安全靠 (scope, key) 主键 + INSERT ... ON CONFLICT DO NOTHING 原子占位，不是先查后插（后者并发双双查不到再双双插入）；已知限制：占位后进程崩溃会停在 pending 直到过期（24h）或人工清理——宁可挡住重试也不冒双写风险，双写造成的账实不符无法自动修复；失败路径必须释放占位：占位只是「处理中」的租约，业务失败（校验错/业务拒绝/MoneyError）必须删掉 pending 行，否则一次失败就把提交意图钉死 24h（实测退货超退确认「首提被拒 → 确认后同键重提」必然失败），由 ResponseInterceptor 的 catchError 调 releaseIdempotencySlot 完成；回放必须可失败降级：response 列被截断/手工改坏时 JSON.parse 抛错会冒成 500「系统繁忙」，解析失败即视为无有效回放——删掉坏行、放行本次请求
+// 幂等键守卫：做成 Guard 而非 Interceptor——Guard 在业务执行之前运行，能在重复请求真正进入 service 前就拦下并回放首次响应（Interceptor 的 map 在业务之后，届时单已建、库存已扣，拦不住双写）；三态语义 = 无幂等头直接放行（端点声明了 @Idempotent 但客户端没传，退化为旧行为）、首次请求插入 pending 占位后放行（响应由 ResponseInterceptor 记回 response 字段）、重复请求时首次已 completed 则原样回放（HTTP 200 + 相同 body）、仍 pending 则返回 409 语义的业务错误（「请求处理中，请勿重复提交」，避免两个并发请求同时进业务）；并发安全靠 (scope, key) 主键 + INSERT ... ON CONFLICT DO NOTHING 原子占位，不是先查后插（后者并发双双查不到再双双插入）；已知限制：占位后进程崩溃/请求超时会停在 pending，直到租约（PENDING_LEASE_SECONDS，3 分钟）到期被同键重试回收——租约不可取消（超过 45s 超时上界的请求已被 Prisma 事务超时掐断，故窗口内几乎不可能有「还活着的原请求」），代价是租约内重试仍会被挡，收益是不把提交意图钉死 24h；失败路径必须释放占位：占位只是「处理中」的租约，业务失败（校验错/业务拒绝/MoneyError）必须删掉 pending 行，否则一次失败就把提交意图钉死 24h（实测退货超退确认「首提被拒 → 确认后同键重提」必然失败），由 ResponseInterceptor 的 catchError 调 releaseIdempotencySlot 完成；回放必须可失败降级：response 列被截断/手工改坏时 JSON.parse 抛错会冒成 500「系统繁忙」，解析失败即视为无有效回放——删掉坏行、放行本次请求
 @Injectable()
 export class IdempotencyGuard implements CanActivate {
   constructor(
@@ -61,23 +62,18 @@ export class IdempotencyGuard implements CanActivate {
     const scope = scopeOf(req);
 
     // 原子占位：命中冲突说明已有记录（不再插入，也不覆盖）
-    const inserted = await this.prisma.$queryRaw<Array<{ key: string }>>`
-      INSERT INTO idempotency_keys (key, scope, status)
-      VALUES (${key}, ${scope}, 'pending')
-      ON CONFLICT (scope, key) DO NOTHING
-      RETURNING key
-    `;
-    if (inserted.length > 0) {
-      // 首次请求：放行，并把 (scope,key) 挂到 req 上供 ResponseInterceptor 回填
-      (req as Request & { idempotency?: { scope: string; key: string } }).idempotency = {
-        scope,
-        key,
-      };
-      // 顺带清理过期记录（低成本，且保证表不会无限增长）
-      void this.prisma
-        .$executeRaw`DELETE FROM idempotency_keys WHERE created_at < ${new Date(Date.now() - RETENTION_MS)}`
-        .catch(() => undefined);
-      return true;
+    const inserted = await this.prisma.$queryRaw<Array<{ key: string }>>(
+      pendingOccupancySql(key, scope),
+    );
+    if (inserted.length > 0) return this.own(req, scope, key);
+
+    // 已有占位：先看它是不是「死掉的处理中」——租约到期即可原子回收，否则同一提交意图会被自己的键挡到 24h（超时路径不释放占位，见类注释）
+    const reclaimed = await this.prisma.$executeRaw(reclaimStalePendingSql(key, scope));
+    if (reclaimed > 0) {
+      logger.warn(
+        `幂等占位租约到期，已回收（上次请求多半超时或进程中断）：${scope} key=${key.slice(0, 8)}…`,
+      );
+      return this.own(req, scope, key);
     }
 
     // 已有记录：读状态与响应
@@ -116,6 +112,18 @@ export class IdempotencyGuard implements CanActivate {
       '该请求正在处理中，请勿重复提交；完成后再刷新查看结果',
     );
     return false;
+  }
+
+  // 拿到 (scope,key) 的所有权：挂到 req 上供 ResponseInterceptor 回填 completed / 失败释放；顺带清理过期记录（低成本，且保证表不会无限增长）
+  private own(req: Request, scope: string, key: string): true {
+    (req as Request & { idempotency?: { scope: string; key: string } }).idempotency = {
+      scope,
+      key,
+    };
+    void this.prisma
+      .$executeRaw`DELETE FROM idempotency_keys WHERE created_at < ${new Date(Date.now() - RETENTION_MS)}`
+      .catch(() => undefined);
+    return true;
   }
 
   private reject(res: Response, code: string, message: string): void {

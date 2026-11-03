@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AUTO_CODE_RESERVED_MESSAGE, ERR, LOG_ACTIONS, LOG_MODULES, UNIT_STATUS, isReservedAutoCode } from '@butler/api-contracts';
+import { AUTO_CODE_RESERVED_MESSAGE, ERR, LOG_ACTIONS, LOG_MODULES, isReservedAutoCode } from '@butler/api-contracts';
 import type { ProductCreateDto, ProductDto, ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
@@ -15,7 +15,7 @@ import {
   lockProductUnit,
   productUniqueGuard,
 } from './product-insert.service.js';
-import { disabledMessage } from '../master-data/master-data-name.js';
+import { assertUnitUsable } from '../master-data/unit-reference.js';
 import { productAuditSnapshot } from './product-audit.js';
 import { recordPriceHistory } from './product-price-history.js';
 import { nextAutoCode, writeWithAutoCode } from './product-code.js';
@@ -408,19 +408,14 @@ export class ProductService {
 
   // ---------------- 私有 ----------------
 
-  // unitId 存在性校验：拦截「单位刚被删除/停用、表单仍持旧值」的提交（字段级报错，FK 兜底为泛化 409）；retained = 沿用商品现值——停用单位的历史引用不受影响，只拦新引用（5.6 同构规则）
+  // unitId 存在性校验：拦截「单位刚被删除/停用、表单仍持旧值」的提交（字段级报错，FK 兜底为泛化 409）；retained = 沿用商品现值——停用单位的历史引用不受影响，只拦新引用（5.6 同构规则）。
+  // 判定与文案全交 assertUnitUsable（与事务内 lockProductUnit 同一份）；本预检只为「自动号别白烧」，正确性由事务内 FOR SHARE 锁读保证。
   private async assertUnitExists(unitId: number, retained = false): Promise<void> {
     const unit = await this.prisma.unit.findUnique({
       where: { id: BigInt(unitId) },
-      select: { id: true, name: true, status: true },
+      select: { name: true, status: true },
     });
-    if (!unit) {
-      throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '所选单位不存在或已被删除，请重新选择');
-    }
-    if (unit.status === UNIT_STATUS.DISABLED && !retained) {
-      // 文案单源（2026-10-26）：与品牌停用/导入行级反馈同一份 disabledMessage
-      throw new BizException(ERR.PRODUCT.UNIT_DISABLED, disabledMessage('单位', unit.name));
-    }
+    assertUnitUsable(unit, { retained });
   }
 
   // 品牌名校验已收口到 ProductInsertService.lockProductBrand（建档/编辑共用一份锁读 + 停用文案）

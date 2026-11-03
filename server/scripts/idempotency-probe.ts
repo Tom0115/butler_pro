@@ -9,7 +9,8 @@
  *   1. 同一 (scope,key) 的原子占位：并发 10 次只有 1 次真正插入（其余 9 次命中冲突）
  *   2. completed 后可回放响应（首次结果原样可取）
  *   3. 不同 scope 的同 key 互不干扰（不同端点的相同客户端 UUID 不能互相吞掉）
- *   4. 过期清理
+ *   4. 租约回收：超过租约的 pending 可被同键重试抢到，未到租约的不许抢（并发只有一个赢家）
+ *   5. 过期清理
  *
  * 安全性：只碰 idempotency_keys（运维态表），用 `__probe:` 前缀隔离，结束删净。
  * 用法：pnpm --filter @butler/server probe:idempotency
@@ -18,6 +19,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
+import {
+  PENDING_LEASE_SECONDS,
+  pendingOccupancySql,
+  reclaimStalePendingSql,
+} from '../src/common/idempotency/idempotency.sql.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -53,15 +59,10 @@ async function main() {
     await db.$executeRaw`DELETE FROM idempotency_keys WHERE key LIKE '__probe:%'`;
 
     // ---- 1) 并发原子占位：10 个独立连接同时插同一个 (scope,key)，只有 1 个成功 ----
-    // 这正是 IdempotencyGuard 的占位语句（INSERT ... ON CONFLICT DO NOTHING RETURNING）
+    // 直接用守卫的占位语句（唯一实现），避免探针里再抄一份列名
     const results = await Promise.all(
       clients.map((c) =>
-        c.$queryRaw<Array<{ key: string }>>`
-          INSERT INTO idempotency_keys (key, scope, status)
-          VALUES (${KEY}, ${SCOPE}, 'pending')
-          ON CONFLICT (scope, key) DO NOTHING
-          RETURNING key
-        `,
+        c.$queryRaw<Array<{ key: string }>>(pendingOccupancySql(KEY, SCOPE)),
       ),
     );
     const winners = results.filter((r) => r.length > 0).length;
@@ -91,18 +92,50 @@ async function main() {
     );
 
     // ---- 3) 不同 scope 的同 key 互不干扰 ----
-    const other = await clients[1].$queryRaw<Array<{ key: string }>>`
-      INSERT INTO idempotency_keys (key, scope, status)
-      VALUES (${KEY}, ${'POST /api/purchase/create'}, 'pending')
-      ON CONFLICT (scope, key) DO NOTHING
-      RETURNING key`;
+    const other = await clients[1].$queryRaw<Array<{ key: string }>>(
+      pendingOccupancySql(KEY, 'POST /api/purchase/create'),
+    );
     check(
       '不同 scope 的同 key 可独立占位（端点间不串扰）',
       other.length === 1,
       '同 key 在另一端点应能插入成功',
     );
 
-    // ---- 4) 过期清理 ----
+    // ---- 4) 租约回收（2026-11-03）：僵尸 pending 可被同键重试回收，还活着的 pending 不许被抢 ----
+    // 场景来源：请求 45s 超时后，TimeoutInterceptor 在外层 unsubscribe，ResponseInterceptor 的
+    // catchError 收不到 → releaseIdempotencySlot 不执行，占位停在 pending；没有租约时同一提交意图
+    // 会被自己的键挡到 24h（前端 submitIntent 只在 onSuccess 重置）
+    const STALE_KEY = '__probe:idem:stale__';
+    const LIVE_KEY = '__probe:idem:live__';
+    const staleSeconds = PENDING_LEASE_SECONDS + 60;
+    await db.$executeRaw`
+      INSERT INTO idempotency_keys (key, scope, status, created_at)
+      VALUES (${STALE_KEY}, ${SCOPE}, 'pending', now() - make_interval(secs => ${staleSeconds}))`;
+    await db.$executeRaw`
+      INSERT INTO idempotency_keys (key, scope, status, created_at)
+      VALUES (${LIVE_KEY}, ${SCOPE}, 'pending', now())`;
+
+    const staleReclaim = await clients[1].$executeRaw(reclaimStalePendingSql(STALE_KEY, SCOPE));
+    check('超过租约的 pending 可被同键重试回收', staleReclaim === 1, `实际回收 ${staleReclaim} 行`);
+
+    const liveReclaim = await clients[2].$executeRaw(reclaimStalePendingSql(LIVE_KEY, SCOPE));
+    check(
+      '未到租约的 pending 不得被回收（还活着的请求不能被抢）',
+      liveReclaim === 0,
+      `实际回收 ${liveReclaim} 行`,
+    );
+
+    // 并发重试只能有一个人抢到（靠 UPDATE 行锁），两路同时进业务就是双写
+    await db.$executeRaw`
+      UPDATE idempotency_keys SET created_at = now() - make_interval(secs => ${staleSeconds})
+      WHERE key = ${STALE_KEY}`;
+    const race = await Promise.all(
+      clients.map((c) => c.$executeRaw(reclaimStalePendingSql(STALE_KEY, SCOPE))),
+    );
+    const claimants = race.filter((n) => n > 0).length;
+    check('并发回收：10 个连接同时抢同一僵尸占位，只有 1 个成功', claimants === 1, `实际 ${claimants} 个成功`);
+
+    // ---- 5) 过期清理 ----
     await db.$executeRaw`
       UPDATE idempotency_keys SET created_at = ${new Date(Date.now() - 25 * 60 * 60 * 1000)}
       WHERE key = ${KEY}`;
@@ -110,7 +143,9 @@ async function main() {
       DELETE FROM idempotency_keys WHERE created_at < ${new Date(Date.now() - 24 * 60 * 60 * 1000)}`;
     check('过期记录可被清理（表不会无限增长）', removed >= 1, `清理 ${removed} 行`);
 
-    console.log('probe:idempotency PASS — 并发原子占位 / 响应回放 / scope 隔离 / 过期清理 全部成立');
+    console.log(
+      'probe:idempotency PASS — 并发原子占位 / 响应回放 / scope 隔离 / 租约回收 / 过期清理 全部成立',
+    );
   } finally {
     await db.$executeRaw`DELETE FROM idempotency_keys WHERE key LIKE '__probe:%'`;
     const [left] = await db.$queryRaw<Array<{ n: number }>>`

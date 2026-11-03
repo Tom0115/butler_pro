@@ -60,7 +60,7 @@
 - 编辑已生效单据先过乐观锁（B3），「单据已被他人修改」优先于一切金额计算。
 - **客户外键一律 RESTRICT（2026-10-22 审计）**：`sales_orders.customer_id` / `sale_return_orders.customer_id` 原为 `ON DELETE SET NULL`——删除客户会把赊账单据变成「散客 + 赊账」，应收从所有客户余额聚合里**静默消失**（只有对账⑥能事后发现）。删除入口另有应用层四类引用预检（销售/退货/收款/期初）；客户的正确退出方式是**停用**。
 - **带货退货的客户必须与原单一致**：`sale_return` create/update 在关联原单时强制 `customerId = 原单.customerId`（漏传则兜底，不一致则拒绝），否则 A 的应收不减、B 的余额被冲，两个客户往来账同时错。
-- **幂等占位是租约，不是墓碑**：业务失败必须删除 `pending` 占位（`releaseIdempotencySlot`，由 ResponseInterceptor 的 catchError 调用），否则一次校验失败会把该提交意图钉死 24h（实测超退确认「首提被拒 → 同键重提」必然失败）。只删 `pending`，`completed` 永不删除（响应故障时重试必须回放首次结果）。
+- **幂等占位是租约，不是墓碑**：业务失败必须删除 `pending` 占位（`releaseIdempotencySlot`，由 ResponseInterceptor 的 catchError 调用），否则一次校验失败会把该提交意图钉死到租约到期（`PENDING_LEASE_SECONDS` = 3 分钟，实测超退确认「首提被拒 → 同键重提」必然失败）。**catchError 覆盖不到超时**（外层 `timeout()` unsubscribe 内层流），故 pending 另设租约：超龄即被同键重试原子回收（坑 155）。只删/只回收 `pending`，`completed` 永不删除（响应故障时重试必须回放首次结果）。
 
 ## 对账防线（主动校验）
 

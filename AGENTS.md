@@ -100,6 +100,8 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 155 幂等 pending 占位只在业务失败时释放，而 45s 超时是**外层** `timeout()` unsubscribe 内层流 → 内层 catchError 根本不执行 → 一次超时把该提交意图钉到 24h（前端 submitIntent 只在 onSuccess 重置）→ pending 加 180s 租约，命中已有占位时再发 `UPDATE ... WHERE status='pending' AND created_at < now()-租约` 原子回收（count>0 的那一路才拿到所有权）；租约必须大于「请求上界 + 事务上界」，否则两个请求同时进业务就是双写；判据 `probe:idempotency`（含未到期不许抢、10 并发回收只 1 赢家）
+- 154 被吞的异常（操作日志写失败）若把变量拼进 msg、或把 bigint 塞进 `ctx`（`JSON.stringify` 抛 → logger 降级成纯文本、明细全丢且"看起来正常"）→ msg 固定一句 + 明细进 ctx（bigint 先 `String()`）+ `audit_log_write_failures_total` 计数；降级兜底本身要有测试
 - 152 探针「直接写主表」= 主表列集的第二份副本：加 NOT NULL 列（149 的 `dup_key`）后三个 probe 全炸，而 `tsconfig.include` 与 lint 都只扫 `src`、门禁又常被 `| tail` 吃掉退出码 → 加列/改唯一约束要 grep `server/scripts` 与 `e2e`；`gate` 里每条 `pnpm xxx` 先确认该层 package.json 真有此脚本；判绿看日志不看退出码
 - 153 写后响应别「提交后再查」：写接口的响应必须在写事务内读全（`product/item/product-detail-row.ts` 的 `PRODUCT_DETAIL_INCLUDE` + `loadProductDetailRow(tx,id)`，与详情读共用），提交后回读撞上并发删除会把已成功的写报成「不存在」、用户重试又报「已存在同名同规格」；`RETURNING` 替代不了这次读（期初库存/INIT 流水在 `product.create` 之后才写）
 - 151 引用一致性的锁口径要横向对齐：品牌在事务内 `FOR SHARE`、单位只在事务外预检 → 能建出挂「刚被停用单位」的商品（FK 只取 `FOR KEY SHARE`，与 `UPDATE status` 的 `FOR NO KEY UPDATE` 不冲突）→ `unit-reference.ts` 同构锁读 + 固定锁序 品牌→单位，事务外预检降级为「别白烧一个自动号」（只在取自动号时做），正确性全交事务内锁读

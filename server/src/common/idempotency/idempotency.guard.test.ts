@@ -22,20 +22,38 @@ interface RawCall {
   params: unknown[];
 }
 
+// Prisma.sql 产物是 { sql, values } 对象（守卫已不再用模板标签直写 SQL），这里统一取值
+function asSql(arg: unknown): { text: string; values: unknown[] } {
+  const maybe = arg as { sql?: unknown; strings?: readonly string[]; values?: unknown[] };
+  if (typeof maybe?.sql === 'string') return { text: maybe.sql, values: maybe.values ?? [] };
+  if (Array.isArray(maybe?.strings)) {
+    return { text: maybe.strings.join('?'), values: maybe.values ?? [] };
+  }
+  return { text: String(arg), values: [] };
+}
+
 function fakePrisma(opts: {
   existing?: { status: string; response: string | null } | null;
   inserted?: boolean;
+  reclaimed?: number;
 } = {}) {
   const rawCalls: RawCall[] = [];
+  const execCalls: RawCall[] = [];
   const findUniqueCalls: unknown[] = [];
   const deleteManyCalls: unknown[] = [];
   const prisma = {
-    $queryRaw: (strings: TemplateStringsArray, ...params: unknown[]) => {
-      rawCalls.push({ sql: strings.join('?'), params });
+    $queryRaw: (arg: unknown) => {
+      const { text, values } = asSql(arg);
+      rawCalls.push({ sql: text, params: values });
       // 模拟 INSERT ... ON CONFLICT DO NOTHING RETURNING key
-      return Promise.resolve(opts.inserted === false ? [] : [{ key: params[0] }]);
+      return Promise.resolve(opts.inserted === false ? [] : [{ key: values[0] }]);
     },
-    $executeRaw: (_s: TemplateStringsArray, ..._p: unknown[]) => Promise.resolve(0),
+    $executeRaw: (arg: unknown) => {
+      const { text, values } = asSql(arg);
+      execCalls.push({ sql: text, params: values });
+      // 回收语句返回 count（>0 表示本请求抢到了这个键），惰性清理恒 0
+      return Promise.resolve(text.includes('UPDATE idempotency_keys') ? (opts.reclaimed ?? 0) : 0);
+    },
     idempotencyKey: {
       findUnique: (args: unknown) => {
         findUniqueCalls.push(args);
@@ -47,7 +65,7 @@ function fakePrisma(opts: {
       },
     },
   };
-  return { prisma, rawCalls, findUniqueCalls, deleteManyCalls };
+  return { prisma, rawCalls, execCalls, findUniqueCalls, deleteManyCalls };
 }
 
 function makeCtx(req: Record<string, unknown>) {
@@ -197,6 +215,49 @@ describe('IdempotencyGuard 判定逻辑', () => {
     assert.equal(res.statusCode, 200);
     const body = res.body as { code: string; message: string };
     assert.match(body.code, /DATA_CONFLICT|CONFLICT/);
+    assert.match(body.message, /正在处理|请勿重复/);
+  });
+
+  it('pending 超过租约 → 原子回收后放行（超时/崩溃不再把键钉死 24h）', async () => {
+    const { guard, execCalls, findUniqueCalls } = guardFor({ inserted: false, reclaimed: 1 });
+    const { ctx, req } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/sale/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+    });
+    assert.equal(await guard.canActivate(ctx), true, '租约到期的占位必须让本次请求通过');
+    // 抢到所有权 = req 上挂了幂等槽，否则成功响应不会回填、失败也不会释放
+    assert.deepEqual(
+      (req as { idempotency?: unknown }).idempotency,
+      { scope: 'POST /api/sale/create anon', key: VALID_KEY },
+    );
+    const reclaim = execCalls.find((c) => c.sql.includes('UPDATE idempotency_keys'));
+    assert.ok(reclaim, '必须发出回收语句');
+    // 回收的三个前提条件缺一不可：只碰 pending、只碰过期的、并且真的续租（created_at 重置）
+    assert.match(reclaim.sql, /status = 'pending'/);
+    assert.match(reclaim.sql, /created_at < now\(\) - make_interval/);
+    assert.ok(
+      reclaim.params.includes(180),
+      `租约参数应为 180s（REQUEST_TIMEOUT_MS 的 4 倍），实际 ${JSON.stringify(reclaim.params)}`,
+    );
+    assert.equal(findUniqueCalls.length, 0, '回收成功不必再读旧状态');
+  });
+
+  it('pending 未到租约 → 仍然拒绝（不能回收还活着的请求）', async () => {
+    const { guard } = guardFor({
+      inserted: false,
+      reclaimed: 0,
+      existing: { status: 'pending', response: null },
+    });
+    const { ctx, res } = makeCtx({
+      method: 'POST',
+      baseUrl: '/api',
+      path: '/sale/create',
+      headers: { 'x-idempotency-key': VALID_KEY },
+    });
+    assert.equal(await guard.canActivate(ctx), false);
+    const body = res.body as { message: string };
     assert.match(body.message, /正在处理|请勿重复/);
   });
 });
