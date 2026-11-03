@@ -234,7 +234,7 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     mutationFn: (vars: { print: boolean; confirmOverReturn: boolean }) => {
       // 幂等键：新建退货单时首次进入本意图即生成，失败重试沿用同一个
       if (sourceMode.value !== 'edit' && !submitIntent.value) {
-        submitIntent.value = newSubmitIntent();
+        submitIntent.value = newSubmitIntent('sale-return');
       }
       const common = {
         customerId: customerId.value,

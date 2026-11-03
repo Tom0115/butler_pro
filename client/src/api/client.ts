@@ -13,7 +13,7 @@ export const http = axios.create({
 
 /**
  * 带幂等键的请求配置（2026-10-21 审计加固）。
- * 调用方在"提交意图"开始时用 `newSubmitIntent()` 拿键，本次提交的所有重试沿用同一个。
+ * 调用方在"提交意图"开始时用 `newSubmitIntent('<表单名>')` 拿键，本次提交的所有重试沿用同一个。传了作用域名时键会落 sessionStorage（2026-11-03），刷新/误关页签后仍是同一次意图。
  * 服务端据此保证「同一次请求只生效一次」——重复请求回放首次响应。
  */
 export function withIdempotency(key: string) {

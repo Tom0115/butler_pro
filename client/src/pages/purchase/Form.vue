@@ -199,7 +199,7 @@ const saveMutate = useMutation({
     if (editId.value != null) {
       return purchaseApi.purchaseUpdate({ ...(input as object), id: editId.value, expectedVersion: expectedVersion.value! } as never);
     }
-    if (!submitIntent.value) submitIntent.value = newSubmitIntent();
+    if (!submitIntent.value) submitIntent.value = newSubmitIntent('purchase-create');
     return purchaseApi.purchaseCreate(input as never, { idempotencyKey: submitIntent.value.key });
   },
   onSuccess: (d: PurchaseDto) => {

@@ -135,7 +135,7 @@ const { mutateAsync: adjustAsync, isPending: submitting } = useMutation({
     reason: InventoryAdjustReason;
     remark: string | null;
   }) => {
-    if (!submitIntent.value) submitIntent.value = newSubmitIntent();
+    if (!submitIntent.value) submitIntent.value = newSubmitIntent('stock-adjust');
     return inventoryAdjustApi.adjustCreate(
       {
         productId: values.productId,

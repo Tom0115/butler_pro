@@ -160,7 +160,7 @@ async function onSave(keepHere: boolean) {
   saving.value = true;
   try {
     // 幂等键（2026-10-21 审计加固）：新建收款单一次提交意图一个键，重试沿用 → 只记一笔
-    if (editId.value == null && !submitIntent.value) submitIntent.value = newSubmitIntent();
+    if (editId.value == null && !submitIntent.value) submitIntent.value = newSubmitIntent('payment-create');
     const d: PaymentDto =
       editId.value != null
         ? await fundApi.paymentUpdate({ ...body, id: editId.value, expectedVersion: expectedVersion.value! })

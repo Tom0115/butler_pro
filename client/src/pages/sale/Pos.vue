@@ -160,7 +160,7 @@ const submitMut = useMutation({
     // 幂等键（2026-10-21 审计加固）：一次"提交意图"一个键，重试沿用同一个——
     // 服务端保证只建一张单。键在 mutationFn 内按需生成并缓存到本次意图变量，
     // 重试（同一次调用）不会换键。
-    if (!submitIntent.value) submitIntent.value = newSubmitIntent();
+    if (!submitIntent.value) submitIntent.value = newSubmitIntent('sale-create');
     return sourceMode.value === 'edit'
       ? salesApi.salesUpdate({ ...body, id: sourceId.value!, expectedVersion: expectedVersion.value! })
       : salesApi.salesCreate(body, { idempotencyKey: submitIntent.value.key });
