@@ -17,7 +17,7 @@ import {
 } from './product-insert.service.js';
 import { assertUnitUsable } from '../master-data/unit-reference.js';
 import { productAuditSnapshot } from './product-audit.js';
-import { recordPriceHistory } from './product-price-history.js';
+import { recordPriceHistory, type PriceChange } from './product-price-history.js';
 import { nextAutoCode, writeWithAutoCode } from './product-code.js';
 import { toProductDto, type ProductDetailRow } from './product-dto.js';
 import { loadProductDetailRow } from './product-detail-row.js';
@@ -162,19 +162,9 @@ export class ProductService {
     // 品牌/单位引用只拦「换绑到停用档案」（沿用原值放行）；分类无启停态，存在性交给 FK（下面的 fkByField 分档报字段）
     const unitChanged = BigInt(dto.unitId) !== before.unitId;
     await this.assertUnitExists(dto.unitId, !unitChanged);
-    // 单位是库存度量衡：有库存或流水的商品换单位 = 存量数量语义静默漂移，拦截；要换请先清零库存走调整，或新建商品
-    if (unitChanged) {
-      const [stock, records] = await Promise.all([
-        this.prisma.inventory.count({ where: { productId: BigInt(dto.id), qty: { not: 0 } } }),
-        this.prisma.inventoryRecord.count({ where: { productId: BigInt(dto.id) }, take: 1 }),
-      ]);
-      if (stock > 0 || records > 0) {
-        throw new BizException(
-          ERR.PRODUCT.HAS_STOCK,
-          '商品已有库存或出入库流水，单位不可修改；请先清零库存走调整，或新建商品',
-        );
-      }
-    }
+    // 单位是库存度量衡：有库存或流水的商品换单位 = 存量数量语义静默漂移，拦截；要换请先清零库存走调整，或新建商品。
+    // 判定不在这里做（2026-11-04）：事务外 count 是 check-then-act——检查通过到提交之间并发的出入库/开单照样能写进去，
+    // 单位被换掉而数量语义已经漂移。真正的读 + 判定在下面事务内、且持有该商品库存行的锁（lockStockRow）。
 
     // 合并终态（dto 覆盖非 undefined 项，其余取库内现值；类型还原：bigint→number、Decimal→string、逗号串→别名数组）——差量契约下 toProductData 必须吃终态而非 dto
     const aliasesFinal = dto.aliases !== undefined ? dto.aliases : splitAliasColumn(before.aliases);
@@ -233,6 +223,18 @@ export class ProductService {
           if (unitChanged) {
             await lockProductUnit(tx, dto.unitId);
           }
+          // 换单位的库存门槛：锁内读 qty、锁内判流水（流水只经 changeStock 写，而 changeStock 先取同一把行锁，所以此刻的读数是可信的）。
+          // 令牌已陈旧时跳过这项重型检查——CAS 反正会拒，先报 HAS_STOCK 只会把「请刷新」误导成「库存挡住了」（2026-11-04）
+          if (unitChanged && dto.version === before.version) {
+            const { qty } = await this.inventory.lockStockRow(tx, BigInt(dto.id));
+            const records = await tx.inventoryRecord.count({ where: { productId: BigInt(dto.id) } });
+            if (!dec(qty).isZero() || records > 0) {
+              throw new BizException(
+                ERR.PRODUCT.HAS_STOCK,
+                '商品已有库存或出入库流水，单位不可修改；请先清零库存走调整，或新建商品',
+              );
+            }
+          }
           // 乐观锁 CAS（与品牌/单位/分类同口径）：复合 where{id,version} 命中才写且 version 自增，同语句把改后行带回（PG RETURNING），避开「写+再查」的回读窗口把审计 after 记成别人写的值；空数组二义（行已删 / 版本陈旧）随后回查区分
           const rows = await tx.product.updateManyAndReturn({
             where: { id: BigInt(dto.id), version: dto.version },
@@ -252,15 +254,20 @@ export class ProductService {
               '该商品已被他人修改，请刷新后重试',
             );
           }
-          // 价格历史：表单改价与行内改价同口径收口（数值未变不落行；清空不落行见收口注释）
-          await recordPriceHistory(tx, updated.id, operator.username, [
+          // 价格历史：只收「本次真的给了新值」的字段——purchasePrice 省略（undefined）是「不改」，折成 null 会落一条
+          // 「12.00 → 空」的假变更（写库根本没清空，且进货价不进审计快照，这条假行会是该动作唯一留痕，2026-11-04 修）；
+          // 显式 null 才是清空，仍要落行
+          const priceChanges: PriceChange[] = [
             { target: 'sale', from: before.salePrice.toString(), to: dto.salePrice },
-            {
+          ];
+          if (dto.purchasePrice !== undefined) {
+            priceChanges.push({
               target: 'purchase',
               from: before.purchasePrice != null ? before.purchasePrice.toString() : null,
-              to: purchase.purchasePrice ?? null,
-            },
-          ]);
+              to: dto.purchasePrice,
+            });
+          }
+          await recordPriceHistory(tx, updated.id, operator.username, priceChanges);
           // 响应同样在事务内读全（与建档一致）：提交后再读会把「已保存」报成「商品不存在」
           return loadProductDetailRow(tx, updated.id);
         }),
@@ -303,43 +310,71 @@ export class ProductService {
     operator: JwtUserPayload,
     ip: string,
   ): Promise<ProductDto> {
-    const before = await this.prisma.product.findUnique({
-      where: { id: BigInt(dto.id) },
-      select: { code: true, name: true, salePrice: true, purchasePrice: true },
-    });
-    if (!before) {
-      throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-    }
-
-    const saleFrom = moneyText(before.salePrice.toString());
-    const purchaseFrom =
-      before.purchasePrice != null ? moneyText(before.purchasePrice.toString()) : null;
-    const data: { salePrice?: string; purchasePrice?: string } = {};
-    if (dto.salePrice != null && dto.salePrice !== saleFrom) data.salePrice = moneyText(dto.salePrice);
-    if (dto.purchasePrice != null && dto.purchasePrice !== purchaseFrom) {
-      data.purchasePrice = moneyText(dto.purchasePrice);
-    }
-    if (data.salePrice != null || data.purchasePrice != null) {
-      const row = await guardDb(
-        () =>
-          this.prisma.$transaction(async (tx) => {
-            await applyStatementBudget(tx);
-            // version 只自增、不做 CAS：行内改价拿的列表行可能已经很久，用它当锁会把「刚被别人改过名字」变成「你的改价保存不了」；自增的意义是让此刻开着编辑表单的人保存时必然撞 PRODUCT_VERSION_CONFLICT，不会把这次改价连同价格历史静默盖掉
-            const updated = await tx.product.update({
-              where: { id: BigInt(dto.id) },
-              data: { ...data, version: { increment: 1 } },
-            });
-            await recordPriceHistory(tx, updated.id, operator.username, [
-              { target: 'sale', from: saleFrom, to: dto.salePrice ?? null },
-              { target: 'purchase', from: purchaseFrom, to: dto.purchasePrice ?? null },
-            ]);
-            return loadProductDetailRow(tx, updated.id);
-          }),
-        {
-          notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
-        },
-      );
-      // 改价留痕（REQUIREMENTS 178）：before/after 全量可追溯
+    const id = BigInt(dto.id);
+    // 读改写全在同一事务里、且先对商品行 FOR UPDATE（2026-11-04）：此前 before 在事务外读、写又无 CAS，
+    // 并发改价时两条价格历史会共用同一个陈旧 from（实际 10→12→15，时间线记成 10→15，12 那一步凭空消失）；
+    // 拿锁后第二笔读到的是 12.00，历史才是 12→15。改价本身不回滚（行内改价是显式意图、后写者胜），
+    // 锁只保证「from 是此刻库里的值」；「用户看到的旧值是否已过期」靠 version 自增让编辑表单保存时撞冲突。
+    const { row, changed, saleFrom, purchaseFrom } = await guardDb(
+      () =>
+        this.prisma.$transaction(async (tx) => {
+          await applyStatementBudget(tx);
+          const locked = await tx.$queryRaw<
+            Array<{ sale_price: string; purchase_price: string | null }>
+          >`
+            SELECT sale_price::text AS sale_price, purchase_price::text AS purchase_price
+            FROM products WHERE id = ${id} FOR UPDATE
+          `;
+          const current = locked[0];
+          if (!current) {
+            throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+          }
+          const saleFrom = moneyText(current.sale_price);
+          const purchaseFrom = current.purchase_price != null ? moneyText(current.purchase_price) : null;
+          // 数值比较而非字符串：契约只校形态、不补零，dto 传 '12' 与库里的 '12.00' 字符串不等，用 !== 会把「没改」
+          // 写成一次 no-op 更新 + version 自增，别人正开着的编辑表单下次保存就撞 VERSION_CONFLICT（2026-11-04 修）
+          const data: { salePrice?: string; purchasePrice?: string } = {};
+          if (dto.salePrice != null && !dec(dto.salePrice).equals(dec(saleFrom))) {
+            data.salePrice = moneyText(dto.salePrice);
+          }
+          if (
+            dto.purchasePrice != null &&
+            (purchaseFrom == null || !dec(dto.purchasePrice).equals(dec(purchaseFrom)))
+          ) {
+            data.purchasePrice = moneyText(dto.purchasePrice);
+          }
+          if (data.salePrice == null && data.purchasePrice == null) {
+            // 值未变：不写库、不涨 version（前端不该误以为被改过），但仍把当前状态读回去
+            return {
+              row: await loadProductDetailRow(tx, id),
+              changed: false as const,
+              saleFrom,
+              purchaseFrom,
+            };
+          }
+          // version 只自增、不做 CAS：行内改价拿的列表行可能已经很久，用它当锁会把「刚被别人改过名字」变成「你的改价保存不了」；自增的意义是让此刻开着编辑表单的人保存时必然撞 PRODUCT_VERSION_CONFLICT，不会把这次改价连同价格历史静默盖掉
+          const updated = await tx.product.update({
+            where: { id },
+            data: { ...data, version: { increment: 1 } },
+          });
+          // to 取「真正写进去的值」：没写的字段 from === to，由收口过滤，不会凭空造一条历史
+          await recordPriceHistory(tx, updated.id, operator.username, [
+            { target: 'sale', from: saleFrom, to: data.salePrice ?? saleFrom },
+            { target: 'purchase', from: purchaseFrom, to: data.purchasePrice ?? purchaseFrom },
+          ]);
+          return {
+            row: await loadProductDetailRow(tx, updated.id),
+            changed: true as const,
+            saleFrom,
+            purchaseFrom,
+          };
+        }),
+      {
+        notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
+      },
+    );
+    if (changed) {
+      // 改价留痕（REQUIREMENTS 178）：before/after 全量可追溯（before 取锁内读到的值，不是事务外的陈旧快照）
       await this.opLog.log({
         userId: BigInt(operator.sub),
         username: operator.username,
@@ -356,10 +391,8 @@ export class ProductService {
         },
         ip,
       });
-      return toProductDto(row);
     }
-    // 值未变：不写库，也就不该假装写过——把当前状态读回去即可（version 不涨，前端不会误以为被改过）
-    return toProductDto(await loadProductDetailRow(this.prisma, BigInt(dto.id)));
+    return toProductDto(row);
   }
 
   // ---------------- 删除 ----------------

@@ -586,6 +586,14 @@
 
 ## 后端与工程
 
+### 163 商品编辑链路三处「看着对、语义被折平」：假价格历史 / 事务外的库存门槛 / 字符串比较判「值变了」（2026-11-04 全链复查后修复）
+
+- 症状：① API/脚本保存时 body 省略 `purchasePrice`（契约允许 = 不改），库里进货价 12.00 不动，但 `product_price_history` 多一条「12.00 → 空」；进货价不进审计快照（成本只走价格历史），这条假行就是该次保存唯一的成本留痕，事后追责会指错人。② A 换单位的同时 B 开单/出库，两边都成功：库存数量按旧单位记，单位却已换掉，存量语义静默漂移、没有任何报错。③ 行内改价把 19.90 提交成 `"19.9"`（数值相同）仍写库、version +1、产出 before==after 的改价日志，并让同事正开着的编辑表单下次保存撞 VERSION_CONFLICT「已被他人修改」。
+- 根因：① `to: purchase.purchasePrice ?? null` 把「字段省略 → `purchasePriceInput` 返回 `{}`」与「显式 null = 清空」折成同一个 null；`recordPriceHistory` 的 `from !== to` 过滤本来就认为「变空」是真实变更（也确实该是）——三态在契约与写库两侧都对，只在「变更判定」这一处被 `??` 抹平。② 库存/流水 `count` 在事务外，是 check-then-act：检查通过到提交之间，并发的 `changeStock` 照写。③ 契约 `moneySchema` 只校形态不补零，`dto.salePrice !== saleFrom` 是字符串比较，`'12'` 与 `'12.00'` 恒不等；同一方法的 `from` 还在事务外读，并发两条改价会共用陈旧 from。
+- 处置：① 仅 `dto.purchasePrice !== undefined` 才把 purchase 变更收进数组（显式 null 仍落 `to=null`）。② 门槛搬进事务、持库存行锁：新增 `InventoryService.lockStockRow(tx, productId)`（`INSERT ... ON CONFLICT DO NOTHING` 占位 + `SELECT ... FOR UPDATE`，与 `changeStock` 同一把锁——顺带收口坑 92「行不存在则锁不到」），锁内读 qty + 锁内 count 流水；`dto.version !== before.version` 时跳过这项重型检查，让 CAS 报 VERSION_CONFLICT 而不是误导成「库存挡住了」。③ `updatePrice` 改为事务内 `SELECT sale_price::text ... FOR UPDATE` 取 from，`dec(x).equals(dec(y))` 判变更，to 取真正写进去的值。
+- 判据：`server/src/modules/product/item/product.service.update.test.ts` 13 条全绿（省略/显式 null/只改名三种历史口径、换单位三种库存情形、陈旧 version、CAS 两种落空、数值相同不写、真实改价 from 取锁内值、行删 NOT_FOUND）；`pnpm e2e:write-paths` 14 passed；`probe:inventory` / `probe:stocktake` / `probe:dup-key` / `probe:validation` PASS。
+- 教训：① 三态字段参与任何派生判断前先问「这是缺省还是清空」——`??` / `||` / `.default()` 都会在这里把语义抹平（坑 147 是同一枚硬币的另一面）；② 「检查通过 ≠ 仍然成立」对库存这种他表可写的资源尤其致命，判定必须与写同事务、并压在同一把行锁上（B7）；③ 值比较要看域：金额/数量一律数值比较，字符串只配身份比较（坑 55）；④ 这类缺陷 UI 全绿——表单总是显式传值、手工串行永远撞不上、e2e 锚点恰好没有旧值，只有「读码 + 针对分支补单测」能发现，别拿 e2e 全绿当链路正确。
+
 ### 161 容量类失败（池排队超时 / 预算耗尽 / 幂等回填失败）以前既没有指标也没有规则，前端又把「业务还没开始」的失败当成普通报错（2026-11-03 商品建档链路复查后补）
 
 - 症状：三种失败都只能从日志里翻——① 池被长事务占满时请求排队超时（`SYSTEM_UNAVAILABLE`），用户看到「系统繁忙」，运维看不到任何曲线；② 请求预算耗尽（`request_budget_exhausted_total`），日志里只有一条 408，没有东西说明是 handler 跑超时还是守卫的 DB 往返卡住；③ 幂等回填被条件拒绝（`idempotency_complete_write_failures_total`），业务明明成功了，但同一个键重试时会把业务**再跑一遍**。三者都是「频率极低、一旦发生就是用户已受损」，恰恰是告警该盯的，却一条规则都没有（alerts.yml 只有 8 条，全是可用性/池水位/进程/流量）。

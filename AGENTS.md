@@ -103,6 +103,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 163 商品编辑三处「语义被折平」：`?? null` 把「省略=不改」折成「清空」→ 假价格历史（三态先问缺省还是清空）；换单位库存门槛在事务外（check-then-act）→ 搬进事务 + `lockStockRow` 占位/行锁；改价用字符串 `'12' !== '12.00'` 判「变了」→ 空写涨版本、误报冲突（金额一律数值比较）→ 判据 `product.service.update.test.ts`
 - 161 容量类失败（池排队超时 / 预算耗尽 / 幂等回填失败）是「频率极低但用户已受损」，必须上告警而不是只进日志（`alerts.yml` 现 11 条，promtool 校验；promtool 在 Git Bash 要 `MSYS_NO_PATHCONV=1`）；重试策略按**业务有没有开始**分档——`SYSTEM_UNAVAILABLE`（业务还没开始）可由前端自动重试一次（`api/retry.ts`，≤1.2s、只一次），`SYSTEM_REQUEST_TIMEOUT`（可能写了一半）绝不自动重试；计数器是惰性序列，没发生过就没有该序列，`increase()` 取 0 是对的
 - 159 45s 超时只从 `next.handle()` 起算，守卫的 DB 往返在计时之外（最坏 3×30s+45s=135s，浏览器 60s 就放弃）→ 中间件盖绝对 `deadlineAt`，全链只读 `remainingMs`，`withBudget` 剩余 ≤0 时**不启动** work 并回 `REQUEST_TIMEOUT`+`details.stage`；判据 `probe:request-budget`；另两处同源洞已收盘——PG 语句超时按剩余预算下推（57014 必须映射成 `REQUEST_TIMEOUT`）、`pg.Pool` 取连接必须 `connectionTimeoutMillis` 有界（默认 0 无限等，池满即整站挂起 → `SYSTEM_UNAVAILABLE`），判据 `probe:statement-budget`
 - 157 超时只停等待、不取消业务→45s 后迟到的失败仍进全局过滤器，往已写出的响应写第二次（ERR_HTTP_HEADERS_SENT + 错误聚合误报）→ `catch()` 开头查 `res.headersSent || res.writableEnded` 直接忽略；判据 filter 单测 + `probe:idempotency-timeout` 日志干净

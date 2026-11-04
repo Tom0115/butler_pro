@@ -1,0 +1,364 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { ERR, LOG_ACTIONS, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
+import type { ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import type { InventoryService } from '../../inventory/stock/inventory.service.js';
+import type { OperationLogService } from '../../system/operation-log.service.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { ProductDetailRow } from './product-dto.js';
+import type { ProductInsertService } from './product-insert.service.js';
+import { ProductService } from './product.service.js';
+
+// 编辑/行内改价用例（2026-11-04 补齐）：此前 update 全链路零单测，三个真实缺陷都是靠读码发现的——
+// ① 进货价省略（undefined=不改）被折成 null，落一条「12.00 → 空」的假历史；② 换单位的库存检查在事务外（check-then-act）；
+// ③ 行内改价用字符串比较 + 事务外 from。这里逐条锁死，改回去必红。
+// 直接 new 不挂 Nest：桩只实现对被调用的方法，漏调用即 TypeError，不静默放过。
+
+const operator: JwtUserPayload = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
+
+const detail = (over: Partial<ProductDetailRow> = {}): ProductDetailRow => ({
+  id: 42n,
+  code: 'T2001',
+  name: '得力 A4 复印纸',
+  aliases: null,
+  categoryId: null,
+  category: null,
+  brandId: null,
+  brand: null,
+  spec: null,
+  unitId: 1n,
+  unit: { name: '箱' },
+  salePrice: new Prisma.Decimal('19.90'),
+  purchasePrice: new Prisma.Decimal('12.00'),
+  minStock: null,
+  maxStock: null,
+  status: PRODUCT_STATUS.ENABLED,
+  version: 4,
+  remark: null,
+  creatorId: 1n,
+  searchText: '得力 a4 复印纸 t2001',
+  dupKey: '得力a4复印纸\u0001\u0001',
+  createdAt: new Date('2026-11-04T02:00:00.000Z'),
+  updatedAt: new Date('2026-11-04T02:00:00.000Z'),
+  inventory: null,
+  inventoryRecords: [],
+  ...over,
+});
+
+// 事务外那次 before 读（select 的形状与服务层一致；purchasePrice 有值，才能暴露「省略被当成清空」）
+const beforeRow = () => ({
+  code: 'T2001',
+  name: '得力 A4 复印纸',
+  salePrice: new Prisma.Decimal('19.90'),
+  purchasePrice: new Prisma.Decimal('12.00') as Prisma.Decimal | null,
+  status: PRODUCT_STATUS.ENABLED,
+  unitId: 1n,
+  brandId: null as bigint | null,
+  spec: null as string | null,
+  aliases: null as string | null,
+  categoryId: null as bigint | null,
+  minStock: null as Prisma.Decimal | null,
+  maxStock: null as Prisma.Decimal | null,
+  remark: null as string | null,
+  version: 3,
+  brand: null as { name: string } | null,
+});
+
+const updateDto = (over: Partial<ProductUpdateDto> = {}): ProductUpdateDto =>
+  ({
+    id: '42',
+    code: 'T2001',
+    name: '得力 A4 复印纸',
+    unitId: 1,
+    salePrice: '19.90',
+    version: 3,
+    ...over,
+  }) as ProductUpdateDto;
+
+const priceDto = (over: Partial<ProductUpdatePriceDto> = {}): ProductUpdatePriceDto =>
+  ({ id: '42', ...over }) as ProductUpdatePriceDto;
+
+interface Spy {
+  priceRows: Array<Record<string, unknown>>;
+  logs: Array<Record<string, unknown>>;
+  wrote?: Record<string, unknown>;
+  casCalls: number;
+  lockCalls: bigint[];
+  recordQueries: number;
+  updateQueries: number;
+}
+
+interface UpdateOpts {
+  before?: Record<string, unknown> | null;
+  casEmpty?: boolean;
+  stillExists?: boolean;
+  qty?: string;
+  records?: number;
+}
+
+const buildUpdate = (opts: UpdateOpts = {}) => {
+  const spy: Spy = {
+    priceRows: [],
+    logs: [],
+    casCalls: 0,
+    lockCalls: [],
+    recordQueries: 0,
+    updateQueries: 0,
+  };
+  const before = opts.before === undefined ? beforeRow() : opts.before;
+
+  const tx = {
+    $executeRaw: async () => 0,
+    // 事务内锁读单位（lockProductUnit → lockUnitReference）
+    $queryRaw: async () => [{ name: '个', status: UNIT_STATUS.ENABLED }],
+    inventoryRecord: {
+      count: async () => {
+        spy.recordQueries += 1;
+        return opts.records ?? 0;
+      },
+    },
+    product: {
+      updateManyAndReturn: async (args: { data: Record<string, unknown> }) => {
+        spy.casCalls += 1;
+        spy.wrote = args.data;
+        return opts.casEmpty ? [] : [detail()];
+      },
+      findUnique: async (args: { include?: unknown; select?: Record<string, unknown> }) => {
+        if (args.include) return detail();
+        // CAS 落空后的存在性回查：select 只有 id
+        if (args.select && Object.keys(args.select).length === 1 && 'id' in args.select) {
+          return opts.stillExists === false ? null : { id: 42n };
+        }
+        return before;
+      },
+    },
+    productPriceHistory: {
+      createMany: async ({ data }: { data: Array<Record<string, unknown>> }) => {
+        spy.priceRows.push(...data);
+        return { count: data.length };
+      },
+    },
+  };
+
+  const prisma = {
+    product: { findUnique: tx.product.findUnique },
+    unit: { findUnique: async () => ({ id: 1n, name: '箱', status: UNIT_STATUS.ENABLED }) },
+    $transaction: async (cb: (txArg: unknown) => Promise<unknown>) => cb(tx),
+    $executeRaw: async () => 0,
+    $queryRaw: async () => [],
+  } as unknown as PrismaService;
+
+  const inventory = {
+    lockStockRow: async (txArg: unknown, productId: bigint) => {
+      // 拿锁必须在业务事务内：事务外调等于没锁
+      assert.equal(txArg, tx);
+      spy.lockCalls.push(productId);
+      return { id: 1n, qty: opts.qty ?? '0' };
+    },
+  } as unknown as InventoryService;
+
+  const opLog = {
+    log: async (args: Record<string, unknown>) => {
+      spy.logs.push(args);
+    },
+  } as unknown as OperationLogService;
+
+  const svc = new ProductService(prisma, inventory, opLog, {} as ProductInsertService);
+  return { svc, spy };
+};
+
+interface PriceOpts {
+  locked?: Array<{ sale_price: string; purchase_price: string | null }>;
+}
+
+const buildPrice = (opts: PriceOpts = {}) => {
+  const spy: Spy = {
+    priceRows: [],
+    logs: [],
+    casCalls: 0,
+    lockCalls: [],
+    recordQueries: 0,
+    updateQueries: 0,
+  };
+  const locked = opts.locked ?? [{ sale_price: '19.90', purchase_price: '12.00' }];
+
+  const tx = {
+    $executeRaw: async () => 0,
+    // 事务内锁读商品行：from 必须取这把锁读到的值（不再用事务外的陈旧快照）
+    $queryRaw: async () => locked,
+    product: {
+      update: async (args: { data: Record<string, unknown> }) => {
+        spy.updateQueries += 1;
+        spy.wrote = args.data;
+        return { id: 42n };
+      },
+      // 事务内读全返回的是「写完之后」的行，所以把刚写的售价带回去（否则 after 与 before 同值，测不出日志口径）
+      findUnique: async (args: { include?: unknown }) =>
+        args.include
+          ? detail({ salePrice: new Prisma.Decimal(String(spy.wrote?.salePrice ?? '19.90')) })
+          : null,
+    },
+    productPriceHistory: {
+      createMany: async ({ data }: { data: Array<Record<string, unknown>> }) => {
+        spy.priceRows.push(...data);
+        return { count: data.length };
+      },
+    },
+  };
+
+  const prisma = {
+    product: { findUnique: async () => null },
+    unit: { findUnique: async () => null },
+    $transaction: async (cb: (txArg: unknown) => Promise<unknown>) => cb(tx),
+    $executeRaw: async () => 0,
+    $queryRaw: async () => [],
+  } as unknown as PrismaService;
+
+  const opLog = {
+    log: async (args: Record<string, unknown>) => {
+      spy.logs.push(args);
+    },
+  } as unknown as OperationLogService;
+
+  const svc = new ProductService(
+    prisma,
+    {} as InventoryService,
+    opLog,
+    {} as ProductInsertService,
+  );
+  return { svc, spy };
+};
+
+const bizCodeOf = (e: unknown): string | undefined => (e as { bizCode?: string }).bizCode;
+
+describe('ProductService.update · 价格历史', () => {
+  it('省略 purchasePrice（=不改）：只记真的变了的售价，不再伪造「进货价 12.00 → 空」', async () => {
+    const { svc, spy } = buildUpdate();
+    await svc.update(updateDto({ salePrice: '21.00' }), operator, '10.0.0.1');
+
+    assert.deepEqual(spy.priceRows, [
+      { productId: 42n, target: 'sale', fromPrice: '19.90', toPrice: '21.00', username: '测试员' },
+    ]);
+    // 写库也不带进货价（undefined 不落键），与历史口径一致
+    assert.equal(spy.wrote?.purchasePrice, undefined);
+  });
+
+  it('显式 null（=清空）是真变更：写库为 null，历史落一条 to=null', async () => {
+    const { svc, spy } = buildUpdate();
+    await svc.update(updateDto({ purchasePrice: null }), operator, '10.0.0.1');
+
+    assert.equal(spy.wrote?.purchasePrice, null);
+    assert.deepEqual(spy.priceRows, [
+      { productId: 42n, target: 'purchase', fromPrice: '12.00', toPrice: null, username: '测试员' },
+    ]);
+  });
+
+  it('改名且不动价：历史一行都不落', async () => {
+    const { svc, spy } = buildUpdate();
+    await svc.update(updateDto({ name: '得力 A4 复印纸 80g' }), operator, '10.0.0.1');
+    assert.deepEqual(spy.priceRows, []);
+  });
+});
+
+describe('ProductService.update · 换单位的库存门槛', () => {
+  it('有库存：拒（PRODUCT_HAS_STOCK），锁在事务内拿，且一行都不写', async () => {
+    const { svc, spy } = buildUpdate({ qty: '5.00' });
+    await assert.rejects(
+      () => svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1'),
+      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.HAS_STOCK,
+    );
+    assert.deepEqual(spy.lockCalls, [42n]);
+    assert.equal(spy.casCalls, 0);
+  });
+
+  it('库存为 0 但有流水：同样拒', async () => {
+    const { svc, spy } = buildUpdate({ qty: '0', records: 2 });
+    await assert.rejects(
+      () => svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1'),
+      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.HAS_STOCK,
+    );
+    assert.equal(spy.recordQueries, 1);
+    assert.equal(spy.casCalls, 0);
+  });
+
+  it('零库存且无流水：放行，且先拿库存行锁再写', async () => {
+    const { svc, spy } = buildUpdate({ qty: '0', records: 0 });
+    await svc.update(updateDto({ unitId: 2 }), operator, '10.0.0.1');
+
+    assert.deepEqual(spy.lockCalls, [42n]);
+    assert.equal(spy.wrote?.unitId, 2);
+    assert.equal(spy.casCalls, 1);
+  });
+
+  it('不换单位：不做库存检查（普通改名不该为它付一次锁 + 一次 count）', async () => {
+    const { svc, spy } = buildUpdate({ qty: '5.00' });
+    await svc.update(updateDto({ name: '换个名字' }), operator, '10.0.0.1');
+    assert.deepEqual(spy.lockCalls, []);
+    assert.equal(spy.recordQueries, 0);
+  });
+
+  it('令牌已陈旧（version 不一致）：跳过重型检查，由 CAS 报版本冲突而不是「库存挡住了」', async () => {
+    const { svc, spy } = buildUpdate({ qty: '5.00', casEmpty: true });
+    await assert.rejects(
+      () => svc.update(updateDto({ unitId: 2, version: 2 }), operator, '10.0.0.1'),
+      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.VERSION_CONFLICT,
+    );
+    assert.deepEqual(spy.lockCalls, []);
+    assert.equal(spy.recordQueries, 0);
+  });
+
+  it('CAS 落空且行已被删：报 NOT_FOUND', async () => {
+    const { svc } = buildUpdate({ casEmpty: true, stillExists: false });
+    await assert.rejects(
+      () => svc.update(updateDto(), operator, '10.0.0.1'),
+      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.NOT_FOUND,
+    );
+  });
+});
+
+describe('ProductService.updatePrice · 行内改价', () => {
+  it('数值相同（19.9 vs 19.90）：不写库、不涨版本、不落历史、不记日志', async () => {
+    const { svc, spy } = buildPrice();
+    const out = await svc.updatePrice(priceDto({ salePrice: '19.9' }), operator, '10.0.0.1');
+
+    assert.equal(spy.updateQueries, 0);
+    assert.deepEqual(spy.priceRows, []);
+    assert.deepEqual(spy.logs, []);
+    assert.equal(out.salePrice, '19.90');
+  });
+
+  it('真实改价：写规范化两位、from 取锁内旧值、涨版本、只记真变了的那一项', async () => {
+    const { svc, spy } = buildPrice();
+    await svc.updatePrice(priceDto({ salePrice: '21' }), operator, '10.0.0.1');
+
+    assert.deepEqual(spy.wrote, { salePrice: '21.00', version: { increment: 1 } });
+    assert.deepEqual(spy.priceRows, [
+      { productId: 42n, target: 'sale', fromPrice: '19.90', toPrice: '21.00', username: '测试员' },
+    ]);
+    assert.equal(spy.logs.length, 1);
+    assert.equal(spy.logs[0]?.action, LOG_ACTIONS.PRODUCT_UPDATE_PRICE);
+    assert.deepEqual(spy.logs[0]?.detail, {
+      before: { salePrice: '19.90', purchasePrice: '12.00' },
+      after: { salePrice: '21.00', purchasePrice: '12.00' },
+    });
+  });
+
+  it('并发下 from 是锁内读到的值（锁外读到 10、锁内已是 12 时记 12→15）', async () => {
+    const { svc, spy } = buildPrice({ locked: [{ sale_price: '12.00', purchase_price: null }] });
+    await svc.updatePrice(priceDto({ salePrice: '15' }), operator, '10.0.0.1');
+
+    assert.deepEqual(spy.priceRows, [
+      { productId: 42n, target: 'sale', fromPrice: '12.00', toPrice: '15.00', username: '测试员' },
+    ]);
+  });
+
+  it('商品不存在：NOT_FOUND（锁读无行）', async () => {
+    const { svc } = buildPrice({ locked: [] });
+    await assert.rejects(
+      () => svc.updatePrice(priceDto({ salePrice: '21' }), operator, '10.0.0.1'),
+      (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.NOT_FOUND,
+    );
+  });
+});

@@ -53,23 +53,8 @@ export class InventoryService {
 
   // 库存变更（唯一入口）：调用方负责把本方法放进自己的业务事务（await this.prisma.$transaction(async (tx) => { ... changeStock(tx, {...}) })）；行锁保证同一商品的并发变动串行化，after_qty 由锁内读数推导（规则 A1 恒等式）。
   async changeStock(tx: Tx, input: StockChangeInput): Promise<{ afterQty: string }> {
-    const productId = BigInt(input.productId);
-
-    // 行存在性 + 行锁：旧实现「SELECT ... FOR UPDATE 查不到 → create」在没有行时锁不到任何东西，两个并发事务双双走到 create，后者撞 inventories_product_id_key 23505——一个合法业务因唯一键报错失败；改为先原子 upsert（ON CONFLICT DO NOTHING），再统一 FOR UPDATE 读，此后所有同商品变更在锁上串行。
-    await tx.$executeRaw`
-      INSERT INTO inventories (product_id, qty, updated_at)
-      VALUES (${productId}, 0, now())
-      ON CONFLICT (product_id) DO NOTHING
-    `;
-    const rows = await tx.$queryRaw<Array<{ id: bigint; qty: string }>>`
-      SELECT id, qty::text AS qty FROM inventories WHERE product_id = ${productId} FOR UPDATE
-    `;
-    if (rows.length === 0) {
-      // upsert 之后不可能为空；显式失败而不是静默用 0 继续（否则 after_qty 透支台账）
-      throw new Error(`库存行缺失（product_id=${input.productId}）`);
-    }
-    const inventoryId = rows[0]!.id;
-    const currentQty: Decimal = dec(rows[0]!.qty);
+    const { id: inventoryId, qty } = await this.lockStockRow(tx, BigInt(input.productId));
+    const currentQty: Decimal = dec(qty);
 
     // 锁内读数推导 after_qty（规则 A1 恒等式），Decimal 运算杜绝浮点尾差；负数照记（负库存放开），不拦截不归零，台账如实
     const after = add(currentQty, input.changeQty);
@@ -80,7 +65,7 @@ export class InventoryService {
     });
     await tx.inventoryRecord.create({
       data: {
-        productId,
+        productId: BigInt(input.productId),
         changeQty: qtyText(input.changeQty),
         afterQty: qtyText(after),
         bizType: input.bizType,
@@ -90,6 +75,28 @@ export class InventoryService {
       },
     });
     return { afterQty: qtyText(after) };
+  }
+
+  // 单商品库存行的唯一锁协议（changeStock 与「先判有没有库存再写」的商品侧路径共用一份实现）：
+  // 先原子 upsert 占位（ON CONFLICT DO NOTHING——旧实现「SELECT ... FOR UPDATE 查不到 → create」在没有行时锁不到任何东西，
+  // 两个并发事务双双走到 create，后者撞 inventories_product_id_key 23505，一个合法业务因唯一键报错失败），再 FOR UPDATE 读锁内数。
+  // 商品换单位/删除必须在本事务里调它：事务外 count(库存) 是 check-then-act，检查通过到提交之间并发的出入库/开单照样写进去（2026-11-04）。
+  // 副作用只对「从没有过库存行」的商品生效：检查通过时会留下一条 qty=0 的档案行（与 changeStock 首笔变动建的行同形，读侧一律 qty ?? 0）。
+  async lockStockRow(tx: Tx, productId: bigint): Promise<{ id: bigint; qty: string }> {
+    await tx.$executeRaw`
+      INSERT INTO inventories (product_id, qty, updated_at)
+      VALUES (${productId}, 0, now())
+      ON CONFLICT (product_id) DO NOTHING
+    `;
+    const rows = await tx.$queryRaw<Array<{ id: bigint; qty: string }>>`
+      SELECT id, qty::text AS qty FROM inventories WHERE product_id = ${productId} FOR UPDATE
+    `;
+    const row = rows[0];
+    if (!row) {
+      // upsert 之后不可能为空；显式失败而不是静默用 0 继续（否则 after_qty 透支台账）
+      throw new Error(`库存行缺失（product_id=${productId}）`);
+    }
+    return row;
   }
 
   // 批量库存变更：语义与 changeStock 完全等价（锁内读账面 → 锁内算 after → 锁内写回 + 写流水，A1 恒等式不变），但把「每商品 4 条语句」压成「固定 4 条语句」；盘点确认是唯一会一次改上千行的业务，逐行 changeStock 每行约 3~9ms（实测 300 行 2839ms、1200 行撞 Prisma 交互事务默认 5s → P2028 回滚），商品上千必然盘不完就超时，批量后耗时与行数基本无关；加锁按 product_id 升序，与采购/销售退货/盘点确认同一口径（防成环死锁）；同商品多笔变更合并成一条净额流水，盘点场景每商品至多一行

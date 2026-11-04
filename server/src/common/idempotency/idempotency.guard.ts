@@ -89,7 +89,8 @@ export class IdempotencyGuard implements CanActivate {
     // 而租约到期后回收重跑会多建一条近似重复档案
     const fingerprint = requestFingerprint(req.body);
 
-    // 原子占位：命中冲突说明已有记录（不再插入，也不覆盖）
+    // 原子占位：INSERT ... ON CONFLICT DO NOTHING RETURNING —— 返回行 = 本次插入成功（自己拿到所有权）；
+    // 返回空 = 已有记录（不覆盖），交给下面的回放/回收分支
     const occupied = await this.budgeted(req, res, 'idempotency:occupy', (tx) =>
       tx.$queryRaw<Array<{ key: string }>>(pendingOccupancySql(key, scope, fingerprint)),
     );
