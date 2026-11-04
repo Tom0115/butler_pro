@@ -7,7 +7,7 @@
  * 判据（任一不满足即非 0 退出）：
  *  1) products 上有唯一索引覆盖 dup_key（indisunique = true）。
  *  2) 一致性：全表 dup_key 与按 name/spec/brand_id 重新计算的值逐行相等（差异 0 行）——
- *     覆盖「品牌合并漏重算」「某条新写路径没走 toProductData」「归一化函数被改」三类漏写。
+ *     覆盖「某条新写路径没走 toProductData」「归一化函数被改」两类漏写（品牌合并功能已删，无批量重算旁路）。
  *  3) 拒绝重复：事务内插一条与现有商品同键的行，必须被数据库拒（23505）；随后回滚，不落数据。
  *
  * 只读为主：第 3 条在 BEGIN ... ROLLBACK 里做，不落任何业务数据。
@@ -65,7 +65,7 @@ async function main(): Promise<void> {
         .slice(0, 3)
         .map((r) => `#${r.id} ${r.name}`)
         .join('、');
-      fail(`${drifted.length} 行 dup_key 与重算值不一致（如 ${sample}）——有写路径没走 toProductData，或品牌合并漏重算`);
+      fail(`${drifted.length} 行 dup_key 与重算值不一致（如 ${sample}）——有写路径没走 toProductData，或归一化函数被改`);
     }
 
     // 3) 数据库真的会拒（在回滚事务里插一条同键行）

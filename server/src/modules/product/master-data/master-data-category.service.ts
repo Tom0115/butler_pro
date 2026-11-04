@@ -344,15 +344,15 @@ export class MasterDataCategoryService {
     return { success: true as const };
   }
 
-  // 删除 ① 进结构锁：原先三次检查全在锁外、删除单独一句，并发建子分类时删父级撞 FK 会被翻成「有商品挂上了该分类」而与真实原因（子分类）错位；进锁后建/移/删全部排队，子分类判定确定，FK 只剩「商品并发引用」一种来源，下面那句文案才成立。② version 令牌必填：用户删的是他正在看的那一行，期间被改名/移动应拒掉让他刷新；做成可选时「不带版本」就是关掉防护，而唯一调用方（UI 删除按钮）本来就带
+  // 删除 ① 进结构锁：原先三次检查全在锁外、删除单独一句，并发建子分类时删父级撞 FK 会被翻成「有商品挂上了该分类」而与真实原因（子分类）错位；进锁后建/移/删全部排队，子分类判定确定，FK 只剩「商品并发引用」一种来源，下面那句文案才成立。② version 令牌必填：用户删的是他正在看的那一行，期间被改名/移动应拒掉让他刷新；做成可选时「不带版本」就是关掉防护，而唯一调用方（UI 删除按钮）本来就带。③ 审计与删除同事务：operation_logs 走 {tx}，进程在两步之间被杀不会留下「删了但无痕」
   async delete(dto: CategoryIdDto, operator: JwtUserPayload, ip: string) {
     const categoryId = BigInt(dto.id);
-    const { deleted, name, parentId, parentName } = await guardDb(
+    await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
           // 锁内先读一次：名字/上级给审计用（行删了就再也查不到，坑 134），版本给「看到即删」判定，顺便判存在性。
           // 不存在报 NOT_FOUND 而不是幂等成功（2026-11-04 商品域审查 F3）：api.md 规定单删不存在即 NOT_FOUND，
-          // 单位/商品删除都是这个口径，品牌的幂等 success 是历史例外；吞成 success 会让用户以为删掉了别人刚恢复的分类
+          // 品牌/单位/商品删除都是这个口径（2026-11-04 起品牌不再有幂等例外）；吞成 success 会让用户以为删掉了别人刚恢复的分类
           const before = await tx.category.findUnique({
             where: { id: categoryId },
             select: {
@@ -394,14 +394,32 @@ export class MasterDataCategoryService {
               `该分类已被 ${refCount} 个商品引用，无法删除（可在商品列表按分类筛选查看，停用商品需先取消勾选「隐藏停用商品」）`,
             );
           }
-          // deleteMany 而非 delete：行已不在时 count=0 → 幂等成功，不抛 P2025
+          // deleteMany 而非 delete：行已不在时 count=0（不抛 P2025），下面按 NOT_FOUND 拒掉
           const result = await tx.category.deleteMany({ where: { id: categoryId } });
-          return {
-            deleted: result.count > 0,
-            name: before.name,
-            parentId: before.parentId,
-            parentName: before.parent?.name ?? null,
-          };
+          // 结构锁内已确认存在 → count 应为 1；留防御分支：真落空只能来自绕过本锁的写入口，
+          // 不能吞成 success（那会让调用方以为删掉了，实际没有）
+          if (result.count === 0) {
+            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
+          }
+
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.PRODUCT,
+              action: LOG_ACTIONS.CATEGORY_DELETE,
+              targetId: categoryId,
+              targetDesc: `分类 ${before.name}${before.parent?.name == null ? '（一级）' : `（上级：${before.parent.name}）`}`,
+              // 同级唯一意味着不同父级可以同名：没有上级 id/名字，两条同名删除记录分不开
+              detail: {
+                parentId: before.parentId == null ? null : Number(before.parentId),
+                parentName: before.parent?.name ?? null,
+              },
+              ip,
+            },
+            { tx },
+          );
+          return { success: true as const };
         }),
       {
         // 锁内已排除子分类，FK 只剩"商品并发引用"（商品创建/改分类不走这把锁）
@@ -412,23 +430,6 @@ export class MasterDataCategoryService {
         context: 'categoryDelete',
       },
     );
-    // 结构锁内已确认存在 → deleted 应为 true；留防御分支：真落空只能来自绕过本锁的写入口，
-    // 不能吞成 success（那会让调用方以为删掉了，实际没有）
-    if (!deleted) {
-      throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
-    }
-
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.CATEGORY_DELETE,
-      targetId: categoryId,
-      targetDesc: `分类 ${name}${parentName == null ? '（一级）' : `（上级：${parentName}）`}`,
-      // 同级唯一意味着不同父级可以同名：没有上级 id/名字，两条同名删除记录分不开
-      detail: { parentId: parentId == null ? null : Number(parentId), parentName },
-      ip,
-    });
     return { success: true as const };
   }
 

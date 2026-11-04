@@ -198,7 +198,8 @@ export class InventoryService {
   }
 
   // 批量锁定并读取账面数：盘点确认要「先按 id 序锁全部目标行、再在内存里算差异」，逐行 FOR UPDATE 会让锁的出现顺序跟着数据走；返回 product_id → qty 文本，只锁已存在的行，未建库存行的商品不出现在结果里（调用方按 0 处理）
-  async lockStockRows(tx: Tx, productIds: ReadonlyArray<number>): Promise<Map<string, string>> {
+  // 入参同时收 number 与 bigint：商品域内部以 bigint 为主键，转 Number 再转回来在 id > 2^53 时会静默丢精度（当前不可达，但没必要留这个转换）
+  async lockStockRows(tx: Tx, productIds: ReadonlyArray<number | bigint>): Promise<Map<string, string>> {
     const result = new Map<string, string>();
     if (productIds.length === 0) return result;
     const ids = [...new Set(productIds)].map((id) => BigInt(id)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -250,10 +251,12 @@ export class InventoryService {
     });
   }
 
-  // 商品删除配套：清理零库存的档案行（铁律 7——inventories 表的删除也收口在本服务）；只删 qty ≤ 0 的行——并发入库使库存转正的行会被跳过，随即商品删除撞 FK 被 guardDb 兜成 409
+  // 商品删除配套：清理零库存的档案行（铁律 7——inventories 表的删除也收口在本服务）；只删 qty = 0 的行——
+  // 并发入库使库存转正的行会被跳过（随即商品删除撞 FK 被 guardDb 兜成 409）；负库存行同样跳过（哪怕它是脏数据），
+  // 让删除失败而不是把一条负库存记录连行抹掉（恒等式要留痕，口径与预检的「非零即拦」一致）
   async purgeZeroStock(tx: Tx, productIds: bigint[]): Promise<number> {
     const r = await tx.inventory.deleteMany({
-      where: { productId: { in: productIds }, qty: { lte: 0 } },
+      where: { productId: { in: productIds }, qty: { equals: 0 } },
     });
     return r.count;
   }

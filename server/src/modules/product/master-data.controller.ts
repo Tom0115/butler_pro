@@ -7,7 +7,6 @@ import {
   BrandBatchIdsSchema,
   BrandBatchStatusSchema,
   BrandListQuerySchema,
-  BrandMergeSchema,
   BrandOptionsQuerySchema,
   BrandSaveSchema,
   BrandUpdateSchema,
@@ -19,8 +18,6 @@ import {
   type BrandEnsureResult,
   type BrandIdDto,
   type BrandListQuery,
-  type BrandMergeDto,
-  type BrandMergeResult,
   type BrandOptionsQuery,
   type BrandSaveDto,
   type BrandUpdateDto,
@@ -56,6 +53,7 @@ import {
   type UnitUsageResult,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { MasterDataBrandService } from './master-data/master-data-brand.service.js';
@@ -96,6 +94,7 @@ export class MasterDataController {
   }
 
   @Post('brand/delete')
+  @Idempotent()
   brandDelete(
     @Body(new ZodValidationPipe(BrandIdSchema)) dto: BrandIdDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -136,21 +135,13 @@ export class MasterDataController {
   }
 
   @Post('brand/batch-delete')
+  @Idempotent()
   brandBatchDelete(
     @Body(new ZodValidationPipe(BrandBatchIdsSchema)) dto: BrandBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ) {
     return this.brand.batchDelete(dto, operator, req.ip ?? '');
-  }
-
-  @Post('brand/merge')
-  brandMerge(
-    @Body(new ZodValidationPipe(BrandMergeSchema)) dto: BrandMergeDto,
-    @CurrentUser() operator: JwtUserPayload,
-    @Req() req: Request,
-  ): Promise<BrandMergeResult> {
-    return this.brand.merge(dto, operator, req.ip ?? '');
   }
 
   // ---------------- 单位 ----------------
@@ -182,6 +173,7 @@ export class MasterDataController {
   }
 
   @Post('unit/delete')
+  @Idempotent()
   unitDelete(
     @Body(new ZodValidationPipe(UnitIdSchema)) dto: UnitIdDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -209,6 +201,7 @@ export class MasterDataController {
   }
 
   @Post('unit/batch-delete')
+  @Idempotent()
   unitBatchDelete(
     @Body(new ZodValidationPipe(UnitBatchIdsSchema)) dto: UnitBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -255,6 +248,7 @@ export class MasterDataController {
   }
 
   @Post('category/delete')
+  @Idempotent()
   categoryDelete(
     @Body(new ZodValidationPipe(CategoryIdSchema)) dto: CategoryIdDto,
     @CurrentUser() operator: JwtUserPayload,

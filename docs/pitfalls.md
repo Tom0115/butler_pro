@@ -649,13 +649,14 @@
 - 判据：`product.service.delete.test.ts`、`product-reference.test.ts`；`probe:schema`（30 个迁移后手写对象快照一致）；`migrate diff` 仅剩 3 条已知 trgm 误报。
 - 教训：可空外键的默认动作是 SetNull，不是 Restrict——「被引用即不可删」必须显式写；预检与 DB 约束是两层防线，任何一层缺席都要在另一层看到同样的口径；「零」的判定先问清楚是否包含负数（坑 55 的另一面）。
 
-### 166 品牌合并：先共享锁目标再改商品行，与「商品写先锁品牌」成环必死锁；raw SQL 撞唯一索引抛 P2010 又被当成 500（2026-11-04 商品域全链复查后修复）
+### 166 品牌合并：先共享锁目标再改商品行，与「商品写先锁品牌」成环必死锁；raw SQL 撞唯一索引抛 P2010 又被当成 500（2026-11-04 商品域全链复查后修复；已退役 2026-11-04：品牌合并功能按产品决策整体删除）
 
 - 症状：合并品牌与商品编辑/品牌删除并发时，PG 报 40P01 死锁，前端看到 500「系统繁忙」；另一条路更隐蔽——合并的 dup_key 预检通过后，并发插入了同名同规格商品，rekey 撞 `products_dup_key_key`，raw SQL 抛 P2010 + 23505，`guardDb` 不认识这个组合，用户收到 500，而实际只需要一句「合并后会出现同名同规格商品」。
 - 根因：合并事务的锁序是「目标品牌 FOR SHARE → 改 src 品牌全部商品行（行锁）→ 删源品牌」，而全仓商品写的锁序是「品牌 → 单位 → 库存行 → 商品行」。共享锁与商品写的 FOR SHARE 兼容，于是 T1 持商品行等品牌、T2 持品牌等商品行，成环；品牌删除路径同理。第二处是错误分类缺口：`isConcurrencyConflict` 对 P2010 只认 40P01/40001，23505 没被归入唯一冲突（坑 124 的同源问题）。
 - 处置：合并事务开头改 `SELECT id, name, status FROM brands WHERE id IN (源, 目标) ORDER BY id FOR UPDATE` 一次独占锁两行（锁序固定为品牌 id 升序，再进入商品行），锁内重判存在/停用；`prisma-codes.ts` 新增 `PG_UNIQUE_VIOLATION='23505'` 与 `isUniqueViolation`（P2002 或 P2010+23505），`guardDb` 的 unique 分支改用它，合并处补 unique 映射到 NAME_DUPLICATED。
 - 判据：`master-data-brand.advanced.test.ts` 断言锁 SQL 含 `ORDER BY id`/`FOR UPDATE`、成功路径顺序 `lockBoth→dupPrecheck→updateProducts→rekey`、rekey 抛 P2010+23505 时翻成 NAME_DUPLICATED；`guard-db.test.ts` 锁「有映射才翻、无映射原样直通，不得误译成并发冲突」。
 - 教训：跨表事务的锁序是全仓契约，不是单个方法内部的事——要按「所有写路径都先拿哪些行」画一张全局顺序图；共享锁挡不住写，凡是要阻止别人改这张表，就用 FOR UPDATE；Prisma 的 raw 错误码与 ORM 错误码是两套，P2010 必须看原始 SQLSTATE 再分类（坑 124/125）。
+- 退役附注（2026-11-04）：品牌合并功能已整体删除（端点/契约/前端/`BRAND_MERGE_SAME`/日志动作一并清掉），本条只留作锁序与错误分类的历史依据；`isUniqueViolation`（P2002 或 P2010+23505）仍在 `guard-db.ts` 里给档案域建档/改名兜底。
 
 ### 167 商品批量「没变也涨版本」制造假冲突；分类删除对「已删」返回 success；FK 文案把所有失败都说成「被单据引用」（2026-11-04 商品域全链复查后修复）
 
@@ -756,9 +757,9 @@
 
 - **症状**：① 单次建档要 `SELECT` 全部启用商品到内存比对，48 行时 3ms、3048 行时 **70ms**，且跑在建档事务内、品牌 `FOR SHARE` 行锁之下（商品一多，保存变慢的同时品牌改名也被挡住）；② 用户点两次「确认这是新商品」就能建出两条一模一样的档案，库存从此劈成两半；③ 通用名目录（螺丝/垫片）里「同名不同规格」天天出现，每次保存都弹窗，用户三周后开始无脑点确认——提示还在，防护已经没了。
 - **根因**：把一条**确定性规则**（同一个名称+规格+品牌不可能有两条档案）实现成了**概率性劝阻**。判定在应用层做就意味着 check-then-act：并发两个同名建档互相看不见（都成功）、确认按钮给了绕过口、比对池随目录线性增长。这三件事不是实现 bug，是"提示"这种形态的固有代价。
-- **处置**：改成数据库唯一索引。`products.dup_key` = `normalize(name)normalize(spec)brandId`（分隔符用 ``——`stripInvisible` 保证它不会出现在文本段里，因此拼接无歧义），唯一索引 `products_dup_key_key`；写入点只有 `toProductData`；品牌合并是唯一需要批量重算的旁路（键里是 brand_id，改名不需要动）。撞键 → P2002 → 按 `meta.target` 分档（`dup_key` = 同名同规格，`code` = 编码重复，两回事）→ 回查冲突行，报 `PRODUCT_NAME_DUPLICATED` 并带出它的编码，前端引导「去编辑已有商品」。**整条 confirmed 链路（契约字段、前端弹窗、导入的 weakBlocks、`gateDuplicate`/`findDuplicates`/`loadDuplicateCandidates`）全部删除**。
+- **处置**：改成数据库唯一索引。`products.dup_key` = `normalize(name)normalize(spec)brandId`（分隔符用 ``——`stripInvisible` 保证它不会出现在文本段里，因此拼接无歧义），唯一索引 `products_dup_key_key`；写入点只有 `toProductData`；全仓没有批量重算旁路（键里是 brand_id，改名不需要动；品牌合并功能 2026-11-04 已删除）。撞键 → P2002 → 按 `meta.target` 分档（`dup_key` = 同名同规格，`code` = 编码重复，两回事）→ 回查冲突行，报 `PRODUCT_NAME_DUPLICATED` 并带出它的编码，前端引导「去编辑已有商品」。**整条 confirmed 链路（契约字段、前端弹窗、导入的 weakBlocks、`gateDuplicate`/`findDuplicates`/`loadDuplicateCandidates`）全部删除**。
 - **判据**：`pnpm probe:dup-key` 三条——索引存在且 unique、全表 `dup_key` 与重算值逐行相等（差异 0）、事务内插同键被 23505 拒；`product-insert.service.test.ts` 的 dup_key/code 两档冲突文案；e2e `write-paths` w2b（撞同名同规格被拒 + 同名不同规格放行 + 排除自身）。
-- **教训**：① **规则越确定，越该交给数据库**——"两个一样的商品不该存在"这种话，写在代码里是提醒，写进唯一索引才是事实；`guardDb` 负责把它翻成人话就够（铁律 13 的完整形态）。② **给"提示"配一个放行键，等于把规则降级成建议**：能点确认绕过的东西，最后都会被绕过——要么拦死，要么别拦。③ 落库派生键的**坑在"谁来重算"**：键里放品牌名就要品牌改名后全表重算（坑 128 走过的老路），放 brand_id 则改名零成本、只有合并要重算；配一个"全表键与重算值一致"的探针，任何漏写的写路径都会在 CI 里变红，而不是等用户建出重复档案。⑤ **撞击唯一键后在事务内不要回查**：PG 里一条语句失败即让事务进入 aborted 状态，紧接着的 `findUnique` 只会拿到 `25P02 current transaction is aborted`，把一个本该是「已存在同名同规格：编码 P1001」的 400 变成 500「系统繁忙」（真机 HTTP 验证才发现，单测里桩不抛这个）。做法：命令内只把键（`details.dupKey`）抛出去，由调用方等 `$transaction` 回滚完再用 `this.prisma` 补一次查询；同类「失败后要补查」的逻辑都按这个形状写。
+- **教训**：① **规则越确定，越该交给数据库**——"两个一样的商品不该存在"这种话，写在代码里是提醒，写进唯一索引才是事实；`guardDb` 负责把它翻成人话就够（铁律 13 的完整形态）。② **给"提示"配一个放行键，等于把规则降级成建议**：能点确认绕过的东西，最后都会被绕过——要么拦死，要么别拦。③ 落库派生键的**坑在"谁来重算"**：键里放品牌名就要品牌改名后全表重算（坑 128 走过的老路），放 brand_id 则改名零成本、根本不需要重算任何行（品牌合并功能 2026-11-04 删除后更没有任何批量重算旁路）；配一个"全表键与重算值一致"的探针，任何漏写的写路径都会在 CI 里变红，而不是等用户建出重复档案。⑤ **撞击唯一键后在事务内不要回查**：PG 里一条语句失败即让事务进入 aborted 状态，紧接着的 `findUnique` 只会拿到 `25P02 current transaction is aborted`，把一个本该是「已存在同名同规格：编码 P1001」的 400 变成 500「系统繁忙」（真机 HTTP 验证才发现，单测里桩不抛这个）。做法：命令内只把键（`details.dupKey`）抛出去，由调用方等 `$transaction` 回滚完再用 `this.prisma` 补一次查询；同类「失败后要补查」的逻辑都按这个形状写。
 ④ PG 里 **NULL ≠ NULL**：如果键拆成 `(name_key, spec_key, brand_id)` 三列再建唯一索引，规格/品牌为空的行互不冲突，约束等于不存在——要么 `COALESCE` 进表达式索引，要么像这里一样拼成单列（也顺带避开了 Prisma 无法声明表达式唯一索引、`migrate diff` 永远报漂移的问题）。
 
 ### 148 建档命令收口后，自动编码撞上自己新加的保留段闸门（2026-11-02 商品编码形态收进命令）
@@ -823,7 +824,7 @@
 
 - 症状：两个页签同时编辑同一商品的 名称/规格/价格 先后保存，后保存者把前者的改动带回旧值，双方都看到「保存成功」，商品最后只剩其中一份字段的组合；审计里的 before/after 也只记录「各自那一份」，说不出中间那次改动被谁抹掉
 - 根因：Brand/Unit/Category 早就有 `version` CAS，Product 是唯一没有令牌的可编辑档案实体，`product.service.ts` 的 update 直接 `tx.product.update({ where: { id } })`——last-write-wins。编辑契约是**差量**语义（不传 = 不改），前端回填的却是整份表单快照，于是"只改了价格"的那次保存会把别人十分钟前改的名字一起写回旧值：没有报错、没有冲突、没有痕迹
-- 处置：`products.version`（默认 0）+ 编辑入参必填 `version` + `updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })`（写与返回同一语句，避开「回读窗口把审计 after 记成别人写的值」）；返回空数组时回查区分 `NOT_FOUND` / `PRODUCT_VERSION_CONFLICT`；**所有** products 写路径都要自增——行内改价、批量改分类/启停、品牌合并搬商品只 `increment` 不校验令牌（它们拿的列表行可能很旧，当锁用会把「别人刚改了名字」变成「价改不了」），但别人的任何改动都会让开着的编辑表单保存时报冲突；前端 `editingVersion` 装载详情取走、复制态置 null、保存成功后回填响应里的新版本
+- 处置：`products.version`（默认 0）+ 编辑入参必填 `version` + `updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })`（写与返回同一语句，避开「回读窗口把审计 after 记成别人写的值」）；返回空数组时回查区分 `NOT_FOUND` / `PRODUCT_VERSION_CONFLICT`；**所有** products 写路径都要自增——行内改价、批量改分类/启停只 `increment` 不校验令牌（它们拿的列表行可能很旧，当锁用会把「别人刚改了名字」变成「价改不了」），但别人的任何改动都会让开着的编辑表单保存时报冲突；前端 `editingVersion` 装载详情取走、复制态置 null、保存成功后回填响应里的新版本
 - 判据：真库冒烟（详情取 version → 保存成功且 +1 → 旧令牌重发 `PRODUCT_VERSION_CONFLICT` → 改价只自增也让版本 +1 → 列表也带 version）+ GUI 三连（首次保存成功、重新进入再保存成功、页面停留期间后台改一次后保存弹「该商品已被他人修改，请刷新后重试」）
 - 教训：① **令牌要按域横向对齐**——同域其他实体都有 version 而某个没有，通常不是"它不需要"而是"漏了"，评审时按实体清单点名比逐个看代码可靠；② **差量契约 + 整份表单快照是最隐蔽的丢更新**，冲突检测不能靠"字段看起来没变"；③ 令牌要"写完就换"（保存成功后把响应里的新版本回填），否则同一页面连按两次保存会自己撞自己；④ 只增校验的写路径（行内改价/批量）照样必须自增版本，否则它绕过的那次改动别人永远撞不上
 

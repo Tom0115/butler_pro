@@ -76,7 +76,7 @@ export type BrandListRow = z.infer<typeof BrandListRowSchema>;
 export const BrandIdSchema = z.object({
   id: idField(),
   // 乐观锁（P3）：必填——「看到即删」。删除不可逆，不带版本等于静默关掉防护（坑 138）；
-  // 版本不符拒 BRAND_VERSION_CONFLICT，让用户刷新看当下状态再决定。品牌「不存在即 success」的幂等是历史例外，与版本口径无关
+  // 版本不符拒 BRAND_VERSION_CONFLICT，让用户刷新看当下状态再决定。三个档案域同口径：不存在即 NOT_FOUND，并发已删也报 NOT_FOUND（2026-11-04 去掉品牌幂等例外）
   version: versionField(),
 });
 export type BrandIdDto = z.infer<typeof BrandIdSchema>;
@@ -129,25 +129,6 @@ export type BrandBatchStatusDto = z.infer<typeof BrandBatchStatusSchema>;
 export const BrandBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
 
 export type BrandBatchDeleteResult = ArchiveBatchDeleteResult;
-
-// ---------------- 品牌合并（同义不同写法归一） ----------------
-
-// 合并语义：把 source 品牌下所有商品的 brand_id 改挂到 target，再删 source；方案 A：商品 search_text 不含品牌，故只需改 brand_id / 删 brand 行，无需重算 search_text；sourceVersion：合并会删除源品牌，带版本 CAS 防「打开合并弹窗期间源品牌被改名」后误删。
-export const BrandMergeSchema = z.object({
-  sourceId: idField(),
-  targetId: idField(),
-  sourceVersion: versionField(),
-});
-
-export type BrandMergeDto = z.infer<typeof BrandMergeSchema>;
-
-export const BrandMergeResultSchema = z.object({
-  sourceId: idField(),
-  targetId: idField(),
-  movedProducts: countField('迁移商品数'),
-});
-
-export type BrandMergeResult = z.infer<typeof BrandMergeResultSchema>;
 
 // ---------------- 保存 ----------------
 
@@ -228,10 +209,5 @@ export const brandContracts = {
   brandBatchDelete: defineEndpoint('POST', '/product/brand/batch-delete', {
     body: BrandBatchIdsSchema,
     response: BrandBatchDeleteResultSchema,
-  }),
-  // 品牌合并：源品牌商品改挂目标后删除源品牌（同义写法归一）
-  brandMerge: defineEndpoint('POST', '/product/brand/merge', {
-    body: BrandMergeSchema,
-    response: BrandMergeResultSchema,
   }),
 };

@@ -78,8 +78,8 @@ interface StubOpts {
   /** product.findMany 走「引用明细」查询时返回的行 */
   usageRows?: Array<{ id: bigint; code: string; name: string; spec: string | null; status: string }>;
   usageTotal?: number;
-  /** 批量删除事务内复检到的存活行 */
-  txAlive?: Array<{ id: bigint }>;
+  /** 批量删除事务内锁读到的行（FOR NO KEY UPDATE；名字进审计 candidates） */
+  txLocked?: Array<{ id: bigint; name: string }>;
   /** 事务内 deleteMany 实际删除行数；缺省 = txAlive.length（并发下另一路先删时可给 0） */
   txDeleteCount?: number;
   /** 事务内 deleteMany 抛出的错误（模拟预检之后、删除瞬间挂上引用的 FK 竞态） */
@@ -177,13 +177,18 @@ function stubService(opts: StubOpts) {
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
         unit: {
-          findMany: async () => opts.txAlive ?? [],
+          // 单删的 CAS 删除与批删的批量删除都落在这里（批删不再用 findMany 判存活，见下面的 $queryRaw）
           deleteMany: async (args: { where?: Record<string, unknown> }) => {
-            if (opts.captured) opts.captured.txDeleteWhere = args?.where;
+            if (opts.captured) {
+              opts.captured.deleteWhere = args?.where as Captured['deleteWhere'];
+              opts.captured.txDeleteWhere = args?.where;
+            }
             if (opts.txDeleteThrows) throw opts.txDeleteThrows;
-            return { count: opts.txDeleteCount ?? (opts.txAlive ?? []).length };
+            return { count: opts.txDeleteCount ?? opts.txLocked?.length ?? 1 };
           },
         },
+        // 批量删除的「锁定即真相」：锁读按 id 升序，锁不到的行由 service 补进 skipped
+        $queryRaw: async () => opts.txLocked ?? [],
       }),
   };
   const opLog = {
@@ -458,7 +463,7 @@ describe('delete', () => {
   it('count=0 且行仍在 → UNIT_VERSION_CONFLICT（读与删之间被别人改过）', async () => {
     const { service } = stubService({
       findResults: [{ name: '件', status: 'enabled', version: 1 }, { id: 7n }],
-      deleteMany: async () => ({ count: 0 }),
+      txDeleteCount: 0,
     });
     await assert.rejects(
       service.delete({ id: 7, version: 1 }, operator, IP),
@@ -469,7 +474,7 @@ describe('delete', () => {
   it('count=0 且行已在前一刻被删 → NOT_FOUND（单位删除非幂等，与品牌相反）', async () => {
     const { service, logs } = stubService({
       findResults: [{ name: '件', status: 'enabled', version: 1 }, null],
-      deleteMany: async () => ({ count: 0 }),
+      txDeleteCount: 0,
     });
     await assert.rejects(
       service.delete({ id: 7, version: 1 }, operator, IP),
@@ -620,7 +625,7 @@ describe('batchDelete', () => {
         { ...ROW, id: 8n, name: '箱' },
       ],
       grouped: [{ unitId: 8n, _count: { _all: 2 } }],
-      txAlive: [{ id: 7n }],
+      txLocked: [{ id: 7n, name: '件' }],
       captured,
     });
     const r = await service.batchDelete({ ids: [7, 8, 9] } as never, operator, IP);
@@ -637,25 +642,27 @@ describe('batchDelete', () => {
     assert.deepEqual(detail.candidates, [{ id: 7, name: '件' }]);
   });
 
-  it('并发下另一路先删掉同一批：count=0 → deleted 0，candidates 仍记下尝试过的行', async () => {
+  it('并发双删：锁读到 0 行 → deleted 0 且该 id 进 skipped（不给 {deleted:0, skipped:[]}）', async () => {
     const { service, logs } = stubService({
       listRows: [{ ...ROW, id: 7n, name: '件' }],
-      txAlive: [{ id: 7n }],
-      txDeleteCount: 0,
+      txLocked: [],
       captured: {},
     });
     const r = await service.batchDelete({ ids: [7] } as never, operator, IP);
     assert.equal(r.deleted, 0);
-    assert.deepEqual(r.skipped, []);
+    // 另一路已经删掉：本路必须告诉调用方「这个 id 没删成、原因是不存在」，而不是静默零反馈
+    assert.deepEqual(r.skipped, [{ id: 7, name: '#7', reason: '不存在或已被删除' }]);
     const detail = logs[0]?.detail as Record<string, unknown>;
     assert.equal(detail.deleted, 0);
-    assert.deepEqual(detail.candidates, [{ id: 7, name: '件' }]);
+    assert.equal(detail.attempted, 1);
+    assert.equal((detail.skipped as unknown[]).length, 1);
+    assert.deepEqual(detail.candidates, []);
   });
 
   it('预检之后、删除瞬间挂上引用（FK 竞态）→ PRODUCT_IN_USE，整批不删', async () => {
     const { service } = stubService({
       listRows: [{ ...ROW, id: 7n, name: '件' }],
-      txAlive: [{ id: 7n }],
+      txLocked: [{ id: 7n, name: '件' }],
       txDeleteThrows: new Prisma.PrismaClientKnownRequestError('fk', {
         code: 'P2003',
         clientVersion: 'test',

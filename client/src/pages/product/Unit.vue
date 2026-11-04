@@ -73,6 +73,12 @@ function batchStatus(ids: number[], status: BrandStatus | UnitStatus) {
 function batchDelete(ids: number[]): Promise<ArchiveBatchDeleteResult> {
   return masterDataApi.unitBatchDelete({ ids });
 }
+// 删除：壳层的 remove 是域无关签名（version 可选），而列表行必带 version——缺版本属于调用方没按行传，
+// 不能拿缺省值去撞契约（会删错行），直接拒绝
+function removeUnit(id: number, version?: number): Promise<unknown> {
+  if (version === undefined) return Promise.reject(new Error('缺少版本号，已阻止删除'));
+  return masterDataApi.unitDelete({ id, version });
+}
 </script>
 
 <template>
@@ -101,6 +107,6 @@ function batchDelete(ids: number[]): Promise<ArchiveBatchDeleteResult> {
             })
           : masterDataApi.unitCreate({ name: v.name })
     "
-    :remove="(id, version) => masterDataApi.unitDelete({ id, version })"
+    :remove="removeUnit"
   />
 </template>

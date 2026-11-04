@@ -521,8 +521,8 @@ export class ProductService {
         `商品已被 ${refCount} 条单据明细引用（销售/进货/退货/盘点），不可删除；可停用`,
       );
     }
-    // 负库存也算「仍有库存」：purgeZeroStock 只删 qty <= 0 的行，若这里只拦 qty > 0，
-    // 负库存（无流水时理论上不可达，但脏数据/历史导入可能留下）会被静默连行删除，库存恒等式失去痕迹。
+    // 负库存也算「仍有库存」：purgeZeroStock 只删 qty = 0 的行，若这里只拦 qty > 0，
+    // 负库存（脏数据/历史导入可能留下）会在「预检后被并发调成负数」的窗口里被连行删除，库存恒等式失去痕迹。
     if (inv && !dec(inv.qty).isZero()) {
       throw new BizException(ERR.PRODUCT.HAS_STOCK, '商品仍有库存，不可删除；可停用');
     }

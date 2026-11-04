@@ -67,8 +67,6 @@ export const ERR = {
     BRAND_EXISTS: 'PRODUCT_BRAND_EXISTS',
     // 品牌乐观锁冲突（2026-10-28）：改名/改状态带 version CAS，版本陈旧即拒，提示刷新重试
     BRAND_VERSION_CONFLICT: 'PRODUCT_BRAND_VERSION_CONFLICT',
-    // 品牌合并源=目标（2026-10-28）：同 id 合并无意义且会把品牌删空，入口即拒
-    BRAND_MERGE_SAME: 'PRODUCT_BRAND_MERGE_SAME',
     UNIT_NOT_FOUND: 'PRODUCT_UNIT_NOT_FOUND',
     UNIT_DISABLED: 'PRODUCT_UNIT_DISABLED',
     // 单位重名：与 BRAND_EXISTS 同构分域专码——此前品牌/单位共用 CODE_EXISTS（字面意为「商品编码已存在」），文案与码对不上，前端无法分域处置

@@ -31,7 +31,7 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
   try {
     result = await op();
   } catch (e) {
-    // P2002（ORM）与 P2010+23505（raw SQL 撞唯一索引，如品牌合并 rekey dup_key）是同一件事：
+    // P2002（ORM）与 P2010+23505（raw SQL 撞唯一索引）是同一件事：
     // 只有后者能拿到 23505 时才认，不能把 P2010 一律当唯一冲突（真 bug 会被翻译成"重名"）
     if ((on.unique || on.uniqueByField) && isUniqueViolation(e)) {
       // 真实并发冲突或用户撞重名——warn 带原始错误便于排查

@@ -44,7 +44,7 @@ describe('guardDb', () => {
   });
 
   it('P2010 + 23505（raw SQL 撞唯一索引）+ unique 映射 → 翻成业务冲突而不是 500', async () => {
-    // 品牌合并 rekey dup_key 就是这条路：$executeRaw 撞唯一索引给 P2010，不是 P2002（2026-11-04 审查 F2）
+    // $executeRaw 撞唯一索引给 P2010（不是 P2002）——两条都是「唯一冲突」的同一件事（2026-11-04 审查 F2）
     await assert.rejects(
       guardDb(async () => {
         throw new Prisma.PrismaClientKnownRequestError('unique violation', {

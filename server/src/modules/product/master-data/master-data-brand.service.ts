@@ -9,15 +9,12 @@ import type {
   BrandEnsureResult,
   BrandIdDto,
   BrandListQuery,
-  BrandMergeDto,
-  BrandMergeResult,
   BrandSaveDto,
   BrandUpdateDto,
   BrandUsageQuery,
   BrandUsageResult,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { DUP_SEPARATOR as DUP_SEP } from '../item/product-duplicate.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
@@ -227,12 +224,12 @@ export class MasterDataBrandService {
 
   // 请求体整体传入（与 brandUpdate/unitDelete 同口径）：id 与 version 同源于 BrandIdSchema，拆成两个标量入参会让签名读不出这个事实
   async delete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
-    // 先读一次：取 name/status 供审计、用 version 判手上的删除意图是否过期，兼判存在性；不存在即幂等成功（重复点/网络重试不该报错）
+    // 先读一次：取 name/status 供审计、用 version 判手上的删除意图是否过期，兼判存在性；不存在即 NOT_FOUND（与单位/分类/商品一致，不再保留「重复点也成功」的幂等例外）
     const before = await this.prisma.brand.findUnique({
       where: { id: BigInt(dto.id) },
       select: { name: true, status: true, version: true },
     });
-    if (!before) return { success: true as const };
+    if (!before) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
 
     // 版本先于引用检查（与 unitDelete 同口径）：两条同时成立先说「这条变了」，用户该刷新看当下状态而不是先去改一堆商品
     if (before.version !== dto.version) {
@@ -255,13 +252,32 @@ export class MasterDataBrandService {
       );
     }
 
-    // 乐观锁 + 并发兜底：CAS 删除（deleteMany where id+version，version 必填——契约层已不允许缺省，坑 138），
-    // count=0 再区分「并发已删（幂等）」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
+    // 乐观锁 + 并发兜底 + 审计同事务：CAS 删除（deleteMany where id+version，version 必填——契约层已不允许缺省，坑 138），
+    // 删除与 operation_logs 一起提交（进程在两步之间被杀不会留下「删了但无痕」，与商品删除同口径）；
+    // count=0 再区分「并发已删（NOT_FOUND）」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
     const result = await guardDb(
       () =>
-        this.prisma.brand.deleteMany({
-          where: { id: BigInt(dto.id), version: dto.version },
-        }),
+        this.prisma.$transaction(async (tx) => {
+          await applyStatementBudget(tx);
+          const deleted = await tx.brand.deleteMany({
+            where: { id: BigInt(dto.id), version: dto.version },
+          });
+          if (deleted.count === 0) return { count: 0 };
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.PRODUCT,
+              action: LOG_ACTIONS.BRAND_DELETE,
+              targetId: BigInt(dto.id),
+              targetDesc: `品牌 ${before.name}`,
+              detail: { name: before.name, status: before.status },
+              ip,
+            },
+            { tx },
+          );
+          return { count: deleted.count };
+        }, businessTxOptions()),
       {
         // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict），此刻拿不到引用数，文案与批量删除的 fk 兜底同一句式
         fk: {
@@ -276,23 +292,13 @@ export class MasterDataBrandService {
         where: { id: BigInt(dto.id) },
         select: { id: true },
       });
-      if (!still) return { success: true as const }; // 并发窗口内已被删 → 幂等成功
+      // 并发窗口内已被删也报 NOT_FOUND（非幂等口径，与单位/分类/商品一致）：调用方拿到的永远是「品牌不存在」
+      if (!still) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
       throw new BizException(
         ERR.PRODUCT.BRAND_VERSION_CONFLICT,
         '该品牌已被他人修改，请刷新后重试',
       );
     }
-
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.BRAND_DELETE,
-      targetId: BigInt(dto.id),
-      targetDesc: `品牌 ${before.name}`,
-      detail: { name: before.name, status: before.status },
-      ip,
-    });
     return { success: true as const };
   }
 
@@ -323,61 +329,89 @@ export class MasterDataBrandService {
   }
 
   // 批量删除：被商品引用的品牌跳过并回报原因，未引用的在一个事务里删除；并发挂商品导致的外键冲突由 guardDb 整批兜底（回滚为「本次未删除任何品牌」）；与单条删除的差别是批量不因个别品牌被引用而整批失败（列表多选场景要求部分成功）
+  // 不变量：deleted + skipped.length === dto.ids.length —— 事务内锁读、锁不到的行补进 skipped（只靠 deleteMany 的 count，并发双删时会给出 {deleted:0, skipped:[]}，坑 170 的同款）
   async batchDelete(
     dto: BrandBatchIdsDto,
     operator: JwtUserPayload,
     ip: string,
   ): Promise<BrandBatchDeleteResult> {
-    const ids = dto.ids;
-    const bigIds = ids.map((n) => BigInt(n));
-    const [brands, referenced] = await Promise.all([
-      this.prisma.brand.findMany({
-        where: { id: { in: bigIds } },
-        select: { id: true, name: true },
-      }),
-      // 引用预检用 groupBy：>0 即被引用，计数顺手写进 skipped 的 reason（distinct 只能答「有没有」，用户还得自己开抽屉数）
-      this.prisma.product.groupBy({
-        by: ['brandId'],
-        where: { brandId: { in: bigIds } },
-        _count: { _all: true },
-      }),
-    ]);
-    const found = new Map(brands.map((b) => [b.id.toString(), b.name] as const));
-    const refCountOf = new Map(referenced.map((r) => [r.brandId?.toString() ?? '', r._count._all]));
+    const ids = dto.ids.map((id) => BigInt(id));
+    const brands = await this.prisma.brand.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    const nameOf = new Map(brands.map((b) => [String(b.id), b.name]));
+    // 引用预检一次 groupBy 拿回每个品牌挂了多少商品：用 groupBy 而非 distinct 的 findMany，后者慢在内存去重，且顺手把计数写进 skipped 的 reason
+    const referenced = await this.prisma.product.groupBy({
+      by: ['brandId'],
+      where: { brandId: { in: ids } },
+      _count: { _all: true },
+    });
+    const refCountOf = new Map(referenced.map((r) => [String(r.brandId), r._count._all]));
 
-    const deletable: bigint[] = [];
     const skipped: BrandBatchDeleteResult['skipped'] = [];
-    for (const id of ids) {
-      const key = id.toString();
-      const name = found.get(key);
-      const refCount = refCountOf.get(key);
-      if (name === undefined) {
+    const deletable: bigint[] = [];
+    for (const id of dto.ids) {
+      const name = nameOf.get(String(id));
+      if (!name) {
+        // 已被他人删除：批量里算跳过（带 #id 便于定位），不让整批失败
         skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
-      } else if (refCount) {
-        skipped.push({ id, name, reason: `已被 ${refCount} 个商品引用` });
-      } else {
-        deletable.push(BigInt(id));
+        continue;
       }
+      const refCount = refCountOf.get(String(id));
+      if (refCount) {
+        skipped.push({ id, name, reason: `已被 ${refCount} 个商品引用` });
+        continue;
+      }
+      deletable.push(BigInt(id));
     }
 
-    // 真删了几行以 deleteMany 的 count 为准（同商品/单位口径）：事务内的 findMany 只是「删除前还活着」，并发下另一路先提交时本路删 0 行；candidates 会多于 count，名字必须进日志（行删后查不到）
+    const attempted = dto.ids.length;
     let deleted = 0;
-    let candidates: Array<{ id: number; name: string }> = [];
-    if (deletable.length) {
+    let finalSkipped = skipped;
+
+    if (deletable.length > 0) {
+      // 真删了几行以 deleteMany 的 count 为准（Prisma 7 无 deleteManyAndReturn）：锁读在事务内、删除前按 id 升序 FOR NO KEY UPDATE。
+      // 品牌没有库存行要锁，锁序无环（商品域 inventories→products 的约束不适用），FK 取 FOR KEY SHARE 与 FOR NO KEY UPDATE 不冲突
       const outcome = await guardDb(
         () =>
-          // 事务 options 跟请求预算走（2026-11-04 商品域审查 F1）：默认 5s 等锁就抛 P2028，
-          // 而删除要拿 brand 行锁与商品行的引用锁，长事务下会短暂排队
           this.prisma.$transaction(async (tx) => {
             await applyStatementBudget(tx);
-            const alive = await tx.brand.findMany({
-              where: { id: { in: deletable } },
-              select: { id: true },
-            });
-            const targets = alive.map((a) => a.id);
-            if (!targets.length) return { count: 0, ids: [] as bigint[] };
-            const result = await tx.brand.deleteMany({ where: { id: { in: targets } } });
-            return { count: result.count, ids: targets };
+            const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
+            const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
+              SELECT id, name FROM brands WHERE id IN (${idList}) ORDER BY id FOR NO KEY UPDATE
+            `;
+            const alive = new Set(locked.map((r) => String(r.id)));
+            const vanished = deletable.filter((id) => !alive.has(String(id)));
+            const allSkipped = [
+              ...skipped,
+              ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
+            ];
+            let count = 0;
+            if (locked.length > 0) {
+              const result = await tx.brand.deleteMany({ where: { id: { in: locked.map((r) => r.id) } } });
+              count = result.count;
+            }
+            // 审计与删除同事务（进程中断不会留下「删了但无痕」）：detail 带 attempted 才能核对 deleted + skipped = attempted；
+            // candidates 的名字取自锁读行（行删后就查不到名字了）
+            await this.opLog.log(
+              {
+                userId: BigInt(operator.sub),
+                username: operator.username,
+                module: LOG_MODULES.PRODUCT,
+                action: LOG_ACTIONS.BRAND_BATCH_DELETE,
+                targetDesc: `品牌批量删除（${count} 个，跳过 ${allSkipped.length} 个）`,
+                detail: {
+                  attempted,
+                  deleted: count,
+                  candidates: locked.map((r) => ({ id: Number(r.id), name: r.name })),
+                  skipped: allSkipped,
+                },
+                ip,
+              },
+              { tx },
+            );
+            return { count, skipped: allSkipped };
           }, businessTxOptions()),
         {
           fk: {
@@ -388,168 +422,21 @@ export class MasterDataBrandService {
         },
       );
       deleted = outcome.count;
-      candidates = outcome.ids.map((id) => ({
-        id: Number(id),
-        name: found.get(String(id)) ?? `#${id}`,
-      }));
+      finalSkipped = outcome.skipped;
+    } else {
+      // 全部被跳过：没有状态变更，0 删除同样留痕（列表多选点一次删除必须能查到谁没删成）
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.PRODUCT,
+        action: LOG_ACTIONS.BRAND_BATCH_DELETE,
+        targetDesc: `品牌批量删除（0 个，跳过 ${skipped.length} 个）`,
+        detail: { attempted, deleted: 0, candidates: [], skipped },
+        ip,
+      });
     }
 
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.BRAND_BATCH_DELETE,
-      targetDesc: `品牌批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
-      detail: { deleted, candidates, skipped },
-      ip,
-    });
-    return { deleted, skipped };
-  }
-
-  // 品牌合并（同义不同写法归一）：把源品牌下所有商品的 brand_id 改挂到目标品牌，再删源品牌——改名会撞 LOWER(name) 唯一索引（目标名已存在）、删除会撞引用保护，合并是唯一能「消掉重复档案又不动商品归属」的操作；方案 A（品牌检索信息在 brand.search_token，商品 search_text 不含品牌）所以合并只需改 product.brand_id / 删 brand 行，无需重算 search_text；事务 + 源品牌 version CAS：改挂与删除原子完成，任一失败（含并发挂商品 FK Restrict）整体回滚，不会出现「商品已迁移、源品牌还在」或「源品牌已删、商品挂空 id」
-  async merge(
-    dto: BrandMergeDto,
-    operator: JwtUserPayload,
-    ip: string,
-  ): Promise<BrandMergeResult> {
-    if (dto.sourceId === dto.targetId) {
-      throw new BizException(ERR.PRODUCT.BRAND_MERGE_SAME, '源品牌和目标品牌不能相同');
-    }
-    const [source, target] = await Promise.all([
-      this.prisma.brand.findUnique({
-        where: { id: BigInt(dto.sourceId) },
-        select: { id: true, name: true },
-      }),
-      this.prisma.brand.findUnique({
-        where: { id: BigInt(dto.targetId) },
-        select: { id: true, name: true, status: true },
-      }),
-    ]);
-    if (!source) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '源品牌不存在或已被删除');
-    if (!target) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '目标品牌不存在或已被删除');
-
-    const merged = await guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
-          // P2 + 锁序（2026-11-04 商品域审查，F1）：合并一开始就按 id 升序对两把品牌行取 FOR UPDATE。
-          // 旧实现只对目标品牌 FOR SHARE 就去改源品牌下的商品行，而商品写入的锁序是
-          // brand（FOR SHARE）→ … → product 行：合并持 product 行等 brand、商品写持 brand 等 product，
-          // 与品牌删除（持 brand 独占锁、等商品行的 FK 共享锁）同样成环 → 40P01。
-          // 独占锁住两行后，商品写入/品牌改名删除都进不来，改挂 + 删源品牌在锁内一次完成。
-          const lockedBrands = await tx.$queryRaw<
-            Array<{ id: bigint; name: string; status: string }>
-          >(Prisma.sql`
-            SELECT id, name, status
-              FROM brands
-             WHERE id IN (${source.id}, ${target.id})
-             ORDER BY id
-             FOR UPDATE
-          `);
-          const lockedSource = lockedBrands.find((b) => b.id === source.id);
-          const lockedTarget = lockedBrands.find((b) => b.id === target.id);
-          if (!lockedSource) {
-            throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '源品牌不存在或已被删除');
-          }
-          if (!lockedTarget) {
-            throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '目标品牌不存在或已被删除');
-          }
-          if (lockedTarget.status === BRAND_STATUS.DISABLED) {
-            throw new BizException(
-              ERR.PRODUCT.BRAND_DISABLED,
-              '目标品牌已停用，请先启用后再合并',
-            );
-          }
-          // 唯一性预检（2026-11-02 硬约束）：商品键里含 brand_id，改挂后源品牌的商品会与目标品牌下的同键商品撞唯一索引。
-          // 半途撞索引只会让事务回滚、错误还说不清是哪几件，所以先整体查出来拒绝（停用商品同样占名）。
-          const collisions = await tx.$queryRaw<Array<{ code: string; name: string }>>(Prisma.sql`
-            SELECT s.code, s.name
-              FROM products s
-              JOIN products t
-                ON t.brand_id = ${target.id}
-               AND left(t.dup_key, length(t.dup_key) - length(${DUP_SEP} || t.brand_id::text))
-                 = left(s.dup_key, length(s.dup_key) - length(${DUP_SEP} || s.brand_id::text))
-             WHERE s.brand_id = ${source.id}
-             LIMIT 50
-          `);
-          if (collisions.length > 0) {
-            const samples = collisions
-              .slice(0, 3)
-              .map((c) => `${c.code} ${c.name}`)
-              .join('、');
-            throw new BizException(
-              ERR.PRODUCT.NAME_DUPLICATED,
-              `合并后会有 ${collisions.length} 个商品与目标品牌下的商品同名同规格（如 ${samples}），请先改名或删档再合并`,
-              { count: collisions.length, samples: collisions.slice(0, 3) },
-            );
-          }
-          const moved = await tx.product.updateMany({
-            where: { brandId: source.id },
-            // 合并搬商品也涨 version：否则旧编辑表单保存会以自己的品牌/名字把这次迁移静默写回
-            data: { brandId: target.id, version: { increment: 1 } },
-          });
-          // 键随品牌改挂（dup_key 末段是 brand_id）：不重算则旧键仍指向源品牌，唯一索引从此对此批商品失效（探针 probe:dup-key 会因为键不一致报警）
-          await tx.$executeRaw(Prisma.sql`
-            UPDATE products
-               SET dup_key = left(dup_key, length(dup_key) - length(${DUP_SEP + String(source.id)}))
-                             || ${DUP_SEP + String(target.id)}
-             WHERE brand_id = ${target.id} AND dup_key LIKE ${'%' + DUP_SEP + String(source.id)}
-          `);
-          const del = await tx.brand.deleteMany({
-            where: { id: source.id, version: dto.sourceVersion },
-          });
-          if (del.count === 0) {
-            // 版本 CAS 落空二义：被并发删除（NOT_FOUND）或版本陈旧（冲突）；抛错即回滚上面的商品迁移，避免半成品状态
-            const still = await tx.brand.findUnique({
-              where: { id: source.id },
-              select: { id: true },
-            });
-            if (!still) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '源品牌不存在或已被删除');
-            throw new BizException(
-              ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-              '源品牌已被他人修改，请刷新后重试',
-            );
-          }
-          return { movedProducts: moved.count, targetName: lockedTarget.name };
-        }),
-      {
-        fk: {
-          code: ERR.PRODUCT.IN_USE,
-          message: '合并时该品牌被新商品引用，本次未合并，商品归属未变，请刷新后重试',
-        },
-        // 预检是快照，锁内也可能有人抢先建了「合并后同名同规格」的商品（源品牌已被 FOR UPDATE 锁住，
-        // 但目标品牌下仍可插入）：rekey 撞 products_dup_key_key 时 raw SQL 抛 P2010+23505，
-        // 没有这一档会落成 500。回滚是完整回滚，商品归属未变。
-        unique: {
-          code: ERR.PRODUCT.NAME_DUPLICATED,
-          message: '合并后会出现同名同规格商品（有人刚建了同款），本次未合并，商品归属未变，请刷新后重试',
-        },
-        context: 'brandMerge',
-      },
-    );
-    const { movedProducts, targetName } = merged;
-
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.BRAND_MERGE,
-      targetId: target.id,
-      targetDesc: `品牌合并 ${source.name} → ${targetName}`,
-      detail: {
-        sourceId: Number(source.id),
-        sourceName: source.name,
-        targetId: Number(target.id),
-        targetName,
-        movedProducts,
-      },
-      ip,
-    });
-    return {
-      sourceId: Number(source.id),
-      targetId: Number(target.id),
-      movedProducts,
-    };
+    return { deleted, skipped: finalSkipped };
   }
 
   // 返回全量（含停用，item 带 status）：停用品牌由前端灰显禁选，此处过滤会让编辑已挂停用品牌的商品时选项缺失、被表单误清 brandId；不设 take 上限（录商品表单一次拉全量本地过滤），关键字走品牌专用 searchToken 并回传供前端 filter

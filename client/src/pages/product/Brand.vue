@@ -11,7 +11,6 @@ import {
   NPopconfirm,
   NRadio,
   NRadioGroup,
-  NSelect,
   NTag,
   type DropdownOption,
   type FormInst,
@@ -36,21 +35,18 @@ import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { formatBatchSkipped } from '@/utils/batch-skip';
-import { filterBrandOption } from '@/utils/brand-option-filter';
 import { tagDisabled } from '@/styles/tokens';
 
 /**
  * 品牌管理（2026-10-28 从共享 MasterDataPage 拆出为独立页）：
- * 品牌域已长出「引用可见性 / 状态筛选 / 批量操作 / 品牌合并」四类专属能力，
+ * 品牌域已长出「引用可见性 / 状态筛选 / 批量操作」三类专属能力，
  * 不适合继续塞进与单位共用的极简壳（单位仍用 MasterDataPage）。
  *
- * 四条能力对应的产品语义：
+ * 三条能力对应的产品语义：
  * 1) 引用可见性：列表展示引用商品数，点数字进抽屉看明细；删除/停用前先心里有数；
  * 2) 状态筛选：默认只看在用（「隐藏停用」默认勾选，与商品列表同款视图开关），
  *    取消勾选后列表才带出停用档——作废的牌子不该占满管理视角第一屏；
- * 3) 批量操作：多选批量启停/删除，被引用品牌由服务端跳过并回报；
- * 4) 品牌合并：把「小米 / Xiaomi」这类同义写法归一——源品牌商品改挂目标后删源，
- *    绕开「改名撞唯一约束、删除撞引用保护」的死结（方案 A：无需重算商品 search_text）。
+ * 3) 批量操作：多选批量启停/删除，被引用品牌由服务端跳过并回报。
  */
 
 const DISABLED_TAG_COLOR = tagDisabled;
@@ -226,7 +222,7 @@ function toggleStatus(row: BrandListRow) {
 }
 
 const { mutate: deleteMutate } = useMutation({
-  mutationFn: (row: { id: number; version?: number }) =>
+  mutationFn: (row: BrandListRow) =>
     masterDataApi.brandDelete({ id: row.id, version: row.version }),
   onSuccess: () => {
     toastSuccess('删除成功');
@@ -347,69 +343,6 @@ function useBrandUsage(
     // （queryKey 第 4 位是 id，见上方 key 定义）
     placeholderData: (prev, prevQuery) =>
       prevQuery?.queryKey?.[3] === id.value ? prev : undefined,
-  });
-}
-
-// ---------------- 品牌合并 ----------------
-const mergeSource = ref<BrandListRow | null>(null);
-const mergeTargetId = ref<number | null>(null);
-const mergeOpen = computed({
-  get: () => mergeSource.value !== null,
-  set: (v: boolean) => {
-    if (!v) {
-      mergeSource.value = null;
-      mergeTargetId.value = null;
-    }
-  },
-});
-
-const { data: brandOptionsData } = useQuery({
-  queryKey: ['master-data', 'brand', 'options'],
-  queryFn: () => masterDataApi.brandOptions({}),
-});
-
-const mergeTargetOptions = computed(() =>
-  (brandOptionsData.value?.list ?? [])
-    // 只允许并入启用品牌：并入停用档会让一批商品挂到不可再选用的品牌上
-    .filter((b) => b.id !== mergeSource.value?.id && b.status === BRAND_STATUS.ENABLED)
-    .map((b) => ({ label: b.name, value: b.id, searchToken: b.searchToken })),
-);
-
-const { mutate: mergeMutate, isPending: merging } = useMutation({
-  mutationFn: (input: { sourceId: number; targetId: number; sourceVersion: number }) =>
-    masterDataApi.brandMerge(input),
-  onSuccess: (r) => {
-    toastSuccess(`已合并，迁移 ${r.movedProducts} 个商品`);
-    mergeOpen.value = false;
-    selectedKeys.value = [];
-    refreshList();
-  },
-});
-
-function openMerge(row: BrandListRow) {
-  mergeSource.value = row;
-  mergeTargetId.value = null;
-}
-
-function confirmMerge() {
-  const source = mergeSource.value;
-  if (!source) return;
-  if (mergeTargetId.value == null) {
-    toastWarning('请选择要合并到的目标品牌');
-    return;
-  }
-  const target = brandOptionsData.value?.list.find((b) => b.id === mergeTargetId.value);
-  dialog.warning({
-    title: '品牌合并',
-    content: `将「${source.name}」下的 ${source.productCount} 个商品改挂到「${target?.name ?? ''}」，随后删除「${source.name}」。该操作不可恢复，确认合并？`,
-    positiveText: '确认合并',
-    negativeText: '取消',
-    onPositiveClick: () =>
-      mergeMutate({
-        sourceId: source.id,
-        targetId: mergeTargetId.value as number,
-        sourceVersion: source.version,
-      }),
   });
 }
 
@@ -544,14 +477,6 @@ const columns = computed<ProColumn[]>(() => [
           >
             {{ (row as BrandListRow).status === BRAND_STATUS.DISABLED ? '启用' : '停用' }}
           </n-button>
-          <n-button
-            text
-            type="primary"
-            size="small"
-            @click="openMerge(row as BrandListRow)"
-          >
-            合并
-          </n-button>
           <n-popconfirm @positive-click="deleteMutate(row as BrandListRow)">
             删除后不可恢复，确认删除？
             <template #trigger>
@@ -577,57 +502,6 @@ const columns = computed<ProColumn[]>(() => [
       caption="品牌引用商品"
       :use-usage="useBrandUsage"
     />
-
-    <!-- 品牌合并弹窗：选目标 → 二次确认（不可恢复） -->
-    <n-modal
-      v-model:show="mergeOpen"
-      preset="card"
-      title="品牌合并"
-      style="width: 460px"
-    >
-      <div class="flex flex-col gap-4">
-        <div class="text-sm">
-          源品牌：
-          <span class="font-medium">{{ mergeSource?.name }}</span>
-          <span class="text-weak">（{{ mergeSource?.productCount ?? 0 }} 个商品）</span>
-        </div>
-        <n-form
-          label-placement="left"
-          :label-width="76"
-        >
-          <n-form-item label="合并到">
-            <n-select
-              v-model:value="mergeTargetId"
-              :options="mergeTargetOptions"
-              :filter="filterBrandOption"
-              placeholder="选择目标品牌"
-              filterable
-            />
-          </n-form-item>
-        </n-form>
-        <div class="text-xs text-weak leading-relaxed">
-          合并会把源品牌下所有商品改挂到目标品牌，然后删除源品牌。此前因「改名撞重名、删除撞引用」无法处理的同义品牌（如 小米 / Xiaomi）由此归一。
-        </div>
-      </div>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <n-button
-            :disabled="merging"
-            @click="mergeOpen = false"
-          >
-            取消
-          </n-button>
-          <n-button
-            type="primary"
-            :loading="merging"
-            :disabled="!mergeTargetId"
-            @click="confirmMerge"
-          >
-            确认合并
-          </n-button>
-        </div>
-      </template>
-    </n-modal>
 
     <!-- 新增 / 编辑弹窗 -->
     <n-modal

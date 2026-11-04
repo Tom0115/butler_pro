@@ -95,11 +95,11 @@ test.describe.serial('写路径业务契约', () => {
     const foundByUpper = await api(page, masterDataContracts.unitList, { keyword: 'WP-E2E-UNIT' });
     expect(foundByUpper.code).toBe('OK');
     expect(foundByUpper.data.list.some((u: any) => u.name === 'wp-e2e-unit')).toBe(true);
-    const delTmp = await api(page, masterDataContracts.unitDelete, { id: tmpUnit.data.id });
+    const delTmp = await api(page, masterDataContracts.unitDelete, { id: tmpUnit.data.id, version: tmpUnit.data.version });
     expect(delTmp.code).toBe('OK');
-    // 删除语义（2026-10-29）：单位删除**不**照抄品牌幂等——重复删除报 NOT_FOUND。
-    // 品牌「不存在=success」是历史例外，不是全仓口径（api.md 档案域写语义）
-    const delAgain = await api(page, masterDataContracts.unitDelete, { id: tmpUnit.data.id });
+    // 删除语义：三个档案域同口径——不存在即 NOT_FOUND，重复删除也报 NOT_FOUND。
+    // 品牌 2026-11-04 去掉幂等例外，与单位/分类/商品一致（api.md 档案域写语义）
+    const delAgain = await api(page, masterDataContracts.unitDelete, { id: tmpUnit.data.id, version: tmpUnit.data.version });
     expect(delAgain.code).toBe('PRODUCT_UNIT_NOT_FOUND');
 
     // 单位乐观锁（2026-10-29）：version=0 建、改一次自增到 1；陈旧 version 拒改也拒删。
@@ -159,7 +159,7 @@ test.describe.serial('写路径业务契约', () => {
     const brandByUpper = await api(page, masterDataContracts.brandList, { keyword: 'WP-E2E-BRAND' });
     expect(brandByUpper.code).toBe('OK');
     expect(brandByUpper.data.list.some((b: any) => b.name === 'wp-e2e-brand')).toBe(true);
-    const delBrand = await api(page, masterDataContracts.brandDelete, { id: tmpBrand.data.id });
+    const delBrand = await api(page, masterDataContracts.brandDelete, { id: tmpBrand.data.id, version: tmpBrand.data.version });
     expect(delBrand.code).toBe('OK');
 
     // 商品锚点：找到即复用；同码重键恒拒（confirmed=true 跳过名称相似怀疑弹窗，锚 DB 唯一索引）

@@ -13,7 +13,6 @@ export const masterDataApi = {
   brandUsage: defineApi(masterDataContracts.brandUsage),
   brandBatchStatus: defineApi(masterDataContracts.brandBatchStatus),
   brandBatchDelete: defineApi(masterDataContracts.brandBatchDelete),
-  brandMerge: defineApi(masterDataContracts.brandMerge),
   unitList: defineApi(masterDataContracts.unitList),
   unitCreate: defineApi(masterDataContracts.unitCreate),
   unitUpdate: defineApi(masterDataContracts.unitUpdate),

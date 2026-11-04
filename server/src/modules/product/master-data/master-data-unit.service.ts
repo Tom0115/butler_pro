@@ -12,6 +12,7 @@ import type {
   UnitUsageQuery,
   UnitUsageResult,
 } from '@butler/api-contracts';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
@@ -22,7 +23,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 
-// 单位档案（5.5）：CRUD + 录商品表单选项；展示序 = id 升序（sortOrder 已砍，短下拉不承载查找效率）；唯一性由 DB unique 兜底（B7，前置查重只是快路径，P2002/P2025 由 guardDb 翻译）。写语义与品牌对齐：编辑/行内启停带 version CAS（禁 updated_at 当令牌，坑 74），删除带可选 version，删除不是幂等语义（品牌幂等是历史例外）。
+// 单位档案（5.5）：CRUD + 录商品表单选项；展示序 = id 升序（sortOrder 已砍，短下拉不承载查找效率）；唯一性由 DB unique 兜底（B7，前置查重只是快路径，P2002/P2025 由 guardDb 翻译）。写语义与品牌对齐：编辑/行内启停带 version CAS（禁 updated_at 当令牌，坑 74），删除带 version（必填），删除不是幂等语义——不存在即 NOT_FOUND，与品牌/分类/商品同口径。
 @Injectable()
 export class MasterDataUnitService {
   constructor(
@@ -146,7 +147,7 @@ export class MasterDataUnitService {
 
   // 请求体整体传入：id 与 version 永远同源于 UnitIdSchema，拆成两个标量时签名读不出「来自同一个请求体」，也与 update 只收 dto 的口径分叉
   async delete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
-    // 先读一次：取 name/status 供审计、version 判删除意图是否过期，兼判存在性；单位删除**不**照抄品牌的幂等口径——不存在即 NOT_FOUND（与商品/客户/分类一致）
+    // 先读一次：取 name/status 供审计、version 判删除意图是否过期，兼判存在性；单位删除与品牌/分类/商品同口径——不存在即 NOT_FOUND（没有幂等例外）
     const before = await this.prisma.unit.findUnique({
       where: { id: BigInt(dto.id) },
       select: { name: true, status: true, version: true },
@@ -174,13 +175,33 @@ export class MasterDataUnitService {
       );
     }
 
-    // 乐观锁 + 并发兜底：CAS 删除（deleteMany where id+version，version 必填——契约层已不允许缺省，坑 138），
-    // count=0 再区分「并发已删」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
+    // 乐观锁 + 并发兜底 + 审计同事务：CAS 删除（deleteMany where id+version，version 必填——契约层已不允许缺省，坑 138），
+    // 删除与 operation_logs 一起提交（进程中断不会留下「删了但无痕」，与商品删除同口径）；
+    // count=0 再区分「并发已删（NOT_FOUND）」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
     const result = await guardDb(
       () =>
-        this.prisma.unit.deleteMany({
-          where: { id: BigInt(dto.id), version: dto.version },
-        }),
+        this.prisma.$transaction(async (tx) => {
+          await applyStatementBudget(tx);
+          const deleted = await tx.unit.deleteMany({
+            where: { id: BigInt(dto.id), version: dto.version },
+          });
+          if (deleted.count === 0) return { count: 0 };
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.PRODUCT,
+              action: LOG_ACTIONS.UNIT_DELETE,
+              targetId: BigInt(dto.id),
+              targetDesc: `单位 ${before.name}`,
+              // 删除后行已不存在，审计只能靠日志留档
+              detail: { name: before.name, status: before.status },
+              ip,
+            },
+            { tx },
+          );
+          return { count: deleted.count };
+        }, businessTxOptions()),
       {
         // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict），此处拿不到引用数，文案与批量删除的 fk 兜底同一句式
         fk: {
@@ -195,25 +216,13 @@ export class MasterDataUnitService {
         where: { id: BigInt(dto.id) },
         select: { id: true },
       });
-      // 与品牌不同：并发窗口内已被删也报 NOT_FOUND（非幂等口径，见头注）
+      // 与品牌一致：并发窗口内已被删也报 NOT_FOUND（非幂等口径，见头注）
       if (!still) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
       throw new BizException(
         ERR.PRODUCT.UNIT_VERSION_CONFLICT,
         '该单位已被他人修改，请刷新后重试',
       );
     }
-
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.UNIT_DELETE,
-      targetId: BigInt(dto.id),
-      targetDesc: `单位 ${before.name}`,
-      // 删除后行已不存在，审计只能靠日志留档（此前漏记 detail）
-      detail: { name: before.name, status: before.status },
-      ip,
-    });
     return { success: true as const };
   }
 
@@ -282,6 +291,7 @@ export class MasterDataUnitService {
   }
 
   // 批量删除（列表多选）：被商品引用的单位跳过并回报原因，其余照删；与单删的差别只在失败面——单删一条被引用就整次失败，批量必须部分成功（勾了 20 个里有 3 个在用，否则等于什么都没删）；不存在的行也进 skipped（批量口径允许重放），单删仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）
+  // 不变量：deleted + skipped.length === dto.ids.length —— 事务内锁读、锁不到的行补进 skipped（只靠 deleteMany 的 count，并发双删时会给出 {deleted:0, skipped:[]}，坑 170 的同款）
   async batchDelete(
     dto: UnitBatchIdsDto,
     operator: JwtUserPayload,
@@ -305,7 +315,7 @@ export class MasterDataUnitService {
     const deletable: bigint[] = [];
     for (const id of dto.ids) {
       const name = nameOf.get(String(id));
-      if (!name) {
+      if (name === undefined) {
         // 已被他人删除：批量里算跳过（带 #id 便于定位），不让整批失败
         skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
         continue;
@@ -318,26 +328,52 @@ export class MasterDataUnitService {
       deletable.push(BigInt(id));
     }
 
-    // 真删了几行以 deleteMany 的 count 为准（Prisma 7 无 deleteManyAndReturn）：事务内 findMany 只是「删除前还活着」，并发下本路可能删 0 行；candidates 是本次尝试删除的集合（并发时会多于 count），且必须带名字——行删了就查不到它叫什么
+    const attempted = dto.ids.length;
     let deleted = 0;
-    let candidates: Array<{ id: number; name: string }> = [];
+    let finalSkipped = skipped;
+
     if (deletable.length > 0) {
-      // guardDb 包整段事务（2026-11-04 商品域审查 F1，与 brandBatchDelete 对齐）：此前只包内层 deleteMany，
-      // 事务级错误（等锁超时 P2028 / 死锁 P2034 / 语句被 57014 取消）直落全局过滤器，文案退化成
-      // 「操作繁忙，请稍后重试」且没有 context 可定位。事务 options 也跟请求预算走，别用默认 5s
+      // 真删了几行以 deleteMany 的 count 为准（Prisma 7 无 deleteManyAndReturn）：锁读在事务内、删除前按 id 升序 FOR NO KEY UPDATE。
+      // 单位没有库存行要锁，锁序无环（商品域 inventories→products 的约束不适用），FK 取 FOR KEY SHARE 与 FOR NO KEY UPDATE 不冲突
       const outcome = await guardDb(
         () =>
           this.prisma.$transaction(async (tx) => {
             await applyStatementBudget(tx);
-            // 事务内复检：预检到删除的窗口里可能有商品挂上引用（应用层拦不住并发），FK Restrict 是最后防线，失败整批回滚
-            const alive = await tx.unit.findMany({
-              where: { id: { in: deletable } },
-              select: { id: true },
-            });
-            const aliveIds = alive.map((r) => r.id);
-            if (aliveIds.length === 0) return { count: 0, ids: [] as bigint[] };
-            const result = await tx.unit.deleteMany({ where: { id: { in: aliveIds } } });
-            return { count: result.count, ids: aliveIds };
+            const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
+            const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
+              SELECT id, name FROM units WHERE id IN (${idList}) ORDER BY id FOR NO KEY UPDATE
+            `;
+            const alive = new Set(locked.map((r) => String(r.id)));
+            const vanished = deletable.filter((id) => !alive.has(String(id)));
+            const allSkipped = [
+              ...skipped,
+              ...vanished.map((id) => ({ id: Number(id), name: `#${id}`, reason: '不存在或已被删除' })),
+            ];
+            let count = 0;
+            if (locked.length > 0) {
+              const result = await tx.unit.deleteMany({ where: { id: { in: locked.map((r) => r.id) } } });
+              count = result.count;
+            }
+            // 审计与删除同事务（进程中断不会留下「删了但无痕」）：detail 带 attempted 才能核对 deleted + skipped = attempted；
+            // candidates 的名字取自锁读行（行删后就查不到名字了）
+            await this.opLog.log(
+              {
+                userId: BigInt(operator.sub),
+                username: operator.username,
+                module: LOG_MODULES.PRODUCT,
+                action: LOG_ACTIONS.UNIT_BATCH_DELETE,
+                targetDesc: `单位批量删除（${count} 个，跳过 ${allSkipped.length} 个）`,
+                detail: {
+                  attempted,
+                  deleted: count,
+                  candidates: locked.map((r) => ({ id: Number(r.id), name: r.name })),
+                  skipped: allSkipped,
+                },
+                ip,
+              },
+              { tx },
+            );
+            return { count, skipped: allSkipped };
           }, businessTxOptions()),
         {
           fk: {
@@ -348,22 +384,21 @@ export class MasterDataUnitService {
         },
       );
       deleted = outcome.count;
-      candidates = outcome.ids.map((id) => ({
-        id: Number(id),
-        name: nameOf.get(String(id)) ?? `#${id}`,
-      }));
+      finalSkipped = outcome.skipped;
+    } else {
+      // 全部被跳过：没有状态变更，0 删除同样留痕（列表多选点一次删除必须能查到谁没删成）
+      await this.opLog.log({
+        userId: BigInt(operator.sub),
+        username: operator.username,
+        module: LOG_MODULES.PRODUCT,
+        action: LOG_ACTIONS.UNIT_BATCH_DELETE,
+        targetDesc: `单位批量删除（0 个，跳过 ${skipped.length} 个）`,
+        detail: { attempted, deleted: 0, candidates: [], skipped },
+        ip,
+      });
     }
 
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.UNIT_BATCH_DELETE,
-      targetDesc: `单位批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
-      detail: { deleted, candidates, skipped },
-      ip,
-    });
-    return { deleted, skipped };
+    return { deleted, skipped: finalSkipped };
   }
 
   // 返回全量（含停用，item 带 status），停用项由前端灰显禁选——与 brandOptions 同因：编辑已挂停用单位的商品时选项缺失会被表单 watcher 误清 unitId

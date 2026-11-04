@@ -59,7 +59,7 @@ export async function deleteProductsCore(
 
   // ① 先锁库存行：与盘点确认 lockStockRows 同一条 SQL（WHERE product_id IN (...) ORDER BY product_id FOR UPDATE），
   // 并发出入库只会在锁后排队；顺带保证后面的 purge 不会插到别人未提交的库存行中间
-  await inventory.lockStockRows(tx, targets.map(Number));
+  await inventory.lockStockRows(tx, targets);
 
   // ② 再锁商品行并取审计列：锁到手的行在事务内不会被改名/改价，快照即删除瞬间的真值
   //    （此前单删的快照取自事务外的读，并发编辑会让 detail.before 记成别的内容）
@@ -87,7 +87,7 @@ export async function deleteProductsCore(
   if (rows.length === 0) return { rows, vanished, purged: 0, deleted: 0 };
 
   const targetIds = locked.map((r) => r.id);
-  // ③ 清零库存档案行（只删 qty <= 0；库存转正的行会被跳过，随即商品删除撞 FK 被兜成 409）
+  // ③ 清零库存档案行（只删 qty = 0；库存转正/转负的行会被跳过，随即商品删除撞 FK 被兜成 409）
   const purged = await inventory.purgeZeroStock(tx, targetIds);
   // ④ 删行：锁都在手上，这 N 行必全中；万一 FK 被并发引用挂上，整笔抛 P2003 由 guardDb 兜成 409
   const result = await tx.product.deleteMany({ where: { id: { in: targetIds } } });

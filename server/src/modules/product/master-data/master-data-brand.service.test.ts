@@ -12,11 +12,11 @@ import { buildBrandSearchText } from '../../../common/utils/search-text.js';
  * delete 单测（P2/P3 加固，纯逻辑不连库）。
  *
  * 四个不变量：
- * 1. 删除是幂等语义——目标不存在直接成功，不报错（P3）；
+ * 1. 非幂等语义——目标不存在就报 BRAND_NOT_FOUND，与单位/分类/商品一致（「已删」和「我删的」不能混为一谈）；
  * 2. 被商品引用（应用层或并发窗口 FK P2003）一律 IN_USE，不是 NOT_FOUND；
- * 3. 带 version 时 CAS（deleteMany id+version）；count=0 再区分「并发已删→幂等成功」
+ * 3. 带 version 时 CAS（deleteMany id+version）；count=0 再区分「并发已删→BRAND_NOT_FOUND」
  *    与「版本已变→BRAND_VERSION_CONFLICT」；
- * 4. 成功删除写审计，detail 记录删除前的 name/status（P2）。
+ * 4. 成功删除写审计，detail 记录删除前的 name/status，且审计与删除同一事务（{tx}）。
  */
 
 type LogEntry = Record<string, unknown>;
@@ -32,6 +32,8 @@ function stubService(opts: {
   logs?: LogEntry[];
 }) {
   const logs = opts.logs ?? [];
+  // 审计必须拿到事务句柄：删除与留痕同事务是硬约束（进程中断不会「删了但无痕」）
+  const txSeen: unknown[] = [];
   let findUniqueCalls = 0;
   const prisma = {
     brand: {
@@ -49,24 +51,35 @@ function stubService(opts: {
       findFirst: async () => opts.referenced ?? null,
       count: async () => opts.refCount ?? 0,
     },
+    // 删除与审计同事务：service 在 $transaction 内先 deleteMany 再 opLog.log({tx})，桩把同一套委托透传进去
+    $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
+      fn({
+        brand: {
+          deleteMany: async (args?: { where?: Record<string, unknown> }) => {
+            if (opts.captured) opts.captured.where = args?.where;
+            return opts.deleteMany ? opts.deleteMany() : { count: 1 };
+          },
+        },
+      }),
   };
   const opLog = {
-    log: async (entry: LogEntry) => {
+    log: async (entry: LogEntry, o?: { tx?: unknown }) => {
       logs.push(entry);
+      if (o?.tx) txSeen.push(o.tx);
     },
   };
   const service = new MasterDataBrandService(
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );
-  return { service, logs };
+  return { service, logs, txSeen };
 }
 
 const operator = { sub: '1', username: 'tester' } as never;
 const IP = '127.0.0.1';
 
 describe('delete', () => {
-  it('目标不存在 → 幂等成功，不触发删除也不写审计（P3）', async () => {
+  it('目标不存在 → BRAND_NOT_FOUND，不触发删除也不写审计', async () => {
     let deleted = false;
     const { service, logs } = stubService({
       before: null,
@@ -75,8 +88,10 @@ describe('delete', () => {
         return { count: 1 };
       },
     });
-    const r = await service.delete({ id: 1, version: 0 }, operator, IP);
-    assert.deepEqual(r, { success: true });
+    await assert.rejects(
+      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+    );
     assert.equal(deleted, false);
     assert.equal(logs.length, 0);
   });
@@ -151,19 +166,21 @@ describe('delete', () => {
     );
   });
 
-  it('count=0 且回查已不存在（并发已删）→ 幂等成功', async () => {
+  it('count=0 且回查已不存在（并发已删）→ BRAND_NOT_FOUND（非幂等，与单位/分类/商品同口径）', async () => {
     const { service } = stubService({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, version: 5 },
       deleteMany: async () => ({ count: 0 }),
       afterDeleteFind: null,
     });
-    const r = await service.delete({ id: 1, version: 5 }, operator, IP);
-    assert.deepEqual(r, { success: true });
+    await assert.rejects(
+      () => service.delete({ id: 1, version: 5 }, operator, IP),
+      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+    );
   });
 
   it('删除成功写审计，detail 记录 name/status', async () => {
     const logs: LogEntry[] = [];
-    const { service } = stubService({
+    const { service, txSeen } = stubService({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, version: 3 },
       deleteMany: async () => ({ count: 1 }),
       logs,
@@ -173,6 +190,8 @@ describe('delete', () => {
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0].detail, { name: '正泰', status: BRAND_STATUS.ENABLED });
     assert.equal(logs[0].targetDesc, '品牌 正泰');
+    // 审计走同一个事务句柄：否则杀进程会留下「已删、无痕」，审计与删除必须同时可见
+    assert.equal(txSeen.length, 1);
   });
 
   it('CAS 条件恒含 version（契约层必填，2026-11-04 起没有无条件删除路径）', async () => {

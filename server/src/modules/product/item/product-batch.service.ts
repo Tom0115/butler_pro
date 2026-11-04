@@ -121,7 +121,7 @@ export class ProductBatchService {
   ): Promise<ProductBatchDeleteResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     // 预检（事务外）：只为给出「谁被拦、为什么」，不确定性由内核的锁读 + FK 兜底（B7）。
-    // 三处口径与单删一致：流水数 → 明细引用 → 非零库存；跳过原因带计数，用户不必自己数
+    // 三处口径与单删一致：流水数 → 明细引用 → 非零库存（顺序也要一致：同一件商品两个入口不能给出两种拒绝原因）；跳过原因带计数，用户不必自己数
     const [products, recorded, stocked, itemRefed] = await Promise.all([
       this.prisma.product.findMany({
         where: { id: { in: ids } },
@@ -135,7 +135,7 @@ export class ProductBatchService {
         where: { productId: { in: ids } },
         _count: { _all: true },
       }),
-      // 非零库存即不可删（含负库存）：purgeZeroStock 只清 qty <= 0，按 qty > 0 预检会让负库存行被静默连行删除
+      // 非零库存即不可删（含负库存）：purgeZeroStock 只清 qty = 0 的行，按 qty > 0 预检会让负库存行在「预检后被调成负数」的窗口里被连行删除
       this.prisma.inventory.findMany({
         where: { productId: { in: ids }, qty: { not: 0 } },
         select: { productId: true },
@@ -159,14 +159,14 @@ export class ProductBatchService {
         skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
       } else if (records > 0) {
         skipped.push({ id, name, reason: `已有 ${records} 条出入库流水或单据记录` });
-      } else if (hasStock.has(key)) {
-        skipped.push({ id, name, reason: '仍有库存' });
       } else if (refs > 0) {
         skipped.push({
           id,
           name,
           reason: `已被 ${refs} 条单据明细引用（销售/进货/退货/盘点）`,
         });
+      } else if (hasStock.has(key)) {
+        skipped.push({ id, name, reason: '仍有库存' });
       } else {
         deletable.push(BigInt(id));
       }

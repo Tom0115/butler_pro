@@ -75,7 +75,7 @@ test.describe.serial('品牌域业务契约', () => {
       if (staleB.status === 'disabled') {
         await updateBrand(page, { id: staleB.id, name: BRAND_B, status: 'enabled' });
       }
-      await api(page, masterDataContracts.brandDelete, { id: staleB.id });
+      await api(page, masterDataContracts.brandDelete, { id: staleB.id, version: staleB.version });
     }
     // 残留销售单作废（库存复原）
     const staleSales = await api(page, salesContracts.salesList, { page: 1, pageSize: 50, keyword: PRODUCT_NAME });
@@ -228,14 +228,19 @@ test.describe.serial('品牌域业务契约', () => {
     // 无引用：临时品牌建了就删
     const created = await api(page, masterDataContracts.brandCreate, { name: BRAND_TMP });
     expect(created.code).toBe('OK');
-    const del = await api(page, masterDataContracts.brandDelete, { id: created.data.id });
+    const del = await api(page, masterDataContracts.brandDelete, { id: created.data.id, version: created.data.version });
     expect(del.code).toBe('OK');
     const list = await api(page, masterDataContracts.brandList, { keyword: BRAND_TMP });
     expect(list.data.list.length).toBe(0);
 
     // 有引用：锚点品牌被 BP-E2E 商品引用 → IN_USE 拒（引用存在预检，不承诺引用计数文案）。
     // 用自身锚点断言（族间零耦合——不依赖别族锚点的引用状态）
-    const denied = await api(page, masterDataContracts.brandDelete, { id: brandId });
+    const anchor = await brandById(page, brandId);
+    expect(anchor).toBeTruthy();
+    const denied = await api(page, masterDataContracts.brandDelete, {
+      id: brandId,
+      version: anchor.version,
+    });
     expect(denied.code).toBe('PRODUCT_IN_USE');
     expect(denied.message).toContain('引用');
   });
@@ -316,7 +321,7 @@ test.describe.serial('品牌域业务契约', () => {
     for (const name of [IMP_BRAND, IMP_BRAND2]) {
       const l = await api(page, masterDataContracts.brandList, { page: 1, pageSize: 100, keyword: name });
       for (const b of l.data.list) {
-        await api(page, masterDataContracts.brandDelete, { id: b.id });
+        await api(page, masterDataContracts.brandDelete, { id: b.id, version: b.version });
       }
     }
 
@@ -363,7 +368,12 @@ test.describe.serial('品牌域业务契约', () => {
 
     // 清理：删导入品（无库存/流水）→ 删品牌
     for (const pid of [p1.id, p2.id]) await api(page, productContracts.productDelete, { id: pid });
-    const delBrand = await api(page, masterDataContracts.brandDelete, { id: impBrand.id });
+    const impBrandNow = await brandById(page, impBrand.id);
+    expect(impBrandNow).toBeTruthy();
+    const delBrand = await api(page, masterDataContracts.brandDelete, {
+      id: impBrand.id,
+      version: impBrandNow.version,
+    });
     expect(delBrand.code).toBe('OK');
   });
 
