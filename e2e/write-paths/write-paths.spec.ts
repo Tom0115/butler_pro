@@ -3,6 +3,7 @@ import {
   masterDataContracts,
   fundContracts,
   customerContracts,
+  inventoryContracts,
   productContracts,
   purchaseContracts,
   salesContracts,
@@ -276,8 +277,9 @@ test.describe.serial('写路径业务契约', () => {
   test('w2 商品编辑：改价生效 + 编辑契约无 initialQty（库存不动）', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
-    // brandId 必须显式回传：ProductUpdateSchema 里它是 nullable().default(null)——
-    // 不传 = 清空品牌引用（categoryId/purchasePrice 是 optional"不传不改"，两种语义并存）。
+    // brandId 照旧显式回传（前端编辑表单发全量快照）。注意语义已经变了：契约里它是
+    // nullableIdField().optional()——**省略 = 不改**（不是清空），与 categoryId/purchasePrice 同为三态口径；
+    // 显式 null 才是解除引用。这里回传是为了让「品牌引用没被写丢」这条断言有真实输入。
     // ensure 幂等拿锚点品牌 id，顺带自愈历史轮被清空的引用
     const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
     const r = await api(page, productContracts.productUpdate, {
@@ -362,6 +364,50 @@ test.describe.serial('写路径业务契约', () => {
     }
   });
 
+  // 乐观锁的真实 HTTP 行为（2026-11-04）：契约里 version 必填、服务端按 version 做 CAS——被拦下的写
+  // 必须「一行不写、令牌不涨」，否则用户按提示重试时会撞上自己根本没看到的改动。单测在同目录的
+  // server/src/modules/product/item/product.service.update.test.ts；这里锁的是「经 HTTP 一路走到落库」这层。
+  test('w2c 编辑乐观锁：陈旧 version 被拒且不写库，取最新令牌即成功', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
+    const unitId = (await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME })).data.list[0].id;
+    // 编辑契约收全量快照（前端编辑表单就这么发），只有 version 逐次跟随
+    const snapshot = (version: number, salePrice: string) => ({
+      id: productId,
+      version,
+      code: PRODUCT_CODE,
+      name: PRODUCT_NAME,
+      aliases: [],
+      brandId,
+      unitId,
+      salePrice,
+    });
+
+    const token = await productVersion(page, productId);
+    // 差一位就整体拒：判据是 version 相等，不是「大于」也不是时间戳
+    const stale = await api(page, productContracts.productUpdate, snapshot(token + 1, '13'));
+    expect(stale.code).toBe('PRODUCT_VERSION_CONFLICT');
+    expect(stale.message).toContain('已被他人修改');
+
+    // 被拒 = 什么都没写：价格与令牌都停在原处
+    const afterStale = await api(page, productContracts.productDetail, { id: productId });
+    expect(afterStale.data.salePrice).toBe('12.00');
+    expect(afterStale.data.version).toBe(token);
+
+    // 拿最新令牌改价 → 成功且令牌 +1（一次写成功就作废旧令牌）
+    const ok = await api(page, productContracts.productUpdate, snapshot(token, '13'));
+    expect(ok.code).toBe('OK');
+    expect(ok.data.version).toBe(token + 1);
+    // 旧令牌不能重放：同一 version 再提交一次必拒（这是「两个人同时编辑」的第二个人会看到的）
+    const replay = await api(page, productContracts.productUpdate, snapshot(token, '12'));
+    expect(replay.code).toBe('PRODUCT_VERSION_CONFLICT');
+    // 复原锚点价（w2 约定的 12.00），令牌继续跟随
+    const back = await api(page, productContracts.productUpdate, snapshot(token + 1, '12'));
+    expect(back.code).toBe('OK');
+    expect(back.data.salePrice).toBe('12.00');
+  });
+
   test('w3 客户编辑：联系方式改写 + detail 存档', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
@@ -393,6 +439,57 @@ test.describe.serial('写路径业务契约', () => {
     const c = await api(page, purchaseContracts.purchaseCancel, { id: r.data.id, cancelReason: 'e2e 收尾冲正' });
     expect(c.code).toBe('OK');
     await expect(stockOf(page)).resolves.toBe('0.00');
+  });
+
+  // 换单位的库存门槛（2026-11-04）：单位是库存的度量衡，换掉等于让存量数量的语义静默漂移，
+  // 所以「有库存或有流水」一律拒（要清零走库存调整，不是改档案）。锚点品在 w4 之后必然是
+  // 「库存 0、流水 2 条」——正好是「qty 为 0 但流水在」这条最容易漏判的分支。
+  test('w4b 换单位：有流水的商品被拒（PRODUCT_HAS_STOCK），事务整体回滚', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    // 前置（不是可选项）：没有流水的话下面这次写会真的把锚点品单位换掉——那正是本用例不该发生的事
+    const recs = await api(page, inventoryContracts.recordList, { page: 1, pageSize: 1, productId });
+    expect(recs.code).toBe('OK');
+    expect(recs.data.total).toBeGreaterThan(0);
+
+    const d0 = await api(page, productContracts.productDetail, { id: productId });
+    const token = d0.data.version as number;
+    const unit0 = d0.data.unitId as number;
+    const brandId = (await api(page, masterDataContracts.brandEnsure, { name: BRAND_NAME })).data.id;
+
+    // 换单位要一个「另一个真实且启用」的单位：临时建一个，收尾删掉（被拒的写不会引用它）
+    const SWAP_UNIT = 'wp-e2e-swap';
+    const existing = await api(page, masterDataContracts.unitList, { keyword: SWAP_UNIT });
+    let swapId: number | null = existing.data.list.find((u: any) => u.name === SWAP_UNIT)?.id ?? null;
+    try {
+      if (swapId == null) {
+        const created = await api(page, masterDataContracts.unitCreate, { name: SWAP_UNIT });
+        expect(created.code).toBe('OK');
+        swapId = created.data.id;
+      }
+      expect(swapId).not.toBe(unit0);
+
+      const r = await api(page, productContracts.productUpdate, {
+        id: productId,
+        version: token,
+        code: PRODUCT_CODE,
+        name: PRODUCT_NAME,
+        aliases: [],
+        brandId,
+        unitId: swapId,
+        salePrice: '12',
+      });
+      expect(r.code).toBe('PRODUCT_HAS_STOCK');
+      expect(r.message).toContain('单位不可修改');
+    } finally {
+      // 清理不放 expect：失败会掩盖上面的真正断言；批量删除对已不存在是 skipped（幂等）
+      if (swapId != null) await api(page, masterDataContracts.unitBatchDelete, { ids: [swapId] });
+    }
+
+    // 拒 = 事务整体回滚：单位没变、令牌没涨（检查前 lockStockRow 的占位行也一起回滚）
+    const d1 = await api(page, productContracts.productDetail, { id: productId });
+    expect(d1.data.unitId).toBe(unit0);
+    expect(d1.data.version).toBe(token);
   });
 
   test('w5 收款单：组合校验两拒 + create 记账（余额公式）→ cancel 复原', async ({ page }) => {

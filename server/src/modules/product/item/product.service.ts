@@ -452,7 +452,9 @@ export class ProductService {
   // ---------------- 私有 ----------------
 
   // unitId 存在性校验：拦截「单位刚被删除/停用、表单仍持旧值」的提交（字段级报错，FK 兜底为泛化 409）；retained = 沿用商品现值——停用单位的历史引用不受影响，只拦新引用（5.6 同构规则）。
-  // 判定与文案全交 assertUnitUsable（与事务内 lockProductUnit 同一份）；本预检只为「自动号别白烧」，正确性由事务内 FOR SHARE 锁读保证。
+  // 判定与文案全交 assertUnitUsable（与事务内 lockProductUnit 同一份）。建档路径调它的收益是「别白烧一个自动号」；
+  // 编辑路径（update）也调，但那里没有自动号可省——收益只剩「错误码与字段级文案提前」。正确性从不靠这次预检：
+  // 事务内的 FOR SHARE 锁读才是权威（坑 151：事务外预检与锁读之间单位可能被停用）。
   private async assertUnitExists(unitId: number, retained = false): Promise<void> {
     const unit = await this.prisma.unit.findUnique({
       where: { id: BigInt(unitId) },

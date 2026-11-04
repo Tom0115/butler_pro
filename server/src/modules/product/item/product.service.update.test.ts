@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ERR, LOG_ACTIONS, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
+import { AUTO_CODE_RESERVED_MESSAGE, ERR, LOG_ACTIONS, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import type { ProductUpdateDto, ProductUpdatePriceDto } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -315,6 +315,36 @@ describe('ProductService.update · 换单位的库存门槛', () => {
       () => svc.update(updateDto(), operator, '10.0.0.1'),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.NOT_FOUND,
     );
+  });
+});
+
+describe('ProductService.update · 编辑的保留段语义', () => {
+  it('原码就是系统自动号（P1001）且没改：放行，CAS 照常命中', async () => {
+    const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
+    await svc.update(updateDto({ code: 'P1001', name: '改名但不动码' }), operator, '10.0.0.1');
+
+    assert.equal(spy.wrote?.code, 'P1001');
+    assert.equal(spy.casCalls, 1);
+  });
+
+  it('把编码改成另一个系统自动号（P1002）：拒（VALIDATION_FAILED），一行都不写', async () => {
+    const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
+    await assert.rejects(
+      () => svc.update(updateDto({ code: 'P1002' }), operator, '10.0.0.1'),
+      (e: unknown) =>
+        bizCodeOf(e) === ERR.VALIDATION.FAILED &&
+        (e as { bizMessage?: string }).bizMessage === AUTO_CODE_RESERVED_MESSAGE,
+    );
+    // 判据在服务层：契约故意放行 P+数字（回传原码要能过），所以这条规则只有这里能拦
+    assert.equal(spy.casCalls, 0);
+    assert.deepEqual(spy.priceRows, []);
+  });
+
+  it('改成手填码（H9001）或把系统码改成手填码：都放行', async () => {
+    const keep = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
+    await keep.svc.update(updateDto({ code: 'H9001' }), operator, '10.0.0.1');
+    assert.equal(keep.spy.wrote?.code, 'H9001');
+    assert.equal(keep.spy.casCalls, 1);
   });
 });
 

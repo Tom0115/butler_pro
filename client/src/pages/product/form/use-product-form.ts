@@ -296,9 +296,11 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   async function afterSaved(mode: 'save' | 'saveAndNew') {
     toastSuccess('保存成功');
     void queryClient.invalidateQueries({ queryKey: ['product'] });
-    // 建档会写期初库存（initialQty>0 时还有 INIT 流水）：库存页/汇总页读了这份数据的缓存必须一起失效，
-    // 否则 keep-alive 页签切回库存看到的是建档前的数量（坑 135：失效前缀按"谁读了数据"列全）
-    if (isCreate.value) void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    // 保存会动「库存侧读到的联表列」：建档写期初库存（initialQty>0 还有 INIT 流水），编辑换单位会在
+    // inventories 落一条 qty=0 的档案行（lockStockRow 的 INSERT ... ON CONFLICT DO NOTHING）。
+    // 库存页/汇总页 keep-alive 页签读了这份数据，前缀必须一起失效（坑 135：按"谁读了数据"列全，
+    // 不是只失效自己那张表）。非激活页签的查询只被标脏（默认 refetchType='active'），不多花请求。
+    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     if (mode === 'saveAndNew') {
       Object.assign(formModel, emptyForm());
       warningEnabled.value = false;
@@ -340,6 +342,43 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   }
 
   /**
+   * 版本冲突引导（2026-11-04）：编辑保存是「装载时取到的 version」做 CAS 比对，期间有人改过就整单不写。
+   * 两条出路都必须真的换状态，否则用户按同一份旧令牌再点保存只会再撞一次：
+   * 「保留我的修改」只重取 version（表单内容一个字不动，下一次保存即生效）；
+   * 「重新加载最新数据」走 loadFor() 整体覆盖（等于放弃本次编辑）。
+   */
+  function showVersionConflict(): boolean {
+    const id = editingId.value;
+    // 没有 id 就无从取新令牌（建档路径不该出这个码）：返回 false 交回拦截器 toast，
+    // 绝不能"什么都没弹"地吞掉一次失败
+    if (id == null) return false;
+    dialog.warning({
+      title: '这件商品刚被其他人改过',
+      content:
+        '为避免覆盖他人的改动，本次修改没有保存。你可以保留当前填写的内容、用最新版本号重新保存；也可以放弃本次修改、重新加载最新档案。',
+      positiveText: '保留我的修改',
+      negativeText: '重新加载最新数据',
+      onPositiveClick: async () => {
+        try {
+          const latest = await productApi.productDetail({ id });
+          editingVersion.value = latest.version;
+          toastWarning('已取到最新版本号，请再点一次保存');
+        } catch {
+          // 连详情都读不回来（商品已被删/连接断了）：别把令牌改成来路不明的值，
+          // 保持原样并明说「没保存」，用户刷新后能自行核对
+          toastWarning('没能取到最新版本，本次修改仍未保存，请刷新页面后重试');
+        }
+      },
+      onNegativeClick: () => {
+        // 已经确认「服务端在别处改过」：列表里的那一行同样是旧的，一起标脏（坑 135 同口径）
+        void queryClient.invalidateQueries({ queryKey: ['product'] });
+        void loadFor();
+      },
+    });
+    return true;
+  }
+
+  /**
    * 提交失败的呈现（frontend.md「唯一弹点」，2026-11-03）：本页的失败用弹窗/警告，而不是拦截器的 toast。
    * 它作为 `presentFailure` 挂在请求配置上，由拦截器在响应到达时调用——返回 true 表示「已呈现，别再 toast」。
    *
@@ -352,6 +391,9 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       showDupConflict(err as unknown as DuplicateConflict);
       return true;
     }
+    // 乐观锁令牌陈旧（2026-11-04 审查）：走拦截器 toast 的话，令牌留在旧值上——再点保存必然撞同一个冲突，
+    // 唯一出路是刷新页面（丢掉刚敲的内容）。这里必须换掉状态：要么只换令牌保住内容，要么放弃内容。
+    if (err.code === ERR.PRODUCT.VERSION_CONFLICT) return showVersionConflict();
     // 幂等守卫挡下的重提（2026-11-03 审查）：上一次同键请求可能已经提交成功——超时/进程中断会让占位停在 pending，
     // 服务端此时既不能回放（没存响应）也不能重跑（会多建一条）。
     const details = (err as unknown as IdempotencyConflict).details;

@@ -217,6 +217,14 @@
 
 ## 前端（Vue / naive / ProTable）
 
+**164 乐观锁冲突只弹一句「请刷新后重试」、前端又不换令牌 → 用户除了丢掉整份修改去刷新页面，没有第二条路（2026-11-04 商品编辑链路复查后修复）**
+
+- 症状：同事刚改过同一件商品，A 保存时提示「该商品已被他人修改，请刷新后重试」；A 按提示原样再点一次保存，撞的还是同一个冲突，连点多少次都一样。界面上没有任何东西能「刷新」——真要脱离只能整页刷新，刚填的表单全丢。用户以为是网络抖动，实际是陈旧令牌被无限重放。
+- 根因：`client/src/pages/product/form/use-product-form.ts` 的 `presentSubmitFailure` 只接管唯一键冲突与幂等冲突两类，`ERR.PRODUCT.VERSION_CONFLICT` 回落成拦截器的一句 toast（纯提示、零动作）；而乐观锁令牌 `editingVersion` 只在保存成功时回填（`editingVersion.value = saved.version`），失败分支从不变。服务端 CAS 落空既不写库也不换令牌，于是同一张旧令牌被无限复用——**提示让用户做的事（刷新），代码里没有任何一条路径替他做**（同族：坑 160 失败提示必须带可执行的下一步）。
+- 处置：`presentSubmitFailure` 纳入 VERSION_CONFLICT，弹「保留我的修改 / 重新加载最新数据」，两条都是真会换状态的路：前者只重取详情把 `version` 换成最新、表单内容一字不动（再点一次保存即生效）；后者 `loadFor()` 覆盖当前表单。两条都顺手 `invalidateQueries(['product'])`（已确认服务端在别处改过，列表那行同样是旧的）；取详情失败时不改令牌，明确告知「仍未保存，请刷新后重试」——绝不静默放行或假装成功。
+- 判据：`e2e/write-paths/write-paths.spec.ts` 的 w2c——陈旧令牌提交回 `PRODUCT_VERSION_CONFLICT` 且价格与版本都没动（被拒不涨版本）、换最新令牌即成功且返回 `data.version === token+1`、旧令牌不能重放；`pnpm e2e:write-paths` 16 passed。
+- 教训：写「请刷新 / 请重试」这类文案前先问一句——界面上有没有一个按钮真的能做这件事？没有就是死路。乐观锁的三条契约细节要一起守：CAS 失败不涨版本、被拦下的写不落任何行、令牌只在成功时前进；三者只要有一处被"顺手"改掉，前端那套恢复路径立刻失效。
+
 **162 「DevTools 勾 Offline 后请求不报错、一直转圈」不是 bug：Chromium 把请求排在队列里，联网后自动重发（2026-11-04 手工回归 B2 时实测）**
 
 - 症状：勾 Offline 点保存，按钮一直转圈、没有任何 toast；取消离线后 1 秒内直接成功，库里恰好一条
@@ -591,7 +599,7 @@
 - 症状：① API/脚本保存时 body 省略 `purchasePrice`（契约允许 = 不改），库里进货价 12.00 不动，但 `product_price_history` 多一条「12.00 → 空」；进货价不进审计快照（成本只走价格历史），这条假行就是该次保存唯一的成本留痕，事后追责会指错人。② A 换单位的同时 B 开单/出库，两边都成功：库存数量按旧单位记，单位却已换掉，存量语义静默漂移、没有任何报错。③ 行内改价把 19.90 提交成 `"19.9"`（数值相同）仍写库、version +1、产出 before==after 的改价日志，并让同事正开着的编辑表单下次保存撞 VERSION_CONFLICT「已被他人修改」。
 - 根因：① `to: purchase.purchasePrice ?? null` 把「字段省略 → `purchasePriceInput` 返回 `{}`」与「显式 null = 清空」折成同一个 null；`recordPriceHistory` 的 `from !== to` 过滤本来就认为「变空」是真实变更（也确实该是）——三态在契约与写库两侧都对，只在「变更判定」这一处被 `??` 抹平。② 库存/流水 `count` 在事务外，是 check-then-act：检查通过到提交之间，并发的 `changeStock` 照写。③ 契约 `moneySchema` 只校形态不补零，`dto.salePrice !== saleFrom` 是字符串比较，`'12'` 与 `'12.00'` 恒不等；同一方法的 `from` 还在事务外读，并发两条改价会共用陈旧 from。
 - 处置：① 仅 `dto.purchasePrice !== undefined` 才把 purchase 变更收进数组（显式 null 仍落 `to=null`）。② 门槛搬进事务、持库存行锁：新增 `InventoryService.lockStockRow(tx, productId)`（`INSERT ... ON CONFLICT DO NOTHING` 占位 + `SELECT ... FOR UPDATE`，与 `changeStock` 同一把锁——顺带收口坑 92「行不存在则锁不到」），锁内读 qty + 锁内 count 流水；`dto.version !== before.version` 时跳过这项重型检查，让 CAS 报 VERSION_CONFLICT 而不是误导成「库存挡住了」。③ `updatePrice` 改为事务内 `SELECT sale_price::text ... FOR UPDATE` 取 from，`dec(x).equals(dec(y))` 判变更，to 取真正写进去的值。
-- 判据：`server/src/modules/product/item/product.service.update.test.ts` 13 条全绿（省略/显式 null/只改名三种历史口径、换单位三种库存情形、陈旧 version、CAS 两种落空、数值相同不写、真实改价 from 取锁内值、行删 NOT_FOUND）；`pnpm e2e:write-paths` 14 passed；`probe:inventory` / `probe:stocktake` / `probe:dup-key` / `probe:validation` PASS。
+- 判据：`server/src/modules/product/item/product.service.update.test.ts` 16 条全绿（省略/显式 null/只改名三种历史口径、换单位三种库存情形、陈旧 version、CAS 两种落空、数值相同不写、真实改价 from 取锁内值、行删 NOT_FOUND、编辑保留段三条：原码不改放行 / 改成新保留段拒绝且不写库不涨版本 / 改成普通码放行）；`pnpm e2e:write-paths` 16 passed（含 w2c 陈旧令牌、w4b 有库存换单位整单回滚）；`probe:inventory` / `probe:stocktake` / `probe:dup-key` / `probe:validation` PASS。
 - 教训：① 三态字段参与任何派生判断前先问「这是缺省还是清空」——`??` / `||` / `.default()` 都会在这里把语义抹平（坑 147 是同一枚硬币的另一面）；② 「检查通过 ≠ 仍然成立」对库存这种他表可写的资源尤其致命，判定必须与写同事务、并压在同一把行锁上（B7）；③ 值比较要看域：金额/数量一律数值比较，字符串只配身份比较（坑 55）；④ 这类缺陷 UI 全绿——表单总是显式传值、手工串行永远撞不上、e2e 锚点恰好没有旧值，只有「读码 + 针对分支补单测」能发现，别拿 e2e 全绿当链路正确。
 
 ### 161 容量类失败（池排队超时 / 预算耗尽 / 幂等回填失败）以前既没有指标也没有规则，前端又把「业务还没开始」的失败当成普通报错（2026-11-03 商品建档链路复查后补）
