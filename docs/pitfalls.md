@@ -217,6 +217,13 @@
 
 ## 前端（Vue / naive / ProTable）
 
+**162 「DevTools 勾 Offline 后请求不报错、一直转圈」不是 bug：Chromium 把请求排在队列里，联网后自动重发（2026-11-04 手工回归 B2 时实测）**
+
+- 症状：勾 Offline 点保存，按钮一直转圈、没有任何 toast；取消离线后 1 秒内直接成功，库里恰好一条
+- 根因：Chromium 在离线态把同源请求留在队列（不发、也不立刻失败），联网瞬间自动发出；axios 侧始终 pending，`client/src/api/client.ts` 的 60s 超时都没到，所以没有任何失败分支可走
+- 处置：要造「真失败」用 Network 面板右键该请求 → **Block request URL**（`net::ERR_BLOCKED_BY_CLIENT`，立即失败），或直接停掉 server 进程；`e2e` 同理，Playwright 的 `context.setOffline(true)` 也不等于请求 reject
+- 教训：验「失败后重提」必须先确认**真的失败过一次**（Network 里有红色失败行 / 屏上有错误 toast）。把「一直转圈」当失败，会得出「修复没生效」的错误结论；验收清单已拆成 B2a（断网挂起）与 B2b（真失败重提），见 `docs/acceptance/write-path-resilience.md`
+
 **160 失败提示的「要不要 toast」只能在请求发出前决定——业务 catch 里再想弹窗，toast 已经弹出去了（2026-11-03 商品建档链路复查后修复）**
 
 - 症状：撞「同名同规格」或幂等重提时，同一次失败既有 toast 又有弹窗；用户点掉弹窗，toast 还在，像是两件事
