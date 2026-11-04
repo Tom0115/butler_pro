@@ -1,0 +1,125 @@
+# 增删改查固定流程（CRUD）
+
+> 铁律速查与各 conventions 是分域细则；本文是**写命令的执行序**——新增或改造任何写端点，先按第 1 节走完九段，再过第 12 节五条红线，最后用第 10 节自检。
+> 顺序即正确性：任何一段提前、挪到事务外或与另一段合并，都会退化成右列那类事故。
+
+## 1. 写命令九段（固定顺序，不许跳）
+
+| # | 段 | 必须做的事 | 落点 | 漏了会怎样 |
+|---|---|---|---|---|
+| 1 | 契约 | 端点 + body/response schema + 错误码进契约包；可空字段三态（undefined 不改 / null 清空）；数组必须有 `.max()`；id/version 用 `idField`/`versionField` | `packages/api-contracts` | 前后端漂移；脏数据到服务层才炸 500 |
+| 2 | 路由 | 全 `POST /api/<模块>/<动作>`；`@Body()` 配 `ZodValidationPipe`；操作者用 `@CurrentUser()`，IP 取 `req.ip` | controller | 绕过校验；审计缺人缺 IP |
+| 3 | 守卫 | 鉴权 → `@Idempotent()` 原子占位 → 预算检查（`remainingMs <= 0` 不启动业务） | `common/idempotency` | 超时重试双写；键被钉死 24h |
+| 4 | 预读 | 事务外只做快路径：取 before 快照，version 过期**优先于**引用判定；引用预检 `findFirst` 命中即停；before 只喂审计与快路径，**算增量一律锁内重读**（§12） | service | 审计无 before；用户先去改一堆商品 |
+| 5 | 事务 | `$transaction(fn, businessTxOptions())`，首行 `applyStatementBudget(tx)`，`guardDb` 包**整段**事务 | `common/db/statement-budget.ts` | 5s 假超时；事务级错误落 500 |
+| 6 | 写 | CAS 单语句：`updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })`；空数组回查区分 NOT_FOUND / VERSION_CONFLICT；唯一性交 DB 索引 | `common/prisma/guard-db.ts` | 丢更新；check-then-act 并发双插 |
+| 7 | 副作用 | 库存只走 `changeStock`/`initStock`/`changeStockBatch`；价格史、流水、计数器与主写同事务；批量语句数与行数无关 | `inventory.service.ts` | 账实不符；5000 行撞事务超时 |
+| 8 | 审计 | `opLog.log(entry, { tx })` **同事务且不吞错**；before/after 同源；批量 detail 固定四数 | `operation-log.service.ts` | 删了改了查不到是谁干的 |
+| 9 | 响应 | 写后在同一事务内用**与详情同一个 include** 读全；成功回填幂等响应、失败释放占位——都随这笔事务一起提交 | `product-detail-row.ts` + response.interceptor | 已成功的写被报成「不存在」 |
+
+## 2. 读命令四形态
+
+| 形态 | 固定要求 | 反例 |
+|---|---|---|
+| list | 服务端分页（`PageQuerySchema`）+ total，rows 与 total 同一快照（同一 `$transaction([...])` 里取）；keyword 走 `escapeLikePattern`；本页 `groupBy` 回填计数；status 缺省不过滤 | 前端分页；全量下拉 |
+| detail | 行不存在报 `NOT_FOUND`，不返回 null | 返回 null 让前端自己判 |
+| options | 全量**含停用** + `status`，前端灰显；只读端点不挂幂等 | 只返回启用 → 编辑时静默清空引用 |
+| usage | 父行不存在报 `NOT_FOUND`；分页 | 返回空抽屉 |
+
+## 3. 幂等矩阵
+
+- **必须带键**：create、update（带 version 的）、delete、batch-*、import、单据命令（confirm/void/reverse）。
+- **可豁免**：list/detail/options/usage/tree（只读）、ensure（find-or-create 天然收敛）、sort（整组覆盖）；豁免必须登记在第 11 节。
+- **导入是两层**：请求键只防「同一份文件重复提交」，行级重复靠自然键 upsert 并逐行回报（§12）。
+- **理由**：带 version 的更新 + 响应丢失 = 重试必撞自己刚写出的版本，用户只看到「已被他人修改」，唯一出路是刷新并丢掉表单（坑 164）。
+- **客户端**：一次提交意图一个键，失败重试沿用、成功作废；换单（同路由换参数、keep-alive 复用组件）必 `resetSubmitIntent()`（坑 158）。
+
+## 4. 并发与锁
+
+- 令牌只用整型 `version`，禁 `updated_at`；**所有**改状态的写（含作废、批量启停）都推进 version。
+- 位置类字段（sortOrder）不进令牌：编辑契约 omit，整组排序只写 sortOrder（坑 138）。
+- 唯一性交 DB 唯一索引 + `guardDb`；check-then-act 只作快路径与文案，不作正确性保证。
+- 锁序全仓一个方向：**inventories → products**；同类资源按主键升序加锁；同一事务要加第二把锁前，先查它会不会与并发事务成环（坑 173）。
+- 唯一键要声明作用域：停用/软删行是否仍占用键，只能靠 partial unique index（`WHERE deleted_at IS NULL`）表达；改硬删或改状态前先回答这个问题（§12）。
+- 锁强度：商品行 `FOR NO KEY UPDATE`（`FOR UPDATE` 与 FK 的 KEY SHARE 互斥）；树结构写用 `pg_advisory_xact_lock`；「查不到就建」先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`（坑 92）。
+- 异常翻译：P2034/P2010 → `DATA_CONFLICT`；等锁超时、事务超时、池超时三种文案分开；57014 → `REQUEST_TIMEOUT`。
+
+## 5. 事务与审计
+
+- 事务形状只有一种：`$transaction(async tx => { applyStatementBudget(tx); ... }, businessTxOptions())`；裸 `$transaction(fn)` 等于把 5s 硬编码回去（坑 169）。
+- 事务内不调持 `this.prisma` 的 service 方法（另开池连接，持锁等连接 → P2024）；被调用方一律收 `tx` 参数。
+- 审计同事务、不吞错：日志写不进去就整笔回滚；异常明细进 ctx 不进 msg，bigint 先 `String()`（坑 154）。
+- 批量写先算「N 取契约上限时事务跑多久」；锁全量一条 SQL + `UPDATE ... FROM (VALUES)` + `INSERT ... VALUES`，语句数与行数无关（坑 125）。
+- 批删恒等式：`deleted + skipped.length === attempted`；`deleted` 只认 `deleteMany.count`，`candidates` 只记锁读到的行（坑 134/170）。
+- **幂等回填与占位释放也在这笔事务里**：提交后再回填会留「业务已落库、占位仍 pending」的窗口，租约到期被回收即重跑 = 双写（坑 155/156）。
+- **由旧值算新值的读必须在锁内**：价格史 `from→to`、库存差值、`dup_key` 重算若用事务外 before，等于把过期读数固化成一次真实变更（坑 92 的一般化）；锁不到就写成 SQL 原子表达式（`qty = qty + $1`）。
+
+## 6. 契约与校验
+
+- 单行文本用 `requiredTextField`/`nullableTextField`（换行**换成空格**）；textarea 必须 `nullableTextAreaField`（坑 145）；编码走 `normalizeCodeInput` + `isIdentifierCharset`。
+- 每个 `z.array` 必须有 `.max()`，值取业务实录量乘两个数量级；Excel 导入类端点 body 只守信封，行内字段服务层逐行 `safeParse`（坑 146）。
+- 对象级 `.refine` 只许落在终端 schema；共用 DTO 加字段要核对全部引用端点。
+- `message` 给人看、`details` 给程序用；错误码一律取 `ERR.*`，不散写字符串。
+
+## 7. 原子事实单源
+
+- 快照（审计 before/after）、派生键（`dup_key`/`search_token`）、文本归一（`cleanText`/`toCompareKey`）、金额（`dec`/`round2`）各只有一处实现；写第二份 = 加字段必漏一处（坑 94/149）。
+- 服务端替调用方算的值（`nextSiblingSortOrder`、期初库存、单据合计）只许一处实现，新建与编辑共用。
+- 合计与库存由服务层算，前端不传不存。
+
+## 8. 单据命令扩展
+
+单据不是 CRUD，是命令集；每个命令 = 九段 + 五条额外约束。
+
+- 状态前置断言：非法转移直接拒（DRAFT→CONFIRMED→VOID），状态与 version 在同一条 CAS 里。
+- 行项整体替换：主表持 version，子表不单独发令牌；行数上限走 `ORDER_ITEMS_MAX`。
+- 库存副作用只经 `lockStockRows` / `changeStockBatch`，锁序不变。
+- 作废 = 反向冲正 + 留痕（铁律 10）；作废也要推进 version，否则编辑方看不见。
+- 单号用计数器表原子取号，取号在业务事务外，允许跳号（坑 83）。
+
+## 9. 前端镜像
+
+- 列表：筛选变更先清空选择并 clamp 页码；批量前预检上限；写后按「谁读了这份数据」列全失效面（本域 + product + inventory）。
+- 表单：dirty 标记 + 提交意图（换单必重置）+ 成功后回填 version 并 markClean。
+- 冲突：弹窗给两条真会换状态的路（只重取 version / `loadFor()`）；重取令牌后只重发本次改过的字段（§12），别整份回写；取不到就明说「仍未保存」（坑 164）。
+- 失败：`presentFailure` 必须在请求发出**前**声明，事后撤不回 toast（坑 160）。
+
+## 10. 新增一个域时的验收清单
+
+- [ ] 九段分别落在哪个文件哪一行
+- [ ] 哪些端点挂了 `@Idempotent()`，豁免的都登记了吗
+- [ ] 每个写事务都传了 `businessTxOptions()` 吗
+- [ ] 每个 CAS 空数组都区分了 NOT_FOUND 与 VERSION_CONFLICT 吗
+- [ ] 审计与写同事务吗（逐行删掉那条日志，整笔会不会回滚）
+- [ ] 批量端点有四数恒等式单测吗
+- [ ] 锁序与锁强度与全仓一致吗（grep `FOR UPDATE`）
+- [ ] 写后响应是事务内读全、且与详情共用 include 吗
+- [ ] 每个 `z.array` 都有 `.max()` 吗
+- [ ] 派生键 / 快照 / 归一有没有第二份实现
+- [ ] §12 五条红线逐条回答了吗（差量提交 / 不变量清单 / DB 约束 / 批量语义 / 导入行级）
+- [ ] `pnpm gate` 全绿，静态门禁与探针都真跑过吗
+- [ ] 前端：换单重置、失效面、冲突两条路都验过吗
+
+## 11. 豁免登记
+
+- 只读端点（list/detail/options/usage/tree）不挂幂等。
+- `ensure`（find-or-create）不挂键：并发结果收敛到同一行。
+- `sort`（整组覆盖）不挂键：重放结果相同，但仍须整组齐全性校验。
+- 新增豁免必须写进本节并给理由，不接受「先不挂」。
+
+## 12. 并发正确性红线
+
+九段保证「写语句在事务里」；这五条保证「算出来的值、并发下的不变量」不出错。九段少一段是 bug，这五条少一条是丢数据。
+
+- **改只提交改过的字段**：`undefined` = 不改、`null` = 清空；整份快照回写 + 「重取令牌再保存」= 静默覆盖他人对其它字段的改动，审计里只看得到后写者那一次。冲突后重取令牌只许重发本次真正动过的键（§9 的弹窗要按这条改）。
+- **行级 version 管不到跨行不变量**：先列本域不变量（整组排序序号不重、库存合计 = 流水合计、单据金额 = 行项合计、余额 = 单据聚合），逐条指定防线——整组写用 `pg_advisory_xact_lock`、聚合用重算、唯一性用索引；令牌只保证「这一行别被同时改」。
+- **每个不变量都要有 DB 约束兜底**：金额/数量非负用 CHECK、状态用枚举、父子用 FK RESTRICT、排序用 `(parent_id, sort_order)` 唯一。应用层校验是把错挡在门外，约束是门锁；库里出现负库存、重复序号，缺的都是这一层。
+- **批量端点先声明语义**：全或无（一条冲突整批回滚）或部分成功（200 + 逐条 `{id, ok, code}`，且 `ok + skipped === attempted`）；同域只许一种并写进契约，批删恒等式（§5）是「部分成功」的既定形态。
+- **导入的幂等是行级**：请求键只防「同一份文件重提」，重试失败行靠自然键 upsert 逐行回报；同键重放旧响应会谎称全部成功。
+
+## 13. 明确不做
+
+- 泛型 `BaseCrudService`：顺序问题藏进基类就查不出来，单据与档案的差异会被挤成 if。
+- 代码生成器：一次性生成必然漂移，规范 + 探针才持久。
+- 用 `updated_at` 当并发令牌，或用渲染串做相等判断。
+- 把单据硬做成 CRUD——它没有「只改一行字段」这种语义。
