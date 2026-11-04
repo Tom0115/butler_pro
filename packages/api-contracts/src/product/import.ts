@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../core/endpoint.js';
 import { moneySchema, quantitySchema } from '../core/money.js';
+import { countField } from '../core/number-field.js';
 import { importColumn, requiredTextField } from '../core/text-field.js';
 
 // 商品 Excel 批量导入契约（REQUIREMENTS 3.1，M2 附带）：模板行为人工可读的名称而非 id；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点（本域无查询/保存段）
@@ -9,6 +10,10 @@ import { importColumn, requiredTextField } from '../core/text-field.js';
 
 /** 导入行：分类/单位/品牌按名称解析（模板为人工可读的名称而非 id） */
 export const ProductImportRowSchema = z.object({
+  // Excel 表内真实行号（表头算第 1 行；客户端解析后回传，结果表原样回显）。
+  // 不能拿数组下标代替：整行全空的空行会被跳过，下标与用户看到的 Excel 行号就对不上了。
+  // 缺省（非本前端客户端）时服务端回落成下标 +1，保持向后兼容。
+  row: countField('行号').positive('行号须为正整数').optional(),
   // 这里只做形状与归一（L0/L1 + 长度）；字符集白名单与保留段判在服务层行内，与其他行级错误同一套「一行坏只坏一行」的语义，白名单实现仍只有 isIdentifierCharset 一份。
   code: importColumn('编码', 32).default(''),
   name: requiredTextField('商品名称', 100),

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import {
+  PRODUCT_BATCH_IDS_MAX,
   PRODUCT_STATUS,
   PRODUCT_STATUS_NAMES,
   type ProductBatchCategoryDto,
@@ -23,27 +24,38 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
 
   const selectedCount = computed(() => selectedKeys.value.length);
   const selectedIds = (): number[] => selectedKeys.value;
+  // 跨页勾选很容易越过契约上限（ids.max）：在入口就禁用并说清楚，别等整批 400
+  const overLimit = computed(() => selectedCount.value > PRODUCT_BATCH_IDS_MAX);
 
   // 三个批量动作成功后的统一收尾：清多选 + 刷新商品域查询
   function afterBatch() {
     selectedKeys.value = [];
     void queryClient.invalidateQueries({ queryKey: ['product'] });
+    // 批量删除会清掉 qty=0 的库存档案行、批量停用会改库存页联表读到的状态列（坑 135）
+    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
   }
 
-  const batchActions = computed<Array<DropdownOption | DropdownDividerOption>>(() => [
-    { label: '移至分类', key: 'move-to-category', disabled: !selectedCount.value },
-    {
-      label: '启用 / 停用',
-      key: 'status',
-      disabled: !selectedCount.value,
-      children: [
-        { label: PRODUCT_STATUS_NAMES.enabled, key: 'enable', disabled: !selectedCount.value },
-        { label: PRODUCT_STATUS_NAMES.disabled, key: 'disable', disabled: !selectedCount.value },
-      ],
-    },
-    { type: 'divider', key: 'divider' },
-    { label: '删除', key: 'delete', disabled: !selectedCount.value },
-  ]);
+  const batchActions = computed<Array<DropdownOption | DropdownDividerOption>>(() => {
+    const blocked = !selectedCount.value || overLimit.value;
+    const hint = overLimit.value
+      ? `已选 ${selectedCount.value} 个，单次最多 ${PRODUCT_BATCH_IDS_MAX} 个，请分批操作`
+      : null;
+    return [
+      ...(hint ? [{ label: hint, key: 'over-limit-hint', disabled: true } as DropdownOption] : []),
+      { label: '移至分类', key: 'move-to-category', disabled: blocked },
+      {
+        label: '启用 / 停用',
+        key: 'status',
+        disabled: blocked,
+        children: [
+          { label: PRODUCT_STATUS_NAMES.enabled, key: 'enable', disabled: blocked },
+          { label: PRODUCT_STATUS_NAMES.disabled, key: 'disable', disabled: blocked },
+        ],
+      },
+      { type: 'divider', key: 'divider' },
+      { label: '删除', key: 'delete', disabled: blocked },
+    ];
+  });
 
   // ---- 移至分类：弹窗选目标分类 / 移至未分类 ----
   const batchOpen = ref(false);
@@ -122,6 +134,11 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
   function onBatchAction(key: string | number) {
     const ids = selectedIds();
     if (!ids.length) return;
+    // 菜单项已按上限禁用，这里再兜一层（键盘/程序化触发也不该发一个注定 400 的请求）
+    if (ids.length > PRODUCT_BATCH_IDS_MAX) {
+      toastWarning(`已选 ${ids.length} 个，单次最多 ${PRODUCT_BATCH_IDS_MAX} 个，请分批操作`);
+      return;
+    }
     switch (key as BatchActionKey) {
       case 'move-to-category':
         openBatchCategory(ids);

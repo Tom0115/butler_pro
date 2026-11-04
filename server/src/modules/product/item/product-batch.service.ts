@@ -13,6 +13,7 @@ import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { findReferencedProductIds } from './product-reference.js';
 
 // 商品批量操作（移至分类/启停/删除）：共用 ProductBatchIdsSchema 的 id 上限，只写 products 表不碰库存；删除与单个同口径（D2：有流水/有库存/被单据明细引用则跳过并回报原因，其余一个事务删完，批间并发由 FK 兜成 409）；不存在的 id 回报「不存在或已被删除」；每次写一条 operation_logs（detail 带实际删除/跳过集合）；改价不走批量。
 @Injectable()
@@ -39,15 +40,26 @@ export class ProductBatchService {
       }
     }
     const ids = dto.ids.map((n) => BigInt(n));
+    const targetCategoryId = dto.categoryId != null ? BigInt(dto.categoryId) : null;
     const result = await guardDb(
       () =>
-        this.prisma.product.updateMany({
-          where: { id: { in: ids } },
+        this.prisma.product.updateManyAndReturn({
+          // 只写「真的会变」的行（2026-11-04 商品域审查 F4）：把已经是目标分类的行也 update 一遍，
+          // 会让它们白涨 version，别人开着的编辑表单随后保存就撞一个假冲突（坑 141/164）。
+          // 注意 Prisma 的 not 不含 NULL：目标是具体分类时要把「当前未分类」显式带上；
+          // 目标就是未分类时用 NOT(null) 取「当前有分类」。
+          where: {
+            id: { in: ids },
+            ...(targetCategoryId == null
+              ? { NOT: { categoryId: null } }
+              : { OR: [{ categoryId: null }, { categoryId: { not: targetCategoryId } }] }),
+          },
           data: {
-            categoryId: dto.categoryId != null ? BigInt(dto.categoryId) : null,
+            categoryId: targetCategoryId,
             // 批量改分类也涨 version：别人开着的编辑表单保存时会撞 PRODUCT_VERSION_CONFLICT，而不是把分类改动静默写回旧值
             version: { increment: 1 },
           },
+          select: { id: true },
         }),
       // 预检与写入之间目标分类被并发删除：FK RESTRICT 在此兜成 409（B7：引用性交给 DB）
       {
@@ -57,16 +69,17 @@ export class ProductBatchService {
         },
       },
     );
+    const changedIds = result.map((r) => Number(r.id));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.PRODUCT_BATCH_CATEGORY,
-      targetDesc: `商品批量改分类（${result.count} 个）`,
-      detail: { count: result.count, categoryId: dto.categoryId, ids: dto.ids },
+      targetDesc: `商品批量改分类（${changedIds.length} 个）`,
+      detail: { count: changedIds.length, categoryId: dto.categoryId, ids: changedIds },
       ip,
     });
-    return { updated: result.count };
+    return { updated: changedIds.length };
   }
 
   async batchStatus(
@@ -76,21 +89,24 @@ export class ProductBatchService {
   ): Promise<{ updated: number }> {
     const ids = dto.ids.map((n) => BigInt(n));
     // guardDb 豁免：status 为枚举（契约 zod 锁定）无唯一/FK 约束路径，updateMany 零匹配不抛 P2025
-    const result = await this.prisma.product.updateMany({
-      where: { id: { in: ids } },
+    // 只写真的会变状态的行（F4）：重复点「停用」不该让整页编辑弹窗集体撞假冲突
+    const changed = await this.prisma.product.updateManyAndReturn({
+      where: { id: { in: ids }, status: { not: dto.status } },
       // 版本令牌自增（2026-10-31，与 batchCategory 同口径）：停用/启用也要让旧编辑表单失效
       data: { status: dto.status, version: { increment: 1 } },
+      select: { id: true },
     });
+    const changedIds = changed.map((r) => Number(r.id));
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.PRODUCT_BATCH_STATUS,
-      targetDesc: `商品批量${PRODUCT_STATUS_NAMES[dto.status]}（${result.count} 个）`,
-      detail: { count: result.count, status: dto.status, ids: dto.ids },
+      targetDesc: `商品批量${PRODUCT_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
+      detail: { count: changedIds.length, status: dto.status, ids: changedIds },
       ip,
     });
-    return { updated: result.count };
+    return { updated: changedIds.length };
   }
 
   async batchDelete(
@@ -109,30 +125,17 @@ export class ProductBatchService {
         distinct: ['productId'],
         select: { productId: true },
       }),
+      // 非零库存即不可删（含负库存）：purgeZeroStock 只清 qty <= 0，按 qty > 0 预检会让负库存行被静默连行删除
       this.prisma.inventory.findMany({
-        where: { productId: { in: ids }, qty: { gt: 0 } },
+        where: { productId: { in: ids }, qty: { not: 0 } },
         select: { productId: true },
       }),
-      // 单据明细引用（尚无流水的单据）：预检跳过而非让 FK 整批回滚——用户拿到的是"谁被拦"而非"整批失败"
-      Promise.all([
-        this.prisma.salesOrderItem.findMany({
-          where: { productId: { in: ids } },
-          distinct: ['productId'],
-          select: { productId: true },
-        }),
-        this.prisma.stocktakingItem.findMany({
-          where: { productId: { in: ids } },
-          distinct: ['productId'],
-          select: { productId: true },
-        }),
-      ]).then((groups) => groups.flat()),
+      // 单据明细引用（尚无流水的单据）：预检跳过而非让 FK 整批回滚——用户拿到的是"谁被拦"而非"整批失败"。
+      // 四类明细与单品删除共用 product-reference 的唯一口径（销售/进货/退货/盘点），避免两条删除入口各查一套表。
+      findReferencedProductIds(this.prisma, ids),
     ]);
     const hasRecord = new Set(recorded.map((r) => r.productId.toString()));
     const hasStock = new Set(stocked.map((r) => r.productId.toString()));
-    // 销售明细支持自定义行（product_id 可空），空引用不参与比对
-    const hasItemRef = new Set(
-      itemRefed.flatMap((r) => (r.productId != null ? [r.productId.toString()] : [])),
-    );
     const nameById = new Map(products.map((p) => [p.id.toString(), p.name]));
 
     const deletable: bigint[] = [];
@@ -146,8 +149,8 @@ export class ProductBatchService {
         skipped.push({ id, name, reason: '已有出入库流水或单据记录' });
       } else if (hasStock.has(key)) {
         skipped.push({ id, name, reason: '仍有库存' });
-      } else if (hasItemRef.has(key)) {
-        skipped.push({ id, name, reason: '已被单据明细引用（销售单/盘点单）' });
+      } else if (itemRefed.has(BigInt(id))) {
+        skipped.push({ id, name, reason: '已被单据明细引用（销售/进货/退货/盘点）' });
       } else {
         deletable.push(BigInt(id));
       }
@@ -172,10 +175,11 @@ export class ProductBatchService {
             return { count: result.count, ids: targets };
           }),
         {
-          // 预检与删除之间的并发新增引用（B7：引用性交给 DB）
+          // 预检与删除之间的并发新增引用（B7：引用性交给 DB）。并发写出的库存行也会撞
+          // inventories FK，所以文案不写死「被单据引用」（2026-11-04 商品域审查 F5）
           fk: {
             code: ERR.PRODUCT.IN_USE,
-            message: '部分商品已被单据引用，本次未删除任何商品；可改为停用',
+            message: '部分商品在删除瞬间被新的库存或单据挂上，本次未删除任何商品，请刷新后重试；长期不用可改为停用',
           },
         },
       );

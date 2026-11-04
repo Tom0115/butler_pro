@@ -192,20 +192,42 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   // 装载（tabKey 单实例换单重入，2026-10-09）：编辑拉详情回填；复制（仅新建态 ?copy=xx）带值
   // 但编码留空（2026-10-31 "留空即自动"：服务端分配新流水号，前端不再预填建议号——
   // 预填会让"要自己填编码"的人每次先删掉 1001）；纯新建回空白表单。装载完成记干净快照
+  //
+  // 请求序号（2026-11-04 商品域审查）：同签换单（编辑 A → 编辑 B）时两次详情请求可能乱序返回，
+  // 旧响应会把 A 的内容填进 B 的表单——此时 editingId 已指向 B，若两者 version 恰巧相同，
+  // CAS 会通过并把 B 写成 A 的内容。只认最后一次装载，过期响应直接丢弃。
+  let loadSeq = 0;
   async function loadFor() {
+    const seq = ++loadSeq;
     const id = route.params.id ? Number(route.params.id) : null;
     const copy = id == null && route.query.copy ? Number(route.query.copy) : null;
     editingId.value = id;
-    if (id != null) {
-      fillFrom(await productApi.productDetail({ id }), false);
-    } else if (copy != null) {
-      fillFrom(await productApi.productDetail({ id: copy }), true);
-    } else {
+    try {
+      if (id != null) {
+        const d = await productApi.productDetail({ id });
+        if (seq !== loadSeq) return;
+        fillFrom(d, false);
+      } else if (copy != null) {
+        const d = await productApi.productDetail({ id: copy });
+        if (seq !== loadSeq) return;
+        fillFrom(d, true);
+      } else {
+        Object.assign(formModel, emptyForm());
+        editingVersion.value = null;
+        warningEnabled.value = false;
+      }
+      if (seq !== loadSeq) return;
+      markClean();
+    } catch (err) {
+      if (seq !== loadSeq) return;
+      // 详情取不回来时不能把上一单的内容留在表单里（editingId 已指向新单，保存会写错对象）；
+      // 清空并标干净，避免守卫把一次加载失败当成"未保存的修改"
       Object.assign(formModel, emptyForm());
       editingVersion.value = null;
       warningEnabled.value = false;
+      markClean();
+      if (!(err instanceof RequestError)) throw err;
     }
-    markClean();
   }
 
   void loadFor();
@@ -223,6 +245,28 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       void loadFor();
     },
   );
+
+  /**
+   * 「取消」= 真放弃（2026-11-04 商品域审查）：清空表单、版本令牌与提交意图，并重记干净态。
+   * 不这么做时，取消后从列表再点「新增/修改」会因 tabKey 相同、fullPath 相同而跳过守卫与
+   * 重装载，直接看到上一单的草稿，且沿用同一个幂等键。
+   * 清空后通过 needsReload 在组件重新激活时重载——否则同一 tab 原位回到编辑页会拿着空表单。
+   */
+  let needsReload = false;
+  function discardDraft() {
+    resetSubmitIntent();
+    Object.assign(formModel, emptyForm());
+    editingVersion.value = null;
+    warningEnabled.value = false;
+    formRef.value?.restoreValidation();
+    markClean();
+    needsReload = true;
+  }
+  onActivated(() => {
+    if (!needsReload) return;
+    needsReload = false;
+    void loadFor();
+  });
 
   /** 表单值 → 契约保存体（新建/编辑/防重重发共用，防字段漂移） */
   function buildBase(values: ProductFormValues): ProductSaveDto {
@@ -307,6 +351,9 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       formRef.value?.restoreValidation();
       markClean();
     } else {
+      // 保存成功后表单值不再是「装载快照」：不重记干净态就会在下次进入另一件商品的编辑页时
+      // 弹「放弃未保存的修改？」。必须在跳转前重记（守卫在导航时同步读 isDirty）。
+      markClean();
       opts.onSavedToList();
     }
   }
@@ -483,6 +530,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     formModel,
     warningEnabled,
     isDirty,
+    discardDraft,
     saving,
     unitOptions,
     unitsLoading,

@@ -350,7 +350,9 @@ export class MasterDataCategoryService {
     const { deleted, name, parentId, parentName } = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
-          // 锁内先读一次：名字/上级给审计用（行删了就再也查不到，坑 134），版本给「看到即删」判定，顺便判存在性——不存在即幂等成功，重复点/网络重试不该报错（与品牌/单位同口径，坑 130）
+          // 锁内先读一次：名字/上级给审计用（行删了就再也查不到，坑 134），版本给「看到即删」判定，顺便判存在性。
+          // 不存在报 NOT_FOUND 而不是幂等成功（2026-11-04 商品域审查 F3）：api.md 规定单删不存在即 NOT_FOUND，
+          // 单位/商品删除都是这个口径，品牌的幂等 success 是历史例外；吞成 success 会让用户以为删掉了别人刚恢复的分类
           const before = await tx.category.findUnique({
             where: { id: categoryId },
             select: {
@@ -361,7 +363,7 @@ export class MasterDataCategoryService {
             },
           });
           if (!before) {
-            return { deleted: false, name: '', parentId: null, parentName: null };
+            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
           }
 
           // 版本先于子级/引用（与品牌/单位删除同序）：两条同时成立先说「你看到的这条已经变了」，此时该刷新看当下状态而不是跑去改一堆商品；version 必填与编辑对齐（「不带版本就当没冲突」等于把防护交给调用方自觉）；这里只比对、不写 CAS WHERE——分类结构写全部序列化在同一把锁内，「比版本 → 删除」之间没有窗口
@@ -410,7 +412,11 @@ export class MasterDataCategoryService {
         context: 'categoryDelete',
       },
     );
-    if (!deleted) return { success: true as const };
+    // 结构锁内已确认存在 → deleted 应为 true；留防御分支：真落空只能来自绕过本锁的写入口，
+    // 不能吞成 success（那会让调用方以为删掉了，实际没有）
+    if (!deleted) {
+      throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
+    }
 
     await this.opLog.log({
       userId: BigInt(operator.sub),

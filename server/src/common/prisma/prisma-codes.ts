@@ -22,6 +22,18 @@ export const PG_CONFLICT_CODES = {
   SERIALIZATION_FAILURE: '40001',
 } as const;
 
+// PG 唯一约束冲突：raw SQL（$executeRaw/$queryRaw）撞唯一索引抛 P2010 + 23505，不会给 P2002。
+// 不单独识别就会落成 500「系统繁忙」，把「合并/重算后同名」翻译成故障（坑 163 同族）
+export const PG_UNIQUE_VIOLATION = '23505';
+
+export function isUniqueViolation(e: unknown): boolean {
+  if (isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) return true;
+  return (
+    isPrismaKnownError(e, PRISMA_CODES.RAW_QUERY) &&
+    originalSqlState(e) === PG_UNIQUE_VIOLATION
+  );
+}
+
 // PG 侧原始码（其它瞬时故障）
 export const PG_TRANSIENT_CODES = {
   // 锁等待超时 55P03：与 P2028 必须分开——55P03 是“这把锁没等到”，P2028 是“事务活得太久”

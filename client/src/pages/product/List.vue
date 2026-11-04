@@ -41,7 +41,7 @@ const router = useRouter();
 
 // ---------------- 列表状态（筛选层见 use-product-list-filters）----------------
 const queryClient = useQueryClient();
-const { page, pageSize, setPage } = usePagination();
+const { page, pageSize, setPage, clampTo } = usePagination();
 const {
   keywordsDraft,
   keywords,
@@ -85,6 +85,13 @@ const listQuery = useQuery({
 });
 const { data: listData, isFetching, refetch } = listQuery;
 
+// 页码回收（2026-11-04 商品域审查）：删行/批量删除后 total 变小，当前页可能已越界——
+// 服务端照 skip 返回空数组而分页条仍写「共 N 条」，看着像整页数据丢了（与品牌页同口径）。
+watch(
+  () => listData.value?.total,
+  (t) => clampTo(t),
+);
+
 // ---------------- 新建 / 编辑 / 复制：跳独立页面 ----------------
 function openCreate() {
   void router.push('/product/create');
@@ -122,6 +129,13 @@ const columns = computed(() =>
 
 // 已选商品 id（v-model:selected-keys；rowKey=id，跨页保持）——批量层只读不持所有权
 const selectedKeys = ref<number[]>([]);
+
+// 筛选变化必须清空选择（2026-11-04 商品域审查，坑 131）：ProTable 受控 selectedKeys 不会随
+// 数据/筛选剪枝，切品牌/库存/分类/搜索后仍保留上一视图的 id——批量删除会打到屏幕上一个都
+// 看不见的行。翻页保留跨页勾选是显式设计，故 page/pageSize 不在此处；上限由批量层预检兜住。
+watch([keywords, categoryId, uncategorized, brandId, stock, hideDisabled], () => {
+  selectedKeys.value = [];
+});
 const {
   selectedCount,
   batchActions,
@@ -270,6 +284,7 @@ async function onExport() {
         <n-dropdown
           trigger="hover"
           :options="batchActions"
+          :disabled="!selectedCount"
           @select="onBatchAction"
         >
           <n-button icon-placement="right">
@@ -326,7 +341,7 @@ async function onExport() {
           <price-edit-cell
             :display="row.salePrice != null ? money(row.salePrice) : ''"
             :initial="row.salePrice ?? ''"
-            min="0.01"
+            min="0"
             empty-text="—"
             :reference="editingPrice?.rowId === row.id && editingPrice?.field === 'sale' ? priceReference : undefined"
             :warn-below="row.purchasePrice != null ? String(row.purchasePrice) : undefined"
@@ -339,7 +354,7 @@ async function onExport() {
           <price-edit-cell
             :display="row.purchasePrice != null ? money(row.purchasePrice) : ''"
             :initial="row.purchasePrice ?? ''"
-            min="0.01"
+            min="0"
             empty-text="未设置"
             :reference="editingPrice?.rowId === row.id && editingPrice?.field === 'purchase' ? priceReference : undefined"
             :submit="(v: string) => onUpdatePrice(row, 'purchasePrice', v)"

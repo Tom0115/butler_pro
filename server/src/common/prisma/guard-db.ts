@@ -2,7 +2,7 @@ import type { ErrorCode } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger';
-import { isConcurrencyConflict, isLockTimeout, isPrismaKnownError, isTransientTimeout, PRISMA_CODES } from './prisma-codes.js';
+import { isConcurrencyConflict, isLockTimeout, isPrismaKnownError, isTransientTimeout, isUniqueViolation, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {
   // 唯一索引冲突（P2002）→ 映射为业务错误
@@ -31,7 +31,9 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
   try {
     result = await op();
   } catch (e) {
-    if ((on.unique || on.uniqueByField) && isPrismaKnownError(e, PRISMA_CODES.UNIQUE)) {
+    // P2002（ORM）与 P2010+23505（raw SQL 撞唯一索引，如品牌合并 rekey dup_key）是同一件事：
+    // 只有后者能拿到 23505 时才认，不能把 P2010 一律当唯一冲突（真 bug 会被翻译成"重名"）
+    if ((on.unique || on.uniqueByField) && isUniqueViolation(e)) {
       // 真实并发冲突或用户撞重名——warn 带原始错误便于排查
       const target = uniqueTarget(e);
       logger.warn(`${tag}唯一性冲突(${target || '未知约束'}): ${e instanceof Error ? e.message : String(e)}`);

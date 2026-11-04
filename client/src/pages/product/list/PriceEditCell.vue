@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
+import { toastWarning } from '@/api/toast';
 
 defineOptions({ name: 'PriceEditCell' });
 
 // 行内"双击进入编辑 + 提交"价格格（商品列表，Excel 惯例防误触）：展示态纯文本（悬停可编辑
 // 提示见样式），双击才进入编辑态——单击是浏览/选中语义，无副作用。编辑态 = MoneyInput 聚焦
-// 全选（直接打字即覆盖）；Enter/失焦提交、Esc 取消；值为空或与现值数值相同 = 无改动，静默
-// 退出不请求；submit reject 保持编辑态不丢输入（错误提示由 axios 拦截器统一 toast，
-// 误改兜底靠调用方 toast 上的撤销按钮）。语义移植自 data-table 域的 inline-edit-cell
+// 全选（直接打字即覆盖）；Enter/失焦提交、Esc 取消；与现值数值相同 = 无改动，静默退出不请求；
+// 空值不是"无改动"——行内改价契约不收 null（清空进货价是编辑页的能力），这里必须明确提示，
+// 否则用户会以为清空已生效。submit reject 保持编辑态不丢输入（错误提示由 axios 拦截器统一
+// toast，误改兜底靠调用方 toast 上的撤销按钮）。语义移植自 data-table 域的 inline-edit-cell
 const props = defineProps<{
   // 展示文本（空串按 emptyText 显示）
   display: string;
@@ -59,8 +61,17 @@ function cancel() {
 async function commit() {
   if (!editing.value || saving.value) return;
   const v = draft.value.trim();
-  // 空值或与现值数值相同（"3.5" vs "3.50"）= 无改动，静默退出
-  if (v === '' || Number(v) === Number(props.initial)) {
+  // 空值不能静默当"没改"：契约的 update-price 至少一项且非 null（清空进货价要走编辑页），
+  // 悄悄退出会让用户以为清空成功。提示后退出编辑态，展示值保持原价。
+  if (v === '') {
+    toastWarning('价格不能为空（进货价如需清空，请到编辑页操作）');
+    editing.value = false;
+    return;
+  }
+  // 与现值数值相同（"3.5" vs "3.50"）= 无改动，静默退出。
+  // 必须先排除 initial === ''：Number('') === 0，否则给"未设置"的进货价输 0.00 会被当成
+  // 没改而吞掉（0 是合法价格，坑 55 的数值比较陷阱）。
+  if (props.initial.trim() !== '' && Number(v) === Number(props.initial)) {
     editing.value = false;
     return;
   }

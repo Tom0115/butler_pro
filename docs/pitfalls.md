@@ -217,6 +217,14 @@
 
 ## 前端（Vue / naive / ProTable）
 
+**168 商品列表/表单七处「界面看着正常、状态早已过期」：选择不剪枝、超限不预检、保存不清脏、失效面漏域、页码越界、乱序回填、改价吞 0（2026-11-04 商品域全链复查后修复）**
+
+- 症状：① 勾选 3 个商品后把品牌筛选从 A 切到 B，批量停用/删除命中的仍是 A 的 3 行（屏幕上根本看不见）；全选 300 个点批量，后端 400「单次最多 200 个」但按钮一直可点。② 保存成功后未清 dirty，再点另一件商品的「修改」必弹「放弃未保存的修改？」。③ 导入成功后列表不刷新、品牌/分类候选不更新；批量改库存后库存列还是旧数。④ 末页删空后停在越界页，只看到空表。⑤ 快速切换两件商品，慢请求后到把 A 的数据灌进 B 的表单，若 version 相同还会被 CAS 放行写错对象。⑥ 进货价未设置（initial=''）时在行内输 0.00，被 `Number('')===0` 判成"没改"直接吞掉；清空价格则静默取消，没有任何提示。
+- 根因：选择态/页码/表单态都是"上一次交互"的副本，数据源变了没人剪枝；写入成功只失效 ['product']，而读侧联表读了 brand/category/inventory；`loadFor` 无请求序号，晚到的响应覆盖新单；`Number('') === 0` 与 `'0.00'` 的数值相等把"未设置→0"误判成无变化。
+- 处置：List.vue 在 keywords/categoryId/uncategorized/brandId/stock/hideDisabled 变化时清空 `selectedKeys`，并 `watch(total, clampTo)`；批量动作超 `PRODUCT_BATCH_IDS_MAX`（契约新增，200）时按钮置灰并提示分批，onBatchAction 再守一道；use-product-form 保存成功两个分支都 markClean，`loadFor` 加自增 seq 丢弃乱序响应，取消时 `discardDraft()` 重置表单+提交意图并 `onActivated` 重载；批量/行级/导入写后统一失效 ['product'] + ['inventory']（导入再加 brand/category）；PriceEditCell 空值改为 toast 提示不改价，无改动判定要求 `initial.trim() !== ''`；import-xlsx 的 `__row` 改真实下标并随契约 `row` 字段上报，空行不再让行号漂移。
+- 判据：`pnpm typecheck` / `pnpm lint` 全绿；`pnpm test:client`；e2e 写路径 16 例（含 w2c 陈旧令牌）。
+- 教训：受控选择态必须与"当前可见数据集"同生命周期（坑 131）；写后失效面按"谁读了这份数据"列全（坑 135）；"没改"的判定要区分空串/0/未设置三态，数值比较不能替代存在性（坑 55/160）；异步回填必须有请求序号，令牌相同不代表对象相同。
+
 **164 乐观锁冲突只弹一句「请刷新后重试」、前端又不换令牌 → 用户除了丢掉整份修改去刷新页面，没有第二条路（2026-11-04 商品编辑链路复查后修复）**
 
 - 症状：同事刚改过同一件商品，A 保存时提示「该商品已被他人修改，请刷新后重试」；A 按提示原样再点一次保存，撞的还是同一个冲突，连点多少次都一样。界面上没有任何东西能「刷新」——真要脱离只能整页刷新，刚填的表单全丢。用户以为是网络抖动，实际是陈旧令牌被无限重放。
@@ -593,6 +601,30 @@
 
 
 ## 后端与工程
+
+### 165 商品删除的引用口径三处不一致：销售明细外键是 SET NULL、单删只看流水与库存、负库存被当成「零库存」（2026-11-04 商品域全链复查后修复）
+
+- 症状：商品被销售单明细引用但恰好没有库存流水（历史导入/期初缺失/清零后删过流水）时，单品删除「成功」，明细行的 product_id 被静默置空、退化成自定义行；同一批商品走批量删除却会被拦下（它查了 sales/stocktaking），两个入口给出相反答案。另一面：库存为负（-2）且无流水的脏数据，单删预检 `qty > 0` 放行，事务里的 purgeZeroStock 又把 `qty <= 0` 的库存行删掉，负库存凭空消失。
+- 根因：`SalesOrderItem.product` 是可空关系，Prisma 默认 SetNull（退货明细显式写了 Restrict，销售明细漏了）；FK 是最后一道一致性，它缺席时预检就是唯一防线，而单删预检只覆盖 inventory_records/inventories，批量删除才覆盖四类单据。数量判定用「>0 才算有库存」，与清理逻辑的「≤0 可删」各自成立，拼在一起就漏掉负数。
+- 处置：手写迁移把 `sales_order_items_product_id_fkey` 改成 `ON DELETE RESTRICT`（同坑 87 的处置范式）；新增 `product-reference.ts` 的 `findReferencedProductIds(db, ids)` 一次并行查销售明细/进货明细/退货明细/盘点明细（distinct product_id，跳过 null 自定义行），单品删除与批量删除共用同一份实现；单删的库存判定改 `!dec(qty).isZero()`，批删的过滤改 `qty: { not: 0 }`；FK 兜底文案改成「删除瞬间有新的库存或单据挂上」并保留 409。
+- 判据：`product.service.delete.test.ts`、`product-reference.test.ts`；`probe:schema`（30 个迁移后手写对象快照一致）；`migrate diff` 仅剩 3 条已知 trgm 误报。
+- 教训：可空外键的默认动作是 SetNull，不是 Restrict——「被引用即不可删」必须显式写；预检与 DB 约束是两层防线，任何一层缺席都要在另一层看到同样的口径；「零」的判定先问清楚是否包含负数（坑 55 的另一面）。
+
+### 166 品牌合并：先共享锁目标再改商品行，与「商品写先锁品牌」成环必死锁；raw SQL 撞唯一索引抛 P2010 又被当成 500（2026-11-04 商品域全链复查后修复）
+
+- 症状：合并品牌与商品编辑/品牌删除并发时，PG 报 40P01 死锁，前端看到 500「系统繁忙」；另一条路更隐蔽——合并的 dup_key 预检通过后，并发插入了同名同规格商品，rekey 撞 `products_dup_key_key`，raw SQL 抛 P2010 + 23505，`guardDb` 不认识这个组合，用户收到 500，而实际只需要一句「合并后会出现同名同规格商品」。
+- 根因：合并事务的锁序是「目标品牌 FOR SHARE → 改 src 品牌全部商品行（行锁）→ 删源品牌」，而全仓商品写的锁序是「品牌 → 单位 → 库存行 → 商品行」。共享锁与商品写的 FOR SHARE 兼容，于是 T1 持商品行等品牌、T2 持品牌等商品行，成环；品牌删除路径同理。第二处是错误分类缺口：`isConcurrencyConflict` 对 P2010 只认 40P01/40001，23505 没被归入唯一冲突（坑 124 的同源问题）。
+- 处置：合并事务开头改 `SELECT id, name, status FROM brands WHERE id IN (源, 目标) ORDER BY id FOR UPDATE` 一次独占锁两行（锁序固定为品牌 id 升序，再进入商品行），锁内重判存在/停用；`prisma-codes.ts` 新增 `PG_UNIQUE_VIOLATION='23505'` 与 `isUniqueViolation`（P2002 或 P2010+23505），`guardDb` 的 unique 分支改用它，合并处补 unique 映射到 NAME_DUPLICATED。
+- 判据：`master-data-brand.advanced.test.ts` 断言锁 SQL 含 `ORDER BY id`/`FOR UPDATE`、成功路径顺序 `lockBoth→dupPrecheck→updateProducts→rekey`、rekey 抛 P2010+23505 时翻成 NAME_DUPLICATED；`guard-db.test.ts` 锁「有映射才翻、无映射原样直通，不得误译成并发冲突」。
+- 教训：跨表事务的锁序是全仓契约，不是单个方法内部的事——要按「所有写路径都先拿哪些行」画一张全局顺序图；共享锁挡不住写，凡是要阻止别人改这张表，就用 FOR UPDATE；Prisma 的 raw 错误码与 ORM 错误码是两套，P2010 必须看原始 SQLSTATE 再分类（坑 124/125）。
+
+### 167 商品批量「没变也涨版本」制造假冲突；分类删除对「已删」返回 success；FK 文案把所有失败都说成「被单据引用」（2026-11-04 商品域全链复查后修复）
+
+- 症状：对已停用的商品再点一次「批量停用」、或把商品批量移到它已经在的分类，整页商品的 version 全部 +1，同事开着的编辑表单随后保存全撞 VERSION_CONFLICT；分类被并发删除后，删除接口返回 `{success:true}` 而单位/品牌同场景报 NOT_FOUND；删除商品撞到并发入库（inventories FK）时，提示「已被单据引用」，用户去单据里查什么也查不到；库存档案行缺失这种「理应不可达」分支抛裸 Error，落 500 且没有业务码。
+- 根因：`updateMany` 的 where 只按 id 过滤，未表达「值真的会变」；分类删除沿用了品牌的幂等 success（api.md 明确单删不存在即 NOT_FOUND，品牌是历史例外），注释还写着"与单位同口径"；FK 兜底文案按"最可能的业务原因"写死，未看 P2003 的 field_name；`lockStockRow`/`changeStockBatch` 的内部不变量用 `throw new Error`。
+- 处置：批量改分类/启停改 `updateManyAndReturn({ where: { id: { in }, ...真变化谓词 }, data: { ..., version: increment }, select: { id } })`，返回值与审计只记实际变更行；分类删除的两处「不存在」改抛 `CATEGORY_NOT_FOUND`；FK 文案改中性并提示刷新重试；库存两处裸 Error 改 `ERR.SYSTEM.DATA_CONFLICT`；docs/conventions/api.md 的 `CATEGORY_SORT_IDS_MAX` 订正为 1000、删掉「分类无 version」的过期描述。
+- 判据：新增 `product-batch.service.test.ts`（where 谓词、只记变更行）；`master-data-category.service.test.ts` 改 NOT_FOUND 断言；`inventory.service` 相关单测；`pnpm lint` 的 comment-style 检查。
+- 教训：「批量操作」的语义是"把这批里需要改的改掉"，不是"把这批全部写一遍"——no-op 写会伪造并发冲突（坑 141/164）；幂等 success 只适用于业务上"删了和没有一样"的实体，别把品牌的历史例外复制到分类；错误文案要按数据库真实约束分档，不能猜（坑 123/134）。
 
 ### 163 商品编辑链路三处「看着对、语义被折平」：假价格历史 / 事务外的库存门槛 / 字符串比较判「值变了」（2026-11-04 全链复查后修复）
 

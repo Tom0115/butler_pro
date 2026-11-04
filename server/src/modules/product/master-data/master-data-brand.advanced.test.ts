@@ -301,30 +301,38 @@ function stubMerge(opts: {
   logs?: LogEntry[];
   /** 合并唯一性预检命中的商品（非空时 merge 必须整体拒绝，不搬迁任何商品） */
   mergeCollisions?: Array<{ code: string; name: string }>;
+  /** 模拟 rekey 撞 products_dup_key_key：raw SQL → P2010 + 23505（F2） */
+  rekeyError?: Error;
 }) {
   const logs = opts.logs ?? [];
   const calls: string[] = [];
-  // $queryRaw 两用：第一次是目标品牌 FOR SHARE 复检，第二次是合并唯一性预检（2026-11-02）
+  const lockSqls: string[] = [];
+  // $queryRaw 两用：第一次按 id 升序 FOR UPDATE 锁两把品牌行（F1 锁序修复），第二次是合并唯一性预检（2026-11-02）
   let rawCall = 0;
   const tx = {
-    $queryRaw: async () => {
+    $queryRaw: async (q?: { sql?: string }) => {
       rawCall += 1;
       if (rawCall > 1) {
         calls.push('dupPrecheck');
         return opts.mergeCollisions ?? [];
       }
-      calls.push('lockTarget');
-      if (opts.targetLocked === 'missing') return [];
-      return [
-        {
-          name: opts.target?.name ?? '',
-          status: opts.targetLocked === 'disabled' ? 'disabled' : (opts.target?.status ?? 'enabled'),
-        },
-      ];
+      calls.push('lockBoth');
+      lockSqls.push(q?.sql ?? '');
+      if (!opts.source) return [];
+      const sourceRow = { id: opts.source.id, name: opts.source.name, status: 'enabled' };
+      if (opts.targetLocked === 'missing') return [sourceRow];
+      if (!opts.target) return [sourceRow];
+      const targetRow = {
+        id: opts.target!.id,
+        name: opts.target!.name,
+        status: opts.targetLocked === 'disabled' ? 'disabled' : (opts.target?.status ?? 'enabled'),
+      };
+      return [sourceRow, targetRow].sort((a, b) => (a.id < b.id ? -1 : 1));
     },
     // 键随品牌改挂的重算语句（dup_key 末段是 brand_id）
     $executeRaw: async () => {
       calls.push('rekey');
+      if (opts.rekeyError) throw opts.rekeyError;
       return opts.moved ?? 0;
     },
     product: {
@@ -348,7 +356,7 @@ function stubMerge(opts: {
     },
     $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
   };
-  return { service: makeService(prisma, logs), logs, calls };
+  return { service: makeService(prisma, logs), logs, calls, lockSqls };
 }
 
 describe('merge', () => {
@@ -435,6 +443,40 @@ describe('merge', () => {
     );
   });
 
+  it('事务开头按 id 升序 FOR UPDATE 锁两把品牌（与商品写/品牌删除同锁序，防 40P01 死锁）', async () => {
+    const { service, calls, lockSqls } = stubMerge({
+      source: { id: 7n, name: 'A' },
+      target: { id: 3n, name: 'B' },
+    });
+    await service.merge({ sourceId: 7, targetId: 3, sourceVersion: 0 }, operator, IP);
+    assert.equal(calls[0], 'lockBoth');
+    assert.equal(lockSqls.length, 1);
+    // 锁两条品牌行且用 FOR UPDATE（共享锁挡不住商品写与品牌删除，仍会成环）
+    assert.match(lockSqls[0]!, /ORDER BY id/);
+    assert.match(lockSqls[0]!, /FOR UPDATE/);
+    assert.match(lockSqls[0]!, /brands/);
+  });
+
+  it('rekey 撞 raw 唯一冲突（P2010 + 23505）→ NAME_DUPLICATED，而不是 500', async () => {
+    const { service } = stubMerge({
+      source: { id: 1n, name: 'A' },
+      target: { id: 2n, name: 'B' },
+      rekeyError: new Prisma.PrismaClientKnownRequestError('unique violation', {
+        code: 'P2010',
+        clientVersion: '0.0.0-test',
+        meta: { driverAdapterError: { cause: { originalCode: '23505' } } },
+      }),
+    });
+    await assert.rejects(
+      () => service.merge({ sourceId: 1, targetId: 2, sourceVersion: 0 }, operator, IP),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
+        return true;
+      },
+    );
+  });
+
   it('成功：先迁移商品再删源，返回迁移数并写审计', async () => {
     const logs: LogEntry[] = [];
     const { service, calls } = stubMerge({
@@ -446,8 +488,8 @@ describe('merge', () => {
     });
     const r = await service.merge({ sourceId: 1, targetId: 2, sourceVersion: 3 }, operator, IP);
     assert.deepEqual(r, { sourceId: 1, targetId: 2, movedProducts: 5 });
-    // 顺序即语义：锁目标 → 唯一性预检（撞了就整体拒绝）→ 搬商品 → 重算 dup_key
-    assert.deepEqual(calls, ['lockTarget', 'dupPrecheck', 'updateProducts', 'rekey']);
+    // 顺序即语义：锁两把品牌（id 升序）→ 唯一性预检（撞了就整体拒绝）→ 搬商品 → 重算 dup_key
+    assert.deepEqual(calls, ['lockBoth', 'dupPrecheck', 'updateProducts', 'rekey']);
     assert.equal(logs[0]!.targetDesc, '品牌合并 小米 → Xiaomi');
     assert.equal((logs[0]!.detail as { movedProducts: number }).movedProducts, 5);
   });

@@ -22,7 +22,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
  *    nextSiblingSortOrder），不换父级不写 sortOrder；编辑不收 sortOrder
  *    （2026-11-01：位置只归排序端点，见契约 CategoryUpdateSchema 的 omit）；
  * 6. 删除：有子级 → HAS_CHILDREN；被商品引用 → IN_USE 且文案带引用数；
- *    不存在 / 并发已删 → 幂等成功且不写审计；
+ *    不存在 / 并发已删 → NOT_FOUND 且不写审计（2026-11-04 与 api.md/单位口径对齐，品牌 success 是历史例外）；
  * 7. 结构锁协议（P1-1/P1-2，2026-10-30）：删除、排序、新建的**全部**检查/写入都发生在
  *    `pg_advisory_xact_lock` 之后（此前删除全在锁外、排序连事务外的锁都没有）；
  *    新建这条尤其重要——锁若晚于 loadRows，同级 max+1 与重名预检都会读到旧快照；
@@ -539,10 +539,13 @@ describe('category 同级重名', () => {
 });
 
 describe('category delete', () => {
-  it('不存在 → 幂等成功，不写审计', async () => {
+  it('不存在 → CATEGORY_NOT_FOUND，不写审计（不再幂等成功）', async () => {
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows: [], logs });
-    assert.deepEqual(await service.delete({ id: 404, version: 0 }, operator, IP), { success: true });
+    await assert.rejects(
+      () => service.delete({ id: 404, version: 0 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /不存在或已被删除/),
+    );
     assert.equal(logs.length, 0);
   });
 
@@ -562,9 +565,12 @@ describe('category delete', () => {
     );
   });
 
-  it('并发窗口内已被删（count=0）→ 幂等成功', async () => {
+  it('并发窗口内已被删（count=0）→ CATEGORY_NOT_FOUND（防御分支不吞成成功）', async () => {
     const { service } = stubService({ rows: [row(1, null)], deleteCount: 0 });
-    assert.deepEqual(await service.delete({ id: 1, version: 0 }, operator, IP), { success: true });
+    await assert.rejects(
+      () => service.delete({ id: 1, version: 0 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND, /不存在或已被删除/),
+    );
   });
 
   it('成功删除写审计：名字取删除前，一级分类标"（一级）"、detail 上级为 null', async () => {
@@ -613,9 +619,12 @@ describe('category delete 版本令牌（P2-1）', () => {
     );
   });
 
-  it('行已不存在时不受版本影响：任何版本都幂等成功（重复点/响应丢失重试）', async () => {
+  it('行已不存在时不受版本影响：任何版本都报 NOT_FOUND，不伪造成功', async () => {
     const { service, state } = stubService({ rows: [] });
-    assert.deepEqual(await service.delete({ id: 1, version: 999 }, operator, IP), { success: true });
+    await assert.rejects(
+      () => service.delete({ id: 1, version: 999 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
+    );
     assert.equal(state.ops.some((o) => o.op === 'category.deleteMany'), false);
   });
 });
@@ -651,9 +660,12 @@ describe('category delete 结构锁（P1-1）', () => {
     assert.deepEqual(outside, [], `锁外执行了：${outside.join(',')}`);
   });
 
-  it('不存在 → 只为幂等判定取一次锁，不查子级/商品、不执行删除', async () => {
+  it('不存在 → 只为存在性判定取一次锁，不查子级/商品、不执行删除', async () => {
     const { service, state } = stubService({ rows: [] });
-    assert.deepEqual(await service.delete({ id: 404, version: 0 }, operator, IP), { success: true });
+    await assert.rejects(
+      () => service.delete({ id: 404, version: 0 }, operator, IP),
+      isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
+    );
     assert.equal(state.lockCalls, 1);
     assert.deepEqual(
       state.ops.map((o) => o.op),

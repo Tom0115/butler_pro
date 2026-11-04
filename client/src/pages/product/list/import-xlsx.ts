@@ -79,7 +79,7 @@ export async function parseWorkbook(file: File): Promise<ParsedRow[]> {
     const cells = grid[i] as Array<string | number | null>;
     // 整行全空跳过（Excel 尾部常见空行）
     if (!cells || cells.every((c) => c == null || String(c).trim() === '')) continue;
-    const row: ParsedRow = { __row: rows.length + 1 };
+    const row: ParsedRow = { __row: i + 1 };
     headers.forEach((h, idx) => {
       const field = FIELD_BY_COLUMN[h];
       if (!field) return;
@@ -95,6 +95,8 @@ export async function parseWorkbook(file: File): Promise<ParsedRow[]> {
 // 解析行 → 契约上传体（金额/数量经 canonical 文本归一）
 export function toImportRows(parsed: ParsedRow[]) {
   return parsed.map((r) => ({
+    // Excel 表内真实行号：空行被跳过后下标会错位，结果表要能对回用户正在改的那一行
+    row: r.__row,
     code: String(r.code ?? ''),
     name: String(r.name ?? ''),
     aliases: String(r.aliases ?? ''),

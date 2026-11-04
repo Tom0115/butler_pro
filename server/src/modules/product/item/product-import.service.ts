@@ -16,11 +16,10 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { dupKeyOf } from './product-duplicate.js';
 import { ProductInsertService } from './product-insert.service.js';
-import { disabledMessage, findMasterDataByName, type MasterDataRow } from '../master-data/master-data-name.js';
+import { disabledMessage, type MasterDataRow } from '../master-data/master-data-name.js';
+import { MasterDataBrandService } from '../master-data/master-data-brand.service.js';
 import { nextAutoCode, writeWithAutoCode } from './product-code.js';
-import { guardDb } from '../../../common/prisma/guard-db.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
@@ -32,6 +31,9 @@ export class ProductImportService {
     private readonly opLog: OperationLogService,
     // 建档链路只有一份：导入只负责解析/编码/逐行事务，品牌锁读、防重、期初、价格历史全在命令里
     private readonly inserter: ProductInsertService,
+    // 品牌"按名解析或新建"只有 ensure 一份实现（P2002 并发回读、停用拦截、BRAND_ENSURE 留痕都在里面）；
+    // 导入侧曾自己 create + guardDb，并发同名时会把「品牌已存在」当行错误，实际上该行可以直接复用
+    private readonly brands: MasterDataBrandService,
   ) {}
 
   // rawRows 是 unknown[]，行校验在服务层逐行做、端点只守信封（对象数组 + 行数上限）：一行名字空着只让那一行失败，不整批 400
@@ -41,13 +43,19 @@ export class ProductImportService {
     ip: string,
   ) {
     // 先逐行解析：失败的行记下原因，留给下面的结果表，不 throw（throw 会中断整批）
+    // 行号优先用客户端回传的 Excel 真实行号（空行被跳过时下标会与用户看到的行号错位）；
+    // 旧客户端/其它调用方不带 row 时回落成下标 +1。
+    const rowNoOf = (raw: unknown, i: number): number => {
+      const v = (raw as { row?: unknown } | null)?.row;
+      return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : i + 1;
+    };
     const parsed = rawRows.map((raw, i) => {
       const r = ProductImportRowSchema.safeParse(raw);
       return r.success
-        ? ({ ok: true as const, row: i + 1, data: r.data })
+        ? ({ ok: true as const, row: rowNoOf(raw, i), data: r.data })
         : ({
             ok: false as const,
-            row: i + 1,
+            row: rowNoOf(raw, i),
             name: typeof (raw as { name?: unknown })?.name === 'string' ? (raw as { name: string }).name : '',
             message: r.error.issues.map((x) => x.message).join('；'),
           });
@@ -136,36 +144,22 @@ export class ProductImportService {
         }
         const unitId = unit.id;
 
-        // 3. 解析/新建品牌（与品牌管理同语义）：忽略大小写匹配已有防变体重档，停用拦行报错——预载精确名命中与变体回查两路同拦，判定与文案单点（匹配原语与预检/ensure 共用 master-data-name.ts）
+        // 3. 解析/新建品牌（与品牌管理同语义）：忽略大小写匹配已有防变体重档，停用拦行报错。
+        // 新建统一走 MasterDataBrandService.ensure：并发同名由 ensure 内部的 P2002 回读兜住并复用已建行
+        // （旧实现自己 create + guardDb，两个导入同时在跑时后到的那行会被判「品牌已存在」整行失败，
+        // 明明品牌已经在库、商品完全可以挂上去）；留痕也随 ensure 走 BRAND_ENSURE，不再有第二套创建语义。
         let brandId: bigint | null = null;
         if (r.brandName.trim()) {
           // 品牌名与表单同口径：importColumn 走同一个 toSingleLine → L0（含全角字母数字转半角 + 空白压缩），这里再判全角就会比表单更严，让导入侧拒掉 Ω 这类表单能收的名字
           const name = r.brandName.trim();
-          let brand = brandByName.get(toCompareKey(name));
+          const key = toCompareKey(name);
+          let brand = brandByName.get(key);
           if (brand == null) {
-            const existing = await findMasterDataByName(this.prisma, 'brand', name);
-            if (existing) {
-              brandByName.set(toCompareKey(name), existing);
-              brand = existing;
-            } else {
-              const created = await guardDb(
-                () =>
-                  this.prisma.brand.create({
-                    data: {
-                      name,
-                      searchToken: buildBrandSearchText(name),
-                      creatorId: BigInt(operator.sub),
-                    },
-                    select: { id: true, name: true, status: true },
-                  }),
-                {
-                  unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: `品牌「${name}」已存在` },
-                  context: 'productImport.brandCreate',
-                },
-              );
-              brandByName.set(toCompareKey(name), created);
-              brand = created;
-            }
+            const ensured = await this.brands.ensure({ name }, operator, ip);
+            // ensure 只返回 id/name：新建或命中的品牌都保证是启用态（停用会让它抛 BRAND_DISABLED），
+            // 这里补 status 只为与预载行同形，供下面的统一停用判定
+            brand = { id: BigInt(ensured.id), name: ensured.name, status: BRAND_STATUS.ENABLED };
+            brandByName.set(key, brand);
           }
           if (brand.status === BRAND_STATUS.DISABLED) {
             throw new Error(disabledMessage('品牌', name));

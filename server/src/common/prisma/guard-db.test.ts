@@ -43,6 +43,38 @@ describe('guardDb', () => {
     );
   });
 
+  it('P2010 + 23505（raw SQL 撞唯一索引）+ unique 映射 → 翻成业务冲突而不是 500', async () => {
+    // 品牌合并 rekey dup_key 就是这条路：$executeRaw 撞唯一索引给 P2010，不是 P2002（2026-11-04 审查 F2）
+    await assert.rejects(
+      guardDb(async () => {
+        throw new Prisma.PrismaClientKnownRequestError('unique violation', {
+          code: 'P2010',
+          clientVersion: '0.0.0-test',
+          meta: { driverAdapterError: { cause: { originalCode: '23505' } } },
+        });
+      }, { unique: { code: ERR.PRODUCT.NAME_DUPLICATED, message: '合并后会出现同名同规格商品' } }),
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
+        return true;
+      },
+    );
+  });
+
+  it('P2010 + 23505 但未注册 unique 映射 → 原样直通（不能误译成并发冲突）', async () => {
+    const err = new Prisma.PrismaClientKnownRequestError('unique violation', {
+      code: 'P2010',
+      clientVersion: '0.0.0-test',
+      meta: { driverAdapterError: { cause: { originalCode: '23505' } } },
+    });
+    await assert.rejects(
+      guardDb(async () => {
+        throw err;
+      }, {}),
+      (e: unknown) => e === err,
+    );
+  });
+
   it('P2025 + notFound 映射 → BizException', async () => {
     await assert.rejects(
       guardDb(async () => {

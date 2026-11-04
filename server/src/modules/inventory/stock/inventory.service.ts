@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES } from '@butler/api-contracts';
 import type { InventoryBizType, StockListQuery } from '@butler/api-contracts';
 import type Decimal from 'decimal.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { add, dec, moneyText, qtyText, type DecInput } from '../../../common/utils/money.js';
 import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
@@ -93,8 +94,12 @@ export class InventoryService {
     `;
     const row = rows[0];
     if (!row) {
-      // upsert 之后不可能为空；显式失败而不是静默用 0 继续（否则 after_qty 透支台账）
-      throw new Error(`库存行缺失（product_id=${productId}）`);
+      // upsert 之后不可能为空；显式失败而不是静默用 0 继续（否则 after_qty 透支台账）。
+      // 用业务错误码而不是裸 Error：裸抛会落成 500「系统繁忙」，看不出是数据不一致（F7）
+      throw new BizException(
+        ERR.SYSTEM.DATA_CONFLICT,
+        '库存档案行状态异常，请刷新后重试；持续出现请联系管理员',
+      );
     }
     return row;
   }
@@ -146,8 +151,11 @@ export class InventoryService {
       FOR UPDATE
     `;
     if (rows.length !== productIds.length) {
-      // 补齐后行数必须一致；少行说明商品被并发删除，显式失败而不是静默少调
-      throw new Error(`库存行缺失：期望 ${productIds.length} 行，实际锁定 ${rows.length} 行`);
+      // 补齐后行数必须一致；少行说明商品被并发删除，显式失败而不是静默少调（F7：裸 Error 会落 500）
+      throw new BizException(
+        ERR.SYSTEM.DATA_CONFLICT,
+        '部分商品的库存档案已被删除，本次库存变更未执行，请刷新后重试',
+      );
     }
 
     // 4) 锁内推导 after_qty（Decimal 运算、零往返），负数照记（负库存放开）

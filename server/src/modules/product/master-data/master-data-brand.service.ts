@@ -27,7 +27,6 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { lockBrandReference } from '../brand/brand-reference.js';
 import {
   disabledMessage,
   findMasterDataByName,
@@ -433,8 +432,25 @@ export class MasterDataBrandService {
       () =>
         this.prisma.$transaction(async (tx) => {
           await applyStatementBudget(tx);
-          // P2：目标品牌的启用在事务内用 FOR SHARE 复检（事务外快查只管友好提示，挡不住检查后被并发删除/停用）；锁内读到 null 或停用即抛错回滚，且与 brandUpdate 的 FOR UPDATE 互斥，避免并入正在改名的档案
-          const lockedTarget = await lockBrandReference(tx, target.id);
+          // P2 + 锁序（2026-11-04 商品域审查，F1）：合并一开始就按 id 升序对两把品牌行取 FOR UPDATE。
+          // 旧实现只对目标品牌 FOR SHARE 就去改源品牌下的商品行，而商品写入的锁序是
+          // brand（FOR SHARE）→ … → product 行：合并持 product 行等 brand、商品写持 brand 等 product，
+          // 与品牌删除（持 brand 独占锁、等商品行的 FK 共享锁）同样成环 → 40P01。
+          // 独占锁住两行后，商品写入/品牌改名删除都进不来，改挂 + 删源品牌在锁内一次完成。
+          const lockedBrands = await tx.$queryRaw<
+            Array<{ id: bigint; name: string; status: string }>
+          >(Prisma.sql`
+            SELECT id, name, status
+              FROM brands
+             WHERE id IN (${source.id}, ${target.id})
+             ORDER BY id
+             FOR UPDATE
+          `);
+          const lockedSource = lockedBrands.find((b) => b.id === source.id);
+          const lockedTarget = lockedBrands.find((b) => b.id === target.id);
+          if (!lockedSource) {
+            throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '源品牌不存在或已被删除');
+          }
           if (!lockedTarget) {
             throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '目标品牌不存在或已被删除');
           }
@@ -500,6 +516,13 @@ export class MasterDataBrandService {
         fk: {
           code: ERR.PRODUCT.IN_USE,
           message: '合并时该品牌被新商品引用，本次未合并，商品归属未变，请刷新后重试',
+        },
+        // 预检是快照，锁内也可能有人抢先建了「合并后同名同规格」的商品（源品牌已被 FOR UPDATE 锁住，
+        // 但目标品牌下仍可插入）：rekey 撞 products_dup_key_key 时 raw SQL 抛 P2010+23505，
+        // 没有这一档会落成 500。回滚是完整回滚，商品归属未变。
+        unique: {
+          code: ERR.PRODUCT.NAME_DUPLICATED,
+          message: '合并后会出现同名同规格商品（有人刚建了同款），本次未合并，商品归属未变，请刷新后重试',
         },
         context: 'brandMerge',
       },

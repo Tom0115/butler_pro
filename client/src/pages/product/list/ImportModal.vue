@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NAlert, NButton, NModal } from 'naive-ui';
-import { useMutation } from '@tanstack/vue-query';
+import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { productApi } from '@/api/product';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
@@ -32,6 +32,7 @@ const rows = ref<ParsedRow[] | null>(null);
 const fileName = ref('');
 const result = ref<{ results: ImportRowResult[]; successCount: number; failCount: number } | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
+const queryClient = useQueryClient();
 
 // 本次导入的提交意图（2026-11-03）：一次「开始导入」一个键，重试沿用——响应丢失后重试回放首次的结果表，
 // 不再把整批重跑一遍（重跑造不出重复档案，但每行都会变成「编码已存在」，用户会以为导入失败而反复重试）。
@@ -76,6 +77,12 @@ const { mutate: importMutate, isPending: importing } = useMutation({
     const failed = mapped.filter((r) => !r.success).length;
     toastSuccess(`导入完成：成功 ${mapped.length - failed} 行，失败 ${failed} 行`);
     resetImportIntent();
+    // 导入会新建品牌、并写期初库存 + INIT 流水：列表页的品牌下拉、库存/汇总页都读这些数据，
+    // keep-alive 页签 + refetchOnWindowFocus:false 下不失效就会一直显示旧数据（坑 135）。
+    void queryClient.invalidateQueries({ queryKey: ['product'] });
+    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    void queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
+    void queryClient.invalidateQueries({ queryKey: ['master-data', 'category'] });
   },
 });
 

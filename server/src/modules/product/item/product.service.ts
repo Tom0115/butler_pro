@@ -21,6 +21,7 @@ import { recordPriceHistory, type PriceChange } from './product-price-history.js
 import { nextAutoCode, writeWithAutoCode } from './product-code.js';
 import { toProductDto, type ProductDetailRow } from './product-dto.js';
 import { loadProductDetailRow } from './product-detail-row.js';
+import { findReferencedProductIds } from './product-reference.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { applyStatementBudget } from '../../../common/db/statement-budget.js';
@@ -398,18 +399,20 @@ export class ProductService {
   // ---------------- 删除 ----------------
 
   async delete(id: number, operator: JwtUserPayload, ip: string) {
-    const [row, recordCount, inv] = await Promise.all([
+    const productId = BigInt(id);
+    const [row, recordCount, inv, referenced] = await Promise.all([
       this.prisma.product.findUnique({
-        where: { id: BigInt(id) },
+        where: { id: productId },
         select: { name: true, code: true },
       }),
       this.prisma.inventoryRecord.count({
-        where: { productId: BigInt(id) },
+        where: { productId },
       }),
       this.prisma.inventory.findUnique({
-        where: { productId: BigInt(id) },
+        where: { productId },
         select: { qty: true },
       }),
+      findReferencedProductIds(this.prisma, [productId]),
     ]);
     if (!row) {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
@@ -420,19 +423,35 @@ export class ProductService {
         '商品已有出入库流水或单据记录，不可删除；可停用',
       );
     }
-    if (inv && dec(inv.qty).gt(0)) {
+    // 单据明细引用预检（与 batchDelete 同口径、共用 product-reference）：销售/进货/退货/盘点四类全覆盖。
+    // 为什么不能只靠外键：销售明细历史上是 SET NULL，参考行会被静默摘掉；改成 RESTRICT 后外键能兜住，
+    // 但错误只能给出泛化的「已被单据引用」——预检让单品删除也能明确指出「可停用」，且与批量跳过原因一致。
+    if (referenced.has(productId)) {
+      throw new BizException(
+        ERR.PRODUCT.IN_USE,
+        '商品已被单据明细引用（销售/进货/退货/盘点），不可删除；可停用',
+      );
+    }
+    // 负库存也算「仍有库存」：purgeZeroStock 只删 qty <= 0 的行，若这里只拦 qty > 0，
+    // 负库存（无流水时理论上不可达，但脏数据/历史导入可能留下）会被静默连行删除，库存恒等式失去痕迹。
+    if (inv && !dec(inv.qty).isZero()) {
       throw new BizException(ERR.PRODUCT.HAS_STOCK, '商品仍有库存，不可删除；可停用');
     }
 
     await this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
-      await this.inventory.purgeZeroStock(tx, [BigInt(id)]);
+      await this.inventory.purgeZeroStock(tx, [productId]);
       await guardDb(
-        () => tx.product.delete({ where: { id: BigInt(id) } }),
+        () => tx.product.delete({ where: { id: productId } }),
         {
           notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
-          // 检查与删除之间并发出入库/开单：FK RESTRICT 在此兜成 409（B7：引用性交给 DB）
-          fk: { code: ERR.PRODUCT.IN_USE, message: '商品已被单据引用，无法删除；可停用' },
+          // 检查与删除之间并发出入库/开单：FK RESTRICT 在此兜成 409（B7：引用性交给 DB）。
+          // 文案不写死「已被单据引用」——并发入库刚写出的 inventories 行同样会撞 FK，
+          // 那种情况用户去查单据是查不到的（2026-11-04 商品域审查 F5）
+          fk: {
+            code: ERR.PRODUCT.IN_USE,
+            message: '删除瞬间有新的库存或单据挂上了该商品，本次未删除，请刷新后重试；长期不用可改为停用',
+          },
         },
       );
     });

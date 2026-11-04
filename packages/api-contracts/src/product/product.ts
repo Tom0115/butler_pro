@@ -31,6 +31,10 @@ export const PRODUCT_STATUS_NAMES: Record<ProductStatus, string> = {
   disabled: '停用',
 };
 
+// 单次批量操作的 id 上限：契约与服务端同源（zod 拦截），前端据此在提交前禁用并提示分批，
+// 不让用户等到整批 400 才发现（跨页勾选很容易超过）。
+export const PRODUCT_BATCH_IDS_MAX = 200;
+
 // 状态 wire 枚举全包只此一份（导出供 inventory.ts 复用）：本文件五处引用同一实例
 export const productStatusSchema = z.enum([PRODUCT_STATUS.ENABLED, PRODUCT_STATUS.DISABLED]);
 
@@ -247,7 +251,10 @@ export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
 
 /** 批量操作的选中 id 集合（三个批量端点共用同一上限） */
 export const ProductBatchIdsSchema = z.object({
-  ids: z.array(idField()).min(1, '请先勾选商品').max(200, '单次最多 200 个商品'),
+  ids: z
+    .array(idField())
+    .min(1, '请先勾选商品')
+    .max(PRODUCT_BATCH_IDS_MAX, `单次最多 ${PRODUCT_BATCH_IDS_MAX} 个商品`),
 });
 
 export type ProductBatchIdsDto = z.infer<typeof ProductBatchIdsSchema>;

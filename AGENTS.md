@@ -69,6 +69,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ⑫⑨⑥⑤④② 工具链与环境轻症六条：pnpm 供应链校验卡死 → 切 npmmirror / node 删除保护拦 dev server → 清 NODE_OPTIONS / Windows 保留端口 EACCES → server 已迁 3300（VITE_API_TARGET）/ git CRLF 警告无害 / pnpm 安装脚本被拦 → allowBuilds / prisma generate 后编辑器类型仍旧
 
 **前端（Vue / naive / ProTable）**
+- 168 商品列表/表单七处状态过期：选择不随筛选剪枝、批量超 200 不预检、保存后不清 dirty、写后漏失效 brand/category/inventory、末页删空不 clamp、loadFor 无序号（乱序回填）、`Number('')===0` 吞掉 0.00 → 选择态随筛选清空 + `clampTo(total)`、`PRODUCT_BATCH_IDS_MAX` 置灰与守卫、两分支 markClean、按"谁读了这份数据"列全失效面、seq 丢弃旧响应、空值与"未设置"分开判
 - 164 乐观锁冲突只弹「请刷新后重试」、前端又不换令牌 → 用户再点保存永远撞同一个冲突，唯一出路是整页刷新（丢掉刚填的表单）→ 冲突纳入 `presentSubmitFailure` 并给两条真会换状态的路（保留我的修改=只重取 `version` 回填、内容不动；重新加载=`loadFor()`），取不到就明说「仍未保存」，绝不静默；同时守三条契约：CAS 失败不涨版本、被拦下的写不落行、令牌只在成功时前进
 - 162 DevTools 勾 Offline 不会让请求失败——Chromium 把请求排队、联网后自动重发，界面只是转圈（axios 仍 pending，超时都没到）→ 要造「真失败」用 Block request URL / 停掉 server，Playwright `setOffline` 同理；把「一直转圈」当失败会误判修复没生效
 - 160 失败提示的「要不要 toast」必须在请求发出前声明——toast 在拦截器里、响应到达同一 tick 就弹，业务 `catch` 之后才跑，事后撤不回来 → 要用弹窗的失败走请求期参数 `presentFailure(err)=>boolean`（`api/failure.ts` + `defineApi` opts；private 字段靠 `declare module 'axios'` 扩类型），返回 `false` 或自己抛错一律回落 toast（漏写分支只许多弹、不许静默失败），`client.ts` 只保留 `notifyFailure` 一个出口
@@ -104,6 +105,9 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 165 商品删除的引用口径三处不一致：销售明细可空外键默认 SetNull（退货已显式 Restrict）、单删只查流水/库存而批删查四类单据、`qty>0` 与 purge 的 `qty<=0` 让负库存被静默删掉 → 迁移改 `ON DELETE RESTRICT`；`findReferencedProductIds`（销售/进货/退货/盘点四表）单删批删共用；库存判定改"非零"，FK 文案中性化 → 判据 `product.service.delete.test.ts` + `probe:schema`
+- 166 品牌合并：目标品牌只 FOR SHARE 就改商品行，与商品写「brand→…→product」成环必 40P01；raw SQL 撞唯一索引给 P2010+23505，`guardDb` 不认识 → 500 → 事务开头 `SELECT … WHERE id IN (源,目标) ORDER BY id FOR UPDATE` 一次独占锁两行再进商品；`isUniqueViolation` 认 P2002 或 P2010+23505，合并处 unique 映射到 NAME_DUPLICATED → 判据 merge 单测锁 SQL/错误码 + `guard-db.test.ts`
+- 167 商品批量「没变也涨版本」制造假冲突；分类删除对「已删」返回 success（api.md 要求 NOT_FOUND）；删除 FK 文案把所有失败都说成「被单据引用」；库存内部不变量抛裸 Error 落 500 → `updateManyAndReturn` 加真变化谓词并只记变更行；分类两处改 CATEGORY_NOT_FOUND；FK 文案改中性「瞬间有库存/单据挂上，请刷新重试」；裸 Error 改 DATA_CONFLICT；同步订正 api.md 的 500/1000 与「分类无 version」→ 判据 `product-batch.service.test.ts`
 - 163 商品编辑三处「语义被折平」：`?? null` 把「省略=不改」折成「清空」→ 假价格历史（三态先问缺省还是清空）；换单位库存门槛在事务外（check-then-act）→ 搬进事务 + `lockStockRow` 占位/行锁；改价用字符串 `'12' !== '12.00'` 判「变了」→ 空写涨版本、误报冲突（金额一律数值比较）→ 判据 `product.service.update.test.ts`
 - 161 容量类失败（池排队超时 / 预算耗尽 / 幂等回填失败）是「频率极低但用户已受损」，必须上告警而不是只进日志（`alerts.yml` 现 11 条，promtool 校验；promtool 在 Git Bash 要 `MSYS_NO_PATHCONV=1`）；重试策略按**业务有没有开始**分档——`SYSTEM_UNAVAILABLE`（业务还没开始）可由前端自动重试一次（`api/retry.ts`，≤1.2s、只一次），`SYSTEM_REQUEST_TIMEOUT`（可能写了一半）绝不自动重试；计数器是惰性序列，没发生过就没有该序列，`increase()` 取 0 是对的
 - 159 45s 超时只从 `next.handle()` 起算，守卫的 DB 往返在计时之外（最坏 3×30s+45s=135s，浏览器 60s 就放弃）→ 中间件盖绝对 `deadlineAt`，全链只读 `remainingMs`，`withBudget` 剩余 ≤0 时**不启动** work 并回 `REQUEST_TIMEOUT`+`details.stage`；判据 `probe:request-budget`；另两处同源洞已收盘——PG 语句超时按剩余预算下推（57014 必须映射成 `REQUEST_TIMEOUT`）、`pg.Pool` 取连接必须 `connectionTimeoutMillis` 有界（默认 0 无限等，池满即整站挂起 → `SYSTEM_UNAVAILABLE`），判据 `probe:statement-budget`

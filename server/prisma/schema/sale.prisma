@@ -62,7 +62,9 @@ model SalesOrderItem {
   salesOrderId BigInt     @map("sales_order_id")
   salesOrder   SalesOrder @relation(fields: [salesOrderId], references: [id])
   productId    BigInt?    @map("product_id") // null = 自定义行（非库存商品，不出库不扣库存）
-  product      Product?   @relation(fields: [productId], references: [id])
+  // onDelete: Restrict 显式钉住（2026-11-04 商品域审查）：可空关系 Prisma 默认 SetNull，删商品会把已成交销售行的 product_id 抹成 NULL，
+  // 单据行静默退化成「自定义行」（商品维度报表/退货余量/追溯全部失真，同坑 87 客户外键）。D2「被引用商品不可删」必须由 DB 兜底。
+  product      Product?   @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   productName  String?    @map("product_name") @db.VarChar(200) // 名称快照（自定义行手打名称；标准行走商品档案回显）
   unitName     String?    @map("unit_name") @db.VarChar(20) // 单位快照（自定义行手输单位）
   // 商品身份快照（定稿：名称+规格=完整商品，spec/brand/code 行创建时点定格）——标准行服务端从档案写入（改单重建行刷新），自定义行手输 spec（brand/code 空）；存量历史行为空，详情/打印回退当前档案值展示，不回填数据
