@@ -11,26 +11,52 @@ export type ProductReferenceDb = Pick<
   'salesOrderItem' | 'purchaseItem' | 'saleReturnItem' | 'stocktakingItem'
 >;
 
-// 返回给定商品 id 中「被至少一类单据明细引用」的集合（逐个 id 判空转自定义行不计入）
+// productId → 引用它的单据明细行数（四类合计）；不在 Map 里 = 没被引用。
+// 带计数不是装饰：被拒绝的人第一个问题就是「被多少张单占着」，档案域的批量删除早就是这个口径
+//（api.md：被引用行的 reason 带引用数，用户不必再开「引用商品数」抽屉自己数）
+export type ProductReferenceCounts = Map<bigint, number>;
+
+// 返回 商品 id → 单据明细引用数（逐个 id 判空转自定义行不计入）
 export async function findReferencedProductIds(
   db: ProductReferenceDb,
   ids: readonly bigint[],
-): Promise<Set<bigint>> {
-  const referenced = new Set<bigint>();
-  if (ids.length === 0) return referenced;
+): Promise<ProductReferenceCounts> {
+  const counts: ProductReferenceCounts = new Map();
+  if (ids.length === 0) return counts;
 
   const where = { productId: { in: [...ids] } };
-  const [sales, purchases, returns, stocktakes] = await Promise.all([
-    db.salesOrderItem.findMany({ where, distinct: ['productId'], select: { productId: true } }),
-    db.purchaseItem.findMany({ where, distinct: ['productId'], select: { productId: true } }),
-    db.saleReturnItem.findMany({ where, distinct: ['productId'], select: { productId: true } }),
-    db.stocktakingItem.findMany({ where, distinct: ['productId'], select: { productId: true } }),
-  ]);
+  // groupBy 而不是 findMany({ distinct })（2026-11-04 实证，坑 172）：Prisma 的 distinct 是
+  // 「全量取回 + 内存去重」——发出的 SQL 里没有 DISTINCT，还多取了 id 列。200 个商品的历史明细
+  // 一次全进 Node 堆，行数随经营时间线性增长，大目录批删能先撞语句预算再谈内存；
+  // groupBy 是一条 GROUP BY，顺手把引用数算出来。
+  // 四表串行而非 Promise.all：删除是低频操作，串行只多三次本地往返，峰值连接数却从 4 降到 1
+  //（DB_POOL_MAX 默认 10，单删预检原先 3 条并行 + 这里 4 条并行 = 一个请求占 7 条连接，两次并发删除就打满池）
+  const salesRows = await db.salesOrderItem.groupBy({
+    by: ['productId'],
+    where,
+    _count: { _all: true },
+  });
+  const purchaseRows = await db.purchaseItem.groupBy({
+    by: ['productId'],
+    where,
+    _count: { _all: true },
+  });
+  const returnRows = await db.saleReturnItem.groupBy({
+    by: ['productId'],
+    where,
+    _count: { _all: true },
+  });
+  const stocktakeRows = await db.stocktakingItem.groupBy({
+    by: ['productId'],
+    where,
+    _count: { _all: true },
+  });
 
-  for (const rows of [sales, purchases, returns, stocktakes]) {
+  for (const rows of [salesRows, purchaseRows, returnRows, stocktakeRows]) {
     for (const row of rows) {
-      if (row.productId != null) referenced.add(row.productId);
+      if (row.productId == null) continue;
+      counts.set(row.productId, (counts.get(row.productId) ?? 0) + row._count._all);
     }
   }
-  return referenced;
+  return counts;
 }

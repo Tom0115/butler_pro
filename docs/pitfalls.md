@@ -602,11 +602,27 @@
 
 ## 后端与工程
 
+### 173 删商品与 POS 开单互相等死：批删锁序反了，且 `FOR UPDATE` 与 FK 的 `FOR KEY SHARE` 互斥（2026-11-04 商品删除链路审查后修复）
+
+- 症状：批量删除偶发 `40P01 死锁`，`guardDb` 翻成「数据正被其他操作修改，请稍后重试」——删除方看到的是"稍后再试"，收银台那一路是同一条链，付了钱的那一单卡在开单里。
+- 根因两层：① 批删先 `SELECT products ... FOR UPDATE` 再 `purgeZeroStock`（inventories），单删与换单位编辑却是 inventories → products，两条链方向相反即 ABBA；② `FOR UPDATE` 与 `FOR KEY SHARE` 冲突——POS 开单/改价插明细时，FK 校验要在商品行上取 KEY SHARE，被删除方的 `FOR UPDATE` 挡住。
+- 处置：删除内核统一走 **inventories（`lockStockRows`，升序）→ products**；商品行锁降为 **`FOR NO KEY UPDATE`**（不改主键、不挡 FK 校验，只挡并发的行更新/删除）。两条入口（单删/批删）共用 `item/product-delete-core.ts`，锁序只有一处实现。
+- 判据：`product.service.delete.test.ts` / `product-batch.service.test.ts` 断言内核第一步 `lockStockRows` 且只锁一次；锁序回归靠真库并发压测（`probe:lock` 家族）与代码审查清单，单测锁不住 40P01。
+- 教训：**锁强度也是锁序**——同一条链里取哪种行锁（UPDATE / NO KEY UPDATE / SHARE）决定了它会和谁互斥；FK 校验的 KEY SHARE 是隐式参与的第三方，建表时的 `ON DELETE RESTRICT` 已经把两边的等待关系连起来了。
+
+### 172 Prisma 的 `findMany({ distinct })` 不是 SQL DISTINCT：全量取回 + Node 内存去重（2026-11-04 商品删除链路审查实证）
+
+- 症状：商品引用预检用 `findMany({ where: { productId: { in: 200 个 id } }, distinct: ['productId'], select: { productId: true } })`，dev 库（单商品最多 154 条流水）看不出问题；生产上对一个卖了两年的商品点删除，Node 侧要接收该商品**全部**销售/进货/退货/盘点明细行，再在内存里筛出 200 个去重值——进程 RSS 与响应时间随经营时间线性上升，且单删走到这条路径时业务本来就是"要被拒"的。
+- 根因：实证抓到的 SQL 是 `SELECT "sales_order_items"."id", "sales_order_items"."product_id" FROM ... WHERE product_id IN ($1,$2,$3) OFFSET $4`——**没有 DISTINCT，还多取了 id 列**（Prisma 为了在 Node 里去重需要行身份）。`distinct` 是 Prisma 客户端的后处理，不是推送下推。
+- 处置：改用 `groupBy({ by: ['productId'], where, _count: { _all: true } })`（一个往返，顺手拿到引用计数写进拒绝文案）；四表改为**串行**（峰值连接从 4 降到 1，`DB_POOL_MAX` 默认 10，而单删请求原本 Promise.all 并发 7 条）；单删先判流水数、`>0` 就地拒绝并短路，不再扫引用。品牌/单位删除早已是 groupBy 口径（api.md:29），商品域属同接口径分叉。
+- 判据：`product-reference.test.ts` 的桩里**只放 groupBy**，`findMany` 一旦被调用就抛错——退回 `distinct` 的写法立刻红；断言「2 号商品同时被销售与进货引用时计数相加」与「空入参不发查询」。
+- 教训：ORM 的"看起来像 SQL 的能力"要按 SQL 验证（`log: [{ emit: 'event', level: 'query' }]` 抓一次真语句），尤其 `distinct` / `select` 这类后处理；**去重/计数/聚合优先交给 DB**，别把行搬到内存再算。
+
 ### 170 批量删除用「事务内普通读 + deleteMany」算差集：两路并发时差集恒为空，响应少解释了被删掉的行（2026-11-04 商品删除链路审查后修复）
 
 - 症状：A、B 两路同时批量删除 `[1,2,3]`，A 先提交。B 的响应是 `{ deleted: 0, skipped: [] }`——`deleted + skipped` 小于入参，前端只能报「删除成功」，用户既不知道 3 已被谁删、也不知道自己这一批其实一个都没删。改成「事务内先读存活、再与入参求差」后仍未修好，因为普通 `findMany` 读得到对方**未提交**的活行。
 - 根因：差集（vanished）由「进事务时的读」算出，而「到底删了几行」由之后的 `deleteMany.count` 给出，两次读写的可见性口径不同：普通读看得见对方未提交的行，`deleteMany` 则要等对方提交后才发现行没了、返回 0 且不抛错。于是「读了 3 行、删了 0 行、差额 0 行」这个自相矛盾的组合完全合法。
-- 处置：把事务内那次读换成 `SELECT id, code, name, spec, unit_id AS "unitId", sale_price::text, purchase_price::text FROM products WHERE id IN (...) ORDER BY id FOR UPDATE`——锁不到的行直接落进 vanished（覆盖「预检后消失」与「对方正在删」两种形态），锁到手的行在事务内 `deleteMany` 必全中，`count === targets.length` 可证，`deleted + skipped = attempted` 恒成立。保留 `deleteMany` 而不是 raw `DELETE ... RETURNING`，是为了留住 `guardDb` 对 P2003 的映射（raw DELETE 给的是 P2010 + 23503，`guardDb` 不认，会落 500）。
+- 处置：把事务内那次读换成 `SELECT id, code, name, spec, unit_id AS "unitId", sale_price::text, purchase_price::text FROM products WHERE id IN (...) ORDER BY id FOR NO KEY UPDATE`（2026-11-04 二次修订：原为 `FOR UPDATE`，会与 FK 校验的 KEY SHARE 互斥，见坑 173）——锁不到的行直接落进 vanished（覆盖「预检后消失」与「对方正在删」两种形态），锁到手的行在事务内 `deleteMany` 必全中，`count === targets.length` 可证，`deleted + skipped = attempted` 恒成立。保留 `deleteMany` 而不是 raw `DELETE ... RETURNING`，是为了留住 `guardDb` 对 P2003 的映射（raw DELETE 给的是 P2010 + 23503，`guardDb` 不认，会落 500）。
 - 判据：`product-batch.service.test.ts`（锁读返回 2 行、入参 3 条 → `deleted=2` + `skipped` 1 条 + `detail.attempted=3`）；`user` 侧无感，但 e2e 批量删除的「部分成功」分支依赖这个恒等式。
 - 教训：**「读了什么」和「写了什么」必须出自同一次加锁可见性**，否则差集/计数这类派生量会在并发下自相矛盾；raw SQL 的列必须用 `AS "别名"` 对齐 TS 字段名——漏了别名得到 `undefined`，经 `Number()` 变 NaN、经快照变 `null`，而类型检查全程不响（`$queryRaw<T>` 的 T 是断言不是校验）。
 

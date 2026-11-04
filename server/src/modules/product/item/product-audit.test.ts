@@ -46,7 +46,9 @@ describe('productAuditSnapshot', () => {
   });
 
   it('可空字段为空时输出 null（不输出 undefined，日志 JSON 里两者语义不同）', () => {
-    const snap = productAuditSnapshot(row({ spec: null, aliases: null, categoryId: null, remark: null }));
+    const snap = productAuditSnapshot(
+      row({ spec: null, aliases: null, categoryId: null, remark: null }),
+    );
     for (const key of ['spec', 'aliases', 'categoryId', 'remark'] as const) {
       assert.equal(snap[key], null, key);
       assert.ok(key in snap, `${key} 必须出现在快照里`);
@@ -62,6 +64,8 @@ describe('productAuditSnapshot', () => {
 describe('productDeleteSnapshot', () => {
   const del = (over: Partial<ProductDeleteRow> = {}): ProductDeleteRow => ({
     ...row(),
+    // id 只用于 targetId / 逐行快照定位，不进快照体（快照要能原样贴进日志详情）
+    id: 9n,
     purchasePrice: new Prisma.Decimal('8.80'),
     ...over,
   });
