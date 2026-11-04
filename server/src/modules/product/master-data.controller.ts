@@ -76,6 +76,7 @@ export class MasterDataController {
   }
 
   @Post('brand/create')
+  @Idempotent()
   brandCreate(
     @Body(new ZodValidationPipe(BrandSaveSchema)) dto: BrandSaveDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -85,6 +86,7 @@ export class MasterDataController {
   }
 
   @Post('brand/update')
+  @Idempotent()
   brandUpdate(
     @Body(new ZodValidationPipe(BrandUpdateSchema)) dto: BrandUpdateDto,
     @CurrentUser() operator: JwtUserPayload,

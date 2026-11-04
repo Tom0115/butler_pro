@@ -425,13 +425,18 @@ function stubUpdate(opts: {
     // refineNameConflict → findMasterDataByName 快路径（lower(name) 表达式唯一索引）
     $queryRaw: async () => opts.dupHits ?? [],
   };
+  // 事务桩：service 现在把 CAS 写、审计、幂等回填放进同一个 $transaction，把同一套委托透传进去（事务语义在 e2e 里验）
+  const withTx = {
+    ...prisma,
+    $transaction: async (fn: (t: typeof prisma) => Promise<unknown>) => fn(prisma),
+  };
   const opLog = {
     log: async (entry: LogEntry) => {
       logs.push(entry);
     },
   };
   const service = new MasterDataBrandService(
-    prisma as unknown as PrismaService,
+    withTx as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );
   return { service, logs };

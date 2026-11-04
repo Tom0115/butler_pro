@@ -15,7 +15,7 @@
 | 6 | 写 | CAS 单语句：`updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })`；空数组回查区分 NOT_FOUND / VERSION_CONFLICT；唯一性交 DB 索引 | `common/prisma/guard-db.ts` | 丢更新；check-then-act 并发双插 |
 | 7 | 副作用 | 库存只走 `changeStock`/`initStock`/`changeStockBatch`；价格史、流水、计数器与主写同事务；批量语句数与行数无关 | `inventory.service.ts` | 账实不符；5000 行撞事务超时 |
 | 8 | 审计 | `opLog.log(entry, { tx })` **同事务且不吞错**；before/after 同源；批量 detail 固定四数 | `operation-log.service.ts` | 删了改了查不到是谁干的 |
-| 9 | 响应 | 写后在同一事务内用**与详情同一个 include** 读全；成功回填幂等响应、失败释放占位——都随这笔事务一起提交 | `product-detail-row.ts` + response.interceptor | 已成功的写被报成「不存在」 |
+| 9 | 响应 | 写后在同一事务内用**与详情同一个 include** 读全；成功回填幂等响应、失败释放占位——都随这笔事务一起提交 | `product-detail-row.ts` + `idempotency.complete.ts` | 已成功的写被报成「不存在」 |
 
 ## 2. 读命令四形态
 
@@ -53,6 +53,7 @@
 - 批量写先算「N 取契约上限时事务跑多久」；锁全量一条 SQL + `UPDATE ... FROM (VALUES)` + `INSERT ... VALUES`，语句数与行数无关（坑 125）。
 - 批删恒等式：`deleted + skipped.length === attempted`；`deleted` 只认 `deleteMany.count`，`candidates` 只记锁读到的行（坑 134/170）。
 - **幂等回填与占位释放也在这笔事务里**：提交后再回填会留「业务已落库、占位仍 pending」的窗口，租约到期被回收即重跑 = 双写（坑 155/156）。
+- 事务内回填靠请求上下文取 `(scope, key, requestHash)`（`common/idempotency/idempotency.complete.ts` 的 ALS）；拦截器必须在上下文里**订阅**而不是只建流——`defer(() => run(...))` 会在 `run` 退出后才 subscribe，业务侧静默退化成 no-op（判据：单测断言回填发生在事务提交前）。
 - **算增量必须先拿到 CAS 成功，再用 before**：version 单调，`updateManyAndReturn` 返回非空即证明事务外读到的 before 就是写入前那一版，此后同一事务里用它算 `from→to`、库存差值、`dup_key` 是安全的；反过来「先算增量、后 CAS」才是把过期读数固化成变更（坑 92）。CAS 表达不了的跨行聚合才需要锁读或 SQL 原子表达式（`qty = qty + $1`）。
 
 ## 6. 契约与校验

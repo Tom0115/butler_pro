@@ -105,6 +105,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 174 幂等 completed 回填在业务事务**外**（拦截器用独立连接，提交后才拿得到响应体）——中间进程被杀、租约到期重跑 = create 型双单（新单号绕开唯一索引）→ 回填搬进业务事务（`completeIdempotency(tx, dto)`，count=0 抛 DATA_CONFLICT 整笔回滚），拦截器只兜未改造域并计数；**`defer(() => run(ctx, fn))` 会在 run 退出后才 subscribe、ALS 静默丢失**，必须 `run` 内手动 subscribe → 判据 `duringTx` 单测
 - 173 商品批删先锁 products 再清 inventories（与单删/换单位编辑反向 = ABBA），且 `FOR UPDATE` 与 FK 的 `FOR KEY SHARE` 互斥 → POS 开单撞 40P01 → 锁序统一 inventories→products（`lockStockRows` 在前）、商品行降 `FOR NO KEY UPDATE`、两入口共用 `product-delete-core.ts` → 判据两个删除单测的 lock 调用顺序
 - 172 Prisma `findMany({distinct})` 不是 SQL DISTINCT（实证：全量取回 + 内存去重，还多取 id 列）→ 200 商品批删时把该商品全部明细搬进 Node、单删峰值 7 条池连接 → 四表改 `groupBy` 串行取计数、单删先判流水短路 → 判据 `product-reference.test.ts`（桩里没有 findMany）
 - 170 批量删除用「事务内普通读 + deleteMany」算差集：并发双删时差集恒为空、`deleted + skipped` 小于入参 → 事务内改 raw `SELECT … ORDER BY id FOR NO KEY UPDATE` 锁读（锁不到的行落 vanished，锁到手的行 count 必中）；保留 deleteMany 以留住 `guardDb` 的 P2003 映射；别名必须 `AS "unitId"` 对齐 TS 字段（漏了得 undefined→NaN，`$queryRaw<T>` 不校验）→ 判据 `product-batch.service.test.ts`

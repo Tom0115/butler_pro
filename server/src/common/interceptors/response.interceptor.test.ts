@@ -1,9 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstValueFrom, of } from 'rxjs';
+import { defer, firstValueFrom, of } from 'rxjs';
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { ResponseInterceptor } from './response.interceptor.js';
 import { metrics } from '../metrics/metrics.js';
+import { completeIdempotency } from '../idempotency/idempotency.complete.js';
 
 /**
  * 幂等回填的单测（2026-11-03 审查补口）。
@@ -101,5 +102,31 @@ describe('ResponseInterceptor 幂等回填', () => {
     );
     assert.deepEqual(payload, { code: 'OK', message: '', data: { id: 3 } });
     assert.equal(updateCalls.length, 0);
+  });
+
+  it('业务已在事务内回填（completed 置位）→ 拦截器不再写第二次', async () => {
+    const { interceptor, updateCalls } = interceptorFor(() => Promise.resolve({ count: 1 }));
+    // 事务客户端的回填：只在业务事务里调，模拟九段第 9 段
+    const txCalls: UpdateArgs[] = [];
+    const tx = {
+      idempotencyKey: {
+        updateMany: async (args: UpdateArgs) => {
+          txCalls.push(args);
+          return { count: 1 };
+        },
+      },
+    };
+    const payload = await firstValueFrom(
+      interceptor.intercept(ctxWith(SLOT), {
+        handle: () =>
+          defer(async () => {
+            await completeIdempotency(tx as never, { id: 4 });
+            return { id: 4 };
+          }),
+      } as CallHandler),
+    );
+    assert.deepEqual(payload, { code: 'OK', message: '', data: { id: 4 } });
+    assert.equal(txCalls.length, 1);
+    assert.equal(updateCalls.length, 0, '事务内已回填，拦截器再写就是第二次写同一行');
   });
 });

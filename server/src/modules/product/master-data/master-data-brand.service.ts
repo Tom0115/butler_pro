@@ -30,6 +30,7 @@ import {
   refineNameConflict,
 } from './master-data-name.js';
 import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
+import { completeIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
 // 品牌检索 where：品牌列表与下拉共用 search_token（名称+全拼+首字母，统一小写空格分隔），单位/分类仍只按名搜；OR name 兜底回填未跑或旧行 token 为空的情况，拼音与首字母只有 token 能命中（存量需跑 db:backfill:brand-token）。
 export function brandKeywordWhere(keyword?: string) {
@@ -131,30 +132,39 @@ export class MasterDataBrandService {
   }
 
   async create(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
-    const row = await guardDb(
+    // 建档、审计、幂等回填同事务（九段第 6~9 段）：三步之间进程被杀，不会留下「建了但无痕」或「已提交但回填没写、租约到期重跑再建一条」
+    return guardDb(
       () =>
-        this.prisma.brand.create({
-          data: {
-            name: dto.name,
-            // 品牌检索令牌（方案 A）：名称+拼音全拼+首字母，读侧两段式用；与商品档案同源 expandTerm
-            searchToken: buildBrandSearchText(dto.name),
-            // 建档时空备注与不填等价，统一落 null（契约 nullableTextField 会把空串归一成 null）
-            remark: dto.remark ?? null,
-            creatorId: BigInt(operator.sub),
-          },
-        }),
+        this.prisma.$transaction(async (tx) => {
+          await applyStatementBudget(tx);
+          const row = await tx.brand.create({
+            data: {
+              name: dto.name,
+              // 品牌检索令牌（方案 A）：名称+拼音全拼+首字母，读侧两段式用；与商品档案同源 expandTerm
+              searchToken: buildBrandSearchText(dto.name),
+              // 建档时空备注与不填等价，统一落 null（契约 nullableTextField 会把空串归一成 null）
+              remark: dto.remark ?? null,
+              creatorId: BigInt(operator.sub),
+            },
+          });
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.PRODUCT,
+              action: LOG_ACTIONS.BRAND_CREATE,
+              targetId: row.id,
+              targetDesc: `品牌 ${row.name}`,
+              ip,
+            },
+            { tx },
+          );
+          const created = this.toDto(row);
+          await completeIdempotency(tx, created);
+          return created;
+        }, businessTxOptions()),
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' },
     ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e));
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.BRAND_CREATE,
-      targetId: row.id,
-      targetDesc: `品牌 ${row.name}`,
-      ip,
-    });
-    return this.toDto(row);
   }
 
   async update(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
@@ -167,59 +177,68 @@ export class MasterDataBrandService {
       throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
     }
     // 乐观锁 CAS：updateManyAndReturn 用复合 where{id,version} 同语句写+返（PG RETURNING），省一次往返且避开「回读窗口记成别人名字」；空数组再回查区分 NOT_FOUND 与版本冲突（坑 74：禁把秒级 updated_at 当令牌）
-    const rows = await guardDb(
+    // 写、审计、幂等回填同事务：CAS 成功与「记了日志、回填了响应」必须一起提交（九段第 6~9 段）
+    return guardDb(
       () =>
-        this.prisma.brand.updateManyAndReturn({
-          where: { id: BigInt(dto.id), version: dto.version },
-          data: {
-            name: dto.name,
-            searchToken: buildBrandSearchText(dto.name),
-            remark: dto.remark,
-            status: dto.status,
-            version: { increment: 1 },
-          },
-        }),
+        this.prisma.$transaction(async (tx) => {
+          await applyStatementBudget(tx);
+          const rows = await tx.brand.updateManyAndReturn({
+            where: { id: BigInt(dto.id), version: dto.version },
+            data: {
+              name: dto.name,
+              searchToken: buildBrandSearchText(dto.name),
+              remark: dto.remark,
+              status: dto.status,
+              version: { increment: 1 },
+            },
+          });
+
+          const row = rows[0];
+          if (!row) {
+            // 空数组二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
+            const exists = await tx.brand.findUnique({
+              where: { id: BigInt(dto.id) },
+              select: { id: true },
+            });
+            if (!exists) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+            throw new BizException(
+              ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+              '该品牌已被他人修改，请刷新后重试',
+            );
+          }
+
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.PRODUCT,
+              action: LOG_ACTIONS.BRAND_UPDATE,
+              targetId: row.id,
+              targetDesc: `品牌 ${row.name}`,
+              detail: {
+                before: before.name,
+                after: row.name,
+                ...(before.status !== row.status
+                  ? { statusBefore: before.status, statusAfter: row.status }
+                  : {}),
+                // 备注改动可审计（此前漏记，P3 补齐）：null 表清空，undefined 不会出现在 row 上
+                ...(before.remark !== row.remark
+                  ? { remarkBefore: before.remark, remarkAfter: row.remark }
+                  : {}),
+              },
+              ip,
+            },
+            { tx },
+          );
+          const updated = this.toDto(row);
+          await completeIdempotency(tx, updated);
+          return updated;
+        }, businessTxOptions()),
       {
         unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' },
         context: 'brandUpdate',
       },
     ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e, BigInt(dto.id)));
-
-    const row = rows[0];
-    if (!row) {
-      // 空数组二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
-      const exists = await this.prisma.brand.findUnique({
-        where: { id: BigInt(dto.id) },
-        select: { id: true },
-      });
-      if (!exists) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-      throw new BizException(
-        ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-        '该品牌已被他人修改，请刷新后重试',
-      );
-    }
-
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.BRAND_UPDATE,
-      targetId: row.id,
-      targetDesc: `品牌 ${row.name}`,
-      detail: {
-        before: before.name,
-        after: row.name,
-        ...(before.status !== row.status
-          ? { statusBefore: before.status, statusAfter: row.status }
-          : {}),
-        // 备注改动可审计（此前漏记，P3 补齐）：null 表清空，undefined 不会出现在 row 上
-        ...(before.remark !== row.remark
-          ? { remarkBefore: before.remark, remarkAfter: row.remark }
-          : {}),
-      },
-      ip,
-    });
-    return this.toDto(row);
   }
 
   // 请求体整体传入（与 brandUpdate/unitDelete 同口径）：id 与 version 同源于 BrandIdSchema，拆成两个标量入参会让签名读不出这个事实
@@ -276,6 +295,8 @@ export class MasterDataBrandService {
             },
             { tx },
           );
+          // 回填与删除同 commit：否则「删了、回填没写、租约到期重跑」会先报 NOT_FOUND 再被用户当成没删掉
+          await completeIdempotency(tx, { success: true });
           return { count: deleted.count };
         }, businessTxOptions()),
       {
@@ -411,6 +432,8 @@ export class MasterDataBrandService {
               },
               { tx },
             );
+            // 批量部分成功的响应体也随事务一起提交：否则重跑会把「已删掉的」报成「不存在或已被删除」，用户看到的跳过原因全是假的
+            await completeIdempotency(tx, { deleted: count, skipped: allSkipped });
             return { count, skipped: allSkipped };
           }, businessTxOptions()),
         {
@@ -434,6 +457,8 @@ export class MasterDataBrandService {
         detail: { attempted, deleted: 0, candidates: [], skipped },
         ip,
       });
+      // 全跳过没有业务写，用根客户端回填：进程若在此刻被杀，重跑结果相同（全部仍跳过），不存在双写
+      await completeIdempotency(this.prisma, { deleted: 0, skipped });
     }
 
     return { deleted, skipped: finalSkipped };

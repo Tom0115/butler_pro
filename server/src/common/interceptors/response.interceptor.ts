@@ -1,16 +1,17 @@
 import { HttpStatus, Injectable, StreamableFile } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { map, catchError, from, mergeMap, throwError, concatMap } from 'rxjs';
+import { Observable, map, catchError, from, mergeMap, throwError, concatMap } from 'rxjs';
 import type { Request } from 'express';
 import { ERR } from '@butler/api-contracts';
 import { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
 import { metrics } from '../metrics/metrics.js';
 import { releaseIdempotencySlot, type IdempotencySlot } from '../idempotency/idempotency.guard.js';
+import { currentIdempotency, runWithIdempotency } from '../idempotency/idempotency.complete.js';
 import { RAW_RESPONSE_KEY } from './raw-response.decorator.js';
 
-// 成功响应包 {code:'OK',message:'',data} 并收口 200；幂等收尾：成功回填 completed（响应写出前 await），失败/二进制流删 pending（否则一次失败把键钉死 24h）
+// 成功响应包 {code:'OK',message:'',data} 并收口 200；幂等收尾：成功回填 completed（已改造的域在业务事务内回填，这里只兜未改造的域），失败/二进制流删 pending（否则一次失败把键钉死 24h）
 @Injectable()
 export class ResponseInterceptor implements NestInterceptor {
   constructor(
@@ -34,34 +35,45 @@ export class ResponseInterceptor implements NestInterceptor {
     const req = ctx.switchToHttp().getRequest<Request>();
     const idem = (req as Request & { idempotency?: IdempotencySlot }).idempotency;
 
-    return next.handle().pipe(
-      map((data) =>
-        data instanceof StreamableFile ? data : { code: ERR.OK, message: '', data },
-      ),
-      // 幂等收尾：回填 completed 必须在响应写出之前完成（2026-11-03 审查），所以是串行的 concatMap 而不是 fire-and-forget 的 tap——
-      // 此前 tap 里 void 掉那次 UPDATE，HTTP 响应先飞出去、行还停在 pending：客户端此刻重试会被自己的键挡成「正在处理中」；
-      // 更糟的是响应已发出、进程随即被杀，这行就永远停在 pending，直到租约到期被回收重跑（多了建一条档案的机会）
-      concatMap(async (payload) => {
-        if (!idem) return payload;
-        if (payload instanceof StreamableFile) {
-          await releaseIdempotencySlot(this.prisma, idem.scope, idem.key);
+    const handle = () =>
+      next.handle().pipe(
+        map((data) =>
+          data instanceof StreamableFile ? data : { code: ERR.OK, message: '', data },
+        ),
+        // 幂等收尾：改造过的域已在业务事务内回填（九段第 9 段），这里不写第二次；未改造的域继续走 legacy 回填，
+        // 并用计数器量出「还在事务外回填」的流量（归零才算全仓改造完成）。legacy 路径的代价见 markCompleted 注释
+        concatMap(async (payload) => {
+          if (!idem) return payload;
+          if (payload instanceof StreamableFile) {
+            await releaseIdempotencySlot(this.prisma, idem.scope, idem.key);
+            return payload;
+          }
+          if (currentIdempotency()?.completed) return payload;
+          metrics.inc('idempotency_backfill_outside_tx_total');
+          await this.markCompleted(idem, payload);
           return payload;
-        }
-        await this.markCompleted(idem, payload);
-        return payload;
-      }),
-      // 失败路径：先释放占位，再把原异常交回全局异常过滤器（响应协议不变）
-      catchError((err) => {
-        if (!idem) return throwError(() => err);
-        return from(releaseIdempotencySlot(this.prisma, idem.scope, idem.key)).pipe(
-          mergeMap(() => throwError(() => err)),
-        );
-      }),
-    );
+        }),
+        // 失败路径：先释放占位，再把原异常交回全局异常过滤器（响应协议不变）
+        catchError((err) => {
+          if (!idem) return throwError(() => err);
+          return from(releaseIdempotencySlot(this.prisma, idem.scope, idem.key)).pipe(
+            mergeMap(() => throwError(() => err)),
+          );
+        }),
+      );
+
+    // 必须在上下文里**订阅**，而不是只在上下文里建流：rxjs 的 defer 是「先调工厂拿 Observable、工厂返回后再 subscribe」，
+    // 工厂返回的那一刻 ALS.run 已经退出——只在 run 里 handle() 的话，真正跑数据流时上下文早没了，
+    // 事务内的 completeIdempotency 会静默退化成 no-op（本次改造就白做）。所以手动订阅并交出 Subscription 作 teardown。
+    return idem
+      ? new Observable((subscriber) =>
+          runWithIdempotency(idem, () => handle().subscribe(subscriber)),
+        )
+      : handle();
   }
 
-  // 只在首次请求（Guard 占了 pending 位）时回填；写失败只记 warn——不能因为「记不上回放数据」把已成功的业务报成失败。
-  // 代价是这种情形下行仍停在 pending，租约到期后同内容重试会整笔重跑（窗口已压到提交与回填之间的毫秒级）
+  // legacy 回填：只在「业务没在事务内回填」时走这里（未改造的域）。写失败只记 warn——不能因为「记不上回放数据」把已成功的业务报成失败。
+  // 代价是这种情形下行仍停在 pending，租约到期后同内容重试会整笔重跑（事务内回填的域没有这个窗口：回填与业务同 commit）
   // 所以失败必须留痕（2026-11-03，坑 154 的教训：被吞的异常要计数，否则「没实现/没写进去」看起来和「没问题」一样）
   // 回填是**条件写**：只写自己那份 pending 占位（指纹一致）。行若已被租约回收（另一个请求接管）或被删，
   // count=0——写下去就是把新属主的响应覆盖成自己的，直接破坏「一个键一个响应」的不变式

@@ -602,6 +602,14 @@
 
 ## 后端与工程
 
+### 174 幂等回填写在业务事务外：提交后才能拿到响应体，进程在两步之间被杀就整笔重跑（2026-11-04 品牌域试点）
+
+- 症状：带 `@Idempotent()` 的 create 端点偶发双单——业务已 commit，进程被杀或回填 `UPDATE` 失败（异常只计数不抛），行停在 pending；180s 租约到期后同键同内容的重试被允许回收，重跑拿到**新单号**，`order_no/payment_no` 的唯一索引拦不住。
+- 根因：回填由拦截器在响应阶段执行，而响应体来自业务返回值，天然只能发生在事务提交之后；响应阶段没有任何可加入的业务事务。
+- 处置：`server/src/common/idempotency/idempotency.complete.ts` 用 ALS 把 `(scope,key,requestHash)` 带进请求上下文，业务在事务内 `await completeIdempotency(tx, dto)`；条件写（`status='pending'` + 指纹），`count=0` 抛 `DATA_CONFLICT` 让整笔回滚；拦截器只兜未改造的域，并 `metrics.inc('idempotency_backfill_outside_tx_total')` 计数该流量。
+- 判据：单测在「事务尚未提交」时断言 `updateMany` 被调用（`duringTx` 标志），且无上下文时 no-op；计数器归零 = 全仓改造完成。
+- 教训：**rxjs 的 `defer(() => run(ctx, fn))` 不能在上下文里订阅**——defer 先调工厂拿 Observable、`run` 退出之后才 subscribe，回调执行时 ALS 已经丢了（实测 `defer+map` 得 false、`run` 内直接 subscribe 得 true）。必须 `new Observable(sub => run(ctx, () => handle().subscribe(sub)))` 手动订阅。失败形态是「回填静默不写」，不报错、测试全绿。
+
 ### 173 删商品与 POS 开单互相等死：批删锁序反了，且 `FOR UPDATE` 与 FK 的 `FOR KEY SHARE` 互斥（2026-11-04 商品删除链路审查后修复）
 
 - 症状：批量删除偶发 `40P01 死锁`，`guardDb` 翻成「数据正被其他操作修改，请稍后重试」——删除方看到的是"稍后再试"，收银台那一路是同一条链，付了钱的那一单卡在开单里。

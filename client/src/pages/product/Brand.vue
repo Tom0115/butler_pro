@@ -34,6 +34,7 @@ import ArchiveUsageDrawer from '@/components/shells/ArchiveUsageDrawer.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import { formatBatchSkipped } from '@/utils/batch-skip';
 import { tagDisabled } from '@/styles/tokens';
 
@@ -133,8 +134,13 @@ const modalOpen = computed({
   },
 });
 
+// 一次「保存意图」= 一个幂等键：弹窗开着期间重试沿用同一个键（服务端只建一条），
+// 成功或换单（重开弹窗）才换新键——每次请求都生成新键等于把重试变成新的一次提交
+const saveIntent = ref<SubmitIntent | null>(null);
+
 function openCreate() {
   editing.value = { id: 0, name: '', remark: '' };
+  saveIntent.value = newSubmitIntent('brand-create');
 }
 function openEdit(row: BrandListRow) {
   editing.value = {
@@ -144,6 +150,8 @@ function openEdit(row: BrandListRow) {
     status: row.status,
     version: row.version,
   };
+  // 换单必换键：同键换内容会被服务端判 content-changed 拒绝（坑 158）
+  saveIntent.value = newSubmitIntent(`brand-update-${row.id}`);
 }
 
 // 行内启停标记：onSuccess 据此判断这次保存是"启停"还是"编辑弹窗保存"，文案分开
@@ -156,17 +164,26 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     remark: string | null;
     status?: BrandStatus;
     version?: number;
-  }) =>
-    values.id
-      ? masterDataApi.brandUpdate({
-          id: values.id,
-          name: values.name,
-          remark: values.remark,
-          status: values.status,
-          version: values.version ?? 0,
-        })
-      : masterDataApi.brandCreate({ name: values.name, remark: values.remark }),
+    intent: SubmitIntent;
+  }) => {
+    const opts = { idempotencyKey: values.intent.key };
+    return values.id
+      ? masterDataApi.brandUpdate(
+          {
+            id: values.id,
+            name: values.name,
+            remark: values.remark,
+            status: values.status,
+            version: values.version ?? 0,
+          },
+          opts,
+        )
+      : masterDataApi.brandCreate({ name: values.name, remark: values.remark }, opts);
+  },
   onSuccess: (_saved, values) => {
+    // 意图作废：下一次提交（新建第二个品牌 / 再编辑一次）必须是新键
+    values.intent.done();
+    saveIntent.value = null;
     // 行内启停复用保存通道：按意图给文案，点「停用」不该回弹一句「保存成功」
     const toggling = statusToggleId.value === values.id;
     toastSuccess(
@@ -193,6 +210,9 @@ async function handleOk(): Promise<boolean> {
   } catch {
     return false;
   }
+  // 幂等键取「本次编辑会话」的那一个：弹窗不关、用户重试就还是同一次提交
+  const intent = saveIntent.value ?? newSubmitIntent(`brand-save-${editing.value.id || 'new'}`);
+  saveIntent.value = intent;
   try {
     const remark = formModel.remark.trim();
     await saveAsync({
@@ -201,6 +221,7 @@ async function handleOk(): Promise<boolean> {
       // 空串 = 清空（差量契约）：null 落库，undefined 才是"不改动"
       remark: remark || null,
       ...(editing.value.id ? { status: formModel.status, version: editing.value.version } : {}),
+      intent,
     });
     return true;
   } catch {
@@ -212,24 +233,37 @@ async function handleOk(): Promise<boolean> {
 function toggleStatus(row: BrandListRow) {
   if (saving.value) return;
   statusToggleId.value = row.id;
+  // 启停是独立命令：每次点击都是一个新意图（同键再来一次会被服务端当成回放，第二次点不动）
+  const intent = newSubmitIntent(`brand-toggle-${row.id}`);
   void saveAsync({
     id: row.id,
     name: row.name,
     remark: row.remark ?? null,
     status: row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED,
     version: row.version,
-  });
+    intent,
+  }).catch(() => intent.done());
 }
 
 const { mutate: deleteMutate } = useMutation({
-  mutationFn: (row: BrandListRow) =>
-    masterDataApi.brandDelete({ id: row.id, version: row.version }),
-  onSuccess: () => {
+  mutationFn: (input: { row: BrandListRow; intent: SubmitIntent }) =>
+    masterDataApi.brandDelete(
+      { id: input.row.id, version: input.row.version },
+      { idempotencyKey: input.intent.key },
+    ),
+  onSuccess: (_r, input) => {
+    input.intent.done();
     toastSuccess('删除成功');
     selectedKeys.value = [];
     refreshList();
   },
 });
+
+// 删除是一次性命令：确认那一刻建意图，成功/失败都作废（服务端失败会释放占位，重试本就该拿新键）
+function confirmDelete(row: BrandListRow) {
+  const intent = newSubmitIntent(`brand-delete-${row.id}`);
+  deleteMutate({ row, intent }, { onError: () => intent.done() });
+}
 
 // ---------------- 批量操作（多选 → 启停/删除） ----------------
 const selectedKeys = ref<number[]>([]);
@@ -270,8 +304,10 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
 });
 
 const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
-  mutationFn: (ids: number[]) => masterDataApi.brandBatchDelete({ ids }),
-  onSuccess: (r) => {
+  mutationFn: (input: { ids: number[]; intent: SubmitIntent }) =>
+    masterDataApi.brandBatchDelete({ ids: input.ids }, { idempotencyKey: input.intent.key }),
+  onSuccess: (r, input) => {
+    input.intent.done();
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个品牌`);
     if (r.skipped.length) {
       toastWarning(`${formatBatchSkipped(r.skipped)}，未删除`);
@@ -291,7 +327,11 @@ function confirmBatchDelete(ids: number[]) {
     content: `确定删除已选的 ${ids.length} 个品牌？已被商品引用的品牌会被跳过。`,
     positiveText: '删除',
     negativeText: '取消',
-    onPositiveClick: () => batchDeleteMutate(ids),
+    onPositiveClick: () => {
+      // 键按「这批 ids」作用域：同一批重试沿用同键，换一批就是新意图
+      const intent = newSubmitIntent(`brand-batch-delete-${[...ids].sort((a, b) => a - b).join('-')}`);
+      batchDeleteMutate({ ids, intent }, { onError: () => intent.done() });
+    },
   });
 }
 
@@ -477,7 +517,7 @@ const columns = computed<ProColumn[]>(() => [
           >
             {{ (row as BrandListRow).status === BRAND_STATUS.DISABLED ? '启用' : '停用' }}
           </n-button>
-          <n-popconfirm @positive-click="deleteMutate(row as BrandListRow)">
+          <n-popconfirm @positive-click="confirmDelete(row as BrandListRow)">
             删除后不可恢复，确认删除？
             <template #trigger>
               <n-button
