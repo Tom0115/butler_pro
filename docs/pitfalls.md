@@ -602,6 +602,29 @@
 
 ## 后端与工程
 
+### 170 批量删除用「事务内普通读 + deleteMany」算差集：两路并发时差集恒为空，响应少解释了被删掉的行（2026-11-04 商品删除链路审查后修复）
+
+- 症状：A、B 两路同时批量删除 `[1,2,3]`，A 先提交。B 的响应是 `{ deleted: 0, skipped: [] }`——`deleted + skipped` 小于入参，前端只能报「删除成功」，用户既不知道 3 已被谁删、也不知道自己这一批其实一个都没删。改成「事务内先读存活、再与入参求差」后仍未修好，因为普通 `findMany` 读得到对方**未提交**的活行。
+- 根因：差集（vanished）由「进事务时的读」算出，而「到底删了几行」由之后的 `deleteMany.count` 给出，两次读写的可见性口径不同：普通读看得见对方未提交的行，`deleteMany` 则要等对方提交后才发现行没了、返回 0 且不抛错。于是「读了 3 行、删了 0 行、差额 0 行」这个自相矛盾的组合完全合法。
+- 处置：把事务内那次读换成 `SELECT id, code, name, spec, unit_id AS "unitId", sale_price::text, purchase_price::text FROM products WHERE id IN (...) ORDER BY id FOR UPDATE`——锁不到的行直接落进 vanished（覆盖「预检后消失」与「对方正在删」两种形态），锁到手的行在事务内 `deleteMany` 必全中，`count === targets.length` 可证，`deleted + skipped = attempted` 恒成立。保留 `deleteMany` 而不是 raw `DELETE ... RETURNING`，是为了留住 `guardDb` 对 P2003 的映射（raw DELETE 给的是 P2010 + 23503，`guardDb` 不认，会落 500）。
+- 判据：`product-batch.service.test.ts`（锁读返回 2 行、入参 3 条 → `deleted=2` + `skipped` 1 条 + `detail.attempted=3`）；`user` 侧无感，但 e2e 批量删除的「部分成功」分支依赖这个恒等式。
+- 教训：**「读了什么」和「写了什么」必须出自同一次加锁可见性**，否则差集/计数这类派生量会在并发下自相矛盾；raw SQL 的列必须用 `AS "别名"` 对齐 TS 字段名——漏了别名得到 `undefined`，经 `Number()` 变 NaN、经快照变 `null`，而类型检查全程不响（`$queryRaw<T>` 的 T 是断言不是校验）。
+
+### 171 删除审计沿用「成本不进快照」的公共口径，价格史又是 CASCADE → 成本价删后永久无痕（2026-11-04 商品删除链路审查后修复）
+
+- 症状：删掉一个商品后，操作日志里能查到名称、编码、规格、单位、售价，唯独没有进货价；而 `product_price_history` 是 `ON DELETE CASCADE`，商品一删价格史一起消失——「这个商品当初进价多少」在库里与日志里同时没有答案。批量删除更彻底：`candidates` 只有 `{ id, name }`，连规格与售价都没有。
+- 根因：`productAuditSnapshot` 的字段清单是按**建档/编辑**的语义定下的（成本变更由 `recordPriceHistory` 单独成史，不进审计快照），删除复用了它却没换语义：删除之后价格史不在了，「另有一份成本事实」的前提消失，快照就成了唯一且不完整的一份。批量删除则为了控体积只记了 id + 名字。
+- 处置：新增删除专用 `productDeleteSnapshot`（公共 12 字段 + `purchasePrice`），单删 `detail.before` 改用它，公共快照保持不动（否则建档/编辑日志会与价格史成为两份成本事实，各自漂移）；批量删除把 `candidates` 从 `{ id, name }` 扩成紧凑快照 `{ id, code, name, spec, unitId, salePrice, purchasePrice }`，并新增 `attempted` 计数，让「尝试 N 条、删掉 M 条、跳过 K 条」自证。体积靠列裁剪守（`PRODUCT_BATCH_IDS_MAX = 200` × ~130B ≈ 26KB），不靠截断——日志列表逐行 `JSON.stringify(detail, null, 2)` 直接进响应，`detail` 预算定为 ≤32KB。
+- 判据：`product-audit.test.ts`（删除快照含成本价、公共快照仍不含，`"12.50"` 归一成 `"12.5"` 与单删逐字可比）、`product.service.delete.test.ts`、`product-batch.service.test.ts`。
+- 教训：**同一份「快照」被两处复用时，先问它在两处的前提是否相同**——删除会让被引用的历史表消失，前提一没，字段清单就得换；CASCADE 表上的「正在被删的那一行」的所有字段都必须在同一个事务/同一条日志里落定，晚一步就查不回来了。
+
+### 169 改价链路五处「链路各自成立、拼起来不对」：5s 事务硬编码盖过 30s 刹车、三类超时同一句文案、行内清不掉进货价、历史静默截断、撤销把别人的新价盖掉（2026-11-04 商品 updatePrice 链路审查后修复）
+
+- 症状：①大并发下改价偶发「操作繁忙」，日志里却看不到 PG 的 57014——真正的 30s 语句刹车从未生效；②等锁 5s、事务活太久、连接池排队三种完全不同的失败给用户同一句话，前端还把「池排队」当版本冲突渲染；③行内改价填不出「未设置进货价」（用户只能进编辑页），ElTip 提示语自相矛盾；④详情抽屉的价格变动在 100 条以后静默少一段，删掉的商品查历史回 200 空数组；⑤点「撤销」不检查当前值，别人刚改成的新价被静默盖回旧价。
+- 根因：①`$transaction(fn)` 不带第二参 = Prisma 交互事务默认 `timeout=5000/maxWait=2000`，5s 一到先抛 P2028，`set_config('statement_timeout', min(预算,30s))` 下推的 PG 刹车永远轮不到；②`guardDb` 的 `isTransientTimeout` 分支把 P2028/P2024/55P03 统一翻译成 `DATA_CONFLICT`+「操作繁忙」，三者语义不同（池排队=业务还没开始、可自动重试；等锁=并发写同一行；事务超时=本事务太慢）；③契约 `purchasePrice: moneySchema().optional()` 只能表达「缺省」，清空要的是 `null`——三态（undefined=不改 / null=清空 / 值=写）缺一档；④读侧 `take: 100` 没有溢出信号，空结果也不区分「没有历史」与「商品已删」；⑤撤销是「绝对值 set」，不带「我以为现在是几」。
+- 处置：①`common/db/statement-budget.ts` 新增 `businessTxOptions()`（无预算上下文回落 5s/2s，有预算时 `timeout=min(剩余,30s)+1s`、`maxWait=min(2s,timeout)`），`updatePrice` 与 `update` 都改成 `$transaction(fn, businessTxOptions())`；**注意它必须作 `$transaction` 第二参，塞给 `guardDb` 会 TS2554**；②`guardDb` 的瞬时分三档——池排队→`ERR.SYSTEM.UNAVAILABLE`+`{retryAfterMs:5000}`（前端可自动重试一次），等锁→`DATA_CONFLICT`「该数据正被其他操作占用，请稍后重试」，其余→`DATA_CONFLICT`「操作等待超时，请稍后重试」；③契约 `purchasePrice` 加 `.nullable()`，服务层一律 `!== undefined` 判三态，`recordPriceHistory` 的 to 用 `data.x !== undefined ? data.x : from`（用 `??` 会让清空无痕）；④读侧 `take: LIMIT+1`、返回 `hasMore`、空结果补一次存在性读报 NOT_FOUND；⑤`expectedSalePrice`/`expectedPurchasePrice` 可选入参，锁内数值比对不符回 `PRODUCT_PRICE_CHANGED` + `details.{salePrice,purchasePrice}`，前端只在「撤销/清空」时带，普通改价仍后写者胜。
+- 教训：**「默认值就是 bug」——框架给的事务超时、`take` 上限、`optional()` 语义都是隐式契约**，它们不会报错，只会让上一层（PG 刹车 / 截断提示 / 三态）静默失效；判断"改价链路对不对"必须看三个时钟（请求预算 / 事务超时 / statement_timeout）与三个语义（缺省 / null / 值）是否在同一口径上。改价并发正确性靠行锁内读-比-写，桩单测 mock 掉 `$queryRaw` 就等于没测锁——真库护栏 `probe:price-lock`（外部 holder 持 `FOR UPDATE` 时两笔改价串行、期望价不符不落价不落历史不涨 version、3 并发同值只落一条历史）已挂 gate。
+
 ### 165 商品删除的引用口径三处不一致：销售明细外键是 SET NULL、单删只看流水与库存、负库存被当成「零库存」（2026-11-04 商品域全链复查后修复）
 
 - 症状：商品被销售单明细引用但恰好没有库存流水（历史导入/期初缺失/清零后删过流水）时，单品删除「成功」，明细行的 product_id 被静默置空、退化成自定义行；同一批商品走批量删除却会被拦下（它查了 sales/stocktaking），两个入口给出相反答案。另一面：库存为负（-2）且无流水的脏数据，单删预检 `qty > 0` 放行，事务里的 purgeZeroStock 又把 `qty <= 0` 的库存行删掉，负库存凭空消失。
@@ -638,7 +661,7 @@
 
 - 症状：三种失败都只能从日志里翻——① 池被长事务占满时请求排队超时（`SYSTEM_UNAVAILABLE`），用户看到「系统繁忙」，运维看不到任何曲线；② 请求预算耗尽（`request_budget_exhausted_total`），日志里只有一条 408，没有东西说明是 handler 跑超时还是守卫的 DB 往返卡住；③ 幂等回填被条件拒绝（`idempotency_complete_write_failures_total`），业务明明成功了，但同一个键重试时会把业务**再跑一遍**。三者都是「频率极低、一旦发生就是用户已受损」，恰恰是告警该盯的，却一条规则都没有（alerts.yml 只有 8 条，全是可用性/池水位/进程/流量）。
 - 根因：这类失败被当成「正常报错」写进各个 catch 里，没有统一出口——指标是零散加的、没有规则；语义上又把「业务还没开始」（池排队、预算在入口耗尽）与「业务可能写了一半」（语句被取消）混为一类，于是前端只能一律弹错误让用户手点重试。
-- 处置：① `alerts.yml` 新增 `butler-capacity` 三组规则（`db_pool_acquire_timeout_total` / `sum by (stage) request_budget_exhausted_total` / `idempotency_complete_write_failures_total`），共 11 条，`promtool check rules` SUCCESS；② 前端 `client/src/api/retry.ts` 只对 `SYSTEM_UNAVAILABLE` 自动重试一次（等待 `min(details.retryAfterMs, 1200ms)`，第二次失败才呈现），`SYSTEM_REQUEST_TIMEOUT` 不重试；③ 幂等守卫的 24h 清理从「每次占位都删」改成 10 分钟节流（它是 fire-and-forget，不占请求预算却照样抓一个池连接，DB 慢时能霸占到语句超时）；④ `applyStatementBudget` 铺到全仓 31 处事务，但**只在剩余预算 < 30s 时才发那条 `set_config`**，健康路径零额外往返。
+- 处置：① `alerts.yml` 新增 `butler-capacity` 三组规则（`db_pool_acquire_timeout_total` / `sum by (stage) request_budget_exhausted_total` / `idempotency_complete_write_failures_total`），共 12 条，`promtool check rules` SUCCESS；② 前端 `client/src/api/retry.ts` 只对 `SYSTEM_UNAVAILABLE` 自动重试一次（等待 `min(details.retryAfterMs, 1200ms)`，第二次失败才呈现），`SYSTEM_REQUEST_TIMEOUT` 不重试；③ 幂等守卫的 24h 清理从「每次占位都删」改成 10 分钟节流（它是 fire-and-forget，不占请求预算却照样抓一个池连接，DB 慢时能霸占到语句超时）；④ `applyStatementBudget` 铺到全仓 31 处事务，但**只在剩余预算 < 30s 时才发那条 `set_config`**，健康路径零额外往返。
 - 教训：① **计数器是惰性序列**——没发生过的事件在 `/api/metrics` 里根本不存在那条序列，`increase()` 取 0 是对的，别把「指标缺失」当成故障去告警；② 重试策略要按「业务有没有开始」分档，不是按错误码好不好看：池排队可以重试、语句取消不能重试；③ 往 31 个文件批量插 import 不能按「最后一行 import 之后」定位——多行 import（`import {
  … 
 } from`）会把代码插进语句中间，判据是 `npx tsc --noEmit` 全绿 + 每文件 `$transaction` 与 `applyStatementBudget(tx)` 计数相等；④ promtool 在 Git Bash 下要 `MSYS_NO_PATHCONV=1`，否则容器内的 `/rules/alerts.yml` 被改写成宿主机路径，报「path does not exist」而不是规则错误；⑤ 文档里写死的条数（「8 条」）是第二份事实，改规则必须同步改 `deployment.md` 与文件头注释，否则下次审计会以为规则没生效。

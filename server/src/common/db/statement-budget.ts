@@ -34,6 +34,28 @@ export async function applyStatementBudget(
   return ms;
 }
 
+// 业务事务的 options（2026-11-04）：交互事务的 timeout 与「请求预算」是两只互不相干的时钟——
+// 拿锁/写库一拖过默认的 5s，Prisma 先抛 P2028（被翻成「操作繁忙」），而按预算下推的 statement_timeout
+// 永远轮不到；预算还剩 20s 的请求于是在第 5 秒被莫名判死（品牌合并改全量商品、盘点确认插流水时，
+// 商品行锁都可能被占住数秒）。所以这里让 timeout 跟着同一个预算走：
+//   - 没有请求上下文（探针/脚本/导入）：保持 Prisma 默认 5s/2s，行为不变
+//   - 有预算：min(剩余预算, 30s) + 1s——比 PG 的刹车多 1s，让 57014（语句被取消 = 可重试的时间类失败）
+//     先到，语义比「事务活太久」准确；健康路径（45s 预算）落到 31s，与连接串上界同量级
+//   - 预算快耗尽（< 5s）时反而低于默认值：这时收紧才是对的，请求反正要被 45s 截止线放弃
+// 注意别拿 withStatementBudget 顶替：它在预算宽裕时**根本不开启事务**（见上），套到多语句业务事务上等于把事务去掉
+const DEFAULT_TX_TIMEOUT_MS = 5_000;
+const TX_MAX_WAIT_MS = 2_000;
+
+export function businessTxOptions(): { maxWait: number; timeout: number } {
+  const left = currentBudgetMs();
+  if (left == null) return { maxWait: TX_MAX_WAIT_MS, timeout: DEFAULT_TX_TIMEOUT_MS };
+  const timeout = Math.max(
+    1_000,
+    Math.min(Math.floor(left), STATEMENT_TIMEOUT_CAP_MS) + 1_000,
+  );
+  return { maxWait: Math.min(TX_MAX_WAIT_MS, timeout), timeout };
+}
+
 // 事务运行者的最小结构：只要求「能开一个交互事务」，避免为了一个 helper 把 PrismaService 拖进来（循环依赖）
 export interface TransactionRunner {
   $transaction<R>(

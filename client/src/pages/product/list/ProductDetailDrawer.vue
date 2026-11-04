@@ -174,8 +174,15 @@ const deviationText = computed(() => {
             </span>
           </div>
         </div>
+        <!-- 服务端只取最近 100 条（PRODUCT_PRICE_HISTORY_LIMIT）：截断要说出来，否则用户会以为改价记录丢了 -->
         <div
-          v-else
+          v-if="history?.hasMore"
+          class="mt-1 text-xs text-weak"
+        >
+          仅显示最近 100 条变动
+        </div>
+        <div
+          v-else-if="history"
           class="rounded-md border border-line px-3 py-3 text-sm text-weak"
         >
           暂无变动记录

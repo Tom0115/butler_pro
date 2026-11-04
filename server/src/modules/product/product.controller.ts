@@ -82,7 +82,12 @@ export class ProductController {
     return this.product.update(dto, operator, req.ip ?? '');
   }
 
+  // 幂等保护（2026-11-04 商品域审查 F6）：删除本身没有双写风险，缺键的代价是**语义真相**——
+  // 45s 超时/响应丢失后重试会拿到 NOT_FOUND「商品不存在或已被删除」，用户分不清「我上次其实删成功了」
+  // 还是「被别人删了」；带键则原样回放首次的 {success:true}。契约不改（无键仍放行），
+  // 客户端每次提交意图给一个 X-Idempotency-Key、重试沿用即可（与 create/update 同口径）
   @Post('delete')
+  @Idempotent()
   delete(
     @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -109,7 +114,10 @@ export class ProductController {
     return this.batch.batchStatus(dto, operator, req.ip ?? '');
   }
 
+  // 幂等与单删同口径（2026-11-04 商品域审查 F6）：批量删除可能删几十行且结果不可逆，
+  // 超时后重试若没有键，会得到「删 0 个、跳过若干」这种既不是成功也不是失败的回答
   @Post('batch-delete')
+  @Idempotent()
   batchDelete(
     @Body(new ZodValidationPipe(ProductBatchIdsSchema)) dto: ProductBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,

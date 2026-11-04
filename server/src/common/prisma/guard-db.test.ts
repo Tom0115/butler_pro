@@ -198,10 +198,12 @@ describe('guardDb', () => {
   });
 });
 
-// 排队超时（2026-10-30 补）：P2028（交互事务超时，等锁时间计入）/P2024（取连接超时）此前
+// 排队超时（2026-10-30 补，2026-11-04 分档）：P2028（交互事务超时，等锁时间计入）/P2024（取连接超时）此前
 // 直落全局过滤器 → 500「系统繁忙」+ requestId。用户不知道能重试，运维也看不出是排队。
+// 2026-11-04 起三类文案分开：等锁 55P03 / 事务超时 P2028 / 取连接 P2024——只有最后一类是
+// SYSTEM_UNAVAILABLE（业务一行没跑，前端可自动重试一次），另两类业务可能已经开始，保持 DATA_CONFLICT
 describe('guardDb 排队超时（P2028/P2024）', () => {
-  it('P2028 事务超时 → 200 业务码"操作繁忙"，不是 500', async () => {
+  it('P2028 事务超时 → 200 业务码「操作等待超时」，不是 500', async () => {
     await assert.rejects(
       guardDb(async () => {
         throw prismaError(PRISMA_CODES.TX_TIMEOUT);
@@ -209,21 +211,22 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
-        assert.equal(e.bizMessage, '操作繁忙，请稍后重试');
+        assert.equal(e.bizMessage, '操作等待超时，请稍后重试');
         return true;
       },
     );
   });
 
-  it('P2024 取连接超时 → 同样翻成"操作繁忙"', async () => {
+  it('P2024 取连接超时 → SYSTEM_UNAVAILABLE（业务没开始，可自动重试一次）', async () => {
     await assert.rejects(
       guardDb(async () => {
         throw prismaError(PRISMA_CODES.POOL_TIMEOUT);
       }, {}),
       (e: unknown) => {
         assert.ok(e instanceof BizException);
-        assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
-        assert.equal(e.bizMessage, '操作繁忙，请稍后重试');
+        assert.equal(e.bizCode, ERR.SYSTEM.UNAVAILABLE);
+        assert.equal(e.bizMessage, '系统繁忙（数据库连接排队），请稍后重试');
+        assert.deepEqual(e.bizDetails, { retryAfterMs: 5_000 });
         return true;
       },
     );
@@ -237,7 +240,7 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
-        assert.equal(e.bizMessage, '操作繁忙，请稍后重试');
+        assert.equal(e.bizMessage, '操作等待超时，请稍后重试');
         return true;
       },
     );
@@ -314,7 +317,7 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
     );
   });
 
-  it('P2010 + 55P03（lock_timeout 到点）→ "操作繁忙"，且不被当成写冲突', async () => {
+  it('P2010 + 55P03（lock_timeout 到点）→ 「行锁被占用」，且不被当成写冲突', async () => {
     await assert.rejects(
       guardDb(async () => {
         throw new Prisma.PrismaClientKnownRequestError(
@@ -326,7 +329,7 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
         // 关键：不是"数据正被其他操作修改"——等锁超时可能一笔写都没发生
-        assert.equal(e.bizMessage, '操作繁忙，请稍后重试');
+        assert.equal(e.bizMessage, '该数据正被其他操作占用，请稍后重试');
         return true;
       },
     );

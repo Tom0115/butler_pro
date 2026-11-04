@@ -35,7 +35,7 @@ export const CategoryNodeSchema = z.object({
 
 export type CategoryNode = z.infer<typeof CategoryNodeSchema>;
 
-// 删除入参：id + 必填的乐观锁版本——「看到即删」，用户点删除的那棵树若已被他人改名/移动就版本不符即拒（PRODUCT_CATEGORY_VERSION_CONFLICT），让他刷新看当下状态再决定，而不是删掉一份已经不是他看到的数据；此前可选等于静默关掉防护（不带版本就不校验），可选只给测试与将来的人工调用留了条无须负责的路；与品牌 BrandIdSchema 口径不同（那边批量端点仍需可缺省），分类删除只有一个入口
+// 删除入参：id + 必填的乐观锁版本——「看到即删」，用户点删除的那棵树若已被他人改名/移动就版本不符即拒（PRODUCT_CATEGORY_VERSION_CONFLICT），让他刷新看当下状态再决定，而不是删掉一份已经不是他看到的数据；此前可选等于静默关掉防护（不带版本就不校验），可选只给测试与将来的人工调用留了条无须负责的路；品牌/单位 BrandIdSchema/UnitIdSchema 2026-11-04 起同口径必填（删除不可逆，统一不给缺省口子），分类删除只有一个入口
 export const CategoryIdSchema = z.object({
   id: idField(),
   version: versionField(),

@@ -13,7 +13,7 @@ import {
   searchKeyword,
   stripInvisible,
 } from '../core/text-field.js';
-import { countField, idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
+import { countField, idField, idListField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
 
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）：搜索走 search_text 多关键词 AND 全命中（5.4）；进货价按角色过滤（铁律 12）；品牌联想/随手建与单位下拉的契约在 master-data/ 域（brand.ts / unit.ts）；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点；无移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate 等字段不存在），进货价为纯人工维护字段。
 
@@ -250,11 +250,15 @@ export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
 // ---------------- 批量操作（商品列表多选 → 移至分类 / 删除 / 启用停用） ----------------
 
 /** 批量操作的选中 id 集合（三个批量端点共用同一上限） */
+// 走 idListField 而不是手拼「id 数组」（2026-11-04 商品域审查 F2）：批量入参是**集合**语义，
+// 重复 id 会让 skipped 与审计把同一行说两遍、也让「单次最多 200 个」的名额被重复项占掉。
+// 品牌/单位早就是 idListField，商品这里漏了 —— 三条批量删除入口的口径不该分叉（api.md「批量入参」）。
 export const ProductBatchIdsSchema = z.object({
-  ids: z
-    .array(idField())
-    .min(1, '请先勾选商品')
-    .max(PRODUCT_BATCH_IDS_MAX, `单次最多 ${PRODUCT_BATCH_IDS_MAX} 个商品`),
+  ids: idListField({
+    max: PRODUCT_BATCH_IDS_MAX,
+    emptyMessage: '请先勾选商品',
+    maxMessage: `单次最多 ${PRODUCT_BATCH_IDS_MAX} 个商品`,
+  }),
 });
 
 export type ProductBatchIdsDto = z.infer<typeof ProductBatchIdsSchema>;
@@ -293,9 +297,17 @@ export const ProductUpdatePriceSchema = z
   .object({
     id: idField(),
     salePrice: moneySchema('售价须为数字').optional(),
-    purchasePrice: moneySchema('进货价须为数字').optional(),
+    // 进货价三态（2026-11-04）：省略 = 不改动、null = 清空回「未设置」、数值 = 首设/改值。与编辑表单的
+    // purchasePriceInput 同口径（坑 163）；此前只有 optional()，于是「8.00 清不掉」——表单里置空就 VLIDATION_FAILED，
+    // 用户只能绕着走。售价不可清空（列 NOT NULL，0.00 才是「赠品价」的正确表达）
+    purchasePrice: moneySchema('进货价须为数字').nullable().optional(),
+    // 期望值（2026-11-04）：只给「只许在我看到的值还成立时才写」的调用方（行内改价的撤销）。省略 = 不校验、后写者胜；
+    // 给了就在锁内比对，不符回 PRODUCT_PRICE_CHANGED 并把当前价放进 details。撤销是「再改一次」而非原子回滚——
+    // 中间若有人改了价，无条件重写会把别人的新价盖掉，而历史链里看不出这是一次「撤销」
+    expectedSalePrice: moneySchema('期望售价须为数字').optional(),
+    expectedPurchasePrice: moneySchema('期望进货价须为数字').nullable().optional(),
   })
-  .refine((v) => v.salePrice != null || v.purchasePrice != null, {
+  .refine((v) => v.salePrice != null || v.purchasePrice !== undefined, {
     message: '请填写新价格',
     path: ['salePrice'],
   });
@@ -324,8 +336,14 @@ export const ProductPriceHistoryRowSchema = z.object({
 
 export type ProductPriceHistoryRowDto = z.infer<typeof ProductPriceHistoryRowSchema>;
 
+/** 价格历史一次返回的上限（服务端也按它截断）：超出的行前端看不到，hasMore 会告诉它「还有更早的没显示」 */
+export const PRODUCT_PRICE_HISTORY_LIMIT = 100;
+
 export const ProductPriceHistoryResultSchema = z.object({
   list: z.array(ProductPriceHistoryRowSchema),
+  // 是否还有更早的记录（服务端多取一行判断，不额外 count）：此前 take 100 无提示，
+  // 调价超过 100 次的商品时间线会被静默截断成「最早一条是第 100 次调价」（2026-11-04）
+  hasMore: z.boolean(),
 });
 
 export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResultSchema>;

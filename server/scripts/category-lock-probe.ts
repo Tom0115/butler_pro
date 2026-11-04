@@ -123,7 +123,13 @@ async function main() {
     }
     const biz = mapped as { bizCode?: string; bizMessage?: string; status?: number } | null;
     check('guardDb 翻成业务码 DATA_CONFLICT', biz?.bizCode === ERR.SYSTEM.DATA_CONFLICT, String(biz?.bizCode));
-    check('文案是「操作繁忙」而非 500/写冲突', biz?.bizMessage === '操作繁忙，请稍后重试', String(biz?.bizMessage));
+    // 2026-11-04：等锁超时不再与「事务活太久」「连接池排队」共用一句「操作繁忙」——
+    // 三类的用户动作不同（等锁=稍后重试、事务超时=拆小操作、池排队=系统繁忙），文案分开才不误导排查
+    check(
+      '文案区分「行锁被占用」而非笼统的操作繁忙',
+      biz?.bizMessage === '该数据正被其他操作占用，请稍后重试',
+      String(biz?.bizMessage),
+    );
 
     // 5. 占锁方释放后锁立刻可用（失败路径没有泄漏锁）
     check('占锁方正常退出', (await holder) === 'held');
@@ -135,7 +141,7 @@ async function main() {
     const rows = await b.$queryRaw<{ lock_timeout: string }[]>`SHOW lock_timeout`;
     check('连接级 lock_timeout 未被污染（仍为 0）', rows[0]?.lock_timeout === '0', rows[0]?.lock_timeout);
 
-    console.log('probe:category-lock PASS — 等锁 5s 让路、映射为「操作繁忙」、失败不泄漏锁');
+    console.log('probe:category-lock PASS — 等锁 5s 让路、映射为「行锁被占用」、失败不泄漏锁');
   } finally {
     await a.$disconnect();
     await b.$disconnect();

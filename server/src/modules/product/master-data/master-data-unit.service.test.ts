@@ -445,14 +445,14 @@ describe('delete', () => {
     assert.deepEqual(logs[0]?.detail, { name: '件', status: 'enabled' });
   });
 
-  it('不带 version（旧调用方）：where 退化为仅 id', async () => {
+  it('version=0 也必须进 CAS 条件（0 是合法版本号，不能走真值判断）', async () => {
     const captured: Parameters<typeof stubService>[0]['captured'] = {};
     const { service } = stubService({
       captured,
       findResults: [{ name: '件', status: 'enabled', version: 0 }],
     });
-    await service.delete({ id: 7 }, operator, IP);
-    assert.deepEqual(captured.deleteWhere, { id: 7n });
+    await service.delete({ id: 7, version: 0 }, operator, IP);
+    assert.deepEqual(captured.deleteWhere, { id: 7n, version: 0 });
   });
 
   it('count=0 且行仍在 → UNIT_VERSION_CONFLICT（读与删之间被别人改过）', async () => {

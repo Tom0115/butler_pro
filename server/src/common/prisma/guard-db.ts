@@ -2,7 +2,7 @@ import type { ErrorCode } from '@butler/api-contracts';
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { logger } from '../logger';
-import { isConcurrencyConflict, isLockTimeout, isPrismaKnownError, isTransientTimeout, isUniqueViolation, PRISMA_CODES } from './prisma-codes.js';
+import { isConcurrencyConflict, isLockTimeout, isPoolConnectTimeout, isPrismaKnownError, isTransientTimeout, isUniqueViolation, PRISMA_CODES } from './prisma-codes.js';
 
 export interface DbGuardMap {
   // 唯一索引冲突（P2002）→ 映射为业务错误
@@ -61,7 +61,7 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
       logger.warn(`${tag}并发写冲突: ${e instanceof Error ? e.message : String(e)}`);
       throw new BizException(mapping.code, mapping.message);
     }
-    // 排队等太久：锁等待超时 55P03 / 交互事务超时 P2028 / 取连接超时 P2024——此前直落全局过滤器 → 500「系统繁忙」+ requestId，用户不知道能重试、日志里也看不出是排队而不是库挂了；分类结构锁的等锁时间计入事务 timeout，所以这是分类写排队时的唯一出口；不读 on.writeConflict——调用方给的通常是领域文案（如「分类结构已变化」），拿它翻译「排队超时」会把原因说错，这里统一给「操作繁忙」
+    // 排队等太久：锁等待超时 55P03 / 交互事务超时 P2028 / 取连接超时 P2024——此前直落全局过滤器 → 500「系统繁忙」+ requestId，用户不知道能重试、日志里也看不出是排队而不是库挂了；分类结构锁的等锁时间计入事务 timeout，所以这是分类写排队时的唯一出口；不读 on.writeConflict——调用方给的通常是领域文案（如「分类结构已变化」），拿它翻译「排队超时」会把原因说错，这里按三类分别给文案
     if (isTransientTimeout(e)) {
       const code = isLockTimeout(e)
         ? '等锁超时（lock_timeout）'
@@ -69,7 +69,19 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
           ? '事务超时（timeout 含排队等锁时间）'
           : '连接池取连接超时';
       logger.warn(`${tag}${code}: ${e instanceof Error ? e.message : String(e)}`);
-      throw new BizException(ERR.SYSTEM.DATA_CONFLICT, '操作繁忙，请稍后重试');
+      // 三类的用户文案分开（2026-11-04）：以前一律「操作繁忙，请稍后重试」，用户与排障都分不清是
+      // 「那把锁没等到」「事务活太久」还是「连数据库都没取到」。错误码保持稳定，只有取连接那类换成
+      // SYSTEM_UNAVAILABLE——业务一行都没跑，前端可自动重试一次（坑 161 的分档）；另两类业务可能已经开始，
+      // 仍然是 SYSTEM_DATA_CONFLICT「稍后重试」，绝不自动重试
+      if (isPoolConnectTimeout(e)) {
+        throw new BizException(ERR.SYSTEM.UNAVAILABLE, '系统繁忙（数据库连接排队），请稍后重试', {
+          retryAfterMs: 5_000,
+        });
+      }
+      throw new BizException(
+        ERR.SYSTEM.DATA_CONFLICT,
+        isLockTimeout(e) ? '该数据正被其他操作占用，请稍后重试' : '操作等待超时，请稍后重试',
+      );
     }
     throw e;
   }

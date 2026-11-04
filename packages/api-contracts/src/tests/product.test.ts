@@ -9,6 +9,8 @@ import {
   AUTO_CODE_RESERVED_PATTERN,
   CODE_NEEDS_CHAR_MESSAGE,
   CODE_SPACE_MESSAGE,
+  PRODUCT_BATCH_IDS_MAX,
+  ProductBatchIdsSchema,
   normalizeCodeInput,
   ProductCreateSchema,
   ProductUpdatePriceSchema,
@@ -240,4 +242,16 @@ test('改价：number 类型拒绝；两价都缺报「请填写新价格」', (
   assert.ok(!parse({ id: 1, salePrice: 5 }).success);
   const r = parse({ id: 1 });
   assert.ok(!r.success && r.error.issues.some((i) => i.message === '请填写新价格'));
+});
+
+// 批量入参是**集合**语义（2026-11-04 商品域审查 F2）：重复 id 不去重会让 skipped 与审计把同一行
+// 说两遍，也会让「单次最多 200 个」的名额被重复项占掉 → 契约末尾按集合去重（idListField）
+test('批量 ids：重复 id 按集合去重（保持首次出现顺序）', () => {
+  const r = ProductBatchIdsSchema.parse({ ids: [3, 1, 3, 1, 2] });
+  assert.deepEqual(r.ids, [3, 1, 2]);
+  // 去重发生在上限判定之后：200 个不同 id 仍合法，去重不得让「>200」被静默放过
+  const many = Array.from({ length: PRODUCT_BATCH_IDS_MAX }, (_, i) => i + 1);
+  assert.equal(ProductBatchIdsSchema.parse({ ids: many }).ids.length, PRODUCT_BATCH_IDS_MAX);
+  assert.equal(ProductBatchIdsSchema.safeParse({ ids: [...many, PRODUCT_BATCH_IDS_MAX + 1] }).success, false);
+  assert.equal(ProductBatchIdsSchema.safeParse({ ids: [] }).success, false);
 });

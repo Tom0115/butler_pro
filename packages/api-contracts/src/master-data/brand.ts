@@ -4,7 +4,6 @@ import { nullableTextAreaField, requiredTextField, searchKeyword } from '../core
 import {
   idField,
   idListField,
-  optionalVersionField,
   versionField,
   countField,
 } from '../core/number-field.js';
@@ -76,8 +75,9 @@ export type BrandListRow = z.infer<typeof BrandListRowSchema>;
 
 export const BrandIdSchema = z.object({
   id: idField(),
-  // 乐观锁（P3）：带上时「看到即删」，版本不符拒 BRAND_VERSION_CONFLICT；不带则退化为无条件删除（幂等），兼容非 UI 调用方
-  version: optionalVersionField(),
+  // 乐观锁（P3）：必填——「看到即删」。删除不可逆，不带版本等于静默关掉防护（坑 138）；
+  // 版本不符拒 BRAND_VERSION_CONFLICT，让用户刷新看当下状态再决定。品牌「不存在即 success」的幂等是历史例外，与版本口径无关
+  version: versionField(),
 });
 export type BrandIdDto = z.infer<typeof BrandIdSchema>;
 

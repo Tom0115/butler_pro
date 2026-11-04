@@ -23,11 +23,15 @@ import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.j
 import { nextOrderNo } from '../../../common/utils/order-no.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { instantDayWindow } from '../../../common/utils/date-window.js';
+import { PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
 import { sub, qtyText } from '../../../common/utils/money.js';
+import {
+  applyStatementBudget,
+  businessTxOptions,
+} from '../../../common/db/statement-budget.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import type { StocktakeListQuery } from '@butler/api-contracts';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
 // 库存盘点（REQUIREMENTS 3.3 / 5.3 / A2）：生成（draft）时快照账面数 → 录入实盘（可多次保存）→ 确认时重读最新账面重算差异（A2「期间有变动按最新账面」）→ 逐商品调库存（stocktake 流水，走 B1）；只记数量差异，不记盈亏金额（不做成本体系）；draft 可作废，confirmed 不可逆（反向走新盘点）。
 
@@ -166,12 +170,15 @@ export class StocktakeService {
             select: { id: true },
           });
           return created.id;
-        }),
+        }, businessTxOptions()),
       {
         unique: {
           code: ERR.ORDER.DRAFT_EXISTS,
           message: '已有录入中的盘点单（并发创建被拦截），请刷新后确认或作废后再新建',
         },
+        // 选完范围（findMany 出快照行）到写明细之间商品被删：FK RESTRICT 兜住，不映射就是 500（2026-11-04 审查 F4）
+        fk: PRODUCT_DELETED_ON_WRITE,
+        context: 'stocktakeCreate',
       },
     );
     await this.opLog.log({

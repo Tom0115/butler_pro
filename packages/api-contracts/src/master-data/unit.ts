@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { requiredTextField, searchKeyword } from '../core/text-field.js';
-import { countField, idField, idListField, optionalVersionField, versionField } from '../core/number-field.js';
+import { countField, idField, idListField, versionField } from '../core/number-field.js';
 import {
   ArchiveBatchDeleteResultSchema,
   ArchiveUsageQuerySchema,
@@ -45,8 +45,9 @@ export type UnitDto = z.infer<typeof UnitDtoSchema>;
 
 export const UnitIdSchema = z.object({
   id: idField(),
-  // 乐观锁：带上时「看到即删」，版本不符拒 PRODUCT_UNIT_VERSION_CONFLICT；不带则退化为无条件删除（兼容非 UI 调用方）；删除仍非幂等——不存在报 UNIT_NOT_FOUND，品牌幂等是历史例外而非全仓口径（api.md「档案域写语义」）
-  version: optionalVersionField(),
+  // 乐观锁：必填——「看到即删」，版本不符拒 PRODUCT_UNIT_VERSION_CONFLICT（与 CategoryIdSchema/BrandIdSchema 同口径，
+  // 2026-11-04 起不再允许缺省：可选就是静默关掉防护，坑 138）；删除仍非幂等——不存在报 UNIT_NOT_FOUND
+  version: versionField(),
 });
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 

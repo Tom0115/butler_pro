@@ -34,8 +34,9 @@ describe('applyStatementBudget', () => {
     assert.equal(seen.length, 1);
     assert.match(seen[0], /set_config\('statement_timeout'/);
     assert.match(seen[0], /true/); // 第三个参数 = SET LOCAL 语义，事务结束自动还原，不污染池里的连接
-    // 时间在走：剩余预算是 7999~8000 之间的某个整数，断言区间而不是精确值
-    assert.ok(ms !== null && ms > 7_900 && ms <= 8_000, `下推的毫秒数必须就是剩余预算，实际 ${ms}`);
+    // 时间在走：剩余预算是 8000 减去本次调用前的调度耗时。下界只防"根本不是剩余预算"，
+    // 别逼近 8000——全量并行跑时事件循环可能被堵几十毫秒，卡太紧会变成随负载红的假失败
+    assert.ok(ms !== null && ms > 7_000 && ms <= 8_000, `下推的毫秒数必须就是剩余预算，实际 ${ms}`);
     assert.ok(seen[0].includes(String(ms)), 'SQL 里的值必须就是返回的那个数');
   });
 

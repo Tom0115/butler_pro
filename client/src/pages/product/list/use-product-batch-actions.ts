@@ -5,10 +5,10 @@ import {
   PRODUCT_STATUS,
   PRODUCT_STATUS_NAMES,
   type ProductBatchCategoryDto,
-  type ProductBatchIdsDto,
   type ProductBatchStatusDto,
 } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
+import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 
 /** 批量操作菜单项的 key（改价是单品行内操作，不在批量菜单） */
@@ -105,9 +105,13 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
   });
 
   // ---- 删除：确认后提交；有流水/库存的商品由服务端按 D2 跳过并回报 ----
+  // 幂等键按「同一批 id」分 scope（2026-11-04 F6）：批量删除一次可能删几十行且不可逆，
+  // 超时重试必须回放首次结果；换了一批商品就是新的提交意图（内容不同，不能复用旧键）
   const { mutate: batchDeleteMutate } = useMutation({
-    mutationFn: (input: ProductBatchIdsDto) => productApi.productBatchDelete(input),
-    onSuccess: (r) => {
+    mutationFn: ({ ids, intent }: { ids: number[]; intent: SubmitIntent }) =>
+      productApi.productBatchDelete({ ids }, { idempotencyKey: intent.key }),
+    onSuccess: (r, { intent }) => {
+      intent.done();
       if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个商品`);
       if (r.skipped.length) {
         const names = r.skipped
@@ -115,19 +119,25 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
           .map((s) => s.name)
           .join('、');
         const more = r.skipped.length > 3 ? ` 等 ${r.skipped.length} 个商品` : '';
-        toastWarning(`${names}${more}有出入库流水或库存，未删除；可改为停用`);
+        // 跳过原因以服务端为准（F3 起会出现「不存在或已被删除」这类与流水/库存无关的原因），
+        // 前端别再写死一种文案把并发双删说成「有流水」
+        const reasons = [...new Set(r.skipped.map((s) => s.reason))].join('；');
+        toastWarning(`${names}${more}未删除：${reasons}`);
       }
       afterBatch();
     },
   });
 
   function confirmBatchDelete(ids: number[]) {
+    // scope 里带排序后的 id 集合：同一批重试复用同一个键，勾选变了自然换键
+    const scope = `product-batch-delete:${[...ids].sort((a, b) => a - b).join(',')}`;
+    const intent = newSubmitIntent(scope);
     dialog.warning({
       title: '批量删除商品',
       content: `确定删除已选的 ${ids.length} 个商品？有出入库流水或库存的商品会被跳过。`,
       positiveText: '删除',
       negativeText: '取消',
-      onPositiveClick: () => batchDeleteMutate({ ids }),
+      onPositiveClick: () => batchDeleteMutate({ ids, intent }),
     });
   }
 

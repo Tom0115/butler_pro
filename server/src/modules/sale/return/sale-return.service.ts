@@ -16,7 +16,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
-import { assertProductsExist } from '../../../common/utils/product-assert.js';
+import { assertProductsExist, PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import { nextOrderNo } from '../../../common/utils/order-no.js';
 import { add, lineAmount, taxOf, neg, dec, moneyText, qtyText } from '../../../common/utils/money.js';
@@ -25,7 +25,7 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 
 // 销售退货（REQUIREMENTS 3.2 / 5.2 / C5；灵活退货模型，列表对齐销售）：退货单是完全独立单据——原单关联纯辅助（带数快捷方式），原售/已退余量不再是硬拦截，首提超退返回 RETURN_QTY_EXCEEDED 业务码，前端确认后带 confirmOverReturn 重提放行，操作日志留痕「超额退货」（库存 = Σ流水 与 退款 = Σ行金额 两条守恒律都不依赖原单，原单行 FOR UPDATE 锁随硬拦一并取消，B7）；无单退货不限管理员（sale.pos 即开），原单已作废仍硬拦（挂作废单无业务语义）；明细支持自定义行（productId 空 + 手打名称）——只退钱、不产生库存流水，作废/编辑冲正时跳过库存出入；编辑（铁律 10）未作废随时可改，单事务冲正重出——原标准行 reverse 扣回 → 重建明细（快照/searchText 重新定格）→ 新标准行 sale_return 回增，printed 复位，乐观锁 = version CAS（B3），超退提示的已退剔除本单自身旧明细；单事务建单/编辑 + 逐品回库存（商品 id 序防死锁），原销售单不改状态，「本单已退 X 件」由本表按商品聚合（自定义行不计件）；退款在系统外完成，系统只记金额（结算方式取 settlement，赊账计客户往来余额）。
 
@@ -176,7 +176,11 @@ export class SaleReturnService {
     // 单号走计数器原子取号：必须在事务外——计数器行锁会持有到事务提交，放进事务内会让同一天的开单串行化；代价是业务回滚时该号作废（允许跳号）
     const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
 
-    const { createdId, settlement } = await this.prisma.$transaction(async (tx) => {
+    // guardDb 包整段事务（2026-11-04 审查 F4）：预检（assertProductsExist）到写明细之间商品可能被删，
+    // 那时 FK RESTRICT 抛 P2003，不映射就是一发 500「系统繁忙」；文案单源在 PRODUCT_DELETED_ON_WRITE
+    const { createdId, settlement } = await guardDb(
+      () =>
+        this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
           // 结算方式：关联原单继承原单结算（赊账退货冲减客户往来余额）；无关联默认现结，散客钳制现结（无主之债不设）
           let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
@@ -255,7 +259,9 @@ export class SaleReturnService {
             });
           }
           return { createdId: created.id, settlement };
-        });
+        }, businessTxOptions()),
+      { fk: PRODUCT_DELETED_ON_WRITE, context: 'saleReturnCreate' },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,

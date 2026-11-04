@@ -12,6 +12,7 @@
     "probe:tz": "node --import tsx scripts/time-boundary-probe.ts",
     "probe:lock": "node --import tsx scripts/optimistic-lock-probe.ts",
     "probe:category-lock": "node --import tsx scripts/category-lock-probe.ts",
+    "probe:price-lock": "node --import tsx scripts/price-lock-probe.ts",
     "probe:time": "node --import tsx scripts/timestamp-order-probe.ts",
     "probe:orderno": "node --import tsx scripts/order-no-probe.ts",
     "probe:ratelimit": "node --import tsx scripts/rate-limit-probe.ts",

@@ -21,7 +21,7 @@ import { nextOrderNo } from '../../../common/utils/order-no.js';
 import { lineAmount, taxOf, moneyText } from '../../../common/utils/money.js';
 import { parseDate } from '../../../common/utils/date.js';
 import { assertNoDuplicateProductIds } from '../../../common/utils/order-items.js';
-import { assertProductsExist } from '../../../common/utils/product-assert.js';
+import { assertProductsExist, PRODUCT_DELETED_ON_WRITE } from '../../../common/utils/product-assert.js';
 import { buildItemSearchText, splitAliasText } from '../../../common/utils/search-text.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
@@ -30,7 +30,7 @@ import { saleHeadDto } from './sale-dto.js';
 import { saleItemCreateData, computeSaleTotals } from '../rules/sale-items.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 
 // 销售模块（REQUIREMENTS 3.2 / 5.2 / 规则 C 组）——写路径：开单即出库（C1）——提交 = 单事务 锁单出号 → 逐商品（id 序）changeStock 扣库存（sale_out；库存允许为负不拦截，见 C2），状态机仅 已出库/已作废 两态；结算分现结/赊账（settlement），销售只记应收金额，赊账进客户往来余额（见 fund）；编辑 completed 自动冲正重出（reverse 回加库存 → 按新明细立即重出）；作废整单回滚库存（operation_logs 留痕，铁律 10）；查询侧（列表/详情/选项/最近价/开票清单）在 SaleQueryService。
 
@@ -63,30 +63,36 @@ export class SaleService {
     // 单号：计数器原子取号，**必须在事务外取**——计数器行锁会持有到事务提交，放进事务内会让同一天的开单全部串行化（实测 20 并发：事务内 851ms vs 事务外 44ms）；代价是业务回滚时该号作废（允许跳号）。
     const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
-      const created = await tx.salesOrder.create({
-        data: {
-          orderNo,
-          customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
-          status: 'completed',
-          // 结算方式（2026-10-13 资金往来回归）：散客服务端钳制现结——无主之债不设
-          settlement: dto.customerId == null ? 'cash' : dto.settlement,
-          totalAmount,
-          taxTotal,
-          discountAmount: discount,
-          saleDate: parseDate(dto.saleDate),
-          // 不显式传 completedAt：让 DB 默认 now()（= transaction_timestamp()）与 created_at 取同一事务时刻，两列逐字节相等；传 JS new Date() 会早于 INSERT，产生「完成早于创建」的毫秒倒挂。
-          remark: dto.remark,
-          creatorId: BigInt(operator.sub),
-          items: {
-            create: lines.map(saleItemCreateData),
-          },
-        },
-      });
-      await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
-      return created;
-    });
+    // guardDb 包整段事务（2026-11-04 审查 F4）：预检（assertProductsExist）到写明细之间商品可能被删，
+    // 那时 FK RESTRICT 抛 P2003，不映射就是一发 500「系统繁忙」；文案单源在 PRODUCT_DELETED_ON_WRITE
+    const created = await guardDb(
+      () =>
+        this.prisma.$transaction(async (tx) => {
+          await applyStatementBudget(tx);
+          const created = await tx.salesOrder.create({
+            data: {
+              orderNo,
+              customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+              status: 'completed',
+              // 结算方式（2026-10-13 资金往来回归）：散客服务端钳制现结——无主之债不设
+              settlement: dto.customerId == null ? 'cash' : dto.settlement,
+              totalAmount,
+              taxTotal,
+              discountAmount: discount,
+              saleDate: parseDate(dto.saleDate),
+              // 不显式传 completedAt：让 DB 默认 now()（= transaction_timestamp()）与 created_at 取同一事务时刻，两列逐字节相等；传 JS new Date() 会早于 INSERT，产生「完成早于创建」的毫秒倒挂。
+              remark: dto.remark,
+              creatorId: BigInt(operator.sub),
+              items: {
+                create: lines.map(saleItemCreateData),
+              },
+            },
+          });
+          await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
+          return created;
+        }, businessTxOptions()),
+      { fk: PRODUCT_DELETED_ON_WRITE, context: 'salesCreate' },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,

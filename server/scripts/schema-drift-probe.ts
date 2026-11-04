@@ -194,6 +194,49 @@ async function main(): Promise<void> {
       if (!s.usage) errors.push(`序列 ${s.sequencename}：butler_app 缺 USAGE（INSERT 取不到 nextval 会 500）`);
     }
 
+    // 6) 商品外键的删除策略（2026-11-04 商品域审查 F5）：引用 products 的外键**除价格史外必须 RESTRICT**。
+    // 删除策略不在 Prisma schema 的可读处（默认行为靠"没写 onDelete"表达），迁移里写错一个
+    // SET NULL 就能让「删商品 → 单据行静默退化成自定义行 / 赊账脱离聚合」（坑 87 客户外键同型事故）。
+    // 期望值写死在此：多一张引用表也必须先来登记，等于强制一次人工决策
+    const PRODUCT_FK_POLICY: Record<string, 'r' | 'c'> = {
+      inventories: 'r',
+      inventory_records: 'r',
+      stocktaking_items: 'r',
+      purchase_items: 'r',
+      sales_order_items: 'r',
+      sale_return_items: 'r',
+      // 价格史随商品级联删除：D2 的追溯兜底在 operation_logs（REQUIREMENTS 第 5 节）
+      product_price_history: 'c',
+    };
+    const { rows: fkRows } = await pool.query<{ table_name: string; conname: string; confdeltype: string }>(`
+      select t.relname as table_name, c.conname, c.confdeltype
+      from pg_constraint c
+      join pg_class t on t.oid = c.conrelid
+      join pg_class r on r.oid = c.confrelid
+      join pg_namespace n on n.oid = t.relnamespace
+      where c.contype = 'f' and n.nspname = 'public' and r.relname = 'products'
+    `);
+    const POLICY_NAMES: Record<string, string> = { r: 'RESTRICT', c: 'CASCADE', n: 'SET NULL', d: 'SET DEFAULT', a: 'NO ACTION' };
+    const fkSeen = new Set<string>();
+    for (const fk of fkRows) {
+      fkSeen.add(fk.table_name);
+      const want = PRODUCT_FK_POLICY[fk.table_name];
+      if (want === undefined) {
+        errors.push(
+          `外键 ${fk.conname}（${fk.table_name} → products）：新增的引用表未登记删除策略，请在本探针 PRODUCT_FK_POLICY 里显式决策（RESTRICT/CASCADE）`,
+        );
+      } else if (fk.confdeltype !== want) {
+        errors.push(
+          `外键 ${fk.conname}（${fk.table_name} → products）：ON DELETE 是 ${POLICY_NAMES[fk.confdeltype] ?? fk.confdeltype}，应为 ${POLICY_NAMES[want]}（写错策略 = 删除时静默改动单据数据）`,
+        );
+      }
+    }
+    for (const table of Object.keys(PRODUCT_FK_POLICY)) {
+      if (!fkSeen.has(table)) {
+        errors.push(`外键：${table}.product_id → products 不存在（FK 被删掉了？删除保护会退化成应用层 check-then-act）`);
+      }
+    }
+
     if (errors.length) {
       console.error(`probe:schema FAIL — 发现 ${errors.length} 处不一致：`);
       for (const e of errors) console.error('  - ' + e);
@@ -202,7 +245,7 @@ async function main(): Promise<void> {
 
     console.log(
       `probe:schema PASS — 手写对象与登记册一致：index=${counts.index} check=${counts.check} extension=${counts.extension} role=${counts.role} append_only=${counts.append_only}；` +
-        `${tableRows.length} 张表 ACL 正常、${seqRows.length} 个序列 USAGE 正常`,
+        `${tableRows.length} 张表 ACL 正常、${seqRows.length} 个序列 USAGE 正常、${fkRows.length} 条商品外键策略正确`,
     );
   } finally {
     await pool.end();

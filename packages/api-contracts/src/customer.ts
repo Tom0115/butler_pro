@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
 import { signedMoneyDtoSchema } from './core/money.js';
 import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from './core/text-field.js';
-import { countField, idField } from './core/number-field.js';
+import { countField, idField, idListField } from './core/number-field.js';
 
 // 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）；列表行带欠款余额（赊账应收 − 退货 − 收款 − 收款优惠 + 期初欠款，全流水推导零存储，见 fund.ts）+「有欠款」筛选。
 
@@ -55,15 +55,17 @@ export const CustomerListQuerySchema = PageQuerySchema.extend({
 export type CustomerListQuery = z.infer<typeof CustomerListQuerySchema>;
 
 /** 客户批量删除的选中 id 集合（上限同商品批量操作） */
+// 用 idListField 而非手拼 id 数组（2026-11-04 商品域审查 F2 的同源修正）：批量入参是集合语义，
+// 重复 id 会让 skipped 与审计把同一行说两遍，也会占掉「单次最多 200 个」的名额
 export const CustomerBatchIdsSchema = z.object({
-  ids: z.array(idField()).min(1, '请先勾选客户').max(200, '单次最多 200 个客户'),
+  ids: idListField({ max: 200, emptyMessage: '请先勾选客户', maxMessage: '单次最多 200 个客户' }),
 });
 
 export type CustomerBatchIdsDto = z.infer<typeof CustomerBatchIdsSchema>;
 
 /** 客户批量启停（列表多选 → 启用/停用，商品批量启停同口径；停用=退出开单候选，历史单据不受影响） */
 export const CustomerBatchStatusSchema = z.object({
-  ids: z.array(idField()).min(1, '请先勾选客户').max(200, '单次最多 200 个客户'),
+  ids: idListField({ max: 200, emptyMessage: '请先勾选客户', maxMessage: '单次最多 200 个客户' }),
   status: customerStatusSchema,
 });
 

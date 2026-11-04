@@ -19,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/stock/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { assertProductsExist } from '../../common/utils/product-assert.js';
+import { assertProductsExist, PRODUCT_DELETED_ON_WRITE } from '../../common/utils/product-assert.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, moneyText, neg, qtyText } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
@@ -27,7 +27,7 @@ import { dateColumnWindow } from '../../common/utils/date-window.js';
 import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { applyStatementBudget } from '../../common/db/statement-budget.js';
+import { applyStatementBudget, businessTxOptions } from '../../common/db/statement-budget.js';
 
 // 采购进货（3.4 / 5.8）：开单即入库（销售「开单即出库」的镜像，B1 单事务：锁行→改库存→写流水→写单据），两态 completed/cancelled，无草稿无在途；结算在系统外，只记「进了什么货、成本多少」，无应付/账期；供应商不建档，supplier_name 自由文本快照；进货价纯事实台账，不回写商品档案；编辑（铁律 10）未作废随时可改，单事务冲正重出（原明细 reverse 扣回 → 重建明细 → 重新入库）带乐观锁 B3；作废整单 reverse；单号 CG + 唯一索引兜并发重试（≤3 次，B2）。
 
@@ -156,7 +156,11 @@ export class PurchaseService {
     // 单号走计数器原子取号：必须在事务外——计数器行锁持有到事务提交，放进事务内会让同一天的开单串行化；代价是业务回滚时该号作废（允许跳号）
     const orderNo = await nextOrderNo(this.prisma, 'purchase_orders');
 
-    const { createdId } = await this.prisma.$transaction(async (tx) => {
+    // guardDb 包整段事务（2026-11-04 审查 F4）：预检（assertProductsExist）到写明细之间商品可能被删，
+    // 那时 FK RESTRICT 抛 P2003，不映射就是一发 500「系统繁忙」；文案单源在 PRODUCT_DELETED_ON_WRITE
+    const { createdId } = await guardDb(
+      () =>
+        this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
       const created = await tx.purchaseOrder.create({
         data: {
@@ -196,7 +200,9 @@ export class PurchaseService {
             });
           }
           return { createdId: created.id };
-        });
+        }, businessTxOptions()),
+      { fk: PRODUCT_DELETED_ON_WRITE, context: 'purchaseCreate' },
+    );
     await this.opLog.log({
       userId: BigInt(operator.sub),
       username: operator.username,

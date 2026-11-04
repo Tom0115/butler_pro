@@ -51,8 +51,8 @@ test('UnitUpdateSchema：status 可选，负 version 拒绝', () => {
   assert.equal(UnitUpdateSchema.safeParse({ id: 1, name: '件', version: -1 }).success, false);
 });
 
-test('UnitIdSchema：version 可选（不带 = 无条件删除），带了不得为负', () => {
-  assert.equal(UnitIdSchema.safeParse({ id: 1 }).success, true);
+test('UnitIdSchema：version 必填（删除不可逆，缺省 = 静默关掉乐观锁），带了不得为负', () => {
+  assert.equal(UnitIdSchema.safeParse({ id: 1 }).success, false);
   assert.equal(UnitIdSchema.safeParse({ id: 1, version: 0 }).success, true);
   assert.equal(UnitIdSchema.safeParse({ id: 1, version: -1 }).success, false);
 });

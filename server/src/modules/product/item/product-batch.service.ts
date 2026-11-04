@@ -7,13 +7,15 @@ import type {
   ProductBatchStatusDto,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 import { findReferencedProductIds } from './product-reference.js';
+import { productDeleteLine, type ProductDeleteLineRow } from './product-audit.js';
 
 // 商品批量操作（移至分类/启停/删除）：共用 ProductBatchIdsSchema 的 id 上限，只写 products 表不碰库存；删除与单个同口径（D2：有流水/有库存/被单据明细引用则跳过并回报原因，其余一个事务删完，批间并发由 FK 兜成 409）；不存在的 id 回报「不存在或已被删除」；每次写一条 operation_logs（detail 带实际删除/跳过集合）；改价不走批量。
 @Injectable()
@@ -156,24 +158,44 @@ export class ProductBatchService {
       }
     }
 
-    // 真删了几行以 deleteMany 的 count 为准（同档案域批量删除口径）：事务内 findMany 只是「删除前还活着」，并发下另一路先提交时本路删 0 行；candidates 是本次尝试删除的集合（并发时多于 count），名字必须进日志——商品行删掉后就再也查不到了
+    // 真删了几行以 deleteMany 的 count 为准（同档案域批量删除口径）。但「事务内普通读 + 再删」在并发下还有第三个形态
+    // （2026-11-04 审查 F2）：另一路正在删同一批行时，普通读看得见它还没提交的活行，随后的 deleteMany 去等它的锁、
+    // 它提交、本路删 0 行 —— vanished 与 count 都不解释这些 id，于是 deleted + skipped 小于入参，前端只能报「删除成功」。
+    // 改成事务内锁读（FOR UPDATE）：对方先提交的行拿不到锁，直接落进 vanished；拿到锁的行在手里，deleteMany 必定全中，
+    // 于是 count === 锁到的行数（可证），deleted + skipped 恒等于入参（api.md「商品删除语义」的承诺）。
     let deleted = 0;
-    let candidates: Array<{ id: number; name: string }> = [];
+    let candidates: Array<ReturnType<typeof productDeleteLine>> = [];
     if (deletable.length) {
       const outcome = await guardDb(
         () =>
+          // 事务 options 跟请求预算走（2026-11-04 商品域审查 F1）：默认 5s 等锁就抛 P2028 翻成「操作繁忙」，
+          // 而同模块的 update/updatePrice 是 min(剩余预算,30s)+1s —— 同一份时钟不能一域两制（坑 169）
           this.prisma.$transaction(async (tx) => {
             await applyStatementBudget(tx);
-            const alive = await tx.product.findMany({
-              where: { id: { in: deletable } },
-              select: { id: true },
-            });
-            const targets = alive.map((p) => p.id);
-            if (!targets.length) return { count: 0, ids: [] as bigint[] };
+            // 锁序固定按 id 升序（与 lockStockRows 同口径：同类资源锁序全仓一致，坑 123）；
+            // 一次往返同时拿到审计要的列，免得锁住之后还要为写日志再读一遍
+            const idList = Prisma.join(
+              [...deletable]
+                .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+                .map((id) => Prisma.sql`${id}::bigint`),
+            );
+            const locked = await tx.$queryRaw<ProductDeleteLineRow[]>`
+              SELECT id, code, name, spec,
+                     unit_id AS "unitId",
+                     sale_price::text AS "salePrice",
+                     purchase_price::text AS "purchasePrice"
+              FROM products WHERE id IN (${idList}) ORDER BY id FOR UPDATE
+            `;
+            const targets = locked.map((p) => p.id);
+            // 「预检时还在、进事务时已没了」= 并发另一路先删掉了：必须进 skipped 并回报，
+            // 否则响应里 deleted + skipped 小于入参数量，用户与前端都无法解释「少的那一个去哪了」
+            const aliveSet = new Set(targets.map((id) => id.toString()));
+            const vanished = deletable.filter((id) => !aliveSet.has(id.toString()));
+            if (!targets.length) return { count: 0, rows: [] as ProductDeleteLineRow[], vanished };
             await this.inventory.purgeZeroStock(tx, targets);
             const result = await tx.product.deleteMany({ where: { id: { in: targets } } });
-            return { count: result.count, ids: targets };
-          }),
+            return { count: result.count, rows: locked, vanished };
+          }, businessTxOptions()),
         {
           // 预检与删除之间的并发新增引用（B7：引用性交给 DB）。并发写出的库存行也会撞
           // inventories FK，所以文案不写死「被单据引用」（2026-11-04 商品域审查 F5）
@@ -181,13 +203,19 @@ export class ProductBatchService {
             code: ERR.PRODUCT.IN_USE,
             message: '部分商品在删除瞬间被新的库存或单据挂上，本次未删除任何商品，请刷新后重试；长期不用可改为停用',
           },
+          context: 'productBatchDelete',
         },
       );
       deleted = outcome.count;
-      candidates = outcome.ids.map((id) => ({
-        id: Number(id),
-        name: nameById.get(String(id)) ?? `#${id}`,
-      }));
+      // 快照与单删同源（productDeleteLine）：批量的行数上限 200，只留辨认与金额，体量守在日志预算内
+      candidates = outcome.rows.map((row) => productDeleteLine(row));
+      for (const id of outcome.vanished) {
+        skipped.push({
+          id: Number(id),
+          name: nameById.get(String(id)) ?? `#${id}`,
+          reason: '不存在或已被删除',
+        });
+      }
     }
 
     await this.opLog.log({
@@ -196,7 +224,8 @@ export class ProductBatchService {
       module: LOG_MODULES.PRODUCT,
       action: LOG_ACTIONS.PRODUCT_BATCH_DELETE,
       targetDesc: `商品批量删除（${deleted} 个，跳过 ${skipped.length} 个）`,
-      detail: { deleted, candidates, skipped },
+      // attempted 是入参条数：deleted + skipped 必须能对上它，事后核对日志时不必再回推入参
+      detail: { attempted: dto.ids.length, deleted, candidates, skipped },
       ip,
     });
     return { deleted, skipped };

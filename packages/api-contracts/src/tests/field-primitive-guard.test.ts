@@ -75,6 +75,19 @@ test('禁止非 core 散写 z.array(z.number().int())（改用 idListField）', 
   );
 });
 
+test('禁止非 core 手拼 z.array(idField())（同样改用 idListField）', () => {
+  // 2026-11-04 商品域审查 F2：上一条只认 z.array(z.number().int()) 的字面形态，
+  // 而 hand-rolled `z.array(idField()).max(max)` 一样能过 lint/typecheck、id 原语也用了，
+  // 唯一丢掉的是 idListField 末尾的**集合语义**（按集合去重）——批量入参重复 id 会让
+  // skipped 与审计把同一行说两遍。品牌/单位早就是 idListField，商品批量删除漏了。
+  const hits = occurrences(/z\.array\(\s*idField\(\s*\)\s*\)/);
+  assert.deepEqual(
+    hits,
+    [],
+    `以下位置手拼 id 数组，请改用 idListField（自带集合去重与统一上限）：\n${fmt(hits)}`,
+  );
+});
+
 test('禁止非 core 的主键出参用裸 z.number()（DTO id 也要走 idField）', () => {
   // 只认主键键名（id / xxxId），不误伤 refId（多态引用、期初可能为 0）等非主键数字
   const hits = occurrences(

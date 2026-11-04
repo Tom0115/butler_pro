@@ -20,7 +20,7 @@ import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { archiveKeywordWhere, refineNameConflict } from './master-data-name.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 
 // 单位档案（5.5）：CRUD + 录商品表单选项；展示序 = id 升序（sortOrder 已砍，短下拉不承载查找效率）；唯一性由 DB unique 兜底（B7，前置查重只是快路径，P2002/P2025 由 guardDb 翻译）。写语义与品牌对齐：编辑/行内启停带 version CAS（禁 updated_at 当令牌，坑 74），删除带可选 version，删除不是幂等语义（品牌幂等是历史例外）。
 @Injectable()
@@ -154,7 +154,7 @@ export class MasterDataUnitService {
     if (!before) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
 
     // 版本先于引用检查：两条同时成立先说「这条变了」——用户该刷新看当下状态，而不是先去改 7 个商品的单位
-    if (dto.version != null && before.version !== dto.version) {
+    if (before.version !== dto.version) {
       throw new BizException(
         ERR.PRODUCT.UNIT_VERSION_CONFLICT,
         '该单位已被他人修改，请刷新后重试',
@@ -174,14 +174,12 @@ export class MasterDataUnitService {
       );
     }
 
-    // 乐观锁 + 并发兜底：带 version 时 CAS 删除（deleteMany where id+version），count=0 再区分「并发已删」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
+    // 乐观锁 + 并发兜底：CAS 删除（deleteMany where id+version，version 必填——契约层已不允许缺省，坑 138），
+    // count=0 再区分「并发已删」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
     const result = await guardDb(
       () =>
         this.prisma.unit.deleteMany({
-          where: {
-            id: BigInt(dto.id),
-            ...(dto.version != null ? { version: dto.version } : {}),
-          },
+          where: { id: BigInt(dto.id), version: dto.version },
         }),
       {
         // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict），此处拿不到引用数，文案与批量删除的 fk 兜底同一句式
@@ -324,27 +322,31 @@ export class MasterDataUnitService {
     let deleted = 0;
     let candidates: Array<{ id: number; name: string }> = [];
     if (deletable.length > 0) {
-      const outcome = await this.prisma.$transaction(async (tx) => {
-        await applyStatementBudget(tx);
-        // 事务内复检：预检到删除的窗口里可能有商品挂上引用（应用层拦不住并发），FK Restrict + guardDb 是最后防线，失败整批回滚
-        const alive = await tx.unit.findMany({
-          where: { id: { in: deletable } },
-          select: { id: true },
-        });
-        const aliveIds = alive.map((r) => r.id);
-        if (aliveIds.length === 0) return { count: 0, ids: [] as bigint[] };
-        const { count } = await guardDb(
-          () => tx.unit.deleteMany({ where: { id: { in: aliveIds } } }),
-          {
-            fk: {
-              code: ERR.PRODUCT.IN_USE,
-              message: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
-            },
-            context: 'unitBatchDelete',
+      // guardDb 包整段事务（2026-11-04 商品域审查 F1，与 brandBatchDelete 对齐）：此前只包内层 deleteMany，
+      // 事务级错误（等锁超时 P2028 / 死锁 P2034 / 语句被 57014 取消）直落全局过滤器，文案退化成
+      // 「操作繁忙，请稍后重试」且没有 context 可定位。事务 options 也跟请求预算走，别用默认 5s
+      const outcome = await guardDb(
+        () =>
+          this.prisma.$transaction(async (tx) => {
+            await applyStatementBudget(tx);
+            // 事务内复检：预检到删除的窗口里可能有商品挂上引用（应用层拦不住并发），FK Restrict 是最后防线，失败整批回滚
+            const alive = await tx.unit.findMany({
+              where: { id: { in: deletable } },
+              select: { id: true },
+            });
+            const aliveIds = alive.map((r) => r.id);
+            if (aliveIds.length === 0) return { count: 0, ids: [] as bigint[] };
+            const result = await tx.unit.deleteMany({ where: { id: { in: aliveIds } } });
+            return { count: result.count, ids: aliveIds };
+          }, businessTxOptions()),
+        {
+          fk: {
+            code: ERR.PRODUCT.IN_USE,
+            message: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
           },
-        );
-        return { count, ids: aliveIds };
-      });
+          context: 'unitBatchDelete',
+        },
+      );
       deleted = outcome.count;
       candidates = outcome.ids.map((id) => ({
         id: Number(id),

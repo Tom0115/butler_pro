@@ -345,7 +345,7 @@ async function onExport() {
             empty-text="—"
             :reference="editingPrice?.rowId === row.id && editingPrice?.field === 'sale' ? priceReference : undefined"
             :warn-below="row.purchasePrice != null ? String(row.purchasePrice) : undefined"
-            :submit="(v: string) => onUpdatePrice(row, 'salePrice', v)"
+            :submit="(v: string | null) => onUpdatePrice(row, 'salePrice', v)"
             @edit-start="editingPrice = { rowId: row.id, field: 'sale' }"
             @edit-end="editingPrice = null"
           />
@@ -356,8 +356,9 @@ async function onExport() {
             :initial="row.purchasePrice ?? ''"
             min="0"
             empty-text="未设置"
+            clearable
             :reference="editingPrice?.rowId === row.id && editingPrice?.field === 'purchase' ? priceReference : undefined"
-            :submit="(v: string) => onUpdatePrice(row, 'purchasePrice', v)"
+            :submit="(v: string | null) => onUpdatePrice(row, 'purchasePrice', v)"
             @edit-start="editingPrice = { rowId: row.id, field: 'purchase' }"
             @edit-end="editingPrice = null"
           />

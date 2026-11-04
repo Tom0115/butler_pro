@@ -32,7 +32,7 @@ import {
   findMasterDataByName,
   refineNameConflict,
 } from './master-data-name.js';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 
 // 品牌检索 where：品牌列表与下拉共用 search_token（名称+全拼+首字母，统一小写空格分隔），单位/分类仍只按名搜；OR name 兜底回填未跑或旧行 token 为空的情况，拼音与首字母只有 token 能命中（存量需跑 db:backfill:brand-token）。
 export function brandKeywordWhere(keyword?: string) {
@@ -235,7 +235,7 @@ export class MasterDataBrandService {
     if (!before) return { success: true as const };
 
     // 版本先于引用检查（与 unitDelete 同口径）：两条同时成立先说「这条变了」，用户该刷新看当下状态而不是先去改一堆商品
-    if (dto.version != null && before.version !== dto.version) {
+    if (before.version !== dto.version) {
       throw new BizException(
         ERR.PRODUCT.BRAND_VERSION_CONFLICT,
         '该品牌已被他人修改，请刷新后重试',
@@ -255,14 +255,12 @@ export class MasterDataBrandService {
       );
     }
 
-    // 乐观锁 + 并发兜底：带 version 时 CAS 删除（deleteMany where id+version），count=0 再区分「并发已删（幂等）」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
+    // 乐观锁 + 并发兜底：CAS 删除（deleteMany where id+version，version 必填——契约层已不允许缺省，坑 138），
+    // count=0 再区分「并发已删（幂等）」与「版本已变（冲突）」，FK Restrict 兜并发挂商品
     const result = await guardDb(
       () =>
         this.prisma.brand.deleteMany({
-          where: {
-            id: BigInt(dto.id),
-            ...(dto.version != null ? { version: dto.version } : {}),
-          },
+          where: { id: BigInt(dto.id), version: dto.version },
         }),
       {
         // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict），此刻拿不到引用数，文案与批量删除的 fk 兜底同一句式
@@ -368,6 +366,8 @@ export class MasterDataBrandService {
     if (deletable.length) {
       const outcome = await guardDb(
         () =>
+          // 事务 options 跟请求预算走（2026-11-04 商品域审查 F1）：默认 5s 等锁就抛 P2028，
+          // 而删除要拿 brand 行锁与商品行的引用锁，长事务下会短暂排队
           this.prisma.$transaction(async (tx) => {
             await applyStatementBudget(tx);
             const alive = await tx.brand.findMany({
@@ -378,7 +378,7 @@ export class MasterDataBrandService {
             if (!targets.length) return { count: 0, ids: [] as bigint[] };
             const result = await tx.brand.deleteMany({ where: { id: { in: targets } } });
             return { count: result.count, ids: targets };
-          }),
+          }, businessTxOptions()),
         {
           fk: {
             code: ERR.PRODUCT.IN_USE,

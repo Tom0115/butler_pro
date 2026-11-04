@@ -148,3 +148,14 @@ groups:
         annotations:
           summary: '幂等回填没写成功（10 分钟窗口内 {{ $value }} 次）'
           description: '占位行被租约回收或删除后，迟到的成功响应无法回填。业务本身已成功，但同键重试会重新执行；若集中在商品建档，会撞 duplicate key 得到「已存在同名同规格」。'
+
+      # 操作日志写失败：审计本身不阻断业务（OperationLogService 只记指标 + 降级日志），
+      # 所以「删掉了东西但没有痕迹」是全站唯一一种只在指标里能看出来的损伤。
+      - alert: ButlerAuditLogWriteFailure
+        expr: sum by (module, action) (increase(audit_log_write_failures_total[10m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.module }}/{{ $labels.action }} 的操作日志没写进库（10 分钟窗口内 {{ $value }} 次）'
+          description: '业务事务已提交、日志行没落库，等于这几次操作没有审计。删除/作废/改价这类不可逆动作零容忍：先查 operation_logs 表空间与连接池，再看同期 PG 错误；若集中在 delete 动作，同时核对前端「删除成功」与库里行是否真的消失。'

@@ -58,6 +58,10 @@ export const ERR = {
     HAS_STOCK: 'PRODUCT_HAS_STOCK',
     // 商品乐观锁冲突（与 BRAND/UNIT/CATEGORY_VERSION_CONFLICT 同构）：编辑表单带 version CAS——此前没有版本令牌，差量契约下后保存者会把前者的改名/改价静默盖掉（审计里看不出丢了什么），现在陈旧即拒。
     VERSION_CONFLICT: 'PRODUCT_VERSION_CONFLICT',
+    // 改价的期望值不符（2026-11-04）：只有「撤销」这类带 expected* 的调用会给，含义是「我以为现在还是这个价」。
+    // 与 VERSION_CONFLICT 分开：改价是行内单字段操作、拿列表行里的 version 当锁会把别人的改名变成「你的改价保存不了」，
+    // 所以改价不认 version，只认「我看到的那个价」；细节在 details 里回当前价，前端据此刷新而不是盲目重试
+    PRICE_CHANGED: 'PRODUCT_PRICE_CHANGED',
     BRAND_NOT_FOUND: 'PRODUCT_BRAND_NOT_FOUND',
     BRAND_DISABLED: 'PRODUCT_BRAND_DISABLED',
     BRAND_EXISTS: 'PRODUCT_BRAND_EXISTS',

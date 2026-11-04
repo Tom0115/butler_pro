@@ -175,7 +175,7 @@ describe('delete', () => {
     assert.equal(logs[0].targetDesc, '品牌 正泰');
   });
 
-  it('带 version 时 CAS 条件含 version；不带时退化为无条件 where', async () => {
+  it('CAS 条件恒含 version（契约层必填，2026-11-04 起没有无条件删除路径）', async () => {
     const withVersion: { where?: Record<string, unknown> } = {};
     const s1 = stubService({
       before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 7 },
@@ -184,10 +184,11 @@ describe('delete', () => {
     await s1.service.delete({ id: 1, version: 7 }, operator, IP);
     assert.deepEqual(withVersion.where, { id: 1n, version: 7 });
 
-    const noVersion: { where?: Record<string, unknown> } = {};
-    const s2 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED }, captured: noVersion });
-    await s2.service.delete({ id: 1 }, operator, IP);
-    assert.deepEqual(noVersion.where, { id: 1n });
+    // version=0 是合法版本号：判据必须是「与库内版本不等」，不能写成真值判断（0 会被当没带）
+    const zero: { where?: Record<string, unknown> } = {};
+    const s2 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 0 }, captured: zero });
+    await s2.service.delete({ id: 1, version: 0 }, operator, IP);
+    assert.deepEqual(zero.where, { id: 1n, version: 0 });
   });
 });
 

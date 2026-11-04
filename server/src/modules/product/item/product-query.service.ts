@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-client/client.js';
-import { ERR, SALES_ORDER_STATUS } from '@butler/api-contracts';
+import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, SALES_ORDER_STATUS } from '@butler/api-contracts';
 import type { ProductDto, ProductListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
@@ -223,13 +223,23 @@ export class ProductQueryService {
 
   // 价格变动历史（详情抽屉时间线）：倒序取最近 100 条；Decimal → canonical 文本、时间格式化字符串（铁律 11）均在服务端完成，前端纯展示
   async priceHistory(id: number) {
+    const productId = BigInt(id);
+    // 多取一条判断「还有更早的」：不额外 count（同一产品的历史行只会因为改价增长，count 也只是多一次往返）
     const rows = await this.prisma.productPriceHistory.findMany({
-      where: { productId: BigInt(id) },
+      where: { productId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 100,
+      take: PRODUCT_PRICE_HISTORY_LIMIT + 1,
     });
+    // 商品不存在时报 NOT_FOUND 而不是空列表（2026-11-04，F4）：抽屉会把「已被删除」显示成「暂无变动记录」。
+    // 只在空结果时补一次存在性读——有历史行就意味着商品还在（历史行 FK 级联删除）
+    if (!rows.length) {
+      const exists = await this.prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
+      if (!exists) {
+        throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+      }
+    }
     return {
-      list: rows.map((r) => ({
+      list: rows.slice(0, PRODUCT_PRICE_HISTORY_LIMIT).map((r) => ({
         id: Number(r.id),
         target: r.target,
         fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
@@ -238,6 +248,7 @@ export class ProductQueryService {
         username: r.username,
         createdAt: formatDateTime(r.createdAt),
       })),
+      hasMore: rows.length > PRODUCT_PRICE_HISTORY_LIMIT,
     };
   }
 
