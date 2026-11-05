@@ -196,6 +196,32 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: ensureId } });
     await prisma.brand.deleteMany({ where: { id: ensureId } });
 
+    // ---- 6b) ensure 撞停用档：BRAND_DISABLED 带结构化 details（与 create/update 重名冲突同形状） ----
+    const offName = `${name}_off`;
+    const offRow = await prisma.brand.create({
+      data: { name: offName, searchToken: buildBrandSearchText(offName), status: BRAND_STATUS.DISABLED, creatorId: user.id },
+      select: { id: true },
+    });
+    let offErr: BizException | undefined;
+    try {
+      await service.ensure({ name: offName } as never, operator, '127.0.0.1');
+    } catch (e) {
+      offErr = e as BizException;
+    }
+    const offDetails = offErr?.bizDetails as
+      | { reason?: string; existing?: { id?: number; name?: string; status?: string } }
+      | undefined;
+    check(
+      'ensure 撞停用档：details 带 reason + existing{id,name,status}',
+      offErr?.bizCode === ERR.PRODUCT.BRAND_DISABLED &&
+        offDetails?.reason === 'archive_disabled_conflict' &&
+        offDetails?.existing?.id === Number(offRow.id) &&
+        offDetails?.existing?.status === BRAND_STATUS.DISABLED,
+      `${offErr?.bizCode} ${JSON.stringify(offDetails)}`,
+    );
+    await prisma.operationLog.deleteMany({ where: { targetId: offRow.id } });
+    await prisma.brand.deleteMany({ where: { id: offRow.id } });
+
     // ---- 7) 并发删除同行同 version：只有一个成功，另一个是业务码而不是 500 ----
     const delVersion = afterDiff.version;
     const delSettled = await Promise.allSettled([
@@ -219,6 +245,31 @@ async function main() {
     const deletedId = brandId;
     await prisma.operationLog.deleteMany({ where: { targetId: deletedId } });
     brandId = null;
+
+    // ---- 7b) 删除撞陈旧 version：details 带 currentVersion/expectedVersion（前端才能只换令牌重试） ----
+    const staleName = `${name}_stale`;
+    const staleRow = await prisma.brand.create({
+      data: { name: staleName, searchToken: buildBrandSearchText(staleName), creatorId: user.id },
+      select: { id: true },
+    });
+    let staleErr: BizException | undefined;
+    try {
+      await service.delete({ id: Number(staleRow.id), version: 99 } as never, operator, '127.0.0.1');
+    } catch (e) {
+      staleErr = e as BizException;
+    }
+    const staleDetails = staleErr?.bizDetails as
+      | { currentVersion?: number; expectedVersion?: number }
+      | undefined;
+    check(
+      '删除撞陈旧 version：details 带 currentVersion/expectedVersion',
+      staleErr?.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT &&
+        staleDetails?.currentVersion === 0 &&
+        staleDetails?.expectedVersion === 99,
+      `${staleErr?.bizCode} ${JSON.stringify(staleDetails)}`,
+    );
+    await prisma.operationLog.deleteMany({ where: { targetId: staleRow.id } });
+    await prisma.brand.deleteMany({ where: { id: staleRow.id } });
 
     // ---- 8) create 并发同名：唯一索引 + P2002 映射兜底，只建一行、只留一条痕 ----
     const dupName = `${name}_dup`;

@@ -29,6 +29,7 @@ import {
   findMasterDataByName,
   refineNameConflict,
 } from './master-data-name.js';
+import type { ArchiveNameConflictDetails } from './master-data-name.js';
 import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 import { metrics } from '../../../common/metrics/metrics.js';
 import { completeIdempotency } from '../../../common/idempotency/idempotency.complete.js';
@@ -301,6 +302,8 @@ export class MasterDataBrandService {
             throw new BizException(
               ERR.PRODUCT.BRAND_VERSION_CONFLICT,
               '该品牌已被他人修改，请刷新后重试',
+              // 与 update 同形状：带上当前版本，前端才能「只换令牌、内容不动再点一次」
+              { currentVersion: before.version, expectedVersion: dto.version },
             );
           }
 
@@ -351,7 +354,7 @@ export class MasterDataBrandService {
     if (result.count === 0) {
       const still = await this.prisma.brand.findUnique({
         where: { id: BigInt(dto.id) },
-        select: { id: true },
+        select: { id: true, version: true },
       });
       // 并发窗口内已被删也报 NOT_FOUND（非幂等口径，与单位/分类/商品一致）：调用方拿到的永远是「品牌不存在」
       if (!still) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
@@ -359,6 +362,7 @@ export class MasterDataBrandService {
       throw new BizException(
         ERR.PRODUCT.BRAND_VERSION_CONFLICT,
         '该品牌已被他人修改，请刷新后重试',
+        { currentVersion: still.version, expectedVersion: dto.version },
       );
     }
     return { success: true as const };
@@ -596,9 +600,14 @@ export class MasterDataBrandService {
   }
 
   // 停用品牌不得作新引用：ensure 主路径与 P2002 回读竞态共用同一判定与文案（单源在 master-data-name.ts 的 disabledMessage），防两处漂移出不同语义
-  private assertEnabled(row: { name: string; status: string }) {
+  // 带 details 与 create/update 的重名冲突同形状（ArchiveNameConflictDetails）：调用方（商品表单「随手建」）才能指向具体那条停用档去启用，而不是只拿到一句文案
+  private assertEnabled(row: { id: bigint; name: string; status: string }) {
     if (row.status === BRAND_STATUS.DISABLED) {
-      throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', row.name));
+      const details: ArchiveNameConflictDetails = {
+        reason: 'archive_disabled_conflict',
+        existing: { id: Number(row.id), name: row.name, status: row.status },
+      };
+      throw new BizException(ERR.PRODUCT.BRAND_DISABLED, disabledMessage('品牌', row.name), details);
     }
   }
 

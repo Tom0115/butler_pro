@@ -28,7 +28,7 @@ function stubService(opts: {
   /** 被拒时的引用商品数（文案用；缺省 0） */
   refCount?: number;
   deleteMany?: () => Promise<{ count: number }>;
-  afterDeleteFind?: { id: bigint } | null;
+  afterDeleteFind?: { id: bigint; version: number } | null;
   captured?: { where?: Record<string, unknown> };
   logs?: LogEntry[];
 }) {
@@ -125,11 +125,15 @@ describe('delete', () => {
         return { count: 1 };
       },
     });
-    await assert.rejects(
-      () => service.delete({ id: 1, version: 0 }, operator, IP),
-      (e: unknown) =>
-        e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-    );
+    let caught: BizException | undefined;
+    try {
+      await service.delete({ id: 1, version: 0 }, operator, IP);
+    } catch (e) {
+      caught = e as BizException;
+    }
+    assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
+    // 与 update 同形状：前端才能「只换令牌、内容不动再点一次」
+    assert.deepEqual(caught?.bizDetails, { currentVersion: 1, expectedVersion: 0 });
     assert.equal(deleted, false);
   });
 
@@ -153,13 +157,16 @@ describe('delete', () => {
     const { service } = stubService({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, version: 5 },
       deleteMany: async () => ({ count: 0 }),
-      afterDeleteFind: { id: 1n },
+      afterDeleteFind: { id: 1n, version: 9 },
     });
-    await assert.rejects(
-      () => service.delete({ id: 1, version: 5 }, operator, IP),
-      (e: unknown) =>
-        e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-    );
+    let caught: BizException | undefined;
+    try {
+      await service.delete({ id: 1, version: 5 }, operator, IP);
+    } catch (e) {
+      caught = e as BizException;
+    }
+    assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
+    assert.deepEqual(caught?.bizDetails, { currentVersion: 9, expectedVersion: 5 });
   });
 
   it('count=0 且回查已不存在（并发已删）→ BRAND_NOT_FOUND（非幂等，与单位/分类/商品同口径）', async () => {
@@ -273,10 +280,18 @@ describe('ensure', () => {
     const { service } = stubEnsure({
       queryResults: [[{ id: 3n, name: '正泰', status: BRAND_STATUS.DISABLED }]],
     });
-    await assert.rejects(
-      () => service.ensure({ name: '正泰' }, operator, IP),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_DISABLED,
-    );
+    let caught: BizException | undefined;
+    try {
+      await service.ensure({ name: '正泰' }, operator, IP);
+    } catch (e) {
+      caught = e as BizException;
+    }
+    assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_DISABLED);
+    // 与 create/update 的重名冲突同形状：调用方才能指向具体那条停用档去启用
+    assert.deepEqual(caught?.bizDetails, {
+      reason: 'archive_disabled_conflict',
+      existing: { id: 3, name: '正泰', status: BRAND_STATUS.DISABLED },
+    });
   });
 
   it('快路径未命中、归一后同名（大小写/空白）→ 复用已有 created:false', async () => {
@@ -331,10 +346,17 @@ describe('ensure', () => {
         throw p2002();
       },
     });
-    await assert.rejects(
-      () => service.ensure({ name: '某牌' }, operator, IP),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_DISABLED,
-    );
+    let caught: BizException | undefined;
+    try {
+      await service.ensure({ name: '某牌' }, operator, IP);
+    } catch (e) {
+      caught = e as BizException;
+    }
+    assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_DISABLED);
+    assert.deepEqual(caught?.bizDetails, {
+      reason: 'archive_disabled_conflict',
+      existing: { id: 5, name: '某牌', status: BRAND_STATUS.DISABLED },
+    });
   });
 
   it('P2002 但回读不到（极小窗口）→ 原样上抛，不吞并发错', async () => {
