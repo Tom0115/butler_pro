@@ -81,6 +81,7 @@ pnpm e2e:sale-search  # 销售检索语义
 pnpm e2e:return-flow  # 退货流程
 pnpm e2e:write-paths  # 主数据与单据写路径（客户/商品/单位品牌/进货/收款）
 pnpm e2e:pos-tax      # POS 开票列
+pnpm e2e:unit-rules   # 单位壳层语义（空保存/差量启停/冲突两条路/批量 skipped）
 ```
 
 除 `pro-table` 自包含外，其余均复用真实 dev 环境（5700 / 3300 / PG 全栈在线）；用例数与前置条件见 `testing.md`。

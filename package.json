@@ -53,7 +53,8 @@
     "probe:dup-key": "pnpm --filter @butler/server probe:dup-key",
     "probe:search": "pnpm --filter @butler/server probe:search",
     "probe:import": "pnpm --filter @butler/server probe:import",
-    "e2e:category-rules": "playwright test -c e2e/category-rules/playwright.config.ts"
+    "e2e:category-rules": "playwright test -c e2e/category-rules/playwright.config.ts",
+    "e2e:unit-rules": "playwright test -c e2e/unit-rules/playwright.config.ts"
   },
   "devDependencies": {
     "@butler/api-contracts": "workspace:*",

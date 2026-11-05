@@ -1,0 +1,169 @@
+import { test, expect, type Page } from '@playwright/test';
+import { masterDataContracts } from '@butler/api-contracts';
+import { api } from '../helpers/api';
+
+// 单位域护栏（2026-11-05）。断言口径：业务字段（name/status/version）与「发没发请求」，
+// 不看视觉；锚点全部本文件自建、末尾自清（删除带行上的 version，走真实乐观锁）。
+const SFX = Date.now().toString(36).slice(-5).toUpperCase();
+const N_EMPTY = `zpE${SFX}`;
+const N_TOGGLE = `zpT${SFX}`;
+const N_CONFLICT = `zpC${SFX}`;
+const N_CONFLICT_UI = `zpC${SFX}x`;
+const N_RELOAD = `zpR${SFX}`;
+const N_RELOAD_SRV = `zpR${SFX}s`;
+const N_BS1 = `zpB1${SFX}`;
+const N_BS2 = `zpB2${SFX}`;
+const ALL = [N_EMPTY, N_TOGGLE, N_CONFLICT, N_CONFLICT_UI, N_RELOAD, N_RELOAD_SRV, N_BS1, N_BS2];
+
+type UnitRow = { id: number; name: string; status: string; version: number };
+
+async function listUnits(page: Page): Promise<UnitRow[]> {
+  const r = await api(page, masterDataContracts.unitList, { page: 1, pageSize: 100 });
+  expect(r.code).toBe('OK');
+  return r.data.list as UnitRow[];
+}
+async function findUnit(page: Page, name: string): Promise<UnitRow | undefined> {
+  return (await listUnits(page)).find((u) => u.name === name);
+}
+async function createUnit(page: Page, name: string): Promise<number> {
+  const r = await api(page, masterDataContracts.unitCreate, { name });
+  expect(r.code).toBe('OK');
+  return Number(r.data.id);
+}
+async function patchUnit(page: Page, name: string, patch: { name?: string; status?: 'enabled' | 'disabled' }) {
+  const u = await findUnit(page, name);
+  expect(u).toBeTruthy();
+  return api(page, masterDataContracts.unitUpdate, { id: u!.id, version: u!.version, ...patch });
+}
+async function gotoUnits(page: Page) {
+  await page.goto('/product/unit');
+  await page.waitForLoadState('networkidle');
+}
+function rowOf(page: Page, name: string) {
+  return page.locator('tbody tr', { hasText: name }).first();
+}
+/** 列表按 id 升序，新建的行落在最后一页 → 先按关键字收窄到目标行（只触发 list，不改数据） */
+async function focusKeyword(page: Page, keyword: string) {
+  const wait = page.waitForResponse((r) => r.url().includes('/api/product/unit/list'));
+  await page.getByPlaceholder('名称关键字').fill(keyword);
+  await wait;
+  await expect(page.locator('tbody tr', { hasText: keyword }).first()).toBeVisible();
+}
+
+test.describe.serial('单位域业务契约', () => {
+  test('u0 锚点准备（全部新建，确保干净起点）', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    for (const name of [N_EMPTY, N_TOGGLE, N_CONFLICT, N_RELOAD, N_BS1, N_BS2]) {
+      const stale = await findUnit(page, name);
+      if (stale) await api(page, masterDataContracts.unitDelete, { id: stale.id, version: stale.version });
+      await createUnit(page, name);
+    }
+  });
+
+  test('u1 打开编辑不改直接确认 → 不发更新请求、版本不涨', async ({ page }) => {
+    let updates = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('/api/product/unit/update')) updates += 1;
+    });
+    await gotoUnits(page);
+    await focusKeyword(page, N_EMPTY);
+    const before = await findUnit(page, N_EMPTY);
+    expect(before).toBeTruthy();
+
+    await rowOf(page, N_EMPTY).getByRole('button', { name: '编辑' }).click();
+    await page.getByRole('button', { name: '确认', exact: true }).click();
+
+    await expect(page.getByText('没有需要保存的改动')).toBeVisible();
+    expect(updates).toBe(0);
+    expect((await findUnit(page, N_EMPTY))!.version).toBe(before!.version);
+  });
+
+  test('u2 行内启停只翻状态：名称不动、版本 +1', async ({ page }) => {
+    await gotoUnits(page);
+    await focusKeyword(page, N_TOGGLE);
+    const before = await findUnit(page, N_TOGGLE);
+    expect(before).toBeTruthy();
+
+    await rowOf(page, N_TOGGLE).getByRole('button', { name: '停用', exact: true }).click();
+    await expect(page.getByText('已停用单位')).toBeVisible();
+
+    const after = await findUnit(page, N_TOGGLE);
+    expect(after!.name).toBe(N_TOGGLE);
+    expect(after!.status).toBe('disabled');
+    expect(after!.version).toBe(before!.version + 1);
+  });
+
+  test('u3 版本冲突 →「保留我的修改」用新令牌重发同一份内容', async ({ page }) => {
+    await gotoUnits(page);
+    // 页面先加载（手上是旧 version），再用 API 把服务端推进一版 → 行上的令牌必过期
+    await focusKeyword(page, N_CONFLICT);
+    expect(await findUnit(page, N_CONFLICT)).toBeTruthy();
+    const bumped = await patchUnit(page, N_CONFLICT, { status: 'disabled' });
+    expect(bumped.code).toBe('OK');
+
+    await rowOf(page, N_CONFLICT).getByRole('button', { name: '编辑' }).click();
+    const nameInput = page.locator('.n-modal input[type="text"]').first();
+    await nameInput.fill(N_CONFLICT_UI);
+    await page.getByRole('button', { name: '确认', exact: true }).click();
+
+    await expect(page.getByText('这条记录刚被别人改过')).toBeVisible();
+    await page.getByRole('button', { name: '保留我的修改' }).click();
+    await expect(page.getByText('保存成功')).toBeVisible();
+
+    const after = await findUnit(page, N_CONFLICT_UI);
+    expect(after).toBeTruthy();
+    // 「保留我的修改」= 用我手上这份内容 + 新令牌重发，所以对方那次停用会被覆盖回表单里的启用态；
+    // 真正要保证的是「我这次改动落库了、没有因为令牌过期而丢掉」。
+    expect(after!.status).toBe('enabled');
+  });
+
+  test('u4 版本冲突 →「重新加载最新」按 id 实取，输入框回到服务端值且不写库', async ({ page }) => {
+    await gotoUnits(page);
+    await focusKeyword(page, N_RELOAD);
+    const bumped = await patchUnit(page, N_RELOAD, { name: N_RELOAD_SRV });
+    expect(bumped.code).toBe('OK');
+
+    await rowOf(page, N_RELOAD).getByRole('button', { name: '编辑' }).click();
+    const nameInput = page.locator('.n-modal input[type="text"]').first();
+    await nameInput.fill(N_RELOAD + 'x');
+    await page.getByRole('button', { name: '确认', exact: true }).click();
+
+    await expect(page.getByText('这条记录刚被别人改过')).toBeVisible();
+    await page.getByRole('button', { name: '重新加载最新' }).click();
+    await expect(page.getByText('已载入最新内容，请确认后再保存')).toBeVisible();
+    await expect(nameInput).toHaveValue(N_RELOAD_SRV);
+    // 没有落库：服务端仍是 API 改的那个名字
+    expect(await findUnit(page, N_RELOAD_SRV)).toBeTruthy();
+  });
+
+  test('u5 批量停用：全是目标状态时如实说「无需变更」', async ({ page }) => {
+    // 先进应用页：api() 要在页面上下文里读 localStorage 拿 token
+    await gotoUnits(page);
+    // 默认勾着「隐藏停用单位」，停用后就看不到行 → 先取消勾选，否则选不中
+    const hideDisabled = page.getByRole('checkbox', { name: '隐藏停用单位' });
+    if (await hideDisabled.isChecked()) await hideDisabled.click();
+    for (const n of [N_BS1, N_BS2]) {
+      expect((await patchUnit(page, n, { status: 'disabled' })).code).toBe('OK');
+    }
+    await focusKeyword(page, 'zpB');
+    for (const n of [N_BS1, N_BS2]) {
+      await rowOf(page, n).locator('.n-checkbox').first().click();
+    }
+    await page.getByRole('button', { name: /批量操作/ }).hover();
+    await page.locator('.n-dropdown-option', { hasText: '批量停用' }).click();
+    await expect(page.getByText('所选单位均已是停用状态，无需变更')).toBeVisible();
+  });
+
+  test('u9 清理本次新建的锚点', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const rows = await listUnits(page);
+    for (const row of rows) {
+      if (ALL.includes(row.name)) {
+        const r = await api(page, masterDataContracts.unitDelete, { id: row.id, version: row.version });
+        expect(['OK']).toContain(r.code);
+      }
+    }
+  });
+});

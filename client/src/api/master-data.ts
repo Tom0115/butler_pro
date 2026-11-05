@@ -18,6 +18,7 @@ export const masterDataApi = {
   unitUpdate: defineApi(masterDataContracts.unitUpdate),
   unitDelete: defineApi(masterDataContracts.unitDelete),
   unitOptions: defineApi(unitContracts.unitOptions),
+  unitDetail: defineApi(unitContracts.unitDetail),
   unitBatchStatus: defineApi(masterDataContracts.unitBatchStatus),
   unitBatchDelete: defineApi(masterDataContracts.unitBatchDelete),
   categoryTree: defineApi(masterDataContracts.categoryTree),

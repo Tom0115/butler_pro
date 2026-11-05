@@ -616,7 +616,7 @@
 - 根因：`packages/money-core/src/engine.ts` 用 `import Decimal from 'decimal.js'`（默认导入），`rules.ts` 用 `import type { Decimal }`（命名导入）；tsup 的 `--dts` 把两个绑定别名成 `Decimal` / `Decimal$1`，生成的 .d.ts 里一部分声明用错别名。`skipLibCheck: true` 吞掉 .d.ts 内部报错，成员类型退化成 any——全仓金额类型一直是假绿，只因 `dist/` 被 gitignore、只有 gate 才重建，平时看不出来。
 - 处置：`engine.ts` 改 `import { Decimal } from 'decimal.js'`（单一绑定，不再产生别名）；`pnpm --filter @butler/money-core build` 连续两次产物 SHA256 一致。真类型一恢复，`server/src/modules/fund/fund-ledger.service.ts` 立刻暴露 15 处真错：`let running = '0'` 与 `reduce(..., '0' as string)` 把累加器声明成 string，而 `add()` 返回 Decimal——改 `running: DecInput` 与种子 `dec('0')`。
 - 判据：`pnpm typecheck` 四包全绿且 money-core 两次构建 d.ts 哈希相等；`grep "'0' as string" server/src/modules/fund/fund-ledger.service.ts` 为 0。
-- 教训：**被 skipLibCheck 掩盖的 .d.ts 内部错误 = 类型系统静默降级**。`dist/` 不入库的包，类型只在 gate 时被真正检验；凡「重建依赖包后全仓报 no exported member」，先怀疑生成物而不是调用方。
+- 教训：**被 skipLibCheck 掩盖的 .d.ts 内部错误 = 类型系统静默降级**。`dist/` 不入库的包，类型只在 gate 时被真正检验；凡「重建依赖包后全仓报 no exported member」，先怀疑生成物而不是调用方。**修好生成物后还要删下游的增量缓存**：`server/dist/.tsbuildinfo` 会把旧的「无导出成员」结论钉住，`pnpm --filter @butler/server typecheck` 继续报同样 20 条错，删掉即愈（坑 ㊺111① 同族；2026-11-05 单位域提交前实测，gate 因此红过一轮）。
 
 ### 174 幂等回填写在业务事务外：提交后才能拿到响应体，进程在两步之间被杀就整笔重跑（2026-11-04 品牌域试点）
 
