@@ -4,17 +4,18 @@
  * 为什么需要它：品牌 update 的「并发不出问题」此前只是推理——单测把 updateManyAndReturn 桩成
  * 空数组，只证明「我处理了这个分支」，不证明「两个真事务同时写同一行时，数据库确实只让一个赢」。
  * 本探针跑真库、真 service、真事务：
- *   1. 10 个并发、同一 version、各自写不同新名：恰好 1 个成功，9 个 BRAND_VERSION_CONFLICT（details 带 currentVersion）
+ *   1. 50 个并发、同一 version、各自写不同新名：恰好 1 个成功，49 个 BRAND_VERSION_CONFLICT（details 带 currentVersion）
  *   2. 库里 version 只前进一步，终值 = 胜出者（没有丢失更新，也没有第二个写入）
  *   3. operation_logs 里该品牌恰好 1 条 BRAND_UPDATE：证明审计与写同一事务，失败者不留痕
  *   4. 空保存（三列都没变）不涨 version、不写审计（坑 167 同源口径）
+ *   5. 差量提交：只带 status 的并发写只有一个成功，且**名字一个字没动**（换令牌重发不得覆盖他人改名）
  *
  * 安全性：品牌名用 `__probe_` 前缀，结束按 id 删净（含本轮写下的 operation_logs），只碰自己造的行。
  * 用法：pnpm --filter @butler/server probe:crud-brand（需 dev PG 在线；连接串取 DATABASE_URL，缺省回退 server/.env）
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { BRAND_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { MasterDataBrandService } from '../src/modules/product/master-data/master-data-brand.service.js';
@@ -41,11 +42,13 @@ function check(label: string, ok: boolean, detail = '') {
   console.log(`  ok ${label}`);
 }
 
-const CONCURRENCY = 10;
+// 50 并发：足够把「行锁排队 + READ COMMITTED 重新求值 WHERE」的最坏交错压出来，
+// 又不至于把 dev PG 的连接打满（池按 CONCURRENCY + 10 配）
+const CONCURRENCY = 50;
 
 async function main() {
-  // 池要够 10 个并发事务各占一条连接，否则测的是「池排队」而不是「行锁竞争」
-  const prisma = new PrismaService(resolveConnectionString(), 20);
+  // 池要够 CONCURRENCY 个并发事务各占一条连接，否则测的是「池排队」而不是「行锁竞争」
+  const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
   const service = new MasterDataBrandService(prisma, new OperationLogService(prisma));
 
   const name = `__probe_品牌_${Date.now()}`;
@@ -127,6 +130,32 @@ async function main() {
     check('空保存：version 不前进', afterNoop.version === 1, `version=${afterNoop.version}`);
     check('空保存：不新增审计', auditAfterNoop === 1, `实际 ${auditAfterNoop} 条`);
     check('空保存：返回当前行（版本与库一致）', noop.version === 1, `返回 version=${noop.version}`);
+
+    // ---- 5) 差量提交：只带 status 的并发写绝不能碰 name ----
+    // 这是「冲突后只换令牌、整份表单重发」会静默吃掉他人改名的回归闸门：
+    // 请求不带 name，服务端就不能把 name 放进 SET（否则用 undefined/旧值覆盖 = 合法覆盖）
+    const beforeDiff = await prisma.brand.findUniqueOrThrow({
+      where: { id: brandId },
+      select: { name: true, status: true, version: true },
+    });
+    const diffSettled = await Promise.allSettled(
+      Array.from({ length: CONCURRENCY }, () =>
+        service.update(
+          { id: Number(brandId), status: BRAND_STATUS.DISABLED, version: beforeDiff.version } as never,
+          operator,
+          '127.0.0.1',
+        ),
+      ),
+    );
+    const diffFulfilled = diffSettled.filter((s) => s.status === 'fulfilled').length;
+    check('只带 status 的并发更新同样只有 1 个成功', diffFulfilled === 1, `成功 ${diffFulfilled} 个`);
+    const afterDiff = await prisma.brand.findUniqueOrThrow({
+      where: { id: brandId },
+      select: { name: true, status: true, version: true },
+    });
+    check('差量：没带 name 的写入没有改动名字', afterDiff.name === beforeDiff.name, `${afterDiff.name} vs ${beforeDiff.name}`);
+    check('差量：status 已切到停用', afterDiff.status === BRAND_STATUS.DISABLED, afterDiff.status);
+    check('差量：version 只前进一步', afterDiff.version === beforeDiff.version + 1, `version=${afterDiff.version}`);
 
     console.log('probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 全部成立');
   } finally {

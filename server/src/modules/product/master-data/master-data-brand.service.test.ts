@@ -521,6 +521,31 @@ describe('update', () => {
     assert.equal(r.version, 3, '回的是当前版本，不是陈旧令牌');
   });
 
+  it('只改状态（name 缺省）→ data 里没有 name/searchToken，名字不会被 undefined 覆盖', async () => {
+    const captured: { where?: Record<string, unknown>; data?: Record<string, unknown> } = {};
+    const { service, logs } = stubUpdate({
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
+      captured,
+    });
+    const r = await service.update(
+      { id: 1, status: BRAND_STATUS.DISABLED, version: 3 } as never,
+      operator,
+      IP,
+    );
+    // 差量提交：没改名的请求绝不能把 name（undefined）写进 SET，否则换令牌重发就是合法覆盖
+    assert.equal('name' in (captured.data ?? {}), false);
+    assert.equal('searchToken' in (captured.data ?? {}), false);
+    assert.equal('remark' in (captured.data ?? {}), false);
+    assert.equal(captured.data?.status, BRAND_STATUS.DISABLED);
+    assert.equal(r.version, 4);
+    assert.deepEqual(logs[0]?.detail, {
+      before: '正泰',
+      after: '正泰',
+      statusBefore: BRAND_STATUS.ENABLED,
+      statusAfter: BRAND_STATUS.DISABLED,
+    });
+  });
+
   it('返回空数组且行已删 → BRAND_NOT_FOUND（不是版本冲突）', async () => {
     const { service } = stubUpdate({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },

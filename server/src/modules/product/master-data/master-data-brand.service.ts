@@ -192,11 +192,24 @@ export class MasterDataBrandService {
             throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
           }
 
-          // 真变化判定（与坑 167 同源）：三列都没动就不发写语句——不涨 version（否则打废别人的令牌 = 假冲突），
-          // 也不记审计（否则多一条「改前 = 改后」的噪声）。status/remark 的 undefined 是「不改动」，null 才是「清空」
-          const nameChanged = before.name !== dto.name;
-          const statusChanged = dto.status !== undefined && dto.status !== before.status;
-          const remarkChanged = dto.remark !== undefined && dto.remark !== before.remark;
+          // 真变化判定（与坑 167 同源）：没动的列不进 data——不涨 version（否则打废别人的令牌 = 假冲突），
+          // 也不记审计（否则多一条「改前 = 改后」的噪声）。status/remark 的 undefined 是「不改动」，null 才是「清空」；
+          // name 的 undefined 同样表示不改名（2026-11-05 差量提交）：只改状态/备注的请求不带 name，
+          // 服务端绝不能拿 undefined 去覆盖库里现有的名字——那正是「换了新令牌后整份表单重发」会静默吃掉的他人改动
+          const patch = {
+            ...(dto.name !== undefined && dto.name !== before.name
+              ? { name: dto.name, searchToken: buildBrandSearchText(dto.name) }
+              : {}),
+            ...(dto.status !== undefined && dto.status !== before.status
+              ? { status: dto.status }
+              : {}),
+            ...(dto.remark !== undefined && dto.remark !== before.remark
+              ? { remark: dto.remark }
+              : {}),
+          };
+          const nameChanged = 'name' in patch;
+          const statusChanged = 'status' in patch;
+          const remarkChanged = 'remark' in patch;
           if (!nameChanged && !statusChanged && !remarkChanged) {
             // 没有可写的变化：直接回当前行（version 不前进）。陈旧的令牌 + 确实没改内容 → 返回成功，而不是凭空造一个冲突
             const unchanged = this.toDto(before);
@@ -206,13 +219,7 @@ export class MasterDataBrandService {
 
           const rows = await tx.brand.updateManyAndReturn({
             where: { id: BigInt(dto.id), version: dto.version },
-            data: {
-              name: dto.name,
-              searchToken: buildBrandSearchText(dto.name),
-              remark: dto.remark,
-              status: dto.status,
-              version: { increment: 1 },
-            },
+            data: { ...patch, version: { increment: 1 } },
           });
 
           const row = rows[0];
@@ -263,7 +270,11 @@ export class MasterDataBrandService {
         unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' },
         context: 'brandUpdate',
       },
-    ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e, BigInt(dto.id)));
+    ).catch((e) => {
+      // 没带 name 就不可能撞「同名」：这种错的细化既无意义也不该拿 undefined 去查库，原样上抛
+      if (dto.name === undefined) throw e;
+      return refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e, BigInt(dto.id));
+    });
   }
 
   // 请求体整体传入（与 brandUpdate/unitDelete 同口径）：id 与 version 同源于 BrandIdSchema，拆成两个标量入参会让签名读不出这个事实

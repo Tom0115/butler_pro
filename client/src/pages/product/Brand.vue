@@ -21,10 +21,12 @@ import {
   BRAND_NAME_MAX,
   BRAND_STATUS,
   BRAND_STATUS_NAMES,
+  ERR,
   type BrandListRow,
   type BrandStatus,
 } from '@butler/api-contracts';
 import { masterDataApi } from '@/api/master-data';
+import type { RequestError } from '@/api/client';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
@@ -36,6 +38,7 @@ import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import { formatBatchSkipped } from '@/utils/batch-skip';
+import { buildBrandPatch, type BrandBaseline, type BrandPatch } from '@/utils/brand-patch';
 import { tagDisabled } from '@/styles/tokens';
 
 /**
@@ -119,12 +122,19 @@ const nameRules = computed<FormRules>(() => ({
   ],
 }));
 
+// 编辑基线：进入弹窗那一刻服务端给出的内容。保存时只发「与基线不同」的字段（差量提交），
+// 冲突后换新令牌重发也只重发这些字段——不会把别人刚改过的其它字段写回旧值（crud.md §12.1）
+const baseline = ref<BrandBaseline | null>(null);
+
 watch(editing, (e) => {
   if (!e) return;
   formModel.name = e.name;
   formModel.remark = e.remark ?? '';
   formModel.status = e.status ?? BRAND_STATUS.ENABLED;
   formRef.value?.restoreValidation();
+  baseline.value = e.id
+    ? { name: e.name, remark: e.remark ?? null, status: e.status ?? BRAND_STATUS.ENABLED }
+    : null;
 });
 
 const modalOpen = computed({
@@ -160,25 +170,24 @@ const statusToggleId = ref<number | null>(null);
 const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   mutationFn: (values: {
     id: number;
-    name: string;
-    remark: string | null;
-    status?: BrandStatus;
+    patch: BrandPatch;
     version?: number;
     intent: SubmitIntent;
+    presentFailure?: (err: RequestError) => boolean;
   }) => {
-    const opts = { idempotencyKey: values.intent.key };
+    const opts: { idempotencyKey: string; presentFailure?: (err: RequestError) => boolean } = {
+      idempotencyKey: values.intent.key,
+    };
+    if (values.presentFailure) opts.presentFailure = values.presentFailure;
     return values.id
       ? masterDataApi.brandUpdate(
-          {
-            id: values.id,
-            name: values.name,
-            remark: values.remark,
-            status: values.status,
-            version: values.version ?? 0,
-          },
+          { id: values.id, version: values.version ?? 0, ...values.patch },
           opts,
         )
-      : masterDataApi.brandCreate({ name: values.name, remark: values.remark }, opts);
+      : masterDataApi.brandCreate(
+          { name: values.patch.name ?? '', remark: values.patch.remark },
+          opts,
+        );
   },
   onSuccess: (_saved, values) => {
     // 意图作废：下一次提交（新建第二个品牌 / 再编辑一次）必须是新键
@@ -188,7 +197,7 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     const toggling = statusToggleId.value === values.id;
     toastSuccess(
       toggling
-        ? values.status === BRAND_STATUS.DISABLED
+        ? values.patch.status === BRAND_STATUS.DISABLED
           ? '已停用品牌'
           : '已启用品牌'
         : '保存成功',
@@ -210,26 +219,118 @@ async function handleOk(): Promise<boolean> {
   } catch {
     return false;
   }
+  const id = editing.value.id;
   // 幂等键取「本次编辑会话」的那一个：弹窗不关、用户重试就还是同一次提交
-  const intent = saveIntent.value ?? newSubmitIntent(`brand-save-${editing.value.id || 'new'}`);
+  const intent = saveIntent.value ?? newSubmitIntent(`brand-save-${id || 'new'}`);
   saveIntent.value = intent;
-  try {
+
+  // 编辑走差量：只把改过的字段发出去（新建没有基线，照旧发名称+备注）
+  let patch: BrandPatch;
+  if (!id || baseline.value == null) {
     const remark = formModel.remark.trim();
-    await saveAsync({
-      id: editing.value.id,
+    patch = { name: formModel.name, remark: remark === '' ? null : remark };
+  } else {
+    const diff = buildBrandPatch(baseline.value, {
       name: formModel.name,
-      // 空串 = 清空（差量契约）：null 落库，undefined 才是"不改动"
-      remark: remark || null,
-      ...(editing.value.id ? { status: formModel.status, version: editing.value.version } : {}),
+      remark: formModel.remark,
+      status: formModel.status,
+    });
+    if (!diff.changed) {
+      // 什么都没改：不发写请求（服务端也会判「无变化」而返回当前行，没必要占一次幂等键）
+      intent.done();
+      saveIntent.value = null;
+      editing.value = null;
+      toastSuccess('没有需要保存的改动');
+      return true;
+    }
+    patch = diff.patch;
+  }
+
+  try {
+    await saveAsync({
+      id,
+      patch,
+      ...(id ? { version: editing.value.version } : {}),
       intent,
+      presentFailure: (err) => presentSaveFailure(err, { id, patch }),
     });
     return true;
   } catch {
-    return false; // 业务错误已由拦截器统一 toast
+    return false;
   }
 }
 
-// 行内启停：复用保存通道带全量字段，避免另设端点；版本沿用行上的 version
+// 保存失败的自呈现（唯一弹点，frontend.md）：只接管版本冲突，其它错返回 false 交回拦截器 toast
+function presentSaveFailure(err: RequestError, ctx: { id: number; patch: BrandPatch }): boolean {
+  if (err.code !== ERR.PRODUCT.BRAND_VERSION_CONFLICT) return false;
+  // 建档路径不该出这个码；真出了交回兜底 toast——绝不静默
+  if (!ctx.id) return false;
+  showVersionConflict(ctx, err);
+  return true;
+}
+
+/**
+ * 版本冲突的两条真出路（坑 164，2026-11-05）：服务端在 details 里给了 currentVersion。
+ * 两条都必须真的换掉状态，否则用户按同一份旧令牌再点保存只会再撞同一个冲突：
+ * 「保留我的修改」用 currentVersion 直接重发同一份差量（内容一个字不动）；
+ * 「重新加载最新数据」从服务端重取该行（列表是唯一真源），取不到就明说没保存。
+ */
+function showVersionConflict(ctx: { id: number; patch: BrandPatch }, err: RequestError): void {
+  const details = err.details as { currentVersion?: unknown } | undefined;
+  const currentVersion =
+    typeof details?.currentVersion === 'number' ? details.currentVersion : null;
+  dialog.warning({
+    title: '这个品牌刚被其他人改过',
+    content:
+      '为避免覆盖他人的改动，本次修改没有保存。你可以保留当前填写的内容、用最新版本号重新保存；也可以放弃本次修改、重新加载最新档案。',
+    positiveText: '保留我的修改',
+    negativeText: '重新加载最新数据',
+    onPositiveClick: async () => {
+      if (currentVersion == null) {
+        toastWarning('没能取到最新版本号，本次修改仍未保存，请刷新页面后重试');
+        return;
+      }
+      // 换键：令牌变了就是一次新提交，沿用旧键会被服务端判 content-changed
+      saveIntent.value?.done();
+      const intent = newSubmitIntent(`brand-update-${ctx.id}`);
+      saveIntent.value = intent;
+      try {
+        await saveAsync({
+          id: ctx.id,
+          patch: ctx.patch,
+          version: currentVersion,
+          intent,
+          presentFailure: (e) => presentSaveFailure(e, ctx),
+        });
+      } catch {
+        toastWarning('仍未保存成功，请稍后重试');
+      }
+    },
+    onNegativeClick: async () => {
+      // 换单：放弃这份修改，下一次保存必须是新意图
+      saveIntent.value?.done();
+      saveIntent.value = null;
+      // 「重新加载」拿的必须是服务端最新值——列表里那行旧快照不能当它用
+      const res = await listQuery.refetch();
+      const fresh = res.data?.list.find((r) => r.id === ctx.id);
+      if (!fresh) {
+        editing.value = null;
+        toastWarning('这个品牌可能已被删除或已停用（当前筛选看不到），已关闭编辑窗口');
+        return;
+      }
+      editing.value = {
+        id: fresh.id,
+        name: fresh.name,
+        remark: fresh.remark ?? undefined,
+        status: fresh.status,
+        version: fresh.version,
+      };
+      toastWarning('已加载服务端最新内容，请确认后再保存');
+    },
+  });
+}
+
+// 行内启停：走保存通道但**只发 status 一个字段**（差量）——带上整行旧值会把你没看到的改名一起写回
 function toggleStatus(row: BrandListRow) {
   if (saving.value) return;
   statusToggleId.value = row.id;
@@ -237,11 +338,18 @@ function toggleStatus(row: BrandListRow) {
   const intent = newSubmitIntent(`brand-toggle-${row.id}`);
   void saveAsync({
     id: row.id,
-    name: row.name,
-    remark: row.remark ?? null,
-    status: row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED,
+    patch: {
+      status: row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED,
+    },
     version: row.version,
     intent,
+    // 启停没有弹窗可留：冲突时刷新列表让用户看到别人的最新状态，再点一次即可
+    presentFailure: (err) => {
+      if (err.code !== ERR.PRODUCT.BRAND_VERSION_CONFLICT) return false;
+      refreshList();
+      toastWarning('这个品牌刚被其他人改过，列表已刷新，请确认后再操作');
+      return true;
+    },
   }).catch(() => intent.done());
 }
 

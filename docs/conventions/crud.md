@@ -63,6 +63,7 @@
 - 对象级 `.refine` 只许落在终端 schema；共用 DTO 加字段要核对全部引用端点。
 - `message` 给人看、`details` 给程序用；错误码一律取 `ERR.*`，不散写字符串。
 - **编辑契约是差量**：`undefined` = 不改、`null` = 清空；前端按 `loadFor()` 基线 diff 出用户真动过的键、只发这些键（程序化回填与格式化不算改动），后端三态合并，禁 `?? null` 折平（坑 163）；diff 出的键集合写进审计 `detail`，审计才答得了「改了哪几个字段」。
+- 差量落地样板（品牌，2026-11-05）：`BrandUpdateSchema` 的 `name` 改为 `.optional()`，三字段全缺省由对象级 `.refine` 拒；带 refine 后它是终端 schema（只许 `.extend` 新键），登记在契约包 `tests/schema-tail-safety.test.ts` 的 SEALED 清单，别再往 SPLITTABLE 放。
 - **create 必须声明去重键**（编码/单号/业务唯一组合）：它同时是并发双插的防线与幂等占位被回收后重跑的唯一护栏；声明不出去重键的实体，不许承诺「可安全重跑」。
 
 ## 7. 原子事实单源
