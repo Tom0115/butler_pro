@@ -157,7 +157,67 @@ async function main() {
     check('差量：status 已切到停用', afterDiff.status === BRAND_STATUS.DISABLED, afterDiff.status);
     check('差量：version 只前进一步', afterDiff.version === beforeDiff.version + 1, `version=${afterDiff.version}`);
 
-    console.log('probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 全部成立');
+    // ---- 6) ensure 并发同名：只会建一条，且建档与留痕同事务 ----
+    // 这是「ensure 拆成 create + opLog 两条独立语句」的回归闸门：无事务时并发会建出多行、审计也可能丢
+    const ensureName = `${name}_ensure`;
+    const ensureSettled = await Promise.allSettled(
+      Array.from({ length: CONCURRENCY }, () =>
+        service.ensure({ name: ensureName }, operator, '127.0.0.1'),
+      ),
+    );
+    const ensureRows = ensureSettled
+      .filter(
+        (s): s is PromiseFulfilledResult<{ id: number; name: string; created: boolean }> =>
+          s.status === 'fulfilled',
+      )
+      .map((s) => s.value);
+    check(
+      `ensure 并发 ${CONCURRENCY} 次同名：全部正常返回（无异常）`,
+      ensureRows.length === CONCURRENCY,
+      `成功 ${ensureRows.length} 个`,
+    );
+    check(
+      'ensure 并发同名：恰好 1 个 created:true',
+      ensureRows.filter((r) => r.created).length === 1,
+      `created:true ${ensureRows.filter((r) => r.created).length} 个`,
+    );
+    const ensureIds = new Set(ensureRows.map((r) => r.id));
+    check('ensure 并发同名：全部指向同一行（没有建出第二条）', ensureIds.size === 1, `${ensureIds.size} 个 id`);
+    const ensureId = BigInt([...ensureIds][0]!);
+    const ensureAudit = await prisma.operationLog.count({
+      where: { targetId: ensureId, action: LOG_ACTIONS.BRAND_ENSURE },
+    });
+    check('ensure：审计恰好 1 条（建档与留痕同事务）', ensureAudit === 1, `实际 ${ensureAudit} 条`);
+    await prisma.operationLog.deleteMany({ where: { targetId: ensureId } });
+    await prisma.brand.deleteMany({ where: { id: ensureId } });
+
+    // ---- 7) 并发删除同行同 version：只有一个成功，另一个是业务码而不是 500 ----
+    const delVersion = afterDiff.version;
+    const delSettled = await Promise.allSettled([
+      service.delete({ id: Number(brandId), version: delVersion } as never, operator, '127.0.0.1'),
+      service.delete({ id: Number(brandId), version: delVersion } as never, operator, '127.0.0.1'),
+    ]);
+    const delOk = delSettled.filter((s) => s.status === 'fulfilled').length;
+    check('2 并发删除同 version：恰好 1 个成功', delOk === 1, `成功 ${delOk} 个`);
+    const delFail = delSettled.find(
+      (s): s is PromiseRejectedResult => s.status === 'rejected',
+    );
+    const delCode =
+      delFail?.reason instanceof BizException ? delFail.reason.bizCode : String(delFail?.reason);
+    check(
+      '另一个是 BRAND_NOT_FOUND / BRAND_VERSION_CONFLICT（不是 500）',
+      delCode === ERR.PRODUCT.BRAND_NOT_FOUND || delCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+      delCode,
+    );
+    const gone = await prisma.brand.findUnique({ where: { id: brandId }, select: { id: true } });
+    check('行已删除（没有「删了又复活」）', gone === null);
+    const deletedId = brandId;
+    await prisma.operationLog.deleteMany({ where: { targetId: deletedId } });
+    brandId = null;
+
+    console.log(
+      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 全部成立',
+    );
   } finally {
     if (brandId != null) {
       await prisma.operationLog.deleteMany({ where: { targetId: brandId } }).catch(() => undefined);

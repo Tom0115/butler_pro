@@ -7,6 +7,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
+import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
 /**
  * delete 单测（P2/P3 加固，纯逻辑不连库）。
@@ -35,32 +36,27 @@ function stubService(opts: {
   // 审计必须拿到事务句柄：删除与留痕同事务是硬约束（进程中断不会「删了但无痕」）
   const txSeen: unknown[] = [];
   let findUniqueCalls = 0;
+  const brand = {
+    findUnique: async () => {
+      findUniqueCalls += 1;
+      if (findUniqueCalls === 1) return opts.before ? { version: 0, ...opts.before } : null;
+      return opts.afterDeleteFind ?? null;
+    },
+    deleteMany: async (args?: { where?: Record<string, unknown> }) => {
+      if (opts.captured) opts.captured.where = args?.where;
+      return opts.deleteMany ? opts.deleteMany() : { count: 1 };
+    },
+  };
+  const product = {
+    findFirst: async () => opts.referenced ?? null,
+    count: async () => opts.refCount ?? 0,
+  };
+  // 事务内外同一套委托：delete 的 before 预读、引用预检、CAS 删除全在 $transaction 里（与 update 同口径，事务外不再读库）
   const prisma = {
-    brand: {
-      findUnique: async () => {
-        findUniqueCalls += 1;
-        if (findUniqueCalls === 1) return opts.before ? { version: 0, ...opts.before } : null;
-        return opts.afterDeleteFind ?? null;
-      },
-      deleteMany: async (args?: { where?: Record<string, unknown> }) => {
-        if (opts.captured) opts.captured.where = args?.where;
-        return opts.deleteMany ? opts.deleteMany() : { count: 1 };
-      },
-    },
-    product: {
-      findFirst: async () => opts.referenced ?? null,
-      count: async () => opts.refCount ?? 0,
-    },
-    // 删除与审计同事务：service 在 $transaction 内先 deleteMany 再 opLog.log({tx})，桩把同一套委托透传进去
+    brand,
+    product,
     $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
-      fn({
-        brand: {
-          deleteMany: async (args?: { where?: Record<string, unknown> }) => {
-            if (opts.captured) opts.captured.where = args?.where;
-            return opts.deleteMany ? opts.deleteMany() : { count: 1 };
-          },
-        },
-      }),
+      fn({ brand, product }),
   };
   const opLog = {
     log: async (entry: LogEntry, o?: { tx?: unknown }) => {
@@ -232,16 +228,19 @@ function stubEnsure(opts: {
   const logs = opts.logs ?? [];
   const captured = opts.captured ?? { calls: 0 };
   let q = 0;
+  const brand = {
+    findMany: async () => opts.fallbackRows ?? [],
+    create: async (args: { data: EnsureCreateData }) => {
+      captured.calls += 1;
+      captured.data = args.data;
+      return opts.create ? opts.create(args.data) : { id: 99n, name: args.data.name };
+    },
+  };
+  // ensure 的建档与审计同事务（与 create 同口径）：桩把同一套 brand 委托透传进事务
   const prisma = {
     $queryRaw: async () => opts.queryResults?.[q++] ?? [],
-    brand: {
-      findMany: async () => opts.fallbackRows ?? [],
-      create: async (args: { data: EnsureCreateData }) => {
-        captured.calls += 1;
-        captured.data = args.data;
-        return opts.create ? opts.create(args.data) : { id: 99n, name: args.data.name };
-      },
-    },
+    brand,
+    $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) => fn({ brand }),
   };
   const opLog = {
     log: async (entry: LogEntry) => {
@@ -594,5 +593,64 @@ describe('update', () => {
       },
     );
     assert.equal(logs.length, 0);
+  });
+});
+
+/**
+ * batchStatus 单测：批量启停是不可逆动作，写、审计、幂等回填必须同一事务（与 create/update/delete 同口径）。
+ */
+function stubBatchStatus(opts: { changed?: bigint[]; logs?: LogEntry[] } = {}) {
+  const logs = opts.logs ?? [];
+  const txSeen: unknown[] = [];
+  const completed: number[] = [];
+  const brand = {
+    updateManyAndReturn: async () => (opts.changed ?? []).map((id) => ({ id })),
+  };
+  const tx = {
+    brand,
+    idempotencyKey: {
+      updateMany: async () => {
+        completed.push(1);
+        return { count: 1 };
+      },
+    },
+  };
+  const prisma = {
+    brand,
+    $transaction: async (fn: (t: Record<string, unknown>) => Promise<unknown>) => fn(tx),
+  };
+  const opLog = {
+    log: async (entry: LogEntry, o?: { tx?: unknown }) => {
+      logs.push(entry);
+      if (o?.tx) txSeen.push(o.tx);
+    },
+  };
+  const service = new MasterDataBrandService(
+    prisma as unknown as PrismaService,
+    opLog as unknown as OperationLogService,
+  );
+  return { service, logs, txSeen, completed };
+}
+
+describe('batchStatus', () => {
+  it('写与审计同事务，detail 只记真正变更的 id（已是目标状态的行不算进来）', async () => {
+    const { service, logs, txSeen } = stubBatchStatus({ changed: [1n, 3n] });
+    const r = await service.batchStatus(
+      { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED } as never,
+      operator,
+      IP,
+    );
+    assert.deepEqual(r, { updated: 2 });
+    assert.equal(logs.length, 1);
+    assert.deepEqual(logs[0].detail, { count: 2, status: BRAND_STATUS.DISABLED, ids: [1, 3] });
+    assert.equal(txSeen.length, 1);
+  });
+
+  it('幂等回填在业务事务内完成（同键重放回放 {updated:N}，不再写一条 count=0 审计）', async () => {
+    const { service, completed } = stubBatchStatus({ changed: [2n] });
+    await runWithIdempotency({ scope: 's', key: 'k', requestHash: 'h' }, () =>
+      service.batchStatus({ ids: [2], status: BRAND_STATUS.DISABLED } as never, operator, IP),
+    );
+    assert.equal(completed.length, 1);
   });
 });

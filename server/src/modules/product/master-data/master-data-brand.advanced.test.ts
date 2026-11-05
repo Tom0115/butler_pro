@@ -137,6 +137,9 @@ describe('batchStatus', () => {
           return [{ id: 1n }, { id: 2n }];
         },
       },
+      // 批量启停的写与审计同事务：桩把同一套 brand 委托透传进事务
+      $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
+        fn({ brand: prisma.brand }),
     };
     const service = makeService(prisma, logs);
     const r = await service.batchStatus(

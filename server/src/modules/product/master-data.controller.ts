@@ -128,6 +128,7 @@ export class MasterDataController {
   }
 
   @Post('brand/batch-status')
+  @Idempotent()
   brandBatchStatus(
     @Body(new ZodValidationPipe(BrandBatchStatusSchema)) dto: BrandBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,

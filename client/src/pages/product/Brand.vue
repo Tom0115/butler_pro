@@ -389,9 +389,13 @@ const BATCH_ACTIONS: DropdownOption[] = [
 ];
 
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
-  mutationFn: (input: { ids: number[]; status: BrandStatus }) =>
-    masterDataApi.brandBatchStatus(input),
+  mutationFn: (input: { ids: number[]; status: BrandStatus; intent: SubmitIntent }) =>
+    masterDataApi.brandBatchStatus(
+      { ids: input.ids, status: input.status },
+      { idempotencyKey: input.intent.key },
+    ),
   onSuccess: (r, input) => {
+    input.intent.done();
     if (r.updated === 0) {
       // 只更新状态需变化的行：全部已是目标状态时如实提示，不报「已启用 0 个」
       toastSuccess(
@@ -409,6 +413,7 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
     selectedKeys.value = [];
     refreshList();
   },
+  onError: (_e, input) => input.intent.done(),
 });
 
 const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
@@ -449,8 +454,14 @@ function onBatchAction(key: string | number) {
     return;
   }
   const ids = [...selectedKeys.value];
-  if (key === 'enable') batchStatusMutate({ ids, status: BRAND_STATUS.ENABLED });
-  if (key === 'disable') batchStatusMutate({ ids, status: BRAND_STATUS.DISABLED });
+  if (key === 'enable' || key === 'disable') {
+    const status = key === 'enable' ? BRAND_STATUS.ENABLED : BRAND_STATUS.DISABLED;
+    // 键按「批次 + 目标状态」作用域：同一批同一动作重试沿用同键，换一批/换动作就是新意图
+    const intent = newSubmitIntent(
+      `brand-batch-status-${status}-${[...ids].sort((a, b) => a - b).join('-')}`,
+    );
+    batchStatusMutate({ ids, status, intent });
+  }
   if (key === 'delete') confirmBatchDelete(ids);
 }
 
