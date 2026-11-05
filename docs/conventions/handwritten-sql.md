@@ -59,6 +59,18 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 > 手写索引的完整清单以文末「机器可读清单」为 canonical；此外的 `brands_name_key`、`products_code_key`、各类 btree 索引都是 schema 能表达的，**算生成**。
 
+## 20261105000031_brand_search_token_trgm — 品牌检索索引
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 6 | `brands_search_token_trgm_idx` GIN(search_token gin_trgm_ops) | trgm | Prisma 无 GIN / opclass 语法 | 品牌列表与下拉关键字检索退化为全表扫，万级行后明显变慢 |
+
+## 20261105000032_brand_name_trgm — 品牌名兜底分支索引
+
+| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
+|---|---|---|---|---|
+| 6 | `brands_name_trgm_idx` GIN(name gin_trgm_ops) | trgm | Prisma 无 GIN / opclass 语法 | `search_token OR name` 的 OR 缺一条索引分支 → 整条查询退化成 Seq Scan / pkey + Filter，token 索引也白建 |
+
 ## 000006_purchase — 采购
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
@@ -168,6 +180,8 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 <!-- handwritten-manifest:start
 index brands_name_lower_key
+index brands_search_token_trgm_idx
+index brands_name_trgm_idx
 index categories_name_parent_key
 index categories_name_parent_lower_key
 index categories_name_root_key

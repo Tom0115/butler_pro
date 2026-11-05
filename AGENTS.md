@@ -105,6 +105,7 @@ pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑�
 - ㉖⑳⑭⑦ 轻症四条：NScrollbar 外置 rail 滚动失效 / naive 日期 token 小写 yyyy / 异步候选回车选首条兜底 / Vite 预构建缓存陈旧致新端点 undefined
 
 **后端与工程**
+- 176 OR 的一条分支没索引 → 整条查询用不上另一条的 trgm GIN（BitmapOr 要求每条分支都有索引路径），品牌检索白建索引仍全表扫 → 兜底分支也要 trgm，判据是 EXPLAIN 出现 `BitmapOr` + 两个索引名（`probe:brand-search`）
 - 175 money-core 的 `--dts` 生成物把类型退化成 any（`engine.ts` 默认导入 + `rules.ts` 命名导入 → `Decimal$1` 别名错位，`skipLibCheck` 吞掉）→ 全仓金额类型假绿，重建后才暴露 fund-ledger 15 处真错 → 统一改命名导入 `import { Decimal } from 'decimal.js'`，判据是两次构建 d.ts 哈希相等 + 四包 typecheck 全绿
 - 174 幂等 completed 回填在业务事务**外**（拦截器用独立连接，提交后才拿得到响应体）——中间进程被杀、租约到期重跑 = create 型双单（新单号绕开唯一索引）→ 回填搬进业务事务（`completeIdempotency(tx, dto)`，count=0 抛 DATA_CONFLICT 整笔回滚），拦截器只兜未改造域并计数；**`defer(() => run(ctx, fn))` 会在 run 退出后才 subscribe、ALS 静默丢失**，必须 `run` 内手动 subscribe → 判据 `duringTx` 单测
 - 173 商品批删先锁 products 再清 inventories（与单删/换单位编辑反向 = ABBA），且 `FOR UPDATE` 与 FK 的 `FOR KEY SHARE` 互斥 → POS 开单撞 40P01 → 锁序统一 inventories→products（`lockStockRows` 在前）、商品行降 `FOR NO KEY UPDATE`、两入口共用 `product-delete-core.ts` → 判据两个删除单测的 lock 调用顺序

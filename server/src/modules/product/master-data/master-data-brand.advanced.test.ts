@@ -35,6 +35,7 @@ function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
 describe('list 引用商品数', () => {
   it('按当页 id groupBy 计数，未引用品牌记 0，且 status 透传 where', async () => {
     const captured: { where?: Record<string, unknown> } = {};
+    const txCalls: { opCount: number; opts?: { isolationLevel?: string } }[] = [];
     const prisma = {
       brand: {
         findMany: async (args: { where?: Record<string, unknown> }) => {
@@ -49,6 +50,11 @@ describe('list 引用商品数', () => {
       product: {
         groupBy: async () => [{ brandId: 1n, _count: { _all: 3 } }],
       },
+      // list 的 rows/total 现在走只读 RepeatableRead 快照事务（数组形式），桩把同一批查询并发执行即可
+      $transaction: async (ops: Promise<unknown>[], opts?: { isolationLevel?: string }) => {
+        txCalls.push({ opCount: ops.length, opts });
+        return Promise.all(ops);
+      },
     };
     const service = makeService(prisma, []);
     const r = await service.list({
@@ -61,6 +67,10 @@ describe('list 引用商品数', () => {
     assert.equal(r.list[0]!.productCount, 3);
     assert.equal(r.list[1]!.productCount, 0);
     assert.deepEqual(captured.where, { status: BRAND_STATUS.DISABLED });
+    // rows 与 total 必须来自同一个只读快照（RepeatableRead），否则并发写会给出「total 说还有、list 空」的自相矛盾
+    assert.equal(txCalls.length, 1);
+    assert.equal(txCalls[0]!.opCount, 2);
+    assert.equal(txCalls[0]!.opts?.isolationLevel, 'RepeatableRead');
   });
 });
 
@@ -78,6 +88,7 @@ describe('品牌关键字走 searchToken', () => {
         count: async () => 0,
       },
       product: { groupBy: async () => [] },
+      $transaction: async (ops: Promise<unknown>[]) => Promise.all(ops),
     };
     const service = makeService(prisma, []);
     await service.list({ keyword: 'GONGNIU', page: 1, pageSize: 20 });

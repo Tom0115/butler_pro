@@ -433,8 +433,46 @@ async function main() {
       where: { targetId: { in: bdIds.map((i) => BigInt(i)) } },
     });
 
+    // ---- 11) list 分页自洽：并发增删下，rows 与 total 必须来自同一个只读快照 ----
+    // 不变量：list.length === min(pageSize, max(0, total - skip))；两条独立查询（READ COMMITTED）会偶发破坏它
+    const pgIds: bigint[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      const nm = `${name}_pg_${i}`;
+      const r = await prisma.brand.create({
+        data: { name: nm, searchToken: buildBrandSearchText(nm), creatorId: user.id },
+        select: { id: true },
+      });
+      pgIds.push(r.id);
+    }
+    let churning = true;
+    const churn = (async () => {
+      for (let round = 1; churning && round <= 300; round += 1) {
+        const nm = `${name}_pg_tmp_${round}`;
+        const row = await prisma.brand.create({
+          data: { name: nm, searchToken: buildBrandSearchText(nm), creatorId: user.id },
+          select: { id: true },
+        });
+        await prisma.brand.delete({ where: { id: row.id } });
+      }
+    })();
+    let mismatch = '';
+    for (let i = 0; i < 40; i += 1) {
+      const pageSize = 20;
+      const page = 2;
+      const r = await service.list({ page, pageSize } as never);
+      const expected = Math.min(pageSize, Math.max(0, r.total - (page - 1) * pageSize));
+      if (r.list.length !== expected) {
+        mismatch = `total=${r.total} list=${r.list.length} expected=${expected}`;
+        break;
+      }
+    }
+    churning = false;
+    await churn.catch(() => undefined);
+    check('并发增删下 list 的 rows 与 total 始终同快照（40 次翻页无自相矛盾）', mismatch === '', mismatch);
+    await prisma.brand.deleteMany({ where: { id: { in: pgIds } } });
+
     console.log(
-      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 全部成立',
+      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 / list 分页同快照 全部成立',
     );
   } finally {
     if (brandId != null) {

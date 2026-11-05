@@ -62,18 +62,22 @@ export class MasterDataBrandService {
       ...brandKeywordWhere(query.keyword),
       ...(query.status ? { status: query.status } : {}),
     };
-    // 服务端分页：按 page/pageSize 切片并回 total，两条独立查询 Promise.all 并行（非交互事务，不占锁）
-    const [rows, total] = await Promise.all([
-      this.prisma.brand.findMany({
-        where,
-        orderBy: { id: 'asc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-        // 只取 DTO 用到的列（含乐观锁 version；表里 creator_id/updated_at 不拉）
-        select: { id: true, name: true, status: true, remark: true, createdAt: true, version: true },
-      }),
-      this.prisma.brand.count({ where }),
-    ]);
+    // 服务端分页：按 page/pageSize 切片并回 total。
+    // 两个查询必须落在同一个只读快照（RepeatableRead）里：否则并发建档/删档时会返回「total=21 但 list=[]」这种自相矛盾的页
+    const [rows, total] = await this.prisma.$transaction(
+      [
+        this.prisma.brand.findMany({
+          where,
+          orderBy: { id: 'asc' },
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+          // 只取 DTO 用到的列（含乐观锁 version；表里 creator_id/updated_at 不拉）
+          select: { id: true, name: true, status: true, remark: true, createdAt: true, version: true },
+        }),
+        this.prisma.brand.count({ where }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     // 引用商品数只对当页做一次 groupBy 避免 N+1；未被任何商品引用的品牌不在结果里，记 0
     const counts = rows.length
       ? await this.prisma.product.groupBy({
@@ -112,16 +116,20 @@ export class MasterDataBrandService {
           }
         : {}),
     };
-    const [rows, total] = await Promise.all([
-      this.prisma.product.findMany({
-        where,
-        orderBy: { id: 'asc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-        select: { id: true, code: true, name: true, spec: true, status: true },
-      }),
-      this.prisma.product.count({ where }),
-    ]);
+    // 同一只读快照（RepeatableRead）：rows 与 total 必须同源，否则并发写会让抽屉里「共 N 个」和列表对不上
+    const [rows, total] = await this.prisma.$transaction(
+      [
+        this.prisma.product.findMany({
+          where,
+          orderBy: { id: 'asc' },
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+          select: { id: true, code: true, name: true, spec: true, status: true },
+        }),
+        this.prisma.product.count({ where }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     return {
       list: rows.map((r) => ({
         id: Number(r.id),

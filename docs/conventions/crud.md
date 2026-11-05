@@ -21,7 +21,7 @@
 
 | 形态 | 固定要求 | 反例 |
 |---|---|---|
-| list | 服务端分页（`PageQuerySchema`）+ total，rows 与 total 同一快照（同一 `$transaction([...])` 里取）；keyword 走 `escapeLikePattern`；本页 `groupBy` 回填计数；status 缺省不过滤 | 前端分页；全量下拉 |
+| list | 服务端分页（`PageQuerySchema`）+ total，rows 与 total 同一快照（同一 `$transaction([...], { isolationLevel: RepeatableRead })` 里取——READ COMMITTED 两条独立查询会给出「total 说还有、list 空」）；keyword 走 `escapeLikePattern`；本页 `groupBy` 回填计数；status 缺省不过滤 | 前端分页；全量下拉 |
 | detail | 行不存在报 `NOT_FOUND`，不返回 null | 返回 null 让前端自己判 |
 | options | 全量**含停用** + `status`，前端灰显；只读端点不挂幂等 | 只返回启用 → 编辑时静默清空引用 |
 | usage | 父行不存在报 `NOT_FOUND`；分页 | 返回空抽屉 |

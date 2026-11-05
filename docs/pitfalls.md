@@ -602,6 +602,14 @@
 
 ## 后端与工程
 
+### 176 OR 里只要有一条分支没索引，整条查询就用不上另一条的 trgm GIN；品牌检索因此一直是全表扫（2026-11-05 读路径补齐）
+
+- 症状：`brands` 表上新建了 `brands_search_token_trgm_idx` 后，`WHERE (search_token LIKE '%词%' OR name ILIKE '%词%')` 的 `EXPLAIN` 仍是 `Seq Scan` / `brands_pkey + Filter`，新建的 GIN 一次都没被用；把 `enable_seqscan=off` 也只是换个全表扫的姿势。
+- 根因：PostgreSQL 的 BitmapOr 要求**每条 OR 分支各自有一条可用索引路径**。`name ILIKE '%词%'`（旧行 token 为空时的兜底分支）当时没有任何 trgm 索引，规划器因此无法做 BitmapOr，整个 OR 退化成顺序扫；`search_token` 上的 GIN 白建。
+- 处置：补 `20261105000032_brand_name_trgm`（`GIN(name gin_trgm_ops)`），两条分支都有索引后计划变成 `BitmapOr → Bitmap Index Scan on brands_search_token_trgm_idx + brands_name_trgm_idx`。`server/scripts/brand-search-explain-probe.ts` 增加品牌段：结构上要求两枚索引存在，并在 `enable_seqscan=off + enable_indexscan=off` 的只读事务里断言计划含 `BitmapOr` 与两个索引名。
+- 判据：`pnpm probe:brand-search` PASS；删掉任一索引或把某条分支改成无索引表达式，探针必红。
+- 教训：**给 OR 加索引要按分支数配平**。只给「主要那条」加索引，等于没加；写 trgm/表达式索引前先 `EXPLAIN` 看是不是 BitmapOr。
+
 ### 175 money-core 的 d.ts 把金额类型退化成 any：默认导入与命名导入混用被别名成 Decimal$1，skipLibCheck 又吃掉真错误（2026-11-05 品牌域校验时暴露）
 
 - 症状：`pnpm gate` 在 server typecheck 报 `Module '"../utils/money.js"' has no exported member 'moneyText' / 'MoneyError' / 'dec'`（十几个文件一起红）；把 `packages/money-core` 重建一次，错误又换成 `Cannot use namespace 'Decimal' as a type`。
