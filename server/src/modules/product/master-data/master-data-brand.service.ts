@@ -168,20 +168,42 @@ export class MasterDataBrandService {
   }
 
   async update(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
-    // 方案 A：品牌检索信息在 search_token 表，改名只更新本行不再重算引用商品；id 只从 dto 取，before 快照既供 opLog 也用于判断 status/remark 是否真变（缺省=不改、显式 null=清空）
-    const before = await this.prisma.brand.findUnique({
-      where: { id: BigInt(dto.id) },
-      select: { name: true, status: true, remark: true, version: true },
-    });
-    if (!before) {
-      throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-    }
+    // 方案 A：品牌检索信息在 search_token 表，改名只更新本行不再重算引用商品；id 只从 dto 取。
+    // 现值读取搬进事务（2026-11-05）：事务外读到的 before 一旦被拿去算派生值就是 check-then-act，
+    // 放进事务既让「是否真的变」判定与写看到同一份数据，也把 before 的用途钉死在「只喂审计」。
     // 乐观锁 CAS：updateManyAndReturn 用复合 where{id,version} 同语句写+返（PG RETURNING），省一次往返且避开「回读窗口记成别人名字」；空数组再回查区分 NOT_FOUND 与版本冲突（坑 74：禁把秒级 updated_at 当令牌）
     // 写、审计、幂等回填同事务：CAS 成功与「记了日志、回填了响应」必须一起提交（九段第 6~9 段）
     return guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
           await applyStatementBudget(tx);
+          const before = await tx.brand.findUnique({
+            where: { id: BigInt(dto.id) },
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              remark: true,
+              version: true,
+              createdAt: true,
+            },
+          });
+          if (!before) {
+            throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+          }
+
+          // 真变化判定（与坑 167 同源）：三列都没动就不发写语句——不涨 version（否则打废别人的令牌 = 假冲突），
+          // 也不记审计（否则多一条「改前 = 改后」的噪声）。status/remark 的 undefined 是「不改动」，null 才是「清空」
+          const nameChanged = before.name !== dto.name;
+          const statusChanged = dto.status !== undefined && dto.status !== before.status;
+          const remarkChanged = dto.remark !== undefined && dto.remark !== before.remark;
+          if (!nameChanged && !statusChanged && !remarkChanged) {
+            // 没有可写的变化：直接回当前行（version 不前进）。陈旧的令牌 + 确实没改内容 → 返回成功，而不是凭空造一个冲突
+            const unchanged = this.toDto(before);
+            await completeIdempotency(tx, unchanged);
+            return unchanged;
+          }
+
           const rows = await tx.brand.updateManyAndReturn({
             where: { id: BigInt(dto.id), version: dto.version },
             data: {
@@ -198,12 +220,15 @@ export class MasterDataBrandService {
             // 空数组二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
             const exists = await tx.brand.findUnique({
               where: { id: BigInt(dto.id) },
-              select: { id: true },
+              select: { version: true },
             });
             if (!exists) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+            // details 是给程序用的（crud.md §6）：只给一句中文，前端只能让人自己去猜要不要刷新；
+            // 带上 currentVersion 才可能「自动换令牌重试」或显示「已被改成第 N 版」
             throw new BizException(
               ERR.PRODUCT.BRAND_VERSION_CONFLICT,
               '该品牌已被他人修改，请刷新后重试',
+              { currentVersion: exists.version, expectedVersion: dto.version },
             );
           }
 
@@ -218,11 +243,11 @@ export class MasterDataBrandService {
               detail: {
                 before: before.name,
                 after: row.name,
-                ...(before.status !== row.status
+                ...(statusChanged
                   ? { statusBefore: before.status, statusAfter: row.status }
                   : {}),
                 // 备注改动可审计（此前漏记，P3 补齐）：null 表清空，undefined 不会出现在 row 上
-                ...(before.remark !== row.remark
+                ...(remarkChanged
                   ? { remarkBefore: before.remark, remarkAfter: row.remark }
                   : {}),
               },

@@ -96,6 +96,7 @@
 - [ ] 每个 CAS 空数组都区分了 NOT_FOUND 与 VERSION_CONFLICT 吗
 - [ ] 审计与写同事务吗（逐行删掉那条日志，整笔会不会回滚）
 - [ ] 批量端点有四数恒等式单测吗
+- [ ] 最坏交错跑过真并发探针吗（同 version N 并发只 1 成功、失败者不涨版本不留痕；样板 `probe:crud-brand`）
 - [ ] 锁序与锁强度与全仓一致吗（grep `FOR UPDATE`）
 - [ ] 写后响应是事务内读全、且与详情共用 include 吗
 - [ ] 每个 `z.array` 都有 `.max()` 吗

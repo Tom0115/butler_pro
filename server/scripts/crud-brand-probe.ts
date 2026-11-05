@@ -1,0 +1,144 @@
+/**
+ * 品牌写路径并发探针（2026-11-05，crud.md §12 红线 1 的可执行证据）。
+ *
+ * 为什么需要它：品牌 update 的「并发不出问题」此前只是推理——单测把 updateManyAndReturn 桩成
+ * 空数组，只证明「我处理了这个分支」，不证明「两个真事务同时写同一行时，数据库确实只让一个赢」。
+ * 本探针跑真库、真 service、真事务：
+ *   1. 10 个并发、同一 version、各自写不同新名：恰好 1 个成功，9 个 BRAND_VERSION_CONFLICT（details 带 currentVersion）
+ *   2. 库里 version 只前进一步，终值 = 胜出者（没有丢失更新，也没有第二个写入）
+ *   3. operation_logs 里该品牌恰好 1 条 BRAND_UPDATE：证明审计与写同一事务，失败者不留痕
+ *   4. 空保存（三列都没变）不涨 version、不写审计（坑 167 同源口径）
+ *
+ * 安全性：品牌名用 `__probe_` 前缀，结束按 id 删净（含本轮写下的 operation_logs），只碰自己造的行。
+ * 用法：pnpm --filter @butler/server probe:crud-brand（需 dev PG 在线；连接串取 DATABASE_URL，缺省回退 server/.env）
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { PrismaService } from '../src/modules/prisma/prisma.service.js';
+import { OperationLogService } from '../src/modules/system/operation-log.service.js';
+import { MasterDataBrandService } from '../src/modules/product/master-data/master-data-brand.service.js';
+import { buildBrandSearchText } from '../src/common/utils/search-text.js';
+import { BizException } from '../src/common/exceptions/biz.exception.js';
+import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
+
+function resolveConnectionString(): string {
+  if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
+  const envFile = readFileSync(join(process.cwd(), '.env'), 'utf-8');
+  const line = envFile.split('\n').find((l) => l.startsWith('DATABASE_URL='));
+  const url = line?.slice('DATABASE_URL='.length).trim().replace(/^["']|["']$/g, '');
+  if (!url?.startsWith('postgresql://')) {
+    throw new Error('DATABASE_URL 未配置（process.env 或 server/.env）');
+  }
+  return url;
+}
+
+function check(label: string, ok: boolean, detail = '') {
+  if (!ok) {
+    console.error(`probe:crud-brand FAIL — ${label}${detail ? `（${detail}）` : ''}`);
+    process.exit(1);
+  }
+  console.log(`  ok ${label}`);
+}
+
+const CONCURRENCY = 10;
+
+async function main() {
+  // 池要够 10 个并发事务各占一条连接，否则测的是「池排队」而不是「行锁竞争」
+  const prisma = new PrismaService(resolveConnectionString(), 20);
+  const service = new MasterDataBrandService(prisma, new OperationLogService(prisma));
+
+  const name = `__probe_品牌_${Date.now()}`;
+  let brandId: bigint | null = null;
+
+  try {
+    // 操作人要落在真实 users 行上（operation_logs.user_id 有外键）
+    const user = await prisma.user.findFirst({ select: { id: true, username: true } });
+    if (!user) throw new Error('库里没有用户，无法写审计（先 pnpm db:seed）');
+    const operator = {
+      sub: String(user.id),
+      username: user.username,
+      name: user.username,
+      tokenVersion: 0,
+    } as JwtUserPayload;
+
+    const row = await prisma.brand.create({
+      data: { name, searchToken: buildBrandSearchText(name), creatorId: user.id },
+      select: { id: true, version: true },
+    });
+    brandId = row.id;
+    check('临时品牌已建（version=0）', row.version === 0);
+
+    // ---- 1) 10 个并发 CAS：各写不同的新名，只有一个能命中 version=0 ----
+    const targets = Array.from({ length: CONCURRENCY }, (_, i) => `${name}_改${i}`);
+    const settled = await Promise.allSettled(
+      targets.map((target) =>
+        service.update({ id: Number(brandId), name: target, version: 0 } as never, operator, '127.0.0.1'),
+      ),
+    );
+    const fulfilled = settled.filter((s) => s.status === 'fulfilled');
+    const rejected = settled.filter((s): s is PromiseRejectedResult => s.status === 'rejected');
+    check(
+      `并发 ${CONCURRENCY} 次同行同 version 更新：恰好 1 个成功`,
+      fulfilled.length === 1,
+      `成功 ${fulfilled.length} 个`,
+    );
+    check(
+      `其余 ${CONCURRENCY - 1} 个全部 BRAND_VERSION_CONFLICT（没有静默覆盖）`,
+      rejected.length === CONCURRENCY - 1 &&
+        rejected.every(
+          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+        ),
+      rejected.map((r) => (r.reason instanceof BizException ? r.reason.bizCode : String(r.reason))).join(','),
+    );
+    // details 给程序用：前端要靠 currentVersion 换令牌
+    const conflict = rejected[0]?.reason as BizException | undefined;
+    const details = conflict?.bizDetails as { currentVersion?: number } | undefined;
+    check('冲突 details 带 currentVersion（前端可自动换令牌）', details?.currentVersion === 1, JSON.stringify(details));
+
+    // ---- 2) 数据面：version 只前进一步，终值 = 胜出者写的那一个 ----
+    const after = await prisma.brand.findUniqueOrThrow({
+      where: { id: brandId },
+      select: { name: true, version: true },
+    });
+    check('version 只前进一步（失败者没有推进它）', after.version === 1, `version=${after.version}`);
+    const winner = (fulfilled[0] as PromiseFulfilledResult<{ name: string }>).value.name;
+    check('终值 = 胜出者的写入（无丢失更新）', after.name === winner, `终值=${after.name} 胜出=${winner}`);
+
+    // ---- 3) 审计：同事务 → 只有胜出者留痕 ----
+    const auditCount = await prisma.operationLog.count({
+      where: { targetId: brandId, action: LOG_ACTIONS.BRAND_UPDATE },
+    });
+    check('operation_logs 恰好 1 条 BRAND_UPDATE（审计与写同一事务）', auditCount === 1, `实际 ${auditCount} 条`);
+
+    // ---- 4) 空保存：三列都没变 → 不写、不涨版本、不记审计 ----
+    const noop = await service.update(
+      { id: Number(brandId), name: after.name, version: after.version } as never,
+      operator,
+      '127.0.0.1',
+    );
+    const afterNoop = await prisma.brand.findUniqueOrThrow({
+      where: { id: brandId },
+      select: { version: true },
+    });
+    const auditAfterNoop = await prisma.operationLog.count({
+      where: { targetId: brandId, action: LOG_ACTIONS.BRAND_UPDATE },
+    });
+    check('空保存：version 不前进', afterNoop.version === 1, `version=${afterNoop.version}`);
+    check('空保存：不新增审计', auditAfterNoop === 1, `实际 ${auditAfterNoop} 条`);
+    check('空保存：返回当前行（版本与库一致）', noop.version === 1, `返回 version=${noop.version}`);
+
+    console.log('probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 全部成立');
+  } finally {
+    if (brandId != null) {
+      await prisma.operationLog.deleteMany({ where: { targetId: brandId } }).catch(() => undefined);
+      await prisma.brand.deleteMany({ where: { id: brandId } }).catch(() => undefined);
+    }
+    await prisma.$disconnect().catch(() => undefined);
+  }
+}
+
+main().catch((err) => {
+  console.error('probe:crud-brand FAIL —', err instanceof Error ? err.message : err);
+  process.exit(1);
+});

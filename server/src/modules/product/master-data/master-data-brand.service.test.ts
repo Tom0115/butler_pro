@@ -396,9 +396,9 @@ function stubUpdate(opts: {
     brand: {
       findUnique: async () => {
         findUniqueCalls += 1;
-        // 第 1 次是改前快照；之后是空数组分支的存在性回查
-        if (findUniqueCalls === 1) return opts.before ?? null;
-        return opts.existsAfter ? { id: 1n } : null;
+        // 第 1 次是事务内的现值（补全 id/createdAt，供「没变化直接回当前行」分支用）；之后是空数组分支的存在性回查
+        if (findUniqueCalls === 1) return opts.before ? { ...UPDATE_ROW, ...opts.before } : null;
+        return opts.existsAfter ? { id: 1n, version: 7 } : null;
       },
       updateManyAndReturn: async (args: {
         where?: Record<string, unknown>;
@@ -469,7 +469,7 @@ describe('update', () => {
     });
   });
 
-  it('返回空数组且行仍在 → BRAND_VERSION_CONFLICT（并发丢失更新）', async () => {
+  it('返回空数组且行仍在 → BRAND_VERSION_CONFLICT（并发丢失更新），details 带当前版本', async () => {
     const { service, logs } = stubUpdate({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
       rows: [],
@@ -477,9 +477,48 @@ describe('update', () => {
     });
     await assert.rejects(
       () => service.update({ id: 1, name: '正泰电工', version: 1 } as never, operator, IP),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+      (e: unknown) => {
+        assert.ok(e instanceof BizException);
+        assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
+        // details 给程序用：前端靠 currentVersion 自动换令牌，而不是只看到一句「请刷新」
+        assert.deepEqual(e.bizDetails, { currentVersion: 7, expectedVersion: 1 });
+        return true;
+      },
     );
     assert.equal(logs.length, 0);
+  });
+
+  it('三列都没变 → 不发写语句、不涨版本、不写审计，直接回当前行', async () => {
+    const captured: { where?: Record<string, unknown>; data?: Record<string, unknown> } = {};
+    const { service, logs } = stubUpdate({
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: '旧备注' },
+      captured,
+    });
+    const r = await service.update(
+      { id: 1, name: '正泰', status: BRAND_STATUS.ENABLED, remark: '旧备注', version: 3 } as never,
+      operator,
+      IP,
+    );
+    assert.equal(captured.where, undefined, '没有可写的变化就不该发 updateManyAndReturn');
+    assert.equal(logs.length, 0, '空保存不该留「改前 = 改后」的审计噪声');
+    assert.equal(r.version, 3, 'version 不前进');
+    assert.equal(r.remark, '旧备注');
+  });
+
+  it('陈旧令牌但内容确实没变 → 返回成功与当前行，不凭空造冲突', async () => {
+    const captured: { where?: Record<string, unknown>; data?: Record<string, unknown> } = {};
+    const { service, logs } = stubUpdate({
+      before: { name: '正泰', status: BRAND_STATUS.ENABLED, remark: null },
+      captured,
+    });
+    const r = await service.update(
+      { id: 1, name: '正泰', remark: null, version: 1 } as never,
+      operator,
+      IP,
+    );
+    assert.equal(captured.where, undefined);
+    assert.equal(logs.length, 0);
+    assert.equal(r.version, 3, '回的是当前版本，不是陈旧令牌');
   });
 
   it('返回空数组且行已删 → BRAND_NOT_FOUND（不是版本冲突）', async () => {
