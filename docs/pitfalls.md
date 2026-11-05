@@ -602,6 +602,14 @@
 
 ## 后端与工程
 
+### 175 money-core 的 d.ts 把金额类型退化成 any：默认导入与命名导入混用被别名成 Decimal$1，skipLibCheck 又吃掉真错误（2026-11-05 品牌域校验时暴露）
+
+- 症状：`pnpm gate` 在 server typecheck 报 `Module '"../utils/money.js"' has no exported member 'moneyText' / 'MoneyError' / 'dec'`（十几个文件一起红）；把 `packages/money-core` 重建一次，错误又换成 `Cannot use namespace 'Decimal' as a type`。
+- 根因：`packages/money-core/src/engine.ts` 用 `import Decimal from 'decimal.js'`（默认导入），`rules.ts` 用 `import type { Decimal }`（命名导入）；tsup 的 `--dts` 把两个绑定别名成 `Decimal` / `Decimal$1`，生成的 .d.ts 里一部分声明用错别名。`skipLibCheck: true` 吞掉 .d.ts 内部报错，成员类型退化成 any——全仓金额类型一直是假绿，只因 `dist/` 被 gitignore、只有 gate 才重建，平时看不出来。
+- 处置：`engine.ts` 改 `import { Decimal } from 'decimal.js'`（单一绑定，不再产生别名）；`pnpm --filter @butler/money-core build` 连续两次产物 SHA256 一致。真类型一恢复，`server/src/modules/fund/fund-ledger.service.ts` 立刻暴露 15 处真错：`let running = '0'` 与 `reduce(..., '0' as string)` 把累加器声明成 string，而 `add()` 返回 Decimal——改 `running: DecInput` 与种子 `dec('0')`。
+- 判据：`pnpm typecheck` 四包全绿且 money-core 两次构建 d.ts 哈希相等；`grep "'0' as string" server/src/modules/fund/fund-ledger.service.ts` 为 0。
+- 教训：**被 skipLibCheck 掩盖的 .d.ts 内部错误 = 类型系统静默降级**。`dist/` 不入库的包，类型只在 gate 时被真正检验；凡「重建依赖包后全仓报 no exported member」，先怀疑生成物而不是调用方。
+
 ### 174 幂等回填写在业务事务外：提交后才能拿到响应体，进程在两步之间被杀就整笔重跑（2026-11-04 品牌域试点）
 
 - 症状：带 `@Idempotent()` 的 create 端点偶发双单——业务已 commit，进程被杀或回填 `UPDATE` 失败（异常只计数不抛），行停在 pending；180s 租约到期后同键同内容的重试被允许回收，重跑拿到**新单号**，`order_no/payment_no` 的唯一索引拦不住。

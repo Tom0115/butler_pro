@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+import { Decimal } from 'decimal.js';
 import { MAX_MONEY_2, MAX_MONEY_4, type MoneyScale } from './constants.js';
 import { isMoneyTextShape } from './shape.js';
 import { MoneyError } from './money-error.js';

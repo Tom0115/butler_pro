@@ -4,7 +4,7 @@ import { ERR } from '@butler/api-contracts';
 import type { FundLedgerQuery, FundStatementQuery } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
-import { add, moneyText, neg, sub } from '../../common/utils/money.js';
+import { add, dec, moneyText, neg, sub, type DecInput } from '../../common/utils/money.js';
 import { formatDate } from '../../common/utils/date.js';
 import {
   creditReturnsSumSql,
@@ -116,7 +116,7 @@ export class FundLedgerService {
 
     const events = await this.collectFundsEvents(customerId);
 
-    let running = '0';
+    let running: DecInput = '0';
     const timeline = events.map((e) => {
       running = add(running, moneyText(e.amount));
       return {
@@ -162,19 +162,19 @@ export class FundLedgerService {
       };
     });
 
-    const creditSalesSum = saleEvents.reduce((acc, e) => add(acc, moneyText(e.amount)), '0' as string);
+    const creditSalesSum = saleEvents.reduce((acc, e) => add(acc, moneyText(e.amount)), dec('0'));
     const creditReturnsSum = events
       .filter((e) => e.kind === 'saleReturn')
-      .reduce((acc, e) => add(acc, moneyText(e.amount.neg())), '0' as string);
+      .reduce((acc, e) => add(acc, moneyText(e.amount.neg())), dec('0'));
     const receivedSum = events
       .filter((e) => e.kind === 'payment')
-      .reduce((acc, e) => add(acc, moneyText(e.payAmount ?? '0')), '0' as string);
+      .reduce((acc, e) => add(acc, moneyText(e.payAmount ?? '0')), dec('0'));
     const writeOffSum = events
       .filter((e) => e.kind === 'payment')
-      .reduce((acc, e) => add(acc, moneyText(e.off ?? '0')), '0' as string);
+      .reduce((acc, e) => add(acc, moneyText(e.off ?? '0')), dec('0'));
     const openingSum = events
       .filter((e) => e.kind === 'opening')
-      .reduce((acc, e) => add(acc, moneyText(e.amount)), '0' as string);
+      .reduce((acc, e) => add(acc, moneyText(e.amount)), dec('0'));
     // 余额 = 应收 − 退货 − 收款 − 优惠 + 期初
     const balance = add(sub(sub(sub(creditSalesSum, creditReturnsSum), receivedSum), writeOffSum), openingSum);
 
