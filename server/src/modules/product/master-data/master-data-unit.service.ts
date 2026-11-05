@@ -9,15 +9,12 @@ import type {
   UnitIdDto,
   UnitListQuery,
   UnitUpdateDto,
-  UnitUsageQuery,
-  UnitUsageResult,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../../common/utils/date.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 import { archiveKeywordWhere, refineNameConflict } from './master-data-name.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
@@ -37,33 +34,23 @@ export class MasterDataUnitService {
       ...archiveKeywordWhere(query.keyword),
       ...(query.status ? { status: query.status } : {}),
     };
-    const [rows, total] = await Promise.all([
-      this.prisma.unit.findMany({
-        where,
-        orderBy: { id: 'asc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-        // 只取 DTO 用到的列（不取 updated_at 等；units 表**没有** creator_id，那是 brands 的——别照品牌补）
-        select: { id: true, name: true, status: true, version: true, createdAt: true },
-      }),
-      this.prisma.unit.count({ where }),
-    ]);
-    // 引用商品数一次 groupBy 取回（本页 ≤100 行）：逐行 count 会变 N+1 次往返
-    const ids = rows.map((r) => r.id);
-    const counts =
-      ids.length === 0
-        ? []
-        : await this.prisma.product.groupBy({
-            by: ['unitId'],
-            where: { unitId: { in: ids } },
-            _count: { _all: true },
-          });
-    const countOf = new Map(counts.map((c) => [String(c.unitId), c._count._all]));
+    // 与品牌 list 同口径：rows 与 total 必须落在同一个只读快照（RepeatableRead），否则并发建档/删档会返回「total 说还有、list 空」
+    const [rows, total] = await this.prisma.$transaction(
+      [
+        this.prisma.unit.findMany({
+          where,
+          orderBy: { id: 'asc' },
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+          // 只取 DTO 用到的列（不取 updated_at 等；units 表**没有** creator_id，那是 brands 的——别照品牌补）
+          select: { id: true, name: true, status: true, version: true, createdAt: true },
+        }),
+        this.prisma.unit.count({ where }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     return {
-      list: rows.map((r) => ({
-        ...this.toDto(r),
-        productCount: countOf.get(String(r.id)) ?? 0,
-      })),
+      list: rows.map((r) => this.toDto(r)),
       total,
     };
   }
@@ -162,17 +149,13 @@ export class MasterDataUnitService {
       );
     }
 
-    // 规则 D2：被商品引用不可删（应用层显式拦截给出可读文案）；快路径 findFirst 命中即停，计数只在被拒时补一次，文案要说清几个商品在用并指向引用商品数抽屉
+    // 规则 D2：被商品引用不可删（应用层显式拦截给出可读文案）；快路径 findFirst 命中即停，不再回表数个数（管理页已不显示引用数量）
     const referenced = await this.prisma.product.findFirst({
       where: { unitId: BigInt(dto.id) },
       select: { id: true },
     });
     if (referenced) {
-      const refCount = await this.prisma.product.count({ where: { unitId: BigInt(dto.id) } });
-      throw new BizException(
-        ERR.PRODUCT.IN_USE,
-        `该单位已被 ${refCount} 个商品引用，无法删除（可在列表点「引用商品数」查看）`,
-      );
+      throw new BizException(ERR.PRODUCT.IN_USE, '该单位已被商品引用，无法删除');
     }
 
     // 乐观锁 + 并发兜底 + 审计同事务：CAS 删除（deleteMany where id+version，version 必填——契约层已不允许缺省，坑 138），
@@ -226,49 +209,6 @@ export class MasterDataUnitService {
     return { success: true as const };
   }
 
-  // 引用明细（列表点商品数进抽屉）：单位不存在报 UNIT_NOT_FOUND 而不是空列表——抽屉静默空白比报错更难排查（与 brandUsage 同口径）
-  async usage(query: UnitUsageQuery): Promise<UnitUsageResult> {
-    const unit = await this.prisma.unit.findUnique({
-      where: { id: BigInt(query.id) },
-      select: { id: true },
-    });
-    if (!unit) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
-
-    // 关键字同时匹编码与名称；两处都走 escapeLikePattern，否则搜 % 命中全部（坑 129 的读侧同款）
-    const keyword = query.keyword;
-    const where = {
-      unitId: BigInt(query.id),
-      ...(keyword
-        ? {
-            OR: [
-              { name: { contains: escapeLikePattern(keyword), mode: 'insensitive' as const } },
-              { code: { contains: escapeLikePattern(keyword), mode: 'insensitive' as const } },
-            ],
-          }
-        : {}),
-    };
-    const [rows, total] = await Promise.all([
-      this.prisma.product.findMany({
-        where,
-        orderBy: { id: 'asc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-        select: { id: true, code: true, name: true, spec: true, status: true },
-      }),
-      this.prisma.product.count({ where }),
-    ]);
-    return {
-      list: rows.map((r) => ({
-        id: Number(r.id),
-        code: r.code,
-        name: r.name,
-        spec: r.spec,
-        status: r.status as UnitUsageResult['list'][number]['status'],
-      })),
-      total,
-    };
-  }
-
   // 批量启停：只改 status 并把 version 自增（与行内启停同源），已处于目标状态的行不进 where，updated 计的是真实变化行数，重复提交不会漂 version
   async batchStatus(dto: UnitBatchStatusDto, operator: JwtUserPayload, ip: string) {
     // 用 RETURNING 取真正变更的 id 再写审计：直接把 dto.ids 记进日志会让事后追责/回放把没动过的行算到这次操作头上（勾了 3 个只改 2 个是常见形态）；同语句返回，无额外往返
@@ -303,13 +243,13 @@ export class MasterDataUnitService {
       select: { id: true, name: true },
     });
     const nameOf = new Map(units.map((u) => [String(u.id), u.name]));
-    // 引用预检一次 groupBy 拿回每个被引用单位挂了多少商品：用 groupBy 而非 distinct 的 findMany，是为了顺手把计数写进 skipped 的 reason，用户不必再开抽屉数
+    // 引用预检一次 groupBy 拿回「哪些单位被商品引用」：用 groupBy 而非 distinct 的 findMany，后者慢在内存去重；只判有无，不再把个数写进文案
     const referenced = await this.prisma.product.groupBy({
       by: ['unitId'],
       where: { unitId: { in: ids } },
       _count: { _all: true },
     });
-    const refCountOf = new Map(referenced.map((r) => [String(r.unitId), r._count._all]));
+    const referencedIds = new Set(referenced.map((r) => String(r.unitId)));
 
     const skipped: UnitBatchDeleteResult['skipped'] = [];
     const deletable: bigint[] = [];
@@ -320,9 +260,8 @@ export class MasterDataUnitService {
         skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
         continue;
       }
-      const refCount = refCountOf.get(String(id));
-      if (refCount) {
-        skipped.push({ id, name, reason: `已被 ${refCount} 个商品引用` });
+      if (referencedIds.has(String(id))) {
+        skipped.push({ id, name, reason: '已被商品引用' });
         continue;
       }
       deletable.push(BigInt(id));

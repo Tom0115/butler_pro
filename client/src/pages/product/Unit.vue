@@ -12,12 +12,10 @@ import { masterDataApi } from '@/api/master-data';
 import MasterDataPage from '@/components/shells/MasterDataPage.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 
-// 状态列渲染在 MasterDataPage 的 #status slot，商品数走 #productCount slot；
-// 名称弹性列吃余量，其余定宽（列宽持久化键 master-data.单位）
+// 状态列渲染在 MasterDataPage 的 #status slot；名称弹性列吃余量，其余定宽（列宽持久化键 master-data.单位）
 const unitColumns: ProColumn[] = [
   { key: 'name', title: '名称' },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
-  { key: 'productCount', title: '引用商品数', width: 100, align: 'right', slot: 'productCount' },
   { key: 'createdAt', title: '创建时间', width: 170 },
 ];
 
@@ -39,30 +37,6 @@ function useUnitList(
         pageSize: pageSize.value,
       }),
     placeholderData: (prev) => prev,
-  });
-}
-
-// 引用明细查询（抽屉内消费）：单位不存在时后端报 UNIT_NOT_FOUND，抽屉不会静默空白
-function useUnitUsage(
-  id: Ref<number | null>,
-  keyword: Ref<string>,
-  page: Ref<number>,
-  pageSize: Ref<number>,
-) {
-  return useQuery({
-    queryKey: ['master-data', 'unit', 'usage', id, keyword, page, pageSize],
-    queryFn: () =>
-      masterDataApi.unitUsage({
-        id: id.value as number,
-        keyword: keyword.value || undefined,
-        page: page.value,
-        pageSize: pageSize.value,
-      }),
-    enabled: computed(() => id.value !== null),
-    // 只对「同一档案」沿用上一屏：换档案时用旧数据顶替，标题计数和表格都变成上一个档案的
-    // （queryKey 第 4 位是 id，见上方 key 定义）
-    placeholderData: (prev, prevQuery) =>
-      prevQuery?.queryKey?.[3] === id.value ? prev : undefined,
   });
 }
 
@@ -91,8 +65,6 @@ function removeUnit(id: number, version?: number): Promise<unknown> {
     supports-status
     server-pagination
     status-filter
-    usage
-    :use-usage="useUnitUsage"
     :batch-status="batchStatus"
     :batch-delete="batchDelete"
     :save="

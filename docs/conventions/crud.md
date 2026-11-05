@@ -21,15 +21,15 @@
 
 | 形态 | 固定要求 | 反例 |
 |---|---|---|
-| list | 服务端分页（`PageQuerySchema`）+ total，rows 与 total 同一快照（同一 `$transaction([...], { isolationLevel: RepeatableRead })` 里取——READ COMMITTED 两条独立查询会给出「total 说还有、list 空」）；keyword 走 `escapeLikePattern`；本页 `groupBy` 回填计数；status 缺省不过滤 | 前端分页；全量下拉 |
+| list | 服务端分页（`PageQuerySchema`）+ total，rows 与 total 同一快照（同一 `$transaction([...], { isolationLevel: RepeatableRead })` 里取——READ COMMITTED 两条独立查询会给出「total 说还有、list 空」）；keyword 走 `escapeLikePattern`；行与 DTO 同形、不带聚合列；status 缺省不过滤 | 前端分页；全量下拉 |
 | detail | 行不存在报 `NOT_FOUND`，不返回 null | 返回 null 让前端自己判 |
 | options | 全量**含停用** + `status`，前端灰显；只读端点不挂幂等 | 只返回启用 → 编辑时静默清空引用 |
-| usage | 父行不存在报 `NOT_FOUND`；分页 | 返回空抽屉 |
+| detail | 按 id 单取；行不存在报 `NOT_FOUND` | 拿列表行猜版本 |
 
 ## 3. 幂等矩阵
 
 - **必须带键**：create、update（带 version 的）、delete、batch-*、import、单据命令（confirm/void/reverse）。
-- **可豁免**：list/detail/options/usage/tree（只读）、ensure（find-or-create 天然收敛）、sort（整组覆盖）；豁免必须登记在第 11 节。
+- **可豁免**：list/detail/options/tree（只读）、ensure（find-or-create 天然收敛）、sort（整组覆盖）；豁免必须登记在第 11 节。
 - **导入是两层**：请求键只防「同一份文件重复提交」，行级重复靠自然键 upsert 并逐行回报（§12）。
 - **理由**：带 version 的更新 + 响应丢失 = 重试必撞自己刚写出的版本，用户只看到「已被他人修改」，唯一出路是刷新并丢掉表单（坑 164）。
 - **客户端**：一次提交意图一个键，失败重试沿用、成功作废；换单（同路由换参数、keep-alive 复用组件）必 `resetSubmitIntent()`（坑 158）。
@@ -113,7 +113,7 @@
 
 ## 11. 豁免登记
 
-- 只读端点（list/detail/options/usage/tree）不挂幂等。
+- 只读端点（list/detail/options/tree）不挂幂等。
 - `ensure`（find-or-create）不挂键：并发结果收敛到同一行。但**建档与审计必须同事务**（否则「建了但无痕」，与 create 同一失败模式），并发收敛靠 DB 唯一索引 + P2002 回读，不靠先查后建。返回的 `created` 只表示「本次调用是否新建」（复用/并发回读/重试都是 false），**不是「恰好一次建档」的凭证**；需要恰好一次的调用方走 create（带幂等键）。
 - `sort`（整组覆盖）不挂键：重放结果相同，但仍须整组齐全性校验。
 - 新增豁免必须写进本节并给理由，不接受「先不挂」。

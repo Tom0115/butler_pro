@@ -42,7 +42,6 @@ interface Captured {
   listCountWhere?: Record<string, unknown>;
   listSelect?: Record<string, unknown>;
   groupByArgs?: Record<string, unknown>;
-  usageArgs?: Record<string, unknown>;
   updateWhere?: Record<string, unknown>;
   updateData?: Record<string, unknown>;
   deleteWhere?: Record<string, unknown>;
@@ -52,15 +51,13 @@ interface Captured {
   txDeleteWhere?: Record<string, unknown>;
   /** 引用预检（product.findFirst）是否被真的发出：证明「版本先去引用之前返回」 */
   refProbe?: boolean;
-  /** 被拒时补的引用计数查询条件 */
-  refCountWhere?: Record<string, unknown>;
 }
 
 interface StubOpts {
   listRows?: Row[];
   /** unit.count 的返回值（缺省 = listRows.length） */
   total?: number;
-  /** product.groupBy 的分组计数：列表的引用商品数、批量删除的引用预检都走它 */
+  /** product.groupBy 的分组计数：只看批量删除的引用预检（列表已不再显示引用数） */
   grouped?: Array<{ unitId: bigint; _count: { _all: number } }>;
   /** unit.findUnique 依次返回的结果；用尽后返回 null */
   findResults?: Array<unknown>;
@@ -72,12 +69,7 @@ interface StubOpts {
   /** 探针：CAS 语句被真的发出时回调（用于断言「不该发 CAS」的路径） */
   casProbe?: () => void;
   referenced?: { id: bigint } | null;
-  /** 被拒时的引用商品数（文案用）；缺省走 usageTotal/usageRows 口径 */
-  refCount?: number;
   deleteMany?: () => Promise<{ count: number }>;
-  /** product.findMany 走「引用明细」查询时返回的行 */
-  usageRows?: Array<{ id: bigint; code: string; name: string; spec: string | null; status: string }>;
-  usageTotal?: number;
   /** 批量删除事务内锁读到的行（FOR NO KEY UPDATE；名字进审计 candidates） */
   txLocked?: Array<{ id: bigint; name: string }>;
   /** 事务内 deleteMany 实际删除行数；缺省 = txAlive.length（并发下另一路先删时可给 0） */
@@ -156,26 +148,20 @@ function stubService(opts: StubOpts) {
         if (opts.captured) opts.captured.groupByArgs = args;
         return opts.grouped ?? [];
       },
-      findMany: async (args: Record<string, unknown>) => {
-        // 只剩引用明细列表一种形态：批量删除的引用预检已改走 groupBy（顺带拿计数）
-        if (opts.captured) opts.captured.usageArgs = args;
-        return opts.usageRows ?? [];
-      },
-      count: async (args: { where?: Record<string, unknown> }) => {
-        if (opts.refCount != null) {
-          if (opts.captured) opts.captured.refCountWhere = args?.where;
-          return opts.refCount;
-        }
-        return opts.usageTotal ?? (opts.usageRows ?? []).length;
-      },
     },
     // refineNameConflict → findMasterDataByName 的快路径（lower(name) 表达式唯一索引）
     $queryRaw: async () => {
       if (opts.captured) opts.captured.rawCalls = (opts.captured.rawCalls ?? 0) + 1;
       return opts.dupHits ?? [];
     },
-    $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
-      fn({
+    $transaction: async (
+      input: unknown,
+      _opts?: { isolationLevel?: string },
+    ) =>
+      Array.isArray(input)
+        ? // list 的 rows/total 用数组形式（只读 RepeatableRead 快照）
+          Promise.all(input)
+        : (input as (tx: unknown) => Promise<unknown>)({
         unit: {
           // 单删的 CAS 删除与批删的批量删除都落在这里（批删不再用 findMany 判存活，见下面的 $queryRaw）
           deleteMany: async (args: { where?: Record<string, unknown> }) => {
@@ -392,14 +378,13 @@ describe('update', () => {
 });
 
 describe('delete', () => {
-  it('被商品引用 → IN_USE，文案带引用数并指向「引用商品数」，且不触发删除', async () => {
+  it('被商品引用 → IN_USE，文案中性（不再报引用数），且不触发删除', async () => {
     let deleted = false;
     const captured: Captured = {};
     const { service } = stubService({
       captured,
       findResults: [{ name: '件', status: 'enabled', version: 0 }],
       referenced: { id: 1n },
-      refCount: 3,
       deleteMany: async () => {
         deleted = true;
         return { count: 1 };
@@ -410,11 +395,10 @@ describe('delete', () => {
       (e: unknown) =>
         e instanceof BizException &&
         e.bizCode === ERR.PRODUCT.IN_USE &&
-        /已被 3 个商品引用/.test(e.bizMessage) &&
-        /引用商品数/.test(e.bizMessage),
+        e.bizMessage === '该单位已被商品引用，无法删除',
     );
     assert.equal(deleted, false);
-    assert.deepEqual(captured.refCountWhere, { unitId: 7n });
+    assert.equal(captured.refProbe, true);
   });
 
   it('版本已过期且被引用 → 先说 UNIT_VERSION_CONFLICT（不查引用、不发删除）', async () => {
@@ -424,7 +408,6 @@ describe('delete', () => {
       captured,
       findResults: [{ name: '件', status: 'enabled', version: 5 }],
       referenced: { id: 1n },
-      refCount: 3,
       deleteMany: async () => {
         deleted = true;
         return { count: 1 };
@@ -500,22 +483,19 @@ describe('delete', () => {
   });
 });
 
-describe('list 分页与引用数', () => {
-  it('total 透传 + 引用商品数按 unitId 对齐（缺失补 0）', async () => {
+describe('list 分页', () => {
+  it('total 透传 + 行与 DTO 同形（无 productCount）+ rows/total 走同一只读快照事务', async () => {
     const captured: Captured = {};
     const { service } = stubService({
       listRows: [ROW, { ...ROW, id: 8n, name: '箱' }],
       total: 42,
-      grouped: [{ unitId: 7n, _count: { _all: 3 } }],
       captured,
     });
     const r = await service.list({ page: 2, pageSize: 20 } as never);
     assert.equal(r.total, 42);
-    assert.equal(r.list[0]?.productCount, 3);
-    assert.equal(r.list[1]?.productCount, 0);
-    // 一次 groupBy 取回本页全部计数（逐行 count 会变 N+1）
-    assert.deepEqual(captured.groupByArgs?.where, { unitId: { in: [7n, 8n] } });
-    assert.deepEqual(captured.groupByArgs?.by, ['unitId']);
+    assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'status', 'version']);
+    // 引用数已下线：不该再发任何 groupBy
+    assert.equal(captured.groupByArgs, undefined);
   });
 
   it('status 与关键字同时并入 where（隐藏停用 = status:enabled）', async () => {
@@ -528,53 +508,15 @@ describe('list 分页与引用数', () => {
     });
   });
 
-  it('空页不发 groupBy（省一次往返）', async () => {
+  it('空页返回 {list:[], total:0}', async () => {
     const captured: Captured = {};
     const { service } = stubService({ listRows: [], captured });
     const r = await service.list({ page: 1, pageSize: 20 } as never);
     assert.deepEqual(r.list, []);
     assert.equal(r.total, 0);
-    assert.equal(captured.groupByArgs, undefined);
   });
 });
 
-describe('usage', () => {
-  it('单位不存在 → NOT_FOUND 且不查商品（抽屉静默空白更难排查）', async () => {
-    const captured: Captured = {};
-    const { service } = stubService({ findResults: [null], captured });
-    await assert.rejects(
-      service.usage({ id: 7, page: 1, pageSize: 20 } as never),
-      (e: unknown) => e instanceof BizException && e.bizCode === ERR.PRODUCT.UNIT_NOT_FOUND,
-    );
-    assert.equal(captured.usageArgs, undefined);
-  });
-
-  it('关键字同时转义 name 与 code（OR 两支都不能漏转义）', async () => {
-    const captured: Captured = {};
-    const { service } = stubService({
-      findResults: [{ id: 7n }],
-      usageRows: [{ id: 1n, code: 'P-1', name: '件', spec: null, status: 'enabled' }],
-      usageTotal: 1,
-      captured,
-    });
-    const r = await service.usage({
-      id: 7,
-      keyword: '%_',
-      page: 1,
-      pageSize: 20,
-    } as never);
-    const where = captured.usageArgs?.where as {
-      unitId: bigint;
-      OR: Array<{ name?: { contains: string }; code?: { contains: string } }>;
-    };
-    assert.equal(where.unitId, 7n);
-    assert.equal(where.OR.length, 2);
-    assert.equal(where.OR[0]?.name?.contains, '\\%\\_');
-    assert.equal(where.OR[1]?.code?.contains, '\\%\\_');
-    assert.equal(r.total, 1);
-    assert.equal(r.list[0]?.code, 'P-1');
-  });
-});
 
 describe('batchStatus', () => {
   it('已处于目标状态的行不进 where（updated 只计真实变化），version 自增', async () => {
@@ -631,7 +573,7 @@ describe('batchDelete', () => {
     const r = await service.batchDelete({ ids: [7, 8, 9] } as never, operator, IP);
     assert.equal(r.deleted, 1);
     assert.deepEqual(r.skipped, [
-      { id: 8, name: '箱', reason: '已被 2 个商品引用' },
+      { id: 8, name: '箱', reason: '已被商品引用' },
       { id: 9, name: '#9', reason: '不存在或已被删除' },
     ]);
     assert.deepEqual(captured.txDeleteWhere, { id: { in: [7n] } });

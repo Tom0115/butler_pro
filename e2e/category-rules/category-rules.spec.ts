@@ -433,7 +433,8 @@ test('D1 删除叶子分类成功、节点消失', async () => {
   // 确认层带分类名：同名分类散布在不同父级下时，"删的是哪一个"必须写在脸上
   await expect(confirm).toContainText(`确认删除「${leaf.name}」？`);
   await expect(confirm).toContainText('无子分类');
-  await expect(confirm).toContainText('无商品');
+  // 商品数提示已下线（2026-11-05）：确认层不再现查、也不再显示「无商品 / 含 N 个商品」
+  await expect(confirm).not.toContainText('商品');
   await confirm.getByRole('button', { name: '确认' }).click();
   await expectToast(page, '成功');
   await expect(nodeByName(page, leaf.name)).toHaveCount(0);
@@ -504,7 +505,7 @@ test('D5 删除当前选中分类后回落到「全部」', async () => {
   await expect(nodeByName(page, '全部')).toHaveClass(/selected/);
 });
 
-test('D6 删除确认提前给出子分类数与商品数（不必等服务端拒绝）', async () => {
+test('D6 删除确认提前给出子分类数（商品数提示已下线，不必等服务端拒绝）', async () => {
   await openList(page);
   await enterEdit(page);
 
@@ -520,7 +521,7 @@ test('D6 删除确认提前给出子分类数与商品数（不必等服务端�
   await expect(page.locator('.n-popconfirm')).toContainText(`确认删除「${parent.name}」？`);
   await expect(page.locator('.n-popconfirm')).toContainText(/含 \d+ 个子分类，要先删子分类/);
 
-  // ② 有商品：商品数要现查，弹层里先显示统计中再被替换成真实数量
+  // ② 有商品：商品数提示已下线（2026-11-05 删除引用计数），确认层只给子分类口径，不再现查商品数
   const cat = await createCategory(page, name('Hint'));
   createdCats.push(cat.id);
   const product = await createProduct(page, { name: name('HP'), categoryId: cat.id, unitId });
@@ -531,7 +532,7 @@ test('D6 删除确认提前给出子分类数与商品数（不必等服务端�
   await hoverAction(page, cat.name, '删除');
   const confirm = page.locator('.n-popconfirm');
   await expect(confirm).toContainText('无子分类');
-  await expect(confirm).toContainText('含 1 个商品，要先移走');
+  await expect(confirm).not.toContainText('个商品');
 });
 
 // =========================== E 排序 ===========================

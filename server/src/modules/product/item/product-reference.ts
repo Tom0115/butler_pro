@@ -12,8 +12,7 @@ export type ProductReferenceDb = Pick<
 >;
 
 // productId → 引用它的单据明细行数（四类合计）；不在 Map 里 = 没被引用。
-// 带计数不是装饰：被拒绝的人第一个问题就是「被多少张单占着」，档案域的批量删除早就是这个口径
-//（api.md：被引用行的 reason 带引用数，用户不必再开「引用商品数」抽屉自己数）
+// 带计数不是装饰：被拒绝的人第一个问题就是「被多少张单占着」（商品删除的拦截文案用）。
 export type ProductReferenceCounts = Map<bigint, number>;
 
 // 返回 商品 id → 单据明细引用数（逐个 id 判空转自定义行不计入）

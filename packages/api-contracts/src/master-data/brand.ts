@@ -5,19 +5,12 @@ import {
   idField,
   idListField,
   versionField,
-  countField,
 } from '../core/number-field.js';
 import {
   ArchiveBatchDeleteResultSchema,
   ArchiveBatchStatusResultSchema,
-  ArchiveUsageQuerySchema,
-  ArchiveUsageResultSchema,
-  ArchiveUsageRowSchema,
   type ArchiveBatchDeleteResult,
   type ArchiveBatchStatusResult,
-  type ArchiveUsageQuery,
-  type ArchiveUsageResult,
-  type ArchiveUsageRow,
 } from './archive.js';
 
 // 品牌（REQUIREMENTS 5.5；表结构 server/prisma/schema/product.prisma）；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
@@ -68,10 +61,8 @@ export const BrandOptionSchema = BrandDtoSchema.pick({
 
 export type BrandOption = z.infer<typeof BrandOptionSchema>;
 
-// 品牌列表行：档案字段 + 引用商品数（引用可见性）：删除/停用前先看到「有多少商品在用」，点数字进抽屉看明细（brandUsage）——不再只有事后 toast。
-export const BrandListRowSchema = BrandDtoSchema.extend({
-  productCount: countField('引用商品数'),
-});
+// 品牌列表行：与 DTO 完全同形（2026-11-05 起不再带 productCount——「引用商品数」是运行时聚合，管理页不显示、也不提供引用明细抽屉；删除拦截改由服务端按引用直接判定并给中性文案）
+export const BrandListRowSchema = BrandDtoSchema;
 
 export type BrandListRow = z.infer<typeof BrandListRowSchema>;
 
@@ -99,18 +90,13 @@ export const BrandListQuerySchema = BrandOptionsQuerySchema.extend(PageQuerySche
 
 export type BrandListQuery = z.infer<typeof BrandListQuerySchema>;
 
-// 品牌引用明细（列表点「商品数」进抽屉）：分页拉该品牌下商品，字段只取辨认所需；品牌不存在时服务端报 BRAND_NOT_FOUND（而不是空列表），避免抽屉静默空白；行/结果形状与单位域共用，单源在 master-data/archive.ts
-export const BrandUsageQuerySchema = ArchiveUsageQuerySchema;
+// 单条详情：按 id 取当前行（含最新 version）。编辑保存冲突后的「重新加载最新数据」走这里——不再从列表结果里按 id 捞，
+// 避免目标行因筛选（如「仅启用」）或分页变化而不在结果里、把「只是被停用」误报成「已被删除」。品牌不存在报 BRAND_NOT_FOUND。
+export const BrandDetailSchema = z.object({
+  id: idField(),
+});
 
-export type BrandUsageQuery = ArchiveUsageQuery;
-
-export const BrandUsageRowSchema = ArchiveUsageRowSchema;
-
-export type BrandUsageRow = ArchiveUsageRow;
-
-export const BrandUsageResultSchema = ArchiveUsageResultSchema;
-
-export type BrandUsageResult = ArchiveUsageResult;
+export type BrandDetailDto = z.infer<typeof BrandDetailSchema>;
 
 // ---------------- 批量操作（列表多选 → 批量启停/删除，与商品/客户批量同构） ----------------
 
@@ -209,10 +195,10 @@ export const brandContracts = {
     body: BrandEnsureSchema,
     response: BrandEnsureResultSchema,
   }),
-  // 品牌引用明细（列表点商品数 → 抽屉）：分页返回该品牌下商品
-  brandUsage: defineEndpoint('POST', '/product/brand/usage', {
-    body: BrandUsageQuerySchema,
-    response: BrandUsageResultSchema,
+  // 单条详情：冲突恢复与只读详情用；读接口，不带幂等键
+  brandDetail: defineEndpoint('POST', '/product/brand/detail', {
+    body: BrandDetailSchema,
+    response: BrandDtoSchema,
   }),
   // 批量启停：只改品牌行 status/version，不影响历史商品引用；返回实际变更数 + 逐行跳过原因
   brandBatchStatus: defineEndpoint('POST', '/product/brand/batch-status', {

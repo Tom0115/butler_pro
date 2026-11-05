@@ -17,7 +17,6 @@ import {
   UnitListRowSchema,
   UNIT_NAME_MAX,
   UnitUpdateSchema,
-  UnitUsageQuerySchema,
   unitContracts,
 } from '../master-data/unit.js';
 
@@ -80,10 +79,11 @@ test('UnitListQuerySchema：分页有默认值，status 可选，非法状态给
   assert.equal(UnitListQuerySchema.safeParse({ pageSize: PAGE_SIZE_MAX + 1 }).success, false);
 });
 
-test('UnitListRowSchema：productCount 是必读字段（引用可见性靠它）', () => {
+test('UnitListRowSchema：与 DTO 同形，不再带 productCount（引用可见性已下线）', () => {
   const row = { id: 1, name: '件', status: 'enabled', version: 0, createdAt: '2026-10-29 10:00:00' };
-  assert.equal(UnitListRowSchema.safeParse(row).success, false);
-  assert.equal(UnitListRowSchema.safeParse({ ...row, productCount: 3 }).success, true);
+  assert.equal(UnitListRowSchema.safeParse(row).success, true);
+  // 多传的 productCount 被 strip 掉（全仓无 .strict()），不会把聚合列偷偷带回来
+  assert.equal('productCount' in (UnitListRowSchema.safeParse({ ...row, productCount: 3 }).data as object), false);
 });
 
 test('unitList 端点响应是 {list,total}：旧形态（只 list）不再通过', () => {
@@ -91,11 +91,6 @@ test('unitList 端点响应是 {list,total}：旧形态（只 list）不再通�
   assert.ok(response);
   assert.equal(response.safeParse({ list: [] }).success, false);
   assert.equal(response.safeParse({ list: [], total: 0 }).success, true);
-});
-
-test('UnitUsageQuerySchema：id 必填、关键字可选、分页有默认值', () => {
-  assert.equal(UnitUsageQuerySchema.safeParse({}).success, false);
-  assert.deepEqual(UnitUsageQuerySchema.safeParse({ id: 7 }).data, { id: 7, page: 1, pageSize: 20 });
 });
 
 test('UnitBatchIdsSchema：空选择与超上限都给中文（与品牌同口径 200）', () => {

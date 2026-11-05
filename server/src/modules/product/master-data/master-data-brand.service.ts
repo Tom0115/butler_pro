@@ -6,14 +6,13 @@ import type {
   BrandBatchStatusDto,
   BrandBatchStatusResult,
   BrandDto,
+  BrandDetailDto,
   BrandEnsureDto,
   BrandEnsureResult,
   BrandIdDto,
   BrandListQuery,
   BrandSaveDto,
   BrandUpdateDto,
-  BrandUsageQuery,
-  BrandUsageResult,
 } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -78,68 +77,21 @@ export class MasterDataBrandService {
       ],
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
-    // 引用商品数只对当页做一次 groupBy 避免 N+1；未被任何商品引用的品牌不在结果里，记 0
-    const counts = rows.length
-      ? await this.prisma.product.groupBy({
-          by: ['brandId'],
-          where: { brandId: { in: rows.map((r) => r.id) } },
-          _count: { _all: true },
-        })
-      : [];
-    const countOf = new Map(
-      counts.map((c) => [c.brandId?.toString() ?? '', c._count._all] as const),
-    );
     return {
-      list: rows.map((r) => ({
-        ...this.toDto(r),
-        productCount: countOf.get(r.id.toString()) ?? 0,
-      })),
+      list: rows.map((r) => this.toDto(r)),
       total,
     };
   }
 
-  // 品牌引用明细（列表点商品数进抽屉）：分页返回该品牌下商品；品牌不存在报 BRAND_NOT_FOUND
-  async usage(query: BrandUsageQuery): Promise<BrandUsageResult> {
-    const brand = await this.prisma.brand.findUnique({
+  // 单条详情：编辑冲突后的「重新加载最新数据」与只读详情用。按 id 直取——与列表的筛选条件、分页位置无关，
+  // 因此不会出现「那行只是被停用、却因为当前筛选看不到而误报成已删除」。
+  async detail(query: BrandDetailDto): Promise<BrandDto> {
+    const row = await this.prisma.brand.findUnique({
       where: { id: BigInt(query.id) },
-      select: { id: true },
+      select: { id: true, name: true, status: true, remark: true, createdAt: true, version: true },
     });
-    if (!brand) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-    const where = {
-      brandId: BigInt(query.id),
-      ...(query.keyword
-        ? {
-            OR: [
-              { name: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' as const } },
-              { code: { contains: escapeLikePattern(query.keyword), mode: 'insensitive' as const } },
-            ],
-          }
-        : {}),
-    };
-    // 同一只读快照（RepeatableRead）：rows 与 total 必须同源，否则并发写会让抽屉里「共 N 个」和列表对不上
-    const [rows, total] = await this.prisma.$transaction(
-      [
-        this.prisma.product.findMany({
-          where,
-          orderBy: { id: 'asc' },
-          skip: (query.page - 1) * query.pageSize,
-          take: query.pageSize,
-          select: { id: true, code: true, name: true, spec: true, status: true },
-        }),
-        this.prisma.product.count({ where }),
-      ],
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
-    return {
-      list: rows.map((r) => ({
-        id: Number(r.id),
-        code: r.code,
-        name: r.name,
-        spec: r.spec,
-        status: r.status as BrandUsageResult['list'][number]['status'],
-      })),
-      total,
-    };
+    if (!row) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+    return this.toDto(row);
   }
 
   async create(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
@@ -316,17 +268,14 @@ export class MasterDataBrandService {
             );
           }
 
-          // 规则 D2：被商品引用不可删；快路径 findFirst 命中即停，计数只在被拒时补一次，文案要说清几个商品在用并指向列表的引用商品抽屉
+          // 规则 D2：被商品引用不可删；快路径 findFirst 命中即停（2026-11-05 起不再回表数个数——管理页已不显示引用数量，
+          // 文案只说事实，避免「删了一半数据才知道具体几个」的误导性精确）
           const referenced = await tx.product.findFirst({
             where: { brandId: BigInt(dto.id) },
             select: { id: true },
           });
           if (referenced) {
-            const refCount = await tx.product.count({ where: { brandId: BigInt(dto.id) } });
-            throw new BizException(
-              ERR.PRODUCT.IN_USE,
-              `该品牌已被 ${refCount} 个商品引用，无法删除（可在列表点「引用商品数」查看）`,
-            );
+            throw new BizException(ERR.PRODUCT.IN_USE, '该品牌已被商品引用，无法删除');
           }
 
           // 乐观锁：CAS 删除（deleteMany where id+version，version 必填——契约层已不允许缺省，坑 138）
@@ -451,13 +400,14 @@ export class MasterDataBrandService {
       select: { id: true, name: true },
     });
     const nameOf = new Map(brands.map((b) => [String(b.id), b.name]));
-    // 引用预检一次 groupBy 拿回每个品牌挂了多少商品：用 groupBy 而非 distinct 的 findMany，后者慢在内存去重，且顺手把计数写进 skipped 的 reason
+    // 引用预检一次 groupBy 拿回「哪些品牌被商品引用」：用 groupBy 而非 distinct 的 findMany，后者慢在内存去重。
+    // 2026-11-05 起只判有无、不再把个数写进文案（管理页已不显示引用数量）
     const referenced = await this.prisma.product.groupBy({
       by: ['brandId'],
       where: { brandId: { in: ids } },
       _count: { _all: true },
     });
-    const refCountOf = new Map(referenced.map((r) => [String(r.brandId), r._count._all]));
+    const referencedIds = new Set(referenced.map((r) => String(r.brandId)));
 
     const skipped: BrandBatchDeleteResult['skipped'] = [];
     const deletable: bigint[] = [];
@@ -468,9 +418,8 @@ export class MasterDataBrandService {
         skipped.push({ id, name: `#${id}`, reason: '不存在或已被删除' });
         continue;
       }
-      const refCount = refCountOf.get(String(id));
-      if (refCount) {
-        skipped.push({ id, name, reason: `已被 ${refCount} 个商品引用` });
+      if (referencedIds.has(String(id))) {
+        skipped.push({ id, name, reason: '已被商品引用' });
         continue;
       }
       deletable.push(BigInt(id));

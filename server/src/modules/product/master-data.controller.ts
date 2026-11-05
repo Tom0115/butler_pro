@@ -10,7 +10,7 @@ import {
   BrandOptionsQuerySchema,
   BrandSaveSchema,
   BrandUpdateSchema,
-  BrandUsageQuerySchema,
+  BrandDetailSchema,
   type BrandBatchIdsDto,
   type BrandBatchStatusDto,
   type BrandDto,
@@ -21,8 +21,7 @@ import {
   type BrandOptionsQuery,
   type BrandSaveDto,
   type BrandUpdateDto,
-  type BrandUsageQuery,
-  type BrandUsageResult,
+  type BrandDetailDto,
   CategoryIdSchema,
   CategorySaveSchema,
   CategoryUpdateSchema,
@@ -34,7 +33,6 @@ import {
   UnitIdSchema,
   UnitListQuerySchema,
   UnitUpdateSchema,
-  UnitUsageQuerySchema,
   type CategoryIdDto,
   type CategoryNode,
   type CategorySaveDto,
@@ -49,8 +47,6 @@ import {
   type UnitIdDto,
   type UnitListQuery,
   type UnitUpdateDto,
-  type UnitUsageQuery,
-  type UnitUsageResult,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
@@ -119,12 +115,10 @@ export class MasterDataController {
     return this.brand.ensure(dto, operator, req.ip ?? '');
   }
 
-  // 品牌引用明细：查看类权限即可（仅读商品列表）
-  @Post('brand/usage')
-  brandUsage(
-    @Body(new ZodValidationPipe(BrandUsageQuerySchema)) query: BrandUsageQuery,
-  ): Promise<BrandUsageResult> {
-    return this.brand.usage(query);
+  // 单条详情：编辑冲突后的「重新加载最新数据」与只读详情用（读接口，不带幂等键）
+  @Post('brand/detail')
+  brandDetail(@Body(new ZodValidationPipe(BrandDetailSchema)) dto: BrandDetailDto): Promise<BrandDto> {
+    return this.brand.detail(dto);
   }
 
   @Post('brand/batch-status')
@@ -183,14 +177,6 @@ export class MasterDataController {
     @Req() req: Request,
   ) {
     return this.unit.delete(dto, operator, req.ip ?? '');
-  }
-
-  // 引用明细（列表点「商品数」进抽屉）：只读，走查看权限
-  @Post('unit/usage')
-  unitUsage(
-    @Body(new ZodValidationPipe(UnitUsageQuerySchema)) query: UnitUsageQuery,
-  ): Promise<UnitUsageResult> {
-    return this.unit.usage(query);
   }
 
   // 批量启停 / 批量删除：改数据，走管理权限（与品牌 batch-* 同口径）

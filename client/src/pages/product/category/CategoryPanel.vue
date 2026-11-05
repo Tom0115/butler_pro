@@ -32,8 +32,7 @@ const searchOpen = ref(false);
 const searchText = ref('');
 const editable = computed(() => mode.value === 'edit');
 
-const { treeData, save, saving, sort, remove, productCounts, loadProductCount } =
-  useCategoryActions();
+const { treeData, save, saving, sort, remove } = useCategoryActions();
 const tree = computed(() => treeData.value?.list ?? []);
 const treeOptions = computed(() => toCategoryTreeOptions(tree.value));
 
@@ -59,19 +58,10 @@ const deleteHints = computed<Record<number, string>>(() => {
   const hints: Record<number, string> = {};
   for (const n of tree.value) {
     const kids = descendantCounts.value.get(n.id) ?? 0;
-    const count = productCounts.value.get(n.id);
-    const parts = [kids > 0 ? `含 ${kids} 个子分类，要先删子分类` : '无子分类'];
-    if (count == null) parts.push('正在统计商品数…');
-    else if (count < 0) parts.push('商品数未知');
-    else parts.push(count > 0 ? `含 ${count} 个商品，要先移走` : '无商品');
-    hints[n.id] = parts.join(' · ');
+    hints[n.id] = kids > 0 ? `含 ${kids} 个子分类，要先删子分类` : '无子分类';
   }
   return hints;
 });
-
-function handleDeleteStats(id: number) {
-  void loadProductCount(id);
-}
 
 /** 上移/下移一位：排序契约要的是整组齐全序列，所以换位后仍整组提交 */
 function handleMove(id: number, direction: -1 | 1) {
@@ -249,7 +239,6 @@ function handleSort(parentId: number | null, ids: number[]) {
             @create="openCreate"
             @edit="openEdit"
             @remove="handleRemove"
-            @delete-stats="handleDeleteStats"
             @sort="handleSort"
           />
         </div>

@@ -382,16 +382,15 @@ export class MasterDataCategoryService {
               `该分类下存在 ${childCount} 个子分类，请先删除子分类`,
             );
           }
-          // 被商品引用不可删（DB 外键 RESTRICT 兜底）：快路径只判有无引用（命中即停），计数只在被拒时补一次；文案要说清几个商品在用并告诉用户去哪看——商品列表默认勾着「隐藏停用商品」，引用方全是停用商品时按分类筛过去会是空表
+          // 被商品引用不可删（DB 外键 RESTRICT 兜底）：快路径只判有无引用（命中即停），不数具体几个（2026-11-05 起引用数不再进文案）；文案告诉用户去哪看——商品列表默认勾着「隐藏停用商品」，引用方全是停用商品时按分类筛过去会是空表
           const referenced = await tx.product.findFirst({
             where: { categoryId },
             select: { id: true },
           });
           if (referenced) {
-            const refCount = await tx.product.count({ where: { categoryId } });
             throw new BizException(
               ERR.PRODUCT.IN_USE,
-              `该分类已被 ${refCount} 个商品引用，无法删除（可在商品列表按分类筛选查看，停用商品需先取消勾选「隐藏停用商品」）`,
+              '该分类已被商品引用，无法删除（可在商品列表按分类筛选查看，停用商品需先取消勾选「隐藏停用商品」）',
             );
           }
           // deleteMany 而非 delete：行已不在时 count=0（不抛 P2025），下面按 NOT_FOUND 拒掉

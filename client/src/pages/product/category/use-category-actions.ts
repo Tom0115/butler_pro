@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { CategorySortDto } from '@butler/api-contracts';
 import { masterDataApi } from '@/api/master-data';
-import { productApi } from '@/api/product';
 
 /** 分类保存入参（id = 0 表示新建） */
 export interface CategorySavePayload {
@@ -25,28 +24,11 @@ export function useCategoryActions() {
     queryFn: () => masterDataApi.categoryTree({}),
   });
 
-  // 删除确认里的"这个分类下有多少商品"：商品列表的分类筛选本身就是按子树聚合，
-  // 与服务端删除时的引用判定同口径，所以直接拿它当预览，不新增聚合端点。
-  // pageSize=1 只要 total；结果按分类 id 缓存，重复弹确认不再发请求
-  const productCounts = ref(new Map<number, number>());
-  async function loadProductCount(id: number) {
-    if (productCounts.value.has(id)) return;
-    try {
-      const r = await productApi.productList({ page: 1, pageSize: 1, categoryId: id });
-      productCounts.value.set(id, r.total);
-    } catch {
-      // 统计失败不影响删除本身：文案退化成「商品数未知」，服务端仍会拦
-      productCounts.value.set(id, -1);
-    }
-  }
-
   // 分类改名/删除会改到别处的**联表副本**：库存列表的分类列（['inventory','stock'] 的
   // categoryName）与商品详情抽屉（['product']）都是服务端联表取值，只失效本域会让它们
   // 一直陈旧（keep-alive 页签不重挂载 + refetchOnWindowFocus:false，没有路径能触发重拉）。
   // 坑 135：失效前缀按"谁读了这份数据"列全，不是按"我改了哪张表"。
   function invalidate() {
-    // 分类结构变了 → 之前按分类统计的商品数一律作废（移动/删除都会改归属）
-    productCounts.value.clear();
     void queryClient.invalidateQueries({ queryKey: ['master-data', 'category'] });
     void queryClient.invalidateQueries({ queryKey: ['product'] });
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -82,5 +64,5 @@ export function useCategoryActions() {
     onSuccess: invalidate,
   });
 
-  return { treeData, save, saving, sort, remove, productCounts, loadProductCount };
+  return { treeData, save, saving, sort, remove };
 }

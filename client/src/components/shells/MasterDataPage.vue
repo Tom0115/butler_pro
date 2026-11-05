@@ -41,11 +41,9 @@ import {
   UNIT_STATUS,
   UNIT_STATUS_NAMES,
   type ArchiveBatchDeleteResult,
-  type ArchiveUsageResult,
 } from '@butler/api-contracts';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn, ProPagination, ProRow } from '@/components/ui/pro-table';
-import ArchiveUsageDrawer from '@/components/shells/ArchiveUsageDrawer.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
@@ -111,14 +109,6 @@ const props = withDefaults(
     serverPagination?: boolean;
     /** 列表「隐藏停用」复选框（默认勾选 → useList 收到 hideDisabled=true 时传 status=enabled） */
     statusFilter?: boolean;
-    /** 引用可见性：列内「商品数」按钮 + 引用抽屉（需同时传 useUsage） */
-    usage?: boolean;
-    useUsage?: (
-      id: Ref<number | null>,
-      keyword: Ref<string>,
-      page: Ref<number>,
-      pageSize: Ref<number>,
-    ) => UseQueryReturnType<ArchiveUsageResult, Error>;
     /** 批量启停（传了才出现多选列与批量下拉；与 batchDelete 一起提供） */
     batchStatus?: (ids: number[], status: ArchiveStatus) => Promise<{ updated: number }>;
     /** 批量删除（部分成功语义：被引用/不存在行进 skipped） */
@@ -131,8 +121,6 @@ const props = withDefaults(
     supportsStatus: false,
     serverPagination: false,
     statusFilter: false,
-    usage: false,
-    useUsage: undefined,
     batchStatus: undefined,
     batchDelete: undefined,
   },
@@ -202,21 +190,6 @@ watch(
   () => (props.serverPagination ? data.value?.total : undefined),
   (t) => clampTo(t),
 );
-
-// ---------------- 引用可见性（列内「商品数」→ 输出口抽屉） ----------------
-const usageRow = ref<{ id: number; name: string } | null>(null);
-const usageId = computed(() => usageRow.value?.id ?? null);
-const usageName = computed(() => usageRow.value?.name ?? null);
-const usageOpen = computed({
-  get: () => usageRow.value !== null,
-  set: (v: boolean) => {
-    if (!v) usageRow.value = null;
-  },
-});
-function openUsage(row: ProRow) {
-  const r = asRow(row);
-  usageRow.value = { id: r.id, name: r.name };
-}
 
 // ---------------- 批量操作（多选 → 启停/删除） ----------------
 const selectedKeys = ref<number[]>([]);
@@ -490,17 +463,6 @@ const actionColumns = computed<ProColumn[]>(() => [
           {{ statusNames[asRow(row).status ?? statusValues.DISABLED] }}
         </n-tag>
       </template>
-      <!-- 引用商品数：点数字进抽屉看明细（usage 能力启用时；消费方列定义带 slot: 'productCount'） -->
-      <template #productCount="{ row }">
-        <n-button
-          text
-          size="small"
-          :type="Number((row as { productCount?: number }).productCount ?? 0) > 0 ? 'primary' : 'default'"
-          @click="openUsage(row)"
-        >
-          {{ (row as { productCount?: number }).productCount ?? 0 }}
-        </n-button>
-      </template>
       <template #actions="{ row }">
         <span class="inline-flex gap-3">
           <n-button
@@ -612,15 +574,5 @@ const actionColumns = computed<ProColumn[]>(() => [
         </div>
       </template>
     </n-modal>
-    <!-- 引用明细抽屉（点「商品数」打开，只读）：与品牌页共用同一实现 -->
-    <archive-usage-drawer
-      v-if="usage && useUsage"
-      :id="usageId"
-      v-model:show="usageOpen"
-      :name="usageName"
-      :cache-key="`master-data.${domain}`"
-      :caption="`${title}引用商品`"
-      :use-usage="useUsage"
-    />
   </list-shell>
 </template>

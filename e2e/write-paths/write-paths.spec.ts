@@ -223,11 +223,10 @@ test.describe.serial('写路径业务契约', () => {
     expect(firstPage.data.list.length).toBe(1);
     expect(firstPage.data.total).toBeGreaterThan(1);
 
-    // 引用可见性：列表行自带 productCount（临时单位 0；一次 groupBy 取回，不逐行 count）
+    // 引用可见性已下线：列表行与 DTO 同形，不再带 productCount（聚合列不会偷偷回来）
     const temps = await api(page, masterDataContracts.unitList, { keyword: 'wp-e2e-batch-' });
     expect(temps.code).toBe('OK');
-    expect(temps.data.list.every((u: any) => typeof u.productCount === 'number')).toBe(true);
-    expect(temps.data.list.filter((u: any) => tempIds.includes(u.id)).every((u: any) => u.productCount === 0)).toBe(true);
+    expect(temps.data.list.every((u: any) => !('productCount' in u))).toBe(true);
 
     // 批量启停：updated 计真实变化行，重复提交不漂 version
     const off = await api(page, masterDataContracts.unitBatchStatus, { ids: tempIds, status: 'disabled' });
@@ -243,14 +242,6 @@ test.describe.serial('写路径业务契约', () => {
     const enabled = await api(page, masterDataContracts.unitList, { keyword: 'wp-e2e-batch-', status: 'enabled' });
     expect(enabled.data.list.length).toBe(0);
 
-    // 引用明细：锚点单位能查到锚点商品；单位不存在报 NOT_FOUND（不是静默空抽屉）
-    const usage = await api(page, masterDataContracts.unitUsage, { id: anchorId, page: 1, pageSize: 20 });
-    expect(usage.code).toBe('OK');
-    expect(usage.data.total).toBeGreaterThanOrEqual(1);
-    expect(usage.data.list.some((p: any) => p.code === PRODUCT_CODE)).toBe(true);
-    const missingUsage = await api(page, masterDataContracts.unitUsage, { id: 99999999 });
-    expect(missingUsage.code).toBe('PRODUCT_UNIT_NOT_FOUND');
-
     // 批量删除：被引用的锚点单位跳过（不删）、不存在的行也跳过，临时单位照删。
     // anchorId 故意带两遍：契约的 idListField 按集合去重，重复只该出现一条 skipped
     const batchDel = await api(page, masterDataContracts.unitBatchDelete, {
@@ -260,9 +251,8 @@ test.describe.serial('写路径业务契约', () => {
     expect(batchDel.data.deleted).toBe(2);
     expect(batchDel.data.skipped.length).toBe(2);
     const reasons = batchDel.data.skipped.map((s: any) => s.reason);
-    // 引用原因带引用数（服务端口径：`已被 N 个商品引用`）——只锚形状不锚具体 N：
-    // N 随锚点品被哪些用例挂上去而变，写死数字会让不相干的加用例连带本行变红
-    expect(reasons.some((r: string) => /^已被 \d+ 个商品引用$/.test(r))).toBe(true);
+    // 引用原因改为中性句（2026-11-05 起不带引用数）：只锚固定文案，不锚数字
+    expect(reasons).toContain('已被商品引用');
     expect(reasons).toContain('不存在或已被删除');
     const anchorStill = await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME });
     expect(anchorStill.data.list.some((u: any) => u.id === anchorId)).toBe(true);

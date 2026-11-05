@@ -32,7 +32,6 @@ import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
 import ListShell from '@/components/shells/ListShell.vue';
-import ArchiveUsageDrawer from '@/components/shells/ArchiveUsageDrawer.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
@@ -43,14 +42,12 @@ import { tagDisabled } from '@/styles/tokens';
 
 /**
  * 品牌管理（2026-10-28 从共享 MasterDataPage 拆出为独立页）：
- * 品牌域已长出「引用可见性 / 状态筛选 / 批量操作」三类专属能力，
- * 不适合继续塞进与单位共用的极简壳（单位仍用 MasterDataPage）。
+ * 品牌域保留「状态筛选 / 批量操作 / 差量提交 + 冲突恢复」三类专属能力。
  *
- * 三条能力对应的产品语义：
- * 1) 引用可见性：列表展示引用商品数，点数字进抽屉看明细；删除/停用前先心里有数；
- * 2) 状态筛选：默认只看在用（「隐藏停用」默认勾选，与商品列表同款视图开关），
+ * 1) 状态筛选：默认只看在用（「隐藏停用」默认勾选，与商品列表同款视图开关），
  *    取消勾选后列表才带出停用档——作废的牌子不该占满管理视角第一屏；
- * 3) 批量操作：多选批量启停/删除，被引用品牌由服务端跳过并回报。
+ * 2) 批量操作：多选批量启停/删除，被引用品牌由服务端跳过并回报；
+ * 3) 编辑冲突：服务端带 currentVersion，弹窗给「保留我的修改 / 重新加载最新数据」两条真出路。
  */
 
 const DISABLED_TAG_COLOR = tagDisabled;
@@ -273,7 +270,7 @@ function presentSaveFailure(err: RequestError, ctx: { id: number; patch: BrandPa
  * 版本冲突的两条真出路（坑 164，2026-11-05）：服务端在 details 里给了 currentVersion。
  * 两条都必须真的换掉状态，否则用户按同一份旧令牌再点保存只会再撞同一个冲突：
  * 「保留我的修改」用 currentVersion 直接重发同一份差量（内容一个字不动）；
- * 「重新加载最新数据」从服务端重取该行（列表是唯一真源），取不到就明说没保存。
+ * 「重新加载最新数据」走 brandDetail 按 id 直取最新行，取不到就明说没保存。
  */
 function showVersionConflict(ctx: { id: number; patch: BrandPatch }, err: RequestError): void {
   const details = err.details as { currentVersion?: unknown } | undefined;
@@ -310,22 +307,26 @@ function showVersionConflict(ctx: { id: number; patch: BrandPatch }, err: Reques
       // 换单：放弃这份修改，下一次保存必须是新意图
       saveIntent.value?.done();
       saveIntent.value = null;
-      // 「重新加载」拿的必须是服务端最新值——列表里那行旧快照不能当它用
-      const res = await listQuery.refetch();
-      const fresh = res.data?.list.find((r) => r.id === ctx.id);
-      if (!fresh) {
+      // 「重新加载」按 id 直取服务端最新行：与列表的筛选/分页无关——行只是被停用（当前筛选看不到）也拿得到，
+      // 不会被误报成「已被删除」（这正是不再加单条详情端点之前的那个缺口）
+      try {
+        const fresh = await masterDataApi.brandDetail({ id: ctx.id });
+        editing.value = {
+          id: fresh.id,
+          name: fresh.name,
+          remark: fresh.remark ?? undefined,
+          status: fresh.status,
+          version: fresh.version,
+        };
+        toastWarning('已加载服务端最新内容，请确认后再保存');
+      } catch (e) {
         editing.value = null;
-        toastWarning('这个品牌可能已被删除或已停用（当前筛选看不到），已关闭编辑窗口');
-        return;
+        toastWarning(
+          (e as RequestError).code === ERR.PRODUCT.BRAND_NOT_FOUND
+            ? '这个品牌已被删除，已关闭编辑窗口'
+            : '没能取到最新内容，已关闭编辑窗口，请刷新列表后重试',
+        );
       }
-      editing.value = {
-        id: fresh.id,
-        name: fresh.name,
-        remark: fresh.remark ?? undefined,
-        status: fresh.status,
-        version: fresh.version,
-      };
-      toastWarning('已加载服务端最新内容，请确认后再保存');
     },
   });
 }
@@ -466,51 +467,10 @@ function onBatchAction(key: string | number) {
   if (key === 'delete') confirmBatchDelete(ids);
 }
 
-// ---------------- 引用明细抽屉（点「商品数」打开） ----------------
-// 抽屉本体与单位页共用 ArchiveUsageDrawer；本页只注入数据通道与标题名词
-const usageBrand = ref<BrandListRow | null>(null);
-const usageBrandId = computed(() => usageBrand.value?.id ?? null);
-
-const usageOpen = computed({
-  get: () => usageBrand.value !== null,
-  set: (v: boolean) => {
-    if (!v) usageBrand.value = null;
-  },
-});
-
-function openUsage(row: BrandListRow) {
-  usageBrand.value = row;
-}
-
-// 关键字/分页由抽屉自管（每次打开复位），这里只把「查询」作为一个函数注入
-function useBrandUsage(
-  id: Ref<number | null>,
-  keyword: Ref<string>,
-  page: Ref<number>,
-  pageSize: Ref<number>,
-) {
-  return useQuery({
-    queryKey: ['master-data', 'brand', 'usage', id, keyword, page, pageSize],
-    queryFn: () =>
-      masterDataApi.brandUsage({
-        id: id.value as number,
-        keyword: keyword.value || undefined,
-        page: page.value,
-        pageSize: pageSize.value,
-      }),
-    enabled: computed(() => id.value !== null),
-    // 只对「同一档案」沿用上一屏：换品牌时用旧数据顶替，标题计数和表格都变成上一个品牌的
-    // （queryKey 第 4 位是 id，见上方 key 定义）
-    placeholderData: (prev, prevQuery) =>
-      prevQuery?.queryKey?.[3] === id.value ? prev : undefined,
-  });
-}
-
 // ---------------- 表格列 ----------------
 const columns = computed<ProColumn[]>(() => [
   { key: 'name', title: '名称', minWidth: 160 },
   { key: 'status', title: '状态', width: 80, align: 'center', slot: 'status' },
-  { key: 'productCount', title: '引用商品数', width: 100, align: 'right', slot: 'productCount' },
   { key: 'remark', title: '备注', minWidth: 120, format: (row) => String(row.remark ?? '') },
   { key: 'createdAt', title: '创建时间', width: 170 },
   {
@@ -608,16 +568,6 @@ const columns = computed<ProColumn[]>(() => [
           {{ BRAND_STATUS_NAMES[(row as BrandListRow).status] }}
         </n-tag>
       </template>
-      <template #productCount="{ row }">
-        <n-button
-          text
-          size="small"
-          :type="(row as BrandListRow).productCount > 0 ? 'primary' : 'default'"
-          @click="openUsage(row as BrandListRow)"
-        >
-          {{ (row as BrandListRow).productCount }}
-        </n-button>
-      </template>
       <template #actions="{ row }">
         <span class="inline-flex gap-3">
           <n-button
@@ -652,16 +602,6 @@ const columns = computed<ProColumn[]>(() => [
         </span>
       </template>
     </pro-table>
-
-    <!-- 引用明细抽屉：点「商品数」打开，只读；与单位页共用 ArchiveUsageDrawer -->
-    <archive-usage-drawer
-      :id="usageBrandId"
-      v-model:show="usageOpen"
-      :name="usageBrand?.name ?? null"
-      cache-key="master-data.brand"
-      caption="品牌引用商品"
-      :use-usage="useBrandUsage"
-    />
 
     <!-- 新增 / 编辑弹窗 -->
     <n-modal

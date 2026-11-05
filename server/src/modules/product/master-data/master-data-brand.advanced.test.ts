@@ -8,9 +8,9 @@ import type { OperationLogService } from '../../system/operation-log.service.js'
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 /**
- * 品牌域高级能力单测（引用可见性 / 批量，纯逻辑不连库）。
+ * 品牌域高级能力单测（批量，纯逻辑不连库）。
  * 重点看守不变量：
- * 1. list 的 productCount 按当页 id 一次 groupBy，未引用品牌记 0；
+ * 1. list 的 rows/total 走同一只读快照事务（RepeatableRead），行与 DTO 同形；
  * 2. 批量删除：被引用/不存在的跳过并回报，只删可删行；deleted 取 deleteMany 的 count；
  * 3. 批量删除的「锁定即真相」：事务内按 id 升序 FOR NO KEY UPDATE 锁读，锁不到的行补进 skipped——
  *    deleted + skipped.length === attempted 恒成立（并发双删时也不会出现 {deleted:0, skipped:[]}）；
@@ -30,10 +30,10 @@ function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
   );
 }
 
-// ---------------- list：引用商品数 ----------------
+// ---------------- list：分页同快照 ----------------
 
-describe('list 引用商品数', () => {
-  it('按当页 id groupBy 计数，未引用品牌记 0，且 status 透传 where', async () => {
+describe('list 分页同快照', () => {
+  it('rows/total 走同一只读快照事务，status 透传 where，行与 DTO 同形（无 productCount）', async () => {
     const captured: { where?: Record<string, unknown> } = {};
     const txCalls: { opCount: number; opts?: { isolationLevel?: string } }[] = [];
     const prisma = {
@@ -47,10 +47,7 @@ describe('list 引用商品数', () => {
         },
         count: async () => 2,
       },
-      product: {
-        groupBy: async () => [{ brandId: 1n, _count: { _all: 3 } }],
-      },
-      // list 的 rows/total 现在走只读 RepeatableRead 快照事务（数组形式），桩把同一批查询并发执行即可
+      // list 的 rows/total 走只读 RepeatableRead 快照事务（数组形式），桩把同一批查询并发执行即可
       $transaction: async (ops: Promise<unknown>[], opts?: { isolationLevel?: string }) => {
         txCalls.push({ opCount: ops.length, opts });
         return Promise.all(ops);
@@ -64,8 +61,7 @@ describe('list 引用商品数', () => {
       pageSize: 20,
     });
     assert.equal(r.total, 2);
-    assert.equal(r.list[0]!.productCount, 3);
-    assert.equal(r.list[1]!.productCount, 0);
+    assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'remark', 'status', 'version']);
     assert.deepEqual(captured.where, { status: BRAND_STATUS.DISABLED });
     // rows 与 total 必须来自同一个只读快照（RepeatableRead），否则并发写会给出「total 说还有、list 空」的自相矛盾
     assert.equal(txCalls.length, 1);
@@ -241,7 +237,7 @@ describe('batchDelete', () => {
         ],
       },
       product: {
-        // 引用预检走 groupBy：计数直接进 skipped 的 reason
+        // 引用预检命中即停：reason 是中性句（2026-11-05 起不再带引用数）
         groupBy: async () => [{ brandId: 2n, _count: { _all: 2 } }],
       },
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
@@ -253,7 +249,7 @@ describe('batchDelete', () => {
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
       [
-        [2, '已被 2 个商品引用'],
+        [2, '已被商品引用'],
         [3, '不存在或已被删除'],
       ],
     );
@@ -289,7 +285,7 @@ describe('batchDelete', () => {
     assert.deepEqual(
       r.skipped.map((s) => [s.id, s.reason]),
       [
-        [2, '已被 1 个商品引用'],
+        [2, '已被商品引用'],
         [9, '不存在或已被删除'],
       ],
     );

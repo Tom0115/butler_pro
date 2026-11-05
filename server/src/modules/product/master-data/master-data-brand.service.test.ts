@@ -25,8 +25,6 @@ type LogEntry = Record<string, unknown>;
 function stubService(opts: {
   before?: { name: string; status: string; version?: number } | null;
   referenced?: { id: bigint } | null;
-  /** 被拒时的引用商品数（文案用；缺省 0） */
-  refCount?: number;
   deleteMany?: () => Promise<{ count: number }>;
   afterDeleteFind?: { id: bigint; version: number } | null;
   captured?: { where?: Record<string, unknown> };
@@ -49,7 +47,6 @@ function stubService(opts: {
   };
   const product = {
     findFirst: async () => opts.referenced ?? null,
-    count: async () => opts.refCount ?? 0,
   };
   // 事务内外同一套委托：delete 的 before 预读、引用预检、CAS 删除全在 $transaction 里（与 update 同口径，事务外不再读库）
   const prisma = {
@@ -92,12 +89,11 @@ describe('delete', () => {
     assert.equal(logs.length, 0);
   });
 
-  it('被商品引用 → IN_USE，文案带引用数并指向「引用商品数」，不触发删除', async () => {
+  it('被商品引用 → IN_USE，文案中性（不再报引用数/指向抽屉），不触发删除', async () => {
     let deleted = false;
     const { service } = stubService({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED },
       referenced: { id: 7n },
-      refCount: 4,
       deleteMany: async () => {
         deleted = true;
         return { count: 1 };
@@ -108,8 +104,7 @@ describe('delete', () => {
       (e: unknown) =>
         e instanceof BizException &&
         e.bizCode === ERR.PRODUCT.IN_USE &&
-        /已被 4 个商品引用/.test(e.bizMessage) &&
-        /引用商品数/.test(e.bizMessage),
+        e.bizMessage === '该品牌已被商品引用，无法删除',
     );
     assert.equal(deleted, false);
   });
@@ -119,7 +114,6 @@ describe('delete', () => {
     const { service } = stubService({
       before: { name: '正泰', status: BRAND_STATUS.ENABLED, version: 1 },
       referenced: { id: 7n },
-      refCount: 4,
       deleteMany: async () => {
         deleted = true;
         return { count: 1 };

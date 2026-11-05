@@ -4,12 +4,7 @@ import { requiredTextField, searchKeyword } from '../core/text-field.js';
 import { countField, idField, idListField, versionField } from '../core/number-field.js';
 import {
   ArchiveBatchDeleteResultSchema,
-  ArchiveUsageQuerySchema,
-  ArchiveUsageResultSchema,
   type ArchiveBatchDeleteResult,
-  type ArchiveUsageQuery,
-  type ArchiveUsageResult,
-  type ArchiveUsageRow,
 } from './archive.js';
 
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍）；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
@@ -53,10 +48,8 @@ export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
 // ---------------- 查询 ----------------
 
-// 单位列表行：档案字段 + 引用商品数（与品牌对齐的引用可见性）：删除/停用前先看到「有多少商品在用」，点数字进抽屉看明细（unitUsage）
-export const UnitListRowSchema = UnitDtoSchema.extend({
-  productCount: countField('引用商品数'),
-});
+// 单位列表行：与 DTO 完全同形（2026-11-05 起不再带 productCount——与品牌一致，管理页不显示引用数、不提供引用明细抽屉）
+export const UnitListRowSchema = UnitDtoSchema;
 
 export type UnitListRow = z.infer<typeof UnitListRowSchema>;
 
@@ -67,18 +60,6 @@ export const UnitListQuerySchema = z
   .extend({ status: unitStatusSchema.optional() });
 
 export type UnitListQuery = z.infer<typeof UnitListQuerySchema>;
-
-// 单位引用明细（列表点「商品数」进抽屉）：行/结果形状与品牌共用，单源在 master-data/archive.ts；单位不存在时服务端报 UNIT_NOT_FOUND（而不是空列表），避免抽屉静默空白
-export const UnitUsageQuerySchema = ArchiveUsageQuerySchema;
-
-export type UnitUsageQuery = ArchiveUsageQuery;
-
-export const UnitUsageResultSchema = ArchiveUsageResultSchema;
-
-export type UnitUsageResult = ArchiveUsageResult;
-
-// 引用明细行类型（前端抽屉列定义用；与品牌同形）
-export type UnitUsageRow = ArchiveUsageRow;
 
 // ---------------- 批量操作（列表多选 → 批量启停/删除，与品牌/商品/客户同构） ----------------
 
@@ -126,7 +107,7 @@ export type UnitUpdateDto = z.infer<typeof UnitUpdateSchema>;
 // ---------------- 端点 ----------------
 
 export const unitContracts = {
-  // 单位列表：分页 + 关键字 + 状态筛选（status 缺省 = 全部），行内含 productCount（引用可见性）
+  // 单位列表：分页 + 关键字 + 状态筛选（status 缺省 = 全部）
   unitList: defineEndpoint('POST', '/product/unit/list', {
     body: UnitListQuerySchema,
     response: PageResultSchema(UnitListRowSchema),
@@ -148,11 +129,6 @@ export const unitContracts = {
     response: z.object({
       list: z.array(UnitDtoSchema.pick({ id: true, name: true, status: true })),
     }),
-  }),
-  // 引用明细（列表点「商品数」进抽屉）：分页返回该单位下商品；单位不存在报 UNIT_NOT_FOUND
-  unitUsage: defineEndpoint('POST', '/product/unit/usage', {
-    body: UnitUsageQuerySchema,
-    response: UnitUsageResultSchema,
   }),
   // 批量启停：只改单位行（status + version 自增），不动历史商品引用
   unitBatchStatus: defineEndpoint('POST', '/product/unit/batch-status', {

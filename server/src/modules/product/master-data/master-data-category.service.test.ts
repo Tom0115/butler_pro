@@ -557,11 +557,11 @@ describe('category delete', () => {
     );
   });
 
-  it('被商品引用 → IN_USE，文案带引用数并指向商品列表（含停用商品提示）', async () => {
-    const { service } = stubService({ rows: [row(1, null, '家电')], referenced: true, refCount: 3 });
+  it('被商品引用 → IN_USE，文案中性（不带引用数）并指向商品列表（含停用商品提示）', async () => {
+    const { service } = stubService({ rows: [row(1, null, '家电')], referenced: true });
     await assert.rejects(
       () => service.delete({ id: 1, version: 0 }, operator, IP),
-      isBizError(ERR.PRODUCT.IN_USE, /已被 3 个商品引用.*隐藏停用商品/),
+      isBizError(ERR.PRODUCT.IN_USE, /已被商品引用.*隐藏停用商品/),
     );
   });
 
@@ -697,17 +697,16 @@ describe('category delete 结构锁（P1-1）', () => {
     );
   });
 
-  it('被商品引用被拒时只补一次 count，文案带引用数', async () => {
+  it('被商品引用被拒时不再数引用数：只 findFirst，文案中性', async () => {
     const { service, state } = stubService({
       rows: [row(1, null, '家电')],
       referenced: true,
-      refCount: 2,
     });
     await assert.rejects(
       () => service.delete({ id: 1, version: 0 }, operator, IP),
-      isBizError(ERR.PRODUCT.IN_USE, /已被 2 个商品引用/),
+      isBizError(ERR.PRODUCT.IN_USE, /已被商品引用/),
     );
-    assert.equal(state.ops.filter((o) => o.op === 'product.count').length, 1);
+    assert.equal(state.ops.filter((o) => o.op === 'product.count').length, 0);
   });
 });
 

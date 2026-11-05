@@ -16,7 +16,6 @@ declare module 'vue' {
     AppLayout: typeof import('./src/components/layout/AppLayout.vue')['default']
     AppSidebarNav: typeof import('./src/components/layout/sidebar/AppSidebarNav.vue')['default']
     AppTabBar: typeof import('./src/components/layout/tabbar/AppTabBar.vue')['default']
-    ArchiveUsageDrawer: typeof import('./src/components/shells/ArchiveUsageDrawer.vue')['default']
     CategoryCascader: typeof import('./src/components/domain/CategoryCascader.vue')['default']
     ColumnSettingsPanel: typeof import('./src/components/ui/pro-table/ColumnSettingsPanel.vue')['default']
     CustomerSelect: typeof import('./src/components/domain/CustomerSelect.vue')['default']

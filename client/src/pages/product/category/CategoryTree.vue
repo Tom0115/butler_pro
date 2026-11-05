@@ -38,8 +38,6 @@ const emit = defineEmits<{
   ];
   /** 删除分类：version 是乐观锁令牌，服务端据此判断"你删的还是你看到的那一行" */
   remove: [id: number, version: number];
-  /** 删除确认弹出时请求补充信息（商品数要现查，容器知道去哪查） */
-  deleteStats: [id: number];
   /** 同级拖拽排序：parentId 下按新顺序的全量 id */
   sort: [parentId: number | null, ids: number[]];
 }>();
@@ -198,10 +196,6 @@ function renderSuffix({ option }: { option: TreeOption }) {
         NPopconfirm,
         {
           onPositiveClick: () => emit('remove', key, n.version),
-          // 商品数要现查（分类树接口不带商品数），弹出时让容器去取；取回后文案由 prop 刷新
-          onUpdateShow: (show: boolean) => {
-            if (show) emit('deleteStats', key);
-          },
         },
         {
           // 名字 + 子分类数 + 商品数：删除被拒的原因提前说清，别等点完才弹「还有子分类」
