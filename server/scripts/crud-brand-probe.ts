@@ -9,6 +9,11 @@
  *   3. operation_logs 里该品牌恰好 1 条 BRAND_UPDATE：证明审计与写同一事务，失败者不留痕
  *   4. 空保存（三列都没变）不涨 version、不写审计（坑 167 同源口径）
  *   5. 差量提交：只带 status 的并发写只有一个成功，且**名字一个字没动**（换令牌重发不得覆盖他人改名）
+ *   6. 50 并发 ensure 同名：只建一条、全部指向同一行、审计恰好 1 条
+ *   7. 2 并发 delete 同一行同 version：只成一次，另一个是业务码而不是 500
+ *   8. 50 并发 create 同名：唯一索引挡住，只建一行、只留一条痕
+ *   9. 50 并发 batchStatus 同一批：合计只改到 1 行、version 只前进 1 步
+ *  10. 2 并发 batchDelete 同一批：合计只删一遍，两边都满足 deleted + skipped = attempted
  *
  * 安全性：品牌名用 `__probe_` 前缀，结束按 id 删净（含本轮写下的 operation_logs），只碰自己造的行。
  * 用法：pnpm --filter @butler/server probe:crud-brand（需 dev PG 在线；连接串取 DATABASE_URL，缺省回退 server/.env）
@@ -215,8 +220,129 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: deletedId } });
     brandId = null;
 
+    // ---- 8) create 并发同名：唯一索引 + P2002 映射兜底，只建一行、只留一条痕 ----
+    const dupName = `${name}_dup`;
+    const createSettled = await Promise.allSettled(
+      Array.from({ length: CONCURRENCY }, () =>
+        service.create({ name: dupName } as never, operator, '127.0.0.1'),
+      ),
+    );
+    const createOk = createSettled.filter((s) => s.status === 'fulfilled');
+    const createBad = createSettled.filter(
+      (s): s is PromiseRejectedResult => s.status === 'rejected',
+    );
+    check(
+      `create 并发 ${CONCURRENCY} 次同名：恰好 1 个成功`,
+      createOk.length === 1,
+      `成功 ${createOk.length} 个`,
+    );
+    check(
+      '其余全部 BRAND_EXISTS（唯一索引兜底，不是 500）',
+      createBad.length === CONCURRENCY - 1 &&
+        createBad.every(
+          (r) => r.reason instanceof BizException && r.reason.bizCode === ERR.PRODUCT.BRAND_EXISTS,
+        ),
+      createBad
+        .slice(0, 3)
+        .map((r) => (r.reason instanceof BizException ? r.reason.bizCode : String(r.reason)))
+        .join(','),
+    );
+    const dupRows = await prisma.brand.findMany({ where: { name: dupName }, select: { id: true } });
+    check('库里该名只有 1 行（没有建出重复档案）', dupRows.length === 1, `${dupRows.length} 行`);
+    const dupId = dupRows[0]!.id;
+    const dupAudit = await prisma.operationLog.count({
+      where: { targetId: dupId, action: LOG_ACTIONS.BRAND_CREATE },
+    });
+    check('create：审计恰好 1 条（建档与留痕同事务）', dupAudit === 1, `实际 ${dupAudit} 条`);
+    await prisma.operationLog.deleteMany({ where: { targetId: dupId } });
+    await prisma.brand.deleteMany({ where: { id: dupId } });
+
+    // ---- 9) batchStatus 并发同一批：只有一次真改到行，version 不会被推进多次 ----
+    const stName = `${name}_st`;
+    const stRow = await prisma.brand.create({
+      data: { name: stName, searchToken: buildBrandSearchText(stName), creatorId: user.id },
+      select: { id: true },
+    });
+    const stSettled = await Promise.allSettled(
+      Array.from({ length: CONCURRENCY }, () =>
+        service.batchStatus(
+          { ids: [Number(stRow.id)], status: BRAND_STATUS.DISABLED } as never,
+          operator,
+          '127.0.0.1',
+        ),
+      ),
+    );
+    check(
+      'batchStatus 并发：全部正常返回（没有 500）',
+      stSettled.every((s) => s.status === 'fulfilled'),
+      stSettled
+        .filter((s): s is PromiseRejectedResult => s.status === 'rejected')
+        .map((r) => String(r.reason))
+        .join(','),
+    );
+    const stUpdated = stSettled.reduce(
+      (sum, s) => sum + (s.status === 'fulfilled' ? (s.value as { updated: number }).updated : 0),
+      0,
+    );
+    check(
+      'batchStatus 并发：合计只改到 1 行（其余已命中目标状态）',
+      stUpdated === 1,
+      `合计 updated=${stUpdated}`,
+    );
+    const stAfter = await prisma.brand.findUniqueOrThrow({
+      where: { id: stRow.id },
+      select: { status: true, version: true },
+    });
+    check(
+      'batchStatus：状态已切换且 version 只前进 1 步',
+      stAfter.status === BRAND_STATUS.DISABLED && stAfter.version === 1,
+      `status=${stAfter.status} version=${stAfter.version}`,
+    );
+    await prisma.operationLog.deleteMany({ where: { targetId: stRow.id } });
+    await prisma.brand.deleteMany({ where: { id: stRow.id } });
+
+    // ---- 10) batchDelete 并发同一批：合计只删一遍，两边都满足 deleted + skipped = attempted ----
+    const bdIds: number[] = [];
+    for (const suffix of ['bd1', 'bd2']) {
+      const nm = `${name}_${suffix}`;
+      const r = await prisma.brand.create({
+        data: { name: nm, searchToken: buildBrandSearchText(nm), creatorId: user.id },
+        select: { id: true },
+      });
+      bdIds.push(Number(r.id));
+    }
+    const bdSettled = await Promise.allSettled([
+      service.batchDelete({ ids: bdIds } as never, operator, '127.0.0.1'),
+      service.batchDelete({ ids: bdIds } as never, operator, '127.0.0.1'),
+    ]);
+    check(
+      'batchDelete 并发：两个都正常返回（没有 500）',
+      bdSettled.every((s) => s.status === 'fulfilled'),
+      bdSettled
+        .filter((s): s is PromiseRejectedResult => s.status === 'rejected')
+        .map((r) => String(r.reason))
+        .join(','),
+    );
+    const bdResults = bdSettled.map(
+      (s) => (s as PromiseFulfilledResult<{ deleted: number; skipped: unknown[] }>).value,
+    );
+    const bdDeleted = bdResults.reduce((sum, r) => sum + r.deleted, 0);
+    check('batchDelete 并发：合计只删了 2 行（没有重复删除/重复计数）', bdDeleted === 2, `合计 deleted=${bdDeleted}`);
+    check(
+      '两边都满足 deleted + skipped = attempted',
+      bdResults.every((r) => r.deleted + r.skipped.length === 2),
+      JSON.stringify(bdResults.map((r) => ({ deleted: r.deleted, skipped: r.skipped.length }))),
+    );
+    const bdLeft = await prisma.brand.count({
+      where: { id: { in: bdIds.map((i) => BigInt(i)) } },
+    });
+    check('行确实都删掉了', bdLeft === 0, `剩 ${bdLeft} 行`);
+    await prisma.operationLog.deleteMany({
+      where: { targetId: { in: bdIds.map((i) => BigInt(i)) } },
+    });
+
     console.log(
-      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 全部成立',
+      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次 / batchDelete 只删一遍 全部成立',
     );
   } finally {
     if (brandId != null) {

@@ -233,6 +233,33 @@ describe('batchDelete', () => {
     assert.ok(optsSeen[0]?.tx, '审计必须带 { tx }');
   });
 
+  it('全部被跳过（0 删除）也留痕，且审计同样在事务内（写库失败不许静默成功）', async () => {
+    const logs: LogEntry[] = [];
+    const optsSeen: Array<{ tx?: unknown } | undefined> = [];
+    // 0 删除分支只有审计 + 回填，没有业务写，事务句柄是空壳
+    const tx = {};
+    const prisma = {
+      brand: { findMany: async () => [{ id: 2n, name: '在用牌' }] },
+      product: { groupBy: async () => [{ brandId: 2n, _count: { _all: 1 } }] },
+      $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+    };
+    const service = makeServiceWithOpts(prisma, logs, optsSeen);
+    const r = await service.batchDelete({ ids: [2, 9] }, operator, IP);
+    assert.equal(r.deleted, 0);
+    assert.deepEqual(
+      r.skipped.map((s) => [s.id, s.reason]),
+      [
+        [2, '已被 1 个商品引用'],
+        [9, '不存在或已被删除'],
+      ],
+    );
+    const detail = logs[0]!.detail as { attempted: number; deleted: number; skipped: unknown[] };
+    assert.equal(detail.attempted, 2);
+    assert.equal(detail.deleted, 0);
+    assert.equal(detail.deleted + detail.skipped.length, detail.attempted);
+    assert.ok(optsSeen[0]?.tx, '0 删除的审计也必须在事务内，否则 opLog 吞错后「报成功但无痕」');
+  });
+
   it('锁读只拿到部分候选：锁不到的行补进 skipped，deleted + skipped = attempted', async () => {
     const logs: LogEntry[] = [];
     const optsSeen: Array<{ tx?: unknown } | undefined> = [];

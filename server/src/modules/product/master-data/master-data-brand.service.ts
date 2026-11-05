@@ -502,18 +502,24 @@ export class MasterDataBrandService {
       deleted = outcome.count;
       finalSkipped = outcome.skipped;
     } else {
-      // 全部被跳过：没有状态变更，0 删除同样留痕（列表多选点一次删除必须能查到谁没删成）
-      await this.opLog.log({
-        userId: BigInt(operator.sub),
-        username: operator.username,
-        module: LOG_MODULES.PRODUCT,
-        action: LOG_ACTIONS.BRAND_BATCH_DELETE,
-        targetDesc: `品牌批量删除（0 个，跳过 ${skipped.length} 个）`,
-        detail: { attempted, deleted: 0, candidates: [], skipped },
-        ip,
-      });
-      // 全跳过没有业务写，用根客户端回填：进程若在此刻被杀，重跑结果相同（全部仍跳过），不存在双写
-      await completeIdempotency(this.prisma, { deleted: 0, skipped });
+      // 全部被跳过：没有业务写，0 删除同样留痕（列表多选点一次删除必须能查到谁没删成）。
+      // 仍然包一层事务：审计带 {tx} 时写库失败会抛，于是「报成功」与「有痕」必须同时成立——
+      // 否则 opLog 内部 catch 会把失败吞掉，用户看到「已处理」，库里却查不到这次尝试（0 写入重试成本为零，宁可让用户重试）
+      await this.prisma.$transaction(async (tx) => {
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.PRODUCT,
+            action: LOG_ACTIONS.BRAND_BATCH_DELETE,
+            targetDesc: `品牌批量删除（0 个，跳过 ${skipped.length} 个）`,
+            detail: { attempted, deleted: 0, candidates: [], skipped },
+            ip,
+          },
+          { tx },
+        );
+        await completeIdempotency(tx, { deleted: 0, skipped });
+      }, businessTxOptions());
     }
 
     return { deleted, skipped: finalSkipped };
