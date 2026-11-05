@@ -9,10 +9,12 @@ import {
 } from '../core/number-field.js';
 import {
   ArchiveBatchDeleteResultSchema,
+  ArchiveBatchStatusResultSchema,
   ArchiveUsageQuerySchema,
   ArchiveUsageResultSchema,
   ArchiveUsageRowSchema,
   type ArchiveBatchDeleteResult,
+  type ArchiveBatchStatusResult,
   type ArchiveUsageQuery,
   type ArchiveUsageResult,
   type ArchiveUsageRow,
@@ -125,6 +127,11 @@ export const BrandBatchStatusSchema = z.object({
 
 export type BrandBatchStatusDto = z.infer<typeof BrandBatchStatusSchema>;
 
+// 批量启停结果：updated + 逐行 skipped 原因（already / missing）；形状与单位域共用，单源在 master-data/archive.ts
+export const BrandBatchStatusResultSchema = ArchiveBatchStatusResultSchema;
+
+export type BrandBatchStatusResult = ArchiveBatchStatusResult;
+
 // 批量删除结果：被商品引用的品牌跳过而非整批失败（与客户批量删除同语义）；形状与单位域共用，单源在 master-data/archive.ts
 export const BrandBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
 
@@ -206,10 +213,10 @@ export const brandContracts = {
     body: BrandUsageQuerySchema,
     response: BrandUsageResultSchema,
   }),
-  // 批量启停：只改品牌行 status/version，不影响历史商品引用
+  // 批量启停：只改品牌行 status/version，不影响历史商品引用；返回实际变更数 + 逐行跳过原因
   brandBatchStatus: defineEndpoint('POST', '/product/brand/batch-status', {
     body: BrandBatchStatusSchema,
-    response: z.object({ updated: countField('更新行数') }),
+    response: BrandBatchStatusResultSchema,
   }),
   // 批量删除：被引用品牌跳过并回报，其余删除
   brandBatchDelete: defineEndpoint('POST', '/product/brand/batch-delete', {

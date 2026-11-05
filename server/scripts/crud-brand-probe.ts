@@ -352,6 +352,47 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: stRow.id } });
     await prisma.brand.deleteMany({ where: { id: stRow.id } });
 
+    // ---- 9b) batchStatus 的 skipped 原因：已是目标状态 → already；行已不存在 → missing ----
+    const alName = `${name}_sk_already`;
+    const alRow = await prisma.brand.create({
+      data: {
+        name: alName,
+        searchToken: buildBrandSearchText(alName),
+        creatorId: user.id,
+        status: BRAND_STATUS.DISABLED,
+      },
+      select: { id: true },
+    });
+    const mvName = `${name}_sk_move`;
+    const mvRow = await prisma.brand.create({
+      data: { name: mvName, searchToken: buildBrandSearchText(mvName), creatorId: user.id },
+      select: { id: true },
+    });
+    const missingId = 999_999_999;
+    const skResult = await service.batchStatus(
+      { ids: [Number(mvRow.id), Number(alRow.id), missingId], status: BRAND_STATUS.DISABLED } as never,
+      operator,
+      '127.0.0.1',
+    );
+    check('skipped：真改的只有 1 行', skResult.updated === 1, `updated=${skResult.updated}`);
+    check(
+      'skipped：已是目标状态的行→already',
+      skResult.skipped.some((s) => s.id === Number(alRow.id) && s.reason === 'already'),
+      JSON.stringify(skResult.skipped),
+    );
+    check(
+      'skipped：库里已不存在的行→missing（前端据此提示刷新）',
+      skResult.skipped.some((s) => s.id === missingId && s.reason === 'missing'),
+      JSON.stringify(skResult.skipped),
+    );
+    check(
+      'skipped：updated + skipped 覆盖全部入参（不重不漏）',
+      skResult.updated + skResult.skipped.length === 3,
+      `updated=${skResult.updated} skipped=${skResult.skipped.length}`,
+    );
+    await prisma.operationLog.deleteMany({ where: { targetId: { in: [alRow.id, mvRow.id] } } });
+    await prisma.brand.deleteMany({ where: { id: { in: [alRow.id, mvRow.id] } } });
+
     // ---- 10) batchDelete 并发同一批：合计只删一遍，两边都满足 deleted + skipped = attempted ----
     const bdIds: number[] = [];
     for (const suffix of ['bd1', 'bd2']) {
@@ -393,7 +434,7 @@ async function main() {
     });
 
     console.log(
-      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次 / batchDelete 只删一遍 全部成立',
+      'probe:crud-brand PASS — 并发互斥 / 无丢失更新 / 审计同事务 / 空保存不写 / ensure 只建一条 / 并发删除只成一次 / create 并发同名只建一行 / batchStatus 只推进一次且 skipped 分清 already·missing / batchDelete 只删一遍 全部成立',
     );
   } finally {
     if (brandId != null) {

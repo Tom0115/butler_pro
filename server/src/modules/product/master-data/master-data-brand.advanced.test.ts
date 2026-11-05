@@ -136,6 +136,8 @@ describe('batchStatus', () => {
           // 勾了 3 个，其中 3 已是停用态、不进 where → RETURNING 只回 1/2
           return [{ id: 1n }, { id: 2n }];
         },
+        // 没改的行要回查是否存在：3 还在 → already（本来就是目标状态）
+        findMany: async () => [{ id: 3n }],
       },
       // 批量启停的写与审计同事务：桩把同一套 brand 委托透传进事务
       $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
@@ -147,7 +149,8 @@ describe('batchStatus', () => {
       operator,
       IP,
     );
-    assert.deepEqual(r, { updated: 2 });
+    // 未改的行要说清「为什么没改」：3 还在库里 → already
+    assert.deepEqual(r, { updated: 2, skipped: [{ id: 3, reason: 'already' }] });
     // 只更新状态需变化的行：where 必须排除已是目标状态的行
     assert.deepEqual(captured.where?.status, { not: BRAND_STATUS.DISABLED });
     assert.deepEqual(captured.data, { status: BRAND_STATUS.DISABLED, version: { increment: 1 } });
@@ -156,6 +159,32 @@ describe('batchStatus', () => {
     assert.equal(logs[0]!.targetDesc, '品牌批量停用（2 个）');
     // 审计的 ids 必须是这次真正改动的行，未变的 3 不能出现
     assert.deepEqual((logs[0]!.detail as { ids: number[] }).ids, [1, 2]);
+    assert.equal((logs[0]!.detail as { skipped: number }).skipped, 1);
+  });
+
+  it('勾了但库里已不存在的行 → skipped.reason = missing（前端据此提示刷新）', async () => {
+    const prisma = {
+      brand: {
+        updateManyAndReturn: async () => [{ id: 1n }],
+        // 2、3 都查不到：行已被并发删除
+        findMany: async () => [],
+      },
+      $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
+        fn({ brand: prisma.brand }),
+    };
+    const service = makeService(prisma, []);
+    const r = await service.batchStatus(
+      { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED },
+      operator,
+      IP,
+    );
+    assert.deepEqual(r, {
+      updated: 1,
+      skipped: [
+        { id: 2, reason: 'missing' },
+        { id: 3, reason: 'missing' },
+      ],
+    });
   });
 });
 

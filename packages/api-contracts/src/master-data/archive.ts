@@ -47,3 +47,17 @@ export const ArchiveBatchDeleteResultSchema = z.object({
 });
 
 export type ArchiveBatchDeleteResult = z.infer<typeof ArchiveBatchDeleteResultSchema>;
+
+// 批量启停结果：updated 是真正改了状态的行数；skipped 逐行说明「勾了却没改」的原因——already（本来就是目标状态，无事可做）/ missing（行已经不存在，数据变了）。
+// 只回 updated 会把这两种情况混成一句「更新 0 个」：前者可以什么都不做，后者必须让用户刷新列表，文案不能一样。
+export const ArchiveBatchStatusResultSchema = z.object({
+  updated: countField('更新行数'),
+  skipped: z.array(
+    z.object({
+      id: idField(),
+      reason: z.enum(['already', 'missing']),
+    }),
+  ),
+});
+
+export type ArchiveBatchStatusResult = z.infer<typeof ArchiveBatchStatusResultSchema>;

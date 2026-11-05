@@ -4,6 +4,7 @@ import type {
   BrandBatchDeleteResult,
   BrandBatchIdsDto,
   BrandBatchStatusDto,
+  BrandBatchStatusResult,
   BrandDto,
   BrandEnsureDto,
   BrandEnsureResult,
@@ -373,10 +374,10 @@ export class MasterDataBrandService {
     dto: BrandBatchStatusDto,
     operator: JwtUserPayload,
     ip: string,
-  ): Promise<{ updated: number }> {
+  ): Promise<BrandBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     // 写、审计、幂等回填同事务（与 create/update/delete 同口径）：批量启停是不可逆动作，进程在写与审计之间被杀不能留下「改了但无痕」；
-    // 回填进事务后，同键重放直接回放 {updated:N}，而不是落到 where status != 目标 命中 0 行、报「更新了 0 个」再补一条 count=0 的审计
+    // 回填进事务后，同键重放直接回放 {updated, skipped}，而不是落到 where status != 目标 命中 0 行、报「更新了 0 个」再补一条 count=0 的审计
     return guardDb(
       () =>
         this.prisma.$transaction(async (tx) => {
@@ -388,6 +389,22 @@ export class MasterDataBrandService {
             select: { id: true },
           });
           const changedIds = rows.map((r) => Number(r.id));
+          const changedSet = new Set(changedIds);
+          // 勾了却没改的行要分清是哪一种：行还在（already＝本来就是目标状态）还是已经没了（missing＝数据被别人删了）。
+          // 只回 updated=0 会把「无事可做」和「数据变了」混成一句话，前端就无法给出该不该刷新列表的提示。
+          const rest = dto.ids.filter((id) => !changedSet.has(id));
+          const existing =
+            rest.length > 0
+              ? await tx.brand.findMany({
+                  where: { id: { in: rest.map((n) => BigInt(n)) } },
+                  select: { id: true },
+                })
+              : [];
+          const existingSet = new Set(existing.map((r) => Number(r.id)));
+          const skipped: BrandBatchStatusResult['skipped'] = rest.map((id) => ({
+            id,
+            reason: existingSet.has(id) ? 'already' : 'missing',
+          }));
           await this.opLog.log(
             {
               userId: BigInt(operator.sub),
@@ -395,12 +412,17 @@ export class MasterDataBrandService {
               module: LOG_MODULES.PRODUCT,
               action: LOG_ACTIONS.BRAND_BATCH_STATUS,
               targetDesc: `品牌批量${BRAND_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
-              detail: { count: changedIds.length, status: dto.status, ids: changedIds },
+              detail: {
+                count: changedIds.length,
+                status: dto.status,
+                ids: changedIds,
+                skipped: skipped.length,
+              },
               ip,
             },
             { tx },
           );
-          const result = { updated: changedIds.length };
+          const result: BrandBatchStatusResult = { updated: changedIds.length, skipped };
           await completeIdempotency(tx, result);
           return result;
         }, businessTxOptions()),

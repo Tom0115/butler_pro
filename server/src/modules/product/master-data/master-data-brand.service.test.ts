@@ -621,12 +621,14 @@ describe('update', () => {
 /**
  * batchStatus 单测：批量启停是不可逆动作，写、审计、幂等回填必须同一事务（与 create/update/delete 同口径）。
  */
-function stubBatchStatus(opts: { changed?: bigint[]; logs?: LogEntry[] } = {}) {
+function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?: LogEntry[] } = {}) {
   const logs = opts.logs ?? [];
   const txSeen: unknown[] = [];
   const completed: number[] = [];
   const brand = {
     updateManyAndReturn: async () => (opts.changed ?? []).map((id) => ({ id })),
+    // 没改的行要回查是否存在：命中 = already（本来就是目标状态），查不到 = missing
+    findMany: async () => (opts.existing ?? []).map((id) => ({ id })),
   };
   const tx = {
     brand,
@@ -656,15 +658,21 @@ function stubBatchStatus(opts: { changed?: bigint[]; logs?: LogEntry[] } = {}) {
 
 describe('batchStatus', () => {
   it('写与审计同事务，detail 只记真正变更的 id（已是目标状态的行不算进来）', async () => {
-    const { service, logs, txSeen } = stubBatchStatus({ changed: [1n, 3n] });
+    // 2 没进 updateManyAndReturn（已是停用态）但行还在 → skipped.reason = already
+    const { service, logs, txSeen } = stubBatchStatus({ changed: [1n, 3n], existing: [2n] });
     const r = await service.batchStatus(
       { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED } as never,
       operator,
       IP,
     );
-    assert.deepEqual(r, { updated: 2 });
+    assert.deepEqual(r, { updated: 2, skipped: [{ id: 2, reason: 'already' }] });
     assert.equal(logs.length, 1);
-    assert.deepEqual(logs[0].detail, { count: 2, status: BRAND_STATUS.DISABLED, ids: [1, 3] });
+    assert.deepEqual(logs[0].detail, {
+      count: 2,
+      status: BRAND_STATUS.DISABLED,
+      ids: [1, 3],
+      skipped: 1,
+    });
     assert.equal(txSeen.length, 1);
   });
 

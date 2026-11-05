@@ -396,19 +396,20 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
     ),
   onSuccess: (r, input) => {
     input.intent.done();
-    if (r.updated === 0) {
+    const label = input.status === BRAND_STATUS.ENABLED ? '启用' : '停用';
+    // skipped 里区分「本来就是目标状态」与「行已经不存在」：后者必须提示刷新，否则用户会对着过期列表反复点
+    const missing = r.skipped.filter((s) => s.reason === 'missing').length;
+    if (r.updated === 0 && missing === 0) {
       // 只更新状态需变化的行：全部已是目标状态时如实提示，不报「已启用 0 个」
-      toastSuccess(
-        input.status === BRAND_STATUS.ENABLED
-          ? '所选品牌均已是启用状态，无需变更'
-          : '所选品牌均已是停用状态，无需变更',
-      );
+      toastSuccess(`所选品牌均已是${label}状态，无需变更`);
+    } else if (r.updated === 0) {
+      toastSuccess(`所选 ${missing} 个品牌已不存在（可能刚被他人删除），请刷新列表`);
     } else {
-      toastSuccess(
+      const base =
         input.status === BRAND_STATUS.ENABLED
           ? `已启用 ${r.updated} 个品牌`
-          : `已停用 ${r.updated} 个品牌（退出新建商品候选，历史商品不受影响）`,
-      );
+          : `已停用 ${r.updated} 个品牌（退出新建商品候选，历史商品不受影响）`;
+      toastSuccess(missing > 0 ? `${base}；${missing} 个已不存在` : base);
     }
     selectedKeys.value = [];
     refreshList();
