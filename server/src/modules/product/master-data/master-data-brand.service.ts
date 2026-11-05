@@ -30,6 +30,7 @@ import {
   refineNameConflict,
 } from './master-data-name.js';
 import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
+import { metrics } from '../../../common/metrics/metrics.js';
 import { completeIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
 // 品牌检索 where：品牌列表与下拉共用 search_token（名称+全拼+首字母，统一小写空格分隔），单位/分类仍只按名搜；OR name 兜底回填未跑或旧行 token 为空的情况，拼音与首字母只有 token 能命中（存量需跑 db:backfill:brand-token）。
@@ -232,6 +233,7 @@ export class MasterDataBrandService {
             if (!exists) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
             // details 是给程序用的（crud.md §6）：只给一句中文，前端只能让人自己去猜要不要刷新；
             // 带上 currentVersion 才可能「自动换令牌重试」或显示「已被改成第 N 版」
+            metrics.inc('version_conflict_total', { domain: 'brand' });
             throw new BizException(
               ERR.PRODUCT.BRAND_VERSION_CONFLICT,
               '该品牌已被他人修改，请刷新后重试',
@@ -248,8 +250,9 @@ export class MasterDataBrandService {
               targetId: row.id,
               targetDesc: `品牌 ${row.name}`,
               detail: {
-                before: before.name,
-                after: row.name,
+                // 只记真正变了的字段：仅改备注也写一对「改前=改后」的名字只会给审计添噪声，
+                // 让「detail 里出现的字段 = 这次确实变更的字段」成为可依赖的口径
+                ...(nameChanged ? { before: before.name, after: row.name } : {}),
                 ...(statusChanged
                   ? { statusBefore: before.status, statusAfter: row.status }
                   : {}),
@@ -288,6 +291,7 @@ export class MasterDataBrandService {
 
     // 版本先于引用检查（与 unitDelete 同口径）：两条同时成立先说「这条变了」，用户该刷新看当下状态而不是先去改一堆商品
     if (before.version !== dto.version) {
+      metrics.inc('version_conflict_total', { domain: 'brand' });
       throw new BizException(
         ERR.PRODUCT.BRAND_VERSION_CONFLICT,
         '该品牌已被他人修改，请刷新后重试',
@@ -351,6 +355,7 @@ export class MasterDataBrandService {
       });
       // 并发窗口内已被删也报 NOT_FOUND（非幂等口径，与单位/分类/商品一致）：调用方拿到的永远是「品牌不存在」
       if (!still) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
+      metrics.inc('version_conflict_total', { domain: 'brand' });
       throw new BizException(
         ERR.PRODUCT.BRAND_VERSION_CONFLICT,
         '该品牌已被他人修改，请刷新后重试',

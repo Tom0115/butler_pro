@@ -55,6 +55,8 @@
 - **幂等回填与占位释放也在这笔事务里**：提交后再回填会留「业务已落库、占位仍 pending」的窗口，租约到期被回收即重跑 = 双写（坑 155/156）。
 - 事务内回填靠请求上下文取 `(scope, key, requestHash)`（`common/idempotency/idempotency.complete.ts` 的 ALS）；拦截器必须在上下文里**订阅**而不是只建流——`defer(() => run(...))` 会在 `run` 退出后才 subscribe，业务侧静默退化成 no-op（判据：单测断言回填发生在事务提交前）。
 - **算增量必须先拿到 CAS 成功，再用 before**：version 单调，`updateManyAndReturn` 返回非空即证明事务外读到的 before 就是写入前那一版，此后同一事务里用它算 `from→to`、库存差值、`dup_key` 是安全的；反过来「先算增量、后 CAS」才是把过期读数固化成变更（坑 92）。CAS 表达不了的跨行聚合才需要锁读或 SQL 原子表达式（`qty = qty + $1`）。
+- **审计 detail 只记真变了的字段**：`before/after` 只在 `nameChanged` 时才带，否则只改备注也留一对「改前=改后」的噪声，「detail 里的字段 = 这次确实变更」这个口径就没了。
+- **版本冲突要计数**：`metrics.inc('version_conflict_total', { domain })`（标签只放域，不放 id）。没有计数就只能靠用户抱怨来判断要不要动并发设计。
 
 ## 6. 契约与校验
 
@@ -104,7 +106,7 @@
 - [ ] 派生键 / 快照 / 归一有没有第二份实现
 - [ ] §12 五条红线逐条回答了吗（差量提交 / 不变量清单 / DB 约束 / 批量语义 / 导入行级）
 - [ ] create 的去重键是什么？说不出就删掉「可安全重跑」这个承诺
-- [ ] `pnpm gate` 全绿，静态门禁与探针都真跑过吗
+- [ ] `pnpm gate` 全绿；`scripts/check-crud.mjs` 的 REGISTRY 里登记了这个域的写方法吗（删掉 CAS 的 `version`、把审计挪出事务、去掉 `businessTxOptions()` 立刻报红）
 - [ ] 前端：换单重置、失效面、冲突两条路都验过吗
 
 ## 11. 豁免登记

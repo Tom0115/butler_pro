@@ -24,7 +24,7 @@
 
 ```bash
 pnpm dev              # 四包并行（money-core watch + contracts watch + server:3300 + client:5700）
-pnpm lint             # 全 workspace lint（提交前必跑）
+pnpm lint             # 全 workspace lint（提交前必跑；含 check-crud 九段骨架门禁）
 pnpm typecheck        # 全 workspace 类型检查 + e2e（提交前必跑；e2e 段 = e2e/tsconfig.json，
                       # strict 关闭只做契约漂移检测，API 级护栏族的契约 body 类型在此把关）
 pnpm build            # 全量构建（拓扑序：money-core → api-contracts → server/client）
@@ -38,7 +38,7 @@ pnpm test:packages      # 包级单测：money-core(金额内核 65) + api-contr
 pnpm test:tz            # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=UTC，期望值逐字节一致）
 pnpm probe:tz           # 真库日界：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
 pnpm probe:lock         # 真库并发：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
-pnpm probe:crud-brand   # 真库并发写路径：10 并发同行同 version 只 1 成功、失败者不涨版本不留痕、冲突带 currentVersion、空保存不写
+pnpm probe:crud-brand   # 真库并发写路径：50 并发同行同 version 只 1 成功、失败者不涨版本不留痕、冲突带 currentVersion、空保存不写
 pnpm probe:category-lock # 真库等锁上限：占锁 12s 时 5s 让路 + 55P03 映射 + 失败不泄漏锁（坑 124）
 pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）
 pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复 + 允许跳号（坑 83）

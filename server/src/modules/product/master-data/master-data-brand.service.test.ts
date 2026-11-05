@@ -538,9 +538,8 @@ describe('update', () => {
     assert.equal('remark' in (captured.data ?? {}), false);
     assert.equal(captured.data?.status, BRAND_STATUS.DISABLED);
     assert.equal(r.version, 4);
+    // 只改状态：名字没动就不该在 detail 里留一对「改前=改后」（噪声），只在真改名时才带 before/after
     assert.deepEqual(logs[0]?.detail, {
-      before: '正泰',
-      after: '正泰',
       statusBefore: BRAND_STATUS.ENABLED,
       statusAfter: BRAND_STATUS.DISABLED,
     });
