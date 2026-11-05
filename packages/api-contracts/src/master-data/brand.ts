@@ -172,7 +172,8 @@ export type BrandEnsureDto = z.infer<typeof BrandEnsureSchema>;
 export const BrandEnsureResultSchema = z.object({
   id: idField(),
   name: z.string().min(1, '品牌名称不能为空').max(50, '品牌名称最长 50 个字符'),
-  /** true = 本次新建（记日志"品牌随手建"） */
+  // 只表示「本次调用是否新建了这行」：命中已有行、并发回读、重试一律 false，不代表建档事件的个数。
+  // 调用方不得把它当「恰好一次」的凭证——需要恰好一次建档请用 create（带幂等键），本端点语义是「取到或建出来」。
   created: z.boolean(),
 });
 
