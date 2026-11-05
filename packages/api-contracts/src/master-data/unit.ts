@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from '../core/endpoint.js';
 import { requiredTextField, searchKeyword } from '../core/text-field.js';
-import { countField, idField, idListField, versionField } from '../core/number-field.js';
+import { idField, idListField, versionField } from '../core/number-field.js';
 import {
   ArchiveBatchDeleteResultSchema,
   type ArchiveBatchDeleteResult,
+  ArchiveBatchStatusResultSchema,
+  type ArchiveBatchStatusResult,
 } from './archive.js';
 
 // 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍）；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
@@ -46,6 +48,13 @@ export const UnitIdSchema = z.object({
 });
 export type UnitIdDto = z.infer<typeof UnitIdSchema>;
 
+// 单条详情：只按 id 取，不带筛选/分页参数——编辑冲突后「重新加载最新数据」用它，避免「那行只是被停用、当前筛选看不见」被误判成已删除
+export const UnitDetailSchema = z.object({
+  id: idField(),
+});
+
+export type UnitDetailDto = z.infer<typeof UnitDetailSchema>;
+
 // ---------------- 查询 ----------------
 
 // 单位列表行：与 DTO 完全同形（2026-11-05 起不再带 productCount——与品牌一致，管理页不显示引用数、不提供引用明细抽屉）
@@ -81,6 +90,11 @@ export const UnitBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
 
 export type UnitBatchDeleteResult = ArchiveBatchDeleteResult;
 
+// 批量启停结果：updated 是真正改了状态的行数；skipped 逐行说明「勾了却没改」的原因（already＝本来就是目标状态 / missing＝行已不存在），文案据此决定要不要让用户刷新列表
+export const UnitBatchStatusResultSchema = ArchiveBatchStatusResultSchema;
+
+export type UnitBatchStatusResult = ArchiveBatchStatusResult;
+
 // ---------------- 保存 ----------------
 
 // trim 防前后空格重档；大小写变体（kg/KG）由服务层忽略大小写预检拦截；上限导出给前端输入框用（maxlength）：不导出就得在表单里再抄一个 20，抄写必漂移
@@ -95,12 +109,19 @@ export const UnitCreateSchema = z.object({
 
 export type UnitCreateDto = z.infer<typeof UnitCreateSchema>;
 
-// 编辑入参：在新建基础上加 id 与 status（status 缺省 = 不改动）；version 必填（乐观锁）：调用方须回传列表拿到的当前版本，服务端 CAS 比对，版本不一致即拒（PRODUCT_UNIT_VERSION_CONFLICT），避免并发丢失更新
-export const UnitUpdateSchema = UnitCreateSchema.extend({
-  id: idField(),
-  status: unitStatusSchema.optional(),
-  version: versionField(),
-});
+// 编辑入参：差量提交——name/status 都可缺省（缺省 = 不改动），两者至少给一个；version 必填（乐观锁）：调用方须回传列表拿到的当前版本，服务端 CAS 比对，版本不一致即拒（PRODUCT_UNIT_VERSION_CONFLICT）。
+// 差量是必须的：只换令牌重发整份表单会静默覆盖别人刚改的字段（crud.md §12.1）；对象级 refine 让本 schema 只能作为终端使用（schema-tail-safety.test.ts 的 SEALED）
+export const UnitUpdateSchema = z
+  .object({
+    name: unitNameSchema.optional(),
+    id: idField(),
+    status: unitStatusSchema.optional(),
+    version: versionField(),
+  })
+  .refine((v) => v.name !== undefined || v.status !== undefined, {
+    message: '至少要提交一个要改动的字段',
+    path: ['name'],
+  });
 
 export type UnitUpdateDto = z.infer<typeof UnitUpdateSchema>;
 
@@ -120,6 +141,11 @@ export const unitContracts = {
     body: UnitUpdateSchema,
     response: UnitDtoSchema,
   }),
+  // 单条详情：按 id 实取（编辑回填/冲突恢复用），与列表筛选、分页无关
+  unitDetail: defineEndpoint('POST', '/product/unit/detail', {
+    body: UnitDetailSchema,
+    response: UnitDtoSchema,
+  }),
   unitDelete: defineEndpoint('POST', '/product/unit/delete', {
     body: UnitIdSchema,
     response: z.object({ success: z.literal(true) }),
@@ -130,10 +156,10 @@ export const unitContracts = {
       list: z.array(UnitDtoSchema.pick({ id: true, name: true, status: true })),
     }),
   }),
-  // 批量启停：只改单位行（status + version 自增），不动历史商品引用
+  // 批量启停：只改单位行（status + version 自增），不动历史商品引用；逐行回报没改成的原因
   unitBatchStatus: defineEndpoint('POST', '/product/unit/batch-status', {
     body: UnitBatchStatusSchema,
-    response: z.object({ updated: countField('更新行数') }),
+    response: UnitBatchStatusResultSchema,
   }),
   // 批量删除：被商品引用的单位跳过并回报（reason 供前端分组提示），其余照删
   unitBatchDelete: defineEndpoint('POST', '/product/unit/batch-delete', {

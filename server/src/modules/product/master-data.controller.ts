@@ -30,6 +30,7 @@ import {
   UnitBatchIdsSchema,
   UnitBatchStatusSchema,
   UnitCreateSchema,
+  UnitDetailSchema,
   UnitIdSchema,
   UnitListQuerySchema,
   UnitUpdateSchema,
@@ -42,7 +43,9 @@ import {
   type UnitBatchDeleteResult,
   type UnitBatchIdsDto,
   type UnitBatchStatusDto,
+  type UnitBatchStatusResult,
   type UnitCreateDto,
+  type UnitDetailDto,
   type UnitDto,
   type UnitIdDto,
   type UnitListQuery,
@@ -152,6 +155,7 @@ export class MasterDataController {
   }
 
   @Post('unit/create')
+  @Idempotent()
   unitCreate(
     @Body(new ZodValidationPipe(UnitCreateSchema)) dto: UnitCreateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -161,12 +165,19 @@ export class MasterDataController {
   }
 
   @Post('unit/update')
+  @Idempotent()
   unitUpdate(
     @Body(new ZodValidationPipe(UnitUpdateSchema)) dto: UnitUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<UnitDto> {
     return this.unit.update(dto, operator, req.ip ?? '');
+  }
+
+  // 单条详情：编辑冲突后的「重新加载最新数据」用（读接口，不带幂等键）
+  @Post('unit/detail')
+  unitDetail(@Body(new ZodValidationPipe(UnitDetailSchema)) dto: UnitDetailDto): Promise<UnitDto> {
+    return this.unit.detail(dto);
   }
 
   @Post('unit/delete')
@@ -181,11 +192,12 @@ export class MasterDataController {
 
   // 批量启停 / 批量删除：改数据，走管理权限（与品牌 batch-* 同口径）
   @Post('unit/batch-status')
+  @Idempotent()
   unitBatchStatus(
     @Body(new ZodValidationPipe(UnitBatchStatusSchema)) dto: UnitBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
-  ): Promise<{ updated: number }> {
+  ): Promise<UnitBatchStatusResult> {
     return this.unit.batchStatus(dto, operator, req.ip ?? '');
   }
 

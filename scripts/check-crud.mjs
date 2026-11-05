@@ -50,6 +50,38 @@ const REGISTRY = [
       ],
     },
   },
+  {
+    file: 'server/src/modules/product/master-data/master-data-unit.service.ts',
+    // 单位没有 ensure（商品表单里是纯下拉），也没有 remark/searchToken：模板同构但字段面更小
+    methods: {
+      create: [TX, TX_OPTS, BUDGET, AUDIT_TX, COMPLETE_TX],
+      update: [
+        TX,
+        TX_OPTS,
+        BUDGET,
+        [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+        AUDIT_TX,
+        COMPLETE_TX,
+      ],
+      delete: [
+        [/version: dto\.version/, '删除必须 CAS（where 带 version）'],
+        TX,
+        TX_OPTS,
+        BUDGET,
+        AUDIT_TX,
+        [/completeIdempotency\((?:tx|this\.prisma),/, '幂等回填必须发生（事务内或全跳过分支）'],
+      ],
+      batchStatus: [TX, TX_OPTS, BUDGET, AUDIT_TX, COMPLETE_TX],
+      batchDelete: [
+        [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],
+        TX,
+        TX_OPTS,
+        BUDGET,
+        AUDIT_TX,
+        [/completeIdempotency\((?:tx|this\.prisma),/, '部分成功结果必须随事务回填'],
+      ],
+    },
+  },
 ];
 
 function methodBody(text, name) {

@@ -39,6 +39,7 @@ pnpm test:tz            # 双时区跑 server 单测（TZ=Asia/Shanghai 与 TZ=U
 pnpm probe:tz           # 真库日界：会话时区/写入往返/时刻列与 date 列窗口分桶（坑 73/⑪）
 pnpm probe:lock         # 真库并发：version CAS 互斥、编辑 vs 作废、过期令牌重放（坑 74）
 pnpm probe:crud-brand   # 真库并发写路径：50 并发同行同 version 只 1 成功、失败者不涨版本不留痕、冲突带 currentVersion、空保存不写、50 并发 ensure 只建一条、2 并发删除只成一次、50 并发 create 同名只建一行、50 并发 batchStatus 只推进一次、2 并发 batchDelete 只删一遍、并发增删下 list 分页同快照
+pnpm probe:crud-unit    # 同上的单位域版本（无 ensure）：差量不碰 name、batchStatus 的 skipped 分清 already/missing、陈旧令牌带 details
 pnpm probe:brand-search # 真库 EXPLAIN：商品两段式同时命中两枚索引；品牌 `search_token OR name` 走 BitmapOr + 两枚 trgm（坑 176）
 pnpm probe:category-lock # 真库等锁上限：占锁 12s 时 5s 让路 + 55P03 映射 + 失败不泄漏锁（坑 124）
 pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）

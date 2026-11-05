@@ -6,6 +6,7 @@ import { MasterDataUnitService } from './master-data-unit.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
 /**
  * 单位档案写路径单测（2026-10-29 与品牌对齐后补，纯逻辑不连库）。
@@ -82,6 +83,8 @@ interface StubOpts {
   updateThrows?: unknown;
   /** findMasterDataByName 快路径（$queryRaw）命中的同名行，用于重名文案细化 */
   dupHits?: Array<{ id: bigint; name: string; status: string }>;
+  /** 事务内幂等回填的桩（配合 runWithIdempotency 断言「回填发生在事务里」） */
+  idempotencyUpdateMany?: (args: Record<string, unknown>) => Promise<{ count: number }>;
   captured?: Captured;
   logs?: LogEntry[];
 }
@@ -161,21 +164,28 @@ function stubService(opts: StubOpts) {
       Array.isArray(input)
         ? // list 的 rows/total 用数组形式（只读 RepeatableRead 快照）
           Promise.all(input)
-        : (input as (tx: unknown) => Promise<unknown>)({
-        unit: {
-          // 单删的 CAS 删除与批删的批量删除都落在这里（批删不再用 findMany 判存活，见下面的 $queryRaw）
-          deleteMany: async (args: { where?: Record<string, unknown> }) => {
-            if (opts.captured) {
-              opts.captured.deleteWhere = args?.where as Captured['deleteWhere'];
-              opts.captured.txDeleteWhere = args?.where;
-            }
-            if (opts.txDeleteThrows) throw opts.txDeleteThrows;
-            return { count: opts.txDeleteCount ?? opts.txLocked?.length ?? 1 };
-          },
-        },
-        // 批量删除的「锁定即真相」：锁读按 id 升序，锁不到的行由 service 补进 skipped
-        $queryRaw: async () => opts.txLocked ?? [],
-      }),
+        : // 事务里给的是同一套委托（写路径全部搬进事务后，findUnique/create/updateManyAndReturn
+          // 都要能拿到），只有 $queryRaw 保持「锁读 → txLocked」的语义；deleteMany 额外记 txDeleteWhere
+          (input as (tx: unknown) => Promise<unknown>)({
+            unit: {
+              ...prisma.unit,
+              deleteMany: async (args: { where?: Record<string, unknown> }) => {
+                if (opts.captured) {
+                  opts.captured.deleteWhere = args?.where;
+                  opts.captured.txDeleteWhere = args?.where;
+                }
+                if (opts.txDeleteThrows) throw opts.txDeleteThrows;
+                return { count: opts.txDeleteCount ?? opts.txLocked?.length ?? 1 };
+              },
+            },
+            product: prisma.product,
+            // completeIdempotency 在没有 ALS 上下文时是 no-op；给了桩就用来断言「确实在事务里回填」
+            idempotencyKey: {
+              updateMany: opts.idempotencyUpdateMany ?? (async () => ({ count: 0 })),
+            },
+            // 批量删除的「锁定即真相」：锁读按 id 升序，锁不到的行由 service 补进 skipped
+            $queryRaw: async () => opts.txLocked ?? [],
+          }),
   };
   const opLog = {
     log: async (entry: LogEntry) => {
@@ -225,8 +235,22 @@ describe('create', () => {
     assert.deepEqual(captured.createData, { name: '件' });
   });
 
-  it('撞唯一键 → PRODUCT_UNIT_EXISTS（不落 500），且失败不写审计', async () => {
-    const { service, logs } = stubService({
+  it('幂等回填在事务内：写成功后把 (scope,key) 标成 completed', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const { service } = stubService({
+      idempotencyUpdateMany: async (args) => {
+        calls.push(args);
+        return { count: 1 };
+      },
+    });
+    await runWithIdempotency({ scope: 'unit-create', key: 'k-1', requestHash: 'h-1' }, () =>
+      service.create({ name: '件' } as never, operator, IP),
+    );
+    assert.equal(calls.length, 1);
+    assert.equal((calls[0]?.data as Record<string, unknown>).status, 'completed');
+  });
+
+  it('撞唯一键 → PRODUCT_UNIT_EXISTS（不落 500），且失败不写审计', async () => {    const { service, logs } = stubService({
       createThrows: p2002(),
       dupHits: [{ id: 9n, name: '件', status: 'enabled' }],
     });
@@ -275,14 +299,41 @@ describe('update', () => {
     });
     const r = await service.update({ id: 7, name: '箱', version: 2 } as never, operator, IP);
     assert.deepEqual(captured.updateWhere, { id: 7n, version: 2 });
+    // 差量：只带 name 的请求，data 里不能出现 status（否则会把别人刚改的状态写回旧值）
     assert.deepEqual(captured.updateData, {
       name: '箱',
-      status: undefined,
       version: { increment: 1 },
     });
+    assert.equal('status' in (captured.updateData ?? {}), false);
     assert.equal(r.name, '箱');
     assert.equal(logs.length, 1);
     assert.equal((logs[0]?.detail as Record<string, unknown>).after, '箱');
+  });
+
+  it('只改 status：data 里不带 name，审计只记 status 变化', async () => {
+    const captured: Parameters<typeof stubService>[0]['captured'] = {};
+    const { service, logs } = stubService({
+      captured,
+      findResults: [{ name: '件', status: 'enabled', version: 5 }],
+    });
+    await service.update({ id: 7, status: 'disabled', version: 5 } as never, operator, IP);
+    assert.deepEqual(captured.updateData, { status: 'disabled', version: { increment: 1 } });
+    assert.equal('name' in (captured.updateData ?? {}), false);
+    assert.deepEqual(logs[0]?.detail, { statusBefore: 'enabled', statusAfter: 'disabled' });
+  });
+
+  it('三个字段都没变 → 不发 CAS、不涨 version、不写审计（陈旧令牌也不误报冲突）', async () => {
+    let cas = false;
+    const { service, logs } = stubService({
+      findResults: [{ name: '件', status: 'enabled', version: 9, createdAt: ROW.createdAt }],
+      casProbe: () => {
+        cas = true;
+      },
+    });
+    const r = await service.update({ id: 7, name: '件', version: 3 } as never, operator, IP);
+    assert.equal(cas, false);
+    assert.equal(r.version, 9);
+    assert.equal(logs.length, 0);
   });
 
   it('count=0 且行仍在 → UNIT_VERSION_CONFLICT（并发丢失更新）', async () => {
@@ -621,7 +672,7 @@ describe('batchDelete', () => {
     );
   });
 
-  it('全部跳过 → 不开事务（deletable 为空），但仍记一条跳过日志', async () => {
+  it('全部跳过 → 也进事务留痕（审计与幂等回填同事务，写不进去就不许报成功）', async () => {
     const captured: Captured = {};
     const { service, logs } = stubService({
       listRows: [{ ...ROW, id: 8n, name: '箱' }],

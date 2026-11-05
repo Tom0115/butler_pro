@@ -10,7 +10,9 @@ import {
   UnitBatchDeleteResultSchema,
   UnitBatchIdsSchema,
   UnitBatchStatusSchema,
+  UnitBatchStatusResultSchema,
   UnitCreateSchema,
+  UnitDetailSchema,
   UnitDtoSchema,
   UnitIdSchema,
   UnitListQuerySchema,
@@ -115,4 +117,44 @@ test('UnitBatchDeleteResultSchema：skipped 带 name 与 reason（前端按 reas
   });
   assert.equal(r.success, true);
   assert.equal(UnitBatchDeleteResultSchema.safeParse({ deleted: 0, skipped: [{ id: 8 }] }).success, false);
+});
+
+test('UnitUpdateSchema：name/status 全缺省直接拒（差量提交至少要一项，空保存不该发请求）', () => {
+  const r = UnitUpdateSchema.safeParse({ id: 1, version: 0 });
+  assert.equal(r.success, false);
+  assert.equal(r.error?.issues[0]?.message, '至少要提交一个要改动的字段');
+  assert.deepEqual(r.error?.issues[0]?.path, ['name']);
+});
+
+test('UnitUpdateSchema：只带 status 也合法（只改启停不该被逼着回传 name）', () => {
+  const r = UnitUpdateSchema.safeParse({ id: 1, version: 3, status: 'disabled' });
+  assert.equal(r.success, true);
+  assert.equal('name' in (r.data as object), false);
+});
+
+test('UnitBatchStatusResultSchema：updated + skipped（already/missing），未知 reason 拒', () => {
+  assert.equal(
+    UnitBatchStatusResultSchema.safeParse({ updated: 1, skipped: [{ id: 2, reason: 'already' }] }).success,
+    true,
+  );
+  assert.equal(
+    UnitBatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: 2, reason: 'missing' }] }).success,
+    true,
+  );
+  assert.equal(
+    UnitBatchStatusResultSchema.safeParse({ updated: 0, skipped: [{ id: 2, reason: 'deleted' }] }).success,
+    false,
+  );
+});
+
+test('unitDetail 端点：只按 id 取，多余的筛选字段被 strip', () => {
+  const body = (
+    unitContracts.unitDetail as unknown as {
+      bodySchema: { safeParse: (v: unknown) => { success: boolean; data?: unknown } };
+    }
+  ).bodySchema;
+  const r = body.safeParse({ id: 7, keyword: '箱' });
+  assert.equal(r.success, true);
+  assert.deepEqual(r.data, { id: 7 });
+  assert.equal(UnitDetailSchema.safeParse({ id: 0 }).success, false);
 });
