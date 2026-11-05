@@ -21,8 +21,9 @@ export interface IdempotencyCompleteStore {
 
 const storage = new AsyncLocalStorage<IdempotencyCompleteContext>();
 
-// 必须在订阅时进入上下文（拦截器用 defer 包住 next.handle()）：Observable 是惰性的，
-// 在 intercept 里直接 run 只覆盖到「创建流」这一步，回调执行时上下文已经丢了
+// 必须在**订阅时**进入上下文：Observable 是惰性的，只在 intercept 里 run 只覆盖到「创建流」，
+// 回调执行时上下文已经丢了；而 `defer(() => run(...))` 同样不行——defer 先调工厂拿流、工厂返回后
+// `run` 就退出了，rxjs 随后才 subscribe。所以拦截器用 `new Observable(sub => run(slot, () => handle().subscribe(sub)))`
 export function runWithIdempotency<T>(slot: IdempotencySlot, fn: () => T): T {
   return storage.run({ ...slot, completed: false }, fn);
 }
