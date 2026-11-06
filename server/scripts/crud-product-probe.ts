@@ -2,7 +2,7 @@
 // ① 差量：只改一个字段时，别的字段一个字节都不许动（含 version 之外的列）
 // ② 改价：expectedSalePrice 是锁内比对，两个并发改价只有一个能推进
 // 用真库、真 service，锚点自建自清（商品 / 库存 / 流水 / 价格史 / 审计全删干净）。
-import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
@@ -175,6 +175,65 @@ async function main() {
 
     // ---- 6. 批量启停的 skipped 语义由 product-batch.service.test 覆盖（此处不重复装配） ----
     check('批量启停 skipped 语义由单测覆盖', true);
+
+    // ---- 7. 50 并发建档、各自带期初：Σ流水=账面、每个商品恰好 1 条 INIT 流水 ----
+    // 期初库存是独立支路（>0 才建库存行、流水走 INIT）：并发时若「查库存 → 建/加」不是原子的，
+    // 就会丢量或重复记流水。这条是它的真库并发证据（此前只有单测）。
+    const initResults = await Promise.allSettled(
+      Array.from({ length: CONCURRENCY }, (_, i) =>
+        service.create(
+          {
+            name: `zqi${sfx}_${i}`,
+            unitId: Number(unitId),
+            salePrice: '10.00',
+            purchasePrice: '6.00',
+            initialQty: '2.00',
+            aliases: [],
+            spec: null,
+            brandId: null,
+            categoryId: null,
+            minStock: null,
+            maxStock: null,
+            status: 'enabled',
+            remark: null,
+          } as never,
+          operator,
+          IP,
+        ),
+      ),
+    );
+    const initOk = initResults.filter(
+      (r) => r.status === 'fulfilled',
+    ) as PromiseFulfilledResult<{ id: number }>[];
+    const initIds = initOk.map((r) => BigInt(r.value.id));
+    createdIds.push(...initIds);
+    check('50 并发带期初建档全部成功', initOk.length === CONCURRENCY, `成功 ${initOk.length}`);
+    const stocks = await prisma.inventory.findMany({
+      where: { productId: { in: initIds } },
+      select: { productId: true, qty: true },
+    });
+    check('每个商品都建出了库存行', stocks.length === CONCURRENCY, `rows=${stocks.length}`);
+    check(
+      '每行账面都是 2.00',
+      stocks.every((s) => String(s.qty) === '2'),
+      stocks.map((s) => String(s.qty)).join(','),
+    );
+    const initAgg = await prisma.inventoryRecord.groupBy({
+      by: ['productId'],
+      where: { productId: { in: initIds }, bizType: INVENTORY_BIZ_TYPES.INIT },
+      _sum: { changeQty: true },
+      _count: { _all: true },
+    });
+    check(
+      '每个商品恰好 1 条 INIT 流水',
+      initAgg.length === CONCURRENCY && initAgg.every((g) => g._count._all === 1),
+      `groups=${initAgg.length}`,
+    );
+    check(
+      'Σchange_qty 与账面一致（2.00）',
+      initAgg.every((g) => String(g._sum.changeQty) === '2'),
+      initAgg.map((g) => String(g._sum.changeQty)).join(','),
+    );
   } finally {
     // 自清：先流水/库存/价格史 → 商品 → 单位 → 审计
     const ids = createdIds;
@@ -193,7 +252,7 @@ async function main() {
   }
 
   console.log(
-    'probe:crud-product PASS — 并发互斥 / 差量不碰未提交字段 / 并发建档只落一行 / 并发删除只成一次 / 并发改价只推进一次',
+    'probe:crud-product PASS — 并发互斥 / 差量不碰未提交字段 / 并发建档只落一行 / 并发删除只成一次 / 并发改价只推进一次 / 并发期初 Σ流水=账面·INIT 各一条',
   );
 }
 

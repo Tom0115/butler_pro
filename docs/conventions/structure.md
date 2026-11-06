@@ -42,7 +42,7 @@ pnpm probe:crud-brand   # 真库并发写路径：50 并发同行同 version 只
 pnpm probe:crud-unit    # 同上的单位域版本（无 ensure）：差量不碰 name、batchStatus 的 skipped 分清 already/missing、陈旧令牌带 details
 pnpm probe:crud-category # 分类域：结构写全在同一把咨询锁内，验的是锁+版本+唯一索引三层——50 并发改名只 1 成功、反向移动 CATEGORY_CYCLE 且结构不动、同级同名只建一行、并发删父建子无孤儿、陈旧令牌删除带 details
 pnpm probe:crud-purchase # 单据域（进货单试点）：并发开单不丢库存（Σ流水=账面）、单号唯一、编辑只赢一次且带 currentVersion、作废只成一次
-pnpm probe:crud-product # 商品域：50 并发编辑只 1 成功且带 currentVersion、差量不碰未提交字段、并发建档只落一行、并发删除只成一次、并发改价只推进一次
+pnpm probe:crud-product # 商品域：50 并发编辑只 1 成功且带 currentVersion、差量不碰未提交字段、并发建档只落一行、并发删除只成一次、并发改价只推进一次、并发期初 Σ流水=账面且每商品 INIT 各一条
 pnpm probe:brand-search # 真库 EXPLAIN：商品两段式同时命中两枚索引；品牌 `search_token OR name` 走 BitmapOr + 两枚 trgm（坑 176）
 pnpm probe:category-lock # 真库等锁上限：占锁 12s 时 5s 让路 + 55P03 映射 + 失败不泄漏锁（坑 124）
 pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）

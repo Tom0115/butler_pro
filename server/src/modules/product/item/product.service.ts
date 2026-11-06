@@ -36,10 +36,6 @@ import { loadProductDetailRow } from './product-detail-row.js';
 import { findReferencedProductIds } from './product-reference.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import {
-  applyStatementBudget,
-  businessTxOptions,
-} from '../../../common/db/statement-budget.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { finishWrite } from '../../../common/crud/complete.js';
 import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
@@ -89,11 +85,19 @@ export class ProductService {
     operator: JwtUserPayload,
     ip: string,
   ): Promise<ProductDto> {
-    return this.prisma
-      .$transaction(async (tx) => {
-        // 预算下推给 PG（2026-11-03）：本请求还剩多久，这条事务里的语句就最多跑多久；
-        // 否则应用侧 45s 已放弃、PG 仍按固定 30s 把连接占着跑完（见 statement-budget.ts）
-        await applyStatementBudget(tx);
+    return withWriteTx(
+      this.prisma,
+      {
+        // 唯一/外键的细化文案在 inserter.insert 里（product.create 那一条语句按约束名分档）；这层兜整段：
+        // 事务里其它语句（期初库存 / 价格史 / 审计 / 详情读）若冒出 P2002/P2003，也翻成业务码而不是 500
+        unique: {
+          code: ERR.PRODUCT.NAME_DUPLICATED,
+          message: '商品已存在（编码或名称冲突），请刷新后重试',
+        },
+        ...PRODUCT_FK_GUARD,
+        context: 'productCreate',
+      },
+      async (tx) => {
         const row = await this.inserter.insert(
           tx,
           {
@@ -144,8 +148,8 @@ export class ProductService {
           { tx },
         );
         return finishWrite(tx, toProductDto(detail));
-      }, businessTxOptions())
-      .catch(async (e: unknown) => {
+      },
+    ).catch(async (e: unknown) => {
         // 唯一性冲突的「已有的是哪条」在这里补：命令内不能查（事务已 aborted，25P02），此刻事务已回滚、读库是干净的
         if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
           const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
@@ -293,8 +297,6 @@ export class ProductService {
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
           return finishWrite(tx, toProductDto(intact));
         }
-        // 同上：编辑路径的语句超时也跟随本请求的剩余预算
-        await applyStatementBudget(tx);
         // 品牌单次 FOR SHARE 锁读（换绑/沿用都在此）做引用合法性校验；方案 A 后品牌名不再进 search_text，沿用原品牌 retained 放行停用
         if (brandIdFinal != null) {
           await lockProductBrand(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId);
@@ -414,7 +416,6 @@ export class ProductService {
         context: 'productUpdatePrice',
       },
       async (tx) => {
-        await applyStatementBudget(tx);
           const locked = await tx.$queryRaw<
             Array<{ sale_price: string; purchase_price: string | null }>
           >`

@@ -150,13 +150,14 @@ const REGISTRY = [
     },
   },
   {
-    // 商品域：create/update/updatePrice/delete 四个写入口（create 走 writeWithAutoCode → writeProduct 单笔事务）
+    // 商品域：create/update/updatePrice/delete 四个写入口（create 走 withProductCode → withWriteTx）
     file: 'server/src/modules/product/item/product.service.ts',
     fileRules: [
-      [/businessTxOptions\(\)/, '事务必须传 businessTxOptions()（建档的单笔事务也不能漏）'],
+      [/withWriteTx\(/, '写事务必须走 withWriteTx（事务参数、预算下推、整段 guardDb 都在里面）'],
       [/finishWrite\(tx,/, '写后响应与幂等回填必须走 finishWrite(tx, …)'],
     ],
     methods: {
+      create: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
       update: [
         WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
