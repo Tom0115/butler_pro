@@ -5,14 +5,14 @@
  * 计数器表被清、库从旧备份恢复、迁移 baseline 重建，都会让 seq 落后于 products 里已有的 P 码。
  * 一旦落后，自动建档每次都撞上别人的编码：用户改不了号（P+数字是保留段、手填被契约拒），
  * 而取号在事务外、失败也照样 +1，于是「一次失败只前进一位」，缺口几千时就等于长期不可用。
- * 兜底是两道：写路径的 writeWithAutoCode 撞号后把水位抬回再重取一次（自愈），以及本探针（把漂移挡在门禁里）。
+ * 兜底是两道：写路径的 withProductCode 撞号后把水位抬回再重取一次（自愈），以及本探针（把漂移挡在门禁里）。
  *
  * 判据（任一不满足即非 0 退出）：
  *  1) 计数器行存在，且 seq ≥ 现存 P 码最大序号（落后 = 生产即将撞号）。
  *  2) 自愈有效：把水位压到 0（模拟表被清）后 resyncAutoCodeCounter 必须把它抬回最大序号。
  *  3) 并发取号：N 个独立连接同时取号，全部成功、互不重复、水位正好前进 N（单条原子语句，无丢号无缺口）。
  *  4) 撞号自愈端到端：把水位压到「最大序号 - 1」让下一次取号必然撞上已存在的码，
- *     writeWithAutoCode 必须在第二次尝试拿到空号（库内无 P 码的空库跳过此条，仅打印提示）。
+ *     withProductCode 必须在第二次尝试拿到空号（库内无 P 码的空库跳过此条，仅打印提示）。
  *
  * 会写 product_code_counters，并把水位最终停在「最大序号 + 1」附近；烧号是设计允许的（取号在事务外），
  * 所以本探针只在 dev/CI 库上跑，不要对生产库跑。
@@ -28,7 +28,7 @@ import { BizException } from '../src/common/exceptions/biz.exception.js';
 import {
   nextAutoCode,
   resyncAutoCodeCounter,
-  writeWithAutoCode,
+  withProductCode,
 } from '../src/modules/product/item/product-code.js';
 
 function resolveConnectionString(): string {
@@ -136,9 +136,8 @@ async function main(): Promise<void> {
     if (max0 > 1000) {
       await admin.$executeRaw`UPDATE product_code_counters SET seq = ${max0 - 1} WHERE scope = 'product'`;
       let attempts = 0;
-      const { code } = await writeWithAutoCode(admin, {
-        generated: true,
-        take: () => nextAutoCode(admin),
+      const code = await withProductCode(admin, {
+        auto: true,
         write: async (issued) => {
           attempts += 1;
           // 忠实模拟真实撞键：库内已有这个码就抛 CODE_EXISTS。真库上是 23505 → guardDb 按约束翻成 CODE_EXISTS 并打上 uniqueField 标签，

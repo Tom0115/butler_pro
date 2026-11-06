@@ -30,7 +30,7 @@ import { assertUnitUsable } from '../master-data/unit-reference.js';
 import { productAuditSnapshot, productDeleteSnapshot } from './product-audit.js';
 import { deleteProductsCore } from './product-delete-core.js';
 import { recordPriceHistory, type PriceChange } from './product-price-history.js';
-import { nextAutoCode, writeWithAutoCode } from './product-code.js';
+import { withProductCode } from './product-code.js';
 import { toProductDto } from './product-dto.js';
 import { loadProductDetailRow } from './product-detail-row.js';
 import { findReferencedProductIds } from './product-reference.js';
@@ -63,7 +63,7 @@ export class ProductService {
     ip: string,
   ): Promise<ProductDto> {
     // 编码留空即自动（5.4）：计数器原子取号产出 P+顺序号，取号在业务事务之外（否则锁持有到 commit、并发建档串行化），代价是允许跳号。
-    // 唯一的重试场景是「计数器水位落后于已有 P 码」（2026-11-03，见 product-code.writeWithAutoCode）：自动号撞码时把水位抬回后重取一次；
+    // 唯一的重试场景是「计数器水位落后于已有 P 码」（2026-11-03，见 product-code.withProductCode）：自动号撞码时把水位抬回后重取一次；
     // 不重试的话会永久撞同一条数据——P+数字是保留段、手填被契约拒，用户既改不了号也没有别的出路。
     const assignCode = dto.code == null;
 
@@ -74,12 +74,11 @@ export class ProductService {
 
     // 建档的审计与幂等回填都在 writeProduct 的同一个事务里（2026-11-06 对齐品牌/单位）：日志写不进去就整笔回滚，
     // 不留「商品建了、审计没有」的窗口；撞码自愈整笔重跑时，上一次尝试的日志随事务一起回滚，不会留双份。
-    const { result: product } = await writeWithAutoCode(this.prisma, {
-      generated: assignCode,
-      take: () => (assignCode ? nextAutoCode(this.prisma) : Promise.resolve(dto.code!)),
+    return withProductCode(this.prisma, {
+      auto: assignCode,
+      manualCode: dto.code,
       write: (code) => this.writeProduct(dto, code, assignCode, operator, ip),
     });
-    return product;
   }
 
   // 单笔建档写入（品牌/单位锁 → 建行 → 期初 → 价格历史，与 Excel 导入共用 ProductInsertService）；拆出来只为让「撞号自愈」能整笔重跑一次

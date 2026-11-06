@@ -18,7 +18,7 @@ import { dupKeyOf } from './product-duplicate.js';
 import { ProductInsertService } from './product-insert.service.js';
 import { disabledMessage, type MasterDataRow } from '../master-data/master-data-name.js';
 import { MasterDataBrandService } from '../master-data/master-data-brand.service.js';
-import { nextAutoCode, writeWithAutoCode } from './product-code.js';
+import { withProductCode } from './product-code.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
@@ -192,18 +192,14 @@ export class ProductImportService {
         const aliases = r.aliases
           ? r.aliases.split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
           : [];
-        // 与手工建档同一套「撞号自愈」：自动号撞上已有 P 码时把计数器水位抬回后重取一次（见 product-code.writeWithAutoCode）
-        const written = await writeWithAutoCode(this.prisma, {
-          generated: codeGenerated,
-          take: async () => {
-            if (manualCode) return manualCode;
-            const issued = await nextAutoCode(this.prisma);
-            // 系统发的号也进批内已用集合：本批后面手填的行不能撞上它
-            usedCodes.add(issued.toLowerCase());
-            return issued;
-          },
-          write: (code) =>
-            this.prisma.$transaction(async (tx) => {
+        // 与手工建档同一套「撞号自愈」：自动号撞上已有 P 码时把计数器水位抬回后重取一次（见 product-code.withProductCode）
+        const written = await withProductCode(this.prisma, {
+          auto: codeGenerated,
+          manualCode,
+          write: (code) => {
+            // 系统发的号也进批内已用集合：本批后面手填的行不能撞上它（重试烧掉的号不在库里，登记与否无害）
+            if (codeGenerated) usedCodes.add(code.toLowerCase());
+            return this.prisma.$transaction(async (tx) => {
               await applyStatementBudget(tx);
               return this.inserter.insert(
                 tx,
@@ -227,7 +223,8 @@ export class ProductImportService {
                 { codeGenerated },
                 operator,
               );
-            }, businessTxOptions()),
+            }, businessTxOptions());
+          },
         });
         // 落库编码以写入时实际用的为准（水位自愈可能让自动号重取一次），结果表/批内登记都用它
         const code = written.code;

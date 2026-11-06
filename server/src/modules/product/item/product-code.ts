@@ -60,13 +60,36 @@ export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
   `;
 }
 
-// 取号 + 写入的「一次性自愈」重试（唯一实现，手工建档与 Excel 导入共用）：自动号撞上已存在的码，只可能是水位落后（见上），
-// 此时报「编码已存在」既误导用户（系统发的号，用户无从改）也没有出路——把水位抬回后重取一次即可，第二次必然成功。
-// 四条限制：①只重试一次，第二次仍撞就原样抛出（不掩盖真实脏数据）；②只对系统分配的号（手填撞码是用户的事，重试只会白烧号）；
-// ③只在「确认撞的是编码唯一索引」时重试：P2002 拿不到 target 时会回落成 CODE_EXISTS 且不带 uniqueField，那种情形撞的可能是 dup_key，
-//    抬水位解决不了它，只会白烧一个号并把真因掩成「编码已存在」——所以不再靠错误码猜，而是回查一次库把「码是不是真被占了」定下来（2026-11-03 审查，
-//    见 isCodeTaken）；没有这一步时「拿不到 target」等于「该用户永久建不了档」：P+数字是保留段、手填被契约拒，用户没有任何出路；
-// ④首笔事务已回滚，重跑不产生重复写入，唯一代价是烧掉第一个号（取号在事务外，允许跳号）。
+// 取号 + 写入（唯一实现，手工建档与 Excel 导入共用）：手填号直接写一次；只有系统发号才带「撞号自愈」。
+// 自愈的唯一场景是「计数器水位落后于已有 P 码」（见上），自动号撞上已存在的码时把水位抬回后重取一次，
+// 因为报「编码已存在」既误导用户（系统发的号，用户无从改）也没有出路。四条限制：
+//   ①只重试一次，第二次仍撞就原样抛出（不掩盖真实脏数据）；
+//   ②只对系统分配的号（手填撞码是用户的事，重试只会白烧号）——所以手填路径根本不进重试循环；
+//   ③只在「确认撞的是编码唯一索引」时重试：P2002 拿不到 target 时会回落成 CODE_EXISTS 且不带 uniqueField，
+//     那种情形撞的可能是 dup_key，抬水位解决不了它，只会白烧一个号并把真因掩成「编码已存在」——所以不靠错误码猜，
+//     而是回查一次库把「码是不是真被占了」定下来（2026-11-03 审查，见 isCodeTaken）；
+//   ④首笔事务已回滚，重跑不产生重复写入，唯一代价是烧掉第一个号（取号在事务外，允许跳号）。
+export async function withProductCode<T>(
+  db: CodeDb,
+  args: { auto: boolean; manualCode?: string | null; write: (code: string) => Promise<T> },
+): Promise<T> {
+  const manual = args.manualCode ?? null;
+  if (!args.auto) {
+    // 手填路径：契约已要求带码，走到这里还缺就是调用方写错了——显式失败，别悄悄发一个自动号
+    if (manual == null) throw new BizException(ERR.PRODUCT.CODE_INVALID, '编码不能为空');
+    return args.write(manual);
+  }
+  for (let attempt = 0; ; attempt += 1) {
+    const code = await nextAutoCode(db);
+    try {
+      return await args.write(code);
+    } catch (e) {
+      const drift = attempt === 0 && (await isAutoCodeConflict(db, code, e));
+      if (!drift) throw e;
+      await resyncAutoCodeCounter(db);
+    }
+  }
+}
 
 // 「这个码真被占了吗」——确定性判定，不猜错误码：同一个码（大小写不敏感索引）确实在库里就是撞码；只在错误路径发生一次，正常写入零成本
 async function isCodeTaken(db: CodeDb, code: string): Promise<boolean> {
@@ -93,18 +116,3 @@ async function isAutoCodeConflict(db: CodeDb, code: string, e: unknown): Promise
   return isCodeTaken(db, code);
 }
 
-export async function writeWithAutoCode<T>(
-  db: CodeDb,
-  args: { generated: boolean; take: () => Promise<string>; write: (code: string) => Promise<T> },
-): Promise<{ code: string; result: T }> {
-  for (let attempt = 0; ; attempt += 1) {
-    const code = await args.take();
-    try {
-      return { code, result: await args.write(code) };
-    } catch (e) {
-      const drift = attempt === 0 && args.generated && (await isAutoCodeConflict(db, code, e));
-      if (!drift) throw e;
-      await resyncAutoCodeCounter(db);
-    }
-  }
-}
