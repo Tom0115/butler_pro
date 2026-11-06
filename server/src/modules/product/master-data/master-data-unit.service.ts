@@ -15,14 +15,13 @@ import type {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../../common/prisma/guard-db.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { archiveKeywordWhere, refineNameConflict } from './master-data-name.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
-import { metrics } from '../../../common/metrics/metrics.js';
-import { completeIdempotency } from '../../../common/idempotency/idempotency.complete.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { finishWrite } from '../../../common/crud/complete.js';
+import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 
 // 单位档案（5.5）：CRUD + 录商品表单选项；展示序 = id 升序（sortOrder 已砍，短下拉不承载查找效率）；唯一性由 DB unique 兜底（B7，前置查重只是快路径，P2002/P2025 由 guardDb 翻译）。写语义与品牌对齐：编辑/行内启停带 version CAS（禁 updated_at 当令牌，坑 74），删除带 version（必填），删除不是幂等语义——不存在即 NOT_FOUND，与品牌/分类/商品同口径。
 // 九段（crud.md §1）：写命令一律「事务 + businessTxOptions + applyStatementBudget + 审计 {tx} + 事务内 completeIdempotency」，与品牌同构（单位没有 ensure、没有 creator_id/search_token，别照品牌补）。
@@ -74,10 +73,10 @@ export class MasterDataUnitService {
   // create 不收 status（契约已拆 UnitCreateDto）：新建恒为启用；共用 save schema 时传了 status 会被静默丢弃。
   // 建档、审计、幂等回填同事务：三步之间进程被杀，不会留下「建了但无痕」或「已提交但回填没写、租约到期重跑再建一条」
   async create(dto: UnitCreateDto, operator: JwtUserPayload, ip: string) {
-    return guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
+    return withWriteTx(
+      this.prisma,
+      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitCreate' },
+      async (tx) => {
           const row = await tx.unit.create({
             data: { name: dto.name },
           });
@@ -93,11 +92,8 @@ export class MasterDataUnitService {
             },
             { tx },
           );
-          const created = this.toDto(row);
-          await completeIdempotency(tx, created);
-          return created;
-        }, businessTxOptions()),
-      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitCreate' },
+          return finishWrite(tx, this.toDto(row));
+      },
     ).catch((e) => refineNameConflict(this.prisma, 'unit', '单位', dto.name, e));
   }
 
@@ -106,10 +102,10 @@ export class MasterDataUnitService {
     // 放进事务既让「是否真的变」判定与写看到同一份数据，也把 before 的用途钉死在「只喂判定与审计」。
     // 差量提交：name/status 缺省 = 不改动，未改的列不进 data（否则换令牌重发整份表单会静默覆盖他人刚改的字段，crud.md §12.1）；
     // 单位名不进 search_text、商品侧只存 unit_id，改名不重算商品（别照品牌补 searchToken）。
-    return guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
+    return withWriteTx(
+      this.prisma,
+      { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitUpdate' },
+      async (tx) => {
           const before = await tx.unit.findUnique({
             where: { id: BigInt(dto.id) },
             select: { id: true, name: true, status: true, version: true, createdAt: true },
@@ -129,9 +125,7 @@ export class MasterDataUnitService {
           const statusChanged = 'status' in patch;
           if (!nameChanged && !statusChanged) {
             // 没有可写的变化：直接回当前行（version 不前进）。陈旧令牌 + 确实没改内容 → 返回成功，而不是凭空造一个冲突
-            const unchanged = this.toDto(before);
-            await completeIdempotency(tx, unchanged);
-            return unchanged;
+            return finishWrite(tx, this.toDto(before));
           }
 
           // 乐观锁 CAS：updateManyAndReturn 用复合 where{id,version} 同语句写+返（PG RETURNING），省往返且避开「回读窗口记成别人名字」
@@ -140,22 +134,20 @@ export class MasterDataUnitService {
             data: { ...patch, version: { increment: 1 } },
           });
 
-          const row = rows[0];
-          if (!row) {
-            // 空数组二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
-            const exists = await tx.unit.findUnique({
-              where: { id: BigInt(dto.id) },
-              select: { version: true },
-            });
-            if (!exists) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
-            // details 是给程序用的（crud.md §6）：带上 currentVersion，前端才能「只换令牌、内容不动再点一次」
-            metrics.inc('version_conflict_total', { domain: 'unit' });
-            throw new BizException(
-              ERR.PRODUCT.UNIT_VERSION_CONFLICT,
-              '该单位已被他人修改，请刷新后重试',
-              { currentVersion: exists.version, expectedVersion: dto.version },
-            );
-          }
+          // 空数组二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）；回查与 details 形状统一在 common/crud/cas.ts
+          const row = await requireCasRow(
+            rows,
+            () => tx.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+            {
+              domain: 'unit',
+              notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
+              conflict: {
+                code: ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+                message: '该单位已被他人修改，请刷新后重试',
+              },
+              expectedVersion: dto.version,
+            },
+          );
 
           await this.opLog.log(
             {
@@ -177,12 +169,7 @@ export class MasterDataUnitService {
             { tx },
           );
           const updated = this.toDto(row);
-          await completeIdempotency(tx, updated);
-          return updated;
-        }, businessTxOptions()),
-      {
-        unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' },
-        context: 'unitUpdate',
+          return finishWrite(tx, updated);
       },
     ).catch((e) => {
       // 没带 name 就不可能撞「同名」：这种错的细化既无意义也不该拿 undefined 去查库，原样上抛
@@ -195,10 +182,17 @@ export class MasterDataUnitService {
   async delete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
     // 版本判定、引用预检、CAS 删除、审计、幂等回填全在一个事务里（与品牌/update 同口径）：
     // 事务外预读的 before 一旦拿去判「能不能删」就是 check-then-act，也会让审计文案记到一个已被改掉的名字
-    const result = await guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
+    const result = await withWriteTx(
+      this.prisma,
+      {
+        // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict），此处拿不到引用数，文案与批量删除的 fk 兜底同一句式
+        fk: {
+          code: ERR.PRODUCT.IN_USE,
+          message: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
+        },
+        context: 'unitDelete',
+      },
+      async (tx) => {
           const before = await tx.unit.findUnique({
             where: { id: BigInt(dto.id) },
             select: { name: true, status: true, version: true },
@@ -208,12 +202,14 @@ export class MasterDataUnitService {
 
           // 版本先于引用检查：两条同时成立先说「这条变了」——用户该刷新看当下状态，而不是先去改一堆商品
           if (before.version !== dto.version) {
-            metrics.inc('version_conflict_total', { domain: 'unit' });
-            throw new BizException(
-              ERR.PRODUCT.UNIT_VERSION_CONFLICT,
-              '该单位已被他人修改，请刷新后重试',
-              { currentVersion: before.version, expectedVersion: dto.version },
-            );
+            // 与 update 同形状：带上当前版本，前端才能「只换令牌、内容不动再点一次」
+            throwVersionConflict({
+              domain: 'unit',
+              code: ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+              message: '该单位已被他人修改，请刷新后重试',
+              currentVersion: before.version,
+              expectedVersion: dto.version,
+            });
           }
 
           // 规则 D2：被商品引用不可删（应用层显式拦截给出可读文案）；快路径 findFirst 命中即停，不再回表数个数
@@ -245,16 +241,8 @@ export class MasterDataUnitService {
             { tx },
           );
           // 回填与删除同 commit：否则「删了、回填没写、租约到期重跑」会先报 NOT_FOUND 再被用户当成没删掉
-          await completeIdempotency(tx, { success: true });
+          await finishWrite(tx, { success: true });
           return { count: deleted.count };
-        }, businessTxOptions()),
-      {
-        // 并发兜底：删除瞬间有商品挂上该单位（FK Restrict），此处拿不到引用数，文案与批量删除的 fk 兜底同一句式
-        fk: {
-          code: ERR.PRODUCT.IN_USE,
-          message: '删除瞬间有商品挂上了该单位，本次未删除，请刷新后重试',
-        },
-        context: 'unitDelete',
       },
     );
     if (result.count === 0) {
@@ -264,12 +252,13 @@ export class MasterDataUnitService {
       });
       // 与品牌一致：并发窗口内已被删也报 NOT_FOUND（非幂等口径，见头注）
       if (!still) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
-      metrics.inc('version_conflict_total', { domain: 'unit' });
-      throw new BizException(
-        ERR.PRODUCT.UNIT_VERSION_CONFLICT,
-        '该单位已被他人修改，请刷新后重试',
-        { currentVersion: still.version, expectedVersion: dto.version },
-      );
+      throwVersionConflict({
+        domain: 'unit',
+        code: ERR.PRODUCT.UNIT_VERSION_CONFLICT,
+        message: '该单位已被他人修改，请刷新后重试',
+        currentVersion: still.version,
+        expectedVersion: dto.version,
+      });
     }
     return { success: true as const };
   }
@@ -283,10 +272,7 @@ export class MasterDataUnitService {
     ip: string,
   ): Promise<UnitBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
-    return guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
+    return withWriteTx(this.prisma, { context: 'unitBatchStatus' }, async (tx) => {
           // RETURNING 取真正变更的 id 再写审计：直接把 dto.ids 记进日志会让事后追责把没动过的行算到这次操作头上
           const rows = await tx.unit.updateManyAndReturn({
             where: { id: { in: ids }, status: { not: dto.status } },
@@ -328,10 +314,8 @@ export class MasterDataUnitService {
             { tx },
           );
           const result: UnitBatchStatusResult = { updated: changedIds.length, skipped };
-          await completeIdempotency(tx, result);
-          return result;
-        }, businessTxOptions()),
-      { context: 'unitBatchStatus' },
+          return finishWrite(tx, result);
+      },
     );
   }
 
@@ -379,10 +363,16 @@ export class MasterDataUnitService {
     if (deletable.length > 0) {
       // 真删了几行以 deleteMany 的 count 为准（Prisma 7 无 deleteManyAndReturn）：锁读在事务内、删除前按 id 升序 FOR NO KEY UPDATE。
       // 单位没有库存行要锁，锁序无环（商品域 inventories→products 的约束不适用），FK 取 FOR KEY SHARE 与 FOR NO KEY UPDATE 不冲突
-      const outcome = await guardDb(
-        () =>
-          this.prisma.$transaction(async (tx) => {
-            await applyStatementBudget(tx);
+      const outcome = await withWriteTx(
+        this.prisma,
+        {
+          fk: {
+            code: ERR.PRODUCT.IN_USE,
+            message: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
+          },
+          context: 'unitBatchDelete',
+        },
+        async (tx) => {
             const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
             const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
               SELECT id, name FROM units WHERE id IN (${idList}) ORDER BY id FOR NO KEY UPDATE
@@ -418,15 +408,8 @@ export class MasterDataUnitService {
               { tx },
             );
             const result: UnitBatchDeleteResult = { deleted: count, skipped: allSkipped };
-            await completeIdempotency(tx, result);
+            await finishWrite(tx, result);
             return result;
-          }, businessTxOptions()),
-        {
-          fk: {
-            code: ERR.PRODUCT.IN_USE,
-            message: '删除瞬间有商品挂上了引用，本次未删除任何单位，请刷新后重试',
-          },
-          context: 'unitBatchDelete',
         },
       );
       deleted = outcome.deleted;
@@ -435,7 +418,7 @@ export class MasterDataUnitService {
       // 全部被跳过：没有状态变更，0 删除同样留痕（列表多选点一次删除必须能查到谁没删成）。
       // 包进事务：审计写不进去就不许报成功（opLog 内部会吞写库失败，0 写入重试成本为零）；回填同 commit
       const result: UnitBatchDeleteResult = { deleted: 0, skipped };
-      await this.prisma.$transaction(async (tx) => {
+      await withWriteTx(this.prisma, { context: 'unitBatchDeleteEmpty' }, async (tx) => {
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -448,8 +431,8 @@ export class MasterDataUnitService {
           },
           { tx },
         );
-        await completeIdempotency(tx, result);
-      }, businessTxOptions());
+        await finishWrite(tx, result);
+      });
     }
 
     return { deleted, skipped: finalSkipped };

@@ -27,9 +27,10 @@ import {
   categorySubtreeDepthOf,
   maxSiblingSortOrder,
 } from '../../../common/utils/category-descendants.js';
-import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
-import { completeIdempotency } from '../../../common/idempotency/idempotency.complete.js';
-import { metrics } from '../../../common/metrics/metrics.js';
+import { businessTxOptions } from '../../../common/db/statement-budget.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { finishWrite } from '../../../common/crud/complete.js';
+import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 
 // 结构写（父子关系）咨询锁键：单库固定值、仅本域使用；新增锁键前先全仓 grep——撞值不报错，只会让两个无关域莫名互相排队。
 const CATEGORY_STRUCTURE_LOCK = 83001n;
@@ -127,8 +128,7 @@ export class MasterDataCategoryService {
             { tx },
           );
           const node = this.toNode(created);
-          await completeIdempotency(tx, node);
-          return node;
+          return finishWrite(tx, node);
         }),
       {
         unique: CATEGORY_NAME_DUPLICATED,
@@ -163,19 +163,19 @@ export class MasterDataCategoryService {
           const parentChanged = targetParentId !== before.parentId;
           // 一项都没真变（重复确认 / 表单没动）：不写库、不写审计、不自增 version；幂等回填照做，让同键重放拿到同一份结果
           if (!nameChanged && !parentChanged) {
-            const unchanged = this.toNode(before);
-            await completeIdempotency(tx, unchanged);
-            return unchanged;
+            // 一项都没真变（重复确认 / 表单没动）：不写库、不写审计、不自增 version；幂等回填照做，让同键重放拿到同一份结果
+            return finishWrite(tx, this.toNode(before));
           }
           // 乐观锁（与品牌/单位同口径）：结构写本已被咨询锁串行化，这里比的不是「能否安全写」而是「调用方意图是否基于过时快照」。
           // 放在「无变化短路」之后：内容一个字没变时（重复确认）陈旧令牌不该弹冲突；放在业务校验之前：快照都过期了，拿旧数据推的「超 5 级/成环」也没有说服力。
           if (before.version !== dto.version) {
-            metrics.inc('version_conflict_total', { domain: 'category' });
-            throw new BizException(
-              ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
-              '该分类已被他人修改，请刷新后重试',
-              { currentVersion: before.version, expectedVersion: dto.version },
-            );
+            throwVersionConflict({
+              domain: 'category',
+              code: ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
+              message: '该分类已被他人修改，请刷新后重试',
+              currentVersion: before.version,
+              expectedVersion: dto.version,
+            });
           }
           if (parentChanged && targetParentId != null) {
             const target = rows.find((r) => r.id === targetParentId);
@@ -219,23 +219,20 @@ export class MasterDataCategoryService {
               version: { increment: 1 },
             },
           });
-          const row = updated[0];
-          if (!row) {
-            // 空数组二义：行已被删（NOT_FOUND）或 version 已被绕过锁的写入口改掉
-            const exists = await tx.category.findUnique({
-              where: { id },
-              select: { id: true, version: true },
-            });
-            if (!exists) {
-              throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
-            }
-            metrics.inc('version_conflict_total', { domain: 'category' });
-            throw new BizException(
-              ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
-              '该分类已被他人修改，请刷新后重试',
-              { currentVersion: exists.version, expectedVersion: dto.version },
-            );
-          }
+          // 空数组二义：行已被删（NOT_FOUND）或 version 已被绕过锁的写入口改掉；回查与 details 形状统一在 common/crud/cas.ts
+          const row = await requireCasRow(
+            updated,
+            () => tx.category.findUnique({ where: { id }, select: { version: true } }),
+            {
+              domain: 'category',
+              notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
+              conflict: {
+                code: ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
+                message: '该分类已被他人修改，请刷新后重试',
+              },
+              expectedVersion: dto.version,
+            },
+          );
           // 审计只记真变维度：只改名才写 nameFrom/To，只移动才写 parentMoved，换父时服务端自选的末位序号与整组归一量也留证
           await this.opLog.log(
             {
@@ -265,8 +262,7 @@ export class MasterDataCategoryService {
             { tx },
           );
           const node = this.toNode(row);
-          await completeIdempotency(tx, node);
-          return node;
+          return finishWrite(tx, node);
         }),
       {
         unique: CATEGORY_NAME_DUPLICATED,
@@ -385,12 +381,13 @@ export class MasterDataCategoryService {
 
           // 版本先于子级/引用（与品牌/单位删除同序）：两条同时成立先说「你看到的这条已经变了」，此时该刷新看当下状态而不是跑去改一堆商品；version 必填与编辑对齐（「不带版本就当没冲突」等于把防护交给调用方自觉）；这里只比对、不写 CAS WHERE——分类结构写全部序列化在同一把锁内，「比版本 → 删除」之间没有窗口
           if (before.version !== dto.version) {
-            metrics.inc('version_conflict_total', { domain: 'category' });
-            throw new BizException(
-              ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
-              '该分类已被他人修改，请刷新后重试',
-              { currentVersion: before.version, expectedVersion: dto.version },
-            );
+            throwVersionConflict({
+              domain: 'category',
+              code: ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
+              message: '该分类已被他人修改，请刷新后重试',
+              currentVersion: before.version,
+              expectedVersion: dto.version,
+            });
           }
 
           // 规则 D2：有子分类不可删（先清子类），数量进文案——用户要知道是一个还是十个，否则只能自己展开树去数（这个 count 本来就要打，读到的数别白读）
@@ -437,7 +434,7 @@ export class MasterDataCategoryService {
             },
             { tx },
           );
-          await completeIdempotency(tx, { success: true });
+          await finishWrite(tx, { success: true });
           return { success: true as const };
         }),
       {
@@ -460,9 +457,10 @@ export class MasterDataCategoryService {
     // timeout 必须严格大于 lock_timeout(5s)，否则事务先过期会把 55P03 变成 P2028——用户看到的
     // 还是同一句「稍后再试」，而日志和 probe:category-lock 失去可区分性。故取 max(预算, 10s)。
     const budget = businessTxOptions();
-    return this.prisma.$transaction(
+    return withWriteTx(
+      this.prisma,
+      { context: 'categoryStructure' },
       async (tx) => {
-        await applyStatementBudget(tx);
         // 等锁上限 5s：set_config 第三参 true = 只对本事务生效，提交/回滚即失效，不污染连接池复用的连接；没有它抢不到锁要陪跑到事务 timeout（实测 13.2s），期间每条请求占一条池连接（共 10 条）会扩散成其他接口取不到连接。注意本事务内唯一长时间等锁的就是下面这把咨询锁，将来若加等行锁的语句，5s 会连行锁一起打断。
         await tx.$executeRaw`SELECT set_config('lock_timeout', ${CATEGORY_LOCK_WAIT}, true)`;
         // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void 列，$queryRaw 会去反序列化并抛 P2010，而 P2010 被 guardDb 当并发写冲突翻成「数据正被其他操作修改」，于是每次建档/改名都假报冲突
@@ -470,8 +468,10 @@ export class MasterDataCategoryService {
         return fn(tx);
       },
       {
-        maxWait: Math.max(3_000, budget.maxWait),
-        timeout: Math.max(10_000, budget.timeout),
+        txOptions: {
+          maxWait: Math.max(3_000, budget.maxWait),
+          timeout: Math.max(10_000, budget.timeout),
+        },
       },
     );
   }

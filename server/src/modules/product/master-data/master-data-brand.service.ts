@@ -17,7 +17,9 @@ import type {
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../../common/prisma/guard-db.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { finishWrite } from '../../../common/crud/complete.js';
+import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
@@ -30,9 +32,6 @@ import {
   refineNameConflict,
 } from './master-data-name.js';
 import type { ArchiveNameConflictDetails } from './master-data-name.js';
-import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
-import { metrics } from '../../../common/metrics/metrics.js';
-import { completeIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
 // 品牌检索 where：品牌列表与下拉共用 search_token（名称+全拼+首字母，统一小写空格分隔），单位/分类仍只按名搜；OR name 兜底回填未跑或旧行 token 为空的情况，拼音与首字母只有 token 能命中（存量需跑 db:backfill:brand-token）。
 export function brandKeywordWhere(keyword?: string) {
@@ -96,10 +95,10 @@ export class MasterDataBrandService {
 
   async create(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
     // 建档、审计、幂等回填同事务（九段第 6~9 段）：三步之间进程被杀，不会留下「建了但无痕」或「已提交但回填没写、租约到期重跑再建一条」
-    return guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
+    return withWriteTx(
+      this.prisma,
+      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' },
+      async (tx) => {
           const row = await tx.brand.create({
             data: {
               name: dto.name,
@@ -123,10 +122,9 @@ export class MasterDataBrandService {
             { tx },
           );
           const created = this.toDto(row);
-          await completeIdempotency(tx, created);
+          await finishWrite(tx, created);
           return created;
-        }, businessTxOptions()),
-      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' },
+      },
     ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e));
   }
 
@@ -136,10 +134,10 @@ export class MasterDataBrandService {
     // 放进事务既让「是否真的变」判定与写看到同一份数据，也把 before 的用途钉死在「只喂审计」。
     // 乐观锁 CAS：updateManyAndReturn 用复合 where{id,version} 同语句写+返（PG RETURNING），省一次往返且避开「回读窗口记成别人名字」；空数组再回查区分 NOT_FOUND 与版本冲突（坑 74：禁把秒级 updated_at 当令牌）
     // 写、审计、幂等回填同事务：CAS 成功与「记了日志、回填了响应」必须一起提交（九段第 6~9 段）
-    return guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
+    return withWriteTx(
+      this.prisma,
+      { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandUpdate' },
+      async (tx) => {
           const before = await tx.brand.findUnique({
             where: { id: BigInt(dto.id) },
             select: {
@@ -175,9 +173,7 @@ export class MasterDataBrandService {
           const remarkChanged = 'remark' in patch;
           if (!nameChanged && !statusChanged && !remarkChanged) {
             // 没有可写的变化：直接回当前行（version 不前进）。陈旧的令牌 + 确实没改内容 → 返回成功，而不是凭空造一个冲突
-            const unchanged = this.toDto(before);
-            await completeIdempotency(tx, unchanged);
-            return unchanged;
+            return finishWrite(tx, this.toDto(before));
           }
 
           const rows = await tx.brand.updateManyAndReturn({
@@ -185,23 +181,21 @@ export class MasterDataBrandService {
             data: { ...patch, version: { increment: 1 } },
           });
 
-          const row = rows[0];
-          if (!row) {
-            // 空数组二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）
-            const exists = await tx.brand.findUnique({
-              where: { id: BigInt(dto.id) },
-              select: { version: true },
-            });
-            if (!exists) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-            // details 是给程序用的（crud.md §6）：只给一句中文，前端只能让人自己去猜要不要刷新；
-            // 带上 currentVersion 才可能「自动换令牌重试」或显示「已被改成第 N 版」
-            metrics.inc('version_conflict_total', { domain: 'brand' });
-            throw new BizException(
-              ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-              '该品牌已被他人修改，请刷新后重试',
-              { currentVersion: exists.version, expectedVersion: dto.version },
-            );
-          }
+          // 空数组二义：行已被删（NOT_FOUND）或 version 与库内不一致（并发丢失更新）。回查与「计数 + details」的
+          // 形状统一在 common/crud/cas.ts，四个域不再各写一遍（details 是给程序用的，前端才能自动换令牌重试）
+          const row = await requireCasRow(
+            rows,
+            () => tx.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
+            {
+              domain: 'brand',
+              notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
+              conflict: {
+                code: ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+                message: '该品牌已被他人修改，请刷新后重试',
+              },
+              expectedVersion: dto.version,
+            },
+          );
 
           await this.opLog.log(
             {
@@ -228,12 +222,8 @@ export class MasterDataBrandService {
             { tx },
           );
           const updated = this.toDto(row);
-          await completeIdempotency(tx, updated);
+          await finishWrite(tx, updated);
           return updated;
-        }, businessTxOptions()),
-      {
-        unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' },
-        context: 'brandUpdate',
       },
     ).catch((e) => {
       // 没带 name 就不可能撞「同名」：这种错的细化既无意义也不该拿 undefined 去查库，原样上抛
@@ -246,10 +236,17 @@ export class MasterDataBrandService {
   async delete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
     // 版本判定、引用预检、CAS 删除、审计、幂等回填全在一个事务里（与 update 同口径）：事务外预读的 before 一旦拿去判「能不能删」
     // 就是 check-then-act，也会让审计文案记到一个已被改掉的名字；现在 before 只在事务内读、只喂判定与审计
-    const result = await guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
+    const result = await withWriteTx(
+      this.prisma,
+      {
+        // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict），此刻拿不到引用数，文案与批量删除的 fk 兜底同一句式
+        fk: {
+          code: ERR.PRODUCT.IN_USE,
+          message: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
+        },
+        context: 'brandDelete',
+      },
+      async (tx) => {
           const before = await tx.brand.findUnique({
             where: { id: BigInt(dto.id) },
             select: { name: true, status: true, version: true },
@@ -259,13 +256,14 @@ export class MasterDataBrandService {
 
           // 版本先于引用检查（与 unitDelete 同口径）：两条同时成立先说「这条变了」，用户该刷新看当下状态而不是先去改一堆商品
           if (before.version !== dto.version) {
-            metrics.inc('version_conflict_total', { domain: 'brand' });
-            throw new BizException(
-              ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-              '该品牌已被他人修改，请刷新后重试',
-              // 与 update 同形状：带上当前版本，前端才能「只换令牌、内容不动再点一次」
-              { currentVersion: before.version, expectedVersion: dto.version },
-            );
+            // 与 update 同形状：带上当前版本，前端才能「只换令牌、内容不动再点一次」
+            throwVersionConflict({
+              domain: 'brand',
+              code: ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+              message: '该品牌已被他人修改，请刷新后重试',
+              currentVersion: before.version,
+              expectedVersion: dto.version,
+            });
           }
 
           // 规则 D2：被商品引用不可删；快路径 findFirst 命中即停（2026-11-05 起不再回表数个数——管理页已不显示引用数量，
@@ -297,16 +295,8 @@ export class MasterDataBrandService {
             { tx },
           );
           // 回填与删除同 commit：否则「删了、回填没写、租约到期重跑」会先报 NOT_FOUND 再被用户当成没删掉
-          await completeIdempotency(tx, { success: true });
+          await finishWrite(tx, { success: true });
           return { count: deleted.count };
-        }, businessTxOptions()),
-      {
-        // 并发兜底：删除瞬间有商品挂上该品牌（FK Restrict），此刻拿不到引用数，文案与批量删除的 fk 兜底同一句式
-        fk: {
-          code: ERR.PRODUCT.IN_USE,
-          message: '删除瞬间有商品挂上了该品牌，本次未删除，请刷新后重试',
-        },
-        context: 'brandDelete',
       },
     );
     if (result.count === 0) {
@@ -316,12 +306,13 @@ export class MasterDataBrandService {
       });
       // 并发窗口内已被删也报 NOT_FOUND（非幂等口径，与单位/分类/商品一致）：调用方拿到的永远是「品牌不存在」
       if (!still) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-      metrics.inc('version_conflict_total', { domain: 'brand' });
-      throw new BizException(
-        ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-        '该品牌已被他人修改，请刷新后重试',
-        { currentVersion: still.version, expectedVersion: dto.version },
-      );
+      throwVersionConflict({
+        domain: 'brand',
+        code: ERR.PRODUCT.BRAND_VERSION_CONFLICT,
+        message: '该品牌已被他人修改，请刷新后重试',
+        currentVersion: still.version,
+        expectedVersion: dto.version,
+      });
     }
     return { success: true as const };
   }
@@ -335,10 +326,7 @@ export class MasterDataBrandService {
     const ids = dto.ids.map((n) => BigInt(n));
     // 写、审计、幂等回填同事务（与 create/update/delete 同口径）：批量启停是不可逆动作，进程在写与审计之间被杀不能留下「改了但无痕」；
     // 回填进事务后，同键重放直接回放 {updated, skipped}，而不是落到 where status != 目标 命中 0 行、报「更新了 0 个」再补一条 count=0 的审计
-    return guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
+    return withWriteTx(this.prisma, { context: 'brandBatchStatus' }, async (tx) => {
           // RETURNING 取真正变更的 id 再写审计：已是目标状态的行不进 where，直接记 dto.ids 会把没动过的行也算到这次操作头上
           const rows = await tx.brand.updateManyAndReturn({
             where: { id: { in: ids }, status: { not: dto.status } },
@@ -380,10 +368,8 @@ export class MasterDataBrandService {
             { tx },
           );
           const result: BrandBatchStatusResult = { updated: changedIds.length, skipped };
-          await completeIdempotency(tx, result);
-          return result;
-        }, businessTxOptions()),
-      { context: 'brandBatchStatus' },
+          return finishWrite(tx, result);
+      },
     );
   }
 
@@ -432,10 +418,16 @@ export class MasterDataBrandService {
     if (deletable.length > 0) {
       // 真删了几行以 deleteMany 的 count 为准（Prisma 7 无 deleteManyAndReturn）：锁读在事务内、删除前按 id 升序 FOR NO KEY UPDATE。
       // 品牌没有库存行要锁，锁序无环（商品域 inventories→products 的约束不适用），FK 取 FOR KEY SHARE 与 FOR NO KEY UPDATE 不冲突
-      const outcome = await guardDb(
-        () =>
-          this.prisma.$transaction(async (tx) => {
-            await applyStatementBudget(tx);
+      const outcome = await withWriteTx(
+        this.prisma,
+        {
+          fk: {
+            code: ERR.PRODUCT.IN_USE,
+            message: '删除瞬间有商品挂上了引用，本次未删除任何品牌，请刷新后重试',
+          },
+          context: 'brandBatchDelete',
+        },
+        async (tx) => {
             const idList = Prisma.join(deletable.map((id) => Prisma.sql`${id}::bigint`));
             const locked = await tx.$queryRaw<Array<{ id: bigint; name: string }>>`
               SELECT id, name FROM brands WHERE id IN (${idList}) ORDER BY id FOR NO KEY UPDATE
@@ -471,15 +463,8 @@ export class MasterDataBrandService {
               { tx },
             );
             // 批量部分成功的响应体也随事务一起提交：否则重跑会把「已删掉的」报成「不存在或已被删除」，用户看到的跳过原因全是假的
-            await completeIdempotency(tx, { deleted: count, skipped: allSkipped });
+            await finishWrite(tx, { deleted: count, skipped: allSkipped });
             return { count, skipped: allSkipped };
-          }, businessTxOptions()),
-        {
-          fk: {
-            code: ERR.PRODUCT.IN_USE,
-            message: '删除瞬间有商品挂上了引用，本次未删除任何品牌，请刷新后重试',
-          },
-          context: 'brandBatchDelete',
         },
       );
       deleted = outcome.count;
@@ -488,7 +473,7 @@ export class MasterDataBrandService {
       // 全部被跳过：没有业务写，0 删除同样留痕（列表多选点一次删除必须能查到谁没删成）。
       // 仍然包一层事务：审计带 {tx} 时写库失败会抛，于是「报成功」与「有痕」必须同时成立——
       // 否则 opLog 内部 catch 会把失败吞掉，用户看到「已处理」，库里却查不到这次尝试（0 写入重试成本为零，宁可让用户重试）
-      await this.prisma.$transaction(async (tx) => {
+      await withWriteTx(this.prisma, { context: 'brandBatchDeleteEmpty' }, async (tx) => {
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -501,8 +486,8 @@ export class MasterDataBrandService {
           },
           { tx },
         );
-        await completeIdempotency(tx, { deleted: 0, skipped });
-      }, businessTxOptions());
+        await finishWrite(tx, { deleted: 0, skipped });
+      });
     }
 
     return { deleted, skipped: finalSkipped };
@@ -536,10 +521,7 @@ export class MasterDataBrandService {
     try {
       // 建档与审计同事务（与 create 同口径）：ensure 也会真的写库，「建了但无痕」是同一个失败模式。
       // 幂等豁免登记在 crud.md §3：本端点语义是「取到或建出来」，重放命中已有行返回 created:false 是如实回答「这次没有再建」
-      const row = await guardDb(
-        () =>
-          this.prisma.$transaction(async (tx) => {
-            await applyStatementBudget(tx);
+      const row = await withWriteTx(this.prisma, { context: 'brandEnsure' }, async (tx) => {
             const created = await tx.brand.create({
               data: {
                 name: dto.name,
@@ -561,9 +543,7 @@ export class MasterDataBrandService {
               { tx },
             );
             return created;
-          }, businessTxOptions()),
-        { context: 'brandEnsure' },
-      );
+      });
       return { id: Number(row.id), name: row.name, created: true };
     } catch (e) {
       // 并发窗口内另一请求先建：P2002 → 回读已有行（唯一性仍由 DB 唯一索引兜底），回读后同样复检停用，极小竞态下也不能把停用品牌挂到新商品上

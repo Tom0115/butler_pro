@@ -13,42 +13,59 @@ const ROOT = join(import.meta.dirname, '..');
 const TX = [/\$transaction\(async \(tx\)/, '写操作必须包在 $transaction 里'];
 const TX_OPTS = [/businessTxOptions\(\)/, '事务必须传 businessTxOptions()（等待/超时上界）'];
 const BUDGET = [/applyStatementBudget\(tx\)/, '事务开头必须 applyStatementBudget(tx)'];
+// 2026-11-06 起，四域写方法统一走 common/crud 的 withWriteTx：它内部就是 $transaction + businessTxOptions()
+// + applyStatementBudget(tx) + guardDb。方法体里看不到那三行是对的（封装在核心里），所以这里改判「有没有走内核」，
+// 而内核本身由下面的 KERNEL 条目单独钉住——否则把三行删了没人发现。
+const WRITE_TX = [
+  /withWriteTx\(/,
+  '写操作必须包在 withWriteTx 里（事务 + businessTxOptions + applyStatementBudget + guardDb）',
+];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
-const COMPLETE_TX = [/completeIdempotency\(tx,/, '幂等回填必须在事务内（completeIdempotency(tx, …)）'];
+const COMPLETE_TX = [
+  /(?:finishWrite|completeIdempotency)\(tx,/,
+  '幂等回填必须在事务内（finishWrite(tx, …) / completeIdempotency(tx, …)）',
+];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
 const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
 
 const REGISTRY = [
   {
+    // 内核自检：withWriteTx 一旦丢掉这三件中的任何一件，所有走内核的写方法都失去保护。
+    // 这里按文件级规则钉住（kernel 是函数不是 class 方法，methodBody 切不出来）
+    file: 'server/src/common/crud/write-tx.ts',
+    fileRules: [
+      TX,
+      TX_OPTS,
+      BUDGET,
+      [/guardDb\(/, 'withWriteTx 必须用 guardDb 包整段（错误翻译的单一出口）'],
+    ],
+    methods: {},
+  },
+  {
     file: 'server/src/modules/product/master-data/master-data-brand.service.ts',
     methods: {
-      create: [TX, TX_OPTS, BUDGET, AUDIT_TX, COMPLETE_TX],
+      create: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
       update: [
-        TX,
-        TX_OPTS,
-        BUDGET,
+        WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
         AUDIT_TX,
         COMPLETE_TX,
       ],
       delete: [
         [/version: dto\.version/, '删除必须 CAS（where 带 version）'],
-        TX,
-        TX_OPTS,
-        BUDGET,
+        WRITE_TX,
         AUDIT_TX,
-        [/completeIdempotency\((?:tx|this\.prisma),/, '幂等回填必须发生（事务内或全跳过分支）'],
+        [/throwVersionConflict\(|completeIdempotency\(/, '删除必须先判版本冲突（throwVersionConflict）'],
+        COMPLETE_TX,
       ],
-      batchStatus: [TX, TX_OPTS, BUDGET, AUDIT_TX, COMPLETE_TX],
+      batchStatus: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
       // ensure 的语义是「取到或建出来」，重放命中已有行返回 created:false 是如实回答，故不登记 COMPLETE_TX（豁免见 crud.md §3）
-      ensure: [TX, TX_OPTS, BUDGET, AUDIT_TX],
+      ensure: [WRITE_TX, AUDIT_TX],
       batchDelete: [
         [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],
-        TX,
-        TX_OPTS,
-        BUDGET,
+        WRITE_TX,
         AUDIT_TX,
-        [/completeIdempotency\((?:tx|this\.prisma),/, '部分成功结果必须随事务回填'],
+        [/(?:finishWrite|completeIdempotency)\(tx,/, '部分成功结果必须随事务回填'],
       ],
     },
   },
@@ -56,31 +73,26 @@ const REGISTRY = [
     file: 'server/src/modules/product/master-data/master-data-unit.service.ts',
     // 单位没有 ensure（商品表单里是纯下拉），也没有 remark/searchToken：模板同构但字段面更小
     methods: {
-      create: [TX, TX_OPTS, BUDGET, AUDIT_TX, COMPLETE_TX],
+      create: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
       update: [
-        TX,
-        TX_OPTS,
-        BUDGET,
+        WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
         AUDIT_TX,
         COMPLETE_TX,
       ],
       delete: [
         [/version: dto\.version/, '删除必须 CAS（where 带 version）'],
-        TX,
-        TX_OPTS,
-        BUDGET,
+        WRITE_TX,
         AUDIT_TX,
-        [/completeIdempotency\((?:tx|this\.prisma),/, '幂等回填必须发生（事务内或全跳过分支）'],
+        [/throwVersionConflict\(|completeIdempotency\(/, '删除必须先判版本冲突（throwVersionConflict）'],
+        COMPLETE_TX,
       ],
-      batchStatus: [TX, TX_OPTS, BUDGET, AUDIT_TX, COMPLETE_TX],
+      batchStatus: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
       batchDelete: [
         [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],
-        TX,
-        TX_OPTS,
-        BUDGET,
+        WRITE_TX,
         AUDIT_TX,
-        [/completeIdempotency\((?:tx|this\.prisma),/, '部分成功结果必须随事务回填'],
+        [/(?:finishWrite|completeIdempotency)\(tx,/, '部分成功结果必须随事务回填'],
       ],
     },
   },
@@ -90,7 +102,8 @@ const REGISTRY = [
     // 没有批量端点、也没有 ensure（树是全量快照，不需要按 id 单取详情）。
     fileRules: [
       TX_OPTS,
-      BUDGET,
+      // 事务 + 预算下推 + guardDb 收在 withWriteTx 里（withStructureLock 调它）
+      WRITE_TX,
       [/pg_advisory_xact_lock/, '结构写必须在事务内拿咨询锁（防并发成环/超深）'],
       [/set_config\('lock_timeout'/, '等锁必须设 lock_timeout（否则抢锁陪着跑到事务超时、占满连接池）'],
     ],
@@ -107,7 +120,7 @@ const REGISTRY = [
         // 结构写全在咨询锁内串行化，「比版本 → 删除」之间没有窗口，因此锁内比对比 CAS WHERE 更直接
         [/before\.version !== dto\.version/, '删除必须比对 version（锁内比对即可，结构写已串行化）'],
         AUDIT_TX,
-        [/completeIdempotency\((?:tx|this\.prisma),/, '幂等回填必须发生（事务内或全跳过分支）'],
+        [/(?:finishWrite|completeIdempotency)\(tx,/, '幂等回填必须发生（事务内或全跳过分支）'],
       ],
       // 排序天然幂等（整组重排到同一顺序结果相同），豁免幂等键；但审计必须与写同事务
       sort: [STRUCT, AUDIT_TX],

@@ -11,7 +11,7 @@
 | 2 | 路由 | 全 `POST /api/<模块>/<动作>`；`@Body()` 配 `ZodValidationPipe`；操作者用 `@CurrentUser()`，IP 取 `req.ip` | controller | 绕过校验；审计缺人缺 IP |
 | 3 | 守卫 | 鉴权 → `@Idempotent()` 原子占位 → 预算检查（`remainingMs <= 0` 不启动业务） | `common/idempotency` | 超时重试双写；键被钉死 24h |
 | 4 | 预读 | 事务外只做快路径：取 before 快照，version 过期**优先于**引用判定；引用预检 `findFirst` 命中即停；before 只喂审计与快路径，**算增量一律锁内重读**（§12） | service | 审计无 before；用户先去改一堆商品 |
-| 5 | 事务 | `$transaction(fn, businessTxOptions())`，首行 `applyStatementBudget(tx)`，`guardDb` 包**整段**事务 | `common/db/statement-budget.ts` | 5s 假超时；事务级错误落 500 |
+| 5 | 事务 | 一律走 `withWriteTx(prisma, guardMap, fn)`——内部就是 `$transaction(fn, businessTxOptions())` + 首行 `applyStatementBudget(tx)` + `guardDb` 包**整段**；分类把 `lock_timeout` 计入 `txOptions` | `common/crud/write-tx.ts` | 5s 假超时；事务级错误落 500 |
 | 6 | 写 | CAS 单语句：`updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })`；空数组回查区分 NOT_FOUND / VERSION_CONFLICT；唯一性交 DB 索引 | `common/prisma/guard-db.ts` | 丢更新；check-then-act 并发双插 |
 | 7 | 副作用 | 库存只走 `changeStock`/`initStock`/`changeStockBatch`；价格史、流水、计数器与主写同事务；批量语句数与行数无关 | `inventory.service.ts` | 账实不符；5000 行撞事务超时 |
 | 8 | 审计 | `opLog.log(entry, { tx })` **同事务且不吞错**；before/after 同源；批量 detail 固定四数 | `operation-log.service.ts` | 删了改了查不到是谁干的 |
@@ -48,7 +48,8 @@
 
 ## 5. 事务与审计
 
-- 事务形状只有一种：`$transaction(async tx => { applyStatementBudget(tx); ... }, businessTxOptions())`；裸 `$transaction(fn)` 等于把 5s 硬编码回去（坑 169）。
+- 事务形状只有一种：写方法一律 `withWriteTx(prisma, map, async tx => …)`（`common/crud/write-tx.ts` 把事务 + `businessTxOptions()` + `applyStatementBudget(tx)` + `guardDb` 四件合一）；直接手写 `$transaction(fn)` 等于把 5s 硬编码回去（坑 169）。判据：方法体里出现 `$transaction(async (tx)` 反而不是模板。
+- 回填统一 `finishWrite(tx, value)`（`common/crud/complete.ts`）：回填与 return 是同一条，不会「回填了 A 却返回 B」；CAS 空数组的回查、`version_conflict_total` 计数与 `details{currentVersion,expectedVersion}` 统一走 `requireCasRow` / `throwVersionConflict`（`common/crud/cas.ts`），四个域不再各写一遍。
 - 事务内不调持 `this.prisma` 的 service 方法（另开池连接，持锁等连接 → P2024）；被调用方一律收 `tx` 参数。
 - 审计同事务、不吞错：日志写不进去就整笔回滚；异常明细进 ctx 不进 msg，bigint 先 `String()`（坑 154）。
 - 批量写先算「N 取契约上限时事务跑多久」；锁全量一条 SQL + `UPDATE ... FROM (VALUES)` + `INSERT ... VALUES`，语句数与行数无关（坑 125）。
