@@ -27,7 +27,9 @@ import {
   categorySubtreeDepthOf,
   maxSiblingSortOrder,
 } from '../../../common/utils/category-descendants.js';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
+import { completeIdempotency } from '../../../common/idempotency/idempotency.complete.js';
+import { metrics } from '../../../common/metrics/metrics.js';
 
 // 结构写（父子关系）咨询锁键：单库固定值、仅本域使用；新增锁键前先全仓 grep——撞值不报错，只会让两个无关域莫名互相排队。
 const CATEGORY_STRUCTURE_LOCK = 83001n;
@@ -74,7 +76,7 @@ export class MasterDataCategoryService {
 
   async create(dto: CategorySaveDto, operator: JwtUserPayload, ip: string) {
     const parentId = dto.parentId != null ? BigInt(dto.parentId) : null;
-    const { row, parentName, renumbered } = await guardDb(
+    const node = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
           const rows = await this.loadRows(tx);
@@ -104,7 +106,29 @@ export class MasterDataCategoryService {
           const created = await tx.category.create({
             data: { name: dto.name, parentId, sortOrder },
           });
-          return { row: created, parentName: parent?.name ?? null, renumbered };
+          // 审计与建档同事务（{tx}）：两步之间被杀不会留「建了但无痕」；也与幂等回填同生共死
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.PRODUCT,
+              action: LOG_ACTIONS.CATEGORY_CREATE,
+              targetId: created.id,
+              targetDesc: `分类 ${created.name}${parentId != null ? `（上级：${parent?.name ?? ''}）` : '（一级）'}`,
+              // 上级记 id 不记名字（改名/删除后就失效，id 才是可复盘的身份）；renumbered 非 0 表示顺带把同级序号整组归一了几行；sortOrder 也记——复盘「这条为什么排在那儿」缺的就是这一格。
+              detail: {
+                parentId: parentId != null ? Number(parentId) : null,
+                parentName: parent?.name ?? null,
+                sortOrder: created.sortOrder,
+                ...(renumbered > 0 ? { renumbered } : {}),
+              },
+              ip,
+            },
+            { tx },
+          );
+          const node = this.toNode(created);
+          await completeIdempotency(tx, node);
+          return node;
         }),
       {
         unique: CATEGORY_NAME_DUPLICATED,
@@ -113,30 +137,15 @@ export class MasterDataCategoryService {
         context: 'categoryCreate',
       },
     );
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.CATEGORY_CREATE,
-      targetId: row.id,
-      targetDesc: `分类 ${row.name}${parentId != null ? `（上级：${parentName}）` : '（一级）'}`,
-      // 上级记 id 不记名字（改名/删除后就失效，id 才是可复盘的身份）；renumbered 非 0 表示顺带把同级序号整组归一了几行；sortOrder 也记——复盘「这条为什么排在那儿」缺的就是这一格。
-      detail: {
-        parentId: parentId != null ? Number(parentId) : null,
-        parentName,
-        sortOrder: row.sortOrder,
-        ...(renumbered > 0 ? { renumbered } : {}),
-      },
-      ip,
-    });
-    return this.toNode(row);
+    return node;
   }
 
-  // 只收 dto：id 来自 CategoryUpdateSchema；此前参数类型写成不含 id 的 CategorySaveDto，多出来的 id 被结构化类型吃掉且编译器不报。
+  // 编辑：差量提交（只带真正要改的字段）——name 可缺省；parentId 三态（undefined=不改 / null=移到一级 / 数字=换父）；id 来自 CategoryUpdateSchema。
   async update(dto: CategoryUpdateDto, operator: JwtUserPayload, ip: string) {
     const id = BigInt(dto.id);
-    const targetParentId = dto.parentId != null ? BigInt(dto.parentId) : null;
-    const { row, before, parentChanged, sortOrderTo, renumbered, changed } = await guardDb(
+    const nameProvided = dto.name !== undefined;
+    const parentProvided = dto.parentId !== undefined;
+    const node = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
           const rows = await this.loadRows(tx);
@@ -144,24 +153,29 @@ export class MasterDataCategoryService {
           if (!before) {
             throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
           }
-          // 乐观锁（与品牌/单位同口径）：结构写本已被咨询锁串行化，这里比的不是「能否安全写」而是「调用方意图是否基于过时快照」——B 的旧弹窗只改上级却会把 name 一起写回。放在业务校验之前：快照都过期了，拿旧数据推的「超 5 级/成环」也没有说服力。
+          // parentId 三态：省略 = 不改（不是移到一级）；null = 明确移到一级；数字 = 换父
+          const targetParentId = parentProvided
+            ? dto.parentId != null
+              ? BigInt(dto.parentId)
+              : null
+            : before.parentId;
+          const nameChanged = nameProvided && before.name !== dto.name;
+          const parentChanged = targetParentId !== before.parentId;
+          // 一项都没真变（重复确认 / 表单没动）：不写库、不写审计、不自增 version；幂等回填照做，让同键重放拿到同一份结果
+          if (!nameChanged && !parentChanged) {
+            const unchanged = this.toNode(before);
+            await completeIdempotency(tx, unchanged);
+            return unchanged;
+          }
+          // 乐观锁（与品牌/单位同口径）：结构写本已被咨询锁串行化，这里比的不是「能否安全写」而是「调用方意图是否基于过时快照」。
+          // 放在「无变化短路」之后：内容一个字没变时（重复确认）陈旧令牌不该弹冲突；放在业务校验之前：快照都过期了，拿旧数据推的「超 5 级/成环」也没有说服力。
           if (before.version !== dto.version) {
+            metrics.inc('version_conflict_total', { domain: 'category' });
             throw new BizException(
               ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
               '该分类已被他人修改，请刷新后重试',
+              { currentVersion: before.version, expectedVersion: dto.version },
             );
-          }
-          const parentChanged = before.parentId !== targetParentId;
-          // 无变化不写库、不写审计、不自增 version：同一弹窗重复确认很常见，落 UPDATE + 一条「名→名」日志只会污染审计并让别人弹窗失效；判据只有 name 与 parentId（位置只可能因换父落末位而变，那是 parentChanged 分支的事）。
-          if (!parentChanged && before.name === dto.name) {
-            return {
-              row: before,
-              before,
-              parentChanged,
-              sortOrderTo: null,
-              renumbered: 0,
-              changed: false as const,
-            };
           }
           if (parentChanged && targetParentId != null) {
             const target = rows.find((r) => r.id === targetParentId);
@@ -185,7 +199,9 @@ export class MasterDataCategoryService {
               );
             }
           }
-          this.assertSiblingNameAvailable(rows, dto.name, targetParentId, id);
+          if (nameChanged) {
+            this.assertSiblingNameAvailable(rows, dto.name as string, targetParentId, id);
+          }
           // 换父级必须落到新同级末位并走同一个 nextSiblingSortOrder（沿用旧 sortOrder 会与新同级撞号、表现为拖过去却落在中间；只归一新建而换父直接 max+1，换父就成了唯一能写出契约外序号的路径，检测环境逐响应 parse 会当场报漂移）；值在锁内现读现算不依赖调用方快照，不换父级就不写该列
           let sortOrder: number | undefined;
           let renumbered = 0;
@@ -196,7 +212,8 @@ export class MasterDataCategoryService {
           const updated = await tx.category.updateManyAndReturn({
             where: { id, version: dto.version },
             data: {
-              name: dto.name,
+              // 只写真正变化的列：没改的列不进 data，才不会把旧值覆盖到别人刚改的字段上
+              ...(nameChanged ? { name: dto.name as string } : {}),
               ...(sortOrder != null ? { sortOrder } : {}),
               ...(parentChanged ? { parentId: targetParentId } : {}),
               version: { increment: 1 },
@@ -205,23 +222,51 @@ export class MasterDataCategoryService {
           const row = updated[0];
           if (!row) {
             // 空数组二义：行已被删（NOT_FOUND）或 version 已被绕过锁的写入口改掉
-            const exists = await tx.category.findUnique({ where: { id }, select: { id: true } });
+            const exists = await tx.category.findUnique({
+              where: { id },
+              select: { id: true, version: true },
+            });
             if (!exists) {
               throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
             }
+            metrics.inc('version_conflict_total', { domain: 'category' });
             throw new BizException(
               ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
               '该分类已被他人修改，请刷新后重试',
+              { currentVersion: exists.version, expectedVersion: dto.version },
             );
           }
-          return {
-            row,
-            before,
-            parentChanged,
-            sortOrderTo: sortOrder ?? null,
-            renumbered,
-            changed: true as const,
-          };
+          // 审计只记真变维度：只改名才写 nameFrom/To，只移动才写 parentMoved，换父时服务端自选的末位序号与整组归一量也留证
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.PRODUCT,
+              action: LOG_ACTIONS.CATEGORY_UPDATE,
+              targetId: row.id,
+              targetDesc: `分类 ${row.name}`,
+              detail: {
+                ...(nameChanged ? { nameFrom: before.name, nameTo: row.name } : {}),
+                ...(parentChanged
+                  ? {
+                      parentMoved: true,
+                      parentIdFrom: before.parentId != null ? Number(before.parentId) : null,
+                      parentIdTo: targetParentId != null ? Number(targetParentId) : null,
+                    }
+                  : {}),
+                // 换父时服务端自选的同级末位序号也要留证：否则复盘只能看到父子关系变了、看不出落在第几位
+                ...(sortOrder != null && sortOrder !== before.sortOrder
+                  ? { sortOrderFrom: before.sortOrder, sortOrderTo: sortOrder }
+                  : {}),
+                ...(renumbered > 0 ? { renumbered } : {}),
+              },
+              ip,
+            },
+            { tx },
+          );
+          const node = this.toNode(row);
+          await completeIdempotency(tx, node);
+          return node;
         }),
       {
         unique: CATEGORY_NAME_DUPLICATED,
@@ -231,37 +276,7 @@ export class MasterDataCategoryService {
         context: 'categoryUpdate',
       },
     );
-    // 无变化（重复确认）不落库也不写审计：上面已短路，这里守住"日志只记真改动"
-    if (!changed) return this.toNode(row);
-
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.CATEGORY_UPDATE,
-      targetId: row.id,
-      targetDesc: `分类 ${row.name}`,
-      // 审计要能复盘「变的是哪个维度」：换父/排序各记 from/to，名字用 nameFrom/nameTo（旧 before/after 与 parentIdFrom/To 不成体系，读日志还得猜 before 指什么）
-      detail: {
-        nameFrom: before.name,
-        nameTo: row.name,
-        ...(parentChanged
-          ? {
-              parentMoved: true,
-              parentIdFrom: before.parentId != null ? Number(before.parentId) : null,
-              parentIdTo: targetParentId != null ? Number(targetParentId) : null,
-            }
-          : {}),
-        // 换父时服务端自选的同级末位序号也要留证（P3-2）：否则复盘只能看到父子关系变了、看不出落在第几位，而「落在中间」正是排序类问题的典型症状
-        ...(sortOrderTo != null && sortOrderTo !== before.sortOrder
-          ? { sortOrderFrom: before.sortOrder, sortOrderTo }
-          : {}),
-        // 换父会把目标同级整组归一若干行，非 0 时记 renumbered，让「为什么这些兄弟的序号一起变了」能从这条日志答上来
-        ...(renumbered > 0 ? { renumbered } : {}),
-      },
-      ip,
-    });
-    return this.toNode(row);
+    return node;
   }
 
   // 同级拖拽排序：ids 为该父级下排序后的全量同级 id，按顺序重写 sortOrder
@@ -270,7 +285,7 @@ export class MasterDataCategoryService {
     const expectedParent = dto.parentId == null ? null : BigInt(dto.parentId);
     const sameParent = (p: bigint | null) => (p == null ? expectedParent === null : p === expectedParent);
     // 校验与写入同一事务，且与新建/改名/删除共用同一把结构锁：此前只有事务没有锁，新建在锁内算同级 max+1、排序在锁外重写位次，两边基于不同账面各自算 → 同级重号（拖过去落在中间），并发新建还会让齐全性校验莫名失败；分类是低频字典，排序多等几十毫秒换「拖一次就一定生效」
-    const { parentName, items } = await guardDb(
+    const result = await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
           // name 一起读：审计要回存"这 N 项各是谁"——行删掉之后只凭 id 还原不出名字（坑 134）
@@ -311,10 +326,28 @@ export class MasterDataCategoryService {
               '分类结构已变化，请刷新后重试',
             );
           }
-          return {
-            parentName: parent?.name ?? null,
-            items: ids.map((id) => ({ id: Number(id), name: nameById.get(id) ?? '' })),
-          };
+          const items = ids.map((id) => ({ id: Number(id), name: nameById.get(id) ?? '' }));
+          // 排序与审计同事务：排序本身是整组重写、天然幂等（豁免幂等键），但「重排了却没记谁排的」同样不可接受
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.PRODUCT,
+              action: LOG_ACTIONS.CATEGORY_SORT,
+              // 一级排序没有目标父级，记为 null（原用 0n 顶替，与真实 id 域混在一起）
+              targetId: expectedParent,
+              // 二级排序必须能看出"排的是哪一组"：只有"N 项"的话，读日志得先反查 parentId 才知道
+              targetDesc:
+                parent?.name == null
+                  ? `一级分类排序（${ids.length} 项）`
+                  : `分类排序（${parent.name}，${ids.length} 项）`,
+              // items 保顺序、保名字：行删掉后只凭 id 无法复盘操作对象（坑 134）；不再另存 ids——顺序已由 items 表达
+              detail: { parentId: dto.parentId, parentName: parent?.name ?? null, items },
+              ip,
+            },
+            { tx },
+          );
+          return { success: true as const };
         }),
       {
         // 事务内撞 P2025（分类被并发删除）→ 整体回滚，在此统一翻译成"刷新后重试"
@@ -325,23 +358,7 @@ export class MasterDataCategoryService {
         context: 'categorySort',
       },
     );
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.CATEGORY_SORT,
-      // 一级排序没有目标父级，记为 null（原用 0n 顶替，与真实 id 域混在一起）
-      targetId: expectedParent,
-      // 二级排序必须能看出"排的是哪一组"：只有"N 项"的话，读日志得先反查 parentId 才知道
-      targetDesc:
-        parentName == null
-          ? `一级分类排序（${ids.length} 项）`
-          : `分类排序（${parentName}，${ids.length} 项）`,
-      // items 保顺序、保名字：行删掉后只凭 id 无法复盘操作对象（坑 134）；不再另存 ids——顺序已由 items 表达，1000 项两份数组约 20KB/条，而 operation_logs 只增不改，重复存等于永久付两倍存储
-      detail: { parentId: dto.parentId, parentName, items },
-      ip,
-    });
-    return { success: true as const };
+    return result;
   }
 
   // 删除 ① 进结构锁：原先三次检查全在锁外、删除单独一句，并发建子分类时删父级撞 FK 会被翻成「有商品挂上了该分类」而与真实原因（子分类）错位；进锁后建/移/删全部排队，子分类判定确定，FK 只剩「商品并发引用」一种来源，下面那句文案才成立。② version 令牌必填：用户删的是他正在看的那一行，期间被改名/移动应拒掉让他刷新；做成可选时「不带版本」就是关掉防护，而唯一调用方（UI 删除按钮）本来就带。③ 审计与删除同事务：operation_logs 走 {tx}，进程在两步之间被杀不会留下「删了但无痕」
@@ -368,9 +385,11 @@ export class MasterDataCategoryService {
 
           // 版本先于子级/引用（与品牌/单位删除同序）：两条同时成立先说「你看到的这条已经变了」，此时该刷新看当下状态而不是跑去改一堆商品；version 必填与编辑对齐（「不带版本就当没冲突」等于把防护交给调用方自觉）；这里只比对、不写 CAS WHERE——分类结构写全部序列化在同一把锁内，「比版本 → 删除」之间没有窗口
           if (before.version !== dto.version) {
+            metrics.inc('version_conflict_total', { domain: 'category' });
             throw new BizException(
               ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
               '该分类已被他人修改，请刷新后重试',
+              { currentVersion: before.version, expectedVersion: dto.version },
             );
           }
 
@@ -418,6 +437,7 @@ export class MasterDataCategoryService {
             },
             { tx },
           );
+          await completeIdempotency(tx, { success: true });
           return { success: true as const };
         }),
       {
@@ -436,6 +456,10 @@ export class MasterDataCategoryService {
   private async withStructureLock<T>(
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
+    // 事务参数统一从业务预算取（与品牌/单位同源），但这里有个顺序约束：结构写要等咨询锁，
+    // timeout 必须严格大于 lock_timeout(5s)，否则事务先过期会把 55P03 变成 P2028——用户看到的
+    // 还是同一句「稍后再试」，而日志和 probe:category-lock 失去可区分性。故取 max(预算, 10s)。
+    const budget = businessTxOptions();
     return this.prisma.$transaction(
       async (tx) => {
         await applyStatementBudget(tx);
@@ -445,7 +469,10 @@ export class MasterDataCategoryService {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
         return fn(tx);
       },
-      { timeout: 10_000, maxWait: 3_000 },
+      {
+        maxWait: Math.max(3_000, budget.maxWait),
+        timeout: Math.max(10_000, budget.timeout),
+      },
     );
   }
 

@@ -222,6 +222,7 @@ export class MasterDataController {
   }
 
   @Post('category/create')
+  @Idempotent()
   categoryCreate(
     @Body(new ZodValidationPipe(CategorySaveSchema)) dto: CategorySaveDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -231,6 +232,7 @@ export class MasterDataController {
   }
 
   @Post('category/update')
+  @Idempotent()
   categoryUpdate(
     @Body(new ZodValidationPipe(CategoryUpdateSchema)) dto: CategoryUpdateDto,
     @CurrentUser() operator: JwtUserPayload,

@@ -45,7 +45,6 @@ const SPLITTABLE = {
   UnitCreateSchema,
   BrandSaveSchema,
   CategorySaveSchema,
-  CategoryUpdateSchema,
   CustomerSaveSchema,
   CustomerUpdateSchema,
   SaleHoldSaveSchema,
@@ -58,6 +57,7 @@ const SEALED = {
   ProductUpdateSchema,
   BrandUpdateSchema,
   UnitUpdateSchema,
+  CategoryUpdateSchema,
 } as const;
 
 const pickOf = (s: z.ZodType) => (s as unknown as { pick: (k: Record<string, true>) => unknown }).pick({});

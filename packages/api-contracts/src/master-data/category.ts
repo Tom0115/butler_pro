@@ -61,11 +61,23 @@ export const CategorySaveSchema = z.object({
 
 export type CategorySaveDto = z.infer<typeof CategorySaveSchema>;
 
-// 编辑入参：新建 schema 去 sortOrder、加 id 与 version（CategorySaveSchema 无 refine，.omit() 合法）；去 sortOrder 是因为位置是组内相对顺序而非单行属性，用行级令牌守它必然误报，且只要编辑还能写 sortOrder、拖拽后就不能停掉 version 自增（旧弹窗能把整组顺序打回旧值）——两条成对，缺一失效；带 sortOrder 的旧调用方会被 zod 静默 strip（不报错）而服务端本来也不读；version 必填（与品牌/单位 BrandUpdateSchema 同口径），调用方须回传树里拿到的当前版本、结构锁内比对不一致即拒（PRODUCT_CATEGORY_VERSION_CONFLICT），不做 optional——「不带版本就当没冲突」等于把防护交给调用方自觉
-export const CategoryUpdateSchema = CategorySaveSchema.omit({ sortOrder: true }).extend({
-  id: idField(),
-  version: versionField(),
-});
+// 编辑入参（2026-11-06 起改差量，与品牌/单位同口径）：只提交**真正要改的字段**，无关字段一律不发。
+// - name 改 optional：只挪上级时不该被迫回传 name——否则「冲突 → 重取版本 → 重发」会把别人改过的名字盖回去（全量回写 = 合法覆盖）。
+// - parentId 用「可空 + 可缺省」三态（与 nullableTextField().optional() 同一套约定）：undefined = 不改，null = 移到一级，数字 = 换父。
+//   服务层必须显式区分 undefined 与 null（`dto.parentId !== undefined ? 转换 : before.parentId`），`?? null` 会让省略被当成「移到一级」。
+// - 不收 sortOrder：位置是组内相对顺序、只由排序端点整组重写；行级令牌守它必然误报，且只要编辑还能写 sortOrder，拖拽后就不能停 version 自增（旧弹窗能把整组顺序打回旧值）——两条成对，缺一失效。
+// - 不再复用 CategorySaveSchema：它的 parentId 是「可空但必填」，在上面放宽成 optional 会污染新建语义（省略=移级）；另建一份终端 schema，跨字段校验落在这里。
+export const CategoryUpdateSchema = z
+  .object({
+    name: requiredTextField('分类名称', 50).optional(),
+    parentId: nullableIdField().optional(),
+    id: idField(),
+    version: versionField(),
+  })
+  .refine((v) => v.name !== undefined || v.parentId !== undefined, {
+    message: '至少要提交一个要改动的字段',
+    path: ['name'],
+  });
 
 export type CategoryUpdateDto = z.infer<typeof CategoryUpdateSchema>;
 

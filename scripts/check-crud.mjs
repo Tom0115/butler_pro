@@ -15,6 +15,8 @@ const TX_OPTS = [/businessTxOptions\(\)/, '事务必须传 businessTxOptions()�
 const BUDGET = [/applyStatementBudget\(tx\)/, '事务开头必须 applyStatementBudget(tx)'];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
 const COMPLETE_TX = [/completeIdempotency\(tx,/, '幂等回填必须在事务内（completeIdempotency(tx, …)）'];
+// 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
+const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
 
 const REGISTRY = [
   {
@@ -82,6 +84,35 @@ const REGISTRY = [
       ],
     },
   },
+  {
+    file: 'server/src/modules/product/master-data/master-data-category.service.ts',
+    // 分类是结构树：事务参数与咨询锁统一收在 withStructureLock 里，方法体里只有 STRUCT；
+    // 没有批量端点、也没有 ensure（树是全量快照，不需要按 id 单取详情）。
+    fileRules: [
+      TX_OPTS,
+      BUDGET,
+      [/pg_advisory_xact_lock/, '结构写必须在事务内拿咨询锁（防并发成环/超深）'],
+      [/set_config\('lock_timeout'/, '等锁必须设 lock_timeout（否则抢锁陪着跑到事务超时、占满连接池）'],
+    ],
+    methods: {
+      create: [STRUCT, AUDIT_TX, COMPLETE_TX],
+      update: [
+        STRUCT,
+        [/where: \{ id, version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+        AUDIT_TX,
+        COMPLETE_TX,
+      ],
+      delete: [
+        STRUCT,
+        // 结构写全在咨询锁内串行化，「比版本 → 删除」之间没有窗口，因此锁内比对比 CAS WHERE 更直接
+        [/before\.version !== dto\.version/, '删除必须比对 version（锁内比对即可，结构写已串行化）'],
+        AUDIT_TX,
+        [/completeIdempotency\((?:tx|this\.prisma),/, '幂等回填必须发生（事务内或全跳过分支）'],
+      ],
+      // 排序天然幂等（整组重排到同一顺序结果相同），豁免幂等键；但审计必须与写同事务
+      sort: [STRUCT, AUDIT_TX],
+    },
+  },
 ];
 
 function methodBody(text, name) {
@@ -100,6 +131,10 @@ let checked = 0;
 
 for (const entry of REGISTRY) {
   const text = readFileSync(join(ROOT, entry.file), 'utf8');
+  // 文件级规则：检查落在事务封装（如 withStructureLock）里的公共骨架，方法体里看不到
+  for (const [re, why] of entry.fileRules ?? []) {
+    if (!re.test(text)) violations.push(`${entry.file}: 缺少 ${why}`);
+  }
   for (const [name, rules] of Object.entries(entry.methods)) {
     const body = methodBody(text, name);
     if (body === null) {

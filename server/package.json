@@ -13,6 +13,7 @@
     "probe:lock": "node --import tsx scripts/optimistic-lock-probe.ts",
     "probe:crud-brand": "node --import tsx scripts/crud-brand-probe.ts",
     "probe:crud-unit": "node --import tsx scripts/crud-unit-probe.ts",
+    "probe:crud-category": "node --import tsx scripts/crud-category-probe.ts",
     "probe:category-lock": "node --import tsx scripts/category-lock-probe.ts",
     "probe:price-lock": "node --import tsx scripts/price-lock-probe.ts",
     "probe:time": "node --import tsx scripts/timestamp-order-probe.ts",

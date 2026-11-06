@@ -453,14 +453,53 @@ describe('category update 防环与深度', () => {
     assert.deepEqual(captured.update, { name: 'A2', version: { increment: 1 } });
   });
 
+  it('只改名 → 审计只记 nameFrom/nameTo，不碰 parentId/sortOrder', async () => {
+    const rows = [row(1, null), row(2, 1, 'A', 3)];
+    const logs: LogEntry[] = [];
+    const captured: { update?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows, captured, logs });
+    await service.update({ id: 2, name: 'A2', version: 0 }, operator, IP);
+    assert.equal('parentId' in (captured.update as object), false);
+    assert.deepEqual(logs[0].detail, { nameFrom: 'A', nameTo: 'A2' });
+  });
+
+  it('陈旧令牌但内容一个字没变 → 回当前行成功，不写库/不涨版本/不写审计', async () => {
+    const rows = [row(1, null), row(2, 1, 'A', 3)];
+    const logs: LogEntry[] = [];
+    const captured: { update?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows, captured, logs });
+    const node = await service.update({ id: 2, name: 'A', version: 99 }, operator, IP);
+    assert.equal(captured.update, undefined);
+    assert.deepEqual(logs, []);
+    assert.equal(node.id, 2);
+    assert.equal(node.name, 'A');
+  });
+
+  it('只带 parentId:null → 移到一级，data 写 parentId:null，审计 parentIdTo 为 null', async () => {
+    const rows = [row(1, null), row(2, 1, 'A', 4), row(3, 1, 'B', 1)];
+    const logs: LogEntry[] = [];
+    const captured: { update?: Record<string, unknown> } = {};
+    const { service } = stubService({ rows, captured, logs });
+    await service.update({ id: 2, parentId: null, version: 0 }, operator, IP);
+    assert.equal('name' in (captured.update as object), false);
+    assert.equal((captured.update as { parentId?: unknown }).parentId, null);
+    // 落新同级末位：一级只有 id1（sortOrder 1），故 4 → 2；序号变化也要留证
+    assert.deepEqual(logs[0].detail, {
+      parentMoved: true,
+      parentIdFrom: 1,
+      parentIdTo: null,
+      sortOrderFrom: 4,
+      sortOrderTo: 2,
+    });
+  });
+
   it('换父级写审计带 from/to（含服务端自选的末位序号），便于复盘', async () => {
     const rows = [row(1, null), row(2, null), row(3, 2, 'A', 1)];
     const logs: LogEntry[] = [];
     const { service } = stubService({ rows, logs });
     await service.update({ id: 3, name: 'A', parentId: 1, version: 0 }, operator, IP);
+    // 2026-11-06 起审计只记真变维度：name 没变就不写 nameFrom/nameTo（旧的"改前=改后"是噪声）
     assert.deepEqual(logs[0].detail, {
-      nameFrom: 'A',
-      nameTo: 'A',
       parentMoved: true,
       parentIdFrom: 2,
       parentIdTo: 1,
@@ -474,8 +513,6 @@ describe('category update 防环与深度', () => {
     const { service } = stubService({ rows, logs });
     await service.update({ id: 3, name: 'A', parentId: 1, version: 0 }, operator, IP);
     assert.deepEqual(logs[0].detail, {
-      nameFrom: 'A',
-      nameTo: 'A',
       parentMoved: true,
       parentIdFrom: 2,
       parentIdTo: 1,
