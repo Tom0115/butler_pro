@@ -37,7 +37,7 @@ watch(
   () => props.editing,
   (e) => {
     if (!e) return;
-    formModel.name = e.name;
+    formModel.name = e.name ?? '';
     formModel.parentSelect = e.parentId ?? PARENT_NONE;
   },
 );

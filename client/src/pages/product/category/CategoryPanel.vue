@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { NButton } from 'naive-ui';
+import { ERR } from '@butler/api-contracts';
 import { useCategoryActions, type CategorySavePayload } from './use-category-actions';
 import { usePanelLayout } from './use-panel-layout';
 import {
@@ -12,7 +13,9 @@ import CategoryTree from './CategoryTree.vue';
 import CategoryEditModal, { type CategoryEditing } from './CategoryEditModal.vue';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import SearchInput from '@/components/ui/SearchInput.vue';
-import { toastSuccess } from '@/api/toast';
+import { dialog, toastSuccess, toastWarning } from '@/api/toast';
+import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
+import type { RequestError } from '@/api/client';
 defineOptions({ name: 'CategoryPanel' });
 
 const props = defineProps<{
@@ -32,7 +35,7 @@ const searchOpen = ref(false);
 const searchText = ref('');
 const editable = computed(() => mode.value === 'edit');
 
-const { treeData, save, saving, sort, remove } = useCategoryActions();
+const { treeData, save, saving, sort, remove, loadNode } = useCategoryActions();
 const tree = computed(() => treeData.value?.list ?? []);
 const treeOptions = computed(() => toCategoryTreeOptions(tree.value));
 
@@ -111,8 +114,13 @@ watch(tree, (list) => {
 // ---------------- 编辑态（表单/增删改的用户反馈在容器，弹窗与树只抛意图） ----------------
 const editing = ref<CategoryEditing>(null);
 
+// 一次「保存意图」= 一个幂等键：弹窗开着期间重试沿用同一个键（服务端只写一次），
+// 成功或换单（重开弹窗）才换新键——每次请求都生成新键等于把重试变成新的一次提交
+const saveIntent = ref<SubmitIntent | null>(null);
+
 function openCreate(parentId: number | null) {
   editing.value = { id: 0, parentId, name: '' };
+  saveIntent.value = newSubmitIntent(`category-create-${parentId ?? 'root'}`);
 }
 function openEdit(node: {
   id: number;
@@ -122,25 +130,135 @@ function openEdit(node: {
   version: number;
 }) {
   editing.value = { ...node };
+  // 换单必换键：同键换内容会被服务端判 content-changed 拒绝（坑 158）
+  saveIntent.value = newSubmitIntent(`category-update-${node.id}`);
 }
 
 // 上级分类候选：排除自己与自己的全部子孙（防环）；层级是否到顶由树组件按深度控制
 const parentOptions = computed(() => toParentTreeOptions(tree.value, editing.value?.id ?? null));
 
+/**
+ * 编辑走差量：只发与「打开弹窗那一刻」不同的字段（crud.md §12.1）。
+ * 一个字段都没变就不发请求——服务端也会短路返回当前行，但没必要占一次幂等键。
+ */
 function handleConfirm(values: CategorySavePayload) {
-  save(values, {
-    onSuccess: () => {
-      toastSuccess('保存成功');
+  const base = editing.value;
+  if (!base) return;
+  const intent =
+    saveIntent.value ?? newSubmitIntent(values.id ? `category-update-${values.id}` : 'category-create');
+  saveIntent.value = intent;
+
+  const name = values.name ?? base.name ?? '';
+  const parentId = values.parentId === undefined ? (base.parentId ?? null) : values.parentId;
+
+  let payload: CategorySavePayload;
+  if (!values.id) {
+    payload = { id: 0, name, parentId };
+  } else {
+    payload = { id: values.id, version: base.version };
+    if (name !== base.name) payload.name = name;
+    if (parentId !== (base.parentId ?? null)) payload.parentId = parentId;
+    if (payload.name === undefined && payload.parentId === undefined) {
+      intent.done();
+      saveIntent.value = null;
       editing.value = null;
+      toastSuccess('没有需要保存的改动');
+      return;
+    }
+  }
+
+  const done = () => {
+    intent.done();
+    saveIntent.value = null;
+    toastSuccess('保存成功');
+    editing.value = null;
+  };
+  save(
+    { ...payload, idempotencyKey: intent.key, presentFailure: (err) => presentSaveFailure(err, { payload }) },
+    { onSuccess: done },
+  );
+}
+
+function presentSaveFailure(err: RequestError, ctx: { payload: CategorySavePayload }): boolean {
+  if (err.code !== ERR.PRODUCT.CATEGORY_VERSION_CONFLICT) return false;
+  // 新建路径不该出这个码；真出了交回兜底 toast——绝不静默
+  if (!ctx.payload.id) return false;
+  showVersionConflict(ctx.payload, err);
+  return true;
+}
+
+/**
+ * 版本冲突的两条真出路（坑 164）：服务端在 details 里给了 currentVersion。
+ * 两条都必须真的换掉状态，否则用户按同一份旧令牌再点保存只会再撞同一个冲突：
+ * 「保留我的修改」用 currentVersion 直接重发同一份差量（内容一个字不动）；
+ * 「重新加载最新数据」按 id 从服务端树快照里取最新行，取不到就明说没保存。
+ */
+function showVersionConflict(payload: CategorySavePayload, err: RequestError): void {
+  const details = err.details as { currentVersion?: unknown } | undefined;
+  const currentVersion = typeof details?.currentVersion === 'number' ? details.currentVersion : null;
+  dialog.warning({
+    title: '这个分类刚被其他人改过',
+    content:
+      '为避免覆盖他人的改动，本次修改没有保存。你可以保留当前填写的内容、用最新版本号重新保存；也可以放弃本次修改、重新加载最新数据。',
+    positiveText: '保留我的修改',
+    negativeText: '重新加载最新数据',
+    onPositiveClick: async () => {
+      if (currentVersion == null) {
+        toastWarning('没能取到最新版本号，本次修改仍未保存，请刷新页面后重试');
+        return;
+      }
+      // 换键：令牌变了就是一次新提交，沿用旧键会被服务端判 content-changed
+      saveIntent.value?.done();
+      const intent = newSubmitIntent(`category-update-${payload.id}`);
+      saveIntent.value = intent;
+      save(
+        {
+          ...payload,
+          version: currentVersion,
+          idempotencyKey: intent.key,
+          presentFailure: (e) => presentSaveFailure(e, { payload }),
+        },
+        {
+          onSuccess: () => {
+            intent.done();
+            saveIntent.value = null;
+            toastSuccess('保存成功');
+            editing.value = null;
+          },
+        },
+      );
+    },
+    onNegativeClick: async () => {
+      // 换单：放弃这份修改，下一次保存必须是新意图
+      saveIntent.value?.done();
+      saveIntent.value = null;
+      const fresh = await loadNode(payload.id);
+      if (!fresh) {
+        editing.value = null;
+        toastWarning('这个分类可能已被删除，已关闭编辑窗口，请刷新后重试');
+        return;
+      }
+      editing.value = {
+        id: fresh.id,
+        parentId: fresh.parentId,
+        name: fresh.name,
+        version: fresh.version,
+      };
+      toastWarning('已加载服务端最新内容，请确认后再保存');
     },
   });
 }
+
 function handleRemove(id: number, version: number) {
-  remove({ id, version }, {
+  // 删除是独立命令：每次点击都是一个新意图（同键再来一次会被服务端当成回放）
+  const intent = newSubmitIntent(`category-delete-${id}`);
+  remove({ id, version, idempotencyKey: intent.key }, {
     onSuccess: () => {
+      intent.done();
       toastSuccess('删除成功');
       if (props.selected === id) emit('update:selected', ALL_CATEGORY);
     },
+    onError: () => intent.done(),
   });
 }
 function handleSort(parentId: number | null, ids: number[]) {

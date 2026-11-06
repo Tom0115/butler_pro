@@ -376,7 +376,7 @@ test('C4 移动导致超深 → LEVEL_EXCEEDED 带实际层级', async () => {
   expect(r.message).toMatch(/移动后该分支将到第 [5-9] 级/);
 });
 
-test('C5 陈旧 version 保存被拒且不覆盖他人改名', async () => {
+test('C5 陈旧 version 保存被拒：冲突弹窗「保留我的修改」用最新版本号重发，不覆盖他人改动', async () => {
   await openList(page);
   const cat = await createCategory(page, name('Race'), R2.id);
   createdCats.push(cat.id);
@@ -395,14 +395,49 @@ test('C5 陈旧 version 保存被拒且不覆盖他人改名', async () => {
   expect(otherRes.code).toBe('OK');
 
   await modal.getByRole('button', { name: '确认' }).click();
-  await expectToast(page, '该分类已被他人修改，请刷新后重试');
 
-  const now = await byName(page, other);
-  expect(now?.name).toBe(other);
-  await expect(byName(page, mine)).resolves.toBeUndefined();
+  // 冲突不再是一条死胡同的 toast：弹窗给出两条真出路（坑 164）
+  const conflict = page.locator('.n-dialog').filter({ hasText: '刚被其他人改过' });
+  await expect(conflict).toBeVisible();
+  await conflict.getByRole('button', { name: '保留我的修改' }).click();
+  await expectToast(page, '保存成功');
+
+  // 我的内容留下、别人的那次改名被覆盖（这是我明确选的），且令牌真的前进了
+  const now = await byName(page, mine);
+  expect(now?.name).toBe(mine);
+  expect(now?.version).toBe(cat.version + 2);
+  await expect(byName(page, other)).resolves.toBeUndefined();
 });
 
-test('C6 无变化保存不推进 version（no-op 短路）', async () => {
+test('C5b 冲突弹窗「重新加载最新数据」：弹窗回填服务端最新内容，不保存我的改动', async () => {
+  await openList(page);
+  const cat = await createCategory(page, name('Race2'), R2.id);
+  createdCats.push(cat.id);
+
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await enterEdit(page);
+  await hoverAction(page, cat.name, '编辑');
+  const modal = modalOf(page, '分类名称');
+  const mine = `${cat.name}-我改`;
+  await modal.locator('input').first().fill(mine);
+
+  const other = `${cat.name}-别人改`;
+  await updateCategory(page, { id: cat.id, name: other, parentId: R2.id, version: cat.version });
+
+  await modal.getByRole('button', { name: '确认' }).click();
+  const conflict = page.locator('.n-dialog').filter({ hasText: '刚被其他人改过' });
+  await expect(conflict).toBeVisible();
+  await conflict.getByRole('button', { name: '重新加载最新数据' }).click();
+  await expectToast(page, '已加载服务端最新内容');
+
+  // 弹窗仍在、内容换成了别人的最新值；库里没有我的改动
+  await expect(modal.locator('input').first()).toHaveValue(other);
+  await expect(byName(page, mine)).resolves.toBeUndefined();
+  await modal.getByRole('button', { name: '取消' }).click();
+});
+
+test('C6 无变化保存不推进 version（客户端直接短路，不发写请求）', async () => {
   await openList(page);
   const cat = await createCategory(page, name('Noop'), R2.id);
   createdCats.push(cat.id);
@@ -413,10 +448,30 @@ test('C6 无变化保存不推进 version（no-op 短路）', async () => {
   await hoverAction(page, cat.name, '编辑');
   const modal = modalOf(page, '分类名称');
   await modal.getByRole('button', { name: '确认' }).click();
-  await expectToast(page, '成功');
+  await expectToast(page, '没有需要保存的改动');
 
   const after = await byName(page, cat.name);
   expect(after?.version).toBe(cat.version);
+});
+
+test('C7 差量：只改名不碰上级（parentId 原样保留，不会把别人改过的位置写回旧值）', async () => {
+  await openList(page);
+  const cat = await createCategory(page, name('Diff'), R2.id);
+  createdCats.push(cat.id);
+
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await enterEdit(page);
+  await hoverAction(page, cat.name, '编辑');
+  const modal = modalOf(page, '分类名称');
+  const renamed = `${cat.name}-改名`;
+  await modal.locator('input').first().fill(renamed);
+  await modal.getByRole('button', { name: '确认' }).click();
+  await expectToast(page, '保存成功');
+
+  const after = await byName(page, renamed);
+  expect(after?.parentId).toBe(R2.id);
+  expect(after?.version).toBe(cat.version + 1);
 });
 
 // =========================== D 删除 ===========================

@@ -43,6 +43,7 @@
 - 唯一键要声明作用域：停用/软删行是否仍占用键，只能靠 partial unique index（`WHERE deleted_at IS NULL`）表达；改硬删或改状态前先回答这个问题（§12）。
 - 隔离级别就用默认 READ COMMITTED，不升 SERIALIZABLE；需要跨行一致判定时显式串行化——`pg_advisory_xact_lock`、把判定折进单条 SQL 的 `WHERE`（如 `UPDATE ... WHERE 启用账号数 > 1`）、或让唯一索引裁决。
 - 锁强度：商品行 `FOR NO KEY UPDATE`（`FOR UPDATE` 与 FK 的 KEY SHARE 互斥）；树结构写用 `pg_advisory_xact_lock`；「查不到就建」先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`（坑 92）。
+- 结构写（分类）全部序列化在同一把咨询锁内，所以「比 version → 写/删」之间没有窗口：`delete` 是**锁内比对 version**而不是 `deleteMany({ where: { id, version } })`，`update` 仍用 CAS（`updateManyAndReturn` 的 WHERE 带 version）——两种形态都对，但同一域里要写清用哪一种，别一半一半。
 - 异常翻译：P2034/P2010 → `DATA_CONFLICT`；等锁超时、事务超时、池超时三种文案分开；57014 → `REQUEST_TIMEOUT`。
 
 ## 5. 事务与审计
@@ -117,6 +118,7 @@
 - 只读端点（list/detail/options/tree）不挂幂等。
 - `ensure`（find-or-create）不挂键：并发结果收敛到同一行。但**建档与审计必须同事务**（否则「建了但无痕」，与 create 同一失败模式），并发收敛靠 DB 唯一索引 + P2002 回读，不靠先查后建。返回的 `created` 只表示「本次调用是否新建」（复用/并发回读/重试都是 false），**不是「恰好一次建档」的凭证**；需要恰好一次的调用方走 create（带幂等键）。
 - `sort`（整组覆盖）不挂键：重放结果相同，但仍须整组齐全性校验。
+- `category/sort`（树同级整组覆盖）同样不挂键，且必须在 `pg_advisory_xact_lock` 内执行——整组顺序是一个跨行不变量，行级 version 管不到它。
 - `options` 一次全量返回（含停用）：**适用到约 500 条档案**（品牌 `searchToken` 约 150–250B/行，200 条约 30–50KB）。触发任一条就升级为「服务端 `take` 上限 + `ids` 补齐已选项」：档案超 500 条、单次响应 > 100KB、打开商品表单出现 > 200ms 可感知卡顿。**不要只加 `take`**——截断会让编辑「引用了被截掉档案」的商品时选项缺失，表单把引用静默清空；这也说明为什么 A 必须配 B。
 - 新增豁免必须写进本节并给理由，不接受「先不挂」。
 

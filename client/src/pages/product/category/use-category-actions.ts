@@ -1,14 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { CategorySortDto } from '@butler/api-contracts';
 import { masterDataApi } from '@/api/master-data';
+import type { FailurePresenter } from '@/api/failure';
 
-/** 分类保存入参（id = 0 表示新建） */
+/** 分类保存入参（id = 0 表示新建）。编辑时只带真正改动过的字段（差量），parentId 三态：不带=不改 / null=移到一级 / 数字=换父 */
 export interface CategorySavePayload {
   id: number;
-  parentId: number | null;
-  name: string;
+  parentId?: number | null;
+  name?: string;
   /** 乐观锁版本号：编辑时必带（来自树节点），新建不带。见 CategoryUpdateSchema.version */
   version?: number;
+  /** 幂等键：同一次编辑会话沿用同一个（换单换键） */
+  idempotencyKey?: string;
+  /** 请求期失败自呈现（版本冲突走两条出路，其余交回拦截器 toast） */
+  presentFailure?: FailurePresenter;
 }
 
 /**
@@ -19,8 +24,9 @@ export interface CategorySavePayload {
 export function useCategoryActions() {
   const queryClient = useQueryClient();
 
+  const treeQueryKey = ['master-data', 'category', 'tree'] as const;
   const { data: treeData } = useQuery({
-    queryKey: ['master-data', 'category', 'tree'],
+    queryKey: treeQueryKey,
     queryFn: () => masterDataApi.categoryTree({}),
   });
 
@@ -34,22 +40,41 @@ export function useCategoryActions() {
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
   }
 
+  /**
+   * 按 id 取分类树里的最新一行（分类没有单条详情端点：树是全量快照，编辑回填本来就用树节点）。
+   * 冲突恢复用它拿最新 version 与内容——比「只看当前列表」稳，分类树不受筛选影响。
+   */
+  async function loadNode(id: number) {
+    const res = await queryClient.fetchQuery({
+      queryKey: treeQueryKey,
+      queryFn: () => masterDataApi.categoryTree({}),
+      staleTime: 0,
+    });
+    return res.list.find((n) => n.id === id) ?? null;
+  }
+
   const { mutate: save, isPending: saving } = useMutation({
-    mutationFn: (values: CategorySavePayload) =>
-      values.id
-        ? masterDataApi.categoryUpdate({
-            id: values.id,
-            name: values.name,
-            parentId: values.parentId ?? null,
-            // 编辑不带位置：位置只由排序端点整组重写（见 CategoryUpdateSchema 的 omit 注释）
-            // 编辑态一定带 version（树节点透传）；漏传时退 0 会在服务端变成"已被他人修改"，
-            // 属于可见失败而不是静默覆盖，所以这里不需要额外断言
-            version: values.version ?? 0,
-          })
-        : masterDataApi.categoryCreate({
-            name: values.name,
-            parentId: values.parentId ?? null,
-          }),
+    mutationFn: (values: CategorySavePayload) => {
+      const opts: { idempotencyKey?: string; presentFailure?: FailurePresenter } = {};
+      if (values.idempotencyKey) opts.idempotencyKey = values.idempotencyKey;
+      if (values.presentFailure) opts.presentFailure = values.presentFailure;
+      if (values.id) {
+        // 差量更新：没改的字段整段不出现（契约里 `.optional()` = 不改，不是改回旧值）
+        const body: { id: number; version: number; name?: string; parentId?: number | null } = {
+          id: values.id,
+          // 编辑态一定带 version（树节点透传）；漏传时退 0 会在服务端变成"已被他人修改"，
+          // 属于可见失败而不是静默覆盖
+          version: values.version ?? 0,
+        };
+        if (values.name !== undefined) body.name = values.name;
+        if (values.parentId !== undefined) body.parentId = values.parentId;
+        return masterDataApi.categoryUpdate(body, opts);
+      }
+      return masterDataApi.categoryCreate(
+        { name: values.name ?? '', parentId: values.parentId ?? null },
+        opts,
+      );
+    },
     onSuccess: invalidate,
   });
 
@@ -60,9 +85,13 @@ export function useCategoryActions() {
 
   // version 随删除一起走：服务端据此拒绝"树已被他人改名/移动"的陈旧快照（不改就退化成照删）
   const { mutate: remove } = useMutation({
-    mutationFn: (dto: { id: number; version: number }) => masterDataApi.categoryDelete(dto),
+    mutationFn: (dto: { id: number; version: number; idempotencyKey?: string }) =>
+      masterDataApi.categoryDelete(
+        { id: dto.id, version: dto.version },
+        dto.idempotencyKey ? { idempotencyKey: dto.idempotencyKey } : undefined,
+      ),
     onSuccess: invalidate,
   });
 
-  return { treeData, save, saving, sort, remove };
+  return { treeData, save, saving, sort, remove, loadNode };
 }
