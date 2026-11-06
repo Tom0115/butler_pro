@@ -6,15 +6,19 @@ import {
   ProductCreateSchema,
   ProductUpdateSchema,
   ProductUpdatePriceSchema,
+  ProductDeleteSchema,
   ProductBatchCategorySchema,
   ProductBatchIdsSchema,
   ProductBatchStatusSchema,
   ProductImportSchema,
   type ProductBatchCategoryDto,
+  type ProductBatchCategoryResult,
   type ProductBatchDeleteResult,
   type ProductBatchIdsDto,
   type ProductBatchStatusDto,
+  type ProductBatchStatusResult,
   type ProductCreateDto,
+  type ProductDeleteDto,
   type ProductDto,
   type ProductIdDto,
   type ProductImportDto,
@@ -89,28 +93,30 @@ export class ProductController {
   @Post('delete')
   @Idempotent()
   delete(
-    @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
+    @Body(new ZodValidationPipe(ProductDeleteSchema)) dto: ProductDeleteDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
   ): Promise<{ success: true }> {
-    return this.product.delete(dto.id, operator, req.ip ?? '');
+    return this.product.delete(dto, operator, req.ip ?? '');
   }
 
   @Post('batch-category')
+  @Idempotent()
   batchCategory(
     @Body(new ZodValidationPipe(ProductBatchCategorySchema)) dto: ProductBatchCategoryDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
-  ): Promise<{ updated: number }> {
+  ): Promise<ProductBatchCategoryResult> {
     return this.batch.batchCategory(dto, operator, req.ip ?? '');
   }
 
   @Post('batch-status')
+  @Idempotent()
   batchStatus(
     @Body(new ZodValidationPipe(ProductBatchStatusSchema)) dto: ProductBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
     @Req() req: Request,
-  ): Promise<{ updated: number }> {
+  ): Promise<ProductBatchStatusResult> {
     return this.batch.batchStatus(dto, operator, req.ip ?? '');
   }
 
@@ -129,6 +135,7 @@ export class ProductController {
   // 单品快速改价（列表行内）：售价/进货价的下界由契约 moneySchema 守（≥0），服务端只做价格历史与 CAS
 
   @Post('update-price')
+  @Idempotent()
   updatePrice(
     @Body(new ZodValidationPipe(ProductUpdatePriceSchema)) dto: ProductUpdatePriceDto,
     @CurrentUser() operator: JwtUserPayload,

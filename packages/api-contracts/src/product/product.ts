@@ -14,6 +14,10 @@ import {
   stripInvisible,
 } from '../core/text-field.js';
 import { countField, idField, idListField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';
+import {
+  ArchiveBatchStatusResultSchema,
+  type ArchiveBatchStatusResult,
+} from '../master-data/archive.js';
 
 // 商品管理契约（REQUIREMENTS 3.1 / 5.4）：搜索走 search_text 多关键词 AND 全命中（5.4）；进货价按角色过滤（铁律 12）；品牌联想/随手建与单位下拉的契约在 master-data/ 域（brand.ts / unit.ts）；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点；无移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate 等字段不存在），进货价为纯人工维护字段。
 
@@ -74,6 +78,10 @@ export type ProductDto = z.infer<typeof ProductDtoSchema>;
 export const ProductIdSchema = z.object({ id: idField() });
 
 export type ProductIdDto = z.infer<typeof ProductIdSchema>;
+
+/** 删除入参：与品牌/单位/分类同口径要带版本令牌——A 编辑、B 拿着旧版本删除时 B 拿到版本冲突（可刷新后重试），而不是把 A 刚保存的内容连同商品一起删掉 */
+export const ProductDeleteSchema = z.object({ id: idField(), version: versionField() });
+export type ProductDeleteDto = z.infer<typeof ProductDeleteSchema>;
 
 // ---------------- 查询 ----------------
 
@@ -210,7 +218,13 @@ const MIN_MAX_MESSAGE = { message: '库存下限不能大于上限', path: ['max
 
 export type ProductSaveDto = z.infer<typeof ProductSaveBaseSchema>;
 
-// 编辑 = 差量语义（契约收敛）：必填五件（code/name/unitId/salePrice/id）外，其余字段 undefined = 不改动、显式 null/[] = 清空——与 categoryId/purchasePrice 的既有语义统一（此前 brandId/spec/status/remark/minStock/maxStock/aliases 是 default(null/[]) 的「不传=清空」，差量调用漏传即静默丢数据，write-paths w2 实证）；前端表单是全量提交（空值显式传 null），行为不变
+// 编辑 = 真差量（2026-11-06 起）：除 id/version 外一律 undefined = 不改动、显式 null/[] = 清空。
+// 此前 code/name/unitId/salePrice 仍是必填 —— 前端「冲突后只重取 version、内容不动再发一次」会把别人改的其它字段整份覆盖回去
+// （九条差距第 1 条；品牌/单位/分类已改真差量，商品是最后一个）。改成差量后，重试只需重发同一份 patch。
+const AT_LEAST_ONE_MESSAGE = { message: '至少要提交一个要改动的字段', path: ['name'] };
+const atLeastOneFieldRefine = (v: Record<string, unknown>): boolean =>
+  Object.keys(v).some((k) => k !== 'id' && k !== 'version');
+
 export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
   initialQty: true,
   aliases: true,
@@ -223,10 +237,15 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
 })
   .extend({
     id: idField(),
-    // 编辑编码必填（字符集/长度同上），但不拦保留段——自动分配的商品编码就是 P+数字，回传原码必须放行；「改成新的保留段值」由服务层比对 before.code 后拒（见 requiredCodeFieldEdit）
-    code: requiredCodeFieldEdit,
+    // 编辑编码可缺省（= 不改）；传了才校验字符集/长度，且不拦保留段——自动分配的商品编码就是 P+数字，
+    // 回传原码必须放行；「改成新的保留段值」由服务层比对 before.code 后拒（见 requiredCodeFieldEdit）
+    code: requiredCodeFieldEdit.optional(),
     // 乐观锁令牌（必填）：装载详情时拿到的 version 原样回传，服务端按 where {id, version} CAS 写并自增，陈旧 → PRODUCT_VERSION_CONFLICT；必填而非 optional——可选等于给「忘记回传」留一条静默关掉防护的路（坑 74 口径）
     version: versionField(),
+    // 四大业务字段也改成可选（真差量的关键）：不传 = 不动，服务端就不会用旧值把别人刚改的覆盖掉
+    name: requiredTextField('商品名称', 100).optional(),
+    unitId: idField().int({ message: '请选择单位' }).optional(),
+    salePrice: moneySchema('请输入销售价').optional(),
     aliases: aliasesSchema.optional(),
     brandId: nullableIdField().optional(),
     spec: nullableTextField('规格', 50).optional(),
@@ -235,7 +254,8 @@ export const ProductUpdateSchema = ProductSaveBaseSchema.omit({
     status: productStatusSchema.optional(),
     remark: nullableTextAreaField('备注', 500).optional(),
   })
-  .refine(minMaxRefine, MIN_MAX_MESSAGE);
+  .refine(minMaxRefine, MIN_MAX_MESSAGE)
+  .refine(atLeastOneFieldRefine, AT_LEAST_ONE_MESSAGE);
 
 export type ProductUpdateDto = z.infer<typeof ProductUpdateSchema>;
 
@@ -275,6 +295,13 @@ export const ProductBatchStatusSchema = ProductBatchIdsSchema.extend({
 });
 
 export type ProductBatchStatusDto = z.infer<typeof ProductBatchStatusSchema>;
+
+/** 批量启停 / 批量改分类的结果：与档案域同形状——updated + 逐行没改成的 reason
+ *  already = 本来就是目标值，missing = 该行已被删（并发删掉 / 换了筛选看不到）；前端按原因分别提示 */
+export const ProductBatchStatusResultSchema = ArchiveBatchStatusResultSchema;
+export type ProductBatchStatusResult = ArchiveBatchStatusResult;
+export const ProductBatchCategoryResultSchema = ArchiveBatchStatusResultSchema;
+export type ProductBatchCategoryResult = ArchiveBatchStatusResult;
 
 /** 批量删除结果：有流水/库存的商品按删除保护规则（D2，与单个删除同口径）跳过并回报原因 */
 export const ProductBatchDeleteResultSchema = z.object({
@@ -386,16 +413,16 @@ export const productContracts = {
     response: ProductDtoSchema,
   }),
   productDelete: defineEndpoint('POST', '/product/delete', {
-    body: ProductIdSchema,
+    body: ProductDeleteSchema,
     response: z.object({ success: z.literal(true) }),
   }),
   productBatchCategory: defineEndpoint('POST', '/product/batch-category', {
     body: ProductBatchCategorySchema,
-    response: z.object({ updated: z.number() }),
+    response: ProductBatchCategoryResultSchema,
   }),
   productBatchStatus: defineEndpoint('POST', '/product/batch-status', {
     body: ProductBatchStatusSchema,
-    response: z.object({ updated: z.number() }),
+    response: ProductBatchStatusResultSchema,
   }),
   productBatchDelete: defineEndpoint('POST', '/product/batch-delete', {
     body: ProductBatchIdsSchema,

@@ -127,9 +127,10 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
       },
       findUnique: async (args: { include?: unknown; select?: Record<string, unknown> }) => {
         if (args.include) return detail();
-        // CAS 落空后的存在性回查：select 只有 id
-        if (args.select && Object.keys(args.select).length === 1 && 'id' in args.select) {
-          return opts.stillExists === false ? null : { id: 42n };
+        // CAS 落空后的存在性/版本回查：select 只有一列
+        if (args.select && Object.keys(args.select).length === 1) {
+          if ('id' in args.select) return opts.stillExists === false ? null : { id: 42n };
+          if ('version' in args.select) return opts.stillExists === false ? null : { version: 3 };
         }
         return before;
       },
@@ -323,7 +324,9 @@ describe('ProductService.update · 编辑的保留段语义', () => {
     const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
     await svc.update(updateDto({ code: 'P1001', name: '改名但不动码' }), operator, '10.0.0.1');
 
-    assert.equal(spy.wrote?.code, 'P1001');
+    // 真差量（2026-11-06）：码没变就不进 data——CAS 照常命中，但不会白写一列
+    assert.equal(spy.wrote?.code, undefined);
+    assert.equal(spy.wrote?.name, '改名但不动码');
     assert.equal(spy.casCalls, 1);
   });
 

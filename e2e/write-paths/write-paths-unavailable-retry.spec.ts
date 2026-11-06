@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { ERR, productContracts, masterDataContracts } from '@butler/api-contracts';
-import { api } from '../helpers/api';
+import { api, deleteProductById } from '../helpers/api';
 
 // 「系统繁忙」自动重试一次的 GUI 护栏（2026-11-04）。
 //
@@ -124,7 +124,7 @@ test.describe.serial('系统繁忙自动重试', () => {
         pageSize: 20,
       });
       for (const row of leftovers.data?.list ?? []) {
-        const del = await api(page, productContracts.productDelete, { id: row.id });
+        const del = await deleteProductById(page, row.id);
         expect(del.code, `清理临时商品应成功：${del.message ?? ''}`).toBe('OK');
       }
     }

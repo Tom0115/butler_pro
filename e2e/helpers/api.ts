@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { InferBody } from '@butler/api-contracts';
+import { productContracts, type InferBody } from '@butler/api-contracts';
 
 // ---------------------------------------------------------------------------
 // 契约化 API 帮手（2026-10-26）：write-paths / brand-rules / sale-search /
@@ -56,4 +56,12 @@ export async function api<E extends { path: string; bodySchema?: unknown }>(
     },
     { p: endpoint.path, b: body },
   );
+}
+
+/** 商品删除（契约要求 version 令牌，2026-11-06 起）：先按 id 取详情拿版本，再删。e2e 清理专用。 */
+export async function deleteProductById(page: Page, id: number): Promise<ApiResult> {
+  const detail = await api(page, productContracts.productDetail, { id });
+  const version = Number(detail.data?.version);
+  if (!Number.isFinite(version)) return detail; // 已经不在了，等同于删完
+  return api(page, productContracts.productDelete, { id, version });
 }

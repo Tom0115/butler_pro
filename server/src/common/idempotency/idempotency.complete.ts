@@ -32,6 +32,12 @@ export function currentIdempotency(): IdempotencyCompleteContext | undefined {
   return storage.getStore();
 }
 
+// 探针专用：在「无幂等上下文」下执行业务，用来模拟「尚未接事务内回填」的端点——
+// 它的 completed 只能等拦截器在响应阶段写。生产写路径禁止走这里（回填必须与业务同事务）。
+export function runWithoutIdempotency<T>(fn: () => T): T {
+  return storage.exit(fn);
+}
+
 // 在**业务事务内**回填 completed：与业务写同生共死，才能消掉「已提交、回填没写、租约到期重跑」的双写窗口。
 // 条件写只覆盖自己那份 pending 占位（指纹一致）：行若已被租约回收给别的请求，count=0 直接抛错让事务回滚——
 // 此时那笔业务可能已经写完，宁可整笔回滚重来，也不能让两份响应写进同一行（一个键一个响应）。

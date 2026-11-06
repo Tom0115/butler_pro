@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { masterDataContracts, productContracts, productImportContract, salesContracts } from '@butler/api-contracts';
 import type { ProductUpdateDto } from '@butler/api-contracts';
-import { api } from '../helpers/api';
+import { api, deleteProductById } from '../helpers/api';
 
 // 品牌域业务契约护栏（2026-10-24）：六条不变式见 playwright.config.ts 头注释。
 // 断言以 API + 检索行为为准（searchText 无直接读面，档案检索的命中/零命中即其外部
@@ -316,7 +316,7 @@ test.describe.serial('品牌域业务契约', () => {
     // 清场：先删上轮遗留导入品，再删残留品牌（品牌无引用才可删）
     for (const kw of [IMP_PRODUCT, IMP_PRODUCT2]) {
       const l = await api(page, productContracts.productList, { page: 1, pageSize: 20, keywords: kw });
-      for (const p of l.data.list) await api(page, productContracts.productDelete, { id: p.id });
+      for (const p of l.data.list) await deleteProductById(page, p.id);
     }
     for (const name of [IMP_BRAND, IMP_BRAND2]) {
       const l = await api(page, masterDataContracts.brandList, { page: 1, pageSize: 100, keyword: name });
@@ -367,7 +367,7 @@ test.describe.serial('品牌域业务契约', () => {
     await updateBrand(page, { id: impBrand.id, name: IMP_BRAND2, status: 'enabled' });
 
     // 清理：删导入品（无库存/流水）→ 删品牌
-    for (const pid of [p1.id, p2.id]) await api(page, productContracts.productDelete, { id: pid });
+    for (const pid of [p1.id, p2.id]) await deleteProductById(page, pid);
     const impBrandNow = await brandById(page, impBrand.id);
     expect(impBrandNow).toBeTruthy();
     const delBrand = await api(page, masterDataContracts.brandDelete, {

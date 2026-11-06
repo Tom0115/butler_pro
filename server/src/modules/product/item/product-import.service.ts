@@ -21,7 +21,9 @@ import { MasterDataBrandService } from '../master-data/master-data-brand.service
 import { nextAutoCode, writeWithAutoCode } from './product-code.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
-import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { finishWrite } from '../../../common/crud/complete.js';
 
 // 商品 Excel 批量导入（3.1）：逐行独立事务，单行失败不影响其他行（逐行反馈原因）；分类/单位按名解析、品牌顺手新建、编码空则自动生成；建档走 ProductInsertService（与手工建档同一份链路），防重只拦强匹配。
 @Injectable()
@@ -225,7 +227,7 @@ export class ProductImportService {
                 { codeGenerated },
                 operator,
               );
-            }),
+            }, businessTxOptions()),
         });
         // 落库编码以写入时实际用的为准（水位自愈可能让自动号重取一次），结果表/批内登记都用它
         const code = written.code;
@@ -265,23 +267,27 @@ export class ProductImportService {
     }
 
     const successCount = results.filter((r) => r.success).length;
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.PRODUCT_IMPORT,
-      targetDesc: `商品批量导入（成功 ${successCount} / 失败 ${results.length - successCount}）`,
-      detail: {
-        successCount,
-        failCount: results.length - successCount,
-        ...(dupSkippedRows ? { duplicateSkippedRows: dupSkippedRows } : {}),
-      },
-      ip,
+    const failCount = results.length - successCount;
+    // 汇总审计与响应同在事务里（2026-11-06）：日志写不进去就不许报成功；行级事务各自独立，
+    // 这里是一笔极短的事务，只写日志 + 幂等回填（@Idempotent 端点的 completed 不能落在事务外）
+    return withWriteTx(this.prisma, { context: 'productImport' }, async (tx) => {
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.PRODUCT,
+          action: LOG_ACTIONS.PRODUCT_IMPORT,
+          targetDesc: `商品批量导入（成功 ${successCount} / 失败 ${failCount}）`,
+          detail: {
+            successCount,
+            failCount,
+            ...(dupSkippedRows ? { duplicateSkippedRows: dupSkippedRows } : {}),
+          },
+          ip,
+        },
+        { tx },
+      );
+      return finishWrite(tx, { results, successCount, failCount });
     });
-    return {
-      results,
-      successCount,
-      failCount: results.length - successCount,
-    };
   }
 }

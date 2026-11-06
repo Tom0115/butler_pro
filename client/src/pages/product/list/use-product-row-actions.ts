@@ -27,8 +27,8 @@ export function useProductRowActions(nav: ProductRowNav) {
   // 「删除」，仍算同一次提交意图 → 服务端回放首次的 success，而不是回一句「商品不存在」让人怀疑
   // 自己上次到底删没删。换一件商品就是另一个 scope，不会串用（内容不同会被判 content-changed）
   const { mutate: deleteMutate } = useMutation({
-    mutationFn: ({ id, intent }: { id: number; intent: SubmitIntent }) =>
-      productApi.productDelete({ id }, { idempotencyKey: intent.key }),
+    mutationFn: ({ id, version, intent }: { id: number; version: number; intent: SubmitIntent }) =>
+      productApi.productDelete({ id, version }, { idempotencyKey: intent.key }),
     onSuccess: (_r, { intent }) => {
       intent.done();
       toastSuccess('删除成功');
@@ -47,7 +47,7 @@ export function useProductRowActions(nav: ProductRowNav) {
       content: `删除后不可恢复，确定删除「${row.name}」？`,
       positiveText: '删除',
       negativeText: '取消',
-      onPositiveClick: () => deleteMutate({ id: row.id, intent }),
+      onPositiveClick: () => deleteMutate({ id: row.id, version: row.version, intent }),
     });
   }
 

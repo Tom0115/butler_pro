@@ -19,19 +19,24 @@ const IP = '127.0.0.1';
 function makeService(opts: {
   category?: { id: bigint } | null;
   changed?: Array<{ id: bigint }>;
+  allIds?: bigint[];
   logs: LogEntry[];
 }) {
   const calls: Array<Record<string, unknown>> = [];
-  const prisma = {
-    category: {
-      findUnique: async () => opts.category ?? null,
-    },
+  const tx = {
+    category: { findUnique: async () => opts.category ?? null },
     product: {
       updateManyAndReturn: async (args: Record<string, unknown>) => {
         calls.push(args);
         return opts.changed ?? [];
       },
+      // 未被改到的行：默认全「不存在」，用例可显式给 allIds 模拟「本来就是目标状态」
+      findMany: async () => (opts.allIds ?? []).map((id) => ({ id })),
     },
+  };
+  const prisma = {
+    ...tx,
+    $transaction: async (cb: (t: unknown) => Promise<unknown>) => cb(tx),
   };
   const service = new ProductBatchService(
     prisma as unknown as PrismaService,
@@ -46,7 +51,9 @@ describe('batchCategory 只写变化行', () => {
     const logs: LogEntry[] = [];
     const { service, calls } = makeService({ changed: [{ id: 2n }, { id: 5n }], logs });
     const r = await service.batchCategory({ ids: [1, 2, 5], categoryId: null }, operator, IP);
-    assert.deepEqual(r, { updated: 2 });
+    assert.equal(r.updated, 2);
+    // 没改到的 1 号行默认「库里已不存在」→ 逐行交代 missing（2026-11-06 起批量回报带 skipped）
+    assert.deepEqual(r.skipped, [{ id: 1, reason: 'missing' }]);
     assert.deepEqual(calls[0]!.where, { id: { in: [1n, 2n, 5n] }, NOT: { categoryId: null } });
     // 审计只记真正变更的 id，count 与 ids 同源
     const detail = logs[0]!.detail as {
@@ -54,7 +61,7 @@ describe('batchCategory 只写变化行', () => {
       ids: number[];
       categoryId: number | null;
     };
-    assert.deepEqual(detail, { count: 2, categoryId: null, ids: [2, 5] });
+    assert.deepEqual(detail, { count: 2, categoryId: null, ids: [2, 5], skipped: 1 });
     assert.match(String(logs[0]!.targetDesc), /2 个/);
   });
 
@@ -91,11 +98,12 @@ describe('batchStatus 只写变化行', () => {
     const logs: LogEntry[] = [];
     const { service, calls } = makeService({ changed: [{ id: 3n }], logs });
     const r = await service.batchStatus({ ids: [3, 4], status: 'disabled' }, operator, IP);
-    assert.deepEqual(r, { updated: 1 });
+    assert.equal(r.updated, 1);
+    assert.deepEqual(r.skipped, [{ id: 4, reason: 'missing' }]);
     assert.deepEqual(calls[0]!.where, { id: { in: [3n, 4n] }, status: { not: 'disabled' } });
     assert.deepEqual(calls[0]!.data, { status: 'disabled', version: { increment: 1 } });
     const detail = logs[0]!.detail as { count: number; ids: number[]; status: string };
-    assert.deepEqual(detail, { count: 1, status: 'disabled', ids: [3] });
+    assert.deepEqual(detail, { count: 1, status: 'disabled', ids: [3], skipped: 1 });
   });
 });
 
@@ -335,11 +343,11 @@ describe('batchDelete 并发双删的一致性', () => {
       { id: 1, name: '铅笔', reason: '已有 3 条出入库流水或单据记录' },
       { id: 2, name: '橡皮', reason: '已被 4 条单据明细引用（销售/进货/退货/盘点）' },
     ]);
-    assert.equal(state.lockCalls, 0, '没有可删的行就不该开删除事务');
+    assert.equal(state.lockCalls, 0, '没有可删的行就不该锁商品行');
     assert.deepEqual(
       state.logInTx,
-      [false],
-      '没有删除动作的日志走连接池（失败吞掉，不影响本次结果）',
+      [true],
+      '全被拒的 0 删除日志也要进事务（2026-11-06：日志写不进去就不许报成功）',
     );
     assert.equal(logs.length, 1);
   });

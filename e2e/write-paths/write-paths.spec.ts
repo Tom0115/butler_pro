@@ -8,7 +8,7 @@ import {
   purchaseContracts,
   salesContracts,
 } from '@butler/api-contracts';
-import { api } from '../helpers/api';
+import { api, deleteProductById } from '../helpers/api';
 import type { ProductUpdateDto } from '@butler/api-contracts';
 
 // 写路径业务契约护栏（2026-10-24）：补齐主数据与单据写路径的端到端覆盖——
@@ -116,12 +116,15 @@ test.describe.serial('写路径业务契约', () => {
     expect(casUpdate.code).toBe('OK');
     expect(casUpdate.data.version).toBe(1);
     expect(casUpdate.data.status).toBe('disabled');
+    // 陈旧令牌但内容一个字没改（2026-11-06 起）：按幂等 no-op 返回成功——不写库、不涨版本。
+    // 「令牌过期」只在真的想改东西时才该拦；内容没变却报冲突，会让前端白弹一次弹窗。
     const staleUpdate = await api(page, masterDataContracts.unitUpdate, {
       id: casUnit.data.id,
       name: 'wp-e2e-cas',
       version: 0,
     });
-    expect(staleUpdate.code).toBe('PRODUCT_UNIT_VERSION_CONFLICT');
+    expect(staleUpdate.code).toBe('OK');
+    expect(staleUpdate.data.version).toBe(1);
     const staleDelete = await api(page, masterDataContracts.unitDelete, {
       id: casUnit.data.id,
       version: 0,
@@ -350,7 +353,7 @@ test.describe.serial('写路径业务契约', () => {
       expect(back.code).toBe('OK');
     } finally {
       // 清理不放 expect：失败会掩盖上面的真正断言；漏删只会让下轮 find-or-create 复用同一行
-      if (dupId != null) await api(page, productContracts.productDelete, { id: dupId });
+      if (dupId != null) await deleteProductById(page, dupId);
     }
   });
 

@@ -13,6 +13,7 @@ import {
   ProductBatchIdsSchema,
   normalizeCodeInput,
   ProductCreateSchema,
+  ProductDeleteSchema,
   ProductUpdatePriceSchema,
   ProductUpdateSchema,
 } from '../product/product.js';
@@ -73,11 +74,35 @@ test('商品编码留空即自动（2026-10-31）：新建可省/空白归一 un
   assert.equal(ProductCreateSchema.parse({ ...createBase, code: ' MOD-1 ' }).code, 'MOD-1');
   const tooLong = ProductCreateSchema.safeParse({ ...createBase, code: 'x'.repeat(33) });
   assert.ok(!tooLong.success && tooLong.error.issues.some((i) => i.message === '商品编码最长 32 位'));
-  // 编辑不许留空：改档把编码丢空会让"这条商品还是不是原来那条"失去锚点
-  const updBase = { id: 1, version: 0, unitId: 1, salePrice: '5', name: '测试品' };
-  assert.equal(ProductUpdateSchema.safeParse(updBase).success, false);
+  // 编辑：code 可缺省（= 不改编码，2026-11-06 真差量）；传了仍要过字符集/长度，空串不是「不改」而是非法编码
+  const updBase = { id: 1, version: 0 };
+  assert.equal(ProductUpdateSchema.safeParse(updBase).success, false); // 除 id/version 一个字段都不给 → 至少一项
   assert.equal(ProductUpdateSchema.safeParse({ ...updBase, code: '' }).success, false);
   assert.equal(ProductUpdateSchema.parse({ ...updBase, code: ' MOD-1 ' }).code, 'MOD-1');
+});
+
+test('商品编辑真差量（2026-11-06）：四大业务字段都可省，未传键不出现在解析结果里', () => {
+  const parsed = ProductUpdateSchema.parse({ id: 1, version: 3, name: '新名称' });
+  assert.equal(parsed.name, '新名称');
+  // 没传的键必须是 undefined（不是被 default 填成旧值/空值）——这正是「只发改动键就不会覆盖别人」的前提
+  assert.equal(parsed.salePrice, undefined);
+  assert.equal(parsed.unitId, undefined);
+  assert.equal(parsed.code, undefined);
+  assert.equal(parsed.status, undefined);
+  assert.equal(parsed.remark, undefined);
+  // 只改状态、只改价格、只改单位都各自成立
+  assert.equal(ProductUpdateSchema.safeParse({ id: 1, version: 3, status: 'disabled' }).success, true);
+  assert.equal(ProductUpdateSchema.safeParse({ id: 1, version: 3, salePrice: '0' }).success, true);
+  assert.equal(ProductUpdateSchema.safeParse({ id: 1, version: 3, unitId: 2 }).success, true);
+  // 只有 id/version 仍必须拒（避免空 patch 白涨版本）
+  const empty = ProductUpdateSchema.safeParse({ id: 1, version: 3 });
+  assert.ok(!empty.success && empty.error.issues.some((i) => i.message === '至少要提交一个要改动的字段'));
+});
+
+test('商品删除要版本令牌：缺 version 直接拒（与品牌/单位/分类同口径）', () => {
+  assert.equal(ProductDeleteSchema.safeParse({ id: 1 }).success, false);
+  assert.equal(ProductDeleteSchema.safeParse({ id: 1, version: 0 }).success, true);
+  assert.equal(ProductDeleteSchema.safeParse({ id: 1, version: -1 }).success, false);
 });
 
 test('自动编码保留段（2026-10-31；编辑语义 2026-11-01 收紧）：新建手填 P+数字一律拒；编辑放行原码、改到保留段由服务层拒', () => {

@@ -42,6 +42,7 @@ interface LockedRow {
   purchasePrice: string | null;
   status: string;
   remark: string | null;
+  version: number;
 }
 
 const lockedRow: LockedRow = {
@@ -59,6 +60,7 @@ const lockedRow: LockedRow = {
   purchasePrice: '8.80',
   status: 'enabled',
   remark: null,
+  version: 1,
 };
 
 interface Stub {
@@ -99,12 +101,21 @@ const build = (stub: Stub) => {
   const tx = {
     $queryRaw: async () => stub.locked ?? [lockedRow],
     product: {
+      // 事务内先读现值（版本令牌先判）
+      findUnique: async () => (stub.exists === false ? null : { id: 42n, version: 1 }),
       deleteMany: async (args: { where: { id: { in: bigint[] } } }) => {
         if (stub.deleteError) throw stub.deleteError;
         state.deleted += args.where.id.in.length;
         return { count: args.where.id.in.length };
       },
     },
+    inventoryRecord: { count: async () => stub.recordCount },
+    inventory: { findUnique: async () => (stub.qty === null ? null : { qty: stub.qty }) },
+    // product-reference 的四类明细：groupBy（不是 findMany({distinct}）——那是内存去重）
+    salesOrderItem: { groupBy: groupBy(refs.sales) },
+    purchaseItem: { groupBy: groupBy(refs.purchase) },
+    saleReturnItem: { groupBy: groupBy(refs.returns) },
+    stocktakingItem: { groupBy: groupBy(refs.stocktakes) },
     operationLog: {
       create: async (args: { data: Record<string, unknown> }) => {
         state.logs.push(args.data);
@@ -178,7 +189,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
       refs: { sales: [{ productId: 42n, _count: { _all: 3 } }] },
     });
     await expectBiz(
-      () => service.delete(42, operator, '10.0.0.1'),
+      () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
       ERR.PRODUCT.IN_USE,
       '3 条单据明细引用',
     );
@@ -200,7 +211,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
         refs,
       });
       await expectBiz(
-        () => service.delete(42, operator, '10.0.0.1'),
+        () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
         ERR.PRODUCT.IN_USE,
         '单据明细引用',
       );
@@ -214,7 +225,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
       qty: new Prisma.Decimal('-1.00'),
     });
     await expectBiz(
-      () => service.delete(42, operator, '10.0.0.1'),
+      () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
       ERR.PRODUCT.HAS_STOCK,
       '仍有库存',
     );
@@ -224,7 +235,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
   it('有库存流水 → 拒绝，且不再查单据明细（短路：常见拒绝路径不该白跑四表）', async () => {
     const { service, state } = build({ recordCount: 7, qty: null });
     await expectBiz(
-      () => service.delete(42, operator, '10.0.0.1'),
+      () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
       ERR.PRODUCT.IN_USE,
       '7 条出入库流水',
     );
@@ -236,7 +247,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
       recordCount: 0,
       qty: new Prisma.Decimal('0.00'),
     });
-    const out = await service.delete(42, operator, '10.0.0.1');
+    const out = await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
     assert.deepEqual(out, { success: true });
     assert.equal(state.lockCalls, 1, '内核第一步必须锁库存行（锁序 inventories → products）');
     assert.equal(state.purged, 1);
@@ -249,7 +260,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
     // 2026-11-04 F1：删除事务漏传第二参时，等锁/语句超时只能是 P2028 落全局兜底；
     // 单测桩原先 `$transaction: async cb => cb(tx)` 把第二参丢掉，这条缺陷永远测不出来
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
-    await service.delete(42, operator, '10.0.0.1');
+    await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
     assert.equal(state.txOpts.length, 1);
     const opts = state.txOpts[0];
     assert.ok(opts, '事务第二参必须存在');
@@ -261,7 +272,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
     // 2026-11-04 F4：此前只有 targetDesc（名字+编码），而 product_price_history 是 ON DELETE CASCADE——
     // 商品一删，价格史与规格/单位全部消失，审计里连「删的是个什么商品」都答不上来
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
-    await service.delete(42, operator, '10.0.0.1');
+    await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
     const detail = state.logs[0]?.detail as { before?: Record<string, unknown> } | undefined;
     assert.ok(detail?.before, '日志 detail.before 必须存在');
     assert.equal(detail.before.name, '得力 A4 复印纸');
@@ -278,7 +289,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
     // 2026-11-04 F2：此前是先提交事务、再单独写日志，两步之间进程被杀就是「商品没了、审计也没有」，
     // 而 audit_log_write_failures_total 只统计「写失败」，对「根本没写」一无所知
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
-    await service.delete(42, operator, '10.0.0.1');
+    await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
     assert.deepEqual(state.logInTx, [true]);
   });
 
@@ -288,7 +299,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
       qty: new Prisma.Decimal('0.00'),
       logError: new Error('operation_logs 写入失败'),
     });
-    await assert.rejects(() => service.delete(42, operator, '10.0.0.1'), /operation_logs/);
+    await assert.rejects(() => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'), /operation_logs/);
     assert.deepEqual(
       state.logInTx,
       [true],
@@ -299,7 +310,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
   it('商品不存在 → NOT_FOUND，不进入删除事务', async () => {
     const { service, state } = build({ exists: false, recordCount: 0, qty: null });
     await expectBiz(
-      () => service.delete(42, operator, '10.0.0.1'),
+      () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
       ERR.PRODUCT.NOT_FOUND,
       '不存在',
     );
@@ -316,7 +327,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
       locked: [],
     });
     await expectBiz(
-      () => service.delete(42, operator, '10.0.0.1'),
+      () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
       ERR.PRODUCT.NOT_FOUND,
       '不存在',
     );
@@ -335,7 +346,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
       }),
     });
     await expectBiz(
-      () => service.delete(42, operator, '10.0.0.1'),
+      () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
       ERR.PRODUCT.IN_USE,
       '库存或单据',
     );

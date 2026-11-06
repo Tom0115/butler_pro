@@ -31,6 +31,7 @@ import { PrismaService } from '../dist/modules/prisma/prisma.service.js';
 import { ProductService } from '../dist/modules/product/item/product.service.js';
 import type { JwtUserPayload } from '../dist/modules/auth/auth.decorators.js';
 import { Idempotent } from '../dist/common/idempotency/idempotency.decorator.js';
+import { runWithoutIdempotency } from '../dist/common/idempotency/idempotency.complete.js';
 
 // 慢业务的睡眠时长：必须大于 TimeoutInterceptor 的 45s（否则请求正常返回，测不到超时路径）
 const SLOW_MS = 50_000;
@@ -69,7 +70,10 @@ class SlowController {
       salePrice: body.salePrice,
     });
     const product = appRef.get(ProductService);
-    return product.create(parsed, operatorRef, '127.0.0.1');
+    // 关键：本探针要验的是「回填只能等拦截器」的遗留路径（业务已提交、响应没回来 → 行停在 pending）。
+    // 商品域 2026-11-06 起在业务事务内回填 completed，直接调 create 会让这条路径消失（50s 后回填成功，
+    // 同键重试变成回放而不是「处理中」）。所以这里显式在无幂等上下文里执行业务，等价于「未接事务内回填」的端点。
+    return runWithoutIdempotency(() => product.create(parsed, operatorRef, '127.0.0.1'));
   }
 }
 // 等价于 @Controller('__probe') + @Post('slow-create') + @Body() + @Idempotent()

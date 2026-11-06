@@ -2,21 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { ERR, LOG_ACTIONS, LOG_MODULES, PRODUCT_STATUS_NAMES } from '@butler/api-contracts';
 import type {
   ProductBatchCategoryDto,
+  ProductBatchCategoryResult,
   ProductBatchDeleteResult,
   ProductBatchIdsDto,
   ProductBatchStatusDto,
+  ProductBatchStatusResult,
 } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { guardDb } from '../../../common/prisma/guard-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import {
-  applyStatementBudget,
-  businessTxOptions,
-} from '../../../common/db/statement-budget.js';
 import { findReferencedProductIds } from './product-reference.js';
+import { withWriteTx } from '../../../common/crud/write-tx.js';
+import { finishWrite } from '../../../common/crud/complete.js';
 import { productDeleteLine } from './product-audit.js';
 import { deleteProductsCore } from './product-delete-core.js';
 
@@ -34,21 +33,31 @@ export class ProductBatchService {
     dto: ProductBatchCategoryDto,
     operator: JwtUserPayload,
     ip: string,
-  ): Promise<{ updated: number }> {
-    if (dto.categoryId != null) {
-      const category = await this.prisma.category.findUnique({
-        where: { id: BigInt(dto.categoryId) },
-        select: { id: true },
-      });
-      if (!category) {
-        throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '目标分类不存在或已被删除');
-      }
-    }
+  ): Promise<ProductBatchCategoryResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     const targetCategoryId = dto.categoryId != null ? BigInt(dto.categoryId) : null;
-    const result = await guardDb(
-      () =>
-        this.prisma.product.updateManyAndReturn({
+    // 写 + 审计同事务（2026-11-06 对齐品牌/单位）：日志写不进去就整笔回滚；
+    // 返回 { updated, skipped } 逐行交代「没改成的是已经就在目标分类、还是行没了」（前端按原因提示）
+    return withWriteTx(
+      this.prisma,
+      {
+        fk: {
+          code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
+          message: '目标分类不存在或已被删除，请刷新后重试',
+        },
+        context: 'productBatchCategory',
+      },
+      async (tx) => {
+        if (dto.categoryId != null) {
+          const category = await tx.category.findUnique({
+            where: { id: BigInt(dto.categoryId) },
+            select: { id: true },
+          });
+          if (!category) {
+            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '目标分类不存在或已被删除');
+          }
+        }
+        const result = await tx.product.updateManyAndReturn({
           // 只写「真的会变」的行（2026-11-04 商品域审查 F4）：把已经是目标分类的行也 update 一遍，
           // 会让它们白涨 version，别人开着的编辑表单随后保存就撞一个假冲突（坑 141/164）。
           // 注意 Prisma 的 not 不含 NULL：目标是具体分类时要把「当前未分类」显式带上；
@@ -61,57 +70,99 @@ export class ProductBatchService {
           },
           data: {
             categoryId: targetCategoryId,
-            // 批量改分类也涨 version：别人开着的编辑表单保存时会撞 PRODUCT_VERSION_CONFLICT，而不是把分类改动静默写回旧值
+            // 批量改分类也涨 version：别人开着的编辑表单保存时会撞 PRODUCT_VERSION_CONFLICT
             version: { increment: 1 },
           },
           select: { id: true },
-        }),
-      // 预检与写入之间目标分类被并发删除：FK RESTRICT 在此兜成 409（B7：引用性交给 DB）
-      {
-        fk: {
-          code: ERR.PRODUCT.CATEGORY_NOT_FOUND,
-          message: '目标分类不存在或已被删除，请刷新后重试',
-        },
+        });
+        const changedIds = result.map((r) => Number(r.id));
+        const changedSet = new Set(changedIds);
+        const rest = dto.ids.filter((id) => !changedSet.has(id));
+        const existing = rest.length
+          ? await tx.product.findMany({
+              where: { id: { in: rest.map((id) => BigInt(id)) } },
+              select: { id: true },
+            })
+          : [];
+        const existingSet = new Set(existing.map((r) => Number(r.id)));
+        const skipped = rest.map((id) => ({
+          id,
+          reason: (existingSet.has(id) ? 'already' : 'missing') as 'already' | 'missing',
+        }));
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.PRODUCT,
+            action: LOG_ACTIONS.PRODUCT_BATCH_CATEGORY,
+            targetDesc: `商品批量改分类（${changedIds.length} 个）`,
+            detail: {
+              count: changedIds.length,
+              categoryId: dto.categoryId,
+              ids: changedIds,
+              skipped: skipped.length,
+            },
+            ip,
+          },
+          { tx },
+        );
+        return finishWrite(tx, { updated: changedIds.length, skipped });
       },
     );
-    const changedIds = result.map((r) => Number(r.id));
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.PRODUCT_BATCH_CATEGORY,
-      targetDesc: `商品批量改分类（${changedIds.length} 个）`,
-      detail: { count: changedIds.length, categoryId: dto.categoryId, ids: changedIds },
-      ip,
-    });
-    return { updated: changedIds.length };
   }
 
   async batchStatus(
     dto: ProductBatchStatusDto,
     operator: JwtUserPayload,
     ip: string,
-  ): Promise<{ updated: number }> {
+  ): Promise<ProductBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
-    // guardDb 豁免：status 为枚举（契约 zod 锁定）无唯一/FK 约束路径，updateMany 零匹配不抛 P2025
-    // 只写真的会变状态的行（F4）：重复点「停用」不该让整页编辑弹窗集体撞假冲突
-    const changed = await this.prisma.product.updateManyAndReturn({
-      where: { id: { in: ids }, status: { not: dto.status } },
-      // 版本令牌自增（2026-10-31，与 batchCategory 同口径）：停用/启用也要让旧编辑表单失效
-      data: { status: dto.status, version: { increment: 1 } },
-      select: { id: true },
-    });
-    const changedIds = changed.map((r) => Number(r.id));
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PRODUCT,
-      action: LOG_ACTIONS.PRODUCT_BATCH_STATUS,
-      targetDesc: `商品批量${PRODUCT_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
-      detail: { count: changedIds.length, status: dto.status, ids: changedIds },
-      ip,
-    });
-    return { updated: changedIds.length };
+    // 写 + 审计同事务（2026-11-06）；返回逐行 skipped 原因：本来就是这个状态 vs 行已不存在
+    return withWriteTx(
+      this.prisma,
+      { context: 'productBatchStatus' },
+      async (tx) => {
+        // 只写真的会变状态的行（F4）：重复点「停用」不该让整页编辑弹窗集体撞假冲突
+        const changed = await tx.product.updateManyAndReturn({
+          where: { id: { in: ids }, status: { not: dto.status } },
+          // 版本令牌自增（与 batchCategory 同口径）：停用/启用也要让旧编辑表单失效
+          data: { status: dto.status, version: { increment: 1 } },
+          select: { id: true },
+        });
+        const changedIds = changed.map((r) => Number(r.id));
+        const changedSet = new Set(changedIds);
+        const rest = dto.ids.filter((id) => !changedSet.has(id));
+        const existing = rest.length
+          ? await tx.product.findMany({
+              where: { id: { in: rest.map((id) => BigInt(id)) } },
+              select: { id: true },
+            })
+          : [];
+        const existingSet = new Set(existing.map((r) => Number(r.id)));
+        const skipped = rest.map((id) => ({
+          id,
+          reason: (existingSet.has(id) ? 'already' : 'missing') as 'already' | 'missing',
+        }));
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.PRODUCT,
+            action: LOG_ACTIONS.PRODUCT_BATCH_STATUS,
+            targetDesc: `商品批量${PRODUCT_STATUS_NAMES[dto.status]}（${changedIds.length} 个）`,
+            detail: {
+              count: changedIds.length,
+              status: dto.status,
+              ids: changedIds,
+              skipped: skipped.length,
+            },
+            ip,
+          },
+          { tx },
+        );
+        return finishWrite(tx, { updated: changedIds.length, skipped });
+      },
+    );
   }
 
   async batchDelete(
@@ -180,12 +231,19 @@ export class ProductBatchService {
     let deleted = 0;
     let finalSkipped = skipped;
     if (deletable.length) {
-      const outcome = await guardDb(
-        () =>
-          // 事务 options 跟请求预算走（2026-11-04 审查 F1）：默认 5s 等锁就抛 P2028 翻成「操作繁忙」，
-          // 而同模块的 update/updatePrice 是 min(剩余预算,30s)+1s —— 同一份时钟不能一域两制（坑 169）
-          this.prisma.$transaction(async (tx) => {
-            await applyStatementBudget(tx);
+      const outcome = await withWriteTx(
+        this.prisma,
+        {
+          // 预检与删除之间的并发新增引用（B7：引用性交给 DB）。并发写出的库存行也会撞
+          // inventories FK，所以文案不写死「被单据引用」（2026-11-04 商品域审查 F5）
+          fk: {
+            code: ERR.PRODUCT.IN_USE,
+            message:
+              '部分商品在删除瞬间被新的库存或单据挂上，本次未删除任何商品，请刷新后重试；长期不用可改为停用',
+          },
+          context: 'productBatchDelete',
+        },
+        async (tx) => {
             const result = await deleteProductsCore(tx, this.inventory, deletable);
             // 「预检时还在、进事务时已没了」= 并发另一路先删掉了：必须进 skipped 并回报，
             // 否则响应里 deleted + skipped 小于入参数量，用户与前端都无法解释「少的那一个去哪了」
@@ -217,32 +275,35 @@ export class ProductBatchService {
               },
               { tx },
             );
-            return { deleted: result.deleted, skipped: skippedRows };
-          }, businessTxOptions()),
-        {
-          // 预检与删除之间的并发新增引用（B7：引用性交给 DB）。并发写出的库存行也会撞
-          // inventories FK，所以文案不写死「被单据引用」（2026-11-04 商品域审查 F5）
-          fk: {
-            code: ERR.PRODUCT.IN_USE,
-            message:
-              '部分商品在删除瞬间被新的库存或单据挂上，本次未删除任何商品，请刷新后重试；长期不用可改为停用',
-          },
-          context: 'productBatchDelete',
+            return finishWrite(tx, { deleted: result.deleted, skipped: skippedRows });
         },
       );
       deleted = outcome.deleted;
       finalSkipped = outcome.skipped;
     } else {
-      // 全被预检拦下：没有删除动作也要留一条日志，否则「批量删除点过、全被拒」在审计里查不到
-      await this.opLog.log({
-        userId: BigInt(operator.sub),
-        username: operator.username,
-        module: LOG_MODULES.PRODUCT,
-        action: LOG_ACTIONS.PRODUCT_BATCH_DELETE,
-        targetDesc: `商品批量删除（0 个，跳过 ${skipped.length} 个）`,
-        detail: { attempted: dto.ids.length, deleted: 0, candidates: [], skipped },
-        ip,
-      });
+      // 全被预检拦下：没有删除动作也要留一条日志，否则「批量删除点过、全被拒」在审计里查不到。
+      // 同样包进事务（2026-11-06）：日志写不进去就不许报成功，0 写入的重试成本为零
+      const outcome = await withWriteTx(
+        this.prisma,
+        { context: 'productBatchDelete' },
+        async (tx) => {
+          await this.opLog.log(
+            {
+              userId: BigInt(operator.sub),
+              username: operator.username,
+              module: LOG_MODULES.PRODUCT,
+              action: LOG_ACTIONS.PRODUCT_BATCH_DELETE,
+              targetDesc: `商品批量删除（0 个，跳过 ${skipped.length} 个）`,
+              detail: { attempted: dto.ids.length, deleted: 0, candidates: [], skipped },
+              ip,
+            },
+            { tx },
+          );
+          return finishWrite(tx, { deleted: 0, skipped });
+        },
+      );
+      deleted = outcome.deleted;
+      finalSkipped = outcome.skipped;
     }
     return { deleted, skipped: finalSkipped };
   }

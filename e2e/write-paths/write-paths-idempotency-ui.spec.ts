@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { productContracts, masterDataContracts } from '@butler/api-contracts';
-import { api } from '../helpers/api';
+import { api, deleteProductById } from '../helpers/api';
 
 // 幂等冲突弹窗的 GUI 实操护栏（2026-11-03）：真服务端 + 真浏览器，不打桩。
 //
@@ -178,11 +178,11 @@ test.describe.serial('幂等冲突弹窗', () => {
         INTENT_STORAGE_KEY,
       );
       if (createdId) {
-        const delForm = await api(page, productContracts.productDelete, { id: createdId });
+        const delForm = await deleteProductById(page, createdId);
         expect(delForm.code, `清理表单商品应成功：${delForm.message ?? ''}`).toBe('OK');
       }
       if (seedId) {
-        const del = await api(page, productContracts.productDelete, { id: seedId });
+        const del = await deleteProductById(page, seedId);
         expect(del.code, `清理种子商品应成功：${del.message ?? ''}`).toBe('OK');
       }
     }
@@ -289,7 +289,7 @@ test.describe.serial('幂等冲突弹窗', () => {
         [seedId, '种子'],
       ] as const) {
         if (!id) continue;
-        const del = await api(page, productContracts.productDelete, { id });
+        const del = await deleteProductById(page, id);
         expect(del.code, `清理${label}商品应成功：${del.message ?? ''}`).toBe('OK');
       }
     }

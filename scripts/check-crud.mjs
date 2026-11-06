@@ -149,6 +149,52 @@ const REGISTRY = [
       ],
     },
   },
+  {
+    // 商品域：create/update/updatePrice/delete 四个写入口（create 走 writeWithAutoCode → writeProduct 单笔事务）
+    file: 'server/src/modules/product/item/product.service.ts',
+    fileRules: [
+      [/businessTxOptions\(\)/, '事务必须传 businessTxOptions()（建档的单笔事务也不能漏）'],
+      [/finishWrite\(tx,/, '写后响应与幂等回填必须走 finishWrite(tx, …)'],
+    ],
+    methods: {
+      update: [
+        WRITE_TX,
+        [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
+        [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
+        AUDIT_TX,
+        COMPLETE_TX,
+      ],
+      updatePrice: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      delete: [
+        WRITE_TX,
+        // 删除的预检（存在性 / 引用 / 库存）必须搬进事务，且版本先判：错误先报版本冲突，不再烧引用查询
+        [/before\.version !== dto\.version/, '删除必须先比对 version（在事务内、引用预检之前）'],
+        [/throwVersionConflict\(/, '版本不符必须走 throwVersionConflict（带 currentVersion + 计数）'],
+        AUDIT_TX,
+        COMPLETE_TX,
+      ],
+    },
+  },
+  {
+    // 商品批量：三个入口都要写+审计同事务、带回填；批量启停/改分类还要逐行交代 skipped
+    file: 'server/src/modules/product/item/product-batch.service.ts',
+    methods: {
+      batchCategory: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      batchStatus: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      batchDelete: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+    },
+  },
+  {
+    // 商品导入：行是逐条独立事务（各自 businessTxOptions），整批的汇总审计与幂等回填在一笔极短事务里
+    file: 'server/src/modules/product/item/product-import.service.ts',
+    fileRules: [
+      [/businessTxOptions\(\)/, '逐行事务必须传 businessTxOptions()'],
+      [/finishWrite\(tx,/, '汇总响应与幂等回填必须走 finishWrite(tx, …)'],
+    ],
+    methods: {
+      import: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+    },
+  },
 ];
 
 function methodBody(text, name) {
