@@ -53,20 +53,32 @@ export function useProductRowActions(nav: ProductRowNav) {
 
   // 操作列"启停"：复用批量启停接口，单行动作不清空已勾选行
   const { mutate: toggleStatusMutate } = useMutation({
-    mutationFn: ({ row, next }: { row: ProductDto; next: ProductDto['status'] }) =>
-      productApi.productBatchStatus({ ids: [row.id], status: next }),
-    onSuccess: (_r, { row, next }) => {
+    mutationFn: ({
+      row,
+      next,
+      intent,
+    }: {
+      row: ProductDto;
+      next: ProductDto['status'];
+      intent: SubmitIntent;
+    }) =>
+      productApi.productBatchStatus({ ids: [row.id], status: next }, { idempotencyKey: intent.key }),
+    onSuccess: (_r, { row, next, intent }) => {
+      intent.done();
       toastSuccess(`已${PRODUCT_STATUS_NAMES[next]}「${row.name}」`);
       void queryClient.invalidateQueries({ queryKey: ['product'] });
       // 库存页的商品状态列是联表取值：启停后不失效就会一直显示旧状态（坑 135）
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     },
+    onError: (_e, { intent }) => intent.done(),
   });
   function toggleStatus(row: ProductDto) {
+    const next =
+      row.status === PRODUCT_STATUS.ENABLED ? PRODUCT_STATUS.DISABLED : PRODUCT_STATUS.ENABLED;
     toggleStatusMutate({
       row,
-      next:
-        row.status === PRODUCT_STATUS.ENABLED ? PRODUCT_STATUS.DISABLED : PRODUCT_STATUS.ENABLED,
+      next,
+      intent: newSubmitIntent(`product-toggle-${row.id}-${next}`),
     });
   }
 

@@ -63,6 +63,13 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
   const batchTarget = ref<number[] | null>(null);
   const batchToUncategorized = ref(false);
 
+  /** 批量结果的 skipped 拆成「已在目标态」与「不存在（并发被删）」两类（服务端逐行交代） */
+  function summarizeBatch(r: { updated: number; skipped: { reason: 'already' | 'missing' }[] }) {
+    const missing = r.skipped.filter((s) => s.reason === 'missing').length;
+    const already = r.skipped.length - missing;
+    return { updated: r.updated, missing, already };
+  }
+
   function openBatchCategory(ids: number[]) {
     batchIds.value = ids;
     batchTarget.value = null;
@@ -71,14 +78,19 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
   }
 
   const { mutate: batchCategoryMutate, isPending: batching } = useMutation({
-    mutationFn: (input: ProductBatchCategoryDto) => productApi.productBatchCategory(input),
-    onSuccess: (r, input) => {
-      toastSuccess(
-        `已将 ${r.updated} 个商品移至${input.categoryId == null ? '未分类' : '目标分类'}`,
-      );
+    mutationFn: ({ input, intent }: { input: ProductBatchCategoryDto; intent: SubmitIntent }) =>
+      productApi.productBatchCategory(input, { idempotencyKey: intent.key }),
+    onSuccess: (r, { input, intent }) => {
+      intent.done();
+      const { updated, missing, already } = summarizeBatch(r);
+      const target = input.categoryId == null ? '未分类' : '目标分类';
+      if (updated) toastSuccess(`已将 ${updated} 个商品移至${target}`);
+      if (already) toastSuccess(`另外 ${already} 个商品本来就在${target}`);
+      if (missing) toastWarning(`${missing} 个商品已不存在（可能刚被他人删除），未处理`);
       batchOpen.value = false;
       afterBatch();
     },
+    onError: (_e, { intent }) => intent.done(),
   });
 
   function confirmBatchCategory(): boolean {
@@ -91,17 +103,26 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
       toastWarning('请选择目标分类，或勾选"移至未分类"');
       return false; // 弹窗保持
     }
-    batchCategoryMutate({ ids: batchIds.value, categoryId: targetId });
+    const ids = batchIds.value;
+    const scope = `product-batch-category:${[...ids].sort((a, b) => a - b).join(',')}:${String(targetId)}`;
+    batchCategoryMutate({ input: { ids, categoryId: targetId }, intent: newSubmitIntent(scope) });
     return true;
   }
 
   // ---- 启用 / 停用：可逆操作，不弹确认 ----
   const { mutate: batchStatusMutate } = useMutation({
-    mutationFn: (input: ProductBatchStatusDto) => productApi.productBatchStatus(input),
-    onSuccess: (r, input) => {
-      toastSuccess(`已${PRODUCT_STATUS_NAMES[input.status]} ${r.updated} 个商品`);
+    mutationFn: ({ input, intent }: { input: ProductBatchStatusDto; intent: SubmitIntent }) =>
+      productApi.productBatchStatus(input, { idempotencyKey: intent.key }),
+    onSuccess: (r, { input, intent }) => {
+      intent.done();
+      const label = PRODUCT_STATUS_NAMES[input.status];
+      const { updated, missing, already } = summarizeBatch(r);
+      if (updated) toastSuccess(`已${label} ${updated} 个商品`);
+      if (already) toastSuccess(`另外 ${already} 个商品本就是${label}状态，无需变更`);
+      if (missing) toastWarning(`${missing} 个商品已不存在（可能刚被他人删除），未处理`);
       afterBatch();
     },
+    onError: (_e, { intent }) => intent.done(),
   });
 
   // ---- 删除：确认后提交；有流水/库存的商品由服务端按 D2 跳过并回报 ----
@@ -154,10 +175,16 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
         openBatchCategory(ids);
         break;
       case 'enable':
-        batchStatusMutate({ ids, status: PRODUCT_STATUS.ENABLED });
+        batchStatusMutate({
+          input: { ids, status: PRODUCT_STATUS.ENABLED },
+          intent: newSubmitIntent(`product-batch-status:enabled:${[...ids].sort((a, b) => a - b).join(',')}`),
+        });
         break;
       case 'disable':
-        batchStatusMutate({ ids, status: PRODUCT_STATUS.DISABLED });
+        batchStatusMutate({
+          input: { ids, status: PRODUCT_STATUS.DISABLED },
+          intent: newSubmitIntent(`product-batch-status:disabled:${[...ids].sort((a, b) => a - b).join(',')}`),
+        });
         break;
       case 'delete':
         confirmBatchDelete(ids);

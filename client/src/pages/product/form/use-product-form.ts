@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { FormInst, FormItemRule } from 'naive-ui';
-import type { ProductDto, ProductSaveDto, ProductStatus } from '@butler/api-contracts';
+import type { ProductDto, ProductSaveDto, ProductStatus, ProductUpdateDto } from '@butler/api-contracts';
 import { BRAND_STATUS, ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { RequestError } from '@/api/client';
@@ -175,7 +175,14 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     // 乐观锁令牌与 id 同源：编辑取详情里的 version，复制是新建档不带令牌（null）
     editingVersion.value = asCopy ? null : d.version;
     warningEnabled.value = formModel.minStock !== '' || formModel.maxStock !== '';
+    // 干净快照与表单同源（必须在 warningEnabled 之后取：min/max 的落库形态取决于它）
+    baseline = asCopy ? null : buildBase(formModel);
   }
+
+  // 装载时的干净快照（2026-11-06 真差量）：编辑保存只发"装载后真正变过的字段"。
+  // 全量回写 + 重取令牌 = 合法覆盖（crud.md §12.1）：CAS 只证明"读的那版之后没人改"，
+  // 重取令牌再发全量会把别人改的其它字段一起盖回去。
+  let baseline: ProductSaveDto | null = null;
 
   // 提交意图（2026-11-03）：从点保存到成功/换单之间的所有重试共用一个幂等键，键落 sessionStorage（刷新、误关页签后仍是同一次意图）。
   // 编辑态也带键：不是为了防重复建档，而是「响应丢失后重试」——首次其实已提交成功时，服务端能原样回放，
@@ -214,6 +221,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       } else {
         Object.assign(formModel, emptyForm());
         editingVersion.value = null;
+        baseline = null;
         warningEnabled.value = false;
       }
       if (seq !== loadSeq) return;
@@ -224,6 +232,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       // 清空并标干净，避免守卫把一次加载失败当成"未保存的修改"
       Object.assign(formModel, emptyForm());
       editingVersion.value = null;
+      baseline = null;
       warningEnabled.value = false;
       markClean();
       if (!(err instanceof RequestError)) throw err;
@@ -257,6 +266,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     resetSubmitIntent();
     Object.assign(formModel, emptyForm());
     editingVersion.value = null;
+    baseline = null;
     warningEnabled.value = false;
     formRef.value?.restoreValidation();
     markClean();
@@ -301,16 +311,42 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
    * 编辑态提交体：id 与 version 令牌同源（2026-10-31 乐观锁，与品牌/单位/分类同口径）。
    * 令牌由 loadFor 装载详情时取走；submit 开头已保证存在，防重弹窗也只能从 submit 进入。
    */
-  function editPayload(values: ProductFormValues) {
+  /** 相等判定：别名是数组，逐项比；其余都是标量（金额/数量以 canonical 文本形态比） */
+  function sameValue(a: unknown, b: unknown): boolean {
+    if (Array.isArray(a) || Array.isArray(b)) {
+      const x = Array.isArray(a) ? a : [];
+      const y = Array.isArray(b) ? b : [];
+      return x.length === y.length && x.every((v, i) => v === y[i]);
+    }
+    return a === b;
+  }
+
+  /**
+   * 编辑态提交体 = 真差量（2026-11-06）：id/version 之外只放"装载快照之后真正变过的字段"。
+   * 未变字段不出现在 body 里（契约 `undefined` = 不改），服务端就不会拿旧值把别人刚改的字段覆盖回去——
+   * 这也是「保留我的修改」只重取 version 仍安全的前提（crud.md §12.1）。
+   * 返回 null = 一个字段都没改：连请求都不该发（空保存也不该涨版本）。
+   */
+  function editPayload(values: ProductFormValues): ProductUpdateDto | null {
+    const full = buildBase(values);
+    const body: Record<string, unknown> = {};
+    if (baseline == null) {
+      Object.assign(body, full);
+    } else {
+      for (const key of Object.keys(full) as (keyof ProductSaveDto)[]) {
+        if (!sameValue(full[key], baseline[key])) body[key] = full[key];
+      }
+    }
+    if (Object.keys(body).length === 0) return null;
     return {
       id: editingId.value!,
       version: editingVersion.value!,
-      ...buildBase(values),
-    };
+      ...body,
+    } as ProductUpdateDto;
   }
 
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
-    mutationFn: async (values: ProductFormValues) => {
+    mutationFn: async ({ values, patch }: { values: ProductFormValues; patch: ProductUpdateDto | null }) => {
       if (editingId.value == null) {
         // 幂等键（2026-11-03）：一次「提交意图」一个键，失败重试用同一个 → 服务端只建一条（响应丢失后重新点保存不会重复建档）
         submitIntent ??= newSubmitIntent('product-create');
@@ -322,7 +358,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       }
       // 编辑态的键按商品 id 分 scope：另一件商品的意图不能复用（内容必然不同，会被判成「键用过、内容变了」）
       submitIntent ??= newSubmitIntent(`product-update-${editingId.value}`);
-      const saved = await productApi.productUpdate(editPayload(values), {
+      const saved = await productApi.productUpdate(patch!, {
         idempotencyKey: submitIntent.key,
         presentFailure: presentSubmitFailure,
       });
@@ -348,6 +384,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     if (mode === 'saveAndNew') {
       Object.assign(formModel, emptyForm());
       warningEnabled.value = false;
+      baseline = null;
       formRef.value?.restoreValidation();
       markClean();
     } else {
@@ -495,8 +532,14 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       return;
     }
     const values: ProductFormValues = { ...formModel, aliases: [...formModel.aliases] };
+    // 真差量（2026-11-06）：一个字段都没改就不发请求——空保存不涨版本、不写「改前=改后」审计
+    const patch = editingId.value == null ? null : editPayload(values);
+    if (editingId.value != null && patch == null) {
+      toastSuccess('没有需要保存的改动');
+      return;
+    }
     try {
-      await saveAsync(values);
+      await saveAsync({ values, patch });
     } catch (err) {
       // 失败呈现已由拦截器交给 presentSubmitFailure（弹窗/警告）：这里不再弹任何东西，
       // 否则同一次失败会 toast + 弹窗各一遍（frontend.md「唯一弹点」）。
