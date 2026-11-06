@@ -126,6 +126,29 @@ const REGISTRY = [
       sort: [STRUCT, AUDIT_TX],
     },
   },
+  {
+    // 单据域（进货单试点）：单号必须在事务外取（计数器行锁持到提交，放进事务会让同一天开单串行化）
+    file: 'server/src/modules/purchase/purchase.service.ts',
+    fileRules: [
+      [/nextOrderNo\(this\.prisma, 'purchase_orders'\)/, '单号必须在事务外原子取号（nextOrderNo）'],
+    ],
+    methods: {
+      create: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      update: [
+        WRITE_TX,
+        [/where: \{ id: BigInt\(dto\.id\), version: dto\.expectedVersion \}/, 'CAS 的 where 必须同时带 id 与 expectedVersion'],
+        [/throwVersionConflict\(/, '版本不符必须走 throwVersionConflict（带 currentVersion + 计数）'],
+        AUDIT_TX,
+        COMPLETE_TX,
+      ],
+      cancel: [
+        WRITE_TX,
+        [/where: \{ id: BigInt\(dto\.id\), version: order\.version \}/, '作废也要 CAS（where 带 version），否则编辑与作废并发时看不到作废'],
+        AUDIT_TX,
+        COMPLETE_TX,
+      ],
+    },
+  },
 ];
 
 function methodBody(text, name) {

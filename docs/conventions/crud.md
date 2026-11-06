@@ -87,6 +87,7 @@
 - 库存副作用只经 `lockStockRows` / `changeStockBatch`，锁序不变。
 - 作废 = 反向冲正 + 留痕（铁律 10）；作废也要推进 version，否则编辑方看不见。
 - 单号用计数器表原子取号，取号在业务事务外，允许跳号（坑 83）。
+- 参考实现：`server/src/modules/purchase/purchase.service.ts` 的 `create`/`update`/`cancel` —— 单号事务外取、写与审计同事务、响应在同一事务内读全（`purchaseInclude`）、版本冲突走 `throwVersionConflict` 带 `currentVersion`、`list` 三查询走 RepeatableRead 同快照；并发证据 `pnpm probe:crud-purchase`。
 
 ## 9. 前端镜像
 

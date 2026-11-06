@@ -46,6 +46,7 @@ export class PurchaseController {
   }
 
   @Post('update')
+  @Idempotent()
   purchaseUpdate(
     @Body(new ZodValidationPipe(PurchaseUpdateSchema)) dto: PurchaseUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -55,6 +56,7 @@ export class PurchaseController {
   }
 
   @Post('cancel')
+  @Idempotent()
   purchaseCancel(
     @Body(new ZodValidationPipe(PurchaseCancelSchema)) dto: PurchaseCancelDto,
     @CurrentUser() operator: JwtUserPayload,

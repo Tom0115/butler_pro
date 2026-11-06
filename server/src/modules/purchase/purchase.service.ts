@@ -27,7 +27,9 @@ import { dateColumnWindow } from '../../common/utils/date-window.js';
 import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
-import { applyStatementBudget, businessTxOptions } from '../../common/db/statement-budget.js';
+import { withWriteTx } from '../../common/crud/write-tx.js';
+import { finishWrite } from '../../common/crud/complete.js';
+import { throwVersionConflict } from '../../common/crud/cas.js';
 
 // 采购进货（3.4 / 5.8）：开单即入库（销售「开单即出库」的镜像，B1 单事务：锁行→改库存→写流水→写单据），两态 completed/cancelled，无草稿无在途；结算在系统外，只记「进了什么货、成本多少」，无应付/账期；供应商不建档，supplier_name 自由文本快照；进货价纯事实台账，不回写商品档案；编辑（铁律 10）未作废随时可改，单事务冲正重出（原明细 reverse 扣回 → 重建明细 → 重新入库）带乐观锁 B3；作废整单 reverse；单号 CG + 唯一索引兜并发重试（≤3 次，B2）。
 
@@ -77,18 +79,22 @@ export class PurchaseService {
           }
         : {}),
     };
-    const [rows, total, agg] = await Promise.all([
-      this.prisma.purchaseOrder.findMany({
-        where,
-        include: purchaseInclude,
-        orderBy: { id: 'desc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      this.prisma.purchaseOrder.count({ where }),
-      // 表尾合计（当前筛选全量，非当前页）：单数/进货金额
-      this.prisma.purchaseOrder.aggregate({ where, _sum: { totalAmount: true } }),
-    ]);
+    const [rows, total, agg] = await this.prisma.$transaction(
+      [
+        this.prisma.purchaseOrder.findMany({
+          where,
+          include: purchaseInclude,
+          orderBy: { id: 'desc' },
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+        }),
+        this.prisma.purchaseOrder.count({ where }),
+        // 表尾合计（当前筛选全量，非当前页）：单数/进货金额
+        this.prisma.purchaseOrder.aggregate({ where, _sum: { totalAmount: true } }),
+      ],
+      // 三查询必须同快照：否则并发开单/作废时会返回「total 说还有、list 空」或合计与列表对不上（与档案域 list 同口径）
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     return {
       list: rows.map((r) => this.toDto(r)),
       total,
@@ -158,62 +164,77 @@ export class PurchaseService {
 
     // guardDb 包整段事务（2026-11-04 审查 F4）：预检（assertProductsExist）到写明细之间商品可能被删，
     // 那时 FK RESTRICT 抛 P2003，不映射就是一发 500「系统繁忙」；文案单源在 PRODUCT_DELETED_ON_WRITE
-    const { createdId } = await guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
-      const created = await tx.purchaseOrder.create({
-        data: {
-          orderNo,
-          supplierName: dto.supplierName,
-          status: PURCHASE_STATUS.COMPLETED,
-          totalAmount: moneyText(total),
-          purchaseDate: parseDate(dto.purchaseDate),
-          remark: dto.remark,
-          creatorId: BigInt(operator.sub),
-          items: {
-            create: lines.map((l) => ({
-              productId: BigInt(l.productId),
-              productName: l.productName,
-              productCode: l.productCode,
-              brandName: l.brandName,
-              spec: l.spec,
-                  unitName: l.unitName,
-                  qty: l.qty,
-                  unitPrice: l.unitPrice,
-                  amount: l.amount,
-                })),
-              },
-            },
-            select: { id: true },
-          });
-
-          // 开单即入库（purchase_in 流水；商品 id 序防死锁）
-          const ordered = [...this.mergeQtyByProduct(lines).entries()].sort((a, b) => a[0] - b[0]);
-          for (const [productId, qty] of ordered) {
-            await this.inventory.changeStock(tx, {
-              productId,
-              changeQty: qty,
-              bizType: INVENTORY_BIZ_TYPES.PURCHASE_IN,
-              bizId: Number(created.id),
-              operatorId: Number(operator.sub),
-            });
-          }
-          return { createdId: created.id };
-        }, businessTxOptions()),
+    const result = await withWriteTx(
+      this.prisma,
       { fk: PRODUCT_DELETED_ON_WRITE, context: 'purchaseCreate' },
+      async (tx) => {
+        const created = await tx.purchaseOrder.create({
+          data: {
+            orderNo,
+            supplierName: dto.supplierName,
+            status: PURCHASE_STATUS.COMPLETED,
+            totalAmount: moneyText(total),
+            purchaseDate: parseDate(dto.purchaseDate),
+            remark: dto.remark,
+            creatorId: BigInt(operator.sub),
+            items: {
+              create: lines.map((l) => ({
+                productId: BigInt(l.productId),
+                productName: l.productName,
+                productCode: l.productCode,
+                brandName: l.brandName,
+                spec: l.spec,
+                unitName: l.unitName,
+                qty: l.qty,
+                unitPrice: l.unitPrice,
+                amount: l.amount,
+              })),
+            },
+          },
+          select: { id: true },
+        });
+
+        // 开单即入库（purchase_in 流水；商品 id 序防死锁）
+        const ordered = [...this.mergeQtyByProduct(lines).entries()].sort((a, b) => a[0] - b[0]);
+        for (const [productId, qty] of ordered) {
+          await this.inventory.changeStock(tx, {
+            productId,
+            changeQty: qty,
+            bizType: INVENTORY_BIZ_TYPES.PURCHASE_IN,
+            bizId: Number(created.id),
+            operatorId: Number(operator.sub),
+          });
+        }
+
+        // 审计同事务（九段第 8 段）：写与痕一起提交，进程中断不会留下「入了库但查不到谁开的单」
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.PURCHASE,
+            action: LOG_ACTIONS.PURCHASE_CREATE,
+            targetId: created.id,
+            targetDesc: `进货单 ${orderNo}`,
+            detail: {
+              totalAmount: moneyText(total),
+              purchaseDate: dto.purchaseDate,
+              supplierName: dto.supplierName,
+            },
+            ip,
+          },
+          { tx },
+        );
+
+        // 写后响应必须在同一事务内读全（与详情同 include）：提交后再回读，撞上并发作废就会把已成功的开单报成「不存在」
+        const row = await tx.purchaseOrder.findUnique({
+          where: { id: created.id },
+          include: purchaseInclude,
+        });
+        if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
+        return finishWrite(tx, this.toDto(row));
+      },
     );
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PURCHASE,
-      action: LOG_ACTIONS.PURCHASE_CREATE,
-      targetId: createdId,
-      targetDesc: `进货单 ${orderNo}`,
-      detail: { totalAmount: moneyText(total), purchaseDate: dto.purchaseDate, supplierName: dto.supplierName },
-      ip,
-    });
-    return this.detail(Number(createdId));
+    return result;
   }
 
   // ---------------- 编辑（铁律 10 对齐销售单：未作废随时可改，冲正重出） ----------------
@@ -223,8 +244,13 @@ export class PurchaseService {
     const total = this.totalOf(lines);
 
     let reversedCount = 0;
-    const updated = await this.prisma.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
+    const updated = await withWriteTx(
+      this.prisma,
+      {
+        notFound: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
+        context: 'purchaseUpdate',
+      },
+      async (tx) => {
       const order = await tx.purchaseOrder.findUnique({
         where: { id: BigInt(dto.id) },
         select: { status: true, version: true, orderNo: true },
@@ -235,7 +261,14 @@ export class PurchaseService {
       }
       // 乐观锁 = version CAS（与销售编辑同口径）：比较单调自增整型，不比较秒级 updated_at 渲染串（同秒两次编辑会互相看不见）；本路径没有 FOR UPDATE，快路径比对仅用于文案，正确性由下方 CAS 写入保证（铁律 13）
       if (order.version !== dto.expectedVersion) {
-        throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
+        // 与档案域同形状：带 currentVersion + 统一计数，前端才能「只换令牌、内容不动再点一次」
+        throwVersionConflict({
+          domain: 'purchase',
+          code: ERR.ORDER.NOT_EDITABLE,
+          message: '单据已被他人修改，请刷新后重试',
+          currentVersion: order.version,
+          expectedVersion: dto.expectedVersion,
+        });
       }
 
       // 冲正：原明细 reverse 扣回（进货是入库方向，反向 = 取负——退货服务同款）
@@ -303,30 +336,64 @@ export class PurchaseService {
           operatorId: Number(operator.sub),
         });
       }
-      return row;
-    });
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PURCHASE,
-      action: LOG_ACTIONS.PURCHASE_UPDATE,
-      targetId: BigInt(dto.id),
-      targetDesc: `进货单 ${updated.orderNo}`,
-      detail: {
-        totalAmount: moneyText(total),
-        reversedLines: reversedCount,
-        expectedVersion: dto.expectedVersion,
+      // 审计同事务：编辑是不可逆动作（冲正重出），写与痕必须一起提交
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.PURCHASE,
+          action: LOG_ACTIONS.PURCHASE_UPDATE,
+          targetId: BigInt(dto.id),
+          targetDesc: `进货单 ${row.orderNo}`,
+          detail: {
+            totalAmount: moneyText(total),
+            reversedLines: reversedCount,
+            expectedVersion: dto.expectedVersion,
+          },
+          ip,
+        },
+        { tx },
+      );
+      return finishWrite(tx, this.toDto(row));
       },
-      ip,
+    ).catch(async (e) => {
+      // 并发编辑落败方：两个请求在 READ COMMITTED 下都读到同一个旧 version，pre-check 必过，
+      // 真冲突在 CAS 那步以 P2025 出现、guardDb 只给一句中文。这里补一次回查带上 currentVersion，
+      // 前端才能「只换令牌、内容不动再点一次」；回查不到（单据被删）原样上抛。
+      if (
+        e instanceof BizException &&
+        e.bizCode === ERR.ORDER.NOT_EDITABLE &&
+        e.bizMessage === '单据已被他人修改，请刷新后重试'
+      ) {
+        const still = await this.prisma.purchaseOrder.findUnique({
+          where: { id: BigInt(dto.id) },
+          select: { version: true },
+        });
+        if (still) {
+          throwVersionConflict({
+            domain: 'purchase',
+            code: ERR.ORDER.NOT_EDITABLE,
+            message: '单据已被他人修改，请刷新后重试',
+            currentVersion: still.version,
+            expectedVersion: dto.expectedVersion,
+          });
+        }
+      }
+      throw e;
     });
-    return this.toDto(updated);
+    return updated;
   }
 
   // ---------------- 作废（管理员） ----------------
 
   async cancel(dto: PurchaseCancelDto, operator: JwtUserPayload, ip: string) {
-    await this.prisma.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
+    await withWriteTx(
+      this.prisma,
+      {
+        notFound: { code: ERR.ORDER.NOT_CANCELLABLE, message: '单据已被他人修改，请刷新后重试' },
+        context: 'purchaseCancel',
+      },
+      async (tx) => {
       const order = await tx.purchaseOrder.findUnique({
         where: { id: BigInt(dto.id) },
         select: { status: true, version: true, orderNo: true },
@@ -368,17 +435,23 @@ export class PurchaseService {
           notFound: { code: ERR.ORDER.NOT_CANCELLABLE, message: '单据已被他人修改，请刷新后重试' },
         },
       );
-    });
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.PURCHASE,
-      action: LOG_ACTIONS.PURCHASE_CANCEL,
-      targetId: BigInt(dto.id),
-      targetDesc: `进货单 ${dto.id}`,
-      detail: { cancelReason: dto.cancelReason },
-      ip,
-    });
+      // 审计同事务：作废是不可逆动作，写与痕必须一起提交
+      await this.opLog.log(
+        {
+          userId: BigInt(operator.sub),
+          username: operator.username,
+          module: LOG_MODULES.PURCHASE,
+          action: LOG_ACTIONS.PURCHASE_CANCEL,
+          targetId: BigInt(dto.id),
+          targetDesc: `进货单 ${order.orderNo}`,
+          detail: { cancelReason: dto.cancelReason },
+          ip,
+        },
+        { tx },
+      );
+      return finishWrite(tx, { success: true as const });
+      },
+    );
     return { success: true as const };
   }
 
