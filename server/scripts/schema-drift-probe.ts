@@ -16,7 +16,7 @@
  *  3) 登记册自洽：清单每个名字必须出现在文档正文（防止只加清单、忘了写人读表）。
  *
  * 清单来源 = docs/conventions/handwritten-sql.md 的 `handwritten-manifest` 标记块（唯一真源）。
- * 只读，不动业务数据。
+ * 除最后一段 `BEGIN … ROLLBACK` 的唯一性行为断言外只读，不落任何业务数据。
  *
  * 用法：pnpm --filter @butler/server probe:schema [-- --manifest=<path>]
  */
@@ -234,6 +234,38 @@ async function main(): Promise<void> {
     for (const table of Object.keys(PRODUCT_FK_POLICY)) {
       if (!fkSeen.has(table)) {
         errors.push(`外键：${table}.product_id → products 不存在（FK 被删掉了？删除保护会退化成应用层 check-then-act）`);
+      }
+    }
+
+    // 6) 根级分类同名唯一：两条部分唯一索引的**行为**断言（清单只证明索引在，
+    //    这里证明它真的挡得住；整段包在 BEGIN … ROLLBACK 里，不落任何数据）
+    {
+      const probeName = `__schema_probe_${Date.now().toString(36)}`;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          'INSERT INTO categories (name, parent_id, sort_order, updated_at) VALUES ($1, NULL, 0, now())',
+          [probeName],
+        );
+        let rejected = false;
+        try {
+          // 只改大小写：命中的应是 categories_name_root_lower_key
+          await client.query(
+            'INSERT INTO categories (name, parent_id, sort_order, updated_at) VALUES ($1, NULL, 0, now())',
+            [probeName.toUpperCase()],
+          );
+        } catch (e) {
+          rejected = (e as { code?: string }).code === '23505';
+        }
+        await client.query('ROLLBACK');
+        if (!rejected) {
+          errors.push(
+            '一级分类同名唯一失效：同名大小写变体未被 23505 拒绝（categories_name_root_lower_key 丢了？）',
+          );
+        }
+      } finally {
+        client.release();
       }
     }
 
