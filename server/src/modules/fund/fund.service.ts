@@ -18,8 +18,6 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { applyStatementBudget } from '../../common/db/statement-budget.js';
 
-
-
 const paymentInclude = {
   creator: { select: { name: true } },
   customer: { select: { name: true } },
@@ -34,8 +32,6 @@ export class FundService {
     private readonly opLog: OperationLogService,
   ) {}
 
-
-
   async paymentCreate(dto: PaymentCreateDto, operator: JwtUserPayload, ip: string) {
 
     const customer = await this.prisma.customer.findUnique({
@@ -43,7 +39,6 @@ export class FundService {
       select: { id: true, name: true },
     });
     if (!customer) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
-
 
     const paymentNo = await nextOrderNo(this.prisma, 'payments');
 
@@ -81,7 +76,6 @@ export class FundService {
     });
     return this.paymentDetail(Number(createdId));
   }
-
 
   async paymentCancel(dto: PaymentCancelDto, operator: JwtUserPayload, ip: string) {
     const row = await this.prisma.payment.findUnique({
@@ -122,7 +116,6 @@ export class FundService {
     });
     return { success: true as const };
   }
-
 
   async paymentUpdate(dto: PaymentUpdateDto, operator: JwtUserPayload, ip: string) {
     const customer = await this.prisma.customer.findUnique({
@@ -188,7 +181,6 @@ export class FundService {
     return this.toDto(updated);
   }
 
-
   async paymentDetail(id: number) {
     const row = await this.prisma.payment.findUnique({
       where: { id: BigInt(id) },
@@ -197,7 +189,6 @@ export class FundService {
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '收款单不存在或已被删除');
     return this.toDto(row);
   }
-
 
   async paymentList(query: PaymentListQuery) {
     const dateRange = dateColumnWindow(query.dateFrom, query.dateTo);

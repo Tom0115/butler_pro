@@ -4,10 +4,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { neg } from '../../../common/utils/money.js';
 
-
-
 type Tx = Prisma.TransactionClient;
-
 
 export interface SaleOutboundLine {
 

@@ -11,9 +11,6 @@ import {
   PRISMA_CODES,
 } from './prisma-codes.js';
 
-
-
-
 function prismaError(code: string, meta?: Record<string, unknown>): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(`测试错误 ${code}`, {
     code,
@@ -21,8 +18,6 @@ function prismaError(code: string, meta?: Record<string, unknown>): Prisma.Prism
     meta: meta ?? { target: ['name'] },
   });
 }
-
-
 
 function deadlockOrm(): Prisma.PrismaClientKnownRequestError {
   return prismaError('P2034', {
@@ -33,7 +28,6 @@ function deadlockOrm(): Prisma.PrismaClientKnownRequestError {
     },
   });
 }
-
 
 function deadlockRaw(): Prisma.PrismaClientKnownRequestError {
   return prismaError('P2010', {
@@ -145,7 +139,6 @@ describe('语句超时 / 取连接超时识别（2026-11-03 预算下推后新�
     assert.equal(isStatementTimeout(new Error('boom')), false);
     assert.equal(isStatementTimeout(null), false);
   });
-
 
   it('pg 取连接排队超时（普通 Error）→ isPoolConnectTimeout true', () => {
     assert.equal(isPoolConnectTimeout(new Error('timeout exceeded when trying to connect')), true);

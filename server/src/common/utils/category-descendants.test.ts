@@ -8,23 +8,17 @@ import {
   maxSiblingSortOrder,
 } from './category-descendants.js';
 
-
-
 type Edge = { id: bigint; parentId: bigint | null };
 
 function row(id: number, parentId: number | null): Edge {
   return { id: BigInt(id), parentId: parentId == null ? null : BigInt(parentId) };
 }
 
-
 const TREE: Edge[] = [row(1, null), row(2, 1), row(3, 1), row(4, 2)];
-
 
 const SELF_LOOP: Edge[] = [row(1, 1), row(2, 1)];
 
-
 const MUTUAL: Edge[] = [row(1, 2), row(2, 1)];
-
 
 const LONG_CYCLE: Edge[] = [row(1, 3), row(2, 1), row(3, 2), row(5, 2)];
 

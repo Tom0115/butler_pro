@@ -53,7 +53,6 @@ async function main(): Promise<void> {
     const stored = await prisma.product.count({ where: { code: { startsWith: PREFIX } } });
     if (stored !== 2) fail(`库里应有 2 条探针商品，实际 ${stored}`);
 
-
     const space = await svc.import(
       [{ code: 'A B', name: '探针空格码', unitName: unit.name, salePrice: '1' }],
       OPERATOR,
@@ -63,7 +62,6 @@ async function main(): Promise<void> {
     if (space.results[0].success || !space.results[0].message.includes('不能包含空格')) {
       fail(`空格码文案是「${space.results[0].message}」，期望含「不能包含空格」`);
     }
-
 
     const reserved = await svc.import(
       [{ code: 'Ｐ１００１', name: '探针保留段', unitName: unit.name, salePrice: '1' }],

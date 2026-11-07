@@ -38,7 +38,6 @@ import { SaleHoldService } from './order/sale-hold.service.js';
 import { SaleReturnService } from './return/sale-return.service.js';
 import { SaleReturnQueryService } from './return/sale-return-query.service.js';
 
-
 @Controller('sale')
 export class SaleController {
   constructor(
@@ -54,13 +53,10 @@ export class SaleController {
     return this.saleQuery.list(query);
   }
 
-
   @Post('creator-options')
   salesCreatorOptions() {
     return this.saleQuery.creatorOptions();
   }
-
-
 
   @Post('last-price')
   saleLastPrice(
@@ -74,7 +70,6 @@ export class SaleController {
     return this.saleQuery.detail(dto.id);
   }
 
-
   @Post('create')
   @Idempotent()
   salesCreate(
@@ -84,8 +79,6 @@ export class SaleController {
   ) {
     return this.sale.create(dto, operator, req.ip ?? '');
   }
-
-
 
   @Post('hold/create')
   holdCreate(
@@ -132,8 +125,6 @@ export class SaleController {
     return this.sale.cancel(dto, operator, req.ip ?? '');
   }
 
-
-
   @Post('invoice-update')
   salesInvoiceUpdate(
     @Body(new ZodValidationPipe(SalesInvoiceUpdateSchema)) dto: SalesInvoiceUpdateDto,
@@ -148,13 +139,10 @@ export class SaleController {
     return this.saleQuery.invoiceSheet(dto.id);
   }
 
-
   @Post('mark-printed')
   salesMarkPrinted(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
     return this.sale.markPrinted(dto.id);
   }
-
-
 
   @Post('return/list')
   saleReturnList(
@@ -178,7 +166,6 @@ export class SaleController {
     return this.saleReturn.create(dto, operator, req.ip ?? '');
   }
 
-
   @Post('return/update')
   saleReturnUpdate(
     @Body(new ZodValidationPipe(SaleReturnUpdateSchema)) dto: SaleReturnUpdateDto,
@@ -197,16 +184,13 @@ export class SaleController {
     return this.saleReturn.cancel(dto, operator, req.ip ?? '');
   }
 
-
   @Post('return/operator-options')
   saleReturnOperatorOptions() {
     return this.saleReturnQuery.operatorOptions();
   }
-
 
   @Post('return/mark-printed')
   saleReturnMarkPrinted(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
     return this.saleReturn.markPrinted(dto.id);
   }
 }
-

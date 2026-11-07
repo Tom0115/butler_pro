@@ -2,12 +2,9 @@ import type { NextFunction, Request, Response } from 'express';
 import { metrics } from './metrics.js';
 import { logger } from '../logger/index.js';
 
-
 const SLOW_MS = 1000;
 
-
 const CLIENT_CLOSED_REQUEST = 499;
-
 
 export function routeLabelOf(req: Request, status: number): string {
   const routePath = (req as Request & { route?: { path?: string } }).route?.path;

@@ -1,7 +1,4 @@
 
-
-
-
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
@@ -18,7 +15,6 @@ async function main(): Promise<void> {
   let cursor: bigint = 0n;
   let total = 0;
   for (;;) {
-
 
     const items = await prisma.saleReturnItem.findMany({
       where: { id: { gt: cursor } },

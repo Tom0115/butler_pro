@@ -2,13 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleFatal, installProcessGuards, toError, type FatalKind, type GuardHost } from './process-guards.js';
 
-
-
-
-
-
-
-
 interface Recorded {
   events: FatalKind[];
   listeners: Map<FatalKind, (reason: unknown) => void>;

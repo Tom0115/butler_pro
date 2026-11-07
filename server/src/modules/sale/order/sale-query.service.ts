@@ -17,11 +17,9 @@ import {
 import { lastPriceRowsSql } from '../rules/sale-last-price.js';
 import { invoiceSummaryOf, saleToDto, saleHeadDto } from './sale-dto.js';
 
-
 @Injectable()
 export class SaleQueryService {
   constructor(private readonly prisma: PrismaService) {}
-
 
   private listWhere(query: SalesListQuery) {
 
@@ -57,7 +55,6 @@ export class SaleQueryService {
     }
     return this.fetchPage(base, query, plan.fallback);
   }
-
 
   private async fetchPage(
     base: Prisma.SalesOrderWhereInput,
@@ -110,7 +107,6 @@ export class SaleQueryService {
     };
   }
 
-
   private async productOrderIds(unit: KeywordUnit, brandIds: bigint[]): Promise<bigint[] | null> {
     const TOO_MANY = 20000;
     const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
@@ -124,7 +120,6 @@ export class SaleQueryService {
     return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
   }
 
-
   private productFallbackWhere(unit: KeywordUnit, brandIds: bigint[]): Prisma.SalesOrderWhereInput {
     const itemParts: Prisma.SalesOrderItemWhereInput[] = unitNeedles(unit).map((n) => ({
       searchText: { contains: n },
@@ -137,7 +132,6 @@ export class SaleQueryService {
       },
     };
   }
-
 
   async creatorOptions() {
     const rows = await this.prisma.salesOrder.findMany({
@@ -180,7 +174,6 @@ export class SaleQueryService {
     return dto;
   }
 
-
   async lastPrice(query: SaleLastPriceQuery) {
     const rows = await this.prisma.$queryRaw<
       Array<{
@@ -201,7 +194,6 @@ export class SaleQueryService {
       })),
     };
   }
-
 
   async invoiceSheet(id: number) {
     const row = await this.prisma.salesOrder.findUnique({

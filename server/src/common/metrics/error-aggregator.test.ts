@@ -2,8 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { fingerprintOf, type CapturedError } from './error-aggregator.js';
 
-
-
 const base: CapturedError = {
   name: 'TypeError',
   message: 'x is not a function',

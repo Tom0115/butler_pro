@@ -4,7 +4,6 @@ import { Pool } from 'pg';
 import { PrismaClient } from '../../generated/prisma-client/client.js';
 import { logger } from '../../common/logger/index.js';
 
-
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   private readonly pool: Pool;
@@ -13,8 +12,6 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     const pool = new Pool({
       connectionString,
       max: poolMax,
-
-
 
       connectionTimeoutMillis: connectTimeoutMs,
       options:
@@ -38,7 +35,6 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     this.pool = pool;
   }
 
-
   $poolStats(): { total: number; idle: number; waiting: number } {
     return {
       total: this.pool.totalCount,
@@ -46,7 +42,6 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
       waiting: this.pool.waitingCount,
     };
   }
-
 
   async assertSessionTimezone(): Promise<void> {
     const [{ tz }] = await this.$queryRaw<Array<{ tz: string }>>`

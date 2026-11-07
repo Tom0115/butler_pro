@@ -7,8 +7,6 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { MasterDataBrandService } from './master-data-brand.service.js';
 import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
-
-
 const operator = { sub: '1', username: 'admin' } as JwtUserPayload;
 const IP = '127.0.0.1';
 const SLOT = { scope: 'POST /api/product/brand/update u1', key: 'k-1', requestHash: 'hash-a' };

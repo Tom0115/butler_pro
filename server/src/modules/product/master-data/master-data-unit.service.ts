@@ -23,8 +23,6 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { finishWrite } from '../../../common/crud/complete.js';
 import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 
-
-
 @Injectable()
 export class MasterDataUnitService {
   constructor(
@@ -59,8 +57,6 @@ export class MasterDataUnitService {
     };
   }
 
-
-
   async detail(query: UnitDetailDto): Promise<UnitDto> {
     const row = await this.prisma.unit.findUnique({
       where: { id: BigInt(query.id) },
@@ -69,8 +65,6 @@ export class MasterDataUnitService {
     if (!row) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
     return this.toDto(row);
   }
-
-
 
   async create(dto: UnitCreateDto, operator: JwtUserPayload, ip: string) {
     return withWriteTx(
@@ -99,9 +93,6 @@ export class MasterDataUnitService {
 
   async update(dto: UnitUpdateDto, operator: JwtUserPayload, ip: string) {
 
-
-
-
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.UNIT_EXISTS, message: '单位名称已存在' }, context: 'unitUpdate' },
@@ -113,7 +104,6 @@ export class MasterDataUnitService {
           if (!before) {
             throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
           }
-
 
           const patch = {
             ...(dto.name !== undefined && dto.name !== before.name ? { name: dto.name } : {}),
@@ -128,12 +118,10 @@ export class MasterDataUnitService {
             return finishWrite(tx, this.toDto(before));
           }
 
-
           const rows = await tx.unit.updateManyAndReturn({
             where: { id: BigInt(dto.id), version: dto.version },
             data: { ...patch, version: { increment: 1 } },
           });
-
 
           const row = await requireCasRow(
             rows,
@@ -178,9 +166,7 @@ export class MasterDataUnitService {
     });
   }
 
-
   async delete(dto: UnitIdDto, operator: JwtUserPayload, ip: string) {
-
 
     const result = await withWriteTx(
       this.prisma,
@@ -200,7 +186,6 @@ export class MasterDataUnitService {
 
           if (!before) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
 
-
           if (before.version !== dto.version) {
 
             throwVersionConflict({
@@ -212,7 +197,6 @@ export class MasterDataUnitService {
             });
           }
 
-
           const referenced = await tx.product.findFirst({
             where: { unitId: BigInt(dto.id) },
             select: { id: true },
@@ -220,7 +204,6 @@ export class MasterDataUnitService {
           if (referenced) {
             throw new BizException(ERR.PRODUCT.IN_USE, '该单位已被商品引用，无法删除');
           }
-
 
           const deleted = await tx.unit.deleteMany({
             where: { id: BigInt(dto.id), version: dto.version },
@@ -263,9 +246,6 @@ export class MasterDataUnitService {
     return { success: true as const };
   }
 
-
-
-
   async batchStatus(
     dto: UnitBatchStatusDto,
     operator: JwtUserPayload,
@@ -281,7 +261,6 @@ export class MasterDataUnitService {
           });
           const changedIds = rows.map((r) => Number(r.id));
           const changedSet = new Set(changedIds);
-
 
           const rest = dto.ids.filter((id) => !changedSet.has(id));
           const existing =
@@ -318,8 +297,6 @@ export class MasterDataUnitService {
       },
     );
   }
-
-
 
   async batchDelete(
     dto: UnitBatchIdsDto,
@@ -362,7 +339,6 @@ export class MasterDataUnitService {
 
     if (deletable.length > 0) {
 
-
       const outcome = await withWriteTx(
         this.prisma,
         {
@@ -388,7 +364,6 @@ export class MasterDataUnitService {
               const result = await tx.unit.deleteMany({ where: { id: { in: locked.map((r) => r.id) } } });
               count = result.count;
             }
-
 
             await this.opLog.log(
               {
@@ -416,7 +391,6 @@ export class MasterDataUnitService {
       finalSkipped = outcome.skipped;
     } else {
 
-
       const result: UnitBatchDeleteResult = { deleted: 0, skipped };
       await withWriteTx(this.prisma, { context: 'unitBatchDeleteEmpty' }, async (tx) => {
         await this.opLog.log(
@@ -437,7 +411,6 @@ export class MasterDataUnitService {
 
     return { deleted, skipped: finalSkipped };
   }
-
 
   async options() {
     const rows = await this.prisma.unit.findMany({

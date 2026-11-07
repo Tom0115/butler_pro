@@ -1,9 +1,6 @@
 import { logger } from './index.js';
 
-
-
 export type FatalKind = 'uncaughtException' | 'unhandledRejection';
-
 
 export function toError(reason: unknown): Error {
   if (reason instanceof Error) return reason;
@@ -20,12 +17,10 @@ const MESSAGES: Record<FatalKind, string> = {
   unhandledRejection: '未处理的 Promise 拒绝（即将退出）',
 };
 
-
 export function handleFatal(kind: FatalKind, reason: unknown, exit: (code: number) => void): void {
   logger.error(MESSAGES[kind], { err: toError(reason) });
   exit(1);
 }
-
 
 export interface GuardHost {
   on(event: FatalKind, listener: (reason: unknown) => void): unknown;

@@ -4,9 +4,6 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { moneyText, qtyText } from '../../../common/utils/money.js';
 import { splitAliasColumn } from './product-data.js';
 
-
-
-
 export type ProductListRow = Prisma.ProductGetPayload<{
   include: {
     category: { select: { name: true } };
@@ -15,7 +12,6 @@ export type ProductListRow = Prisma.ProductGetPayload<{
     inventory: { select: { qty: true } };
   };
 }>;
-
 
 export type ProductDetailRow = Prisma.ProductGetPayload<{
   include: {
@@ -56,7 +52,6 @@ export function toProductDto(r: ProductListRow | ProductDetailRow): ProductDto {
 
     purchasePrice: r.purchasePrice != null ? moneyText(r.purchasePrice) : null,
     qty: r.inventory ? qtyText(r.inventory.qty) : '0.00',
-
 
     initialQty: records == null ? undefined : records[0] != null ? qtyText(records[0].changeQty) : '0.00',
     createdAt: formatDateTime(r.createdAt),

@@ -17,7 +17,6 @@ import { IDEMPOTENCY_HEADER, IDEMPOTENT_KEY } from './idempotency.decorator.js';
 import { requestFingerprint } from './idempotency.fingerprint.js';
 import { pendingOccupancySql, reclaimStalePendingSql } from './idempotency.sql.js';
 
-
 const RETENTION_MS = 24 * 60 * 60 * 1000;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -26,19 +25,15 @@ const SCOPE_MAX = 100;
 
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 
-
 export interface IdempotencySlot {
   scope: string;
   key: string;
   requestHash: string;
 }
 
-
 const scopeOf = (req: Request) => {
   const user = (req as Request & { user?: { sub?: string } }).user;
   const who = user?.sub ? `u${user.sub}` : 'anon';
-
-
 
   const path = `${req.baseUrl}${req.path}`.toLowerCase().replace(/\/+$/, '');
   const route = `${req.method} ${path}`;
@@ -46,7 +41,6 @@ const scopeOf = (req: Request) => {
   const room = SCOPE_MAX - who.length - 1;
   return `${route.slice(0, Math.max(room, 1))} ${who}`;
 };
-
 
 @Injectable()
 export class IdempotencyGuard implements CanActivate {
@@ -69,8 +63,6 @@ export class IdempotencyGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<Request>();
     const res = ctx.switchToHttp().getResponse<Response>();
 
-
-
     if (!(await this.budgetEntry(req, res))) return false;
     const key = (req.headers[IDEMPOTENCY_HEADER] as string | undefined)?.trim();
     if (!key) return true;
@@ -86,17 +78,13 @@ export class IdempotencyGuard implements CanActivate {
 
     const scope = scopeOf(req);
 
-
     const fingerprint = requestFingerprint(req.body);
-
-
 
     const occupied = await this.budgeted(req, res, 'idempotency:occupy', (tx) =>
       tx.$queryRaw<Array<{ key: string }>>(pendingOccupancySql(key, scope, fingerprint)),
     );
     if (!occupied.ok) return false;
     if (occupied.value.length > 0) return this.own(req, scope, key, fingerprint);
-
 
     const reclaimedSlot = await this.budgeted(req, res, 'idempotency:reclaim', (tx) =>
       tx.$executeRaw(reclaimStalePendingSql(key, scope, fingerprint)),
@@ -110,7 +98,6 @@ export class IdempotencyGuard implements CanActivate {
       return this.own(req, scope, key, fingerprint);
     }
 
-
     const lookup = await this.budgeted(req, res, 'idempotency:lookup', (tx) =>
       tx.idempotencyKey.findUnique({
         where: { scope_key: { scope, key } },
@@ -120,8 +107,6 @@ export class IdempotencyGuard implements CanActivate {
     if (!lookup.ok) return false;
     const existing = lookup.value;
     if (!existing) {
-
-
 
       const reacquired = await this.budgeted(req, res, 'idempotency:reacquire', (tx) =>
         tx.$queryRaw<Array<{ key: string }>>(pendingOccupancySql(key, scope, fingerprint)),
@@ -141,7 +126,6 @@ export class IdempotencyGuard implements CanActivate {
     if (existing.status === 'completed' && existing.response) {
       if (contentChanged) {
 
-
         const previous = previousSubmission(existing.response);
         this.reject(
           res,
@@ -154,7 +138,6 @@ export class IdempotencyGuard implements CanActivate {
         return false;
       }
       logger.info(`幂等键重放：${scope} key=${key.slice(0, 8)}…`);
-
 
       let replay: unknown;
       try {
@@ -177,7 +160,6 @@ export class IdempotencyGuard implements CanActivate {
       return false;
     }
 
-
     this.reject(
       res,
       ERR.SYSTEM.DATA_CONFLICT,
@@ -188,8 +170,6 @@ export class IdempotencyGuard implements CanActivate {
     );
     return false;
   }
-
-
 
   private async budgetEntry(req: Request, res: Response): Promise<boolean> {
     try {
@@ -204,9 +184,6 @@ export class IdempotencyGuard implements CanActivate {
     }
   }
 
-
-
-
   private async budgeted<T>(
     req: Request,
     res: Response,
@@ -214,7 +191,6 @@ export class IdempotencyGuard implements CanActivate {
     work: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<{ ok: true; value: T } | { ok: false }> {
     try {
-
 
       return {
         ok: true,
@@ -227,8 +203,6 @@ export class IdempotencyGuard implements CanActivate {
     }
   }
 
-
-
   private rejectBudget(res: Response, stage: string): void {
     this.reject(
       res,
@@ -237,7 +211,6 @@ export class IdempotencyGuard implements CanActivate {
       { stage, idempotency: 'budget-exhausted' },
     );
   }
-
 
   private own(req: Request, scope: string, key: string, requestHash: string): true {
     (req as Request & { idempotency?: IdempotencySlot }).idempotency = {
@@ -248,9 +221,6 @@ export class IdempotencyGuard implements CanActivate {
     this.maybeCleanupExpired();
     return true;
   }
-
-
-
 
   private maybeCleanupExpired(): void {
     const now = Date.now();
@@ -265,16 +235,12 @@ export class IdempotencyGuard implements CanActivate {
       });
   }
 
-
-
   private reject(res: Response, code: string, message: string, details?: unknown): void {
     res
       .status(HttpStatus.OK)
       .json({ code, message, data: null, ...(details === undefined ? {} : { details }) });
   }
 }
-
-
 
 interface PreviousSubmission {
   id: number;
@@ -297,7 +263,6 @@ function previousSubmission(response: string): PreviousSubmission | null {
   }
 }
 
-
 export interface IdempotencySlotStore {
   idempotencyKey: {
     deleteMany(args: {
@@ -305,7 +270,6 @@ export interface IdempotencySlotStore {
     }): Promise<{ count: number }>;
   };
 }
-
 
 export async function releaseIdempotencySlot(
   prisma: IdempotencySlotStore | null | undefined,

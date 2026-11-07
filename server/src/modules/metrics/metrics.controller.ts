@@ -7,7 +7,6 @@ import { Public } from '../auth/auth.decorators.js';
 import { RawResponse } from '../../common/interceptors/raw-response.decorator.js';
 import { logger } from '../../common/logger/index.js';
 
-
 @Controller('metrics')
 export class MetricsController {
   constructor(
@@ -42,7 +41,6 @@ export class MetricsController {
     res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
     return metrics.render(gauges);
   }
-
 
   @Post('errors')
   async errors(): Promise<{

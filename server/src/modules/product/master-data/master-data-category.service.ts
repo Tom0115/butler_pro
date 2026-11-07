@@ -32,18 +32,14 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { finishWrite } from '../../../common/crud/complete.js';
 import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 
-
 const CATEGORY_STRUCTURE_LOCK = 83001n;
 
-
 const CATEGORY_LOCK_WAIT = '5s';
-
 
 const CATEGORY_NAME_DUPLICATED = {
   code: ERR.PRODUCT.NAME_DUPLICATED,
   message: '同级下已存在同名分类',
 } as const;
-
 
 type CategoryRow = {
   id: bigint;
@@ -53,10 +49,8 @@ type CategoryRow = {
   version: number;
 };
 
-
 const CATEGORY_ROWS_WARN = 2_000;
 let categoryRowsWarned = false;
-
 
 @Injectable()
 export class MasterDataCategoryService {
@@ -64,7 +58,6 @@ export class MasterDataCategoryService {
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
   ) {}
-
 
   async tree(): Promise<{ list: CategoryNode[] }> {
     const all = await this.prisma.category.findMany({
@@ -140,7 +133,6 @@ export class MasterDataCategoryService {
     return node;
   }
 
-
   async update(dto: CategoryUpdateDto, operator: JwtUserPayload, ip: string) {
     const id = BigInt(dto.id);
     const nameProvided = dto.name !== undefined;
@@ -166,7 +158,6 @@ export class MasterDataCategoryService {
 
             return finishWrite(tx, this.toNode(before));
           }
-
 
           if (before.version !== dto.version) {
             throwVersionConflict({
@@ -275,7 +266,6 @@ export class MasterDataCategoryService {
     return node;
   }
 
-
   async sort(dto: CategorySortDto, operator: JwtUserPayload, ip: string) {
     const ids = dto.ids.map((n) => BigInt(n));
     const expectedParent = dto.parentId == null ? null : BigInt(dto.parentId);
@@ -357,14 +347,11 @@ export class MasterDataCategoryService {
     return result;
   }
 
-
   async delete(dto: CategoryIdDto, operator: JwtUserPayload, ip: string) {
     const categoryId = BigInt(dto.id);
     await guardDb(
       () =>
         this.withStructureLock(async (tx) => {
-
-
 
           const before = await tx.category.findUnique({
             where: { id: categoryId },
@@ -379,7 +366,6 @@ export class MasterDataCategoryService {
             throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
           }
 
-
           if (before.version !== dto.version) {
             throwVersionConflict({
               domain: 'category',
@@ -389,7 +375,6 @@ export class MasterDataCategoryService {
               expectedVersion: dto.version,
             });
           }
-
 
           const childCount = await tx.category.count({ where: { parentId: categoryId } });
           if (childCount > 0) {
@@ -411,7 +396,6 @@ export class MasterDataCategoryService {
           }
 
           const result = await tx.category.deleteMany({ where: { id: categoryId } });
-
 
           if (result.count === 0) {
             throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
@@ -449,12 +433,9 @@ export class MasterDataCategoryService {
     return { success: true as const };
   }
 
-
   private async withStructureLock<T>(
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
-
-
 
     const budget = businessTxOptions();
     return withWriteTx(
@@ -476,7 +457,6 @@ export class MasterDataCategoryService {
     );
   }
 
-
   private async loadRows(tx: Prisma.TransactionClient): Promise<CategoryRow[]> {
     const rows = await tx.category.findMany({
       select: { id: true, parentId: true, name: true, sortOrder: true, version: true },
@@ -491,7 +471,6 @@ export class MasterDataCategoryService {
     }
     return rows;
   }
-
 
   private async nextSiblingSortOrder(
     tx: Prisma.TransactionClient,
@@ -514,7 +493,6 @@ export class MasterDataCategoryService {
     return { sortOrder: siblings.length + 1, renumbered: siblings.length };
   }
 
-
   private async writeSortOrders(
     tx: Prisma.TransactionClient,
     parentId: bigint | null,
@@ -532,7 +510,6 @@ export class MasterDataCategoryService {
       Prisma.sql`UPDATE "categories" AS c SET "sort_order" = v.ord FROM (VALUES ${values}) AS v(id, ord) WHERE c."id" = v.id AND c."parent_id" IS NOT DISTINCT FROM ${parentId}::bigint`,
     );
   }
-
 
   private assertSiblingNameAvailable(
     rows: readonly CategoryRow[],

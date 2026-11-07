@@ -1,24 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { Body, Controller, Module, Post } from '@nestjs/common';
@@ -33,14 +13,12 @@ import type { JwtUserPayload } from '../dist/modules/auth/auth.decorators.js';
 import { Idempotent } from '../dist/common/idempotency/idempotency.decorator.js';
 import { runWithoutIdempotency } from '../dist/common/idempotency/idempotency.complete.js';
 
-
 const SLOW_MS = 50_000;
 
 const LEASE_TAIL_MS = 5_000;
 const HEADER = 'x-idempotency-key';
 const NAME = '__probe:timeout:慢建档';
 const NAME_CHANGED = '__probe:timeout:慢建档（改过内容）';
-
 
 let appRef: NestExpressApplication | null = null;
 let operatorRef: JwtUserPayload | null = null;
@@ -53,9 +31,6 @@ interface SlowBody {
   unitId: number;
   salePrice: string;
 }
-
-
-
 
 class SlowController {
   async slow(body: SlowBody): Promise<unknown> {
@@ -70,8 +45,6 @@ class SlowController {
       salePrice: body.salePrice,
     });
     const product = appRef.get(ProductService);
-
-
 
     return runWithoutIdempotency(() => product.create(parsed, operatorRef, '127.0.0.1'));
   }
@@ -162,7 +135,6 @@ async function main() {
       `首次请求返回 REQUEST_TIMEOUT（实际 ${r1.body.code}）`,
     );
     check(r1.ms >= 44_000 && r1.ms < 49_000, `在 45s 上界被掐断（实测 ${r1.ms}ms）`);
-
 
     let row = null;
     for (let i = 0; i < 40; i++) {

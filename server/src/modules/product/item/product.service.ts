@@ -40,8 +40,6 @@ import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { finishWrite } from '../../../common/crud/complete.js';
 import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 
-
-
 @Injectable()
 export class ProductService {
   constructor(
@@ -51,24 +49,15 @@ export class ProductService {
     private readonly inserter: ProductInsertService,
   ) {}
 
-
-
   async create(
     dto: ProductCreateDto,
     operator: JwtUserPayload,
     ip: string,
   ): Promise<ProductDto> {
 
-
-
     const assignCode = dto.code == null;
 
-
-
-
     if (assignCode) await this.assertUnitExists(dto.unitId);
-
-
 
     return withProductCode(this.prisma, {
       auto: assignCode,
@@ -76,7 +65,6 @@ export class ProductService {
       write: (code) => this.writeProduct(dto, code, assignCode, operator, ip),
     });
   }
-
 
   private async writeProduct(
     dto: ProductCreateDto,
@@ -88,7 +76,6 @@ export class ProductService {
     return withWriteTx(
       this.prisma,
       {
-
 
         unique: {
           code: ERR.PRODUCT.NAME_DUPLICATED,
@@ -122,9 +109,7 @@ export class ProductService {
           operator,
         );
 
-
         const detail = await loadProductDetailRow(tx, row.id);
-
 
         await this.opLog.log(
           {
@@ -135,7 +120,6 @@ export class ProductService {
             targetId: detail.id,
             targetDesc: `商品 ${detail.name}（${detail.code}）`,
             detail: {
-
 
               ...(dto.initialQty != null ? { initialQty: qtyText(dto.initialQty) } : {}),
 
@@ -159,9 +143,6 @@ export class ProductService {
       });
   }
 
-
-
-
   async update(
     dto: ProductUpdateDto,
     operator: JwtUserPayload,
@@ -183,7 +164,6 @@ export class ProductService {
         minStock: true,
         maxStock: true,
         remark: true,
-
 
         searchText: true,
         dupKey: true,
@@ -212,10 +192,6 @@ export class ProductService {
       await this.assertUnitExists(dto.unitId, !unitChanged);
     }
 
-
-
-
-
     const aliasesFinal =
       dto.aliases !== undefined ? dto.aliases : splitAliasColumn(before.aliases);
     const minStockFinal =
@@ -239,12 +215,9 @@ export class ProductService {
       throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
     }
 
-
     const specFinal = dto.spec !== undefined ? dto.spec : before.spec;
 
-
     const purchase = purchasePriceInput(dto.purchasePrice);
-
 
     const writeData = {
       ...toProductData({
@@ -269,15 +242,10 @@ export class ProductService {
       ...purchase,
     };
 
-
-
-
     const norm = (v: unknown): string => {
       if (v === null || v === undefined) return '\u0000null';
       if (Array.isArray(v)) return JSON.stringify(v);
       if (v instanceof Date) return v.toISOString();
-
-
 
       if (typeof v === 'object') {
         const decLike = v as { toFixed?: (n: number) => string };
@@ -311,7 +279,6 @@ export class ProductService {
         if (brandIdFinal != null) {
           await lockProductBrand(tx, brandIdFinal, BigInt(brandIdFinal) === before.brandId);
         }
-
 
         if (unitChanged) {
           await lockProductUnit(tx, dto.unitId as number);
@@ -353,9 +320,7 @@ export class ProductService {
           },
         );
 
-
         const priceChanges: PriceChange[] = [];
-
 
         if (dto.salePrice !== undefined && 'salePrice' in data) {
           priceChanges.push({
@@ -406,9 +371,6 @@ export class ProductService {
     return row;
   }
 
-
-
-
   async updatePrice(
     dto: ProductUpdatePriceDto,
     operator: JwtUserPayload,
@@ -417,9 +379,6 @@ export class ProductService {
     const id = BigInt(dto.id);
 
     const priceChangedMessage = '价格已被他人修改，请刷新后重试';
-
-
-
 
     return withWriteTx(
       this.prisma,
@@ -441,7 +400,6 @@ export class ProductService {
           const saleFrom = moneyText(current.sale_price);
           const purchaseFrom =
             current.purchase_price != null ? moneyText(current.purchase_price) : null;
-
 
           if (
             dto.expectedSalePrice !== undefined &&
@@ -467,9 +425,6 @@ export class ProductService {
             }
           }
 
-
-
-
           const data: { salePrice?: string; purchasePrice?: string | null } = {};
           if (dto.salePrice != null && !dec(dto.salePrice).equals(dec(saleFrom))) {
             data.salePrice = moneyText(dto.salePrice);
@@ -493,7 +448,6 @@ export class ProductService {
           data: { ...data, version: { increment: 1 } },
         });
 
-
         await recordPriceHistory(tx, updated.id, operator.username, [
           {
             target: 'sale',
@@ -507,7 +461,6 @@ export class ProductService {
           },
         ]);
         const row = await loadProductDetailRow(tx, updated.id);
-
 
         await this.opLog.log(
           {
@@ -534,12 +487,6 @@ export class ProductService {
     );
   }
 
-
-
-
-
-
-
   async delete(
     dto: ProductDeleteDto,
     operator: JwtUserPayload,
@@ -547,14 +494,10 @@ export class ProductService {
   ): Promise<{ success: true }> {
     const productId = BigInt(dto.id);
 
-
-
-
     return withWriteTx(
       this.prisma,
       {
         notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
-
 
         fk: {
           code: ERR.PRODUCT.IN_USE,
@@ -605,8 +548,6 @@ export class ProductService {
           throw new BizException(ERR.PRODUCT.HAS_STOCK, '商品仍有库存，不可删除；可停用');
         }
 
-
-
         const outcome = await deleteProductsCore(tx, this.inventory, [productId], {
           id: productId,
           version: dto.version,
@@ -635,12 +576,6 @@ export class ProductService {
     );
   }
 
-
-
-
-
-
-
   private async assertUnitExists(unitId: number, retained = false): Promise<void> {
     const unit = await this.prisma.unit.findUnique({
       where: { id: BigInt(unitId) },
@@ -648,6 +583,5 @@ export class ProductService {
     });
     assertUnitUsable(unit, { retained });
   }
-
 
 }

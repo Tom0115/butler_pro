@@ -4,22 +4,11 @@ import { throwVersionConflict } from '../../../common/crud/cas.js';
 import type { InventoryService } from '../../inventory/stock/inventory.service.js';
 import type { ProductDeleteRow } from './product-audit.js';
 
-
-
-
-
-
-
-
-
-
-
 export type ProductDeleteTx = Prisma.TransactionClient;
 
 export interface ProductDeleteOutcome {
 
   rows: ProductDeleteRow[];
-
 
   vanished: bigint[];
 
@@ -27,9 +16,6 @@ export interface ProductDeleteOutcome {
 
   deleted: number;
 }
-
-
-
 
 interface LockedProductRow {
   id: bigint;
@@ -49,11 +35,6 @@ interface LockedProductRow {
   remark: string | null;
 }
 
-
-
-
-
-
 export async function deleteProductsCore(
   tx: ProductDeleteTx,
   inventory: Pick<InventoryService, 'lockStockRows' | 'purgeZeroStock'>,
@@ -64,11 +45,7 @@ export async function deleteProductsCore(
   const targets = [...new Set(ids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   if (targets.length === 0) return { rows: [], vanished: [], purged: 0, deleted: 0 };
 
-
-
   await inventory.lockStockRows(tx, targets);
-
-
 
   const idList = Prisma.join(targets.map((id) => Prisma.sql`${id}::bigint`));
   const locked = await tx.$queryRaw<LockedProductRow[]>`
@@ -91,9 +68,6 @@ export async function deleteProductsCore(
   const alive = new Set(locked.map((r) => r.id.toString()));
   const vanished = targets.filter((id) => !alive.has(id.toString()));
   const rows = locked.map(toDeleteRow);
-
-
-
 
   if (expectVersion) {
     const hit = locked.find((r) => r.id === expectVersion.id);
@@ -136,7 +110,6 @@ function toDeleteRow(r: LockedProductRow): ProductDeleteRow {
     remark: r.remark,
   };
 }
-
 
 function decOf(v: string): Prisma.Decimal {
   return new Prisma.Decimal(v);

@@ -34,7 +34,6 @@ function check(label: string, ok: boolean, detail = '') {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-
 async function writeTx(db: PrismaClient) {
   return db.$transaction(
     async (tx) => {
@@ -58,7 +57,6 @@ async function main() {
     check('基线：无人占锁时写入顺利', (await writeTx(b)) === 'done');
     check('基线：耗时 < 2s', Date.now() - baseline < 2_000, `${Date.now() - baseline}ms`);
 
-
     const holder = a.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_KEY})`;
@@ -78,7 +76,6 @@ async function main() {
     }
     const waited = Date.now() - started;
 
-
     check('占锁 12s 时另一端失败', caught !== null);
     check(
       `失败在 5s 量级（上限 ${FAIL_FAST_MAX_MS}ms）`,
@@ -88,7 +85,6 @@ async function main() {
     check('失败原因是 55P03（锁等待超时）', isLockTimeout(caught), String(caught));
     check('不被误判为写冲突（死锁/序列化失败）', isConcurrencyConflict(caught) === false);
     check('被识别为可重试的瞬时节流', isTransientTimeout(caught));
-
 
     let mapped: unknown = null;
     try {
@@ -104,19 +100,16 @@ async function main() {
     const biz = mapped as { bizCode?: string; bizMessage?: string; status?: number } | null;
     check('guardDb 翻成业务码 DATA_CONFLICT', biz?.bizCode === ERR.SYSTEM.DATA_CONFLICT, String(biz?.bizCode));
 
-
     check(
       '文案区分「行锁被占用」而非笼统的操作繁忙',
       biz?.bizMessage === '该数据正被其他操作占用，请稍后重试',
       String(biz?.bizMessage),
     );
 
-
     check('占锁方正常退出', (await holder) === 'held');
     const after = Date.now();
     check('释放后新事务立刻拿到锁', (await writeTx(b)) === 'done');
     check('释放后耗时 < 1s', Date.now() - after < 1_000, `${Date.now() - after}ms`);
-
 
     const rows = await b.$queryRaw<{ lock_timeout: string }[]>`SHOW lock_timeout`;
     check('连接级 lock_timeout 未被污染（仍为 0）', rows[0]?.lock_timeout === '0', rows[0]?.lock_timeout);

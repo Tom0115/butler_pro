@@ -1,12 +1,7 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { REQUEST_TIMEOUT_MS } from '../interceptors/timeout.interceptor.js';
 
-
-
-
-
 export const PENDING_LEASE_SECONDS = Math.ceil((REQUEST_TIMEOUT_MS * 4) / 1000);
-
 
 export function pendingOccupancySql(
   key: string,
@@ -20,9 +15,6 @@ export function pendingOccupancySql(
     RETURNING key
   `;
 }
-
-
-
 
 export function reclaimStalePendingSql(
   key: string,

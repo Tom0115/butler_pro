@@ -2,10 +2,6 @@ import type { ErrorCode } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { metrics } from '../metrics/metrics.js';
 
-
-
-
-
 export interface CasMissSpec {
   domain: string;
   notFound: { code: ErrorCode; message: string };
@@ -30,9 +26,6 @@ export async function requireCasRow<TRow>(
     expectedVersion: spec.expectedVersion,
   });
 }
-
-
-
 
 export interface VersionConflictSpec {
   domain: string;

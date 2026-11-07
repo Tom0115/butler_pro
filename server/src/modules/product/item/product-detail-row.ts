@@ -3,15 +3,7 @@ import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import type { ProductDetailRow } from './product-dto.js';
 
-
-
-
-
-
-
-
 export type ProductDetailDb = Pick<Prisma.TransactionClient, 'product'>;
-
 
 export const PRODUCT_DETAIL_INCLUDE = {
   category: { select: { name: true } },
@@ -26,7 +18,6 @@ export const PRODUCT_DETAIL_INCLUDE = {
     select: { changeQty: true },
   },
 } as const satisfies Prisma.ProductInclude;
-
 
 export async function loadProductDetailRow(
   db: ProductDetailDb,

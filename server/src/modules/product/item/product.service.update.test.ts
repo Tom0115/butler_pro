@@ -12,11 +12,6 @@ import type { ProductInsertService } from './product-insert.service.js';
 import { ProductService } from './product.service.js';
 import { toProductData } from './product-data.js';
 
-
-
-
-
-
 const operator: JwtUserPayload = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
 
 const detail = (over: Partial<ProductDetailRow> = {}): ProductDetailRow => ({
@@ -47,7 +42,6 @@ const detail = (over: Partial<ProductDetailRow> = {}): ProductDetailRow => ({
   inventoryRecords: [],
   ...over,
 });
-
 
 const beforeRow = () => ({
   code: 'T2001',
@@ -266,8 +260,6 @@ describe('ProductService.update · 价格历史', () => {
 
 describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-07）', () => {
 
-
-
   it('只改名、未提交 salePrice 且售价带尾零（19.90）：不落任何价格历史，也不写 salePrice', async () => {
     const { svc, spy } = buildUpdate();
     await svc.update(
@@ -282,8 +274,6 @@ describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-0
     assert.equal(spy.wrote?.name, '得力 A4 复印纸 80g');
     assert.equal(spy.casCalls, 1);
   });
-
-
 
   it('未提交 salePrice 且别的字段也没变（真 no-op）：不写库、不涨版本、不记审计', async () => {
     const base = toProductData({
@@ -373,7 +363,6 @@ describe('ProductService.update · 编辑的保留段语义', () => {
     const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
     await svc.update(updateDto({ code: 'P1001', name: '改名但不动码' }), operator, '10.0.0.1');
 
-
     assert.equal(spy.wrote?.code, undefined);
     assert.equal(spy.wrote?.name, '改名但不动码');
     assert.equal(spy.casCalls, 1);
@@ -443,8 +432,6 @@ describe('ProductService.updatePrice · 行内改价', () => {
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.NOT_FOUND,
     );
   });
-
-
 
   it('expectedSalePrice 与锁内值不符：拒（PRICE_CHANGED）并带出当前价，一行都不写', async () => {
     const { svc, spy } = buildPrice();

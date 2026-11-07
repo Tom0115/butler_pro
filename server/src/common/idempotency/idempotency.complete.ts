@@ -3,12 +3,9 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import type { IdempotencySlot } from './idempotency.guard.js';
 
-
-
 interface IdempotencyCompleteContext extends IdempotencySlot {
   completed: boolean;
 }
-
 
 export interface IdempotencyCompleteStore {
   idempotencyKey: {
@@ -21,9 +18,6 @@ export interface IdempotencyCompleteStore {
 
 const storage = new AsyncLocalStorage<IdempotencyCompleteContext>();
 
-
-
-
 export function runWithIdempotency<T>(slot: IdempotencySlot, fn: () => T): T {
   return storage.run({ ...slot, completed: false }, fn);
 }
@@ -32,15 +26,9 @@ export function currentIdempotency(): IdempotencyCompleteContext | undefined {
   return storage.getStore();
 }
 
-
-
 export function runWithoutIdempotency<T>(fn: () => T): T {
   return storage.exit(fn);
 }
-
-
-
-
 
 export async function completeIdempotency(
   store: IdempotencyCompleteStore,

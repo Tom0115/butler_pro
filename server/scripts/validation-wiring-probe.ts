@@ -10,7 +10,6 @@ import type { z } from 'zod';
 import { AppModule } from '../dist/app.module.js';
 import { PrismaService } from '../dist/modules/prisma/prisma.service.js';
 
-
 const BODY_LIMIT = '2mb';
 
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -20,18 +19,15 @@ const MIN_ENDPOINTS = 88;
 
 const MIN_NESTED = 8;
 
-
 const EMPTY_BODY_ALLOWED: Readonly<Record<string, string>> = {
   'reportContracts.dashboard': '看板无筛选入参，body 声明为 z.object({}).optional()',
   'categoryContracts.categoryTree': '分类树无入参（2026-10-30 移除 keyword），body 声明为 z.object({})',
 };
 const MAX_WHITELIST = 10;
 
-
 const ENGLISH_RE =
   /Too big|Too small|Invalid |Unrecognized|expected|received|must be|characters|elements|multiple of|one of/i;
 const CJK_RE = /[\u4e00-\u9fa5]/;
-
 
 const POISONS: readonly unknown[] = [
   12345,
@@ -59,7 +55,6 @@ interface ZodDefLike {
   in?: unknown;
 }
 
-
 function objectShape(schema: unknown): Record<string, unknown> | null {
   let cur = schema as { _zod?: { def?: ZodDefLike } } | undefined;
   for (let i = 0; i < 12; i++) {
@@ -72,7 +67,6 @@ function objectShape(schema: unknown): Record<string, unknown> | null {
   }
   return null;
 }
-
 
 function collectEndpoints(): Array<{ key: string; endpoint: EndpointLike }> {
   const out: Array<{ key: string; endpoint: EndpointLike }> = [];
@@ -91,7 +85,6 @@ function collectEndpoints(): Array<{ key: string; endpoint: EndpointLike }> {
   return out;
 }
 
-
 function findPoisonBody(schema: z.ZodType): { body: Record<string, unknown>; field: string } | null {
   const shape = objectShape(schema);
   if (!shape) return null;
@@ -107,7 +100,6 @@ function findPoisonBody(schema: z.ZodType): { body: Record<string, unknown>; fie
   return null;
 }
 
-
 function arrayElementShape(schema: unknown): Record<string, unknown> | null {
   let cur = schema as { _zod?: { def?: ZodDefLike & { element?: unknown } } } | undefined;
   for (let i = 0; i < 12; i++) {
@@ -120,7 +112,6 @@ function arrayElementShape(schema: unknown): Record<string, unknown> | null {
   }
   return null;
 }
-
 
 function findNestedPoison(
   schema: z.ZodType,
@@ -161,14 +152,12 @@ async function post(base: string, path: string, body: unknown, token: string): P
   return { status: res.status, payload: (await res.json()) as Record<string, unknown> };
 }
 
-
 function messageTextOnly(message: string): string {
   return message
     .split('；')
     .map((segment) => segment.replace(/^[^：:]*[：:]\s*/, ''))
     .join('；');
 }
-
 
 function inspect(result: PostResult, expectedPath: string): string | null {
   const { status, payload } = result;
@@ -231,7 +220,6 @@ async function main() {
     if (!user) throw new Error(`探针需要账号 ${adminName}（可用 PROBE_USERNAME 覆盖），库中不存在`);
     if (user.status !== USER_STATUS.ENABLED) throw new Error(`账号 ${adminName} 状态不是启用`);
 
-
     const token = await jwt.signAsync({
       sub: String(user.id),
       username: user.username,
@@ -268,7 +256,6 @@ async function main() {
         failures.push(`${key} ${endpoint.path} [投毒 ${poison.field}]: ${problem}`);
       }
       probed++;
-
 
       const nested = findNestedPoison(schema);
       if (nested) {

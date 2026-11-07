@@ -6,12 +6,10 @@ import { IdempotencyGuard } from './idempotency.guard.js';
 import { ERR } from '@butler/api-contracts';
 import { requestFingerprint } from './idempotency.fingerprint.js';
 
-
 interface RawCall {
   sql: string;
   params: unknown[];
 }
-
 
 function asSql(arg: unknown): { text: string; values: unknown[] } {
   const maybe = arg as { sql?: unknown; strings?: readonly string[]; values?: unknown[] };
@@ -26,7 +24,6 @@ function fakePrisma(opts: {
   existing?: { status: string; response: string | null; requestHash?: string | null } | null;
   inserted?: boolean;
   reclaimed?: number;
-
 
   reacquired?: boolean;
 } = {}) {
@@ -53,10 +50,8 @@ function fakePrisma(opts: {
       return Promise.resolve(text.includes('UPDATE idempotency_keys') ? (opts.reclaimed ?? 0) : 0);
     },
 
-
     $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
-
 
         $executeRaw: (arg: unknown) =>
           Array.isArray(arg) ? Promise.resolve(1) : prisma.$executeRaw(arg),
@@ -199,7 +194,6 @@ describe('IdempotencyGuard 判定逻辑', () => {
 
   it('回放数据损坏 → 拒绝而不放行（放行 = 有副作用的端点重复执行），坏行保留', async () => {
 
-
     const { guard, deleteManyCalls } = guardFor({
       inserted: false,
       existing: { status: 'completed', response: '{"code":"OK",' },
@@ -275,10 +269,6 @@ describe('IdempotencyGuard 判定逻辑', () => {
     const body = res.body as { message: string };
     assert.match(body.message, /正在处理|请勿重复/);
   });
-
-
-
-
 
   it('占位写入请求体指纹（sha256），供回收/回放判定内容是否变过', async () => {
     const { guard, rawCalls } = guardFor({ inserted: true });
@@ -397,11 +387,6 @@ describe('IdempotencyGuard 判定逻辑', () => {
     assert.match(out.message, /核对/);
   });
 
-
-
-
-
-
   it('占位在判定途中被清理 → 重占成功后放行，并照常挂上所有权凭据', async () => {
     const body = { supplierId: 1, items: [] };
     const { guard, rawCalls } = guardFor({ inserted: false, reacquired: true });
@@ -471,7 +456,6 @@ describe('IdempotencyGuard 判定逻辑', () => {
     assert.equal(a, 'POST /api/product/create anon');
     assert.equal(b, a, 'Express 把它们路由到同一个 handler，scope 也必须相同，否则换个写法就绕开幂等');
   });
-
 
   it('入口即超预算 → 按超时拒绝，一次 DB 往返都不发', async () => {
     const { guard, rawCalls, execCalls, findUniqueCalls } = guardFor({ inserted: true });
@@ -544,8 +528,6 @@ describe('IdempotencyGuard 判定逻辑', () => {
       '超时只能停等：不释放（可能已落地，删了就是双写窗口）、也不许继续往下走',
     );
   });
-
-
 
   it('过期清理被节流：连续两次占位只发一次 DELETE', async () => {
 

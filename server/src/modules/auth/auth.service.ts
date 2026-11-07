@@ -14,7 +14,6 @@ import { DbRateLimitStore } from '../../common/security/db-rate-limit-store.js';
 
 const JWT_EXPIRES = '7d';
 
-
 const MAX_FAILS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
   const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -39,7 +38,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-
   onModuleInit(): void {
     this.cleanupTimer = setInterval(() => {
       void this.limiter
@@ -58,7 +56,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
 
   async login(username: string, password: string, ip: string) {
     await this.assertNotRateLimited(ip);
-
 
     const user = await this.prisma.user.findFirst({
       where: { username: { equals: username, mode: 'insensitive' } },
@@ -87,7 +84,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
       .catch(() => undefined);
 
-
     const weak = WEAK_PASSWORDS.includes(password);
     if (weak && !user.mustChangePassword) {
       await this.prisma.user
@@ -103,7 +99,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       action: LOG_ACTIONS.LOGIN,
       ip,
     });
-
 
     const payload: JwtUserPayload = {
       sub: user.id.toString(),
@@ -206,5 +201,3 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }
   }
 }
-
-

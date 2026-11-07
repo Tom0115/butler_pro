@@ -4,15 +4,6 @@ import { join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 
-
-
-
-
-
-
-
-
-
 function findRepoRoot(start: string): string {
   let dir = start;
   for (let i = 0; i < 6; i += 1) {
@@ -40,7 +31,6 @@ function walk(dir: string, out: string[]): void {
     else if (name.endsWith('.ts') && !name.endsWith('.test.ts')) out.push(full);
   }
 }
-
 
 function stripComments(text: string): string {
   return text

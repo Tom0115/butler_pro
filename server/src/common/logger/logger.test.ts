@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLogLine } from './index.js';
 
-
 describe('formatLogLine（JSON Lines 结构化日志）', () => {
   const base = { ts: '2026-10-27 10:00:00', level: 'info' as const, msg: 'hello' };
 

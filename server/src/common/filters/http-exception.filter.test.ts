@@ -9,9 +9,6 @@ import { ErrorAggregator, type CapturedError } from '../metrics/error-aggregator
 import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '../utils/money.js';
 
-
-
-
 function fakeAggregator() {
   const captured: CapturedError[] = [];
   const agg = {
@@ -22,7 +19,6 @@ function fakeAggregator() {
   } as unknown as ErrorAggregator & { captured: CapturedError[] };
   return agg;
 }
-
 
 function createHost() {
   const captured: { status?: number; body?: Record<string, unknown> } = {};
@@ -41,7 +37,6 @@ function createHost() {
     switchToHttp: () => ({
       getResponse: () => res,
 
-
       getRequest: () => ({ method: 'POST', originalUrl: '/api/test', baseUrl: '', route: undefined }),
     }),
   } as unknown as ArgumentsHost;
@@ -49,7 +44,6 @@ function createHost() {
 }
 
 describe('GlobalExceptionFilter → 错误聚合接线（2026-10-22）', () => {
-
 
   it('未知异常触发 capture，携带 name/message/route/status', async () => {
     const agg = fakeAggregator();
@@ -227,8 +221,6 @@ describe('GlobalExceptionFilter', () => {
     assert.match(captured.body?.message as string, /正在被使用/);
   });
 
-
-
   it('Prisma P2028 兜底 → 200 + DATA_CONFLICT「操作繁忙」', () => {
     const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
     const { host, captured } = createHost();
@@ -243,8 +235,6 @@ describe('GlobalExceptionFilter', () => {
     assert.equal((captured.body?.code as string), ERR.SYSTEM.DATA_CONFLICT);
     assert.match(captured.body?.message as string, /操作繁忙/);
   });
-
-
 
   it('Prisma P2024 兜底 → 200 + SYSTEM_UNAVAILABLE（取不到连接不是"系统故障"、也不是版本冲突）', () => {
     const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
@@ -271,8 +261,6 @@ describe('GlobalExceptionFilter', () => {
 });
 
 describe('GlobalExceptionFilter → 响应已写出（超时/断开后的迟到异常）', () => {
-
-
 
   it('headersSent 时直接忽略：不写状态码/响应体，也不进错误聚合', () => {
     const agg = fakeAggregator();

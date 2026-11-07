@@ -28,7 +28,6 @@ async function main() {
     const rootId = await mk(`${base}_u`);
     const parentB = await mk(`${base}_p2`);
 
-
     const targets = Array.from({ length: CONCURRENCY }, (_, i) => `${base}_n${i}`);
     const settled = await Promise.allSettled(
       targets.map((name) =>
@@ -50,7 +49,6 @@ async function main() {
     const details = conflict?.bizDetails as { currentVersion?: number } | undefined;
     check('冲突 details 带 currentVersion（前端可自动换令牌）', details?.currentVersion === 1, JSON.stringify(details));
 
-
     const after = await prisma.category.findUniqueOrThrow({
       where: { id: rootId },
       select: { name: true, version: true },
@@ -62,7 +60,6 @@ async function main() {
       where: { targetId: rootId, action: LOG_ACTIONS.CATEGORY_UPDATE },
     });
     check('operation_logs 恰好 1 条 CATEGORY_UPDATE（审计与写同一事务）', auditCount === 1, `实际 ${auditCount} 条`);
-
 
     const noop = await service.update(
       { id: Number(rootId), name: after.name, version: after.version } as never,
@@ -80,7 +77,6 @@ async function main() {
     check('空保存：不新增审计', auditNoop === 1, `实际 ${auditNoop} 条`);
     check('空保存：返回当前行', noop.version === 1, `返回 version=${noop.version}`);
 
-
     const beforeMove = await prisma.category.findUniqueOrThrow({
       where: { id: rootId },
       select: { name: true, parentId: true, version: true },
@@ -96,7 +92,6 @@ async function main() {
     });
     check('差量：没带 name 的移动没有改动名字', afterMove.name === beforeMove.name, `${afterMove.name} vs ${beforeMove.name}`);
     check('差量：父级已变更', afterMove.parentId === parentB, `parentId=${afterMove.parentId}`);
-
 
     const cycleParent = await mk(`${base}_cp`);
     const cycleChild = await mk(`${base}_cc`, cycleParent);
@@ -125,7 +120,6 @@ async function main() {
       `parentId=${cpAfter.parentId} version=${cpAfter.version}`,
     );
 
-
     const dupName = `${base}_dup`;
     const createSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
@@ -148,7 +142,6 @@ async function main() {
       (await prisma.operationLog.count({ where: { targetId: dupRows[0]!.id, action: LOG_ACTIONS.CATEGORY_CREATE } })) === 1,
     );
 
-
     const raceParent = await mk(`${base}_rp`);
     const raceSettled = await Promise.allSettled([
       service.delete({ id: Number(raceParent), version: 0 } as never, operator, '127.0.0.1'),
@@ -166,7 +159,6 @@ async function main() {
     const parentGone = (await prisma.category.findUnique({ where: { id: raceParent }, select: { id: true } })) === null;
     const orphan = await prisma.category.count({ where: { parentId: raceParent } });
     check('没有挂在已删父级下的孤儿行（父没了子必为 0）', !parentGone || orphan === 0, `父已删=${parentGone} 子=${orphan}`);
-
 
     const staleId = await mk(`${base}_stale`);
     let staleErr: BizException | undefined;

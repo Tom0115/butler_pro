@@ -1,23 +1,18 @@
 
-
-
 import { ERR, UNIT_STATUS } from '@butler/api-contracts';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { disabledMessage } from './master-data-name.js';
 
-
 export type UnitLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
 
 export type UnitRefRow = { name: string; status: string };
-
 
 export function unitRefQuery(unitId: bigint): Prisma.Sql {
   return Prisma.sql`
     SELECT name, status::text AS status FROM units WHERE id = ${unitId} FOR SHARE
   `;
 }
-
 
 export async function lockUnitReference(
   db: UnitLockDb,
@@ -26,9 +21,6 @@ export async function lockUnitReference(
   const rows = await db.$queryRaw<UnitRefRow[]>(unitRefQuery(unitId));
   return rows[0] ?? null;
 }
-
-
-
 
 export const UNIT_REFERENCE_MISSING_MESSAGE = '所选单位不存在或已被删除，请重新选择';
 

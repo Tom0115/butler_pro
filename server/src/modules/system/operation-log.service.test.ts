@@ -5,7 +5,6 @@ import { metrics } from '../../common/metrics/metrics.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { OperationLogService } from './operation-log.service.js';
 
-
 describe('OperationLogService.log 失败路径', () => {
   const lines: string[] = [];
   const originalError = console.error;

@@ -2,8 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 
-
-
 describe('computeSaleAvg', () => {
   it('数量加权：10 件（1×10 + 9×9=91）均价 9.10，不是简单平均 9.50', () => {
     const r = computeSaleAvg({ totalAmount: '91.00', totalQty: '10', salePrice: '10.00' });
@@ -30,17 +28,11 @@ describe('computeSaleAvg', () => {
     assert.equal(r.deviationPct, '0.00');
   });
 
-
-
-
   it('零售价为 0：偏差按 0 处理，不崩（dec 禁 number 的回归）', () => {
     const r = computeSaleAvg({ totalAmount: '100.00', totalQty: '10', salePrice: '0.00' });
     assert.equal(r.deviationPct, '0.00');
     assert.equal(r.avgUnitPrice, '10.00');
   });
-
-
-
 
   it('偏差超金额值域时不误抛（百分数不走 guard2 的回归）', () => {
     const r = computeSaleAvg({

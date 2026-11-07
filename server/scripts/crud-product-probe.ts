@@ -1,7 +1,4 @@
 
-
-
-
 import { ERR, INVENTORY_BIZ_TYPES, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
@@ -52,7 +49,6 @@ async function main() {
     });
     unitId = unit.id;
 
-
     const base = await mk(`zqp${sfx}`);
     createdIds.push(BigInt(base.id));
     const results = await Promise.allSettled(
@@ -87,7 +83,6 @@ async function main() {
     });
     check('并发编辑只留 1 条审计', auditCount === 1, `audit=${auditCount}`);
 
-
     const beforeDiff = await prisma.product.findUniqueOrThrow({
       where: { id: BigInt(base.id) },
       select: { name: true, salePrice: true, version: true },
@@ -109,7 +104,6 @@ async function main() {
       '差量：status 落库、版本推进一次',
       afterDiff.status === 'disabled' && afterDiff.version === beforeDiff.version + 1,
     );
-
 
     const priceRow = await prisma.product.findUniqueOrThrow({
       where: { id: BigInt(base.id) },
@@ -137,7 +131,6 @@ async function main() {
       priceFail.map((f) => (f.reason as { bizCode?: string }).bizCode).join(','),
     );
 
-
     const sameName = `zqdup${sfx}`;
     const dupResults = await Promise.allSettled(Array.from({ length: CONCURRENCY }, () => mk(sameName)));
     const dupOk = dupResults.filter((r) => r.status === 'fulfilled');
@@ -153,7 +146,6 @@ async function main() {
     if (dupOk.length === 1) {
       createdIds.push(BigInt((dupOk[0] as PromiseFulfilledResult<{ id: number }>).value.id));
     }
-
 
     const victim = await mk(`zqdel${sfx}`);
     const deleteResults = await Promise.allSettled([
@@ -173,11 +165,7 @@ async function main() {
     );
     check('被删的行确实没了', (await prisma.product.count({ where: { id: BigInt(victim.id) } })) === 0);
 
-
     check('批量启停 skipped 语义由单测覆盖', true);
-
-
-
 
     const initResults = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, (_, i) =>

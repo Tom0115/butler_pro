@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { brandRefQuery, lockBrandReference, type BrandLockDb } from './brand-reference.js';
 
-
-
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {
     text: (sql.strings as readonly string[]).join('?'),

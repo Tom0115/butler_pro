@@ -33,7 +33,6 @@ import {
 } from './master-data-name.js';
 import type { ArchiveNameConflictDetails } from './master-data-name.js';
 
-
 export function brandKeywordWhere(keyword?: string) {
   const term = keyword?.trim().toLowerCase();
   if (!term) return {};
@@ -45,7 +44,6 @@ export function brandKeywordWhere(keyword?: string) {
     ],
   };
 }
-
 
 @Injectable()
 export class MasterDataBrandService {
@@ -60,7 +58,6 @@ export class MasterDataBrandService {
       ...brandKeywordWhere(query.keyword),
       ...(query.status ? { status: query.status } : {}),
     };
-
 
     const [rows, total] = await this.prisma.$transaction(
       [
@@ -81,8 +78,6 @@ export class MasterDataBrandService {
       total,
     };
   }
-
-
 
   async detail(query: BrandDetailDto): Promise<BrandDto> {
     const row = await this.prisma.brand.findUnique({
@@ -130,10 +125,6 @@ export class MasterDataBrandService {
 
   async update(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
 
-
-
-
-
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandUpdate' },
@@ -152,10 +143,6 @@ export class MasterDataBrandService {
           if (!before) {
             throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
           }
-
-
-
-
 
           const patch = {
             ...(dto.name !== undefined && dto.name !== before.name
@@ -181,8 +168,6 @@ export class MasterDataBrandService {
             data: { ...patch, version: { increment: 1 } },
           });
 
-
-
           const row = await requireCasRow(
             rows,
             () => tx.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
@@ -206,7 +191,6 @@ export class MasterDataBrandService {
               targetId: row.id,
               targetDesc: `品牌 ${row.name}`,
               detail: {
-
 
                 ...(nameChanged ? { before: before.name, after: row.name } : {}),
                 ...(statusChanged
@@ -232,9 +216,7 @@ export class MasterDataBrandService {
     });
   }
 
-
   async delete(dto: BrandIdDto, operator: JwtUserPayload, ip: string) {
-
 
     const result = await withWriteTx(
       this.prisma,
@@ -254,7 +236,6 @@ export class MasterDataBrandService {
 
           if (!before) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
 
-
           if (before.version !== dto.version) {
 
             throwVersionConflict({
@@ -266,8 +247,6 @@ export class MasterDataBrandService {
             });
           }
 
-
-
           const referenced = await tx.product.findFirst({
             where: { brandId: BigInt(dto.id) },
             select: { id: true },
@@ -275,7 +254,6 @@ export class MasterDataBrandService {
           if (referenced) {
             throw new BizException(ERR.PRODUCT.IN_USE, '该品牌已被商品引用，无法删除');
           }
-
 
           const deleted = await tx.brand.deleteMany({
             where: { id: BigInt(dto.id), version: dto.version },
@@ -317,14 +295,12 @@ export class MasterDataBrandService {
     return { success: true as const };
   }
 
-
   async batchStatus(
     dto: BrandBatchStatusDto,
     operator: JwtUserPayload,
     ip: string,
   ): Promise<BrandBatchStatusResult> {
     const ids = dto.ids.map((n) => BigInt(n));
-
 
     return withWriteTx(this.prisma, { context: 'brandBatchStatus' }, async (tx) => {
 
@@ -335,7 +311,6 @@ export class MasterDataBrandService {
           });
           const changedIds = rows.map((r) => Number(r.id));
           const changedSet = new Set(changedIds);
-
 
           const rest = dto.ids.filter((id) => !changedSet.has(id));
           const existing =
@@ -373,8 +348,6 @@ export class MasterDataBrandService {
     );
   }
 
-
-
   async batchDelete(
     dto: BrandBatchIdsDto,
     operator: JwtUserPayload,
@@ -386,7 +359,6 @@ export class MasterDataBrandService {
       select: { id: true, name: true },
     });
     const nameOf = new Map(brands.map((b) => [String(b.id), b.name]));
-
 
     const referenced = await this.prisma.product.groupBy({
       by: ['brandId'],
@@ -417,7 +389,6 @@ export class MasterDataBrandService {
 
     if (deletable.length > 0) {
 
-
       const outcome = await withWriteTx(
         this.prisma,
         {
@@ -443,7 +414,6 @@ export class MasterDataBrandService {
               const result = await tx.brand.deleteMany({ where: { id: { in: locked.map((r) => r.id) } } });
               count = result.count;
             }
-
 
             await this.opLog.log(
               {
@@ -471,8 +441,6 @@ export class MasterDataBrandService {
       finalSkipped = outcome.skipped;
     } else {
 
-
-
       await withWriteTx(this.prisma, { context: 'brandBatchDeleteEmpty' }, async (tx) => {
         await this.opLog.log(
           {
@@ -493,7 +461,6 @@ export class MasterDataBrandService {
     return { deleted, skipped: finalSkipped };
   }
 
-
   async options(keyword?: string) {
     const rows = await this.prisma.brand.findMany({
       where: brandKeywordWhere(keyword),
@@ -511,7 +478,6 @@ export class MasterDataBrandService {
     };
   }
 
-
   async ensure(dto: BrandEnsureDto, operator: JwtUserPayload, ip: string): Promise<BrandEnsureResult> {
     const existing = await findMasterDataByName(this.prisma, 'brand', dto.name);
     if (existing) {
@@ -519,7 +485,6 @@ export class MasterDataBrandService {
       return { id: Number(existing.id), name: existing.name, created: false };
     }
     try {
-
 
       const row = await withWriteTx(this.prisma, { context: 'brandEnsure' }, async (tx) => {
             const created = await tx.brand.create({
@@ -557,8 +522,6 @@ export class MasterDataBrandService {
       throw e;
     }
   }
-
-
 
   private assertEnabled(row: { id: bigint; name: string; status: string }) {
     if (row.status === BRAND_STATUS.DISABLED) {

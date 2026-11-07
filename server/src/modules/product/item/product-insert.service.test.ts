@@ -11,10 +11,6 @@ import {
   type InsertProductInput,
 } from './product-insert.service.js';
 
-
-
-
-
 interface Captured {
   created?: Record<string, unknown>;
   prices?: Array<Record<string, unknown>>;
@@ -29,9 +25,6 @@ const uniqueError = (target: string): Prisma.PrismaClientKnownRequestError =>
     clientVersion: 'test',
     meta: { target: [target] },
   });
-
-
-
 
 const adapterUniqueError = (index: string): Prisma.PrismaClientKnownRequestError =>
   new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {

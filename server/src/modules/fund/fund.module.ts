@@ -4,7 +4,6 @@ import { FundService } from './fund.service.js';
 import { FundLedgerService } from './fund-ledger.service.js';
 import { FundOpeningService } from './fund-opening.service.js';
 
-
 @Module({
   controllers: [FundController],
   providers: [FundService, FundLedgerService, FundOpeningService],

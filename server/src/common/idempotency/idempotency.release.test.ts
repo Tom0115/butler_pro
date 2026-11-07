@@ -5,8 +5,6 @@ import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { ResponseInterceptor } from '../interceptors/response.interceptor.js';
 import { releaseIdempotencySlot } from './idempotency.guard.js';
 
-
-
 interface DeleteCall {
   where: { scope: string; key: string; status: string };
 }
@@ -39,13 +37,10 @@ function ctxWith(req: Record<string, unknown>) {
       getRequest: () => req,
     }),
 
-
     getHandler: () => () => undefined,
     getClass: () => class {},
   } as unknown as ExecutionContext;
 }
-
-
 
 const fakeReflector = () =>
   ({

@@ -15,7 +15,6 @@ import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 import { toProductDto } from './product-dto.js';
 import { loadProductDetailRow } from './product-detail-row.js';
 
-
 @Injectable()
 export class ProductQueryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -49,9 +48,6 @@ export class ProductQueryService {
     };
   }
 
-
-
-
   private async resolveCategoryIds(
     query: Pick<ProductListQuery, 'categoryId' | 'uncategorized'>,
   ): Promise<bigint[] | undefined> {
@@ -60,7 +56,6 @@ export class ProductQueryService {
     }
     return undefined;
   }
-
 
   private buildFilterWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
@@ -79,7 +74,6 @@ export class ProductQueryService {
       ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
     };
   }
-
 
   private filterSqlConditions(
     query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
@@ -105,7 +99,6 @@ export class ProductQueryService {
     return conditions;
   }
 
-
   private buildKeywordsWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
     categoryIds: bigint[] | undefined,
@@ -118,7 +111,6 @@ export class ProductQueryService {
     }
     return Prisma.join(conditions, ' AND ');
   }
-
 
   private buildPreciseWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
@@ -135,7 +127,6 @@ export class ProductQueryService {
     }
     return Prisma.join(conditions, ' AND ');
   }
-
 
   private async searchWithOrder(
     query: ProductListQuery & { keywords: string },
@@ -166,7 +157,6 @@ export class ProductQueryService {
       if (words.length === 0) return precise;
     }
 
-
     const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
     const whereSql = this.buildKeywordsWhere(query, categoryIds, brandIdsByWord);
     return this.runIdQuery(
@@ -175,7 +165,6 @@ export class ProductQueryService {
       query,
     );
   }
-
 
   private async runIdQuery(
     whereSql: Prisma.Sql,
@@ -221,7 +210,6 @@ export class ProductQueryService {
     return toProductDto(await loadProductDetailRow(this.prisma, BigInt(id)));
   }
 
-
   async priceHistory(id: number) {
     const productId = BigInt(id);
 
@@ -230,7 +218,6 @@ export class ProductQueryService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: PRODUCT_PRICE_HISTORY_LIMIT + 1,
     });
-
 
     if (!rows.length) {
       const exists = await this.prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
@@ -251,7 +238,6 @@ export class ProductQueryService {
       hasMore: rows.length > PRODUCT_PRICE_HISTORY_LIMIT,
     };
   }
-
 
   async saleAvg(id: number) {
     const product = await this.prisma.product.findUnique({

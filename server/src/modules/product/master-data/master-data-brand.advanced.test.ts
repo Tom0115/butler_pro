@@ -7,8 +7,6 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
-
-
 type LogEntry = Record<string, unknown>;
 const operator = { sub: '1', username: 'tester' } as never;
 const IP = '127.0.0.1';
@@ -20,8 +18,6 @@ function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
     opLog as unknown as OperationLogService,
   );
 }
-
-
 
 describe('list 分页同快照', () => {
   it('rows/total 走同一只读快照事务，status 透传 where，行与 DTO 同形（无 productCount）', async () => {
@@ -60,8 +56,6 @@ describe('list 分页同快照', () => {
     assert.equal(txCalls[0]!.opts?.isolationLevel, 'RepeatableRead');
   });
 });
-
-
 
 describe('品牌关键字走 searchToken', () => {
   it('list 的 keyword 同时匹配 searchToken 与 name（兜底旧行）', async () => {
@@ -110,8 +104,6 @@ describe('品牌关键字走 searchToken', () => {
     ]);
   });
 });
-
-
 
 describe('batchStatus', () => {
   it('updateManyAndReturn 同时 version 自增，审计只记真正变更的 id', async () => {
@@ -185,9 +177,6 @@ describe('batchStatus', () => {
     });
   });
 });
-
-
-
 
 function makeServiceWithOpts(
   prisma: Record<string, unknown>,

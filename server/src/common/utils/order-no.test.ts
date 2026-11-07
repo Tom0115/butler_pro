@@ -3,16 +3,6 @@ import { describe, it } from 'node:test';
 import { nextOrderNo } from './order-no.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 
-
-
-
-
-
-
-
-
-
-
 function fakeDb(seq: number | undefined) {
   const calls: unknown[][] = [];
   return {

@@ -1,8 +1,5 @@
 import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
 
-
-
-
 export function normalizeForDup(s: string | null | undefined): string {
   if (!s) return '';
 
@@ -11,9 +8,7 @@ export function normalizeForDup(s: string | null | undefined): string {
     .toLowerCase();
 }
 
-
 export const DUP_SEPARATOR = '\u0001';
-
 
 export function dupKeyOf(
   name: string,

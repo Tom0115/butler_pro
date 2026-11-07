@@ -2,9 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { dupKeyOf, normalizeForDup } from './product-duplicate.js';
 
-
-
-
 describe('normalizeForDup', () => {
   it('全角转半角、去全部空白、统一小写', () => {
     assert.equal(normalizeForDup('Ａｂｃ　１２３  Ｘ'), 'abc123x');

@@ -25,7 +25,6 @@ import { applyStatementBudget, businessTxOptions } from '../../../common/db/stat
 import { withWriteTx } from '../../../common/crud/write-tx.js';
 import { finishWrite } from '../../../common/crud/complete.js';
 
-
 @Injectable()
 export class ProductImportService {
   constructor(
@@ -34,18 +33,14 @@ export class ProductImportService {
 
     private readonly inserter: ProductInsertService,
 
-
     private readonly brands: MasterDataBrandService,
   ) {}
-
 
   async import(
     rawRows: unknown[],
     operator: JwtUserPayload,
     ip: string,
   ) {
-
-
 
     const rowNoOf = (raw: unknown, i: number): number => {
       const v = (raw as { row?: unknown } | null)?.row;
@@ -63,7 +58,6 @@ export class ProductImportService {
           });
     });
 
-
     const [categories, units, brands] = await Promise.all([
       this.prisma.category.findMany({ select: { id: true, name: true, parentId: true } }),
       this.prisma.unit.findMany({ select: { id: true, name: true, status: true } }),
@@ -74,9 +68,7 @@ export class ProductImportService {
 
     const brandByName = new Map<string, MasterDataRow>(brands.map((b) => [toCompareKey(b.name), b]));
 
-
     const dupKeyRows = new Map<string, number>();
-
 
     const wantedCodes = parsed
       .flatMap((p) => (p.ok ? [normalizeCodeInput(p.data.code)] : []))
@@ -135,7 +127,6 @@ export class ProductImportService {
           categoryId = parentId;
         }
 
-
         const unit = unitByName.get(toCompareKey(r.unitName));
         if (!unit) {
           throw new Error(`单位"${r.unitName}"不存在，请先在单位管理中添加`);
@@ -146,10 +137,6 @@ export class ProductImportService {
         }
         const unitId = unit.id;
 
-
-
-
-
         let brandId: bigint | null = null;
         if (r.brandName.trim()) {
 
@@ -158,7 +145,6 @@ export class ProductImportService {
           let brand = brandByName.get(key);
           if (brand == null) {
             const ensured = await this.brands.ensure({ name }, operator, ip);
-
 
             brand = { id: BigInt(ensured.id), name: ensured.name, status: BRAND_STATUS.ENABLED };
             brandByName.set(key, brand);
@@ -169,8 +155,6 @@ export class ProductImportService {
           brandId = brand.id;
         }
 
-
-
         const manualCode = normalizeCodeInput(r.code);
 
         const codeGenerated = manualCode === '';
@@ -179,7 +163,6 @@ export class ProductImportService {
           usedCodes.add(manualCode.toLowerCase());
         }
 
-
         const spec = r.spec.trim() || null;
         const name = r.name.trim();
         const dupKey = dupKeyOf(name, spec, brandId);
@@ -187,7 +170,6 @@ export class ProductImportService {
         if (dupRowNo != null) {
           throw new Error(`与本批第 ${dupRowNo} 行重名（同名同规格），本行未导入`);
         }
-
 
         const aliases = r.aliases
           ? r.aliases.split(/[,，、]/).map((s) => s.trim()).filter(Boolean)
@@ -250,7 +232,6 @@ export class ProductImportService {
           code: null,
           success: false,
 
-
           message:
             e instanceof BizException
               ? dupCode != null
@@ -265,7 +246,6 @@ export class ProductImportService {
 
     const successCount = results.filter((r) => r.success).length;
     const failCount = results.length - successCount;
-
 
     return withWriteTx(this.prisma, { context: 'productImport' }, async (tx) => {
       await this.opLog.log(

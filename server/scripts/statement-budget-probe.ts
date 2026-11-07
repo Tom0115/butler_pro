@@ -30,7 +30,6 @@ function check(label: string, ok: boolean, detail = ''): void {
   console.log(`  ok ${label}${detail ? `（${detail}）` : ''}`);
 }
 
-
 async function underDeadline(
   leftMs: number,
   work: () => Promise<unknown>,

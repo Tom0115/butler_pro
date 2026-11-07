@@ -1,8 +1,4 @@
 
-
-
-
-
 import { LOG_ACTIONS } from '@butler/api-contracts';
 import { dupKeyOf } from '../src/modules/product/item/product-duplicate.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
@@ -77,7 +73,6 @@ async function main() {
     });
     check('每单都留了开单审计', createAudits === 10, `审计 ${createAudits} 条`);
 
-
     const target = okOrders[0];
     if (!target.ok) throw new Error('unreachable');
     const base = await service.detail(target.d.id);
@@ -111,7 +106,6 @@ async function main() {
     );
     const afterEdit = await service.detail(target.d.id);
     check('版本只前进一步', afterEdit.version === base.version + 1, `version=${afterEdit.version}`);
-
 
     const second = okOrders[1];
     if (!second.ok) throw new Error('unreachable');

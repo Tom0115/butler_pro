@@ -2,12 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { LoginRateLimiter, MemoryRateLimitStore } from './login-rate-limiter.js';
 
-
-
-
-
-
-
 const WINDOW = 15 * 60 * 1000;
 const mk = (maxFails: number, maxEntries = 100) =>
   new LoginRateLimiter({ maxFails, windowMs: WINDOW, maxEntries });

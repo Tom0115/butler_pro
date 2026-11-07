@@ -2,8 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
 
-
-
 function line(productId: number | null, qty = '1.00'): SaleOutboundLine {
   return {
     productId,
@@ -16,7 +14,6 @@ function line(productId: number | null, qty = '1.00'): SaleOutboundLine {
     remark: null,
   };
 }
-
 
 function makeService() {
   const calls: Array<{ productId: number; changeQty: string; bizType: string; bizId: number }> = [];

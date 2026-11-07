@@ -14,11 +14,9 @@ import {
   type SalesReportPlainRow,
 } from './sales-report.js';
 
-
 @Injectable()
 export class ReportService {
   constructor(private readonly prisma: PrismaService) {}
-
 
   private bounds(range: RangeQuery) {
     const start0 = beijingDayStart(range.startDate);
@@ -30,7 +28,6 @@ export class ReportService {
       tsEndExcl: end0.toISOString(),
     };
   }
-
 
   async inventorySummary(range: RangeQuery, categoryId: number | undefined) {
     const { tsStart, tsEndExcl } = this.bounds(range);
@@ -101,7 +98,6 @@ export class ReportService {
     return { list };
   }
 
-
   async salesReport(range: RangeQuery, groupBy: SalesGroupBy) {
     const { dateStart, dateEndExcl } = this.bounds(range);
     const [plain, contributions] = await Promise.all([
@@ -110,7 +106,6 @@ export class ReportService {
     ]);
     return { list: buildSalesReport(plain, contributions, groupBy) };
   }
-
 
   private async salesPlainAggregates(
     groupBy: SalesGroupBy,
@@ -150,7 +145,6 @@ export class ReportService {
         AND o.sale_date >= ${dateStart}::date AND o.sale_date < ${dateEndExcl}::date
       GROUP BY c.name`;
   }
-
 
   private async salesDiscountedContributions(
     groupBy: SalesGroupBy,
@@ -232,8 +226,6 @@ export class ReportService {
     return out;
   }
 
-
-
   async dashboard() {
     const now = new Date();
     const todayStr = formatDate(now);
@@ -250,7 +242,6 @@ export class ReportService {
         SELECT COALESCE(SUM(total_amount),0)::text AS total
         FROM sales_orders WHERE status = 'completed' AND sale_date >= ${monthStr}::date`,
     ]);
-
 
     const warningProducts = await this.prisma.product.findMany({
       where: { status: PRODUCT_STATUS.ENABLED, OR: [{ minStock: { not: null } }, { maxStock: { not: null } }] },
@@ -280,7 +271,6 @@ export class ReportService {
       orderBy: { completedAt: 'desc' },
       take: 5,
     });
-
 
     return {
 

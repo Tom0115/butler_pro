@@ -34,7 +34,6 @@ async function main(): Promise<void> {
     if (idx.rowCount === 0) fail('products 上找不到索引 products_dup_key_key');
     if (!idx.rows[0].indisunique) fail('products_dup_key_key 不是唯一索引（约束形同虚设）');
 
-
     const { rows } = await client.query<{
       id: string;
       name: string;
@@ -52,7 +51,6 @@ async function main(): Promise<void> {
         .join('、');
       fail(`${drifted.length} 行 dup_key 与重算值不一致（如 ${sample}）——有写路径没走 toProductData，或归一化函数被改`);
     }
-
 
     const one = await client.query<{
       code: string;

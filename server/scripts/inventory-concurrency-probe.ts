@@ -20,7 +20,6 @@ const fail = (msg: string): never => {
   process.exit(1);
 };
 
-
 async function purgeProbes(db: PrismaClient) {
   const rows = await db.$queryRaw<Array<{ id: bigint }>>`
     SELECT id FROM products WHERE name = ${TAG}`;
@@ -65,11 +64,9 @@ async function main() {
     });
     const pid = product.id;
 
-
     const none = await db.$queryRaw<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM inventories WHERE product_id = ${pid}`;
     if (none[0]!.n !== 0) fail('临时商品竟然已有库存行');
-
 
     const bump = async (c: PrismaClient) => {
       await c.$transaction(async (tx) => {
@@ -108,9 +105,6 @@ async function main() {
     }
     console.log('  ok  并发后 qty = Σ流水 = 6.00（A1 恒等式成立，无丢失更新）');
 
-
-
-
     const existingDraft = await db.$queryRaw<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM stocktakings WHERE status = 'draft'`;
     const mkDraft = async (c: PrismaClient, no: string) => {
@@ -141,7 +135,6 @@ async function main() {
       }
       console.log('  ok  并发建 draft：1 成功 + 1 撞唯一索引 P2002（旧实现两个都成功）');
     }
-
 
     await purgeProbes(db);
     const left = await db.$queryRaw<Array<{ p: number; i: number; r: number }>>`

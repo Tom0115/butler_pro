@@ -38,7 +38,6 @@ async function main() {
   try {
     await db.$executeRaw`DELETE FROM order_no_counters WHERE scope = ${PROBE_SCOPE}`;
 
-
     const t0 = Date.now();
     const seqs = await Promise.all(
       clients.map(async (c) => {
@@ -69,7 +68,6 @@ async function main() {
       `范围 ${Math.min(...seqs)}..${Math.max(...seqs)}`,
     );
 
-
     const [before] = await db.$queryRaw<Array<{ seq: number }>>`
       SELECT seq FROM order_no_counters WHERE scope = ${PROBE_SCOPE} AND day = CURRENT_DATE`;
     await db.$queryRaw`
@@ -86,7 +84,6 @@ async function main() {
     );
 
     console.log(`  info ${CONCURRENCY} 并发取号耗时 ${ms}ms（旧实现实测 1344ms / 重试 247 次）`);
-
 
     await db.$executeRaw`DELETE FROM order_no_counters WHERE scope = ${PROBE_SCOPE}`;
     const [left] = await db.$queryRaw<Array<{ n: number }>>`

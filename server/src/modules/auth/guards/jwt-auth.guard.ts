@@ -5,7 +5,6 @@ import { USER_STATUS } from '@butler/api-contracts';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { IS_PUBLIC_KEY, type JwtUserPayload } from '../auth.decorators.js';
 
-
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(

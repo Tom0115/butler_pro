@@ -2,8 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCategorySubtreeIds, type CategoryEdgeSource } from './category-subtree.js';
 
-
-
 function fakeSource(rows: Array<{ id: bigint; parentId: bigint | null }>) {
   const calls: Array<unknown> = [];
   const source = {

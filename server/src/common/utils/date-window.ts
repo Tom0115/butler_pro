@@ -1,7 +1,6 @@
 
 import { addDays, beijingDayStart, parseDate } from './date.js';
 
-
 export function dateColumnWindow(
   dateFrom?: string,
   dateTo?: string,
@@ -11,7 +10,6 @@ export function dateColumnWindow(
   if (dateTo) range.lte = parseDate(dateTo);
   return Object.keys(range).length > 0 ? range : undefined;
 }
-
 
 export function instantDayWindow(
   dateFrom?: string,

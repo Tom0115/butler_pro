@@ -6,7 +6,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { logger } from '../../common/logger/index.js';
 import { Public } from '../auth/auth.decorators.js';
 
-
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}

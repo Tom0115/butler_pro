@@ -12,18 +12,12 @@ import type { ProductDetailRow } from './product-dto.js';
 import type { ProductInsertService } from './product-insert.service.js';
 import { ProductService } from './product.service.js';
 
-
-
-
-
 interface Captured {
   logs: Array<Record<string, unknown>>;
   inserts: Array<{ code: string; generated: boolean }>;
 
   unitQueries: number;
 }
-
-
 
 const row: ProductDetailRow = {
   id: 42n,

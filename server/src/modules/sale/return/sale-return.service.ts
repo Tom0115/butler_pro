@@ -27,10 +27,6 @@ import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
 import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 
-
-
-
-
 interface ReturnLine {
 
   productId: number | null;
@@ -61,8 +57,6 @@ export class SaleReturnService {
     private readonly opLog: OperationLogService,
     private readonly querySvc: SaleReturnQueryService,
   ) {}
-
-
 
   private async buildReturnLines(items: SaleReturnItemInput[]): Promise<ReturnLine[]> {
     items.forEach((i, idx) => {
@@ -146,7 +140,6 @@ export class SaleReturnService {
     });
   }
 
-
   private mergeQtyByProduct(lines: ReturnLine[]): Map<number, ReturnType<typeof add>> {
     const m = new Map<number, ReturnType<typeof add>>();
     for (const l of lines) {
@@ -165,7 +158,6 @@ export class SaleReturnService {
 
     const returnAmount = add(...lines.map((l) => add(l.amount, l.taxAmount)));
 
-
     if (dto.salesOrderId != null && !dto.confirmOverReturn) {
       const overMsg = await this.overReturnSummary(dto.salesOrderId, requested, nameOf);
       if (overMsg != null) {
@@ -173,10 +165,7 @@ export class SaleReturnService {
       }
     }
 
-
     const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
-
-
 
     const { createdId, settlement } = await guardDb(
       () =>
@@ -247,7 +236,6 @@ export class SaleReturnService {
             select: { id: true },
           });
 
-
           const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
           for (const [productId, qty] of ordered) {
             await this.inventory.changeStock(tx, {
@@ -282,8 +270,6 @@ export class SaleReturnService {
     return { returnNo, id: Number(createdId), settlement };
   }
 
-
-
   async update(dto: SaleReturnUpdateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildReturnLines(dto.items);
     const requested = this.mergeQtyByProduct(lines);
@@ -291,7 +277,6 @@ export class SaleReturnService {
       lines.filter((l) => l.productId != null).map((l) => [l.productId as number, l.productName]),
     );
     const returnAmount = add(...lines.map((l) => add(l.amount, l.taxAmount)));
-
 
     const current = await this.prisma.saleReturnOrder.findUnique({
       where: { id: BigInt(dto.id) },
@@ -326,7 +311,6 @@ export class SaleReturnService {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
 
-
       let customerId: bigint | null = dto.customerId != null ? BigInt(dto.customerId) : null;
       let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
       if (order.salesOrderId != null) {
@@ -349,7 +333,6 @@ export class SaleReturnService {
         }
       }
 
-
       const oldItems = await tx.saleReturnItem.findMany({
         where: { returnOrderId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
@@ -366,7 +349,6 @@ export class SaleReturnService {
         });
       }
       reversedCount = oldItems.filter((i) => i.productId != null).length;
-
 
       await tx.saleReturnItem.deleteMany({ where: { returnOrderId: BigInt(dto.id) } });
 
@@ -442,7 +424,6 @@ export class SaleReturnService {
     return this.querySvc.detail(dto.id);
   }
 
-
   private async overReturnSummary(
     salesOrderId: number,
     requested: Map<number, ReturnType<typeof add>>,
@@ -482,7 +463,6 @@ export class SaleReturnService {
     }
     return overs.length > 0 ? `超出可退余量：${overs.join('；')}` : null;
   }
-
 
   async cancel(dto: SaleReturnCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
@@ -544,8 +524,6 @@ export class SaleReturnService {
     return { success: true as const };
   }
 
-
-
   async markPrinted(id: number) {
     const row = await this.prisma.saleReturnOrder.findUnique({
       where: { id: BigInt(id) },
@@ -565,5 +543,3 @@ export class SaleReturnService {
   }
 
 }
-
-

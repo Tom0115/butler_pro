@@ -46,8 +46,6 @@ async function main() {
   try {
     await db.$executeRaw`DELETE FROM idempotency_keys WHERE key LIKE '__probe:%'`;
 
-
-
     const results = await Promise.all(
       clients.map((c) =>
         c.$queryRaw<Array<{ key: string }>>(pendingOccupancySql(KEY, SCOPE, HASH_A)),
@@ -64,7 +62,6 @@ async function main() {
       SELECT count(*)::int AS n FROM idempotency_keys WHERE key = ${KEY} AND scope = ${SCOPE}`;
     check('表中只有 1 行（无重复写入）', row.n === 1, `实际 ${row.n} 行`);
 
-
     const payload = { code: 'OK', message: '', data: { id: 42, orderNo: 'XS-PROBE' } };
     await db.idempotencyKey.update({
       where: { scope_key: { scope: SCOPE, key: KEY } },
@@ -79,7 +76,6 @@ async function main() {
       stored?.status === 'completed' && JSON.stringify(JSON.parse(stored.response!)) === JSON.stringify(payload),
     );
 
-
     const other = await clients[1].$queryRaw<Array<{ key: string }>>(
       pendingOccupancySql(KEY, 'POST /api/purchase/create', HASH_A),
     );
@@ -88,10 +84,6 @@ async function main() {
       other.length === 1,
       '同 key 在另一端点应能插入成功',
     );
-
-
-
-
 
     const STALE_KEY = '__probe:idem:stale__';
     const LIVE_KEY = '__probe:idem:live__';
@@ -149,7 +141,6 @@ async function main() {
       `实际回收 ${liveReclaim} 行`,
     );
 
-
     await db.$executeRaw`
       UPDATE idempotency_keys SET created_at = now() - make_interval(secs => ${staleSeconds})
       WHERE key = ${STALE_KEY}`;
@@ -158,7 +149,6 @@ async function main() {
     );
     const claimants = race.filter((n) => n > 0).length;
     check('并发回收：10 个连接同时抢同一僵尸占位，只有 1 个成功', claimants === 1, `实际 ${claimants} 个成功`);
-
 
     await db.$executeRaw`
       UPDATE idempotency_keys SET created_at = ${new Date(Date.now() - 25 * 60 * 60 * 1000)}

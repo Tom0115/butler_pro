@@ -3,16 +3,10 @@ import { BizException } from '../../common/exceptions/biz.exception.js';
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import type { Prisma } from '../../generated/prisma-client/client.js';
 
-
-
-
-
-
 export const PRODUCT_DELETED_ON_WRITE = {
   code: ERR.PRODUCT.NOT_FOUND,
   message: '商品在提交瞬间被删除，请刷新后重新选择该商品',
 };
-
 
 type Db = Prisma.TransactionClient | PrismaService;
 

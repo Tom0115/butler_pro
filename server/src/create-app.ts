@@ -9,9 +9,7 @@ import { REQUEST_TIMEOUT_MS } from './common/interceptors/timeout.interceptor.js
 import { httpMetricsMiddleware } from './common/metrics/http-metrics.middleware.js';
 import { PrismaService } from './modules/prisma/prisma.service.js';
 
-
 const BODY_LIMIT = '2mb';
-
 
 export async function createApp(): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -20,7 +18,6 @@ export async function createApp(): Promise<NestExpressApplication> {
     bodyParser: false,
   });
   const config = app.get(ConfigService);
-
 
   const httpsEnabled = config.get<boolean>('httpsEnabled') ?? false;
   app.use(
@@ -52,32 +49,24 @@ export async function createApp(): Promise<NestExpressApplication> {
     }),
   );
 
-
   const httpAdapter = app.getHttpAdapter().getInstance();
 
   httpAdapter.use(requestIdMiddleware);
-
-
-
 
   httpAdapter.use(
     requestDeadlineMiddleware(config.get<number>('requestTimeoutMs') ?? REQUEST_TIMEOUT_MS),
   );
 
-
   httpAdapter.use(httpMetricsMiddleware);
-
 
   app.useBodyParser('json', { limit: BODY_LIMIT });
   app.useBodyParser('urlencoded', { limit: BODY_LIMIT, extended: true });
-
 
   await app.get(PrismaService).assertSessionTimezone();
 
   app.setGlobalPrefix('api');
 
   app.enableShutdownHooks();
-
 
   if (config.get<boolean>('trustProxy')) {
     httpAdapter.set('trust proxy', 1);

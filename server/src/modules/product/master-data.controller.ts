@@ -67,8 +67,6 @@ export class MasterDataController {
     private readonly category: MasterDataCategoryService,
   ) {}
 
-
-
   @Post('brand/list')
   brandList(@Body(new ZodValidationPipe(BrandListQuerySchema)) query: BrandListQuery) {
     return this.brand.list(query);
@@ -118,7 +116,6 @@ export class MasterDataController {
     return this.brand.ensure(dto, operator, req.ip ?? '');
   }
 
-
   @Post('brand/detail')
   brandDetail(@Body(new ZodValidationPipe(BrandDetailSchema)) dto: BrandDetailDto): Promise<BrandDto> {
     return this.brand.detail(dto);
@@ -143,9 +140,6 @@ export class MasterDataController {
   ) {
     return this.brand.batchDelete(dto, operator, req.ip ?? '');
   }
-
-
-
 
   @Post('unit/list')
   unitList(
@@ -174,7 +168,6 @@ export class MasterDataController {
     return this.unit.update(dto, operator, req.ip ?? '');
   }
 
-
   @Post('unit/detail')
   unitDetail(@Body(new ZodValidationPipe(UnitDetailSchema)) dto: UnitDetailDto): Promise<UnitDto> {
     return this.unit.detail(dto);
@@ -189,7 +182,6 @@ export class MasterDataController {
   ) {
     return this.unit.delete(dto, operator, req.ip ?? '');
   }
-
 
   @Post('unit/batch-status')
   @Idempotent()
@@ -210,8 +202,6 @@ export class MasterDataController {
   ): Promise<UnitBatchDeleteResult> {
     return this.unit.batchDelete(dto, operator, req.ip ?? '');
   }
-
-
 
   @Post('category/tree')
 

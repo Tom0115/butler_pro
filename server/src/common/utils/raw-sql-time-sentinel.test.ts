@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-
-
 const SELF = 'raw-sql-time-sentinel.test.ts';
 
 function collectOffenders(pattern: RegExp): string[] {
@@ -21,7 +19,6 @@ function collectOffenders(pattern: RegExp): string[] {
       readFileSync(full, 'utf-8')
         .split('\n')
         .forEach((rawLine, i) => {
-
 
           const trimmed = rawLine.trim();
           if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return;

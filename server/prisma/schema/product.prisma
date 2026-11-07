@@ -1,11 +1,8 @@
 
-
-
 enum BrandStatus {
   enabled
   disabled
 }
-
 
 model Brand {
   id        BigInt      @id @default(autoincrement())
@@ -25,12 +22,10 @@ model Brand {
   @@map("brands")
 }
 
-
 enum UnitStatus {
   enabled
   disabled
 }
-
 
 model Unit {
   id        BigInt     @id @default(autoincrement())
@@ -44,7 +39,6 @@ model Unit {
 
   @@map("units")
 }
-
 
 model Category {
   id        BigInt         @id @default(autoincrement())
@@ -63,12 +57,10 @@ model Category {
   @@map("categories")
 }
 
-
 enum ProductStatus {
   enabled
   disabled
 }
-
 
 model Product {
   id               BigInt      @id @default(autoincrement())
@@ -115,12 +107,10 @@ model Product {
   @@map("products")
 }
 
-
 enum PriceTarget {
   sale
   purchase
 }
-
 
 model ProductCodeCounter {
   scope String @id @db.VarChar(32)
@@ -128,7 +118,6 @@ model ProductCodeCounter {
 
   @@map("product_code_counters")
 }
-
 
 model ProductPriceHistory {
   id        BigInt      @id @default(autoincrement())

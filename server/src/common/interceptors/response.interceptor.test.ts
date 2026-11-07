@@ -6,8 +6,6 @@ import { ResponseInterceptor } from './response.interceptor.js';
 import { metrics } from '../metrics/metrics.js';
 import { completeIdempotency } from '../idempotency/idempotency.complete.js';
 
-
-
 type UpdateArgs = {
   where: Record<string, unknown>;
   data: Record<string, unknown>;
@@ -46,7 +44,6 @@ function ctxWith(slot?: Record<string, unknown>): ExecutionContext {
     getClass: () => class Controller {},
   } as unknown as ExecutionContext;
 }
-
 
 function failureCount(): number {
   const line = metrics

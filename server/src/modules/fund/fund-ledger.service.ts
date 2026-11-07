@@ -14,11 +14,9 @@ import {
   paymentsSumSql,
 } from './fund-aggregates.js';
 
-
 @Injectable()
 export class FundLedgerService {
   constructor(private readonly prisma: PrismaService) {}
-
 
   async balancesOf(customerIds: bigint[]): Promise<Map<number, string>> {
     if (customerIds.length === 0) return new Map();
@@ -52,12 +50,10 @@ export class FundLedgerService {
     return out;
   }
 
-
   async debtCustomerIds(): Promise<number[]> {
     const rows = await this.prisma.$queryRaw<Array<{ id: bigint }>>(debtCustomerIdsSql());
     return rows.map((r) => Number(r.id));
   }
-
 
   private async collectFundsEvents(customerId: bigint) {
     const [creditSales, creditReturns, payments, openings] = await Promise.all([
@@ -105,7 +101,6 @@ export class FundLedgerService {
     return events;
   }
 
-
   async customerLedger(query: FundLedgerQuery) {
     const customerId = BigInt(query.customerId);
     const customer = await this.prisma.customer.findUnique({
@@ -128,7 +123,6 @@ export class FundLedgerService {
         refId: e.refId,
       };
     });
-
 
     const saleEvents = events.filter((e) => e.kind === 'sale');
     const remaining = saleEvents.map((e) => ({ id: e.id, total: e.amount, rest: e.amount }));
@@ -192,7 +186,6 @@ export class FundLedgerService {
     };
   }
 
-
   async customerStatement(query: FundStatementQuery) {
     const customerId = BigInt(query.customerId);
     const customer = await this.prisma.customer.findUnique({
@@ -255,7 +248,6 @@ export class FundLedgerService {
 
     const total = allRows.length;
     const pageRows = allRows.slice((query.page - 1) * query.pageSize, (query.page - 1) * query.pageSize + query.pageSize);
-
 
     let itemMap: Map<string, Array<{ productName: string; spec: string | null; unitName: string | null; qty: string; price: string; amount: string }>> | undefined;
     if (query.includeItems) {

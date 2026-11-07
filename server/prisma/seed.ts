@@ -2,7 +2,6 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import bcrypt from 'bcryptjs';
 
-
 async function main() {
   const adapter = new PrismaPg({
     connectionString:
@@ -41,7 +40,6 @@ async function main() {
         mustChangePassword: true,
       },
     });
-
 
     const presetUnits = ['瓶', '箱', '个', '袋', '盒', '包', '桶', '卷', '双', '套', 'kg', 'g', 'L', 'ml'];
     for (const name of presetUnits) {

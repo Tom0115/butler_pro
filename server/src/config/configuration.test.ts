@@ -2,7 +2,6 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import configuration from './configuration.js';
 
-
 const KEYS = ['PORT', 'DB_POOL_MAX', 'DB_CONNECT_TIMEOUT_MS', 'JWT_SECRET', 'DATABASE_URL'] as const;
 const saved: Record<string, string | undefined> = {};
 
@@ -78,8 +77,6 @@ describe('configuration()', () => {
       );
     }
   });
-
-
 
   it('DB_CONNECT_TIMEOUT_MS 缺省 2000，合法值被采用', () => {
     setEnv({});

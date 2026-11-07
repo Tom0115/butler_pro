@@ -19,7 +19,6 @@ import { finishWrite } from '../../../common/crud/complete.js';
 import { productDeleteLine } from './product-audit.js';
 import { deleteProductsCore } from './product-delete-core.js';
 
-
 @Injectable()
 export class ProductBatchService {
   constructor(
@@ -28,7 +27,6 @@ export class ProductBatchService {
     private readonly opLog: OperationLogService,
   ) {}
 
-
   async batchCategory(
     dto: ProductBatchCategoryDto,
     operator: JwtUserPayload,
@@ -36,7 +34,6 @@ export class ProductBatchService {
   ): Promise<ProductBatchCategoryResult> {
     const ids = dto.ids.map((n) => BigInt(n));
     const targetCategoryId = dto.categoryId != null ? BigInt(dto.categoryId) : null;
-
 
     return withWriteTx(
       this.prisma,
@@ -58,9 +55,6 @@ export class ProductBatchService {
           }
         }
         const result = await tx.product.updateManyAndReturn({
-
-
-
 
           where: {
             id: { in: ids },
@@ -172,14 +166,11 @@ export class ProductBatchService {
   ): Promise<ProductBatchDeleteResult> {
     const ids = dto.ids.map((n) => BigInt(n));
 
-
     const [products, recorded, stocked, itemRefed] = await Promise.all([
       this.prisma.product.findMany({
         where: { id: { in: ids } },
         select: { id: true, name: true },
       }),
-
-
 
       this.prisma.inventoryRecord.groupBy({
         by: ['productId'],
@@ -191,7 +182,6 @@ export class ProductBatchService {
         where: { productId: { in: ids }, qty: { not: 0 } },
         select: { productId: true },
       }),
-
 
       findReferencedProductIds(this.prisma, ids),
     ]);
@@ -223,18 +213,12 @@ export class ProductBatchService {
       }
     }
 
-
-
-
-
-
     let deleted = 0;
     let finalSkipped = skipped;
     if (deletable.length) {
       const outcome = await withWriteTx(
         this.prisma,
         {
-
 
           fk: {
             code: ERR.PRODUCT.IN_USE,
@@ -246,7 +230,6 @@ export class ProductBatchService {
         async (tx) => {
             const result = await deleteProductsCore(tx, this.inventory, deletable);
 
-
             const skippedRows = [...skipped];
             for (const id of result.vanished) {
               skippedRows.push({
@@ -255,7 +238,6 @@ export class ProductBatchService {
                 reason: '不存在或已被删除',
               });
             }
-
 
             await this.opLog.log(
               {
@@ -281,7 +263,6 @@ export class ProductBatchService {
       deleted = outcome.deleted;
       finalSkipped = outcome.skipped;
     } else {
-
 
       const outcome = await withWriteTx(
         this.prisma,

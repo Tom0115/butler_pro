@@ -33,8 +33,6 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import type { StocktakeListQuery } from '@butler/api-contracts';
 
-
-
 @Injectable()
 export class StocktakeService {
   constructor(
@@ -116,7 +114,6 @@ export class StocktakeService {
     };
   }
 
-
   async create(dto: StocktakeCreateDto, operator: JwtUserPayload, ip: string) {
     if (dto.scope === 'category' && dto.categoryId == null) {
       throw new BizException(ERR.VALIDATION.FAILED, '请选择盘点分类');
@@ -138,9 +135,7 @@ export class StocktakeService {
       categoryIds = await loadCategorySubtreeIds(this.prisma, BigInt(dto.categoryId));
     }
 
-
     const stocktakeNo = await nextOrderNo(this.prisma, 'stocktakings');
-
 
     const stocktakeId = await guardDb(
       () =>
@@ -194,7 +189,6 @@ export class StocktakeService {
     return { id: Number(stocktakeId), stocktakeNo };
   }
 
-
   async saveActual(dto: StocktakeSaveActualDto, operator: JwtUserPayload, ip: string) {
 
     await this.prisma.$transaction(
@@ -207,7 +201,6 @@ export class StocktakeService {
         if (!st || st.status !== 'draft') {
           throw new BizException(ERR.ORDER.NOT_EDITABLE, '盘点单不在录入中状态');
         }
-
 
         const itemIds = dto.items.map((item) => BigInt(item.itemId));
         const owned = await tx.$queryRaw<Array<{ id: bigint }>>`
@@ -250,7 +243,6 @@ export class StocktakeService {
     return { success: true as const };
   }
 
-
   async confirm(dto: StocktakeConfirmDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(
       async (tx) => {
@@ -268,13 +260,11 @@ export class StocktakeService {
           orderBy: { productId: 'asc' },
         });
 
-
         const taken = items.filter((item) => item.actualQty != null);
         const lockedQty = await this.inventory.lockStockRows(
           tx,
           taken.map((item) => Number(item.productId)),
         );
-
 
         const changes: Array<{
           productId: number;
@@ -342,7 +332,6 @@ export class StocktakeService {
     return { success: true as const };
   }
 
-
   async cancel(dto: StocktakeCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
@@ -363,6 +352,3 @@ export class StocktakeService {
     return { success: true as const };
   }
 }
-
-
-

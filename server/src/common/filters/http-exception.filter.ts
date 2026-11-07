@@ -22,7 +22,6 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 
 import { ErrorAggregator } from '../metrics/error-aggregator.js';
 
-
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   constructor(private readonly errorAggregator: ErrorAggregator) {}
@@ -31,8 +30,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const res = host.switchToHttp().getResponse<Response>();
     const requestId =
       (res.getHeader('X-Request-Id') as string | undefined) ?? '';
-
-
 
     if (res.headersSent || res.writableEnded) {
       logger.warn(
@@ -108,8 +105,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     }
 
-
-
     if (isPoolConnectTimeout(exception)) {
       logger.warn(`取连接排队超时: ${exception instanceof Error ? exception.message : String(exception)}`);
       metrics.inc('db_pool_acquire_timeout_total');
@@ -122,8 +117,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       return;
     }
 
-
-
     if (isStatementTimeout(exception)) {
       logger.warn(`语句超时被 PG 取消: ${exception instanceof Error ? exception.message : String(exception)}`);
       metrics.inc('request_budget_exhausted_total', { stage: 'statement-timeout' });
@@ -135,7 +128,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       });
       return;
     }
-
 
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       if (exception.code === PRISMA_CODES.UNIQUE) {
@@ -186,7 +178,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         return;
       }
     }
-
 
     const errStatus = (exception as { status?: unknown; statusCode?: unknown })?.status
       ?? (exception as { statusCode?: unknown })?.statusCode;

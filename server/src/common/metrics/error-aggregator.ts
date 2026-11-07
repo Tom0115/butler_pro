@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
 
-
 const DEDUPE_WINDOW_MS = 30_000;
 
 export interface CapturedError {
@@ -19,7 +18,6 @@ export interface CapturedError {
 
   extra?: Record<string, unknown>;
 }
-
 
 export function fingerprintOf(e: CapturedError): string {
   const frames = (e.stack ?? '')
@@ -38,12 +36,9 @@ export function fingerprintOf(e: CapturedError): string {
   return createHash('sha256').update(raw).digest('hex').slice(0, 16);
 }
 
-
 const lastWriteAt = new Map<string, number>();
 
-
 const MAX_FINGERPRINTS = 500;
-
 
 const AGGREGATE_RETENTION_DAYS = 90;
 
@@ -65,7 +60,6 @@ function rememberFingerprint(fingerprint: string, now: number): void {
 export class ErrorAggregator {
   constructor(private readonly prisma: PrismaService | null) {}
 
-
   async capture(e: CapturedError): Promise<void> {
     if (!this.prisma) return;
     const fingerprint = fingerprintOf(e);
@@ -73,7 +67,6 @@ export class ErrorAggregator {
     const last = lastWriteAt.get(fingerprint);
     if (last != null && now - last < DEDUPE_WINDOW_MS) return;
     rememberFingerprint(fingerprint, now);
-
 
     if (now - lastPruneAt >= PRUNE_INTERVAL_MS) {
       lastPruneAt = now;
@@ -114,7 +107,6 @@ export class ErrorAggregator {
       });
     }
   }
-
 
   async top(limit = 20): Promise<
     Array<{

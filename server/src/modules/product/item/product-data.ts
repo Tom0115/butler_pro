@@ -3,8 +3,6 @@ import { moneyText } from '../../../common/utils/money.js';
 import { buildSearchText } from '../../../common/utils/search-text.js';
 import { dupKeyOf } from './product-duplicate.js';
 
-
-
 export interface ProductEditableInput {
   code: string;
   name: string;
@@ -45,11 +43,9 @@ export function toProductData(dto: ProductEditableInput) {
   };
 }
 
-
 export function splitAliasColumn(raw: string | null | undefined): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
 }
-
 
 export function purchasePriceInput(value: string | null | undefined): { purchasePrice?: string | null } {
   if (value === undefined) return {};

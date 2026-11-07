@@ -5,9 +5,6 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from 'pg';
 
-
-
-
 const SERVER_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = join(SERVER_ROOT, '..');
 const CONTAINER = process.env.PG_CONTAINER ?? 'butler-postgres';
@@ -23,7 +20,6 @@ const fail = (m) => {
   process.exitCode = 1;
 };
 
-
 function dockerExec(args, opts = {}) {
   return execFileSync('docker', ['exec', ...(opts.stdin ? ['-i'] : []), CONTAINER, ...args], {
     encoding: 'utf-8',
@@ -31,8 +27,6 @@ function dockerExec(args, opts = {}) {
     ...opts,
   });
 }
-
-
 
 function runWithRedirect(command, outFile, splitArgs) {
   const { writeFileSync, openSync, closeSync } = require('node:fs');
@@ -44,7 +38,6 @@ function runWithRedirect(command, outFile, splitArgs) {
     closeSync(fd);
   }
 }
-
 
 function runWithStdin(command, inFile, splitArgs) {
   const { openSync, closeSync } = require('node:fs');
@@ -66,14 +59,12 @@ function psql(db, sql, user = PG_USER) {
 async function main() {
   console.log(`备份恢复演练：${SRC_DB} → ${TMP_DB}\n`);
 
-
   try {
     dockerExec(['pg_isready', '-U', PG_USER, '-d', SRC_DB]);
     log(`ok   容器 ${CONTAINER} 可达`);
   } catch {
     return fail(`容器 ${CONTAINER} 不可达（先 pnpm db:up）`);
   }
-
 
   mkdirSync(DUMP_DIR, { recursive: true });
   try {
@@ -102,7 +93,6 @@ async function main() {
     }
     log('ok   pg_restore 完成');
 
-
     const tables = psql(
       SRC_DB,
       `SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename`,
@@ -126,7 +116,6 @@ async function main() {
     if (mismatch > 0) return fail(`${mismatch} 张表行数不一致`);
     log(`ok   ${tables.length} 张表行数全部一致（共 ${checkedRows} 行）`);
 
-
     const moneyChecks = [
       ['sales_orders', 'total_amount'],
       ['sales_orders', 'tax_total'],
@@ -149,9 +138,6 @@ async function main() {
     }
     if (moneyMismatch > 0) return fail(`${moneyMismatch} 个金额字段合计不一致（数据被截断或精度丢失）`);
     log(`ok   ${moneyChecks.length} 个金额字段合计逐一相等（无截断/精度损失）`);
-
-
-
 
     const reconcileSqlFile = join(SERVER_ROOT, 'scripts/money-reconcile.sql');
     try {

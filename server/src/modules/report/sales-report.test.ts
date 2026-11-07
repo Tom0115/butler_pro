@@ -6,8 +6,6 @@ import {
   netPlusTaxEquals,
 } from './sales-report.js';
 
-
-
 const plain = (k: string, cnt: number, net: string, tax: string) => ({ k, cnt, net, tax });
 
 describe('buildSalesReport：无优惠单 SQL 聚合直出', () => {

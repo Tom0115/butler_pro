@@ -1,8 +1,5 @@
 import { collectDescendantIds, type CategoryEdge } from './category-descendants.js';
 
-
-
-
 export type CategoryEdgeSource = {
   category: {
     findMany(args: {

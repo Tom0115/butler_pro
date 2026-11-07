@@ -10,11 +10,6 @@ import type { ProductInsertService } from './product-insert.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { ProductService } from './product.service.js';
 
-
-
-
-
-
 const operator: JwtUserPayload = {
   sub: '1',
   username: '测试员',
@@ -22,10 +17,7 @@ const operator: JwtUserPayload = {
   tokenVersion: 0,
 };
 
-
 type RefGroup = Array<{ productId: bigint | null; _count: { _all: number } }>;
-
-
 
 interface LockedRow {
   id: bigint;
@@ -152,7 +144,6 @@ const build = (stub: Stub) => {
   } as unknown as InventoryService;
   const opLog = {
 
-
     log: async (entry: Record<string, unknown>, opts?: { tx?: unknown }) => {
       state.logInTx.push(opts?.tx != null);
       if (opts?.tx) {
@@ -258,7 +249,6 @@ describe('ProductService.delete · 引用与库存预检', () => {
 
   it('删除事务带 businessTxOptions（第二参），不是 Prisma 默认 5s/2s', async () => {
 
-
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
     assert.equal(state.txOpts.length, 1);
@@ -269,7 +259,6 @@ describe('ProductService.delete · 引用与库存预检', () => {
   });
 
   it('删除成功时日志 detail.before 是完整快照（删后规格/单位/价格只能靠它追溯）', async () => {
-
 
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
@@ -286,7 +275,6 @@ describe('ProductService.delete · 引用与库存预检', () => {
   });
 
   it('审计与删除同一事务：日志必须带 tx 分支', async () => {
-
 
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
@@ -319,7 +307,6 @@ describe('ProductService.delete · 引用与库存预检', () => {
   });
 
   it('预检后、事务内已被另一路删掉（锁读 0 行）→ NOT_FOUND，且不写日志', async () => {
-
 
     const { service, state } = build({
       recordCount: 0,
@@ -354,8 +341,6 @@ describe('ProductService.delete · 引用与库存预检', () => {
   });
 
   it('预检通过但锁读版本已变（并发编辑在预检与锁读之间提交）→ VERSION_CONFLICT，不删不写日志', async () => {
-
-
 
     const { service, state } = build({
       recordCount: 0,

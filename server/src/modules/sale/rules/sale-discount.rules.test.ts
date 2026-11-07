@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyOrderDiscount } from './sale-discount.rules.js';
 
-
 describe('applyOrderDiscount', () => {
   it('零优惠：净额 = 折前，恒等且 canonical 两位', () => {
     const r = applyOrderDiscount('1023.66', '0');

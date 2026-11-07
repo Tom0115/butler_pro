@@ -38,7 +38,6 @@ import { ProductBatchService } from './item/product-batch.service.js';
 import { ProductImportService } from './item/product-import.service.js';
 import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
 
-
 @Controller('product')
 export class ProductController {
   constructor(
@@ -61,8 +60,6 @@ export class ProductController {
     return this.query.detail(dto.id);
   }
 
-
-
   @Post('create')
   @Idempotent()
   create(
@@ -73,9 +70,6 @@ export class ProductController {
     return this.product.create(dto, operator, req.ip ?? '');
   }
 
-
-
-
   @Post('update')
   @Idempotent()
   update(
@@ -85,10 +79,6 @@ export class ProductController {
   ): Promise<ProductDto> {
     return this.product.update(dto, operator, req.ip ?? '');
   }
-
-
-
-
 
   @Post('delete')
   @Idempotent()
@@ -120,8 +110,6 @@ export class ProductController {
     return this.batch.batchStatus(dto, operator, req.ip ?? '');
   }
 
-
-
   @Post('batch-delete')
   @Idempotent()
   batchDelete(
@@ -131,8 +119,6 @@ export class ProductController {
   ): Promise<ProductBatchDeleteResult> {
     return this.batch.batchDelete(dto, operator, req.ip ?? '');
   }
-
-
 
   @Post('update-price')
   @Idempotent()
@@ -144,16 +130,12 @@ export class ProductController {
     return this.product.updatePrice(dto, operator, req.ip ?? '');
   }
 
-
-
   @Post('price-history')
   priceHistory(
     @Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto,
   ): Promise<ProductPriceHistoryResult> {
     return this.query.priceHistory(dto.id);
   }
-
-
 
   @Post('sale-avg')
   saleAvg(@Body(new ZodValidationPipe(ProductIdSchema)) dto: ProductIdDto) {
@@ -164,8 +146,6 @@ export class ProductController {
   unitOptions() {
     return this.unit.options();
   }
-
-
 
   @Post('import')
   @Idempotent()

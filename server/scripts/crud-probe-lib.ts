@@ -1,10 +1,7 @@
 
-
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
-
-
 
 export const CONCURRENCY = 50;
 
@@ -28,7 +25,6 @@ export function makeCheck(tag: string) {
     console.log(`  ok ${label}`);
   };
 }
-
 
 export function makeOperator(user: { id: bigint; username: string }): JwtUserPayload {
   return {

@@ -5,11 +5,6 @@ import type { LogAction, LogDto, LogListQuery, LogModule } from '@butler/api-con
 import { PrismaService } from '../prisma/prisma.service.js';
 import { addDays, beijingDayStart, formatDateTime } from '../../common/utils/date.js';
 
-
-
-
-
-
 export const LOG_DETAIL_PREVIEW_MAX = 4_000;
 
 @Injectable()
@@ -49,9 +44,6 @@ export class LogService {
     return { list, total };
   }
 }
-
-
-
 
 function previewDetail(detail: unknown): string | null {
   if (detail == null) return null;

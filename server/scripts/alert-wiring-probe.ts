@@ -3,9 +3,7 @@ import 'reflect-metadata';
 import type { NextFunction, Request, Response } from 'express';
 import { createApp } from '../dist/create-app.js';
 
-
 const REQUEST_TIMEOUT_MS = 15_000;
-
 
 const MIN_GROWTH = 1;
 
@@ -19,7 +17,6 @@ function check(label: string, ok: boolean, detail = ''): void {
   console.log(`  ✘ ${label}${detail ? `（${detail}）` : ''}`);
   failures.push(`${label}${detail ? `（${detail}）` : ''}`);
 }
-
 
 function seriesValue(body: string, name: string, labelPart: string): number | null {
   const prefix = `${name}{`;
@@ -35,7 +32,6 @@ function seriesValue(body: string, name: string, labelPart: string): number | nu
   return null;
 }
 
-
 function scalarValue(body: string, name: string): number | null {
   for (const line of body.split('\n')) {
     if (!line.startsWith(`${name} `)) continue;
@@ -44,7 +40,6 @@ function scalarValue(body: string, name: string): number | null {
   }
   return null;
 }
-
 
 function sumValue(body: string, name: string): number | null {
   const bare = `${name} `;
@@ -79,11 +74,6 @@ async function scrape(base: string): Promise<string> {
 async function main(): Promise<void> {
   const app = await createApp();
 
-
-
-
-
-
   const httpAdapter = app.getHttpAdapter().getInstance() as {
     get: (path: string, handler: (req: Request, res: Response, next: NextFunction) => void) => void;
   };
@@ -110,12 +100,9 @@ async function main(): Promise<void> {
     const before400 = seriesValue(before, 'http_requests_total', ['status="400"']) ?? 0;
     const beforeCount = sumValue(before, 'http_request_duration_ms_count') ?? 0;
 
-
-
     await fetch(`${origin}/__probe_boom__`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
       .then((r) => r.text())
       .catch(() => '');
-
 
     await fetch(`${base}/product/list`, {
       method: 'POST',
@@ -126,17 +113,12 @@ async function main(): Promise<void> {
       .then((r) => r.text())
       .catch(() => '');
 
-
     await fetch(`${base}/__probe_no_such_route__`, {
       method: 'POST',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
       .then((r) => r.text())
       .catch(() => '');
-
-
-
-
 
     const overLimit = await fetch(`${base}/product/import`, {
       method: 'POST',
@@ -172,9 +154,7 @@ async function main(): Promise<void> {
       `实际 ${String(malformed?.status)} / rid=${malformed?.headers.get('x-request-id') ?? '无'}`,
     );
 
-
     await new Promise((resolve) => setTimeout(resolve, 100));
-
 
     const after = await scrape(base);
 
@@ -211,8 +191,6 @@ async function main(): Promise<void> {
       '未找到 route="not_found" 标签',
     );
 
-
-
     const after413 = seriesValue(after, 'http_requests_total', ['status="413"']) ?? 0;
     const after400 = seriesValue(after, 'http_requests_total', ['status="400"']) ?? 0;
     check(
@@ -230,7 +208,6 @@ async function main(): Promise<void> {
       seriesValue(after, 'http_requests_total', ['route="no_route"']) !== null,
       '未找到 route="no_route" 标签',
     );
-
 
     const poolTotal = scalarValue(after, 'butler_db_pool_total');
     const poolIdle = scalarValue(after, 'butler_db_pool_idle');

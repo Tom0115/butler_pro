@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { Pool } from 'pg';
 import { buildSearchText } from '../src/common/utils/search-text.js';
 
-
 function splitAliasColumn(raw: string | null): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
 }

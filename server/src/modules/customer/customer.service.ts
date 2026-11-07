@@ -30,8 +30,6 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { applyStatementBudget } from '../../common/db/statement-budget.js';
 
-
-
 @Injectable()
 export class CustomerService {
   constructor(
@@ -39,9 +37,6 @@ export class CustomerService {
     private readonly opLog: OperationLogService,
     private readonly fundLedger: FundLedgerService,
   ) {}
-
-
-
 
   async list(query: CustomerListQuery) {
     const hasDebt = query.hasDebt === true;
@@ -62,7 +57,6 @@ export class CustomerService {
     }
     return this.customerPage(base, query, plan.fallback);
   }
-
 
   private async customerPage(
     base: Prisma.CustomerWhereInput,
@@ -103,7 +97,6 @@ export class CustomerService {
       totals: [{ label: '欠款', value: moneyText(balanceSum) }],
     };
   }
-
 
   async batchDelete(
     dto: CustomerBatchIdsDto,
@@ -161,7 +154,6 @@ export class CustomerService {
     return { deleted, skipped };
   }
 
-
   private async referenceReasons(ids: number[]): Promise<Map<string, string>> {
     const bigIds = ids.map((v) => BigInt(v));
     const [sales, returns, payments, openings] = await Promise.all([
@@ -204,7 +196,6 @@ export class CustomerService {
     return out;
   }
 
-
   async batchStatus(
     dto: CustomerBatchStatusDto,
     operator: JwtUserPayload,
@@ -234,7 +225,6 @@ export class CustomerService {
     }
     return this.toDto(row);
   }
-
 
   async stats(id: number) {
     const exists = await this.prisma.customer.findUnique({
@@ -290,7 +280,6 @@ export class CustomerService {
     return this.toDto(row);
   }
 
-
   async update(dto: CustomerUpdateDto, operator: JwtUserPayload, ip: string): Promise<CustomerDto> {
     const before = await this.prisma.customer.findUnique({ where: { id: BigInt(dto.id) } });
     const row = await guardDb(
@@ -323,7 +312,6 @@ export class CustomerService {
     });
     return this.toDto(row);
   }
-
 
   async ensure(dto: CustomerEnsureDto, operator: JwtUserPayload, ip: string): Promise<CustomerEnsureResult> {
     const existing = await this.prisma.customer.findFirst({
@@ -400,9 +388,6 @@ export class CustomerService {
     });
     return { success: true as const };
   }
-
-
-
 
   private toData(dto: CustomerSaveDto) {
     return {

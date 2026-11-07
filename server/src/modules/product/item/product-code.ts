@@ -3,19 +3,11 @@ import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger/index.js';
 
-
-
-
 const COUNTER_SCOPE = 'product';
-
 
 type CodeDb = Pick<Prisma.TransactionClient, '$executeRaw' | '$queryRaw'>;
 
-
-
 const AUTO_CODE_PATTERN = `^${AUTO_CODE_PREFIX}[0-9]{1,18}$`;
-
-
 
 export function assertCodeShape(code: string, opts: { generated?: boolean } = {}): void {
   const issue = codeIssue(code);
@@ -27,7 +19,6 @@ export function assertCodeShape(code: string, opts: { generated?: boolean } = {}
     );
   }
 }
-
 
 export async function nextAutoCode(
   db: Pick<Prisma.TransactionClient, '$queryRaw'>,
@@ -45,10 +36,6 @@ export async function nextAutoCode(
   return `${AUTO_CODE_PREFIX}${String(seq)}`;
 }
 
-
-
-
-
 export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
   await db.$executeRaw`
     INSERT INTO "product_code_counters" ("scope", "seq")
@@ -59,15 +46,6 @@ export async function resyncAutoCodeCounter(db: CodeDb): Promise<void> {
        SET "seq" = GREATEST("product_code_counters"."seq", EXCLUDED."seq")
   `;
 }
-
-
-
-
-
-
-
-
-
 
 export async function withProductCode<T>(
   db: CodeDb,
@@ -91,7 +69,6 @@ export async function withProductCode<T>(
   }
 }
 
-
 async function isCodeTaken(db: CodeDb, code: string): Promise<boolean> {
   try {
     const rows = await db.$queryRaw<Array<{ one: number }>>`
@@ -107,7 +84,6 @@ async function isCodeTaken(db: CodeDb, code: string): Promise<boolean> {
   }
 }
 
-
 async function isAutoCodeConflict(db: CodeDb, code: string, e: unknown): Promise<boolean> {
   if (!(e instanceof BizException) || e.bizCode !== ERR.PRODUCT.CODE_EXISTS) return false;
   const field = (e.bizDetails as { uniqueField?: string } | undefined)?.uniqueField;
@@ -115,4 +91,3 @@ async function isAutoCodeConflict(db: CodeDb, code: string, e: unknown): Promise
   if (field != null) return false;
   return isCodeTaken(db, code);
 }
-

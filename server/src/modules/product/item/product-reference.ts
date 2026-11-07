@@ -1,20 +1,11 @@
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 
-
-
-
-
-
-
 export type ProductReferenceDb = Pick<
   Prisma.TransactionClient,
   'salesOrderItem' | 'purchaseItem' | 'saleReturnItem' | 'stocktakingItem'
 >;
 
-
-
 export type ProductReferenceCounts = Map<bigint, number>;
-
 
 export async function findReferencedProductIds(
   db: ProductReferenceDb,
@@ -24,11 +15,6 @@ export async function findReferencedProductIds(
   if (ids.length === 0) return counts;
 
   const where = { productId: { in: [...ids] } };
-
-
-
-
-
 
   const salesRows = await db.salesOrderItem.groupBy({
     by: ['productId'],

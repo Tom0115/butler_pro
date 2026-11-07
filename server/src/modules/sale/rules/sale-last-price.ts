@@ -1,6 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 
-
 export function lastPriceRowsSql(customerId: number, productIds: number[]): Prisma.Sql {
   return Prisma.sql`
     SELECT DISTINCT ON (soi.product_id)

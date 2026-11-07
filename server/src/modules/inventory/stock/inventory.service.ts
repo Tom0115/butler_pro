@@ -20,16 +20,11 @@ import {
 
 import { relevanceOrderSql } from '../../product/item/product-search-rank.js';
 
-
-
-
 type Tx = Prisma.TransactionClient;
-
 
 const SALE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_OUT, INVENTORY_BIZ_TYPES.REVERSE_SALE];
 const RETURN_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.SALE_RETURN, INVENTORY_BIZ_TYPES.REVERSE_RETURN];
 const PURCHASE_BIZ_TYPES: string[] = [INVENTORY_BIZ_TYPES.PURCHASE_IN, INVENTORY_BIZ_TYPES.REVERSE_PURCHASE];
-
 
 const stockInclude = {
   category: { select: { name: true } },
@@ -52,11 +47,9 @@ export interface StockChangeInput {
 export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-
   async changeStock(tx: Tx, input: StockChangeInput): Promise<{ afterQty: string }> {
     const { id: inventoryId, qty } = await this.lockStockRow(tx, BigInt(input.productId));
     const currentQty: Decimal = dec(qty);
-
 
     const after = add(currentQty, input.changeQty);
 
@@ -78,11 +71,6 @@ export class InventoryService {
     return { afterQty: qtyText(after) };
   }
 
-
-
-
-
-
   async lockStockRow(tx: Tx, productId: bigint): Promise<{ id: bigint; qty: string }> {
     await tx.$executeRaw`
       INSERT INTO inventories (product_id, qty, updated_at)
@@ -95,7 +83,6 @@ export class InventoryService {
     const row = rows[0];
     if (!row) {
 
-
       throw new BizException(
         ERR.SYSTEM.DATA_CONFLICT,
         '库存档案行状态异常，请刷新后重试；持续出现请联系管理员',
@@ -104,10 +91,8 @@ export class InventoryService {
     return row;
   }
 
-
   async changeStockBatch(tx: Tx, inputs: ReadonlyArray<StockChangeInput>): Promise<void> {
     if (inputs.length === 0) return;
-
 
     const merged = new Map<
       string,
@@ -134,14 +119,12 @@ export class InventoryService {
       .map((k) => BigInt(k))
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
-
     const idValues = Prisma.join(productIds.map((id) => Prisma.sql`(${id}::bigint)`));
     await tx.$executeRaw`
       INSERT INTO inventories (product_id, qty, updated_at)
       SELECT v.product_id, 0, now() FROM (VALUES ${idValues}) AS v(product_id)
       ON CONFLICT (product_id) DO NOTHING
     `;
-
 
     const idList = Prisma.join(productIds.map((id) => Prisma.sql`${id}::bigint`));
     const rows = await tx.$queryRaw<Array<{ id: bigint; product_id: bigint; qty: string }>>`
@@ -158,7 +141,6 @@ export class InventoryService {
       );
     }
 
-
     const updates = rows.map((row) => {
       const entry = merged.get(String(row.product_id))!;
       return {
@@ -173,7 +155,6 @@ export class InventoryService {
       };
     });
 
-
     const qtyValues = Prisma.join(
       updates.map((u) => Prisma.sql`(${u.id}::bigint, ${u.afterQty}::numeric)`),
     );
@@ -182,7 +163,6 @@ export class InventoryService {
       FROM (VALUES ${qtyValues}) AS v(id, qty)
       WHERE i.id = v.id
     `;
-
 
     const nullableBigint = (v: bigint | null) => (v === null ? Prisma.sql`NULL::bigint` : Prisma.sql`${v}::bigint`);
     const recordValues = Prisma.join(
@@ -196,8 +176,6 @@ export class InventoryService {
       VALUES ${recordValues}
     `;
   }
-
-
 
   async lockStockRows(tx: Tx, productIds: ReadonlyArray<number | bigint>): Promise<Map<string, string>> {
     const result = new Map<string, string>();
@@ -213,11 +191,6 @@ export class InventoryService {
     for (const row of rows) result.set(String(row.product_id), row.qty);
     return result;
   }
-
-
-
-
-
 
   async initStock(
     tx: Tx,
@@ -251,18 +224,12 @@ export class InventoryService {
     });
   }
 
-
-
-
   async purgeZeroStock(tx: Tx, productIds: bigint[]): Promise<number> {
     const r = await tx.inventory.deleteMany({
       where: { productId: { in: productIds }, qty: { equals: 0 } },
     });
     return r.count;
   }
-
-
-
 
   async stockList(query: StockListQuery) {
     let categoryIds: bigint[] | undefined;
@@ -303,7 +270,6 @@ export class InventoryService {
     };
   }
 
-
   private async searchStock(query: StockListQuery, categoryIds: bigint[] | undefined, keyword: string) {
     if (!keyword) return this.stockPage(query, categoryIds, '', []);
     const plan = planKeyword(keyword);
@@ -315,7 +281,6 @@ export class InventoryService {
     }
     return this.stockPage(query, categoryIds, keyword, plan.fallback);
   }
-
 
   private async stockPage(
     query: StockListQuery,
@@ -370,7 +335,6 @@ export class InventoryService {
         ? Prisma.sql`COALESCE(i.qty, 0) ASC, products.id`
         : Prisma.sql`id`;
 
-
     const [idRows, countRows, sumRows] = await Promise.all([
       this.prisma.$queryRaw<Array<{ id: bigint }>>`
         SELECT products.id FROM products
@@ -409,7 +373,6 @@ export class InventoryService {
     };
   }
 
-
   private toStockItem(p: Prisma.ProductGetPayload<{ include: typeof stockInclude }>) {
     const qty = dec(p.inventory?.qty ?? '0');
     const min = p.minStock != null ? dec(p.minStock) : null;
@@ -437,7 +400,6 @@ export class InventoryService {
       warningType,
     };
   }
-
 
   async recordList(query: {
     page: number;
@@ -487,7 +449,6 @@ export class InventoryService {
     const sourceDocs = await this.enrichSourceDocs(rows);
     return { list: rows.map((r) => this.toRecordDto(r, sourceDocs)), total };
   }
-
 
   private async enrichSourceDocs(rows: Array<{ bizType: string; bizId: bigint | null }>) {
     const saleTypes = SALE_BIZ_TYPES;

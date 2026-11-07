@@ -5,10 +5,7 @@ import { StocktakeService } from './stocktake.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec } from '../../../common/utils/money.js';
 
-
-
 type Capture = { sql: string; values: unknown[] };
-
 
 function tagged(handler: (sql: string, values: unknown[]) => unknown) {
   return (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -158,7 +155,6 @@ describe('StocktakeService.confirm（批量接线）', () => {
 
     assert.equal(executes.length, 1, '明细回写一条批量语句');
 
-
     const joined = executes[0]!.values[0] as { values?: unknown[] };
     const bindings: unknown[] | undefined = Array.isArray(joined.values) ? joined.values : undefined;
     assert.ok(bindings, '批量值必须是一个 Sql 片段');
@@ -207,7 +203,6 @@ describe('StocktakeService.confirm（批量接线）', () => {
       ],
       lockedQty: { '101': '0', '105': '0' },
     });
-
 
     await service.confirm({ id: 1 }, operator, '');
     assert.equal(lockCalls.length, 1, '必须一次锁完，不能逐行');

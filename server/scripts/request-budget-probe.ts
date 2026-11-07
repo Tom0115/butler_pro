@@ -1,15 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -58,7 +47,6 @@ function baseUrlOf(app: NestExpressApplication): string {
   return `http://127.0.0.1:${address.port}/api`;
 }
 
-
 function setBudget(raw: string): void {
   process.env.REQUEST_TIMEOUT_MS = raw;
 }
@@ -67,7 +55,6 @@ async function main() {
   const key = randomUUID();
   let token = '';
   let unitId = 0;
-
 
   setBudget('1');
   const app1 = await boot();
@@ -119,7 +106,6 @@ async function main() {
   } finally {
     await app1.close();
   }
-
 
   setBudget('45000');
   const app2 = await boot();

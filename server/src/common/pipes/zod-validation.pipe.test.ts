@@ -5,7 +5,6 @@ import { ERR } from '@butler/api-contracts';
 import { ZodValidationPipe } from './zod-validation.pipe.js';
 import { BizException } from '../exceptions/biz.exception.js';
 
-
 describe('ZodValidationPipe', () => {
   const schema = z.object({
     page: z.number().int().min(1),
@@ -55,9 +54,6 @@ describe('ZodValidationPipe', () => {
   });
 
   it('refine 抛错不会冒成 500（坑 104 的结构性兜底）', () => {
-
-
-
 
     const risky = z.object({
       v: z.string().refine(() => {

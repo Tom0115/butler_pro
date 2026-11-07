@@ -1,5 +1,4 @@
 
-
 enum PaymentStatus {
   completed
   cancelled
@@ -34,7 +33,6 @@ model Payment {
   @@index([customerId, paymentDate])
   @@map("payments")
 }
-
 
 model OpeningDebt {
   id           BigInt            @id @default(autoincrement())

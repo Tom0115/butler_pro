@@ -1,6 +1,4 @@
 
-
-
 enum UserStatus {
   enabled
   disabled
@@ -48,7 +46,6 @@ model User {
   @@map("users")
 }
 
-
 model OperationLog {
   id         BigInt   @id @default(autoincrement())
   userId     BigInt?  @map("user_id")
@@ -66,7 +63,6 @@ model OperationLog {
   @@map("operation_logs")
 }
 
-
 model OrderNoCounter {
   scope String   @db.VarChar(10)
   day   DateTime @db.Date
@@ -76,13 +72,11 @@ model OrderNoCounter {
   @@map("order_no_counters")
 }
 
-
 model IdempotencyKey {
   key       String   @db.VarChar(64)
   scope     String   @db.VarChar(100)
 
   response  String?  @db.Text
-
 
   requestHash String? @map("request_hash") @db.VarChar(64)
 
@@ -103,7 +97,6 @@ model LoginAttempt {
   @@index([updatedAt])
   @@map("login_attempts")
 }
-
 
 model ErrorAggregate {
   fingerprint String   @id @db.VarChar(32)

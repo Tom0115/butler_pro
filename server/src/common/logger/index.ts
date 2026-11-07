@@ -1,10 +1,7 @@
 import { getRequestId } from './request-context.js';
 import { formatDateTime } from '../utils/date.js';
 
-
-
 export type LogLevel = 'info' | 'warn' | 'error';
-
 
 export type LogContext = Record<string, unknown>;
 
@@ -16,7 +13,6 @@ interface LogLine {
   ctx?: LogContext;
   err?: { name: string; message: string; stack?: string };
 }
-
 
 function serialize(line: LogLine): string {
   try {
@@ -83,7 +79,6 @@ export const logger = {
   error: (msg: string, stackOrCtx?: string | Error | LogContext) =>
     emit('error', msg, stackOrCtx),
 };
-
 
 export function formatLogLine(line: LogLine): string {
   return serialize(line);

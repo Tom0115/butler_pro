@@ -5,7 +5,6 @@ import { InventoryAdjustService } from './stock/inventory-adjust.service.js';
 import { InventoryController } from './inventory.controller.js';
 import { SystemModule } from '../system/system.module.js';
 
-
 @Module({
   imports: [SystemModule],
   controllers: [InventoryController],

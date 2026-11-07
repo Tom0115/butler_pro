@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeLikePattern } from './like-escape.js';
 
-
 describe('escapeLikePattern', () => {
   it('普通文本原样返回', () => {
     assert.equal(escapeLikePattern('正泰电器 Chint'), '正泰电器 Chint');

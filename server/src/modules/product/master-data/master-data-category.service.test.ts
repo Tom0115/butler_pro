@@ -8,8 +8,6 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { logger } from '../../../common/logger';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 
-
-
 function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(`测试错误 ${code}`, {
     code,
@@ -41,7 +39,6 @@ function row(
     version: version ?? 0,
   };
 }
-
 
 const CHAIN: CategoryRow[] = [
   row(1, null),
@@ -80,7 +77,6 @@ function stubService(opts: {
   const rows = opts.rows ?? [];
   const logs = opts.logs ?? [];
 
-
   const state = { lockCalls: 0, locked: false, ops: [] as { op: string; locked: boolean }[] };
   const mark = (op: string) => {
     state.ops.push({ op, locked: state.locked });
@@ -92,13 +88,11 @@ function stubService(opts: {
       return fn(prisma);
     },
 
-
     $executeRaw: async (first: unknown, ...rest: unknown[]) => {
       const isTemplate = Array.isArray(first);
       const sql = isTemplate
         ? (first as string[]).join('?')
         : ((first as { sql?: string })?.sql ?? '');
-
 
       if (sql.includes('set_config')) {
         if (opts.captured) opts.captured.lockTimeout = rest[0] ?? (first as { values?: unknown[] })?.values?.[0];
@@ -179,7 +173,6 @@ function stubService(opts: {
         return { count: opts.deleteCount ?? 1 };
       },
 
-
       updateManyAndReturn: async (args: {
         where: { id: bigint; version: number };
         data: Record<string, unknown>;
@@ -201,7 +194,6 @@ function stubService(opts: {
               : cur.sortOrder,
           version: cur.version + 1,
         };
-
 
         return [next];
       },
@@ -262,8 +254,6 @@ describe('category create', () => {
       isBizError(ERR.PRODUCT.CATEGORY_NOT_FOUND),
     );
   });
-
-
 
   it('读取与写入全部发生在结构锁之后（锁顺序是正确性前提，不是装饰）', async () => {
     const { service, state } = stubService({ rows: CHAIN });
@@ -370,7 +360,6 @@ describe('category update 防环与深度', () => {
 
   it('调用方硬塞 sortOrder 也写不进库：位置只归排序端点（2026-11-01）', async () => {
 
-
     const rows = [row(1, null), row(2, null), row(3, 2, 'A', 5), row(5, null, 'C', 1)];
     const captured: { update?: Record<string, unknown> } = {};
     const { service } = stubService({ rows, captured });
@@ -384,7 +373,6 @@ describe('category update 防环与深度', () => {
   });
 
   it('换父到"序号已顶到上界"的同级 → 先整组归一，落 n+1（与新建同一 helper）', async () => {
-
 
     const rows = [
       row(1, null, '家电'),
@@ -511,8 +499,6 @@ describe('category 同级重名', () => {
     const node = await service.create({ name: '开关', parentId: 3 }, operator, IP);
     assert.equal(node.name, '开关');
   });
-
-
 
   it('改名撞到同级兄弟 → NAME_DUPLICATED，且整笔不落库（预检先于唯一索引拒绝）', async () => {
     const rows = [row(1, null, 'PC'), row(2, null, '打印机')];
@@ -741,9 +727,7 @@ describe('category sort 结构锁（P1-2）', () => {
       /^UPDATE "categories" AS c SET "sort_order" = v\.ord FROM \(VALUES/,
     );
 
-
     assert.equal(String(captured.sortSql).includes('"version"'), false);
-
 
     assert.match(
       String(captured.sortSql),
@@ -919,7 +903,6 @@ describe('category update 结构锁与乐观锁（P2-1/P3-4）', () => {
 
   it('旧调用方带 sortOrder 也不再算变更：同名同父仍走 no-op（2026-11-01）', async () => {
 
-
     const rows = [row(2, 1, 'A', 3)];
     const captured: { update?: Record<string, unknown> } = {};
     const { service, state } = stubService({ rows, captured });
@@ -980,7 +963,6 @@ describe('withStructureLock 事务预算（P2-2）', () => {
     const { service } = stubService({ rows: [row(1, null, '家电')], captured });
     await service.delete({ id: 1, version: 0 }, operator, IP);
 
-
     assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
   });
 
@@ -1000,12 +982,6 @@ describe('withStructureLock 事务预算（P2-2）', () => {
     assert.deepEqual(captured.txOptions, { timeout: 10_000, maxWait: 3_000 });
   });
 });
-
-
-
-
-
-
 
 describe('category loadRows 容量与序号上界（P2-1/P2-2/P3-4/P3-5）', () => {
   it('新建只读一次全表：判定所需行一次取全，不逐层查', async () => {

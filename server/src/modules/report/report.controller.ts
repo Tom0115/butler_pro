@@ -8,7 +8,6 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { ReportService } from './report.service.js';
 
-
 @Controller('report')
 export class ReportController {
   constructor(private readonly report: ReportService) {}

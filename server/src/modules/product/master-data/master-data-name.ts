@@ -5,18 +5,14 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { BRAND_STATUS, ERR, UNIT_STATUS, toCompareKey } from '@butler/api-contracts';
 
-
 export type MasterDataRow = { id: bigint; name: string; status: string };
 
-
 const MASTER_DATA_TABLE = { brand: 'brands', unit: 'units' } as const;
-
 
 export type MasterDataDb = Pick<PrismaService, '$queryRaw'> & {
   brand: Pick<PrismaService['brand'], 'findMany'>;
   unit: Pick<PrismaService['unit'], 'findMany'>;
 };
-
 
 export function masterDataNameQuery(
   model: 'brand' | 'unit',
@@ -30,7 +26,6 @@ export function masterDataNameQuery(
     LIMIT 1
   `;
 }
-
 
 export async function findMasterDataByName(
   db: MasterDataDb,
@@ -52,26 +47,21 @@ export async function findMasterDataByName(
   return rows.find((r) => toCompareKey(r.name) === key) ?? null;
 }
 
-
 export type ArchiveNameWhere = { name?: { contains: string; mode: 'insensitive' } };
 
 export function archiveKeywordWhere(keyword?: string): ArchiveNameWhere {
   return keyword ? { name: { contains: escapeLikePattern(keyword), mode: 'insensitive' } } : {};
 }
 
-
 const MASTER_DATA_DISABLED = { brand: BRAND_STATUS.DISABLED, unit: UNIT_STATUS.DISABLED };
-
 
 export function disabledMessage(label: string, name: string): string {
   return `${label}「${name}」已停用，请先在${label}管理中启用后再使用`;
 }
 
-
 export function disabledNameConflictMessage(label: string, name: string): string {
   return `${label}「${name}」已存在但处于停用状态：在${label}管理中取消勾选「隐藏停用${label}」即可看到并启用它（启用后就是这条档案），或换一个名称`;
 }
-
 
 export type ArchiveNameConflictDetails = {
   reason: 'archive_disabled_conflict' | 'archive_name_taken';
@@ -79,9 +69,7 @@ export type ArchiveNameConflictDetails = {
   existing: { id: number; name: string; status: string } | null;
 };
 
-
 const MASTER_DATA_EXISTS = { brand: ERR.PRODUCT.BRAND_EXISTS, unit: ERR.PRODUCT.UNIT_EXISTS };
-
 
 export async function refineNameConflict(
   db: MasterDataDb,

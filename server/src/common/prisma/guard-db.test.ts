@@ -6,9 +6,6 @@ import { BizException } from '../exceptions/biz.exception.js';
 import { guardDb } from './guard-db.js';
 import { PRISMA_CODES } from './prisma-codes.js';
 
-
-
-
 function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(`测试错误 ${code}`, {
     code,
@@ -120,8 +117,6 @@ describe('guardDb', () => {
     );
   });
 
-
-
   it('P2034 死锁（未声明 writeConflict）→ 默认映射为 DATA_CONFLICT 业务码', async () => {
     await assert.rejects(
       guardDb(async () => {
@@ -192,10 +187,6 @@ describe('guardDb', () => {
     );
   });
 });
-
-
-
-
 
 describe('guardDb 排队超时（P2028/P2024）', () => {
   it('P2028 事务超时 → 200 业务码「操作等待超时」，不是 500', async () => {
@@ -276,7 +267,6 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
   });
 
   it('P2002 的约束名：Prisma 7 driver adapter 形态（meta 无 target，只有 constraint.index）同样识别', async () => {
-
 
     await assert.rejects(
       guardDb(async () => {

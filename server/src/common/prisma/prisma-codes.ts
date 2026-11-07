@@ -1,8 +1,5 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 
-
-
-
 export const PRISMA_CODES = {
   UNIQUE: 'P2002',
   NOT_FOUND: 'P2025',
@@ -16,13 +13,10 @@ export const PRISMA_CODES = {
   POOL_TIMEOUT: 'P2024',
 } as const;
 
-
 export const PG_CONFLICT_CODES = {
   DEADLOCK: '40P01',
   SERIALIZATION_FAILURE: '40001',
 } as const;
-
-
 
 export const PG_UNIQUE_VIOLATION = '23505';
 
@@ -34,20 +28,16 @@ export function isUniqueViolation(e: unknown): boolean {
   );
 }
 
-
 export const PG_TRANSIENT_CODES = {
 
   LOCK_NOT_AVAILABLE: '55P03',
 
-
   STATEMENT_CANCELED: '57014',
 } as const;
-
 
 export function isPrismaKnownError(e: unknown, code: string): boolean {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
 }
-
 
 export function originalSqlState(e: unknown): string | null {
   if (!(e instanceof Prisma.PrismaClientKnownRequestError)) return null;
@@ -59,7 +49,6 @@ export function originalSqlState(e: unknown): string | null {
   if (typeof meta?.code === 'string') return meta.code;
   return null;
 }
-
 
 export function isConcurrencyConflict(e: unknown): boolean {
   const state = originalSqlState(e);
@@ -73,12 +62,9 @@ export function isConcurrencyConflict(e: unknown): boolean {
   return false;
 }
 
-
 export function isLockTimeout(e: unknown): boolean {
   return originalSqlState(e) === PG_TRANSIENT_CODES.LOCK_NOT_AVAILABLE;
 }
-
-
 
 export function isStatementTimeout(e: unknown): boolean {
   if (originalSqlState(e) === PG_TRANSIENT_CODES.STATEMENT_CANCELED) return true;
@@ -87,15 +73,11 @@ export function isStatementTimeout(e: unknown): boolean {
   return /canceling statement due to statement timeout/i.test(message);
 }
 
-
-
-
 export function isPoolConnectTimeout(e: unknown): boolean {
   if (isPrismaKnownError(e, PRISMA_CODES.POOL_TIMEOUT)) return true;
   const message = e instanceof Error ? e.message : '';
   return /timeout exceeded when trying to connect/i.test(message);
 }
-
 
 export function isTransientTimeout(e: unknown): boolean {
   return (

@@ -1,19 +1,15 @@
 
-
-
 enum SalesOrderStatus {
   pending
   completed
   cancelled
 }
 
-
 enum SalesInvoiceType {
   none
   general
   special
 }
-
 
 enum SettlementType {
   cash
@@ -63,7 +59,6 @@ model SalesOrderItem {
   salesOrder   SalesOrder @relation(fields: [salesOrderId], references: [id])
   productId    BigInt?    @map("product_id")
 
-
   product      Product?   @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   productName  String?    @map("product_name") @db.VarChar(200)
   unitName     String?    @map("unit_name") @db.VarChar(20)
@@ -86,7 +81,6 @@ model SalesOrderItem {
   @@index([productId])
   @@map("sales_order_items")
 }
-
 
 enum SaleReturnStatus {
   completed
@@ -153,7 +147,6 @@ model SaleReturnItem {
   @@index([productId])
   @@map("sale_return_items")
 }
-
 
 model SaleHold {
   id         BigInt   @id @default(autoincrement())

@@ -31,8 +31,6 @@ import { withWriteTx } from '../../common/crud/write-tx.js';
 import { finishWrite } from '../../common/crud/complete.js';
 import { throwVersionConflict } from '../../common/crud/cas.js';
 
-
-
 const purchaseInclude = {
   creator: { select: { name: true } },
   items: {
@@ -41,7 +39,6 @@ const purchaseInclude = {
 } satisfies Prisma.PurchaseOrderInclude;
 
 type PurchaseRow = Prisma.PurchaseOrderGetPayload<{ include: typeof purchaseInclude }>;
-
 
 interface PurchaseLine {
   productId: number;
@@ -114,7 +111,6 @@ export class PurchaseService {
     return this.toDto(row);
   }
 
-
   private async buildLines(items: PurchaseItemInput[]): Promise<PurchaseLine[]> {
     await assertProductsExist(this.prisma, items.map((i) => i.productId));
     const products = await this.prisma.product.findMany({
@@ -146,7 +142,6 @@ export class PurchaseService {
     });
   }
 
-
   private mergeQtyByProduct(lines: PurchaseLine[]): Map<number, ReturnType<typeof add>> {
     const m = new Map<number, ReturnType<typeof add>>();
     for (const l of lines) {
@@ -159,10 +154,7 @@ export class PurchaseService {
     const lines = await this.buildLines(dto.items);
     const total = this.totalOf(lines);
 
-
     const orderNo = await nextOrderNo(this.prisma, 'purchase_orders');
-
-
 
     const result = await withWriteTx(
       this.prisma,
@@ -194,7 +186,6 @@ export class PurchaseService {
           select: { id: true },
         });
 
-
         const ordered = [...this.mergeQtyByProduct(lines).entries()].sort((a, b) => a[0] - b[0]);
         for (const [productId, qty] of ordered) {
           await this.inventory.changeStock(tx, {
@@ -205,7 +196,6 @@ export class PurchaseService {
             operatorId: Number(operator.sub),
           });
         }
-
 
         await this.opLog.log(
           {
@@ -225,7 +215,6 @@ export class PurchaseService {
           { tx },
         );
 
-
         const row = await tx.purchaseOrder.findUnique({
           where: { id: created.id },
           include: purchaseInclude,
@@ -236,8 +225,6 @@ export class PurchaseService {
     );
     return result;
   }
-
-
 
   async update(dto: PurchaseUpdateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildLines(dto.items);
@@ -271,7 +258,6 @@ export class PurchaseService {
         });
       }
 
-
       const oldItems = await tx.purchaseItem.findMany({
         where: { purchaseId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
@@ -287,7 +273,6 @@ export class PurchaseService {
         });
       }
       reversedCount = oldItems.length;
-
 
       await tx.purchaseItem.deleteMany({ where: { purchaseId: BigInt(dto.id) } });
 
@@ -358,8 +343,6 @@ export class PurchaseService {
       },
     ).catch(async (e) => {
 
-
-
       if (
         e instanceof BizException &&
         e.bizCode === ERR.ORDER.NOT_EDITABLE &&
@@ -383,8 +366,6 @@ export class PurchaseService {
     });
     return updated;
   }
-
-
 
   async cancel(dto: PurchaseCancelDto, operator: JwtUserPayload, ip: string) {
     await withWriteTx(
@@ -455,7 +436,6 @@ export class PurchaseService {
     return { success: true as const };
   }
 
-
   async lastPrice(query: PurchaseLastPriceQuery) {
     const rows = await this.prisma.$queryRaw<
       Array<{
@@ -476,7 +456,6 @@ export class PurchaseService {
       })),
     };
   }
-
 
   private totalOf(lines: PurchaseLine[]) {
     return add(...lines.map((l) => l.amount));
@@ -514,5 +493,3 @@ export class PurchaseService {
     };
   }
 }
-
-

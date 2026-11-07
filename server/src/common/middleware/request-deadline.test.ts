@@ -9,8 +9,6 @@ import {
 } from './request-deadline.js';
 import { metrics } from '../metrics/metrics.js';
 
-
-
 function reqOf(deadlineAt?: number): Request {
   return { method: 'POST', baseUrl: '/api', path: '/product/create', deadlineAt } as unknown as Request;
 }

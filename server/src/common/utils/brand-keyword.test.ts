@@ -11,8 +11,6 @@ import {
 } from './brand-keyword.js';
 import { escapeLikePattern } from './like-escape.js';
 
-
-
 describe('resolveBrandIds', () => {
   it('按 search_token contains 解析品牌 id，通配符经 escapeLikePattern 转义', async () => {
     let captured: { where: { searchToken: { contains: string } }; select: unknown } | undefined;

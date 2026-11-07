@@ -14,10 +14,8 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from './operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
-
 const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };
 const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
-
 
 @Injectable()
 export class UserService {
@@ -150,7 +148,6 @@ export class UserService {
     }
     const nextStatus =
       current.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
-
 
     if (nextStatus === USER_STATUS.DISABLED) {
       const others = await this.prisma.user.count({

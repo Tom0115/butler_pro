@@ -1,5 +1,4 @@
 
-
 export interface RateLimitRecord {
   count: number;
   windowStart: number;
@@ -28,7 +27,6 @@ export interface RateLimitOptions {
 
   store?: RateLimitStore;
 }
-
 
 export class MemoryRateLimitStore implements RateLimitStore {
   private readonly map = new Map<string, RateLimitRecord>();
@@ -75,7 +73,6 @@ export class MemoryRateLimitStore implements RateLimitStore {
     return this.map.size;
   }
 
-
   private enforceCap() {
     while (this.map.size > this.maxEntries) {
       const oldest = this.map.keys().next().value;
@@ -96,7 +93,6 @@ export class LoginRateLimiter {
     this.store = opts.store ?? new MemoryRateLimitStore(opts.maxEntries ?? 10_000);
   }
 
-
   async isLimited(key: string, now = Date.now()): Promise<boolean> {
     const rec = await this.store.get(key);
     if (!rec) return false;
@@ -107,21 +103,17 @@ export class LoginRateLimiter {
     return rec.count >= this.maxFails;
   }
 
-
   async recordFailure(key: string, now = Date.now()): Promise<void> {
     await this.store.increment(key, now, this.windowMs);
   }
-
 
   async reset(key: string): Promise<void> {
     await this.store.delete(key);
   }
 
-
   async cleanupExpired(now = Date.now()): Promise<number> {
     return this.store.deleteExpired(now - this.windowMs);
   }
-
 
   async size(): Promise<number> {
     return this.store.size();

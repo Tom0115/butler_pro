@@ -1,8 +1,5 @@
 
-
-
 const CST_OFFSET_MS = 8 * 60 * 60 * 1000;
-
 
 function cstParts(date: Date) {
   const t = new Date(date.getTime() + CST_OFFSET_MS);
@@ -13,7 +10,6 @@ function cstParts(date: Date) {
   };
 }
 
-
 export function formatDateTime(date: Date): string {
   const { ymd, hms } = cstParts(date);
   return `${ymd} ${hms}`;
@@ -23,20 +19,17 @@ export function formatDate(date: Date): string {
   return cstParts(date).ymd;
 }
 
-
 export function parseDate(s: string): Date {
   const d = new Date(s);
   assertCalendarDay(d, s);
   return d;
 }
 
-
 export function beijingDayStart(s: string): Date {
   const d = new Date(`${s}T00:00:00+08:00`);
   assertCalendarDay(d, s);
   return d;
 }
-
 
 function assertCalendarDay(d: Date, s: string): void {
   if (Number.isNaN(d.getTime())) {
@@ -54,7 +47,6 @@ function assertCalendarDay(d: Date, s: string): void {
     throw new Error(`日期不存在：${s}`);
   }
 }
-
 
 export function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 86_400_000);

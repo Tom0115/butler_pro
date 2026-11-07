@@ -1,9 +1,6 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { formatDate } from './date.js';
 
-
-
-
 const SCOPES = {
   sales_orders: 'XS',
   sale_return_orders: 'TH',
@@ -19,13 +16,11 @@ function pad(n: number): string {
   return String(n).padStart(4, '0');
 }
 
-
 export function isUniqueConflict(e: unknown): boolean {
   return (
     e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002'
   );
 }
-
 
 export async function nextOrderNo(
   db: Prisma.TransactionClient | { $queryRaw: Prisma.TransactionClient['$queryRaw'] },

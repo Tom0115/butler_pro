@@ -15,15 +15,12 @@ import {
 } from './master-data-name.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
-
-
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {
     text: (sql.strings as readonly string[]).join('?'),
     values: [...(sql.values as ReadonlyArray<unknown>)],
   };
 }
-
 
 function stubDb(opts: {
   raw?: MasterDataRow[];
@@ -106,7 +103,6 @@ describe('findMasterDataByName', () => {
   });
 
   it('快路径未命中：存量内部多空白名经 toCompareKey 折叠后也视为同名（2026-10-28）', async () => {
-
 
     const db = stubDb({ raw: [], rows: [{ id: 11n, name: '正        泰', status: 'enabled' }] });
     const row = await findMasterDataByName(db, 'brand', '正 泰');
@@ -247,8 +243,6 @@ describe('disabledMessage / disabledNameConflictMessage', () => {
     assert.equal(disabledMessage('单位', '个'), '单位「个」已停用，请先在单位管理中启用后再使用');
   });
 
-
-
   it('撞名句比引用句多答"为什么看不到"：两句都含档名与启用，只有撞名句提隐藏停用', () => {
     for (const label of ['品牌', '单位']) {
       const ref = disabledMessage(label, '瓶');
@@ -261,7 +255,6 @@ describe('disabledMessage / disabledNameConflictMessage', () => {
     }
   });
 });
-
 
 describe('archiveKeywordWhere', () => {
   it('关键字里的 LIKE 通配符全部转义（% / _ / 反斜杠）', () => {

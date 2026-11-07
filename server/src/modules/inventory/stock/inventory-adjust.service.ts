@@ -14,7 +14,6 @@ import { dec } from '../../../common/utils/money.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { applyStatementBudget } from '../../../common/db/statement-budget.js';
 
-
 @Injectable()
 export class InventoryAdjustService {
   constructor(

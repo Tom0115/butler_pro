@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-
-
-
 const source = readFileSync(join(process.cwd(), 'src/modules/report/report.service.ts'), 'utf-8');
 
 describe('report raw SQL 乘法聚合收口（已知坑⑬哨兵）', () => {

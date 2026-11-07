@@ -8,14 +8,11 @@ export interface DbGuardMap {
 
   unique?: { code: ErrorCode; message: string; details?: unknown };
 
-
-
   uniqueByField?: (target: string) => { code: ErrorCode; message: string; details?: unknown } | undefined;
 
   notFound?: { code: ErrorCode; message: string };
 
   fk?: { code: ErrorCode; message: string };
-
 
   fkByField?: (fieldName: string) => { code: ErrorCode; message: string } | undefined;
 
@@ -24,14 +21,12 @@ export interface DbGuardMap {
   context?: string;
 }
 
-
 export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<T> {
   const tag = on.context ? `[guardDb:${on.context}] ` : '[guardDb] ';
   let result: T;
   try {
     result = await op();
   } catch (e) {
-
 
     if ((on.unique || on.uniqueByField) && isUniqueViolation(e)) {
 
@@ -70,9 +65,6 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
           : '连接池取连接超时';
       logger.warn(`${tag}${code}: ${e instanceof Error ? e.message : String(e)}`);
 
-
-
-
       if (isPoolConnectTimeout(e)) {
         throw new BizException(ERR.SYSTEM.UNAVAILABLE, '系统繁忙（数据库连接排队），请稍后重试', {
           retryAfterMs: 5_000,
@@ -88,7 +80,6 @@ export async function guardDb<T>(op: () => Promise<T>, on: DbGuardMap): Promise<
   return result;
 }
 
-
 function uniqueTarget(e: unknown): string {
   const meta = (e as { meta?: Record<string, unknown> }).meta;
   if (!meta) return '';
@@ -100,8 +91,6 @@ function uniqueTarget(e: unknown): string {
   const index = cause?.constraint?.index;
   return typeof index === 'string' ? index : '';
 }
-
-
 
 function fkFieldName(e: unknown): string {
   const meta = (e as { meta?: Record<string, unknown> }).meta;

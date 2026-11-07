@@ -1,8 +1,5 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 
-
-
-
 export interface CustomerFundsTotals {
   creditSales: string;
   creditReturns: string;
@@ -30,7 +27,6 @@ export function creditReturnsSumSql(customerIds: bigint[]): Prisma.Sql {
   `;
 }
 
-
 export function paymentsSumSql(customerIds: bigint[]): Prisma.Sql {
   return Prisma.sql`
     SELECT customer_id, COALESCE(SUM(amount + write_off_amount), 0)::text AS total
@@ -50,7 +46,6 @@ export function openingDebtsSumSql(customerIds: bigint[]): Prisma.Sql {
     GROUP BY customer_id
   `;
 }
-
 
 export function debtCustomerIdsSql(): Prisma.Sql {
   return Prisma.sql`

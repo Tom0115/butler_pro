@@ -9,8 +9,6 @@ import {
   type ProductDeleteRow,
 } from './product-audit.js';
 
-
-
 const row = (over: Partial<ProductAuditRow> = {}): ProductAuditRow => ({
   code: 'T1009',
   name: '农夫山泉 550ml',
@@ -59,7 +57,6 @@ describe('productAuditSnapshot', () => {
     assert.ok(!('purchasePrice' in productAuditSnapshot(row())));
   });
 });
-
 
 describe('productDeleteSnapshot', () => {
   const del = (over: Partial<ProductDeleteRow> = {}): ProductDeleteRow => ({

@@ -1,11 +1,7 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
 
-
-
-
 const UNMATCHED_POSITION = 2147483647;
-
 
 const UNMATCHED_POSITION_SQL = Prisma.raw(`CAST(${UNMATCHED_POSITION} AS int)`);
 const ZERO_SQL = Prisma.raw('CAST(0 AS int)');

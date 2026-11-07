@@ -2,19 +2,13 @@ import { Prisma } from '../../generated/prisma-client/client.js';
 import { escapeLikePattern } from './like-escape.js';
 import { parseKeywordQuery, splitKeywords } from './search-text.js';
 
-
-
-
 export type BrandKeywordDb = Pick<Prisma.TransactionClient, 'brand'>;
 
-
 export type PhraseForms = { raw: string; compact: string };
-
 
 export type KeywordUnit = PhraseForms;
 
 export type KeywordPlan = { precise: KeywordUnit[]; fallback: KeywordUnit[] };
-
 
 export function planKeyword(input: string): KeywordPlan {
   return {
@@ -23,11 +17,9 @@ export function planKeyword(input: string): KeywordPlan {
   };
 }
 
-
 export function unitNeedles(unit: KeywordUnit): string[] {
   return unit.compact && unit.compact !== unit.raw ? [unit.raw, unit.compact] : [unit.raw];
 }
-
 
 export async function resolveBrandIds(db: BrandKeywordDb, word: string): Promise<bigint[]> {
   const rows = await db.brand.findMany({
@@ -36,7 +28,6 @@ export async function resolveBrandIds(db: BrandKeywordDb, word: string): Promise
   });
   return rows.map((r) => r.id);
 }
-
 
 export async function resolveKeywordBrandIds(
   db: BrandKeywordDb,
@@ -58,13 +49,11 @@ export async function resolveKeywordBrandIds(
   return result;
 }
 
-
 export function productBrandPhraseMatch(unit: KeywordUnit, brandIds: bigint[]): Prisma.ProductWhereInput {
   const parts: Prisma.ProductWhereInput[] = unitNeedles(unit).map((n) => ({ searchText: { contains: n } }));
   if (brandIds.length > 0) parts.push({ brandId: { in: brandIds } });
   return parts.length === 1 ? parts[0]! : { OR: parts };
 }
-
 
 export function phraseMatchSql(alias: string, phrase: PhraseForms, brandIds: bigint[]): Prisma.Sql {
   const a = Prisma.raw(alias);

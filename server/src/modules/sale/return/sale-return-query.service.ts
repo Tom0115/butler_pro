@@ -15,7 +15,6 @@ import {
 } from '../../../common/utils/brand-keyword.js';
 import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
 
-
 @Injectable()
 export class SaleReturnQueryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -43,7 +42,6 @@ export class SaleReturnQueryService {
     }
     return this.fetchPage(base, query, plan.fallback);
   }
-
 
   private async fetchPage(
     base: Prisma.SaleReturnOrderWhereInput,
@@ -95,7 +93,6 @@ export class SaleReturnQueryService {
     };
   }
 
-
   private async productReturnIds(unit: KeywordUnit, brandIds: bigint[]): Promise<bigint[] | null> {
     const TOO_MANY = 20000;
     const rows = await this.prisma.$queryRaw<{ id: bigint }[]>(
@@ -108,7 +105,6 @@ export class SaleReturnQueryService {
     );
     return rows.length > TOO_MANY ? null : rows.map((r) => r.id);
   }
-
 
   private productFallbackWhere(unit: KeywordUnit, brandIds: bigint[]): Prisma.SaleReturnOrderWhereInput {
     const itemParts: Prisma.SaleReturnItemWhereInput[] = unitNeedles(unit).map((n) => ({
@@ -131,7 +127,6 @@ export class SaleReturnQueryService {
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '退货单不存在或已被删除');
     return saleReturnToDto(row);
   }
-
 
   async operatorOptions() {
     const rows = await this.prisma.saleReturnOrder.findMany({

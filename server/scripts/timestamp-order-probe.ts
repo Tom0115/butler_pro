@@ -30,7 +30,6 @@ async function main() {
 
   try {
 
-
     let same = false;
     let detail = '';
     try {
@@ -59,7 +58,6 @@ async function main() {
       detail,
     );
 
-
     const [def] = await prisma.$queryRaw<Array<{ default: string | null }>>`
       SELECT column_default AS default FROM information_schema.columns
       WHERE table_schema = 'public' AND table_name = 'sales_orders' AND column_name = 'completed_at'`;
@@ -68,7 +66,6 @@ async function main() {
       def.default != null && /CURRENT_TIMESTAMP|now\(\)/i.test(def.default),
       `实测 default=${def.default}`,
     );
-
 
     const [legacy] = await prisma.$queryRaw<Array<{ inverted: number; total: number }>>`
       SELECT
@@ -79,7 +76,6 @@ async function main() {
       `  info 历史存量：${legacy.inverted}/${legacy.total} 行 completed_at < created_at` +
         `（修复前写入的历史事实，按"不篡改历史"原则保留；新写入不再产生）`,
     );
-
 
     const [upd] = await prisma.$queryRaw<Array<{ inverted: number }>>`
       SELECT count(*) FILTER (WHERE updated_at < created_at)::int AS inverted FROM sales_orders`;

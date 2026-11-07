@@ -9,8 +9,6 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
-
-
 type LogEntry = Record<string, unknown>;
 
 function stubService(opts: {
@@ -191,21 +189,12 @@ describe('delete', () => {
     await s1.service.delete({ id: 1, version: 7 }, operator, IP);
     assert.deepEqual(withVersion.where, { id: 1n, version: 7 });
 
-
     const zero: { where?: Record<string, unknown> } = {};
     const s2 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 0 }, captured: zero });
     await s2.service.delete({ id: 1, version: 0 }, operator, IP);
     assert.deepEqual(zero.where, { id: 1n, version: 0 });
   });
 });
-
-
-
-
-
-
-
-
 
 type EnsureRow = { id: bigint; name: string; status: string };
 type EnsureCreateData = { name: string; searchToken: string; creatorId: bigint };
@@ -375,7 +364,6 @@ const UPDATE_ROW: BrandRow = {
   createdAt: new Date('2026-10-29T02:00:00Z'),
   version: 3,
 };
-
 
 function stubUpdate(opts: {
   before?: { name: string; status: string; remark: string | null } | null;
@@ -593,7 +581,6 @@ describe('update', () => {
     assert.equal(logs.length, 0);
   });
 });
-
 
 function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?: LogEntry[] } = {}) {
   const logs = opts.logs ?? [];

@@ -11,7 +11,6 @@ import { releaseIdempotencySlot, type IdempotencySlot } from '../idempotency/ide
 import { currentIdempotency, runWithIdempotency } from '../idempotency/idempotency.complete.js';
 import { RAW_RESPONSE_KEY } from './raw-response.decorator.js';
 
-
 @Injectable()
 export class ResponseInterceptor implements NestInterceptor {
   constructor(
@@ -41,7 +40,6 @@ export class ResponseInterceptor implements NestInterceptor {
           data instanceof StreamableFile ? data : { code: ERR.OK, message: '', data },
         ),
 
-
         concatMap(async (payload) => {
           if (!idem) return payload;
           if (payload instanceof StreamableFile) {
@@ -62,20 +60,12 @@ export class ResponseInterceptor implements NestInterceptor {
         }),
       );
 
-
-
-
     return idem
       ? new Observable((subscriber) =>
           runWithIdempotency(idem, () => handle().subscribe(subscriber)),
         )
       : handle();
   }
-
-
-
-
-
 
   private async markCompleted(idem: IdempotencySlot, payload: unknown): Promise<void> {
     try {

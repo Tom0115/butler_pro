@@ -3,9 +3,6 @@ import { createApp } from './create-app.js';
 import { logger } from './common/logger/index.js';
 import { installProcessGuards } from './common/logger/process-guards.js';
 
-
-
-
 installProcessGuards();
 
 async function bootstrap(): Promise<void> {
@@ -18,7 +15,6 @@ async function bootstrap(): Promise<void> {
     `server started at http://localhost:${port}/api（HTTPS 模式：${httpsEnabled ? '开' : '关'}）`,
   );
 }
-
 
 bootstrap().catch((err: unknown) => {
   logger.error('服务启动失败', { err });

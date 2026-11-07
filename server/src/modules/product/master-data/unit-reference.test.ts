@@ -10,8 +10,6 @@ import {
   type UnitLockDb,
 } from './unit-reference.js';
 
-
-
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {
     text: (sql.strings as readonly string[]).join('?'),
@@ -57,7 +55,6 @@ describe('lockUnitReference', () => {
     assert.equal(await lockUnitReference(db, 404n), null);
   });
 });
-
 
 describe('assertUnitUsable', () => {
   it('不存在 → UNIT_NOT_FOUND，文案是可定位到字段的同一句', () => {

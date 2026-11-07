@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { recordPriceHistory } from './product-price-history.js';
 
-
-
-
 type Rows = Array<Record<string, unknown>>;
 
 function capture() {

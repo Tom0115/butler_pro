@@ -2,10 +2,7 @@ import type Decimal from 'decimal.js';
 import { add, dec, invoiceReference, moneyText, sub, type DecInput } from '../../common/utils/money.js';
 import { logger } from '../../common/logger/index.js';
 
-
-
 export type SalesGroupBy = 'day' | 'product' | 'customer';
-
 
 export interface SalesReportPlainRow {
   k: string;
@@ -13,7 +10,6 @@ export interface SalesReportPlainRow {
   net: string;
   tax: string;
 }
-
 
 export interface SalesReportContribution {
   key: string;
@@ -30,7 +26,6 @@ interface Bucket {
 
   plainCount: number;
 }
-
 
 export function buildSalesReport(
   plain: readonly SalesReportPlainRow[],
@@ -79,7 +74,6 @@ export function buildSalesReport(
     };
   });
 
-
   rows.sort((a, b) =>
     groupBy === 'day'
       ? a.key.localeCompare(b.key)
@@ -90,7 +84,6 @@ export function buildSalesReport(
 
   return rows.map(({ _net, ...row }) => row);
 }
-
 
 export function contributionsOfDiscountedOrder(args: {
   orderId: string;
@@ -113,7 +106,6 @@ export function contributionsOfDiscountedOrder(args: {
     };
   });
 }
-
 
 export function netPlusTaxEquals(net: DecInput, tax: DecInput, receivable: DecInput): boolean {
   return sub(add(net, tax), receivable).isZero();

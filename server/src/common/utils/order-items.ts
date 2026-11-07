@@ -1,7 +1,6 @@
 import { ERR } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 
-
 export function assertNoDuplicateProductIds(
   productIds: number[],
   message = '明细中存在重复商品，请合并同商品行',

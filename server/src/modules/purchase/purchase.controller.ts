@@ -20,7 +20,6 @@ import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PurchaseService } from './purchase.service.js';
 
-
 @Controller('purchase')
 export class PurchaseController {
   constructor(private readonly purchase: PurchaseService) {}
@@ -65,7 +64,6 @@ export class PurchaseController {
     return this.purchase.cancel(dto, operator, req.ip ?? '');
   }
 
-
   @Post('last-price')
   purchaseLastPrice(
     @Body(new ZodValidationPipe(PurchaseLastPriceQuerySchema)) query: PurchaseLastPriceQuery,
@@ -73,5 +71,3 @@ export class PurchaseController {
     return this.purchase.lastPrice(query);
   }
 }
-
-

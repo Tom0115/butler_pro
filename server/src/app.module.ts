@@ -43,7 +43,6 @@ import { ErrorAggregator } from './common/metrics/error-aggregator.js';
       inject: [PrismaService],
     },
 
-
     {
       provide: REQUEST_TIMEOUT_TOKEN,
       useFactory: (config: ConfigService) =>
@@ -60,4 +59,3 @@ import { ErrorAggregator } from './common/metrics/error-aggregator.js';
   ],
 })
 export class AppModule {}
-

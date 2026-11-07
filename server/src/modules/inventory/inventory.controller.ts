@@ -28,7 +28,6 @@ import { InventoryService } from './stock/inventory.service.js';
 import { StocktakeService } from './stocktake/stocktake.service.js';
 import { InventoryAdjustService } from './stock/inventory-adjust.service.js';
 
-
 @Controller('inventory')
 export class InventoryController {
   constructor(
@@ -104,5 +103,3 @@ export class InventoryController {
     return this.adjust.create(dto, operator, req.ip ?? '');
   }
 }
-
-

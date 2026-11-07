@@ -6,9 +6,6 @@ import { Pool } from 'pg';
 const KIND = ['index', 'check', 'extension', 'role', 'append_only'] as const;
 type Kind = (typeof KIND)[number];
 
-
-
-
 const MIN_COUNT: Record<Kind, number> = {
   index: 6,
   check: 10,
@@ -54,7 +51,6 @@ function parseManifest(path: string): { entries: ManifestEntry[]; outside: strin
     entries.push({ kind, name: parts[1] });
   }
 
-
   const outside = [...lines.slice(0, startIdx), ...lines.slice(endIdx + 1)].join('\n');
   return { entries, outside };
 }
@@ -71,7 +67,6 @@ async function main(): Promise<void> {
 
   const { entries, outside } = parseManifest(manifestPath);
 
-
   const counts = Object.fromEntries(KIND.map((k) => [k, entries.filter((e) => e.kind === k).length])) as Record<Kind, number>;
   for (const k of KIND) {
     if (counts[k] < MIN_COUNT[k]) {
@@ -80,7 +75,6 @@ async function main(): Promise<void> {
   }
 
   const errors: string[] = [];
-
 
   for (const e of entries) {
     if (!outside.includes(e.name)) errors.push(`清单登记了 ${e.kind} ${e.name}，但文档正文（人读表）未提及——请把人读表补上`);
@@ -95,7 +89,6 @@ async function main(): Promise<void> {
       if (!dbRoles.has(r)) errors.push(`role ${r} 在库里不存在（双角色 ACL 没建，应用连不上 / 迁移链会崩）`);
     }
     if (!dbRoles.has('butler_app')) fail('role butler_app 不存在，无法继续 ACL 校验');
-
 
     const { rows: idxRows } = await pool.query<{ index_name: string }>(`
       select idx.relname as index_name
@@ -127,7 +120,6 @@ async function main(): Promise<void> {
     compare('index', byKind(entries, 'index'), new Set(idxRows.map((r) => r.index_name)));
     compare('check', byKind(entries, 'check'), new Set(chkRows.map((r) => r.conname)));
     compare('extension', byKind(entries, 'extension'), new Set(extRows.map((r) => r.extname)));
-
 
     const { rows: tableRows } = await pool.query<{
       name: string;
@@ -164,7 +156,6 @@ async function main(): Promise<void> {
       }
     }
 
-
     const { rows: seqRows } = await pool.query<{ sequencename: string; usage: boolean }>(`
       select sequencename, has_sequence_privilege('butler_app', format('public.%I', sequencename), 'USAGE') as usage
       from pg_sequences where schemaname = 'public'
@@ -172,10 +163,6 @@ async function main(): Promise<void> {
     for (const s of seqRows) {
       if (!s.usage) errors.push(`序列 ${s.sequencename}：butler_app 缺 USAGE（INSERT 取不到 nextval 会 500）`);
     }
-
-
-
-
 
     const PRODUCT_FK_POLICY: Record<string, 'r' | 'c'> = {
       inventories: 'r',
@@ -215,8 +202,6 @@ async function main(): Promise<void> {
         errors.push(`外键：${table}.product_id → products 不存在（FK 被删掉了？删除保护会退化成应用层 check-then-act）`);
       }
     }
-
-
 
     {
       const probeName = `__schema_probe_${Date.now().toString(36)}`;

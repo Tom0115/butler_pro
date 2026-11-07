@@ -1,7 +1,6 @@
 
 import { REQUEST_TIMEOUT_MS } from '../common/interceptors/timeout.interceptor.js';
 
-
 function parsePort(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return 3000;
   const port = Number(raw.trim());
@@ -10,7 +9,6 @@ function parsePort(raw: string | undefined): number {
   }
   return port;
 }
-
 
 function parsePoolMax(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return 10;
@@ -21,9 +19,6 @@ function parsePoolMax(raw: string | undefined): number {
   return max;
 }
 
-
-
-
 function parseDbConnectTimeout(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return 2000;
   const ms = Number(raw.trim());
@@ -32,9 +27,6 @@ function parseDbConnectTimeout(raw: string | undefined): number {
   }
   return ms;
 }
-
-
-
 
 function parseRequestTimeout(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return REQUEST_TIMEOUT_MS;

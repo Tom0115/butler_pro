@@ -1,7 +1,6 @@
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import type { RateLimitRecord, RateLimitStore } from './login-rate-limiter.js';
 
-
 export class DbRateLimitStore implements RateLimitStore {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -21,7 +20,6 @@ export class DbRateLimitStore implements RateLimitStore {
       update: { count: rec.count, windowStart: new Date(rec.windowStart) },
     });
   }
-
 
   async increment(key: string, now: number, windowMs: number): Promise<RateLimitRecord> {
     const nowDate = new Date(now);

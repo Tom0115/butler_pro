@@ -13,8 +13,6 @@ import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.j
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
 
-
-
 function fail(msg: string): never {
   throw new Error(msg);
 }
@@ -23,8 +21,6 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
 });
 const svc = new ProductQueryService(prisma as unknown as PrismaService);
-
-
 
 const OPERATOR = { sub: '1', userId: 1, username: 'probe', roleName: 'admin', permissions: [] } as never;
 const PREFIX = '__probe_search_';
@@ -49,7 +45,6 @@ async function main(): Promise<void> {
   ];
 
   const created: bigint[] = [];
-
 
   const custIds: bigint[] = [];
   try {
@@ -98,13 +93,10 @@ async function main(): Promise<void> {
       fail(`搜 "${PREFIX}k-1" 第一条是 ${exactFirst[0]?.name ?? '（空）'}，期望 K-1型开关（编码档位未生效）`);
     }
 
-
-
     const bang = await search('！');
     if (!bang.some((r) => r.name === '！！！1w')) {
       fail(`搜 "！" 没命中 "！！！1w"（命中 ${bang.length} 行；纯符号关键词走的是 raw 形态）`);
     }
-
 
     const nothing = await search('@@@');
     if (nothing.length !== 0) {
@@ -114,8 +106,6 @@ async function main(): Promise<void> {
     if (!asciiBang.some((r) => r.name === '！！！1w')) {
       fail(`搜 "!!!" 没命中 "！！！1w"（命中 ${asciiBang.length} 行）`);
     }
-
-
 
     const stock = await new InventoryService(prisma as unknown as PrismaService).stockList({
       keyword: `${PREFIX}k-1`,
@@ -145,7 +135,6 @@ async function main(): Promise<void> {
     if (!hitNames.includes(`${PREFIX}cust-k-1`)) fail(`客户列表搜 "…cust-k-1" 没命中（命中 ${hitNames.length} 行）`);
     if (hitNames.includes(`${PREFIX}cust-k2-1`)) fail('客户列表搜 "…cust-k-1" 也命中了 …cust-k2-1（精确阶段退化成了分词）');
 
-
     const saleSvc = new SaleQueryService(prisma as unknown as PrismaService);
     const saleNarrow = await saleSvc.list({ keyword: `${PREFIX}k-1`, page: 1, pageSize: 5 } as never);
     const saleLoose = await saleSvc.list({ keyword: `${PREFIX}k 1`, page: 1, pageSize: 5 } as never);
@@ -159,8 +148,6 @@ async function main(): Promise<void> {
     if (!(retNarrow.total <= retLoose.total)) {
       fail(`退货列表搜索口径异常：精确 ${retNarrow.total} > 分词 ${retLoose.total}`);
     }
-
-
 
     const anySaleItem = await prisma.salesOrderItem.findFirst({
       where: { productCode: { not: '' } },

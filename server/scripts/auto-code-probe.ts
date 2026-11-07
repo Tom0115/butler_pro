@@ -39,7 +39,6 @@ async function counterSeq(db: PrismaClient): Promise<number> {
   return Number(rows[0].seq);
 }
 
-
 async function maxExistingSeq(db: PrismaClient): Promise<number> {
   const rows = await db.$queryRaw<Array<{ max: bigint }>>`
     SELECT COALESCE(MAX(substring(code from 2)::bigint), 1000) AS max
@@ -74,7 +73,6 @@ async function main(): Promise<void> {
       `seq=${seq0} 而库内已有 P${max0}`,
     );
 
-
     await admin.$executeRaw`UPDATE product_code_counters SET seq = 0 WHERE scope = 'product'`;
     await resyncAutoCodeCounter(admin);
     const healed = await counterSeq(admin);
@@ -85,7 +83,6 @@ async function main(): Promise<void> {
       (await counterSeq(admin)) === healed,
       '重复 resync 不该把水位推高或推低',
     );
-
 
     const before = await counterSeq(admin);
     const t0 = Date.now();
@@ -112,7 +109,6 @@ async function main(): Promise<void> {
       `${clash[0].n} 个撞号；耗时 ${ms}ms`,
     );
 
-
     if (max0 > 1000) {
       await admin.$executeRaw`UPDATE product_code_counters SET seq = ${max0 - 1} WHERE scope = 'product'`;
       let attempts = 0;
@@ -120,7 +116,6 @@ async function main(): Promise<void> {
         auto: true,
         write: async (issued) => {
           attempts += 1;
-
 
           if (await codeExists(admin, issued)) {
             throw new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${issued}"已存在`, {

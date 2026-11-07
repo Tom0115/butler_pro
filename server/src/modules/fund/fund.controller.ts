@@ -30,7 +30,6 @@ import { FundService } from './fund.service.js';
 import { FundLedgerService } from './fund-ledger.service.js';
 import { FundOpeningService } from './fund-opening.service.js';
 
-
 @Controller('fund')
 export class FundController {
   constructor(
@@ -111,5 +110,3 @@ export class FundController {
     return this.opening.openingList(query);
   }
 }
-
-

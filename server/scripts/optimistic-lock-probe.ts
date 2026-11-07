@@ -41,7 +41,6 @@ async function main() {
         updated_at timestamptz(3) NOT NULL
       )`;
 
-
     await a.$executeRaw`INSERT INTO lock_probe_audit VALUES (1, 'v0', 0, now())`;
     const [r0] = await a.$queryRaw<Array<{ updated_at: Date }>>`
       SELECT updated_at FROM lock_probe_audit WHERE id = 1`;
@@ -61,7 +60,6 @@ async function main() {
       '存储层毫秒精度完好（丢精度只发生在秒级渲染）',
       r1.updated_at.getTime() !== r0.updated_at.getTime(),
     );
-
 
     await a.$executeRaw`DELETE FROM lock_probe_audit`;
     await a.$executeRaw`INSERT INTO lock_probe_audit VALUES (1, 'v0', 0, now())`;
@@ -93,14 +91,10 @@ async function main() {
     check('失败者未污染数据：version 只前进一步', final.version === 1, `version=${final.version}`);
     check('胜出者的写入被保留（无丢失更新）', ['甲', '乙'].includes(final.note), `note=${final.note}`);
 
-
     const replay = await a.$executeRaw`
       UPDATE lock_probe_audit SET note = 'replay', version = version + 1, updated_at = now()
       WHERE id = 1 AND version = 0`;
     check('持过期令牌重放：0 行受影响（拒绝而不是静默覆盖）', replay === 0, `影响 ${replay} 行`);
-
-
-
 
     await a.$executeRaw`DELETE FROM lock_probe_audit`;
     await a.$executeRaw`INSERT INTO lock_probe_audit VALUES (1, '原始', 0, now())`;
@@ -135,9 +129,6 @@ async function main() {
       SELECT version FROM lock_probe_audit WHERE id = 1`;
     check('编辑/作废并发后 version 只前进一步', after34.version === 1, `version=${after34.version}`);
 
-
-
-
     const [order] = await a.$queryRaw<Array<{ id: bigint; version: number }>>`
       SELECT id, version FROM sales_orders ORDER BY id LIMIT 1`;
     if (order) {
@@ -157,7 +148,6 @@ async function main() {
         hitCode === 'P2025',
         `实测 code=${hitCode}`,
       );
-
 
       const beforeVersion = order.version;
       try {

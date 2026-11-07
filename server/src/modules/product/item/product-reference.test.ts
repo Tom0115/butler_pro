@@ -2,14 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { findReferencedProductIds } from './product-reference.js';
 
-
-
-
-
-
-
 type RefDb = Parameters<typeof findReferencedProductIds>[0];
-
 
 type Group = Array<{ productId: bigint | null; _count: { _all: number } }>;
 

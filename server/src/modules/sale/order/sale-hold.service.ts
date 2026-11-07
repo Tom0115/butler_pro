@@ -12,10 +12,7 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
-
-
 const HOLD_LIMIT = 20;
-
 
 function amountTextOf(dto: SaleHoldSaveDto): string {
   let sum = dec('0');
@@ -45,7 +42,6 @@ export class SaleHoldService {
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
   ) {}
-
 
   async save(dto: SaleHoldSaveDto, operator: JwtUserPayload) {
     if (dto.id == null) {
@@ -84,7 +80,6 @@ export class SaleHoldService {
     return { id: Number(row.id) };
   }
 
-
   private async customerNamesOf(customerIds: Array<number | null>): Promise<Map<number, string>> {
     const ids = [...new Set(customerIds.filter((v): v is number => v != null))];
     if (ids.length === 0) return new Map();
@@ -94,7 +89,6 @@ export class SaleHoldService {
     });
     return new Map(rows.map((r) => [Number(r.id), r.name]));
   }
-
 
   async list() {
     const rows = await this.prisma.saleHold.findMany({
@@ -121,7 +115,6 @@ export class SaleHoldService {
       })),
     };
   }
-
 
   async take(id: number) {
     const r = await this.prisma.saleHold.findUnique({

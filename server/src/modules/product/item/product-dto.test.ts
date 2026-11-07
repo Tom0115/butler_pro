@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toProductDto, type ProductDetailRow, type ProductListRow } from './product-dto.js';
 
-
-
 const base = {
   id: 7n,
   code: 'P1001',

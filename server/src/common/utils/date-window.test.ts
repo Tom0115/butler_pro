@@ -1,5 +1,4 @@
 
-
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dateColumnWindow, instantDayWindow } from './date-window.js';

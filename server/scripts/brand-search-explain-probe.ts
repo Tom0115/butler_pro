@@ -38,14 +38,12 @@ async function main(): Promise<void> {
     );
     if (col.rowCount === 0) fail('search_token 列不存在（方案 A 迁移未应用？）');
 
-
     const bIdx = await client.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'brands'`,
     );
     const bNames = new Set(bIdx.rows.map((r) => r.indexname));
     if (!bNames.has(BRAND_TOKEN_TRGM)) fail(`缺索引 ${BRAND_TOKEN_TRGM}（品牌关键字会全表扫）`);
     if (!bNames.has(BRAND_NAME_TRGM)) fail(`缺索引 ${BRAND_NAME_TRGM}（OR 的 name 分支无索引时整条查询退化）`);
-
 
     await client.query('BEGIN');
     await client.query('SET LOCAL enable_seqscan = off');
@@ -59,7 +57,6 @@ async function main(): Promise<void> {
 
     if (!text.includes(TEXT_IDX)) fail(`两段式查询未用到 ${TEXT_IDX}：\n${text}`);
     if (!text.includes(BRAND_IDX)) fail(`两段式查询未用到 ${BRAND_IDX}：\n${text}`);
-
 
     await client.query('BEGIN');
     await client.query('SET LOCAL enable_seqscan = off');

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { saleItemCreateData, computeSaleTotals } from './sale-items.js';
 import type { SaleOutboundLine } from '../order/sale-outbound.service.js';
 
-
 function line(over: Partial<SaleOutboundLine>): SaleOutboundLine {
   return {
     productId: 1,

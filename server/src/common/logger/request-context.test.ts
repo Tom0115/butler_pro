@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { requestAls, getRequestId } from './request-context.js';
 import { logger } from './index.js';
 
-
 describe('requestAls / getRequestId', () => {
   it('在 run 的同步上下文内可取到 requestId', () => {
     requestAls.run({ requestId: 'rid-1' }, () => {

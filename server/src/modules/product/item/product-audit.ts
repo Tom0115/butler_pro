@@ -1,11 +1,5 @@
 import { Prisma } from '../../../generated/prisma-client/client.js';
 
-
-
-
-
-
-
 export interface ProductAuditRow {
   code: string;
   name: string;
@@ -20,9 +14,6 @@ export interface ProductAuditRow {
   status: string;
   remark: string | null;
 }
-
-
-
 
 export function productAuditSnapshot(r: ProductAuditRow) {
   return {
@@ -41,17 +32,10 @@ export function productAuditSnapshot(r: ProductAuditRow) {
   };
 }
 
-
-
-
-
 export interface ProductDeleteRow extends ProductAuditRow {
   id: bigint;
   purchasePrice: Prisma.Decimal | null;
 }
-
-
-
 
 export function productDeleteSnapshot(r: ProductDeleteRow) {
   return {
@@ -60,17 +44,12 @@ export function productDeleteSnapshot(r: ProductDeleteRow) {
   };
 }
 
-
-
-
-
 export interface ProductDeleteLineRow {
   id: bigint;
   code: string;
   name: string;
   spec: string | null;
   unitId: bigint;
-
 
   salePrice: Prisma.Decimal | string;
   purchasePrice: Prisma.Decimal | string | null;
@@ -87,8 +66,6 @@ export function productDeleteLine(r: ProductDeleteLineRow) {
     purchasePrice: priceText(r.purchasePrice),
   };
 }
-
-
 
 function priceText(v: Prisma.Decimal | string | null): string | null {
   if (v == null) return null;

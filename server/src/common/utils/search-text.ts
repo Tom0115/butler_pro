@@ -1,9 +1,6 @@
 import { pinyin } from 'pinyin-pro';
 import { foldFullwidth, stripInvisible } from '@butler/api-contracts';
 
-
-
-
 function normalize(raw: string): string {
 
   return foldFullwidth(stripInvisible(raw.replace(/[\t\n\r\v\f]/g, ' ')))
@@ -11,7 +8,6 @@ function normalize(raw: string): string {
     .toLowerCase()
     .trim();
 }
-
 
 export type SearchForms = { raw: string; compact: string; words: string[] };
 
@@ -34,7 +30,6 @@ export function buildSearchForms(value: string, pinyinMode: 'full' | 'initials' 
   return { raw, compact, words };
 }
 
-
 function expandTerm(term: string): string[] {
   const results = new Set<string>();
   const clean = normalize(term);
@@ -48,7 +43,6 @@ function expandTerm(term: string): string[] {
   return [...results];
 }
 
-
 function expandTermInitials(term: string): string[] {
   const results = new Set<string>();
   const clean = normalize(term);
@@ -59,7 +53,6 @@ function expandTermInitials(term: string): string[] {
   }
   return [...results];
 }
-
 
 function collectForms(terms: Array<string | null | undefined>, pinyinMode: 'full' | 'initials'): string {
   const out = new Set<string>();
@@ -82,11 +75,9 @@ export function buildSearchText(parts: {
   return collectForms([parts.name, parts.code, parts.spec, ...(parts.aliases ?? [])], 'full');
 }
 
-
 export function buildBrandSearchText(name: string): string {
   return collectForms([name], 'full');
 }
-
 
 export function buildItemSearchText(parts: {
   name: string;
@@ -102,7 +93,6 @@ export function buildItemSearchText(parts: {
   );
 }
 
-
 export function splitAliasText(raw: string | null | undefined): string[] {
   if (!raw) return [];
   return raw
@@ -111,13 +101,11 @@ export function splitAliasText(raw: string | null | undefined): string[] {
     .filter((s) => s.length > 0);
 }
 
-
 export function splitKeywords(input: string): string[] {
   return normalize(input)
     .split(/\s+/)
     .filter((s) => s.length > 0);
 }
-
 
 export type KeywordPhrase = { raw: string; compact: string };
 

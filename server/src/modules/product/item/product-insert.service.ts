@@ -16,11 +16,6 @@ import { purchasePriceInput, toProductData } from './product-data.js';
 import { assertCodeShape } from './product-code.js';
 import { recordPriceHistory } from './product-price-history.js';
 
-
-
-
-
-
 export interface InsertProductInput {
   code: string;
   name: string;
@@ -44,14 +39,9 @@ export interface InsertProductOptions {
   codeGenerated?: boolean;
 }
 
-
 export interface InsertProductResult extends ProductAuditRow {
   id: bigint;
 }
-
-
-
-
 
 export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByField'> {
   return {
@@ -79,9 +69,6 @@ export function productUniqueGuard(code: string): Pick<DbGuardMap, 'uniqueByFiel
   };
 }
 
-
-
-
 export async function dupConflictError(
   db: Prisma.TransactionClient | PrismaService,
   dupKey: string,
@@ -98,7 +85,6 @@ export async function dupConflictError(
     },
   });
   if (!conflict) {
-
 
     return new BizException(
       ERR.PRODUCT.NAME_DUPLICATED,
@@ -129,7 +115,6 @@ export async function dupConflictError(
   );
 }
 
-
 export async function lockProductBrand(
   db: BrandLockDb,
   brandId: number | bigint,
@@ -143,8 +128,6 @@ export async function lockProductBrand(
   return brand.name;
 }
 
-
-
 export async function lockProductUnit(
   db: UnitLockDb,
   unitId: number | bigint,
@@ -153,9 +136,6 @@ export async function lockProductUnit(
   const unit = await lockUnitReference(db, BigInt(unitId));
   return assertUnitUsable(unit, { retained }).name;
 }
-
-
-
 
 export const PRODUCT_FK_GUARD = {
   fkByField: (field: string) => {
@@ -189,19 +169,14 @@ export class ProductInsertService {
 
     assertCodeShape(input.code, { generated: opts.codeGenerated });
 
-
-
     const initialQty = input.initialQty == null ? null : dec(input.initialQty);
     if (initialQty?.isNegative()) {
       throw new BizException(ERR.VALIDATION.FAILED, '期初库存不能为负');
     }
 
-
     if (input.brandId != null) await lockProductBrand(tx, input.brandId);
 
-
     await lockProductUnit(tx, input.unitId);
-
 
     const purchase = purchasePriceInput(input.purchasePrice);
 
@@ -256,7 +231,6 @@ export class ProductInsertService {
       }
       throw e;
     }
-
 
     if (initialQty?.gt(0)) {
       await this.inventory.initStock(tx, {

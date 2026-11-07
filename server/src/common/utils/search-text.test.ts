@@ -10,7 +10,6 @@ import {
   splitKeywords,
 } from './search-text.js';
 
-
 describe('buildSearchText', () => {
   it('汉字生成 原词 + 全拼 + 首字母 三种形态', () => {
     const st = buildSearchText({ name: '农心辛拉面', code: '1001' });

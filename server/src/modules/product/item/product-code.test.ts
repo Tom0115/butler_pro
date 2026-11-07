@@ -9,11 +9,7 @@ import {
 } from './product-code.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
-
-
-
 type Db = Parameters<typeof nextAutoCode>[0];
-
 
 function fakeDb(seq: bigint): { db: Db; sql: string[] } {
   const sql: string[] = [];
@@ -63,7 +59,6 @@ describe('nextAutoCode', () => {
   });
 });
 
-
 describe('assertCodeShape', () => {
   const codeOf = (fn: () => void): string => {
     try {
@@ -91,10 +86,7 @@ describe('assertCodeShape', () => {
   });
 });
 
-
-
 type ResyncDb = Parameters<typeof resyncAutoCodeCounter>[0];
-
 
 function fakeExecDb(): { db: ResyncDb; sql: string[] } {
   const sql: string[] = [];
@@ -106,8 +98,6 @@ function fakeExecDb(): { db: ResyncDb; sql: string[] } {
   } as unknown as ResyncDb;
   return { db, sql };
 }
-
-
 
 const CODE_EXISTS = (code: string): BizException =>
   new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${code}"已存在`, { uniqueField: 'code' });
@@ -146,7 +136,6 @@ describe('resyncAutoCodeCounter', () => {
 });
 
 describe('withProductCode', () => {
-
 
   function fakeCodeDb(
     seqs: bigint[],

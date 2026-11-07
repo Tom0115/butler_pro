@@ -4,7 +4,6 @@ import type { Settlement } from '@butler/api-contracts';
 import { moneyText, qtyText, invoiceReference, type DecInput } from '../../../common/utils/money.js';
 import { formatDate, formatDateTime } from '../../../common/utils/date.js';
 
-
 export type SaleHeadRow = {
   id: bigint;
   orderNo: string;
@@ -55,7 +54,6 @@ export function saleHeadDto(r: SaleHeadRow) {
   };
 }
 
-
 export type SaleDetailRow = Prisma.SalesOrderGetPayload<{
   include: {
     customer: { select: { name: true } };
@@ -94,7 +92,6 @@ export function saleToDto(row: SaleDetailRow) {
     })),
   };
 }
-
 
 export function invoiceSummaryOf(
   items: Array<{ amount: DecInput; taxAmount: DecInput; taxRate: { toNumber(): number } }>,

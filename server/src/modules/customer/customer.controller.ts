@@ -23,7 +23,6 @@ import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { CustomerService } from './customer.service.js';
 
-
 @Controller('customer')
 export class CustomerController {
   constructor(private readonly customer: CustomerService) {}
@@ -69,14 +68,10 @@ export class CustomerController {
     return this.customer.detail(dto.id);
   }
 
-
-
   @Post('stats')
   customerStats(@Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number }) {
     return this.customer.stats(dto.id);
   }
-
-
 
   @Post('ensure')
   customerEnsure(

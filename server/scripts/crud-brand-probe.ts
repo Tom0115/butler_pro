@@ -28,8 +28,6 @@ function check(label: string, ok: boolean, detail = '') {
   console.log(`  ok ${label}`);
 }
 
-
-
 const CONCURRENCY = 50;
 
 async function main() {
@@ -58,7 +56,6 @@ async function main() {
     brandId = row.id;
     check('临时品牌已建（version=0）', row.version === 0);
 
-
     const targets = Array.from({ length: CONCURRENCY }, (_, i) => `${name}_改${i}`);
     const settled = await Promise.allSettled(
       targets.map((target) =>
@@ -85,7 +82,6 @@ async function main() {
     const details = conflict?.bizDetails as { currentVersion?: number } | undefined;
     check('冲突 details 带 currentVersion（前端可自动换令牌）', details?.currentVersion === 1, JSON.stringify(details));
 
-
     const after = await prisma.brand.findUniqueOrThrow({
       where: { id: brandId },
       select: { name: true, version: true },
@@ -94,12 +90,10 @@ async function main() {
     const winner = (fulfilled[0] as PromiseFulfilledResult<{ name: string }>).value.name;
     check('终值 = 胜出者的写入（无丢失更新）', after.name === winner, `终值=${after.name} 胜出=${winner}`);
 
-
     const auditCount = await prisma.operationLog.count({
       where: { targetId: brandId, action: LOG_ACTIONS.BRAND_UPDATE },
     });
     check('operation_logs 恰好 1 条 BRAND_UPDATE（审计与写同一事务）', auditCount === 1, `实际 ${auditCount} 条`);
-
 
     const noop = await service.update(
       { id: Number(brandId), name: after.name, version: after.version } as never,
@@ -116,9 +110,6 @@ async function main() {
     check('空保存：version 不前进', afterNoop.version === 1, `version=${afterNoop.version}`);
     check('空保存：不新增审计', auditAfterNoop === 1, `实际 ${auditAfterNoop} 条`);
     check('空保存：返回当前行（版本与库一致）', noop.version === 1, `返回 version=${noop.version}`);
-
-
-
 
     const beforeDiff = await prisma.brand.findUniqueOrThrow({
       where: { id: brandId },
@@ -142,8 +133,6 @@ async function main() {
     check('差量：没带 name 的写入没有改动名字', afterDiff.name === beforeDiff.name, `${afterDiff.name} vs ${beforeDiff.name}`);
     check('差量：status 已切到停用', afterDiff.status === BRAND_STATUS.DISABLED, afterDiff.status);
     check('差量：version 只前进一步', afterDiff.version === beforeDiff.version + 1, `version=${afterDiff.version}`);
-
-
 
     const ensureName = `${name}_ensure`;
     const ensureSettled = await Promise.allSettled(
@@ -177,7 +166,6 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: ensureId } });
     await prisma.brand.deleteMany({ where: { id: ensureId } });
 
-
     const offName = `${name}_off`;
     const offRow = await prisma.brand.create({
       data: { name: offName, searchToken: buildBrandSearchText(offName), status: BRAND_STATUS.DISABLED, creatorId: user.id },
@@ -203,7 +191,6 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: offRow.id } });
     await prisma.brand.deleteMany({ where: { id: offRow.id } });
 
-
     const delVersion = afterDiff.version;
     const delSettled = await Promise.allSettled([
       service.delete({ id: Number(brandId), version: delVersion } as never, operator, '127.0.0.1'),
@@ -226,7 +213,6 @@ async function main() {
     const deletedId = brandId;
     await prisma.operationLog.deleteMany({ where: { targetId: deletedId } });
     brandId = null;
-
 
     const staleName = `${name}_stale`;
     const staleRow = await prisma.brand.create({
@@ -251,7 +237,6 @@ async function main() {
     );
     await prisma.operationLog.deleteMany({ where: { targetId: staleRow.id } });
     await prisma.brand.deleteMany({ where: { id: staleRow.id } });
-
 
     const dupName = `${name}_dup`;
     const createSettled = await Promise.allSettled(
@@ -288,7 +273,6 @@ async function main() {
     check('create：审计恰好 1 条（建档与留痕同事务）', dupAudit === 1, `实际 ${dupAudit} 条`);
     await prisma.operationLog.deleteMany({ where: { targetId: dupId } });
     await prisma.brand.deleteMany({ where: { id: dupId } });
-
 
     const stName = `${name}_st`;
     const stRow = await prisma.brand.create({
@@ -333,7 +317,6 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: stRow.id } });
     await prisma.brand.deleteMany({ where: { id: stRow.id } });
 
-
     const alName = `${name}_sk_already`;
     const alRow = await prisma.brand.create({
       data: {
@@ -374,7 +357,6 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: { in: [alRow.id, mvRow.id] } } });
     await prisma.brand.deleteMany({ where: { id: { in: [alRow.id, mvRow.id] } } });
 
-
     const bdIds: number[] = [];
     for (const suffix of ['bd1', 'bd2']) {
       const nm = `${name}_${suffix}`;
@@ -413,8 +395,6 @@ async function main() {
     await prisma.operationLog.deleteMany({
       where: { targetId: { in: bdIds.map((i) => BigInt(i)) } },
     });
-
-
 
     const pgIds: bigint[] = [];
     for (let i = 0; i < 30; i += 1) {

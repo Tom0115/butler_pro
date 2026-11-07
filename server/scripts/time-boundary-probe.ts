@@ -51,7 +51,6 @@ async function main() {
       row.ts_col.toISOString() === '2026-10-19T16:00:00.000Z',
     );
 
-
     const tsDayCount = async (ymd: string) => {
       const start = beijingDayStart(ymd);
       const [r] = await prisma.$queryRaw<Array<{ n: number }>>`
@@ -62,13 +61,11 @@ async function main() {
     check('时刻列 ORM 窗：当日命中 1', (await tsDayCount('2026-10-20')) === 1);
     check('时刻列 ORM 窗：前日命中 0', (await tsDayCount('2026-10-19')) === 0);
 
-
     const [rawN] = await prisma.$queryRaw<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM tz_boundary_probe
       WHERE ts_col >= ${'2026-10-19T16:00:00.000Z'}::timestamptz
         AND ts_col < ${'2026-10-20T16:00:00.000Z'}::timestamptz`;
     check('时刻列 raw 窗（ISO 带 Z + ::timestamptz）：当日命中 1', rawN.n === 1);
-
 
     const dateDayCount = async (ymd: string) => {
       const start = parseDate(ymd);

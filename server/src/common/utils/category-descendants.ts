@@ -1,7 +1,6 @@
 
 export type CategoryEdge = { id: bigint; parentId: bigint | null };
 
-
 export function collectDescendantIds<T extends CategoryEdge>(rows: T[], rootId: bigint): bigint[] {
   const byParent = new Map<bigint, bigint[]>();
   for (const r of rows) {
@@ -22,7 +21,6 @@ export function collectDescendantIds<T extends CategoryEdge>(rows: T[], rootId: 
   return out;
 }
 
-
 export function categoryDepthOf(rows: readonly CategoryEdge[], id: bigint): number {
   const parentOf = new Map<bigint, bigint | null>(rows.map((r) => [r.id, r.parentId]));
   if (!parentOf.has(id)) return 0;
@@ -36,7 +34,6 @@ export function categoryDepthOf(rows: readonly CategoryEdge[], id: bigint): numb
   }
   return depth;
 }
-
 
 export function categorySubtreeDepthOf(rows: readonly CategoryEdge[], id: bigint): number {
   const byParent = new Map<bigint, bigint[]>();
@@ -65,7 +62,6 @@ export function categorySubtreeDepthOf(rows: readonly CategoryEdge[], id: bigint
   return depth;
 }
 
-
 export function categoryInSubtreeOf(
   rows: readonly CategoryEdge[],
   nodeId: bigint,
@@ -81,7 +77,6 @@ export function categoryInSubtreeOf(
   }
   return false;
 }
-
 
 export function maxSiblingSortOrder(
   rows: readonly { parentId: bigint | null; sortOrder: number }[],

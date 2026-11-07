@@ -1,6 +1,5 @@
 import { HttpException } from '@nestjs/common';
 
-
 export class BizException extends HttpException {
   constructor(
     public readonly bizCode: string,

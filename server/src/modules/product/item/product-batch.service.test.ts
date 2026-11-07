@@ -6,8 +6,6 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { InventoryService } from '../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 
-
-
 type LogEntry = Record<string, unknown>;
 const operator = { sub: '1', username: 'tester' } as never;
 const IP = '127.0.0.1';
@@ -102,13 +100,6 @@ describe('batchStatus 只写变化行', () => {
     assert.deepEqual(detail, { count: 1, status: 'disabled', ids: [3], skipped: 1 });
   });
 });
-
-
-
-
-
-
-
 
 interface LockedRow {
   id: bigint;
@@ -320,7 +311,6 @@ describe('batchDelete 并发双删的一致性', () => {
   });
 
   it('skip 原因带计数（流水数 / 引用数），且全被拒时照样留一条日志', async () => {
-
 
     const logs: LogEntry[] = [];
     const { service, state } = makeDeleteService({

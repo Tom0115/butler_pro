@@ -1,8 +1,5 @@
 import { createHash } from 'node:crypto';
 
-
-
-
 export function requestFingerprint(body: unknown): string {
   let canonical: string;
   try {
@@ -13,7 +10,6 @@ export function requestFingerprint(body: unknown): string {
   }
   return createHash('sha256').update(canonical).digest('hex');
 }
-
 
 function stableStringify(value: unknown): string {
   if (value === null) return 'null';

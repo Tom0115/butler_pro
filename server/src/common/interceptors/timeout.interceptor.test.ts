@@ -6,8 +6,6 @@ import { RequestTimeoutException } from '@nestjs/common';
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { TimeoutInterceptor } from './timeout.interceptor.js';
 
-
-
 function ctxOf(url = '/api/sale/create') {
   return {
     switchToHttp: () => ({
@@ -57,7 +55,6 @@ describe('TimeoutInterceptor', () => {
     const out = await firstValueFrom(it.intercept(ctxOf(), handler(slowOk)));
     assert.equal(out, 'ok');
   });
-
 
   it('有 deadline 时按剩余预算掐断，而不是等满固定值', async () => {
     const it = new TimeoutInterceptor(5000);

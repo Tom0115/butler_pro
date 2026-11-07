@@ -41,7 +41,6 @@ async function main() {
   const prisma = new PrismaService(connectionString);
   const holder = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
-
   const opLogStub = { log: async () => {} } as unknown as OperationLogService;
   const svc = new ProductService(
     prisma,
@@ -93,7 +92,6 @@ async function main() {
       return o.timeout === 5_000 && o.maxWait === 2_000;
     })());
 
-
     const lockHeld = holder.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT id FROM products WHERE id = ${pid} FOR UPDATE`;
       await sleep(500);
@@ -122,7 +120,6 @@ async function main() {
     );
     check('version 自增两次', afterFirst.version === 2, String(afterFirst.version));
 
-
     let bizCode = '';
     let details: unknown = null;
     try {
@@ -147,7 +144,6 @@ async function main() {
     check('被拒的请求不写历史', (await historyCount()) === 2, String(await historyCount()));
     check('被拒的请求不涨 version', afterCas.version === 2, String(afterCas.version));
 
-
     await svc.updatePrice({ id: Number(pid), purchasePrice: '5' }, OPERATOR, '127.0.0.1');
     const rClear = await svc.updatePrice(
       { id: Number(pid), purchasePrice: null, expectedPurchasePrice: '5.00' },
@@ -165,7 +161,6 @@ async function main() {
       JSON.stringify(clearRow),
     );
 
-
     const before = await price();
     const beforeCount = await historyCount();
     const noop = await svc.updatePrice({ id: Number(pid), salePrice: '13.00' }, OPERATOR, '127.0.0.1');
@@ -173,7 +168,6 @@ async function main() {
     check('同值改价原样返回当前价', noop.salePrice === '13.00', noop.salePrice);
     check('同值不涨 version', afterNoop.version === before.version, `${before.version}→${afterNoop.version}`);
     check('同值不落历史', (await historyCount()) === beforeCount);
-
 
     const beforeBurst = await price();
     const beforeBurstCount = await historyCount();
@@ -204,7 +198,6 @@ async function main() {
   }
   console.log('probe:price-lock PASS');
 }
-
 
 main().catch((e: unknown) => {
   console.error('probe:price-lock FAIL —', e);

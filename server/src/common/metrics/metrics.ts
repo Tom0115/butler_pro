@@ -1,5 +1,4 @@
 
-
 const DURATION_BUCKETS_MS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000] as const;
 
 interface HistogramState {
@@ -10,7 +9,6 @@ interface HistogramState {
 
 const counters = new Map<string, number>();
 const histograms = new Map<string, HistogramState>();
-
 
 function labelKey(labels: Record<string, string | number>): string {
   return Object.keys(labels)
@@ -40,7 +38,6 @@ export const metrics = {
     }
   },
 
-
   render(extraGauges: Record<string, number | string> = {}): string {
     const lines: string[] = [];
     const emittedTypes = new Set<string>();
@@ -56,7 +53,6 @@ export const metrics = {
       return out;
     };
 
-
     for (const [name, entries] of groupBy(counters)) {
       if (!emittedTypes.has(name)) {
         lines.push(`# TYPE ${name} counter`);
@@ -64,7 +60,6 @@ export const metrics = {
       }
       for (const [key, val] of entries) lines.push(`${key} ${val}`);
     }
-
 
     for (const [name, entries] of groupBy(histograms)) {
       if (!emittedTypes.has(name)) {
@@ -83,7 +78,6 @@ export const metrics = {
       }
     }
 
-
     const gaugeHelp: Record<string, string> = {
       process_resident_memory_bytes: 'process resident memory in bytes',
       process_uptime_seconds: 'process uptime in seconds',
@@ -100,7 +94,6 @@ export const metrics = {
 
     return lines.join('\n') + '\n';
   },
-
 
   reset(): void {
     counters.clear();

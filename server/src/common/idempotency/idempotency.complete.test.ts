@@ -8,8 +8,6 @@ import {
   type IdempotencyCompleteStore,
 } from './idempotency.complete.js';
 
-
-
 const SLOT = { scope: 'POST /api/product/brand/create u1', key: 'k-1', requestHash: 'hash-a' };
 
 function stubStore(count = 1) {

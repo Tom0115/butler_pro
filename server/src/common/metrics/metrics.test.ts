@@ -2,7 +2,6 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { metrics } from './metrics.js';
 
-
 describe('metrics 注册表', () => {
   beforeEach(() => metrics.reset());
 

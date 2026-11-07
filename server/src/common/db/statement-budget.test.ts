@@ -4,9 +4,6 @@ import type { Prisma } from '../../generated/prisma-client/client.js';
 import { requestAls } from '../logger/request-context.js';
 import { applyStatementBudget, STATEMENT_TIMEOUT_CAP_MS, withStatementBudget } from './statement-budget.js';
 
-
-
-
 function fakeTx(seen: string[]): Prisma.TransactionClient {
   return {
     $executeRaw: (_strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -15,7 +12,6 @@ function fakeTx(seen: string[]): Prisma.TransactionClient {
     },
   } as unknown as Prisma.TransactionClient;
 }
-
 
 function withDeadline<T>(leftMs: number, fn: () => Promise<T>): Promise<T> {
   return requestAls.run({ requestId: 'test-req', deadlineAt: Date.now() + leftMs }, fn);
@@ -29,7 +25,6 @@ describe('applyStatementBudget', () => {
     assert.equal(seen.length, 1);
     assert.match(seen[0], /set_config\('statement_timeout'/);
     assert.match(seen[0], /true/);
-
 
     assert.ok(ms !== null && ms > 7_000 && ms <= 8_000, `下推的毫秒数必须就是剩余预算，实际 ${ms}`);
     assert.ok(seen[0].includes(String(ms)), 'SQL 里的值必须就是返回的那个数');
@@ -91,8 +86,6 @@ describe('withStatementBudget', () => {
     assert.ok(options.timeout > 10_000, 'timeout 必须大于预算，否则 P2028 会先于 PG 刹车');
     assert.ok(options.maxWait >= 500);
   });
-
-
 
   it('没有预算时不注入任何 SQL，也不开事务', async () => {
     const seen: string[] = [];

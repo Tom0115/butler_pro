@@ -2,7 +2,6 @@
 import { add, moneyText, qtyText } from '../../../common/utils/money.js';
 import type { SaleOutboundLine } from '../order/sale-outbound.service.js';
 
-
 export function saleItemCreateData(l: SaleOutboundLine) {
   return {
     productId: l.productId != null ? BigInt(l.productId) : null,
@@ -23,7 +22,6 @@ export function saleItemCreateData(l: SaleOutboundLine) {
     remark: l.remark,
   };
 }
-
 
 export function computeSaleTotals(lines: SaleOutboundLine[]): { gross: string; taxTotal: string } {
   return {

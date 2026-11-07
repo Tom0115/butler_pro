@@ -4,7 +4,6 @@ import type { NextFunction, Request, Response } from 'express';
 import { requestIdMiddleware } from './request-id.middleware.js';
 import { requestAls, getRequestId } from '../logger/request-context.js';
 
-
 function makeReq(headers: Record<string, string> = {}) {
   return { headers } as unknown as Request;
 }
@@ -53,7 +52,6 @@ describe('requestIdMiddleware', () => {
 
   it('始终用服务端生成的 id，不采信客户端传入的 X-Request-Id（防日志注入/伪造）', () => {
 
-
     const { res, headers } = makeRes();
     requestIdMiddleware(
       makeReq({ 'x-request-id': 'attacker-supplied\n{"level":"error"}' }),
@@ -64,6 +62,5 @@ describe('requestIdMiddleware', () => {
     assert.match(headers['X-Request-Id']!, /^[0-9a-f]{16}$/);
   });
 });
-
 
 void requestAls;

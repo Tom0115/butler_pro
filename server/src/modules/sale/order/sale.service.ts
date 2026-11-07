@@ -32,8 +32,6 @@ import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
 import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
 
-
-
 type Tx = Prisma.TransactionClient;
 
 @Injectable()
@@ -45,8 +43,6 @@ export class SaleService {
     private readonly outboundSvc: SaleOutboundService,
     private readonly querySvc: SaleQueryService,
   ) {}
-
-
 
   async create(dto: SalesCreateDto, operator: JwtUserPayload, ip: string) {
     await assertProductsExist(
@@ -60,10 +56,7 @@ export class SaleService {
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
 
-
     const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
-
-
 
     const created = await guardDb(
       () =>
@@ -106,8 +99,6 @@ export class SaleService {
     return this.querySvc.detail(Number(created.id));
   }
 
-
-
   async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildLines(dto.items);
 
@@ -135,7 +126,6 @@ export class SaleService {
       if (locked.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
-
 
       const items = await tx.salesOrderItem.findMany({
         where: { salesOrderId: BigInt(dto.id) },
@@ -198,8 +188,6 @@ export class SaleService {
     });
     return this.querySvc.detail(dto.id);
   }
-
-
 
   async cancel(dto: SalesCancelDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
@@ -270,9 +258,6 @@ export class SaleService {
     return { success: true as const };
   }
 
-
-
-
   async invoiceUpdate(dto: SalesInvoiceUpdateDto, operator: JwtUserPayload, ip: string) {
     await this.prisma.$transaction(async (tx) => {
       await applyStatementBudget(tx);
@@ -313,7 +298,6 @@ export class SaleService {
     return this.querySvc.detail(dto.id);
   }
 
-
   async markPrinted(id: number) {
     const row = await this.prisma.salesOrder.findUnique({
       where: { id: BigInt(id) },
@@ -332,9 +316,6 @@ export class SaleService {
     return saleHeadDto({ ...row, printed: true });
   }
 
-
-
-
   private async assertCustomerUsable(customerId: number, retained = false): Promise<void> {
     const c = await this.prisma.customer.findUnique({
       where: { id: BigInt(customerId) },
@@ -347,7 +328,6 @@ export class SaleService {
       throw new BizException(ERR.CUSTOMER.DISABLED, '该客户已停用，请启用后再开单');
     }
   }
-
 
   private async lockOrder(
     tx: Tx,
@@ -381,7 +361,6 @@ export class SaleService {
       version: r.version,
     };
   }
-
 
   private async buildLines(
     items: Array<{

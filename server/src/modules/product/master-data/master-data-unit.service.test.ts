@@ -8,8 +8,6 @@ import type { OperationLogService } from '../../system/operation-log.service.js'
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
-
-
 type LogEntry = Record<string, unknown>;
 type Row = { id: bigint; name: string; status: string; version: number; createdAt: Date };
 
@@ -94,8 +92,6 @@ function stubService(opts: StubOpts) {
         if (opts.createThrows) throw opts.createThrows;
         return opts.created ?? ROW;
       },
-
-
 
       updateManyAndReturn: async (args: {
         where?: Record<string, unknown>;
@@ -184,7 +180,6 @@ function stubService(opts: StubOpts) {
 
 const operator = { sub: '1', username: 'tester' } as never;
 const IP = '127.0.0.1';
-
 
 function p2002() {
   return new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' });
@@ -550,7 +545,6 @@ describe('list 分页', () => {
     assert.equal(r.total, 0);
   });
 });
-
 
 describe('batchStatus', () => {
   it('已处于目标状态的行不进 where（updated 只计真实变化），version 自增', async () => {

@@ -16,11 +16,9 @@ export interface OperationLogEntry {
   ip?: string | null;
 }
 
-
 export interface OperationLogWriteOptions {
   tx: Prisma.TransactionClient;
 }
-
 
 @Injectable()
 export class OperationLogService {
@@ -38,9 +36,6 @@ export class OperationLogService {
       ip: entry.ip ?? null,
     };
 
-
-
-
     if (opts?.tx) {
       await opts.tx.operationLog.create({ data });
       return;
@@ -48,8 +43,6 @@ export class OperationLogService {
     try {
       await this.prisma.operationLog.create({ data });
     } catch (e) {
-
-
 
       metrics.inc('audit_log_write_failures_total', {
         module: entry.module,

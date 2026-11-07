@@ -3,26 +3,12 @@ import { metrics } from '../metrics/metrics.js';
 import { logger } from '../logger/index.js';
 import { requestAls } from '../logger/request-context.js';
 
-
-
-
-
-
-
-
-
-
-
-
-
 export interface BudgetedRequest {
 
   deadlineAt?: number;
 
   budgetMs?: number;
 }
-
-
 
 export class BudgetExhaustedError extends Error {
   constructor(readonly stage: string) {
@@ -31,13 +17,11 @@ export class BudgetExhaustedError extends Error {
   }
 }
 
-
 export function requestDeadlineMiddleware(totalMs: number) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const budgeted = req as Request & BudgetedRequest;
     budgeted.deadlineAt = Date.now() + totalMs;
     budgeted.budgetMs = totalMs;
-
 
     const ctx = requestAls.getStore();
     if (ctx) ctx.deadlineAt = budgeted.deadlineAt;
@@ -45,21 +29,17 @@ export function requestDeadlineMiddleware(totalMs: number) {
   };
 }
 
-
 export function currentBudgetMs(): number | null {
   const { deadlineAt } = requestAls.getStore() ?? {};
   if (deadlineAt == null) return null;
   return Math.max(0, deadlineAt - Date.now());
 }
 
-
 export function remainingMs(req: Request): number | null {
   const { deadlineAt } = req as Request & BudgetedRequest;
   if (deadlineAt == null) return null;
   return Math.max(0, deadlineAt - Date.now());
 }
-
-
 
 export async function withBudget<T>(
   req: Request,
@@ -81,7 +61,6 @@ export async function withBudget<T>(
     if (timer) clearTimeout(timer);
   }
 }
-
 
 function exhaust(req: Request, stage: string): BudgetExhaustedError {
   metrics.inc('request_budget_exhausted_total', { stage });

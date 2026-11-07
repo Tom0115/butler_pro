@@ -50,7 +50,6 @@ async function main() {
   try {
     await a.$executeRaw`DELETE FROM login_attempts WHERE key LIKE '__probe:%'`;
 
-
     for (let i = 0; i < 3; i++) await limiterA.recordFailure(KEY, t);
     const seenByB = await limiterB.size();
     const limitedB = await limiterB.isLimited(KEY, t);
@@ -60,12 +59,10 @@ async function main() {
       `B 侧看到 ${seenByB} 个 key，5 阈值下 3 次未限流=${!limitedB}`,
     );
 
-
     await limiterA.recordFailure(KEY, t);
     await limiterA.recordFailure(KEY, t);
     const nowLimitedB = await limiterB.isLimited(KEY, t);
     check('达到阈值后另一连接也拒绝（限流生效跨实例）', nowLimitedB === true);
-
 
     const KEY2 = '__probe:ratelimit:c__';
     const CONC = 20;
@@ -82,7 +79,6 @@ async function main() {
       `实际 count=${row.count}`,
     );
 
-
     const KEY3 = '__probe:ratelimit:w__';
     const tOld = t - WINDOW - 1000;
     await limiterA.recordFailure(KEY3, tOld);
@@ -97,7 +93,6 @@ async function main() {
       before.count === 2 && after.count === 1,
       `过期前 ${before.count} → 新窗口后 ${after.count}`,
     );
-
 
     const removed = await limiterA.cleanupExpired(t);
     const [left] = await a.$queryRaw<Array<{ n: number }>>`

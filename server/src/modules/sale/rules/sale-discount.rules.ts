@@ -1,6 +1,5 @@
 import { dec, moneyText, round2, sub, type DecInput } from '../../../common/utils/money.js';
 
-
 export function applyOrderDiscount(grossInput: DecInput, discountInput: DecInput): {
   gross: string;
   discount: string;

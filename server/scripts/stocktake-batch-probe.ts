@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
 
-
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { dupKeyOf } from '../src/modules/product/item/product-duplicate.js';
@@ -15,8 +14,6 @@ const ROW_COUNT = 400;
 const SMALL_COUNT = 100;
 
 const BATCH_BUDGET_MS = 1500;
-
-
 
 const MARGINAL_MS_PER_ROW = 2;
 
@@ -33,7 +30,6 @@ function resolveConnectionString(): string {
   if (!url?.startsWith('postgresql://')) throw new Error('DATABASE_URL 未配置');
   return url;
 }
-
 
 async function purgeProbes(db: PrismaClient): Promise<void> {
   const rows = await db.$queryRaw<Array<{ id: bigint }>>`
@@ -56,7 +52,6 @@ async function main(): Promise<void> {
 
     const unit = await db.unit.findFirst({ select: { id: true } });
     if (!unit) fail('没有可用单位，无法建测试商品');
-
 
     const stamp = Date.now().toString().slice(-6);
     const products: Array<{ id: number; idx: number }> = [];
@@ -96,7 +91,6 @@ async function main(): Promise<void> {
     }
     console.log(`  ok  批量期初：${ROW_COUNT} 行一次提交写入（含流水 ${ROW_COUNT} 条）`);
 
-
     const bigInputs = products.map((p) => ({
       productId: p.id,
 
@@ -121,7 +115,6 @@ async function main(): Promise<void> {
     }
     console.log(`  ok  400 行批量提交 ${bigMs.toFixed(0)}ms（逐行实现约 3800ms，预算 ${BATCH_BUDGET_MS}ms）`);
 
-
     const identity = await db.$queryRaw<Array<{ bad: number; checked: number }>>`
       WITH p AS (
         SELECT id FROM products WHERE name LIKE ${`${TAG}%`}
@@ -139,7 +132,6 @@ async function main(): Promise<void> {
       fail(`A1 恒等式破了：${identity[0]!.bad}/${identity[0]!.checked} 行 inventories.qty ≠ 末条流水 after_qty`);
     }
     console.log(`  ok  A1 恒等式：${identity[0]!.checked} 行 qty = 末条流水 after_qty`);
-
 
     const chain = await db.$queryRaw<Array<{ pid: bigint; change: string; after: string; prev: string }>>`
       WITH seq AS (
@@ -159,7 +151,6 @@ async function main(): Promise<void> {
     if (broken > 0) fail(`流水链断裂：${broken} 条的 (前值+变动) ≠ 后值`);
     console.log(`  ok  流水链 ${chain.length} 条：前值 + 变动 = 后值（Decimal 无尾差）`);
 
-
     const beforeZero = await db.$queryRaw<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM inventory_records
       WHERE product_id IN (SELECT id FROM products WHERE name LIKE ${`${TAG}%`})`;
@@ -173,11 +164,9 @@ async function main(): Promise<void> {
       SELECT count(*)::int AS n FROM inventory_records
       WHERE product_id IN (SELECT id FROM products WHERE name LIKE ${`${TAG}%`})`;
 
-
     const zeroAdded = afterZero[0]!.n - beforeZero[0]!.n;
     if (zeroAdded > 2) fail(`零变动请求多写了 ${zeroAdded} 条流水（期望 ≤ 2）`);
     console.log('  ok  零变动请求不会放大流水（≤ 输入行数）');
-
 
     const target = products[2]!;
     const beforeMerge = await db.$queryRaw<Array<{ n: number; q: string }>>`
@@ -203,7 +192,6 @@ async function main(): Promise<void> {
     if (afterMerge[0]!.q !== expectQty) fail(`合并后库存 ${afterMerge[0]!.q}（期望 ${expectQty}）`);
     console.log('  ok  同商品 3 笔 → 1 条净额流水 2.50，库存同步 +2.50');
 
-
     const negTarget = products[3]!;
     await prisma.$transaction(async (tx) => {
       await inventory.changeStockBatch(tx, [
@@ -222,11 +210,6 @@ async function main(): Promise<void> {
     if (!negRow[0]!.q.startsWith('-')) fail(`负库存被拦截或归零：qty=${negRow[0]!.q}`);
     if (negRow[0]!.a !== negRow[0]!.q) fail(`负库存流水 after_qty=${negRow[0]!.a} ≠ qty=${negRow[0]!.q}`);
     console.log(`  ok  负库存照记：qty=${negRow[0]!.q}（不拦截、不归零，流水同值）`);
-
-
-
-
-
 
     const smallInputs = products.slice(0, SMALL_COUNT).map((p) => ({
       productId: p.id,
@@ -251,7 +234,6 @@ async function main(): Promise<void> {
       `  ok  扩展性：100 行 ${smallMs.toFixed(0)}ms → 400 行 ${bigMs.toFixed(0)}ms` +
         `（边际 ${marginalMs.toFixed(2)}ms/行，上限 ${MARGINAL_MS_PER_ROW}ms/行；逐行实现约 9.46ms/行）`,
     );
-
 
     await purgeProbes(db);
     const left = await db.$queryRaw<Array<{ p: number; i: number; r: number }>>`

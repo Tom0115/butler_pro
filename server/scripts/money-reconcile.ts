@@ -15,7 +15,6 @@ function resolveConnectionString(): string {
   return url;
 }
 
-
 const CHECKS: Array<{ id: string; name: string; detailSql: string }> = [
   {
     id: '①',
@@ -148,7 +147,6 @@ SELECT 'purchase', order_no, total_amount FROM purchase_orders WHERE total_amoun
 
 const SQL_PATH = join(process.cwd(), 'scripts', 'money-reconcile.sql');
 
-
 function renderSql(): string {
   const parts = [
     '-- ============================================================================',
@@ -177,7 +175,6 @@ function renderSql(): string {
     parts.push('');
   }
 
-
   parts.push('-- ============================================================================');
   parts.push('-- 自动判定：逐式数差异行，任一非 0 即失败（勿删本块，cron/CI 靠它的退出码）');
   parts.push('-- ============================================================================');
@@ -204,7 +201,6 @@ function renderSql(): string {
   parts.push('');
   return parts.join('\n');
 }
-
 
 async function runChecks(): Promise<void> {
   const connectionString = resolveConnectionString();
@@ -233,7 +229,6 @@ async function runChecks(): Promise<void> {
   }
   console.log(`\nreconcile PASS — 全部 ${CHECKS.length} 个恒等式 0 差异`);
 }
-
 
 function checkSqlInSync(): void {
   let actual: string;

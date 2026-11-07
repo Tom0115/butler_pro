@@ -8,10 +8,6 @@ import {
   addDays,
 } from './date.js';
 
-
-
-
-
 describe('formatDateTime / formatDate（固定东八区渲染）', () => {
   it('UTC 瞬间渲染为东八区墙钟字符串', () => {
     assert.equal(formatDateTime(new Date('2026-10-20T11:22:34.997Z')), '2026-10-20 19:22:34');
@@ -33,8 +29,6 @@ describe('parseDate（@db.Date 列口径）', () => {
     assert.equal(parseDate('2026-10-20').toISOString(), '2026-10-20T00:00:00.000Z');
   });
 });
-
-
 
 describe('日期守卫（拒绝不存在的日历日）', () => {
   const rejects = (fn: (s: string) => Date, s: string) =>

@@ -5,7 +5,6 @@ import { EventEmitter } from 'node:events';
 import { httpMetricsMiddleware, routeLabelOf } from './http-metrics.middleware.js';
 import { metrics } from './metrics.js';
 
-
 function makeReq(overrides: Partial<Request> & { route?: { path?: string } } = {}) {
   return {
     method: 'POST',
@@ -39,7 +38,6 @@ function run(
   assert.equal(nextCalled, true, '中间件必须放行（不能拦请求）');
   finish(res);
 }
-
 
 function sampleValue(text: string, name: string, labels: Record<string, string>): number | null {
 
@@ -166,7 +164,6 @@ describe('httpMetricsMiddleware（P0-1 回归锁）', () => {
     assert.equal(routeLabelOf(req, 200), '/api/sale/detail/:id');
 
     assert.equal(routeLabelOf(makeReq({ path: '/whatever/999' }), 404), 'not_found');
-
 
     assert.equal(routeLabelOf(makeReq({ path: '/api/product/import' }), 413), 'no_route');
     assert.equal(routeLabelOf(makeReq({ path: '/api/sale/create' }), 400), 'no_route');

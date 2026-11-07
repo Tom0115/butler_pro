@@ -14,7 +14,6 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { applyStatementBudget } from '../../common/db/statement-budget.js';
 
-
 @Injectable()
 export class FundOpeningService {
   constructor(
@@ -28,7 +27,6 @@ export class FundOpeningService {
       select: { id: true, name: true },
     });
     if (!customer) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
-
 
     const debtNo = await nextOrderNo(this.prisma, 'opening_debts');
 
@@ -60,7 +58,6 @@ export class FundOpeningService {
     return this.openingDetail(Number(createdId));
   }
 
-
   async openingCancel(dto: OpeningDebtCancelDto, operator: JwtUserPayload, ip: string) {
     const row = await this.prisma.openingDebt.findUnique({
       where: { id: BigInt(dto.id) },
@@ -91,7 +88,6 @@ export class FundOpeningService {
     });
     return { success: true as const };
   }
-
 
   async openingList(query: OpeningDebtListQuery) {
     const rows = await this.prisma.openingDebt.findMany({

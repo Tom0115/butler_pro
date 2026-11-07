@@ -14,7 +14,6 @@ import { logger } from '../logger/index.js';
 import { metrics } from '../metrics/metrics.js';
 import { remainingMs } from '../middleware/request-deadline.js';
 
-
 export const REQUEST_TIMEOUT_MS = 45_000;
 
 export const REQUEST_TIMEOUT_TOKEN = 'REQUEST_TIMEOUT_MS';
@@ -22,7 +21,6 @@ export const REQUEST_TIMEOUT_TOKEN = 'REQUEST_TIMEOUT_MS';
 @Injectable()
 export class TimeoutInterceptor implements NestInterceptor {
   private readonly timeoutMs: number;
-
 
   constructor(
     @Optional() @Inject(REQUEST_TIMEOUT_TOKEN) timeoutMs?: number,
@@ -32,8 +30,6 @@ export class TimeoutInterceptor implements NestInterceptor {
 
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
     const req = ctx.switchToHttp().getRequest<Request>();
-
-
 
     const left = remainingMs(req);
     if (left != null && left <= 0) return throwError(() => this.timedOut(req, 0));
@@ -57,7 +53,6 @@ export class TimeoutInterceptor implements NestInterceptor {
     return new RequestTimeoutException(`请求处理超过 ${formatSeconds(usedMs)} 秒`);
   }
 }
-
 
 function formatSeconds(ms: number): string {
   if (ms % 1000 === 0) return String(ms / 1000);
