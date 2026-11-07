@@ -10,10 +10,10 @@ import type { ProductInsertService } from './product-insert.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { ProductService } from './product.service.js';
 
-// 单删链路（2026-11-04 商品域审查 F1/F2/F3 收口后的形状）：
-// ① 预检三条：流水数 → 单据明细引用（四表 groupBy，带引用数）→ 非零库存；流水数命中即短路，不再查引用；
-// ② 真正的删除在 deleteProductsCore 里（锁库存行 → FOR NO KEY UPDATE 锁读商品 → 清库存 → deleteMany）；
-// ③ 审计与删除同一事务：日志带 { tx }，写不进去整笔失败。
+
+
+
+
 
 const operator: JwtUserPayload = {
   sub: '1',
@@ -22,11 +22,11 @@ const operator: JwtUserPayload = {
   tokenVersion: 0,
 };
 
-// 引用预检的 groupBy 结果：productId → 引用行数
+
 type RefGroup = Array<{ productId: bigint | null; _count: { _all: number } }>;
 
-// 锁读返回的行：金额/数量列在 SQL 里 cast 成 text（numeric 直传要经驱动往返），
-// 服务端再用 Prisma.Decimal 归一 —— 这里必须给字符串形态，给 Decimal 就测不出归一这一步
+
+
 interface LockedRow {
   id: bigint;
   code: string;
@@ -64,16 +64,16 @@ const lockedRow: LockedRow = {
 };
 
 interface Stub {
-  // 商品是否存在（预检只读 id）
+
   exists?: boolean;
-  // 事务内锁读真正拿到的行：空数组 = 预检后、进事务前被另一路删掉了
+
   locked?: LockedRow[];
   recordCount: number;
   qty: Prisma.Decimal | null;
   refs?: { sales?: RefGroup; purchase?: RefGroup; returns?: RefGroup; stocktakes?: RefGroup };
-  // deleteMany 抛错用于模拟 FK 兜底（并发插入单据）
+
   deleteError?: unknown;
-  // 审计写入抛错：验证「日志写失败 = 整笔失败」而不是静默成功
+
   logError?: unknown;
 }
 
@@ -82,7 +82,7 @@ const build = (stub: Stub) => {
     deleted: 0,
     purged: 0,
     logs: [] as Array<Record<string, unknown>>,
-    // 每条日志是否走了 tx 分支：同事务留痕是这次修复的核心，不能只断言「有日志」
+
     logInTx: [] as boolean[],
     txOpts: [] as Array<Record<string, unknown> | undefined>,
     refGroupByCalls: 0,
@@ -101,7 +101,7 @@ const build = (stub: Stub) => {
   const tx = {
     $queryRaw: async () => stub.locked ?? [lockedRow],
     product: {
-      // 事务内先读现值（版本令牌先判）
+
       findUnique: async () => (stub.exists === false ? null : { id: 42n, version: 1 }),
       deleteMany: async (args: { where: { id: { in: bigint[] } } }) => {
         if (stub.deleteError) throw stub.deleteError;
@@ -111,7 +111,7 @@ const build = (stub: Stub) => {
     },
     inventoryRecord: { count: async () => stub.recordCount },
     inventory: { findUnique: async () => (stub.qty === null ? null : { qty: stub.qty }) },
-    // product-reference 的四类明细：groupBy（不是 findMany({distinct}）——那是内存去重）
+
     salesOrderItem: { groupBy: groupBy(refs.sales) },
     purchaseItem: { groupBy: groupBy(refs.purchase) },
     saleReturnItem: { groupBy: groupBy(refs.returns) },
@@ -126,7 +126,7 @@ const build = (stub: Stub) => {
     product: { findUnique: async () => (stub.exists === false ? null : { id: 42n }) },
     inventoryRecord: { count: async () => stub.recordCount },
     inventory: { findUnique: async () => (stub.qty === null ? null : { qty: stub.qty }) },
-    // product-reference 的四类明细：groupBy（不是 findMany({distinct})——那是内存去重）
+
     salesOrderItem: { groupBy: groupBy(refs.sales) },
     purchaseItem: { groupBy: groupBy(refs.purchase) },
     saleReturnItem: { groupBy: groupBy(refs.returns) },
@@ -140,7 +140,7 @@ const build = (stub: Stub) => {
     },
   } as unknown as PrismaService;
   const inventory = {
-    // 内核第一步：与盘点确认同一把锁（ORDER BY product_id FOR UPDATE）
+
     lockStockRows: async () => {
       state.lockCalls += 1;
       return new Map<string, string>();
@@ -151,8 +151,8 @@ const build = (stub: Stub) => {
     },
   } as unknown as InventoryService;
   const opLog = {
-    // 真实实现的两个分支：带 tx 走 tx、失败即抛；不带 tx 走连接池、失败吞掉。
-    // 这里如实模拟，才能测出「日志与删除同事务」这条约束（此前桩把第二参丢了，等于测不到）
+
+
     log: async (entry: Record<string, unknown>, opts?: { tx?: unknown }) => {
       state.logInTx.push(opts?.tx != null);
       if (opts?.tx) {
@@ -257,8 +257,8 @@ describe('ProductService.delete · 引用与库存预检', () => {
   });
 
   it('删除事务带 businessTxOptions（第二参），不是 Prisma 默认 5s/2s', async () => {
-    // 2026-11-04 F1：删除事务漏传第二参时，等锁/语句超时只能是 P2028 落全局兜底；
-    // 单测桩原先 `$transaction: async cb => cb(tx)` 把第二参丢掉，这条缺陷永远测不出来
+
+
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
     assert.equal(state.txOpts.length, 1);
@@ -269,8 +269,8 @@ describe('ProductService.delete · 引用与库存预检', () => {
   });
 
   it('删除成功时日志 detail.before 是完整快照（删后规格/单位/价格只能靠它追溯）', async () => {
-    // 2026-11-04 F4：此前只有 targetDesc（名字+编码），而 product_price_history 是 ON DELETE CASCADE——
-    // 商品一删，价格史与规格/单位全部消失，审计里连「删的是个什么商品」都答不上来
+
+
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
     const detail = state.logs[0]?.detail as { before?: Record<string, unknown> } | undefined;
@@ -279,15 +279,15 @@ describe('ProductService.delete · 引用与库存预检', () => {
     assert.equal(detail.before.code, 'T2001');
     assert.equal(detail.before.spec, '500 张/包');
     assert.equal(detail.before.unitId, 1);
-    // raw SQL 的 ::text 是 "12.50"，快照必须归一成与建档/编辑同一个 Decimal 口径（"12.5"）
+
     assert.equal(detail.before.salePrice, '12.5');
-    // 2026-11-04 F1：成本价也要进删除快照——价格史删掉后，「当初进价多少」只剩这一处
+
     assert.equal(detail.before.purchasePrice, '8.8');
   });
 
   it('审计与删除同一事务：日志必须带 tx 分支', async () => {
-    // 2026-11-04 F2：此前是先提交事务、再单独写日志，两步之间进程被杀就是「商品没了、审计也没有」，
-    // 而 audit_log_write_failures_total 只统计「写失败」，对「根本没写」一无所知
+
+
     const { service, state } = build({ recordCount: 0, qty: new Prisma.Decimal('0.00') });
     await service.delete({ id: 42, version: 1 }, operator, '10.0.0.1');
     assert.deepEqual(state.logInTx, [true]);
@@ -319,8 +319,8 @@ describe('ProductService.delete · 引用与库存预检', () => {
   });
 
   it('预检后、事务内已被另一路删掉（锁读 0 行）→ NOT_FOUND，且不写日志', async () => {
-    // 这一格此前是 P2025 兜的：现在内核用 deleteMany，删 0 行不会抛错，
-    // 若不显式判 rows[0] 就会「返回成功但什么都没删」，还留下一条假审计
+
+
     const { service, state } = build({
       recordCount: 0,
       qty: new Prisma.Decimal('0.00'),
@@ -351,5 +351,24 @@ describe('ProductService.delete · 引用与库存预检', () => {
       '库存或单据',
     );
     assert.equal(state.logs.length, 0);
+  });
+
+  it('预检通过但锁读版本已变（并发编辑在预检与锁读之间提交）→ VERSION_CONFLICT，不删不写日志', async () => {
+
+
+
+    const { service, state } = build({
+      recordCount: 0,
+      qty: new Prisma.Decimal('0.00'),
+      locked: [{ ...lockedRow, version: 5 }],
+    });
+    await expectBiz(
+      () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),
+      ERR.PRODUCT.VERSION_CONFLICT,
+      '已被他人修改',
+    );
+    assert.equal(state.deleted, 0, '版本冲突时一行都不能删');
+    assert.equal(state.purged, 0, '版本冲突时不能清库存');
+    assert.equal(state.logs.length, 0, '版本冲突时不能写审计');
   });
 });

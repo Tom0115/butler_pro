@@ -1,4 +1,4 @@
-// 采购进货域（purchase 模块）：进货单 = 开单即入库（销售「开单即出库」的镜像）——提交 = purchase_in 流水入库，一个时刻；两态 completed/cancelled（无草稿无在途），未作废随时可编辑（冲正重出，B5/B3 同构销售），作废（管理员）= 整单 reverse 回滚；恒现结立场不变：只记「进了什么货、成本多少」的事实，无应付/账期/付款字段；供应商不建档：supplier_name 自由文本快照（可空），无供应商表；进货价为纯事实台账：不回写商品档案 purchase_price（档案价纯人工），录价参考走 /purchase/last-price 查「最近进货价」事实。
+
 
 enum PurchaseStatus {
   completed
@@ -7,11 +7,11 @@ enum PurchaseStatus {
 
 model PurchaseOrder {
   id           BigInt         @id @default(autoincrement())
-  orderNo      String         @unique @map("order_no") @db.VarChar(32) // CG20261013-0001
-  supplierName String?        @map("supplier_name") @db.VarChar(100) // 供应商文本快照（不建档，可空）
+  orderNo      String         @unique @map("order_no") @db.VarChar(32)
+  supplierName String?        @map("supplier_name") @db.VarChar(100)
   status       PurchaseStatus @default(completed)
-  totalAmount  Decimal        @map("total_amount") @db.Decimal(12, 2) // = Σ行金额（服务端算，铁律 9）
-  purchaseDate DateTime       @map("purchase_date") @db.Date // 业务日期可补录
+  totalAmount  Decimal        @map("total_amount") @db.Decimal(12, 2)
+  purchaseDate DateTime       @map("purchase_date") @db.Date
   cancelReason String?        @map("cancel_reason") @db.VarChar(200)
   cancelledBy  BigInt?        @map("cancelled_by")
   cancelledAt  DateTime?      @map("cancelled_at") @db.Timestamptz(3)
@@ -19,7 +19,7 @@ model PurchaseOrder {
   creatorId    BigInt         @map("creator_id")
   creator      User           @relation(fields: [creatorId], references: [id])
   items        PurchaseItem[]
-  // 并发令牌（2026-10-21 审计收口）：乐观锁比较它，不比较 updated_at（见 SalesOrder.version）
+
   version      Int            @default(0)
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -32,17 +32,17 @@ model PurchaseItem {
   id          BigInt        @id @default(autoincrement())
   purchaseId  BigInt        @map("purchase_id")
   purchase    PurchaseOrder @relation(fields: [purchaseId], references: [id])
-  productId   BigInt        @map("product_id") // 进货必须是真实库存商品（无自定义行）
+  productId   BigInt        @map("product_id")
   product     Product       @relation(fields: [productId], references: [id])
-  // 商品身份快照五列（行创建时点定格，档案改名不回填——对齐销售明细 2026-10-06 定稿）
+
   productName String        @map("product_name") @db.VarChar(200)
   productCode String?       @map("product_code") @db.VarChar(32)
   brandName   String?       @map("brand_name") @db.VarChar(50)
   spec        String?       @db.VarChar(50)
   unitName    String?       @map("unit_name") @db.VarChar(20)
   qty         Decimal       @db.Decimal(12, 2)
-  unitPrice   Decimal       @map("unit_price") @db.Decimal(12, 2) // 进货单价（事实记录，可为 0）
-  amount      Decimal       @db.Decimal(12, 2) // = round2(qty × unitPrice)（服务端算）
+  unitPrice   Decimal       @map("unit_price") @db.Decimal(12, 2)
+  amount      Decimal       @db.Decimal(12, 2)
 
   @@index([purchaseId])
   @@index([productId])

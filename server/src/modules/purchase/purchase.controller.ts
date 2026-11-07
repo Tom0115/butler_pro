@@ -20,7 +20,7 @@ import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PurchaseService } from './purchase.service.js';
 
-// 采购进货端点：查看/开单/编辑/作废全部登录即可用（2026-11-02 起无权限码）；进货金额即成本信息，作废靠 operation_logs 留痕。
+
 @Controller('purchase')
 export class PurchaseController {
   constructor(private readonly purchase: PurchaseService) {}
@@ -65,7 +65,7 @@ export class PurchaseController {
     return this.purchase.cancel(dto, operator, req.ip ?? '');
   }
 
-  // 最近进货价参考（进货开单录价参考）：纯事实查询不回写档案
+
   @Post('last-price')
   purchaseLastPrice(
     @Body(new ZodValidationPipe(PurchaseLastPriceQuerySchema)) query: PurchaseLastPriceQuery,

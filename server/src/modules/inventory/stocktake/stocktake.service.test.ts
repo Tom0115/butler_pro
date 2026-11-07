@@ -5,22 +5,11 @@ import { StocktakeService } from './stocktake.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec } from '../../../common/utils/money.js';
 
-/**
- * 盘点服务的批量实现单测（2026-10-27 重写后的接线锁）。
- *
- * 为什么需要：saveActual 与 confirm 从「逐行 N 条语句」改成了「固定几条语句 + 内存算差异」，
- * 一旦接线错位（锁序反了、差异算了不写、写回错列），单测与真库探针都不一定立刻红——
- * 而这类错误的表现是「库存悄悄错了」。这里用假 tx 锁住四件事：
- *   1. 只对「有实盘数」的行算差异（actualQty 为空跳过）
- *   2. 差异为 0 的行不进 changeStockBatch，但 book_qty/diff_qty 仍要回写
- *   3. changeStockBatch 收到的是 Decimal 精确差值（不是浮点）
- *   4. saveActual 必须先校验明细归属本单（越权改别单实盘数）
- * 真实 SQL 语义（A1 恒等、锁序、并发）由 probe:stocktake 在真库验，这里只验接线。
- */
+
 
 type Capture = { sql: string; values: unknown[] };
 
-// 假的 tagged template 执行器：记录 SQL 与参数，按预设返回值响应
+
 function tagged(handler: (sql: string, values: unknown[]) => unknown) {
   return (strings: TemplateStringsArray, ...values: unknown[]) => {
     const sql = strings.reduce((acc, s, i) => acc + s + (i < values.length ? '?' : ''), '');
@@ -168,8 +157,8 @@ describe('StocktakeService.confirm（批量接线）', () => {
     assert.equal(batch[0]!.bizId, 1, 'bizId 必须是盘点单头 id（不是明细 id）');
 
     assert.equal(executes.length, 1, '明细回写一条批量语句');
-    // Prisma.join 把每行包成一个 Sql 片段整体传入（真实驱动在发送前才摊平），
-    // 这里按 Sql 对象的形态断言：2 行 × 3 个绑定参数（id, bookQty, diffQty）
+
+
     const joined = executes[0]!.values[0] as { values?: unknown[] };
     const bindings: unknown[] | undefined = Array.isArray(joined.values) ? joined.values : undefined;
     assert.ok(bindings, '批量值必须是一个 Sql 片段');
@@ -178,7 +167,7 @@ describe('StocktakeService.confirm（批量接线）', () => {
     assert.deepEqual(bindings.slice(3, 6), [13n, '7.50', '0.00']);
 
     assert.equal(updates.length, 1);
-    // BigInt 不能 JSON.stringify，直接看结构
+
     const updated = updates[0]!.values[0] as { data?: { status?: string; confirmedBy?: bigint } };
     assert.equal(updated.data?.status, 'confirmed');
     assert.equal(updated.data?.confirmedBy, 7n);
@@ -218,8 +207,8 @@ describe('StocktakeService.confirm（批量接线）', () => {
       ],
       lockedQty: { '101': '0', '105': '0' },
     });
-    // 锁序由 lockStockRows 内部按 product_id 升序固化（InventoryService 的职责，
-    // 由 probe:stocktake 与死锁探针在真库验）；这里只锁「一次调用拿全量、且跳过无实盘行」
+
+
     await service.confirm({ id: 1 }, operator, '');
     assert.equal(lockCalls.length, 1, '必须一次锁完，不能逐行');
     assert.deepEqual([...lockCalls[0]!].sort((a, b) => a - b), [101, 105], '103 无实盘数 → 不参与加锁');

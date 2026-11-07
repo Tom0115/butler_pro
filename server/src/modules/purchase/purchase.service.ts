@@ -31,7 +31,7 @@ import { withWriteTx } from '../../common/crud/write-tx.js';
 import { finishWrite } from '../../common/crud/complete.js';
 import { throwVersionConflict } from '../../common/crud/cas.js';
 
-// 采购进货（3.4 / 5.8）：开单即入库（销售「开单即出库」的镜像，B1 单事务：锁行→改库存→写流水→写单据），两态 completed/cancelled，无草稿无在途；结算在系统外，只记「进了什么货、成本多少」，无应付/账期；供应商不建档，supplier_name 自由文本快照；进货价纯事实台账，不回写商品档案；编辑（铁律 10）未作废随时可改，单事务冲正重出（原明细 reverse 扣回 → 重建明细 → 重新入库）带乐观锁 B3；作废整单 reverse；单号 CG + 唯一索引兜并发重试（≤3 次，B2）。
+
 
 const purchaseInclude = {
   creator: { select: { name: true } },
@@ -42,7 +42,7 @@ const purchaseInclude = {
 
 type PurchaseRow = Prisma.PurchaseOrderGetPayload<{ include: typeof purchaseInclude }>;
 
-// 进货行（create/update 单源构建产物；金额/数量/单价为 canonical 两位文本）
+
 interface PurchaseLine {
   productId: number;
   productName: string;
@@ -64,7 +64,7 @@ export class PurchaseService {
   ) {}
 
   async list(query: PurchaseListQuery) {
-    // 进货日期窗（@db.Date → dateColumnWindow 闭区间）+ 关键词（单号/供应商 contains）+ 隐藏作废（默认视图态）AND 组合
+
     const dateRange = dateColumnWindow(query.dateFrom, query.dateTo);
     const keyword = query.keyword?.trim();
     const where = {
@@ -89,10 +89,10 @@ export class PurchaseService {
           take: query.pageSize,
         }),
         this.prisma.purchaseOrder.count({ where }),
-        // 表尾合计（当前筛选全量，非当前页）：单数/进货金额
+
         this.prisma.purchaseOrder.aggregate({ where, _sum: { totalAmount: true } }),
       ],
-      // 三查询必须同快照：否则并发开单/作废时会返回「total 说还有、list 空」或合计与列表对不上（与档案域 list 同口径）
+
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
     return {
@@ -114,7 +114,7 @@ export class PurchaseService {
     return this.toDto(row);
   }
 
-  // 进货行构建（create/update 单源）：身份快照建行时定格（编辑重建时刷新）；金额唯一取整点 lineAmount（half-up，铁律 9）
+
   private async buildLines(items: PurchaseItemInput[]): Promise<PurchaseLine[]> {
     await assertProductsExist(this.prisma, items.map((i) => i.productId));
     const products = await this.prisma.product.findMany({
@@ -146,7 +146,7 @@ export class PurchaseService {
     });
   }
 
-  // 按商品合并行数量（同单同品多行合并为一次库存变动），Decimal 防字符串形态坑；入库/冲正循环按商品 id 序消费防死锁
+
   private mergeQtyByProduct(lines: PurchaseLine[]): Map<number, ReturnType<typeof add>> {
     const m = new Map<number, ReturnType<typeof add>>();
     for (const l of lines) {
@@ -159,11 +159,11 @@ export class PurchaseService {
     const lines = await this.buildLines(dto.items);
     const total = this.totalOf(lines);
 
-    // 单号走计数器原子取号：必须在事务外——计数器行锁持有到事务提交，放进事务内会让同一天的开单串行化；代价是业务回滚时该号作废（允许跳号）
+
     const orderNo = await nextOrderNo(this.prisma, 'purchase_orders');
 
-    // guardDb 包整段事务（2026-11-04 审查 F4）：预检（assertProductsExist）到写明细之间商品可能被删，
-    // 那时 FK RESTRICT 抛 P2003，不映射就是一发 500「系统繁忙」；文案单源在 PRODUCT_DELETED_ON_WRITE
+
+
     const result = await withWriteTx(
       this.prisma,
       { fk: PRODUCT_DELETED_ON_WRITE, context: 'purchaseCreate' },
@@ -194,7 +194,7 @@ export class PurchaseService {
           select: { id: true },
         });
 
-        // 开单即入库（purchase_in 流水；商品 id 序防死锁）
+
         const ordered = [...this.mergeQtyByProduct(lines).entries()].sort((a, b) => a[0] - b[0]);
         for (const [productId, qty] of ordered) {
           await this.inventory.changeStock(tx, {
@@ -206,7 +206,7 @@ export class PurchaseService {
           });
         }
 
-        // 审计同事务（九段第 8 段）：写与痕一起提交，进程中断不会留下「入了库但查不到谁开的单」
+
         await this.opLog.log(
           {
             userId: BigInt(operator.sub),
@@ -225,7 +225,7 @@ export class PurchaseService {
           { tx },
         );
 
-        // 写后响应必须在同一事务内读全（与详情同 include）：提交后再回读，撞上并发作废就会把已成功的开单报成「不存在」
+
         const row = await tx.purchaseOrder.findUnique({
           where: { id: created.id },
           include: purchaseInclude,
@@ -237,7 +237,7 @@ export class PurchaseService {
     return result;
   }
 
-  // ---------------- 编辑（铁律 10 对齐销售单：未作废随时可改，冲正重出） ----------------
+
 
   async update(dto: PurchaseUpdateDto, operator: JwtUserPayload, ip: string) {
     const lines = await this.buildLines(dto.items);
@@ -259,9 +259,9 @@ export class PurchaseService {
       if (order.status !== PURCHASE_STATUS.COMPLETED) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已入库的进货单可编辑');
       }
-      // 乐观锁 = version CAS（与销售编辑同口径）：比较单调自增整型，不比较秒级 updated_at 渲染串（同秒两次编辑会互相看不见）；本路径没有 FOR UPDATE，快路径比对仅用于文案，正确性由下方 CAS 写入保证（铁律 13）
+
       if (order.version !== dto.expectedVersion) {
-        // 与档案域同形状：带 currentVersion + 统一计数，前端才能「只换令牌、内容不动再点一次」
+
         throwVersionConflict({
           domain: 'purchase',
           code: ERR.ORDER.NOT_EDITABLE,
@@ -271,7 +271,7 @@ export class PurchaseService {
         });
       }
 
-      // 冲正：原明细 reverse 扣回（进货是入库方向，反向 = 取负——退货服务同款）
+
       const oldItems = await tx.purchaseItem.findMany({
         where: { purchaseId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
@@ -288,9 +288,9 @@ export class PurchaseService {
       }
       reversedCount = oldItems.length;
 
-      // 重建明细（身份快照行创建时点重新定格）并重新入库
+
       await tx.purchaseItem.deleteMany({ where: { purchaseId: BigInt(dto.id) } });
-      // CAS 写入：version 谓词不命中 = 并发者已改过 → P2025 → guardDb 翻译为"已被他人修改"
+
       const row = await guardDb(
         () =>
           tx.purchaseOrder.update({
@@ -336,7 +336,7 @@ export class PurchaseService {
           operatorId: Number(operator.sub),
         });
       }
-      // 审计同事务：编辑是不可逆动作（冲正重出），写与痕必须一起提交
+
       await this.opLog.log(
         {
           userId: BigInt(operator.sub),
@@ -357,9 +357,9 @@ export class PurchaseService {
       return finishWrite(tx, this.toDto(row));
       },
     ).catch(async (e) => {
-      // 并发编辑落败方：两个请求在 READ COMMITTED 下都读到同一个旧 version，pre-check 必过，
-      // 真冲突在 CAS 那步以 P2025 出现、guardDb 只给一句中文。这里补一次回查带上 currentVersion，
-      // 前端才能「只换令牌、内容不动再点一次」；回查不到（单据被删）原样上抛。
+
+
+
       if (
         e instanceof BizException &&
         e.bizCode === ERR.ORDER.NOT_EDITABLE &&
@@ -384,7 +384,7 @@ export class PurchaseService {
     return updated;
   }
 
-  // ---------------- 作废（管理员） ----------------
+
 
   async cancel(dto: PurchaseCancelDto, operator: JwtUserPayload, ip: string) {
     await withWriteTx(
@@ -402,7 +402,7 @@ export class PurchaseService {
       if (order.status !== PURCHASE_STATUS.COMPLETED) {
         throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该进货单已作废');
       }
-      // 整单 reverse 回滚库存（进货是入库方向，反向 = 取负）
+
       const items = await tx.purchaseItem.findMany({
         where: { purchaseId: BigInt(dto.id) },
         orderBy: { productId: 'asc' },
@@ -417,7 +417,7 @@ export class PurchaseService {
           remark: '进货单作废回滚',
         });
       }
-      // 作废也要推进 version：否则「编辑」与「作废」并发时编辑方的 CAS 看不到作废（version 未变），会把新内容写进已作废的单据；状态条件更新 + version 自增要命中同一条 CAS 链
+
       await guardDb(
         () =>
           tx.purchaseOrder.update({
@@ -435,7 +435,7 @@ export class PurchaseService {
           notFound: { code: ERR.ORDER.NOT_CANCELLABLE, message: '单据已被他人修改，请刷新后重试' },
         },
       );
-      // 审计同事务：作废是不可逆动作，写与痕必须一起提交
+
       await this.opLog.log(
         {
           userId: BigInt(operator.sub),
@@ -455,7 +455,7 @@ export class PurchaseService {
     return { success: true as const };
   }
 
-  // 最近进货价参考（进货开单录价参考）：商品集 → 每品最近一次进货（纯事实，不回写档案）
+
   async lastPrice(query: PurchaseLastPriceQuery) {
     const rows = await this.prisma.$queryRaw<
       Array<{
@@ -477,7 +477,7 @@ export class PurchaseService {
     };
   }
 
-  // 进货金额 = Σ行金额（行金额已 round2，Decimal 相加不引入新舍入点）
+
   private totalOf(lines: PurchaseLine[]) {
     return add(...lines.map((l) => l.amount));
   }
@@ -495,7 +495,7 @@ export class PurchaseService {
       creatorName: row.creator.name,
       createdAt: formatDateTime(row.createdAt),
       updatedAt: formatDateTime(row.updatedAt),
-      // 并发令牌原样下发（不格式化）：前端编辑时回传，服务端 CAS 比较
+
       version: row.version,
       canEdit: row.status === PURCHASE_STATUS.COMPLETED,
       canCancel: row.status === PURCHASE_STATUS.COMPLETED,

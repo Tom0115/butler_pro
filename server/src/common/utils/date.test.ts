@@ -8,9 +8,9 @@ import {
   addDays,
 } from './date.js';
 
-// 时区边界单测（testing.md 分层：纯逻辑不连库）。期望值一律以 UTC 绝对时刻书写，
-// 断言不读进程时区——本文件在 TZ=Asia/Shanghai 与 TZ=UTC 下双跑结果必须一致
-//（坑 72：时区正确性不得依赖进程时区）。
+
+
+
 
 describe('formatDateTime / formatDate（固定东八区渲染）', () => {
   it('UTC 瞬间渲染为东八区墙钟字符串', () => {
@@ -34,8 +34,8 @@ describe('parseDate（@db.Date 列口径）', () => {
   });
 });
 
-// 日历日守卫（2026-10-21 审计）：不存在的日历日必须抛错，绝不宽松进位。
-// 反例锚定：new Date('2026-02-31') 在 V8 里静默变成 2026-03-03——财务数据"看着正常"的错日。
+
+
 describe('日期守卫（拒绝不存在的日历日）', () => {
   const rejects = (fn: (s: string) => Date, s: string) =>
     assert.throws(() => fn(s), /日期不存在|非法日期/, `应当拒绝 ${s}`);

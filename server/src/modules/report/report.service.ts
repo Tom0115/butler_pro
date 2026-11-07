@@ -14,12 +14,12 @@ import {
   type SalesReportPlainRow,
 } from './sales-report.js';
 
-// 报表模块（REQUIREMENTS 3.6 / 3.7）：全部数字由单据与流水实时推导；无成本/毛利/采购维度——库存变动汇总为纯数量口径，销售报表无成本/毛利与支付方式维度，仪表盘无毛利/采购/应收应付；时间窗口（api.md 时区约定）——时刻列（timestamptz）传东八区零点折算的瞬间（beijingDayStart，raw SQL 以 ISO 带 Z 串 + ::timestamptz 收口），业务日期列（@db.Date）传 YYYY-MM-DD 字符串；禁止用进程本地时区推日界，raw SQL 禁用 ::timestamp（裸 timestamp 字面量按会话时区解释，日界漂移 8 小时）。
+
 @Injectable()
 export class ReportService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // 业务日界（入参为东八区业务日）：date 形态与 @db.Date 列比较；ts 形态（ISO 8601 带 Z 串）+ SQL 侧 ::timestamptz 与 timestamptz 列比较——带 Z 的串解释为绝对瞬间，会话时区无关
+
   private bounds(range: RangeQuery) {
     const start0 = beijingDayStart(range.startDate);
     const end0 = addDays(beijingDayStart(range.endDate), 1);
@@ -31,12 +31,12 @@ export class ReportService {
     };
   }
 
-  // 库存变动汇总（时间段 × 商品）：流水分列聚合，纯数量口径
+
   async inventorySummary(range: RangeQuery, categoryId: number | undefined) {
     const { tsStart, tsEndExcl } = this.bounds(range);
     let categoryIds: bigint[] | undefined;
     if (categoryId != null) {
-      // 多级树：连带全部子孙。契约保证结果非空（rootId 恒在内），故下方裸拼 IN (...) 不会拼出空列表
+
       categoryIds = await loadCategorySubtreeIds(this.prisma, BigInt(categoryId));
     }
 
@@ -77,13 +77,13 @@ export class ReportService {
 
     const list = rows.map((r) => {
       const openingQty = add(r.opening_before, r.init_in_range);
-      // sale_out 流水自带负号（2026-10-09 换货退役：换出不再有独立 biz_type，换货 = 退货单 + 新销售单）
+
       const saleOutQty = round2(r.sale_out);
-      const saleOut = saleOutQty.neg(); // 出库量（正数展示）
+      const saleOut = saleOutQty.neg();
       const purchaseIn = add(r.purchase_in, '0');
       const returnNet = add(r.sale_return, '0');
       const adjustNet = add(r.stocktake, r.adjust, r.reverse);
-      // 期末 = 期初 − 出库 + 采购入库 + 退货净 + 调整：出库必须按带符号流水相加
+
       const closingQty = add(openingQty, saleOutQty, purchaseIn, returnNet, adjustNet);
       return {
         productId: Number(r.id),
@@ -101,7 +101,7 @@ export class ReportService {
     return { list };
   }
 
-  // 销售报表：维度分组聚合（口径见 sales-report.ts 头注释）：销售额 = 与详情页开票参考（invoiceReference）同源的不含税净额——整单优惠按行价税占比摊到行、行内倒挤，报表与详情页/开票清单一分不差；旧口径 SUM(total_amount − tax_total) 在有优惠时税额虚高、收入虚低，100% 优惠还会算出负收入并让整页 zod parse 失败；实现分两段兼顾正确性与性能——无优惠单（绝大多数）SQL 直接聚合（discount=0 时 total − tax ≡ Σ行金额），有优惠单（少数）逐单取明细调 invoiceReference 后归集。
+
   async salesReport(range: RangeQuery, groupBy: SalesGroupBy) {
     const { dateStart, dateEndExcl } = this.bounds(range);
     const [plain, contributions] = await Promise.all([
@@ -111,14 +111,14 @@ export class ReportService {
     return { list: buildSalesReport(plain, contributions, groupBy) };
   }
 
-  // 无优惠单的 SQL 聚合（净额/税额/单数，按维度分桶）
+
   private async salesPlainAggregates(
     groupBy: SalesGroupBy,
     dateStart: string,
     dateEndExcl: string,
   ): Promise<SalesReportPlainRow[]> {
     if (groupBy === 'product') {
-      // 明细级：LEFT JOIN products 以纳入自定义行（product_id 空 → 名称快照），orderCount 用 COUNT(DISTINCT o.id)（该商品出现在多少张单里，不是行数）
+
       return this.prisma.$queryRaw<SalesReportPlainRow[]>`
         SELECT COALESCE(p.name, i.product_name, '自定义商品') AS k,
           COUNT(DISTINCT o.id)::int AS cnt,
@@ -151,7 +151,7 @@ export class ReportService {
       GROUP BY c.name`;
   }
 
-  // 有优惠单：取单头 + 明细 → invoiceReference 摊税基 → 逐行贡献
+
   private async salesDiscountedContributions(
     groupBy: SalesGroupBy,
     dateStart: string,
@@ -212,7 +212,7 @@ export class ReportService {
     for (const head of heads) {
       const orderId = String(head.id);
       const lines = byOrder.get(orderId);
-      // 极端脏数据：优惠单没有明细。无从摊税基，跳过（对账 SQL ④/② 会把它抓出来）
+
       if (!lines || lines.length === 0) continue;
       out.push(
         ...contributionsOfDiscountedOrder({
@@ -221,7 +221,7 @@ export class ReportService {
           items: lines.map((l) => ({
             amount: l.amount,
             taxAmount: l.tax_amount,
-            // 税率是计算参数（number 例外，见 money.md），DB 侧 decimal(5,2) → number 无损
+
             taxRate: Number(l.tax_rate),
             productKey: l.product_key,
           })),
@@ -233,7 +233,7 @@ export class ReportService {
   }
 
 
-  // 仪表盘（3.7）：业务日一律东八区日历日（formatDate 固定 +08，坑 72），与 sale_date（@db.Date）按裸日期串比较
+
   async dashboard() {
     const now = new Date();
     const todayStr = formatDate(now);
@@ -251,7 +251,7 @@ export class ReportService {
         FROM sales_orders WHERE status = 'completed' AND sale_date >= ${monthStr}::date`,
     ]);
 
-    // 预警数（复用库存预警口径）
+
     const warningProducts = await this.prisma.product.findMany({
       where: { status: PRODUCT_STATUS.ENABLED, OR: [{ minStock: { not: null } }, { maxStock: { not: null } }] },
       include: { inventory: { select: { qty: true } } },
@@ -281,9 +281,9 @@ export class ReportService {
       take: 5,
     });
 
-    // 今日/本月销售 = 应收口径（含税净额，钱视角）
+
     return {
-      // ?? '0'：number 兜底会被 dec() fail-fast（坑 84）；聚合无 GROUP BY 恒有一行，这里只是防御空数组的写法，必须是字符串
+
       todaySales: moneyText(todayAgg[0]?.total ?? '0'),
       todayOrderCount: todayAgg[0]?.cnt ?? 0,
       monthSales: moneyText(monthAgg[0]?.total ?? '0'),

@@ -6,14 +6,9 @@ import { BizException } from '../exceptions/biz.exception.js';
 import { guardDb } from './guard-db.js';
 import { PRISMA_CODES } from './prisma-codes.js';
 
-/**
- * guardDb 竞态兜底单测（铁律 13 的兜底工具自身必须可回归）：
- * 三类已知错误码的映射翻译、未注册映射/非 Prisma 错误的原样直通。
- * 错误码值锁定与 isPrismaKnownError 识别的用例在 prisma-codes.test.ts（随词汇文件走）。
- * PrismaClientKnownRequestError 可直接实例化，无需真库。
- */
 
-// 构造 Prisma 已知错误（语义由 code 决定，与真实驱动抛出的同类；字面量锚定 wire 值）
+
+
 function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(`测试错误 ${code}`, {
     code,
@@ -29,7 +24,7 @@ describe('guardDb', () => {
   });
 
   it('P2002 + unique 映射 → BizException 携带业务码与文案', async () => {
-    // 样例值取品牌域名码（与文案同域）；guardDb 本身对码无域感知，任取一个即可
+
     await assert.rejects(
       guardDb(async () => {
         throw prismaError(PRISMA_CODES.UNIQUE);
@@ -44,7 +39,7 @@ describe('guardDb', () => {
   });
 
   it('P2010 + 23505（raw SQL 撞唯一索引）+ unique 映射 → 翻成业务冲突而不是 500', async () => {
-    // $executeRaw 撞唯一索引给 P2010（不是 P2002）——两条都是「唯一冲突」的同一件事（2026-11-04 审查 F2）
+
     await assert.rejects(
       guardDb(async () => {
         throw new Prisma.PrismaClientKnownRequestError('unique violation', {
@@ -125,8 +120,8 @@ describe('guardDb', () => {
     );
   });
 
-  // 并发写冲突（2026-10-27 补）：P2034/P2010 + 原始码 40P01 在旧实现里完全不认，
-  // 落到全局过滤器末路 → 用户看到 500「系统繁忙」，运维只看到 Prisma 码
+
+
   it('P2034 死锁（未声明 writeConflict）→ 默认映射为 DATA_CONFLICT 业务码', async () => {
     await assert.rejects(
       guardDb(async () => {
@@ -198,10 +193,10 @@ describe('guardDb', () => {
   });
 });
 
-// 排队超时（2026-10-30 补，2026-11-04 分档）：P2028（交互事务超时，等锁时间计入）/P2024（取连接超时）此前
-// 直落全局过滤器 → 500「系统繁忙」+ requestId。用户不知道能重试，运维也看不出是排队。
-// 2026-11-04 起三类文案分开：等锁 55P03 / 事务超时 P2028 / 取连接 P2024——只有最后一类是
-// SYSTEM_UNAVAILABLE（业务一行没跑，前端可自动重试一次），另两类业务可能已经开始，保持 DATA_CONFLICT
+
+
+
+
 describe('guardDb 排队超时（P2028/P2024）', () => {
   it('P2028 事务超时 → 200 业务码「操作等待超时」，不是 500', async () => {
     await assert.rejects(
@@ -281,8 +276,8 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
   });
 
   it('P2002 的约束名：Prisma 7 driver adapter 形态（meta 无 target，只有 constraint.index）同样识别', async () => {
-    // 真库实证形态（2026-11-03）：meta.target 不存在，约束名在 driverAdapterError.cause.constraint.index。
-    // 丢了这条路径，商品建档会把 dup_key 冲突回落成「编码或名称冲突」，前端拿不到「去编辑已有」的 id。
+
+
     await assert.rejects(
       guardDb(async () => {
         throw new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
@@ -328,7 +323,7 @@ describe('guardDb 排队超时（P2028/P2024）', () => {
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.SYSTEM.DATA_CONFLICT);
-        // 关键：不是"数据正被其他操作修改"——等锁超时可能一笔写都没发生
+
         assert.equal(e.bizMessage, '该数据正被其他操作占用，请稍后重试');
         return true;
       },

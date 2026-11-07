@@ -9,12 +9,12 @@ import {
 } from './product-code.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
-// 取号的 SQL 语义（ON CONFLICT +1、水位只增不退、删商品不还号）由真库烟测覆盖——
-// 这里锁两件不依赖 DB 的事：产出的编码形态，以及自动编码前缀与保留段判定是同一套口径。
+
+
 
 type Db = Parameters<typeof nextAutoCode>[0];
 
-// 假客户端：只回放 RETURNING 的结果，并记录发出去的 SQL 便于断言语句形态
+
 function fakeDb(seq: bigint): { db: Db; sql: string[] } {
   const sql: string[] = [];
   const db = {
@@ -49,7 +49,7 @@ describe('nextAutoCode', () => {
     const code = await nextAutoCode(db);
     assert.ok(code.startsWith(AUTO_CODE_PREFIX));
     assert.ok(AUTO_CODE_RESERVED_PATTERN.test(code));
-    // 小写也算保留段：lower(code) 唯一索引把 p/P 视为同码
+
     assert.ok(AUTO_CODE_RESERVED_PATTERN.test(code.toLowerCase()));
     assert.ok(!AUTO_CODE_RESERVED_PATTERN.test('P-1007'));
     assert.ok(!AUTO_CODE_RESERVED_PATTERN.test('1007'));
@@ -63,7 +63,7 @@ describe('nextAutoCode', () => {
   });
 });
 
-// 形态闸门：契约层只守表单入参，导入逐行构造入参走不到 zod —— 这里是"任何入口建出来的编码"最后一道口径
+
 describe('assertCodeShape', () => {
   const codeOf = (fn: () => void): string => {
     try {
@@ -84,18 +84,18 @@ describe('assertCodeShape', () => {
 
   it('禁空白/字符集两条按同一份 codeIssue 口径报错', () => {
     assert.equal(codeOf(() => assertCodeShape('A B')), ERR.PRODUCT.CODE_INVALID);
-    // 白名单 = 半角可打印 ASCII（不含空格）+ 汉字：连字符这类「编码里常见」的符号在内，西里尔字母/emoji 不在
+
     assert.equal(codeOf(() => assertCodeShape('A😀')), ERR.PRODUCT.CODE_INVALID);
     assert.equal(codeOf(() => assertCodeShape('А-1')), ERR.PRODUCT.CODE_INVALID);
     assert.doesNotThrow(() => assertCodeShape('A-1'));
   });
 });
 
-// ---- 水位自愈（2026-11-03）：计数器是外部状态，落后于已有 P 码时必须能被修回来，且只增不退 ----
+
 
 type ResyncDb = Parameters<typeof resyncAutoCodeCounter>[0];
 
-/** 假客户端：记录发出去的 SQL；只提供 $executeRaw（写语句不许用 $queryRaw 读 void 列，坑 120） */
+
 function fakeExecDb(): { db: ResyncDb; sql: string[] } {
   const sql: string[] = [];
   const db = {
@@ -107,8 +107,8 @@ function fakeExecDb(): { db: ResyncDb; sql: string[] } {
   return { db, sql };
 }
 
-// 真实路径（productUniqueGuard → guardDb）在确认撞的是编码唯一索引时带 uniqueField 标签；
-// 不带标签代表「认不出撞了哪条约束」（guardDb 的回落分支），withProductCode 不得据此重试
+
+
 const CODE_EXISTS = (code: string): BizException =>
   new BizException(ERR.PRODUCT.CODE_EXISTS, `商品编码"${code}"已存在`, { uniqueField: 'code' });
 
@@ -137,17 +137,17 @@ describe('resyncAutoCodeCounter', () => {
   it('SQL 里的 P 码形态与契约保留段判定一致（超过 18 位的码不参与水位计算，避免 ::bigint 溢出）', async () => {
     const { db, sql } = fakeExecDb();
     await resyncAutoCodeCounter(db);
-    // 参数是从值时传进去的（不是拼进 SQL 文本），所以形态出现在参数侧
+
     assert.ok(sql[0].includes('^P[0-9]{1,18}$'), sql[0]);
-    // 契约的保留段正则认的正是系统发出的号：两边必须是同一段语义
+
     assert.equal(AUTO_CODE_RESERVED_PATTERN.test('P1001'), true);
     assert.equal(AUTO_CODE_RESERVED_PATTERN.test('P' + '1'.repeat(19)), true);
   });
 });
 
 describe('withProductCode', () => {
-  // 假 db：$queryRaw 既服务「取号」（INSERT ... RETURNING seq）又服务「撞码回查」（SELECT 1）；
-  // $executeRaw 服务水位回填。taken=false 表示回查找不到该码（未真被占）。
+
+
   function fakeCodeDb(
     seqs: bigint[],
     opts: { taken?: boolean } = {},

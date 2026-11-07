@@ -4,14 +4,9 @@ import type { Prisma } from '../../generated/prisma-client/client.js';
 import { requestAls } from '../logger/request-context.js';
 import { applyStatementBudget, STATEMENT_TIMEOUT_CAP_MS, withStatementBudget } from './statement-budget.js';
 
-/**
- * 预算下推的单测：这里只锁两件协议事——
- * ① 下推的是「剩余预算」与 30s 上界的较小者（只收紧不放宽）；
- * ② 事务选项的 maxWait/timeout 必须比预算宽松，否则 Prisma 的 5s 默认先抛 P2028，
- *    PG 的刹车永远轮不到（错误语义错位，见 statement-budget.ts 注释）。
- */
 
-// 记录 set_config 调用的假事务：$executeRaw 是标签模板函数，参数里带插值
+
+
 function fakeTx(seen: string[]): Prisma.TransactionClient {
   return {
     $executeRaw: (_strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -21,7 +16,7 @@ function fakeTx(seen: string[]): Prisma.TransactionClient {
   } as unknown as Prisma.TransactionClient;
 }
 
-// 在请求上下文里跑：deadlineAt 是「绝对截止时刻」，预算 = deadlineAt - now
+
 function withDeadline<T>(leftMs: number, fn: () => Promise<T>): Promise<T> {
   return requestAls.run({ requestId: 'test-req', deadlineAt: Date.now() + leftMs }, fn);
 }
@@ -33,9 +28,9 @@ describe('applyStatementBudget', () => {
 
     assert.equal(seen.length, 1);
     assert.match(seen[0], /set_config\('statement_timeout'/);
-    assert.match(seen[0], /true/); // 第三个参数 = SET LOCAL 语义，事务结束自动还原，不污染池里的连接
-    // 时间在走：剩余预算是 8000 减去本次调用前的调度耗时。下界只防"根本不是剩余预算"，
-    // 别逼近 8000——全量并行跑时事件循环可能被堵几十毫秒，卡太紧会变成随负载红的假失败
+    assert.match(seen[0], /true/);
+
+
     assert.ok(ms !== null && ms > 7_000 && ms <= 8_000, `下推的毫秒数必须就是剩余预算，实际 ${ms}`);
     assert.ok(seen[0].includes(String(ms)), 'SQL 里的值必须就是返回的那个数');
   });
@@ -97,8 +92,8 @@ describe('withStatementBudget', () => {
     assert.ok(options.maxWait >= 500);
   });
 
-  // 健康路径零开销：预算比 30s 还宽时，下推的结果与连接串里已有的 30s 完全一致，
-  // 白开事务只会给每条 SQL 加三次往返（BEGIN/set_config/COMMIT）
+
+
   it('没有预算时不注入任何 SQL，也不开事务', async () => {
     const seen: string[] = [];
     let transactionCalls = 0;

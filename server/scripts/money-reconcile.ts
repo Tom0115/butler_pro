@@ -1,24 +1,4 @@
-/**
- * 金额/数量对账（2026-10-22 审计）：把十式恒等式变成**可自动化**的门禁。
- *
- * 为什么要有这个文件：SQL 脚本本身只能手工 psql 跑，而 money.md 写着"每日定时跑"——
- * 文档承诺与代码事实不符，等于没有防线。
- *
- * 两种运行形态（**同一份 CHECKS 是唯一源头**，不是两份手写 SQL）：
- *  1) `pnpm reconcile`      —— 直连 DATABASE_URL 逐条执行，有差异即非 0 退出（CI 用）
- *  2) `pnpm reconcile:emit` —— 导出纯 psql 版本（`--emit`），供**生产宿主机 cron** 用。
- *     生产的 app 容器可能没起（或不该为了跑对账去起），而 postgres 容器一直在；
- *     所以生产走 `docker compose exec -T postgres psql`，与 backup.sh 同形态。
- *
- * 为什么导出而不是手写两份：恒等式一旦分叉，就会出现"CI 绿、生产红"或反之，而
- * 对账脚本出错本身没人能发现（它只会一直说 PASS）。导出后配一个 `--check` 校验
- * 仓库里的 .sql 与 CHECKS 一致，防止有人只改一边。
- *
- * 用法：
- *   pnpm --filter @butler/server reconcile                 # 执行（CI/开发）
- *   pnpm --filter @butler/server reconcile --emit          # 打印 psql 版到 stdout
- *   pnpm --filter @butler/server reconcile --check         # 校验 .sql 与 CHECKS 同步
- */
+
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
@@ -35,12 +15,7 @@ function resolveConnectionString(): string {
   return url;
 }
 
-/**
- * 十个恒等式：编号 + 说明 + **明细查询**（返回差异行，供人工排查）。
- * 这是唯一源头：
- *  - 执行时包一层 `SELECT count(*)` 只数差异行（CI 门禁看 0 不 0）
- *  - `--emit` 时原样拼成 psql 脚本（生产 cron 用，能直接看到是哪几行错）
- */
+
 const CHECKS: Array<{ id: string; name: string; detailSql: string }> = [
   {
     id: '①',
@@ -173,15 +148,7 @@ SELECT 'purchase', order_no, total_amount FROM purchase_orders WHERE total_amoun
 
 const SQL_PATH = join(process.cwd(), 'scripts', 'money-reconcile.sql');
 
-/**
- * 由 CHECKS 生成 psql 脚本。**一份文件同时满足两种用法**：
- *  - 人看明细：每式一段普通 SELECT，违规行直接列出来
- *  - 机器判定：末尾一个 DO 块逐式 `count(*)`，非 0 就 `RAISE EXCEPTION`（psql 退出码非 0）
- *
- * 为什么把判定也生成进来：否则 cron 包装脚本得自己再内联一遍 SQL 才能数行数——
- * 那就是第二份源头，必然与 CHECKS 漂移，而漂移后对账会一直"绿"（它只报告没差异）。
- * 现在包装脚本退化为一次 `psql -f`，判定逻辑只有一处。
- */
+
 function renderSql(): string {
   const parts = [
     '-- ============================================================================',
@@ -210,7 +177,7 @@ function renderSql(): string {
     parts.push('');
   }
 
-  // 判定块：只依赖 CHECKS，不另写一遍 SQL 语义
+
   parts.push('-- ============================================================================');
   parts.push('-- 自动判定：逐式数差异行，任一非 0 即失败（勿删本块，cron/CI 靠它的退出码）');
   parts.push('-- ============================================================================');
@@ -238,14 +205,14 @@ function renderSql(): string {
   return parts.join('\n');
 }
 
-/** 执行模式：逐式数差异行 */
+
 async function runChecks(): Promise<void> {
   const connectionString = resolveConnectionString();
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const failures: string[] = [];
   try {
     for (const c of CHECKS) {
-      // 包一层 count：只看"有没有差异"，明细由 .sql / --emit 版本提供
+
       const [{ n }] = await prisma.$queryRawUnsafe<Array<{ n: bigint | number }>>(
         `SELECT count(*)::int AS n FROM (${c.detailSql}) diff`,
       );
@@ -267,7 +234,7 @@ async function runChecks(): Promise<void> {
   console.log(`\nreconcile PASS — 全部 ${CHECKS.length} 个恒等式 0 差异`);
 }
 
-/** 校验 .sql 与 CHECKS 同步（防止有人只改一边，导致 CI 与生产判断不一致） */
+
 function checkSqlInSync(): void {
   let actual: string;
   try {

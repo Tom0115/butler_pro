@@ -14,7 +14,7 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { applyStatementBudget } from '../../common/db/statement-budget.js';
 
-// 期初欠款（QC 单号）：系统上线时存量老账建账；只增不改、作废留痕（余额恒等式正项，作废即回滚）；停用客户也放行（老账客户多已停用）。
+
 @Injectable()
 export class FundOpeningService {
   constructor(
@@ -29,7 +29,7 @@ export class FundOpeningService {
     });
     if (!customer) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
 
-    // 单号：计数器原子取号（2026-10-21 加固）。必须在事务外（计数器行锁持有到 commit）
+
     const debtNo = await nextOrderNo(this.prisma, 'opening_debts');
 
     const createdId = await this.prisma.$transaction(async (tx) => {
@@ -60,7 +60,7 @@ export class FundOpeningService {
     return this.openingDetail(Number(createdId));
   }
 
-  // 作废期初（管理员）：留痕不删，余额随之回滚
+
   async openingCancel(dto: OpeningDebtCancelDto, operator: JwtUserPayload, ip: string) {
     const row = await this.prisma.openingDebt.findUnique({
       where: { id: BigInt(dto.id) },
@@ -92,7 +92,7 @@ export class FundOpeningService {
     return { success: true as const };
   }
 
-  // 按客户的期初欠款记录（客户抽屉期初子区；含作废——有迹可循）
+
   async openingList(query: OpeningDebtListQuery) {
     const rows = await this.prisma.openingDebt.findMany({
       where: { customerId: BigInt(query.customerId) },

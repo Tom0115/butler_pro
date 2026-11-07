@@ -23,7 +23,7 @@ import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { CustomerService } from './customer.service.js';
 
-// 客户档案端点（契约见 api-contracts/customer.ts）：查看 = customer.view；建档/编辑/删除 = customer.manage；无供应商端点，对账单端点归资金域（fund 模块）。
+
 @Controller('customer')
 export class CustomerController {
   constructor(private readonly customer: CustomerService) {}
@@ -69,14 +69,14 @@ export class CustomerController {
     return this.customer.detail(dto.id);
   }
 
-  // 客户 360 视图（详情抽屉成交聚合）：纯读侧聚合，customer.view 即可
+
 
   @Post('stats')
   customerStats(@Body(new ZodValidationPipe(CustomerIdSchema)) dto: { id: number }) {
     return this.customer.stats(dto.id);
   }
 
-  // 客户随手建（开单场景）：建档动作，customer.manage（与品牌 ensure 同款）
+
 
   @Post('ensure')
   customerEnsure(

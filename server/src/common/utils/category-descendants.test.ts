@@ -8,17 +8,7 @@ import {
   maxSiblingSortOrder,
 } from './category-descendants.js';
 
-/**
- * 分类树纯函数单测（不起服务、不连库）。这几个函数是商品/库存/盘点/报表四条读路径
- * 共用的唯一实现，出错的表现是"整条链路假死"或"静默空表"——桩式服务单测覆盖不到，
- * 因为它的 rows 永远是合法树，成环根本构造不到服务层。
- *
- * 四条不变量：
- * 1. collectDescendantIds 在环上必须终止（自挂 / A↔B / 长环），且每个 id 只出现一次；
- * 2. rootId 不在 rows 里时仍返回 [rootId]（契约，见函数注释）——下游有裸拼 IN (...) 的点；
- * 3. 深度函数遇环按 visited 截断，不返回"看起来正常"的假深度，更不能无限上溯；
- * 4. 防环判定 categoryInSubtreeOf 把自身也算在子树里（自挂是它的特例）。
- */
+
 
 type Edge = { id: bigint; parentId: bigint | null };
 
@@ -26,16 +16,16 @@ function row(id: number, parentId: number | null): Edge {
   return { id: BigInt(id), parentId: parentId == null ? null : BigInt(parentId) };
 }
 
-/** 1 一级 → 2、3 二级 → 4 三级 */
+
 const TREE: Edge[] = [row(1, null), row(2, 1), row(3, 1), row(4, 2)];
 
-/** 自挂：1 的父级是 1 自己 */
+
 const SELF_LOOP: Edge[] = [row(1, 1), row(2, 1)];
 
-/** A↔B：1 的父级是 2，2 的父级是 1 */
+
 const MUTUAL: Edge[] = [row(1, 2), row(2, 1)];
 
-/** 长环 1 → 2 → 3 → 1，并挂一个环外子节点 5 */
+
 const LONG_CYCLE: Edge[] = [row(1, 3), row(2, 1), row(3, 2), row(5, 2)];
 
 function assertNoDuplicate(ids: readonly bigint[]): void {
@@ -68,7 +58,7 @@ describe('collectDescendantIds', () => {
   });
 
   it('长环 1→2→3→1：终止，环外子节点照样收进来', () => {
-    // 展开顺序：2 → 3、5 → 3 的子节点 1 → 1 的子节点 2（已访问，跳过）
+
     const ids = collectDescendantIds(LONG_CYCLE, 2n);
     assert.deepEqual(ids, [2n, 3n, 5n, 1n]);
     assertNoDuplicate(ids);

@@ -10,13 +10,7 @@ import {
   type UnitLockDb,
 } from './unit-reference.js';
 
-/**
- * 商品写侧单位引用锁读单测（testing.md 分层：纯逻辑不连库）。
- *
- * 单位是「停用会改变引用合法性」的主数据，和品牌一样有「读到启用 → 被停用 → 商品仍挂停用单位」的窗口。
- * FK 拦不住：插入商品时 PG 对外键取的是 FOR KEY SHARE，而停用单位是 UPDATE status（FOR NO KEY UPDATE），两者不冲突。
- * 所以互斥只能由这里的 FOR SHARE 提供——锁级别被改成普通 SELECT 或 FOR KEY SHARE，这组测试必须红。
- */
+
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {
@@ -64,11 +58,7 @@ describe('lockUnitReference', () => {
   });
 });
 
-/**
- * 「所选单位」判定单源（2026-11-03）：事务外预检与事务内锁读共用 assertUnitUsable。
- * 这里锁死两件事：① 三个分支的码与文案只有一份（改文案不会一处新一处旧）；
- * ② retained（沿用商品原单位）时停用放行——否则编辑老商品连"只改备注"都保存不了。
- */
+
 describe('assertUnitUsable', () => {
   it('不存在 → UNIT_NOT_FOUND，文案是可定位到字段的同一句', () => {
     assert.throws(

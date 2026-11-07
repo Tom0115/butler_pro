@@ -4,18 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { requestIdMiddleware } from './request-id.middleware.js';
 import { requestAls, getRequestId } from '../logger/request-context.js';
 
-/**
- * requestId 中间件单测（2026-10-27 审计补口）。
- *
- * 为什么必须测：requestId 是「用户报障 → 那一行日志」的唯一线索，靠 ALS 隐式贯穿，
- * 断了不会报错，只会让整批日志静默失去串联能力（回想 500 响应里的
- * 「编号 1a2b3c4d」——那个短码就是在这里生成的，丢了等于用户报的号查不到）。
- * 锁死四件事：
- * 1. 响应头 X-Request-Id 一定写入且是 16 位十六进制
- * 2. ALS 上下文在 next() 执行期间可用（后续 handler 才能自动带 rid）
- * 3. 每个请求一个新 id（不能复用模块级常量）
- * 4. 绝不采信客户端传入的 X-Request-Id（否则可伪造/注入，取证链失效）
- */
+
 function makeReq(headers: Record<string, string> = {}) {
   return { headers } as unknown as Request;
 }
@@ -58,13 +47,13 @@ describe('requestIdMiddleware', () => {
   it('请求结束后 ALS 上下文不残留（避免串到下一个请求）', () => {
     const { res } = makeRes();
     requestIdMiddleware(makeReq(), res, (() => undefined) as NextFunction);
-    // next() 已同步返回，run 的回调结束 → 外部上下文应为空
+
     assert.equal(getRequestId(), null);
   });
 
   it('始终用服务端生成的 id，不采信客户端传入的 X-Request-Id（防日志注入/伪造）', () => {
-    // 客户端可控的 header 若被直接写进日志，可以注入换行/伪造其它请求的 rid，
-    // 让"按 rid 串联"这条取证链失效。这里锁死"永远新生成"。
+
+
     const { res, headers } = makeRes();
     requestIdMiddleware(
       makeReq({ 'x-request-id': 'attacker-supplied\n{"level":"error"}' }),
@@ -76,5 +65,5 @@ describe('requestIdMiddleware', () => {
   });
 });
 
-// 让 requestAls 的导入被使用（tsc noUnusedLocals 场景下也安全）
+
 void requestAls;

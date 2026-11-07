@@ -8,15 +8,7 @@ import {
   type IdempotencyCompleteStore,
 } from './idempotency.complete.js';
 
-/**
- * 事务内回填的单测（2026-11-04）。
- *
- * 不变量：
- * 1. 只有带着幂等上下文（拦截器 defer 里 runWithIdempotency 建立）时才写；无上下文是 no-op，不是错误；
- * 2. 写是**条件写**：只覆盖自己那份 pending 占位（status + requestHash），不碰别人的响应；
- * 3. 同一请求只写一次（completed 置位后调用直接返回）；
- * 4. count=0 = 占位已被租约回收 → 抛错让事务回滚，宁可整笔重来也不能双写。
- */
+
 
 const SLOT = { scope: 'POST /api/product/brand/create u1', key: 'k-1', requestHash: 'hash-a' };
 

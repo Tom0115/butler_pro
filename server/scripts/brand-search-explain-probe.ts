@@ -1,23 +1,4 @@
-/**
- * 品牌两段式检索 EXPLAIN 探针（2026-10-28）：把关「方案 A 的两段式查询确实能命中索引」。
- *
- * 背景：品牌名从 products.search_text 拆到 search_token 后，商品搜索改成
- * 「先在 brands 解析品牌词 → brand_id 集合，再 products 单表 (search_text LIKE ? OR brand_id IN (...))」。
- * 这条路必须走 BitmapOr 组合两枚索引（products_search_text_trgm_idx + products_brand_id_idx），
- * 不能退化成 Seq Scan。
- *
- * 判据（任一不满足即非 0 退出）：
- *  1) products 表存在两枚索引；brands 表存在 search_token 列，且 brands 上有两枚 trgm GIN
- *     （search_token 与 name——品牌列表/下拉的 `search_token OR name` 两段都必须有索引）。
- *  2) 在 enable_seqscan=off 的只读事务里 EXPLAIN 两段式查询，计划必须同时出现两枚索引名
- *     （关 seqscan 是为了在小库上也能验证「索引可用」——量级小时规划器本会直接 Seq Scan）。
- *  3) 同样方式 EXPLAIN 品牌列表关键字查询，计划必须出现 BitmapOr + 两枚 brands trgm 索引；
- *     只要 OR 里有一条分支没索引，整条查询就会退化成 Seq Scan / pkey + Filter（2026-11-05 实测）。
- *
- * 只读：全程 BEGIN ... ROLLBACK，不落任何业务数据。
- *
- * 用法：pnpm --filter @butler/server probe:brand-search
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
@@ -45,7 +26,7 @@ async function main(): Promise<void> {
   const pool = new Pool({ connectionString: resolveConnectionString() });
   const client = await pool.connect();
   try {
-    // 1) 结构前置
+
     const idx = await client.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'products'`,
     );
@@ -57,7 +38,7 @@ async function main(): Promise<void> {
     );
     if (col.rowCount === 0) fail('search_token 列不存在（方案 A 迁移未应用？）');
 
-    // brands 自己的两枚 trgm：列表/下拉的 OR 两段都得有索引，缺一条整条查询就退化
+
     const bIdx = await client.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'brands'`,
     );
@@ -65,7 +46,7 @@ async function main(): Promise<void> {
     if (!bNames.has(BRAND_TOKEN_TRGM)) fail(`缺索引 ${BRAND_TOKEN_TRGM}（品牌关键字会全表扫）`);
     if (!bNames.has(BRAND_NAME_TRGM)) fail(`缺索引 ${BRAND_NAME_TRGM}（OR 的 name 分支无索引时整条查询退化）`);
 
-    // 2) 只读事务里关 seqscan，验证两段式查询的 OR 会走 BitmapOr（两枚索引同时可用）
+
     await client.query('BEGIN');
     await client.query('SET LOCAL enable_seqscan = off');
     const plan = await client.query<{ 'QUERY PLAN': string }>(
@@ -79,7 +60,7 @@ async function main(): Promise<void> {
     if (!text.includes(TEXT_IDX)) fail(`两段式查询未用到 ${TEXT_IDX}：\n${text}`);
     if (!text.includes(BRAND_IDX)) fail(`两段式查询未用到 ${BRAND_IDX}：\n${text}`);
 
-    // 3) 品牌列表关键字：searchToken OR name 必须走 BitmapOr + 两枚 trgm（关掉 indexscan 逼规划器用 bitmap）
+
     await client.query('BEGIN');
     await client.query('SET LOCAL enable_seqscan = off');
     await client.query('SET LOCAL enable_indexscan = off');

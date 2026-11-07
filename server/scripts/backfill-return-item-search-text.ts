@@ -1,7 +1,7 @@
-// 一次性存量回填：退货明细行 search_text（2026-10-10 行级聚合搜索上线配套）。
-// 迁移只加列与索引（拼音形态需 JS 计算），历史行由此脚本幂等重算——可重复执行，
-// 已是新值的行 update 同值无害。新行由 sale-return.service 写入，不经此脚本。
-// 运行：cd server && pnpm exec tsx scripts/backfill-return-item-search-text.ts
+
+
+
+
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
@@ -18,8 +18,8 @@ async function main(): Promise<void> {
   let cursor: bigint = 0n;
   let total = 0;
   for (;;) {
-    // 标准行连档案取当前值兜底（历史空快照回退档案——与详情/打印展示同口径）；自定义行
-    //（productId 空）只有手打名/规格/单位快照
+
+
     const items = await prisma.saleReturnItem.findMany({
       where: { id: { gt: cursor } },
       orderBy: { id: 'asc' },

@@ -1,21 +1,10 @@
-/**
- * 商品 search_text 规范化回填（方案 A，2026-10-28）：把存量商品的 search_text 按新口径
- * buildSearchText（名称/编码/规格/别名 + 拼音；**不含品牌**）重算一遍。
- *
- * 背景：方案 A 起品牌检索信息拆到 search_token，写侧不再把品牌名拼进 products.search_text，
- * 改名也不再重算引用商品。但历史行的 search_text 里仍冻结着旧品牌名——若不清理，品牌改名后
- * 「旧名」仍会经 `search_text LIKE '%旧名%'` 命中这些行（品牌名查询的假命中）。
- * 本脚本一次性把它们重算为「不含品牌」的规范形态，使存量与新写入口径一致。
- *
- * 幂等：只更新与期望值不同的行。不改 updated_at（纯派生列维护，非业务编辑）。
- * 用法：pnpm --filter @butler/server db:backfill:product-search
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
 import { buildSearchText } from '../src/common/utils/search-text.js';
 
-// 与 product-data.ts 的 splitAliasColumn 严格一致（只拆半角逗号、不 trim）——往返解析
+
 function splitAliasColumn(raw: string | null): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
 }

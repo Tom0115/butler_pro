@@ -2,10 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyOrderDiscount } from './sale-discount.rules.js';
 
-/**
- * 整单优惠结算规则单测（testing.md 分层：纯函数不连库）。
- * 锁的契约：净额口径（totalAmount = 折前 − 优惠）、负输入归 0、超额钳制到折前、canonical 出口。
- */
+
 describe('applyOrderDiscount', () => {
   it('零优惠：净额 = 折前，恒等且 canonical 两位', () => {
     const r = applyOrderDiscount('1023.66', '0');

@@ -1,24 +1,24 @@
-// 幂等「超时 → 租约 → 同键重试」整链探针（2026-11-03）：在真 HTTP 上把生产里最难复现的那条路径走一遍。
-//
-// 为什么要有它：`probe:idempotency` 是直接造表状态验 SQL 的，它证明不了三件事——
-//   1. 45s 超时的请求确实会留下 pending 占位（超时只停止等待，不取消已执行的业务）；
-//   2. 租约内的同键重试确实被挡成「处理中」，而不是又跑一遍业务；
-//   3. 租约到期后，同键「内容变了」重试确实被拒（不会多建一条），同键「内容没变」才允许重跑。
-//
-// 做法：起一个真 Nest 应用（dist 产物，含 AppModule 的全部守卫/拦截器/过滤器），额外挂一个
-// 只存在于本探针的慢端点 `/api/__probe/slow-create`：它先 sleep 50s（跨过 45s 超时上界），
-// 再调**真实的 ProductService.create** 建档——于是「响应没回来但单已经建了」被真实复现。
-//
-// 时序（t0 = 首次请求发出）：
-//   t=0    POST 键 K + 内容 P  → 45s 超时（HTTP 200 + SYSTEM.REQUEST_TIMEOUT），行停 pending
-//   t≈51s  业务已提交：库里恰有 1 条 P，幂等行仍 pending（响应从未回填）
-//   t≈52s  同键 K + 同内容 P  → 挡成 in-flight，商品数不变
-//   t≈185s 同键 K + 改内容 P' → 拒成 content-changed，库里没有 P'
-//   t≈186s 同键 K + 原内容 P  → 回收重跑 → 撞 dup_key（是 P 自己），仍然只有 1 条
-//
-// 用法：pnpm --filter @butler/server probe:idempotency-timeout（需要 dev 数据库；约 3 分钟）
-// 注意：本探针必须 import dist/（Nest 的构造注入靠 emitDecoratorMetadata，tsx 不产出），
-// 所以脚本里带 nest build。跑完会删掉自己造的商品与幂等行。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { Body, Controller, Module, Post } from '@nestjs/common';
@@ -33,19 +33,19 @@ import type { JwtUserPayload } from '../dist/modules/auth/auth.decorators.js';
 import { Idempotent } from '../dist/common/idempotency/idempotency.decorator.js';
 import { runWithoutIdempotency } from '../dist/common/idempotency/idempotency.complete.js';
 
-// 慢业务的睡眠时长：必须大于 TimeoutInterceptor 的 45s（否则请求正常返回，测不到超时路径）
+
 const SLOW_MS = 50_000;
-// 租约（PENDING_LEASE_SECONDS = REQUEST_TIMEOUT_MS*4/1000 = 180s）之后再动手回收
+
 const LEASE_TAIL_MS = 5_000;
 const HEADER = 'x-idempotency-key';
 const NAME = '__probe:timeout:慢建档';
 const NAME_CHANGED = '__probe:timeout:慢建档（改过内容）';
 
-// 探针专用：让 /api/__probe/slow-create 拿到应用与操作者（不靠构造注入——tsx 不产出 design:paramtypes）
+
 let appRef: NestExpressApplication | null = null;
 let operatorRef: JwtUserPayload | null = null;
 let unitIdRef = 0;
-// 只有第一次调用才慢：后续重试要快，否则断言 3/4 又得各等 50s
+
 let firstCall = true;
 
 interface SlowBody {
@@ -54,9 +54,9 @@ interface SlowBody {
   salePrice: string;
 }
 
-// 慢端点：sleep 跨过超时上界后再建档 = 生产里「请求超时、业务其实成功了」的最真实形态。
-// 装饰器在这里是「手动调用」而不是语法（2026-11-03）：tsx/esbuild 不开 experimentalDecorators，
-// 源码里写 @Controller/@Post 连编译都过不去；而 Nest 只是读元数据，函数式调用等价。
+
+
+
 class SlowController {
   async slow(body: SlowBody): Promise<unknown> {
     if (firstCall) {
@@ -70,13 +70,13 @@ class SlowController {
       salePrice: body.salePrice,
     });
     const product = appRef.get(ProductService);
-    // 关键：本探针要验的是「回填只能等拦截器」的遗留路径（业务已提交、响应没回来 → 行停在 pending）。
-    // 商品域 2026-11-06 起在业务事务内回填 completed，直接调 create 会让这条路径消失（50s 后回填成功，
-    // 同键重试变成回放而不是「处理中」）。所以这里显式在无幂等上下文里执行业务，等价于「未接事务内回填」的端点。
+
+
+
     return runWithoutIdempotency(() => product.create(parsed, operatorRef, '127.0.0.1'));
   }
 }
-// 等价于 @Controller('__probe') + @Post('slow-create') + @Body() + @Idempotent()
+
 const slowDesc = Object.getOwnPropertyDescriptor(SlowController.prototype, 'slow');
 Controller('__probe')(SlowController);
 if (slowDesc) Post('slow-create')(SlowController.prototype, 'slow', slowDesc);
@@ -163,7 +163,7 @@ async function main() {
     );
     check(r1.ms >= 44_000 && r1.ms < 49_000, `在 45s 上界被掐断（实测 ${r1.ms}ms）`);
 
-    // 等业务自己跑完（sleep 50s + 建档）：这正是「响应丢了但单建了」的那个窗口
+
     let row = null;
     for (let i = 0; i < 40; i++) {
       row = await prisma.idempotencyKey.findFirst({
@@ -234,7 +234,7 @@ async function main() {
       '\nprobe:idempotency-timeout PASS — 45s 超时留 pending / 租约内挡重复 / 租约后改内容被拒 / 原内容回收撞 dup_key 一条不多 全部成立',
     );
   } finally {
-    // 只清自己造的数据（用户约束：破坏性操作只碰本次会话新建的临时数据）
+
     await prisma.product.deleteMany({ where: { name: { startsWith: '__probe:timeout:' } } });
     await prisma.idempotencyKey.deleteMany({ where: { key: KEY } });
     await app.close();

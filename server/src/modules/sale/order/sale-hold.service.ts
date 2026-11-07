@@ -12,11 +12,11 @@ import { formatDateTime } from '../../../common/utils/date.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 
-// 挂单：未提交开单现场的共享暂存——购物车不是单据（无单号、不占库存、不记应收），独立于 sales_orders 两态模型；共享池 sale.pos 全员可见（老板挂、员工取）；上限 20 张应用层拒挂防僵尸堆积，删除留操作日志；取回提交的并发闸门在开单事务内（先删挂单命中 0 = 已被处理，见 SaleService.create）；payload 为快照 JSON，商品后续改名/改价不影响挂单，提交时按提交时刻库存与规则重验。
+
 
 const HOLD_LIMIT = 20;
 
-// 应收快照（列表展示口径，与销售同规则）：Σ行(round2(qty×unitPrice) + 行税额) − 优惠
+
 function amountTextOf(dto: SaleHoldSaveDto): string {
   let sum = dec('0');
   for (const i of dto.items) {
@@ -46,7 +46,7 @@ export class SaleHoldService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  // 挂单/重挂：id 缺省新建（受上限约束），传 id 更新原槽（取回后重挂）
+
   async save(dto: SaleHoldSaveDto, operator: JwtUserPayload) {
     if (dto.id == null) {
       const count = await this.prisma.saleHold.count();
@@ -84,7 +84,7 @@ export class SaleHoldService {
     return { id: Number(row.id) };
   }
 
-  // 客户名反查（快照 customerId → 名称；null = 散客）：共享池卡片展示用
+
   private async customerNamesOf(customerIds: Array<number | null>): Promise<Map<number, string>> {
     const ids = [...new Set(customerIds.filter((v): v is number => v != null))];
     if (ids.length === 0) return new Map();
@@ -95,7 +95,7 @@ export class SaleHoldService {
     return new Map(rows.map((r) => [Number(r.id), r.name]));
   }
 
-  // 共享池列表（倒序）：全量快照行（抽屉卡片展示逐行明细，免二次请求）
+
   async list() {
     const rows = await this.prisma.saleHold.findMany({
       orderBy: { updatedAt: 'desc' },
@@ -122,7 +122,7 @@ export class SaleHoldService {
     };
   }
 
-  // 取单 = 原子消费：删除并返回快照（取单即消费，badge 立减）；并发取单先到先得（deleteMany 命中 0 = 已被取走，报 HOLD_GONE）
+
   async take(id: number) {
     const r = await this.prisma.saleHold.findUnique({
       where: { id: BigInt(id) },

@@ -10,11 +10,12 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { ProductDetailRow } from './product-dto.js';
 import type { ProductInsertService } from './product-insert.service.js';
 import { ProductService } from './product.service.js';
+import { toProductData } from './product-data.js';
 
-// 编辑/行内改价用例（2026-11-04 补齐）：此前 update 全链路零单测，三个真实缺陷都是靠读码发现的——
-// ① 进货价省略（undefined=不改）被折成 null，落一条「12.00 → 空」的假历史；② 换单位的库存检查在事务外（check-then-act）；
-// ③ 行内改价用字符串比较 + 事务外 from。这里逐条锁死，改回去必红。
-// 直接 new 不挂 Nest：桩只实现对被调用的方法，漏调用即 TypeError，不静默放过。
+
+
+
+
 
 const operator: JwtUserPayload = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
 
@@ -47,7 +48,7 @@ const detail = (over: Partial<ProductDetailRow> = {}): ProductDetailRow => ({
   ...over,
 });
 
-// 事务外那次 before 读（select 的形状与服务层一致；purchasePrice 有值，才能暴露「省略被当成清空」）
+
 const beforeRow = () => ({
   code: 'T2001',
   name: '得力 A4 复印纸',
@@ -111,7 +112,7 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
 
   const tx = {
     $executeRaw: async () => 0,
-    // 事务内锁读单位（lockProductUnit → lockUnitReference）
+
     $queryRaw: async () => [{ name: '个', status: UNIT_STATUS.ENABLED }],
     inventoryRecord: {
       count: async () => {
@@ -127,7 +128,7 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
       },
       findUnique: async (args: { include?: unknown; select?: Record<string, unknown> }) => {
         if (args.include) return detail();
-        // CAS 落空后的存在性/版本回查：select 只有一列
+
         if (args.select && Object.keys(args.select).length === 1) {
           if ('id' in args.select) return opts.stillExists === false ? null : { id: 42n };
           if ('version' in args.select) return opts.stillExists === false ? null : { version: 3 };
@@ -153,7 +154,7 @@ const buildUpdate = (opts: UpdateOpts = {}) => {
 
   const inventory = {
     lockStockRow: async (txArg: unknown, productId: bigint) => {
-      // 拿锁必须在业务事务内：事务外调等于没锁
+
       assert.equal(txArg, tx);
       spy.lockCalls.push(productId);
       return { id: 1n, qty: opts.qty ?? '0' };
@@ -187,7 +188,7 @@ const buildPrice = (opts: PriceOpts = {}) => {
 
   const tx = {
     $executeRaw: async () => 0,
-    // 事务内锁读商品行：from 必须取这把锁读到的值（不再用事务外的陈旧快照）
+
     $queryRaw: async () => locked,
     product: {
       update: async (args: { data: Record<string, unknown> }) => {
@@ -195,7 +196,7 @@ const buildPrice = (opts: PriceOpts = {}) => {
         spy.wrote = args.data;
         return { id: 42n };
       },
-      // 事务内读全返回的是「写完之后」的行，所以把刚写的售价带回去（否则 after 与 before 同值，测不出日志口径）
+
       findUnique: async (args: { include?: unknown }) =>
         args.include
           ? detail({ salePrice: new Prisma.Decimal(String(spy.wrote?.salePrice ?? '19.90')) })
@@ -242,7 +243,7 @@ describe('ProductService.update · 价格历史', () => {
     assert.deepEqual(spy.priceRows, [
       { productId: 42n, target: 'sale', fromPrice: '19.90', toPrice: '21.00', username: '测试员' },
     ]);
-    // 写库也不带进货价（undefined 不落键），与历史口径一致
+
     assert.equal(spy.wrote?.purchasePrice, undefined);
   });
 
@@ -260,6 +261,54 @@ describe('ProductService.update · 价格历史', () => {
     const { svc, spy } = buildUpdate();
     await svc.update(updateDto({ name: '得力 A4 复印纸 80g' }), operator, '10.0.0.1');
     assert.deepEqual(spy.priceRows, []);
+  });
+});
+
+describe('ProductService.update · 真差量 & 假价格历史回归（2026-11-07）', () => {
+
+
+
+  it('只改名、未提交 salePrice 且售价带尾零（19.90）：不落任何价格历史，也不写 salePrice', async () => {
+    const { svc, spy } = buildUpdate();
+    await svc.update(
+
+      updateDto({ name: '得力 A4 复印纸 80g', salePrice: undefined, code: undefined, unitId: undefined }),
+      operator,
+      '10.0.0.1',
+    );
+
+    assert.deepEqual(spy.priceRows, []);
+    assert.equal(spy.wrote?.salePrice, undefined);
+    assert.equal(spy.wrote?.name, '得力 A4 复印纸 80g');
+    assert.equal(spy.casCalls, 1);
+  });
+
+
+
+  it('未提交 salePrice 且别的字段也没变（真 no-op）：不写库、不涨版本、不记审计', async () => {
+    const base = toProductData({
+      code: 'T2001',
+      name: '得力 A4 复印纸',
+      aliases: [],
+      spec: null,
+      categoryId: null,
+      brandId: null,
+      unitId: 1,
+      salePrice: '19.90',
+      minStock: null,
+      maxStock: null,
+      status: PRODUCT_STATUS.ENABLED,
+      remark: null,
+    });
+    const { svc, spy } = buildUpdate({
+      before: { ...beforeRow(), searchText: base.searchText, dupKey: base.dupKey },
+    });
+
+    await svc.update(updateDto(), operator, '10.0.0.1');
+
+    assert.equal(spy.casCalls, 0);
+    assert.deepEqual(spy.priceRows, []);
+    assert.deepEqual(spy.logs, []);
   });
 });
 
@@ -324,7 +373,7 @@ describe('ProductService.update · 编辑的保留段语义', () => {
     const { svc, spy } = buildUpdate({ before: { ...beforeRow(), code: 'P1001' } });
     await svc.update(updateDto({ code: 'P1001', name: '改名但不动码' }), operator, '10.0.0.1');
 
-    // 真差量（2026-11-06）：码没变就不进 data——CAS 照常命中，但不会白写一列
+
     assert.equal(spy.wrote?.code, undefined);
     assert.equal(spy.wrote?.name, '改名但不动码');
     assert.equal(spy.casCalls, 1);
@@ -338,7 +387,7 @@ describe('ProductService.update · 编辑的保留段语义', () => {
         bizCodeOf(e) === ERR.VALIDATION.FAILED &&
         (e as { bizMessage?: string }).bizMessage === AUTO_CODE_RESERVED_MESSAGE,
     );
-    // 判据在服务层：契约故意放行 P+数字（回传原码要能过），所以这条规则只有这里能拦
+
     assert.equal(spy.casCalls, 0);
     assert.deepEqual(spy.priceRows, []);
   });
@@ -395,8 +444,8 @@ describe('ProductService.updatePrice · 行内改价', () => {
     );
   });
 
-  // 期望值 CAS（2026-11-04）：撤销是「再改一次」，若中间别人改过价，没有这条就会静默盖掉别人的新价，
-  // 而历史链里只留下一次"撤销"。比对必须在锁内（锁外比对 = check-then-act）
+
+
   it('expectedSalePrice 与锁内值不符：拒（PRICE_CHANGED）并带出当前价，一行都不写', async () => {
     const { svc, spy } = buildPrice();
     await assert.rejects(
@@ -427,7 +476,7 @@ describe('ProductService.updatePrice · 行内改价', () => {
       () => svc.updatePrice(priceDto({ purchasePrice: '20', expectedPurchasePrice: '9.00' }), operator, '10.0.0.1'),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.PRICE_CHANGED,
     );
-    // 锁内是 12.00，期望"未设置"同样算不符
+
     await assert.rejects(
       () => svc.updatePrice(priceDto({ purchasePrice: '20', expectedPurchasePrice: null }), operator, '10.0.0.1'),
       (e: unknown) => bizCodeOf(e) === ERR.PRODUCT.PRICE_CHANGED,

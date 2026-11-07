@@ -1,52 +1,52 @@
-// 错误聚合：按指纹（类型+首个业务栈帧+路由，去行号防裂条）落库归并，只更新次数与最后时间；fire-and-forget + 30s 同指纹去重，绝不影响业务
+
 import { createHash } from 'node:crypto';
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import { logger } from '../logger/index.js';
 
-// 同指纹写入的最小间隔（毫秒）：防"每秒几百次同一错误"把库写爆
+
 const DEDUPE_WINDOW_MS = 30_000;
 
 export interface CapturedError {
-  // 错误类型名（如 PrismaClientKnownRequestError / MoneyError / TypeError）
+
   name: string;
   message: string;
   stack?: string;
-  // 出错时的路由（无则 'unknown'）
+
   route: string;
   method?: string;
   status?: number;
   requestId?: string;
-  // 额外上下文（如 userId / bizId），会 JSON 存进 sample
+
   extra?: Record<string, unknown>;
 }
 
-// 错误指纹 = name|首个非 node_modules 栈帧（函数名+文件）|route；不用完整栈——行号漂移会让同一 bug 裂成多条
+
 export function fingerprintOf(e: CapturedError): string {
   const frames = (e.stack ?? '')
     .split('\n')
-    .slice(1) // 首行是 "Name: message"
+    .slice(1)
     .map((l) => l.trim())
     .filter((l) => l.startsWith('at '))
     .filter((l) => !l.includes('node_modules') && !l.includes('node:internal'));
   const firstFrame = frames[0] ?? 'no-frame';
-  // 帧形如 "at fnName (file:line:col)" 或 "at file:line:col"；只取函数名与文件名
+
   const fnMatch = firstFrame.match(/at\s+(?:([\w$.]+)\s+)?\(?([^():]+)/);
   const fn = fnMatch?.[1] ?? 'anonymous';
   const file = (fnMatch?.[2] ?? 'unknown').split(/[\\/]/).pop() ?? 'unknown';
   const raw = `${e.name}|${fn}@${file}|${e.route}`;
-  // 取前 16 位十六进制：碰撞概率对本系统规模可忽略，且比完整 hash 省空间/好念
+
   return createHash('sha256').update(raw).digest('hex').slice(0, 16);
 }
 
-// 进程内去重表：fingerprint -> 上次写库时间戳
+
 const lastWriteAt = new Map<string, number>();
 
-// 指纹容量硬上限：这张表原先无淘汰，而指纹里含 route——未匹配路由是 not_found、动态拼接路径还可能随输入变化，扫描器打各种 URL 触发 404 都会被聚成不同指纹，极端情况下缓慢无界增长；「指纹数量本应有界」不是防线，超限时按插入顺序淘汰最旧的一半（Map 保持插入序，够用且无需引 LRU 依赖）
+
 const MAX_FINGERPRINTS = 500;
 
-// error_aggregates 过期清理：表按指纹归并本身不会无限增长，但历史指纹会——改过的代码路径不再复现、行却永远留着；保留 90 天足够覆盖季度复盘，又不会让表变成考古现场
+
 const AGGREGATE_RETENTION_DAYS = 90;
-// 清理节流：每小时最多跑一次（capture 是 500 路径，不能每次都发 DELETE）
+
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 let lastPruneAt = 0;
 
@@ -54,7 +54,7 @@ function rememberFingerprint(fingerprint: string, now: number): void {
   lastWriteAt.set(fingerprint, now);
   if (lastWriteAt.size <= MAX_FINGERPRINTS) return;
   const overflow = lastWriteAt.size - MAX_FINGERPRINTS;
-  // Map 迭代顺序 = 插入顺序：删最旧的一批（不追求严格 LRU，此表只用于节流）
+
   let removed = 0;
   for (const k of lastWriteAt.keys()) {
     lastWriteAt.delete(k);
@@ -65,7 +65,7 @@ function rememberFingerprint(fingerprint: string, now: number): void {
 export class ErrorAggregator {
   constructor(private readonly prisma: PrismaService | null) {}
 
-  // 记录一次错误（幂等聚合）：永不抛——任何失败只 logger.warn，因为调用点是「处理 500 的路径」，在那里再抛异常会造成二次伤害
+
   async capture(e: CapturedError): Promise<void> {
     if (!this.prisma) return;
     const fingerprint = fingerprintOf(e);
@@ -74,7 +74,7 @@ export class ErrorAggregator {
     if (last != null && now - last < DEDUPE_WINDOW_MS) return;
     rememberFingerprint(fingerprint, now);
 
-    // 过期行清理（每小时最多一次，见常量注释）；fire-and-forget，失败只 warn
+
     if (now - lastPruneAt >= PRUNE_INTERVAL_MS) {
       lastPruneAt = now;
       void this.prisma
@@ -88,7 +88,7 @@ export class ErrorAggregator {
 
     const sample = JSON.stringify({
       message: e.message,
-      stack: e.stack?.split('\n').slice(0, 12).join('\n'), // 只留前 12 行，够定位
+      stack: e.stack?.split('\n').slice(0, 12).join('\n'),
       method: e.method ?? null,
       route: e.route,
       status: e.status ?? null,
@@ -115,7 +115,7 @@ export class ErrorAggregator {
     }
   }
 
-  // 供运营面板读取：按最后发生时间降序的最新错误
+
   async top(limit = 20): Promise<
     Array<{
       fingerprint: string;

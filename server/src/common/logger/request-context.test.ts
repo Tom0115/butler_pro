@@ -3,17 +3,7 @@ import assert from 'node:assert/strict';
 import { requestAls, getRequestId } from './request-context.js';
 import { logger } from './index.js';
 
-/**
- * 请求上下文（AsyncLocalStorage）单测（2026-10-27 审计补口）。
- *
- * 为什么必须测：requestId 是「用户报障 → 定位到那一行日志」的唯一线索。
- * 它靠 ALS 隐式贯穿，**看不到任何显式传参**，所以"断了"不会报错，只会让
- * 日志里的 rid 静默消失——事后复盘时才发现整批日志无法按请求串联。
- * 这里锁死三件事：
- * 1. ALS 内的同步/异步上下文都能取到 requestId
- * 2. ALS 之外返回 null（不能抛）
- * 3. ALS 并发隔离（两个并发请求不串 rid）
- */
+
 describe('requestAls / getRequestId', () => {
   it('在 run 的同步上下文内可取到 requestId', () => {
     requestAls.run({ requestId: 'rid-1' }, () => {
@@ -48,7 +38,7 @@ describe('requestAls / getRequestId', () => {
   });
 
   it('日志自动带上当前上下文的 rid（贯穿的实现证据）', () => {
-    // 用 console 拦截验证 emit 真的从 ALS 取 rid——这是"日志可串联"的接线本身
+
     const original = console.log;
     const lines: string[] = [];
     console.log = (line?: unknown) => {

@@ -3,14 +3,7 @@ import assert from 'node:assert/strict';
 import type { Prisma } from '../../../generated/prisma-client/client.js';
 import { brandRefQuery, lockBrandReference, type BrandLockDb } from './brand-reference.js';
 
-/**
- * 商品写侧品牌引用锁读单测（testing.md 分层：纯逻辑不连库）。
- *
- * 这是品牌引用一致性的载体：品牌更新（改名/停用）走 UPDATE 行锁，商品写侧必须
- * FOR SHARE 互斥——否则「读旧状态 → 停用提交 → 商品仍挂停用品牌」会漏拦。
- * 方案 A 后品牌名不再进商品 search_text，锁只剩「存在性 + 停用语义」；锁级别一旦
- * 被改成空查询或普通 SELECT，这组测试必须红——它是那条不变量的守门人。
- */
+
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {

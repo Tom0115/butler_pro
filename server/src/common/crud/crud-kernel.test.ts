@@ -7,11 +7,11 @@ import { withWriteTx } from './write-tx.js';
 import { finishWrite } from './complete.js';
 import { requireCasRow, throwVersionConflict } from './cas.js';
 
-// 内核三件的契约测试：它们自己没有业务，但被四个域共用——一旦悄悄退化（不传 options、不回填、
-// 冲突不带 details），15 个写方法会同时失去保护，而各域单测都是打桩的，未必发现。
+
+
 
 function uniqueError(target = 'name') {
-  // guardDb 的 isUniqueViolation 用 instanceof 判定（Prisma 7），普通 mock 对象不会被认出来
+
   return new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
     code: 'P2002',
     clientVersion: 'test',
@@ -33,7 +33,7 @@ describe('withWriteTx', () => {
       return 42;
     });
     assert.equal(out, 42);
-    // 无请求上下文时就是 Prisma 默认值（探针/脚本路径行为不变）
+
     assert.deepEqual(calls[0], { maxWait: 2_000, timeout: 5_000 });
   });
 

@@ -1,20 +1,4 @@
-/**
- * 分类写路径并发探针（2026-11-06，与品牌/单位 probe 同构，crud.md §12 红线 1 的可执行证据）。
- *
- * 分类与档案域不同：结构写全部串行化在同一把咨询锁内，所以这里的"并发"检验的是
- * 「锁 + 版本令牌 + 唯一索引」三层配合，而不是单纯的行级 CAS：
- *   1. 50 并发、同 version、各改不同新名：恰好 1 个成功，其余 CATEGORY_VERSION_CONFLICT（details 带 currentVersion）
- *   2. 库里 version 只前进一步，终值 = 胜出者，operation_logs 恰好 1 条
- *   3. 空保存（两个字段都没变）不写库、不涨 version、不写审计
- *   4. 差量：只带 parentId 的移动不会碰 name
- *   5. 反向移动防环：把父级移到自己的子级下 → CATEGORY_CYCLE，且树结构原封不动
- *   6. 同级同名并发建：唯一索引挡住，只建一行、只留一条痕
- *   7. 并发「删父 + 建子」：不会留下挂在已删父级下的孤儿行，且失败方是业务码不是 500
- *   8. 删除撞陈旧 version：details 带 currentVersion/expectedVersion
- *
- * 安全性：分类名用 `zq<时间戳>` 前缀，结束按 id 删净（含本轮写下的 operation_logs），只碰自己造的行。
- * 用法：pnpm --filter @butler/server probe:crud-category（需 dev PG 在线；连接串取 DATABASE_URL，缺省回退 server/.env）
- */
+
 import { ERR, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
@@ -44,7 +28,7 @@ async function main() {
     const rootId = await mk(`${base}_u`);
     const parentB = await mk(`${base}_p2`);
 
-    // ---- 1) 50 并发同行同 version 改名：只有 1 个命中 ----
+
     const targets = Array.from({ length: CONCURRENCY }, (_, i) => `${base}_n${i}`);
     const settled = await Promise.allSettled(
       targets.map((name) =>
@@ -66,7 +50,7 @@ async function main() {
     const details = conflict?.bizDetails as { currentVersion?: number } | undefined;
     check('冲突 details 带 currentVersion（前端可自动换令牌）', details?.currentVersion === 1, JSON.stringify(details));
 
-    // ---- 2) 数据面：version 只前进一步、终值 = 胜出者、审计 1 条 ----
+
     const after = await prisma.category.findUniqueOrThrow({
       where: { id: rootId },
       select: { name: true, version: true },
@@ -79,7 +63,7 @@ async function main() {
     });
     check('operation_logs 恰好 1 条 CATEGORY_UPDATE（审计与写同一事务）', auditCount === 1, `实际 ${auditCount} 条`);
 
-    // ---- 3) 空保存：两个字段都没变 → 不写、不涨版本、不记审计 ----
+
     const noop = await service.update(
       { id: Number(rootId), name: after.name, version: after.version } as never,
       operator,
@@ -96,7 +80,7 @@ async function main() {
     check('空保存：不新增审计', auditNoop === 1, `实际 ${auditNoop} 条`);
     check('空保存：返回当前行', noop.version === 1, `返回 version=${noop.version}`);
 
-    // ---- 4) 差量：只带 parentId 的移动不碰 name ----
+
     const beforeMove = await prisma.category.findUniqueOrThrow({
       where: { id: rootId },
       select: { name: true, parentId: true, version: true },
@@ -113,7 +97,7 @@ async function main() {
     check('差量：没带 name 的移动没有改动名字', afterMove.name === beforeMove.name, `${afterMove.name} vs ${beforeMove.name}`);
     check('差量：父级已变更', afterMove.parentId === parentB, `parentId=${afterMove.parentId}`);
 
-    // ---- 5) 反向移动防环：把父级移到自己的子级下 → CATEGORY_CYCLE，结构不变 ----
+
     const cycleParent = await mk(`${base}_cp`);
     const cycleChild = await mk(`${base}_cc`, cycleParent);
     const cpBefore = await prisma.category.findUniqueOrThrow({
@@ -141,7 +125,7 @@ async function main() {
       `parentId=${cpAfter.parentId} version=${cpAfter.version}`,
     );
 
-    // ---- 6) 同级同名并发建：唯一索引挡住，只建一行、只留一条痕 ----
+
     const dupName = `${base}_dup`;
     const createSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
@@ -164,7 +148,7 @@ async function main() {
       (await prisma.operationLog.count({ where: { targetId: dupRows[0]!.id, action: LOG_ACTIONS.CATEGORY_CREATE } })) === 1,
     );
 
-    // ---- 7) 并发「删父 + 建子」：不留孤儿行，失败方是业务码 ----
+
     const raceParent = await mk(`${base}_rp`);
     const raceSettled = await Promise.allSettled([
       service.delete({ id: Number(raceParent), version: 0 } as never, operator, '127.0.0.1'),
@@ -183,7 +167,7 @@ async function main() {
     const orphan = await prisma.category.count({ where: { parentId: raceParent } });
     check('没有挂在已删父级下的孤儿行（父没了子必为 0）', !parentGone || orphan === 0, `父已删=${parentGone} 子=${orphan}`);
 
-    // ---- 8) 删除撞陈旧 version：details 带 currentVersion/expectedVersion ----
+
     const staleId = await mk(`${base}_stale`);
     let staleErr: BizException | undefined;
     try {
@@ -208,7 +192,7 @@ async function main() {
   } finally {
     if (created.length) {
       await prisma.operationLog.deleteMany({ where: { targetId: { in: created } } }).catch(() => undefined);
-      // 先删子后删父：分类父子外键是 Restrict，一次性 deleteMany 会撞 FK
+
       const rows = await prisma.category
         .findMany({ where: { id: { in: created } }, select: { id: true, parentId: true } })
         .catch(() => []);

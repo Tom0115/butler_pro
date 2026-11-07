@@ -1,12 +1,4 @@
-/**
- * 商品唯一性键回填（2026-11-02）：把 dup_key 置为 dupKeyOf(name, spec, brand_id)。
- *
- * 背景：迁移 20261102000027_product_dup_key_add 只加可空列——键要靠 JS 归一化（剥不可见 / 全角折半角 / 删空白 / 小写），
- * SQL 复刻不出同一语义；回填完才能由 20261102000028_product_dup_key_unique 收紧成 NOT NULL + 唯一索引。
- * 幂等：只更新与期望值不同的行，可重复执行（中途失败重跑即续）。
- *
- * 用法：pnpm --filter @butler/server db:backfill:product-dup-key
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';

@@ -6,25 +6,13 @@ import { IdempotencyGuard } from './idempotency.guard.js';
 import { ERR } from '@butler/api-contracts';
 import { requestFingerprint } from './idempotency.fingerprint.js';
 
-/**
- * 幂等守卫的行为单测（2026-10-27 审计补口）。
- *
- * 原有 `idempotency.release.test.ts` 只覆盖"失败后释放占位"；守卫本身的判定逻辑
- * （键形态、scope 含用户、回放降级）此前**零测试**，而它们是 2026-10-27 审计里
- * 三条 P1 的落点。这里用假 Prisma 锁死：
- * 1. 无头/无 @Idempotent → 直接放行（向后兼容）
- * 2. 非 UUID 键 → 拒绝且不落库（原来任意字符串都能当键）
- * 3. scope 含 userId → 不同用户同键互不干扰（原来会跨用户回放响应）
- * 4. completed 回放原样 body，且 status 200
- * 5. **回放数据损坏 → 按「结果无法回放」拒绝（unreplayable），绝不重复执行、也绝不放行**
- * 6. pending → 返回"处理中"业务错（HTTP 200 + DATA_CONFLICT）
- */
+
 interface RawCall {
   sql: string;
   params: unknown[];
 }
 
-// Prisma.sql 产物是 { sql, values } 对象（守卫已不再用模板标签直写 SQL），这里统一取值
+
 function asSql(arg: unknown): { text: string; values: unknown[] } {
   const maybe = arg as { sql?: unknown; strings?: readonly string[]; values?: unknown[] };
   if (typeof maybe?.sql === 'string') return { text: maybe.sql, values: maybe.values ?? [] };
@@ -38,8 +26,8 @@ function fakePrisma(opts: {
   existing?: { status: string; response: string | null; requestHash?: string | null } | null;
   inserted?: boolean;
   reclaimed?: number;
-  // 「读到空行」分支里的重占是否成功（2026-11-03）：第一次 INSERT 由 inserted 决定，第二次由它决定，
-  // 两条路必须能分别断言——都走 inserted 就测不出「重占失败也要拒绝」
+
+
   reacquired?: boolean;
 } = {}) {
   const rawCalls: RawCall[] = [];
@@ -50,7 +38,7 @@ function fakePrisma(opts: {
     $queryRaw: (arg: unknown) => {
       const { text, values } = asSql(arg);
       rawCalls.push({ sql: text, params: values });
-      // 模拟 INSERT ... ON CONFLICT DO NOTHING RETURNING key
+
       const isInsert = text.includes('INSERT INTO idempotency_keys');
       const attempt = isInsert
         ? rawCalls.filter((c) => c.sql.includes('INSERT INTO idempotency_keys')).length
@@ -61,15 +49,15 @@ function fakePrisma(opts: {
     $executeRaw: (arg: unknown) => {
       const { text, values } = asSql(arg);
       execCalls.push({ sql: text, params: values });
-      // 回收语句返回 count（>0 表示本请求抢到了这个键），惰性清理恒 0
+
       return Promise.resolve(text.includes('UPDATE idempotency_keys') ? (opts.reclaimed ?? 0) : 0);
     },
-    // 守卫的 DB 往返现在跑在「带预算的事务」里（withStatementBudget）：假事务只把 set_config 那次
-    // $executeRaw 吃掉（它不参与断言），其余调用原样落到本对象上
+
+
     $transaction: (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
-        // set_config(...)（标签模板调用 → 参数是字符串数组）只是下推预算，不参与断言；
-        // 业务 SQL（回收 UPDATE 等，传的是 { text, values }）原样落到本对象，别被假事务悄悄吃掉
+
+
         $executeRaw: (arg: unknown) =>
           Array.isArray(arg) ? Promise.resolve(1) : prisma.$executeRaw(arg),
         $queryRaw: (arg: unknown) => prisma.$queryRaw(arg),
@@ -166,7 +154,7 @@ describe('IdempotencyGuard 判定逻辑', () => {
 
   it('超长路径下 scope 仍保留用户后缀（截断不能把跨用户防护切掉）', async () => {
     const { guard, rawCalls } = guardFor({ inserted: true });
-    // trigger 判定为：先拼路由（约 120 字符）再拼 ` u42`，若整体 slice(0,100) 会把后缀切掉
+
     const { ctx } = makeCtx({
       method: 'POST',
       baseUrl: '/api',
@@ -210,11 +198,11 @@ describe('IdempotencyGuard 判定逻辑', () => {
   });
 
   it('回放数据损坏 → 拒绝而不放行（放行 = 有副作用的端点重复执行），坏行保留', async () => {
-    // 2026-11-03 审查：原来这里是「删坏行 + 放行本次请求」——键用过、内容也一致，放行就是在销售/退货端点上再执行一次。
-    // 现在保留坏行（同键继续被挡、留痕给人工核对），只回「结果无法回放，请先核对」。
+
+
     const { guard, deleteManyCalls } = guardFor({
       inserted: false,
-      existing: { status: 'completed', response: '{"code":"OK",' }, // 半截 JSON
+      existing: { status: 'completed', response: '{"code":"OK",' },
     });
     const { ctx, res } = makeCtx({
       method: 'POST',
@@ -254,14 +242,14 @@ describe('IdempotencyGuard 判定逻辑', () => {
       headers: { 'x-idempotency-key': VALID_KEY },
     });
     assert.equal(await guard.canActivate(ctx), true, '租约到期的占位必须让本次请求通过');
-    // 抢到所有权 = req 上挂了幂等槽，否则成功响应不会回填、失败也不会释放
+
     assert.deepEqual(
       (req as { idempotency?: unknown }).idempotency,
       { scope: 'POST /api/sale/create anon', key: VALID_KEY, requestHash: requestFingerprint(undefined) },
     );
     const reclaim = execCalls.find((c) => c.sql.includes('UPDATE idempotency_keys'));
     assert.ok(reclaim, '必须发出回收语句');
-    // 回收的三个前提条件缺一不可：只碰 pending、只碰过期的、并且真的续租（created_at 重置）
+
     assert.match(reclaim.sql, /status = 'pending'/);
     assert.match(reclaim.sql, /created_at < now\(\) - make_interval/);
     assert.ok(
@@ -288,9 +276,9 @@ describe('IdempotencyGuard 判定逻辑', () => {
     assert.match(body.message, /正在处理|请勿重复/);
   });
 
-  // ---- 内容指纹（2026-11-03 审查）：键只证明「同一次提交意图」，内容得另算 ----
-  // 背景：completed 行只按 (scope,key) 回放，改了字段再提会显示上一次的结果（「改了没生效」）；
-  // 租约回收也只按 (scope,key) 放行，内容变过的重提会整笔重跑、多出一条近似重复档案
+
+
+
 
   it('占位写入请求体指纹（sha256），供回收/回放判定内容是否变过', async () => {
     const { guard, rawCalls } = guardFor({ inserted: true });
@@ -409,10 +397,10 @@ describe('IdempotencyGuard 判定逻辑', () => {
     assert.match(out.message, /核对/);
   });
 
-  // ---- 读到空行（2026-11-03 审查）----
-  // 原实现在「占位存在 → 再读却没了」（24h 清理、或并发请求刚释放占位）时直接 return true：
-  // 不占位、也不挂所有权凭据。后果是这次请求的响应无处回填，同键重试会再执行一次；
-  // 并发两条更能同时进业务——商品有 dup_key 兜底看不出来，采购/销售/资金没有，就是双单
+
+
+
+
 
   it('占位在判定途中被清理 → 重占成功后放行，并照常挂上所有权凭据', async () => {
     const body = { supplierId: 1, items: [] };
@@ -484,10 +472,7 @@ describe('IdempotencyGuard 判定逻辑', () => {
     assert.equal(b, a, 'Express 把它们路由到同一个 handler，scope 也必须相同，否则换个写法就绕开幂等');
   });
 
-  /**
-   * 请求预算（2026-11-03）：45s 原本只覆盖 handler，守卫的三次 DB 往返在时钟之外——
-   * 最坏「守卫 3×statement_timeout + handler 45s」= 单请求占连接 135s，而浏览器 60s 就放弃了。
-   */
+
   it('入口即超预算 → 按超时拒绝，一次 DB 往返都不发', async () => {
     const { guard, rawCalls, execCalls, findUniqueCalls } = guardFor({ inserted: true });
     const { ctx, res, req } = makeCtx({
@@ -560,10 +545,10 @@ describe('IdempotencyGuard 判定逻辑', () => {
     );
   });
 
-  // 过期清理曾挂在每次占位成功之后（fire-and-forget）：它不占请求预算，却照样抓一个池连接，
-  // 数据库变慢时能霸占到语句超时——正是「池被长尾请求占满」的那类等待。现在节流到 10 分钟一次。
+
+
   it('过期清理被节流：连续两次占位只发一次 DELETE', async () => {
-    // 假 Prisma 的 INSERT 是全局计数的（第二次默认「撞车」），这里让两个键都占位成功
+
     const { guard, execCalls } = guardFor({ reacquired: true });
     for (const key of [
       '11111111-1111-4111-8111-111111111111',

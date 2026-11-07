@@ -2,11 +2,7 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { metrics } from './metrics.js';
 
-/**
- * 指标注册表（2026-10-22 审计补可观测性）。
- * 重点是**输出格式必须符合 Prometheus exposition format**——格式错抓取端直接拒收，
- * 而这类错误在本地"看起来只是一段文本"，很容易带病上线。
- */
+
 describe('metrics 注册表', () => {
   beforeEach(() => metrics.reset());
 
@@ -25,7 +21,7 @@ describe('metrics 注册表', () => {
     metrics.observe('http_request_duration_ms', 800, { route: '/x' });
     const out = metrics.render();
     assert.match(out, /# TYPE http_request_duration_ms histogram/);
-    // 30ms 落在 le=50 桶内；两个请求都 <= +Inf
+
     assert.match(out, /http_request_duration_ms_bucket\{route="\/x",le="50"\} 1/);
     assert.match(out, /http_request_duration_ms_bucket\{route="\/x",le="10000"\} 2/);
     assert.match(out, /http_request_duration_ms_bucket\{route="\/x",le="\+Inf"\} 2/);
@@ -35,7 +31,7 @@ describe('metrics 注册表', () => {
 
   it('标签顺序稳定（同义标签不会裂成两条序列）', () => {
     metrics.inc('c', { a: '1', b: '2' });
-    metrics.inc('c', { b: '2', a: '1' }); // 键序不同但语义相同
+    metrics.inc('c', { b: '2', a: '1' });
     const out = metrics.render();
     const lines = out.split('\n').filter((l) => l.startsWith('c{'));
     assert.equal(lines.length, 1, '应合并为一条序列');
@@ -47,7 +43,7 @@ describe('metrics 注册表', () => {
     const out = metrics.render();
     const line = out.split('\n').find((l) => l.startsWith('c{'))!;
     assert.equal(line.includes('\n'), false);
-    // 引号被替换为下划线，不会提前闭合标签值
+
     assert.match(line, /route="a_b_c"/);
   });
 

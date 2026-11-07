@@ -6,11 +6,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { InventoryService } from '../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 
-/**
- * 批量改分类/启停的「只写真变化行」（2026-11-04 商品域审查 F4）：
- * 未变的行不能白涨 version，否则别人开着的编辑表单保存时撞假冲突；
- * 审计与返回值只记实际变更的 id（坑 141/164）。
- */
+
 
 type LogEntry = Record<string, unknown>;
 const operator = { sub: '1', username: 'tester' } as never;
@@ -30,7 +26,7 @@ function makeService(opts: {
         calls.push(args);
         return opts.changed ?? [];
       },
-      // 未被改到的行：默认全「不存在」，用例可显式给 allIds 模拟「本来就是目标状态」
+
       findMany: async () => (opts.allIds ?? []).map((id) => ({ id })),
     },
   };
@@ -52,10 +48,10 @@ describe('batchCategory 只写变化行', () => {
     const { service, calls } = makeService({ changed: [{ id: 2n }, { id: 5n }], logs });
     const r = await service.batchCategory({ ids: [1, 2, 5], categoryId: null }, operator, IP);
     assert.equal(r.updated, 2);
-    // 没改到的 1 号行默认「库里已不存在」→ 逐行交代 missing（2026-11-06 起批量回报带 skipped）
+
     assert.deepEqual(r.skipped, [{ id: 1, reason: 'missing' }]);
     assert.deepEqual(calls[0]!.where, { id: { in: [1n, 2n, 5n] }, NOT: { categoryId: null } });
-    // 审计只记真正变更的 id，count 与 ids 同源
+
     const detail = logs[0]!.detail as {
       count: number;
       ids: number[];
@@ -107,13 +103,13 @@ describe('batchStatus 只写变化行', () => {
   });
 });
 
-// ---- 批量删除：并发双删时「少掉的那个」必须被解释（2026-11-04 商品域审查 F2/F3）----
-// 预检在事务外：A、B 两路同时删除 [1,2,3]，A 先提交。
-// 进事务后内核先锁库存行、再 FOR NO KEY UPDATE 锁读商品：3 已被提交删除 → 锁不到 → vanished；
-// 1、2 锁到手的行 deleteMany 必全中。此前是普通 findMany（看得见对方未提交的活行）+ deleteMany
-// 等锁后 count=0，算出的 vanished 为空 → 响应 {deleted:0, skipped:[]}，deleted + skipped 小于入参。
 
-// 锁读返回的行：金额/数量列是 raw SQL 的 ::text（服务端再归一成 Decimal）
+
+
+
+
+
+
 interface LockedRow {
   id: bigint;
   code: string;
@@ -133,12 +129,12 @@ interface LockedRow {
 
 function makeDeleteService(opts: {
   products: Array<{ id: bigint; name: string }>;
-  // 锁读真正拿到的行（对方先提交的行不在这里）
+
   locked: bigint[];
   deletedCount?: number;
-  // 预检里「被引用」的计数：productId → 引用行数
+
   refCounts?: Array<{ productId: bigint; count: number }>;
-  // 预检里「有流水」的计数
+
   recordCounts?: Array<{ productId: bigint; count: number }>;
   logs: LogEntry[];
 }) {
@@ -186,7 +182,7 @@ function makeDeleteService(opts: {
   }));
   const prisma = {
     product: { findMany: async () => opts.products },
-    // groupBy 而不是 findMany({ distinct })：后者是内存去重（坑 172）
+
     inventoryRecord: { groupBy: async () => records },
     inventory: { findMany: empty },
     salesOrderItem: { groupBy: async () => refs },
@@ -212,7 +208,7 @@ function makeDeleteService(opts: {
     },
   };
   const opLog = {
-    // 两个分支如实模拟：带 tx 走调用方事务（失败即抛），不带 tx 走连接池
+
     log: async (e: LogEntry, o?: { tx?: unknown }) => {
       state.logInTx.push(o?.tx != null);
       if (o?.tx) {
@@ -243,7 +239,7 @@ describe('batchDelete 并发双删的一致性', () => {
         { id: 2n, name: '橡皮' },
         { id: 3n, name: '尺子' },
       ],
-      // 3 号在另一路并发删除里先提交了，锁不到
+
       locked: [1n, 2n],
       deletedCount: 2,
       logs,
@@ -254,7 +250,7 @@ describe('batchDelete 并发双删的一致性', () => {
     assert.equal(r.deleted + r.skipped.length, 3, 'deleted + skipped 必须等于入参数量');
     assert.equal(state.lockCalls, 1, '内核第一步必须锁库存行（锁序 inventories → products）');
     assert.deepEqual(state.logInTx, [true], '批次审计与删除同一事务');
-    // 审计里同时能看到「真删了哪两行」与「3 号是并发消失的」
+
     const detail = logs[0]!.detail as {
       attempted: number;
       deleted: number;
@@ -267,7 +263,7 @@ describe('batchDelete 并发双删的一致性', () => {
       detail.skipped.map((s) => s.id),
       [3],
     );
-    // 批量删除也带成本价与规格：价格史随商品级联删除后，只能靠这两行追溯
+
     assert.deepEqual(detail.candidates, [
       {
         id: 1,
@@ -324,8 +320,8 @@ describe('batchDelete 并发双删的一致性', () => {
   });
 
   it('skip 原因带计数（流水数 / 引用数），且全被拒时照样留一条日志', async () => {
-    // 2026-11-04 F1：groupBy 顺手拿到的计数必须用起来——用户第一个问题就是「被多少张单占着」；
-    // 而「点过批量删除、全被拒」若不留日志，事后查不到这个人试过什么
+
+
     const logs: LogEntry[] = [];
     const { service, state } = makeDeleteService({
       products: [

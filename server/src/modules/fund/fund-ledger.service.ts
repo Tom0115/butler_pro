@@ -14,12 +14,12 @@ import {
   paymentsSumSql,
 } from './fund-aggregates.js';
 
-// 客户往来账：余额全流水推导零存储（与「库存 = Σ流水」同构，差异即 bug）——余额 = Σ赊账销售应收 − Σ赊账退货退款 − Σ(收款 + 收款优惠) + Σ期初欠款；赊账单的「已结清/部分收款」为按收款先后（FIFO）的展示推定——总额永远正确，单据级状态是记账惯例不是事实；balancesOf/debtCustomerIds 供客户列表批量推导。
+
 @Injectable()
 export class FundLedgerService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // 单客户资金合计（canonical 文本）；customerIds 供列表批量取余额
+
   async balancesOf(customerIds: bigint[]): Promise<Map<number, string>> {
     if (customerIds.length === 0) return new Map();
     const [sales, returns, payments, openings] = await Promise.all([
@@ -42,7 +42,7 @@ export class FundLedgerService {
     const oMap = new Map(openings.map((r) => [Number(r.customer_id), r.total]));
     const out = new Map<number, string>();
     for (const id of customerIds.map((v) => Number(v))) {
-      // 余额 = (应收 − 退货 − 收款−优惠) + 期初
+
       const balance = add(
         sub(sub(sMap.get(id) ?? '0', rMap.get(id) ?? '0'), pMap.get(id) ?? '0'),
         oMap.get(id) ?? '0',
@@ -52,13 +52,13 @@ export class FundLedgerService {
     return out;
   }
 
-  // 「有欠款」筛选：余额 > 0 的客户 id 集
+
   async debtCustomerIds(): Promise<number[]> {
     const rows = await this.prisma.$queryRaw<Array<{ id: bigint }>>(debtCustomerIdsSql());
     return rows.map((r) => Number(r.id));
   }
 
-  // 往来事件统一收集（customerLedger / customerStatement 共用；时间升序、id 决同日序）；带符号发生额：赊账销售 + / 赊账退货 − / 收款 −(实收+优惠) / 期初 +
+
   private async collectFundsEvents(customerId: bigint) {
     const [creditSales, creditReturns, payments, openings] = await Promise.all([
       this.prisma.salesOrder.findMany({
@@ -89,11 +89,11 @@ export class FundLedgerService {
       refNo: string;
       refId: number;
       amount: Prisma.Decimal;
-      // 收款实收（不含优惠；仅 payment 有值）
+
       payAmount: Prisma.Decimal | null;
-      // 收款优惠（仅 payment 有值）
+
       off: Prisma.Decimal | null;
-      // 收款方式文本快照（仅 payment）
+
       method: string | null;
     };
     const events: Ev[] = [
@@ -105,7 +105,7 @@ export class FundLedgerService {
     return events;
   }
 
-  // 客户往来账：余额 + 赊账单 FIFO 推定状态 + 时序（抽屉资金区一次拉齐）；FIFO：退货与收款按时间先后抵最早未清的赊账单——记账惯例非事实，总额永远正确
+
   async customerLedger(query: FundLedgerQuery) {
     const customerId = BigInt(query.customerId);
     const customer = await this.prisma.customer.findUnique({
@@ -129,7 +129,7 @@ export class FundLedgerService {
       };
     });
 
-    // FIFO 推定：负向事件按时间序抵最早未清赊账单（Decimal 全程方法运算，杜绝引用比较）；收款的抵扣力度 = 实收 + 优惠（真金与让利都冲欠款）
+
     const saleEvents = events.filter((e) => e.kind === 'sale');
     const remaining = saleEvents.map((e) => ({ id: e.id, total: e.amount, rest: e.amount }));
     const coverOf = new Map<string, Prisma.Decimal>();
@@ -175,7 +175,7 @@ export class FundLedgerService {
     const openingSum = events
       .filter((e) => e.kind === 'opening')
       .reduce((acc, e) => add(acc, moneyText(e.amount)), dec('0'));
-    // 余额 = 应收 − 退货 − 收款 − 优惠 + 期初
+
     const balance = add(sub(sub(sub(creditSalesSum, creditReturnsSum), receivedSum), writeOffSum), openingSum);
 
     return {
@@ -192,7 +192,7 @@ export class FundLedgerService {
     };
   }
 
-  // 客户对账单（期间对账工作台/打印票样）：期初 = 窗前全部流水 + 窗内期初欠款并入（不进明细行，保证任意窗口六格恒等式闭合）；rows = 窗内单据行分页切片（应收/实收/优惠/欠款增量 + 逐笔递推），includeItems 时装配商品明细行（退货行数量/金额为负）；汇总分项 = 全窗口径（非当前页），期末 = 期初 + 赊账 − 退货 − 收款 − 优惠
+
   async customerStatement(query: FundStatementQuery) {
     const customerId = BigInt(query.customerId);
     const customer = await this.prisma.customer.findUnique({
@@ -209,11 +209,11 @@ export class FundLedgerService {
       if (d < query.dateFrom) {
         opening = opening.add(e.amount);
       } else if (d <= query.dateTo) {
-        // 窗内期初欠款并入期初余额（明细不单列），其余进明细
+
         if (e.kind === 'opening') {
           opening = opening.add(e.amount);
         } else {
-          // 应收金额：销售 = 价税合计应收（事件金额即 totalAmount）/ 退货 = 退款金额 / 收款 = 0
+
           const receivable = e.kind === 'sale' ? e.amount : e.kind === 'saleReturn' ? e.amount.neg() : new Prisma.Decimal(0);
           inWindow.push({ date: e.date, id: e.id, kind: e.kind, refNo: e.refNo, refId: e.refId, amount: e.amount, payAmount: e.payAmount, off: e.off, method: e.method, receivable });
         }
@@ -256,7 +256,7 @@ export class FundLedgerService {
     const total = allRows.length;
     const pageRows = allRows.slice((query.page - 1) * query.pageSize, (query.page - 1) * query.pageSize + query.pageSize);
 
-    // 商品明细装配（includeItems）：页内销售/退货行批量取明细快照；退货行数量/金额为负
+
     let itemMap: Map<string, Array<{ productName: string; spec: string | null; unitName: string | null; qty: string; price: string; amount: string }>> | undefined;
     if (query.includeItems) {
       const saleIds = pageRows.filter((e) => e.kind === 'sale').map((e) => BigInt(e.refId));

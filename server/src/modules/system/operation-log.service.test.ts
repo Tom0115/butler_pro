@@ -5,15 +5,7 @@ import { metrics } from '../../common/metrics/metrics.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { OperationLogService } from './operation-log.service.js';
 
-/**
- * 操作日志「失败路径」的可见性（2026-11-03）。
- *
- * 吞掉异常是对的（日志写失败不该阻断业务），但「这一笔没记上」必须能被发现，
- * 否则事后查「这笔建档为什么没有留痕」只能靠人肉翻全量日志。这里锁死三件事：
- * ① 固定 msg（可被搜索/告警规则精确匹配）② 缺痕明细进 ctx ③ 计数进指标。
- * 另有一条隐形地雷：targetId 是 bigint，直接塞进 ctx 会让整行 JSON 序列化失败
- * （logger 降级成纯文本，恰好把明细全丢掉）——所以断言 ctx.targetId 是字符串。
- */
+
 describe('OperationLogService.log 失败路径', () => {
   const lines: string[] = [];
   const originalError = console.error;
@@ -21,7 +13,7 @@ describe('OperationLogService.log 失败路径', () => {
   beforeEach(() => {
     metrics.reset();
     lines.length = 0;
-    // logger.error 走 stderr：捕获而不是让它污染测试输出
+
     console.error = ((line?: unknown) => {
       lines.push(String(line));
     }) as typeof console.error;

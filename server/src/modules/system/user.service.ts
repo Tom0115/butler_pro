@@ -14,11 +14,11 @@ import { formatDateTime } from '../../common/utils/date.js';
 import { OperationLogService } from './operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 
-// 用户名不区分大小写（users_username_lower_key）：`ZhangSan` 存在时建 `zhangsan` 也撞这里；登录同样按大小写不敏感查找（见 auth.service.login），三处口径一致
+
 const USER_UNIQUE = { code: ERR.AUTH.USERNAME_EXISTS, message: '用户名已存在（不区分大小写）' };
 const USER_GONE = { code: ERR.SYSTEM.USER_NOT_FOUND, message: '用户不存在或已被删除' };
 
-// 用户管理（backend.md）：唯一性由 DB unique 索引兜底（规则 B7）——前置查重仅是快路径提示，并发窗口内 P2002/P2025 由 guardDb 统一翻译为业务错误。
+
 @Injectable()
 export class UserService {
   constructor(
@@ -82,7 +82,7 @@ export class UserService {
   }
 
   async update(dto: UserUpdateDto, operator: JwtUserPayload, ip: string) {
-    // before 仅用于日志快照（并发删除时为 null，由 guardDb 的 P2025 兜底保证正确性）
+
     const before = await this.prisma.user.findUnique({
       where: { id: BigInt(dto.id) },
       include: { role: true },
@@ -140,7 +140,7 @@ export class UserService {
     if (BigInt(operator.sub) === BigInt(id)) {
       throw new BizException(ERR.SYSTEM.CANNOT_DISABLE_SELF, '不能停用自己的账号');
     }
-    // 条件更新（B7）：以读到的当前 status 作为 where 条件——并发翻转的双方读到同一初值会写入同一结果，幂等安全，无需锁
+
     const current = await this.prisma.user.findUnique({
       where: { id: BigInt(id) },
       select: { status: true, username: true, name: true },
@@ -150,8 +150,8 @@ export class UserService {
     }
     const nextStatus =
       current.status === USER_STATUS.ENABLED ? USER_STATUS.DISABLED : USER_STATUS.ENABLED;
-    // 账号兜底（2026-11-02 无权限码后）：停用后若没有任何启用账号，系统就再也没人能登录了。
-    // 与「不能停用自己」是两道不同的门：前者防自己手滑，这里防"最后一个人被停用"。
+
+
     if (nextStatus === USER_STATUS.DISABLED) {
       const others = await this.prisma.user.count({
         where: { id: { not: BigInt(id) }, status: USER_STATUS.ENABLED },

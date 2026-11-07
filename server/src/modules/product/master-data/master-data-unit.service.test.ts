@@ -8,24 +8,7 @@ import type { OperationLogService } from '../../system/operation-log.service.js'
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
-/**
- * 单位档案写路径单测（2026-10-29 与品牌对齐后补，纯逻辑不连库）。
- *
- * 六条不变量：
- * 1. 列表关键字走共享构造器：`%` 必须被转义（漏转义的症状是「搜 % 命中全表」）；
- * 2. 编辑是乐观锁 CAS（updateManyAndReturn where id+version，version 自增；
- *    写与返回同一条语句，所以拿到的必然是本次写入的行）；
- *    返回空数组二义：行已删 → NOT_FOUND、version 陈旧 → UNIT_VERSION_CONFLICT；
- * 3. 删除引用预检命中即停（findFirst），有引用 → IN_USE 且不触发删除；
- * 4. 删除**非**幂等（与品牌相反）：并发窗口内该行已消失 → NOT_FOUND 而非 success；
- * 5. create 只落 name（契约层已不收 status），删除审计带 detail{name,status}；
- * 6. create/update 撞唯一键都走 guardDb → refineNameConflict：失败不落 500、不写审计，
- *    重名文案按同名档状态细化（已停用 → 引导先启用）；
- * 7. 批量启停 updated 只计真实变化行，审计 detail.ids 只记这些行（勾了 3 个只改 2 个时，
- *    未变的那个不能进日志——否则事后按日志追责会算错人）；
- * 8. 批量删除的 deleted 取 deleteMany 返回的 count（事务内那次 findMany 只是"删除前还活着"），
- *    审计记 detail.candidates = 本次尝试删除的行（带名字），并发时会多于 count。
- */
+
 
 type LogEntry = Record<string, unknown>;
 type Row = { id: bigint; name: string; status: string; version: number; createdAt: Date };
@@ -47,43 +30,43 @@ interface Captured {
   updateData?: Record<string, unknown>;
   deleteWhere?: Record<string, unknown>;
   createData?: Record<string, unknown>;
-  /** $queryRaw（findMasterDataByName 快路径）被调用次数：用于证明「撞键后确实回查了」 */
+
   rawCalls?: number;
   txDeleteWhere?: Record<string, unknown>;
-  /** 引用预检（product.findFirst）是否被真的发出：证明「版本先去引用之前返回」 */
+
   refProbe?: boolean;
 }
 
 interface StubOpts {
   listRows?: Row[];
-  /** unit.count 的返回值（缺省 = listRows.length） */
+
   total?: number;
-  /** product.groupBy 的分组计数：只看批量删除的引用预检（列表已不再显示引用数） */
+
   grouped?: Array<{ unitId: bigint; _count: { _all: number } }>;
-  /** unit.findUnique 依次返回的结果；用尽后返回 null */
+
   findResults?: Array<unknown>;
   created?: Row;
-  /** 批量启停 RETURNING 回来的行（= 真正变更的行）；缺省 = 命中 1 行 */
+
   batchRows?: Array<{ id: bigint }>;
-  /** updateManyAndReturn 返回的行：缺省 = 命中并返回写入后的行；[] = CAS 未命中 */
+
   updateRows?: Row[];
-  /** 探针：CAS 语句被真的发出时回调（用于断言「不该发 CAS」的路径） */
+
   casProbe?: () => void;
   referenced?: { id: bigint } | null;
   deleteMany?: () => Promise<{ count: number }>;
-  /** 批量删除事务内锁读到的行（FOR NO KEY UPDATE；名字进审计 candidates） */
+
   txLocked?: Array<{ id: bigint; name: string }>;
-  /** 事务内 deleteMany 实际删除行数；缺省 = txAlive.length（并发下另一路先删时可给 0） */
+
   txDeleteCount?: number;
-  /** 事务内 deleteMany 抛出的错误（模拟预检之后、删除瞬间挂上引用的 FK 竞态） */
+
   txDeleteThrows?: unknown;
-  /** unit.create 抛出的错误（模拟并发撞唯一键 P2002） */
+
   createThrows?: unknown;
-  /** unit.updateMany 抛出的错误（模拟改名撞唯一键 P2002） */
+
   updateThrows?: unknown;
-  /** findMasterDataByName 快路径（$queryRaw）命中的同名行，用于重名文案细化 */
+
   dupHits?: Array<{ id: bigint; name: string; status: string }>;
-  /** 事务内幂等回填的桩（配合 runWithIdempotency 断言「回填发生在事务里」） */
+
   idempotencyUpdateMany?: (args: Record<string, unknown>) => Promise<{ count: number }>;
   captured?: Captured;
   logs?: LogEntry[];
@@ -111,9 +94,9 @@ function stubService(opts: StubOpts) {
         if (opts.createThrows) throw opts.createThrows;
         return opts.created ?? ROW;
       },
-      // 乐观锁 CAS 与批量启停都走 updateManyAndReturn（写与返回同一语句）：
-      // 带 select 的是批量启停（只要 id，用 batchRows 指定真正变更的行）；
-      // 不带 select 的是 CAS，缺省 = 命中一行并带回写入后的行；updateRows: [] = CAS 未命中
+
+
+
       updateManyAndReturn: async (args: {
         where?: Record<string, unknown>;
         data?: Record<string, unknown>;
@@ -152,7 +135,7 @@ function stubService(opts: StubOpts) {
         return opts.grouped ?? [];
       },
     },
-    // refineNameConflict → findMasterDataByName 的快路径（lower(name) 表达式唯一索引）
+
     $queryRaw: async () => {
       if (opts.captured) opts.captured.rawCalls = (opts.captured.rawCalls ?? 0) + 1;
       return opts.dupHits ?? [];
@@ -162,10 +145,10 @@ function stubService(opts: StubOpts) {
       _opts?: { isolationLevel?: string },
     ) =>
       Array.isArray(input)
-        ? // list 的 rows/total 用数组形式（只读 RepeatableRead 快照）
+        ?
           Promise.all(input)
-        : // 事务里给的是同一套委托（写路径全部搬进事务后，findUnique/create/updateManyAndReturn
-          // 都要能拿到），只有 $queryRaw 保持「锁读 → txLocked」的语义；deleteMany 额外记 txDeleteWhere
+        :
+
           (input as (tx: unknown) => Promise<unknown>)({
             unit: {
               ...prisma.unit,
@@ -179,11 +162,11 @@ function stubService(opts: StubOpts) {
               },
             },
             product: prisma.product,
-            // completeIdempotency 在没有 ALS 上下文时是 no-op；给了桩就用来断言「确实在事务里回填」
+
             idempotencyKey: {
               updateMany: opts.idempotencyUpdateMany ?? (async () => ({ count: 0 })),
             },
-            // 批量删除的「锁定即真相」：锁读按 id 升序，锁不到的行由 service 补进 skipped
+
             $queryRaw: async () => opts.txLocked ?? [],
           }),
   };
@@ -202,7 +185,7 @@ function stubService(opts: StubOpts) {
 const operator = { sub: '1', username: 'tester' } as never;
 const IP = '127.0.0.1';
 
-// Prisma 已知错误可直接实例化（坑 61 之外的老套路，见 guard-db.test.ts）——不走真库也能驱动 guardDb
+
 function p2002() {
   return new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' });
 }
@@ -299,7 +282,7 @@ describe('update', () => {
     });
     const r = await service.update({ id: 7, name: '箱', version: 2 } as never, operator, IP);
     assert.deepEqual(captured.updateWhere, { id: 7n, version: 2 });
-    // 差量：只带 name 的请求，data 里不能出现 status（否则会把别人刚改的状态写回旧值）
+
     assert.deepEqual(captured.updateData, {
       name: '箱',
       version: { increment: 1 },
@@ -398,7 +381,7 @@ describe('update', () => {
         return true;
       },
     );
-    // 撞键后必须回查一次定位同名档（去掉 .catch(refineNameConflict) 时这里是 0）
+
     assert.equal(captured.rawCalls, 1);
     assert.equal(logs.length, 0);
   });
@@ -545,7 +528,7 @@ describe('list 分页', () => {
     const r = await service.list({ page: 2, pageSize: 20 } as never);
     assert.equal(r.total, 42);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'status', 'version']);
-    // 引用数已下线：不该再发任何 groupBy
+
     assert.equal(captured.groupByArgs, undefined);
   });
 
@@ -572,7 +555,7 @@ describe('list 分页', () => {
 describe('batchStatus', () => {
   it('已处于目标状态的行不进 where（updated 只计真实变化），version 自增', async () => {
     const captured: Captured = {};
-    // 勾了 3 个（7/8/9），其中 9 已是停用态、不进 where → RETURNING 只回 7/8
+
     const { service, logs } = stubService({
       captured,
       batchRows: [{ id: 7n }, { id: 8n }],
@@ -592,7 +575,7 @@ describe('batchStatus', () => {
     assert.equal(logs[0]?.action, LOG_ACTIONS.UNIT_BATCH_STATUS);
     const detail = logs[0]?.detail as Record<string, unknown>;
     assert.equal(detail.count, 2);
-    // 审计只记真正变更的行：未变的 9 不能出现在 ids 里（否则事后追责会算到它头上）
+
     assert.deepEqual(detail.ids, [7, 8]);
   });
 
@@ -643,7 +626,7 @@ describe('batchDelete', () => {
     });
     const r = await service.batchDelete({ ids: [7] } as never, operator, IP);
     assert.equal(r.deleted, 0);
-    // 另一路已经删掉：本路必须告诉调用方「这个 id 没删成、原因是不存在」，而不是静默零反馈
+
     assert.deepEqual(r.skipped, [{ id: 7, name: '#7', reason: '不存在或已被删除' }]);
     const detail = logs[0]?.detail as Record<string, unknown>;
     assert.equal(detail.deleted, 0);

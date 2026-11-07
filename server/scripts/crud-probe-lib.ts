@@ -1,11 +1,11 @@
-// CRUD 并发探针的公共小工具（品牌 / 单位共用）：连接串解析、断言输出、并发度、操作人构造。
-// 只放「与域无关」的东西；每个域的具体断言仍在各自的 probe 文件里，读起来才知道它在证明什么。
+
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { JwtUserPayload } from '../src/modules/auth/auth.decorators.js';
 
-// 50 并发：足够把「行锁排队 + READ COMMITTED 重新求值 WHERE」的最坏交错压出来，
-// 又不至于把 dev PG 的连接打满（池按 CONCURRENCY + 10 配）
+
+
 export const CONCURRENCY = 50;
 
 export function resolveConnectionString(): string {
@@ -29,7 +29,7 @@ export function makeCheck(tag: string) {
   };
 }
 
-// 操作人要落在真实 users 行上（operation_logs.user_id 有外键）
+
 export function makeOperator(user: { id: bigint; username: string }): JwtUserPayload {
   return {
     sub: String(user.id),

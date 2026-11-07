@@ -5,11 +5,7 @@ import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { ResponseInterceptor } from '../interceptors/response.interceptor.js';
 import { releaseIdempotencySlot } from './idempotency.guard.js';
 
-/**
- * 幂等占位释放（2026-10-22 审计补口）：
- * 业务失败后必须删掉 pending 占位，否则同一提交意图的重试被自己的幂等键挡住 24h。
- * 覆盖：成功路径不删 / 失败路径删 / 只删 pending / 释放失败不掩盖原异常。
- */
+
 
 interface DeleteCall {
   where: { scope: string; key: string; status: string };
@@ -27,7 +23,7 @@ function fakePrisma(opts: { failDelete?: boolean } = {}) {
         if (opts.failDelete) throw new Error('db down');
         return { count: 1 };
       },
-      // 回填是条件写（2026-11-03）：updateMany + status/指纹条件，count=0 表示占位已被回收，只留痕不覆盖
+
       updateMany: async (args: unknown) => {
         updates.push(args);
         return { count: 1 };
@@ -42,15 +38,15 @@ function ctxWith(req: Record<string, unknown>) {
       getResponse: () => ({ statusCode: 200, status: () => undefined }),
       getRequest: () => req,
     }),
-    // ResponseInterceptor 现在会读 @RawResponse 元数据（reflector.getAllAndOverride），
-    // 需要这两个方法存在；fakeReflector 恒返回 undefined = 走正常包装路径。
+
+
     getHandler: () => () => undefined,
     getClass: () => class {},
   } as unknown as ExecutionContext;
 }
 
 
-/** Reflector 桩：默认所有端点非 RawResponse（返回 undefined） */
+
 const fakeReflector = () =>
   ({
     getAllAndOverride: () => undefined,
@@ -103,7 +99,7 @@ describe('ResponseInterceptor 幂等收尾', () => {
     assert.deepEqual(payload, { code: 'OK', message: '', data: { id: 1 } });
     assert.equal(prisma.calls.length, 0, '成功路径不得删除占位');
     assert.equal(prisma.updates.length, 1);
-    // 回填必须在响应写出前完成（concatMap 串行），且只写自己那份 pending 占位
+
     assert.deepEqual(prisma.updates[0], {
       where: {
         scope: 'POST /api/sale/create',

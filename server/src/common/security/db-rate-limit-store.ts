@@ -1,7 +1,7 @@
 import type { PrismaService } from '../../modules/prisma/prisma.service.js';
 import type { RateLimitRecord, RateLimitStore } from './login-rate-limiter.js';
 
-// 登录限流落库：内存版重启清零、多实例各算各；计数用单条原子 SQL（ON CONFLICT DO UPDATE），读-改-写并发会丢计数等于放宽阈值
+
 export class DbRateLimitStore implements RateLimitStore {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -22,7 +22,7 @@ export class DbRateLimitStore implements RateLimitStore {
     });
   }
 
-  // 原子增一：单条 SQL 内完成“窗口过期重置为 1，否则 +1”，靠 PG 行锁保证原子
+
   async increment(key: string, now: number, windowMs: number): Promise<RateLimitRecord> {
     const nowDate = new Date(now);
     const cutoff = new Date(now - windowMs);
@@ -48,7 +48,7 @@ export class DbRateLimitStore implements RateLimitStore {
   }
 
   async delete(key: string): Promise<void> {
-    // deleteMany：key 被并发清理掉时不抛 P2025（登录成功路径不该因清理竞态失败）
+
     await this.prisma.loginAttempt.deleteMany({ where: { key } });
   }
 

@@ -1,21 +1,4 @@
-/**
- * 行内改价真库探针（2026-11-04 审查 F5）：把「改价三处修复」从 mock 单测升级成真库并发护栏。
- *
- * 单测 `product.service.update.test.ts` mock 掉了 `$queryRaw`（锁读那行），所以它只能证明
- * "代码在拿到某个 from 时行为正确"，证明不了"from 真的是锁内读到的"。真库才能钉住：
- *  1. **等锁而不是读旧值**：外部事务持 `FOR UPDATE` 时，改价请求必须阻塞到对方提交，
- *     并且落库的 from 是提交后的新价（不是它一开始看到的旧价）
- *  2. **期望值 CAS**：带 expectedSalePrice 的调用在价已变时必须拒（PRODUCT_PRICE_CHANGED），
- *     且不写价格、不写历史、不涨 version——这是「撤销」不去覆盖别人新价的唯一保证
- *  3. **清空进货价留痕**：purchasePrice: null → 落库 NULL + 一条 to_price 为 NULL 的历史
- *     （用 `??` 收口的话这一行会被折成"没改"，是坑 147 的同族）
- *  4. **并发同值只记一次**：3 个请求同时把价改成同一个数，只有一人真写、只落一条历史、version +1
- *  5. **事务 options 有界**：businessTxOptions() 在无请求预算时回落到 5s/2s（不是无限等）
- *
- * 安全性：只建自己前缀 `__probe:price-lock__` 的临时商品，finally 里连历史一起删干净；
- * opLog 传桩对象（不往 operation_logs 写探针噪声），库存路径完全不碰。
- * 用法：pnpm --filter @butler/server probe:price-lock（需 dev PG 在线；连接串取 DATABASE_URL，缺省回退 server/.env）
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
@@ -58,7 +41,7 @@ async function main() {
   const prisma = new PrismaService(connectionString);
   const holder = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
-  // updatePrice 只用 prisma；opLog 传桩避免往只增的 operation_logs 写探针噪声
+
   const opLogStub = { log: async () => {} } as unknown as OperationLogService;
   const svc = new ProductService(
     prisma,
@@ -84,7 +67,7 @@ async function main() {
   const historyCount = async () => (await history()).length;
 
   try {
-    // 清掉上次中断遗留
+
     const stale = await prisma.$queryRaw<Array<{ id: bigint }>>`
       SELECT id FROM products WHERE name = ${TAG}`;
     for (const s of stale) await prisma.$executeRaw`DELETE FROM products WHERE id = ${s.id}`;
@@ -110,12 +93,12 @@ async function main() {
       return o.timeout === 5_000 && o.maxWait === 2_000;
     })());
 
-    // ---------- 1) 外部持锁期间改价：必须等锁，且 from 取的是提交后的值 ----------
+
     const lockHeld = holder.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT id FROM products WHERE id = ${pid} FOR UPDATE`;
       await sleep(500);
     });
-    await sleep(100); // 让 holder 先拿到行锁
+    await sleep(100);
     const startedAt = Date.now();
     const first = svc.updatePrice({ id: Number(pid), salePrice: '12' }, OPERATOR, '127.0.0.1');
     await sleep(50);
@@ -139,7 +122,7 @@ async function main() {
     );
     check('version 自增两次', afterFirst.version === 2, String(afterFirst.version));
 
-    // ---------- 2) 期望值 CAS：价已变 → 拒，且不写库不写历史 ----------
+
     let bizCode = '';
     let details: unknown = null;
     try {
@@ -164,7 +147,7 @@ async function main() {
     check('被拒的请求不写历史', (await historyCount()) === 2, String(await historyCount()));
     check('被拒的请求不涨 version', afterCas.version === 2, String(afterCas.version));
 
-    // ---------- 3) 清空进货价：落 NULL + 一条 to_price 为 NULL 的历史 ----------
+
     await svc.updatePrice({ id: Number(pid), purchasePrice: '5' }, OPERATOR, '127.0.0.1');
     const rClear = await svc.updatePrice(
       { id: Number(pid), purchasePrice: null, expectedPurchasePrice: '5.00' },
@@ -182,7 +165,7 @@ async function main() {
       JSON.stringify(clearRow),
     );
 
-    // ---------- 4) 无变更：不写库、不涨 version、不落历史 ----------
+
     const before = await price();
     const beforeCount = await historyCount();
     const noop = await svc.updatePrice({ id: Number(pid), salePrice: '13.00' }, OPERATOR, '127.0.0.1');
@@ -191,7 +174,7 @@ async function main() {
     check('同值不涨 version', afterNoop.version === before.version, `${before.version}→${afterNoop.version}`);
     check('同值不落历史', (await historyCount()) === beforeCount);
 
-    // ---------- 5) 并发改成同一个值：只一人真写、只落一条历史 ----------
+
     const beforeBurst = await price();
     const beforeBurstCount = await historyCount();
     await Promise.all(
@@ -222,7 +205,7 @@ async function main() {
   console.log('probe:price-lock PASS');
 }
 
-// server 包是 CJS（无 "type": "module"），顶层 await 不被支持 → 用 promise 链收尾
+
 main().catch((e: unknown) => {
   console.error('probe:price-lock FAIL —', e);
   process.exit(1);

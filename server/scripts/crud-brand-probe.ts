@@ -1,23 +1,4 @@
-/**
- * 品牌写路径并发探针（2026-11-05，crud.md §12 红线 1 的可执行证据）。
- *
- * 为什么需要它：品牌 update 的「并发不出问题」此前只是推理——单测把 updateManyAndReturn 桩成
- * 空数组，只证明「我处理了这个分支」，不证明「两个真事务同时写同一行时，数据库确实只让一个赢」。
- * 本探针跑真库、真 service、真事务：
- *   1. 50 个并发、同一 version、各自写不同新名：恰好 1 个成功，49 个 BRAND_VERSION_CONFLICT（details 带 currentVersion）
- *   2. 库里 version 只前进一步，终值 = 胜出者（没有丢失更新，也没有第二个写入）
- *   3. operation_logs 里该品牌恰好 1 条 BRAND_UPDATE：证明审计与写同一事务，失败者不留痕
- *   4. 空保存（三列都没变）不涨 version、不写审计（坑 167 同源口径）
- *   5. 差量提交：只带 status 的并发写只有一个成功，且**名字一个字没动**（换令牌重发不得覆盖他人改名）
- *   6. 50 并发 ensure 同名：只建一条、全部指向同一行、审计恰好 1 条
- *   7. 2 并发 delete 同一行同 version：只成一次，另一个是业务码而不是 500
- *   8. 50 并发 create 同名：唯一索引挡住，只建一行、只留一条痕
- *   9. 50 并发 batchStatus 同一批：合计只改到 1 行、version 只前进 1 步
- *  10. 2 并发 batchDelete 同一批：合计只删一遍，两边都满足 deleted + skipped = attempted
- *
- * 安全性：品牌名用 `__probe_` 前缀，结束按 id 删净（含本轮写下的 operation_logs），只碰自己造的行。
- * 用法：pnpm --filter @butler/server probe:crud-brand（需 dev PG 在线；连接串取 DATABASE_URL，缺省回退 server/.env）
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BRAND_STATUS, ERR, LOG_ACTIONS } from '@butler/api-contracts';
@@ -47,12 +28,12 @@ function check(label: string, ok: boolean, detail = '') {
   console.log(`  ok ${label}`);
 }
 
-// 50 并发：足够把「行锁排队 + READ COMMITTED 重新求值 WHERE」的最坏交错压出来，
-// 又不至于把 dev PG 的连接打满（池按 CONCURRENCY + 10 配）
+
+
 const CONCURRENCY = 50;
 
 async function main() {
-  // 池要够 CONCURRENCY 个并发事务各占一条连接，否则测的是「池排队」而不是「行锁竞争」
+
   const prisma = new PrismaService(resolveConnectionString(), CONCURRENCY + 10);
   const service = new MasterDataBrandService(prisma, new OperationLogService(prisma));
 
@@ -60,7 +41,7 @@ async function main() {
   let brandId: bigint | null = null;
 
   try {
-    // 操作人要落在真实 users 行上（operation_logs.user_id 有外键）
+
     const user = await prisma.user.findFirst({ select: { id: true, username: true } });
     if (!user) throw new Error('库里没有用户，无法写审计（先 pnpm db:seed）');
     const operator = {
@@ -77,7 +58,7 @@ async function main() {
     brandId = row.id;
     check('临时品牌已建（version=0）', row.version === 0);
 
-    // ---- 1) 10 个并发 CAS：各写不同的新名，只有一个能命中 version=0 ----
+
     const targets = Array.from({ length: CONCURRENCY }, (_, i) => `${name}_改${i}`);
     const settled = await Promise.allSettled(
       targets.map((target) =>
@@ -99,12 +80,12 @@ async function main() {
         ),
       rejected.map((r) => (r.reason instanceof BizException ? r.reason.bizCode : String(r.reason))).join(','),
     );
-    // details 给程序用：前端要靠 currentVersion 换令牌
+
     const conflict = rejected[0]?.reason as BizException | undefined;
     const details = conflict?.bizDetails as { currentVersion?: number } | undefined;
     check('冲突 details 带 currentVersion（前端可自动换令牌）', details?.currentVersion === 1, JSON.stringify(details));
 
-    // ---- 2) 数据面：version 只前进一步，终值 = 胜出者写的那一个 ----
+
     const after = await prisma.brand.findUniqueOrThrow({
       where: { id: brandId },
       select: { name: true, version: true },
@@ -113,13 +94,13 @@ async function main() {
     const winner = (fulfilled[0] as PromiseFulfilledResult<{ name: string }>).value.name;
     check('终值 = 胜出者的写入（无丢失更新）', after.name === winner, `终值=${after.name} 胜出=${winner}`);
 
-    // ---- 3) 审计：同事务 → 只有胜出者留痕 ----
+
     const auditCount = await prisma.operationLog.count({
       where: { targetId: brandId, action: LOG_ACTIONS.BRAND_UPDATE },
     });
     check('operation_logs 恰好 1 条 BRAND_UPDATE（审计与写同一事务）', auditCount === 1, `实际 ${auditCount} 条`);
 
-    // ---- 4) 空保存：三列都没变 → 不写、不涨版本、不记审计 ----
+
     const noop = await service.update(
       { id: Number(brandId), name: after.name, version: after.version } as never,
       operator,
@@ -136,9 +117,9 @@ async function main() {
     check('空保存：不新增审计', auditAfterNoop === 1, `实际 ${auditAfterNoop} 条`);
     check('空保存：返回当前行（版本与库一致）', noop.version === 1, `返回 version=${noop.version}`);
 
-    // ---- 5) 差量提交：只带 status 的并发写绝不能碰 name ----
-    // 这是「冲突后只换令牌、整份表单重发」会静默吃掉他人改名的回归闸门：
-    // 请求不带 name，服务端就不能把 name 放进 SET（否则用 undefined/旧值覆盖 = 合法覆盖）
+
+
+
     const beforeDiff = await prisma.brand.findUniqueOrThrow({
       where: { id: brandId },
       select: { name: true, status: true, version: true },
@@ -162,8 +143,8 @@ async function main() {
     check('差量：status 已切到停用', afterDiff.status === BRAND_STATUS.DISABLED, afterDiff.status);
     check('差量：version 只前进一步', afterDiff.version === beforeDiff.version + 1, `version=${afterDiff.version}`);
 
-    // ---- 6) ensure 并发同名：只会建一条，且建档与留痕同事务 ----
-    // 这是「ensure 拆成 create + opLog 两条独立语句」的回归闸门：无事务时并发会建出多行、审计也可能丢
+
+
     const ensureName = `${name}_ensure`;
     const ensureSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
@@ -196,7 +177,7 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: ensureId } });
     await prisma.brand.deleteMany({ where: { id: ensureId } });
 
-    // ---- 6b) ensure 撞停用档：BRAND_DISABLED 带结构化 details（与 create/update 重名冲突同形状） ----
+
     const offName = `${name}_off`;
     const offRow = await prisma.brand.create({
       data: { name: offName, searchToken: buildBrandSearchText(offName), status: BRAND_STATUS.DISABLED, creatorId: user.id },
@@ -222,7 +203,7 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: offRow.id } });
     await prisma.brand.deleteMany({ where: { id: offRow.id } });
 
-    // ---- 7) 并发删除同行同 version：只有一个成功，另一个是业务码而不是 500 ----
+
     const delVersion = afterDiff.version;
     const delSettled = await Promise.allSettled([
       service.delete({ id: Number(brandId), version: delVersion } as never, operator, '127.0.0.1'),
@@ -246,7 +227,7 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: deletedId } });
     brandId = null;
 
-    // ---- 7b) 删除撞陈旧 version：details 带 currentVersion/expectedVersion（前端才能只换令牌重试） ----
+
     const staleName = `${name}_stale`;
     const staleRow = await prisma.brand.create({
       data: { name: staleName, searchToken: buildBrandSearchText(staleName), creatorId: user.id },
@@ -271,7 +252,7 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: staleRow.id } });
     await prisma.brand.deleteMany({ where: { id: staleRow.id } });
 
-    // ---- 8) create 并发同名：唯一索引 + P2002 映射兜底，只建一行、只留一条痕 ----
+
     const dupName = `${name}_dup`;
     const createSettled = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, () =>
@@ -308,7 +289,7 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: dupId } });
     await prisma.brand.deleteMany({ where: { id: dupId } });
 
-    // ---- 9) batchStatus 并发同一批：只有一次真改到行，version 不会被推进多次 ----
+
     const stName = `${name}_st`;
     const stRow = await prisma.brand.create({
       data: { name: stName, searchToken: buildBrandSearchText(stName), creatorId: user.id },
@@ -352,7 +333,7 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: stRow.id } });
     await prisma.brand.deleteMany({ where: { id: stRow.id } });
 
-    // ---- 9b) batchStatus 的 skipped 原因：已是目标状态 → already；行已不存在 → missing ----
+
     const alName = `${name}_sk_already`;
     const alRow = await prisma.brand.create({
       data: {
@@ -393,7 +374,7 @@ async function main() {
     await prisma.operationLog.deleteMany({ where: { targetId: { in: [alRow.id, mvRow.id] } } });
     await prisma.brand.deleteMany({ where: { id: { in: [alRow.id, mvRow.id] } } });
 
-    // ---- 10) batchDelete 并发同一批：合计只删一遍，两边都满足 deleted + skipped = attempted ----
+
     const bdIds: number[] = [];
     for (const suffix of ['bd1', 'bd2']) {
       const nm = `${name}_${suffix}`;
@@ -433,8 +414,8 @@ async function main() {
       where: { targetId: { in: bdIds.map((i) => BigInt(i)) } },
     });
 
-    // ---- 11) list 分页自洽：并发增删下，rows 与 total 必须来自同一个只读快照 ----
-    // 不变量：list.length === min(pageSize, max(0, total - skip))；两条独立查询（READ COMMITTED）会偶发破坏它
+
+
     const pgIds: bigint[] = [];
     for (let i = 0; i < 30; i += 1) {
       const nm = `${name}_pg_${i}`;

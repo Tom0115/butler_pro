@@ -30,7 +30,7 @@ import { FundService } from './fund.service.js';
 import { FundLedgerService } from './fund-ledger.service.js';
 import { FundOpeningService } from './fund-opening.service.js';
 
-// 资金往来端点：查看、录收款/编辑、作废收款、期初欠款建账全部登录即可用（2026-11-02 起无权限码）；作废与期初直接改余额，靠 operation_logs 留痕与状态机约束。
+
 @Controller('fund')
 export class FundController {
   constructor(

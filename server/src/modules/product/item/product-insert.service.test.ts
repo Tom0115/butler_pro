@@ -11,15 +11,15 @@ import {
   type InsertProductInput,
 } from './product-insert.service.js';
 
-// 建档命令（手工建档 / Excel 导入共用）的行为锁：写库数据的派生键（dup_key / search_text）、进货价一次收口到写库与价格历史两端、
-// 唯一性冲突翻译成「已存在同名同规格：编码 X」，期初库存走库存服务。
-// 直接 new 不挂 Nest：桩只会被命令真用到的方法命中，调用未断言的方法即报错（不静默放过漏改的依赖）。
+
+
+
 
 interface Captured {
   created?: Record<string, unknown>;
   prices?: Array<Record<string, unknown>>;
   stocked?: { productId: number; qty: string };
-  // 事务内发出的锁读语句（品牌/单位），用来锁「引用一致性靠 FOR SHARE」与锁序
+
   locks?: string[];
 }
 
@@ -30,9 +30,9 @@ const uniqueError = (target: string): Prisma.PrismaClientKnownRequestError =>
     meta: { target: [target] },
   });
 
-// Prisma 7 + driver adapter 的真实形态（2026-11-03 真库实证）：meta 顶层没有 target，
-// 约束名只在 meta.driverAdapterError.cause.constraint.index 里。这条路径必须单独锁住——
-// guard-db 丢了它就认不出撞的是 dup_key 还是 code，用户会从「去编辑已有」掉成通用「编码或名称冲突」。
+
+
+
 const adapterUniqueError = (index: string): Prisma.PrismaClientKnownRequestError =>
   new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
     code: 'P2002',
@@ -57,7 +57,7 @@ const txStub = (
     id?: bigint;
     conflict?: Record<string, unknown>;
     throwOnCreate?: Error;
-    // undefined = 单位存在且启用；null = 单位不存在；给值 = 原样返回那一行
+
     unit?: { name: string; status: string } | null;
   } = {},
 ): PrismaNs.TransactionClient =>
@@ -76,7 +76,7 @@ const txStub = (
       create: async ({ data }: { data: Record<string, unknown> }) => {
         if (opts.throwOnCreate) throw opts.throwOnCreate;
         captured.created = data;
-        // 与 InsertProductResult 同列：建档日志的 after 快照就靠这次 RETURNING，缺列=审计静默少字段
+
         return {
           id: opts.id ?? 42n,
           code: String(data.code),
@@ -118,7 +118,7 @@ const operator = (): JwtUserPayload => ({
 });
 
 const input = (over: Partial<InsertProductInput> = {}): InsertProductInput => ({
-  // 手填编码（非 P+数字保留段）：命令里的形态闸门会拒保留段，自动号场景由调用方传 codeGenerated
+
   code: 'T1009',
   name: '农夫山泉 550ml',
   aliases: ['农夫'],
@@ -142,7 +142,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
     const captured: Captured = {};
     const service = new ProductInsertService(inventoryStub(captured));
     await service.insert(txStub(captured), input(), {}, operator());
-    // 规格 '550ml' 与名称里的空白都进规范化：键形如 「名称\x01规格\x01品牌id」，品牌为空则末段为空串
+
     assert.equal(captured.created?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
     assert.equal(typeof captured.created?.searchText, 'string');
     assert.equal(captured.created?.code, 'T1009');
@@ -207,7 +207,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
       (e: unknown) => {
         const err = e as { bizCode?: string; bizDetails?: { dupKey?: string } };
         assert.equal(err.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
-        // 键要原样带出去：调用方在事务回滚后靠它查「已有的是哪条」
+
         assert.equal(err.bizDetails?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
         return true;
       },
@@ -275,7 +275,7 @@ describe('ProductInsertService.insert（建档命令）', () => {
     await service.insert(txStub(captured), input(), {}, operator());
     const unitLock = captured.locks?.find((sql) => sql.includes('FROM units')) ?? '';
     assert.match(unitLock, /FOR SHARE/);
-    // FK 插入会自动取 FOR KEY SHARE，它不阻塞 UPDATE status——锁语句写错成 KEY SHARE 等于没锁
+
     assert.equal(unitLock.includes('FOR KEY SHARE'), false);
   });
 
@@ -346,7 +346,7 @@ describe('dupConflictError（事务外补「已有的是哪条」）', () => {
       spec: '550ml',
       brandName: '农夫',
       status: PRODUCT_STATUS.ENABLED,
-      // 与 productUniqueGuard 的 details 同形（2026-11-03）：这条也是「撞了 dup_key」，缺了它按 uniqueField 分档的调用方会当未知冲突
+
       uniqueField: 'dup_key',
     });
   });

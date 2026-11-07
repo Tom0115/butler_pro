@@ -2,11 +2,11 @@ import type Decimal from 'decimal.js';
 import { add, dec, invoiceReference, moneyText, sub, type DecInput } from '../../common/utils/money.js';
 import { logger } from '../../common/logger/index.js';
 
-// 销售报表聚合（纯函数）：销售额与详情页 invoiceSummary 同一个函数（invoiceReference：优惠按行价税占比最大余数法摊到行、行内倒挤），保证「报表 = 开票参考 = 详情页」一分不差；旧实现 SUM(total_amount − tax_total) 混用折前税额与折后净额——100 + 13% 税、优惠 10 时报表 net 90.00/税 13.00 而开票参考 net 91.15/税 11.85，100% 优惠（赠送）时算出 −13.00 被 moneyDtoSchema 拒绝、整页 zod parse 失败；无优惠单是其退化情形（total − tax ≡ Σ行金额，SQL 直接聚合逐分精确）；维度——day/customer 单据级聚合 orderCount = 单数，product 明细级聚合 orderCount = 含该商品的不同单数（旧实现用 COUNT(*) 把行数当单数），自定义行（product_id 空）按名称快照参与、不再被 INNER JOIN 静默丢弃（旧实现实测 4.00 元凭空消失）；金额排序一律 Decimal 比较，绝不按 ::text 别名排序（字典序下 9.00 排在 100.00 前面）。
+
 
 export type SalesGroupBy = 'day' | 'product' | 'customer';
 
-// 无优惠单的 SQL 聚合行（金额为 canonical 文本或 Decimal 文本）
+
 export interface SalesReportPlainRow {
   k: string;
   cnt: number;
@@ -14,12 +14,12 @@ export interface SalesReportPlainRow {
   tax: string;
 }
 
-// 优惠单逐行贡献（product 维度按行归集；day/customer 维度整单归到同一 key）
+
 export interface SalesReportContribution {
   key: string;
   net: DecInput;
   tax: DecInput;
-  // 用于按维度统计「单数」（同一单多行只算一单）
+
   orderId: string;
 }
 
@@ -27,11 +27,11 @@ interface Bucket {
   net: Decimal;
   tax: Decimal;
   orderIds: Set<string>;
-  // 无优惠单的 SQL 已是单数计数，直接累加（与 orderIds 不重叠：一单要么有优惠要么没有）
+
   plainCount: number;
 }
 
-// 归集 + 排序 + 序列化：plain 无优惠单的 SQL 聚合行，contributions 有优惠单的逐行贡献（已按维度算好 key），groupBy 维度决定排序规则（day 按日期升序，其余按销售额降序）
+
 export function buildSalesReport(
   plain: readonly SalesReportPlainRow[],
   contributions: readonly SalesReportContribution[],
@@ -49,7 +49,7 @@ export function buildSalesReport(
 
   for (const r of plain) {
     const b = bucketOf(r.k);
-    // add() 每步带值域护栏；报表合计超 decimal(12,2) 属数据异常，直接 fail-fast 比静默截断好
+
     b.net = add(b.net, r.net);
     b.tax = add(b.tax, r.tax);
     b.plainCount += r.cnt;
@@ -63,7 +63,7 @@ export function buildSalesReport(
   }
 
   const rows = [...buckets.entries()].map(([key, b]) => {
-    // 负值只可能来自脏数据（行金额为负）；报表是展示面，钳到 0 并留 warn 供排查，不让一条坏行把整页打死（真正的拦截在对账 SQL + 写入路径）。
+
     if (b.net.isNegative()) {
       logger.warn(`销售报表净额为负（疑似脏数据）：key=${key} net=${b.net.toFixed(2)}`);
     }
@@ -79,7 +79,7 @@ export function buildSalesReport(
     };
   });
 
-  // day 维度按日期升序（ISO 日期字典序 = 时间序，安全）；其余按销售额数值降序，同额按 key 升序稳定
+
   rows.sort((a, b) =>
     groupBy === 'day'
       ? a.key.localeCompare(b.key)
@@ -91,10 +91,10 @@ export function buildSalesReport(
   return rows.map(({ _net, ...row }) => row);
 }
 
-// 单张优惠单 → 逐行贡献：直接用 invoiceReference（与详情页 invoiceSummary 同源），line 顺序与 items 一致
+
 export function contributionsOfDiscountedOrder(args: {
   orderId: string;
-  // day/customer 维度的分组键；product 维度传 null（按行归集）
+
   orderKey: string | null;
   items: ReadonlyArray<{ amount: DecInput; taxAmount: DecInput; taxRate: number; productKey: string }>;
   discount: DecInput;
@@ -114,7 +114,7 @@ export function contributionsOfDiscountedOrder(args: {
   });
 }
 
-// 供服务层断言用的恒等式：净额 + 税额 ≡ 应收（报表内部自检，测试与探针复用）
+
 export function netPlusTaxEquals(net: DecInput, tax: DecInput, receivable: DecInput): boolean {
   return sub(add(net, tax), receivable).isZero();
 }

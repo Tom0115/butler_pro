@@ -14,16 +14,16 @@ import { logger } from '../logger/index.js';
 import { metrics } from '../metrics/metrics.js';
 import { remainingMs } from '../middleware/request-deadline.js';
 
-// 请求级超时兜底：45s 必须大于 Prisma statement_timeout(30s)，否则把“SQL 慢”误报成“整请求超时”；只停止等待，不取消已执行的查询
+
 export const REQUEST_TIMEOUT_MS = 45_000;
-// DI 令牌：超时毫秒数（用 string token 避免 Nest 把 number 当依赖解析）
+
 export const REQUEST_TIMEOUT_TOKEN = 'REQUEST_TIMEOUT_MS';
 
 @Injectable()
 export class TimeoutInterceptor implements NestInterceptor {
   private readonly timeoutMs: number;
 
-  // 不能写成 constructor(private readonly timeoutMs = 45000)：Nest 当成要注入 Number provider，启动即 UnknownDependencies，须 @Optional + 字符串 token
+
   constructor(
     @Optional() @Inject(REQUEST_TIMEOUT_TOKEN) timeoutMs?: number,
   ) {
@@ -32,9 +32,9 @@ export class TimeoutInterceptor implements NestInterceptor {
 
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
     const req = ctx.switchToHttp().getRequest<Request>();
-    // 预算口径（2026-11-03）：从请求进入中间件起算，守卫已经花掉的时间要扣掉，
-    // 否则「守卫 3×statement_timeout + handler 45s」= 单请求占连接 135s，而浏览器 60s 就放弃了。
-    // 没有 deadline（单测直调/内部调用）时退回固定值，行为与改造前一致
+
+
+
     const left = remainingMs(req);
     if (left != null && left <= 0) return throwError(() => this.timedOut(req, 0));
     const effectiveMs = left == null ? this.timeoutMs : Math.min(left, this.timeoutMs);
@@ -58,7 +58,7 @@ export class TimeoutInterceptor implements NestInterceptor {
   }
 }
 
-// 剩余预算通常不是整秒（如 44030ms）：照旧用「秒」说话，但不把 0.02 秒印成 0 秒
+
 function formatSeconds(ms: number): string {
   if (ms % 1000 === 0) return String(ms / 1000);
   return (ms / 1000).toFixed(2);

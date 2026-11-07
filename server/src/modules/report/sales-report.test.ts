@@ -6,12 +6,7 @@ import {
   netPlusTaxEquals,
 } from './sales-report.js';
 
-/**
- * 销售报表口径回归（2026-10-22 审计重写）：
- * 报表销售额/税额必须与详情页开票参考（invoiceReference）同源，一分不差；
- * 排序必须是数值序（旧实现按 ::text 别名排序，9.00 会排在 100.00 前面）；
- * product 维度不得丢自定义行、单数不得退化成明细行数。
- */
+
 
 const plain = (k: string, cnt: number, net: string, tax: string) => ({ k, cnt, net, tax });
 

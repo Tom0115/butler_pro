@@ -1,24 +1,4 @@
-/**
- * 预算下推 + 取连接有界 的真库探针（2026-11-03，方案 A 第二档）。
- *
- * 背景：应用侧的 45s 预算只让**我们**停止等待，管不到已经发出去的 SQL——
- * node-postgres 没有逐查询取消 API，服务端原来的刹车是连接串里写死的 statement_timeout=30s，
- * 既不知道「本请求还剩 3 秒」，也不会因为外层已经放弃而提前结束。于是出现
- * 「用户 45s 拿到超时、连接还被占着跑满 30s」。这一档让 PG 用同一个时钟：
- * 事务内 set_config('statement_timeout', 剩余预算, true)，到点由 PG 自己 cancel（57014）。
- *
- * 同时验证另一条真正无界的路：取连接。pg 默认 connectionTimeoutMillis=0 = 无限等，
- * 池被长事务占满时请求在客户端队列里排到天荒地老，而这期间一条 SQL 都没发出去
- * （statement_timeout 管不着），现象是「整站卡住、日志一片安静」。
- *
- * 本探针直接对真库（不经 HTTP）：
- *   1. 预算 300ms 时 SELECT pg_sleep(2) 在 ~300ms 被 PG 取消，原始码 57014，且被识别为「语句超时」
- *   2. 预算充足（5s）时同一条 200ms 语句正常跑完（下推不能误伤正常请求）
- *   3. 池只有 1 个连接且被占住时，并发查询在 ~连接上限 内失败（不是无限挂起），且被识别为「取连接超时」
- *
- * 安全性：只跑 SELECT，不写任何业务表。
- * 用法：pnpm --filter @butler/server probe:statement-budget（需 dev PG 已起）
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
@@ -50,7 +30,7 @@ function check(label: string, ok: boolean, detail = ''): void {
   console.log(`  ok ${label}${detail ? `（${detail}）` : ''}`);
 }
 
-// 在「本请求还剩 leftMs」的上下文里跑一段活，返回耗时与抛出的错误
+
 async function underDeadline(
   leftMs: number,
   work: () => Promise<unknown>,
@@ -74,7 +54,7 @@ async function main(): Promise<void> {
 
   console.log('\n1) 预算下推给 PG：到点由 PG 取消语句（57014）');
   const slow = await underDeadline(300, () =>
-    // 事务里先 set_config(statement_timeout=300)，然后跑一条 2 秒的语句
+
     withStatementBudget(db, (tx) => tx.$executeRaw`SELECT pg_sleep(2)`),
   );
   check(
@@ -97,14 +77,14 @@ async function main(): Promise<void> {
 
   console.log('\n3) 取连接有界：池被占满时快速失败，而不是无限排队');
   const solo = new PrismaService(connectionString, 1, 300);
-  await solo.$queryRaw`SELECT 1`; // 先把唯一那条连接建出来
+  await solo.$queryRaw`SELECT 1`;
   const holding = solo.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_sleep(1.5)`;
     },
     { timeout: 5_000 },
   );
-  // 等占用真正开始（否则并发查询可能抢在长事务之前拿到连接）
+
   await new Promise((resolve) => setTimeout(resolve, 150));
   const blocked = await underDeadline(5_000, () => solo.$queryRaw`SELECT 1`);
   check(

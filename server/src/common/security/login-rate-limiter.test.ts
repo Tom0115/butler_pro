@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { LoginRateLimiter, MemoryRateLimitStore } from './login-rate-limiter.js';
 
-// 登录限流器单测（2026-10-21 审计加固，两轮）：
-// 第一轮修「内存无硬上限」；第二轮把默认存储换成 DB（重启不清零、多实例共享），
-// 接口因此全部异步——本文件用 MemoryRateLimitStore 做确定性验证（DB 实现由
-// pnpm probe:ratelimit 真库覆盖）。
-// 时间一律显式传入 now，不依赖真实时钟。
+
+
+
+
+
 
 const WINDOW = 15 * 60 * 1000;
 const mk = (maxFails: number, maxEntries = 100) =>
@@ -42,7 +42,7 @@ describe('LoginRateLimiter（窗口与计数）', () => {
     await l.recordFailure('1.1.1.1', t);
     assert.equal(await l.isLimited('1.1.1.1', t), true);
     const t2 = t + WINDOW + 1;
-    await l.recordFailure('1.1.1.1', t2); // 新窗口第 1 次
+    await l.recordFailure('1.1.1.1', t2);
     assert.equal(await l.isLimited('1.1.1.1', t2), false);
   });
 
@@ -68,11 +68,11 @@ describe('LoginRateLimiter（窗口与计数）', () => {
   it('并发计数不丢（increment 必须是原子操作）', async () => {
     const l = mk(100);
     const t = 1000;
-    // 模拟 20 个并发失败：若实现是「读-改-写」会丢计数，最终 count < 20
+
     await Promise.all(Array.from({ length: 20 }, () => l.recordFailure('1.1.1.1', t)));
-    const rec = await l.size(); // 触发一次 store 访问
+    const rec = await l.size();
     assert.equal(rec, 1, '应只有 1 个 key');
-    // 用 isLimited 的阈值反推计数：maxFails=100 时未限流；再补 80 次应到 100
+
     for (let i = 0; i < 80; i++) await l.recordFailure('1.1.1.1', t);
     assert.equal(await l.isLimited('1.1.1.1', t), true, '累计 100 次后应限流（说明前 20 次没丢）');
   });

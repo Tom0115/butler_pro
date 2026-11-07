@@ -1,10 +1,10 @@
-// sale-items 单测（随 pnpm test）：合计口径与落库映射的关键不变量
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { saleItemCreateData, computeSaleTotals } from './sale-items.js';
 import type { SaleOutboundLine } from '../order/sale-outbound.service.js';
 
-// canonical 文本形态的行（金额/税额已折算，出口 buildLines 产物）
+
 function line(over: Partial<SaleOutboundLine>): SaleOutboundLine {
   return {
     productId: 1,

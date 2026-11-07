@@ -1,13 +1,4 @@
-/**
- * 品牌检索令牌回填（方案 A，2026-10-28）：把 search_token 置为
- * buildBrandSearchText(name)（名称 + 拼音全拼 + 首字母）。
- *
- * 背景：迁移 20261028000014_brand_search_token 只加列（NOT NULL DEFAULT ''），SQL 无法生成拼音；
- * 存量品牌需要在部署后跑一次本脚本，否则老品牌的品牌词检索会失效（商品自身名称/编码/别名仍可搜）。
- * 幂等：只更新与期望值不同的行，可重复执行。
- *
- * 用法：pnpm --filter @butler/server db:backfill:brand-token
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';

@@ -1,15 +1,15 @@
-// 请求预算探针（2026-11-03）：证明「45s 覆盖整条请求」真的生效，而不只是 handler 被掐断。
-//
-// 为什么要有它：`request-deadline.test.ts` 只证明函数行为；probe:idempotency-timeout 证明的是「超时后业务仍在跑」。
-// 这条探针补的是第三种事实——**预算耗尽时业务一次都没启动**（守卫在任何 DB 往返之前就拦住），
-// 且这次拒绝既不占幂等键、也不留垃圾：随后用正常预算同键重试必须一次成功、只建一条。
-//
-// 做法：同一进程起两次生产装配（createApp()，不是复制一份 use()）：
-//   ① REQUEST_TIMEOUT_MS=1   → 预算在守卫入口就已耗尽，断言「业务没跑 + 幂等键没占 + 响应够快」
-//   ② REQUEST_TIMEOUT_MS=45000 → 同键同内容重试，断言「一次成功 + 只建一条 + completed 可回放」
-//
-// 用法：pnpm --filter @butler/server probe:request-budget（需 dev 数据库，约 5 秒）
-// 注意：必须 import dist/（Nest 靠 emitDecoratorMetadata，tsx 不产出），所以脚本里带 nest build。
+
+
+
+
+
+
+
+
+
+
+
+
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -58,7 +58,7 @@ function baseUrlOf(app: NestExpressApplication): string {
   return `http://127.0.0.1:${address.port}/api`;
 }
 
-// 建两次应用必须显式换配置：configuration() 在模块初始化时读 env，这里改的就是它读的那份
+
 function setBudget(raw: string): void {
   process.env.REQUEST_TIMEOUT_MS = raw;
 }
@@ -68,7 +68,7 @@ async function main() {
   let token = '';
   let unitId = 0;
 
-  // ① 预算被压到 1ms：守卫入口就该拒绝
+
   setBudget('1');
   const app1 = await boot();
   const prisma = app1.get(PrismaService);
@@ -120,7 +120,7 @@ async function main() {
     await app1.close();
   }
 
-  // ② 换回正常预算：同键同内容重试必须一次成功，证明上一步的拒绝没有留下任何后遗症
+
   setBudget('45000');
   const app2 = await boot();
   const prisma2 = app2.get(PrismaService);
@@ -146,7 +146,7 @@ async function main() {
     check(r3.body.data?.id === r2.body.data?.id, '回放的 id 与首次一致');
     check((await prisma2.product.count({ where: { name: NAME } })) === 1, '仍然是 1 条');
   } finally {
-    // 只清自己造的数据（用户约束：破坏性操作只碰本次会话新建的临时数据）
+
     await prisma2.product.deleteMany({ where: { name: { startsWith: '__probe:budget:' } } });
     await prisma2.idempotencyKey.deleteMany({ where: { key } });
     await app2.close();

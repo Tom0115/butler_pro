@@ -2,17 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import configuration from './configuration.js';
 
-/**
- * 启动配置校验单测（2026-10-27 审计补口）。
- *
- * 为什么必须测：这一层是**唯一**的"配置错了就不许启动"闸门。它的失效方式是静默的：
- * `parseInt('abc')` → NaN → 一路传到 listen() 才炸成 `ERR_SOCKET_BAD_PORT`，
- * 报错完全不提 PORT；JWT_SECRET 短于 16 字符则等于签发可爆破的 token。
- * 锁死三件事：
- * 1. 非法值必须在配置层就以中文明确报错（指向具体变量名，运维能直接改）
- * 2. 合法值与缺省值正确（缺省不能因"没配"就崩）
- * 3. 边界值语义明确（0/65536/负数/小数一律拒）
- */
+
 const KEYS = ['PORT', 'DB_POOL_MAX', 'DB_CONNECT_TIMEOUT_MS', 'JWT_SECRET', 'DATABASE_URL'] as const;
 const saved: Record<string, string | undefined> = {};
 
@@ -89,8 +79,8 @@ describe('configuration()', () => {
     }
   });
 
-  // 2026-11-03：pg 默认 connectionTimeoutMillis=0 = 无限等，池被占满时请求会挂到天荒地老；
-  // 这一项必须显式有界，且非法值要在启动期拦住（不能等运行期才发现"配了个 0"）
+
+
   it('DB_CONNECT_TIMEOUT_MS 缺省 2000，合法值被采用', () => {
     setEnv({});
     assert.equal(configuration().dbConnectTimeoutMs, 2000);

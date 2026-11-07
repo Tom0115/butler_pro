@@ -15,15 +15,7 @@ import {
 } from './master-data-name.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
-/**
- * 档案名共享原语单测（testing.md 分层：纯逻辑不连库）。
- *
- * 三个不变量：
- * 1. 名称只进参数位（注入面）——SQL 文本里不得出现用户输入；
- * 2. excludeId 走 AND id <> 参数（编辑排除自身），缺省时不产生悬空片段；
- * 3. 语义：快路径命中即返回；快路径未命中才落到 toCompareKey 兜底（零宽脏名）；
- *    重名错误码按域取（brand→BRAND_EXISTS、unit→UNIT_EXISTS），停用项给可行动文案。
- */
+
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {
@@ -32,7 +24,7 @@ function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   };
 }
 
-// 桩：只提供 MasterDataDb 用到的两项能力（$queryRaw + 对应 model 的 findMany）
+
 function stubDb(opts: {
   raw?: MasterDataRow[];
   rows?: MasterDataRow[];
@@ -106,7 +98,7 @@ describe('findMasterDataByName', () => {
 
   it('快路径未命中：落到 toCompareKey 兜底（存量零宽脏名仍算同名）', async () => {
     const seen: { notSelf?: unknown } = {};
-    // 库里存的是带零宽空格的 "ch\u200bint"，lower() 归一不掉，只能靠 toCompareKey 比对
+
     const db = stubDb({ raw: [], rows: [{ id: 9n, name: 'ch\u200bint', status: 'enabled' }], seen });
     const row = await findMasterDataByName(db, 'brand', 'chint');
     assert.equal(row?.id, 9n, '零宽变体应被兜底段识别为同名');
@@ -114,15 +106,15 @@ describe('findMasterDataByName', () => {
   });
 
   it('快路径未命中：存量内部多空白名经 toCompareKey 折叠后也视为同名（2026-10-28）', async () => {
-    // 库里存 "正        泰"（迁移前旧数据），输入 "正 泰"——写入口已归一，但旧的脏行
-    // lower() 仍不等，必须靠 toCompareKey 的空白折叠兜底，否则预检放过、落到唯一索引才炸
+
+
     const db = stubDb({ raw: [], rows: [{ id: 11n, name: '正        泰', status: 'enabled' }] });
     const row = await findMasterDataByName(db, 'brand', '正 泰');
     assert.equal(row?.id, 11n, '内部多空白变体应被兜底段识别为同名');
   });
 
   it('快路径未命中：存量全角字母名经宽度折叠后也视为同名（2026-10-31）', async () => {
-    // 库里是写入前留下的 "ＴＣＬ"，输入 "TCL"——lower() 管不到宽度，靠 toCompareKey 折半角兜底
+
     const db = stubDb({ raw: [], rows: [{ id: 13n, name: 'ＴＣＬ', status: 'enabled' }] });
     const row = await findMasterDataByName(db, 'brand', 'TCL');
     assert.equal(row?.id, 13n, '全角字母变体应被兜底段识别为同名');
@@ -255,8 +247,8 @@ describe('disabledMessage / disabledNameConflictMessage', () => {
     assert.equal(disabledMessage('单位', '个'), '单位「个」已停用，请先在单位管理中启用后再使用');
   });
 
-  // 两句分工（2026-10-29）：引用路径答"这条档案为什么不能用"，命名冲突答"这个名字为什么建不出来"。
-  // 对拍锁住两者的共同点与刻意差异，防止哪天有人"统一文案"把界面位置写进导入行级反馈
+
+
   it('撞名句比引用句多答"为什么看不到"：两句都含档名与启用，只有撞名句提隐藏停用', () => {
     for (const label of ['品牌', '单位']) {
       const ref = disabledMessage(label, '瓶');
@@ -270,11 +262,7 @@ describe('disabledMessage / disabledNameConflictMessage', () => {
   });
 });
 
-/**
- * archiveKeywordWhere：品牌列表/品牌下拉/单位列表/分类树的关键字 where 单源。
- * 漏转义的症状是「搜 % 命中全表」（LIKE 通配符被当模式解释），不是搜不到，
- * 所以断言必须直接比对 where 里的 contains 值——UI 上看不出差别。
- */
+
 describe('archiveKeywordWhere', () => {
   it('关键字里的 LIKE 通配符全部转义（% / _ / 反斜杠）', () => {
     assert.deepEqual(archiveKeywordWhere('%'), {
@@ -283,7 +271,7 @@ describe('archiveKeywordWhere', () => {
     assert.deepEqual(archiveKeywordWhere('a_b'), {
       name: { contains: 'a\\_b', mode: 'insensitive' },
     });
-    // 反斜杠自身先转义，否则后续 % 的转义会被吃掉（转义顺序敏感）
+
     assert.equal(archiveKeywordWhere('\\').name?.contains, '\\\\');
   });
 

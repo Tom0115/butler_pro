@@ -7,16 +7,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
-/**
- * 品牌域高级能力单测（批量，纯逻辑不连库）。
- * 重点看守不变量：
- * 1. list 的 rows/total 走同一只读快照事务（RepeatableRead），行与 DTO 同形；
- * 2. 批量删除：被引用/不存在的跳过并回报，只删可删行；deleted 取 deleteMany 的 count；
- * 3. 批量删除的「锁定即真相」：事务内按 id 升序 FOR NO KEY UPDATE 锁读，锁不到的行补进 skipped——
- *    deleted + skipped.length === attempted 恒成立（并发双删时也不会出现 {deleted:0, skipped:[]}）；
- * 4. 批量启停：updateManyAndReturn 同时 version 自增（让旧版本编辑失效），审计 detail.ids
- *    只记真正变更的行（勾了 3 个只改 2 个时，未变的那个不能进日志）。
- */
+
 
 type LogEntry = Record<string, unknown>;
 const operator = { sub: '1', username: 'tester' } as never;
@@ -30,7 +21,7 @@ function makeService(prisma: Record<string, unknown>, logs: LogEntry[]) {
   );
 }
 
-// ---------------- list：分页同快照 ----------------
+
 
 describe('list 分页同快照', () => {
   it('rows/total 走同一只读快照事务，status 透传 where，行与 DTO 同形（无 productCount）', async () => {
@@ -47,7 +38,7 @@ describe('list 分页同快照', () => {
         },
         count: async () => 2,
       },
-      // list 的 rows/total 走只读 RepeatableRead 快照事务（数组形式），桩把同一批查询并发执行即可
+
       $transaction: async (ops: Promise<unknown>[], opts?: { isolationLevel?: string }) => {
         txCalls.push({ opCount: ops.length, opts });
         return Promise.all(ops);
@@ -63,14 +54,14 @@ describe('list 分页同快照', () => {
     assert.equal(r.total, 2);
     assert.deepEqual(Object.keys(r.list[0]!).sort(), ['createdAt', 'id', 'name', 'remark', 'status', 'version']);
     assert.deepEqual(captured.where, { status: BRAND_STATUS.DISABLED });
-    // rows 与 total 必须来自同一个只读快照（RepeatableRead），否则并发写会给出「total 说还有、list 空」的自相矛盾
+
     assert.equal(txCalls.length, 1);
     assert.equal(txCalls[0]!.opCount, 2);
     assert.equal(txCalls[0]!.opts?.isolationLevel, 'RepeatableRead');
   });
 });
 
-// ---------------- 品牌拼音/首字母搜索 ----------------
+
 
 describe('品牌关键字走 searchToken', () => {
   it('list 的 keyword 同时匹配 searchToken 与 name（兜底旧行）', async () => {
@@ -120,7 +111,7 @@ describe('品牌关键字走 searchToken', () => {
   });
 });
 
-// ---------------- batchStatus ----------------
+
 
 describe('batchStatus', () => {
   it('updateManyAndReturn 同时 version 自增，审计只记真正变更的 id', async () => {
@@ -140,13 +131,13 @@ describe('batchStatus', () => {
           captured.data = args.data;
           captured.where = args.where;
           captured.select = args.select;
-          // 勾了 3 个，其中 3 已是停用态、不进 where → RETURNING 只回 1/2
+
           return [{ id: 1n }, { id: 2n }];
         },
-        // 没改的行要回查是否存在：3 还在 → already（本来就是目标状态）
+
         findMany: async () => [{ id: 3n }],
       },
-      // 批量启停的写与审计同事务：桩把同一套 brand 委托透传进事务
+
       $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
         fn({ brand: prisma.brand }),
     };
@@ -156,15 +147,15 @@ describe('batchStatus', () => {
       operator,
       IP,
     );
-    // 未改的行要说清「为什么没改」：3 还在库里 → already
+
     assert.deepEqual(r, { updated: 2, skipped: [{ id: 3, reason: 'already' }] });
-    // 只更新状态需变化的行：where 必须排除已是目标状态的行
+
     assert.deepEqual(captured.where?.status, { not: BRAND_STATUS.DISABLED });
     assert.deepEqual(captured.data, { status: BRAND_STATUS.DISABLED, version: { increment: 1 } });
-    // 只取 id 回来写审计（整行返回没必要）
+
     assert.deepEqual(captured.select, { id: true });
     assert.equal(logs[0]!.targetDesc, '品牌批量停用（2 个）');
-    // 审计的 ids 必须是这次真正改动的行，未变的 3 不能出现
+
     assert.deepEqual((logs[0]!.detail as { ids: number[] }).ids, [1, 2]);
     assert.equal((logs[0]!.detail as { skipped: number }).skipped, 1);
   });
@@ -173,7 +164,7 @@ describe('batchStatus', () => {
     const prisma = {
       brand: {
         updateManyAndReturn: async () => [{ id: 1n }],
-        // 2、3 都查不到：行已被并发删除
+
         findMany: async () => [],
       },
       $transaction: async (fn: (tx: Record<string, unknown>) => Promise<unknown>) =>
@@ -195,9 +186,9 @@ describe('batchStatus', () => {
   });
 });
 
-// ---------------- batchDelete ----------------
 
-/** 记录审计调用时是否带 { tx }——删除与留痕同事务是硬约束，mock 必须能看见第二个参数 */
+
+
 function makeServiceWithOpts(
   prisma: Record<string, unknown>,
   logs: LogEntry[],
@@ -237,7 +228,7 @@ describe('batchDelete', () => {
         ],
       },
       product: {
-        // 引用预检命中即停：reason 是中性句（2026-11-05 起不再带引用数）
+
         groupBy: async () => [{ brandId: 2n, _count: { _all: 2 } }],
       },
       $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
@@ -259,20 +250,20 @@ describe('batchDelete', () => {
       candidates: Array<{ id: number; name: string }>;
       skipped: unknown[];
     };
-    // 三个数必须能对上账：入参 3 = 删 1 + 跳过 2
+
     assert.equal(detail.attempted, 3);
     assert.equal(detail.deleted, 1);
     assert.equal(detail.deleted + detail.skipped.length, detail.attempted);
-    // 审计记的是「本次尝试删除的行 + 名字」：行删掉后名字就再也查不到了
+
     assert.deepEqual(detail.candidates, [{ id: 1, name: '可删牌' }]);
-    // 断言的第二参数是事务句柄：审计与删除必须同一事务，否则进程中断会「删了但无痕」
+
     assert.ok(optsSeen[0]?.tx, '审计必须带 { tx }');
   });
 
   it('全部被跳过（0 删除）也留痕，且审计同样在事务内（写库失败不许静默成功）', async () => {
     const logs: LogEntry[] = [];
     const optsSeen: Array<{ tx?: unknown } | undefined> = [];
-    // 0 删除分支只有审计 + 回填，没有业务写，事务句柄是空壳
+
     const tx = {};
     const prisma = {
       brand: { findMany: async () => [{ id: 2n, name: '在用牌' }] },
@@ -323,7 +314,7 @@ describe('batchDelete', () => {
     const detail = logs[0]!.detail as { attempted: number; deleted: number; skipped: unknown[] };
     assert.equal(detail.attempted, 2);
     assert.equal(detail.deleted + detail.skipped.length, detail.attempted);
-    // candidates 只记真正锁到手的行（删掉的就是这些）
+
     assert.deepEqual(
       (logs[0]!.detail as { candidates: Array<{ id: number; name: string }> }).candidates,
       [{ id: 1, name: 'A' }],

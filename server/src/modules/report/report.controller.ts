@@ -8,7 +8,7 @@ import {
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { ReportService } from './report.service.js';
 
-// 报表端点（3.6/3.7）：全部 report.view；无采购报表/毛利端点
+
 @Controller('report')
 export class ReportController {
   constructor(private readonly report: ReportService) {}

@@ -28,7 +28,7 @@ import { InventoryService } from './stock/inventory.service.js';
 import { StocktakeService } from './stocktake/stocktake.service.js';
 import { InventoryAdjustService } from './stock/inventory-adjust.service.js';
 
-// 库存端点（3.3）：流水/预警查看、盘点发起与录实盘、盘点确认与报损报溢全部登录即可用（2026-11-02 起无权限码）；schema 一律取自 api-contracts（铁律 6）。
+
 @Controller('inventory')
 export class InventoryController {
   constructor(

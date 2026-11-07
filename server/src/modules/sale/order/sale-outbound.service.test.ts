@@ -2,17 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SaleOutboundService, type SaleOutboundLine } from './sale-outbound.service.js';
 
-/**
- * 销售出库加锁顺序单测（2026-10-27 死锁修复的接线锁）。
- *
- * 为什么必须锁这一条：库存行锁必须全局按 product_id 升序获取，否则两张商品顺序相反的单
- * 同时提交会成环（实测 PostgreSQL 1016ms 后杀掉一个，抛 40P01 → 用户看到「系统繁忙」）。
- * 采购与销售退货早已按 id 序加锁，销售出库曾是唯一按用户录入顺序加锁的路径
- * （POS 里顺序 = 扫码顺序，不可控）。
- *
- * 这个测试的价值在于：排序一旦被"顺手简化"掉，功能测试和单量小的场景都不会红——
- * 只有并发下单的商家会遇到偶发失败，且堆栈里只有 P40P01，很难回溯到这一行。
- */
+
 
 function line(productId: number | null, qty = '1.00'): SaleOutboundLine {
   return {
@@ -27,7 +17,7 @@ function line(productId: number | null, qty = '1.00'): SaleOutboundLine {
   };
 }
 
-// 假 tx：只用来占位；假 inventory 记录 changeStock 的调用顺序
+
 function makeService() {
   const calls: Array<{ productId: number; changeQty: string; bizType: string; bizId: number }> = [];
   const inventory = {

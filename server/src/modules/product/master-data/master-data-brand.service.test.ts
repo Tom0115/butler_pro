@@ -9,16 +9,7 @@ import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
 import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
-/**
- * delete 单测（P2/P3 加固，纯逻辑不连库）。
- *
- * 四个不变量：
- * 1. 非幂等语义——目标不存在就报 BRAND_NOT_FOUND，与单位/分类/商品一致（「已删」和「我删的」不能混为一谈）；
- * 2. 被商品引用（应用层或并发窗口 FK P2003）一律 IN_USE，不是 NOT_FOUND；
- * 3. 带 version 时 CAS（deleteMany id+version）；count=0 再区分「并发已删→BRAND_NOT_FOUND」
- *    与「版本已变→BRAND_VERSION_CONFLICT」；
- * 4. 成功删除写审计，detail 记录删除前的 name/status，且审计与删除同一事务（{tx}）。
- */
+
 
 type LogEntry = Record<string, unknown>;
 
@@ -31,7 +22,7 @@ function stubService(opts: {
   logs?: LogEntry[];
 }) {
   const logs = opts.logs ?? [];
-  // 审计必须拿到事务句柄：删除与留痕同事务是硬约束（进程中断不会「删了但无痕」）
+
   const txSeen: unknown[] = [];
   let findUniqueCalls = 0;
   const brand = {
@@ -48,7 +39,7 @@ function stubService(opts: {
   const product = {
     findFirst: async () => opts.referenced ?? null,
   };
-  // 事务内外同一套委托：delete 的 before 预读、引用预检、CAS 删除全在 $transaction 里（与 update 同口径，事务外不再读库）
+
   const prisma = {
     brand,
     product,
@@ -126,7 +117,7 @@ describe('delete', () => {
       caught = e as BizException;
     }
     assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
-    // 与 update 同形状：前端才能「只换令牌、内容不动再点一次」
+
     assert.deepEqual(caught?.bizDetails, { currentVersion: 1, expectedVersion: 0 });
     assert.equal(deleted, false);
   });
@@ -187,7 +178,7 @@ describe('delete', () => {
     assert.equal(logs.length, 1);
     assert.deepEqual(logs[0].detail, { name: '正泰', status: BRAND_STATUS.ENABLED });
     assert.equal(logs[0].targetDesc, '品牌 正泰');
-    // 审计走同一个事务句柄：否则杀进程会留下「已删、无痕」，审计与删除必须同时可见
+
     assert.equal(txSeen.length, 1);
   });
 
@@ -200,7 +191,7 @@ describe('delete', () => {
     await s1.service.delete({ id: 1, version: 7 }, operator, IP);
     assert.deepEqual(withVersion.where, { id: 1n, version: 7 });
 
-    // version=0 是合法版本号：判据必须是「与库内版本不等」，不能写成真值判断（0 会被当没带）
+
     const zero: { where?: Record<string, unknown> } = {};
     const s2 = stubService({ before: { name: 'x', status: BRAND_STATUS.ENABLED, version: 0 }, captured: zero });
     await s2.service.delete({ id: 1, version: 0 }, operator, IP);
@@ -208,20 +199,20 @@ describe('delete', () => {
   });
 });
 
-// ---------------- ensure ----------------
-// 不变量：
-// 1. 命中已有（同口径：快路径/归一兜底）直接复用，created:false，不新建；
-// 2. 命中但停用 → BRAND_DISABLED（停用品牌不得作新引用）；
-// 3. 新建走 create，写 searchToken（与检索同源）+ creatorId，并写审计 created:true；
-// 4. 并发被抢先建（P2002）→ 回读已有行 created:false；回读发现停用仍抛 BRAND_DISABLED；
-//    回读不到则原样上抛，不吞并发错。
+
+
+
+
+
+
+
 
 type EnsureRow = { id: bigint; name: string; status: string };
 type EnsureCreateData = { name: string; searchToken: string; creatorId: bigint };
 
 function stubEnsure(opts: {
-  queryResults?: EnsureRow[][]; // $queryRaw 每次调用返回：第 1 次=预检，第 2 次=P2002 回读
-  fallbackRows?: EnsureRow[]; // 快路径查不到时 toCompareKey 兜底比对的候选
+  queryResults?: EnsureRow[][];
+  fallbackRows?: EnsureRow[];
   create?: (data: EnsureCreateData) => Promise<{ id: bigint; name: string }>;
   logs?: LogEntry[];
   captured?: { data?: EnsureCreateData; calls: number };
@@ -237,7 +228,7 @@ function stubEnsure(opts: {
       return opts.create ? opts.create(args.data) : { id: 99n, name: args.data.name };
     },
   };
-  // ensure 的建档与审计同事务（与 create 同口径）：桩把同一套 brand 委托透传进事务
+
   const prisma = {
     $queryRaw: async () => opts.queryResults?.[q++] ?? [],
     brand,
@@ -281,7 +272,7 @@ describe('ensure', () => {
       caught = e as BizException;
     }
     assert.equal(caught?.bizCode, ERR.PRODUCT.BRAND_DISABLED);
-    // 与 create/update 的重名冲突同形状：调用方才能指向具体那条停用档去启用
+
     assert.deepEqual(caught?.bizDetails, {
       reason: 'archive_disabled_conflict',
       existing: { id: 3, name: '正泰', status: BRAND_STATUS.DISABLED },
@@ -385,19 +376,10 @@ const UPDATE_ROW: BrandRow = {
   version: 3,
 };
 
-/**
- * update 单测（2026-10-29 与 unitUpdate 同步改 updateManyAndReturn 后补；此前零测试）。
- *
- * 三条不变量：
- * 1. CAS 用复合 where {id, version} + version 自增，写与返回同一条语句：
- *    返回值必然是本次写入的行（不存在「再查一次」被他人覆盖的回读窗口）；
- * 2. 返回空数组二义：行已删 → BRAND_NOT_FOUND、version 陈旧 → BRAND_VERSION_CONFLICT；
- * 3. 改名同时重算 searchToken（方案 A：品牌检索信息在 brands.search_token，不在 products），
- *    撞唯一键走 guardDb → refineNameConflict，不落 500。
- */
+
 function stubUpdate(opts: {
   before?: { name: string; status: string; remark: string | null } | null;
-  /** updateManyAndReturn 返回的行；null/缺省 = 沿用「按 data 改写后的 UPDATE_ROW」 */
+
   rows?: BrandRow[] | null;
   existsAfter?: boolean;
   updateThrows?: unknown;
@@ -411,7 +393,7 @@ function stubUpdate(opts: {
     brand: {
       findUnique: async () => {
         findUniqueCalls += 1;
-        // 第 1 次是事务内的现值（补全 id/createdAt，供「没变化直接回当前行」分支用）；之后是空数组分支的存在性回查
+
         if (findUniqueCalls === 1) return opts.before ? { ...UPDATE_ROW, ...opts.before } : null;
         return opts.existsAfter ? { id: 1n, version: 7 } : null;
       },
@@ -437,10 +419,10 @@ function stubUpdate(opts: {
         ];
       },
     },
-    // refineNameConflict → findMasterDataByName 快路径（lower(name) 表达式唯一索引）
+
     $queryRaw: async () => opts.dupHits ?? [],
   };
-  // 事务桩：service 现在把 CAS 写、审计、幂等回填放进同一个 $transaction，把同一套委托透传进去（事务语义在 e2e 里验）
+
   const withTx = {
     ...prisma,
     $transaction: async (fn: (t: typeof prisma) => Promise<unknown>) => fn(prisma),
@@ -472,7 +454,7 @@ describe('update', () => {
     assert.deepEqual(captured.where, { id: 1n, version: 3 });
     assert.equal(captured.data?.searchToken, buildBrandSearchText('正泰电工'));
     assert.deepEqual(captured.data?.version, { increment: 1 });
-    // 返回的就是本次写入的行：version 自增在返回值里可见，无需再查
+
     assert.equal(r.version, 4);
     assert.equal(r.name, '正泰电工');
     assert.equal(logs.length, 1);
@@ -495,7 +477,7 @@ describe('update', () => {
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_VERSION_CONFLICT);
-        // details 给程序用：前端靠 currentVersion 自动换令牌，而不是只看到一句「请刷新」
+
         assert.deepEqual(e.bizDetails, { currentVersion: 7, expectedVersion: 1 });
         return true;
       },
@@ -547,13 +529,13 @@ describe('update', () => {
       operator,
       IP,
     );
-    // 差量提交：没改名的请求绝不能把 name（undefined）写进 SET，否则换令牌重发就是合法覆盖
+
     assert.equal('name' in (captured.data ?? {}), false);
     assert.equal('searchToken' in (captured.data ?? {}), false);
     assert.equal('remark' in (captured.data ?? {}), false);
     assert.equal(captured.data?.status, BRAND_STATUS.DISABLED);
     assert.equal(r.version, 4);
-    // 只改状态：名字没动就不该在 detail 里留一对「改前=改后」（噪声），只在真改名时才带 before/after
+
     assert.deepEqual(logs[0]?.detail, {
       statusBefore: BRAND_STATUS.ENABLED,
       statusAfter: BRAND_STATUS.DISABLED,
@@ -601,7 +583,7 @@ describe('update', () => {
       (e: unknown) => {
         assert.ok(e instanceof BizException);
         assert.equal(e.bizCode, ERR.PRODUCT.BRAND_EXISTS);
-        // 没有 .catch(refineNameConflict) 时这里只有笼统「品牌名称已存在」，不含档名与停用状态
+
         assert.match(e.message, /正泰电工/);
         assert.match(e.message, /停用状态/);
         assert.equal((e.bizDetails as { reason?: string }).reason, 'archive_disabled_conflict');
@@ -612,16 +594,14 @@ describe('update', () => {
   });
 });
 
-/**
- * batchStatus 单测：批量启停是不可逆动作，写、审计、幂等回填必须同一事务（与 create/update/delete 同口径）。
- */
+
 function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?: LogEntry[] } = {}) {
   const logs = opts.logs ?? [];
   const txSeen: unknown[] = [];
   const completed: number[] = [];
   const brand = {
     updateManyAndReturn: async () => (opts.changed ?? []).map((id) => ({ id })),
-    // 没改的行要回查是否存在：命中 = already（本来就是目标状态），查不到 = missing
+
     findMany: async () => (opts.existing ?? []).map((id) => ({ id })),
   };
   const tx = {
@@ -652,7 +632,7 @@ function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?:
 
 describe('batchStatus', () => {
   it('写与审计同事务，detail 只记真正变更的 id（已是目标状态的行不算进来）', async () => {
-    // 2 没进 updateManyAndReturn（已是停用态）但行还在 → skipped.reason = already
+
     const { service, logs, txSeen } = stubBatchStatus({ changed: [1n, 3n], existing: [2n] });
     const r = await service.batchStatus(
       { ids: [1, 2, 3], status: BRAND_STATUS.DISABLED } as never,

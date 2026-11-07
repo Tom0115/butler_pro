@@ -1,6 +1,6 @@
-// 库存域（inventory 模块，REQUIREMENTS 5.3）：实时库存 + 出入库流水 + 盘点
 
-// 实时库存（5.3）：单店单库存池，一个商品一行；qty 恒等于全部流水之和（规则 A1 恒等式）；本表唯一合法写入方 = 库存服务（规则 B1：事务 + FOR UPDATE 行锁 + 流水），其他代码禁止直写
+
+
 model Inventory {
   id        BigInt   @id @default(autoincrement())
   productId BigInt   @unique @map("product_id")
@@ -11,7 +11,7 @@ model Inventory {
   @@map("inventories")
 }
 
-// 出入库流水（5.3）：只增不改（规则 B4）。bizType 开放集合：varchar + 契约 INVENTORY_BIZ_TYPES 锁死
+
 model InventoryRecord {
   id         BigInt   @id @default(autoincrement())
   productId  BigInt   @map("product_id")
@@ -19,7 +19,7 @@ model InventoryRecord {
   changeQty  Decimal  @map("change_qty") @db.Decimal(12, 2)
   afterQty   Decimal  @map("after_qty") @db.Decimal(12, 2)
   bizType    String   @map("biz_type") @db.VarChar(20)
-  bizId      BigInt?  @map("biz_id") // 来源单据 id（流水页可跳转原单）
+  bizId      BigInt?  @map("biz_id")
   operatorId BigInt?  @map("operator_id")
   operator   User?    @relation(fields: [operatorId], references: [id])
   remark     String?  @db.VarChar(200)
@@ -35,10 +35,10 @@ enum StocktakeStatus {
   cancelled
 }
 
-// 盘点（3.4）：生成时快照账面数，确认时按最新账面重算并调库存（stocktake 流水，走 B1）；均价退役后不再记盈亏金额，只记数量差异。
+
 model Stocktaking {
   id          BigInt            @id @default(autoincrement())
-  stocktakeNo String            @unique @map("stocktake_no") @db.VarChar(32) // PD20260903-0001
+  stocktakeNo String            @unique @map("stocktake_no") @db.VarChar(32)
   status      StocktakeStatus   @default(draft)
   confirmedBy BigInt?           @map("confirmed_by")
   confirmer   User?             @relation("StocktakeConfirmer", fields: [confirmedBy], references: [id])
@@ -59,9 +59,9 @@ model StocktakingItem {
   stocktaking Stocktaking @relation(fields: [stocktakeId], references: [id])
   productId   BigInt      @map("product_id")
   product     Product     @relation(fields: [productId], references: [id])
-  bookQty     Decimal     @map("book_qty") @db.Decimal(12, 2) // 生成时账面快照
-  actualQty   Decimal?    @map("actual_qty") @db.Decimal(12, 2) // 实盘数（未盘为空）
-  diffQty     Decimal?    @map("diff_qty") @db.Decimal(12, 2) // 确认时按最新账面重算
+  bookQty     Decimal     @map("book_qty") @db.Decimal(12, 2)
+  actualQty   Decimal?    @map("actual_qty") @db.Decimal(12, 2)
+  diffQty     Decimal?    @map("diff_qty") @db.Decimal(12, 2)
 
   @@index([stocktakeId])
   @@index([productId])

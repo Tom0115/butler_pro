@@ -15,7 +15,7 @@ import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
 import { toProductDto } from './product-dto.js';
 import { loadProductDetailRow } from './product-detail-row.js';
 
-// 商品读侧用例（5.4）：列表 / 关键词搜索 / 详情 / 建档防重检查；写侧在 ProductService——搜索的 raw SQL + 相关性排序是独立复杂度故单列查询服务。
+
 @Injectable()
 export class ProductQueryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -49,9 +49,9 @@ export class ProductQueryService {
     };
   }
 
-  // ---------------- 过滤构造（list 两条查询路径的共享私有件） ----------------
 
-  // 分类筛选：未分类优先；选中分类时连带全部子孙（多级树，内存 BFS）
+
+
   private async resolveCategoryIds(
     query: Pick<ProductListQuery, 'categoryId' | 'uncategorized'>,
   ): Promise<bigint[] | undefined> {
@@ -61,7 +61,7 @@ export class ProductQueryService {
     return undefined;
   }
 
-  // 非关键词路径的 Prisma where（状态/品牌/库存/分类）
+
   private buildFilterWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
     categoryIds: bigint[] | undefined,
@@ -70,7 +70,7 @@ export class ProductQueryService {
     return {
       ...(query.status ? { status: query.status } : {}),
       ...(query.brandId != null ? { brandId: BigInt(query.brandId) } : {}),
-      // 库存过滤（有库存 = qty > 0；零库存 = 无库存记录或 qty ≤ 0——负库存行归此档，见 C2）
+
       ...(query.stock === 'in' ? { inventory: { qty: { gt: 0 } } } : {}),
       ...(query.stock === 'zero'
         ? { OR: [{ inventory: null }, { inventory: { qty: { lte: 0 } } }] }
@@ -80,7 +80,7 @@ export class ProductQueryService {
     };
   }
 
-  // 关键词 SQL 条件（不含排序）：每个词 = search_text LIKE OR brand_id ∈ 该词命中的品牌集合（两段式，先在品牌表解析 id 再回商品单表 BitmapOr），等价于旧口径且不跨表 OR 废 trgm 索引
+
   private filterSqlConditions(
     query: Omit<ProductListQuery, 'page' | 'pageSize' | 'keywords'>,
     categoryIds: bigint[] | undefined,
@@ -105,7 +105,7 @@ export class ProductQueryService {
     return conditions;
   }
 
-  // 回退阶段（原口径）：逐词 search_text LIKE / 品牌命中，词内符号已被分词吃掉，一个 k-1 会变成 k 与 1 各自去命中——宽松但召回高，只在精确阶段零命中时才用
+
   private buildKeywordsWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
     categoryIds: bigint[] | undefined,
@@ -119,7 +119,7 @@ export class ProductQueryService {
     return Prisma.join(conditions, ' AND ');
   }
 
-  // 精确阶段：按用户输入的「段」匹配、段内不拆——k-1 只认 %k-1% 或 %k1%，不会退化成 k 与 1 的 AND；品牌同样按这两种形态在 search_token 上命中
+
   private buildPreciseWhere(
     query: Omit<ProductListQuery, 'page' | 'pageSize'> & { keywords: string },
     categoryIds: bigint[] | undefined,
@@ -136,7 +136,7 @@ export class ProductQueryService {
     return Prisma.join(conditions, ' AND ');
   }
 
-  // 关键词搜索（5.4）：多词 AND 全命中后按词级相关性排序——名称精确 > 名称前缀 > 首词位置（名称+规格）> 命中次数 > 名称/id（构造见 product-search-rank.ts，口径依据与边界在其头注释）；排序口径为原始输入 trim 后与 name 比较，LIKE 模式对 % _ 反斜杠转义（5.4），分词路径的词已 normalize 只剩字母数字与 CJK，无通配符风险
+
   private async searchWithOrder(
     query: ProductListQuery & { keywords: string },
     categoryIds: bigint[] | undefined,
@@ -162,11 +162,11 @@ export class ProductQueryService {
         query,
       );
       if (precise.total > 0) return precise;
-      // 分词后为空（纯符号输入）：回退阶段没有词可匹配，放行等于「不过滤」、把全表带回来；精确阶段已按原样找过（输入 % 就找含 % 的行），没有就应当是没有
+
       if (words.length === 0) return precise;
     }
 
-    // 精确阶段零命中才回退（宽松分词）：用户感知不到，代价是这一次多一条 SQL
+
     const brandIdsByWord = await resolveKeywordBrandIds(this.prisma, words);
     const whereSql = this.buildKeywordsWhere(query, categoryIds, brandIdsByWord);
     return this.runIdQuery(
@@ -176,7 +176,7 @@ export class ProductQueryService {
     );
   }
 
-  // 两步取数：先按 SQL 拿 id 序（含排序与分页），再按 id 回表取展示字段
+
   private async runIdQuery(
     whereSql: Prisma.Sql,
     orderSql: Prisma.Sql,
@@ -217,21 +217,21 @@ export class ProductQueryService {
   }
 
   async detail(id: number): Promise<ProductDto> {
-    // 读取口径（include + 不存在时的报错）收口在 loadProductDetailRow：详情端点与写后响应共用同一份
+
     return toProductDto(await loadProductDetailRow(this.prisma, BigInt(id)));
   }
 
-  // 价格变动历史（详情抽屉时间线）：倒序取最近 100 条；Decimal → canonical 文本、时间格式化字符串（铁律 11）均在服务端完成，前端纯展示
+
   async priceHistory(id: number) {
     const productId = BigInt(id);
-    // 多取一条判断「还有更早的」：不额外 count（同一产品的历史行只会因为改价增长，count 也只是多一次往返）
+
     const rows = await this.prisma.productPriceHistory.findMany({
       where: { productId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: PRODUCT_PRICE_HISTORY_LIMIT + 1,
     });
-    // 商品不存在时报 NOT_FOUND 而不是空列表（2026-11-04，F4）：抽屉会把「已被删除」显示成「暂无变动记录」。
-    // 只在空结果时补一次存在性读——有历史行就意味着商品还在（历史行 FK 级联删除）
+
+
     if (!rows.length) {
       const exists = await this.prisma.product.findUnique({ where: { id: productId }, select: { id: true } });
       if (!exists) {
@@ -243,7 +243,7 @@ export class ProductQueryService {
         id: Number(r.id),
         target: r.target,
         fromPrice: r.fromPrice != null ? moneyText(r.fromPrice.toString()) : null,
-        // toPrice 为 null = 该行记录的是「清空」（2026-11-02），前端渲染成"清空"而不是 0
+
         toPrice: r.toPrice != null ? moneyText(r.toPrice.toString()) : null,
         username: r.username,
         createdAt: formatDateTime(r.createdAt),
@@ -252,7 +252,7 @@ export class ProductQueryService {
     };
   }
 
-  // 近 30 天成交统计（成交偏差分析，价格闭环第 3 层）：数量加权折后均价 vs 零售价；口径与加权依据见 product-sale-avg.ts 头注释，聚合走 Prisma aggregate（仅 completed、sale_date 窗口）、计算收口纯函数；售价口径统计，非成本（不涉 product.cost 过滤）
+
   async saleAvg(id: number) {
     const product = await this.prisma.product.findUnique({
       where: { id: BigInt(id) },

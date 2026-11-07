@@ -18,7 +18,7 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { applyStatementBudget } from '../../common/db/statement-budget.js';
 
-// 资金往来——收款单：钱由老板在系统外收，赊账客户按「给一部分」还款，单据级核销不存在——收款单只记「某客户某日给了多少钱、让利多少」（客户级事实），与销售单解耦不核销；客户余额全流水推导零存储（口径见 FundLedgerService）；未作废随时可编辑（铁律 10，改即生效无需冲正——余额全流水推导自动纠偏），作废留痕不删，乐观锁 B3；收款单 writeOffAmount = 优惠/减免（抹零/让利清账，非负；退款单不带）。
+
 
 const paymentInclude = {
   creator: { select: { name: true } },
@@ -34,17 +34,17 @@ export class FundService {
     private readonly opLog: OperationLogService,
   ) {}
 
-  // ---------------- 收款单 ----------------
+
 
   async paymentCreate(dto: PaymentCreateDto, operator: JwtUserPayload, ip: string) {
-    // 停用客户也放行：流失/停用客户的存量欠款仍要收（retained 同构）
+
     const customer = await this.prisma.customer.findUnique({
       where: { id: BigInt(dto.customerId) },
       select: { id: true, name: true },
     });
     if (!customer) throw new BizException(ERR.CUSTOMER.NOT_FOUND, '客户不存在或已被删除');
 
-    // 单号：计数器原子取号，必须在事务外——计数器行锁会持有到事务提交，放进事务内会让同一天的开单串行化；代价：业务回滚时该号作废（允许跳号）。
+
     const paymentNo = await nextOrderNo(this.prisma, 'payments');
 
     const createdId = await this.prisma.$transaction(async (tx) => {
@@ -82,7 +82,7 @@ export class FundService {
     return this.paymentDetail(Number(createdId));
   }
 
-  // 作废收款（管理员）：留痕不删，余额随之回滚（零存储推导自动生效）
+
   async paymentCancel(dto: PaymentCancelDto, operator: JwtUserPayload, ip: string) {
     const row = await this.prisma.payment.findUnique({
       where: { id: BigInt(dto.id) },
@@ -92,7 +92,7 @@ export class FundService {
     if (row.status !== PAYMENT_STATUS.COMPLETED) {
       throw new BizException(ERR.ORDER.NOT_CANCELLABLE, '该收款单已作废');
     }
-    // 作废也要推进 version：编辑与作废并发时编辑方的 CAS 必须能感知作废，两者共用同一条 version 链（否则新内容会写进已作废的单据）
+
     await guardDb(
       () =>
         this.prisma.payment.update({
@@ -123,7 +123,7 @@ export class FundService {
     return { success: true as const };
   }
 
-  // 编辑收款（铁律 10：未作废随时可改，改即生效——余额全流水推导自动纠偏；可改挂客户 = 记错客户的纠错场景），乐观锁 B3 与进货/销售编辑同口径
+
   async paymentUpdate(dto: PaymentUpdateDto, operator: JwtUserPayload, ip: string) {
     const customer = await this.prisma.customer.findUnique({
       where: { id: BigInt(dto.customerId) },
@@ -141,7 +141,7 @@ export class FundService {
       if (row.status !== PAYMENT_STATUS.COMPLETED) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅未作废的收款单可编辑');
       }
-      // 乐观锁 = version CAS（与销售/进货编辑同口径）：本路径无 FOR UPDATE，快路径比对只为文案，正确性由下方 CAS 写入保证（铁律 13）
+
       if (row.version !== dto.expectedVersion) {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '单据已被他人修改，请刷新后重试');
       }
@@ -188,7 +188,7 @@ export class FundService {
     return this.toDto(updated);
   }
 
-  // 收款单详情（列表/抽屉/开单页编辑回填共用；create 亦经此单源返回）
+
   async paymentDetail(id: number) {
     const row = await this.prisma.payment.findUnique({
       where: { id: BigInt(id) },
@@ -198,7 +198,7 @@ export class FundService {
     return this.toDto(row);
   }
 
-  // 收款单流水分页：全店流水 + 客户/关键词/日期窗/隐藏作废筛选；含作废单——有迹可循；表尾合计 = 当前筛选全量，非当前页
+
   async paymentList(query: PaymentListQuery) {
     const dateRange = dateColumnWindow(query.dateFrom, query.dateTo);
     const keyword = query.keyword?.trim();
@@ -228,9 +228,9 @@ export class FundService {
       this.prisma.payment.count({ where }),
       this.prisma.payment.aggregate({ where: { ...where, amount: { gt: 0 } }, _sum: { amount: true } }),
       this.prisma.payment.aggregate({ where: { ...where, amount: { lt: 0 } }, _sum: { amount: true } }),
-      // 优惠合计不限收款方向：纯减免单（amount=0）的让利也是真减免；负收款单校验层禁带优惠
+
       this.prisma.payment.aggregate({ where: { ...where, amount: { gte: 0 } }, _sum: { writeOffAmount: true } }),
-      // 按方式日结：当前筛选集的正收款按方式文本分组（方式是录入快照，口径靠开单页预设下拉保证；金额降序）
+
       this.prisma.payment.groupBy({
         by: ['method'],
         where: { ...where, amount: { gt: 0 } },
@@ -269,7 +269,7 @@ export class FundService {
       creatorName: row.creator.name,
       createdAt: formatDateTime(row.createdAt),
       updatedAt: formatDateTime(row.updatedAt),
-      // 并发令牌原样下发（不格式化）：编辑时回传，服务端 CAS 比较
+
       version: row.version,
       canEdit: row.status === PAYMENT_STATUS.COMPLETED,
       canCancel: row.status === PAYMENT_STATUS.COMPLETED,

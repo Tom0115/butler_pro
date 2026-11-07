@@ -2,15 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { fingerprintOf, type CapturedError } from './error-aggregator.js';
 
-/**
- * 错误指纹（2026-10-22 补可观测性）。
- *
- * 指纹决定"同一个 bug 是否被归并成一条"。算错的两种后果都严重：
- * - **太细**（含行号/变量）：同一 bug 随代码改动或不同入参裂成多条，
- *   运维看到 50 条"不同错误"，实际是 1 个问题 → 聚合失去意义。
- * - **太粗**（只按 name）：完全不同的 bug 被合并，第一条的栈掩盖了其余的。
- * 这里锁住"该合并的合并、该分开的分开"。
- */
+
 
 const base: CapturedError = {
   name: 'TypeError',
@@ -30,7 +22,7 @@ describe('fingerprintOf 错误指纹', () => {
       ...base,
       stack: [
         'TypeError: x is not a function',
-        '    at createSale (/app/server/dist/modules/sale/sale.service.js:999:42)', // 行号/列号都变了
+        '    at createSale (/app/server/dist/modules/sale/sale.service.js:999:42)',
         '    at processTicksAndRejections (node:internal/process/task_queues:95:5)',
       ].join('\n'),
     });

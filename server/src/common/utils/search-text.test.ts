@@ -10,10 +10,7 @@ import {
   splitKeywords,
 } from './search-text.js';
 
-/**
- * search_text 生成单测（testing.md 测试分层：纯逻辑不连库）。
- * 验收口径见 M2.md：多关键词搜索 `zt nxb 63` 式碎片（品牌拼音+名称拼音+数字）能命中。
- */
+
 describe('buildSearchText', () => {
   it('汉字生成 原词 + 全拼 + 首字母 三种形态', () => {
     const st = buildSearchText({ name: '农心辛拉面', code: '1001' });
@@ -36,8 +33,8 @@ describe('buildSearchText', () => {
       aliases: ['快乐水', '肥宅水'],
     });
     assert.ok(st.includes('kele'));
-    assert.ok(st.includes('kls')); // 快乐水首字母
-    assert.ok(st.includes('fzs')); // 肥宅水首字母
+    assert.ok(st.includes('kls'));
+    assert.ok(st.includes('fzs'));
     assert.doesNotMatch(st, /kekoukele/, '品牌名不进 products.search_text');
   });
 

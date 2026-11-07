@@ -1,20 +1,4 @@
-/**
- * 单号并发探针（2026-10-21 加固，坑 80 → 坑 83）。
- *
- * 演进史：
- * - 原实现「`SELECT MAX(no)+1` + 唯一索引撞了重试」：50 并发成功 46/50、耗时 1344ms、
- *   **重试 247 次**；极端并发下会耗尽重试预算，把「系统没挤出号」误报成「数据已存在」。
- * - 现实现「计数器原子取号」：50 并发 50/50、零重试。
- *
- * 本探针在真实 `order_no_counters` 表上跑真实并发（独立连接，避免被连接池串行化），断言：
- *   1. N 个并发取号全部成功、无需重试
- *   2. 取到的号**互不重复**（唯一必须成立的正确性）
- *   3. 序号连续无缺口（同一天同一 scope 的计数器单调 +1）
- *   4. 业务失败时已领的号不退回 —— **允许跳号**，这是性能取舍不是缺陷
- *   5. 收尾清理，不污染真实计数器（探针用独立 scope 'ZZ'）
- *
- * 用法：pnpm --filter @butler/server probe:orderno
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
@@ -40,7 +24,7 @@ function check(label: string, ok: boolean, detail = '') {
 }
 
 const CONCURRENCY = 50;
-/** 探针专用 scope（不碰真实单据前缀，避免污染线上计数） */
+
 const PROBE_SCOPE = 'ZZ';
 
 async function main() {
@@ -54,7 +38,7 @@ async function main() {
   try {
     await db.$executeRaw`DELETE FROM order_no_counters WHERE scope = ${PROBE_SCOPE}`;
 
-    // ---- 取号（与生产同款 SQL，只是 scope 换成探针值）----
+
     const t0 = Date.now();
     const seqs = await Promise.all(
       clients.map(async (c) => {
@@ -85,7 +69,7 @@ async function main() {
       `范围 ${Math.min(...seqs)}..${Math.max(...seqs)}`,
     );
 
-    // ---- 允许跳号验证：取号后业务失败（号不退回）----
+
     const [before] = await db.$queryRaw<Array<{ seq: number }>>`
       SELECT seq FROM order_no_counters WHERE scope = ${PROBE_SCOPE} AND day = CURRENT_DATE`;
     await db.$queryRaw`
@@ -103,7 +87,7 @@ async function main() {
 
     console.log(`  info ${CONCURRENCY} 并发取号耗时 ${ms}ms（旧实现实测 1344ms / 重试 247 次）`);
 
-    // ---- 清理 ----
+
     await db.$executeRaw`DELETE FROM order_no_counters WHERE scope = ${PROBE_SCOPE}`;
     const [left] = await db.$queryRaw<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM order_no_counters WHERE scope = ${PROBE_SCOPE}`;

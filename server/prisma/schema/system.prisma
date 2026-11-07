@@ -1,6 +1,6 @@
-// 系统域（auth + system 模块）：用户/角色/权限 + 操作日志
 
-// 封闭小集合用 Prisma enum 在 DB 层锁死取值（api.md 常量规范）
+
+
 enum UserStatus {
   enabled
   disabled
@@ -8,7 +8,7 @@ enum UserStatus {
 
 model Role {
   id          BigInt   @id @default(autoincrement())
-  name        String   @unique @db.VarChar(50) // 角色名不区分大小写（手写索引 roles_name_lower_key，见 handwritten-sql.md）
+  name        String   @unique @db.VarChar(50)
   permissions Json
   remark      String?  @db.VarChar(200)
   users       User[]
@@ -20,7 +20,7 @@ model Role {
 
 model User {
   id                    BigInt                @id @default(autoincrement())
-  username              String                @unique @db.VarChar(50) // 登录名不区分大小写（手写索引 users_username_lower_key；登录也按 lower 比对）
+  username              String                @unique @db.VarChar(50)
   passwordHash          String                @map("password_hash") @db.VarChar(100)
   name                  String                @db.VarChar(50)
   roleId                BigInt                @map("role_id")
@@ -48,13 +48,13 @@ model User {
   @@map("users")
 }
 
-// 只增不改不删（应用层禁改 + 规则 B4）；detail 存变更前后快照。// module/action 为开放增长集合：DB 层 varchar，取值与中文名的唯一来源 = 契约包 constants.ts
+
 model OperationLog {
   id         BigInt   @id @default(autoincrement())
   userId     BigInt?  @map("user_id")
-  username   String   @db.VarChar(50) // 操作人快照
-  module     String   @db.VarChar(30) // auth / system / product / customer / sale / inventory（开放集合，历史行可含已退役的 purchase/fund）
-  action     String   @db.VarChar(50) // login / login_failed / create / update / reset_password / toggle_status ...
+  username   String   @db.VarChar(50)
+  module     String   @db.VarChar(30)
+  action     String   @db.VarChar(50)
   targetId   BigInt?  @map("target_id")
   targetDesc String?  @map("target_desc") @db.VarChar(200)
   detail     Json?
@@ -66,7 +66,7 @@ model OperationLog {
   @@map("operation_logs")
 }
 
-// 单号计数器：`(scope=前缀, day=业务日)` → 当日已用到的最大序号；取号用单条原子语句（INSERT ... ON CONFLICT DO UPDATE ... RETURNING），不再走「MAX(no)+1 + 唯一索引撞了重试」——后者实测 50 并发要重试 247 次、耗时 1344ms；允许跳号：取号在业务事务之外执行，业务回滚时已领的号不退回；这是刻意取舍——放进业务事务会让行锁持有到 commit，同一天开单全被串行化（实测 20 并发、每笔 30ms 业务：事务内 851ms vs 事务外 44ms）；单号只是给人看的标识，不承载连续性语义（银行流水亦不连续）。
+
 model OrderNoCounter {
   scope String   @db.VarChar(10)
   day   DateTime @db.Date
@@ -76,16 +76,16 @@ model OrderNoCounter {
   @@map("order_no_counters")
 }
 
-// 请求幂等键：防「手抖双击 / 网络重放 / 客户端重试」导致同一笔业务被提交两次——此前只靠前端按钮 loading 置灰 + 单号唯一索引兜底，那是体验层的概率性防重、不是契约层保证（绕过 UI 直调接口、或响应丢失后重试都会产生两张单）；语义 = 严格「同一次请求只生效一次」：key 为客户端 UUID（每次提交意图一个，重试沿用同一个），scope 为端点标识，首次请求执行并记录响应、重复请求直接回放首次响应，过期行保留 24h 定期清理。
+
 model IdempotencyKey {
   key       String   @db.VarChar(64)
   scope     String   @db.VarChar(100)
-  /// 首次执行的响应体（JSON 文本）：重复请求原样回放，保证客户端看到同一结果
+
   response  String?  @db.Text
-  /// 请求体指纹（归一化 JSON 的 sha256）：同一个键只允许承载同一份内容——键相同而内容不同时拒绝，不能静默回放旧响应；
-  /// NULL = 加列之前留下的行（历史行无从追溯，回收时按旧行为放行）
+
+
   requestHash String? @map("request_hash") @db.VarChar(64)
-  /// pending 执行中 / completed 已完成（执行中收到重复请求 → 409 冲突，避免双写）
+
   status    String   @default("pending") @db.VarChar(20)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -93,7 +93,7 @@ model IdempotencyKey {
   @@index([createdAt])
   @@map("idempotency_keys")
 }
-// 登录限流计数（落库）：此前放内存——重启清零 + 多实例各算各的，注释承诺的「15 分钟 10 次」在两者任一情形下都不成立；落库后重启不清零、多实例共享同一份计数；key = 客户端 IP（含 IPv6 前的 ::ffff: 前缀，原样存），windowStart 为窗口起点；过期行由「惰性删除 + 定期清理」处理（登录路径 cleanup 见 LoginRateLimiter）；本表是可重建的运维态数据（非业务事实），故允许 DELETE（不属于只增表）。
+
 model LoginAttempt {
   key         String   @id @db.VarChar(64)
   count       Int      @default(0)
@@ -104,7 +104,7 @@ model LoginAttempt {
   @@map("login_attempts")
 }
 
-// 错误聚合：未处理异常按指纹归并，一指纹一行（count 累加、last_seen/last_sample 刷新）——表不随错误量增长；指纹 = sha256(name|业务首帧|route) 前 16 位，故意不含行号（行号漂移会让同一 bug 裂成多条，聚合失效）；本表是可重建的运维态数据（非业务事实），允许 DELETE（清理陈旧条目），不属于只增表范围，属主/授权见迁移 20261022200000；注意：两个时间列不加 @default(now())——写入由 error-aggregator 的 SQL 显式给值，加默认值会让 migrate diff 要求 ALTER COLUMN ... SET DEFAULT（实测真实漂移）。
+
 model ErrorAggregate {
   fingerprint String   @id @db.VarChar(32)
   name        String   @db.VarChar(120)
@@ -113,7 +113,7 @@ model ErrorAggregate {
   count       BigInt   @default(1)
   firstSeenAt DateTime @map("first_seen_at") @db.Timestamptz(3)
   lastSeenAt  DateTime @map("last_seen_at") @db.Timestamptz(3)
-  /// 最近一次的样本：message + 前 12 行栈 + method/status/rid
+
   lastSample  Json     @map("last_sample")
 
   @@index([lastSeenAt(sort: Desc)])

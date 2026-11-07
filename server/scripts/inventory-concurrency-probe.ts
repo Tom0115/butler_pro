@@ -1,17 +1,4 @@
-/**
- * 库存并发/一致性真库探针（2026-10-22 审计补口）。
- *
- * 覆盖本轮修的三处：
- *  1) changeStock 首插竞态：无库存行的商品并发变动，旧实现「查不到就 create」会撞
- *     inventories_product_id_key（23505）导致一方业务失败；现在 upsert 后双方都成功，
- *     且 after_qty 链连续。
- *  2) 唯一 draft 盘点单：check-then-act 升级为部分唯一索引，并发创建只有一个成功，
- *     另一个拿到 P2002（guardDb 翻译为 DRAFT_EXISTS）。
- *  3) 盘点确认的锁内重算：确认前后账面与流水恒等（A1）。
- *
- * 安全性：只用自己建的临时商品/盘点单，结束全部清理（含占位流水，按 ± 抵消删除）。
- * 用法：pnpm --filter @butler/server probe:inventory
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
@@ -33,7 +20,7 @@ const fail = (msg: string): never => {
   process.exit(1);
 };
 
-/** 清掉本探针过去遗留的商品（按名称），保证可重复运行 */
+
 async function purgeProbes(db: PrismaClient) {
   const rows = await db.$queryRaw<Array<{ id: bigint }>>`
     SELECT id FROM products WHERE name = ${TAG}`;
@@ -60,7 +47,7 @@ async function main() {
 
   try {
     await purgeProbes(db);
-    // ---------- 准备：临时商品（enabled，无库存行）+ 临时单位 ----------
+
     const unit = await db.unit.findFirst({ select: { id: true } });
     if (!unit) fail('没有可用单位，无法建测试商品');
     const product = await db.product.create({
@@ -71,19 +58,19 @@ async function main() {
         salePrice: '1.00',
         status: 'enabled',
         searchText: 'probe inventory',
-        // 派生键（坑 149 起 NOT NULL + 唯一）：探针写库也走同一份映射，别让 schema 变了探针还停在旧列集
+
         dupKey: dupKeyOf(TAG, null, null),
       },
       select: { id: true },
     });
     const pid = product.id;
 
-    // 确认没有库存行
+
     const none = await db.$queryRaw<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM inventories WHERE product_id = ${pid}`;
     if (none[0]!.n !== 0) fail('临时商品竟然已有库存行');
 
-    // ---------- 1) 并发首插：6 个连接同时 +1 ----------
+
     const bump = async (c: PrismaClient) => {
       await c.$transaction(async (tx) => {
         await tx.$executeRaw`
@@ -121,9 +108,9 @@ async function main() {
     }
     console.log('  ok  并发后 qty = Σ流水 = 6.00（A1 恒等式成立，无丢失更新）');
 
-    // ---------- 2) 唯一 draft 盘点单：DB 部分唯一索引互斥 ----------
-    // 注意：业务库可能已有别人正在录的 draft（那是正常状态），此时候选全部会撞索引。
-    // 所以先探明现状：已有 draft ⇒ 断言"再建必失败"；没有 ⇒ 断言"并发两个只成一个"。
+
+
+
     const existingDraft = await db.$queryRaw<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM stocktakings WHERE status = 'draft'`;
     const mkDraft = async (c: PrismaClient, no: string) => {
@@ -155,7 +142,7 @@ async function main() {
       console.log('  ok  并发建 draft：1 成功 + 1 撞唯一索引 P2002（旧实现两个都成功）');
     }
 
-    // ---------- 清理 ----------
+
     await purgeProbes(db);
     const left = await db.$queryRaw<Array<{ p: number; i: number; r: number }>>`
       SELECT (SELECT count(*)::int FROM products WHERE name = ${TAG}) AS p,

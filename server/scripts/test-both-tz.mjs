@@ -1,6 +1,6 @@
-// 双时区跑 server 单测（testing.md 时区防线）：坑 72 的锚定手段——时区正确性
-// 不得依赖进程 TZ，date.test.ts 等期望值在 TZ=Asia/Shanghai 与 TZ=UTC 下必须一致。
-// 任一时区失败即非零退出。用法：pnpm --filter server test:tz（cwd=server）
+
+
+
 import { spawnSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';

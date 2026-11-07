@@ -9,12 +9,7 @@ import {
 } from './request-deadline.js';
 import { metrics } from '../metrics/metrics.js';
 
-/**
- * 请求级预算（2026-11-03）：45s 必须覆盖**整条请求**而不只是 handler。
- *
- * 这里锁三件事：没有 deadline 时一切直通（单测/内部调用不受影响）、预算为 0 时连 work 都不启动、
- * 超预算时抛类型化错误且被放弃的那一路不会变成 unhandledRejection（那会被进程守卫当致命错误杀掉）。
- */
+
 
 function reqOf(deadlineAt?: number): Request {
   return { method: 'POST', baseUrl: '/api', path: '/product/create', deadlineAt } as unknown as Request;
@@ -93,7 +88,7 @@ describe('withBudget', () => {
           }),
         (e: unknown) => e instanceof BudgetExhaustedError,
       );
-      // 给被放弃的 promise 留出 reject 的时间窗，再确认没有人报 unhandled
+
       await new Promise((r) => setTimeout(r, 120));
       assert.deepEqual(unhandled, []);
     } finally {

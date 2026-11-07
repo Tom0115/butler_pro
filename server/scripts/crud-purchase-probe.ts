@@ -1,8 +1,8 @@
-// 进货单（单据域试点）九段骨架的并发探针：
-//   1) 同商品并发开单不丢库存（每次 +1，10 单后账面正好 +10，且单号互不相同）
-//   2) 编辑撞版本只赢一次，失败方拿到 currentVersion（前端才能自动换令牌）
-//   3) 作废撞并发只成一次
-// 只碰本次自建的临时单位/商品/进货单，finally 全部删净（含库存流水与审计，避免污染对账）。
+
+
+
+
+
 import { LOG_ACTIONS } from '@butler/api-contracts';
 import { dupKeyOf } from '../src/modules/product/item/product-duplicate.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
@@ -42,7 +42,7 @@ async function main() {
   const orderIds: bigint[] = [];
 
   try {
-    // ---- 1) 同商品并发开单不丢库存 ----
+
     const created = await Promise.all(
       Array.from({ length: 10 }, (_, i) =>
         service
@@ -77,7 +77,7 @@ async function main() {
     });
     check('每单都留了开单审计', createAudits === 10, `审计 ${createAudits} 条`);
 
-    // ---- 2) 编辑撞版本只赢一次 ----
+
     const target = okOrders[0];
     if (!target.ok) throw new Error('unreachable');
     const base = await service.detail(target.d.id);
@@ -112,7 +112,7 @@ async function main() {
     const afterEdit = await service.detail(target.d.id);
     check('版本只前进一步', afterEdit.version === base.version + 1, `version=${afterEdit.version}`);
 
-    // ---- 3) 并发作废只成一次 ----
+
     const second = okOrders[1];
     if (!second.ok) throw new Error('unreachable');
     const cancels = await Promise.all(

@@ -6,14 +6,7 @@ import { RequestTimeoutException } from '@nestjs/common';
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { TimeoutInterceptor } from './timeout.interceptor.js';
 
-/**
- * 请求级超时兜底（2026-10-22 审计）。
- *
- * 为什么需要：Prisma 的 statement_timeout 只管**数据库**；一条请求可能卡在
- * 非 DB 的地方（第三方探测、未 resolve 的 await、大循环同步计算），把连接占死。
- * 本拦截器把"整条请求超时"变成可读的 408 语义（由全局过滤器转成业务码），
- * 而不是让客户端一直等到自己超时、服务端继续积压。
- */
+
 
 function ctxOf(url = '/api/sale/create') {
   return {
@@ -30,13 +23,13 @@ const handler = (obs: Observable<unknown>): CallHandler => ({
 
 describe('TimeoutInterceptor', () => {
   it('正常响应原样通过（不被改写）', async () => {
-    const it = new TimeoutInterceptor(50); // 直接传毫秒数（@Optional 注入，单测可绕开 DI）
+    const it = new TimeoutInterceptor(50);
     const out = await firstValueFrom(it.intercept(ctxOf(), handler(of({ id: 1 }))));
     assert.deepEqual(out, { id: 1 });
   });
 
   it('业务异常原样透传（不能被超时逻辑吞掉或改写）', async () => {
-    const it = new TimeoutInterceptor(50); // 直接传毫秒数（@Optional 注入，单测可绕开 DI）
+    const it = new TimeoutInterceptor(50);
     const boom = new Error('业务失败');
     await assert.rejects(
       () => firstValueFrom(it.intercept(ctxOf(), handler(throwError(() => boom)))),
@@ -45,8 +38,8 @@ describe('TimeoutInterceptor', () => {
   });
 
   it('超时抛 RequestTimeoutException（而非裸 TimeoutError）', async () => {
-    const it = new TimeoutInterceptor(50); // 直接传毫秒数（@Optional 注入，单测可绕开 DI）
-    // 用 rxjs 构造一个永不 emit 的流，模拟 handler 卡死
+    const it = new TimeoutInterceptor(50);
+
     const never = of(null).pipe(mergeMap(() => new Promise<never>(() => undefined)));
     await assert.rejects(
       async () => firstValueFrom(it.intercept(ctxOf(), handler(never))),
@@ -59,16 +52,13 @@ describe('TimeoutInterceptor', () => {
   });
 
   it('慢但在阈值内的响应不误判', async () => {
-    const it = new TimeoutInterceptor(50); // 直接传毫秒数（@Optional 注入，单测可绕开 DI）
+    const it = new TimeoutInterceptor(50);
     const slowOk = of('ok').pipe(delay(50));
     const out = await firstValueFrom(it.intercept(ctxOf(), handler(slowOk)));
     assert.equal(out, 'ok');
   });
 
-  /**
-   * 预算口径（2026-11-03）：45s 必须覆盖**整条请求**。守卫消耗掉的预算要在这里被扣掉，
-   * 否则「守卫 3×statement_timeout + handler 45s」= 单请求占连接 135s，而浏览器 60s 就放弃了。
-   */
+
   it('有 deadline 时按剩余预算掐断，而不是等满固定值', async () => {
     const it = new TimeoutInterceptor(5000);
     const ctx = {

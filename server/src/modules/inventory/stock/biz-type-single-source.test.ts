@@ -4,15 +4,15 @@ import { join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 
-// 值集单一来源护栏（2026-10-28）：
-// 库存流水业务类型的 9 个 wire 值，只允许在
-// packages/api-contracts/src/inventory/biz-types.ts 里以字面量出现。
-// 其它源码（server/src 与 api-contracts 其余）再写裸字面量 = 第 2 份副本，
-// 改枚举时必有一处漏改而静默出错——这正是当初报表 raw SQL 里 'reverse' 残留的同类土壤。
-// 所以这里把"字面量副本"直接禁掉，逼迫一律用 INVENTORY_BIZ_TYPES 常量。
 
-// 从 cwd 向上找仓库根（含 server/src 与 packages/api-contracts/src），
-// 不用 import.meta/__dirname，避免 CJS/ESM 输出差异。
+
+
+
+
+
+
+
+
 function findRepoRoot(start: string): string {
   let dir = start;
   for (let i = 0; i < 6; i += 1) {
@@ -41,7 +41,7 @@ function walk(dir: string, out: string[]): void {
   }
 }
 
-// 剥掉注释，避免注释里提到值名被误判（本仓单行注释用 //，顺带兼容块注释）
+
 function stripComments(text: string): string {
   return text
     .replace(/\/\*[\s\S]*?\*\//g, '')

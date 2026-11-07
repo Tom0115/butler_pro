@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { Prisma } from '../../../generated/prisma-client/client.js';
 import { toProductDto, type ProductDetailRow, type ProductListRow } from './product-dto.js';
 
-// 期初语义锁（2026-11-03）：期初只落 >0 的 INIT 流水，所以「填了 0」和「没填」都没有行——
-// 详情端点必须把两者都输出 0.00（而不是 null/缺失），否则界面这一格从「数量」退化成「不知道填没填」。
+
+
 const base = {
   id: 7n,
   code: 'P1001',

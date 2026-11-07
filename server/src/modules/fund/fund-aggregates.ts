@@ -1,8 +1,8 @@
 import { Prisma } from '../../generated/prisma-client/client.js';
 
-// 客户往来账聚合查询（资金域）：按客户聚合四类流水——赊账销售应收（settlement=credit、completed）、赊账退货冲减、有效收款及其单上优惠（completed）、期初欠款（completed）；余额 = 应收 − 退货 − (收款 + 收款优惠) + 期初，全部推导零存储（无余额字段，A1 同构：差异即 bug）；customerIds 经 Prisma 参数位 + Prisma.join 展开（zod 已锁 int），无拼接文本。
 
-// 单客户四类合计（canonical 文本）
+
+
 export interface CustomerFundsTotals {
   creditSales: string;
   creditReturns: string;
@@ -30,7 +30,7 @@ export function creditReturnsSumSql(customerIds: bigint[]): Prisma.Sql {
   `;
 }
 
-// 收款合计含单上优惠（write_off_amount）——两者都是余额冲减项，恒等式合并计
+
 export function paymentsSumSql(customerIds: bigint[]): Prisma.Sql {
   return Prisma.sql`
     SELECT customer_id, COALESCE(SUM(amount + write_off_amount), 0)::text AS total
@@ -51,7 +51,7 @@ export function openingDebtsSumSql(customerIds: bigint[]): Prisma.Sql {
   `;
 }
 
-// 有欠款（余额 > 0）的客户 id 集（客户列表「有欠款」筛选用）
+
 export function debtCustomerIdsSql(): Prisma.Sql {
   return Prisma.sql`
     SELECT c.id

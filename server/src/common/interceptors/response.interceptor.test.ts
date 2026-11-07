@@ -6,14 +6,7 @@ import { ResponseInterceptor } from './response.interceptor.js';
 import { metrics } from '../metrics/metrics.js';
 import { completeIdempotency } from '../idempotency/idempotency.complete.js';
 
-/**
- * 幂等回填的单测（2026-11-03 审查补口）。
- *
- * 背景：markCompleted 原来是 `update({ where: { scope_key } })`——无状态、无内容条件。
- * 占位若在业务执行期间被租约回收（另一个请求接管）或被 24h 清理删掉，这次回填仍然会写进去，
- * 把新属主的响应换成自己的，直接破坏「一个键一个响应」。现在改成条件写（status='pending' + requestHash），
- * count=0 时只留痕不报错（不能因为记不上回放数据把已成功的业务报成失败）。
- */
+
 
 type UpdateArgs = {
   where: Record<string, unknown>;
@@ -54,7 +47,7 @@ function ctxWith(slot?: Record<string, unknown>): ExecutionContext {
   } as unknown as ExecutionContext;
 }
 
-// 计数器是模块级全局的：只比较本次前后差值，避免依赖测试执行顺序
+
 function failureCount(): number {
   const line = metrics
     .render()
@@ -71,7 +64,7 @@ describe('ResponseInterceptor 幂等回填', () => {
     );
     assert.deepEqual(payload, { code: 'OK', message: '', data: { id: 1 } });
     assert.equal(updateCalls.length, 1);
-    // 条件必须是「我自己那行还在 pending」——写死断言，避免以后又被改回无条件 update
+
     assert.deepEqual(updateCalls[0]!.where, {
       scope: SLOT.scope,
       key: SLOT.key,
@@ -106,7 +99,7 @@ describe('ResponseInterceptor 幂等回填', () => {
 
   it('业务已在事务内回填（completed 置位）→ 拦截器不再写第二次', async () => {
     const { interceptor, updateCalls } = interceptorFor(() => Promise.resolve({ count: 1 }));
-    // 事务客户端的回填：只在业务事务里调，模拟九段第 9 段
+
     const txCalls: UpdateArgs[] = [];
     const tx = {
       idempotencyKey: {

@@ -5,20 +5,7 @@ import { EventEmitter } from 'node:events';
 import { httpMetricsMiddleware, routeLabelOf } from './http-metrics.middleware.js';
 import { metrics } from './metrics.js';
 
-/**
- * HTTP 指标中间件单测（2026-10-27 审计补口，P0-1 的回归锁）。
- *
- * 背景（为什么这几条断言值得单独写）：原实现是 rxjs 拦截器，两个漏洞让它**看起来
- * 在工作、实际数据全错**：
- * - 异常路径上拦到的是 200（过滤器还没设状态码）→ 5xx 恒为 0 → 错误率告警永不触发；
- * - Guard 抛的 401/403 与未匹配路由的 404 根本进不了拦截器 → 最该盯的流量不可见。
- * 这些都是"编译通过、类型正确、单测不写就发现不了"的接线错误，因此锁死：
- * 1. finish 时按**最终** statusCode 计数（含 5xx 单独指标）
- * 2. 401/403/404 都计入（中间件在 Guard/过滤器之外）
- * 3. 客户端中途断开（close 且未写完）记 499
- * 4. finish 与 close 都触发时只记一次（否则每次请求翻倍）
- * 5. 标签是路由模板，不是原始 URL
- */
+
 function makeReq(overrides: Partial<Request> & { route?: { path?: string } } = {}) {
   return {
     method: 'POST',
@@ -53,9 +40,9 @@ function run(
   finish(res);
 }
 
-/** 从渲染文本里抠出某条序列的值（避免依赖内部 Map 结构） */
+
 function sampleValue(text: string, name: string, labels: Record<string, string>): number | null {
-  // render 内部按 key 字典序排列标签（保证输出稳定），这里必须同序拼接才匹配得上
+
   const labelPart = Object.entries(labels)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `${k}="${v}"`)
@@ -89,7 +76,7 @@ describe('httpMetricsMiddleware（P0-1 回归锁）', () => {
       const res = makeRes();
       res.statusCode = status;
       res.writableFinished = true;
-      // 404 时 req.route 不存在 → 标签落 not_found
+
       const req = status === 404 ? makeReq() : makeReq({ route: { path: '/sale/create' } });
       run(req, res, (r) => (r as unknown as EventEmitter).emit('finish'));
     }
@@ -118,7 +105,7 @@ describe('httpMetricsMiddleware（P0-1 回归锁）', () => {
       }),
       1,
     );
-    // 401/403 不是 5xx，不能进 5xx 指标（否则错误率告警天天误报）
+
     assert.equal(sampleValue(text, 'http_requests_5xx_total', { route: '/api/sale/create', method: 'POST' }), null);
   });
 
@@ -177,10 +164,10 @@ describe('httpMetricsMiddleware（P0-1 回归锁）', () => {
       path: '/sale/detail/12345',
     });
     assert.equal(routeLabelOf(req, 200), '/api/sale/detail/:id');
-    // 未匹配路由统一归 not_found，绝不把原始 URL 当标签
+
     assert.equal(routeLabelOf(makeReq({ path: '/whatever/999' }), 404), 'not_found');
-    // 进路由前就被拒（bodyParser 的 413/400）不能混进 not_found，
-    // 否则运维会误判成"有人在扫路径"，把"用户提交了超大/畸形请求"这条真实信号淹掉
+
+
     assert.equal(routeLabelOf(makeReq({ path: '/api/product/import' }), 413), 'no_route');
     assert.equal(routeLabelOf(makeReq({ path: '/api/sale/create' }), 400), 'no_route');
   });

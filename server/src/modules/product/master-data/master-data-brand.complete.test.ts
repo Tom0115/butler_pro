@@ -7,26 +7,19 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import { MasterDataBrandService } from './master-data-brand.service.js';
 import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
-/**
- * 品牌域「写命令九段」的单测（2026-11-04，P3 试点）。
- *
- * 只有一条不变量，但它就是这次改造的目的：
- * **幂等回填与审计必须发生在业务事务内**（同一 commit），
- * 不能等事务提交完再由拦截器补写——那个窗口里进程被杀，重试就会再建一条。
- * 所以判据不是「updateMany 被调用过」，而是「被调用时事务还没提交」。
- */
+
 
 const operator = { sub: '1', username: 'admin' } as JwtUserPayload;
 const IP = '127.0.0.1';
 const SLOT = { scope: 'POST /api/product/brand/update u1', key: 'k-1', requestHash: 'hash-a' };
 
 type Track = {
-  /** 回填发生时事务是否还没提交 */
+
   duringTx: boolean;
   committed: boolean;
-  /** 回填的条件与响应体 */
+
   args?: { where: Record<string, unknown>; data: Record<string, unknown> };
-  /** 审计是否拿到 tx（同事务） */
+
   auditTx: boolean;
 };
 
@@ -99,7 +92,7 @@ describe('品牌写命令：回填与审计同事务', () => {
       status: 'pending',
       requestHash: SLOT.requestHash,
     });
-    // 回放数据必须与响应同形：信封 + 品牌 dto
+
     const stored = JSON.parse(String(track.args?.data.response)) as {
       code: string;
       data: { id: number; name: string; version: number };

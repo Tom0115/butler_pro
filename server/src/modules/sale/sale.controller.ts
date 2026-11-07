@@ -38,7 +38,7 @@ import { SaleHoldService } from './order/sale-hold.service.js';
 import { SaleReturnService } from './return/sale-return.service.js';
 import { SaleReturnQueryService } from './return/sale-return-query.service.js';
 
-// 销售端点（3.2）：查看、开单、退货、作废（单据与无单退货）、挂单共享池全部登录即可用（2026-11-02 起无权限码；铁律 10 只要求作废留痕）。
+
 @Controller('sale')
 export class SaleController {
   constructor(
@@ -54,13 +54,13 @@ export class SaleController {
     return this.saleQuery.list(query);
   }
 
-  // 开单人选项（业务员筛选）：数据来自单据本身，读侧随列表走 sale.pos
+
   @Post('creator-options')
   salesCreatorOptions() {
     return this.saleQuery.creatorOptions();
   }
 
-  // 最近成交价参考（开单单价格下拉，3.2）：读侧随开单走 sale.pos；消费的是售价非成本，无 cost 过滤
+
 
   @Post('last-price')
   saleLastPrice(
@@ -74,7 +74,7 @@ export class SaleController {
     return this.saleQuery.detail(dto.id);
   }
 
-  // 幂等保护：开单是「会产生库存流水与应收」的写操作，必须防手抖双击/网络重放/客户端重试导致的双单；客户端每次提交意图生成一个 X-Idempotency-Key，重试沿用同一个 → 重复请求回放首次响应。
+
   @Post('create')
   @Idempotent()
   salesCreate(
@@ -85,7 +85,7 @@ export class SaleController {
     return this.sale.create(dto, operator, req.ip ?? '');
   }
 
-  // ---------------- 挂单（2026-10-16）：未提交现场的共享暂存，购物车不是单据 ----------------
+
 
   @Post('hold/create')
   holdCreate(
@@ -132,7 +132,7 @@ export class SaleController {
     return this.sale.cancel(dto, operator, req.ip ?? '');
   }
 
-  // 开票补录 / 开票清单（C8）：随单据编辑走 sale.pos（店员可录，与编辑单据同权）
+
 
   @Post('invoice-update')
   salesInvoiceUpdate(
@@ -148,13 +148,13 @@ export class SaleController {
     return this.saleQuery.invoiceSheet(dto.id);
   }
 
-  // 标记已打印（2026-10-07 送货单打印状态）：随打印动作，店员可打（与开单/编辑同权）
+
   @Post('mark-printed')
   salesMarkPrinted(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
     return this.sale.markPrinted(dto.id);
   }
 
-  // ---------------- 销售退货（2026-10-09 换货退役；2026-10-10 灵活模型 + 编辑对齐） ----------------
+
 
   @Post('return/list')
   saleReturnList(
@@ -178,7 +178,7 @@ export class SaleController {
     return this.saleReturn.create(dto, operator, req.ip ?? '');
   }
 
-  // 编辑（2026-10-10 对齐销售单）：未作废随时可改冲正重出，店员可操作（与 create 同权）
+
   @Post('return/update')
   saleReturnUpdate(
     @Body(new ZodValidationPipe(SaleReturnUpdateSchema)) dto: SaleReturnUpdateDto,
@@ -197,13 +197,13 @@ export class SaleController {
     return this.saleReturn.cancel(dto, operator, req.ip ?? '');
   }
 
-  // 退货经办人选项（筛选用，2026-10-09）：数据来自单据本身，读侧随列表走 sale.pos
+
   @Post('return/operator-options')
   saleReturnOperatorOptions() {
     return this.saleReturnQuery.operatorOptions();
   }
 
-  // 标记凭证已打印（2026-10-09）：随打印动作，店员可打（与销售 mark-printed 同权）
+
   @Post('return/mark-printed')
   saleReturnMarkPrinted(@Body(new ZodValidationPipe(SalesIdSchema)) dto: SalesIdDto) {
     return this.saleReturn.markPrinted(dto.id);

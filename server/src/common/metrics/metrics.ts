@@ -1,9 +1,9 @@
-// 进程内指标注册表（零依赖，输出标准 Prometheus 文本）：只有 counter/histogram、桶固定；标签只许 route 模板，绝不把含 id 的 URL 当标签
+
 
 const DURATION_BUCKETS_MS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000] as const;
 
 interface HistogramState {
-  buckets: number[]; // 各桶累计计数（le 语义）
+  buckets: number[];
   sum: number;
   count: number;
 }
@@ -11,7 +11,7 @@ interface HistogramState {
 const counters = new Map<string, number>();
 const histograms = new Map<string, HistogramState>();
 
-// 标签序列化为稳定的 key（顺序固定，避免同义标签生成多条序列）
+
 function labelKey(labels: Record<string, string | number>): string {
   return Object.keys(labels)
     .sort()
@@ -34,13 +34,13 @@ export const metrics = {
     }
     h.count += 1;
     h.sum += ms;
-    // 累计桶：值 <= 桶上界则计入该桶及之后所有桶（le 语义）
+
     for (let i = 0; i < DURATION_BUCKETS_MS.length; i++) {
       if (ms <= DURATION_BUCKETS_MS[i]!) h.buckets[i]! += 1;
     }
   },
 
-  // 渲染成 Prometheus 文本格式（text/plain; version=0.0.4）
+
   render(extraGauges: Record<string, number | string> = {}): string {
     const lines: string[] = [];
     const emittedTypes = new Set<string>();
@@ -56,7 +56,7 @@ export const metrics = {
       return out;
     };
 
-    // 计数器
+
     for (const [name, entries] of groupBy(counters)) {
       if (!emittedTypes.has(name)) {
         lines.push(`# TYPE ${name} counter`);
@@ -65,7 +65,7 @@ export const metrics = {
       for (const [key, val] of entries) lines.push(`${key} ${val}`);
     }
 
-    // 直方图
+
     for (const [name, entries] of groupBy(histograms)) {
       if (!emittedTypes.has(name)) {
         lines.push(`# TYPE ${name} histogram`);
@@ -83,7 +83,7 @@ export const metrics = {
       }
     }
 
-    // 采集时读取的 gauge（不存储，因为它们的真相在别处：DB / process）
+
     const gaugeHelp: Record<string, string> = {
       process_resident_memory_bytes: 'process resident memory in bytes',
       process_uptime_seconds: 'process uptime in seconds',
@@ -101,7 +101,7 @@ export const metrics = {
     return lines.join('\n') + '\n';
   },
 
-  // 测试用：清空（避免用例间互相影响）
+
   reset(): void {
     counters.clear();
     histograms.clear();

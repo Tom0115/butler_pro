@@ -11,10 +11,7 @@ import {
 } from './brand-keyword.js';
 import { escapeLikePattern } from './like-escape.js';
 
-/**
- * 品牌关键词两段式检索单测（方案 A，纯逻辑不连库）：
- * 锁「先按令牌解析 brand_id，再在商品表单表 OR brand_id IN」的构造契约。
- */
+
 
 describe('resolveBrandIds', () => {
   it('按 search_token contains 解析品牌 id，通配符经 escapeLikePattern 转义', async () => {
@@ -37,7 +34,7 @@ describe('resolveBrandIds', () => {
 
 describe('resolveKeywordBrandIds', () => {
   it('单查询把每个词映射为 id 数组（按 search_token 切分，词序无关）', async () => {
-    // 模拟品牌表：每行带 searchToken 令牌串
+
     const table = [
       { id: 3n, searchToken: 'zheng zhengtai zt' },
       { id: 8n, searchToken: 'chint chintgroup' },

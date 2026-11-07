@@ -14,7 +14,7 @@ import { DbRateLimitStore } from '../../common/security/db-rate-limit-store.js';
 
 const JWT_EXPIRES = '7d';
 
-// 登录限流：同 IP 15 分钟内最多 10 次失败（存储与淘汰策略见 login-rate-limiter.ts）
+
 const MAX_FAILS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
   const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -23,7 +23,7 @@ const WINDOW_MS = 15 * 60 * 1000;
 export class AuthService implements OnModuleInit, OnModuleDestroy {
   private readonly limiter: LoginRateLimiter;
   private cleanupTimer?: NodeJS.Timeout;
-  // 上次清理时间：登录路径上顺带清理，避免每次登录都扫表
+
   private lastCleanupAt = 0;
 
   constructor(
@@ -31,7 +31,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     private readonly jwt: JwtService,
     private readonly opLog: OperationLogService,
   ) {
-    // 限流存储落库（重启不清零、多实例共享）；在构造函数里建是因为要注入 prisma
+
     this.limiter = new LoginRateLimiter({
       maxFails: MAX_FAILS,
       windowMs: WINDOW_MS,
@@ -39,7 +39,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  // 定期清理过期限流行（落库后表会持续增长）；unref 定时器每小时一次，失败只 warn 不影响服务
+
   onModuleInit(): void {
     this.cleanupTimer = setInterval(() => {
       void this.limiter
@@ -59,7 +59,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   async login(username: string, password: string, ip: string) {
     await this.assertNotRateLimited(ip);
 
-    // 用户名大小写不敏感：ZhangSan 与 zhangsan 是同一个账号——建档侧由 users_username_lower_key 唯一索引兜住，登录侧必须同口径，否则「建得了、登不上」；用 findFirst + insensitive 而非 findUnique（唯一键是表达式索引，Prisma 建模不到）
+
     const user = await this.prisma.user.findFirst({
       where: { username: { equals: username, mode: 'insensitive' } },
       include: { role: true },
@@ -82,12 +82,12 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }
 
     await this.limiter.reset(ip);
-    // 收尾记账容忍竞态：用户恰好此刻被停用/删除时跳过记账（不抛错影响登录结果）
+
     await this.prisma.user
       .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
       .catch(() => undefined);
 
-    // 弱密码强制改密：密码策略只约束「新设密码」，存量短密码照常能登录（迁移窗口不锁死用户）；但一旦发现当前密码属于公开已知弱口令就标进 mustChangePassword，复用既有机制在登录后强制跳改密页——成功登录时手里有明文，是唯一能精确判断「是不是弱口令」的时机
+
     const weak = WEAK_PASSWORDS.includes(password);
     if (weak && !user.mustChangePassword) {
       await this.prisma.user
@@ -104,7 +104,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       ip,
     });
 
-    // payload 只承载身份标识与 tokenVersion（2026-11-02 起不再有权限码）
+
     const payload: JwtUserPayload = {
       sub: user.id.toString(),
       username: user.username,
@@ -123,7 +123,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       where: { id: BigInt(userId) },
       include: { role: true },
     });
-    // token 有效但用户已被并发删除/停用 → 统一按未登录处理（401 由过滤器映射）
+
     if (!user) {
       throw new BizException(ERR.AUTH.UNAUTHORIZED, '登录已过期，请重新登录');
     }
@@ -146,7 +146,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     if (!oldOk) {
       throw new BizException(ERR.AUTH.OLD_PASSWORD_WRONG, '原密码不正确');
     }
-    // 递增 tokenVersion：旧 token 立即失效；随后换发新 token 交前端替换登录态
+
     const updated = await guardDb(
       async () =>
         this.prisma.user.update({
@@ -185,7 +185,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
 
   private toUserInfo(
     user: { id: bigint; username: string; name: string; mustChangePassword: boolean; role: { name: string } },
-    // 覆盖 mustChangePassword（登录时若检测到弱口令，即便 DB 未标也强制改密）
+
     forceChangePassword = false,
   ): UserInfo {
     return {

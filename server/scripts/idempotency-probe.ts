@@ -1,20 +1,4 @@
-/**
- * 幂等键真库探针（2026-10-21 审计加固，坑 82）。
- *
- * 背景：此前"防重复提交"只靠前端按钮 loading 置灰 + 单号唯一索引兜底——那是体验层的
- * 概率性防重，不是契约保证：绕过 UI 直接调接口、或响应丢失后客户端重试，都会真的
- * 产生两张单（实测 10 并发同 payload 建了 10 张）。
- *
- * 本探针直接验证存储层语义（不经 HTTP，避免依赖 dev server 在线）：
- *   1. 同一 (scope,key) 的原子占位：并发 10 次只有 1 次真正插入（其余 9 次命中冲突）
- *   2. completed 后可回放响应（首次结果原样可取）
- *   3. 不同 scope 的同 key 互不干扰（不同端点的相同客户端 UUID 不能互相吞掉）
- *   4. 租约回收：超过租约的 pending 可被同键重试抢到，未到租约的不许抢（并发只有一个赢家）
- *   5. 过期清理
- *
- * 安全性：只碰 idempotency_keys（运维态表），用 `__probe:` 前缀隔离，结束删净。
- * 用法：pnpm --filter @butler/server probe:idempotency
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
@@ -47,7 +31,7 @@ function check(label: string, ok: boolean, detail = '') {
 
 const KEY = '__probe:idem__';
 const SCOPE = 'POST /api/sale/create';
-// 内容指纹直接用守卫那一份实现（不在探针里抄第二份归一化）：同一份内容 = 同一个指纹，改过字段 = 另一个
+
 const HASH_A = requestFingerprint({ name: '可乐', salePrice: '3.00' });
 const HASH_B = requestFingerprint({ name: '雪碧', salePrice: '3.00' });
 
@@ -62,8 +46,8 @@ async function main() {
   try {
     await db.$executeRaw`DELETE FROM idempotency_keys WHERE key LIKE '__probe:%'`;
 
-    // ---- 1) 并发原子占位：10 个独立连接同时插同一个 (scope,key)，只有 1 个成功 ----
-    // 直接用守卫的占位语句（唯一实现），避免探针里再抄一份列名
+
+
     const results = await Promise.all(
       clients.map((c) =>
         c.$queryRaw<Array<{ key: string }>>(pendingOccupancySql(KEY, SCOPE, HASH_A)),
@@ -80,7 +64,7 @@ async function main() {
       SELECT count(*)::int AS n FROM idempotency_keys WHERE key = ${KEY} AND scope = ${SCOPE}`;
     check('表中只有 1 行（无重复写入）', row.n === 1, `实际 ${row.n} 行`);
 
-    // ---- 2) completed 后可回放 ----
+
     const payload = { code: 'OK', message: '', data: { id: 42, orderNo: 'XS-PROBE' } };
     await db.idempotencyKey.update({
       where: { scope_key: { scope: SCOPE, key: KEY } },
@@ -95,7 +79,7 @@ async function main() {
       stored?.status === 'completed' && JSON.stringify(JSON.parse(stored.response!)) === JSON.stringify(payload),
     );
 
-    // ---- 3) 不同 scope 的同 key 互不干扰 ----
+
     const other = await clients[1].$queryRaw<Array<{ key: string }>>(
       pendingOccupancySql(KEY, 'POST /api/purchase/create', HASH_A),
     );
@@ -105,10 +89,10 @@ async function main() {
       '同 key 在另一端点应能插入成功',
     );
 
-    // ---- 4) 租约回收（2026-11-03）：僵尸 pending 可被同键重试回收，还活着的 pending 不许被抢 ----
-    // 场景来源：请求 45s 超时后，TimeoutInterceptor 在外层 unsubscribe，ResponseInterceptor 的
-    // catchError 收不到 → releaseIdempotencySlot 不执行，占位停在 pending；没有租约时同一提交意图
-    // 会被自己的键挡到 24h（前端 submitIntent 只在 onSuccess 重置）
+
+
+
+
     const STALE_KEY = '__probe:idem:stale__';
     const LIVE_KEY = '__probe:idem:live__';
     const CHANGED_KEY = '__probe:idem:changed__';
@@ -120,11 +104,11 @@ async function main() {
     await db.$executeRaw`
       INSERT INTO idempotency_keys (key, scope, request_hash, status, created_at)
       VALUES (${LIVE_KEY}, ${SCOPE}, ${HASH_A}, 'pending', now())`;
-    // 同一个键、内容变过：租约到了也不许回收（回收 = 整笔重跑，会多建一条近似重复档案）
+
     await db.$executeRaw`
       INSERT INTO idempotency_keys (key, scope, request_hash, status, created_at)
       VALUES (${CHANGED_KEY}, ${SCOPE}, ${HASH_A}, 'pending', now() - make_interval(secs => ${staleSeconds}))`;
-    // 加列之前留下的行（无指纹）：无从追溯，按旧行为放行，否则升级当天会有一批键卡到 24h
+
     await db.$executeRaw`
       INSERT INTO idempotency_keys (key, scope, request_hash, status, created_at)
       VALUES (${LEGACY_KEY}, ${SCOPE}, NULL, 'pending', now() - make_interval(secs => ${staleSeconds}))`;
@@ -165,7 +149,7 @@ async function main() {
       `实际回收 ${liveReclaim} 行`,
     );
 
-    // 并发重试只能有一个人抢到（靠 UPDATE 行锁），两路同时进业务就是双写
+
     await db.$executeRaw`
       UPDATE idempotency_keys SET created_at = now() - make_interval(secs => ${staleSeconds})
       WHERE key = ${STALE_KEY}`;
@@ -175,7 +159,7 @@ async function main() {
     const claimants = race.filter((n) => n > 0).length;
     check('并发回收：10 个连接同时抢同一僵尸占位，只有 1 个成功', claimants === 1, `实际 ${claimants} 个成功`);
 
-    // ---- 5) 过期清理 ----
+
     await db.$executeRaw`
       UPDATE idempotency_keys SET created_at = ${new Date(Date.now() - 25 * 60 * 60 * 1000)}
       WHERE key = ${KEY}`;

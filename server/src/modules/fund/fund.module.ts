@@ -4,7 +4,7 @@ import { FundService } from './fund.service.js';
 import { FundLedgerService } from './fund-ledger.service.js';
 import { FundOpeningService } from './fund-opening.service.js';
 
-// 资金往来域：收款单客户级事实，不做单据核销；余额全流水推导零存储；PrismaModule/OperationLog 经全局模块可达
+
 @Module({
   controllers: [FundController],
   providers: [FundService, FundLedgerService, FundOpeningService],

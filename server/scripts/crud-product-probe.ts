@@ -1,7 +1,7 @@
-// 商品域 CRUD 真并发探针（2026-11-06）：与品牌/单位/分类同一套判据，商品多两件事——
-// ① 差量：只改一个字段时，别的字段一个字节都不许动（含 version 之外的列）
-// ② 改价：expectedSalePrice 是锁内比对，两个并发改价只有一个能推进
-// 用真库、真 service，锚点自建自清（商品 / 库存 / 流水 / 价格史 / 审计全删干净）。
+
+
+
+
 import { ERR, INVENTORY_BIZ_TYPES, LOG_ACTIONS } from '@butler/api-contracts';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
@@ -52,7 +52,7 @@ async function main() {
     });
     unitId = unit.id;
 
-    // ---- 1. 50 并发 update 同一 version，各写不同新名：恰好 1 个成功 ----
+
     const base = await mk(`zqp${sfx}`);
     createdIds.push(BigInt(base.id));
     const results = await Promise.allSettled(
@@ -87,7 +87,7 @@ async function main() {
     });
     check('并发编辑只留 1 条审计', auditCount === 1, `audit=${auditCount}`);
 
-    // ---- 2. 差量：只改 status，name / 价格一个字节不动 ----
+
     const beforeDiff = await prisma.product.findUniqueOrThrow({
       where: { id: BigInt(base.id) },
       select: { name: true, salePrice: true, version: true },
@@ -110,7 +110,7 @@ async function main() {
       afterDiff.status === 'disabled' && afterDiff.version === beforeDiff.version + 1,
     );
 
-    // ---- 3. 并发改价（期望值相同）：只有一个能推进 ----
+
     const priceRow = await prisma.product.findUniqueOrThrow({
       where: { id: BigInt(base.id) },
       select: { salePrice: true, version: true },
@@ -137,7 +137,7 @@ async function main() {
       priceFail.map((f) => (f.reason as { bizCode?: string }).bizCode).join(','),
     );
 
-    // ---- 4. 并发建同名同规格：唯一索引挡住，只落一行 ----
+
     const sameName = `zqdup${sfx}`;
     const dupResults = await Promise.allSettled(Array.from({ length: CONCURRENCY }, () => mk(sameName)));
     const dupOk = dupResults.filter((r) => r.status === 'fulfilled');
@@ -154,7 +154,7 @@ async function main() {
       createdIds.push(BigInt((dupOk[0] as PromiseFulfilledResult<{ id: number }>).value.id));
     }
 
-    // ---- 5. 并发删除同一 version：只成一个，另一个是业务码 ----
+
     const victim = await mk(`zqdel${sfx}`);
     const deleteResults = await Promise.allSettled([
       service.delete({ id: victim.id, version: victim.version } as never, operator, IP),
@@ -173,12 +173,12 @@ async function main() {
     );
     check('被删的行确实没了', (await prisma.product.count({ where: { id: BigInt(victim.id) } })) === 0);
 
-    // ---- 6. 批量启停的 skipped 语义由 product-batch.service.test 覆盖（此处不重复装配） ----
+
     check('批量启停 skipped 语义由单测覆盖', true);
 
-    // ---- 7. 50 并发建档、各自带期初：Σ流水=账面、每个商品恰好 1 条 INIT 流水 ----
-    // 期初库存是独立支路（>0 才建库存行、流水走 INIT）：并发时若「查库存 → 建/加」不是原子的，
-    // 就会丢量或重复记流水。这条是它的真库并发证据（此前只有单测）。
+
+
+
     const initResults = await Promise.allSettled(
       Array.from({ length: CONCURRENCY }, (_, i) =>
         service.create(
@@ -235,7 +235,7 @@ async function main() {
       initAgg.map((g) => String(g._sum.changeQty)).join(','),
     );
   } finally {
-    // 自清：先流水/库存/价格史 → 商品 → 单位 → 审计
+
     const ids = createdIds;
     if (ids.length) {
       await prisma.inventoryRecord.deleteMany({ where: { productId: { in: ids } } });
@@ -244,7 +244,7 @@ async function main() {
       await prisma.operationLog.deleteMany({ where: { targetId: { in: ids } } });
       await prisma.product.deleteMany({ where: { id: { in: ids } } });
     }
-    // 同名并发建的商品可能没进 createdIds（失败方）——按前缀兜一次
+
     await prisma.product.deleteMany({ where: { name: { contains: sfx } } });
     await prisma.operationLog.deleteMany({ where: { targetDesc: { contains: sfx } } });
     if (unitId != null) await prisma.unit.deleteMany({ where: { id: unitId } });

@@ -1,17 +1,17 @@
-// 商品域（product 模块）：档案 / 品牌 / 单位 / 多级分类
 
-// 品牌状态：停用 = 退出新建商品的品牌候选与随手建，历史商品引用不受影响；被商品引用的品牌不可删（FK Restrict），停用是唯一干净退出方式
+
+
 enum BrandStatus {
   enabled
   disabled
 }
 
-// 名称唯一含大小写变体：LOWER(name) 函数唯一索引在迁移 20261025150000 手工创建（Prisma 无法表达函数索引，migrate diff 会将其误报为待 DROP——同 categories 部分索引惯例）
+
 model Brand {
   id        BigInt      @id @default(autoincrement())
   name      String      @unique @db.VarChar(50)
-  searchToken String    @default("") @map("search_token") // 品牌检索令牌：名称+拼音全拼+首字母（方案 A）
-  // 乐观锁版本号（2026-10-28）：编辑带 version CAS，防并发丢失更新
+  searchToken String    @default("") @map("search_token")
+
   version   Int         @default(0)
   status    BrandStatus @default(enabled)
   remark    String?     @db.VarChar(200)
@@ -25,18 +25,18 @@ model Brand {
   @@map("brands")
 }
 
-// 单位状态：与品牌同构（被商品引用不可删 → 停用退出候选；历史商品单位显示不变）
+
 enum UnitStatus {
   enabled
   disabled
 }
 
-// 名称唯一含大小写变体：LOWER(name) 函数唯一索引在迁移 20261025150000 手工创建（同 brands）
+
 model Unit {
   id        BigInt     @id @default(autoincrement())
   name      String     @unique @db.VarChar(20)
   status    UnitStatus @default(enabled)
-  // 乐观锁版本号（2026-10-29）：编辑/行内启停带 version CAS，防并发丢失更新（同 brands.version）
+
   version   Int        @default(0)
   createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -45,7 +45,7 @@ model Unit {
   @@map("units")
 }
 
-// 多级分类（REQUIREMENTS 5.6：5 级封顶，深度/防环由服务层校验）：唯一约束为部分唯一索引（一级名全局唯一 + 非一级名同父唯一），Prisma 无法表达，在迁移 SQL 中手工创建；无启停态——分类被引用不可删，退出流通走删除而非停用
+
 model Category {
   id        BigInt         @id @default(autoincrement())
   name      String         @db.VarChar(50)
@@ -53,7 +53,7 @@ model Category {
   parent    Category?      @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   children  Category[]     @relation("CategoryTree")
   sortOrder Int            @default(0) @map("sort_order")
-  // 乐观锁版本号（与 Brand/Unit 同口径）：分类编辑带 version CAS，防两名管理员并发编辑同一分类造成「后写盖前写」（改名被旧弹窗静默覆盖）
+
   version   Int            @default(0)
   createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -63,35 +63,35 @@ model Category {
   @@map("categories")
 }
 
-// 商品状态（REQUIREMENTS 5.4）：仅商品与用户有启停（停售商品开单搜不到，历史单据保留）
+
 enum ProductStatus {
   enabled
   disabled
 }
 
-// 商品（5.4）：search_text 为聚合搜索字段——名称/编码/规格/别名 + 各自拼音与拼音首字母（pinyin-pro 生成），统一小写、空格分隔，多关键词 AND 全命中，排序按每行现算的相关性表达式；千级 LIKE 全表扫毫秒级，3 万级约 100~400ms 起，规模上限与三条重审触发器见 REQUIREMENTS 5.4（pg_trgm 对两字中文词提不出 trigram）；品牌不进 search_text（方案 A）——品牌检索信息在 search_token，读侧两段式（品牌先解析 brand_id，再回商品表单表 search_text LIKE OR brand_id IN 收口）；移动加权成本体系（avgCost/initialAvgCost/lastCostPrice 等）随采购域退役，进货价保留为纯人工维护参考价。
+
 model Product {
   id               BigInt      @id @default(autoincrement())
-  code             String      @unique @db.VarChar(32) // 任意字符组合；新建留空则由计数表取号，形如 P1001（P+数字为系统保留段）；大小写视为同码（手写索引 products_code_lower_key，见 handwritten-sql.md）
+  code             String      @unique @db.VarChar(32)
   name             String      @db.VarChar(100)
-  aliases          String?     @db.VarChar(500) // 逗号分隔别名（单项不含逗号，契约层校验）
+  aliases          String?     @db.VarChar(500)
   searchText       String      @map("search_text")
-  // 未分类支持（REQUIREMENTS 5.6 放开分类必选）：null = 未分类
+
   categoryId       BigInt?     @map("category_id")
   category         Category?   @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   brandId          BigInt?     @map("brand_id")
   brand            Brand?      @relation(fields: [brandId], references: [id], onDelete: Restrict)
   spec             String?     @db.VarChar(50)
-  // 唯一性键（2026-11-02）：name + spec + brandId 的规范化拼接，由 toProductData 生成（JS 口径，DB 复刻不出）；唯一索引 = 同一个名称+规格+品牌只能有一条档案（停用也占名）。改名/改规格/换品牌要同步重算；品牌合并是唯一需要批量重算的路径。
+
   dupKey           String      @unique @map("dup_key") @db.Text
   unitId           BigInt      @map("unit_id")
   unit             Unit        @relation(fields: [unitId], references: [id])
   salePrice        Decimal     @map("sale_price") @db.Decimal(12, 2)
-  purchasePrice    Decimal?    @map("purchase_price") @db.Decimal(12, 2) // 档案进货价（人工维护的参考价）
+  purchasePrice    Decimal?    @map("purchase_price") @db.Decimal(12, 2)
   minStock         Decimal?    @map("min_stock") @db.Decimal(12, 2)
   maxStock         Decimal?    @map("max_stock") @db.Decimal(12, 2)
   status           ProductStatus @default(enabled)
-  // 乐观锁版本号（与 Brand/Unit/Category 同口径）：编辑表单带 version CAS，防两名用户并发编辑同一商品时后保存者把它人的改动静默盖掉（差量契约下连审计都看不出）；所有写路径都要自增（编辑/行内改价/批量改分类与启停），少一处就会让旧表单的 CAS 误命中。
+
   version          Int           @default(0)
   remark           String?     @db.VarChar(500)
   creatorId        BigInt?     @map("creator_id")
@@ -110,18 +110,18 @@ model Product {
   @@index([brandId])
   @@index([unitId])
   @@index([creatorId])
-  // 列表「按状态筛 + ORDER BY id DESC + 分页」一条索引走完：只有 status 单列时过滤完仍要排序全表；复合后同状态内天然按 id 有序，排序与 LIMIT 都不再额外代价。
+
   @@index([status, id])
   @@map("products")
 }
 
-// 价格历史目标字段：封闭枚举（2026-09-24 定稿只售价/进货价，不扩展；与 ProductStatus 同构）
+
 enum PriceTarget {
   sale
   purchase
 }
 
-// 商品编码取号器：水位只增不退，取号是单条原子语句（INSERT ... ON CONFLICT ... RETURNING，与 order_no_counters 同口径）；不再用「现有纯数字编码最大值 + 1」——商品是硬删，删掉最大号再建档会再次发出同一个号，而历史单据行的 product_code 快照仍指向被删的旧商品，同一编码在两处指两个商品；取号必须在业务事务之外（允许跳号）：放进事务会让计数器行锁持有到 commit，并发建档被串行化（实测 20 并发 851ms vs 44ms）。
+
 model ProductCodeCounter {
   scope String @id @db.VarChar(32)
   seq   BigInt
@@ -129,7 +129,7 @@ model ProductCodeCounter {
   @@map("product_code_counters")
 }
 
-// 商品价格变动历史（REQUIREMENTS 3.1）：只增不改（铁律 8 同构），建档/导入/编辑表单/行内改价四路径经 recordPriceHistory 收口写入；from_price 为 null = 建档首行，to_price 为 null = 该字段被清空（清空也是一次变更，2026-11-02 放开 NOT NULL）；username 为操作人快照（与 operation_logs 同构，免 join）；删除级联（无流水商品仍可删），追溯兜底在操作日志
+
 model ProductPriceHistory {
   id        BigInt      @id @default(autoincrement())
   productId BigInt      @map("product_id")

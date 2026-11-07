@@ -9,12 +9,9 @@ import { ErrorAggregator, type CapturedError } from '../metrics/error-aggregator
 import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '../utils/money.js';
 
-/**
- * 全局异常过滤器单测（api.md 响应协议 + money.md MoneyError 承接）：
- * 过滤器是一切异常的最终出口，改它必须带测试。
- */
 
-/** 记录 capture 调用的聚合器桩（验证"哪些异常该进聚合"这条接线） */
+
+
 function fakeAggregator() {
   const captured: CapturedError[] = [];
   const agg = {
@@ -26,7 +23,7 @@ function fakeAggregator() {
   return agg;
 }
 
-/** 捕获 status/json 调用的 Response 与 ArgumentsHost 桩 */
+
 function createHost() {
   const captured: { status?: number; body?: Record<string, unknown> } = {};
   const res = {
@@ -38,13 +35,13 @@ function createHost() {
       captured.body = body;
       return res;
     },
-    getHeader: () => 'reqid12345678', // requestId 短码 = 末 8 位
+    getHeader: () => 'reqid12345678',
   };
   const host = {
     switchToHttp: () => ({
       getResponse: () => res,
-      // 2026-10-22：过滤器新增错误聚合，需要读请求（method/route）构造指纹。
-      // 桩给最小请求对象；route 为 undefined 时聚合走 'unknown' 分支。
+
+
       getRequest: () => ({ method: 'POST', originalUrl: '/api/test', baseUrl: '', route: undefined }),
     }),
   } as unknown as ArgumentsHost;
@@ -52,14 +49,14 @@ function createHost() {
 }
 
 describe('GlobalExceptionFilter → 错误聚合接线（2026-10-22）', () => {
-  // 业务上几乎无法从外部制造真实 500（异常都被业务码兜住），因此"哪些异常进聚合"
-  // 只能靠这组接线断言守住：该聚合的漏聚合 = 监控失明；不该聚合的乱聚合 = 噪声淹没。
+
+
   it('未知异常触发 capture，携带 name/message/route/status', async () => {
     const agg = fakeAggregator();
     const filter = new GlobalExceptionFilter(agg);
     const { host } = createHost();
     filter.catch(new TypeError('boom'), host);
-    await new Promise((r) => setTimeout(r, 0)); // fire-and-forget，让微任务跑完
+    await new Promise((r) => setTimeout(r, 0));
     assert.equal(agg.captured.length, 1);
     const e = agg.captured[0]!;
     assert.equal(e.name, 'TypeError');
@@ -230,8 +227,8 @@ describe('GlobalExceptionFilter', () => {
     assert.match(captured.body?.message as string, /正在被使用/);
   });
 
-  // 排队超时（2026-10-30）：绕过 guardDb 的 $transaction（盘点、批量写）撞事务超时时，
-  // 全局过滤器是最后一层——它必须给可重试的业务码，而不是 500「系统繁忙」。
+
+
   it('Prisma P2028 兜底 → 200 + DATA_CONFLICT「操作繁忙」', () => {
     const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
     const { host, captured } = createHost();
@@ -247,8 +244,8 @@ describe('GlobalExceptionFilter', () => {
     assert.match(captured.body?.message as string, /操作繁忙/);
   });
 
-  // 2026-11-03 起 P2024 改走「取连接排队已满」专用码：它和 P2028（事务活太久）不是一回事，
-  // 业务一行都没跑、前端也不该按 DATA_CONFLICT 去走幂等/版本冲突分支
+
+
   it('Prisma P2024 兜底 → 200 + SYSTEM_UNAVAILABLE（取不到连接不是"系统故障"、也不是版本冲突）', () => {
     const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
     const { host, captured } = createHost();
@@ -274,9 +271,9 @@ describe('GlobalExceptionFilter', () => {
 });
 
 describe('GlobalExceptionFilter → 响应已写出（超时/断开后的迟到异常）', () => {
-  // 45s 超时拦截器先回 408 后，业务仍会跑完；它随后的失败会再进过滤器。
-  // 没有 headersSent 闸门时 Express 抛 ERR_HTTP_HEADERS_SENT（日志「Unhandled exception」+ 聚合误报），
-  // 而这次写本来就不该发生（响应早已发出）。
+
+
+
   it('headersSent 时直接忽略：不写状态码/响应体，也不进错误聚合', () => {
     const agg = fakeAggregator();
     const filter = new GlobalExceptionFilter(agg);
@@ -309,7 +306,7 @@ describe('GlobalExceptionFilter → 响应已写出（超时/断开后的迟到�
 });
 
 describe('预算下推带来的两个新出口（2026-11-03）', () => {
-  // 取连接排队超时：pg.Pool 抛的是普通 Error，不在 Prisma 已知错误分支里，必须在 instanceof 之外认
+
   it('取连接排队超时 → 200 + SYSTEM_UNAVAILABLE + retryAfterMs，不落 500', async () => {
     const filter = new GlobalExceptionFilter(fakeAggregator());
     const { host, captured } = createHost();
