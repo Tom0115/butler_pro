@@ -157,10 +157,8 @@ export class ProductService {
         minStock: true,
         maxStock: true,
         remark: true,
-
         searchText: true,
         dupKey: true,
-
         version: true,
         brand: { select: { name: true } },
       },
@@ -173,42 +171,52 @@ export class ProductService {
       throw new BizException(ERR.VALIDATION.FAILED, AUTO_CODE_RESERVED_MESSAGE);
     }
 
-    const brandIdFinal =
-      dto.brandId !== undefined
-        ? dto.brandId
-        : before.brandId != null
-          ? Number(before.brandId)
-          : null;
+    let brandIdFinal: number | null = null;
+    if (before.brandId != null) brandIdFinal = Number(before.brandId);
+    if (dto.brandId !== undefined) brandIdFinal = dto.brandId;
 
     const unitChanged = dto.unitId !== undefined && BigInt(dto.unitId) !== before.unitId;
     if (dto.unitId !== undefined) {
       await this.assertUnitExists(dto.unitId, !unitChanged);
     }
 
-    const aliasesFinal =
-      dto.aliases !== undefined ? dto.aliases : splitAliasColumn(before.aliases);
-    const minStockFinal =
-      dto.minStock !== undefined
-        ? dto.minStock
-        : before.minStock != null
-          ? before.minStock.toString()
-          : null;
-    const maxStockFinal =
-      dto.maxStock !== undefined
-        ? dto.maxStock
-        : before.maxStock != null
-          ? before.maxStock.toString()
-          : null;
+    let aliasesFinal = splitAliasColumn(before.aliases);
+    if (dto.aliases !== undefined) aliasesFinal = dto.aliases;
+
+    let minStockFinal: string | null = null;
+    if (before.minStock != null) minStockFinal = before.minStock.toString();
+    if (dto.minStock !== undefined) minStockFinal = dto.minStock;
+
+    let maxStockFinal: string | null = null;
+    if (before.maxStock != null) maxStockFinal = before.maxStock.toString();
+    if (dto.maxStock !== undefined) maxStockFinal = dto.maxStock;
+
     if (
       minStockFinal != null &&
       maxStockFinal != null &&
       dec(minStockFinal).gt(dec(maxStockFinal))
     ) {
-
       throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
     }
 
-    const specFinal = dto.spec !== undefined ? dto.spec : before.spec;
+    let specFinal = before.spec;
+    if (dto.spec !== undefined) specFinal = dto.spec;
+
+    let categoryIdFinal: number | null = null;
+    if (before.categoryId != null) categoryIdFinal = Number(before.categoryId);
+    if (dto.categoryId !== undefined) categoryIdFinal = dto.categoryId;
+
+    let unitIdFinal = Number(before.unitId);
+    if (dto.unitId !== undefined) unitIdFinal = dto.unitId;
+
+    let salePriceFinal = before.salePrice.toString();
+    if (dto.salePrice !== undefined) salePriceFinal = dto.salePrice;
+
+    let statusFinal = before.status;
+    if (dto.status !== undefined) statusFinal = dto.status;
+
+    let remarkFinal = before.remark;
+    if (dto.remark !== undefined) remarkFinal = dto.remark;
 
     const purchase = purchasePriceInput(dto.purchasePrice);
 
@@ -218,19 +226,14 @@ export class ProductService {
         name: dto.name ?? before.name,
         aliases: aliasesFinal,
         spec: specFinal,
-        categoryId:
-          dto.categoryId !== undefined
-            ? dto.categoryId
-            : before.categoryId != null
-              ? Number(before.categoryId)
-              : null,
+        categoryId: categoryIdFinal,
         brandId: brandIdFinal,
-        unitId: dto.unitId !== undefined ? dto.unitId : Number(before.unitId),
-        salePrice: dto.salePrice !== undefined ? dto.salePrice : before.salePrice.toString(),
+        unitId: unitIdFinal,
+        salePrice: salePriceFinal,
         minStock: minStockFinal,
         maxStock: maxStockFinal,
-        status: dto.status !== undefined ? dto.status : before.status,
-        remark: dto.remark !== undefined ? dto.remark : before.remark,
+        status: statusFinal,
+        remark: remarkFinal,
       }),
       ...purchase,
     };
@@ -239,10 +242,11 @@ export class ProductService {
       if (v === null || v === undefined) return '\u0000null';
       if (Array.isArray(v)) return JSON.stringify(v);
       if (v instanceof Date) return v.toISOString();
-
       if (typeof v === 'object') {
-        const decLike = v as { toFixed?: (n: number) => string };
-        return typeof decLike.toFixed === 'function' ? decLike.toFixed(2) : String(v);
+        if (typeof (v as { toFixed?: unknown }).toFixed === 'function') {
+          return (v as { toFixed: (n: number) => string }).toFixed(2);
+        }
+        return String(v);
       }
       return String(v);
     };
@@ -263,7 +267,6 @@ export class ProductService {
         context: 'productUpdate',
       },
       async (tx) => {
-
         if (changed.length === 0) {
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
           return finishWrite(tx, toProductDto(intact));
@@ -323,9 +326,11 @@ export class ProductService {
           });
         }
         if ('purchasePrice' in data) {
+          let purchaseFromBefore: string | null = null;
+          if (before.purchasePrice != null) purchaseFromBefore = before.purchasePrice.toString();
           priceChanges.push({
             target: 'purchase',
-            from: before.purchasePrice != null ? before.purchasePrice.toString() : null,
+            from: purchaseFromBefore,
             to: dto.purchasePrice ?? null,
           });
         }
@@ -355,7 +360,6 @@ export class ProductService {
         return finishWrite(tx, toProductDto(detailRow));
       },
     ).catch(async (e: unknown) => {
-
       if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
         throw await dupConflictError(this.prisma, writeData.dupKey);
       }
@@ -371,8 +375,6 @@ export class ProductService {
   ): Promise<ProductDto> {
     const id = BigInt(dto.id);
 
-    const priceChangedMessage = '价格已被他人修改，请刷新后重试';
-
     return withWriteTx(
       this.prisma,
       {
@@ -380,59 +382,62 @@ export class ProductService {
         context: 'productUpdatePrice',
       },
       async (tx) => {
-          const locked = await tx.$queryRaw<
-            Array<{ sale_price: string; purchase_price: string | null }>
-          >`
-            SELECT sale_price::text AS sale_price, purchase_price::text AS purchase_price
-            FROM products WHERE id = ${id} FOR UPDATE
-          `;
-          const current = locked[0];
-          if (!current) {
-            throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-          }
-          const saleFrom = moneyText(current.sale_price);
-          const purchaseFrom =
-            current.purchase_price != null ? moneyText(current.purchase_price) : null;
+        const locked = await tx.$queryRaw<
+          Array<{ sale_price: string; purchase_price: string | null }>
+        >`
+          SELECT sale_price::text AS sale_price, purchase_price::text AS purchase_price
+          FROM products WHERE id = ${id} FOR UPDATE
+        `;
+        const current = locked[0];
+        if (!current) {
+          throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+        }
+        const saleFrom = moneyText(current.sale_price);
+        let purchaseFrom: string | null = null;
+        if (current.purchase_price != null) purchaseFrom = moneyText(current.purchase_price);
+        const priceChangedMessage = '价格已被他人修改，请刷新后重试';
 
-          if (
-            dto.expectedSalePrice !== undefined &&
-            !dec(dto.expectedSalePrice).equals(dec(saleFrom))
-          ) {
+        if (
+          dto.expectedSalePrice !== undefined &&
+          !dec(dto.expectedSalePrice).equals(dec(saleFrom))
+        ) {
+          throw new BizException(ERR.PRODUCT.PRICE_CHANGED, priceChangedMessage, {
+            salePrice: saleFrom,
+            purchasePrice: purchaseFrom,
+          });
+        }
+        if (dto.expectedPurchasePrice !== undefined) {
+          let mismatch: boolean;
+          if (dto.expectedPurchasePrice == null) {
+            mismatch = purchaseFrom != null;
+          } else {
+            mismatch =
+              purchaseFrom == null || !dec(dto.expectedPurchasePrice).equals(dec(purchaseFrom));
+          }
+          if (mismatch) {
             throw new BizException(ERR.PRODUCT.PRICE_CHANGED, priceChangedMessage, {
               salePrice: saleFrom,
               purchasePrice: purchaseFrom,
             });
           }
-          if (dto.expectedPurchasePrice !== undefined) {
-            const expectedPurchase =
-              dto.expectedPurchasePrice != null ? moneyText(dto.expectedPurchasePrice) : null;
-            const expectedMismatch =
-              expectedPurchase == null
-                ? purchaseFrom != null
-                : purchaseFrom == null || !dec(expectedPurchase).equals(dec(purchaseFrom));
-            if (expectedMismatch) {
-              throw new BizException(ERR.PRODUCT.PRICE_CHANGED, priceChangedMessage, {
-                salePrice: saleFrom,
-                purchasePrice: purchaseFrom,
-              });
-            }
-          }
+        }
 
-          const data: { salePrice?: string; purchasePrice?: string | null } = {};
-          if (dto.salePrice != null && !dec(dto.salePrice).equals(dec(saleFrom))) {
-            data.salePrice = moneyText(dto.salePrice);
+        const data: { salePrice?: string; purchasePrice?: string | null } = {};
+        if (dto.salePrice != null && !dec(dto.salePrice).equals(dec(saleFrom))) {
+          data.salePrice = moneyText(dto.salePrice);
+        }
+        if (dto.purchasePrice !== undefined) {
+          let nextPurchase: string | null = null;
+          if (dto.purchasePrice != null) nextPurchase = moneyText(dto.purchasePrice);
+          let purchaseChanged: boolean;
+          if (nextPurchase == null) {
+            purchaseChanged = purchaseFrom != null;
+          } else {
+            purchaseChanged = purchaseFrom == null || !dec(nextPurchase).equals(dec(purchaseFrom));
           }
-          if (dto.purchasePrice !== undefined) {
-            const nextPurchase =
-              dto.purchasePrice != null ? moneyText(dto.purchasePrice) : null;
-            const purchaseChanged =
-              nextPurchase == null
-                ? purchaseFrom != null
-                : purchaseFrom == null || !dec(nextPurchase).equals(dec(purchaseFrom));
-            if (purchaseChanged) data.purchasePrice = nextPurchase;
-          }
+          if (purchaseChanged) data.purchasePrice = nextPurchase;
+        }
         if (data.salePrice === undefined && data.purchasePrice === undefined) {
-
           return finishWrite(tx, toProductDto(await loadProductDetailRow(tx, id)));
         }
 
@@ -441,19 +446,18 @@ export class ProductService {
           data: { ...data, version: { increment: 1 } },
         });
 
+        let saleTo = saleFrom;
+        if (data.salePrice !== undefined) saleTo = data.salePrice;
+        let purchaseTo = purchaseFrom;
+        if (data.purchasePrice !== undefined) purchaseTo = data.purchasePrice;
         await recordPriceHistory(tx, updated.id, operator.username, [
-          {
-            target: 'sale',
-            from: saleFrom,
-            to: data.salePrice !== undefined ? data.salePrice : saleFrom,
-          },
-          {
-            target: 'purchase',
-            from: purchaseFrom,
-            to: data.purchasePrice !== undefined ? data.purchasePrice : purchaseFrom,
-          },
+          { target: 'sale', from: saleFrom, to: saleTo },
+          { target: 'purchase', from: purchaseFrom, to: purchaseTo },
         ]);
         const row = await loadProductDetailRow(tx, updated.id);
+
+        let afterPurchasePrice: string | null = null;
+        if (row.purchasePrice != null) afterPurchasePrice = moneyText(row.purchasePrice.toString());
 
         await this.opLog.log(
           {
@@ -467,8 +471,7 @@ export class ProductService {
               before: { salePrice: saleFrom, purchasePrice: purchaseFrom },
               after: {
                 salePrice: moneyText(row.salePrice.toString()),
-                purchasePrice:
-                  row.purchasePrice != null ? moneyText(row.purchasePrice.toString()) : null,
+                purchasePrice: afterPurchasePrice,
               },
             },
             ip,
