@@ -71,8 +71,9 @@ export class ProductQueryService {
 
       ...(query.stock === 'in' ? { inventory: { qty: { gt: 0 } } } : {}),
       ...(query.stock === 'zero'
-        ? { OR: [{ inventory: null }, { inventory: { qty: { lte: 0 } } }] }
+        ? { OR: [{ inventory: null }, { inventory: { qty: { equals: 0 } } }] }
         : {}),
+      ...(query.stock === 'negative' ? { inventory: { qty: { lt: 0 } } } : {}),
       ...(uncategorized ? { categoryId: null } : {}),
       ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
     };
@@ -91,7 +92,11 @@ export class ProductQueryService {
       );
     } else if (query.stock === 'zero') {
       conditions.push(
-        Prisma.sql`NOT EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty > 0)`,
+        Prisma.sql`NOT EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty <> 0)`,
+      );
+    } else if (query.stock === 'negative') {
+      conditions.push(
+        Prisma.sql`EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.qty < 0)`,
       );
     }
     if (query.uncategorized) {

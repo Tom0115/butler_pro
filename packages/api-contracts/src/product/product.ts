@@ -93,7 +93,7 @@ export const ProductListQuerySchema = PageQuerySchema.extend({
   uncategorized: z.boolean().optional(),
   brandId: optionalIdField(),
   /** 库存过滤：in = 有库存（qty > 0），zero = 零库存（无库存记录或 qty ≤ 0） */
-  stock: z.enum(['in', 'zero']).optional(),
+  stock: z.enum(['in', 'zero', 'negative']).optional(),
   status: productStatusSchema.optional(),
 });
 
