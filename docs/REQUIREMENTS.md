@@ -691,7 +691,7 @@
 
 ## 9. 开发约定
 
-> **本节内容已迁至分层文档**：`AGENTS.md`（宪法+地图：铁律/命令/坑索引/文档地图，每次会话自动加载）+ `docs/conventions/` 八个专题
+> **本节内容已迁至分层文档**：`AGENTS.md`（宪法+地图：铁律/命令/坑索引指针/文档地图，每次会话自动加载）+ `docs/conventions/` 八个专题
 > （structure / api / frontend / tailwind / backend / testing / deployment / money）+ `docs/pitfalls.md`（踩坑全文）。
 > 本文档（REQUIREMENTS.md）此后只承载**产品需求**：功能范围（第 3 节）、页面清单（第 4 节）、数据库设计（第 5 节）、业务规则公式（第 6 节）、里程碑（第 7 节）、决策记录（第 8 节）。
 > 里程碑完成前的 GUI 自检清单见 `docs/acceptance/M7.md`。

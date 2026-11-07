@@ -1,9 +1,9 @@
 # 开发环境已知问题与踩坑处置
 
-> **编号沿用旧制**：代码注释与 AGENTS.md 坑索引里的「坑⑳ / ㉛」即本文件对应编号；
+> **编号沿用旧制**：代码注释与 docs/pitfalls-index.md 里的「坑⑳ / ㉛」即本文件对应编号；
 > ⑮⑰ 为旧框架时期条目已删、⑭ 已改写为框架无关教训。
-> 标题带「已退役」标记 = 消费面（组件/依赖）已从代码删除、或根因已结构性根治——保留供考古，但不进 AGENTS 坑索引。
-> 按域分组、组内新→旧；踩新坑回写到对应组**顶部**，并在 AGENTS.md 坑索引补一行。
+> 标题带「已退役」标记 = 消费面（组件/依赖）已从代码删除、或根因已结构性根治——保留供考古，但不进 docs/pitfalls-index.md。
+> 按域分组、组内新→旧；踩新坑回写到对应组**顶部**，并在 docs/pitfalls-index.md 对应组顶部补一行。
 > 回写格式：症状 / 根因 / 处置（/ 教训）四段式，说清「什么信号 → 什么根因 → 怎么处置」。
 
 ## 环境与工具链
@@ -757,7 +757,7 @@
 
 - 症状：建档偶发返回「商品不存在或已被删除」，但刷新列表那条商品明明在；用户再点一次保存，这次红字变成「已存在同名同规格商品」——两次提示互相矛盾，像是系统坏了。低频、无法稳定复现
 - 根因：`create` 先提交事务、再 `query.detail(id)` 回读响应。两次操作之间没有任何保护，另一个会话把这行删掉（或读到的是另一时间点的视图），回读就落空、`detail` 抛 `PRODUCT_NOT_FOUND`——**已经成功的写被一次纯读判成失败**。顺带这次回读还多带 4 个 include（分类/品牌/单位/库存 + INIT 流水），纯冗余
-- 处置：把响应要的那一行挪进**同一事务**——`product/item/product-detail-row.ts` 导出 `PRODUCT_DETAIL_INCLUDE` 与 `loadProductDetailRow(db, id)`（`db` 收 `PrismaService | TransactionClient`），建档命令写完期初库存/价格历史后直接在同一 `tx` 读全，`ProductQueryService.detail` 复用同一份 include 与 `toProductDto`；建档/编辑/改价的响应都不再回读。**不能靠 `RETURNING` 消灭这次读**：期初库存与 INIT 流水是 `product.create` 之后才写的，`RETURNING` 那个时点还看不到它们
+- 处置：把响应要的那一行挪进**同一事务**——`product/item/read/product-detail-row.ts` 导出 `PRODUCT_DETAIL_INCLUDE` 与 `loadProductDetailRow(db, id)`（`db` 收 `PrismaService | TransactionClient`），建档命令写完期初库存/价格历史后直接在同一 `tx` 读全，`ProductQueryService.detail` 复用同一份 include 与 `toProductDto`；建档/编辑/改价的响应都不再回读。**不能靠 `RETURNING` 消灭这次读**：期初库存与 INIT 流水是 `product.create` 之后才写的，`RETURNING` 那个时点还看不到它们
 - 判据：单测断言 create 响应直接带出 `unitName`/`initialQty`/`version`（不再靠 detail 才拿得到）；HTTP 冒烟逐字段比对 create 响应与 detail（code/name/spec/unitName/salePrice/qty/initialQty/version/status 全等）
 - 教训：① **写接口的响应是"这次写的成果"，必须在写事务内取**——提交后再查等于把"写成功"重新变成一个可能失败的读；② 同一实体被两处读时 include/映射抽成一份共用件，否则响应与详情迟早字段不一致（坑 94 的同款理由）；③ 这个窗口只有毫秒级，测试几乎不可能自然撞上——只能靠结构（同事务）消灭，不能靠测得出来
 
