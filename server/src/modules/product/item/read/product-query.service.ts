@@ -212,7 +212,6 @@ export class ProductQueryService {
   }
 
   async detail(id: number): Promise<ProductDto> {
-
     return toProductDto(await loadProductDetailRow(this.prisma, BigInt(id)));
   }
 

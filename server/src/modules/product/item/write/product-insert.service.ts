@@ -227,7 +227,10 @@ export class ProductInsertService {
     } catch (e) {
 
       if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
-        throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, e.bizMessage, { dupKey: data.dupKey });
+        throw new BizException(ERR.PRODUCT.NAME_DUPLICATED, e.bizMessage, {
+          uniqueField: 'dup_key',
+          dupKey: data.dupKey,
+        });
       }
       throw e;
     }

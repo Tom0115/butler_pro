@@ -196,8 +196,9 @@ export class InventoryService {
     tx: Tx,
     args: { productId: number; qty: DecInput; operatorId?: number | null },
   ): Promise<void> {
-    if (dec(args.qty).isZero()) return;
-    const changeQty = qtyText(args.qty);
+    const qty = dec(args.qty);
+    if (qty.isZero()) return;
+    const changeQty = qtyText(qty);
 
     const rows = await tx.$queryRaw<Array<{ qty: string }>>`
       INSERT INTO inventories (product_id, qty, updated_at)

@@ -377,7 +377,7 @@ export type ProductPriceHistoryResult = z.infer<typeof ProductPriceHistoryResult
 
 // ---------------- 成交偏差分析（价格闭环第 3 层，2026-09-24） ----------------
 
-// 近 30 天成交统计：数量加权的折后成交均价 vs 零售价（标价实价两张皮的纠偏信号）；口径 = 仅 completed 单（与 last-price 同）、sale_date 业务日期窗口（与报表同，坑 ⑪）、加权 = round2(Σ行金额 ÷ Σ数量)（10 件里 9 件 9 块 → 均价 9.1 而非 (10+9)/2=9.5）；纯展示不自动改价，avgUnitPrice 是售价口径（非成本，不涉 product.cost）
+// 近 30 天成交统计：数量加权的折后成交均价 vs 零售价（标价实价两张皮的纠偏信号）；口径 = 净销售（Σ已完成销售 − Σ已完成退货，销售按 sale_date、退货按 return_date 各归 30 天窗口）、加权 = round2(净金额 ÷ 净数量)（10 件里 9 件 9 块 → 均价 9.1 而非 (10+9)/2=9.5）；净量为 0/负不出均价、另回带 returnQty/returnRate；纯展示不自动改价，avgUnitPrice 是售价口径（非成本，不涉 product.cost）
 export const ProductSaleAvgSchema = z.object({
   /** 近 30 天成交均价（canonical 两位）；null = 期间无成交 */
   avgUnitPrice: moneyDtoSchema().nullable(),

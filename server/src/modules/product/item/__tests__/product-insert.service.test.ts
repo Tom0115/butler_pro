@@ -198,9 +198,12 @@ describe('ProductInsertService.insert（建档命令）', () => {
     await assert.rejects(
       () => service.insert(txStub(captured, { throwOnCreate: uniqueError('products_dup_key_key') }), input(), {}, operator()),
       (e: unknown) => {
-        const err = e as { bizCode?: string; bizDetails?: { dupKey?: string } };
+        const err = e as {
+          bizCode?: string;
+          bizDetails?: { dupKey?: string; uniqueField?: string };
+        };
         assert.equal(err.bizCode, ERR.PRODUCT.NAME_DUPLICATED);
-
+        assert.equal(err.bizDetails?.uniqueField, 'dup_key');
         assert.equal(err.bizDetails?.dupKey, '农夫山泉550ml\u0001550ml\u0001');
         return true;
       },
