@@ -5,6 +5,7 @@ import { InventoryService } from '../src/modules/inventory/stock/inventory.servi
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductService } from '../src/modules/product/item/product.service.js';
 import { ProductInsertService } from '../src/modules/product/item/write/product-insert.service.js';
+import { ProductQueryService } from '../src/modules/product/item/read/product-query.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 
 const check = makeCheck('crud-product');
@@ -14,6 +15,7 @@ async function main() {
   const inventory = new InventoryService(prisma);
   const opLog = new OperationLogService(prisma);
   const service = new ProductService(prisma, inventory, opLog, new ProductInsertService(inventory));
+  const query = new ProductQueryService(prisma);
 
   const user = await prisma.user.findFirst({ select: { id: true, username: true } });
   if (!user) throw new Error('users 表为空，无法构造操作人');
@@ -222,6 +224,35 @@ async function main() {
       initAgg.every((g) => String(g._sum.changeQty) === '2'),
       initAgg.map((g) => String(g._sum.changeQty)).join(','),
     );
+
+    for (let i = 0; i < 30; i += 1) {
+      const r = await mk(`zqpg${sfx}_${i}`);
+      createdIds.push(BigInt(r.id));
+    }
+    let churning = true;
+    const churn = (async () => {
+      for (let round = 1; churning && round <= 200; round += 1) {
+        const r = await mk(`zqpg${sfx}_tmp_${round}`);
+        const pid = BigInt(r.id);
+        await prisma.productPriceHistory.deleteMany({ where: { productId: pid } });
+        await prisma.operationLog.deleteMany({ where: { targetId: pid } });
+        await prisma.product.delete({ where: { id: pid } });
+      }
+    })();
+    let mismatch = '';
+    for (let i = 0; i < 40; i += 1) {
+      const pageSize = 20;
+      const page = 2;
+      const r = await query.list({ page, pageSize } as never);
+      const expected = Math.min(pageSize, Math.max(0, r.total - (page - 1) * pageSize));
+      if (r.list.length !== expected) {
+        mismatch = `total=${r.total} list=${r.list.length} expected=${expected}`;
+        break;
+      }
+    }
+    churning = false;
+    await churn.catch(() => undefined);
+    check('并发增删下 list 的 rows 与 total 始终同快照（40 次翻页无自相矛盾）', mismatch === '', mismatch);
   } finally {
 
     const ids = createdIds;
@@ -240,7 +271,7 @@ async function main() {
   }
 
   console.log(
-    'probe:crud-product PASS — 并发互斥 / 差量不碰未提交字段 / 并发建档只落一行 / 并发删除只成一次 / 并发改价只推进一次 / 并发期初 Σ流水=账面·INIT 各一条',
+    'probe:crud-product PASS — 并发互斥 / 差量不碰未提交字段 / 并发建档只落一行 / 并发删除只成一次 / 并发改价只推进一次 / 并发期初 Σ流水=账面·INIT 各一条 / list 分页同快照',
   );
 }
 

@@ -27,21 +27,24 @@ export class ProductQueryService {
     }
 
     const where = this.buildFilterWhere(query, categoryIds);
-    const [rows, total] = await Promise.all([
-      this.prisma.product.findMany({
-        where,
-        include: {
-          category: { select: { name: true } },
-          brand: { select: { name: true } },
-          unit: { select: { name: true } },
-          inventory: { select: { qty: true } },
-        },
-        orderBy: { id: 'desc' },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      this.prisma.product.count({ where }),
-    ]);
+    const [rows, total] = await this.prisma.$transaction(
+      [
+        this.prisma.product.findMany({
+          where,
+          include: {
+            category: { select: { name: true } },
+            brand: { select: { name: true } },
+            unit: { select: { name: true } },
+            inventory: { select: { qty: true } },
+          },
+          orderBy: { id: 'desc' },
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+        }),
+        this.prisma.product.count({ where }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     return {
       list: rows.map((r) => toProductDto(r)),
       total,
@@ -171,38 +174,41 @@ export class ProductQueryService {
     orderSql: Prisma.Sql,
     query: ProductListQuery,
   ) {
-    const [idRows, countRows] = await Promise.all([
-      this.prisma.$queryRaw<Array<{ id: bigint }>>`
-        SELECT id FROM products
-        WHERE ${whereSql}
-        ORDER BY ${orderSql}
-        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
-      `,
-      this.prisma.$queryRaw<Array<{ count: bigint }>>`
-        SELECT COUNT(*)::bigint AS count FROM products WHERE ${whereSql}
-      `,
-    ]);
+    return this.prisma.$transaction(
+      async (tx) => {
+        const idRows = await tx.$queryRaw<Array<{ id: bigint }>>`
+          SELECT id FROM products
+          WHERE ${whereSql}
+          ORDER BY ${orderSql}
+          LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+        `;
+        const countRows = await tx.$queryRaw<Array<{ count: bigint }>>`
+          SELECT COUNT(*)::bigint AS count FROM products WHERE ${whereSql}
+        `;
 
-    const ids = idRows.map((r) => r.id);
-    const rows = ids.length
-      ? await this.prisma.product.findMany({
-        where: { id: { in: ids } },
-        include: {
-          category: { select: { name: true } },
-          brand: { select: { name: true } },
-          unit: { select: { name: true } },
-          inventory: { select: { qty: true } },
-        },
-      })
-      : [];
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    return {
-      list: ids
-        .map((id) => byId.get(id))
-        .filter((r) => r != null)
-        .map((r) => toProductDto(r)),
-      total: Number(countRows[0]?.count ?? 0),
-    };
+        const ids = idRows.map((r) => r.id);
+        const rows = ids.length
+          ? await tx.product.findMany({
+            where: { id: { in: ids } },
+            include: {
+              category: { select: { name: true } },
+              brand: { select: { name: true } },
+              unit: { select: { name: true } },
+              inventory: { select: { qty: true } },
+            },
+          })
+          : [];
+        const byId = new Map(rows.map((r) => [r.id, r]));
+        return {
+          list: ids
+            .map((id) => byId.get(id))
+            .filter((r) => r != null)
+            .map((r) => toProductDto(r)),
+          total: Number(countRows[0]?.count ?? 0),
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 
   async detail(id: number): Promise<ProductDto> {
