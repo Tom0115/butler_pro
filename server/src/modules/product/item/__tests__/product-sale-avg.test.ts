@@ -52,6 +52,20 @@ describe('computeSaleAvg', () => {
       /超出允许范围/,
     );
   });
+
+  it('净量为负（退货超过销售）：均价 null、qty 归 0.00', () => {
+    const r = computeSaleAvg({ totalAmount: '-30.00', totalQty: '-3', salePrice: '10.00' });
+    assert.equal(r.avgUnitPrice, null);
+    assert.equal(r.qty, '0.00');
+    assert.equal(r.deviationPct, '0.00');
+  });
+
+  it('净额为 0（全退）：均价 null，qty 保留净量', () => {
+    const r = computeSaleAvg({ totalAmount: '0.00', totalQty: '10', salePrice: '10.00' });
+    assert.equal(r.avgUnitPrice, null);
+    assert.equal(r.qty, '10.00');
+    assert.equal(r.deviationPct, '0.00');
+  });
 });
 
 describe('saleAvgWindow', () => {

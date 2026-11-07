@@ -14,9 +14,9 @@ export function computeSaleAvg(args: {
   salePrice: string;
 }): { avgUnitPrice: string | null; qty: string; deviationPct: string } {
   const qty = dec(args.totalQty);
-  if (qty.lte(0)) {
+  if (qty.lte(0) || dec(args.totalAmount).lte(0)) {
 
-    return { avgUnitPrice: null, qty: moneyText(args.totalQty), deviationPct: '0.00' };
+    return { avgUnitPrice: null, qty: qty.lte(0) ? '0.00' : moneyText(args.totalQty), deviationPct: '0.00' };
   }
   const avg = round2(dec(args.totalAmount).div(qty));
   const sale = dec(args.salePrice);

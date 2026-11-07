@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../../generated/prisma-client/client.js';
-import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, SALES_ORDER_STATUS } from '@butler/api-contracts';
+import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, SALE_RETURN_STATUS, SALES_ORDER_STATUS } from '@butler/api-contracts';
 import type { ProductDto, ProductListQuery } from '@butler/api-contracts';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import { loadCategorySubtreeIds } from '../../../../common/utils/category-subtree.js';
 import { formatDateTime } from '../../../../common/utils/date.js';
-import { moneyText } from '../../../../common/utils/money.js';
+import { dec, moneyText } from '../../../../common/utils/money.js';
 import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../../common/utils/search-text.js';
 import { phraseMatchSql, resolveKeywordBrandIds } from '../../../../common/utils/brand-keyword.js';
 import { escapeLikePattern } from '../../../../common/utils/like-escape.js';
@@ -254,20 +254,38 @@ export class ProductQueryService {
       throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
     }
     const { start, end } = saleAvgWindow(new Date());
-    const agg = await this.prisma.salesOrderItem.aggregate({
-      _sum: { qty: true, amount: true },
-      where: {
-        productId: BigInt(id),
-        salesOrder: { status: SALES_ORDER_STATUS.COMPLETED, saleDate: { gte: start, lte: end } },
-      },
-    });
+    const [salesAgg, returnAgg] = await Promise.all([
+      this.prisma.salesOrderItem.aggregate({
+        _sum: { qty: true, amount: true },
+        where: {
+          productId: BigInt(id),
+          salesOrder: { status: SALES_ORDER_STATUS.COMPLETED, saleDate: { gte: start, lte: end } },
+        },
+      }),
+      this.prisma.saleReturnItem.aggregate({
+        _sum: { qty: true, amount: true },
+        where: {
+          productId: BigInt(id),
+          returnOrder: { status: SALE_RETURN_STATUS.COMPLETED, returnDate: { gte: start, lte: end } },
+        },
+      }),
+    ]);
+    const salesQty = dec((salesAgg._sum.qty ?? 0).toString());
+    const salesAmount = dec((salesAgg._sum.amount ?? 0).toString());
+    const returnQty = dec((returnAgg._sum.qty ?? 0).toString());
+    const returnAmount = dec((returnAgg._sum.amount ?? 0).toString());
+    const netQty = salesQty.minus(returnQty);
+    const netAmount = salesAmount.minus(returnAmount);
+    const returnRate = salesQty.gt(0) ? returnQty.div(salesQty).times(100).toDecimalPlaces(2) : dec('0');
     return {
       ...computeSaleAvg({
-        totalAmount: (agg._sum.amount ?? 0).toString(),
-        totalQty: (agg._sum.qty ?? 0).toString(),
+        totalAmount: netAmount.toString(),
+        totalQty: netQty.toString(),
         salePrice: product.salePrice.toString(),
       }),
       salePrice: moneyText(product.salePrice.toString()),
+      returnQty: moneyText(returnQty.toString()),
+      returnRate: returnRate.isZero() ? '0.00' : returnRate.toFixed(2),
     };
   }
 }

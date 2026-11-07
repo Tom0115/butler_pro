@@ -387,6 +387,10 @@ export const ProductSaleAvgSchema = z.object({
   salePrice: moneyDtoSchema(),
   // 偏差百分比 = (均价 − 零售价) ÷ 零售价 × 100，canonical 两位带符号（-4.80 / +8.00 / 0.00）；均价 null 时恒 0.00（前端按无成交分支展示）
   deviationPct: z.string(),
+  /** 期间退货量（canonical 两位，可选；净额口径的补充信息） */
+  returnQty: moneyDtoSchema().optional(),
+  /** 期间退货率 = 退货量 ÷ 销售总量 × 100（canonical 两位，可选） */
+  returnRate: z.string().optional(),
 });
 
 export type ProductSaleAvgDto = z.infer<typeof ProductSaleAvgSchema>;
