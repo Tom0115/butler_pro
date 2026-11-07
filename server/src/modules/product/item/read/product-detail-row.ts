@@ -1,7 +1,7 @@
 import { ERR, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import type { ProductDetailRow } from './product-dto.js';
+import type { Prisma } from '../../../../generated/prisma-client/client.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import type { ProductDetailRow } from '../shared/product-dto.js';
 
 export type ProductDetailDb = Pick<Prisma.TransactionClient, 'product'>;
 

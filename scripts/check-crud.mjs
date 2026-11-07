@@ -178,7 +178,7 @@ const REGISTRY = [
   },
   {
     // 商品批量：三个入口都要写+审计同事务、带回填；批量启停/改分类还要逐行交代 skipped
-    file: 'server/src/modules/product/item/product-batch.service.ts',
+    file: 'server/src/modules/product/item/lifecycle/product-batch.service.ts',
     methods: {
       batchCategory: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
       batchStatus: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
@@ -187,7 +187,7 @@ const REGISTRY = [
   },
   {
     // 商品导入：行是逐条独立事务（各自 businessTxOptions），整批的汇总审计与幂等回填在一笔极短事务里
-    file: 'server/src/modules/product/item/product-import.service.ts',
+    file: 'server/src/modules/product/item/lifecycle/product-import.service.ts',
     fileRules: [
       [/businessTxOptions\(\)/, '逐行事务必须传 businessTxOptions()'],
       [/finishWrite\(tx,/, '汇总响应与幂等回填必须走 finishWrite(tx, …)'],

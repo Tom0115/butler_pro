@@ -4,7 +4,7 @@ import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
 import { ProductService } from '../src/modules/product/item/product.service.js';
-import { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
+import { ProductInsertService } from '../src/modules/product/item/write/product-insert.service.js';
 import { CONCURRENCY, makeCheck, makeOperator, resolveConnectionString } from './crud-probe-lib.js';
 
 const check = makeCheck('crud-product');

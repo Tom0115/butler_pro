@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSaleAvg, saleAvgWindow } from '../product-sale-avg.js';
+import { computeSaleAvg, saleAvgWindow } from '../shared/product-sale-avg.js';
 
 describe('computeSaleAvg', () => {
   it('数量加权：10 件（1×10 + 9×9=91）均价 9.10，不是简单平均 9.50', () => {

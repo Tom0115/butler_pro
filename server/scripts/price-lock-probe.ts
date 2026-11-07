@@ -6,10 +6,10 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { ProductService } from '../src/modules/product/item/product.service.js';
-import { dupKeyOf } from '../src/modules/product/item/product-duplicate.js';
+import { dupKeyOf } from '../src/modules/product/item/shared/product-duplicate.js';
 import { businessTxOptions } from '../src/common/db/statement-budget.js';
 import type { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import type { ProductInsertService } from '../src/modules/product/item/product-insert.service.js';
+import type { ProductInsertService } from '../src/modules/product/item/write/product-insert.service.js';
 import type { JwtUserPayload } from '../src/auth/auth.decorators.js';
 
 const TAG = '__probe:price-lock__';

@@ -8,15 +8,15 @@ import type {
   ProductBatchStatusDto,
   ProductBatchStatusResult,
 } from '@butler/api-contracts';
-import { PrismaService } from '../../prisma/prisma.service.js';
-import { InventoryService } from '../../inventory/stock/inventory.service.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { OperationLogService } from '../../system/operation-log.service.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { PrismaService } from '../../../prisma/prisma.service.js';
+import { InventoryService } from '../../../inventory/stock/inventory.service.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import { OperationLogService } from '../../../system/operation-log.service.js';
+import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
 import { findReferencedProductIds } from './product-reference.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { finishWrite } from '../../../common/crud/complete.js';
-import { productDeleteLine } from './product-audit.js';
+import { withWriteTx } from '../../../../common/crud/write-tx.js';
+import { finishWrite } from '../../../../common/crud/complete.js';
+import { productDeleteLine } from '../shared/product-audit.js';
 import { deleteProductsCore } from './product-delete-core.js';
 
 @Injectable()

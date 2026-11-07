@@ -6,7 +6,7 @@ import {
   nextAutoCode,
   resyncAutoCodeCounter,
   withProductCode,
-} from '../product-code.js';
+} from '../write/product-code.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
 type Db = Parameters<typeof nextAutoCode>[0];
@@ -139,7 +139,6 @@ describe('withProductCode', () => {
 
   function fakeCodeDb(
     seqs: bigint[],
-    opts: { taken?: boolean } = {},
   ): { db: Parameters<typeof withProductCode>[0]; sql: string[]; issued: () => number } {
     let next = 0;
     const sql: string[] = [];
@@ -152,7 +151,7 @@ describe('withProductCode', () => {
           next += 1;
           return Promise.resolve([{ seq }]);
         }
-        return Promise.resolve(opts.taken === false ? [] : [{ one: 1 }]);
+        return Promise.resolve([]);
       },
       $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
         sql.push(`${strings.join('?')} :: ${values.map(String).join(',')}`);
@@ -232,8 +231,8 @@ describe('withProductCode', () => {
     assert.equal(issued(), 2);
   });
 
-  it('CODE_EXISTS 但回查确认码没被占（如 dup_key 冲突被回落翻译）：不许重试、不许动水位', async () => {
-    const { db, sql, issued } = fakeCodeDb([1001n, 1002n], { taken: false });
+  it('无 uniqueField（约束名未识别）：不许重试、不许动水位、也不再回查', async () => {
+    const { db, sql, issued } = fakeCodeDb([1001n, 1002n]);
     await assert.rejects(
       () =>
         withProductCode(db, {
@@ -248,6 +247,10 @@ describe('withProductCode', () => {
     assert.ok(
       !sql.some((s) => /GREATEST/.test(s)),
       '更不许抬水位：抬了就是白烧一个号，还把真因掩成「编码已存在」',
+    );
+    assert.ok(
+      !sql.some((s) => /SELECT 1 AS one/.test(s)),
+      '不再用「回查码是否被占」来猜冲突类型（判定只认 uniqueField）',
     );
   });
 

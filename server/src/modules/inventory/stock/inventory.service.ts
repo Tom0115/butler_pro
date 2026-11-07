@@ -18,7 +18,7 @@ import {
   unitNeedles,
 } from '../../../common/utils/brand-keyword.js';
 
-import { relevanceOrderSql } from '../../product/item/product-search-rank.js';
+import { relevanceOrderSql } from '../../product/item/shared/product-search-rank.js';
 
 type Tx = Prisma.TransactionClient;
 

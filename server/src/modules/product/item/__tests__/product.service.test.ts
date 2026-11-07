@@ -7,9 +7,9 @@ import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { productAuditSnapshot } from '../product-audit.js';
-import type { ProductDetailRow } from '../product-dto.js';
-import type { ProductInsertService } from '../product-insert.service.js';
+import { productAuditSnapshot } from '../shared/product-audit.js';
+import type { ProductDetailRow } from '../shared/product-dto.js';
+import type { ProductInsertService } from '../write/product-insert.service.js';
 import { ProductService } from '../product.service.js';
 
 interface Captured {

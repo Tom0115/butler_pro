@@ -1,4 +1,4 @@
-import { Prisma } from '../../../generated/prisma-client/client.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
 
 export interface ProductAuditRow {
   code: string;

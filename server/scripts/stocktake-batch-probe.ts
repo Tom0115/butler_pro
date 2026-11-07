@@ -6,7 +6,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
-import { dupKeyOf } from '../src/modules/product/item/product-duplicate.js';
+import { dupKeyOf } from '../src/modules/product/item/shared/product-duplicate.js';
 import { INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
 
 const TAG = '__probe:stocktake__';

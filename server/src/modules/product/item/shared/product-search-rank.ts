@@ -1,5 +1,5 @@
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
+import { escapeLikePattern } from '../../../../common/utils/like-escape.js';
 
 const UNMATCHED_POSITION = 2147483647;
 

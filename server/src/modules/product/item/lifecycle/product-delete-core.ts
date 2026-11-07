@@ -1,8 +1,8 @@
 import { ERR } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import { throwVersionConflict } from '../../../common/crud/cas.js';
-import type { InventoryService } from '../../inventory/stock/inventory.service.js';
-import type { ProductDeleteRow } from './product-audit.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
+import { throwVersionConflict } from '../../../../common/crud/cas.js';
+import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
+import type { ProductDeleteRow } from '../shared/product-audit.js';
 
 export type ProductDeleteTx = Prisma.TransactionClient;
 

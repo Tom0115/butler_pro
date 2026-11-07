@@ -1,6 +1,6 @@
 
 import { LOG_ACTIONS } from '@butler/api-contracts';
-import { dupKeyOf } from '../src/modules/product/item/product-duplicate.js';
+import { dupKeyOf } from '../src/modules/product/item/shared/product-duplicate.js';
 import { PrismaService } from '../src/modules/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';

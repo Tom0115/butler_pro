@@ -1,7 +1,7 @@
 import type { InventoryBizType, ProductDto } from '@butler/api-contracts';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { formatDateTime } from '../../../common/utils/date.js';
-import { moneyText, qtyText } from '../../../common/utils/money.js';
+import type { Prisma } from '../../../../generated/prisma-client/client.js';
+import { formatDateTime } from '../../../../common/utils/date.js';
+import { moneyText, qtyText } from '../../../../common/utils/money.js';
 import { splitAliasColumn } from './product-data.js';
 
 export type ProductListRow = Prisma.ProductGetPayload<{

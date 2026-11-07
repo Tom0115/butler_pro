@@ -1,5 +1,5 @@
-import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { moneyText } from '../../../common/utils/money.js';
+import type { Prisma } from '../../../../generated/prisma-client/client.js';
+import { moneyText } from '../../../../common/utils/money.js';
 
 export interface PriceChange {
   target: 'sale' | 'purchase';

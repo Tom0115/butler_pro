@@ -33,9 +33,9 @@ import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './item/product.service.js';
-import { ProductQueryService } from './item/product-query.service.js';
-import { ProductBatchService } from './item/product-batch.service.js';
-import { ProductImportService } from './item/product-import.service.js';
+import { ProductQueryService } from './item/read/product-query.service.js';
+import { ProductBatchService } from './item/lifecycle/product-batch.service.js';
+import { ProductImportService } from './item/lifecycle/product-import.service.js';
 import { MasterDataUnitService } from './master-data/master-data-unit.service.js';
 
 @Controller('product')

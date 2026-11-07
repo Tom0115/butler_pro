@@ -1,7 +1,7 @@
 import { AUTO_CODE_PREFIX, codeIssue, ERR, isReservedAutoCode } from '@butler/api-contracts';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { logger } from '../../../common/logger/index.js';
+import type { Prisma } from '../../../../generated/prisma-client/client.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import { logger } from '../../../../common/logger/index.js';
 
 const COUNTER_SCOPE = 'product';
 
@@ -62,32 +62,19 @@ export async function withProductCode<T>(
     try {
       return await args.write(code);
     } catch (e) {
-      const drift = attempt === 0 && (await isAutoCodeConflict(db, code, e));
+      const drift = attempt === 0 && isAutoCodeConflict(e);
       if (!drift) throw e;
       await resyncAutoCodeCounter(db);
     }
   }
 }
 
-async function isCodeTaken(db: CodeDb, code: string): Promise<boolean> {
-  try {
-    const rows = await db.$queryRaw<Array<{ one: number }>>`
-      SELECT 1 AS one FROM "products" WHERE lower("code") = lower(${code}) LIMIT 1
-    `;
-    return rows.length > 0;
-  } catch (e) {
-
-    logger.warn(
-      `自动编码撞码回查失败（code=${code}），按「非撞码」处理：${e instanceof Error ? e.message : String(e)}`,
-    );
-    return false;
-  }
-}
-
-async function isAutoCodeConflict(db: CodeDb, code: string, e: unknown): Promise<boolean> {
+function isAutoCodeConflict(e: unknown): boolean {
   if (!(e instanceof BizException) || e.bizCode !== ERR.PRODUCT.CODE_EXISTS) return false;
   const field = (e.bizDetails as { uniqueField?: string } | undefined)?.uniqueField;
   if (field === 'code') return true;
-  if (field != null) return false;
-  return isCodeTaken(db, code);
+  if (field == null) {
+    logger.warn('自动编码：唯一冲突未带 uniqueField（约束名未识别），按非编码冲突处理、不重试');
+  }
+  return false;
 }

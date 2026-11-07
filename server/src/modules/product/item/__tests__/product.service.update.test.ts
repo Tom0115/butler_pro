@@ -7,10 +7,10 @@ import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
 import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { ProductDetailRow } from '../product-dto.js';
-import type { ProductInsertService } from '../product-insert.service.js';
+import type { ProductDetailRow } from '../shared/product-dto.js';
+import type { ProductInsertService } from '../write/product-insert.service.js';
 import { ProductService } from '../product.service.js';
-import { toProductData } from '../product-data.js';
+import { toProductData } from '../shared/product-data.js';
 
 const operator: JwtUserPayload = { sub: '1', username: '测试员', name: '测试员', tokenVersion: 0 };
 

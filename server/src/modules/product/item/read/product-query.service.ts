@@ -1,18 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma-client/client.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
 import { ERR, PRODUCT_PRICE_HISTORY_LIMIT, SALES_ORDER_STATUS } from '@butler/api-contracts';
 import type { ProductDto, ProductListQuery } from '@butler/api-contracts';
-import { PrismaService } from '../../prisma/prisma.service.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { loadCategorySubtreeIds } from '../../../common/utils/category-subtree.js';
-import { formatDateTime } from '../../../common/utils/date.js';
-import { moneyText } from '../../../common/utils/money.js';
-import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../common/utils/search-text.js';
-import { phraseMatchSql, resolveKeywordBrandIds } from '../../../common/utils/brand-keyword.js';
-import { escapeLikePattern } from '../../../common/utils/like-escape.js';
-import { relevanceOrderSql } from './product-search-rank.js';
-import { computeSaleAvg, saleAvgWindow } from './product-sale-avg.js';
-import { toProductDto } from './product-dto.js';
+import { PrismaService } from '../../../prisma/prisma.service.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import { loadCategorySubtreeIds } from '../../../../common/utils/category-subtree.js';
+import { formatDateTime } from '../../../../common/utils/date.js';
+import { moneyText } from '../../../../common/utils/money.js';
+import { parseKeywordQuery, splitKeywords, type KeywordPhrase } from '../../../../common/utils/search-text.js';
+import { phraseMatchSql, resolveKeywordBrandIds } from '../../../../common/utils/brand-keyword.js';
+import { escapeLikePattern } from '../../../../common/utils/like-escape.js';
+import { relevanceOrderSql } from '../shared/product-search-rank.js';
+import { computeSaleAvg, saleAvgWindow } from '../shared/product-sale-avg.js';
+import { toProductDto } from '../shared/product-dto.js';
 import { loadProductDetailRow } from './product-detail-row.js';
 
 @Injectable()

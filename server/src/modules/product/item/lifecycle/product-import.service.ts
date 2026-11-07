@@ -11,19 +11,19 @@ import {
   toCompareKey,
   normalizeCodeInput,
 } from '@butler/api-contracts';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
-import { dupKeyOf } from './product-duplicate.js';
-import { ProductInsertService } from './product-insert.service.js';
-import { disabledMessage, type MasterDataRow } from '../master-data/master-data-name.js';
-import { MasterDataBrandService } from '../master-data/master-data-brand.service.js';
-import { withProductCode } from './product-code.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { OperationLogService } from '../../system/operation-log.service.js';
-import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
-import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { finishWrite } from '../../../common/crud/complete.js';
+import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
+import { PrismaService } from '../../../prisma/prisma.service.js';
+import { dupKeyOf } from '../shared/product-duplicate.js';
+import { ProductInsertService } from '../write/product-insert.service.js';
+import { disabledMessage, type MasterDataRow } from '../../master-data/master-data-name.js';
+import { MasterDataBrandService } from '../../master-data/master-data-brand.service.js';
+import { withProductCode } from '../write/product-code.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import { OperationLogService } from '../../../system/operation-log.service.js';
+import { applyStatementBudget, businessTxOptions } from '../../../../common/db/statement-budget.js';
+import { withWriteTx } from '../../../../common/crud/write-tx.js';
+import { finishWrite } from '../../../../common/crud/complete.js';
 
 @Injectable()
 export class ProductImportService {

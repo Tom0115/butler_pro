@@ -17,7 +17,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText, qtyText } from '../../../common/utils/money.js';
-import { toProductData, purchasePriceInput, splitAliasColumn } from './product-data.js';
+import { toProductData, purchasePriceInput, splitAliasColumn } from './shared/product-data.js';
 import {
   PRODUCT_FK_GUARD,
   ProductInsertService,
@@ -25,15 +25,15 @@ import {
   lockProductBrand,
   lockProductUnit,
   productUniqueGuard,
-} from './product-insert.service.js';
+} from './write/product-insert.service.js';
 import { assertUnitUsable } from '../master-data/unit-reference.js';
-import { productAuditSnapshot, productDeleteSnapshot } from './product-audit.js';
-import { deleteProductsCore } from './product-delete-core.js';
-import { recordPriceHistory, type PriceChange } from './product-price-history.js';
-import { withProductCode } from './product-code.js';
-import { toProductDto } from './product-dto.js';
-import { loadProductDetailRow } from './product-detail-row.js';
-import { findReferencedProductIds } from './product-reference.js';
+import { productAuditSnapshot, productDeleteSnapshot } from './shared/product-audit.js';
+import { deleteProductsCore } from './lifecycle/product-delete-core.js';
+import { recordPriceHistory, type PriceChange } from './write/product-price-history.js';
+import { withProductCode } from './write/product-code.js';
+import { toProductDto } from './shared/product-dto.js';
+import { loadProductDetailRow } from './read/product-detail-row.js';
+import { findReferencedProductIds } from './lifecycle/product-reference.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
@@ -54,7 +54,6 @@ export class ProductService {
     operator: JwtUserPayload,
     ip: string,
   ): Promise<ProductDto> {
-
     const assignCode = dto.code == null;
 
     if (assignCode) await this.assertUnitExists(dto.unitId);
@@ -76,7 +75,6 @@ export class ProductService {
     return withWriteTx(
       this.prisma,
       {
-
         unique: {
           code: ERR.PRODUCT.NAME_DUPLICATED,
           message: '商品已存在（编码或名称冲突），请刷新后重试',
@@ -104,7 +102,6 @@ export class ProductService {
             initialQty: dto.initialQty ?? null,
             creatorId: BigInt(operator.sub),
           },
-
           { codeGenerated },
           operator,
         );
@@ -120,11 +117,8 @@ export class ProductService {
             targetId: detail.id,
             targetDesc: `商品 ${detail.name}（${detail.code}）`,
             detail: {
-
               ...(dto.initialQty != null ? { initialQty: qtyText(dto.initialQty) } : {}),
-
               ...(codeGenerated ? { codeAutoAssigned: true } : {}),
-
               after: productAuditSnapshot(detail),
             },
             ip,
@@ -134,7 +128,6 @@ export class ProductService {
         return finishWrite(tx, toProductDto(detail));
       },
     ).catch(async (e: unknown) => {
-
         if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
           const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
           if (dupKey != null) throw await dupConflictError(this.prisma, dupKey);

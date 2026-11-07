@@ -42,7 +42,7 @@
 | `stripInvisible` | L0 内核 | 同上 | 剥控制符与零宽族（保留 ZWJ/ZWNJ） | 只被 L0/L1 调用，**业务代码别直接用** |
 | `toCompareKey` | L3 | 同上 | `toSingleLine` 之后再**全角换半角 + 小写**，产出比对用的键 | 按名查重/联想建/导入解析（不落库） |
 | `normalize` | L3 | `server/src/common/utils/search-text.ts` | 全角换半角 + 剥不可见 + **白名单外替换成空格** + 小写 + `trim`（入口先把换行/制表变空格） | 建 `search_text`、查询分词 |
-| `normalizeForDup` | L3 | `server/src/modules/product/item/product-duplicate.ts` | 剥不可见 + 全角换半角（含标点）+ **删掉全部空白** + 小写 | 商品防重（名+规格+品牌）比对 |
+| `normalizeForDup` | L3 | `server/src/modules/product/item/shared/product-duplicate.ts` | 剥不可见 + 全角换半角（含标点）+ **删掉全部空白** + 小写 | 商品防重（名+规格+品牌）比对 |
 | `foldFullwidth` | L3 工具 | `text-field.ts` | 逐字符全角→半角（含标点，不做 NFKC 兼容替换） | 派生数据；`foldFullwidthAlnum`（L0）是它的"只字母数字"版 |
 
 规矩：

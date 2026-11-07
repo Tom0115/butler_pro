@@ -9,7 +9,7 @@ import {
   ProductInsertService,
   dupConflictError,
   type InsertProductInput,
-} from '../product-insert.service.js';
+} from '../write/product-insert.service.js';
 
 interface Captured {
   created?: Record<string, unknown>;

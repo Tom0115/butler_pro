@@ -1,6 +1,6 @@
 import type { ProductStatus } from '@butler/api-contracts';
-import { moneyText } from '../../../common/utils/money.js';
-import { buildSearchText } from '../../../common/utils/search-text.js';
+import { moneyText } from '../../../../common/utils/money.js';
+import { buildSearchText } from '../../../../common/utils/search-text.js';
 import { dupKeyOf } from './product-duplicate.js';
 
 export interface ProductEditableInput {

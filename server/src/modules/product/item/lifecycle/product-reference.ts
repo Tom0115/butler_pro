@@ -1,4 +1,4 @@
-import type { Prisma } from '../../../generated/prisma-client/client.js';
+import type { Prisma } from '../../../../generated/prisma-client/client.js';
 
 export type ProductReferenceDb = Pick<
   Prisma.TransactionClient,
