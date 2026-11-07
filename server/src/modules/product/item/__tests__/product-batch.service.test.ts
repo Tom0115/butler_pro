@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
-import { ProductBatchService } from './product-batch.service.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { InventoryService } from '../../inventory/stock/inventory.service.js';
-import type { OperationLogService } from '../../system/operation-log.service.js';
+import { ProductBatchService } from '../product-batch.service.js';
+import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
+import type { OperationLogService } from '../../../system/operation-log.service.js';
 
 type LogEntry = Record<string, unknown>;
 const operator = { sub: '1', username: 'tester' } as never;

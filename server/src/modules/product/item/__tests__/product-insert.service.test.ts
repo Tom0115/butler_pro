@@ -1,15 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR, PRODUCT_STATUS, UNIT_STATUS } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import type { Prisma as PrismaNs } from '../../../generated/prisma-client/client.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import type { InventoryService } from '../../inventory/stock/inventory.service.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
+import type { Prisma as PrismaNs } from '../../../../generated/prisma-client/client.js';
+import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
+import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
 import {
   ProductInsertService,
   dupConflictError,
   type InsertProductInput,
-} from './product-insert.service.js';
+} from '../product-insert.service.js';
 
 interface Captured {
   created?: Record<string, unknown>;

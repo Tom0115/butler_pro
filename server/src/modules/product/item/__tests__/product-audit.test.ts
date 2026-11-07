@@ -1,13 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { Prisma } from '../../../generated/prisma-client/client.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
 import {
   productAuditSnapshot,
   productDeleteLine,
   productDeleteSnapshot,
   type ProductAuditRow,
   type ProductDeleteRow,
-} from './product-audit.js';
+} from '../product-audit.js';
 
 const row = (over: Partial<ProductAuditRow> = {}): ProductAuditRow => ({
   code: 'T1009',

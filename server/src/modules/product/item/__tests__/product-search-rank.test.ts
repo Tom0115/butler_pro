@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { relevanceOrderSql } from './product-search-rank.js';
+import type { Prisma } from '../../../../generated/prisma-client/client.js';
+import { relevanceOrderSql } from '../product-search-rank.js';
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {

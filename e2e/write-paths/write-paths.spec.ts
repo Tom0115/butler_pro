@@ -359,7 +359,7 @@ test.describe.serial('写路径业务契约', () => {
 
   // 乐观锁的真实 HTTP 行为（2026-11-04）：契约里 version 必填、服务端按 version 做 CAS——被拦下的写
   // 必须「一行不写、令牌不涨」，否则用户按提示重试时会撞上自己根本没看到的改动。单测在同目录的
-  // server/src/modules/product/item/product.service.update.test.ts；这里锁的是「经 HTTP 一路走到落库」这层。
+  // server/src/modules/product/item/__tests__/product.service.update.test.ts；这里锁的是「经 HTTP 一路走到落库」这层。
   test('w2c 编辑乐观锁：陈旧 version 被拒且不写库，取最新令牌即成功', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');

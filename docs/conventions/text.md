@@ -179,7 +179,7 @@
 
 1. **先改这一页，再改代码**（文档与代码不一致时以本页为准，改代码顺手改本页）。
 2. **规则只许一处实现**：新形态在本页加一行 + 给单测，不在调用点写 `.replace(...)`。
-3. **改契约/规则必须同时动测试**：`packages/api-contracts/src/tests/text-field.test.ts`（卫生与长度）、`packages/api-contracts/src/tests/product.test.ts`（编码白名单/保留段/留空自动）、`server/src/common/utils/search-text.test.ts`（能搜到）、`server/src/modules/product/item/product-duplicate.test.ts`（防重）。
+3. **改契约/规则必须同时动测试**：`packages/api-contracts/src/tests/text-field.test.ts`（卫生与长度）、`packages/api-contracts/src/tests/product.test.ts`（编码白名单/保留段/留空自动）、`server/src/common/utils/search-text.test.ts`（能搜到）、`server/src/modules/product/item/__tests__/product-duplicate.test.ts`（防重）。
 
 ## 十、相关文档
 

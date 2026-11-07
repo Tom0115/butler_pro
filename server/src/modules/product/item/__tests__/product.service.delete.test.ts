@@ -1,14 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ERR } from '@butler/api-contracts';
-import { Prisma } from '../../../generated/prisma-client/client.js';
-import type { JwtUserPayload } from '../../auth/auth.decorators.js';
-import type { InventoryService } from '../../inventory/stock/inventory.service.js';
-import type { OperationLogService } from '../../system/operation-log.service.js';
-import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { ProductInsertService } from './product-insert.service.js';
-import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { ProductService } from './product.service.js';
+import { Prisma } from '../../../../generated/prisma-client/client.js';
+import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
+import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
+import type { OperationLogService } from '../../../system/operation-log.service.js';
+import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { ProductInsertService } from '../product-insert.service.js';
+import { BizException } from '../../../../common/exceptions/biz.exception.js';
+import { ProductService } from '../product.service.js';
 
 const operator: JwtUserPayload = {
   sub: '1',
