@@ -1,28 +1,25 @@
 <script setup lang="ts">
-import { NAlert, NButton, NModal } from 'naive-ui';
-import { useMutation, useQueryClient } from '@tanstack/vue-query';
+import { NAlert, NButton, NModal, NProgress } from 'naive-ui';
+import { useQueryClient } from '@tanstack/vue-query';
 import { productApi } from '@/api/product';
 import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
-import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
+import { newSubmitIntent } from '@/api/idempotency';
 import { downloadTemplate, parseWorkbook, toImportRows, type ParsedRow } from './import-xlsx';
 defineOptions({ name: 'ImportModal' });
 
-/**
- * 商品 Excel 批量导入视图（REQUIREMENTS 3.1，M2 附带）：
- * 前端 xlsx 解析 → JSON rows 提交（契约 /product/import）→ 逐行反馈成功/失败原因。
- * 模板下载同样前端生成（列表导出同栈，api.md 导出约定）；解析/模板逻辑见 import-xlsx.ts。
- */
-
-// type 别名而非 interface（ProRow 索引签名兼容：接口无隐式索引签名传 ProTable data 会类型报错）
 type ImportRowResult = {
   row: number;
   name: string;
   code: string | null;
   success: boolean;
   message: string;
+  aliases?: string;
+  purchasePrice?: string;
+  minStock?: string;
+  maxStock?: string;
 };
 
 defineProps<{ open: boolean }>();
@@ -30,25 +27,29 @@ const emit = defineEmits<{ close: [] }>();
 
 const rows = ref<ParsedRow[] | null>(null);
 const fileName = ref('');
-const result = ref<{ results: ImportRowResult[]; successCount: number; failCount: number } | null>(null);
+const result = ref<{
+  results: ImportRowResult[];
+  successCount: number;
+  failCount: number;
+  cancelled: boolean;
+} | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 const queryClient = useQueryClient();
 
-// 本次导入的提交意图（2026-11-03）：一次「开始导入」一个键，重试沿用——响应丢失后重试回放首次的结果表，
-// 不再把整批重跑一遍（重跑造不出重复档案，但每行都会变成「编码已存在」，用户会以为导入失败而反复重试）。
-// 换文件/关闭/成功后作废：下一批是另一次提交，沿用旧键只会被判「键用过、内容变了」
-let importIntent: SubmitIntent | null = null;
-
-function resetImportIntent() {
-  importIntent?.done();
-  importIntent = null;
-}
+const importing = ref(false);
+const progress = ref(0);
+const processed = ref(0);
+const cancelRequested = ref(false);
+const IMPORT_BATCH = 200;
 
 function reset() {
   rows.value = null;
   fileName.value = '';
   result.value = null;
-  resetImportIntent();
+  importing.value = false;
+  progress.value = 0;
+  processed.value = 0;
+  cancelRequested.value = false;
 }
 
 function close() {
@@ -56,53 +57,31 @@ function close() {
   emit('close');
 }
 
-type ImportPayload = { parsed: ParsedRow[] };
-
-const { mutate: importMutate, isPending: importing } = useMutation({
-  mutationFn: (payload: ImportPayload) => {
-    importIntent ??= newSubmitIntent('product-import');
-    return productApi.productImport(
-      { rows: toImportRows(payload.parsed) },
-      { idempotencyKey: importIntent.key },
-    );
-  },
-  // 一次提交对应一次结果：没有「确认后重导」的第二轮（2026-11-02 唯一性改成数据库硬约束，重名的行直接判失败并在结果表说明）
-  onSuccess: (data) => {
-    const mapped = data.results.map((r) => ({ ...r }));
-    result.value = {
-      results: mapped,
-      successCount: mapped.filter((r) => r.success).length,
-      failCount: mapped.filter((r) => !r.success).length,
-    };
-    const failed = mapped.filter((r) => !r.success).length;
-    toastSuccess(`导入完成：成功 ${mapped.length - failed} 行，失败 ${failed} 行`);
-    resetImportIntent();
-    // 导入会新建品牌、并写期初库存 + INIT 流水：列表页的品牌下拉、库存/汇总页都读这些数据，
-    // keep-alive 页签 + refetchOnWindowFocus:false 下不失效就会一直显示旧数据（坑 135）。
-    void queryClient.invalidateQueries({ queryKey: ['product'] });
-    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
-    void queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
-    void queryClient.invalidateQueries({ queryKey: ['master-data', 'category'] });
-  },
-});
-
 const previewColumns: ProColumn[] = [
   { key: '__row', title: '行', width: 50, align: 'center' },
   { key: 'code', title: '编码', width: 80, format: (row) => String(row.code ?? '自动') },
-  { key: 'name', title: '名称', width: 160 },
-  { key: 'categoryPath', title: '分类', width: 110 },
+  { key: 'name', title: '名称', width: 150 },
+  { key: 'aliases', title: '别名', width: 110, format: (row) => String(row.aliases ?? '') },
+  { key: 'categoryPath', title: '分类', width: 100, format: (row) => String(row.categoryPath ?? '') },
   { key: 'brandName', title: '品牌', width: 90, format: (row) => String(row.brandName ?? '') },
-  { key: 'spec', title: '规格', width: 100, format: (row) => String(row.spec ?? '') },
+  { key: 'spec', title: '规格', width: 90, format: (row) => String(row.spec ?? '') },
   { key: 'unitName', title: '单位', width: 60, align: 'center' },
+  { key: 'purchasePrice', title: '进货价', width: 80, align: 'right', format: (row) => String(row.purchasePrice ?? '') },
   { key: 'salePrice', title: '销售价', width: 80, align: 'right' },
   { key: 'initialQty', title: '期初库存', width: 80, align: 'right', format: (row) => String(row.initialQty ?? 0) },
+  { key: 'minStock', title: '库存下限', width: 80, align: 'right', format: (row) => String(row.minStock ?? '') },
+  { key: 'maxStock', title: '库存上限', width: 80, align: 'right', format: (row) => String(row.maxStock ?? '') },
 ];
 
 const resultColumns: ProColumn[] = [
   { key: 'row', title: '行', width: 50, align: 'center' },
-  { key: 'name', title: '名称', width: 150 },
+  { key: 'name', title: '名称', width: 140 },
   { key: 'code', title: '编码', width: 80, format: (row) => String(row.code ?? '') },
-  { key: 'success', title: '结果', width: 70, align: 'center', slot: 'success' },
+  { key: 'aliases', title: '别名', width: 100, format: (row) => String(row.aliases ?? '') },
+  { key: 'purchasePrice', title: '进货价', width: 80, align: 'right', format: (row) => String(row.purchasePrice ?? '') },
+  { key: 'minStock', title: '下限', width: 70, align: 'right', format: (row) => String(row.minStock ?? '') },
+  { key: 'maxStock', title: '上限', width: 70, align: 'right', format: (row) => String(row.maxStock ?? '') },
+  { key: 'success', title: '结果', width: 64, align: 'center', slot: 'success' },
   { key: 'message', title: '说明', minWidth: 120, format: (row) => String(row.message ?? '') },
 ];
 
@@ -113,10 +92,8 @@ function pickFile() {
 async function onFileChange(e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
-  input.value = ''; // 允许重复选择同一文件
+  input.value = '';
   if (!file) return;
-  // 换了文件就是另一次提交：沿用旧键会被判成「键用过、内容变了」（本弹窗没有换键重试的入口，用户会卡住）
-  resetImportIntent();
   result.value = null;
   try {
     const parsed = await parseWorkbook(file);
@@ -128,6 +105,78 @@ async function onFileChange(e: Event) {
     toastWarning('文件解析失败，请使用导入模板填写');
   }
 }
+
+function enrich(r: ImportRowResult, parsed: ParsedRow[]): ImportRowResult {
+  const p = parsed.find((x) => x.__row === r.row);
+  return {
+    ...r,
+    aliases: p?.aliases != null ? String(p.aliases) : '',
+    purchasePrice: p?.purchasePrice != null ? String(p.purchasePrice) : '',
+    minStock: p?.minStock != null ? String(p.minStock) : '',
+    maxStock: p?.maxStock != null ? String(p.maxStock) : '',
+  };
+}
+
+function cancelImport() {
+  cancelRequested.value = true;
+}
+
+async function runImport() {
+  if (!rows.value?.length || importing.value) return;
+  const parsed = rows.value;
+  importing.value = true;
+  progress.value = 0;
+  processed.value = 0;
+  cancelRequested.value = false;
+  result.value = null;
+
+  const batches: ParsedRow[][] = [];
+  for (let i = 0; i < parsed.length; i += IMPORT_BATCH) {
+    batches.push(parsed.slice(i, i + IMPORT_BATCH));
+  }
+
+  const out: ImportRowResult[] = [];
+  for (let i = 0; i < batches.length; i++) {
+    if (cancelRequested.value) break;
+    const batch = batches[i];
+    const intent = newSubmitIntent('product-import');
+    try {
+      const data = await productApi.productImport(
+        { rows: toImportRows(batch) },
+        { idempotencyKey: intent.key },
+      );
+      for (const r of data.results) out.push(enrich(r as ImportRowResult, parsed));
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message ? err.message : '导入失败';
+      for (const r of batch) {
+        out.push({ row: r.__row, name: String(r.name ?? ''), code: null, success: false, message });
+      }
+    } finally {
+      intent.done();
+    }
+    processed.value = Math.min(parsed.length, (i + 1) * IMPORT_BATCH);
+    progress.value = Math.round(((i + 1) / batches.length) * 100);
+  }
+
+  const sorted = out.sort((a, b) => a.row - b.row);
+  const successCount = sorted.filter((r) => r.success).length;
+  const failCount = sorted.length - successCount;
+  const cancelled = cancelRequested.value && processed.value < parsed.length;
+  result.value = { results: sorted, successCount, failCount, cancelled };
+  importing.value = false;
+
+  if (cancelled) {
+    toastWarning(`已取消导入：已处理 ${sorted.length} / ${parsed.length} 行`);
+  } else {
+    toastSuccess(`导入完成：成功 ${successCount} 行，失败 ${failCount} 行`);
+  }
+
+  void queryClient.invalidateQueries({ queryKey: ['product'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+  void queryClient.invalidateQueries({ queryKey: ['master-data', 'brand'] });
+  void queryClient.invalidateQueries({ queryKey: ['master-data', 'category'] });
+}
 </script>
 
 <template>
@@ -135,7 +184,7 @@ async function onFileChange(e: Event) {
     :show="open"
     preset="card"
     title="商品批量导入"
-    :style="{ width: '860px' }"
+    :style="{ width: '1040px' }"
     @update:show="(v: boolean) => !v && close()"
   >
     <input
@@ -190,11 +239,11 @@ async function onFileChange(e: Event) {
     </template>
     <template v-else>
       <n-alert
-        :type="result.failCount === 0 ? 'success' : 'warning'"
+        :type="result.cancelled ? 'warning' : result.failCount === 0 ? 'success' : 'warning'"
         class="mb-3"
       >
-        导入完成：成功 {{ result.successCount }} 行，失败 {{ result.failCount }} 行{{
-          result.failCount > 0 ? '。可修正失败原因后重新导入失败行' : ''
+        {{ result.cancelled ? '已取消导入（仅处理了部分行）' : '导入完成' }}：成功 {{ result.successCount }} 行，失败 {{ result.failCount }} 行{{
+          !result.cancelled && result.failCount > 0 ? '。可修正失败原因后重新导入失败行' : ''
         }}
       </n-alert>
       <div class="h-[320px]">
@@ -228,16 +277,32 @@ async function onFileChange(e: Event) {
       </div>
       <div
         v-else
-        class="flex justify-end gap-2"
+        class="flex items-center justify-end gap-2"
       >
-        <n-button @click="close">
+        <n-progress
+          v-if="importing"
+          type="line"
+          :percentage="progress"
+          style="width: 200px"
+        />
+        <n-button
+          :disabled="importing"
+          @click="close"
+        >
           取消
         </n-button>
         <n-button
+          v-if="importing"
+          type="warning"
+          @click="cancelImport"
+        >
+          取消导入
+        </n-button>
+        <n-button
+          v-else
           type="primary"
           :disabled="!rows || rows.length === 0"
-          :loading="importing"
-          @click="() => rows && importMutate({ parsed: rows })"
+          @click="runImport"
         >
           开始导入（{{ rows?.length ?? 0 }} 行）
         </n-button>

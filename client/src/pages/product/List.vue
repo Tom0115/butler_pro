@@ -48,6 +48,7 @@ const {
   categoryId,
   uncategorized,
   hideDisabled,
+  onlyDisabled,
   advOpen,
   activeFilterCount,
   brandId,
@@ -58,6 +59,7 @@ const {
   applySearch,
   onFilterChange,
   onHideDisabled,
+  onOnlyDisabled,
   listQueryParams,
   panelSelected,
   onPanelSelect,
@@ -104,12 +106,12 @@ function openCopy(row: ProductDto) {
 }
 
 // ---- 详情抽屉：行双击或操作列"查看"打开，底部编辑跳独立表单页 ----
-const detailRow = ref<ProductDto | null>(null);
+const detailId = ref<number | null>(null);
 function openDetail(row: ProductDto) {
-  detailRow.value = row;
+  detailId.value = row.id;
 }
 function openDetailEdit(row: ProductDto) {
-  detailRow.value = null;
+  detailId.value = null;
   openEdit(row);
 }
 
@@ -133,7 +135,7 @@ const selectedKeys = ref<number[]>([]);
 // 筛选变化必须清空选择（2026-11-04 商品域审查，坑 131）：ProTable 受控 selectedKeys 不会随
 // 数据/筛选剪枝，切品牌/库存/分类/搜索后仍保留上一视图的 id——批量删除会打到屏幕上一个都
 // 看不见的行。翻页保留跨页勾选是显式设计，故 page/pageSize 不在此处；上限由批量层预检兜住。
-watch([keywords, categoryId, uncategorized, brandId, stock, hideDisabled], () => {
+watch([keywords, categoryId, uncategorized, brandId, stock, hideDisabled, onlyDisabled], () => {
   selectedKeys.value = [];
 });
 const {
@@ -237,6 +239,13 @@ async function onExport() {
               @update:checked="onHideDisabled"
             >
               隐藏停用商品
+            </n-checkbox>
+            <n-checkbox
+              :checked="onlyDisabled"
+              class="ml-3"
+              @update:checked="onOnlyDisabled"
+            >
+              仅看停用商品
             </n-checkbox>
           </template>
         </search-bar>
@@ -427,8 +436,8 @@ async function onExport() {
     />
 
     <product-detail-drawer
-      :detail-row="detailRow"
-      @close="detailRow = null"
+      :product-id="detailId"
+      @close="detailId = null"
       @edit="openDetailEdit"
     />
   </div>

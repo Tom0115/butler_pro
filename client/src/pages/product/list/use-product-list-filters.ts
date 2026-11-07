@@ -22,13 +22,22 @@ export function useProductListFilters(resetPage: () => void) {
   const ALL_BRAND = -1;
   const ALL_STOCK = 'all';
   const brandId = ref<number>(ALL_BRAND);
-  const stock = ref<'in' | 'zero' | typeof ALL_STOCK>(ALL_STOCK);
+  const stock = ref<'in' | 'zero' | 'negative' | typeof ALL_STOCK>(ALL_STOCK);
 
   // ---- 视图开关（checkbox，即改即查；不计入筛选徽标，同实时库存/销售「隐藏作废单据」口径）----
   // 隐藏停用商品：默认勾选（停用 = 不再卖，默认视图只在售商品；残货清理取消勾选可见）
   const hideDisabled = ref(true);
   function onHideDisabled(v: boolean) {
     hideDisabled.value = v;
+    if (v) onlyDisabled.value = false;
+    resetPage();
+  }
+
+  // 仅看停用商品：与「隐藏停用」互斥的另一个视图开关（默认不勾）
+  const onlyDisabled = ref(false);
+  function onOnlyDisabled(v: boolean) {
+    onlyDisabled.value = v;
+    if (v) hideDisabled.value = false;
     resetPage();
   }
 
@@ -37,7 +46,9 @@ export function useProductListFilters(resetPage: () => void) {
 
   // 已激活的高级条件数（非"全部"哨兵值即算）——SearchBar 折叠态徽标
   const activeFilterCount = computed(
-    () => [brandId.value !== ALL_BRAND, stock.value !== ALL_STOCK].filter(Boolean).length,
+    () =>
+      [brandId.value !== ALL_BRAND, stock.value !== ALL_STOCK, onlyDisabled.value].filter(Boolean)
+        .length,
   );
 
   const { data: brandList, isFetching: brandsLoading } = useQuery({
@@ -52,10 +63,11 @@ export function useProductListFilters(resetPage: () => void) {
       searchToken: b.searchToken,
     })),
   ]);
-  const stockOptions: Array<{ label: string; value: typeof ALL_STOCK | 'in' | 'zero' }> = [
+  const stockOptions: Array<{ label: string; value: typeof ALL_STOCK | 'in' | 'zero' | 'negative' }> = [
     { label: '全部', value: ALL_STOCK },
     { label: '有库存', value: 'in' },
     { label: '零库存', value: 'zero' },
+    { label: '负库存', value: 'negative' },
   ];
 
   // 品牌在管理页被删除后，筛选残留的 id 无匹配选项（naive 显示裸数字），自动清回"全部"
@@ -90,7 +102,11 @@ export function useProductListFilters(resetPage: () => void) {
       uncategorized: uncategorized.value || undefined,
       brandId: brandId.value === ALL_BRAND ? undefined : brandId.value,
       stock: stock.value === ALL_STOCK ? undefined : stock.value,
-      status: hideDisabled.value ? PRODUCT_STATUS.ENABLED : undefined,
+      status: hideDisabled.value
+        ? PRODUCT_STATUS.ENABLED
+        : onlyDisabled.value
+          ? PRODUCT_STATUS.DISABLED
+          : undefined,
     };
   }
 
@@ -111,6 +127,7 @@ export function useProductListFilters(resetPage: () => void) {
     categoryId,
     uncategorized,
     hideDisabled,
+    onlyDisabled,
     advOpen,
     activeFilterCount,
     brandId,
@@ -121,6 +138,7 @@ export function useProductListFilters(resetPage: () => void) {
     applySearch,
     onFilterChange,
     onHideDisabled,
+    onOnlyDisabled,
     listQueryParams,
     panelSelected,
     onPanelSelect,
