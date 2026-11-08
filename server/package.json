@@ -36,7 +36,8 @@
     "db:backfill:product-search": "node --import tsx scripts/backfill-product-search-text.ts",
     "db:backfill:product-dup-key": "node --import tsx scripts/backfill-product-dup-key.ts",
     "probe:dup-key": "node --import tsx scripts/dup-key-probe.ts",
-    "probe:auto-code": "node --import tsx scripts/auto-code-probe.ts"
+    "probe:auto-code": "node --import tsx scripts/auto-code-probe.ts",
+    "probe:idempotency-lite": "node --import tsx scripts/idempotency-lite-probe.ts"
   },
   "dependencies": {
     "@butler/api-contracts": "workspace:*",
