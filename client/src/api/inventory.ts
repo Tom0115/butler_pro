@@ -5,6 +5,7 @@ import { inventoryAdjustContracts, inventoryContracts, stocktakeContracts } from
 export const inventoryApi = {
   stockList: defineApi(inventoryContracts.stockList),
   recordList: defineApi(inventoryContracts.recordList),
+  stockWarningCount: defineApi(inventoryContracts.stockWarningCount),
 };
 
 /** 报损报溢 API */

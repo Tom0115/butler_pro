@@ -108,17 +108,6 @@ export const MENU: MenuDef[] = [
     ],
   },
   {
-    key: '/report',
-    label: '报表',
-    icon: 'chart-column',
-    modules: [
-      {
-        title: '经营',
-        actions: [{ path: '/report/inventory-summary' }, { path: '/report/sales' }],
-      },
-    ],
-  },
-  {
     key: '/system',
     label: '系统',
     icon: 'settings',

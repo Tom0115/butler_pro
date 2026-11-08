@@ -94,13 +94,7 @@ const routes: RouteRecordRaw[] = [
       { path: '/inventory/stocktake/:id', name: 'InventoryStocktakeDetail', meta: { title: '盘点单详情' }, component: () => import('@/pages/inventory/StocktakeDetail.vue') },
 
       // 报表（M6）
-      {
-        path: '/report/inventory-summary',
-        name: 'ReportInventorySummary',
-        meta: { title: '库存汇总' },
-        component: () => import('@/pages/report/InventorySummary.vue'),
-      },
-      { path: '/report/sales', name: 'ReportSales', meta: { title: '销售报表' }, component: () => import('@/pages/report/Sales.vue') },
+      // 报表已下线（2026-11-08）
 
       // 系统（M1 收尾：真实页面）
       { path: '/system/user', name: 'SystemUser', meta: { title: '用户管理' }, component: () => import('@/pages/system/User.vue') },
@@ -127,7 +121,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/sale', redirect: '/sale/pos' },
   { path: '/purchase', redirect: '/purchase/list' },
   { path: '/inventory', redirect: '/inventory/stock' },
-  { path: '/report', redirect: '/report/inventory-summary' },
   { path: '/system', redirect: '/system/user' },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ];
