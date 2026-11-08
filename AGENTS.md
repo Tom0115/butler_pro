@@ -25,7 +25,7 @@
 1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health`（协议端点），不设其他例外
 2. **响应协议四字段**：`{ code, message, data, details? }`；401/403/500 保留真实状态码
 3. **错误码用 `ERR.*` 常量**（嵌套组织、叶子值扁平），禁止散写字符串
-4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量；金额域常量/口径的物理源在 @butler/money-core（契约包再导出）
+4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量；金额域常量/口径的物理源在 api-contracts 的 `core/money-core`（随契约包发布）
 5. **契约包内部禁止循环导入**：公共件下沉独立文件，一律从具体文件导入，不从 index 导入
 6. **schema 只在 api-contracts**：前后端 import，禁止复制粘贴
 7. **库存唯一入口**：改动库存必须走 inventory 服务（事务 + 行锁 + 流水），禁止直写 inventories 表
@@ -39,7 +39,7 @@
 ## 命令速查
 
 ```bash
-pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提交前必跑；gate=lint+typecheck 快速门禁；gate:full=全量门禁（含真库探针，需 dev PG；原名 ci 被 pnpm 11 内置命令遮蔽，坑 105）
+pnpm dev / lint / gate / gate:full   # 三包并行：dev 起全栈；lint 提交前必跑；gate=lint+typecheck 快速门禁；gate:full=全量门禁（含真库探针，需 dev PG；原名 ci 被 pnpm 11 内置命令遮蔽，坑 105）
 ```
 
 **完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见 `docs/conventions/structure.md` 的「命令速查」段（canonical）；改表先读 `docs/conventions/database.md`（canonical）：`--create-only` → 改名到 `<日期><序号>` 之后 → 删 5 条 trgm 误报 `DROP INDEX` → deploy。**
@@ -65,12 +65,12 @@ pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提�
 | Tailwind CSS v4 与设计 token（唯一登记表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/frontend.md |
 | ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，只读文书/mini 表走 display 最小配置） | client/src/components/ui/pro-table/README.md（canonical） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
-| **新增/改造任何增删改查**（写命令九段执行序 / 读四形态 / 幂等矩阵 / 锁序 / 新增域验收清单） | docs/conventions/backend.md（canonical） |
+| **新增/改造任何增删改查**（写命令九段执行序 / 读四形态 / 防重复提交（DB 唯一键+CAS）/ 锁序 / 新增域验收清单） | docs/conventions/backend.md（canonical） |
 | 测试约定、验收证据标准（什么算"测过了"）与 e2e 护栏 | docs/conventions/testing.md |
 | **代码审查基准**（审查器视角：什么算错 / 风险分级 / 必跑命令 / 意见格式 / 收敛；AI 审代码前必读） | REVIEW.md（canonical） |
 | 前端重构结论 / 抽象层复用入口 / 遗留项（已结项，再动前端结构时先读） | docs/archive/refactor-backlog.md |
 | 部署（compose / 备份 / 恢复 / 打印 / 针打坑 / 工程红线） | docs/DEPLOY.md |
-| 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/backend.md（实现层 @butler/money-core） |
+| 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/backend.md（实现层 api-contracts 的 core/money-core） |
 | 踩坑速览（现行，一行式） | docs/pitfalls-index.md |
 | 踩坑全文（历史归档，症状 / 根因 / 处置 / 教训） | docs/archive/pitfalls.md |
 | Naive UI 组件 API/示例存疑 | 官方文档 naiveui.com（中文）；写不熟的组件先查再写，注意 prop 名差异（allowClear→clearable、showSearch→filterable 等） |

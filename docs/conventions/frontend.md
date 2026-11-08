@@ -44,7 +44,7 @@
 - **金额/数量输入**：一律 `MoneyInput`（字符串受控、出参恒 string、空即 `''`）——输入期净化（全角数字/千分位逗号/杂字符收敛为打字中间态并 nextTick 强制回写原生 input，DOM 与状态永不失同步）；失焦归一（half-up 舍入 → min/max 钳制 → -0 归一；`'-'`/`'.'` 中间态归空串，全程不抛异常）；聚焦全选（地址栏模式，支持替换型直改，非法 min/max 忽略钳制）。`n-input-number` 的 number 值违反 strict string 契约，禁用。
 - **定位**：`MoneyInput` = 表单单格金额输入；开单/明细录入一律 ProTable（entry 形态）。
 - **纯逻辑归位**：`utils/money-input.ts`（框架无关纯函数，按 `structure.md` 落 utils）；组件本体在 `components/ui/MoneyInput.vue` 平铺。
-- **前端金额计算**：一律经 `utils/money.ts`（@butler/money-core 的宽容展示适配层）——Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术（见 `backend.md`）；大写金额转换工具函数供送货单打印。
+- **前端金额计算**：一律经 `utils/money.ts`（@butler/api-contracts 金额内核的宽容展示适配层）——Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术（见 `backend.md`）；大写金额转换工具函数供送货单打印。
 - **日期**：展示走 dayjs 工具；**选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——naive 的格式 token 是 date-fns 风格（小写 `yyyy`），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错。
 
 ### 组件复用

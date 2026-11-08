@@ -240,7 +240,7 @@
 ## D. 金额设计（原 money.md）
 
 
-> 金额口径的**实现层**在 `@butler/money-core`（契约包再导出）。
+> 金额口径的**实现层**在 `@butler/api-contracts` 的 `core/money-core`。
 > 范围：金额与价税口径。成本/毛利/均价未采用（进货价纯人工参考价，见 `backend.md`）；往来账余额口径见 fund 服务。
 > 目标：钱的正确性不依赖「写代码时小心」，靠**结构保证 + 主动校验**。
 
@@ -260,7 +260,7 @@
 - **折扣率例外**：比率是计算参数非计量值，wire 保持 number。
 - **序列化唯一出口**：server money.ts 的 `moneyText`/`qtyText`/`costText`（= round2/round4 后 toFixed）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
 
-### money-core 防御契约
+### 金额内核（core/money-core）防御契约
 
 - **MoneyError 领域错误**：所有函数对非法输入 fail-fast 抛 `MoneyError`（错误码即契约 `ERR.MONEY` 叶子值 `MONEY_INVALID`/`MONEY_OUT_OF_RANGE`），绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器统一承接**（MoneyError → HTTP 200 + 对应 ERR.MONEY 码），服务层无需散写 try/catch，避免泛化 500。
 - **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`，不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
@@ -281,9 +281,9 @@
 
 ### 价税计算链（价外税口径，应收 = 价税合计）
 
-- **行链（前后端同源 money-core）**：不含税单价 → 折扣价 → 行不含税金额 A（lineAmount）→ **行税额 T = round2(A × 税率/100)（taxOf，计入应收）** → 行价税合计 G = A + T（两位精确加法）。系统不判断税率合法性（0–100 自由输入，默认 0 = 不加收），填几客户多付几。
+- **行链（前后端同源，金额内核 core/money-core）**：不含税单价 → 折扣价 → 行不含税金额 A（lineAmount）→ **行税额 T = round2(A × 税率/100)（taxOf，计入应收）** → 行价税合计 G = A + T（两位精确加法）。系统不判断税率合法性（0–100 自由输入，默认 0 = 不加收），填几客户多付几。
 - **头链**：折前价税合计 = ΣG；**应收 = totalAmount = ΣG − 整单优惠**（applyOrderDiscount，钳 0 ≤ 优惠 ≤ ΣG）；`tax_total` = ΣT 表头快照。退回/换出/差价同为价税合计口径。
-- **开票参考（纯展示派生不落库）**：money-core `invoiceReference(items, discount)`——无优惠 = 不含税/税额/价税直接取行快照；有优惠 = 优惠按行价税占比 allocate 分摊到行、行内 `inclusiveSplit` 倒挤（不含税 = round2(净价税 ÷ (1+税率))、税额 = 净价税 − 不含税），恒等 **net + tax ≡ 价税合计 ≡ 应收** 一分不差。开单页预览与 detail 服务端同一函数，预览 = 展示。
+- **开票参考（纯展示派生不落库）**：金额内核 `invoiceReference(items, discount)`——无优惠 = 不含税/税额/价税直接取行快照；有优惠 = 优惠按行价税占比 allocate 分摊到行、行内 `inclusiveSplit` 倒挤（不含税 = round2(净价税 ÷ (1+税率))、税额 = 净价税 − 不含税），恒等 **net + tax ≡ 价税合计 ≡ 应收** 一分不差。开单页预览与 detail 服务端同一函数，预览 = 展示。
 - **报表口径（2026-10-22 修正）**：销售额 = **与开票参考同源的不含税净额**——有优惠单逐单走 `invoiceReference`（优惠按行价税占比摊到行、行内倒挤），无优惠单即 Σ行金额；`其中税额` 同源。任何维度恒等 `净额 + 税额 ≡ 应收`。**禁用 `Σ(total_amount − tax_total)`**：`tax_total` 是折前快照、`total_amount` 是折后净额，有优惠时两者不同基（实测 100+13%税、优惠 10：旧式 90.00/13.00，正确 91.15/11.85；100% 优惠还会算出 −13.00 → DTO 拒负 → 整页 zod parse 失败）。仪表盘今日/本月销售 = 应收口径（含税净额，钱视角）。
 - **报表维度一致性**：product 维度必须 LEFT JOIN products 纳入自定义行（`COALESCE(p.name, i.product_name, '自定义商品')`），否则自定义行金额凭空消失（实测差 4.00）；`orderCount` 在 product 维度是「含该商品的不同单数」（COUNT DISTINCT 单 id），不是明细行数；排序一律用数值（`ORDER BY total::numeric` 或在应用层按 Decimal 比较），禁止按 `::text` 别名排序（字典序会把 9.00 排在 100.00 前）。
 - **坑 ㊻**：订单级金额（total/tax_total）与明细 join 聚合时会按行数**扇出重复计数**——净额聚合必须用标量子查询与明细聚合分开。
@@ -342,7 +342,7 @@
 
 ### 改动纪律
 
-- money-core / `common/utils/money.ts` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
+- 金额内核（core/money-core）/ `common/utils/money.ts` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
 - **派生值选舍入函数的两条判据**（2026-10-21 审计）：① 落库/外显的**金额**才用 `round2`（含值域护栏）；② **比率/百分数/偏差**类派生值用 Decimal 自身 `toDecimalPlaces(2)`，不套 `guard2`。用错会把正常业务值误判成「金额超范围」而 500。
 - **契约层已校验 ≠ 内核可跳过**：`invoiceReference` 的「无优惠」与「有优惠」两条分支曾对同一非法税率行为不一致（前者从不校验）。凡同一函数的多个分支读同一入参，校验必须前置到分支之前。
 

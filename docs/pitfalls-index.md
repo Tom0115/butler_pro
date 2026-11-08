@@ -64,7 +64,7 @@
 
 ## 后端与工程
 - 176 OR 的一条分支没索引 → 整条查询用不上另一条的 trgm GIN（BitmapOr 要求每条分支都有索引路径），品牌检索白建索引仍全表扫 → 兜底分支也要 trgm，判据是 EXPLAIN 出现 `BitmapOr` + 两个索引名（`probe:brand-search`）
-- 175 money-core 的 `--dts` 生成物把类型退化成 any（`engine.ts` 默认导入 + `rules.ts` 命名导入 → `Decimal$1` 别名错位，`skipLibCheck` 吞掉）→ 全仓金额类型假绿，重建后才暴露 fund-ledger 15 处真错 → 统一改命名导入 `import { Decimal } from 'decimal.js'`，判据是两次构建 d.ts 哈希相等 + 四包 typecheck 全绿
+- 175 金额内核（core/money-core）的 `--dts` 生成物把类型退化成 any（`engine.ts` 默认导入 + `rules.ts` 命名导入 → `Decimal$1` 别名错位，`skipLibCheck` 吞掉）→ 全仓金额类型假绿，重建后才暴露 fund-ledger 15 处真错 → 统一改命名导入 `import { Decimal } from 'decimal.js'`，判据是两次构建 d.ts 哈希相等 + 全包 typecheck 全绿
 - 173 商品批删先锁 products 再清 inventories（与单删/换单位编辑反向 = ABBA），且 `FOR UPDATE` 与 FK 的 `FOR KEY SHARE` 互斥 → POS 开单撞 40P01 → 锁序统一 inventories→products（`lockStockRows` 在前）、商品行降 `FOR NO KEY UPDATE`、两入口共用 `product-delete-core.ts` → 判据两个删除单测的 lock 调用顺序
 - 172 Prisma `findMany({distinct})` 不是 SQL DISTINCT（实证：全量取回 + 内存去重，还多取 id 列）→ 200 商品批删时把该商品全部明细搬进 Node、单删峰值 7 条池连接 → 四表改 `groupBy` 串行取计数、单删先判流水短路 → 判据 `product-reference.test.ts`（桩里没有 findMany）
 - 170 批量删除用「事务内普通读 + deleteMany」算差集：并发双删时差集恒为空、`deleted + skipped` 小于入参 → 事务内改 raw `SELECT … ORDER BY id FOR NO KEY UPDATE` 锁读（锁不到的行落 vanished，锁到手的行 count 必中）；保留 deleteMany 以留住 `guardDb` 的 P2003 映射；别名必须 `AS "unitId"` 对齐 TS 字段（漏了得 undefined→NaN，`$queryRaw<T>` 不校验）→ 判据 `product-batch.service.test.ts`
