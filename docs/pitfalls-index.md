@@ -108,7 +108,6 @@
 - 92/91 并发锁两条：盘点「读账面→changeStock」中间有窗口（读快照、算差值、写回必须同一把锁内，否则差值把过期读数固化成增量）；行锁保护不了不存在的行——「查不到就 create」并发撞唯一键 → 先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`，「全局唯一」交给 DB 部分唯一索引 + guardDb
 - 90/87 外键两条：多态外键（biz_type + biz_id）的 type 必须足以单值确定目标表——裸 `reverse` 代表三种来源 → 流水串到无关单据（进货冲正显示销售单号），拆叶子值 + 数据迁移回填；删客户抹掉赊账应收（`customer_id` SET NULL 让单据脱离全部余额聚合）→ 改 RESTRICT + 删除前预检销售/退货/收款/期初四类引用。余额/库存由他表推导的实体，外键都该 RESTRICT
 - 89/85/84 金额内核三条：`dec()` 放行外部 Decimal 实例会继承其 precision（Prisma = 20）→ 必须 `constructor === MoneyDecimal` 判定后归一（`instanceof` 在 decimal.js 各 clone 间恒真，等于没判）；`round2` 带 DB 位宽语义（内含 guard2）只配金额，比率/百分数用 `toDecimalPlaces`；`dec(0)` 传 number 会抛（全域禁 number），兜底常量用 `dec('0')`
-- 88 报表销售额禁用 `Σ(total_amount − tax_total)`（折前税 vs 折后净额不同基，有优惠即错、全免单出负值炸页面）→ 聚合复用 `invoiceReference`；维度汇总必须能互相对账（自定义行 LEFT JOIN、单数 COUNT DISTINCT、金额按数值排序）
 - 83 单号「MAX+1 + 撞了重试」= 把冲突留给运行时（50 并发重试 247 次、46/50）→ 正解是计数器表原子取号（`ON CONFLICT DO UPDATE RETURNING`）；取号**必须在业务事务外**（否则行锁持到 commit、同天开单串行化近 20 倍），代价是允许跳号
 - 82/81 防重与计数都必须落库原子化：「防重复提交」只靠前端置灰=体验层概率防重，不是契约保证（绕过 UI/响应丢失重试必产生双单）→ 服务端靠 DB 唯一索引原子防重（`ON CONFLICT DO NOTHING`、非先查后插）；限流/配额/计数状态放内存 → 重启清零、多实例各算各的，落库且 `increment` 用单条原子 SQL（读-改-写并发丢计数=悄悄放宽阈值）
 - 79 只增表的"数据库层不可篡改"：superuser 与**表属主**都绕过 ACL（REVOKE 后 has_table_privilege 仍 true）→ 唯一有效形态是应用用**非属主普通角色**连接；验证要用真实 DELETE 试权限，不信 has_table_privilege

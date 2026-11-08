@@ -9,7 +9,7 @@
 - **事务类集成测试**：库存扣减并发、负库存与允许为负的台账行为、冲正重入——必须真库（Docker PostgreSQL），`$transaction` 与行锁行为只有真库能验。
 - **必须覆盖的核心服务**：库存扣减（含并发与负库存台账）、冲正重入；**改这些服务必须带测试**。
 - **测试数据**：`prisma db seed` 提供基础数据（预置单位、角色、示例商品/客户），测试库独立 seed，不污染开发库。
-- **全流程测试（M7）**：Playwright 浏览器自动化走真实业务闭环——建商品 → 库存调整入库 → 销售出库 → 退换货 → 盘点 → 核对报表数字；验收清单见 `../archive/M7.md`。
+- **全流程测试（M7）**：Playwright 浏览器自动化走真实业务闭环——建商品 → 库存调整入库 → 销售出库 → 退换货 → 盘点 → 核对库存数字；验收清单见 `../archive/M7.md`。
 
 ## 验收证据标准（什么算"测过了"，2026-10-30）
 
@@ -50,8 +50,8 @@
 - **不写 fixture，专造必然非法的请求**：从契约分组对象枚举全部 `POST + 有 body` 的端点，按 `.shape` 遍历字段注入 10 种毒值，取第一个"契约拒绝且错误挂在该字段上"的组合。新增端点**自动纳入**，无需改探针。端点数量随功能增长，别在文档里写死；下限阈值在脚本内（`MIN_ENDPOINTS` / `MIN_PROBED` / `MIN_NESTED`），枚举逻辑坏掉时不允许以"零用例"形式通过。
 - **六条断言**：HTTP 200（不是 400/500，铁律 2）、`code === 'VALIDATION_FAILED'`、message 是中文（词条生效）、剥掉 `字段: ` 前缀后无 zod 英文原文、`data === null`、`details` 是 `[{field,message}]` 且存在项以投毒字段为路径前缀。
 - **嵌套第二轮**：带明细数组的端点（销售/挂单/退货/进货/盘点，当前 8 个）额外验证明细错误路径保留了下标（`items.0.qty`）——被拍平成 `qty` 时校验仍会拒，但前端格子标红会落到整行，是独立故障。
-- **白名单**：`{}` 就合法的端点在探针里登记原因（当前 2 条：`reportContracts.dashboard`、`categoryContracts.categoryTree`——分类树 2026-10-30 起无入参，body 声明为 `z.object({})`）；探针会反向自检"白名单声称允许空 body 的 schema 真的接受 `{}`"，过期条目直接红；条数有上限（10）逼人解释。
-- **阈值防退化**：枚举数 < 88、实际探测 < 85、嵌套 < 8 一律失败——枚举逻辑坏掉时不允许以"零用例"形式通过。
+- **白名单**：`{}` 就合法的端点在探针里登记原因（当前 2 条：`inventoryContracts.stockWarningCount`、`categoryContracts.categoryTree`——库存预警计数、分类树均无入参，body 声明为 `z.object({})`）；探针会反向自检"白名单声称允许空 body 的 schema 真的接受 `{}`"，过期条目直接红；条数有上限（10）逼人解释。
+- **阈值防退化**：枚举数 < 83、实际探测 < 81、嵌套 < 8 一律失败——枚举逻辑坏掉时不允许以"零用例"形式通过。
 - **验收标准（一句话）**：把任意一个 controller 的 `ZodValidationPipe` 删掉，`pnpm gate:full` 必须红。实测把 `master-data.controller.ts` 的 `@Body(new ZodValidationPipe(BrandSaveSchema))` 改成 `@Body()`，探针报 `brandContracts.brandCreate … HTTP 500`。
 - **实现注意**：探针要在进程内启动 Nest 取真 DI，而 `tsx`/esbuild **不写 `emitDecoratorMetadata`** → 必须 `nest build` 后 import `dist/`（脚本内 `probe:validation = nest build && node --import tsx …`）；其它直连 DB 的探针无此约束。
 
@@ -62,13 +62,13 @@
 - **API 级护栏走契约帮手（2026-10-26）**：write-paths / brand-rules / sale-search / return-flow 四族的接口调用统一经 `e2e/helpers/api.ts`——path 取契约端点常量、body 按 `InferBody`（z.input）推导，**契约字段改名在 `pnpm typecheck` 直接红**（e2e 已并入根 typecheck 链，`e2e/tsconfig.json`，strict 关闭只做契约漂移检测），根治坑 102 的手拼 body 假失败；本地跑前确保契约包 dist 新鲜（`pnpm dev` 的 tsup watch 自动保证）。新增 API 级用例禁止再散写 URL 字符串、禁止绕过类型直传 `unknown` body。
 - **商品分类域 `pnpm e2e:category-rules`（41 用例）**：族内两个 spec 共用 `support.ts`（前缀 `e2e-cat-<ts>`、自建自清、破坏性操作只碰自建临时数据）。`category-rules.spec.ts` = A 面板骨架 / B 新建 / C 编辑（含详情抽屉里的联表分类名刷新，列表表格没有分类列）/ D 删除（D6 锁「确认层提前给出子分类数」）/ E 排序（拖拽落库顺序 + 刷新后保持 + `version` 不动，E5 锁「拖序后旧 version 仍能改名」——位置不进行级令牌的护栏，E6 锁 footer 上移/下移这条不依赖拖拽的通路（选中分类后按钮出现，首位「上移」禁用））；`category-linkage.spec.ts` = F 列表联动（子树筛选 total 对接口、未分类哨兵、坑 137 不回退、筛选×关键字）/ G 商品侧（批量移至分类、导入 5 级路径与 6 级行级报错）/ H 业务错误中文文案。**三个 naive/虚拟滚动坑**：① 树与级联都是虚拟列表，后建的分类在底部「不在 DOM 里」——`locator.dragTo` 会为源与目标反复滚动直到超时，改用 `dragRow()`（真实鼠标 down/move/up + 先 `scrollIntoViewIfNeeded`）；② 级联选项要 `page.mouse.wheel` 边滚边找（类名是 `.n-cascader-option`，选择器本体是 div 不是 input）；③ 树的 `pattern` 过滤对 `fill()` 不刷新，得 `pressSequentially`，且滞后一个输入事件；④ 弹窗里的「上级分类」是树形下拉（NTreeSelect，层级缩进 + 顶层「无（作为一级大类）」，可搜索）：`pickParentOption()` 走「输入过滤 → 点名字精确匹配的节点文本」，不再手工滚虚拟列表；过滤会重建节点，点击可能撞上 detached，所以它以"选中结果出现"为判据重试，而不是假设一次点击必生效。自清理收在 `deleteCategoriesDeepestFirst()`：一次取树算深度、深的先删、每条断言 `OK`（**清理失败必须红**——此前 afterAll 只 `apiRetry` 不看 code，顺序错了就每轮往库里堆一棵树而 suite 全绿，坑 140）。**验收口径是「跑完库里回到基线行数」，不是「全绿」**。计数断言一律「footer = 接口分类数」（虚拟哨兵不计入）。
 - **组件回归 `pnpm e2e pro-table`（58 用例）**：经演示页 `/dev/pro-table` 自包含（同款 mock 数据免后端、占位 auth + mock `/auth/me` 免登录、独立 vite 5720 + strictPort）。**该路由仅 `import.meta.env.DEV` 注册**（生产包不产 chunk），dev server 下 `DEV=true` 仍可达，护栏不受影响。entry 组 29 覆盖 decimal 净化吞键 / 候选竞态与 pickJumpTo / 锁定与重搜回填 / 跳格链与行增删 / 键盘回退与在途守卫 / Ctrl+D 抄行 / 面板勾选重置 / 拖拽排序与列宽持久化 / 候选层定位几何与表头避让 / 激活行与空态 / 校验失败标记 / 固定行 / IME 组合存活；display 组 29 覆盖排序三态 / 跨页选择 / remote 排序分页外抛 / 固定列与手柄归属 / 调宽上限与不变式 / 幽灵滚动裁剪 / 面板固定侧切换 / 空态与加载遮罩 / 行双击落点。逐条用例名见 `e2e/pro-table.spec.ts`。
-- **视觉 `pnpm e2e:visual`（19 关键路由）**：登录/首页/POS/dev 演示页 + 销售（列表/详情/明细底窗/退货列表/退货详情）+ 商品（列表/导入弹层）+ 库存（实时/流水/盘点列表/盘点详情）+ 进货列表 + 客户列表 + 报表（销售/库存变动汇总）（`e2e/visual/`，独立 config）。**验收语义：等价重构 = 不更新基线全绿；有意视觉变更才 `--update-snapshots` 且 commit message 给理由**。
+- **视觉 `pnpm e2e:visual`（17 关键路由）**：登录/首页/POS/dev 演示页 + 销售（列表/详情/明细底窗/退货列表/退货详情）+ 商品（列表/导入弹层）+ 库存（实时/流水/盘点列表/盘点详情）+ 进货列表 + 客户列表（`e2e/visual/`，独立 config）。**验收语义：等价重构 = 不更新基线全绿；有意视觉变更才 `--update-snapshots` 且 commit message 给理由**。
 - **视觉数据自给自足（2026-10-19 起）**：`fixtures` 项目（`fixtures.setup.ts` → `visual-fixtures.ts`）按固定编码/名称/业务日期**幂等**建固件（走应用 API，守库存唯一入口铁律）；spec 侧 `page.clock.setFixedTime` 把浏览器「今天」钉在 2026-01-15 → 基线不再依赖「开发库里恰好有数据」，也不再逐天漂移。
 - **两条明确不立基线**：`/system/log`（每轮新增服务端打点行、按时间倒序 → 顶部行恒变）；`/system/user`（「最近登录」逐轮变 → ProTable 按内容量宽 → 其后弹性列整体位移 3px，遮罩也救不了，见坑 70）。
 - **残余暴露（「库里多出来东西」方向）**：带日期窗的页面由冻结时钟隔离（真实时间的单据/流水落在窗外，不进基线）；但无日期窗的三页——`/inventory/records`、`/customer`、`/product/list`——列的是全量行，开发库**新增**记录会顶翻基线。`/inventory/records` 已改为「URL 深链带筛选词直达（`Records.vue` 读 `route.query.keyword` 初始化，量宽随之吃筛选后数据——**fill 补筛选没用，首启量宽已按全量首页量过**，坑 70 同族：库里新增更宽的备注/商品名流水会把列撑宽 1px、筛选后的行也整体位移）」；`/customer`、`/product/list` 仍按需重采（锚点行恒定后重采即稳定，如 e2e write-paths 锚点）。
 - **检索语义 `pnpm e2e:sale-search`（7 用例）**：锁销售列表全文检索端到端契约——明细行唯一词（行级 searchText）、单号小写命中（**大小写不敏感回归位**：splitKeywords 归一 vs 单头原大小写曾静默漏配）、跨维交叉（单号词 × 商品词同单 AND）、零命中、隐藏作废联动、锚点自建与清理。
 - **退货流程 `pnpm e2e:return-flow`（8 用例）**：锁灵活退货模型——锚点自建、无关联退货回增、超退两段式（首提拒 + 确认放行）、编辑冲正重出（库存逐步断言 + 乐观锁过期拒 + printed 复位）、自定义行只退钱零库存流水、退货全文检索、作废收口库存复原。
-- **写路径 `pnpm e2e:write-paths`（写路径族，2026-10-24 / 2026-10-27 扩 / 2026-11-04 繁忙重试）**：锁主数据与单据写路径主干——客户/商品 create+update 存档、商品编码唯一拒（confirmed=true 直锚 DB 唯一，绕开名称相似怀疑弹窗）、品牌/单位忽略大小写重名拒、编辑契约已 omit initialQty（期初库存仅新建有效）、进货 create 入库 → cancel 冲正、收款组合校验两拒（负款带优惠 / 双零）+ 余额公式断言（无应收时收款 100 → balance '-100.00' 预收）→ cancel 复原。锚点固定身份复用（商品 WP-E2E / 客户 / 单位 / 品牌固定名），收尾恒等式：库存 0 + 余额 0；单据日期用真实今天（落在视觉冻结窗外，不进单据类基线）。同族 `write-paths-validation-ui.spec.ts`（2026-10-27）补**前端先拒**通路：绕过输入框 maxlength 直接调真实 api 函数，断言 `RequestError` 三件套与 VALIDATION_FAILED 同形、toast 是契约原文、**不是**"页面出现异常"、且只弹 1 条（`handled` 让全局兜底跳过）；反向验证：parseBody 退回裸 `parse()` 即红。同族 `write-paths-unavailable-retry.spec.ts`（`SYSTEM_UNAVAILABLE` 自动重发一次：只建一条、无**错误** toast——「保存成功」那条必须还在，否则说明失败被吞）。**自建自清一律按名字查回来逐条删**，不要只删最后赋值的 id：断言在中途失败时那个 id 还没赋值，每失败一次就往库里漏一条（本轮实测漏 2 条，验收仍是「跑完库里回到基线行数」）。
+- **写路径 `pnpm e2e:write-paths`（写路径族，2026-10-24 / 2026-10-27 扩 / 2026-11-04 繁忙重试）**：锁主数据与单据写路径主干——客户/商品 create+update 存档、商品编码唯一拒（confirmed=true 直锚 DB 唯一，绕开名称相似怀疑弹窗）、品牌/单位忽略大小写重名拒、编辑契约已 omit initialQty（期初库存仅新建有效）、进货 create 入库 → cancel 冲正。锚点固定身份复用（商品 WP-E2E / 客户 / 单位 / 品牌固定名），收尾恒等式：库存 0；单据日期用真实今天（落在视觉冻结窗外，不进单据类基线）。同族 `write-paths-validation-ui.spec.ts`（2026-10-27）补**前端先拒**通路：绕过输入框 maxlength 直接调真实 api 函数，断言 `RequestError` 三件套与 VALIDATION_FAILED 同形、toast 是契约原文、**不是**"页面出现异常"、且只弹 1 条（`handled` 让全局兜底跳过）；反向验证：parseBody 退回裸 `parse()` 即红。同族 `write-paths-unavailable-retry.spec.ts`（`SYSTEM_UNAVAILABLE` 自动重发一次：只建一条、无**错误** toast——「保存成功」那条必须还在，否则说明失败被吞）。**自建自清一律按名字查回来逐条删**，不要只删最后赋值的 id：断言在中途失败时那个 id 还没赋值，每失败一次就往库里漏一条（本轮实测漏 2 条，验收仍是「跑完库里回到基线行数」）。
 - **品牌域 `pnpm e2e:brand-rules`（6 用例，2026-10-24）**：品牌管理六条不变式——改名与引用商品 searchText 同事务重算（档案检索新旧名切换；锚点名与改名目标刻意无前缀包含关系——检索是 contains）；行级快照冻结（历史单据行品牌名与行级检索不随改名回填）；停用引用语义（新引用拒 PRODUCT_BRAND_DISABLED / 编辑同 brandId 沿用放行 / ensure 停用拒）；删除双防线（无引用可删 + 引用预检 IN_USE 中性文案；断言用自身锚点，族间零耦合）；ensure 幂等（已有 enabled 原样返回）；收尾恒等式。商品导入的品牌解析（第三套忽略大小写实现）暂未覆盖。
 - **POS 开票列 `pnpm e2e:pos-tax`（2 用例）**。
 - **单位域 `pnpm e2e:unit-rules`（6 用例 + 准备/清理，2026-11-05）**：单位页复用 `MasterDataPage` 壳层，锁的是「壳层 + 单位端点」这条链上的四条易回归语义——打开编辑不改直接确认**不发更新请求、版本不涨**（差量判定在发请求前）；行内启停**只翻状态**、名称不动、版本 +1（防「点停用把整行旧 name/remark 一起回写」）；版本冲突两条真出路（「保留我的修改」换新令牌重发同一份内容 → 落库；「重新加载最新」按 `unit/detail` 实取 → 输入框回到服务端值且不写库）；批量停用时全是目标状态要如实说「无需变更」。锚点 `zpE/zpT/zpC/zpR/zpB1/zpB2` 前缀自建自清；列表按 id 升序 → 新行在末页，用例先用「名称关键字」收窄再点；默认勾着「隐藏停用单位」，验证停用后仍要选中时先取消勾选。
@@ -77,10 +77,10 @@
 
 ## 视觉护栏的确定化（三类像素竞态，已在护栏侧或源码侧根治）
 
-- **动画与光标**：addInitScript 冻结；收尾 networkidle + `document.fonts.ready`；echarts 是 JS 驱动 canvas 冻结不到，Dashboard 等足动画时长再截。
+- **动画与光标**：addInitScript 冻结；收尾 networkidle + `document.fonts.ready`；当前无 canvas 图表（echarts 已随报表移除），如需 canvas 图表要等动画时长再截。
 - **像素重绘（坑 69）**：launchOptions 加 `--disable-partial-raster`（与 `--disable-lcd-text` / `--force-color-profile` / `--disable-gpu` 同块）——Chromium 局部光栅按失效区域重绘，圆角弧边/线交的覆盖率取整差 1/255（肉眼不可见但逐字节恒不等，实测 37-44px/页）；`--num-raster-threads=1` 无效。
 - **字体量宽（坑 68）**：display 表首启列宽基线在数据到手时用 canvas 量宽，回退字体量出的宽（差 8px、数字宽差 ~7%）会被固化成基线且 settle 救不了——源码侧 whenFontReady 已根治；`fonts.ready` 只等采样时刻已挂起的加载，须先显式 `load()` 全部声明面再等 ready。
-- **日期窗**：`page.clock.setFixedTime(2026-01-15)` 钉死前端「今天」——日期窗/快捷项默认值逐轮恒等，且冻结窗取**过去月**，真实时间的业务数据不会漏进基线。服务端戳（`created_at`）不受影响：按服务端戳过滤的页面（`report/inventory-summary`）各变动列恒为 0，基线只锁结构/对齐，不锁数值。
+- **日期窗**：`page.clock.setFixedTime(2026-01-15)` 钉死前端「今天」——日期窗/快捷项默认值逐轮恒等，且冻结窗取**过去月**，真实时间的业务数据不会漏进基线。服务端戳（`created_at`）不受影响；按服务端实时戳过滤的项在冻结时钟下表现为固定值，基线只锁结构/对齐。
 - **重试**：`retries: 1` 只兜真实环境瞬时请求抖动——像素 diff 是确定性失败，重试不会掩盖真差异。
 - **基线陈旧先证伪再重采**：像素差异若涉列宽/文本截断，先 `git stash` 抹掉全部源码改动复跑——同样失败即证明不是本轮改动引入（多为旧基线捕获于回退字体帧，见坑 68），再 `--update-snapshots` 重采并在 commit message 写清判据。仓库老基线里 `inventory-records-win32.png` 就是这种：旧图商品名称/客户列截断成「视觉...」，实际渲染已是 Inter 真字宽。
 - **基线重采前置**：先连跑 ≥2 轮逐字节比对全部 actual 确认恒等，再 `--update-snapshots`，采完立即复跑确认全绿。

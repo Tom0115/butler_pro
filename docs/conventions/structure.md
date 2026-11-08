@@ -119,7 +119,7 @@ butler-pro/
 │   │       │   └── money-core/   # 金额内核（常量/形态校验/Decimal 运算/公式），原 @butler/money-core 并入；纯 decimal.js/TS，无框架无 zod
 │   │       ├── master-data/ product/ sales/ inventory/   # 业务子域文件夹（>=300 行或多子实体即升级，子文件 + 聚合 index）
 │   │       ├── tests/       # 全部 *.test.ts + schema 收集器（见 testing.md「测试文件放哪」）
-│   │       └── *.ts         # 单实体域：auth / health / customer / purchase / report / system + 包根 index
+│   │       └── *.ts         # 单实体域：auth / health / customer / purchase / system + 包根 index
 ├── client/                  # @butler/client：Vue 3 前端
 │   └── src/                 #  App.vue / main.ts 在根
 │       ├── api/             # 类型化 apiClient + define-api + 按域 API 模块（auth/product/sales…）+ toast
@@ -137,7 +137,7 @@ butler-pro/
     └── src/
         ├── common/          # exceptions / filters / interceptors / logger / middleware / pipes / prisma / utils
         ├── config/          # @nestjs/config 类型化配置（env 解析集中于此）
-        └── modules/         # auth / health / inventory / customer / product / prisma / purchase / report / sale / system
+        └── modules/         # auth / health / inventory / customer / product / prisma / purchase / sale / system
             └── <module>/    # controller + service（schema 全在 @butler/api-contracts，模块内不重复定义；模块私有内聚类型就近放模块内）
 ```
 

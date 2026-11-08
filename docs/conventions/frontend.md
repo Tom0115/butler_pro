@@ -58,7 +58,7 @@
 - **行操作列**：统一 `components/ui/RowActions.vue` 的 `<row-actions :actions :more @more-select>`——`actions` 声明 `label/show/disabled/title/onClick`；`more` 直接透传 NDropdown options（保留函数式 label），只外抛 key；壳统一 text/primary/small 与 `@click.stop`。
 - **单据详情页**：统一 `components/shells/DocDetailShell.vue` 的 `<doc-detail-shell>`——`loading/error/backPath/actionsVisible` + `header/items/amount/extra/actions` 五槽；三段间距、分割线、错误/加载态、9 行封顶都在壳内，页面只供内容与按钮条件。
 - **明细底窗**：统一 `pages/sale/panes/DocItemsPane.vue` 的 `<doc-items-pane>`——`orderId/open/caption/columns/data/loading/summary/initialLoading`；面板 chrome、拖高、收起 tab、高度机构在壳内，页面只做查询与合计（槽位可按列降档）。
-- **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——只注册用到的 chart/components/renderer；**必须落在 `pages/dashboard/TrendChart.vue` 并只用 `defineAsyncComponent` 引入**（echarts 508 kB，静态引入会让落地页首屏多背 172 kB gzip；加图表按同法新建组件，别往页面里塞 `use([...])`）。
+- **图表**：当前无图表组件——首页趋势图与 ECharts（vue-echarts/echarts）已随报表下线移除（2026-11-08），`TrendChart.vue` 及 `echarts`/`vue-echarts` 依赖已删。若要再引入图表，按需注册 chart/components/renderer 并只用 `defineAsyncComponent` 惰性加载（静态引入会拖垮首屏），组件落在独立文件，别把 `use([...])` 塞进页面。
 
 ### 表单
 
@@ -143,7 +143,7 @@ styles/tokens/
 - **间距一律刻度类**：`--spacing: 4px` 基准下刻度类即精确 px（p-4=16、gap-2=8、py-0.5=2）——节奏值（2/4/6/8/10/12/16/20/24/32）禁任意值写法（守护规则七）；结构常量（侧栏 100、头 64、页签 40/30 等）用任意值 `w-[100px]` 并注释用途。
 - **字号只用七档命名类**，不写 `text-[15px]` 任意值（40px 登录 hero 例外）；black 透明度阶（text-black/45）禁用。
 - **阴影禁字面量**（守护规则九）：影四档封闭（xs/sm/md 微影三级 + overlay 弹层深投影），模板写 `shadow-xs…shadow-overlay` 语义类、CSS 写 `var(--bp-shadow-*)`；`shadow-[0 4px…]` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（`shadow-(--bp-*)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免——几何私有不属影档语义。工具类同名同源靠 `@theme inline` 映射（漏映射会让 shadow-xs/sm 静默回落 Tailwind 默认值）。
-- **canvas 渲染（echarts 等）不吃 CSS var**：运行时 `getComputedStyle` 读取（样例 Dashboard.vue），兜底 import tokens 同值。
+- **canvas 渲染不吃 CSS var**：运行时 `getComputedStyle` 读取（echarts 已移除，如需 canvas 图表照此处理），兜底 import tokens 同值。
 - 类名静态可扫描（禁运行时拼接）；父级悬停显显隐用 group/group-hover；被未分层样式（naive 运行时注入/打印 CSS）压制时用 `!` 后缀。
 - **反向：源码里别写「类名形态的字面量」**（坑 67）——扫描器按全文抽候选，不分注释/字符串，注释里写 `shadow-xs/sm` 会凭空编译出真规则；并列说明用「与」分隔。
 - **CSS 注释内禁「星号紧跟斜杠」连写**（坑 53）；编辑器装 Tailwind CSS IntelliSense。
