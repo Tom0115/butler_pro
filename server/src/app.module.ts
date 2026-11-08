@@ -14,6 +14,7 @@ import { SaleModule } from './modules/sale/sale.module.js';
 import { PurchaseModule } from './modules/purchase/purchase.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
+import { IdempotencyGcService } from './common/idempotency-lite/idempotency-gc.service.js';
 
 @Module({
   imports: [
@@ -40,6 +41,8 @@ import { HealthController } from './modules/health/health.controller.js';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
 
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
+
+    IdempotencyGcService,
   ],
 })
 export class AppModule {}
