@@ -31,8 +31,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/sale/return/print/:id', component: () => import('@/pages/sale/PrintReturn.vue') },
   // 盘点表打印（A4，M5 遗留补齐）
   { path: '/inventory/stocktake/print/:id', component: () => import('@/pages/inventory/StocktakePrint.vue') },
-  // 客户对账单打印票样（A4，2026-10-15）：由对账单工作台「打印 / 导出 PDF」按钮唤起
-  { path: '/customer/statement/print', component: () => import('@/pages/fund/StatementPrint.vue') },
 
   {
     path: '/',
@@ -62,9 +60,6 @@ const routes: RouteRecordRaw[] = [
       // 客户页面表单（2026-09-15 由弹窗改为页面，与商品表单同模式）；tabKey 单实例同商品表单
       { path: '/customer/create', name: 'CustomerCreate', meta: { title: '新增客户', cacheName: 'CustomerForm', tabKey: 'CustomerCreate' }, component: () => import('@/pages/customer/CustomerForm.vue') },
       { path: '/customer/edit/:id', name: 'CustomerEdit', meta: { title: '编辑客户', cacheName: 'CustomerForm', tabKey: 'CustomerEdit' }, component: () => import('@/pages/customer/CustomerForm.vue') },
-      // 客户对账单工作台（2026-10-15 二轮，管家婆式查询页）：期间/客户/显示明细筛选 +
-      // 单据级分页表格（期初首行+商品明细展开）+ 收款/打印票样/导出；抽屉/菜单双入口
-      { path: '/customer/statement', name: 'CustomerStatement', meta: { title: '客户对账单' }, component: () => import('@/pages/fund/Statement.vue') },
 
       // 销售（M4）：POS 页签归一（tabKey）——新单/复制/编辑三模式共享「销售开单」一个签
       //（此前 /sale/pos、?copyFrom=51、?edit=52 各成一签，签栏拥挤；换单走装载键守卫复位重灌）
@@ -90,12 +85,6 @@ const routes: RouteRecordRaw[] = [
       // 换单 = 原签替换内容（销售 POS 同款惯例）
       { path: '/purchase/list', name: 'PurchaseList', meta: { title: '进货单列表' }, component: () => import('@/pages/purchase/List.vue') },
       { path: '/purchase/create', name: 'PurchaseCreate', meta: { title: '进货开单', tabKey: 'PurchaseCreate' }, component: () => import('@/pages/purchase/Form.vue') },
-
-      // 资金往来（2026-10-15 收款单页面化）：列表 + 开单两页；开单 tabKey 归一——
-      // 新增（?customerId= 预选客户）与编辑（?edit=<id>）共享「收款开单」一个签
-      //（进货开单同款惯例）；收款单只增不改已放开为未作废可编辑，作废留痕不变
-      { path: '/fund/payment/list', name: 'PaymentList', meta: { title: '收款单列表' }, component: () => import('@/pages/fund/PaymentList.vue') },
-      { path: '/fund/payment/create', name: 'PaymentCreate', meta: { title: '收款开单', tabKey: 'PaymentCreate' }, component: () => import('@/pages/fund/PaymentForm.vue') },
 
       // 库存（M5）
       { path: '/inventory/stock', name: 'InventoryStock', meta: { title: '实时库存' }, component: () => import('@/pages/inventory/Stock.vue') },
@@ -137,7 +126,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/product', redirect: '/product/list' },
   { path: '/sale', redirect: '/sale/pos' },
   { path: '/purchase', redirect: '/purchase/list' },
-  { path: '/fund', redirect: '/fund/payment/list' },
   { path: '/inventory', redirect: '/inventory/stock' },
   { path: '/report', redirect: '/report/inventory-summary' },
   { path: '/system', redirect: '/system/user' },

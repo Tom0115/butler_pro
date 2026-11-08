@@ -49,7 +49,7 @@ async function onFinish() {
       </div>
       <div>
         <h1 class="text-[40px] font-bold leading-[1.35] tracking-tight text-invert">
-          开单 · 库存 · 往来<br>
+          开单 · 库存 · 客户<br>
           小店生意一站管
         </h1>
         <p class="mt-4 text-lg text-faint">

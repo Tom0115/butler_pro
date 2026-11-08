@@ -108,14 +108,14 @@ const emit = defineEmits<{
         <n-button
           :type="settlement === 'credit' ? 'primary' : 'default'"
           :disabled="!canCredit"
-          :title="!canCredit ? '散客不支持赊账，选客户后可挂账' : '挂账待收，进客户往来余额'"
+          :title="!canCredit ? '散客不支持赊账，选客户后可挂账' : '挂账待收（赊账）'"
           @click="emit('update:settlement', 'credit')"
         >
           赊账
         </n-button>
       </n-button-group>
       <span class="ml-2 text-xs text-muted">
-        {{ settlement === 'credit' ? '挂账待收，进客户往来余额' : '当场两清，不进往来' }}
+        {{ settlement === 'credit' ? '挂账待收（赊账）' : '当场两清' }}
       </span>
     </field-row>
     <field-row

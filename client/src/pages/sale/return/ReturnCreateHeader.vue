@@ -72,9 +72,9 @@ function onOrderValue(v: number | null) {
       <span
         class="inline-flex items-center rounded-xs px-2 py-0.5 text-xs"
         :class="settlement === 'credit' ? 'bg-warning/10 text-warning' : 'bg-surface-muted text-muted'"
-        title="赊账退货冲减客户往来余额（关联原单自动继承）"
+        title="赊账退货（关联原单自动继承）"
       >
-        {{ settlement === 'credit' ? '赊账（冲减往来）' : '现结' }}
+        {{ settlement === 'credit' ? '赊账' : '现结' }}
       </span>
     </field-row>
     <!-- 编辑横幅（对齐 POS 编辑态）：单号徽标 + 修单语义提示 -->

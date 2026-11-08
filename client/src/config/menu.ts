@@ -108,22 +108,6 @@ export const MENU: MenuDef[] = [
     ],
   },
   {
-    key: '/fund',
-    label: '资金',
-    icon: 'dollar',
-    // 资金往来（2026-10-15 收款单页面化）：收款单流水 + 开单（欠款参考区只读推定，
-    // 不做单据级核销——REQUIREMENTS 3.5 定稿维持）
-    modules: [
-      {
-        title: '资金',
-        actions: [
-          { path: '/fund/payment/list', plus: { path: '/fund/payment/create' } },
-          { path: '/customer/statement' },
-        ],
-      },
-    ],
-  },
-  {
     key: '/report',
     label: '报表',
     icon: 'chart-column',

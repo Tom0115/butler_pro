@@ -1,5 +1,4 @@
 import type {
-  PaymentStatus,
   PurchaseStatus,
   SalesOrderStatus,
   StocktakeStatus,
@@ -11,8 +10,8 @@ import type {
  * 为什么放 client/utils 而不是 api-contracts：色调是**纯前端观感**，不上 wire，
  * 也不跨端消费（服务端只认 status 字面量与中文名 NAMES）。跨端常量仍归契约包。
  *
- * 收口前四份：盘点列表/盘点详情逐字相同、收款列表/进货列表逐字相同，改一处漏一处
- * 就是同屏两种灰。销售那份原先在 pages/sale/constants.ts，一并上收。
+ * 收口前两份：盘点列表/盘点详情逐字相同，改一处漏一处就是同屏两种灰。
+ * 销售那份原先在 pages/sale/constants.ts，一并上收。
  */
 
 /** naive NTag / NButton 的 type 取值（超集，取值受控） */
@@ -20,11 +19,6 @@ export type StatusTone = 'default' | 'error' | 'success' | 'warning' | 'info' | 
 
 export const SALES_STATUS_COLOR: Record<SalesOrderStatus, StatusTone> = {
   pending: 'warning',
-  completed: 'success',
-  cancelled: 'default',
-};
-
-export const PAYMENT_STATUS_COLOR: Record<PaymentStatus, StatusTone> = {
   completed: 'success',
   cancelled: 'default',
 };
