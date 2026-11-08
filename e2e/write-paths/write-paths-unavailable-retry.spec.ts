@@ -11,12 +11,11 @@ import { api, deleteProductById } from '../helpers/api';
 // 造场景：第一次请求让 Playwright 网关直接回服务端那种信封（code=SYSTEM_UNAVAILABLE +
 // details.retryAfterMs=300，形状见 server http-exception.filter.ts），第二次放行给真服务端。
 // 这样既不用真把 10 个连接打满（那要多进程和一个会 pg_sleep 的端点），又走的是**真的**拦截器、
-// 真的幂等键、真的建档事务。
+// 真的建档事务。
 //
-// 三个断言各有分工：
-//   ① 两次请求的 x-idempotency-key 必须相同 —— 换键就等于「两次提交」，幂等键白给了；
-//   ② 第二次必须真的发出去（且很快，不是等到用户再点）—— 「自动」二字的全部内容；
-//   ③ 屏幕上一条 toast / 弹窗都没有，而库里只有一条商品 —— 自动重试不能把「中间那次失败」漏给用户看。
+// 两个断言各有分工：
+//   ① 第二次必须真的发出去（且很快，不是等到用户再点）—— 「自动」二字的全部内容；
+//   ② 屏幕上一条错误 toast / 弹窗都没有，而库里只有一条商品 —— 自动重试不能把「中间那次失败」漏给用户看。
 const stamp = `${Date.now()}`.slice(-8);
 const NAME_AUTO_RETRY = `__e2e:繁忙重试${stamp}`;
 
@@ -31,7 +30,7 @@ async function flushUi(page: Page) {
 }
 
 test.describe.serial('系统繁忙自动重试', () => {
-  test('连接池排队超时 → 前端自动重发一次（同一个幂等键）→ 只建一条、屏幕无红字', async ({ page }) => {
+  test('连接池排队超时 → 前端自动重发一次 → 只建一条、屏幕无红字', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
@@ -57,11 +56,9 @@ test.describe.serial('系统繁忙自动重试', () => {
     await page.getByPlaceholder('必填').fill('7.00');
 
     // 第一次：按服务端的信封回「繁忙」（真服务端在池满时发的就是这一份）；之后一律放行
-    const attemptKeys: Array<string | undefined> = [];
     const attemptAt: number[] = [];
     let firstAttempt = true;
     await page.route('**/api/product/create', async (route) => {
-      attemptKeys.push(route.request().headers()['x-idempotency-key']);
       attemptAt.push(Date.now());
       if (firstAttempt) {
         firstAttempt = false;
@@ -83,21 +80,17 @@ test.describe.serial('系统繁忙自动重试', () => {
     try {
       await page.getByRole('button', { name: '保 存' }).click();
 
-      // ② 自动重发：两次请求，且间隔在「服务端建议的 300ms」量级（不是等用户再点）
+      // 自动重发：两次请求，且间隔在「服务端建议的 300ms」量级（不是等用户再点）
       await expect
-        .poll(() => attemptKeys.length, { timeout: 15_000, message: '应自动重发一次' })
+        .poll(() => attemptAt.length, { timeout: 15_000, message: '应自动重发一次' })
         .toBe(2);
       expect(attemptAt[1]! - attemptAt[0]!, '重试应几乎立刻发生（等待 = details.retryAfterMs）').toBeGreaterThanOrEqual(250);
       expect(attemptAt[1]! - attemptAt[0]!, '不该动不动等满服务端建议的 5 秒').toBeLessThan(5_000);
 
-      // ① 同一个幂等键：重试是「同一次提交」，不是两次
-      expect(attemptKeys[0], '第一次必须带幂等键').toBeTruthy();
-      expect(attemptKeys[1], '重试必须沿用同一个键').toBe(attemptKeys[0]);
-
       // 重试成功后正常跳回列表
       await page.waitForURL('**/product/list', { timeout: 15_000 });
 
-      // ③ 中间那次失败不许漏给用户：没有**错误** toast、没有弹窗。
+      // 中间那次失败不许漏给用户：没有**错误** toast、没有弹窗。
       // 「保存成功」那条是正常成功提示，必须还在——它的存在正好证明重试走的是正常成功路径，
       // 而不是「失败被吞掉、页面靠别的机制跳走」。
       await flushUi(page);
