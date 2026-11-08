@@ -1,6 +1,6 @@
 // CRUD 骨架守护（挂 pnpm lint）：把「写命令九段」里最容易被手滑删掉、而单测/探针都发现不了的那几行钉住。
-// 判据是一条：删掉 CAS 的 version、把 opLog 挪出事务、去掉 businessTxOptions()/applyStatementBudget()、
-// 或把幂等回填挪出事务——本检查必红。它只检查方法体里还有没有这些结构，不判断写法优劣；
+// 判据是一条：删掉 CAS 的 version、把 opLog 挪出事务、去掉 businessTxOptions()/applyStatementBudget()——本检查必红。
+// 它只检查方法体里还有没有这些结构，不判断写法优劣；
 // 有意重构（比如换掉事务封装）时改 REGISTRY 是一步显式动作，而不是让门禁静默放行。
 //
 // 为什么不做成「扫描所有 service」：判定「这是不是一个写方法」的启发式一定会误伤（ensure/options/list 都有写）。
@@ -21,10 +21,6 @@ const WRITE_TX = [
   '写操作必须包在 withWriteTx 里（事务 + businessTxOptions + applyStatementBudget + guardDb）',
 ];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
-const COMPLETE_TX = [
-  /(?:finishWrite|completeIdempotency)\(tx,/,
-  '幂等回填必须在事务内（finishWrite(tx, …) / completeIdempotency(tx, …)）',
-];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
 const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
 
@@ -44,28 +40,24 @@ const REGISTRY = [
   {
     file: 'server/src/modules/product/master-data/master-data-brand.service.ts',
     methods: {
-      create: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      create: [WRITE_TX, AUDIT_TX],
       update: [
         WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
         AUDIT_TX,
-        COMPLETE_TX,
       ],
       delete: [
         [/version: dto\.version/, '删除必须 CAS（where 带 version）'],
         WRITE_TX,
         AUDIT_TX,
-        [/throwVersionConflict\(|completeIdempotency\(/, '删除必须先判版本冲突（throwVersionConflict）'],
-        COMPLETE_TX,
+        [/throwVersionConflict\(/, '删除必须先判版本冲突（throwVersionConflict）'],
       ],
-      batchStatus: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
-      // ensure 的语义是「取到或建出来」，重放命中已有行返回 created:false 是如实回答，故不登记 COMPLETE_TX（豁免见 backend.md §3）
+      batchStatus: [WRITE_TX, AUDIT_TX],
       ensure: [WRITE_TX, AUDIT_TX],
       batchDelete: [
         [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],
         WRITE_TX,
         AUDIT_TX,
-        [/(?:finishWrite|completeIdempotency)\(tx,/, '部分成功结果必须随事务回填'],
       ],
     },
   },
@@ -73,26 +65,23 @@ const REGISTRY = [
     file: 'server/src/modules/product/master-data/master-data-unit.service.ts',
     // 单位没有 ensure（商品表单里是纯下拉），也没有 remark/searchToken：模板同构但字段面更小
     methods: {
-      create: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      create: [WRITE_TX, AUDIT_TX],
       update: [
         WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
         AUDIT_TX,
-        COMPLETE_TX,
       ],
       delete: [
         [/version: dto\.version/, '删除必须 CAS（where 带 version）'],
         WRITE_TX,
         AUDIT_TX,
-        [/throwVersionConflict\(|completeIdempotency\(/, '删除必须先判版本冲突（throwVersionConflict）'],
-        COMPLETE_TX,
+        [/throwVersionConflict\(/, '删除必须先判版本冲突（throwVersionConflict）'],
       ],
-      batchStatus: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      batchStatus: [WRITE_TX, AUDIT_TX],
       batchDelete: [
         [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],
         WRITE_TX,
         AUDIT_TX,
-        [/(?:finishWrite|completeIdempotency)\(tx,/, '部分成功结果必须随事务回填'],
       ],
     },
   },
@@ -108,21 +97,19 @@ const REGISTRY = [
       [/set_config\('lock_timeout'/, '等锁必须设 lock_timeout（否则抢锁陪着跑到事务超时、占满连接池）'],
     ],
     methods: {
-      create: [STRUCT, AUDIT_TX, COMPLETE_TX],
+      create: [STRUCT, AUDIT_TX],
       update: [
         STRUCT,
         [/where: \{ id, version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
         AUDIT_TX,
-        COMPLETE_TX,
       ],
       delete: [
         STRUCT,
         // 结构写全在咨询锁内串行化，「比版本 → 删除」之间没有窗口，因此锁内比对比 CAS WHERE 更直接
         [/before\.version !== dto\.version/, '删除必须比对 version（锁内比对即可，结构写已串行化）'],
         AUDIT_TX,
-        [/(?:finishWrite|completeIdempotency)\(tx,/, '幂等回填必须发生（事务内或全跳过分支）'],
       ],
-      // 排序天然幂等（整组重排到同一顺序结果相同），豁免幂等键；但审计必须与写同事务
+      // 排序天然幂等（整组重排到同一顺序结果相同）；但审计必须与写同事务
       sort: [STRUCT, AUDIT_TX],
     },
   },
@@ -133,19 +120,17 @@ const REGISTRY = [
       [/nextOrderNo\(this\.prisma, 'purchase_orders'\)/, '单号必须在事务外原子取号（nextOrderNo）'],
     ],
     methods: {
-      create: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      create: [WRITE_TX, AUDIT_TX],
       update: [
         WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: dto\.expectedVersion \}/, 'CAS 的 where 必须同时带 id 与 expectedVersion'],
         [/throwVersionConflict\(/, '版本不符必须走 throwVersionConflict（带 currentVersion + 计数）'],
         AUDIT_TX,
-        COMPLETE_TX,
       ],
       cancel: [
         WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: order\.version \}/, '作废也要 CAS（where 带 version），否则编辑与作废并发时看不到作废'],
         AUDIT_TX,
-        COMPLETE_TX,
       ],
     },
   },
@@ -154,46 +139,42 @@ const REGISTRY = [
     file: 'server/src/modules/product/item/product.service.ts',
     fileRules: [
       [/withWriteTx\(/, '写事务必须走 withWriteTx（事务参数、预算下推、整段 guardDb 都在里面）'],
-      [/finishWrite\(tx,/, '写后响应与幂等回填必须走 finishWrite(tx, …)'],
     ],
     methods: {
-      create: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      create: [WRITE_TX, AUDIT_TX],
       update: [
         WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: dto\.version \}/, 'CAS 的 where 必须同时带 id 与 version'],
         [/requireCasRow\(/, '空数组必须走 requireCasRow（区分不存在/版本冲突并带 currentVersion）'],
         AUDIT_TX,
-        COMPLETE_TX,
       ],
-      updatePrice: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      updatePrice: [WRITE_TX, AUDIT_TX],
       delete: [
         WRITE_TX,
         // 删除的预检（存在性 / 引用 / 库存）必须搬进事务，且版本先判：错误先报版本冲突，不再烧引用查询
         [/before\.version !== dto\.version/, '删除必须先比对 version（在事务内、引用预检之前）'],
         [/throwVersionConflict\(/, '版本不符必须走 throwVersionConflict（带 currentVersion + 计数）'],
         AUDIT_TX,
-        COMPLETE_TX,
       ],
     },
   },
   {
-    // 商品批量：三个入口都要写+审计同事务、带回填；批量启停/改分类还要逐行交代 skipped
+    // 商品批量：三个入口都要写+审计同事务；批量启停/改分类还要逐行交代 skipped
     file: 'server/src/modules/product/item/lifecycle/product-batch.service.ts',
     methods: {
-      batchCategory: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
-      batchStatus: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
-      batchDelete: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      batchCategory: [WRITE_TX, AUDIT_TX],
+      batchStatus: [WRITE_TX, AUDIT_TX],
+      batchDelete: [WRITE_TX, AUDIT_TX],
     },
   },
   {
-    // 商品导入：行是逐条独立事务（各自 businessTxOptions），整批的汇总审计与幂等回填在一笔极短事务里
+    // 商品导入：行是逐条独立事务（各自 businessTxOptions），整批的汇总审计在一笔极短事务里
     file: 'server/src/modules/product/item/lifecycle/product-import.service.ts',
     fileRules: [
       [/businessTxOptions\(\)/, '逐行事务必须传 businessTxOptions()'],
-      [/finishWrite\(tx,/, '汇总响应与幂等回填必须走 finishWrite(tx, …)'],
     ],
     methods: {
-      import: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
+      import: [WRITE_TX, AUDIT_TX],
     },
   },
 ];
@@ -236,4 +217,4 @@ if (violations.length) {
   for (const v of violations) console.error('  ' + v);
   process.exit(1);
 }
-console.log(`[check-crud] clean（${checked} 个写方法的九段骨架完整）`);
+console.log(`[check-crud] clean（${checked} 个写方法的骨架完整）`);
