@@ -1,7 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   masterDataContracts,
-  fundContracts,
   customerContracts,
   inventoryContracts,
   productContracts,
@@ -13,12 +12,11 @@ import type { ProductUpdateDto } from '@butler/api-contracts';
 
 // 写路径业务契约护栏（2026-10-24）：补齐主数据与单据写路径的端到端覆盖——
 // 客户/商品/单位/品牌 create+update 主干、重复拒（商品编码唯一 + 品牌/单位忽略
-// 大小写预检）、编辑契约已 omit initialQty、进货 create 入库 → cancel 冲正、收款
-// create 记账（余额公式）→ 组合校验拒 → cancel 复原。
-// 断言以 API + 库存/余额数字为准（业务契约层，同 return-flow 模式）。
+// 大小写预检）、编辑契约已 omit initialQty、进货 create 入库 → cancel 冲正。
+// 断言以 API + 库存数字为准（业务契约层，同 return-flow 模式）。
 //
 // 锚点固定身份复用（防视觉基线行漂移）：商品/客户/单位/品牌锚点找到即复用，
-// 收尾把库存与余额复原到期初（0）——重试幂等。单据日期用真实今天，落在视觉
+// 收尾把库存复原到期初（0）——重试幂等。单据日期用真实今天，落在视觉
 // 冻结窗（2026-01-15）之外，不污染单据类基线。
 
 const PRODUCT_CODE = 'WP-E2E';
@@ -44,13 +42,6 @@ async function productVersion(page: Page, id: number): Promise<number> {
   return d.data.version as number;
 }
 
-/** 锚点客户往来余额（fund/customer-ledger；余额 = 应收 − 有效收款，负 = 预收） */
-async function balanceOf(page: Page, customerId: number): Promise<string> {
-  const r = await api(page, fundContracts.customerLedger, { customerId });
-  expect(r.code).toBe('OK');
-  return r.data.balance as string;
-}
-
 test.describe.serial('写路径业务契约', () => {
   let productId: number;
   let customerId: number;
@@ -59,20 +50,13 @@ test.describe.serial('写路径业务契约', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    // 重试清场：作废上一轮尝试残留的锚点单据，库存与余额回到期初
+    // 重试清场：作废上一轮尝试残留的锚点单据，库存回到期初
     const stalePurchases = await api(page, purchaseContracts.purchaseList, { page: 1, pageSize: 50, keyword: SUPPLIER_NAME });
     for (const p of stalePurchases.data.list) {
       if (p.status === 'completed') {
         await api(page, purchaseContracts.purchaseCancel, { id: p.id, cancelReason: 'e2e 重试清场' });
       }
     }
-    const stalePayments = await api(page, fundContracts.paymentList, { page: 1, pageSize: 50, keyword: CUSTOMER_NAME });
-    for (const p of stalePayments.data.list) {
-      if (p.customerName === CUSTOMER_NAME && p.status === 'completed') {
-        await api(page, fundContracts.paymentCancel, { id: p.id, cancelReason: 'e2e 重试清场' });
-      }
-    }
-
     // 单位锚点：找到即复用
     let unitId: number;
     const units = await api(page, masterDataContracts.unitList, { keyword: UNIT_NAME });
@@ -204,7 +188,6 @@ test.describe.serial('写路径业务契约', () => {
     }
 
     await expect(stockOf(page)).resolves.toBe('0.00');
-    await expect(balanceOf(page, customerId)).resolves.toBe('0.00');
   });
 
   // 单位列表三项增强（2026-10-29）：状态筛选 / 引用商品可见性 / 批量启停与删除。
@@ -485,47 +468,9 @@ test.describe.serial('写路径业务契约', () => {
     expect(d1.data.version).toBe(token);
   });
 
-  test('w5 收款单：组合校验两拒 + create 记账（余额公式）→ cancel 复原', async ({ page }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    // 组合校验：退款（负）不可带优惠；收款与优惠至少一项非零
-    const bad1 = await api(page, fundContracts.paymentCreate, {
-      customerId,
-      amount: '-5',
-      writeOffAmount: '1',
-      paymentDate: today(),
-    });
-    expect(bad1.code).toBe('VALIDATION_FAILED');
-    const bad2 = await api(page, fundContracts.paymentCreate, {
-      customerId,
-      amount: '0',
-      writeOffAmount: null,
-      paymentDate: today(),
-    });
-    expect(bad2.code).toBe('VALIDATION_FAILED');
-
-    // 锚点客户无应收 → 收 100 = 预收：余额 = 0 − 100 = -100.00（负 = 预收）
-    const r = await api(page, fundContracts.paymentCreate, {
-      customerId,
-      amount: '100',
-      writeOffAmount: null,
-      paymentDate: today(),
-      method: '现金',
-    });
-    expect(r.code).toBe('OK');
-    await expect(balanceOf(page, customerId)).resolves.toBe('-100.00');
-    const ledger = await api(page, fundContracts.customerLedger, { customerId });
-    expect(ledger.data.received).toBe('100.00');
-
-    const c = await api(page, fundContracts.paymentCancel, { id: r.data.id, cancelReason: 'e2e 收尾复原' });
-    expect(c.code).toBe('OK');
-    await expect(balanceOf(page, customerId)).resolves.toBe('0.00');
-  });
-
-  test('w6 收尾恒等式：库存 0 + 余额 0（锚点留在期初态）', async ({ page }) => {
+  test('w5 收尾恒等式：库存 0（锚点留在期初态）', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     await expect(stockOf(page)).resolves.toBe('0.00');
-    await expect(balanceOf(page, customerId)).resolves.toBe('0.00');
   });
 });

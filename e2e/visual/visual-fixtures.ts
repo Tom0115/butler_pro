@@ -46,7 +46,7 @@ export const FIXTURE = {
 
 /** 固件落盘产物：spec 拼详情页路由要用到的 id（gitignore；id 本身不进像素，故与基线无关） */
 export interface VisualFixtureIds {
-  /** 客户甲：对账单页 ?customerId= 用 */
+  /** 客户甲：销售/客户相关页面用 */
   customerA: number;
   /** 固件盘点单：盘点详情页 :id 用 */
   stocktake: number;
@@ -170,14 +170,6 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
   const customerA = customerIds[FIXTURE.customerA];
   const customerB = customerIds[FIXTURE.customerB];
 
-  // 期初欠款（客户甲）
-  const openings = await ok(api(page, '/fund/opening/list', { customerId: customerA }));
-  if ((openings.list ?? []).length === 0) {
-    await ok(
-      api(page, '/fund/opening/create', { customerId: customerA, amount: '200.00', debtDate: FIXED.monthStart, remark: FIXTURE.remark }),
-    );
-  }
-
   // 进货单（供应商名可检索）
   const purchase = await findOne(page, '/purchase/list', { keyword: FIXTURE.supplier }, (r) => r.supplierName === FIXTURE.supplier);
   if (!purchase) {
@@ -254,21 +246,6 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
       }),
     );
     saleReturnId = r.id;
-  }
-
-  // 收款单（客户甲）
-  const payments = await findOne(page, '/fund/payment/list', { keyword: FIXTURE.customerA }, (r) => r.customerName === FIXTURE.customerA);
-  if (!payments) {
-    await ok(
-      api(page, '/fund/payment/create', {
-        customerId: customerA,
-        amount: '50.00',
-        writeOffAmount: null,
-        paymentDate: FIXED.payment,
-        method: '现金',
-        remark: FIXTURE.remark,
-      }),
-    );
   }
 
   // 库存调整（报损：甲 −3）

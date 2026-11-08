@@ -161,7 +161,7 @@ test('盘点单详情', async ({ page }) => {
   await expect(page).toHaveScreenshot('stocktake-detail.png');
 });
 
-// ---------------- 进货 / 资金域 ----------------
+// ---------------- 进货 / 客户域 ----------------
 
 test('进货单列表', async ({ page }) => {
   await page.goto('/purchase/list');
@@ -169,22 +169,10 @@ test('进货单列表', async ({ page }) => {
   await expect(page).toHaveScreenshot('purchase-list.png');
 });
 
-test('收款单列表', async ({ page }) => {
-  await page.goto('/fund/payment/list');
-  await settle(page);
-  await expect(page).toHaveScreenshot('payment-list.png');
-});
-
 test('客户列表', async ({ page }) => {
   await page.goto('/customer');
   await settle(page);
   await expect(page).toHaveScreenshot('customer-list.png');
-});
-
-test('客户对账单（带 customerId 进入）', async ({ page }) => {
-  await page.goto(`/customer/statement?customerId=${IDS.customerA}`);
-  await settle(page);
-  await expect(page).toHaveScreenshot('customer-statement.png');
 });
 
 // ---------------- 报表 / 系统 ----------------
