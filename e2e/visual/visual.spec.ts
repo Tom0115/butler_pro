@@ -58,12 +58,9 @@ test('统一表格演示页（token 密度最高）', async ({ page }) => {
 
 // ---------------- 销售域 ----------------
 
-test('首页 Dashboard（echarts）', async ({ page }) => {
+test('首页 Dashboard', async ({ page }) => {
   await page.goto('/');
-  await page.waitForSelector('canvas');
-  // echarts 动画是 JS 驱动的 canvas 绘制，CSS 冻结管不到；等足动画时长（默认 ~1s
-  // 缓动）再截，否则截图落在动画尾段、线条/文字抗锯齿逐帧漂移（差异 ~0.2% 且逐次不同）
-  await page.waitForTimeout(2200);
+  await settle(page, 600);
   await expect(page).toHaveScreenshot('dashboard.png');
 });
 
@@ -175,7 +172,7 @@ test('客户列表', async ({ page }) => {
   await expect(page).toHaveScreenshot('customer-list.png');
 });
 
-// ---------------- 报表 / 系统 ----------------
+// ---------------- 系统 ----------------
 
 // /system/user（用户管理）暂不立基线 —— 2026-10-19 实测排除，理由可复现：
 // 该页「最近登录」列的内容 = admin 本轮登录时间戳，逐轮必变；而 ProTable 首启列宽基线按
@@ -186,18 +183,3 @@ test('客户列表', async ({ page }) => {
 // ②筛到固件用户——首屏仍先拉全量列表，量宽取到的还是 admin 行。
 // 要立基线须先改 ProTable 量宽口径（固定宽为准）或让视觉族复用未过期登录态（消除时间戳
 // 漂移），两者都属后续块，已记入 docs/refactor-backlog.md。
-
-test('销售报表', async ({ page }) => {
-  await page.goto('/report/sales');
-  await settle(page);
-  await expect(page).toHaveScreenshot('report-sales.png');
-});
-
-test('库存变动汇总', async ({ page }) => {
-  // 注意：本页口径按 inventory_records.created_at（服务端实时时间戳）过滤，而冻结时钟只钉前端。
-  // 冻结月（2026-01）内没有服务端戳的流水 → 各变动列恒为 0；本基线只锁列结构/对齐/加粗末列，
-  // 不锁数值。要锁数值需服务端可注入时间，暂不做（见 docs/refactor-backlog.md B1 备注）
-  await page.goto('/report/inventory-summary');
-  await settle(page);
-  await expect(page).toHaveScreenshot('report-inventory-summary.png');
-});
