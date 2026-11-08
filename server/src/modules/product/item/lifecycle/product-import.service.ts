@@ -25,6 +25,7 @@ import { applyStatementBudget, businessTxOptions } from '../../../../common/db/s
 import { withWriteTx } from '../../../../common/crud/write-tx.js';
 import { finishWrite } from '../../../../common/crud/complete.js';
 import { dec } from '../../../../common/utils/money.js';
+import { logger } from '../../../../common/logger/index.js';
 
 @Injectable()
 export class ProductImportService {
@@ -69,6 +70,11 @@ export class ProductImportService {
 
     const brandByName = new Map<string, MasterDataRow>(brands.map((b) => [toCompareKey(b.name), b]));
 
+    const categoryIndex = new Map<string, bigint>();
+    for (const c of categories) {
+      categoryIndex.set(`${c.parentId ?? 0n}\u0001${toCompareKey(c.name)}`, c.id);
+    }
+
     const dupKeyRows = new Map<string, number>();
     const createdBrandIds: bigint[] = [];
 
@@ -95,6 +101,7 @@ export class ProductImportService {
     }> = [];
 
     let dupSkippedRows = 0;
+    let systemErrorRows = 0;
 
     for (const p of parsed) {
       if (!p.ok) {
@@ -105,13 +112,14 @@ export class ProductImportService {
       const rowNo = p.row;
       try {
         if (r.minStock != null && r.maxStock != null && dec(r.minStock).gt(dec(r.maxStock))) {
-          throw new Error('库存下限不能大于上限');
+          throw new BizException(ERR.VALIDATION.FAILED, '库存下限不能大于上限');
         }
 
         const segs = r.categoryPath.split('/').map((s) => s.trim()).filter(Boolean);
 
         if (segs.length > CATEGORY_MAX_LEVEL) {
-          throw new Error(
+          throw new BizException(
+            ERR.VALIDATION.FAILED,
             `分类路径"${r.categoryPath}"共 ${segs.length} 级，最多 ${CATEGORY_MAX_LEVEL} 级`,
           );
         }
@@ -119,26 +127,27 @@ export class ProductImportService {
         if (segs.length) {
           let parentId: bigint | null = null;
           for (const seg of segs) {
-            const found = categories.find(
-              (c) => toCompareKey(c.name) === toCompareKey(seg) && (c.parentId ?? null) === parentId,
-            );
-            if (!found) {
-              throw new Error(
-                `分类路径"${r.categoryPath}"不存在（各级用 / 分隔，最多 5 级）`,
+            const foundId = categoryIndex.get(`${parentId ?? 0n}\u0001${toCompareKey(seg)}`);
+            if (foundId === undefined) {
+              throw new BizException(
+                ERR.VALIDATION.FAILED,
+                `分类路径"${r.categoryPath}"不存在（各级用 / 分隔，最多 ${CATEGORY_MAX_LEVEL} 级）`,
               );
             }
-            parentId = found.id;
+            parentId = foundId;
           }
           categoryId = parentId;
         }
 
         const unit = unitByName.get(toCompareKey(r.unitName));
         if (!unit) {
-          throw new Error(`单位"${r.unitName}"不存在，请先在单位管理中添加`);
+          throw new BizException(
+            ERR.VALIDATION.FAILED,
+            `单位"${r.unitName}"不存在，请先在单位管理中添加`,
+          );
         }
         if (unit.status === UNIT_STATUS.DISABLED) {
-
-          throw new Error(disabledMessage('单位', r.unitName));
+          throw new BizException(ERR.VALIDATION.FAILED, disabledMessage('单位', r.unitName));
         }
         const unitId = unit.id;
 
@@ -155,7 +164,7 @@ export class ProductImportService {
             brandByName.set(key, brand);
           }
           if (brand.status === BRAND_STATUS.DISABLED) {
-            throw new Error(disabledMessage('品牌', name));
+            throw new BizException(ERR.VALIDATION.FAILED, disabledMessage('品牌', name));
           }
           brandId = brand.id;
         }
@@ -164,7 +173,9 @@ export class ProductImportService {
 
         const codeGenerated = manualCode === '';
         if (manualCode) {
-          if (usedCodes.has(manualCode.toLowerCase())) throw new Error(`编码"${manualCode}"已存在`);
+          if (usedCodes.has(manualCode.toLowerCase())) {
+            throw new BizException(ERR.VALIDATION.FAILED, `编码"${manualCode}"已存在`);
+          }
           usedCodes.add(manualCode.toLowerCase());
         }
 
@@ -173,7 +184,10 @@ export class ProductImportService {
         const dupKey = dupKeyOf(name, spec, brandId);
         const dupRowNo = dupKeyRows.get(dupKey);
         if (dupRowNo != null) {
-          throw new Error(`与本批第 ${dupRowNo} 行重名（同名同规格），本行未导入`);
+          throw new BizException(
+            ERR.VALIDATION.FAILED,
+            `与本批第 ${dupRowNo} 行重名（同名同规格），本行未导入`,
+          );
         }
 
         const aliases = r.aliases
@@ -220,32 +234,42 @@ export class ProductImportService {
 
         results.push({ row: rowNo, name, code, success: true, message: '' });
       } catch (e) {
-
-        let dupCode: string | undefined;
-        if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
-          dupSkippedRows += 1;
-          const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
-          if (dupKey != null) {
-            dupCode = (
-              await this.prisma.product.findUnique({ where: { dupKey }, select: { code: true } })
-            )?.code;
+        if (e instanceof BizException) {
+          let dupCode: string | undefined;
+          if (e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
+            dupSkippedRows += 1;
+            const dupKey = (e.bizDetails as { dupKey?: string } | undefined)?.dupKey;
+            if (dupKey != null) {
+              dupCode = (
+                await this.prisma.product.findUnique({ where: { dupKey }, select: { code: true } })
+              )?.code;
+            }
           }
-        }
-        results.push({
-          row: rowNo,
-          name: r.name,
-          code: null,
-          success: false,
-
-          message:
-            e instanceof BizException
-              ? dupCode != null
+          results.push({
+            row: rowNo,
+            name: r.name,
+            code: null,
+            success: false,
+            message:
+              dupCode != null
                 ? `已存在同名同规格商品（编码 ${dupCode}），本行未导入`
-                : e.bizMessage
-              : e instanceof Error
-                ? e.message
-                : '导入失败',
-        });
+                : e.bizMessage,
+          });
+        } else {
+          systemErrorRows += 1;
+          logger.error('商品导入行处理失败（系统错误，该行未导入）', {
+            row: rowNo,
+            name: r.name,
+            error: e instanceof Error ? e.message : String(e),
+          });
+          results.push({
+            row: rowNo,
+            name: r.name,
+            code: null,
+            success: false,
+            message: '系统处理失败，请稍后重试（该行未导入）',
+          });
+        }
       }
     }
 
@@ -257,6 +281,8 @@ export class ProductImportService {
 
       }
     }
+
+    results.sort((a, b) => a.row - b.row);
 
     const successCount = results.filter((r) => r.success).length;
     const failCount = results.length - successCount;
@@ -273,6 +299,7 @@ export class ProductImportService {
             successCount,
             failCount,
             ...(dupSkippedRows ? { duplicateSkippedRows: dupSkippedRows } : {}),
+            ...(systemErrorRows ? { systemErrorRows } : {}),
           },
           ip,
         },
