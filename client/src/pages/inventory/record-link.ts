@@ -15,8 +15,6 @@ export function recordLinkOf(row: { bizType: string; bizId: number | null }): st
     case 'reverse_purchase':
       // 进货域没有详情整页（列表页用抽屉查看），不做跳转，单号按纯文本展示
       return null;
-    case 'stocktake':
-      return `/inventory/stocktake/${row.bizId}`;
     default:
       // 无单据可跳的动作（期初/调整等）不生成链接
       return null;

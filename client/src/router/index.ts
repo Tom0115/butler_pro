@@ -29,8 +29,6 @@ const routes: RouteRecordRaw[] = [
   // 送货单打印：独立布局（无侧边栏，241×140 纸张）
   { path: '/sale/print/:id', component: () => import('@/pages/sale/Print.vue') },
   { path: '/sale/return/print/:id', component: () => import('@/pages/sale/PrintReturn.vue') },
-  // 盘点表打印（A4，M5 遗留补齐）
-  { path: '/inventory/stocktake/print/:id', component: () => import('@/pages/inventory/StocktakePrint.vue') },
 
   {
     path: '/',
@@ -89,9 +87,6 @@ const routes: RouteRecordRaw[] = [
       // 库存（M5）
       { path: '/inventory/stock', name: 'InventoryStock', meta: { title: '实时库存' }, component: () => import('@/pages/inventory/Stock.vue') },
       { path: '/inventory/records', name: 'InventoryRecords', meta: { title: '出入库流水' }, component: () => import('@/pages/inventory/Records.vue') },
-      { path: '/inventory/stocktake', name: 'InventoryStocktake', meta: { title: '库存盘点' }, component: () => import('@/pages/inventory/Stocktake.vue') },
-      // 盘点单详情（2026-10-12 由明细抽屉改整页，建单直达）：fullPath 成签多单并行，KeepAlive 共享实例按路由参数重取（与销售详情同模式）
-      { path: '/inventory/stocktake/:id', name: 'InventoryStocktakeDetail', meta: { title: '盘点单详情' }, component: () => import('@/pages/inventory/StocktakeDetail.vue') },
 
       // 报表（M6）
       // 报表已下线（2026-11-08）
