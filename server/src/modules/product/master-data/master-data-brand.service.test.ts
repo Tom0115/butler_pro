@@ -7,7 +7,6 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { buildBrandSearchText } from '../../../common/utils/search-text.js';
-import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
 type LogEntry = Record<string, unknown>;
 
@@ -585,7 +584,6 @@ describe('update', () => {
 function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?: LogEntry[] } = {}) {
   const logs = opts.logs ?? [];
   const txSeen: unknown[] = [];
-  const completed: number[] = [];
   const brand = {
     updateManyAndReturn: async () => (opts.changed ?? []).map((id) => ({ id })),
 
@@ -593,12 +591,6 @@ function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?:
   };
   const tx = {
     brand,
-    idempotencyKey: {
-      updateMany: async () => {
-        completed.push(1);
-        return { count: 1 };
-      },
-    },
   };
   const prisma = {
     brand,
@@ -614,7 +606,7 @@ function stubBatchStatus(opts: { changed?: bigint[]; existing?: bigint[]; logs?:
     prisma as unknown as PrismaService,
     opLog as unknown as OperationLogService,
   );
-  return { service, logs, txSeen, completed };
+  return { service, logs, txSeen };
 }
 
 describe('batchStatus', () => {
@@ -635,13 +627,5 @@ describe('batchStatus', () => {
       skipped: 1,
     });
     assert.equal(txSeen.length, 1);
-  });
-
-  it('幂等回填在业务事务内完成（同键重放回放 {updated:N}，不再写一条 count=0 审计）', async () => {
-    const { service, completed } = stubBatchStatus({ changed: [2n] });
-    await runWithIdempotency({ scope: 's', key: 'k', requestHash: 'h' }, () =>
-      service.batchStatus({ ids: [2], status: BRAND_STATUS.DISABLED } as never, operator, IP),
-    );
-    assert.equal(completed.length, 1);
   });
 });

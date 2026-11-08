@@ -18,7 +18,6 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { finishWrite } from '../../../common/crud/complete.js';
 import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
@@ -117,7 +116,6 @@ export class MasterDataBrandService {
             { tx },
           );
           const created = this.toDto(row);
-          await finishWrite(tx, created);
           return created;
       },
     ).catch((e) => refineNameConflict(this.prisma, 'brand', '品牌', dto.name, e));
@@ -160,7 +158,7 @@ export class MasterDataBrandService {
           const remarkChanged = 'remark' in patch;
           if (!nameChanged && !statusChanged && !remarkChanged) {
 
-            return finishWrite(tx, this.toDto(before));
+            return this.toDto(before);
           }
 
           const rows = await tx.brand.updateManyAndReturn({
@@ -206,7 +204,6 @@ export class MasterDataBrandService {
             { tx },
           );
           const updated = this.toDto(row);
-          await finishWrite(tx, updated);
           return updated;
       },
     ).catch((e) => {
@@ -273,7 +270,6 @@ export class MasterDataBrandService {
             { tx },
           );
 
-          await finishWrite(tx, { success: true });
           return { count: deleted.count };
       },
     );
@@ -343,7 +339,7 @@ export class MasterDataBrandService {
             { tx },
           );
           const result: BrandBatchStatusResult = { updated: changedIds.length, skipped };
-          return finishWrite(tx, result);
+          return result;
       },
     );
   }
@@ -433,7 +429,6 @@ export class MasterDataBrandService {
               { tx },
             );
 
-            await finishWrite(tx, { deleted: count, skipped: allSkipped });
             return { count, skipped: allSkipped };
         },
       );
@@ -454,7 +449,6 @@ export class MasterDataBrandService {
           },
           { tx },
         );
-        await finishWrite(tx, { deleted: 0, skipped });
       });
     }
 

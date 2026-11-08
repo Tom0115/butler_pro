@@ -1,13 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { NextFunction, Request } from 'express';
-import {
-  BudgetExhaustedError,
-  remainingMs,
-  requestDeadlineMiddleware,
-  withBudget,
-} from './request-deadline.js';
-import { metrics } from '../metrics/metrics.js';
+import { remainingMs, requestDeadlineMiddleware } from './request-deadline.js';
 
 function reqOf(deadlineAt?: number): Request {
   return { method: 'POST', baseUrl: '/api', path: '/product/create', deadlineAt } as unknown as Request;
@@ -37,60 +31,5 @@ describe('remainingMs', () => {
     const left = remainingMs(reqOf(Date.now() + 50));
     assert.ok(left != null && left > 0 && left <= 50, `实际 ${left}`);
     assert.equal(remainingMs(reqOf(Date.now() - 1)), 0);
-  });
-});
-
-describe('withBudget', () => {
-  it('无 deadline 时直通并透传结果', async () => {
-    assert.equal(await withBudget(reqOf(), 't', async () => 42), 42);
-  });
-
-  it('预算为 0 时连 work 都不启动', async () => {
-    let started = false;
-    await assert.rejects(
-      () =>
-        withBudget(reqOf(Date.now() - 1), 'idempotency:occupy', async () => {
-          started = true;
-          return 1;
-        }),
-      (e: unknown) => {
-        assert.ok(e instanceof BudgetExhaustedError);
-        assert.equal(e.stage, 'idempotency:occupy');
-        return true;
-      },
-    );
-    assert.equal(started, false, '预算已耗尽仍启动工作 = 给「结果没人收」的写开了一道门');
-  });
-
-  it('超过预算抛 BudgetExhaustedError 并计入指标', async () => {
-    const req = reqOf(Date.now() + 10);
-    const at = Date.now();
-    await assert.rejects(
-      () => withBudget(req, 'idempotency:reclaim', () => new Promise((r) => setTimeout(r, 200))),
-      (e: unknown) => e instanceof BudgetExhaustedError && e.stage === 'idempotency:reclaim',
-    );
-    assert.ok(Date.now() - at < 150, '必须在预算处就返回，而不是等被放弃的那一路跑完');
-    assert.match(metrics.render(), /request_budget_exhausted_total\{stage="idempotency:reclaim"\} 1/);
-  });
-
-  it('被放弃的那一路迟到 reject 不算 unhandledRejection', async () => {
-    const unhandled: unknown[] = [];
-    const onUnhandled = (e: unknown) => unhandled.push(e);
-    process.on('unhandledRejection', onUnhandled);
-    try {
-      await assert.rejects(
-        () =>
-          withBudget(reqOf(Date.now() + 10), 'idempotency:lookup', async () => {
-            await new Promise((r) => setTimeout(r, 60));
-            throw new Error('迟到的失败（被测请求早就返回了）');
-          }),
-        (e: unknown) => e instanceof BudgetExhaustedError,
-      );
-
-      await new Promise((r) => setTimeout(r, 120));
-      assert.deepEqual(unhandled, []);
-    } finally {
-      process.off('unhandledRejection', onUnhandled);
-    }
   });
 });

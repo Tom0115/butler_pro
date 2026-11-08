@@ -20,7 +20,6 @@ import { archiveKeywordWhere, refineNameConflict } from './master-data-name.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { finishWrite } from '../../../common/crud/complete.js';
 import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 
 @Injectable()
@@ -86,7 +85,7 @@ export class MasterDataUnitService {
             },
             { tx },
           );
-          return finishWrite(tx, this.toDto(row));
+          return this.toDto(row);
       },
     ).catch((e) => refineNameConflict(this.prisma, 'unit', '单位', dto.name, e));
   }
@@ -115,7 +114,7 @@ export class MasterDataUnitService {
           const statusChanged = 'status' in patch;
           if (!nameChanged && !statusChanged) {
 
-            return finishWrite(tx, this.toDto(before));
+            return this.toDto(before);
           }
 
           const rows = await tx.unit.updateManyAndReturn({
@@ -157,7 +156,7 @@ export class MasterDataUnitService {
             { tx },
           );
           const updated = this.toDto(row);
-          return finishWrite(tx, updated);
+          return updated;
       },
     ).catch((e) => {
 
@@ -224,7 +223,6 @@ export class MasterDataUnitService {
             { tx },
           );
 
-          await finishWrite(tx, { success: true });
           return { count: deleted.count };
       },
     );
@@ -293,7 +291,7 @@ export class MasterDataUnitService {
             { tx },
           );
           const result: UnitBatchStatusResult = { updated: changedIds.length, skipped };
-          return finishWrite(tx, result);
+          return result;
       },
     );
   }
@@ -383,7 +381,6 @@ export class MasterDataUnitService {
               { tx },
             );
             const result: UnitBatchDeleteResult = { deleted: count, skipped: allSkipped };
-            await finishWrite(tx, result);
             return result;
         },
       );
@@ -391,7 +388,6 @@ export class MasterDataUnitService {
       finalSkipped = outcome.skipped;
     } else {
 
-      const result: UnitBatchDeleteResult = { deleted: 0, skipped };
       await withWriteTx(this.prisma, { context: 'unitBatchDeleteEmpty' }, async (tx) => {
         await this.opLog.log(
           {
@@ -405,7 +401,6 @@ export class MasterDataUnitService {
           },
           { tx },
         );
-        await finishWrite(tx, result);
       });
     }
 

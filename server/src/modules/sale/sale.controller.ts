@@ -29,7 +29,6 @@ import {
   type SalesUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { SaleService } from './order/sale.service.js';
@@ -71,7 +70,6 @@ export class SaleController {
   }
 
   @Post('create')
-  @Idempotent()
   salesCreate(
     @Body(new ZodValidationPipe(SalesCreateSchema)) dto: SalesCreateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -157,7 +155,6 @@ export class SaleController {
   }
 
   @Post('return/create')
-  @Idempotent()
   saleReturnCreate(
     @Body(new ZodValidationPipe(SaleReturnCreateSchema)) dto: SaleReturnCreateDto,
     @CurrentUser() operator: JwtUserPayload,

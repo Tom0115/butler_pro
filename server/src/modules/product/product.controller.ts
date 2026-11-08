@@ -29,7 +29,6 @@ import {
   type ProductUpdatePriceDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { ProductService } from './item/product.service.js';
@@ -61,7 +60,6 @@ export class ProductController {
   }
 
   @Post('create')
-  @Idempotent()
   create(
     @Body(new ZodValidationPipe(ProductCreateSchema)) dto: ProductCreateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -71,7 +69,6 @@ export class ProductController {
   }
 
   @Post('update')
-  @Idempotent()
   update(
     @Body(new ZodValidationPipe(ProductUpdateSchema)) dto: ProductUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -81,7 +78,6 @@ export class ProductController {
   }
 
   @Post('delete')
-  @Idempotent()
   delete(
     @Body(new ZodValidationPipe(ProductDeleteSchema)) dto: ProductDeleteDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -91,7 +87,6 @@ export class ProductController {
   }
 
   @Post('batch-category')
-  @Idempotent()
   batchCategory(
     @Body(new ZodValidationPipe(ProductBatchCategorySchema)) dto: ProductBatchCategoryDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -101,7 +96,6 @@ export class ProductController {
   }
 
   @Post('batch-status')
-  @Idempotent()
   batchStatus(
     @Body(new ZodValidationPipe(ProductBatchStatusSchema)) dto: ProductBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -111,7 +105,6 @@ export class ProductController {
   }
 
   @Post('batch-delete')
-  @Idempotent()
   batchDelete(
     @Body(new ZodValidationPipe(ProductBatchIdsSchema)) dto: ProductBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -121,7 +114,6 @@ export class ProductController {
   }
 
   @Post('update-price')
-  @Idempotent()
   updatePrice(
     @Body(new ZodValidationPipe(ProductUpdatePriceSchema)) dto: ProductUpdatePriceDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -148,7 +140,6 @@ export class ProductController {
   }
 
   @Post('import')
-  @Idempotent()
   import(
     @Body(new ZodValidationPipe(ProductImportSchema)) dto: ProductImportDto,
     @CurrentUser() operator: JwtUserPayload,

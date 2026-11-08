@@ -6,7 +6,6 @@ import { MasterDataUnitService } from './master-data-unit.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../system/operation-log.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
-import { runWithIdempotency } from '../../../common/idempotency/idempotency.complete.js';
 
 type LogEntry = Record<string, unknown>;
 type Row = { id: bigint; name: string; status: string; version: number; createdAt: Date };
@@ -65,7 +64,6 @@ interface StubOpts {
 
   dupHits?: Array<{ id: bigint; name: string; status: string }>;
 
-  idempotencyUpdateMany?: (args: Record<string, unknown>) => Promise<{ count: number }>;
   captured?: Captured;
   logs?: LogEntry[];
 }
@@ -159,9 +157,6 @@ function stubService(opts: StubOpts) {
             },
             product: prisma.product,
 
-            idempotencyKey: {
-              updateMany: opts.idempotencyUpdateMany ?? (async () => ({ count: 0 })),
-            },
 
             $queryRaw: async () => opts.txLocked ?? [],
           }),
@@ -211,21 +206,6 @@ describe('create', () => {
     const { service } = stubService({ captured });
     await service.create({ name: '件' } as never, operator, IP);
     assert.deepEqual(captured.createData, { name: '件' });
-  });
-
-  it('幂等回填在事务内：写成功后把 (scope,key) 标成 completed', async () => {
-    const calls: Array<Record<string, unknown>> = [];
-    const { service } = stubService({
-      idempotencyUpdateMany: async (args) => {
-        calls.push(args);
-        return { count: 1 };
-      },
-    });
-    await runWithIdempotency({ scope: 'unit-create', key: 'k-1', requestHash: 'h-1' }, () =>
-      service.create({ name: '件' } as never, operator, IP),
-    );
-    assert.equal(calls.length, 1);
-    assert.equal((calls[0]?.data as Record<string, unknown>).status, 'completed');
   });
 
   it('撞唯一键 → PRODUCT_UNIT_EXISTS（不落 500），且失败不写审计', async () => {    const { service, logs } = stubService({

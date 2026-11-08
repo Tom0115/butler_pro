@@ -15,7 +15,6 @@ import { PurchaseModule } from './modules/purchase/purchase.module.js';
 import { FundModule } from './modules/fund/fund.module.js';
 import { ReportModule } from './modules/report/report.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
-import { IdempotencyGuard } from './common/idempotency/idempotency.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
 
 @Module({
@@ -44,7 +43,6 @@ import { HealthController } from './modules/health/health.controller.js';
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
 
-    { provide: APP_GUARD, useClass: IdempotencyGuard },
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
   ],
 })

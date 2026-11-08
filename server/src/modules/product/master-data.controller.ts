@@ -52,7 +52,6 @@ import {
   type UnitUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { MasterDataBrandService } from './master-data/master-data-brand.service.js';
@@ -73,7 +72,6 @@ export class MasterDataController {
   }
 
   @Post('brand/create')
-  @Idempotent()
   brandCreate(
     @Body(new ZodValidationPipe(BrandSaveSchema)) dto: BrandSaveDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -83,7 +81,6 @@ export class MasterDataController {
   }
 
   @Post('brand/update')
-  @Idempotent()
   brandUpdate(
     @Body(new ZodValidationPipe(BrandUpdateSchema)) dto: BrandUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -93,7 +90,6 @@ export class MasterDataController {
   }
 
   @Post('brand/delete')
-  @Idempotent()
   brandDelete(
     @Body(new ZodValidationPipe(BrandIdSchema)) dto: BrandIdDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -122,7 +118,6 @@ export class MasterDataController {
   }
 
   @Post('brand/batch-status')
-  @Idempotent()
   brandBatchStatus(
     @Body(new ZodValidationPipe(BrandBatchStatusSchema)) dto: BrandBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -132,7 +127,6 @@ export class MasterDataController {
   }
 
   @Post('brand/batch-delete')
-  @Idempotent()
   brandBatchDelete(
     @Body(new ZodValidationPipe(BrandBatchIdsSchema)) dto: BrandBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -149,7 +143,6 @@ export class MasterDataController {
   }
 
   @Post('unit/create')
-  @Idempotent()
   unitCreate(
     @Body(new ZodValidationPipe(UnitCreateSchema)) dto: UnitCreateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -159,7 +152,6 @@ export class MasterDataController {
   }
 
   @Post('unit/update')
-  @Idempotent()
   unitUpdate(
     @Body(new ZodValidationPipe(UnitUpdateSchema)) dto: UnitUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -174,7 +166,6 @@ export class MasterDataController {
   }
 
   @Post('unit/delete')
-  @Idempotent()
   unitDelete(
     @Body(new ZodValidationPipe(UnitIdSchema)) dto: UnitIdDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -184,7 +175,6 @@ export class MasterDataController {
   }
 
   @Post('unit/batch-status')
-  @Idempotent()
   unitBatchStatus(
     @Body(new ZodValidationPipe(UnitBatchStatusSchema)) dto: UnitBatchStatusDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -194,7 +184,6 @@ export class MasterDataController {
   }
 
   @Post('unit/batch-delete')
-  @Idempotent()
   unitBatchDelete(
     @Body(new ZodValidationPipe(UnitBatchIdsSchema)) dto: UnitBatchIdsDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -212,7 +201,6 @@ export class MasterDataController {
   }
 
   @Post('category/create')
-  @Idempotent()
   categoryCreate(
     @Body(new ZodValidationPipe(CategorySaveSchema)) dto: CategorySaveDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -222,7 +210,6 @@ export class MasterDataController {
   }
 
   @Post('category/update')
-  @Idempotent()
   categoryUpdate(
     @Body(new ZodValidationPipe(CategoryUpdateSchema)) dto: CategoryUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -241,7 +228,6 @@ export class MasterDataController {
   }
 
   @Post('category/delete')
-  @Idempotent()
   categoryDelete(
     @Body(new ZodValidationPipe(CategoryIdSchema)) dto: CategoryIdDto,
     @CurrentUser() operator: JwtUserPayload,

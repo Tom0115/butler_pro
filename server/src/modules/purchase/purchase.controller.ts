@@ -15,7 +15,6 @@ import {
   type PurchaseUpdateDto,
 } from '@butler/api-contracts';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
-import { Idempotent } from '../../common/idempotency/idempotency.decorator.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { PurchaseService } from './purchase.service.js';
@@ -35,7 +34,6 @@ export class PurchaseController {
   }
 
   @Post('create')
-  @Idempotent()
   purchaseCreate(
     @Body(new ZodValidationPipe(PurchaseCreateSchema)) dto: PurchaseCreateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -45,7 +43,6 @@ export class PurchaseController {
   }
 
   @Post('update')
-  @Idempotent()
   purchaseUpdate(
     @Body(new ZodValidationPipe(PurchaseUpdateSchema)) dto: PurchaseUpdateDto,
     @CurrentUser() operator: JwtUserPayload,
@@ -55,7 +52,6 @@ export class PurchaseController {
   }
 
   @Post('cancel')
-  @Idempotent()
   purchaseCancel(
     @Body(new ZodValidationPipe(PurchaseCancelSchema)) dto: PurchaseCancelDto,
     @CurrentUser() operator: JwtUserPayload,

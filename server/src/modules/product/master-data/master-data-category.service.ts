@@ -29,7 +29,6 @@ import {
 } from '../../../common/utils/category-descendants.js';
 import { businessTxOptions } from '../../../common/db/statement-budget.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { finishWrite } from '../../../common/crud/complete.js';
 import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 
 const CATEGORY_STRUCTURE_LOCK = 83001n;
@@ -121,7 +120,7 @@ export class MasterDataCategoryService {
             { tx },
           );
           const node = this.toNode(created);
-          return finishWrite(tx, node);
+          return node;
         }),
       {
         unique: CATEGORY_NAME_DUPLICATED,
@@ -156,7 +155,7 @@ export class MasterDataCategoryService {
 
           if (!nameChanged && !parentChanged) {
 
-            return finishWrite(tx, this.toNode(before));
+            return this.toNode(before);
           }
 
           if (before.version !== dto.version) {
@@ -253,7 +252,7 @@ export class MasterDataCategoryService {
             { tx },
           );
           const node = this.toNode(row);
-          return finishWrite(tx, node);
+          return node;
         }),
       {
         unique: CATEGORY_NAME_DUPLICATED,
@@ -418,7 +417,6 @@ export class MasterDataCategoryService {
             },
             { tx },
           );
-          await finishWrite(tx, { success: true });
           return { success: true as const };
         }),
       {

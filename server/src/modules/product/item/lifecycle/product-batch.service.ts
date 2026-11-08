@@ -15,7 +15,6 @@ import { OperationLogService } from '../../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
 import { findReferencedProductIds } from './product-reference.js';
 import { withWriteTx } from '../../../../common/crud/write-tx.js';
-import { finishWrite } from '../../../../common/crud/complete.js';
 import { productDeleteLine } from '../shared/product-audit.js';
 import { deleteProductsCore } from './product-delete-core.js';
 
@@ -100,7 +99,7 @@ export class ProductBatchService {
           },
           { tx },
         );
-        return finishWrite(tx, { updated: changedIds.length, skipped });
+        return { updated: changedIds.length, skipped };
       },
     );
   }
@@ -154,7 +153,7 @@ export class ProductBatchService {
           },
           { tx },
         );
-        return finishWrite(tx, { updated: changedIds.length, skipped });
+        return { updated: changedIds.length, skipped };
       },
     );
   }
@@ -257,7 +256,7 @@ export class ProductBatchService {
               },
               { tx },
             );
-            return finishWrite(tx, { deleted: result.deleted, skipped: skippedRows });
+            return { deleted: result.deleted, skipped: skippedRows };
         },
       );
       deleted = outcome.deleted;
@@ -280,7 +279,7 @@ export class ProductBatchService {
             },
             { tx },
           );
-          return finishWrite(tx, { deleted: 0, skipped });
+          return { deleted: 0, skipped };
         },
       );
       deleted = outcome.deleted;

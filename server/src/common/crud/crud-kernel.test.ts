@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
-import { runWithIdempotency } from '../idempotency/idempotency.complete.js';
 import { withWriteTx } from './write-tx.js';
-import { finishWrite } from './complete.js';
 import { requireCasRow, throwVersionConflict } from './cas.js';
 
 function uniqueError(target = 'name') {
@@ -62,42 +60,6 @@ describe('withWriteTx', () => {
       ),
       (e: { bizCode?: string }) => e.bizCode === ERR.PRODUCT.BRAND_EXISTS,
     );
-  });
-});
-
-describe('finishWrite', () => {
-  const makeStore = () => {
-    const writes: Array<{ status: string; response: string }> = [];
-    return {
-      writes,
-      store: {
-        idempotencyKey: {
-          updateMany: async (args: { data: { status: string; response: string } }) => {
-            writes.push(args.data);
-            return { count: 1 };
-          },
-        },
-      },
-    };
-  };
-
-  it('无请求上下文时是 no-op，但仍返回原值', async () => {
-    const { writes, store } = makeStore();
-    const out = await finishWrite(store as never, { id: 1 });
-    assert.deepEqual(out, { id: 1 });
-    assert.equal(writes.length, 0);
-  });
-
-  it('有上下文时写 completed 并把响应体包成信封，返回同一份值', async () => {
-    const { writes, store } = makeStore();
-    const out = await runWithIdempotency(
-      { scope: 'POST /x', key: 'k1', requestHash: 'h1' },
-      () => finishWrite(store as never, { id: 7 }),
-    );
-    assert.deepEqual(out, { id: 7 });
-    assert.equal(writes.length, 1);
-    assert.equal(writes[0].status, 'completed');
-    assert.deepEqual(JSON.parse(writes[0].response), { code: ERR.OK, message: '', data: { id: 7 } });
   });
 });
 

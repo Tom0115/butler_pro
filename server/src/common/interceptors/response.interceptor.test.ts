@@ -1,35 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { defer, firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
+import { StreamableFile } from '@nestjs/common';
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { ResponseInterceptor } from './response.interceptor.js';
-import { metrics } from '../metrics/metrics.js';
-import { completeIdempotency } from '../idempotency/idempotency.complete.js';
 
-type UpdateArgs = {
-  where: Record<string, unknown>;
-  data: Record<string, unknown>;
-};
-
-function interceptorFor(update: (args: UpdateArgs) => Promise<{ count: number }>) {
-  const updateCalls: UpdateArgs[] = [];
-  const prisma = {
-    idempotencyKey: {
-      updateMany: (args: UpdateArgs) => {
-        updateCalls.push(args);
-        return update(args);
-      },
-      deleteMany: () => Promise.resolve({ count: 1 }),
-    },
-  };
-  const reflector = { getAllAndOverride: () => false };
-  const interceptor = new ResponseInterceptor(prisma as never, reflector as never);
-  return { interceptor, updateCalls };
-}
-
-const SLOT = { scope: 'POST /api/product/create u1', key: 'k-1', requestHash: 'hash-a' };
-
-function ctxWith(slot?: Record<string, unknown>): ExecutionContext {
+function ctxWith(): ExecutionContext {
   const res = {
     statusCode: 200,
     status(code: number) {
@@ -37,86 +13,49 @@ function ctxWith(slot?: Record<string, unknown>): ExecutionContext {
       return this;
     },
   };
-  const req = slot ? { idempotency: slot } : {};
   return {
-    switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
+    switchToHttp: () => ({ getRequest: () => ({}), getResponse: () => res }),
     getHandler: () => function handler() {},
     getClass: () => class Controller {},
   } as unknown as ExecutionContext;
 }
 
-function failureCount(): number {
-  const line = metrics
-    .render()
-    .split('\n')
-    .find((l) => l.startsWith('idempotency_complete_write_failures_total{'));
-  return line ? Number(line.split(' ')[1]) : 0;
+function interceptor(raw = false) {
+  const reflector = { getAllAndOverride: () => raw };
+  return new ResponseInterceptor(reflector as never);
 }
 
-describe('ResponseInterceptor 幂等回填', () => {
-  it('成功响应包成四字段信封，并按 (scope,key,status,指纹) 条件回填 completed', async () => {
-    const { interceptor, updateCalls } = interceptorFor(() => Promise.resolve({ count: 1 }));
+describe('ResponseInterceptor', () => {
+  it('把业务返回值包成四字段信封', async () => {
     const payload = await firstValueFrom(
-      interceptor.intercept(ctxWith(SLOT), { handle: () => of({ id: 1 }) } as CallHandler),
+      interceptor().intercept(ctxWith(), { handle: () => of({ id: 1 }) } as CallHandler),
     );
     assert.deepEqual(payload, { code: 'OK', message: '', data: { id: 1 } });
-    assert.equal(updateCalls.length, 1);
-
-    assert.deepEqual(updateCalls[0]!.where, {
-      scope: SLOT.scope,
-      key: SLOT.key,
-      status: 'pending',
-      requestHash: SLOT.requestHash,
-    });
-    assert.equal(updateCalls[0]!.data.status, 'completed');
-    assert.equal(
-      updateCalls[0]!.data.response,
-      JSON.stringify({ code: 'OK', message: '', data: { id: 1 } }),
-    );
   });
 
-  it('占位已被回收/删除（count=0）→ 不覆盖他人响应，业务照常成功且留痕', async () => {
-    const before = failureCount();
-    const { interceptor } = interceptorFor(() => Promise.resolve({ count: 0 }));
-    const payload = await firstValueFrom(
-      interceptor.intercept(ctxWith(SLOT), { handle: () => of({ id: 2 }) } as CallHandler),
+  it('201 CREATED 归一为 200', async () => {
+    const ctx = ctxWith();
+    const res = ctx.switchToHttp().getResponse() as { statusCode: number };
+    res.statusCode = 201;
+    await firstValueFrom(
+      interceptor().intercept(ctx, { handle: () => of(null) } as CallHandler),
     );
-    assert.deepEqual(payload, { code: 'OK', message: '', data: { id: 2 } }, '回填失败不能把成功报成失败');
-    assert.equal(failureCount(), before + 1, '被条件拒绝必须计数（否则「没写进去」和「没问题」看起来一样）');
+    assert.equal(res.statusCode, 200);
   });
 
-  it('没有幂等槽（未带键/未声明 @Idempotent）→ 不碰数据库', async () => {
-    const { interceptor, updateCalls } = interceptorFor(() => Promise.resolve({ count: 1 }));
+  it('RAW 标记直接透传，不包信封', async () => {
+    const raw = { ok: true };
     const payload = await firstValueFrom(
-      interceptor.intercept(ctxWith(), { handle: () => of({ id: 3 }) } as CallHandler),
+      interceptor(true).intercept(ctxWith(), { handle: () => of(raw) } as CallHandler),
     );
-    assert.deepEqual(payload, { code: 'OK', message: '', data: { id: 3 } });
-    assert.equal(updateCalls.length, 0);
+    assert.equal(payload, raw);
   });
 
-  it('业务已在事务内回填（completed 置位）→ 拦截器不再写第二次', async () => {
-    const { interceptor, updateCalls } = interceptorFor(() => Promise.resolve({ count: 1 }));
-
-    const txCalls: UpdateArgs[] = [];
-    const tx = {
-      idempotencyKey: {
-        updateMany: async (args: UpdateArgs) => {
-          txCalls.push(args);
-          return { count: 1 };
-        },
-      },
-    };
+  it('StreamableFile 原样透传，不包信封', async () => {
+    const file = new StreamableFile(Buffer.from('x'));
     const payload = await firstValueFrom(
-      interceptor.intercept(ctxWith(SLOT), {
-        handle: () =>
-          defer(async () => {
-            await completeIdempotency(tx as never, { id: 4 });
-            return { id: 4 };
-          }),
-      } as CallHandler),
+      interceptor().intercept(ctxWith(), { handle: () => of(file) } as CallHandler),
     );
-    assert.deepEqual(payload, { code: 'OK', message: '', data: { id: 4 } });
-    assert.equal(txCalls.length, 1);
-    assert.equal(updateCalls.length, 0, '事务内已回填，拦截器再写就是第二次写同一行');
+    assert.equal(payload, file);
   });
 });

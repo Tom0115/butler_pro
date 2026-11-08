@@ -37,7 +37,6 @@ import { findReferencedProductIds } from './lifecycle/product-reference.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { finishWrite } from '../../../common/crud/complete.js';
 import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
 
 @Injectable()
@@ -125,7 +124,7 @@ export class ProductService {
           },
           { tx },
         );
-        return finishWrite(tx, toProductDto(detail));
+        return toProductDto(detail);
       },
     ).catch(async (e: unknown) => {
         if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
@@ -269,7 +268,7 @@ export class ProductService {
       async (tx) => {
         if (changed.length === 0) {
           const intact = await loadProductDetailRow(tx, BigInt(dto.id));
-          return finishWrite(tx, toProductDto(intact));
+          return toProductDto(intact);
         }
 
         if (brandIdFinal != null) {
@@ -357,7 +356,7 @@ export class ProductService {
           },
           { tx },
         );
-        return finishWrite(tx, toProductDto(detailRow));
+        return toProductDto(detailRow);
       },
     ).catch(async (e: unknown) => {
       if (e instanceof BizException && e.bizCode === ERR.PRODUCT.NAME_DUPLICATED) {
@@ -438,7 +437,7 @@ export class ProductService {
           if (purchaseChanged) data.purchasePrice = nextPurchase;
         }
         if (data.salePrice === undefined && data.purchasePrice === undefined) {
-          return finishWrite(tx, toProductDto(await loadProductDetailRow(tx, id)));
+          return toProductDto(await loadProductDetailRow(tx, id));
         }
 
         const updated = await tx.product.update({
@@ -478,7 +477,7 @@ export class ProductService {
           },
           { tx },
         );
-        return finishWrite(tx, toProductDto(row));
+        return toProductDto(row);
       },
     );
   }
@@ -567,7 +566,7 @@ export class ProductService {
           },
           { tx },
         );
-        return finishWrite(tx, { success: true as const });
+        return { success: true as const };
       },
     );
   }

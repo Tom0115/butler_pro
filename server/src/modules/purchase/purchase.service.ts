@@ -28,7 +28,6 @@ import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
-import { finishWrite } from '../../common/crud/complete.js';
 import { throwVersionConflict } from '../../common/crud/cas.js';
 
 const purchaseInclude = {
@@ -220,7 +219,7 @@ export class PurchaseService {
           include: purchaseInclude,
         });
         if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
-        return finishWrite(tx, this.toDto(row));
+        return this.toDto(row);
       },
     );
     return result;
@@ -339,7 +338,7 @@ export class PurchaseService {
         },
         { tx },
       );
-      return finishWrite(tx, this.toDto(row));
+      return this.toDto(row);
       },
     ).catch(async (e) => {
 
@@ -430,7 +429,7 @@ export class PurchaseService {
         },
         { tx },
       );
-      return finishWrite(tx, { success: true as const });
+      return { success: true as const };
       },
     );
     return { success: true as const };

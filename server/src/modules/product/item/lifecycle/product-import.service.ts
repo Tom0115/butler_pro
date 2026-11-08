@@ -23,7 +23,6 @@ import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import { OperationLogService } from '../../../system/operation-log.service.js';
 import { applyStatementBudget, businessTxOptions } from '../../../../common/db/statement-budget.js';
 import { withWriteTx } from '../../../../common/crud/write-tx.js';
-import { finishWrite } from '../../../../common/crud/complete.js';
 import { dec } from '../../../../common/utils/money.js';
 import { logger } from '../../../../common/logger/index.js';
 
@@ -305,7 +304,7 @@ export class ProductImportService {
         },
         { tx },
       );
-      return finishWrite(tx, { results, successCount, failCount });
+      return { results, successCount, failCount };
     });
   }
 }
