@@ -176,6 +176,8 @@ export const SalesItemInputSchema = z.object({
 export type SalesItemInput = z.infer<typeof SalesItemInputSchema>;
 
 export const SalesCreateSchema = z.object({
+  /** 幂等键（客户端每次“提交意图”一个 UUID，重试复用、成功后换新；轻量幂等去重） */
+  idempotencyKey: z.string().uuid('缺少幂等键'),
   customerId: nullableIdField().default(null), // null = 散客
   saleDate: dateString,
   remark: nullableTextAreaField('备注', 500).default(null),

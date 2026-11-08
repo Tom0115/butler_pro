@@ -5,6 +5,18 @@
 // 单据明细行数上限（销售/退货/进货/挂单共用）：不是业务规定，而是补「无上限」的洞——此前数组只有 .min(1)，2MB body 允许塞几千行，服务端逐行 insert + 逐商品取库存行锁最终撞 statement_timeout(30s) 或请求超时(45s) 整单回滚，用户只看到「系统繁忙」；500 的依据：正常单据 <20 行、留两个数量级余量，千行级属 Excel 导入场景。
 export const ORDER_ITEMS_MAX = 500;
 
+// ---------------- 幂等 scope ----------------
+
+// 需要幂等保护的创建型端点（轻量幂等：idempotency_keys 去重行，唯一键 (user_id, scope, key)）。禁散写字符串。
+export const IDEMPOTENCY_SCOPE = {
+  SALE_CREATE: 'sale:create',
+  SALE_RETURN_CREATE: 'sale:return:create',
+  PURCHASE_CREATE: 'purchase:create',
+  INVENTORY_ADJUST_CREATE: 'inventory:adjust:create',
+} as const;
+
+export type IdempotencyScope = (typeof IDEMPOTENCY_SCOPE)[keyof typeof IDEMPOTENCY_SCOPE];
+
 /** 用户状态（对应 Prisma enum UserStatus） */
 export const USER_STATUS = {
   ENABLED: 'enabled',

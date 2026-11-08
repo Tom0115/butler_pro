@@ -35,6 +35,10 @@ export const ERR = {
     // 单列一个码而不是复用 DATA_CONFLICT，是因为前端把 DATA_CONFLICT 当「幂等/版本冲突」渲染（弹窗、提示换键），
     // 而这里的正确动作只有一个：稍等几秒重试
     UNAVAILABLE: 'SYSTEM_UNAVAILABLE',
+    // 轻量幂等（2026-11-08）：同一幂等键对应不同请求内容（hash 不符），或并发兜底回读未命中
+    IDEMPOTENCY_KEY_REUSED: 'SYSTEM_IDEMPOTENCY_KEY_REUSED',
+    // 缺少幂等键（契约层已拦，这里兜非标入口）
+    MISSING_IDEMPOTENCY_KEY: 'SYSTEM_MISSING_IDEMPOTENCY_KEY',
   },
   VALIDATION: {
     FAILED: 'VALIDATION_FAILED',

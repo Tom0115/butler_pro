@@ -137,6 +137,8 @@ export const SaleReturnItemInputSchema = z.object({
 export type SaleReturnItemInput = z.infer<typeof SaleReturnItemInputSchema>;
 
 export const SaleReturnCreateSchema = z.object({
+  /** 幂等键（客户端每次“提交意图”一个 UUID，重试复用、成功后换新；轻量幂等去重） */
+  idempotencyKey: z.string().uuid('缺少幂等键'),
   salesOrderId: nullableIdField().default(null), // 可空 = 无关联退货（与关联退货同一形态，原单仅是带数快捷方式）
   customerId: nullableIdField().default(null), // 散客退货可为空
   /** 退货日期（业务日期，可补录昨天退的单；开单页默认今天） */

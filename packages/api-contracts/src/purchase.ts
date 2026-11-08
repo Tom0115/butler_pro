@@ -88,6 +88,8 @@ export const PurchaseItemInputSchema = z.object({
 export type PurchaseItemInput = z.infer<typeof PurchaseItemInputSchema>;
 
 export const PurchaseCreateSchema = z.object({
+  /** 幂等键（客户端每次“提交意图”一个 UUID，重试复用、成功后换新；轻量幂等去重） */
+  idempotencyKey: z.string().uuid('缺少幂等键'),
   supplierName: nullableTextField('供应商名', 100).default(null),
   purchaseDate: dateString,
   remark: nullableTextField('备注', 500).default(null),
