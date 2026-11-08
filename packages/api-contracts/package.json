@@ -23,7 +23,7 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@butler/money-core": "workspace:*",
+    "decimal.js": "^10.6.0",
     "zod": "^4.5.4"
   },
   "devDependencies": {

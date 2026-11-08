@@ -1,4 +1,4 @@
-import { MoneyDecimal } from '@butler/money-core';
+import { MoneyDecimal } from '@butler/api-contracts';
 import type { Decimal } from 'decimal.js';
 
 // ---------------------------------------------------------------------------
@@ -7,7 +7,7 @@ import type { Decimal } from 'decimal.js';
 // MoneyInput 表单格与 EntryTable decimal 列共用同一套净化与归一。
 // - 输入净化：把任意输入（粘贴 / IME 提交）收敛为可停留的打字中间态
 // - 失焦归一：half-up 舍入 → min/max 钳制 → 固定位数文本，解析不了归空串、绝不抛异常
-// 口径唯一来源 = @butler/money-core（共享 Decimal 实例，half-up + precision 50）。
+// 口径唯一来源 = @butler/api-contracts（共享 Decimal 实例，half-up + precision 50）。
 // 验证走 GUI 回归（净化/吞键/归一链路，/dev/pro-table 与表单页走查）。
 // ---------------------------------------------------------------------------
 

@@ -129,7 +129,7 @@ export function useActiveCell<Row extends ProRow>(options: {
   // 落值 = 列声明的 emptyDefault（数量 1/单价 0/折扣率 100——各字段的业务基线）。值有变化才
   // 写回并触发一次 onChange（消费方行联动按归一值重算）；搜索入口格不归一（restoreValue
   // 快照回填优先，它的输入本来就不落行）。规则与 MoneyInput 同源（utils/money-input.ts →
-  // @butler/money-core）；后端 zod/服务端重算三道墙保持不变
+  // @butler/api-contracts）；后端 zod/服务端重算三道墙保持不变
   function commitActive(a: ActiveCell<Row>) {
     if (a.restoreValue != null) return;
     const col = options.columns().find((c) => c.key === a.key);

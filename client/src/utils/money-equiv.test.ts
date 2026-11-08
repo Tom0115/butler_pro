@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MoneyDecimal } from '@butler/money-core';
+import { MoneyDecimal } from '@butler/api-contracts';
 import {
   cmpMoney,
   discountPriceText,
@@ -19,7 +19,7 @@ import {
  *
  * ## 为什么需要这个文件
  * `client/src/utils/money.ts` 是**手抄的第二份公式**：lineAmountText / taxText /
- * discountPriceText / sumText 逐条镜像 `@butler/money-core` 的规则，而不是复用内核函数
+ * discountPriceText / sumText 逐条镜像 `@butler/api-contracts` 的规则，而不是复用内核函数
  * （客户端需要"宽容入参"语义：非法/空输入归 0 而非 fail-fast，所以不能直接调内核）。
  *
  * 抄的时候是对的，问题在**以后**：内核改了舍入/口径，客户端这份不会知道，
@@ -52,7 +52,7 @@ function randQty(rand: () => number): string {
 }
 
 /** 与内核同口径的参考实现（直接调内核，作为唯一真值） */
-import { lineAmount, round2, taxOf } from '@butler/money-core';
+import { lineAmount, round2, taxOf } from '@butler/api-contracts';
 describe('客户端 money.ts ≡ 内核（合法输入逐分一致）', () => {
   it('行金额：lineAmountText ≡ kernel.lineAmount（500 组含小数数量）', () => {
     const rand = makeRand(20261022);

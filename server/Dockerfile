@@ -14,14 +14,12 @@ WORKDIR /app
 FROM base AS deps
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/api-contracts/package.json packages/api-contracts/
-COPY packages/money-core/package.json packages/money-core/
 COPY server/package.json server/
 RUN pnpm install --frozen-lockfile
 
 # ---- 构建：契约包/金额内核 dist + server dist ----
 FROM deps AS build
 COPY packages/api-contracts packages/api-contracts/
-COPY packages/money-core packages/money-core/
 COPY server server/
 # 2026-10-22 审计（P0）：**必须先 prisma generate**。`server/src/generated/prisma-client`
 # 是生成物、不入库，而 server 的源码 import 它（过滤器/守卫/服务全线引用）。原 Dockerfile
@@ -33,7 +31,6 @@ COPY server server/
 # 故给一个**仅构建期使用的占位 URL**——它不会被写进产物，运行时由容器环境变量覆盖。
 RUN DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public" \
       pnpm --filter @butler/server exec prisma generate \
-  && pnpm --filter @butler/money-core build \
   && pnpm --filter @butler/api-contracts build \
   && pnpm --filter @butler/server build
 
@@ -42,10 +39,8 @@ FROM base AS runtime
 ENV NODE_ENV=production
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY packages/api-contracts/package.json packages/api-contracts/
-COPY packages/money-core/package.json packages/money-core/
 COPY server/package.json server/
 RUN pnpm install --frozen-lockfile
-COPY --from=build /app/packages/money-core/dist packages/money-core/dist
 COPY --from=build /app/packages/api-contracts/dist packages/api-contracts/dist
 COPY --from=build /app/server/dist server/dist
 # 2026-10-22 审计（P0）：seed.ts 通过相对路径 import `../src/generated/prisma-client`，

@@ -18,6 +18,8 @@ export * from './core/validation.js';
 export * from './core/password-policy.js';
 export * from './core/constants.js';
 export * from './core/money.js';
+// 金额引擎（常量 / 形态校验 / Decimal 运算 / 业务公式）：原 @butler/money-core 已并入，经此统一出口对外
+export * from './core/money-core/index.js';
 export * from './core/text-field.js';
 
 // —— 业务域契约 ——

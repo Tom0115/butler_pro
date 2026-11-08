@@ -1,16 +1,10 @@
 import { z } from 'zod';
-import {
-  isCanonicalMoneyText,
-  isMoneyTextInRange,
-  isMoneyTextShape,
-  MAX_DISCOUNT_RATE,
-  MIN_DISCOUNT_RATE,
-  type MoneyScale,
-} from '@butler/money-core';
+import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, type MoneyScale } from './money-core/constants.js';
+import { isCanonicalMoneyText, isMoneyTextInRange, isMoneyTextShape } from './money-core/shape.js';
 
-// 金额契约层（唯一事实源）：常量与形态谓词的真源在 @butler/money-core（此处再导出以保持契约面稳定）；输入必须是字符串文本（1~2 位小数，number 一律拒绝），输出严格 canonical（如 "12.00"），服务端计算用 Decimal，本模块只做纯字符串校验（零浮点）。
+// 金额契约层（唯一 wire 事实源）：常量与形态谓词的真源在本目录 core/money-core（随 api-contracts 一同发布）；输入必须是字符串文本（1~2 位小数，number 一律拒绝），输出严格 canonical（如 "12.00"），服务端计算用 Decimal，本模块只做纯字符串校验（零浮点）。
 
-// 金额常量与形态谓词：契约面出口（server/client 均可直接从 money-core 导入）
+// 金额常量与形态谓词：契约面出口（包内其它契约文件从 './money.js' 复用；server/client 从包根 @butler/api-contracts 导入）
 export {
   MAX_MONEY_2,
   MAX_MONEY_4,
@@ -18,11 +12,9 @@ export {
   MAX_DISCOUNT_RATE,
   TAX_RATE_OPTIONS,
   DEFAULT_TAX_RATE,
-  isMoneyTextInRange,
-  isMoneyTextShape,
-  isCanonicalMoneyText,
-} from '@butler/money-core';
-export type { MoneyScale, TaxRate } from '@butler/money-core';
+} from './money-core/constants.js';
+export type { MoneyScale, TaxRate } from './money-core/constants.js';
+export { isMoneyTextInRange, isMoneyTextShape, isCanonicalMoneyText } from './money-core/shape.js';
 
 // 非负金额（元，decimal(12,2)）：价格、金额、运费、收付金额等
 export const moneySchema = (msg = '金额必须是最多两位小数的数字文本（不能为负）') =>

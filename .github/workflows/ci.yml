@@ -45,7 +45,7 @@ jobs:
 
       - name: 构建契约/金额包 + prisma generate
         run: |
-          pnpm --filter @butler/api-contracts --filter @butler/money-core build
+          pnpm --filter @butler/api-contracts build
           pnpm --filter @butler/server exec prisma generate
 
       - run: pnpm lint

@@ -1,12 +1,12 @@
 import Decimal from 'decimal.js';
-import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/money-core';
+import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/api-contracts';
 
 // ---------------------------------------------------------------------------
 // 前端金额展示适配层（宽容入参）：预览合计/行金额/折扣价必须与服务端
 // half-up 规则完全一致，保证"预览 = 落库"。一切金额算术经本模块，
 // 页面禁止散写 Math.round(v * 100) / 100。
 //
-// 计算内核唯一来源 = @butler/money-core（2026-09-20 下沉）：MoneyDecimal 共享
+// 计算内核唯一来源 = @butler/api-contracts（2026-09-20 下沉）：MoneyDecimal 共享
 // 隔离实例（precision 50 + half-up）锁定舍入口径，折扣率范围常量同源消费——
 // 与服务端算术的差异只剩"入参宽容度"这一层有意设计（本层面向展示，
 // 非法/空输入归 0 而非 fail-fast），公式逐条镜像内核规则。
@@ -20,11 +20,11 @@ import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/mone
 // ---------------------------------------------------------------------------
 
 // 开票参考公式：页面经本层消费，禁止直引内核（structure.md 60）；契约包未再导出此公式
-export { invoiceReference } from '@butler/money-core';
+export { invoiceReference } from '@butler/api-contracts';
 
 // 共享 Decimal 实例（precision 50 + half-up）：页面需要显式舍入时复用，
 // 禁止自行 Decimal.clone（口径会漂移）。经本层再导出，页面不必直引内核。
-export { MoneyDecimal } from '@butler/money-core';
+export { MoneyDecimal } from '@butler/api-contracts';
 
 export type MoneyInput = Decimal | number | string | null | undefined;
 

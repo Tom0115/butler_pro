@@ -27,16 +27,13 @@ WORKDIR /app
 # 漏拷会让 tsup 的 dts 构建报 TS5083 直接失败（实测）。
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/api-contracts/package.json packages/api-contracts/
-COPY packages/money-core/package.json packages/money-core/
 COPY client/package.json client/
 RUN pnpm install --frozen-lockfile
 
 # 源码与构建（client build = vue-tsc --noEmit && vite build，类型检查随构建执行）
 COPY packages/api-contracts packages/api-contracts/
-COPY packages/money-core packages/money-core/
 COPY client client/
-RUN pnpm --filter @butler/money-core build \
-  && pnpm --filter @butler/api-contracts build \
+RUN pnpm --filter @butler/api-contracts build \
   && pnpm --filter @butler/client build
 
 # ---- 运行阶段：nginx-unprivileged（非 root，监听 8080）----

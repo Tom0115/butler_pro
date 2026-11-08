@@ -45,7 +45,6 @@ if (!existsSync(ignorePath)) {
   // 这些路径是构建/运行必需的，被排除即构建失败或产物缺失
   const required = [
     ['server/src/generated', 'server 源码全线 import（prisma generate 产物）'],
-    ['packages/money-core/src', '内核源码'],
     ['packages/api-contracts/src', '契约源码'],
     ['pnpm-lock.yaml', 'frozen install 依赖它'],
     ['tsconfig.base.json', '各包 tsconfig 都 extends 它'],

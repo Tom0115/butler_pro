@@ -33,9 +33,9 @@ export default defineConfig({
   },
   // workspace 契约包的 dist 重建频繁，排除出预构建缓存——
   // 否则 deps 缓存陈旧会导致新端点 undefined（见 docs/archive/pitfalls.md ⑦）；
-  // money-core 同理（契约包依赖它，前端展示适配层也直接消费）
+  // 金额内核已并入 api-contracts，无需再单列
   optimizeDeps: {
-    exclude: ['@butler/api-contracts', '@butler/money-core'],
+    exclude: ['@butler/api-contracts'],
   },
   server: {
     // dev 固定 5700（自 5600 迁移）：5600/5620 曾落入 Hyper-V 动态保留段 5533-5632，启动即
