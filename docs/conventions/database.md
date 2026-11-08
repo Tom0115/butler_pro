@@ -41,7 +41,7 @@ pnpm exec prisma migrate dev --create-only --name add_xxx_field
 mv prisma/migrations/20261027141252_add_xxx_field \
    prisma/migrations/20261028000012_add_xxx_field
 
-# 3) ★ 人工审查 SQL，删掉恒有的 3 条 trgm DROP INDEX（坑 61）
+# 3) ★ 人工审查 SQL，删掉恒有的 5 条 trgm DROP INDEX（坑 61）
 
 # 4) 应用
 pnpm exec prisma migrate deploy
@@ -49,14 +49,14 @@ pnpm exec prisma migrate deploy
 # 5) 三条验收（第五节）
 ```
 
-**生成物里恒有的噪音**：每次 `--create-only` 的前三条都是这 3 个 `DROP INDEX`——
+**生成物里恒有的噪音**：每次 `--create-only` 的头部都是这 5 条 `DROP INDEX`——
 
 ```
-products_search_text_trgm_idx / sale_return_items_search_text_trgm_idx / sales_order_items_search_text_trgm_idx
+brands_name_trgm_idx / brands_search_token_trgm_idx / products_search_text_trgm_idx / sale_return_items_search_text_trgm_idx / sales_order_items_search_text_trgm_idx
 ```
 
 它们是 schema 外手工建的 trgm GIN 索引，Prisma 当漂移处理。**必须删**，删了才算审查过。
-若无真实 schema 变更，生成物**只有这 3 条**（191 字节）→ 说明这次不需要迁移，删掉整个目录，不要留空迁移。
+若无真实 schema 变更，生成物**只有这 5 条** → 说明这次不需要迁移，删掉整个目录，不要留空迁移。
 
 ### 三、新对象用哪个身份建（决定应用能不能读到）
 
@@ -138,7 +138,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
 ```
 
 漂移检查 `pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema --script`
-**只剩 3 条 trgm `DROP INDEX` 是正常的**（坑 61 已知误报）；多出任何 DDL 都说明 schema 与库不一致。
+**只剩 5 条 trgm `DROP INDEX` 是正常的**（坑 61 已知误报）；多出任何 DDL 都说明 schema 与库不一致。
 
 ### 六、红线（做了就错）
 
@@ -166,7 +166,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
   按迁移分节、带行号锚点，可直接查看；那份清单是唯一真源，别处不再复制数字。
 - **新迁移** → 使用 `migrate dev --create-only` 生成后，对 schema 表达不了的语句在上方加一行
   `-- [#手写 <kind>] <一句话理由>`（kind 见登记册），并在同一次改动里往登记册补一行；
-  纯生成语句不加标记（且人工审查时删掉 3 条 trgm 误报 `DROP INDEX`，见第二节）。
+  纯生成语句不加标记（且人工审查时删掉 5 条 trgm 误报 `DROP INDEX`，见第二节）。
 - **校验**：`pnpm gate:full` 里的 `probe:schema`（`server/scripts/schema-drift-probe.ts`）直查 `pg_catalog` 真库，
   断言库中所有表达式 / 部分 / trgm 索引 + CHECK + 扩展与登记册「机器可读清单」**双向相等**，并校验
   ACL / 只增表不变量，防止登记册本身漂掉。`#手写` 行内标记只作人工审查锚点、不进自动对账
@@ -208,7 +208,7 @@ cd server
 pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema --script
 ```
 
-预期只剩 3 条 trgm `DROP INDEX`（坑 61 已知误报）。外加三类**根本不在 diff 里**的对象要人工补：
+预期只剩 5 条 trgm `DROP INDEX`（坑 61 已知误报）。外加三类**根本不在 diff 里**的对象要人工补：
 `pg_trgm` 扩展、双角色 + ACL、数据回填 DML。
 
 `<kind>` 取值：`extension` / `role` / `expr-index` / `partial-index` / `trgm` / `check` / `acl` / `backfill`。
@@ -345,7 +345,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 - 所有枚举 `CREATE TYPE`（枚举在 schema 里，属生成；只是集中建在 000002 以保排序）
 - 普通 btree 索引与普通唯一索引：`brands_name_key`（`@unique` 生成，即上一轮说的冗余索引）、`products_code_key`、`roles_name_key`、`users_username_key`、各 `*_id_idx` 等
 - 全部外键 `ADD CONSTRAINT ... FOREIGN KEY`
-- `error_aggregates` 表（虽起源于手写，但 `system.prisma:131` 已有 `model ErrorAggregate`，按生成处理）
+- `error_aggregates` 表已删除（`20261108000033_drop_error_aggregates`，随可观测性下线清理；schema 已无对应 model，无需登记）
 
 ---
 
@@ -396,7 +396,7 @@ handwritten-manifest:end -->
 
 ### 阶段二（已实现）：`pnpm probe:schema`
 
-为什么**不**用 `prisma migrate diff` 当判据：实测它只报 3 条 trgm `DROP INDEX`，对
+为什么**不**用 `prisma migrate diff` 当判据：实测它只报 5 条 trgm `DROP INDEX`，对
 `lower()` / 部分唯一、14 条 CHECK、双角色 ACL **完全看不见**（它们不在 schema 建模范围内，diff 直接忽略），
 靠 diff 只能覆盖 3/24 → 假绿。所以探针改为**直查 `pg_catalog` 真库**，并挂进 `pnpm gate:full`：
 

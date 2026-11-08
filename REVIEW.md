@@ -70,7 +70,7 @@
 | **High** | `packages/money-core/**`（金额）、库存/流水、幂等拦截、`auth`、`prisma/migrations/**`、CI/发布/安装脚本 | Deep：`pnpm gate:full`（需 dev PG）+ 迁移红线 + 人工复核验证凭据 |
 
 - 风险由**改动内容**决定，不由提交人决定。High 路径永远要人工批准，AI 结论不能顶人工名额。
-- **改表/迁移**：先读 `docs/conventions/database.md`，守六条红线 + 3 条 trgm `DROP INDEX` 误报（坑 61/61b/61c/61d）；验收 = 对象快照 diff 为空。
+- **改表/迁移**：先读 `docs/conventions/database.md`，守六条红线 + 5 条 trgm `DROP INDEX` 误报（坑 61/61b/61c/61d）；验收 = 对象快照 diff 为空。
 
 ## 3. 一条审查意见的格式（可定位、可回应、分级）
 
@@ -83,7 +83,7 @@
 
 - 纯格式、纯风格、命名口味（prettier/ESLint 已覆盖）。
 - 生成物：`dist/**`、`**/generated/**`、`pnpm-lock.yaml`（除非确有其事的影响）。
-- 已知误报：`prisma migrate diff` 生成物头部的 3 条 trgm `DROP INDEX`（坑 61）。
+- 已知误报：`prisma migrate diff` 生成物头部的 5 条 trgm `DROP INDEX`（坑 61）。
 - 与本次 diff 无关的既有历史问题——记为 `既有遗留`，不阻断合并。
 
 ## 5. 收敛规则（防止 Agent 之间无限拉扯）

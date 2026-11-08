@@ -103,7 +103,7 @@ cd server && pnpm exec prisma db seed                  # 系统初始化数据�
 **改表一律先读 `docs/conventions/database.md`（canonical）**——执行序、身份选择、
 验收三条、六条红线都在那里。三条不可忘的浓缩：
 
-- **坑 61**：`--create-only` 后必须人工审查 SQL，生成物头部恒有 3 条 trgm `DROP INDEX` 误报，直接 deploy 即废全文检索。
+- **坑 61**：`--create-only` 后必须人工审查 SQL，生成物头部恒有 5 条 trgm `DROP INDEX` 误报，直接 deploy 即废全文检索。
 - **坑 61b**：squash 历史迁移时 baseline 只能用 `pg_dump --schema-only`（对完整重放库导出）——`prisma migrate diff` 静默丢掉 14 个 CHECK / 10 个手写索引 / pg_trgm 扩展，且丢了照样 deploy 成功。旧迁移在 git 历史里可 `git show` 取回。
 - **坑 61c**：迁移目录不能嵌套、单个迁移只执行 `migration.sql`，所以"按域分类"只能平铺 + `<日期><6位序号>_<域名>` 命名；迁移不包事务，半途失败留半成品库。
 
