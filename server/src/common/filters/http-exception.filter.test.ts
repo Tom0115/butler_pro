@@ -5,20 +5,8 @@ import { ForbiddenException, NotFoundException, UnauthorizedException } from '@n
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { GlobalExceptionFilter } from './http-exception.filter.js';
-import { ErrorAggregator, type CapturedError } from '../metrics/error-aggregator.js';
 import { BizException } from '../exceptions/biz.exception.js';
 import { MoneyError } from '../utils/money.js';
-
-function fakeAggregator() {
-  const captured: CapturedError[] = [];
-  const agg = {
-    captured,
-    capture: async (e: CapturedError) => {
-      captured.push(e);
-    },
-  } as unknown as ErrorAggregator & { captured: CapturedError[] };
-  return agg;
-}
 
 function createHost() {
   const captured: { status?: number; body?: Record<string, unknown> } = {};
@@ -43,86 +31,9 @@ function createHost() {
   return { host, captured };
 }
 
-describe('GlobalExceptionFilter → 错误聚合接线（2026-10-22）', () => {
-
-  it('未知异常触发 capture，携带 name/message/route/status', async () => {
-    const agg = fakeAggregator();
-    const filter = new GlobalExceptionFilter(agg);
-    const { host } = createHost();
-    filter.catch(new TypeError('boom'), host);
-    await new Promise((r) => setTimeout(r, 0));
-    assert.equal(agg.captured.length, 1);
-    const e = agg.captured[0]!;
-    assert.equal(e.name, 'TypeError');
-    assert.equal(e.message, 'boom');
-    assert.equal(e.status, 500);
-    assert.ok(e.route, 'route 必须非空');
-    assert.ok(e.requestId, 'requestId 必须带上（从响应头取）');
-  });
-
-  it('BizException 不进聚合（业务错误不是服务故障）', async () => {
-    const agg = fakeAggregator();
-    const filter = new GlobalExceptionFilter(agg);
-    const { host } = createHost();
-    filter.catch(new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在'), host);
-    await new Promise((r) => setTimeout(r, 0));
-    assert.equal(agg.captured.length, 0, '业务错误进聚合会把"用户输错"混进"系统坏了"');
-  });
-
-  it('MoneyError 不进聚合（保险丝触发是数据问题，不是未处理异常）', async () => {
-    const agg = fakeAggregator();
-    const filter = new GlobalExceptionFilter(agg);
-    const { host } = createHost();
-    filter.catch(new MoneyError('非法金额: x'), host);
-    await new Promise((r) => setTimeout(r, 0));
-    assert.equal(agg.captured.length, 0);
-  });
-
-  it('401/403 不进聚合（鉴权失败是正常流量）', async () => {
-    const agg = fakeAggregator();
-    const filter = new GlobalExceptionFilter(agg);
-    const { host } = createHost();
-    filter.catch(new UnauthorizedException(), host);
-    filter.catch(new ForbiddenException(), host);
-    await new Promise((r) => setTimeout(r, 0));
-    assert.equal(agg.captured.length, 0);
-  });
-
-  it('聚合器抛错不影响响应（500 处理路径不能再炸一次）', () => {
-    const broken = {
-      capture: async () => {
-        throw new Error('aggregator down');
-      },
-    } as unknown as ErrorAggregator;
-    const filter = new GlobalExceptionFilter(broken);
-    const { host, captured } = createHost();
-    assert.doesNotThrow(() => filter.catch(new Error('boom'), host));
-    assert.equal(captured.status, 500);
-  });
-
-  it('有 route 时指纹用真实路由模板（不是原始 URL）', async () => {
-    const agg = fakeAggregator();
-    const filter = new GlobalExceptionFilter(agg);
-    const res = {
-      status: () => res,
-      json: () => res,
-      getHeader: () => 'rid12345678',
-    };
-    const host = {
-      switchToHttp: () => ({
-        getResponse: () => res,
-        getRequest: () => ({ method: 'POST', baseUrl: '/api', route: { path: '/sale/detail/:id' } }),
-      }),
-    } as unknown as ArgumentsHost;
-    filter.catch(new Error('boom'), host);
-    await new Promise((r) => setTimeout(r, 0));
-    assert.equal(agg.captured[0]!.route, '/api/sale/detail/:id');
-  });
-});
-
 describe('GlobalExceptionFilter', () => {
   it('MoneyError → HTTP 200 + ERR.MONEY 叶子值（协议化业务错误，不落 500）', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(new MoneyError('金额超出允许范围: 99999999999.99', 'MONEY_OUT_OF_RANGE'), host);
     assert.equal(captured.status, 200);
@@ -134,7 +45,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('MoneyError 默认码 MONEY_INVALID 同样承接', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(new MoneyError('非法金额: 1e3'), host);
     assert.equal(captured.status, 200);
@@ -142,7 +53,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('BizException → HTTP 200 + 业务错误码（带 details）', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(new BizException('PRODUCT_IN_USE', '商品已被使用', [{ field: 'id', message: '被引用' }]), host);
     assert.equal(captured.status, 200);
@@ -155,7 +66,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('401 保留真实状态码并清引导重新登录', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(new UnauthorizedException(), host);
     assert.equal(captured.status, 401);
@@ -163,7 +74,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('403 保留真实状态码 + 无权限文案', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(new ForbiddenException(), host);
     assert.equal(captured.status, 403);
@@ -171,7 +82,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('404 → ROUTE_NOT_FOUND 契约叶子值（非散写字面量）', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(new NotFoundException(), host);
     assert.equal(captured.status, 404);
@@ -179,7 +90,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('Prisma P2002 兜底 → 200 + DATA_CONFLICT（guardDb 漏接的最后防线）', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(
       new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
@@ -193,7 +104,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('Prisma P2025 兜底 → 200 + DATA_NOT_FOUND', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(
       new Prisma.PrismaClientKnownRequestError('Record not found', {
@@ -207,7 +118,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('Prisma P2003 兜底 → 200 + DATA_CONFLICT（FK 竞态不落 500）', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(
       new Prisma.PrismaClientKnownRequestError('Foreign key constraint failed', {
@@ -222,7 +133,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('Prisma P2028 兜底 → 200 + DATA_CONFLICT「操作繁忙」', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(
       new Prisma.PrismaClientKnownRequestError('Transaction already closed', {
@@ -237,7 +148,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('Prisma P2024 兜底 → 200 + SYSTEM_UNAVAILABLE（取不到连接不是"系统故障"、也不是版本冲突）', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(
       new Prisma.PrismaClientKnownRequestError('Timed out fetching a new connection', {
@@ -251,7 +162,7 @@ describe('GlobalExceptionFilter', () => {
   });
 
   it('未知异常 → HTTP 500 + SYSTEM_ERROR，message 附 requestId 末 8 位', () => {
-    const filter = new GlobalExceptionFilter(new ErrorAggregator(null));
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     filter.catch(new Error('boom'), host);
     assert.equal(captured.status, 500);
@@ -262,9 +173,8 @@ describe('GlobalExceptionFilter', () => {
 
 describe('GlobalExceptionFilter → 响应已写出（超时/断开后的迟到异常）', () => {
 
-  it('headersSent 时直接忽略：不写状态码/响应体，也不进错误聚合', () => {
-    const agg = fakeAggregator();
-    const filter = new GlobalExceptionFilter(agg);
+  it('headersSent 时直接忽略：不写状态码/响应体', () => {
+    const filter = new GlobalExceptionFilter();
     const res = {
       headersSent: true,
       writableEnded: false,
@@ -289,14 +199,13 @@ describe('GlobalExceptionFilter → 响应已写出（超时/断开后的迟到�
     } as unknown as ArgumentsHost;
 
     assert.doesNotThrow(() => filter.catch(new Error('late boom'), host));
-    assert.equal(agg.captured.length, 0);
   });
 });
 
 describe('预算下推带来的两个新出口（2026-11-03）', () => {
 
   it('取连接排队超时 → 200 + SYSTEM_UNAVAILABLE + retryAfterMs，不落 500', async () => {
-    const filter = new GlobalExceptionFilter(fakeAggregator());
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
 
     filter.catch(new Error('timeout exceeded when trying to connect'), host);
@@ -309,7 +218,7 @@ describe('预算下推带来的两个新出口（2026-11-03）', () => {
   });
 
   it('语句被 PG 取消（57014）→ 200 + SYSTEM_REQUEST_TIMEOUT + details.stage', async () => {
-    const filter = new GlobalExceptionFilter(fakeAggregator());
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     const e = new Prisma.PrismaClientKnownRequestError('canceling statement due to statement timeout', {
       code: 'P2010',
@@ -327,7 +236,7 @@ describe('预算下推带来的两个新出口（2026-11-03）', () => {
   });
 
   it('普通 P2010（原始码不是 57014）仍不误判成超时', async () => {
-    const filter = new GlobalExceptionFilter(fakeAggregator());
+    const filter = new GlobalExceptionFilter();
     const { host, captured } = createHost();
     const e = new Prisma.PrismaClientKnownRequestError('syntax error at or near "SELEC"', {
       code: 'P2010',

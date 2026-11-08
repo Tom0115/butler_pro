@@ -20,12 +20,8 @@ import {
 import { metrics } from '../metrics/metrics.js';
 import { Prisma } from '../../generated/prisma-client/client.js';
 
-import { ErrorAggregator } from '../metrics/error-aggregator.js';
-
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
-  constructor(private readonly errorAggregator: ErrorAggregator) {}
-
   catch(exception: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
     const requestId =
@@ -194,27 +190,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     logger.error(
       `Unhandled exception: ${exception instanceof Error ? exception.stack : String(exception)}`,
     );
-
-    const req = host.switchToHttp().getRequest<{
-      method?: string;
-      route?: { path?: string };
-      baseUrl?: string;
-      originalUrl?: string;
-    }>();
-    const routePath = req.route?.path
-      ? `${(req.baseUrl ?? '').replace(/\/$/, '')}${req.route.path}`
-      : 'unknown';
-    void this.errorAggregator
-      .capture({
-        name: exception instanceof Error ? exception.name : 'NonError',
-        message: exception instanceof Error ? exception.message : String(exception),
-        stack: exception instanceof Error ? exception.stack : undefined,
-        route: routePath,
-        method: req.method,
-        status: HttpStatus.INTERNAL_SERVER_ERROR,
-        requestId,
-      })
-      .catch(() => undefined);
 
     const shortId = requestId.slice(-8);
     res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({

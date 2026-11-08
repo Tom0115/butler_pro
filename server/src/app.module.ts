@@ -17,9 +17,6 @@ import { ReportModule } from './modules/report/report.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { IdempotencyGuard } from './common/idempotency/idempotency.guard.js';
 import { HealthController } from './modules/health/health.controller.js';
-import { MetricsController } from './modules/metrics/metrics.controller.js';
-import { PrismaService } from './modules/prisma/prisma.service.js';
-import { ErrorAggregator } from './common/metrics/error-aggregator.js';
 
 @Module({
   imports: [
@@ -34,15 +31,8 @@ import { ErrorAggregator } from './common/metrics/error-aggregator.js';
     FundModule,
     ReportModule,
   ],
-  controllers: [HealthController, MetricsController],
+  controllers: [HealthController],
   providers: [
-
-    {
-      provide: ErrorAggregator,
-      useFactory: (prisma: PrismaService) => new ErrorAggregator(prisma),
-      inject: [PrismaService],
-    },
-
     {
       provide: REQUEST_TIMEOUT_TOKEN,
       useFactory: (config: ConfigService) =>

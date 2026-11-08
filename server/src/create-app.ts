@@ -6,7 +6,6 @@ import { AppModule } from './app.module.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
 import { requestDeadlineMiddleware } from './common/middleware/request-deadline.js';
 import { REQUEST_TIMEOUT_MS } from './common/interceptors/timeout.interceptor.js';
-import { httpMetricsMiddleware } from './common/metrics/http-metrics.middleware.js';
 import { PrismaService } from './modules/prisma/prisma.service.js';
 
 const BODY_LIMIT = '2mb';
@@ -56,8 +55,6 @@ export async function createApp(): Promise<NestExpressApplication> {
   httpAdapter.use(
     requestDeadlineMiddleware(config.get<number>('requestTimeoutMs') ?? REQUEST_TIMEOUT_MS),
   );
-
-  httpAdapter.use(httpMetricsMiddleware);
 
   app.useBodyParser('json', { limit: BODY_LIMIT });
   app.useBodyParser('urlencoded', { limit: BODY_LIMIT, extended: true });
