@@ -97,19 +97,3 @@ model LoginAttempt {
   @@index([updatedAt])
   @@map("login_attempts")
 }
-
-model ErrorAggregate {
-  fingerprint String   @id @db.VarChar(32)
-  name        String   @db.VarChar(120)
-  message     String   @db.VarChar(500)
-  route       String   @db.VarChar(120)
-  count       BigInt   @default(1)
-  firstSeenAt DateTime @map("first_seen_at") @db.Timestamptz(3)
-  lastSeenAt  DateTime @map("last_seen_at") @db.Timestamptz(3)
-
-  lastSample  Json     @map("last_sample")
-
-  @@index([lastSeenAt(sort: Desc)])
-  @@index([count(sort: Desc)])
-  @@map("error_aggregates")
-}
