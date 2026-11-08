@@ -48,12 +48,9 @@ pnpm probe:category-lock # 真库等锁上限：占锁 12s 时 5s 让路 + 55P03
 pnpm probe:time         # 真库时刻列语义：completed_at ≡ created_at、schema 默认值在位（坑 76）
 pnpm probe:orderno      # 真库单号并发：50 并发全成功 + 号不重复 + 允许跳号（坑 83）
 pnpm probe:ratelimit    # 真库登录限流：跨连接共享 + 并发不丢计数 + 窗口重置（坑 81）
-pnpm probe:idempotency  # 真库幂等键：并发原子占位 + 响应回放 + scope 隔离 + 租约回收（坑 82 / 155）
-pnpm probe:idempotency-timeout # 真 HTTP 整链：45s 超时留 pending → 租约内挡重复 → 180s 后改内容被拒 / 原内容回收撞 dup_key 不建第二条（约 4 分钟，坑 156）
 pnpm probe:inventory    # 真库库存并发：首插不撞唯一键 + 单 draft 由 DB 互斥 + A1 恒等（坑 91）
 pnpm probe:stocktake    # 真库盘点批量：400 行一次提交 < 1500ms + A1 恒等 + 流水链无尾差 + 边际成本 ≤2ms/行（坑 125）
 pnpm probe:validation   # 契约接线：逐端点投毒，断言 200 + VALIDATION_FAILED + 中文文案 + details 定位（坑 117）
-pnpm probe:metrics      # 告警接线：应用内造 500/401/404/413/400，断言 5xx/池指标真会动、413/400 带 rid（坑 118/122）
 pnpm probe:schema       # 直查真库：手写对象（表达式/部分/trgm 索引 + CHECK + 扩展）与登记册双向相等 + ACL/只增表不变量 + 根级分类同名唯一的行为断言（BEGIN…ROLLBACK）
 pnpm probe:search       # 商品搜索两阶段：精确阶段不退化成分词 + 编码档位排序（口径见 backend.md）
 pnpm probe:import       # 商品导入行级失败：N 行必回 N 条结果、一行坏只坏一行（坑 146）

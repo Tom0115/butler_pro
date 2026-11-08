@@ -41,9 +41,9 @@
 - 信号：页面浮点算术 `toFixed`/`Math.round`（坑 95）；`dec()` 放行外部 Decimal 继承 precision、用 `instanceof` 判 clone（恒真，坑 84/85）；聚合把折前税与折后净额混基（坑 88）。
 - 查：金额是否全走 `@butler/money-core` / `utils/money`？比较是否数值比较？
 
-### G. 幂等 / 重复提交 / 限流
-- 信号：前端置灰当防重保证（坑 82）；限流/计数放内存（多实例各算各的）；幂等 pending 是"墓碑"不是"租约"（坑 155/86）；scope 漏 userId（坑 86）；同键改内容被静默回放旧响应（缺 `request_hash`，坑 156）。
-- 查：幂等键 scope 含 userId 吗？租约 > 请求+事务上界吗？回填在业务事务内吗（坑 174）？
+### G. 重复提交 / 限流
+- 信号：前端置灰当防重唯一保证（坑 82）——重提交防线必须落在 DB 唯一索引与 `version` CAS 上，不能靠前端；限流/计数放内存（多实例各算各的）。
+- 查：会产生库存流水/金额的写端点，防双写是否靠 DB 唯一索引 + CAS（不是先查后插）？限流存储是否落库（`login_attempts`）？
 
 ### H. 契约断层（编译过、单测绿、上线才炸）
 - 信号：`ZodValidationPipe` 被删照样编译过测（需 `probe:validation`，坑 117）；`z.array` 无 `.max()`（坑 116）；refine 里裸抛错把 VALIDATION_FAILED 炸成 500（坑 104/121）；全角字母数字没在 L0 转半角（坑 144）；含 refine 的 object 做 `omit/pick/partial/merge`（坑 ⑧）。
@@ -67,7 +67,7 @@
 | :--- | :--- | :--- |
 | **Low** | `docs/**`、纯文案、注释、README | Quick：只看是否自相矛盾 / 过时引用 |
 | **Medium** | 常规功能、`client/**`、`server` 常规 CRUD、缓存 | Standard：跑对应单测 + 相关探针 |
-| **High** | `packages/money-core/**`（金额）、库存/流水、幂等拦截、`auth`、`prisma/migrations/**`、CI/发布/安装脚本 | Deep：`pnpm gate:full`（需 dev PG）+ 迁移红线 + 人工复核验证凭据 |
+| **High** | `packages/money-core/**`（金额）、库存/流水、`auth`、`prisma/migrations/**`、CI/发布/安装脚本 | Deep：`pnpm gate:full`（需 dev PG）+ 迁移红线 + 人工复核验证凭据 |
 
 - 风险由**改动内容**决定，不由提交人决定。High 路径永远要人工批准，AI 结论不能顶人工名额。
 - **改表/迁移**：先读 `docs/conventions/database.md`，守六条红线 + 5 条 trgm `DROP INDEX` 误报（坑 61/61b/61c/61d）；验收 = 对象快照 diff 为空。
@@ -105,14 +105,13 @@
 | 金额 / 报表 | `pnpm test:packages`、`pnpm reconcile:check`、`pnpm reconcile` ⛁ |
 | 契约 / 端点 / 校验 | `pnpm probe:validation` ⛁、`pnpm typecheck`（含 e2e 漂移段） |
 | 迁移 / 表结构 | `pnpm probe:schema` ⛁、空库 `deploy` 演练、快照 diff 为空 |
-| 幂等 / 超时 / 预算 | `pnpm probe:idempotency` ⛁、`pnpm probe:idempotency-timeout` ⛁、`pnpm probe:request-budget` ⛁ |
 | 前端页面 | 对应 `pnpm e2e:<族>`（复用 dev 环境）、必要时 `pnpm e2e:visual` |
 | 发布前 / High 路径 | `pnpm gate:full` ⛁（build → lint → typecheck → 单测 → 12 探针 → drill:backup → reconcile） |
 
 ## 7. 人类必须亲自看的（AI 只给 Findings，不给 Approvals）
 
 - **该不该做这个需求**：方向、范围、产品品味。
-- **高风险**：金额内核、库存、幂等、auth、迁移、CI/发布脚本。
+- **高风险**：金额内核、库存、auth、迁移、CI/发布脚本。
 - **架构演进**：会被其他模块效仿的模式。
 - **审阅验证凭据**：命令输出、截图、探针日志、EXPLAIN。**说不出"自动化可能漏什么"时，必须做一次完整人工深审，不许草率批准。**
 - 每个合入变更都要有人类承担全责（You Land It, You Own It）。
