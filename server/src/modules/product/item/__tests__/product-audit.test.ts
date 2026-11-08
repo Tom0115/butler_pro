@@ -7,7 +7,7 @@ import {
   productDeleteSnapshot,
   type ProductAuditRow,
   type ProductDeleteRow,
-} from '../shared/product-audit.js';
+} from '../product-shared.js';
 
 const row = (over: Partial<ProductAuditRow> = {}): ProductAuditRow => ({
   code: 'T1009',

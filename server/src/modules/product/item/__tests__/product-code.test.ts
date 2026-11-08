@@ -6,7 +6,7 @@ import {
   nextAutoCode,
   resyncAutoCodeCounter,
   withProductCode,
-} from '../write/product-code.js';
+} from '../product-shared.js';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 
 type Db = Parameters<typeof nextAutoCode>[0];

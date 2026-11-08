@@ -8,7 +8,7 @@ import {
   lockUnitReference,
   unitRefQuery,
   type UnitLockDb,
-} from './unit-reference.js';
+} from './master-data-shared.js';
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {

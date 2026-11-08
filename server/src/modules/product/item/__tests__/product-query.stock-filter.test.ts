@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ProductQueryService } from '../read/product-query.service.js';
+import { ProductQueryService } from '../product-query.service.js';
 
 interface Captured {
   where?: {

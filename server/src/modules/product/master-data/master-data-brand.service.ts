@@ -29,8 +29,8 @@ import {
   disabledMessage,
   findMasterDataByName,
   refineNameConflict,
-} from './master-data-name.js';
-import type { ArchiveNameConflictDetails } from './master-data-name.js';
+} from './master-data-shared.js';
+import type { ArchiveNameConflictDetails } from './master-data-shared.js';
 
 export function brandKeywordWhere(keyword?: string) {
   const term = keyword?.trim().toLowerCase();

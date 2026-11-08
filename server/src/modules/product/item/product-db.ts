@@ -1,8 +1,36 @@
-import { ERR } from '@butler/api-contracts';
-import { Prisma } from '../../../../generated/prisma-client/client.js';
-import { throwVersionConflict } from '../../../../common/crud/cas.js';
-import type { InventoryService } from '../../../inventory/stock/inventory.service.js';
-import type { ProductDeleteRow } from '../shared/product-audit.js';
+import { ERR, INVENTORY_BIZ_TYPES } from '@butler/api-contracts';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { throwVersionConflict } from '../../../common/crud/cas.js';
+import type { InventoryService } from '../../inventory/stock/inventory.service.js';
+import type { ProductDeleteRow, ProductDetailRow } from './product-shared.js';
+
+export type ProductDetailDb = Pick<Prisma.TransactionClient, 'product'>;
+
+export const PRODUCT_DETAIL_INCLUDE = {
+  category: { select: { name: true } },
+  brand: { select: { name: true } },
+  unit: { select: { name: true } },
+  inventory: { select: { qty: true } },
+
+  inventoryRecords: {
+    where: { bizType: INVENTORY_BIZ_TYPES.INIT },
+    orderBy: { id: 'asc' },
+    take: 1,
+    select: { changeQty: true },
+  },
+} as const satisfies Prisma.ProductInclude;
+
+export async function loadProductDetailRow(
+  db: ProductDetailDb,
+  id: bigint,
+): Promise<ProductDetailRow> {
+  const row = await db.product.findUnique({ where: { id }, include: PRODUCT_DETAIL_INCLUDE });
+  if (!row) {
+    throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
+  }
+  return row;
+}
 
 export type ProductDeleteTx = Prisma.TransactionClient;
 
@@ -117,4 +145,50 @@ function decOf(v: string): Prisma.Decimal {
 
 function decOrNull(v: string | null): Prisma.Decimal | null {
   return v == null ? null : new Prisma.Decimal(v);
+}
+
+export type ProductReferenceDb = Pick<
+  Prisma.TransactionClient,
+  'salesOrderItem' | 'purchaseItem' | 'saleReturnItem' | 'stocktakingItem'
+>;
+
+export type ProductReferenceCounts = Map<bigint, number>;
+
+export async function findReferencedProductIds(
+  db: ProductReferenceDb,
+  ids: readonly bigint[],
+): Promise<ProductReferenceCounts> {
+  const counts: ProductReferenceCounts = new Map();
+  if (ids.length === 0) return counts;
+
+  const where = { productId: { in: [...ids] } };
+
+  const salesRows = await db.salesOrderItem.groupBy({
+    by: ['productId'],
+    where,
+    _count: { _all: true },
+  });
+  const purchaseRows = await db.purchaseItem.groupBy({
+    by: ['productId'],
+    where,
+    _count: { _all: true },
+  });
+  const returnRows = await db.saleReturnItem.groupBy({
+    by: ['productId'],
+    where,
+    _count: { _all: true },
+  });
+  const stocktakeRows = await db.stocktakingItem.groupBy({
+    by: ['productId'],
+    where,
+    _count: { _all: true },
+  });
+
+  for (const rows of [salesRows, purchaseRows, returnRows, stocktakeRows]) {
+    for (const row of rows) {
+      if (row.productId == null) continue;
+      counts.set(row.productId, (counts.get(row.productId) ?? 0) + row._count._all);
+    }
+  }
+  return counts;
 }

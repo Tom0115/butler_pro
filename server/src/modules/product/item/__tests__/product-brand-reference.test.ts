@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Prisma } from '../../../generated/prisma-client/client.js';
-import { brandRefQuery, lockBrandReference, type BrandLockDb } from './brand-reference.js';
+import type { Prisma } from '../../../../generated/prisma-client/client.js';
+import { brandRefQuery, lockBrandReference, type BrandLockDb } from '../product-insert.service.js';
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
   return {

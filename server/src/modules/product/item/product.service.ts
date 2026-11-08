@@ -17,7 +17,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/stock/inventory.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { dec, moneyText, qtyText } from '../../../common/utils/money.js';
-import { toProductData, purchasePriceInput, splitAliasColumn } from './shared/product-data.js';
+import { toProductData, purchasePriceInput, splitAliasColumn } from './product-shared.js';
 import {
   PRODUCT_FK_GUARD,
   ProductInsertService,
@@ -25,15 +25,15 @@ import {
   lockProductBrand,
   lockProductUnit,
   productUniqueGuard,
-} from './write/product-insert.service.js';
-import { assertUnitUsable } from '../master-data/unit-reference.js';
-import { productAuditSnapshot, productDeleteSnapshot } from './shared/product-audit.js';
-import { deleteProductsCore } from './lifecycle/product-delete-core.js';
-import { recordPriceHistory, type PriceChange } from './write/product-price-history.js';
-import { withProductCode } from './write/product-code.js';
-import { toProductDto } from './shared/product-dto.js';
-import { loadProductDetailRow } from './read/product-detail-row.js';
-import { findReferencedProductIds } from './lifecycle/product-reference.js';
+} from './product-insert.service.js';
+import { assertUnitUsable } from '../master-data/master-data-shared.js';
+import { productAuditSnapshot, productDeleteSnapshot } from './product-shared.js';
+import { deleteProductsCore } from './product-db.js';
+import { recordPriceHistory, type PriceChange } from './product-insert.service.js';
+import { withProductCode } from './product-shared.js';
+import { toProductDto } from './product-shared.js';
+import { loadProductDetailRow } from './product-db.js';
+import { findReferencedProductIds } from './product-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';

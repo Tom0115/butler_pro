@@ -4,9 +4,9 @@ import { ERR } from '@butler/api-contracts';
 import { BizException } from '../../../../common/exceptions/biz.exception.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 import type { OperationLogService } from '../../../system/operation-log.service.js';
-import type { ProductInsertService } from '../write/product-insert.service.js';
+import type { ProductInsertService } from '../product-insert.service.js';
 import type { MasterDataBrandService } from '../../master-data/master-data-brand.service.js';
-import { ProductImportService } from '../lifecycle/product-import.service.js';
+import { ProductImportService } from '../product-import.service.js';
 
 interface InsertRecord {
   code: string;

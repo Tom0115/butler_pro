@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ProductQueryService } from '../read/product-query.service.js';
+import { ProductQueryService } from '../product-query.service.js';
 import type { PrismaService } from '../../../prisma/prisma.service.js';
 
 function serviceWith(

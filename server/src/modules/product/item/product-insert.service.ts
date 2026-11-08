@@ -1,20 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { BRAND_STATUS, ERR, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { ProductStatus } from '@butler/api-contracts';
-import type { Prisma } from '../../../../generated/prisma-client/client.js';
-import { BizException } from '../../../../common/exceptions/biz.exception.js';
-import { guardDb, type DbGuardMap } from '../../../../common/prisma/guard-db.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
-import { dec } from '../../../../common/utils/money.js';
-import type { JwtUserPayload } from '../../../auth/auth.decorators.js';
-import { InventoryService } from '../../../inventory/stock/inventory.service.js';
-import { lockBrandReference, type BrandLockDb } from '../../brand/brand-reference.js';
-import { lockUnitReference, assertUnitUsable, type UnitLockDb } from '../../master-data/unit-reference.js';
-import { disabledMessage } from '../../master-data/master-data-name.js';
-import type { ProductAuditRow } from '../shared/product-audit.js';
-import { purchasePriceInput, toProductData } from '../shared/product-data.js';
-import { assertCodeShape } from './product-code.js';
-import { recordPriceHistory } from './product-price-history.js';
+import { Prisma } from '../../../generated/prisma-client/client.js';
+import { BizException } from '../../../common/exceptions/biz.exception.js';
+import { guardDb, type DbGuardMap } from '../../../common/prisma/guard-db.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import { dec, moneyText } from '../../../common/utils/money.js';
+import type { JwtUserPayload } from '../../auth/auth.decorators.js';
+import { InventoryService } from '../../inventory/stock/inventory.service.js';
+import {
+  assertUnitUsable,
+  disabledMessage,
+  lockUnitReference,
+  type UnitLockDb,
+} from '../master-data/master-data-shared.js';
+import { assertCodeShape, purchasePriceInput, toProductData, type ProductAuditRow } from './product-shared.js';
 
 export interface InsertProductInput {
   code: string;
@@ -250,4 +250,53 @@ export class ProductInsertService {
 
     return created;
   }
+}
+
+export type BrandLockDb = { $queryRaw: Prisma.TransactionClient['$queryRaw'] };
+
+export type BrandRefRow = { name: string; status: string };
+
+export function brandRefQuery(brandId: bigint): Prisma.Sql {
+  return Prisma.sql`
+    SELECT name, status::text AS status FROM brands WHERE id = ${brandId} FOR SHARE
+  `;
+}
+
+export async function lockBrandReference(
+  db: BrandLockDb,
+  brandId: bigint,
+): Promise<BrandRefRow | null> {
+  const rows = await db.$queryRaw<BrandRefRow[]>(brandRefQuery(brandId));
+  return rows[0] ?? null;
+}
+
+export interface PriceChange {
+  target: 'sale' | 'purchase';
+  from: string | null;
+  to: string | null;
+}
+
+export async function recordPriceHistory(
+  tx: Prisma.TransactionClient,
+  productId: bigint,
+  username: string | null,
+  changes: PriceChange[],
+): Promise<void> {
+  const rows = changes
+    .map((c) => ({
+      target: c.target,
+      from: c.from != null ? moneyText(c.from) : null,
+      to: c.to != null ? moneyText(c.to) : null,
+    }))
+    .filter((c) => c.from !== c.to);
+  if (!rows.length) return;
+  await tx.productPriceHistory.createMany({
+    data: rows.map((c) => ({
+      productId,
+      target: c.target,
+      fromPrice: c.from,
+      toPrice: c.to,
+      username,
+    })),
+  });
 }

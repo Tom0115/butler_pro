@@ -12,7 +12,7 @@ import {
   type ArchiveNameConflictDetails,
   type MasterDataDb,
   type MasterDataRow,
-} from './master-data-name.js';
+} from './master-data-shared.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 
 function parts(sql: Prisma.Sql): { text: string; values: unknown[] } {
