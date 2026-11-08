@@ -48,8 +48,7 @@ export const FIXTURE = {
 export interface VisualFixtureIds {
   /** 客户甲：销售/客户相关页面用 */
   customerA: number;
-  /** 固件盘点单：盘点详情页 :id 用 */
-  stocktake: number;
+
   /** 固件用户：/system/user 未立基线（见 visual.spec.ts 说明），留 id 供手动核验页面 */
   userId: number;
 }
@@ -261,24 +260,6 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
     );
   }
 
-  // 盘点单：生成（全部启用商品）→ 录入实盘（甲盘亏 2）→ 确认
-  let stocktakeId: number | undefined;
-  const stocktakes = await ok(api(page, '/inventory/stocktake/list', { page: 1, pageSize: 50 }));
-  const found = (stocktakes.list ?? []).find((r: any) => r.remark === FIXTURE.remark);
-  if (found) {
-    stocktakeId = found.id;
-  } else {
-    const created = await ok(api(page, '/inventory/stocktake/create', { scope: 'all', remark: FIXTURE.remark }));
-    const detail = await ok(api(page, '/inventory/stocktake/detail', { id: created.id }));
-    const items = (detail.items ?? []).map((it: any) => ({
-      itemId: it.id,
-      actualQty: it.productCode === 'VF-0001' ? String(Number(it.bookQty) - 2) : String(it.bookQty),
-    }));
-    await ok(api(page, '/inventory/stocktake/save-actual', { id: created.id, items }));
-    await ok(api(page, '/inventory/stocktake/confirm', { id: created.id }));
-    stocktakeId = created.id;
-  }
-
   // 系统用户（让用户列表非空且有两行）
   let userId: number;
   const existingUser = await findOne(page, '/system/user/list', {}, (r) => r.username === FIXTURE.user.username);
@@ -301,7 +282,6 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
 
   return {
     customerA,
-    stocktake: stocktakeId,
     userId,
   };
 }

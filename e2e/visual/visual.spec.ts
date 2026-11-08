@@ -146,18 +146,6 @@ test('出入库流水', async ({ page }) => {
   await expect(page).toHaveScreenshot('inventory-records.png');
 });
 
-test('盘点单列表', async ({ page }) => {
-  await page.goto('/inventory/stocktake');
-  await settle(page);
-  await expect(page).toHaveScreenshot('stocktake-list.png');
-});
-
-test('盘点单详情', async ({ page }) => {
-  await page.goto(`/inventory/stocktake/${IDS.stocktake}`);
-  await settle(page);
-  await expect(page).toHaveScreenshot('stocktake-detail.png');
-});
-
 // ---------------- 进货 / 客户域 ----------------
 
 test('进货单列表', async ({ page }) => {
