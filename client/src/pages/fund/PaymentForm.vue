@@ -12,7 +12,6 @@ import FieldRow from '@/components/ui/field-row/FieldRow.vue';
 import MoneyInput from '@/components/ui/MoneyInput.vue';
 import CustomerSelect from '@/components/domain/CustomerSelect.vue';
 import { fundApi } from '@/api/fund';
-import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import type { PaymentDto } from '@butler/api-contracts';
 import { toastSuccess, toastWarning } from '@/api/toast';
 import { money } from '@/utils/format';
@@ -152,20 +151,15 @@ function validate(): {
 }
 
 const saving = ref(false);
-// 幂等键（2026-10-21 审计加固）：新建收款单的一次提交意图一个键，成功后作废
-const submitIntent = ref<SubmitIntent | null>(null);
 async function onSave(keepHere: boolean) {
   const body = validate();
   if (!body) return;
   saving.value = true;
   try {
-    // 幂等键（2026-10-21 审计加固）：新建收款单一次提交意图一个键，重试沿用 → 只记一笔
-    if (editId.value == null && !submitIntent.value) submitIntent.value = newSubmitIntent('payment-create');
     const d: PaymentDto =
       editId.value != null
         ? await fundApi.paymentUpdate({ ...body, id: editId.value, expectedVersion: expectedVersion.value! })
-        : await fundApi.paymentCreate(body, { idempotencyKey: submitIntent.value!.key });
-    submitIntent.value = null; // 成功即作废，下一笔收款用新键
+        : await fundApi.paymentCreate(body);
     void queryClient.invalidateQueries({ queryKey: ['fund'] });
     void queryClient.invalidateQueries({ queryKey: ['customer'] });
     if (keepHere && editId.value == null) {

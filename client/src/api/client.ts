@@ -4,29 +4,18 @@ import { useAuthStore } from '@/store/auth';
 import { toastError } from './toast';
 import { notifyFailure } from './failure';
 import { sleep, unavailableRetryWait } from './retry';
-import { IDEMPOTENCY_HEADER } from './idempotency';
 
 /**
  * 类型化请求实例（frontend.md 请求封装：token 注入 / 唯一弹点 / 401 跳登录）
  *
  * 超时必须比服务端的请求超时（REQUEST_TIMEOUT_MS = 45s）更长：服务端 45s 一定会给出结论（408 或正常响应），
- * 客户端更早放弃只会让用户看到「超时」而服务端其实还在处理——此时重试会撞上幂等占位（in-flight），
- * 出现「超时 → 重试 → 提示正在处理中」的连锁误解（2026-11-03 审查；此前是 30s）
+ * 客户端更早放弃只会让用户看到「超时」而服务端其实还在处理——此时重试会出现「超时 → 重试 → 服务端仍在处理同一请求」的连锁误解（2026-11-03 审查；此前是 30s）
  */
 export const http = axios.create({
   baseURL: '/api',
   timeout: 60000,
   headers: { 'Content-Type': 'application/json' },
 });
-
-/**
- * 带幂等键的请求配置（2026-10-21 审计加固）。
- * 调用方在"提交意图"开始时用 `newSubmitIntent('<表单名>')` 拿键，本次提交的所有重试沿用同一个。传了作用域名时键会落 sessionStorage（2026-11-03），刷新/误关页签后仍是同一次意图。
- * 服务端据此保证「同一次请求只生效一次」——重复请求回放首次响应。
- */
-export function withIdempotency(key: string) {
-  return { headers: { [IDEMPOTENCY_HEADER]: key } };
-}
 
 /** 请求错误：拦截器解析后的结构化错误 */
 export class RequestError extends Error {

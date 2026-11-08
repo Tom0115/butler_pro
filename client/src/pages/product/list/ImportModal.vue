@@ -6,7 +6,6 @@ import ProTable from '@/components/ui/pro-table/ProTable.vue';
 import type { ProColumn } from '@/components/ui/pro-table';
 import UiIcon from '@/components/ui/ui-icon/UiIcon.vue';
 import { toastSuccess, toastWarning } from '@/api/toast';
-import { newSubmitIntent } from '@/api/idempotency';
 import { downloadTemplate, parseWorkbook, toImportRows, type ParsedRow } from './import-xlsx';
 defineOptions({ name: 'ImportModal' });
 
@@ -139,12 +138,8 @@ async function runImport() {
   for (let i = 0; i < batches.length; i++) {
     if (cancelRequested.value) break;
     const batch = batches[i];
-    const intent = newSubmitIntent('product-import');
     try {
-      const data = await productApi.productImport(
-        { rows: toImportRows(batch) },
-        { idempotencyKey: intent.key },
-      );
+      const data = await productApi.productImport({ rows: toImportRows(batch) });
       for (const r of data.results) out.push(enrich(r as ImportRowResult, parsed));
     } catch (err) {
       const message =
@@ -152,8 +147,6 @@ async function runImport() {
       for (const r of batch) {
         out.push({ row: r.__row, name: String(r.name ?? ''), code: null, success: false, message });
       }
-    } finally {
-      intent.done();
     }
     processed.value = Math.min(parsed.length, (i + 1) * IMPORT_BATCH);
     progress.value = Math.round(((i + 1) / batches.length) * 100);

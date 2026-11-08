@@ -6,7 +6,6 @@ import { productApi } from '@/api/product';
 import { RequestError } from '@/api/client';
 import { masterDataApi } from '@/api/master-data';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
-import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 
 /** 商品表单值（品牌/单位为下拉的数字 id） */
 export interface ProductFormValues {
@@ -37,16 +36,6 @@ type DuplicateConflict = {
     spec: string | null;
     brandName: string | null;
     status: string;
-  };
-};
-
-// 幂等守卫挡下的重复提交：details.idempotency 指出是哪一种（服务端 idempotency.guard 下发，机器可读，不靠文案匹配）
-type IdempotencyConflict = {
-  code?: string;
-  details?: {
-    idempotency?: 'in-flight' | 'content-changed' | 'unreplayable';
-    // completed 行才有：上一次同键提交实际建出来的商品（服务端从回放信封里摘出）
-    previous?: { id: number; code: string; name: string };
   };
 };
 
@@ -184,18 +173,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   // 重取令牌再发全量会把别人改的其它字段一起盖回去。
   let baseline: ProductSaveDto | null = null;
 
-  // 提交意图（2026-11-03）：从点保存到成功/换单之间的所有重试共用一个幂等键，键落 sessionStorage（刷新、误关页签后仍是同一次意图）。
-  // 编辑态也带键：不是为了防重复建档，而是「响应丢失后重试」——首次其实已提交成功时，服务端能原样回放，
-  // 不会把用户自己 30s 前的那次保存撞成 VERSION_CONFLICT「已被他人修改」
-  let submitIntent: SubmitIntent | null = null;
-
-  // 换单即换意图：同签原位替换内容（新建 → 复制另一件、编辑 A → 编辑 B）时，旧键绑着上一件商品的内容指纹，
-  // 沿用就是拿 A 的内容去提交 B，服务端只能判 content-changed 并把用户挡在「上一次提交已成功」弹窗里
-  function resetSubmitIntent() {
-    submitIntent?.done();
-    submitIntent = null;
-  }
-
   // 装载（tabKey 单实例换单重入，2026-10-09）：编辑拉详情回填；复制（仅新建态 ?copy=xx）带值
   // 但编码留空（2026-10-31 "留空即自动"：服务端分配新流水号，前端不再预填建议号——
   // 预填会让"要自己填编码"的人每次先删掉 1001）；纯新建回空白表单。装载完成记干净快照
@@ -250,20 +227,18 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
       const key = `${String(name)}|${String(id ?? '')}|${String(copy ?? '')}`;
       if (key === loadedRouteKey) return;
       loadedRouteKey = key;
-      resetSubmitIntent();
       void loadFor();
     },
   );
 
   /**
-   * 「取消」= 真放弃（2026-11-04 商品域审查）：清空表单、版本令牌与提交意图，并重记干净态。
+   * 「取消」= 真放弃（2026-11-04 商品域审查）：清空表单与版本令牌，并重记干净态。
    * 不这么做时，取消后从列表再点「新增/修改」会因 tabKey 相同、fullPath 相同而跳过守卫与
-   * 重装载，直接看到上一单的草稿，且沿用同一个幂等键。
+   * 重装载，直接看到上一单的草稿。
    * 清空后通过 needsReload 在组件重新激活时重载——否则同一 tab 原位回到编辑页会拿着空表单。
    */
   let needsReload = false;
   function discardDraft() {
-    resetSubmitIntent();
     Object.assign(formModel, emptyForm());
     editingVersion.value = null;
     baseline = null;
@@ -348,27 +323,17 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     mutationFn: async ({ values, patch }: { values: ProductFormValues; patch: ProductUpdateDto | null }) => {
       if (editingId.value == null) {
-        // 幂等键（2026-11-03）：一次「提交意图」一个键，失败重试用同一个 → 服务端只建一条（响应丢失后重新点保存不会重复建档）
-        submitIntent ??= newSubmitIntent('product-create');
         return productApi.productCreate(createPayload(values), {
-          idempotencyKey: submitIntent.key,
           // 失败呈现由本页接管（弹窗）：必须在请求前声明，否则拦截器的 toast 先弹、弹窗又弹一遍
           presentFailure: presentSubmitFailure,
         });
       }
-      // 编辑态的键按商品 id 分 scope：另一件商品的意图不能复用（内容必然不同，会被判成「键用过、内容变了」）
-      submitIntent ??= newSubmitIntent(`product-update-${editingId.value}`);
       const saved = await productApi.productUpdate(patch!, {
-        idempotencyKey: submitIntent.key,
         presentFailure: presentSubmitFailure,
       });
       // 令牌回填：保存成功即换来新版本，同一页面连按保存才不会把第二次判成"他人已修改"
       editingVersion.value = saved.version;
       return saved;
-    },
-    // 成功即作废本次意图：下一次新建/编辑必须拿新键，否则会原样回放本次响应
-    onSuccess: () => {
-      resetSubmitIntent();
     },
   });
 
@@ -478,35 +443,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
     // 乐观锁令牌陈旧（2026-11-04 审查）：走拦截器 toast 的话，令牌留在旧值上——再点保存必然撞同一个冲突，
     // 唯一出路是刷新页面（丢掉刚敲的内容）。这里必须换掉状态：要么只换令牌保住内容，要么放弃内容。
     if (err.code === ERR.PRODUCT.VERSION_CONFLICT) return showVersionConflict();
-    // 幂等守卫挡下的重提（2026-11-03 审查）：上一次同键请求可能已经提交成功——超时/进程中断会让占位停在 pending，
-    // 服务端此时既不能回放（没存响应）也不能重跑（会多建一条）。
-    const details = (err as unknown as IdempotencyConflict).details;
-    const idem = details?.idempotency;
-    if (err.code !== ERR.SYSTEM.DATA_CONFLICT || idem == null) return false;
-    // content-changed / unreplayable：这把键已经不可再用（completed 行 24h 不回收；pending 行的指纹是旧内容，
-    // 永远等不到「内容一致」的回收），不换键就是死路——刷新页面也没用，键在 sessionStorage 里。
-    // 换键后「再点保存」才是真正的一次新提交；in-flight 是同一份内容还在路上，保留键等回放/租约回收。
-    const rotate = idem === 'content-changed' || idem === 'unreplayable';
-    if (rotate) resetSubmitIntent();
-    // completed 行带着上一次的响应：服务端能确定「上次成功了、建的是哪条」，按钮直接去编辑，
-    // 免得用户按旧内容在列表里找不到、又提交一次多建一条。pending 行没有响应，只能给模糊提示。
-    const previous = details?.previous;
-    const previousId = previous != null && Number.isFinite(previous.id) ? previous.id : null;
-    dialog.warning({
-      title: previous != null ? '上一次提交已成功' : '上一次提交可能已经成功',
-      content:
-        previous != null
-          ? `上一次提交已经建好了商品「${previous.name}」（编码 ${previous.code}）。本次内容与上次不同，系统没有重复提交；如果是同一件货，直接去编辑它。`
-          : rotate
-            ? '系统没拿到上一次请求的结果，但上一次提交可能已经建好了这条商品。请先到商品列表按名称核对；确认列表里没有，再点保存会作为一次新的提交重新提交（已换用新的幂等键）。'
-            : '上一次提交还在处理中，结果尚未返回。请稍候再点保存：内容和幂等键都沿用同一次提交，不会重复建档。',
-      positiveText: previousId != null ? '去编辑已有商品' : '去商品列表',
-      negativeText: '留在此页',
-      onPositiveClick: () => {
-        void router.push(previousId != null ? `/product/edit/${previousId}` : '/product/list');
-      },
-    });
-    return true;
+    return false;
   }
 
   /**
@@ -514,8 +451,6 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
    * mode = 'save'（跳回列表）| 'saveAndNew'（重置表单继续录入，仅新建态）。
    */
   async function submit(mode: 'save' | 'saveAndNew') {
-    // 连点/回车并发：第二次请求会用同一个键撞上 in-flight，用户看到的却是「上一次可能已成功」——
-    // 先在提交口短路（按钮 loading 只是渲染层的几百毫秒窗口，不能当锁）
     if (saving.value) return;
     // 编辑态必须有版本令牌（详情还没装载成功就点保存的路径）：没令牌的写等于静默关掉乐观锁
     if (editingId.value != null && editingVersion.value == null) {

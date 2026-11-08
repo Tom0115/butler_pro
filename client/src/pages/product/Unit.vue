@@ -41,8 +41,8 @@ function useUnitList(
 }
 
 // 批量操作：外壳按域无关状态值回调（BrandStatus | UnitStatus 同形），这里收窄到单位域。
-// opts 里带幂等键与失败呈现器（冲突要由外壳弹两条出路，不能只 toast 一句「请刷新」）
-type WriteOpts = { idempotencyKey?: string; presentFailure?: (err: unknown) => boolean };
+// opts 里带失败呈现器（冲突要由外壳弹两条出路，不能只 toast 一句「请刷新」）
+type WriteOpts = { presentFailure?: (err: unknown) => boolean };
 function batchStatus(ids: number[], status: BrandStatus | UnitStatus, opts?: WriteOpts) {
   return masterDataApi.unitBatchStatus({ ids, status: status as UnitStatus }, opts);
 }

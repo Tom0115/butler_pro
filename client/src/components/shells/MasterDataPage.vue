@@ -4,9 +4,8 @@ import type { BrandStatus, UnitStatus } from '@butler/api-contracts';
 /** 品牌页与单位页共用的启停状态域（两域同构、常量各自独立；任一域扩状态值时 NAMES_OF 的 Record 类型失配报错） */
 export type ArchiveStatus = BrandStatus | UnitStatus;
 
-/** 写请求可选参数：幂等键 + 「失败要不要自己弹窗」的请求期声明（api/failure.ts 的 presentFailure 口径） */
+/** 写请求可选参数：「失败要不要自己弹窗」的请求期声明（api/failure.ts 的 presentFailure 口径） */
 export interface MasterDataWriteOpts {
-  idempotencyKey?: string;
   presentFailure?: (err: unknown) => boolean;
 }
 
@@ -53,7 +52,6 @@ import type { ProColumn, ProPagination, ProRow } from '@/components/ui/pro-table
 import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
-import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import type { RequestError } from '@/api/client';
 import { formatBatchSkipped } from '@/utils/batch-skip';
 import { tagDisabled } from '@/styles/tokens';
@@ -231,10 +229,9 @@ const BATCH_ACTIONS: DropdownOption[] = [
 ];
 
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
-  mutationFn: (input: { ids: number[]; status: ArchiveStatus; intent: SubmitIntent }) =>
-    props.batchStatus!(input.ids, input.status, { idempotencyKey: input.intent.key }),
+  mutationFn: (input: { ids: number[]; status: ArchiveStatus }) =>
+    props.batchStatus!(input.ids, input.status),
   onSuccess: (r, input) => {
-    input.intent.done();
     const missing = (r.skipped ?? []).filter((s) => s.reason === 'missing').length;
     if (r.updated === 0) {
       // 只更新状态需变化的行：全部已是目标状态时如实提示，不报「已启用 0 个」
@@ -258,14 +255,12 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
     selectedKeys.value = [];
     refreshDomain();
   },
-  onError: (_e, input) => input.intent.done(),
 });
 
 const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
-  mutationFn: (input: { ids: number[]; intent: SubmitIntent }) =>
-    props.batchDelete!(input.ids, { idempotencyKey: input.intent.key }),
-  onSuccess: (r, input) => {
-    input.intent.done();
+  mutationFn: (input: { ids: number[] }) =>
+    props.batchDelete!(input.ids),
+  onSuccess: (r) => {
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个${props.title}`);
     if (r.skipped.length) toastWarning(`${formatBatchSkipped(r.skipped)}，未删除`);
     // 两路都空：选中的行在别处刚被删干净了。原来一片安静，用户会当成按钮没生效
@@ -275,17 +270,15 @@ const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
     selectedKeys.value = [];
     refreshDomain();
   },
-  onError: (_e, input) => input.intent.done(),
 });
 
 function confirmBatchDelete(ids: number[]) {
-  const intent = newSubmitIntent(`master-data-batch-delete-${props.domain}-${[...ids].sort((a, b) => a - b).join(',')}`);
   dialog.warning({
     title: `批量删除${props.title}`,
     content: `确定删除已选的 ${ids.length} 个${props.title}？已被商品引用的会被跳过。`,
     positiveText: '删除',
     negativeText: '取消',
-    onPositiveClick: () => batchDeleteMutate({ ids, intent }),
+    onPositiveClick: () => batchDeleteMutate({ ids }),
   });
 }
 
@@ -297,11 +290,7 @@ function onBatchAction(key: string | number) {
   const ids = [...selectedKeys.value];
   if (key === 'enable' || key === 'disable') {
     const status = key === 'enable' ? statusValues.ENABLED : statusValues.DISABLED;
-    // 换单必换键：同批同向的重复点击复用同一个键（重试安全），换了方向或换了勾选就是新意图
-    const intent = newSubmitIntent(
-      `master-data-batch-status-${props.domain}-${status}-${[...ids].sort((a, b) => a - b).join(',')}`,
-    );
-    batchStatusMutate({ ids, status, intent });
+    batchStatusMutate({ ids, status });
   }
   if (key === 'delete') confirmBatchDelete(ids);
 }
@@ -310,7 +299,6 @@ function onBatchAction(key: string | number) {
 watch(editing, (e) => {
   if (!e) {
     baseline.value = null;
-    saveIntent.value = null;
     return;
   }
   formModel.name = e.name;
@@ -319,9 +307,6 @@ watch(editing, (e) => {
   baseline.value = e.id
     ? { name: e.name, remark: e.remark ?? null, status: e.status ?? statusValues.ENABLED }
     : null;
-  saveIntent.value = e.id
-    ? newSubmitIntent(`master-data-save-${props.domain}-${e.id}`)
-    : newSubmitIntent(`master-data-create-${props.domain}`);
   formRef.value?.restoreValidation();
 });
 
@@ -329,25 +314,17 @@ watch(editing, (e) => {
 const statusToggleId = ref<number | null>(null);
 // 打开弹窗那一刻的基线：用来判「有没有真的改动」，避免空保存也发请求（服务端也会兜底 no-op）
 const baseline = ref<{ name: string; remark: string | null; status?: ArchiveStatus } | null>(null);
-// 当前这一单的幂等键：同一单重试沿用、换单/成功后作废（sessionStorage 由 newSubmitIntent 管生命周期）
-const saveIntent = ref<SubmitIntent | null>(null);
 
 interface SaveInput {
   payload: MasterDataSavePayload;
-  intent: SubmitIntent;
   presentFailure?: (err: unknown) => boolean;
 }
 
 const { mutateAsync: saveAsync, isPending: saving } = useMutation({
   mutationFn: (input: SaveInput) =>
-    props.save(input.payload, {
-      idempotencyKey: input.intent.key,
-      presentFailure: input.presentFailure,
-    }),
+    props.save(input.payload, { presentFailure: input.presentFailure }),
   onSuccess: (_saved, input) => {
     const values = input.payload;
-    input.intent.done();
-    saveIntent.value = null;
     // 点「停用」不该回弹一句「保存成功」——按意图给文案
     const toggling = statusToggleId.value === values.id;
     toastSuccess(
@@ -363,34 +340,26 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     if (!values.id) page.value = pageCount((data.value?.total ?? 0) + 1);
     refreshDomain();
   },
-  onError: (e, input) => {
-    // 版本冲突已经由右侧弹窗接管（presentFailure 返回 true，拦截器不 toast），键交给弹窗换；
-    // 其他错误（校验/重名/网络）释放键——否则用户改了内容重试会被判 content-changed
-    if (!isVersionConflict(e)) input.intent.done();
-  },
   onSettled: () => {
     statusToggleId.value = null;
   },
 });
 const { mutate: deleteMutate } = useMutation({
   // 乐观锁（P3）：把行上的 version 一并传给删除端点，实现「看到即删」；
-  mutationFn: (input: { row: { id: number; version?: number }; intent: SubmitIntent }) =>
-    props.remove(input.row.id, input.row.version, { idempotencyKey: input.intent.key }),
-  onSuccess: (_r, input) => {
-    input.intent.done();
+  mutationFn: (input: { row: { id: number; version?: number } }) =>
+    props.remove(input.row.id, input.row.version),
+  onSuccess: () => {
     toastSuccess('删除成功');
     refreshDomain();
   },
-  onError: (_e, input) => input.intent.done(),
 });
 function confirmDelete(row: { id: number; version?: number }) {
-  const intent = newSubmitIntent(`master-data-delete-${props.domain}-${row.id}`);
   dialog.warning({
     title: `删除${props.title}`,
     content: '删除后不可恢复，确认删除？',
     positiveText: '删除',
     negativeText: '取消',
-    onPositiveClick: () => deleteMutate({ row, intent }),
+    onPositiveClick: () => deleteMutate({ row }),
   });
 }
 
@@ -416,8 +385,6 @@ function toggleStatus(record: T) {
   if (saving.value) return; // 防双击重复提交
   const r = record as unknown as MasterDataSavePayload;
   statusToggleId.value = r.id;
-  const intent = newSubmitIntent(`master-data-toggle-${props.domain}-${r.id}`);
-  saveIntent.value = intent;
   void saveAsync({
     payload: {
       id: r.id,
@@ -426,7 +393,6 @@ function toggleStatus(record: T) {
       status: r.status === statusValues.DISABLED ? statusValues.ENABLED : statusValues.DISABLED,
       version: r.version,
     },
-    intent,
     presentFailure: (e) => presentSaveFailure(e, r.id),
   }).catch(() => undefined);
 }
@@ -456,11 +422,7 @@ function presentSaveFailure(err: unknown, id: number): boolean {
     positiveText: '保留我的修改',
     negativeText: '重新加载最新',
     onPositiveClick: () => {
-      // 换新令牌重发同一份内容：不换键会被服务端判成 content-changed
-      saveIntent.value?.done();
-      const intent = newSubmitIntent(`master-data-save-${props.domain}-${id}`);
-      saveIntent.value = intent;
-      retryWithVersion(id, currentVersion ?? 0, intent);
+      retryWithVersion(id, currentVersion ?? 0);
     },
     onNegativeClick: () => {
       void reloadLatest(id);
@@ -479,10 +441,9 @@ function currentPayload(id: number, version: number): MasterDataSavePayload {
   };
 }
 
-function retryWithVersion(id: number, version: number, intent: SubmitIntent) {
+function retryWithVersion(id: number, version: number) {
   void saveAsync({
     payload: currentPayload(id, version),
-    intent,
     presentFailure: (e) => presentSaveFailure(e, id),
   }).catch(() => undefined);
 }
@@ -530,17 +491,11 @@ async function handleOk(): Promise<boolean> {
     const remarkChanged = props.supportsRemark && (formModel.remark.trim() || null) !== baseline.value.remark;
     const statusChanged = props.supportsStatus && formModel.status !== baseline.value.status;
     if (!nameChanged && !remarkChanged && !statusChanged) {
-      saveIntent.value?.done();
-      saveIntent.value = null;
       modalOpen.value = false;
       toastSuccess('没有需要保存的改动');
       return true;
     }
   }
-  const intent = newSubmitIntent(
-    isEdit ? `master-data-save-${props.domain}-${editing.value.id}` : `master-data-create-${props.domain}`,
-  );
-  saveIntent.value = intent;
   try {
     await saveAsync({
       payload: isEdit
@@ -550,7 +505,6 @@ async function handleOk(): Promise<boolean> {
             name: formModel.name,
             ...(props.supportsRemark ? { remark: formModel.remark.trim() || null } : {}),
           },
-      intent,
       presentFailure: (e) => presentSaveFailure(e, editing.value?.id ?? 0),
     });
     return true;

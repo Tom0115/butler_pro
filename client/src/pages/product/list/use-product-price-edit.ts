@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import type { ProductDto } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
 import { toastSuccess, toastUndo } from '@/api/toast';
-import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 
 /** 行内快速改价（商品列表 2026-10-24 拆分）：双击价格格 → 输新价 → 回车/失焦保存
  *
@@ -27,21 +26,15 @@ export function useProductPriceEdit() {
       value: string | null;
       /** 期望值：仅撤销/清空携带；undefined = 不校验（默认后写者胜） */
       expected?: string | null;
-      /** 幂等键（2026-11-06）：改价是写操作，响应丢失后重试不能写出两条互相矛盾的价/历史 */
-      intent?: SubmitIntent;
     }) => {
       const expectedKey = input.field === 'salePrice' ? 'expectedSalePrice' : 'expectedPurchasePrice';
-      return productApi.productUpdatePrice(
-        {
-          id: input.id,
-          [input.field]: input.value,
-          ...(input.expected === undefined ? {} : { [expectedKey]: input.expected }),
-        },
-        input.intent ? { idempotencyKey: input.intent.key } : undefined,
-      );
+      return productApi.productUpdatePrice({
+        id: input.id,
+        [input.field]: input.value,
+        ...(input.expected === undefined ? {} : { [expectedKey]: input.expected }),
+      });
     },
     onSuccess: (updated, input) => {
-      input.intent?.done();
       const label = input.field === 'salePrice' ? '售价' : '进货价';
       // 首填场景（from 为 null，如进货价未设置）无法"撤销回未设置"以外的动作，无撤销可言
       if (input.from == null) {
@@ -74,9 +67,7 @@ export function useProductPriceEdit() {
       }
       void queryClient.invalidateQueries({ queryKey: ['product'] });
     },
-    onError: (_err, input) => {
-      // 失败：作废这次意图的键（服务端没落 completed，下一次是新的提交，不该被判 content-changed）
-      input.intent?.done();
+    onError: () => {
       // PRODUCT_PRICE_CHANGED 等失败已在拦截器提示；这里补一次失效，避免界面继续显示别人的旧价
       void queryClient.invalidateQueries({ queryKey: ['product'] });
     },
@@ -89,9 +80,6 @@ export function useProductPriceEdit() {
     value: string | null,
   ): Promise<void> {
     const from = row[field];
-    // 每次「改价」是一次新提交意图：键按 商品+字段 分 scope，成功后 done() 作废，
-    // 同一次失败重试沿用同一个键（服务端能回放首次成功，不会写出两条价）
-    const intent = newSubmitIntent(`product-price-${row.id}-${field}`);
     await updatePriceAsync({
       id: row.id,
       field,
@@ -99,7 +87,6 @@ export function useProductPriceEdit() {
       value,
       // 清空是破坏性动作：只有确认「我看到的那个值」没变才允许清
       expected: value == null ? from : undefined,
-      intent,
     });
   }
 

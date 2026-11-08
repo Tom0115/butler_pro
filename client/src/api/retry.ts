@@ -4,7 +4,7 @@
 // 服务端回 SYSTEM_UNAVAILABLE + details.retryAfterMs（见 server http-exception.filter.ts）。
 //
 // 为什么敢自动重试：这类失败**发生在业务开始之前**——一条 SQL 都没发出去，占位行没写、自动编码没取、
-// 库存没动，所以重试不会造成重复副作用；而且幂等键还在同一个 config 上，服务端看到的是同一次提交。
+// 库存没动，所以重试不会造成重复副作用。
 // 与之相对，SYSTEM_REQUEST_TIMEOUT（预算耗尽）可能已经写了半截，不能自动重试。
 //
 // 为什么只等一小会儿：服务端建议 5s，但让用户对着 spinner 等 5s 不如快速放弃并说清楚。

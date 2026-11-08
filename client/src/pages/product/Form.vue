@@ -134,7 +134,7 @@ async function createUnit(name: string) {
 }
 
 function cancel() {
-  // 「取消」必须真的放弃：清草稿/令牌/幂等键并标干净，否则下次进同一页签还是这份内容，
+  // 「取消」必须真的放弃：清草稿/令牌并标干净，否则下次进同一页签还是这份内容，
   // 守卫也会把刚放弃的输入当成未保存修改再拦一次（2026-11-04 商品域审查）
   discardDraft();
   void router.push('/product/list');

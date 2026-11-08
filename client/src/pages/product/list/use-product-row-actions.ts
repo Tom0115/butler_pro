@@ -6,7 +6,6 @@ import {
   type ProductDto,
 } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
-import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import { dialog, toastSuccess } from '@/api/toast';
 
 export interface ProductRowNav {
@@ -23,14 +22,10 @@ export interface ProductRowNav {
 export function useProductRowActions(nav: ProductRowNav) {
   const queryClient = useQueryClient();
 
-  // 单删的幂等键按商品 id 分 scope（2026-11-04 F6）：删除请求超时/响应丢失后，用户在列表上再点一次
-  // 「删除」，仍算同一次提交意图 → 服务端回放首次的 success，而不是回一句「商品不存在」让人怀疑
-  // 自己上次到底删没删。换一件商品就是另一个 scope，不会串用（内容不同会被判 content-changed）
   const { mutate: deleteMutate } = useMutation({
-    mutationFn: ({ id, version, intent }: { id: number; version: number; intent: SubmitIntent }) =>
-      productApi.productDelete({ id, version }, { idempotencyKey: intent.key }),
-    onSuccess: (_r, { intent }) => {
-      intent.done();
+    mutationFn: ({ id, version }: { id: number; version: number }) =>
+      productApi.productDelete({ id, version }),
+    onSuccess: (_r) => {
       toastSuccess('删除成功');
       void queryClient.invalidateQueries({ queryKey: ['product'] });
       // 删除会一并清掉 qty=0 的库存档案行：库存/汇总页联表读商品，前缀必须一起失效（坑 135）
@@ -40,14 +35,12 @@ export function useProductRowActions(nav: ProductRowNav) {
 
   // 操作列"删除"确认（下拉内放不下 Popconfirm，与批量删除同用 dialog）
   function confirmDelete(row: ProductDto) {
-    // 意图在点确认前创建：刷新后重试仍拿到同一个键（sessionStorage 里有 30 分钟保鲜期）
-    const intent = newSubmitIntent(`product-delete-${row.id}`);
     dialog.warning({
       title: '删除商品',
       content: `删除后不可恢复，确定删除「${row.name}」？`,
       positiveText: '删除',
       negativeText: '取消',
-      onPositiveClick: () => deleteMutate({ id: row.id, version: row.version, intent }),
+      onPositiveClick: () => deleteMutate({ id: row.id, version: row.version }),
     });
   }
 
@@ -56,21 +49,17 @@ export function useProductRowActions(nav: ProductRowNav) {
     mutationFn: ({
       row,
       next,
-      intent,
     }: {
       row: ProductDto;
       next: ProductDto['status'];
-      intent: SubmitIntent;
     }) =>
-      productApi.productBatchStatus({ ids: [row.id], status: next }, { idempotencyKey: intent.key }),
-    onSuccess: (_r, { row, next, intent }) => {
-      intent.done();
+      productApi.productBatchStatus({ ids: [row.id], status: next }),
+    onSuccess: (_r, { row, next }) => {
       toastSuccess(`已${PRODUCT_STATUS_NAMES[next]}「${row.name}」`);
       void queryClient.invalidateQueries({ queryKey: ['product'] });
       // 库存页的商品状态列是联表取值：启停后不失效就会一直显示旧状态（坑 135）
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     },
-    onError: (_e, { intent }) => intent.done(),
   });
   function toggleStatus(row: ProductDto) {
     const next =
@@ -78,7 +67,6 @@ export function useProductRowActions(nav: ProductRowNav) {
     toggleStatusMutate({
       row,
       next,
-      intent: newSubmitIntent(`product-toggle-${row.id}-${next}`),
     });
   }
 

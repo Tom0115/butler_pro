@@ -8,7 +8,6 @@ import {
   type ProductBatchStatusDto,
 } from '@butler/api-contracts';
 import { productApi } from '@/api/product';
-import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
 
 /** 批量操作菜单项的 key（改价是单品行内操作，不在批量菜单） */
@@ -78,10 +77,9 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
   }
 
   const { mutate: batchCategoryMutate, isPending: batching } = useMutation({
-    mutationFn: ({ input, intent }: { input: ProductBatchCategoryDto; intent: SubmitIntent }) =>
-      productApi.productBatchCategory(input, { idempotencyKey: intent.key }),
-    onSuccess: (r, { input, intent }) => {
-      intent.done();
+    mutationFn: ({ input }: { input: ProductBatchCategoryDto }) =>
+      productApi.productBatchCategory(input),
+    onSuccess: (r, { input }) => {
       const { updated, missing, already } = summarizeBatch(r);
       const target = input.categoryId == null ? '未分类' : '目标分类';
       if (updated) toastSuccess(`已将 ${updated} 个商品移至${target}`);
@@ -90,7 +88,6 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
       batchOpen.value = false;
       afterBatch();
     },
-    onError: (_e, { intent }) => intent.done(),
   });
 
   function confirmBatchCategory(): boolean {
@@ -104,17 +101,15 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
       return false; // 弹窗保持
     }
     const ids = batchIds.value;
-    const scope = `product-batch-category:${[...ids].sort((a, b) => a - b).join(',')}:${String(targetId)}`;
-    batchCategoryMutate({ input: { ids, categoryId: targetId }, intent: newSubmitIntent(scope) });
+    batchCategoryMutate({ input: { ids, categoryId: targetId } });
     return true;
   }
 
   // ---- 启用 / 停用：可逆操作，不弹确认 ----
   const { mutate: batchStatusMutate } = useMutation({
-    mutationFn: ({ input, intent }: { input: ProductBatchStatusDto; intent: SubmitIntent }) =>
-      productApi.productBatchStatus(input, { idempotencyKey: intent.key }),
-    onSuccess: (r, { input, intent }) => {
-      intent.done();
+    mutationFn: ({ input }: { input: ProductBatchStatusDto }) =>
+      productApi.productBatchStatus(input),
+    onSuccess: (r, { input }) => {
       const label = PRODUCT_STATUS_NAMES[input.status];
       const { updated, missing, already } = summarizeBatch(r);
       if (updated) toastSuccess(`已${label} ${updated} 个商品`);
@@ -122,17 +117,13 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
       if (missing) toastWarning(`${missing} 个商品已不存在（可能刚被他人删除），未处理`);
       afterBatch();
     },
-    onError: (_e, { intent }) => intent.done(),
   });
 
   // ---- 删除：确认后提交；有流水/库存的商品由服务端按 D2 跳过并回报 ----
-  // 幂等键按「同一批 id」分 scope（2026-11-04 F6）：批量删除一次可能删几十行且不可逆，
-  // 超时重试必须回放首次结果；换了一批商品就是新的提交意图（内容不同，不能复用旧键）
   const { mutate: batchDeleteMutate } = useMutation({
-    mutationFn: ({ ids, intent }: { ids: number[]; intent: SubmitIntent }) =>
-      productApi.productBatchDelete({ ids }, { idempotencyKey: intent.key }),
-    onSuccess: (r, { intent }) => {
-      intent.done();
+    mutationFn: ({ ids }: { ids: number[] }) =>
+      productApi.productBatchDelete({ ids }),
+    onSuccess: (r) => {
       if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个商品`);
       if (r.skipped.length) {
         const names = r.skipped
@@ -150,15 +141,12 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
   });
 
   function confirmBatchDelete(ids: number[]) {
-    // scope 里带排序后的 id 集合：同一批重试复用同一个键，勾选变了自然换键
-    const scope = `product-batch-delete:${[...ids].sort((a, b) => a - b).join(',')}`;
-    const intent = newSubmitIntent(scope);
     dialog.warning({
       title: '批量删除商品',
       content: `确定删除已选的 ${ids.length} 个商品？有出入库流水或库存的商品会被跳过。`,
       positiveText: '删除',
       negativeText: '取消',
-      onPositiveClick: () => batchDeleteMutate({ ids, intent }),
+      onPositiveClick: () => batchDeleteMutate({ ids }),
     });
   }
 
@@ -177,13 +165,11 @@ export function useProductBatchActions(selectedKeys: Ref<number[]>) {
       case 'enable':
         batchStatusMutate({
           input: { ids, status: PRODUCT_STATUS.ENABLED },
-          intent: newSubmitIntent(`product-batch-status:enabled:${[...ids].sort((a, b) => a - b).join(',')}`),
         });
         break;
       case 'disable':
         batchStatusMutate({
           input: { ids, status: PRODUCT_STATUS.DISABLED },
-          intent: newSubmitIntent(`product-batch-status:disabled:${[...ids].sort((a, b) => a - b).join(',')}`),
         });
         break;
       case 'delete':

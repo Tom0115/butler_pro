@@ -10,8 +10,6 @@ export interface CategorySavePayload {
   name?: string;
   /** 乐观锁版本号：编辑时必带（来自树节点），新建不带。见 CategoryUpdateSchema.version */
   version?: number;
-  /** 幂等键：同一次编辑会话沿用同一个（换单换键） */
-  idempotencyKey?: string;
   /** 请求期失败自呈现（版本冲突走两条出路，其余交回拦截器 toast） */
   presentFailure?: FailurePresenter;
 }
@@ -55,8 +53,7 @@ export function useCategoryActions() {
 
   const { mutate: save, isPending: saving } = useMutation({
     mutationFn: (values: CategorySavePayload) => {
-      const opts: { idempotencyKey?: string; presentFailure?: FailurePresenter } = {};
-      if (values.idempotencyKey) opts.idempotencyKey = values.idempotencyKey;
+      const opts: { presentFailure?: FailurePresenter } = {};
       if (values.presentFailure) opts.presentFailure = values.presentFailure;
       if (values.id) {
         // 差量更新：没改的字段整段不出现（契约里 `.optional()` = 不改，不是改回旧值）
@@ -85,11 +82,8 @@ export function useCategoryActions() {
 
   // version 随删除一起走：服务端据此拒绝"树已被他人改名/移动"的陈旧快照（不改就退化成照删）
   const { mutate: remove } = useMutation({
-    mutationFn: (dto: { id: number; version: number; idempotencyKey?: string }) =>
-      masterDataApi.categoryDelete(
-        { id: dto.id, version: dto.version },
-        dto.idempotencyKey ? { idempotencyKey: dto.idempotencyKey } : undefined,
-      ),
+    mutationFn: (dto: { id: number; version: number }) =>
+      masterDataApi.categoryDelete({ id: dto.id, version: dto.version }),
     onSuccess: invalidate,
   });
 

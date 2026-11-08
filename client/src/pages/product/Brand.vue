@@ -35,7 +35,6 @@ import ListShell from '@/components/shells/ListShell.vue';
 import { usePagination } from '@/composables/use-pagination';
 import { useDebounced } from '@/composables/use-debounced';
 import { dialog, toastSuccess, toastWarning } from '@/api/toast';
-import { newSubmitIntent, type SubmitIntent } from '@/api/idempotency';
 import { formatBatchSkipped } from '@/utils/batch-skip';
 import { buildBrandPatch, type BrandBaseline, type BrandPatch } from '@/utils/brand-patch';
 import { tagDisabled } from '@/styles/tokens';
@@ -141,13 +140,8 @@ const modalOpen = computed({
   },
 });
 
-// 一次「保存意图」= 一个幂等键：弹窗开着期间重试沿用同一个键（服务端只建一条），
-// 成功或换单（重开弹窗）才换新键——每次请求都生成新键等于把重试变成新的一次提交
-const saveIntent = ref<SubmitIntent | null>(null);
-
 function openCreate() {
   editing.value = { id: 0, name: '', remark: '' };
-  saveIntent.value = newSubmitIntent('brand-create');
 }
 function openEdit(row: BrandListRow) {
   editing.value = {
@@ -157,8 +151,6 @@ function openEdit(row: BrandListRow) {
     status: row.status,
     version: row.version,
   };
-  // 换单必换键：同键换内容会被服务端判 content-changed 拒绝（坑 158）
-  saveIntent.value = newSubmitIntent(`brand-update-${row.id}`);
 }
 
 // 行内启停标记：onSuccess 据此判断这次保存是"启停"还是"编辑弹窗保存"，文案分开
@@ -169,12 +161,9 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
     id: number;
     patch: BrandPatch;
     version?: number;
-    intent: SubmitIntent;
     presentFailure?: (err: RequestError) => boolean;
   }) => {
-    const opts: { idempotencyKey: string; presentFailure?: (err: RequestError) => boolean } = {
-      idempotencyKey: values.intent.key,
-    };
+    const opts: { presentFailure?: (err: RequestError) => boolean } = {};
     if (values.presentFailure) opts.presentFailure = values.presentFailure;
     return values.id
       ? masterDataApi.brandUpdate(
@@ -187,9 +176,6 @@ const { mutateAsync: saveAsync, isPending: saving } = useMutation({
         );
   },
   onSuccess: (_saved, values) => {
-    // 意图作废：下一次提交（新建第二个品牌 / 再编辑一次）必须是新键
-    values.intent.done();
-    saveIntent.value = null;
     // 行内启停复用保存通道：按意图给文案，点「停用」不该回弹一句「保存成功」
     const toggling = statusToggleId.value === values.id;
     toastSuccess(
@@ -217,9 +203,6 @@ async function handleOk(): Promise<boolean> {
     return false;
   }
   const id = editing.value.id;
-  // 幂等键取「本次编辑会话」的那一个：弹窗不关、用户重试就还是同一次提交
-  const intent = saveIntent.value ?? newSubmitIntent(`brand-save-${id || 'new'}`);
-  saveIntent.value = intent;
 
   // 编辑走差量：只把改过的字段发出去（新建没有基线，照旧发名称+备注）
   let patch: BrandPatch;
@@ -233,9 +216,6 @@ async function handleOk(): Promise<boolean> {
       status: formModel.status,
     });
     if (!diff.changed) {
-      // 什么都没改：不发写请求（服务端也会判「无变化」而返回当前行，没必要占一次幂等键）
-      intent.done();
-      saveIntent.value = null;
       editing.value = null;
       toastSuccess('没有需要保存的改动');
       return true;
@@ -248,7 +228,6 @@ async function handleOk(): Promise<boolean> {
       id,
       patch,
       ...(id ? { version: editing.value.version } : {}),
-      intent,
       presentFailure: (err) => presentSaveFailure(err, { id, patch }),
     });
     return true;
@@ -287,16 +266,11 @@ function showVersionConflict(ctx: { id: number; patch: BrandPatch }, err: Reques
         toastWarning('没能取到最新版本号，本次修改仍未保存，请刷新页面后重试');
         return;
       }
-      // 换键：令牌变了就是一次新提交，沿用旧键会被服务端判 content-changed
-      saveIntent.value?.done();
-      const intent = newSubmitIntent(`brand-update-${ctx.id}`);
-      saveIntent.value = intent;
       try {
         await saveAsync({
           id: ctx.id,
           patch: ctx.patch,
           version: currentVersion,
-          intent,
           presentFailure: (e) => presentSaveFailure(e, ctx),
         });
       } catch {
@@ -304,9 +278,6 @@ function showVersionConflict(ctx: { id: number; patch: BrandPatch }, err: Reques
       }
     },
     onNegativeClick: async () => {
-      // 换单：放弃这份修改，下一次保存必须是新意图
-      saveIntent.value?.done();
-      saveIntent.value = null;
       // 「重新加载」按 id 直取服务端最新行：与列表的筛选/分页无关——行只是被停用（当前筛选看不到）也拿得到，
       // 不会被误报成「已被删除」（这正是不再加单条详情端点之前的那个缺口）
       try {
@@ -335,15 +306,12 @@ function showVersionConflict(ctx: { id: number; patch: BrandPatch }, err: Reques
 function toggleStatus(row: BrandListRow) {
   if (saving.value) return;
   statusToggleId.value = row.id;
-  // 启停是独立命令：每次点击都是一个新意图（同键再来一次会被服务端当成回放，第二次点不动）
-  const intent = newSubmitIntent(`brand-toggle-${row.id}`);
   void saveAsync({
     id: row.id,
     patch: {
       status: row.status === BRAND_STATUS.ENABLED ? BRAND_STATUS.DISABLED : BRAND_STATUS.ENABLED,
     },
     version: row.version,
-    intent,
     // 启停没有弹窗可留：冲突时刷新列表让用户看到别人的最新状态，再点一次即可
     presentFailure: (err) => {
       if (err.code !== ERR.PRODUCT.BRAND_VERSION_CONFLICT) return false;
@@ -351,27 +319,21 @@ function toggleStatus(row: BrandListRow) {
       toastWarning('这个品牌刚被其他人改过，列表已刷新，请确认后再操作');
       return true;
     },
-  }).catch(() => intent.done());
+  }).catch(() => undefined);
 }
 
 const { mutate: deleteMutate } = useMutation({
-  mutationFn: (input: { row: BrandListRow; intent: SubmitIntent }) =>
-    masterDataApi.brandDelete(
-      { id: input.row.id, version: input.row.version },
-      { idempotencyKey: input.intent.key },
-    ),
-  onSuccess: (_r, input) => {
-    input.intent.done();
+  mutationFn: (input: { row: BrandListRow }) =>
+    masterDataApi.brandDelete({ id: input.row.id, version: input.row.version }),
+  onSuccess: () => {
     toastSuccess('删除成功');
     selectedKeys.value = [];
     refreshList();
   },
 });
 
-// 删除是一次性命令：确认那一刻建意图，成功/失败都作废（服务端失败会释放占位，重试本就该拿新键）
 function confirmDelete(row: BrandListRow) {
-  const intent = newSubmitIntent(`brand-delete-${row.id}`);
-  deleteMutate({ row, intent }, { onError: () => intent.done() });
+  deleteMutate({ row });
 }
 
 // ---------------- 批量操作（多选 → 启停/删除） ----------------
@@ -390,13 +352,9 @@ const BATCH_ACTIONS: DropdownOption[] = [
 ];
 
 const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
-  mutationFn: (input: { ids: number[]; status: BrandStatus; intent: SubmitIntent }) =>
-    masterDataApi.brandBatchStatus(
-      { ids: input.ids, status: input.status },
-      { idempotencyKey: input.intent.key },
-    ),
+  mutationFn: (input: { ids: number[]; status: BrandStatus }) =>
+    masterDataApi.brandBatchStatus({ ids: input.ids, status: input.status }),
   onSuccess: (r, input) => {
-    input.intent.done();
     const label = input.status === BRAND_STATUS.ENABLED ? '启用' : '停用';
     // skipped 里区分「本来就是目标状态」与「行已经不存在」：后者必须提示刷新，否则用户会对着过期列表反复点
     const missing = r.skipped.filter((s) => s.reason === 'missing').length;
@@ -415,14 +373,12 @@ const { mutate: batchStatusMutate, isPending: statusBatching } = useMutation({
     selectedKeys.value = [];
     refreshList();
   },
-  onError: (_e, input) => input.intent.done(),
 });
 
 const { mutate: batchDeleteMutate, isPending: batchDeleting } = useMutation({
-  mutationFn: (input: { ids: number[]; intent: SubmitIntent }) =>
-    masterDataApi.brandBatchDelete({ ids: input.ids }, { idempotencyKey: input.intent.key }),
-  onSuccess: (r, input) => {
-    input.intent.done();
+  mutationFn: (input: { ids: number[] }) =>
+    masterDataApi.brandBatchDelete({ ids: input.ids }),
+  onSuccess: (r) => {
     if (r.deleted) toastSuccess(`已删除 ${r.deleted} 个品牌`);
     if (r.skipped.length) {
       toastWarning(`${formatBatchSkipped(r.skipped)}，未删除`);
@@ -443,9 +399,7 @@ function confirmBatchDelete(ids: number[]) {
     positiveText: '删除',
     negativeText: '取消',
     onPositiveClick: () => {
-      // 键按「这批 ids」作用域：同一批重试沿用同键，换一批就是新意图
-      const intent = newSubmitIntent(`brand-batch-delete-${[...ids].sort((a, b) => a - b).join('-')}`);
-      batchDeleteMutate({ ids, intent }, { onError: () => intent.done() });
+      batchDeleteMutate({ ids });
     },
   });
 }
@@ -458,11 +412,7 @@ function onBatchAction(key: string | number) {
   const ids = [...selectedKeys.value];
   if (key === 'enable' || key === 'disable') {
     const status = key === 'enable' ? BRAND_STATUS.ENABLED : BRAND_STATUS.DISABLED;
-    // 键按「批次 + 目标状态」作用域：同一批同一动作重试沿用同键，换一批/换动作就是新意图
-    const intent = newSubmitIntent(
-      `brand-batch-status-${status}-${[...ids].sort((a, b) => a - b).join('-')}`,
-    );
-    batchStatusMutate({ ids, status, intent });
+    batchStatusMutate({ ids, status });
   }
   if (key === 'delete') confirmBatchDelete(ids);
 }
