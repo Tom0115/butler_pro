@@ -227,6 +227,12 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
     printWindow = null;
   }
 
+  let idemKey: { key: string; sig: string } | null = null;
+  function idemKeyFor(sig: string): string {
+    if (idemKey == null || idemKey.sig !== sig) idemKey = { key: crypto.randomUUID(), sig };
+    return idemKey.key;
+  }
+
   const submitMut = useMutation({
     mutationFn: (vars: { print: boolean; confirmOverReturn: boolean }) => {
       const common = {
@@ -244,12 +250,17 @@ export function useReturnCreate(ctx: ReturnCreateContext) {
           ...common,
         });
       }
-      return saleReturnApi.saleReturnCreate({
+      const createBody = {
         salesOrderId: salesOrderId.value,
         ...common,
+      };
+      return saleReturnApi.saleReturnCreate({
+        ...createBody,
+        idempotencyKey: idemKeyFor(JSON.stringify(createBody)),
       });
     },
     onSuccess: (data, vars) => {
+      idemKey = null;
       void queryClient.invalidateQueries({ queryKey: ['sale'] });
       void queryClient.invalidateQueries({ queryKey: ['product'] });
       if (sourceMode.value === 'edit') {

@@ -190,14 +190,21 @@ watch(editDetail, (d) => {
 
 const cellErrors = ref<ProCellError[]>([]);
 
+let idemKey: { key: string; sig: string } | null = null;
+function idemKeyFor(sig: string): string {
+  if (idemKey == null || idemKey.sig !== sig) idemKey = { key: crypto.randomUUID(), sig };
+  return idemKey.key;
+}
+
 const saveMutate = useMutation({
   mutationFn: (input: Record<string, unknown>) => {
     if (editId.value != null) {
       return purchaseApi.purchaseUpdate({ ...(input as object), id: editId.value, expectedVersion: expectedVersion.value! } as never);
     }
-    return purchaseApi.purchaseCreate(input as never);
+    return purchaseApi.purchaseCreate({ ...(input as object), idempotencyKey: idemKeyFor(JSON.stringify(input)) } as never);
   },
   onSuccess: (d: PurchaseDto) => {
+    idemKey = null;
     void queryClient.invalidateQueries({ queryKey: ['purchase'] });
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     toastSuccess(editId.value != null ? `已保存 ${d.orderNo}` : `已入库 ${d.orderNo}，金额 ${money(d.totalAmount)}`);
