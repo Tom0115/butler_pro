@@ -44,8 +44,8 @@ services:
       # 为 true 时才发 HSTS 与 CSP upgrade-insecure-requests（HTTP 站点发这两个会导致
       # 浏览器把同源子资源升级到 https:// 而整站加载失败）。
       HTTPS_ENABLED: ${HTTPS_ENABLED:-false}
-      # 数据库连接池上限（2026-10-27 审计补口）：默认 10，指标 butler_db_pool_* 读的就是它。
-      # 总连接数 = 本值 × server 实例数，须低于 PG 的 max_connections 减运维预留。
+      # 数据库连接池上限：默认 10。总连接数 = 本值 × server 实例数，须低于
+      # PG 的 max_connections 减运维预留。
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       # 进程时钟本地化（server 自身日志观感）；时区正确性不依赖它（date.ts 固定 +08，坑 72）
       TZ: Asia/Shanghai
@@ -93,119 +93,5 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # ==========================================================================
-  # 可观测性栈（2026-10-22）：Prometheus + Grafana + Loki + Promtail
-  #
-  # **全部挂在 `observability` profile 下——默认不启动**，`docker compose up -d`
-  # 的行为与之前完全一致。需要监控时：
-  #   docker compose --profile observability up -d
-  # 只在内网访问：Grafana/Prometheus 端口绑 127.0.0.1，不对外暴露。
-  #
-  # 为什么用 profile 而不是默认启动：
-  #   - 单机小店场景可能不需要监控（人少、能直接看页面）；
-  #   - 观测栈本身吃内存（Prometheus ~200MB / Loki ~150MB / Grafana ~100MB），
-  #     不该强制所有部署承担；
-  #   - 但**必须能一键开启并且开箱即用**（配置全在 deploy/observability/）。
-  # ==========================================================================
-  prometheus:
-    image: prom/prometheus:v3.1.0
-    profiles: ['observability']
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=15d'
-      - '--web.enable-lifecycle'
-    volumes:
-      - ./deploy/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./deploy/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
-      - promdata:/prometheus
-    ports:
-      # 只绑本机：监控数据不该出现在局域网/公网
-      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
-    depends_on:
-      server:
-        condition: service_healthy
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  # Alertmanager（主动通知,2026-10-24 就绪编排）：把 Prometheus 评估出的告警
-  # 主动推送出去（邮件/群机器人）。启用步骤见 deploy/observability/alertmanager/
-  # alertmanager.yml 头部注释（填两处占位）与 DEPLOY.md「主动通知」段。
-  # 未填占位时它照常运行——通知发不出去（SMTP 拨号失败仅记日志）,与"只评估
-  # 不推送"的暂缓状态等价,但链路已就位、Prometheus 侧零改动。
-  alertmanager:
-    image: prom/alertmanager:v0.27.0
-    profiles: ['observability']
-    volumes:
-      - ./deploy/observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-      - alertdata:/alertmanager
-    ports:
-      # 只绑本机：告警配置含渠道凭据,不对外暴露
-      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  grafana:
-    image: grafana/grafana:11.5.0
-    profiles: ['observability']
-    environment:
-      # 首次启动自动配好数据源与仪表盘（见 deploy/observability/grafana/provisioning/）
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
-      GF_USERS_ALLOW_SIGN_UP: 'false'
-      # 匿名只读：内网看板不必登录（改数据要登录）
-      GF_AUTH_ANONYMOUS_ENABLED: 'true'
-      GF_AUTH_ANONYMOUS_ORG_ROLE: 'Viewer'
-      GF_ANALYTICS_REPORTING_ENABLED: 'false'
-    volumes:
-      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
-      - grafanadata:/var/lib/grafana
-    ports:
-      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
-    depends_on:
-      - prometheus
-      - loki
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  loki:
-    image: grafana/loki:3.3.2
-    profiles: ['observability']
-    command: -config.file=/etc/loki/loki-config.yml
-    volumes:
-      - ./deploy/observability/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
-      - lokidata:/loki
-    ports:
-      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
-  promtail:
-    image: grafana/promtail:3.3.2
-    profiles: ['observability']
-    command: -config.file=/etc/promtail/promtail-config.yml
-    volumes:
-      - ./deploy/observability/promtail/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
-      # 读 docker socket 做容器发现；日志文件在 /var/lib/docker/containers
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-    depends_on:
-      - loki
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
 volumes:
   pgdata:
-  promdata:
-  grafanadata:
-  lokidata:
-  alertdata:
