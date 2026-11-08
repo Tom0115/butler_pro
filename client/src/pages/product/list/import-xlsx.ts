@@ -31,7 +31,7 @@ const FIELD_BY_COLUMN: Record<string, string> = {
 // 解析出的单行（未定字段类型，交契约 zod 校验收口）
 export type ParsedRow = Record<string, string | number | undefined> & { __row: number };
 
-// 模板单元格 → canonical 金额/数量文本（money.md string 模式）：空/非法为 undefined
+// 模板单元格 → canonical 金额/数量文本（backend.md string 模式）：空/非法为 undefined
 // （非法形态不静默归 0，交后端逐行反馈"须为数字"）
 function toMoneyText(v: string | number | undefined): string | undefined {
   const raw = typeof v === 'number' ? (Number.isFinite(v) ? v.toString() : '') : (v?.trim() ?? '');

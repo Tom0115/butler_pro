@@ -1,4 +1,4 @@
-// 响应协议与业务错误码（api.md）：成功 { code:'OK', message:'', data }，业务失败 { code, message:'给人看', data:null, details?:'给程序用' }；公共构件下沉独立文件，禁止内部模块从 index 导入。
+// 响应协议与业务错误码（backend.md）：成功 { code:'OK', message:'', data }，业务失败 { code, message:'给人看', data:null, details?:'给程序用' }；公共构件下沉独立文件，禁止内部模块从 index 导入。
 
 /** 表单字段级错误（VALIDATION_FAILED 的 details 结构） */
 export interface FieldError {

@@ -19,7 +19,7 @@ import {
   type ArchiveBatchStatusResult,
 } from '../master-data/archive.js';
 
-// 商品管理契约（REQUIREMENTS 3.1 / 5.4）：搜索走 search_text 多关键词 AND 全命中（5.4）；进货价按角色过滤（铁律 12）；品牌联想/随手建与单位下拉的契约在 master-data/ 域（brand.ts / unit.ts）；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点；无移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate 等字段不存在），进货价为纯人工维护字段。
+// 商品管理契约（REQUIREMENTS 3.1 / 5.4）：搜索走 search_text 多关键词 AND 全命中（5.4）；进货价按角色过滤（铁律 12）；品牌联想/随手建与单位下拉的契约在 master-data/ 域（brand.ts / unit.ts）；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点；无移动加权成本体系（avgCost/lastCostPrice/lastPurchaseDate 等字段不存在），进货价为纯人工维护字段。
 
 /** 商品状态（封闭小集合，DB 层 Prisma enum） */
 export const PRODUCT_STATUS = {
@@ -127,7 +127,7 @@ export const AUTO_CODE_RESERVED_MESSAGE = `以 ${AUTO_CODE_PREFIX} 开头的纯�
 
 // 商品编码「留空即自动」（REQUIREMENTS 5.4）：新建时留空 = 服务端分配 P + 顺序号（P1001、P10000…），空串按「未填」处理（表单清空输入框就是留空的自然表达，不该报「请输入商品编码」）；填写则仍是任意字符组合，唯一性由 code 唯一索引 + guardDb 兜底；编辑仍必填——改档不许把编码丢空
 
-// 编码输入归一（严格归一化）：编码是身份，只做两类「不携带信息差异」的等价变换、其余一律拒（交给 codeIssue），不做「猜用户想要什么」——① 空白形态统一：制表/换行/垂直制表/换页与全角空格 U+3000 → 半角空格，必须先替换再剥不可见，否则制表会被 stripInvisible 删掉、A 与 B 静默粘成一个词（坑 145 同源）；② 全角段 U+FF01–U+FF5E 转半角（Ａ→A、－→-、（）——编码的规范形式是 ASCII，Ａ－１ 与 A-1 必须是同一个码，只转字母数字会留下「字母转了、标点没转」的分裂；再做 NFC、剥不可见、两端 trim，内部空白保留、留给字符集白名单拒（文案才说得出「不能含空格」）；于是全角 Ｐ1001 到这里已是 P1001，随后被保留段规则拒（不是被静默当成系统号建出来）；口径见 docs/conventions/text.md
+// 编码输入归一（严格归一化）：编码是身份，只做两类「不携带信息差异」的等价变换、其余一律拒（交给 codeIssue），不做「猜用户想要什么」——① 空白形态统一：制表/换行/垂直制表/换页与全角空格 U+3000 → 半角空格，必须先替换再剥不可见，否则制表会被 stripInvisible 删掉、A 与 B 静默粘成一个词（坑 145 同源）；② 全角段 U+FF01–U+FF5E 转半角（Ａ→A、－→-、（）——编码的规范形式是 ASCII，Ａ－１ 与 A-1 必须是同一个码，只转字母数字会留下「字母转了、标点没转」的分裂；再做 NFC、剥不可见、两端 trim，内部空白保留、留给字符集白名单拒（文案才说得出「不能含空格」）；于是全角 Ｐ1001 到这里已是 P1001，随后被保留段规则拒（不是被静默当成系统号建出来）；口径见 docs/conventions/backend.md
 const CODE_WHITESPACE_RE = /[\t\n\r\v\f\u3000]/g;
 
 export function normalizeCodeInput(raw: string): string {
@@ -189,7 +189,7 @@ const ProductSaveBaseSchema = z.object({
   brandId: nullableIdField().default(null),
   spec: nullableTextField('规格', 50).default(null),
   unitId: idField().int({ message: '请选择单位' }),
-  // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（money.md 钱相关设计）
+  // 金额/数量字段统一 moneySchema 工厂（string 模式）：拒绝超过两位小数的输入 + 位宽护栏（backend.md 钱相关设计）
   salePrice: moneySchema('请输入销售价'),
   // 档案进货价（三态）：undefined = 不改动（编辑表单未提交该字段）、null = 清空、数值 = 写入（收口两位）
   purchasePrice: moneySchema('进货价须为数字').nullable().optional(),
@@ -272,7 +272,7 @@ export type ProductCreateDto = z.infer<typeof ProductCreateSchema>;
 /** 批量操作的选中 id 集合（三个批量端点共用同一上限） */
 // 走 idListField 而不是手拼「id 数组」（2026-11-04 商品域审查 F2）：批量入参是**集合**语义，
 // 重复 id 会让 skipped 与审计把同一行说两遍、也让「单次最多 200 个」的名额被重复项占掉。
-// 品牌/单位早就是 idListField，商品这里漏了 —— 三条批量删除入口的口径不该分叉（api.md「批量入参」）。
+// 品牌/单位早就是 idListField，商品这里漏了 —— 三条批量删除入口的口径不该分叉（backend.md「批量入参」）。
 export const ProductBatchIdsSchema = z.object({
   ids: idListField({
     max: PRODUCT_BATCH_IDS_MAX,

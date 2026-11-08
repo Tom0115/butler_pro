@@ -1,28 +1,33 @@
-# 前端通用约定
+# 前端约定（请求 / 状态 / 表单 / 表格 / Tailwind token）
+
+> 本文件合并原 frontend.md 与 tailwind.md；前端通用约定与设计 token 唯一登记。
+
+## A. 前端通用约定（原 frontend.md）
+
 
 > 只放"前端通用、不看就出错"的横切约定。领域 canonical 各归其位，此处只留指针：
-> 表格 → `client/src/components/ui/pro-table/README.md`；样式/token → `tailwind.md`；
-> 金额口径 → `money.md`；结构分层 → `structure.md`；表格类踩坑 → `../pitfalls.md`。
+> 表格 → `client/src/components/ui/pro-table/README.md`；样式/token → `frontend.md`；
+> 金额口径 → `backend.md`；结构分层 → `structure.md`；表格类踩坑 → `../pitfalls.md`。
 
-## 请求层
+### 请求层
 
 - **请求封装**：Axios 实例统一注入 `Authorization: Bearer <token>`（token 存 localStorage）、全部 POST + JSON body、timeout 30s；成功响应直接解出 `data`。落地件 `api/client.ts`。
 - **响应拦截器（按序）**：HTTP 401 → 清登录态跳登录页；403 → 提示无权限；500 → 提示系统繁忙；超时 → 提示"请求超时，请重试"；`code !== 'OK'` → 默认 `message.error(message)`（特殊错误码按契约联合类型分支处理）。落地件 `api/client.ts`。
 - **重试策略**：mutation（开单/改库存等写操作）**绝不自动重试**——防重复开单，防重靠按钮 loading + 单号唯一兜底；query 自动重试 1 次。落地件 `api/query-client.ts`。
 
-## 状态层（vue-query）
+### 状态层（vue-query）
 
 - **queryKey**：首位 = 模块名（如 `['product', 'list', params]`），响应式参数放 ref/computed 进 queryKey；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）。落地件 `api/query-client.ts`。
 - **返回值一律在 setup 顶层解构**：`const { data, isFetching } = useQuery(...)`——脚本读 `.value`、模板直接用；响应式选项（如 `enabled`）传 `computed(() => ...)`。v5 返回普通对象 + 自定义 ref，嵌套取 `query.data` 拿到的是 ref 壳（表格静默空表），详见 `../pitfalls.md` 63/⑲。
 - **loading**：列表 loading 统一由 `isFetching` 驱动 ProTable。
 
-## 路由与会话
+### 路由与会话
 
 - **路由守卫**：`router.beforeEach` 统一判 token（未登录跳 `/login`），仅此一项——**没有权限拦截**（2026-11-02 起系统无权限码，登录即达全部页面）。落地件 `router/index.ts`。
 - **不要复活权限判断**：不存在 `usePermission()`，别写 `role === 'admin'` 或按钮级/列级显隐；确需"这操作危险"的表达走二次确认（Popconfirm）与审计，不走权限。
 - **路由树与 auth store**：`/login` + 主布局嵌套路由（各模块懒加载）；pinia + persist 持久化 token/用户（localStorage key `butler-auth`）；登录后按 `mustChangePassword` 引导改密（`pages/Login.vue` → `/change-password`）。
 
-## 提示与兜底
+### 提示与兜底
 
 - **错误提示唯一弹点**：`api/toast.ts` 用 naive-ui `createDiscreteApi(['message','dialog'])` 建组件树外实例——axios 拦截器统一弹 `toastError`，业务代码用 `toastSuccess/toastWarning/toastInfo`；可撤销的高频操作（如开单删行）用 `toastUndo(text, onUndo)`（替代打断节奏的确认框）；作废/取消类确认统一 `confirmWithReason`（`composables/confirm-with-reason.ts`，原因必填）。**不装 message/dialog Provider，组件内禁止直接 `useMessage()`**。
 - **失败呈现可交给调用方（2026-11-03）**：默认 toast；某个失败要用弹窗/内联呈现时（如商品建档的唯一键冲突、幂等重提），在**请求发出前**把 `presentFailure(err) => boolean` 传给请求（`api/failure.ts` 的 `FailurePresenter`）：返回 `true` = 已呈现（拦截器不再 toast），返回 `false` 或自己抛错 = 回落 toast。为什么必须提前：toast 是响应到达那一 tick 就弹的，业务 `catch` 里才决定「我要弹窗」已经晚了。不变式：`client.ts` 只有一个 `toastError` 出口（`notifyFailure`），新增失败分支必须走它，不许自己弹。
@@ -33,16 +38,16 @@
   3. 请求失败 → `api/client.ts` 拦截器弹 `toastError`，**并且**给 `RequestError` 打 `handled = true`——全局兜底按该标记跳过，否则同一次请求弹两遍。新增错误出口时先判 `handled`，不要自己判断错误类型。
 - **发版后旧标签页点菜单 → chunk 404 → 白屏**：三处入口全部接到 `utils/chunk-reload.ts`——`router.onError`（懒路由加载失败）、`window.vite:preloadError`（**必须 `preventDefault()`**，否则 Vite 重抛同一错误）、以及被兜底层识别出的同类错误；处置 = `sessionStorage` 闸门（`butler-chunk-reload-at`，15 秒窗口）内首次整页重载一次自愈，窗口内再失败改为提示 `STALE_ASSET_TEXT` 让用户 Ctrl+F5（防刷新死循环）。识别谓词 `isChunkLoadError()` 收 5 条浏览器原话，新增判定加进该函数、不要在调用点散写字符串匹配。
 
-## 金额与日期
+### 金额与日期
 
 - **金额展示**：统一 `money()`（`utils/format.ts`，两位小数 + 千分位；空值显示 —）。
 - **金额/数量输入**：一律 `MoneyInput`（字符串受控、出参恒 string、空即 `''`）——输入期净化（全角数字/千分位逗号/杂字符收敛为打字中间态并 nextTick 强制回写原生 input，DOM 与状态永不失同步）；失焦归一（half-up 舍入 → min/max 钳制 → -0 归一；`'-'`/`'.'` 中间态归空串，全程不抛异常）；聚焦全选（地址栏模式，支持替换型直改，非法 min/max 忽略钳制）。`n-input-number` 的 number 值违反 strict string 契约，禁用。
 - **定位**：`MoneyInput` = 表单单格金额输入；开单/明细录入一律 ProTable（entry 形态）。
 - **纯逻辑归位**：`utils/money-input.ts`（框架无关纯函数，按 `structure.md` 落 utils）；组件本体在 `components/ui/MoneyInput.vue` 平铺。
-- **前端金额计算**：一律经 `utils/money.ts`（@butler/money-core 的宽容展示适配层）——Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术（见 `money.md`）；大写金额转换工具函数供送货单打印。
+- **前端金额计算**：一律经 `utils/money.ts`（@butler/money-core 的宽容展示适配层）——Decimal 实例与折扣率常量唯一来源在内核，页面禁止散写金额算术（见 `backend.md`）；大写金额转换工具函数供送货单打印。
 - **日期**：展示走 dayjs 工具；**选择器用 NDatePicker 的 `formatted-value` + `value-format="yyyy-MM-dd"`**——naive 的格式 token 是 date-fns 风格（小写 `yyyy`），与 dayjs 的 `YYYY-MM-DD` 不同，写错不报错但值错。
 
-## 组件复用
+### 组件复用
 
 - **列表页骨架**：搜索区 + 表格 + 分页的模式复用 `components/shells/MasterDataPage.vue` 等通用件；动作带语义固定为**主操作（新建/批量）在 `#toolbar` 左、刷新/导出在 `#toolbar-right` 右**（B5 已全量归一）。
 - **打印/导出**：打印一律独立组件，不复用页面布局；导出唯一落盘层是 `utils/export-xlsx.ts` 的 `downloadXlsx(aoa, filename, sheetName)`（**async**，内部惰性 `await import('xlsx')`，调用方必须 `await`；页面禁止各自复制一份包装）。**「导出当前筛选全量」不得页面内联分页循环**：`utils/collect-pages.ts` 的 `collectAllPages(fetchPage, pageSize)` 统一拉全量（先拉第 1 页判空/超限，`EXPORT_ROW_LIMIT = 5000` 内不超限才续拉；`status` / `total` / `rows` / `first` 四字段），`composables/use-list-export.ts` 的 `useListExport()` 提供 `exporting` 态、重复点击防护、`visibleColumns()`（自动滤掉 `actions` 列）与 `runExport()`；组 AOA 用 `exportRowsToXlsx()`。分页上限常量取契约包 `PAGE_SIZE_MAX / PAGE_SIZE_DEFAULT`，禁止散写 100/20。
@@ -55,13 +60,13 @@
 - **明细底窗**：统一 `pages/sale/panes/DocItemsPane.vue` 的 `<doc-items-pane>`——`orderId/open/caption/columns/data/loading/summary/initialLoading`；面板 chrome、拖高、收起 tab、高度机构在壳内，页面只做查询与合计（槽位可按列降档）。
 - **图表**：ECharts（vue-echarts + echarts/core 按需注册），仅用于仪表盘趋势图——只注册用到的 chart/components/renderer；**必须落在 `pages/dashboard/TrendChart.vue` 并只用 `defineAsyncComponent` 引入**（echarts 508 kB，静态引入会让落地页首屏多背 172 kB gzip；加图表按同法新建组件，别往页面里塞 `use([...])`）。
 
-## 表单
+### 表单
 
 - **基础**：naive NForm/NFormItem（`:model` + `:rules`，提交前 `formRef.validate()`，reject 即校验失败保持弹窗）；规则与后端 zod schema 保持一致（人肉对照，**后端为准**）。
 - **明细行录入**：走 ProTable（entry/display），不再用"表单 + 逐行 NFormItem"承载明细——表格统一后全仓已无逐行 `:model="item"` 用法。
 - **筛选下拉的"无筛选"态**：一律显式"全部"选项（value `'all'`，查询构建出口折叠为 undefined——样板 sale/List 业务员与开票、product/List 品牌库存状态），禁"不限"占位符 + clearable（空态语义要可见可点）；远程搜索型选择器例外（如客户——选项区被搜索结果占据），保留"全部××"占位 + allow-clear。
 
-## 页签栏与 KeepAlive
+### 页签栏与 KeepAlive
 
 - **机制**：`components/layout/tabbar/AppTabBar.vue` + `store/tabbar.ts`（localStorage key `butler-tabbar`，只持久化 tabs）——打开页面即建签（身份 = fullPath）、已开跳转、按签保活（KeepAlive include 随签增删）、可拖拽换位（首页钉首位）、右键卡片（关闭当前/其他/全部）。
 - **关闭激活签 = MRU**：跳转目标 = 访问序里最近的幸存签（从哪来回哪去——位置邻接会把人丢进无关上下文）；访问序是内存态不持久化（刷新后由路由同步重建），空序退化位置邻接（右 → 左）→ 调用方兜底首页；关闭后台签激活不动。数据新鲜度由 vue-query 层解决（写后按模块失效 + 切回页签重拉），状态复位走关签重开。
@@ -69,14 +74,93 @@
 - **页签归一 `meta.tabKey`**：声明了 tabKey 的路由（编辑商品/客户、销售开单）以 tabKey 为页签身份与 KeepAlive 渲染键（`tabKey ?? fullPath`）——同键换参数 = **原位替换内容不裂签**；组件须自行 watch 路由参数重装载（样板 `pages/product/form/use-product-form.ts` 的 loadFor），换单前有未保存修改走 `onBeforeRouteUpdate` 确认（样板 `pages/product/Form.vue`）。只读详情页**不声明** tabKey（fullPath 多签保留，对比场景成立）。
 - **启动期校正持久化签**：`localStorage` 里的 `tabs[].cacheName` 是建签当时的**快照**，页面改名（路由 name / `meta.cacheName` / 组件 `defineOptions.name`）后老签指向不存在的组件名 —— 页面照常打开、但进不了 KeepAlive `:include`，切走再回来输入全丢且零报错。`App.vue` setup 内同步调 `useTabbarStore().reconcileTabs(router)`（早于首屏渲染）按当前路由表重算 cacheName/title/tabKey、丢弃路由表里已不存在的路径（判据「命中链为空 或 解析后 fullPath 与记录不一致」，catch-all 会把它解析成 `/`）、同 tabKey/同 fullPath 去重；`openTab` 的归一签分支同时刷新 cacheName/title（否则同一会话内改名仍不保活）。规则在 `store/tabbar-reconcile.ts`（纯函数，`tabbar-reconcile.test.ts` 覆盖四种失效形态）。
 
-## 表格
+### 表格
 
 - **一律 ProTable**：`components/ui/pro-table` 的 `<pro-table>`（TanStack Table v9 headless + 自有皮肤），**双形态** `mode='display'`（默认，数据表格）/ `mode="entry"`（开单表格：键盘流/候选层/校验标记/fixedRows）；只读文书 / mini 表走 display 最小配置。**canonical 文档 = `client/src/components/ui/pro-table/README.md`**（分层/状态桥/列工程/持久化/样式规格/接入契约）；演示页 `/dev/pro-table`（**仅 dev 注册**，生产包不产出该 chunk），护栏 `pnpm e2e pro-table`。
 - **分页**：一律 `v-model:page/page-size` + `{ mode: 'remote', total }`（服务端）或 `{ mode: 'local', pageSize }`（客户端切片）；**服务端分页必须同时传 `remote`**，否则本地再切一刀。默认页大小与选择器档位取 `utils/pagination.ts` 的 `DEFAULT_PAGE_SIZE` / `PAGE_SIZE_OPTIONS`（源自契约包 `PAGE_SIZE_DEFAULT / PAGE_SIZE_MAX`），**禁止散写 20/100 或裸数组 `[10, 20, 50, 100]`**——契约收紧后裸档位会给出服务端必拒的值（400）。**页码必须回收**：服务端分页页用 `usePagination().clampTo(total)`（`watch` 该页 total）把越界页拉回，否则删空末页会停在空页——表里 0 行、页脚仍写「共 N 条」（ProTable 只在每页条数变化时回第 1 页，不反推页码）；新建成功且列表升序时还要 `setPage(pageCount(total + 1))` 跳到末页，否则新行落在末页、用户停在第 1 页会以为没保存。`clampTo` 目前品牌页与 `MasterDataPage`（单位/分类）已接，其他列表页逐页接入时一并补。
 - **抽屉/浮层里的表格查询**：同一组件被不同主体复用（如按档案 id 切换的明细抽屉）时，`placeholderData` 不能直接写 `(prev) => prev`——换主体会把上一个主体的行和计数顶在第一帧，用户读到的就是「这条档案的引用」。必须按主体 id 隔离：`(prev, prevQuery) => prevQuery?.queryKey?.[3] === id.value ? prev : undefined`（queryKey 里 id 的位置要在注释里写明，它不参与类型检查）；同时标题在无数据时显示「…」而不是 `?? 0`（换主体瞬间报 0 会被读成「没有商品引用它」）。关键字检索同样要过 `useDebounced`，且 `watch` 的是**防抖值**而非原始值，否则一次输入会拆成「旧词 + 新词」两次请求。护栏：Playwright 用 `page.route` 注入 900ms 延迟，断言切换主体首帧不含上一主体的行与计数。
 - **列表查询参数**：分页/日期窗/空串三件机械转换走 `utils/list-query.ts` 的 `pageParams()` / `dateWindowParams()` / `optionalText()`；**字段映射仍写在各页 `listQueryParams`**（各页筛选项本就不同，硬合并成万能工厂是假抽象）。列表查询与导出必须共用同一个 `listQueryParams`，不许各写一套。搜索无命中的引导文案统一取 `utils/empty-hint.ts` 的 `EMPTY_SEARCH_HINT`（`e2e/pro-table.spec.ts` 有断言直读这句，改文案须同步护栏）。
 - **自定义格**：一律 `slot` 列 + 模板 slot（`cellRendererFn`/`gridOptions`/`apiRef` 等旧通道已无；样例 `pages/product/List.vue` 的操作列/状态列/改价格）。
-- **行内色与对齐**：正负数/状态色用语义 token（`--bp-success/--bp-warning/--bp-error` → `text-success` 等工具类，与 NTag type 同源）；数字列右对齐 + `tabular-nums`、表头 500 字重、空值降噪"—"。token 刻度见 `tailwind.md`。**单据状态 → 标签色的映射唯一来源是 `utils/status-color.ts`**（`SALES/PAYMENT/PURCHASE/STOCKTAKE_STATUS_COLOR` + `statusTag(value, colors, names)` 出 `{ type, text }`），页面禁止再写 `const STATUS_COLOR = {...}`；色调属纯前端观感、不上 wire，故不进契约包。
+- **行内色与对齐**：正负数/状态色用语义 token（`--bp-success/--bp-warning/--bp-error` → `text-success` 等工具类，与 NTag type 同源）；数字列右对齐 + `tabular-nums`、表头 500 字重、空值降噪"—"。token 刻度见 `frontend.md`。**单据状态 → 标签色的映射唯一来源是 `utils/status-color.ts`**（`SALES/PAYMENT/PURCHASE/STOCKTAKE_STATUS_COLOR` + `statusTag(value, colors, names)` 出 `{ type, text }`），页面禁止再写 `const STATUS_COLOR = {...}`；色调属纯前端观感、不上 wire，故不进契约包。
 - **图标**：一律 `<ui-icon name="..." :size="n" />`（注册表 `components/ui/ui-icon/icons.ts`，禁止直接 import lucide）。
 - **开单页键盘流**：搜索格回车 = 选中首个结果填充行 → 焦点跳数量框可直改，全程可不碰鼠标；异步候选未高亮时的"回车选首条"兜底见 `../pitfalls.md` ⑭。
 - **打印表豁免**：打印视图保留原生 table（物理墨/黑框/mm 规则不同）。
+
+---
+
+## B. Tailwind CSS v4 与设计 token（原 tailwind.md）
+
+
+> 锚 = 本系统密度诉求 + naive-ui 组件引擎（非 shadcn 参照系）：token 三层分层 +
+> 构建期生成静态 CSS + 语义词汇收口（色板禁入模板）。
+
+### 架构：tokens/ 三层 + 登记表 → 双消费端 + 两生成物
+
+```
+styles/tokens/
+  palette.ts   L0 原始色阶（zinc/blue/red/green/amber 梯）——内部件，模板/组件禁止直接消费
+  seed.ts      L1 种子：品牌色链 + 密度组（控件三档 36/28/40、表格行高 34、格距 8——密度是一等公民，新密度值必须先入种子）
+  derive.ts    派生公式：withWhite（全站浅底唯一公式，10% 混白）、withAlpha（半透明罩灰）
+  semantic.ts  L2 语义层：面/线/字/状态 + 圆角/阴影/字号 + 表格刻度 + tagDisabled 常量
+  registry.ts  唯一登记表：--bp-*/--tbl-* 的 var 名 + 取值 + 值来源 key +
+               是否薄出工具类（util）——一处登记、两处生成；漏登记由守护规则十拦
+  index.ts     汇出口（'@/styles/tokens' 解析目标）
+    ├─→ client/scripts/theme-vars-lib.ts 渲染两生成物（committed，头部 GENERATED）：
+    │     styles/theme-vars.css    :root 值集——未分层声明压过 @layer theme；:root 继承
+    │                              使 teleport 浮层同饮一源；每 var 单行（git diff 可读）
+    │     styles/theme-bridge.css  @theme inline 桥——工具类编译为 var(--bp-*) 引用而非
+    │                              内联值（透明度修饰走 color-mix）
+    │     生成 = pnpm tokens:build（node 24 原生跑 .ts）；dev 下 vite 插件 butlerThemeVars
+    │     在 tokens 变更时自动重生成——改 tokens 即全页联动，与旧运行时注入体验等价
+    ├─→ styles/naive-theme.ts → buildNaiveThemeOverrides（具体 hex：naive 对颜色做
+    │     JS 运算，不能传 var()；App.vue 与 api/toast.ts discrete API 共用）
+    └─→ styles/index.css 只留手写部分：间距基准 --spacing、内容限宽 --container-*、动画
+```
+
+- 改色/改刻度：只改 `styles/tokens/`。新增一个 token = 在 `semantic.ts` 加值 **且** 在 `registry.ts` 登记（`util` 决定是否薄出工具类）——只做前者会被 `pnpm lint` 守护规则十拦下。
+- 忘跑 tokens:build 会被新鲜度守护拦下（规则四，两个生成物都查）；两个生成物勿手改（头部 GENERATED 标记）。
+- **坑 57（必记）**：`@theme` 键名去掉 `--color-` 前缀后即工具类后缀——文字色键名必须裸名（`--color-strong`→`text-strong`；写 `--color-text-strong` 会生成 `text-text-strong`，模板里的类静默不存在）。守护规则十拦截该前缀。
+- 暗色模式预留：届时生成器补发 `.dark {}` 值集 + naive darkTheme，架构不动。
+- 已知代价：桥放在被 `@import` 的文件里时，Tailwind 仍会把 42 条映射变量发射进 theme 层（放在入口文件时纯 `inline` 不发射）——约 +1.5KB minified、define-only 无消费方，A/B 已验证零功能差异；若要抠掉得把桥退回入口文件内联生成，不值。
+
+### Token 速查（值见 tokens/，此处只列语义与工具类）
+
+| 族 | token（--bp-*） | 工具类 |
+|---|---|---|
+| 面 | bg-canvas、surface、surface-muted、surface-shade、surface-shade-strong、surface-dark | bg-canvas、bg-surface、bg-surface-muted、hover:bg-surface-shade（-strong）、bg-surface-dark |
+| 线 | line、line-weak | border-line、border-line-weak |
+| 字 | text-strong/body/sub/muted/weak/faint/invert | text-strong、text-body、text-sub、text-muted、text-weak、text-faint、text-invert |
+| 交互 | primary(-hover/-pressed/-bg) | bg-primary、bg-primary-bg、bg-primary/15（color-mix 修饰） |
+| 状态 | error(-hover/-pressed/-text)、success(-bg)、warning(-bg) | text-error、text-error-text、bg-success-bg、bg-warning-bg |
+| 圆角 | radius-xs/md/lg/xl/inner-xl = 4/6/10/14/13 | rounded-xs…（四档：4 小方件 / 6 控件 / 10 弹层 / 14 岛 + 岛内径派生档；xs 为固定值档不随全局缩放） |
+| 阴影 | shadow-xs/sm/md/overlay | shadow-xs…、shadow-overlay（xs/sm/md 与 naive boxShadow1/2/3 同源；overlay 弹层深投影——悬浮卡/拖拽克隆同饮此档） |
+| 字号 | text-xs…3xl = 12/13/14/16/20/22/28 | text-xs…text-3xl（节标题 lg、2xl 登录等大标题、大数字 3xl） |
+| 表格 | --tbl-*（border/border-weak/header-bg/row-h/cell-pad-x/row-hover/font-size） | 仅 CSS 消费（ProTable `--pt-*` 别名；表格唯一物种 = ProTable） |
+
+### 使用规则
+
+- **颜色禁散写**：模板只写语义类或 `var(--bp-*)`。色板类（zinc-* 等 tailwind 全色系族）与 bg-white/text-white **禁用**（守护规则六）——色板是 tokens/ 内部件，直写即绕过语义层，暗色/换肤会全站漏改。hex 唯一合法位置 `styles/tokens/`。
+- **间距一律刻度类**：`--spacing: 4px` 基准下刻度类即精确 px（p-4=16、gap-2=8、py-0.5=2）——节奏值（2/4/6/8/10/12/16/20/24/32）禁任意值写法（守护规则七）；结构常量（侧栏 100、头 64、页签 40/30 等）用任意值 `w-[100px]` 并注释用途。
+- **字号只用七档命名类**，不写 `text-[15px]` 任意值（40px 登录 hero 例外）；black 透明度阶（text-black/45）禁用。
+- **阴影禁字面量**（守护规则九）：影四档封闭（xs/sm/md 微影三级 + overlay 弹层深投影），模板写 `shadow-xs…shadow-overlay` 语义类、CSS 写 `var(--bp-shadow-*)`；`shadow-[0 4px…]` 字面量与 `box-shadow: 0…` 字面量禁用，任意值括号只许 var 消费（`shadow-(--bp-*)`）；inset 结构性绘制（选中环/固定列渐隐缘）豁免——几何私有不属影档语义。工具类同名同源靠 `@theme inline` 映射（漏映射会让 shadow-xs/sm 静默回落 Tailwind 默认值）。
+- **canvas 渲染（echarts 等）不吃 CSS var**：运行时 `getComputedStyle` 读取（样例 Dashboard.vue），兜底 import tokens 同值。
+- 类名静态可扫描（禁运行时拼接）；父级悬停显显隐用 group/group-hover；被未分层样式（naive 运行时注入/打印 CSS）压制时用 `!` 后缀。
+- **反向：源码里别写「类名形态的字面量」**（坑 67）——扫描器按全文抽候选，不分注释/字符串，注释里写 `shadow-xs/sm` 会凭空编译出真规则；并列说明用「与」分隔。
+- **CSS 注释内禁「星号紧跟斜杠」连写**（坑 53）；编辑器装 Tailwind CSS IntelliSense。
+- 新增语义词汇的验证法：探测供应 CSS（dev 下 `/src/styles/index.css`）里 `.类名 ` 规则真存在——子串探测要带点号，裸名会被 `--bp-*` 变量声明干扰。守护规则十已自动断言登记完备性，手工探测只作复核。
+
+### 壳分型与页面骨架
+
+- 页根 = `flex h-full flex-col`；列表页走 ListShell（内容内边距 16px 档）、表单页走 FormShell（表单留白 60/30）、单据页走 DocShell（20px 档）——三壳分型是刻度定稿，不在页面里另写内容内边距。
+- 表单内容限宽 `max-w-form`（1040）/ `max-w-form-narrow`（720）；单据卡 `max-w-doc`（1160）。
+- naive 组件 DOM 不吃 scoped 样式（坑 ㉞）：只能声明式 props、attrs 内联样式、或其自有 `--n-*` 变量。
+
+### 打印体系豁免
+
+`print-paper-css.ts`、`utils/print/delivery-note.ts`、`Print*.vue`、`StocktakePrint.vue` 保留物理墨/宋体/mm 规则与原生色值，**不进** token 体系（守护脚本已白名单）。
+
+### 视觉回归护栏
+
+`e2e/visual`（`pnpm e2e:visual`）：11 关键路由像素基线，等价重构验收 = 不更新基线全绿；有意变更才 `--update-snapshots`。详见 testing.md。
+
+---

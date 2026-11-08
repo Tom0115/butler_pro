@@ -4,7 +4,7 @@ import { dateString, refineDateWindow } from './core/date-field.js';
 import { moneyDtoSchema, quantityDtoSchema } from './core/money.js';
 import { idField, optionalIdField } from './core/number-field.js';
 
-// 报表契约（REQUIREMENTS 3.6 / A1）：库存变动汇总（时间段 × 商品，纯数量口径）——期初/采购入库/销售出库/退货净/调整盘盈亏/期末（采购入库数量列必在：purchase_in 流水不进报表则期末恒等式破，必联动机口）；销售报表（日/商品/客户）：单数/销售额/其中税额（无成本/毛利/支付方式维度）；日期入参均为 YYYY-MM-DD 含当天（end 以 < end+1day 计算）；金额/数量 wire 格式 = canonical 十进制文本（money.md string 模式）。
+// 报表契约（REQUIREMENTS 3.6 / A1）：库存变动汇总（时间段 × 商品，纯数量口径）——期初/采购入库/销售出库/退货净/调整盘盈亏/期末（采购入库数量列必在：purchase_in 流水不进报表则期末恒等式破，必联动机口）；销售报表（日/商品/客户）：单数/销售额/其中税额（无成本/毛利/支付方式维度）；日期入参均为 YYYY-MM-DD 含当天（end 以 < end+1day 计算）；金额/数量 wire 格式 = canonical 十进制文本（backend.md string 模式）。
 
 export const InventorySummaryRowSchema = z.object({
   productId: idField(),

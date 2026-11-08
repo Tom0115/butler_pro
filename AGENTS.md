@@ -20,7 +20,7 @@
 4. 沉淀：踩到新坑 → 回写 docs/pitfalls.md 对应组顶部 + `docs/pitfalls-index.md` 对应组顶部补一行；新决策 → 回写对应层文档；两者都不许只留在对话里
 ```
 
-## 铁律速查（违反 = bug；详细依据见 docs/conventions/api.md、backend.md 与 REQUIREMENTS.md 第 6 节）
+## 铁律速查（违反 = bug；详细依据见 docs/conventions/backend.md、backend.md 与 REQUIREMENTS.md 第 6 节）
 
 1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health`（协议端点），不设其他例外
 2. **响应协议四字段**：`{ code, message, data, details? }`；401/403/500 保留真实状态码
@@ -42,7 +42,7 @@
 pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提交前必跑；gate=lint+typecheck 快速门禁；gate:full=全量门禁（含真库探针，需 dev PG；原名 ci 被 pnpm 11 内置命令遮蔽，坑 105）
 ```
 
-**完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见 `docs/conventions/structure.md` 的「命令速查」段（canonical）；改表先读 `docs/conventions/migrations.md`（canonical）：`--create-only` → 改名到 `<日期><序号>` 之后 → 删 3 条 trgm 误报 `DROP INDEX` → deploy。**
+**完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见 `docs/conventions/structure.md` 的「命令速查」段（canonical）；改表先读 `docs/conventions/database.md`（canonical）：`--create-only` → 改名到 `<日期><序号>` 之后 → 删 3 条 trgm 误报 `DROP INDEX` → deploy。**
 
 ## 已知坑索引
 
@@ -59,18 +59,18 @@ pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提�
 | 里程碑与验收标准 | docs/REQUIREMENTS.md 第 7 节 |
 | 里程碑 GUI 验收清单（自检用） | docs/archive/M7.md |
 | 技术栈 / 工程结构 / monorepo 规则 / 模块与页面代码组织 / **完整命令表** | docs/conventions/structure.md |
-| **写迁移**（执行序 / 身份选择 / 模板 / 验收三条 / 六条红线）；**哪些 SQL 是手写、schema 表达不了的**（逐项登记册） | docs/conventions/migrations.md、docs/conventions/handwritten-sql.md（canonical） |
-| API 协议 / 契约模式 / 错误码 / 常量与枚举；**文本清洗与搜索归一**（哪类字段用哪个归一件、编码为何保符号） | docs/conventions/api.md、docs/conventions/text.md |
+| **写迁移**（执行序 / 身份选择 / 模板 / 验收三条 / 六条红线）；**哪些 SQL 是手写、schema 表达不了的**（逐项登记册） | docs/conventions/database.md、docs/conventions/database.md（canonical） |
+| API 协议 / 契约模式 / 错误码 / 常量与枚举；**文本清洗与搜索归一**（哪类字段用哪个归一件、编码为何保符号） | docs/conventions/backend.md、docs/conventions/backend.md |
 | 前端通用约定（请求封装 / vue-query / 表单 / 页签 / toast / MoneyInput） | docs/conventions/frontend.md |
-| Tailwind CSS v4 与设计 token（唯一登记表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/tailwind.md |
+| Tailwind CSS v4 与设计 token（唯一登记表 tokens/registry.ts / 两个生成物 / naive 主题 / 刻度表 / 禁写清单） | docs/conventions/frontend.md |
 | ProTable 统一表格（双形态 / TanStack v9 状态桥 / 列工程 / 生产接入；唯一表格物种，只读文书/mini 表走 display 最小配置） | client/src/components/ui/pro-table/README.md（canonical） |
 | 后端约定（Guard / 事务 / 库存入口 / 日志 / 配置 / 索引） | docs/conventions/backend.md |
-| **新增/改造任何增删改查**（写命令九段执行序 / 读四形态 / 幂等矩阵 / 锁序 / 新增域验收清单） | docs/conventions/crud.md（canonical） |
+| **新增/改造任何增删改查**（写命令九段执行序 / 读四形态 / 幂等矩阵 / 锁序 / 新增域验收清单） | docs/conventions/backend.md（canonical） |
 | 测试约定、验收证据标准（什么算"测过了"）与 e2e 护栏 | docs/conventions/testing.md |
 | **代码审查基准**（审查器视角：什么算错 / 风险分级 / 必跑命令 / 意见格式 / 收敛；AI 审代码前必读） | REVIEW.md（canonical） |
 | 前端重构结论 / 抽象层复用入口 / 遗留项（已结项，再动前端结构时先读） | docs/archive/refactor-backlog.md |
 | 部署（compose / 备份 / 打印 / 针打坑） | docs/conventions/deployment.md |
-| 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/money.md（实现层 @butler/money-core） |
+| 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/backend.md（实现层 @butler/money-core） |
 | 踩坑全文（症状 / 根因 / 处置 / 教训） | docs/pitfalls.md |
 | Naive UI 组件 API/示例存疑 | 官方文档 naiveui.com（中文）；写不熟的组件先查再写，注意 prop 名差异（allowClear→clearable、showSearch→filterable 等） |
 

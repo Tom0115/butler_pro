@@ -1,4 +1,9 @@
-# 后端约定
+# 后端约定：核心 / 写命令 / 契约 / 金额 / 文本（canonical）
+
+> 本文件合并原 backend.md、crud.md、api.md、money.md、text.md 五份细则；铁律速查见 AGENTS.md。改任何写端点 / 迁移 / 文本归一 / 金额口径前先读本文件对应节。
+
+## A. 后端核心（原 backend.md）
+
 
 > 铁律速查（AGENTS.md）是底线摘要，细则在此。
 
@@ -7,7 +12,7 @@
 - **库存扣减**：统一走库存服务，事务 + `SELECT ... FOR UPDATE` 行锁（并发同一商品串行化），**负库存照记不拦截**（台账如实，负数 = 待补录入库信号，见规则 C2）；所有库存变动必须产生 inventory_records 流水；**其他代码禁止直接写 inventories 表**（规则 B1）
 - **成本体系未采用**：无均价/成本快照/毛利计算；商品进货价为人工维护参考价（全员可见可写；销售单行在建单时冻结这份快照，供开单低于进货价软警示用——采购单只记事实台账，不回写商品档案价）
 - **无权限码**：登录即用全部功能；`roles.permissions` 列保留但恒空，**不参与任何判定**（别再复活字段级权限——字段门散在读/写/快照 9 条路径上，必然长成"读置空、写丢弃、改价 403"三套语义）。不可逆动作靠 operation_logs 留痕（铁律 10/12）；账号侧三条兜底：不能停用自己、不能停用最后一个启用账号（`SYSTEM_LAST_USER`）、重置密码强制下次改密
-- **日志**：登录、作废、删除、修改已生效单据、库存调整、盘点确认、角色变更等关键操作写 operation_logs。**写侧快照只许一份映射**：商品建档的 `after` 与编辑的 `before/after` 共用 `productAuditSnapshot`（`server/src/modules/product/item/shared/product-audit.ts`），三处各写一遍 = 加字段必漏一处（坑 94）；快照金额不套 `moneyText`，与历史条目同口径（decimal.js 省略末尾零）；**审计与业务同事务的适用范围（哪些必须、哪些不需要、多事务命令归属）见 `crud.md` §5**
+- **日志**：登录、作废、删除、修改已生效单据、库存调整、盘点确认、角色变更等关键操作写 operation_logs。**写侧快照只许一份映射**：商品建档的 `after` 与编辑的 `before/after` 共用 `productAuditSnapshot`（`server/src/modules/product/item/shared/product-audit.ts`），三处各写一遍 = 加字段必漏一处（坑 94）；快照金额不套 `moneyText`，与历史条目同口径（decimal.js 省略末尾零）；**审计与业务同事务的适用范围（哪些必须、哪些不需要、多事务命令归属）见 `backend.md` §5**
 - **模块依赖方向**：模块间只通过对方 service 调用、禁止循环依赖；跨模块常量放对方模块独立常量文件或契约包，禁止从对方 service 文件 import；**common 不反向依赖任何 module**（只允许 type-only import）。库存唯一入口 = inventory 服务的 `changeStock`（规则 B1），sale / purchase / inventory / 商品导入一律经它改库存
 - **数据库入口（PrismaService）**：Prisma 7 经 driver adapter 连接（`@prisma/adapter-pg` + `pg`，连接串取自 ConfigService）；`PrismaModule` 为 `@Global()` 全局模块，PrismaService 是全系统唯一数据库入口，随优雅停机断连
 - **认证体系**：`@nestjs/jwt` + `bcryptjs`（Windows 无原生编译风险）；JwtModule 有效期 7 天，payload 仅身份标识（userId/username/name/tokenVersion），`JwtAuthGuard`（全局，`@Public()` 豁免 login/health）校验签名与 `tokenVersion`（改密/重置密码递增，旧 token 立即失效；改密响应换发新 token 由前端替换）；**手写 Guard 不用 passport**，且没有权限 Guard——`@CurrentUser()` 取请求用户即代表已登录
@@ -51,3 +56,498 @@
 - **品牌批量（2026-10-29）**：`MasterDataBrandService.batchStatus` 单条 `updateMany({ where: { id: { in } , status: { not: target } }, data: { status, version: { increment: 1 } } })`——只改状态确实变化的行，全已是目标态时返回 `updated: 0`，version 自增防旧编辑把状态改回。`MasterDataBrandService.batchDelete` 预检引用后，事务内 `SELECT id, name … ORDER BY id FOR NO KEY UPDATE` 锁读，**只有锁住的行走删除**（锁不到的行＝已被另一路删掉，逐行进 `skipped`），`deleted + skipped.length === attempted`；审计 `detail` 固定 `{ attempted, deleted, candidates, skipped }`，`candidates` 只记真正删掉的行（名字从锁读里拿，行删掉再查不到，坑 134/170），FK 兜底 `PRODUCT_IN_USE`。`MasterDataBrandService.list` 的 rows 与 total 走同一只读 `RepeatableRead` 快照事务，行与 DTO 同形（2026-11-05 起无 `productCount`）；`detail` 按 id 单取单行。
 - **系统初始化**（首次部署自动执行）：管理员账号 admin（首登强制改密）、管理员/店员两角色（岗位标签，`permissions` 恒空）、预置常用单位 14 个
 
+
+---
+
+## B. 写命令与 CRUD 固定流程（原 crud.md）
+
+
+> 铁律速查与各 conventions 是分域细则；本文是**写命令的执行序**——新增或改造任何写端点，先按第 1 节走完九段，再过第 12 节五条红线，最后用第 10 节自检。
+> 顺序即正确性：任何一段提前、挪到事务外或与另一段合并，都会退化成右列那类事故。
+
+### 1. 写命令九段（固定顺序，不许跳）
+
+| # | 段 | 必须做的事 | 落点 | 漏了会怎样 |
+|---|---|---|---|---|
+| 1 | 契约 | 端点 + body/response schema + 错误码进契约包；可空字段三态（undefined 不改 / null 清空）；数组必须有 `.max()`；id/version 用 `idField`/`versionField` | `packages/api-contracts` | 前后端漂移；脏数据到服务层才炸 500 |
+| 2 | 路由 | 全 `POST /api/<模块>/<动作>`；`@Body()` 配 `ZodValidationPipe`；操作者用 `@CurrentUser()`，IP 取 `req.ip` | controller | 绕过校验；审计缺人缺 IP |
+| 3 | 守卫 | 鉴权 → `@Idempotent()` 原子占位 → 预算检查（`remainingMs <= 0` 不启动业务） | `common/idempotency` | 超时重试双写；键被钉死 24h |
+| 4 | 预读 | 事务外只做快路径：取 before 快照，version 过期**优先于**引用判定；引用预检 `findFirst` 命中即停；before 只喂审计与快路径，**算增量一律锁内重读**（§12） | service | 审计无 before；用户先去改一堆商品 |
+| 5 | 事务 | 一律走 `withWriteTx(prisma, guardMap, fn)`——内部就是 `$transaction(fn, businessTxOptions())` + 首行 `applyStatementBudget(tx)` + `guardDb` 包**整段**；分类把 `lock_timeout` 计入 `txOptions` | `common/crud/write-tx.ts` | 5s 假超时；事务级错误落 500 |
+| 6 | 写 | CAS 单语句：`updateManyAndReturn({ where: { id, version }, data: { ..., version: { increment: 1 } } })`；空数组回查区分 NOT_FOUND / VERSION_CONFLICT；唯一性交 DB 索引 | `common/prisma/guard-db.ts` | 丢更新；check-then-act 并发双插 |
+| 7 | 副作用 | 库存只走 `changeStock`/`initStock`/`changeStockBatch`；价格史、流水、计数器与主写同事务；批量语句数与行数无关 | `inventory.service.ts` | 账实不符；5000 行撞事务超时 |
+| 8 | 审计 | `opLog.log(entry, { tx })` **同事务且不吞错**；before/after 同源；批量 detail 固定四数 | `operation-log.service.ts` | 删了改了查不到是谁干的 |
+| 9 | 响应 | 写后在同一事务内用**与详情同一个 include** 读全；成功回填幂等响应、失败释放占位——都随这笔事务一起提交 | `product-detail-row.ts` + `idempotency.complete.ts` | 已成功的写被报成「不存在」 |
+
+### 2. 读命令四形态
+
+| 形态 | 固定要求 | 反例 |
+|---|---|---|
+| list | 服务端分页（`PageQuerySchema`）+ total，rows 与 total 同一快照（同一 `$transaction([...], { isolationLevel: RepeatableRead })` 里取——READ COMMITTED 两条独立查询会给出「total 说还有、list 空」）；keyword 走 `escapeLikePattern`；行与 DTO 同形、不带聚合列；status 缺省不过滤 | 前端分页；全量下拉 |
+| detail | 行不存在报 `NOT_FOUND`，不返回 null | 返回 null 让前端自己判 |
+| options | 全量**含停用** + `status`，前端灰显；只读端点不挂幂等 | 只返回启用 → 编辑时静默清空引用 |
+| detail | 按 id 单取；行不存在报 `NOT_FOUND` | 拿列表行猜版本 |
+
+### 3. 幂等矩阵
+
+- **必须带键**：create、update（带 version 的）、delete、batch-*、import、单据命令（confirm/void/reverse）。
+- **可豁免**：list/detail/options/tree（只读）、ensure（find-or-create 天然收敛）、sort（整组覆盖）；豁免必须登记在第 11 节。
+- **导入是两层**：请求键只防「同一份文件重复提交」，行级重复靠自然键 upsert 并逐行回报（§12）。
+- **理由**：带 version 的更新 + 响应丢失 = 重试必撞自己刚写出的版本，用户只看到「已被他人修改」，唯一出路是刷新并丢掉表单（坑 164）。
+- **客户端**：一次提交意图一个键，失败重试沿用、成功作废；换单（同路由换参数、keep-alive 复用组件）必 `resetSubmitIntent()`（坑 158）。
+
+### 4. 并发与锁
+
+- 令牌只用整型 `version`，禁 `updated_at`；**所有**改状态的写（含作废、批量启停）都推进 version。
+- 位置类字段（sortOrder）不进令牌：编辑契约 omit，整组排序只写 sortOrder（坑 138）。
+- 唯一性交 DB 唯一索引 + `guardDb`；check-then-act 只作快路径与文案，不作正确性保证。
+- 锁序全仓一个方向：**inventories → products**；同类资源按主键升序加锁；同一事务要加第二把锁前，先查它会不会与并发事务成环（坑 173）。
+- 唯一键要声明作用域：停用/软删行是否仍占用键，只能靠 partial unique index（`WHERE deleted_at IS NULL`）表达；改硬删或改状态前先回答这个问题（§12）。
+- 隔离级别就用默认 READ COMMITTED，不升 SERIALIZABLE；需要跨行一致判定时显式串行化——`pg_advisory_xact_lock`、把判定折进单条 SQL 的 `WHERE`（如 `UPDATE ... WHERE 启用账号数 > 1`）、或让唯一索引裁决。
+- 锁强度：商品行 `FOR NO KEY UPDATE`（`FOR UPDATE` 与 FK 的 KEY SHARE 互斥）；树结构写用 `pg_advisory_xact_lock`；「查不到就建」先 `INSERT ... ON CONFLICT DO NOTHING` 再 `FOR UPDATE`（坑 92）。
+- 结构写（分类）全部序列化在同一把咨询锁内，所以「比 version → 写/删」之间没有窗口：`delete` 是**锁内比对 version**而不是 `deleteMany({ where: { id, version } })`，`update` 仍用 CAS（`updateManyAndReturn` 的 WHERE 带 version）——两种形态都对，但同一域里要写清用哪一种，别一半一半。
+- 异常翻译：P2034/P2010 → `DATA_CONFLICT`；等锁超时、事务超时、池超时三种文案分开；57014 → `REQUEST_TIMEOUT`。
+
+### 5. 事务与审计
+
+- 事务形状只有一种：写方法一律 `withWriteTx(prisma, map, async tx => …)`（`common/crud/write-tx.ts` 把事务 + `businessTxOptions()` + `applyStatementBudget(tx)` + `guardDb` 四件合一）；直接手写 `$transaction(fn)` 等于把 5s 硬编码回去（坑 169）。判据：方法体里出现 `$transaction(async (tx)` 反而不是模板。
+- 回填统一 `finishWrite(tx, value)`（`common/crud/complete.ts`）：回填与 return 是同一条，不会「回填了 A 却返回 B」；CAS 空数组的回查、`version_conflict_total` 计数与 `details{currentVersion,expectedVersion}` 统一走 `requireCasRow` / `throwVersionConflict`（`common/crud/cas.ts`），四个域不再各写一遍。
+- 事务内不调持 `this.prisma` 的 service 方法（另开池连接，持锁等连接 → P2024）；被调用方一律收 `tx` 参数。
+- 审计同事务、不吞错：日志写不进去就整笔回滚；异常明细进 ctx 不进 msg，bigint 先 `String()`（坑 154）。
+- **哪些审计必须与业务同事务（2026-11-08 定稿）**：默认全部写命令——凡写业务表且留痕，`opLog.log(entry, { tx })` 与写在同一 `withWriteTx` 内、失败即整笔回滚。范围 = `scripts/check-crud.mjs` REGISTRY 登记的每个写方法：商品/品牌/单位/分类/客户的增删改与批量、`sales_*`、`sale_return_*`、`purchase_*`、`fund_payment_*`、`fund_opening_*`、`stocktake_confirm`/`stocktake_cancel`、`adjust_create`、`product_update_price`、各 `*_delete`/`*_batch_delete`、`user_*`/`change_password`、`brand_ensure`（find-or-create 的建档与审计同事务）。判据：把任一审计挪出事务，`check-crud` 立刻报「缺少审计必须与写同事务」。
+- **多事务命令的审计归属**：`product_import` 这类「逐行独立事务（一行坏只坏一行，坑 146）」的命令，审计并不进逐行业务事务，统一写在**最后那笔 `withWriteTx`**（与 `finishWrite` 同事务）；残余 = 收尾审计写失败时商品已建而接口报错，是「审计同事务」与「逐行独立」两条硬约束的取舍，已知并接受。
+- **哪些不需要（也不应）与业务同事务**：① 纯读（不写业务、不留痕）；② 认证事件 `login` / `login_failed`——与业务数据无绑定，独立写、失败只计数不阻断登录（审计故障不能把登录挡在门外），故在 `withWriteTx` 之外。除此两类外没有「可异步」的审计：`operation_logs` 只增不改、不分表、不归档。
+- 批量写先算「N 取契约上限时事务跑多久」；锁全量一条 SQL + `UPDATE ... FROM (VALUES)` + `INSERT ... VALUES`，语句数与行数无关（坑 125）。
+- 批删恒等式：`deleted + skipped.length === attempted`；`deleted` 只认 `deleteMany.count`，`candidates` 只记锁读到的行（坑 134/170）。
+- 批量启停（按状态幂等）也要逐行交代「没改成」的原因：`{ updated, skipped: [{ id, reason: 'already' | 'missing' }] }`。只回 `updated:0` 会让「本来就是目标状态」和「行已被删」混成一句话，前端既无法提示刷新、也看不出是数据变了。
+- **幂等回填与占位释放也在这笔事务里**：提交后再回填会留「业务已落库、占位仍 pending」的窗口，租约到期被回收即重跑 = 双写（坑 155/156）。
+- 事务内回填靠请求上下文取 `(scope, key, requestHash)`（`common/idempotency/idempotency.complete.ts` 的 ALS）；拦截器必须在上下文里**订阅**而不是只建流——`defer(() => run(...))` 会在 `run` 退出后才 subscribe，业务侧静默退化成 no-op（判据：单测断言回填发生在事务提交前）。
+- **算增量必须先拿到 CAS 成功，再用 before**：version 单调，`updateManyAndReturn` 返回非空即证明事务外读到的 before 就是写入前那一版，此后同一事务里用它算 `from→to`、库存差值、`dup_key` 是安全的；反过来「先算增量、后 CAS」才是把过期读数固化成变更（坑 92）。CAS 表达不了的跨行聚合才需要锁读或 SQL 原子表达式（`qty = qty + $1`）。
+- **审计 detail 只记真变了的字段**：`before/after` 只在 `nameChanged` 时才带，否则只改备注也留一对「改前=改后」的噪声，「detail 里的字段 = 这次确实变更」这个口径就没了。
+- **版本冲突要计数**：`metrics.inc('version_conflict_total', { domain })`（标签只放域，不放 id）。没有计数就只能靠用户抱怨来判断要不要动并发设计。
+
+### 6. 契约与校验
+
+- 单行文本用 `requiredTextField`/`nullableTextField`（换行**换成空格**）；textarea 必须 `nullableTextAreaField`（坑 145）；编码走 `normalizeCodeInput` + `isIdentifierCharset`。
+- 每个 `z.array` 必须有 `.max()`，值取业务实录量乘两个数量级；Excel 导入类端点 body 只守信封，行内字段服务层逐行 `safeParse`（坑 146）。
+- 对象级 `.refine` 只许落在终端 schema；共用 DTO 加字段要核对全部引用端点。
+- `message` 给人看、`details` 给程序用；错误码一律取 `ERR.*`，不散写字符串。
+- **两种 conflict 的 details 形状统一，别只给文案**：版本冲突带 `{ currentVersion, expectedVersion }`（前端才能「只换令牌、内容不动再点一次」，update 与 delete 都必须带）；重名/停用撞档带 `{ reason: 'archive_disabled_conflict' | 'archive_name_taken', existing: { id, name, status } | null }`（`ArchiveNameConflictDetails`，create/update/ensure 共用）。
+- **编辑契约是差量**：`undefined` = 不改、`null` = 清空；前端按 `loadFor()` 基线 diff 出用户真动过的键、只发这些键（程序化回填与格式化不算改动），后端三态合并，禁 `?? null` 折平（坑 163）；diff 出的键集合写进审计 `detail`，审计才答得了「改了哪几个字段」。
+- 差量落地样板（品牌，2026-11-05）：`BrandUpdateSchema` 的 `name` 改为 `.optional()`，三字段全缺省由对象级 `.refine` 拒；带 refine 后它是终端 schema（只许 `.extend` 新键），登记在契约包 `tests/schema-tail-safety.test.ts` 的 SEALED 清单，别再往 SPLITTABLE 放。
+- **create 必须声明去重键**（编码/单号/业务唯一组合）：它同时是并发双插的防线与幂等占位被回收后重跑的唯一护栏；声明不出去重键的实体，不许承诺「可安全重跑」。
+
+### 7. 原子事实单源
+
+- 快照（审计 before/after）、派生键（`dup_key`/`search_token`）、文本归一（`cleanText`/`toCompareKey`）、金额（`dec`/`round2`）各只有一处实现；写第二份 = 加字段必漏一处（坑 94/149）。
+- 服务端替调用方算的值（`nextSiblingSortOrder`、期初库存、单据合计）只许一处实现，新建与编辑共用。
+- 合计与库存由服务层算，前端不传不存。
+
+### 8. 单据命令扩展
+
+单据不是 CRUD，是命令集；每个命令 = 九段 + 五条额外约束。
+
+- 状态前置断言：非法转移直接拒（DRAFT→CONFIRMED→VOID），状态与 version 在同一条 CAS 里。
+- 行项整体替换：主表持 version，子表不单独发令牌；行数上限走 `ORDER_ITEMS_MAX`。
+- 库存副作用只经 `lockStockRows` / `changeStockBatch`，锁序不变。
+- 作废 = 反向冲正 + 留痕（铁律 10）；作废也要推进 version，否则编辑方看不见。
+- 单号用计数器表原子取号，取号在业务事务外，允许跳号（坑 83）。
+- 参考实现：`server/src/modules/purchase/purchase.service.ts` 的 `create`/`update`/`cancel` —— 单号事务外取、写与审计同事务、响应在同一事务内读全（`purchaseInclude`）、版本冲突走 `throwVersionConflict` 带 `currentVersion`、`list` 三查询走 RepeatableRead 同快照；并发证据 `pnpm probe:crud-purchase`。
+
+### 9. 前端镜像
+
+- 列表：筛选变更先清空选择并 clamp 页码；批量前预检上限；写后按「谁读了这份数据」列全失效面（本域 + product + inventory）。
+- 表单：dirty 标记 + 装载快照（`baseline`）做 diff——未变字段不进 body、一个字段都没变就不发请求（空保存不该涨版本）+ 提交意图（换单必重置）+ 成功后回填 version 并 markClean。
+- 冲突：弹窗给两条真会换状态的路（只重取 version / `loadFor()`）；重取令牌后只重发本次改过的字段（§12），别整份回写；取不到就明说「仍未保存」（坑 164）。
+- 失败：`presentFailure` 必须在请求发出**前**声明，事后撤不回 toast（坑 160）。
+
+### 10. 新增一个域时的验收清单
+
+- [ ] 九段分别落在哪个文件哪一行
+- [ ] 哪些端点挂了 `@Idempotent()`，豁免的都登记了吗
+- [ ] 每个写事务都传了 `businessTxOptions()` 吗
+- [ ] 每个 CAS 空数组都区分了 NOT_FOUND 与 VERSION_CONFLICT 吗
+- [ ] 审计与写同事务吗（逐行删掉那条日志，整笔会不会回滚）
+- [ ] 批量端点有四数恒等式单测吗
+- [ ] 最坏交错跑过真并发探针吗（同 version N 并发只 1 成功、失败者不涨版本不留痕；样板 `probe:crud-brand`）
+- [ ] 锁序与锁强度与全仓一致吗（grep `FOR UPDATE`）
+- [ ] 写后响应是事务内读全、且与详情共用 include 吗
+- [ ] 每个 `z.array` 都有 `.max()` 吗
+- [ ] 派生键 / 快照 / 归一有没有第二份实现
+- [ ] §12 五条红线逐条回答了吗（差量提交 / 不变量清单 / DB 约束 / 批量语义 / 导入行级）
+- [ ] create 的去重键是什么？说不出就删掉「可安全重跑」这个承诺
+- [ ] `pnpm gate:full` 全绿；`scripts/check-crud.mjs` 的 REGISTRY 里登记了这个域的写方法吗（删掉 CAS 的 `version`、把审计挪出事务、去掉 `businessTxOptions()` 立刻报红）
+- [ ] 前端：换单重置、失效面、冲突两条路都验过吗
+- [ ] 本域上线前另跑 `docs/archive/pre-launch.md`（多副本一致性 / 故障注入 / 观测与压测）
+
+### 11. 豁免登记
+
+- 只读端点（list/detail/options/tree）不挂幂等。
+- `ensure`（find-or-create）不挂键：并发结果收敛到同一行。但**建档与审计必须同事务**（否则「建了但无痕」，与 create 同一失败模式），并发收敛靠 DB 唯一索引 + P2002 回读，不靠先查后建。返回的 `created` 只表示「本次调用是否新建」（复用/并发回读/重试都是 false），**不是「恰好一次建档」的凭证**；需要恰好一次的调用方走 create（带幂等键）。
+- `sort`（整组覆盖）不挂键：重放结果相同，但仍须整组齐全性校验。
+- `category/sort`（树同级整组覆盖）同样不挂键，且必须在 `pg_advisory_xact_lock` 内执行——整组顺序是一个跨行不变量，行级 version 管不到它。
+- `options` 一次全量返回（含停用）：**适用到约 500 条档案**（品牌 `searchToken` 约 150–250B/行，200 条约 30–50KB）。触发任一条就升级为「服务端 `take` 上限 + `ids` 补齐已选项」：档案超 500 条、单次响应 > 100KB、打开商品表单出现 > 200ms 可感知卡顿。**不要只加 `take`**——截断会让编辑「引用了被截掉档案」的商品时选项缺失，表单把引用静默清空；这也说明为什么 A 必须配 B。
+- 新增豁免必须写进本节并给理由，不接受「先不挂」。
+
+### 12. 并发正确性红线
+
+九段保证「写语句在事务里」；这五条保证「算出来的值、并发下的不变量」不出错。九段少一段是 bug，这五条少一条是丢数据。
+
+- **改只提交改过的字段**：基线 diff 在前端（`loadFor()` 时那份快照），只发用户真动过的键（§6）；整份快照回写 + 「重取令牌再保存」= 静默覆盖他人对其它字段的改动。**同一字段的覆盖允许**（用户意图明确、后来者赢），**不同字段的覆盖不允许**——这是分界，不是「冲突就拦」。§9 的弹窗按这条改。
+- **行级 version 管不到跨行不变量**：先列本域不变量（整组排序序号不重、库存合计 = 流水合计、单据金额 = 行项合计、余额 = 单据聚合），逐条指定防线——整组写用 `pg_advisory_xact_lock`、聚合用重算、唯一性用索引；令牌只保证「这一行别被同时改」。
+- **每个不变量都要有 DB 约束兜底**：金额/数量非负用 CHECK、状态用枚举、父子用 FK RESTRICT、排序用 `(parent_id, sort_order)` 唯一。应用层校验是把错挡在门外，约束是门锁；库里出现负库存、重复序号，缺的都是这一层。
+- **批量端点先声明语义**：全或无（一条冲突整批回滚）或部分成功（200 + 逐条 `{id, ok, code, version?}`，且 `ok + skipped === attempted`）；成功行必须回传新 `version`，否则前端下一次操作必撞冲突；同域只许一种并写进契约，批删恒等式（§5）是「部分成功」的既定形态。
+- **导入的幂等是行级**：请求键只防「同一份文件重提」，重试失败行靠自然键 upsert 逐行回报；同键重放旧响应会谎称全部成功。
+
+### 13. 明确不做
+
+- 泛型 `BaseCrudService`：顺序问题藏进基类就查不出来，单据与档案的差异会被挤成 if。
+- 代码生成器：一次性生成必然漂移，规范 + 探针才持久。
+- 用 `updated_at` 当并发令牌，或用渲染串做相等判断。
+- 把单据硬做成 CRUD——它没有「只改一行字段」这种语义。
+- 软删/回收站：档案一律硬删 + FK RESTRICT + 快照审计；删错了只能靠备份重建，且快照只够重建主行，级联子行（价格史等）不还原——这是取舍，不是缺陷，别当 bug 追。
+- `operation_logs` 归档：只增不改、不归档不分表，`detail` 按 `LOG_DETAIL_PREVIEW_MAX` 裁剪后不可还原；要逐字段还原就读业务侧的价格史/库存流水，不读审计。
+
+---
+
+## C. API 契约与端到端类型安全（原 api.md）
+
+
+> 铁律速查（AGENTS.md）是底线摘要，细则在此。
+
+
+- **全 POST + RPC 风格路径**：所有请求统一 `POST /api/<模块>/<动作>`（如 `/api/product/list`、`/api/sale/create`），参数一律放 body——内部系统无缓存/第三方对接需求，统一格式换取最低出错率；**防重复提交**：提交类按钮点击后立即 loading 置灰，关键单据由单号唯一约束兜底。**GET 例外清单（协议端点，非业务端点）：仅 `GET /api/health` 与 `GET /api/metrics`**——探活需被 compose healthcheck/浏览器/运维 curl 消费；metrics 因 Prometheus 只支持 GET 且必须返回纯文本 exposition format（用 `@RawResponse()` 跳过 JSON 信封）。任何新增业务端点（含只读查询）一律 POST，不设其他例外
+- **响应协议**：
+  - 成功：`HTTP 200 { code: 'OK', message: '', data }`
+  - 业务失败：`HTTP 200 { code: '错误码常量', message: '可直接展示的中文', data: null, details? }`——**message 给人看（默认 toast），details 给程序用（分支/定位字段）**：`details` 可选，仅在需程序化处理时返回；`VALIDATION_FAILED`（zod 校验失败）统一 `details: [{ field, message }]`（与 zod issues 一一对应，前端映射进 naive 表单定位字段）；其他错误码按需自定义 details 结构，需分支处理的在 api-contracts 可选声明 details schema（TS 类型默认宽泛，声明即收窄）
+  - **401 / 403 / 500 保留真实状态码**（系统层错误不混入业务层）：401 未登录/token 过期 → 拦截器统一清登录态跳登录；403 无权限 → 统一提示；500 系统异常 → `{ code: 'SYSTEM_ERROR', message: '系统繁忙，请稍后重试' }`
+  - **code 为常量字符串，按模块嵌套组织**：`ERR.AUTH.UNAUTHORIZED`、`ERR.PRODUCT.IN_USE` 这样的访问路径（IDE 按域补全），**叶子值保持扁平大写下划线**（`'AUTH_UNAUTHORIZED'`、`'PRODUCT_IN_USE'`——wire format / 日志 / grep 友好）；成功为 `'OK'`；定义于 api-contracts 并导出 `ErrorCode` 联合类型（递归压平叶子值），前端分支处理有完整类型提示（多数业务错误统一 message.error 即可，少数场景如库存不足、名称重复按 code 分支）
+- **请求追踪**：后端全局中间件生成 requestId（短随机串），贯穿该请求全部日志并写入响应头 `X-Request-Id`；**响应体不加 requestId/path/timestamp**（响应体字段必须有前端消费方）；HTTP 500 的 toast 附带 requestId 后 8 位（如"系统繁忙，请稍后重试（编号 a1b2c3d4）"），报障时按编号检索日志
+- **常量与枚举规范（防字面量漂移）**：一切跨端字符串常量（状态、模块名、动作名、错误码等）的**唯一事实源 = api-contracts**（constants.ts 等），前后端业务代码禁止散写字符串字面量；**错误码字面量有自动守护**——`scripts/check-contract-drift.mjs`（挂 `pnpm lint`，2026-10-24）扫 server/client 生产码，与 errors.ts 叶子值同形的字符串即红（存量 6 处已收口为 `ERR.*` 引用）；e2e/ 与单测豁免（断言用字面量是合理姿势，契约改值时断言必须红给人工确认）；**封闭小集合**（如用户状态）在 DB 层用 Prisma enum 加约束，**开放增长集合**（如日志模块/动作，随里程碑扩充）DB 层用 varchar + 契约常量做类型层锁死；DB 存量数据映射回契约类型时用显式收窄（as LogModule 等）并给中文映射留 `?? 原值` 兜底；**状态中文映射（`*_STATUS_NAMES`，`Record<域Status, string>`）紧邻各自域常量放契约包**（server 日志文案与前端展示同源），**只在有消费点时存在**——零消费的映射就是死代码（2c36ff2 删过三个），重建必须与消费点同提交落地（出生即有消费者）；穷尽性 Record 的价值：域加状态值时映射缺键编译报错，替代三元 `'启用' : '停用'` 对新值的静默错显
+- **文本工厂与字符集门（2026-10-24，`api-contracts/src/core/text-field.ts`；清洗口径 canonical 见 `backend.md`）**：`stripInvisible`（剥不可见字符内核，字符集单源；保留 ZWJ/ZWNJ 以免拆散 emoji 组合）、**L0 `cleanText`**（NFC 合成 + 剥不可见 + **全角字母数字转半角** + trim，全部文本的底座；转半角是所有文本唯一会改可见字符的处理——`ＴＣＬ`→`TCL`、`Ｐ1001`→`P1001`，见坑 144）、**L1 `toSingleLine` / `toMultiLine`**（形态层：单行把换行/制表**先换成空格**再压空白，多行保留换行、制表换空格）、`hasSearchableChar`（是否含 Latin/Han/Greek/Cyrillic/数字之一；**只给商品编码的 `codeIssue` 用**——名称不再设检索门，见 `backend.md`）、`foldFullwidthAlnum`（全角**字母数字**→半角，L0 用）、`foldFullwidth`（全角**整段** U+FF01–FF5E 与全角空格→半角，给**编码归一**与派生数据——搜索 `normalize` 与判重键；名称等自由文本不用它，全角标点是书写习惯）、`toCompareKey`（派生的比对键，不落库：`toSingleLine` 之后再全角换半角 + 小写，放宽到"肉眼看着一样就算同一个"；按名查重/联想建/导入解析都用它）、`requiredTextField`（必填单行：`label/max` + `min/minMessage/maxMessage` 可定制；**不设检索门**——2026-11-01 删除"至少一个可检索字符"，理由是 `raw` 形态让纯符号名照样可搜，见 `backend.md`；同一天把原 `nameField` 合并进来）、`nullableTextField`（可空**单行**短文本，剥完为空归一 null）、`nullableTextAreaField`（可空**多行**文本：**保留 `\n`**、CRLF/CR 统一为 LF、其余不可见字符照剥，2026-10-28）、`searchKeyword`（查询关键字）、`importColumn`（导入列：允许空串表达"该列没提供"，L1 单行 + 长度，与名称入库同一个 `toSingleLine`）、`isIdentifierCharset` + `IDENTIFIER_CHARSET_MESSAGE`（**身份字段白名单门**：商品编码与导入编码列只收半角可打印 ASCII（**不含空格**）+ 汉字，越界拒收，2026-11-01）。**分工而非一刀切**：所有文本先过 L0（**含全角字母数字转半角**——这类字符对任何字段都没有正面价值）；自由文本（备注/客户资料）**净化、不拒绝**——防的不是攻击（内部可信用户），是复制粘贴带入不可见字符后"视觉相同却搜不到/判重对不上"；身份字段（编码/单号）在 L0 之后**拒收**白名单外字符——`Ｐ1001` 先变 `P1001`、再撞保留段被拒（不会被静默建成系统号），`Ω`/`é` 仍直接拒；**编码另有严格归一（2026-11-01）**：`normalizeCodeInput` 先把空白形态统一、全角段整段折半角（`Ａ－１`→`A-1`），再由 `codeIssue` 按「禁空白 → 字符集 → 至少一个字母数字汉字」只报第一条——表单 refine 与导入行内校验共用这一份，两边文案不会漂；emoji/符号一律保留，且保留 ZWJ（U+200D）/ZWNJ（U+200C）（组合连接符，剥掉会拆散 emoji/改变字形），只剥 U+200B/方向控制/词连接符/BOM。接入现状：`requiredTextField` 14 处（11 处名称域：品牌/单位/分类/客户/商品/挂单/用户/导入列等，label 传「XX名称」；3 处身份/别名域：用户名 ×2、商品别名）、`nullableTextField` 38 处（规格/地址/单位/联系人等单行域）、`nullableTextAreaField` 11 处（**全部是 textarea 备注**：品牌/客户/用户/商品/销售单/退货/挂单）、`searchKeyword` 11 处（brand/unit/category 传上限 100，其余不设限）。**单行 vs 多行是硬分界**：单行域走 `toSingleLine`（换行/制表**换成空格**——2026-11-01 前是直接剥掉，粘贴 Excel 多列会粘成一个词、永远搜不到，坑 145）；多行域走 `toMultiLine` 保留换行；textarea 备注误用单行工厂 = 静默吞掉用户敲的回车——凡前端 `n-input type="textarea"` 绑定的字段必须用 `nullableTextAreaField`。**`searchKeyword` 与两种 nullable 文本字段的 max 必须带中文文案**——zod 裸 `max()` 吐英文原文，而它经 `ZodValidationPipe` 原样进用户可见 message、前端 `defineApi` 也直接 toast 它。
+  - **比对侧复用同一个 `stripInvisible`**：服务端 `product-duplicate.ts`（防重归一）、`search-text.ts`（检索词归一）、`master-data-name.ts`（档案同名判定）都从这里取，不复制正则——两侧口径一旦分叉就是"视觉同名、判重对不上"且无报错的静默故障。
+  - **可空语义由调用方决定**：`nullableTextField` 只做卫生与长度，差量/全量语义靠调用方包 `.optional()`（编辑差量）或 `.default(null)`（新建/全量），见下一节。
+  - **手写副本已全部收口（2026-10-28）**：原先手写 `stripInvisible(s).trim()` 的 4 处（`product/import.ts` 的 `importColumn`、`product/product.ts` 的别名条目与商品编码、`system.ts` 的用户名）已迁入 `requiredTextField`（必填，文案可定制）与 `importColumn`（导入列：允许空串表达"该列没提供"，走与名称入库同一个 `toSingleLine`）；商品编码另有自己的门（`codeText` = `normalizeCodeInput` + 长度 + `codeIssue` 三条判定），不走 `requiredTextField`。现在全仓仅这两个新工厂（`requiredTextField` / `importColumn`）与既有工厂共用 `stripInvisible` 内核、字符集单源，不再有手写副本；导入品牌名走名称归一，避免 "正  泰" 绕过品牌去重入库。
+- **校验文案与失败通路（2026-10-26）**：zod 的 `issue.message` 是**用户可见文本**，两条通路都会原样露出去——服务端 `ZodValidationPipe` 把它拼进 `BizException` 的 message 与 `details`；前端 `defineApi` 在发请求前先 `bodySchema.safeParse`，失败即 toast。因此：① 兜底是 `api-contracts/src/core/zod-locale.ts` 的**自研中文词条**（覆写官方 zhCN 的机翻条目、其余委托官方兜底；裸 `min/max/int/enum/format` 天然输出自然中文，"不写 message"是合法状态；经包 barrel 转发导出、加载即生效，勿给包加 `sideEffects:false` 把它摇掉）；② 显式 message 优先于词条且措辞更好（"品牌名称最长 50 个字符"类），值得写但不再是义务——护栏是 zod-locale.test.ts 矩阵锁 + schema-sweep.test.ts 全仓扫描（189 个 schema × 16 坏输入全检无英文）。③ 前端先行校验失败**不得抛裸 `ZodError`**：它不经过 axios 拦截器、全仓无捕获，最终落进 `main.ts` 的 `unhandledrejection` 只弹一句"页面出现异常"，真实原因只在 console（`client/src/api/zod-error.ts` 负责转成 `RequestError(VALIDATION_FAILED, message, details)` 并就地 toast——`RequestError.handled=true` 让全局兜底跳过，不双弹；details 形状与服务端一致，字段级消费方不区分来源）。响应侧 `responseSchema.parse` 抛原生 ZodError（形状不符 = 契约漂移，该响），**按 DEV 门控**：dev 与 node 测试环境恒开、生产构建（vite 静态替换 `import.meta.env.DEV=false`）关闭——两端 `defineApi`/`authApi` 共用 `define-api.ts` 的 `parseResponse` 唯一入口。④ **失败汇总单源（2026-10-26）**：issues → `{ message, details }` 的拼装（`字段.路径: 消息`、details 截断 20 条 +「另有 N 处」尾注）唯一实现在契约包 `validationSummary`（`validation.ts`），服务端 Pipe 与前端 zod-error 都消费它——此前两端各写一份同构逻辑，任何一端改格式另一端必跟丢（铁律 94）
+- **编辑差量语义（2026-10-24 收敛，用户裁决）**：Update 契约的可选字段统一 **undefined = 不改动、显式 null/[] = 清空**——禁止 `default(null/[])`（它把"不传"静默变成"清空"，差量调用漏传即丢数据，write-paths w2 实证过：商品 update 漏传 brandId 清掉了品牌引用）。首个落地：`ProductUpdateSchema`（服务端实现 = before 终态 + dto 非 undefined 项合并后走同一落库映射，searchText 随终态重建，min≤max 差量下服务端复检）。**逐域收敛进度（2026-10-26）**：品牌/商品/用户 → 销售（remark）/退货（remark）/进货（supplierName、remark）/收款（method、remark）**已改 `.optional()`**；**金额与结算类字段仍保持 `default`**——`PaymentUpdate.writeOffAmount` 改 optional 会把"没改优惠"变成"优惠按 0 入账"（服务层 `moneyText(dto.writeOffAmount ?? '0')`），`customerId`/`settlement`/`discountAmount` 参与散客判定与金额计算，漏传即改语义。判据：**该字段漏传时服务层是"忽略"还是"参与计算"**——前者可 optional，后者必须有确定值。create 场景 default 语义不变（新建必须有确定值）。
+- **商品域对齐（2026-11-06）**：`product/update` 改真差量（`code/name/unitId/salePrice` 均可省，末链 `.refine(至少一项)`，未传字段不进 `data`）；`product/delete` 必带 `version`（令牌）；`batch-category`/`batch-status` 回 `{ updated, skipped: [{ id, reason: 'already'|'missing' }] }`；批量与改价补幂等键；并发证据 `pnpm probe:crud-product`。
+- **容量上限（2026-10-26 zod 收口）**：数组入参不设上限 = 允许单请求塞任意长列表，服务端在**一个事务里逐行 insert + 逐商品取库存行锁**，最终撞 `statement_timeout(30s)`/请求预算（默认 45s；2026-11-03 起是贯穿守卫与 handler 的单一 deadline，见 backend.md「请求预算」，耗尽即拒绝并回 `ERR.SYSTEM.REQUEST_TIMEOUT` + `details.stage`）整单回滚——用户看到"系统繁忙"而不是"行数太多"，是最难归因的失败形态。三类上限各有常量（`constants.ts` 单源，前后端禁散写）：`ORDER_ITEMS_MAX = 500`（销售/挂单/退货/进货的 `items`）、`STOCKTAKE_SAVE_MAX = 5000`（盘点 `saveActual` 的**增量**录入行数，与单据行数不同量纲——全表可上千但用户一次填的不会）、`CATEGORY_SORT_IDS_MAX = 1000`（同级拖拽全量 id）。上限值取"业务实录量 × 两个数量级余量"，千行级已属导入场景（走 Excel 导入端点，`ProductImportSchema.rows` 单次上限 300、前端自动分批）。**已设上限的既有先例**：`ProductImportSchema.rows.max(PRODUCT_IMPORT_ROWS_MAX=300)`、`ProductBatchIdsSchema.max(200)`、`SaleLastPriceQuerySchema.productIds.max(50)`。兜底仍是 `BODY_LIMIT = 2mb`（`main.ts`，超限转 413），但它是防线不是规格。
+- **端到端类型安全（契约模式）**：`packages/api-contracts` 定义每个端点的 `{ path, body/query 的 zod schema, response 类型, 可能的业务错误码 }`，为前后端唯一事实源——后端 controller 消费同 schema 校验并按契约约束返回类型，前端类型化 apiClient 按契约推导入参/出参类型并对接 TanStack Query；schema 变更时前后端不一致处直接编译报错。**不用 tRPC**（需换/适配 NestJS，得不偿失）、**不用 OpenAPI codegen**（与 zod 双份定义）；dev 模式下 apiClient 对响应做 zod 运行时校验（后端违约即暴露），生产关闭（见上段 DEV 门控）。**`InferBody` 推导的是 z.input（调用方视角）**：带 `.default()` 的字段在 output 类型里必填、在 input 里可选，请求体类型必须用 input——用错方向会在每个带默认值的端点上出现必填性假阳性（2026-10-26 e2e 契约化时实证）。**e2e 是契约的第三类消费方（2026-10-26）**：API 级护栏族（write-paths/brand-rules/sale-search/return-flow）经 `e2e/helpers/api.ts` 调接口——path 取契约端点常量、body 按 `InferBody` 类型推导，契约字段改名在 `pnpm typecheck`（已并入 `e2e/tsconfig.json`）直接红，根治坑 102 的"e2e 手拼 body 漂移成假失败"；响应侧刻意不 parse（宽形 `{code, data: any}`）——护栏断言业务数字，wire 形状校验是 defineApi 的职责
+- **契约包组织**：按**业务子域**组织——承载多个子实体或超约 300 行的域升级为文件夹（子域一文件 + 聚合 index，如 `master-data/{brand,unit,category,index}.ts`、`product/{product,import,index}.ts`），单实体域保持单文件（auth/system/report/health…）；**禁止按技术类型横切**（schemas/constants/endpoints 目录会把一个域的变更散射到 N 个文件）。**`src/core/` 是唯一的例外，且它不是横切**：放的是**跨域公共原语**——被 4 个以上域引用、且不含任何业务实体的文件（`endpoint/date-field/errors/validation/text-field/number-field/money/constants/permissions/password-policy/zod-locale`，共 11 个）。判据是"这个文件改了会不会牵动所有域"：会，进 core；只牵动自己的域，留在域文件里。**字段级校验器与端点定义分家**（2026-10-27）：`endpoint.ts` 只放端点契约公共形状（`Endpoint`/`defineEndpoint`/`InferBody`/`InferResponse` + 分页 `PageQuerySchema`/`PageResultSchema`），字段校验器各自成族——`text-field.ts`（名称/可空文本/搜索词）、`money.ts`（金额/数量/税率）、`date-field.ts`（`dateString`/`refineDateWindow`）。新校验器加进对应族的文件，不要塞回 `endpoint.ts`（历史上日期校验混在那里纯粹是最早只有那个文件）。core 内部几乎无互相依赖（只有 `validation → errors` 一条 type 边），也**故意不建 index.ts**——里面没有需要合并的契约对象，根 barrel 一行一个文件更直白。测试一律放 `src/tests/`（见 testing.md「测试文件放哪」）。包内导入铁律：**任何文件禁止从任何 index 导入**（包根与子文件夹皆是），一律从具体文件导入（坑 ③ 防循环）；子文件夹 index 只做再导出与契约对象合并（`masterDataContracts = {...brandContracts, ...}`，保持既有消费名与键）。**文件内固定段序**：常量 → DTO（读）→ 查询 → 保存 → 端点，注释分隔——打开任何契约文件都知道去哪段找什么。**超 300 行就升级为文件夹，拆分点照服务端**（2026-10-27）：`sales/`（`sales.ts` 销售开单 + `sale-return.ts` 销售退货，原 612 行按半切开，跨文件只有 `SalesIdSchema` 一条边）、`fund/`（`payment.ts` 收款单 + `ledger.ts` 往来账 + `statement.ts` 对账单 + `opening.ts` 期初欠款 + `settlement.ts` 结算方式共用枚举，每个子实体带自己的 `xxxContracts`、index 合并回 `fundContracts`）、`inventory/`（`biz-types.ts` 流水类型 + `stocktake.ts` 盘点 + `adjust.ts` 报损报溢 + `stock.ts` 实时库存 + `records.ts` 出入库流水）。**为什么是文件夹而不是平铺**：平铺会把 src 根重新堆满（拆分目的就是让根清爽），且文件夹形态已有 `master-data/`、`product/` 两个先例与聚合 index 惯例。**拆出的子文件同样要吃"禁止从 index 导入"铁律**——跨子文件复用走具体文件（`sales/sale-return.ts` 从 `./sales.js` 取 `SalesIdSchema`、`fund/opening.ts` 从 `./payment.js` 取 `paymentStatusSchema`），不经过 `sales/index.js`。契约与服务的文件边界保持一致，"改退货流程"在两端都落在同名文件里
+- **数值主键 / 版本号原语（2026-10-28，`api-contracts/src/core/number-field.ts`）**：id 与 version 的唯一来源——`idField`（`int + positive + max(Number.MAX_SAFE_INTEGER)`）、`optionalIdField`、`nullableIdField`、`versionField`（`int + min(0)`）、`optionalVersionField`。**全仓 id 入参/出参与 version 一律走这些原语，禁止再散写 `z.number().int()`**——散写会造成「一处 `BrandIdSchema.id` 有 positive+max、一处 `BrandUpdateSchema.id` 却裸 `z.number().int()`」的参差。`max(Number.MAX_SAFE_INTEGER)` 不是装饰：wire 上 id 是 JS number，超 2^53-1 会丢精度，拿错 id 去改/删会指向他记录（真·生产事故点）。DTO 出参同样按 DB 列宽兜底（name/remark 补 max），全部带中文文案。新增域复用同一原语，勿复制。
+- **时间字段序列化**：API 时间字段由后端直接输出格式化字符串——datetime `YYYY-MM-DD HH:mm:ss`、date `YYYY-MM-DD`，前端纯展示、不解析不转换（彻底规避 Prisma ISO 序列化的时区错位）；输入同步接受 `YYYY-MM-DD` 字符串；契约 schema 中日期入参一律用 `dateString`（**同时校验字形与日历存在性**：`2026-02-31`、非闰年 `2026-02-29` 在此拒绝——放过去会在服务端 `new Date` 里宽松进位成 3 月 3 日，静默改日），时间戳出参为 string 不做格式校验。**日期窗口（dateFrom/dateTo、startDate/endDate）一律包 `refineDateWindow`（endpoint.ts，2026-10-26）**：零填充形态下字典序即时间序，反区间在契约层拒绝（挂 to 端"开始日期不能晚于结束日期"）——此前 8 处窗口反区间静默空结果；`.extend` 保留基座 refine（report 的 RangeQuery 即此形态，有测试锁）。**对象级 refine 只许落在"终端 schema"**（2026-10-29）：zod 4 把 `.refine`/`.superRefine`/`.check` 过的对象标记为"含 refinement"，之后 `pick/omit/partial/merge` 与**覆盖已有键**的 `extend` 一调就抛（`.pick() cannot be used on object schemas containing refinements`），而 **`tsc` 完全不拦**（实测 `--noEmit` exit 0，五个调用全绿）——这是导入期炸栈、`git blame` 指不到真凶的形态。故口径：跨字段校验放"端点直接消费、不再被拼装"的 body（`RangeQuerySchema` 的日期窗、`ProductCreate/UpdateSchema` 的 min≤max），共享基座只许**字段级** transform（如 `idListField` 去重，pick 后加工仍跟着字段走）。要覆盖键用 `safeExtend`；要给封口 schema 加字段只能用 `extend({ 新键 })`。`src/tests/schema-tail-safety.test.ts` 把这条口径变成可执行清单：`SPLITTABLE`（可拆基座）混入对象级 refine 立刻红、`SEALED`（封口 schema）若变得可拆也红（强制一次决策），新增共享基座记得登记。。**渲染精度契约 = 秒**（毫秒在 `formatDateTime` 里被截掉，属展示约定不是缺陷）——故它的输出**只许展示**，禁止用于比较、相等判断或并发令牌（令牌用整型 `version`，坑 74）
+- **导出**：列表/报表导出由前端生成（xlsx 库，取当前筛选条件全量数据），单次导出上限 10000 条，超出提示缩窄条件
+- **文件流接口**：Excel 导入的前端交互 = xlsx 库在浏览器端解析为 JSON rows 后走 JSON 契约上传（`POST /product/import`，前端预览行 + 后端逐行反馈成功/失败原因；模板下载同为前端 xlsx 生成）。**导入的行校验不在管道层（2026-11-02）**：端点 body 只守信封（`rows` 必须是对象数组、≤单次上限（当前 300 行），`ZodValidationPipe` 照旧拦这些），行内字段由服务层逐行 `safeParse(ProductImportRowSchema)`——一行名字空着只让那一行失败，不会整批 400（与编码/分类/品牌那些业务校验同一层，失败粒度只有一种）——**不走 multipart**（multipart 仅在需要服务端解析原始文件时才启用，v1 未用到）；下载/导出返回二进制流（`responseType: 'blob'`）不走 JSON 契约；文件流接口的业务错误仍是 JSON 响应体（code/message），前端按 content-type 区分处理
+- **时区**：本项目仅服务东八区。时刻列为 **timestamptz（瞬间语义，类型强制）**——存储/DB 默认值/手工 SQL/raw 比较全链路不依赖任何约定；会话时区**双层钉死**：compose `command: -c timezone=Etc/UTC`（部署层）+ 连接参数 `options: '-c timezone=UTC'`（`PrismaService` 构造期，连接层，托管 PG/恢复库/手工实例都生效）+ 启动断言非 UTC 即拒绝启动（坑 73）。东八区只在两处边界显式参与——API 输出渲染（formatDateTime/formatDate 固定 +08，收口于 server `common/utils/date.ts`）与窗口入参折算（beijingDayStart：'YYYY-MM-DD' → 东八区零点瞬间，喂时刻列；parseDate：date-only → UTC 零点瞬间，喂 @db.Date 列，坑 ⑪）。两者均**严格拒绝不存在的日历日**（不宽松进位）。raw SQL 比较时刻列：ISO 带 Z 串 + `::timestamptz` 收口，**禁 `::timestamp`**（裸 timestamp 字面量按会话时区解释，坑 73）；全链路不读进程时区；业务日期（@db.Date，单据日期）与创建时间分离，允许补录
+- **并发控制（乐观锁）**：可编辑单据（销售/退货/进货/收款）各带 `version Int @default(0)` 并发令牌，DTO 下发 `version`、更新入参回传 `expectedVersion`。**令牌绝不用 `updatedAt`**——它是 `YYYY-MM-DD HH:mm:ss` 的秒级展示串，同秒两次编辑互相看不见（真库实测两次都"成功"，后写覆盖前写）。写路径一律 **CAS**：`update({ where: { id, version: expected }, data: { ..., version: { increment: 1 } } })`，谓词不命中 → P2025 → `guardDb` 翻成"单据已被他人修改，请刷新后重试"。**所有改状态的写路径都必须推进 version**（编辑、开票标记、作废）——作废若只翻 status 不推进，编辑方的 CAS 就看不到作废，会把新内容写进已作废的单据。先读后比（含 `FOR UPDATE`）只作快路径文案，不得当作正确性保证（铁律 13）
+- **档案域写语义（品牌/单位/分类，2026-10-29）**：`version` 令牌给**有编辑弹窗/行内启停**的档案——品牌、单位；分类同样带 `version`（编辑与删除的「看到即删」令牌，删除必填），但其唯一性按同级兄弟判，与名称全局唯一不同构。新建一律**不收 status**（新建恒启用；契约拆 `XxxCreateSchema`，否则传了停用会被服务层静默丢弃）；编辑回传的 `version` 必填，CAS 不命中 → 先回查区分 `NOT_FOUND` 与 `XXX_VERSION_CONFLICT`。单删**不存在即 NOT_FOUND**（三个域同口径，没有例外）：并发已删也报 `NOT_FOUND`，不拿 `success` 假装自己删了。五个删除/批删端点都挂 `@Idempotent()`（2026-11-04）——删除本身不双写，缺键的代价是超时重试拿到 `NOT_FOUND`，用户分不清「删成功了」还是「被别人删了」。三域列表/下拉关键字一律走 `master-data-name.archiveKeywordWhere`（内含 `escapeLikePattern`，漏写则搜 `%` 命中全表——不是搜不到，UI 上看不出）。**与品牌对齐的第二批（2026-10-29，单位已落地）**：列表状态筛选 + 服务端分页（`PageQuerySchema`，行内不带聚合列——2026-11-05 起 `productCount` 与引用明细端点下线）、单条详情端点（`brand/detail`、`unit/detail`，按 id 实取单行供编辑回填/冲突恢复，行不存在报 `NOT_FOUND`）、批量启停/删除（启停的 `updated` 只计**真实变化行**，重复提交不漂 `version`；回报 `{ updated, skipped: [{ id, reason: 'already' | 'missing' }] }`——「本来就是目标状态」与「行已被删」不再混成一句「更新 0 个」，前端按原因分别提示；审计 `detail.ids` 也只用 `updateManyAndReturn` 回来的**变更行**——勾了 3 个只改 2 个时，未变的那个进日志会让事后追责/回放算错人，而直接把入参 `dto.ids` 记下去正是这个错；批量删除**部分成功**，被引用与不存在的行进 `skipped` 并只写一条批量日志——批量口径允许重放，单删仍是非幂等 `NOT_FOUND`；被引用行的 `reason` 是中性句 `已被商品引用`（2026-11-05 起不再带引用数，也不再指向任何计数抽屉）；**批删的「锁定即真相」（2026-11-04 与商品域对齐）**：事务内 `SELECT id, name FROM xxx WHERE id IN (…) ORDER BY id FOR NO KEY UPDATE` 锁读，**只有锁住的行才进 `deleteMany`**；锁不到的行（并发双删时已由另一路删净）逐行补进 `skipped`（`不存在或已被删除`），因此 `deleted + skipped.length === attempted` 恒成立——`{deleted:0, skipped:[]}` 这个组合不可能出现，它正是「普通读 + `deleteMany`」那版在并发删光时给出的假回答（预检看得见、写入时已不存在，用户点一次什么都没发生）。锁读顺带把名字带回来：`candidates` 只记**本次真正删掉的行**（这个名字此刻只能从锁读里拿，行删掉后就再也查不到，坑 134），`deleted` 只认 `deleteMany` 的 **count**（Prisma 7 没有 `deleteManyAndReturn`，count 是唯一真值），审计 `detail` 固定为 `{ attempted, deleted, candidates, skipped }`，四个数能互相对账；批量入参 `ids` 是**集合**语义，`idListField` 末尾按集合去重，重复 id 会让 `skipped` 与审计把同一行说两遍，`max` 仍按去重前的长度判——它是单次请求的体量护栏，不是集合大小）。批量回报的**形状单源在 `master-data/archive.ts`**（品牌与单位共用，域相关的错误码/上限文案仍留各域，坑 94）。**删除被拒的两种话（2026-10-29）**：`version` 过期**优先于**「被引用」——两条都成立时说 `XXX_VERSION_CONFLICT`（用户该刷新看当下状态，而不是先去改一堆商品的档案），实现上复用删除前那次读取里已经带回来的 `version` 比对，零额外查询；被引用时文案是中性句「该X已被商品引用，无法删除」（不带引用数、也不指向计数抽屉；成功路径仍是「命中即停」的 `findFirst`）；FK 竞态（预检之后、删除瞬间挂上引用）此刻拿不到引用数，文案与批量删除的 `fk` 兜底同一句式「删除瞬间有商品挂上了该X，本次未删除，请刷新后重试」。**撞到停用档的两种话（2026-10-29）**：引用路径（商品建档/导入/`brandEnsure`）用 `disabledMessage` 短句「已停用，请先启用后再使用」；**新建/改名撞名**用 `disabledNameConflictMessage`——必须同时说清「被停用档占用」「列表默认勾选『隐藏停用X』所以你在管理页看不到它」「启用它即复用这条，或换名」。两句回答的是两个不同问题（为什么这条不能用 / 为什么这个名字建不了），故分函数产出、同文件单源，并有对拍单测锁住「两句都点名档案 + 都给启用出路，只有撞名句提隐藏停用」（引用句写界面位置会随改版过期，还会污染导入行级反馈）。撞名错误体额外带 `details: { reason: 'archive_disabled_conflict' | 'archive_name_taken', existing: { id, name, status } }`——文案给人看，结构给 e2e 断言与频率统计（回查不到时 `existing` 为 null，文案仍是同码通用句）。**「一键去启用」明确不做**：触发条件是「档案被停用」（只有被商品引用、删不掉才会停用）×「之后又有人撞这个名字」两个低频相乘，dev 库实测 0 次；为此给全局响应拦截器开静默口子（唯一弹点）的风险面覆盖全站所有报错，收益只是省两三次点击。要判断真实频率就统计 `details.reason` 的服务端日志（月均 >5 次再回头做），别拍脑袋。**下拉端点（options）的口径（2026-10-30）**：两域都**返回全量含停用**（item 带 `status`），停用项由前端灰显禁选、标「（已停用）」、排在末尾——不能只返回启用项，否则编辑「已挂停用品牌/单位」的历史商品时选项缺失、表单引用会被静默清空。`brandOptions` 另收 `keyword`，按 `search_token`（名称 + 全拼 + 首字母）过滤（`e2e/brand-rules` b6 锁住，别当死参数删掉）；`unitOptions` 没有 keyword——单位只有中文名、量级十几条，NSelect 的 label 本地 filter 够用。前端所有下拉一律本地 filter（`client/src/utils/brand-option-filter.ts`），服务端 keyword 是保留能力，不代表调用方必须用。新增/改名输入框的 `maxlength` 必须取契约导出的 `UNIT_NAME_MAX`/`BRAND_NAME_MAX`（`CreatableSelect` 的 `maxlength` prop），别再写字面量——写死 50 而契约是 20 时，界面放行、提交才报错，用户白敲一遍。**仍明确不对齐**：remark、creatorId、search_token、ensure。**分类域对齐（2026-11-06）**：`category/update` 改差量——`name` 与 `parentId` 都可缺省，`parentId` 三态（`undefined`=不改 / `null`=移到一级 / 数字=换父，服务层禁 `?? null`），审计只记真变维度（`nameFrom/nameTo` 仅改名时出现，`parentMoved/parentIdFrom/parentIdTo` 仅移动时出现）；`category/create`、`category/update` 补 `@Idempotent()`；结构写全在 `pg_advisory_xact_lock` 内，删除的版本比对也在锁内（因此 `deleteMany` 不再带 version 条件）、冲突 details 与 `version_conflict_total{domain:'category'}` 与其他档案同口径；`category/sort` 整组覆盖、豁免幂等键。
+- **商品删除语义（2026-11-04 审查收口）**：单删/批量删与档案域同构——`deleted` 只认 `deleteMany.count`、`skipped` 逐行给原因；`ids` 走 `idListField`（集合去重）。**引用预检走 `groupBy`**（四表串行，`findMany({distinct})` 是「全量取回 + 内存去重」，坑 172）：顺手拿到计数写进拒绝文案（`已被 4 条单据明细引用`），单删还先判流水数、`>0` 立即拒并**短路**（热销商品的引用明细无须再扫一遍）。两个端点各挂 `@Idempotent()`（`create/update` 早有）：删除本身无双写，缺键的代价是重试拿到 `NOT_FOUND`、用户分不清「删成功了」还是「被别人删了」。删除类事务一律传 `businessTxOptions()`，且 `guardDb` 包**整段事务**（只包内层语句时，事务级 P2028/P2034 直落全局兜底「操作繁忙」）。**两条入口共用一个删除内核**（`item/product-delete-core.ts` 的 `deleteProductsCore`）：去重升序 → `lockStockRows` 锁库存行 → `SELECT … FOR NO KEY UPDATE` 锁读商品（不是普通 `findMany`）→ 清零库存 → `deleteMany`。锁不到的行即「已被另一路删掉」，逐行补进 `skipped`（`不存在或已被删除`），从而 `deleted + skipped = attempted`（`attempted` = 入参条数）。普通读看得见对方未提交的活行，等锁后 `deleteMany` 返回 0 而差集为空，就会给出 `{deleted:0, skipped:[]}`——与「少掉一行」是同一个洞的两面。**锁序全仓一个口径：inventories → products**（批删此前是反的，与单删/换单位编辑构成 ABBA）；锁强度用 `FOR NO KEY UPDATE` 而非 `FOR UPDATE`——后者与 FK 检查的 `FOR KEY SHARE` 互斥，会把「删商品」和「POS 给该商品开单」排成死锁（坑 173）。锁读顺带把快照列取回来，`detail` 形状为 `{ attempted, deleted, candidates, skipped }`，`candidates` = **本次真正删掉的行**（不是「尝试删的行」），每项是紧凑快照 `{ id, code, name, spec, unitId, salePrice, purchasePrice }`——不含别名/备注/上下限，200 行约 26KB。**审计与删除同一个事务**：`opLog.log(entry, { tx })` 走调用方事务且**不吞错**——日志写不进去就整笔回滚，不再出现「已删除、零留痕」（提交后才写日志，进程此刻被 kill 就一直查不到是谁删的）。单删的 `before` 快照因此取自事务内锁读的那一行（事务外读会被并发改名/改价污染），批删的 `candidates` 同源于锁读。**成本价必须进删除审计**：`product_price_history` 是 `ON DELETE CASCADE`，商品一删价格史与规格/单位全部消失，`detail.before` 因此用 `productDeleteSnapshot`（`productAuditSnapshot` 的 12 字段 + `purchasePrice`），删除是「成本不进审计快照」这条口径的**唯一例外**（建档/编辑日志里成本仍只走价格史，否则两份成本事实各自漂移）。批量只留能回答「删了哪个商品、什么价」的 7 个字段。**详情体量在列表侧裁剪，而不是拿入参上限兜**：200 行×长中文名/规格最坏约 100KB，而日志列表若逐行 `JSON.stringify(detail, null, 2)` 塞进响应，一次批量删除就能把列表拖垮 → 列表只回 `LOG_DETAIL_PREVIEW_MAX = 4000` 字符预览（尾部注明「完整内容存于该条日志的 detail」），全量仍留在 `operation_logs.detail`；`PRODUCT_BATCH_IDS_MAX = 200` 继续作为单请求体量护栏；**商品删除不带 `version` 令牌**（与档案域的单删不同）：批删 200 行逐个 CAS 只会把整批成功率压到最低，而删除的真相由事务内锁读快照 + 同事务审计承担——锁读拿到的就是删掉的那一行，不存在「删了别人改过的那条」。
+- **Prisma 约定**：schema 为表结构唯一事实源（与第 5 节一致）；开发用 `prisma migrate dev`，部署用 `prisma migrate deploy`——**已应用的迁移文件不再改动**（内容与线上 checksum 绑定，修正一律走新迁移），其注释里可能带当时生效的规则编号（如 `(F2)` = 现 D2 删除保护、`(D1)` = 现 C1 开单即出库），按当前第 6 节语义读；**外键一律 RESTRICT 不级联删除**（删除保护由应用层按规则 D2 校验）；复杂业务操作（出入库、冲正、退换货）必须包在 `$transaction` 中
+
+
+---
+
+## D. 金额设计（原 money.md）
+
+
+> 金额口径的**实现层**在 `@butler/money-core`（契约包再导出）。
+> 范围：金额与价税口径。成本/毛利/均价未采用（进货价纯人工参考价，见 `backend.md`）；往来账余额口径见 fund 服务。
+> 目标：钱的正确性不依赖「写代码时小心」，靠**结构保证 + 主动校验**。
+
+### 五条底线
+
+1. **十进制运算，全程无浮点；wire 恒为字符串**——钱的算术只发生在服务端 decimal.js（Prisma 的 Decimal 即其封装，经 `common/utils/money.ts` 使用）。API 传输层金额/数量**一律 canonical 十进制文本**（两位小数固定 `"12.30"`；内核另保留 4 位成本工厂，当前无 DB 消费字段）。JS number 只允许出现在分摊的整数分内部域（值恒为 2^53 内精确整数）与前端展示终点（ECharts 等经 `moneyToNumber` 转换）。
+2. **计算收口**——所有金额算术只存在于 `server/src/common/utils/money.ts`（add/sub/mul/div/round/allocate/applyDiscountRate/lineAmount），业务代码禁止散写 `qty * price`；业务侧传入 string/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
+3. **舍入策略显式且唯一**——四舍五入（half-up）；行金额 = 数量 × 单价后**立即 round2**，单据总额 = 各行金额相加；同一链路绝不混用「先舍入再求和」与「先求和再舍入」。
+4. **计算结果不落库**——金额合计/税额由服务层算，前端不传不存计算结果（往来账余额即此原则的另一实例：全流水推导、零存储，收款单与销售单解耦）。
+5. **每笔钱可对账**——恒等式随时可验，不一致即 bug 停手排查（见「对账防线」）。
+
+### wire 格式（string 模式）
+
+- **canonical 形态**：金额/数量 = `^-?\d+\.\d{2}$` 固定两位（内核另保留四位成本工厂 `costDtoSchema`，当前无消费字段），拒绝 `"12"`/`"-0.00"`/科学计数；正负号语义由字段选择（盘点差异数量/退换差价用带符号工厂）。
+- **输入输出均 strict string**：请求体输入工厂（`moneySchema`/`signedMoneySchema`/`quantitySchema`）只接受字符串文本（1~2 位小数均可），**number 一律拒绝不归一**；响应体 DTO 工厂（`moneyDtoSchema`/`signedMoneyDtoSchema`/`quantityDtoSchema`/`costDtoSchema`）只接受 canonical 文本**绝不归一**——两侧任何一处漏改在 dev 运行时校验立即暴露。
+- **值域护栏纯字符串实现**：正则已锁形态，上限比较 ⟺ 去前导零后整数部分位数 ≤ 上限整数位数（10 位整数最大即 9999999999.99），**契约包零浮点**。
+- **折扣率例外**：比率是计算参数非计量值，wire 保持 number。
+- **序列化唯一出口**：server money.ts 的 `moneyText`/`qtyText`/`costText`（= round2/round4 后 toFixed）；响应组装禁止散写 `Number(x)`/`toFixed(x)`——改共用 DTO 字段后必须 grep 该 DTO 全部引用端点逐一核对（坑 ⑩）。
+
+### money-core 防御契约
+
+- **MoneyError 领域错误**：所有函数对非法输入 fail-fast 抛 `MoneyError`（错误码即契约 `ERR.MONEY` 叶子值 `MONEY_INVALID`/`MONEY_OUT_OF_RANGE`），绝不产出 NaN/Infinity/超位宽值；**全局异常过滤器统一承接**（MoneyError → HTTP 200 + 对应 ERR.MONEY 码），服务层无需散写 try/catch，避免泛化 500。
+- **Decimal.clone 隔离配置**：`Decimal.clone({ precision: 50, rounding: HALF_UP })`，不用全局 `Decimal.set`（会污染进程内其他 decimal.js 使用方）；precision 50 保证中间乘除不被静默舍入。
+- **外部 Decimal 实例必须归一（2026-10-22 审计）**：`dec()` 对 `Decimal.isDecimal(v)` 的入参**不能原样放行**——decimal.js 的 `times/div` 结果精度取接收者实例的构造器配置，而 Prisma 的 Decimal 是默认 precision 20 的另一个 clone。原样放行时 `mul(Prisma('9999999999.99'), '9999999999.99')` 得 `99999999999800000000`（丢 .0001），string 入参才是 `...0000.0001`。现在 `dec()` 用 `constructor === MoneyDecimal` 判定并 `new MoneyDecimal(v.toString())` 归一（**注意各 clone 共享 prototype，`instanceof` 恒真，无法区分**）。**客户端 `client/src/utils/money.ts` 的同款判定已同步**（2026-10-22）。
+- **前端镜像层必须有对拍测试（2026-10-22）**：`client/src/utils/money.ts` 是**手抄的第二份公式**（`lineAmountText`/`taxText`/`discountPriceText` 等逐条镜像内核规则，因为要宽容入参、不能直接调内核）。抄得再准也会漂移——`client/src/utils/money-equiv.test.ts` 用固定种子随机 2000+ 组断言「合法输入上客户端 ≡ 内核，逐分一致」，并单独锁住有意的宽松差异（非法输入归 0）。此测试红了就说明两份实现已分叉，按内核为准改客户端。
+- **页面禁止浮点金额算术（2026-10-22）**：金额/数量的一切乘除取整必须走 `utils/money`（`moneyText`/`lineAmountText`/`sumText`/`subText`，Decimal half-up），**禁 `Number(x).toFixed(2)` 与 `Math.round(n*100)/100`**。`pnpm lint` 的 check-design-tokens 已加规则十一自动拦（豁免 `utils/money.ts`/`format.ts`/`capital.ts`/演示页）。起因：进货开单预览写浮点乘，`0.15 × 0.10` 预览 `0.01` 而服务端 `lineAmount` 落库 `0.02`——**落库一直对，但用户看到的预览与单据不一致**。
+- **-0 归一**：所有输出出口统一归一，杜绝 `"-0"` 落库/外显。
+- **值域护栏**：`round2` 出口按 DB 位宽封顶（decimal(12,2) 上限 9999999999.99）、`round4` 按预留的 4 位工厂上限（999999.9999；当前无 DB 字段消费），超限抛 `MONEY_OUT_OF_RANGE`；护栏同时保证 decimal.js toString 永不输出指数形式（decimal.js 对 ≥1e21 输出 `1e+21`）。**注意百分数/比率类派生值不走 guard2**——偏差百分比（`server/src/modules/product/item/shared/product-sale-avg.ts` 的 `deviationPct`）可以把金额上限放大两个数量级，套 `round2` 会被误拦成「金额超范围」，应只用 Decimal 自身 `toDecimalPlaces`（2026-10-21 审计）。
+- **number 全域禁入**：`DecInput = string | Decimal`（Prisma decimal 读取值经 `Decimal.isDecimal` 跨实例识别放行），运行时收到 number 一律 MoneyError fail-fast，杜绝双精度尾数污染半入边界。折扣率的 rate 入参是唯一保留的 number 形参（计算参数非金额）。`dec()` 对 string 先过契约同源形态预检（`isMoneyTextShape`，最宽按成本 4 位小数，拒绝 `"1e3"`/`"+5"`/`".5"`/超 4 位小数等非人类可读形态），值域仍由出口 guard2/guard4 按字段位宽把关。
+- **整数分换算**：`toCents`/`fromCents` 是内核**唯一** number 边界——先 round2 归一再乘 100，decimal(12,2) 分值 ≤1e12 在 2^53 内恒精确，超安全整数抛错；当前无内核外消费方（能力与测试保留）。
+- **wire 文本出口**：`moneyText`/`qtyText`（canonical 两位）/`costText`（canonical 四位）是响应组装唯一出口，含 -0 归一与值域护栏；契约 DTO 工厂按此形态强校验。`neg(v)` 供 changeStock 等 DecInput 入参取负（禁止 `-qty` 数字化）。`MAX_MONEY_2/4` 上限常量唯一来源 = 契约包（canonical 文本），server 侧 `new Decimal` 直接消费。
+- **落库出口用 Strict 版（2026-10-22 加固）**：`moneyTextStrict`/`costTextStrict` 与普通出口同值，但**拒绝超过 2/4 位小数的入参**而不是静默 round2。原因：`guard2` 只查量级，`add('1.2345','0')` 这种 4 位小数能一路静默通过，最后交给 `decimal(12,2)` 列**静默四舍五入**——内存算出的值和真正落库的值已不是同一个数，账面上却看不出异常。中间计算照旧用 `round2`/`mul`（那里需要高精度），**只在"这个值必须已经取整过"的落库点上用 Strict**。
+
+### 折扣率与行金额
+
+- **折扣率为百分比语义**：`80 = 8 折`、`100 = 无折扣`，合法范围 0.01–100（免费与负折扣不合法）；rate 是 number，money.ts 内部经 `String(rate)` 精确计算。
+- **唯一取整点在折扣价**：`折扣价 = round2(单价 × 折扣率 / 100)`（`applyDiscountRate`）；**行金额 = round2(折扣价 × 数量)**（`lineAmount`，数量支持两位小数如 0.5kg）。
+
+### 价税计算链（价外税口径，应收 = 价税合计）
+
+- **行链（前后端同源 money-core）**：不含税单价 → 折扣价 → 行不含税金额 A（lineAmount）→ **行税额 T = round2(A × 税率/100)（taxOf，计入应收）** → 行价税合计 G = A + T（两位精确加法）。系统不判断税率合法性（0–100 自由输入，默认 0 = 不加收），填几客户多付几。
+- **头链**：折前价税合计 = ΣG；**应收 = totalAmount = ΣG − 整单优惠**（applyOrderDiscount，钳 0 ≤ 优惠 ≤ ΣG）；`tax_total` = ΣT 表头快照。退回/换出/差价同为价税合计口径。
+- **开票参考（纯展示派生不落库）**：money-core `invoiceReference(items, discount)`——无优惠 = 不含税/税额/价税直接取行快照；有优惠 = 优惠按行价税占比 allocate 分摊到行、行内 `inclusiveSplit` 倒挤（不含税 = round2(净价税 ÷ (1+税率))、税额 = 净价税 − 不含税），恒等 **net + tax ≡ 价税合计 ≡ 应收** 一分不差。开单页预览与 detail 服务端同一函数，预览 = 展示。
+- **报表口径（2026-10-22 修正）**：销售额 = **与开票参考同源的不含税净额**——有优惠单逐单走 `invoiceReference`（优惠按行价税占比摊到行、行内倒挤），无优惠单即 Σ行金额；`其中税额` 同源。任何维度恒等 `净额 + 税额 ≡ 应收`。**禁用 `Σ(total_amount − tax_total)`**：`tax_total` 是折前快照、`total_amount` 是折后净额，有优惠时两者不同基（实测 100+13%税、优惠 10：旧式 90.00/13.00，正确 91.15/11.85；100% 优惠还会算出 −13.00 → DTO 拒负 → 整页 zod parse 失败）。仪表盘今日/本月销售 = 应收口径（含税净额，钱视角）。
+- **报表维度一致性**：product 维度必须 LEFT JOIN products 纳入自定义行（`COALESCE(p.name, i.product_name, '自定义商品')`），否则自定义行金额凭空消失（实测差 4.00）；`orderCount` 在 product 维度是「含该商品的不同单数」（COUNT DISTINCT 单 id），不是明细行数；排序一律用数值（`ORDER BY total::numeric` 或在应用层按 Decimal 比较），禁止按 `::text` 别名排序（字典序会把 9.00 排在 100.00 前）。
+- **坑 ㊻**：订单级金额（total/tax_total）与明细 join 聚合时会按行数**扇出重复计数**——净额聚合必须用标量子查询与明细聚合分开。
+
+### 分摊算法（最大余数法）
+
+优惠分摊（开票参考按行价税占比摊）等场景统一走 money.ts 的 `allocate`：按比例取理论值（高位小数）→ 全部向下取到分 → 尾差按小数部分降序逐份 +1 分。**保证 Σ分摊 ≡ 被分摊总额，一分不差**；仅接受非负总额，负数场景显式报错。典型守恒用例：100 元分 3 份 = 33.34/33.33/33.33。
+
+**内部实现 = BigInt 精确整数分**：权重统一 ×10^k（k = 最大小数位，≤30）升为 BigInt 整数，理论份额 `W_i×T/S` 的整除商与余数直接给出 floor 与「小数部分」，零 number、零 precision 近似；权重受 guard2 位宽约束（金额/数量量纲），两者共同保证升整零舍入，余数恒在 `[0, n)` 并有断言兜底。
+
+### 事务与并发
+
+- 钱+库存写操作单事务（B1/B6），事务内顺序固定：锁库存行 → 改库存 → 写流水 → 写/改单据。
+- 编辑已生效单据先过乐观锁（B3），「单据已被他人修改」优先于一切金额计算。
+- **客户外键一律 RESTRICT（2026-10-22 审计）**：`sales_orders.customer_id` / `sale_return_orders.customer_id` 原为 `ON DELETE SET NULL`——删除客户会把赊账单据变成「散客 + 赊账」，应收从所有客户余额聚合里**静默消失**（只有对账⑥能事后发现）。删除入口另有应用层四类引用预检（销售/退货/收款/期初）；客户的正确退出方式是**停用**。
+- **带货退货的客户必须与原单一致**：`sale_return` create/update 在关联原单时强制 `customerId = 原单.customerId`（漏传则兜底，不一致则拒绝），否则 A 的应收不减、B 的余额被冲，两个客户往来账同时错。
+- **幂等占位是租约，不是墓碑**：业务失败必须删除 `pending` 占位（`releaseIdempotencySlot`，由 ResponseInterceptor 的 catchError 调用），否则一次校验失败会把该提交意图钉死到租约到期（`PENDING_LEASE_SECONDS` = 3 分钟，实测超退确认「首提被拒 → 同键重提」必然失败）。**catchError 覆盖不到超时**（外层 `timeout()` unsubscribe 内层流），故 pending 另设租约：超龄即被同键重试原子回收（坑 155）。只删/只回收 `pending`，`completed` 永不删除（响应故障时重试必须回放首次结果）。
+
+### 对账防线（主动校验）
+
+对账能力**两件套**：`server/scripts/money-reconcile.sql`（十式明细，psql 直跑看差异行）+ `server/scripts/money-reconcile.ts`（同十式只取 count，`pnpm reconcile`，有差异即非 0 退出码，已接入 `pnpm gate:full`）。现存十式：
+
+1. 库存 = Σ该商品全部流水（A1）
+2. 销售价税恒等：`tax_total = Σ明细 tax_amount` 且 `total_amount + discount_amount = Σ明细(amount + tax_amount)`——任一状态单据都必须满足
+3. 退货退款恒等：`return_amount = Σ明细(amount + tax_amount)`
+4. 进货金额恒等：`total_amount = Σ明细 amount`
+5. 流水结存链：每条 `inventory_records.after_qty` = 该商品按 id 升序的 change_qty 累计（① 只守端点）
+6. 散客恒现结：`customer_id` 为空则 `settlement = cash`
+7. **行级公式**（2026-10-22 补）：`amount = round2(qty×unit_price)`、`tax_amount = round2(amount×tax_rate/100)`（销售/退货/进货；Postgres ROUND 与 HALF_UP 同口径）
+8. **退货归属**（2026-10-22 补）：关联原单的退货，客户与结算必须与原单一致
+9. **值域**（2026-10-22 补）：`write_off_amount ≥ 0`、期初欠款 `amount > 0`
+10. **表头符号**（2026-10-22 补）：应收/税额/优惠/退款/进货金额均非负
+
+任一不满足返回差异清单。**客户往来余额恒等式不纳入**：余额无存储字段，本身即四类流水聚合的定义，SQL 重算等于与自己比对（恒真）；其防线是全流水推导零存储（改即生效自动纠偏）。
+
+> **调度已落地（2026-10-22）**：`scripts/money-reconcile.sh`（Linux cron）/ `.ps1`（Windows 计划任务），每日 02:30，与备份同形态（宿主机 cron + `docker compose exec postgres psql`，不依赖 app 容器存活）。判定不靠 psql 退出码——SQL 文件末尾生成一个 DO 块逐式数差异行，非 0 即 `RAISE EXCEPTION`。恒等式只在 `server/scripts/money-reconcile.ts` 的 CHECKS 定义，`.sql` 是 `pnpm reconcile:emit` 的生成物，`pnpm reconcile:check` 防止两边漂移（漂移的后果是"永远绿"，比没有对账更危险）。
+
+### 数据库层兜底（2026-10-22 审计补）
+
+应用层护栏之外，DB 现在也挡（迁移 `20261022160000_money_check_constraints`）：
+
+- 金额/税额/优惠/退款/进货金额 `>= 0`；单据明细数量 `> 0`；税率与折扣率在 0–100。
+- `payments.write_off_amount >= 0`、`opening_debts.amount > 0`、盘点实盘数 `>= 0`。
+- **`inventories.qty` / `inventory_records.change_qty` 刻意不加非负约束**——负库存是合法台账状态（C2：实物已出、账未入）。
+- `stocktakings` 部分唯一索引 `WHERE status='draft'`：把"同时只允许一张录入中盘点单"从 check-then-act 升级为 DB 互斥（并发创建第二个直接 P2002 → guardDb 翻成 `DRAFT_EXISTS`）。
+
+
+### 契约与前端边界
+
+- 契约包金额/数量校验统一走契约包 `money.ts`（常量 + 纯字符串谓词 + schema 工厂三合一，与 server 侧 `common/utils/money.ts` 计算内核成对）：输入 `moneySchema`/`signedMoneySchema`/`quantitySchema`，响应 DTO `moneyDtoSchema`/`signedMoneyDtoSchema`/`quantityDtoSchema`/`costDtoSchema`。形态用正则锁死、值域纯字符串位数判断，附 DB 位宽护栏；各模块禁止再散写 `z.number()` 金额字段或 `multipleOf(0.01)`。
+- **形态/值域规则单一事实源**：`isMoneyTextShape`/`isMoneyTextInRange`/`isCanonicalMoneyText` 纯字符串谓词导出自契约包，schema refine 与 server `dec()` 形态预检共用同一实现，两层规则不可能漂移。**折扣率保持 number**（`discountRateSchema`）；折扣率范围常量 `MIN`/`MAX_DISCOUNT_RATE` 唯一来源亦为契约包，schema 校验与 server `applyDiscountRate` 共用。
+- **公共校验面用扁平具名导出**（与 `ERR`/`xxxContracts` 的对象聚合分工：领域契约用对象、公共校验物用具名导出）——不引入命名空间双轨（同一事物两种写法即歧义）。契约消费面显著扩大（多端/多人）时再评估。
+- 前端金额预览统一走 `client/src/utils/money.ts`（decimal.js，与服务端 half-up 同口径的 `moneyText`/`lineAmountText`/`sumText`/`subText`/`discountPriceText`/`discountRateOf`/`cmpMoney`/`isNegMoney`），保证「预览 = 落库」；金额/数量输入一律 `MoneyInput` 或 ProTable entry 形态的 decimal 列（字符串受控、出参恒为 string——`n-input-number` 的 number 值违反 strict string 契约禁用，min/max 用字符串字面量）；金额比较只用 `cmpMoney`，禁止文本直接 `<` 比较（字典序会错）或 `Number()` 后算术；`moneyToNumber` 仅限图表等展示终点。计算结果不提交，落库仍以服务端为准。
+- 大写金额转换（送货单打印）收口 `client/src/utils/capital.ts`，输入 canonical 文本、按字符串位取角分，与展示共用同一舍入口径。
+- **报表/仪表盘时间窗口参数形态配列类型**：`@db.Date` 列传 `'YYYY-MM-DD'` 字符串并显式 `::date` 收口；时刻列（timestamptz）raw SQL 传 beijingDayStart 折算的 ISO 带 Z 串 + `::timestamptz` 收口，**禁 `::timestamp`**（裸文本按会话时区解释，坑 ⑪/73）。两类都禁止把 JS Date 直接交给 raw SQL——东八区零点的 Date 经驱动序列化后日期退回一天，「今日」会静默变成「昨日」（坑 ⑪）。
+- **raw SQL 文本出口纪律（坑 ⑬）**：`::text` 输出直接喂 money 链路的，乘法聚合一律 `ROUND(..., 2)` 收口——Postgres numeric 乘法 scale 相加（12,2 × 12,4 = 6 位小数），裸文本会被 `dec()` 形态预检拒绝；Postgres `ROUND(numeric)` 半远离零与 HALF_UP 同口径。`report-sql.test.ts` 以源码扫描兜底。
+
+### 改动纪律
+
+- money-core / `common/utils/money.ts` 属「改必须带测试」核心服务：单测必含尾差用例（分摊除不尽、边界钳制）；改金额口径必须带测试。
+- **派生值选舍入函数的两条判据**（2026-10-21 审计）：① 落库/外显的**金额**才用 `round2`（含值域护栏）；② **比率/百分数/偏差**类派生值用 Decimal 自身 `toDecimalPlaces(2)`，不套 `guard2`。用错会把正常业务值误判成「金额超范围」而 500。
+- **契约层已校验 ≠ 内核可跳过**：`invoiceReference` 的「无优惠」与「有优惠」两条分支曾对同一非法税率行为不一致（前者从不校验）。凡同一函数的多个分支读同一入参，校验必须前置到分支之前。
+
+---
+
+## E. 文本清洗与搜索归一（原 text.md）
+
+
+> 范围：人能填、能搜、能比的全部文字——名称、编码、规格、别名、备注、客户资料、单号快照、搜索关键词。
+> 目标：**规则只有一页**。看任何代码之前先看这页；这页没写的规则，代码里也不许有。
+
+### 一条原则
+
+**除"宽度形态"这一类归一外，原始数据要么原样存，要么明确拒绝。**
+
+| 数据 | 规则 | 例 |
+|---|---|---|
+| 原始数据 · 身份（编码等） | 空白形态统一 + **全角段转半角** → 白名单拒（禁空白 / 越界字符 / 纯符号） | `Ａ－１` → `A-1` 收；`ＡＢＣ` → `ABC` 收；`Ａ B` 与 `!!!` 拒 |
+| 原始数据 · 名称（品牌/单位/分类/商品/客户…） | L0 转半角后**原样存** | `ＴＣＬ` → 落库 `TCL`；`可乐（大瓶）` 原样（全角标点不动） |
+| 原始数据 · 自由文本（备注/客户资料/规格） | L0 转半角后**原样存** | 备注里的 `１２Ｖ` → `12V`，其余全角标点照存 |
+| 派生数据（`search_text`、判重键） | 随便洗 | `ＴＣＬ` 进索引时换成 `tcl`；判重时 `ＴＣＬ` 与 `TCL` 算同一个名字 |
+
+白名单天然闭合：没枚举到的一律拒，不需要预想零宽、组合字符、同形希腊字母；自由文本不洗，也就不存在"漏掉某种形态"。规则总量因此是**减少**的方向。
+
+**宽度形态的归一分两档**（2026-11-01）：
+- **所有字段**在 L0 把全角字母数字转半角（`ＴＣＬ`→`TCL`、`１２Ｖ`→`12V`）——它们是打字机/终端等宽对齐与老输入法的遗留，今天只来自误触 `Shift+空格` 或从 Word/PDF/旧 ERP 黏贴；不转的话 `ＴＣＬ` 与 `TCL` 会各存一条、`lower(name)` 唯一索引覆盖不到宽度变体。
+- **编码**在这一步之外再把整段 `U+FF01–FF5E` 折半角（`Ａ－１`→`A-1`、`（`→`(`）——编码的规范形式是 ASCII，只转字母数字会留下"字母转了、标点没转"的分裂（同一意图两种下场）。名称等自由文本**不折标点**，全角标点是中文书写习惯。
+
+**其余自动处理只有三类（不改变可见内容，且拒绝无法操作）**：首尾空白 `trim`、剥零宽/控制符、连续空白压成单个半角空格；多行文本另把 CRLF/CR 统一成 LF。除此之外**一律不静默改写**——全角标点（名称里）、全角空格、希腊字母、兼容字符（`①`、`㎏`）都不动。
+
+术语统一（**不说"折叠"**，三个动作分开叫）：
+
+| 说法 | 动作 | 例 |
+|---|---|---|
+| 空白压缩 | 连续空白压成 1 个半角空格 | `正　　泰` → `正 泰` |
+| 全角换半角 | 逐字符换成半角同形 | 字母数字在 L0 就换（`ＴＣＬ` → `TCL`）；标点在编码与派生数据上换，名称里不换 |
+| 符号换空格 | 符号替换成空格来切词 | `A/B-1001` → `A B 1001`（只在搜索侧） |
+
+### 一、归一件与两道门（改之前先读）
+
+| 件 | 层 | 位置 | 做什么 | 谁用 |
+|---|---|---|---|---|
+| `cleanText` | L0 | `packages/api-contracts/src/core/text-field.ts` | NFC 合成 + 剥不可见 + **全角字母数字转半角** + `trim` | 所有文本的底座（已被 L1 编排进去，一般直接调 L1） |
+| `toSingleLine` | L1 | 同上 | NFC → 换行/制表变空格 → 剥不可见 → **全角字母数字转半角** → 空白压成 1 个 → `trim` | 单行字段（含名称入库）、查询关键词 |
+| `toMultiLine` | L1 | 同上 | NFC、CRLF/CR→LF、制表变空格、剥其余不可见、**全角字母数字转半角**、`trim`（**不压内部空白、不合并空行**） | 备注等 textarea |
+| `hasSearchableChar` | L2 门 | 同上 | 是否含 Latin/Han/Greek/Cyrillic/数字之一 | 商品编码的 `codeIssue`（名称已不用——见下条注） |
+| `isIdentifierCharset` | L2 门 | 同上 | 半角 ASCII 可打印（**不含空格**）+ 汉字的白名单判定 | 商品编码（表单与导入行内） |
+| `stripInvisible` | L0 内核 | 同上 | 剥控制符与零宽族（保留 ZWJ/ZWNJ） | 只被 L0/L1 调用，**业务代码别直接用** |
+| `toCompareKey` | L3 | 同上 | `toSingleLine` 之后再**全角换半角 + 小写**，产出比对用的键 | 按名查重/联想建/导入解析（不落库） |
+| `normalize` | L3 | `server/src/common/utils/search-text.ts` | 全角换半角 + 剥不可见 + **白名单外替换成空格** + 小写 + `trim`（入口先把换行/制表变空格） | 建 `search_text`、查询分词 |
+| `normalizeForDup` | L3 | `server/src/modules/product/item/shared/product-duplicate.ts` | 剥不可见 + 全角换半角（含标点）+ **删掉全部空白** + 小写 | 商品防重（名+规格+品牌）比对 |
+| `foldFullwidth` | L3 工具 | `text-field.ts` | 逐字符全角→半角（含标点，不做 NFKC 兼容替换） | 派生数据；`foldFullwidthAlnum`（L0）是它的"只字母数字"版 |
+
+规矩：
+- **宽度归一只发生在 L0，且只转字母数字**（2026-11-01 定稿，用户拍板"从源头掐烂"）：`Ａ-Ｚ`/`ａ-ｚ`/`０-９` 对任何字段都没有正面价值，`ＴＣＬ` 一进来就变 `TCL`，`lower(name)` 唯一索引因此覆盖全部宽度变体。全角标点、全角空格、希腊字母、兼容字符都不转。
+- **判定一律在归一之后**：保留段与字符集白名单看到的都是转完的值——`Ｐ1001` → `P1001` → 撞保留段被拒（不会被静默建成"系统号"），`Ω`/`é`/`①`/`㎏` 仍被白名单拒。
+- **这是唯一会改变用户可见字符的处理**：其余自动处理（trim、剥不可见、空白压缩、CRLF→LF）都不改可见内容。
+- **不许在调用点复制规则**（历史上商品防重归一自己写了一遍全角换半角，改成调用公共函数才收口）。
+- 新增归一件要先在本页加一行并给单测，别在调用点写 `.replace(...)`。
+
+### 二、字段归类（照这张表给新字段挑工厂）
+
+| 类别 | 字段（现有） | 工厂 | 入库动作 | 空值 |
+|---|---|---|---|---|
+| 名称（唯一/按名匹配） | 品牌/单位/分类/商品/客户/角色/用户的 `name` | `requiredTextField('X名称', max)` | L1 单行（L0 全角字母数字转半角 + 剥不可见 + 空白压缩 + `trim`）；**不再要求"至少一个可检索字符"**（2026-11-01 删除，见下方注） | 拒 |
+> 名称为什么没有"至少一个可检索字符"这道门（2026-11-01 删除）：三形态索引的 `raw` **保留符号**，
+> `★★★`、`🐛`、`！！！` 这类名字照样进 `search_text`、照样能被精确阶段搜到（实测命中），门守的
+> "建档成功但永远搜不到"已不存在；剩下的"名字难看/难口头核对"是业务与界面的事，不该让建档失败。
+> 同一判定还留在商品编码上（`codeIssue`）——编码是身份值，`!!!` 与 `???` 在单据上手抄会混。
+
+| 标识（身份，唯一） | 商品 `code`；`username` | `codeText`（空白形态统一 + 全角段转半角 → 禁空白 → 字符集 → 至少一个字符 → 保留段）/ `requiredTextField` | 编码：`Ａ－１`→`A-1` 收，`A B`/`!!!`/`Ω1` 拒；用户名走 L1 单行 | 拒（编辑必填） |
+| 可空短文本 | 规格、客户电话/税号/微信、销售行快照名、挂单名 | `nullableTextField(label, max)` | L1 单行（L0 全角转半角 + 换行/制表变空格） | 空 → null |
+| 可空多行（控件能换行） | 商品 500、销售单 500、退货单 500、挂单 500、品牌 200、客户 200、用户 200 | `nullableTextAreaField(label, max)` | L1 多行（L0 全角转半角、CRLF→LF、制表变空格、剥不可见、`trim`，不压内部空白） | 空 → null |
+| 可空单行备注（控件不换行） | 采购 500、盘点 500、收款 200、期初 200、报损报溢 200、销售行 200、退货行 200 | `nullableTextField(label, max)` | L1 单行（换行/制表变空格后压空白——多行粘贴会被压平） | 空 → null |
+| 导入列 | 编码/别名/分类路径/品牌名/规格/单位名 | `importColumn(label, max)` | L1 单行（含 L0 转半角，与名称入库同一个函数）；**允许空串**（空=该列没提供）；**行内字段校验全部在服务层逐行执行**（2026-11-02）：端点 body 只守信封（对象数组 + ≤单次上限 300 行），`ProductImportRowSchema` 由服务层逐行 `safeParse`——编码白名单/保留段也在其中，一行脏值只让那一行失败 | 允许空串 |
+| 查询关键词 | 各列表 `keywords` | `searchKeyword(max?)` | L1 单行（L0 转半角 + 换行/制表变空格，**粘贴多列不粘词**） | 空 = 不过滤 |
+| 金额 / 数量 | `salePrice`、`qty` 等 | `moneySchema` / `quantitySchema` | 只认半角数字；全角数字直接拒（**不经 L0**，金额不是文本域） | 按字段定 |
+| 枚举 / 状态 | `status`、`type` 等 | `z.enum` | 只认契约值 | 拒 |
+
+补充几条：
+- **输出 DTO 不洗**：`toXxxDto` 里的裸 `z.string()` 只描述形状；清洗发生在写入侧。
+- **文本快照不建档**：销售/采购行的 `productName`/`supplierName` 是"当时看到的样子"，不归一、不参与匹配；但快照字段本身仍走 L1（挂单行的 `code`/`brand` 也不例外，脏值会原样印到单据）。
+- **工厂 = 控件**：一个字段选单行还是多行工厂，判据只有一条——前端那个控件是不是 `type="textarea"`。想升级成多行必须契约与控件同一个 PR 改；只改一边等于多行清洗白做、或者用户永远打不出换行。
+
+### 三、分层管线（改清洗先看这张表）
+
+| 层 | 范围 | 动作 | 例 |
+|---|---|---|---|
+| **L0 通用** | 所有文本，无一例外 | NFC 合成 + 剥不可见 + `trim` | `内容\u200B` → `内容`；`e` + U+0301 → `é` |
+| **L1 形态** | 按字段能不能换行 | 单行（`toSingleLine`）：换行/制表→空格，连续空白压成 1 个<br>多行（`toMultiLine`）：保留 `\n`、CRLF→LF、制表→空格、**不压内部空白** | `公牛\n插座` → `公牛 插座`（不粘成一个词） |
+| **L2 角色** | 按字段角色 | 身份：白名单拒 / 名称：只走 L1（不设检索门） / 自由文本：只判长度 / 关键词：L1 | 编码 `ＡＢＣ` **拒**；名称 `!!!` **照存** |
+| **L3 派生** | 服务端生成，单向不回写 | `buildSearchText` 逐词 `normalize` + 拼音；判重键 `toCompareKey`/`normalizeForDup` 折宽度；商品唯一性键 `products.dup_key` 由 `normalizeForDup` 生成后**落库**（唯一索引按它判重，SQL 里不许复刻这套归一） | `可乐` → `可乐 kele kl` |
+| **L4 输出** | DTO | 裸 `z.string()`，不二次清洗 | 落库什么就吐什么 |
+
+顺序不许换：NFC 最先（先合成再看码点）；L0 剥零宽在 L1 压空白之前（零宽若先变空格会把一个词拆成两个，坑 106）；长度在最后判（按最终值算）。
+
+拼音只在**建索引侧**生成，查询侧不做反查；查询侧的唯一动作是"洗 + 切"。销售行级快照用 initials-only 版（`buildItemSearchText`）——单据里搜全拼的收益抵不上索引体积。
+
+两条不变量（改清洗必须保持）：**幂等**（`f(f(x)) === f(x)`，洗两遍不许再变）；**可见性不变**（除 NFC 与空白数量，用户看到的字不许变）。
+
+### 四、唯一分叉：编码是身份，搜索是词袋
+
+| | 编码（身份） | 搜索词袋 |
+|---|---|---|
+| 字符 | **白名单**（半角 ASCII + 汉字），越界拒 | 白名单外**替换成空格**（`A/B` → `a`、`b` 两个词） |
+| 符号 | **保留**（`A/B-1001` 原样落库） | **变空格** |
+| 为什么 | 要印在单据上、要唯一、要精确 | 搜索是"按词命中"，符号不是词 |
+
+**判据**：这个字符串是"某个东西的名字"还是"用来找东西的线索"？前者原样/拒绝，后者变词。
+
+**搜索侧具体怎么做（2026-11-01：索引三形态 + 查询两阶段）**
+| 形态 | 例（`K-1型开关`） | 用途 |
+|---|---|---|
+| `raw` 保符号 | `k-1型开关` | 含符号的输入整段命中，不被拆成 `k` 和 `1` |
+| `compact` 连写 | `k1型开关` | 搜 `k1` 也能找到 `K-1` |
+| `words` 分词 + 拼音 | `k 1 型开关 xingkaiguan xk` | 兜写法差异（拼音、符号变体、多词） |
+
+三种都写进 `search_text`（LIKE 是子串匹配，谁命中都算）。查询分两阶段：**先精确**——每段输入整段匹配 `raw` / `compact`（`k-1` 只认 `%k-1%` 或 `%k1%`），品牌按同两形态在 `search_token` 上命中；**精确零命中才回退**到分词逐词 AND（旧口径，召回高但会把 `k-1` 拆成 k 和 1）。
+
+**零命中就是零命中**：输入里没有任何能进词袋的字符（`@@@`、`%`）时，精确阶段是最终答案，**不再回退成"不过滤"**——否则搜 `@` 会把全表当结果返回（2026-11-01 起五处列表统一如此）。
+
+**五处列表同一口径**（2026-11-01）：商品、实时库存、销售单、销售退货、客户——都走 `planKeyword`（精确 = `parseKeywordQuery`，回退 = `splitKeywords`），SQL 支共用 `phraseMatchSql`、档案支共用 `productBrandPhraseMatch`。同一句话在两个页面必须给出同样的命中集合；只有商品列表排命中形态档（编码相等/前缀）——其余四处没有"编码是主角"的语义，排序落在名称/单号上。
+
+判据：`pnpm --filter @butler/server probe:search`（17 项）——`k1` 命中 `K-1型开关`、`k-1` **不**命中 `K2-1`/`SKU-1`、`可乐【大瓶】` 命中 `可乐（大瓶）`、纯符号关键词不 500、库存/客户两处列表同样不退化、销售/退货的条目表精确支真能命中（不是恒走回退）。改了 `search_text` 的生成规则必须重跑四个回填脚本（`db:backfill:product-search` / `db:backfill:brand-token` / `backfill-item-search-text.ts` / `backfill-return-item-search-text.ts`），否则存量行只有旧形态、精确阶段命中不到。
+
+### 五、输入 → 落库 → 搜得到吗
+
+| 你填/输 | 落库值 | 搜索能命中吗 |
+|---|---|---|
+| `ＴＣＬ 电视`（品牌/商品名） | 落库 `TCL 电视`（L0 把全角字母转成半角，不拒） | 输 `tcl` / `TCL` / `ｔｃｌ` 都命中 |
+| `可乐（大瓶）` | 原样（全角括号保留） | 能，输 `可乐` |
+| `ＡＢＣ` / `Ａ－１` 当编码 | `ABC` / `A-1`（全角段归一） | 能，输 `abc` |
+| `Ｐ1001` / `P１００１` 当编码 | — 归一后撞保留段被拒 | — |
+| `P1001` 当编码 | — 被拒（系统保留段） | — |
+| `货架A-01` / `红色款` 当编码 | 原样 | 能，输 `货架` / `a` / `01` 任一（多词则 AND） |
+| `A/B-1001` 当编码 | `A/B-1001` 原样 | 能，输 `A`、`B`、`1001`，也能整段输 `a/b-1001` |
+| `K-1型开关` / 编码 `K-1` | 原样 | 输 `K-1`、`k-1`、`k1` 都命中；`k-1` 不会命中 `K2-1`/`SKU-1` |
+| `!!!` / `🍺` 当名称 | `!!!` / `🍺` 原样 | 能，整段照输即命中（`raw` 形态保符号）；单字符 `!` 也命中 |
+| `!!!` 当编码 | — 拒（至少要有一个字母、数字或汉字） | — |
+| `可乐` | `可乐` | 能，输 `可乐` / `kele` / `kl` |
+| `正　　泰` | `正 泰`（空白压缩） | 能，且与 `正 泰` 视为同名 |
+
+### 六、边界情形（这一版只有这些）
+
+| 情形 | 处置 | 为什么 |
+|---|---|---|
+| 零宽字符、BOM、方向控制（U+202A–202E）、C0/C1 控制符 | 一律剥 | 粘贴的真实产物；不可见 → 用户看不到也改不了，拒绝等于无从操作（坑 106） |
+| ZWJ / ZWNJ（U+200D / U+200C） | **保留** | emoji 家族与波斯/印度文字连接符，剥了会拆字 |
+| 全角字母 / 全角数字 | **L0 一律转半角**（所有字段）；编码再把全角标点也折半角，名称原样存 | 这类字符对任何字段都没有正面价值；转掉后 `lower(name)` 唯一索引覆盖全部宽度变体，搜 `tcl` 也能命中存成 `ＴＣＬ` 之前写入的行 |
+| 全角标点（`（）`、`，`） | 名称原样；搜索侧折后再变空格；判重键折 | 中文书写习惯，入库不改 |
+| 全角空格 U+3000、不换行空格 U+00A0 等空白 | 名称压成单个半角空格；搜索侧同 | 空白只承担"分隔"，数量不承载语义 |
+| 制表 / 换行 | **单行域一律先变空格再压空白**（名称/规格/关键词等，`公牛\n插座`→`公牛 插座`，不粘词）；多行域保留 `\n`、制表变空格 | 换行/制表在单行字段里是"分隔"不是"换行"，删掉会改词边界（2026-11-01 修粘贴粘词） |
+| emoji、其它文字（希腊/西里尔/阿拉伯/韩文…） | 入库保留；**名称要求至少一个** Latin/Han/Greek/Cyrillic/数字（纯 emoji 名拒）；搜索白名单同此字符集 → emoji 与阿拉伯文进不了词袋 | 与搜索白名单同源，免得"建档成功但永远搜不到"；扩语种只改白名单一处 |
+| 组合字符（`é` = `e` + U+0301） | **L0 一律 NFC 合成**（2026-11-01）：两种写法归一成一个值 | NFC 可逆、不改可见字形，与"折全角"（改字符）不同类 |
+| 大小写 | 名称与标识一律按 `lower()` 比对（品牌/单位/分类/客户/角色/用户名/商品编码都有表达式唯一索引）→ 大小写变体建不了第二条；查重与查找同口径，**存值原样不折大小写** | 见第七节 |
+| 长度计数 | zod `length` 按 UTF-16 单元（emoji 记 2），比 PG 码点更严 | 契约先拒，永远撞不到 PG 22001 |
+| LIKE 通配符 `%` `_` `\` | 所有 `LIKE` 模式走 `escapeLikePattern`（`server/src/common/utils/like-escape.ts`） | 搜 `50%` 不该变成通配 |
+| 金额/数量里的全角数字 | 直接拒并报中文 | 校验失败用户可见 |
+| 纯符号文本（`===`、`!!!`） | **名称与编码都拒**（无检索字符）；备注可存，但搜索不命中 | 名称是"要能被找到的东西"，纯符号在词袋里为空 |
+| 超长字符串 | 各字段契约里有 `max`（品牌 50 / 商品名 100 / 备注 500 / 编码 32 …） | DB 列宽与契约同源 |
+| SQL / HTML / JSON 注入 | **不做字符串级转义** | 参数化查询 + Vue 模板转义 + 打印走文本节点；再转义会把 `O'Brien` 写成 `O\'Brien` |
+
+### 七、已知边界（够用但不完美）
+
+| 边界 | 现状 | 影响 | 要改的话 |
+|---|---|---|---|
+| 商品名无唯一约束 | 重复靠 strong/weak 弹窗 + `confirmed` 放行 | 同名不同规格合法 | 有意设计（商品靠编码区分） |
+| 存量组合字符未迁移 | 新写入一律 NFC；早于 2026-11-01 的存量可能是分解式 | 极少数旧档按 `café` 搜不到 | 需要时一次性 `UPDATE ... SET name = normalize(name, NFC)` |
+| 纯符号内容不可检索 | `normalize` 后为空，不入词袋 | 输 `!!!` 等于没输关键词 | 真要精确找：给编码加精确/前缀入口（等于承认编码不是搜索词） |
+
+> 全角曾是这张表里的一行（`ＴＣＬ` 与 `TCL` 并存、并发建档能漏）——2026-11-01 起 L0 把所有全角字母数字转成半角（真库实测存量 0 条，无需迁移），宽度变体从源头不再产生，`lower(name)` 唯一索引覆盖全部形态，这一行随之消失。
+
+> 大小写曾是这张表里的一行（客户/角色/用户名裸 `@unique`）——2026-11-01 已补 `lower()` 唯一索引 + 登录按大小写不敏感比对（迁移 `20261101000024_name_lower_keys`），现在全仓名称与标识的查重、查找都是同一口径。
+
+### 八、明确不做（省得下次重新讨论）
+
+- **写入期的字符替换只有宽度归一，两档**：所有字段折全角字母数字（L0），编码额外折全角标点（`Ａ－１`→`A-1`）。全角空格在编码里当空格拒、在名称里当空白压；希腊字母、兼容字符（`①`、`㎏`）一律不换，编码拒、名称原样存。
+- **不做 NFKC 兼容字符替换**（`①`→`1`、`㎏`→`kg`）：那是改内容。NFC（合成式）做，NFKC（兼容式）不做——后者会改字符。
+- **不做繁简/日韩统一、不做音译**：超出口径且会误合并。
+- **不清洗密码/令牌**：按原样比较与哈希。
+- **不在文本层做 HTML/URL/SQL 转义**：各层各管。
+- **不做 CSV 公式注入前缀**：导出走前端生成、字段值不加 `'`。
+
+### 九、改这块之前的三条规矩
+
+1. **先改这一页，再改代码**（文档与代码不一致时以本页为准，改代码顺手改本页）。
+2. **规则只许一处实现**：新形态在本页加一行 + 给单测，不在调用点写 `.replace(...)`。
+3. **改契约/规则必须同时动测试**：`packages/api-contracts/src/tests/text-field.test.ts`（卫生与长度）、`packages/api-contracts/src/tests/product.test.ts`（编码白名单/保留段/留空自动）、`server/src/common/utils/search-text.test.ts`（能搜到）、`server/src/modules/product/item/__tests__/product-duplicate.test.ts`（防重）。
+
+### 十、相关文档
+
+- 搜索机制、品牌检索、规模上限与三条重审触发器：`docs/REQUIREMENTS.md` 5.4
+- 踩坑全文：`docs/pitfalls.md` 106（零宽拆词）/ 142（链式 transform 仍是必填）/ 143（编码复用）/ 144（全角绕过保留段、全角搜不到）/ 145（换行制表被删致粘词）
+- 手写索引（`lower(name)` 唯一键等）：`docs/conventions/database.md`
+- 对象级 refine 只许落在终端 schema：`docs/conventions/backend.md`
+
+---

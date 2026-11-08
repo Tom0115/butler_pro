@@ -180,7 +180,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   }
 
   // 装载时的干净快照（2026-11-06 真差量）：编辑保存只发"装载后真正变过的字段"。
-  // 全量回写 + 重取令牌 = 合法覆盖（crud.md §12.1）：CAS 只证明"读的那版之后没人改"，
+  // 全量回写 + 重取令牌 = 合法覆盖（backend.md §12.1）：CAS 只证明"读的那版之后没人改"，
   // 重取令牌再发全量会把别人改的其它字段一起盖回去。
   let baseline: ProductSaveDto | null = null;
 
@@ -324,7 +324,7 @@ export function useProductForm(opts: { onSavedToList: () => void }) {
   /**
    * 编辑态提交体 = 真差量（2026-11-06）：id/version 之外只放"装载快照之后真正变过的字段"。
    * 未变字段不出现在 body 里（契约 `undefined` = 不改），服务端就不会拿旧值把别人刚改的字段覆盖回去——
-   * 这也是「保留我的修改」只重取 version 仍安全的前提（crud.md §12.1）。
+   * 这也是「保留我的修改」只重取 version 仍安全的前提（backend.md §12.1）。
    * 返回 null = 一个字段都没改：连请求都不该发（空保存也不该涨版本）。
    */
   function editPayload(values: ProductFormValues): ProductUpdateDto | null {

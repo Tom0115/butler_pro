@@ -20,7 +20,7 @@
 
 - 症状：`pnpm ci` 退出码 0 一片"成功"，但输出全是「Removing node_modules / Lockfile is up to date / done」的依赖重装日志，一行 lint/测试/探针输出都没有；`pnpm help ci` 证实它是内置命令（Runs "pnpm clean" followed by "pnpm install --frozen-lockfile"）
 - 根因：pnpm 11 新增内置 `ci`（别名 clean-install/ic/install-clean），与 package.json scripts 里的 `ci` 撞名时内置命令优先（与 npm 同规则）——工具链大版本改变了脚本名的解析语义，项目自定义的全量门禁被「干净安装」顶替，且安装成功 = 退出码 0，绿得理直气壮
-- 处置：根脚本改名 `gate`（`pnpm gate`，无内置撞名），AGENTS.md / structure.md / testing.md / money.md / ci.yml 注释同步；`.github/workflows/ci.yml` 实际逐条调用不受影响（只改口径注释）
+- 处置：根脚本改名 `gate`（`pnpm gate`，无内置撞名），AGENTS.md / structure.md / testing.md / backend.md / ci.yml 注释同步；`.github/workflows/ci.yml` 实际逐条调用不受影响（只改口径注释）
 - 教训：**质量门禁自己也会坏，而且坏法是假绿**——门禁"成功"必须有可辨认的产出（本该出现的测试/探针日志一行都没有，就该怀疑命令本身没跑）；自定义脚本名避开包管理器内置命令名（pnpm 11 的 ci/clean-install 家族），工具链升大版本后用 `pnpm run` 清单核对脚本仍按预期解析
 
 **103 主 e2e config 靠 testIgnore 枚举排除各族——新增带独立 config 的族忘了登记就被"裸跑"成 401 假失败（2026-10-24 client 收口验证）**
@@ -82,7 +82,7 @@
 **67 Tailwind v4 内容扫描器连注释里的「类名形态字面量」都吃——凭空编译出无人使用的工具类（2026-10-17 样式架构登记表化 A/B 比对）**
 
 - 症状：改完 tokens 生成器做 A/B 产物比对，CSS 里多出一条谁也没用过的 `.shadow-xs\/sm` 规则（类名里的斜杠被转义），全项目模板搜不到这个类名——像幽灵
-- 根因：v4 的内容扫描是「按文件全文抽候选字符串」，不看语境（注释/字符串/TS 文件同等对待）——registry.ts 头部注释里写了「shadow-xs/sm 静默回落…」这一串，扫描器当成候选类名编译成真规则。docs/*.md 不在扫描面（同一串文字早就在 tailwind.md 里却没触发，误导排查方向），但 src 下任何 .ts/.vue/.css 的注释都会进
+- 根因：v4 的内容扫描是「按文件全文抽候选字符串」，不看语境（注释/字符串/TS 文件同等对待）——registry.ts 头部注释里写了「shadow-xs/sm 静默回落…」这一串，扫描器当成候选类名编译成真规则。docs/*.md 不在扫描面（同一串文字早就在 frontend.md 里却没触发，误导排查方向），但 src 下任何 .ts/.vue/.css 的注释都会进
 - 处置：源码注释里并列列举类名不要写「斜杠连写」形态（`shadow-xs/sm`），改用「与」分隔或写全称（shadow-xs 与 shadow-sm）；本次已改 registry.ts 注释。验证手法 = 在产物 CSS 里搜该串
 - 教训：等价重构的验收不能只跑视觉基线——多一条无用规则不改任何像素。A/B 产物字节比对（git stash 前后各构建一次、去空白后比声明多重集）是这类「源码无害、产物有害」的唯一探针
 
@@ -122,7 +122,7 @@
   - **`SET ROLE butler_migrate` 下改不了老对象**：老表属主是 `butler` → `ERROR: must be owner of table customers`；14 个 enum 属主也是 `butler` → `ALTER TYPE ... ADD VALUE` 报 `ERROR: must be owner of type "ProductStatus"`。故模板是**混合**：新对象在 `SET ROLE butler_migrate` 段里建，改老表/改枚举回到超级用户段
   - 补充：枚举加值**不要显式 `BEGIN;…COMMIT;`** —— 同事务内用新值报 `ERROR: unsafe use of new value "x" of enum type "…"` / `HINT: New enum values must be committed before they can be used.`；不写 BEGIN 时 Prisma 不包事务，同文件紧接着使用反而能成功（实测），更稳的做法是加值单独一个迁移
 - 验收判据：`migrate status` 绿 **+ 全新空库 `migrate deploy` 全绿**（唯一能暴露排序问题的路径）+ `scripts/db-snapshot.sql` 与 dev 库 diff 为空（576 行，每段 > 0）
-- 教训：本仓已把上面全部收敛为 `docs/conventions/migrations.md`（场景化模板 + 六条红线）——"deploy 成功"从来不等于"迁移对"，因为 `migrate deploy` 只核对账本名字、不校验你改没改内容、也不管新迁移排在哪
+- 教训：本仓已把上面全部收敛为 `docs/conventions/database.md`（场景化模板 + 六条红线）——"deploy 成功"从来不等于"迁移对"，因为 `migrate deploy` 只核对账本名字、不校验你改没改内容、也不管新迁移排在哪
 
 **58 vite 长跑实例删除/重组源文件后解析缓存咬住旧路径——404 白屏（2026-10-07 样式架构重立 P1）**
 
@@ -564,7 +564,7 @@
 
 - 症状：NDatePicker 存出的值格式不对（如 `YYYY-MM-DD` 原样字符串或日期错乱），且不报任何错
 - 根因：naive 内部日期库是 date-fns，`value-format`/`formatted-value-format` 的 token 为 `yyyy-MM-dd`（年小写）；dayjs 是 `YYYY-MM-DD`（年大写）
-- 处置：日期选择器统一 `:formatted-value` + `value-format="yyyy-MM-dd"`（字符串进出，配合 money.md 时间字符串契约）；业务侧展示格式化仍走 dayjs 工具，两套 token 不混用
+- 处置：日期选择器统一 `:formatted-value` + `value-format="yyyy-MM-dd"`（字符串进出，配合 backend.md 时间字符串契约）；业务侧展示格式化仍走 dayjs 工具，两套 token 不混用
 
 **⑲ vue-query 返回值必须 setup 顶层解构，脚本 `.value`、模板直用（2026-09-06，Vue 迁移定稿）**
 
@@ -638,7 +638,7 @@
 
 - 症状：商品引用预检用 `findMany({ where: { productId: { in: 200 个 id } }, distinct: ['productId'], select: { productId: true } })`，dev 库（单商品最多 154 条流水）看不出问题；生产上对一个卖了两年的商品点删除，Node 侧要接收该商品**全部**销售/进货/退货/盘点明细行，再在内存里筛出 200 个去重值——进程 RSS 与响应时间随经营时间线性上升，且单删走到这条路径时业务本来就是"要被拒"的。
 - 根因：实证抓到的 SQL 是 `SELECT "sales_order_items"."id", "sales_order_items"."product_id" FROM ... WHERE product_id IN ($1,$2,$3) OFFSET $4`——**没有 DISTINCT，还多取了 id 列**（Prisma 为了在 Node 里去重需要行身份）。`distinct` 是 Prisma 客户端的后处理，不是推送下推。
-- 处置：改用 `groupBy({ by: ['productId'], where, _count: { _all: true } })`（一个往返，顺手拿到引用计数写进拒绝文案）；四表改为**串行**（峰值连接从 4 降到 1，`DB_POOL_MAX` 默认 10，而单删请求原本 Promise.all 并发 7 条）；单删先判流水数、`>0` 就地拒绝并短路，不再扫引用。品牌/单位删除早已是 groupBy 口径（api.md:29），商品域属同接口径分叉。
+- 处置：改用 `groupBy({ by: ['productId'], where, _count: { _all: true } })`（一个往返，顺手拿到引用计数写进拒绝文案）；四表改为**串行**（峰值连接从 4 降到 1，`DB_POOL_MAX` 默认 10，而单删请求原本 Promise.all 并发 7 条）；单删先判流水数、`>0` 就地拒绝并短路，不再扫引用。品牌/单位删除早已是 groupBy 口径（backend.md:29），商品域属同接口径分叉。
 - 判据：`product-reference.test.ts` 的桩里**只放 groupBy**，`findMany` 一旦被调用就抛错——退回 `distinct` 的写法立刻红；断言「2 号商品同时被销售与进货引用时计数相加」与「空入参不发查询」。
 - 教训：ORM 的"看起来像 SQL 的能力"要按 SQL 验证（`log: [{ emit: 'event', level: 'query' }]` 抓一次真语句），尤其 `distinct` / `select` 这类后处理；**去重/计数/聚合优先交给 DB**，别把行搬到内存再算。
 
@@ -685,8 +685,8 @@
 ### 167 商品批量「没变也涨版本」制造假冲突；分类删除对「已删」返回 success；FK 文案把所有失败都说成「被单据引用」（2026-11-04 商品域全链复查后修复）
 
 - 症状：对已停用的商品再点一次「批量停用」、或把商品批量移到它已经在的分类，整页商品的 version 全部 +1，同事开着的编辑表单随后保存全撞 VERSION_CONFLICT；分类被并发删除后，删除接口返回 `{success:true}` 而单位/品牌同场景报 NOT_FOUND；删除商品撞到并发入库（inventories FK）时，提示「已被单据引用」，用户去单据里查什么也查不到；库存档案行缺失这种「理应不可达」分支抛裸 Error，落 500 且没有业务码。
-- 根因：`updateMany` 的 where 只按 id 过滤，未表达「值真的会变」；分类删除沿用了品牌的幂等 success（api.md 明确单删不存在即 NOT_FOUND，品牌是历史例外），注释还写着"与单位同口径"；FK 兜底文案按"最可能的业务原因"写死，未看 P2003 的 field_name；`lockStockRow`/`changeStockBatch` 的内部不变量用 `throw new Error`。
-- 处置：批量改分类/启停改 `updateManyAndReturn({ where: { id: { in }, ...真变化谓词 }, data: { ..., version: increment }, select: { id } })`，返回值与审计只记实际变更行；分类删除的两处「不存在」改抛 `CATEGORY_NOT_FOUND`；FK 文案改中性并提示刷新重试；库存两处裸 Error 改 `ERR.SYSTEM.DATA_CONFLICT`；docs/conventions/api.md 的 `CATEGORY_SORT_IDS_MAX` 订正为 1000、删掉「分类无 version」的过期描述。
+- 根因：`updateMany` 的 where 只按 id 过滤，未表达「值真的会变」；分类删除沿用了品牌的幂等 success（backend.md 明确单删不存在即 NOT_FOUND，品牌是历史例外），注释还写着"与单位同口径"；FK 兜底文案按"最可能的业务原因"写死，未看 P2003 的 field_name；`lockStockRow`/`changeStockBatch` 的内部不变量用 `throw new Error`。
+- 处置：批量改分类/启停改 `updateManyAndReturn({ where: { id: { in }, ...真变化谓词 }, data: { ..., version: increment }, select: { id } })`，返回值与审计只记实际变更行；分类删除的两处「不存在」改抛 `CATEGORY_NOT_FOUND`；FK 文案改中性并提示刷新重试；库存两处裸 Error 改 `ERR.SYSTEM.DATA_CONFLICT`；docs/conventions/backend.md 的 `CATEGORY_SORT_IDS_MAX` 订正为 1000、删掉「分类无 version」的过期描述。
 - 判据：新增 `product-batch.service.test.ts`（where 谓词、只记变更行）；`master-data-category.service.test.ts` 改 NOT_FOUND 断言；`inventory.service` 相关单测；`pnpm lint` 的 comment-style 检查。
 - 教训：「批量操作」的语义是"把这批里需要改的改掉"，不是"把这批全部写一遍"——no-op 写会伪造并发冲突（坑 141/164）；幂等 success 只适用于业务上"删了和没有一样"的实体，别把品牌的历史例外复制到分类；错误文案要按数据库真实约束分档，不能猜（坑 123/134）。
 
@@ -825,7 +825,7 @@
 - 处置（按位置分工，每条路各只有一处实现）：① 全角字母数字在 **L0 一次转半角**（`foldFullwidthAlnum`，所有文本入口共用，2026-11-01 定稿）——`Ｐ1001` 到判定时已是 `P1001`，于是**撞保留段被拒**（不会被静默建成"系统号"）；② 身份字段白名单仍兜底：`isIdentifierCharset` 只放行半角可打印 ASCII 与汉字，越界（`Ω`/`é`/`①`/`㎏`/全角标点/全角空格）报 `IDENTIFIER_CHARSET_MESSAGE`「只能使用半角字母、数字、符号和汉字」；编码归一只有 `normalizeCodeInput()`、保留段判定只有 `isReservedAutoCode()`，长度与保留段都在归一之后判。③ 派生数据（`search_text`、`toCompareKey`、`normalizeForDup`）继续折宽度（含标点）：`normalize()` 首个动作是 `foldFullwidth(stripInvisible(raw))`，`toCompareKey` 是 `foldFullwidth(toSingleLine(s)).toLowerCase()`——`foldFullwidth` 因此只服务派生数据。④ 名称/自由文本：L0 转半角后**原样存**（只做 trim / 剥不可见 / 空白压缩），全角标点与全角空格不动
 - 判据：契约单测（`Ｐ1001`/`P１００１`/`Ｐ１００１`/`ｐ1001` 新建被**保留段**拒、编辑放行；`Ａ－１` → `A-1`、`ＡＢＣ` → `ABC`；`A B`/`ABC　开关`/`A\tB` 报「不能包含空格」；`Ω1`/`é1`/`①`/`㎏` 被字符集拒；`!!!`/`...` 报「至少要有一个字母、数字或汉字」；`货架A-01`、`红色款` 通过；零宽剥除；归一幂等；32 个半角通过、33 个报超长）
 - 教训：① **改写只许留在唯一入口，且只改"对任何字段都没有正面价值"的字符**——全角字母数字属于这一列（转干净之后保留段、`lower(name)` 唯一索引、搜索词袋三处才同时靠得住），而全角标点/空格/同形字符仍只能靠白名单拒或原样存，别顺手一起换；② **搜索白名单是"丢字符"不是"报错"**，所以脏字符必须靠"写入侧归一或拒收 + 派生侧随便洗"解决，指望查询侧清洗把内容洗干净就会静默丢东西；③ 同一条规则在写入侧与比对侧**可以不同强度**（写入只归一宽度、比对还折标点并删空白），但必须各自只有一处实现，并在文档里写明哪侧是宽的
-- 残留（已接受，细节见 `docs/conventions/text.md` 第七节）：`ＴＣＬ`/`TCL` 双档已关闭（L0 统一转半角，2026-11-01 定稿；库内实测 0 条）；剩下的只有"早于 2026-11-01 的 NFC 前存量"与"纯符号不可检索"两条；编码侧越界行 2026-11-01 查过为 0（`code !~ E'^[ -~\u4e00-\u9fff]*$'`），无需数据迁移
+- 残留（已接受，细节见 `docs/conventions/backend.md` 第七节）：`ＴＣＬ`/`TCL` 双档已关闭（L0 统一转半角，2026-11-01 定稿；库内实测 0 条）；剩下的只有"早于 2026-11-01 的 NFC 前存量"与"纯符号不可检索"两条；编码侧越界行 2026-11-01 查过为 0（`code !~ E'^[ -~\u4e00-\u9fff]*$'`），无需数据迁移
 
 **143 自动编码用「现有最大值 + 1」= 把已发出的号当空闲号：硬删之后同一个编码先后指两个商品（2026-10-31 商品编码取号改造）**
 
@@ -1014,7 +1014,7 @@
 **109 品牌备注填了改不回空：Update 契约 `optional` 与"清空"语义撞车（2026-10-26 品牌域重构）**
 
 - 症状：品牌备注填错后清空输入框保存，再次打开仍是旧备注；接口回 OK、无报错
-- 根因：契约 `remark: z.string().max(200).optional()` 只接受"字符串或缺失"，前端把空串映射成 `undefined`（`formModel.remark || undefined`）→ 后端按差量语义理解为"不改动"。差量契约（api.md:15）本来就是 undefined=不改、null=清空，但 schema 不收 null，于是"清空"这个意图在链路上被静默降级成"不动"
+- 根因：契约 `remark: z.string().max(200).optional()` 只接受"字符串或缺失"，前端把空串映射成 `undefined`（`formModel.remark || undefined`）→ 后端按差量语义理解为"不改动"。差量契约（backend.md:15）本来就是 undefined=不改、null=清空，但 schema 不收 null，于是"清空"这个意图在链路上被静默降级成"不动"
 - 处置：契约改用 `nullableTextField('备注', 200).optional()`（**不能** `.default(null)`——Update 场景 default 会把"没传"也变成"清空"）；前端提交 `trim() || null`，行内启停同样原样回传 null
 - 判据：可空自由文本字段的 Update schema 必须同时能表达三个状态（未传/值/null），否则"清空"必然被某个环节吞掉
 - 教训：`optional()` 是"字段可缺省"，不是"字段可置空"——两者在差量语义下语义相反
@@ -1160,7 +1160,7 @@
 **74 乐观锁令牌用秒级 updated_at 渲染串——同秒两次编辑都"成功"，后写覆盖前写（2026-10-21 审计实测）**
 
 - 症状：两个客户端先后（同一秒内）编辑同一张单，双方都收到"保存成功"，最终只剩最后一人的修改；`expectedUpdatedAt` 校验形同虚设
-- 根因：令牌由 `formatDateTime(updatedAt)` 生成，而它按 api.md 的时间序列化约定只输出到**秒**——库里 `timestamptz(3)` 的毫秒在渲染时被截掉，同一秒内的前后两次写入产生**相同令牌**；且进货/退货/收款三条路径根本没有 `FOR UPDATE`，先读后比再写本身就不互斥
+- 根因：令牌由 `formatDateTime(updatedAt)` 生成，而它按 backend.md 的时间序列化约定只输出到**秒**——库里 `timestamptz(3)` 的毫秒在渲染时被截掉，同一秒内的前后两次写入产生**相同令牌**；且进货/退货/收款三条路径根本没有 `FOR UPDATE`，先读后比再写本身就不互斥
 - 处置：四张可编辑单据表加 `version Int @default(0)` 并发令牌，DTO 下发 `version`、入参回传 `expectedVersion`，写入一律 **CAS**（`update({ where: { id, version }, data: { version: { increment: 1 } } })`，不命中 → P2025 → guardDb 翻业务错误）；`updatedAt` 回归纯展示字段。**作废路径也必须推进 version**（只翻 status 不推进时，编辑方 CAS 看不到作废，新内容会写进已作废的单据——补口前真库实测两者都"成功"）。`pnpm probe:lock` 真库探针锁死四件事：秒级令牌确会撞、CAS 并发恰好一人成功、过期令牌重放被拒（0 行）、编辑 vs 作废并发恰好一人生效
 - 教训：**时间戳不是序列号**。展示格式化（截断到秒）与并发控制共用一个函数，就等于把正确性建立在显示精度上；令牌要用单调整数或独立列，与展示解耦。另：给某条写路径加 CAS 时，要把"所有会改动该行的路径"都纳入同一条 version 链——漏一条（如作废）就等于在链上开了个后门
 

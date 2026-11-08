@@ -60,7 +60,7 @@ function handle401() {
   }
 }
 
-// 响应拦截：按 api.md 协议解析（401 → 清登录态跳登录；失败 → 交 notifyFailure 的单一出口；成功 → 返回 data）
+// 响应拦截：按 backend.md 协议解析（401 → 清登录态跳登录；失败 → 交 notifyFailure 的单一出口；成功 → 返回 data）
 http.interceptors.response.use(
   (res) => {
     const body = res.data as ApiResponse<unknown>;

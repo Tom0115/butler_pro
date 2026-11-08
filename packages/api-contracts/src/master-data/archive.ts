@@ -3,7 +3,7 @@ import { countField, idField } from '../core/number-field.js';
 
 // 档案域（品牌/单位）共用的批量形状：品牌页与单位页的「批量删除回报」是同一份数据形状，各写一份必然漂移（坑 94）；域相关的东西（错误码、失败文案、数量上限提示）留在各域文件里。
 
-// 批量删除结果：部分成功语义——不存在 / 被商品引用的行进 skipped 并带原因，其余照删；不存在的行也算 skipped（批量调用方重放安全），这是批量口径，单条删除仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）
+// 批量删除结果：部分成功语义——不存在 / 被商品引用的行进 skipped 并带原因，其余照删；不存在的行也算 skipped（批量调用方重放安全），这是批量口径，单条删除仍是 NOT_FOUND 非幂等（backend.md「档案域写语义」）
 export const ArchiveBatchDeleteResultSchema = z.object({
   deleted: countField('删除行数'),
   skipped: z.array(

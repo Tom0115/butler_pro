@@ -9,7 +9,7 @@ import {
   type ArchiveBatchStatusResult,
 } from './archive.js';
 
-// 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍）；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
+// 单位（REQUIREMENTS 5.5）：与品牌同构的启停口径；展示序 = id 序（sortOrder 已砍）；文件内段序（backend.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点
 
 // 单位状态：与品牌/分类同构——停用退出新建商品候选，历史商品单位显示不变
 export const UNIT_STATUS = {
@@ -85,7 +85,7 @@ export const UnitBatchStatusSchema = z.object({
 
 export type UnitBatchStatusDto = z.infer<typeof UnitBatchStatusSchema>;
 
-// 批量删除结果：被商品引用的单位跳过而非整批失败；不存在的行也进 skipped（批量口径幂等友好），单条删除仍是 NOT_FOUND 非幂等（api.md「档案域写语义」）
+// 批量删除结果：被商品引用的单位跳过而非整批失败；不存在的行也进 skipped（批量口径幂等友好），单条删除仍是 NOT_FOUND 非幂等（backend.md「档案域写语义」）
 export const UnitBatchDeleteResultSchema = ArchiveBatchDeleteResultSchema;
 
 export type UnitBatchDeleteResult = ArchiveBatchDeleteResult;
@@ -110,7 +110,7 @@ export const UnitCreateSchema = z.object({
 export type UnitCreateDto = z.infer<typeof UnitCreateSchema>;
 
 // 编辑入参：差量提交——name/status 都可缺省（缺省 = 不改动），两者至少给一个；version 必填（乐观锁）：调用方须回传列表拿到的当前版本，服务端 CAS 比对，版本不一致即拒（PRODUCT_UNIT_VERSION_CONFLICT）。
-// 差量是必须的：只换令牌重发整份表单会静默覆盖别人刚改的字段（crud.md §12.1）；对象级 refine 让本 schema 只能作为终端使用（schema-tail-safety.test.ts 的 SEALED）
+// 差量是必须的：只换令牌重发整份表单会静默覆盖别人刚改的字段（backend.md §12.1）；对象级 refine 让本 schema 只能作为终端使用（schema-tail-safety.test.ts 的 SEALED）
 export const UnitUpdateSchema = z
   .object({
     name: unitNameSchema.optional(),

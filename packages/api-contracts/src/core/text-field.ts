@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// 全仓输入文本的清洗工厂：L0 cleanText → L1 单行/多行 → L2 角色（身份白名单 / 名称 / 自由文本）；规则与字段归类见 docs/conventions/text.md——改这里之前先读那页。
+// 全仓输入文本的清洗工厂：L0 cleanText → L1 单行/多行 → L2 角色（身份白名单 / 名称 / 自由文本）；规则与字段归类见 docs/conventions/backend.md——改这里之前先读那页。
 
 const INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060\uFEFF]/g;
 

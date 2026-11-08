@@ -66,7 +66,7 @@
   数差异行，任一非 0 就 `RAISE EXCEPTION` → psql 非 0 退出 → 脚本 `exit 1`。
   **不要靠 psql 默认退出码**：查询成功即 0 退出，差异行数是"结果"不是"错误"。
 - **对账失败怎么办**：`reconcile.log` 里会有 `② 销售价税恒等式 … 存在 N 行差异` 字样，
-  按编号到 `money-reconcile.sql` 对应段执行即可列出具体单据 → 按 `docs/conventions/money.md`
+  按编号到 `money-reconcile.sql` 对应段执行即可列出具体单据 → 按 `docs/conventions/backend.md`
   的口径修数据，再重跑至 0 差异。**告警必须先于用户体验到问题**。
 - 对账脚本用 `butler_app`（纯读即可）；恒等式改在 `server/scripts/money-reconcile.ts` 的
   CHECKS，然后 `pnpm reconcile:emit` 重新生成 .sql（`pnpm reconcile:check` 会拦住"只改一边"）。

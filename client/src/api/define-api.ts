@@ -33,7 +33,7 @@ export function defineApi<B extends z.ZodType | undefined, R extends z.ZodType |
 }
 
 /**
- * 响应侧契约校验（2026-10-26 起 DEV 门控，对齐 api.md 既有约定「dev 开、生产关」）：
+ * 响应侧契约校验（2026-10-26 起 DEV 门控，对齐 backend.md 既有约定「dev 开、生产关」）：
  * dev 与 node 测试环境逐响应 parse——后端违约即暴露；生产构建由 vite 把
  * `import.meta.env.DEV` 静态替换为 false，跳过逐响应 parse 的开销，也防个别
  * DTO 过严的误判把线上本来可用的页面炸成通用异常（违约检测职责在 e2e 护栏族）。

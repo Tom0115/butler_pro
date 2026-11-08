@@ -1,14 +1,14 @@
 # 工程结构与技术栈
 
 > 只放「改技术选型 / 加目录 / 挪文件 / 跑哪条命令」之前必须先知道的结构规则。领域规则各归其位：
-> API → `api.md`、前端横切 → `frontend.md`、样式 token → `tailwind.md`、金额口径 → `money.md`。
+> API → `backend.md`、前端横切 → `frontend.md`、样式 token → `frontend.md`、金额口径 → `backend.md`。
 > **完整命令表在本文件「命令速查」段**（canonical）——AGENTS.md 只留三条高频命令与指向。
 
 ## 技术栈（版本以 package.json 实查为准）
 
 - **前端**：Vue 3.5（Composition API + `<script setup>` + TS strict）+ Naive UI 2.45 + Vite 8（`vue-tsc` 做模板类型检查）；服务端状态用 `@tanstack/vue-query` v5（官方 Vue 适配），全局轻状态（token/用户/权限）用 Pinia（persist 落 localStorage），路由 Vue Router 5（按页面懒加载），HTTP Axios 统一封装；通用组合式能力 `@vueuse/core`；列表拖拽 `vue-draggable-plus`（SortableJS 的 Vue3 封装，消费方 `pro-table/ColumnSettingsPanel.vue`）。
 - **表格唯一物种**：`components/ui/pro-table`（TanStack Table v9 `@tanstack/vue-table` headless 引擎 + 自有皮肤，`display`/`entry` 双形态）——canonical 文档在组件目录 `README.md`。
-- **样式**：Tailwind CSS 4.3（`@tailwindcss/vite` 插件，CSS-first `@theme` 配置于入口 index.css，全量 px 体系 + preflight 基础 reset）；全局自定义 class 已全量迁移为工具类，约定见 `tailwind.md`。
+- **样式**：Tailwind CSS 4.3（`@tailwindcss/vite` 插件，CSS-first `@theme` 配置于入口 index.css，全量 px 体系 + preflight 基础 reset）；全局自定义 class 已全量迁移为工具类，约定见 `frontend.md`。
 - **图标**：`lucide-vue-next`，只经 `<ui-icon name="..." />` 消费（注册表 `components/ui/ui-icon/icons.ts` 唯一出口）。
 - **后端**：NestJS 11 + Prisma 7 + PostgreSQL 17（Node 24 LTS，monorepo 各包 `engines` 锁 `>=24`）；参数校验 zod——schema 为 DTO 类型与校验规则的唯一事实源，经自写全局 ZodValidationPipe 接入。
 - **认证**：JWT（有效期 7 天，payload 含 userId/username/name/tokenVersion）+ bcrypt 密码哈希。
@@ -55,7 +55,7 @@ pnpm probe:stocktake    # 真库盘点批量：400 行一次提交 < 1500ms + A1
 pnpm probe:validation   # 契约接线：逐端点投毒，断言 200 + VALIDATION_FAILED + 中文文案 + details 定位（坑 117）
 pnpm probe:metrics      # 告警接线：应用内造 500/401/404/413/400，断言 5xx/池指标真会动、413/400 带 rid（坑 118/122）
 pnpm probe:schema       # 直查真库：手写对象（表达式/部分/trgm 索引 + CHECK + 扩展）与登记册双向相等 + ACL/只增表不变量 + 根级分类同名唯一的行为断言（BEGIN…ROLLBACK）
-pnpm probe:search       # 商品搜索两阶段：精确阶段不退化成分词 + 编码档位排序（口径见 text.md）
+pnpm probe:search       # 商品搜索两阶段：精确阶段不退化成分词 + 编码档位排序（口径见 backend.md）
 pnpm probe:import       # 商品导入行级失败：N 行必回 N 条结果、一行坏只坏一行（坑 146）
 pnpm reconcile          # 真库对账十式：有差异即非 0 退出（金额正确性门禁）
 pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-reconcile.sql
@@ -100,7 +100,7 @@ cd server && pnpm exec prisma migrate status           # 迁移状态（按域�
 cd server && pnpm exec prisma db seed                  # 系统初始化数据（角色/admin）
 ```
 
-**改表一律先读 `docs/conventions/migrations.md`（canonical）**——执行序、身份选择、
+**改表一律先读 `docs/conventions/database.md`（canonical）**——执行序、身份选择、
 验收三条、六条红线都在那里。三条不可忘的浓缩：
 
 - **坑 61**：`--create-only` 后必须人工审查 SQL，生成物头部恒有 3 条 trgm `DROP INDEX` 误报，直接 deploy 即废全文检索。
@@ -134,7 +134,7 @@ butler-pro/
 │       ├── pages/           # 路由页（SFC），按菜单模块分目录；页面私有件留在页面目录内
 │       ├── router/index.ts  # 路由表 + 守卫
 │       ├── store/           # pinia（auth / tabbar）
-│       ├── styles/          # 设计 token 三层 + 两生成物（见 tailwind.md）
+│       ├── styles/          # 设计 token 三层 + 两生成物（见 frontend.md）
 │       └── utils/           # 框架无关纯函数（format / money / money-input / capital / collect-pages / chunk-reload / global-errors）+ print/ 打印体系
 │   # 不建 types/（业务类型一律 import 自 @butler/api-contracts）；纯函数单测与实现同目录（`*.test.ts`，node:test + tsx，`pnpm test:client`），UI 质量仍靠 Playwright
 └── server/                  # @butler/server：NestJS 后端

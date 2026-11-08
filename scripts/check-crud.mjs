@@ -59,7 +59,7 @@ const REGISTRY = [
         COMPLETE_TX,
       ],
       batchStatus: [WRITE_TX, AUDIT_TX, COMPLETE_TX],
-      // ensure 的语义是「取到或建出来」，重放命中已有行返回 created:false 是如实回答，故不登记 COMPLETE_TX（豁免见 crud.md §3）
+      // ensure 的语义是「取到或建出来」，重放命中已有行返回 created:false 是如实回答，故不登记 COMPLETE_TX（豁免见 backend.md §3）
       ensure: [WRITE_TX, AUDIT_TX],
       batchDelete: [
         [/FOR NO KEY UPDATE/, '删除前必须先锁读候选行（FOR NO KEY UPDATE），否则并发双删的计数对不上'],

@@ -7,7 +7,7 @@
 // 金额值域上限（canonical 文本）：round2/guard2 按 decimal(12,2) 封顶
 export const MAX_MONEY_2 = '9999999999.99';
 // 成本/均价上限（canonical 文本）：round4/guard4 用。注：当前 schema 里**没有**
-// decimal(12,4) 字段（成本/毛利/均价未采用，见 money.md 首段），这是为将来预留的
+// decimal(12,4) 字段（成本/毛利/均价未采用，见 backend.md 首段），这是为将来预留的
 // 4 位小数工厂；取值刻意严于 numeric(12,4) 的真实上限（99999999.9999），
 // 保 6 位整数位的保守护栏。
 export const MAX_MONEY_4 = '999999.9999';

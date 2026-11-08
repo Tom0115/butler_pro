@@ -1,4 +1,4 @@
-// master-data 聚合（基础资料：品牌/单位/分类）：只做再导出与契约对象合并，无逻辑；仅供包根 index 消费，包内任何文件禁止从任何 index 导入（api.md 防循环导入）。
+// master-data 聚合（基础资料：品牌/单位/分类）：只做再导出与契约对象合并，无逻辑；仅供包根 index 消费，包内任何文件禁止从任何 index 导入（backend.md 防循环导入）。
 
 export * from './archive.js';
 export * from './brand.js';

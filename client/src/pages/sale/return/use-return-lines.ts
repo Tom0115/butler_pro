@@ -15,7 +15,7 @@ import {
   recalcDiscountedPrice,
 } from '../line/trade-line';
 
-/** 退货行状态（金额/数量为 canonical 文本，money.md string 模式；税率/折扣率为百分比 number）。
+/** 退货行状态（金额/数量为 canonical 文本，backend.md string 模式；税率/折扣率为百分比 number）。
  *  价格三段计算器（2026-10-10 对齐销售开单）：listPrice = 单价（录入的销售价，可改）、
  *  discountRate = 折扣率（默认 100 = 无折扣）、unitPrice = 折后退回单价（= 单价×率，
  *  最终退回口径）。price 是商品候选 onPick 的写入位（ProductLineFields 契约），装载时搬运

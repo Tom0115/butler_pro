@@ -63,7 +63,7 @@ async function main(): Promise<void> {
   const manifestArg = process.argv.slice(2).find((a) => a.startsWith('--manifest='));
   const manifestPath = manifestArg
     ? manifestArg.slice('--manifest='.length)
-    : join(import.meta.dirname, '..', '..', 'docs', 'conventions', 'handwritten-sql.md');
+    : join(import.meta.dirname, '..', '..', 'docs', 'conventions', 'database.md');
 
   const { entries, outside } = parseManifest(manifestPath);
 
@@ -115,7 +115,7 @@ async function main(): Promise<void> {
       const missing = [...expected].filter((x) => !actual.has(x));
       const extra = [...actual].filter((x) => !expected.has(x));
       for (const m of missing) errors.push(`${label} ${m}：清单已登记但库里没有（对象被 DROP / 迁移没生效？deploy 不会报错）`);
-      for (const x of extra) errors.push(`${label} ${x}：库里有但清单未登记（新迁移偷偷加了手写对象？请登记进 handwritten-sql.md）`);
+      for (const x of extra) errors.push(`${label} ${x}：库里有但清单未登记（新迁移偷偷加了手写对象？请登记进 database.md）`);
     };
     compare('index', byKind(entries, 'index'), new Set(idxRows.map((r) => r.index_name)));
     compare('check', byKind(entries, 'check'), new Set(chkRows.map((r) => r.conname)));
