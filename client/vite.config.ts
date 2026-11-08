@@ -32,14 +32,14 @@ export default defineConfig({
     },
   },
   // workspace 契约包的 dist 重建频繁，排除出预构建缓存——
-  // 否则 deps 缓存陈旧会导致新端点 undefined（见 docs/pitfalls.md ⑦）；
+  // 否则 deps 缓存陈旧会导致新端点 undefined（见 docs/archive/pitfalls.md ⑦）；
   // money-core 同理（契约包依赖它，前端展示适配层也直接消费）
   optimizeDeps: {
     exclude: ['@butler/api-contracts', '@butler/money-core'],
   },
   server: {
     // dev 固定 5700（自 5600 迁移）：5600/5620 曾落入 Hyper-V 动态保留段 5533-5632，启动即
-    // EACCES，见 docs/pitfalls.md 坑 ⑥；保留段每次重启漂移，撞上时 netsh 查段后换段外端口。
+    // EACCES，见 docs/archive/pitfalls.md 坑 ⑥；保留段每次重启漂移，撞上时 netsh 查段后换段外端口。
     // strictPort：撞段时启动即失败而非静默漂到别的端口——5 个 e2e config 的 baseURL 钉死
     // 5700，静默漂移会让整个护栏族指向无人监听的端口，且只表现为「连不上」不像启动错误。
     port: 5700,

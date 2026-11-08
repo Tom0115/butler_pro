@@ -2,7 +2,7 @@
 
 > 范围：进销存闭环 + 客户往来账（采购进货、资金往来均在产）。**不含**：供应商档案、移动加权成本/均价/毛利/运费摊销、应付/账期/信用额度、单据级核销；商品进货价保留为人工维护参考价。
 > 适用规模：单体店铺，员工 5 人以内。技术栈：Vue 3.5 + Naive UI 2.45 + Vite / NestJS 11 + Prisma 7 / PostgreSQL 17 + JWT（版本策略见 docs/conventions/structure.md）。
-> 本文档只承载**产品需求**（功能范围 / 页面 / 表结构 / 业务规则 / 里程碑 / 决策）。开发规约见 `AGENTS.md` 与 `docs/conventions/`，部署见 `docs/DEPLOY.md`，踩坑见 `docs/pitfalls.md`。
+> 本文档只承载**产品需求**（功能范围 / 页面 / 表结构 / 业务规则 / 里程碑 / 决策）。开发规约见 `AGENTS.md` 与 `docs/conventions/`，部署见 `docs/DEPLOY.md`，踩坑见 `docs/archive/pitfalls.md`。
 
 ## 1. 项目概述
 
@@ -278,4 +278,4 @@ M1 骨架 → M2 基础资料（含商品复制/Excel 导入）→ M3 采购 →
 
 ## 9. 开发约定
 
-> 已迁至分层文档：`AGENTS.md`（宪法+地图）+ `docs/conventions/`（structure / backend / database / frontend / testing）+ `docs/DEPLOY.md`（部署运维）+ `docs/pitfalls.md`（踩坑全文）+ `docs/pitfalls-index.md`（坑速览）。本文档此后只承载产品需求。
+> 已迁至分层文档：`AGENTS.md`（宪法+地图）+ `docs/conventions/`（structure / backend / database / frontend / testing）+ `docs/DEPLOY.md`（部署运维）+ `docs/archive/pitfalls.md`（踩坑全文）+ `docs/pitfalls-index.md`（坑速览）。本文档此后只承载产品需求。

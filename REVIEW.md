@@ -2,7 +2,7 @@
 
 > 读者：任何被指派审查本仓库代码的 AI 审查器（Claude Code `/code-review`、本 Agent 等）。
 > 回答四个问题：**在本仓库什么算错？跑什么才能证明没坏？一条意见长什么样？什么时候停？**
-> 项目背景、13 条铁律见 `AGENTS.md`；坑索引（一行式）见 `docs/pitfalls-index.md`、全文见 `docs/pitfalls.md`；专题口径见 `docs/conventions/*.md`。
+> 项目背景、13 条铁律见 `AGENTS.md`；坑索引（一行式）见 `docs/pitfalls-index.md`、全文见 `docs/archive/pitfalls.md`；专题口径见 `docs/conventions/*.md`。
 > **命令以 `docs/conventions/structure.md`「命令速查」为准，本文件不复述全表。**
 
 ## 0. 硬规则：先跑，再评；没有输出就没有结论

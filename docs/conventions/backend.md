@@ -546,7 +546,7 @@
 ### 十、相关文档
 
 - 搜索机制、品牌检索、规模上限与三条重审触发器：`docs/REQUIREMENTS.md` 5.4
-- 踩坑全文：`docs/pitfalls.md` 106（零宽拆词）/ 142（链式 transform 仍是必填）/ 143（编码复用）/ 144（全角绕过保留段、全角搜不到）/ 145（换行制表被删致粘词）
+- 踩坑全文：`docs/archive/pitfalls.md` 106（零宽拆词）/ 142（链式 transform 仍是必填）/ 143（编码复用）/ 144（全角绕过保留段、全角搜不到）/ 145（换行制表被删致粘词）
 - 手写索引（`lower(name)` 唯一键等）：`docs/conventions/database.md`
 - 对象级 refine 只许落在终端 schema：`docs/conventions/backend.md`
 

@@ -6,7 +6,7 @@
 
 
 > **写任何迁移之前先读本文件**。命令、模板、验收判据、红线都在这里（canonical）。
-> 踩坑全史见 `docs/pitfalls.md` 坑 61 / 61b / 61c / 61d；迁移目录自身的清单见
+> 踩坑全史见 `docs/archive/pitfalls.md` 坑 61 / 61b / 61c / 61d；迁移目录自身的清单见
 > `server/prisma/migrations/README.md`。
 > 本仓是单人开发 + 单一 dev 库（无生产库、不换操作设备），所以迁移史可以 squash；
 > 但 schema 表达不了的对象（14 个 CHECK、10 个手写索引、pg_trgm、双角色 ACL）必须保全，
@@ -170,7 +170,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
 - **校验**：`pnpm gate:full` 里的 `probe:schema`（`server/scripts/schema-drift-probe.ts`）直查 `pg_catalog` 真库，
   断言库中所有表达式 / 部分 / trgm 索引 + CHECK + 扩展与登记册「机器可读清单」**双向相等**，并校验
   ACL / 只增表不变量，防止登记册本身漂掉。`#手写` 行内标记只作人工审查锚点、不进自动对账
-  （旧迁移不可回改、标记不含对象名）；检查器与被检查对象不能是两份手写（见 `docs/pitfalls.md` 坑 93）。
+  （旧迁移不可回改、标记不含对象名）；检查器与被检查对象不能是两份手写（见 `docs/archive/pitfalls.md` 坑 93）。
 
 ---
 
@@ -411,6 +411,6 @@ handwritten-manifest:end -->
    并设下限计数自检，防止解析器失效时静默放过。
 
 脚本：`server/scripts/schema-drift-probe.ts`（只读）；`--manifest=<path>` 可指向替代清单（自测 / CI 用）。
-检查器与被检查对象不能是两份手写（`docs/pitfalls.md:850` 的教训）。
+检查器与被检查对象不能是两份手写（`docs/archive/pitfalls.md:850` 的教训）。
 
 ---

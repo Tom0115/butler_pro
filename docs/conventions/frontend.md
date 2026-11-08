@@ -7,7 +7,7 @@
 
 > 只放"前端通用、不看就出错"的横切约定。领域 canonical 各归其位，此处只留指针：
 > 表格 → `client/src/components/ui/pro-table/README.md`；样式/token → `frontend.md`；
-> 金额口径 → `backend.md`；结构分层 → `structure.md`；表格类踩坑 → `../pitfalls.md`。
+> 金额口径 → `backend.md`；结构分层 → `structure.md`；表格类踩坑 → `../archive/pitfalls.md`。
 
 ### 请求层
 
@@ -18,7 +18,7 @@
 ### 状态层（vue-query）
 
 - **queryKey**：首位 = 模块名（如 `['product', 'list', params]`），响应式参数放 ref/computed 进 queryKey；写操作成功后按模块 invalidate（`invalidateQueries({ queryKey: ['product'] })`）。落地件 `api/query-client.ts`。
-- **返回值一律在 setup 顶层解构**：`const { data, isFetching } = useQuery(...)`——脚本读 `.value`、模板直接用；响应式选项（如 `enabled`）传 `computed(() => ...)`。v5 返回普通对象 + 自定义 ref，嵌套取 `query.data` 拿到的是 ref 壳（表格静默空表），详见 `../pitfalls.md` 63/⑲。
+- **返回值一律在 setup 顶层解构**：`const { data, isFetching } = useQuery(...)`——脚本读 `.value`、模板直接用；响应式选项（如 `enabled`）传 `computed(() => ...)`。v5 返回普通对象 + 自定义 ref，嵌套取 `query.data` 拿到的是 ref 壳（表格静默空表），详见 `../archive/pitfalls.md` 63/⑲。
 - **loading**：列表 loading 统一由 `isFetching` 驱动 ProTable。
 
 ### 路由与会话
@@ -83,7 +83,7 @@
 - **自定义格**：一律 `slot` 列 + 模板 slot（`cellRendererFn`/`gridOptions`/`apiRef` 等旧通道已无；样例 `pages/product/List.vue` 的操作列/状态列/改价格）。
 - **行内色与对齐**：正负数/状态色用语义 token（`--bp-success/--bp-warning/--bp-error` → `text-success` 等工具类，与 NTag type 同源）；数字列右对齐 + `tabular-nums`、表头 500 字重、空值降噪"—"。token 刻度见 `frontend.md`。**单据状态 → 标签色的映射唯一来源是 `utils/status-color.ts`**（`SALES/PAYMENT/PURCHASE/STOCKTAKE_STATUS_COLOR` + `statusTag(value, colors, names)` 出 `{ type, text }`），页面禁止再写 `const STATUS_COLOR = {...}`；色调属纯前端观感、不上 wire，故不进契约包。
 - **图标**：一律 `<ui-icon name="..." :size="n" />`（注册表 `components/ui/ui-icon/icons.ts`，禁止直接 import lucide）。
-- **开单页键盘流**：搜索格回车 = 选中首个结果填充行 → 焦点跳数量框可直改，全程可不碰鼠标；异步候选未高亮时的"回车选首条"兜底见 `../pitfalls.md` ⑭。
+- **开单页键盘流**：搜索格回车 = 选中首个结果填充行 → 焦点跳数量框可直改，全程可不碰鼠标；异步候选未高亮时的"回车选首条"兜底见 `../archive/pitfalls.md` ⑭。
 - **打印表豁免**：打印视图保留原生 table（物理墨/黑框/mm 规则不同）。
 
 ---

@@ -1,12 +1,12 @@
 # butler-pro AI 协作开发手册
 
 > 本文件由 ZCode **每次会话自动加载**，只放"没看就出错"的知识：文档维护规则、工作流、铁律、命令、用户约束、坑索引、文档地图。
-> 专题约定在 `docs/conventions/*.md`、踩坑全文在 `docs/pitfalls.md`、组件文档就近在组件目录——按文档地图按需加载。
+> 专题约定在 `docs/conventions/*.md`、踩坑全文在 `docs/archive/pitfalls.md`、组件文档就近在组件目录——按文档地图按需加载。
 > 产品需求（功能、页面、表结构、业务规则公式、里程碑）见 `docs/REQUIREMENTS.md`。
 
 ## 文档维护规则（防膨胀）
 
-1. **新知识先分层**：组件级设计决策 → 组件目录 README（canonical）；全局且"不先知会出错" → 本文件；全局但按需 → `docs/conventions/`；踩坑 → `docs/pitfalls.md` 对应组顶部 + `docs/pitfalls-index.md` 对应组顶部补一行（索引只收现行有效条目；消费面已退役的留在 pitfalls 并标「已退役」）。判断标准就一条：这条知识是否需要在看任何代码之前就存在于脑子里。
+1. **新知识先分层**：组件级设计决策 → 组件目录 README（canonical）；全局且"不先知会出错" → 本文件；全局但按需 → `docs/conventions/`；踩坑 → `docs/archive/pitfalls.md` 对应组顶部 + `docs/pitfalls-index.md` 对应组顶部补一行（索引只收现行有效条目；消费面已退役的留在 pitfalls 并标「已退役」）。判断标准就一条：这条知识是否需要在看任何代码之前就存在于脑子里。
 2. **修订即重写**：更新规则必须删掉被取代的旧文，禁止"（日期 改为…）"式内联修订链；历史进 commit message。
 3. **行数预算**：本文件 ≤150 行，超出即审视哪条该毕业去 conventions（与 service 300 行软上限同构）。
 4. **单段长度**：任何一段 ≤500 字符——保证可 diff、可引用、编辑工具可直接操作。
@@ -17,7 +17,7 @@
 1. 开工：读本文件（自动加载）→ 按文档地图加载本任务相关章节
 2. 编码：严格遵守铁律与各 conventions 文件
 3. 完成：pnpm lint && pnpm typecheck 全绿 → 按 `REVIEW.md`「审查前必跑命令」对涉及域跑对应 `probe:*`（需 dev PG；High 路径跑 `pnpm gate:full`）**并贴出关键输出** → 按清单 GUI 自检 → git commit（提交前手动跑绿，无钩子兜底；"没跑 / 没输出"不算过）
-4. 沉淀：踩到新坑 → 回写 docs/pitfalls.md 对应组顶部 + `docs/pitfalls-index.md` 对应组顶部补一行；新决策 → 回写对应层文档；两者都不许只留在对话里
+4. 沉淀：踩到新坑 → 回写 docs/archive/pitfalls.md 对应组顶部 + `docs/pitfalls-index.md` 对应组顶部补一行；新决策 → 回写对应层文档；两者都不许只留在对话里
 ```
 
 ## 铁律速查（违反 = bug；详细依据见 docs/conventions/backend.md、backend.md 与 REQUIREMENTS.md 第 6 节）
@@ -46,8 +46,8 @@ pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提�
 
 ## 已知坑索引
 
-> 现行有效坑的一行式速览（按域分组、组内新→旧，每条「编号 症状 → 处置」）见 **`docs/pitfalls-index.md`**；症状/根因/处置/教训四段式全文见 `docs/pitfalls.md`。
-> **开工前先扫对应域**；新增坑 → 回写 `docs/pitfalls.md` 对应组顶部 + `docs/pitfalls-index.md` 对应组顶部补一行。
+> 现行有效坑的一行式速览（按域分组、组内新→旧，每条「编号 症状 → 处置」）见 **`docs/pitfalls-index.md`**；症状/根因/处置/教训四段式全文见 `docs/archive/pitfalls.md`。
+> **开工前先扫对应域**；新增坑 → 回写 `docs/archive/pitfalls.md` 对应组顶部 + `docs/pitfalls-index.md` 对应组顶部补一行。
 
 ## 文档地图
 
@@ -71,7 +71,7 @@ pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提�
 | 前端重构结论 / 抽象层复用入口 / 遗留项（已结项，再动前端结构时先读） | docs/archive/refactor-backlog.md |
 | 部署（compose / 备份 / 恢复 / 打印 / 针打坑 / 工程红线） | docs/DEPLOY.md |
 | 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/backend.md（实现层 @butler/money-core） |
-| 踩坑全文（症状 / 根因 / 处置 / 教训） | docs/pitfalls.md |
+| 踩坑全文（症状 / 根因 / 处置 / 教训） | docs/archive/pitfalls.md |
 | Naive UI 组件 API/示例存疑 | 官方文档 naiveui.com（中文）；写不熟的组件先查再写，注意 prop 名差异（allowClear→clearable、showSearch→filterable 等） |
 
 ## 用户直接约束（每次会话必守）
