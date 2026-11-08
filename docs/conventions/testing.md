@@ -29,7 +29,7 @@
 **api-contracts（`src/tests/`）与 server / client（与实现同目录）是两套刻意不同的规则**，不要互相"对齐"：
 
 - **api-contracts 集中放 `src/tests/`**（2026-10-27）：该包测试的粒度是"整个契约面"而非某个函数——`schema-sweep`/`safe-parse-guard`/`enum-dup` 扫全仓 schema、`validation-messages` 横跨销售/进货/退货/库存七处同口径，实现文件旁边挂一个 `*.test.ts` 会让 20 个实现文件里混进 15 个测试。选 `src/tests/` 而非包根 `tests/` 是硬约束：`test` 脚本 glob 是 `src/**/*.test.ts`、`lint` 扫 `eslint src`、`tsconfig.include` 只含 `src` ——留在 src 内三者零改动，搬到包根则必须同步改三处，漏一处就是静默失去 lint 或类型检查。超过 20 个测试文件时再按 `tests/core/` + `tests/<域>/` 镜像分层。
-- **server / client 默认与实现同目录**（`product-duplicate.test.ts` 挨着 `product-duplicate.ts`）：粒度是单函数/单规则，就近比集中好找。**但也允许按域集中到同级 `__tests__/`**：当一个目录测试文件多到盖过源码（如 `server/src/modules/product/item/` 14 个测试 vs 十几个实现），可整体迁入 `__tests__/`（2026-11-07 起 item 即如此）——`test` glob `src/**/*.test.ts`、`lint eslint src`、`tsconfig.build` 的 `exclude **/*.test.ts` 三者都按通配，迁目录零配置改动；同目录与 `__tests__/` 都是一等公民，按目录规模选，不必全仓统一。
+- **server / client 默认与实现同目录**（`server/src/common/utils/search-text.test.ts` 挨着 `search-text.ts`）：粒度是单函数/单规则，就近比集中好找。**但也允许按域集中到同级 `__tests__/`**：当一个目录测试文件多到盖过源码（如 `server/src/modules/product/item/` 18 个测试 vs 7 个实现），可整体迁入 `__tests__/`（2026-11-07 起 item 即如此）——`test` glob `src/**/*.test.ts`、`lint eslint src`、`tsconfig.build` 的 `exclude **/*.test.ts` 三者都按通配，迁目录零配置改动；同目录与 `__tests__/` 都是一等公民，按目录规模选，不必全仓统一。
 - **扫描型测试必须锚定扫描根**：测试搬目录会顺手搬走"相对自身定位的扫描根"（实例 `enum-dup` 取 `import.meta.url` 的目录，搬到 `src/tests/` 后扫到空集，两条规则在 0 条数据上全通过）。这类测试一律带阈值自检（`收集数 >= N` 才继续），与坑 105 的"假绿"同一条防线。
 
 ## 时区防线（机器强制 + 探针，坑 72/73/⑪）
