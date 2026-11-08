@@ -4,6 +4,7 @@ import {
   InventoryAdjustCreateSchema,
   InventoryRecordListQuerySchema,
   StockListQuerySchema,
+  StockWarningCountQuerySchema,
   StocktakeCancelSchema,
   StocktakeConfirmSchema,
   StocktakeCreateSchema,
@@ -13,6 +14,7 @@ import {
   type InventoryAdjustCreateDto,
   type InventoryRecordListQuery,
   type StockListQuery,
+  type StockWarningCountQuery,
   type StocktakeCancelDto,
   type StocktakeConfirmDto,
   type StocktakeCreateDto,
@@ -38,6 +40,11 @@ export class InventoryController {
   @Post('stock/list')
   stockList(@Body(new ZodValidationPipe(StockListQuerySchema)) query: StockListQuery) {
     return this.inventory.stockList(query);
+  }
+
+  @Post('stock/warning-count')
+  stockWarningCount(@Body(new ZodValidationPipe(StockWarningCountQuerySchema)) _query: StockWarningCountQuery) {
+    return this.inventory.stockWarningCount();
   }
 
   @Post('records/list')

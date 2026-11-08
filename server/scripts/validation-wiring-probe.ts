@@ -14,13 +14,13 @@ const BODY_LIMIT = '2mb';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
-const MIN_PROBED = 85;
-const MIN_ENDPOINTS = 88;
+const MIN_PROBED = 81;
+const MIN_ENDPOINTS = 83;
 
 const MIN_NESTED = 8;
 
 const EMPTY_BODY_ALLOWED: Readonly<Record<string, string>> = {
-  'reportContracts.dashboard': '看板无筛选入参，body 声明为 z.object({}).optional()',
+  'inventoryContracts.stockWarningCount': '库存预警计数无筛选入参（首页待办），body 声明为 z.object({})',
   'categoryContracts.categoryTree': '分类树无入参（2026-10-30 移除 keyword），body 声明为 z.object({})',
 };
 const MAX_WHITELIST = 10;

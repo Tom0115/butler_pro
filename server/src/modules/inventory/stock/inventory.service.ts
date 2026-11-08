@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ERR, INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES } from '@butler/api-contracts';
+import { ERR, INVENTORY_BIZ_TYPES, INVENTORY_BIZ_TYPE_NAMES, PRODUCT_STATUS } from '@butler/api-contracts';
 import type { InventoryBizType, StockListQuery } from '@butler/api-contracts';
 import type Decimal from 'decimal.js';
 import { Prisma } from '../../../generated/prisma-client/client.js';
@@ -406,6 +406,23 @@ export class InventoryService {
       maxStock: max != null ? qtyText(max) : null,
       warningType,
     };
+  }
+
+  async stockWarningCount(): Promise<{ count: number }> {
+    const products = await this.prisma.product.findMany({
+      where: {
+        status: PRODUCT_STATUS.ENABLED,
+        OR: [{ minStock: { not: null } }, { maxStock: { not: null } }],
+      },
+      include: { inventory: { select: { qty: true } } },
+    });
+    const count = products.filter((p) => {
+      const qty = dec(p.inventory?.qty ?? '0');
+      const min = p.minStock != null ? dec(p.minStock) : null;
+      const max = p.maxStock != null ? dec(p.maxStock) : null;
+      return (min != null && qty.lt(min)) || (max != null && qty.gt(max));
+    }).length;
+    return { count };
   }
 
   async recordList(query: {
