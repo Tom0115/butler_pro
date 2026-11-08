@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
-import { signedMoneyDtoSchema } from './core/money.js';
 import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from './core/text-field.js';
 import { countField, idField, idListField } from './core/number-field.js';
 
-// 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）；列表行带欠款余额（赊账应收 − 退货 − 收款 − 收款优惠 + 期初欠款，全流水推导零存储，见 fund.ts）+「有欠款」筛选。
+// 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）。
 
 // ---------------- 客户 ----------------
 
@@ -38,16 +37,12 @@ export const CustomerDtoSchema = z.object({
   bankAccount: z.string().nullable(),
   remark: z.string().nullable(),
   createdAt: z.string(),
-  // 欠款余额：赊账应收 − 退货 − 收款，全流水推导零存储；可负（预收/多收）→ 带符号 DTO；仅列表返回（详情走 /fund/customer-ledger）
-  balance: signedMoneyDtoSchema().optional(),
 });
 
 export type CustomerDto = z.infer<typeof CustomerDtoSchema>;
 
 export const CustomerListQuerySchema = PageQuerySchema.extend({
   keyword: searchKeyword(),
-  /** 有欠款（2026-10-13 资金往来回归）：余额 > 0 的客户（催账清单一键拉出） */
-  hasDebt: z.boolean().optional(),
   /** 状态筛选：开单候选下拉等"新引用"场景传 enabled；缺省 = 全部（含停用，档案管理视角） */
   status: customerStatusSchema.optional(),
 });
@@ -110,7 +105,7 @@ export type CustomerUpdateDto = z.infer<typeof CustomerUpdateSchema>;
 
 // ---------------- 客户 360 视图（2026-09-24，客户域增强②） ----------------
 
-// 纯销售侧推导：保留成交统计与近期单据；余额/账龄归资金域 fund 端点
+// 纯销售侧推导：保留成交统计与近期单据。
 export const CustomerStatsSchema = z.object({
   /** 累计成交（仅 completed）：count/金额/最近成交业务日期（null = 从未成交——流失判断锚点） */
   orderCount: countField('订单数'),
@@ -152,10 +147,7 @@ export type CustomerEnsureResult = z.infer<typeof CustomerEnsureResultSchema>;
 export const customerContracts = {
   customerList: defineEndpoint('POST', '/customer/list', {
     body: CustomerListQuerySchema,
-    response: PageResultSchema(CustomerDtoSchema).extend({
-      /** 表尾合计（当前筛选全量，非当前页）：欠款合计（净额可负=预收），前端 summary 透传 */
-      totals: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
-    }),
+    response: PageResultSchema(CustomerDtoSchema),
   }),
   customerCreate: defineEndpoint('POST', '/customer/create', {
     body: CustomerSaveSchema,

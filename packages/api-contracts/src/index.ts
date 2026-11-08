@@ -30,7 +30,6 @@ export * from './product/index.js';
 export * from './customer.js';
 export * from './sales/index.js';
 export * from './purchase.js';
-export * from './fund/index.js';
 export * from './inventory/index.js';
 export * from './report.js';
 export * from './health.js';

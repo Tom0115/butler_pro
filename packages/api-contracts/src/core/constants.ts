@@ -29,7 +29,6 @@ export const LOG_MODULES = {
   CUSTOMER: 'customer',
   SALE: 'sale',
   PURCHASE: 'purchase',
-  FUND: 'fund',
   INVENTORY: 'inventory',
 } as const;
 
@@ -42,7 +41,6 @@ export const LOG_MODULE_NAMES: Record<LogModule, string> = {
   customer: '客户',
   sale: '销售',
   purchase: '进货',
-  fund: '资金',
   inventory: '库存',
 };
 
@@ -98,11 +96,6 @@ export const LOG_ACTIONS = {
   PURCHASE_CREATE: 'purchase_create',
   PURCHASE_UPDATE: 'purchase_update',
   PURCHASE_CANCEL: 'purchase_cancel',
-  FUND_PAYMENT_CREATE: 'fund_payment_create',
-  FUND_PAYMENT_UPDATE: 'fund_payment_update',
-  FUND_PAYMENT_CANCEL: 'fund_payment_cancel',
-  FUND_OPENING_CREATE: 'fund_opening_create',
-  FUND_OPENING_CANCEL: 'fund_opening_cancel',
   STOCKTAKE_CREATE: 'stocktake_create',
   STOCKTAKE_SAVE: 'stocktake_save',
   STOCKTAKE_CONFIRM: 'stocktake_confirm',
@@ -158,11 +151,6 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   purchase_create: '新建进货单',
   purchase_update: '编辑进货单',
   purchase_cancel: '作废进货单',
-  fund_payment_create: '录收款',
-  fund_payment_update: '编辑收款',
-  fund_payment_cancel: '作废收款',
-  fund_opening_create: '录期初欠款',
-  fund_opening_cancel: '作废期初欠款',
   stocktake_create: '新建盘点单',
   stocktake_save: '录入实盘',
   stocktake_confirm: '确认盘点',

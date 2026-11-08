@@ -8,7 +8,7 @@ import {
   taxRateSchema,
   DEFAULT_TAX_RATE,
 } from '../core/money.js';
-import { settlementSchema } from '../fund/settlement.js';
+import { settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from '../core/text-field.js';
 import { idField, nullableIdField, optionalIdField, versionField } from '../core/number-field.js';

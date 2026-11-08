@@ -8,7 +8,7 @@ import {
   taxRateSchema,
   DEFAULT_TAX_RATE,
 } from '../core/money.js';
-import { settlementSchema } from '../fund/settlement.js';
+import { settlementSchema } from './settlement.js';
 import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { nullableTextAreaField, nullableTextField, searchKeyword } from '../core/text-field.js';
 // 退货单的 id 形态与销售单一致（都是 { id } 信封），复用而不复制——两处各定义一份会在某天只改一处时静默漂移（坑 94）；方向单一，不构成循环。
