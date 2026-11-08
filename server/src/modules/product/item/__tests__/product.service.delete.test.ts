@@ -62,7 +62,7 @@ interface Stub {
   locked?: LockedRow[];
   recordCount: number;
   qty: Prisma.Decimal | null;
-  refs?: { sales?: RefGroup; purchase?: RefGroup; returns?: RefGroup; stocktakes?: RefGroup };
+  refs?: { sales?: RefGroup; purchase?: RefGroup; returns?: RefGroup };
 
   deleteError?: unknown;
 
@@ -84,7 +84,6 @@ const build = (stub: Stub) => {
     sales: stub.refs?.sales ?? [],
     purchase: stub.refs?.purchase ?? [],
     returns: stub.refs?.returns ?? [],
-    stocktakes: stub.refs?.stocktakes ?? [],
   };
   const groupBy = (rows: RefGroup) => async () => {
     state.refGroupByCalls += 1;
@@ -107,7 +106,6 @@ const build = (stub: Stub) => {
     salesOrderItem: { groupBy: groupBy(refs.sales) },
     purchaseItem: { groupBy: groupBy(refs.purchase) },
     saleReturnItem: { groupBy: groupBy(refs.returns) },
-    stocktakingItem: { groupBy: groupBy(refs.stocktakes) },
     operationLog: {
       create: async (args: { data: Record<string, unknown> }) => {
         state.logs.push(args.data);
@@ -122,7 +120,6 @@ const build = (stub: Stub) => {
     salesOrderItem: { groupBy: groupBy(refs.sales) },
     purchaseItem: { groupBy: groupBy(refs.purchase) },
     saleReturnItem: { groupBy: groupBy(refs.returns) },
-    stocktakingItem: { groupBy: groupBy(refs.stocktakes) },
     $transaction: async (
       cb: (t: unknown) => Promise<unknown>,
       opts?: Record<string, unknown>,
@@ -190,11 +187,10 @@ describe('ProductService.delete · 引用与库存预检', () => {
     assert.equal(state.lockCalls, 0, '预检被拒时不该进事务、更不该锁库存行');
   });
 
-  it('被进货 / 退货 / 盘点明细引用同样拒绝（四表口径一致）', async () => {
+  it('被进货 / 退货明细引用同样拒绝（三表口径一致）', async () => {
     for (const refs of [
       { purchase: [{ productId: 42n, _count: { _all: 1 } }] },
       { returns: [{ productId: 42n, _count: { _all: 1 } }] },
-      { stocktakes: [{ productId: 42n, _count: { _all: 1 } }] },
     ] satisfies Array<Stub['refs']>) {
       const { service, state } = build({
         recordCount: 0,
@@ -223,7 +219,7 @@ describe('ProductService.delete · 引用与库存预检', () => {
     assert.equal(state.deleted, 0);
   });
 
-  it('有库存流水 → 拒绝，且不再查单据明细（短路：常见拒绝路径不该白跑四表）', async () => {
+  it('有库存流水 → 拒绝，且不再查单据明细（短路：常见拒绝路径不该白跑三表）', async () => {
     const { service, state } = build({ recordCount: 7, qty: null });
     await expectBiz(
       () => service.delete({ id: 42, version: 1 }, operator, '10.0.0.1'),

@@ -203,7 +203,7 @@ export class ProductBatchService {
         skipped.push({
           id,
           name,
-          reason: `已被 ${refs} 条单据明细引用（销售/进货/退货/盘点）`,
+          reason: `已被 ${refs} 条单据明细引用（销售/进货/退货）`,
         });
       } else if (hasStock.has(key)) {
         skipped.push({ id, name, reason: '仍有库存' });

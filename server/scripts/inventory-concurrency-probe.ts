@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { dupKeyOf } from '../src/modules/product/item/shared/product-duplicate.js';
+import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
 
 function resolveConnectionString(): string {
   if (process.env.DATABASE_URL?.startsWith('postgresql://')) return process.env.DATABASE_URL;
@@ -27,12 +27,6 @@ async function purgeProbes(db: PrismaClient) {
     await db.$executeRaw`DELETE FROM inventory_records WHERE product_id = ${r.id}`;
     await db.$executeRaw`DELETE FROM inventories WHERE product_id = ${r.id}`;
     await db.$executeRaw`DELETE FROM products WHERE id = ${r.id}`;
-  }
-  const drafts = await db.$queryRaw<Array<{ id: bigint }>>`
-    SELECT id FROM stocktakings WHERE stocktake_no LIKE 'PD%-9___' AND status = 'draft'`;
-  for (const d of drafts) {
-    await db.$executeRaw`DELETE FROM stocktaking_items WHERE stocktake_id = ${d.id}`;
-    await db.$executeRaw`DELETE FROM stocktakings WHERE id = ${d.id}`;
   }
 }
 
@@ -105,37 +99,6 @@ async function main() {
     }
     console.log('  ok  并发后 qty = Σ流水 = 6.00（A1 恒等式成立，无丢失更新）');
 
-    const existingDraft = await db.$queryRaw<Array<{ n: number }>>`
-      SELECT count(*)::int AS n FROM stocktakings WHERE status = 'draft'`;
-    const mkDraft = async (c: PrismaClient, no: string) => {
-      await c.$transaction(async (tx) => {
-        const u = await tx.user.findFirstOrThrow({ select: { id: true } });
-        await tx.stocktaking.create({
-          data: { stocktakeNo: no, status: 'draft', operatorId: u.id },
-        });
-      });
-    };
-    const stamp = Date.now().toString().slice(-8);
-    const isDup = (d: PromiseSettledResult<void>) =>
-      d.status === 'rejected' && (d as PromiseRejectedResult).reason?.code === 'P2002';
-
-    if (existingDraft[0]!.n > 0) {
-      const r = await Promise.allSettled([mkDraft(others[0]!, `PD${stamp}-9001`)]);
-      if (!isDup(r[0]!)) fail('已有 draft 时再建竟然成功——唯一索引失效');
-      console.log('  ok  已有 draft 时再建被唯一索引拒绝（P2002，库内现有 draft 属正常业务态）');
-    } else {
-      const drafts = await Promise.allSettled([
-        mkDraft(others[0]!, `PD${stamp}-9001`),
-        mkDraft(others[1]!, `PD${stamp}-9002`),
-      ]);
-      const okDrafts = drafts.filter((d) => d.status === 'fulfilled').length;
-      const dupDrafts = drafts.filter((d) => isDup(d)).length;
-      if (okDrafts !== 1 || dupDrafts !== 1) {
-        fail(`并发建 draft 结果异常：成功 ${okDrafts}、P2002 ${dupDrafts}`);
-      }
-      console.log('  ok  并发建 draft：1 成功 + 1 撞唯一索引 P2002（旧实现两个都成功）');
-    }
-
     await purgeProbes(db);
     const left = await db.$queryRaw<Array<{ p: number; i: number; r: number }>>`
       SELECT (SELECT count(*)::int FROM products WHERE name = ${TAG}) AS p,
@@ -145,7 +108,7 @@ async function main() {
     if (l.p || l.i || l.r) fail(`清理不净 p=${l.p} i=${l.i} r=${l.r}`);
     console.log('  ok  探针数据已清理（商品/库存/流水 全 0）');
 
-    console.log('probe:inventory PASS — 并发首插不再撞唯一键 / 单 draft 由 DB 互斥 / A1 恒等');
+    console.log('probe:inventory PASS — 并发首插不再撞唯一键 / A1 恒等');
   } finally {
     await Promise.all([db, ...others].map((c) => c.$disconnect().catch(() => undefined)));
   }

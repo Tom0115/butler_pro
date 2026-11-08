@@ -20,7 +20,7 @@ function table(rows: Group, tag: string, called: string[]) {
 }
 
 describe('findReferencedProductIds', () => {
-  it('覆盖销售 / 进货 / 退货 / 盘点四类明细，并按商品汇总引用数', async () => {
+  it('覆盖销售 / 进货 / 退货三类明细，并按商品汇总引用数', async () => {
     const called: string[] = [];
     const db = {
       salesOrderItem: table(
@@ -33,12 +33,11 @@ describe('findReferencedProductIds', () => {
       ),
       purchaseItem: table([{ productId: 2n, _count: { _all: 3 } }], 'purchase', called),
       saleReturnItem: table([{ productId: 3n, _count: { _all: 1 } }], 'returns', called),
-      stocktakingItem: table([{ productId: 4n, _count: { _all: 5 } }], 'stocktakes', called),
     };
 
-    const refs = await findReferencedProductIds(db as unknown as RefDb, [1n, 2n, 3n, 4n, 5n]);
+    const refs = await findReferencedProductIds(db as unknown as RefDb, [1n, 2n, 3n, 5n]);
 
-    assert.deepEqual(called.sort(), ['purchase', 'returns', 'sales', 'stocktakes']);
+    assert.deepEqual(called.sort(), ['purchase', 'returns', 'sales']);
 
     assert.deepEqual(
       [...refs].sort((a, b) => Number(a[0] - b[0])),
@@ -46,7 +45,6 @@ describe('findReferencedProductIds', () => {
         [1n, 2],
         [2n, 4],
         [3n, 1],
-        [4n, 5],
       ],
     );
     assert.equal(refs.get(5n), undefined, '没被引用的商品不进 Map');
@@ -65,19 +63,17 @@ describe('findReferencedProductIds', () => {
       ),
       purchaseItem: table([], 'purchase', called),
       saleReturnItem: table([{ productId: null, _count: { _all: 2 } }], 'returns', called),
-      stocktakingItem: table([], 'stocktakes', called),
     };
     const refs = await findReferencedProductIds(db as unknown as RefDb, [9n, 10n]);
     assert.deepEqual([...refs], [[9n, 1]]);
   });
 
-  it('空入参不发任何查询（批量删除全跳过时不白跑四张表）', async () => {
+  it('空入参不发任何查询（批量删除全跳过时不白跑三张表）', async () => {
     let calls = 0;
     const db = {
       salesOrderItem: { groupBy: async () => void (calls += 1) },
       purchaseItem: { groupBy: async () => void (calls += 1) },
       saleReturnItem: { groupBy: async () => void (calls += 1) },
-      stocktakingItem: { groupBy: async () => void (calls += 1) },
     };
     const refs = await findReferencedProductIds(db as unknown as RefDb, []);
     assert.equal(refs.size, 0);

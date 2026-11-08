@@ -149,7 +149,7 @@ function decOrNull(v: string | null): Prisma.Decimal | null {
 
 export type ProductReferenceDb = Pick<
   Prisma.TransactionClient,
-  'salesOrderItem' | 'purchaseItem' | 'saleReturnItem' | 'stocktakingItem'
+  'salesOrderItem' | 'purchaseItem' | 'saleReturnItem'
 >;
 
 export type ProductReferenceCounts = Map<bigint, number>;
@@ -178,13 +178,8 @@ export async function findReferencedProductIds(
     where,
     _count: { _all: true },
   });
-  const stocktakeRows = await db.stocktakingItem.groupBy({
-    by: ['productId'],
-    where,
-    _count: { _all: true },
-  });
 
-  for (const rows of [salesRows, purchaseRows, returnRows, stocktakeRows]) {
+  for (const rows of [salesRows, purchaseRows, returnRows]) {
     for (const row of rows) {
       if (row.productId == null) continue;
       counts.set(row.productId, (counts.get(row.productId) ?? 0) + row._count._all);

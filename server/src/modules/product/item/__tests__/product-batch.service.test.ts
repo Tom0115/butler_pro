@@ -179,7 +179,6 @@ function makeDeleteService(opts: {
     salesOrderItem: { groupBy: async () => refs },
     purchaseItem: { groupBy: empty },
     saleReturnItem: { groupBy: empty },
-    stocktakingItem: { groupBy: empty },
     $transaction: async (
       cb: (t: unknown) => Promise<unknown>,
       o?: Record<string, unknown>,
@@ -327,7 +326,7 @@ describe('batchDelete 并发双删的一致性', () => {
     assert.equal(r.deleted, 0);
     assert.deepEqual(r.skipped, [
       { id: 1, name: '铅笔', reason: '已有 3 条出入库流水或单据记录' },
-      { id: 2, name: '橡皮', reason: '已被 4 条单据明细引用（销售/进货/退货/盘点）' },
+      { id: 2, name: '橡皮', reason: '已被 4 条单据明细引用（销售/进货/退货）' },
     ]);
     assert.equal(state.lockCalls, 0, '没有可删的行就不该锁商品行');
     assert.deepEqual(

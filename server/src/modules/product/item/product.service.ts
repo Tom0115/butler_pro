@@ -531,7 +531,7 @@ export class ProductService {
         if (refCount > 0) {
           throw new BizException(
             ERR.PRODUCT.IN_USE,
-            `商品已被 ${refCount} 条单据明细引用（销售/进货/退货/盘点），不可删除；可停用`,
+            `商品已被 ${refCount} 条单据明细引用（销售/进货/退货），不可删除；可停用`,
           );
         }
         const inv = await tx.inventory.findUnique({

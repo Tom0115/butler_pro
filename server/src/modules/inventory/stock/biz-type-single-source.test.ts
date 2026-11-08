@@ -59,6 +59,6 @@ test('biz-type 字面量只允许出现在 biz-types.ts（禁止第二份副本�
   );
 });
 
-test('INVENTORY_BIZ_TYPES 恰有 9 个值', () => {
-  assert.equal(VALUES.length, 9);
+test('INVENTORY_BIZ_TYPES 恰有 8 个值', () => {
+  assert.equal(VALUES.length, 8);
 });
