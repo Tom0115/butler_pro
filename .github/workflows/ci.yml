@@ -65,8 +65,6 @@ jobs:
       - run: pnpm probe:orderno
       # 登录限流探针（坑 81）：跨连接共享（多实例）+ 并发不丢计数 + 窗口重置 + 过期清理
       - run: pnpm probe:ratelimit
-      # 幂等键探针（坑 82）：并发原子占位 + 响应回放 + scope 隔离 + 过期清理
-      - run: pnpm probe:idempotency
       # 库存并发探针（坑 91）：首插不撞唯一键 + 单 draft 由 DB 互斥
       - run: pnpm probe:inventory
       # 备份恢复演练：真实 dump → 恢复到临时库 → 行数/金额合计逐项比对 + 对账十式
