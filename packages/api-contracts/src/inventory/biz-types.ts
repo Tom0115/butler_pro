@@ -1,13 +1,12 @@
 import { z } from 'zod';
 
-// 库存流水的业务类型枚举单独成文件：它同时被盘点、报损报溢、实时库存、流水查询四条路径引用，且是「库存 = Σ流水」这条恒等式的分类依据（多态外键 biz_id 靠它单值化，坑 90）；放进任何单个子实体文件都会让其余三个反向依赖它。
+// 库存流水的业务类型枚举单独成文件：它同时被报损报溢、实时库存、流水查询三条路径引用，且是「库存 = Σ流水」这条恒等式的分类依据（多态外键 biz_id 靠它单值化，坑 90）；放进任何单个子实体文件都会让其余两条反向依赖它。
 
 export const INVENTORY_BIZ_TYPES = {
   INIT: 'init', // 期初
   PURCHASE_IN: 'purchase_in', // 采购入库（2026-10-13 采购域最小回归）
   SALE_OUT: 'sale_out', // 销售出库
   SALE_RETURN: 'sale_return', // 销售退回
-  STOCKTAKE: 'stocktake', // 盘点
   ADJUST: 'adjust', // 调整（报损报溢/手动入库）
   REVERSE_SALE: 'reverse_sale', // 冲正·销售单（改单冲正重出 / 作废回滚）
   REVERSE_PURCHASE: 'reverse_purchase', // 冲正·进货单
@@ -23,7 +22,6 @@ export const inventoryBizTypeSchema = z.enum([
   INVENTORY_BIZ_TYPES.PURCHASE_IN,
   INVENTORY_BIZ_TYPES.SALE_OUT,
   INVENTORY_BIZ_TYPES.SALE_RETURN,
-  INVENTORY_BIZ_TYPES.STOCKTAKE,
   INVENTORY_BIZ_TYPES.ADJUST,
   INVENTORY_BIZ_TYPES.REVERSE_SALE,
   INVENTORY_BIZ_TYPES.REVERSE_PURCHASE,
@@ -36,7 +34,6 @@ export const INVENTORY_BIZ_TYPE_NAMES: Record<InventoryBizType, string> = {
   purchase_in: '采购入库',
   sale_out: '销售出库',
   sale_return: '销售退回',
-  stocktake: '盘点',
   adjust: '调整',
   reverse_sale: '冲正·销售',
   reverse_purchase: '冲正·进货',

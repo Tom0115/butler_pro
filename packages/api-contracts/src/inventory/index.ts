@@ -1,7 +1,6 @@
-// inventory 聚合（库存域：流水业务类型 / 盘点 / 报损报溢 / 实时库存 / 出入库流水）：只做再导出与契约对象合并，无逻辑；仅供包根 index 消费，包内任何文件禁止从任何 index 导入（防循环导入）。
+// inventory 聚合（库存域：流水业务类型 / 报损报溢 / 实时库存 / 出入库流水）：只做再导出与契约对象合并，无逻辑；仅供包根 index 消费，包内任何文件禁止从任何 index 导入（防循环导入）。
 
 export * from './biz-types.js';
-export * from './stocktake.js';
 export * from './adjust.js';
 export * from './stock.js';
 export * from './records.js';

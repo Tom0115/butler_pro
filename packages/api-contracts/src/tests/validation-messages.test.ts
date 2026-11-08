@@ -15,9 +15,8 @@ import {
   CATEGORY_SORT_IDS_MAX,
   CATEGORY_SORT_ORDER_MAX,
 } from '../master-data/category.js';
-import { ORDER_ITEMS_MAX, STOCKTAKE_SAVE_MAX } from '../core/constants.js';
+import { ORDER_ITEMS_MAX } from '../core/constants.js';
 import { PageQuerySchema } from '../core/endpoint.js';
-import { StocktakeSaveActualSchema } from '../inventory/stocktake.js';
 import { ProductImportSchema } from '../product/import.js';
 import {
   PurchaseCreateSchema,
@@ -176,17 +175,6 @@ test('单据明细行数上限：销售/挂单/退货/进货七处同口径', ()
     assert.equal(issue.message, `一单最多 ${ORDER_ITEMS_MAX} 行明细，请拆分成多单`);
     assertChinese(issue.message);
   }
-});
-
-test('盘点录入实盘：单次提交行数上限（增量语义，不等同单据行数）', () => {
-  const tooMany = Array.from({ length: STOCKTAKE_SAVE_MAX + 1 }, (_, i) => ({
-    itemId: i + 1,
-    actualQty: '1',
-  }));
-  assert.equal(
-    messageAt(StocktakeSaveActualSchema.safeParse({ id: 1, items: tooMany }), ['items']),
-    `一次最多保存 ${STOCKTAKE_SAVE_MAX} 行实盘，请分批保存`,
-  );
 });
 
 test('全部采样文案都不含 zod 英文原文', () => {

@@ -5,9 +5,6 @@
 // 单据明细行数上限（销售/退货/进货/挂单共用）：不是业务规定，而是补「无上限」的洞——此前数组只有 .min(1)，2MB body 允许塞几千行，服务端逐行 insert + 逐商品取库存行锁最终撞 statement_timeout(30s) 或请求超时(45s) 整单回滚，用户只看到「系统繁忙」；500 的依据：正常单据 <20 行、留两个数量级余量，千行级属 Excel 导入场景。
 export const ORDER_ITEMS_MAX = 500;
 
-// 盘点「录入实盘」单次提交的行数上限：盘点是增量语义（前端只提交用户本次改过的行），全量盘点的总行数由商品档案决定、可达数千；这里卡的是「一次保存能带多少行」——5000 与 Excel 导出上限同量级，足以覆盖整库盘点一次保存，同时挡住 2MB body 下的恶意大包。
-export const STOCKTAKE_SAVE_MAX = 5000;
-
 /** 用户状态（对应 Prisma enum UserStatus） */
 export const USER_STATUS = {
   ENABLED: 'enabled',
@@ -96,10 +93,6 @@ export const LOG_ACTIONS = {
   PURCHASE_CREATE: 'purchase_create',
   PURCHASE_UPDATE: 'purchase_update',
   PURCHASE_CANCEL: 'purchase_cancel',
-  STOCKTAKE_CREATE: 'stocktake_create',
-  STOCKTAKE_SAVE: 'stocktake_save',
-  STOCKTAKE_CONFIRM: 'stocktake_confirm',
-  STOCKTAKE_CANCEL: 'stocktake_cancel',
   ADJUST_CREATE: 'adjust_create',
 } as const;
 
@@ -151,9 +144,5 @@ export const LOG_ACTION_NAMES: Record<LogAction, string> = {
   purchase_create: '新建进货单',
   purchase_update: '编辑进货单',
   purchase_cancel: '作废进货单',
-  stocktake_create: '新建盘点单',
-  stocktake_save: '录入实盘',
-  stocktake_confirm: '确认盘点',
-  stocktake_cancel: '作废盘点单',
   adjust_create: '报损报溢调整',
 };
