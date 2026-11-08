@@ -537,3 +537,14 @@
 - 对象级 refine 只许落在终端 schema：`docs/conventions/backend.md`
 
 ---
+
+## F. 创建型写命令的轻量幂等（idempotency-lite，2026-11-08）
+
+- **只有 4 个创建型端点需要幂等**（重复执行会多写单据、多动库存，且无天然唯一、服务端每次造新单号）：`POST /sale/create`、`POST /sale/return/create`、`POST /purchase/create`、`POST /inventory/adjust/create`。其余写端点重复执行只报错或得相同结果——唯一约束（customer/product/brand/unit/category/user create、ensure）、状态守卫（cancel/hold take/hold delete）、版本 CAS（各 update / delete / update-price / invoice-update）、覆盖即同值（各 update/batch/mark-printed）——**不需要幂等键**。`user/toggle-status` 是 toggle 语义（重复两次来回翻），应改「设目标状态」而非加幂等键。
+- **契约**：4 个 create DTO 必带 `idempotencyKey: uuid`（SalesCreate / SaleReturnCreate / PurchaseCreate / InventoryAdjustCreate）。scope 用 `packages/api-contracts/src/core/constants.ts` 的 `IDEMPOTENCY_SCOPE` 常量，禁散写字符串。
+- **实现** `server/src/common/idempotency-lite/with-idempotency.ts`：在**同一业务事务**内执行业务 + 插入 `idempotency_keys` 去重行，`UNIQUE(user_id, scope, key)` 是唯一正确性保证（前置读仅为省一次事务）。`request_hash` = 服务端对 Zod 解析后对象做规范化（键排序、金额规范化文本、null 哨兵）再 sha256（禁原始 body 字符串）。`response_json` 存**完整 `{code,message,data}` 快照**，重放原样返回、不重算。撞 P2002 → 整笔回滚 → **单次**回读该 key → 命中返回赢家快照 / 未命中 409 `ERR.SYSTEM.IDEMPOTENCY_KEY_REUSED`。
+- **失败边界**：业务校验失败或系统异常 → 回滚、不写去重行、可用同 key 重试。**观测**只用 4 类结构化日志（first-run / replay-hit / hash-conflict / p2002-reread），不建 metrics。**GC**：`IdempotencyGcService` 每 24h 删 `created_at` 超 30 天行（保留期覆盖客户端重试窗口）。
+- **客户端**：4 个 create 表单生成 `crypto.randomUUID()`，按「请求体签名」复用（同内容重试复用同 key、内容变则换新 key），成功后清空。
+- **测试**：`server/src/common/idempotency-lite/with-idempotency.test.ts`（首次落行 / 重放不重跑 / 同键异 hash 抛 / 并发 P2002 回读赢家 / 业务失败不落行 + hash 用例）。
+- **表** `idempotency_keys`（迁移 `20261108000037_add_idempotency_keys`）：id / user_id / scope / key uuid / request_hash / response_json jsonb / http_status / created_at；`UNIQUE(user_id, scope, key)` + `INDEX(created_at)`。
+

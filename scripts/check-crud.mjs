@@ -20,6 +20,12 @@ const WRITE_TX = [
   /withWriteTx\(/,
   '写操作必须包在 withWriteTx 里（事务 + businessTxOptions + applyStatementBudget + guardDb）',
 ];
+// 创建型写命令（2026-11-08 起）改走 withIdempotency：事务 + 预算下推 + guardDb + 去重行同事务全在核心里，
+// 与 withWriteTx 同构但多一层幂等仲裁。方法体里同样看不到那三行——判「有没有走幂等内核」。
+const WRITE_IDEM = [
+  /withIdempotency\(/,
+  '创建型写必须包在 withIdempotency 里（事务 + 预算 + guardDb + 去重行同事务）',
+];
 const AUDIT_TX = [/\{ tx \}/, '审计必须与写同事务（opLog.log(entry, { tx })）'];
 // 分类/结构树域的事务入口是 withStructureLock（咨询锁 + 事务参数都在里面），方法体里看不到 $transaction
 const STRUCT = [/withStructureLock\(async \(tx\)/, '结构写必须走 withStructureLock（咨询锁串行化 + 统一事务参数）'];
@@ -114,13 +120,14 @@ const REGISTRY = [
     },
   },
   {
-    // 单据域（进货单试点）：单号必须在事务外取（计数器行锁持到提交，放进事务会让同一天开单串行化）
+    // 单据域（进货单试点）：创建型写走 withIdempotency（去重行 + 业务同事务），
+    // 单号在事务内取（计数器行锁随提交释放；与幂等去重同事务换取「重放不重复建单」）。
     file: 'server/src/modules/purchase/purchase.service.ts',
     fileRules: [
-      [/nextOrderNo\(this\.prisma, 'purchase_orders'\)/, '单号必须在事务外原子取号（nextOrderNo）'],
+      [/nextOrderNo\([^)]*'purchase_orders'\)/, '单号必须走 nextOrderNo 原子取号'],
     ],
     methods: {
-      create: [WRITE_TX, AUDIT_TX],
+      create: [WRITE_IDEM, AUDIT_TX],
       update: [
         WRITE_TX,
         [/where: \{ id: BigInt\(dto\.id\), version: dto\.expectedVersion \}/, 'CAS 的 where 必须同时带 id 与 expectedVersion'],

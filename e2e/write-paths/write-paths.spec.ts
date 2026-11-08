@@ -406,6 +406,7 @@ test.describe.serial('写路径业务契约', () => {
     const r = await api(page, purchaseContracts.purchaseCreate, {
       supplierName: SUPPLIER_NAME,
       purchaseDate: today(),
+      idempotencyKey: crypto.randomUUID(),
       remark: 'e2e 写路径锚点单（自动清理）',
       items: [{ productId, qty: '5', unitPrice: '2' }],
     });

@@ -153,6 +153,7 @@ test.describe.serial('品牌域业务契约', () => {
     const sale = await api(page, salesContracts.salesCreate, {
       customerId: null,
       saleDate: today(),
+      idempotencyKey: crypto.randomUUID(),
       remark: 'e2e 品牌快照锚点单（自动清理）',
       discountAmount: '0',
       items: [{ productId, name: null, qty: '1', unitPrice: '10', discountRate: 100, taxRate: 0, remark: null }],

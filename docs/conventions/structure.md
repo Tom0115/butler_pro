@@ -134,7 +134,7 @@ butler-pro/
 └── server/                  # @butler/server：NestJS 后端
     ├── prisma/              # schema/ 按域多文件（datasource+generator 仅在 main.prisma）+ migrations + seed.ts
     └── src/
-        ├── common/          # exceptions / filters / interceptors / logger / middleware / pipes / prisma / utils
+        ├── common/          # exceptions / filters / interceptors / logger / middleware / pipes / prisma / utils / idempotency-lite
         ├── config/          # @nestjs/config 类型化配置（env 解析集中于此）
         └── modules/         # auth / health / inventory / customer / product / prisma / purchase / sale / system
             └── <module>/    # controller + service（schema 全在 @butler/api-contracts，模块内不重复定义；模块私有内聚类型就近放模块内）

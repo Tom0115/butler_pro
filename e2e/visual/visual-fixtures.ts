@@ -174,6 +174,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
   if (!purchase) {
     await ok(
       api(page, '/purchase/create', {
+        idempotencyKey: crypto.randomUUID(),
         supplierName: FIXTURE.supplier,
         purchaseDate: FIXED.purchase,
         remark: FIXTURE.remark,
@@ -192,6 +193,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
     const s1 = await ok(
       api(page, '/sale/create', {
         customerId: customerA,
+        idempotencyKey: crypto.randomUUID(),
         saleDate: FIXED.sale1,
         remark: FIXTURE.remark,
         discountAmount: '0',
@@ -205,6 +207,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
     const s2 = await ok(
       api(page, '/sale/create', {
         customerId: null,
+        idempotencyKey: crypto.randomUUID(),
         saleDate: FIXED.sale2,
         remark: FIXTURE.remark,
         discountAmount: '1.00',
@@ -215,6 +218,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
     const s3 = await ok(
       api(page, '/sale/create', {
         customerId: customerB,
+        idempotencyKey: crypto.randomUUID(),
         saleDate: FIXED.sale3,
         remark: FIXTURE.remark,
         discountAmount: '0',
@@ -235,6 +239,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
       api(page, '/sale/return/create', {
         salesOrderId: saleIds[0],
         customerId: customerA,
+        idempotencyKey: crypto.randomUUID(),
         returnDate: FIXED.saleReturn,
         remark: FIXTURE.remark,
         confirmOverReturn: false,
@@ -254,6 +259,7 @@ export async function ensureVisualFixtures(page: Page): Promise<VisualFixtureIds
       api(page, '/inventory/adjust/create', {
         productId: productIds['VF-0001'],
         changeQty: '-3',
+        idempotencyKey: crypto.randomUUID(),
         reason: '破损',
         remark: FIXTURE.remark,
       }),
