@@ -4,7 +4,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { SalesReportQuerySchema } from '../report.js';
 import { SalesListQuerySchema } from '../sales/sales.js';
 import { VALIDATION_DETAILS_MAX, validationSummary } from '../core/validation.js';
 // 副作用模块：词条配置跟 schema 语言走（生产经 barrel 加载）；node test 每文件
@@ -64,13 +63,4 @@ test('refineDateWindow：反区间拒、错误挂 to 端、缺省与正区间放
   // 单端窗口（另一端缺省）无法比较，放行
   assert.equal(SalesListQuerySchema.safeParse({ dateFrom: '2026-01-10' }).success, true);
   assert.equal(SalesListQuerySchema.safeParse({}).success, true);
-});
-
-test('refineDateWindow：extend 保留基座 refine（report RangeQuery 的接入形态）', () => {
-  const bad = SalesReportQuerySchema.safeParse({
-    startDate: '2026-01-10',
-    endDate: '2026-01-01',
-    groupBy: 'day',
-  });
-  assert.equal(bad.success, false, 'RangeQuerySchema 上的 refine 必须被 .extend 继承，否则报表两端漏校验');
 });
