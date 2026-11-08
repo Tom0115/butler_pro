@@ -72,22 +72,6 @@ model OrderNoCounter {
   @@map("order_no_counters")
 }
 
-model IdempotencyKey {
-  key       String   @db.VarChar(64)
-  scope     String   @db.VarChar(100)
-
-  response  String?  @db.Text
-
-  requestHash String? @map("request_hash") @db.VarChar(64)
-
-  status    String   @default("pending") @db.VarChar(20)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  @@id([scope, key])
-  @@index([createdAt])
-  @@map("idempotency_keys")
-}
-
 model LoginAttempt {
   key         String   @id @db.VarChar(64)
   count       Int      @default(0)
