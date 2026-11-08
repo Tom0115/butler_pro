@@ -125,13 +125,6 @@ WHERE r.customer_id IS DISTINCT FROM o.customer_id
   },
   {
     id: '⑨',
-    name: '值域：write_off_amount>=0、期初欠款>0',
-    detailSql: `SELECT 'payment' AS src, id, write_off_amount AS amt FROM payments WHERE write_off_amount < 0
-UNION ALL
-SELECT 'opening', id, amount FROM opening_debts WHERE amount <= 0`,
-  },
-  {
-    id: '⑩',
     name: '表头金额符号：应收/税额/优惠/退款/进货均非负',
     detailSql: `SELECT 'sales' AS src, order_no AS doc_no, total_amount AS amt FROM sales_orders WHERE total_amount < 0
 UNION ALL

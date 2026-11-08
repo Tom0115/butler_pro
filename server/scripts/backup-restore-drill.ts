@@ -123,8 +123,6 @@ async function main() {
       ['purchase_orders', 'total_amount'],
       ['sales_order_items', 'amount'],
       ['sales_order_items', 'tax_amount'],
-      ['payments', 'amount'],
-      ['opening_debts', 'amount'],
     ];
     let moneyMismatch = 0;
     for (const [t, c] of moneyChecks) {

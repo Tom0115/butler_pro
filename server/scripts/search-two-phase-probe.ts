@@ -3,12 +3,11 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma-client/client.js';
 import { buildSearchText } from '../src/common/utils/search-text.js';
-import { dupKeyOf } from '../src/modules/product/item/shared/product-duplicate.js';
-import { ProductQueryService } from '../src/modules/product/item/read/product-query.service.js';
+import { dupKeyOf } from '../src/modules/product/item/product-shared.js';
+import { ProductQueryService } from '../src/modules/product/item/product-query.service.js';
 import { InventoryService } from '../src/modules/inventory/stock/inventory.service.js';
 import { CustomerService } from '../src/modules/customer/customer.service.js';
 import { OperationLogService } from '../src/modules/system/operation-log.service.js';
-import { FundLedgerService } from '../src/modules/fund/fund-ledger.service.js';
 import { SaleQueryService } from '../src/modules/sale/order/sale-query.service.js';
 import { SaleReturnQueryService } from '../src/modules/sale/return/sale-return-query.service.js';
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
@@ -123,7 +122,6 @@ async function main(): Promise<void> {
     const customerSvc = new CustomerService(
       prisma as unknown as PrismaService,
       new OperationLogService(prisma as unknown as PrismaService),
-      new FundLedgerService(prisma as unknown as PrismaService),
     );
     const custNames = [`${PREFIX}cust-k-1`, `${PREFIX}cust-k2-1`];
     for (const name of custNames) {
