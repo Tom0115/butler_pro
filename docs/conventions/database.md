@@ -192,7 +192,7 @@ diff /tmp/dev.txt /tmp/new.txt          # 必须为空；两侧行数必须相�
 Prisma schema 是声明式目标态，只表达它能建模的东西。本仓有一批对象只存在于迁移的 raw SQL 里
 （表达式索引 / 部分索引 / CHECK / `pg_trgm` 扩展 / 双角色 ACL / 数据回填）。它们的特点是：
 **`deploy` 成功 ≠ 对象还在**——一旦丢失，`deploy` 照样绿，只是大小写唯一、全文检索、金额非负、
-盘点单互斥、只增表不可篡改这些保证**静默失效**。
+只增表不可篡改这些保证**静默失效**。
 
 历史上这些数字散落在多处文档里，而且已经漂了（实测）：
 - 多处写「6 个 `lower()` 大小写唯一」，实际只有 **4 条**（brands / units / categories 父级 / 根级）；
@@ -271,13 +271,10 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 302 | `sale_return_items_search_text_trgm_idx` GIN(search_text gin_trgm_ops) | trgm | Prisma 无 GIN / opclass 语法 | 退货明细模糊搜索退化全表扫 |
 | 344 | `sales_order_items_search_text_trgm_idx` GIN(search_text gin_trgm_ops) | trgm | 同上 | 销售明细模糊搜索退化全表扫 |
 
-### 000008_inventory — 库存 / 盘点
+### 000008_inventory — 库存
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
 |---|---|---|---|---|
-| 85 | `stocktaking_items_actual_qty_non_negative` CHECK(actual_qty IS NULL OR actual_qty >= 0) | check | Prisma 无 CHECK | 盘点实数可为负 |
-| 218 | `stocktakings_one_draft` UNIQUE((true)) WHERE status = 'draft' | partial-index | Prisma 无部分索引语法 | 同库可同时存在多张 draft 盘点单，互斥失效 → 并发盘点串账 |
-
 ### 000009_fund — 资金 / 往来（已删除）
 
 > 2026-11-08：`payments` / `opening_debts` 两表及其 CHECK（`opening_debts_amount_positive`、`payments_write_off_non_negative`）已随资金往来下线删除——迁移 `20261108000035_drop_fund_tables` DROP TABLE + DROP TYPE。原 000009_fund 迁移文件仅作历史，现行库无该域对象。
@@ -316,7 +313,7 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 
 | 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
 |---|---|---|---|---|
-| 3-5 | `inventory_records_biz_type_check` CHECK(biz_type ∈ init/purchase_in/sale_out/sale_return/stocktake/adjust/reverse_sale/reverse_purchase/reverse_return) | check | Prisma schema 无 CHECK 语法 | 库存流水 biz_type 可被写入任意脏值（拼写不一致），报表按类型分组漏算、单号跳转分派失败 |
+| 3-5 | `inventory_records_biz_type_check` CHECK(biz_type ∈ init/purchase_in/sale_out/sale_return/adjust/reverse_sale/reverse_purchase/reverse_return) | check | Prisma schema 无 CHECK 语法 | 库存流水 biz_type 可被写入任意脏值（拼写不一致），报表按类型分组漏算、单号跳转分派失败 |
 
 ### 20261028000022_product_code_lower_key — 商品编码大小写唯一
 
@@ -368,7 +365,6 @@ index roles_name_lower_key
 index users_username_lower_key
 index sale_return_items_search_text_trgm_idx
 index sales_order_items_search_text_trgm_idx
-index stocktakings_one_draft
 check inventory_records_biz_type_check
 check purchase_items_amounts_non_negative
 check purchase_items_qty_positive

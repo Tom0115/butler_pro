@@ -4,7 +4,6 @@ import { formatDate } from './date.js';
 const SCOPES = {
   sales_orders: 'XS',
   sale_return_orders: 'TH',
-  stocktakings: 'PD',
   purchase_orders: 'CG',
 } as const;
 

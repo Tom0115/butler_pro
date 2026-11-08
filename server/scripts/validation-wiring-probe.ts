@@ -14,10 +14,10 @@ const BODY_LIMIT = '2mb';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
-const MIN_PROBED = 81;
-const MIN_ENDPOINTS = 83;
+const MIN_PROBED = 75;
+const MIN_ENDPOINTS = 77;
 
-const MIN_NESTED = 8;
+const MIN_NESTED = 7;
 
 const EMPTY_BODY_ALLOWED: Readonly<Record<string, string>> = {
   'inventoryContracts.stockWarningCount': '库存预警计数无筛选入参（首页待办），body 声明为 z.object({})',

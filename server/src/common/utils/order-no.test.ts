@@ -36,11 +36,10 @@ describe('nextOrderNo（计数器取号）', () => {
     assert.match(no, /^CG\d{8}-0001$/, `实际 ${no}`);
   });
 
-  it('四类单据各有固定前缀', async () => {
+  it('三类单据各有固定前缀', async () => {
     const cases: Array<[string, RegExp]> = [
       ['sales_orders', /^XS/],
       ['sale_return_orders', /^TH/],
-      ['stocktakings', /^PD/],
       ['purchase_orders', /^CG/],
     ];
     for (const [table, re] of cases) {
