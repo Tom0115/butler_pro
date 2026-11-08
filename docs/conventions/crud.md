@@ -114,7 +114,7 @@
 - [ ] 派生键 / 快照 / 归一有没有第二份实现
 - [ ] §12 五条红线逐条回答了吗（差量提交 / 不变量清单 / DB 约束 / 批量语义 / 导入行级）
 - [ ] create 的去重键是什么？说不出就删掉「可安全重跑」这个承诺
-- [ ] `pnpm gate` 全绿；`scripts/check-crud.mjs` 的 REGISTRY 里登记了这个域的写方法吗（删掉 CAS 的 `version`、把审计挪出事务、去掉 `businessTxOptions()` 立刻报红）
+- [ ] `pnpm gate:full` 全绿；`scripts/check-crud.mjs` 的 REGISTRY 里登记了这个域的写方法吗（删掉 CAS 的 `version`、把审计挪出事务、去掉 `businessTxOptions()` 立刻报红）
 - [ ] 前端：换单重置、失效面、冲突两条路都验过吗
 - [ ] 本域上线前另跑 `docs/acceptance/pre-launch.md`（多副本一致性 / 故障注入 / 观测与压测）
 

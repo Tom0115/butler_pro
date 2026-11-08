@@ -16,13 +16,13 @@
 ```
 1. 开工：读本文件（自动加载）→ 按文档地图加载本任务相关章节
 2. 编码：严格遵守铁律与各 conventions 文件
-3. 完成：pnpm lint && pnpm typecheck 全绿 → 按 `REVIEW.md`「审查前必跑命令」对涉及域跑对应 `probe:*`（需 dev PG；High 路径跑 `pnpm gate`）**并贴出关键输出** → 按清单 GUI 自检 → git commit（提交前手动跑绿，无钩子兜底；"没跑 / 没输出"不算过）
+3. 完成：pnpm lint && pnpm typecheck 全绿 → 按 `REVIEW.md`「审查前必跑命令」对涉及域跑对应 `probe:*`（需 dev PG；High 路径跑 `pnpm gate:full`）**并贴出关键输出** → 按清单 GUI 自检 → git commit（提交前手动跑绿，无钩子兜底；"没跑 / 没输出"不算过）
 4. 沉淀：踩到新坑 → 回写 docs/pitfalls.md 对应组顶部 + `docs/pitfalls-index.md` 对应组顶部补一行；新决策 → 回写对应层文档；两者都不许只留在对话里
 ```
 
 ## 铁律速查（违反 = bug；详细依据见 docs/conventions/api.md、backend.md 与 REQUIREMENTS.md 第 6 节）
 
-1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health` 与 `/api/metrics`（协议端点），不设其他例外
+1. **API 全 POST**：`POST /api/<模块>/<动作>`；GET 例外仅 `/api/health`（协议端点），不设其他例外
 2. **响应协议四字段**：`{ code, message, data, details? }`；401/403/500 保留真实状态码
 3. **错误码用 `ERR.*` 常量**（嵌套组织、叶子值扁平），禁止散写字符串
 4. **跨端常量唯一来源 = api-contracts**（constants.ts 等），前后端禁止散写字面量；金额域常量/口径的物理源在 @butler/money-core（契约包再导出）
@@ -39,7 +39,7 @@
 ## 命令速查
 
 ```bash
-pnpm dev / lint / gate   # 四包并行：dev 起全栈；lint 提交前必跑；gate 全量门禁（含真库探针，需 dev PG；原名 ci 被 pnpm 11 内置命令遮蔽，坑 105）
+pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提交前必跑；gate=lint+typecheck 快速门禁；gate:full=全量门禁（含真库探针，需 dev PG；原名 ci 被 pnpm 11 内置命令遮蔽，坑 105）
 ```
 
 **完整命令表（e2e 护栏族 / 四个真库探针 / tokens:build / db:up / prisma 迁移与 seed）见 `docs/conventions/structure.md` 的「命令速查」段（canonical）；改表先读 `docs/conventions/migrations.md`（canonical）：`--create-only` → 改名到 `<日期><序号>` 之后 → 删 3 条 trgm 误报 `DROP INDEX` → deploy。**

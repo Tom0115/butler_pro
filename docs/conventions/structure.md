@@ -62,18 +62,15 @@ pnpm reconcile:emit     # 由 money-reconcile.ts 的 CHECKS 重新生成 money-r
 pnpm reconcile:check    # 校验 .sql 与 CHECKS 一致（防"只改一边"的静默漂移）
 pnpm drill:backup       # 备份恢复演练：真 dump→临时库 restore→行数/金额合计比对+对账十式（坑 97）
 pnpm check:deploy       # 部署产物结构自检（13 项：Dockerfile/tsconfig/generate/非root/端口…，坑 96）
-pnpm gate               # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
+pnpm gate               # 快速门禁：lint → typecheck（提交前/日常必跑）
+pnpm gate:full          # 全量门禁：build 契约/金额包 → prisma generate → lint → typecheck
                         #            → test:packages → test:client → test:tz → reconcile:check
-                        #            → 上述 12 个探针 → drill:backup → reconcile（推库前必跑）
+                        #            → 上述探针 → drill:backup → reconcile（推库前必跑）
 ```
 
-### 可观测性（profile 隔离，默认不启动）
+### 可观测性
 
-```bash
-docker compose --profile observability up -d   # Prometheus + Grafana + Loki + Promtail
-                                               # Grafana http://127.0.0.1:3001（看板已自动配置）
-                                               # 端口全绑 127.0.0.1；详见 docs/DEPLOY.md 二·五
-```
+已下线（阶段0）：prometheus/grafana/loki/promtail/alertmanager 与 `deploy/observability` 已移除；排障看 `server` 结构化日志与 operation_logs。
 
 ### e2e 护栏族
 

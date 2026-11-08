@@ -41,7 +41,7 @@
 - **并发锁探针 `pnpm probe:lock`**（需 dev PG 在线，坑 74）：断言四件事——秒级 `updated_at` 令牌在快速连续写入下**失去区分力**（反例，锁死"为什么不能用时间戳"）、`version` CAS 并发**恰好一人成功**、过期令牌重放被拒（0 行）、**编辑 vs 作废并发恰好一人生效**（作废也并入同一条 version 链）；再用真实 Prisma 模型（sales_orders）验证谓词不命中抛 P2025（guardDb 的翻译入口）且事务回滚后业务表零改动。
 - **时刻列语义探针 `pnpm probe:time`**（需 dev PG 在线，坑 76）：新建单 `completed_at` 必须**恰等于** `created_at`（不是约等——两者都取 DB `transaction_timestamp()`）、`completed_at` 的 DB 默认值必须仍在位（防回退成 JS 赋值）、`updated_at` 不早于 `created_at`；历史存量里的倒挂行只报告不判失败（不篡改历史）。在真实表上插入后强制回滚，业务表零改动。
 - **日历日契约测试**（`api-contracts/src/tests/date-string.test.ts`，随 `pnpm test`）：`dateString` 必须拒绝 `2026-02-31`/非闰年 `2026-02-29`/`2026-04-31`/`0000-00-00`/`2026-13-01`；**并锁 issue 条数**——`'abc'` 只能报「日期格式须为 YYYY-MM-DD」一条，不能再叠一条「日期不存在」（zod v4 链式 check 不短路，2026-10-27 修的是字形守卫）；`refineDateWindow` 的键名收成 `keyof S['shape']`、非法区间错误挂在 to 端、且 `dateFrom` 本身不合法时不再误挂 `dateTo`。对象级能力按 zod 真实行为锁：`.extend()` **加新键**后 refine 存活，`.omit()`/`.pick()`/`.partial()`/`.merge()` 与**覆盖已有键的 `.extend()`** 一律 throw（坑 ⑧）。server `date.test.ts` 同步锚定 `parseDate`/`beijingDayStart` 的守卫行为。
-- **全量门禁 `pnpm gate`**：构建契约/金额包 + prisma generate（generated 不入库）→ lint → typecheck → test:tz → probe:tz → probe:lock → probe:time → probe:validation（见下节）一条链。`.github/workflows/ci.yml` 在 GitHub 跑同链（PG 以生产同款 command 起容器）；仓库现托管 Gitee、云 CI 休眠——推库前本地手动跑 `pnpm gate`（PG 需在线）。脚本原名 `ci`，pnpm 11 起被内置 clean-install 命令遮蔽成假绿，改名（坑 105）。
+- **全量门禁 `pnpm gate:full`**：构建契约/金额包 + prisma generate（generated 不入库）→ lint → typecheck → test:tz → probe:tz → probe:lock → probe:time → probe:validation（见下节）一条链。`.github/workflows/ci.yml` 在 GitHub 跑同链（PG 以生产同款 command 起容器）；仓库现托管 Gitee、云 CI 休眠——推库前本地手动跑 `pnpm gate:full`（PG 需在线）。脚本原名 `ci`，pnpm 11 起被内置 clean-install 命令遮蔽成假绿，改名（坑 105）。
 
 ## 契约接线护栏（`pnpm probe:validation`，坑 117）
 
@@ -52,7 +52,7 @@
 - **嵌套第二轮**：带明细数组的端点（销售/挂单/退货/进货/盘点，当前 8 个）额外验证明细错误路径保留了下标（`items.0.qty`）——被拍平成 `qty` 时校验仍会拒，但前端格子标红会落到整行，是独立故障。
 - **白名单**：`{}` 就合法的端点在探针里登记原因（当前 2 条：`reportContracts.dashboard`、`categoryContracts.categoryTree`——分类树 2026-10-30 起无入参，body 声明为 `z.object({})`）；探针会反向自检"白名单声称允许空 body 的 schema 真的接受 `{}`"，过期条目直接红；条数有上限（10）逼人解释。
 - **阈值防退化**：枚举数 < 88、实际探测 < 85、嵌套 < 8 一律失败——枚举逻辑坏掉时不允许以"零用例"形式通过。
-- **验收标准（一句话）**：把任意一个 controller 的 `ZodValidationPipe` 删掉，`pnpm gate` 必须红。实测把 `master-data.controller.ts` 的 `@Body(new ZodValidationPipe(BrandSaveSchema))` 改成 `@Body()`，探针报 `brandContracts.brandCreate … HTTP 500`。
+- **验收标准（一句话）**：把任意一个 controller 的 `ZodValidationPipe` 删掉，`pnpm gate:full` 必须红。实测把 `master-data.controller.ts` 的 `@Body(new ZodValidationPipe(BrandSaveSchema))` 改成 `@Body()`，探针报 `brandContracts.brandCreate … HTTP 500`。
 - **实现注意**：探针要在进程内启动 Nest 取真 DI，而 `tsx`/esbuild **不写 `emitDecoratorMetadata`** → 必须 `nest build` 后 import `dist/`（脚本内 `probe:validation = nest build && node --import tsx …`）；其它直连 DB 的探针无此约束。
 
 

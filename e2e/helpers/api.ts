@@ -16,7 +16,7 @@ import { productContracts, type InferBody } from '@butler/api-contracts';
 //
 // 依赖：@butler/api-contracts 从根 node_modules 解析（根 devDependencies 的
 // workspace 链接），exports 指向 dist——跑 e2e 前确保契约包已 build
-// （pnpm dev 的 tsup watch 或 pnpm gate 的前置 build 都会保证）。
+// （pnpm dev 的 tsup watch 或 pnpm gate:full 的前置 build 都会保证）。
 // ---------------------------------------------------------------------------
 
 export interface ApiResult {

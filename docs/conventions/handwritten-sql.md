@@ -4,7 +4,7 @@
 > 判定标准只有一条：**Prisma schema 能表达 → 生成；表达不了 → 手写**。
 >
 > 维护规则：新增此类对象时必须（1）在新迁移的语句上方加 `-- [#手写 <kind>] <一句话理由>`（人工审查锚点），
-> （2）在本文件对应迁移小节加一行、并同步下方「机器可读清单」；`pnpm gate` 里的 `probe:schema` 会直查真库核对清单。
+> （2）在本文件对应迁移小节加一行、并同步下方「机器可读清单」；`pnpm gate:full` 里的 `probe:schema` 会直查真库核对清单。
 > **注意：`#手写` 行内标记不参与自动对账**（旧迁移不可回改、标记不含对象名），只有「机器可读清单 ↔ 真库」进自动校验。
 >
 > 已应用的旧迁移**不回改**（改内容会破 checksum，见 `migrations.md` 六·1，且改动静默不生效）；
@@ -221,7 +221,7 @@ handwritten-manifest:end -->
 
 为什么**不**用 `prisma migrate diff` 当判据：实测它只报 3 条 trgm `DROP INDEX`，对
 `lower()` / 部分唯一、14 条 CHECK、双角色 ACL **完全看不见**（它们不在 schema 建模范围内，diff 直接忽略），
-靠 diff 只能覆盖 3/24 → 假绿。所以探针改为**直查 `pg_catalog` 真库**，并挂进 `pnpm gate`：
+靠 diff 只能覆盖 3/24 → 假绿。所以探针改为**直查 `pg_catalog` 真库**，并挂进 `pnpm gate:full`：
 
 1. **对象集合对账（双向相等）**：库里所有「表达式索引 / 部分索引 / trgm 索引」（`pg_index.indexprs`
    或 `indpred` 非空、或含 `gin_trgm_ops`）+「CHECK 约束」+「非 plpgsql 扩展」必须与清单**完全相等**：

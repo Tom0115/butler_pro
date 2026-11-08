@@ -67,7 +67,7 @@
 | :--- | :--- | :--- |
 | **Low** | `docs/**`、纯文案、注释、README | Quick：只看是否自相矛盾 / 过时引用 |
 | **Medium** | 常规功能、`client/**`、`server` 常规 CRUD、缓存 | Standard：跑对应单测 + 相关探针 |
-| **High** | `packages/money-core/**`（金额）、库存/流水、幂等拦截、`auth`、`prisma/migrations/**`、CI/发布/安装脚本 | Deep：`pnpm gate`（需 dev PG）+ 迁移红线 + 人工复核验证凭据 |
+| **High** | `packages/money-core/**`（金额）、库存/流水、幂等拦截、`auth`、`prisma/migrations/**`、CI/发布/安装脚本 | Deep：`pnpm gate:full`（需 dev PG）+ 迁移红线 + 人工复核验证凭据 |
 
 - 风险由**改动内容**决定，不由提交人决定。High 路径永远要人工批准，AI 结论不能顶人工名额。
 - **改表/迁移**：先读 `docs/conventions/migrations.md`，守六条红线 + 3 条 trgm `DROP INDEX` 误报（坑 61/61b/61c/61d）；验收 = 对象快照 diff 为空。
@@ -107,7 +107,7 @@
 | 迁移 / 表结构 | `pnpm probe:schema` ⛁、空库 `deploy` 演练、快照 diff 为空 |
 | 幂等 / 超时 / 预算 | `pnpm probe:idempotency` ⛁、`pnpm probe:idempotency-timeout` ⛁、`pnpm probe:request-budget` ⛁ |
 | 前端页面 | 对应 `pnpm e2e:<族>`（复用 dev 环境）、必要时 `pnpm e2e:visual` |
-| 发布前 / High 路径 | `pnpm gate` ⛁（build → lint → typecheck → 单测 → 12 探针 → drill:backup → reconcile） |
+| 发布前 / High 路径 | `pnpm gate:full` ⛁（build → lint → typecheck → 单测 → 12 探针 → drill:backup → reconcile） |
 
 ## 7. 人类必须亲自看的（AI 只给 Findings，不给 Approvals）
 
