@@ -11,7 +11,7 @@ interface Captured {
 
 function stubCapturing(): { prisma: never; captured: Captured } {
   const captured: Captured = {};
-  const prisma = {
+  const tx = {
     product: {
       findMany: async (args: { where: Captured['where'] }) => {
         captured.where = args.where;
@@ -19,8 +19,13 @@ function stubCapturing(): { prisma: never; captured: Captured } {
       },
       count: async () => 0,
     },
+    category: { findMany: async () => [] },
+  };
+  const prisma = {
+    product: tx.product,
+    category: tx.category,
     $transaction: async (arg: unknown) =>
-      Array.isArray(arg) ? Promise.all(arg) : (arg as (tx: unknown) => unknown)({}),
+      Array.isArray(arg) ? Promise.all(arg) : (arg as (tx: unknown) => unknown)(tx),
   };
   return { prisma: prisma as never, captured };
 }

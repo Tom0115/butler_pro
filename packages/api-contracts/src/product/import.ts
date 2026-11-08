@@ -4,6 +4,9 @@ import { moneySchema, quantitySchema } from '../core/money.js';
 import { countField } from '../core/number-field.js';
 import { importColumn, requiredTextField } from '../core/text-field.js';
 
+/** 单次导入行数上限：前端按 200/批分块提交；后端以此硬上限兜住「1000 行一次性串行逐行事务」可能超过请求超时预算（逐行独立事务，不共享快照） */
+export const PRODUCT_IMPORT_ROWS_MAX = 300;
+
 // 商品 Excel 批量导入契约（REQUIREMENTS 3.1，M2 附带）：模板行为人工可读的名称而非 id；文件内段序（api.md 约定）：常量 → DTO（读）→ 查询 → 保存 → 端点（本域无查询/保存段）
 
 // 导入列通用卫生统一走 text-field 的 importColumn（L1 单行：剥不可见 + 空白压缩 + 全角转半角 + 长度护栏；空列 '' 口径不变），品牌名同在——与写入口同一个 toSingleLine，「正  泰」因此折叠成「正 泰」，绕不过品牌去重；行校验全部在服务层逐行执行：这份 schema 只被服务层 safeParse 使用，端点 body 只守信封（是对象数组、行数 ≤1000），理由是导入的卖点是逐行失败——一行名字空着不该让整批 1000 行被 ZodValidationPipe 拒掉。
@@ -44,7 +47,7 @@ export const ProductImportSchema = z.object({
   rows: z
     .array(z.record(z.string(), z.unknown()))
     .min(1, '没有可导入的数据')
-    .max(1000, '一次最多导入 1000 行，请拆分后分批导入'),
+    .max(PRODUCT_IMPORT_ROWS_MAX, `一次最多导入 ${PRODUCT_IMPORT_ROWS_MAX} 行，请拆分后分批导入`),
   // 没有「疑似重复也照样导入」的开关（2026-11-02 起）：名称+规格+品牌 全同由数据库唯一索引拦死，撞了的行在结果表里逐行报「已存在同名同规格商品（编码 X）」。
 });
 

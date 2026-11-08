@@ -71,18 +71,24 @@ export class InventoryService {
     return { afterQty: qtyText(after) };
   }
 
-  async lockStockRow(tx: Tx, productId: bigint): Promise<{ id: bigint; qty: string }> {
-    await tx.$executeRaw`
-      INSERT INTO inventories (product_id, qty, updated_at)
-      VALUES (${productId}, 0, now())
-      ON CONFLICT (product_id) DO NOTHING
-    `;
+  async lockStockRow(
+    tx: Tx,
+    productId: bigint,
+    opts: { ensure?: boolean } = {},
+  ): Promise<{ id: bigint; qty: string }> {
+    if (opts.ensure !== false) {
+      await tx.$executeRaw`
+        INSERT INTO inventories (product_id, qty, updated_at)
+        VALUES (${productId}, 0, now())
+        ON CONFLICT (product_id) DO NOTHING
+      `;
+    }
     const rows = await tx.$queryRaw<Array<{ id: bigint; qty: string }>>`
       SELECT id, qty::text AS qty FROM inventories WHERE product_id = ${productId} FOR UPDATE
     `;
     const row = rows[0];
     if (!row) {
-
+      if (opts.ensure === false) return { id: 0n, qty: '0' };
       throw new BizException(
         ERR.SYSTEM.DATA_CONFLICT,
         '库存档案行状态异常，请刷新后重试；持续出现请联系管理员',

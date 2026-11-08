@@ -12,6 +12,8 @@ function serviceWith(
     product: { findUnique: async () => ({ salePrice }) },
     salesOrderItem: { aggregate: async () => ({ _sum: { qty: sales.qty, amount: sales.amount } }) },
     saleReturnItem: { aggregate: async () => ({ _sum: { qty: returns.qty, amount: returns.amount } }) },
+    $transaction: async (arg: unknown) =>
+      Array.isArray(arg) ? Promise.all(arg) : (arg as (tx: unknown) => unknown)({}),
   };
   return new ProductQueryService(prisma as unknown as PrismaService);
 }

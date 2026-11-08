@@ -73,8 +73,18 @@ async function main(): Promise<void> {
       fail(`保留段码文案是「${reserved.results[0].message}」，期望含「系统自动编码」`);
     }
 
+    const minMax = await svc.import(
+      [{ code: `${PREFIX}bad_minmax`, name: '探针下限大于上限', unitName: unit.name, salePrice: '1', minStock: '100', maxStock: '10' }],
+      OPERATOR,
+      '127.0.0.1',
+      false,
+    );
+    if (minMax.results[0].success || !minMax.results[0].message.includes('库存下限不能大于上限')) {
+      fail(`下限>上限文案是「${minMax.results[0].message}」，期望含「库存下限不能大于上限」`);
+    }
+
     console.log(
-      'probe:import PASS — 5 项断言全部成立（坏行不拖累好行、results 与提交行数一致、编码类行级失败）',
+      'probe:import PASS — 6 项断言全部成立（坏行不拖累好行、results 与提交行数一致、编码类行级失败、下限>上限被拒）',
     );
   } finally {
     await prisma.product.deleteMany({ where: { code: { startsWith: PREFIX } } });

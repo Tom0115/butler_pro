@@ -281,7 +281,7 @@ export class ProductService {
         }
 
         if (unitChanged && dto.version === before.version) {
-          const { qty } = await this.inventory.lockStockRow(tx, BigInt(dto.id));
+          const { qty } = await this.inventory.lockStockRow(tx, BigInt(dto.id), { ensure: false });
           const records = await tx.inventoryRecord.count({
             where: { productId: BigInt(dto.id) },
           });

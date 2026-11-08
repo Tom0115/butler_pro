@@ -24,6 +24,7 @@ import { OperationLogService } from '../../../system/operation-log.service.js';
 import { applyStatementBudget, businessTxOptions } from '../../../../common/db/statement-budget.js';
 import { withWriteTx } from '../../../../common/crud/write-tx.js';
 import { finishWrite } from '../../../../common/crud/complete.js';
+import { dec } from '../../../../common/utils/money.js';
 
 @Injectable()
 export class ProductImportService {
@@ -69,6 +70,7 @@ export class ProductImportService {
     const brandByName = new Map<string, MasterDataRow>(brands.map((b) => [toCompareKey(b.name), b]));
 
     const dupKeyRows = new Map<string, number>();
+    const createdBrandIds: bigint[] = [];
 
     const wantedCodes = parsed
       .flatMap((p) => (p.ok ? [normalizeCodeInput(p.data.code)] : []))
@@ -102,6 +104,9 @@ export class ProductImportService {
       const r = p.data;
       const rowNo = p.row;
       try {
+        if (r.minStock != null && r.maxStock != null && dec(r.minStock).gt(dec(r.maxStock))) {
+          throw new Error('库存下限不能大于上限');
+        }
 
         const segs = r.categoryPath.split('/').map((s) => s.trim()).filter(Boolean);
 
@@ -145,7 +150,7 @@ export class ProductImportService {
           let brand = brandByName.get(key);
           if (brand == null) {
             const ensured = await this.brands.ensure({ name }, operator, ip);
-
+            if (ensured.created) createdBrandIds.push(BigInt(ensured.id));
             brand = { id: BigInt(ensured.id), name: ensured.name, status: BRAND_STATUS.ENABLED };
             brandByName.set(key, brand);
           }
@@ -241,6 +246,15 @@ export class ProductImportService {
                 ? e.message
                 : '导入失败',
         });
+      }
+    }
+
+    for (const brandId of createdBrandIds) {
+      try {
+        const used = await this.prisma.product.count({ where: { brandId } });
+        if (used === 0) await this.prisma.brand.delete({ where: { id: brandId } });
+      } catch {
+
       }
     }
 

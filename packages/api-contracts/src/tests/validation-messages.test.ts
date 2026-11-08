@@ -63,8 +63,8 @@ test('分页：页码/每页条数/越界都给明确中文', () => {
 
 test('导入：空数据与行数上限都给明确中文', () => {
   assert.equal(messageAt(ProductImportSchema.safeParse({ rows: [] }), ['rows']), '没有可导入的数据');
-  const tooMany = ProductImportSchema.safeParse({ rows: Array.from({ length: 1001 }, () => ({})) });
-  assert.equal(messageAt(tooMany, ['rows']), '一次最多导入 1000 行，请拆分后分批导入');
+  const tooMany = ProductImportSchema.safeParse({ rows: Array.from({ length: 301 }, () => ({})) });
+  assert.equal(messageAt(tooMany, ['rows']), '一次最多导入 300 行，请拆分后分批导入');
 });
 
 test('商品别名：条目超长与逗号禁令都给明确中文', () => {
