@@ -24,26 +24,24 @@ describe('nextOrderNo（计数器取号）', () => {
   });
 
   it('序号补零到 4 位（1 → 0001；超过 4 位不截断）', async () => {
-    const a = await nextOrderNo(fakeDb(1).db as never, 'payments');
-    assert.match(a, /^SK\d{8}-0001$/);
-    const b = await nextOrderNo(fakeDb(12345).db as never, 'payments');
-    assert.match(b, /^SK\d{8}-12345$/);
+    const a = await nextOrderNo(fakeDb(1).db as never, 'sales_orders');
+    assert.match(a, /^XS\d{8}-0001$/);
+    const b = await nextOrderNo(fakeDb(12345).db as never, 'sales_orders');
+    assert.match(b, /^XS\d{8}-12345$/);
   });
 
   it('前缀由表名白名单决定，忽略调用方传入的 prefix', async () => {
 
-    const no = await nextOrderNo(fakeDb(1).db as never, 'opening_debts', 'WRONG');
-    assert.match(no, /^QC\d{8}-0001$/, `实际 ${no}`);
+    const no = await nextOrderNo(fakeDb(1).db as never, 'purchase_orders', 'WRONG');
+    assert.match(no, /^CG\d{8}-0001$/, `实际 ${no}`);
   });
 
-  it('六类单据各有固定前缀', async () => {
+  it('四类单据各有固定前缀', async () => {
     const cases: Array<[string, RegExp]> = [
       ['sales_orders', /^XS/],
       ['sale_return_orders', /^TH/],
       ['stocktakings', /^PD/],
       ['purchase_orders', /^CG/],
-      ['payments', /^SK/],
-      ['opening_debts', /^QC/],
     ];
     for (const [table, re] of cases) {
       const no = await nextOrderNo(fakeDb(1).db as never, table as never);

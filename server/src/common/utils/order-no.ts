@@ -6,8 +6,6 @@ const SCOPES = {
   sale_return_orders: 'TH',
   stocktakings: 'PD',
   purchase_orders: 'CG',
-  payments: 'SK',
-  opening_debts: 'QC',
 } as const;
 
 type OrderNoTable = keyof typeof SCOPES;

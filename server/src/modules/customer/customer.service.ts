@@ -19,7 +19,6 @@ import type {
 } from '@butler/api-contracts';
 import { CUSTOMER_STATUS_NAMES } from '@butler/api-contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { FundLedgerService } from '../fund/fund-ledger.service.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../common/prisma/prisma-codes.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
@@ -35,15 +34,11 @@ export class CustomerService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly opLog: OperationLogService,
-    private readonly fundLedger: FundLedgerService,
   ) {}
 
   async list(query: CustomerListQuery) {
-    const hasDebt = query.hasDebt === true;
-    const debtIds = hasDebt ? await this.fundLedger.debtCustomerIds() : null;
     const base: Prisma.CustomerWhereInput = {
       ...(query.status ? { status: query.status } : {}),
-      ...(debtIds ? { id: { in: debtIds.map((v) => BigInt(v)) } } : {}),
     };
 
     const keyword = query.keyword?.trim() ?? '';
@@ -77,7 +72,7 @@ export class CustomerService {
         })),
       };
     }
-    const [rows, total, matchedIds] = await Promise.all([
+    const [rows, total] = await Promise.all([
       this.prisma.customer.findMany({
         where,
         orderBy: { id: 'asc' },
@@ -85,16 +80,11 @@ export class CustomerService {
         take: query.pageSize,
       }),
       this.prisma.customer.count({ where }),
-      this.prisma.customer.findMany({ where, select: { id: true } }),
     ]);
 
-    const balances = await this.fundLedger.balancesOf(matchedIds.map((r) => r.id));
-    let balanceSum = new Prisma.Decimal(0);
-    for (const v of balances.values()) balanceSum = balanceSum.add(v);
     return {
-      list: rows.map((r) => this.toDto(r, balances.get(Number(r.id)))),
+      list: rows.map((r) => this.toDto(r)),
       total,
-      totals: [{ label: '欠款', value: moneyText(balanceSum) }],
     };
   }
 
@@ -156,23 +146,13 @@ export class CustomerService {
 
   private async referenceReasons(ids: number[]): Promise<Map<string, string>> {
     const bigIds = ids.map((v) => BigInt(v));
-    const [sales, returns, payments, openings] = await Promise.all([
+    const [sales, returns] = await Promise.all([
       this.prisma.salesOrder.findMany({
         where: { customerId: { in: bigIds } },
         distinct: ['customerId'],
         select: { customerId: true },
       }),
       this.prisma.saleReturnOrder.findMany({
-        where: { customerId: { in: bigIds } },
-        distinct: ['customerId'],
-        select: { customerId: true },
-      }),
-      this.prisma.payment.findMany({
-        where: { customerId: { in: bigIds } },
-        distinct: ['customerId'],
-        select: { customerId: true },
-      }),
-      this.prisma.openingDebt.findMany({
         where: { customerId: { in: bigIds } },
         distinct: ['customerId'],
         select: { customerId: true },
@@ -191,8 +171,6 @@ export class CustomerService {
     };
     mark(sales as Array<{ customerId: bigint | null }>, '已有销售单');
     mark(returns as Array<{ customerId: bigint | null }>, '已有退货单');
-    mark(payments as Array<{ customerId: bigint | null }>, '已有收款单');
-    mark(openings as Array<{ customerId: bigint | null }>, '已有期初欠款');
     return out;
   }
 
@@ -366,7 +344,7 @@ export class CustomerService {
     if (reason != null) {
       throw new BizException(
         ERR.CUSTOMER.IN_USE,
-        `该客户${reason}，无法删除；可改为停用（历史单据与往来余额会保留）`,
+        `该客户${reason}，无法删除；可改为停用（历史单据会保留）`,
       );
     }
     const row = await guardDb(
@@ -418,7 +396,7 @@ export class CustomerService {
     bankAccount: string | null;
     remark: string | null;
     createdAt: Date;
-  }, balance?: string): CustomerDto {
+  }): CustomerDto {
     return {
       id: Number(r.id),
       name: r.name,
@@ -433,8 +411,6 @@ export class CustomerService {
       bankAccount: r.bankAccount,
       remark: r.remark,
       createdAt: formatDateTime(r.createdAt),
-
-      balance,
     };
   }
 }
