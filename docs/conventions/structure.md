@@ -113,7 +113,7 @@ cd server && pnpm exec prisma db seed                  # 系统初始化数据�
 butler-pro/
 ├── pnpm-workspace.yaml      # packages: [client, server, packages/*]
 ├── tsconfig.base.json       # 共享 TS 配置（strict 等），各包 extends
-├── docs/                    # REQUIREMENTS + conventions/ + acceptance/ + pitfalls + DEPLOY
+├── docs/                    # REQUIREMENTS + conventions/ + archive/ + pitfalls + DEPLOY
 ├── deploy/nginx.conf        # 生产反代（静态长缓存 + /api 反代 + SPA 回退）
 ├── scripts/                 # backup / check-*.mjs 守护族（design-tokens、deploy-artifacts、contract-drift、comment-style=server 注释风格）
 ├── packages/

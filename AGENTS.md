@@ -57,7 +57,7 @@ pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提�
 | 表结构 / 字段设计 | docs/REQUIREMENTS.md 第 5 节 |
 | 业务规则与公式（库存/采购/销售/并发/一致性） | docs/REQUIREMENTS.md 第 6 节（A~E 五组） |
 | 里程碑与验收标准 | docs/REQUIREMENTS.md 第 7 节 |
-| 里程碑 GUI 验收清单（自检用） | docs/acceptance/M7.md |
+| 里程碑 GUI 验收清单（自检用） | docs/archive/M7.md |
 | 技术栈 / 工程结构 / monorepo 规则 / 模块与页面代码组织 / **完整命令表** | docs/conventions/structure.md |
 | **写迁移**（执行序 / 身份选择 / 模板 / 验收三条 / 六条红线）；**哪些 SQL 是手写、schema 表达不了的**（逐项登记册） | docs/conventions/migrations.md、docs/conventions/handwritten-sql.md（canonical） |
 | API 协议 / 契约模式 / 错误码 / 常量与枚举；**文本清洗与搜索归一**（哪类字段用哪个归一件、编码为何保符号） | docs/conventions/api.md、docs/conventions/text.md |
@@ -68,7 +68,7 @@ pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提�
 | **新增/改造任何增删改查**（写命令九段执行序 / 读四形态 / 幂等矩阵 / 锁序 / 新增域验收清单） | docs/conventions/crud.md（canonical） |
 | 测试约定、验收证据标准（什么算"测过了"）与 e2e 护栏 | docs/conventions/testing.md |
 | **代码审查基准**（审查器视角：什么算错 / 风险分级 / 必跑命令 / 意见格式 / 收敛；AI 审代码前必读） | REVIEW.md（canonical） |
-| 前端重构结论 / 抽象层复用入口 / 遗留项（已结项，再动前端结构时先读） | docs/refactor-backlog.md |
+| 前端重构结论 / 抽象层复用入口 / 遗留项（已结项，再动前端结构时先读） | docs/archive/refactor-backlog.md |
 | 部署（compose / 备份 / 打印 / 针打坑） | docs/conventions/deployment.md |
 | 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/money.md（实现层 @butler/money-core） |
 | 踩坑全文（症状 / 根因 / 处置 / 教训） | docs/pitfalls.md |

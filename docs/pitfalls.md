@@ -238,7 +238,7 @@
 - 症状：勾 Offline 点保存，按钮一直转圈、没有任何 toast；取消离线后 1 秒内直接成功，库里恰好一条
 - 根因：Chromium 在离线态把同源请求留在队列（不发、也不立刻失败），联网瞬间自动发出；axios 侧始终 pending，`client/src/api/client.ts` 的 60s 超时都没到，所以没有任何失败分支可走
 - 处置：要造「真失败」用 Network 面板右键该请求 → **Block request URL**（`net::ERR_BLOCKED_BY_CLIENT`，立即失败），或直接停掉 server 进程；`e2e` 同理，Playwright 的 `context.setOffline(true)` 也不等于请求 reject
-- 教训：验「失败后重提」必须先确认**真的失败过一次**（Network 里有红色失败行 / 屏上有错误 toast）。把「一直转圈」当失败，会得出「修复没生效」的错误结论；验收清单已拆成 B2a（断网挂起）与 B2b（真失败重提），见 `docs/acceptance/write-path-resilience.md`
+- 教训：验「失败后重提」必须先确认**真的失败过一次**（Network 里有红色失败行 / 屏上有错误 toast）。把「一直转圈」当失败，会得出「修复没生效」的错误结论；验收清单已拆成 B2a（断网挂起）与 B2b（真失败重提），见 `docs/archive/write-path-resilience.md`
 
 **160 失败提示的「要不要 toast」只能在请求发出前决定——业务 catch 里再想弹窗，toast 已经弹出去了（2026-11-03 商品建档链路复查后修复）**
 
@@ -321,7 +321,7 @@
 
 - 症状：`/system/user` 视觉基线同码两跑差 1134px，差异**全部**落在「备注」列（表头 + 单元文本）；量两轮该列内容 x 得 722..739 vs 725..742（差 3px），其余各列含右固定「操作」列逐像素恒等
 - 根因：关节在「最近登录」列——内容是 admin 本轮登录时间戳，逐轮必变；而 display 表首启列宽基线对**有显式 width 的列**按内容 canvas 量宽（`ProTable.vue` autoBaseline → `setBaselineWidths`），比例字形下不同数字宽差 1-3px → 该列实宽逐轮差 → 其后唯一的弹性列（备注 `minWidth: 120`）起点随之前后移。两条退路都堵：①遮罩该时间格——Playwright 遮罩框按元素盒量，框宽本身随列宽变（实测 639px 漂移）；②筛到固件用户——首屏仍先拉全量列表，量宽取到的还是 admin 行
-- 处置：该页暂不立基线（理由写在 `e2e/visual/visual.spec.ts` 与 `refactor-backlog.md` §5）；根治方向二选一——量宽口径改「固定宽优先 / 等宽数字 `tabular-nums`」，或视觉族复用未过期登录态（不重新登录就不会产生新时间戳）
+- 处置：该页暂不立基线（理由写在 `e2e/visual/visual.spec.ts` 与 `docs/archive/refactor-backlog.md` §5）；根治方向二选一——量宽口径改「固定宽优先 / 等宽数字 `tabular-nums`」，或视觉族复用未过期登录态（不重新登录就不会产生新时间戳）
 - 教训：**要立像素基线的页面，表里不能有运行期才确定的内容**（服务端时间戳、登录时间、自增号段）——只要它落在一列「参与量宽的定宽列」上，不稳定就外溢到相邻弹性列、整页基线不可用。立基线前先查该页有无此类列
 - 补充（2026-10-24，write-paths 锚点落库后出入库流水基线翻面定位）：不稳定还有**数据侧来源**——库里新增更宽的备注/商品名流水，量宽按全量首页量；即使截图前 `fill` 筛到固件数据也无效，因为量宽先于 fill 发生、列宽已被定格，筛选后的行整体位移 1px（实测 13687px/1.06%，ASCII 渲染两图文字逐字相同仅差 1px 平移）。处置：页面读 `route.query.keyword` 初始化筛选（`Records.vue` 深链），spec 用 `goto('/inventory/records?keyword=…')` 直达——首屏即筛选态，量宽吃筛选后数据，对库新增免疫
 
