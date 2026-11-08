@@ -69,7 +69,7 @@ pnpm dev / lint / gate / gate:full   # 四包并行：dev 起全栈；lint 提�
 | 测试约定、验收证据标准（什么算"测过了"）与 e2e 护栏 | docs/conventions/testing.md |
 | **代码审查基准**（审查器视角：什么算错 / 风险分级 / 必跑命令 / 意见格式 / 收敛；AI 审代码前必读） | REVIEW.md（canonical） |
 | 前端重构结论 / 抽象层复用入口 / 遗留项（已结项，再动前端结构时先读） | docs/archive/refactor-backlog.md |
-| 部署（compose / 备份 / 打印 / 针打坑） | docs/conventions/deployment.md |
+| 部署（compose / 备份 / 恢复 / 打印 / 针打坑 / 工程红线） | docs/DEPLOY.md |
 | 金额域设计（口径 / wire 格式 / 分摊 / 对账） | docs/conventions/backend.md（实现层 @butler/money-core） |
 | 踩坑全文（症状 / 根因 / 处置 / 教训） | docs/pitfalls.md |
 | Naive UI 组件 API/示例存疑 | 官方文档 naiveui.com（中文）；写不熟的组件先查再写，注意 prop 名差异（allowClear→clearable、showSearch→filterable 等） |
