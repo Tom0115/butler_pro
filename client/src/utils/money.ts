@@ -12,8 +12,7 @@ import { MAX_DISCOUNT_RATE, MIN_DISCOUNT_RATE, MoneyDecimal } from '@butler/api-
 // 非法/空输入归 0 而非 fail-fast），公式逐条镜像内核规则。
 //
 // backend.md string 模式：wire 上金额/数量均为 canonical 十进制文本（"12.30"，成本 "1.2345"），
-// 本模块出口与之一致（toFixed 文本）；JS number 仅允许出现在展示终点
-// （ECharts 图表等，经 moneyToNumber 转换）。页面状态一律存文本，比较用 cmpMoney。
+// 本模块出口与之一致（toFixed 文本）；页面状态一律存文本，比较用 cmpMoney。
 //
 // - number 输入经 toString 进 Decimal，按十进制语义精确计算
 // - 经 MoneyDecimal 而非自行 clone 的实例：内核改舍入配置时本层自动跟随
@@ -139,12 +138,4 @@ export function cmpMoney(a: MoneyInput, b: MoneyInput): -1 | 0 | 1 {
 // 是否为负（负库存/负余额等着色分支）
 export function isNegMoney(v: MoneyInput): boolean {
   return dec(v).isNegative();
-}
-
-/**
- * 仅限展示终点（ECharts 数据等）转 number。
- * canonical 两位文本转 number 无精度损失；禁止用于任何算术/比较。
- */
-export function moneyToNumber(v: MoneyInput): number {
-  return dec(v).toNumber();
 }
