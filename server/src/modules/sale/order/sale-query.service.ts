@@ -142,8 +142,8 @@ export class SaleQueryService {
     return { list: rows.map((r) => ({ id: Number(r.creator.id), name: r.creator.name })) };
   }
 
-  async detail(id: number) {
-    const row = await this.prisma.salesOrder.findUnique({
+  async detail(id: number, db: Prisma.TransactionClient | PrismaService = this.prisma) {
+    const row = await db.salesOrder.findUnique({
       where: { id: BigInt(id) },
       include: {
         customer: { select: { name: true } },
@@ -158,7 +158,7 @@ export class SaleQueryService {
     });
     if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '销售单不存在或已被删除');
 
-    const agg = await this.prisma.saleReturnItem.aggregate({
+    const agg = await db.saleReturnItem.aggregate({
       where: {
         returnOrder: { salesOrderId: BigInt(id), status: 'completed' },
         productId: { not: null },

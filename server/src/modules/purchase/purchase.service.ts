@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import {
   ERR,
+  IDEMPOTENCY_SCOPE,
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -19,7 +20,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/stock/inventory.service.js';
 import { BizException } from '../../common/exceptions/biz.exception.js';
 import { guardDb } from '../../common/prisma/guard-db.js';
-import { assertProductsExist, PRODUCT_DELETED_ON_WRITE } from '../../common/utils/product-assert.js';
+import { assertProductsExist } from '../../common/utils/product-assert.js';
 import { nextOrderNo } from '../../common/utils/order-no.js';
 import { add, lineAmount, moneyText, neg, qtyText } from '../../common/utils/money.js';
 import { formatDate, formatDateTime, parseDate } from '../../common/utils/date.js';
@@ -29,6 +30,8 @@ import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
 import { throwVersionConflict } from '../../common/crud/cas.js';
+import { withIdempotency } from '../../common/idempotency-lite/with-idempotency.js';
+import { hashIdempotencyRequest } from '../../common/idempotency-lite/request-hash.js';
 
 const purchaseInclude = {
   creator: { select: { name: true } },
@@ -153,12 +156,17 @@ export class PurchaseService {
     const lines = await this.buildLines(dto.items);
     const total = this.totalOf(lines);
 
-    const orderNo = await nextOrderNo(this.prisma, 'purchase_orders');
-
-    const result = await withWriteTx(
+    return withIdempotency(
       this.prisma,
-      { fk: PRODUCT_DELETED_ON_WRITE, context: 'purchaseCreate' },
+      {
+        userId: BigInt(operator.sub),
+        scope: IDEMPOTENCY_SCOPE.PURCHASE_CREATE,
+        key: dto.idempotencyKey,
+        requestHash: hashIdempotencyRequest(dto),
+      },
       async (tx) => {
+        const orderNo = await nextOrderNo(tx, 'purchase_orders');
+
         const created = await tx.purchaseOrder.create({
           data: {
             orderNo,
@@ -219,10 +227,10 @@ export class PurchaseService {
           include: purchaseInclude,
         });
         if (!row) throw new BizException(ERR.ORDER.NOT_EDITABLE, '进货单不存在或已被删除');
-        return this.toDto(row);
+        const response = this.toDto(row);
+        return { response };
       },
     );
-    return result;
   }
 
   async update(dto: PurchaseUpdateDto, operator: JwtUserPayload, ip: string) {

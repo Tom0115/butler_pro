@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   ERR,
+  IDEMPOTENCY_SCOPE,
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -25,7 +26,9 @@ import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { returnInclude, saleReturnToDto } from './sale-return-dto.js';
 import { SaleReturnQueryService } from './sale-return-query.service.js';
-import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
+import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 
 interface ReturnLine {
 
@@ -165,109 +168,117 @@ export class SaleReturnService {
       }
     }
 
-    const returnNo = await nextOrderNo(this.prisma, 'sale_return_orders');
-
-    const { createdId, settlement } = await guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-      await applyStatementBudget(tx);
-
-          let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
-
-          let customerId: bigint | null = dto.customerId != null ? BigInt(dto.customerId) : null;
-          if (dto.salesOrderId != null) {
-
-            const so = await tx.salesOrder.findUnique({
-              where: { id: BigInt(dto.salesOrderId) },
-              select: { status: true, settlement: true, customerId: true },
-            });
-            if (!so) {
-              throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的原销售单不存在');
-            }
-            if (so.status === SALES_ORDER_STATUS.CANCELLED) {
-              throw new BizException(ERR.ORDER.NOT_EDITABLE, '原销售单已作废，不可退货');
-            }
-            settlement = so.settlement;
-            if (so.customerId == null) {
-
-              customerId = null;
-              settlement = 'cash';
-            } else if (customerId == null) {
-
-              customerId = so.customerId;
-            } else if (customerId !== so.customerId) {
-              throw new BizException(
-                ERR.ORDER.NOT_EDITABLE,
-                '退货客户与原销售单客户不一致，请核对后重试',
-              );
-            }
-          }
-          const created = await tx.saleReturnOrder.create({
-            data: {
-              returnNo,
-              salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
-              customerId,
-              status: 'completed',
-              settlement,
-              returnAmount: moneyText(returnAmount),
-              returnDate: parseDate(dto.returnDate),
-              remark: dto.remark,
-              operatorId: BigInt(operator.sub),
-              items: {
-                create: lines.map((l) => ({
-                  productId: l.productId,
-                  productName: l.productName,
-                  productCode: l.productCode,
-                  brandName: l.brandName,
-                  spec: l.spec,
-                  unitName: l.unitName,
-                  searchText: l.searchText,
-                  qty: l.qty,
-                  unitPrice: l.unitPrice,
-                  discountRate: l.discountRate,
-                  amount: l.amount,
-
-                  taxRate: l.taxRate,
-                  taxAmount: l.taxAmount,
-                  remark: l.remark,
-                })),
-              },
-            },
-            select: { id: true },
-          });
-
-          const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
-          for (const [productId, qty] of ordered) {
-            await this.inventory.changeStock(tx, {
-              productId,
-              changeQty: qty,
-              bizType: INVENTORY_BIZ_TYPES.SALE_RETURN,
-              bizId: Number(created.id),
-              operatorId: Number(operator.sub),
-            });
-          }
-          return { createdId: created.id, settlement };
-        }, businessTxOptions()),
-      { fk: PRODUCT_DELETED_ON_WRITE, context: 'saleReturnCreate' },
-    );
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SALE,
-      action: LOG_ACTIONS.SALES_RETURN_CREATE,
-      targetId: createdId,
-      targetDesc: `退货单 ${returnNo}`,
-      detail: {
-        returnAmount: moneyText(returnAmount),
-        returnDate: dto.returnDate,
-        salesOrderId: dto.salesOrderId,
-        settlement,
-
-        confirmOverReturn: dto.confirmOverReturn || undefined,
+    return withIdempotency(
+      this.prisma,
+      {
+        userId: BigInt(operator.sub),
+        scope: IDEMPOTENCY_SCOPE.SALE_RETURN_CREATE,
+        key: dto.idempotencyKey,
+        requestHash: hashIdempotencyRequest(dto),
       },
-      ip,
-    });
-    return { returnNo, id: Number(createdId), settlement };
+      async (tx) => {
+        const returnNo = await nextOrderNo(tx, 'sale_return_orders');
+        const { createdId, settlement } = await guardDb(
+          async () => {
+            let settlement: 'cash' | 'credit' = dto.customerId == null ? 'cash' : dto.settlement;
+
+            let customerId: bigint | null = dto.customerId != null ? BigInt(dto.customerId) : null;
+            if (dto.salesOrderId != null) {
+              const so = await tx.salesOrder.findUnique({
+                where: { id: BigInt(dto.salesOrderId) },
+                select: { status: true, settlement: true, customerId: true },
+              });
+              if (!so) {
+                throw new BizException(ERR.ORDER.NOT_EDITABLE, '关联的原销售单不存在');
+              }
+              if (so.status === SALES_ORDER_STATUS.CANCELLED) {
+                throw new BizException(ERR.ORDER.NOT_EDITABLE, '原销售单已作废，不可退货');
+              }
+              settlement = so.settlement;
+              if (so.customerId == null) {
+                customerId = null;
+                settlement = 'cash';
+              } else if (customerId == null) {
+                customerId = so.customerId;
+              } else if (customerId !== so.customerId) {
+                throw new BizException(
+                  ERR.ORDER.NOT_EDITABLE,
+                  '退货客户与原销售单客户不一致，请核对后重试',
+                );
+              }
+            }
+            const created = await tx.saleReturnOrder.create({
+              data: {
+                returnNo,
+                salesOrderId: dto.salesOrderId != null ? BigInt(dto.salesOrderId) : null,
+                customerId,
+                status: 'completed',
+                settlement,
+                returnAmount: moneyText(returnAmount),
+                returnDate: parseDate(dto.returnDate),
+                remark: dto.remark,
+                operatorId: BigInt(operator.sub),
+                items: {
+                  create: lines.map((l) => ({
+                    productId: l.productId,
+                    productName: l.productName,
+                    productCode: l.productCode,
+                    brandName: l.brandName,
+                    spec: l.spec,
+                    unitName: l.unitName,
+                    searchText: l.searchText,
+                    qty: l.qty,
+                    unitPrice: l.unitPrice,
+                    discountRate: l.discountRate,
+                    amount: l.amount,
+
+                    taxRate: l.taxRate,
+                    taxAmount: l.taxAmount,
+                    remark: l.remark,
+                  })),
+                },
+              },
+              select: { id: true },
+            });
+
+            const ordered = [...requested.entries()].sort((a, b) => a[0] - b[0]);
+            for (const [productId, qty] of ordered) {
+              await this.inventory.changeStock(tx, {
+                productId,
+                changeQty: qty,
+                bizType: INVENTORY_BIZ_TYPES.SALE_RETURN,
+                bizId: Number(created.id),
+                operatorId: Number(operator.sub),
+              });
+            }
+            return { createdId: created.id, settlement };
+          },
+          { fk: PRODUCT_DELETED_ON_WRITE, context: 'saleReturnCreate' },
+        );
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.SALE,
+            action: LOG_ACTIONS.SALES_RETURN_CREATE,
+            targetId: createdId,
+            targetDesc: `退货单 ${returnNo}`,
+            detail: {
+              returnAmount: moneyText(returnAmount),
+              returnDate: dto.returnDate,
+              salesOrderId: dto.salesOrderId,
+              settlement,
+
+              confirmOverReturn: dto.confirmOverReturn || undefined,
+            },
+            ip,
+          },
+          { tx },
+        );
+        const response = { returnNo, id: Number(createdId), settlement };
+        return { response };
+      },
+    );
   }
 
   async update(dto: SaleReturnUpdateDto, operator: JwtUserPayload, ip: string) {

@@ -3,6 +3,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import {
   CUSTOMER_STATUS,
   ERR,
+  IDEMPOTENCY_SCOPE,
   INVENTORY_BIZ_TYPES,
   LOG_ACTIONS,
   LOG_MODULES,
@@ -30,7 +31,9 @@ import { saleHeadDto } from './sale-dto.js';
 import { saleItemCreateData, computeSaleTotals } from '../rules/sale-items.js';
 import { SaleQueryService } from './sale-query.service.js';
 import { type JwtUserPayload } from '../../auth/auth.decorators.js';
-import { applyStatementBudget, businessTxOptions } from '../../../common/db/statement-budget.js';
+import { applyStatementBudget } from '../../../common/db/statement-budget.js';
+import { withIdempotency } from '../../../common/idempotency-lite/with-idempotency.js';
+import { hashIdempotencyRequest } from '../../../common/idempotency-lite/request-hash.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -56,47 +59,57 @@ export class SaleService {
     const { discount, net } = applyOrderDiscount(gross, dto.discountAmount);
     const totalAmount = net;
 
-    const orderNo = await nextOrderNo(this.prisma, 'sales_orders');
+    return withIdempotency(
+      this.prisma,
+      {
+        userId: BigInt(operator.sub),
+        scope: IDEMPOTENCY_SCOPE.SALE_CREATE,
+        key: dto.idempotencyKey,
+        requestHash: hashIdempotencyRequest(dto),
+      },
+      async (tx) => {
+        const orderNo = await nextOrderNo(tx, 'sales_orders');
+        const created = await guardDb(
+          () =>
+            tx.salesOrder.create({
+              data: {
+                orderNo,
+                customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
+                status: 'completed',
 
-    const created = await guardDb(
-      () =>
-        this.prisma.$transaction(async (tx) => {
-          await applyStatementBudget(tx);
-          const created = await tx.salesOrder.create({
-            data: {
-              orderNo,
-              customerId: dto.customerId != null ? BigInt(dto.customerId) : null,
-              status: 'completed',
+                settlement: dto.customerId == null ? 'cash' : dto.settlement,
+                totalAmount,
+                taxTotal,
+                discountAmount: discount,
+                saleDate: parseDate(dto.saleDate),
 
-              settlement: dto.customerId == null ? 'cash' : dto.settlement,
-              totalAmount,
-              taxTotal,
-              discountAmount: discount,
-              saleDate: parseDate(dto.saleDate),
-
-              remark: dto.remark,
-              creatorId: BigInt(operator.sub),
-              items: {
-                create: lines.map(saleItemCreateData),
+                remark: dto.remark,
+                creatorId: BigInt(operator.sub),
+                items: {
+                  create: lines.map(saleItemCreateData),
+                },
               },
-            },
-          });
-          await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
-          return created;
-        }, businessTxOptions()),
-      { fk: PRODUCT_DELETED_ON_WRITE, context: 'salesCreate' },
+            }),
+          { fk: PRODUCT_DELETED_ON_WRITE, context: 'salesCreate' },
+        );
+        await this.outboundSvc.outbound(tx, Number(created.id), lines, Number(operator.sub));
+        await this.opLog.log(
+          {
+            userId: BigInt(operator.sub),
+            username: operator.username,
+            module: LOG_MODULES.SALE,
+            action: LOG_ACTIONS.SALES_CREATE,
+            targetId: created.id,
+            targetDesc: `销售单 ${created.orderNo}`,
+            detail: { totalAmount, discountAmount: discount, lines: lines.length },
+            ip,
+          },
+          { tx },
+        );
+        const response = await this.querySvc.detail(Number(created.id), tx);
+        return { response };
+      },
     );
-    await this.opLog.log({
-      userId: BigInt(operator.sub),
-      username: operator.username,
-      module: LOG_MODULES.SALE,
-      action: LOG_ACTIONS.SALES_CREATE,
-      targetId: created.id,
-      targetDesc: `销售单 ${created.orderNo}`,
-      detail: { totalAmount, discountAmount: discount, lines: lines.length },
-      ip,
-    });
-    return this.querySvc.detail(Number(created.id));
   }
 
   async update(dto: SalesUpdateDto, operator: JwtUserPayload, ip: string) {
