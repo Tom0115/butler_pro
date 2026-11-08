@@ -18,7 +18,7 @@
 000012_normalize_name_whitespace  名称内部连续空白折叠为单空格（brands/units/customers/categories 数据回填，空库为 no-op）
 ```
 
-> 注：`idempotency_keys` 与 `error_aggregates` 已随幂等子系统 / 可观测性栈下线，分别由 `20261108000034_drop_idempotency_keys`、`20261108000033_drop_error_aggregates` 删除；本行仅记录 squash 基线当时建的表。
+> 注：`idempotency_keys`、`error_aggregates`、`payments`/`opening_debts` 已分别随幂等子系统 / 可观测性栈 / 资金往来下线，由 `20261108000034_drop_idempotency_keys`、`20261108000033_drop_error_aggregates`、`20261108000035_drop_fund_tables` 删除；本行仅记录 squash 基线当时建的表。
 
 前缀统一为 `20261028` + 6 位序号：日期取 squash 当天，序号承载拓扑顺序。
 

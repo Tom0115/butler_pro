@@ -42,7 +42,7 @@
 - **2026-10-24 全量审计结论**（阶段 3 数据层，方法与结果落档）：
   - **写库存唯一入口（铁律 7）**：业务代码写 inventories/inventory_records 的仅 `server/src/modules/inventory/stock/inventory.service.ts` 三处——changeStock（update+流水 create 同事务）、initStock（建档期初，内部走 changeStock）、purgeZeroStock（商品删除配套清零库存行）；消费方（sale/purchase/sale-return/import/stocktake）全走 service 调用，**零直写**。product 模块两处 prisma.inventory 是读判断（count/findUnique），非写。
   - **raw SQL 时区**：`raw-sql-time-sentinel.test.ts` 哨兵（禁 `::timestamp` 裸 cast 与 `CURRENT_DATE`/`LOCALTIMESTAMP`）随 `pnpm test` 在 CI 链，新增违规即红，无需人工重审。
-  - **索引 × 查询对账**：高频查询逐条匹配索引形态——列表族（status+日期窗：sales/purchase/return 各有 `[status, 日期]`；payments/opening 各有 `[customerId, 日期]`）；明细（各明细表 `[单据Id]`）；报表 inventory-summary 的 `products LEFT JOIN records ON product_id` + created_at 窗口恰好吃 `[productId, createdAt]` 复合（等值+范围同索引）；dashboard 的 `status 等值 + sale_date 范围` 完美匹配 `[status, saleDate]`；全文检索吃 trgm GIN（raw SQL 迁移建）。**零缺口**。小库 EXPLAIN 走 Seq Scan 属 planner 对小表的正常决策，非缺陷；生产量级的慢查询防线 = Express 中间件 `httpMetricsMiddleware` 慢日志（>1s）+ P95>2s 告警，按 Alertmanager 数据逐个归因，不在 dev 库测性能。
+  - **索引 × 查询对账**：高频查询逐条匹配索引形态——列表族（status+日期窗：sales/purchase/return 各有 `[status, 日期]`）；明细（各明细表 `[单据Id]`）；报表 inventory-summary 的 `products LEFT JOIN records ON product_id` + created_at 窗口恰好吃 `[productId, createdAt]` 复合（等值+范围同索引）；dashboard 的 `status 等值 + sale_date 范围` 完美匹配 `[status, saleDate]`；全文检索吃 trgm GIN（raw SQL 迁移建）。**零缺口**。小库 EXPLAIN 走 Seq Scan 属 planner 对小表的正常决策，非缺陷；生产量级的慢查询防线 = Express 中间件 `httpMetricsMiddleware` 慢日志（>1s）+ P95>2s 告警，按 Alertmanager 数据逐个归因，不在 dev 库测性能。
 - **列表日期窗公共件**：列表查询的日期窗一律 `common/utils/date-window.ts`——`dateColumnWindow`（@db.Date 纯日期列闭区间）与 `instantDayWindow`（timestamptz 时刻列东八区日界折算、dateTo 含全天）**刻意不合一**：形态选错即"今日变昨日/错 8 小时"（坑 ⑪/72），合一会让选择变隐式（2026-10-24 收口，此前 5 处手写同构）。分页 skip/take 与 keyword 字段映射**刻意不收口**（前者 Prisma/raw/内存三种语境形状各异，后者字段映射各页自持——与前端 P3 的克制同款）
 - **大小写不敏感唯一（品牌/单位）**：DB 侧是 `LOWER(name)` **表达式唯一索引**（现行迁移 `20261028000004_product` 的 `brands_name_lower_key` / `units_name_lower_key` 表达式唯一索引），Prisma 的 `mode: 'insensitive'` 编译成 `ILIKE`，**走不到表达式索引**（EXPLAIN 实测 Seq Scan）——查重必须写 `lower(name) = lower($1)`（`master-data-name.ts` 的 `masterDataNameQuery`，实测 Index Scan）。另保留 `@@unique([name])` 精确索引不删：删了会让手工迁移建的表达式索引变成 `migrate diff` 的待 DROP 对象（坑 61/98），代价是两索引并存时 P2002 无法分辨撞的是哪个——两路文案一致，可接受
 - **品牌检索信息拆分 + 两段式（方案 A）**：品牌名**不进** `products.search_text`，改由 `search_token` 承载（`buildBrandSearchText(name)=expandTerm(name).join(' ')` 预生成全拼+首字母）。读侧统一两段式：先在 brands 用 `search_token LIKE '%词%'` 解析出 brand_id 集合（`brand-keyword.ts` 的 `resolveKeywordBrandIds`，N 词合并成 1 次查询），再对 products 单表 `(search_text LIKE '%词%' OR brand_id IN (...))`——两枚索引同表走 BitmapOr（`products_search_text_trgm_idx` + `products_brand_id_idx`）；**不能写成跨表 OR**（BitmapOr 只能同表，跨表 OR 实测 8ms→142ms 退化）。写侧商品不再读品牌名拼 search_text（`toProductData` 不接收 brandName），品牌建档/改名只维护自身 `search_token`，改名不再触发商品批量重算（原 `brand-rescore` 已删）。行级 `buildItemSearchText` 仍含品牌（销售/退货明细冻结快照，不随品牌改名）。`probe:brand-search` 断言两段式查询同时命中两枚索引。品牌管理页与 `brandOptions` 的 keyword 也匹配 `search_token`（`brandKeywordWhere`：token 命中 + name 兜底旧行）；`brandOptions` 回传 `searchToken`，4 个下拉统一用 `filterBrandOption` 本地过滤。
@@ -108,7 +108,7 @@
 - CAS 空数组的回查、`version_conflict_total` 计数与 `details{currentVersion,expectedVersion}` 统一走 `requireCasRow` / `throwVersionConflict`（`common/crud/cas.ts`），四个域不再各写一遍。
 - 事务内不调持 `this.prisma` 的 service 方法（另开池连接，持锁等连接 → P2024）；被调用方一律收 `tx` 参数。
 - 审计同事务、不吞错：日志写不进去就整笔回滚；异常明细进 ctx 不进 msg，bigint 先 `String()`（坑 154）。
-- **哪些审计必须与业务同事务（2026-11-08 定稿）**：默认全部写命令——凡写业务表且留痕，`opLog.log(entry, { tx })` 与写在同一 `withWriteTx` 内、失败即整笔回滚。范围 = `scripts/check-crud.mjs` REGISTRY 登记的每个写方法：商品/品牌/单位/分类/客户的增删改与批量、`sales_*`、`sale_return_*`、`purchase_*`、`fund_payment_*`、`fund_opening_*`、`stocktake_confirm`/`stocktake_cancel`、`adjust_create`、`product_update_price`、各 `*_delete`/`*_batch_delete`、`user_*`/`change_password`、`brand_ensure`（find-or-create 的建档与审计同事务）。判据：把任一审计挪出事务，`check-crud` 立刻报「缺少审计必须与写同事务」。
+- **哪些审计必须与业务同事务（2026-11-08 定稿）**：默认全部写命令——凡写业务表且留痕，`opLog.log(entry, { tx })` 与写在同一 `withWriteTx` 内、失败即整笔回滚。范围 = `scripts/check-crud.mjs` REGISTRY 登记的每个写方法：商品/品牌/单位/分类/客户的增删改与批量、`sales_*`、`sale_return_*`、`purchase_*`、`stocktake_confirm`/`stocktake_cancel`、`adjust_create`、`product_update_price`、各 `*_delete`/`*_batch_delete`、`user_*`/`change_password`、`brand_ensure`（find-or-create 的建档与审计同事务）。判据：把任一审计挪出事务，`check-crud` 立刻报「缺少审计必须与写同事务」。
 - **多事务命令的审计归属**：`product_import` 这类「逐行独立事务（一行坏只坏一行，坑 146）」的命令，审计并不进逐行业务事务，统一写在**最后那笔 `withWriteTx`**；残余 = 收尾审计写失败时商品已建而接口报错，是「审计同事务」与「逐行独立」两条硬约束的取舍，已知并接受。
 - **哪些不需要（也不应）与业务同事务**：① 纯读（不写业务、不留痕）；② 认证事件 `login` / `login_failed`——与业务数据无绑定，独立写、失败只计数不阻断登录（审计故障不能把登录挡在门外），故在 `withWriteTx` 之外。除此两类外没有「可异步」的审计：`operation_logs` 只增不改、不分表、不归档。
 - 批量写先算「N 取契约上限时事务跑多久」；锁全量一条 SQL + `UPDATE ... FROM (VALUES)` + `INSERT ... VALUES`，语句数与行数无关（坑 125）。
@@ -241,7 +241,7 @@
 
 
 > 金额口径的**实现层**在 `@butler/api-contracts` 的 `core/money-core`。
-> 范围：金额与价税口径。成本/毛利/均价未采用（进货价纯人工参考价，见 `backend.md`）；往来账余额口径见 fund 服务。
+> 范围：金额与价税口径。成本/毛利/均价未采用（进货价纯人工参考价，见 `backend.md`）。
 > 目标：钱的正确性不依赖「写代码时小心」，靠**结构保证 + 主动校验**。
 
 ### 五条底线
@@ -249,7 +249,7 @@
 1. **十进制运算，全程无浮点；wire 恒为字符串**——钱的算术只发生在服务端 decimal.js（Prisma 的 Decimal 即其封装，经 `common/utils/money.ts` 使用）。API 传输层金额/数量**一律 canonical 十进制文本**（两位小数固定 `"12.30"`；内核另保留 4 位成本工厂，当前无 DB 消费字段）。JS number 只允许出现在分摊的整数分内部域（值恒为 2^53 内精确整数）与前端展示终点（ECharts 等经 `moneyToNumber` 转换）。
 2. **计算收口**——所有金额算术只存在于 `server/src/common/utils/money.ts`（add/sub/mul/div/round/allocate/applyDiscountRate/lineAmount），业务代码禁止散写 `qty * price`；业务侧传入 string/Decimal，**禁止** `Number(decimal)` 后再算术。前端算术收口 `client/src/utils/money.ts`（同口径），页面禁止散写 `Math.round(v * 100) / 100`。
 3. **舍入策略显式且唯一**——四舍五入（half-up）；行金额 = 数量 × 单价后**立即 round2**，单据总额 = 各行金额相加；同一链路绝不混用「先舍入再求和」与「先求和再舍入」。
-4. **计算结果不落库**——金额合计/税额由服务层算，前端不传不存计算结果（往来账余额即此原则的另一实例：全流水推导、零存储，收款单与销售单解耦）。
+4. **计算结果不落库**——金额合计/税额由服务层算，前端不传不存计算结果（不落库、不缓存派生值）。
 5. **每笔钱可对账**——恒等式随时可验，不一致即 bug 停手排查（见「对账防线」）。
 
 ### wire 格式（string 模式）
@@ -299,7 +299,7 @@
 - 钱+库存写操作单事务（B1/B6），事务内顺序固定：锁库存行 → 改库存 → 写流水 → 写/改单据。
 - 编辑已生效单据先过乐观锁（B3），「单据已被他人修改」优先于一切金额计算。
 - **客户外键一律 RESTRICT（2026-10-22 审计）**：`sales_orders.customer_id` / `sale_return_orders.customer_id` 原为 `ON DELETE SET NULL`——删除客户会把赊账单据变成「散客 + 赊账」，应收从所有客户余额聚合里**静默消失**（只有对账⑥能事后发现）。删除入口另有应用层四类引用预检（销售/退货/收款/期初）；客户的正确退出方式是**停用**。
-- **带货退货的客户必须与原单一致**：`sale_return` create/update 在关联原单时强制 `customerId = 原单.customerId`（漏传则兜底，不一致则拒绝），否则 A 的应收不减、B 的余额被冲，两个客户往来账同时错。
+- **带货退货的客户必须与原单一致**：`sale_return` create/update 在关联原单时强制 `customerId = 原单.customerId`（漏传则兜底，不一致则拒绝），否则 A 的应收不减、B 的单据被记，两客户归属错。
 
 ### 对账防线（主动校验）
 
@@ -313,10 +313,9 @@
 6. 散客恒现结：`customer_id` 为空则 `settlement = cash`
 7. **行级公式**（2026-10-22 补）：`amount = round2(qty×unit_price)`、`tax_amount = round2(amount×tax_rate/100)`（销售/退货/进货；Postgres ROUND 与 HALF_UP 同口径）
 8. **退货归属**（2026-10-22 补）：关联原单的退货，客户与结算必须与原单一致
-9. **值域**（2026-10-22 补）：`write_off_amount ≥ 0`、期初欠款 `amount > 0`
-10. **表头符号**（2026-10-22 补）：应收/税额/优惠/退款/进货金额均非负
+9. **表头符号**（2026-10-22 补）：应收/税额/优惠/退款/进货金额均非负
 
-任一不满足返回差异清单。**客户往来余额恒等式不纳入**：余额无存储字段，本身即四类流水聚合的定义，SQL 重算等于与自己比对（恒真）；其防线是全流水推导零存储（改即生效自动纠偏）。
+任一不满足返回差异清单。
 
 > **调度已落地（2026-10-22）**：`scripts/money-reconcile.sh`（Linux cron）/ `.ps1`（Windows 计划任务），每日 02:30，与备份同形态（宿主机 cron + `docker compose exec postgres psql`，不依赖 app 容器存活）。判定不靠 psql 退出码——SQL 文件末尾生成一个 DO 块逐式数差异行，非 0 即 `RAISE EXCEPTION`。恒等式只在 `server/scripts/money-reconcile.ts` 的 CHECKS 定义，`.sql` 是 `pnpm reconcile:emit` 的生成物，`pnpm reconcile:check` 防止两边漂移（漂移的后果是"永远绿"，比没有对账更危险）。
 
@@ -325,7 +324,7 @@
 应用层护栏之外，DB 现在也挡（迁移 `20261022160000_money_check_constraints`）：
 
 - 金额/税额/优惠/退款/进货金额 `>= 0`；单据明细数量 `> 0`；税率与折扣率在 0–100。
-- `payments.write_off_amount >= 0`、`opening_debts.amount > 0`、盘点实盘数 `>= 0`。
+- 盘点实盘数 `>= 0`。
 - **`inventories.qty` / `inventory_records.change_qty` 刻意不加非负约束**——负库存是合法台账状态（C2：实物已出、账未入）。
 - `stocktakings` 部分唯一索引 `WHERE status='draft'`：把"同时只允许一张录入中盘点单"从 check-then-act 升级为 DB 互斥（并发创建第二个直接 P2002 → guardDb 翻成 `DRAFT_EXISTS`）。
 

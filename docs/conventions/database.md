@@ -196,7 +196,7 @@ Prisma schema 是声明式目标态，只表达它能建模的东西。本仓有
 
 历史上这些数字散落在多处文档里，而且已经漂了（实测）：
 - 多处写「6 个 `lower()` 大小写唯一」，实际只有 **4 条**（brands / units / categories 父级 / 根级）；
-- `20261028000004_product/migration.sql:9` 头注释写「CHECK 5 个」，该文件实际 **0 条**（14 条全在 purchase / sale / inventory / fund）。
+- `20261028000004_product/migration.sql:9` 头注释写「CHECK 5 个」，该文件实际 **0 条**（现存 CHECK 分布在 purchase / sale / inventory；原 fund 的 2 条已随 `20261108000035_drop_fund_tables` 删除）。
 
 所以：**数量以本文件为准，不要再往别处复制数字。**
 
@@ -278,12 +278,9 @@ pnpm exec prisma migrate diff --from-config-datasource --to-schema=prisma/schema
 | 85 | `stocktaking_items_actual_qty_non_negative` CHECK(actual_qty IS NULL OR actual_qty >= 0) | check | Prisma 无 CHECK | 盘点实数可为负 |
 | 218 | `stocktakings_one_draft` UNIQUE((true)) WHERE status = 'draft' | partial-index | Prisma 无部分索引语法 | 同库可同时存在多张 draft 盘点单，互斥失效 → 并发盘点串账 |
 
-### 000009_fund — 资金 / 往来
+### 000009_fund — 资金 / 往来（已删除）
 
-| 行号 | 对象 | kind | 为什么手写 | 丢了会怎样 |
-|---|---|---|---|---|
-| 31 | `opening_debts_amount_positive` CHECK(amount > 0) | check | Prisma 无 CHECK | 期初欠款可为 0 或负 |
-| 72 | `payments_write_off_non_negative` CHECK(write_off_amount >= 0) | check | 同上 | 核销金额可为负 |
+> 2026-11-08：`payments` / `opening_debts` 两表及其 CHECK（`opening_debts_amount_positive`、`payments_write_off_non_negative`）已随资金往来下线删除——迁移 `20261108000035_drop_fund_tables` DROP TABLE + DROP TYPE。原 000009_fund 迁移文件仅作历史，现行库无该域对象。
 
 ### 000010_grants — 属主与权限（整段手写）
 
@@ -373,8 +370,6 @@ index sale_return_items_search_text_trgm_idx
 index sales_order_items_search_text_trgm_idx
 index stocktakings_one_draft
 check inventory_records_biz_type_check
-check opening_debts_amount_positive
-check payments_write_off_non_negative
 check purchase_items_amounts_non_negative
 check purchase_items_qty_positive
 check purchase_orders_amount_non_negative
