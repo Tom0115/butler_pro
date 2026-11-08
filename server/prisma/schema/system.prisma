@@ -34,8 +34,6 @@ model User {
   saleReturnOrders      SaleReturnOrder[]
   saleHolds             SaleHold[]
   purchaseOrders        PurchaseOrder[]
-  payments              Payment[]
-  openingDebts          OpeningDebt[]
   createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
   stocktakings          Stocktaking[]

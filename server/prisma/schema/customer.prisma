@@ -21,8 +21,6 @@ model Customer {
   updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
   salesOrders      SalesOrder[]
   saleReturnOrders SaleReturnOrder[]
-  payments         Payment[]
-  openingDebts     OpeningDebt[]
 
   @@map("customers")
 }
