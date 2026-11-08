@@ -7,7 +7,7 @@
 - **库存扣减**：统一走库存服务，事务 + `SELECT ... FOR UPDATE` 行锁（并发同一商品串行化），**负库存照记不拦截**（台账如实，负数 = 待补录入库信号，见规则 C2）；所有库存变动必须产生 inventory_records 流水；**其他代码禁止直接写 inventories 表**（规则 B1）
 - **成本体系未采用**：无均价/成本快照/毛利计算；商品进货价为人工维护参考价（全员可见可写；销售单行在建单时冻结这份快照，供开单低于进货价软警示用——采购单只记事实台账，不回写商品档案价）
 - **无权限码**：登录即用全部功能；`roles.permissions` 列保留但恒空，**不参与任何判定**（别再复活字段级权限——字段门散在读/写/快照 9 条路径上，必然长成"读置空、写丢弃、改价 403"三套语义）。不可逆动作靠 operation_logs 留痕（铁律 10/12）；账号侧三条兜底：不能停用自己、不能停用最后一个启用账号（`SYSTEM_LAST_USER`）、重置密码强制下次改密
-- **日志**：登录、作废、删除、修改已生效单据、库存调整、盘点确认、角色变更等关键操作写 operation_logs。**写侧快照只许一份映射**：商品建档的 `after` 与编辑的 `before/after` 共用 `productAuditSnapshot`（`server/src/modules/product/item/shared/product-audit.ts`），三处各写一遍 = 加字段必漏一处（坑 94）；快照金额不套 `moneyText`，与历史条目同口径（decimal.js 省略末尾零）
+- **日志**：登录、作废、删除、修改已生效单据、库存调整、盘点确认、角色变更等关键操作写 operation_logs。**写侧快照只许一份映射**：商品建档的 `after` 与编辑的 `before/after` 共用 `productAuditSnapshot`（`server/src/modules/product/item/shared/product-audit.ts`），三处各写一遍 = 加字段必漏一处（坑 94）；快照金额不套 `moneyText`，与历史条目同口径（decimal.js 省略末尾零）；**审计与业务同事务的适用范围（哪些必须、哪些不需要、多事务命令归属）见 `crud.md` §5**
 - **模块依赖方向**：模块间只通过对方 service 调用、禁止循环依赖；跨模块常量放对方模块独立常量文件或契约包，禁止从对方 service 文件 import；**common 不反向依赖任何 module**（只允许 type-only import）。库存唯一入口 = inventory 服务的 `changeStock`（规则 B1），sale / purchase / inventory / 商品导入一律经它改库存
 - **数据库入口（PrismaService）**：Prisma 7 经 driver adapter 连接（`@prisma/adapter-pg` + `pg`，连接串取自 ConfigService）；`PrismaModule` 为 `@Global()` 全局模块，PrismaService 是全系统唯一数据库入口，随优雅停机断连
 - **认证体系**：`@nestjs/jwt` + `bcryptjs`（Windows 无原生编译风险）；JwtModule 有效期 7 天，payload 仅身份标识（userId/username/name/tokenVersion），`JwtAuthGuard`（全局，`@Public()` 豁免 login/health）校验签名与 `tokenVersion`（改密/重置密码递增，旧 token 立即失效；改密响应换发新 token 由前端替换）；**手写 Guard 不用 passport**，且没有权限 Guard——`@CurrentUser()` 取请求用户即代表已登录
