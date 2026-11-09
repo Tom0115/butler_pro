@@ -29,7 +29,7 @@ enum UnitStatus {
 
 model Unit {
   id        BigInt     @id @default(autoincrement())
-  name      String     @unique @db.VarChar(20)
+  name      String     @unique @db.VarChar(50)
   status    UnitStatus @default(enabled)
 
   version   Int        @default(0)

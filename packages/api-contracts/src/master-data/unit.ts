@@ -31,7 +31,7 @@ const unitStatusSchema = z.enum([UNIT_STATUS.ENABLED, UNIT_STATUS.DISABLED]);
 
 export const UnitDtoSchema = z.object({
   id: idField(),
-  name: z.string().min(1, '单位名称不能为空').max(20, '单位名称最长 20 个字符'),
+  name: z.string().min(1, '单位名称不能为空').max(50, '单位名称最长 50 个字符'),
   status: unitStatusSchema,
   createdAt: z.string(),
   // 乐观锁版本号（与品牌同构）：编辑时随请求回传，服务端 CAS 比对后自增，防两名用户并发改同一单位造成「后写盖前写」（丢失更新；行内启停也是写路径）
@@ -98,7 +98,7 @@ export type UnitBatchStatusResult = ArchiveBatchStatusResult;
 // ---------------- 保存 ----------------
 
 // trim 防前后空格重档；大小写变体（kg/KG）由服务层忽略大小写预检拦截；上限导出给前端输入框用（maxlength）：不导出就得在表单里再抄一个 20，抄写必漂移
-export const UNIT_NAME_MAX = 20;
+export const UNIT_NAME_MAX = 50;
 
 const unitNameSchema = requiredTextField('单位名称', UNIT_NAME_MAX);
 
