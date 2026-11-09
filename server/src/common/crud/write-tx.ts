@@ -6,25 +6,22 @@ import {
 } from '../db/statement-budget.js';
 import { guardDb, type DbGuardMap } from '../prisma/guard-db.js';
 
-export type WriteTxOptions = DbGuardMap & { context: string };
-
-export interface WriteTxConfig {
-
+export type WriteTxOptions = DbGuardMap & {
+  context: string;
   txOptions?: { maxWait: number; timeout: number };
-}
+};
 
 export async function withWriteTx<T>(
   db: TransactionRunner,
-  on: WriteTxOptions,
+  opts: WriteTxOptions,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
-  config?: WriteTxConfig,
 ): Promise<T> {
   return guardDb(
     () =>
       db.$transaction(async (tx) => {
         await applyStatementBudget(tx);
         return work(tx);
-      }, config?.txOptions ?? businessTxOptions()),
-    on,
+      }, opts.txOptions ?? businessTxOptions()),
+    opts,
   );
 }

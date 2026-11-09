@@ -438,19 +438,19 @@ export class MasterDataCategoryService {
     const budget = businessTxOptions();
     return withWriteTx(
       this.prisma,
-      { context: 'categoryStructure' },
+      {
+        context: 'categoryStructure',
+        txOptions: {
+          maxWait: Math.max(3_000, budget.maxWait),
+          timeout: Math.max(10_000, budget.timeout),
+        },
+      },
       async (tx) => {
 
         await tx.$executeRaw`SELECT set_config('lock_timeout', ${CATEGORY_LOCK_WAIT}, true)`;
 
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CATEGORY_STRUCTURE_LOCK})`;
         return fn(tx);
-      },
-      {
-        txOptions: {
-          maxWait: Math.max(3_000, budget.maxWait),
-          timeout: Math.max(10_000, budget.timeout),
-        },
       },
     );
   }

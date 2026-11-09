@@ -40,9 +40,11 @@ describe('withWriteTx', () => {
         return fn({});
       },
     };
-    await withWriteTx(db as never, { context: 't' }, async () => 1, {
-      txOptions: { maxWait: 3_000, timeout: 10_000 },
-    });
+    await withWriteTx(
+      db as never,
+      { context: 't', txOptions: { maxWait: 3_000, timeout: 10_000 } },
+      async () => 1,
+    );
     assert.deepEqual(seen, { maxWait: 3_000, timeout: 10_000 });
   });
 
