@@ -89,6 +89,16 @@ export function nullableTextField(label: string, max: number) {
     .nullable();
 }
 
+// 可空"机器值/联系方式"（电话/税号/微信/账号/邮箱）：L1 单行后去掉全部空白（含全角空格），空串归一 null。
+export function nullableTightTextField(label: string, max: number) {
+  return z
+    .string()
+    .transform((s) => toSingleLine(s).replace(/\s+/g, ''))
+    .pipe(z.string().max(max, `${label}最长 ${max} 个字符`))
+    .transform((s) => s || null)
+    .nullable();
+}
+
 // 可空多行（备注等）：L1 多行 + 长度，空串归一 null。
 export function nullableTextAreaField(label: string, max: number) {
   return z
@@ -109,6 +119,24 @@ export function requiredTextField(
   return z
     .string()
     .transform((s) => toSingleLine(s))
+    .pipe(
+      z
+        .string()
+        .min(min, opts?.minMessage ?? `请输入${label}`)
+        .max(max, opts?.maxMessage ?? `${label}最长 ${max} 个字符`),
+    );
+}
+
+// 机器值必填（用户名/登录名）：L1 单行后去掉全部空白（含全角空格），长度护栏保留（空白会让人误以为可重名/可登录）。
+export function tightTextField(
+  label: string,
+  max: number,
+  opts?: { min?: number; minMessage?: string; maxMessage?: string },
+) {
+  const min = opts?.min ?? 1;
+  return z
+    .string()
+    .transform((s) => toSingleLine(s).replace(/\s+/g, ''))
     .pipe(
       z
         .string()

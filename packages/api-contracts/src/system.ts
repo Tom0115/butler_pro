@@ -3,7 +3,7 @@ import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoi
 import { dateString, refineDateWindow } from './core/date-field.js';
 import { newPasswordSchema } from './core/password-policy.js';
 import { USER_STATUS } from './core/constants.js';
-import { nullableTextAreaField, requiredTextField, searchKeyword } from './core/text-field.js';
+import { nullableTextAreaField, requiredTextField, searchKeyword, tightTextField } from './core/text-field.js';
 import { idField, optionalIdField } from './core/number-field.js';
 
 // 系统管理契约：用户管理 + 操作日志（2026-11-02 起无权限码，登录即可）
@@ -39,7 +39,7 @@ export type RoleOption = z.infer<typeof RoleOptionSchema>;
 
 export const UserCreateSchema = z.object({
   // 登录名：剥不可见字符 + trim（防视觉同名实异），长度护栏保留
-  username: requiredTextField('用户名', 50, {
+  username: tightTextField('用户名', 50, {
     min: 2,
     minMessage: '用户名至少 2 位',
     maxMessage: '用户名最长 50 位',

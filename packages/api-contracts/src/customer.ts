@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint, PageQuerySchema, PageResultSchema } from './core/endpoint.js';
-import { nullableTextAreaField, nullableTextField, requiredTextField, searchKeyword } from './core/text-field.js';
+import { nullableTextAreaField, nullableTextField, nullableTightTextField, requiredTextField, searchKeyword } from './core/text-field.js';
 import { countField, idField, idListField } from './core/number-field.js';
 
 // 客户（REQUIREMENTS 3.1 / 5.7）：名称唯一防重，删除保护由 FK 兜底（被销售单/退货单引用即拒）；无供应商半边（供应商不建档）。
@@ -82,13 +82,13 @@ export type CustomerBatchDeleteResult = z.infer<typeof CustomerBatchDeleteResult
 export const CustomerSaveSchema = z.object({
   name: requiredTextField('客户名称', 100),
   contact: nullableTextField('联系人', 50).default(null),
-  phone: nullableTextField('电话', 20).default(null),
+  phone: nullableTightTextField('电话', 20).default(null),
   address: nullableTextField('地址', 200).default(null),
-  email: nullableTextField('邮箱', 100).default(null),
-  wechat: nullableTextField('微信号', 50).default(null),
-  taxNo: nullableTextField('税号', 50).default(null),
+  email: nullableTightTextField('邮箱', 100).default(null),
+  wechat: nullableTightTextField('微信号', 50).default(null),
+  taxNo: nullableTightTextField('税号', 50).default(null),
   bankName: nullableTextField('开户行', 100).default(null),
-  bankAccount: nullableTextField('银行账号', 50).default(null),
+  bankAccount: nullableTightTextField('银行账号', 50).default(null),
   remark: nullableTextAreaField('备注', 200).default(null),
   /** 仅编辑有效（undefined = 不改动，启停走列表行内开关）；新建恒为启用 */
   status: customerStatusSchema.optional(),

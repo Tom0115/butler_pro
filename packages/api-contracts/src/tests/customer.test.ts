@@ -18,3 +18,19 @@ test('客户保存：名称剥除+trim、空白可空字段归 null、脏值净�
   const bad = CustomerSaveSchema.safeParse({ name: '\u200B' });
   assert.ok(!bad.success && bad.error.issues.some((i) => i.message === '请输入客户名称'));
 });
+
+test('客户保存：机器值（电话/税号/微信/账号/邮箱）去全部空白', () => {
+  const r = CustomerSaveSchema.parse({
+    name: '王五',
+    phone: ' 138 0000 0000 ',
+    taxNo: '91 1101 00MA 123',
+    wechat: 'wx id',
+    bankAccount: '6222 0000 1111 2222',
+    email: 'a @b.com',
+  });
+  assert.equal(r.phone, '13800000000');
+  assert.equal(r.taxNo, '91110100MA123');
+  assert.equal(r.wechat, 'wxid');
+  assert.equal(r.bankAccount, '6222000011112222');
+  assert.equal(r.email, 'a@b.com');
+});

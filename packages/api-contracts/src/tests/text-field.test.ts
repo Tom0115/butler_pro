@@ -7,9 +7,11 @@ import {
   toCompareKey,
   nullableTextAreaField,
   nullableTextField,
+  nullableTightTextField,
   requiredTextField,
   searchKeyword,
   stripInvisible,
+  tightTextField,
   toMultiLine,
   toSingleLine,
 } from '../core/text-field.js';
@@ -267,4 +269,23 @@ test('L0/L1：全角字母数字转半角，全角标点与全角空格不转（
   // 判重键（派生数据）仍宽松：全角括号、大小写都算同一个名字
   assert.equal(toCompareKey('正泰Ａ'), toCompareKey('正泰a'));
   assert.equal(toCompareKey('可乐（大瓶）'), toCompareKey('可乐(大瓶)'));
+});
+
+test('tightTextField：去全部空白（含全角空格/制表），必填与长度护栏保留', () => {
+  const f = tightTextField('用户名', 50);
+  assert.equal(f.parse(' john doe '), 'johndoe');
+  assert.equal(f.parse('a\tb'), 'ab');
+  assert.equal(f.parse('a　b'), 'ab'); // 全角空格
+  assert.ok(!f.safeParse('   ').success);
+  assert.ok(!f.safeParse('a'.repeat(51)).success);
+  assert.ok(!tightTextField('用户名', 50, { min: 2, minMessage: '用户名至少 2 位' }).safeParse('a').success);
+});
+
+test('nullableTightTextField：去全部空白，空→null，超长拒', () => {
+  const f = nullableTightTextField('电话', 20);
+  assert.equal(f.parse(' 138 0000 0000 '), '13800000000');
+  assert.equal(f.parse('   '), null);
+  assert.equal(f.parse(''), null);
+  assert.equal(f.parse(null), null);
+  assert.ok(!f.safeParse('1'.repeat(21)).success);
 });
