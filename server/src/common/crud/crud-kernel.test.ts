@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { ERR } from '@butler/api-contracts';
 import { Prisma } from '../../generated/prisma-client/client.js';
 import { withWriteTx } from './write-tx.js';
-import { requireCasRow, throwVersionConflict } from './cas.js';
+import { assertCasVersion, requireCasRow, throwVersionConflict } from './cas.js';
 
 function uniqueError(target = 'name') {
 
@@ -65,37 +65,50 @@ describe('withWriteTx', () => {
   });
 });
 
+const BRAND_CAS = {
+  domain: 'brand',
+  notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '不存在' },
+  conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '冲突' },
+};
+
 describe('requireCasRow', () => {
   it('有行直接返回', async () => {
-    const row = await requireCasRow([{ id: 1 }], async () => null, {
-      domain: 'brand',
-      notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '不存在' },
-      conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '冲突' },
-      expectedVersion: 3,
-    });
+    const row = await requireCasRow({ id: 1 }, async () => null, BRAND_CAS, 3);
     assert.deepEqual(row, { id: 1 });
   });
 
-  it('空数组 + 行已没了 → NOT_FOUND', async () => {
+  it('空行 + 行已没了 → NOT_FOUND', async () => {
     await assert.rejects(
-      requireCasRow([], async () => null, {
-        domain: 'brand',
-        notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '不存在' },
-        conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '冲突' },
-        expectedVersion: 3,
-      }),
+      requireCasRow(null, async () => null, BRAND_CAS, 3),
       (e: { bizCode?: string }) => e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
     );
   });
 
-  it('空数组 + 行还在 → 版本冲突，details 带 currentVersion/expectedVersion', async () => {
+  it('空行 + 行还在 → 版本冲突，details 带 currentVersion/expectedVersion', async () => {
     await assert.rejects(
-      requireCasRow([], async () => ({ version: 9 }), {
-        domain: 'brand',
-        notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '不存在' },
-        conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '冲突' },
-        expectedVersion: 3,
-      }),
+      requireCasRow(null, async () => ({ version: 9 }), BRAND_CAS, 3),
+      (e: { bizCode?: string; bizDetails?: unknown }) =>
+        e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT &&
+        JSON.stringify(e.bizDetails) === JSON.stringify({ currentVersion: 9, expectedVersion: 3 }),
+    );
+  });
+});
+
+describe('assertCasVersion', () => {
+  it('版本一致 → 不抛', () => {
+    assert.doesNotThrow(() => assertCasVersion({ version: 3 }, BRAND_CAS, 3));
+  });
+
+  it('无行 → NOT_FOUND', () => {
+    assert.throws(
+      () => assertCasVersion(null, BRAND_CAS, 3),
+      (e: { bizCode?: string }) => e.bizCode === ERR.PRODUCT.BRAND_NOT_FOUND,
+    );
+  });
+
+  it('版本不一致 → 冲突，details 带 currentVersion/expectedVersion', () => {
+    assert.throws(
+      () => assertCasVersion({ version: 9 }, BRAND_CAS, 3),
       (e: { bizCode?: string; bizDetails?: unknown }) =>
         e.bizCode === ERR.PRODUCT.BRAND_VERSION_CONFLICT &&
         JSON.stringify(e.bizDetails) === JSON.stringify({ currentVersion: 9, expectedVersion: 3 }),

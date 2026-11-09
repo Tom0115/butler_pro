@@ -29,7 +29,7 @@ import {
 } from '../../../common/utils/category-descendants.js';
 import { businessTxOptions } from '../../../common/db/statement-budget.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
+import { assertCasVersion, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
 
 const CATEGORY_STRUCTURE_LOCK = 83001n;
 
@@ -50,6 +50,12 @@ type CategoryRow = {
 
 const CATEGORY_ROWS_WARN = 2_000;
 let categoryRowsWarned = false;
+
+const CATEGORY_CAS: CasDomain = {
+  domain: 'category',
+  notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
+  conflict: { code: ERR.PRODUCT.CATEGORY_VERSION_CONFLICT, message: '该分类已被他人修改，请刷新后重试' },
+};
 
 @Injectable()
 export class MasterDataCategoryService {
@@ -158,15 +164,7 @@ export class MasterDataCategoryService {
             return this.toNode(before);
           }
 
-          if (before.version !== dto.version) {
-            throwVersionConflict({
-              domain: 'category',
-              code: ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
-              message: '该分类已被他人修改，请刷新后重试',
-              currentVersion: before.version,
-              expectedVersion: dto.version,
-            });
-          }
+          assertCasVersion(before, CATEGORY_CAS, dto.version);
           if (parentChanged && targetParentId != null) {
             const target = rows.find((r) => r.id === targetParentId);
             if (!target) {
@@ -211,17 +209,10 @@ export class MasterDataCategoryService {
           });
 
           const row = await requireCasRow(
-            updated,
+            updated[0] ?? null,
             () => tx.category.findUnique({ where: { id }, select: { version: true } }),
-            {
-              domain: 'category',
-              notFound: { code: ERR.PRODUCT.CATEGORY_NOT_FOUND, message: '分类不存在或已被删除' },
-              conflict: {
-                code: ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
-                message: '该分类已被他人修改，请刷新后重试',
-              },
-              expectedVersion: dto.version,
-            },
+            CATEGORY_CAS,
+            dto.version,
           );
 
           await this.opLog.log(
@@ -361,19 +352,7 @@ export class MasterDataCategoryService {
               parent: { select: { name: true } },
             },
           });
-          if (!before) {
-            throw new BizException(ERR.PRODUCT.CATEGORY_NOT_FOUND, '分类不存在或已被删除');
-          }
-
-          if (before.version !== dto.version) {
-            throwVersionConflict({
-              domain: 'category',
-              code: ERR.PRODUCT.CATEGORY_VERSION_CONFLICT,
-              message: '该分类已被他人修改，请刷新后重试',
-              currentVersion: before.version,
-              expectedVersion: dto.version,
-            });
-          }
+          assertCasVersion(before, CATEGORY_CAS, dto.version);
 
           const childCount = await tx.category.count({ where: { parentId: categoryId } });
           if (childCount > 0) {

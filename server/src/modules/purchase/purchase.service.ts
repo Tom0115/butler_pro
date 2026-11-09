@@ -29,7 +29,7 @@ import { lastPurchasePriceRowsSql } from './purchase-last-price.js';
 import { OperationLogService } from '../system/operation-log.service.js';
 import type { JwtUserPayload } from '../auth/auth.decorators.js';
 import { withWriteTx } from '../../common/crud/write-tx.js';
-import { throwVersionConflict } from '../../common/crud/cas.js';
+import { assertCasVersion, throwVersionConflict, type CasDomain } from '../../common/crud/cas.js';
 import { withIdempotency } from '../../common/idempotency-lite/with-idempotency.js';
 import { hashIdempotencyRequest } from '../../common/idempotency-lite/request-hash.js';
 
@@ -53,6 +53,12 @@ interface PurchaseLine {
   unitPrice: string;
   amount: string;
 }
+
+const PURCHASE_CAS: CasDomain = {
+  domain: 'purchase',
+  notFound: { code: ERR.ORDER.NOT_EDITABLE, message: '进货单不存在或已被删除' },
+  conflict: { code: ERR.ORDER.NOT_EDITABLE, message: '单据已被他人修改，请刷新后重试' },
+};
 
 @Injectable()
 export class PurchaseService {
@@ -254,16 +260,7 @@ export class PurchaseService {
         throw new BizException(ERR.ORDER.NOT_EDITABLE, '仅已入库的进货单可编辑');
       }
 
-      if (order.version !== dto.expectedVersion) {
-
-        throwVersionConflict({
-          domain: 'purchase',
-          code: ERR.ORDER.NOT_EDITABLE,
-          message: '单据已被他人修改，请刷新后重试',
-          currentVersion: order.version,
-          expectedVersion: dto.expectedVersion,
-        });
-      }
+      assertCasVersion(order, PURCHASE_CAS, dto.expectedVersion);
 
       const oldItems = await tx.purchaseItem.findMany({
         where: { purchaseId: BigInt(dto.id) },

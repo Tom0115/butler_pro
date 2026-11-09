@@ -18,7 +18,7 @@ import { Prisma } from '../../../generated/prisma-client/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { BizException } from '../../../common/exceptions/biz.exception.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
+import { assertCasVersion, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
 import { isPrismaKnownError, PRISMA_CODES } from '../../../common/prisma/prisma-codes.js';
 import { formatDateTime } from '../../../common/utils/date.js';
 import { escapeLikePattern } from '../../../common/utils/like-escape.js';
@@ -44,6 +44,12 @@ export function brandKeywordWhere(keyword?: string) {
   };
 }
 
+const BRAND_CAS: CasDomain = {
+  domain: 'brand',
+  notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
+  conflict: { code: ERR.PRODUCT.BRAND_VERSION_CONFLICT, message: '该品牌已被他人修改，请刷新后重试' },
+};
+
 @Injectable()
 export class MasterDataBrandService {
   constructor(
@@ -52,7 +58,6 @@ export class MasterDataBrandService {
   ) {}
 
   async list(query: BrandListQuery) {
-
     const where = {
       ...brandKeywordWhere(query.keyword),
       ...(query.status ? { status: query.status } : {}),
@@ -88,7 +93,6 @@ export class MasterDataBrandService {
   }
 
   async create(dto: BrandSaveDto, operator: JwtUserPayload, ip: string) {
-
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandCreate' },
@@ -96,9 +100,7 @@ export class MasterDataBrandService {
           const row = await tx.brand.create({
             data: {
               name: dto.name,
-
               searchToken: buildBrandSearchText(dto.name),
-
               remark: dto.remark ?? null,
               creatorId: BigInt(operator.sub),
             },
@@ -122,7 +124,6 @@ export class MasterDataBrandService {
   }
 
   async update(dto: BrandUpdateDto, operator: JwtUserPayload, ip: string) {
-
     return withWriteTx(
       this.prisma,
       { unique: { code: ERR.PRODUCT.BRAND_EXISTS, message: '品牌名称已存在' }, context: 'brandUpdate' },
@@ -157,7 +158,6 @@ export class MasterDataBrandService {
           const statusChanged = 'status' in patch;
           const remarkChanged = 'remark' in patch;
           if (!nameChanged && !statusChanged && !remarkChanged) {
-
             return this.toDto(before);
           }
 
@@ -167,17 +167,10 @@ export class MasterDataBrandService {
           });
 
           const row = await requireCasRow(
-            rows,
+            rows[0] ?? null,
             () => tx.brand.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
-            {
-              domain: 'brand',
-              notFound: { code: ERR.PRODUCT.BRAND_NOT_FOUND, message: '品牌不存在或已被删除' },
-              conflict: {
-                code: ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-                message: '该品牌已被他人修改，请刷新后重试',
-              },
-              expectedVersion: dto.version,
-            },
+            BRAND_CAS,
+            dto.version,
           );
 
           await this.opLog.log(
@@ -231,18 +224,7 @@ export class MasterDataBrandService {
             select: { name: true, status: true, version: true },
           });
 
-          if (!before) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-
-          if (before.version !== dto.version) {
-
-            throwVersionConflict({
-              domain: 'brand',
-              code: ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-              message: '该品牌已被他人修改，请刷新后重试',
-              currentVersion: before.version,
-              expectedVersion: dto.version,
-            });
-          }
+          assertCasVersion(before, BRAND_CAS, dto.version);
 
           const referenced = await tx.product.findFirst({
             where: { brandId: BigInt(dto.id) },
@@ -276,17 +258,9 @@ export class MasterDataBrandService {
     if (result.count === 0) {
       const still = await this.prisma.brand.findUnique({
         where: { id: BigInt(dto.id) },
-        select: { id: true, version: true },
+        select: { version: true },
       });
-
-      if (!still) throw new BizException(ERR.PRODUCT.BRAND_NOT_FOUND, '品牌不存在或已被删除');
-      throwVersionConflict({
-        domain: 'brand',
-        code: ERR.PRODUCT.BRAND_VERSION_CONFLICT,
-        message: '该品牌已被他人修改，请刷新后重试',
-        currentVersion: still.version,
-        expectedVersion: dto.version,
-      });
+      assertCasVersion(still, BRAND_CAS, dto.version);
     }
     return { success: true as const };
   }

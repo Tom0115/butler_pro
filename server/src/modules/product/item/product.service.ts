@@ -37,7 +37,13 @@ import { findReferencedProductIds } from './product-db.js';
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
+import { assertCasVersion, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
+
+const PRODUCT_CAS: CasDomain = {
+  domain: 'product',
+  notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
+  conflict: { code: ERR.PRODUCT.VERSION_CONFLICT, message: '该商品已被他人修改，请刷新后重试' },
+};
 
 @Injectable()
 export class ProductService {
@@ -298,21 +304,14 @@ export class ProductService {
         });
 
         const updated = await requireCasRow(
-          rows,
+          rows[0] ?? null,
           () =>
             tx.product.findUnique({
               where: { id: BigInt(dto.id) },
               select: { version: true },
             }),
-          {
-            domain: 'product',
-            notFound: { code: ERR.PRODUCT.NOT_FOUND, message: '商品不存在或已被删除' },
-            conflict: {
-              code: ERR.PRODUCT.VERSION_CONFLICT,
-              message: '该商品已被他人修改，请刷新后重试',
-            },
-            expectedVersion: dto.version,
-          },
+          PRODUCT_CAS,
+          dto.version,
         );
 
         const priceChanges: PriceChange[] = [];
@@ -506,18 +505,7 @@ export class ProductService {
           where: { id: productId },
           select: { id: true, version: true },
         });
-        if (!before) {
-          throw new BizException(ERR.PRODUCT.NOT_FOUND, '商品不存在或已被删除');
-        }
-        if (before.version !== dto.version) {
-          throwVersionConflict({
-            domain: 'product',
-            code: ERR.PRODUCT.VERSION_CONFLICT,
-            message: '该商品已被他人修改，请刷新后重试',
-            currentVersion: before.version,
-            expectedVersion: dto.version,
-          });
-        }
+        assertCasVersion(before, PRODUCT_CAS, dto.version);
 
         const recordCount = await tx.inventoryRecord.count({ where: { productId } });
         if (recordCount > 0) {

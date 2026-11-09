@@ -2,28 +2,52 @@ import type { ErrorCode } from '@butler/api-contracts';
 import { BizException } from '../exceptions/biz.exception.js';
 import { metrics } from '../metrics/metrics.js';
 
-export interface CasMissSpec {
+export interface CasDomain {
   domain: string;
   notFound: { code: ErrorCode; message: string };
   conflict: { code: ErrorCode; message: string };
-  expectedVersion: number;
 }
 
 export async function requireCasRow<TRow>(
-  rows: TRow[],
+  row: TRow | null,
   reload: () => Promise<{ version: number } | null>,
-  spec: CasMissSpec,
+  dom: CasDomain,
+  expectedVersion: number,
 ): Promise<TRow> {
-  const first = rows[0];
-  if (first) return first;
+  if (row) return row;
   const still = await reload();
-  if (!still) throw new BizException(spec.notFound.code, spec.notFound.message);
+  return throwCasMiss(still, dom, expectedVersion);
+}
+
+export function assertCasVersion<T extends { version: number }>(
+  before: T | null,
+  dom: CasDomain,
+  expectedVersion: number,
+): asserts before is T {
+  if (!before) throw new BizException(dom.notFound.code, dom.notFound.message);
+  if (before.version !== expectedVersion) {
+    throwVersionConflict({
+      domain: dom.domain,
+      code: dom.conflict.code,
+      message: dom.conflict.message,
+      currentVersion: before.version,
+      expectedVersion,
+    });
+  }
+}
+
+function throwCasMiss(
+  still: { version: number } | null,
+  dom: CasDomain,
+  expectedVersion: number,
+): never {
+  if (!still) throw new BizException(dom.notFound.code, dom.notFound.message);
   throwVersionConflict({
-    domain: spec.domain,
-    code: spec.conflict.code,
-    message: spec.conflict.message,
+    domain: dom.domain,
+    code: dom.conflict.code,
+    message: dom.conflict.message,
     currentVersion: still.version,
-    expectedVersion: spec.expectedVersion,
+    expectedVersion,
   });
 }
 

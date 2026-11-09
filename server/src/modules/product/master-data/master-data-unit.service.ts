@@ -20,7 +20,13 @@ import { archiveKeywordWhere, refineNameConflict } from './master-data-shared.js
 import { OperationLogService } from '../../system/operation-log.service.js';
 import type { JwtUserPayload } from '../../auth/auth.decorators.js';
 import { withWriteTx } from '../../../common/crud/write-tx.js';
-import { requireCasRow, throwVersionConflict } from '../../../common/crud/cas.js';
+import { assertCasVersion, requireCasRow, type CasDomain } from '../../../common/crud/cas.js';
+
+const UNIT_CAS: CasDomain = {
+  domain: 'unit',
+  notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
+  conflict: { code: ERR.PRODUCT.UNIT_VERSION_CONFLICT, message: '该单位已被他人修改，请刷新后重试' },
+};
 
 @Injectable()
 export class MasterDataUnitService {
@@ -123,17 +129,10 @@ export class MasterDataUnitService {
           });
 
           const row = await requireCasRow(
-            rows,
+            rows[0] ?? null,
             () => tx.unit.findUnique({ where: { id: BigInt(dto.id) }, select: { version: true } }),
-            {
-              domain: 'unit',
-              notFound: { code: ERR.PRODUCT.UNIT_NOT_FOUND, message: '单位不存在或已被删除' },
-              conflict: {
-                code: ERR.PRODUCT.UNIT_VERSION_CONFLICT,
-                message: '该单位已被他人修改，请刷新后重试',
-              },
-              expectedVersion: dto.version,
-            },
+            UNIT_CAS,
+            dto.version,
           );
 
           await this.opLog.log(
@@ -183,18 +182,7 @@ export class MasterDataUnitService {
             select: { name: true, status: true, version: true },
           });
 
-          if (!before) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
-
-          if (before.version !== dto.version) {
-
-            throwVersionConflict({
-              domain: 'unit',
-              code: ERR.PRODUCT.UNIT_VERSION_CONFLICT,
-              message: '该单位已被他人修改，请刷新后重试',
-              currentVersion: before.version,
-              expectedVersion: dto.version,
-            });
-          }
+          assertCasVersion(before, UNIT_CAS, dto.version);
 
           const referenced = await tx.product.findFirst({
             where: { unitId: BigInt(dto.id) },
@@ -229,17 +217,9 @@ export class MasterDataUnitService {
     if (result.count === 0) {
       const still = await this.prisma.unit.findUnique({
         where: { id: BigInt(dto.id) },
-        select: { id: true, version: true },
+        select: { version: true },
       });
-
-      if (!still) throw new BizException(ERR.PRODUCT.UNIT_NOT_FOUND, '单位不存在或已被删除');
-      throwVersionConflict({
-        domain: 'unit',
-        code: ERR.PRODUCT.UNIT_VERSION_CONFLICT,
-        message: '该单位已被他人修改，请刷新后重试',
-        currentVersion: still.version,
-        expectedVersion: dto.version,
-      });
+      assertCasVersion(still, UNIT_CAS, dto.version);
     }
     return { success: true as const };
   }

@@ -56,7 +56,7 @@ const REGISTRY = [
         [/version: dto\.version/, '删除必须 CAS（where 带 version）'],
         WRITE_TX,
         AUDIT_TX,
-        [/throwVersionConflict\(/, '删除必须先判版本冲突（throwVersionConflict）'],
+        [/(?:throwVersionConflict|assertCasVersion)\(/, '删除必须先判版本冲突（assertCasVersion/throwVersionConflict）'],
       ],
       batchStatus: [WRITE_TX, AUDIT_TX],
       ensure: [WRITE_TX, AUDIT_TX],
@@ -81,7 +81,7 @@ const REGISTRY = [
         [/version: dto\.version/, '删除必须 CAS（where 带 version）'],
         WRITE_TX,
         AUDIT_TX,
-        [/throwVersionConflict\(/, '删除必须先判版本冲突（throwVersionConflict）'],
+        [/(?:throwVersionConflict|assertCasVersion)\(/, '删除必须先判版本冲突（assertCasVersion/throwVersionConflict）'],
       ],
       batchStatus: [WRITE_TX, AUDIT_TX],
       batchDelete: [
@@ -112,7 +112,7 @@ const REGISTRY = [
       delete: [
         STRUCT,
         // 结构写全在咨询锁内串行化，「比版本 → 删除」之间没有窗口，因此锁内比对比 CAS WHERE 更直接
-        [/before\.version !== dto\.version/, '删除必须比对 version（锁内比对即可，结构写已串行化）'],
+        [/assertCasVersion\(/, '删除必须比对 version（锁内 assertCasVersion，结构写已串行化）'],
         AUDIT_TX,
       ],
       // 排序天然幂等（整组重排到同一顺序结果相同）；但审计必须与写同事务
@@ -159,8 +159,7 @@ const REGISTRY = [
       delete: [
         WRITE_TX,
         // 删除的预检（存在性 / 引用 / 库存）必须搬进事务，且版本先判：错误先报版本冲突，不再烧引用查询
-        [/before\.version !== dto\.version/, '删除必须先比对 version（在事务内、引用预检之前）'],
-        [/throwVersionConflict\(/, '版本不符必须走 throwVersionConflict（带 currentVersion + 计数）'],
+        [/assertCasVersion\(/, '删除必须先比对 version（assertCasVersion，在事务内、引用预检之前）'],
         AUDIT_TX,
       ],
     },
