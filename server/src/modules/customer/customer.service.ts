@@ -575,7 +575,6 @@ export class CustomerService {
     const all = await this.prisma.customer.findMany({
       where: notSelf,
       select: { id: true, name: true, status: true },
-      take: 500,
     });
     const key = toCompareKey(name);
     return all.find((r) => toCompareKey(r.name) === key) ?? null;
